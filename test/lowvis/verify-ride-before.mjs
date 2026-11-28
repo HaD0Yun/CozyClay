@@ -35,10 +35,14 @@ const round5 = (_, v) => (typeof v === "number" ? Math.round(v * 1e5) / 1e5 : v)
 // all three again when a pose key's inout blend became the minimum-jerk curve (math.js poseEase); were rideCarry
 // 0616df4b..., holdShare 417da90d..., rollKey 40e3f44e...; rideCarry once more (was 82262d13...) when a hand's blend to
 // rest came to take that curve only as far as the most a hand moves per frame allows (its frames 131 to 141 differ)
+// all three again when a holding hand came to turn its palm toward the face it holds (hand-hold.js: only the two hand
+// joints' turns differ, on the frames of a hold and next to it); were rideCarry afd0634d..., holdShare fb77dcc7...,
+// rollKey ceeabb82...; the hand note, said again with that turn, goes back to its text of then
+const HAND_WAS = "no fingers and no wrist detail: a hand is one box aligned with the forearm", HAND_NOW = "no fingers: a hand is one box, along the forearm except around a hold";
 const BEFORE = {
-	rideCarry: "afd0634dc639320c0705535723899df9a06740db3b92b6412386a02ee4df232c", // pinned again when a walk's sway changed (its walks: the sway by the walking share); was de27b72fcc147fb4..., then 89e7e80c... (before a hand took a prop as it lies), then e91d7ea8... (before a walk along a path lowered its pelvis over the frames around a planted foot's reach)
-	holdShare: "fb77dcc7645ce91157a527d59f080161e9ec70ed29e8070c562903a3c5740fa5", // was a301a50f... (before aux.grips said the frame a hand took hold; the clip is the same)
-	rollKey: "ceeabb828dd608a71de329015e54e22bddf1b8c3205288ad68fd1fce98293e3d", // was 18b0abf9... (before a hand took a prop as it lies)
+	rideCarry: "451a6c0f67d43e0faeb88de7d87d044e72d29f525e21eb1258f5e7290f5e9810", // the palm turn, the place and the chain's meeting speed together; 74d04cf8... without the meeting speed, 50a4e731... with that alone, f62a5577... with the palm turn alone, a9cbb268... with the place alone; was afd0634d... before a place sent a holding hand where the prop lands on its at (q's place of box, engine-simple/place.js: let go 59.0 mm off its at then, 16.1 mm now), and 89959d2b... while that point was found again from the hand's turn on every frame (q and box differ on f107-149 by up to 6.9 mm; 17.7 mm off); pinned again when a walk's sway changed (its walks: the sway by the walking share); was de27b72fcc147fb4..., then 89e7e80c... (before a hand took a prop as it lies), then e91d7ea8... (before a walk along a path lowered its pelvis over the frames around a planted foot's reach)
+	holdShare: "6f8e809ba1a2e8244236b0ce6887a508a825bb5765db1de607bab8b7da038122", // was a301a50f... (before aux.grips said the frame a hand took hold; the clip is the same)
+	rollKey: "34aed5543bda1260ca87bde3d046a276152858d779685e91f7786ccbd196e75a", // was 18b0abf9... (before a hand took a prop as it lies)
 };
 // the knee note said again when a knee's side came from knee.js (notes.js, stored in every clip) goes back to its text of then
 const KNEE_WAS = "knee directions come from one fixed pole hint; an elbow's too unless pose elbowL / elbowR gives it a target";
@@ -47,13 +51,18 @@ const KNEE_NOW = "the side a knee bends to is the engine's: no spec word sets it
 const RUN_WAS = "run is a short-stride jog at the demo's speed (about 1.2 m/s)";
 const RUN_NOW = "a run's steps, pelvis, chest and arms follow captured runners of its speed, about 2 to 5 m/s for a body of scale 1 (slower or faster is not captured); its start and its stop (where it has one) take half a second, as a walk's do";
 const KNEEL_WAS = "kneel is symmetric (both knees together); lying down is one blended roll, not a hand-supported descent";
+// the release note, said again when it came to say that a plain release leaves the prop where it is (notes.js, stored in every clip)
+const RELEASE_WAS = "a released prop keeps the hand's velocity exactly, so a swing that is not straight sends it off line";
+const RELEASE_NOW = "a released prop stays where it is let go, in the air too; one released with roll: true keeps the hand's velocity exactly, so a swing that is not straight sends it off line";
 const now = Object.fromEntries(Object.entries(CASES).map(([name, [scene, spec]]) => {
 	const { clip, aux: { rides, walks, ...aux } } = buildClip(structuredClone({ demo: name, ...spec }), scene); // aux.rides came with it (the rows of a ride); aux.walks came with the counted walk
 	assert.ok(Array.isArray(rides), `${name}: aux.rides lists its ride keys`);
 	assert.ok(clip.notes.includes(KNEE_NOW), `${name}: the clip's notes have the knee note of now`);
 	assert.ok(clip.notes.includes(RUN_NOW), `${name}: the clip's notes have the run note of now`);
-	clip.notes = clip.notes.map(n => (n === KEYED_NOW ? KEYED_WAS : n === KNEE_NOW ? KNEE_WAS : n === RUN_NOW ? RUN_WAS : n.startsWith("with the feet side by side a kneel's two knees") ? KNEEL_WAS : n)); // the kneel note, said again with legs.js
+	clip.notes = clip.notes.map(n => (n === KEYED_NOW ? KEYED_WAS : n === KNEE_NOW ? KNEE_WAS : n === RUN_NOW ? RUN_WAS : n === HAND_NOW ? HAND_WAS : n.startsWith("with the feet side by side a kneel's two knees") ? KNEEL_WAS : n === RELEASE_NOW ? RELEASE_WAS : n)); // the kneel note, said again with legs.js
+	delete aux.assist; delete aux.aimed; // the reach assist's hinge and each hand's aim weight per frame came later (pi/held-rows.mjs)
 	for (const p of clip.props) delete p.by; // what carries a moving prop on each frame came later (verify-prop-owner.mjs)
+	for (const c of clip.characters) { delete c.holds; delete c.turns; } // which hands hold on each frame, and how each hold's palm is left, came later (engine-simple/hand-hold.js)
 	return [name, createHash("sha256").update(serializeClip(clip)).update(JSON.stringify(aux, round5)).digest("hex")];
 }));
 if (process.argv.includes("--print")) { console.log(JSON.stringify(now, null, "\t")); process.exit(0); }

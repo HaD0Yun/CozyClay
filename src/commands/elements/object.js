@@ -1,6 +1,7 @@
 import { normalizeSceneObject, updateSceneObject } from '../../scene-objects.js';
 import { STUDIO_ELEMENTS } from '../../studio-elements.js';
 import { registerElementKind } from '../elements.js';
+import { madeRead } from '../../object-made.js';
 
 const components = {
   position: { x: 'x', y: 'y', z: 'z' },
@@ -23,4 +24,5 @@ function normalizeObjectSet(record) {
 // inspector and the gizmo do (updateSceneObject): rigidly about the record's pivot, scale not carried.
 const TRANSFORM = ['x', 'y', 'z', 'rotX', 'rot', 'rotZ'];
 const carryDescendants = (rows, id, after) => after ? updateSceneObject(rows, id, Object.fromEntries(TRANSFORM.map(key => [key, after[key]]))) : rows;
-registerElementKind('object', { collection: true, documentKey: 'objects', elements, normalize: normalizeObjectSet, carry: carryDescendants });
+// read: a document read answers each record's made as an entity row does (object-made.js madeText)
+registerElementKind('object', { collection: true, documentKey: 'objects', elements, read: madeRead, normalize: normalizeObjectSet, carry: carryDescendants });

@@ -128,7 +128,7 @@ function reached(server, run, { key, model, count = 2 }) {
 		assert.equal(request.key, key, "the stored credential goes with the request");
 		assert.ok(`${request.path} ${request.text}`.includes(model), "the request names the model (in its address or its body)");
 		assert.ok(request.text.includes("You block previs motion"), "the writer's manual");
-		assert.ok(request.text.includes("Compiles the scene and the motion spec"), "the motion tool");
+		assert.ok(request.text.includes("Compiles the scene and spec"), "the motion tool");
 	}
 	assert.equal(run.tokens.inputFresh + run.tokens.cacheRead + run.tokens.cacheWrite > 0, true, "the record counts the writer's tokens");
 }

@@ -180,12 +180,16 @@ console.log("PASS draft edges: a second motion drafts only what the scene lacks;
 	await writer.step();
 	await early;
 	assert.deepEqual([draft.compile, draft.standIns.map(line => line.split(" (")[0]), studio.rows().map(row => row.id)], [1, ["bench", "crate"], ahead], "the first compile answers the draft with the stand-ins made ahead");
-	assert.match(draft.used, /The bodies cross the floor within/);
+	assert.match(draft.used, /The bodies cross the floor: a1 within/);
 	assert.deepEqual([draft.facts.compile, /^f0 hips \[.+\] facing \d+; f59 hips \[/.test(draft.facts.bodies.a1), draft.facts.rows], [1, true, undefined], "with that compile's facts");
 	const bench = studio.named("bench")[0].id;
 	assert.equal((await t.tools.sculpt({ id: bench, recipe: look })).motion, undefined, "nothing new to tell: the draft said the state");
 	await writer.step(); await writer.step();
-	assert.deepEqual((await t.tools.sculpt({ id: bench, recipe: look })).motion, { state: "being written, not installed: compile 2 went through" }, "the state, when it changed; the facts were told");
+	const told2 = (await t.tools.sculpt({ id: bench, recipe: look })).motion;
+	assert.equal(told2.state, "being written, not installed: compile 2 went through", "the state, when it changed; the facts were told");
+	// compile 2 moved the bench: the draft's update is told with that answer, once (motion-draft.mjs follow, draft-update.mjs)
+	assert.deepEqual([told2.draft.update, told2.draft.compile, told2.draft.changed], [true, 2, [`bench (${bench}): base [1, 0, 1] -> [1.3, 0, 1] in the motion; its stand-in stays as it is until the install (the result's propsSet says what that set)`]]);
+	assert.equal(told2.draft.standIns, undefined, "the stand-ins are as the draft answered them: not told again");
 	assert.equal((await t.tools.sculpt({ id: bench, recipe: look })).motion, undefined, "told once until the state changes");
 	await writer.step();
 	const done = await t.result();

@@ -78,7 +78,6 @@ export const ZH_WORKFLOW = {
 	"stale evidence": "过期的证据",
 	"not applied": "未应用",
 	"result unknown": "结果未知",
-	" · its edits were rolled back": " · 其编辑已回滚",
 	"started": "已开始",
 	"Working": "处理中",
 	"Stopped": "已停止",

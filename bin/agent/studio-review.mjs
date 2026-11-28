@@ -103,7 +103,7 @@ export function createTurnReview({ invoke, hub, workspaceHandle, resolveImage, s
 
 /** The relation rows a turn's context carries, or null when the editor cannot answer. */
 export async function turnRelations(hub, workspaceHandle) {
-	try { const seen = await hub.command("inspect_studio", { scope: "relations" }, workspaceHandle); return seen?.relations?.length ? { rows: seen.relations, camera: seen.camera ?? null, characters: seen.characters ?? [] } : null; }
+	try { const seen = await hub.command("inspect_studio", { scope: "relations" }, workspaceHandle); return seen?.relations?.length ? { rows: seen.relations, ...(seen.truncated ? { rowsLeftOut: seen.truncated } : {}), camera: seen.camera ?? null, characters: seen.characters ?? [], ...(seen.charactersLeftOut ? { charactersLeftOut: seen.charactersLeftOut } : {}) } : null; }
 	catch { return null; }
 }
 

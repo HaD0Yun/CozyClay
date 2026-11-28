@@ -5,6 +5,7 @@ import { normalizeObjectColor } from "./object-colors.js";
 import { elementByPath } from "./studio-elements.js";
 import { LIGHT_KIND } from "./object-look.js";
 import { EFFECT_KIND } from "./effects/effect-record.js";
+import { idHeld, withoutMade } from "./object-made.js";
 
 const COPIES_MAX = 64;
 // A mutation receipt names at most 100 affected ids (studio-agent-protocol.js), and every copied record is one.
@@ -50,8 +51,9 @@ function checkCopy(copy, index, group) {
 // Unique against everything already in the scene and everything minted so far in this call.
 function minter(objects) {
 	const ids = new Set(objects.map(row => row.id)), names = new Set(objects.map(row => row.name));
-	const next = (taken, base, join) => { let value = base; for (let n = 2; taken.has(value); n += 1) value = `${base}${join}${n}`; taken.add(value); return value; };
-	return row => ({ id: next(ids, String(row.id).replace(/-\d+$/, ""), "-"), name: next(names, String(row.name || row.renderer).replace(/ \d+$/, ""), " ") });
+	// an id the scene held before (an object since removed) is not taken again (object-made.js)
+	const next = (taken, base, join, held = () => false) => { let value = base; for (let n = 2; taken.has(value) || held(value); n += 1) value = `${base}${join}${n}`; taken.add(value); return value; };
+	return row => ({ id: next(ids, String(row.id).replace(/-\d+$/, ""), "-", idHeld), name: next(names, String(row.name || row.renderer).replace(/ \d+$/, ""), " ") });
 }
 
 /**
@@ -74,7 +76,7 @@ export function placeObjectCopies(objects, sourceId, copies) {
 		const fresh = new Map([source, ...members].map(row => [row.id, mint(row)]));
 		const subtree = [source, ...members].map(row => {
 			const { id, name } = fresh.get(row.id);
-			const next = { ...row, id, name, parent: row === source ? row.parent ?? null : fresh.get(row.parent)?.id ?? null };
+			const next = { ...withoutMade(row), id, name, parent: row === source ? row.parent ?? null : fresh.get(row.parent)?.id ?? null };
 			// Members are scaled about the source's pivot here; the move and turn below carry them.
 			if (row !== source) Object.assign(next, { x: source.x + (row.x - source.x) * f, y: (source.y ?? 0) + ((row.y ?? 0) - (source.y ?? 0)) * f, z: source.z + (row.z - source.z) * f });
 			const scaled = row === source ? factor : [f, f, f];

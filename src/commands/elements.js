@@ -115,8 +115,8 @@ export function elementPatchArgs(kind, args) {
 }
 // Unasked, an optional structured value (a glow, a light) or a `sparse` field (a
 // surface preset) is listed only where the item has one, so every plain
-// object's receipt stays as short as before.
-const listed = (element, item, paths) => paths ? paths.includes(element.path) : (element.type !== 'object' && !element.sparse) || readElement(item, element.path) != null;
+// object's receipt stays as short as before; a sparse flag (hidden) only where it is set.
+const listed = (element, item, paths) => paths ? paths.includes(element.path) : (element.type !== 'object' && !element.sparse) || ![null, undefined, false].includes(readElement(item, element.path));
 export function elementReadback(kind, item, paths, document) {
   return patchElements(projectionKind(kind)).filter(element => listed(element, item, paths)).map(element => {
     const path = element.path;

@@ -25,6 +25,7 @@ import { normalizeSculptRecipe, sculptStandingBox } from "./sculpt-recipe.js";
 import { GREY_BOX } from "./object-colors.js";
 import { isEffectivelyHidden } from "./object-hidden.js";
 import { retireObjectKind } from "./retired-kinds.js";
+import { freshObjectId, madeFields } from "./object-made.js";
 import { objectSize } from "./object-size.js";
 import { EFFECT_ENTRY, effectFields } from "./effects/effect-record.js";
 import { TEXT_ENTRY, TEXT_KIND, textFields, textPatch } from "./text/text-record.js";
@@ -308,9 +309,7 @@ export function createSceneObject(kind, existing = [], placement = {}, text = un
 	const names = new Set(existing.map((object) => object.name));
 	let name = entry.label;
 	for (let n = 2; names.has(name); n += 1) name = `${entry.label} ${n}`;
-	const ids = new Set(existing.map((object) => object.id));
-	let id = kind;
-	for (let n = 2; ids.has(id); n += 1) id = `${kind}-${n}`;
+	const id = freshObjectId(kind, existing);
 	return {
 		id,
 		name,
@@ -369,9 +368,7 @@ export function createCutoutObject({ assetId, aspect = 1, height = CUTOUT_DEFAUL
 	const names = new Set(existing.map((object) => object.name));
 	let displayName = base;
 	for (let n = 2; names.has(displayName); n += 1) displayName = `${base} ${n}`;
-	const ids = new Set(existing.map((object) => object.id));
-	let id = CUTOUT_KIND;
-	for (let n = 2; ids.has(id); n += 1) id = `${CUTOUT_KIND}-${n}`;
+	const id = freshObjectId(CUTOUT_KIND, existing);
 	return {
 		id,
 		name: displayName,
@@ -450,9 +447,7 @@ export function createMeshObject({ assetId, height = MESH_DEFAULT_HEIGHT, footpr
 	const names = new Set(existing.map((object) => object.name));
 	let displayName = base;
 	for (let n = 2; names.has(displayName); n += 1) displayName = `${base} ${n}`;
-	const ids = new Set(existing.map((object) => object.id));
-	let id = MESH_KIND;
-	for (let n = 2; ids.has(id); n += 1) id = `${MESH_KIND}-${n}`;
+	const id = freshObjectId(MESH_KIND, existing);
 	return {
 		id,
 		name: displayName,
@@ -498,9 +493,7 @@ export function createSculptObject({ recipe, name = "" } = {}, existing = [], pl
 	const names = new Set(existing.map((object) => object.name));
 	let displayName = base;
 	for (let n = 2; names.has(displayName); n += 1) displayName = `${base} ${n}`;
-	const ids = new Set(existing.map((object) => object.id));
-	let id = SCULPT_KIND;
-	for (let n = 2; ids.has(id); n += 1) id = `${SCULPT_KIND}-${n}`;
+	const id = freshObjectId(SCULPT_KIND, existing);
 	return {
 		object: {
 			id,
@@ -1094,6 +1087,8 @@ export function normalizeSceneObject(record) {
 		...effectFields(record),
 		// A text's words; its box is measured from them (src/text/text-record.js).
 		...textFields(record),
+		// Who made it, in which turn, for which motion, and what its maker said it is for (object-made.js).
+		...madeFields(record),
 	};
 }
 

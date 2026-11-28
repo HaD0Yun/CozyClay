@@ -182,7 +182,7 @@ function registerTests() {
 	test("D3 finite limits, mutually exclusive fields and avoid constraints", () => {
 		const invalid = [
 			{ name: "inspect_studio", args: { scope: "entities", ids: ["a"], query: "A" } },
-			{ name: "inspect_studio", args: { scope: "entities", limit: 33 } },
+			{ name: "inspect_studio", args: { scope: "entities", limit: 401 } },
 			{ name: "operate_studio", args: {} },
 			{ name: "operate_studio", args: { frame: -1 } },
 			{ name: "operate_studio", args: { mode: "script" } },
@@ -544,7 +544,7 @@ function registerTests() {
 			["inspect_studio", { scope: "actions", ids: ["bad id"] }, '$.args.ids[0]: "bad id" does not match ^[A-Za-z0-9][A-Za-z0-9._:-]*$.'],
 			["inspect_studio", { scope: "actions", ids: [""] }, "$.args.ids[0]: must not be empty."],
 			["inspect_studio", { scope: "actions", limit: 1.5 }, "$.args.limit: expected an integer, got 1.5."],
-			["inspect_studio", { scope: "actions", limit: 99 }, "$.args.limit: Expected a number within [1, 32], got 99."],
+			["inspect_studio", { scope: "actions", limit: 999 }, "$.args.limit: Expected a number within [1, 400], got 999."],
 			["run_action", { action: "motion.compile", characterId: "char-a", args: {} }, '$.args has unknown field "characterId"; allowed: action, args, confirmationToken.'],
 			["run_action", { action: "motion.compile", args: "{}" }, "$.args.args: expected an object, got a string."],
 			["verify_result", { checks: [], targets: ["a"] }, "$.args.checks: expected 1 to 4 items, got 0."],
@@ -570,7 +570,7 @@ function registerTests() {
 		assert.throws(() => call("run_action", { action: "motion.compile", characterId: "char-a", args: { characterId: "char-a", base: "spec-12350683d8db", install: false } }),
 			{ message: 'INVALID_ARGUMENT: root has unknown field "characterId"; allowed: action, args, confirmationToken. The action\'s own inputs go inside args: { "action": "<id>", "args": { ... } }.\n{"tool":"run_action","at":"characterId","asked":"char-a","changed":false}' });
 		assert.throws(() => call("inspect_studio", { section: "selection" }),
-			{ message: 'INVALID_ARGUMENT: root has unknown field "section"; allowed: scope, ids, select, query, cursor, limit; missing required: scope.\n{"tool":"inspect_studio","at":"section","asked":"selection","changed":false}' });
+			{ message: 'INVALID_ARGUMENT: root has unknown field "section"; allowed: scope, ids, select, query, cursor, limit, fields, near, box, under, inView, since; missing required: scope.\n{"tool":"inspect_studio","at":"section","asked":"selection","changed":false}' });
 		// run3 turn 1: ids as JSON text is taken as the array it encodes, and still validated
 		assert.deepEqual(call("inspect_studio", { scope: "actions", ids: '["motion.compile", "motion.describe"]' }), { scope: "actions", ids: ["motion.compile", "motion.describe"] });
 		assert.throws(() => call("inspect_studio", { scope: "actions", ids: '["bad id"]' }), /INVALID_ARGUMENT: Invalid arguments for inspect_studio: pattern: .*\n\{"tool":"inspect_studio","at":"ids\[0\]","asked":"bad id","changed":false\}$/s);

@@ -63,7 +63,7 @@ try {
 		const said = t[0].find(l => SAID_IN.test(l));
 		assert.ok(said.includes(`each part as the ${figure === "cube" ? "cube" : "block"} look draws it${figure === "no-such-look" ? ", the tool having none for the Studio's no-such-look look" : ""}, taken as the convex solid around it`), `the look measured, and that it is not the one drawn when the tool has no parts for that one: ${said}`);
 		assert.ok(said.includes(`on ${SEEN} frames or more (at ${FPS} fps the fewest that last a tenth of a second), or on the clip's first or last frame`), said);
-		assert.ok(said.includes("Not told and not counted: a body with a prop it holds, carries, pushes or places, on the frames the engine has it in that body's hands"), said);
+		assert.ok(said.includes("Not told and not counted: the forearm of a hand that holds, carries, pushes or places a prop, with that prop, on the frames the engine has it in that hand"), said);
 		// at a later compile, then gone and back: said where it first appears, once
 		t = session([{ scene: scene([]), spec: walk }, { scene: scene([wall]) }, { scene: scene([]) }, { scene: scene([wall]) }], { figure });
 		assert.deepEqual(counts(t, SAID_IN), [0, 1, 0, 0]); assert.equal(firstTold(t, insideRow), 1);
