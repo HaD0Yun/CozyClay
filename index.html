@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Free, open source previs software that runs in the browser. Block a scene, pose characters, and author camera moves and cuts, then hand the same shots to an AI video model. No Blender, no Unity — one command." />
-    <meta name="theme-color" content="#141312" />
+    <meta name="theme-color" content="#f7f4ee" />
     <meta name="apple-mobile-web-app-title" content="CozyClay" />
     <link rel="canonical" href="https://cozyclay.org/" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
@@ -64,20 +64,22 @@
       @font-face { font-family: "Inter"; font-weight: 100 900; font-display: swap; src: url("/fonts/inter-latin.woff2") format("woff2"); }
       @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("/fonts/jetbrains-mono-400-latin.woff2") format("woff2"); }
 
-      /* A dark set between takes: warm neutrals, one clay accent. The richness
-         belongs to the footage; the chrome stays out of its way. */
+      /* A bright clay studio: warm paper, ink lines and one clay accent, like the
+         toon look of the 3.3 previs. The footage keeps its own frame. */
       :root {
-        color-scheme: dark;
-        --bg: #141312;
-        --raised: #1c1b19;
-        --field: #0f0e0d;
-        --line: rgba(242, 239, 232, .12);
-        --line-strong: rgba(242, 239, 232, .24);
-        --ink: #f2efe8;
-        --muted: #aeaba3;
-        --dim: #8f8c84;
-        --clay: #dd7a38;
-        --on-clay: #170b04;
+        color-scheme: light;
+        --bg: #f7f4ee;
+        --raised: #eee9df;
+        --field: #fffdf9;
+        --line: rgba(28, 24, 20, .12);
+        --line-strong: rgba(28, 24, 20, .26);
+        --ink: #1c1916;
+        --paper: #f7f4ee;
+        --night: #141312;
+        --muted: #57514a;
+        --dim: #7a7369;
+        --clay: #b9581c;
+        --on-clay: #ffffff;
         --serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
         --sans: "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", system-ui, sans-serif;
         --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -110,9 +112,8 @@
       header.site { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--line); }
       header.site .wrap { display: flex; align-items: center; gap: 16px; height: var(--header-h); max-width: none; padding: 0 24px; }
       .brand { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-right: auto; font-weight: 500; font-size: 18px; text-decoration: none; }
-      /* The mark's eyes and mouth are transparent cut-outs drawn for white paper; on the dark page they
-         would go black. cozyclay-mark-dark.png is the same frog with those cut-outs filled in the ink colour
-         and a thin ink outline that steps down to the page, so it sits straight on the page with no tile. */
+      /* The mark's eyes and mouth are transparent cut-outs drawn for light paper, so the plain
+         cozyclay-mark.png sits straight on this page. (cozyclay-mark-dark.png is the dark-page version.) */
       .brand img { width: 40px; height: 40px; object-fit: contain; }
       header.site nav { display: flex; gap: 24px; font-size: 15px; }
       header.site nav a { display: flex; align-items: center; min-height: 44px; color: var(--muted); text-decoration: none; }
@@ -134,7 +135,7 @@
         text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color .15s, border-color .15s;
       }
       .btn.primary { background: var(--clay); color: var(--on-clay); }
-      .btn.primary:hover { background: #e68a4c; }
+      .btn.primary:hover { background: #a24c17; }
       .btn.ghost { border-color: var(--line-strong); color: var(--ink); }
       .btn.ghost:hover { border-color: var(--ink); }
       .btn.sm { min-height: 40px; padding: 0 16px; font-size: 15px; }
@@ -195,14 +196,14 @@
       .compare .cmp-b { translate: var(--shift) 0; }
       .cmp-take { position: absolute; inset: 0; overflow: hidden; clip-path: inset(0 0 0 var(--pos)); }
       .compare::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, rgba(10, 9, 8, .86), rgba(10, 9, 8, 0) 62%), linear-gradient(to right, rgba(10, 9, 8, .72), rgba(10, 9, 8, 0) 52%); }
-      .cmp-line { position: absolute; z-index: 1; top: 0; bottom: 0; left: var(--pos); width: 2px; margin-left: -1px; background: var(--ink); pointer-events: none; }
+      .cmp-line { position: absolute; z-index: 1; top: 0; bottom: 0; left: var(--pos); width: 2px; margin-left: -1px; background: var(--paper); pointer-events: none; }
       .cmp-knob {
         position: absolute; top: 28%; left: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px;
-        display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--ink); color: var(--bg);
+        display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--paper); color: var(--night);
       }
       .cmp-range { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
       .compare:has(.cmp-range:focus-visible) .cmp-knob { outline: 2px solid var(--clay); outline-offset: 2px; }
-      .tag { position: absolute; z-index: 1; top: 16px; padding: 4px 8px; border-radius: 4px; background: rgba(10, 9, 8, .72); color: var(--ink); font: 400 13px/1.4 var(--mono); pointer-events: none; }
+      .tag { position: absolute; z-index: 1; top: 16px; padding: 4px 8px; border-radius: 4px; background: rgba(10, 9, 8, .72); color: var(--paper); font: 400 13px/1.4 var(--mono); pointer-events: none; }
       .tag-l { left: 16px; }
       .tag-r { right: 16px; }
 
@@ -213,9 +214,10 @@
       .scenes button:hover { color: var(--ink); }
       .scenes button[aria-pressed="true"] { border-color: var(--line-strong); color: var(--ink); }
 
-      .badge { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 4px 10px 4px 4px; border: 1px solid var(--line-strong); border-radius: 999px; background: rgba(10, 9, 8, .6); color: var(--ink); font-size: 14px; text-decoration: none; pointer-events: auto; }
+      .badge { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 4px 10px 4px 4px; border: 1px solid rgba(247, 244, 238, .3); border-radius: 999px; background: rgba(10, 9, 8, .6); color: var(--paper); font-size: 14px; text-decoration: none; pointer-events: auto; }
       .badge b { padding: 2px 8px; border-radius: 999px; background: var(--clay); color: var(--on-clay); font: 500 12px/1.4 var(--mono); }
-      .badge:hover { border-color: var(--ink); }
+      .badge:hover { border-color: var(--paper); }
+      .badge b { color: var(--night); background: #f0a66e; }
 
       /* New in 3.3: the three stages of one take, side by side. */
       .trio { margin: 48px 0 0; }
@@ -232,7 +234,7 @@
       .more a { color: var(--muted); text-underline-offset: 3px; }
       .more a:hover { color: var(--ink); }
 
-      .pitch { position: absolute; z-index: 2; left: 32px; bottom: calc(var(--seq-h) + var(--scenes-h) + 32px); width: min(500px, 42%); pointer-events: none; }
+      .pitch { position: absolute; z-index: 2; left: 32px; bottom: calc(var(--seq-h) + var(--scenes-h) + 32px); width: min(500px, 42%); color: var(--paper); pointer-events: none; }
       .pitch h1 { font-size: clamp(40px, 4vw, 60px); line-height: 1.04; }
       .pitch p { margin-top: 16px; max-width: 30em; color: #d6d3cb; font-size: 18px; }
       /* phones and tablets (html[data-touch], set by src/install.js) cannot install: the page stays as it is, without Install */
@@ -357,6 +359,10 @@
         .tag-r { right: 8px; }
         .seq { order: 1; }
         .pitch { position: static; order: 2; width: auto; padding: 32px 16px 40px; pointer-events: auto; }
+        .pitch { color: var(--ink); }
+        .pitch p { color: var(--muted); }
+        .badge { border-color: var(--line-strong); background: var(--field); color: var(--ink); }
+        .badge b { color: var(--on-clay); background: var(--clay); }
         .pitch-actions .btn { width: 100%; }
         .install-body { padding: 20px; }
         .install-steps .btn { justify-self: stretch; white-space: normal; text-align: center; }
@@ -376,7 +382,7 @@
   <body>
     <header class="site">
       <div class="wrap">
-        <a class="brand" href="/"><img src="/media/cozyclay-mark-dark.png" width="200" height="141" alt="" />CozyClay</a>
+        <a class="brand" href="/"><img src="/media/cozyclay-mark.png" width="200" height="141" alt="" />CozyClay</a>
         <nav aria-label="Sections">
           <a href="#new">New in 3.3</a>
           <a href="#how">How it works</a>
@@ -648,7 +654,7 @@ npm run dev</code></pre>
       <section class="closing">
         <div class="wrap">
           <div>
-            <img src="/media/cozyclay-mark-dark.png" width="200" height="141" alt="" loading="lazy" />
+            <img src="/media/cozyclay-mark.png" width="200" height="141" alt="" loading="lazy" />
             <h2>Block your first shot</h2>
             <p>Free, open source, and running in your browser in under a minute.</p>
           </div>
