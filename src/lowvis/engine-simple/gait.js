@@ -11,6 +11,8 @@ import { buildPath } from "./path.js";
 import { LEG_LEN, SOLE, TOE } from "./solve.js";
 import { endSplit, fitCount as fitSteps, pace, warp } from "./pace.js";
 import { RUN_HIPS, WALK_CURVES, WALK_SPEED, WALK_WRIST, curve, runAt as runWith, runCurve } from "./gait-data.js";
+import { WALK_STRIDE, turnOnSpot, walkStep } from "./walk-top.js";
+import { footTurn } from "./foot-turn.js";
 
 export const STAND_Y = REST[J.Hips][1] - 0.012;
 const HIP_FWD = REST[J.Hips][2], FOOT_X = REST[J.LeftFoot][0], FOOT_Z = REST[J.LeftFoot][2];
@@ -18,7 +20,7 @@ const SETTLE = 3; // frames kept still at the end of a move
 const GAIT = {
 	// stepFrames: frames per step; sw: swing time / step time (over 1 = flight phase); base, bobA: pelvis height
 	// walk: the pelvis, chest and arms follow WALK_CURVES (gait-data.js), so its own bob is 0
-	walk: { stepFrames: 12, sw: 0.8, maxStride: 0.75, lift: 0.06, base: -0.016, bobA: 0, bobPh: 0.4, lean: 0.13, heelOff: 0.8, strike: -0.3, drop: 0, pitch: 0, bow: 0, trail: 0, toe: 0, pulse: 0, heelT: 0.5, liftSkew: 0.6 },
+	walk: { stepFrames: 12, sw: 0.8, maxStride: WALK_STRIDE, lift: 0.06, base: -0.016, bobA: 0, bobPh: 0.4, lean: 0.13, heelOff: 0.8, strike: -0.3, drop: 0, pitch: 0, bow: 0, trail: 0, toe: 0, pulse: 0, heelT: 0.5, liftSkew: 0.6 },
 	// run: its step rate, stance, pelvis height, lean, pelvis, chest and arms by speed from captured runs (runAt, gait-data.js)
 	run: { bobA: 0, bobPh: 0.4, heelOff: 0.45, strike: -0.05, drop: 0, pitch: 0, bow: 0, trail: 0, toe: 0, pulse: 0, heelT: 0, liftSkew: 0.75 },
 	// push: a low, steep lean on the balls of the feet, which trail the hips; short steps; speed pulses with each step
@@ -28,8 +30,6 @@ const RUN_BASE = REST[J.Hips][1] - (1 - RUN_HIPS) * REST[J.LeftUpLeg][1] - STAND
 const runAt = v => runWith(v, GAIT.walk, GAIT.run, RUN_BASE);
 const gaitAt = (kind, v) => (kind === "run" ? runAt(v) : GAIT[kind]);
 const WALK_TRAIL = 0.06; // m a walking foot lands behind its standing spot, so the hips pass over the forefoot (the captured thighs reach 20 deg behind)
-/** Walking step length at v m/s: the captured walks step 63.7 + 32.2 v times a minute. */
-const walkStep = (v, max) => clamp(v * 60 / clamp(63.7 + 32.2 * v, 80, 130), 0.25, max);
 // The longest step of the walk, in a direction [left, ahead] of the body frame: ahead and back the walk's own
 // (maxStride, on the heel and toe roll, which a back step plays in reverse); to the side as far as the two legs reach
 // apart with flat feet while the hips stay at the walk's height (the side steps have no roll).
@@ -73,9 +73,11 @@ export function standB(st) {
 }
 export const hold = (st, n) => Array.from({ length: Math.max(0, n) }, () => st.lastB ? { ...st.lastB, p: st.lastB.p.slice() } : standB(st));
 
-/** Plays a step plan [{ t0, dur, stepT, side }] over T frames along posAt(t) / yawAt(t). mixAt(t) is [run, push] weights (0, 0 = walk). */
-function stepper(st, T, plan, posAt, yawAt, mixAt) {
-	const swings = [[], []], cur = st.feet.map(f => ({ g: f.g.slice(), yaw: f.yaw }));
+/** Plays a step plan [{ t0, dur, stepT, side }] over T frames along posAt(t) / yawAt(t). mixAt(t) is [run, push] weights (0, 0 = walk).
+ *  pivot (rad; travel, where the body turns as it walks): a planted foot points no further than that from the way the
+ *  pelvis faces (foot-turn.js). */
+function stepper(st, T, plan, posAt, yawAt, mixAt, pivot = 0) {
+	const swings = [[], []], cur = st.feet.map(f => ({ g: f.g.slice(), yaw: f.yaw })), turn = pivot ? footTurn(yawAt, T, pivot) : null;
 	const speed = t => dist2(posAt(t + 0.5), posAt(t - 0.5)) * 24;
 	// a move mostly backward plays the captured walk in reverse: the feet roll the other way, a foot lands where the
 	// forward walk lifts it (phase 1 - sw / 2) and the phase runs back. Backward = what the pelvis covers frame by frame
@@ -97,13 +99,15 @@ function stepper(st, T, plan, posAt, yawAt, mixAt) {
 		// plus how far behind the gait whose step that frame belongs to trails its feet (a push: 0.6 m)
 		let t0 = s.t0, t1 = s.t0 + s.dur;
 		if (s.reach != null) {
-			const lim = Math.min(T - 1, plan[k + 2]?.t0 ?? T), was = swings[s.side].at(-1)?.t1 ?? 0, spot = t => home(posAt(t), yawAt(t), s.side ? -1 : 1);
-			const ahead = t => { const h = spot(t); return (to.g[0] - h[0]) * sn + (to.g[1] - h[1]) * cs; }, behind = t => { const h = spot(t), a = posAt(t - 0.5), b = posAt(t + 0.5), l = dist2(a, b); return l > 1e-9 ? ((h[0] - from.g[0]) * (b[0] - a[0]) + (h[1] - from.g[1]) * (b[1] - a[1])) / l : 0; }; // along the pelvis' way
+			const lim = Math.min(T - 1, plan[k + 2]?.t0 ?? T), was = swings[s.side].at(-1)?.t1 ?? 0, spot = t => home(posAt(t), yawAt(t), s.side ? -1 : 1), // ahead: along the way the body faces as the plant lands; where it turns as it walks (way), along the pelvis' way
+				way = t => { const a = posAt(t - 0.5), b = posAt(t + 0.5), l = dist2(a, b); return turn && l > 1e-9 ? [(b[0] - a[0]) / l, (b[1] - a[1]) / l] : [sn, cs]; };
+			const ahead = t => { const h = spot(t), [wx, wz] = way(t); return (to.g[0] - h[0]) * wx + (to.g[1] - h[1]) * wz; }, behind = t => { const h = spot(t), a = posAt(t - 0.5), b = posAt(t + 0.5), l = dist2(a, b), g = turn ? turn.turned(from, t).g : from.g; return l > 1e-9 ? ((h[0] - g[0]) * (b[0] - a[0]) + (h[1] - g[1]) * (b[1] - a[1])) / l : 0; }; // along the pelvis' way
 			const aft = t => s.reach + Math.max(s.lag, (plan.findLast(p => p.t0 <= t) ?? s).lag);
 			while (t1 + 1 <= lim && ahead(t1) > s.reach) t1 += 1;
 			while (t0 - 1 >= was && behind(Math.ceil(t0) - 1) > aft(Math.ceil(t0) - 1)) t0 -= 1;
 		}
-		swings[s.side].push({ t0, t1, ...((t1 !== s.t0 + s.dur || t0 !== s.t0) && { T: s.stepT }), from, to, d, sf: clamp(ahead), sb: back ? clamp(-ahead) : 0, ...(s.off && { home: h }) });
+		// from, sf (and land): where the body turns as it walks, as the foot lifts and lands then (foot-turn.js)
+		swings[s.side].push({ t0, t1, ...((t1 !== s.t0 + s.dur || t0 !== s.t0) && { T: s.stepT }), to, d, ...(turn ? turn.step(from, to, t0, t1, !nxt, clamp(ahead)) : { from, sf: clamp(ahead) }), sb: back ? clamp(-ahead) : 0, ...(s.off && { home: h }) });
 		if (!s.past) cur[s.side] = to; // a step past the move's end (travel `onward`) only places the plants before it
 	});
 	if (plan.length) swings[plan.at(-1).side].at(-1).fin = true; // the last plant of the move: it lands under the stopped pelvis
@@ -122,14 +126,14 @@ function stepper(st, T, plan, posAt, yawAt, mixAt) {
 				const lift = (0.025 + P.lift * clamp(sw.d / 0.5)) * Math.sin(Math.PI * u ** P.liftSkew) ** 1.6 * smooth(u / 0.3); // eased lift-off: no knee pop on the first frame
 				was[side] = 0;
 				// a back step: off the heel, onto the toe; the last plant lands flat (a forward first step has no heel-off before it: this in reverse)
-				const roll = mix(sw.t0 < 2 ? 0 : P.heelOff, pw ? 0 : P.strike, smooth(u)) * sw.sf + mix(sw.t0 < 2 || pw ? 0 : P.strike, sw.fin ? 0 : P.heelOff, smooth(u)) * sw.sb;
-				return { ...footPose(mix2(sw.from.g, sw.to.g, e), lift, mix(sw.from.yaw, sw.to.yaw, smooth(u)), Math.max(P.toe, roll)), planted: false }; // the first step has no heel-off before it
+				const roll = (sw.land ? mix((sw.t0 < 2 ? 0 : P.heelOff) * sw.sf, (pw ? 0 : P.strike) * sw.land.sf, smooth(u)) : mix(sw.t0 < 2 ? 0 : P.heelOff, pw ? 0 : P.strike, smooth(u)) * sw.sf) + mix(sw.t0 < 2 || pw ? 0 : P.strike, sw.fin ? 0 : P.heelOff, smooth(u)) * sw.sb;
+				return { ...footPose(mix2(sw.from.g, (sw.land?.to ?? sw.to).g, e), lift, mix(sw.from.yaw, (sw.land?.to ?? sw.to).yaw, smooth(u)), Math.max(P.toe, roll)), planted: false }; // the first step has no heel-off before it; land.to: as it lands (foot-turn.js)
 			}
-			const last = list.findLast(s => s.t1 <= t), next = list.find(s => s.t0 > t), at = last ? last.to : st.feet[side];
+			const last = list.findLast(s => s.t1 <= t), next = list.find(s => s.t0 > t), stood = last ? last.to : st.feet[side], at = turn ? turn.stand(stood, last, t) : stood;
 			// heel strike rolls off, the foot lies flat for at least one frame, then the heel lifts before the next step
 			const stance = (next ? next.t0 : Infinity) - (last ? last.t1 : -Infinity), on = Math.min(2, 0.4 * stance), off = Math.max(Math.min(4, 0.4 * stance), next ? Math.min(P.heelT * (next.T ?? (next.t1 - next.t0) / P.sw), 0.6 * stance) : 0);
 			let pitch = 0;
-			if (last && t - last.t1 < on) pitch = P.strike * last.sf * (1 - (t - last.t1) / on);
+			if (last && t - last.t1 < on) pitch = P.strike * (last.land ? last.land.sf : last.sf) * (1 - (t - last.t1) / on);
 			if (next && next.t0 - t < off) { const h = 1 - (next.t0 - t) / off; pitch = P.heelOff * next.sf * (P.heelT ? h * h : smooth(h)); } // a walking heel rises slowly, then quickly
 			if (last?.sb && !last.fin) { const offL = Math.max(Math.min(4, 0.4 * stance), Math.min(P.heelT * (last.T ?? (last.t1 - last.t0) / P.sw), 0.6 * stance)), h = 1 - (t - last.t1) / offL; if (h > 0) pitch = P.heelOff * last.sb * (P.heelT ? h * h : smooth(h)); } // a back step: the heel rise in reverse, the heel comes down
 			if (next?.sb && next.t0 - t < on) pitch = P.strike * next.sb * (1 - (next.t0 - t) / on); // and the heel strike in reverse: it rocks onto the heel to lift
@@ -218,9 +222,13 @@ function travel(st, segs) {
 	const all = [st.p, ...segs.map(s => s.to)];
 	// direction of leg i of the route; a leg of no length (push in place, feet together) takes the nearest real one
 	const legYaw = i => { for (let k = 0; k < n; k++) for (const j of [i + k, i - k]) if (j >= 0 && j < n && dist2(all[j], all[j + 1]) > 0.02) return yawTo(all[j], all[j + 1]); return st.yaw; };
-	// a turn on the spot takes frames from the walk; under 4 frames (a step and the stop) for either, the body turns as it walks
-	let d0 = wrap(legYaw(0) - st.yaw), turnA = null;
-	const Na = Math.abs(d0) > rad(100) ? turnFrames(d0, segs[0].N) : 0;
+	// a turn on the spot takes frames from the walk; under 4 frames (a step and the stop) for either, the body turns as it
+	// walks. It takes them only while the frames left still hold the leg it turns for at a walk (walkFrames), and for a
+	// push (its low stance does not turn as it goes); else the body turns over as many frames (kA first, kB at the end)
+	// while it walks, the path leaving (arriving) along its way, so the move keeps all its frames and goes at the speed
+	// its distance and frames give; its planted feet turn with it (stepper `pivot`)
+	let d0 = wrap(legYaw(0) - st.yaw), turnA = null, kA = 10, kB = 10, eB = 0, Na = Math.abs(d0) > rad(100) ? turnFrames(d0, segs[0].N) : 0, away = null; // away: the turn it makes as it walks
+	if (Na >= 4 && !turnOnSpot(segs[0], dist2(all[0], all[1]), Na)) { kA = Na; Na = 0; away = d0; d0 = 0; }
 	if (Na >= 4) { // facing away: turn on the spot first
 		const r = shuffle(st, Na, { yaw: st.yaw + d0 });
 		out.push(...r.frames); st = r.st; segs[0].N -= Na; turnA = { when: "first", plants: r.plants, frames: Na };
@@ -229,7 +237,7 @@ function travel(st, segs) {
 	const pts = [st.p, ...segs.map(s => s.to)], yl = legYaw(n - 1);
 	let post = null, Nb = 0, endDir = dir2(yl);
 	if (last.heading != null) {
-		if (Math.abs(wrap(last.heading - yl)) > rad(100)) { Nb = turnFrames(wrap(last.heading - yl), last.N); if (Nb >= 4) { post = last.heading; last.N -= Nb; } else Nb = 0; }
+		if (Math.abs(wrap(last.heading - yl)) > rad(100)) { Nb = turnFrames(wrap(last.heading - yl), last.N); if (Nb >= 4 && turnOnSpot(last, dist2(all[n - 1], all[n]), Nb)) { post = last.heading; last.N -= Nb; } else { if (Nb >= 4) { kB = Nb; eB = SETTLE; } Nb = 0; } } // eB: turned by the still frames of the stop
 		else endDir = dir2(last.heading);
 	}
 	const dirs = pts.map((p, i) => {
@@ -239,7 +247,7 @@ function travel(st, segs) {
 	});
 	const path = buildPath(pts, dirs), lens = segs.map((_, i) => path.segEnd[i] - (i ? path.segEnd[i - 1] : 0));
 	const on = !!last.onward && post == null && last.steps == null && lens[n - 1] > 0.02; // a turn on the spot at the end stops it; a move of no length (a push in place) has no speed to hand on
-	let side = segs[0].first ? (segs[0].first === "R" ? 1 : 0) : firstSide(st, [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]], d0);
+	let side = segs[0].first ? (segs[0].first === "R" ? 1 : 0) : firstSide(st, [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]], away ?? d0);
 	segs.forEach((s, i) => {
 		const end = i === n - 1 && !on;
 		// a walk or a run takes the captured step length for its speed, plus the step that closes the feet at a stop
@@ -258,7 +266,8 @@ function travel(st, segs) {
 		}
 		s.k = k;
 	});
-	const vb = i => (i >= n && on ? null : i <= 0 || i >= n ? 0 : (lens[i - 1] / segs[i - 1].use + lens[i] / segs[i].use) / 2); // null: it leaves at its steady speed (pace.js warp)
+	// the speed at a joint of two legs: the slower leg's mean, so neither leg goes faster than its own for the other's
+	const vb = i => (i >= n && on ? null : i <= 0 || i >= n ? 0 : Math.min(lens[i - 1] / segs[i - 1].use, lens[i] / segs[i].use)); // null: it leaves at its steady speed (pace.js warp)
 	const S = [0], plan = [];
 	segs.forEach((s, i) => {
 		const G = s.G, F0 = S.length - 1, base = S.at(-1);
@@ -276,10 +285,11 @@ function travel(st, segs) {
 	let prev = st.yaw - wrap(st.yaw - path.yaw(0));
 	const yawRaw = S.map(s => (prev += wrap(path.yaw(s) - prev)));
 	const dStart = st.yaw - yawRaw[0], dEnd = post == null && last.heading != null ? wrap(last.heading - yawRaw[Tm]) : 0;
-	const yawTab = yawRaw.map((y, t) => y + dStart * (1 - smooth(t / 10)) + dEnd * smooth((t - (Tm - 10)) / 10));
+	const yawTab = yawRaw.map((y, t) => y + dStart * (1 - smooth(t / kA)) + dEnd * smooth((t - (Tm - (on ? 0 : eB) - kB)) / kB));
 	const kindAt = t => segs.findLast(s => s.F0 <= Math.max(0, t)).kind;
 	const share = (kind, t, half) => { let a = 0; for (let d = -half; d <= half; d++) a += kindAt(t + d) === kind; return a / (2 * half + 1); };
-	let r = stepper(st, Tm, plan, t => path.at(tab(S, t)), t => tab(yawTab, t), t => [share("run", t, 5), share("push", t - 9, 9)]); // the push posture comes on after its beat starts and goes after it ends
+	// 45 deg: where it turns as it walks, a planted foot points no further from the pelvis (a turn on the spot takes a plant per 45 deg, shuffle)
+	let r = stepper(st, Tm, plan, t => path.at(tab(S, t)), t => tab(yawTab, t), t => [share("run", t, 5), share("push", t - 9, 9)], away != null || eB ? rad(45) : 0); // the push posture comes on after its beat starts and goes after it ends
 	out.push(...reachMarked(r.frames)); // a walk's or run's feet in reach over the frames around (leg-reach.js)
 	const rest = last.N - last.use;
 	const turns = [turnA];

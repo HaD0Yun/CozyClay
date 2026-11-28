@@ -103,12 +103,23 @@ check("motion.compile { base } finds the installed take's spec after the spec st
 	assert.notEqual(again.specId, installed.specId);
 	assert.throws(() => reloaded.run("motion.compile", { characterId: CHARACTER.id, base: "spec-000000000000", install: false }), /is not known/);
 });
-check("one tool result is cut past its limit, with how to ask for less", () => {
+check("one tool result past its limit is shortened as JSON that parses, with what was cut and how to ask for less", () => {
 	const small = { ok: true, value: "x".repeat(100) };
 	assert.equal(resultText(small), JSON.stringify(small));
 	const text = resultText({ document: { motion: "y".repeat(470_000) } });
-	assert.ok(text.length < RESULT_CHARS + 400, `${text.length}`);
-	assert.match(text, /\[cut: this result is 47\d{4} characters, over the 100000-character limit/);
-	assert.match(text, /name ids, select kinds, page with cursor, or read it inside a script/);
+	assert.ok(text.length <= RESULT_CHARS, `${text.length}`);
+	const told = JSON.parse(text).cut;
+	assert.ok(told.chars >= 470_000 && told.chars < 480_000 && told.limit === RESULT_CHARS, JSON.stringify(told));
+	assert.match(told.how, /narrow the read \(ids, select, fields, a region, since\), page it \(cursor\), or read it inside a script/);
+	// a text full of quotes grows when it is quoted again: its opening still fits
+	assert.ok(resultText({ text: "\"".repeat(120_000) }).length <= RESULT_CHARS);
+	// a result's own `cut` is not written over by the note
+	const own = JSON.parse(resultText({ cut: "its own", rows: Array.from({ length: 4000 }, (_, i) => ({ i, t: "x".repeat(30) })) }));
+	assert.equal(own.result.cut, "its own"); assert.equal(own.cut.lists[0].list, "rows");
+	// a list loses its last items and says how many it kept of how many
+	const rows = JSON.parse(resultText({ document: { objects: Array.from({ length: 900 }, (_, i) => ({ id: `cube-${i}`, name: "x".repeat(200) })) } }));
+	assert.equal(rows.document.objects.length, rows.cut.lists[0].kept);
+	assert.deepEqual([rows.cut.lists[0].list, rows.cut.lists[0].of], ["document.objects", 900]);
+	assert.ok(JSON.stringify(rows).length <= RESULT_CHARS);
 });
 console.log("verify-document-read-budget: all checks passed");

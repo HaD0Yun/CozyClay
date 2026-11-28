@@ -224,7 +224,7 @@ function blockFigure(shape, { tint = DEFAULT_TINT, colour = null } = {}) {
 		if (!dark && geometry.type !== "SphereGeometry") objects.push(draw(joint, new THREE.EdgesGeometry(geometry, EDGE_ANGLE)));
 		if (line) objects.push(draw(joint, new THREE.BufferGeometry().setFromPoints(geometry.userData.front)));
 		if (marks) objects.push(draw(joint, new THREE.BufferGeometry().setFromPoints(marks.map(V))));
-		if (hand) hands[hand[0]][hand[1]].push(...objects);
+		if (hand) { hands[hand[0]][hand[1]].push(...objects); for (const o of objects) o.userData.hand = hand.join(":"); } // the tag: which hand and shape a part is (QA reads what is drawn)
 	}
 	/** `grip` ({ Left, Right }, optional, from src/lowvis/grip.js) shows a fist on each hand that holds something. */
 	function setPose(pos, quat, frame, grip) {

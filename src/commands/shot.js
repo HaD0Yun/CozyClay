@@ -10,13 +10,13 @@ import { cameraKeyWarnings } from '../camera-direction.js';
 import { TIMELINE_FPS } from '../timeline-defaults.js';
 import { studioActionDeclaration } from '../studio-actions.js';
 import { STUDIO_TOOL_SCHEMAS, StudioSchemas } from '../studio-agent-protocol.js';
-import { normalizeFramingArgs } from '../studio-framing-words.js';
 import { elementSetSchema, registerElementSet } from './elements.js';
 import './elements/shot.js';
 import { changedIds, fail, shotLabel } from './shared.js';
 import { repairOptics } from '../camera-optics.js';
 import { repairReview } from '../shot-review.js';
 import { heldReport, resolveOverShot } from './shot-held.js';
+import { CANDIDATE_INPUT, CANDIDATE_PROPERTIES, framedOrCandidates, normalizeCandidateArgs } from './shot-candidates.js';
 
 const id = StudioSchemas.TargetGuard.properties.targetId;
 const TAKE_FRAME_MAX = 28800;
@@ -41,7 +41,7 @@ const extra = [
   mutation('shot.setTimeline', 'Set shot timeline', input({ frameCount: { type: 'integer', minimum: 24, maximum: TAKE_FRAME_MAX } }),
     `Set the timeline length in frames (${TIMELINE_FPS} fps), as the timeline's length field does: the frames playback runs and shots can lie in. A shorter length cuts or moves the shots past it to fit inside it and removes one left without a frame; the answer names it.`),
   mutation('shot.setLens', 'Set camera lens', input({ fovDeg: { ...number, minimum: 14, maximum: 90 } })),
-  mutation('shot.frame', 'Frame the shot', { ...input({ ...STUDIO_TOOL_SCHEMAS.frame_shot.properties, preset: { type: 'string' } }, []), oneOf: [STUDIO_TOOL_SCHEMAS.frame_shot, input({ preset: { type: 'string' } })] },
+  mutation('shot.frame', 'Frame the shot', { ...input({ ...STUDIO_TOOL_SCHEMAS.frame_shot.properties, preset: { type: 'string' }, ...CANDIDATE_PROPERTIES }, []), oneOf: [STUDIO_TOOL_SCHEMAS.frame_shot, input({ preset: { type: 'string' } }), CANDIDATE_INPUT] },
     'Frame a shot on its named characters together (the frame_shot tool): framing.intent { size, level, view, side, focalMm } or framing.exact { position, lookAt, focalMm }. Without keyAtFrame a shot that holds one framing is reframed whole: a held shot. keyAtFrame adds a camera key there; keys ease in and out by default; shot.setKeyEase can change the outgoing segment: key a pan or zoom from one spot with two keys (its start and end), lay a moving camera as a rail (shot.setCameraRail) and cut to a new shot for a new view. On a rail shot it puts the shot back on keys. over: "shot" (with intent, after a take is installed) fits one held camera to every pose of the shot and turns it off the asked view only as far as walls need. Answers checks { derivedSize, screenFraction, clipped, behindCamera, occluded, cameraSide } for the subjects at that frame, and checks.held { frames, hidden, outOfFrame, askedDeg, chosenDeg } and a HELD_SHOT warning for what a camera holding still misses over the shot.'),
   { ...mutation('shot.replace', 'Replace shot authoring', input({ shots: { type: 'array', items: { type: 'object', properties: {}, additionalProperties: true } } })), exposure: 'ui-only' },
   { ...mutation('shot.captureCamera', 'Capture camera framing', input({ shotId: id }, [])), exposure: 'ui-only' },
@@ -189,10 +189,10 @@ export function register(registry, ports) {
   for (const declaration of declarations.filter(row => row.id !== 'shot.set')) registry.register({ ...declaration,
     ...(declaration.id === 'shot.setRange' ? { normalizeArgs: lenientRange } : {}),
     // run_action shot.frame reads a crew's framing words as frame_shot does (studio-framing-words.js, #1042).
-    ...(declaration.id === 'shot.frame' ? { normalizeArgs: normalizeFramingArgs } : {}),
+    ...(declaration.id === 'shot.frame' ? { normalizeArgs: normalizeCandidateArgs } : {}),
     available: state => mounted() === true ? (availability[declaration.id] ?? (existing.includes(declaration) ? hasShots : () => true))(state) : mounted(),
     run(args) {
-      if (declaration.id === 'shot.frame') return framed(args);
+      if (declaration.id === 'shot.frame') return framedOrCandidates(args, { framed, measure });
       const before = owner().read();
       const answered = methods[declaration.id](args), answer = typeof answered?.note === 'string' ? answered : null;
       // The owner re-normalizes every shot on write, so compare content, not
@@ -212,6 +212,11 @@ export function register(registry, ports) {
     return { affectedIds: plan.affectedIds, summary: `Framed ${shotLabel(shot)}: ${plan.checks.derivedSize} at frame ${plan.details.frame}, ${shot.cameraKeys.length} camera key${shot.cameraKeys.length === 1 ? '' : 's'}.`.slice(0, 240),
       checks: { ...plan.checks, ...(report.held ? { held: report.held } : {}) }, warnings: [...plan.warnings, ...(report.warning ? [report.warning] : []), ...(wasRail ? [{ code: 'RAIL_REPLACED', id: shot.id, message: 'This shot is back on camera keys; its rail no longer drives it. Re-lay it with shot.setCameraRail.' }] : []),
         ...cameraKeyWarnings(shot)] };
+  }
+  // one candidate framing measured as framed() would frame it, nothing written
+  function measure(args) {
+    const raw = ports.readView(), { args: resolved } = resolveOverShot(args, { raw, shots: owner().read(), ports });
+    return owner().frame(resolved, { dry: true });
   }
   if (ports.storeDomain?.('shot')) registry.registerToolAlias('frame_shot', 'shot.frame');
 }

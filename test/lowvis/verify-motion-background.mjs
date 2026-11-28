@@ -242,25 +242,20 @@ const oneSlot = () => {
 	const calls = []; let slot = null;
 	return { calls, mark: async () => { calls.push("mark"); slot = {}; return {}; }, rollback: async () => { calls.push("rollback"); if (!slot) throw Object.assign(new Error("The agent turn has no mark to roll back to."), { code: "STALE_TARGET" }); slot = null; return { receiptId: "r", revision: 3, affectedIds: ["bench"] }; } };
 };
-// The route's script wrapper (agent-routes.mjs scriptTool): mark, run, and roll back a failed script that edited.
-const routeScript = (tx, script) => ({ ...script, handler: async (args, options) => {
-	await tx.mark();
-	const result = await script.handler(args, options);
-	if (result.ok || !result.calls.some(call => call.ok && Number.isSafeInteger(call.revision?.after) && call.revision.after !== call.revision.before)) return result;
-	const rollback = await tx.rollback();
-	return rollback ? { ...result, rollback: { status: "rolled_back", receiptId: rollback.receiptId, revision: rollback.revision, affectedIds: rollback.affectedIds.slice(0, 8) } } : result;
-} });
+// The route's script (agent-routes.mjs): a failed script keeps the calls that went through (script-tool.mjs failedAt);
+// no wrapper of its own marks or rolls back.
+const routeScript = (_tx, script) => script;
 
-// 5a. A failed script that touched a held id: one rollback (the script's own), and the answer names both the script's
-// error and why the held id is refused.
+// 5a. A failed script that touched a held id: one rollback (the guard's, to its own mark), and the answer names both the
+// script's error and why the held id is refused.
 {
 	const motion = stubMotion(), tx = oneSlot();
 	const door = createMotionDoor({ run: motion.run, mark: tx.mark, rollback: tx.rollback, background: true });
-	const failing = routeScript(tx, { name: "script", handler: async () => ({ ok: false, error: { kind: "runtime", message: "STALE_TARGET: The object moved." }, output: [], calls: [{ ok: true, revision: { before: 1, after: 2 }, affectedIds: ["bench"] }, { ok: false, code: "STALE_TARGET", affectedIds: [] }] }) });
+	const failing = routeScript(tx, { name: "script", handler: async () => ({ ok: false, error: { kind: "runtime", message: "STALE_TARGET: The object moved." }, failedAt: 2, kept: "calls 1 went through and stay", output: [], calls: [{ ok: true, revision: { before: 1, after: 2 }, affectedIds: ["bench"] }, { ok: false, code: "STALE_TARGET", affectedIds: [] }] }) });
 	const [guarded] = door.with([failing]);
 	await door.handler({ request: "c1 sits" });
 	await assert.rejects(guarded.handler({}), error => error.code === "MOTION_RUNNING" && /bench/.test(error.message) && /The object moved/.test(error.message) && /undone/.test(error.message), "the script's error and the reason the held id is refused, together");
-	assert.deepEqual(tx.calls, ["mark", "mark", "rollback"], "the script's edits are rolled back once");
+	assert.deepEqual(tx.calls, ["mark", "rollback"], "the script's kept edits are rolled back once, by the guard, to its own mark");
 	motion.gate.release();
 	await door.unfinished();
 	console.log("PASS repair: a failed script that touched what the motion uses answers its own error and the refusal, rolled back once");

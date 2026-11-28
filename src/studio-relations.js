@@ -20,6 +20,8 @@ import { characterName } from "./character-name.js";
 // MIN_SHARE: under this much of a box in the picture reads as out of it (a figure against the lens rounded to IN_FRAME 0.00).
 const SUPPORT_M = 0.02, NEAR_M = 1, SIDE_MARGIN = 0.02, MIN_OCCLUDED = 0.1, MIN_SHARE = 0.005, ROWS = 40;
 const r2 = v => Math.round(v * 100) / 100 + 0;
+// A list past its 24 says how many it left out (inspect_studio entities with inView, or ids, reads every one).
+const leftOut = (list, key) => (list.length > 24 ? { [key]: list.length - 24 } : {});
 const corners = ({ min, max }) => [min.x, max.x].flatMap(x => [min.y, max.y].flatMap(y => [min.z, max.z].map(z => new Vector3(x, y, z))));
 const overlapsXZ = (a, b) => a.min.x < b.max.x && b.min.x < a.max.x && a.min.z < b.max.z && b.min.z < a.max.z;
 const gap = (a, b) => Math.hypot(...["x", "y", "z"].map(k => Math.max(0, a.min[k] - b.max[k], b.min[k] - a.max[k])));
@@ -31,6 +33,19 @@ function landing(box, camera, fov, aspect) {
 	const span = (lo, hi) => Math.max(0, Math.min(hi, 1) - Math.max(lo, -1)), w = s.x.max - s.x.min, h = s.y.max - s.y.min;
 	const share = w > 0 && h > 0 ? (span(s.x.min, s.x.max) * span(s.y.min, s.y.max)) / (w * h) : 0;
 	return { share: share < MIN_SHARE ? 0 : Math.min(1, share), height: h / 2, x: (Math.max(s.x.min, -1) + Math.min(s.x.max, 1)) / 2 };
+}
+
+/** Every id the Studio camera as it stands sees any of at the playhead (the same measure as IN_FRAME, no bound), or null without a camera. */
+export function inViewIds(state, ports) {
+	const sensor = state.filmback?.sensorId, aspect = state.filmback?.aspectRatio;
+	if (!state.camera || !SENSOR_FORMATS[sensor] || !(aspect > 0)) return null;
+	const fov = focalMmToFov(state.camera.focalMm, sensor, aspect), seen = new Set();
+	for (const entity of [...state.characters, ...state.objects]) {
+		if (isEffectivelyHidden(entity, state.objects, state.characters)) continue;
+		const box = entityWorldBounds(entity, state, ports);
+		if (box && landing(box, state.camera, fov, aspect).share > 0) seen.add(entity.id);
+	}
+	return seen;
 }
 
 /**
@@ -59,7 +74,8 @@ export function studioRelations(state, ports) {
 	const sensor = state.filmback?.sensorId, aspect = state.filmback?.aspectRatio;
 	if (state.camera && SENSOR_FORMATS[sensor] && aspect > 0) {
 		const fov = focalMmToFov(state.camera.focalMm, sensor, aspect), eye = state.camera.position, land = new Map(all.map(a => [a.id, landing(a.box, state.camera, fov, aspect)]));
-		camera = { position: state.camera.position, lookAt: state.camera.lookAt, focalMm: state.camera.focalMm, inFrame: all.filter(a => land.get(a.id).share > 0).map(a => a.id).slice(0, 24), outOfFrame: all.filter(a => land.get(a.id).share === 0).map(a => a.id).slice(0, 24) };
+		const inFrame = all.filter(a => land.get(a.id).share > 0).map(a => a.id), outOfFrame = all.filter(a => land.get(a.id).share === 0).map(a => a.id);
+		camera = { position: state.camera.position, lookAt: state.camera.lookAt, focalMm: state.camera.focalMm, inFrame: inFrame.slice(0, 24), outOfFrame: outOfFrame.slice(0, 24), ...leftOut(inFrame, "inFrameLeftOut"), ...leftOut(outOfFrame, "outOfFrameLeftOut") };
 		for (const c of characters) {
 			const at = land.get(c.id);
 			framed.push(at.share > 0 ? `${c.label} IN_FRAME ${at.share.toFixed(2)} height ${at.height.toFixed(2)}` : `${c.label} OUT_OF_FRAME`);
@@ -74,5 +90,5 @@ export function studioRelations(state, ports) {
 		}
 	}
 	const relations = [...occluded.sort((a, b) => b.n - a.n).map(x => x.text), ...framed, ...support, ...near.sort((a, b) => a.d - b.d).map(x => x.text), ...side];
-	return { relations: relations.slice(0, ROWS), ...(relations.length > ROWS ? { truncated: relations.length - ROWS } : {}), characters: characters.slice(0, 24).map(c => ({ id: c.id, bounds: c.box })), entityIds: all.map(a => a.id), camera };
+	return { relations: relations.slice(0, ROWS), ...(relations.length > ROWS ? { truncated: relations.length - ROWS } : {}), characters: characters.slice(0, 24).map(c => ({ id: c.id, bounds: c.box })), ...leftOut(characters, "charactersLeftOut"), entityIds: all.map(a => a.id), camera };
 }

@@ -38,7 +38,7 @@ export function splitPatchByDomain(run) {
 }
 
 /**
- * The receipt fields every consumer reads at the top level (the script's calls summary and rollback gate,
+ * The receipt fields every consumer reads at the top level (the script's calls summary,
  * turnEdits, the task's receipts, the session transcript), folded over the commands that applied:
  * revision from the first one's before to the last one's after, the union of affectedIds, and the
  * refused domains as code/message with status "partial", so a script's calls summary names them too.

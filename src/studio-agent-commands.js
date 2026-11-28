@@ -15,7 +15,7 @@ import { StudioProtocolError, StudioSchemas, STUDIO_PATCH_KINDS, STUDIO_PATCH_DE
 import { sampleContactSheetFrames } from './studio-contact-sheet.js';
 import { attachedFrameOp, attachedPlace, parentFrameOp, writeAttached } from './studio-local-frame.js';
 import { supportGaps, liftOffDeck, floorLiftWarnings, placedTogether } from './studio-support-gap.js';
-import { contactBody, interpenetration } from './solid-contact.js';
+import { contactBody, interpenetration } from './solid-contact.js'; import { nameHolder, nameTakenText } from './object-made.js';
 
 const DEG = Math.PI / 180, EPS = 1e-8, CHARACTER_SUPPORT_TOLERANCE = 5e-3;
 const fail = (code, message) => { throw new StudioProtocolError(code, message); };
@@ -227,7 +227,7 @@ export function arrangement(command, before, ports) {
     if (id && !entity) fail('AMBIGUOUS_TARGET', `Edited target '${id}' is not present in the draft; ids of parts created in this batch are not known yet, so use the part name in position references and create it before it is referenced.`);
     let op = resolveOpRefs(rawOp, draft(), id);
     if (op.op === 'create') {
-      if (op.name && rows.some(e => normalizedName(isObject ? e.name ?? '' : characterName(e)) === normalizedName(op.name))) fail('DUPLICATE_NAME', 'Create name already exists in the domain.');
+      if (op.name && (isObject ? nameHolder(rows, op.name) : rows.some(e => normalizedName(characterName(e)) === normalizedName(op.name)))) fail('DUPLICATE_NAME', isObject ? nameTakenText(op.name, nameHolder(rows, op.name)) : 'Create name already exists in the domain.');
       let parentId;
       if (isObject && op.parent !== undefined) {
         parentId = rows.some(e => e.id === op.parent) ? op.parent : createdByName.get(normalizedName(op.parent));
@@ -239,7 +239,7 @@ export function arrangement(command, before, ports) {
       // Parent before placing, so avoidance and overlap checks see one body.
       if (parentId) { rows = setSceneObjectParent(rows, entity.id, parentId); entity = rows.find(e => e.id === entity.id); }
     }
-    if (['create', 'update'].includes(op.op)) {
+    if (['create', 'update'].includes(op.op)) { if (isObject && op.op === 'update' && op.name !== undefined && nameHolder(rows, op.name, entity.id)) fail('DUPLICATE_NAME', nameTakenText(op.name, nameHolder(rows, op.name, entity.id)));
       const attached = Boolean(entity.attach);
       if (attached) op = attachedFrameOp(op, entity);
       else if (op.space === 'parent') op = parentFrameOp(op, entity, rows, createdByName);
