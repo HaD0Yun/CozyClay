@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-tone="night">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Free, open source previs software that runs in the browser. Block a scene, pose characters, and author camera moves and cuts, then hand the same shots to an AI video model. No Blender, no Unity — one command." />
-    <meta name="theme-color" content="#f7f4ee" />
+    <meta name="theme-color" content="#141312" />
     <meta name="apple-mobile-web-app-title" content="CozyClay" />
     <link rel="canonical" href="https://cozyclay.org/" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
@@ -64,8 +64,20 @@
       @font-face { font-family: "Inter"; font-weight: 100 900; font-display: swap; src: url("/fonts/inter-latin.woff2") format("woff2"); }
       @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("/fonts/jetbrains-mono-400-latin.woff2") format("woff2"); }
 
-      /* A bright clay studio: warm paper, ink lines and one clay accent, like the
-         toon look of the 3.3 previs. The footage keeps its own frame. */
+      /* Two tones. The page opens at night, a dark set around the night-chase
+         hero; once the hero scrolls away it turns to day, warm paper and ink like
+         the toon look of the 3.3 previs. The colours are registered properties,
+         so the switch fades instead of jumping. */
+      @property --bg { syntax: "<color>"; inherits: true; initial-value: #f7f4ee; }
+      @property --raised { syntax: "<color>"; inherits: true; initial-value: #eee9df; }
+      @property --field { syntax: "<color>"; inherits: true; initial-value: #fffdf9; }
+      @property --line { syntax: "<color>"; inherits: true; initial-value: rgba(28, 24, 20, .12); }
+      @property --line-strong { syntax: "<color>"; inherits: true; initial-value: rgba(28, 24, 20, .26); }
+      @property --ink { syntax: "<color>"; inherits: true; initial-value: #1c1916; }
+      @property --muted { syntax: "<color>"; inherits: true; initial-value: #57514a; }
+      @property --dim { syntax: "<color>"; inherits: true; initial-value: #7a7369; }
+      @property --clay { syntax: "<color>"; inherits: true; initial-value: #b9581c; }
+      @property --on-clay { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
       :root {
         color-scheme: light;
         --bg: #f7f4ee;
@@ -86,7 +98,25 @@
         --header-h: 64px;
         --seq-h: 44px;
         --scenes-h: 48px;
+        transition: --bg .7s ease, --raised .7s ease, --field .7s ease, --line .7s ease, --line-strong .7s ease, --ink .7s ease, --muted .7s ease, --dim .7s ease, --clay .7s ease, --on-clay .7s ease;
       }
+      :root[data-tone="night"] {
+        color-scheme: dark;
+        --bg: #141312;
+        --raised: #1c1b19;
+        --field: #0f0e0d;
+        --line: rgba(242, 239, 232, .12);
+        --line-strong: rgba(242, 239, 232, .24);
+        --ink: #f2efe8;
+        --muted: #aeaba3;
+        --dim: #8f8c84;
+        --clay: #dd7a38;
+        --on-clay: #170b04;
+      }
+      /* the mark has a night version (cut-outs filled, ink outline) and a day one */
+      .brand .mark-night { display: none; }
+      [data-tone="night"] .brand .mark-night { display: block; }
+      [data-tone="night"] .brand .mark-day { display: none; }
       * { box-sizing: border-box; }
       html { background: var(--bg); scroll-behavior: smooth; scroll-padding-top: calc(var(--header-h) + 16px); }
       body {
@@ -374,6 +404,7 @@
         .trio ol { grid-template-columns: minmax(0, 1fr); gap: 8px; }
       }
       @media (prefers-reduced-motion: reduce) {
+        :root { transition: none; }
         html { scroll-behavior: auto; }
         .btn, .reads i, summary::after { transition: none; }
       }
@@ -382,7 +413,7 @@
   <body>
     <header class="site">
       <div class="wrap">
-        <a class="brand" href="/"><img src="/media/cozyclay-mark.png" width="200" height="141" alt="" />CozyClay</a>
+        <a class="brand" href="/"><img class="mark-day" src="/media/cozyclay-mark.png" width="200" height="141" alt="" /><img class="mark-night" src="/media/cozyclay-mark-dark.png" width="200" height="141" alt="" />CozyClay</a>
         <nav aria-label="Sections">
           <a href="#new">New in 3.3</a>
           <a href="#how">How it works</a>
@@ -725,6 +756,15 @@ npm run dev</code></pre>
       setupInstall();
       (() => {
         const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+        // Night while the hero holds most of the screen, day once it scrolls away.
+        const themeColor = document.querySelector('meta[name="theme-color"]');
+        const tone = new IntersectionObserver(([entry]) => {
+          const night = entry.isIntersecting;
+          document.documentElement.dataset.tone = night ? "night" : "day";
+          themeColor.content = night ? "#141312" : "#f7f4ee";
+        }, { rootMargin: "0px 0px -55% 0px" });
+        tone.observe(document.getElementById("stage"));
 
         // Quick start: one code block at a time.
         const tabs = document.querySelectorAll("#start-tabs button");
