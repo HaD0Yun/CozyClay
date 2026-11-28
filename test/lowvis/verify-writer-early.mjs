@@ -11,8 +11,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCompileTool } from "../../src/lowvis/pi/compile-tool.mjs";
 import { runScene } from "../../src/lowvis/pi/harness.mjs";
-import { MODEL, REPORT, fakeWriterProxy } from "./fake-writer-proxy.mjs";
+import { MODEL, REPORT, fakeWriterProxy as fakeProxy } from "./fake-writer-proxy.mjs";
 
+// the pi registry reads the proxy key from process.env (not from the env runScene is given), as verify-writer-cache-prefix.mjs
+// sets it: the fake proxy's address and key, and no proxy of the machine
+for (const k of ["CLIPROXY_BASE_URL", "CLIPROXY_API_KEY"]) delete process.env[k];
+const fakeWriterProxy = async calls => { const proxy = await fakeProxy(calls); Object.assign(process.env, proxy.env); return proxy; };
 const TMP = mkdtempSync(join(tmpdir(), "writer-early-"));
 let k = 0;
 const tool = (variant = "studio") => { const n = k++; return createCompileTool({ name: "early", outDir: join(TMP, `out-${n}`), clipFile: join(TMP, `clip-${n}.json`), variant }); };
