@@ -17,7 +17,9 @@ import { ko } from "./locale.js";
 const listeners = new Set();
 // null until the first read: the folder shows skeletons, and no asset id is offered as unused.
 let cards = null;
-holdAssetIds(() => (cards ? cards.flatMap(madeCardAssetIds) : null));
+// Held from the first read on: a module that only imports this file (a node test, a tool) holds nothing.
+let holding = false;
+const hold = () => { if (!holding) { holding = true; holdAssetIds(() => (cards ? cards.flatMap(madeCardAssetIds) : null)); } };
 
 function publish(next) {
 	cards = Object.freeze(next);
@@ -45,6 +47,7 @@ const sameFrom = (a, b) => Boolean(a && b) && a.sceneId === b.sceneId && a.objec
 
 /** Re-read every card from the store. Without IndexedDB the shelf is empty. */
 export async function refreshMadeShelf({ openDb = openAssetDb } = {}) {
+	hold();
 	try {
 		const read = await withDb(openDb, readAll);
 		publish(read.sort((a, b) => (b.madeAt ?? 0) - (a.madeAt ?? 0) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)));

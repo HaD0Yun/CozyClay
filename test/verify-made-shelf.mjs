@@ -40,7 +40,12 @@ const openDb = async () => memoryDb();
 rows.set(IMG, { id: IMG, type: "image/png", width: 1, height: 1, bytes: new ArrayBuffer(4), name: "shade.png" });
 
 // 1. Before the shelf is read nothing is offered as unused: any picture could be a card's.
-expect("before the shelf is read, Manage storage offers nothing", unreachableAssetIds([IMG, ORPHAN], []).length === 0);
+expect("a process that never reads the shelf holds nothing", unreachableAssetIds([IMG, ORPHAN], []).length === 2);
+{
+	const reading = refreshMadeShelf({ openDb });
+	expect("while the first read runs, Manage storage offers nothing", unreachableAssetIds([IMG, ORPHAN], []).length === 0);
+	await reading;
+}
 expect("an empty store reads as an empty shelf", (await refreshMadeShelf({ openDb })).length === 0 && JSON.stringify(unreachableAssetIds([IMG, ORPHAN], [])) === JSON.stringify([IMG, ORPHAN]));
 
 // 2. put, list, replace by from, delete.
