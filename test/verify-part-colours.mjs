@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { buildRigModel } from "../src/rig-model.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { PART_COLOURS, paletteViolations, partForBone, applyPartColours } from "../src/part-colours.js";
 
@@ -37,8 +36,7 @@ globalThis.window ??= {
 	URL: { createObjectURL() { throw new Error("no embedded FBX textures under Node"); } },
 };
 for (const model of ["x-bot-tpose", "y-bot-tpose"]) {
-	const buffer = readFileSync(new URL(`../public/models/${model}.fbx`, import.meta.url));
-	const root = new FBXLoader().parse(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength), "");
+	const root = buildRigModel(model);
 	const names = [];
 	root.traverse((bone) => {
 		if (bone.isBone) names.push(bone.name);

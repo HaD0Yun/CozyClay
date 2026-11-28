@@ -12,7 +12,8 @@ const CACHE_PREFIX = "cozyclay-pwa-";
 // v8: CozyClay 3 drops the shipped walk clip (motion is compiled in the studio).
 // v9: start-screen template thumbnails (public/thumbs, tools/render-start-thumbs.mjs).
 // v10: the City Block starter and its thumbnails are removed.
-const CACHE_NAME = `${CACHE_PREFIX}v10`;
+// v11: the rig character model is made in the page; its two model files are gone.
+const CACHE_NAME = `${CACHE_PREFIX}v11`;
 // The installable app is the studio, not the landing page.
 const APP_SHELL = "/app/";
 const CORE_ASSETS = [
@@ -25,8 +26,6 @@ const CORE_ASSETS = [
 	"./icons/apple-touch-icon.png",
 	"./favicon.ico",
 	"./fonts/inter-latin.woff2",
-	"./models/x-bot-tpose.fbx",
-	"./models/y-bot-tpose.fbx",
 	"./thumbs/blank-stage-light.webp",
 	"./thumbs/blank-stage-dark.webp",
 ];

@@ -13,8 +13,9 @@ import { join } from "node:path";
 import { cozyclayDoc } from "./build-cozyclay.mjs";
 import { loadSets, requestText } from "./sets.mjs";
 import { cclayLive, connectPage, laneEnv, openDocument, startStudio, underBrowser } from "./studio.mjs";
+import { benchRigFile } from "./rig-file.mjs";
 
-const HERE = new URL(".", import.meta.url).pathname, REPO = join(HERE, "../../..");
+const HERE = new URL(".", import.meta.url).pathname;
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
 const TOL = 0.001;
 const sets = loadSets((arg("sets", "") || "").split(",").filter(Boolean));
@@ -55,7 +56,7 @@ async function studioChild() {
 
 async function main() {
 	const blender = arg("blender", process.env.BLENDER ?? "/opt/blender-5.2.0-linux-x64/blender");
-	const fbx = arg("fbx", join(REPO, "public/models/y-bot-tpose.fbx")), port = Number(arg("port", "6300"));
+	const fbx = benchRigFile(arg("fbx")), port = Number(arg("port", "6300"));
 	for (const set of sets) {
 		writeFileSync(join(out, `${set.id}.cclayproject`), `${JSON.stringify(cozyclayDoc(set), null, "\t")}\n`);
 		for (const tool of ["cozyclay", "blender"]) writeFileSync(join(out, `${set.id}.request-${tool}.txt`), requestText(set, tool));
