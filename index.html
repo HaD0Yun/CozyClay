@@ -393,8 +393,8 @@
       <section class="hero" id="stage">
         <div class="stage">
         <div class="compare" id="compare" style="--pos: 50%">
-          <video class="cmp-a" src="/media/stones-previs.mp4" poster="/media/stones-previs-poster.jpg" width="1280" height="720" autoplay muted loop playsinline preload="metadata"></video>
-          <div class="cmp-take"><video class="cmp-b" src="/media/stones-take.mp4" poster="/media/stones-take-poster.jpg" width="1280" height="720" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video></div>
+          <video class="cmp-a" src="/media/chase-previs.mp4" poster="/media/chase-previs-poster.jpg" width="1280" height="720" autoplay muted loop playsinline preload="metadata"></video>
+          <div class="cmp-take"><video class="cmp-b" src="/media/chase-take.mp4" poster="/media/chase-take-poster.jpg" width="1280" height="720" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video></div>
           <div class="cmp-line" aria-hidden="true"><span class="cmp-knob"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></span></div>
           <input class="cmp-range" type="range" min="0" max="100" step="1" value="50" aria-label="Compare the CozyClay previs with the Seedance 2.5 take" />
           <span class="tag tag-l" aria-hidden="true">CozyClay 3.3 previs</span>
@@ -405,15 +405,15 @@
             <svg class="ic-pause" width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><rect x="2" y="1" width="3" height="12"/><rect x="9" y="1" width="3" height="12"/></svg>
             <svg class="ic-play" width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M3 1l9 6-9 6z"/></svg>
           </button>
-          <span><b id="seq-frame">0000</b> / <span id="seq-total">0240</span> · 24fps</span>
+          <span><b id="seq-frame">0000</b> / <span id="seq-total">0720</span> · 24fps</span>
           <input class="seq-range" id="seq-range" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek the clip" />
         </div>
         <div class="scenes" id="scenes" role="group" aria-label="Pick a scene">
           <span>Scene</span>
-          <button type="button" aria-pressed="true" data-scene="stones">Stepping stones</button>
+          <button type="button" aria-pressed="true" data-scene="chase">Night chase</button>
+          <button type="button" aria-pressed="false" data-scene="stones">Stepping stones</button>
           <button type="button" aria-pressed="false" data-scene="wheelbarrow">Wheelbarrow ramp</button>
           <button type="button" aria-pressed="false" data-scene="subway">Subway breakdance</button>
-          <button type="button" aria-pressed="false" data-scene="chase">Night chase</button>
         </div>
         <div class="pitch">
           <a class="badge" href="#new"><b>3.3</b>New: AI video reference export</a>
