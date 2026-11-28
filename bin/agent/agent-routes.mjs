@@ -370,7 +370,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 	};
 	const handleStudioTurn = async (req, res, value, path) => {
 		const { StudioProtocolError, validateStudioContextFreshness } = await import("../../src/studio-agent-protocol.js");
-		const [{ createStudioTools }, { encodeStudioContext }, { createScriptTool, scriptEditedBeforeFailing, withoutPictures }, { runSupervisor, shouldSupervise }, { createPlanTool }, { reviewedStart, createTurnReview, turnRelations }, { followUpExchange }] = await Promise.all([
+		const [{ createStudioTools }, { encodeStudioContext }, { createScriptTool }, { runSupervisor, shouldSupervise }, { createPlanTool }, { reviewedStart, createTurnReview, turnRelations }, { followUpExchange }] = await Promise.all([
 			import("./studio-tools.mjs"), import("../../src/studio-agent-context.js"), import("./script-tool.mjs"), import("./supervisor.mjs"), import("./plan-tool.mjs"), import("./studio-review.mjs"), import("./supervisor-followup.mjs"),
 		]);
 		const hubDeps = await runtime; const hub = hubDeps.liveHub || liveHub;
@@ -483,21 +483,9 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		const motionDoor = await (await import("./motion-door.mjs")).turnMotionDoor({ value, env, models: ensureWorkflowModels, hub, tools, transaction: turnTransaction, admission, signal: controller.signal });
 		// The turn's step checklist (plan-tool.mjs): the model calls it directly or inside a script, and the panel shows it.
 		// A script's tools tell the motion door every id they change (motionDoor.nested), so a running motion's guard sees past the summary.
-		const plan = createPlanTool({ emit: send }), script = createScriptTool({ tools: motionDoor ? motionDoor.nested([...modelTools, plan.nested]) : [...modelTools, plan.nested], signal: controller.signal, emit: send });
-		const scriptTool = {
-			...script,
-			// A script that fails after it edited the scene rolls back its own edits, so
-			// the model retries from the document the script started from, never from
-			// half a script; what the turn did before the script stays.
-			handler: async (args, options) => {
-				await turnTransaction.mark();
-				const result = await script.handler(args, options);
-				if (!scriptEditedBeforeFailing(result)) return result;
-				// The pictures showed edits the rollback took back: they leave with them (script-tool.mjs withoutPictures).
-				const rollback = await turnTransaction.rollback();
-				return rollback ? { ...withoutPictures(result), rollback: { status: "rolled_back", receiptId: rollback.receiptId, revision: rollback.revision, affectedIds: rollback.affectedIds.slice(0, 8) } } : result;
-			},
-		};
+		// A script that fails keeps the calls that went through, as separate tool calls do: its result names the failed
+		// call and the rows that stay (script-tool.mjs failedAt); the turn is still one undo step for the user.
+		const plan = createPlanTool({ emit: send }), scriptTool = createScriptTool({ tools: motionDoor ? motionDoor.nested([...modelTools, plan.nested]) : [...modelTools, plan.nested], signal: controller.signal, emit: send });
 		let frameObservation;
 		if (value.attachFrame) {
 			const captured = await hub.command("capture_framing_png", {}, value.context.host.workspaceHandle);

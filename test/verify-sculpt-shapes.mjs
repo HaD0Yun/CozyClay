@@ -76,7 +76,7 @@ await check("the stored points are fresh arrays, not the caller's", () => {
 
 await check("a lathe refuses a bad profile with the point's path", () => {
 	refused({ ...vase, profile: undefined }, /parts\[vase\]\.profile: must be a list of 3-32 points \[r, y\]/);
-	refused({ ...vase, profile: [[0.5, 0], [0.5, 1]] }, /parts\[vase\]\.profile: must be a list of 3-32/);
+	refused({ ...vase, profile: [[0.5, 0]] }, /parts\[vase\]\.profile: must be a list of 3-32/);
 	refused({ ...vase, profile: Array.from({ length: 33 }, (_, i) => [0.5, i / 32]) }, /3-32 points/);
 	refused({ ...vase, profile: [[0.5, 0], [1.2, 0.5], [0.5, 1]] }, /parts\[vase\]\.profile\[1\]\[0\]: must be from 0 to 1, got 1\.2/);
 	refused({ ...vase, profile: [[0.5, 0], [1, 0.5, 0], [0.5, 1]] }, /parts\[vase\]\.profile\[1\]: must be 2 numbers/);
@@ -84,6 +84,17 @@ await check("a lathe refuses a bad profile with the point's path", () => {
 	refused({ ...vase, profile: [[0.5, 0.5], [1, 0.5], [0.5, 0.5]] }, /profile: must climb/);
 	refused({ ...vase, profile: [[0, 0], [0, 0.5], [0, 1]] }, /every r at 0/);
 	refused({ ...vase, smooth: "yes" }, /parts\[vase\]\.smooth: must be true or false/);
+});
+
+await check("a lathe profile with one meaning is taken and said: two points a straight side, top to bottom read bottom to top", () => {
+	const two = normalizeSculptRecipe({ parts: [{ ...vase, profile: [[0.5, 0], [0.3, 1]] }] });
+	assert.deepEqual(two.recipe.parts[0].profile, [[0.5, 0], [0.4, 0.5], [0.3, 1]]);
+	assert.deepEqual(two.read, ["parts[vase].profile: 2 points: a straight side, drawn with the halfway point [0.4, 0.5] added"]);
+	const down = normalizeSculptRecipe({ parts: [{ ...vase, profile: [[0.3, 1], [0.6, 0.5], [0.5, 0]] }] });
+	assert.deepEqual(down.recipe.parts[0].profile, [[0.5, 0], [0.6, 0.5], [0.3, 1]]);
+	assert.deepEqual(down.read, ["parts[vase].profile: listed top to bottom: read bottom to top"]);
+	assert.equal(normalizeSculptRecipe({ parts: [vase] }).read, undefined, "a profile taken as sent says nothing");
+	assert.deepEqual(normalizeSculptRecipe(two.recipe).recipe, two.recipe, "what was used reads back the same");
 });
 
 await check("a tube refuses a bad path, thickness or loop with the field's path", () => {

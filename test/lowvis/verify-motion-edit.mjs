@@ -57,7 +57,7 @@ try {
 		[{ a: [["10", "walk", {}]] }, /^edit\.a: want \[frame, verb, options\] \(options an object, or null to remove\), got \["10","walk",\{\}\]$/],
 		[{ b: [[10, "walk", [1, 2]]] }, /^edit\.b: want \[frame, verb, options\].*got \[10,"walk",\[1,2\]\]$/],
 		[{ b: [[10, "walk", {}, 3]] }, /^edit\.b: want \[frame, verb, options\].*got \[10,"walk",\{\},3\]$/],
-		[{ b: { 10: "walk" } }, /^edit\.b: want a list of \[frame, verb, options\], got \{"10":"walk"\}$/],
+		[{ b: { 10: "walk" } }, /^edit: there is no scene yet\. Send scene first$/], // an object names scene fields (edit.mjs); this call holds no scene
 		[[1], /^edit: want \{ <id>: \[\[frame, verb, options\], \.\.\.\] \}, got \[1\]$/],
 	]) {
 		r = applyEdit(spec, edit);
@@ -80,8 +80,13 @@ try {
 	assert.equal(got.kept, true); assert.equal(sent.kept, false);
 	const clipText = file => { const c = JSON.parse(readFileSync(file, "utf8")); delete c.stats.buildMs; return JSON.stringify(c); }; // buildMs: the time the build took
 	assert.equal(clipText(kept.clipFile), clipText(fresh.clipFile), "the same clip as the whole spec sent");
-	const lines = t => t.split("\n").filter(l => !/^motion \d+: compiled|^edit: /.test(l));
-	assert.deepEqual(lines(got.text), lines(sent.text), "the same checks, table and notes as the whole spec sent");
+	// the same rows and notes as the whole spec sent; the kept tool compares its first compile with the kept motion compiled
+	// (span.mjs): marks against it, the frames that stayed byte-equal, and the overview of the changed stretch
+	const lines = t => t.split("\n").filter(l => !/^motion \d+: compiled|^edit: |^unchanged: |^checks|^image |^at the frames|^\d+ /.test(l)).map(l => l.replace(/ \[(new|same|was [^\]]*)\]$/, ""));
+	assert.deepEqual(lines(got.text), lines(sent.text), "the same checks and notes as the whole spec sent");
+	assert.match(got.text, /^unchanged: f0-6, byte-equal to the motion you started from \(the kept scene and spec, compiled\); changed: a f7-95; b f17-95$/m, got.text);
+	assert.match(got.text, /^image 1: overview of the changed stretch f7-95, frames 7 /m);
+	assert.deepEqual(got.unchanged.changed, [[7, 95]]);
 	assert.match(got.text, /^edit: 1 replaced, 1 added, 0 removed; the spec now has 6 actions$/m);
 	assert.deepEqual(text(kept.state.spec).a.slice(0, 1).concat(text(kept.state.spec).a.slice(2)), text(first).a.filter((_, k) => k !== 1), "untouched actions byte-equal in the stored spec");
 	assert.deepEqual(text(kept.state.spec).b.slice(0, 2), text(first).b);

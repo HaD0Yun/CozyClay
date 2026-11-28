@@ -49,7 +49,7 @@ import { cutOutBackground, maskAsset } from "../matte.js";
 import { parseRigNodeId } from "../hierarchy-model.js";
 import { StudioProtocolError } from "../studio-agent-protocol.js";
 import { assetDataUrl, sculptPlacement } from "../sculpt-mode.js";
-import { settleUiRefusal } from "./ui-refusal.js";
+import { settleUiRefusal } from "./ui-refusal.js"; import { createIdLedger, holdIdLedger, releaseIdLedger, stampWrite, withoutMade } from "../object-made.js";
 
 // A stable owner across scene loads. App's remaining native history readers use
 // the small store facade below; authored writes are owned by the document store.
@@ -57,18 +57,20 @@ export function createObjectsDomain(appContext, initial) {
 	const listeners = new Set();
 	const notify = () => { for (const listener of listeners) listener(); };
 	let native = createDocumentStore({ owned: { objects: initial } });
-	let release = native.subscribe(notify);
+	// ledger: the ids this Studio's objects have held, whatever scene was loaded since (object-made.js); a fresh object never takes one of them
+	let release = native.subscribe(notify), ledger = createIdLedger(initial); holdIdLedger(ledger);
 	const documentStore = {
 		...Object.fromEntries(Object.keys(native).map(key => [key, (...args) => native[key](...args)])),
 		subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
 	};
-	const read = () => documentStore.read("objects");
+	// the ids a fresh object is checked against are those of the document it is made from (more than one may be mounted in one process)
+	const read = () => { holdIdLedger(ledger); return documentStore.read("objects"); };
 	function write(update) {
 		let moved = null;
 		const result = documentStore.write("objects", before => {
 			let next = typeof update === "function" ? update(before) : update;
 			for (const row of next.filter(row => row.remove === true)) next = removeSceneObject(next, row.id);
-			if (JSON.stringify(next) === JSON.stringify(before)) return before;
+			if (JSON.stringify(next) === JSON.stringify(before)) return before; holdIdLedger(ledger); next = stampWrite(before, next);
 			moved = { before, next };
 			return next;
 		});
@@ -121,15 +123,15 @@ export function createObjectsDomain(appContext, initial) {
 		load(objects) {
 			domain.settle?.(); release(); native.dispose();
 			// A loaded scene's records enter within the editor's limits (#1196); a record the normalizer cannot read stays as stored.
-			native = createDocumentStore({ owned: { objects: objects.map(row => normalizeSceneObject(row) ?? row) } });
+			native = createDocumentStore({ owned: { objects: objects.map(row => normalizeSceneObject(row) ?? row) } }); releaseIdLedger(ledger); ledger = createIdLedger(objects, ledger); holdIdLedger(ledger);
 			release = native.subscribe(notify); notify();
 		},
-		arrange(args) {
+		arrange(args) { holdIdLedger(ledger);
 			const state = appContext.ports.read();
 			const plan = arrangement({ name: "arrange_objects", args }, { ...state, frame: state.view.frame }, { bounds: appContext.ports.bounds });
 			write(plan.draft); return plan;
 		},
-		dispose() { domain.cancelGesture?.(); unregister(); unsubscribe(); release(); native.dispose(); listeners.clear(); },
+		dispose() { domain.cancelGesture?.(); unregister(); unsubscribe(); release(); native.dispose(); listeners.clear(); releaseIdLedger(ledger); },
 	};
 	const store = {
 		get objects() { return read(); },
@@ -580,7 +582,7 @@ export function useObjects(appContext) {
 		if (!copy) return;
 		// Unity drops the duplicate exactly on top of the original; for blocking,
 		// one grid step to the side means you can see that it worked.
-		const placed = { ...object, id: copy.id, name: copy.name, x: object.x + 0.5 };
+		const placed = { ...withoutMade(object), id: copy.id, name: copy.name, x: object.x + 0.5 };
 		domain.write((objects) => [...objects, placed]);
 		appContext.shared.setSelectedHierarchyId(`object:${placed.id}`);
 		appContext.notify((isKo, ko) => ko(`${placed.name} duplicated`, `${sceneObjectNameDisplayKo(placed.name)} 복제됨`, `${sceneObjectNameDisplayKo(placed.name)}已复制`));

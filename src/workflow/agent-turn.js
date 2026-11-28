@@ -73,7 +73,7 @@ export function stepResult(step) {
 		const calls = Array.isArray(result.calls) ? result.calls : [];
 		const refused = calls.filter(call => call?.ok === false);
 		const head = ko(`${calls.length} call${calls.length === 1 ? "" : "s"}`, `호출 ${calls.length}회`, `调用 ${calls.length} 次`);
-		if (result.ok === false) return clip(`${head} · ${result.error?.message ?? ko("failed", "실패")}${result.rollback ? ko(" · its edits were rolled back", " · 편집 되돌림") : ""}`);
+		if (result.ok === false) return clip(`${head} · ${result.error?.message ?? ko("failed", "실패")}`);
 		return clip(refused.length ? `${head} · ${ko(`${refused.length} refused`, `${refused.length}회 거부`, `${refused.length} 次拒绝`)}: ${refused[0].code ?? refused[0].message ?? ""}` : head);
 	}
 	if (step.name === "verify_result") return clip(verifySummary(result, step.args));

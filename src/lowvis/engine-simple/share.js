@@ -77,12 +77,14 @@ export function shareEvent(p, c, e, f, byId) {
 	return held(p);
 }
 /** A place's entry of aux.placed, one per prop and frame its hands let go on: how far the prop is from the place's
- *  target (the worst of the places that end on that frame), who placed it and whether any of them held it. */
-export function placed(list, p, c, e, f) {
+ *  target (the worst of the places that end on that frame), who placed it and whether any of them held it; hands: each
+ *  holding hand of theirs, how far it ended from the point the place sent it to and how far that lies past its reach. */
+export function placed(list, p, c, e, f, why = []) {
 	const holds = p.holder === c.id || !!p.grips?.some(g => g.c === c);
 	let row = list.find(r => r.prop === e.prop && r.f === f);
 	if (!row) list.push(row = { prop: e.prop, f, miss: 0, who: [], held: false });
 	Object.assign(row, { miss: Math.max(row.miss, len(sub(p.c, e.at))), who: [...row.who, c.id], held: row.held || holds });
+	if (why.length) row.hands = [...(row.hands ?? []), ...why.map(h => ({ who: c.id, ...h }))]; // place.js placeWhy: each holding hand off the point the place sent it to
 }
 const label = p => p.grips.map(g => `${g.c.id}:${SIDE[g.i]}`).join("+");
 const held = p => { p.holder = label(p); p.hand = null; p.slide = false; return true; };
@@ -144,7 +146,7 @@ export function onPlaces(props, c, U, f, toBody) {
 	for (const p of Object.values(props)) for (const g of p.grips ?? []) {
 		if (g.c !== c) continue;
 		const h = U.hands[g.i], to = toBody(add(p.c, qRotate(p.q, g.g)));
-		const own = g.kept > PAD * c.s && g.took.f !== f && h.done && h.key >= (g.since ?? g.key) ? h.to ?? "rest" : null;
+		const own = g.kept > PAD * c.s && g.took.f !== f && h.done && h.key >= (g.since ?? g.key) ? (h.lift && c.solvedF === f ? c.solved.lead[g.i] : h.to) ?? "rest" : null; // a lifted place (load.js liftOff): where the first pass carried it
 		Object.assign(h, { from: to, to, w: 1, done: true, line: true, key: g.key, offset: undefined, swing: undefined, flow: undefined, lead: h.flow && c.solvedF === f ? c.solved.lead[g.i] : undefined, self: undefined, took: g.took.f === f ? g.took.d : 0, tookWhy: g.took.f === f ? g.took.why : null, prop: p.id, own, ownKey: h.by ?? h.key });
 	}
 }

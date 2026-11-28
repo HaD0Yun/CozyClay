@@ -82,7 +82,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-appearance.mjs",
 	"test/verify-auto-color.mjs",
 	"test/verify-coplanar-depth.mjs",
-	"test/verify-empty-object.mjs",
+	"test/verify-empty-object.mjs", "test/verify-object-made.mjs",
 	"test/verify-sculpt-recipe.mjs", "test/verify-sculpt-shapes.mjs", "test/verify-sculpt-loft-convex.mjs", "test/verify-sculpt-detail.mjs",
 	"test/verify-sculpt-object.mjs", "test/verify-shared-sculpt.mjs",
 	"test/verify-sculpt-partial.mjs", "test/verify-patch-domains.mjs", "test/verify-wait-not-ready.mjs",

@@ -3,7 +3,7 @@
 // order). The Studio measures them from what it draws (src/lowvis/studio/parts.js); a prop without parts is its box.
 // What reads them, for every prop and every part alike (no part or object has a word of its own):
 //  - a place on a part: {on: propId, part, at?} as a hand, elbow or foot target, a hold's `at` of a hand as {part, at?},
-//    and a ride's {on, part, at?}: `at` from the part's centre along the prop's own axes (none: the part's centre).
+//    a walk's, run's, push's or launch's `to` (floor-place.js), and a ride's {on, part, at?}: `at` from the part's centre along the prop's own axes (none: the part's centre).
 //    resolveParts writes them as the prop's own {on, at} before the engine reads the spec. The same form with on: a
 //    character id names a drawn part of that body (body-parts.js; the scene's `figure`, the look it is drawn in): at
 //    from that part's centre in its joint's frame, written as {joint, of, at} (of left out on the own body).
@@ -88,6 +88,7 @@ function placeOf(to, props, where, bodies = {}, self = null) {
 	return { ...other, joint: b.name, ...(on === self ? {} : { of: on }), at: add(b.c.map(v => v * body.s), to.at ?? [0, 0, 0]) };
 }
 const hasPart = t => t && typeof t === "object" && !Array.isArray(t) && t.part !== undefined;
+const FLOOR = new Set(["walk", "run", "push", "launch"]); // the body actions whose `to` is a place on the floor
 
 /**
  * The spec with every place on a part written as a place on the prop or on the body's joint (placeOf); the spec itself
@@ -113,6 +114,7 @@ export function resolveParts(spec, def) {
 				next.at = hasPart(o.at) ? one(o.at) : !Array.isArray(o.at) && o.at && typeof o.at === "object" ? Object.fromEntries(Object.entries(o.at).map(([k, v]) => [k, one(v)])) : o.at;
 			}
 			if (verb === "ride" && hasPart(o)) return [f, verb, placeOf(o, props, where, bodies, id)];
+			if (FLOOR.has(verb) && hasPart(o.to)) { aProp(o.to.on, "a place on the floor"); next.to = placeOf(o.to, props, where); } // floor-place.js
 			if (verb === "sit" && o.part !== undefined) {
 				if (typeof o.on !== "string") throw new Error(`engine-simple: ${where}: a sit on a part wants on: propId as well, got ${JSON.stringify(o)}`);
 				aProp(o.on, "a sit on a part");

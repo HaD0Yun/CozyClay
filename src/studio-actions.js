@@ -4,6 +4,7 @@
 // both its UI controls and the agent's `run_action` family call
 // `registry.run(id, args)`. No React, renderer or Node imports.
 import { StudioProtocolError, StudioSchemas, freezeStudioData, validateStudioSchema } from "./studio-agent-protocol.js"; import { WORLD } from "./world-scale.js";
+import { actingAs } from "./object-made.js";
 
 /** mutation: authored, undoable, answered with a journal receipt.
  * transient: view state only. job: long-running work (a generation, an
@@ -215,7 +216,9 @@ export function createStudioActionRegistry({ readState } = {}) {
 				const verdict = availability(entry, state);
 				const row = { id: entry.id, label: entry.label, kind: entry.kind, description: entry.description, exposure: entry.exposure, ...(entry.agentHidden ? { agentHidden: true } : {}), ...(entry.readOnly ? { readOnly: true } : {}),
 					...(entry.timeoutMs === undefined ? {} : { timeoutMs: entry.timeoutMs }), ...(entry.look ? { look: entry.look } : {}) };
-				return verdict === true ? { ...row, available: true, input: entry.input } : { ...row, available: false, reason: verdict };
+				// unlisted: the arguments of its input only the engine's own callers give (a motion's install): validated, not listed
+				const input = entry.unlisted ? { ...entry.input, properties: Object.fromEntries(Object.entries(entry.input.properties).filter(([key]) => !entry.unlisted.includes(key))) } : entry.input;
+				return verdict === true ? { ...row, available: true, input } : { ...row, available: false, reason: verdict };
 			});
 		},
 		prepare(id, args = {}) {
@@ -229,7 +232,8 @@ export function createStudioActionRegistry({ readState } = {}) {
 			return { entry, args: validated };
 		},
 		invoke(entry, args, context) {
-			const result = entry.run(args, context);
+			// who asked and in which agent turn: an object this run makes remembers it (object-made.js)
+			const result = actingAs({ origin: context?.origin ?? null, turnId: context?.turnId ?? null }, () => entry.run(args, context));
 			return typeof result?.then === "function" ? result.then(value => settled(entry.id, value)) : settled(entry.id, result);
 		},
 		run(id, args = {}, context) {

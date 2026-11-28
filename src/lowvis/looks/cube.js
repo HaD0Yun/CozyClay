@@ -133,7 +133,7 @@ export function cube({ shape = CUBE_SHAPE } = {}) {
 		objects[0].castShadow = dark !== "eye";
 		if (!dark) objects.push(rig.attach(joint, new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 12), ink), ORIGIN));
 		if (objects[1]) objects[1].castShadow = false;
-		if (hand) hands[hand[0]][hand[1]].push(...objects);
+		if (hand) { hands[hand[0]][hand[1]].push(...objects); for (const o of objects) o.userData.hand = hand.join(":"); } // the tag: which hand and shape a part is (QA reads what is drawn)
 	}
 	/** `grip` ({ Left, Right }, optional, from src/lowvis/grip.js) shows a fist on each hand that holds something. */
 	function setPose(pos, quat, frame, grip) {

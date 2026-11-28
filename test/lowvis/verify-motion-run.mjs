@@ -64,7 +64,7 @@ const sceneJson = request => JSON.parse(request.split("\n").find(line => line.st
 	assert.deepEqual(seen.installs[0].existing.characters, { c1: "c1" });
 	assert.doesNotMatch(run.request, /Your last scene and spec/);
 
-	assert.deepEqual(seen.installs[0].source, { name: done.name, scene: SCENE, spec: SPEC }, "the writer's scene and spec go with the takes");
+	assert.deepEqual(seen.installs[0].source, { name: done.name, scene: SCENE, spec: SPEC, given: { "obj-box": "box" }, left: { report: "He walks over.\nMissing: the fingers do not move." } }, "the writer's scene and spec go with the takes, with the Studio objects the writer was given and its report (no design: none was written)");
 	// the sidecar keeps no spec of its own: a Studio whose takes keep none gives the next request nothing to start from
 	await runMotion({ ...base, words: "now slower", memoryKey: "conv-1" });
 	assert.doesNotMatch(seen.runs[1].request, /Your last scene and spec/, "nothing kept with a take: a first request");
@@ -97,6 +97,7 @@ const sceneJson = request => JSON.parse(request.split("\n").find(line => line.st
 	let run = await ask();
 	assert.deepEqual(run.kept, { scene: final.scene, spec: final.spec }, "the Studio scene is the motion's scene (a moving prop it does not list, a character's place and what it has more are not compared): scene and spec");
 	assert.ok(run.request.includes("The motion tool already holds them, as if you had sent them: a call may send only edit, scene or look."));
+	assert.ok(run.request.endsWith("\n\nWhat the writer of that motion wrote (of the motion as it made it; anything changed since is not in it):\nits report: He walks over.\nMissing: the fingers do not move."), `the report the writer before left follows its scene and spec:\n${run.request}`);
 	assert.deepEqual(run.done.kept, { name: first.done.name, characters: ["c1", "lowvis-guest"] }, "the agent is told which motion it started from");
 	// a new conversation starts from the motion that plays, too
 	assert.deepEqual((await ask("conv-new")).kept, { scene: final.scene, spec: final.spec }, "another conversation: the motion that plays");
@@ -139,8 +140,9 @@ const sceneJson = request => JSON.parse(request.split("\n").find(line => line.st
 	// a prop resized and turned, a prop moved, a character rescaled and tinted, in the Studio since
 	rows = [DESCRIBE.characters[0], { ...guest, scale: 1, tint: "#336699" }]; objects = [{ ...DESCRIBE.objects[0], height: 0.7, rot: 45 }, { ...mat, x: 3.2 }];
 	run = await ask();
-	assert.deepEqual(run.kept, { spec: final.spec }, "the Studio scene differs (the last ask installed its motion): the tool starts from the spec alone, so the scene must be sent");
-	assert.ok(run.request.includes("(the Studio plays them now). The motion tool already holds the spec, as if you had sent it: a call may send edit in place of spec. It does not hold the scene: the Studio scene above differs from it (guest: scale, tint; box: size, turn, place; mat: place). When the request changes"), run.request);
+	const changed = { ...final.scene, characters: [final.scene.characters[0], { id: "guest", at: [1, 1], heading: 0, tint: "#336699" }], props: [{ id: "box", size: [1, 0.7, 0.5], at: [1, 0.35, 2], turn: 45 }, final.scene.props[1], { ...final.scene.props[2], at: [3.2, 0.025, 3] }] };
+	assert.deepEqual(run.kept, { scene: changed, spec: final.spec }, "the Studio scene differs (the last ask installed its motion): the tool holds the motion's scene as the Studio has it now");
+	assert.ok(run.request.includes("(the Studio plays them now). The motion tool already holds them, as if you had sent them: a call may send only edit, scene or look. The scene it holds is your last scene as the Studio has it now; since it: moved box [1,0.45,2] -> [1,0.35,2], mat [3,0.025,3] -> [3.2,0.025,3]; resized box [1,0.9,0.5] -> [1,0.7,0.5]; turned box 30 -> 45; bodies guest scale 0.8 -> 1 tint none -> #336699. When the request changes"), run.request);
 	rows = [...DESCRIBE.characters, guest]; objects = [...DESCRIBE.objects, mat];
 	// another scene is open: its takes keep nothing
 	open = "scene-b";
@@ -159,7 +161,8 @@ const sceneJson = request => JSON.parse(request.split("\n").find(line => line.st
 	kept["scene-a"] = { c1: older, "lowvis-guest": older };
 	rows = [guest]; objects = [DESCRIBE.objects[0]];
 	run = await ask();
-	assert.ok(run.request.includes("the Studio scene above differs from it (c1: not in it; mat: not in it)."), run.request);
+	assert.ok(run.request.includes("since it: gone mat; characters gone c1."), run.request);
+	assert.deepEqual(run.kept.scene.props.map(p => p.id), ["box", "cup"], "the mat the Studio no longer has is not in the scene the tool holds; the cup a take moves stays");
 	rows = [DESCRIBE.characters[1]];
 	run = await ask();
 	assert.ok(!("kept" in run) && !run.request.includes("Your last scene and spec"), "no character of the motion is left: a first request");
@@ -295,7 +298,7 @@ const sceneJson = request => JSON.parse(request.split("\n").find(line => line.st
 	assert.doesNotMatch(seen.runs[0].request, /Add no character/);
 	assert.ok(seen.runs[0].request.includes("What your scene adds becomes Studio content") && seen.runs[0].request.includes("After you, the Studio agent gives your props a look"), "the writer hears what becomes of its props");
 	assert.deepEqual(done.characterIds, ["c1", "lowvis-stranger"]);
-	assert.equal(done.used, "The motion uses these objects as boxes (id: width x height x depth m, base [x, y, z], turn): obj-box (box): 1 x 0.9 x 0.5, [1, 0, 2], 30°; sculpt-1 (chair): 0.5 x 0.45 x 0.5, [-1, 0, 0]. The bodies cross the floor within x -0.5 to 1.5, z 0.25 to 2.");
+	assert.equal(done.used, "The motion uses these objects as boxes (id: width x height x depth m, base [x, y, z], turn): obj-box (box): 1 x 0.9 x 0.5, [1, 0, 2], 30°; sculpt-1 (chair): 0.5 x 0.45 x 0.5, [-1, 0, 0]. The bodies cross the floor: c1 within x -0.5 to 1.5, z 0.25 to 2; stranger within x -0.5 to 1.5, z 0.25 to 2.");
 	const { boxesOf } = await import("../../bin/agent/motion-fit.mjs");
 	assert.deepEqual([...boxesOf("task-conv").keys()], ["obj-box", "sculpt-1"]);
 	assert.deepEqual(boxesOf("task-conv").get("sculpt-1"), { id: "sculpt-1", name: "chair", size: [0.5, 0.45, 0.5], base: [-1, 0, 0], turn: 0, sphere: false });
