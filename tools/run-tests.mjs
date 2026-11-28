@@ -94,7 +94,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-sculpt-mode.mjs", "test/verify-sculpt-csg.mjs", "test/verify-sculpt-repeat.mjs", "test/verify-sculpt-forgive.mjs", "test/verify-sculpt-matrix-rotation.mjs", "test/verify-sculpt-unknown-shape.mjs", "test/verify-material-presets.mjs",
 	"test/verify-route-owner.mjs",
 	"test/verify-part-colours.mjs",
-	"test/verify-asset-shelf.mjs",
+	"test/verify-asset-shelf.mjs", "test/verify-made-card.mjs", "test/verify-made-shelf.mjs", "test/verify-made-tiles.mjs", "test/verify-studio-made-assets.mjs",
 	"test/verify-blocking-depth.mjs", "test/verify-prompt-cast-pin.mjs", "test/verify-prompt-cast-list.mjs", "test/verify-prompt-cast-mcp.mjs", "test/verify-prompt-cast-subjects.mjs", "test/verify-prompt-defaults.mjs",
 	"test/verify-render-passes-video.mjs",
 	"test/verify-camera-block.mjs", "test/verify-camera-direction.mjs", "test/verify-camera-record.mjs", "test/verify-camera-record-lifecycle.mjs", "test/verify-camera-rail-head.mjs", "test/verify-camera-follow-pick.mjs", "test/verify-rail-aim-feel.mjs", "test/verify-crane-mark-turn.mjs", "test/verify-camera-drag-work.mjs", "test/verify-plan-navigation.mjs",

@@ -90,7 +90,10 @@ export function buildStudioContext({ actions, ...input }) {
 	raw.shots.sort((a, b) => Number(b.id === raw.shot?.id) - Number(a.id === raw.shot?.id) || compareIds(a, b));
 	raw.shotsTruncated = raw.shots.length > STUDIO_CONTEXT_LIMITS.shots;
 	raw.shots = raw.shots.slice(0, STUDIO_CONTEXT_LIMITS.shots);
-	raw.assets = raw.assets.slice(0, STUDIO_CONTEXT_LIMITS.assets);
+	// Made cards (studio-made-assets.js) come last, newest first, so a cut takes the oldest; the count of the cut ones is said.
+	const isMade = row => row.type === "made", madeTotal = raw.assets.filter(isMade).length;
+	const madeCut = () => { const left = madeTotal - raw.assets.filter(isMade).length; if (left > 0) raw.madeOmitted = left; else delete raw.madeOmitted; };
+	raw.assets = raw.assets.slice(0, STUDIO_CONTEXT_LIMITS.assets); madeCut();
 	raw.recentReceipts = raw.recentReceipts.slice(0, STUDIO_CONTEXT_LIMITS.recentReceipts);
 	// Detailed rows are chosen by relevance, not id order, so the continuation
 	// is the first page of the full id-ordered listing.
@@ -102,7 +105,7 @@ export function buildStudioContext({ actions, ...input }) {
 		raw.entities = raw.entities.map(e => ({ id: e.id, kind: e.kind, token: e.token, detailsOmitted: true }));
 		while (raw.entities.length > mandatory.length && utf8ByteLength(escapeContext(raw)) > STUDIO_CONTEXT_MAX_BYTES) { raw.entities.pop(); page(); }
 		while (raw.shots.length && raw.shots.at(-1).id !== raw.shot?.id && utf8ByteLength(escapeContext(raw)) > STUDIO_CONTEXT_MAX_BYTES) { raw.shots.pop(); raw.shotsTruncated = true; }
-		while (raw.assets.length && utf8ByteLength(escapeContext(raw)) > STUDIO_CONTEXT_MAX_BYTES) raw.assets.pop();
+		while (raw.assets.length && utf8ByteLength(escapeContext(raw)) > STUDIO_CONTEXT_MAX_BYTES) { raw.assets.pop(); madeCut(); }
 		while (raw.recentReceipts.length && utf8ByteLength(escapeContext(raw)) > STUDIO_CONTEXT_MAX_BYTES) raw.recentReceipts.pop();
 		// Entity index rows go last, and never one for a detailed entity. The
 		// command index is never trimmed: a command it omits could not be found.

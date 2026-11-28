@@ -46,7 +46,7 @@ import { agentPaneFolded, rememberAgentPane } from "./shell/agent-pane.js";
 import AgentPanel from "./workflow/AgentPanel.jsx";
 import SculptPanel from "./panels/SculptPanel.jsx";
 import { dropAssetAt } from "./asset-drop.js";
-import { saveSculptToShelf } from "./sculpt-shelf.js";
+import { saveSculptToShelf } from "./sculpt-shelf.js"; import { startMadeAutosave } from "./made-autosave.js"; import { isMadeAssetId } from "./made-card-file.js"; import { refreshMadeShelf } from "./made-shelf.js";
 import { createAgentPort, createSculptRun } from "./sculpt-run.js";
 import { SculptTurntable } from "./sculpt-stage.jsx";
 import { measureReferenceOutline } from "./sculpt-compare.js";
@@ -1005,7 +1005,7 @@ export default function App() {
 			const hit = new THREE.Vector3();
 			if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) return;
 			// Dispatch on the payload kind (asset-drop.js): same ray, one spawner per kind.
-			dropAssetAt(payload, hit, { spawnCharacter, addSceneObject, spawnCutoutAt, spawnMeshAt, runStudioAction, select: setSelectedHierarchyId });
+			dropAssetAt(payload, hit, { spawnCharacter, addSceneObject, spawnCutoutAt, spawnMeshAt, runStudioAction, select: setSelectedHierarchyId, objects: () => storeRef.current.objects, notify: setToast });
 		};
 		window.addEventListener("pointermove", onMove);
 		window.addEventListener("pointerup", onUp);
@@ -1785,7 +1785,7 @@ export default function App() {
 			const sourceIds = sourceAssetIds(stored, allScenes, derivedIds);
 			setShelfImageIds(sourceIds.filter(isImageAssetId));
 			setShelfMeshIds(sourceIds.filter(isMeshAssetId));
-			setUnusedAssetIds(unreachableAssetIds(stored, allScenes));
+			setUnusedAssetIds([...unreachableAssetIds(stored, allScenes), ...stored.filter(isMadeAssetId)]); // a made card is used by no scene: listed, never swept
 			setUsedAssetIds(latestUsedAssetIds);
 			setUsageCounts(latestUsageCounts);
 		} catch {
@@ -1843,7 +1843,7 @@ export default function App() {
 				setToast(ko("That image is used by a scene and was not deleted", "이 이미지는 씬에서 사용 중이어서 삭제하지 않았어요"));
 				return false;
 			}
-			if (currentUsageCount === 0 && !unreachableAssetIds(stored, allScenes).includes(id)) {
+			if (currentUsageCount === 0 && !isMadeAssetId(id) && !unreachableAssetIds(stored, allScenes).includes(id)) {
 				setToast(ko("That image is now used by a scene and was not deleted", "이 이미지는 이제 씬에서 사용 중이어서 삭제하지 않았어요"));
 				return false;
 			}
@@ -1865,7 +1865,7 @@ export default function App() {
 			evictMeshScene(id);
 			setAssetTrash((current) => [...current.filter((asset) => asset.id !== record.id), record]);
 			setAssetUndoOffered(true);
-			deleted = true;
+			deleted = true; if (isMadeAssetId(id)) await refreshMadeShelf(); // the shelf, the agent's list and the ids the cards hold follow the store
 			return true;
 		} catch (error) {
 			setToast(ko(`Could not delete that image — ${error.message}`, `이미지를 삭제하지 못했어요 — ${error.message}`, `无法删除该图片 — ${error.message}`));
@@ -1883,14 +1883,14 @@ export default function App() {
 		setDeletingAssetId(record.id);
 		let restored = false;
 		try {
-			if (isMeshAssetId(record.id) || isSupportedMeshType(record.type)) {
+			if (isMeshAssetId(record.id) || isSupportedMeshType(record.type) || isMadeAssetId(record.id)) {
 				await persistMeshAsset(record);
 			} else {
 				await rememberAsset(record);
 			}
 			setAssetTrash((current) => current.filter((asset) => asset.id !== record.id));
 			setAssetUndoOffered(false);
-			restored = true;
+			restored = true; if (isMadeAssetId(record.id)) await refreshMadeShelf();
 			setToast(ko(`${record.name || "Image"} restored`, `${record.name || "이미지"} 복원됨`, `${record.name || "图片"}已恢复`));
 		} catch (error) {
 			setToast(ko(`Could not restore that image — ${error.message}`, `이미지를 복원하지 못했어요 — ${error.message}`, `无法恢复该图片 — ${error.message}`));
@@ -2026,6 +2026,7 @@ export default function App() {
 	const [{ shotDocumentRef, actorStageRef }] = useState(() => createDocumentMirrors(appContext));
 	appContext.publishScenes(scenes);
 	activeSceneIdRef.current = activeSceneId;
+	useEffect(() => startMadeAutosave({ read: () => ({ sceneId: activeSceneIdRef.current, objects: storeRef.current.objects }), onSaved: setToast }), [storeRef, setToast]); // what an agent turn made goes to the made shelf (made-autosave.js)
 	// The motion layers (IK edits ride into the saved stage with each
 	// character): a change to them is a reason to autosave.
 	const motionLayers = appContext.storeDomain("motion")?.read() ?? null;

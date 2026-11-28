@@ -230,9 +230,9 @@ const actionIndexRow = object({ id }, { label: name, timeoutMs: integer(1, 300_0
 const shotSummary = object({ id, name, range, keyCount: integer() }, { subjectIds: castIds, kind: choices(["clip", "still"]), caption: text(500) });
 const currentShot = object({ id, name, range, mode: choices(STUDIO_VARIANTS.shotModes) }, { subjectIds: castIds, kind: choices(["clip", "still"]), caption: text(500) });
 const camera = object({ position: vec3, lookAt: vec3, focalMm: positive, sensorId: id, slate: name });
-// What the agent can place: a catalogue kind, or an asset imported into the scene.
+// What the agent can place: a catalogue kind, an asset imported into the scene, or a made card (object.add kind: its id).
 const assetTypes = choices(["primitive", "set-piece", "image", "mesh"]);
-const assetSummary = union(object({ kind: id, name, type: assetTypes }), object({ id, name, type: assetTypes }));
+const assetSummary = union(object({ kind: id, name, type: assetTypes }), object({ id, name, type: assetTypes }), object({ id, name, type: literal("made") }, { note: text(120) }));
 const jobSummary = object({ id, characterId: id, state: choices(STUDIO_VARIANTS.jobStates) }, { targetIds: ids(24, 0), progress: nullable(number(0, 1)), phase: name });
 const contextSchema = object({
 	schema: literal("studio-context-v1"), host, revision,
@@ -244,7 +244,7 @@ const contextSchema = object({
 	shots: array(shotSummary, 8), shotsTruncated: bool, assets: array(assetSummary, STUDIO_CONTEXT_LIMITS.assets),
 	recentReceipts: array(object({ id, summary: name, canUndoDirect: bool }), 3), jobs: array(jobSummary, 8),
 	capabilities: object({ profile: literal("studio-slice-1"), tools: array(choices(STUDIO_TOOLS), STUDIO_TOOLS.length, 0, true) }, { rigReady: bool, cameraReady: bool, bridgeReady: bool, storyboard: bool }),
-}, { entityIndex: array(indexRow, STUDIO_CONTEXT_LIMITS.entityIndex), actionIndex: array(actionIndexRow, 512), marks: array(openObject, 12) }); // marks: the author's annotation marks (context-chips.js)
+}, { entityIndex: array(indexRow, STUDIO_CONTEXT_LIMITS.entityIndex), actionIndex: array(actionIndexRow, 512), marks: array(openObject, 12), madeOmitted: integer(1) }); // marks: the author's annotation marks (context-chips.js); madeOmitted: made cards with no assets row (inspect_studio scope "catalogue" with query finds them)
 const guardSchema = object({ ...identityFields, targetId: id, token: id });
 const efforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
 // Pictures the author pasted or dropped into the composer (#367). Inline bytes

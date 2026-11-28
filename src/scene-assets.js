@@ -21,8 +21,10 @@
 import { isHdrAssetId, normalizeHdrAsset } from "./stage-hdr.js";
 // A `sculpt-` id is a sculpt card on the shelf: the user's own library, never swept.
 import { isSculptAssetId, normalizeSculptAsset } from "./sculpt-shelf-file.js";
+// A `made-` id is a card of an object the agent made (made-card-file.js): kept like a sculpt card, and the ids its records point at are held (asset-holders.js).
+import { isMadeAssetId, normalizeMadeAsset } from "./made-card-file.js"; import { heldAssetIds } from "./asset-holders.js";
 
-/** Content-addressed, so the same bytes always land on the same id. */
+// Content-addressed, so the same bytes always land on the same id.
 export const ASSET_ID_PREFIX = "img-";
 /** Mesh blobs share the digest but not the prefix: without this split every
  * GLB would be stored as `img-` and `normalizeAsset` would drop it as a
@@ -70,7 +72,7 @@ function isPrefixedAssetId(prefix, value) {
 	return typeof value === "string" && new RegExp(`^${prefix}[0-9a-f]{${ASSET_ID_HEX}}$`).test(value);
 }
 
-/** An id from a hex digest, tolerant of the caller's case and length. */
+// An id from a hex digest, tolerant of the caller's case and length.
 export function assetIdFromDigest(hex) {
 	return idFromDigest(ASSET_ID_PREFIX, hex);
 }
@@ -88,7 +90,7 @@ export function isMeshAssetId(value) {
 }
 
 export function isAssetId(value) {
-	return isImageAssetId(value) || isMeshAssetId(value) || isHdrAssetId(value) || isSculptAssetId(value);
+	return isImageAssetId(value) || isMeshAssetId(value) || isHdrAssetId(value) || isSculptAssetId(value) || isMadeAssetId(value);
 }
 
 async function sha256Hex(bytes, subtle) {
@@ -155,6 +157,7 @@ export function normalizeAsset(record) {
 	// An `hdr-` id is an HDR environment file (stage-hdr.js), stored verbatim.
 	if (isHdrAssetId(record.id)) return normalizeHdrAsset(record, bytes);
 	if (isSculptAssetId(record.id)) return normalizeSculptAsset(record, bytes);
+	if (isMadeAssetId(record.id)) return normalizeMadeAsset(record, bytes);
 	// Prefix and MIME must agree: a mesh id with an image type (or the reverse)
 	// is a cross-wired record and cannot be drawn as either kind.
 	if (isMeshAssetId(record.id)) {
@@ -381,10 +384,11 @@ export async function deleteAssetWithGraphGuard({
 }
 
 // Stored ids that nothing points at any more, ready to be swept. A sculpt card
-// is referenced by no scene on purpose: the shelf, not Manage storage, deletes it.
+// is referenced by no scene on purpose: the shelf, not Manage storage, deletes it (a made card too). An id a
+// made card holds is not swept; while a holder has not read its store, nothing is (asset-holders.js).
 export function unreachableAssetIds(storedIds, scenes) {
-	const reachable = referencedAssetIds(scenes);
-	return (Array.isArray(storedIds) ? storedIds : []).filter((id) => isAssetId(id) && !isSculptAssetId(id) && !reachable.has(id));
+	const reachable = referencedAssetIds(scenes), held = heldAssetIds();
+	return held ? (Array.isArray(storedIds) ? storedIds : []).filter((id) => isAssetId(id) && !isSculptAssetId(id) && !isMadeAssetId(id) && !reachable.has(id) && !held.has(id)) : [];
 }
 
 /* ------------------------------------------------------------ storage ---- */
