@@ -174,7 +174,7 @@ export function buildUpper(id, acts, props, s = 1) {
 		} else if (verb === "hold") holdKeys(id, f, k, o, keys, events);
 		else if (verb === "release") events.push({ f, prop: o.prop, holder: null, roll: o.roll, lets: o.hand === "L" ? 0 : o.hand === "R" ? 1 : undefined });
 		else if (verb === "place") {
-			keys.L.push({ ...k, pair: true, to: { at: o.at, prop: o.prop, placing: true } }); keys.R.push({ ...k, pair: true, to: { at: o.at, prop: o.prop, placing: true } }); // placing: engine.js asks place.js
+			keys.L.push({ ...k, pair: true, to: { at: o.at, prop: o.prop, placing: true, end: f + k.over } }); keys.R.push({ ...k, pair: true, to: { at: o.at, prop: o.prop, placing: true, end: f + k.over } }); // placing: engine.js asks place.js; end: the frame of the let-go
 			events.push({ f: f + k.over, prop: o.prop, holder: null, at: o.at });
 		} else if (verb === "pose") {
 			const L = o.L ?? o.hands, R = o.R ?? (Array.isArray(o.hands) ? [-o.hands[0], o.hands[1], o.hands[2]] : o.hands);

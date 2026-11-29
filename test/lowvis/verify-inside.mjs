@@ -118,6 +118,7 @@ for (const c of CASES) {
 		if (hollow.has(e.p.id) || (e.m && hollow.has(e.m.id))) continue;
 		const lim = 1000 * (e.ch ? 0.025 * (e.ch.scale ?? 1) : 0.025);
 		let worst = { d: -Infinity }, frames = 0, first = null, last = null, held = 0;
+		const deep = [];
 		for (let f = 0; f < F; f++) {
 			const b = propSolid(e.p, f);
 			const arms = e.ch && holding(e.ch.id, e.p.id, f); // it handles the prop on this frame: its holding forearms are left out
@@ -126,6 +127,7 @@ for (const c of CASES) {
 			const d = Math.max(-Infinity, ...ds);
 			if (d > lim) { frames++; first ??= f; last = f; }
 			if (d > worst.d) worst = { d, f };
+			deep[f] = d;
 		}
 		handled += held > 0;
 		const flip = e.m && `${e.p.id}>${e.m.id}`, row = rows.find(x => x.key === `inside:${e.pair}` || x.key === `inside:${flip}`), end = first === 0 || last === F - 1;
@@ -144,7 +146,8 @@ for (const c of CASES) {
 		assert.ok(m, `${c.name}: line not read: ${line}`);
 		const [value, frame, limit, count, from, to] = m.slice(1).map(Number);
 		assert.ok(Math.abs(value - worst.d) <= 0.11, `${c.name}: ${e.pair} depth ${value} against ${worst.d.toFixed(2)} mm`);
-		assert.equal(frame, worst.f, `${c.name}: ${e.pair} worst frame ${frame} against ${worst.f}`);
+		// the frame told is the worst, or one as deep within the depth's tolerance (a body that holds still in a prop is as deep on every frame)
+		assert.ok(frame === worst.f || Math.abs(deep[frame] - worst.d) <= 0.11, `${c.name}: ${e.pair} worst frame ${frame} against ${worst.f}`);
 		assert.ok(Math.abs(limit - lim) <= 0.051, `${c.name}: ${e.pair} limit ${limit} against ${lim}`);
 		assert.deepEqual([count, from, to], [frames, first, last], `${c.name}: ${e.pair} frames`);
 		if (c.endsBy?.[e.pair] != null) assert.ok(to < c.endsBy[e.pair], `${c.name}: ${e.pair} still inside at f${to}`);

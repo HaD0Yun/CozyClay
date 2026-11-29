@@ -94,7 +94,7 @@ const masked = text => text.replace(/build [\d.]+ ms/, "build N ms");
 		.replace(" (an elbow only its wrist's own target holds: once, and again when that has changed by over 10 mm)", "").replace("of the sheet looks down", "of the sheet and of the final video looks down")
 		.replace("props, frame count) is given with it.", "props, frame count) comes from demos.js.").replace("turn is added). `facing`", "turn on the spot is added). `facing`").replace("The frame is written by hand.", "The frame is written by hand; checks.js measures how far the nearest foot is from the prop on that frame.");
 	// and the words for a prop's mass (engine-simple/load.js, verify-load.mjs) and the reach assist that a travel lets go, taken out
-	const withoutMass = text => text.replace(/ mass: its kilograms\. Held,[^.]*\./, "").replace("moves?, mass?, shape?", "moves?, shape?").replace("only a held mass moves a body", "nothing moves a body")
+	const withoutMass = text => text.replace(/ mass: its kilograms\. Held,[^.]*\./, "").replace("moves?, mass?, shape?", "moves?, shape?").replace("only a held mass or the reach assist moves a body", "nothing moves a body")
 		.replace(" (a walk, run or push\n      or a mass lets the reach assist go: it rises with the hips)", "");
 	// and the words of a floor target on a prop (floor-place.js), a scene placed before its spec and the edit of scene entries
 	// (placed.mjs, edit.mjs), the design step and the report a call carries, put back to the old ones
