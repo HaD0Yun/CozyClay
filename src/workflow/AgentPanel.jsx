@@ -429,17 +429,20 @@ export default function AgentPanel({
 	// lets an author who just signed in (or just saved their first key) type
 	// into a composer without reloading the page, and what takes it away again
 	// when the last way in goes. No timer is involved.
+	// The list before the account, as at open (#1423): listing can mark a ChatGPT sign-in expired.
 	const refreshProviderState = useCallback(async () => {
-		await readAccount();
 		try {
 			applyModelList(await transport.models());
 		} catch { /* the composer keeps the list it was last advertised */ }
+		await readAccount();
 	}, [applyModelList, readAccount, transport]);
 
 	useEffect(() => {
 		let cancelled = false;
 		(async () => {
-			const [status, advertised] = await Promise.allSettled([transport.status(), transport.models()]);
+			// The model list first: listing it is what finds a ChatGPT sign-in that can no longer be refreshed (#1423), and the
+			// status read after it then says signed out with "expired" instead of a ready panel with a shut composer.
+			const [advertised] = await Promise.allSettled([transport.models()]), [status] = await Promise.allSettled([transport.status()]);
 			if (cancelled) return;
 			setProbing(false);
 			// No agent server behind the page: the panel says so instead of offering sign-ins that cannot work.
