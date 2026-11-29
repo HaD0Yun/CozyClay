@@ -210,10 +210,10 @@ const RECOVERY_COPY = {
 };
 
 function FailureCard({ failure, onRetry, onFixKey }) {
-	return <div className="agent-card agent-failure-card" data-failure-code={failure.code} role="alert">
+	return <div className="agent-card agent-failure-card" data-failure-code={failure.code} data-failure-restored={failure.restored ? "true" : undefined} role={failure.restored ? undefined : "alert"}>
 		<div className="agent-failure-head"><FiAlertTriangle size={12} aria-hidden="true" /><span className="agent-failure-code">{failure.code}</span></div>
 		<p className="agent-failure-message">{(failure.message !== failure.code && failure.message) || "The command did not complete."}</p>
-		<p className="agent-failure-recovery">{FAILURE_HINT[failure.code] ? `${FAILURE_HINT[failure.code]} ` : ""}{RECOVERY_COPY[failure.recovery?.action] || RECOVERY_COPY.none}{failure.preserved?.authoredState === "unchanged" ? ko(" Nothing in the scene changed.", " 장면은 바뀌지 않았어요.", " 场景未改变。") : failure.preserved?.authoredState === "unknown" ? ko(" Whether the scene changed is unknown.", " 장면이 바뀌었는지는 알 수 없어요.", " 无法确定场景是否已改变。") : ""}</p>
+		<p className="agent-failure-recovery">{FAILURE_HINT[failure.code] ? `${FAILURE_HINT[failure.code]} ` : ""}{failure.recovery?.note || RECOVERY_COPY[failure.recovery?.action] || RECOVERY_COPY.none}{failure.preserved?.authoredState === "unchanged" ? ko(" Nothing in the scene changed.", " 장면은 바뀌지 않았어요.", " 场景未改变。") : failure.preserved?.authoredState === "unknown" ? ko(" Whether the scene changed is unknown.", " 장면이 바뀌었는지는 알 수 없어요.", " 无法确定场景是否已改变。") : ""}</p>
 		{failure.recovery?.retryAllowed && <div className="agent-error-actions">{failure.recovery.action === "fix_key" && onFixKey && <button type="button" className="agent-ghost-button agent-error-keys" onClick={onFixKey}>Log in again</button>}<button type="button" className="agent-ghost-button agent-error-retry" data-fid="agent_retry" onClick={onRetry}>Retry</button></div>}
 	</div>;
 }
@@ -765,7 +765,7 @@ export default function AgentPanel({
 	const panelState = rateLimit ? "rate-limited"
 		: authState !== "ready" ? authState
 		: streaming ? "streaming"
-		: items.some((item) => (item.kind === "tool" && item.status === "failed") || item.kind === "failure") ? "error"
+		: items.some((item) => (item.kind === "tool" && item.status === "failed" && !item.restored) || (item.kind === "failure" && !item.failure?.restored)) ? "error"
 		: "ready";
 	const statusTone = { "signed-out": "", "signing-in": "busy", "no-entitlement": "warn", ready: "ok", streaming: "busy", "rate-limited": "warn", error: "alert" }[panelState] || "";
 	const resetLabel = formatResetIn(rateLimit?.resetAt || quota?.resetAt);

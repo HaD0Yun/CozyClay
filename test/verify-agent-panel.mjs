@@ -226,6 +226,11 @@ expect("receipts and structured failures have their own cards", panel.includes("
 const restoredStore = createAgentChatStore({ transport: {}, newId: (() => { let id = 0; return () => `restored-${++id}`; })() });
 restoredStore.restore([{ kind: "user", text: "hello" }, { kind: "failure", code: "upstream", message: "Provider unavailable." }], "restored-session");
 expect("restored turn errors become existing failure items", restoredStore.getState().items.some((item) => item.kind === "failure" && item.failure.code === "upstream" && item.failure.message === "Provider unavailable."));
+// #1425: a restored failure is history: no Retry, no Log in again, no error state, and it says it is an earlier one.
+const restoredFailure = restoredStore.getState().items.find((item) => item.kind === "failure")?.failure;
+expect("a restored failure offers no Retry and says it failed earlier", restoredFailure?.restored === true && restoredFailure.recovery.retryAllowed === false && /failed earlier/.test(restoredFailure.recovery.note), JSON.stringify(restoredFailure));
+expect("the failure card shows a restored failure's note and is not an alert", panel.includes("failure.recovery?.note || RECOVERY_COPY[failure.recovery?.action]") && panel.includes('role={failure.restored ? undefined : "alert"}'));
+expect("restored failures and failed tools do not put the panel in its error state", panel.includes('(item.kind === "tool" && item.status === "failed" && !item.restored) || (item.kind === "failure" && !item.failure?.restored)') && client.includes('status: item.ok === false ? "failed" : "done", restored: true'));
 const receiptIdsForRestore = [{ kind: "receipt", receiptId: "R1" }, { kind: "receipt", receiptId: "R1" }];
 const receiptStore = createAgentChatStore({ transport: {}, newId: (() => { let id = 0; return () => `receipt-test-${++id}`; })() });
 const restoredReceipts = receiptStore.restore(receiptIdsForRestore, "receipt-session");
