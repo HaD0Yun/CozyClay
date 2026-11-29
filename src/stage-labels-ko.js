@@ -134,7 +134,8 @@ export const SCENE_OBJECT_NAME_LABELS_KO = new Map([
 ]);
 
 export function poseLabelKo(pose) {
-	return pose?.custom ? pose.label : POSE_LABELS_KO.get(pose?.label) ?? pose?.label ?? "";
+	if (pose?.custom) return pose.label ?? "";
+	return POSE_LABELS_KO.get(pose?.label) ?? pose?.label ?? "";
 }
 
 export function cameraMoveLabelKo(move) {
@@ -146,11 +147,11 @@ export function sceneRendererLabelKo(renderer) {
 }
 
 export function sceneObjectNameDisplayKo(name) {
-	const match = /^(.+?)(?: ([2-9]\d*))?$/.exec(name ?? "");
-	if (!match) return name;
-	const [, base, suffix] = match;
-	const label = SCENE_OBJECT_NAME_LABELS_KO.get(base);
-	return label ? `${label}${suffix ? ` ${suffix}` : ""}` : name;
+	// "Cube 2" keeps its number; "Cube 1" and "Cube 10" are matched whole.
+	const match = /^(.*?)(?: ([2-9]\d*))?$/.exec(name ?? "");
+	const label = SCENE_OBJECT_NAME_LABELS_KO.get(match[1]);
+	if (!label) return name;
+	return match[2] ? `${label} ${match[2]}` : label;
 }
 
 export function viewShortKo(viewShort) {
@@ -167,19 +168,20 @@ export function slateLineKo(shot) {
 		SHOT_SIZE_LABELS_KO.get(shot.sizeLabel) ?? shot.sizeLabel,
 		viewShortKo(shot.viewShort),
 		SHOT_LEVEL_LABELS_KO.get(shot.levelLabel) ?? shot.levelLabel,
-		`${shot.focalMm}mm`,
+		shot.focalMm != null ? `${shot.focalMm}mm` : "",
 	].filter(Boolean).join(" · ");
 }
 
 export function moveSequenceSlateKo(segments) {
-	if (!segments.length) return "";
+	if (!segments?.length) return "";
 	if (segments.length === 1) {
-		const seg = segments[0];
-		return `${slateLineKo(seg.from)} → ${slateLineKo(seg.to)} · ${cameraMoveLabelKo(seg.label)}`;
+		const [segment] = segments;
+		return `${slateLineKo(segment.from)} → ${slateLineKo(segment.to)} · ${cameraMoveLabelKo(segment.label)}`;
 	}
-	const parts = [slateLineKo(segments[0].from)];
-	for (const seg of segments) parts.push(`${cameraMoveLabelKo(seg.label)} → ${slateLineKo(seg.to)}`);
-	return parts.join(" · ");
+	return [
+		slateLineKo(segments[0].from),
+		...segments.map((segment) => `${cameraMoveLabelKo(segment.label)} → ${slateLineKo(segment.to)}`),
+	].join(" · ");
 }
 
 /** The hierarchy node id an IK focus lights up. Focus maps stay keyed by the
