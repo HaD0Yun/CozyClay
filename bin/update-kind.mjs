@@ -22,9 +22,6 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { posix, win32 } from "node:path";
 import { isGlobalPackage } from "./update-install.mjs";
 
-export const INSTALL_KINDS = Object.freeze(["clone", "npx", "global", "local", "other"]);
-export const HOSTS = Object.freeze(["none", "installer", "desktop", "store"]);
-
 const pathsOf = (platform) => (platform === "win32" ? win32 : posix);
 const inNpxCache = (pkgRoot) => /[\\/]_npx[\\/]/.test(pkgRoot);
 

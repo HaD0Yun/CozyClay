@@ -47,20 +47,27 @@ export function createUpdateRoutes({
 	const origins = new Set([`http://127.0.0.1:${port}`, `http://${"local" + "host"}:${port}`]);
 
 	async function info({ fresh = false } = {}) {
-		const installKind = await Promise.resolve().then(install).catch(() => "other");
+		const coarse = installKindFromTelemetry(kind);
 		const base = {
-			enabled, current: currentVersion, latest: null, status: "unknown", kind, install: installKind, host, canSelfUpdate: false,
-			phase: "idle", errorClass: null, durationMs: null, installed: null, notesUrl: null, command: updateCommandOf(installKind, host),
+			enabled, current: currentVersion, latest: null, status: "unknown", kind, install: coarse, host, canSelfUpdate: false,
+			phase: "idle", errorClass: null, durationMs: null, installed: null, notesUrl: null, command: updateCommandOf(coarse, host),
 		};
+		// Checks off: no registry request and no npm run; the Studio shows nothing, so the coarse kind is enough.
 		if (!enabled) return base;
-		const [{ latest, status }, selfUpdate] = await Promise.all([
+		// Side by side: the finer kind may wait on `npm root -g`, and must not hold the registry answer back.
+		const [found, { latest, status }, selfUpdate] = await Promise.all([
+			Promise.resolve().then(install).catch(() => "other"),
 			checkLatest({ fresh }).catch(() => ({ latest: null, status: "unknown" })),
 			kind === "global" ? canSelfUpdate().catch(() => false) : false,
 		]);
+		// One-click is only offered to the package `npm root -g` names, and that package is the global kind.
+		const installKind = selfUpdate === true ? "global" : found;
 		const { phase, errorClass, durationMs, version: installing } = installer.getState();
 		const finished = phase === "restart_needed" || phase === "failed";
 		return {
 			...base,
+			install: installKind,
+			command: updateCommandOf(installKind, host),
 			latest: latest ?? null,
 			status: latest ? status : "unknown",
 			canSelfUpdate: selfUpdate === true,

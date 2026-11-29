@@ -203,6 +203,8 @@ export function createUpdatePoller({
 	const apply = (next, cause = "phase") => {
 		if (!next) return;
 		const changed = info !== null && info.phase !== next.phase;
+		// A refusal stands only while the launcher still waits for a restart; once it moved on, its own phase shows.
+		if (restart === "restart_refused" && next.phase !== "restart_needed") restart = null;
 		info = next;
 		emit();
 		if (cause === "install" || (changed && cause === "phase")) hint(cause);
@@ -278,10 +280,11 @@ export function createUpdatePoller({
 			return next;
 		},
 		// Resolves to the outcome (ok | timeout), or null when the launcher refused (restart_refused, with the command).
+		// A refusal also asks the launcher where it stands now: one restarted by hand has nothing left to restart.
 		async restart() {
 			const to = restartTarget(null);
 			if (!to || following) return following;
-			if (!(await requestRestart(fetchImpl, win))) { restart = "restart_refused"; emit(); return null; }
+			if (!(await requestRestart(fetchImpl, win))) { restart = "restart_refused"; emit(); void check(); return null; }
 			hint("restart", to);
 			return followRestart(to);
 		},

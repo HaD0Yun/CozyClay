@@ -78,7 +78,7 @@ async function mount({ kind = "global", install, host, enabled = true, pkgRoot =
 		currentVersion: current,
 		checkLatest: (options) => lookupLatest(current, stateDir, options),
 		kind,
-		...(install ? { install: async () => install } : {}),
+		...(install ? { install: typeof install === "function" ? install : async () => install } : {}),
 		...(host ? { host } : {}),
 		enabled,
 		port,
@@ -384,6 +384,15 @@ try {
 	}
 	route = await mount({ install: "local", pkgRoot: localPkg });
 	assert.equal((await route.post()).status, 409, "a project-local install never self-updates");
+	// One-click is only offered to the package npm root -g names: that is the global kind, whatever the finer lookup said.
+	route = await mount({ install: "other" });
+	res = await route.get();
+	assert.deepEqual([res.body.canSelfUpdate, res.body.install, res.body.command], [true, "global", "npm install -g cozyclay@latest"], "Update now never sits next to the text for an unknown install");
+	// Checks off: the finer kind, which can run npm, is not looked up.
+	let kindLookups = 0;
+	route = await mount({ enabled: false, install: async () => { kindLookups += 1; return "other"; } });
+	assert.equal((await route.get()).body.install, "global", "the kind the telemetry kind stands for");
+	assert.equal(kindLookups, 0, "no lookup while update checks are off");
 	pass("GET names the finer install kind, the host and the command that updates them; the telemetry kind stays {global, npx, clone}");
 
 	/* ------------------------------------------- POST /update/restart ---- */

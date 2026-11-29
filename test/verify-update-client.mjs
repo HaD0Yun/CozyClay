@@ -54,6 +54,7 @@ const settle = async () => { for (let i = 0; i < 5; i += 1) await Promise.resolv
 		["restarting here or in another tab", info({ phase: "restart_needed" }), { restart: "restarting" }, "restarting", []],
 		["the new launcher answered", info({ phase: "idle", status: "latest", current: "3.1.5" }), { restart: "restarted" }, "restarted", ["reload"]],
 		["the restart timed out", info({ phase: "restart_needed" }), { restart: "restart_timeout" }, "restart_timeout", ["copy_command"]],
+		["the launcher refused the restart", info({ phase: "restart_needed" }), { restart: "restart_refused" }, "restart_refused", ["restart", "copy_command"]],
 		["failed, retry possible", info({ phase: "failed", errorClass: "network", durationMs: 900 }), {}, "failed", ["retry", "copy_command"]],
 		["failed, no self-update", info({ phase: "failed", errorClass: "permission", canSelfUpdate: false }), {}, "failed", ["copy_command"]],
 		["no info", null, {}, "hidden", []],
@@ -577,6 +578,18 @@ console.log("PASS multi-tab: dismiss, install start and phase hints reach other 
 	assert.equal(await requestRestart(fetchImpl, {}), null, "no runtime: no request");
 	d.poller.stop();
 
+	// A refusal from a launcher that was already restarted by hand: its next answer takes the message away.
+	launcher.mode = "old"; launcher.refuse = true;
+	const e = tab(null);
+	await advance(0);
+	assert.equal(e.view(), "restart_needed");
+	launcher.mode = "new";
+	assert.equal(await e.poller.restart(), null);
+	await advance(0);
+	assert.deepEqual(e.views.slice(-2).map((state) => state.view), ["restart_refused", "hidden"], "the refusal asks the launcher again; on the new version there is nothing left to say");
+	launcher.refuse = false;
+	e.poller.stop();
+
 	// The dirty gate.
 	let reloads = 0;
 	assert.equal(reloadAfterRestart({ dirty: false, reload: () => { reloads += 1; } }), true);
@@ -595,7 +608,7 @@ console.log("PASS multi-tab: dismiss, install start and phase hints reach other 
 	restore();
 	friction.reset();
 }
-console.log("PASS restart: one POST, every tab waits through failed fetches for the new version, 30 s timeout, 409 no-op, dirty gate, update:restarted once");
+console.log("PASS restart: one POST, every tab waits through failed fetches for the new version, 30 s timeout, a 409 shown with the command and cleared once the launcher moved on, dirty gate, update:restarted once");
 
 // The restart target is the installed version, not the registry's latest (a newer release may appear while the
 // launcher waits), and the storage fallback's hint carries it to the other tab.

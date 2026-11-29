@@ -22,9 +22,7 @@ import { fileURLToPath } from "node:url";
 
 import { checkForUpdate, compareVersions, updateChecksOn } from "../bin/update-check.mjs";
 import { canSelfUpdate, classifyNpmError, isGlobalPackage } from "../bin/update-install.mjs";
-import {
-	HOSTS, INSTALL_KINDS, installKindFromTelemetry, installKindOf, launchHostOf, launchNotice, resolveInstallKind, telemetryKindOf, updateCommandOf,
-} from "../bin/update-kind.mjs";
+import { installKindFromTelemetry, installKindOf, launchHostOf, launchNotice, resolveInstallKind, telemetryKindOf, updateCommandOf } from "../bin/update-kind.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_NPM = join(ROOT, "test", "fixtures", "fake-npm.mjs");
@@ -359,7 +357,6 @@ try {
 		["a folder outside node_modules", "/opt/cozyclay", {}, "other"],
 	];
 	for (const [name, path, over, expected] of kindRows) assert.equal(kindOf(path, over), expected, name);
-	assert.deepEqual(INSTALL_KINDS, ["clone", "npx", "global", "local", "other"]);
 	// Telemetry keeps today's mapping: anything in node_modules that is not _npx reads as global.
 	for (const [path, expected] of [
 		["/home/a/.npm/_npx/0a1b2c/node_modules/cozyclay", "npx"], ["/usr/local/lib/node_modules/cozyclay", "global"], ["/home/a/film/node_modules/cozyclay", "global"],
@@ -388,7 +385,6 @@ try {
 	assert.equal(launchHostOf(["--via", "site"], {}), "none");
 	assert.equal(launchHostOf([], {}), "none");
 	assert.equal(launchHostOf(["--via", "installer"], { COZYCLAY_DESKTOP: "1" }), "desktop");
-	assert.deepEqual(HOSTS, ["none", "installer", "desktop", "store"]);
 	const line = (install, host) => launchNotice("9.9.9", "3.1.4", install, host);
 	assert.equal(line("clone"), "cozyclay 9.9.9 is available (you have 3.1.4). Run: git pull", "a clone is told git pull, not npm install -g");
 	assert.equal(line("global"), "cozyclay 9.9.9 is available (you have 3.1.4). Run: npm install -g cozyclay@latest");

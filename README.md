@@ -73,7 +73,7 @@ a GPU, Python or a model download. The studio opens at `http://127.0.0.1:5180/ap
 
 **Updating.**
 
-- When a release is out, the studio shows an **Update** chip in the top bar and the terminal prints one line. Both name the step that fits how you installed and started CozyClay:
+- When a release is out, the terminal prints one line and the studio shows an **Update** chip in the top bar (a source clone gets the line only). They name the step that fits how you installed and started CozyClay:
 
   | Installed with | Step |
   |---|---|
