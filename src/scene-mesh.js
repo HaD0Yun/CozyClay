@@ -176,7 +176,7 @@ export function compressedGlbReason(bytes) {
 export function decodeObjText(bytes) {
 	const view = bytesAsUint8(bytes);
 	if (!view || view.byteLength === 0) return "";
-	return new TextDecoder("utf-8").decode(view).replace(/^﻿/, "");
+	return new TextDecoder("utf-8").decode(view).replace(/^\uFEFF/, "");
 }
 
 /** Box over the `v x y z` rows of an OBJ; extra values (vertex colours) are ignored. */
@@ -269,7 +269,7 @@ function fitFbx(bytes) {
 	try {
 		return fitOrRefuse(parseFbxBounds(bytes));
 	} catch (error) {
-		throw new Error(fbxFailureMessage(error));
+		throw new Error(fbxFailureMessage(error), { cause: error });
 	}
 }
 

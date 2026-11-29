@@ -41,7 +41,7 @@ export async function readMeshFromPath(raw) {
 		handle = await open(path, constants.O_RDONLY | NO_FOLLOW);
 	} catch (error) {
 		if (error?.code === "EISDIR") throw directoryError();
-		throw new Error(`Could not read that file: ${error?.message ?? String(error)}`);
+		throw new Error(`Could not read that file: ${error?.message ?? String(error)}`, { cause: error });
 	}
 	try {
 		const stats = await handle.stat();
