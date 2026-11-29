@@ -55,7 +55,7 @@ function bodyOf(state) {
 }
 
 /** navigator.clipboard, else a hidden textarea and execCommand("copy"). Resolves true when copied. */
-async function copyText(text) {
+export async function copyText(text) {
 	try {
 		await navigator.clipboard.writeText(text);
 		return true;
@@ -116,6 +116,7 @@ export default function UpdateDialog({ state, onClose, onLater, onUpdate, onRest
 					{state.view === "available" && state.current && (
 						<p className="menubar-dialog-meta">{ko(`You have ${state.current}.`, `지금은 ${state.current} 버전이에요.`, `当前版本为 ${state.current}。`)}</p>
 					)}
+					{state.view === "available" && state.summary && <p className="update-dialog-text" data-testid="update-dialog-summary">{state.summary}</p>}
 					{body && <p className="update-dialog-text">{body}</p>}
 					{state.actions.includes("copy_command") && <code className="update-dialog-command">{state.command}</code>}
 					{state.view === "available" && state.notesUrl && (

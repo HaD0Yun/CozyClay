@@ -107,9 +107,13 @@ launcher's cached update check when the page is served, else the launcher's own
 answer once its registry check has landed; `unknown` when update checks are off
 or the registry never answered). Source checkouts are classified as `clone` and remain telemetry-off.
 The update notice asks the launcher on `127.0.0.1` whether a newer release
-exists. The launcher answers from that same cached check, so the notice adds
-no request to anyone else. **Update now** runs `npm install -g
-cozyclay@<version>` on your machine, and only when you press it.
+exists. The launcher answers from that same cached check. Only when a newer
+release exists, the launcher also reads that release's public notes from
+`api.github.com` once per version (no cookies, nothing about you or your
+project in the request; cached in `update-summary.json`) to show its first
+sentence in the notice; turning update checks off stops it too. **Update now**
+runs `npm install -g cozyclay@<version>` on your machine, and only when you
+press it.
 `heard_from` on `install:first_launch` comes only from the `--via` launch flag
 (`x`, `hn`, `reddit`, `github`, `friend`, `other`, `site`, `playground` or
 `installer`); there is no first-launch question. A copied `npx cozyclay --via site`
