@@ -161,11 +161,8 @@ export function MoveRig({ playing, following, followFrame, frameRef, fps, keys, 
 			// gap returns null and deliberately applies nothing: the last physical
 			// camera pose stays put and FlyControls regain ownership, so we do not
 			// invent a second cut to an arbitrary "free camera" preset.
-			let sampledShot;
-			if (following) {
-				const shot = shotAtFrame(shots, frame);
-				sampledShot = shot ? { ...shot, camera: { mode: "keys" } } : null;
-			} else sampledShot = { camera: { mode: "keys" }, cameraKeys: keys };
+			const shot = following ? shotAtFrame(shots, frame) : { cameraKeys: keys };
+			const sampledShot = shot ? { ...shot, camera: { mode: "keys" } } : null;
 			const f = sampleAt(scene, sampledShot, frame).camera;
 			if (!f) return null;
 			cam.position.set(f.pos.x, f.pos.y, f.pos.z);
@@ -363,13 +360,11 @@ export function RenderLoopController({ stageRef }) {
 	return null;
 }
 
-/**
- * GPU resets (sleep and wake, a driver restart, video-memory pressure from an
- * export) kill the WebGL context. With no listeners the stage goes black and
- * stays black with no message. Calling preventDefault on the context-lost event
- * is the documented way to opt in to the browser restoring the context; on
- * restore the guard kicks the on-demand render loop so the first frame paints.
- */
+// GPU resets (sleep and wake, a driver restart, video-memory pressure from an
+// export) kill the WebGL context. With no listeners the stage goes black and
+// stays black with no message. Calling preventDefault on the context-lost event
+// is the documented way to opt in to the browser restoring the context; on
+// restore the guard kicks the on-demand render loop so the first frame paints.
 export function ContextLossGuard({ onLostChange }) {
 	const gl = useThree((state) => state.gl);
 	const invalidate = useThree((state) => state.invalidate);

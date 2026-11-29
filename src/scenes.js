@@ -290,10 +290,7 @@ export function createSceneStage(stage = null) {
 			: DEFAULT_SCENE_STAGE.cameraPresetId,
 		// The filmback the shot camera is cut for. `sensorFormat` was this field's
 		// name for one unreleased day; reading it lets a stage saved then keep its camera.
-		sensorId: (() => {
-			const id = source.sensorId ?? source.sensorFormat;
-			return typeof id === "string" && Object.hasOwn(SENSOR_FORMATS, id) ? id : DEFAULT_SCENE_STAGE.sensorId;
-		})(),
+		sensorId: [source.sensorId ?? source.sensorFormat].find(id => typeof id === "string" && Object.hasOwn(SENSOR_FORMATS, id)) ?? DEFAULT_SCENE_STAGE.sensorId,
 		// The key light the user grabs (puck position, master brightness, warmth or
 		// colour) and the stage look; a stage saved before either renders as it did.
 		keyLight: createKeyLight(source.keyLight),

@@ -495,11 +495,8 @@ export function useCast(appContext) {
 		setPendingWaypointFrame(null);
 		const { warnings } = validateWaypointAt(path, index, waypoint);
 		const seconds = (waypoint.frame / appContext.shared.tlFps).toFixed(1);
-		const placed = pendingFrame != null
-			? ko(`Waypoint ${index + 1} at frame ${waypoint.frame} (reserved frame)`, `웨이포인트 ${index + 1} · ${waypoint.frame}프레임 (예약한 프레임)`, `路径点 ${index + 1} · 第 ${waypoint.frame} 帧（预留帧）`)
-			: pinned
-				? ko(`Waypoint ${index + 1} at frame ${waypoint.frame} (playhead)`, `웨이포인트 ${index + 1} · ${waypoint.frame}프레임 (재생 헤드)`, `路径点 ${index + 1} · 第 ${waypoint.frame} 帧（播放头）`)
-				: ko(`Waypoint ${index + 1} at frame ${waypoint.frame} (~${seconds}s at a walk)`, `웨이포인트 ${index + 1} · ${waypoint.frame}프레임 (걸어서 약 ${seconds}초)`, `路径点 ${index + 1} · 第 ${waypoint.frame} 帧（步行约 ${seconds} 秒）`);
+		const placed = pendingFrame != null ? ko(`Waypoint ${index + 1} at frame ${waypoint.frame} (reserved frame)`, `웨이포인트 ${index + 1} · ${waypoint.frame}프레임 (예약한 프레임)`, `路径点 ${index + 1} · 第 ${waypoint.frame} 帧（预留帧）`)
+			: pinned ? ko(`Waypoint ${index + 1} at frame ${waypoint.frame} (playhead)`, `웨이포인트 ${index + 1} · ${waypoint.frame}프레임 (재생 헤드)`, `路径点 ${index + 1} · 第 ${waypoint.frame} 帧（播放头）`) : ko(`Waypoint ${index + 1} at frame ${waypoint.frame} (~${seconds}s at a walk)`, `웨이포인트 ${index + 1} · ${waypoint.frame}프레임 (걸어서 약 ${seconds}초)`, `路径点 ${index + 1} · 第 ${waypoint.frame} 帧（步行约 ${seconds} 秒）`);
 		appContext.notify(warnings.length ? `${placed} · ⚠ ${warnings[0]}` : placed);
 	}
 

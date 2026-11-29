@@ -12,9 +12,9 @@ export const MAX_COMMAND_TIMEOUT_MS = 300_000;
 export const DEFAULT_HEARTBEAT_MS = 15_000;
 export const RUN_WORKFLOW_TIMEOUT_MS = 180_000;
 
-/** A mesh of up to 32 MiB arrives as a data URL; decoding it outlasts the default. */
+// A mesh of up to 32 MiB arrives as a data URL; decoding it outlasts the default.
 export const IMPORT_ASSET_TIMEOUT_MS = 30_000;
-/** Occlusion rays over skinned rigs make a frame capture slow. */
+// Occlusion rays over skinned rigs make a frame capture slow.
 export const CAPTURE_FRAME_TIMEOUT_MS = 30_000;
 export const STUDIO_COMMAND_TIMEOUT_MS = 30_000;
 const studioCommands = new Set([
@@ -451,10 +451,7 @@ export class LiveHub {
 			if (frame.ok === true) {
 				pending.resolve(frame.value);
 			} else {
-				const error = frame.error;
-				const code = error && typeof error === "object" && typeof error.code === "string" ? error.code : "EDITOR_ERROR";
-				const message = typeof error === "string" ? error : error?.message ?? "The live editor rejected the command.";
-				pending.reject(hubError(code, message));
+				pending.reject(hubError(typeof frame.error?.code === "string" ? frame.error.code : "EDITOR_ERROR", typeof frame.error === "string" ? frame.error : frame.error?.message ?? "The live editor rejected the command."));
 			}
 		});
 		socket.on("close", () => this.disconnect(socket));

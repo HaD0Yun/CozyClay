@@ -12,7 +12,7 @@ const STAGE_KEY = "authoringCamera";
 const FIELDS = ["x", "y", "z", "focalMm"];
 
 /** A copy of `document` whose active scene's stage records `camera`. */
-export function documentWithCamera(document, camera) {
+function documentWithCamera(document, camera) {
 	const record = Object.fromEntries(FIELDS.map((key) => [key, camera[key]]));
 	if (!FIELDS.every((key) => Number.isFinite(record[key]))) return document;
 	return {
