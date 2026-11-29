@@ -1426,44 +1426,45 @@ export default function App() {
 		`${count} file${count > 1 ? "s" : ""} not supported — use PNG, JPG, WebP, GIF or a .glb / .obj / .fbx (iPhone HEIC photos need converting first)`,
 		`파일 ${count}개는 지원하지 않아요 — PNG, JPG, WebP, GIF 또는 .glb / .obj / .fbx를 쓰세요 (iPhone HEIC 사진은 먼저 변환해야 해요)`, `${count} 个文件不受支持 — 请使用 PNG、JPG、WebP、GIF 或 .glb / .obj / .fbx（iPhone HEIC 照片需要先转换）`,
 	));
-	const stageDrop = { onImages: (files) => importCutouts(files), onMeshes: (files) => importMeshes(files) };
-	const propsDrop = useStageFilesDrop({ ...stageDrop, onRejected: rejectUnsupportedDrop });
-	const inspectorDrop = useStageFilesDrop({ ...stageDrop, onRejected: rejectUnsupportedDrop });
-	const viewportDrop = useStageFilesDrop({ ...stageDrop, onRejected: rejectUnsupportedDrop });
+	// Each surface gets its own hook so only the one under the cursor lights up.
+	const dropCallbacks = { onImages: (files) => importCutouts(files), onMeshes: (files) => importMeshes(files), onRejected: rejectUnsupportedDrop };
+	const propsDrop = useStageFilesDrop(dropCallbacks);
+	const inspectorDrop = useStageFilesDrop(dropCallbacks);
+	const viewportDrop = useStageFilesDrop(dropCallbacks);
+
 	const matteCanvasRef = useRef(null);
 	const matteEditorRef = useRef(null);
-	// The editor always works on the original photograph, never on the cut
-	// picture the set renders: that is what makes a cut editable again, and the
-	// saved selection comes back along with it.
-	const matteSourceId = selectedSceneObject?.renderer === CUTOUT_KIND
-		? selectedSceneObject.sourceAssetId || selectedSceneObject.assetId || null
-		: null;
-	const matteSelectionId = selectedSceneObject?.renderer === CUTOUT_KIND ? selectedSceneObject.matteAssetId || "" : "";
+	const matteCutout = selectedSceneObject?.renderer === CUTOUT_KIND ? selectedSceneObject : null;
+	// The editor always works on the original photograph, so an existing cut can be reopened.
+	const matteSourceId = matteCutout ? matteCutout.sourceAssetId ?? matteCutout.assetId ?? null : null;
+	const matteSelectionId = matteCutout?.matteAssetId ?? "";
+	// Tolerance and mode are pushed to the live editor by the panel handlers;
+	// restarting here for them would throw away the painted selection.
 	useEffect(() => {
 		const canvas = matteCanvasRef.current;
 		if (!canvas || !matteSourceId) return undefined;
-		let cancelled = false;
 		const editor = createMatteEditor(canvas, { onChange: setMatteStats });
 		matteEditorRef.current = editor;
 		editor.setTolerance(matteTolerance);
 		editor.setMode(matteMode);
+		let disposed = false;
 		(async () => {
-			const asset = await assetRecord(matteSourceId);
-			if (!asset || cancelled) return;
-			await editor.load(asset);
-			if (cancelled || !matteSelectionId) return;
+			const photo = await assetRecord(matteSourceId);
+			if (disposed || !photo) return;
+			await editor.load(photo);
+			if (disposed || !matteSelectionId) return;
 			const stored = await assetRecord(matteSelectionId);
-			if (!stored || cancelled) return;
+			if (disposed || !stored) return;
 			const { mask, width, height } = await decodeMask(stored);
-			if (!cancelled) editor.setMask(mask, width, height);
-		})().catch(() => setMatteStats({ painted: 0, coverage: 0, zoom: 1, canUndo: false, canRedo: false }));
+			if (!disposed) editor.setMask(mask, width, height);
+		})().catch(() => {
+			if (!disposed) setMatteStats({ painted: 0, coverage: 0, zoom: 1, canUndo: false, canRedo: false });
+		});
 		return () => {
-			cancelled = true;
+			disposed = true;
 			editor.dispose();
 			if (matteEditorRef.current === editor) matteEditorRef.current = null;
 		};
-		// Tolerance and mode reach the editor through their own panel handlers;
-		// re-running this effect for them would throw the selection away.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [matteSourceId, matteSelectionId]);
 
