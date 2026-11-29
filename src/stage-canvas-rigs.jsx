@@ -7,7 +7,7 @@ import { shotAtFrame } from "./cuts.js";
 import { sampleAt } from "./sample-at.js";
 import { probeVisibility } from "./motion/playback-probe.js";
 import { RENDER_ACTIVITY_EVENT } from "./use-render-activity.js";
-import { reportGlLost } from "./crash-telemetry.js"; import { bodyScale } from "./lowvis/studio/figure.js";
+import { bodyScale } from "./lowvis/studio/figure.js";
 import { PRESETS, editorFrameForSubject } from "./stage-startup-defaults.js";
 
 /** Selection marker for the picked cast member: a Unity-style XYZ tripod
@@ -357,32 +357,6 @@ export function RenderLoopController({ stageRef }) {
 	useEffect(() => {
 		if (stageRef.current) stageRef.current.dataset.actualRenderLoop = frameloop;
 	}, [frameloop, stageRef]);
-	return null;
-}
-
-// GPU resets (sleep and wake, a driver restart, video-memory pressure from an
-// export) kill the WebGL context. With no listeners the stage goes black and
-// stays black with no message. Calling preventDefault on the context-lost event
-// is the documented way to opt in to the browser restoring the context; on
-// restore the guard kicks the on-demand render loop so the first frame paints.
-export function ContextLossGuard({ onLostChange }) {
-	const gl = useThree((state) => state.gl);
-	const invalidate = useThree((state) => state.invalidate);
-	useEffect(() => {
-		const canvas = gl.domElement;
-		const onLost = (event) => {
-			event.preventDefault();
-			onLostChange(true);
-			reportGlLost("context_lost");
-		};
-		const onRestored = () => { onLostChange(false); invalidate(); };
-		canvas.addEventListener("webglcontextlost", onLost);
-		canvas.addEventListener("webglcontextrestored", onRestored);
-		return () => {
-			canvas.removeEventListener("webglcontextlost", onLost);
-			canvas.removeEventListener("webglcontextrestored", onRestored);
-		};
-	}, [gl, invalidate, onLostChange]);
 	return null;
 }
 

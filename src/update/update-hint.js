@@ -26,9 +26,9 @@ export function hintText({ install, host } = {}) {
 	}
 	if (host === "store") return ko("Update CozyClay in the store you installed it from.", "CozyClay를 설치한 스토어에서 업데이트하세요.", "请在安装 CozyClay 的应用商店中更新。");
 	if (install === "npx") {
-		return ko("Quit CozyClay in the terminal (Ctrl+C) and run `npx cozyclay@latest`. With @latest, npx fetches the newest version (internet needed).",
-			"터미널에서 CozyClay를 종료(Ctrl+C)하고 `npx cozyclay@latest`를 실행하세요. @latest가 있으면 npx가 최신 버전을 받아요 (인터넷 필요).",
-			"请在终端中退出 CozyClay（Ctrl+C），然后运行 `npx cozyclay@latest`。带上 @latest，npx 会获取最新版本（需要联网）。");
+		return ko("Quit CozyClay in the terminal (Ctrl+C) and run `npx cozyclay@latest` (internet needed). Closing the browser tab alone keeps the old version running.",
+			"터미널에서 CozyClay를 종료(Ctrl+C)하고 `npx cozyclay@latest`를 실행하세요 (인터넷 필요). 브라우저 탭만 닫으면 옛 버전이 계속 돌아가요.",
+			"请在终端中退出 CozyClay（Ctrl+C），然后运行 `npx cozyclay@latest`（需要联网）。只关闭浏览器标签页，旧版本会继续运行。");
 	}
 	if (install === "local") {
 		return ko("CozyClay is installed in a project folder. Quit it, run this command in that folder, then start it again.",

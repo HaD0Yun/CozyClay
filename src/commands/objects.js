@@ -12,7 +12,8 @@ import { withLightWarnings } from '../light-blockers.js';
 import { placeObjectCopies } from '../object-copies.js';
 import { STUDIO_TOOL_SCHEMAS, StudioSchemas, StudioProtocolError } from '../studio-agent-protocol.js';
 import { characterName } from '../character-name.js';
-import { actingAs, madeArgs, nameHolder, nameTakenText, userActs } from '../object-made.js';
+import { actingAs, madeArgs, nameHolder, nameTakenText, userActs } from '../object-made.js'; import { isMadeKind, placeMadeKind } from '../studio-made-assets.js';
+import { normalizeObjectOps } from '../agent-arg-shapes.js';
 
 // An argument refusal that names its field for studio:refused (#1042); the message is what the agent reads.
 const argumentFail = (message, path, rule = 'check') => { throw new StudioProtocolError('INVALID_ARGUMENT', message, { path, rule }); };
@@ -38,7 +39,7 @@ const mutation = (id, label, input) => ({ id, label, description: label, kind: '
 const semantic = [
 	mutation('object.set', 'Set object fields', setInput),
 	{ ...mutation('object.add', 'Add object', input({ kind: { type: 'string' }, placement, name: { type: 'string' }, parent: id, first: { type: 'boolean' }, text: setInput.properties.set.properties.text, note, made }, ['kind'])), unlisted: ['made'],
-		description: 'Add an object. kind: a catalogue kind (inspect_studio scope "catalogue"), or "text" for words, a title or a sign: text { value, size } stands in the set as a 3D object (no 2D screen overlay), so place it where the shot camera sees it.' },
+		description: 'Add an object. kind: a catalogue kind (inspect_studio scope "catalogue"), or "text" for words, a title or a sign: text { value, size } stands in the set as a 3D object (no 2D screen overlay), so place it where the shot camera sees it. Or a made card id (made-..., an object made before in any scene: the context\'s assets rows of type made; inspect_studio scope "catalogue" with query searches them all): a new copy of it, its root at placement, answered with rootId, parts and size.' },
 	// A clay prop from a recipe of soft parts (docs/sculpt-from-image.md); object-sculpt.js runs it.
 	// look: an agent's call answers with this verify_result visual of the object it made (bin/agent/action-look.mjs).
 	{ ...mutation('object.sculpt', 'Sculpt a clay prop from a recipe', input({ recipe: { type: 'object', properties: {}, additionalProperties: true }, edits: { type: 'array', minItems: 1, maxItems: 48, items: { type: 'object', properties: {}, additionalProperties: true } }, id, name: { type: 'string', maxLength: 240 }, placement, parent: id, note, made, ...SCULPT_FITS }, [])), look: 'closeup', unlisted: ['made'],
@@ -83,6 +84,7 @@ export function register(registry, ports) {
 			// nor is the user's own hand in the editor, which names as it likes
 			const holder = args.name === undefined || args.made || userActs() ? null : nameHolder(before, args.name);
 			if (holder) fail('DUPLICATE_NAME', nameTakenText(args.name, holder));
+			if (isMadeKind(args.kind)) return placeMadeKind(args, before, owned());
 			const object = createSceneObject(args.kind, before, args.placement, args.text);
 			if (!object) fail('INVALID_ARGUMENT', `Unknown object kind: ${args.kind}`);
 			const placed = { ...updateSceneObject([object], object.id, { ...(args.placement ?? {}), ...(args.name === undefined ? {} : { name: args.name }) })[0], ...madeArgs(args) };
@@ -160,7 +162,7 @@ export function register(registry, ports) {
 			return withLightWarnings(entry.run(args.ops ? { ops } : ops[0]), owned().read());
 		} });
 	} }, ports, semantic[0]);
-	for (const declaration of semantic.slice(1)) registry.register({ ...declaration, available, run: methods[declaration.id] });
+	for (const declaration of semantic.slice(1)) registry.register({ ...declaration, ...(declaration.id === 'objects.arrange' ? { normalizeArgs: normalizeObjectOps } : {}), available, run: methods[declaration.id] });
 	// Native adapters stay usable until their owner is mounted. In the editor,
 	// domains mount before registry construction, so this is always the bus alias.
 	if (ports.storeDomain?.('objects')) registry.registerToolAlias('arrange_objects', 'objects.arrange');

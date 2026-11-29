@@ -30,7 +30,7 @@ export default function LibrarySlot({ active = true }) {
 		manageAssetStorage, setManageAssetStorage, unusedAssetIds, usedAssetIds, usageCounts,
 		projectAssetGraphSignature, assetTrash, deleteUnusedAsset, undoDeletedAsset, deletingAssetId,
 		projectManifest, shots, selectTimelineShot,
-		spawnCharacter, addSceneObject, runStudioAction, setSelectedHierarchyId,
+		spawnCharacter, addSceneObject, runStudioAction, setSelectedHierarchyId, store, setToast,
 	} = useStudioShell();
 	const [collapsed, setCollapsed] = useState(readContentCollapsed);
 	const [shelfShown, setShelfShown] = useState(false);
@@ -45,6 +45,7 @@ export default function LibrarySlot({ active = true }) {
 	// the origin through the same drop table (asset-drop.js).
 	const placeAssetAtOrigin = (payload) => dropAssetAt(payload, { x: 0, z: 0 }, {
 		spawnCharacter, addSceneObject, runStudioAction, select: setSelectedHierarchyId,
+		objects: () => store.objects, notify: setToast,
 		spawnCutoutAt: (assetId, placement) => runStudioAction("asset.import", { assetId, placeAs: "cutout", placement }),
 		spawnMeshAt: (assetId, placement) => runStudioAction("asset.import", { assetId, placeAs: "mesh", placement }),
 	});

@@ -65,7 +65,7 @@ const mounted = [];
 let stateDirs = 0;
 
 /** One launcher's update routes on a fresh port, state dir and installer. */
-async function mount({ kind = "global", install, host, enabled = true, pkgRoot = globalPkg, current = CURRENT, selfUpdate, timeoutMs, restarter, stateDir = join(process.env.XDG_CONFIG_HOME, `cozyclay-${(stateDirs += 1)}`) } = {}) {
+async function mount({ kind = "global", install, host, enabled = true, pkgRoot = globalPkg, current = CURRENT, selfUpdate, timeoutMs, restarter, releaseSummary, stateDir = join(process.env.XDG_CONFIG_HOME, `cozyclay-${(stateDirs += 1)}`) } = {}) {
 	let handler = null;
 	// /sse is a stream that never ends on its own, like the agent pane's.
 	const server = createServer((req, res) => {
@@ -85,6 +85,7 @@ async function mount({ kind = "global", install, host, enabled = true, pkgRoot =
 		canSelfUpdate: selfUpdate ?? (() => canSelfUpdate({ pkgRoot, platform: "darwin" })),
 		installer: createInstaller(timeoutMs ? { timeoutMs } : {}),
 		restarter: typeof restarter === "function" ? restarter(port, server) : restarter,
+		...(releaseSummary ? { releaseSummary } : {}),
 	});
 	mounted.push(server);
 	const origin = `http://127.0.0.1:${port}`;
@@ -160,6 +161,7 @@ try {
 		durationMs: null,
 		installed: null,
 		notesUrl: "https://github.com/HaD0Yun/CozyClay/releases/tag/v3.9.9",
+		summary: null,
 		command: "npm install -g cozyclay@latest",
 	});
 	assert.equal((await route.get({ origin: route.origin })).status, 200);
@@ -280,6 +282,7 @@ try {
 		durationMs: null,
 		installed: null,
 		notesUrl: null,
+		summary: null,
 		command: "npm install -g cozyclay@latest",
 	});
 	res = await route.post();
@@ -312,6 +315,25 @@ try {
 	assert.equal((await route.get()).body.enabled, true, "--on turns the route back on at the next launch");
 	assert.deepEqual(installs(), []);
 	pass("with updateNotice: false in the state file, GET says enabled: false and POST is 403");
+
+	/* ------------------------------------------------ release summary ---- */
+
+	{
+		const asked = [];
+		route = await mount({ releaseSummary: async (version) => { asked.push(version); return "Shots now say what happens and when."; } });
+		assert.equal((await route.get()).body.summary, "Shots now say what happens and when.", "an outdated launch carries the release's one line");
+		assert.deepEqual(asked, ["3.9.9"], "the summary is asked for the registry's latest");
+		route = await mount({ current: "3.9.9", releaseSummary: async (version) => { asked.push(version); return "never"; } });
+		assert.equal((await route.get()).body.summary, null, "a current launch has no summary");
+		assert.deepEqual(asked, ["3.9.9"], "and asks nobody for one");
+		route = await mount({ releaseSummary: async () => { throw new Error("offline"); } });
+		res = await route.get();
+		assert.equal(res.status, 200, "a failed summary never fails the route");
+		assert.equal(res.body.summary, null);
+		route = await mount({ releaseSummary: async () => ({ html: "<b>" }) });
+		assert.equal((await route.get()).body.summary, null, "only a string passes");
+		pass("GET carries the release summary only when outdated; a failure or a non-string is null");
+	}
 
 	/* ------------------------------------------- not self-updatable: 409 ---- */
 

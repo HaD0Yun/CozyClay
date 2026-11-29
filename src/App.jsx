@@ -46,7 +46,7 @@ import { agentPaneFolded, rememberAgentPane } from "./shell/agent-pane.js";
 import AgentPanel from "./workflow/AgentPanel.jsx";
 import SculptPanel from "./panels/SculptPanel.jsx";
 import { dropAssetAt } from "./asset-drop.js";
-import { saveSculptToShelf } from "./sculpt-shelf.js";
+import { saveSculptToShelf } from "./sculpt-shelf.js"; import { startMadeAutosave } from "./made-autosave.js"; import { isMadeAssetId } from "./made-card-file.js"; import { refreshMadeShelf } from "./made-shelf.js";
 import { createAgentPort, createSculptRun } from "./sculpt-run.js";
 import { SculptTurntable } from "./sculpt-stage.jsx";
 import { measureReferenceOutline } from "./sculpt-compare.js";
@@ -200,6 +200,7 @@ import {
 } from "./ui.jsx";
 import { useRenderActivity } from "./use-render-activity.js";
 import { useWebGlAvailable } from "./use-webgl-available.js";
+import { ContextLossGuard, GlRecoveryNotice, useGlRecovery } from "./gl-context-recovery.jsx";
 
 import {
 	CUSTOM_MOVE,
@@ -252,7 +253,6 @@ import {
 	CameraRailScenePreview,
 	CaptureRig,
 	PlaybackCharacter,
-	ContextLossGuard,
 	CraneHandles,
 	DEFAULT_CAMERA_POSITION,
 	DEFAULT_DURATION_S,
@@ -1004,7 +1004,7 @@ export default function App() {
 			const hit = new THREE.Vector3();
 			if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) return;
 			// Dispatch on the payload kind (asset-drop.js): same ray, one spawner per kind.
-			dropAssetAt(payload, hit, { spawnCharacter, addSceneObject, spawnCutoutAt, spawnMeshAt, runStudioAction, select: setSelectedHierarchyId });
+			dropAssetAt(payload, hit, { spawnCharacter, addSceneObject, spawnCutoutAt, spawnMeshAt, runStudioAction, select: setSelectedHierarchyId, objects: () => storeRef.current.objects, notify: setToast });
 		};
 		window.addEventListener("pointermove", onMove);
 		window.addEventListener("pointerup", onUp);
@@ -1108,13 +1108,13 @@ export default function App() {
 	// #1048: one rigged character is selected and posed; otherwise Pose points at what to do next.
 	// Keep the Outliner in step so its selection effect cannot restore the
 	// capsule while the fallback waits for the selected rig's IK chains.
-	const poseEntry = usePoseEntry({ characters, activeChar, refusal: poseRefusal, select: (id) => { if (id !== activeChar.id) setSelectedHierarchyId(characterRowId(id)); setActiveCharacterId(id); }, enter: () => selectWorkflowMode("pose") });
+	const poseEntry = usePoseEntry({ characters, activeChar, refusal: poseRefusal, select: (id) => { if (id !== activeChar.id) setSelectedHierarchyId(characterRowId(id)); setActiveCharacterId(id); }, enter: () => selectWorkflowMode("pose"), add: (model) => spawnCharacter(model, 0, 0) });
 	// False when the mode refuses (its reason shows as a toast): the 1-5 keys report that as shortcut:ignored.
 	// `hinted`: a pointer click on the disabled tab already showed the reason (friction-hint.js).
 	function selectWorkflowMode(next, { hinted = false } = {}) {
 		if (next === "pose" && poseRefusal) {
 			if (!poseEntry.request() && !hinted) setToast(poseEntry.plan.reason);
-			return poseEntry.plan.selectId != null;
+			return poseEntry.handled;
 		}
 		setWorkflowMode(next);
 		// A user's switch (tab, key, a shot or camera pick) toward nav:thrash; the agent's view.setMode does not come here.
@@ -1729,7 +1729,7 @@ export default function App() {
 		window.addEventListener(PWA_UPDATE_EVENT, onUpdate);
 		return () => window.removeEventListener(PWA_UPDATE_EVENT, onUpdate);
 	}, []);
-	const [glContextLost, setGlContextLost] = useState(false);
+	const glRecovery = useGlRecovery();
 	const webGlAvailable = useWebGlAvailable();
 
 
@@ -1780,7 +1780,7 @@ export default function App() {
 			const sourceIds = sourceAssetIds(stored, allScenes, derivedIds);
 			setShelfImageIds(sourceIds.filter((id) => isImageAssetId(id)));
 			setShelfMeshIds(sourceIds.filter((id) => isMeshAssetId(id)));
-			setUnusedAssetIds(unreachableAssetIds(stored, allScenes));
+			setUnusedAssetIds([...unreachableAssetIds(stored, allScenes), ...stored.filter(isMadeAssetId)]); // a made card is used by no scene: listed, never swept
 			setUsedAssetIds(latestUsedAssetIds);
 			setUsageCounts(latestUsageCounts);
 		} catch {
@@ -1838,7 +1838,7 @@ export default function App() {
 				setToast(ko("That image is used by a scene and was not deleted", "이 이미지는 씬에서 사용 중이어서 삭제하지 않았어요"));
 				return false;
 			}
-			if (currentUsageCount === 0 && !unreachableAssetIds(stored, allScenes).includes(id)) {
+			if (currentUsageCount === 0 && !isMadeAssetId(id) && !unreachableAssetIds(stored, allScenes).includes(id)) {
 				setToast(ko("That image is now used by a scene and was not deleted", "이 이미지는 이제 씬에서 사용 중이어서 삭제하지 않았어요"));
 				return false;
 			}
@@ -1860,7 +1860,7 @@ export default function App() {
 			evictMeshScene(id);
 			setAssetTrash((current) => [...current.filter((asset) => asset.id !== record.id), record]);
 			setAssetUndoOffered(true);
-			deleted = true;
+			deleted = true; if (isMadeAssetId(id)) await refreshMadeShelf(); // the shelf, the agent's list and the ids the cards hold follow the store
 			return true;
 		} catch (error) {
 			setToast(ko(`Could not delete that image — ${error.message}`, `그림을 지우지 못했어요 — ${error.message}`, `无法删除该图片 — ${error.message}`));
@@ -1878,14 +1878,14 @@ export default function App() {
 		setDeletingAssetId(record.id);
 		let restored = false;
 		try {
-			if (isMeshAssetId(record.id) || isSupportedMeshType(record.type)) {
+			if (isMeshAssetId(record.id) || isSupportedMeshType(record.type) || isMadeAssetId(record.id)) {
 				await persistMeshAsset(record);
 			} else {
 				await rememberAsset(record);
 			}
 			setAssetTrash((current) => current.filter((asset) => asset.id !== record.id));
 			setAssetUndoOffered(false);
-			restored = true;
+			restored = true; if (isMadeAssetId(record.id)) await refreshMadeShelf();
 			setToast(ko(`${record.name || "Image"} restored`, `${record.name || "그림"} 복원됨`, `已恢复${record.name || "图片"}`));
 		} catch (error) {
 			setToast(ko(`Could not restore that image — ${error.message}`, `그림을 복원하지 못했어요 — ${error.message}`, `无法恢复该图片 — ${error.message}`));
@@ -2021,6 +2021,7 @@ export default function App() {
 	const [{ shotDocumentRef, actorStageRef }] = useState(() => createDocumentMirrors(appContext));
 	appContext.publishScenes(scenes);
 	activeSceneIdRef.current = activeSceneId;
+	useEffect(() => startMadeAutosave({ read: () => ({ sceneId: activeSceneIdRef.current, objects: storeRef.current.objects }), onSaved: setToast }), [storeRef, setToast]); // what an agent turn made goes to the made shelf (made-autosave.js)
 	// The motion layers (IK edits ride into the saved stage with each
 	// character): a change to them is a reason to autosave.
 	const motionLayers = appContext.storeDomain("motion")?.read() ?? null;
@@ -4414,20 +4415,10 @@ export default function App() {
 							// at mount used to leave the buffer short of the box in every mode.
 							resize={{ offsetSize: true }}
 							gl={{ preserveDrawingBuffer: true, antialias: true }}
-							onCreated={({ gl }) => {
-								gl.domElement.addEventListener("webglcontextlost", (event) => {
-									event.preventDefault();
-									setToast(ko(
-										"The graphics context was lost — restoring the stage. If it stays black, reload the page; your work is autosaved.",
-										"그래픽 컨텍스트가 끊겼어요 — 무대를 복구합니다. 검게 남으면 새로고침하세요. 작업은 자동 저장돼 있습니다.",
-									));
-								});
-								gl.domElement.addEventListener("webglcontextrestored", () => {
-									setToast(ko("Graphics restored.", "그래픽이 복구됐어요."));
-								});
-							}}
+							// A restored context remounts the stage on a fresh renderer (gl-context-recovery.jsx).
+							key={glRecovery.epoch}
 						>
-							<ContextLossGuard onLostChange={setGlContextLost} />
+							<ContextLossGuard recovery={glRecovery} />
 							<RenderLoopController stageRef={stageRef} />
 							<ViewportLayoutInvalidator
 								insetX={insetPos?.x ?? null}
@@ -4925,15 +4916,7 @@ export default function App() {
 							</div>
 						)}
 
-						{glContextLost && (
-							<div className="gl-lost-overlay" role="alert">
-								<div className="gl-lost-card">
-									<strong>{ko("The 3D view lost its graphics context", "3D 화면이 그래픽 컨텍스트를 잃었어요")}</strong>
-									<p>{ko("Waiting for the browser to restore it. If this stays, reload the studio — scenes autosave.", "브라우저가 복구하기를 기다리는 중이에요. 계속 이대로면 스튜디오를 새로 고치세요 — 장면은 자동 저장돼요.")}</p>
-									<button type="button" onClick={() => window.location.reload()}>{ko("Reload", "새로 고침")}</button>
-								</div>
-							</div>
-						)}
+						<GlRecoveryNotice recovery={glRecovery} />
 
 						<div ref={mainPaneRef} className="vp-pane vp-main">
 							<div className={"caption" + (subjectVisible ? "" : " off")} hidden={playMode || !lookThroughShot}>

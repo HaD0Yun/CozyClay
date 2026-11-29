@@ -79,3 +79,16 @@ export function unionRefusal(path, failures, value) {
 	const words = shown.length > 1 ? `${shown.slice(0, -1).join(", ")} or ${shown.at(-1)}` : shown[0];
 	return `${path} must be ${words}, got ${value !== null && typeof value === "object" ? kindOf(value) : preview(value)}.`;
 }
+
+const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
+const constsOf = schema => Object.entries(schema?.properties ?? {}).filter(([, child]) => Object.hasOwn(child, "const"));
+/** The failure of the union branch `value` picks itself: by target.kind, else the one branch whose constant
+ * fields (an op's "op": "update") all equal the value's. Its refusal names that variant's fields; the deepest
+ * failure alone could be another variant's ("unknown field id; allowed: op, name, ..." for an update, #1426). */
+export function discriminatedFailure(failures, value) {
+	if (!isObject(value)) return undefined;
+	const kind = isObject(value.target) ? value.target.kind : undefined;
+	if (kind !== undefined) return failures.find(({ branch }) => branch.properties?.target?.properties?.kind?.const === kind);
+	const picked = failures.filter(({ branch }) => { const consts = constsOf(branch); return consts.length && consts.every(([key, child]) => value[key] === child.const); });
+	return picked.length === 1 ? picked[0] : undefined;
+}

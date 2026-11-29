@@ -62,10 +62,11 @@ export function headerRetryAfterMs(headers) {
 		return Number.isFinite(wait) ? Math.max(0, Math.ceil(wait)) : undefined;
 	} catch { return undefined; }
 }
-// pi-ai drops a failed response's headers, so the request's fetch is wrapped to keep a failed answer's wait. Only the
-// adapters listed here get it. The Google ones refused a caller's fetch until pi 1.6.0 and are not listed: a Gemini
-// wait is read from the error's text (retryAfterMs).
-const FETCH_APIS = new Set(["openai-completions", "openai-responses", "openai-codex-responses", "azure-openai-responses", "anthropic-messages", "mistral-conversations"]);
+// pi-ai drops a failed response's headers, so the request's fetch is wrapped to keep a failed answer's wait and to cut a
+// server that never answers (ANSWER_DEADLINE_MS). Only the adapters listed here get it. google-generative-ai (the Gemini
+// API-key lane; @google/genai takes it as httpOptions.fetch since pi 1.6.0) joined in #1424: without it a Gemini request
+// that never answered had no deadline. Its quota wait is still read from the error's text as well (retryAfterMs).
+const FETCH_APIS = new Set(["openai-completions", "openai-responses", "openai-codex-responses", "azure-openai-responses", "anthropic-messages", "mistral-conversations", "google-generative-ai"]);
 // Gemini finish reasons pi-ai turns into "Provider stopped with: <reason>" that a new sample usually answers.
 // SAFETY, RECITATION, BLOCKLIST and the like are the content's, and stay final.
 const RESAMPLE_STOP = /Provider stopped with: (?:MALFORMED_FUNCTION_CALL|UNEXPECTED_TOOL_CALL|FINISH_REASON_UNSPECIFIED|OTHER)\b/;

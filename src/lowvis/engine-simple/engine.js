@@ -61,6 +61,7 @@
 //     starts at rest, and a hold's blend of a hand to its place stops on it.
 //     pose {hands|L|R: target, lean:deg (chest), bow:deg (hinge at the hips), twist:deg, hipTurn:deg, hip:[x,y,z], look: id|[x,y,z]|"fwd", nod:n, shake:n,
 //           aim:[x,y,z]|{x?,y?,z?:[x,y,z], world?:true}|"off", elbowL|elbowR: target, fast:true, over, ease}
+//       a hand target out of reach lowers the body beyond its bow and hip: the trunk up to about 80 deg, the legs for the rest
 //       aim: the hand that holds a prop turns so the prop's long z axis points that way, body frame; the object form
 //         points the prop's own axes (those of its size: y = its height) instead, in the body frame or with world:true
 //         the world; one axis given: the hand stays as near the forearm as it can
@@ -113,7 +114,7 @@
 //       foot target: [x,y,z] | {at:[x,y,z], pitch:deg} | {world:[x,y,z], pitch:deg} | {joint, at?, of?, pitch:deg}
 //       (a place on a body as for a hand) | {on, part?, at?, pitch:deg} (a place on a prop or a body as for a hand) | "plant". The point is the ankle
 //       joint; `at` is in the body frame from the floor point under the Hips joint (y = height over the floor);
-//       pitch > 0 points the toes down. The other foot keeps the body; only a held mass moves a body to keep its balance (where
+//       pitch > 0 points the toes down. The other foot keeps the body; only a held mass or the reach assist moves a body to keep its balance (where
 //       the tool has a balance row, that row says what it measures of a body at rest).
 //     Hands blend along an arc about the shoulder and move at most 0.12 m per frame in the body frame unless fast
 //     (a wrist an elbow key turns: unless that key or its hand's key says fast).
@@ -244,7 +245,7 @@ function buildOnce(written, def, carrier) {
 			const [ox, oz] = toWorld(p, dx * out - dz * s * w, dz * out + dx * s * w);
 			return [p.c[0] + ox, to.y ?? p.c[1], p.c[2] + oz];
 		}
-		if (to.placing && placeTarget(props[to.prop], c, i, to, B, k)) return to.sent; // place.js: a hand that holds it, and after the let-go
+		if (to.placing && placeTarget(props[to.prop], c, i, to, B, k, f)) return to.sent; // place.js: a hand that holds it, and after the let-go
 		if (to.at) return grab(to.at, props[to.prop], B, s, k);
 		if (to.prop) return grab(props[to.prop].c, props[to.prop], B, s, k);
 		const o = byId[to.meet ?? to.chest], oB = o.body[f];
@@ -319,7 +320,7 @@ function buildOnce(written, def, carrier) {
 			if (k.from === undefined) k.from = list.indexOf(k) === 0 ? "plant" : ended(list, k, f)?.to ?? { a: c.feetPrev[i].a, q: c.feetPrev[i].q };
 			const a = at(k.from), b = at(k.to);
 			return { a: arcSized(a.a, b.a, w, add(B.p, qRotate(B.q, mul(OFFSET[UPLEG[i]], c.s))), c.s), q: qSlerp(a.q, b.q, w), planted: false, to: k.to === "plant" ? null : b.a, w, key: k.f, done: prog(k, f) >= 1, self: k.to.place, ...(c.tilt ? { floor: -1e9 } : {}) };
-		}); balance(c, f, B, U, props, aux); // load.js: against a held mass
+		}); balance(c, f, B, U, props, aux); if (c.held?.f === f) U.load = { kg: c.held.all, at: c.held.at }; // load.js: against a held mass (and in the reach assist's balance, low-reach.js)
 		const helpers = { active, prog, ended, target };
 		aimOf(c, f, U, helpers); elbowsOf(c, f, U, helpers);
 		// Head: angles relative to the chest, measured from the neck (which the look does not move). With no target
@@ -385,7 +386,7 @@ function buildOnce(written, def, carrier) {
 			if (pass === 1 && c === chars[0]) afterFirstPass(props, chars, f);
 			c.restNext = [true, true];
 			c.tilt = tiltOf(c, f);
-			const U = c.U = upper(c, f, pass === 0); holdPalms(c, U, props, shapes, f, () => c.world ?? solveSized(c.body[f], {}, c.s), c.tilt); // a holding hand's palm toward the face it holds (hand-hold.js)
+			const U = c.U = upper(c, f, pass === 0); if (pass === 1 && c.solvedF === f && c.solved.asked) U.asked = c.solved.asked; holdPalms(c, U, props, shapes, f, () => c.world ?? solveSized(c.body[f], {}, c.s), c.tilt); // a holding hand's palm toward the face it holds (hand-hold.js)
 			if (pass === 1) onPlaces(props, c, U, f, p => toBody(c.tilt, p));
 			c.bodyNow = U.feet.some(Boolean) ? { ...c.body[f], feet: c.body[f].feet.map((ft, i) => U.feet[i] ?? ft) } : c.body[f]; if (U.roll) c.bodyNow = { ...c.bodyNow, rollChest: (c.bodyNow.rollChest ?? 0) + U.roll }; // load.js balance
 			c.solved = balanceSolve(c, f, U, { spec, props, F, pass }); c.solvedF = f; // balance.js: solveSized, and with the switch on the pelvis over the feet
@@ -397,7 +398,7 @@ function buildOnce(written, def, carrier) {
 			], { target }));
 		}
 		moveRiders(props, f, byId, true); // riders on a body: on its joint as it ended this frame
-		for (const c of chars) { aux.assist[c.id].push([c.solved.assist.bend, c.solved.assist.drop]); aux.aimed[c.id].push(c.U.hands.map(h => h.aimW ?? 0)); } // the reach assist's hinge and drop, each hand's aim weight (pi/held-rows.mjs)
+		for (const c of chars) { const a = c.solved.assist, down = a.drop + (a.sunk ?? 0); aux.assist[c.id].push(c.solved.low || a.back ? [a.bend, down, a.back ?? 0, c.solved.low ?? null] : [a.bend, down]); aux.aimed[c.id].push(c.U.hands.map(h => h.aimW ?? 0)); } // the reach assist's hinge and drop (and where a hand target is past the standing body's reach or the pelvis went back: how far back, low-reach.js lowBalance's low), each hand's aim weight (pi/held-rows.mjs, low-rows.mjs)
 		for (const c of chars) otherReach(c, aux.reach[c.id].at(-1), byId, props, f, p => toBody(c.tilt, p), reachEntry);
 		for (const c of chars) {
 			(c.palmed ??= []).push(c.solved.palmed); c.pose = c.solved; c.world = c.poseNow; c.prevB = c.body[f]; c.feetPrev = c.bodyNow.feet; c.rest = c.restNext; c.last2 = c.last; c.last = { ...c.last, ...c.cur }; handsMoved(c); // palmed: the hands with a hold's turn on this frame, which the frames next to its holds turn toward and from (hand-ramp.js)

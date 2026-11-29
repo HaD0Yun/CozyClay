@@ -58,14 +58,16 @@ try {
 		assert.deepEqual(toldRows([row("gripDrift", 0.02, 0), row("slide", 0.02)], { text: "base" }).map(t => t.key), ["gripDrift", "slide"], "the base variant tells a row at its normal");
 	}
 	{ // instances and marks
-		const far = (f, z) => [f, "pose", { R: [-0.3, 0.3, z], over: 8 }], near = f => [f, "pose", { R: [-0.25, 0.1, 0.3], over: 8 }], rest = f => [f, "pose", { R: "rest", over: 8 }];
+		// (targets further in front than the body the reach assist lowers gets to, blended over 14 frames: each miss is the
+		// reach's, whatever the blend's length; over 8 frames the wrist is late on the blend's last frame as well)
+		const far = (f, z) => [f, "pose", { R: [-0.3, 0.3, z], over: 14 }], near = f => [f, "pose", { R: [-0.25, 0.1, 0.3], over: 8 }], rest = f => [f, "pose", { R: "rest", over: 8 }];
 		const tool = make(), hand = r => rows(r, /^- hand off its target/)[0];
-		const first = tool.call({ scene: { frames: 200, characters: [one()] }, spec: { a: [far(20, 0.9), rest(50), far(80, 1.0), rest(110), far(140, 1.1)] } });
+		const first = tool.call({ scene: { frames: 200, characters: [one()] }, spec: { a: [far(20, 1.3), rest(50), far(80, 1.5), rest(110), far(140, 1.7)] } });
 		const m = /^- hand off its target: ([\d.]+) mm @f\d+ a \(R hand, the action at f140; .*\); also action f80: ([\d.]+) mm @f\d+, action f20: ([\d.]+) mm @f\d+$/.exec(hand(first));
 		assert.ok(m && +m[1] > +m[2] && +m[2] > +m[3], `the three misses come together, the worst named, the others after "also":\n${hand(first)}`);
 		const second = tool.call({ edit: { a: [near(140)] } });
 		assert.match(hand(second), new RegExp(`^- hand off its target: ${m[2].replace(".", "\\.")} mm @f\\d+ a \\(R hand, the action at f80; .*\\); also action f20: ${m[3].replace(".", "\\.")} mm @f\\d+ \\[same\\]$`), `the worst repaired: the row names the next, which is as it was (no "was" of the repaired one, no count carried over):\n${hand(second)}`);
-		const third = tool.call({ edit: { a: [[80, "pose", { R: [-0.3, 0.3, 1.0], over: 14 }]] } });
+		const third = tool.call({ edit: { a: [[80, "pose", { R: [-0.3, 0.3, 1.5], over: 20 }]] } });
 		assert.match(hand(third), /the action at f80; .*\[(same|was [\d.]+); spike 2 compiles in a row\]$/, `the same action with a longer blend is the same difference, counted on:\n${hand(third)}`);
 		// a jump is of the action it is near: it moves with that action's over and stays the same difference
 		const cup = { id: "cup", size: [0.08, 0.1, 0.08], at: [0.1, 0.8, 0.9], moves: true }, t2 = make(), jump = r => rows(r, /^- jump between two frames/)[0];

@@ -12,6 +12,7 @@ import { track } from '../analytics.js';
 import { createStableItemId } from '../stable-items.js';
 import { STUDIO_TOOL_SCHEMAS, StudioSchemas } from '../studio-agent-protocol.js';
 import { characterName } from '../character-name.js';
+import { normalizeCharacterOps } from '../agent-arg-shapes.js';
 
 const id = StudioSchemas.TargetGuard.properties.targetId;
 const input = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required, additionalProperties: false });
@@ -104,7 +105,7 @@ export function register(registry, ports) {
 			return result;
 		} });
 	} }, ports, semantic[0]);
-	for (const declaration of semantic.slice(1)) registry.register({ ...declaration, available: mounted, run(args, context) {
+	for (const declaration of semantic.slice(1)) registry.register({ ...declaration, ...(declaration.id === 'characters.arrange' ? { normalizeArgs: normalizeCharacterOps } : {}), available: mounted, run(args, context) {
 		if (declaration.id === 'characters.arrange') { const plan = owner().arrange(args); return { affectedIds: plan.affectedIds, summary: 'Arranged characters.', checks: plan.checks, warnings: plan.warnings }; }
 		const before = owner().read();
 		methods[declaration.id](args);

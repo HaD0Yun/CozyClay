@@ -17,8 +17,8 @@ import { AIR as AIR_M } from "../engine-simple/air-told.js";
 // The balance assist (engine-simple/balance.js, LOWVIS_BALANCE_ASSIST=1): with it on, the SPEC's sentence of what moves a
 // body to keep its balance says what the assist does and leaves alone. The switch is read by the same function the engine
 // reads, in this process, which compiles too (compile-tool.mjs builds the clip in it).
-const HELD = "only a held mass moves a body to keep its balance (where";
-const ASSISTED = "a held mass moves a body to keep its balance, and a body that stands still on the floor with its centre of mass outside its supports (soles on the floor, a hand on a target there) has its pelvis moved toward over them, less where a hand would leave its target; not with a hand, elbow or foot on a prop, a world point or another body, a prop riding it, in a push, a tilt or a deep crouch (where";
+const HELD = "only a held mass or the reach assist moves a body to keep its balance (where";
+const ASSISTED = "a held mass or the reach assist moves a body to keep its balance, and a body that stands still on the floor with its centre of mass outside its supports (soles on the floor, a hand on a target there) has its pelvis moved toward over them, less where a hand would leave its target; not with a hand, elbow or foot on a prop, a world point or another body, a prop riding it, in a push, a tilt or a deep crouch (where";
 /** The engine's SPEC FORMAT comment block, without the comment marks. */
 export function specFormat() {
 	const lines = readFileSync(new URL("../engine-simple/engine.js", import.meta.url), "utf8").split("\n");

@@ -17,8 +17,9 @@ export const WORLD_SCALES = Object.freeze({
 		scale: 100,
 		// Highest point of an object's travel path (m).
 		pathHeight: 60,
-		// Highest camera rail and aim height (m).
-		railHeight: 30,
+		// Highest camera rail and aim height (m): as high as anything can stand
+		// (position), so a roof the scene holds can be shot from a rail (#1391).
+		railHeight: 240,
 		// Far clipping plane of the shot, editor and poser cameras (m).
 		cameraFar: 100,
 		// Fog of an exported frame's horizon; it must close before the far plane.
@@ -30,7 +31,7 @@ export const WORLD_SCALES = Object.freeze({
 		position: 3000,
 		scale: 3000,
 		pathHeight: 3000,
-		railHeight: 600,
+		railHeight: 3000,
 		cameraFar: 6000,
 		horizon: { near: 3300, far: 5700 },
 		dollySpeed: 1000,

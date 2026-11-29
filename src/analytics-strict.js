@@ -18,7 +18,7 @@ const REFUSAL_CODES = new Set([...STUDIO_ERROR_CODES, "other"]);
 export const REFUSAL_FIELD_PATTERN = /^\$(?:\.[A-Za-z_][A-Za-z0-9_]{0,47}|\[\])*$/;
 // The providers CozyClay configures itself (bin/agent/providers.mjs PROVIDERS); the
 // connect funnel reports any other id the login list offers as "other".
-export const CONNECT_PROVIDERS = Object.freeze(["openai-codex", "anthropic", "anthropic-subscription", "openai", "google",
+export const CONNECT_PROVIDERS = Object.freeze(["openai-codex", "anthropic", "anthropic-subscription", "openai", "google", "google-antigravity",
 	"minimax", "minimax-cn", "openrouter", "cliproxy", "openai-compatible"]);
 
 // An openai-compatible server address's class (bin/agent/openai-compatible-provider.mjs endpointClass), never the address.
@@ -73,6 +73,8 @@ const SCHEMAS = Object.freeze({
 	// locale: the studio UI language (analytics-values.js uiLocale), not the browser's.
 	"app:render_crash": { error_type: inSet(ERROR_TYPE_VALUES), locale: inSet(UI_LOCALE_VALUES) },
 	"app:gl_lost": { kind: oneOf("unavailable", "context_lost") },
+	// How a lost context ended (gl-context-recovery.jsx) and how long it took, bucketed (crash-telemetry.js glWaitBucket).
+	"app:gl_recovery": { outcome: oneOf("restored", "reloaded", "left"), wait: oneOf("lt1s", "1-4s", "4-15s", "gte15s") },
 	"studio:ready": { boot: oneOf("lt2s", "2-5s", "5-15s", "gte15s") },
 	// late_ticks (the late_tick_ratio set) is an estimate: timer ticks that caught up more than one frame,
 	// not measured render drops. measured_fps is device:profile's frame_rate_bucket set (bucketFrameRate).
@@ -82,10 +84,10 @@ const SCHEMAS = Object.freeze({
 		measured_fps: oneOf("lt20", "20-40", "40-55", "gte55", "unknown"),
 	},
 	// mode and step: the first-run guide ("animation", first-success-guide.jsx) and the camera tutorial ("camera").
-	"guide:opened": { mode: oneOf("animation", "camera") },
-	"guide:step": { mode: oneOf("animation", "camera"), step: oneOf("1", "2", "3", "4", "5", "6", "7", "8"), step_ms: long },
-	"guide:dismissed": { mode: oneOf("animation", "camera"), reached: oneOf("1", "2", "3", "4", "5", "6", "7", "8") },
-	"guide:completed": { mode: oneOf("animation", "camera") },
+	"guide:opened": { mode: oneOf("animation", "camera", "first_step") },
+	"guide:step": { mode: oneOf("animation", "camera", "first_step"), step: oneOf("1", "2", "3", "4", "5", "6", "7", "8"), step_ms: long },
+	"guide:dismissed": { mode: oneOf("animation", "camera", "first_step"), reached: oneOf("1", "2", "3", "4", "5", "6", "7", "8") },
+	"guide:completed": { mode: oneOf("animation", "camera", "first_step") },
 	"agent:panel_toggled": { open: bool, via: oneOf("key", "button") },
 	// The Export flyout opening (export-menu-telemetry.js); shots is analytics.js bucketCount.
 	"export:menu_opened": {

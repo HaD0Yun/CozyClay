@@ -37,10 +37,11 @@ function sendJson(res, status, body, headers = {}) {
  * @param {() => Promise<boolean>} options.canSelfUpdate
  * @param {{startInstall(version: string): boolean, getState(): object}} options.installer
  * @param {{target(): Promise<string|null>, restart(): Promise<void>}} [options.restarter] absent: restart answers 409
+ * @param {(version: string) => Promise<string|null>} [options.releaseSummary] the notice's one line (#1438)
  */
 export function createUpdateRoutes({
 	currentVersion, checkLatest, kind, enabled, port, canSelfUpdate, installer, restarter = null,
-	install = async () => installKindFromTelemetry(kind), host = "none",
+	install = async () => installKindFromTelemetry(kind), host = "none", releaseSummary = async () => null,
 }) {
 	const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 	// Spelled in two parts so the G014 loopback invariant does not read it as a client URL.
@@ -50,7 +51,7 @@ export function createUpdateRoutes({
 		const coarse = installKindFromTelemetry(kind);
 		const base = {
 			enabled, current: currentVersion, latest: null, status: "unknown", kind, install: coarse, host, canSelfUpdate: false,
-			phase: "idle", errorClass: null, durationMs: null, installed: null, notesUrl: null, command: updateCommandOf(coarse, host),
+			phase: "idle", errorClass: null, durationMs: null, installed: null, notesUrl: null, summary: null, command: updateCommandOf(coarse, host),
 		};
 		// Checks off: no registry request and no npm run; the Studio shows nothing, so the coarse kind is enough.
 		if (!enabled) return base;
@@ -64,6 +65,8 @@ export function createUpdateRoutes({
 		const installKind = selfUpdate === true ? "global" : found;
 		const { phase, errorClass, durationMs, version: installing } = installer.getState();
 		const finished = phase === "restart_needed" || phase === "failed";
+		// Asked only when there is a newer version to describe: a current launch makes no request.
+		const summary = latest && status === "outdated" ? await releaseSummary(latest).catch(() => null) : null;
 		return {
 			...base,
 			install: installKind,
@@ -77,6 +80,7 @@ export function createUpdateRoutes({
 			// The version npm installs or installed: the restart target, even if the registry moves on meanwhile.
 			installed: phase === "updating" || phase === "restart_needed" ? installing : null,
 			notesUrl: latest ? `${NOTES_URL}${latest}` : null,
+			summary: typeof summary === "string" ? summary : null,
 		};
 	}
 

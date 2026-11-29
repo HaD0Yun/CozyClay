@@ -1,0 +1,61 @@
+/* The first-step card beside the figure (#1443, src/first-step-card.jsx). Small, quiet, the .toast palette. */
+.first-step-card {
+	position: fixed;
+	z-index: 30;
+	width: 236px;
+	padding: 10px 10px 8px;
+	border-radius: 11px;
+	background: var(--lg-2c2c2c, #202027);
+	border: 1px solid var(--line2, rgba(255, 255, 255, .14));
+	color: var(--fg, #e4e4e7);
+	box-shadow: var(--shadow-lg, 0 8px 30px rgba(0, 0, 0, .5));
+	font-size: 12px;
+	line-height: 1.35;
+	animation: toastIn .28s var(--spring, ease-out);
+}
+.first-step-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin: 0 0 6px 4px;
+}
+.first-step-head strong { font-size: 12.5px; font-weight: 600; }
+.first-step-close {
+	border: 0;
+	background: none;
+	color: inherit;
+	opacity: .6;
+	font-size: 16px;
+	line-height: 1;
+	padding: 2px 6px;
+	cursor: pointer;
+}
+.first-step-close:hover, .first-step-close:focus-visible { opacity: 1; }
+.first-step-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	margin: 0;
+	padding: 7px 8px;
+	border-radius: 7px;
+	font: inherit;
+	color: inherit;
+	text-align: left;
+}
+.first-step-orbit { opacity: .78; }
+.first-step-action {
+	border: 0;
+	background: rgba(255, 255, 255, .06);
+	margin-top: 4px;
+	cursor: pointer;
+}
+.first-step-action:hover, .first-step-action:focus-visible { background: var(--accent, #4c8dff); color: #fff; }
+.first-step-action kbd {
+	font: inherit;
+	font-size: 10px;
+	opacity: .6;
+	border: 1px solid currentColor;
+	border-radius: 4px;
+	padding: 0 4px;
+}

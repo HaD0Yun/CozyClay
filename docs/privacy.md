@@ -30,7 +30,7 @@ This is the full disclosure behind the short version on [cozyclay.org/privacy](h
 | `nav:thrash` | 4 or more switches of one panel or mode within 10 seconds with no edit in between: `surface` (`dock_tab`, `mode` or `agent_panel`), `switches` (`4-5`, `6-10` or `gte11`) and `window_s` (always `10`). At most one per `surface` every 30 seconds; every one moves `app:friction_summary.nav_thrash`. Never which tab or mode |
 | `camera:thrash` | 6 or more viewport camera moves (orbit, fly or pan drags) within 20 seconds with no edit in between: `gestures` (`6-10` or `gte11`), `kind_mix` (`orbit`, `fly`, `pan` or `mixed`) and `window_s` (always `20`). At most one every 30 seconds; every one moves `app:friction_summary.camera_thrash`. Never a camera position or view |
 | `agent:connect_opened` | The model-connect list opened: `entry` (`first_run`, `failure_card`, `signed_out`, `menu` or `other`; the signed-out card reads `first_run` until this browser profile has connected once). At most 5 per session |
-| `agent:connect_started` | One model-connect attempt began: `provider` (one of the providers CozyClay configures — `openai-codex`, `anthropic`, `anthropic-subscription`, `openai`, `google`, `minimax`, `minimax-cn`, `openrouter`, `cliproxy`, `openai-compatible` — or `other`) and `method` (`oauth`, `api_key` or `chatgpt`) |
+| `agent:connect_started` | One model-connect attempt began: `provider` (one of the providers CozyClay configures — `openai-codex`, `anthropic`, `anthropic-subscription`, `openai`, `google`, `google-antigravity`, `minimax`, `minimax-cn`, `openrouter`, `cliproxy`, `openai-compatible` — or `other`) and `method` (`oauth`, `api_key` or `chatgpt`) |
 | `agent:connect_finished` | That attempt ended: `provider`, `method`, `outcome` (`ok`, `failed`, `cancelled` with the Cancel button, `abandoned` when closed or left unfinished), `step` it had reached (`list`, `prompt`, `waiting` or `done`) and `duration` (`lt10s`, `10-30s`, `30-60s`, `1-2m`, `2-5m` or `gte5m`); for an attempt that did not connect, `reason` when known (`timeout`, `callback_error`, `port_busy`, `user_closed` or `other`). Never the key, token, account, email or error text |
 | `agent:model_changed` | A model picked in the agent's model list: its `provider` (as above, or `other`) and `after_failure` (whether the last agent turn had failed). At most 10 per session |
 | `agent:connect_tested` | A connection test ran right after a key, server address or model was added or changed, or when Test connection was pressed: `provider` (as for `agent:connect_started`, or `other`) and `result` (`ok`, `key_rejected`, `unreachable`, `model_not_found`, `rate_limited`, `timeout` or `other`). At most 20 per session. Never the key, the server address, the model name or the provider's error text |
@@ -50,15 +50,16 @@ This is the full disclosure behind the short version on [cozyclay.org/privacy](h
 | `craft:first_action` | Funnel and drop-off analysis |
 | `craft:first_edit` | First meaningful Studio edit (`edit_kind`, `definition_version: 2`) |
 | `playground:first_edit` | First meaningful Playground edit, separate from the Studio funnel |
-| `app:error` | Uncaught errors and unhandled rejections: type label, source, the studio UI language (`locale`: en, ko, zh or other), and for the app's own bundle only file name + line/column. Never messages, stacks, URLs, or paths |
+| `app:error` | Uncaught errors and unhandled rejections: type label, source, the studio UI language (`locale`: en, ko, zh or other), for the app's own bundle only file name + line/column, and `where`: the studio area of the first frame that is the app's own code (viewport, motion, agent, timeline, inspector, export, io, ui, app, core, vendor, other or unmapped), looked up in the browser from a table of area numbers shipped with the build. Never messages, stacks, URLs, or paths |
 | `app:render_crash` | A render error caught by the crash screen, at most two per session: `error_type` (the `app:error` label set) and `locale` (the studio UI language: en, ko, zh or other). Never messages, stacks, component or file names |
 | `app:gl_lost` | The 3D view lost WebGL, once per kind per session: `kind` (`unavailable` at startup, `context_lost` later). Never the renderer string |
+| `app:gl_recovery` | How a lost 3D view ended, at most three per outcome per session: `outcome` (`restored` by the browser, `reloaded` from the notice, `left` with the view still lost) and `wait` (lt1s, 1-4s, 4-15s, gte15s). Never the renderer string |
 | `studio:ready` | Once per session: how long the studio took to show its first frame, from page navigation to the first frame after the first render: `boot` (`lt2s`, `2-5s`, `5-15s` or `gte15s`). Never what was loaded |
 | `playback:summary` | One per playback run (play until stop, or until the frame rate or speed changes), at most 10 per session: `duration` (`lt10s`, `10-30s`, `30-60s`, `1-2m`, `2-5m` or `gte5m`); `late_ticks`, an estimate of dropped frames, not a measured one: the share of playback timer ticks that had to catch up more than one frame (`0`, `lt5`, `5-20`, `20-50` or `gte50` %); `max_catchup` (the most frames one tick caught up: `1`, `2`, `3-5` or `gte6`); `fps` (`12`, `24`, `30`, `60` or `other`); `speed` (`0.5`, `1`, `2` or `other`); `measured_fps` (the browser's frame rate during playback, the `device:profile` frame-rate buckets). Every run also feeds `app:friction_summary.late_tick_ratio`. Never the scene, the take or the frame range |
-| `guide:opened` | The first-60-seconds guide or the camera tutorial opened, at most once per session: `mode` (`animation`, or `camera` for the camera tutorial). Never step text or what you did |
-| `guide:step` | A guide step marked done, each step at most once per session: `mode` (`animation`, or `camera` for the camera tutorial), `step` (`1` to `8`) and `step_ms` (time on that step: `lt10s`, `10-30s`, `30-60s`, `1-2m`, `2-5m` or `gte5m`) |
-| `guide:dismissed` | The guide closed before its last step, at most once per session: `mode` (`animation`, or `camera` for the camera tutorial) and `reached` (`1` to `8`, the step it was showing) |
-| `guide:completed` | The guide's last step marked done, at most once per session: `mode` (`animation`, or `camera` for the camera tutorial) |
+| `guide:opened` | The first-60-seconds guide, the camera tutorial or the first-step card opened, at most once per session: `mode` (`animation`, `camera` for the camera tutorial, or `first_step` for the first-step card). Never step text or what you did |
+| `guide:step` | A guide step marked done, each step at most once per session: `mode` (`animation`, `camera` for the camera tutorial, or `first_step`), `step` (`1` to `8`; for `first_step` the action that closed the card: `1` orbit, `2` pose, `3` agent) and `step_ms` (time on that step: `lt10s`, `10-30s`, `30-60s`, `1-2m`, `2-5m` or `gte5m`) |
+| `guide:dismissed` | The guide closed before its last step, at most once per session: `mode` (`animation`, `camera` for the camera tutorial, or `first_step`) and `reached` (`1` to `8`, the step it was showing) |
+| `guide:completed` | The guide's last step marked done, at most once per session: `mode` (`animation`, `camera` for the camera tutorial, or `first_step`) |
 | `agent:panel_toggled` | The agent panel opened or closed, at most 10 per session: `open` (true or false) and `via` (`key` for Cmd/Ctrl+B, `button` for the toolbar control). Never what the panel showed |
 | `object:deleted_soon` | You deleted an object you added in this session, at most 10 per session: `age` (how long after adding it: `lt2s`, `2-10s`, `10-60s` or `gte60s`). Object ids are reused names, so this is an estimate. Never the object's id, name or kind |
 | `object:delete_undone` | You undid an object deletion within its 7-second undo window, at most 10 per session: `age` (time from the deletion to the undo: `lt2s` or `2-10s`). Never the object's id, name or kind |
@@ -106,9 +107,13 @@ launcher's cached update check when the page is served, else the launcher's own
 answer once its registry check has landed; `unknown` when update checks are off
 or the registry never answered). Source checkouts are classified as `clone` and remain telemetry-off.
 The update notice asks the launcher on `127.0.0.1` whether a newer release
-exists. The launcher answers from that same cached check, so the notice adds
-no request to anyone else. **Update now** runs `npm install -g
-cozyclay@<version>` on your machine, and only when you press it.
+exists. The launcher answers from that same cached check. Only when a newer
+release exists, the launcher also reads that release's public notes from
+`api.github.com` once per version (no cookies, nothing about you or your
+project in the request; cached in `update-summary.json`) to show its first
+sentence in the notice; turning update checks off stops it too. **Update now**
+runs `npm install -g cozyclay@<version>` on your machine, and only when you
+press it.
 `heard_from` on `install:first_launch` comes only from the `--via` launch flag
 (`x`, `hn`, `reddit`, `github`, `friend`, `other`, `site`, `playground` or
 `installer`); there is no first-launch question. A copied `npx cozyclay --via site`
