@@ -17,6 +17,7 @@ function chipLabel(state) {
 		case "restarting": return ko("Restarting…", "다시 시작하는 중…", "正在重启…");
 		case "restarted": return ko(`Updated to ${v}`, `${v}로 업데이트됨`, `已更新到 ${v}`);
 		case "restart_timeout": return ko("Restart didn't finish", "다시 시작하지 못했어요", "重启未完成");
+		case "restart_refused": return ko("Restart didn't start", "다시 시작을 못 했어요", "无法重启");
 		case "failed": return ko("Update failed", "업데이트 실패", "更新失败");
 		default: return ko(`Update ${v}`, `${v} 업데이트`, `更新到 ${v}`);
 	}

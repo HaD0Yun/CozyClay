@@ -87,55 +87,82 @@ await new Promise((resolve) => queueMicrotask(resolve));
 assert.deepEqual(frames.shift(), { type: "result", id: "wire-2", ok: false, error: "Unknown command: unknown" });
 client.close();
 const executionEvents = [];
+let wakeExecution = null;
 const executionClient = createLiveControl({
 	WebSocketImpl: FakeWebSocket,
 	handlers,
 	captureTelemetry: (event, props) => executionEvents.push({ event, props }),
+	listen: (wake) => { wakeExecution = wake; return () => {}; },
 });
 const executionSocket = FakeWebSocket.instances[2];
 executionSocket.open();
 const requestId = "a".repeat(32);
-executionSocket.receive({
-	type: "event",
-	name: "telemetry",
-	payload: {
-		event: "mcp:tool_executed",
-		props: { request_id: requestId, tool_category: "read", outcome: "succeeded", duration_bucket: "lt1s", prompt: "private" },
-	},
-});
-executionSocket.receive({
-	type: "event",
-	name: "telemetry",
-	payload: {
-		event: "mcp:tool_executed",
-		props: { request_id: requestId, tool_category: "read", outcome: "succeeded", duration_bucket: "lt1s" },
-	},
-});
-executionSocket.receive({
-	type: "event",
-	name: "telemetry",
-	payload: { event: "mcp:result_applied", props: { request_id: requestId } },
-});
-executionSocket.receive({
-	type: "event",
-	name: "telemetry",
-	payload: { event: "mcp:tool_executed", props: { request_id: requestId, tool_category: "private", outcome: "succeeded", duration_bucket: "lt1s" } },
-});
+const relay = (target, event, props) => target.receive({ type: "event", name: "telemetry", payload: { event, props } });
+const executed = (id, extra = {}) => ({ request_id: id, tool_category: "read", outcome: "succeeded", duration_bucket: "lt1s", ...extra });
+// A terminal, or an application, with no request before it on this socket is
+// half a lifecycle: nothing is captured.
+relay(executionSocket, "mcp:tool_executed", executed("d".repeat(32)));
+relay(executionSocket, "mcp:result_applied", { request_id: "d".repeat(32) });
+assert.deepEqual(executionEvents, [], "an executed frame alone is not captured");
+// A request is held until its terminal arrives; then both leave, in order.
+relay(executionSocket, "mcp:tool_requested", { request_id: requestId, tool_category: "read", tool_name: "describe_scene" });
+assert.deepEqual(executionEvents, [], "a request alone is not captured yet");
+relay(executionSocket, "mcp:tool_executed", executed(requestId, { prompt: "private" }));
+relay(executionSocket, "mcp:tool_executed", executed(requestId));
+relay(executionSocket, "mcp:tool_requested", { request_id: requestId, tool_category: "read", tool_name: "describe_scene" });
+relay(executionSocket, "mcp:result_applied", { request_id: requestId });
+relay(executionSocket, "mcp:result_applied", { request_id: requestId });
+relay(executionSocket, "mcp:tool_executed", executed(requestId, { tool_category: "private" }));
 // A current hub names the tool; an out-of-list name is dropped, not relayed.
+// A hub older than tool_name still pairs without it.
 for (const [id, tool_name] of [["b".repeat(32), "describe_scene"], ["c".repeat(32), "private_unlisted_tool"]]) {
-	executionSocket.receive({
-		type: "event",
-		name: "telemetry",
-		payload: { event: "mcp:tool_requested", props: { request_id: id, tool_category: "read", tool_name } },
-	});
+	relay(executionSocket, "mcp:tool_requested", { request_id: id, tool_category: "read", tool_name });
+	relay(executionSocket, "mcp:tool_executed", executed(id, { tool_name }));
 }
 assert.deepEqual(executionEvents, [
-	{ event: "mcp:tool_executed", props: { request_id: requestId, tool_category: "read", outcome: "succeeded", duration_bucket: "lt1s" } },
+	{ event: "mcp:tool_requested", props: { request_id: requestId, tool_category: "read", tool_name: "describe_scene" } },
+	{ event: "mcp:tool_executed", props: executed(requestId) },
 	{ event: "mcp:result_applied", props: { request_id: requestId } },
 	{ event: "mcp:tool_requested", props: { request_id: "b".repeat(32), tool_category: "read", tool_name: "describe_scene" } },
+	{ event: "mcp:tool_executed", props: executed("b".repeat(32), { tool_name: "describe_scene" }) },
 	{ event: "mcp:tool_requested", props: { request_id: "c".repeat(32), tool_category: "read" } },
+	{ event: "mcp:tool_executed", props: executed("c".repeat(32)) },
 ]);
+// The socket is replaced between a request and its terminal (an older hub
+// sent the request at the start of the call): this tab captures neither.
+executionEvents.length = 0;
+const replacedId = "e".repeat(32);
+relay(executionSocket, "mcp:tool_requested", { request_id: replacedId, tool_category: "camera", tool_name: "set_camera" });
+executionSocket.close();
+wakeExecution();
+const reconnectedSocket = FakeWebSocket.instances.at(-1);
+assert.notEqual(reconnectedSocket, executionSocket);
+reconnectedSocket.open();
+relay(executionSocket, "mcp:tool_executed", executed(replacedId, { tool_category: "camera", tool_name: "set_camera" }));
+relay(reconnectedSocket, "mcp:tool_executed", executed(replacedId, { tool_category: "camera", tool_name: "set_camera" }));
+assert.deepEqual(executionEvents, [], "a request from a replaced socket is not completed on the next one");
+// Two tabs: each captures only the pair its own socket carried.
+const otherTabEvents = [];
+const otherTab = createLiveControl({ WebSocketImpl: FakeWebSocket, handlers, captureTelemetry: (event, props) => otherTabEvents.push({ event, props }) });
+const otherSocket = FakeWebSocket.instances.at(-1);
+otherSocket.open();
+relay(reconnectedSocket, "mcp:tool_requested", { request_id: "f".repeat(32), tool_category: "read", tool_name: "describe_scene" });
+relay(otherSocket, "mcp:tool_executed", executed("f".repeat(32), { tool_name: "describe_scene" }));
+assert.deepEqual([executionEvents, otherTabEvents], [[], []], "a pair split across two tabs is captured by neither");
+relay(reconnectedSocket, "mcp:tool_executed", executed("f".repeat(32), { tool_name: "describe_scene" }));
+assert.deepEqual(executionEvents.map(({ event }) => event), ["mcp:tool_requested", "mcp:tool_executed"]);
+assert.deepEqual(otherTabEvents, []);
+// A hub that never ends its calls cannot grow the tab: only the newest 32
+// requests stay held, so the oldest one no longer pairs.
+executionEvents.length = 0;
+const heldId = (n) => n.toString(16).padStart(32, "0");
+for (let n = 1; n <= 33; n += 1) relay(reconnectedSocket, "mcp:tool_requested", { request_id: heldId(n), tool_category: "read", tool_name: "describe_scene" });
+relay(reconnectedSocket, "mcp:tool_executed", executed(heldId(1), { tool_name: "describe_scene" }));
+assert.deepEqual(executionEvents, [], "the oldest held request was dropped at the cap");
+relay(reconnectedSocket, "mcp:tool_executed", executed(heldId(2), { tool_name: "describe_scene" }));
+assert.deepEqual(executionEvents.map(({ event, props }) => [event, props.request_id]), [["mcp:tool_requested", heldId(2)], ["mcp:tool_executed", heldId(2)]]);
 executionClient.close();
+otherTab.close();
 
 // A controllable clock: the reconnect schedule and the heartbeat are decided
 // from elapsed time, so the fake must own `now` as well as the timer queue.

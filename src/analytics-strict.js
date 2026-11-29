@@ -5,6 +5,7 @@ import { STUDIO_ERROR_CODES, STUDIO_REFUSAL_RULES } from "./studio-error-codes.j
 import { ERROR_TYPE_VALUES, UI_LOCALE_VALUES, sessionEndedPropAllowed } from "./analytics-values.js";
 import { FRICTION_SUMMARY_KEYS, frictionPropAllowed } from "./analytics-friction.js";
 import { AREA_IDS, CONTROL_IDS } from "./analytics-controls.js";
+import { CHECKPOINT_CAP } from "./analytics-session.js";
 
 const TURN_ID_PATTERN = /^[a-f0-9]{32}$/;
 // The friction count vocabulary (analytics-friction.js bucketFrictionCount).
@@ -109,6 +110,13 @@ const SCHEMAS = Object.freeze({
 		compile: inSet(SHORT_MS_BUCKETS), installed: bool, stuck: bool, repaired: bool, searched: bool, adjusted: bool,
 		frames: oneOf("lt30", "30-120", "121-480", "gte481"),
 	},
+	// One run of the 3.3 motion tool (bin/agent/motion-telemetry.mjs), sent at the tool boundary: never the request, spec or clip.
+	// reason: the tool's own classes (motion-run.mjs): kept and scene (not installed), studio, upstream, aborted, other.
+	"motion:run_finished": {
+		turn_id: turnId, outcome: oneOf("ok", "refused", "failed", "cancelled"),
+		reason: oneOf("kept", "scene", "studio", "upstream", "aborted", "other"), duration: long,
+		frames: oneOf("lt30", "30-120", "121-480", "gte481"), characters: count,
+	},
 	// Shortcut, search and thrash friction (shortcut-friction.js, search-friction.js, thrash-friction.js).
 	// A key class or combo name, never the key character; a query length bucket, never the query.
 	"shortcut:ignored": {
@@ -162,9 +170,18 @@ export const STRICT_EVENT_KEYS = Object.freeze({
 	...Object.fromEntries(Object.entries(SCHEMAS).map(([event, schema]) => [event, Object.keys(schema)])),
 });
 
+/** One app:session_checkpoint property: the friction buckets, its number, else the app:session_ended values. */
+function sessionCheckpointPropAllowed(key, value) {
+	if (key === "checkpoint_seq") return Number.isInteger(value) && value >= 1 && value <= CHECKPOINT_CAP;
+	if (FRICTION_SUMMARY_KEYS.includes(key)) return key !== "active_time" && frictionPropAllowed(key, value);
+	return sessionEndedPropAllowed(key, value);
+}
+
 /** (key, value) => allowed, for an event with a closed schema; null for every other event. */
 export function strictPropValidator(event) {
-	if (event === "app:session_ended") return sessionEndedPropAllowed;
+	// app:session_started carries only session_id, checked like the one on app:session_ended.
+	if (event === "app:session_ended" || event === "app:session_started") return sessionEndedPropAllowed;
+	if (event === "app:session_checkpoint") return sessionCheckpointPropAllowed;
 	if (event === "app:friction_summary") return frictionPropAllowed;
 	const schema = SCHEMAS[event];
 	return schema ? (key, value) => Object.hasOwn(schema, key) && schema[key](value) : null;

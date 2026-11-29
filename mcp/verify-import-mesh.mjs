@@ -5,25 +5,25 @@ import { closeSync, copyFileSync, ftruncateSync, mkdirSync, openSync, symlinkSyn
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-
-import { mcpToolCategory } from "../src/execution-telemetry.js";
 import { ASSET_MAX_SOURCE_BYTES } from "../src/scene-assets.js";
-import { createToolHandlers, setLiveHub } from "./tool-handlers.mjs";
+import { mcpToolCategory } from "../src/execution-telemetry.js";
 import { normalizeMeshPath } from "./mesh-file.mjs";
+import { createToolHandlers, setLiveHub } from "./tool-handlers.mjs";
 
-const fixture = name => fileURLToPath(new URL(`../test/fixtures/${name}`, import.meta.url));
-const glbPath = fixture("unit-cube.glb");
-const objPath = fixture("unit-cube.obj");
-const fbxPath = fixture("unit-cube.fbx");
+// Fixtures resolve from this file, so the test runs from any working directory.
+const fixtures = fileURLToPath(new URL("../test/fixtures/", import.meta.url));
+const glbPath = join(fixtures, "unit-cube.glb");
+const objPath = join(fixtures, "unit-cube.obj");
+const fbxPath = join(fixtures, "unit-cube.fbx");
+const commands = [];
 
-const abs = resolve(tmpdir(), "stove.glb");
-assert.equal(normalizeMeshPath(abs), abs);
-assert.equal(normalizeMeshPath(pathToFileURL(abs).href), abs);
-assert.equal(normalizeMeshPath("~/Downloads/stove.glb", { home: "/home/tester" }), resolve("/home/tester", "Downloads", "stove.glb"));
+const stove = join(tmpdir(), "stove.glb");
+assert.equal(normalizeMeshPath(stove), stove, "an absolute path passes through");
+assert.equal(normalizeMeshPath(pathToFileURL(stove).href), stove, "a file URL becomes a plain path");
+assert.equal(normalizeMeshPath("~/Downloads/stove.glb", { home: "/home/tester" }), resolve("/home/tester/Downloads/stove.glb"));
+// Another user's tilde is not ours to expand; it stays a relative name.
 assert.equal(normalizeMeshPath("~other/foo", { home: "/home/tester" }), resolve("~other/foo"));
 assert.equal(mcpToolCategory("import_mesh"), "scene_write");
-
-const commands = [];
 const host = { workspaceId: "workspace", documentEpoch: "document", sceneId: "scene", sceneEpoch: "epoch" };
 let revision = 0;
 const hub = {

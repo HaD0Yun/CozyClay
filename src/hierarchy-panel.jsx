@@ -328,25 +328,26 @@ function TreeRow({
 	onDragSourceChange,
 }) {
 	const branch = !!node.children?.length;
-	// Every row that accepts a picture shares the same drop behaviour, but
-	// only the row under the cursor lights up.
+	// Picture drop: the row lights only for a file drag. Moving across the
+	// row's own children fires nested enter/leave pairs, so a counter (not a
+	// flag) decides when the cursor has really left.
 	const [dropOver, setDropOver] = useState(false);
-	const dropDepth = useRef(0);
+	const fileEnters = useRef(0);
 	const drop = dropHandlers && {
 		onDragEnter: (event) => {
 			dropHandlers.onDragEnter(event);
 			if (!event.dataTransfer?.types?.includes?.("Files")) return;
-			dropDepth.current += 1;
+			fileEnters.current += 1;
 			setDropOver(true);
 		},
 		onDragOver: dropHandlers.onDragOver,
 		onDragLeave: (event) => {
 			dropHandlers.onDragLeave(event);
-			dropDepth.current = Math.max(0, dropDepth.current - 1);
-			if (dropDepth.current === 0) setDropOver(false);
+			fileEnters.current = Math.max(0, fileEnters.current - 1);
+			if (fileEnters.current === 0) setDropOver(false);
 		},
 		onDrop: (event) => {
-			dropDepth.current = 0;
+			fileEnters.current = 0;
 			setDropOver(false);
 			dropHandlers.onDrop(event);
 		},

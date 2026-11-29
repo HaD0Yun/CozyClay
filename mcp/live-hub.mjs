@@ -185,6 +185,8 @@ export class LiveHub {
 
 	/** Observe one already-targeted MCP execution. IDs and state evidence are
 	 * ephemeral; only enums, buckets and the fresh ID reach the editor relay. */
+	// The request and its terminal leave together, at the end, to the socket the
+	// call started on: a call whose tab went away mid-call reports nothing.
 	async observeExecution(name, handle, work, { randomId = () => randomBytes(16).toString("hex"), now = () => performance.now() } = {}) {
 		const socket = this.editors.get(handle);
 		if (socket?.readyState !== WebSocket.OPEN) return work();
@@ -193,12 +195,12 @@ export class LiveHub {
 		if (typeof requestId !== "string" || !/^[a-f0-9]{32}$/.test(requestId) || !Number.isFinite(startedAt)) return work();
 		const workspaceId = this.workspaceId(handle);
 		const category = mcpToolCategory(name), toolName = mcpToolName(name);
-		const emit = (event, props) => safely(() => {
-			// Do not reconstruct this lifecycle on a replacement connection.
-			if (this.editors.get(handle) !== socket || socket.readyState !== WebSocket.OPEN) return;
-			Promise.resolve(this.sendEvent(workspaceId, "telemetry", { event, props: sanitizeProps(event, props) })).catch(() => {});
-		});
+		// Truthy once the frame is handed to the socket the call started on. A
+		// replacement connection never receives part of this lifecycle.
+		const emit = (event, props) => safely(() => this.editors.get(handle) === socket && socket.readyState === WebSocket.OPEN
+			&& Promise.resolve(this.sendEvent(workspaceId, "telemetry", { event, props: sanitizeProps(event, props) })).catch(() => {}));
 		let terminal = false;
+		let paired = false;
 		let applied = false;
 		let appliedEmitted = false;
 		let failure = null;
@@ -207,7 +209,7 @@ export class LiveHub {
 		let mutation;
 		let acknowledgedMutation = false;
 		const emitApplied = () => {
-			if (!applied || !terminal || appliedEmitted) return;
+			if (!applied || !paired || appliedEmitted) return;
 			appliedEmitted = true;
 			emit("mcp:result_applied", { request_id: requestId });
 		};
@@ -266,14 +268,16 @@ export class LiveHub {
 			if (value?.isError === true && !failure) failure = acknowledgedMutation ? "uncertain" : "failed";
 			terminal = true;
 			const endedAt = safely(now);
-			if (Number.isFinite(endedAt)) emit("mcp:tool_executed", { request_id: requestId, tool_category: category, tool_name: toolName, outcome: failure ?? "succeeded", duration_bucket: bucketMs(endedAt - startedAt) });
+			const executed = Number.isFinite(endedAt) && { request_id: requestId, tool_category: category, tool_name: toolName, outcome: failure ?? "succeeded", duration_bucket: bucketMs(endedAt - startedAt) };
+			// Both frames or neither, on one socket, in one tick.
+			if (executed && emit("mcp:tool_requested", requested) && emit("mcp:tool_executed", executed)) paired = true;
 			emitApplied();
 			// Never retain scene data with an asynchronous motion job.
 			description = undefined;
 			studioContext = undefined;
 			mutation = null;
 		});
-		emit("mcp:tool_requested", { request_id: requestId, tool_category: category, tool_name: toolName });
+		const requested = { request_id: requestId, tool_category: category, tool_name: toolName };
 		return executionObserver.run(observer, async () => {
 			try {
 				const value = await work();

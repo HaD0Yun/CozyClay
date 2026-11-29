@@ -56,6 +56,40 @@ export function mcpToolCategory(name) {
 	return "other";
 }
 
+// The hub runs one MCP call at a time; this only bounds a hub that never ends one.
+const MAX_HELD_MCP_REQUESTS = 32;
+
+/** The receiving tab's pairing of MCP frames. A request is held until its
+ * terminal arrives, then both are released together; a lone terminal, and an
+ * application without a released pair, release nothing. Each (id, event) is
+ * released once. `take` returns the [event, props] entries to capture now. */
+export function createMcpPairs() {
+	const held = new Map();
+	const released = new Set();
+	return {
+		take(event, props) {
+			const id = props.request_id;
+			if (released.has(`${id}:${event}`)) return [];
+			if (event === "mcp:tool_requested") {
+				held.delete(id);
+				held.set(id, props);
+				if (held.size > MAX_HELD_MCP_REQUESTS) held.delete(held.keys().next().value);
+				return [];
+			}
+			const entries = [[event, props]];
+			if (event === "mcp:tool_executed") {
+				if (!held.has(id)) return [];
+				entries.unshift(["mcp:tool_requested", held.get(id)]);
+				held.delete(id);
+			} else if (!released.has(`${id}:mcp:tool_executed`)) return [];
+			for (const [name] of entries) released.add(`${id}:${name}`);
+			return entries;
+		},
+		/** A request seen on a previous socket can never be completed on the next one. */
+		reset() { held.clear(); },
+	};
+}
+
 export function startWorkflowExecution(metadata, { capture = track, now = () => performance.now(), durationBucket = bucketMs } = {}) {
 	const runId = secureId();
 	let terminal = false;

@@ -23,6 +23,7 @@ import { ensureMcpRuntime, runMcp } from "./mcp-runtime.mjs";
 import { openBrowser } from "./open-browser.mjs";
 import { maybeAskForStar } from "./star-prompt.mjs";
 import { checkForUpdate, readUpdateStatus, runUpdateCommand, updateChecksOn } from "./update-check.mjs";
+import { launchHostOf, launchNotice, resolveInstallKind, telemetryKindOf } from "./update-kind.mjs";
 import { createStudioRoutes } from "./studio-routes.mjs";
 import { announceReady } from "./host-contract.mjs";
 import { handleOAuthRequest } from "./codex-auth.mjs";
@@ -47,10 +48,8 @@ try {
 	// An unreadable package is handled by the existing missing-build checks.
 }
 const DIST = join(PKG_ROOT, "dist");
-const INSTALL_KIND = SOURCE_CHECKOUT ? "clone" : process.env.npm_config_global === "true"
-	|| (/[\\/]node_modules[\\/]/.test(PKG_ROOT) && !/[\\/]_npx[\\/]/.test(PKG_ROOT))
-	? "global"
-	: "npx";
+// The telemetry kind {npx, global, clone}; the update instruction uses the finer kind and the host (bin/update-kind.mjs).
+const INSTALL_KIND = telemetryKindOf(PKG_ROOT, process.env, SOURCE_CHECKOUT), LAUNCH_HOST = launchHostOf(process.argv.slice(2), process.env);
 
 const TYPES = {
 	".html": "text/html; charset=utf-8",
@@ -107,7 +106,8 @@ function parseArgs(argv) {
 	if (opts.via !== undefined) {
 		const via = String(opts.via).trim().toLowerCase();
 		opts.via = FIRST_LAUNCH_SOURCES.includes(via) ? via : null;
-		if (!opts.via) console.error(`cozyclay: ignoring --via ${via || "(empty)"}; expected one of ${FIRST_LAUNCH_SOURCES.join(", ")}`);
+		// The store package passes --via store on every launch: a host hint, not a first-launch source.
+		if (!opts.via && via !== "store") console.error(`cozyclay: ignoring --via ${via || "(empty)"}; expected one of ${FIRST_LAUNCH_SOURCES.join(", ")}`);
 	}
 	if (opts.host !== "127.0.0.1") {
 		console.error("cozyclay: --host is restricted to 127.0.0.1");
@@ -229,7 +229,8 @@ if (opts.version) {
 	console.log(version);
 	process.exit(0);
 }
-const takeRuntime = () => takeRuntimeTelemetryConfig(STATE_FILE, { appVersion: version, officialPackage: true, installKind: INSTALL_KIND });
+// launch_host: read from this launch's own --via and COZYCLAY_DESKTOP, not from the first launch's stored source.
+const takeRuntime = () => takeRuntimeTelemetryConfig(STATE_FILE, { appVersion: version, officialPackage: true, installKind: INSTALL_KIND, launchHost: LAUNCH_HOST });
 let runtimeTelemetry = takeRuntime();
 if (runtimeTelemetry.firstLaunch && opts.via && !readTelemetryState(STATE_FILE).firstLaunchHeardFrom) {
 	// A copied `--via` command already says where the install came from.
@@ -264,7 +265,7 @@ process.on("SIGTERM", () => shutdown(143));
 // A source checkout has mcp/node_modules; the package loads the Studio's live
 // tools from the staged MCP runtime that `cclay mcp` also uses (#576).
 const agentHandler = createAgentHandler({ port: () => opts.port, ...(SOURCE_CHECKOUT ? {} : { mcpRuntime: { ensure: ensureMcpRuntime } }) });
-const studioRoutes = createStudioRoutes({ port: opts.port, stateFile: STATE_FILE, takeRuntime, update: { currentVersion: version, stateDir: STATE_DIR, kind: INSTALL_KIND, enabled: updateChecksEnabled, pkgRoot: PKG_ROOT }, restart: { getServer: () => server, closeHub: () => agentHandler.close() } });
+const studioRoutes = createStudioRoutes({ port: opts.port, stateFile: STATE_FILE, takeRuntime, update: { currentVersion: version, stateDir: STATE_DIR, kind: INSTALL_KIND, host: LAUNCH_HOST, enabled: updateChecksEnabled, pkgRoot: PKG_ROOT }, restart: { getServer: () => server, closeHub: () => agentHandler.close() } });
 server = createServer((req, res) => {
 	const url = new URL(req.url ?? "/", "http://127.0.0.1");
 	if (/^\/oauth\/(start|status|logout|cancel)$/.test(url.pathname)) {
@@ -316,6 +317,7 @@ server = createServer((req, res) => {
 		runtimeTelemetry = takeRuntime(); void sendCliLaunch(runtimeTelemetry);
 		// Whether this launch is the newest release, from the registry answer the
 		// update check already cached (#466). Never a request of its own.
+		// The page asks GET /__cozyclay/update when this is "unknown" (src/analytics-page.js, #1415).
 		// The first launch is marked by POST /__cozyclay/first-launch once the page sent it (#1408).
 		const runtime = { ...runtimeTelemetry, updateStatus: updateChecksEnabled ? readUpdateStatus(version, STATE_DIR) : "unknown" };
 		// __COZYCLAY_LIVE__ opts the production build into the loopback live
@@ -366,11 +368,11 @@ server.listen({ port: opts.port, host: "127.0.0.1", ipv6Only: false }, async () 
 		/* the question must never block the launch */
 	}
 	if (opts.open) openBrowser(url);
-	void updatePending?.then((latest) => {
-		// `cclay` only exists after a global install, so name the command that
-		// works from an npx run too.
-		if (latest) console.log(`cozyclay ${latest} is available (you have ${version}). Run: npm install -g cozyclay@latest`);
-	});
+	// The instruction fits how this copy was installed and started: git pull, npx @latest, npm install -g,
+	// npm update in a project, or "open it again" for an installer, desktop or store start.
+	void updatePending?.then(async (latest) => {
+		if (latest) console.log(launchNotice(latest, version, await resolveInstallKind(PKG_ROOT), LAUNCH_HOST));
+	}).catch(() => {});
 });
 
 }
