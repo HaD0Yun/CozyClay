@@ -13,7 +13,7 @@ This is the full disclosure behind the short version on [cozyclay.org/privacy](h
 | `install:first_launch` | First run of the official npm package |
 | `app:session_started` | Start of an official npm package session |
 | `cli:launched` | Once per npm run, sent by the launcher itself (not the browser) when the studio page is first served, so a run whose browser blocks analytics is still counted: the same anonymous installation id, `app_version`, `install_kind`, operating-system label, `internal_qa` and `first_launch` (true or false). Not sent when telemetry is off |
-| `app:session_ended` | Session duration, action count and per-group edit gesture counts (`pose`, `camera`, `object`, `shot`, `prompt`), all bucketed; `scenes_touched`, the number of scenes created or loaded, as an exact count capped at 20 (not bucketed); `session_id`, the opaque random session id the PostHog SDK generates, used only to join a session's last events (for example an error right before it ended) |
+| `app:session_ended` | Session duration, action count and per-group edit gesture counts (`pose`, `camera`, `object`, `shot`, `prompt`), all bucketed; `scenes_touched`, the number of scenes created or loaded, as an exact count capped at 20 (not bucketed); `session_id`, an opaque random id made once per page load, so each page load sends one `app:session_ended` |
 | `app:friction_summary` | Once per session, next to `app:session_ended`: how much friction the session had, as closed buckets only. `active_time` (the session duration bucket); counts of refusals the Studio gave the user (`refusals_ui`) and the agent (`refusals_agent`), user undos (`undos`), errors (`errors`), browser long tasks (`long_tasks`) and motion compiles (`compiles`), each as `0`, `1`, `2`, `3`, `4-5`, `6-10` or `gte11`; the longest long task (`long_task_max`: `lt50`, `50-150`, `150-500`, `500-2000`, `gte2000` ms); the share of late playback ticks (`late_tick_ratio`: `0`, `lt5`, `5-20`, `20-50`, `gte50` %). `rage_clicks` and `dead_clicks` count every `ui:rage_click` and `ui:dead_click`, `shortcut_ignored` every `shortcut:ignored`, `search_empty` every `search:no_results`, and `nav_thrash` and `camera_thrash` every `nav:thrash` and `camera:thrash`, including those past their event's cap. Never which command, control, key or text was involved |
 | `studio:refused` | A command the Studio refused, as closed values only: `code` (one of the Studio's fixed error codes, such as `INVALID_ARGUMENT`, `STALE_SCENE` or `TARGET_BUSY`, else `other`), `origin` (`ui` for the user's own control, `agent` for the agent or an MCP client), `phase` (`admission`, refused before any change, or `commit`, refused after it started changing) `group` (the command's family: `object`, `shot`, `cast`, `scene`, `motion`, `edit`, `task`, `agent` or `other`) and `command` (the refused action's id, such as `object.set` or `shot.frame`, only when it is one of the actions or controls the Studio itself declares; a name the caller made up is left out). For `INVALID_ARGUMENT` also `rule` (which kind of check failed: `type`, `unknown_field`, `missing`, `items`, `unique`, `format`, `enum`, `range`, `variant`, `unknown_action`, `spec`, `recipe`, `check` or `unclassified`) and, when known, `field` (the path of the field that failed, as the command's own schema names it, with list positions folded: `$.args.framing.intent.size`, `$.args.ops[].position`; a field name the caller made up is cut off). At most 3 per `code`, `command` (or `group`, without one), `field` (or `rule`) and `origin` per session; the rest are only counted in `app:friction_summary`. A cancel the caller asked for is not a refusal. Never the command's arguments, target or message |
 | `edit:undone` | A user undo (agent undos are not counted): `age` (`lt2s`, `2-10s`, `10-60s` or `gte60s` since the undone edit was made, only when the undo was done and its age is known), `kind` (`pose`, `camera`, `object`, `shot`, `prompt`, `agent_turn` for the agent's whole turn, `ik_preview` for an un-applied IK drag, or `other`), `via` (`key`, `menu` or `button`) and `result` (`done`, `noop` when there was nothing to undo, or `refused`). At most 20 per session. Never what was undone |
@@ -68,8 +68,6 @@ This is the full disclosure behind the short version on [cozyclay.org/privacy](h
 | `export:blocking_frame_succeeded` | Funnel and drop-off analysis |
 | `sculpt_run` | One per finished Sculpt mode run: `outcome` (`done`, `cancelled`, `failed`), `rounds` (0-10), `final_iou` (match against the reference image, 0-1 to two decimals; omitted when unscored), `duration_ms` and `had_target` (reworked an existing sculpt). Never the reference image, recipe, part names or sculpt id |
 | `activation:completed` | Funnel and drop-off analysis |
-| `hosted:composer_viewed`, `hosted:login_started`, `hosted:ticket_created` | Hosted demo funnel |
-| `hosted:result_opened`, `hosted:opened_in_studio` | Hosted result funnel |
 
 The app sends only the events in this table: `track()` drops any event name outside its allowlist instead of sending it with empty properties. Geo data comes from ingest-time GeoIP country lookup only — no precise location is collected. Prompt text, asset names, file names, project content, local paths, and any user-entered text are never collected. For a prompt sent to the agent, only two values derived from its text leave the device: a length bucket and a similarity grade (first, same, near or different) that the browser computes against the previous prompt. Neither the text nor its words are sent; the previous prompt is kept in the page only as its set of words, until the page closes.
 
@@ -96,18 +94,21 @@ the source does not enable telemetry.
 Every regular event and the session-end beacon use the same `distribution`
 (`npm` or `hosted`), `app_version` (when available),
 `origin_kind` (`local` or `hosted`), a coarse
-operating-system label, and (for npm sessions) `install_kind` (`npx` or
-`global`) and `update_status` (`latest`, `outdated`, or `unknown`, from the
-package's own cached update check). Source checkouts are classified as `clone` and remain telemetry-off.
+operating-system label, and (for npm sessions) `install_kind` (`npx`,
+`global` or `clone`) and `update_status` (`latest`, `outdated`, or `unknown`: the
+launcher's cached update check when the page is served, else the launcher's own
+answer once its registry check has landed; `unknown` when update checks are off
+or the registry never answered). Source checkouts are classified as `clone` and remain telemetry-off.
 The update notice asks the launcher on `127.0.0.1` whether a newer release
 exists. The launcher answers from that same cached check, so the notice adds
 no request to anyone else. **Update now** runs `npm install -g
 cozyclay@<version>` on your machine, and only when you press it.
-The first npm launch may optionally answer a one-line channel question
-(`x`, `hn`, `reddit`, `github`, `site`, `friend`, `other`, or `skip`); `skip` sends no
-acquisition value. A copied `npx cozyclay --via site` (or `--via playground`)
-command supplies the same one label without the question. Installer starts
-use `--via installer` to record the `installer` label with that first-launch receipt.
+`heard_from` on `install:first_launch` comes only from the `--via` launch flag
+(`x`, `hn`, `reddit`, `github`, `friend`, `other`, `site`, `playground` or
+`installer`); there is no first-launch question. A copied `npx cozyclay --via site`
+(or `--via playground`) command supplies that label, and installer starts use
+`--via installer`. The label is stored with the first-launch receipt, which the
+launcher writes only after the studio page confirms it sent `install:first_launch`.
 Session duration and action counts are buckets, and project
 events never include names, paths, prompts, or timestamps.
 

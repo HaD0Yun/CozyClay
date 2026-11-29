@@ -6,8 +6,8 @@ const POSTHOG_PROJECT_TOKEN = "phc_CpizzZ8VhSorSS8yEeQhdpUcvB2erp5xkCbnFD8HTJ5m"
 // Our own relay (workers/relay, #1406). t.cozyclay.org was a CNAME to proxyhog.com, which uBlock Origin,
 // Brave and common DNS blocklists drop.
 const POSTHOG_API_HOST = "https://r.cozyclay.org";
-// First-launch answers plus the `npx cozyclay --via <source>` values the
-// landing page's copy commands and installers carry (#466). Mirrors analytics HEARD_FROM_SOURCES.
+// The `npx cozyclay --via <source>` values; the landing page's copy commands and installers carry
+// site, playground and installer (#466). Mirrors analytics HEARD_FROM_SOURCES.
 export const FIRST_LAUNCH_SOURCES = Object.freeze(["x", "hn", "reddit", "github", "friend", "other", "site", "playground", "installer"]);
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
