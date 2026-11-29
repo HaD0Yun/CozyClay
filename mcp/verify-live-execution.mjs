@@ -201,8 +201,9 @@ try {
 	await replaced;
 	assert.deepEqual(telemetry.slice(offset), [], "a call whose socket was replaced reports neither event");
 	assert.deepEqual([oldFrames, firstFrames, secondFrames].map((seen) => seen.length), [0, 0, 0]);
-	// The same call on a live socket, with a second tab connected: one tab
-	// gets both frames, in order, and the other tab gets nothing.
+	// One call on each of two connected tabs: each tab gets both frames of its
+	// own call, in order, and no frame of the other tab's call or of the
+	// replaced call above.
 	await hub.observeExecution("describe_scene", handle, async () => ({ content: [] }));
 	await hub.observeExecution("describe_scene", secondHandle, async () => ({ content: [] }));
 	await bounded(new Promise((resolve) => { const poll = () => (firstFrames.length >= 2 && secondFrames.length >= 2 ? resolve() : setImmediate(poll)); poll(); }));
@@ -225,7 +226,7 @@ try {
 	handle = await connect();
 	await hub.command("describe", {}, handle);
 	assert.equal(telemetry.length, offset, "reconnect and non-MCP hub commands do not replay telemetry");
-	console.log("MCP execution receipts PASS: real hub acknowledgements, aliases, no-op, rollback, partial failure, retry, verification/timeout uncertainty, cancellation, duplicate receipt, clock/random/sink failures, disconnection and no replay");
+	console.log("MCP execution receipts PASS: real hub acknowledgements, aliases, no-op, rollback, partial failure, retry, verification/timeout uncertainty, cancellation, duplicate receipt, clock/random/sink failures, request/terminal pairing on one socket (replaced socket, two tabs), the live tool list's names and categories, disconnection and no replay");
 } finally {
 	// A failed assertion can leave a socket open; never hang on it.
 	for (const client of hub.server.clients) client.terminate();

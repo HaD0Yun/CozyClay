@@ -184,9 +184,9 @@ export class LiveHub {
 	}
 
 	/** Observe one already-targeted MCP execution. IDs and state evidence are
-	 * ephemeral; only enums, buckets and the fresh ID reach the editor relay.
-	 * The request and its terminal leave together, at the end, to the socket the
-	 * call started on: a call whose tab went away mid-call reports nothing. */
+	 * ephemeral; only enums, buckets and the fresh ID reach the editor relay. */
+	// The request and its terminal leave together, at the end, to the socket the
+	// call started on: a call whose tab went away mid-call reports nothing.
 	async observeExecution(name, handle, work, { randomId = () => randomBytes(16).toString("hex"), now = () => performance.now() } = {}) {
 		const socket = this.editors.get(handle);
 		if (socket?.readyState !== WebSocket.OPEN) return work();
@@ -195,13 +195,10 @@ export class LiveHub {
 		if (typeof requestId !== "string" || !/^[a-f0-9]{32}$/.test(requestId) || !Number.isFinite(startedAt)) return work();
 		const workspaceId = this.workspaceId(handle);
 		const category = mcpToolCategory(name), toolName = mcpToolName(name);
-		// True once the frame is handed to the socket the call started on. A
+		// Truthy once the frame is handed to the socket the call started on. A
 		// replacement connection never receives part of this lifecycle.
-		const emit = (event, props) => safely(() => {
-			if (this.editors.get(handle) !== socket || socket.readyState !== WebSocket.OPEN) return false;
-			Promise.resolve(this.sendEvent(workspaceId, "telemetry", { event, props: sanitizeProps(event, props) })).catch(() => {});
-			return true;
-		});
+		const emit = (event, props) => safely(() => this.editors.get(handle) === socket && socket.readyState === WebSocket.OPEN
+			&& Promise.resolve(this.sendEvent(workspaceId, "telemetry", { event, props: sanitizeProps(event, props) })).catch(() => {}));
 		let terminal = false;
 		let paired = false;
 		let applied = false;

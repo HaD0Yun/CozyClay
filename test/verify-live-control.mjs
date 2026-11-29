@@ -140,7 +140,7 @@ assert.notEqual(reconnectedSocket, executionSocket);
 reconnectedSocket.open();
 relay(executionSocket, "mcp:tool_executed", executed(replacedId, { tool_category: "camera", tool_name: "set_camera" }));
 relay(reconnectedSocket, "mcp:tool_executed", executed(replacedId, { tool_category: "camera", tool_name: "set_camera" }));
-assert.deepEqual(executionEvents, [], "a replaced socket splits no pair across tabs");
+assert.deepEqual(executionEvents, [], "a request from a replaced socket is not completed on the next one");
 // Two tabs: each captures only the pair its own socket carried.
 const otherTabEvents = [];
 const otherTab = createLiveControl({ WebSocketImpl: FakeWebSocket, handlers, captureTelemetry: (event, props) => otherTabEvents.push({ event, props }) });
@@ -152,6 +152,15 @@ assert.deepEqual([executionEvents, otherTabEvents], [[], []], "a pair split acro
 relay(reconnectedSocket, "mcp:tool_executed", executed("f".repeat(32), { tool_name: "describe_scene" }));
 assert.deepEqual(executionEvents.map(({ event }) => event), ["mcp:tool_requested", "mcp:tool_executed"]);
 assert.deepEqual(otherTabEvents, []);
+// A hub that never ends its calls cannot grow the tab: only the newest 32
+// requests stay held, so the oldest one no longer pairs.
+executionEvents.length = 0;
+const heldId = (n) => n.toString(16).padStart(32, "0");
+for (let n = 1; n <= 33; n += 1) relay(reconnectedSocket, "mcp:tool_requested", { request_id: heldId(n), tool_category: "read", tool_name: "describe_scene" });
+relay(reconnectedSocket, "mcp:tool_executed", executed(heldId(1), { tool_name: "describe_scene" }));
+assert.deepEqual(executionEvents, [], "the oldest held request was dropped at the cap");
+relay(reconnectedSocket, "mcp:tool_executed", executed(heldId(2), { tool_name: "describe_scene" }));
+assert.deepEqual(executionEvents.map(({ event, props }) => [event, props.request_id]), [["mcp:tool_requested", heldId(2)], ["mcp:tool_executed", heldId(2)]]);
 executionClient.close();
 otherTab.close();
 
