@@ -97,7 +97,7 @@ interception.onmessage = (event) => {
 		});
 	} else if (message.method === "Network.requestWillBeSent") {
 		const host = new URL(message.params.request.url).hostname;
-		if (host === "t.cozyclay.org" || /(^|\.)posthog\.com$/.test(host)) analyticsRequests.push(message.params.request.url);
+		if (host === "r.cozyclay.org" || host === "t.cozyclay.org" || /(^|\.)posthog\.com$/.test(host)) analyticsRequests.push(message.params.request.url);
 	}
 };
 
@@ -286,7 +286,7 @@ try {
 	await b.send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__qaFirstEditEvents = [];" });
 	await send("Network.enable");
 	await send("Network.setCacheDisabled", { cacheDisabled: true });
-	await send("Network.setBlockedURLs", { urls: ["*://t.cozyclay.org/*", "*://*.posthog.com/*", "*://posthog.com/*"] });
+	await send("Network.setBlockedURLs", { urls: ["*://r.cozyclay.org/*", "*://t.cozyclay.org/*", "*://*.posthog.com/*", "*://posthog.com/*"] });
 	await send("Fetch.enable", { patterns: [
 		{ urlPattern: `${b.base.origin}/src/analytics.js*`, requestStage: "Response" },
 		{ urlPattern: `${b.base.origin}/ardy/health*`, requestStage: "Request" },
