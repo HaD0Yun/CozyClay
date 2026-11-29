@@ -6,7 +6,10 @@
 // start and a phase change at once (U2): over a BroadcastChannel, or through a
 // storage event where there is none. A hint only makes a tab fetch now; the
 // launcher's answer stays the only phase a tab shows. Restart now (U2b, #960)
-// hands the launcher to the new version and waits for it to answer.
+// hands the launcher to the new version and waits for it to answer. The command
+// and text fit the install kind and host the launcher reports (update-hint.js).
+import { GLOBAL_COMMAND, launchOf } from "./update-hint.js";
+
 export const UPDATE_URL = "/__cozyclay/update";
 export const RESTART_URL = "/__cozyclay/update/restart";
 export const RESTART_WAIT_MS = 30_000;
@@ -24,8 +27,6 @@ const STATUSES = new Set(["latest", "outdated", "unknown"]);
 const PHASES = new Set(["idle", "updating", "restart_needed", "failed"]);
 const ERROR_CLASSES = new Set(["permission", "network", "node_version", "npm_missing", "other"]);
 const NOTES_PREFIX = "https://github.com/HaD0Yun/CozyClay/releases/tag/v";
-const GLOBAL_COMMAND = "npm install -g cozyclay@latest";
-const NPX_COMMAND = "npx cozyclay";
 const RESTART_COMMAND = "cclay";
 
 /** True on a page the npm launcher served (it injects window.__COZYCLAY_RUNTIME__). */
@@ -54,7 +55,8 @@ export function normalizeUpdateInfo(body) {
 		installed: version(body.installed),
 		// Opened in a new tab, so only the project's own release page is accepted.
 		notesUrl: latest && body.notesUrl === `${NOTES_PREFIX}${latest}` ? body.notesUrl : null,
-		command: kind === "npx" ? NPX_COMMAND : GLOBAL_COMMAND,
+		// install, host and command from closed tables; the body's own command is never copied.
+		...launchOf(body, kind),
 	};
 }
 
@@ -103,16 +105,17 @@ export function updateBlocked({ agentRunning = false, exportStatus = null, recSt
 
 const HIDDEN = Object.freeze({ view: "hidden", actions: [] });
 
-const RESTART_ACTIONS = { restarting: [], restarted: ["reload"], restart_timeout: ["copy_command"] };
+// restart_refused: the launcher answered 409 to Restart now; the dialog says so and names the command.
+const RESTART_ACTIONS = { restarting: [], restarted: ["reload"], restart_timeout: ["copy_command"], restart_refused: ["restart", "copy_command"] };
 
 /**
  * The chip and dialog view for one poll result and the local state: { dismissed }, and { restart }
- * (restarting | restarted | restart_timeout) once Restart now ran here or in another tab.
+ * (restarting | restarted | restart_timeout | restart_refused) once Restart now ran here or in another tab.
  */
 export function nextUpdateState(info, local = {}) {
 	if (!info || !info.enabled) return HIDDEN;
 	const base = {
-		current: info.current, latest: info.latest, kind: info.kind, notesUrl: info.notesUrl,
+		current: info.current, latest: info.latest, kind: info.kind, install: info.install, host: info.host, notesUrl: info.notesUrl,
 		command: info.command, canSelfUpdate: info.canSelfUpdate, errorClass: null,
 	};
 	if (RESTART_ACTIONS[local.restart]) return { ...base, latest: local.target ?? info.latest, view: local.restart, command: RESTART_COMMAND, actions: RESTART_ACTIONS[local.restart] };
@@ -127,7 +130,9 @@ export function nextUpdateState(info, local = {}) {
 	}
 	const shown = info.status === "outdated" && (info.kind === "global" || info.kind === "npx") && info.latest && local.dismissed !== info.latest;
 	if (!shown) return HIDDEN;
-	return { ...base, view: "available", behind: behindOf(info.current, info.latest), actions: [oneClick ? "update_now" : "copy_command", "later"] };
+	// No command (an installer, desktop or store start, or an unknown install): the dialog text alone says what to do.
+	const first = oneClick ? ["update_now"] : info.command ? ["copy_command"] : [];
+	return { ...base, view: "available", behind: behindOf(info.current, info.latest), actions: [...first, "later"] };
 }
 
 // Reading window.localStorage itself throws when site data is blocked, so even the default is guarded.
@@ -198,6 +203,8 @@ export function createUpdatePoller({
 	const apply = (next, cause = "phase") => {
 		if (!next) return;
 		const changed = info !== null && info.phase !== next.phase;
+		// A refusal stands only while the launcher still waits for a restart; once it moved on, its own phase shows.
+		if (restart === "restart_refused" && next.phase !== "restart_needed") restart = null;
 		info = next;
 		emit();
 		if (cause === "install" || (changed && cause === "phase")) hint(cause);
@@ -272,11 +279,12 @@ export function createUpdatePoller({
 			schedule();
 			return next;
 		},
-		// Resolves to the outcome (ok | timeout), or null when the launcher refused.
+		// Resolves to the outcome (ok | timeout), or null when the launcher refused (restart_refused, with the command).
+		// A refusal also asks the launcher where it stands now: one restarted by hand has nothing left to restart.
 		async restart() {
 			const to = restartTarget(null);
 			if (!to || following) return following;
-			if (!(await requestRestart(fetchImpl, win))) return null;
+			if (!(await requestRestart(fetchImpl, win))) { restart = "restart_refused"; emit(); void check(); return null; }
 			hint("restart", to);
 			return followRestart(to);
 		},

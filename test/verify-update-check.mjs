@@ -21,7 +21,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { checkForUpdate, compareVersions, updateChecksOn } from "../bin/update-check.mjs";
-import { canSelfUpdate, classifyNpmError } from "../bin/update-install.mjs";
+import { canSelfUpdate, classifyNpmError, isGlobalPackage } from "../bin/update-install.mjs";
+import { installKindFromTelemetry, installKindOf, launchHostOf, launchNotice, resolveInstallKind, telemetryKindOf, updateCommandOf } from "../bin/update-kind.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_NPM = join(ROOT, "test", "fixtures", "fake-npm.mjs");
@@ -310,6 +311,94 @@ try {
 		rmSync(npmHome, { recursive: true, force: true });
 	}
 	pass("canSelfUpdate is true only for a writable package at <npm root -g>/cozyclay off Windows");
+
+	/* ------------------------------- a failed npm root -g is not kept (#1413) ---- */
+
+	const coldHome = mkdtempSync(join(tmpdir(), "cozyclay-npm-cold-"));
+	const coldRoot = join(coldHome, "lib", "node_modules");
+	mkdirSync(join(coldRoot, "cozyclay"), { recursive: true });
+	process.env.COZYCLAY_NPM_BIN = FAKE_NPM;
+	try {
+		// FAKE_NPM_ROOT empty: npm prints nothing, the way a lookup that failed or timed out reads.
+		process.env.FAKE_NPM_ROOT = "";
+		assert.equal(await canSelfUpdate({ pkgRoot: join(coldRoot, "cozyclay"), platform: "darwin" }), false, "no answer from npm: no one-click for now");
+		assert.equal(await isGlobalPackage(join(coldRoot, "cozyclay"), "darwin"), null, "no answer is null, not false");
+		process.env.FAKE_NPM_ROOT = coldRoot;
+		assert.equal(await canSelfUpdate({ pkgRoot: join(coldRoot, "cozyclay"), platform: "darwin" }), true, "the next poll asks npm again and gets one-click");
+		assert.equal(await isGlobalPackage(join(coldRoot, "cozyclay"), "darwin"), true);
+		assert.equal(await isGlobalPackage(join(npmHome, "elsewhere"), "darwin"), false);
+	} finally {
+		delete process.env.COZYCLAY_NPM_BIN;
+		delete process.env.FAKE_NPM_ROOT;
+		rmSync(coldHome, { recursive: true, force: true });
+	}
+	assert.match(readFileSync(join(ROOT, "bin", "update-install.mjs"), "utf8"), /const ROOT_TIMEOUT_MS = 15_000;/, "npm root -g gets 15 s, enough for a cold npm start");
+	pass("a failed npm root -g is not cached: the next canSelfUpdate asks again; the lookup timeout is 15 s");
+
+	/* ---------------------------------------- install kind by path (#1413) ---- */
+
+	const none = () => false;
+	const kindOf = (pkgRoot, over = {}) => installKindOf(pkgRoot, { env: {}, platform: "darwin", execPath: "/usr/local/bin/node", exists: none, read: () => { throw new Error("ENOENT"); }, ...over });
+	const project = (deps) => () => JSON.stringify({ name: "my-film", dependencies: deps });
+	const kindRows = [
+		["clone", "/home/a/src/CozyClay", { exists: (path) => path === "/home/a/src/CozyClay/.git" }, "clone"],
+		["npx cache", "/home/a/.npm/_npx/0a1b2c/node_modules/cozyclay", {}, "npx"],
+		["npx cache on Windows", "C:\\Users\\a\\AppData\\Local\\npm-cache\\_npx\\0a1b\\node_modules\\cozyclay", { platform: "win32", execPath: "C:\\Program Files\\nodejs\\node.exe" }, "npx"],
+		["global next to this node", "/usr/local/lib/node_modules/cozyclay", {}, "global"],
+		["global under npm's prefix env", "/home/a/.npm-global/lib/node_modules/cozyclay", { env: { npm_config_global_prefix: "/home/a/.npm-global" } }, "global"],
+		["global on Windows", "C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\cozyclay", { platform: "win32", execPath: "C:\\Program Files\\nodejs\\node.exe", env: { APPDATA: "C:\\Users\\a\\AppData\\Roaming" } }, "global"],
+		["npm install -g lifecycle", "/opt/x/node_modules/cozyclay", { env: { npm_config_global: "true" } }, "global"],
+		["project-local install", "/home/a/film/node_modules/cozyclay", { read: project({ cozyclay: "^3.3.0" }) }, "local"],
+		["project-local devDependency", "/home/a/film/node_modules/cozyclay", { read: () => JSON.stringify({ devDependencies: { cozyclay: "3.3.5" } }) }, "local"],
+		["node_modules whose project does not list it", "/home/a/film/node_modules/cozyclay", { read: project({ react: "19" }) }, "other"],
+		["pnpm dlx", "/home/a/.cache/pnpm/dlx/abc/node_modules/.pnpm/cozyclay@3.3.5/node_modules/cozyclay", {}, "other"],
+		["bunx", "/tmp/bunx-501-cozyclay@latest/node_modules/cozyclay", {}, "other"],
+		["packaged copy (store)", "C:\\Program Files\\WindowsApps\\CozyClay_1.0_x64__id\\app\\node_modules\\cozyclay", { platform: "win32", execPath: "C:\\Program Files\\WindowsApps\\CozyClay_1.0_x64__id\\node\\node.exe" }, "other"],
+		["a folder outside node_modules", "/opt/cozyclay", {}, "other"],
+	];
+	for (const [name, path, over, expected] of kindRows) assert.equal(kindOf(path, over), expected, name);
+	// Telemetry keeps today's mapping: anything in node_modules that is not _npx reads as global.
+	for (const [path, expected] of [
+		["/home/a/.npm/_npx/0a1b2c/node_modules/cozyclay", "npx"], ["/usr/local/lib/node_modules/cozyclay", "global"], ["/home/a/film/node_modules/cozyclay", "global"],
+		["/home/a/.cache/pnpm/dlx/abc/node_modules/.pnpm/cozyclay@3.3.5/node_modules/cozyclay", "global"], ["/opt/cozyclay", "npx"],
+	]) assert.equal(telemetryKindOf(path, {}, false), expected, path);
+	assert.equal(telemetryKindOf("/opt/cozyclay", {}, true), "clone");
+	assert.deepEqual(["clone", "npx", "global"].map(installKindFromTelemetry), ["clone", "npx", "global"]);
+	// "other" inside node_modules asks npm once; a failed answer is not kept.
+	let asks = 0, answer = null;
+	const isGlobal = async () => { asks += 1; return answer; };
+	// A package manager whose Node sits in a versioned folder while npm's global prefix is one level up.
+	const prefixPath = "/opt/pkg/lib/node_modules/cozyclay";
+	const prefixNode = { env: {}, platform: "darwin", execPath: "/opt/pkg/versions/node/24.0.0/bin/node", exists: none, isGlobal };
+	assert.equal(await resolveInstallKind(prefixPath, prefixNode), "other", "npm did not answer");
+	answer = true;
+	assert.equal(await resolveInstallKind(prefixPath, prefixNode), "global", "a prefix the path cannot show is global once npm root -g says so");
+	assert.equal(await resolveInstallKind(prefixPath, { isGlobal }), "global");
+	assert.equal(asks, 2, "a good answer is kept");
+	assert.equal(await resolveInstallKind("/home/b/.npm/_npx/1/node_modules/cozyclay", { isGlobal }), "npx");
+	assert.equal(asks, 2, "a kind the path decides never runs npm");
+	pass(`installKindOf tells ${kindRows.length} install paths apart (clone, npx, global, local, other); telemetry keeps {npx, global, clone}`);
+
+	/* -------------------------------------- host hint and the launch line ---- */
+
+	assert.equal(launchHostOf(["--via", "installer", "--no-open"], {}), "installer");
+	assert.equal(launchHostOf(["--via=store"], {}), "store");
+	assert.equal(launchHostOf(["--via", "INSTALLER"], {}), "installer");
+	assert.equal(launchHostOf(["--via", "site"], {}), "none");
+	assert.equal(launchHostOf([], {}), "none");
+	assert.equal(launchHostOf(["--via", "installer"], { COZYCLAY_DESKTOP: "1" }), "desktop");
+	const line = (install, host) => launchNotice("9.9.9", "3.1.4", install, host);
+	assert.equal(line("clone"), "cozyclay 9.9.9 is available (you have 3.1.4). Run: git pull", "a clone is told git pull, not npm install -g");
+	assert.equal(line("global"), "cozyclay 9.9.9 is available (you have 3.1.4). Run: npm install -g cozyclay@latest");
+	assert.equal(line("npx"), "cozyclay 9.9.9 is available (you have 3.1.4). Quit this one, then run: npx cozyclay@latest");
+	assert.match(line("local"), /In the project folder that has CozyClay installed, run: npm update cozyclay$/);
+	assert.match(line("other"), /Start CozyClay again the way you installed it, with cozyclay@latest in place of cozyclay\.$/);
+	for (const host of ["installer", "desktop"]) assert.match(line("npx", host), /Close CozyClay and open it again to get it\.$/, `${host}: no terminal command`);
+	assert.match(line("other", "store"), /Update CozyClay in the store you installed it from\.$/);
+	for (const host of ["installer", "desktop", "store"]) assert.doesNotMatch(line("npx", host), /npm|npx/, host);
+	assert.deepEqual(["clone", "npx", "global", "local", "other"].map((kind) => updateCommandOf(kind)), ["git pull", "npx cozyclay@latest", "npm install -g cozyclay@latest", "npm update cozyclay", null]);
+	assert.equal(updateCommandOf("global", "installer"), null, "a host start has no command to copy");
+	pass("host hint from --via installer|store and COZYCLAY_DESKTOP; the launch line names the step for each kind and host");
 
 	console.log("all Cozy Clay update-check checks PASS");
 } finally {

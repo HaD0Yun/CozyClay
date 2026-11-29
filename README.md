@@ -73,10 +73,21 @@ a GPU, Python or a model download. The studio opens at `http://127.0.0.1:5180/ap
 
 **Updating.**
 
-- `npx cozyclay` fetches the newest release on every run.
-- After `npm install -g cozyclay`, the studio shows an **Update** chip in the top bar when a release is out. **Update now** installs it. **Restart now** starts the new version in the same terminal.
+- When a release is out, the terminal prints one line and the studio shows an **Update** chip in the top bar (a source clone gets the line only). They name the step that fits how you installed and started CozyClay:
+
+  | Installed with | Step |
+  |---|---|
+  | `npx cozyclay` | Quit it and run `npx cozyclay@latest` |
+  | `npm install -g cozyclay` | **Update now** in the chip, or `npm install -g cozyclay@latest` |
+  | `npm install cozyclay` in a project | `npm update cozyclay` in that project |
+  | the installer or the desktop app | Close CozyClay and open it again |
+  | the store package | Update it in the store |
+  | a source clone | `git pull` |
+  | anything else | Start it again the way you installed it, with `cozyclay@latest` |
+
+- After `npm install -g cozyclay`, **Update now** asks the registry for the newest release and installs it. **Restart now** starts the new version in the same terminal. If CozyClay cannot restart from the studio, the chip says so and names the command.
 - On Windows the chip shows the command to copy instead. One-click update stays off there by design.
-- `cclay update` does the same from the terminal.
+- `cclay update` installs the newest release globally from the terminal.
 - Turn the check off for one launch with `--no-update-check` or `COZYCLAY_NO_UPDATE_CHECK=1`. Turn it off for good with `cclay update --off`, and back on with `cclay update --on`.
 
 > **Asking an AI agent to set it up?** Give it this repository link. Its instructions are in

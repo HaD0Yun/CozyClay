@@ -7,7 +7,9 @@
  * global bin/cozyclay.mjs as a child on the same port with the same argv and
  * env and inherited stdio. This process stays the terminal's foreground job
  * and exits with the child's exit code. A child that has not bound the port
- * within 10 s gets the fallback line and exit 1.
+ * within 30 s, as long as the Studio page waits for it
+ * (src/update/update-client.js RESTART_WAIT_MS), gets the fallback line and
+ * exit 1. A first start of a new version can spend a while setting up.
  *
  * Everything with an effect is injected, so a test runs it without exiting.
  */
@@ -15,7 +17,7 @@ import { spawn as nodeSpawn } from "node:child_process";
 import { connect } from "node:net";
 import { globalLauncherPath } from "./update-install.mjs";
 
-const BIND_TIMEOUT_MS = 10_000;
+export const BIND_TIMEOUT_MS = 30_000;
 const HUB_CLOSE_MS = 3000;
 const PROBE_MS = 150;
 export const RESTART_FALLBACK = "cozyclay: the updated CozyClay did not start. Quit any CozyClay still running, then run `cclay` again.";
@@ -59,7 +61,11 @@ export function createRestarter({
 }) {
 	let target = null;
 	let running = null;
-	const resolveTarget = () => (target ??= Promise.resolve().then(launcherPath).catch(() => null));
+	// A null target (npm did not answer, nothing on disk yet) is not kept: the next press asks again.
+	const resolveTarget = () => (target ??= Promise.resolve().then(launcherPath).catch(() => null).then((bin) => {
+		if (!bin) target = null;
+		return bin;
+	}));
 	async function run() {
 		const bin = await resolveTarget();
 		if (!bin) { log(RESTART_FALLBACK); return; }
