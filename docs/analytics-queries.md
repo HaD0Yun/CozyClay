@@ -876,7 +876,7 @@ Historical `feature:used(mcp_connected)` is a connection signal, not work.
 | `workflow:run_failed`, `workflow:run_cancelled` | `run_id`, `duration_bucket`, `failure_code` |
 | `workflow:result_applied` | `run_id` |
 | `agent:turn_requested` | `surface`, `turn_id` |
-| `agent:tool_executed` | `turn_id`, `tool_category`, `outcome`, `duration_bucket` |
+| `agent:tool_executed` | `turn_id`, `tool_category`, `tool_name`, `outcome`, `duration_bucket` |
 | `agent:turn_succeeded` | `turn_id`, `duration_bucket`, `authored`, `refused_bucket` |
 | `agent:turn_failed` | `turn_id`, `duration_bucket`, `failure_code`, `provider`, `endpoint` (openai-compatible only) |
 | `agent:turn_cancelled` | `turn_id`, `duration_bucket`, `failure_code` |
@@ -981,6 +981,14 @@ Historical `feature:used(mcp_connected)` is a connection signal, not work.
   to `liveWorkspaceTools` in `mcp/tool-handlers.mjs` by
   `test/verify-analytics.mjs`. Rows sent before this change (and by older MCP
   servers) have no `tool_name`; before it, `studio_commands` counted as `other`.
+- Agent `tool_name` (on `agent:tool_executed`, #1414): the agent's own tool
+  that ran, one of the names in `AGENT_TOOL_NAMES` (`src/analytics-values.js`): the
+  Studio tools (`inspect_studio`, `run_action`, ...), the motion tool
+  (`motion`, `motion_result`), `plan`, `script`, the task coordinator's tools
+  (`design_motion`, `dispatch_task`, ...), the Workflow canvas tools and
+  `capture_blocking_frame`, or `other` for any name outside that list. The list
+  is held equal to the tool registry by `test/verify-agent-tool-telemetry.mjs`.
+  Rows sent before this change have no `tool_name`; split by `app_version`.
 - Agent tool `outcome`: `succeeded`, `failed`, `cancelled`. MCP also permits
   `uncertain` when editor acknowledgement/verification cannot establish an
   outcome. Uncertainty is not an ordinary failure or confirmed application.
@@ -1116,6 +1124,29 @@ Do not infer traffic or channel use from prompts, responses, arguments, labels,
 paths or graph contents. Browser QA intercepts the SDK locally; these are
 documented HogQL queries, not claimed live PostHog results.
 
+## Agent tools by name (30 days)
+
+Unexecuted sketch. Tool calls, not turns: count events, never mix them with
+turn or person counts in one ratio. `run_action` is still one name for every
+editor action.
+
+```sql
+SELECT
+    properties.tool_name AS tool,
+    properties.tool_category AS category,
+    count() AS calls,
+    countIf(properties.outcome = 'failed') AS failed,
+    countIf(properties.outcome = 'cancelled') AS cancelled,
+    round(100.0 * failed / nullIf(calls, 0), 1) AS failed_pct
+FROM events
+WHERE event = 'agent:tool_executed'
+  AND JSONExtractRaw(properties, 'internal_qa') != 'true'
+  AND timestamp >= now() - INTERVAL 30 DAY
+  AND JSONHas(properties, 'tool_name')
+GROUP BY tool, category
+ORDER BY calls DESC
+```
+
 # Builder telemetry (issue #466)
 
 Seven questions a CozyClay builder asks every week, and the event that answers
@@ -1232,6 +1263,30 @@ FROM events
 WHERE event = 'app:session_started' AND JSONExtractRaw(properties, 'internal_qa') != 'true'
   AND timestamp >= now() - INTERVAL 7 DAY
 GROUP BY status, version ORDER BY people DESC;
+```
+
+## Launch host (30 days)
+
+`launch_host` (#1414) is registered on every npm event and on `cli:launched`:
+what started this launch, read on every launch, not only the first.
+`desktop`: `COZYCLAY_DESKTOP=1` (the desktop app; it wins over the
+`--via installer` the app also passes). `installer`: `--via installer` (the
+macOS and Windows installers). `store`: `--via store` (the store package).
+`none`: a terminal launch or a host that names none. Hosted pages omit it;
+npm rows before this change have no `launch_host` (**unknown, not `none`**).
+Unexecuted sketch.
+
+```sql
+SELECT
+    coalesce(properties.launch_host, '(absent)') AS launch_host,
+    count() AS sessions,
+    uniq(distinct_id) AS people
+FROM events
+WHERE event = 'app:session_started'
+  AND JSONExtractRaw(properties, 'internal_qa') != 'true'
+  AND timestamp >= now() - INTERVAL 30 DAY
+GROUP BY launch_host
+ORDER BY sessions DESC
 ```
 
 # White screens and GPU loss (app:render_crash, app:gl_lost)
@@ -2129,6 +2184,55 @@ ORDER BY indexOf(['lt50', '50-150', '150-500', '500-2000', 'gte2000'], compile_m
 
 A search or a repair compiles many candidates inside one draft, so split by
 `searched` and `repaired` before reading a slow bucket.
+
+# Motion tool runs (motion:run_finished)
+
+One passive event per run of the 3.3 motion tool (`motion` with a request,
+`bin/agent/motion-door.mjs`), sent by the tool when the run settles
+(`bin/agent/motion-telemetry.mjs`), never from the engine under `src/lowvis/`.
+It rides the turn's sidecar frames, so `turn_id` is the same id as the
+`agent:turn_*` events of that turn. A call without a request (the refit), the
+direct motion key (`COZYCLAY_MOTION_DIRECT`) and the old motion engine send
+none. Not counted (**unknown, not 0**): a motion that outlives its turn (the
+turn was stopped and a later turn collects it), because it ends after its
+turn's frames close; a motion run inside a task of task mode, because the
+task's frames carry the task run's own id, which no browser turn reads (the
+same holds for `agent:tool_executed` there). A motion that was kept out and is
+installed later on request stays the one `refused` row of its run. Builds
+before #1414 have no rows.
+
+## Event contract
+
+| Property | Values | Source |
+| --- | --- | --- |
+| `turn_id` | 32 hex | The agent turn the run started in |
+| `outcome` | `ok`, `refused`, `failed`, `cancelled` | `ok`: the clip was installed. `refused`: nothing was installed (the run answered `installed: false`) or the Studio refused the install. `failed`: the run threw any other error (the model or the proxy failed, or an error with no class). `cancelled`: stopped on request |
+| `reason` | `kept`, `scene`, `studio`, `upstream`, `aborted`, `other` | Absent on `ok`. `kept`: the run's "kept out" answer (the writer compiled none, its report said `Install: no`, the motion already plays); `scene`: kept out because another scene was open; `studio`: the Studio refused the install (code `studio`); `upstream`: the model or the proxy failed (code `upstream`); `aborted`: stopped (code `aborted`, or a stop before the install); `other`: any other error |
+| `duration` | `lt10s`, `10-30s`, `30-60s`, `1-2m`, `2-5m`, `gte5m` | Wall time of the run, from the call to its answer |
+| `frames` | `lt30`, `30-120`, `121-480`, `gte481` | Clip length; absent when the run compiled no clip |
+| `characters` | `0`, `1`, `2`, `3`, `4-5`, `6-10`, `gte11` | Characters the installed clip animated; `0` when nothing was installed; absent when the run threw |
+
+## Motion requests by outcome (30 days)
+
+Unexecuted sketch.
+
+```sql
+SELECT
+    properties.outcome AS outcome,
+    coalesce(properties.reason, '-') AS reason,
+    properties.duration AS duration,
+    count() AS runs
+FROM events
+WHERE event = 'motion:run_finished'
+  AND JSONExtractRaw(properties, 'internal_qa') != 'true'
+  AND timestamp >= now() - INTERVAL 30 DAY
+GROUP BY outcome, reason, duration
+ORDER BY outcome, reason, indexOf(['lt10s', '10-30s', '30-60s', '1-2m', '2-5m', 'gte5m'], duration)
+```
+
+Runs, not turns: one turn can run the tool more than once. Join to the turn by
+`turn_id` (for example to `agent:turn_succeeded`) to read whether a turn that
+asked for a motion got a clip.
 
 # Model-connect funnel
 

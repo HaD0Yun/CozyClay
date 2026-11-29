@@ -1,6 +1,6 @@
 import { appVersion } from "./app-version.js";
 import { FIRST_EDIT_KINDS, FIRST_EDIT_VERSION } from "./semantic-edit.js";
-import { ERROR_TYPE_VALUES, EXPORT_FAILURE_CODES, NO_REPLAY, REPLAY_INIT, UI_LOCALE_VALUES, exportPropAllowed, recordsReplay, uiLocale } from "./analytics-values.js";
+import { AGENT_TOOL_NAMES, ERROR_TYPE_VALUES, EXPORT_FAILURE_CODES, LAUNCH_HOST_VALUES, NO_REPLAY, REPLAY_INIT, UI_LOCALE_VALUES, exportPropAllowed, recordsReplay, uiLocale } from "./analytics-values.js";
 import { FRICTION_SUMMARY_KEYS, bump as bumpFriction, observeLongTasks, snapshot as frictionSnapshot } from "./analytics-friction.js";
 import { beaconSender, installSessionBeacons } from "./analytics-session.js";
 import { STRICT_EVENT_KEYS, strictPropValidator, turnOriginAllowed } from "./analytics-strict.js";
@@ -45,7 +45,7 @@ export const EXECUTION_TELEMETRY_PROPERTY_KEYS = Object.freeze({
 	"workflow:run_cancelled": ["run_id", "duration_bucket", "failure_code"],
 	"workflow:result_applied": ["run_id"],
 	"agent:turn_requested": ["surface", "turn_id"],
-	"agent:tool_executed": ["turn_id", "tool_category", "outcome", "duration_bucket"],
+	"agent:tool_executed": ["turn_id", "tool_category", "tool_name", "outcome", "duration_bucket"],
 	"agent:turn_succeeded": ["turn_id", "duration_bucket", "authored", "refused_bucket"],
 	"agent:turn_failed": ["turn_id", "duration_bucket", "failure_code", "provider", "endpoint"],
 	"agent:turn_cancelled": ["turn_id", "duration_bucket", "failure_code"],
@@ -279,7 +279,7 @@ export function sanitizeProps(event, props) {
 				const categories = event.startsWith("agent:") ? AGENT_TOOL_CATEGORIES : MCP_TOOL_CATEGORIES;
 				if (!categories.includes(props[key])) continue;
 			} else if (key === "tool_name") {
-				if (!event.startsWith("mcp:") || !EXECUTION_TELEMETRY_VALUES.tool_name.has(props[key])) continue;
+				if (!(event.startsWith("agent:") ? AGENT_TOOL_NAMES.includes(props[key]) : event.startsWith("mcp:") && EXECUTION_TELEMETRY_VALUES.tool_name.has(props[key]))) continue;
 			} else if (key === "outcome") {
 				const outcomes = event === "mcp:tool_executed" ? ["succeeded", "failed", "uncertain", "cancelled"] : ["succeeded", "failed", "cancelled"];
 				if (!outcomes.includes(props[key])) continue;
@@ -697,7 +697,8 @@ export function resolveAnalyticsRuntime({
 			installationId: runtime.installationId,
 			firstLaunch: runtime.firstLaunch === true,
 			firstLaunchHeardFrom: HEARD_FROM_VALUES.has(runtime.firstLaunchHeardFrom) ? runtime.firstLaunchHeardFrom : null,
-			installKind: ["npx", "global", "clone"].includes(runtime.installKind) ? runtime.installKind : "npx",
+			// launchHost: what started this launch (bin/telemetry-state.mjs launchHostOf); an older launcher sends none.
+			installKind: ["npx", "global", "clone"].includes(runtime.installKind) ? runtime.installKind : "npx", launchHost: LAUNCH_HOST_VALUES.includes(runtime.launchHost) ? runtime.launchHost : "none",
 			originKind: "local",
 			internalQa: runtime.internalQa === true,
 			// From the CLI's existing registry check; offline or opted-out is unknown.
@@ -718,7 +719,7 @@ export function resolveAnalyticsRuntime({
 		installationId: null,
 		firstLaunch: false,
 		firstLaunchHeardFrom: null,
-		installKind: null,
+		installKind: null, launchHost: null,
 		originKind: "hosted",
 		internalQa: readStorage(INTERNAL_QA_KEY) === "1",
 		updateStatus: null,
@@ -731,7 +732,7 @@ function analyticsGlobalProperties(resolved) {
 		...(resolved.appVersion ? { app_version: resolved.appVersion } : {}),
 		origin_kind: resolved.originKind,
 		os: detectOs(),
-		...(resolved.installKind ? { install_kind: resolved.installKind } : {}),
+		...(resolved.installKind ? { install_kind: resolved.installKind } : {}), ...(resolved.launchHost ? { launch_host: resolved.launchHost } : {}),
 		...(resolved.updateStatus ? { update_status: resolved.updateStatus } : {}),
 		internal_qa: resolved.internalQa,
 	};

@@ -229,7 +229,8 @@ if (opts.version) {
 	console.log(version);
 	process.exit(0);
 }
-const takeRuntime = () => takeRuntimeTelemetryConfig(STATE_FILE, { appVersion: version, officialPackage: true, installKind: INSTALL_KIND });
+// launch_host: read from this launch's own --via and COZYCLAY_DESKTOP, not from the first launch's stored source.
+const takeRuntime = () => takeRuntimeTelemetryConfig(STATE_FILE, { appVersion: version, officialPackage: true, installKind: INSTALL_KIND, launchHost: LAUNCH_HOST });
 let runtimeTelemetry = takeRuntime();
 if (runtimeTelemetry.firstLaunch && opts.via && !readTelemetryState(STATE_FILE).firstLaunchHeardFrom) {
 	// A copied `--via` command already says where the install came from.
