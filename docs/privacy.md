@@ -50,7 +50,7 @@ This is the full disclosure behind the short version on [cozyclay.org/privacy](h
 | `craft:first_action` | Funnel and drop-off analysis |
 | `craft:first_edit` | First meaningful Studio edit (`edit_kind`, `definition_version: 2`) |
 | `playground:first_edit` | First meaningful Playground edit, separate from the Studio funnel |
-| `app:error` | Uncaught errors and unhandled rejections: type label, source, the studio UI language (`locale`: en, ko, zh or other), and for the app's own bundle only file name + line/column. Never messages, stacks, URLs, or paths |
+| `app:error` | Uncaught errors and unhandled rejections: type label, source, the studio UI language (`locale`: en, ko, zh or other), for the app's own bundle only file name + line/column, and `where`: the studio area of the first frame that is the app's own code (viewport, motion, agent, timeline, inspector, export, io, ui, app, core, vendor, other or unmapped), looked up in the browser from a table of area numbers shipped with the build. Never messages, stacks, URLs, or paths |
 | `app:render_crash` | A render error caught by the crash screen, at most two per session: `error_type` (the `app:error` label set) and `locale` (the studio UI language: en, ko, zh or other). Never messages, stacks, component or file names |
 | `app:gl_lost` | The 3D view lost WebGL, once per kind per session: `kind` (`unavailable` at startup, `context_lost` later). Never the renderer string |
 | `app:gl_recovery` | How a lost 3D view ended, at most three per outcome per session: `outcome` (`restored` by the browser, `reloaded` from the notice, `left` with the view still lost) and `wait` (lt1s, 1-4s, 4-15s, gte15s). Never the renderer string |
