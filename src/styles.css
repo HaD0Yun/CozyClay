@@ -6861,6 +6861,52 @@ input[type=range] {
 	line-height: 1.4;
 }
 
+/* The output aspect ratio inside the Export menu (the stage's shotAspect). */
+.export-aspect {
+	margin: 4px 2px 0;
+	padding: 7px 8px 4px;
+	border-top: 1px solid var(--line);
+}
+
+.export-aspect-head {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	color: var(--muted2);
+	font-size: 10px;
+}
+
+.export-aspect-options {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 2px;
+	margin-top: 6px;
+}
+
+.export-menu .export-aspect-options button {
+	display: block;
+	min-width: 0;
+	padding: 4px 2px;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	background: none;
+	color: var(--muted);
+	font: inherit;
+	font-size: 11px;
+	text-align: center;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+}
+
+.export-menu .export-aspect-options button[aria-checked="true"] {
+	border-color: var(--line);
+	background: var(--panel);
+	color: var(--fg);
+	font-weight: 700;
+}
+
 /* Settings menu (#193): app preferences — language, analytics — under one
    labelled topbar trigger. Same popover as the project menu, anchored to its
    own wrap because the topbar does not clip its overflow. */

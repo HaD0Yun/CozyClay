@@ -168,6 +168,7 @@ import {
 } from "./analytics.js";
 import { ko, isKo, isZh } from "./locale.js";
 import { saveExport } from "./export-workspace.js";
+import { exportOutput } from "./export-frame-size.js";
 import { startExportAttempt } from "./export-attempt.js";
 import { characterCapabilities, capabilityRefusal, proxyFigureBounds } from "./character-kind.js";
 import { STARTER_SCENES, resolveSceneParam } from "./starter-scenes.js";
@@ -2693,7 +2694,7 @@ export default function App() {
 		const copyIk = (state) => state ? { ...state, keys: snapshotIkKeys(state), tracked: new Set(state.tracked) } : state;
 		const context = kind === "frame" ? null : {
 			...structuredClone({ shots: exportShots, playbackScene, characters, activeId: activeChar.id, motion,
-				framing: captureCurrentFraming(), output: output ?? shotOutput }),
+				framing: captureCurrentFraming(), output: output ?? exportOutput(kind, shotOutput) }),
 			ikState: copyIk(ikStateRef.current),
 			ikStates: new Map([...ikStatesRef.current].map(([id, state]) => [id, copyIk(state)])),
 			rigStates: Object.values(rigs).filter(Boolean).map(snapshotExportRig),
