@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Execute the real FlyControls effect/frame handlers with a deterministic DOM
-// and R3F scheduler. Browser QA separately proves native lock and React wiring.
+// Runs the real FlyControls handlers of src/controls.jsx against a deterministic
+// fake DOM and scheduler: no browser, no timers. The browser QA
+// (qa-camera-pointer-lock-browser.mjs) proves native lock and the React wiring.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -10,12 +11,12 @@ const source = readFileSync(new URL("../src/controls.jsx", import.meta.url), "ut
 	.replace(/^import .*;\n/gm, "")
 	.replace(/^export /gm, "");
 
-class Surface {
+/** A plain event target with a capture phase: capture listeners run first, and
+ * a stopPropagation() there skips the bubble listeners. */
+class Target {
 	listeners = new Map();
-	addEventListener(type, fn, capture = false) {
-		const entries = this.listeners.get(type) ?? [];
-		entries.push({ fn, capture: capture === true });
-		this.listeners.set(type, entries);
+	addEventListener(type, fn, capture) {
+		this.listeners.set(type, [...(this.listeners.get(type) ?? []), { fn, capture: capture === true }]);
 	}
 	removeEventListener(type, fn) {
 		this.listeners.set(type, (this.listeners.get(type) ?? []).filter((entry) => entry.fn !== fn));
@@ -23,33 +24,28 @@ class Surface {
 	dispatchEvent(event) {
 		event.preventDefault ??= () => { event.defaultPrevented = true; };
 		event.stopPropagation ??= () => { event.stopped = true; };
-		for (const capture of [true, false]) {
-			if (event.stopped) break;
-			for (const entry of [...(this.listeners.get(event.type) ?? [])]) {
-				if (entry.capture === capture) entry.fn(event);
-			}
-		}
+		const entries = [...(this.listeners.get(event.type) ?? [])];
+		for (const entry of entries) if (entry.capture) entry.fn(event);
+		if (event.stopped) return event;
+		for (const entry of entries) if (!entry.capture) entry.fn(event);
 		return event;
 	}
 }
+
 function mount({ lock = "granted", enabled = true } = {}) {
-	const window = new Surface();
-	const document = new Surface();
-	const canvas = new Surface();
-	const raf = new Map();
+	const window = new Target(), document = new Target(), canvas = new Target();
+	const frames = new Map();
+	let nextFrame = 0;
 	const effects = [];
-	let frame;
-	let requests = 0;
-	let commits = 0;
-	let invalidations = 0;
+	let frameCallback = null;
+	let requests = 0, commits = 0, invalidations = 0;
 	let fly = false;
-	let sequence = 0;
-	const captures = new Set();
+	const captured = new Set();
 	canvas.style = {};
 	canvas.focus = () => { document.activeElement = canvas; };
-	canvas.setPointerCapture = (id) => captures.add(id);
-	canvas.hasPointerCapture = (id) => captures.has(id);
-	canvas.releasePointerCapture = (id) => captures.delete(id);
+	canvas.setPointerCapture = (id) => { captured.add(id); };
+	canvas.hasPointerCapture = (id) => captured.has(id);
+	canvas.releasePointerCapture = (id) => { captured.delete(id); };
 	canvas.requestPointerLock = () => {
 		requests += 1;
 		if (lock === "denied") throw new Error("Permission denied");
@@ -61,59 +57,75 @@ function mount({ lock = "granted", enabled = true } = {}) {
 	};
 	const context = {
 		THREE, window, document,
-		CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
+		CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options?.detail; } },
 		useRef: (current) => ({ current }),
 		useEffect: (effect) => effects.push(effect),
-		useFrame: (callback) => { frame = callback; },
+		useFrame: (callback) => { frameCallback = callback; },
 		useThree: () => ({ gl: { domElement: canvas }, invalidate: () => { invalidations += 1; } }),
-		requestAnimationFrame: (fn) => { raf.set(++sequence, fn); return sequence; },
-		cancelAnimationFrame: (id) => raf.delete(id),
+		requestAnimationFrame: (fn) => { nextFrame += 1; frames.set(nextFrame, fn); return nextFrame; },
+		cancelAnimationFrame: (id) => { frames.delete(id); },
 		// controls.jsx's camera:thrash hook (thrash-friction.js); its detector has its own tests.
 		noteCameraGesture: () => {},
 		// the camera tutorial's cozyclay:nav signal (nav-signal.js); verify-guest-start covers it.
 		announceNav: () => {},
 	};
-	const Controls = runInNewContext(`${source}\nFlyControls;`, context);
+	const FlyControls = runInNewContext(`${source}\nFlyControls;`, context);
 	const camera = new THREE.PerspectiveCamera();
 	camera.position.set(1, 2, 4);
 	const look = { current: { yaw: 0, pitch: 0 } };
-	Controls({ enabled, camRef: { current: camera }, look,
-		onCameraChange: () => { commits += 1; }, onFlyStateChange: (value) => { fly = value; } });
-	const cleanup = effects.map((effect) => effect());
-	const pointer = (type, props = {}) => canvas.dispatchEvent({ type, pointerId: 1, pointerType: "mouse", button: 2, clientX: 100, clientY: 100, ...props });
+	FlyControls({
+		enabled,
+		camRef: { current: camera },
+		look,
+		onCameraChange: () => { commits += 1; },
+		onFlyStateChange: (value) => { fly = value; },
+	});
+	const cleanups = effects.map((effect) => effect());
+	const pointer = (type, props = {}) => canvas.dispatchEvent({
+		type, pointerId: 1, pointerType: "mouse", button: 2, clientX: 100, clientY: 100, ...props,
+	});
 	const escape = () => window.dispatchEvent({ type: "keydown", key: "Escape", code: "Escape" });
 	const grant = () => {
 		document.pointerLockElement = canvas;
 		document.dispatchEvent({ type: "pointerlockchange" });
 	};
-	return { window, document, canvas, camera, look, pointer, escape, grant,
-		frame: (delta = 1 / 60) => frame({}, delta),
-		flush: () => { for (const [id, fn] of raf) { raf.delete(id); fn(); } },
-		cleanup: () => cleanup.forEach((fn) => fn?.()),
-		get state() { return { requests, commits, invalidations, fly, gesture: window.__cozyclayCameraGesture }; } };
+	return {
+		window, document, canvas, camera, look, pointer, escape, grant,
+		frame: (delta = 1 / 60) => frameCallback?.({}, delta),
+		flush: () => {
+			const pending = [...frames.values()];
+			frames.clear();
+			pending.forEach((fn) => fn());
+		},
+		cleanup: () => cleanups.forEach((fn) => fn?.()),
+		get state() {
+			return { requests, commits, invalidations, fly, gesture: window.__cozyclayCameraGesture };
+		},
+	};
 }
 
 for (const [kind, button, altKey] of [["fly", 2, false], ["pan", 1, false], ["orbit", 0, true]]) {
 	const h = mount();
-	const initialPosition = h.camera.position.clone();
+	const start = h.camera.position.clone();
 	h.pointer("pointerdown", { button, altKey });
-	assert.equal(h.state.requests, 1, `${kind} requests lock in pointerdown`);
-	h.pointer("lostpointercapture");
-	assert.equal(h.state.gesture, true, "pending lock preserves the hold");
+	assert.equal(h.state.requests, 1, `${kind}: the press asks for pointer lock once`);
+	h.pointer("lostpointercapture", { button });
+	assert.equal(h.state.gesture, true, `${kind}: capture lost to a pending lock keeps the hold`);
 	h.grant();
-	h.pointer("lostpointercapture");
-	h.pointer("pointermove", { clientX: 100, clientY: 100, movementX: 30, movementY: 10 });
+	h.pointer("lostpointercapture", { button });
+	h.pointer("pointermove", { button, clientX: 100, clientY: 100, movementX: 30, movementY: 10 });
 	h.frame();
-	assert.ok(kind === "fly" ? Math.abs(h.camera.rotation.y) > 0.01 : h.camera.position.distanceTo(initialPosition) > 0.01, `${kind} consumes relative motion with stationary client coordinates`);
+	if (kind === "fly") assert.ok(Math.abs(h.camera.rotation.y) > 0.01, "fly: locked movement turns the view");
+	else assert.ok(h.camera.position.distanceTo(start) > 0.01, `${kind}: locked movement moves the camera`);
 	h.pointer("pointerup", { button: (button + 1) % 3 });
-	assert.equal(h.state.gesture, true, "another mouse button cannot end the hold");
+	assert.equal(h.state.gesture, true, `${kind}: another button's release does not end the hold`);
 	h.pointer("pointerup", { pointerId: 2, button });
-	assert.equal(h.state.gesture, true, "another pointer cannot end the hold");
+	assert.equal(h.state.gesture, true, `${kind}: another pointer's release does not end the hold`);
 	h.pointer("pointerup", { button });
-	assert.equal(h.document.pointerLockElement, null);
-	assert.equal(h.state.gesture, false);
-	assert.equal(h.state.commits, 2, "changed input and release commit once each, without unlock re-entry");
-	assert.equal(h.escape().stopped, undefined, "Escape immediately after release belongs to App");
+	assert.equal(h.document.pointerLockElement, null, `${kind}: the release exits pointer lock`);
+	assert.equal(h.state.gesture, false, `${kind}: the release ends the gesture`);
+	assert.equal(h.state.commits, 2, `${kind}: one commit for the move, one for the release`);
+	assert.equal(h.escape().stopped, undefined, `${kind}: an Escape after the release passes through`);
 	h.cleanup();
 	console.log(`PASS ${kind}: native-lock event sequence, movement, stray releases, commit and immediate Escape`);
 }
@@ -121,72 +133,78 @@ for (const [kind, button, altKey] of [["fly", 2, false], ["pan", 1, false], ["or
 {
 	const h = mount();
 	let appEscapes = 0;
-	h.window.addEventListener("keydown", (event) => { if (event.key === "Escape") appEscapes += 1; });
+	h.window.addEventListener("keydown", (e) => { if (e.key === "Escape") appEscapes += 1; });
 	h.pointer("pointerdown");
 	h.grant();
-	h.window.dispatchEvent({ type: "keydown", code: "KeyW" });
+	h.window.dispatchEvent({ type: "keydown", key: "w", code: "KeyW" });
 	h.frame();
-	const event = h.escape();
-	assert.equal(event.defaultPrevented, undefined, "the browser's unlock default is never blocked");
-	assert.equal(h.document.pointerLockElement, null);
-	assert.equal(appEscapes, 0, "Esc during the hold unlocks first");
-	assert.equal(h.state.fly, false);
-	const stopped = h.camera.position.clone();
+	const escape = h.escape();
+	assert.equal(escape.defaultPrevented, undefined, "Escape keeps its default so the browser unlocks");
+	assert.equal(h.document.pointerLockElement, null, "Escape releases the lock");
+	assert.equal(appEscapes, 0, "the App's Escape does not see the one that ended the hold");
+	assert.equal(h.state.fly, false, "Escape ends the fly state");
+	const held = h.camera.position.clone();
 	h.frame();
-	assert.ok(h.camera.position.equals(stopped), "unlock clears held movement keys");
+	assert.ok(h.camera.position.equals(held), "held keys are cleared by Escape");
 	h.escape();
-	assert.equal(appEscapes, 1, "the next Escape immediately reaches shot-look's exit listener");
+	assert.equal(appEscapes, 1, "the next Escape reaches the App");
 	h.cleanup();
-	console.log("PASS active-hold Escape unlocks first, clears WASD, and the immediate next Escape exits");
+	console.log("PASS Escape during a held fly ends the hold, keeps the unlock default and clears keys");
 }
+
 {
 	const h = mount();
 	h.pointer("pointerdown");
 	h.grant();
-	h.document.exitPointerLock(); // Native Escape may deliver unlock before keydown.
-	assert.equal(h.state.gesture, false);
-	assert.equal(h.escape().stopped, undefined, "unlock-before-keydown cannot swallow the next Escape");
+	h.document.exitPointerLock();
+	assert.equal(h.state.gesture, false, "a browser unlock ends the hold");
+	assert.equal(h.escape().stopped, undefined, "the Escape after an unlock passes through");
 	h.cleanup();
-	console.log("PASS browser unlock-before-keydown has no time-based Escape suppression");
+	console.log("PASS an unlock before the keydown ends the hold and frees the next Escape");
 }
+
 {
 	const h = mount({ lock: "denied" });
 	h.pointer("pointerdown");
 	h.pointer("pointermove", { clientX: 150, clientY: 120 });
 	h.pointer("pointermove", { clientX: 160, clientY: 125 });
 	h.frame();
-	assert.equal(h.state.requests, 2, "denied lock retries at most once");
-	assert.ok(Math.abs(h.camera.rotation.y) > 0.01, "capture fallback still flies");
+	assert.equal(h.state.requests, 2, "a denied lock is retried once, then never again in the hold");
+	assert.ok(Math.abs(h.camera.rotation.y) > 0.01, "client coordinates still fly without the lock");
 	h.window.dispatchEvent({ type: "pointerup", pointerId: 1, button: 2 });
-	assert.equal(h.state.gesture, false, "window release ends uncaptured gestures");
+	assert.equal(h.state.gesture, false, "the window pointerup ends an unlocked hold");
 	h.cleanup();
-	console.log("PASS denied lock retains client-coordinate navigation and window release");
+	console.log("PASS denied lock falls back to client coordinates and the window release");
 }
+
 for (const pointerType of ["touch", "pen"]) {
 	const h = mount();
 	h.pointer("pointerdown", { pointerType });
 	h.pointer("pointermove", { pointerType, clientX: 140 });
-	assert.equal(h.state.requests, 0);
+	assert.equal(h.state.requests, 0, `${pointerType}: no pointer lock is requested`);
 	h.cleanup();
 }
+
 {
 	const h = mount();
 	h.pointer("pointerdown");
 	h.pointer("pointerup");
 	h.grant();
-	assert.equal(h.document.pointerLockElement, null, "a late lock grant after release immediately unlocks");
+	assert.equal(h.document.pointerLockElement, null, "a grant after the release is handed back at once");
 	h.pointer("pointerdown");
 	h.grant();
 	h.cleanup();
-	assert.equal(h.document.pointerLockElement, null, "unmount releases native lock");
-	assert.equal(h.state.gesture, false);
+	assert.equal(h.document.pointerLockElement, null, "unmount releases a navigation lock");
+	assert.equal(h.state.gesture, false, "unmount clears the gesture flag");
 }
+
 {
 	const h = mount({ enabled: false });
 	h.pointer("pointerdown");
-	assert.equal(h.state.requests, 0, "the chrome-free player's disabled controls cannot lock");
+	assert.equal(h.state.requests, 0, "disabled controls never ask for the lock");
 	h.cleanup();
 }
+
 {
 	const h = mount();
 	// Another camera tool may own the same canvas lock without a navigation
@@ -198,5 +216,5 @@ for (const pointerType of ["touch", "pen"]) {
 	assert.equal(h.window.__cozyclayCameraGesture, true, "cleanup preserves another camera tool's render ownership");
 	h.document.exitPointerLock();
 }
-console.log("PASS touch/pen fallback, late grant, cleanup, and disabled player controls");
+console.log("PASS touch/pen fallback, late grant, cleanup and disabled player controls");
 console.log("verify-camera-pointer-lock: all behavioral checks passed");
