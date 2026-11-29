@@ -280,6 +280,32 @@ await check("#1388: a server that never answers fails as timeout with a plain me
 	assert.equal(slow.filter((frame) => frame.type === "text.delta").map((frame) => frame.text).join(""), "Slow but steady");
 });
 
+await check("#1424: a Gemini API-key request that never answers fails as timeout after one more try, like any other lane", async () => {
+	const { TIMEOUT_MESSAGE } = await import("../bin/agent/agent-stream.mjs");
+	const realFetch = globalThis.fetch;
+	let tries = 0;
+	// Google's host takes the request and never answers; only an abort ends the wait.
+	globalThis.fetch = (input, init = {}) => {
+		const url = String(input?.url ?? input);
+		if (!url.includes("generativelanguage.googleapis.com")) return realFetch(input, init);
+		tries += 1;
+		const signal = init.signal ?? input?.signal;
+		return new Promise((resolve, reject) => signal?.addEventListener("abort", () => reject(signal.reason ?? new Error("aborted")), { once: true }));
+	};
+	try {
+		const registry = await providers.createModels({ auth, keys, env: { GEMINI_API_KEY: "fake-gemini-key" } });
+		const id = registry.getModels("google").find((model) => model.api === "google-generative-ai" && model.input.includes("image") && /^gemini/.test(model.id)).id;
+		const started = Date.now();
+		const frames = await Promise.race([turn(`google/${id}`, { registry, answerDeadlineMs: 300 }), new Promise((resolve) => setTimeout(() => resolve("hung"), 8000))]);
+		assert.notEqual(frames, "hung", "the Gemini request had no deadline");
+		const error = frames.find((frame) => frame.type === "error");
+		assert.equal(error?.code, "timeout", JSON.stringify(frames));
+		assert.equal(error.message, TIMEOUT_MESSAGE);
+		assert.equal(tries, 2, "the first try and one more");
+		assert.ok(Date.now() - started < 5000);
+	} finally { globalThis.fetch = realFetch; }
+});
+
 const locked = fakeServer({ key: "secret-1" });
 const lockedBase = await listen(locked.server);
 
