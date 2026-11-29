@@ -67,7 +67,7 @@ assert.deepEqual(room.world, {
 	position: 240,
 	scale: 100,
 	pathHeight: 60,
-	railHeight: 30,
+	railHeight: 240,
 	cameraFar: 100,
 	horizon: { near: 55, far: 95 },
 	dollySpeed: 40,
@@ -80,6 +80,7 @@ assert.deepEqual(room.path, [{ x: -240, y: 60 }, { x: 240, y: 0 }]);
 assert.equal(room.dollySpeed, 40);
 assert.equal(room.railAtTop, true);
 assert.equal(room.railAboveTop, false);
+assert.equal(room.world.railHeight, room.world.position, "a rail reaches as high as anything the room can hold (#1391)");
 console.log("PASS the room scale reaches every clamp that reads it");
 
 const large = measure("large");
@@ -89,7 +90,7 @@ assert.deepEqual(large.path, [{ x: -3000, y: 3000 }, { x: 3000, y: 0 }]);
 assert.equal(large.dollySpeed, 1000);
 assert.equal(large.railAtTop, true);
 assert.equal(large.railAboveTop, false);
-assert.equal(large.world.railHeight, 600);
+assert.equal(large.world.railHeight, large.world.position, "a rail reaches as high as anything the large scale can hold");
 assert.ok(large.world.horizon.far < large.world.cameraFar, "the horizon fog closes before the far plane");
 console.log("PASS the large scale opens a full-size exterior to the same clamps");
 
