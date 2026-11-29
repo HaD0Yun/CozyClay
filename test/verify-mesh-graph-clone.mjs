@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Mesh props with a skeleton must clone through SkeletonUtils so the
-// instance's bones stay bound. Unskinned graphs keep Object3D.clone(true).
+// Mesh props that carry a skeleton must clone through SkeletonUtils so each
+// instance keeps its own bound bones; unskinned graphs keep the plain deep clone.
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { cloneMeshGraph, graphHasSkinnedMesh } from "../src/mesh-graph-clone.js";
@@ -11,38 +11,41 @@ function expect(name, condition, detail = "") {
 	if (!condition) failures += 1;
 }
 
-const geo = new THREE.BoxGeometry(1, 1, 1);
-const unskinned = new THREE.Group();
-unskinned.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial()));
-expect("an unskinned group is not a skinned graph", graphHasSkinnedMesh(unskinned) === false);
-const unskinnedClone = cloneMeshGraph(unskinned);
-expect("an unskinned clone is a new root", unskinnedClone !== unskinned && unskinnedClone.isGroup);
-expect("an unskinned clone's mesh is not the source mesh", unskinnedClone.children[0] !== unskinned.children[0]);
-expect("an unskinned clone shares geometry the same way clone(true) does", unskinnedClone.children[0].geometry === unskinned.children[0].geometry);
+const geometry = new THREE.BoxGeometry(1, 1, 1);
+const plainGroup = new THREE.Group();
+plainGroup.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial()));
+expect("unskinned graph has no skinned mesh", graphHasSkinnedMesh(plainGroup) === false);
+
+const plainClone = cloneMeshGraph(plainGroup);
+expect("unskinned clone is a new group", plainClone !== plainGroup && plainClone?.isGroup === true);
+expect("unskinned clone has new children", plainClone.children[0] !== plainGroup.children[0]);
+expect("unskinned clone shares geometry like clone(true)", plainClone.children[0]?.geometry === geometry);
 
 const bone = new THREE.Bone();
 bone.name = "root";
-const skin = new THREE.SkinnedMesh(geo, new THREE.MeshBasicMaterial());
-skin.add(bone);
-skin.bind(new THREE.Skeleton([bone]));
-const skinned = new THREE.Group();
-skinned.add(skin);
-expect("a group with a SkinnedMesh is a skinned graph", graphHasSkinnedMesh(skinned) === true);
-const skinnedClone = cloneMeshGraph(skinned);
-expect("a skinned clone is a new root", skinnedClone !== skinned);
-expect("a skinned clone's mesh is a SkinnedMesh", skinnedClone.children[0]?.isSkinnedMesh === true);
+const skinned = new THREE.SkinnedMesh(geometry, new THREE.MeshBasicMaterial());
+skinned.add(bone);
+skinned.bind(new THREE.Skeleton([bone]));
+const skinnedGroup = new THREE.Group();
+skinnedGroup.add(skinned);
+expect("skinned graph has a skinned mesh", graphHasSkinnedMesh(skinnedGroup) === true);
+
+const skinnedClone = cloneMeshGraph(skinnedGroup);
+expect("skinned clone is a new group", skinnedClone !== skinnedGroup);
+const clonedSkinned = skinnedClone.children[0];
+expect("skinned clone keeps a skinned mesh", clonedSkinned?.isSkinnedMesh === true);
 expect(
-	"a skinned clone gets its own skeleton — Object3D.clone(true) would share the source bones",
-	skinnedClone.children[0].skeleton !== skin.skeleton,
-	`clone=${Boolean(skinnedClone.children[0]?.skeleton)} source=${Boolean(skin.skeleton)}`,
+	"skinned clone has its own skeleton (a plain deep clone would share the source bones)",
+	clonedSkinned?.skeleton !== skinned.skeleton,
+	`clone skeleton ${clonedSkinned?.skeleton ? "present" : "missing"}, source skeleton ${skinned.skeleton ? "present" : "missing"}`,
 );
 
 // instantiateMesh lives with the ImportedMesh renderer, split out of props.jsx.
 const propsSource = readFileSync(new URL("../src/imported-mesh.jsx", import.meta.url), "utf8");
 expect(
-	"instantiateMesh clones through cloneMeshGraph, not a raw source.clone(true)",
+	"ImportedMesh instances clone through cloneMeshGraph",
 	propsSource.includes("cloneMeshGraph(source)") && !/source\.clone\(true\)/.test(propsSource),
 );
 
-if (failures) process.exit(1);
+if (failures > 0) process.exit(1);
 console.log("all mesh graph clone checks PASS");

@@ -185,12 +185,11 @@ const renamedScene = await call("describe_scene");
 check("describe_scene shows the renamed object", renamedScene.includes("Building Renamed"), renamedScene);
 check("describe_scene drops the old name", !renamedScene.includes("Building A"), renamedScene);
 
-const hiddenObject = await call("update_object", { id: namedId, hidden: true });
-const hiddenObjectLine = hiddenObject.split("\n").find((line) => line.includes(namedId) && line.includes("yaw")) ?? "";
-check("update_object hidden marks the set line", hiddenObjectLine.includes(" hidden"), hiddenObjectLine);
-const shownObject = await call("update_object", { id: namedId, hidden: false });
-const shownObjectLine = shownObject.split("\n").find((line) => line.includes(namedId) && line.includes("yaw")) ?? "";
-check("update_object hidden false clears the set marker", !shownObjectLine.includes(" hidden"), shownObjectLine);
+const setLineOf = (body) => body.split("\n").find((line) => line.includes(namedId) && line.includes("yaw")) ?? "";
+const hiddenSetLine = setLineOf(await call("update_object", { id: namedId, hidden: true }));
+check("update_object hidden marks the set line", hiddenSetLine.includes(" hidden"), hiddenSetLine);
+const shownSetLine = setLineOf(await call("update_object", { id: namedId, hidden: false }));
+check("update_object hidden false clears the set marker", !shownSetLine.includes(" hidden"), shownSetLine);
 
 // place_object accepts an optional `parent`; the child is attached under the
 // parent and is carried when the parent moves via update_object.
@@ -278,7 +277,7 @@ const outsideDir = await fs.mkdtemp(new URL("../.verify-outside-", import.meta.u
 try {
 	const outside = `${outsideDir}/sentinel.cclayproject`;
 	await fs.writeFile(outside, "outside sentinel", { mode: 0o600 });
-	// Windows creates symlinks only with Developer Mode or elevation; the hard-link checks still run.
+	// A Windows account without Developer Mode or elevation cannot make symlinks (EPERM).
 	const linked = await fs.symlink(outside, symlink).then(() => true, (error) => {
 		if (process.platform === "win32" && error.code === "EPERM") return false;
 		throw error;
@@ -288,7 +287,7 @@ try {
 		check("save refuses final symlink", (await call("save_project", { path: symlink, overwrite: true })).startsWith("Could not write"), "symlink overwrite unexpectedly succeeded");
 		check("symlink target remains byte-identical", await fs.readFile(outside, "utf8") === "outside sentinel");
 		await fs.unlink(symlink);
-	} else console.log("SKIP final-symlink checks: this Windows account cannot create symlinks");
+	} else console.log("SKIP  final-symlink checks: this Windows account cannot create symlinks");
 	await fs.link(outside, hardlink);
 	check("external hard-link fixture has two links", (await fs.stat(hardlink)).nlink === 2);
 	check("open refuses external hard link", (await call("open_project", { path: hardlink })).startsWith("Could not read"), "hard-link open unexpectedly succeeded");

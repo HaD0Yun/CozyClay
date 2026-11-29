@@ -9,21 +9,20 @@ export const SUBJECT_HEIGHT_M = 1.8;
 // to the body it is pointing at, and only this pivot reports that honestly.
 export const FRAMING_PIVOT_Y = 1.3;
 
-// App-owned filmback presets, in millimetres. These are format/gate sizes,
-// not claims about every digital camera sold under the same family name.
-// Keeping the dimensions here makes lens vocabulary one shared contract for
-// the studio, camera-move interpolation and MCP. The object keys/ids are wire
-// identifiers persisted in scene metadata and exported to USD; do not rename
-// them without a document migration.
+// Camera gate sizes in millimetres. The keys travel on the wire: scene
+// documents and the USD export store them, so renaming one needs a migration.
+const sensor = (id, label, widthMm, heightMm) => Object.freeze({ id, label, widthMm, heightMm });
 export const SENSOR_FORMATS = Object.freeze({
-	super16: Object.freeze({ id: "super16", label: "Super 16", widthMm: 12.52, heightMm: 7.41 }),
-	super35: Object.freeze({ id: "super35", label: "Super 35", widthMm: 24.89, heightMm: 18.66 }),
-	fullFrame: Object.freeze({ id: "fullFrame", label: "Full Frame", widthMm: 36, heightMm: 24 }),
-	"65mm": Object.freeze({ id: "65mm", label: "65mm", widthMm: 52.63, heightMm: 23.01 }),
+	super16: sensor("super16", "Super 16", 12.52, 7.41),
+	super35: sensor("super35", "Super 35", 24.89, 18.66),
+	fullFrame: sensor("fullFrame", "Full Frame", 36, 24),
+	"65mm": sensor("65mm", "65mm", 52.63, 23.01),
 });
 
 export const DEFAULT_SENSOR_FORMAT = "fullFrame";
 export const DEFAULT_ASPECT_RATIO = 16 / 9;
+
+// Width over height of the delivered frame, by preset label.
 export const SHOT_ASPECT_RATIOS = Object.freeze({
 	"16:9": 16 / 9,
 	"2.39:1": 2.39,
@@ -40,24 +39,23 @@ export const SHOT_ASPECT_RATIOS = Object.freeze({
 const SHOT_ASPECT_PIXELS = Object.freeze({ "fal 480P": "832x480" });
 
 export function shotAspectRatio(value) {
-	return SHOT_ASPECT_RATIOS[value] ?? DEFAULT_ASPECT_RATIO;
+	return Object.hasOwn(SHOT_ASPECT_RATIOS, value) ? SHOT_ASPECT_RATIOS[value] : DEFAULT_ASPECT_RATIO;
 }
 
-/** The vertical gate left after the output aspect crops the sensor. Narrower
- * outputs use the full sensor height and crop the sides; wider outputs crop
- * top and bottom. Invalid inputs repair to the studio defaults. */
+/** The vertical gate (mm) the output aspect leaves on the sensor: a narrow
+ * output keeps the full height and crops the sides, a wide one crops top and bottom. */
 export function usedSensorHeightMm(sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) {
-	const sensor = SENSOR_FORMATS[sensorId] ?? SENSOR_FORMATS[DEFAULT_SENSOR_FORMAT];
+	const sensor = SENSOR_FORMATS[Object.hasOwn(SENSOR_FORMATS, sensorId) ? sensorId : DEFAULT_SENSOR_FORMAT];
 	const aspect = Number.isFinite(aspectRatio) && aspectRatio > 0 ? aspectRatio : DEFAULT_ASPECT_RATIO;
 	return Math.min(sensor.heightMm, sensor.widthMm / aspect);
 }
 
-/** vertical FOV (radians) -> focal length in mm on the cropped filmback */
+/** Focal length (mm) that gives vertical field of view `fovRad` on the used gate. */
 export function fovToFocalMm(fovRad, sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) {
 	return usedSensorHeightMm(sensorId, aspectRatio) / (2 * Math.tan(fovRad / 2));
 }
 
-/** focal length in mm -> vertical FOV in radians on the cropped filmback */
+/** Vertical field of view (radians) of a `mm` lens on the used gate; the inverse of fovToFocalMm. */
 export function focalMmToFov(mm, sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) {
 	return 2 * Math.atan(usedSensorHeightMm(sensorId, aspectRatio) / (2 * mm));
 }
@@ -105,7 +103,7 @@ const pick = (table, value) => table.find(([threshold]) => value >= threshold) ?
  * @param {{x:number,z:number,rot:number}} subject     subject ground position + facing in degrees
  * @param {number} fovRad                              vertical field of view
  * @param {number} height                              subject height in metres
- * @param {{sensorId?:string,aspectRatio?:number}} filmback
+ * @param {{sensorId?:string,aspectRatio?:number}} filmback  sensor id and output aspect the lens is measured on
  */
 export function deriveShot(cameraPos, subject, fovRad, height = SUBJECT_HEIGHT_M, filmback = {}) {
 	const sensorId = filmback.sensorId ?? DEFAULT_SENSOR_FORMAT;
@@ -161,7 +159,7 @@ export function deriveShot(cameraPos, subject, fovRad, height = SUBJECT_HEIGHT_M
 		viewPhrase,
 		focalMm: nearestPrime(fovRad, sensorId, aspectRatio),
 		exactFocalMm: fovToFocalMm(fovRad, sensorId, aspectRatio),
-		sensorId: SENSOR_FORMATS[sensorId]?.id ?? DEFAULT_SENSOR_FORMAT,
+		sensorId: Object.hasOwn(SENSOR_FORMATS, sensorId) ? SENSOR_FORMATS[sensorId].id : DEFAULT_SENSOR_FORMAT,
 		usedSensorHeightMm: usedSensorHeightMm(sensorId, aspectRatio),
 		distance,
 		screenFraction,

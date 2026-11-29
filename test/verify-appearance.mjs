@@ -17,7 +17,7 @@ const stageCharacters = readFileSync(new URL("../src/stage-characters.jsx", impo
 
 // A colour picker streams a tint every drag frame: rebuilding the clone for each one re-bound the rig (playback,
 // IK, contact radii) and froze the Studio for ~190 ms a value.
-const cloneDeps = stageCharacters.match(/\}, \[fbx[^\]]*\]\);/)?.[0] ?? "";
+const cloneDeps = stageCharacters.match(/\}, \[modelId[^\]]*\]\);/)?.[0] ?? "";
 expect("a new character tint does not rebuild the rig clone", cloneDeps !== "" && !cloneDeps.includes("tint"), cloneDeps || "clone memo not found");
 expect(
 	"the tint recolours the clay materials in place and asks for a frame",

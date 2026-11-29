@@ -1,2 +1,2 @@
-# Check out LF everywhere, whatever core.autocrlf says: source-text and snapshot tests compare exact bytes.
+# Store text files with LF line endings on every platform.
 * text=auto eol=lf

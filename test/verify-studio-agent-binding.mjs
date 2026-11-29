@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseSync } from 'rolldown/experimental';
 import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { buildRigModel } from '../src/rig-model.js';
 import * as protocol from '../src/studio-agent-protocol.js';
 import * as context from '../src/studio-agent-context.js';
 import * as commands from '../src/studio-agent-commands.js';
@@ -76,8 +76,7 @@ function clip() {
  const spec={schema:'cozyclay.motion-spec.v1',fps:24,frames:48,keys:[{f:0,set:{root:[0,P[I.Hips][1]-0.01,0],yaw:0,foot_l:[0.09,ank,-0.03],foot_r:[-0.09,ank,0.03]}}]};
  return compileTakeSource({schema:'cozyclay.take.v3',rig:'y-bot-tpose',spec,placement:{position:[0,0,0],yaw:0},scene:{objects:{}}});
 }
-const bytes = readFileSync(new URL('../public/models/y-bot-tpose.fbx', import.meta.url));
-function rig() { const r=new FBXLoader().parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');r.scale.setScalar(.01);primeBindPose(r);const parent=new THREE.Group();parent.add(r);parent.updateMatrixWorld(true);return r; }
+function rig() { const r=buildRigModel('y-bot-tpose');r.scale.setScalar(.01);primeBindPose(r);const parent=new THREE.Group();parent.add(r);parent.updateMatrixWorld(true);return r; }
 // options.characters stands in for the cast a reloaded page reads back from its
 // saved scene; options.motionStore is the IndexedDB motion store, which outlives
 // the page.

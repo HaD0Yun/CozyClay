@@ -151,15 +151,13 @@ expect("a null attach is an ordinary prop", rowIds(findRow(strayTree, "props")).
 expect("the fallback label carries no bone", findRow(strayTree, "object:bat")?.label === "Bat");
 expect("a hidden character keeps its row", findRow(strayTree, "character:cast-2")?.hidden === true);
 expect("a visible character row is not marked hidden", findRow(strayTree, "character:cast-1")?.hidden !== true);
+const hiddenPropTree = buildHierarchyNodes([
+	{ id: "parent", name: "Parent", hidden: true },
+	{ id: "child", name: "Child", parent: "parent" },
+]);
 expect(
 	"a hidden prop keeps its row and a visible child keeps its own eye on",
-	(() => {
-		const tree = buildHierarchyNodes([
-			{ id: "parent", name: "Parent", hidden: true },
-			{ id: "child", name: "Child", parent: "parent" },
-		]);
-		return findRow(tree, "object:parent")?.hidden === true && findRow(tree, "object:child")?.hidden !== true;
-	})(),
+	findRow(hiddenPropTree, "object:parent")?.hidden === true && findRow(hiddenPropTree, "object:child")?.hidden !== true,
 );
 
 // Grouping is untouched by attachment: rooted parents keep nesting, orphans
@@ -221,7 +219,7 @@ expect("the scene list ends with a create item", panelSource.includes('{ value: 
 expect("the pill's clicks never reach the row, so picking a scene cannot fold the tree", panelSource.includes("onClick={(event) => event.stopPropagation()}"));
 expect("the root row right-click opens scene verbs, not the object catalogue", panelSource.includes("} else if (id === SCENE_ROOT_ID) {") && panelSource.includes('kind: "scene",'));
 expect("object and character rows get an eye that does not also select the row", panelSource.includes('className="hierarchy-eye"') && panelSource.includes("event.stopPropagation()") && panelSource.includes("onToggleHidden(node.id)"));
-expect("a character right-click opens Hide/Show, not the add catalogue", panelSource.includes('node?.kind === "object" || node?.kind === "character"') && panelSource.includes('kind: node.kind') && panelSource.includes('menu.kind === "character"'));
+expect("a character right-click opens Hide/Show, not the add catalogue", panelSource.includes('node?.kind === "object" || node?.kind === "character"') && panelSource.includes("kind: node.kind") && panelSource.includes('menu.kind === "character"'));
 expect("the eye is only offered for objects and characters", panelSource.includes('node.kind === "object" || node.kind === "character"'));
 expect(
 	"the root row prints the scene name once: the pill is the name",

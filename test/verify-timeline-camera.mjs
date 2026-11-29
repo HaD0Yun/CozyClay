@@ -44,14 +44,14 @@ expect("re-keying a frame overwrites its framing", commands.includes("shot.camer
 
 expect("the move model is per-shot N keys, not A/B", app.includes("useDocumentDomain(domain.documentStore, 'shot')") && app.includes("const cameraKeys = activeShot?.cameraKeys ?? []") && !app.includes("setMoveA") && !app.includes("setMoveB"));
 expect("interpolation samples keys segment by segment", camMove.includes("export function cameraMoveAt") && camMove.includes("interpolateFraming(a.framing, b.framing, anchor"));
-expect("MoveRig plays and follows keys through the pure frame sampler", app.includes("keys={cameraKeys}") && app.includes("sampleAt(scene, sampledShot, frame).camera"));
+expect("playback and follow sample camera keys through the pure frame sampler", app.includes("keys={cameraKeys}") && app.includes("sampleAt(scene, sampledShot, frame).camera"));
 expect("sequence slate and phrase derive per segment", app.includes("moveSequenceSlate(segs)") && app.includes("moveSequencePhrase(segs)"));
 expect("generation exports first/last key conditioning frames", app.includes("captureFramingPng(cameraKeys[0].framing)") && app.includes("captureFramingPng(cameraKeys[cameraKeys.length - 1].framing)"));
 expect("the duration slider is gone — dots own timing", !app.includes("moveDurationS"));
 
 // #195: the Scene/PlayView tabs are gone. The framed player is the `preview`
-// state, entered from the Workflow embed and the playground rail. Studio
-// look-through flies the shot camera instead of opening that player.
+// state, entered from the Workflow embed and the playground rail; in the
+// Studio, look-through flies the shot camera instead of opening that player.
 expect(
 	"entering preview restarts the piece from frame 0 and plays it when there is motion",
 	/function enterPreview\(\) \{[^}]*setPreview\(true\);[^}]*setLookThroughShot\(true\);[^}]*setTlFrame\(0\);[^}]*if \(motion\) setTlPlaying\(true\);/s.test(app),

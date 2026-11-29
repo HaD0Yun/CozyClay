@@ -24,7 +24,8 @@ function setPoseImageState(patch) {
 
 function poseImageErrorMessage(error) {
 	if (error?.status === 401 || error?.code === "auth") return ko("Sign in with ChatGPT in the Agent panel first.", "먼저 Agent 패널에서 ChatGPT로 로그인하세요.");
-	return ko(`Generation failed — ${error?.message || "unknown error"}`, `생성 실패 — ${error?.message || "알 수 없는 오류"}`, `生成失败 — ${error?.message || "未知错误"}`);
+	const reason = error?.message || ko("unknown error", "알 수 없는 오류");
+	return ko(`Image generation failed — ${reason}`, `이미지 생성 실패 — ${reason}`, `图像生成失败 — ${reason}`);
 }
 
 async function generatePoseImage(capturePoseImage) {
@@ -37,9 +38,10 @@ async function generatePoseImage(capturePoseImage) {
 		...store.refs.map((dataUrl, index) => ({ role: "reference", name: String(index + 1), dataUrl })),
 	];
 	if (references.length > REFERENCES_MAX) {
-		setPoseImageState({ shot, error: ko(`At most ${REFERENCES_MAX} reference images (${shot.references.length} identity/environment included).`,
-			`참조 이미지는 최대 ${REFERENCES_MAX}장이에요 (인물·환경 참조 ${shot.references.length}장 포함).`,
-			`最多 ${REFERENCES_MAX} 张参考图（含 ${shot.references.length} 张角色/环境参考）。`) });
+		setPoseImageState({
+			shot,
+			error: ko(`At most ${REFERENCES_MAX} reference images — ${shot.references.length} of them are the scene's identity and environment references, already included.`, `참조 이미지는 최대 ${REFERENCES_MAX}장이에요 — 그중 ${shot.references.length}장은 이미 포함된 장면의 인물·환경 참조예요.`, `参考图最多 ${REFERENCES_MAX} 张 — 其中 ${shot.references.length} 张是已包含的场景角色和环境参考图。`),
+		});
 		return;
 	}
 	setPoseImageState({ shot, busySince: Date.now(), error: "" });
@@ -78,7 +80,7 @@ export default function PoseImagePanel({ hidden, capturePoseImage }) {
 			const read = await Promise.all(picked.map((file) => readReferenceImage(file)));
 			setPoseImageState({ refs: [...store.refs, ...read].slice(0, USER_REFERENCES_MAX), error: "" });
 		} catch (failure) {
-			setPoseImageState({ error: ko(`Could not load that image — ${failure.message}`, `이미지를 불러오지 못했어요 — ${failure.message}`, `无法加载该图片 — ${failure.message}`) });
+			setPoseImageState({ error: ko(`Could not load the image — ${failure.message}`, `이미지를 불러오지 못했어요 — ${failure.message}`, `无法加载图片 — ${failure.message}`) });
 		}
 	};
 

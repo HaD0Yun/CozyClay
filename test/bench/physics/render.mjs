@@ -10,8 +10,9 @@ import { join } from "node:path";
 import { BLENDER } from "./blender-run.mjs";
 import { loadSets } from "./sets.mjs";
 import { landmarksAt, objectMatrixAt, readTake } from "./take.mjs";
+import { benchRigFile } from "./rig-file.mjs";
 
-const HERE = new URL(".", import.meta.url).pathname, REPO = join(HERE, "../../..");
+const HERE = new URL(".", import.meta.url).pathname;
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
 const RUNS = arg("runs-dir", join(homedir(), "physics-bench/runs")), FORCE = process.argv.includes("--force");
 
@@ -48,7 +49,7 @@ for (const set of loadSets(arg("sets", "").split(",").filter(Boolean))) {
 	for (const dir of dirs) {
 		if (!FORCE && existsSync(join(dir, "side.mp4")) && existsSync(join(dir, "front.mp4"))) continue;
 		const start = join(dir, "render-start.blend");
-		execFileSync(BLENDER, ["-b", "--factory-startup", "--python", join(HERE, "blender/build_scene.py"), "--", join(HERE, "sets", `${set.id}.json`), join(REPO, "public/models/y-bot-tpose.fbx"), start], { stdio: "ignore", timeout: 300_000 });
+		execFileSync(BLENDER, ["-b", "--factory-startup", "--python", join(HERE, "blender/build_scene.py"), "--", join(HERE, "sets", `${set.id}.json`), benchRigFile(), start], { stdio: "ignore", timeout: 300_000 });
 		const t0 = Date.now();
 		execFileSync(BLENDER, ["-b", start, "--python", join(HERE, "blender/render.py"), "--", join(dir, "take.json"), dir, viewPath], { stdio: "ignore", timeout: 3_600_000 });
 		console.log(`${dir}: rendered in ${((Date.now() - t0) / 1000).toFixed(0)} s`);

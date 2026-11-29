@@ -53,7 +53,7 @@ function createShotsDomain(appContext, initial = {}) {
   const write = update => writeState(before => ({ ...before, shots: typeof update === 'function' ? update(before.shots) : update }));
   function renderCamera(camera, manual, fovDeg) {
     const angles = aimAt(camera.position, camera.lookAt), shared = appContext.shared;
-    Object.assign(shared.look.current, angles, { roll: 0 });
+    Object.assign(shared.look.current, { yaw: angles.yaw, pitch: angles.pitch, roll: 0 });
     shared.shotCameraPosRef.current = { ...camera.position };
     const mounted = shared.shotCamRef.current;
     if (mounted) {
@@ -361,9 +361,9 @@ export function useShots(appContext) {
       // In the landing playground a drawn rail opens the player
       // on the shot camera, but leave playback to the visitor.
       appContext.shared.enterPreview(); appContext.shared.setTlPlaying(false); setTlFrame(activeShot.startFrame);
-      appContext.notify(ko('Rail drawn — you are looking through the shot camera. Press ▶ to ride it; Esc goes back to flying.', '레일 완성 — 샷 카메라 시점으로 전환했습니다. ▶ 로 재생, Esc 로 복귀', '轨道已完成 — 已切换到镜头摄影机视角。按 ▶ 播放，按 Esc 返回自由视角。')); return;
+      appContext.notify(ko('Rail drawn — you are looking through the shot camera. Press ▶ to ride it; Esc goes back to flying.', '레일 완성 — 샷 카메라 시점으로 전환했습니다. ▶ 로 재생, Esc 로 복귀', '轨道已绘制 — 现在通过镜头摄像机观看。按 ▶ 沿轨道播放；按 Esc 返回自由飞行。')); return;
     }
-    appContext.notify(ko(`Camera rail drawn — ${curve ? curve.length.toFixed(1) : '?'} m, ${simplified.length} control points`, `카메라 레일 완성 — ${curve ? curve.length.toFixed(1) : '?'} m, 제어점 ${simplified.length}개`, `摄影机轨道已完成 — ${curve ? curve.length.toFixed(1) : '?'} m，${simplified.length} 个控制点`));
+    const length = curve ? curve.length.toFixed(1) : '?'; appContext.notify(ko(`Camera rail drawn — ${length} m, ${simplified.length} control points`, `카메라 레일 완성 — ${length} m, 제어점 ${simplified.length}개`, `摄像机轨道已绘制 — ${length} m，${simplified.length} 个控制点`));
   }
   function publishStudioShots(value) { return appContext.storeDomain('shot').publish(value); }
   function commitStudioShots(draft) { return appContext.storeDomain('shot').commitDraft(draft); }
@@ -410,7 +410,7 @@ export function useShots(appContext) {
       commandContext?.signal.addEventListener('abort', abort, { once: true });
       try { commandContext?.signal.throwIfAborted(); return await appContext.shared.runShotExport({ ...range, download, passKind, depthCurve, ...(passKind === 'depth' ? { fileName: 'blocking-depth.mp4' } : {}) }, job); }
       finally { commandContext?.signal.removeEventListener('abort', abort); }
-    }, { exportShots, download, output: output && { width: output.width & ~1, height: output.height & ~1 } }));
+    }, { exportShots, download, output: output ? { width: Math.floor(output.width / 2) * 2, height: Math.floor(output.height / 2) * 2 } : null }));
   }
   return { ...domain, shots, setShots, editShots, fovDeg, setFovDeg, cameraMove, customMove, startupShotState,
     movePlaying, setMovePlaying, moveFollow, railDraw, setRailDraw, craneSelectedIndex, setCraneSelectedIndex,

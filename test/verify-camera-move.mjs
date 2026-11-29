@@ -53,41 +53,54 @@ function framingAt(r, azimuthDeg, height, fovDeg = 40) {
 
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 
-// The YXZ camera convention defines the screen top even at a vertical aim.
+/* ------------------------------------------------------ pole cameras --- */
 {
-	for (const pitch of [-Math.PI / 2, Math.PI / 2]) for (const yaw of [0, 0.7, -2]) for (const roll of [0, 90]) {
-		const camera = new PerspectiveCamera();
-		camera.rotation.set(pitch, yaw, roll * Math.PI / 180, "YXZ");
-		const forward = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-		const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-		const expectedUp = roll ? new Vector3(-Math.cos(yaw), 0, Math.sin(yaw)) : new Vector3(Math.sign(pitch) * Math.sin(yaw), 0, Math.sign(pitch) * Math.cos(yaw));
-		expect("pole camera has finite forward and yaw-defined up", forward.distanceTo(new Vector3(0, Math.sign(pitch), 0)) < 1e-10 && up.distanceTo(expectedUp) < 1e-10 && [...forward, ...up].every(Number.isFinite));
+	// YXZ order still fixes the top of the screen when the lens points straight up or down.
+	for (const pitch of [-Math.PI / 2, Math.PI / 2]) {
+		for (const yaw of [0, 0.7, -2]) {
+			for (const roll of [0, Math.PI / 2]) {
+				const camera = new PerspectiveCamera();
+				camera.rotation.set(pitch, yaw, roll, "YXZ");
+				const fwd = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+				const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+				const s = Math.sign(pitch);
+				const want = roll ? { x: -Math.cos(yaw), y: 0, z: Math.sin(yaw) } : { x: s * Math.sin(yaw), y: 0, z: s * Math.cos(yaw) };
+				const finite = [fwd.x, fwd.y, fwd.z, up.x, up.y, up.z].every(Number.isFinite);
+				expect(
+					"pole camera has finite forward and yaw-defined up",
+					finite && near(fwd.x, 0, 1e-10) && near(fwd.y, s, 1e-10) && near(fwd.z, 0, 1e-10) && near(up.x, want.x, 1e-10) && near(up.y, want.y, 1e-10) && near(up.z, want.z, 1e-10),
+					`pitch=${pitch} yaw=${yaw} roll=${roll} fwd=${fwd.toArray()} up=${up.toArray()}`,
+				);
+			}
+		}
 	}
 	const a = { pos: { x: 0, y: 4, z: 0 }, yaw: 1, pitch: -Math.PI / 2, fovDeg: 40 };
 	const b = { ...a, yaw: 0.3, pitch: -Math.PI / 3 };
-	let previous = null;
+	let prev = null;
 	for (let frame = 0; frame <= 100; frame++) {
 		const sample = cameraMoveAt([{ frame: 0, framing: a }, { frame: 100, framing: b }], SUBJECT, frame);
-		const q = new PerspectiveCamera(); q.rotation.set(sample.pitch, sample.yaw, 0, "YXZ");
-		expect("pole interpolation stays finite and continuous", [sample.pos.x, sample.pos.y, sample.pos.z, sample.yaw, sample.pitch].every(Number.isFinite) && (!previous || previous.angleTo(q.quaternion) < 0.03));
-		previous = q.quaternion.clone();
+		const camera = new PerspectiveCamera();
+		camera.rotation.set(sample.pitch, sample.yaw, 0, "YXZ");
+		const finite = [sample.pos.x, sample.pos.y, sample.pos.z, sample.yaw, sample.pitch].every(Number.isFinite);
+		const step = prev ? camera.quaternion.angleTo(prev) : 0;
+		expect("pole interpolation stays finite and continuous", finite && step < 0.03, `frame=${frame} step=${step} ${JSON.stringify(sample)}`);
+		prev = camera.quaternion.clone();
 	}
 }
 
-/* ----------------------------------------------------------- filmbacks --- */
+/* --------------------------------------------------------- filmbacks --- */
 {
-	expect("fullFrame is the default sensor", DEFAULT_SENSOR_FORMAT === "fullFrame");
-	expect("the four public sensor ids are stable", ["super16", "super35", "fullFrame", "65mm"].every((id) => SENSOR_FORMATS[id]?.id === id));
+	expect("fullFrame is the default sensor", DEFAULT_SENSOR_FORMAT === "fullFrame", DEFAULT_SENSOR_FORMAT);
+	for (const id of ["super16", "super35", "fullFrame", "65mm"]) {
+		expect("the four public sensor ids are stable", SENSOR_FORMATS[id]?.id === id, id);
+	}
 	expect("4:3 uses the full fullFrame height", near(usedSensorHeightMm("fullFrame", 4 / 3), 24));
 	expect("16:9 crops fullFrame to 20.25mm high", near(usedSensorHeightMm("fullFrame", 16 / 9), 20.25));
 	expect("2.39:1 crops fullFrame to width/aspect", near(usedSensorHeightMm("fullFrame", 2.39), 36 / 2.39));
 	for (const sensorId of Object.keys(SENSOR_FORMATS)) {
 		for (const aspectRatio of [1, 16 / 9, 2.39]) {
-			const fov = focalMmToFov(35, sensorId, aspectRatio);
-			expect(
-				`${sensorId} ${aspectRatio}:1 focal/FOV round-trip`,
-				near(fovToFocalMm(fov, sensorId, aspectRatio), 35, 1e-9),
-			);
+			const back = fovToFocalMm(focalMmToFov(35, sensorId, aspectRatio), sensorId, aspectRatio);
+			expect(`${sensorId} ${aspectRatio}:1 focal/FOV round-trip`, near(back, 35, 1e-9), `${back}`);
 		}
 	}
 }
@@ -191,29 +204,29 @@ const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 	expect("lens interpolates in millimetres (20->80 mid is 50)", near(midMm, 50, 1e-6), `${midMm}mm`);
 }
 
-/* ---------------------------------------- cropped-filmback interpolation --- */
+/* ------------------------------------- cropped-filmback interpolation --- */
 {
 	const filmback = { sensorId: "super35", aspectRatio: 2.39 };
-	const a = framingAt(3, 0, 1.6, (focalMmToFov(20, filmback.sensorId, filmback.aspectRatio) * 180) / Math.PI);
-	const b = framingAt(3, 0, 1.6, (focalMmToFov(80, filmback.sensorId, filmback.aspectRatio) * 180) / Math.PI);
+	const fovOf = (mm) => (focalMmToFov(mm, filmback.sensorId, filmback.aspectRatio) * 180) / Math.PI;
+	const a = framingAt(3, 0, 1.6, fovOf(20));
+	const b = framingAt(3, 0, 1.6, fovOf(80));
 	const mid = interpolateFraming(a, b, SUBJECT, 0.5, linear, filmback);
 	const midMm = fovToFocalMm((mid.fovDeg * Math.PI) / 180, filmback.sensorId, filmback.aspectRatio);
 	expect("lens interpolation keeps one cropped filmback (20->80 mid is 50)", near(midMm, 50, 1e-6), `${midMm}mm`);
+
 	const sameFovA = framingAt(3, 0, 1.6, 50);
 	const sameFovB = framingAt(3, 0, 1.6, 25);
-	const fullFrameZoom = classifyMove(sameFovA, sameFovB, SUBJECT, { sensorId: "fullFrame", aspectRatio: 16 / 9 });
-	const super16Zoom = classifyMove(sameFovA, sameFovB, SUBJECT, { sensorId: "super16", aspectRatio: 2.39 });
-	expect("filmback does not rename the same FOV zoom", fullFrameZoom.id === "zoom-in" && super16Zoom.id === fullFrameZoom.id, `${fullFrameZoom.id}/${super16Zoom.id}`);
+	const full = classifyMove(sameFovA, sameFovB, SUBJECT, { sensorId: "fullFrame", aspectRatio: 16 / 9 });
+	const small = classifyMove(sameFovA, sameFovB, SUBJECT, { sensorId: "super16", aspectRatio: 2.39 });
+	expect("filmback does not rename the same FOV zoom", full.id === "zoom-in" && small.id === full.id, `${full.id} / ${small.id}`);
 
 	const storedFov = 45;
-	const oldScreenFraction = deriveShot(a.pos, SUBJECT, (storedFov * Math.PI) / 180).screenFraction;
-	const scopeShot = deriveShot(a.pos, SUBJECT, (storedFov * Math.PI) / 180, undefined, {
-		sensorId: "fullFrame",
-		aspectRatio: 2.39,
-	});
-	const old24mmGateFocal = 12 / Math.tan((storedFov * Math.PI) / 360);
-	expect("a stored 2.39:1 shot keeps its authored vertical framing", near(scopeShot.screenFraction, oldScreenFraction, 1e-12));
-	expect("2.39:1 reinterprets the lens against its cropped gate", !near(scopeShot.exactFocalMm, old24mmGateFocal, 1e-6));
+	const storedRad = (storedFov * Math.PI) / 180;
+	const oldScreenFraction = deriveShot(a.pos, SUBJECT, storedRad).screenFraction;
+	const scopeShot = deriveShot(a.pos, SUBJECT, storedRad, undefined, { sensorId: "fullFrame", aspectRatio: 2.39 });
+	const old24mmGateFocal = 12 / Math.tan(storedRad / 2);
+	expect("a stored 2.39:1 shot keeps its authored vertical framing", near(scopeShot.screenFraction, oldScreenFraction, 1e-12), `${scopeShot.screenFraction} vs ${oldScreenFraction}`);
+	expect("2.39:1 reinterprets the lens against its cropped gate", !near(scopeShot.exactFocalMm, old24mmGateFocal, 1e-6), `${scopeShot.exactFocalMm} vs ${old24mmGateFocal}`);
 }
 
 /* ------------------------------------------------------------------ ease --- */
@@ -315,21 +328,29 @@ const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 	expect("an unknown preset id builds nothing", cameraPresetFraming("nope", { x: 0, z: 0 }, filmbacks[0]) === null);
 }
 
-// Cover outgoing easing and the legacy default.
+/* ---------------------------------------------------- per-key easing --- */
 {
- const keys = [0, 10, 20].map((frame, i) => ({ frame, framing: framingAt(2 + i, 0, 1.6), ease: "linear" }));
- const x = (frame) => cameraMoveAt(keys, SUBJECT, frame).pos.z;
- expect("linear segment midpoint", near(x(5), 2.5));
- expect("linear camera crosses the middle key at constant nonzero speed", near(x(10) - x(9), 0.1) && near(x(11) - x(10), 0.1));
- for (const frame of [1, 5, 9, 11, 15, 19]) {
-  const plain = keys.map(({ ease, ...key }) => key), i = frame <= 10 ? 0 : 1;
-  expect(`default easing matches legacy at ${frame}`, JSON.stringify(cameraMoveAt(plain, SUBJECT, frame)) === JSON.stringify(interpolateFraming(plain[i].framing, plain[i + 1].framing, SUBJECT, (frame - plain[i].frame) / 10, easeInOut)));
- }
- expect("unknown easing falls back", JSON.stringify(cameraMoveAt([{ ...keys[0], ease: "__proto__" }, ...keys.slice(1)], SUBJECT, 5)) === JSON.stringify(interpolateFraming(keys[0].framing, keys[1].framing, SUBJECT, 0.5, easeInOut)));
- for (const name of ["easeIn", "easeOut"]) {
-  const values = Array.from({ length: 101 }, (_, i) => EASES[name](i / 100));
-  expect(`${name} endpoints and monotonicity`, values[0] === 0 && values[100] === 1 && values.every ( (v, i) => i === 0 || v >= values[i - 1] ));
- }
+	// Each key paces the segment that leaves it; a key without one keeps the old ease.
+	const keys = [
+		{ frame: 0, framing: framingAt(2, 0, 1.6), ease: "linear" },
+		{ frame: 10, framing: framingAt(3, 0, 1.6), ease: "linear" },
+		{ frame: 20, framing: framingAt(4, 0, 1.6), ease: "linear" },
+	];
+	const z = (frame) => cameraMoveAt(keys, SUBJECT, frame).pos.z;
+	expect("linear segment midpoint", near(z(5), 2.5), `${z(5)}`);
+	expect("linear camera crosses the middle key at constant nonzero speed", near(z(10) - z(9), 0.1) && near(z(11) - z(10), 0.1), `${z(10) - z(9)} ${z(11) - z(10)}`);
+	const plain = keys.map(({ frame, framing }) => ({ frame, framing }));
+	for (const frame of [1, 5, 9, 11, 15, 19]) {
+		const seg = frame <= 10 ? 0 : 1;
+		const want = interpolateFraming(plain[seg].framing, plain[seg + 1].framing, SUBJECT, (frame - plain[seg].frame) / 10, easeInOut);
+		expect(`default easing matches legacy at ${frame}`, JSON.stringify(cameraMoveAt(plain, SUBJECT, frame)) === JSON.stringify(want));
+	}
+	const odd = [{ ...keys[0], ease: "__proto__" }, ...keys.slice(1)];
+	expect("unknown easing falls back", JSON.stringify(cameraMoveAt(odd, SUBJECT, 5)) === JSON.stringify(interpolateFraming(keys[0].framing, keys[1].framing, SUBJECT, 0.5, easeInOut)));
+	for (const name of ["easeIn", "easeOut"]) {
+		const values = Array.from({ length: 101 }, (_, i) => EASES[name](i / 100));
+		expect(`${name} endpoints and monotonicity`, values[0] === 0 && values[100] === 1 && values.every((v, i) => i === 0 || v >= values[i - 1]));
+	}
 }
 
 if (failures > 0) {

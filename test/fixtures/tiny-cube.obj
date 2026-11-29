@@ -1,4 +1,4 @@
-# CozyClay test cube height 0.01 m
+# CozyClay test cube, height 0.01 m
 o Cube
 v -0.005 0 -0.005
 v 0.005 0 -0.005
@@ -10,8 +10,8 @@ v 0.005 0.01 0.005
 v -0.005 0.01 0.005
 f 1 2 3
 f 1 3 4
-f 5 7 6
 f 5 8 7
+f 5 7 6
 f 1 5 6
 f 1 6 2
 f 2 6 7

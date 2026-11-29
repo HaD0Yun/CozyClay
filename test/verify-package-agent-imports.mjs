@@ -20,8 +20,8 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-// Repo-relative with `/` on every platform, so the `mcp/` cut-off also holds on Windows.
-const repoPath = (file) => relative(root, file).replaceAll("\\", "/");
+// Forward slashes on every platform, so the mcp/ cut-off also works on Windows.
+const repoPath = (file) => relative(root, file).split("\\").join("/");
 const roots = [
 	"bin/cozyclay.mjs",
 	...readdirSync(join(root, "bin", "agent")).filter((name) => name.endsWith(".mjs")).map((name) => `bin/agent/${name}`),
@@ -54,12 +54,12 @@ function walk(file, chain) {
 	seen.set(file, chain);
 	for (const specifier of specifiers(file)) {
 		if (specifier === "three" || specifier.startsWith("three/")) {
-			offenders.push([...chain, file].map(repoPath).join(" -> ") + ` -> ${specifier}`);
+			offenders.push(`${[...chain, file].map(repoPath).join(" -> ")} -> ${specifier}`);
 			continue;
 		}
 		if (!specifier.startsWith(".")) continue;
 		const target = resolveRelative(file, specifier);
-		if (!target || repoPath(target).startsWith("mcp/")) continue;
+		if (target === null || repoPath(target).startsWith("mcp/")) continue;
 		walk(target, [...chain, file]);
 	}
 }

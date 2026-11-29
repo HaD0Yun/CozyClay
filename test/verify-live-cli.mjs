@@ -203,7 +203,8 @@ const connectEditor = async (url, workspaceId, meta, controls = { silent: new Se
 		received.push(frame);
 		if (controls.silent?.has(frame.name)) return;
 		if (controls.hidden && frame.name.startsWith("capture_")) {
-			void dispatchLiveFrame(JSON.stringify(frame), { [frame.name]: () => { throw Object.assign(new Error("Bring the Studio tab to the front or run headless Chrome."), { code: "TAB_HIDDEN" }); } }).then(result => socket.send(JSON.stringify(result)));
+			const refuse = () => { throw Object.assign(new Error("The Studio tab is hidden; bring the Studio tab to the front or run headless Chrome before capturing."), { code: "TAB_HIDDEN" }); };
+			dispatchLiveFrame(JSON.stringify(frame), { [frame.name]: refuse }).then((result) => socket.send(JSON.stringify(result)));
 			return;
 		}
 		try {
@@ -338,49 +339,58 @@ try {
 	assert.equal(described.sceneName, "CLI");
 	assert.equal(described.objects.length, 1);
 
-	/* -------------------------------- save --------------------------------- */
+	/* -------------------------------- save -------------------------------- */
+
 	const projectPath = join(scratch, "saved.cclayproject");
 	const saved = ok(await run(["save", "--out", projectPath]));
+	const savedBytes = readFileSync(projectPath);
 	assert.equal(saved.ok, true);
 	assert.equal(saved.path, projectPath);
-	const savedBytes = readFileSync(projectPath);
-	assert.equal(saved.bytes, savedBytes.byteLength);
+	assert.equal(saved.bytes, savedBytes.length, "the reported size is the file's size");
 	const reopened = readProjectDocument(savedBytes.toString("utf8"));
-	assert.equal(reopened.ok, true);
-	assert.equal(reopened.project.name, "CLI");
+	assert.equal(reopened.ok, true, "the saved file opens as a project");
+	assert.equal(reopened.project.name, "CLI", "an unnamed project takes the scene name");
 	assert.equal(reopened.project.scenesDocument.activeSceneId, described.document.activeSceneId);
 	assert.equal(reopened.project.scenesDocument.scenes[0].name, "CLI");
+	// Only the camera's placement and lens travel; the frame settings stay behind.
 	assert.deepEqual(reopened.project.scenesDocument.scenes[0].stage.authoringCamera, { x: 0, y: 1.6, z: 4.5, focalMm: 35 });
 	assert.equal(reopened.project.workspaceLayout, null);
 	assert.equal("customPoses" in reopened.project, false, "a project file carries no pose library");
-	const refusedSave = await run(["save", "--out", projectPath]);
-	assert.equal(refusedSave.code, 1);
-	assert.equal(only(refusedSave).error.code, "FILE_EXISTS");
-	assert.deepEqual(readFileSync(projectPath), savedBytes);
+	const existing = await run(["save", "--out", projectPath]);
+	assert.equal(existing.code, 1, `an existing file is refused: ${existing.stdout}`);
+	assert.equal(only(existing).error.code, "FILE_EXISTS");
+	assert.deepEqual(readFileSync(projectPath), savedBytes, "a refused save leaves the file as it was");
 	writeFileSync(projectPath, "replace me");
 	ok(await run(["save", "--out", projectPath, "--force"]));
-	assert.equal(readProjectDocument(readFileSync(projectPath, "utf8")).ok, true);
-	assert.equal((await run(["save"])).code, 2);
-	assert.equal((await run(["save", "--out", join(scratch, "bad.json")])).code, 2);
+	assert.equal(readProjectDocument(readFileSync(projectPath, "utf8")).ok, true, "--force overwrites the file");
+	assert.equal((await run(["save"])).code, 2, "save needs --out");
+	assert.equal((await run(["save", "--out", join(scratch, "bad.json")])).code, 2, "--out must end in .cclayproject");
 	const richer = { ...describeValue(), name: "Full project", workspaceLayout: { panels: [] } };
 	const richProject = readProjectDocument(serializeSavedProject(richer));
 	assert.equal(richProject.ok, true);
 	assert.equal(richProject.project.wasStoryboard, undefined);
 	assert.deepEqual(richProject.project.workspaceLayout, richer.workspaceLayout);
-	// Installed CLI files have neither .git nor scene-model dependencies. They
-	// must use the existing staged runtime, without launching another hub.
+
+	// Installed CLI files have no .git and no scene-model dependencies: they use
+	// the staged runtime that already exists, without starting another hub.
 	const installed = join(scratch, "installed");
 	mkdirSync(join(installed, "mcp", "runtime"), { recursive: true });
-	cpSync(new URL("../bin/live", import.meta.url), join(installed, "bin", "live"), { recursive: true });
-	for (const file of ["mcp-runtime.mjs", "live-endpoint.mjs"]) cpSync(new URL(`../bin/${file}`, import.meta.url), join(installed, "bin", file));
-	cpSync(new URL("../package.json", import.meta.url), join(installed, "package.json"));
+	cpSync(fileURLToPath(new URL("../bin/live/", import.meta.url)), join(installed, "bin", "live"), { recursive: true });
+	cpSync(fileURLToPath(new URL("../bin/mcp-runtime.mjs", import.meta.url)), join(installed, "bin", "mcp-runtime.mjs"));
+	cpSync(fileURLToPath(new URL("../bin/live-endpoint.mjs", import.meta.url)), join(installed, "bin", "live-endpoint.mjs"));
+	cpSync(fileURLToPath(new URL("../package.json", import.meta.url)), join(installed, "package.json"));
 	writeFileSync(join(installed, "mcp", "server.mjs"), "");
 	writeFileSync(join(installed, "mcp", "runtime", "package-lock.json"), "{}");
 	const installedOut = join(scratch, "installed.cclayproject");
-	const installedSave = spawnSync(process.execPath, ["--input-type=module", "-e",
-		`import { saveToFile } from './bin/live/files.mjs'; await saveToFile(async () => (${JSON.stringify(describeValue())}), ${JSON.stringify(installedOut)}, false);`],
-	{ cwd: installed, env: { ...process.env, COZYCLAY_MCP_RUNTIME_DIR: fileURLToPath(new URL("..", import.meta.url)) }, encoding: "utf8", timeout: 30000 });
-	assert.equal(installedSave.status, 0, installedSave.stderr);
+	const installedSource = `import { saveToFile } from "./bin/live/files.mjs";
+await saveToFile(async () => (${JSON.stringify(describeValue())}), ${JSON.stringify(installedOut)}, false);`;
+	const installedRun = spawnSync(process.execPath, ["--input-type=module", "-e", installedSource], {
+		cwd: installed,
+		env: { ...process.env, COZYCLAY_MCP_RUNTIME_DIR: fileURLToPath(new URL("..", import.meta.url)) },
+		encoding: "utf8",
+		timeout: 30000,
+	});
+	assert.equal(installedRun.status, 0, installedRun.stderr);
 	assert.equal(readProjectDocument(readFileSync(installedOut, "utf8")).ok, true);
 
 
@@ -396,7 +406,7 @@ try {
 
 	ok(await run(["inspect", "--scope", "entities", "--limit", "2", "--cursor", "page-token"]));
 	assert.deepEqual(alpha.received.at(-1).args, { scope: "entities", limit: 2, cursor: "page-token" });
-	assert.equal((await run(["inspect", "--scope", "entities", "--limit", "1.5"])).code, 2);
+	assert.equal((await run(["inspect", "--scope", "entities", "--limit", "1.5"])).code, 2, "--limit must be an integer");
 
 	/* -------------------------------- capture ------------------------------ */
 
@@ -419,9 +429,10 @@ try {
 	for (const extra of [[], ["--framing"]]) {
 		const before = readFileSync(framePath);
 		const refused = await run(["capture", ...extra, "--out", framePath]);
-		assert.equal(refused.code, 1);
-		assert.equal(only(refused).error.code, "TAB_HIDDEN");
-		assert.match(only(refused).error.message, /front.*headless Chrome/);
+		assert.equal(refused.code, 1, `a hidden tab refuses the capture: ${refused.stdout}`);
+		const refusedBody = only(refused);
+		assert.equal(refusedBody.error.code, "TAB_HIDDEN");
+		assert.match(refusedBody.error.message, /front.*headless Chrome/);
 		assert.deepEqual(readFileSync(framePath), before, "refused capture never overwrites the output");
 	}
 	alpha.controls.hidden = false;

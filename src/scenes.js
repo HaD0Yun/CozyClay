@@ -270,8 +270,9 @@ export function createSceneStage(stage = null) {
 	return {
 		...extras,
 		characters, ...(lookBody() === 1 ? {} : { figureBody: lookBody() }),
-		// Old and malformed stages retain the lit deck.
-		hasCharSheet: source.hasCharSheet === true, floor: typeof source.floor === "boolean" ? source.floor : true,
+		// An old or malformed stage keeps the lit deck.
+		hasCharSheet: source.hasCharSheet === true,
+		floor: typeof source.floor === "boolean" ? source.floor : true,
 		// Persisted exactly like shotAspect: part of the stage envelope, written
 		// on every save and read back on load.
 		environmentImage: normalizeReferenceImage(source.environmentImage),
@@ -287,11 +288,9 @@ export function createSceneStage(stage = null) {
 		cameraPresetId: typeof source.cameraPresetId === "string" && source.cameraPresetId
 			? source.cameraPresetId
 			: DEFAULT_SCENE_STAGE.cameraPresetId,
-		// `sensorFormat` was this field's name for one unreleased day; read it so
-		// a stage saved in that window still loads with its camera intact.
-		sensorId: Object.hasOwn(SENSOR_FORMATS, source.sensorId ?? source.sensorFormat)
-			? (source.sensorId ?? source.sensorFormat)
-			: DEFAULT_SCENE_STAGE.sensorId,
+		// The filmback the shot camera is cut for. `sensorFormat` was this field's
+		// name for one unreleased day; reading it lets a stage saved then keep its camera.
+		sensorId: [source.sensorId ?? source.sensorFormat].find(id => typeof id === "string" && Object.hasOwn(SENSOR_FORMATS, id)) ?? DEFAULT_SCENE_STAGE.sensorId,
 		// The key light the user grabs (puck position, master brightness, warmth or
 		// colour) and the stage look; a stage saved before either renders as it did.
 		keyLight: createKeyLight(source.keyLight),

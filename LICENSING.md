@@ -25,6 +25,14 @@ network-source requirement applying to the combined program.
 Contributions submitted on or after 2026-08-21 are accepted under
 `AGPL-3.0-or-later` unless a file clearly says otherwise.
 
+## Contributor License Agreement
+
+Pull requests opened after the CLA was introduced need a signed
+[Contributor License Agreement](CLA.md). The CLA bot asks on your first pull
+request; you sign by commenting once. You keep the copyright in your work. The
+CLA lets the maintainer offer CozyClay under additional license terms; the
+public source stays available under an open source license.
+
 ## Third-party material
 
 The AGPL does not replace the licenses of dependencies, fonts, models, model

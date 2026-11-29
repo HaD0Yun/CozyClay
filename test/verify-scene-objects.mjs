@@ -386,38 +386,33 @@ expect(
 	dropToSurfacePatch(cubeAt("clear", 2.5, 0, 1), [plank]).y === 0,
 );
 
-/* ----------------------------------------------------------- cutouts --- */
+/* ------------------------------------------------------------- cutouts --- */
+// A cutout is a picture standing in the set as a thin card: its width follows
+// the picture's aspect and its height, and it is only ever made from an asset.
 
 const sofa = createCutoutObject({ assetId: "asset-sofa", aspect: 2, height: 0.9, name: "Sofa" });
 expect(
-	"a cutout is sized by its measured height and its picture's aspect",
+	"a cutout card is as wide as its picture at the given height, and paper thin",
 	sofa.height === 0.9 && sofa.footprint.width === 1.8 && sofa.footprint.depth === CUTOUT_THICKNESS,
 	JSON.stringify(sofa),
 );
-expect("a cutout keeps the asset id its picture lives under", sofa.assetId === "asset-sofa" && sofa.renderer === CUTOUT_KIND);
+expect("a cutout keeps its picture and renders as a cutout", sofa.assetId === "asset-sofa" && sofa.renderer === CUTOUT_KIND);
 expect(
 	"a cutout without a picture is refused",
 	createCutoutObject({ assetId: "" }) === null && createCutoutObject({}) === null && createCutoutObject() === null,
 );
-expect("cutouts are not creatable from the catalogue", createSceneObject(CUTOUT_KIND, []) === null);
-expect(
-	"the catalogue menu does not offer cutouts",
-	!OBJECT_LIBRARY.some((entry) => entry.kind === CUTOUT_KIND),
-);
-expect(
-	"cutout names and ids stay unique against the scene",
-	createCutoutObject({ assetId: "asset-2", name: "Sofa" }, [sofa]).name === "Sofa 2" &&
-		createCutoutObject({ assetId: "asset-2", name: "Sofa" }, [sofa]).id === "cutout-2",
-);
-
+expect("a cutout cannot be made from the catalogue", createSceneObject(CUTOUT_KIND, []) === null);
+expect("the Add-object catalogue offers no cutout", !OBJECT_LIBRARY.some((entry) => entry.kind === CUTOUT_KIND));
+const secondSofa = createCutoutObject({ assetId: "asset-2", name: "Sofa" }, [sofa]);
+expect("cutout names and ids stay unique", secondSofa.name === "Sofa 2" && secondSofa.id === "cutout-2", JSON.stringify(secondSofa));
 const resized = updateSceneObject([sofa], sofa.id, { height: 1.8 })[0];
 expect(
-	"editing a cutout's height rederives its footprint",
+	"a cutout height change rederives its footprint",
 	resized.height === 1.8 && resized.footprint.width === 3.6,
 	JSON.stringify(resized),
 );
 expect(
-	"a cutout's footprint cannot be patched directly",
+	"a cutout footprint cannot be patched directly",
 	updateSceneObject([sofa], sofa.id, { footprint: { width: 99, depth: 99 } })[0] === sofa,
 );
 expect(
@@ -428,19 +423,14 @@ expect(
 expect(
 	"a nonsense height or aspect leaves the card alone",
 	updateSceneObject([sofa], sofa.id, { height: "tall" })[0] === sofa &&
-		updateSceneObject([sofa], sofa.id, { aspect: Number.NaN })[0] === sofa,
+		updateSceneObject([sofa], sofa.id, { aspect: NaN })[0] === sofa,
 );
+expect("a library object ignores the cutout channels", updateSceneObject([cube], cube.id, { height: 3, aspect: 2 })[0] === cube);
 expect(
-	"a library object ignores the cutout channels",
-	updateSceneObject([cube], cube.id, { height: 3, aspect: 2 })[0] === cube,
-);
-
-expect(
-	"a fresh cutout is its own original, with no selection on it",
+	"a fresh cutout is its own original with no matte",
 	sofa.sourceAssetId === sofa.assetId && sofa.matteAssetId === "" && sofa.matteScale === 1,
 	JSON.stringify(sofa),
 );
-
 const cut = updateSceneObject([sofa], sofa.id, {
 	assetId: "asset-sofa-cut",
 	sourceAssetId: "asset-sofa",
@@ -450,74 +440,69 @@ const cut = updateSceneObject([sofa], sofa.id, {
 	height: 0.45,
 })[0];
 expect(
-	"a cut card keeps the picture it renders, the photograph it came from and the selection",
+	"a cut keeps the rendered picture, the original and the mask",
 	cut.assetId === "asset-sofa-cut" && cut.sourceAssetId === "asset-sofa" && cut.matteAssetId === "asset-sofa-matte" && cut.matteScale === 0.5,
 	JSON.stringify(cut),
 );
 expect(
-	"a stored cut card round-trips with all three",
-	(() => {
-		const back = loadScene(serializeScene([cut]));
-		return JSON.stringify(back.objects) === JSON.stringify([cut]);
-	})(),
+	"a cut card survives a storage round trip",
+	JSON.stringify(loadScene(serializeScene([cut])).objects) === JSON.stringify([cut]),
+);
+const preCutRecord = { ...sofa };
+delete preCutRecord.sourceAssetId;
+delete preCutRecord.matteAssetId;
+delete preCutRecord.matteScale;
+const preCut = normalizeSceneObject(preCutRecord);
+expect(
+	"a record from before the cut editor reads as its own original",
+	preCut.sourceAssetId === preCut.assetId && preCut.matteAssetId === "" && preCut.matteScale === 1,
+	JSON.stringify(preCut),
 );
 expect(
-	"a record from before the cut editor still loads, as its own original",
-	(() => {
-		const { sourceAssetId, matteAssetId, matteScale, ...old } = sofa;
-		const back = normalizeSceneObject(old);
-		return back.sourceAssetId === back.assetId && back.matteAssetId === "" && back.matteScale === 1;
-	})(),
+	"a nonsense trim factor is clamped",
+	normalizeSceneObject({ ...cut, matteScale: 9 }).matteScale === 1 &&
+		normalizeSceneObject({ ...cut, matteScale: "half" }).matteScale === 1,
 );
-expect(
-	"a nonsense trim factor is clamped, not trusted",
-	normalizeSceneObject({ ...cut, matteScale: 9 }).matteScale === 1 && normalizeSceneObject({ ...cut, matteScale: "half" }).matteScale === 1,
-);
-
 const repointed = updateSceneObject([sofa], sofa.id, { assetId: "asset-sofa-cut", aspect: 1.4, height: 0.9 })[0];
 expect(
-	"a card can be pointed at a new picture, resizing with it",
+	"a card can be repointed at a new picture with its aspect",
 	repointed.assetId === "asset-sofa-cut" && repointed.aspect === 1.4 && Math.abs(repointed.footprint.width - 1.26) < 1e-9,
 	JSON.stringify(repointed),
 );
 expect(
-	"an empty or unchanged asset id writes nothing",
-	updateSceneObject([sofa], sofa.id, { assetId: "" })[0] === sofa && updateSceneObject([sofa], sofa.id, { assetId: sofa.assetId })[0] === sofa,
+	"an empty or unchanged picture id writes nothing",
+	updateSceneObject([sofa], sofa.id, { assetId: "" })[0] === sofa &&
+		updateSceneObject([sofa], sofa.id, { assetId: sofa.assetId })[0] === sofa,
 );
-
-// The renderer's half of the same argument: the card is alpha-CUT so it keeps
-// writing depth, but the cut is resolved by MSAA coverage rather than by a
-// per-pixel yes/no, or the silhouette staircases and the matte's soft edge is
-// thrown away at the threshold.
-const cutoutSource = propsSource.slice(propsSource.indexOf("function Cutout"), propsSource.indexOf("const PRIMITIVE_KINDS"));
+// The card is alpha-cut, so it still writes depth; its edge is smoothed by MSAA
+// coverage rather than a hard per-pixel threshold, and it is never blended.
+const cutoutRenderer = propsSource.slice(propsSource.indexOf("function Cutout"), propsSource.indexOf("const PRIMITIVE_KINDS"));
+const cutoutMaterial = cutoutRenderer.slice(cutoutRenderer.indexOf("<meshStandardMaterial"), cutoutRenderer.indexOf("</mesh>"));
 expect(
-	"a cutout resolves its edge with coverage, not with a hard threshold",
-	/alphaToCoverage=\{!!texture\}/.test(cutoutSource) && /alphaTest=\{texture \? 0\.15 : 0\}/.test(cutoutSource),
-	cutoutSource.slice(cutoutSource.indexOf("<meshStandardMaterial"), cutoutSource.indexOf("</mesh>")),
+	"the cutout card is alpha-cut with a coverage-smoothed edge",
+	/alphaToCoverage=\{!!texture\}/.test(cutoutRenderer) && /alphaTest=\{texture \? 0\.15 : 0\}/.test(cutoutRenderer),
+	cutoutMaterial,
 );
-expect("and still writes depth — no transparent blending on a card", !/transparent/.test(cutoutSource));
-
+expect("the cutout card is not a transparent blend", !cutoutRenderer.includes("transparent"), cutoutMaterial);
 const cutoutTrip = loadScene(serializeScene([sofa]));
 expect(
-	"a cutout round-trips through storage",
+	"a cutout survives a storage round trip",
 	cutoutTrip.status === "valid" && JSON.stringify(cutoutTrip.objects) === JSON.stringify([sofa]),
 	JSON.stringify(cutoutTrip),
 );
+const rebuilt = normalizeSceneObject({ ...sofa, footprint: { width: 99, depth: 99 } });
 expect(
-	"a stored cutout footprint is rebuilt from height and aspect, never trusted",
-	(() => {
-		const stale = { ...sofa, footprint: { width: 99, depth: 99 } };
-		const repaired = normalizeSceneObject(stale);
-		return repaired.footprint.width === 1.8 && repaired.footprint.depth === CUTOUT_THICKNESS;
-	})(),
+	"a stale stored footprint is rebuilt from the picture",
+	rebuilt.footprint.width === 1.8 && rebuilt.footprint.depth === CUTOUT_THICKNESS,
+	JSON.stringify(rebuilt),
 );
+const sofaWithoutAssetId = { ...sofa };
+delete sofaWithoutAssetId.assetId;
+const pictureless = loadScene(JSON.stringify({ version: 1, objects: [sofaWithoutAssetId] }));
 expect(
-	"a cutout record with no asset id is dropped like an unknown renderer",
-	(() => {
-		const { assetId, ...orphan } = sofa;
-		const result = loadScene(JSON.stringify({ version: 1, objects: [orphan] }));
-		return result.objects.length === 0 && result.dropped === 1;
-	})(),
+	"a stored cutout without a picture is dropped",
+	pictureless.objects.length === 0 && pictureless.dropped === 1,
+	JSON.stringify(pictureless),
 );
 expect(
 	"a cutout stored at an extreme height keeps that height",
@@ -530,10 +515,7 @@ expect(
 		);
 	})(),
 );
-expect(
-	"a card stands on a box like any other object",
-	dropToSurfacePatch({ ...sofa, y: 1.5 }, [box]).y === 1,
-);
+expect("a card stands on a box like any other object", dropToSurfacePatch({ ...sofa, y: 1.5 }, [box]).y === 1);
 
 /* ------------------------------------------------------ cutout stretch --- */
 // A card's width is a measurement, not a scale multiplier: the inspector field
@@ -657,32 +639,34 @@ expect(
 	JSON.stringify(plainDup),
 );
 
-/* ------------------------------------------------------------ meshes --- */
-// A mesh prop is the 3D cousin of a cutout: imported, not in the Add-object
-// catalogue, sized per instance from the fitted GLB box, clay optional.
+/* --- meshes: imported 3D props ------------------------------------------ */
+// A mesh arrives only by import, so the catalogue never offers one. Each
+// instance carries its own fitted size, and it shows the materials from its
+// file unless the clay look is switched on for it.
 
 expect(
-	"a mesh without a picture (asset id) is refused",
+	"a mesh needs a model: an empty asset id, empty options and no arguments all give null",
 	createMeshObject({ assetId: "" }) === null && createMeshObject({}) === null && createMeshObject() === null,
 );
-expect("meshes are not creatable from the catalogue", createSceneObject("mesh", []) === null && createSceneObject(MESH_KIND, []) === null);
 expect(
-	"auto-color tints file-material meshes the same way it tints a cube",
-	!/MESH_KIND && !object\.clay/.test(readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8")),
+	"the catalogue cannot create a mesh",
+	createSceneObject("mesh", []) === null && createSceneObject(MESH_KIND, []) === null,
+);
+const meshAppSource = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+expect(
+	"auto-color does not skip a mesh that keeps its file materials",
+	!/MESH_KIND && !object\.clay/.test(meshAppSource),
 );
 expect(
-	"the catalogue menu does not offer meshes",
+	"no catalogue entry is a mesh, and the mesh kind is \"mesh\"",
 	!OBJECT_LIBRARY.some((entry) => entry.kind === MESH_KIND) && MESH_KIND === "mesh",
+	JSON.stringify(OBJECT_LIBRARY.map((entry) => entry.kind)),
 );
 
-const cooker = createMeshObject({
-	assetId: "mesh-asset-cooker",
-	height: 1,
-	footprint: { width: 1, depth: 0.5 },
-	name: "Cooker",
-});
+const cookerOptions = { assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 0.5 }, name: "Cooker" };
+const cooker = createMeshObject(cookerOptions, []);
 expect(
-	"a mesh keeps the fitted height and footprint it was given",
+	"a fresh mesh keeps its model, its fitted box, stands on the deck and keeps its file materials",
 	cooker !== null &&
 		cooker.renderer === MESH_KIND &&
 		cooker.assetId === "mesh-asset-cooker" &&
@@ -693,25 +677,21 @@ expect(
 		cooker.clay === false,
 	JSON.stringify(cooker),
 );
-expect("a mesh footprint is its own copy", cooker.footprint !== undefined && cooker.footprint.width === 1);
-
-const cooker2 = createMeshObject({
-	assetId: "mesh-asset-cooker",
-	height: 1,
-	footprint: { width: 1, depth: 0.5 },
-	name: "Cooker",
-}, [cooker]);
 expect(
-	"repeat mesh creation gets a unique id and a numbered name",
-	cooker.id === "mesh" && cooker2.id === "mesh-2" && cooker2.name === "Cooker 2",
-	JSON.stringify({ first: cooker.id, second: cooker2?.id, name: cooker2?.name }),
+	"a fresh mesh has a footprint of the width it was given",
+	Boolean(cooker?.footprint) && cooker.footprint.width === 1,
+	JSON.stringify(cooker?.footprint),
 );
+const secondCooker = createMeshObject(cookerOptions, [cooker]);
 expect(
-	"an explicit clay flag sticks on create",
-	createMeshObject({ assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 1 }, clay: true }).clay === true,
+	"a second mesh gets a fresh id and a numbered name",
+	cooker.id === "mesh" && secondCooker?.id === "mesh-2" && secondCooker?.name === "Cooker 2",
+	JSON.stringify({ first: cooker.id, id: secondCooker?.id, name: secondCooker?.name }),
 );
+const clayCooker = createMeshObject({ assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 1 }, clay: true }, []);
+expect("a mesh created with clay on wears clay", clayCooker?.clay === true, JSON.stringify(clayCooker));
 
-const revivedMesh = normalizeSceneObject({
+const storedCooker = normalizeSceneObject({
 	id: "mesh",
 	renderer: "mesh",
 	assetId: "mesh-asset-cooker",
@@ -720,76 +700,75 @@ const revivedMesh = normalizeSceneObject({
 	name: "Cooker",
 });
 expect(
-	"a stored mesh keeps per-instance footprint and height, and missing clay reads as false",
-	revivedMesh !== null &&
-		revivedMesh.assetId === "mesh-asset-cooker" &&
-		revivedMesh.height === 3 &&
-		revivedMesh.footprint.width === 2 &&
-		revivedMesh.footprint.depth === 0.5 &&
-		revivedMesh.clay === false,
-	JSON.stringify(revivedMesh),
+	"a stored mesh reads back with its model, height, box and file materials",
+	storedCooker?.assetId === "mesh-asset-cooker" &&
+		storedCooker.height === 3 &&
+		storedCooker.footprint.width === 2 &&
+		storedCooker.footprint.depth === 0.5 &&
+		storedCooker.clay === false,
+	JSON.stringify(storedCooker),
 );
+const modelless = normalizeSceneObject({ renderer: "mesh", height: 1, footprint: { width: 1, depth: 1 } });
+expect("a stored mesh without a model reads back as nothing", modelless === null, JSON.stringify(modelless));
+const storedTruck = normalizeSceneObject({ id: "truck", renderer: "mesh", assetId: "mesh-asset-truck", height: 12, footprint: { width: 3, depth: 8 } });
 expect(
-	"a mesh record with no asset id is dropped like an unknown renderer",
-	normalizeSceneObject({ id: "mesh", renderer: "mesh", height: 1, footprint: { width: 1, depth: 1 } }) === null,
+	"a tall stored mesh keeps its height: the fit happens only on import",
+	storedTruck?.height === 12,
+	JSON.stringify(storedTruck),
 );
-expect(
-	"a deliberately 12 m mesh is not refitted on load — the 0.05–10 m heuristic is import-only",
-	normalizeSceneObject({
-		id: "truck",
-		renderer: "mesh",
-		assetId: "mesh-asset-truck",
-		height: 12,
-		footprint: { width: 3, depth: 8 },
-	})?.height === 12,
-);
-expect("a ghost renderer is still dropped", normalizeSceneObject({ id: "ghost", renderer: "ghost" }) === null);
+const ghost = normalizeSceneObject({ id: "ghost", renderer: "ghost" });
+expect("an unknown renderer reads back as nothing", ghost === null, JSON.stringify(ghost));
 
-const grownMesh = updateSceneObject([cooker], cooker.id, { height: 2 })[0];
+const tallerCooker = updateSceneObject([cooker], cooker.id, { height: 2 })[0];
 expect(
-	"raising a mesh's height scales its footprint uniformly so the import box's ratio survives",
-	grownMesh.height === 2 && grownMesh.footprint.width === 2 && grownMesh.footprint.depth === 1,
-	JSON.stringify(grownMesh),
+	"growing a mesh scales its box with it",
+	tallerCooker.height === 2 && tallerCooker.footprint.width === 2 && tallerCooker.footprint.depth === 1,
+	JSON.stringify({ height: tallerCooker.height, footprint: tallerCooker.footprint }),
 );
-const shrunkMesh = updateSceneObject([cooker], cooker.id, { height: 0.5 })[0];
+const shorterCooker = updateSceneObject([cooker], cooker.id, { height: 0.5 })[0];
 expect(
-	"lowering a mesh's height scales its footprint uniformly",
-	shrunkMesh.height === 0.5 && Math.abs(shrunkMesh.footprint.width - 0.5) < 1e-9 && Math.abs(shrunkMesh.footprint.depth - 0.25) < 1e-9,
-	JSON.stringify(shrunkMesh.footprint),
+	"shrinking a mesh scales its box with it",
+	Math.abs(shorterCooker.height - 0.5) < 1e-9 &&
+		Math.abs(shorterCooker.footprint.width - 0.5) < 1e-9 &&
+		Math.abs(shorterCooker.footprint.depth - 0.25) < 1e-9,
+	JSON.stringify({ height: shorterCooker.height, footprint: shorterCooker.footprint }),
 );
-const clayed = updateSceneObject([grownMesh], cooker.id, { clay: true })[0];
-expect("clay true sticks on a mesh", clayed.clay === true);
-expect("clay false is writable too", updateSceneObject([clayed], cooker.id, { clay: false })[0].clay === false);
+const clayedCooker = updateSceneObject([tallerCooker], tallerCooker.id, { clay: true })[0];
+expect("clay can be switched on for a mesh", clayedCooker.clay === true, JSON.stringify(clayedCooker));
+const unclayedCooker = updateSceneObject([clayedCooker], clayedCooker.id, { clay: false })[0];
+expect("clay can be switched off again", unclayedCooker.clay === false, JSON.stringify(unclayedCooker));
 
-const meshDup = createMeshObject(duplicateMeshOptions(clayed), [clayed]);
+const cookerCopy = createMeshObject(duplicateMeshOptions(clayedCooker), [clayedCooker]);
 expect(
-	"duplicating a mesh copies assetId, clay, height and footprint onto a new record",
-	meshDup !== null &&
-		meshDup.id !== clayed.id &&
-		meshDup.assetId === clayed.assetId &&
-		meshDup.clay === clayed.clay &&
-		meshDup.height === clayed.height &&
-		meshDup.footprint.width === clayed.footprint.width &&
-		meshDup.footprint.depth === clayed.footprint.depth,
-	JSON.stringify(meshDup),
+	"a mesh duplicate is a new record with the same model, clay flag and size",
+	cookerCopy !== null &&
+		cookerCopy.id !== clayedCooker.id &&
+		cookerCopy.assetId === clayedCooker.assetId &&
+		cookerCopy.clay === clayedCooker.clay &&
+		cookerCopy.height === clayedCooker.height &&
+		cookerCopy.footprint.width === clayedCooker.footprint.width &&
+		cookerCopy.footprint.depth === clayedCooker.footprint.depth,
+	JSON.stringify({ copy: cookerCopy, original: clayedCooker }),
 );
 
-const meshParent = createSceneObject("cube", []);
-const meshChild = createMeshObject({ assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 1 } }, [meshParent]);
-const meshedGroup = setSceneObjectParent([meshParent, meshChild], meshChild.id, meshParent.id);
+const meshHolder = createSceneObject("cube", []);
+const heldMesh = createMeshObject({ assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 1 } }, [meshHolder]);
+const meshGroup = setSceneObjectParent([meshHolder, heldMesh], heldMesh.id, meshHolder.id);
+const groupedMesh = meshGroup.find((object) => object.id === heldMesh.id);
+expect("a mesh can be grouped under another object", groupedMesh.parent === meshHolder.id, JSON.stringify(groupedMesh));
+const handMesh = setSceneObjectAttach(meshGroup, heldMesh.id, { characterId: "characterA", bone: "rightHand" })
+	.find((object) => object.id === heldMesh.id);
 expect(
-	"a mesh can parent under a cube like any other prop",
-	meshedGroup.find((object) => object.id === meshChild.id).parent === meshParent.id,
+	"attaching a grouped mesh to a hand leaves its group",
+	handMesh.attach?.bone === "rightHand" && handMesh.parent === null,
+	JSON.stringify(handMesh),
 );
-const meshedAttach = setSceneObjectAttach(meshedGroup, meshChild.id, { characterId: "characterA", bone: "rightHand" });
+const travellingCooker = updateSceneObject([cooker], cooker.id, { path: { points: [{ x: 0, z: 0 }, { x: 1, z: 1 }] } })[0];
 expect(
-	"a mesh can attach to a character bone, which drops the group parent",
-	meshedAttach.find((object) => object.id === meshChild.id).attach.bone === "rightHand" &&
-		meshedAttach.find((object) => object.id === meshChild.id).parent === null,
-	JSON.stringify(meshedAttach.find((object) => object.id === meshChild.id)),
+	"a mesh can travel along a path",
+	Array.isArray(travellingCooker.path?.points) && travellingCooker.path.points.length >= 2,
+	JSON.stringify(travellingCooker.path),
 );
-const meshedPath = updateSceneObject([cooker], cooker.id, { path: { points: [{ x: 0, z: 0 }, { x: 1, z: 1 }] } })[0];
-expect("a mesh can wear a travel path like a cube", Array.isArray(meshedPath.path?.points) && meshedPath.path.points.length >= 2);
 
 /* --- the delete-undo toast is an offer, not a permanent banner ------------- */
 // It sat on screen forever because nothing ever cleared it: only pressing Undo
@@ -1110,69 +1089,73 @@ expect(
 	JSON.stringify(rememberObjectColor(["nope", "#ABCDEF", 7, "#ff3366"], "#010203")),
 );
 
+/* -------------------------------------------------------- hidden flag --- */
+// Hiding a prop keeps it in the scene; only drawing, drops and exports skip it.
 const visibleCube = createSceneObject("cube");
-expect("a catalogue object starts visible", visibleCube.hidden === false);
-expect("a cutout starts visible", createCutoutObject({ assetId: "pic", aspect: 1, height: 1 }).hidden === false);
-expect(
-	"a mesh starts visible",
-	createMeshObject({ assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 1 } }).hidden === false,
-);
+expect("a new object starts visible", visibleCube.hidden === false);
+expect("a new cutout starts visible", createCutoutObject({ assetId: "pic", aspect: 1, height: 1 }).hidden === false);
+expect("a new mesh starts visible", createMeshObject({ assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 1 } }).hidden === false);
 const hiddenCube = updateSceneObject([visibleCube], visibleCube.id, { hidden: true })[0];
-expect("updateSceneObject hides on a boolean true", hiddenCube.hidden === true);
+expect("updateSceneObject hides on true", hiddenCube.hidden === true);
 const shownAgain = updateSceneObject([hiddenCube], hiddenCube.id, { hidden: false });
 expect("updateSceneObject shows again on false", shownAgain[0].hidden === false);
 const ignored = updateSceneObject([visibleCube], visibleCube.id, { hidden: "yes" });
 expect("a non-boolean hidden is ignored", ignored[0] === visibleCube);
-const normalizedHidden = normalizeSceneObject({ ...visibleCube, hidden: true });
-expect("normalize keeps a true hidden flag", normalizedHidden.hidden === true);
-const normalizedMissing = normalizeSceneObject({ id: "cube", renderer: "cube", name: "Cube" });
-expect("normalize defaults a missing hidden flag to false", normalizedMissing.hidden === false);
-const normalizedCutout = normalizeSceneObject({ ...createCutoutObject({ assetId: "pic", aspect: 1, height: 1 }), hidden: true });
-expect("normalize keeps hidden on a cutout", normalizedCutout.hidden === true);
-const normalizedMesh = normalizeSceneObject({ ...createMeshObject({ assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 1 } }), hidden: true });
-expect("normalize keeps hidden on a mesh", normalizedMesh.hidden === true);
-const duplicate = { ...hiddenCube, id: "cube-2", name: "Cube 2", x: hiddenCube.x + 0.5 };
-expect("duplicating a hidden object keeps the flag", duplicate.hidden === true);
+expect("a stored hidden flag survives normalising", normalizeSceneObject({ ...visibleCube, hidden: true }).hidden === true);
+expect("a record without the flag reads as visible", normalizeSceneObject({ id: "cube", renderer: "cube", name: "Cube" }).hidden === false);
+expect(
+	"a hidden cutout stays hidden after normalising",
+	normalizeSceneObject({ ...createCutoutObject({ assetId: "pic", aspect: 1, height: 1 }), hidden: true }).hidden === true,
+);
+expect(
+	"a hidden mesh stays hidden after normalising",
+	normalizeSceneObject({ ...createMeshObject({ assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 1 } }), hidden: true }).hidden === true,
+);
+const hiddenCopy = { ...hiddenCube, id: "cube-copy", name: "Cube copy", x: hiddenCube.x + 0.5 };
+expect("a copy of a hidden object stays hidden", hiddenCopy.hidden === true);
 
-const parent = { id: "parent", hidden: true, parent: null };
-const child = { id: "child", hidden: false, parent: "parent" };
-const grandchild = { id: "grand", hidden: false, parent: "child" };
-expect("own hidden is effectively hidden", isEffectivelyHidden(parent, [parent, child]) === true);
-expect("a child of a hidden parent is effectively hidden", isEffectivelyHidden(child, [parent, child]) === true);
-expect("a grandchild follows the hidden parent", isEffectivelyHidden(grandchild, [parent, child, grandchild]) === true);
-const shownParent = { ...parent, hidden: false };
-const stillHiddenChild = { ...child, hidden: true };
+const hiddenParent = { id: "parent", hidden: true, parent: null };
+const visibleChild = { id: "child", hidden: false, parent: "parent" };
+const visibleGrandchild = { id: "grand", hidden: false, parent: "child" };
+expect("a hidden object is effectively hidden", isEffectivelyHidden(hiddenParent, [hiddenParent, visibleChild]) === true);
+expect("a child of a hidden parent is effectively hidden", isEffectivelyHidden(visibleChild, [hiddenParent, visibleChild]) === true);
 expect(
-	"a child that is itself hidden stays hidden after the parent is shown",
-	isEffectivelyHidden(stillHiddenChild, [shownParent, stillHiddenChild]) === true,
+	"a grandchild of a hidden parent is effectively hidden",
+	isEffectivelyHidden(visibleGrandchild, [hiddenParent, visibleChild, visibleGrandchild]) === true,
 );
+const shownParent = { ...hiddenParent, hidden: false };
+const hiddenOwnChild = { ...visibleChild, hidden: true };
+expect("a hidden child of a shown parent is hidden", isEffectivelyHidden(hiddenOwnChild, [shownParent, hiddenOwnChild]) === true);
+
 const hat = { id: "hat", hidden: false, attach: { characterId: "cast-2" } };
-expect("a prop on a hidden character is effectively hidden", isEffectivelyHidden(hat, [hat], [{ id: "cast-2", hidden: true }]) === true);
-expect("a prop on a visible character stays visible", isEffectivelyHidden(hat, [hat], [{ id: "cast-2", hidden: false }]) === false);
+expect("a prop held by a hidden character is hidden", isEffectivelyHidden(hat, [hat], [{ id: "cast-2", hidden: true }]) === true);
+expect("a prop held by a shown character is shown", isEffectivelyHidden(hat, [hat], [{ id: "cast-2", hidden: false }]) === false);
 const cargo = { id: "cargo", hidden: false, parent: "hat" };
-const hiddenCast = [{ id: "cast-2", hidden: true }];
 expect(
-	"a child of a prop on a hidden character is effectively hidden",
-	isEffectivelyHidden(cargo, [hat, cargo], hiddenCast) === true,
+	"a child of a prop held by a hidden character is hidden",
+	isEffectivelyHidden(cargo, [hat, cargo], [{ id: "cast-2", hidden: true }]) === true,
 );
 expect(
-	"a stale display copy still follows the stored hidden flag",
+	"a stale display copy follows the stored flag",
 	isEffectivelyHidden({ id: "hat", hidden: false }, [{ ...hat, hidden: true }], []) === true,
 );
-const loopA = { id: "a", hidden: false, parent: "b" };
-const loopB = { id: "b", hidden: false, parent: "a" };
-const beforeLoop = JSON.stringify([loopA, loopB]);
-expect("a parent cycle ends instead of hanging", isEffectivelyHidden(loopA, [loopA, loopB]) === false);
-expect("the visibility walk does not mutate records", JSON.stringify([loopA, loopB]) === beforeLoop);
+const cycleA = { id: "a", hidden: false, parent: "b" };
+const cycleB = { id: "b", hidden: false, parent: "a" };
+const cycleBefore = JSON.stringify([cycleA, cycleB]);
+expect(
+	"a parent cycle ends without hanging and without mutating the records",
+	isEffectivelyHidden(cycleA, [cycleA, cycleB]) === false && JSON.stringify([cycleA, cycleB]) === cycleBefore,
+);
 
 const hiddenTable = updateSceneObject([createSceneObject("cube")], "cube", { hidden: true })[0];
-const falling = { ...createSceneObject("sphere", [hiddenTable]), y: 2 };
-const landed = dropToSurfacePatch(falling, [hiddenTable]);
-expect("a drop does not land on a hidden table", landed && landed.y === 0, JSON.stringify(landed));
-const hiddenChild = { ...createSceneObject("cube", [hiddenTable]), id: "child", parent: hiddenTable.id, y: 1 };
-const fallingOnChild = { ...createSceneObject("sphere", [hiddenTable, hiddenChild]), id: "ball", y: 3 };
-const landedOnChild = dropToSurfacePatch(fallingOnChild, [hiddenTable, hiddenChild]);
-expect("a drop does not land on a child of a hidden parent", landedOnChild && landedOnChild.y === 0, JSON.stringify(landedOnChild));
+// createSceneObject stands a new object on the floor, so the height is set after.
+const droppedSphere = { ...createSceneObject("sphere", [hiddenTable]), y: 2 };
+const sphereDrop = dropToSurfacePatch(droppedSphere, [hiddenTable]);
+expect("a drop ignores a hidden support", sphereDrop?.y === 0, JSON.stringify(sphereDrop));
+const hiddenTableChild = { ...createSceneObject("cube", [hiddenTable]), id: "child", parent: hiddenTable.id, y: 1 };
+const ball = { ...createSceneObject("sphere", [hiddenTable, hiddenTableChild]), id: "ball", y: 3 };
+const ballDrop = dropToSurfacePatch(ball, [hiddenTable, hiddenTableChild]);
+expect("a drop ignores a child of a hidden parent", ballDrop?.y === 0, JSON.stringify(ballDrop));
 
 /* ------------------------------- retired kinds in an old project ---- */
 // An old project can still carry a car, a chair or a small plane. Each opens

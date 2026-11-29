@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { ensureMcpRuntime } from "../mcp-runtime.mjs";
 import { LiveCliError } from "./client.mjs";
 
@@ -62,21 +62,30 @@ export function operationArguments(flags, verb, UsageError) {
 	throw new UsageError(`${verb} expects one operation object, an array of them, or { "ops": [ … ] }`);
 }
 
+const PKG_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+/** The project serializer, from this checkout or, in an installed package that
+ * has no `three`, from the staged MCP runtime. Resolved at call time. */
+async function loadProjectSerializer() {
+	const url = existsSync(join(PKG_ROOT, ".git"))
+		? pathToFileURL(join(PKG_ROOT, "mcp", "project-camera.mjs"))
+		: pathToFileURL(join(await ensureMcpRuntime(), "mcp", "project-camera.mjs"));
+	return (await import(url.href)).serializeSavedProject;
+}
+
+/** Save the selected editor's open project to a `.cclayproject` file. */
 export async function saveToFile(command, out, force) {
-	if (!out.endsWith(".cclayproject")) throw new LiveCliError("USAGE", "--out must end in .cclayproject");
-	const value = await command("describe", {});
-	if (!Array.isArray(value?.document?.scenes) || !value.document.scenes.length) throw new LiveCliError("EDITOR_ERROR", "Live editor returned no scene document to save.");
-	// A source checkout (a .git at the package root, as bin/cozyclay.mjs decides) imports mcp/ directly. An installed
-	// package ships mcp/ too, but its src/ imports three, which installs do not carry, so it loads the staged MCP runtime.
-	const module = existsSync(new URL("../../.git", import.meta.url))
-		? await import("../../mcp/project-camera.mjs")
-		: await import(pathToFileURL(join(await ensureMcpRuntime(), "mcp", "project-camera.mjs")).href);
-	const serialized = module.serializeSavedProject({ ...value, name: value.name ?? value.sceneName });
+	if (!String(out).endsWith(".cclayproject")) throw new LiveCliError("USAGE", "--out must end in .cclayproject");
+	const described = await command("describe", {});
+	const scenes = described?.document?.scenes;
+	if (!Array.isArray(scenes) || scenes.length === 0) throw new LiveCliError("EDITOR_ERROR", "the live editor returned no scene document to save");
+	const serializeSavedProject = await loadProjectSerializer();
+	const text = serializeSavedProject({ ...described, name: described.name ?? described.sceneName });
 	try {
-		writeFileSync(out, serialized, { encoding: "utf8", flag: force ? "w" : "wx" });
+		writeFileSync(out, text, { encoding: "utf8", flag: force ? "w" : "wx" });
 	} catch (error) {
-		if (error.code === "EEXIST") throw new LiveCliError("FILE_EXISTS", "The output file already exists; use --force to overwrite it.");
+		if (error?.code === "EEXIST") throw new LiveCliError("FILE_EXISTS", `${out} exists; --force overwrites it`);
 		throw error;
 	}
-	return { ok: true, path: out, bytes: Buffer.byteLength(serialized) };
+	return { ok: true, path: out, bytes: Buffer.byteLength(text, "utf8") };
 }

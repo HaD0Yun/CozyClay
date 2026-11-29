@@ -59,9 +59,9 @@ function ObjectPreview({ kind }) {
 	);
 }
 
-/** Generic isometric cube: a GLB has no cheap thumbnail, and inventing one
- * would mean running GLTFLoader on the shelf. The catalogue cube already
- * reads as "a 3D thing", so the shelf reuses that silhouette. */
+/** A 3D model has no cheap thumbnail, and loading the file to render one is
+ * too costly for the shelf, so every model shows the same isometric cube: like
+ * the catalogue glyphs, it reads as "a 3D thing". */
 function MeshPreview() {
 	const fill = "#b8bec3";
 	const common = { fill, stroke: "#d7dde0", strokeWidth: 1.2, strokeLinejoin: "round" };
@@ -95,9 +95,8 @@ function loadThumb(id) {
 			if (!record) return undefined;
 			// An HDR environment file (hdr- id) is no picture either: it gets the same generic card.
 			if (!isImageAssetId(record.id) || isSupportedMeshType(record.type)) {
-				// A GLB is not a picture. Decoding it as one would mark every
-				// model "unreadable" in Manage storage — show a generic cube
-				// instead, using the same card preview the catalogue already has.
+				// A model is not a picture: decoding it as one would mark every model
+				// unreadable in Manage storage. It shows the generic cube card instead.
 				return {
 					name: record.name,
 					bytesLabel: formatAssetBytes(record.bytes.byteLength),
@@ -145,10 +144,10 @@ function StorageAssetRow({ id, onDelete, deleting, usageCount = 0, graphSignatur
 	// one screen whose job is deleting broken assets can actually reach it.
 	if (thumb === undefined) return null;
 	const failed = thumb === null;
-	const mesh = Boolean(thumb?.mesh);
+	const mesh = thumb?.mesh === true;
 	const name = thumb?.name || (failed ? ko("(unreadable image)", "(읽을 수 없는 이미지)") : mesh ? ko("Untitled model", "이름 없는 모델") : ko("Untitled image", "이름 없는 이미지"));
-	const usageLabel = ko(`Used by ${usageCount} scene object${usageCount === 1 ? "" : "s"}`, `${usageCount}개 씬 오브젝트에서 사용 중`, `被 ${usageCount} 个场景物体使用`);
-	const deleteLabel = ko(`Delete ${name} from storage`, `${name}을(를) 저장소에서 삭제`, `从存储中删除 ${name}`);
+	const usageLabel = ko(`Used by ${usageCount} scene object${usageCount === 1 ? "" : "s"}`, `장면 오브젝트 ${usageCount}개에서 사용 중`, `被 ${usageCount} 个场景对象使用`);
+	const deleteLabel = ko(`Delete ${name} from storage`, `저장 공간에서 ${name} 삭제`, `从存储中删除 ${name}`);
 	const confirmationId = `asset-storage-warning-${id}`;
 	const kindLabel = thumb?.kind === "made" ? ko("Agent made", "에이전트 제작", "智能体制作") : thumb?.kind === "mesh" ? ko("Model", "모델") : thumb?.kind === "environment" ? ko("HDR environment", "HDR 환경") : thumb?.kind === "matte" ? ko("Matte", "매트") : ko("Image", "이미지");
 	return (
@@ -168,7 +167,7 @@ function StorageAssetRow({ id, onDelete, deleting, usageCount = 0, graphSignatur
 			{confirmation ? (
 				<div className="asset-storage-confirm">
 					<span id={confirmationId} role="alert">{inUse
-						? ko(`Permanently delete this image from storage? It is used by ${usageCount} scene object${usageCount === 1 ? "" : "s"} and those objects will lose it.`, `저장소에서 이 이미지를 영구 삭제할까요? ${usageCount}개 씬 오브젝트가 사용 중이며 해당 오브젝트에서 사라집니다.`, `要从存储中永久删除此图片吗？它正被 ${usageCount} 个场景物体使用，那些物体会失去它。`)
+						? ko(`Permanently delete this image from storage? It is used by ${usageCount} scene object${usageCount === 1 ? "" : "s"} and those objects will lose it.`, `이 이미지를 저장 공간에서 영구히 삭제할까요? 장면 오브젝트 ${usageCount}개가 사용 중이며 그 오브젝트들은 이미지를 잃게 됩니다.`, `要从存储中永久删除此图像吗？它被 ${usageCount} 个场景对象使用，这些对象将失去它。`)
 						: ko("Unused by every scene. Delete it?", "모든 씬에서 사용되지 않아요. 삭제할까요?")}</span>
 					<button type="button" className="asset-storage-delete" aria-label={deleteLabel} aria-describedby={confirmationId} disabled={deleting} onClick={async () => {
 						if (await onDelete(id, inUse ? usageCount : undefined, confirmation.graphSignature)) setConfirmation(null);
@@ -194,7 +193,7 @@ function StorageManager({ unusedAssetIds, usedAssetIds, usageCounts, graphSignat
 					<h3>{ko("Manage storage", "저장 공간 관리")}</h3>
 					<p>{ko("Review unused and in-use stored images. Deleted images can be restored until this page is reloaded.", "사용하지 않는 이미지와 사용 중인 저장 이미지를 확인하세요. 삭제한 이미지는 이 페이지를 새로 고치기 전까지 복원할 수 있어요.")}</p>
 				</div>
-				{trashCount > 0 && <button type="button" className="asset-storage-undo" onClick={onUndo}>{ko(`Undo last delete (${trashCount})`, `마지막 삭제 실행 취소 (${trashCount})`, `撤销上次删除（${trashCount}）`)}</button>}
+				{trashCount > 0 && <button type="button" className="asset-storage-undo" onClick={onUndo}>{ko(`Undo last delete (${trashCount})`, `마지막 삭제 되돌리기 (${trashCount})`, `撤销上次删除 (${trashCount})`)}</button>}
 			</div>
 			{loading ? (
 				<div className="asset-storage-list" aria-busy="true">
@@ -263,8 +262,8 @@ function ImageAssetTile({ id, onAssetGrab, onAssetPlace, selectedKey, onSelect, 
 			type={failed ? ko("Unreadable", "읽을 수 없음") : ko("Image", "이미지")}
 			failed={failed}
 			title={failed
-				? ko(`${label} — could not decode; delete it from Manage storage`, `${label} — 불러오지 못했어요. 저장소 관리에서 삭제할 수 있어요`, `${label} — 无法解码；请在存储管理中删除`)
-				: ko(`Drag ${label} into the scene, or double-click to place it at the origin`, `${label}을(를) 씬에 드래그하거나 더블클릭해 원점에 놓으세요`, `将 ${label} 拖入场景，或双击将其放在原点`)}
+				? ko(`${label} — could not decode; delete it from Manage storage`, `${label} — 디코딩할 수 없어요. 저장 공간 관리에서 삭제하세요`, `${label} — 无法解码；请在存储管理中删除`)
+				: ko(`Drag ${label} into the scene, or double-click to place it at the origin`, `${label}을(를) 장면으로 끌어 놓거나, 더블클릭해 원점에 놓으세요`, `将 ${label} 拖入场景，或双击放到原点`)}
 			preview={thumb
 				? <img className="content-tile-img" src={thumb.url} alt="" draggable={false} />
 				: <span className="content-tile-skeleton" aria-hidden="true" />}
@@ -291,8 +290,8 @@ function MeshAssetTile({ id, onAssetGrab, onAssetPlace, selectedKey, onSelect, q
 			type={failed ? ko("Unreadable", "읽을 수 없음") : ko("Model", "모델")}
 			failed={failed}
 			title={failed
-				? ko(`${label} — could not read; delete it from Manage storage`, `${label} — 불러오지 못했어요. 저장소 관리에서 삭제할 수 있어요`, `${label} — 无法读取；请在存储管理中删除`)
-				: ko(`Drag ${label} into the scene, or double-click to place it at the origin`, `${label}을(를) 씬에 드래그하거나 더블클릭해 원점에 놓으세요`, `将 ${label} 拖入场景，或双击将其放在原点`)}
+				? ko(`${label} — could not read; delete it from Manage storage`, `${label} — 읽을 수 없어요. 저장 공간 관리에서 삭제하세요`, `${label} — 无法读取；请在存储管理中删除`)
+				: ko(`Drag ${label} into the scene, or double-click to place it at the origin`, `${label}을(를) 장면으로 끌어 놓거나, 더블클릭해 원점에 놓으세요`, `将 ${label} 拖入场景，或双击放到原点`)}
 			preview={failed ? <span className="content-tile-skeleton" aria-hidden="true" /> : <MeshPreview />}
 			selected={selectedKey === key}
 			onSelect={onSelect}
@@ -348,7 +347,7 @@ function catalogueTile(entry, props) {
 			assetKey={key}
 			label={label}
 			type={ko("Shape", "도형")}
-			title={ko(`Drag ${entry.label} into the scene, or double-click to place it at the origin`, `${label}을(를) 씬에 드래그하거나 더블클릭해 원점에 놓으세요`, `将 ${entry.label} 拖入场景，或双击将其放在原点`)}
+			title={ko(`Drag ${entry.label} into the scene, or double-click to place it at the origin`, `${entry.label}을(를) 장면으로 끌어 놓거나, 더블클릭해 원점에 놓으세요`, `将 ${entry.label} 拖入场景，或双击放到原点`)}
 			preview={<ObjectPreview kind={entry.kind} color={entry.color} />}
 			selected={props.selectedKey === key}
 			onSelect={props.onSelect}
@@ -379,7 +378,7 @@ const FolderView = ({ folder, ...props }) => (folder === "all" ? <AllFolders fol
 					assetKey={key}
 					label={asset.label}
 					type={ko("Character", "인물")}
-					title={ko(`Drag ${asset.label} into the scene, or double-click to place it at the origin`, `${asset.label}을(를) 씬에 드래그하거나 더블클릭해 원점에 놓으세요`, `将 ${asset.label} 拖入场景，或双击将其放在原点`)}
+					title={ko(`Drag ${asset.label} into the scene, or double-click to place it at the origin`, `${asset.label}을(를) 장면으로 끌어 놓거나, 더블클릭해 원점에 놓으세요`, `将 ${asset.label} 拖入场景，或双击放到原点`)}
 					preview={<CharacterPreview model={asset.id} />}
 					selected={selectedKey === key}
 					onSelect={onSelect}
@@ -416,7 +415,7 @@ const FolderView = ({ folder, ...props }) => (folder === "all" ? <AllFolders fol
 					assetKey={key}
 					label={label}
 					type={ko("Camera", "카메라")}
-					title={ko(`${label} — double-click to open it in Camera mode`, `${label} — 더블클릭하면 카메라 모드에서 엽니다`, `${label} — 双击可在摄影机模式中打开`)}
+					title={ko(`${label} — double-click to open it in Camera mode`, `${label} — 더블클릭해 카메라 모드로 열기`, `${label} — 双击以在相机模式中打开`)}
 					preview={<CameraPreview />}
 					selected={selectedKey === key}
 					onSelect={onSelect}
@@ -436,7 +435,7 @@ const FolderView = ({ folder, ...props }) => (folder === "all" ? <AllFolders fol
 						assetKey={key}
 						label={label}
 						type={ko("Motion", "모션")}
-						title={ko(`${label} — double-click to load this take`, `${label} — 더블클릭하면 이 테이크를 불러옵니다`, `${label} — 双击加载此动作片段`)}
+						title={ko(`${label} — double-click to load this take`, `${label} — 더블클릭해 이 테이크 불러오기`, `${label} — 双击以加载此镜次`)}
 						preview={<MotionPreview />}
 						selected={selectedKey === key}
 						onSelect={onSelect}

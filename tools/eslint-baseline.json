@@ -12,7 +12,7 @@
 	"react-hooks/immutability": 79,
 	"react-hooks/preserve-manual-memoization": 19,
 	"react-hooks/purity": 5,
-	"react-hooks/refs": 102,
+	"react-hooks/refs": 100,
 	"react-hooks/set-state-in-effect": 25,
 	"react-hooks/use-memo": 1,
 	"require-yield": 2
