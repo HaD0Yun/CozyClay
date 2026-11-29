@@ -62,7 +62,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function waitFor(expression, { timeoutMs = 8000, intervalMs = 120 } = {}) {
 	const deadline = Date.now() + timeoutMs;
 	while (Date.now() < deadline) {
-		let value = false;
+		let value;
 		try { value = await evaluate(expression); } catch { value = false; }
 		if (value) return true;
 		await sleep(intervalMs);
