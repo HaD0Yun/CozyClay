@@ -422,21 +422,20 @@ export function duplicateCutoutOptions(object) {
 }
 
 /**
- * A fresh mesh for an imported model. `assetId` addresses the GLB bytes in the
- * asset store; the record never carries them. `footprint` and `height` are the
- * fitted standing size from the import. Unlike a cutout the footprint is
- * stored: the model's width / depth ratio does not depend on its height, and a
- * later height edit scales the stored rectangle uniformly.
+ * A fresh imported model. Like a cutout, the record names its model by
+ * `assetId` and never carries the file itself. `height` and `footprint` are
+ * the standing size the import already fitted; they are taken as given, and
+ * the footprint lives on the instance rather than being derived like a
+ * cutout's, because every model has its own proportions.
  */
-export function createMeshObject({ assetId, height = MESH_DEFAULT_HEIGHT, footprint, name = "", clay = false } = {}, existing = [], placement = {}) {
+export function createMeshObject(options = {}, existing = [], placement = {}) {
+	const { assetId, height, footprint, name, clay } = options;
 	if (typeof assetId !== "string" || !assetId) return null;
-	const meshHeight = Math.max(MESH_HEIGHT_MIN, Number(height));
+	const meshHeight = height === undefined ? MESH_DEFAULT_HEIGHT : Math.max(MESH_HEIGHT_MIN, Number(height));
 	if (!Number.isFinite(meshHeight)) return null;
-	const width = Number(footprint?.width);
-	const depth = Number(footprint?.depth);
-	const meshFootprint = Number.isFinite(width) && width > 0 && Number.isFinite(depth) && depth > 0
-		? { width, depth }
-		: { width: meshHeight, depth: meshHeight };
+	const hasBox = Number.isFinite(footprint?.width) && footprint.width > 0 && Number.isFinite(footprint?.depth) && footprint.depth > 0;
+	// Without a measured box the model stands on a square as wide as it is tall.
+	const meshFootprint = hasBox ? { width: footprint.width, depth: footprint.depth } : { width: meshHeight, depth: meshHeight };
 	const base = typeof name === "string" && name.trim() ? name.trim() : MESH_ENTRY.label;
 	const names = new Set(existing.map((object) => object.name));
 	let displayName = base;

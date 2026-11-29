@@ -1,69 +1,73 @@
-// How big a scene may be.
-//
-// "room" is the stage as it has always been: a 480 m floor, props up to
-// 100 times their size, a 30 m crane and a 100 m lens. "large" holds an
-// exterior at full size (a tower, a riverbank, a long drone move) in one
-// scene.
-//
-// The scale is fixed for the life of the page: tables and clamps read these
-// bounds once (studio-elements.js, object-path.js, the action schemas). So
-// switching saves the choice and reloads the page. `?world=large` or
-// `?world=room` in the URL opens one page at that scale without saving it.
-// A project saved at the large scale and opened at the room scale is clamped
-// back into the room.
+// How large a scene may be. The usual stage is a room; the large scale holds
+// an exterior at full size (a tower, a riverbank, a long drone move). The
+// scale is chosen once when this module loads, because many modules read the
+// bounds once at their own load, so changing it means reloading the page.
+// Node has no window, location or storage, and a locked-down browser can throw
+// on reading them, so every read below is guarded.
 
 const STORAGE_KEY = "cozyclay.worldScale";
 
+const bounds = ({ horizon, ...rest }) => Object.freeze({ ...rest, horizon: Object.freeze(horizon) });
+
 export const WORLD_SCALES = Object.freeze({
-	room: Object.freeze({
-		position: 240, // largest |x|, |z| and height of a character or object, m
-		scale: 100, // largest scale of an object on any axis
-		pathHeight: 60, // highest point of an object's travel path, m
-		railHeight: 30, // highest camera rail height and aim height, m
-		cameraFar: 100, // far clipping plane of the shot, editor and poser cameras, m
-		horizon: Object.freeze({ near: 55, far: 95 }), // fog distances an exported frame fades its horizon into, m
-		dollySpeed: 40, // top of a rail dolly's speed cap, m/s; a cap at the top is no cap (dolly-spring.js)
+	room: bounds({
+		// Largest |x|, |z| and height of a character or object (m).
+		position: 240,
+		// Largest per-axis scale of an object.
+		scale: 100,
+		// Highest point of an object's travel path (m).
+		pathHeight: 60,
+		// Highest camera rail and aim height (m).
+		railHeight: 30,
+		// Far clipping plane of the shot, editor and poser cameras (m).
+		cameraFar: 100,
+		// Fog of an exported frame's horizon; it must close before the far plane.
+		horizon: { near: 55, far: 95 },
+		// Top of a rail dolly's speed cap (m/s).
+		dollySpeed: 40,
 	}),
-	large: Object.freeze({
-		position: 3000, // largest |x|, |z| and height of a character or object, m
-		scale: 3000, // largest scale of an object on any axis
-		pathHeight: 3000, // highest point of an object's travel path, m
-		railHeight: 600, // highest camera rail height and aim height, m
-		cameraFar: 6000, // far clipping plane of the shot, editor and poser cameras, m
-		horizon: Object.freeze({ near: 3300, far: 5700 }), // fog distances of the exported horizon, m
-		dollySpeed: 1000, // top of a rail dolly's speed cap, m/s
+	large: bounds({
+		position: 3000,
+		scale: 3000,
+		pathHeight: 3000,
+		railHeight: 600,
+		cameraFar: 6000,
+		horizon: { near: 3300, far: 5700 },
+		dollySpeed: 1000,
 	}),
 });
 
-function isScale(name) {
-	return typeof name === "string" && Object.prototype.hasOwnProperty.call(WORLD_SCALES, name);
-}
+// Inherited names such as "toString" are not scales.
+const isScale = (name) => typeof name === "string" && Object.hasOwn(WORLD_SCALES, name);
 
-function chooseScale() {
+function guarded(read) {
 	try {
-		const search = globalThis.location?.search;
-		if (typeof search === "string" && search) {
-			const fromUrl = new URLSearchParams(search).get("world");
-			if (isScale(fromUrl)) return fromUrl;
-		}
-		const stored = globalThis.localStorage?.getItem(STORAGE_KEY);
-		if (isScale(stored)) return stored;
+		return read();
 	} catch {
-		// blocked storage: nothing chosen
+		return null;
 	}
-	return null;
 }
 
-export const WORLD_SCALE = chooseScale() ?? "room";
+function chosenScale() {
+	// A query opens one page at a scale without saving the choice.
+	const fromQuery = guarded(() => new URLSearchParams(globalThis.location?.search ?? "").get("world"));
+	if (isScale(fromQuery)) return fromQuery;
+	const saved = guarded(() => globalThis.localStorage?.getItem(STORAGE_KEY));
+	if (isScale(saved)) return saved;
+	return "room";
+}
 
+export const WORLD_SCALE = chosenScale();
 export const WORLD = WORLD_SCALES[WORLD_SCALE];
 
+/** Save a new scale and reload, since the bounds were read at load time. */
 export function setWorldScale(next) {
 	if (!isScale(next) || next === WORLD_SCALE) return;
 	try {
 		globalThis.localStorage.setItem(STORAGE_KEY, next);
 	} catch {
-		return; // private mode: a reload would land on the old scale
+		// Storage refused (private mode): reloading would only land on the old scale.
+		return;
 	}
 	window.location.reload();
 }
