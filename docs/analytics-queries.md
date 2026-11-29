@@ -977,7 +977,7 @@ Historical `feature:used(mcp_connected)` is a connection signal, not work.
   `test/verify-analytics.mjs`. Rows sent before this change (and by older MCP
   servers) have no `tool_name`; before it, `studio_commands` counted as `other`.
 - Agent `tool_name` (on `agent:tool_executed`, #1414): the agent's own tool
-  that ran, one of the names in `AGENT_TOOL_NAMES` (`src/analytics.js`): the
+  that ran, one of the names in `AGENT_TOOL_NAMES` (`src/analytics-values.js`): the
   Studio tools (`inspect_studio`, `run_action`, ...), the motion tool
   (`motion`, `motion_result`), `plan`, `script`, the task coordinator's tools
   (`design_motion`, `dispatch_task`, ...), the Workflow canvas tools and
@@ -2103,20 +2103,24 @@ One passive event per run of the 3.3 motion tool (`motion` with a request,
 It rides the turn's sidecar frames, so `turn_id` is the same id as the
 `agent:turn_*` events of that turn. A call without a request (the refit), the
 direct motion key (`COZYCLAY_MOTION_DIRECT`) and the old motion engine send
-none. A motion that outlives its turn (the turn was stopped and a later turn
-collects it) ends after its turn's frames close and is not counted. Builds
-before #1414 have no rows (**unknown, not 0**).
+none. Not counted (**unknown, not 0**): a motion that outlives its turn (the
+turn was stopped and a later turn collects it), because it ends after its
+turn's frames close; a motion run inside a task of task mode, because the
+task's frames carry the task run's own id, which no browser turn reads (the
+same holds for `agent:tool_executed` there). A motion that was kept out and is
+installed later on request stays the one `refused` row of its run. Builds
+before #1414 have no rows.
 
 ## Event contract
 
 | Property | Values | Source |
 | --- | --- | --- |
 | `turn_id` | 32 hex | The agent turn the run started in |
-| `outcome` | `ok`, `refused`, `failed`, `cancelled` | `ok`: the clip was installed. `refused`: nothing was installed (the run answered `installed: false`) or the Studio refused the install. `failed`: the run threw. `cancelled`: stopped on request |
+| `outcome` | `ok`, `refused`, `failed`, `cancelled` | `ok`: the clip was installed. `refused`: nothing was installed (the run answered `installed: false`) or the Studio refused the install. `failed`: the run threw any other error (the model or the proxy failed, or an error with no class). `cancelled`: stopped on request |
 | `reason` | `kept`, `scene`, `studio`, `upstream`, `aborted`, `other` | Absent on `ok`. `kept`: the run's "kept out" answer (the writer compiled none, its report said `Install: no`, the motion already plays); `scene`: kept out because another scene was open; `studio`: the Studio refused the install (code `studio`); `upstream`: the model or the proxy failed (code `upstream`); `aborted`: stopped (code `aborted`, or a stop before the install); `other`: any other error |
 | `duration` | `lt10s`, `10-30s`, `30-60s`, `1-2m`, `2-5m`, `gte5m` | Wall time of the run, from the call to its answer |
 | `frames` | `lt30`, `30-120`, `121-480`, `gte481` | Clip length; absent when the run compiled no clip |
-| `characters` | count bucket | Characters the clip animated; absent when the run threw |
+| `characters` | `0`, `1`, `2`, `3`, `4-5`, `6-10`, `gte11` | Characters the installed clip animated; `0` when nothing was installed; absent when the run threw |
 
 ## Motion requests by outcome (30 days)
 

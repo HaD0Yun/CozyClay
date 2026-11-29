@@ -10,7 +10,7 @@ import { startAgentTurn } from "../src/workflow/agent-turn-telemetry.js";
 import { STUDIO_TOOLS } from "../src/studio-agent-protocol.js";
 import { createTurnTelemetry } from "../bin/agent/turn-telemetry.mjs";
 import { createMotionDoor, turnMotionDoor } from "../bin/agent/motion-door.mjs";
-import { motionRunProps } from "../bin/agent/motion-telemetry.mjs";
+import { motionRunProps, reportedRun } from "../bin/agent/motion-telemetry.mjs";
 import { createPlanTool } from "../bin/agent/plan-tool.mjs";
 import { createScriptTool } from "../bin/agent/script-tool.mjs";
 import { createMainTools } from "../bin/agent/main-agent.mjs";
@@ -99,7 +99,40 @@ const sidecarFor = turn => createTurnTelemetry(frame => turn.frame(JSON.parse(JS
 		turn.frame({ type: "execution_telemetry", event: "motion:run_finished", props: { turn_id: HOST_TURN, ...bad } });
 		assert.equal(of("motion:run_finished").length, 0, JSON.stringify(bad));
 	}
+	// a run that settles after the turn's terminal frame (it outlived the turn) sends no frame at all
+	const late = [], over = createTurnTelemetry(frame => late.push(frame), HOST_TURN);
+	over.motionRun(motionRunProps({ done: clip, ms: 1000 }));
+	over.finished("succeeded", null);
+	over.motionRun(motionRunProps({ done: clip, ms: 1000 }));
+	assert.deepEqual(late.map(frame => frame.event), ["motion:run_finished", "agent:turn_succeeded"], "no motion frame after the turn's terminal frame");
 	console.log("PASS motion:run_finished carries only the allowed keys for each outcome");
+}
+
+{
+	// reportedRun: the run's own promise, one report when it settles, and the install holder's "scene" refusal read on the way.
+	const reports = [], report = props => reports.push(props);
+	const elsewhere = Object.assign(new Error("Another scene is open"), { code: "scene" });
+	const keptOut = { installed: false, frames: 48, characterIds: [] };
+	const answer = await reportedRun({ report, exclusive: async () => { throw elsewhere; } }, async held => {
+		await assert.rejects(held(async () => ({})), error => error === elsewhere, "the holder's own error reaches the run");
+		return keptOut;
+	});
+	assert.equal(answer, keptOut, "the run's answer is handed on as it is");
+	// installed: the holder answers what the install answers
+	const went = { installed: true, frames: 96, characterIds: ["c1"] };
+	assert.equal(await reportedRun({ report, exclusive: install => install() }, async held => held(async () => went)), went);
+	// a run with no holder gets none (motion-run.mjs then installs by itself), and a thrown refusal stays the run's error
+	const refusal = Object.assign(new Error("The Studio refused: private"), { code: "studio" });
+	await assert.rejects(reportedRun({ report }, async held => { assert.equal(held, undefined); throw refusal; }), error => error === refusal);
+	// a report that throws never touches the run
+	assert.equal(await reportedRun({ report: () => { throw new Error("telemetry down"); } }, async () => went), went);
+	await tick();
+	assert.deepEqual(reports, [
+		{ outcome: "refused", reason: "scene", duration: "lt10s", frames: "30-120", characters: "0" },
+		{ outcome: "ok", duration: "lt10s", frames: "30-120", characters: "1" },
+		{ outcome: "refused", reason: "studio", duration: "lt10s" },
+	]);
+	console.log("PASS reportedRun reports ok, a scene kept out and a Studio refusal once each, and never changes the run");
 }
 
 {
