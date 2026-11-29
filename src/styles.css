@@ -7904,6 +7904,13 @@ input[type=range] {
 	background: rgba(12, 12, 14, .78);
 }
 
+.gl-lost-overlay.paused {
+	align-items: flex-start;
+	padding-top: 18px;
+	background: rgba(12, 12, 14, .35);
+	pointer-events: none;
+}
+
 .gl-lost-card {
 	display: flex;
 	flex-direction: column;

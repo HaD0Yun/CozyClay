@@ -1,7 +1,8 @@
-// app:render_crash and app:gl_lost: a white screen and a dead GPU context become
-// countable and joinable to device:profile. Only closed values leave: the thrown
-// value's type label (the app:error vocabulary, via describeError) and the GL
-// failure kind, plus the studio UI locale (en, ko, zh, other) on a crash. Never a
+// app:render_crash, app:gl_lost and app:gl_recovery: a white screen and a dead GPU
+// context become countable and joinable to device:profile. Only closed values
+// leave: the thrown value's type label (the app:error vocabulary, via
+// describeError), the GL failure kind, how a lost context ended and a wait
+// bucket, plus the studio UI locale (en, ko, zh, other) on a crash. Never a
 // message, stack, component stack or file name.
 import { describeError, initAnalytics, track } from "./analytics.js";
 import { admit, bump } from "./analytics-friction.js";
@@ -34,6 +35,23 @@ export function reportRenderCrash(error) {
 export function reportGlLost(kind) {
 	try {
 		if (GL_LOST_KINDS.has(kind) && admit(`app:gl_lost:${kind}`, 1)) send("app:gl_lost", { kind });
+	} catch {
+		// Telemetry must never affect the stage.
+	}
+}
+
+const GL_OUTCOMES = new Set(["restored", "reloaded", "left"]);
+/** The wait bucket from a lost context to its outcome (app:gl_recovery wait). */
+export function glWaitBucket(ms) {
+	if (!Number.isFinite(ms) || ms < 1000) return "lt1s";
+	if (ms < 4000) return "1-4s";
+	return ms < 15000 ? "4-15s" : "gte15s";
+}
+
+/** How a lost stage context ended (gl-context-recovery.jsx): up to 3 per outcome per session. */
+export function reportGlRecovery(outcome, waitMs) {
+	try {
+		if (GL_OUTCOMES.has(outcome) && admit(`app:gl_recovery:${outcome}`, 3)) send("app:gl_recovery", { outcome, wait: glWaitBucket(waitMs) });
 	} catch {
 		// Telemetry must never affect the stage.
 	}

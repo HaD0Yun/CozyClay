@@ -195,7 +195,7 @@ let deviceProfileStarted = false;
 // move action_count_bucket.
 const PASSIVE_EVENTS = new Set([
 	"app:session_started", "app:session_ended", "app:session_checkpoint", "install:first_launch", ...Object.keys(STRICT_EVENT_KEYS),
-	"app:error", "device:profile", "app:render_crash", "app:gl_lost",
+	"app:error", "device:profile", "app:render_crash", "app:gl_lost", "app:gl_recovery",
 ]);
 
 function storage() {
