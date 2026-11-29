@@ -128,3 +128,25 @@ export function takeRuntimeTelemetryConfig(
 			: env.npm_config_global === "true" || env.npm_config_global === true ? "global" : "npx",
 	};
 }
+
+// cli:launched (#1407): one per run, sent from Node when the studio page is first served, so a launch
+// whose browser blocks analytics still counts once. Same anonymous id and properties as the page;
+// never awaited and never retried, and nothing at all when telemetry is off.
+const OS_LABEL = { darwin: "macos", win32: "windows", linux: "linux" };
+let cliLaunchSent = false;
+export function sendCliLaunch(runtime, { fetchImpl = globalThis.fetch, platform = process.platform } = {}) {
+	if (cliLaunchSent || !runtime?.telemetryEnabled || !runtime.installationId || typeof fetchImpl !== "function") return null;
+	cliLaunchSent = true;
+	const properties = {
+		distribution: "npm", app_version: runtime.appVersion ?? null, origin_kind: "local", os: OS_LABEL[platform] ?? "unknown",
+		install_kind: runtime.installKind, internal_qa: runtime.internalQa === true, first_launch: runtime.firstLaunch === true,
+		$process_person_profile: false,
+	};
+	const body = JSON.stringify({ api_key: runtime.apiKey, event: "cli:launched", distinct_id: runtime.installationId, properties });
+	return Promise.resolve()
+		.then(() => fetchImpl(`${runtime.apiHost}/e/`, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(5000) }))
+		.then((response) => response.ok, () => false);
+}
+export function resetCliLaunchForTests() {
+	cliLaunchSent = false;
+}
