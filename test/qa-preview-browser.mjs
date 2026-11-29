@@ -48,7 +48,7 @@ try {
 	const savedA = (await documentShots()).find((shot) => shot.id === "shot-a");
 	assert.equal(savedA.cameraKeys.length, 1);
 	assertPose(savedA.cameraKeys[0].framing, framedA, "Shot A's key saves the flown lens");
-	console.log("PASS Shot A right-drag changes the recording camera and the key strip saves that framing");
+	console.log("PASS a right-drag in Shot A moves the recording camera, and the key strip keeps the new framing");
 
 	const shotBLabel = ".tl-shot-block:has([aria-label=\"Add camera key in Shot B\"]) .tl-shot-label";
 	await b.change("window.__cozyclay.tlFrame === 48 && Math.abs(window.__cozyclay.shotCam.rotation.y - (-0.45)) < 1e-5", () => b.click(shotBLabel));

@@ -41,7 +41,7 @@ const framingAt = (x, rollDeg = 0) => captureFraming({ pos: { x, y: 1.6, z: 4 },
 	const scene = { frameCount: 48, subject: { x: 0, z: 0 }, filmback };
 	assert.equal(sampleAt(scene, stored, 24).camera.rollDeg, -170, "the sampled key camera rolls -170 at frame 24");
 	assert.equal(Object.hasOwn(sampleAt(scene, stored, 0).camera, "rollDeg"), false, "the sampled level key has no rollDeg");
-	console.log("PASS camera keys carry, wrap and ease a roll; level keys stay as they were");
+	console.log("PASS a key keeps its roll, wraps it into range and blends it; a key with no roll is unchanged");
 }
 
 // Rails.
@@ -61,7 +61,7 @@ const framingAt = (x, rollDeg = 0) => captureFraming({ pos: { x, y: 1.6, z: 4 },
 	track.forEach((sample, frame) => assert.equal(sample?.rollDeg, 12, `the rail camera rolls 12 at frame ${frame}`));
 	const sampled = sampleAt({ frameCount: 24, cameraTrack: track }, stored, 10).camera;
 	assert.equal(sampled.rollDeg, 12, "the sampled rail camera rolls 12");
-	console.log("PASS a rail rolls its camera for the whole run and saves the roll with the block");
+	console.log("PASS a rail camera holds one roll from start to end, and the block stores it");
 }
 
 // Agent schemas.
@@ -77,7 +77,7 @@ const framingAt = (x, rollDeg = 0) => captureFraming({ pos: { x, y: 1.6, z: 4 },
 	const rail = (rollDeg) => ({ shotId: "rail", points: [{ x: 0, z: 0 }, { x: 1, z: 0 }], rollDeg });
 	assert.doesNotThrow(() => validateStudioSchema(railSchema, rail(-15)), "setCameraRail accepts roll -15");
 	assert.throws(() => validateStudioSchema(railSchema, rail(200)), (error) => /rollDeg|180/.test(String(error?.message)), "setCameraRail refuses roll 200 and names the limit");
-	console.log("PASS shot.cameraKeys and shot.setCameraRail take a roll in degrees");
+	console.log("PASS both shot commands accept rollDeg");
 }
 
 // USD.
@@ -93,5 +93,5 @@ const framingAt = (x, rollDeg = 0) => captureFraming({ pos: { x, y: 1.6, z: 4 },
 	const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, rollDeg * Math.PI / 180, "YXZ"));
 	const expected = [q.w, q.x, q.y, q.z];
 	assert.ok(written.every((value, i) => near(value, expected[i], 1e-6)), `orient ${JSON.stringify(written)} matches ${JSON.stringify(expected)}`);
-	console.log("PASS the USD camera's orientation includes the roll");
+	console.log("PASS the exported USD camera is turned by the roll");
 }
