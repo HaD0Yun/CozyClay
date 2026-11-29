@@ -1475,7 +1475,8 @@ counts here, so `app:friction_summary` is the uncapped total.
 
 Unload delivery is best effort: a crashed or killed tab sends neither end
 event. Compare summaries with `app:session_ended` from the same build, not
-with every `app:session_started`.
+with every `app:session_started`. From the build after issue #1421 such a
+session still leaves its last `app:session_checkpoint` (next section).
 
 ## 5.10 Session friction by active time (7 days)
 
@@ -1500,6 +1501,77 @@ ORDER BY indexOf(['lt1m', '1-5m', '5-15m', '15-30m', 'gte30m'], active_time)
 Read counts beside each share: at about 120 sessions in 90 days a row can
 hold a handful of sessions. A bucket is a range, so sum sessions, never the
 bucket labels.
+
+# Session checkpoints
+
+`app:session_checkpoint` (issue #1421) carries the summary the two end events
+carry, sent when the Studio tab is hidden (`visibilitychange` to `hidden`) by the
+same beacon path and validators (`src/analytics-session.js`). A session that
+ends in a crash, a killed process, a sleeping laptop or a discarded tab sends
+no end event, but usually was hidden at least once before, so its last
+checkpoint stands in for the end row. Measured before it: of 7033 npm
+`app:session_started` in 30 days, 5493 had an `app:session_ended` (22% lost).
+
+`app:session_ended` and `app:friction_summary` are unchanged: once per page
+load, on unload. Builds before issue #1421 send no checkpoint: **unknown, not
+0**. The checkpoint is passive and never moves `action_count_bucket`.
+
+## Event contract
+
+| Property | Values | Source |
+| --- | --- | --- |
+| `session_id` | random UUID | The page-load id, made once when the page loads. The same value is on `app:session_started`, every checkpoint and `app:session_ended` of that page load |
+| `checkpoint_seq` | `1` to `20` | The checkpoint's number in the page load, rising by one |
+| `duration_bucket`, `action_count_bucket`, `scenes_touched`, `*_edit_bucket` | as on `app:session_ended` | The session so far |
+| friction counters | as on `app:friction_summary` | Every counter except `active_time`, which equals `duration_bucket` |
+
+Volume bounds (`src/analytics-session.js`):
+
+- None in the first 15 s of a page load: a tab opened in the background or
+  closed at once has an all-zero summary and is counted by its start row.
+- At least 60 s between two checkpoints: the shortest duration bucket is a
+  minute wide, so faster tab switching would only repeat one summary.
+- None when the summary (duration bucket included) equals the last one sent.
+- At most 20 per page load, and none after the page has ended.
+
+A skipped hide is not retried: a session can end with a summary newer than its
+last checkpoint, by at most the 60 s gap or the changes after the 20th.
+
+`app:session_started` gains `session_id` in the same build; older start rows
+have none, so join starts to checkpoints and ends only on newer builds.
+
+## 5.11 Session length per session id: end row, else last checkpoint (7 days)
+
+```sql
+SELECT
+    source,
+    duration_bucket,
+    count() AS sessions
+FROM (
+    SELECT
+        properties.session_id AS session_id,
+        countIf(event = 'app:session_ended') > 0 AS ended,
+        if(ended, 'ended', 'checkpoint') AS source,
+        if(ended,
+            argMaxIf(properties.duration_bucket, timestamp, event = 'app:session_ended'),
+            argMaxIf(properties.duration_bucket, toInt(properties.checkpoint_seq), event = 'app:session_checkpoint')) AS duration_bucket
+    FROM events
+    WHERE event IN ('app:session_ended', 'app:session_checkpoint')
+      AND properties.session_id IS NOT NULL
+      AND JSONExtractRaw(properties, 'internal_qa') != 'true'
+      AND timestamp >= now() - INTERVAL 7 DAY
+    GROUP BY session_id
+)
+GROUP BY source, duration_bucket
+ORDER BY source, indexOf(['lt1m', '1-5m', '5-15m', '15-30m', 'gte30m'], duration_bucket)
+```
+
+The inner query is one row per page load; select its `session_id` and
+`duration_bucket` for a per-session list. `source` = `checkpoint` counts the
+sessions that only checkpoints report. Run on 2026-11-29 before the release it
+returns only `ended` rows. The same pattern takes any friction counter from
+`app:friction_summary` (no `session_id` there: pair it with the end row by
+`distinct_id` and time) or from the last checkpoint.
 
 # Shortcut, search and thrash friction
 
@@ -2393,7 +2465,9 @@ from the senders; no query is given where none has been run.
 build after issue #1415. Older rows carry the SDK session id, which the hosted
 site keeps across reloads, so one old id can name several page loads. The new
 id equals no `$session_id`: it counts page loads and no longer joins a session
-end to that session's other events.
+end to that session's other events. From the build after issue #1421
+`app:session_started` and `app:session_checkpoint` carry the same id, so the
+start, the checkpoints and the end of one page load join on `session_id`.
 
 `update_status` on npm rows: the launcher's cached update check when the page is
 served; when that is `unknown`, the page asks the launcher while the SDK loads

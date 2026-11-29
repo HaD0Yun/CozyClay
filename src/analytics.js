@@ -1,7 +1,8 @@
 import { appVersion } from "./app-version.js";
 import { FIRST_EDIT_KINDS, FIRST_EDIT_VERSION } from "./semantic-edit.js";
 import { ERROR_TYPE_VALUES, EXPORT_FAILURE_CODES, NO_REPLAY, REPLAY_INIT, UI_LOCALE_VALUES, exportPropAllowed, recordsReplay, uiLocale } from "./analytics-values.js";
-import { bump as bumpFriction, observeLongTasks, snapshot as frictionSnapshot } from "./analytics-friction.js";
+import { FRICTION_SUMMARY_KEYS, bump as bumpFriction, observeLongTasks, snapshot as frictionSnapshot } from "./analytics-friction.js";
+import { beaconSender, installSessionBeacons } from "./analytics-session.js";
 import { STRICT_EVENT_KEYS, strictPropValidator, turnOriginAllowed } from "./analytics-strict.js";
 import { launcherUpdateStatus, randomPageId } from "./analytics-page.js";
 import { ackFirstLaunch } from "./first-launch-ack.js";
@@ -98,8 +99,9 @@ const DEFAULT_ALLOWED_ORIGINS = Object.freeze([
 const EXPORT_ATTEMPT_KEYS = ["attempt_id", "export_kind", "format", "surface", "is_retry", "retry_of", "objects"];
 export const EVENT_PROPERTIES = Object.freeze({
 	"install:first_launch": ["heard_from"],
-	"app:session_started": [],
+	"app:session_started": ["session_id"],
 	"app:session_ended": ["duration_bucket", "action_count_bucket", "scenes_touched", ...EDIT_BUCKET_KEYS, "session_id"],
+	"app:session_checkpoint": ["duration_bucket", "action_count_bucket", "scenes_touched", ...EDIT_BUCKET_KEYS, "session_id", "checkpoint_seq", ...FRICTION_SUMMARY_KEYS.filter((key) => key !== "active_time")],
 	...STRICT_EVENT_KEYS,
 	"app:error": ["error_kind", "error_type", "error_source", "error_file", "error_line", "error_col", "locale"],
 	"device:profile": ["gpu_vendor", "gpu_class", "webgl", "cpu_bucket", "memory_bucket", "frame_rate_bucket"],
@@ -174,8 +176,9 @@ let disabledLogged = false;
 let sessionStartedAt = 0;
 let sessionActionCount = 0;
 let sessionScenesTouched = 0;
-let sessionEnded = false;
 let sessionEndListenersInstalled = false;
+// session_id on app:session_started, every app:session_checkpoint and app:session_ended: made once per page load.
+const PAGE_LOAD_ID = randomPageId();
 const featureNamesSeen = new Set();
 const EDIT_GROUP_BY_KIND = new Map(Object.entries(EDIT_GROUPS).flatMap(([group, kinds]) => kinds.map((kind) => [kind, group])));
 // A bone drag or gizmo move reaches the semantic boundary many times; edits of
@@ -191,7 +194,7 @@ let deviceProfileStarted = false;
 // Passive signals describe the session; they are not user actions and never
 // move action_count_bucket.
 const PASSIVE_EVENTS = new Set([
-	"app:session_started", "app:session_ended", "install:first_launch", ...Object.keys(STRICT_EVENT_KEYS),
+	"app:session_started", "app:session_ended", "app:session_checkpoint", "install:first_launch", ...Object.keys(STRICT_EVENT_KEYS),
 	"app:error", "device:profile", "app:render_crash", "app:gl_lost",
 ]);
 
@@ -817,7 +820,7 @@ export async function initAnalytics({ lite = false } = {}) {
 			sessionStartedAt = Date.now();
 			if (!lite) { installSessionEndListeners(resolved, globalProperties); installErrorListeners(); observeLongTasks(); void recordDeviceProfile(); }
 			if (resolved.distribution === "npm" && !lite) {
-				track("app:session_started");
+				track("app:session_started", PAGE_LOAD_ID ? { session_id: PAGE_LOAD_ID } : {});
 				// The launcher marks the first launch done only once this page confirms it went out (#1408).
 				if (resolved.firstLaunch) { track("install:first_launch", resolved.firstLaunchHeardFrom ? { heard_from: resolved.firstLaunchHeardFrom } : {}); void ackFirstLaunch(resolved.apiHost); }
 			}
@@ -1020,32 +1023,11 @@ async function recordDeviceProfile() {
 function installSessionEndListeners(resolved, globalProperties) {
 	if (sessionEndListenersInstalled || typeof window === "undefined") return;
 	sessionEndListenersInstalled = true;
-	const finish = () => {
-		if (sessionEnded || !sessionStartedAt) return;
-		sessionEnded = true;
-		try {
-			// This transport bypasses the SDK, so explicitly apply the same
-			// current opt-out and browser DNT policy before serializing an ID.
-			if (!enabled || !posthog || getAnalyticsOptOut() || posthog.has_opted_out_capturing()) return;
-			const endpoint = `${resolved.apiHost.replace(/\/$/, "")}/e/`;
-			const identity = { ...globalProperties, distinct_id: posthog.get_distinct_id() };
-			// The same validator as every SDK event, one request per event.
-			const send = (event, props) => {
-				const body = JSON.stringify({ api_key: resolved.apiKey, event, properties: { ...identity, ...sanitizeProps(event, props) } });
-				if (typeof globalThis.navigator?.sendBeacon === "function") globalThis.navigator.sendBeacon(endpoint, new Blob([body], { type: "application/json" }));
-				else void fetch(endpoint, { method: "POST", body, keepalive: true, headers: { "content-type": "application/json" } });
-			};
-			const duration = bucketSessionDuration(Date.now() - sessionStartedAt);
-			// session_id: one random id per page load (finish runs once per page load).
-			send("app:session_ended", { session_id: randomPageId(), duration_bucket: duration, action_count_bucket: bucketCount(sessionActionCount),
-				scenes_touched: Math.min(20, sessionScenesTouched), ...sessionEditBuckets() });
-			send("app:friction_summary", { active_time: duration, ...frictionSnapshot() });
-		} catch {
-			// Unload telemetry is best effort.
-		}
-	};
-	window.addEventListener("pagehide", finish, { once: true });
-	window.addEventListener("beforeunload", finish, { once: true });
+	// This transport bypasses the SDK, so it applies the same current opt-out and browser DNT policy itself.
+	const send = beaconSender({ apiHost: resolved.apiHost, apiKey: resolved.apiKey, sanitize: sanitizeProps,
+		live: () => enabled && Boolean(posthog) && !getAnalyticsOptOut() && !posthog.has_opted_out_capturing(), identity: () => ({ ...globalProperties, distinct_id: posthog.get_distinct_id() }) });
+	installSessionBeacons({ target: window, send, startedAt: sessionStartedAt, friction: frictionSnapshot, summary: () => ({ session_id: PAGE_LOAD_ID,
+		duration_bucket: bucketSessionDuration(Date.now() - sessionStartedAt), action_count_bucket: bucketCount(sessionActionCount), scenes_touched: Math.min(20, sessionScenesTouched), ...sessionEditBuckets() }) });
 }
 
 export function trackActivation(path) {
