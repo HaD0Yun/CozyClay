@@ -1,11 +1,12 @@
 // What a scene object remembers about itself, written by the engine at the write that makes it, and the
 // rule that keeps an id to one object while the Studio runs.
 //
-// made: { by, turn?, motion?, prop? } on an object record. by: who asked for the write that made it (the bus
+// made: { by, turn?, motion?, prop?, card? } on an object record. by: who asked for the write that made it (the bus
 // origin: "user" for the editor's own hand, "agent", "mcp", ...); turn: the agent turn of the scene it was made
 // in (1, 2, ... in the order the scene's objects saw them); motion and prop: a motion's stand-in, the run that made
-// it and the motion writer's prop it stands for (install.js addStandIn). note: what the maker said it is for, when it
-// said so (an optional field of object.add and object.sculpt; up to NOTE_MAX characters).
+// it and the motion writer's prop it stands for (install.js addStandIn); card: the made card this record is a placed
+// copy of (studio-made-assets.js). note: what the maker said it is for, when it said so (an optional field of
+// object.add and object.sculpt; up to NOTE_MAX characters).
 //
 // Ids: a fresh object takes `kind`, `kind-2`, ... skipping every id an objects document of this Studio has held
 // since the page was opened, not only the ids it holds now, so a removed object's id does not come back on another
@@ -33,6 +34,8 @@ export function actingAs(actor, fn) {
 export const userActs = () => S.acting?.origin === "ui";
 /** The agent turn `turnId` closed (the bus says so, command-bus.js): what it made is told as any other turn's. */
 export function turnClosed(turnId) { if (S.working?.turnId === turnId) S.working = null; }
+/** The number made.turn holds for agent turn `turnId` in the mounted objects document, or null when it made nothing there. */
+export const turnNumber = turnId => S.ledger?.turns.get(turnId) ?? null;
 // App hands every bus event to the window (as agent-progress.js reads them)
 if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("cozyclay:command", event => { if (event?.detail?.type === "agent.turn.closed") turnClosed(event.detail.turnId); });
 
@@ -60,7 +63,7 @@ const text = (value, max) => (typeof value === "string" && value.trim() ? value.
 export function madeFields(record) {
 	const made = record?.made, out = {};
 	if (made && typeof made === "object" && !Array.isArray(made)) {
-		const fields = { by: text(made.by, 16), turn: Number.isSafeInteger(made.turn) && made.turn > 0 ? made.turn : undefined, motion: text(made.motion, TEXT_MAX), prop: text(made.prop, TEXT_MAX) };
+		const fields = { by: text(made.by, 16), turn: Number.isSafeInteger(made.turn) && made.turn > 0 ? made.turn : undefined, motion: text(made.motion, TEXT_MAX), prop: text(made.prop, TEXT_MAX), card: text(made.card, TEXT_MAX) };
 		const kept = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 		if (Object.keys(kept).length) out.made = kept;
 	}

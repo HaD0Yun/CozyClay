@@ -493,6 +493,13 @@
 	.content-browser .sculpt-shelf-delete {
 		color: var(--danger, #e5484d);
 	}
+
+	/* Props folder: the made cards' action row and empty line sit inside the tile grid (made-shelf-tiles.jsx), on a row of their own. */
+	.content-browser .content-grid > .sculpt-shelf-actions,
+	.content-browser .content-grid > .content-empty {
+		grid-column: 1 / -1;
+		flex-basis: 100%;
+	}
 }
 /* "All" view (asset-all-grid.jsx): one scroll, a small heading per folder,
    folders without tiles drop out, and the search note shows only when no

@@ -19,6 +19,8 @@
 import { isHdrAssetId, normalizeHdrAsset } from "./stage-hdr.js";
 // A `sculpt-` id is a sculpt card on the shelf: the user's own library, never swept.
 import { isSculptAssetId, normalizeSculptAsset } from "./sculpt-shelf-file.js";
+// A `made-` id is a card of an object the agent made (made-card-file.js): kept like a sculpt card, and the ids its records point at are held (asset-holders.js).
+import { isMadeAssetId, normalizeMadeAsset } from "./made-card-file.js"; import { heldAssetIds } from "./asset-holders.js";
 
 export const ASSET_ID_PREFIX = "img-";
 export const MESH_ID_PREFIX = "mesh-";
@@ -81,7 +83,7 @@ export function isMeshAssetId(value) {
 }
 
 export function isAssetId(value) {
-	return isImageAssetId(value) || isMeshAssetId(value) || isHdrAssetId(value) || isSculptAssetId(value);
+	return isImageAssetId(value) || isMeshAssetId(value) || isHdrAssetId(value) || isSculptAssetId(value) || isMadeAssetId(value);
 }
 
 async function sha256Hex(bytes, subtle) {
@@ -142,6 +144,7 @@ export function normalizeAsset(record) {
 	// An `hdr-` id is an HDR environment file (stage-hdr.js), stored verbatim.
 	if (isHdrAssetId(record.id)) return normalizeHdrAsset(record, bytes);
 	if (isSculptAssetId(record.id)) return normalizeSculptAsset(record, bytes);
+	if (isMadeAssetId(record.id)) return normalizeMadeAsset(record, bytes);
 	if (isMeshAssetId(record.id)) {
 		// A model has no pixel size.
 		if (!isSupportedMeshType(record.type)) return null;
@@ -355,10 +358,11 @@ export async function deleteAssetWithGraphGuard({
 }
 
 // Stored ids that nothing points at any more, ready to be swept. A sculpt card
-// is referenced by no scene on purpose: the shelf, not Manage storage, deletes it.
+// is referenced by no scene on purpose: the shelf, not Manage storage, deletes it (a made card too). An id a
+// made card holds is not swept; while a holder has not read its store, nothing is (asset-holders.js).
 export function unreachableAssetIds(storedIds, scenes) {
-	const reachable = referencedAssetIds(scenes);
-	return (Array.isArray(storedIds) ? storedIds : []).filter((id) => isAssetId(id) && !isSculptAssetId(id) && !reachable.has(id));
+	const reachable = referencedAssetIds(scenes), held = heldAssetIds();
+	return held ? (Array.isArray(storedIds) ? storedIds : []).filter((id) => isAssetId(id) && !isSculptAssetId(id) && !isMadeAssetId(id) && !reachable.has(id) && !held.has(id)) : [];
 }
 
 // ---- storage (IndexedDB) ----------------------------------------------------

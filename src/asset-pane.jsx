@@ -9,7 +9,7 @@ import { assetKind, formatAssetBytes } from "./asset-shelf.js";
 import { assetRecord } from "./scene-asset-cache.js";
 import ResourceStatus from "./resource-status.jsx";
 import { ContentTile, grabProps } from "./content-tile.jsx";
-import SculptShelf from "./sculpt-shelf-tiles.jsx"; import { AllFolders } from "./asset-all-grid.jsx";
+import SculptShelf from "./sculpt-shelf-tiles.jsx"; import { AllFolders } from "./asset-all-grid.jsx"; import MadeShelfTiles from "./made-shelf-tiles.jsx";
 import { logStore } from "./shell/log-store.js";
 import { SearchEmpty } from "./search-friction.js";
 import "./asset-pane.css";
@@ -100,7 +100,7 @@ function loadThumb(id) {
 				return {
 					name: record.name,
 					bytesLabel: formatAssetBytes(record.bytes.byteLength),
-					kind: isMeshAssetId(record.id) || isSupportedMeshType(record.type) ? "mesh" : "environment",
+					kind: assetKind(record) === "made" ? "made" : isMeshAssetId(record.id) || isSupportedMeshType(record.type) ? "mesh" : "environment",
 					mesh: true,
 				};
 			}
@@ -149,7 +149,7 @@ function StorageAssetRow({ id, onDelete, deleting, usageCount = 0, graphSignatur
 	const usageLabel = ko(`Used by ${usageCount} scene object${usageCount === 1 ? "" : "s"}`, `장면 오브젝트 ${usageCount}개에서 사용 중`, `被 ${usageCount} 个场景对象使用`);
 	const deleteLabel = ko(`Delete ${name} from storage`, `저장 공간에서 ${name} 삭제`, `从存储中删除 ${name}`);
 	const confirmationId = `asset-storage-warning-${id}`;
-	const kindLabel = thumb?.kind === "mesh" ? ko("Model", "모델") : thumb?.kind === "environment" ? ko("HDR environment", "HDR 환경") : thumb?.kind === "matte" ? ko("Matte", "매트") : ko("Image", "이미지");
+	const kindLabel = thumb?.kind === "made" ? ko("Agent made", "에이전트 제작", "智能体制作") : thumb?.kind === "mesh" ? ko("Model", "모델") : thumb?.kind === "environment" ? ko("HDR environment", "HDR 환경") : thumb?.kind === "matte" ? ko("Matte", "매트") : ko("Image", "이미지");
 	return (
 		<li className="asset-storage-row">
 			{mesh ? (
@@ -399,10 +399,11 @@ const FolderView = ({ folder, ...props }) => (folder === "all" ? <AllFolders fol
 				...imageAssetIds.map((id) => <ImageAssetTile key={`image:${id}`} id={id} query={query} {...props} />),
 				...meshAssetIds.map((id) => <MeshAssetTile key={`mesh:${id}`} id={id} query={query} {...props} />),
 			];
-			if (!tiles.length) empty = ko(
+			// the agent's made cards share the folder (made-shelf-tiles.jsx); with none of them either, it shows the empty line
+			tiles.push(<MadeShelfTiles key="made" query={query} {...props} emptyNote={!tiles.length && ko(
 				"No imported props yet. Drop or paste a picture, or drop a .glb, .obj or .fbx into the studio.",
 				"아직 가져온 소품이 없어요. 이미지를 드래그하거나 붙여넣고, .glb·.obj·.fbx 파일을 스튜디오에 끌어다 놓으세요.",
-			);
+			)} />);
 		}
 	} else if (folder === "cameras") {
 		tiles = shots.filter((shot) => matchesQuery(shot.name ?? shot.id, query)).map((shot) => {
