@@ -49,15 +49,17 @@ assert.ok(KNEEL_NOW, "the clip's notes say how far apart a kneel's knees come do
 // and so is the hand note, said again with that turn (the other three demos keep their digests through it)
 const HAND_WAS = "no fingers and no wrist detail: a hand is one box aligned with the forearm", HAND_NOW = "no fingers: a hand is one box, along the forearm except around a hold";
 assert.ok(NOTES.includes(HAND_NOW), "the clip's notes say where a hand lies along the forearm");
+// object, duo, push, chop and bowl again when the reach assist came to lower a body by its trunk first and to keep it over its feet (low-reach.js; in each of them the assist was engaged before too, and the clip differs from its first such frame on);
+// were object a43c82ea..., duo b572757b..., push 05a23ffc..., chop 337f4fdc..., bowl a62f5262...
 const BEFORE = {
 	locomotion: "25adda4c12d033c444a8c5e6b6aa10a932681f7f69f65c0dda38a67d32b0359c", // was f816b718... before two legs of a chain met at the slower leg's mean speed (gait.js travel)
 	sit: "f3d848e6349284f559671dd57d62ecf74b1ca99b2c29b2749781b23fcd0ba85f", // was 4bcdb0fe... before its sit, stand and kneel had a leading leg and a pelvis roll (legs.js)
-	object: "a43c82ea1523bc518c4edebfb9d3746a1e59d6870e368b3a26a7ab315b2e88a8", // pinned again when aux.placed entries named who placed (who, held); clip and miss the same
+	object: "2050882fa29e85c751bf27ff75df5e1ef89f8ec536828998b260f798ff7ebe07", // pinned again when aux.placed entries named who placed (who, held); clip and miss the same
 	// duo, chop and bowl pinned again with the counted walk (verify-counted-walk.mjs; their walks with steps or facing changed)
-	duo: "b572757bcd0d5eaa1743dae46acfde4e8aea54652978d0bd4f04c921804143f8", // was 0a1c7791..., then a4a10796... (the counted walk before its repairs), then 105d53d3... (before a burst was fitted to how far its feet trail the hips)
-	push: "05a23ffcc93a4bcbf29e2461d4163c18e35496dad23c19d71a55805c63cef6d8", // b503708b... with the palm turn alone, b90946c6... with the chain's meeting speed alone; was e13803c6... before two legs of a chain met at the slower leg's mean speed (gait.js travel)
-	chop: "337f4fdcca22941943c34525fcbc83bceca6b0a3e8ad829518d4fdcd4b19064a", // was 623cc406..., then 3b131397..., then 7edaa06c... (before a prop key started where the key before has the prop), then 721996eb... (before a hand took a prop as it lies)
-	bowl: "a62f5262c1b14bb152e66a50626766d6d3448a79a7859fe76f0e3c55c92b5417", // was 9cda1765..., then 8b1243fc..., then 11ba09d1... (before a prop key started where the key before has the prop), then cff65983... (before a hand took a prop as it lies)
+	duo: "5847f33da44bae9cc55a9852f36f7636f07364af0b9e08d213ad0c2acdc41f91", // was 0a1c7791..., then a4a10796... (the counted walk before its repairs), then 105d53d3... (before a burst was fitted to how far its feet trail the hips)
+	push: "d6a334908faf6c623fb7c8f81fa4c19f90e33e6712393ea58b33dbe68eb3a12f", // b503708b... with the palm turn alone, b90946c6... with the chain's meeting speed alone; was e13803c6... before two legs of a chain met at the slower leg's mean speed (gait.js travel)
+	chop: "22537e671811d5fd5fd84ff608ef01cade5f81dffa9e131c00e6ee1904baf013", // was 623cc406..., then 3b131397..., then 7edaa06c... (before a prop key started where the key before has the prop), then 721996eb... (before a hand took a prop as it lies)
+	bowl: "6fa29d712c32236f511f98bf3a513d8f53cce0ea23a1e525efd160af4a010537", // was 9cda1765..., then 8b1243fc..., then 11ba09d1... (before a prop key started where the key before has the prop), then cff65983... (before a hand took a prop as it lies)
 };
 // the keyed-prop note no longer names one demo's objects (engine-simple/notes.js): put back to its old text before hashing
 const KEYED_WAS = "a keyed prop (the falling trunk, the pins) follows its keys; nothing checks that it misses the figure, and the frame a rolling prop hits something is written in the spec by hand";

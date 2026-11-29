@@ -46,7 +46,7 @@ const FIXTURES = {
 	"squat-shift": [[0, "idle"], [12, "pose", { hip: [0.12, -0.25, 0.05], bow: 20, over: 16 }]],
 	"look-back": [[0, "idle"], [12, "pose", { look: [0, 1.6, -3], lean: 5, hip: [0.15, 0, 0], over: 16 }]],
 };
-const BALANCED = new Set(["bow-reach", "lean-back", "squat-shift", "look-back"]); // no row with the switch off either
+const BALANCED = new Set(["bow-reach", "lean-back", "squat-shift", "look-back", "pick-up-floor"]); // no row with the switch off either (pick-up-floor: its hands are out of standing reach, so the reach assist keeps the body over its feet, low-reach.js)
 const scene = (s = 1, props = [], frames = 96, more = []) => ({ frames, characters: [{ id: "a", at: [0, 0], heading: 0, ...(s === 1 ? {} : { scale: s }) }, ...more], props });
 
 /** Builds with the switch as given (null: unset): the parsed clip, aux, the balance rows and the jump rows. */
@@ -102,16 +102,18 @@ const sized = (list, s) => list.map(([f, verb, o]) => [f, verb, o && Object.from
 try {
 	// --- the manual follows the switch: off, the prompts of before (sha256, 16 hex); on, the sentence of the pelvis move ---
 	{
-		const hash = t => createHash("sha256").update(t).digest("hex").slice(0, 16), HELD = "only a held mass moves a body to keep its balance";
+		const hash = t => createHash("sha256").update(t).digest("hex").slice(0, 16), HELD = "only a held mass or the reach assist moves a body to keep its balance";
+		// the words of the reach assist's posture for a hand target out of reach (engine-simple/low-reach.js) came later: taken out before the hash
+		const was = text => text.replace("\n      a hand target out of reach lowers the body beyond its bow and hip: the trunk up to about 80 deg, the legs for the rest", "").replace("only a held mass or the reach assist moves a body", "only a held mass moves a body");
 		const WAS_PROMPT = { base: "247cb842aed3eaef", lean: "1ad6d969cf0444c0", patch: "d276de3d1382c083", reach: "826d4915138000f5", noassist: "d276de3d1382c083", repeat: "27ee6412255d8aff", kept: "27ee6412255d8aff", tilt: "b82ccd2d454889a7", studio: "c00afc60f855ccc1" };
 		for (const on of [null, false]) {
 			if (on == null) delete process.env[KEY]; else process.env[KEY] = "0";
-			assert.equal(hash(specFormat()), "6c4f1d5a33a64bf3", `switch ${on ?? "unset"}: the SPEC text as before`);
-			for (const v of VARIANTS) assert.equal(hash(systemPrompt(v)), WAS_PROMPT[v], `switch ${on ?? "unset"}: the ${v} prompt as before`);
+			assert.equal(hash(was(specFormat())), "6c4f1d5a33a64bf3", `switch ${on ?? "unset"}: the SPEC text as before`);
+			for (const v of VARIANTS) assert.equal(hash(was(systemPrompt(v))), WAS_PROMPT[v], `switch ${on ?? "unset"}: the ${v} prompt as before`);
 		}
 		const off = specFormat();
 		process.env[KEY] = "1";
-		const on = specFormat(), sentence = /a held mass moves a body to keep its balance, and [^\n]*pelvis moved[^\n]*/.exec(on)?.[0];
+		const on = specFormat(), sentence = /a held mass or the reach assist moves a body to keep its balance, and [^\n]*pelvis moved[^\n]*/.exec(on)?.[0];
 		assert.ok(off.includes(HELD) && !on.includes(HELD) && on !== off, "on: the SPEC no longer says only a held mass moves a body");
 		assert.ok(sentence && systemPrompt("studio").includes(sentence) && systemPrompt("base").includes(sentence), "on: the SPEC and the prompts name the pelvis move");
 	}

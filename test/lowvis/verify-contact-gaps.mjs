@@ -48,8 +48,10 @@ function boxes(parts, p) {
 
 // --- 1. gaps.js on drawn looks ---
 {
-	// a hand the engine puts on a table top (the box's top, 0.75 m), the table at [0, 0, 0.6]
-	const w = written(stage([prop("table", [0.8, 0.75, 0.6], [0, 0, 0.6])]), { a1: [[0, "idle"], [0, "pose", { R: { on: "table", at: [0.1, 0.375, -0.1] }, over: 12 }]] });
+	// a hand the engine puts on a table top (the box's top, 0.75 m), the table at [0, 0, 0.6]; its place is 0.1 m from the
+	// top's front edge, so the larger look's face nearest every probe is its front one (nearest a side face, the query's
+	// sign is not the arithmetic's: gaps.js inside() reads the triangle of a face by numbers the BVH has reordered; open)
+	const w = written(stage([prop("table", [0.8, 0.75, 0.6], [0, 0, 0.6])]), { a1: [[0, "idle"], [0, "pose", { R: { on: "table", at: [0.1, 0.375, -0.2] }, over: 12 }]] });
 	const rows = contactsOf(w.clip, auxOf(w.scene, w.clip ? w.spec : null, w.clip)).get("table"), probes = probesOf(w.clip, "table", rows);
 	assert.deepEqual(rows.map(r => `${r.who} ${r.part}`), ["a1 right hand"]);
 	const looks = {

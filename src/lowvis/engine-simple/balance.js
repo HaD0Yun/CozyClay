@@ -26,8 +26,9 @@
 // line (and a hand, elbow or foot on a target that is a prop, a world point or another body), a body that carries a
 // riding prop on one of its joints (all of its frames), and a deep crouch (the shift fades out as the hips go below
 // 0.52 m x scale over the floor and is none below 0.45 m x scale).
-import { ANKLE_HEIGHT, INDEX as J, REST, TIPS } from "../rig17.js";
+import { INDEX as J } from "../rig17.js";
 import { clamp, qRotate, qY, smooth } from "./math.js";
+import { SOLES, centreOf, cornersOf, moveInside } from "./mass.js"; // the segment table and the soles
 import { solveSized } from "./size.js";
 import { LEG_LEN } from "./solve.js";
 import { BODY_MASS, free } from "./load.js";
@@ -39,54 +40,11 @@ import { BODY_MASS, free } from "./load.js";
 // shift's speed changes in a frame; most: the largest shift; ahead: the frames over which it eases away before a frame
 // it must leave alone; hands: how much further a hand may end from its target; on: a sole this near the floor is down
 const ASSIST = Object.freeze({ margin: 0.005, accel: 0.002, most: 0.25, ahead: 10, hands: 0.0015, on: 0.01, crouch: [0.45, 0.52] });
-const tipOf = name => TIPS[name].map((v, k) => v - REST[J[name]][k]); // a tip from its joint, in the joint's rest frame
-// [share of the body's mass, from, to, where its centre lies from `from`]; a place is a joint or [joint, tip offset]
-const SEGMENTS = [
-	[0.081, J.Head, [J.Head, tipOf("Head")], 0.5], [0.216, J.Spine2, J.Neck, 0.5], [0.139, J.Spine, J.Spine2, 0.5], [0.142, J.Hips, [J.LeftUpLeg, J.RightUpLeg], 0.5],
-	...["Left", "Right"].flatMap(s => [[0.028, J[`${s}Arm`], J[`${s}ForeArm`], 0.436], [0.016, J[`${s}ForeArm`], J[`${s}Hand`], 0.43], [0.006, J[`${s}Hand`], [J[`${s}Hand`], tipOf(`${s}Hand`)], 0.4],
-		[0.1, J[`${s}UpLeg`], J[`${s}Leg`], 0.433], [0.0465, J[`${s}Leg`], J[`${s}Foot`], 0.433], [0.0145, J[`${s}Foot`], [J[`${s}Foot`], tipOf(`${s}Foot`)], 0.5]]),
-];
-const FEET = [J.LeftFoot, J.RightFoot], HANDS = [J.LeftHand, J.RightHand], UPLEG = [J.LeftUpLeg, J.RightUpLeg];
-// the corners of each sole in the foot's rest frame: the toe tip and 60 mm behind the point under the ankle, 90 mm wide
-const SOLES = ["LeftFoot", "RightFoot"].map(n => [tipOf(n), [0, -ANKLE_HEIGHT, -0.06]].flatMap(o => [1, -1].map(x => [o[0] + x * 0.045, o[1], o[2]])));
+const HANDS = [J.LeftHand, J.RightHand], UPLEG = [J.LeftUpLeg, J.RightUpLeg];
 const POSTURE = new Set(["sit", "kneel", "lie", "push"]), BODY = new Set(["idle", "walk", "run", "push", "turn", "sit", "stand", "kneel", "lie", "launch"]);
 
 /** Whether the switch is on (read once per body and build: the browser has no process; pi/prompt.mjs reads it for the SPEC text). */
 export const switchedOn = () => globalThis.process?.env?.LOWVIS_BALANCE_ASSIST === "1";
-
-/** The centre of mass of a solved pose (world). */
-function centreOf(pose, s) {
-	const at = x => (!Array.isArray(x) ? pose.pos[x] : typeof x[1] === "number" ? pose.pos[x[0]].map((v, k) => (v + pose.pos[x[1]][k]) / 2) : pose.pos[x[0]].map((v, k) => v + qRotate(pose.quat[x[0]], x[1])[k] * s));
-	const m = [0, 0, 0];
-	for (const [w, a, b, t] of SEGMENTS) { const p = at(a), q = at(b); for (let k = 0; k < 3; k++) m[k] += w * (p[k] + (q[k] - p[k]) * t); }
-	return m;
-}
-
-/** The convex hull of [x, z] points, counter-clockwise (Andrew's monotone chain). */
-function hullOf(pts) {
-	const s = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-	if (s.length < 3) return s;
-	const half = list => { const h = []; for (const q of list) { while (h.length > 1 && cr(h.at(-2), h.at(-1), q) <= 1e-12) h.pop(); h.push(q); } h.pop(); return h; };
-	return [...half(s), ...half(s.slice().reverse())];
-}
-
-/** How far [x, z] point p must move to lie `margin` inside the hull of pts: [dx, dz], [0, 0] when it does. */
-function moveInside(p, pts, margin) {
-	const h = hullOf(pts), n = h.length, seg = (a, b) => { const d = [b[0] - a[0], b[1] - a[1]], l = d[0] ** 2 + d[1] ** 2, t = l ? clamp(((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / l) : 0; return [a[0] + d[0] * t, a[1] + d[1] * t]; };
-	let near = null, nd = Infinity, depth = Infinity, inward = null, inside = n > 2;
-	for (let i = 0; i < n; i++) {
-		const a = h[i], b = h[(i + 1) % n], q = seg(a, b), d = Math.hypot(p[0] - q[0], p[1] - q[1]);
-		if (d < nd) { nd = d; near = q; }
-		if (n < 3) continue;
-		const e = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(e[0], e[1]) || 1, side = (e[0] * (p[1] - a[1]) - e[1] * (p[0] - a[0])) / l; // > 0: on the inner side of this edge
-		if (side < 0) inside = false;
-		if (side < depth) { depth = side; inward = [-e[1] / l, e[0] / l]; }
-	}
-	if (inside) return depth >= margin ? [0, 0] : [inward[0] * (margin - depth), inward[1] * (margin - depth)];
-	if (nd < 1e-12) return [0, 0];
-	const k = n < 3 ? 1 : (nd + margin) / nd;
-	return [(near[0] - p[0]) * k, (near[1] - p[1]) * k];
-}
 
 /** The frames the assist leaves alone, seen before the clip is built: [bool] per frame, or null when it leaves all. */
 function blockedFrames(c, ctx) {
@@ -123,8 +81,6 @@ function planOf(c, ctx) {
 	return { blocked, room, done: { f: -1, g: 0.85 }, next: null };
 }
 
-/** The corners of foot i's sole in pose P (world). */
-const cornersOf = (P, i, s) => SOLES[i].map(o => { const d = qRotate(P.quat[FEET[i]], o); return P.pos[FEET[i]].map((v, k) => v + d[k] * s); });
 /** The height of the lowest corner of foot i's sole in pose P. */
 const soleLow = (P, i, s) => Math.min(...cornersOf(P, i, s).map(p => p[1]));
 
