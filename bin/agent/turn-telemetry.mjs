@@ -43,18 +43,22 @@ export function createTurnTelemetry(send, turnId) {
 		if (turnId) send({ type: "execution_telemetry", event, props, ...(toolId ? { telemetry_id: toolId } : {}) });
 	});
 	return {
-		/** One tool execution: the started frame now, its outcome when it ends. */
-		toolStarted(category) {
+		/** One tool execution: the started frame now, its outcome when it ends. `name`: the tool's own name, which the
+		 *  browser sends only when it is on its closed list (src/analytics.js AGENT_TOOL_NAMES), else as "other". */
+		toolStarted(category, name) {
 			const startedAt = telemetryNow();
 			const toolId = telemetryId();
-			advisory(() => { if (turnId && toolId) send({ type: "execution_tool_started", turn_id: turnId, telemetry_id: toolId, tool_category: category }); });
+			const tool_name = typeof name === "string" ? name.slice(0, 64) : "other";
+			advisory(() => { if (turnId && toolId) send({ type: "execution_tool_started", turn_id: turnId, telemetry_id: toolId, tool_category: category, tool_name }); });
 			return {
 				elapsedMs: () => Math.round(telemetryNow() - startedAt),
 				executed: (outcome) => {
-					if (toolId) emit("agent:tool_executed", { turn_id: turnId, tool_category: category, outcome, duration_bucket: bucketMs(telemetryNow() - startedAt) }, toolId);
+					if (toolId) emit("agent:tool_executed", { turn_id: turnId, tool_category: category, tool_name, outcome, duration_bucket: bucketMs(telemetryNow() - startedAt) }, toolId);
 				},
 			};
 		},
+		/** One run of the motion tool (motion-telemetry.mjs motionRunProps): closed values only. */
+		motionRun: (props) => emit("motion:run_finished", { turn_id: turnId, ...props }),
 		/** The first proof that the scene actually changed, once per turn. */
 		applied: () => advisory(() => { if (!applied) { applied = true; emit("agent:result_applied", { turn_id: turnId }); } }),
 		finished: (outcome, failureCode) => emit(`agent:turn_${outcome}`, {

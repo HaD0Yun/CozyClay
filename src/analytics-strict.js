@@ -107,6 +107,13 @@ const SCHEMAS = Object.freeze({
 		compile: inSet(SHORT_MS_BUCKETS), installed: bool, stuck: bool, repaired: bool, searched: bool, adjusted: bool,
 		frames: oneOf("lt30", "30-120", "121-480", "gte481"),
 	},
+	// One run of the 3.3 motion tool (bin/agent/motion-telemetry.mjs), sent at the tool boundary: never the request, spec or clip.
+	// reason: the tool's own classes (motion-run.mjs): kept and scene (not installed), studio, upstream, aborted, other.
+	"motion:run_finished": {
+		turn_id: turnId, outcome: oneOf("ok", "refused", "failed", "cancelled"),
+		reason: oneOf("kept", "scene", "studio", "upstream", "aborted", "other"), duration: long,
+		frames: oneOf("lt30", "30-120", "121-480", "gte481"), characters: count,
+	},
 	// Shortcut, search and thrash friction (shortcut-friction.js, search-friction.js, thrash-friction.js).
 	// A key class or combo name, never the key character; a query length bucket, never the query.
 	"shortcut:ignored": {

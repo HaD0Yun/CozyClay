@@ -42,6 +42,7 @@ try {
 		firstLaunch: true,
 		firstLaunchHeardFrom: null,
 		installKind: "npx",
+		launchHost: "none",
 	});
 	assert.equal(JSON.parse(readFileSync(stateFile, "utf8")).installationId, installationId);
 	assert.equal(
