@@ -3,9 +3,11 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 const POSTHOG_PROJECT_TOKEN = "phc_CpizzZ8VhSorSS8yEeQhdpUcvB2erp5xkCbnFD8HTJ5m";
-const POSTHOG_API_HOST = "https://t.cozyclay.org";
-// First-launch answers plus the `npx cozyclay --via <source>` values the
-// landing page's copy commands and installers carry (#466). Mirrors analytics HEARD_FROM_SOURCES.
+// Our own relay (workers/relay, #1406). t.cozyclay.org was a CNAME to proxyhog.com, which uBlock Origin,
+// Brave and common DNS blocklists drop.
+const POSTHOG_API_HOST = "https://r.cozyclay.org";
+// The `npx cozyclay --via <source>` values; the landing page's copy commands and installers carry
+// site, playground and installer (#466). Mirrors analytics HEARD_FROM_SOURCES.
 export const FIRST_LAUNCH_SOURCES = Object.freeze(["x", "hn", "reddit", "github", "friend", "other", "site", "playground", "installer"]);
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -88,12 +90,29 @@ export function setTelemetryFirstLaunchSource(stateFile, heardFrom) {
 	return readTelemetryState(stateFile);
 }
 
+/**
+ * launch_host: what started this launch, read on every launch: "desktop" (COZYCLAY_DESKTOP=1, the desktop app, which
+ * also passes --via installer), "installer" (--via installer: the macOS and Windows installers), "store" (--via store:
+ * the store package), else "none". The last --via wins, as in the launcher's own parsing.
+ */
+export function launchHostOf({ argv = [], env = process.env } = {}) {
+	if (env.COZYCLAY_DESKTOP === "1") return "desktop";
+	let via = "";
+	for (let i = 0; i < argv.length; i += 1) {
+		if (argv[i] === "--via") via = String(argv[i + 1] ?? "");
+		else if (typeof argv[i] === "string" && argv[i].startsWith("--via=")) via = argv[i].slice(6);
+	}
+	via = via.trim().toLowerCase();
+	return via === "installer" || via === "store" ? via : "none";
+}
+
 export function takeRuntimeTelemetryConfig(
 	stateFile,
 	{
 		appVersion,
 		officialPackage = true,
 		installKind = null,
+		launchHost = "none",
 		env = process.env,
 		randomUUID = nodeRandomUUID,
 	} = {},
@@ -124,5 +143,31 @@ export function takeRuntimeTelemetryConfig(
 		installKind: ["npx", "global", "clone"].includes(installKind)
 			? installKind
 			: env.npm_config_global === "true" || env.npm_config_global === true ? "global" : "npx",
+		launchHost: ["installer", "desktop", "store"].includes(launchHost) ? launchHost : "none",
 	};
+}
+
+// cli:launched (#1407): one per run, sent from Node when the studio page is first served, so a launch
+// whose browser blocks analytics still counts once. Same anonymous id and properties as the page;
+// never awaited and never retried, and nothing at all when telemetry is off.
+const OS_LABEL = { darwin: "macos", win32: "windows", linux: "linux" };
+let cliLaunchSent = false;
+// Never from a source checkout (docs/privacy.md) or a GitHub Actions runner: the package process tests launch the
+// official package in CI and were counted as launches (#1450).
+export function sendCliLaunch(runtime, { fetchImpl = globalThis.fetch, platform = process.platform, env = process.env } = {}) {
+	if (cliLaunchSent || !runtime?.telemetryEnabled || !runtime.installationId || typeof fetchImpl !== "function") return null;
+	if (env.GITHUB_ACTIONS === "true" || runtime.installKind === "clone") return null;
+	cliLaunchSent = true;
+	const properties = {
+		distribution: "npm", app_version: runtime.appVersion ?? null, origin_kind: "local", os: OS_LABEL[platform] ?? "unknown",
+		install_kind: runtime.installKind, launch_host: runtime.launchHost ?? "none", internal_qa: runtime.internalQa === true, first_launch: runtime.firstLaunch === true,
+		$process_person_profile: false,
+	};
+	const body = JSON.stringify({ api_key: runtime.apiKey, event: "cli:launched", distinct_id: runtime.installationId, properties });
+	return Promise.resolve()
+		.then(() => fetchImpl(`${runtime.apiHost}/e/`, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(5000) }))
+		.then((response) => response.ok, () => false);
+}
+export function resetCliLaunchForTests() {
+	cliLaunchSent = false;
 }

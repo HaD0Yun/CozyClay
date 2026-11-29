@@ -6,7 +6,6 @@
 // the entries; src/lowvis/pi/measure.mjs turns them into the reasons of the "reach:" rows. Nothing here knows a motion.
 import { INDEX as J, OFFSET } from "../rig17.js";
 import { add, dot, len, mul, norm, sub } from "./math.js";
-import { ASSIST_BEND } from "./solve.js";
 
 const L = j => len(OFFSET[j]);
 const UPPER = L(J.LeftForeArm), FORE = L(J.LeftHand);
@@ -45,7 +44,7 @@ function elbowCircle(sh, w, t, s = 1) {
 export function reachEntry(c, slot, key, t, more = {}) {
 	const S = LIMBS[slot], pos = c.solved.pos, r = pos[S.root], out = { key, d: len(sub(pos[S.end], t)), t, r, beyond: len(sub(t, r)) - S.length * c.s };
 	if (S.exact && more.wrist) out.circle = elbowCircle(r, pos[slot === 4 ? J.LeftHand : J.RightHand], t, c.s);
-	if (S.part !== "leg" && c.solved.assist) { out.bend = c.solved.assist.bend; out.drop = c.solved.assist.drop; if (out.bend >= ASSIST_BEND - 1e-6) out.spent = true; }
+	if (S.part !== "leg" && c.solved.assist) { out.bend = c.solved.assist.bend; out.drop = c.solved.assist.drop + (c.solved.assist.sunk ?? 0); if (c.solved.assist.spent) out.spent = true; }
 	for (const [k, v] of Object.entries(more)) if (v) out[k] = v;
 	return out;
 }

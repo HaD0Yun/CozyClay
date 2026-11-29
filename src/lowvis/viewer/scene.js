@@ -105,8 +105,10 @@ function createClipGroup(clip, look) {
 	clip.characters.forEach((c, i) => {
 		const body = sizedLook((LOOKS[look] ?? LOOKS.box)({ tint: c.tint ?? TINTS[i % TINTS.length], colour: c.tint ?? null }), c.scale ?? 1); // the character's own size and colour (clip.js)
 		group.add(body.object3D);
-		const grip = handGrips(clip, i); // which hand holds a prop at each frame; a look may close it into a fist
-		actors.push(f => body.setPose(c.pos, c.quat, f, { Left: grip.Left[f], Right: grip.Right[f] }));
+		// which hand holds at each frame: the engine's own holds (clip.js), drawn as the Studio draws them; a clip written
+		// before it kept them falls back to what its props show (grip.js). A look may close such a hand into a fist.
+		const grip = c.holds ? { Left: Array.from(c.holds, v => v & 1), Right: Array.from(c.holds, v => (v & 2) >> 1) } : clip.characters.some(o => o.holds) ? null : handGrips(clip, i);
+		actors.push(f => body.setPose(c.pos, c.quat, f, grip ? { Left: grip.Left[f], Right: grip.Right[f] } : undefined));
 	});
 	for (const p of [...(clip.props ?? []), ...(clip.lines ?? []).flatMap(l => lineSegments(l, clip.frameCount))]) { // a line: one box per segment, as the Studio draws it
 		const mesh = new THREE.Mesh(p.shape === "sphere" ? new THREE.SphereGeometry(p.size[0] / 2, 24, 16) : new THREE.BoxGeometry(...p.size), clayMaterial(PROP_TINT));

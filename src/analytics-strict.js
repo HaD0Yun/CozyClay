@@ -5,6 +5,7 @@ import { STUDIO_ERROR_CODES, STUDIO_REFUSAL_RULES } from "./studio-error-codes.j
 import { ERROR_TYPE_VALUES, UI_LOCALE_VALUES, sessionEndedPropAllowed } from "./analytics-values.js";
 import { FRICTION_SUMMARY_KEYS, frictionPropAllowed } from "./analytics-friction.js";
 import { AREA_IDS, CONTROL_IDS } from "./analytics-controls.js";
+import { CHECKPOINT_CAP } from "./analytics-session.js";
 
 const TURN_ID_PATTERN = /^[a-f0-9]{32}$/;
 // The friction count vocabulary (analytics-friction.js bucketFrictionCount).
@@ -17,7 +18,7 @@ const REFUSAL_CODES = new Set([...STUDIO_ERROR_CODES, "other"]);
 export const REFUSAL_FIELD_PATTERN = /^\$(?:\.[A-Za-z_][A-Za-z0-9_]{0,47}|\[\])*$/;
 // The providers CozyClay configures itself (bin/agent/providers.mjs PROVIDERS); the
 // connect funnel reports any other id the login list offers as "other".
-export const CONNECT_PROVIDERS = Object.freeze(["openai-codex", "anthropic", "anthropic-subscription", "openai", "google",
+export const CONNECT_PROVIDERS = Object.freeze(["openai-codex", "anthropic", "anthropic-subscription", "openai", "google", "google-antigravity",
 	"minimax", "minimax-cn", "openrouter", "cliproxy", "openai-compatible"]);
 
 // An openai-compatible server address's class (bin/agent/openai-compatible-provider.mjs endpointClass), never the address.
@@ -72,6 +73,8 @@ const SCHEMAS = Object.freeze({
 	// locale: the studio UI language (analytics-values.js uiLocale), not the browser's.
 	"app:render_crash": { error_type: inSet(ERROR_TYPE_VALUES), locale: inSet(UI_LOCALE_VALUES) },
 	"app:gl_lost": { kind: oneOf("unavailable", "context_lost") },
+	// How a lost context ended (gl-context-recovery.jsx) and how long it took, bucketed (crash-telemetry.js glWaitBucket).
+	"app:gl_recovery": { outcome: oneOf("restored", "reloaded", "left"), wait: oneOf("lt1s", "1-4s", "4-15s", "gte15s") },
 	"studio:ready": { boot: oneOf("lt2s", "2-5s", "5-15s", "gte15s") },
 	// late_ticks (the late_tick_ratio set) is an estimate: timer ticks that caught up more than one frame,
 	// not measured render drops. measured_fps is device:profile's frame_rate_bucket set (bucketFrameRate).
@@ -81,10 +84,10 @@ const SCHEMAS = Object.freeze({
 		measured_fps: oneOf("lt20", "20-40", "40-55", "gte55", "unknown"),
 	},
 	// mode and step: the first-run guide ("animation", first-success-guide.jsx) and the camera tutorial ("camera").
-	"guide:opened": { mode: oneOf("animation", "camera", "demo") },
-	"guide:step": { mode: oneOf("animation", "camera", "demo"), step: oneOf("1", "2", "3", "4", "5", "6", "7", "8"), step_ms: long },
-	"guide:dismissed": { mode: oneOf("animation", "camera", "demo"), reached: oneOf("1", "2", "3", "4", "5", "6", "7", "8") },
-	"guide:completed": { mode: oneOf("animation", "camera", "demo") },
+	"guide:opened": { mode: oneOf("animation", "camera", "demo", "first_step") },
+	"guide:step": { mode: oneOf("animation", "camera", "demo", "first_step"), step: oneOf("1", "2", "3", "4", "5", "6", "7", "8"), step_ms: long },
+	"guide:dismissed": { mode: oneOf("animation", "camera", "demo", "first_step"), reached: oneOf("1", "2", "3", "4", "5", "6", "7", "8") },
+	"guide:completed": { mode: oneOf("animation", "camera", "demo", "first_step") },
 	"agent:panel_toggled": { open: bool, via: oneOf("key", "button") },
 	// The Export flyout opening (export-menu-telemetry.js); shots is analytics.js bucketCount.
 	"export:menu_opened": {
@@ -106,6 +109,13 @@ const SCHEMAS = Object.freeze({
 		draft_index: count, qa_clean: bool, qa_problems: count, qa_frames: oneOf("0", "1-10", "11-50", "51-200", "gte201"),
 		compile: inSet(SHORT_MS_BUCKETS), installed: bool, stuck: bool, repaired: bool, searched: bool, adjusted: bool,
 		frames: oneOf("lt30", "30-120", "121-480", "gte481"),
+	},
+	// One run of the 3.3 motion tool (bin/agent/motion-telemetry.mjs), sent at the tool boundary: never the request, spec or clip.
+	// reason: the tool's own classes (motion-run.mjs): kept and scene (not installed), studio, upstream, aborted, other.
+	"motion:run_finished": {
+		turn_id: turnId, outcome: oneOf("ok", "refused", "failed", "cancelled"),
+		reason: oneOf("kept", "scene", "studio", "upstream", "aborted", "other"), duration: long,
+		frames: oneOf("lt30", "30-120", "121-480", "gte481"), characters: count,
 	},
 	// Shortcut, search and thrash friction (shortcut-friction.js, search-friction.js, thrash-friction.js).
 	// A key class or combo name, never the key character; a query length bucket, never the query.
@@ -160,9 +170,18 @@ export const STRICT_EVENT_KEYS = Object.freeze({
 	...Object.fromEntries(Object.entries(SCHEMAS).map(([event, schema]) => [event, Object.keys(schema)])),
 });
 
+/** One app:session_checkpoint property: the friction buckets, its number, else the app:session_ended values. */
+function sessionCheckpointPropAllowed(key, value) {
+	if (key === "checkpoint_seq") return Number.isInteger(value) && value >= 1 && value <= CHECKPOINT_CAP;
+	if (FRICTION_SUMMARY_KEYS.includes(key)) return key !== "active_time" && frictionPropAllowed(key, value);
+	return sessionEndedPropAllowed(key, value);
+}
+
 /** (key, value) => allowed, for an event with a closed schema; null for every other event. */
 export function strictPropValidator(event) {
-	if (event === "app:session_ended") return sessionEndedPropAllowed;
+	// app:session_started carries only session_id, checked like the one on app:session_ended.
+	if (event === "app:session_ended" || event === "app:session_started") return sessionEndedPropAllowed;
+	if (event === "app:session_checkpoint") return sessionCheckpointPropAllowed;
 	if (event === "app:friction_summary") return frictionPropAllowed;
 	const schema = SCHEMAS[event];
 	return schema ? (key, value) => Object.hasOwn(schema, key) && schema[key](value) : null;

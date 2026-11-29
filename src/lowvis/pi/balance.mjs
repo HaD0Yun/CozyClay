@@ -6,7 +6,8 @@
 //
 // Masses: the shares of an adult human body's segments (a standard table of body segment parameters), each at a point of
 // its segment between two places of the clip, so they follow the character's scale. What a body holds or carries is not
-// weighed, nor a support (the row's note names it).
+// weighed, nor a support (the row's note names it), unless it has a mass (scene): then its share of it is weighed at its
+// centre against the body's own (engine-simple/load.js BODY_MASS).
 // At rest: a frame that lies in BALANCE.frames frames in a row over which the places of the centre of mass (in space)
 // lie within BALANCE.outside x scale metres of one another, and on each of which both ankle joints move at most
 // BALANCE.still x scale metres to each neighbouring frame, the body is not tilted (nor a tilt blends back), no hand, foot
@@ -40,14 +41,28 @@ import { qConj, qRotate } from "../engine-simple/math.js";
 import { buildBodySized } from "../engine-simple/size.js";
 import { partBoxes } from "../engine-simple/parts.js";
 import { runsOf } from "./instances.mjs";
+import { BODY_MASS } from "../engine-simple/load.js";
 
 // metres at scale 1 (frames: a count). heel: a human heel reaches behind the ankle joint; the block look draws it 60 mm behind, the cube look further
 export const BALANCE = Object.freeze({ still: 0.002, frames: 12, outside: 0.03, foot: 0.09, heel: 0.06, near: 0.1, on: 0.01 });
 const mm = v => Math.round(v * 1000), B = BALANCE;
 /** What the at rest lines count as rest and as a support and whose sides they name, said once in a session
  *  (compile-tool.mjs); the line itself names the side, the frames, the supports it counted and what the body holds. */
-export const BALANCE_TEXT = `at rest lines (said once): a body is at rest on a frame that lies in ${B.frames} frames in a row over which the places of its centre of mass lie within ${mm(B.outside)} mm times its scale of one another, and on each of which its ankles move at most ${mm(B.still)} mm times its scale to each neighbouring frame, with no tilt, no step, turn or change of posture of its body layer on that frame or a neighbouring one, and no hand, foot or elbow in a blend that ends on a target that lies within ${mm(B.near)} mm times the scale of the floor or of a prop that does not move and is not a place on its own body, or that is on a prop that moves or on another body, nor within the over frames (12 when not given) of the action that takes it away from such a target. The side a line names is a side of its pelvis (in a lie, feet and head for front and back). The masses are the shares of an adult human body's segments at the body's scale, where they are on that frame (how fast they move is not counted); what it holds or carries is not weighed. Supports: a foot the engine holds planted, or whose sole is within ${mm(B.on)} mm times the scale of the floor or of a prop that does not move (the sole: from ${mm(B.heel)} mm behind the ankle to the toe tip, ${mm(B.foot)} mm wide, times the scale; the part of it that is down); until the next step, turn or change of posture of its body layer, in a sit the hips and thighs and in a lie the whole body (on a prop: the part over it), and in a kneel a knee within ${mm(B.near)} mm times the scale of the floor or of a prop that does not move; a hand or an elbow within ${mm(B.on)} mm of its target, where the target lies within ${mm(B.near)} mm times the scale of the floor or of such a prop and is not a place on its own body. Not told: a frame where a hand, an elbow or a foot is on its target on a prop that moves or on another body, a foot that is not planted is on a prop that moves, or the body sits or lies on a prop that moves (supports the engine cannot vouch for), or where no support is counted.`;
+export const BALANCE_TEXT = `at rest lines (said once): a body is at rest on a frame that lies in ${B.frames} frames in a row over which the places of its centre of mass lie within ${mm(B.outside)} mm times its scale of one another, and on each of which its ankles move at most ${mm(B.still)} mm times its scale to each neighbouring frame, with no tilt, no step, turn or change of posture of its body layer on that frame or a neighbouring one, and no hand, foot or elbow in a blend that ends on a target that lies within ${mm(B.near)} mm times the scale of the floor or of a prop that does not move and is not a place on its own body, or that is on a prop that moves or on another body, nor within the over frames (12 when not given) of the action that takes it away from such a target. The side a line names is a side of its pelvis (in a lie, feet and head for front and back). The masses are the shares of an adult human body's segments at the body's scale, where they are on that frame (how fast they move is not counted); what it holds or carries is not weighed unless it has a mass. Supports: a foot the engine holds planted, or whose sole is within ${mm(B.on)} mm times the scale of the floor or of a prop that does not move (the sole: from ${mm(B.heel)} mm behind the ankle to the toe tip, ${mm(B.foot)} mm wide, times the scale; the part of it that is down); until the next step, turn or change of posture of its body layer, in a sit the hips and thighs and in a lie the whole body (on a prop: the part over it), and in a kneel a knee within ${mm(B.near)} mm times the scale of the floor or of a prop that does not move; a hand or an elbow within ${mm(B.on)} mm of its target, where the target lies within ${mm(B.near)} mm times the scale of the floor or of such a prop and is not a place on its own body. Not told: a frame where a hand, an elbow or a foot is on its target on a prop that moves or on another body, a foot that is not planted is on a prop that moves, or the body sits or lies on a prop that moves (supports the engine cannot vouch for), or where no support is counted.`;
 const SIDE = ["L", "R"], LR = ["Left", "Right"], MM = 1000, SAME = 1e-9;
+/** Centre of mass m of body `who` (scale s) with its share of every held prop that has a mass (aux.mass) on frame f. */
+export function withHeld(m, who, f, clip, aux, s) {
+	if (!aux.mass) return m;
+	let kg = 0; const at = [0, 0, 0];
+	for (const p of clip.props) {
+		const h = String(aux.holders?.[p.id]?.[f] ?? "").split("+").filter(Boolean), mine = h.filter(x => x.split(":")[0] === who).length;
+		if (!aux.mass[p.id] || !mine || p.pos.length === 3) continue;
+		const w = aux.mass[p.id] * mine / h.length;
+		kg += w; for (let k = 0; k < 3; k++) at[k] += w * p.pos[f * 3 + k];
+	}
+	const M = BODY_MASS * s ** 3;
+	return kg ? m.map((v, k) => (M * v + at[k]) / (M + kg)) : m;
+}
 const POSE_SLOT = [["L", "hands"], ["R", "hands"], ["footL"], ["footR"], ["elbowL"], ["elbowR"]];
 const LIMB = [["L hand", J.LeftHand], ["R hand", J.RightHand], null, null, ["L elbow", J.LeftForeArm], ["R elbow", J.RightForeArm]]; // a foot is counted by its sole
 const POSTURE = new Set(["sit", "kneel", "lie"]), BODY = new Set(["idle", "walk", "run", "push", "turn", "sit", "stand", "kneel", "lie"]), HANDS = new Set(["carry", "hold", "place"]); // HANDS: the other verbs that key the hands
@@ -90,7 +105,8 @@ export function balanceRows(clip, aux, spec, scene) {
 	for (const c of clip.characters) {
 		const s = c.scale ?? 1, at = (f, j) => { const i = (f * JOINT_COUNT + j) * 3; return [c.pos[i], c.pos[i + 1], c.pos[i + 2]]; }, rot = (f, j) => { const i = (f * JOINT_COUNT + j) * 4; return [c.quat[i], c.quat[i + 1], c.quat[i + 2], c.quat[i + 3]]; };
 		const place = (f, x) => { if (!Array.isArray(x)) return at(f, x); if (x[0] === "mid") return at(f, x[1]).map((v, k) => (v + at(f, x[2])[k]) / 2); const o = qRotate(rot(f, x[0]), x[1]); return at(f, x[0]).map((v, k) => v + o[k] * s); };
-		const com = f => SEGMENTS.reduce((m, [w, a, b, t]) => { const p = place(f, a), q = place(f, b); return m.map((v, k) => v + w * (p[k] + (q[k] - p[k]) * t)); }, [0, 0, 0]);
+		const com0 = f => SEGMENTS.reduce((m, [w, a, b, t]) => { const p = place(f, a), q = place(f, b); return m.map((v, k) => v + w * (p[k] + (q[k] - p[k]) * t)); }, [0, 0, 0]);
+		const com = f => withHeld(com0(f), c.id, f, clip, aux, s); // a held prop with a mass weighs on it (engine-simple/load.js)
 		// the corners of a sole that are down: those within 20 mm x scale of the lowest one, the lowest first
 		const sole = (f, side) => { const j = J[`${LR[side]}Foot`], pts = SOLES[side].map(o => { const d = qRotate(rot(f, j), o); return at(f, j).map((v, k) => v + d[k] * s); }).sort((a, b) => a[1] - b[1]); return pts.filter(p => p[1] <= pts[0][1] + 0.02 * s); };
 		const acts = (Array.isArray(spec[c.id]) ? spec[c.id] : []).filter(a => Array.isArray(a) && Number.isInteger(a[0])).slice().sort((a, b) => a[0] - b[0]);
@@ -168,7 +184,7 @@ export function balanceRows(clip, aux, spec, scene) {
 			if (!worst || o.d > worst.d) worst = { f, d: o.d, v: [m[0] - o.near[0], m[2] - o.near[1]], names: sup.names };
 		}
 		if (!worst) continue;
-		const held = clip.props.filter(p => String(aux.holders?.[p.id]?.[worst.f] ?? "").split("+").some(h => h.split(":")[0] === c.id)).map(p => p.id);
+		const held = clip.props.filter(p => !aux.mass?.[p.id] && String(aux.holders?.[p.id]?.[worst.f] ?? "").split("+").some(h => h.split(":")[0] === c.id)).map(p => p.id); // one with a mass is weighed
 		const l = at(worst.f, J.LeftUpLeg), r = at(worst.f, J.RightUpLeg), lx = l[0] - r[0], lz = l[2] - r[2], n = Math.hypot(lx, lz) || 1; // the body's left, from its hip joints
 		const side = way((worst.v[0] * -lz + worst.v[1] * lx) / n, (worst.v[0] * lx + worst.v[1] * lz) / n, posture(worst.f)?.[1] === "lie" ? ["feet", "head"] : ["front", "back"]);
 		// inst: its spans at rest off balance, each at its worst (instances.mjs); the note names them already (listed)

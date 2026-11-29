@@ -12,7 +12,7 @@ import { prepareRailBend } from "./camera-follow.js";
 import { MARK_GAP, MAX_PATH_MARKS, MAX_PATH_POINTS, nearestPathFraction, pathCurve, pathMarkFractions, pathPointAtFraction } from "./object-path.js";
 import { WORLD } from "./world-scale.js"; import { travelPoints, usePlanNavigation } from "./plan-navigation.js"; import { castAimPoint } from "./camera-direction.js"; import { CastRing } from "./plan-cast-ring.jsx";
 
-const ROOM_LIMIT = WORLD.position; // stay on the open stage (matches scene-objects' clamp)
+const ROOM_LIMIT = WORLD.position; // keeps dragged things on the open stage
 const ACTOR_LIMIT = 4; // matches the Subject sliders' range
 const PUCK_R = 0.34;
 const GRAB_R = 1.0; // the pick radius, well beyond the drawn disc

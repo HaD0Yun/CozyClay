@@ -15,12 +15,16 @@
 //                          aim: world direction of the hand's thumb side, aimW: 0..1, or axes: { a, b, w } two
 //                          lists of [hand axis, world direction] blended a to b by w (aimW still weighs them),
 //                          elbow: { from, to, w, fast } world points the elbow bends toward (null = its own direction),
-//                          prev: where the hand was last frame, carried with the body (limits its speed) },
+//                          prev: where the hand was last frame, carried with the body (limits its speed),
+//                          aimed: how much of it is not the rest pose, when the caller says (else from, to and w give it) },
 //       hipTurn: pelvis turn about Y over planted feet (rad), bow: forward hinge at the hips (rad),
 //       lean, twist (rad), hip: [x, y, z] pelvis shift in the heading frame, look: [yaw, pitch] of the head,
-//       assist: the previous frame's { bend, drop } of the reach assist, knee: the previous frame's knee [L, R] (knee.js) }
+//       assist: the previous frame's { bend, drop, back } of the reach assist, asked: what the hands' blends asked in the
+//       frame's first pass (lowered's asked, low-reach.js), load: a held mass { kg, at } for the assist's balance, knee: the previous frame's knee [L, R] (knee.js) }
 import { ANKLE_HEIGHT, INDEX as J, JOINT_COUNT, OFFSET, PARENT, REST, TIPS, qAxisAngle } from "../rig17.js";
+import { holdTurn, palmTurn, rampHand } from "./hand-hold.js";
 import { kneePole } from "./knee.js";
+import { lowBalance, lowered, pastStanding } from "./low-reach.js";
 import { reachAround } from "./leg-reach.js";
 import { X, Y, Z, add, clamp, cross, dot, len, mix, mixV, mul, norm, qConj, qFrame, qMul, qRotate, qSlerp, qX, qY, qZ, sub } from "./math.js";
 
@@ -29,13 +33,15 @@ const SIDES = [
 	{ s: -1, arm: J.RightArm, fore: J.RightForeArm, hand: J.RightHand, up: J.RightUpLeg, leg: J.RightLeg, foot: J.RightFoot },
 ];
 export const ARM_LEN = len(OFFSET[J.LeftForeArm]) + len(OFFSET[J.LeftHand]);
+const ELBOW_UP = REST[J.LeftArm][1] - REST[J.Hips][1] - len(OFFSET[J.LeftForeArm]); // the elbow over the Hips, the upper arm hanging
+const EASE = 6; // frames over which the reach assist's let-go of a held place comes to its rate and leaves it
+const DOWN = [0.45, 0.12]; // rad, m a frame: the most the reach assist's hinge and drop grow in a frame (the hinge: the branch point's fastest, 0.29, by how much further this one goes, 1.97 against 1.5 rad at the least; the drop: a hand's own top speed, MAX_STEP)
 export const LEG_LEN = len(OFFSET[J.LeftLeg]) + len(OFFSET[J.LeftFoot]);
 /** Toe tip and heel (sole point under the ankle) relative to the ankle joint, in the foot's rest frame. */
 export const TOE = sub(TIPS.LeftFoot, REST[J.LeftFoot]);
 export const SOLE = [0, -ANKLE_HEIGHT, 0];
 
 export const MAX_STEP = 0.12; // m per frame a hand may move in the body frame unless its key says fast (2.9 m/s)
-export const ASSIST_BEND = 1.5; // rad: the most the reach assist hinges at the hips
 
 /** Blend of two hand points along an arc about the shoulder (direction and distance apart), not through the body. */
 export function arc(a, b, w, sh) {
@@ -87,6 +93,51 @@ function swingCapped(sh, prev, w, pole, side) {
 	return { wrist, pole: qRotate(turnPart(norm(b), norm(sub(wrist, sh)), 1, side), pole) };
 }
 
+/** A held hand's place carried with the Hips (engine-simple/load.js liftOff: at, its place in the yaw frame from the
+ *  Hips as the body stood on the frame it took hold, bend0 the assist's hinge and d0 its drop then, hip0 the hip shift;
+ *  s0 the shoulders' midpoint then; extra: world offset): it keeps its place against the shoulders' midpoint `mid` (from
+ *  s0, else from the Hips), so it rises and moves back with them as the reach assist lets go, both hands of a hold by the
+ *  same move (what they hold keeps its turn against the body); it rises no higher than where it was taken or the elbows
+ *  hang, whichever is higher (top). Returns [the place, top, with clear { need, dz } (what it holds, its centre dz ahead
+ *  of the place, is to stay need ahead of the Hips line): { z: how far ahead that centre is, need, gone: the part of the
+ *  frames the assist takes to let go (its hinge and drop at their rates, and the ease) that have passed }, else null]. */
+function lifted(L, B, yawQ, U, back, drop, mid) {
+	const top = B.p[1] + Math.max(L.at[1], ELBOW_UP) + (L.extra?.[1] ?? 0);
+	const out = t => [t, Math.max(top, t[1]), L.clear ? { z: dot(sub(t, B.p), qRotate(yawQ, Z)) + L.clear.dz, need: L.clear.need, gone: clamp((L.n + 1) / (EASE + Math.max(L.bend0 / 0.09, L.d0 / 0.035))) } : null];
+	if (L.s0) { const t = add(add(mid, qRotate(yawQ, sub(L.at, L.s0))), L.extra ?? [0, 0, 0]); return out([t[0], Math.min(t[1], top), t[2]]); }
+	const h0 = add(L.hip0 ?? [0, 0, 0], [0, -L.d0, -(L.back0 ?? 0)]), v = add(add(U.hip ?? [0, 0, 0], [0, -drop, -back]), sub(L.at, h0));
+	return out(add(add(B.p, qRotate(yawQ, v)), L.extra ?? [0, 0, 0]));
+}
+/** Lifted places (ups: lifted's [place, top, clear] per hand) kept in the reach R of their shoulders sh, by one move for
+ *  all (what the hands hold keeps its turn). With no clear: drawn back along fwd as far as the one furthest past R asks.
+ *  With clear, what they hold is also kept clear of the body where the arms can: moved ahead until its centre is need
+ *  ahead, drawn back for the reach no further than that, then raised, no higher than top and the shoulder (a hand
+ *  reaches further ahead the nearer the shoulder's height), and what is still past the reach drawn back all the same
+ *  (the inside rows tell a prop in its holder); the places go from the first rule's to these by the part of the
+ *  let-go's frames that have passed (eased: a body still bent over what it took has it under it). */
+function reached(ups, sh, R, fwd) {
+	const past = pts => Math.max(0, ...pts.map((t, i) => (t ? len(sub(t, sh[i])) - R : 0))), by = (pts, d) => pts.map(t => t && add(t, d));
+	const plain = ups.map(u => u && u[0]), drawn = by(plain, mul(fwd, -past(plain))), clear = ups.filter(u => u?.[2]).map(u => u[2]);
+	if (!clear.length) return drawn;
+	const ahead = Math.max(0, ...clear.map(c => c.need - c.z)), room = Math.min(...clear.map(c => c.z + ahead - c.need));
+	let t = by(plain, mul(fwd, ahead));
+	const far = past(t), back = Math.min(far, room);
+	t = by(t, mul(fwd, -back));
+	if (back < far) {
+		let dy = 0, most = Infinity;
+		t.forEach((p, i) => {
+			if (!p) return;
+			const d = sub(p, sh[i]), flat = Math.hypot(d[0], d[2]), under = -d[1];
+			most = Math.min(most, Math.max(0, ups[i][1] - p[1]));
+			if (under > 0 && len(d) > R) dy = Math.max(dy, flat < R ? under - Math.sqrt(R * R - flat * flat) : under);
+		});
+		t = by(t, [0, Math.min(dy, most), 0]);
+		t = by(t, mul(fwd, -past(t)));
+	}
+	const g = Math.min(...clear.map(c => c.gone)), w = g * g * (3 - 2 * g);
+	return drawn.map((p, i) => p && mixV(p, t[i], w));
+}
+
 /** Two-bone IK: joints jm (middle) and je (end) hang from `root`; the middle joint bends toward `pole`. */
 function limb(root, target, pole, jm, je, restPole) {
 	const l1 = len(OFFSET[jm]), l2 = len(OFFSET[je]), d = sub(target, root);
@@ -125,12 +176,16 @@ const pelvisOf = B => (B.roll ? qMul(B.q, qZ(B.roll)) : B.q);
 /** The Hips' height over the floor of a body state as the body layer made it. */
 const highOf = B => B.p[1] - Math.max(...B.feet.map(f => f.floor ?? 0));
 
-export function solve(B, U = {}) {
+/** The pose of body state B under the upper layer U (above); the reach assist's body for a low hand target balanced over
+ *  the feet (low-reach.js). */
+export const solve = (B, U = {}) => lowBalance(B, U, posed);
+/** solve with the pelvis `back` m back along the heading (low-reach.js lowBalance). */
+function posed(B, U, back) {
 	const yawQ = qY(B.yaw), fwd = qRotate(yawQ, Z), H = U.hands ?? [];
 	const hips0 = add(B.p, qRotate(yawQ, U.hip ?? [0, 0, 0]));
 	const lean0 = B.lean + (U.lean ?? 0), twist = B.twist + (U.twist ?? 0);
 	const active = H.map(h => !!h && (!!h.from || !!h.to));
-	const aimed = H.map(h => h ? (h.from ? 1 - h.w : 0) + (h.to ? h.w : 0) : 0); // how much of the hand target is not the rest pose
+	const aimed = H.map(h => h ? h.aimed ?? (h.from ? 1 - h.w : 0) + (h.to ? h.w : 0) : 0); // how much of the hand target is not the rest pose (aimed: a caller's own, balance.js)
 	const turned = H.map((h, i) => !!h?.elbow && aimed[i] < 1); // a free wrist that an elbow target turns (freeWrist)
 	// a hand at most MAX_STEP from where it was last frame -> [point, metres the cap held it back that the arm from the
 	// shoulder sh could have gone: the part of the point past the arm's reach is not counted]
@@ -143,7 +198,7 @@ export function solve(B, U = {}) {
 	let bend = 0, drop = 0;
 	const torso = (extraDrop = 0) => {
 		const b = bend + (U.bow ?? 0); // bow: a hinge at the hips asked for by the spec; bend: the same hinge added by the reach assist
-		const hips = [hips0[0] + fwd[0] * 0.12 * bend, hips0[1] - drop - extraDrop, hips0[2] + fwd[2] * 0.12 * bend];
+		const hips = [hips0[0] - fwd[0] * back, hips0[1] - drop - extraDrop, hips0[2] - fwd[2] * back];
 		// roll (rad, + = left side up): B.roll tips the pelvis, B.rollChest the chest; the spine shares the difference
 		const roll = B.roll ?? 0, rollC = B.rollChest ?? 0, qB = roll ? qMul(B.q, qZ(roll)) : B.q;
 		const qP = qMul(qMul(qY(U.hipTurn ?? 0), qB), qX(0.6 * b)), lean = lean0 + 0.4 * b;
@@ -151,10 +206,14 @@ export function solve(B, U = {}) {
 		const q2 = qMul(roll || rollC ? qMul(qP, qZ(rollC - roll)) : qP, qMul(qY(twist), qX(lean)));
 		const p2 = add(add(hips, qRotate(qP, OFFSET[J.Spine])), qRotate(q1, OFFSET[J.Spine2]));
 		const sh = SIDES.map(S => add(p2, qRotate(q2, OFFSET[S.arm])));
+		// held places carried with the hips (load.js liftOff), kept in the reach the assist keeps (0.95 of the arm) by one
+		// move for both hands, so what they hold keeps its turn, and what they hold clear of the body where the arms can (reached)
+		const up = reached(H.map(h => h?.lift && lifted(h.lift, B, yawQ, U, back, drop + extraDrop, mul(add(sh[0], sh[1]), 0.5))), sh, 0.95 * ARM_LEN, fwd);
 		const slow = [0, 0], lead = [], hand = SIDES.map((S, i) => {
 			const rest = add(hips, qRotate(B.q, B.hands[i])), h = H[i];
 			if (!h) return (lead[i] = rest);
 			let t = h.line ? mixV(h.from ?? rest, h.to ?? rest, h.w) : arc(h.from ?? rest, h.to ?? rest, h.w, sh0?.[i] ?? sh[i]); // about the shoulder of the unbent body
+			if (up[i]) t = up[i];
 			if (h.offset) t = add(t, h.offset);
 			lead[i] = h.lead ?? (h.swing ? (h.led && !turned[i] ? capped(sub(t, h.swing), h.led, sh[i])[0] : sub(t, h.swing)) : h.flow && h.prev && !turned[i] ? capped(t, h.prev, sh[i])[0] : t); // the blend without its flow and without the gait's arm: what the reach assist follows
 			if (h.flow) t = add(t, h.flow);
@@ -164,23 +223,44 @@ export function solve(B, U = {}) {
 		return { hips, qP, q1, q2, hand, lead, sh, slow };
 	};
 	let sh0 = null, T = torso();
-	sh0 = T.sh;
+	sh0 = T.sh; const qP0 = T.qP; // qP0: the pelvis without the assist's hinge
 	// Only wrist targets count: an elbow target does not move the body (an own-body one moves with it, and an elbow
 	// is exactly the upper arm's length from the shoulder, so a bend overshoots as often as it lands); its row tells the gap.
-	if (!U.noAssist && active.some(Boolean)) for (let it = 0; it < 14; it++) {
-		let d = 0, ahead = 0; // ahead: bending forward only helps a target in front of the hips
-		SIDES.forEach((S, i) => {
-			const di = active[i] && T.lead[i][1] < T.sh[i][1] + 0.1 ? (len(sub(T.lead[i], T.sh[i])) - 0.95 * ARM_LEN) * aimed[i] : 0;
-			if (di > d) { d = di; ahead = clamp((dot(sub(T.lead[i], T.hips), fwd) + 0.1) / 0.3); }
-		});
-		bend = Math.min(ASSIST_BEND, bend + 1.4 * d * ahead); drop = Math.min(0.58, Math.max(0, hips0[1] - 0.45), drop + 0.6 * d);
-		T = torso();
+	// The hands it counts are those under their shoulders' height plus 0.1 m on the body without it, each by how far its
+	// point is past 0.95 of the arm; how far in front of the hips they are on that body (ahead) gives the trunk its part
+	// (low-reach.js).
+	const counted = SIDES.map((S, i) => active[i] && !H[i].lift && T.lead[i][1] < T.sh[i][1] + 0.1), past = (P, i) => (counted[i] ? (len(sub(P.lead[i], P.sh[i])) - 0.95 * ARM_LEN) * aimed[i] : 0);
+	const need = P => Math.max(...SIDES.map((S, i) => past(P, i))), over = SIDES.map((S, i) => Math.max(0, past(T, i)));
+	// The two ends of the hands' blends (low-reach.js), k = "from" | "to": where the hands are at that end, for those whose
+	// end is a target (a rest end asks no posture) and that are not wholly at the other end. -> { need(P): metres the hand short most is past 0.95 of the arm,
+	// ahead: how far in front of the hips those points are, 0..1, by how far each is out of the unbent body's reach }, or
+	// null where none is out of that reach.
+	const inFront = p => clamp((dot(sub(p, T.hips), fwd) + 0.1) / 0.3), REACH = 0.95 * ARM_LEN;
+	const endOf = k => { // at: without what the gait's arm adds
+		const at = H.map((h, i) => (active[i] && !h.lift && h[k] && (k === "from" ? h.w < 1 : h.w > 0) ? sub(add(h[k], h.offset ?? [0, 0, 0]), h.swing ?? [0, 0, 0]) : null)), on = SIDES.map((S, i) => !!at[i] && at[i][1] < T.sh[i][1] + 0.1);
+		const far = (P, i) => (on[i] ? len(sub(at[i], P.sh[i])) - REACH : 0), out = SIDES.map((S, i) => Math.max(0, far(T, i)));
+		return out[0] + out[1] > 0 ? { need: P => Math.max(far(P, 0), far(P, 1)), ahead: SIDES.reduce((sum, S, i) => sum + (out[i] && out[i] * inFront(at[i])), 0) / (out[0] + out[1]) } : null;
+	};
+	// a hand the frame's second pass has put on its place on a prop (share.js onPlaces: both ends are that place): what
+	// its blend's ends asked is what the first pass found (engine.js hands it on as U.asked)
+	const kept = U.asked && H.some((h, i) => active[i] && !h.lift && h.from && h.to && h.w === 1 && len(sub(h.from, h.to)) === 0) ? U.asked : null;
+	let spent = false, short = 0, asked; const frames = U.frames ?? 1; // frames: how many frames the assist may move on from the frame before (more than 1: the body as it will be by then, place.js)
+	// low: on a frame of a travel the writer's hip key alone (the stride's own way down changes within the stride and moves
+	// a body-keyed hand target with it: counted, the assist's posture followed the stride)
+	if (!U.noAssist && need(T) > 0) ({ spent, short, asked } = lowered({ at: (b, d) => { bend = b; drop = d; return (T = torso()); }, need, asked: kept, ends: kept ? null : [endOf("from"), endOf("to")], ahead: over.reduce((sum, d, i) => sum + (d && d * inFront(T.lead[i])), 0) / (over[0] + over[1]), bow: U.bow ?? 0, lean0, low: Math.max(0, B.reach?.set ? -(U.hip?.[1] ?? 0) : REST[J.Hips][1] - highOf({ ...B, p: hips0 })), cap: Math.min(0.58, Math.max(0, hips0[1] - 0.45)), most: U.assist ? [SIDES.every((S, i) => !counted[i] || H[i].w >= 1) ? U.assist.bend + DOWN[0] * frames : Infinity, U.assist.drop + DOWN[1] * frames] : null }));
+	// adds: what the hands' points ask of the assist on this frame (before what the frame before leaves of it); low: a hand target the standing body cannot reach (low-reach.js)
+	const adds = bend + drop / LEG_LEN, low = H.some((h, i) => active[i] && !h.lift && pastStanding(B, T.lead[i], i) > 0);
+	// straighten up gradually when the target comes back into reach; where a held place is let go (h.lift, n frames
+	// ago) the rate eases in over EASE frames and out again as the body comes up, so the let-go starts and ends without a step
+	if (U.assist && !U.noAssist) {
+		const n = Math.min(...H.map(h => h?.lift?.n ?? Infinity)), rate = (most, left) => (n === Infinity ? most : Math.min(most * Math.min(1, (n + 1) / EASE), Math.max(Math.sqrt(2 * most / EASE * Math.max(0, left)), most / EASE)));
+		bend = Math.max(bend, U.assist.bend - frames * rate(0.09, U.assist.bend - bend)); drop = Math.max(drop, U.assist.drop - frames * rate(0.035, U.assist.drop - drop)); bend = Math.min(bend, U.assist.bend + DOWN[0] * frames); T = torso();
 	}
-	// straighten up gradually when the target comes back into reach
-	if (U.assist && !U.noAssist) { bend = Math.max(bend, U.assist.bend - 0.09); drop = Math.max(drop, U.assist.drop - 0.035); T = torso(); }
 	// Feet: keep the toe tip and the heel on or over the floor, then lower the pelvis until planted feet are in reach.
 	const feet = onFloor(B);
 	let { lower } = inReach(T.hips, T.qP, B, feet);
+	// what the legs lower the hips besides the assist's drop, for its hinge (the pelvis pitched) and its pelvis's move: the rows that tell the lowering count it
+	const sunk = bend || drop || back ? Math.max(0, lower - inReach(hips0, qP0, B, feet).lower) : 0;
 	if (B.reach?.set) {
 		// a frame of a travel is lowered over the frames around a need as well (leg-reach.js): each of them with this
 		// frame's layers on it, its hips moved as far in its own heading and its pelvis turned as much
@@ -196,7 +276,7 @@ export function solve(B, U = {}) {
 	pos[0] = T.hips; quat[0] = T.qP; quat[1] = T.q1; quat[2] = T.q2;
 	quat[3] = qMul(T.q2, qMul(qY(0.5 * ly), qX(0.5 * lp))); quat[4] = qMul(T.q2, qMul(qY(ly), qX(lp)));
 	for (let j = 1; j <= 4; j++) place(j);
-	const late = [0, 0], knee = [null, null]; // late: metres the top speed held a turned arm's elbow from where its blend had it
+	const late = [0, 0], knee = [null, null], palmed = [false, false]; // late: metres the top speed held a turned arm's elbow from where its blend had it
 	SIDES.forEach((S, i) => {
 		place(S.arm);
 		const e = H[i]?.elbow, sh = pos[S.arm];
@@ -214,15 +294,22 @@ export function solve(B, U = {}) {
 		quat[S.arm] = A.qU; quat[S.fore] = A.qL;
 		const dir = norm(mixV(norm(sub(A.end, A.mid)), Y, H[i]?.up ?? 0));
 		quat[S.hand] = qMul(qFrame(dir, A.perp), qConj(qFrame(OFFSET[S.hand], [0, 0, -1])));
+		const palm = H[i]?.palm;
+		if (palm) quat[S.hand] = palmTurn(quat[S.hand], palm, S.hand, A.qL); // a holding hand: palm toward the held face (hand-hold.js)
 		// aim: the hand's thumb side (rest +Z) points along a world direction; axes: the held prop's axes (own-body.js)
 		if (H[i]?.aimW > 0 && !H[i].axes) quat[S.hand] = qSlerp(quat[S.hand], qMul(qFrame(H[i].aim, sub(A.end, A.mid)), qConj(qFrame(Z, OFFSET[S.hand]))), H[i].aimW);
-		else if (H[i]?.aimW > 0) { const fore = norm(sub(A.end, A.mid)), x = H[i].axes; quat[S.hand] = qSlerp(quat[S.hand], qSlerp(aimTurn(x.a, fore, OFFSET[S.hand]), aimTurn(x.b, fore, OFFSET[S.hand]), x.w), H[i].aimW); }
+		else if (H[i]?.aimW > 0) { // a palm turn (C) stays the hand's own: the aim turns the hand as it would without it, then C
+			const fore = norm(sub(A.end, A.mid)), x = H[i].axes, C = H[i].palm?.slot.C, own = list => (C ? list.map(([a, d]) => [qRotate(C, a), d]) : list), withC = q => (C ? qMul(q, C) : q);
+			quat[S.hand] = qSlerp(quat[S.hand], withC(qSlerp(aimTurn(own(x.a), fore, OFFSET[S.hand]), aimTurn(own(x.b), fore, OFFSET[S.hand]), x.w)), H[i].aimW);
+		}
 		place(S.fore); place(S.hand);
+		if (palm) palmed[i] = holdTurn(quat[S.hand], A.qL, palm); // it has its hold's turn on this frame
+		else if (U.ramp?.[i]) quat[S.hand] = rampHand(quat[S.hand], A.qL, U.ramp[i]); // a hand next to a hold: on its way to that turn or back from it
 		place(S.up);
 		const pole = add(qRotate(T.qP, Z), mul(qRotate(feet[i].q, Z), 0.5));
 		const K = knee[i] = kneePole(T.qP, pos[S.up], feet[i].a, pole, U.knee?.[i], B.feet[i].floor ?? 0), L = limb(pos[S.up], feet[i].a, K.pole, S.leg, S.foot, Z);
 		quat[S.up] = L.qU; quat[S.leg] = L.qL; quat[S.foot] = feet[i].q;
 		place(S.leg); place(S.foot);
 	});
-	return { pos, quat, assist: { bend, drop }, slow: T.slow, lead: T.lead, late, lift: feet.map(f => f.lift), knee: knee.map(({ d, side, off }) => ({ d, side, off })) };
+	return { pos, quat, assist: { bend, drop, ...(sunk > 1e-4 ? { sunk } : {}), ...(spent ? { spent } : {}) }, ...(low ? { low } : {}), ...(bend || drop ? { left: short } : {}), ...(asked ? { asked } : {}), adds, slow: T.slow, lead: T.lead, late, lift: feet.map(f => f.lift), knee: knee.map(({ d, side, off }) => ({ d, side, off })), palmed };
 }

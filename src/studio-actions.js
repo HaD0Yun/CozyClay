@@ -4,6 +4,7 @@
 // both its UI controls and the agent's `run_action` family call
 // `registry.run(id, args)`. No React, renderer or Node imports.
 import { StudioProtocolError, StudioSchemas, freezeStudioData, validateStudioSchema } from "./studio-agent-protocol.js"; import { WORLD } from "./world-scale.js";
+import { actingAs } from "./object-made.js";
 
 /** mutation: authored, undoable, answered with a journal receipt.
  * transient: view state only. job: long-running work (a generation, an
@@ -86,8 +87,8 @@ export const STUDIO_ACTIONS = freezeStudioData([
 	{ id: "character.clearIkKeys", label: "Clear IK keys", kind: "mutation", undoDomain: "motion", input: input(characterId),
 		description: "Delete every IK key of the character, returning it to its take or pose without corrections." },
 	{ id: "shot.setCameraRail", label: "Set camera rail", kind: "mutation", undoDomain: "shot",
-		input: input({ ...shotId, points: { type: "array", items: floorPoint, minItems: 2, maxItems: 512 } }, { height: { oneOf: [{ type: "number", minimum: 0.1, maximum: WORLD.railHeight }, { type: "array", items: input({ t: { type: "number", minimum: 0, maximum: 1 }, height: { type: "number", minimum: 0.1, maximum: WORLD.railHeight } }), minItems: 2, maxItems: 8 }] }, aim: { oneOf: [{ type: "array", items: idSchema, minItems: 1, maxItems: 4 }, input({ x: num, y: num, z: num }), { type: "null" }] }, aimHeight: { type: "number", minimum: 0, maximum: WORLD.railHeight }, focalMm: { oneOf: [{ type: "number", minimum: 10, maximum: 300 }, { type: "null" }] }, rollDeg: { type: "number", minimum: -180, maximum: 180 } }),
-		description: "Lay a shot's dolly rail through points (world floor x/z metres, in travel order) and put the shot's camera on it, like drawing the rail in the Top-View: the camera runs the rail at an even speed over the whole shot (or its authored rail-follow range), so a push-in, pull-out, orbit, track or crane is one call with 2-6 points (a line, or an arc through a few points; the rail is a smooth curve through them). height is the lens height in metres, one number or crane marks [{ t: 0..1 along the rail, height }] (default the follow height, 1.6). aim is what the camera holds: up to 4 character or object ids (their middle, frame by frame: a character's chest, an object's middle) or a world point { x, y, z }; without an aim it follows the scene's first character. aimHeight puts a cast aim at that world height instead of the chest, e.g. 0.9 to hold a whole standing body, 1.6 for faces. focalMm is the shot's lens (default the scene lens). rollDeg rolls the camera about its lens axis for the whole rail, in degrees (a dutch angle; positive turns the top toward screen left, 0 is level and the default). It replaces any rail the shot had and keeps any height, aim or lens you leave out (null clears aim and lens), and it removes the camera keys the rail covers. Answers the rail's length, speed, height, aim and lens; check the framing with verify_result { targets, checks: [\"framing\"], range: the shot's frames } and a contact sheet. Read rails with inspect_studio { scope: \"shot\" }." },
+		input: input({ ...shotId, points: { type: "array", items: floorPoint, minItems: 2, maxItems: 512 } }, { height: { oneOf: [{ type: "number", minimum: 0.1, maximum: WORLD.railHeight }, { type: "array", minItems: 2, maxItems: 8, items: input({ t: { type: "number", minimum: 0, maximum: 1 }, height: { type: "number", minimum: 0.1, maximum: WORLD.railHeight } }) }] }, aim: { oneOf: [{ type: "array", items: idSchema, minItems: 1, maxItems: 4 }, worldPoint, { type: "null" }] }, aimHeight: { type: "number", minimum: 0, maximum: WORLD.railHeight }, focalMm: { oneOf: [{ type: "number", minimum: 10, maximum: 300 }, { type: "null" }] }, rollDeg: { type: "number", minimum: -180, maximum: 180 } }),
+		description: "Lay a shot's dolly rail through points (world floor x/z metres, in travel order) and put the shot's camera on it, like drawing the rail in the Top-View. The camera runs the rail at an even speed over the whole shot (or its authored rail-follow range), so a push-in, pull-out, orbit, track or crane is one call with 2-6 points (a line, or an arc through a few points); the rail is a smooth curve through them. height is the lens height in metres above the world floor (y=0), not above the surface under the rail: on a 45 m roof a lens at eye level is 46.6. It is one number, or crane marks [{ t: 0..1 along the rail, height }]; default the follow height, 1.6; it reaches as high as anything in the scene can stand. aim is what the camera holds: up to 4 character or object ids (their middle frame by frame: a character's chest, an object's middle) or a world point { x, y, z }; without an aim it follows the scene's first character. aimHeight puts a cast aim at that world height (above y=0, as height) instead of the chest, e.g. 0.9 to hold a whole standing body, 1.6 for faces. focalMm is the shot's lens (default the scene lens). rollDeg rolls the camera about its lens axis for the whole rail, in degrees (a dutch angle): positive turns the top toward screen left; 0 is level and the default. It replaces any rail the shot had, keeps any height, aim or lens left out (null clears aim and lens) and removes the camera keys the rail covers. Answers the rail's length, speed, height, aim and lens. Check the framing with verify_result { targets, checks: [\"framing\"], range: the shot's frames } and a contact sheet; read rails with inspect_studio { scope: \"shot\" }." },
 	{ id: "shot.clearCameraRail", label: "Delete camera rail", kind: "mutation", undoDomain: "shot", input: input(shotId),
 		description: "Delete a shot's camera rail; the shot's camera goes back to following its subject at the current distance." },
 	{ id: "shot.setCameraMode", label: "Set shot camera mode", kind: "mutation", undoDomain: "shot", input: input({ ...shotId, mode: { type: "string", enum: ["keys", "follow", "rail"] } }),
@@ -145,7 +146,8 @@ export function studioActionRefusal(code, message, uiMessage) {
 // A localized toast producer is evaluated twice, without showing it twice:
 // once for the existing UI and once in English for command evidence.
 export function resolveStudioToast(value, isKo, ko, isZh = false) {
-	return typeof value === "function" ? { uiMessage: value(isKo, ko, isZh), message: value(false, en => en, false) } : { uiMessage: value, message: value };
+	if (typeof value !== "function") return { uiMessage: value, message: value };
+	return { uiMessage: value(isKo, ko, isZh), message: value(false, (en) => en, false) };
 }
 /** The known ids nearest to an unknown one: same family first ("shot.framing" -> shot.frame), then by edit distance. */
 function nearestActions(id, known, count = 3) {
@@ -215,7 +217,9 @@ export function createStudioActionRegistry({ readState } = {}) {
 				const verdict = availability(entry, state);
 				const row = { id: entry.id, label: entry.label, kind: entry.kind, description: entry.description, exposure: entry.exposure, ...(entry.agentHidden ? { agentHidden: true } : {}), ...(entry.readOnly ? { readOnly: true } : {}),
 					...(entry.timeoutMs === undefined ? {} : { timeoutMs: entry.timeoutMs }), ...(entry.look ? { look: entry.look } : {}) };
-				return verdict === true ? { ...row, available: true, input: entry.input } : { ...row, available: false, reason: verdict };
+				// unlisted: the arguments of its input only the engine's own callers give (a motion's install): validated, not listed
+				const input = entry.unlisted ? { ...entry.input, properties: Object.fromEntries(Object.entries(entry.input.properties).filter(([key]) => !entry.unlisted.includes(key))) } : entry.input;
+				return verdict === true ? { ...row, available: true, input } : { ...row, available: false, reason: verdict };
 			});
 		},
 		prepare(id, args = {}) {
@@ -229,7 +233,8 @@ export function createStudioActionRegistry({ readState } = {}) {
 			return { entry, args: validated };
 		},
 		invoke(entry, args, context) {
-			const result = entry.run(args, context);
+			// who asked and in which agent turn: an object this run makes remembers it (object-made.js)
+			const result = actingAs({ origin: context?.origin ?? null, turnId: context?.turnId ?? null }, () => entry.run(args, context));
 			return typeof result?.then === "function" ? result.then(value => settled(entry.id, value)) : settled(entry.id, result);
 		},
 		run(id, args = {}, context) {

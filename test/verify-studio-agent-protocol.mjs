@@ -169,20 +169,19 @@ function registerTests() {
 			assert.equal(descriptor.note, STUDIO_ELEMENTS.find(row => row.path === path).note);
 		}
 	});
-	test("object.path patch carries the speed curve (timing) the context already reads back", () => {
+	test("object.path patches carry the route's speed curve the context already reports", () => {
 		const schema = protocol.patchValueSchema(STUDIO_ELEMENTS.find(row => row.path === "object.path"));
 		const route = { points: [{ x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 0 }], speed: 1 };
 		const timing = { cuts: [{ t: 0.3, d: 0.5 }], envelopes: [[0, 0, 1, 2], [1, 1]] };
 		assert.deepEqual(protocol.validateStudioSchema(schema, { ...route, timing }).timing, timing);
 		assert.equal(protocol.validateStudioSchema(schema, { ...route, timing: null }).timing, null);
-		for (const bad of [{ cuts: [{ t: 2, d: 0.5 }] }, { cuts: [], extra: 1 }, { cuts: [], envelopes: [[1]] }]) {
-			rejects(() => protocol.validateStudioSchema(schema, { ...route, timing: bad }), "INVALID_ARGUMENT");
-		}
+		const refused = [{ cuts: [{ t: 2, d: 0.5 }] }, { cuts: [], extra: 1 }, { cuts: [], envelopes: [[1]] }];
+		for (const bad of refused) rejects(() => protocol.validateStudioSchema(schema, { ...route, timing: bad }), "INVALID_ARGUMENT");
 	});
 	test("D3 finite limits, mutually exclusive fields and avoid constraints", () => {
 		const invalid = [
 			{ name: "inspect_studio", args: { scope: "entities", ids: ["a"], query: "A" } },
-			{ name: "inspect_studio", args: { scope: "entities", limit: 33 } },
+			{ name: "inspect_studio", args: { scope: "entities", limit: 401 } },
 			{ name: "operate_studio", args: {} },
 			{ name: "operate_studio", args: { frame: -1 } },
 			{ name: "operate_studio", args: { mode: "script" } },
@@ -446,7 +445,7 @@ function registerTests() {
 	});
 	test("D6 shared physical projection includes inactive IK and path timing, excludes view/names/tints", () => {
 		assert.equal(typeof contextTools.physicsFingerprintInput,"function");
-		const data = { objects:[{id:"prop-1",renderer:"cube",position:point(),rotationDeg:point(),scale:{x:1,y:1,z:1},footprint:{width:1,depth:1},height:1,supportY:1,parentId:null,attachment:null,path:null,hidden:false}], characters:[{id:"char-alex",incarnation:"i-1",modelId:"model-1",rigId:"rig-1",rigReady:true,hidden:false,position:point(),yawDeg:0,scale:1,takeId:null,sessionMotionId:null,motionRevision:0,calibrationRevision:0,ikRevision:0,waypoints:[]}],floor:{model:"flat",y:0}, frameCount:144 };
+		const data = { objects: [{ id: "prop-1", renderer: "cube", position: point(), rotationDeg: point(), scale: { x: 1, y: 1, z: 1 }, footprint: { width: 1, depth: 1 }, height: 1, supportY: 1, parentId: null, attachment: null, path: null, hidden: false }], characters: [{ id: "char-alex", incarnation: "i-1", modelId: "model-1", rigId: "rig-1", rigReady: true, hidden: false, position: point(), yawDeg: 0, scale: 1, takeId: null, sessionMotionId: null, motionRevision: 0, calibrationRevision: 0, ikRevision: 0, waypoints: [] }], floor: { model: "flat", y: 0 }, frameCount: 144 };
 		data.characters.push({ ...structuredClone(data.characters[0]), id: "inactive-b", incarnation: "i-2" });
 		const first = contextTools.physicsFingerprintInput(data);
 		const cosmetic=structuredClone(data); cosmetic.view={frame:80}; cosmetic.characters[0].name="renamed"; cosmetic.characters[0].tint="#fff";
@@ -457,7 +456,7 @@ function registerTests() {
 		const timing = structuredClone(path); timing.objects[0].path.timing = { cuts: [], envelopes: [Array(24).fill(1)] };
 		assert.notDeepEqual(contextTools.physicsFingerprintInput(timing), contextTools.physicsFingerprintInput(path));
 		const hidden = structuredClone(data); hidden.objects[0].hidden = true;
-		assert.notDeepEqual(contextTools.physicsFingerprintInput(hidden), first);
+		assert.notDeepEqual(contextTools.physicsFingerprintInput(hidden), first, "hiding an object changes the physics fingerprint");
 		assert.ok(Object.isFrozen(first.characters[0]));
 	});
 	test("D7 receipt variants require identity, revisions, actual readback and undo evidence", () => {
@@ -544,7 +543,7 @@ function registerTests() {
 			["inspect_studio", { scope: "actions", ids: ["bad id"] }, '$.args.ids[0]: "bad id" does not match ^[A-Za-z0-9][A-Za-z0-9._:-]*$.'],
 			["inspect_studio", { scope: "actions", ids: [""] }, "$.args.ids[0]: must not be empty."],
 			["inspect_studio", { scope: "actions", limit: 1.5 }, "$.args.limit: expected an integer, got 1.5."],
-			["inspect_studio", { scope: "actions", limit: 99 }, "$.args.limit: Expected a number within [1, 32], got 99."],
+			["inspect_studio", { scope: "actions", limit: 999 }, "$.args.limit: Expected a number within [1, 400], got 999."],
 			["run_action", { action: "motion.compile", characterId: "char-a", args: {} }, '$.args has unknown field "characterId"; allowed: action, args, confirmationToken.'],
 			["run_action", { action: "motion.compile", args: "{}" }, "$.args.args: expected an object, got a string."],
 			["verify_result", { checks: [], targets: ["a"] }, "$.args.checks: expected 1 to 4 items, got 0."],
@@ -570,7 +569,7 @@ function registerTests() {
 		assert.throws(() => call("run_action", { action: "motion.compile", characterId: "char-a", args: { characterId: "char-a", base: "spec-12350683d8db", install: false } }),
 			{ message: 'INVALID_ARGUMENT: root has unknown field "characterId"; allowed: action, args, confirmationToken. The action\'s own inputs go inside args: { "action": "<id>", "args": { ... } }.\n{"tool":"run_action","at":"characterId","asked":"char-a","changed":false}' });
 		assert.throws(() => call("inspect_studio", { section: "selection" }),
-			{ message: 'INVALID_ARGUMENT: root has unknown field "section"; allowed: scope, ids, select, query, cursor, limit; missing required: scope.\n{"tool":"inspect_studio","at":"section","asked":"selection","changed":false}' });
+			{ message: 'INVALID_ARGUMENT: root has unknown field "section"; allowed: scope, ids, select, query, cursor, limit, fields, near, box, under, inView, since; missing required: scope.\n{"tool":"inspect_studio","at":"section","asked":"selection","changed":false}' });
 		// run3 turn 1: ids as JSON text is taken as the array it encodes, and still validated
 		assert.deepEqual(call("inspect_studio", { scope: "actions", ids: '["motion.compile", "motion.describe"]' }), { scope: "actions", ids: ["motion.compile", "motion.describe"] });
 		assert.throws(() => call("inspect_studio", { scope: "actions", ids: '["bad id"]' }), /INVALID_ARGUMENT: Invalid arguments for inspect_studio: pattern: .*\n\{"tool":"inspect_studio","at":"ids\[0\]","asked":"bad id","changed":false\}$/s);

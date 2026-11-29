@@ -4,7 +4,7 @@ import { STUDIO_ERROR_CODES, refusalCode } from "./studio-error-codes.js";
 import { EFFECT_VALUE_SCHEMA } from "./effects/effect-record.js";
 import { TEXT_VALUE_SCHEMA } from "./text/text-record.js";
 import { normalizeFramingArgs } from "./studio-framing-words.js";
-import { wrongType, unknownField, missingField, arrayRefusal, duplicateItem, stringRefusal, enumRefusal, numberRefusal, unionRefusal } from "./studio-schema-errors.js";
+import { wrongType, unknownField, missingField, arrayRefusal, duplicateItem, stringRefusal, enumRefusal, numberRefusal, unionRefusal, discriminatedFailure } from "./studio-schema-errors.js";
 // Mirrors CAST_STYLES (project.js) and POSTURES (scenes.js). Neither is imported: both pull in three.js,
 // which the agent sidecar must not load. The protocol tests pin the lists to their owners.
 // LEGACY_PREVIS_MODES: an older editor still sends scene.previsMode (and a shot's kind and caption, and
@@ -119,8 +119,8 @@ const characterOp = union(
  * records what an element IS, not how JSON carries it. */
 const dataImage = { ...text(2 * 1024 * 1024), pattern: "^data:image/[A-Za-z0-9.+-]+[;,]" };
 
-// Expose outgoing segment pacing to agents.
-const cameraKey = object({ frame: integer(), framing: object({ pos: vec3, yaw: { ...number(), description: "RADIANS, not degrees. 0 looks down -Z; positive turns the camera left (toward -X)." }, pitch: { ...number(), description: "RADIANS, not degrees. 0 is level; positive looks up." }, fovDeg: { ...number(1, 179), description: "Vertical field of view in DEGREES." } }, { rollDeg: { ...number(-180, 180), description: "DEGREES about the lens axis (a dutch angle); 0 or absent is level, positive turns the camera's top toward screen left. Eases between keys like the rest of the framing." } }) }, { id, ease: { ...choices(["easeInOut", "linear", "easeIn", "easeOut"]), description: "Easing for the segment starting at this key; defaults to easeInOut." } });
+// One camera key: where the camera stands and looks at a frame, and how the move leaves it.
+const cameraKey = object({ frame: integer(0), framing: object({ pos: vec3, yaw: { ...number(), description: "Radians; 0 looks down -Z, positive turns the camera left toward -X." }, pitch: { ...number(), description: "Radians; 0 is level, positive looks up." }, fovDeg: { ...number(1, 179), description: "Vertical field of view in degrees." } }, { rollDeg: { ...number(-180, 180), description: "Dutch angle in degrees about the lens axis; 0 or absent is level, positive turns the camera's top toward screen left. Eases between keys like the rest of the framing." } }) }, { id, ease: { ...choices(["easeInOut", "linear", "easeIn", "easeOut"]), description: "Easing of the segment that starts at this key; default easeInOut." } });
 // A mark is an arc fraction, or { t, bank, pitch } when the object should lean
 // there (degrees, +-90). The route normaliser (src/object-path.js) owns the
 // rules; this only carries the shape through untouched.
@@ -192,7 +192,8 @@ const patchOp = union(
 );
 const SUBJECT_IDS_NOTE = "Character ids, not object ids: frame all named visible members together and measure their combined bounds";
 const toolSchemas = {
-	inspect_studio: object({ scope: choices(STUDIO_VARIANTS.inspectionScopes) }, { ids: ids(32), select: ids(32), query: name, cursor: text(512), limit: { ...integer(1, 32), default: 12 } }),
+	// The filters (studio-read-filter.js) narrow scopes entities and document alike; fields picks a row's keys.
+	inspect_studio: object({ scope: choices(STUDIO_VARIANTS.inspectionScopes) }, { ids: ids(100), select: ids(32), query: name, cursor: text(512), limit: { ...integer(1, 400), default: 12 }, fields: array(text(40), 32, 1, true), near: object({ id: name, radiusM: number(0) }), box: object({ min: vec3, max: vec3 }), under: name, inView: bool, since: number(0) }),
 	operate_studio: object({}, { selection, shotId: id, frame: integer(), playing: bool, mode: choices(STUDIO_VARIANTS.modes), view: object({}, { lookThrough: bool, grid: bool, autoColor: bool }) }),
 	arrange_objects: object({ ops: { ...array(objectOp, 100, 1), description: "Applied in order, as one undo step. Each op sees the parts created by earlier ops, so build an assembly in one call: create the main part, then place the rest with position.onObject / relativeTo(+side,gapM) / between naming earlier parts (e.g. relativeTo \"Hood\"). Reference parts created in this call by name, never by id." } }, { collisionPolicy: { ...choices(STUDIO_VARIANTS.collisionPolicies), default: "report" } }),
 	arrange_characters: object({ ops: array(characterOp, 8, 1) }),
@@ -210,7 +211,7 @@ export const STUDIO_CATALOGUE = freezeStudioData(STUDIO_TOOLS.map(name => ({ nam
 const bounds = object({ min: vec3, max: vec3 });
 const entity = object({ id, kind: choices(["object", "character", "rig"]), token: id }, {
 	name, detailsOmitted: bool, position: vec3, yawDeg: number(), rotationDeg: vec3, scale: union(positive, positiveVec3), standingHeightM: positive, bounds: nullable(bounds),
-	libraryKind: id, renderer: id, color: nullable(text(32)), tint: nullable(text(32)), modelId: nullable(text(120)), assetId: id, parentId: nullable(id), attachment: nullable(object({ characterId: id, bone: nullable(id) })), pathPointCount: integer(0, 64), pathMarks: array(union(number(0, 1), object({ t: number(0, 1) }, { bank: number(-90, 90), pitch: number(-90, 90) })), 6),
+	libraryKind: id, renderer: id, color: nullable(text(32)), tint: nullable(text(32)), modelId: nullable(text(120)), assetId: id, parentId: nullable(id), attachment: nullable(object({ characterId: id, bone: nullable(id) })), pathPointCount: integer(0, 64), made: text(160), note: text(120), pathMarks: array(union(number(0, 1), object({ t: number(0, 1) }, { bank: number(-90, 90), pitch: number(-90, 90) })), 6),
 	local: object({ position: vec3, rotationDeg: vec3 }),
 	motion: object({ takeId: nullable(id), frames: integer(), ikKeyCount: integer() }, { poseId: nullable(id), keyIds: ids(8, 0) }),
 	capabilities: object({ rigReady: bool, ik: bool, measuredFeet: bool }),
@@ -220,7 +221,7 @@ const entity = object({ id, kind: choices(["object", "character", "rig"]), token
 });
 // One compact row per entity, so the model sees the whole scene even when
 // only 24 rows carry full detail.
-const indexRow = object({ id, kind: choices(["object", "character", "rig"]) }, { name, position: vec3 });
+const indexRow = object({ id, kind: choices(["object", "character", "rig"]) }, { name, position: vec3, made: text(160) });
 // One compact row per registered Studio command: what run_action can call.
 // Its schema is on request (inspect_studio scope "actions" with ids); the
 // declared hub timeout rides along for the sidecar's gate, and the declared look
@@ -229,20 +230,21 @@ const actionIndexRow = object({ id }, { label: name, timeoutMs: integer(1, 300_0
 const shotSummary = object({ id, name, range, keyCount: integer() }, { subjectIds: castIds, kind: choices(["clip", "still"]), caption: text(500) });
 const currentShot = object({ id, name, range, mode: choices(STUDIO_VARIANTS.shotModes) }, { subjectIds: castIds, kind: choices(["clip", "still"]), caption: text(500) });
 const camera = object({ position: vec3, lookAt: vec3, focalMm: positive, sensorId: id, slate: name });
-// What the agent can place: a catalogue kind, or an asset imported into the scene.
+// What the agent can place: a catalogue kind, an asset imported into the scene, or a made card (object.add kind: its id).
 const assetTypes = choices(["primitive", "set-piece", "image", "mesh"]);
-const assetSummary = union(object({ kind: id, name, type: assetTypes }), object({ id, name, type: assetTypes }));
+const assetSummary = union(object({ kind: id, name, type: assetTypes }), object({ id, name, type: assetTypes }), object({ id, name, type: literal("made") }, { note: text(120) }));
 const jobSummary = object({ id, characterId: id, state: choices(STUDIO_VARIANTS.jobStates) }, { targetIds: ids(24, 0), progress: nullable(number(0, 1)), phase: name });
 const contextSchema = object({
 	schema: literal("studio-context-v1"), host, revision,
 	units: object({ distance: literal("m"), angle: literal("deg"), up: literal("+Y"), yawZero: literal("+Z"), yawPositiveToward: literal("+X"), pivot: literal("base"), fps: literal(24), rangeEnd: literal("exclusive") }),
 	scene: object({ name, aspect: text(40), floorY: number(), frameCount: integer(), objectCount: integer(), characterCount: integer() }, { previsMode: choices(LEGACY_PREVIS_MODES), castStyle: choices(CAST_STYLES) }),
 	selection, activeCharacterId: nullable(id), view, shot: nullable(currentShot), camera: nullable(camera),
-	entities: array(entity, 24), entityPage: object({ returned: integer(0, 24), total: integer(), truncated: bool, nextCursor: nullable(text(512)) }),
+	// indexOmitted: entities with no entityIndex row (past its 400 rows or the 64 KiB); indexCursor pages them in id order.
+	entities: array(entity, 24), entityPage: object({ returned: integer(0, 24), total: integer(), truncated: bool, nextCursor: nullable(text(512)) }, { indexOmitted: integer(1), indexCursor: text(512) }),
 	shots: array(shotSummary, 8), shotsTruncated: bool, assets: array(assetSummary, STUDIO_CONTEXT_LIMITS.assets),
 	recentReceipts: array(object({ id, summary: name, canUndoDirect: bool }), 3), jobs: array(jobSummary, 8),
 	capabilities: object({ profile: literal("studio-slice-1"), tools: array(choices(STUDIO_TOOLS), STUDIO_TOOLS.length, 0, true) }, { rigReady: bool, cameraReady: bool, bridgeReady: bool, storyboard: bool }),
-}, { entityIndex: array(indexRow, STUDIO_CONTEXT_LIMITS.entityIndex), actionIndex: array(actionIndexRow, 512), marks: array(openObject, 12) }); // marks: the author's annotation marks (context-chips.js)
+}, { entityIndex: array(indexRow, STUDIO_CONTEXT_LIMITS.entityIndex), actionIndex: array(actionIndexRow, 512), marks: array(openObject, 12), madeOmitted: integer(1) }); // marks: the author's annotation marks (context-chips.js); madeOmitted: made cards with no assets row (inspect_studio scope "catalogue" with query finds them)
 const guardSchema = object({ ...identityFields, targetId: id, token: id });
 const efforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
 // Pictures the author pasted or dropped into the composer (#367). Inline bytes
@@ -270,7 +272,8 @@ const readback = object({}, { position: vec3, yawDeg: number(), rotationDeg: vec
 	patched: array(patchedValue, 32, 1) });
 const CAMERA_SIDES = ["left", "right", "on-axis"];
 const checks = object({ coverage: name }, { relationSatisfied: bool, overlapIds: ids(100, 0), actualGapM: number(), requestedGapM: number(0), maximumFootprintOverlapM: number(0),
-	basis: choices(STUDIO_VARIANTS.positionBases), clipped: bool, occluded: bool, behindCamera: bool, screenFraction: number(0), derivedSize: choices(STUDIO_VARIANTS.framingSizes), held: object({ frames: array(integer(), 64), hidden: array(integer(), 64), outOfFrame: array(integer(), 64) }, { askedDeg: number(), chosenDeg: number() }), support: name, baseY: number(), facesTargetId: id,
+	// candidates: shot.frame with several framings measured (commands/shot-candidates.js), one row each
+	candidates: array(object({ n: integer(1, 8) }, { derivedSize: choices(STUDIO_VARIANTS.framingSizes), screenFraction: number(0), clipped: bool, occluded: bool, occludedBy: ids(5), behindCamera: bool, refused: text(160) }), 8, 2), basis: choices(STUDIO_VARIANTS.positionBases), clipped: bool, occluded: bool, behindCamera: bool, screenFraction: number(0), derivedSize: choices(STUDIO_VARIANTS.framingSizes), held: object({ frames: array(integer(), 64), hidden: array(integer(), 64), outOfFrame: array(integer(), 64) }, { askedDeg: number(), chosenDeg: number() }), support: name, baseY: number(), facesTargetId: id,
 	cameraSide: choices(CAMERA_SIDES), axisConsistent: bool, evaluatedFrames: integer(1), sampledFrames: array(integer(), 64, 1), sampledChecks: array(object({ frame: integer(), screenFraction: number(), clipped: bool, behindCamera: bool, occluded: bool }, { shot: id }), 64, 1), issueFrames: array(object({ frame: integer(), codes: array(name, 4, 1), screenFraction: number() }, { subjects: array(object({ id, codes: array(name, 4, 1), inFrame: number(0, 1), hidden: number(0, 1) }), 24, 0) }), 64, 0) });
 // Code-computed shot geometry verify_result carries beside a framing check
 // (src/studio-geometry-facts.js): bounded to 8 shots and 24 subjects.
@@ -278,7 +281,7 @@ const geometryFacts = object({
 	subjects: array(object({ id, position: vec3, yawDeg: number() }), 24),
 	pairs: array(object({ a: id, b: id, distanceM: number(0) }), 24),
 	shots: array(object({ shotId: id, subjectIds: ids(24, 0), camera: nullable(object({ position: vec3, lookAt: vec3 })), cameraSide: nullable(choices(CAMERA_SIDES)),
-		occluders: array(object({ subjectId: id, byObjectId: id }), 8) }, { axisSubjectIds: ids(2, 0) }), 8),
+		occluders: array(object({ subjectId: id, byObjectId: id }), 8) }, { axisSubjectIds: ids(2, 0), screen: array(object({ id, depthM: number() }, { x: number() }), 24) }), 8),
 	axisConsistent: nullable(bool),
 });
 const warning = object({ code: id }, { id, message: name, suggestedOutwardDeltaM: number(), count: integer() });
@@ -334,7 +337,7 @@ export function validateStudioSchema(schema, value, code = "INVALID_ARGUMENT", p
 		// path, instead of the union's own shallow message. A union of plain values
 		// (true, false or "ifClean") that failed at its own path names every form.
 		if (matches.length === 0 && failures.length) {
-			const kind = record(value) && record(value.target) ? value.target.kind : undefined, discriminated = kind !== undefined && failures.find(({ branch }) => branch.properties?.target?.properties?.kind?.const === kind);
+			const discriminated = discriminatedFailure(failures, value); // by target.kind, or by an op's "op" (studio-schema-errors.js)
 			const forms = !discriminated && unionRefusal(path, failures, value);
 			if (forms) fail(code, forms, path, { rule: "variant" });
 			const chosen = discriminated || failures.reduce((best, next) => next.error.details.path.length > best.error.details.path.length ? next : best);

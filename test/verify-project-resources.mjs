@@ -82,21 +82,21 @@ expect(
 	itemOf(resourceManifest({ scenesDocument, assets: [{ ...asset(RENDER_ID, 0), bytes: "AAAA" }] }), "image", RENDER_ID)?.bytes === 3,
 );
 
+/* ---------------------------------------------------------- meshes ---- */
+
+// A mesh object's assetId is not an image lineage id: if it were, the save
+// dialog would call a GLB a missing picture.
 const MESH_ID = `mesh-${hex32("m")}`;
-const meshOnlyDocument = createSceneDocument();
-meshOnlyDocument.scenes[0].objects = [{
-	id: "cooker",
-	renderer: "mesh",
-	assetId: MESH_ID,
-	height: 1,
-	footprint: { width: 1, depth: 1 },
-}];
+const meshDocument = createSceneDocument();
+meshDocument.scenes[0].objects = [
+	{ id: "cooker", renderer: "mesh", assetId: MESH_ID, height: 1, footprint: { width: 1, depth: 1 } },
+];
 const meshManifest = resourceManifest({
-	scenesDocument: meshOnlyDocument,
+	scenesDocument: meshDocument,
 	assets: [{ id: MESH_ID, type: "model/gltf-binary", name: "cooker.glb", bytes: new ArrayBuffer(8) }],
 });
 expect(
-	"a mesh object's assetId is not an image lineage item — otherwise the save dialog would treat a GLB as a missing picture",
+	"a mesh object's assetId is not an image item",
 	!meshManifest.items.some((item) => item.kind === "image" && item.id === MESH_ID),
 	JSON.stringify(meshManifest.items),
 );

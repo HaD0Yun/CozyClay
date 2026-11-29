@@ -26,7 +26,8 @@ import { fileURLToPath } from "node:url";
 import { lookupLatest, updateChecksOn } from "../bin/update-check.mjs";
 import { canSelfUpdate, createInstaller, globalLauncherPath } from "../bin/update-install.mjs";
 import { createUpdateRoutes } from "../bin/update-routes.mjs";
-import { RESTART_FALLBACK, closeServer, createRestarter } from "../bin/update-restart.mjs";
+import { BIND_TIMEOUT_MS, RESTART_FALLBACK, closeServer, createRestarter } from "../bin/update-restart.mjs";
+import { RESTART_WAIT_MS } from "../src/update/update-client.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_NPM = join(ROOT, "test", "fixtures", "fake-npm.mjs");
@@ -64,7 +65,7 @@ const mounted = [];
 let stateDirs = 0;
 
 /** One launcher's update routes on a fresh port, state dir and installer. */
-async function mount({ kind = "global", enabled = true, pkgRoot = globalPkg, current = CURRENT, selfUpdate, timeoutMs, restarter, stateDir = join(process.env.XDG_CONFIG_HOME, `cozyclay-${(stateDirs += 1)}`) } = {}) {
+async function mount({ kind = "global", install, host, enabled = true, pkgRoot = globalPkg, current = CURRENT, selfUpdate, timeoutMs, restarter, releaseSummary, stateDir = join(process.env.XDG_CONFIG_HOME, `cozyclay-${(stateDirs += 1)}`) } = {}) {
 	let handler = null;
 	// /sse is a stream that never ends on its own, like the agent pane's.
 	const server = createServer((req, res) => {
@@ -75,13 +76,16 @@ async function mount({ kind = "global", enabled = true, pkgRoot = globalPkg, cur
 	const port = server.address().port;
 	handler = createUpdateRoutes({
 		currentVersion: current,
-		checkLatest: () => lookupLatest(current, stateDir),
+		checkLatest: (options) => lookupLatest(current, stateDir, options),
 		kind,
+		...(install ? { install: typeof install === "function" ? install : async () => install } : {}),
+		...(host ? { host } : {}),
 		enabled,
 		port,
 		canSelfUpdate: selfUpdate ?? (() => canSelfUpdate({ pkgRoot, platform: "darwin" })),
 		installer: createInstaller(timeoutMs ? { timeoutMs } : {}),
 		restarter: typeof restarter === "function" ? restarter(port, server) : restarter,
+		...(releaseSummary ? { releaseSummary } : {}),
 	});
 	mounted.push(server);
 	const origin = `http://127.0.0.1:${port}`;
@@ -149,12 +153,15 @@ try {
 		latest: "3.9.9",
 		status: "outdated",
 		kind: "global",
+		install: "global",
+		host: "none",
 		canSelfUpdate: true,
 		phase: "idle",
 		errorClass: null,
 		durationMs: null,
 		installed: null,
 		notesUrl: "https://github.com/HaD0Yun/CozyClay/releases/tag/v3.9.9",
+		summary: null,
 		command: "npm install -g cozyclay@latest",
 	});
 	assert.equal((await route.get({ origin: route.origin })).status, 200);
@@ -267,12 +274,15 @@ try {
 		latest: null,
 		status: "unknown",
 		kind: "global",
+		install: "global",
+		host: "none",
 		canSelfUpdate: false,
 		phase: "idle",
 		errorClass: null,
 		durationMs: null,
 		installed: null,
 		notesUrl: null,
+		summary: null,
 		command: "npm install -g cozyclay@latest",
 	});
 	res = await route.post();
@@ -306,6 +316,25 @@ try {
 	assert.deepEqual(installs(), []);
 	pass("with updateNotice: false in the state file, GET says enabled: false and POST is 403");
 
+	/* ------------------------------------------------ release summary ---- */
+
+	{
+		const asked = [];
+		route = await mount({ releaseSummary: async (version) => { asked.push(version); return "Shots now say what happens and when."; } });
+		assert.equal((await route.get()).body.summary, "Shots now say what happens and when.", "an outdated launch carries the release's one line");
+		assert.deepEqual(asked, ["3.9.9"], "the summary is asked for the registry's latest");
+		route = await mount({ current: "3.9.9", releaseSummary: async (version) => { asked.push(version); return "never"; } });
+		assert.equal((await route.get()).body.summary, null, "a current launch has no summary");
+		assert.deepEqual(asked, ["3.9.9"], "and asks nobody for one");
+		route = await mount({ releaseSummary: async () => { throw new Error("offline"); } });
+		res = await route.get();
+		assert.equal(res.status, 200, "a failed summary never fails the route");
+		assert.equal(res.body.summary, null);
+		route = await mount({ releaseSummary: async () => ({ html: "<b>" }) });
+		assert.equal((await route.get()).body.summary, null, "only a string passes");
+		pass("GET carries the release summary only when outdated; a failure or a non-string is null");
+	}
+
 	/* ------------------------------------------- not self-updatable: 409 ---- */
 
 	for (const kind of ["npx", "clone"]) {
@@ -313,7 +342,7 @@ try {
 		res = await route.get();
 		assert.equal(res.body.kind, kind);
 		assert.equal(res.body.canSelfUpdate, false);
-		assert.equal(res.body.command, kind === "npx" ? "npx cozyclay" : "npm install -g cozyclay@latest");
+		assert.equal(res.body.command, kind === "npx" ? "npx cozyclay@latest" : "git pull");
 		res = await route.post();
 		assert.equal(res.status, 409, kind);
 		assert.deepEqual(res.body, { error: "self-update unavailable" });
@@ -331,6 +360,62 @@ try {
 	assert.equal((await route.post()).status, 409, "only an exact x.y.z reaches npm");
 	assert.deepEqual(installs(), []);
 	pass("POST is 409 for npx, clone, a non-global path, an up-to-date launch and a non x.y.z latest");
+
+	/* -------------------------- POST asks the registry fresh (#1413) ---- */
+
+	registry.version = "3.9.9";
+	resetNpm("ok");
+	route = await mount();
+	assert.equal((await route.get()).body.latest, "3.9.9", "the poll caches 3.9.9");
+	registry.version = "3.9.10";
+	registry.requests = 0;
+	assert.equal((await route.get()).body.latest, "3.9.9", "polls keep the cache inside the TTL");
+	assert.equal(registry.requests, 0);
+	res = await route.post();
+	assert.equal(res.status, 202);
+	assert.equal(res.body.installed, "3.9.10", "the install is the release published since the last poll");
+	assert.equal(registry.requests, 1, "one fresh registry request, on the press only");
+	await route.settle();
+	assert.deepEqual(installs(), [["install", "-g", "cozyclay@3.9.10", "--engine-strict"]]);
+	// A dead registry at the press: the cached answer still installs.
+	resetNpm("ok");
+	route = await mount();
+	await route.get();
+	const liveRegistry = process.env.COZYCLAY_REGISTRY_URL;
+	process.env.COZYCLAY_REGISTRY_URL = "http://127.0.0.1:9/cozyclay/latest";
+	try {
+		assert.equal((await route.post()).status, 202, "offline at the press: the cached latest stands");
+	} finally {
+		process.env.COZYCLAY_REGISTRY_URL = liveRegistry;
+	}
+	await route.settle();
+	assert.deepEqual(installs(), [["install", "-g", "cozyclay@3.9.10", "--engine-strict"]]);
+	registry.version = "3.9.9";
+	pass("POST asks the registry fresh before installing (a release since the last poll wins); polls keep the cache; offline falls back to it");
+
+	/* ---------------------------------- install kind and host (#1413) ---- */
+
+	for (const [install, host, command] of [
+		["local", "none", "npm update cozyclay"], ["other", "none", null], ["clone", "none", "git pull"],
+		["npx", "installer", null], ["npx", "desktop", null], ["other", "store", null], ["global", "none", "npm install -g cozyclay@latest"],
+	]) {
+		route = await mount({ kind: install === "npx" ? "npx" : "global", install, host, pkgRoot: localPkg });
+		res = await route.get();
+		assert.deepEqual([res.body.install, res.body.host, res.body.command], [install, host, command], `${install}/${host}`);
+		assert.ok(["global", "npx", "clone"].includes(res.body.kind), "the telemetry kind stays in its closed set");
+	}
+	route = await mount({ install: "local", pkgRoot: localPkg });
+	assert.equal((await route.post()).status, 409, "a project-local install never self-updates");
+	// One-click is only offered to the package npm root -g names: that is the global kind, whatever the finer lookup said.
+	route = await mount({ install: "other" });
+	res = await route.get();
+	assert.deepEqual([res.body.canSelfUpdate, res.body.install, res.body.command], [true, "global", "npm install -g cozyclay@latest"], "Update now never sits next to the text for an unknown install");
+	// Checks off: the finer kind, which can run npm, is not looked up.
+	let kindLookups = 0;
+	route = await mount({ enabled: false, install: async () => { kindLookups += 1; return "other"; } });
+	assert.equal((await route.get()).body.install, "global", "the kind the telemetry kind stands for");
+	assert.equal(kindLookups, 0, "no lookup while update checks are off");
+	pass("GET names the finer install kind, the host and the command that updates them; the telemetry kind stays {global, npx, clone}");
 
 	/* ------------------------------------------- POST /update/restart ---- */
 
@@ -463,6 +548,29 @@ try {
 	assert.deepEqual([quietExits, quiet], [[1], [RESTART_FALLBACK]], "no bind within the window: the fallback line, exit 1");
 	assert.match(RESTART_FALLBACK, /run `cclay` again/);
 	pass("a new launcher that does not bind in time: the fallback line and exit 1");
+
+	// The launcher waits for the new version as long as the Studio page does (#1413).
+	assert.equal(BIND_TIMEOUT_MS, RESTART_WAIT_MS, "bind window = the page's restart wait");
+	assert.equal(BIND_TIMEOUT_MS, 30_000);
+	pass("the bind window is 30 s, the same as the Studio's restart wait");
+
+	// A restart target npm could not name is not kept: the next press asks again (#1413).
+	let lookups = 0, onDisk = null;
+	const retrying = createRestarter({ port: 1, getServer: () => null, launcherPath: async () => { lookups += 1; return onDisk; }, exit() {}, log() {}, signals: new EventEmitter() });
+	assert.equal(await retrying.target(), null, "npm did not answer");
+	onDisk = FAKE_LAUNCHER;
+	assert.equal(await retrying.target(), FAKE_LAUNCHER, "the next press finds the new launcher");
+	assert.equal(await retrying.target(), FAKE_LAUNCHER);
+	assert.equal(lookups, 2, "a found target is kept");
+	let found = null;
+	route = await mount({ restarter: { target: async () => found, restart: async () => {} } });
+	resetNpm("ok");
+	assert.equal((await route.post()).status, 202);
+	assert.equal((await route.settle()).phase, "restart_needed");
+	assert.equal((await route.restart()).status, 409, "no target yet: 409, which the Studio now shows");
+	found = FAKE_LAUNCHER;
+	assert.equal((await route.restart()).status, 202, "the same launcher restarts once a target appears");
+	pass("a null restart target is not cached: 409 first, then 202 once npm names the new launcher");
 
 	// The restart target: <npm root -g>/cozyclay/bin/cozyclay.mjs once it exists; the env override wins.
 	assert.equal(await globalLauncherPath("darwin"), null, "no bin under npm root -g yet");

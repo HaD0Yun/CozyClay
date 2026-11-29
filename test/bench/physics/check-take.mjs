@@ -15,11 +15,12 @@ import { cozyclayDoc } from "./build-cozyclay.mjs";
 import { takeFromDoc } from "./export-cozyclay.mjs";
 import { loadSets } from "./sets.mjs";
 import { landmarksAt, mat4, objectMatrixAt, readTake, unmat4, writeTake } from "./take.mjs";
+import { benchRigFile } from "./rig-file.mjs";
 
-const HERE = new URL(".", import.meta.url).pathname, REPO = join(HERE, "../../..");
+const HERE = new URL(".", import.meta.url).pathname;
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
 const out = arg("out") ?? mkdtempSync(join(tmpdir(), "physics-take-"));
-const blender = arg("blender", process.env.BLENDER ?? "/opt/blender-5.2.0-linux-x64/blender"), fbx = arg("fbx", join(REPO, "public/models/y-bot-tpose.fbx"));
+const blender = arg("blender", process.env.BLENDER ?? "/opt/blender-5.2.0-linux-x64/blender"), fbx = benchRigFile(arg("fbx"));
 mkdirSync(out, { recursive: true });
 const TOL = 0.001;
 

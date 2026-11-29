@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { INDEX, REST, TIPS } from "../rig17.js";
 import { EASE } from "../engine-simple/math.js";
 import { elementByPath } from "../../studio-elements.js";
-import { BALANCE } from "./balance.mjs";
+import { BALANCE } from "./balance.mjs"; import { switchedOn } from "../engine-simple/balance.js";
 import { bodyParts } from "../engine-simple/body-parts.js";
 import { lookBody } from "../studio/figure.js";
 import { CLIP_FPS } from "../clip.js";
@@ -14,12 +14,18 @@ import { JUMP, RIDE_TURN } from "../jumps.js";
 import { PUSH } from "../engine-simple/air.js";
 import { AIR as AIR_M } from "../engine-simple/air-told.js";
 
+// The balance assist (engine-simple/balance.js, LOWVIS_BALANCE_ASSIST=1): with it on, the SPEC's sentence of what moves a
+// body to keep its balance says what the assist does and leaves alone. The switch is read by the same function the engine
+// reads, in this process, which compiles too (compile-tool.mjs builds the clip in it).
+const HELD = "only a held mass or the reach assist moves a body to keep its balance (where";
+const ASSISTED = "a held mass or the reach assist moves a body to keep its balance, and a body that stands still on the floor with its centre of mass outside its supports (soles on the floor, a hand on a target there) has its pelvis moved toward over them, less where a hand would leave its target; not with a hand, elbow or foot on a prop, a world point or another body, a prop riding it, in a push, a tilt or a deep crouch (where";
 /** The engine's SPEC FORMAT comment block, without the comment marks. */
 export function specFormat() {
 	const lines = readFileSync(new URL("../engine-simple/engine.js", import.meta.url), "utf8").split("\n");
 	const from = lines.findIndex(l => l.startsWith("// SPEC FORMAT")), to = lines.findIndex((l, i) => i > from && !l.startsWith("//"));
 	if (from < 0 || to < 0) throw new Error("engine.js: the SPEC FORMAT header comment was not found");
-	return lines.slice(from, to).map(l => l.replace(/^\/\/ ?/, "")).join("\n");
+	const text = lines.slice(from, to).map(l => l.replace(/^\/\/ ?/, "")).join("\n");
+	return switchedOn() ? text.replace(HELD, ASSISTED) : text;
 }
 
 const m = v => v.toFixed(2);
@@ -82,6 +88,7 @@ export const seenFrames = (fps = CLIP_FPS) => Math.ceil(0.1 * fps - 1e-9);
 const INSIDE = `\n- inside: how deep a body (its drawn parts, the hands left out) or a prop with moves: true is inside another prop, told when deeper than 25 mm (times the body's scale) on ${seenFrames()} frames or more, or on the clip's first or last frame. The first answer with such a line says what it measures and leaves out.`;
 const GAPS = `\n- to the drawn: a hand, a foot, standing feet or a seat your spec puts on a prop with parts, told when it ends more than 30 mm (times the body's scale) from the nearest part on ${seenFrames()} frames or more, with that part; a seat floats over or sinks into the part top under the hips.
 - on a drawn body: a hand or foot your spec puts on a body, or a prop riding a joint, inside a drawn part past 25 mm or off the body past 30 mm, and an arm through its own body or a body through another past 25 mm (times the body's scale), on ${seenFrames()} frames or more, with the part.`;
+const MASS = ` mass: its kilograms. Held, it rests in the hand before it rises, comes nearer the body as mass x distance nears what the body carries (not where a pose places the hands) and leans the body away.`;
 const HOLLOW = ` hollow: true marks a prop that things may be inside: it is left out of the inside numbers.`;
 const KINDS = ` A prop the Studio lists with kind is a Studio object that has no box of its own (an effect, a light, a group of objects; kind says which): a ${POINT} m box centred on its place, hollow. A motion moves it as any prop (a hand holds it, ride puts it on a joint or a prop, keys move it) and the Studio object goes with the box's centre on every frame, keeping its kind and its own turn against the box. Every prop you add is a plain box, ball or line.`;
 const BAL = `\n- at rest: centre of mass outside its supports: on the frames where a body is at rest, how far its centre of mass, dropped to the floor, lies outside the area its supports span, told when over ${Math.round(BALANCE.outside * 1000)} mm times its scale. The first answer with such a line says what counts as rest and as a support.`;
@@ -90,7 +97,7 @@ const LINE = `\n- lines: per span between two fastened points of a line, taut (h
 const PACE = `\n- travel: for every stretch of walk, run or push, the distance, the speed and the steps per minute it came out as.`;
 const AIR = `\n- air: for every launch, the frames in the air, how high the hips rose, their speed as they left and came down and where, the push before it, from the hips' lowest point in the 0.6 s before (a human's in captured jumps: about ${Math.round(PUSH)} m/s2), and the most their upward speed changes in one frame over that push and over the give after it, where over ${AIR_M.most} m/s (a human's: up to ${AIR_M.most}); the same but the push for every other stretch with both feet over ${AIR_M.off} m off the floor and every prop's box where the hips rise over ${AIR_M.rise} m and that speed changes by over ${AIR_M.jolt} m/s in one frame as they leave or come down (these three times the body's scale).`;
 const WORDS = `\n\nTHE REQUEST\nIt starts with two marked texts. USER'S WORDS is the user's message exactly as they typed it: the user judges the motion against it. STUDIO AGENT'S NOTE is from the agent that called you: which characters and objects, what to keep. Either may be missing. The lines after them come from the Studio itself: pictures, the scene, your last motion.`;
-const EDIT = ` To change single actions send edit in place of spec: edit: { <id>: [[frame, verb, options], ...] } replaces the action of that id that has the same frame and verb, or adds it when there is none; [frame, verb, null] removes it. Where an id has several actions with one frame and verb, the edit's entries with that frame and verb name them in their order. The reply says what the edit did.`;
+const EDIT = ` To change actions or scene entries send edit, not spec: { <id>: [[frame, verb, options], ...] } replaces the action of that id that has the same frame and verb, or adds it; [frame, verb, null] removes it; several of one frame and verb in their order. { <id>: { field: value } } sets fields of that character or prop (or adds it); <id>: null takes it out; frames: n sets the length.`;
 // what every told row has (told.mjs): its worst instance, the others after "also", its mark against that same instance
 const EACH = `Each has the frame of its worst value, after "also" the other times it happens, and, after the first compile, the previous value of that same time ([new] when it was not there) and a mark when it got worse; a spike (a value past the check's own limit) that was a spike before also says for how many compiles in a row it has been one (a call that only looks, with the scene and spec unchanged, does not count). Numbers and pictures are information, not a gate.`;
 const NUMBERS = {
@@ -105,10 +112,10 @@ const NUMBERS = {
 - prop in one hand: how much it slips in the grip. cut: blade to target at the frame a keyed prop starts to move. place: how far from its target a prop is let go.`,
 };
 const WORK = {
-	base: `2. Send the scene and the spec. Read the numbers and the pictures. Fix what is wrong or does not read, and change only that.
-3. Stop when the action reads and you can name no defect in it. Fix a defect you can name; when two fixes have not removed it, it is the engine's: leave it and name it in the Missing line.`,
-	lean: `2. Send the scene and the spec. Read the numbers and the pictures. Fix what came out different from what you asked or does not read, and change only that.
-3. Stop when the action reads. A difference that two fixes have not removed (a spike says 3 compiles in a row) is the engine's: leave it and name it in the Missing line.`,
+	base: `1. Send the scene and the spec. Read the numbers and the pictures. Fix what is wrong or does not read, and change only that.
+2. Stop when the action reads and you can name no defect in it. Fix a defect you can name; when two fixes have not removed it, it is the engine's: leave it and name it in the Missing line.`,
+	lean: `1. Send the scene and the spec. Read the numbers and the pictures. Fix what came out different from what you asked or does not read, and change only that.
+2. Stop when the action reads. A difference that two fixes have not removed (a spike says 3 compiles in a row) is the engine's: leave it and name it in the Missing line.`,
 };
 export const VARIANTS = Object.keys(FEATURES);
 // The Studio variant only (bin/agent/motion-run.mjs installs the last compile of a run that ends on its report): the
@@ -128,21 +135,20 @@ Metres, Y up, floor at y = 0, 24 fps. Heading is degrees about Y: 0 faces +Z, 90
 In a sheet: 1 m floor grid; from the world origin a red line runs 0.5 m along +X and a blue one along +Z; the face has a dark visor; the figure's right arm and leg are darker than its left. The three-quarter camera of the sheet looks down from the +X, +Z side, so a figure that faces +Z or +X shows its face.
 
 SCENE (you define it)
-{ frames, characters: [{ id, at: [x, z], heading${f.body ? ", scale?, tint?" : ""} }], props: [{ id, size: [w, h, d], at: [x, y, z], ${f.turn ? "turn?, " : ""}moves?, shape?${f.inside ? ", hollow?" : ""} }] }
-A prop is a box, w along X, h along Y, d along Z; at is its CENTRE, so a box standing on the floor has y = h / 2. moves: true for a prop that is carried, held, pushed or keyed. shape: "sphere" is a ball of diameter w. A prop with line: { length, thick } in place of size is a line (SPEC, Lines).${f.inside ? HOLLOW : ""}${f.turn ? TURN : ""}${f.body ? BODY : ""}${f.kinds ? KINDS : ""}${f.tops ? PARTS + BODY_PARTS(look) : ""}
+{ frames, characters: [{ id, at: [x, z], heading${f.body ? ", scale?, tint?" : ""} }], props: [{ id, size: [w, h, d], at: [x, y, z], ${f.turn ? "turn?, " : ""}moves?, mass?, shape?${f.inside ? ", hollow?" : ""} }] }
+A prop is a box, w along X, h along Y, d along Z; at is its CENTRE, so a box standing on the floor has y = h / 2. moves: true for a prop that is carried, held, pushed or keyed. shape: "sphere" is a ball of diameter w.${MASS} A prop with line: { length, thick } in place of size is a line (SPEC, Lines).${f.inside ? HOLLOW : ""}${f.turn ? TURN : ""}${f.body ? BODY : ""}${f.kinds ? KINDS : ""}${f.tops ? PARTS + BODY_PARTS(look) : ""}
 
 SPEC (the engine's own description; leave out demo, the scene is yours)
 ${f.tops ? specFormat().replace("sit {on:propId}", "sit {on:propId} | sit {height}") : noParts(specFormat())}${f.repeat ? REPEAT : ""}${f.tilt ? TILT : ""}${f.tops ? TOPS : ""}
 ease names: ${Object.keys(EASE).join(", ")}.
 
 THE TOOL
-motion({ scene, spec }). A later call may send only what changed: the tool keeps the last scene and spec.${f.edit ? EDIT : ""} Every call compiles, checks and renders by itself. After every change you get the overview sheet (up to 8 frames at your action boundaries, three-quarter view, the whole scene in frame) and the frames around each spike of a check. look: { frames: [...], view: "three" | "side" | "front" | "top", focus: "<id>" | { joint, of: "<characterId>" }, props: "outline" } adds a sheet of other frames, another view, a close framing on one character, prop or joint (joints as for a hand target), or every prop drawn as its edges alone (a body inside or behind it shows), in the same call or alone. Only the images of your latest call stay visible to you; the text of every call stays.
+motion({ scene, spec }). A later call may send only what changed: the tool keeps the last scene and spec; a scene before any spec is placed, not compiled.${f.edit ? EDIT : ""} After every change you get the overview sheet (up to 8 frames at your action boundaries, three-quarter view, the whole scene in frame) and the frames around each spike of a check. look: { frames: [...], view: "three" | "side" | "front" | "top", focus: "<id>" | { joint, of: "<characterId>" }, props: "outline" } adds a sheet of other frames, another view, a close framing on one character, prop or joint (joints as for a hand target), or every prop drawn as its edges alone (a body inside or behind it shows), in the same call or alone. Only the images of your latest call stay visible to you; the text of every call stays.
 
 THE NUMBERS
 ${NUMBERS[f.text]}${JUMPS}${LINE}${f.reach ? REACH : ""}${f.inside ? INSIDE : ""}${f.tops ? GAPS : ""}${f.pace ? PACE + AIR : ""}${f.balance ? BAL : ""}
 
 HOW TO WORK
-1. Write a motion design first, 3 to 6 lines: the phases with frame ranges, the contacts, where the weight is, the key pose that must read.
 ${WORK[f.text]}
-4. Then report in 2 or 3 sentences in the user's language, and end with one line:
+3. Then report in 2 or 3 sentences in the user's language${f.words ? " (or as your last call's report)" : ""}, and end with one line:
 Missing: <what the engine could not express, or none>${variant === "studio" ? INSTALL : ""}`; };

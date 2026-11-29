@@ -1,7 +1,7 @@
 /**
  * The CozyClay authoring tools, as data.
  *
- * server.mjs used to own the 26 tool registrations inline, which meant the only
+ * server.mjs used to register all 26 tools inline, so the only
  * way to run one was to speak MCP to a running server. Every tool here is the
  * same handler that server.mjs registers — name, description, input schema,
  * safety annotations and live routing flag travel with it — so an in-process
@@ -33,7 +33,7 @@ import { readMeshFromPath } from "./mesh-file.mjs";
 import { encodePng, readImageFromPath } from "./image-file.mjs";
 import { rankingRow, scoreSculptAgainstReference } from "../src/sculpt-compare.js";
 import { scoreSculptAgainstViews } from "../src/sculpt-views.js";
-import { DEFAULT_POSE } from "../src/poses.js";
+import { DEFAULT_POSE } from "../src/poses.js"; import { cameraSubjectId, sendUntilReady } from "../src/mcp-live-retry.js";
 
 import {
 	CAMERA_MOVES,
@@ -73,7 +73,7 @@ import {
 import { classifyMove, captureFraming, moveSlate } from "../src/camera-move.js";
 import { readProjectDocument } from "../src/project.js";
 import { characterName, promptDescription } from "../src/character-name.js";
-import { splitSavedCamera, serializeSavedProject } from "./project-camera.mjs";
+import { serializeSavedProject, splitSavedCamera } from "./project-camera.mjs";
 
 /** The authoring state. One scene document, one camera, one project name. */
 export const state = {
@@ -205,13 +205,13 @@ const executeStudioCommand = async ({ action, args, expectedRevision, commandId,
 	// between that inspect and the context read is the editor's to refuse (STALE_SCENE).
 	const inspectedRevision = Number.isSafeInteger(inspected?.revision?.scene) ? inspected.revision.scene : context.revision.scene;
 	const declared = inspected.actions?.find((row) => row.id === action);
-	const receipt = await liveHub.command("run_action", {
+	const receipt = await sendUntilReady(async id => liveHub.command("run_action", { // a transient TARGET_NOT_READY is waited out (src/mcp-live-retry.js)
 		name: "run_action",
 		args: { action, args: typeof args === "function" ? await args(context) : args ?? {}, ...(confirmationToken ? { confirmationToken } : {}) },
-		commandId: commandId ?? randomUUID(),
+		commandId: id,
 		host: Object.fromEntries(STUDIO_IDENTITY_KEYS.map((key) => [key, context.host[key]])),
 		expectedRevision: expectedRevision ?? inspectedRevision,
-	}, workspaceHandle, { timeoutMs: timeoutMs ?? (declared?.timeoutMs === undefined ? undefined : Math.min(MAX_COMMAND_TIMEOUT_MS, declared.timeoutMs)) });
+	}, workspaceHandle, { timeoutMs: timeoutMs ?? (declared?.timeoutMs === undefined ? undefined : Math.min(MAX_COMMAND_TIMEOUT_MS, declared.timeoutMs)) }), commandId, { newId: randomUUID });
 	return receipt;
 };
 // A refusal is the editor's receipt: its code and recovery are the answer.
@@ -255,15 +255,17 @@ const castHint = () =>
 		.map((c, i) => `Character ${i + 1}=${c.id}`)
 		.join(", ")}`;
 
+// The camera's gate: its sensor and picture aspect, the camera's own values
+// first, then the active stage's, then the defaults.
 const filmback = () => ({
 	sensorId: state.camera.sensorId ?? stage().sensorId ?? DEFAULT_SENSOR_FORMAT,
 	aspectRatio: state.camera.aspectRatio ?? shotAspectRatio(stage().shotAspect),
 });
 
-/** The camera's vertical FOV, derived from the focal length and cropped gate. */
+/** Vertical FOV (radians) from the focal length and the cropped gate. */
 const fov = () => {
-	const gate = filmback();
-	return focalMmToFov(state.camera.focalMm, gate.sensorId, gate.aspectRatio);
+	const { sensorId, aspectRatio } = filmback();
+	return focalMmToFov(state.camera.focalMm, sensorId, aspectRatio);
 };
 
 /** The subject `deriveShot` frames against: the framed character, which is the
@@ -497,7 +499,7 @@ function sceneReport({ characterCursor = 0, objectCursor = 0, limit = 50 } = {})
 			const size = objectSize(object);
 			lines.push(
 				`  ${object.id}  ${object.name}  at x ${round(object.x)}, y ${round(object.y)}, z ${round(object.z)}` +
-					`  yaw ${round(object.rot, 1)}deg  size ${round(size.width)}x${round(size.height)}x${round(size.depth)}m` +
+					`  yaw ${round(object.rot ?? 0, 1)}deg  size ${round(size.width)}x${round(size.height)}x${round(size.depth)}m` +
 					`${object.hidden ? " hidden" : ""}`,
 				`    rotX: ${round(object.rotX ?? 0, 1)}  rotZ: ${round(object.rotZ ?? 0, 1)}  color: ${object.color ?? null}${object.opacity < 1 ? `  opacity: ${round(object.opacity, 2)}` : ""}  parent: ${object.parent ?? null}`,
 			);
@@ -708,7 +710,7 @@ export const createToolHandlers = ({ projectRootPromise } = {}) => {
 						.min(8)
 						.max(300)
 						.optional()
-						.describe("focal length on the scene's cropped filmback, e.g. 24, 35, 50, 85"),
+						.describe("focal length in millimetres on the scene's cropped filmback (24 wide, 35, 50 normal, 85 portrait)"),
 					look_at_x: z.number().optional().describe("world x of an explicit aim point; give all three to aim the lens"),
 					look_at_y: z.number().optional().describe("world y of an explicit aim point; give all three to aim the lens"),
 					look_at_z: z.number().optional().describe("world z of an explicit aim point; give all three to aim the lens"),
@@ -724,7 +726,7 @@ export const createToolHandlers = ({ projectRootPromise } = {}) => {
 							const lookAt = [look_at_x, look_at_y, look_at_z].every(value => value !== undefined)
 								? { x: look_at_x, y: look_at_y, z: look_at_z }
 								: Object.fromEntries(["x", "y", "z"].map(axis => [axis, position[axis] + camera.lookAt[axis] - camera.position[axis]]));
-							return { subjectIds: [state.focusLocked ? state.focus : context.activeCharacterId],
+							return { subjectIds: [cameraSubjectId(state.focusLocked ? state.focus : null, context)], // never [null] (#1426)
 								framing: { exact: { position, lookAt, focalMm: focal_mm ?? camera.focalMm } } };
 						} });
 					} catch (error) {
@@ -800,9 +802,10 @@ export const createToolHandlers = ({ projectRootPromise } = {}) => {
 				const s = subject();
 				let lensMm = focal_mm;
 				// Invert deriveShot's screenFraction: distance that yields the target size.
+				// A 1.8 m subject (shot.js SUBJECT_HEIGHT_M) fills FRACTION[size] of the frame height.
 				const distanceFor = (mm) => {
-					const gate = filmback();
-					return 1.8 / (2 * FRACTION[size] * Math.tan(focalMmToFov(mm, gate.sensorId, gate.aspectRatio) / 2));
+					const vfov = focalMmToFov(mm, filmback().sensorId, filmback().aspectRatio);
+					return 1.8 / (2 * FRACTION[size] * Math.tan(vfov / 2));
 				};
 
 				// Size and level can physically conflict: an extreme close-up on a wide
@@ -1074,27 +1077,27 @@ export const createToolHandlers = ({ projectRootPromise } = {}) => {
 			{
 				title: "Import a GLB, OBJ or FBX as a mesh prop",
 				description:
-					"Unlike place_object, import_mesh loads a local GLB, OBJ or FBX from a filesystem path as a mesh prop. " +
-					"Give it the path of a file this machine can read — optional file:// or a leading ~/ — not the bytes. " +
-					"A connected CozyClay editor is required; the mesh cannot live in memory-only MCP. " +
-					"Optional x and z are floor metres: if you set one, the omitted axis is 0. Omit both to stand the model in front of the shot camera. " +
-					"facing is yaw in degrees (omitted is 0, like the Import button). height is standing height in metres. y lifts the model off the floor. " +
-					"clay: true replaces file materials with matte clay. name labels the prop and defaults to the file name. " +
-					"After import, use update_object for tilt, roll, scale or parenting.",
+					"Unlike place_object, import_mesh loads a local GLB, OBJ or FBX file from a filesystem path as a mesh prop instead of placing a catalog kind. " +
+					"Give a path this machine can read (a file:// URL or a leading ~/ is accepted); never send the file's bytes. " +
+					"It needs a connected CozyClay editor: memory-only MCP cannot hold a mesh. " +
+					"x and z are floor metres; give one and the other defaults to 0, give neither and the model is stood in front of the shot camera. " +
+					"facing is yaw in degrees and defaults to 0, like the Studio Import button. height is the standing height in metres, and y lifts it off the floor. " +
+					"clay: true replaces the file's materials with matte clay. name labels the prop and defaults to the file name. " +
+					"After import, tilt, roll, scale and parenting are done with update_object.",
 				inputSchema: {
-					path: z.string().min(1).describe("filesystem path to a GLB, OBJ or FBX this machine can read"),
-					clay: z.boolean().optional().describe("true replaces file materials with matte clay"),
+					path: z.string().min(1).describe("filesystem path of the .glb, .obj or .fbx on this machine (file:// and ~/ accepted)"),
+					clay: z.boolean().optional().describe("true replaces the file's materials with matte clay"),
 					name: z.string().min(1).optional().describe("display name; defaults to the file name"),
-					x: z.number().optional().describe("floor x in metres; if x or z is set, the omitted axis is 0"),
-					z: z.number().optional().describe("floor z in metres"),
+					x: z.number().optional().describe("floor x in metres; z defaults to 0 when only x is given"),
+					z: z.number().optional().describe("floor z in metres; x defaults to 0 when only z is given"),
 					y: z.number().optional().describe("height above the floor in metres"),
-					facing: z.number().optional().describe("yaw in degrees; omitted is 0"),
-					height: z.number().positive().optional().describe("standing height in metres; omitted uses the fitted size"),
+					facing: z.number().optional().describe("yaw in degrees; default 0"),
+					height: z.number().positive().optional().describe("standing height in metres"),
 				},
 			},
 			async ({ path, clay, name, x, z: zPos, y, facing, height, ...admission }) => {
 				if (!liveHub?.connected) {
-					return liveError(new Error(noLiveEditor("import_mesh requires a connected CozyClay editor.")));
+					return liveError(new Error(noLiveEditor("import_mesh requires a connected CozyClay editor. Open the Studio, then call import_mesh again.")));
 				}
 				let mesh;
 				try {
@@ -1328,9 +1331,9 @@ export const createToolHandlers = ({ projectRootPromise } = {}) => {
 						.nullable()
 						.optional()
 						.describe("travel path; null clears it and the object stands still again"),
-					height: z.number().positive().optional().describe("cutout or mesh height in metres"),
-					clay: z.boolean().optional().describe("mesh only: replace file materials with matte clay"),
-					hidden: z.boolean().optional().describe("true hides the prop without deleting it"),
+					height: z.number().positive().optional().describe("a cutout's or mesh's height in metres"),
+					clay: z.boolean().optional().describe("mesh only: true replaces the file's materials with matte clay"),
+					hidden: z.boolean().optional().describe("true hides the prop without deleting it; false shows it again"),
 					opacity: z.number().min(0.05).max(1).optional().describe("1 is solid; lower is see-through, e.g. 0.3 for clear glass"),
 				},
 			},

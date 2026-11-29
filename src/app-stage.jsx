@@ -12,7 +12,6 @@ import { splitDroppedFiles } from "./scene-mesh.js";
 export {
 	PRESETS,
 	SHOT_ASPECT_PRESETS,
-	characterModelUrl,
 	CHARACTER_MODEL_LABELS,
 	nextCharacterId,
 	OBJECT_DELETE_UNDO_MS,
@@ -50,7 +49,6 @@ export {
 	CameraGlide,
 	EditorCamSeed,
 	RenderLoopController,
-	ContextLossGuard,
 	ViewportLayoutInvalidator,
 } from "./stage-canvas-rigs.jsx";
 
@@ -79,41 +77,40 @@ export {
 /* ------------------------------------------------------------------ 3D --- */
 
 /**
- * Inspector, hierarchy and viewport drop: pictures AND .glb files in one
+ * One drop target for the inspector, the hierarchy and the viewport: pictures and model files arrive in the same
  * gesture. A GLB must not go through a picture-only drop, or it toasts as an
- * unsupported image even though the set can now stand it up as a mesh.
- *
- * `onRejected` fires only when the drop carried files and none of them were
- * a picture or a GLB — a mixed PNG+GLB drop imports both, and leftover
- * HEICs in that mix stay silent rather than blocking the good files.
+ * unsupported image even though the set can stand it up as a mesh.
+ * `onRejected` fires only when the drop carried files and none was a picture
+ * or a model; in a mixed drop the good files import and the rest are ignored.
  */
 export function useStageFilesDrop({ onImages, onMeshes, onRejected } = {}) {
 	const [over, setOver] = useState(false);
+	// enter/leave fire for every child element; a depth count keeps `over` steady
 	const depth = useRef(0);
-	const carriesFiles = (event) => !!event.dataTransfer?.types?.includes?.("Files");
+	const carriesFiles = (event) => Array.from(event?.dataTransfer?.types ?? []).includes("Files");
 	return {
 		over,
 		handlers: {
-			onDragEnter: (event) => {
+			onDragEnter(event) {
 				if (!carriesFiles(event)) return;
 				event.preventDefault();
 				depth.current += 1;
 				setOver(true);
 			},
-			onDragOver: (event) => {
+			onDragOver(event) {
 				if (!carriesFiles(event)) return;
 				event.preventDefault();
 				event.dataTransfer.dropEffect = "copy";
 			},
-			onDragLeave: () => {
+			onDragLeave() {
 				depth.current = Math.max(0, depth.current - 1);
-				if (!depth.current) setOver(false);
+				if (depth.current === 0) setOver(false);
 			},
-			onDrop: (event) => {
-				const { images = [], meshes = [] } = splitDroppedFiles(event.dataTransfer);
+			onDrop(event) {
+				const { images = [], meshes = [] } = splitDroppedFiles(event.dataTransfer) ?? {};
 				depth.current = 0;
 				setOver(false);
-				if (!images.length && !meshes.length) {
+				if (images.length === 0 && meshes.length === 0) {
 					const dropped = event.dataTransfer?.files?.length ?? 0;
 					if (dropped > 0) onRejected?.(dropped);
 					return;

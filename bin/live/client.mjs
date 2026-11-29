@@ -4,8 +4,8 @@
  * Discovery is the endpoint file the hub owner publishes; admission is the
  * token inside that mode-0600 file, which only a local process can read. The
  * transport is the global WebSocket Node ships from 22.13, so `cclay live`
- * adds no transport dependency. Project saves load scene-model dependencies
- * from the existing staged MCP runtime in installed packages.
+ * adds no transport dependency. In an installed package, project saves load
+ * the scene-model code they need from the existing staged MCP runtime.
  */
 import { randomUUID } from "node:crypto";
 

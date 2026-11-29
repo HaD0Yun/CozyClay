@@ -4,7 +4,7 @@ import { characterOf, fail } from "./shared.js";
 import { elementSetSchema, registerElementSet } from './elements.js';
 import './elements/object.js';
 import { createSceneObject, updateSceneObject, removeSceneObject, setSceneObjectParent, descendantsOf, normalizeSceneObject, groupUnderNewEmpty, objectPatchFields } from '../scene-objects.js';
-import { sculptMethod } from './object-sculpt.js';
+import { sculptMethod, SCULPT_FITS } from './object-sculpt.js';
 import { runSculptCompare, sculptCompare } from './sculpt-compare.js';
 import { clampWarning } from '../receipt-findings.js';
 import { effectPresetSet } from '../effects/effect-record.js';
@@ -12,6 +12,8 @@ import { withLightWarnings } from '../light-blockers.js';
 import { placeObjectCopies } from '../object-copies.js';
 import { STUDIO_TOOL_SCHEMAS, StudioSchemas, StudioProtocolError } from '../studio-agent-protocol.js';
 import { characterName } from '../character-name.js';
+import { actingAs, madeArgs, nameHolder, nameTakenText, userActs } from '../object-made.js'; import { isMadeKind, placeMadeKind } from '../studio-made-assets.js';
+import { normalizeObjectOps } from '../agent-arg-shapes.js';
 
 // An argument refusal that names its field for studio:refused (#1042); the message is what the agent reads.
 const argumentFail = (message, path, rule = 'check') => { throw new StudioProtocolError('INVALID_ARGUMENT', message, { path, rule }); };
@@ -21,6 +23,14 @@ const input = (properties, required = Object.keys(properties)) => ({ type: 'obje
 const ids = { type: 'array', items: id, minItems: 1, maxItems: 100 };
 const number = { type: 'number' };
 const placement = input({ x: number, y: number, z: number, rot: number }, []);
+// note: what the maker says the object is for, kept on it (object-made.js); made: set by the motion install on its stand-ins.
+const note = { type: 'string', maxLength: 120 }, made = input({ motion: { type: 'string', maxLength: 80 }, prop: { type: 'string', maxLength: 80 } }, []);
+// The receipt of a removal that left parts behind: as many of their ids as its 240 characters hold, the rest counted.
+function removedText(kept) {
+	const head = 'Removed objects. The parts of a removed group stay at top level: ', shown = [];
+	for (const id of kept) { if (`${head}${[...shown, id].join(', ')} +${kept.length}.`.length > 240) break; shown.push(id); }
+	return `${head}${shown.join(', ')}${kept.length > shown.length ? `${shown.length ? ' ' : ''}+${kept.length - shown.length}` : ''}.`;
+}
 const setInput = elementSetSchema('object');
 const scale = setInput.properties.set.properties.scale;
 setInput.properties.set.properties.scale = { oneOf: [number, scale] };
@@ -28,11 +38,11 @@ const PATCH_HINTS = { scale: 'use scaleX, scaleY, scaleZ', rotY: 'use rot for ya
 const mutation = (id, label, input) => ({ id, label, description: label, kind: 'mutation', undoDomain: 'objects', input });
 const semantic = [
 	mutation('object.set', 'Set object fields', setInput),
-	{ ...mutation('object.add', 'Add object', input({ kind: { type: 'string' }, placement, name: { type: 'string' }, parent: id, first: { type: 'boolean' }, text: setInput.properties.set.properties.text }, ['kind'])),
-		description: 'Add an object. kind: a catalogue kind (inspect_studio scope "catalogue"), or "text" for words, a title or a sign: text { value, size } stands in the set as a 3D object (no 2D screen overlay), so place it where the shot camera sees it.' },
+	{ ...mutation('object.add', 'Add object', input({ kind: { type: 'string' }, placement, name: { type: 'string' }, parent: id, first: { type: 'boolean' }, text: setInput.properties.set.properties.text, note, made }, ['kind'])), unlisted: ['made'],
+		description: 'Add an object. kind: a catalogue kind (inspect_studio scope "catalogue"), or "text" for words, a title or a sign: text { value, size } stands in the set as a 3D object (no 2D screen overlay), so place it where the shot camera sees it. Or a made card id (made-..., an object made before in any scene: the context\'s assets rows of type made; inspect_studio scope "catalogue" with query searches them all): a new copy of it, its root at placement, answered with rootId, parts and size.' },
 	// A clay prop from a recipe of soft parts (docs/sculpt-from-image.md); object-sculpt.js runs it.
 	// look: an agent's call answers with this verify_result visual of the object it made (bin/agent/action-look.mjs).
-	{ ...mutation('object.sculpt', 'Sculpt a clay prop from a recipe', input({ recipe: { type: 'object', properties: {}, additionalProperties: true }, edits: { type: 'array', minItems: 1, maxItems: 48, items: { type: 'object', properties: {}, additionalProperties: true } }, id, name: { type: 'string', maxLength: 240 }, placement, parent: id }, [])), look: 'closeup',
+	{ ...mutation('object.sculpt', 'Sculpt a clay prop from a recipe', input({ recipe: { type: 'object', properties: {}, additionalProperties: true }, edits: { type: 'array', minItems: 1, maxItems: 48, items: { type: 'object', properties: {}, additionalProperties: true } }, id, name: { type: 'string', maxLength: 240 }, placement, parent: id, note, made, ...SCULPT_FITS }, [])), look: 'closeup', unlisted: ['made'],
 		description: 'Create a sculpt (or re-sculpt by id; any other object id: sculpted in place) from a recipe, or patch a sculpt by id with edits [{ set: partId, ...fields } | { add: part } | { remove: partId }]. Recipe { version: 1, parts: [{ id, shape, size: [x,y,z] m 0.001-240, position ±240 m, rotation (deg), color, parent, mirror, repeat, ...shape fields, material, finish, detail, gradient, op }] }, at most 48 drawn parts after mirrors. A bad part or edit is left out and named in warnings (PART_REFUSED). Shapes: blob {roundness, taper}; box {roundness}; cylinder {taper}; torus; frame {border < half the smaller side}; lathe {profile [[r 0..1, y 0..1]...], smooth}; tube {path [[x,y,z] each -0.5..0.5 of size], thickness m <= smallest size, taper, closed}; extrude {outline [[x,y] -0.5..0.5], holes, roundness}; loft {sections [{ y 0..1, points [[x,z]] } | { y, w, d, x?, z?, roundness? }], smooth}; convex {points | seed, facetCount, facets}; scatter {item blade|tuft|flower|leaf|pebble|twig, count <= 4000, spread ground|shell, seed} thousands of small items as ONE part. Use for: lathe turned things (pots, lamp bases, wheel rims); tube stems, legs, frames, pipes, ropes; loft tapered or changing sections (trunks, hulls, bottles); convex/blob rocks, lumps, foliage masses; extrude flat outlines with thickness (signs, leaves, gears); box with roundness boards, panels; scatter leaves, blades; repeat any 3+ identical parts. Blob roundness runs the other way from box: blob 0 = ellipsoid, 1 = rounded box; box 0 = sharp. repeat {count 2-64, step [x,y,z] ±240 m, turn [x,y,z] deg, pivot ±240 m (default parent origin), jitter {position one number 0..0.5 m, rotation 0..180 deg, scale 0..0.5, seed}}: copy k moves k*step, then turns k*turn about pivot; stays ONE part (256 copies per recipe); not on scatter, cutters or parts with children. Any part: material clay|wood|straw|stone|brick|concrete|metal|glass|ceramic|plastic|rubber|fabric|paper|foliage (real texture and shine; color tints it; never fake glass with opacity or thatch with stripes) and finish matte|satin|gloss; detail {amount 0..1, scale 1..12 lumps across the part, seed} lumpy surface (clouds, bushes, rocks, hay); gradient {color, axis, from, to} two-tone blend; op subtract|intersect turns the part into a cutter of its parent (windows, doors, arches; hollow a lathe or loft with a smaller one of the same shape). Floor is y=0, front +z, the subject\'s left +x; mirror reflects across x=0. The answer ends with a box check (floating, hidden, below-floor part ids). Natural things (tree, bush, rock, cloud) are never one symmetric lump: build the mass from 7-12 overlapping pieces in three sizes with gaps between them, each turned differently, and lean the whole a little. A leaf mass: a blob (roundness 0-0.2) with material foliage, detail {amount 0.7-0.95, scale 5-8} and a gradient from a darker underside to a lighter top (axis y); no leaf scatter glued on it. A tree: a trunk (loft or lathe, material wood, detail amount 0.25 scale 12) that tapers, bends a little and flares at the foot into 3-5 short root tubes; 3-5 limbs as tapering tubes that fork from the upper trunk and run up INTO the crown, visible from below; the crown as 7-12 leaf masses of three sizes at the limb ends, not one cap, with gaps where limbs and sky show. A conifer: 5-8 tiers that shrink up the trunk, each a low cone-shaped leaf mass (cylinder taper 0.6-0.8, widest and lowest at its rim) that overlaps the tier below a little, uneven and tilted, never flat discs with bare gaps. When you read the close-up, name what a photo of the real thing shows that yours lacks and add the biggest one. Example, wheelbarrow (wheel_d 0.4, tray_l 0.9, tray_w 0.66, height 0.66): {parts:[{id:"tray",shape:"loft",size:[0.66,0.3,0.92],position:[0,0.51,0],color:"#4f8a5b",material:"metal",sections:[{y:0,w:0.6,d:0.55,z:-0.2,roundness:0.4},{y:1,w:1,d:1}]},{id:"hollow",shape:"loft",parent:"tray",op:"subtract",size:[0.62,0.3,0.88],position:[0,0.03,0],sections:[{y:0,w:0.6,d:0.55,z:-0.2,roundness:0.4},{y:1,w:1,d:1}]},{id:"handle",shape:"tube",mirror:true,size:[0.25,0.36,1.61],position:[0.165,0.36,-0.165],color:"#2f4f39",material:"metal",thickness:0.04,path:[[0.5,0.5,-0.5],[0.405,0.125,-0.18],[0.167,-0.094,0.26],[-0.5,-0.5,0.5]]},{id:"grip",shape:"cylinder",mirror:true,size:[0.05,0.16,0.05],position:[0.27,0.51,-0.9],rotation:[104,0,0],color:"#1f2b23",material:"rubber"},{id:"leg",shape:"cylinder",mirror:true,size:[0.035,0.36,0.035],position:[0.2,0.18,-0.32],color:"#2f4f39"},{id:"foot",shape:"box",mirror:true,size:[0.05,0.02,0.1],position:[0.2,0.01,-0.32],color:"#1f2b23"},{id:"brace",shape:"cylinder",size:[0.025,0.4,0.025],position:[0,0.14,-0.32],rotation:[0,0,90],color:"#2f4f39"},{id:"tyre",shape:"torus",size:[0.4,0.4,0.08],position:[0,0.2,0.62],rotation:[0,90,0],color:"#1f2b23",material:"rubber"},{id:"rim",shape:"torus",size:[0.3,0.3,0.035],position:[0,0.2,0.62],rotation:[0,90,0],color:"#2f4f39"},{id:"hub",shape:"cylinder",size:[0.08,0.1,0.08],position:[0,0.2,0.62],rotation:[0,0,90],color:"#2f4f39"},{id:"axle",shape:"cylinder",size:[0.025,0.16,0.025],position:[0,0.2,0.62],rotation:[0,0,90],color:"#2f4f39"},{id:"spoke",shape:"cylinder",size:[0.014,0.12,0.014],position:[0,0.28,0.62],color:"#2f4f39",repeat:{count:8,turn:[45,0,0],pivot:[0,0.2,0.62]}}]}' },
 	mutation('object.remove', 'Remove objects', input({ ids })),
 	mutation('object.rename', 'Rename object', input({ id, name: { type: 'string', maxLength: 240 } })),
@@ -70,9 +80,14 @@ export function register(registry, ports) {
 		'object.add': args => {
 			const before = owned().read();
 			if (args.parent !== undefined) objectOf(args.parent);
+			// a motion's stand-in is named by its prop and tied to it by made.prop: its name is not refused (the install must land);
+			// nor is the user's own hand in the editor, which names as it likes
+			const holder = args.name === undefined || args.made || userActs() ? null : nameHolder(before, args.name);
+			if (holder) fail('DUPLICATE_NAME', nameTakenText(args.name, holder));
+			if (isMadeKind(args.kind)) return placeMadeKind(args, before, owned());
 			const object = createSceneObject(args.kind, before, args.placement, args.text);
 			if (!object) fail('INVALID_ARGUMENT', `Unknown object kind: ${args.kind}`);
-			const placed = updateSceneObject([object], object.id, { ...(args.placement ?? {}), ...(args.name === undefined ? {} : { name: args.name }) })[0];
+			const placed = { ...updateSceneObject([object], object.id, { ...(args.placement ?? {}), ...(args.name === undefined ? {} : { name: args.name }) })[0], ...madeArgs(args) };
 			// `first`: the Outliner lists Props in record order, so a UI-made object
 			// goes to the top where it is seen, not below a long expanded group.
 			const next = args.first ? [placed, ...before] : [...before, placed];
@@ -83,10 +98,14 @@ export function register(registry, ports) {
 		'object.remove': ({ ids }) => {
 			const before = owned().read(); ids.forEach(objectOf);
 			owned().write(ids.reduce((rows, id) => removeSceneObject(rows, id), before));
-			return result(before, 'Removed objects.');
+			// a removed group's parts stay, at top level: said, with their ids (a group never owns its parts)
+			const kept = before.filter(row => ids.includes(row.parent) && !ids.includes(row.id)).map(row => row.id);
+			return result(before, kept.length ? removedText(kept) : 'Removed objects.');
 		},
 		'object.rename': ({ id, name }) => {
 			objectOf(id); const before = owned().read();
+			const holder = userActs() ? null : nameHolder(before, name, id);
+			if (holder) fail('DUPLICATE_NAME', nameTakenText(name, holder));
 			owned().write(updateSceneObject(before, id, { name }));
 			return result(before, 'Renamed object.');
 		},
@@ -143,14 +162,15 @@ export function register(registry, ports) {
 			return withLightWarnings(entry.run(args.ops ? { ops } : ops[0]), owned().read());
 		} });
 	} }, ports, semantic[0]);
-	for (const declaration of semantic.slice(1)) registry.register({ ...declaration, available, run: methods[declaration.id] });
+	for (const declaration of semantic.slice(1)) registry.register({ ...declaration, ...(declaration.id === 'objects.arrange' ? { normalizeArgs: normalizeObjectOps } : {}), available, run: methods[declaration.id] });
 	// Native adapters stay usable until their owner is mounted. In the editor,
 	// domains mount before registry construction, so this is always the bus alias.
 	if (ports.storeDomain?.('objects')) registry.registerToolAlias('arrange_objects', 'objects.arrange');
 	registry.register({ ...replace, available, run: ({ objects }) => {
 		const next = objects.map(normalizeSceneObject);
 		if (next.some(row => !row) || new Set(next.map(row => row.id)).size !== next.length) fail('INVALID_ARGUMENT', 'Objects require valid records and unique ids.');
-		const before = owned().read(); owned().write(next);
+		// records that arrive whole (another tab's scene) are written as they are: none of them is made here
+		const before = owned().read(); actingAs(null, () => owned().write(next));
 		return result(before, 'Replaced authored objects.');
 	} });
 	registry.register({ ...batch, available, run: (args, context) => {

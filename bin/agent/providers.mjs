@@ -8,6 +8,7 @@ import { cliproxyBase, cliproxyProvider, extendCliproxyProvider, registryLiveCli
 export { cliproxyLiveModel } from "./cliproxy-provider.mjs";
 import { OPENAI_COMPATIBLE_ID, endpointClass, openaiCompatibleProvider, refreshOpenAICompatible } from "./openai-compatible-provider.mjs";
 import { rolesByMain } from "./model-roles.mjs";
+import { codexSignInLost } from "./agent-failure-codes.mjs";
 export { MODEL_ROLES, fallbackChain, resolveRoleModels } from "./model-roles.mjs";
 
 // #379 (F2 pass 5 finding 4): pi never forwards a per-request `fetch` to the
@@ -67,6 +68,9 @@ export const PROVIDERS = [
 	{ id: "anthropic-subscription", label: "Claude (Anthropic)", auth: "oauth", env: [] },
 	{ id: "openai", label: "OpenAI", auth: "api_key", env: ["OPENAI_API_KEY"] },
 	{ id: "google", label: "Google Gemini", auth: "api_key", env: ["GEMINI_API_KEY", "GOOGLE_API_KEY"] },
+	// Google AI subscription through Google's official antigravity-acp agent over ACP (google-antigravity.mjs); its
+	// Google sign-in and tokens stay inside that binary, CozyClay stores only a token-free marker.
+	{ id: "google-antigravity", label: "Gemini (Google AI subscription)", auth: "oauth", env: [] },
 	{ id: "minimax", label: "MiniMax", auth: "api_key", env: ["MINIMAX_API_KEY"] }, { id: "minimax-cn", label: "MiniMax (China)", auth: "api_key", env: ["MINIMAX_CN_API_KEY"] },
 	{ id: "openrouter", label: "OpenRouter", auth: "api_key", env: ["OPENROUTER_API_KEY"] },
 	{ id: "cliproxy", label: "CLIProxyAPI", auth: "api_key", env: ["CLIPROXY_API_KEY"] },
@@ -88,7 +92,9 @@ export async function loadProvider(id, { baseUrl, env = process.env } = {}) {
 	// API-key lane minus the OAuth login it also advertises (see anthropicLaneProvider).
 	const provider = id === "cliproxy"
 		? await cliproxyProvider({ baseUrl, env })
-		: id === OPENAI_COMPATIBLE_ID ? await openaiCompatibleProvider() : id === "anthropic" || id === "anthropic-subscription"
+		: id === OPENAI_COMPATIBLE_ID ? await openaiCompatibleProvider()
+		: id === "google-antigravity" ? await import("./google-antigravity.mjs").then((module) => module.googleAntigravityProvider({ env }))
+		: id === "anthropic" || id === "anthropic-subscription"
 			? await import("./anthropic-subscription.mjs").then((module) => module.anthropicLaneProvider(id))
 			: await import(`@earendil-works/pi-ai/providers/${id}`).then((module) => module[factories[id]]());
 	// pi 0.99 gave the API-key OpenAI lane a ChatGPT sign-in too; CozyClay's ChatGPT sign-in is the
@@ -267,7 +273,9 @@ export async function listAgentModels({ models, codex, auth = defaultAuth, keys 
 	const saved = { ...keys.readKeys(), ...readCredentials() };
 	const providers = [];
 	for (const provider of PROVIDERS) {
-		const authResult = await resolvedModels.getAuth(provider.id).catch(() => undefined);
+		// A ChatGPT sign-in pi could not refresh here (refused, not unreachable) is marked expired, so /oauth/status says
+		// so and the panel shows "Sign in with ChatGPT" instead of a ready panel whose composer stays shut (#1423).
+		const authResult = await resolvedModels.getAuth(provider.id).catch((error) => { if (codexSignInLost(provider.id, `${error?.message} ${error?.cause?.message ?? ""}`)) auth.markSignInExpired?.(); return undefined; });
 		const signedIn = authResult !== undefined;
 		const authSource = resolveAuthSource(provider, { auth, saved, env });
 		let list = catalogModels(resolvedModels, provider.id, getSupportedThinkingLevels);

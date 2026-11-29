@@ -50,14 +50,14 @@ expect("an embed never guest-starts", guestStart(at("https:", "?embed=playground
 expect("a ?scene= launch opens its scene, not a guest project", guestStart(at("https:", "?scene=/scenes/a.cclayproject"), store(null)) === false);
 
 const mount = readFileSync(new URL("../src/guest-start-mount.jsx", import.meta.url), "utf8");
-expect("what the load is, is read once at mount and held until the project exists", mount.includes("const open = !app?.shared?.playgroundMode && firstOpen();") && mount.includes("if (open) holdFirstOpen(true);") && mount.indexOf("holdFirstOpen(false);") > mount.indexOf('run("project.new"'));
+expect("what the load is, is read once at mount and held until the project exists", mount.includes("const open = !app?.shared?.playgroundMode && firstOpen(), guest = open && guestStart();") && mount.includes("if (open) holdFirstOpen(true);") && mount.indexOf("holdFirstOpen(false);") > mount.indexOf('run("project.new"'));
 const scenes = readFileSync(new URL("../src/domains/scenes.js", import.meta.url), "utf8");
 expect("no load starts on the project chooser", scenes.includes("const [projectStartupOpen, setProjectStartupOpen] = useState(false);") && !scenes.includes("guestStart"));
 const panel = readFileSync(new URL("../src/panels/ProjectPanel.jsx", import.meta.url), "utf8");
 expect("the project panel mounts the guest start", panel.includes("<GuestStart />"));
 const source = readFileSync(new URL("../src/guest-start-mount.jsx", import.meta.url), "utf8");
 expect("it creates a named project through project.new, and the tutorial waits for it", source.includes('run("project.new", { name:') && source.includes("if (!ready) return null;"));
-expect("every first open gets the tour, after the language and once the project exists", source.includes('useState(first.open ? "tour" : null)') && source.includes("<StudioTour onClose={() => setTutorial(null)} />"));
+expect("a guest start gets the tour, after the language and once the project exists; any other first open gets the first-step card", source.includes("useState(first.guest)") && source.includes("<StudioTour onClose={() => setTutorial(false)} />") && source.includes("<FirstStepCard onClose="));
 const demo = readFileSync(new URL("../src/demo-tutorial.jsx", import.meta.url), "utf8");
 expect("the demo plays one stored project and calls no model", demo.includes('const PROJECT = "cafe.cclayproject";') && demo.includes("fetchJson(PROJECT)") && demo.includes('run("project.openStarter", { id: `${BASE}${PROJECT}`') && !/\/agent\b|sidecar|runMotion/.test(demo));
 for (const file of ["cafe.jpg", "cafe.cclayproject"]) expect(`the demo's stored result is shipped: public/tutorial/${file}`, (() => { try { return readFileSync(new URL(`../public/tutorial/${file}`, import.meta.url)).length > 1000; } catch { return false; } })());
@@ -68,7 +68,7 @@ expect("its scene has the built objects, one person and that person's take", tut
 // The language comes before the project: another language reloads the page, and a reload after the project exists
 // would resume it without the tutorial.
 const language = readFileSync(new URL("../src/camera-tutorial-language.jsx", import.meta.url), "utf8");
-expect("a visitor who never chose a language is asked first, and the project waits for the answer", source.includes("useState(localeChosen)") && source.includes("if (started.current || !first.open || !language) return;") && source.includes("<TutorialLanguage onChosen={() => setLanguage(true)} />"));
+expect("a visitor who never chose a language is asked first, and the project waits for the answer", source.includes("useState(localeChosen)") && source.includes("if (started.current || !open || (guest && !language)) return;") && source.includes("<TutorialLanguage onChosen={() => setLanguage(true)} />"));
 expect("the three languages are offered in their own names", ["English", "한국어", "简体中文"].every((name) => language.includes(`label: "${name}"`)));
 expect("keeping the page's language saves the choice without a reload; another one reloads into it", language.includes("if (language.id === LOCALE) { keepLocale(); onChosen?.(); } else setLocale(language.id);"));
 const stepsText = readFileSync(new URL("../src/camera-tutorial-steps.jsx", import.meta.url), "utf8");
@@ -90,7 +90,7 @@ const controls = readFileSync(new URL("../src/controls.jsx", import.meta.url), "
 expect("the fly camera reports look, walk, dolly and orbit", controls.includes('announceNav("walk", key)') && controls.includes("announceNav(kind)") && controls.includes('announceNav("dolly")'));
 for (const selector of [".tl-track.shots .tl-track-add", ".tl-shot-edge.end", ".tl-rail-draw", ".vp-inset", ".dock-shot-look", ".tl-transport .tl-btn.play"]) expect(`a beacon's target is named in the tutorial: ${selector}`, stepsSource.includes(selector));
 const telemetry = readFileSync(new URL("../src/guide-telemetry.js", import.meta.url), "utf8");
-expect("guide telemetry knows the camera tutorial and its eight steps", telemetry.includes('["animation", "camera", "demo"]') && telemetry.includes('["1", "2", "3", "4", "5", "6", "7", "8"]'));
+expect("guide telemetry knows the camera tutorial and its eight steps", telemetry.includes('["animation", "camera", "demo", "first_step"]') && telemetry.includes('["1", "2", "3", "4", "5", "6", "7", "8"]'));
 {
 	const project = JSON.parse(readFileSync(new URL("../public/tutorial/cafe.cclayproject", import.meta.url), "utf8"));
 	expect("the stored motion comes with no shot: the visitor adds the camera box and draws its rail", project.scenes.scenes.every((scene) => (scene.shotDocument?.shots ?? []).length === 0));

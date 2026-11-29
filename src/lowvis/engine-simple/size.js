@@ -30,9 +30,10 @@ export function buildBodySized(c, acts, F, ctx, s = 1) {
 /** solve (solve.js) for a body of scale s: B, the points of U and the result are in world metres. */
 export function solveSized(B, U = {}, s = 1) {
 	if (s === 1) return solve(B, U);
-	const k = 1 / s, hands = U.hands?.map(h => h && { ...h, from: by(h.from, k), to: by(h.to, k), prev: by(h.prev, k), offset: by(h.offset, k), swing: by(h.swing, k), led: by(h.led, k), flow: by(h.flow, k), lead: by(h.lead, k), ...(h.elbow ? { elbow: { ...h.elbow, from: by(h.elbow.from, k), to: by(h.elbow.to, k) } } : {}) });
-	const r = solve(sizedB(B, k), { ...U, hip: by(U.hip, k), hands, assist: U.assist && { ...U.assist, drop: U.assist.drop * k } });
-	return { ...r, pos: r.pos.map(p => by(p, s)), assist: { ...r.assist, drop: r.assist.drop * s }, lift: by(r.lift, s), slow: by(r.slow, s), late: by(r.late, s), lead: r.lead.map(p => by(p, s)) };
+	const k = 1 / s, hands = U.hands?.map(h => h && { ...h, from: by(h.from, k), to: by(h.to, k), prev: by(h.prev, k), offset: by(h.offset, k), swing: by(h.swing, k), led: by(h.led, k), flow: by(h.flow, k), lead: by(h.lead, k), ...(h.elbow ? { elbow: { ...h.elbow, from: by(h.elbow.from, k), to: by(h.elbow.to, k) } } : {}), ...(h.lift ? { lift: { ...h.lift, at: by(h.lift.at, k), hip0: by(h.lift.hip0, k), s0: by(h.lift.s0, k), d0: h.lift.d0 * k, extra: by(h.lift.extra, k), clear: h.lift.clear && { need: h.lift.clear.need * k, dz: h.lift.clear.dz * k } } } : {}) });
+	const r = solve(sizedB(B, k), { ...U, hip: by(U.hip, k), hands, assist: U.assist && { ...U.assist, drop: U.assist.drop * k, ...(U.assist.back ? { back: U.assist.back * k } : {}) }, ...(U.load ? { load: { kg: U.load.kg * k ** 3, at: by(U.load.at, k) } } : {}) }); // a load: kilograms as the rig's own body carries them (load.js BODY_MASS)
+	const low = r.low?.open ? { ...r.low, out: r.low.out * s, open: { ...r.low.open, drop: r.low.open.drop * s, back: r.low.open.back * s, out: r.low.open.out == null ? null : r.low.open.out * s } } : r.low && { out: r.low.out == null ? null : r.low.out * s };
+	return { ...r, pos: r.pos.map(p => by(p, s)), assist: { ...r.assist, drop: r.assist.drop * s, ...(r.assist.back ? { back: r.assist.back * s } : {}), ...(r.assist.sunk ? { sunk: r.assist.sunk * s } : {}) }, ...(low ? { low } : {}), lift: by(r.lift, s), slow: by(r.slow, s), late: by(r.late, s), lead: r.lead.map(p => by(p, s)) };
 }
 
 /** arc (solve.js) for a limb of a body of scale s. */

@@ -27,125 +27,149 @@ import {
 
 let failures = 0;
 function expect(name, condition, detail = "") {
-	console.log(`${condition ? "PASS" : "FAIL"} ${name}${condition ? "" : ` — ${detail}`}`);
+	console.log(condition ? `PASS ${name}` : `FAIL ${name} — ${detail}`);
 	if (!condition) failures += 1;
 }
 
-/* ------------------------------------------------------------- ids ---- */
+const subtle = webcrypto.subtle;
+const withoutBytes = (value) => JSON.stringify(value ? { ...value, bytes: value.bytes?.byteLength } : value);
+
+/* ------------------------------------------------------------ ids --- */
 
 const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
-const id = await assetIdForBytes(bytes, webcrypto.subtle);
-const again = await assetIdForBytes(bytes.slice(), webcrypto.subtle);
-expect("the same bytes always get the same id", id === again && isAssetId(id), `${id} vs ${again}`);
+const id = await assetIdForBytes(bytes, subtle);
+expect("identical bytes give the same id", (await assetIdForBytes(bytes.slice(), subtle)) === id && isAssetId(id), id);
 expect(
-	"different bytes get a different id",
-	(await assetIdForBytes(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 5]), webcrypto.subtle)) !== id,
+	"different bytes give a different id",
+	(await assetIdForBytes(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 5]), subtle)) !== id,
 );
-expect("an id is prefixed and hex", id.startsWith(ASSET_ID_PREFIX) && /^[0-9a-f]{32}$/.test(id.slice(ASSET_ID_PREFIX.length)));
-expect("assetIdForBytes still prefixes img- — a GLB must never land on an image id", id.startsWith(ASSET_ID_PREFIX) && !id.startsWith(MESH_ID_PREFIX));
-const meshHex = "ab".repeat(16);
-const meshId = `${MESH_ID_PREFIX}${meshHex}`;
-expect("isAssetId still accepts the existing image fixture", isAssetId(id) && isImageAssetId(id) && !isMeshAssetId(id));
-expect("isAssetId also accepts a mesh- hex", isAssetId(meshId) && isMeshAssetId(meshId) && !isImageAssetId(meshId));
-expect("an ArrayBuffer and its view agree", (await assetIdForBytes(bytes.buffer, webcrypto.subtle)) === id);
 expect(
-	"a digest becomes an id, case and whitespace tolerated",
+	"an id is the prefix and 32 lower-case hex characters",
+	id.startsWith(ASSET_ID_PREFIX) && /^[0-9a-f]{32}$/.test(id.slice(ASSET_ID_PREFIX.length)),
+	id,
+);
+expect("a picture id carries the image prefix, not the mesh prefix", id.startsWith(ASSET_ID_PREFIX) && !id.startsWith(MESH_ID_PREFIX), id);
+const meshId = `${MESH_ID_PREFIX}${"ab".repeat(16)}`;
+expect("a picture id is an image id and not a mesh id", isAssetId(id) && isImageAssetId(id) && !isMeshAssetId(id));
+expect("a mesh id is a mesh id and not an image id", isAssetId(meshId) && isMeshAssetId(meshId) && !isImageAssetId(meshId));
+expect("an ArrayBuffer and its view hash alike", (await assetIdForBytes(bytes.buffer, subtle)) === id);
+expect(
+	"a digest is trimmed and lower-cased into an id",
 	assetIdFromDigest("  ABCDEF0123456789ABCDEF0123456789ABCDEF  ") === `${ASSET_ID_PREFIX}abcdef0123456789abcdef0123456789`,
 );
 expect(
-	"a short or non-hex digest is not an id",
+	"a short, non-hex or missing digest gives no id",
 	assetIdFromDigest("abc") === null && assetIdFromDigest("zzzz0123456789abcdef0123456789ab") === null && assetIdFromDigest(null) === null,
 );
 expect(
-	"only a well-formed id passes isAssetId",
+	"malformed ids are not asset ids",
 	!isAssetId("") && !isAssetId("img-nope") && !isAssetId(`${ASSET_ID_PREFIX}abcdef`) && !isAssetId(null),
 );
-await assetIdForBytes(bytes, { digest: null }).then(
-	() => expect("a missing SubtleCrypto is a clear failure", false, "resolved instead of throwing"),
-	(error) => expect("a missing SubtleCrypto is a clear failure", /secure context/.test(error.message), error.message),
-);
+try {
+	await assetIdForBytes(bytes, { digest: null });
+	expect("hashing without SubtleCrypto asks for a secure context", false, "resolved instead of throwing");
+} catch (error) {
+	expect("hashing without SubtleCrypto asks for a secure context", /secure context/.test(error?.message), error?.message);
+}
 
-/* ------------------------------------------------------------ types ---- */
+/* ---------------------------------------------------------- types --- */
 
-expect("the image types an import accepts", isSupportedImageType("image/png") && isSupportedImageType("IMAGE/WEBP") && isSupportedImageType("image/jpeg"));
-expect("svg and non-images are refused", !isSupportedImageType("image/svg+xml") && !isSupportedImageType("application/pdf") && !isSupportedImageType(""));
 expect(
-	"stored mesh MIMEs are glTF binary, Wavefront OBJ and FBX — octet-stream is a drop-fallback, not a stored type",
-	isSupportedMeshType("model/gltf-binary") && isSupportedMeshType("MODEL/GLTF-BINARY") && isSupportedMeshType("model/obj") && isSupportedMeshType("model/fbx") && isSupportedMeshType("MODEL/FBX") && !isSupportedMeshType("application/octet-stream") && !isSupportedMeshType("text/plain") && ASSET_MESH_TYPES.includes("model/obj") && ASSET_MESH_TYPES.includes("model/fbx"),
+	"supported picture types are accepted in any case",
+	isSupportedImageType("image/png") && isSupportedImageType("IMAGE/WEBP") && isSupportedImageType("image/jpeg"),
+);
+expect(
+	"SVG, PDF and empty types are refused",
+	!isSupportedImageType("image/svg+xml") && !isSupportedImageType("application/pdf") && !isSupportedImageType(""),
+);
+expect(
+	"stored mesh types are accepted and loose types are refused",
+	isSupportedMeshType("model/gltf-binary") &&
+		isSupportedMeshType("MODEL/GLTF-BINARY") &&
+		isSupportedMeshType("model/obj") &&
+		isSupportedMeshType("model/fbx") &&
+		isSupportedMeshType("MODEL/FBX") &&
+		!isSupportedMeshType("application/octet-stream") &&
+		!isSupportedMeshType("text/plain") &&
+		ASSET_MESH_TYPES.includes("model/obj") &&
+		ASSET_MESH_TYPES.includes("model/fbx"),
 );
 
-/* -------------------------------------------------------- downscale ---- */
+/* ------------------------------------------------------ downscale --- */
 
 const small = downscaleTarget(800, 600);
-expect("a picture inside the cap is stored untouched", small.width === 800 && small.height === 600 && small.scaled === false);
-const big = downscaleTarget(7296, 5472);
+expect("a small picture keeps its size", small.width === 800 && small.height === 600 && small.scaled === false, JSON.stringify(small));
+const wide = downscaleTarget(7296, 5472);
 expect(
-	"the longest edge is capped and the aspect kept",
-	big.width === ASSET_MAX_DIMENSION && big.height === 1536 && big.scaled === true,
-	JSON.stringify(big),
+	"a large landscape picture fits the longest edge",
+	wide.width === ASSET_MAX_DIMENSION && wide.height === 1536 && wide.scaled === true,
+	JSON.stringify(wide),
 );
-const portrait = downscaleTarget(3000, 6000);
-expect("a portrait picture caps on its height", portrait.height === ASSET_MAX_DIMENSION && portrait.width === 1024);
-expect("a degenerate edge still survives as one pixel", downscaleTarget(8192, 1).height === 1 && downscaleTarget(4096, 3).height === 2);
-expect("a zero or nonsense size has no target", downscaleTarget(0, 100) === null && downscaleTarget(100, Number.NaN) === null);
-expect("the cap never enlarges", downscaleTarget(10, 10, 2048).scaled === false);
+const tall = downscaleTarget(3000, 6000);
+expect("a large portrait picture fits the longest edge", tall.height === ASSET_MAX_DIMENSION && tall.width === 1024, JSON.stringify(tall));
+expect("a thin picture keeps at least one pixel", downscaleTarget(8192, 1).height === 1 && downscaleTarget(4096, 3).height === 2);
+expect("a picture with no size has no target", downscaleTarget(0, 100) === null && downscaleTarget(100, NaN) === null);
+expect("a picture is never enlarged", downscaleTarget(10, 10, 2048).scaled === false);
 
-/* ------------------------------------------------------------ records ---- */
+/* -------------------------------------------------------- records --- */
 
 const record = { id, type: "image/png", width: 1200, height: 800, bytes: bytes.buffer, name: "sofa.png" };
 const asset = normalizeAsset(record);
-expect("a well-formed record survives repair", asset.id === id && asset.width === 1200 && asset.name === "sofa.png");
+expect("a valid record survives", asset?.id === id && asset?.width === 1200 && asset?.name === "sofa.png", withoutBytes(asset));
 expect("a derived record preserves its storage role", normalizeAsset({ ...record, role: "derived" }).role === "derived");
-expect("the aspect comes from the stored size", assetAspect(asset) === 1.5 && assetAspect({ width: 0, height: 4 }) === null);
+expect("aspect is width over height", assetAspect(asset) === 1.5 && assetAspect({ width: 0, height: 4 }) === null);
 expect(
-	"a record with no drawable bytes is dropped",
+	"a record without bytes is dropped",
 	normalizeAsset({ ...record, bytes: null }) === null && normalizeAsset({ ...record, bytes: new ArrayBuffer(0) }) === null,
 );
 expect(
-	"a record with an unusable size is dropped",
-	normalizeAsset({ ...record, width: 0 }) === null && normalizeAsset({ ...record, height: -4 }) === null && normalizeAsset({ ...record, width: "wide" }) === null,
+	"a record with a bad size is dropped",
+	normalizeAsset({ ...record, width: 0 }) === null &&
+		normalizeAsset({ ...record, height: -4 }) === null &&
+		normalizeAsset({ ...record, width: "wide" }) === null,
 );
-expect("a record with a foreign id or type is dropped", normalizeAsset({ ...record, id: "sofa" }) === null && normalizeAsset({ ...record, type: "image/svg+xml" }) === null);
-expect("a non-record is dropped, not fatal", normalizeAsset(null) === null && normalizeAsset([record]) === null && normalizeAsset("id") === null);
 expect(
-	"an image record without a width is still dropped — mesh size lives on the scene object, not the blob",
+	"a record with a bad id or type is dropped",
+	normalizeAsset({ ...record, id: "sofa" }) === null && normalizeAsset({ ...record, type: "image/svg+xml" }) === null,
+);
+expect(
+	"non-records are dropped without throwing",
+	normalizeAsset(null) === null && normalizeAsset([record]) === null && normalizeAsset("id") === null,
+);
+expect(
+	"a picture record without a width is dropped",
 	normalizeAsset({ id, type: "image/png", height: 800, bytes: bytes.buffer, name: "sofa.png" }) === null,
 );
-
 const meshRecord = { id: meshId, type: "MODEL/GLTF-BINARY", bytes: bytes.buffer, name: "stove.glb" };
 const meshAsset = normalizeAsset(meshRecord);
 expect(
-	"a mesh record survives without pixel width or height",
-	meshAsset !== null && meshAsset.id === meshId && meshAsset.type === "model/gltf-binary" && meshAsset.name === "stove.glb" && meshAsset.bytes === bytes.buffer,
-	JSON.stringify(meshAsset && { ...meshAsset, bytes: meshAsset.bytes?.byteLength }),
+	"a mesh record survives with a lower-cased type and the same bytes",
+	meshAsset !== null &&
+		meshAsset.id === meshId &&
+		meshAsset.type === "model/gltf-binary" &&
+		meshAsset.name === "stove.glb" &&
+		meshAsset.bytes === bytes.buffer,
+	withoutBytes(meshAsset),
 );
 expect(
-	"a mesh id wearing an image type is dropped — the prefix and the MIME have to agree",
-	normalizeAsset({ ...record, id: meshId }) === null && normalizeAsset({ id, type: "model/gltf-binary", bytes: bytes.buffer, name: "stove.glb" }) === null,
+	"an id prefix and a type that disagree are dropped",
+	normalizeAsset({ ...record, id: meshId }) === null &&
+		normalizeAsset({ id, type: "model/gltf-binary", bytes: bytes.buffer, name: "stove.glb" }) === null,
 );
-
-const objMeshAsset = normalizeAsset({ id: meshId, type: "model/obj", bytes: bytes.buffer, name: "stove.obj" });
+const objAsset = normalizeAsset({ id: meshId, type: "model/obj", bytes: bytes.buffer, name: "stove.obj" });
+expect("an OBJ mesh record survives", objAsset !== null && objAsset.type === "model/obj" && objAsset.id === meshId, withoutBytes(objAsset));
 expect(
-	"a mesh record with model/obj survives without pixel size",
-	objMeshAsset !== null && objMeshAsset.type === "model/obj" && objMeshAsset.id === meshId,
-	JSON.stringify(objMeshAsset && { ...objMeshAsset, bytes: objMeshAsset.bytes?.byteLength }),
-);
-expect(
-	"a mesh id wearing text/plain is dropped — only stored mesh MIMEs are kept",
+	"a mesh record typed as plain text is dropped",
 	normalizeAsset({ id: meshId, type: "text/plain", bytes: bytes.buffer, name: "stove.obj" }) === null,
 );
-const fbxMeshAsset = normalizeAsset({ id: meshId, type: "model/fbx", bytes: bytes.buffer, name: "stove.fbx" });
+const fbxAsset = normalizeAsset({ id: meshId, type: "model/fbx", bytes: bytes.buffer, name: "stove.fbx" });
+expect("an FBX mesh record survives", fbxAsset !== null && fbxAsset.type === "model/fbx" && fbxAsset.id === meshId, withoutBytes(fbxAsset));
 expect(
-	"a mesh record with model/fbx survives without pixel size",
-	fbxMeshAsset !== null && fbxMeshAsset.type === "model/fbx" && fbxMeshAsset.id === meshId,
-	JSON.stringify(fbxMeshAsset && { ...fbxMeshAsset, bytes: fbxMeshAsset.bytes?.byteLength }),
-);
-expect(
-	"a mesh id wearing octet-stream is dropped even with an .fbx name",
+	"a mesh record typed as an octet stream is dropped",
 	normalizeAsset({ id: meshId, type: "application/octet-stream", bytes: bytes.buffer, name: "stove.fbx" }) === null,
 );
 
-/* ------------------------------------------------------ reachability ---- */
+/* --------------------------------------------------- reachability --- */
 
 const rendered = `${ASSET_ID_PREFIX}${"a".repeat(32)}`;
 const orphan = `${ASSET_ID_PREFIX}${"b".repeat(32)}`;
@@ -200,7 +224,10 @@ expect(
 expect("a source-only cutout has no phantom references", reachable.has(id) && !reachable.has(""));
 expect("duplicated matted cutouts count their shared id trio once", reachable.size === 5);
 expect("an asset in a second scene is reachable", reachable.has(secondSceneAsset));
-expect("a malformed document is empty, not fatal", referencedAssetIds(null).size === 0 && referencedAssetIds([{ objects: "no" }, null]).size === 0);
+expect(
+	"a malformed scene document references nothing",
+	referencedAssetIds(null).size === 0 && referencedAssetIds([{ objects: "no" }, null]).size === 0,
+);
 expect(
 	"only truly unreferenced ids are swept",
 	JSON.stringify(unreachableAssetIds([id, rendered, source, matte, secondSceneAsset, orphan], scenes)) === JSON.stringify([orphan]),
@@ -209,99 +236,100 @@ expect(
 	"a picture shared by two scenes is never swept",
 	unreachableAssetIds([secondSceneAsset], scenes).length === 0 && unreachableAssetIds([rendered], [scenes[0]]).length === 0,
 );
-expect("a junk stored key is not mistaken for an asset", JSON.stringify(unreachableAssetIds(["junk", orphan], scenes)) === JSON.stringify([orphan]));
-
+expect("junk stored keys are never swept", JSON.stringify(unreachableAssetIds(["junk", orphan], scenes)) === JSON.stringify([orphan]));
 const meshScenes = [{ objects: [{ id: "cooker", renderer: "mesh", assetId: meshId }] }];
-expect("a mesh object's assetId is reachable", referencedAssetIds(meshScenes).has(meshId));
-expect("a mesh object's assetId counts once", assetUsageCounts(meshScenes).get(meshId) === 1);
+expect("a mesh object keeps its model reachable", referencedAssetIds(meshScenes).has(meshId));
+expect("a mesh object counts as one use of its model", assetUsageCounts(meshScenes).get(meshId) === 1);
 
-/* ------------------------------------------------------------ import ---- */
+/* --------------------------------------------------------- import --- */
 
-// Stubs for the three browser APIs the import path needs. `drawn` records what
-// the resize actually asked for, so the test can prove the cap was applied.
 const drawn = [];
-function fakeFile(name, type, bytes, size = bytes.byteLength) {
-	return { name, type, size, arrayBuffer: async () => bytes.buffer.slice(0) };
-}
+const MiB = 1024 * 1024;
+const fakeFile = (name, type, data, size = data.byteLength) => ({
+	name,
+	type,
+	size,
+	arrayBuffer: async () => data.slice().buffer,
+});
 function stubs(bitmapWidth, bitmapHeight) {
 	let closed = false;
 	return {
-		subtle: webcrypto.subtle,
-		createBitmap: async () => ({ width: bitmapWidth, height: bitmapHeight, close: () => { closed = true; } }),
+		subtle,
+		createBitmap: async () => ({
+			width: bitmapWidth,
+			height: bitmapHeight,
+			close() {
+				closed = true;
+			},
+		}),
 		makeCanvas: (width, height) => ({
-			getContext: () => ({ drawImage: (_bitmap, x, y, w, h) => drawn.push({ x, y, w, h }) }),
-			convertToBlob: async ({ type }) => ({ type, arrayBuffer: async () => new Uint8Array([width & 0xff, height & 0xff, 7]).buffer }),
+			getContext: () => ({
+				drawImage: (bitmap, x, y, w, h) => drawn.push({ x, y, w, h }),
+			}),
+			convertToBlob: async ({ type }) => ({
+				type,
+				arrayBuffer: async () => new Uint8Array([width & 0xff, height & 0xff, 7]).buffer,
+			}),
 		}),
 		wasClosed: () => closed,
 	};
 }
-
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9, 9, 9]);
+
 const smallImport = await importImageFile(fakeFile("sofa.png", "image/png", png), stubs(1200, 800));
 expect(
-	"a picture inside the cap is stored as it arrived",
+	"a small picture is imported as is",
 	smallImport.width === 1200 && smallImport.height === 800 && smallImport.type === "image/png" && smallImport.name === "sofa.png",
-	JSON.stringify({ ...smallImport, bytes: smallImport.bytes.byteLength }),
+	withoutBytes(smallImport),
 );
-expect("an unscaled import is identified by its own bytes", smallImport.id === (await assetIdForBytes(png, webcrypto.subtle)));
-expect("nothing is re-encoded when nothing is resized", drawn.length === 0);
-expect("the imported aspect is the card's aspect", assetAspect(smallImport) === 1.5);
-
+expect("a small import is named by its own bytes", smallImport.id === (await assetIdForBytes(png, subtle)));
+expect("a small import draws nothing", drawn.length === 0);
+expect("a small import keeps its aspect", assetAspect(smallImport) === 1.5);
 const bigStubs = stubs(7296, 5472);
-const bigImport = await importImageFile(fakeFile("wall.png", "image/png", png, 12 * 1024 * 1024), bigStubs);
+const bigImport = await importImageFile(fakeFile("wall.png", "image/png", png, 12 * MiB), bigStubs);
 expect(
-	"an oversized picture is capped before it is stored",
-	bigImport.width === ASSET_MAX_DIMENSION && bigImport.height === 1536 && drawn.at(-1).w === ASSET_MAX_DIMENSION,
+	"a large picture is downscaled to the longest edge",
+	bigImport.width === ASSET_MAX_DIMENSION && bigImport.height === 1536 && drawn.at(-1)?.w === ASSET_MAX_DIMENSION,
 	JSON.stringify({ width: bigImport.width, height: bigImport.height, drawn: drawn.at(-1) }),
 );
-expect("a resized import is identified by its stored bytes, not its source", bigImport.id !== smallImport.id);
+expect("a resized import is named by its stored bytes", bigImport.id !== smallImport.id);
 expect("the decoded bitmap is released", bigStubs.wasClosed());
-expect(
-	"a resized picture keeps a format that can carry alpha",
-	bigImport.type === "image/png" && (await importImageFile(fakeFile("photo.jpg", "image/jpeg", png, 12 * 1024 * 1024), stubs(6000, 4000))).type === "image/jpeg",
-);
+const jpegImport = await importImageFile(fakeFile("photo.jpg", "image/jpeg", png, 12 * MiB), stubs(6000, 4000));
+expect("a resized PNG stays PNG and a resized JPEG stays JPEG", bigImport.type === "image/png" && jpegImport.type === "image/jpeg", jpegImport.type);
 
-const refuses = async (name, file, options, pattern) => {
+async function refuses(name, file, options, pattern) {
 	try {
 		await importImageFile(file, options);
 		expect(name, false, "resolved instead of throwing");
 	} catch (error) {
-		expect(name, pattern.test(error.message), error.message);
+		expect(name, pattern.test(error?.message), error?.message);
 	}
-};
-await refuses("a non-image is refused with a readable reason", fakeFile("notes.pdf", "application/pdf", png), stubs(10, 10), /not an image/);
-await refuses("an svg is refused with the rest", fakeFile("logo.svg", "image/svg+xml", png), stubs(10, 10), /not an image/);
+}
+await refuses("a PDF is refused", fakeFile("notes.pdf", "application/pdf", png), stubs(10, 10), /not an image/);
+await refuses("an SVG is refused", fakeFile("logo.svg", "image/svg+xml", png), stubs(10, 10), /not an image/);
+await refuses("an oversized source is refused before decoding", fakeFile("huge.png", "image/png", png, 64 * MiB), stubs(10, 10), /larger than 32 MB/);
+await refuses("a missing file is refused", null, stubs(10, 10), /File or Blob/);
 await refuses(
-	"a file past the source ceiling is refused before it is decoded",
-	fakeFile("huge.png", "image/png", png, 64 * 1024 * 1024),
-	stubs(10, 10),
-	/larger than 32 MB/,
-);
-await refuses("a file-shaped nothing is refused", null, stubs(10, 10), /File or Blob/);
-await refuses(
-	"an undecodable picture is refused",
+	"a picture with no size is refused",
 	fakeFile("broken.png", "image/png", png),
 	{ ...stubs(0, 0), createBitmap: async () => ({ width: 0, height: 0 }) },
 	/no usable size/,
 );
 
-/* -------------------------------------------------------------- a drop -- */
+/* ----------------------------------------------------------- drop --- */
 
 const dropped = (files) => imageFilesFrom({ files });
 const named = (name, type) => ({ name, type });
 expect(
-	"the images in a drop come back in order",
-	JSON.stringify(dropped([named("a.png", "image/png"), named("b.webp", "image/webp")]).map((f) => f.name)) === '["a.png","b.webp"]',
+	"dropped pictures are kept in order",
+	JSON.stringify(dropped([named("a.png", "image/png"), named("b.webp", "image/webp")]).map((file) => file.name)) === JSON.stringify(["a.png", "b.webp"]),
 );
+expect("untyped files are judged by their extension", dropped([named("Sofa.PNG", ""), named("shot.jpeg", "")]).length === 2);
 expect(
-	"a file with no MIME falls back to its extension",
-	dropped([named("Sofa.PNG", ""), named("shot.jpeg", "")]).length === 2,
-);
-expect(
-	"documents, folders and text are left where they are",
+	"other files and folders are dropped",
 	dropped([named("notes.pdf", "application/pdf"), named("logo.svg", "image/svg+xml"), named("Untitled Folder", ""), named("", "")]).length === 0,
 );
-expect("a drop with nothing in it is not fatal", dropped([]).length === 0 && imageFilesFrom(null).length === 0 && imageFilesFrom({}).length === 0);
+expect("an empty drop yields nothing", dropped([]).length === 0 && imageFilesFrom(null).length === 0 && imageFilesFrom({}).length === 0);
 
 /* ------------------------------------------------------ clipboard --- */
 // "Copy image" in a browser puts BYTES on the clipboard, which is the only way
@@ -332,4 +360,4 @@ expect("a clipboard exposing only files still works", imageFilesFromClipboard({ 
 
 
 if (failures) process.exit(1);
-console.log("all scene asset checks PASS");
+console.log("PASS all scene asset checks");

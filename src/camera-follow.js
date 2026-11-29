@@ -54,7 +54,7 @@ export function aimAngles(position, target) {
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 const rounded = (value, places) => Number(value.toFixed(places));
 
-/** One authored-frame step. Render delta never enters the integrator. */
+/** One authored frame in seconds: the spring's fixed step, so render timing never reaches it. */
 export const followFixedTimestep = (fps) => 1 / Math.max(Number.isFinite(fps) ? fps : 0, 1);
 
 /**

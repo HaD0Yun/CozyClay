@@ -8,6 +8,7 @@ import { refusalFacts } from "./refusal.mjs";
 
 const TIMEOUT_MS = 120_000;
 const MEMORY_LIMIT_BYTES = 64 * 1024 * 1024;
+const SETTLE_MS = 5_000; // a failed script waits this long for the calls it left running before it answers
 // A receipt lists up to 100 affected ids (src/studio-agent-protocol.js receiptBase); a row keeps them all.
 const MAX_AFFECTED_IDS = 100;
 // Pictures one script answers with. A closeup is 1260x480 px, about 806 tokens to the provider (pixels / 750).
@@ -51,14 +52,18 @@ function callSummary(name, result, error, args) {
 		affectedIds: Array.isArray(result?.affectedIds) ? result.affectedIds.slice(0, MAX_AFFECTED_IDS) : [], code: result?.code ?? null, message: result?.message ?? null, ...sizesOf(result), ...differencesOf(result), ...lookOf(result) };
 }
 
-/** A failed script whose nested calls moved the scene revision: its edits are rolled back (agent-routes.mjs). */
-export const scriptEditedBeforeFailing = result => !result.ok && result.calls.some(call => call.ok && Number.isSafeInteger(call.revision?.after) && call.revision.after !== call.revision.before);
-
-/** A rolled-back script's result: its pictures showed edits that are gone, so they leave, and every row and the count say so. */
-export function withoutPictures({ dataUrls, ...result }) {
-	if (!dataUrls?.length) return result;
-	return { ...result, calls: result.calls.map(row => (typeof row.picture === "number" ? { ...row, picture: "left out" } : row)), picturesLeftOut: (result.picturesLeftOut ?? 0) + dataUrls.length };
+/** A failed script keeps the calls that went through, as separate tool calls do: failedAt names the nested call whose
+ * failure ended it (1-based, its calls row holds code and message): the last failed row whose own error text (thrown:
+ * row -> what the script was thrown, or its code when it answered ok false) is in the script's error. kept names the
+ * rows that stay, so the scene is what the rows say; running: calls started at once with the failed one that had not
+ * ended when the result was made (SETTLE_MS), whose edits may still land. */
+function failedAt(calls, error, thrown, running) {
+	const text = typeof error?.message === "string" ? error.message : "";
+	const ended = calls.findLastIndex(row => row.ok === false && text.includes(thrown.get(row) || String(row.code ?? "\u0000")));
+	const kept = calls.flatMap((row, index) => (row.ok ? [index + 1] : []));
+	return { ...(ended >= 0 ? { failedAt: ended + 1 } : {}), kept: `${kept.length ? `calls ${ranges(kept)} went through and stay` : "no call went through"}${running ? `; ${running} still running` : ""}` };
 }
+const ranges = list => list.reduce((out, n) => { const run = out.at(-1); if (run && run[1] === n - 1) run[1] = n; else out.push([n, n]); return out; }, []).map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(", ");
 
 function description(names) {
 	return [
@@ -67,7 +72,7 @@ function description(names) {
 		"Compute coordinates in code: metres, +Y up, yaw in degrees, floor at y=0 (Math works; there are no timers, fetch or modules).",
 		"You see only what the script passes to text(value) or returns, plus a calls summary (name, ok, receiptId, status, revision, affectedIds, code, message per call; sizeM when its receipt states object sizes, sizesNote when it has a SIZES_ warning; warnings, dropped (ops that lost paths) and a refusal's at, asked and changed when there are any). Nested results are not shown to you, so return what you need.",
 		`A nested call's picture comes back with the script (a verify_result visual, an action's own look), up to ${MAX_PICTURES}; its calls row says which (picture: n), and with an action's own look carries the receipt's summary.`,
-		"If the script fails after editing, the script's own edits are rolled back (edits made before the script stay) and the result says so; fix the script and run it again.",
+		"A failed script keeps the calls that went through (kept); failedAt names the refused call that ended it; the code after it did not run.",
 	].join("\n");
 }
 
@@ -90,7 +95,7 @@ export function createScriptTool({ tools = [], signal, emit: createdEmit } = {})
 			// without node_modules.
 			const { CodemodeSandbox } = await import("@earendil-works/pi-codemode");
 			const runSignal = callSignal ?? signal;
-			const calls = [], pictures = [];
+			const calls = [], pictures = [], thrown = new Map(), open = new Set();
 			let started = 0, picturesLeftOut = 0;
 			// A nested call's picture rides on the script's result; its row names it by place (1-based), or says it was left out.
 			const summarize = (name, result, args) => {
@@ -112,17 +117,21 @@ export function createScriptTool({ tools = [], signal, emit: createdEmit } = {})
 					execute: async (args, { signal: nestedSignal }) => {
 						// A quiet tool (plan-tool.mjs) is the panel's own business: no progress frame, no line in the calls summary.
 						if (tool.quiet) return publicData(await tool.handler(args ?? {}, {}));
-						const signals = [nestedSignal, runSignal].filter(Boolean), index = ++started;
+						const signals = [nestedSignal, runSignal].filter(Boolean), index = ++started, running = {};
 						let result;
 						report(index, tool.name, args, "running");
+						open.add(running);
 						// callId: the script's own tool call, so the editor counts the script's commands as one agent step (repair-watch.js)
 						try { result = await tool.handler(args ?? {}, { signal: signals.length > 1 ? AbortSignal.any(signals) : signals[0], ...(toolCallId ? { callId: toolCallId } : {}) }); }
 						catch (error) {
-							calls.push(callSummary(tool.name, null, error, args));
+							const row = callSummary(tool.name, null, error, args);
+							calls.push(row);
 							report(index, tool.name, args, "failed", null, error);
 							// The script reads the code and message, as before; the facts of the refusal are in its calls row, once.
-							throw new Error(error?.code ? `${error.code}: ${error.rawMessage ?? error.message}` : (error?.rawMessage ?? error?.message ?? String(error)));
-						}
+							const text = error?.code ? `${error.code}: ${error.rawMessage ?? error.message}` : (error?.rawMessage ?? error?.message ?? String(error));
+							thrown.set(row, text);
+							throw new Error(text);
+						} finally { open.delete(running); }
 						calls.push(summarize(tool.name, result, args));
 						report(index, tool.name, args, result?.ok === false ? "failed" : "done", result);
 						return publicData(result);
@@ -131,10 +140,13 @@ export function createScriptTool({ tools = [], signal, emit: createdEmit } = {})
 			});
 			try {
 				const result = await sandbox.execute(code, runSignal ? { signal: runSignal } : {});
+				// a failed script may have left calls running (started at once with the one that failed): their rows are
+				// waited for, so the rows say what the scene holds
+				for (const until = Date.now() + SETTLE_MS; !result.ok && open.size && Date.now() < until; ) await new Promise(resolve => setTimeout(resolve, 10));
 				const output = result.output.filter(item => item.type === "text").map(item => item.text);
 				const seen = { ...(pictures.length ? { dataUrls: pictures } : {}), ...(picturesLeftOut ? { picturesLeftOut } : {}) };
 				if (result.ok) return { ok: true, value: publicData(result.value), output, calls, ...seen };
-				return { ok: false, error: { kind: result.error.kind, message: result.error.message }, output, calls, ...seen };
+				return { ok: false, error: { kind: result.error.kind, message: result.error.message }, ...failedAt(calls, result.error, thrown, open.size), output, calls: [...calls], ...seen };
 			} finally {
 				await sandbox.close();
 			}

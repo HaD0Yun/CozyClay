@@ -1,6 +1,5 @@
 import * as THREE from "three";
-import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
-import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
+import { buildRigModel } from "./rig-model.js";
 import { applyHipsOffset, applyPose, primeBindPose, POSE_BONES } from "./poses.js";
 
 /**
@@ -8,18 +7,16 @@ import { applyHipsOffset, applyPose, primeBindPose, POSE_BONES } from "./poses.j
  * pure bone data (no image assets ship), so each tile's preview is generated
  * here: clone the character rig, apply the pose, render one 256px frame with
  * the same clay look as the viewport, and hand back a data URL. Results are
- * cached per model+pose for the session; the FBX itself is fetched once per
- * model (the browser HTTP cache dedupes the studio's own copy).
+ * cached per model+pose for the session; the rig is made once per model.
  */
 
 const THUMB_SIZE = 256;
 const BODY_CLAY = "#f2eee6";
 
-const modelCache = new Map(); // model id -> Promise<Group>
 const thumbCache = new Map(); // `${model}:${poseId}` -> Promise<dataURL>
 
 // Thumbnail renders are SERIALIZED and yield to the browser between tiles:
-// a burst of 16 skinned 165k-vert clones on the main thread freezes the
+// a burst of 16 skinned rigs on the main thread freezes the
 // studio open for half a second, so each tile waits for an idle slice.
 let renderQueue = Promise.resolve();
 const idle = () => new Promise((resolve) => {
@@ -33,15 +30,6 @@ function enqueueRender(work) {
 	});
 	renderQueue = run.catch(() => {});
 	return run;
-}
-
-function loadModel(model) {
-	if (!modelCache.has(model)) {
-		modelCache.set(model, new Promise((resolve, reject) => {
-			new FBXLoader().load(`/models/${model}.fbx`, resolve, undefined, reject);
-		}));
-	}
-	return modelCache.get(model);
 }
 
 let renderer = null;
@@ -60,9 +48,9 @@ function thumbRenderer() {
 const thumbRigCache = new Map(); // model id -> Promise<Group (prepared clone)>
 function thumbRig(model) {
 	if (!thumbRigCache.has(model)) {
-		thumbRigCache.set(model, loadModel(model).then((fbx) => {
-			const rig = SkeletonUtils.clone(fbx);
-			rig.scale.setScalar(0.01); // Mixamo exports centimetres
+		thumbRigCache.set(model, Promise.resolve().then(() => {
+			const rig = buildRigModel(model);
+			rig.scale.setScalar(0.01); // the rig model is in centimetres
 			const jointTint = new THREE.Color(BODY_CLAY).multiplyScalar(0.45);
 			rig.traverse((child) => {
 				if (child.isMesh) {
@@ -124,7 +112,7 @@ function frameCamera(rig) {
 }
 
 /** Preload a rig model during browser idle so the first studio open does
- * not pay the FBX parse in one frame. Fire-and-forget by design. */
+ * not pay the rig build in one frame. Fire-and-forget by design. */
 export function warmThumbnailModels(models) {
 	for (const model of models) enqueueRender(() => thumbRig(model));
 }

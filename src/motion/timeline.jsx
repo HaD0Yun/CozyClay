@@ -11,7 +11,7 @@ import { NumberField } from "../ui.jsx";
 import { flatTiming, timingIsFlat, envelopeDrag, insertCut, removeCut, CUT_MIN_GAP } from "../speed-envelope.js";
 import { checkShotAgainstPreset, presetById } from "../model-presets.js";
 import { WORLD } from "../world-scale.js";
-import { TakeSegmentClips, TakeSegmentTools } from "./take-segments.jsx"; import { NotePinButton, NotePins } from "./TimelineNotePins.jsx"; import { ikLanePress } from "./pose-key-door.js"; import { FixIslandBands, IkPartLabels, IkPartsToggle, useIkParts } from "./TimelineFixIslands.jsx"; import { FixTools } from "../shell/FixTools.jsx"; import { PhysicsToggle } from "../physics-toggle.jsx"; import { railShownPitchDeg } from "../camera-rail-head.js";
+import { TakeSegmentClips, TakeSegmentTools } from "./take-segments.jsx"; import { NotePinButton, NotePins } from "./TimelineNotePins.jsx"; import { ikLanePress } from "./pose-key-door.js"; import { FixIslandBands, IkPartLabels, IkPartsToggle, useIkParts } from "./TimelineFixIslands.jsx"; import { FixTools } from "../shell/FixTools.jsx"; import { PhysicsToggle } from "../physics-toggle.jsx"; import { railShownPitchDeg } from "../camera-rail-head.js"; import { craneClickRefusal, hintBeside } from "../control-hints.js";
 import "./timeline.css";
 export { timelineTake } from "./take-segments.jsx";
 
@@ -830,7 +830,7 @@ function CameraBlockEditor({
 	const numberValue = (event) => Number(event.currentTarget.value);
 	const metric = (value, places = 1) => Number(value).toFixed(places);
 	return (
-		<section className="tl-camera-editor" aria-label={ko(`Camera controls for ${shot.name}`, `${shot.name} 카메라 컨트롤`, `${shot.name} 的摄影机控制`)}>
+		<section className="tl-camera-editor" aria-label={ko(`Camera controls for ${shot.name}`, `${shot.name} 카메라 컨트롤`, `${shot.name} 的摄像机控制`)}>
 			<strong className="tl-camera-editor-title">
 				<span className="tl-subject-kind">{ko("CAMERA", "카메라")}</span>
 				{shot.name}
@@ -900,9 +900,9 @@ function CameraBlockEditor({
 						<output className="tl-camera-metric">{metric(follow.distance, 2)}</output>
 						<small>m</small>
 					</label>
-					<label title={speedLimit < WORLD.dollySpeed ? ko(`Dolly speed cap, up to ${speedLimit} m/s: the rail is ridden in the shot's time, so it never goes faster. Shorten the shot to go faster.`, `돌리 최고 속도, 최대 ${speedLimit} m/s: 레일은 샷 시간 안에 지나가므로 이보다 빨라지지 않아요. 더 빠르게 하려면 샷을 줄이세요.`, `推轨速度上限，最高 ${speedLimit} m/s：轨道在镜头时长内走完，因此不会更快。要更快请缩短镜头。`) : ko("Cap dolly travel speed", "돌리의 최고 이동 속도를 제한합니다")}>
+					<label title={speedLimit < WORLD.dollySpeed ? ko(`Dolly speed is capped at ${speedLimit} m/s: the rail is ridden in the shot's time, so it never goes faster. Shorten the shot to make it faster.`, `돌리 속도는 ${speedLimit} m/s로 제한돼요. 레일을 샷 시간 안에 달리므로 더 빨라지지 않아요. 샷을 줄이면 빨라집니다.`, `推轨速度上限为 ${speedLimit} m/s：轨道在镜头时长内走完，因此不会更快。缩短镜头即可加快。`) : ko("Cap dolly travel speed", "돌리 이동 속도 제한")}>
 						<span>{ko("Speed", "속도")}</span>
-						<input type="number" min="0.2" max={speedLimit} step="0.1" value={Math.min(follow.maxDollySpeed, speedLimit)} onChange={(event) => patchFollow({ maxDollySpeed: Math.min(speedLimit, numberValue(event)) })} />{speedLimit < WORLD.dollySpeed && <em className="tl-camera-limit" data-testid="camera-speed-limit">/ {speedLimit}</em>}
+						<input type="number" min={0.2} max={speedLimit} step={0.1} value={Math.min(follow.maxDollySpeed, speedLimit)} onChange={(event) => patchFollow({ maxDollySpeed: Math.min(speedLimit, numberValue(event)) })} />{speedLimit < WORLD.dollySpeed && <em className="tl-camera-limit" data-testid="camera-speed-limit">/ {speedLimit}</em>}
 						<small>m/s</small>
 					</label>
 					{!(mode === "rail" && crane) && (
@@ -1477,7 +1477,7 @@ export default function Timeline({
 			const range = shot.camera?.railFollow?.mode === "range"
 				? { start: shot.camera.railFollow.startFrame, end: shot.camera.railFollow.endFrame }
 				: { start: 0, end: duration };
-			if (frameInShot < range.start || frameInShot > range.end) return;
+			const refusal = craneClickRefusal(shot, frameInShot, range); if (refusal) return hintBeside(keySurface, refusal);
 			const t = Math.max(0, Math.min(1, (frameInShot - range.start) / Math.max(1, range.end - range.start)));
 			// Show what the click just made. The box draws one curve at a time, so
 			// authoring a crane point while it is drawing SPEED put the new point
@@ -1701,7 +1701,7 @@ export default function Timeline({
 								title={ko("Enable or disable root path constraints (P)", "루트 경로 제약 켜기/끄기 (P)")}
 								onClick={() => handlers.current.onWaypointToggle?.()}
 							>
-								{ko(`Waypoint ${waypointMode ? "on" : "off"}`, `웨이포인트 ${waypointMode ? "켜짐" : "꺼짐"}`, `路径点${waypointMode ? "开" : "关"}`)}
+								{waypointMode ? ko("Waypoint on", "웨이포인트 켬", "路径点：开") : ko("Waypoint off", "웨이포인트 끔", "路径点：关")}
 							</button>
 						</div>
 						<div className="tl-head-group tl-pose-tools" role="group" aria-label={ko("Pose correction tools", "포즈 보정 도구")}>
@@ -1722,7 +1722,7 @@ export default function Timeline({
 										title={ko("Foot snap — keep the feet planted while you move the body (hips); the knees bend instead of the feet sinking through the floor", "발 스냅 — 몸(엉덩이)을 움직여도 발을 바닥에 고정합니다. 발이 바닥으로 가라앉는 대신 무릎이 구부러집니다")}
 										onClick={() => handlers.current.onFootSnapToggle?.()}
 									>
-										{ko(`Snap ${footSnap ? "on" : "off"}`, `스냅 ${footSnap ? "켜짐" : "꺼짐"}`, `吸附${footSnap ? "开" : "关"}`)}
+										{footSnap ? ko("Snap on", "스냅 켬", "吸附：开") : ko("Snap off", "스냅 끔", "吸附：关")}
 									</button>
 									<button
 										type="button"
@@ -1732,7 +1732,7 @@ export default function Timeline({
 										title={ko("Body contact — keep hands, knees, feet, head, and hips above the floor", "바닥 접촉 — 손, 무릎, 발, 머리, 엉덩이가 바닥 아래로 내려가지 않게 합니다")}
 										onClick={() => handlers.current.onBodyContactToggle?.()}
 									>
-										{ko(`Body contact ${bodyContact ? "on" : "off"}`, `바닥 접촉 ${bodyContact ? "켜짐" : "꺼짐"}`, `身体接触${bodyContact ? "开" : "关"}`)}
+										{bodyContact ? ko("Body contact on", "바닥 접촉 켬", "身体接触：开") : ko("Body contact off", "바닥 접촉 끔", "身体接触：关")}
 									</button>
 								</>)}
 							</>)}
@@ -1754,10 +1754,10 @@ export default function Timeline({
 						{waypointMode && (
 							<span className={"tl-wp-hint" + (waypointFrames.length < 2 || pathSpeed?.warn ? " warn" : "")}>
 								{waypointFrames.length < 2
-									? ko("Click the set floor in the Shot view to drop waypoints", "샷 뷰의 세트 바닥을 클릭해 웨이포인트를 놓으세요", "在镜头视图中点击布景地面放置路径点")
-									: ko(`${waypointFrames.length} root waypoints` + (pathSpeed ? ` · ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s${pathSpeed.warn ? " — outside the natural 0.5–3 m/s locomotion band" : ""}` : "") + " · click the set floor to add more",
-										`루트 웨이포인트 ${waypointFrames.length}개` + (pathSpeed ? ` · ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s${pathSpeed.warn ? " — 자연스러운 이동 속도 0.5–3 m/s 범위를 벗어남" : ""}` : "") + " · 세트 바닥을 클릭해 더 추가",
-										`${waypointFrames.length} 个根路径点` + (pathSpeed ? ` · ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s${pathSpeed.warn ? " — 超出自然行走 0.5–3 m/s 区间" : ""}` : "") + " · 点击布景地面继续添加")}
+									? ko("Click the set floor in the Shot view to drop waypoints", "샷 뷰에서 세트 바닥을 클릭해 웨이포인트를 찍으세요", "在镜头视图中点击场景地面以放置路径点")
+									: ko(`${waypointFrames.length} root waypoints${pathSpeed ? ` · ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s${pathSpeed.warn ? " (outside the natural 0.5–3 m/s locomotion band)" : ""}` : ""} · click the set floor to add more`,
+										`루트 웨이포인트 ${waypointFrames.length}개${pathSpeed ? ` · ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s${pathSpeed.warn ? " (자연스러운 이동 범위 0.5–3 m/s 밖)" : ""}` : ""} · 세트 바닥을 클릭해 더 추가`,
+										`${waypointFrames.length} 个根路径点${pathSpeed ? ` · ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s${pathSpeed.warn ? "（超出自然移动范围 0.5–3 m/s）" : ""}` : ""} · 点击场景地面继续添加`)}
 							</span>
 						)}
 						{badge && <span className={"tl-badge " + badge.kind}>{badge.label}</span>}
@@ -1793,7 +1793,7 @@ export default function Timeline({
 					<div className="tl-body" ref={bodyRef}>
 						<div className={"tl-surface" + (!shots.length ? " empty-shots" : "") + (pathObject ? " prop-subject" : "")} data-ik-parts={ikParts.rows || undefined} style={{ "--tl-zoom": surfaceZoom, "--tl-ik-parts": ikParts.rows }}>
 						<div className="tl-ruler">
-							<span className="tl-ruler-label">{ko("Frame", "프레임", "帧")}</span>
+								<span className="tl-ruler-label">{ko("Frame", "프레임", "帧")}</span>
 							<div
 								className="tl-ruler-lane"
 								ref={rulerRef}
@@ -1872,7 +1872,7 @@ export default function Timeline({
 									{name === "2D Root" && pathSpeed && (
 										<em
 											className={"tl-path-speed" + (pathSpeed.warn ? " warn" : "")}
-											title={ko(`Leg speeds ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s — natural gait is 0.8–1.2 m/s`, `핀 구간 속도 ${pathSpeed.min.toFixed(1)}~${pathSpeed.max.toFixed(1)} m/s — 자연 보행은 0.8~1.2 m/s`, `腿速 ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s — 自然步态为 0.8–1.2 m/s`)}
+											title={ko(`Leg speeds ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s — natural gait is 0.8–1.2 m/s`, `구간 속도 ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s — 자연스러운 걸음은 0.8–1.2 m/s`, `各段速度 ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s — 自然步态为 0.8–1.2 m/s`)}
 										>
 											{pathSpeed.min === pathSpeed.max
 												? `${pathSpeed.min.toFixed(1)} m/s`
@@ -1884,7 +1884,7 @@ export default function Timeline({
 										<button
 											type="button"
 											className="tl-track-add cut" data-fid="shot_add"
-											disabled={shotCutDisabled}
+											disabled={shotCutDisabled} data-disabled-reason={shotCutDisabled ? ko("Shots are added outside Pose and path drawing", "샷은 포즈나 경로 그리기 밖에서 추가해요", "请在姿势和路径绘制之外添加镜头") : undefined}
 											title={ko("Add a 2 second shot without changing existing shots", "기존 샷을 바꾸지 않고 2초 샷 추가")}
 											onClick={() => handlers.current.onShotCut?.()}
 										>
@@ -1895,7 +1895,7 @@ export default function Timeline({
 										<button
 											className="tl-track-add ik"
 											type="button"
-											title={ko(`Key the current pose at frame ${frame}`, `현재 포즈를 ${frame}프레임에 키로 저장`, `在当前帧 ${frame} 记录姿势关键帧`)}
+											title={ko(`Key the current pose at frame ${frame}`, `${frame}프레임에 현재 포즈 키 추가`, `在第 ${frame} 帧为当前姿势设置关键帧`)}
 											onClick={() => handlers.current.onIkKeyframeAdd?.()}
 										>
 											+
@@ -1959,7 +1959,7 @@ export default function Timeline({
 												key={shot.id}
 												className={"tl-shot-block" + (index === cameraBlockIdx ? " selected" : "") + (index === activeShotIdx ? " active" : "") + (movingShotId === shot.id ? " moving" : "") + (!railOff && railRange && railLengthByShot.has(shot.id) ? " has-dolly" : "")}
 												style={{ "--tl-f-start": geometry.startPct, "--tl-f-end": geometry.endPct }}
-												title={ko(`${shot.name} · frames ${shot.startFrame}–${lastFrame} · drag to reorder, trim cuts at either edge, click the empty lower strip to add a camera key`, `${shot.name} · ${shot.startFrame}–${lastFrame}프레임 · 드래그해 순서 이동, 양끝으로 컷 조절, 아래 빈 줄을 클릭해 카메라 키 추가`, `${shot.name} · 第 ${shot.startFrame}–${lastFrame} 帧 · 拖动调整顺序，拖动两端修剪剪辑，点击下方空条添加摄影机关键帧`)}
+												title={ko(`${shot.name} · frames ${shot.startFrame}–${lastFrame} — drag to reorder, trim cuts at either edge, click the empty lower strip to add a camera key`, `${shot.name} · 프레임 ${shot.startFrame}–${lastFrame} — 드래그로 순서 변경, 양쪽 끝으로 컷 조절, 아래 빈 줄을 클릭해 카메라 키 추가`, `${shot.name} · 帧 ${shot.startFrame}–${lastFrame} — 拖动以重新排序，拖动两侧边缘修剪剪辑点，点击下方空白条添加摄像机关键帧`)}
 												onPointerDown={(e) => beginShotMove(e, shot, index)}
 												onPointerMove={moveShot}
 												onPointerUp={endShotMove}
@@ -1970,7 +1970,7 @@ export default function Timeline({
 												<button
 														type="button"
 														className="tl-shot-edge start"
-														aria-label={ko(`Resize start of ${shot.name}`, `${shot.name} 시작점 조절`, `调整 ${shot.name} 的起点`)}
+														aria-label={ko(`Resize start of ${shot.name}`, `${shot.name} 시작 조절`, `调整 ${shot.name} 的起点`)}
 														onPointerDown={(e) => beginShotBoundaryDrag(e, index, "start")}
 														onPointerMove={moveShotBoundary}
 														onPointerUp={endShotBoundaryDrag}
@@ -1981,7 +1981,7 @@ export default function Timeline({
 												<button
 													type="button"
 													className="tl-shot-edge end"
-													aria-label={ko(`Resize end of ${shot.name}`, `${shot.name} 끝 길이 조절`, `调整 ${shot.name} 的终点`)}
+													aria-label={ko(`Resize end of ${shot.name}`, `${shot.name} 끝 조절`, `调整 ${shot.name} 的终点`)}
 													onPointerDown={(e) => beginShotBoundaryDrag(e, index, "end")}
 													onPointerMove={moveShotBoundary}
 													onPointerUp={endShotBoundaryDrag}
@@ -2083,7 +2083,7 @@ export default function Timeline({
 													className="tl-shot-key-surface" data-fid="camera_key_add"
 													aria-label={shot.camera?.mode === "rail" && shot.camera?.craneHeight
 														? ko(`Add crane point in ${shot.name}`, `${shot.name}에 크레인 점 추가`, `在 ${shot.name} 中添加摇臂点`)
-														: ko(`Add camera key in ${shot.name}`, `${shot.name}에 카메라 키 추가`, `在 ${shot.name} 中添加摄影机关键帧`)}
+														: ko(`Add camera key in ${shot.name}`, `${shot.name}에 카메라 키 추가`, `在 ${shot.name} 中添加摄像机关键帧`)}
 													title={shot.camera?.mode === "rail" && shot.camera?.craneHeight
 														? ko("Click the crane graph to add a point; click a point and drag it to change height", "크레인 그래프를 클릭해 점 추가 · 점을 눌러 끌어 높이 조절")
 														: ko("Click at a frame to store the current camera framing", "프레임 위치를 클릭해 현재 카메라 프레이밍을 저장합니다")}
@@ -2106,7 +2106,7 @@ export default function Timeline({
 									"--tl-pin-ramp-end": geometry.rampEndPct,
 									"--tl-pin-color": "var(--select, #e8a33d)",
 								}}
-								title={ko(`${pin.track} pin · frames ${pin.startFrame}–${pin.endFrame}`, `${pin.track} 고정 · ${pin.startFrame}–${pin.endFrame}프레임`, `${pin.track} 固定 · 第 ${pin.startFrame}–${pin.endFrame} 帧`)}
+								title={ko(`${pin.track} pin · frames ${pin.startFrame}–${pin.endFrame}`, `${pin.track} 핀 · 프레임 ${pin.startFrame}–${pin.endFrame}`, `${pin.track} 固定 · 帧 ${pin.startFrame}–${pin.endFrame}`)}
 								onPointerDown={(event) => {
 									if (event.button !== 0) return;
 									event.stopPropagation();
@@ -2125,7 +2125,7 @@ export default function Timeline({
 						return <span
 							className="tl-pin-pending"
 							style={{ "--tl-f-start": geometry.startPct, "--tl-f-end": geometry.endPct }}
-							aria-label={ko(`Pending pin range ${geometry.startFrame}–${geometry.endFrame}`, `대기 중인 고정 범위 ${geometry.startFrame}–${geometry.endFrame}`, `待定固定范围 ${geometry.startFrame}–${geometry.endFrame}`)}
+								aria-label={ko(`Pending pin range ${geometry.startFrame}–${geometry.endFrame}`, `대기 중인 핀 범위 ${geometry.startFrame}–${geometry.endFrame}`, `待定固定范围 ${geometry.startFrame}–${geometry.endFrame}`)}
 						/>;
 					})()}
 					{name === IK_LANE && motion?.segments && <TakeSegmentClips motion={motion} frame={frame} frameCount={frameCount} displayFrameCount={displayFrameCount} clipPct={clipPct} tools={motionTools} />}
@@ -2138,7 +2138,7 @@ export default function Timeline({
 													key={f}
 													className={"tl-marker ik" + (f === frame ? " current" : "")}
 													style={{ "--tl-f": framePct(f, displayFrameCount) }}
-													title={ko(`Full-body IK key at frame ${f} — click to jump, right-click to remove`, `${f}프레임의 전신 IK 키 — 클릭해 이동, 오른쪽 클릭으로 삭제`, `第 ${f} 帧的全身 IK 键 — 点击跳转，右键删除`)}
+													title={ko(`Full-body IK key at frame ${f} — click to jump, right-click to remove`, `${f}프레임 전신 IK 키 — 클릭해 이동, 우클릭으로 삭제`, `第 ${f} 帧的全身 IK 关键帧 — 点击跳转，右键删除`)}
 													onPointerDown={(e) => beginIkKeyDrag(e, f)}
 													onPointerMove={moveIkKeyDrag}
 													onPointerUp={endIkKeyDrag}
@@ -2159,8 +2159,8 @@ export default function Timeline({
 													className={"tl-ik-run" + (frame >= run.start && frame <= run.end ? " current" : "")}
 													style={{ "--tl-f": framePct(run.start, displayFrameCount), "--tl-f2": framePct(run.end, displayFrameCount) }}
 													title={ko(`IK keys ${run.start}–${run.end} (${run.length}) — click to jump to that frame, right-click to remove that frame's key`,
-														`${run.start}–${run.end} 전신 IK 키 (${run.length}개) — 클릭해 그 프레임으로 이동, 오른쪽 클릭으로 그 프레임 키 삭제`,
-														`IK 键 ${run.start}–${run.end}（${run.length} 个）— 点击跳转到该帧，右键删除该帧的键`)}
+														`IK 키 ${run.start}–${run.end} (${run.length}) — 클릭해 그 프레임으로 이동, 우클릭으로 그 프레임의 키 삭제`,
+														`IK 关键帧 ${run.start}–${run.end}（${run.length}）— 点击跳转到该帧，右键删除该帧的关键帧`)}
 													onPointerDown={(e) => {
 														if (e.button !== 0) return;
 														e.stopPropagation();
@@ -2197,7 +2197,7 @@ export default function Timeline({
 												key={f}
 												className={"tl-marker wp" + (f === pendingWaypointFrame ? " pending" : "")}
 												style={{ "--tl-f": framePct(f, displayFrameCount) }}
-												title={ko(`Root waypoint at frame ${f} — click to select, right-click to remove; drag marker ${waypointFrames.indexOf(f) + 1} in Top-View to move`, `${f}프레임의 루트 웨이포인트 — 클릭해 선택, 오른쪽 클릭으로 삭제. 탑뷰에서 ${waypointFrames.indexOf(f) + 1}번 마커를 드래그해 이동`, `第 ${f} 帧的根路径点 — 点击选中，右键删除；在顶视图中拖动第 ${waypointFrames.indexOf(f) + 1} 个标记移动`)}
+												title={ko(`Root waypoint at frame ${f} — click to select, right-click to remove; drag marker ${waypointFrames.indexOf(f) + 1} in Top-View to move`, `${f}프레임 루트 웨이포인트 — 클릭해 선택, 우클릭으로 삭제 · 탑 뷰에서 ${waypointFrames.indexOf(f) + 1}번 마커를 끌어 이동`, `第 ${f} 帧的根路径点 — 点击选择，右键删除；在顶视图中拖动 ${waypointFrames.indexOf(f) + 1} 号标记以移动`)}
 												onPointerDown={(e) => {
 													// Select only on the primary button — a right click
 													// must reach contextmenu so it removes without scrubbing.
@@ -2218,7 +2218,7 @@ export default function Timeline({
 											key={`${shot.id}:${key.frame}`}
 											className="tl-marker cam" data-edge={key.frame <= shot.startFrame ? "start" : key.frame >= shot.endFrame ? "end" : undefined}
 											style={{ "--tl-f": framePct(key.frame, displayFrameCount) }}
-											title={ko(`Camera key at frame ${key.frame} — click to jump, drag to re-time, right-click to remove`, `${key.frame}프레임의 카메라 키 — 클릭해 이동, 드래그로 시간 변경, 오른쪽 클릭으로 삭제`, `第 ${key.frame} 帧的摄影机关键帧 — 点击跳转，拖动改变时间，右键删除`)}
+											title={ko(`Camera key at frame ${key.frame} — click to jump, drag to re-time, right-click to remove`, `${key.frame}프레임 카메라 키 — 클릭해 이동, 드래그로 타이밍 변경, 우클릭으로 삭제`, `第 ${key.frame} 帧的摄像机关键帧 — 点击跳转，拖动调整时间，右键删除`)}
 											onPointerDown={(e) => beginCameraKeyDrag(e, key, index)}
 											onPointerMove={moveCameraKeyDrag}
 											onPointerUp={endCameraKeyDrag}
@@ -2245,8 +2245,8 @@ export default function Timeline({
 					{waypointMode && (
 						<span className={"tl-wp-hint" + (waypointFrames.length < 2 ? " warn" : "")}>
 							{waypointFrames.length < 2
-								? ko("Click the set floor in the Shot view to add waypoints", "샷 뷰의 세트 바닥을 클릭해 웨이포인트를 추가하세요", "在镜头视图中点击布景地面添加路径点")
-								: ko(`${waypointFrames.length} root waypoints · click the set floor to add more`, `루트 웨이포인트 ${waypointFrames.length}개 · 세트 바닥을 클릭해 더 추가`, `${waypointFrames.length} 个根路径点 · 点击布景地面继续添加`)}
+								? ko("Click the set floor in the Shot view to add waypoints", "샷 뷰에서 세트 바닥을 클릭해 웨이포인트를 추가하세요", "在镜头视图中点击场景地面以添加路径点")
+								: ko(`${waypointFrames.length} root waypoints · click the set floor to add more`, `루트 웨이포인트 ${waypointFrames.length}개 · 세트 바닥을 클릭해 더 추가`, `${waypointFrames.length} 个根路径点 · 点击场景地面继续添加`)}
 						</span>
 					)}
 					<button

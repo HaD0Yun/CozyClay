@@ -108,7 +108,8 @@ for (const c of CASES) {
 	const built = tool.state.last.scene, world = { ...built, characters: built.characters.map(ch => ({ ...ch, scale: (ch.scale ?? 1) * lookBody(look) })) };
 	const { clip: again, aux } = buildClip(structuredClone({ ...c.spec, demo: "x" }), world);
 	assert.deepEqual(JSON.parse(serializeClip(again)).characters.map(x => x.pos), clip.characters.map(x => x.pos), `${c.name}: built again the same`);
-	const holds = (who, prop, f) => String(aux.holders[prop]?.[f] ?? "").split("+").some(h => h.replace(/:[LR]$/, "") === who);
+	// the forearms of who's hands that hold prop on frame f, or null: "<id>:<side>" one hand, "<id>" with aux.grips naming its hand, any other "<id>" both
+	const holding = (who, prop, f) => { const own = String(aux.holders[prop]?.[f] ?? "").split("+").filter(h => h.replace(/:[LR]$/, "") === who); if (!own.length) return null; const g = aux.grips[prop]?.[f]; return new Set(own.flatMap(h => (h === who ? (g?.c === who ? [g.hand] : [0, 1]) : [h.endsWith(":L") ? 0 : 1])).map(i => [J.LeftForeArm, J.RightForeArm][i])); };
 	const seen = tenth(clip.fps);
 	const hollow = new Set(c.scene.props.filter(p => p.hollow).map(p => p.id));
 	// every body with every prop, every moving prop with every other prop
@@ -117,13 +118,16 @@ for (const c of CASES) {
 		if (hollow.has(e.p.id) || (e.m && hollow.has(e.m.id))) continue;
 		const lim = 1000 * (e.ch ? 0.025 * (e.ch.scale ?? 1) : 0.025);
 		let worst = { d: -Infinity }, frames = 0, first = null, last = null, held = 0;
+		const deep = [];
 		for (let f = 0; f < F; f++) {
 			const b = propSolid(e.p, f);
-			if (e.ch && holds(e.ch.id, e.p.id, f)) { held++; continue; } // it handles the prop on this frame
-			const ds = e.ch ? bodySolids(e.ch, f, look).filter(o => !skipped(c, e.pair, f, o.joint) && !far(o, b)).map(o => 1000 * depth(o, b)) : skipped(c, e.pair, f, null) ? [] : [1000 * depth(propSolid(e.m, f), b)];
+			const arms = e.ch && holding(e.ch.id, e.p.id, f); // it handles the prop on this frame: its holding forearms are left out
+			if (arms) held++;
+			const ds = e.ch ? bodySolids(e.ch, f, look).filter(o => !arms?.has(o.joint) && !skipped(c, e.pair, f, o.joint) && !far(o, b)).map(o => 1000 * depth(o, b)) : skipped(c, e.pair, f, null) ? [] : [1000 * depth(propSolid(e.m, f), b)];
 			const d = Math.max(-Infinity, ...ds);
 			if (d > lim) { frames++; first ??= f; last = f; }
 			if (d > worst.d) worst = { d, f };
+			deep[f] = d;
 		}
 		handled += held > 0;
 		const flip = e.m && `${e.p.id}>${e.m.id}`, row = rows.find(x => x.key === `inside:${e.pair}` || x.key === `inside:${flip}`), end = first === 0 || last === F - 1;
@@ -142,7 +146,8 @@ for (const c of CASES) {
 		assert.ok(m, `${c.name}: line not read: ${line}`);
 		const [value, frame, limit, count, from, to] = m.slice(1).map(Number);
 		assert.ok(Math.abs(value - worst.d) <= 0.11, `${c.name}: ${e.pair} depth ${value} against ${worst.d.toFixed(2)} mm`);
-		assert.equal(frame, worst.f, `${c.name}: ${e.pair} worst frame ${frame} against ${worst.f}`);
+		// the frame told is the worst, or one as deep within the depth's tolerance (a body that holds still in a prop is as deep on every frame)
+		assert.ok(frame === worst.f || Math.abs(deep[frame] - worst.d) <= 0.11, `${c.name}: ${e.pair} worst frame ${frame} against ${worst.f}`);
 		assert.ok(Math.abs(limit - lim) <= 0.051, `${c.name}: ${e.pair} limit ${limit} against ${lim}`);
 		assert.deepEqual([count, from, to], [frames, first, last], `${c.name}: ${e.pair} frames`);
 		if (c.endsBy?.[e.pair] != null) assert.ok(to < c.endsBy[e.pair], `${c.name}: ${e.pair} still inside at f${to}`);

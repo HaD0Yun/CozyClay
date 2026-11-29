@@ -226,6 +226,11 @@ expect("receipts and structured failures have their own cards", panel.includes("
 const restoredStore = createAgentChatStore({ transport: {}, newId: (() => { let id = 0; return () => `restored-${++id}`; })() });
 restoredStore.restore([{ kind: "user", text: "hello" }, { kind: "failure", code: "upstream", message: "Provider unavailable." }], "restored-session");
 expect("restored turn errors become existing failure items", restoredStore.getState().items.some((item) => item.kind === "failure" && item.failure.code === "upstream" && item.failure.message === "Provider unavailable."));
+// #1425: a restored failure is history: no Retry, no Log in again, no error state, and it says it is an earlier one.
+const restoredFailure = restoredStore.getState().items.find((item) => item.kind === "failure")?.failure;
+expect("a restored failure offers no Retry and says it failed earlier", restoredFailure?.restored === true && restoredFailure.recovery.retryAllowed === false && /failed earlier/.test(restoredFailure.recovery.note), JSON.stringify(restoredFailure));
+expect("the failure card shows a restored failure's note and is not an alert", panel.includes("failure.recovery?.note || RECOVERY_COPY[failure.recovery?.action]") && panel.includes('role={failure.restored ? undefined : "alert"}'));
+expect("restored failures and failed tools do not put the panel in its error state", panel.includes('(item.kind === "tool" && item.status === "failed" && !item.restored) || (item.kind === "failure" && !item.failure?.restored)') && client.includes('status: item.ok === false ? "failed" : "done", restored: true'));
 const receiptIdsForRestore = [{ kind: "receipt", receiptId: "R1" }, { kind: "receipt", receiptId: "R1" }];
 const receiptStore = createAgentChatStore({ transport: {}, newId: (() => { let id = 0; return () => `receipt-test-${++id}`; })() });
 const restoredReceipts = receiptStore.restore(receiptIdsForRestore, "receipt-session");
@@ -382,7 +387,8 @@ expect("a secret pi asks for is a password field, and nothing typed is kept", lo
 expect("ChatGPT keeps CozyClay's own sign-in", login.includes('method.type === "chatgpt"') && panel.includes("onChatGPT={signIn}"));
 expect("a sign-in page and a device code are shown as pi sends them", login.includes('event.type === "auth_url"') && login.includes('event.type === "device_code"') && login.includes("Open the sign-in page"));
 expect("a connected provider can log out through pi", login.includes("logoutProvider(provider.id)") && loginClient.includes("/agent/logout/"));
-expect("a finished login re-reads the session AND the models", /const refreshProviderState = useCallback\(async \(\) => \{[\s\S]{0,120}await readAccount\(\);[\s\S]{0,200}transport\.models\(\)/.test(panel)
+// The models first (#1423): listing them can mark a ChatGPT sign-in expired, which the session read then shows.
+expect("a finished login re-reads the models AND the session", /const refreshProviderState = useCallback\(async \(\) => \{[\s\S]{0,120}transport\.models\(\)[\s\S]{0,200}await readAccount\(\);/.test(panel)
 	&& panel.includes("onChanged={refreshProviderState}") && /entry\.type === "done" && entry\.ok\) \{ await onChanged\?\.\(\)/.test(login));
 expect("the transport owns the three provider routes", client.includes("async providers()") && client.includes("async setProviderKey(id, key)") && client.includes("async removeProviderKey(id)"));
 expect("the key is sent once as a PUT body and never in a URL", client.includes('{ method: "PUT", body: JSON.stringify({ key }) }') && !/providers\/[^\n]*key=/.test(client));

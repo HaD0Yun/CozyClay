@@ -1,6 +1,6 @@
-// Pure playback sampling boundary. Renderers apply this value; they never
-// advance simulation state. That makes a frame an address, not a side effect.
-
+// Pure playback sampling boundary of the Studio.
+// Renderers apply the returned state and never advance it themselves:
+// a frame is an address, so sampling the same frame twice gives equal results.
 import { createCameraBlock } from "./camera-block.js";
 import { railCameraOwner, resolveRailSchedule, isRailUsable, RAIL_OWNER_KEYS, RAIL_OWNER_RAIL, RAIL_SCHEDULE_TOO_SHORT } from "./camera-rail-schedule.js";
 import { cameraMoveAt } from "./camera-move.js";
@@ -10,38 +10,42 @@ const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 const cleanZero = (value) => (Math.abs(value) < 1e-12 ? 0 : value);
 
 function copyPoint(point) {
-	return point ? { x: point.x, z: point.z } : null;
+	if (!point) return null;
+	return { x: point.x, z: point.z };
 }
 
+// One camera shape for every render and export consumer; integrator-only
+// fields of the input never leak into it.
 function sharedCamera(camera, scene) {
 	if (!camera?.pos) return null;
-	const requestedSensor = camera.sensorId ?? scene.sensorId ?? scene.filmback?.sensorId;
-	const sensorId = SENSOR_FORMATS[requestedSensor]?.id ?? DEFAULT_SENSOR_FORMAT;
-	const aspectRatio = scene.filmback?.aspectRatio;
+	const source = scene ?? {};
+	const requestedSensor = camera.sensorId ?? source.sensorId ?? source.filmback?.sensorId;
+	const format = SENSOR_FORMATS[requestedSensor] ?? SENSOR_FORMATS[DEFAULT_SENSOR_FORMAT];
+	const sensorId = format.id;
 	const fovDeg = Number.isFinite(camera.fovDeg)
 		? camera.fovDeg
-		: Number.isFinite(scene.fovDeg) ? scene.fovDeg : 45;
+		: Number.isFinite(source.fovDeg) ? source.fovDeg : 45;
 	const focalMm = Number.isFinite(camera.focalMm)
 		? camera.focalMm
-		: fovToFocalMm((fovDeg * Math.PI) / 180, sensorId, aspectRatio);
-	// Deliberately spell out the shared contract. Integrator-only fields such
-	// as rail arc position must not leak into render/export consumers.
-	return {
+		: fovToFocalMm(fovDeg * Math.PI / 180, sensorId, source.filmback?.aspectRatio);
+	const shared = {
 		pos: { x: camera.pos.x, y: camera.pos.y, z: camera.pos.z },
 		yaw: camera.yaw,
 		pitch: camera.pitch,
 		fovDeg,
 		focalMm,
 		sensorId,
-		...(camera.rollDeg ? { rollDeg: camera.rollDeg } : {}),
 	};
+	if (camera.rollDeg) shared.rollDeg = camera.rollDeg;
+	return shared;
 }
 
 function pointOnTrack(track, frame) {
 	if (!Array.isArray(track) || track.length === 0) return null;
-	const at = clamp(frame, 0, track.length - 1);
+	const last = track.length - 1;
+	const at = clamp(frame, 0, last);
 	const lo = Math.floor(at);
-	const hi = Math.min(lo + 1, track.length - 1);
+	const hi = Math.min(lo + 1, last);
 	const weight = at - lo;
 	if (!track[lo]) return null;
 	if (!weight) return copyPoint(track[lo]);
@@ -52,49 +56,54 @@ function pointOnTrack(track, frame) {
 	};
 }
 
+// The subject's ground point from the clip's root channel (x, y, z per frame),
+// placed at the clip's anchor and turned by its rotation.
 function rootAt(motion, frame) {
-	if (!motion || !motion.rootPos || !Number.isFinite(motion.frames) || motion.frames < 1) return null;
-	const sampled = clamp(frame, 0, motion.frames - 1);
-	const anchorFrame = clamp(Number.isFinite(motion.anchorFrame) ? motion.anchorFrame : 0, 0, motion.frames - 1);
-	const lo = Math.floor(sampled);
-	const hi = Math.min(lo + 1, motion.frames - 1);
-	const weight = sampled - lo;
-	const root = (index, axis) => motion.rootPos[index * 3 + axis];
-	const dx = root(lo, 0) + (root(hi, 0) - root(lo, 0)) * weight - root(anchorFrame, 0);
-	const dz = root(lo, 2) + (root(hi, 2) - root(lo, 2)) * weight - root(anchorFrame, 2);
-	const radians = ((Number.isFinite(motion.rotationDeg) ? motion.rotationDeg : 0) * Math.PI) / 180;
+	if (!motion?.rootPos || !Number.isFinite(motion.frames) || motion.frames < 1) return null;
+	const last = motion.frames - 1;
+	const root = motion.rootPos;
+	const rootChannel = (at, offset) => {
+		const lo = Math.floor(at);
+		const hi = Math.min(lo + 1, last);
+		return root[lo * 3 + offset] + (root[hi * 3 + offset] - root[lo * 3 + offset]) * (at - lo);
+	};
+	const at = clamp(frame, 0, last);
+	const anchorFrame = clamp(Number.isFinite(motion.anchorFrame) ? motion.anchorFrame : 0, 0, last);
+	const dx = rootChannel(at, 0) - rootChannel(anchorFrame, 0);
+	const dz = rootChannel(at, 2) - rootChannel(anchorFrame, 2);
+	const rad = (motion.rotationDeg ?? 0) * Math.PI / 180;
+	const cos = Math.cos(rad);
+	const sin = Math.sin(rad);
 	return {
-		x: (Number.isFinite(motion.anchorX) ? motion.anchorX : 0) + cleanZero(dx * Math.cos(radians) + dz * Math.sin(radians)),
-		z: (Number.isFinite(motion.anchorZ) ? motion.anchorZ : 0) + cleanZero(-dx * Math.sin(radians) + dz * Math.cos(radians)),
+		x: cleanZero(dx * cos + dz * sin) + (motion.anchorX ?? 0),
+		z: cleanZero(-dx * sin + dz * cos) + (motion.anchorZ ?? 0),
 	};
 }
 
 function cameraOnTrack(track, frame, scene) {
 	if (!Array.isArray(track) || track.length === 0) return null;
-	// Follow integration emits production frames. Playback addresses those
-	// exact samples; fractional key-preview frames remain the key model's job.
-	return sharedCamera(track[clamp(Math.round(frame), 0, track.length - 1)], scene);
+	const index = clamp(Math.round(frame), 0, track.length - 1);
+	return sharedCamera(track[index], scene);
 }
 
 /**
- * Return the complete playback-facing state for one absolute timeline frame.
- * `scene` is a sealed runtime envelope: { frameCount, subject, motion,
- * subjectTrack, cameraTrack, cameraAnchor, fovDeg, sensorId/filmback }.
- * Camera is always { pos, yaw, pitch, fovDeg, focalMm, sensorId }, plus
- * rollDeg when it is rolled about the lens axis.
- * Nothing in either input is
- * mutated and every returned nested value is independently owned.
+ * Full playback state for one absolute timeline frame.
+ * Reads `scene` and `shot` only; every returned object is freshly owned.
+ * @param {object} scene runtime scene envelope
+ * @param {object|null} shot optional shot whose camera is sampled
+ * @param {number} frame absolute timeline frame (fractions are kept)
+ * @returns {{ frame: number, motionFrame: number, subject: {x:number,z:number}|null, camera: object|null }}
  */
 export function sampleAt(scene, shot, frame) {
 	const source = scene && typeof scene === "object" ? scene : {};
+	const trackLength = source.subjectTrack?.length ?? source.cameraTrack?.length ?? 1;
 	const maxFrame = Number.isFinite(source.frameCount)
 		? Math.max(0, Math.round(source.frameCount) - 1)
-		: Math.max(0, (source.subjectTrack?.length ?? source.cameraTrack?.length ?? 1) - 1);
+		: Math.max(0, trackLength - 1);
 	const sampledFrame = clamp(Number.isFinite(frame) ? frame : 0, 0, maxFrame);
 	const subject = pointOnTrack(source.subjectTrack, sampledFrame)
 		?? rootAt(source.motion, sampledFrame)
 		?? copyPoint(source.subject);
-
 	let camera = null;
 	if (shot) {
 		// The document boundary owns validation and cloning of the dense take.
@@ -103,7 +112,8 @@ export function sampleAt(scene, shot, frame) {
 		const block = createCameraBlock(instruction);
 		const keyedCamera = () => sharedCamera(cameraMoveAt(
 			shot.cameraKeys,
-			source.cameraAnchorTrack ? pointOnTrack(source.cameraAnchorTrack, sampledFrame) ?? { x: 0, z: 0 } : source.cameraAnchor ?? source.subject ?? { x: 0, z: 0 },
+			// The subject where it stands at each key of the move, not frame by frame (#1392).
+			source.cameraAnchorTrack ? (at) => pointOnTrack(source.cameraAnchorTrack, at) ?? { x: 0, z: 0 } : source.cameraAnchor ?? source.subject ?? { x: 0, z: 0 },
 			sampledFrame,
 			source.filmback,
 		), source);
@@ -136,12 +146,12 @@ export function sampleAt(scene, shot, frame) {
 			camera = cameraOnTrack(source.cameraTrack, sampledFrame, source);
 		}
 	}
-
+	const motionFrames = source.motion?.frames;
+	const roundedFrame = Math.round(sampledFrame);
+	const motionFrame = motionFrames > 0 ? clamp(roundedFrame, 0, motionFrames - 1) : roundedFrame;
 	return {
 		frame: sampledFrame,
-		motionFrame: source.motion?.frames > 0
-			? clamp(Math.round(sampledFrame), 0, source.motion.frames - 1)
-			: Math.round(sampledFrame),
+		motionFrame,
 		subject,
 		camera,
 	};

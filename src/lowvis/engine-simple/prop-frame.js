@@ -14,3 +14,9 @@ export const offBox = (o, pt) => {
 	const d = l.map((v, a) => v - clamp(v, -o.size[a] / 2, o.size[a] / 2)), [wx, wz] = toWorld(o, d[0], d[2]);
 	return [wx, d[1], wz];
 };
+/** Where hand s (1: left, -1: right) of a character at body state B holds box p centred at c: on its left / right face
+ *  across world X as the body sees it, `toward` metres (times k, the body's size) toward the holder. */
+export const grab = (c, p, B, s, k, toward = 0.07) => {
+	const d = [B.p[0] - c[0], B.p[2] - c[2]], l = Math.hypot(d[0], d[1]) || 1, dx = d[0] / l, dz = d[1] / l, half = across(p) / 2 + PAD * k;
+	return [c[0] - dz * s * half + dx * toward * k, c[1], c[2] + dx * s * half + dz * toward * k];
+};

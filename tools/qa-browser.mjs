@@ -116,6 +116,10 @@ try {
 		await session.evaluate("(() => { const key = 'cozyclay.project-session.v1'; if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ name: 'QA', updatedAt: Date.now() })); })()");
 		// The same returning author folded the Agent pane; a suite opens it when it needs it (src/shell/agent-pane.js).
 		await session.evaluate("(() => { const key = 'cozyclay.shell.agent-pane.v1'; if (!localStorage.getItem(key)) localStorage.setItem(key, 'folded'); })()");
+		// ...and adds the characters it works with itself: no starter figure on the projects it creates (src/starter-figure.js),
+		// and no first-step card over the view (src/first-step.js).
+		await session.evaluate("(() => { const key = 'cozyclay.first-step.v1'; if (!localStorage.getItem(key)) localStorage.setItem(key, 'done'); })()");
+		await session.evaluate("(() => { const key = 'cozyclay.starter-figure.v1'; if (!localStorage.getItem(key)) localStorage.setItem(key, 'off'); })()");
 	}
 	await session.navigate(bootstrapUrl);
 

@@ -1,69 +1,99 @@
 #!/usr/bin/env node
-// World scale: "room" keeps every bound the studio has always had, "large"
-// widens position, scale, path, rail height, lens and dolly speed together.
-// The scale is read once at load, so each scale is checked in its own process.
+// Each world scale must reach the clamps that read it. The scale is fixed when
+// the modules load, so every scale is measured in its own child process: this
+// script runs itself again in probe mode, which prints one JSON measurement.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const probe = async () => {
+const PROBE_FLAG = "--probe";
+
+async function probe(scaleName) {
+	// The query must be in place before world-scale.js loads and reads it.
+	if (scaleName) globalThis.location = { search: `?world=${encodeURIComponent(scaleName)}` };
 	const { WORLD, WORLD_SCALE } = await import("../src/world-scale.js");
 	const { elementByPath } = await import("../src/studio-elements.js");
 	const { normalizeSceneObject } = await import("../src/scene-objects.js");
 	const { createObjectPath } = await import("../src/object-path.js");
 	const { createShotAuthoringDocument } = await import("../src/shot-authoring.js");
-	const { studioActionDeclaration } = await import("../src/studio-actions.js");
 	const { validateStudioSchema } = await import("../src/studio-agent-protocol.js");
-	const far = WORLD.position * 10;
-	const object = normalizeSceneObject({ id: "tower", renderer: "cube", x: far, y: far, z: -far, scaleX: far, scaleY: far, scaleZ: far });
-	const path = createObjectPath({ points: [{ x: -far, y: far, z: 0 }, { x: far, y: 0, z: 0 }] });
-	const shot = { id: "s", name: "S", startFrame: 0, endFrame: 47, cameraKeys: [], camera: { mode: "rail", followCam: { maxDollySpeed: far } } };
-	const [authored] = createShotAuthoringDocument({ shots: [shot] }).shots;
-	const rail = studioActionDeclaration("shot.setCameraRail").input;
-	const railAccepts = (height) => { try { validateStudioSchema(rail, { shotId: "s", points: [{ x: 0, z: 0 }, { x: 1, z: 0 }], height, aimHeight: height }); return true; } catch { return false; } };
-	return {
-		scale: WORLD_SCALE, world: WORLD,
-		character: elementByPath("character.position").max, objectMax: elementByPath("object.position").max, scaleMax: elementByPath("object.scale").max.x,
-		object: { x: object.x, y: object.y, z: object.z, scaleX: object.scaleX },
-		path: path.points.map(({ x, y }) => ({ x, y })),
-		dolly: authored.camera.followCam.maxDollySpeed,
-		railAt: [WORLD.railHeight, WORLD.railHeight + 1].map(railAccepts),
-	};
-};
+	const { studioActionDeclaration } = await import("../src/studio-actions.js");
 
-if (process.argv[2] === "--probe") {
-	const query = process.argv[3];
-	if (query) globalThis.location = { search: `?world=${query}` };
-	console.log(JSON.stringify(await probe()));
+	const far = WORLD.position * 10;
+	const tower = normalizeSceneObject({ id: "tower", renderer: "cube", x: far, y: far, z: -far, scaleX: far, scaleY: far, scaleZ: far });
+	const path = createObjectPath({ points: [{ x: -far, y: far, z: 0 }, { x: far, y: 0, z: 0 }] });
+	const document = createShotAuthoringDocument({
+		frameCount: 48,
+		shots: [{ id: "s", startFrame: 0, endFrame: 47, cameraKeys: [], camera: { mode: "rail", followCam: { maxDollySpeed: far } } }],
+	});
+	const railSchema = studioActionDeclaration("shot.setCameraRail").input;
+	const railAccepts = (height) => {
+		try {
+			validateStudioSchema(railSchema, { shotId: "s", points: [{ x: 0, z: 0 }, { x: 1, z: 0 }], height, aimHeight: height });
+			return true;
+		} catch {
+			return false;
+		}
+	};
+	return {
+		scale: WORLD_SCALE,
+		world: WORLD,
+		characterMax: elementByPath("character.position").max,
+		objectMax: elementByPath("object.position").max,
+		objectScaleMax: elementByPath("object.scale").max.x,
+		tower: { x: tower.x, y: tower.y, z: tower.z, scaleX: tower.scaleX },
+		path: path.points.map(({ x, y }) => ({ x, y })),
+		dollySpeed: document.shots[0].camera.followCam.maxDollySpeed,
+		railAtTop: railAccepts(WORLD.railHeight),
+		railAboveTop: railAccepts(WORLD.railHeight + 1),
+	};
+}
+
+function measure(scaleName) {
+	const args = [fileURLToPath(import.meta.url), PROBE_FLAG];
+	if (scaleName) args.push(scaleName);
+	return JSON.parse(execFileSync(process.execPath, args, { encoding: "utf8" }));
+}
+
+const flagAt = process.argv.indexOf(PROBE_FLAG);
+if (flagAt !== -1) {
+	process.stdout.write(JSON.stringify(await probe(process.argv[flagAt + 1])));
 	process.exit(0);
 }
 
-const run = (...args) => JSON.parse(execFileSync(process.execPath, [fileURLToPath(import.meta.url), "--probe", ...args], { encoding: "utf8" }));
-
-// The room is the studio as it was: every number below predates the setting.
-const room = run();
-assert.equal(room.scale, "room", "no stored choice and no query is the room");
-assert.deepEqual(room.world, { position: 240, scale: 100, pathHeight: 60, railHeight: 30, cameraFar: 100, horizon: { near: 55, far: 95 }, dollySpeed: 40 });
-assert.deepEqual(room.character, { x: 240, y: 240, z: 240 });
+const room = measure();
+assert.equal(room.scale, "room");
+assert.deepEqual(room.world, {
+	position: 240,
+	scale: 100,
+	pathHeight: 60,
+	railHeight: 240,
+	cameraFar: 100,
+	horizon: { near: 55, far: 95 },
+	dollySpeed: 40,
+});
+assert.deepEqual(room.characterMax, { x: 240, y: 240, z: 240 });
 assert.deepEqual(room.objectMax, { x: 240, y: 240, z: 240 });
-assert.equal(room.scaleMax, 100);
-assert.deepEqual(room.object, { x: 240, y: 240, z: -240, scaleX: 100 }, "an object past the room is clamped back into it");
-assert.deepEqual(room.path, [{ x: -240, y: 60 }, { x: 240, y: 0 }], "a travel path stays on the 240 m floor, 60 m up at most");
-assert.equal(room.dolly, 40, "the rail dolly tops out at 40 m/s");
-assert.deepEqual(room.railAt, [true, false], "a rail rides 30 m high at most");
-console.log("PASS the room scale keeps every bound the studio had");
+assert.equal(room.objectScaleMax, 100);
+assert.deepEqual(room.tower, { x: 240, y: 240, z: -240, scaleX: 100 });
+assert.deepEqual(room.path, [{ x: -240, y: 60 }, { x: 240, y: 0 }]);
+assert.equal(room.dollySpeed, 40);
+assert.equal(room.railAtTop, true);
+assert.equal(room.railAboveTop, false);
+assert.equal(room.world.railHeight, room.world.position, "a rail reaches as high as anything the room can hold (#1391)");
+console.log("PASS the room scale reaches every clamp that reads it");
 
-// Large widens every bound at once, so one scene can hold an exterior at full size.
-const large = run("large");
+const large = measure("large");
 assert.equal(large.scale, "large");
-assert.deepEqual(large.object, { x: 3000, y: 3000, z: -3000, scaleX: 3000 });
+assert.deepEqual(large.tower, { x: 3000, y: 3000, z: -3000, scaleX: 3000 });
 assert.deepEqual(large.path, [{ x: -3000, y: 3000 }, { x: 3000, y: 0 }]);
-assert.equal(large.dolly, 1000);
-assert.deepEqual(large.railAt, [true, false], "a rail rides 600 m high at most");
-assert.equal(large.world.railHeight, 600);
-assert.ok(large.world.horizon.far < large.world.cameraFar, "the export horizon stays inside the far plane");
-console.log("PASS the large scale widens position, scale, path, rail, lens and dolly bounds together");
+assert.equal(large.dollySpeed, 1000);
+assert.equal(large.railAtTop, true);
+assert.equal(large.railAboveTop, false);
+assert.equal(large.world.railHeight, large.world.position, "a rail reaches as high as anything the large scale can hold");
+assert.ok(large.world.horizon.far < large.world.cameraFar, "the horizon fog closes before the far plane");
+console.log("PASS the large scale opens a full-size exterior to the same clamps");
 
-// Anything else in the query is ignored rather than trusted.
-assert.equal(run("planet").scale, "room");
-console.log("PASS an unknown world scale falls back to the room");
+const unknown = measure("planet");
+assert.equal(unknown.scale, "room");
+console.log("PASS an unknown scale name falls back to the room");

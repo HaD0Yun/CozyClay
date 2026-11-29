@@ -1,19 +1,22 @@
 #!/usr/bin/env node
 /**
- * Write tiny ASCII FBX ≥ 7.0 cubes for the mesh-import tests.
+ * Write tiny ASCII FBX (7.4) cubes for the mesh-import tests.
  *
- * Same standing box as write-cube-obj.mjs: sits on y = 0, centred on XZ.
- * The file must survive `FBXLoader.parse` — a header that merely looks like
- * FBX is not enough. No skeleton, no animation, no maps.
+ * Same standing box as write-cube-obj.mjs and write-cube-glb.mjs: sits on
+ * y = 0, centred on XZ. One mesh geometry under one model, Y up, unit scale
+ * 1 — no skeleton, no animation, no materials. Importing this module only
+ * exports cubeFbx; the fixture files are written when it is run directly.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-function cubeFbx(height) {
-	const h = Number(height);
+const GEOMETRY_ID = 1000001;
+const MODEL_ID = 1000002;
+
+function cubeCorners(h) {
 	const half = h / 2;
-	const vertices = [
+	return [
 		[-half, 0, -half],
 		[half, 0, -half],
 		[half, 0, half],
@@ -23,101 +26,121 @@ function cubeFbx(height) {
 		[half, h, half],
 		[-half, h, half],
 	];
-	const vertexFlat = vertices.flat().join(",");
-	// Last index of each quad is bitwise-not (three.js: vertexIndex ^ -1).
-	const faces = [
-		[0, 3, 2, 1],
-		[4, 5, 6, 7],
-		[0, 1, 5, 4],
-		[1, 2, 6, 5],
-		[2, 3, 7, 6],
-		[3, 0, 4, 7],
-	];
-	const indexFlat = faces.flatMap((face) => {
-		const [a, b, c, d] = face;
-		return [a, b, c, -(d + 1)];
-	}).join(",");
-	return `; FBX 7.4.0 project file
-FBXHeaderExtension:  {
-	FBXHeaderVersion: 1003
-	FBXVersion: 7400
-	Creator: "CozyClay test cube"
-}
-GlobalSettings:  {
-	Version: 1000
-	Properties70:  {
-		P: "UpAxis", "int", "Integer", "",1
-		P: "UpAxisSign", "int", "Integer", "",1
-		P: "FrontAxis", "int", "Integer", "",2
-		P: "FrontAxisSign", "int", "Integer", "",1
-		P: "CoordAxis", "int", "Integer", "",0
-		P: "CoordAxisSign", "int", "Integer", "",1
-		P: "UnitScaleFactor", "double", "Number", "",1
-		P: "OriginalUnitScaleFactor", "double", "Number", "",1
-	}
-}
-Documents:  {
-	Count: 1
-	Document: 1, "", "Scene" {
-		Properties70:  {
-			P: "SourceObject", "object", "", ""
-		}
-		RootNode: 0
-	}
-}
-References:  {
-}
-Definitions:  {
-	Version: 100
-	Count: 3
-	ObjectType: "GlobalSettings" {
-		Count: 1
-	}
-	ObjectType: "Model" {
-		Count: 1
-	}
-	ObjectType: "Geometry" {
-		Count: 1
-	}
-}
-Objects:  {
-	Geometry: 1000001, "Geometry::Cube", "Mesh" {
-		Vertices: *24 {
-			a: ${vertexFlat}
-		}
-		PolygonVertexIndex: *24 {
-			a: ${indexFlat}
-		}
-		GeometryVersion: 124
-		Layer: 0 {
-			Version: 100
-		}
-	}
-	Model: 1000002, "Model::Cube", "Mesh" {
-		Version: 232
-		Properties70:  {
-			P: "RotationActive", "bool", "", "",1
-			P: "InheritType", "enum", "", "",1
-			P: "DefaultAttributeIndex", "int", "Integer", "",0
-			P: "Lcl Translation", "Lcl Translation", "", "A",0,0,0
-			P: "Lcl Rotation", "Lcl Rotation", "", "A",0,0,0
-			P: "Lcl Scaling", "Lcl Scaling", "", "A",1,1,1
-		}
-		Shading: T
-		Culling: "CullingOff"
-	}
-}
-Connections:  {
-	C: "OO",1000001,1000002
-	C: "OO",1000002,0
-}
-`;
 }
 
-export { cubeFbx };
+// Six quads (0-based), wound outward: bottom, top, then the four sides.
+const QUADS = [
+	[0, 1, 2, 3],
+	[4, 7, 6, 5],
+	[0, 4, 5, 1],
+	[1, 5, 6, 2],
+	[2, 6, 7, 3],
+	[3, 7, 4, 0],
+];
+
+// FBX marks the last index of each polygon as -(index + 1).
+function polygonIndices() {
+	const out = [];
+	for (const quad of QUADS) {
+		quad.forEach((index, i) => out.push(i === quad.length - 1 ? -(index + 1) : index));
+	}
+	return out;
+}
+
+function intProperty(name, value) {
+	return `\t\tP: "${name}", "int", "Integer", "",${value}`;
+}
+
+export function cubeFbx(height) {
+	const h = Number(height);
+	const vertices = cubeCorners(h).flat();
+	const indices = polygonIndices();
+	const lines = [
+		"; FBX 7.4.0 project file",
+		// The loader probes fixed character offsets of the first ~200 bytes to
+		// tell ASCII from binary, so this head stays the same for every height.
+		"; CozyClay test cube",
+		"; ----------------------------------------------------",
+		"",
+		"FBXHeaderExtension:  {",
+		"\tFBXHeaderVersion: 1003",
+		"\tFBXVersion: 7400",
+		'\tCreator: "CozyClay test fixture"',
+		"}",
+		"",
+		"GlobalSettings:  {",
+		"\tVersion: 1000",
+		"\tProperties70:  {",
+		intProperty("UpAxis", 1),
+		intProperty("UpAxisSign", 1),
+		intProperty("FrontAxis", 2),
+		intProperty("FrontAxisSign", 1),
+		intProperty("CoordAxis", 0),
+		intProperty("CoordAxisSign", 1),
+		'\t\tP: "UnitScaleFactor", "double", "Number", "",1',
+		'\t\tP: "OriginalUnitScaleFactor", "double", "Number", "",1',
+		"\t}",
+		"}",
+		"",
+		"Documents:  {",
+		"\tCount: 1",
+		'\tDocument: 1000000, "Scene", "Scene" {',
+		"\t\tRootNode: 0",
+		"\t}",
+		"}",
+		"",
+		"References:  {",
+		"}",
+		"",
+		"Definitions:  {",
+		"\tVersion: 100",
+		"\tCount: 3",
+		'\tObjectType: "GlobalSettings" {',
+		"\t\tCount: 1",
+		"\t}",
+		'\tObjectType: "Model" {',
+		"\t\tCount: 1",
+		"\t}",
+		'\tObjectType: "Geometry" {',
+		"\t\tCount: 1",
+		"\t}",
+		"}",
+		"",
+		"Objects:  {",
+		`\tGeometry: ${GEOMETRY_ID}, "Geometry::Cube", "Mesh" {`,
+		`\t\tVertices: *${vertices.length} {`,
+		`\t\t\ta: ${vertices.join(",")}`,
+		"\t\t}",
+		`\t\tPolygonVertexIndex: *${indices.length} {`,
+		`\t\t\ta: ${indices.join(",")}`,
+		"\t\t}",
+		"\t\tGeometryVersion: 124",
+		"\t}",
+		`\tModel: ${MODEL_ID}, "Model::Cube", "Mesh" {`,
+		"\t\tVersion: 232",
+		"\t\tProperties70:  {",
+		'\t\t\tP: "Lcl Translation", "Lcl Translation", "", "A",0,0,0',
+		'\t\t\tP: "Lcl Rotation", "Lcl Rotation", "", "A",0,0,0',
+		'\t\t\tP: "Lcl Scaling", "Lcl Scaling", "", "A",1,1,1',
+		"\t\t}",
+		"\t\tShading: T",
+		'\t\tCulling: "CullingOff"',
+		"\t}",
+		"}",
+		"",
+		"Connections:  {",
+		"\t;Model::Cube, Model::RootNode",
+		`\tC: "OO",${MODEL_ID},0`,
+		"\t;Geometry::Cube, Model::Cube",
+		`\tC: "OO",${GEOMETRY_ID},${MODEL_ID}`,
+		"}",
+	];
+	return `${lines.join("\n")}\n`;
+}
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-	const here = dirname(fileURLToPath(import.meta.url));
 	mkdirSync(here, { recursive: true });
 	const cubes = [
 		["unit-cube.fbx", 1],

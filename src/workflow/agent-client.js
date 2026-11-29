@@ -200,7 +200,7 @@ export const PANEL_PRESENTATIONS = Object.freeze({
 		history: true,
 		persistWidth: false,
 		emptyTitle: ko("Direct the scene", "\uC7A5\uBA74\uC744 \uC5F0\uCD9C\uD558\uC138\uC694"),
-		emptyHint: (sceneName) => ko(`Ask for blocking, a camera move, or a motion take in \u201C${sceneName}\u201D.`, `\u201C${sceneName}\u201D\uC5D0\uC11C \uBE14\uB85C\uD0B9, \uCE74\uBA54\uB77C \uC6C0\uC9C1\uC784, \uBAA8\uC158 \uD14C\uC774\uD06C\uB97C \uC694\uCCAD\uD558\uC138\uC694.`, `在“${sceneName}”中请求摆位、摄影机运动或动作片段。`),
+		emptyHint: (sceneName) => ko(`Ask for blocking, a camera move, or a motion take in “${sceneName}”.`, `“${sceneName}”에서 블로킹, 카메라 무빙, 모션 테이크를 요청하세요.`, `在“${sceneName}”中请求走位、镜头运动或动作片段。`),
 		composerPlaceholder: ko("Ask the agent to block, frame or animate\u2026", "\uBE14\uB85C\uD0B9\u00B7\uAD6C\uB3C4\u00B7\uBAA8\uC158\uC744 \uC694\uCCAD\uD558\uC138\uC694\u2026"),
 	}),
 });
@@ -1358,13 +1358,15 @@ export function createAgentChatStore({
 				const attachments = Array.isArray(item.attachments) ? item.attachments.filter((entry) => typeof entry?.dataUrl === "string") : [];
 				return [{ kind: item.kind, id: newId(), text: item.kind === "user" ? withoutConfirmNote(item.text) : String(item.text ?? ""), ...(attachments.length ? { attachments } : {}), ...(item.kind === "user" && typeof item.turnId === "string" ? { turnId: item.turnId } : {}) }];
 			}
-			if (item?.kind === "tool") return [{ kind: "tool", id: newId(), callId: newId(), name: item.name || "tool", label: item.label, ok: item.ok, elapsedMs: item.elapsedMs, status: item.ok === false ? "failed" : "done" }];
+			if (item?.kind === "tool") return [{ kind: "tool", id: newId(), callId: newId(), name: item.name || "tool", label: item.label, ok: item.ok, elapsedMs: item.elapsedMs, status: item.ok === false ? "failed" : "done", restored: true }];
 			if (item?.kind === "receipt") {
 				if (item.receiptId && restoredReceiptIds.has(item.receiptId)) return [];
 				if (item.receiptId) { restoredReceiptIds.add(item.receiptId); seenReceipts.add(item.receiptId); }
 				return [{ kind: "receipt", id: `receipt:${item.receiptId || newId()}`, receiptId: item.receiptId, summary: item.summary || "Receipt", receipt: { status: "applied", warnings: [], verification: { status: "verified" } } }];
 			}
-			if (item?.kind === "failure") return [{ kind: "failure", id: newId(), failure: { code: item.code || "unknown", message: String(item.message || "The turn failed."), recovery: { action: "retry", retryAllowed: true } } }];
+			// A failure from before is history (#1425): no Retry or Log in again on a turn that is long over (the sign-in or
+			// server it hit may be fine now), it does not put the panel in its error state, and it says it is an earlier one.
+			if (item?.kind === "failure") return [{ kind: "failure", id: newId(), failure: { code: item.code || "unknown", message: String(item.message || "The turn failed."), restored: true, recovery: { action: "earlier", retryAllowed: false, note: ko("This turn failed earlier. Send a new message to continue.", "이 턴은 이전에 실패했어요. 새 메시지를 보내면 이어서 할 수 있어요.", "此轮之前失败了。发送新消息即可继续。") } } }];
 			return item?.kind === "plan" ? [{ kind: "plan", id: newId(), steps: item.steps }] : [];
 		}));
 		const lastPrompt = [...restored].reverse().find((item) => item.kind === "user")?.text || "";

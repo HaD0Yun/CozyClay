@@ -210,10 +210,10 @@ const RECOVERY_COPY = {
 };
 
 function FailureCard({ failure, onRetry, onFixKey }) {
-	return <div className="agent-card agent-failure-card" data-failure-code={failure.code} role="alert">
+	return <div className="agent-card agent-failure-card" data-failure-code={failure.code} data-failure-restored={failure.restored ? "true" : undefined} role={failure.restored ? undefined : "alert"}>
 		<div className="agent-failure-head"><FiAlertTriangle size={12} aria-hidden="true" /><span className="agent-failure-code">{failure.code}</span></div>
 		<p className="agent-failure-message">{(failure.message !== failure.code && failure.message) || "The command did not complete."}</p>
-		<p className="agent-failure-recovery">{FAILURE_HINT[failure.code] ? `${FAILURE_HINT[failure.code]} ` : ""}{RECOVERY_COPY[failure.recovery?.action] || RECOVERY_COPY.none}{failure.preserved?.authoredState === "unchanged" ? ko(" Nothing in the scene changed.", " 장면은 바뀌지 않았어요.", " 场景未改变。") : failure.preserved?.authoredState === "unknown" ? ko(" Whether the scene changed is unknown.", " 장면이 바뀌었는지는 알 수 없어요.", " 无法确定场景是否已改变。") : ""}</p>
+		<p className="agent-failure-recovery">{FAILURE_HINT[failure.code] ? `${FAILURE_HINT[failure.code]} ` : ""}{failure.recovery?.note || RECOVERY_COPY[failure.recovery?.action] || RECOVERY_COPY.none}{failure.preserved?.authoredState === "unchanged" ? ko(" Nothing in the scene changed.", " 장면은 바뀌지 않았어요.", " 场景未改变。") : failure.preserved?.authoredState === "unknown" ? ko(" Whether the scene changed is unknown.", " 장면이 바뀌었는지는 알 수 없어요.", " 无法确定场景是否已改变。") : ""}</p>
 		{failure.recovery?.retryAllowed && <div className="agent-error-actions">{failure.recovery.action === "fix_key" && onFixKey && <button type="button" className="agent-ghost-button agent-error-keys" onClick={onFixKey}>Log in again</button>}<button type="button" className="agent-ghost-button agent-error-retry" data-fid="agent_retry" onClick={onRetry}>Retry</button></div>}
 	</div>;
 }
@@ -429,17 +429,20 @@ export default function AgentPanel({
 	// lets an author who just signed in (or just saved their first key) type
 	// into a composer without reloading the page, and what takes it away again
 	// when the last way in goes. No timer is involved.
+	// The list before the account, as at open (#1423): listing can mark a ChatGPT sign-in expired.
 	const refreshProviderState = useCallback(async () => {
-		await readAccount();
 		try {
 			applyModelList(await transport.models());
 		} catch { /* the composer keeps the list it was last advertised */ }
+		await readAccount();
 	}, [applyModelList, readAccount, transport]);
 
 	useEffect(() => {
 		let cancelled = false;
 		(async () => {
-			const [status, advertised] = await Promise.allSettled([transport.status(), transport.models()]);
+			// The model list first: listing it is what finds a ChatGPT sign-in that can no longer be refreshed (#1423), and the
+			// status read after it then says signed out with "expired" instead of a ready panel with a shut composer.
+			const [advertised] = await Promise.allSettled([transport.models()]), [status] = await Promise.allSettled([transport.status()]);
 			if (cancelled) return;
 			setProbing(false);
 			// No agent server behind the page: the panel says so instead of offering sign-ins that cannot work.
@@ -765,7 +768,7 @@ export default function AgentPanel({
 	const panelState = rateLimit ? "rate-limited"
 		: authState !== "ready" ? authState
 		: streaming ? "streaming"
-		: items.some((item) => (item.kind === "tool" && item.status === "failed") || item.kind === "failure") ? "error"
+		: items.some((item) => (item.kind === "tool" && item.status === "failed" && !item.restored) || (item.kind === "failure" && !item.failure?.restored)) ? "error"
 		: "ready";
 	const statusTone = { "signed-out": "", "signing-in": "busy", "no-entitlement": "warn", ready: "ok", streaming: "busy", "rate-limited": "warn", error: "alert" }[panelState] || "";
 	const resetLabel = formatResetIn(rateLimit?.resetAt || quota?.resetAt);
@@ -775,7 +778,7 @@ export default function AgentPanel({
 	// A model whose provider holds no credential is not something this session
 	// can send to: the composer stays shut instead of submitting a turn the
 	// provider would refuse.
-	const composerDisabled = panelState === "rate-limited" || !model || !modelIsSelectable(modelProviders, model);
+	const composerDisabled = panelState === "rate-limited" || !model || !modelIsSelectable(modelProviders, model); const sendReason = panelState === "rate-limited" ? ko("The agent is paused: rate limited", "에이전트가 잠시 멈췄어요: 사용량 제한", "智能体已暂停：达到速率限制") : !model ? ko("Waiting for the model list", "모델 목록을 기다리는 중이에요", "正在等待模型列表") : !modelIsSelectable(modelProviders, model) ? ko("Pick a model you are signed in to", "로그인한 모델을 고르세요", "请选择已登录的模型") : ko("Type a message first", "먼저 메시지를 입력하세요", "请先输入消息"); // #1431: said beside a disabled Send
 	const editableId = surface === "studio" && typeof transport.rewind === "function" ? editableMessageId(items) : null;
 	useEffect(() => {
 		if (hidden) focusPendingRef.current = shownAtStartRef.current = false;
@@ -977,7 +980,7 @@ export default function AgentPanel({
 						</select>
 					)}
 					{TASK_MODE_ENABLED && surface === "studio" && (
-						<button type="button" className={`agent-supervisor-toggle agent-tasks-toggle${taskMode ? " is-on" : ""}`} role="switch" aria-checked={taskMode} aria-label={ko("Task mode", "작업 모드")} title={ko(taskMode ? "Task mode is on: the agent answers at once and runs your requests as parallel tasks" : "Task mode is off: one request at a time", taskMode ? "작업 모드 켜짐: 에이전트가 바로 답하고 요청을 병렬 작업으로 돌려요" : "작업 모드 꺼짐: 한 번에 요청 하나", taskMode ? "任务模式已开启：智能体会立即回答，并将请求作为并行任务运行" : "任务模式已关闭：一次只处理一个请求")} onClick={toggleTaskMode} disabled={streaming}>
+						<button type="button" className={"agent-supervisor-toggle agent-tasks-toggle" + (taskMode ? " is-on" : "")} role="switch" aria-checked={taskMode} aria-label={ko("Task mode", "작업 모드")} title={taskMode ? ko("Task mode on: the agent answers at once and runs your requests as parallel tasks", "작업 모드 켜짐: 에이전트가 바로 답하고 요청을 병렬 작업으로 실행해요", "任务模式已开启：智能体立即回复，并将你的请求作为并行任务运行") : ko("Task mode off: one request runs at a time", "작업 모드 꺼짐: 요청을 한 번에 하나씩 실행해요", "任务模式已关闭：一次只运行一个请求")} onClick={toggleTaskMode} disabled={streaming}>
 							{ko("Tasks", "작업")} {taskMode ? "ON" : "OFF"}
 						</button>
 					)}
@@ -987,9 +990,9 @@ export default function AgentPanel({
 					{streaming
 						? <span className="agent-run-actions">
 							<button type="button" data-fid="agent_stop" className="agent-send stop agent-stop" onClick={stopTurn}>Stop</button>
-							<button type="button" data-fid="agent_send" className="agent-send agent-queue-add" aria-label={ko("Queue", "대기열에 넣기", "加入队列")} title={ko("Queue: sent when this turn ends (Enter)", "대기열에 넣기: 이 턴이 끝나면 보내요 (Enter)", "加入队列：本轮结束后发送 (Enter)")} disabled={composerDisabled || !draft.trim()} onClick={queueDraft}><FiArrowUp size={14} aria-hidden="true" /></button>
+							<button type="button" data-fid="agent_send" className="agent-send agent-queue-add" aria-label={ko("Queue", "대기열에 넣기", "加入队列")} title={ko("Queue: sent when this turn ends (Enter)", "대기열에 넣기: 이 턴이 끝나면 보내요 (Enter)", "加入队列：本轮结束后发送 (Enter)")} disabled={composerDisabled || !draft.trim()} onClick={queueDraft} data-disabled-reason={composerDisabled || !draft.trim() ? sendReason : undefined}><FiArrowUp size={14} aria-hidden="true" /></button>
 						</span>
-						: <button type="button" data-fid="agent_send" className="agent-send" aria-label="Send" title="Send (Enter)" disabled={composerDisabled || !draft.trim()} onClick={() => runTurn(draft)}><FiArrowUp size={14} aria-hidden="true" /></button>}
+						: <button type="button" data-fid="agent_send" className="agent-send" aria-label="Send" title="Send (Enter)" disabled={composerDisabled || !draft.trim()} onClick={() => runTurn(draft)} data-disabled-reason={composerDisabled || !draft.trim() ? sendReason : undefined}><FiArrowUp size={14} aria-hidden="true" /></button>}
 				</div>
 				<ModelRolesLine model={model} roles={selectedModelRoles(modelRoles, model)} /><PickedModelCheck model={model} />
 			</div>

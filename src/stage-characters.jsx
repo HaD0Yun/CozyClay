@@ -1,8 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { useFBX } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { SkeletonUtils } from "three/examples/jsm/Addons.js";
 import { ProxyFigure } from "./proxy-figure.jsx";
 import { CharacterLoadBoundary } from "./character-load-boundary.js";
 import { ImportedCharacter } from "./imported-character.jsx";
@@ -11,6 +9,7 @@ import { isProxyFigure } from "./scenes.js";
 import { applyPartColours } from "./part-colours.js";
 import { applyHipsOffset, applyPose, primeBindPose } from "./poses.js";
 import { REST_BONES } from "./stage-startup-defaults.js";
+import { buildRigModel } from "./rig-model.js";
 import { playbackFrame, usePlaybackSnapshot } from "./motion/playback-frame-store.js";
 import { placementAt } from "./root-path.js";
 import { shotAtFrame } from "./cuts.js";
@@ -21,9 +20,9 @@ export const Character = memo(function Character({ character, ...props }) {
 	// an imported character (character-import.js) plays on its own file's bones
 	if (isImportedCharacter(character)) return <ImportedCharacter {...props} character={character} />;
 	if (isProxyFigure(props)) return <ProxyFigure {...props} />;
-	// a model file that fails to load falls back to the proxy figure instead of crashing the stage
+	// a model the Studio cannot make (a scene from another build) falls back to the proxy figure instead of crashing the stage
 	return (
-		<CharacterLoadBoundary key={props.url} url={props.url} fallback={<ProxyFigure {...props} />} onLoadFailure={() => useFBX.clear(props.url)}>
+		<CharacterLoadBoundary key={props.model} url={props.model} fallback={<ProxyFigure {...props} />}>
 			<RiggedCharacter {...props} />
 		</CharacterLoadBoundary>
 	);
@@ -52,11 +51,10 @@ export const PlaybackCharacter = memo(function PlaybackCharacter({
 	);
 });
 
-const RiggedCharacter = memo(function RiggedCharacter({ url, position, rot, tint, pose, scale = 1, onRig, pickId, partColoursEnabled = false, partColoursMode = "shaded" }) {
-	const fbx = useFBX(url);
+const RiggedCharacter = memo(function RiggedCharacter({ model: modelId, position, rot, tint, pose, scale = 1, onRig, pickId, partColoursEnabled = false, partColoursMode = "shaded" }) {
 	const model = useMemo(() => {
-		const clone = SkeletonUtils.clone(fbx);
-		// Mixamo exports centimetres; `scale` is the FILMED person's stature.
+		const clone = buildRigModel(modelId);
+		// The rig model is in centimetres; `scale` is the FILMED person's stature.
 		// THE INVARIANT: extraction divided this take's root travel by that
 		// stature, so the clip and the scale must travel together — apply one
 		// without the other and every stride overshoots by the same factor and
@@ -87,12 +85,12 @@ const RiggedCharacter = memo(function RiggedCharacter({ url, position, rot, tint
 		// below runs immediately after and would otherwise be baked into "rest".
 		primeBindPose(clone);
 		return clone;
-	}, [fbx, partColoursEnabled, partColoursMode]);
+	}, [modelId, partColoursEnabled, partColoursMode]);
 
 	// The tint recolours the clay in place, before the next frame. It must not rebuild the clone: a colour
 	// picker streams a value every drag frame, and a new clone re-binds the rig (playback, IK, contact radii).
-	// The joint shells (Alpha_Joints / Beta_Joints — elbows, knees, the exoskeleton bands) take a darkened
-	// shade of the body tint so the segments read as separate pieces. The shipped clay is intentionally pale,
+	// The dark parts (Figure_Joints: soles, eyes) take a darkened
+	// shade of the body tint so they read as separate pieces. The shipped clay is intentionally pale,
 	// but the stage deck is pale too: a small value drop keeps the authored hue and restores silhouette
 	// contrast in the editor. Part colours paint the vertices themselves and keep their white material.
 	const invalidate = useThree((state) => state.invalidate);

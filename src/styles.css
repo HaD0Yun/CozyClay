@@ -1232,6 +1232,7 @@ select {
 	flex-wrap: wrap;
 	gap: 6px;
 }
+
 .studio-filters .btn {
 	flex: 1 1 calc(33.333% - 4px);
 	min-width: 0;
@@ -2544,6 +2545,37 @@ input[type=range]::-moz-range-thumb {
 	box-shadow: var(--shadow-lg);
 	animation: toastIn .28s var(--spring);
 }
+
+/* A disabled control's hint, beside the control (#1431, src/friction-hint.js). The .toast look, not its place. */
+.toast.friction-hint-near {
+	position: fixed;
+	bottom: auto;
+	transform: none;
+	z-index: 60;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	max-width: min(340px, calc(100vw - 16px));
+	padding: 8px 10px 8px 12px;
+	border-radius: 9px;
+	font-size: 12px;
+	line-height: 1.35;
+	animation: toastIn .2s var(--spring);
+	pointer-events: auto;
+}
+.toast.friction-hint-near[hidden] { display: none; }
+.friction-hint-fix {
+	flex: none;
+	border: 0;
+	border-radius: 6px;
+	padding: 5px 10px;
+	background: var(--accent, #4c8dff);
+	color: #fff;
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+.friction-hint-fix:hover, .friction-hint-fix:focus-visible { filter: brightness(1.12); }
 
 /* ------------------------------------------------------------ timeline ---- */
 /* The animation timeline (src/motion/timeline.jsx): frame ruler, playback,
@@ -6122,7 +6154,7 @@ input[type=range]::-moz-range-thumb {
 
 /* The pane's title strip: mode tabs on the left, scene tools filling the rest.
    The Scene/PlayView centre tabs that named this strip are gone (#195) — the
-   framed player is an internal state now, entered from the Workflow embed. */
+   framed player is now an internal state entered from the Workflow embed. */
 .viewport-titlebar {
 	position: absolute;
 	top: 0;
@@ -7410,7 +7442,7 @@ input[type=range] {
 }
 
 .hierarchy-row-wrap[data-own-hidden="true"] {
-	opacity: 0.45;
+	opacity: .45;
 }
 
 
@@ -7600,11 +7632,10 @@ input[type=range] {
 	flex-shrink: 0;
 }
 
-/* ---------------------------------------------------------- background --- */
-/* The matte editor: the picture with everything that will be removed painted
-   violet. Purple never occurs in a photographed set, so a stray purple blob on
-   the subject — or a patch of wall that stayed its own colour — reads at a
-   glance, which a finished cutout cannot show you. */
+/* ------------------------------------------------------- background ----- */
+/* The editor shows the picture with everything that will be removed painted
+   violet: purple never occurs in a photographed set, so a stray patch reads at
+   a glance, which a finished cutout cannot show. */
 
 .matte-editor {
 	display: flex;
@@ -7615,9 +7646,8 @@ input[type=range] {
 
 .matte-canvas {
 	display: block;
-	/* A stage, not a framed picture: the canvas fills this box and paints its
-	   own ground, so the picture sits ON it and nothing outside the canvas can
-	   crop the picture once it is zoomed past fit. */
+	/* The canvas is a stage: it fills this box and paints its own ground, so
+	   nothing outside it crops a picture zoomed past fit. */
 	width: 100%;
 	/* 240px was a letterbox; cutting a person out of a photo deserves more
 	   working room without leaving the inspector's flow. */
@@ -7625,6 +7655,7 @@ input[type=range] {
 	background: #141819;
 	border: 1px solid var(--line);
 	border-radius: 3px;
+	/* the canvas handles painting itself */
 	touch-action: none;
 	cursor: crosshair;
 }
@@ -7635,11 +7666,10 @@ input[type=range] {
 	gap: 6px;
 }
 
-/* ------------------------------------------------------------ drop it --- */
+/* ---------------------------------------------------------- drop it ----- */
 /* A picture dropped on the Props branch, the Props inspector or the shot view
-   becomes a cutout. A drop zone that gives no sign it is armed reads as dead
-   area, so each one lights its own edge while a file is over it. */
-
+   becomes a cutout. A drop zone with no sign it is armed reads as dead area,
+   so each lights its own edge while a file is over it. */
 .props-drop {
 	display: flex;
 	flex-direction: column;
@@ -7653,7 +7683,7 @@ input[type=range] {
 .props-drop[data-drop="over"],
 .hierarchy-row-wrap[data-drop="over"] {
 	border-color: var(--accent, var(--select));
-	background: rgba(231, 181, 87, 0.1);
+	background: rgba(231, 181, 87, .1);
 }
 
 .hierarchy-row-wrap[data-drop="over"] {
@@ -7667,14 +7697,14 @@ input[type=range] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.props-drop { transition: none; }
+	.props-drop {
+		transition: none;
+	}
 }
 
-/* The matte editor's two dials. A bare range in a dark panel is nearly
-   invisible — no accent, intrinsic width, no label alignment — so both get a
-   real row: name, a full-width track, and a box you can type an exact number
-   into. Tolerance especially: 0.18 and 0.22 are different answers, and a drag
-   along an unlabelled track cannot tell you which one you have. */
+/* The matte editor's dials: a bare range in a dark panel is nearly invisible,
+   so each gets a real row: its name, a full-width track and a box to type an
+   exact number. Tolerance values such as 0.18 and 0.22 must be readable. */
 
 /* Who a shot follows: several may be picked, so each pick shows its own state. */
 .camera-follow-pick {
@@ -7691,7 +7721,7 @@ input[type=range] {
 
 .matte-slider {
 	display: grid;
-	grid-template-columns: auto 1fr 4.6rem;
+	grid-template-columns: auto minmax(0, 1fr) 4.6rem;
 	align-items: center;
 	gap: 10px;
 	margin: 8px 0;
@@ -7725,7 +7755,7 @@ input[type=range] {
 }
 
 .btn.matte-apply[disabled] {
-	opacity: 0.5;
+	opacity: .5;
 	cursor: not-allowed;
 }
 
@@ -7737,13 +7767,11 @@ input[type=range] {
 }
 
 
-/* The matte tools read as two hands: what the brush does on the left, what to
-   do about what it did on the right. Clear sits under Undo/Redo because it is
-   the same kind of act — taking work back — only all of it.
-
-   The buttons are one fixed size and the SPACE between the two groups is what
-   flexes, so the panel can be dragged wider without five buttons growing into
-   five different shapes. */
+/* The matte tools read as two groups: what the brush does on the left, what to
+   do about it on the right. Clear sits under Undo/Redo because it is the same
+   kind of act (taking work back, all of it). The buttons keep one fixed size
+   and the space between the groups flexes, so a wider panel never reshapes
+   the buttons. */
 
 .matte-tools {
 	display: flex;
@@ -7768,8 +7796,8 @@ input[type=range] {
 }
 
 .matte-tools .presets.matte-modes button {
-	/* Fixed width, centred label: the panel resizes by moving the two groups
-	   apart, never by restyling five buttons into five shapes. */
+	/* One fixed width and a centred label: the panel resizes by moving the two
+	   groups apart, never by restyling the buttons. */
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -7782,8 +7810,8 @@ input[type=range] {
 	white-space: nowrap;
 }
 
-/* Undo, redo and clear are icons — a symbol the width of a glyph, not a word
-   that has to be read. They keep their names in the tooltip. */
+/* Undo, redo and clear are icons, the width of a glyph; their names stay in
+   the tooltip. */
 .matte-tools .presets.matte-icons button {
 	width: 2.3rem;
 	font-size: 13px;
@@ -7814,11 +7842,11 @@ input[type=range] {
 	letter-spacing: .04em;
 }
 
-/* --------------------------------------------------- failure containment --- */
+/* ------------------------------------------------ failure containment ----- */
 /* The crash screen replaces the whole app when a render error escapes the
    tree; the GL overlay covers the stage while the browser restores a lost
-   context. Both are deliberately plain — they must render when app state is
-   exactly what just broke. */
+   context. Both are deliberately plain so they render when app state is what
+   just broke. */
 .crash-screen {
 	min-height: 100vh;
 	display: flex;
@@ -7831,15 +7859,18 @@ input[type=range] {
 	color: var(--fg, var(--lg-d2d2d2, #d2d2d2));
 	text-align: center;
 }
+
 .crash-screen h1 {
 	font-size: 18px;
 	margin: 0;
 }
+
 .crash-screen p {
 	margin: 0;
 	color: var(--muted, var(--lg-9a9a9a, #9a9a9a));
 	max-width: 52ch;
 }
+
 .crash-screen .crash-detail {
 	max-width: min(72ch, 90vw);
 	overflow: auto;
@@ -7852,6 +7883,7 @@ input[type=range] {
 	text-align: left;
 	white-space: pre-wrap;
 }
+
 .crash-screen button,
 .gl-lost-card button {
 	padding: 6px 16px;
@@ -7861,6 +7893,7 @@ input[type=range] {
 	color: var(--fg, var(--lg-d2d2d2, #d2d2d2));
 	cursor: pointer;
 }
+
 .gl-lost-overlay {
 	position: absolute;
 	inset: 0;
@@ -7870,6 +7903,14 @@ input[type=range] {
 	justify-content: center;
 	background: rgba(12, 12, 14, .78);
 }
+
+.gl-lost-overlay.paused {
+	align-items: flex-start;
+	padding-top: 18px;
+	background: rgba(12, 12, 14, .35);
+	pointer-events: none;
+}
+
 .gl-lost-card {
 	display: flex;
 	flex-direction: column;
@@ -7883,6 +7924,7 @@ input[type=range] {
 	color: var(--fg, var(--lg-d2d2d2, #d2d2d2));
 	text-align: center;
 }
+
 .gl-lost-card p {
 	margin: 0;
 	color: var(--muted, var(--lg-9a9a9a, #9a9a9a));

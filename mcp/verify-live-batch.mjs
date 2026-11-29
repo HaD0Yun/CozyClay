@@ -22,11 +22,12 @@ const root = fileURLToPath(new URL("..", import.meta.url)); const serverPath = f
 function createExecutionObserver({ schedule = setTimeout, unschedule = clearTimeout } = {}) {
 	const events = new Map();
 	const resultIds = new WeakMap();
+	const resultCalls = new WeakMap();
+	// The hub reports a call's requested/executed pair only once it ends, so an
+	// editor command belongs to the serial call in flight, not to the last ID seen.
 	const commandOwners = new Map();
-	const descriptions = new Map();
 	const listeners = new Set();
 	let currentCall = null;
-	let wireRequestId = null;
 	const notify = () => { for (const listener of [...listeners]) listener(); };
 	const wait = (read, label) => {
 		let check, timer;
@@ -49,19 +50,16 @@ function createExecutionObserver({ schedule = setTimeout, unschedule = clearTime
 			const lifecycle = events.get(id) ?? [];
 			const firstRequested = payload.event === "mcp:tool_requested" && !lifecycle.some(e => e.event === "mcp:tool_requested");
 			lifecycle.push(payload); events.set(id, lifecycle);
-			if (firstRequested) {
-				wireRequestId = id;
-				if (currentCall && currentCall.id === null) currentCall.id = id;
-			}
+			if (firstRequested && currentCall && currentCall.id === null) currentCall.id = id;
 			notify();
 		},
 		command(frame) {
-			if (frame.type === "cmd" && frame.name === "describe") commandOwners.set(frame.id, wireRequestId);
+			if (frame.type === "cmd" && frame.name === "describe" && currentCall) commandOwners.set(frame.id, currentCall);
 		},
 		result(frame) {
 			if (frame.type !== "result" || !commandOwners.has(frame.id)) return;
-			const id = commandOwners.get(frame.id); commandOwners.delete(frame.id);
-			if (frame.value?.objects) descriptions.set(id, frame.value);
+			const call = commandOwners.get(frame.id); commandOwners.delete(frame.id);
+			if (frame.value?.objects) call.description = frame.value;
 			notify();
 		},
 		async call(trigger, category, toolName) {
@@ -77,14 +75,14 @@ function createExecutionObserver({ schedule = setTimeout, unschedule = clearTime
 			try {
 				// The listener above is installed before the actual MCP request.
 				const [result, id] = await Promise.all([trigger(), terminal.promise]);
-				resultIds.set(result, id);
+				resultIds.set(result, id); resultCalls.set(result, call);
 				return result;
 			} finally { terminal.cancel(); currentCall = null; }
 		},
 		async description(result) {
-			const id = resultIds.get(result);
+			const id = resultIds.get(result), call = resultCalls.get(result);
 			assert.ok(id, "description belongs to an observed request");
-			return wait(() => descriptions.get(id), `editor describe result for ${id}`).promise;
+			return wait(() => call.description, `editor describe result for ${id}`).promise;
 		},
 		async assertExecution(result, outcome, applied) {
 			const id = resultIds.get(result);

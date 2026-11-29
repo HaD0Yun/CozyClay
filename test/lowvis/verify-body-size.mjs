@@ -88,11 +88,23 @@ const masked = text => text.replace(/build [\d.]+ ms/, "build N ms");
 	// and the words for a line (engine-simple/line.js, verify-line.mjs), taken out
 	const withoutLine = text => text.replace(/\n {2}Lines: a scene prop[^]*?no knots, coils or wraps\./, "").replace(" A prop with line: { length, thick } in place of size is a line (SPEC, Lines).", "").replace("a plain box, ball or line.", "a plain box or ball.").replace(/\n- lines: [^\n]*/, "");
 	// and the words on what a row compares and tells (told.mjs: other instances after "also", an elbow its wrist's target
-	// holds told once and again when it changes), the sheet's camera, the scene of the SPEC text and a launch's frame, put back to the old ones
+	// holds told once and again when it changes), the sheet's camera, the scene of the SPEC text, a launch's frame and the turn
+	// an arrival heading adds (gait.js travel: on the spot only where the frames left hold the walk), put back to the old ones
 	const withoutTold = text => text.replace(", after \"also\" the other times it happens, and, after the first compile, the previous value of that same time ([new] when it was not there) and", " and, after the first compile, its previous value and")
 		.replace(" (an elbow only its wrist's own target holds: once, and again when that has changed by over 10 mm)", "").replace("of the sheet looks down", "of the sheet and of the final video looks down")
-		.replace("props, frame count) is given with it.", "props, frame count) comes from demos.js.").replace("The frame is written by hand.", "The frame is written by hand; checks.js measures how far the nearest foot is from the prop on that frame.");
-	const promptWas = (...a) => withoutTold(systemPrompt(...a));
+		.replace("props, frame count) is given with it.", "props, frame count) comes from demos.js.").replace("turn is added). `facing`", "turn on the spot is added). `facing`").replace("The frame is written by hand.", "The frame is written by hand; checks.js measures how far the nearest foot is from the prop on that frame.");
+	// and the words for a prop's mass (engine-simple/load.js, verify-load.mjs) and the reach assist that a travel lets go, taken out
+	const withoutMass = text => text.replace(/ mass: its kilograms\. Held,[^.]*\./, "").replace("moves?, mass?, shape?", "moves?, shape?").replace("only a held mass or the reach assist moves a body", "nothing moves a body")
+		.replace(" (a walk, run or push\n      or a mass lets the reach assist go: it rises with the hips)", "");
+	// and the words of a floor target on a prop (floor-place.js), a scene placed before its spec and the edit of scene entries
+	// (placed.mjs, edit.mjs), the design step and the report a call carries, put back to the old ones
+	const OLD_EDIT = " To change single actions send edit in place of spec: edit: { <id>: [[frame, verb, options], ...] } replaces the action of that id that has the same frame and verb, or adds it when there is none; [frame, verb, null] removes it. Where an id has several actions with one frame and verb, the edit's entries with that frame and verb name them in their order. The reply says what the edit did.";
+	const withoutEarly = text => text.replace("\n    A `to` here or in launch may be a place on a prop as for a hand: the floor under it as the scene puts the prop.", "")
+		.replace(/ To change actions or scene entries send edit, not spec: [^\n]*? frames: n sets the length\./, () => OLD_EDIT)
+		.replace("; a scene before any spec is placed, not compiled.", ".").replace(/(\. The reply says what the edit did\.|the last scene and spec\.) After every change/, "$1 Every call compiles, checks and renders by itself. After every change")
+		.replace("HOW TO WORK\n1. Send", "HOW TO WORK\n1. Write a motion design first, 3 to 6 lines: the phases with frame ranges, the contacts, where the weight is, the key pose that must read.\n2. Send").replace("\n2. Stop when", "\n3. Stop when")
+		.replace(/\n3\. Then report in 2 or 3 sentences in the user's language( \(or as your last call's report\))?,/, "\n4. Then report in 2 or 3 sentences in the user's language,");
+	const promptWas = (...a) => withoutMass(withoutEarly(withoutTold(systemPrompt(...a))));
 	// the inside rows (verify-inside.mjs) are switched off in the variants that have them, and the studio's kinds (verify-attach-bone.mjs)
 	for (const [variant, was] of Object.entries(BEFORE)) assert.equal(hash(withoutLine(withoutLegs(withoutHeld(withoutLaunch(withoutJumps(withoutReach(withoutCarry(withoutHands(withoutShare(withoutOver(noCount(withoutWhy(withoutTurned(withoutSteps(withoutBalance(withoutFlow(withoutOrder(withoutParts(withoutBodyParts(promptWas(variant, variant === "studio" ? ["body", "inside", "balance", "kinds"] : variant === "base" ? ["inside"] : [])))))))))))))), variant))))))), was, `${variant}: the manual without the body step is the one of before, byte for byte`);
 	assert.ok(OFF.includes("body"), "the body step can be switched off by name");
@@ -105,9 +117,10 @@ const masked = text => text.replace(/build [\d.]+ ms/, "build N ms");
 	// 1902 since look takes a joint focus and props "outline" (verify-frame-jumps.mjs): +207
 	// 2018 since a prop may be a line: size optional, line { length, thick } (engine-simple/line.js, verify-line.mjs): +116
 	// 2014 since the spec says it replaces the kept spec whole, not "Send the whole spec when it changes" (harness.mjs): -4
+	// 2009 since edit takes scene entries, a call may carry its report, and the descriptions are shorter (harness.mjs): -5
 	const chars = async off => (await runScene({ name: "body-schema", request: "x", variant: "studio", off, env: {}, outDir: join(TMP, "schema") })).prompt.toolChars;
-	assert.equal(await chars(["body"]), 2014, "with the step off the tool's schema is the one of before");
-	assert.ok(await chars([]) > 2018, "with it a character has the two fields");
+	assert.equal(await chars(["body"]), 2009, "with the step off the tool's schema is the one of before");
+	assert.ok(await chars([]) > 2009, "with it a character has the two fields");
 	console.log("ok manual: every variant without the body step is byte for byte the manual of before; with it the scene has scale and tint");
 }
 
@@ -131,7 +144,7 @@ const SIM = {
 		const valid = validateClip(parsedOf({ clip: sized }));
 		assert.ok(valid.ok, `scale ${s}: the clip is valid at its own bone lengths (${valid.errors.join("; ")})`);
 	}
-	assert.deepEqual(Object.keys(unit.characters[0]), ["id", "pos", "quat"], "an unsized character has no scale or tint field");
+	assert.deepEqual(Object.keys(unit.characters[0]).filter(k => k !== "holds" && k !== "turns"), ["id", "pos", "quat"], "an unsized character has no scale or tint field"); // holds, turns: which hands hold, and how (clip.js)
 	console.log("ok similarity: a scene and its bodies at 0.5 and 1.6 give the unit motion times the scale (walk, carry, place, hold, sit, stand, a foot key, a look)");
 }
 

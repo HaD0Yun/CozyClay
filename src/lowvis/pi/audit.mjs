@@ -55,7 +55,7 @@ function localChange(prev, cur) {
 export function auditCalls(calls) {
 	const redundant = [], mistakes = [], sweeps = [], seen = new Map();
 	for (const c of calls) {
-		if (c.status === "blocked") continue; // the harness's own safety stop, not the model's mistake
+		if (c.status === "blocked" || c.status === "placed") continue; // the harness's own safety stop, not the model's mistake; a scene placed before any spec (placed.mjs)
 		if (c.status !== "ok") { mistakes.push({ call: c.n, error: String(c.error ?? "rejected").split("\n")[0].slice(0, 300) }); continue; }
 		const clip = `${canon(c.scene)}|${canon(c.spec)}`, had = seen.get(clip), sheets = c.shown ?? [], view = s => `${s.view}|${canon(s.focus ?? [])}`;
 		if (had && sheets.every(s => s.frames.every(f => had.get(view(s))?.has(f)))) redundant.push({ call: c.n, why: c.lookAsked ? "a look at frames and a view it already had for this scene and spec" : "the same scene and spec as an earlier call" });

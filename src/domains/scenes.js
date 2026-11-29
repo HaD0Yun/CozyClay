@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { StudioProtocolError } from "../studio-agent-protocol.js";
+import { StudioProtocolError } from "../studio-agent-protocol.js"; import { markFreshProject } from "../starter-figure.js";
 import { createDocumentStore } from "../document-store.js";
 import { useChangedState, useDocumentDomain } from "../store/use-document-store.js";
 import {
@@ -348,7 +348,8 @@ export function useScenes(appContext) {
 		}
 	}
 
-	function applyProject(project, authorized = false) {
+	// loadSource: the scene:loaded scene_source of this open; the scene it opens sends that one row.
+	function applyProject(project, authorized = false, loadSource = "local") {
 		if (!authorized) return runWithValue("project.open", "projectToken", project);
 		const checked = readSceneDocument(JSON.stringify(project.scenesDocument));
 		if (!["valid", "migrated"].includes(checked.status)) throw new StudioProtocolError("INVALID_ARGUMENT", "Invalid project scene document.");
@@ -370,7 +371,7 @@ export function useScenes(appContext) {
 		const resolvedWorkflow = resolveWorkflowOutputs(normalizeWorkflowGraph(project.workflow), new Map((project.assets ?? []).map((asset) => [asset.id, asset])));
 		storeWorkflowGraph(resolvedWorkflow);
 		persistScenes(doc.scenes, doc.activeSceneId);
-		openScene(doc.scenes[activeSceneIndex(doc.scenes, doc.activeSceneId)], doc.scenes);
+		openScene(doc.scenes[activeSceneIndex(doc.scenes, doc.activeSceneId)], doc.scenes, loadSource);
 		appContext.shared.projectSnapshotRef.current = collectProjectSnapshot(project.name);
 		domain.pendingCheckpoint = { clock: appContext.undoClock, name: project.name };
 		domain.setDirty(false);
@@ -392,9 +393,8 @@ export function useScenes(appContext) {
 			return false;
 		}
 		context?.check();
-		applyProject({ ...project, name: name?.trim() || project.name, savedAt: null, ...(castStyle ? { castStyle } : {}) }, true);
+		applyProject({ ...project, name: name?.trim() || project.name, savedAt: null, ...(castStyle ? { castStyle } : {}) }, true, source);
 		appContext.shared.projectHandleRef.current = null;
-		track("scene:loaded", { scene_source: source });
 		return true;
 	}
 
@@ -496,7 +496,7 @@ export function useScenes(appContext) {
 		appContext.shared.projectSnapshotRef.current = collectProjectSnapshot(name);
 		domain.setDirty(false);
 		storeProjectSession(name, { castStyle });
-		track("scene:created", { scene_source: "new_project", cast_style: castStyle });
+		track("scene:created", { scene_source: "new_project", cast_style: castStyle }); if (choices.origin === "ui") markFreshProject(fresh.activeSceneId, castStyle); // #1431: its first scene gets a figure
 		setProjectStartupOpen(false);
 		domain.pendingCheckpoint = { clock: appContext.undoClock, name };
 		appContext.notify(ko(`New project: ${name}`, `새 프로젝트: ${name}`, `新项目：${name}`));
@@ -538,7 +538,8 @@ export function useScenes(appContext) {
 		return { shots: initialShots(frameCount), waypoints: [], frameCount };
 	}
 
-	function openScene(scene, nextScenes) {
+	// One scene:loaded per open, from here only: a project or starter open passes its own source.
+	function openScene(scene, nextScenes, loadSource = "local") {
 		appContext.shared.exportShotIdRef.current = null;
 		appContext.shared.studioSceneEpochRef.current = crypto.randomUUID();
 		const shotState = restoredShotState(scene);
@@ -575,7 +576,7 @@ export function useScenes(appContext) {
 		appContext.publishScenes(nextScenes);
 		appContext.shared.activeSceneIdRef.current = scene.id;
 		appContext.storeDomain("scenes")?.replaceDocument(nextScenes, scene.id);
-		track("scene:loaded", { scene_source: "local" });
+		track("scene:loaded", { scene_source: loadSource });
 	}
 
 	/** The scene controls' doors (the scene pill, the Hierarchy scene menu)
@@ -731,7 +732,7 @@ export function useScenes(appContext) {
 			return value;
 		};
 		if (id === "project.browse") { setProjectStartupOpen(false); setProjectBrowserOpen(true); return; }
-		if (id === "project.new") return newProject(args.name, true, { castStyle: args.castStyle });
+		if (id === "project.new") return newProject(args.name, true, { castStyle: args.castStyle, origin: context.origin });
 		if (id === "project.openStarter") return openStarterScene(args.id, args.source, context, args.name, args.castStyle);
 		if (id === "project.restore") return restoreStoredProject({ handle: runtime("handleToken") }, context);
 		if (args.handleToken) return openProjectByHandle(runtime("handleToken"), context);

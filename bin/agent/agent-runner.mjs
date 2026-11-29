@@ -5,7 +5,7 @@ import { budgetStudioRequest } from "./studio-context-budget.mjs";
 import { createRetryingStream, retryAfterMs } from "./agent-stream.mjs";
 import { CODEX_SIGN_IN_EXPIRED, classifyProviderError, codexSignInLost, frameCodeOf } from "./agent-failure-codes.mjs";
 import { withAnthropicCacheBreakpoints } from "./anthropic-cache.mjs";
-import { createSteerInbox } from "./steer-inbox.mjs";
+import { createSteerInbox } from "./steer-inbox.mjs"; import { STUDIO_CONTEXT_PART, createContextShown, ensureContextBase, liveContexts, newestContextPart } from "./studio-context-delta.mjs";
 
 const DEFAULT_MODEL = "gpt-6-astra";
 
@@ -136,10 +136,10 @@ function studioUserMessage(input) {
 }
 
 const STUDIO_CONTEXT_PREFIX = "<studio-context>";
-const STUDIO_CONTEXT_BLOCK = /^<studio-context>\n([\s\S]*?)\n<\/studio-context>/;
+const STUDIO_CONTEXT_BLOCK = STUDIO_CONTEXT_PART; // a whole context or the changes since the last one shown (studio-context-delta.mjs)
 const STUDIO_CONTEXT_SUPERSEDED = "<studio-context superseded/>";
 const escapeStudioJson = (value) => JSON.stringify(value).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e").replaceAll("&", "\\u0026");
-const isStudioContextPart = (part) => part?.type === "text" && typeof part.text === "string" && part.text.startsWith(STUDIO_CONTEXT_PREFIX);
+const isStudioContextPart = (part) => part?.type === "text" && typeof part.text === "string" && (part.text.startsWith(STUDIO_CONTEXT_PREFIX) || part.text.startsWith("<studio-context changes since=")); // a whole context or a changes part
 
 function withoutInspectContext(part) {
 	if (part?.type !== "text" || typeof part.text !== "string") return part;
@@ -157,12 +157,9 @@ function withoutInspectContext(part) {
  * context's static actionIndex moves to the end of the system prompt. The
  * stored transcript is never touched; edited messages are new objects. */
 function studioContextDiet({ messages, systemPrompt }) {
-	let latestContext = -1;
+	const live = liveContexts(messages, isStudioContextPart); // the newest context, and a changes part's chain back to its whole context
 	let latestToolResult = -1;
-	messages.forEach((message, index) => {
-		if (message?.role === "user" && Array.isArray(message.content) && message.content.some(isStudioContextPart)) latestContext = index;
-		if (message?.role === "toolResult") latestToolResult = index;
-	});
+	messages.forEach((message, index) => { if (message?.role === "toolResult") latestToolResult = index; });
 	let actionIndex;
 	const edited = messages.map((message, index) => {
 		if (message?.role === "toolResult" && message.toolName === "inspect_studio" && index !== latestToolResult && Array.isArray(message.content)) {
@@ -173,14 +170,14 @@ function studioContextDiet({ messages, systemPrompt }) {
 		const content = message.content.map((part) => {
 			if (!isStudioContextPart(part)) return part;
 			const block = STUDIO_CONTEXT_BLOCK.exec(part.text);
-			if (index !== latestContext) return { ...part, text: block ? STUDIO_CONTEXT_SUPERSEDED + part.text.slice(block[0].length) : STUDIO_CONTEXT_SUPERSEDED };
+			if (!live.has(index)) return { ...part, text: block ? STUDIO_CONTEXT_SUPERSEDED + part.text.slice(block[0].length) : STUDIO_CONTEXT_SUPERSEDED };
 			if (!block) return part;
 			let context;
-			try { context = JSON.parse(block[1]); } catch { return part; }
+			try { context = JSON.parse(block[2]); } catch { return part; }
 			if (!context || typeof context !== "object" || !Array.isArray(context.actionIndex)) return part;
 			({ actionIndex } = context);
 			const { actionIndex: _actionIndex, ...rest } = context;
-			return { ...part, text: `${STUDIO_CONTEXT_PREFIX}\n${escapeStudioJson(rest)}\n</studio-context>${part.text.slice(block[0].length)}` };
+			return { ...part, text: `${STUDIO_CONTEXT_PREFIX.slice(0, -1)}${block[1] ?? ""}>\n${escapeStudioJson(rest)}\n</studio-context>${part.text.slice(block[0].length)}` };
 		});
 		return { ...message, content };
 	});
@@ -360,6 +357,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 			const head = messages[0]?.role === "system" ? messages[0] : null;
 			const prompt = typeof head?.content === "string" ? head.content : (head?.content ?? []).map((part) => part?.text ?? "").join("");
 			const view = budgetStudioRequest({ ...studioContextDiet({ messages: head ? messages.slice(1) : messages, systemPrompt: prompt }), tools: state.agent?.state.tools });
+			if (state.contextShown) view.messages = ensureContextBase(view.messages, state.contextShown.wholeOf, STUDIO_CONTEXT_SUPERSEDED); // a chain the budget cut short gets its whole context back
 			return head ? [{ ...head, content: view.systemPrompt }, ...view.messages] : view.messages;
 		};
 
@@ -394,10 +392,17 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 					identity: { attribution: null },
 					toolExecution: "sequential",
 					// Work a tool left running (input.unfinished, motion-door.mjs): a run that would end first hands its result to the model as a message.
+					// input.beforeReply (studio-review.mjs): after a step's tool results, the turn's review of its edits; what it
+					// sends is the next message the model reads, so its reply is written after the review. One the run ended
+					// before reading (it waited behind a message of the user's) is dropped with the run, never read by a later turn.
 					finishTurn: async (turn) => {
-						const unfinished = state.lastInput?.unfinished;
-						if (typeof unfinished !== "function" || turn.toolResults.length) return undefined;
+						const unfinished = state.lastInput?.unfinished, before = state.lastInput?.beforeReply;
 						const failed = turn.message.stopReason === "error" || turn.message.stopReason === "aborted" || Boolean(state.lastInput?.signal?.aborted);
+						if (turn.toolResults.length && typeof before === "function" && !failed && state.active) {
+							const { queue, toolFrames } = state.active, content = await before(toolFrames.slice(), frame => queue.push(frame));
+							if (content && !state.lastInput?.signal?.aborted) state.agent.steer({ role: "user", content, timestamp: Date.now() });
+						}
+						if (typeof unfinished !== "function" || turn.toolResults.length) return undefined;
 						const text = await unfinished({ failed });
 						if (text && !failed && !state.lastInput?.signal?.aborted) state.agent.followUp({ role: "user", content: [{ type: "text", text }], timestamp: Date.now() });
 						return undefined;
@@ -429,6 +434,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 			// a no-op there and every frame passes straight through.
 			const pushFrame = (frame) => {
 				if (state.active && !state.active.quotaSent && frame.type !== "quota") sendQuota(queue, state.lastInput);
+				if (frame.type === "tool.start" || frame.type === "tool.done") state.active?.toolFrames.push(frame);
 				queue.push(frame);
 			};
 			// The reasoning summary and the tool call being written, for the panel (turn-frames.mjs).
@@ -513,7 +519,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 			// up front so `pushFrame`'s gate never holds Studio's first frame.
 			// inbox: what the user sends while this run goes (steer); each message is reported received or dropped by its id
 			const inbox = createSteerInbox({ received: id => queue.push({ type: "steer.received", id }), dropped: id => queue.push({ type: "steer.dropped", id }) });
-			state.active = { queue, inbox, quotaSent: input.surface === "studio", pendingFrames: [], authRetried: false, abortRequested: false, abortedCalls: new Set(), lastResponseHeaders: null, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, requests: 0 } };
+			state.active = { queue, inbox, quotaSent: input.surface === "studio", pendingFrames: [], toolFrames: [], authRetried: false, abortRequested: false, abortedCalls: new Set(), lastResponseHeaders: null, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, requests: 0 } };
 			state.lastInput = input;
 			const controller = input.signal ? null : new AbortController();
 			const signal = input.signal || controller.signal;
@@ -534,7 +540,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 					// Compose and deliver once; agent-stream.mjs retries provider calls in place, repeating no attachment, capture or finished tool.
 					// input.review: the turn's review of its own edits (studio-review.mjs).
 					let prompts; if (input.review) prompts = [{ role: "user", content: input.review }]; else if (input.surface === "studio") {
-						const studioContext = typeof input.studioContextText === "string" ? input.studioContextText : `<studio-context>\n${input.contextText || ""}\n</studio-context>`;
+						const studioContext = typeof input.studioContextText === "string" ? input.studioContextText : (state.contextShown ??= createContextShown()).compose(input.contextText || "", newestContextPart(conversation())); // the changes since the last context shown (studio-context-delta.mjs)
 						const attachments = Array.isArray(input.attachments) ? input.attachments : [];
 						if (input.frameObservation) {
 							prompts = [studioUserMessage({ ...input, studioContextText: studioContext }), studioObservationMessage(input.frameObservation)];
@@ -584,7 +590,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 				} catch (error) {
 					if (!queue.closed) { inbox.close(); queue.push(errorFrame(error, signal.aborted)); queue.push({ type: "done" }); queue.close(); }
 				} finally {
-					signal.removeEventListener("abort", cancel); inbox.close();
+					signal.removeEventListener("abort", cancel); inbox.close(); state.agent?.clearSteeringQueue();
 					removeEventListeners?.();
 					// However the run ended (a loop that threw never reaches finishTurn), work a tool left running stops here, inside the turn.
 					try { await input.unfinished?.({ failed: true }); } catch { /* the run's own outcome stands */ }

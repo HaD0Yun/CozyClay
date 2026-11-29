@@ -1,12 +1,13 @@
 import { renderV4Sheet } from "./motion-v4/render/editor-render.js";
 
 /**
- * Live captures (`cclay live capture`, the MCP frame capture) render whatever
- * the scene graph holds right now. `operate --frame` reaches the rigs and the
+ * Live captures (`cclay live capture` and the MCP frame capture) render the
+ * scene graph as it is at that moment. `operate --frame` moves the rigs and the
  * shot camera through animation-frame callbacks, which a hidden tab throttles,
- * so a capture from a background tab would return the previous frame with no
- * error. Refuse it instead. The video export does not come through here: it
- * writes each frame's bones and camera itself before rendering.
+ * so a capture there would silently return the previous frame; it is refused
+ * instead. The video export does not use this guard: it writes each frame's
+ * bones and camera itself before it renders.
+ *
  * The agent's own looks do not come through here either (#1138): an author who
  * works in another window while the agent runs hides the tab most of the time,
  * and an agent that cannot look cannot check its work. They take the export's
@@ -15,7 +16,9 @@ import { renderV4Sheet } from "./motion-v4/render/editor-render.js";
  */
 export function refuseHiddenCapture(doc = globalThis.document) {
 	if (doc?.visibilityState !== "hidden") return;
-	throw Object.assign(new Error("Bring the Studio tab to the front or run headless Chrome before capturing; a hidden tab may still show the previous frame or camera."), { code: "TAB_HIDDEN" });
+	const error = new Error("The Studio tab is hidden, so it may still show the previous frame or camera. Bring the Studio tab to the front, or run headless Chrome, before capturing.");
+	error.code = "TAB_HIDDEN";
+	throw error;
 }
 
 /**

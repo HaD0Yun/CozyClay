@@ -154,6 +154,27 @@ export function shotCamera(shot, state) {
   return { position: pos, lookAt: { x: pos.x - Math.sin(yaw) * Math.cos(pitch), y: pos.y + Math.sin(pitch), z: pos.z - Math.cos(yaw) * Math.cos(pitch) } };
 }
 
+/** Where each subject stands on a shot's screen: x from -1 (left edge) to 1 (right edge), past them out of frame, at the
+ * middle of the subject's bounds (unmeasured: its base pivot raised 0.9 m), and depthM along the camera's aim.
+ * The lens is the one of the camera shotCamera answers: the live camera's focal length for the shot under the playhead,
+ * else the shot's first key's fovDeg. No x: a subject behind the camera, a camera that looks straight down or up (its
+ * screen has no level right), a lens that is not known. */
+function screenOf(subjects, camera, shot, state, ports) {
+  const ax = camera.lookAt.x - camera.position.x, ay = camera.lookAt.y - camera.position.y, az = camera.lookAt.z - camera.position.z, n = Math.hypot(ax, ay, az) || 1;
+  const f = [ax / n, ay / n, az / n], flat = Math.hypot(f[0], f[2]), right = flat > EPS ? [-f[2] / flat, 0, f[0] / flat] : null;
+  const { sensorId, aspectRatio } = state.filmback ?? {}, key = shot.cameraKeys?.[0]?.framing?.fovDeg;
+  const live = state.camera && shotAtFrame(state.shotDocument.shots, state.frame)?.id === shot.id;
+  const vfov = live ? (state.camera.focalMm ? focalMmToFov(state.camera.focalMm, sensorId, aspectRatio) : null) : Number.isFinite(key) ? key * Math.PI / 180 : null;
+  const half = vfov && right ? Math.tan(vfov / 2) * (aspectRatio || 16 / 9) : null;
+  return subjects.map(subject => {
+    let mid = null;
+    try { const b = entityWorldBounds(subject, state, ports); if (b) mid = [(b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2]; } catch { mid = null; }
+    const p = mid ?? [subject.x ?? 0, (subject.y ?? 0) + 0.9, subject.z ?? 0], d = [p[0] - camera.position.x, p[1] - camera.position.y, p[2] - camera.position.z];
+    const depth = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
+    return { id: subject.id, ...(depth > EPS && half ? { x: Math.round(((d[0] * right[0] + d[2] * right[2]) / (depth * half)) * 100) / 100 } : {}), depthM: round(depth) };
+  });
+}
+
 /** The 180-degree rule over shots read against the same pair: false when any
  * pair has cameras on both sides, true when some pair has two sided shots and
  * none crosses, null when no pair has two sided shots to compare. */
@@ -185,7 +206,8 @@ export function shotGeometryFacts(state, { shotIds, first = [], ports } = {}) {
     const subjects = primarySubjects(shot.subjectIds ?? [], camera.position, state), pair = axisSubjects(shot.subjectIds ?? [], camera.position, state);
     return { shotId: shot.id, subjectIds: subjects.map(c => c.id), ...(subjects.length !== pair.length ? { axisSubjectIds: pair.map(c => c.id) } : {}), camera: { position: point(camera.position), lookAt: point(camera.lookAt) },
       cameraSide: pair.length === 2 ? sideOfAxis(pair[0], pair[1], camera.position) : null,
-      occluders: subjects.flatMap(subject => occludersOf(subject, camera.position, state, ports)).slice(0, GEOMETRY_FACTS_LIMITS.occluders) };
+      occluders: subjects.flatMap(subject => occludersOf(subject, camera.position, state, ports)).slice(0, GEOMETRY_FACTS_LIMITS.occluders),
+      ...(subjects.length ? { screen: screenOf(subjects, camera, shot, state, ports) } : {}) };
   });
   return { subjects, pairs, shots, axisConsistent: axisConsistency(shots) };
 }

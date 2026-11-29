@@ -62,18 +62,18 @@ assert.deepEqual([folded.status, folded.receiptId, folded.receiptIds, folded.rev
 	["applied", "rev-13", ["rev-12", "rev-13"], { before: 11, after: 13 }, ["cube", "cone", "char-a"], true, undefined]);
 assert.equal(folded.summary, "Moved object Moved character");
 
-const { createScriptTool, scriptEditedBeforeFailing } = await import("../bin/agent/script-tool.mjs");
+const { createScriptTool } = await import("../bin/agent/script-tool.mjs");
 const { turnEdits } = await import("../bin/agent/studio-review.mjs");
 const scriptOver = (set) => createScriptTool({ tools: set.filter((tool) => ["patch_elements", "run_action"].includes(tool.name)) });
 const mixedSource = JSON.stringify(mixed);
 
-// (a) A script that edits with a split patch and then fails is rolled back, as a one-domain patch is.
+// (a) A script that edits with a split patch and then fails keeps the patch, as a one-domain patch is kept, and says so.
 scene = 11;
 const failing = await scriptOver(revisedTools()).handler({ code: `await tools.patch_elements(${mixedSource}); await tools.run_action({ action: "x", args: {} }); return 1;` });
 assert.equal(failing.ok, false);
 assert.deepEqual(failing.calls[0].revision, { before: 11, after: 13 });
 assert.equal(failing.calls[0].receiptId, "rev-13");
-assert.equal(scriptEditedBeforeFailing(failing), true, "the rollback gate sees the split patch's edits");
+assert.equal(failing.kept, "calls 1 went through and stay", "the split patch's call is named as kept");
 
 // (b) A refused domain inside a script reaches the calls summary: status partial with its code and message.
 scene = 11;

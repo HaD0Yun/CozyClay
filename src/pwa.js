@@ -13,12 +13,13 @@ export function registerPwa() {
 		return;
 	}
 
-	let hasController = Boolean(navigator.serviceWorker.controller);
+	// The first install takes control without a reload; a later takeover is an
+	// update the user accepted, so reload once to run the new build.
+	let hadController = Boolean(navigator.serviceWorker.controller);
 	let reloading = false;
-
 	navigator.serviceWorker.addEventListener("controllerchange", () => {
-		if (!hasController) {
-			hasController = true;
+		if (!hadController) {
+			hadController = true;
 			return;
 		}
 		if (reloading) return;
@@ -26,23 +27,17 @@ export function registerPwa() {
 		window.location.reload();
 	});
 
-	window.addEventListener("load", async () => {
-		try {
-			const registration = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, {
-				scope: import.meta.env.BASE_URL,
-			});
-
+	window.addEventListener("load", () => {
+		const base = import.meta.env.BASE_URL;
+		navigator.serviceWorker.register(`${base}sw.js`, { scope: base }).then((registration) => {
 			if (registration.waiting) announceUpdate(registration);
 			registration.addEventListener("updatefound", () => {
 				const worker = registration.installing;
-				worker?.addEventListener("statechange", () => {
-					if (worker.state === "installed" && navigator.serviceWorker.controller) {
-						announceUpdate(registration);
-					}
+				if (!worker) return;
+				worker.addEventListener("statechange", () => {
+					if (worker.state === "installed" && navigator.serviceWorker.controller) announceUpdate(registration);
 				});
 			});
-		} catch {
-			return;
-		}
+		}).catch(() => {});
 	}, { once: true });
 }

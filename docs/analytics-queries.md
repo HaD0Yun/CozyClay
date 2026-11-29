@@ -876,7 +876,7 @@ Historical `feature:used(mcp_connected)` is a connection signal, not work.
 | `workflow:run_failed`, `workflow:run_cancelled` | `run_id`, `duration_bucket`, `failure_code` |
 | `workflow:result_applied` | `run_id` |
 | `agent:turn_requested` | `surface`, `turn_id` |
-| `agent:tool_executed` | `turn_id`, `tool_category`, `outcome`, `duration_bucket` |
+| `agent:tool_executed` | `turn_id`, `tool_category`, `tool_name`, `outcome`, `duration_bucket` |
 | `agent:turn_succeeded` | `turn_id`, `duration_bucket`, `authored`, `refused_bucket` |
 | `agent:turn_failed` | `turn_id`, `duration_bucket`, `failure_code`, `provider`, `endpoint` (openai-compatible only) |
 | `agent:turn_cancelled` | `turn_id`, `duration_bucket`, `failure_code` |
@@ -958,8 +958,13 @@ Historical `feature:used(mcp_connected)` is a connection signal, not work.
   The Studio families (`scene_read`, `view`, `motion`, `planning`,
   `scripting`) exist from 3.3.2; before it those calls are `other`, so
   compare by `app_version`. `motion` is the motion tool (`motion`,
-  `motion_result`, `design_motion`). `run_action` stays `other` because its
-  kind depends on its action.
+  `motion_result`, `design_motion`). From the build after issue #1415,
+  `run_action` takes the family of its action id and `quick_edit` the family
+  of the tool it runs (before it both are `other`); `project.*`, `export.*`
+  and `ai.*` actions fit no family and stay `other`. The main agent's task
+  tools (`dispatch_task`, `dispatch_plan`, `steer_task`, `cancel_task`,
+  `accept_task`, `reject_task`, `task_board`) are `planning`, `undo_task` is
+  `scene_write`, and `describe_scene` and `describe_shot` are `scene_read`.
 - MCP `tool_category`: `read`, `camera`, `scene_write`, `prompt_authoring`,
   `frame_capture`, `motion_generate`, `motion_apply`, `project_io`, `other`.
   `studio_commands` counts as `read`; `studio_run` stays `other` because its
@@ -976,6 +981,14 @@ Historical `feature:used(mcp_connected)` is a connection signal, not work.
   to `liveWorkspaceTools` in `mcp/tool-handlers.mjs` by
   `test/verify-analytics.mjs`. Rows sent before this change (and by older MCP
   servers) have no `tool_name`; before it, `studio_commands` counted as `other`.
+- Agent `tool_name` (on `agent:tool_executed`, #1414): the agent's own tool
+  that ran, one of the names in `AGENT_TOOL_NAMES` (`src/analytics-values.js`): the
+  Studio tools (`inspect_studio`, `run_action`, ...), the motion tool
+  (`motion`, `motion_result`), `plan`, `script`, the task coordinator's tools
+  (`design_motion`, `dispatch_task`, ...), the Workflow canvas tools and
+  `capture_blocking_frame`, or `other` for any name outside that list. The list
+  is held equal to the tool registry by `test/verify-agent-tool-telemetry.mjs`.
+  Rows sent before this change have no `tool_name`; split by `app_version`.
 - Agent tool `outcome`: `succeeded`, `failed`, `cancelled`. MCP also permits
   `uncertain` when editor acknowledgement/verification cannot establish an
   outcome. Uncertainty is not an ordinary failure or confirmed application.
@@ -1111,6 +1124,29 @@ Do not infer traffic or channel use from prompts, responses, arguments, labels,
 paths or graph contents. Browser QA intercepts the SDK locally; these are
 documented HogQL queries, not claimed live PostHog results.
 
+## Agent tools by name (30 days)
+
+Unexecuted sketch. Tool calls, not turns: count events, never mix them with
+turn or person counts in one ratio. `run_action` is still one name for every
+editor action.
+
+```sql
+SELECT
+    properties.tool_name AS tool,
+    properties.tool_category AS category,
+    count() AS calls,
+    countIf(properties.outcome = 'failed') AS failed,
+    countIf(properties.outcome = 'cancelled') AS cancelled,
+    round(100.0 * failed / nullIf(calls, 0), 1) AS failed_pct
+FROM events
+WHERE event = 'agent:tool_executed'
+  AND JSONExtractRaw(properties, 'internal_qa') != 'true'
+  AND timestamp >= now() - INTERVAL 30 DAY
+  AND JSONHas(properties, 'tool_name')
+GROUP BY tool, category
+ORDER BY calls DESC
+```
+
 # Builder telemetry (issue #466)
 
 Seven questions a CozyClay builder asks every week, and the event that answers
@@ -1229,6 +1265,30 @@ WHERE event = 'app:session_started' AND JSONExtractRaw(properties, 'internal_qa'
 GROUP BY status, version ORDER BY people DESC;
 ```
 
+## Launch host (30 days)
+
+`launch_host` (#1414) is registered on every npm event and on `cli:launched`:
+what started this launch, read on every launch, not only the first.
+`desktop`: `COZYCLAY_DESKTOP=1` (the desktop app; it wins over the
+`--via installer` the app also passes). `installer`: `--via installer` (the
+macOS and Windows installers). `store`: `--via store` (the store package).
+`none`: a terminal launch or a host that names none. Hosted pages omit it;
+npm rows before this change have no `launch_host` (**unknown, not `none`**).
+Unexecuted sketch.
+
+```sql
+SELECT
+    coalesce(properties.launch_host, '(absent)') AS launch_host,
+    count() AS sessions,
+    uniq(distinct_id) AS people
+FROM events
+WHERE event = 'app:session_started'
+  AND JSONExtractRaw(properties, 'internal_qa') != 'true'
+  AND timestamp >= now() - INTERVAL 30 DAY
+GROUP BY launch_host
+ORDER BY sessions DESC
+```
+
 # White screens and GPU loss (app:render_crash, app:gl_lost)
 
 Two passive events (`src/crash-telemetry.js`). They never move
@@ -1332,6 +1392,9 @@ Exclude `internal_qa = true` with
 - Every playback run, past the cap too, feeds
   `app:friction_summary.late_tick_ratio`. A hidden tab throttles timers to
   about 1 Hz, so a run left playing in the background reads as late.
+- `cli:launched` (from 2026-11-29, #1407) is sent by the npm launcher itself, once per run, when the
+  studio page is first served. Compare its unique ids with `app:session_started` to see how many npm
+  runs the browser-side analytics miss (blockers, closed tabs).
 - `app:session_started` is sent by npm installs only. Hosted sessions start
   with `$pageview`; use it in place of `app:session_started` there.
 - Hosted rows carry `app_version` from the deployed package version as of
@@ -1467,7 +1530,9 @@ counts here, so `app:friction_summary` is the uncapped total.
 
 Unload delivery is best effort: a crashed or killed tab sends neither end
 event. Compare summaries with `app:session_ended` from the same build, not
-with every `app:session_started`.
+with every `app:session_started`. From the build after issue #1421 such a
+session leaves its last `app:session_checkpoint` when its tab was hidden at
+least once (see Session checkpoints below).
 
 ## 5.10 Session friction by active time (7 days)
 
@@ -1492,6 +1557,89 @@ ORDER BY indexOf(['lt1m', '1-5m', '5-15m', '15-30m', 'gte30m'], active_time)
 Read counts beside each share: at about 120 sessions in 90 days a row can
 hold a handful of sessions. A bucket is a range, so sum sessions, never the
 bucket labels.
+
+# Session checkpoints
+
+`app:session_checkpoint` (issue #1421) carries the summary the two end events
+carry, sent when the Studio tab is hidden (`visibilitychange` to `hidden`) by the
+same beacon path and validators (`src/analytics-session.js`). A session that
+ends in a crash, a killed process, a sleeping laptop or a discarded tab sends
+no end event. When its tab was hidden at least once, its last checkpoint
+stands in for the end row. Measured over the 30 days before this change: the
+npm Studio sent `app:session_started` 7033 times and `app:session_ended` 5493
+times, so 22% of starts have no end row.
+
+A checkpoint is the session at its last counted hide, not at its real end: a
+lower bound. Work done after that hide in a tab that stayed visible is not in
+it, and a session whose tab was never hidden before it died sends none. How
+many of the lost sessions the checkpoints recover is not measured yet.
+
+`app:session_ended` and `app:friction_summary` are unchanged: once per page
+load, on unload. Builds before issue #1421 send no checkpoint: **unknown, not
+0**. The checkpoint is passive and never moves `action_count_bucket`.
+
+## Event contract
+
+| Property | Values | Source |
+| --- | --- | --- |
+| `session_id` | random UUID | The page-load id, made once when the page loads. The same value is on `app:session_started`, every checkpoint and `app:session_ended` of that page load |
+| `checkpoint_seq` | `1` to `20` | The checkpoint's number in the page load, rising by one |
+| `duration_bucket`, `action_count_bucket`, `scenes_touched`, `*_edit_bucket` | as on `app:session_ended` | The session so far |
+| friction counters | as on `app:friction_summary` | Every counter except `active_time`, which equals `duration_bucket` |
+
+Volume bounds (`src/analytics-session.js`):
+
+- None in the first 15 s of a page load: a tab opened in the background or
+  closed at once has an all-zero summary and is counted by its page view
+  (and, on npm, by its start row).
+- At least 60 s between two checkpoints: the shortest duration bucket is a
+  minute wide, so faster tab switching would only repeat one summary.
+- None when the summary (duration bucket included) equals the last one sent.
+- At most 20 per page load, and none after the page has ended.
+
+A skipped hide is not retried and uses no number: the next checkpoint leaves
+at the next hide that passes the bounds. A hide skipped by the gap is at most
+60 s newer than the last checkpoint; after the 20th nothing more is sent.
+
+`app:session_started` (npm only) gains `session_id` in the same build; older
+start rows have none, so join starts to checkpoints and ends only on newer
+builds. The hosted Studio sends checkpoints and end rows but no start row.
+
+## 5.11 Session length per session id: end row, else last checkpoint (7 days)
+
+```sql
+SELECT
+    source,
+    duration_bucket,
+    count() AS sessions
+FROM (
+    SELECT
+        properties.session_id AS session_id,
+        countIf(event = 'app:session_ended') > 0 AS ended,
+        if(ended, 'ended', 'checkpoint') AS source,
+        if(ended,
+            argMaxIf(properties.duration_bucket, timestamp, event = 'app:session_ended'),
+            argMaxIf(properties.duration_bucket, toInt(properties.checkpoint_seq), event = 'app:session_checkpoint')) AS duration_bucket
+    FROM events
+    WHERE event IN ('app:session_ended', 'app:session_checkpoint')
+      AND properties.session_id IS NOT NULL
+      AND JSONExtractRaw(properties, 'internal_qa') != 'true'
+      AND timestamp >= now() - INTERVAL 7 DAY
+    GROUP BY session_id
+)
+GROUP BY source, duration_bucket
+ORDER BY source, indexOf(['lt1m', '1-5m', '5-15m', '15-30m', 'gte30m'], duration_bucket)
+```
+
+The inner query is one row per page load; select its `session_id` and
+`duration_bucket` for a per-session list. `source` = `checkpoint` counts the
+sessions that only checkpoints report; their `duration_bucket` is a lower
+bound (the last counted hide). Run on 2026-11-29 before the release it
+returns only `ended` rows. End rows from builds before issue #1415 carry the
+SDK session id, which can name several page loads on the hosted site; such an
+id counts once here. The same pattern takes any friction counter from
+`app:friction_summary` (no `session_id` there: pair it with the end row by
+`distinct_id` and time) or from the last checkpoint.
 
 # Shortcut, search and thrash friction
 
@@ -2037,6 +2185,55 @@ ORDER BY indexOf(['lt50', '50-150', '150-500', '500-2000', 'gte2000'], compile_m
 A search or a repair compiles many candidates inside one draft, so split by
 `searched` and `repaired` before reading a slow bucket.
 
+# Motion tool runs (motion:run_finished)
+
+One passive event per run of the 3.3 motion tool (`motion` with a request,
+`bin/agent/motion-door.mjs`), sent by the tool when the run settles
+(`bin/agent/motion-telemetry.mjs`), never from the engine under `src/lowvis/`.
+It rides the turn's sidecar frames, so `turn_id` is the same id as the
+`agent:turn_*` events of that turn. A call without a request (the refit), the
+direct motion key (`COZYCLAY_MOTION_DIRECT`) and the old motion engine send
+none. Not counted (**unknown, not 0**): a motion that outlives its turn (the
+turn was stopped and a later turn collects it), because it ends after its
+turn's frames close; a motion run inside a task of task mode, because the
+task's frames carry the task run's own id, which no browser turn reads (the
+same holds for `agent:tool_executed` there). A motion that was kept out and is
+installed later on request stays the one `refused` row of its run. Builds
+before #1414 have no rows.
+
+## Event contract
+
+| Property | Values | Source |
+| --- | --- | --- |
+| `turn_id` | 32 hex | The agent turn the run started in |
+| `outcome` | `ok`, `refused`, `failed`, `cancelled` | `ok`: the clip was installed. `refused`: nothing was installed (the run answered `installed: false`) or the Studio refused the install. `failed`: the run threw any other error (the model or the proxy failed, or an error with no class). `cancelled`: stopped on request |
+| `reason` | `kept`, `scene`, `studio`, `upstream`, `aborted`, `other` | Absent on `ok`. `kept`: the run's "kept out" answer (the writer compiled none, its report said `Install: no`, the motion already plays); `scene`: kept out because another scene was open; `studio`: the Studio refused the install (code `studio`); `upstream`: the model or the proxy failed (code `upstream`); `aborted`: stopped (code `aborted`, or a stop before the install); `other`: any other error |
+| `duration` | `lt10s`, `10-30s`, `30-60s`, `1-2m`, `2-5m`, `gte5m` | Wall time of the run, from the call to its answer |
+| `frames` | `lt30`, `30-120`, `121-480`, `gte481` | Clip length; absent when the run compiled no clip |
+| `characters` | `0`, `1`, `2`, `3`, `4-5`, `6-10`, `gte11` | Characters the installed clip animated; `0` when nothing was installed; absent when the run threw |
+
+## Motion requests by outcome (30 days)
+
+Unexecuted sketch.
+
+```sql
+SELECT
+    properties.outcome AS outcome,
+    coalesce(properties.reason, '-') AS reason,
+    properties.duration AS duration,
+    count() AS runs
+FROM events
+WHERE event = 'motion:run_finished'
+  AND JSONExtractRaw(properties, 'internal_qa') != 'true'
+  AND timestamp >= now() - INTERVAL 30 DAY
+GROUP BY outcome, reason, duration
+ORDER BY outcome, reason, indexOf(['lt10s', '10-30s', '30-60s', '1-2m', '2-5m', 'gte5m'], duration)
+```
+
+Runs, not turns: one turn can run the tool more than once. Join to the turn by
+`turn_id` (for example to `agent:turn_succeeded`) to read whether a turn that
+asked for a motion got a clip.
+
 # Model-connect funnel
 
 The connect stage goes opened → started → finished(ok) → first prompt → first
@@ -2356,3 +2553,42 @@ start screen's new-project path. Undo and redo never emit a second event.
 A first open (`src/guest-start.js`) makes its project through the same
 `project.new` action, so it also sends `scene_source: new_project` with the
 default `cast_style` (`hybrid`), although the author chose nothing there.
+
+# Activation, project save, sculpt runs and landing clicks (issue #1415)
+
+Events and properties the sections above use or that had no entry here. Facts
+from the senders; no query is given where none has been run.
+
+## Event contract
+
+| Event | Properties | Fired |
+| --- | --- | --- |
+| `activation:completed` | `activation_path` (always `export`) | The first blocking-frame PNG export in this browser origin that the UI started (`src/App.jsx`, `trackActivation`). Once per origin: a `localStorage` flag stops repeats, so a new port or browser profile can send it again |
+| `project:saved` | `object_count_bucket`, `shot_count_bucket` | Each successful project save (`src/domains/scenes.js` `saveProject`) |
+| `sculpt_run` | `outcome` (`done`, `cancelled`, `failed`), `rounds` (0 to 10), `final_iou` (0 to 1, two decimals; absent when the run was never scored), `duration_ms`, `had_target` (true when the run reworked an existing sculpt) | One per finished Sculpt mode run (`src/App.jsx`, `sculptRunTelemetry`) |
+| `landing:cta_clicked` | `target` (`app`, `github`, `discord`, `npm`, `copy_npx`, `copy_clone`, `copy_mcp`, `copy_terminal`, `agent_install_doc`, `install_open`, `node_download`, `installer_download`, `copy_installer`) | A call to action pressed on the landing page (`src/site/landing-analytics.js`). The landing page sends only `$pageview` and this event |
+
+## Properties
+
+| Property | Event | Values |
+| --- | --- | --- |
+| `scenes_touched` | `app:session_ended` | How many `scene:created` and `scene:loaded` events this page load sent, as an exact count capped at 20. From the build after issue #1415 a starter open (`scene_source` `launch` or `starter`) sends one `scene:loaded`; before it the same open also sent a `local` row at the same instant, so older rows count such an open twice |
+| `object_count_bucket` | `project:saved` | The scene's object count at save: `0`, `1-3`, `4-10`, `gte11` |
+| `shot_count_bucket` | `project:saved` | The shot count at save: `0`, `1-3`, `4-10`, `gte11` |
+| `activation_path` | `activation:completed` | `export`, the only path that sends it |
+| `action_kind` | `craft:first_action`, `playground:first_action` | `object` (an object added), `cutout` (a cutout added) or `camera_key` (a recorded camera key): the first such action per editor mount |
+
+`app:session_ended.session_id` is a random id made once per page load from the
+build after issue #1415. Older rows carry the SDK session id, which the hosted
+site keeps across reloads, so one old id can name several page loads. The new
+id equals no `$session_id`: it counts page loads and no longer joins a session
+end to that session's other events. From the build after issue #1421
+`app:session_started` and `app:session_checkpoint` carry the same id, so the
+start, the checkpoints and the end of one page load join on `session_id`.
+
+`update_status` on npm rows: the launcher's cached update check when the page is
+served; when that is `unknown`, the page asks the launcher while the SDK loads
+and every event of the page load, `$pageview` included, carries the launcher's
+answer after its registry check has landed. It stays `unknown` only when update
+checks are off or the registry never answered (within 4 s). Until the answer
+(or the 4 s) no event goes out, so a tab closed inside that wait sends nothing.

@@ -174,7 +174,7 @@ export function buildUpper(id, acts, props, s = 1) {
 		} else if (verb === "hold") holdKeys(id, f, k, o, keys, events);
 		else if (verb === "release") events.push({ f, prop: o.prop, holder: null, roll: o.roll, lets: o.hand === "L" ? 0 : o.hand === "R" ? 1 : undefined });
 		else if (verb === "place") {
-			keys.L.push({ ...k, pair: true, to: { at: o.at, prop: o.prop } }); keys.R.push({ ...k, pair: true, to: { at: o.at, prop: o.prop } });
+			keys.L.push({ ...k, pair: true, to: { at: o.at, prop: o.prop, placing: true, end: f + k.over } }); keys.R.push({ ...k, pair: true, to: { at: o.at, prop: o.prop, placing: true, end: f + k.over } }); // placing: engine.js asks place.js; end: the frame of the let-go
 			events.push({ f: f + k.over, prop: o.prop, holder: null, at: o.at });
 		} else if (verb === "pose") {
 			const L = o.L ?? o.hands, R = o.R ?? (Array.isArray(o.hands) ? [-o.hands[0], o.hands[1], o.hands[2]] : o.hands);
@@ -214,7 +214,7 @@ function holdKeys(id, f, k, o, keys, events) {
 	}
 	for (const i of hands) { // the keep key is held at the place itself (taken at once: no blend key)
 		const place = { on: o.prop, at: at[i] ?? undefined }, list = keys[name[i]], blend = wait.over > 0 ? { ...k, to: place } : null;
-		const keep = { f: f + wait.over, over: 0, ease: "inout", fast: k.fast, to: "keep", place, auto: true, by: f }; // by: the spec's action that added it
+		const keep = { f: f + wait.over, over: 0, ease: "inout", fast: k.fast, to: "keep", place, auto: true, by: f, prop: o.prop }; // by: the spec's action that added it; prop: what it holds (load.js)
 		list.push(...(blend ? [blend, keep] : [keep]));
 		wait.hands.push({ i, place, list, blend, keep });
 	}

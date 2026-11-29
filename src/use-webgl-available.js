@@ -9,8 +9,13 @@ let cached = null;
 function probe() {
 	if (cached !== null) return cached;
 	try {
-		const canvas = document.createElement("canvas");
-		cached = Boolean(canvas.getContext("webgl") || canvas.getContext("experimental-webgl"));
+		// three r187 draws with WebGL2 only. A browser with WebGL1 alone (or WebGL2
+		// blocklisted) passed a "webgl" probe, then WebGLRenderer threw "Error creating
+		// WebGL context" and the stage stayed blank with no card (#1428).
+		const gl = document.createElement("canvas").getContext("webgl2");
+		cached = Boolean(gl);
+		// Hand the throwaway context back: browsers cap live contexts per page.
+		gl?.getExtension("WEBGL_lose_context")?.loseContext();
 	} catch {
 		cached = false;
 	}

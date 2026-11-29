@@ -7,7 +7,7 @@ import { shotAtFrame } from "./cuts.js";
 import { sampleAt } from "./sample-at.js";
 import { probeVisibility } from "./motion/playback-probe.js";
 import { RENDER_ACTIVITY_EVENT } from "./use-render-activity.js";
-import { reportGlLost } from "./crash-telemetry.js"; import { bodyScale } from "./lowvis/studio/figure.js";
+import { bodyScale } from "./lowvis/studio/figure.js";
 import { PRESETS, editorFrameForSubject } from "./stage-startup-defaults.js";
 
 /** Selection marker for the picked cast member: a Unity-style XYZ tripod
@@ -47,7 +47,8 @@ export function ShotRig({ preset, nonce, fovDeg, subject, subjectsAt, frameRef, 
 		);
 		const angles = aimAt(cam.position, { x: aim.x, y: p.targetY, z: aim.z });
 		look.current.yaw = angles.yaw;
-		look.current.pitch = angles.pitch; look.current.roll = 0;
+		look.current.pitch = angles.pitch;
+		look.current.roll = 0; // a preset framing is level
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [preset, nonce]);
 
@@ -96,8 +97,8 @@ export function ShotRig({ preset, nonce, fovDeg, subject, subjectsAt, frameRef, 
     ref — so ShotRig's metrics, the slate, and the inset all stay honest for
     free. A right-drag interrupts the dolly: the user always outranks it.
 
-    Two frame sources can drive the move. Standalone preview advances authored
-    frames at production cadence; follow mode reads the timeline playhead, so the camera and
+    There are two frame sources. Standalone preview advances the authored frames
+    at production cadence; follow mode reads the timeline playhead, so the camera and
     the character motion are two views of the same time axis — playing or
     scrubbing frame 72 at 24 fps puts the camera exactly 3 s into its move.
 
@@ -126,23 +127,23 @@ export function MoveRig({ playing, following, followFrame, frameRef, fps, keys, 
 		if (!playing || keys.length < 1) return undefined;
 		const firstFrame = keys[0].frame;
 		const lastFrame = keys[keys.length - 1].frame;
-		const spanFrames = Math.max(lastFrame - firstFrame, 1);
-		const spanSeconds = Math.max(spanFrames / Math.max(fps, 1), 0.1);
+		const spanFrames = Math.max(1, lastFrame - firstFrame);
+		const spanSeconds = Math.max(0.1, spanFrames / Math.max(1, fps));
 		const tickMs = (spanSeconds * 1000) / spanFrames;
-		let tick = 0;
 		preview.current = { frame: firstFrame, finished: false, notified: false };
 		invalidate();
+		let ticks = 0;
 		const timer = window.setInterval(() => {
 			if (preview.current.finished) return;
 			if (handlers.current.isInterrupted?.()) {
-				preview.current.finished = true;
+				preview.current = { ...preview.current, finished: true };
 				invalidate();
 				return;
 			}
-			tick += 1;
+			ticks += 1;
 			preview.current = {
-				frame: firstFrame + (lastFrame - firstFrame) * Math.min(tick / spanFrames, 1),
-				finished: tick >= spanFrames,
+				frame: firstFrame + (lastFrame - firstFrame) * Math.min(ticks / spanFrames, 1),
+				finished: ticks >= spanFrames,
 				notified: false,
 			};
 			invalidate();
@@ -160,15 +161,14 @@ export function MoveRig({ playing, following, followFrame, frameRef, fps, keys, 
 			// gap returns null and deliberately applies nothing: the last physical
 			// camera pose stays put and FlyControls regain ownership, so we do not
 			// invent a second cut to an arbitrary "free camera" preset.
-			const timelineShot = following ? shotAtFrame(shots, frame) : null;
-			const sampledShot = timelineShot
-				? { ...timelineShot, camera: { mode: "keys" } }
-				: following ? null : { camera: { mode: "keys" }, cameraKeys: keys };
+			const shot = following ? shotAtFrame(shots, frame) : { cameraKeys: keys };
+			const sampledShot = shot ? { ...shot, camera: { mode: "keys" } } : null;
 			const f = sampleAt(scene, sampledShot, frame).camera;
 			if (!f) return null;
 			cam.position.set(f.pos.x, f.pos.y, f.pos.z);
 			look.current.yaw = f.yaw;
-			look.current.pitch = f.pitch; look.current.roll = THREE.MathUtils.degToRad(f.rollDeg ?? 0);
+			look.current.pitch = f.pitch;
+			look.current.roll = ((f.rollDeg ?? 0) * Math.PI) / 180;
 			if (Math.abs(cam.fov - f.fovDeg) > 1e-3) {
 				cam.fov = f.fovDeg;
 				cam.updateProjectionMatrix();
@@ -222,7 +222,8 @@ export function FollowCamRig({ enabled, frame, frameRef, scene, shot, camRef, lo
 		applied.current = playhead;
 		cam.position.set(sample.pos.x, sample.pos.y, sample.pos.z);
 		look.current.yaw = sample.yaw;
-		look.current.pitch = sample.pitch; look.current.roll = THREE.MathUtils.degToRad(sample.rollDeg ?? 0);
+		look.current.pitch = sample.pitch;
+		look.current.roll = ((sample.rollDeg ?? 0) * Math.PI) / 180;
 		// A rail with a lens of its own carries it; otherwise this is the scene lens.
 		if (Math.abs(cam.fov - sample.fovDeg) > 1e-3) { cam.fov = sample.fovDeg; cam.updateProjectionMatrix(); }
 		invalidate();
@@ -231,7 +232,8 @@ export function FollowCamRig({ enabled, frame, frameRef, scene, shot, camRef, lo
 }
 
 /**
- * Applies the shot camera's yaw/pitch (and roll about the lens axis) from its look ref every frame. Before
+ * Applies the shot camera's yaw and pitch, and its roll about the lens axis,
+ * from its look ref every frame. Before
  * the camera split, FlyControls owned the shot camera and performed this
  * apply as a side effect of flying; with the fly controls bound to the
  * editor camera, the recording camera still needs its aim (ShotRig, follow,
@@ -243,7 +245,8 @@ export function ShotLookApplier({ camRef, look }) {
 		const cam = camRef.current;
 		if (!cam) return;
 		if (cam.rotation.order !== "YXZ") cam.rotation.order = "YXZ";
-		const roll = look.current.roll ?? 0; if (cam.rotation.x !== look.current.pitch || cam.rotation.y !== look.current.yaw || cam.rotation.z !== roll) {
+		const roll = look.current.roll ?? 0;
+		if (cam.rotation.x !== look.current.pitch || cam.rotation.y !== look.current.yaw || cam.rotation.z !== roll) {
 			cam.rotation.set(look.current.pitch, look.current.yaw, roll);
 		}
 	});
@@ -354,32 +357,6 @@ export function RenderLoopController({ stageRef }) {
 	useEffect(() => {
 		if (stageRef.current) stageRef.current.dataset.actualRenderLoop = frameloop;
 	}, [frameloop, stageRef]);
-	return null;
-}
-
-/** GPU resets — sleep/wake, a driver restart, VRAM pressure from an export —
- * kill the WebGL context, and without listeners the stage goes black and
- * stays black with no message. preventDefault on webglcontextlost is the
- * documented opt-in for browser-driven restoration; on restore, kick the
- * demand loop so the first frame actually paints. */
-export function ContextLossGuard({ onLostChange }) {
-	const gl = useThree((state) => state.gl);
-	const invalidate = useThree((state) => state.invalidate);
-	useEffect(() => {
-		const canvas = gl.domElement;
-		const onLost = (event) => {
-			event.preventDefault();
-			onLostChange(true);
-			reportGlLost("context_lost");
-		};
-		const onRestored = () => { onLostChange(false); invalidate(); };
-		canvas.addEventListener("webglcontextlost", onLost);
-		canvas.addEventListener("webglcontextrestored", onRestored);
-		return () => {
-			canvas.removeEventListener("webglcontextlost", onLost);
-			canvas.removeEventListener("webglcontextrestored", onRestored);
-		};
-	}, [gl, invalidate, onLostChange]);
 	return null;
 }
 
