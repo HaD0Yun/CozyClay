@@ -1884,7 +1884,7 @@ export default function Timeline({
 										<button
 											type="button"
 											className="tl-track-add cut" data-fid="shot_add"
-											disabled={shotCutDisabled}
+											disabled={shotCutDisabled} data-disabled-reason={shotCutDisabled ? ko("Shots are added outside Pose and path drawing", "샷은 포즈나 경로 그리기 밖에서 추가해요", "请在姿势和路径绘制之外添加镜头") : undefined}
 											title={ko("Add a 2 second shot without changing existing shots", "기존 샷을 바꾸지 않고 2초 샷 추가")}
 											onClick={() => handlers.current.onShotCut?.()}
 										>

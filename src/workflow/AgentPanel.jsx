@@ -778,7 +778,7 @@ export default function AgentPanel({
 	// A model whose provider holds no credential is not something this session
 	// can send to: the composer stays shut instead of submitting a turn the
 	// provider would refuse.
-	const composerDisabled = panelState === "rate-limited" || !model || !modelIsSelectable(modelProviders, model);
+	const composerDisabled = panelState === "rate-limited" || !model || !modelIsSelectable(modelProviders, model); const sendReason = panelState === "rate-limited" ? ko("The agent is paused: rate limited", "에이전트가 잠시 멈췄어요: 사용량 제한", "智能体已暂停：达到速率限制") : !model ? ko("Waiting for the model list", "모델 목록을 기다리는 중이에요", "正在等待模型列表") : !modelIsSelectable(modelProviders, model) ? ko("Pick a model you are signed in to", "로그인한 모델을 고르세요", "请选择已登录的模型") : ko("Type a message first", "먼저 메시지를 입력하세요", "请先输入消息"); // #1431: said beside a disabled Send
 	const editableId = surface === "studio" && typeof transport.rewind === "function" ? editableMessageId(items) : null;
 	useEffect(() => {
 		if (hidden) focusPendingRef.current = shownAtStartRef.current = false;
@@ -990,9 +990,9 @@ export default function AgentPanel({
 					{streaming
 						? <span className="agent-run-actions">
 							<button type="button" data-fid="agent_stop" className="agent-send stop agent-stop" onClick={stopTurn}>Stop</button>
-							<button type="button" data-fid="agent_send" className="agent-send agent-queue-add" aria-label={ko("Queue", "대기열에 넣기", "加入队列")} title={ko("Queue: sent when this turn ends (Enter)", "대기열에 넣기: 이 턴이 끝나면 보내요 (Enter)", "加入队列：本轮结束后发送 (Enter)")} disabled={composerDisabled || !draft.trim()} onClick={queueDraft}><FiArrowUp size={14} aria-hidden="true" /></button>
+							<button type="button" data-fid="agent_send" className="agent-send agent-queue-add" aria-label={ko("Queue", "대기열에 넣기", "加入队列")} title={ko("Queue: sent when this turn ends (Enter)", "대기열에 넣기: 이 턴이 끝나면 보내요 (Enter)", "加入队列：本轮结束后发送 (Enter)")} disabled={composerDisabled || !draft.trim()} onClick={queueDraft} data-disabled-reason={composerDisabled || !draft.trim() ? sendReason : undefined}><FiArrowUp size={14} aria-hidden="true" /></button>
 						</span>
-						: <button type="button" data-fid="agent_send" className="agent-send" aria-label="Send" title="Send (Enter)" disabled={composerDisabled || !draft.trim()} onClick={() => runTurn(draft)}><FiArrowUp size={14} aria-hidden="true" /></button>}
+						: <button type="button" data-fid="agent_send" className="agent-send" aria-label="Send" title="Send (Enter)" disabled={composerDisabled || !draft.trim()} onClick={() => runTurn(draft)} data-disabled-reason={composerDisabled || !draft.trim() ? sendReason : undefined}><FiArrowUp size={14} aria-hidden="true" /></button>}
 				</div>
 				<ModelRolesLine model={model} roles={selectedModelRoles(modelRoles, model)} /><PickedModelCheck model={model} />
 			</div>
