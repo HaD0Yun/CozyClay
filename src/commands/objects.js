@@ -13,6 +13,7 @@ import { placeObjectCopies } from '../object-copies.js';
 import { STUDIO_TOOL_SCHEMAS, StudioSchemas, StudioProtocolError } from '../studio-agent-protocol.js';
 import { characterName } from '../character-name.js';
 import { actingAs, madeArgs, nameHolder, nameTakenText, userActs } from '../object-made.js';
+import { normalizeObjectOps } from '../agent-arg-shapes.js';
 
 // An argument refusal that names its field for studio:refused (#1042); the message is what the agent reads.
 const argumentFail = (message, path, rule = 'check') => { throw new StudioProtocolError('INVALID_ARGUMENT', message, { path, rule }); };
@@ -160,7 +161,7 @@ export function register(registry, ports) {
 			return withLightWarnings(entry.run(args.ops ? { ops } : ops[0]), owned().read());
 		} });
 	} }, ports, semantic[0]);
-	for (const declaration of semantic.slice(1)) registry.register({ ...declaration, available, run: methods[declaration.id] });
+	for (const declaration of semantic.slice(1)) registry.register({ ...declaration, ...(declaration.id === 'objects.arrange' ? { normalizeArgs: normalizeObjectOps } : {}), available, run: methods[declaration.id] });
 	// Native adapters stay usable until their owner is mounted. In the editor,
 	// domains mount before registry construction, so this is always the bus alias.
 	if (ports.storeDomain?.('objects')) registry.registerToolAlias('arrange_objects', 'objects.arrange');

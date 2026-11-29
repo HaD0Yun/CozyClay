@@ -63,7 +63,7 @@ function resolveOpRefs(op, state, selfId) {
   return out;
 }
 function boxPoints(bounds) {
-  if (!bounds || ['x', 'y', 'z'].some(a => !Number.isFinite(bounds.min?.[a]) || !Number.isFinite(bounds.max?.[a]) || bounds.min[a] > bounds.max[a])) fail('TARGET_NOT_READY', 'Evaluated bounds are unavailable.');
+  if (!bounds || ['x', 'y', 'z'].some(a => !Number.isFinite(bounds.min?.[a]) || !Number.isFinite(bounds.max?.[a]) || bounds.min[a] > bounds.max[a])) throw new StudioProtocolError('TARGET_NOT_READY', 'Its evaluated bounds are not available yet (a body or model still loading); wait a moment and send the same command again.', { transient: true });
   return Object.assign([bounds.min.x, bounds.max.x].flatMap(x => [bounds.min.y, bounds.max.y].flatMap(y => [bounds.min.z, bounds.max.z].map(z => new Vector3(x, y, z)))), { body: bounds.points, bones: bounds.bones, radii: bounds.radii }); // body: posed bone points, bones their [parent, child] pairs, radii a drawn radius round each point, when the port has them
 }
 function geometry(entity, state, ports) {
@@ -349,7 +349,7 @@ function sightChecks(subjects, boxes, cameraPosition, state, ports) {
 /** Framing evidence for entity ids through the current shot camera at the
  * current frame: the same subject-bounds projection and sight line frame_shot reports. */
 export function framingChecks(ids, state, ports) {
-  if (!state.camera || !SENSOR_FORMATS[state.filmback?.sensorId] || !(state.filmback.aspectRatio > 0)) fail('TARGET_NOT_READY', 'The shot camera and filmback must be available.');
+  if (!state.camera || !SENSOR_FORMATS[state.filmback?.sensorId] || !(state.filmback.aspectRatio > 0)) throw new StudioProtocolError('TARGET_NOT_READY', 'The shot camera is not mounted yet (the editor is still loading); wait a moment and send the same frame_shot again.', { transient: true });
   const subjects = ids.map(id => entityById(state, id)), boxes = subjects.map(entity => geometry(entity, state, ports)), fov = focalMmToFov(state.camera.focalMm, state.filmback.sensorId, state.filmback.aspectRatio);
   // Cut by the frame edge: a posed body's bones (its box's corners stand off the body) with the outline of any drawn radius round them
   // (a capsule figure, outlinePoints), anything else's box. The size is the boxes'.
@@ -387,7 +387,7 @@ export function frameDraft(command, state, ports) {
   if (state.frameCount <= 0) fail('TARGET_NOT_READY', 'A nonempty timeline is required; installing a take with motion.compile grows it to cover the take.');
   const subjects = command.args.subjectIds.map(id => frameSubject(id, state, SENSOR_FORMATS)), subject = subjectsCenter(subjects), boxes = subjects.map(entry => geometry(entry, state, ports));
   const points = boxes.flat(), bounds = aabb(points), height = bounds.y.max - bounds.y.min;
-  if (height <= EPS) fail('TARGET_NOT_READY', `${subjects[0].id} has no measurable height yet (its body is still loading); wait a moment and send the same frame_shot again.`);
+  if (height <= EPS) throw new StudioProtocolError('TARGET_NOT_READY', `${subjects[0].id} has no measurable height yet (its body is still loading); wait a moment and send the same frame_shot again.`, { transient: true });
   let shot = command.args.shotId ? state.shotDocument.shots.find(s => s.id === command.args.shotId) : shotAtFrame(state.shotDocument.shots, state.frame) ?? state.shotDocument.shots.find(s => s.id === state.selectedShotId);
   const created = !shot && !state.shotDocument.shots.length && !command.args.shotId;
   if (created) shot = createShot('Shot 1', 0, state.frameCount - 1);
