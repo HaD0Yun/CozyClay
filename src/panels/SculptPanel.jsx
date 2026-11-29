@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Foldout from "./Foldout.jsx";
 import { ko } from "../locale.js";
-import { effortOptions } from "../workflow/agent-client.js";
-import { saveExport } from "../export-workspace.js";
+import { effortOptions } from "../workflow/agent-client.js"; import { saveExport } from "../export-workspace.js";
 import SculptPartTree from "./SculptPartTree.jsx";
 import "./sculpt.css";
 

@@ -21,8 +21,8 @@ const MAX_PATH_POINTS = 64;
 // MAX_PATH_MARKS in all, never closer than MARK_GAP of the route's length.
 const MAX_PATH_MARKS = 8;
 const MARK_GAP = 0.03;
-const ROOM_LIMIT = WORLD.position; // largest |x| and |z| of a path point, m
-const MAX_HEIGHT = WORLD.pathHeight; // highest y of a path point, m
+// largest |x| and |z| of a path point and its highest y, m
+const ROOM_LIMIT = WORLD.position, MAX_HEIGHT = WORLD.pathHeight;
 // A mark's lean (bank / pitch) is a body tilt, not a flip: ±90° is a vehicle on
 // its side, past that it is a different (and unreachable-by-slider) gesture.
 const MAX_LEAN = 90;

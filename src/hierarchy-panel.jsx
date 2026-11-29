@@ -112,8 +112,7 @@ function displayHierarchyLabel(node) {
 	if (node.kind === "scene") return displaySceneName(node.label);
 	const characterNumber = /^Character (\d+)$/.exec(node.label)?.[1];
 	if (characterNumber) return ko(node.label, `인물 ${characterNumber}`, `角色 ${characterNumber}`);
-	const translated = HIERARCHY_LABELS_KO[node.label];
-	return translated ? ko(node.label, translated) : node.label;
+	return HIERARCHY_LABELS_KO[node.label] ? ko(node.label, HIERARCHY_LABELS_KO[node.label]) : node.label;
 }
 
 const OUTLINER_TYPES = {

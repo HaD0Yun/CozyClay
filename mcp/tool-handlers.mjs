@@ -255,8 +255,8 @@ const castHint = () =>
 		.map((c, i) => `Character ${i + 1}=${c.id}`)
 		.join(", ")}`;
 
-/** The camera's gate: its sensor and picture aspect, the camera's own values
- * first, then the active stage's, then the defaults. */
+// The camera's gate: its sensor and picture aspect, the camera's own values
+// first, then the active stage's, then the defaults.
 const filmback = () => ({
 	sensorId: state.camera.sensorId ?? stage().sensorId ?? DEFAULT_SENSOR_FORMAT,
 	aspectRatio: state.camera.aspectRatio ?? shotAspectRatio(stage().shotAspect),
@@ -1720,8 +1720,7 @@ export const createToolHandlers = ({ projectRootPromise } = {}) => {
 					return text(`Could not write project: ${error.message}`);
 				}
 				const project = serializeSavedProject({
-					document: state.doc,
-					camera: state.camera,
+					document: state.doc, camera: state.camera,
 					name: state.name,
 				});
 				try {
