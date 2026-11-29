@@ -37,6 +37,6 @@ export function frameSubject(subjectId, state, sensorFormats) {
     if (state.objects?.some(o => o.id === subjectId)) fail('INVALID_ARGUMENT', `$.args.subjectIds[0]: ${subjectId} is an object; frame_shot frames a character. ${list}`, { path: '$.args.subjectIds[]', rule: 'check' });
     fail('STALE_TARGET', `$.args.subjectIds[0]: no character ${subjectId} in this scene. ${list}`);
   }
-  if (!state.camera || !sensorFormats[state.filmback?.sensorId] || !(state.filmback.aspectRatio > 0)) fail('TARGET_NOT_READY', 'The shot camera is not mounted yet (the editor is still loading); wait a moment and send the same frame_shot again.');
+  if (!state.camera || !sensorFormats[state.filmback?.sensorId] || !(state.filmback.aspectRatio > 0)) fail('TARGET_NOT_READY', 'The shot camera is not mounted yet (the editor is still loading); wait a moment and send the same frame_shot again.', { transient: true });
   return subject;
 }

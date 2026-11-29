@@ -15,7 +15,7 @@ import './elements/shot.js';
 import { changedIds, fail, shotLabel } from './shared.js';
 import { repairOptics } from '../camera-optics.js';
 import { repairReview } from '../shot-review.js';
-import { heldReport, resolveOverShot } from './shot-held.js';
+import { heldReport, resolveOverShot } from './shot-held.js'; import { normalizeFrameSubjects } from '../agent-arg-shapes.js';
 import { CANDIDATE_INPUT, CANDIDATE_PROPERTIES, framedOrCandidates, normalizeCandidateArgs } from './shot-candidates.js';
 
 const id = StudioSchemas.TargetGuard.properties.targetId;
@@ -194,7 +194,7 @@ export function register(registry, ports) {
   for (const declaration of declarations.filter(row => row.id !== 'shot.set')) registry.register({ ...declaration,
     ...(declaration.id === 'shot.setRange' ? { normalizeArgs: lenientRange } : {}),
     // run_action shot.frame reads a crew's framing words as frame_shot does (studio-framing-words.js, #1042).
-    ...(declaration.id === 'shot.frame' ? { normalizeArgs: normalizeCandidateArgs } : {}),
+    ...(declaration.id === 'shot.frame' ? { normalizeArgs: args => normalizeCandidateArgs(normalizeFrameSubjects(args)) } : {}),
     available: state => mounted() === true ? (availability[declaration.id] ?? (existing.includes(declaration) ? hasShots : () => true))(state) : mounted(),
     run(args) {
       if (declaration.id === 'shot.frame') return framedOrCandidates(args, { framed, measure });

@@ -12,6 +12,7 @@ import { track } from '../analytics.js';
 import { createStableItemId } from '../stable-items.js';
 import { STUDIO_TOOL_SCHEMAS, StudioSchemas } from '../studio-agent-protocol.js';
 import { characterName } from '../character-name.js';
+import { normalizeCharacterOps } from '../agent-arg-shapes.js';
 
 const id = StudioSchemas.TargetGuard.properties.targetId;
 const input = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required, additionalProperties: false });
@@ -31,7 +32,7 @@ const semantic = [
 	studioActionDeclaration('character.move'),
 	mutation('character.setPose', 'Set character pose', input({ characterId: id, pose: { oneOf: [id, record, { type: 'null' }] }, clearMotion: { type: 'boolean' } }, ['characterId', 'pose'])),
 	
-	mutation('characters.arrange', 'Arrange characters', STUDIO_TOOL_SCHEMAS.arrange_characters),
+	{ ...mutation('characters.arrange', 'Arrange characters', STUDIO_TOOL_SCHEMAS.arrange_characters), normalizeArgs: normalizeCharacterOps },
 	// An empty cast is a legal stage (character.remove may empty it too); the UI replaces the cast with [] when the
 	// last character goes or an empty scene loads, and a minItems refusal there was thrown uncaught (#1040).
 	mutation('cast.replace', 'Replace cast', input({ characters: { type: 'array', items: record } }), 'ui-only'),

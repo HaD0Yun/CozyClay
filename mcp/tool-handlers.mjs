@@ -33,7 +33,7 @@ import { readMeshFromPath } from "./mesh-file.mjs";
 import { encodePng, readImageFromPath } from "./image-file.mjs";
 import { rankingRow, scoreSculptAgainstReference } from "../src/sculpt-compare.js";
 import { scoreSculptAgainstViews } from "../src/sculpt-views.js";
-import { DEFAULT_POSE } from "../src/poses.js";
+import { DEFAULT_POSE } from "../src/poses.js"; import { cameraSubjectId, sendUntilReady } from "../src/mcp-live-retry.js";
 
 import {
 	CAMERA_MOVES,
@@ -205,13 +205,13 @@ const executeStudioCommand = async ({ action, args, expectedRevision, commandId,
 	// between that inspect and the context read is the editor's to refuse (STALE_SCENE).
 	const inspectedRevision = Number.isSafeInteger(inspected?.revision?.scene) ? inspected.revision.scene : context.revision.scene;
 	const declared = inspected.actions?.find((row) => row.id === action);
-	const receipt = await liveHub.command("run_action", {
+	const receipt = await sendUntilReady(async id => liveHub.command("run_action", { // a transient TARGET_NOT_READY is waited out (src/mcp-live-retry.js)
 		name: "run_action",
 		args: { action, args: typeof args === "function" ? await args(context) : args ?? {}, ...(confirmationToken ? { confirmationToken } : {}) },
-		commandId: commandId ?? randomUUID(),
+		commandId: id,
 		host: Object.fromEntries(STUDIO_IDENTITY_KEYS.map((key) => [key, context.host[key]])),
 		expectedRevision: expectedRevision ?? inspectedRevision,
-	}, workspaceHandle, { timeoutMs: timeoutMs ?? (declared?.timeoutMs === undefined ? undefined : Math.min(MAX_COMMAND_TIMEOUT_MS, declared.timeoutMs)) });
+	}, workspaceHandle, { timeoutMs: timeoutMs ?? (declared?.timeoutMs === undefined ? undefined : Math.min(MAX_COMMAND_TIMEOUT_MS, declared.timeoutMs)) }), commandId, { newId: randomUUID });
 	return receipt;
 };
 // A refusal is the editor's receipt: its code and recovery are the answer.
@@ -726,7 +726,7 @@ export const createToolHandlers = ({ projectRootPromise } = {}) => {
 							const lookAt = [look_at_x, look_at_y, look_at_z].every(value => value !== undefined)
 								? { x: look_at_x, y: look_at_y, z: look_at_z }
 								: Object.fromEntries(["x", "y", "z"].map(axis => [axis, position[axis] + camera.lookAt[axis] - camera.position[axis]]));
-							return { subjectIds: [state.focusLocked ? state.focus : context.activeCharacterId],
+							return { subjectIds: [cameraSubjectId(state.focusLocked ? state.focus : null, context)], // never [null] (#1426)
 								framing: { exact: { position, lookAt, focalMm: focal_mm ?? camera.focalMm } } };
 						} });
 					} catch (error) {

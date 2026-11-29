@@ -5,7 +5,7 @@ import { StudioProtocolError, StudioSchemas, validateStudioSchema, validateRecei
 import { agentTurnControls, markAgentTurn, turnEditPoint, recordTurnEdit, undoTurnEdit } from './agent-turn-mark.js';
 import { createBusTasks, GESTURE_FREE_TASK_CONTROLS } from './bus-tasks.js'; import { uiTransactionOpen } from './studio-busy.js'; import { holdRefusal } from './agent-turn-hold.js';
 import { createHistoryReceipts, noteRefusal, noteUndone } from './command-bus-telemetry.js'; import { checkNoteRange } from './note-range-guard.js';
-import { fitSized, receiptSizes } from './receipt-sizes.js';
+import { fitSized, receiptSizes } from './receipt-sizes.js'; import { uiOnlyRefusal } from './ui-only-hints.js';
 
 export { withCommandHistory } from './command-history.js';
 
@@ -21,7 +21,7 @@ export function createCommandBus({ registry, ports }) {
   const tasks = createBusTasks({ ports, emit: event => emit(event) });
   function exposure(entry, args, request) {
     if (request.origin === 'ui') return;
-    if (entry.exposure === 'ui-only') fail('CAPABILITY_MISSING', entry.uiOnlyHint ?? 'This command is available only from the Studio UI.');
+    if (entry.exposure === 'ui-only') fail('CAPABILITY_MISSING', entry.uiOnlyHint ?? uiOnlyRefusal(entry.id)); // names the agent-callable way (#1426)
     if (entry.id === 'load_scenes') {
       const ids = scenes => [...new Set(scenes.map(scene => scene.id))].sort();
       if (same(ids(args.document.scenes), ids(registry.state().scenes))) return;

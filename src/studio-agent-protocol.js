@@ -4,7 +4,7 @@ import { STUDIO_ERROR_CODES, refusalCode } from "./studio-error-codes.js";
 import { EFFECT_VALUE_SCHEMA } from "./effects/effect-record.js";
 import { TEXT_VALUE_SCHEMA } from "./text/text-record.js";
 import { normalizeFramingArgs } from "./studio-framing-words.js";
-import { wrongType, unknownField, missingField, arrayRefusal, duplicateItem, stringRefusal, enumRefusal, numberRefusal, unionRefusal } from "./studio-schema-errors.js";
+import { wrongType, unknownField, missingField, arrayRefusal, duplicateItem, stringRefusal, enumRefusal, numberRefusal, unionRefusal, discriminatedFailure } from "./studio-schema-errors.js";
 // Mirrors CAST_STYLES (project.js) and POSTURES (scenes.js). Neither is imported: both pull in three.js,
 // which the agent sidecar must not load. The protocol tests pin the lists to their owners.
 // LEGACY_PREVIS_MODES: an older editor still sends scene.previsMode (and a shot's kind and caption, and
@@ -337,7 +337,7 @@ export function validateStudioSchema(schema, value, code = "INVALID_ARGUMENT", p
 		// path, instead of the union's own shallow message. A union of plain values
 		// (true, false or "ifClean") that failed at its own path names every form.
 		if (matches.length === 0 && failures.length) {
-			const kind = record(value) && record(value.target) ? value.target.kind : undefined, discriminated = kind !== undefined && failures.find(({ branch }) => branch.properties?.target?.properties?.kind?.const === kind);
+			const discriminated = discriminatedFailure(failures, value); // by target.kind, or by an op's "op" (studio-schema-errors.js)
 			const forms = !discriminated && unionRefusal(path, failures, value);
 			if (forms) fail(code, forms, path, { rule: "variant" });
 			const chosen = discriminated || failures.reduce((best, next) => next.error.details.path.length > best.error.details.path.length ? next : best);

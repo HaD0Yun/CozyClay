@@ -13,6 +13,7 @@ import { placeObjectCopies } from '../object-copies.js';
 import { STUDIO_TOOL_SCHEMAS, StudioSchemas, StudioProtocolError } from '../studio-agent-protocol.js';
 import { characterName } from '../character-name.js';
 import { actingAs, madeArgs, nameHolder, nameTakenText, userActs } from '../object-made.js';
+import { normalizeObjectOps } from '../agent-arg-shapes.js';
 
 // An argument refusal that names its field for studio:refused (#1042); the message is what the agent reads.
 const argumentFail = (message, path, rule = 'check') => { throw new StudioProtocolError('INVALID_ARGUMENT', message, { path, rule }); };
@@ -52,7 +53,7 @@ const semantic = [
 	{ ...mutation('object.update', 'Update object', input({ id, patch: { type: 'object', properties: {}, additionalProperties: true } }, [])), agentHidden: true },
 	// agentHidden: object.update takes a free-form patch (wire callers are refused unknown keys), so the agent's action index and inspect_studio leave it out
 	// and the prompt points at object.set / arrange_objects; MCP, the CLI and the UI keep it.
-	mutation('objects.arrange', 'Arrange objects', STUDIO_TOOL_SCHEMAS.arrange_objects),
+	{ ...mutation('objects.arrange', 'Arrange objects', STUDIO_TOOL_SCHEMAS.arrange_objects), normalizeArgs: normalizeObjectOps },
 ];
 const batch = { id: 'objects.batch', label: 'Batch objects', description: 'Apply legacy object operations in one retained entry.', kind: 'job', domain: 'objects',
 	input: input({ ops: { type: 'array', maxItems: 100, items: input({ name: { type: 'string' }, args: { type: 'object', properties: {}, additionalProperties: true } }) }, atomic: { type: 'boolean' }, stopOnError: { type: 'boolean' }, label: { type: 'string' } }, ['ops']) };
