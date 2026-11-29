@@ -32,6 +32,18 @@ const statuses = steps => steps.map(step => step.status).join(" ");
 const planned = () => { const frames = []; return { frames, plan: createPlanTool({ emit: frame => frames.push(frame) }) }; };
 const STEPS = ["수레 몸체", "진열 소품", "자전거", "풀밭", "조명·카메라"];
 
+test("done() is true only when the plan has steps and every one is done", async () => {
+	const { plan } = planned();
+	assert.equal(plan.done(), false, "no plan: the model has said nothing");
+	await plan.handler({ steps: ["a", "b"] });
+	await plan.handler({ done: 0 });
+	assert.equal(plan.done(), false, "a step is open");
+	await plan.handler({ done: 1 });
+	assert.equal(plan.done(), true);
+	await plan.handler({ add: ["c"] });
+	assert.equal(plan.done(), false, "a step added after: open again");
+});
+
 test("plan sets a list, checks steps off and moves the active step on by itself", async () => {
 	const { frames, plan } = planned();
 	assert.deepEqual(await plan.handler({ steps: STEPS }), { ok: true, plan: STEPS.map((text, i) => ({ text, status: i ? "pending" : "active" })) }, "a new plan starts at step 0");
