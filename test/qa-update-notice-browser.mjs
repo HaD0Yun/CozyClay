@@ -41,13 +41,14 @@ execFileSync("tar", ["-xf", join(temp, "pkg.tar"), "-C", pkg]);
 mkdirSync(join(pkg, "dist", "app"), { recursive: true });
 writeFileSync(join(pkg, "dist", "app", "index.html"), "<!doctype html><title>qa</title>");
 symlinkSync(join(ROOT, "node_modules"), join(pkg, "node_modules"));
-const registry = createServer((_req, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ name: "cozyclay", version: "3.9.9" })); });
+// #1438: /releases/<version> stands in for the GitHub release the notice's one line comes from.
+const registry = createServer((req, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(req.url.startsWith("/releases/") ? { body: "Shots now say what happens and when. More." } : { name: "cozyclay", version: "3.9.9" })); });
 await new Promise((done) => registry.listen(0, "127.0.0.1", done));
 const gate = join(temp, "npm-gate");
 let launcher = null;
 async function startLauncher(mode) {
 	if (launcher) { launcher.kill("SIGTERM"); await new Promise((done) => launcher.once("exit", done)); }
-	const env = { ...process.env, COZYCLAY_REGISTRY_URL: `http://127.0.0.1:${registry.address().port}/cozyclay/latest`,
+	const env = { ...process.env, COZYCLAY_REGISTRY_URL: `http://127.0.0.1:${registry.address().port}/cozyclay/latest`, COZYCLAY_RELEASE_URL: `http://127.0.0.1:${registry.address().port}/releases/{version}`,
 		COZYCLAY_NPM_BIN: join(ROOT, "test", "fixtures", "fake-npm.mjs"), FAKE_NPM_ROOT: npmRoot, FAKE_NPM_MODE: mode, FAKE_NPM_GATE: gate,
 		FAKE_NPM_LOG: join(temp, "npm.log"), XDG_CONFIG_HOME: join(temp, "config"), COZYCLAY_LIVE_PORT: String(launcherPort + 100),
 		COZYCLAY_RESTART_BIN: join(ROOT, "test", "fixtures", "fake-launcher.mjs"), FAKE_LAUNCHER_LOG: join(temp, "launcher.log"),
@@ -152,6 +153,10 @@ try {
 	await load("?agent=mock&state=ready&speed=0.15");
 	await waitFor(`${view("update-chip")} === 'available'`, "the available chip");
 	console.log(`CHIP ${await text("[data-testid=update-chip]")}`);
+	// #1438: the pill says what is new and carries its own action; nothing opened by itself.
+	assert.match(await text("[data-testid=update-summary]"), /^Shots now say what happens and when\.$/);
+	assert.equal(await text("[data-testid=update-inline]"), "Update now");
+	assert.equal(await evaluate("!!document.querySelector('[data-testid=update-dialog]')"), false, "no dialog on load");
 	await shot("01-chip-available");
 	await click("update-chip");
 	await waitFor(`${view("update-dialog")} === 'available' && document.querySelector('[data-testid=update-now]')?.disabled === false`, "the dialog with Update now enabled");

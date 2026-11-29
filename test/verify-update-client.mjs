@@ -61,7 +61,10 @@ const settle = async () => { for (let i = 0; i < 5; i += 1) await Promise.resolv
 		assert.equal(state.view, view, `${name}: view`);
 		assert.deepEqual(state.actions, actions, `${name}: actions`);
 	}
-	assert.equal(nextUpdateState(info({ kind: "npx" })).command, "npx cozyclay", "npx copies npx cozyclay");
+	assert.equal(nextUpdateState(info({ kind: "npx" })).command, "npx cozyclay@latest", "npx copies npx cozyclay@latest (#1438)");
+	assert.equal(nextUpdateState(info({ summary: "New shots." })).summary, "New shots.", "the release summary reaches the notice");
+	assert.equal(info({ summary: "x".repeat(161) }).summary, null, "an overlong summary is dropped");
+	assert.equal(info({ summary: 42 }).summary, null, "a non-string summary is dropped");
 	assert.equal(nextUpdateState(info({ canSelfUpdate: false })).command, "npm install -g cozyclay@latest");
 	assert.equal(nextUpdateState(info({ phase: "restart_needed" })).command, "cclay", "restart copies cclay");
 	assert.equal(nextUpdateState(info({ phase: "failed", errorClass: "private" })).errorClass, "other", "an unknown error class reads as other");

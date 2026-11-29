@@ -25,7 +25,7 @@ const PHASES = new Set(["idle", "updating", "restart_needed", "failed"]);
 const ERROR_CLASSES = new Set(["permission", "network", "node_version", "npm_missing", "other"]);
 const NOTES_PREFIX = "https://github.com/HaD0Yun/CozyClay/releases/tag/v";
 const GLOBAL_COMMAND = "npm install -g cozyclay@latest";
-const NPX_COMMAND = "npx cozyclay";
+const NPX_COMMAND = "npx cozyclay@latest";
 const RESTART_COMMAND = "cclay";
 
 /** True on a page the npm launcher served (it injects window.__COZYCLAY_RUNTIME__). */
@@ -54,6 +54,8 @@ export function normalizeUpdateInfo(body) {
 		installed: version(body.installed),
 		// Opened in a new tab, so only the project's own release page is accepted.
 		notesUrl: latest && body.notesUrl === `${NOTES_PREFIX}${latest}` ? body.notesUrl : null,
+		// The release's one line (#1438), rendered as text; anything long or not a string is dropped.
+		summary: typeof body.summary === "string" && body.summary.length <= 160 ? body.summary : null,
 		command: kind === "npx" ? NPX_COMMAND : GLOBAL_COMMAND,
 	};
 }
@@ -112,7 +114,7 @@ const RESTART_ACTIONS = { restarting: [], restarted: ["reload"], restart_timeout
 export function nextUpdateState(info, local = {}) {
 	if (!info || !info.enabled) return HIDDEN;
 	const base = {
-		current: info.current, latest: info.latest, kind: info.kind, notesUrl: info.notesUrl,
+		current: info.current, latest: info.latest, kind: info.kind, notesUrl: info.notesUrl, summary: info.summary ?? null,
 		command: info.command, canSelfUpdate: info.canSelfUpdate, errorClass: null,
 	};
 	if (RESTART_ACTIONS[local.restart]) return { ...base, latest: local.target ?? info.latest, view: local.restart, command: RESTART_COMMAND, actions: RESTART_ACTIONS[local.restart] };

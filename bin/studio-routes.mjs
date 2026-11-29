@@ -14,6 +14,7 @@ import { lookupLatest } from "./update-check.mjs";
 import { canSelfUpdate, createInstaller } from "./update-install.mjs";
 import { createRestarter } from "./update-restart.mjs";
 import { createUpdateRoutes } from "./update-routes.mjs";
+import { createReleaseSummary } from "./update-summary.mjs";
 
 /**
  * Returns a handler that answers a /__cozyclay/* request and returns true, or
@@ -32,6 +33,7 @@ export function createStudioRoutes({ port, stateFile, takeRuntime, update: { cur
 		canSelfUpdate: () => canSelfUpdate({ pkgRoot }),
 		installer: createInstaller(),
 		restarter: restart ? createRestarter({ port, ...restart }) : null,
+		releaseSummary: createReleaseSummary({ stateDir }),
 	});
 	// GET only, from the Studio page or a local process without an Origin (the
 	// host app's own fetch), like GET /__cozyclay/update.

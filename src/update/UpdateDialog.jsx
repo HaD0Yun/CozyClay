@@ -45,15 +45,15 @@ function bodyOf(state) {
 			"CozyClay 未在 30 秒内恢复。请在终端中退出（Ctrl+C），然后重新运行 `cclay`。");
 	}
 	if (state.kind === "npx") {
-		return ko("Quit CozyClay in the terminal and run `npx cozyclay` again. npx fetches the newest version each time (internet needed).",
-			"터미널에서 CozyClay를 종료하고 `npx cozyclay`를 다시 실행하세요. npx가 매번 최신 버전을 받아요 (인터넷 필요).",
-			"请在终端中退出 CozyClay，然后重新运行 `npx cozyclay`。npx 每次都会获取最新版本（需要联网）。");
+		return ko("Quit CozyClay in the terminal (Ctrl+C) and run `npx cozyclay@latest`. Closing the browser tab alone keeps the old version running.",
+			"터미널에서 CozyClay를 종료(Ctrl+C)하고 `npx cozyclay@latest`를 실행하세요. 브라우저 탭만 닫으면 옛 버전이 계속 돌아가요.",
+			"请在终端中退出 CozyClay（Ctrl+C），然后运行 `npx cozyclay@latest`。只关闭浏览器标签页，旧版本会继续运行。");
 	}
 	return null;
 }
 
 /** navigator.clipboard, else a hidden textarea and execCommand("copy"). Resolves true when copied. */
-async function copyText(text) {
+export async function copyText(text) {
 	try {
 		await navigator.clipboard.writeText(text);
 		return true;
@@ -114,6 +114,7 @@ export default function UpdateDialog({ state, onClose, onLater, onUpdate, onRest
 					{state.view === "available" && state.current && (
 						<p className="menubar-dialog-meta">{ko(`You have ${state.current}.`, `지금은 ${state.current} 버전이에요.`, `当前版本为 ${state.current}。`)}</p>
 					)}
+					{state.view === "available" && state.summary && <p className="update-dialog-text" data-testid="update-dialog-summary">{state.summary}</p>}
 					{body && <p className="update-dialog-text">{body}</p>}
 					{state.actions.includes("copy_command") && <code className="update-dialog-command">{state.command}</code>}
 					{state.view === "available" && state.notesUrl && (

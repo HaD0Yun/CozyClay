@@ -180,7 +180,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-shot-look.mjs",
 	"test/verify-timeline-shots.mjs",
 	"test/verify-tool-handlers.mjs",
-	"test/verify-update-check.mjs", "test/verify-update-routes.mjs", "test/verify-update-client.mjs", "test/verify-star-prompt.mjs", "test/verify-host-contract.mjs",
+	"test/verify-update-check.mjs", "test/verify-update-routes.mjs", "test/verify-update-client.mjs", "test/verify-update-summary.mjs", "test/verify-star-prompt.mjs", "test/verify-host-contract.mjs",
 	"test/verify-usd-camera.mjs",
 	"test/verify-zip-store.mjs",
 	"test/verify-render-passes.mjs", "test/verify-depth-plate.mjs",

@@ -32,6 +32,41 @@
 	}
 	.v2-topbar .update-chip[data-update-view="failed"] .update-chip-dot { background: var(--danger, #e5484d); }
 	.v2-topbar .update-chip[data-update-view="restart_needed"] .update-chip-dot { background: var(--ok, #4fbf7a); }
+	/* #1438: the available view is an accent pill with its own action, readable at a glance. */
+	.v2-topbar .update-chip-wrap[data-update-view="available"] {
+		min-width: 0;
+		padding: 0 2px 0 0;
+		border-radius: var(--r-1, 4px);
+		background: color-mix(in srgb, var(--primary, #7258a0) 22%, transparent);
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary, #7258a0) 55%, transparent);
+	}
+	.v2-topbar .update-chip-wrap[data-update-view="available"] .update-chip { min-width: 0; color: var(--text-1, #e4e4e7); }
+	.v2-topbar .update-chip-wrap { min-width: 0; flex-shrink: 1; }
+	.v2-topbar .update-chip-summary {
+		min-width: 0;
+		max-width: 46ch;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: var(--text-2, #9b9ba1);
+		font-weight: 400;
+	}
+	.v2-topbar .update-chip-action {
+		flex: none;
+		height: 20px;
+		padding: 0 var(--sp-1, 8px);
+		border: 0;
+		border-radius: var(--r-1, 4px);
+		background: var(--primary, #7258a0);
+		color: var(--text-selected, #fff);
+		font: 600 var(--secondary-size, 11px) var(--sans);
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.v2-topbar .update-chip-action:hover:not(:disabled) { background: color-mix(in srgb, var(--primary, #7258a0) 86%, var(--text-selected, #fff)); }
+	.v2-topbar .update-chip-action:disabled { background: var(--surface-raised, #1e1e21); color: var(--text-off, #4f4f55); cursor: default; }
+	/* Narrow windows drop the one line first, then the label: the action button stays. */
+	@media (max-width: 1100px) { .v2-topbar .update-chip-summary { display: none; } }
+	@media (max-width: 560px) { .v2-topbar .update-chip-wrap[data-update-view="available"] .update-chip-text { display: none; } }
 	.v2-topbar .update-chip-dismiss {
 		display: grid;
 		place-items: center;

@@ -100,9 +100,13 @@ operating-system label, and (for npm sessions) `install_kind` (`npx` or
 `global`) and `update_status` (`latest`, `outdated`, or `unknown`, from the
 package's own cached update check). Source checkouts are classified as `clone` and remain telemetry-off.
 The update notice asks the launcher on `127.0.0.1` whether a newer release
-exists. The launcher answers from that same cached check, so the notice adds
-no request to anyone else. **Update now** runs `npm install -g
-cozyclay@<version>` on your machine, and only when you press it.
+exists. The launcher answers from that same cached check. Only when a newer
+release exists, the launcher also reads that release's public notes from
+`api.github.com` once per version (no cookies, nothing about you or your
+project in the request; cached in `update-summary.json`) to show its first
+sentence in the notice; turning update checks off stops it too. **Update now**
+runs `npm install -g cozyclay@<version>` on your machine, and only when you
+press it.
 The first npm launch may optionally answer a one-line channel question
 (`x`, `hn`, `reddit`, `github`, `site`, `friend`, `other`, or `skip`); `skip` sends no
 acquisition value. A copied `npx cozyclay --via site` (or `--via playground`)

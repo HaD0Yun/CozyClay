@@ -28,15 +28,16 @@ function sendJson(res, status, body, headers = {}) {
  * @param {() => Promise<boolean>} options.canSelfUpdate
  * @param {{startInstall(version: string): boolean, getState(): object}} options.installer
  * @param {{target(): Promise<string|null>, restart(): Promise<void>}} [options.restarter] absent: restart answers 409
+ * @param {(version: string) => Promise<string|null>} [options.releaseSummary] the notice's one line (#1438)
  */
-export function createUpdateRoutes({ currentVersion, checkLatest, kind, enabled, port, canSelfUpdate, installer, restarter = null }) {
-	const command = kind === "npx" ? "npx cozyclay" : "npm install -g cozyclay@latest";
+export function createUpdateRoutes({ currentVersion, checkLatest, kind, enabled, port, canSelfUpdate, installer, restarter = null, releaseSummary = async () => null }) {
+	const command = kind === "npx" ? "npx cozyclay@latest" : "npm install -g cozyclay@latest";
 	const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 	// Spelled in two parts so the G014 loopback invariant does not read it as a client URL.
 	const origins = new Set([`http://127.0.0.1:${port}`, `http://${"local" + "host"}:${port}`]);
 
 	async function info() {
-		const base = { enabled, current: currentVersion, latest: null, status: "unknown", kind, canSelfUpdate: false, phase: "idle", errorClass: null, durationMs: null, installed: null, notesUrl: null, command };
+		const base = { enabled, current: currentVersion, latest: null, status: "unknown", kind, canSelfUpdate: false, phase: "idle", errorClass: null, durationMs: null, installed: null, notesUrl: null, summary: null, command };
 		if (!enabled) return base;
 		const [{ latest, status }, selfUpdate] = await Promise.all([
 			checkLatest().catch(() => ({ latest: null, status: "unknown" })),
@@ -44,6 +45,8 @@ export function createUpdateRoutes({ currentVersion, checkLatest, kind, enabled,
 		]);
 		const { phase, errorClass, durationMs, version: installing } = installer.getState();
 		const finished = phase === "restart_needed" || phase === "failed";
+		// Asked only when there is a newer version to describe: a current launch makes no request.
+		const summary = latest && status === "outdated" ? await releaseSummary(latest).catch(() => null) : null;
 		return {
 			...base,
 			latest: latest ?? null,
@@ -55,6 +58,7 @@ export function createUpdateRoutes({ currentVersion, checkLatest, kind, enabled,
 			// The version npm installs or installed: the restart target, even if the registry moves on meanwhile.
 			installed: phase === "updating" || phase === "restart_needed" ? installing : null,
 			notesUrl: latest ? `${NOTES_URL}${latest}` : null,
+			summary: typeof summary === "string" ? summary : null,
 		};
 	}
 
