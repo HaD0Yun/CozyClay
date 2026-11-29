@@ -44,11 +44,11 @@ export function splitSavedCamera(document) {
 	};
 }
 
-/** Shared project envelope and camera persistence for terminal saves. */
+/** The shared project envelope plus camera persistence, for saves made from a terminal or the MCP server. */
 export function serializeSavedProject({ document, camera = {}, name, workspaceLayout = null, ...metadata }) {
 	return JSON.stringify(createProjectDocument({
 		...metadata,
-		scenesDocument: documentWithCamera(document, camera),
+		scenesDocument: documentWithCamera(document, camera ?? {}),
 		workspaceLayout, name,
 	}), null, "\t");
 }
