@@ -1,51 +1,54 @@
 #!/usr/bin/env node
-// MiniMax providers: both endpoints are curated, their keys are accepted from
-// env or the key file, and pi's MiniMax-M3.1-Flash reaches /agent/models with
-// the thinking levels its data declares.
+// Both MiniMax endpoints (global and China) are curated agent providers: each
+// takes its key from the environment or the key file, and MiniMax-M3.1-Flash
+// reaches the /agent/models catalogue with the thinking levels its data declares.
 import assert from "node:assert/strict";
 
-const providers = await import("../bin/agent/providers.mjs");
+const { providerStatus, createModels, listAgentModels } = await import(new URL("../bin/agent/providers.mjs", import.meta.url).href);
 
 const auth = { readStored: () => undefined };
 const noKeys = { readKeys: () => ({}) };
-const env = { MINIMAX_API_KEY: "minimax-test-key", MINIMAX_CN_API_KEY: "minimax-cn-test-key" };
+const env = { MINIMAX_API_KEY: "test-minimax-key", MINIMAX_CN_API_KEY: "test-minimax-cn-key" };
 
-const status = providers.providerStatus({ auth, keys: noKeys, env });
+const signedIn = providerStatus({ auth, keys: noKeys, env });
 for (const [id, label] of [["minimax", "MiniMax"], ["minimax-cn", "MiniMax (China)"]]) {
-	const entry = status.find((provider) => provider.id === id);
-	assert.ok(entry, `${id} must be a curated provider`);
-	assert.equal(entry.label, label);
-	assert.equal(entry.signedIn, true, `${id} is signed in through its env key`);
-	assert.equal(entry.authSource, "env");
+	const entry = signedIn.find((row) => row.id === id);
+	assert.ok(entry, `${id} is a provider`);
+	assert.equal(entry.label, label, `${id} label`);
+	assert.equal(entry.signedIn, true, `${id} is signed in from its environment key`);
+	assert.equal(entry.authSource, "env", `${id} reads its key from the environment`);
 }
 
-const unsigned = providers.providerStatus({ auth, keys: noKeys, env: {} });
-assert.equal(unsigned.find((provider) => provider.id === "minimax").signedIn, false);
-assert.equal(unsigned.find((provider) => provider.id === "minimax-cn").signedIn, false);
+const signedOut = providerStatus({ auth, keys: noKeys, env: {} });
+for (const id of ["minimax", "minimax-cn"]) {
+	assert.equal(signedOut.find((row) => row.id === id)?.signedIn, false, `${id} is signed out without a key`);
+}
 
-const fileKeys = { readKeys: () => ({ minimax: "stored-minimax-key" }) };
-assert.equal(providers.providerStatus({ auth, keys: fileKeys, env: {} }).find((provider) => provider.id === "minimax").authSource, "file");
+const fromFile = providerStatus({ auth, keys: { readKeys: () => ({ minimax: "test-file-key" }) }, env: {} });
+assert.equal(fromFile.find((row) => row.id === "minimax")?.authSource, "file", "minimax reads its key from the key file");
 
-const models = await providers.createModels({ auth, keys: noKeys, env });
-const listed = await providers.listAgentModels({ models, auth, keys: noKeys, env });
-const minimax = listed.providers.find((provider) => provider.id === "minimax");
-assert.ok(minimax, "MiniMax appears in the model catalogue");
-const flash = minimax.models.find((model) => model.id === "MiniMax-M3.1-Flash");
-assert.ok(flash, "MiniMax-M3.1-Flash is listed");
-assert.equal(flash.key, "minimax/MiniMax-M3.1-Flash");
-assert.deepEqual(flash.efforts, ["low", "medium", "high", "xhigh", "max"]);
-assert.equal(flash.defaultEffort, "medium");
-assert.ok(minimax.models.some((model) => model.id === "MiniMax-M3"), "the other MiniMax models stay listed");
+const models = await createModels({ auth, keys: noKeys, env });
+const listed = await listAgentModels({ models, auth, keys: noKeys, env });
 
-const cn = listed.providers.find((provider) => provider.id === "minimax-cn");
-assert.ok(cn, "MiniMax CN appears in the model catalogue");
-assert.ok(cn.models.some((model) => model.id === "MiniMax-M3.1-Flash"), "MiniMax CN lists M3.1 Flash");
+const global = listed.providers.find((provider) => provider.id === "minimax");
+assert.ok(global, "minimax is in the model catalogue");
+const flash = global.models.find((model) => model.id === "MiniMax-M3.1-Flash");
+assert.ok(flash, "minimax lists MiniMax-M3.1-Flash");
+assert.equal(flash.key, "minimax/MiniMax-M3.1-Flash", "MiniMax-M3.1-Flash catalogue key");
+assert.deepEqual(flash.efforts, ["low", "medium", "high", "xhigh", "max"], "MiniMax-M3.1-Flash thinking levels");
+assert.equal(flash.defaultEffort, "medium", "MiniMax-M3.1-Flash default thinking level");
+assert.ok(global.models.some((model) => model.id === "MiniMax-M3"), "minimax still lists MiniMax-M3");
 
-const flashModel = models.getModel("minimax", "MiniMax-M3.1-Flash");
-assert.equal(flashModel.baseUrl, "https://api.minimax.io/anthropic");
-assert.equal(flashModel.api, "anthropic-messages");
-assert.deepEqual(flashModel.input, ["text", "image"]);
-const cnFlashModel = models.getModel("minimax-cn", "MiniMax-M3.1-Flash");
-assert.equal(cnFlashModel.baseUrl, "https://api.minimaxi.com/anthropic");
+const china = listed.providers.find((provider) => provider.id === "minimax-cn");
+assert.ok(china, "minimax-cn is in the model catalogue");
+assert.ok(china.models.some((model) => model.id === "MiniMax-M3.1-Flash"), "minimax-cn lists MiniMax-M3.1-Flash");
 
-console.log("all MiniMax provider checks PASS");
+const globalModel = models.getModel("minimax", "MiniMax-M3.1-Flash");
+assert.equal(globalModel.baseUrl, "https://api.minimax.io/anthropic", "minimax base URL");
+assert.equal(globalModel.api, "anthropic-messages", "minimax API");
+assert.deepEqual(globalModel.input, ["text", "image"], "MiniMax-M3.1-Flash input kinds");
+
+const chinaModel = models.getModel("minimax-cn", "MiniMax-M3.1-Flash");
+assert.equal(chinaModel.baseUrl, "https://api.minimaxi.com/anthropic", "minimax-cn base URL");
+
+console.log("MiniMax provider checks PASS");
