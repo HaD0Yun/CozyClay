@@ -110,9 +110,16 @@ try {
 		page.show();
 		page.hide();
 		assert.equal((await page.sent()).length, 2, "no checkpoint when nothing changed since the last one");
+		// A changed summary past the gap: only the visible state holds this one back.
+		friction.bump("errors");
 		page.show();
 		assert.equal((await page.sent()).length, 2, "becoming visible sends nothing");
-		console.log("PASS no checkpoint early, within the gap, or when nothing changed");
+		page.hide();
+		const sent = await page.sent();
+		assert.equal(sent.length, 3, "the same summary goes out at the next hide");
+		assert.equal(sent[2].properties.errors, "1");
+		assert.equal(sent[2].properties.checkpoint_seq, 3, "a skipped hide uses no number");
+		console.log("PASS no checkpoint early, within the gap, when nothing changed, or while visible");
 	}
 	{
 		friction.reset();

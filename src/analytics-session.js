@@ -4,7 +4,7 @@
 // (a crash, a killed process, a sleeping laptop, a discarded tab) still reports its last known state.
 
 // No checkpoint in the first 15 s of a page load: a tab opened in the background or closed at once is
-// already counted by app:session_started, and its summary is all zeros.
+// already counted by its page view (on npm also by app:session_started), and its summary is all zeros.
 export const CHECKPOINT_MIN_AGE_MS = 15_000;
 // At least 60 s between two checkpoints: the shortest duration bucket is a minute wide, so switching
 // tabs back and forth faster than that only repeats one summary.

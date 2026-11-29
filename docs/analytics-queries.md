@@ -1476,7 +1476,8 @@ counts here, so `app:friction_summary` is the uncapped total.
 Unload delivery is best effort: a crashed or killed tab sends neither end
 event. Compare summaries with `app:session_ended` from the same build, not
 with every `app:session_started`. From the build after issue #1421 such a
-session still leaves its last `app:session_checkpoint` (next section).
+session leaves its last `app:session_checkpoint` when its tab was hidden at
+least once (see Session checkpoints below).
 
 ## 5.10 Session friction by active time (7 days)
 
@@ -1508,9 +1509,15 @@ bucket labels.
 carry, sent when the Studio tab is hidden (`visibilitychange` to `hidden`) by the
 same beacon path and validators (`src/analytics-session.js`). A session that
 ends in a crash, a killed process, a sleeping laptop or a discarded tab sends
-no end event, but usually was hidden at least once before, so its last
-checkpoint stands in for the end row. Measured before it: of 7033 npm
-`app:session_started` in 30 days, 5493 had an `app:session_ended` (22% lost).
+no end event. When its tab was hidden at least once, its last checkpoint
+stands in for the end row. Measured over the 30 days before this change: the
+npm Studio sent `app:session_started` 7033 times and `app:session_ended` 5493
+times, so 22% of starts have no end row.
+
+A checkpoint is the session at its last counted hide, not at its real end: a
+lower bound. Work done after that hide in a tab that stayed visible is not in
+it, and a session whose tab was never hidden before it died sends none. How
+many of the lost sessions the checkpoints recover is not measured yet.
 
 `app:session_ended` and `app:friction_summary` are unchanged: once per page
 load, on unload. Builds before issue #1421 send no checkpoint: **unknown, not
@@ -1528,17 +1535,20 @@ load, on unload. Builds before issue #1421 send no checkpoint: **unknown, not
 Volume bounds (`src/analytics-session.js`):
 
 - None in the first 15 s of a page load: a tab opened in the background or
-  closed at once has an all-zero summary and is counted by its start row.
+  closed at once has an all-zero summary and is counted by its page view
+  (and, on npm, by its start row).
 - At least 60 s between two checkpoints: the shortest duration bucket is a
   minute wide, so faster tab switching would only repeat one summary.
 - None when the summary (duration bucket included) equals the last one sent.
 - At most 20 per page load, and none after the page has ended.
 
-A skipped hide is not retried: a session can end with a summary newer than its
-last checkpoint, by at most the 60 s gap or the changes after the 20th.
+A skipped hide is not retried and uses no number: the next checkpoint leaves
+at the next hide that passes the bounds. A hide skipped by the gap is at most
+60 s newer than the last checkpoint; after the 20th nothing more is sent.
 
-`app:session_started` gains `session_id` in the same build; older start rows
-have none, so join starts to checkpoints and ends only on newer builds.
+`app:session_started` (npm only) gains `session_id` in the same build; older
+start rows have none, so join starts to checkpoints and ends only on newer
+builds. The hosted Studio sends checkpoints and end rows but no start row.
 
 ## 5.11 Session length per session id: end row, else last checkpoint (7 days)
 
@@ -1568,8 +1578,11 @@ ORDER BY source, indexOf(['lt1m', '1-5m', '5-15m', '15-30m', 'gte30m'], duration
 
 The inner query is one row per page load; select its `session_id` and
 `duration_bucket` for a per-session list. `source` = `checkpoint` counts the
-sessions that only checkpoints report. Run on 2026-11-29 before the release it
-returns only `ended` rows. The same pattern takes any friction counter from
+sessions that only checkpoints report; their `duration_bucket` is a lower
+bound (the last counted hide). Run on 2026-11-29 before the release it
+returns only `ended` rows. End rows from builds before issue #1415 carry the
+SDK session id, which can name several page loads on the hosted site; such an
+id counts once here. The same pattern takes any friction counter from
 `app:friction_summary` (no `session_id` there: pair it with the end row by
 `distinct_id` and time) or from the last checkpoint.
 
