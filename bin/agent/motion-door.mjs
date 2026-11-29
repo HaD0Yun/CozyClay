@@ -234,6 +234,8 @@ export function createMotionDoor({ run, mark, rollback, images = () => [], backg
 		nested,
 		// what the agent is told at the start of the turn of a motion an earlier turn left (motion-job.mjs jobNote)
 		note: () => (job && job.seat !== seat ? jobNote(job) : null),
+		// a motion of this turn whose result the agent has not collected yet (studio-review.mjs: no review before it is in)
+		pending: () => Boolean(job && job.seat === seat && !job.collected),
 		unfinished: async ({ failed = false } = {}) => {
 			const current = job?.seat === seat ? job : null;
 			if (!current || current.collected) return null;

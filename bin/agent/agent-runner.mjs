@@ -392,10 +392,17 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 					identity: { attribution: null },
 					toolExecution: "sequential",
 					// Work a tool left running (input.unfinished, motion-door.mjs): a run that would end first hands its result to the model as a message.
+					// input.beforeReply (studio-review.mjs): after a step's tool results, the turn's review of its edits; what it
+					// sends is the next message the model reads, so its reply is written after the review. One the run ended
+					// before reading (it waited behind a message of the user's) is dropped with the run, never read by a later turn.
 					finishTurn: async (turn) => {
-						const unfinished = state.lastInput?.unfinished;
-						if (typeof unfinished !== "function" || turn.toolResults.length) return undefined;
+						const unfinished = state.lastInput?.unfinished, before = state.lastInput?.beforeReply;
 						const failed = turn.message.stopReason === "error" || turn.message.stopReason === "aborted" || Boolean(state.lastInput?.signal?.aborted);
+						if (turn.toolResults.length && typeof before === "function" && !failed && state.active) {
+							const { queue, toolFrames } = state.active, content = await before(toolFrames.slice(), frame => queue.push(frame));
+							if (content && !state.lastInput?.signal?.aborted) state.agent.steer({ role: "user", content, timestamp: Date.now() });
+						}
+						if (typeof unfinished !== "function" || turn.toolResults.length) return undefined;
 						const text = await unfinished({ failed });
 						if (text && !failed && !state.lastInput?.signal?.aborted) state.agent.followUp({ role: "user", content: [{ type: "text", text }], timestamp: Date.now() });
 						return undefined;
@@ -427,6 +434,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 			// a no-op there and every frame passes straight through.
 			const pushFrame = (frame) => {
 				if (state.active && !state.active.quotaSent && frame.type !== "quota") sendQuota(queue, state.lastInput);
+				if (frame.type === "tool.start" || frame.type === "tool.done") state.active?.toolFrames.push(frame);
 				queue.push(frame);
 			};
 			// The reasoning summary and the tool call being written, for the panel (turn-frames.mjs).
@@ -511,7 +519,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 			// up front so `pushFrame`'s gate never holds Studio's first frame.
 			// inbox: what the user sends while this run goes (steer); each message is reported received or dropped by its id
 			const inbox = createSteerInbox({ received: id => queue.push({ type: "steer.received", id }), dropped: id => queue.push({ type: "steer.dropped", id }) });
-			state.active = { queue, inbox, quotaSent: input.surface === "studio", pendingFrames: [], authRetried: false, abortRequested: false, abortedCalls: new Set(), lastResponseHeaders: null, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, requests: 0 } };
+			state.active = { queue, inbox, quotaSent: input.surface === "studio", pendingFrames: [], toolFrames: [], authRetried: false, abortRequested: false, abortedCalls: new Set(), lastResponseHeaders: null, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, requests: 0 } };
 			state.lastInput = input;
 			const controller = input.signal ? null : new AbortController();
 			const signal = input.signal || controller.signal;
@@ -582,7 +590,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 				} catch (error) {
 					if (!queue.closed) { inbox.close(); queue.push(errorFrame(error, signal.aborted)); queue.push({ type: "done" }); queue.close(); }
 				} finally {
-					signal.removeEventListener("abort", cancel); inbox.close();
+					signal.removeEventListener("abort", cancel); inbox.close(); state.agent?.clearSteeringQueue();
 					removeEventListeners?.();
 					// However the run ended (a loop that threw never reaches finishTurn), work a tool left running stops here, inside the turn.
 					try { await input.unfinished?.({ failed: true }); } catch { /* the run's own outcome stands */ }
