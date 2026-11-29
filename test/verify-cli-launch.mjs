@@ -8,7 +8,7 @@ const runtime = { telemetryEnabled: true, installationId: "5606550f-0000-4000-80
 const calls = [];
 const fetchImpl = async (url, init) => { calls.push({ url, init }); return { ok: true }; };
 
-assert.equal(await sendCliLaunch(runtime, { fetchImpl, platform: "darwin" }), true);
+assert.equal(await sendCliLaunch(runtime, { fetchImpl, platform: "darwin", env: {} }), true);
 assert.equal(calls.length, 1);
 assert.equal(calls[0].url, "https://r.cozyclay.org/e/");
 const body = JSON.parse(calls[0].init.body);
@@ -22,5 +22,9 @@ resetCliLaunchForTests();
 assert.equal(sendCliLaunch({ ...runtime, telemetryEnabled: false, installationId: null }, { fetchImpl }), null, "off sends nothing");
 assert.equal(calls.length, 1);
 resetCliLaunchForTests();
-assert.equal(await sendCliLaunch(runtime, { fetchImpl: async () => { throw new Error("blocked"); } }), false, "a failed send resolves false");
+assert.equal(await sendCliLaunch(runtime, { fetchImpl: async () => { throw new Error("blocked"); }, env: {} }), false, "a failed send resolves false");
+resetCliLaunchForTests();
+assert.equal(sendCliLaunch(runtime, { fetchImpl, env: { GITHUB_ACTIONS: "true" } }), null, "never from a GitHub Actions runner");
+assert.equal(sendCliLaunch({ ...runtime, installKind: "clone" }, { fetchImpl, env: {} }), null, "never from a source checkout");
+assert.equal(calls.length, 1);
 console.log("PASS cli:launched: one per run from Node, nothing when telemetry is off, failures never throw");

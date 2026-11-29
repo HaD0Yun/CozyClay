@@ -37,7 +37,7 @@ try {
 	// cli:launched, the launcher's own event, carries it too
 	const calls = [];
 	resetCliLaunchForTests();
-	await sendCliLaunch(take("store"), { fetchImpl: async (url, init) => { calls.push(JSON.parse(init.body)); return { ok: true }; }, platform: "linux" });
+	await sendCliLaunch(take("store"), { fetchImpl: async (url, init) => { calls.push(JSON.parse(init.body)); return { ok: true }; }, platform: "linux", env: {} });
 	assert.equal(calls[0]?.properties.launch_host, "store");
 	resetCliLaunchForTests();
 } finally {

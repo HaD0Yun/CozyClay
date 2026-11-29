@@ -152,8 +152,11 @@ export function takeRuntimeTelemetryConfig(
 // never awaited and never retried, and nothing at all when telemetry is off.
 const OS_LABEL = { darwin: "macos", win32: "windows", linux: "linux" };
 let cliLaunchSent = false;
-export function sendCliLaunch(runtime, { fetchImpl = globalThis.fetch, platform = process.platform } = {}) {
+// Never from a source checkout (docs/privacy.md) or a GitHub Actions runner: the package process tests launch the
+// official package in CI and were counted as launches (#1450).
+export function sendCliLaunch(runtime, { fetchImpl = globalThis.fetch, platform = process.platform, env = process.env } = {}) {
 	if (cliLaunchSent || !runtime?.telemetryEnabled || !runtime.installationId || typeof fetchImpl !== "function") return null;
+	if (env.GITHUB_ACTIONS === "true" || runtime.installKind === "clone") return null;
 	cliLaunchSent = true;
 	const properties = {
 		distribution: "npm", app_version: runtime.appVersion ?? null, origin_kind: "local", os: OS_LABEL[platform] ?? "unknown",
