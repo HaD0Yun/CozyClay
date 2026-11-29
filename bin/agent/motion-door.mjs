@@ -285,9 +285,8 @@ export async function turnMotionDoor({ value, env = process.env, models = null, 
 			const studio = { command: (name, args) => hub.command(name, args, seat().workspaceHandle) };
 			// an install (now, or later on request) answers where its bodies meet the objects and how far the drawn looks are from there
 			const fitted = async done => (done?.installed ? { ...done, ...await installFit(key, studio) } : done?.install ? { ...done, install: () => done.install().then(fitted) } : done);
-			const runSignal = value.task && callSignal && signal ? AbortSignal.any([callSignal, signal]) : value.task ? callSignal ?? signal : callSignal;
 			// motion:run_finished once the run settles (motion-telemetry.mjs reportedRun)
-			return reportedRun({ report, signal: runSignal, exclusive }, held => runMotion({ words: value.task ? value.task.words : value.text, wordsOf: value.task ? "task" : "turn", note: request, images, memoryKey: key, hub: studio, invoke: (action, args) => seat().invoke(action, args),
+			return reportedRun({ report, signal: value.task && callSignal && signal ? AbortSignal.any([callSignal, signal]) : value.task ? callSignal ?? signal : callSignal, exclusive }, (held, runSignal) => runMotion({ words: value.task ? value.task.words : value.text, wordsOf: value.task ? "task" : "turn", note: request, images, memoryKey: key, hub: studio, invoke: (action, args) => seat().invoke(action, args),
 				signal: runSignal, env, onCompile, onBodies, onScene, changed, exclusive: held, drafting, onDraft, onFacts, writer, deps })
 				.then(fitted, error => { if (typeof error?.install === "function") { const again = error.install; error.install = () => again().then(fitted); } throw error; }));
 		},
