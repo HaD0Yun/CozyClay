@@ -104,7 +104,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-camera-pointer-lock.mjs", "test/verify-camera-pointer-capture.mjs",
 	"test/verify-codex-client.mjs",
 	"test/verify-cuts.mjs",
-	"test/verify-shot-guides.mjs", "test/verify-shot-frame.mjs",
+	"test/verify-shot-guides.mjs", "test/verify-shot-frame.mjs", "test/verify-export-aspect.mjs",
 	"test/verify-error-boundary.mjs", "test/verify-character-load-fallback.mjs",
 	"test/verify-g006-css.mjs",
 	"test/verify-gizmo-claim.mjs",
