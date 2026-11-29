@@ -1,35 +1,37 @@
-import { WORLD } from "./world-scale.js";
-
 /**
- * The cap a rail dolly runs under: none for null, Infinity or the world's
- * fastest dolly (the top of the setting, which is also its default, so a shot
- * nobody capped rides as fast as its schedule asks), 0 for a value that is not
- * a number, else the value itself.
+ * One authored frame of a critically damped spring toward `target`. A stiff
+ * response at the frame rate (omega * dt past 0.5) is split into equal
+ * substeps, because one semi-implicit step that large overshoots: it lurches
+ * several times the asked speed in one frame and then stalls. With omega * dt
+ * at or under 0.5 it is the single step it always was. The rail dolly
+ * (camera-follow.js) eases its distance correction with it; the rail's own
+ * schedule is not sprung, so nothing holds the dolly back from its marks.
  */
-export function dollyCap(maxSpeed) {
-	if (maxSpeed == null || maxSpeed >= WORLD.dollySpeed) return Infinity;
-	return Math.max(0, maxSpeed) || 0;
-}
-
-/**
- * One authored frame of the rail dolly: a forward-only critically damped
- * spring toward `target`. A stiff response at the frame rate (omega * dt
- * past 0.5) is split into equal substeps, because one semi-implicit step that
- * large overshoots: it lurches several times the asked speed in one frame and
- * then stalls. With omega * dt at or under 0.5 it is the single step it always
- * was. No cap (dollyCap) lets the rail's schedule set the speed; a cap that is
- * not a number stops the dolly.
- */
-export function cappedSpringStep(pos, vel, target, omega, dt, maxSpeed) {
-	const cap = dollyCap(maxSpeed);
+export function substeppedSpringStep(pos, vel, target, omega, dt) {
 	const steps = Math.max(1, Math.ceil((omega * dt) / 0.5));
 	const h = dt / steps;
 	for (let i = 0; i < steps; i += 1) {
-		const acc = omega * omega * (target - pos) - 2 * omega * vel;
-		// Rail targets never move backward; discard incompatible spring velocity
-		// before integration so the authored arc remains a forward-only invariant.
-		vel = Math.max(0, Math.min(vel + acc * h, cap));
+		vel += (omega * omega * (target - pos) - 2 * omega * vel) * h;
 		pos += vel * h;
 	}
 	return [pos, vel];
+}
+
+/**
+ * How far along the rail (metres, either way) the dolly's distance correction
+ * may be sent while the rail's schedule runs at `scheduleSpeed`: the distance
+ * the schedule covers in the time of the two rates that change the
+ * correction, the spring's omega and its fade to the rail's two marks (a sine
+ * squared over the shot's `seconds`, so PI / seconds). Within that reach the
+ * spring's fastest answer (reach * 2 * omega / e) plus the fade's
+ * (reach * PI / seconds) is under the schedule's own speed, and the hardest
+ * the spring brakes or pushes the dolly (omega squared times twice the reach)
+ * is under 2 * omega * scheduleSpeed. So while the schedule runs evenly or
+ * eases, the pull slows or hurries the dolly by less than the schedule's own
+ * speed: a slow rail past a near subject is not thrown along it, and the
+ * faster the rail the further its pull may reach. Where a cut drops the
+ * schedule's speed, the spring carries what it had for its response time.
+ */
+export function pullReach(scheduleSpeed, omega, seconds) {
+	return Math.max(0, scheduleSpeed) / (omega + Math.PI / seconds);
 }

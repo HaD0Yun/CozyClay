@@ -15,17 +15,12 @@ async function probe(scaleName) {
 	const { elementByPath } = await import("../src/studio-elements.js");
 	const { normalizeSceneObject } = await import("../src/scene-objects.js");
 	const { createObjectPath } = await import("../src/object-path.js");
-	const { createShotAuthoringDocument } = await import("../src/shot-authoring.js");
 	const { validateStudioSchema } = await import("../src/studio-agent-protocol.js");
 	const { studioActionDeclaration } = await import("../src/studio-actions.js");
 
 	const far = WORLD.position * 10;
 	const tower = normalizeSceneObject({ id: "tower", renderer: "cube", x: far, y: far, z: -far, scaleX: far, scaleY: far, scaleZ: far });
 	const path = createObjectPath({ points: [{ x: -far, y: far, z: 0 }, { x: far, y: 0, z: 0 }] });
-	const document = createShotAuthoringDocument({
-		frameCount: 48,
-		shots: [{ id: "s", startFrame: 0, endFrame: 47, cameraKeys: [], camera: { mode: "rail", followCam: { maxDollySpeed: far } } }],
-	});
 	const railSchema = studioActionDeclaration("shot.setCameraRail").input;
 	const railAccepts = (height) => {
 		try {
@@ -43,7 +38,6 @@ async function probe(scaleName) {
 		objectScaleMax: elementByPath("object.scale").max.x,
 		tower: { x: tower.x, y: tower.y, z: tower.z, scaleX: tower.scaleX },
 		path: path.points.map(({ x, y }) => ({ x, y })),
-		dollySpeed: document.shots[0].camera.followCam.maxDollySpeed,
 		railAtTop: railAccepts(WORLD.railHeight),
 		railAboveTop: railAccepts(WORLD.railHeight + 1),
 	};
@@ -70,14 +64,12 @@ assert.deepEqual(room.world, {
 	railHeight: 240,
 	cameraFar: 100,
 	horizon: { near: 55, far: 95 },
-	dollySpeed: 40,
 });
 assert.deepEqual(room.characterMax, { x: 240, y: 240, z: 240 });
 assert.deepEqual(room.objectMax, { x: 240, y: 240, z: 240 });
 assert.equal(room.objectScaleMax, 100);
 assert.deepEqual(room.tower, { x: 240, y: 240, z: -240, scaleX: 100 });
 assert.deepEqual(room.path, [{ x: -240, y: 60 }, { x: 240, y: 0 }]);
-assert.equal(room.dollySpeed, 40);
 assert.equal(room.railAtTop, true);
 assert.equal(room.railAboveTop, false);
 assert.equal(room.world.railHeight, room.world.position, "a rail reaches as high as anything the room can hold (#1391)");
@@ -87,7 +79,6 @@ const large = measure("large");
 assert.equal(large.scale, "large");
 assert.deepEqual(large.tower, { x: 3000, y: 3000, z: -3000, scaleX: 3000 });
 assert.deepEqual(large.path, [{ x: -3000, y: 3000 }, { x: 3000, y: 0 }]);
-assert.equal(large.dollySpeed, 1000);
 assert.equal(large.railAtTop, true);
 assert.equal(large.railAboveTop, false);
 assert.equal(large.world.railHeight, large.world.position, "a rail reaches as high as anything the large scale can hold");

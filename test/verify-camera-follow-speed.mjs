@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildFollowTrack, buildRail, buildRailFollowTrack } from "../src/camera-follow.js";
-import { WORLD } from "../src/world-scale.js";
+import { pullReach } from "../src/dolly-spring.js";
 
 const FPS = 24, DEG = 180 / Math.PI, AIM_H = 1.35, SIDE = 3;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -47,8 +47,7 @@ const rows = [];
 for (const kind of ["straight", "corner", "stop"]) for (const v of [1.4, 2.8, 5, 10, 20, 40]) {
 	const subject = path(kind, v), moving = kind === "stop" ? subject.slice(0, 3 * FPS) : subject;
 	const follow = buildFollowTrack(subject, FPS);
-	// the Studio's default dolly cap is the world's fastest dolly (camera-block.js), which is no cap
-	const rail = buildRailFollowTrack(moving, FPS, railBeside(moving), { maxDollySpeed: WORLD.dollySpeed });
+	const rail = buildRailFollowTrack(moving, FPS, railBeside(moving));
 	const aimRail = buildRail([{ x: -SIDE, z: 3 * v - 0.5 }, { x: -SIDE, z: 3 * v + 0.5 }]);
 	const aimed = buildRailFollowTrack(subject.map((p) => ({ ...p, y: AIM_H })), FPS, aimRail, { aimPerFrame: true, distanceInfluence: 0, pitchOffsetDeg: 0 });
 	const worst = (track, of) => Math.max(...track.map((sample, f) => of(sample, f)));
@@ -119,7 +118,22 @@ const walkPath = (kind, v) => {
 };
 // Tolerances: up to 1.4 m/s nothing binds that bound before (fixture rounding only); to 2.8 m/s the aim's lead is
 // softened where it nears the frame limit (0.41°) and a behind follow round the corner gets 13 mm from the wider steer.
-const band = (v) => (v <= 1.4 ? { mm: 0.2, deg: 0.03 } : { mm: 13, deg: 0.41 });
+// A rail no longer springs its schedule (camera-follow.js): it is on its marks where the old dolly trailed them by the
+// spring's lag, about 0.08 s of the schedule's speed, the largest on its last frame; the distance pull's easing moves
+// with it (60 mm). A rail that follows also holds its distance pull to its schedule's speed (dolly-spring.js): the old
+// pull sent the dolly up to 35 % of its 2.5 m search off its schedule, the pull now no further than its reach, so the
+// dolly may sit nearer its schedule by their difference. The aim turns by that offset seen from the rail's nearest
+// pass (2.5 m in these cases).
+const RESPONSE_OMEGA = 4.6 / 0.7; // the default response (camera-follow.js)
+const reachOf = (entry) => { const seconds = (entry.frames - 1) / FPS; return pullReach(buildRail(entry.railPoints).length / seconds, RESPONSE_OMEGA, seconds); };
+const band = (v, entry) => {
+	if (!entry.shot.startsWith("follow")) {
+		const rail = buildRail(entry.railPoints), pulled = entry.shot === "rail" ? Math.max(0, 0.35 * 2.5 - reachOf(entry)) : 0;
+		const metres = 0.08 * (rail.length / ((entry.frames - 1) / FPS)) + 0.06 + pulled;
+		return { mm: metres * 1000, deg: Math.atan(metres / 2.5) * DEG };
+	}
+	return v <= 1.4 ? { mm: 0.2, deg: 0.03 } : { mm: 13, deg: 0.41 };
+};
 let worstMm = 0, worstDeg = 0;
 for (const entry of fixture.cases) {
 	const subject = walkPath(entry.path, entry.v);
@@ -134,9 +148,15 @@ for (const entry of fixture.cases) {
 		mm = Math.max(mm, Math.hypot(s.pos.x - x, s.pos.y - y, s.pos.z - z) * 1000);
 		deg = Math.max(deg, Math.abs(wrap(s.yaw - yaw)) * DEG, Math.abs(s.pitch - pitch) * DEG);
 	});
-	const { mm: mmBand, deg: degBand } = band(entry.v);
-	assert.ok(mm <= mmBand && deg <= degBand, `${entry.shot} ${entry.path} ${entry.v} m/s: ${mm.toFixed(2)} mm, ${deg.toFixed(3)}° from the track before (allowed ${mmBand} mm, ${degBand}°)`);
+	const { mm: mmBand, deg: degBand } = band(entry.v, { ...entry, frames: subject.length });
+	assert.ok(mm <= mmBand && deg <= degBand, `${entry.shot} ${entry.path} ${entry.v} m/s: ${mm.toFixed(2)} mm, ${deg.toFixed(3)}° from the track before (allowed ${mmBand.toFixed(1)} mm, ${degBand.toFixed(2)}°)`);
 	worstMm = Math.max(worstMm, mm); worstDeg = Math.max(worstDeg, deg);
+	if (entry.shot.startsWith("follow")) continue;
+	// a rail's dolly is never further from its schedule than its pull's reach (none when it is aimed: it has no pull);
+	// the old dolly was up to 0.68 m off it in these cases
+	const even = buildRail(entry.railPoints).length / (subject.length - 1), reach = entry.shot === "rail" ? reachOf({ ...entry, frames: subject.length }) : 0;
+	const off = Math.max(...track.map((sample, f) => Math.abs(sample.s - even * f)));
+	assert.ok(off <= reach + 1e-9, `${entry.shot} ${entry.path} ${entry.v} m/s: the dolly is ${off.toFixed(3)} m off its schedule (reach ${reach.toFixed(3)} m)`);
 }
 
 // The corner walk the old cap was tuned on (20 fps, 1.4 m/s, verify-camera-follow.mjs): the same largest pan step

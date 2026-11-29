@@ -93,6 +93,9 @@ await evaluate("document.querySelector('.tl-shot-block')?.click()");
 expect("rail editor exposes delete action", await waitFor("[...document.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Delete rail')"));
 expect("Draw Rail row starts with Follow Off while rail owns the camera", await waitFor("[...document.querySelectorAll('.tl-camera-editor button')].some((button) => button.textContent.trim() === 'Follow Off' && button.getAttribute('aria-pressed') === 'false')"));
 expect("follow distance is visible before deletion", await evaluate("[...document.querySelectorAll('.tl-camera-editor label')].some((label) => label.textContent.includes('Distance') && label.textContent.includes('3.00'))"));
+// a rail's Speed is read from its schedule (9 m over 359 frames at 24 fps: 0.6 m/s), not a typed cap
+expect("rail speed is a read-out of its schedule", await evaluate(`(() => { const out = document.querySelector('.tl-camera-editor [data-testid="camera-rail-speed"]'), label = out?.closest('label');
+	return out?.textContent.trim() === '0.6' && !label.querySelector('input') && label.title.includes('0.6 m/s on average'); })()`));
 if (process.env.QA_SCREENSHOT) {
 	const capture = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
 	writeFileSync(process.env.QA_SCREENSHOT, Buffer.from(capture.data, "base64"));
@@ -141,6 +144,7 @@ expect("the older toast's dismissal fires before the rail toast renders", olderD
 expect("delete action leaves Follow mode", await waitFor("document.querySelector('.tl-camera-slate')?.textContent.includes('Camera preview')"));
 expect("rail deletion turns the Draw Rail row Follow On", await waitFor("[...document.querySelectorAll('.tl-camera-editor button')].some((button) => button.textContent.trim() === 'Follow On' && button.getAttribute('aria-pressed') === 'true')"));
 expect("rail delete toast is shown", await waitFor("window.__railToastSeen === true"));
+expect("without a rail the camera editor shows no Speed", await evaluate(`!document.querySelector('[data-testid="camera-rail-speed"]')`));
 expect("live Follow camera holds the displayed 3 m distance", await waitFor(`(() => {
 	const state = window.__cozyclay;
 	if (!state?.shotCam || !state?.activeChar) return false;

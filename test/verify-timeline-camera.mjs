@@ -192,9 +192,10 @@ expect(
 	(cameraEditorSource.slice(heightReadoutAt, pitchAt).match(/<label/g) ?? []).length === 1,
 );
 expect(
-	"distance, height and pitch are measured from viewport manipulation instead of typed",
+	"distance, height and pitch are measured from viewport manipulation instead of typed, and a rail's speed is read from its schedule",
 	cameraEditorSource.includes('className="tl-camera-metric"') &&
-	(cameraEditorSource.match(/className="tl-camera-metric"/g) ?? []).length === 3 &&
+	(cameraEditorSource.match(/className="tl-camera-metric"/g) ?? []).length === 4 &&
+	cameraEditorSource.includes('data-testid="camera-rail-speed"') && !cameraEditorSource.includes("maxDollySpeed") &&
 	app.includes("followFramingFromCamera(") &&
 	app.includes("cam.position,") &&
 	app.includes("look.current.pitch,") &&

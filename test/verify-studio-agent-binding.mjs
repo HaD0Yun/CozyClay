@@ -852,7 +852,8 @@ const implementations={
   // One rail call lays the whole move: the keys it covers go, and the answer names the move.
   const laid=await run('shot.setCameraRail',{shotId:shot.id,points:[{x:-2,z:4},{x:2,z:4}],height:2.5,aim:['actor-a','actor-b'],focalMm:35});
   assert.equal(laid.status,'applied',JSON.stringify(laid));
-  assert.match(laid.summary,/4\.0 m over 2\.0 s \(2\.00 m\/s\), height 2\.50 m, aim actor-a, actor-b, 35 mm; 5 camera keys removed\.$/,laid.summary);
+  // The speed it says is the dolly's: 4 m over the 47 frame steps between the shot's 48 frames (1.96 s), the number the Studio's Speed read-out shows.
+  assert.match(laid.summary,/4\.0 m over 2\.0 s \(2\.04 m\/s\), height 2\.50 m, aim actor-a, actor-b, 35 mm; 5 camera keys removed\.$/,laid.summary);
   let read=await camera();
   assert.deepEqual({mode:read.camera.mode,aim:read.camera.aim,focalMm:read.camera.focalMm,crane:read.camera.craneHeight,keys:read.cameraKeys.length},
    {mode:'rail',aim:{ids:['actor-a','actor-b']},focalMm:35,crane:{points:[{t:0,height:2.5},{t:1,height:2.5}]},keys:0});
@@ -864,27 +865,17 @@ const implementations={
   const point=await run('shot.setCameraRail',{shotId:shot.id,points:[{x:-3,z:4},{x:3,z:4}],aim:{x:0,y:1,z:0},focalMm:null,height:[{t:0,height:0.6},{t:1,height:3}]});
   assert.match(point.summary,/height 0\.60-3\.00 m, aim \(0\.00, 1\.00, 0\.00\), scene lens\.$/,point.summary);
   read=await camera();assert.deepEqual([read.camera.aim,'focalMm' in read.camera],[{point:{x:0,y:1,z:0}},false]);
-  // A 10 m/s rail rides at its own speed (no default cap), and so does one past the world's fastest dolly (the default cap
-  // is that top, which is no cap: dolly-spring.js); a cap someone set warns; an aim that is not in the scene is refused.
+  // A rail rides the speed its schedule asks, a 10 m/s one and a 100 m one past the room's old dolly bound alike: the camera is on
+  // its rail's end at the shot's last frame, and no speed cap is said or stored; an aim that is not in the scene is refused.
   const quick=await run('shot.setCameraRail',{shotId:shot.id,points:[{x:-10,z:4},{x:10,z:4}]});
   assert.deepEqual(quick.warnings??[],[],JSON.stringify(quick));
   const fast=await run('shot.setCameraRail',{shotId:shot.id,points:[{x:-50,z:4},{x:50,z:4}]});
-  // The answer states the lag a cap leaves: its numbers are the gap between this shot's own camera track with and without the cap, in 120 characters.
-  const lagOf=async answer=>{const laid=await camera(),track=cap=>buildShotCameraTracks({shots:[{...laid,camera:{...laid.camera,followCam:{...laid.camera.followCam,maxDollySpeed:cap}}}],subjectTrack:Array.from({length:48},()=>({x:0,z:0})),fps:24}).map(sample=>sample.s);
-   const cap=laid.camera.followCam.maxDollySpeed,held=track(cap),free=track(Infinity),gaps=free.map((s,i)=>s-held[i]),worst=Math.max(...gaps);
-   return {cap,worst,text:`Dolly cap ${cap} m/s, rail asks ${answer.summary.match(/\(([\d.]+) m\/s\)/)[1]}: rail alone, the cap holds the dolly ${worst.toFixed(1)} m back at frame ${gaps.indexOf(worst)}, ${gaps.at(-1).toFixed(1)} m at the end.`};};
-  const worldBound=await lagOf(fast);assert.equal(worldBound.cap,40);assert.equal(worldBound.worst,0,JSON.stringify(worldBound));
   assert.deepEqual(fast.warnings??[],[],JSON.stringify(fast));
-  const setCap=async followCam=>{const stored=f.scope.shotsDomain.read()[0],next={...stored,camera:updateCameraBlock(stored.camera,{followCam})};f.scope.setShots([next]);f.live.current.shots=[next];};
-  await setCap({maxDollySpeed:2.5});
-  const lagged=await run('shot.setCameraRail',{shotId:shot.id,points:[{x:-10,z:4},{x:4,z:4},{x:10,z:9}]}),userCap=await lagOf(lagged);
-  assert.equal(userCap.cap,2.5,'a re-laid rail keeps the cap someone set');assert.ok(userCap.worst>10,JSON.stringify(userCap));
-  assert.deepEqual(lagged.warnings,[{code:'RAIL_TOO_FAST',id:shot.id,message:userCap.text}],JSON.stringify(lagged));assert.ok(userCap.text.length<=120);
-  // Under the cap nothing is held back and nothing is said; a rail that opens nearest its subject has no lag to state without the subject: the two speeds only.
-  assert.deepEqual((await run('shot.setCameraRail',{shotId:shot.id,points:[{x:-2,z:4},{x:2,z:4}]})).warnings??[],[]);
-  await setCap({railStartMode:'nearest'});
-  assert.deepEqual((await run('shot.setCameraRail',{shotId:shot.id,points:[{x:-10,z:4},{x:10,z:4}]})).warnings,[{code:'RAIL_TOO_FAST',id:shot.id,message:'Dolly cap 2.5 m/s, rail asks 10.00 m/s.'}]);
-  await setCap({railStartMode:'head',maxDollySpeed:40});
+  {const laid=await camera(),dolly=buildShotCameraTracks({shots:[laid],subjectTrack:Array.from({length:48},()=>({x:0,z:0})),fps:24}).map(sample=>sample.s);
+   assert.ok(Math.abs(dolly.at(-1)-100)<0.01,`the dolly lands on the rail's end: ${dolly.at(-1)}`);assert.equal('maxDollySpeed' in laid.camera.followCam,false);
+   // the answer's speed is what the dolly does: every frame step of this track, in metres a second
+   const said=Number(fast.summary.match(/\(([\d.]+) m\/s\)/)[1]),steps=dolly.slice(1).map((s,i)=>(s-dolly[i])*24);
+   assert.ok(steps.every(step=>Math.abs(step-said)<0.01),`the answer says ${said} m/s; the dolly rides ${Math.min(...steps).toFixed(2)} to ${Math.max(...steps).toFixed(2)}`);}
   const ghost=await run('shot.setCameraRail',{shotId:shot.id,points:[{x:-2,z:4},{x:2,z:4}],aim:['actor-ghost']});
   assert.equal(ghost.ok,false);assert.equal(ghost.code,'STALE_TARGET',JSON.stringify(ghost));
   // frame_shot answers what it measured; on a rail shot it says the rail stopped driving it.

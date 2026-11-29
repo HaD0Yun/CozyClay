@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { removeCameraRail } from "../src/camera-block.js";
-import { WORLD } from "../src/world-scale.js";
 import {
 	createShotAuthoringDocument,
 	loadShotAuthoring,
@@ -21,7 +20,6 @@ const followCam = {
 	response: 0.6,
 	lead: 0.2,
 	railStartMode: "nearest",
-	maxDollySpeed: 2.4,
 	pitchOffsetDeg: -10,
 	orbitOffsetDeg: 180,
 };
@@ -158,7 +156,6 @@ assert.deepEqual(v1.state.shots[0].camera.followCam, {
 	response: 0.7,
 	lead: 0.25,
 	railStartMode: "head",
-		maxDollySpeed: WORLD.dollySpeed, // no default cap below the world's bound
 		pitchOffsetDeg: 0,
 		orbitOffsetDeg: 0,
 });
@@ -179,7 +176,7 @@ const repaired = loadShotAuthoring(JSON.stringify({
 					distance: 999,
 					lead: -5,
 					railStartMode: "middle",
-					maxDollySpeed: 999,
+					maxDollySpeed: 999, // no cap is read: dropped
 					pitchOffsetDeg: -999,
 				},
 				cameraRail: [{ x: 0, z: 0 }, { x: Infinity, z: 1 }],
@@ -203,7 +200,6 @@ assert.deepEqual(repaired.shots[0].camera, {
 		response: 0.7,
 		lead: 0,
 		railStartMode: "head",
-		maxDollySpeed: 40,
 		pitchOffsetDeg: -170,
 		orbitOffsetDeg: 0,
 	},
