@@ -944,7 +944,7 @@ export function useMotion(appContext) {
 		setIkTick((n) => n + 1);
 		appContext.notify(ko(`Pose keyed as a full-body IK correction at frame ${appContext.shared.tlFrame} — the take stays`,
 			`${appContext.shared.tlFrame}프레임에 포즈를 전신 IK 보정 키로 추가했어요 — 모션은 그대로예요`,
-			`已在第 ${appContext.shared.tlFrame} 帧将姿势记录为全身 IK 修正关键帧 — 动作保持不变`));
+			`已在第 ${appContext.shared.tlFrame} 帧将姿势添加为全身 IK 修正关键帧 — 动作保持不变`));
 		return true;
 	}
 

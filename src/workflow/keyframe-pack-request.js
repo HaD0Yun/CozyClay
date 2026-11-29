@@ -65,7 +65,7 @@ export function requestKeyframePack(iframeWindow, {
 	});
 }
 
-/** Save a pack the browser already holds in memory; resolves when handed off. */
+/** Save a pack already in memory; resolves once the file was handed to the export folder or the browser download. */
 export function downloadPack({ name, bytes }) {
 	return saveExport(new Blob([bytes], { type: "application/zip" }), name || "cozyclay-shot.zip");
 }

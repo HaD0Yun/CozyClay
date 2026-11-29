@@ -77,10 +77,10 @@ function residualWarning(residuals) {
 		frames,
 		label: ko(
 			`Can't reach on ${frames.length} frame${frames.length === 1 ? "" : "s"}`,
-			`${frames.length}개 프레임에 닿지 않음`, `${frames.length} 帧无法触及`,
+			`${frames.length}개 프레임에 닿지 않음`, `有 ${frames.length} 帧无法到达`,
 		),
-		title: ko(`Residual over 1 cm on frames ${frames.join(", ")}`, `1cm를 넘는 잔여 오차: ${frames.join(", ")}프레임`, `第 ${frames.join(", ")} 帧的残差超过 1 cm`)
-			+ (feet.length ? ko(`; feet cannot stay planted on frames ${feet.join(", ")}`, `; 발 위치를 유지할 수 없는 프레임: ${feet.join(", ")}`, `；第 ${feet.join(", ")} 帧无法保持双脚踩地`) : ""),
+		title: ko(`Residual over 1 cm on frames ${frames.join(", ")}`, `1cm를 넘는 잔여 오차: ${frames.join(", ")}프레임`, `第 ${frames.join(", ")} 帧残余误差超过 1 cm`)
+			+ (feet.length ? ko(`; feet cannot stay planted on frames ${feet.join(", ")}`, `; 발 위치를 유지할 수 없는 프레임: ${feet.join(", ")}`, `；第 ${feet.join(", ")} 帧双脚无法保持着地`) : ""),
 	};
 }
 
@@ -88,7 +88,7 @@ function validationFor(draft, { motion, frameCount, objects }) {
 	if (!motion) return ko("Load a motion before creating a pin.", "핀을 만들기 전에 모션을 불러오세요.");
 	if (!RANGE_PIN_TRACKS.includes(draft.track)) return ko("Choose a hand or foot.", "손이나 발을 선택하세요.");
 	if (!Number.isInteger(Number(draft.startFrame)) || !Number.isInteger(Number(draft.endFrame))) return ko("In and Out must be whole frames.", "In과 Out은 정수 프레임이어야 해요.");
-	if (draft.startFrame < 0 || draft.endFrame >= frameCount) return ko(`Use frames 0–${Math.max(0, frameCount - 1)}.`, `${Math.max(0, frameCount - 1)}프레임 안에서 선택하세요.`, `请使用第 0–${Math.max(0, frameCount - 1)} 帧。`);
+	if (draft.startFrame < 0 || draft.endFrame >= frameCount) { const last = Math.max(0, frameCount - 1); return ko(`Use frames 0–${last}.`, `${last}프레임 안에서 선택하세요.`, `请使用第 0–${last} 帧。`); }
 	if (draft.endFrame < draft.startFrame) return ko("Out must be on or after In.", "Out은 In 이후여야 해요.");
 	if (draft.targetKind === "object" && !draft.objectId) return ko("Choose a scene object.", "씬 오브젝트를 선택하세요.");
 	if (draft.targetKind === "object" && !objects.some((object) => object.id === draft.objectId)) return ko("That scene object is no longer available.", "씬 오브젝트를 찾을 수 없어요.");
@@ -98,7 +98,7 @@ function validationFor(draft, { motion, frameCount, objects }) {
 
 function targetLabel(pin, objects) {
 	if (pin.target.space === "object") {
-		return ko(`Object · ${objectName(objects.find((object) => object.id === pin.target.objectId))}`, `오브젝트 · ${objectName(objects.find((object) => object.id === pin.target.objectId))}`, `物体 · ${objectName(objects.find((object) => object.id === pin.target.objectId))}`);
+		const name = objectName(objects.find((object) => object.id === pin.target.objectId)); return ko(`Object · ${name}`, `오브젝트 · ${name}`, `物体 · ${name}`);
 	}
 	return ko("Hold at In", "In 위치 고정");
 }
@@ -300,7 +300,7 @@ export function RangePinPanel({
 			{validation && <p className="range-pin-validation" role="alert">{validation}</p>}
 			{needsReplace && (
 				<div className="range-pin-replace-warning" role="alert">
-					<span>{ko(`Existing IK keys on ${conflictFrames.length} frame${conflictFrames.length === 1 ? "" : "s"}: ${conflictFrames.join(", ")}`, `기존 IK 키가 ${conflictFrames.length}개 프레임에 있어요: ${conflictFrames.join(", ")}`, `${conflictFrames.length} 帧上已有 IK 关键帧：${conflictFrames.join(", ")}`)}</span>
+					<span>{ko(`Existing IK keys on ${conflictFrames.length} frame${conflictFrames.length === 1 ? "" : "s"}: ${conflictFrames.join(", ")}`, `기존 IK 키가 ${conflictFrames.length}개 프레임에 있어요: ${conflictFrames.join(", ")}`, `已有 IK 关键帧的帧数为 ${conflictFrames.length}：${conflictFrames.join(", ")}`)}</span>
 					<button type="button" className="btn ghost small" onClick={() => setReplaceConfirmed((value) => !value)} aria-pressed={replaceConfirmed}>
 						{replaceConfirmed ? ko("Replace confirmed", "교체 확인됨") : ko("Replace existing keys", "기존 키 교체")}
 					</button>
@@ -313,7 +313,7 @@ export function RangePinPanel({
 			</div>
 
 			<div className="range-pin-list-head">
-				<span>{ko("Pins", "고정 목록", "固定项")}</span>
+				<span>{ko("Pins", "고정 목록", "固定列表")}</span>
 				<small>{sortedPins.length}</small>
 			</div>
 			{sortedPins.length === 0 ? (

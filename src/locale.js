@@ -1,4 +1,4 @@
-// CozyClay UI locale. English is the default; Korean and Chinese are opt-in.
+// CozyClay UI locale: English by default, Korean and Simplified Chinese on request.
 //
 // An explicit choice saved in localStorage wins. Without one, the UI always
 // starts in English regardless of browser or operating-system language.
@@ -30,7 +30,7 @@ export const isZh = LOCALE === "zh";
 // "한국어" as its first-run cue until a choice is stored (#193).
 export const localeChosen = stored() !== null;
 
-/** Pick the label for the active locale: ko("Frame", "프레임", "帧"). */
+/** The label for the active locale: Korean text, the Chinese override or dictionary entry, or the English default. */
 export function ko(en, koText, zhText) {
 	if (isKo) return koText;
 	if (isZh) return zhText ?? ZH[en] ?? en;

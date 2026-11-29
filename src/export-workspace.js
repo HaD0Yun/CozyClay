@@ -1,67 +1,70 @@
-// Optional export folder. When the browser grants a directory, download-type
-// exports are written there; every failure path falls back to the browser's
-// normal download so an export is never lost.
+// Optional export folder. When the browser can pick a directory and the user
+// chose one, exports are written there; any failure falls back to the
+// ordinary browser download, so an export is never lost.
 import { track } from "./analytics.js";
 
 const DB_NAME = "cozyclay-export-workspace";
 const DB_VERSION = 1;
-const STORE = "handles";
-const FOLDER_KEY = "folder";
-const MAX_NAME = 180;
+const STORE_NAME = "handles";
+const HANDLE_KEY = "folder";
+const MAX_NAME_LENGTH = 180;
+const MAX_ATTEMPTS = 10000;
+const RESERVED_CHARS = "<>:\"/\\|?*";
+const DOWNLOAD_SOURCE = /^(blob:|data:|https?:\/\/|\/)/i;
+
+// Directory writes run one after another so two saves never pick the same free name.
 let writeQueue = Promise.resolve();
 
 function splitExtension(name) {
 	const dot = name.lastIndexOf(".");
-	return dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+	if (dot <= 0) return { base: name, extension: "" };
+	return { base: name.slice(0, dot), extension: name.slice(dot) };
 }
 
-/** A file name that cannot leave the chosen directory or break the file system. */
-function safeNameCharacter(character) {
-	const code = character.codePointAt(0);
-	if (code < 0x20 || code === 0x7f || '<>:"/\\|?*'.includes(character)) return "-";
-	return character;
-}
-
+/** A file name that is safe inside the chosen folder: one segment, no reserved characters. */
 export function sanitizeExportName(name) {
-	const leaf = String(name ?? "").split(/[\\/]/).pop() ?? "";
-	const cleaned = [...leaf]
-		.map(safeNameCharacter)
-		.join("")
-		.replace(/^[.\s]+/, "")
-		.replace(/[.\s]+$/, "")
-		.trim();
-	if (!cleaned) return "cozyclay-export";
-	if (cleaned.length <= MAX_NAME) return cleaned;
-	const [base, extension] = splitExtension(cleaned);
-	return `${base.slice(0, Math.max(1, MAX_NAME - extension.length))}${extension}`;
+	let safe = String(name ?? "");
+	safe = safe.slice(Math.max(safe.lastIndexOf("/"), safe.lastIndexOf("\\")) + 1);
+	safe = Array.from(safe, (char) => {
+		const code = char.codePointAt(0);
+		return code < 0x20 || code === 0x7f || RESERVED_CHARS.includes(char) ? "-" : char;
+	}).join("");
+	safe = safe.replace(/^[.\s]+/, "").replace(/[.\s]+$/, "").trim();
+	if (!safe) return "cozyclay-export";
+	if (safe.length > MAX_NAME_LENGTH) {
+		const { base, extension } = splitExtension(safe);
+		const keep = Math.max(1, MAX_NAME_LENGTH - extension.length);
+		safe = base.slice(0, keep) + extension;
+	}
+	return safe;
 }
 
-/** Browser download naming: shot.zip, shot (1).zip, shot (2).zip, ... */
+/** Browser-download style numbering: "shot.zip", 2 -> "shot (2).zip". */
 export function collisionName(name, index) {
-	const [base, extension] = splitExtension(String(name));
+	const { base, extension } = splitExtension(String(name));
 	return `${base} (${index})${extension}`;
 }
 
-async function fileHandleForWrite(directory, name) {
+async function createFreeFile(directory, name) {
 	const safe = sanitizeExportName(name);
-	for (let index = 0; index < 10_000; index += 1) {
+	for (let index = 0; index < MAX_ATTEMPTS; index++) {
 		const candidate = index === 0 ? safe : collisionName(safe, index);
 		try {
 			await directory.getFileHandle(candidate);
 		} catch (error) {
 			if (error?.name === "NotFoundError") {
-				return { handle: await directory.getFileHandle(candidate, { create: true }), name: candidate };
+				const handle = await directory.getFileHandle(candidate, { create: true });
+				return { handle, name: candidate };
 			}
-			// A folder with the export's name is a collision, not a reason to fail.
 			if (error?.name === "TypeMismatchError") continue;
 			throw error;
 		}
 	}
-	throw new Error("No free export file name.");
+	throw new Error("no free export file name");
 }
 
 async function writeBlobNow(directory, blob, name) {
-	const target = await fileHandleForWrite(directory, name);
+	const target = await createFreeFile(directory, name);
 	let writable = null;
 	try {
 		writable = await target.handle.createWritable();
@@ -69,93 +72,91 @@ async function writeBlobNow(directory, blob, name) {
 		await writable.close();
 		return { name: target.name, bytes: blob.size };
 	} catch (error) {
-		try { await writable?.abort(); } catch { /* the stream may already be closed */ }
-		try { await directory.removeEntry(target.name); } catch { /* best-effort cleanup */ }
+		try { await writable?.abort(); } catch { /* already closed */ }
+		try { await directory.removeEntry(target.name); } catch { /* nothing to remove */ }
 		throw error;
 	}
 }
 
-/** Write one export without overwriting an existing file. Writes are serialized
- * so two overlapping exports cannot both claim the same free name. */
+/** Write a blob into the folder under a free name; never overwrites a file. */
 export function writeBlobToDirectory(directory, blob, name) {
-	const run = () => writeBlobNow(directory, blob, name);
-	const result = writeQueue.then(run, run);
-	writeQueue = result.then(() => undefined, () => undefined);
+	const result = writeQueue.then(() => writeBlobNow(directory, blob, name));
+	writeQueue = result.then(() => {}, () => {});
 	return result;
 }
 
-function clickDownload(source, name) {
-	if (typeof document === "undefined") throw new Error("A browser download is unavailable here.");
-		if (typeof source === "string" && !/^(?:blob:|data:|https?:\/\/|\/)/i.test(source)) {
-		throw new Error("Unsupported export source.");
-	}
+function browserDownload(source, name) {
+	if (typeof document === "undefined") throw new Error("browser download needs a document");
+	if (typeof source === "string" && !DOWNLOAD_SOURCE.test(source)) throw new Error("unsupported export source");
 	const anchor = document.createElement("a");
-	let url = null;
+	let objectUrl = null;
 	if (typeof source === "string") {
 		anchor.href = source;
 	} else {
-		url = URL.createObjectURL(source);
-		anchor.href = url;
+		objectUrl = URL.createObjectURL(source);
+		anchor.href = objectUrl;
 	}
 	anchor.download = sanitizeExportName(name);
 	document.body.appendChild(anchor);
 	anchor.click();
 	anchor.remove();
-	if (url) setTimeout(() => URL.revokeObjectURL(url), 10_000);
+	if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
 }
 
 async function toBlob(source) {
 	if (source instanceof Blob) return source;
 	if (typeof source === "string") {
 		const response = await fetch(source);
-		if (!response.ok) throw new Error(`Export source could not be read: ${response.status}`);
+		if (!response.ok) throw new Error(`export source could not be read (HTTP ${response.status})`);
 		return response.blob();
 	}
-	throw new TypeError("An export must be a Blob or a URL.");
+	throw new TypeError("an export must be a Blob or a URL");
 }
 
-function openDb() {
+function openDatabase() {
 	return new Promise((resolve, reject) => {
 		const request = indexedDB.open(DB_NAME, DB_VERSION);
-		request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+		request.onupgradeneeded = () => {
+			if (!request.result.objectStoreNames.contains(STORE_NAME)) request.result.createObjectStore(STORE_NAME);
+		};
 		request.onsuccess = () => resolve(request.result);
 		request.onerror = () => reject(request.error);
-		request.onblocked = () => reject(new Error("Export folder storage is blocked."));
+		request.onblocked = () => reject(new Error("export folder storage is blocked"));
 	});
 }
 
-async function storedHandle() {
+async function readStoredHandle() {
+	let db = null;
 	try {
-		const db = await openDb();
-		try {
-			return await new Promise((resolve, reject) => {
-				const request = db.transaction(STORE, "readonly").objectStore(STORE).get(FOLDER_KEY);
-				request.onsuccess = () => resolve(request.result ?? null);
-				request.onerror = () => reject(request.error);
-			});
-		} finally {
-			db.close();
-		}
+		db = await openDatabase();
+		return await new Promise((resolve, reject) => {
+			const request = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).get(HANDLE_KEY);
+			request.onsuccess = () => resolve(request.result ?? null);
+			request.onerror = () => reject(request.error);
+		});
 	} catch {
 		return null;
+	} finally {
+		db?.close();
 	}
 }
 
 async function storeHandle(handle) {
-	const db = await openDb();
+	const db = await openDatabase();
 	try {
 		await new Promise((resolve, reject) => {
-			const transaction = db.transaction(STORE, "readwrite");
-			transaction.objectStore(STORE).put(handle, FOLDER_KEY);
+			const transaction = db.transaction(STORE_NAME, "readwrite");
+			transaction.objectStore(STORE_NAME).put(handle, HANDLE_KEY);
 			transaction.oncomplete = () => resolve();
 			transaction.onerror = () => reject(transaction.error);
+			transaction.onabort = () => reject(transaction.error);
 		});
 	} finally {
 		db.close();
 	}
 }
 
-async function permissionOf(handle) {
+async function checkPermission(handle) {
 	if (!handle) return "denied";
 	if (typeof handle.queryPermission !== "function") return "granted";
 	try {
@@ -165,27 +166,33 @@ async function permissionOf(handle) {
 	}
 }
 
+/** True when this browser can show a directory picker. */
 export function canChooseExportWorkspace() {
 	return typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";
 }
 
-/** Ask for the folder; the picker grants read/write for this session. */
+/** Let the user pick an export folder and remember it. */
 export async function chooseExportWorkspace() {
-	if (!canChooseExportWorkspace()) throw new Error("This browser cannot choose an export folder.");
+	if (!canChooseExportWorkspace()) throw new Error("this browser cannot choose an export folder");
 	const handle = await window.showDirectoryPicker({ id: "cozyclay-export-folder", mode: "readwrite" });
 	await storeHandle(handle);
 	return handle;
 }
 
-/** The remembered folder and its current permission, if any. */
+/** The remembered folder and its current permission, or null. Never rejects. */
 export async function loadExportWorkspace() {
-	const handle = await storedHandle();
-	if (!handle) return null;
-	return { handle, permission: await permissionOf(handle) };
+	try {
+		const handle = await readStoredHandle();
+		if (!handle) return null;
+		return { handle, permission: await checkPermission(handle) };
+	} catch {
+		return null;
+	}
 }
 
+/** Ask the browser for write access to the remembered folder. */
 export async function requestExportWorkspacePermission(handle) {
-	if (await permissionOf(handle) === "granted") return "granted";
+	if (await checkPermission(handle) === "granted") return "granted";
 	if (typeof handle?.requestPermission !== "function") return "granted";
 	try {
 		return await handle.requestPermission({ mode: "readwrite" });
@@ -194,15 +201,17 @@ export async function requestExportWorkspacePermission(handle) {
 	}
 }
 
+/** Forget the remembered folder; exports go to the browser download again. */
 export async function clearExportWorkspace() {
 	let db = null;
 	try {
-		db = await openDb();
+		db = await openDatabase();
 		await new Promise((resolve, reject) => {
-			const transaction = db.transaction(STORE, "readwrite");
-			transaction.objectStore(STORE).delete(FOLDER_KEY);
+			const transaction = db.transaction(STORE_NAME, "readwrite");
+			transaction.objectStore(STORE_NAME).delete(HANDLE_KEY);
 			transaction.oncomplete = () => resolve();
 			transaction.onerror = () => reject(transaction.error);
+			transaction.onabort = () => reject(transaction.error);
 		});
 		return true;
 	} catch {
@@ -224,32 +233,32 @@ export async function saveExport(source, name, options = {}) {
 }
 
 async function saveExportFile(source, name, options) {
-	const injectedDirectory = Object.prototype.hasOwnProperty.call(options, "directory");
-	const download = options.download ?? clickDownload;
-	if (!injectedDirectory && !canChooseExportWorkspace()) {
-		download(source, name);
-		return { method: "download", name: sanitizeExportName(name), reason: "unsupported" };
-	}
-	let directory = options.directory ?? null;
-	let permission = injectedDirectory ? (options.permission ?? "granted") : "denied";
-	if (!injectedDirectory) {
+	const download = options.download ?? browserDownload;
+	const fallback = async (reason, error) => {
+		await download(source, name);
+		const result = { method: "download", name: sanitizeExportName(name), reason };
+		if (error !== undefined) result.error = error;
+		return result;
+	};
+	const injected = Object.prototype.hasOwnProperty.call(options, "directory");
+	if (!injected && !canChooseExportWorkspace()) return fallback("unsupported");
+	let directory;
+	let permission;
+	if (injected) {
+		directory = options.directory;
+		permission = options.permission ?? "granted";
+	} else {
 		const workspace = await loadExportWorkspace();
 		directory = workspace?.handle ?? null;
 		permission = workspace?.permission ?? "denied";
 	}
-	if (!directory) {
-		download(source, name);
-		return { method: "download", name: sanitizeExportName(name), reason: "no-workspace" };
-	}
-	if (permission !== "granted") {
-		download(source, name);
-		return { method: "download", name: sanitizeExportName(name), reason: "workspace-permission" };
-	}
+	if (!directory) return fallback("no-workspace");
+	if (permission !== "granted") return fallback("workspace-permission");
 	try {
-		const written = await writeBlobToDirectory(directory, await toBlob(source), name);
-		return { method: "workspace", ...written, folderName: directory.name ?? "Export folder" };
+		const blob = await toBlob(source);
+		const written = await writeBlobToDirectory(directory, blob, name);
+		return { method: "workspace", name: written.name, bytes: written.bytes, folderName: directory.name ?? "Export folder" };
 	} catch (error) {
-		download(source, name);
-		return { method: "download", name: sanitizeExportName(name), reason: "workspace-write-failed", error };
+		return fallback("workspace-write-failed", error);
 	}
 }
