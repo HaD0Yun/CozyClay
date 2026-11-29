@@ -506,7 +506,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		const telemetryTools = new Map();
 		const emitFrame = frame => {
 			if (frame.type === "tool.start") {
-			telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name)), name: frame.name });
+			telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name, frame.args)), name: frame.name });
 			return send(frame);
 			}
 			if (frame.type === "tool.done") {
@@ -813,7 +813,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		};
 		const emitFrame = (frame) => {
 			if (frame.type === "tool.start") {
-				telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name)), name: frame.name });
+				telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name, frame.args)), name: frame.name });
 				return send(frame);
 			}
 			if (frame.type === "tool.done") {
