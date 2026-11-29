@@ -332,17 +332,18 @@ assert.equal(reviewed.shots[0].review.annotations.length, 1);
 
 console.log("all shot-authoring checks PASS");
 
-// A vertical camera key survives the same save and load path as other keys.
 {
-	const pole = structuredClone(authored);
-	pole.shots[0].cameraKeys[0].framing.pitch = -Math.PI / 2;
-	assert.equal(readShotAuthoring(serializeShotAuthoring(pole)).state.shots[0].cameraKeys[0].framing.pitch, -Math.PI / 2);
+	// A straight-down key keeps its exact pitch through a save and a read.
+	const vertical = structuredClone(authored);
+	vertical.shots[0].cameraKeys[0].framing.pitch = -Math.PI / 2;
+	const state = readShotAuthoring(serializeShotAuthoring(vertical)).state;
+	assert.equal(state.shots[0].cameraKeys[0].framing.pitch, -Math.PI / 2);
 }
-// Exercise saved pacing and repair of invalid values.
+
 const easedDocument = createShotAuthoringDocument({ frameCount: 100, shots: [{ id: "ease-shot", startFrame: 0, endFrame: 99, cameraKeys: [
- { id: "ease-valid", frame: 0, framing: framing(40), ease: "linear" },
- { id: "ease-invalid", frame: 20, framing: framing(40), ease: "invalid" },
+	{ id: "ease-valid", frame: 0, framing: framing(40), ease: "linear" },
+	{ id: "ease-invalid", frame: 20, framing: framing(40), ease: "invalid" },
 ] }] });
 const easedKeys = loadShotAuthoring(serializeShotAuthoring(easedDocument)).shots[0].cameraKeys;
-assert.equal(easedKeys[0].ease, "linear");
-assert.equal("ease" in easedKeys[1], false);
+assert.equal(easedKeys[0].ease, "linear", "a saved ease loads back");
+assert.equal("ease" in easedKeys[1], false, "an unknown ease is dropped on load");
