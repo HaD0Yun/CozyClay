@@ -29,7 +29,6 @@ import { handleOAuthRequest } from "./codex-auth.mjs";
 import { createAgentHandler } from "./agent/agent-routes.mjs";
 import { liveHubPort } from "./live-endpoint.mjs";
 import {
-	handleFirstLaunchConfirm,
 	setTelemetryFirstLaunchSource,
 	effectiveTelemetryEnabled,
 	readTelemetryState,
@@ -307,7 +306,6 @@ server = createServer((req, res) => {
 	if (existsSync(target) && statSync(target).isDirectory()) {
 		target = join(target, "index.html");
 	}
-	if (handleFirstLaunchConfirm(req, res, url, { stateFile: STATE_FILE, port: opts.port })) return;
 	if (!existsSync(target) || statSync(target).isDirectory()) {
 		res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
 		res.end("not found");
@@ -318,8 +316,8 @@ server = createServer((req, res) => {
 		runtimeTelemetry = takeRuntime(); void sendCliLaunch(runtimeTelemetry);
 		// Whether this launch is the newest release, from the registry answer the
 		// update check already cached (#466). Never a request of its own.
-		// The page asks GET /__cozyclay/update when this is "unknown" (src/analytics-page.js). firstLaunch stays on
-		// until the page confirms it sent install:first_launch (POST /__cozyclay/first-launch).
+		// The page asks GET /__cozyclay/update when this is "unknown" (src/analytics-page.js, #1415).
+		// The first launch is marked by POST /__cozyclay/first-launch once the page sent it (#1408).
 		const runtime = { ...runtimeTelemetry, updateStatus: updateChecksEnabled ? readUpdateStatus(version, STATE_DIR) : "unknown" };
 		// __COZYCLAY_LIVE__ opts the production build into the loopback live
 		// socket (src/App.jsx gates on DEV || this flag); without it an

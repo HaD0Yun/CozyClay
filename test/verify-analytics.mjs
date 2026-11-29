@@ -1288,13 +1288,15 @@ try {
 	}
 	{
 		// #1415 item 3: the served page carries the status cached when it was served ("unknown" before the
-		// launch's first registry check lands); the launcher's answer replaces it before session_started.
+		// launch's first registry check lands); the launcher's answer replaces it before any event goes out.
 		const answer = (body) => () => ({ ok: true, json: async () => body });
 		const statusOf = async (options) => {
-			const run = await runtimeFixture(options);
+			const run = await runtimeFixture({ ...options, early: (module) => module.track("scene:created", { scene_source: "startup" }) });
 			const [ended] = await run.unload();
 			const started = run.records.find(({ event }) => event === "app:session_started");
 			assert.equal(ended.properties.update_status, started.properties.update_status, "the end beacon carries the same status");
+			assert.deepEqual(run.records.map(({ event }) => event), ["$pageview", "app:session_started", "scene:created"], "session_started keeps its place: nothing but the page view goes out before it");
+			for (const record of run.records) assert.equal(record.properties.update_status, started.properties.update_status, `${record.event} carries the page load's one status`);
 			return { status: started.properties.update_status, asked: run.requests.filter(({ url }) => url === "/__cozyclay/update").length };
 		};
 		const unknownRuntime = { distribution: "npm", telemetryEnabled: true, installationId, appVersion: "1.8.1", apiKey: "test", apiHost: "https://telemetry.invalid", installKind: "npx", updateStatus: "unknown" };
@@ -1309,12 +1311,13 @@ try {
 		console.log("PASS update_status follows the launcher's answer; unknown only when checks are off or the registry never answered");
 	}
 	{
-		// #1415 item 5: the launcher keeps offering install:first_launch until the page confirms it sent it.
+		// #1408, from the page side: only a first launch that sent install:first_launch acknowledges it to the
+		// launcher (src/first-launch-ack.js), after the analytics host answered.
 		const firstRuntime = { distribution: "npm", telemetryEnabled: true, installationId, appVersion: "1.8.1", apiKey: "test", apiHost: "https://telemetry.invalid", installKind: "npx", firstLaunch: true };
 		const run = await runtimeFixture({ runtime: firstRuntime });
-		const confirms = run.requests.filter(({ url }) => url === "/__cozyclay/first-launch");
 		assert.equal(run.records.filter(({ event }) => event === "install:first_launch").length, 1);
-		assert.deepEqual(confirms.map(({ init }) => init.method), ["POST"], "the page confirms once, after sending the event");
+		assert.deepEqual(run.requests.filter(({ url }) => url !== "/__cozyclay/update").map(({ url, init }) => [url, init.method ?? "GET"]),
+			[["https://telemetry.invalid/", "GET"], ["/__cozyclay/first-launch", "POST"]], "the page confirms once, after sending the event");
 		const later = await runtimeFixture({ runtime: { ...firstRuntime, firstLaunch: false } });
 		assert.equal(later.requests.some(({ url }) => url === "/__cozyclay/first-launch"), false, "no confirmation without a first launch");
 		const off = await runtimeFixture({ runtime: { ...firstRuntime, telemetryEnabled: false, installationId: null } });

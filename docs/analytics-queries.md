@@ -958,8 +958,13 @@ Historical `feature:used(mcp_connected)` is a connection signal, not work.
   The Studio families (`scene_read`, `view`, `motion`, `planning`,
   `scripting`) exist from 3.3.2; before it those calls are `other`, so
   compare by `app_version`. `motion` is the motion tool (`motion`,
-  `motion_result`, `design_motion`). `run_action` stays `other` because its
-  kind depends on its action.
+  `motion_result`, `design_motion`). From the build after issue #1415,
+  `run_action` takes the family of its action id and `quick_edit` the family
+  of the tool it runs (before it both are `other`); `project.*`, `export.*`
+  and `ai.*` actions fit no family and stay `other`. The main agent's task
+  tools (`dispatch_task`, `dispatch_plan`, `steer_task`, `cancel_task`,
+  `accept_task`, `reject_task`, `task_board`) are `planning`, `undo_task` is
+  `scene_write`, and `describe_scene` and `describe_shot` are `scene_read`.
 - MCP `tool_category`: `read`, `camera`, `scene_write`, `prompt_authoring`,
   `frame_capture`, `motion_generate`, `motion_apply`, `project_io`, `other`.
   `studio_commands` counts as `read`; `studio_run` stays `other` because its
@@ -2386,9 +2391,13 @@ from the senders; no query is given where none has been run.
 
 `app:session_ended.session_id` is a random id made once per page load from the
 build after issue #1415. Older rows carry the SDK session id, which the hosted
-site keeps across reloads, so one old id can name several page loads.
+site keeps across reloads, so one old id can name several page loads. The new
+id equals no `$session_id`: it counts page loads and no longer joins a session
+end to that session's other events.
 
 `update_status` on npm rows: the launcher's cached update check when the page is
-served; when that is `unknown`, the launcher's own answer after its registry
-check has landed, registered before `app:session_started`. It stays `unknown`
-only when update checks are off or the registry never answered (within 4 s).
+served; when that is `unknown`, the page asks the launcher while the SDK loads
+and every event of the page load, `$pageview` included, carries the launcher's
+answer after its registry check has landed. It stays `unknown` only when update
+checks are off or the registry never answered (within 4 s). Until the answer
+(or the 4 s) no event goes out, so a tab closed inside that wait sends nothing.

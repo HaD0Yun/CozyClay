@@ -3,7 +3,8 @@ import { FIRST_EDIT_KINDS, FIRST_EDIT_VERSION } from "./semantic-edit.js";
 import { ERROR_TYPE_VALUES, EXPORT_FAILURE_CODES, NO_REPLAY, REPLAY_INIT, UI_LOCALE_VALUES, exportPropAllowed, recordsReplay, uiLocale } from "./analytics-values.js";
 import { bump as bumpFriction, observeLongTasks, snapshot as frictionSnapshot } from "./analytics-friction.js";
 import { STRICT_EVENT_KEYS, strictPropValidator, turnOriginAllowed } from "./analytics-strict.js";
-import { confirmFirstLaunch, launcherUpdateStatus, randomPageId } from "./analytics-page.js";
+import { launcherUpdateStatus, randomPageId } from "./analytics-page.js";
+import { ackFirstLaunch } from "./first-launch-ack.js";
 export const MCP_TOOL_CATEGORIES = Object.freeze(["read", "camera", "scene_write", "prompt_authoring", "frame_capture", "motion_generate", "motion_apply", "project_io", "other"]);
 // The live MCP tools (mcp/tool-handlers.mjs liveWorkspaceTools) plus "other".
 // Any other name is sent as "other"; test/verify-analytics.mjs holds the two lists equal.
@@ -761,10 +762,15 @@ export async function initAnalytics({ lite = false } = {}) {
 
 	initPromise = (async () => {
 		try {
-			const module = await import("posthog-js");
+			// The served npm page carries the update status cached when it was served: "unknown" before the launch's
+			// first registry check has landed. The launcher is asked while the SDK loads, before any event goes out,
+			// so every event of this page load carries one status and app:session_started keeps its place (#1415).
+			const early = lite ? null : resolveAnalyticsRuntime({ env });
+			const [module, launcherStatus] = await Promise.all([import("posthog-js"), early?.distribution === "npm" && early.updateStatus === "unknown" ? launcherUpdateStatus() : null]);
 			if (getAnalyticsOptOut()) return;
 			const resolved = resolveAnalyticsRuntime({ env });
 			if (resolved.kind === "disabled") return;
+			if (launcherStatus && resolved.updateStatus === "unknown") resolved.updateStatus = launcherStatus;
 			posthog = module.default ?? module;
 			posthog.init(resolved.apiKey, {
 				api_host: resolved.apiHost,
@@ -811,14 +817,9 @@ export async function initAnalytics({ lite = false } = {}) {
 			sessionStartedAt = Date.now();
 			if (!lite) { installSessionEndListeners(resolved, globalProperties); installErrorListeners(); observeLongTasks(); void recordDeviceProfile(); }
 			if (resolved.distribution === "npm" && !lite) {
-				// The served page carries the status cached when it was served; before the launch's first registry check has landed that is "unknown". The launcher's answer replaces it, before session_started.
-				if (resolved.updateStatus === "unknown") { const status = await launcherUpdateStatus(); if (status !== "unknown") posthog.register({ update_status: (globalProperties.update_status = status) }); }
 				track("app:session_started");
-				if (resolved.firstLaunch) {
-					const heardFrom = resolved.firstLaunchHeardFrom;
-					// The launcher re-offers first_launch on every launch until this page says it was sent.
-					track("install:first_launch", heardFrom ? { heard_from: heardFrom } : {}); if (analyticsActive()) void confirmFirstLaunch();
-				}
+				// The launcher marks the first launch done only once this page confirms it went out (#1408).
+				if (resolved.firstLaunch) { track("install:first_launch", resolved.firstLaunchHeardFrom ? { heard_from: resolved.firstLaunchHeardFrom } : {}); void ackFirstLaunch(resolved.apiHost); }
 			}
 		} catch {
 			console.info("[analytics] initialization failed");

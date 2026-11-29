@@ -1,9 +1,9 @@
-// Per page load analytics helpers: the session-end id, and what the npm Studio learns from, and tells, its own
-// launcher (127.0.0.1). Nothing here goes to anyone else: the launcher answers from its own update check and state file.
+// Per page load analytics helpers: the session-end id, and what the npm Studio learns from its own launcher
+// (127.0.0.1). Nothing here goes to anyone else: the launcher answers from its own update check.
 
-/** A random UUID for one page load (analytics.js makes it once, at module load), or null without a secure
- * random source. The session-end beacons carry it as session_id: the SDK's own session id outlives a reload
- * on the hosted site (it is kept in localStorage), so it named several page loads at once. */
+/** A random UUID, or null without a secure random source. analytics.js makes one when the page ends, which
+ * happens once per page load, and the app:session_ended beacon carries it as session_id: the SDK's own session
+ * id outlives a reload on the hosted site (it is kept in localStorage), so it named several page loads at once. */
 export function randomPageId() {
 	try {
 		if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
@@ -24,7 +24,7 @@ const UPDATE_STATUS_WAIT_MS = 4000;
  * The launcher's update status ("latest" or "outdated") from GET /__cozyclay/update, which answers after its
  * registry check has landed; "unknown" when update checks are off, the registry never answered, or no answer
  * came within `waitMs`. The page injects the status cached at the moment it was served, which on a launch
- * whose first check is still in flight is "unknown".
+ * whose first check is still in flight is "unknown". Never rejects.
  */
 export async function launcherUpdateStatus({ fetchImpl = globalThis.fetch, waitMs = UPDATE_STATUS_WAIT_MS } = {}) {
 	if (typeof fetchImpl !== "function") return "unknown";
@@ -44,18 +44,5 @@ export async function launcherUpdateStatus({ fetchImpl = globalThis.fetch, waitM
 		return await Promise.race([asked, late]);
 	} finally {
 		clearTimeout(timer);
-	}
-}
-
-const FIRST_LAUNCH_CONFIRM_PATH = "/__cozyclay/first-launch";
-
-/** Tell the launcher this page sent install:first_launch, so it stops offering it. A lost answer only means
- * the next launch offers it again. */
-export async function confirmFirstLaunch({ fetchImpl = globalThis.fetch } = {}) {
-	try {
-		const response = await fetchImpl(FIRST_LAUNCH_CONFIRM_PATH, { method: "POST", credentials: "same-origin" });
-		return response?.ok === true;
-	} catch {
-		return false;
 	}
 }

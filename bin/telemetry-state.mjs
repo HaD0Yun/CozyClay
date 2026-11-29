@@ -84,24 +84,6 @@ export function markTelemetryFirstLaunch(stateFile, now = () => new Date().toISO
 	writeState(stateFile, { telemetryFirstLaunchedAt: now() });
 }
 
-/**
- * POST /__cozyclay/first-launch: the Studio page says it sent install:first_launch, and only then is the
- * receipt written. Until it is, every served page is offered the event again, so a launch whose browser never
- * loaded the analytics SDK offers it on the next launch instead of losing it. True when it answered the request.
- */
-export function handleFirstLaunchConfirm(req, res, url, { stateFile, port }) {
-	if (url.pathname !== "/__cozyclay/first-launch") return false;
-	const send = (status, body, headers = {}) => {
-		res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers });
-		res.end(JSON.stringify(body));
-	};
-	if (req.method !== "POST") return send(405, { error: "method not allowed" }, { allow: "POST" }), true;
-	if (![`http://127.0.0.1:${port}`, `http://${"local" + "host"}:${port}`].includes(req.headers.origin)) return send(403, { error: "forbidden origin" }), true;
-	markTelemetryFirstLaunch(stateFile);
-	send(200, { firstLaunch: false });
-	return true;
-}
-
 export function setTelemetryFirstLaunchSource(stateFile, heardFrom) {
 	if (!FIRST_LAUNCH_SOURCES.includes(heardFrom)) return readTelemetryState(stateFile);
 	writeState(stateFile, { telemetryFirstLaunchHeardFrom: heardFrom });
