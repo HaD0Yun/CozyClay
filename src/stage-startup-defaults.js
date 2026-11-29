@@ -148,7 +148,7 @@ export function loadSceneStartup() {
 			toast: result.status === "corrupt"
 				? ko("Saved scenes were unreadable — starting fresh; your previous scenes were kept for recovery", "저장된 장면을 읽을 수 없어 새로 시작합니다. 이전 장면은 복구용으로 보관했어요.", "无法读取已保存的场景 — 将重新开始；之前的场景已保留以便恢复。")
 				: result.dropped > 0
-					? ko(`${result.dropped} saved scene(s) could not be restored`, `저장된 장면 ${result.dropped}개를 복원하지 못했어요`, `${result.dropped} 个已保存的场景无法恢复`)
+					? ko(`${result.dropped} saved scene(s) could not be restored`, `저장된 장면 ${result.dropped}개를 복원하지 못했어요.`, `有 ${result.dropped} 个已保存的场景无法恢复。`)
 					: null,
 		};
 	} catch {
