@@ -90,12 +90,29 @@ export function setTelemetryFirstLaunchSource(stateFile, heardFrom) {
 	return readTelemetryState(stateFile);
 }
 
+/**
+ * launch_host: what started this launch, read on every launch: "desktop" (COZYCLAY_DESKTOP=1, the desktop app, which
+ * also passes --via installer), "installer" (--via installer: the macOS and Windows installers), "store" (--via store:
+ * the store package), else "none". The last --via wins, as in the launcher's own parsing.
+ */
+export function launchHostOf({ argv = [], env = process.env } = {}) {
+	if (env.COZYCLAY_DESKTOP === "1") return "desktop";
+	let via = "";
+	for (let i = 0; i < argv.length; i += 1) {
+		if (argv[i] === "--via") via = String(argv[i + 1] ?? "");
+		else if (typeof argv[i] === "string" && argv[i].startsWith("--via=")) via = argv[i].slice(6);
+	}
+	via = via.trim().toLowerCase();
+	return via === "installer" || via === "store" ? via : "none";
+}
+
 export function takeRuntimeTelemetryConfig(
 	stateFile,
 	{
 		appVersion,
 		officialPackage = true,
 		installKind = null,
+		launchHost = "none",
 		env = process.env,
 		randomUUID = nodeRandomUUID,
 	} = {},
@@ -126,6 +143,7 @@ export function takeRuntimeTelemetryConfig(
 		installKind: ["npx", "global", "clone"].includes(installKind)
 			? installKind
 			: env.npm_config_global === "true" || env.npm_config_global === true ? "global" : "npx",
+		launchHost: ["installer", "desktop", "store"].includes(launchHost) ? launchHost : "none",
 	};
 }
 
@@ -139,7 +157,7 @@ export function sendCliLaunch(runtime, { fetchImpl = globalThis.fetch, platform 
 	cliLaunchSent = true;
 	const properties = {
 		distribution: "npm", app_version: runtime.appVersion ?? null, origin_kind: "local", os: OS_LABEL[platform] ?? "unknown",
-		install_kind: runtime.installKind, internal_qa: runtime.internalQa === true, first_launch: runtime.firstLaunch === true,
+		install_kind: runtime.installKind, launch_host: runtime.launchHost ?? "none", internal_qa: runtime.internalQa === true, first_launch: runtime.firstLaunch === true,
 		$process_person_profile: false,
 	};
 	const body = JSON.stringify({ api_key: runtime.apiKey, event: "cli:launched", distinct_id: runtime.installationId, properties });

@@ -21,6 +21,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { posix, win32 } from "node:path";
 import { isGlobalPackage } from "./update-install.mjs";
+import { launchHostOf as hostOf } from "./telemetry-state.mjs";
 
 const pathsOf = (platform) => (platform === "win32" ? win32 : posix);
 const inNpxCache = (pkgRoot) => /[\\/]_npx[\\/]/.test(pkgRoot);
@@ -99,17 +100,8 @@ export async function resolveInstallKind(pkgRoot, options = {}) {
 	return answer;
 }
 
-/** The host from this launch's argv and env: desktop, installer, store or none. */
-export function launchHostOf(argv = process.argv.slice(2), env = process.env) {
-	if (env.COZYCLAY_DESKTOP === "1") return "desktop";
-	let via = null;
-	for (let i = 0; i < argv.length; i += 1) {
-		if (argv[i] === "--via") via = argv[i + 1];
-		else if (argv[i]?.startsWith("--via=")) via = argv[i].slice(6);
-	}
-	via = String(via ?? "").trim().toLowerCase();
-	return via === "installer" || via === "store" ? via : "none";
-}
+/** The host from this launch's argv and env: desktop, installer, store or none (one rule, shared with telemetry). */
+export const launchHostOf = (argv = process.argv.slice(2), env = process.env) => hostOf({ argv, env });
 
 const COMMANDS = { clone: "git pull", npx: "npx cozyclay@latest", global: "npm install -g cozyclay@latest", local: "npm update cozyclay" };
 

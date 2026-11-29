@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { resetCliLaunchForTests, sendCliLaunch } from "../bin/telemetry-state.mjs";
 
 const runtime = { telemetryEnabled: true, installationId: "5606550f-0000-4000-8000-000000000000", apiKey: "phc_test", apiHost: "https://r.cozyclay.org",
-	appVersion: "3.3.6", installKind: "npx", internalQa: false, firstLaunch: true };
+	appVersion: "3.3.6", installKind: "npx", launchHost: "desktop", internalQa: false, firstLaunch: true };
 const calls = [];
 const fetchImpl = async (url, init) => { calls.push({ url, init }); return { ok: true }; };
 
@@ -15,7 +15,7 @@ const body = JSON.parse(calls[0].init.body);
 assert.equal(body.event, "cli:launched");
 assert.equal(body.distinct_id, runtime.installationId);
 assert.deepEqual({ ...body.properties }, { distribution: "npm", app_version: "3.3.6", origin_kind: "local", os: "macos", install_kind: "npx",
-	internal_qa: false, first_launch: true, $process_person_profile: false });
+	launch_host: "desktop", internal_qa: false, first_launch: true, $process_person_profile: false });
 
 assert.equal(sendCliLaunch(runtime, { fetchImpl }), null, "once per run");
 resetCliLaunchForTests();

@@ -1,7 +1,19 @@
-// Closed property values for the export lifecycle and the session-end beacon.
+// Closed property values for the export lifecycle, the session-end beacon, agent tool names and the launch host.
 // Kept out of analytics.js so these vocabularies can grow without growing the
 // core sanitizer; nothing here imports, so analytics.js can depend on it.
 
+// agent:tool_executed tool_name: the tools the agent's model is given (Studio tools, the motion door, plan, script, the
+// task coordinator's, the Workflow canvas's and its frame capture) plus "other"; test/verify-agent-tool-telemetry.mjs holds it to the registry.
+export const AGENT_TOOL_NAMES = Object.freeze([
+	"inspect_studio", "operate_studio", "arrange_objects", "arrange_characters", "patch_elements", "frame_shot", "verify_result",
+	"undo_edit", "run_action", "motion", "motion_result", "plan", "script", "design_motion", "dispatch_task", "dispatch_plan",
+	"steer_task", "cancel_task", "accept_task", "reject_task", "task_board", "undo_task", "quick_edit", "add_reference_node",
+	"describe_workflow", "add_workflow_node", "update_workflow_node", "remove_workflow_node", "connect_workflow_nodes",
+	"disconnect_workflow_nodes", "run_workflow", "set_workflow_node_output", "focus_workflow_node", "describe_scene", "describe_shot",
+	"capture_blocking_frame", "other",
+]);
+// launch_host, registered on npm events: what started this launch (bin/telemetry-state.mjs launchHostOf).
+export const LAUNCH_HOST_VALUES = Object.freeze(["installer", "desktop", "store", "none"]);
 export const EXPORT_FAILURE_CODES = new Set(["unsupported_codec", "encode_failed", "render_failed", "aborted", "unknown"]);
 const COUNT_BUCKETS = new Set(["0", "1-3", "4-10", "gte11"]);
 const EXPORT_PROPERTY_VALUES = Object.freeze({

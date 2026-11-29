@@ -480,7 +480,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			},
 		}))));
 		// The motion tool (motion-door.mjs): body motion of rig characters goes to the motion environment.
-		const motionDoor = await (await import("./motion-door.mjs")).turnMotionDoor({ value, env, models: ensureWorkflowModels, hub, tools, transaction: turnTransaction, admission, signal: controller.signal });
+		const motionDoor = await (await import("./motion-door.mjs")).turnMotionDoor({ value, env, models: ensureWorkflowModels, hub, tools, transaction: turnTransaction, admission, signal: controller.signal, report: telemetry.motionRun });
 		// The turn's step checklist (plan-tool.mjs): the model calls it directly or inside a script, and the panel shows it.
 		// A script's tools tell the motion door every id they change (motionDoor.nested), so a running motion's guard sees past the summary.
 		// A script that fails keeps the calls that went through, as separate tool calls do: its result names the failed
@@ -506,7 +506,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		const telemetryTools = new Map();
 		const emitFrame = frame => {
 			if (frame.type === "tool.start") {
-			telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name, frame.args)), name: frame.name });
+			telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name, frame.args), frame.name), name: frame.name });
 			return send(frame);
 			}
 			if (frame.type === "tool.done") {
@@ -813,7 +813,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		};
 		const emitFrame = (frame) => {
 			if (frame.type === "tool.start") {
-				telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name, frame.args)), name: frame.name });
+				telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name, frame.args), frame.name), name: frame.name });
 				return send(frame);
 			}
 			if (frame.type === "tool.done") {

@@ -9,7 +9,7 @@ import { noteRefusal as noteBusRefusal } from "../src/command-bus-telemetry.js";
 import { STRICT_EVENT_KEYS, bucketAge, bucketLong, refusalCodeOf, strictPropValidator } from "../src/analytics-strict.js";
 import * as postTurn from "../src/post-turn-edits.js";
 import { draftTelemetrySeam, noteDraftCompiled } from "../src/motion-draft-telemetry.js";
-import { uiLocale } from "../src/analytics-values.js";
+import { AGENT_TOOL_NAMES, uiLocale } from "../src/analytics-values.js";
 import { crashTelemetrySeam, reportGlLost, reportRenderCrash } from "../src/crash-telemetry.js";
 import { noteNoticeShown, noteUpdateClicked, noteUpdatePolled, updateTelemetrySeam } from "../src/update/update-telemetry.js";
 import * as promptTelemetry from "../src/workflow/prompt-telemetry.js";
@@ -168,6 +168,7 @@ assert.deepEqual(
 		firstLaunch: false,
 		firstLaunchHeardFrom: null,
 		installKind: null,
+		launchHost: null,
 		originKind: "hosted",
 		internalQa: false,
 		updateStatus: null,
@@ -204,6 +205,7 @@ const expectedNpmRuntime = {
 	firstLaunch: true,
 	firstLaunchHeardFrom: null,
 	installKind: "npx",
+	launchHost: "none",
 	originKind: "local",
 	internalQa: false,
 	updateStatus: "unknown",
@@ -1163,13 +1165,13 @@ async function runtimeFixture({
 	};
 }
 try {
-	const globalKeys = ["distribution", "origin_kind", "install_kind", "app_version", "internal_qa", "os"];
+	const globalKeys = ["distribution", "origin_kind", "install_kind", "launch_host", "app_version", "internal_qa", "os"];
 	const cohortFixtures = [];
 	for (const internalQa of [false, true]) {
 		for (const distribution of ["npm", "hosted"]) {
 			const run = await runtimeFixture({
 				...(distribution === "hosted" ? { runtime: null, origin: "https://cozyclay.org", search: internalQa ? "?internal_qa=1" : "" }
-					: { runtime: { distribution, telemetryEnabled: true, installationId, apiKey: "test", appVersion: "1.8.1", apiHost: "https://telemetry.invalid", installKind: "global", internalQa } }),
+					: { runtime: { distribution, telemetryEnabled: true, installationId, apiKey: "test", appVersion: "1.8.1", apiHost: "https://telemetry.invalid", installKind: "global", launchHost: "store", internalQa } }),
 			});
 			run.module.track("scene:loaded", { scene_source: "library", internal_qa: !internalQa, distribution: "forged", prompt: "private" });
 			const [ended] = await run.unload();
@@ -1178,6 +1180,8 @@ try {
 			assert.notEqual(ended.properties.session_id, "0192f0d6-3a4b-7c2d-8e9f-abcdefabcdef", "not the SDK session id, which outlives a reload on the hosted site (#1415)");
 			for (const record of run.records) {
 				assert.equal(record.properties.internal_qa, internalQa, "every capture carries the declared marker, never event-supplied overrides");
+				// #1414: what started the launch rides on every npm event; hosted pages have no launcher
+				assert.equal(record.properties.launch_host, distribution === "npm" ? "store" : undefined, `${distribution} launch_host`);
 				for (const key of globalKeys) assert.equal(ended.properties[key], record.properties[key], `${distribution} beacon/capture parity: ${key}`);
 				assert.equal(ended.properties.distinct_id, record.properties.distinct_id);
 				assert.equal(Object.hasOwn(record.properties, "prompt"), false);
@@ -1249,7 +1253,7 @@ try {
 		assert.equal(summary.event, "app:friction_summary");
 		assert.equal(summary.properties.distinct_id, ended.properties.distinct_id);
 		assert.equal(summary.properties.distribution, ended.properties.distribution, "the summary carries the same global properties");
-		const { distinct_id: _id, distribution: _d, app_version: _v, origin_kind: _o, os: _os, install_kind: _k, update_status: _u, internal_qa: _q, ...counters } = summary.properties;
+		const { distinct_id: _id, distribution: _d, app_version: _v, origin_kind: _o, os: _os, install_kind: _k, launch_host: _h, update_status: _u, internal_qa: _q, ...counters } = summary.properties;
 		assert.deepEqual(counters, {
 			active_time: ended.properties.duration_bucket,
 			refusals_ui: "1", refusals_agent: "4-5", undos: "1", errors: "2", rage_clicks: "0", dead_clicks: "0", shortcut_ignored: "0",
@@ -1535,7 +1539,9 @@ assert.deepEqual(
 );
 assert.deepEqual(sanitizeProps("mcp:tool_requested", { request_id: executionId, tool_category: "other", tool_name: "private_unlisted_tool" }), { request_id: executionId, tool_category: "other" });
 assert.deepEqual(sanitizeProps("mcp:tool_requested", { request_id: executionId, tool_category: "other", tool_name: "other" }), { request_id: executionId, tool_category: "other", tool_name: "other" });
-assert.deepEqual(sanitizeProps("agent:tool_executed", { turn_id: executionId, tool_category: "other", tool_name: "describe_scene" }), { turn_id: executionId, tool_category: "other" });
+// #1414: agent:tool_executed names its tool from the agent's own list (AGENT_TOOL_NAMES), never MCP's or a private one.
+assert.deepEqual(sanitizeProps("agent:tool_executed", { turn_id: executionId, tool_category: "other", tool_name: "run_action" }), { turn_id: executionId, tool_category: "other", tool_name: "run_action" });
+assert.deepEqual(sanitizeProps("agent:tool_executed", { turn_id: executionId, tool_category: "other", tool_name: "save_project" }), { turn_id: executionId, tool_category: "other" });
 assert.deepEqual(sanitizeProps("mcp:tool_executed", { request_id: executionId, tool_category: "workflow_run", outcome: "succeeded" }), { request_id: executionId, outcome: "succeeded" });
 assert.deepEqual(sanitizeProps("workflow:run_failed", { run_id: executionId, duration_bucket: "1-3s", failure_code: "generation_failed" }), {
 	run_id: executionId, duration_bucket: "1-3s", failure_code: "generation_failed",
@@ -1584,7 +1590,7 @@ const executionSchemas = {
 	"workflow:run_cancelled": ["run_id", "duration_bucket", "failure_code"],
 	"workflow:result_applied": ["run_id"],
 	"agent:turn_requested": ["surface", "turn_id"],
-	"agent:tool_executed": ["turn_id", "tool_category", "outcome", "duration_bucket"],
+	"agent:tool_executed": ["turn_id", "tool_category", "tool_name", "outcome", "duration_bucket"],
 	"agent:turn_succeeded": ["turn_id", "duration_bucket", "authored", "refused_bucket"],
 	"agent:turn_failed": ["turn_id", "duration_bucket", "failure_code", "provider", "endpoint"],
 	"agent:turn_cancelled": ["turn_id", "duration_bucket", "failure_code"],
@@ -1631,6 +1637,7 @@ const executionEnums = [
 	["mcp:tool_executed", "outcome", ["succeeded", "failed", "uncertain", "cancelled"]],
 	["mcp:tool_requested", "tool_name", analytics.MCP_TOOL_NAMES],
 	["mcp:tool_executed", "tool_name", analytics.MCP_TOOL_NAMES],
+	["agent:tool_executed", "tool_name", AGENT_TOOL_NAMES],
 ];
 for (const [event, key, values] of executionEnums) {
 	const row = [...privacyHtml.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)].find(([row]) => row.includes(event))?.[0] ?? "";
