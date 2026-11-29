@@ -1,5 +1,104 @@
 # Changelog
 
+## 3.3.6 - 2026-11-30
+
+A first-open tour teaches the Studio by doing, the agent lays a camera that travels with a moving subject in one call, bodies handle objects, and the camera no longer lags or shakes.
+
+First open
+
+- A first open starts a hands-on tour: one card walks through looking
+  around, building, motion, the camera, a rail and connecting a model.
+  Each step is finished by doing it in the real Studio. The two agent
+  demos play a stored result and call no model. (#1457)
+- A first open shows one first-step card beside the figure, and a new
+  project starts with a figure. (#1445, #1442)
+- A control that is disabled says why beside itself, and the active tool
+  and the crane key strip say why a click did nothing. (#1442, #1440)
+
+Motion
+
+- Bodies handle objects: held hands close on what they hold, props are
+  placed where they are put down, a prop can have a mass that changes
+  how it is carried, and walking speed follows what was asked. A scene
+  can be worked on over several turns. (#1398)
+- A low reach follows the hand's height and stays balanced: a body
+  bends to pick something up from the floor and keeps its weight over
+  its feet. (#1405)
+- The review comes before the one reply, and a framed shot answers with
+  a look, so a motion request ends with one answer. (#1447)
+- The sample walk and sample motions wait for the rig before they
+  compile. (#1434)
+
+Camera
+
+- The agent frames a shot whose subjects travel with a camera that
+  travels with them: `frame_shot` with `over: "travel"` lays the rail
+  from the subjects' own path in one call and answers with what the
+  played camera shows. Subjects that stay in place still get one held
+  camera. (#1453)
+- A rail rides its own schedule: it opens on its head and lands on its
+  end at any speed. The dolly speed cap is gone, a stored cap is
+  dropped when a project opens, and the Speed field on a rail shows the
+  rail's speed. (#1454)
+- A long lens keeps a fast subject in the picture: the aim's lead is
+  bounded by the lens. (#1454)
+- The picture no longer shakes while the camera follows an object or
+  passes close by bodies, and a recorded camera turn no longer repeats
+  an angle on frames the display skipped. An aim recorded before this
+  version keeps its repeated frames until it is recorded again. (#1455)
+- A rail reaches any height the scene can hold, and a 2-key camera move
+  no longer shakes with a running subject. (#1391, #1392)
+
+Export
+
+- The Export menu shows the aspect ratio the file will have and lets
+  you choose another. It is the same setting the viewport frame and the
+  shot camera use, so the picture you see is the picture written.
+  (#1456)
+
+Agent
+
+- Gemini can be connected through a Google AI subscription. (#1381)
+- Objects the agent builds are saved to the content library and reused.
+  (#1400)
+- A ChatGPT sign-in that cannot be refreshed at page open shows the
+  sign-in card instead of a shut composer. (#1423)
+- A Gemini API-key request that never answers fails in about 2 minutes
+  as a timeout. (#1424)
+- A conversation reopened from history shows its old failure as an
+  earlier one, not a live failure card. (#1425)
+- Refusals say what an agent or an MCP client can do next. (#1426)
+
+Stage
+
+- A lost WebGL context pauses and rebuilds the stage, and offers a
+  reload after 4 s. (#1428)
+- A line raycast without a camera returns no hit instead of throwing.
+  (#1429)
+- The rig character's model is made in the Studio, drawn in the look
+  the Studio draws. Saved takes and poses still load. (#1402)
+
+Updates
+
+- The update notice is a visible pill that says what is new and gives a
+  direct Update now or a command to copy, with the step named for each
+  kind of install and host. (#1438, #1413)
+
+Privacy and telemetry
+
+- Events go through CozyClay's own relay. A launch is counted once by
+  the launcher, so a browser that blocks analytics still counts, and
+  never from a source checkout or a CI runner. (#1406, #1407, #1450)
+- Sessions without a clean unload send a checkpoint when the tab is
+  hidden, tool calls carry the tool's name, motion runs report their
+  result, and errors carry the area of the app they came from. Scene
+  content is never sent. (#1421, #1414, #1427, #1415, #1417)
+
+Project
+
+- New outside contributions are checked for a signed contributor
+  licence agreement. (#1399)
+
 ## 3.3.5 - 2026-11-28
 
 The AI video reference prompt now says what happens in each shot and when, written by the agent that built the scene.
