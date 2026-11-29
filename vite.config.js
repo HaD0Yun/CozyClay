@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
 import { poserModelFlag } from "./src/poser/build-plugin.js";
+import { errorAreasTable } from "./src/error-where-plugin.js";
 import { launchValue } from "./src/lowvis/studio/figure.js";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
@@ -44,6 +45,8 @@ export default defineConfig({
 	plugins: [
 		react(),
 		poserModelFlag(),
+		// app:error `where`: the chunk → area table from hidden source maps (#1427).
+		errorAreasTable(),
 		// The landing shows the release it was built from (#903).
 		{
 			name: "cozyclay-landing-version",

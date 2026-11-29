@@ -47,7 +47,7 @@ This is the full disclosure behind the short version on [cozyclay.org/privacy](h
 | `craft:first_action` | Funnel and drop-off analysis |
 | `craft:first_edit` | First meaningful Studio edit (`edit_kind`, `definition_version: 2`) |
 | `playground:first_edit` | First meaningful Playground edit, separate from the Studio funnel |
-| `app:error` | Uncaught errors and unhandled rejections: type label, source, the studio UI language (`locale`: en, ko, zh or other), and for the app's own bundle only file name + line/column. Never messages, stacks, URLs, or paths |
+| `app:error` | Uncaught errors and unhandled rejections: type label, source, the studio UI language (`locale`: en, ko, zh or other), for the app's own bundle only file name + line/column, and `where`: the studio area of the first frame that is the app's own code (viewport, motion, agent, timeline, inspector, export, io, ui, app, core, vendor, other or unmapped), looked up in the browser from a table of area numbers shipped with the build. Never messages, stacks, URLs, or paths |
 | `app:render_crash` | A render error caught by the crash screen, at most two per session: `error_type` (the `app:error` label set) and `locale` (the studio UI language: en, ko, zh or other). Never messages, stacks, component or file names |
 | `app:gl_lost` | The 3D view lost WebGL, once per kind per session: `kind` (`unavailable` at startup, `context_lost` later). Never the renderer string |
 | `studio:ready` | Once per session: how long the studio took to show its first frame, from page navigation to the first frame after the first render: `boot` (`lt2s`, `2-5s`, `5-15s` or `gte15s`). Never what was loaded |
