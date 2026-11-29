@@ -5,7 +5,7 @@ import { FRICTION_SUMMARY_KEYS, bump as bumpFriction, observeLongTasks, snapshot
 import { beaconSender, installSessionBeacons } from "./analytics-session.js";
 import { STRICT_EVENT_KEYS, strictPropValidator, turnOriginAllowed } from "./analytics-strict.js";
 import { launcherUpdateStatus, randomPageId } from "./analytics-page.js";
-import { ackFirstLaunch } from "./first-launch-ack.js";
+import { ackFirstLaunch } from "./first-launch-ack.js"; import { WHERE_VALUES, withErrorWhere } from "./error-where.js";
 export const MCP_TOOL_CATEGORIES = Object.freeze(["read", "camera", "scene_write", "prompt_authoring", "frame_capture", "motion_generate", "motion_apply", "project_io", "other"]);
 // The live MCP tools (mcp/tool-handlers.mjs liveWorkspaceTools) plus "other".
 // Any other name is sent as "other"; test/verify-analytics.mjs holds the two lists equal.
@@ -103,7 +103,7 @@ export const EVENT_PROPERTIES = Object.freeze({
 	"app:session_ended": ["duration_bucket", "action_count_bucket", "scenes_touched", ...EDIT_BUCKET_KEYS, "session_id"],
 	"app:session_checkpoint": ["duration_bucket", "action_count_bucket", "scenes_touched", ...EDIT_BUCKET_KEYS, "session_id", "checkpoint_seq", ...FRICTION_SUMMARY_KEYS.filter((key) => key !== "active_time")],
 	...STRICT_EVENT_KEYS,
-	"app:error": ["error_kind", "error_type", "error_source", "error_file", "error_line", "error_col", "locale"],
+	"app:error": ["error_kind", "error_type", "error_source", "error_file", "error_line", "error_col", "where", "locale"],
 	"device:profile": ["gpu_vendor", "gpu_class", "webgl", "cpu_bucket", "memory_bucket", "frame_rate_bucket"],
 	"survey:use_case": ["use_case", "team"],
 	"feature:used": ["name"],
@@ -154,7 +154,7 @@ const EXECUTION_FAILURE_CODES = Object.freeze({
 const ERROR_PROPERTY_VALUES = Object.freeze({
 	error_kind: new Set(["error", "unhandled_rejection"]),
 	error_type: ERROR_TYPE_VALUES,
-	error_source: new Set(["app", "extension", "external", "unknown"]), locale: UI_LOCALE_VALUES,
+	error_source: new Set(["app", "extension", "external", "unknown"]), locale: UI_LOCALE_VALUES, where: new Set(WHERE_VALUES),
 });
 const ERROR_FILE_PATTERN = /^[A-Za-z0-9_.-]{1,80}\.(?:m?js|jsx|ts|tsx)$/;
 const DEVICE_PROPERTY_VALUES = Object.freeze({
@@ -905,7 +905,7 @@ function installErrorListeners() {
 			const signature = [props.error_kind, props.error_type, props.error_source, props.error_file, props.error_line, props.error_col].join("|");
 			if (errorSignaturesSeen.has(signature) || errorSignaturesSeen.size >= ERROR_SIGNATURE_LIMIT) return;
 			errorSignaturesSeen.add(signature);
-			track("app:error", { ...props, locale: uiLocale() });
+			withErrorWhere(payload?.error, (where) => track("app:error", { ...props, ...where, locale: uiLocale() }));
 		} catch {
 			// Error telemetry must never throw from inside an error handler.
 		}
