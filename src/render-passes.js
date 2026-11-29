@@ -44,8 +44,8 @@ export function greyDistance(grey, near, far, curve) {
  * greyDistance reads the distance back from the byte the target stores for it. */
 export function depthGrey(d, near, far, curve = "linear") {
  if (curve === "log") return 1 - Math.max(0, Math.min(1, Math.log(Math.max(d, near) / near) / Math.log(far / near)));
- if (curve === "inverse") return Math.max(0, Math.min(1, (1 / Math.max(d, near) - 1 / far) / (1 / near - 1 / far)));
- return 1 - Math.max(0, Math.min(1, (d - near) / Math.max(far - near, 0.0001)));
+	if (curve === "inverse") return Math.max(0, Math.min(1, (1 / Math.max(d, near) - 1 / far) / (1 / near - 1 / far)));
+	return 1 - Math.max(0, Math.min(1, (d - near) / Math.max(far - near, 0.0001)));
 }
 
 /** File name for a downloaded pass: `blocking-frame-depth.png`. */
