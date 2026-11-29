@@ -10,7 +10,7 @@ import { ko } from "./locale.js";
 import { isProxyFigure } from "./scenes.js";
 import { prepareRailBend } from "./camera-follow.js";
 import { MARK_GAP, MAX_PATH_MARKS, MAX_PATH_POINTS, nearestPathFraction, pathCurve, pathMarkFractions, pathPointAtFraction } from "./object-path.js";
-import { WORLD } from "./world-scale.js"; import { travelPoints, usePlanNavigation } from "./plan-navigation.js"; import { castAimPoint } from "./camera-direction.js";
+import { WORLD } from "./world-scale.js"; import { travelPoints, usePlanNavigation } from "./plan-navigation.js"; import { castAimPoint } from "./camera-direction.js"; import { CastRing } from "./plan-cast-ring.jsx";
 
 const ROOM_LIMIT = WORLD.position; // keeps dragged things on the open stage
 const ACTOR_LIMIT = 4; // matches the Subject sliders' range
@@ -28,7 +28,6 @@ const OBJECT_COLOR = "#f3f0ea";
 const PROP_EDGE_COLOR = "#a19b91";
 const PROP_LABEL_COLOR = "#8a847b";
 const SELECTED_COLOR = "#b77900";
-const CAST_RING_INNER = 0.62;
 const CAST_RING_OUTER = 0.8;
 
 /** yaw that makes the character's local +Z face the given direction */
@@ -180,15 +179,6 @@ function PlanLabel({ text, color, offset = -0.72, muted = false }) {
 
 /** A ring around a character's real mesh in its role colour: the cast reads
  * first on a busy plan without the mesh itself being covered. */
-function CastRing({ color }) {
-	return (
-		<mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={11}>
-			<ringGeometry args={[CAST_RING_INNER, CAST_RING_OUTER, 40]} />
-			<meshBasicMaterial color={color} transparent opacity={0.9} depthWrite={false} depthTest={false} />
-		</mesh>
-	);
-}
-
 /** An Empty on the board: no footprint, just a small cross and a ring where
  * its origin stands, so a group node can be found, selected and dragged like
  * any other row of the plan. */
@@ -523,9 +513,9 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, chara
 	// The view's pan and zoom (plan-navigation.js). Coming up for a drawing it
 	// frames what this board draws: the cast, the camera and the drawn rail, and
 	// off the minimal board also the props, the routes and where each body of
-	// the cast is over the timeline (its take moves it, or what carries it).
+	// the cast is over the timeline; for a rail, the cast and its travel only.
 	const castTravel = () => (cast ? travelPoints(cast.characters.filter((entry) => !entry.hidden).map((entry) => entry.id), cast.frameCount, (id, frame) => castAimPoint(id, frame, cast)) : []);
-	const isPanMove = usePlanNavigation({ hostRef, planCamRef, planZoom, onPlanZoom, open: planOpen, content: () => (minimal ? { targets: targets().filter((entry) => !entry.objectId), rail: cameraRailPoints } : { targets: targets(), waypoints: latest.current.waypoints, track: subjectTrack, travel: castTravel(), rail: cameraRailPoints, objects: latest.current.sceneObjects }) });
+	const isPanMove = usePlanNavigation({ hostRef, planCamRef, planZoom, onPlanZoom, open: planOpen, content: () => (minimal ? { targets: targets().filter((entry) => !entry.objectId), rail: cameraRailPoints } : latest.current.railDraw ? { targets: targets().filter((entry) => !entry.objectId), track: subjectTrack, travel: castTravel(), rail: cameraRailPoints } : { targets: targets(), waypoints: latest.current.waypoints, track: subjectTrack, travel: castTravel(), rail: cameraRailPoints, objects: latest.current.sceneObjects }) });
 
 	// The overlay belongs to the plan camera alone. Without this the pucks would
 	// be drawn flat across the floor of the shot — and into exported frames.
@@ -935,7 +925,7 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, chara
 				return (
 					<group key={entry.id} position={[entry.x, 0, entry.z]} userData={{ characterPuck: entry.id }}>
 						<PlanLabel text={ko(`S${listIndex + 1}`, `인물 ${listIndex + 1}`)} color={color} offset={-(CAST_RING_OUTER + 0.3)} />
-						<CastRing color={color} />
+						<CastRing color={color} planCamRef={planCamRef} hostRef={hostRef} mark={listIndex === 0} />
 						<group rotation={[0, (entry.rot * Math.PI) / 180, 0]}>
 							{/* The real character mesh already renders in Top-View. Keep only
 							    its facing stem/handle instead of covering it with a hex puck. */}

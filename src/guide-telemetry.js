@@ -1,14 +1,14 @@
 // guide:opened, guide:step, guide:dismissed, guide:completed: the first-60-seconds
 // guide (first-success-guide.jsx, mode "animation") and the camera tutorial (mode
-// "camera") as funnels, with a 1-based step index, and the first-step card (#1443, mode "first_step": its one step
-// names the action that ended it, 1 orbit, 2 pose, 3 agent); each event and step
+// "camera"), the first-open tour (studio-tour.jsx, mode "demo") as funnels, with a 1-based step index, and the first-step
+// card (#1443, mode "first_step": its one step names the action that ended it, 1 orbit, 2 pose, 3 agent); each event and step
 // is sent at most once per session. Only the mode, a step number and a duration
 // bucket leave: never step text or what the user did.
 import { initAnalytics, track } from "./analytics.js";
 import { admit } from "./analytics-friction.js";
 import { bucketLong } from "./analytics-strict.js";
 
-const GUIDE_MODES = Object.freeze(["animation", "camera", "first_step"]);
+const GUIDE_MODES = Object.freeze(["animation", "camera", "demo", "first_step"]);
 const GUIDE_STEP_VALUES = Object.freeze(["1", "2", "3", "4", "5", "6", "7", "8"]);
 
 // The guide can open before the SDK has loaded; initAnalytics() is idempotent (main.jsx started

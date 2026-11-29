@@ -52,9 +52,20 @@ export function TakeSegmentClips({ motion, frame, frameCount, displayFrameCount,
 		e.stopPropagation();
 		const rect = e.currentTarget.closest(".tl-lane")?.getBoundingClientRect();
 		if (!rect || rect.width < 2) return;
-		e.currentTarget.setPointerCapture?.(e.pointerId);
 		drag.current = { ...state, rect, displayFrameCount };
 		setPreview(state.preview ?? null);
+		// The drag is followed on the window, not on the grip: the first preview re-renders the clip (a trim shows as
+		// one preview block with its own key), which remounts the grip and drops a pointer capture. A drag kept on the
+		// grip then never saw its release, stayed live, and every later hover over a grip went on trimming the take.
+		const stop = (event) => {
+			window.removeEventListener("pointermove", move);
+			window.removeEventListener("pointerup", stop);
+			window.removeEventListener("pointercancel", stop);
+			end(event);
+		};
+		window.addEventListener("pointermove", move);
+		window.addEventListener("pointerup", stop);
+		window.addEventListener("pointercancel", stop);
 	}
 	function move(e) {
 		const active = drag.current;
@@ -73,15 +84,15 @@ export function TakeSegmentClips({ motion, frame, frameCount, displayFrameCount,
 	function end(e) {
 		const active = drag.current;
 		drag.current = null;
-		e.currentTarget.releasePointerCapture?.(e.pointerId);
 		setPreview(null);
+		if (!active || e.type === "pointercancel") return;
 		const next = active?.preview;
 		if (next?.kind === "trim" && (next.start > 0 || next.end < max)) motion.trim(next.start, next.end);
 		if (next?.kind === "speed" && next.speed !== active.segment.speed) motion.speed(active.segment.id, next.speed);
 	}
 	const grip = (className, label, state, extra = {}) => (
 		<button className={`tl-motion-clip-handle ${className}`} type="button" aria-label={label} title={extra.title}
-			onPointerDown={e => begin(e, state)} onPointerMove={move} onPointerUp={end} onPointerCancel={end}
+			onPointerDown={e => begin(e, state)}
 			onContextMenu={extra.reset ? e => { e.preventDefault(); e.stopPropagation(); motion.reset(); } : undefined} />
 	);
 	const trimState = edge => ({ edge, preview: { kind: "trim", start: 0, end: max } });

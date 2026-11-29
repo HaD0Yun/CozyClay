@@ -1,0 +1,192 @@
+/* The first-open presenter card (demo-tutorial.jsx): one card at the top left of the viewport, above the stage it
+   fills. It takes the pointer only on its own buttons, so the stage stays usable under it. */
+.demo-tutorial {
+	position: absolute;
+	top: 40px;
+	left: 14px;
+	z-index: 8;
+	width: min(380px, calc(100% - 28px));
+	display: grid;
+	gap: 10px;
+	padding: 14px 14px 12px;
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--panel) 96%, transparent);
+	border: 1px solid var(--line2);
+	box-shadow: 0 14px 40px #00000066;
+	color: var(--text-1);
+	font-size: 13px;
+	line-height: 1.45;
+	animation: demo-tutorial-in 260ms var(--ease, ease-out);
+}
+/* The floating shell lays its panels over a full-bleed viewport: the card sits in the open stage between them. */
+.app[data-shell="glass"]:not([data-embed-mode]) .demo-tutorial {
+	top: calc(var(--shell-view-top, 52px) + 12px);
+	left: calc(var(--shell-center-left, 0px) + 16px);
+	width: min(380px, calc(100% - var(--shell-center-left, 0px) - var(--shell-center-right, 0px) - 64px));
+}
+.demo-tutorial-head { display: flex; align-items: center; gap: 8px; }
+.demo-tutorial-head strong { font-size: 14px; }
+.demo-tutorial-count { font-variant-numeric: tabular-nums; color: var(--accent, #e07a3a); font-weight: 600; font-size: 12px; }
+.demo-tutorial-skip {
+	margin-left: auto;
+	background: none;
+	border: 0;
+	color: var(--text-2);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+.demo-tutorial-skip:hover { color: var(--text-1); }
+.demo-tutorial-say { margin: 0; color: var(--text-2); }
+.demo-tutorial-composer {
+	display: flex;
+	gap: 10px;
+	align-items: flex-start;
+	padding: 10px;
+	border-radius: 10px;
+	background: var(--field-fill, var(--panel));
+	border: 1px solid var(--line2);
+	min-height: 44px;
+}
+.demo-tutorial-photo {
+	width: 52px;
+	height: 72px;
+	object-fit: cover;
+	border-radius: 6px;
+	flex: none;
+	animation: demo-tutorial-drop 420ms var(--ease, ease-out);
+}
+.demo-tutorial-prompt { white-space: pre-wrap; }
+.demo-tutorial-caret {
+	display: inline-block;
+	width: 2px;
+	height: 1em;
+	margin-left: 1px;
+	vertical-align: -2px;
+	background: var(--accent, #e07a3a);
+	animation: demo-tutorial-blink 900ms steps(2) infinite;
+}
+.demo-tutorial-foot { display: flex; align-items: center; gap: 8px; }
+.demo-tutorial-status { flex: 1; font-size: 12px; color: var(--text-2); }
+.demo-tutorial[data-state="making"] .demo-tutorial-status { color: var(--accent, #e07a3a); }
+.demo-tutorial-next,
+.demo-tutorial-secondary {
+	border-radius: 8px;
+	padding: 6px 12px;
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
+.demo-tutorial-next { border: 0; background: var(--accent, #e07a3a); color: #fff; }
+.demo-tutorial-next:disabled { opacity: 0.4; cursor: default; }
+.demo-tutorial-secondary { border: 1px solid var(--line2); background: none; color: var(--text-1); }
+@keyframes demo-tutorial-in { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes demo-tutorial-drop { from { opacity: 0; transform: translateY(-10px) scale(0.9); } }
+@keyframes demo-tutorial-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+	.demo-tutorial, .demo-tutorial-photo, .demo-tutorial-caret { animation: none; }
+}
+.demo-tutorial-tray {
+	justify-self: start;
+	padding: 0;
+	border: 1px dashed var(--accent, #e07a3a);
+	border-radius: 8px;
+	background: none;
+	cursor: grab;
+	animation: demo-tutorial-nudge 1.6s var(--ease, ease-in-out) infinite;
+}
+.demo-tutorial-tray img { display: block; width: 168px; height: 284px; object-fit: cover; border-radius: 9px; }
+.demo-tutorial-composer[data-over="1"] { border-color: var(--accent, #e07a3a); box-shadow: 0 0 0 2px var(--accent, #e07a3a); }
+.demo-tutorial-prompt em { color: var(--text-2); font-style: normal; }
+@keyframes demo-tutorial-nudge { 50% { transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .demo-tutorial-tray { animation: none; } }
+
+/* The stand-in over the real Agent box (demo-tutorial-composer.jsx): it covers the composer exactly, takes its colours
+   from it, and rings in the accent while it waits for the photo or for Send. */
+.demo-composer {
+	position: fixed;
+	z-index: 60;
+	box-sizing: border-box;
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 10px 12px;
+	background: var(--panel);
+	box-shadow: 0 0 0 2px var(--accent, #3a7cbf), 0 10px 30px #0000002e;
+	overflow: hidden;
+	animation: demo-tutorial-in 220ms var(--ease, ease-out);
+}
+.demo-composer[data-state="attach"] { align-items: center; justify-content: center; border: 2px dashed var(--accent, #3a7cbf); box-shadow: none; }
+.demo-composer[data-over="1"] { background: color-mix(in srgb, var(--accent, #3a7cbf) 14%, var(--panel)) !important; }
+.demo-composer-hint { font-weight: 600; color: var(--accent, #3a7cbf); }
+.demo-composer-photo { width: 64px; height: 108px; object-fit: cover; border-radius: 7px; flex: none; animation: demo-tutorial-drop 380ms var(--ease, ease-out); }
+.demo-composer-text { font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+.demo-composer-send {
+	position: absolute;
+	border: 0;
+	border-radius: 999px;
+	background: var(--accent, #3a7cbf);
+	color: #fff;
+	font-size: 16px;
+	font-weight: 700;
+	cursor: pointer;
+	animation: tutorial-spotlight 1.5s var(--ease, ease-out) infinite;
+}
+.demo-tutorial-tray { touch-action: none; }
+.demo-tutorial-tray[data-dragging="1"] { opacity: 0.35; animation: none; }
+/* the photo while it is dragged to the Agent box: full size under the pointer, a little tilted */
+.demo-tutorial-ghost {
+	position: fixed;
+	z-index: 70;
+	width: 150px;
+	height: 254px;
+	object-fit: cover;
+	border-radius: 10px;
+	box-shadow: 0 18px 40px #00000059;
+	transform: translate(-50%, -40%) rotate(-4deg);
+	pointer-events: none;
+}
+
+/* The tour's chapter strip (studio-tour.jsx): five chips, done ones ticked, the current one in the accent. */
+.studio-tour-chapters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin: 0;
+	padding: 0 0 8px;
+	list-style: none;
+	border-bottom: 1px solid var(--line2);
+}
+.studio-tour-chapters li {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 8px 2px 3px;
+	border-radius: 999px;
+	font-size: 11px;
+	color: var(--text-2);
+	background: color-mix(in srgb, var(--text-2) 10%, transparent);
+}
+.studio-tour-chapters li i {
+	display: inline-grid;
+	place-items: center;
+	width: 15px;
+	height: 15px;
+	border-radius: 999px;
+	font-style: normal;
+	font-size: 10px;
+	background: color-mix(in srgb, var(--text-2) 22%, transparent);
+}
+.studio-tour-chapters li[data-state="current"] { color: #fff; background: var(--accent, #3a7cbf); font-weight: 600; }
+.studio-tour-chapters li[data-state="current"] i { background: #ffffff33; }
+.studio-tour-chapters li[data-state="done"] i { background: var(--accent, #3a7cbf); color: #fff; }
+.studio-tour-tick { margin-left: auto; color: var(--accent, #3a7cbf); font-weight: 700; }
+.studio-tour .demo-tutorial-say kbd {
+	padding: 0 4px;
+	border: 1px solid var(--line2);
+	border-radius: 4px;
+	font: 11px var(--mono, ui-monospace, monospace);
+}
+.studio-tour .camera-tutorial-keys kbd[data-done="1"] { background: var(--accent, #3a7cbf); color: #fff; }
+.studio-tour .camera-tutorial-where { display: block; margin-bottom: 2px; font-size: 11px; color: var(--accent, #3a7cbf); font-weight: 600; }
