@@ -25,7 +25,7 @@ export function motionRunProps({ done = null, error = null, ms = NaN, stopped = 
 }
 
 /**
- * reportedRun({ report, signal, exclusive }, start) -> start(held), the run's promise unchanged, and report(props) once
+ * reportedRun({ report, signal, exclusive }, start) -> start(held, signal), the run's promise unchanged, and report(props) once
  * when it settles. held: exclusive (the motion door's install holder, or undefined) watched for the kept-out "scene"
  * code; signal: the run's own signal (stopped: aborted by then). A failing report never touches the run.
  */
@@ -34,7 +34,7 @@ export function reportedRun({ report = null, signal = null, exclusive }, start) 
 	let scene = false;
 	const held = exclusive && (install => exclusive(install).catch(error => { if (error?.code === "scene") scene = true; throw error; }));
 	const told = ran => { try { report?.(motionRunProps({ ...ran, ms: Date.now() - startedAt, stopped: Boolean(signal?.aborted), scene })); } catch { /* advisory */ } };
-	const ran = start(held || undefined);
+	const ran = start(held || undefined, signal);
 	Promise.resolve(ran).then(done => told({ done }), error => told({ error }));
 	return ran;
 }
