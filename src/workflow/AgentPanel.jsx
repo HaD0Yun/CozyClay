@@ -987,9 +987,9 @@ export default function AgentPanel({
 					{streaming
 						? <span className="agent-run-actions">
 							<button type="button" data-fid="agent_stop" className="agent-send stop agent-stop" onClick={stopTurn}>Stop</button>
-							<button type="button" data-fid="agent_send" className="agent-send agent-queue-add" aria-label={ko("Queue", "대기열에 넣기", "加入队列")} title={ko("Queue: sent when this turn ends (Enter)", "대기열에 넣기: 이 턴이 끝나면 보내요 (Enter)", "加入队列：本轮结束后发送 (Enter)")} disabled={composerDisabled || !draft.trim()} data-disabled-reason={composerDisabled || !draft.trim() ? sendReason : undefined} onClick={queueDraft}><FiArrowUp size={14} aria-hidden="true" /></button>
+							<button type="button" data-fid="agent_send" className="agent-send agent-queue-add" aria-label={ko("Queue", "대기열에 넣기", "加入队列")} title={ko("Queue: sent when this turn ends (Enter)", "대기열에 넣기: 이 턴이 끝나면 보내요 (Enter)", "加入队列：本轮结束后发送 (Enter)")} disabled={composerDisabled || !draft.trim()} onClick={queueDraft} data-disabled-reason={composerDisabled || !draft.trim() ? sendReason : undefined}><FiArrowUp size={14} aria-hidden="true" /></button>
 						</span>
-						: <button type="button" data-fid="agent_send" className="agent-send" aria-label="Send" title="Send (Enter)" disabled={composerDisabled || !draft.trim()} data-disabled-reason={composerDisabled || !draft.trim() ? sendReason : undefined} onClick={() => runTurn(draft)}><FiArrowUp size={14} aria-hidden="true" /></button>}
+						: <button type="button" data-fid="agent_send" className="agent-send" aria-label="Send" title="Send (Enter)" disabled={composerDisabled || !draft.trim()} onClick={() => runTurn(draft)} data-disabled-reason={composerDisabled || !draft.trim() ? sendReason : undefined}><FiArrowUp size={14} aria-hidden="true" /></button>}
 				</div>
 				<ModelRolesLine model={model} roles={selectedModelRoles(modelRoles, model)} /><PickedModelCheck model={model} />
 			</div>
