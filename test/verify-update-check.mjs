@@ -367,11 +367,13 @@ try {
 	// "other" inside node_modules asks npm once; a failed answer is not kept.
 	let asks = 0, answer = null;
 	const isGlobal = async () => { asks += 1; return answer; };
-	const brewPath = "/opt/homebrew/lib/node_modules/cozyclay";
-	assert.equal(await resolveInstallKind(brewPath, { env: {}, platform: "darwin", execPath: "/opt/homebrew/Cellar/node/24.0.0/bin/node", exists: none, isGlobal }), "other", "npm did not answer");
+	// A package manager whose Node sits in a versioned folder while npm's global prefix is one level up.
+	const prefixPath = "/opt/pkg/lib/node_modules/cozyclay";
+	const prefixNode = { env: {}, platform: "darwin", execPath: "/opt/pkg/versions/node/24.0.0/bin/node", exists: none, isGlobal };
+	assert.equal(await resolveInstallKind(prefixPath, prefixNode), "other", "npm did not answer");
 	answer = true;
-	assert.equal(await resolveInstallKind(brewPath, { env: {}, platform: "darwin", execPath: "/opt/homebrew/Cellar/node/24.0.0/bin/node", exists: none, isGlobal }), "global", "a prefix the path cannot show is global once npm root -g says so");
-	assert.equal(await resolveInstallKind(brewPath, { isGlobal }), "global");
+	assert.equal(await resolveInstallKind(prefixPath, prefixNode), "global", "a prefix the path cannot show is global once npm root -g says so");
+	assert.equal(await resolveInstallKind(prefixPath, { isGlobal }), "global");
 	assert.equal(asks, 2, "a good answer is kept");
 	assert.equal(await resolveInstallKind("/home/b/.npm/_npx/1/node_modules/cozyclay", { isGlobal }), "npx");
 	assert.equal(asks, 2, "a kind the path decides never runs npm");
