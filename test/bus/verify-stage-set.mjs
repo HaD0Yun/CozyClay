@@ -12,14 +12,14 @@ try {
   assert.equal(f.run('stage.set', { keyLight: { intensity: 'bright' } }, 'agent').ok, false);
   assert.equal(f.stage.read(), before);
   assert.equal(f.run('stage.setStyle', { style: '' }, 'agent').ok, true, 'text can be cleared');
-  // A floor edit must survive the same document path and history as other stage edits.
-  const floorEdit = f.run('stage.set', { floor: false }, 'agent');
-  assert.equal(floorEdit.ok, true, JSON.stringify(floorEdit));
+  // The floor flag: set by the agent, kept through save and load, and taken back by undo.
+  const floor = f.run('stage.set', { floor: false }, 'agent');
+  assert.equal(floor.ok, true, JSON.stringify(floor));
   assert.equal(f.stage.read().floor, false);
-  const document = createSceneDocument();
-  document.scenes[0].stage = f.stage.document().stage;
-  assert.equal(readSceneDocument(serializeSceneDocument(document)).document.scenes[0].stage.floor, false);
-  assert.equal(f.run('edit.undo', { receiptId: floorEdit.receiptId }, 'agent').status, 'undone');
+  const saved = createSceneDocument();
+  saved.scenes[0].stage = f.stage.document().stage;
+  assert.equal(readSceneDocument(serializeSceneDocument(saved)).document.scenes[0].stage.floor, false, 'the floor flag survives save and load');
+  assert.equal(f.run('edit.undo', { receiptId: floor.receiptId }, 'agent').status, 'undone');
   assert.equal(f.stage.read().floor, true);
   console.log('PASS stage.set agent clamp, typed boundary, one receipt and clearable text');
 } finally { f.dispose(); }

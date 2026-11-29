@@ -446,7 +446,7 @@ function registerTests() {
 	});
 	test("D6 shared physical projection includes inactive IK and path timing, excludes view/names/tints", () => {
 		assert.equal(typeof contextTools.physicsFingerprintInput,"function");
-		const data = { objects:[{id:"prop-1",renderer:"cube",position:point(),rotationDeg:point(),scale:{x:1,y:1,z:1},footprint:{width:1,depth:1},height:1,supportY:1,parentId:null,attachment:null,path:null,hidden:false}], characters:[{id:"char-alex",incarnation:"i-1",modelId:"model-1",rigId:"rig-1",rigReady:true,hidden:false,position:point(),yawDeg:0,scale:1,takeId:null,sessionMotionId:null,motionRevision:0,calibrationRevision:0,ikRevision:0,waypoints:[]}],floor:{model:"flat",y:0}, frameCount:144 };
+		const data = { objects: [{ id: "prop-1", renderer: "cube", position: point(), rotationDeg: point(), scale: { x: 1, y: 1, z: 1 }, footprint: { width: 1, depth: 1 }, height: 1, supportY: 1, parentId: null, attachment: null, path: null, hidden: false }], characters: [{ id: "char-alex", incarnation: "i-1", modelId: "model-1", rigId: "rig-1", rigReady: true, hidden: false, position: point(), yawDeg: 0, scale: 1, takeId: null, sessionMotionId: null, motionRevision: 0, calibrationRevision: 0, ikRevision: 0, waypoints: [] }], floor: { model: "flat", y: 0 }, frameCount: 144 };
 		data.characters.push({ ...structuredClone(data.characters[0]), id: "inactive-b", incarnation: "i-2" });
 		const first = contextTools.physicsFingerprintInput(data);
 		const cosmetic=structuredClone(data); cosmetic.view={frame:80}; cosmetic.characters[0].name="renamed"; cosmetic.characters[0].tint="#fff";
@@ -457,7 +457,7 @@ function registerTests() {
 		const timing = structuredClone(path); timing.objects[0].path.timing = { cuts: [], envelopes: [Array(24).fill(1)] };
 		assert.notDeepEqual(contextTools.physicsFingerprintInput(timing), contextTools.physicsFingerprintInput(path));
 		const hidden = structuredClone(data); hidden.objects[0].hidden = true;
-		assert.notDeepEqual(contextTools.physicsFingerprintInput(hidden), first);
+		assert.notDeepEqual(contextTools.physicsFingerprintInput(hidden), first, "hiding an object changes the physics fingerprint");
 		assert.ok(Object.isFrozen(first.characters[0]));
 	});
 	test("D7 receipt variants require identity, revisions, actual readback and undo evidence", () => {
