@@ -64,8 +64,8 @@ CaptureRig({ apiRef, camRef, width: 16, height: 9 });
 const editorApi = apiRef.current;
 const exportApi = editorApi.createExportCapture({ width: 12, height: 7 });
 assert.equal(exportApi.scene, scene);
-// The renderer itself stays usable in a hidden tab: the video export writes each
-// frame's bones and camera before it renders, so only live captures are refused.
+// A hidden tab keeps the renderer usable: the video export writes each frame's
+// bones and camera before it renders, so only live captures are refused.
 page.visibilityState = "hidden";
 assert.equal(exportApi.render().byteLength, 12 * 7 * 4, "export rendering still works in a hidden tab");
 capturedCamera = undefined;
