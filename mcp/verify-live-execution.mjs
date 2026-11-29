@@ -227,6 +227,7 @@ try {
 	assert.equal(telemetry.length, offset, "reconnect and non-MCP hub commands do not replay telemetry");
 	console.log("MCP execution receipts PASS: real hub acknowledgements, aliases, no-op, rollback, partial failure, retry, verification/timeout uncertainty, cancellation, duplicate receipt, clock/random/sink failures, disconnection and no replay");
 } finally {
-	if (hub.editors.has(handle)) await disconnect(handle);
+	// A failed assertion can leave a socket open; never hang on it.
+	for (const client of hub.server.clients) client.terminate();
 	await new Promise((resolve) => hub.server.close(resolve));
 }
