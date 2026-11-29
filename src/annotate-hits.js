@@ -2,18 +2,26 @@
 // reads). A screen point hits the nearest mesh along its ray (object,
 // character, environment) or else the floor. A closed pen loop is a lasso: what lies inside its screen polygon, down to a character's joints.
 // An open stroke is read point by point: along a body it names the bones it
-// passes, on an object its faces, and only on the floor is it a route.
+// passes, on an object its faces, and only on the floor is it a route. Every
+// loop and stroke also carries its drawing (annotate-drawing.js): where it
+// lies, its size in metres and its outline.
 import * as THREE from "three";
 import { floorPointAt } from "./floor-raycast.js";
 import { annotateWorld } from "./viewport-sketch.js";
 import { POSE_BONES, normalizeBoneName } from "./poses.js";
 import { nearestPoseBone } from "./context-chip-actions.js";
+import { readDrawing } from "./annotate-drawing.js";
 
 const CLOSE_FRACTION = 0.1; // a stroke whose ends meet within 10% of its size is a loop
 const SCREEN_MAX = 64;
 const shown = (node) => { for (let at = node; at; at = at.parent) if (!at.visible) return false; return true; };
 const FINGER = /(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)(\d)$/;
 
+const normalOf = (intersection) => {
+	if (!intersection.face) return null;
+	const n = intersection.face.normal.clone().transformDirection(intersection.object.matrixWorld);
+	return { x: n.x, y: n.y, z: n.z };
+};
 function faceOf(intersection) {
 	if (!intersection.face) return null;
 	const normal = intersection.face.normal.clone().transformDirection(intersection.object.matrixWorld);
@@ -95,8 +103,13 @@ export function createAnnotateHits({ canvas, scene, camera: cameraOf, ours, floo
 		return screen.filter((_, i) => i % step === 0).map((p) => ({ x: Math.round(Math.min(1, Math.max(0, (p.x - r.left) / r.width)) * 1000) / 1000, y: Math.round(Math.min(1, Math.max(0, (p.y - r.top) / r.height)) * 1000) / 1000 }));
 	};
 
-	/** What lies under a screen point: { point, hit } or null. The nearest mesh along the ray wins, whatever it is. */
+	/** What lies under a screen point: { point, hit, normal, ray } or null (normal: the hit face's world normal, null
+	 * on a body; ray: the view ray). The nearest mesh along the ray wins, whatever it is. */
 	function hitAt(x, y) {
+		const at = pointAt(x, y);
+		return at && { ...at, ray: { origin: raycaster.ray.origin.clone(), direction: raycaster.ray.direction.clone() } };
+	}
+	function pointAt(x, y) {
 		const camera = cameraOf(), world = annotateWorld();
 		if (!camera) return null;
 		raycaster.setFromCamera(ndc(x, y), camera);
@@ -109,20 +122,20 @@ export function createAnnotateHits({ canvas, scene, camera: cameraOf, ours, floo
 			if (hit && (!body || hit.distance < body.distance)) body = { ...hit, characterId };
 		}
 		if (body && (!first || body.distance < first.distance)) {
-			return { point: { x: body.point.x, y: body.point.y, z: body.point.z }, hit: { type: "character", id: body.characterId, bone: body.bone } };
+			return { point: { x: body.point.x, y: body.point.y, z: body.point.z }, hit: { type: "character", id: body.characterId, bone: body.bone }, normal: null };
 		}
 		if (first) {
-			const point = { x: first.point.x, y: first.point.y, z: first.point.z };
+			const point = { x: first.point.x, y: first.point.y, z: first.point.z }, normal = normalOf(first);
 			for (let at = first.object; at; at = at.parent) {
 				const objectId = at.userData?.sceneObjectId;
-				if (objectId) return { point, hit: { type: "object", id: objectId, face: faceOf(first) } };
+				if (objectId) return { point, hit: { type: "object", id: objectId, face: faceOf(first) }, normal };
 				const characterId = world && Object.keys(world.rigs ?? {}).find((id) => world.rigs[id] === at);
-				if (characterId) return { point, hit: { type: "character", id: characterId, bone: nearestPoseBone(at, first.point) } };
+				if (characterId) return { point, hit: { type: "character", id: characterId, bone: nearestPoseBone(at, first.point) }, normal: null };
 			}
-			if (first.point.y > 0.03) return { point, hit: { type: "environment", id: first.object.name || null, name: first.object.name || null } };
+			if (first.point.y > 0.03) return { point, hit: { type: "environment", id: first.object.name || null, name: first.object.name || null }, normal };
 		}
 		const floor = floorAt(x, y);
-		return floor ? { point: floor, hit: { type: "floor", id: null } } : null;
+		return floor ? { point: floor, hit: { type: "floor", id: null }, normal: { x: 0, y: 1, z: 0 } } : null;
 	}
 
 	/** Inside a screen polygon: objects by their middle, characters by their middle or any joint, with the
@@ -163,16 +176,16 @@ export function createAnnotateHits({ canvas, scene, camera: cameraOf, ours, floo
 	function readPen({ screen, hits, floor }) {
 		if (closed(screen)) {
 			const { members, depth } = lasso(screen), main = members.find((entry) => entry.type === "character" && entry.bones.length) ?? members[0];
-			return { shape: "loop", hit: main ?? { type: "floor", id: null }, members, points: liftLoop([...screen, screen[0]], depth), screen: normalized(screen) };
+			return { shape: "loop", hit: main ?? { type: "floor", id: null }, members, points: liftLoop([...screen, screen[0]], depth), screen: normalized(screen), drawing: readDrawing(hits, { closed: true }) };
 		}
 		const key = tally(hits.map(({ hit }) => `${hit.type}:${hit.id}`)), on = hits.filter(({ hit }) => `${hit.type}:${hit.id}` === key);
-		const first = on[0]?.hit ?? hits[0].hit, points = hits.map(({ point }) => point);
+		const first = on[0]?.hit ?? hits[0].hit, points = hits.map(({ point }) => point), drawing = readDrawing(hits);
 		if (first.type === "character") {
 			const bones = ordered(on.map(({ hit }) => hit.bone));
-			return { shape: "stroke", hit: { ...first, bone: tally(on.map(({ hit }) => hit.bone)), bones }, points, screen: normalized(screen) };
+			return { shape: "stroke", hit: { ...first, bone: tally(on.map(({ hit }) => hit.bone)), bones }, points, screen: normalized(screen), drawing };
 		}
-		if (first.type === "object") return { shape: "stroke", hit: { ...first, face: tally(on.map(({ hit }) => hit.face)), faces: ordered(on.map(({ hit }) => hit.face)) }, points, screen: normalized(screen) };
-		return { shape: "route", hit: hits[0].hit.type === "character" ? hits[0].hit : first, points, floor, screen: normalized(screen) };
+		if (first.type === "object") return { shape: "stroke", hit: { ...first, face: tally(on.map(({ hit }) => hit.face)), faces: ordered(on.map(({ hit }) => hit.face)) }, points, screen: normalized(screen), drawing };
+		return { shape: "route", hit: hits[0].hit.type === "character" ? hits[0].hit : first, points, floor, screen: normalized(screen), drawing };
 	}
 	return { raycaster, ndc, floorAt, hitAt, readPen, normalized };
 }

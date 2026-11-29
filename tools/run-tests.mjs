@@ -205,7 +205,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-speed-envelope.mjs",
 	"test/verify-project-resources.mjs",
 	"test/verify-workflow-resources.mjs",
-	"test/verify-resource-status.mjs", "test/verify-route-sketch.mjs",
+	"test/verify-resource-status.mjs", "test/verify-route-sketch.mjs", "test/verify-annotate-drawing.mjs",
 ];
 
 const BROWSER_FILES = [
