@@ -387,7 +387,8 @@ expect("a secret pi asks for is a password field, and nothing typed is kept", lo
 expect("ChatGPT keeps CozyClay's own sign-in", login.includes('method.type === "chatgpt"') && panel.includes("onChatGPT={signIn}"));
 expect("a sign-in page and a device code are shown as pi sends them", login.includes('event.type === "auth_url"') && login.includes('event.type === "device_code"') && login.includes("Open the sign-in page"));
 expect("a connected provider can log out through pi", login.includes("logoutProvider(provider.id)") && loginClient.includes("/agent/logout/"));
-expect("a finished login re-reads the session AND the models", /const refreshProviderState = useCallback\(async \(\) => \{[\s\S]{0,120}await readAccount\(\);[\s\S]{0,200}transport\.models\(\)/.test(panel)
+// The models first (#1423): listing them can mark a ChatGPT sign-in expired, which the session read then shows.
+expect("a finished login re-reads the models AND the session", /const refreshProviderState = useCallback\(async \(\) => \{[\s\S]{0,120}transport\.models\(\)[\s\S]{0,200}await readAccount\(\);/.test(panel)
 	&& panel.includes("onChanged={refreshProviderState}") && /entry\.type === "done" && entry\.ok\) \{ await onChanged\?\.\(\)/.test(login));
 expect("the transport owns the three provider routes", client.includes("async providers()") && client.includes("async setProviderKey(id, key)") && client.includes("async removeProviderKey(id)"));
 expect("the key is sent once as a PUT body and never in a URL", client.includes('{ method: "PUT", body: JSON.stringify({ key }) }') && !/providers\/[^\n]*key=/.test(client));

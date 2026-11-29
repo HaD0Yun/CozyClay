@@ -77,7 +77,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-canvas-commands.mjs",
 	"test/verify-attachment-image.mjs",
 	"test/verify-clipboard-image.mjs",
-	"test/verify-codex-auth.mjs",
+	"test/verify-codex-auth.mjs", "test/verify-codex-expired-at-open.mjs",
 	"test/verify-analytics.mjs", "test/verify-session-checkpoint.mjs",
 	"test/verify-appearance.mjs",
 	"test/verify-auto-color.mjs",

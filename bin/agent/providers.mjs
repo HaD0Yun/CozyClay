@@ -8,6 +8,7 @@ import { cliproxyBase, cliproxyProvider, extendCliproxyProvider, registryLiveCli
 export { cliproxyLiveModel } from "./cliproxy-provider.mjs";
 import { OPENAI_COMPATIBLE_ID, endpointClass, openaiCompatibleProvider, refreshOpenAICompatible } from "./openai-compatible-provider.mjs";
 import { rolesByMain } from "./model-roles.mjs";
+import { codexSignInLost } from "./agent-failure-codes.mjs";
 export { MODEL_ROLES, fallbackChain, resolveRoleModels } from "./model-roles.mjs";
 
 // #379 (F2 pass 5 finding 4): pi never forwards a per-request `fetch` to the
@@ -267,7 +268,9 @@ export async function listAgentModels({ models, codex, auth = defaultAuth, keys 
 	const saved = { ...keys.readKeys(), ...readCredentials() };
 	const providers = [];
 	for (const provider of PROVIDERS) {
-		const authResult = await resolvedModels.getAuth(provider.id).catch(() => undefined);
+		// A ChatGPT sign-in pi could not refresh here (refused, not unreachable) is marked expired, so /oauth/status says
+		// so and the panel shows "Sign in with ChatGPT" instead of a ready panel whose composer stays shut (#1423).
+		const authResult = await resolvedModels.getAuth(provider.id).catch((error) => { if (codexSignInLost(provider.id, `${error?.message} ${error?.cause?.message ?? ""}`)) auth.markSignInExpired?.(); return undefined; });
 		const signedIn = authResult !== undefined;
 		const authSource = resolveAuthSource(provider, { auth, saved, env });
 		let list = catalogModels(resolvedModels, provider.id, getSupportedThinkingLevels);
