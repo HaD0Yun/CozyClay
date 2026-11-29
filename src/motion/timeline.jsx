@@ -11,7 +11,7 @@ import { NumberField } from "../ui.jsx";
 import { flatTiming, timingIsFlat, envelopeDrag, insertCut, removeCut, CUT_MIN_GAP } from "../speed-envelope.js";
 import { checkShotAgainstPreset, presetById } from "../model-presets.js";
 import { WORLD } from "../world-scale.js";
-import { TakeSegmentClips, TakeSegmentTools } from "./take-segments.jsx"; import { NotePinButton, NotePins } from "./TimelineNotePins.jsx"; import { ikLanePress } from "./pose-key-door.js"; import { FixIslandBands, IkPartLabels, IkPartsToggle, useIkParts } from "./TimelineFixIslands.jsx"; import { FixTools } from "../shell/FixTools.jsx"; import { PhysicsToggle } from "../physics-toggle.jsx"; import { railShownPitchDeg } from "../camera-rail-head.js";
+import { TakeSegmentClips, TakeSegmentTools } from "./take-segments.jsx"; import { NotePinButton, NotePins } from "./TimelineNotePins.jsx"; import { ikLanePress } from "./pose-key-door.js"; import { FixIslandBands, IkPartLabels, IkPartsToggle, useIkParts } from "./TimelineFixIslands.jsx"; import { FixTools } from "../shell/FixTools.jsx"; import { PhysicsToggle } from "../physics-toggle.jsx"; import { railShownPitchDeg } from "../camera-rail-head.js"; import { craneClickRefusal, hintBeside } from "../control-hints.js";
 import "./timeline.css";
 export { timelineTake } from "./take-segments.jsx";
 
@@ -1477,7 +1477,7 @@ export default function Timeline({
 			const range = shot.camera?.railFollow?.mode === "range"
 				? { start: shot.camera.railFollow.startFrame, end: shot.camera.railFollow.endFrame }
 				: { start: 0, end: duration };
-			if (frameInShot < range.start || frameInShot > range.end) return;
+			const refusal = craneClickRefusal(shot, frameInShot, range); if (refusal) return hintBeside(keySurface, refusal);
 			const t = Math.max(0, Math.min(1, (frameInShot - range.start) / Math.max(1, range.end - range.start)));
 			// Show what the click just made. The box draws one curve at a time, so
 			// authoring a crane point while it is drawing SPEED put the new point

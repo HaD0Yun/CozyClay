@@ -16,7 +16,7 @@ const FALLBACK = {
 const HOSTED_AGENT = () => ko("The agent connects in the local app: npx cozyclay", "에이전트는 로컬 앱에서 연결돼요: npx cozyclay", "智能体需在本地应用中连接：npx cozyclay");
 
 let node = null, hideTimer = null, last = { text: "", at: -Infinity }, lastSelectionHintAt = -Infinity;
-let now = () => performance.now(), mount = (text) => showToast(text);
+let now = () => performance.now(), mount = (text, anchor) => showToast(text, anchor);
 
 /** The public cozyclay.org site, where no local agent server can run. */
 function hostedSite() {
@@ -25,28 +25,44 @@ function hostedSite() {
 	return /(^|\.)cozyclay\.org$/.test(globalThis.location?.hostname ?? "");
 }
 
-function showToast(text) {
+// Where the hint sits: at the foot of the screen, or beside the control it explains (`anchor`, #1435): left of a control
+// in the right-hand tool column, above any other (the timeline's strips sit at the bottom).
+function place(anchor) {
+	const rect = anchor?.getBoundingClientRect?.(), style = node.style;
+	style.cssText = "";
+	if (!rect || !(rect.width || rect.height)) { style.bottom = "64px"; return; }
+	const right = rect.left > (globalThis.innerWidth ?? Infinity) * 0.6;
+	Object.assign(style, { bottom: "auto", maxWidth: "320px", top: `${right ? rect.top + rect.height / 2 : rect.top - 8}px`,
+		left: `${right ? rect.left - 10 : rect.left + rect.width / 2}px`, transform: right ? "translate(-100%, -50%)" : "translate(-50%, -100%)" });
+}
+
+function showToast(text, anchor) {
 	const doc = globalThis.document;
 	if (!doc?.body) return;
 	if (!node || !node.isConnected) {
 		node = doc.createElement("div");
 		node.className = "toast friction-hint";
 		node.setAttribute("role", "status");
-		node.style.bottom = "64px";
 		doc.body.appendChild(node);
 	}
+	place(anchor);
 	node.textContent = text;
 	node.hidden = false;
 	clearTimeout(hideTimer);
 	hideTimer = setTimeout(() => { if (node) node.hidden = true; }, SHOW_MS);
 }
 
-function show(text) {
+function show(text, anchor) {
 	if (!text) return;
 	const at = now();
 	if (text === last.text && at - last.at < SAME_HINT_GAP_MS) return;
 	last = { text, at };
-	mount(text);
+	mount(text, anchor);
+}
+
+/** A click that is a legitimate no-op (an active tool, a crane click the graph cannot take): its reason, beside it. */
+export function hintNear(element, text) {
+	try { show(text, element); } catch { /* a hint never affects a click */ }
 }
 
 /** The reason a disabled control gives: the hosted agent note, else its own title, else the per-control fallback. */
