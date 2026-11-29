@@ -175,6 +175,18 @@ try {
 		assert.match(runtime.installationId, /^[0-9a-f-]{36}$/);
 		assert.match(html, /window\.__COZYCLAY_LIVE__ = true;/, "the served studio opts into the loopback live socket (issue #58)");
 
+		// #1415: serving the page no longer writes the first-launch receipt; only the page's confirmation does.
+		const servedRuntime = async () => JSON.parse((await (await fetch(`http://127.0.0.1:${port}/app/`)).text()).match(/window\.__COZYCLAY_RUNTIME__ = (\{.*?\});/)[1]);
+		assert.equal((await servedRuntime()).firstLaunch, true, "a page that never confirmed leaves first_launch on offer");
+		assert.equal(JSON.parse(readFileSync(join(stateRoot, "cozyclay", "state.json"), "utf8")).telemetryFirstLaunchedAt, undefined, "no receipt before the page confirms");
+		const confirmAt = `http://127.0.0.1:${port}/__cozyclay/first-launch`;
+		assert.equal((await fetch(confirmAt, { method: "POST", headers: { origin: "https://evil.example" } })).status, 403, "a remote website cannot confirm");
+		assert.equal((await fetch(confirmAt)).status, 405);
+		assert.equal((await servedRuntime()).firstLaunch, true);
+		assert.equal((await fetch(confirmAt, { method: "POST", headers: { origin: `http://127.0.0.1:${port}` } })).status, 200);
+		assert.equal((await servedRuntime()).firstLaunch, false, "after the page confirms, first_launch is no longer offered");
+		assert.match(JSON.parse(readFileSync(join(stateRoot, "cozyclay", "state.json"), "utf8")).telemetryFirstLaunchedAt, /^\d{4}-/);
+
 		const forged = await fetch(`http://127.0.0.1:${port}/__cozyclay/telemetry`, {
 			method: "POST",
 			headers: { "content-type": "application/json", origin: "https://evil.example" },

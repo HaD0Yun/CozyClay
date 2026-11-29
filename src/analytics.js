@@ -3,6 +3,7 @@ import { FIRST_EDIT_KINDS, FIRST_EDIT_VERSION } from "./semantic-edit.js";
 import { ERROR_TYPE_VALUES, EXPORT_FAILURE_CODES, NO_REPLAY, REPLAY_INIT, UI_LOCALE_VALUES, exportPropAllowed, recordsReplay, uiLocale } from "./analytics-values.js";
 import { bump as bumpFriction, observeLongTasks, snapshot as frictionSnapshot } from "./analytics-friction.js";
 import { STRICT_EVENT_KEYS, strictPropValidator, turnOriginAllowed } from "./analytics-strict.js";
+import { confirmFirstLaunch, launcherUpdateStatus, randomPageId } from "./analytics-page.js";
 export const MCP_TOOL_CATEGORIES = Object.freeze(["read", "camera", "scene_write", "prompt_authoring", "frame_capture", "motion_generate", "motion_apply", "project_io", "other"]);
 // The live MCP tools (mcp/tool-handlers.mjs liveWorkspaceTools) plus "other".
 // Any other name is sent as "other"; test/verify-analytics.mjs holds the two lists equal.
@@ -94,7 +95,7 @@ const DEFAULT_ALLOWED_ORIGINS = Object.freeze([
 	"https://www.cozyclay.org",
 ]);
 const EXPORT_ATTEMPT_KEYS = ["attempt_id", "export_kind", "format", "surface", "is_retry", "retry_of", "objects"];
-const EVENT_PROPERTIES = Object.freeze({
+export const EVENT_PROPERTIES = Object.freeze({
 	"install:first_launch": ["heard_from"],
 	"app:session_started": [],
 	"app:session_ended": ["duration_bucket", "action_count_bucket", "scenes_touched", ...EDIT_BUCKET_KEYS, "session_id"],
@@ -103,11 +104,6 @@ const EVENT_PROPERTIES = Object.freeze({
 	"device:profile": ["gpu_vendor", "gpu_class", "webgl", "cpu_bucket", "memory_bucket", "frame_rate_bucket"],
 	"survey:use_case": ["use_case", "team"],
 	"feature:used": ["name"],
-	"hosted:composer_viewed": [],
-	"hosted:login_started": [],
-	"hosted:ticket_created": [],
-	"hosted:result_opened": [],
-	"hosted:opened_in_studio": [],
 	"scene:created": ["scene_source", "cast_style"],
 	"cast:proxy_added": ["surface"],
 	"scene:loaded": ["scene_source"],
@@ -136,8 +132,8 @@ const FEATURE_NAMES = new Set([
 	"export_depth_video", "export_keyframe_pack", "export_render_pass", "export_storyboard", "export_ai_reference",
 	"auto_color", "sample_motion", "agent_demo",
 ]);
-// `site`, `playground` and `installer` arrive through `npx cozyclay --via <source>`
-// from copy commands and installers; the others are the first-launch prompt answers.
+// Every value arrives only through `npx cozyclay --via <source>`: `site`, `playground` and `installer`
+// from copy commands and installers; there is no first-launch prompt.
 export const HEARD_FROM_SOURCES = Object.freeze(["x", "hn", "reddit", "github", "friend", "other", "site", "playground", "installer"]);
 const HEARD_FROM_VALUES = new Set(HEARD_FROM_SOURCES);
 const DENIED_PROPERTY_KEYS = new Set(["prompt", "text", "url", "path", "file"]);
@@ -815,10 +811,13 @@ export async function initAnalytics({ lite = false } = {}) {
 			sessionStartedAt = Date.now();
 			if (!lite) { installSessionEndListeners(resolved, globalProperties); installErrorListeners(); observeLongTasks(); void recordDeviceProfile(); }
 			if (resolved.distribution === "npm" && !lite) {
+				// The served page carries the status cached when it was served; before the launch's first registry check has landed that is "unknown". The launcher's answer replaces it, before session_started.
+				if (resolved.updateStatus === "unknown") { const status = await launcherUpdateStatus(); if (status !== "unknown") posthog.register({ update_status: (globalProperties.update_status = status) }); }
 				track("app:session_started");
 				if (resolved.firstLaunch) {
 					const heardFrom = resolved.firstLaunchHeardFrom;
-					track("install:first_launch", heardFrom ? { heard_from: heardFrom } : {});
+					// The launcher re-offers first_launch on every launch until this page says it was sent.
+					track("install:first_launch", heardFrom ? { heard_from: heardFrom } : {}); if (analyticsActive()) void confirmFirstLaunch();
 				}
 			}
 		} catch {
@@ -1036,8 +1035,8 @@ function installSessionEndListeners(resolved, globalProperties) {
 				else void fetch(endpoint, { method: "POST", body, keepalive: true, headers: { "content-type": "application/json" } });
 			};
 			const duration = bucketSessionDuration(Date.now() - sessionStartedAt);
-			// session_id joins the last events of the session.
-			send("app:session_ended", { session_id: posthog.get_session_id?.(), duration_bucket: duration, action_count_bucket: bucketCount(sessionActionCount),
+			// session_id: one random id per page load (finish runs once per page load).
+			send("app:session_ended", { session_id: randomPageId(), duration_bucket: duration, action_count_bucket: bucketCount(sessionActionCount),
 				scenes_touched: Math.min(20, sessionScenesTouched), ...sessionEditBuckets() });
 			send("app:friction_summary", { active_time: duration, ...frictionSnapshot() });
 		} catch {

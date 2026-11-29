@@ -2359,3 +2359,36 @@ start screen's new-project path. Undo and redo never emit a second event.
 A first open (`src/guest-start.js`) makes its project through the same
 `project.new` action, so it also sends `scene_source: new_project` with the
 default `cast_style` (`hybrid`), although the author chose nothing there.
+
+# Activation, project save, sculpt runs and landing clicks (issue #1415)
+
+Events and properties the sections above use or that had no entry here. Facts
+from the senders; no query is given where none has been run.
+
+## Event contract
+
+| Event | Properties | Fired |
+| --- | --- | --- |
+| `activation:completed` | `activation_path` (always `export`) | The first blocking-frame PNG export in this browser origin that the UI started (`src/App.jsx`, `trackActivation`). Once per origin: a `localStorage` flag stops repeats, so a new port or browser profile can send it again |
+| `project:saved` | `object_count_bucket`, `shot_count_bucket` | Each successful project save (`src/domains/scenes.js` `saveProject`) |
+| `sculpt_run` | `outcome` (`done`, `cancelled`, `failed`), `rounds` (0 to 10), `final_iou` (0 to 1, two decimals; absent when the run was never scored), `duration_ms`, `had_target` (true when the run reworked an existing sculpt) | One per finished Sculpt mode run (`src/App.jsx`, `sculptRunTelemetry`) |
+| `landing:cta_clicked` | `target` (`app`, `github`, `discord`, `npm`, `copy_npx`, `copy_clone`, `copy_mcp`, `copy_terminal`, `agent_install_doc`, `install_open`, `node_download`, `installer_download`, `copy_installer`) | A call to action pressed on the landing page (`src/site/landing-analytics.js`). The landing page sends only `$pageview` and this event |
+
+## Properties
+
+| Property | Event | Values |
+| --- | --- | --- |
+| `scenes_touched` | `app:session_ended` | How many `scene:created` and `scene:loaded` events this page load sent, as an exact count capped at 20. From the build after issue #1415 a starter or project open sends one `scene:loaded`, not two, so older rows count such an open twice |
+| `object_count_bucket` | `project:saved` | The scene's object count at save: `0`, `1-3`, `4-10`, `gte11` |
+| `shot_count_bucket` | `project:saved` | The shot count at save: `0`, `1-3`, `4-10`, `gte11` |
+| `activation_path` | `activation:completed` | `export`, the only path that sends it |
+| `action_kind` | `craft:first_action`, `playground:first_action` | `object` (an object added), `cutout` (a cutout added) or `camera_key` (a recorded camera key): the first such action per editor mount |
+
+`app:session_ended.session_id` is a random id made once per page load from the
+build after issue #1415. Older rows carry the SDK session id, which the hosted
+site keeps across reloads, so one old id can name several page loads.
+
+`update_status` on npm rows: the launcher's cached update check when the page is
+served; when that is `unknown`, the launcher's own answer after its registry
+check has landed, registered before `app:session_started`. It stays `unknown`
+only when update checks are off or the registry never answered (within 4 s).

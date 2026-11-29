@@ -6,8 +6,8 @@ const POSTHOG_PROJECT_TOKEN = "phc_CpizzZ8VhSorSS8yEeQhdpUcvB2erp5xkCbnFD8HTJ5m"
 // Our own relay (workers/relay, #1406). t.cozyclay.org was a CNAME to proxyhog.com, which uBlock Origin,
 // Brave and common DNS blocklists drop.
 const POSTHOG_API_HOST = "https://r.cozyclay.org";
-// First-launch answers plus the `npx cozyclay --via <source>` values the
-// landing page's copy commands and installers carry (#466). Mirrors analytics HEARD_FROM_SOURCES.
+// The `npx cozyclay --via <source>` values; the landing page's copy commands and installers carry
+// site, playground and installer (#466). Mirrors analytics HEARD_FROM_SOURCES.
 export const FIRST_LAUNCH_SOURCES = Object.freeze(["x", "hn", "reddit", "github", "friend", "other", "site", "playground", "installer"]);
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -82,6 +82,24 @@ export function setTelemetryEnabled(stateFile, enabled) {
 export function markTelemetryFirstLaunch(stateFile, now = () => new Date().toISOString()) {
 	if (readTelemetryState(stateFile).firstLaunchedAt) return;
 	writeState(stateFile, { telemetryFirstLaunchedAt: now() });
+}
+
+/**
+ * POST /__cozyclay/first-launch: the Studio page says it sent install:first_launch, and only then is the
+ * receipt written. Until it is, every served page is offered the event again, so a launch whose browser never
+ * loaded the analytics SDK offers it on the next launch instead of losing it. True when it answered the request.
+ */
+export function handleFirstLaunchConfirm(req, res, url, { stateFile, port }) {
+	if (url.pathname !== "/__cozyclay/first-launch") return false;
+	const send = (status, body, headers = {}) => {
+		res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers });
+		res.end(JSON.stringify(body));
+	};
+	if (req.method !== "POST") return send(405, { error: "method not allowed" }, { allow: "POST" }), true;
+	if (![`http://127.0.0.1:${port}`, `http://${"local" + "host"}:${port}`].includes(req.headers.origin)) return send(403, { error: "forbidden origin" }), true;
+	markTelemetryFirstLaunch(stateFile);
+	send(200, { firstLaunch: false });
+	return true;
 }
 
 export function setTelemetryFirstLaunchSource(stateFile, heardFrom) {
