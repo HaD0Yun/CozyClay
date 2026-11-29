@@ -4,14 +4,13 @@ export default function ResultModal({ result, copied, recordedVideoName, onClose
 	const isVideo = result.mode === "video";
 	const modelLabel = result.modelLabel ?? (isVideo ? ko("your AI video tool", "AI 영상 도구") : ko("your selected image model", "선택한 이미지 모델"));
 	const hasFrame = Boolean(result.frame);
-
 	let nextStep;
 	if (isVideo && result.frameB) {
 		nextStep = (
 			<p>
-				{ko(`Paste the prompt into ${modelLabel}, set `, `${modelLabel}에 프롬프트를 붙여 넣고 `, `将提示词粘贴到 ${modelLabel}，设置 `)}
+				{ko(`Paste the prompt into ${modelLabel}, set `, `${modelLabel}에 프롬프트를 붙여 넣고 `, `将提示词粘贴到 ${modelLabel}，把 `)}
 				<code>blocking-frame-A-start.png</code>
-				{ko(" as the start frame, and ", "를 시작 프레임으로, ", " 作为起始帧，并将 ")}
+				{ko(" as the start frame, and ", "를 시작 프레임으로, ", " 设为起始帧，并把 ")}
 				<code>blocking-frame-B-end.png</code>
 				{ko(" as the end frame.", "를 끝 프레임으로 설정하세요.")}
 			</p>
@@ -33,9 +32,8 @@ export default function ResultModal({ result, copied, recordedVideoName, onClose
 			</p>
 		);
 	} else {
-		nextStep = <p>{ko(`Paste the copied prompt into ${modelLabel} to create the scene.`, `복사한 프롬프트를 ${modelLabel}에 붙여 넣어 장면을 만드세요.`, `将复制的提示词粘贴到 ${modelLabel} 以创建场景。`)}</p>;
+		nextStep = <p>{ko(`Paste the copied prompt into ${modelLabel} to create the scene.`, `복사한 프롬프트를 ${modelLabel}에 붙여 넣어 장면을 만드세요.`, `将复制的提示词粘贴到 ${modelLabel} 中生成场景。`)}</p>;
 	}
-
 	return (
 		<div className="modal-overlay" onClick={onClose}>
 			<div className="modal result-modal" role="dialog" aria-modal="true" aria-labelledby="result-title" onClick={(event) => event.stopPropagation()}>
@@ -90,7 +88,7 @@ export default function ResultModal({ result, copied, recordedVideoName, onClose
 						</li>
 						<li>
 							<strong>{ko("Export the frame", "프레임 내보내기")}</strong>
-							<span>{result.frameB ? ko("Press “Export start and end frames” to save both PNGs.", "‘시작·끝 프레임 내보내기’를 눌러 두 PNG를 저장하세요.") : hasFrame ? ko("Press “Export frame” to save the PNG.", "‘프레임 내보내기’를 눌러 PNG를 저장하세요.") : ko("This result has no frame to export.", "이 결과에는 내보낼 프레임이 없어요.")}</span>
+							<span>{result.frameB ? ko("Press “Export start and end frames” to save both PNGs.", "‘시작·끝 프레임 내보내기’를 눌러 PNG 두 장을 저장하세요.") : hasFrame ? ko("Press “Export frame” to save the PNG.", "‘프레임 내보내기’를 눌러 PNG를 저장하세요.") : ko("This result has no frame to export.", "이 결과에는 내보낼 프레임이 없어요.")}</span>
 						</li>
 						<li>
 							<strong>{ko("Attach the image to your AI", "AI에 이미지 첨부")}</strong>

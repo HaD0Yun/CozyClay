@@ -11,11 +11,11 @@ import { createProjectDocument, readProjectDocument } from "../src/project.js";
 import { createSceneDocument } from "../src/scenes.js";
 
 const failures = [];
-const expect = (name, condition, detail = "") => {
-	if (!condition) failures.push(`${name}${detail ? `: ${detail}` : ""}`);
-};
+function expect(name, condition, detail = "") {
+	if (!condition) failures.push(detail ? `${name}: ${detail}` : name);
+}
 
-const boneIds = new Set(POSE_BONES.map((bone) => bone.id));
+const boneIds = new Set(POSE_BONES.map((entry) => entry.id));
 const posesSource = readFileSync(new URL("../src/poses.js", import.meta.url), "utf8");
 const studioSource = readFileSync(new URL("../src/posestudio.jsx", import.meta.url), "utf8");
 // The studio source spans App.jsx and app-stage.jsx (module-level extraction); pin against both.
@@ -77,7 +77,7 @@ expect(
 );
 expect("the posture picker keeps the radio-group style", appSource.includes('role="radiogroup"') && stylesSource.includes(".rig-picker"));
 
-expect("Pose Studio exposes stable pose id hook", studioSource.includes("data-pose-id={pose.id}"));
+expect("Pose Studio exposes a stable pose id hook", studioSource.includes("data-pose-id={pose.id}"));
 expect("Pose Studio has no save tile", !studioSource.includes('data-pose-id="save-custom"'));
 expect("Pose Studio no longer offers a photo source", !studioSource.includes('data-pose-id="photo-pose"'));
 expect("Pose Studio has no empty-library note", !studioSource.includes("data-pose-empty"));
@@ -98,7 +98,7 @@ expect(
 );
 
 if (failures.length) {
-	console.error(failures.map((failure) => `FAIL ${failure}`).join("\n"));
+	for (const failure of failures) console.error(`FAIL ${failure}`);
 	process.exit(1);
 }
 
