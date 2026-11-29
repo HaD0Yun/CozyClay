@@ -5,6 +5,8 @@ import { sanitizeProps, track } from "./analytics.js";
 import { EXECUTION_TELEMETRY_EVENTS, EXECUTION_TELEMETRY_PROPERTY_KEYS } from "./execution-telemetry.js";
 
 const LIVE_TELEMETRY_EVENTS = new Set(EXECUTION_TELEMETRY_EVENTS.filter((event) => event.startsWith("mcp:")));
+// The hub runs one MCP call at a time; this only bounds a hub that never ends one.
+const MAX_HELD_REQUESTS = 32;
 
 const LIVE_CONTROL_PORT = import.meta.env?.VITE_COZYCLAY_LIVE_PORT ?? "5184";
 // The npm launcher serves a prebuilt bundle, so the build-time port above is
@@ -179,6 +181,18 @@ export function createLiveControl({
 	let heartbeatOn = false;
 	let pingSentAt = null;
 	const capturedStages = new Set();
+	// request id -> its sanitized mcp:tool_requested, held until the terminal
+	// arrives on the same socket. Only a complete pair is captured.
+	const heldRequests = new Map();
+	const capture = (event, props) => {
+		try {
+			Promise.resolve(captureTelemetry(event, props)).catch(() => {
+				// SDK failures must not affect command dispatch or generation.
+			});
+		} catch {
+			// The shared analytics gate and SDK are both best effort.
+		}
+	};
 	const receiveTelemetry = (payload) => {
 		if (!LIVE_TELEMETRY_EVENTS.has(payload.event)) return;
 		const props = sanitizeProps(payload.event, payload.props);
@@ -189,14 +203,22 @@ export function createLiveControl({
 			&& EXECUTION_TELEMETRY_PROPERTY_KEYS[payload.event]?.some((key) => key !== "tool_name" && !Object.hasOwn(props, key))) return;
 		const key = `${correlationId}:${payload.event}`;
 		if (capturedStages.has(key)) return;
-		capturedStages.add(key);
-		try {
-			Promise.resolve(captureTelemetry(payload.event, props)).catch(() => {
-				// SDK failures must not affect command dispatch or generation.
-			});
-		} catch {
-			// The shared analytics gate and SDK are both best effort.
+		if (payload.event === "mcp:tool_requested") {
+			heldRequests.delete(correlationId);
+			heldRequests.set(correlationId, props);
+			// A hub that never finishes a call cannot grow this tab's memory.
+			if (heldRequests.size > MAX_HELD_REQUESTS) heldRequests.delete(heldRequests.keys().next().value);
+			return;
 		}
+		if (payload.event === "mcp:tool_executed") {
+			const request = heldRequests.get(correlationId);
+			heldRequests.delete(correlationId);
+			if (!request) return;
+			capturedStages.add(`${correlationId}:mcp:tool_requested`);
+			capture("mcp:tool_requested", request);
+		} else if (!capturedStages.has(`${correlationId}:mcp:tool_executed`)) return;
+		capturedStages.add(key);
+		capture(payload.event, props);
 	};
 
 	const clearRetry = () => {
@@ -290,6 +312,8 @@ export function createLiveControl({
 		if (stopped || !WebSocketImpl) return;
 		clearRetry();
 		stopHeartbeat();
+		// A request seen on the previous socket can never be completed on this one.
+		heldRequests.clear();
 		try {
 			socket = new WebSocketImpl(url);
 		} catch {
