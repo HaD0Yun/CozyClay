@@ -11,7 +11,7 @@ import { objectTransformAt } from "./object-path.js";
 import { placementAt } from "./root-path.js";
 import { sampleAt } from "./sample-at.js";
 import { bodyScale } from "./lowvis/studio/figure.js";
-import { SUBJECT_HEIGHT_M, focalMmToFov } from "./shot.js";
+import { DEFAULT_ASPECT_RATIO, SUBJECT_HEIGHT_M, focalMmToFov } from "./shot.js";
 import { takeHips } from "./motion3/take.js";
 import { skeletonFor } from "./motion3/rigs/index.js";
 import { fk } from "./motion3/compiler/skeleton.js";
@@ -49,7 +49,7 @@ export function buildShotCameraTracks({ shots, subjectTrack, fps, yawDeg = 0, ya
 		const marks = camera.craneHeight && { points: camera.craneHeight.points.map(({ t, height }) => ({ t, height })) };
 		const input = reuse && [{ ...shot, camera: { ...shot.camera, head: undefined, craneHeight: marks } }, camera.head?.follow !== false];
 		const kept = reuse?.get(shot.id);
-		const built = kept && sameData(kept.input, input) ? kept : { input, ...shotTrack(shot, camera, { subjectTrack, fps, yawDegOf, aimAt, filmback, held }) };
+		const built = kept && sameData(kept.input, input) ? kept : { input, ...shotTrack(shot, camera, { subjectTrack, fps, yawDegOf, aimAt, filmback, held, fovDeg }) };
 		reuse?.set(shot.id, built);
 		if (!built.samples) continue;
 		// a crane mark's turn applies where the dolly is on the rail (its arc progress), not by frame
@@ -59,11 +59,14 @@ export function buildShotCameraTracks({ shots, subjectTrack, fps, yawDeg = 0, ya
 }
 
 /** One shot's follow or rail samples before its rail head's angle ({ from, samples, rail: the rail's length or false }), or {} when it has none. */
-function shotTrack(shot, camera, { subjectTrack, fps, yawDegOf, aimAt, filmback, held }) {
+function shotTrack(shot, camera, { subjectTrack, fps, yawDegOf, aimAt, filmback, held, fovDeg }) {
 	const start = shot.startFrame, subjectSlice = subjectTrack.slice(start, Math.min(subjectTrack.length, shot.endFrame + 1));
 	const yaw = yawDegOf(shot) * DEG, initialDir = { x: Math.sin(yaw), z: Math.cos(yaw) };
-	const params = { ...camera.followCam, craneHeight: camera.craneHeight, dollyTiming: camera.dollyTiming, initialDir };
 	const rail = camera.mode === "rail" ? buildRail(camera.cameraRail) : null;
+	// a rail renders with its own lens when it names one; the aim's lead stays inside that lens's picture
+	const lensDeg = rail && camera.focalMm ? focalMmToFov(camera.focalMm, filmback.sensorId, filmback.aspectRatio) / DEG : null;
+	const lensHalfTan = Math.tan(((lensDeg ?? fovDeg) * DEG) / 2) * (filmback.aspectRatio > 0 ? filmback.aspectRatio : DEFAULT_ASPECT_RATIO);
+	const params = { ...camera.followCam, craneHeight: camera.craneHeight, dollyTiming: camera.dollyTiming, initialDir, ...(lensHalfTan > 0 ? { lensHalfTan } : {}) };
 	if (!rail) {
 		if (!subjectSlice.length || subjectSlice.some(point => !point)) return {};
 		return { from: start, samples: held(buildFollowTrack(subjectSlice, fps, params), start, true), rail: false };
@@ -88,7 +91,6 @@ function shotTrack(shot, camera, { subjectTrack, fps, yawDegOf, aimAt, filmback,
 		? buildRailFollowTrack(aimed, fps, rail, { ...params, aimPerFrame: true, distanceInfluence: 0, pitchOffsetDeg: 0 })
 		: lone ? buildRailFollowTrack(subject.map(() => rail.points[0]), fps, rail, { ...params, distanceInfluence: 0 })
 			: buildRailFollowTrack(subject, fps, rail, params);
-	const lensDeg = camera.focalMm ? focalMmToFov(camera.focalMm, filmback.sensorId, filmback.aspectRatio) / DEG : null;
 	const lens = { ...(lensDeg ? { fovDeg: lensDeg } : {}), ...(camera.rollDeg ? { rollDeg: camera.rollDeg } : {}) };
 	// a rail aimed at a cast or a point holds what it was asked to; an aimless following rail frames the subject's body;
 	// the hand angle comes last (the caller), so the picture is the one the user turned to

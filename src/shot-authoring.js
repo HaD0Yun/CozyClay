@@ -9,7 +9,7 @@ import { createShot } from "./cuts.js"; import { EASES } from "./camera-move.js"
 import { cameraRoll, railShotFields } from "./camera-block.js"; import { craneMarkTurn } from "./camera-rail-head.js";
 import { normalizeStableItems } from "./stable-items.js";
 import { VIDEO_MODEL_PRESETS } from "./model-presets.js";
-import { elementByPath } from "./studio-elements.js"; import { WORLD } from "./world-scale.js";
+import { elementByPath } from "./studio-elements.js";
 import { repairOptics } from "./camera-optics.js";
 import { repairReview } from "./shot-review.js";
 import { toTimelineFrame } from "./timeline-fps.js";
@@ -18,8 +18,9 @@ const VIDEO_MODEL_IDS = new Set(VIDEO_MODEL_PRESETS.map((preset) => preset.id));
 const CAMERA_KEY_LIMITS = elementByPath("shot.cameraKeys");
 
 // v7 drops the storyboard fields (kind, caption, cast, stylizedAssetId); an
-// older body is read as migrated and written back without them. v8 lifts the
-// 4 m/s rail-dolly cap every older body stored as its default (see below).
+// older body is read as migrated and written back without them. v8 lifted the
+// 4 m/s rail-dolly cap every older body stored as its default; no cap is read
+// now (a rail rides its schedule: camera-follow.js), so a stored one is dropped.
 export const SHOT_AUTHORING_VERSION = 8;
 export const SHOT_AUTHORING_KEY = "cozyclay.shot-authoring.v8";
 // The single-key alias points at the newest legacy body for older callers.
@@ -82,7 +83,6 @@ const FOLLOW_BOUNDS = {
 	height: [0.2, Number.POSITIVE_INFINITY],
 	response: [0.1, 3],
 	lead: [0, 1],
-	maxDollySpeed: [0.2, WORLD.dollySpeed],
 	pitchOffsetDeg: [-170, 170],
 	orbitOffsetDeg: [-180, 180],
 };
@@ -92,26 +92,10 @@ const FOLLOW_DEFAULTS = {
 	response: 0.7,
 	lead: 0.25,
 	railStartMode: "head",
-	// No cap below the world's fastest dolly: the rail's schedule sets the speed.
-	maxDollySpeed: WORLD.dollySpeed,
 	pitchOffsetDeg: 0,
 	orbitOffsetDeg: 0,
 };
 const CAMERA_MODES = new Set(["keys", "follow", "rail"]);
-
-/** Bodies before v8 wrote a 4 m/s dolly cap into every camera as its default,
- * so a camera of a fast subject lagged behind its own rail. That stored 4 is the
- * old default, not a choice: it is read as no cap. Any other stored cap stays. */
-const OLD_DOLLY_CAP = 4;
-const liftOldDollyCap = (followCam) => (followCam && typeof followCam === "object" && followCam.maxDollySpeed === OLD_DOLLY_CAP
-	? { ...followCam, maxDollySpeed: undefined } : followCam);
-const liftCameraCap = (camera) => (camera && typeof camera === "object" && !Array.isArray(camera)
-	? { ...camera, followCam: liftOldDollyCap(camera.followCam) } : camera);
-function liftOldDollyCaps(parsed) {
-	const next = { ...parsed, followCam: liftOldDollyCap(parsed.followCam) };
-	if (Array.isArray(parsed.shots)) next.shots = parsed.shots.map((shot) => (shot && typeof shot === "object" ? { ...shot, camera: liftCameraCap(shot.camera) } : shot));
-	return next;
-}
 
 function validFraming(framing) {
 	return (
@@ -313,7 +297,7 @@ export function readShotAuthoringDocument(raw) {
 
 	// One conversion at the door: everything below reads one clock and no old default cap.
 	const retimed = version < 4 ? rescaleShotAuthoringFrames(raw) : raw;
-	const parsed = version < 8 ? liftOldDollyCaps(retimed) : retimed;
+	const parsed = retimed;
 	const frameCount = repairFrameCount(parsed.frameCount);
 	const effectiveFrameCount = frameCount ?? DEFAULT_FRAME_COUNT;
 	if (version === 1) {

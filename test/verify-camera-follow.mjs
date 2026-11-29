@@ -191,9 +191,9 @@ ok("free follow emits one sample per subject frame", free.length === walk.length
 	ok("rail follow advances through the authored rail", track.at(-1).s > rail.length - 0.2, `s ${track.at(-1).s.toFixed(3)} / ${rail.length.toFixed(3)}`);
 	const sSteps = track.slice(1).map((s, i) => s.s - track[i].s);
 	ok(
-		"the dolly respects its speed cap",
-		Math.max(...sSteps.map(Math.abs)) <= 4 / FPS + 1e-6,
-		`${(Math.max(...sSteps.map(Math.abs)) * FPS).toFixed(2)} m/s`,
+		"the dolly stays under twice its schedule's speed",
+		Math.max(...sSteps.map(Math.abs)) < (2 * rail.length) / (walkLong.length - 1),
+		`${(Math.max(...sSteps.map(Math.abs)) * FPS).toFixed(2)} m/s on a ${((rail.length / (walkLong.length - 1)) * FPS).toFixed(2)} m/s schedule`,
 	);
 }
 
@@ -202,25 +202,10 @@ ok("free follow emits one sample per subject frame", free.length === walk.length
 	// Distance is a framing preference, not permission to stop the authored move.
 	const stationary = Array.from({ length: 180 }, () => ({ x: 0, z: 0 }));
 	const rail = buildRail([{ x: 1, z: 0 }, { x: 8, z: 0 }]);
-	for (const maxDollySpeed of [FOLLOW_DEFAULTS.maxDollySpeed, 1]) {
-		const track = buildRailFollowTrack(stationary, FPS, rail, { response: 0.1, maxDollySpeed });
-		const sSteps = track.slice(1).map((sample, i) => sample.s - track[i].s);
-		ok(
-			`response 0.1 pull-out reaches the authored far end at ${maxDollySpeed} m/s`,
-			track.at(-1).s > rail.length - 0.2,
-			`s ${track.at(-1).s.toFixed(3)} / ${rail.length.toFixed(3)}`,
-		);
-		ok(
-			`response 0.1 pull-out never travels backward at ${maxDollySpeed} m/s`,
-			Math.min(...sSteps) >= -EPS,
-			`min Δs ${Math.min(...sSteps).toFixed(6)}`,
-		);
-		ok(
-			`response 0.1 pull-out respects the ${maxDollySpeed} m/s cap`,
-			Math.max(...sSteps) <= maxDollySpeed / FPS + EPS,
-			`max Δs ${(Math.max(...sSteps) * FPS).toFixed(6)} m/s`,
-		);
-	}
+	const track = buildRailFollowTrack(stationary, FPS, rail, { response: 0.1 });
+	const sSteps = track.slice(1).map((sample, i) => sample.s - track[i].s);
+	ok("response 0.1 pull-out reaches the authored far end", Math.abs(track.at(-1).s - rail.length) < EPS, `s ${track.at(-1).s.toFixed(3)} / ${rail.length.toFixed(3)}`);
+	ok("response 0.1 pull-out never travels backward", Math.min(...sSteps) >= -EPS, `min Δs ${Math.min(...sSteps).toFixed(6)}`);
 }
 
 {
@@ -238,40 +223,42 @@ ok("free follow emits one sample per subject frame", free.length === walk.length
 
 {
 	// Jumping the subject between opposite rail ends produces the harshest
-	// pursuit target changes; no frame may outrun the configured cap.
+	// distance-pull changes: the dolly still never runs back, opens on its
+	// head and lands on its end, and a stored cap is not read.
 	const subject = Array.from({ length: 80 }, (_, f) => ({ x: 0, z: f % 2 ? 20 : 0 }));
 	const rail = buildRail([{ x: -2, z: 0 }, { x: -2, z: 20 }]);
-	for (const cap of [0.5, 2, 6, 40]) {
-		const track = buildRailFollowTrack(subject, FPS, rail, { maxDollySpeed: cap });
-		const maxStep = Math.max(...track.slice(1).map((sample, i) => Math.abs(sample.s - track[i].s)));
-		ok(
-			`dolly cap ${cap} m/s binds before every integration`,
-			maxStep <= cap / FPS + EPS,
-			`${(maxStep * FPS).toFixed(6)} m/s`,
-		);
-	}
-	const steadySubject = Array.from({ length: 40 }, () => ({ x: 0, z: 20 }));
-	const slow = buildRailFollowTrack(steadySubject, FPS, rail, { maxDollySpeed: 0.5 });
-	const fast = buildRailFollowTrack(steadySubject, FPS, rail, { maxDollySpeed: 6 });
-	ok("a slower dolly advances less over the same frames", slow.at(-1).s < fast.at(-1).s, `${slow.at(-1).s.toFixed(2)} < ${fast.at(-1).s.toFixed(2)}`);
-	ok("dolly speed does not change sample count", slow.length === fast.length && slow.length === steadySubject.length);
-	ok(
-		"capped rail tracks remain deterministic",
-		JSON.stringify(slow) === JSON.stringify(buildRailFollowTrack(steadySubject, FPS, rail, { maxDollySpeed: 0.5 })),
-	);
+	const track = buildRailFollowTrack(subject, FPS, rail);
+	ok("a jumping subject never moves the dolly back", track.slice(1).every((sample, i) => sample.s >= track[i].s - EPS));
+	ok("a jumping subject leaves the rail's marks where they are", track[0].s === 0 && Math.abs(track.at(-1).s - rail.length) < EPS, `${track.at(-1).s.toFixed(3)} / ${rail.length}`);
+	ok("a stored cap is not read", JSON.stringify(track) === JSON.stringify(buildRailFollowTrack(subject, FPS, rail, { maxDollySpeed: 0.5 })));
+	ok("rail tracks remain deterministic", JSON.stringify(track) === JSON.stringify(buildRailFollowTrack(subject, FPS, rail)));
 }
 
 {
-	// A car at 15 m/s beside a 120 m rail: the old 8 m/s ceiling (shot-authoring FOLLOW_BOUNDS) could
-	// not keep pace with it; the dolly now goes up to 40 m/s.
+	// A slow rail that winds past a near subject: the place on the rail that
+	// holds the distance flips from bend to bend, and the pull must not throw
+	// the dolly along the rail (one frame at 8 times the schedule's speed, 41
+	// times at response 0.1, before the pull's reach was bound to the schedule's speed: dolly-spring.js).
+	const rail = buildRail(Array.from({ length: 9 }, (_, i) => ({ x: (5.6 * i) / 8, z: 1.2 * Math.sin((i / 8) * 2 * Math.PI) })));
+	const frames = 260, even = rail.length / (frames - 1);
+	const near = { standing: () => ({ x: 2.6, z: 0.4 }), swaying: (f) => ({ x: 2.6 + 0.15 * Math.sin(f / 17), z: 0.4 + 0.1 * Math.sin(f / 11) }), passing: (f) => ({ x: -1 + (7 * f) / frames, z: 2.4 }) };
+	for (const [name, at] of Object.entries(near)) for (const response of [0.7, 0.1]) {
+		const track = buildRailFollowTrack(Array.from({ length: frames }, (_, f) => at(f)), FPS, rail, { response });
+		const steps = track.slice(1).map((sample, i) => (sample.s - track[i].s) / even);
+		ok(`a slow rail past a ${name} subject (response ${response}) stays under twice its schedule's speed`, Math.max(...steps) < 2, `${Math.max(...steps).toFixed(2)} times`);
+		ok(`a slow rail past a ${name} subject (response ${response}) never stands`, Math.min(...steps) > 0, `${Math.min(...steps).toFixed(2)} times`);
+		ok(`a slow rail past a ${name} subject (response ${response}) lands on its end`, Math.abs(track.at(-1).s - rail.length) < EPS, `${track.at(-1).s.toFixed(4)} / ${rail.length.toFixed(4)}`);
+	}
+}
+
+{
+	// A car beside a 120 m rail over 6 s: the dolly rides the speed the schedule
+	// asks (120 m over 143 frames, 20.1 m/s), not a ceiling.
 	const rail = buildRail([{ x: -3, z: 0 }, { x: -3, z: 120 }]);
-	const car = Array.from({ length: 6 * FPS }, (_, f) => ({ x: 0, z: (15 * f) / FPS }));
-	const top = cap => {
-		const track = buildRailFollowTrack(car, FPS, rail, { maxDollySpeed: cap });
-		return Math.max(...track.slice(1).map((sample, i) => Math.abs(sample.s - track[i].s))) * FPS;
-	};
-	ok("a 15 m/s car holds the dolly at the old 8 m/s ceiling", Math.abs(top(8) - 8) < 1e-6, `${top(8).toFixed(3)} m/s`);
-	ok("with a 20 m/s cap the dolly runs past 8 m/s and stays within its cap", top(20) > 8 && top(20) <= 20 + EPS, `${top(20).toFixed(3)} m/s`);
+	const car = Array.from({ length: 6 * FPS }, (_, f) => ({ x: 0, z: (20 * f) / FPS }));
+	const track = buildRailFollowTrack(car, FPS, rail);
+	const top = Math.max(...track.slice(1).map((sample, i) => Math.abs(sample.s - track[i].s))) * FPS, asks = rail.length / ((car.length - 1) / FPS);
+	ok("a fast rail's dolly rides its schedule's speed", Math.abs(top - asks) < 0.5, `${top.toFixed(3)} m/s, asked ${asks.toFixed(3)}`);
 }
 
 {

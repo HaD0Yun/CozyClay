@@ -24,8 +24,6 @@ export const WORLD_SCALES = Object.freeze({
 		cameraFar: 100,
 		// Fog of an exported frame's horizon; it must close before the far plane.
 		horizon: { near: 55, far: 95 },
-		// Top of a rail dolly's speed cap (m/s).
-		dollySpeed: 40,
 	}),
 	large: bounds({
 		position: 3000,
@@ -34,7 +32,6 @@ export const WORLD_SCALES = Object.freeze({
 		railHeight: 3000,
 		cameraFar: 6000,
 		horizon: { near: 3300, far: 5700 },
-		dollySpeed: 1000,
 	}),
 });
 

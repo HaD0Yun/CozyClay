@@ -8,10 +8,19 @@
 // spring and its look-ahead are in seconds, so the metres they put between aim
 // and subject grow with the subject's speed: at a walk a few degrees of lead
 // room, at a car's speed enough to swing the subject out of the picture. The
-// bound is an angle, the same at every speed and every camera distance. It
-// does not know the lens: one whose half width is under it (70 mm and longer
-// on the default sensor) can still put a fast subject at the picture's edge.
+// bound is an angle, the same at every speed and every camera distance.
 const AIM_REACH = 0.25;
+
+// The same reach as a share of the lens's half width (the tangent of half its
+// horizontal angle): the aim's lead may carry the subject at most half way
+// from the picture's middle to its edge. The lead grows with the subject's
+// speed; an angle alone let a long lens (85 mm: 12° half width) lose a
+// subject beside a rail from about 10 m/s, its lead at 13.5°. A picture at
+// least 26.6° wide to each side keeps AIM_REACH (the default 45° scene lens
+// at 16:9 is 36.4° and allows 0.37), so its walks keep the lead they had; a
+// narrower one (a long lens, the same 45° lens in a square or upright picture)
+// is bound: a walk's lead as a fast subject's stays within that half way.
+const LEAD_ROOM = 0.5;
 
 // How fast the follow camera may steer toward its trailing position: twice the
 // subject's own pace, and never under twice a walking pace (2.8 m/s) so a
@@ -30,12 +39,16 @@ const knee = (x) => 1 / Math.sqrt(Math.sqrt(1 + x ** 4));
  * smooth knee (x / (1 + x^4)^(1/4)) leaves a walk's lead within a few
  * hundredths of a degree of what it was and never kinks the pan. A look-ahead
  * the shot sets above the default widens the reach with it (its seconds, as a
- * tangent), so the setting keeps its lead on a slow subject.
+ * tangent), so the setting keeps its lead on a slow subject as far as the
+ * lens lets it. lensHalfTan is the tangent of half the lens's horizontal
+ * angle; the reach never passes LEAD_ROOM of it, so the subject stays in the
+ * picture of any lens.
  */
-export function framedAim(aim, subject, camera, lead = 0) {
+export function framedAim(aim, subject, camera, lead = 0, lensHalfTan = Infinity) {
 	const ex = aim.x - subject.x, ez = aim.z - subject.z, e = Math.hypot(ex, ez);
 	if (e < 1e-9) return aim;
-	const share = Math.min(Math.max(AIM_REACH, Number.isFinite(lead) ? lead : 0), 2 * AIM_REACH);
+	const asked = Math.min(Math.max(AIM_REACH, Number.isFinite(lead) ? lead : 0), 2 * AIM_REACH);
+	const share = lensHalfTan > 0 ? Math.min(asked, LEAD_ROOM * lensHalfTan) : asked;
 	const reach = share * Math.max(Math.hypot(camera.x - subject.x, camera.z - subject.z), 1e-3);
 	const k = knee(e / reach);
 	return { ...aim, x: subject.x + ex * k, z: subject.z + ez * k };

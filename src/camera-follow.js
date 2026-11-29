@@ -1,6 +1,6 @@
 import { timingProgress } from "./speed-envelope.js";
 import { monotoneCubicAt } from "./monotone-cubic.js";
-import { cappedSpringStep } from "./dolly-spring.js";
+import { pullReach, substeppedSpringStep } from "./dolly-spring.js";
 import { framedAim, steerBudget, steerLead } from "./camera-follow-bounds.js";
 
 /**
@@ -102,8 +102,8 @@ export const FOLLOW_DEFAULTS = {
 	orbitOffsetDeg: 0,
 	/** where a rail dolly opens: the authored head or legacy auto placement */
 	railStartMode: "head",
-	/** optional cap on rail-dolly travel (m/s); none, so the rail's schedule sets the speed */
-	maxDollySpeed: Infinity,
+	/** tangent of half the lens's horizontal angle: the aim's lead stays inside it (camera-follow-bounds.js); none by default */
+	lensHalfTan: Infinity,
 	// EMA weight for the BEHIND direction; slow on purpose, so a corner
 	// sweeps the trailing position gradually and the camera cuts the corner
 	// the way a steadicam op does instead of whipping around the subject.
@@ -257,7 +257,7 @@ export function buildFollowTrack(subject, fps, params = {}) {
 			[az, avz] = springStep(az, avz, aimTz, aimOmega, dt);
 		}
 		const pos = { x: px, y: py, z: pz };
-		const { yaw, pitch } = aimAngles(pos, framedAim({ x: ax, y: p.aimHeight, z: az }, subject[f], pos, p.lead));
+		const { yaw, pitch } = aimAngles(pos, framedAim({ x: ax, y: p.aimHeight, z: az }, subject[f], pos, p.lead, p.lensHalfTan));
 		track.push({ pos, yaw, pitch: offsetPitch(pitch, p.pitchOffsetDeg) });
 	}
 	return track;
@@ -404,10 +404,13 @@ function nearestS(rail, point) {
  * arc over the clip. `distance` remains a soft framing preference: nearby
  * arc positions can refine the timed target, but they can never make the
  * dolly stop at the first point that happens to match the preference.
- * The operator aims exactly as in the free follow. The timed target and its
- * local distance correction move through a critically damped spring
- * (dolly-spring.js): how fast the dolly takes a jump of that target is the
- * shot's response, and a speed cap applies only when one is set.
+ * The operator aims exactly as in the free follow. The dolly is where the
+ * rail's schedule puts it at every frame, so it opens on its head, keeps its
+ * cuts and lands on the rail's end at any speed; only the local distance
+ * correction moves through a critically damped spring (dolly-spring.js): how
+ * fast the dolly takes it is the shot's response, how far it is sent is bound
+ * to the schedule's speed. Nothing caps the dolly's speed: the schedule (the
+ * rail's length over its time, shaped by the speed curve) is what is asked.
  */
 export function buildRailFollowTrack(subject, fps, rail, params = {}) {
 	const p = { ...FOLLOW_DEFAULTS, searchWindow: 2.5, distanceInfluence: 0.35, ...params };
@@ -417,12 +420,6 @@ export function buildRailFollowTrack(subject, fps, rail, params = {}) {
 	const omega = omegaFor(p.response);
 	const aimOmega = omegaFor(p.aimResponse);
 	const step = Math.max(rail.length / Math.max(rail.points.length - 1, 1), 1e-3);
-	// A critically damped spring trails a constant-speed target by 2v/omega —
-	// which is exactly a 2/omega-second head start. Leading in TIME instead of
-	// metres keeps the compensation honest under a speed envelope: where the
-	// schedule runs fast the lead covers more rail, where it holds it covers
-	// none, and for the flat schedule it reduces to the old 2v/omega metres.
-	const leadFraction = subject.length > 1 ? (2 / omega) / ((subject.length - 1) * dt) : 0;
 
 	// The crane axis: lens height follows the dolly's own arc progress, so the
 	// height always matches where the camera physically is on the track — a
@@ -463,9 +460,10 @@ export function buildRailFollowTrack(subject, fps, rail, params = {}) {
 	let s = p.railStartMode === "nearest"
 		? bestSNear(nearestS(rail, subject[0]), subject[0], rail.length, 0)
 		: 0;
-	let sVel = 0;
-	let py = craneTargetAt(s);
-	let vy = 0;
+	// the sprung distance correction (metres along the rail), its velocity, and where the schedule was a frame ago
+	// (its speed bounds how far the correction is sent: dolly-spring.js)
+	let c = 0, cVel = 0, scheduled = 0;
+	let py = craneTargetAt(s), vy = 0;
 	let ax = subject[0].x;
 	let az = subject[0].z;
 	let avx = 0, avz = 0;
@@ -481,14 +479,17 @@ export function buildRailFollowTrack(subject, fps, rail, params = {}) {
 			// constant-speed schedule this line always was.
 			const authoredS = rail.length * timingProgress(p.dollyTiming, progress);
 			const distanceS = bestSNear(authoredS, subject[f], p.searchWindow, 0);
-			// Distance influence fades to zero at both authored endpoints, so
-			// it refines the middle of the move without shifting its marks.
+			// A spring on the schedule itself trails it by its 2/omega seconds and
+			// stops short of the rail's end by that much of its speed (3 m at
+			// 40 m/s): the schedule is followed exactly and only the correction is
+			// eased. Distance influence then fades to zero at both authored
+			// endpoints, so it refines the middle of the move without shifting
+			// its marks. Forward only: a correction never moves the dolly back.
+			const reach = pullReach((authoredS - scheduled) / dt, omega, (subject.length - 1) * dt);
+			scheduled = authoredS;
+			[c, cVel] = substeppedSpringStep(c, cVel, clamp((distanceS - authoredS) * clamp(p.distanceInfluence, 0, 1), -reach, reach), omega, dt);
 			const correctionEnvelope = Math.sin(Math.PI * progress) ** 2;
-			const correction = (distanceS - authoredS) * clamp(p.distanceInfluence, 0, 1) * correctionEnvelope;
-			const ledS = rail.length * timingProgress(p.dollyTiming, Math.min(1, progress + leadFraction));
-			const sTarget = Math.max(s, Math.min(rail.length, ledS + correction));
-			[s, sVel] = cappedSpringStep(s, sVel, sTarget, omega, dt, p.maxDollySpeed);
-			s = Math.max(0, Math.min(s, rail.length));
+			s = Math.max(s, Math.min(rail.length, Math.max(0, authoredS + c * correctionEnvelope)));
 			[py, vy] = springStep(py, vy, craneTargetAt(s), omega, dt);
 			const aimTx = subject[f].x + vels[f].x * p.lead;
 			const aimTz = subject[f].z + vels[f].z * p.lead;
@@ -497,7 +498,7 @@ export function buildRailFollowTrack(subject, fps, rail, params = {}) {
 		}
 		const rp = railPoint(rail, s);
 		const pos = { x: rp.x, y: py, z: rp.z };
-		const { yaw, pitch } = aimAngles(pos, framedAim({ x: ax, y: p.aimPerFrame ? (subject[f].y ?? p.aimHeight) : p.aimHeight, z: az }, subject[f], pos, p.lead));
+		const { yaw, pitch } = aimAngles(pos, framedAim({ x: ax, y: p.aimPerFrame ? (subject[f].y ?? p.aimHeight) : p.aimHeight, z: az }, subject[f], pos, p.lead, p.lensHalfTan));
 		track.push({ pos, yaw, pitch: offsetPitch(pitch, p.pitchOffsetDeg), s });
 	}
 	return track;

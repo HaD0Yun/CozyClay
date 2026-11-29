@@ -67,7 +67,6 @@ export const ZH_TIMELINE = {
 	"Pin the instant at the playhead: the spot being passed then never moves again": "钉住播放头处的瞬间：此时经过的位置之后不再移动",
 	"Read automatically from the camera position": "根据摄影机位置自动读取",
 	"Distance": "距离",
-	"Cap dolly travel speed": "限制轨道车移动速度",
 	"Read automatically from the camera tilt": "根据摄影机俯仰自动读取",
 	"Lens height of the selected crane point — click a purple dot in the scene to pick one, double-click the lifted curve to add one": "所选升降点的镜头高度 — 点击场景中的紫色点进行选择，双击抬起的曲线进行添加",
 	"Point height": "点高度",

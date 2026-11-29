@@ -5,12 +5,11 @@ import { startPlaybackRun } from "../playback-telemetry.js";
 
 import { ko } from "../locale.js";
 import { isImeComposing } from "../ime.js";
-import { buildRail, craneHeightAt } from "../camera-follow.js";
+import { buildRail, craneHeightAt } from "../camera-follow.js"; import { resolveRailSchedule } from "../camera-rail-schedule.js";
 import { insertPathMark, pathMarks, pathMetrics, pathProgressAt, MAX_PATH_LEAN } from "../object-path.js";
 import { NumberField } from "../ui.jsx";
 import { flatTiming, timingIsFlat, envelopeDrag, insertCut, removeCut, CUT_MIN_GAP } from "../speed-envelope.js";
 import { checkShotAgainstPreset, presetById } from "../model-presets.js";
-import { WORLD } from "../world-scale.js";
 import { TakeSegmentClips, TakeSegmentTools } from "./take-segments.jsx"; import { NotePinButton, NotePins } from "./TimelineNotePins.jsx"; import { ikLanePress } from "./pose-key-door.js"; import { FixIslandBands, IkPartLabels, IkPartsToggle, useIkParts } from "./TimelineFixIslands.jsx"; import { FixTools } from "../shell/FixTools.jsx"; import { PhysicsToggle } from "../physics-toggle.jsx"; import { railShownPitchDeg } from "../camera-rail-head.js"; import { craneClickRefusal, hintBeside } from "../control-hints.js";
 import "./timeline.css";
 export { timelineTake } from "./take-segments.jsx";
@@ -80,12 +79,14 @@ const CAMERA_BLOCK_DEFAULTS = {
 	response: 0.7,
 	lead: 0.25,
 	railStartMode: "head",
-	maxDollySpeed: WORLD.dollySpeed,
 	pitchOffsetDeg: 0,
 	orbitOffsetDeg: 0,
 };
-// A rail is ridden on the shot clock, so its dolly never goes faster than its length over its time (to 0.1 m/s up).
-const railSpeedLimit = (shot, railLength, fps) => { const clip = shot.camera?.railFollow, frames = clip?.mode === "range" ? clip.endFrame - clip.startFrame : shot.endFrame - shot.startFrame; return railLength != null && frames > 0 ? Math.max(0.2, Math.ceil((railLength / (frames / fps)) * 10) / 10) : WORLD.dollySpeed; };
+// A rail is ridden on the shot clock (its rail range's, when set): the dolly is on the rail's head at the first of those
+// frames and on its end at the last, so its speed is the rail's length over the frames between, on average (the speed
+// curve shapes it along the way). The frames are the ones the camera rides (camera-direction.js resolves the same
+// schedule). Nothing caps it (camera-follow.js); null without a rail or while the rail is not ridden.
+const railSpeed = (shot, railLength, fps) => { const ride = resolveRailSchedule({ railFollow: shot.camera?.railFollow, cameraRail: shot.camera?.cameraRail, frameCount: shot.endFrame - shot.startFrame + 1 }), frames = ride.endFrame - ride.startFrame; return railLength != null && frames > 0 ? railLength / (frames / fps) : null; };
 
 function cameraBlockMode(shot) {
 	const mode = shot?.camera?.mode;
@@ -826,7 +827,7 @@ function CameraBlockEditor({
 			? { points: [{ t: 0, height: follow.height }, { t: 1, height: follow.height }] }
 			: null);
 	const patchCamera = (patch) => onChange?.(patch);
-	const patchFollow = (patch) => onChange?.({ followCam: { ...follow, ...patch } }); const speedLimit = mode === "rail" ? railSpeedLimit(shot, railLength, fps) : WORLD.dollySpeed;
+	const patchFollow = (patch) => onChange?.({ followCam: { ...follow, ...patch } }); const speed = mode === "rail" ? railSpeed(shot, railLength, fps) : null;
 	const numberValue = (event) => Number(event.currentTarget.value);
 	const metric = (value, places = 1) => Number(value).toFixed(places);
 	return (
@@ -900,11 +901,13 @@ function CameraBlockEditor({
 						<output className="tl-camera-metric">{metric(follow.distance, 2)}</output>
 						<small>m</small>
 					</label>
-					<label title={speedLimit < WORLD.dollySpeed ? ko(`Dolly speed is capped at ${speedLimit} m/s: the rail is ridden in the shot's time, so it never goes faster. Shorten the shot to make it faster.`, `돌리 속도는 ${speedLimit} m/s로 제한돼요. 레일을 샷 시간 안에 달리므로 더 빨라지지 않아요. 샷을 줄이면 빨라집니다.`, `推轨速度上限为 ${speedLimit} m/s：轨道在镜头时长内走完，因此不会更快。缩短镜头即可加快。`) : ko("Cap dolly travel speed", "돌리 이동 속도 제한")}>
-						<span>{ko("Speed", "속도")}</span>
-						<input type="number" min={0.2} max={speedLimit} step={0.1} value={Math.min(follow.maxDollySpeed, speedLimit)} onChange={(event) => patchFollow({ maxDollySpeed: Math.min(speedLimit, numberValue(event)) })} />{speedLimit < WORLD.dollySpeed && <em className="tl-camera-limit" data-testid="camera-speed-limit">/ {speedLimit}</em>}
-						<small>m/s</small>
-					</label>
+					{speed != null && (
+						<label title={ko(`The rail is ridden in the shot's time, or its rail range's: its length over that time, ${metric(speed)} m/s on average. Shorten the shot or the range, or lengthen the rail, to ride it faster.`, `레일은 샷 시간(레일 구간이 있으면 그 시간) 동안 달려요. 길이를 그 시간으로 나눈 평균 ${metric(speed)} m/s입니다. 더 빠르게 하려면 샷이나 구간을 줄이거나 레일을 늘리세요.`, `轨道在镜头时长（设置了轨道区间时为区间时长）内走完：长度除以该时长，平均 ${metric(speed)} m/s。缩短镜头或区间，或加长轨道，即可更快。`)}>
+							<span>{ko("Speed", "속도")}</span>
+							<output className="tl-camera-metric" data-testid="camera-rail-speed">{metric(speed)}</output>
+							<small>m/s</small>
+						</label>
+					)}
 					{!(mode === "rail" && crane) && (
 						<label title={ko("Read automatically from the camera position", "현재 카메라 위치에서 자동으로 읽습니다")}>
 							<span>{ko("Height", "높이")}</span>
@@ -1933,7 +1936,7 @@ export default function Timeline({
 										const stateLabel = mode === "keys" && keyCount === 0 ? "FREE" : "LOCKED";
 										const modeLabel = mode === "rail" ? "RAIL" : mode === "follow" ? "FOLLOW" : `KEYS ${keyCount}`;
 										const detailLabel = mode === "rail"
-											? `${follow.railStartMode === "head" ? "HEAD" : "NEAREST"} · ${Math.min(Number(follow.maxDollySpeed), railSpeedLimit(shot, railLengthByShot.get(shot.id), fps)).toFixed(1)} m/s · PITCH ${signedDegrees(railShownPitchDeg(shot.camera, follow.pitchOffsetDeg))}${shot.camera?.head?.follow === false ? " · FIXED" : ""}`
+											? `${follow.railStartMode === "head" ? "HEAD" : "NEAREST"} · ${(railSpeed(shot, railLengthByShot.get(shot.id), fps) ?? 0).toFixed(1)} m/s · PITCH ${signedDegrees(railShownPitchDeg(shot.camera, follow.pitchOffsetDeg))}${shot.camera?.head?.follow === false ? " · FIXED" : ""}`
 											: mode === "follow"
 												? `${Number(follow.distance).toFixed(1)} m · PITCH ${signedDegrees(follow.pitchOffsetDeg)}`
 												: null;

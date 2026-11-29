@@ -1070,8 +1070,6 @@
 .app[data-shell="glass"]:not([data-embed-mode]) .shell-left-body .project-menu-trigger:not(#_):not(#_) { font-size: var(--type-body, 11px); }
 /* The scene row heads the tree: a little air before the first item. */
 .app[data-shell="glass"]:not([data-embed-mode]) .v2-outliner .hierarchy-row-wrap:has(.hierarchy-scene-pill) { margin-bottom: 6px; }
-/* Speed's ceiling, shown right after the value ("4 / 1.3"). */
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-camera-editor .tl-camera-limit { color: var(--text-3); font: 400 10px var(--sans); font-style: normal; white-space: nowrap; }
 .app[data-shell="glass"]:not([data-embed-mode]) .v2-outliner .v2-outliner-search-wrap:not(#_):not(#_) { margin-bottom: 10px; }
 /* Motion (posing) dock: the pose-key bar shares the tab row, so the
    sequencer head below needs no tab offset; the head only reserves the
