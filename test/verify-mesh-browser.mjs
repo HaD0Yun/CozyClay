@@ -1,161 +1,201 @@
 #!/usr/bin/env node
-/**
- * GLB mesh props, end to end in a real browser.
- *
- * Node suites prove magic, the fit heuristic and the scene record. This
- * drives Chrome over CDP with the unit-cube fixture on a real file input:
- * the model must land in the hierarchy, sit at 1 m, draw as the file's
- * mesh (not the grey placeholder), survive clay, and come back after reload.
- *
- * Run: `npm run dev:ui -- --port 5191` then
- * `QA_URL=http://127.0.0.1:5191/app/ CDP_PORT=9322 npm run qa:browser -- node test/verify-mesh-browser.mjs`.
- */
+// End-to-end GLB mesh props in a real browser. The Node suites already cover
+// the magic bytes, the fit rule and the scene record; this one feeds the
+// unit-cube fixture to the real file input and checks that the model lands in
+// the hierarchy, stands 1 m tall, draws the file's mesh (not the grey
+// placeholder), survives clay and comes back after a reload. OBJ and FBX
+// follow through the same control.
+//
+// Run:
+//   npm run dev:ui -- --port 5191
+//   QA_URL=http://127.0.0.1:5191/app/ CDP_PORT=9322 npm run qa:browser -- node test/verify-mesh-browser.mjs
 import { fileURLToPath } from "node:url";
 
-const glbPath = fileURLToPath(new URL("./fixtures/unit-cube.glb", import.meta.url));
-const objPath = fileURLToPath(new URL("./fixtures/unit-cube.obj", import.meta.url));
-const fbxPath = fileURLToPath(new URL("./fixtures/unit-cube.fbx", import.meta.url));
+const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
+const GLB_PATH = fixture("unit-cube.glb");
+const OBJ_PATH = fixture("unit-cube.obj");
+const FBX_PATH = fixture("unit-cube.fbx");
 
-const port = Number(process.env.CDP_PORT || 9222);
-const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-const page = targets.find((target) => target.type === "page" && target.webSocketDebuggerUrl);
-if (!page) throw new Error("no page target on the QA browser");
-
-const ws = new WebSocket(page.webSocketDebuggerUrl);
+const cdpPort = Number(process.env.CDP_PORT || 9222);
+const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
+const target = targets.find((entry) => entry.type === "page" && entry.webSocketDebuggerUrl);
+if (!target) throw new Error(`No page target on the QA browser at port ${cdpPort}.`);
+const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => {
-	ws.onopen = resolve;
-	ws.onerror = reject;
+	ws.addEventListener("open", resolve, { once: true });
+	ws.addEventListener("error", reject, { once: true });
 });
+
 let nextId = 1;
-const pending = new Map();
+const waiting = new Map();
 const pageErrors = [];
-ws.onmessage = (event) => {
-	const message = JSON.parse(event.data);
+ws.addEventListener("message", (event) => {
+	const message = JSON.parse(typeof event.data === "string" ? event.data : event.data.toString());
 	if (message.method === "Runtime.exceptionThrown") {
-		pageErrors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
+		const details = message.params?.exceptionDetails;
+		pageErrors.push(details?.exception?.description || details?.text || "unknown page error");
 		return;
 	}
-	if (!message.id || !pending.has(message.id)) return;
-	const { resolve, reject } = pending.get(message.id);
-	pending.delete(message.id);
+	if (!message.id || !waiting.has(message.id)) return;
+	const { resolve, reject } = waiting.get(message.id);
+	waiting.delete(message.id);
 	if (message.error) reject(new Error(JSON.stringify(message.error)));
 	else resolve(message.result);
-};
-const send = (method, params = {}) =>
-	new Promise((resolve, reject) => {
-		const id = nextId++;
-		pending.set(id, { resolve, reject });
+});
+function send(method, params = {}) {
+	const id = nextId++;
+	return new Promise((resolve, reject) => {
+		waiting.set(id, { resolve, reject });
 		ws.send(JSON.stringify({ id, method, params }));
 	});
-const evaluate = async (expression) => {
+}
+
+async function evaluate(expression) {
 	const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-	if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || "evaluate failed");
-	return result.result.value;
-};
+	if (result.exceptionDetails) {
+		throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text || "evaluate failed");
+	}
+	return result.result?.value;
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const waitFor = async (expression, { timeoutMs = 8000, intervalMs = 120 } = {}) => {
+async function waitFor(expression, { timeoutMs = 8000, intervalMs = 120 } = {}) {
 	const deadline = Date.now() + timeoutMs;
 	while (Date.now() < deadline) {
-		if (await evaluate(expression).catch(() => false)) return true;
+		let value = false;
+		try { value = await evaluate(expression); } catch { value = false; }
+		if (value) return true;
 		await sleep(intervalMs);
 	}
 	return false;
-};
+}
 
 let failures = 0;
-const expect = (name, condition, detail = "") => {
+function expect(name, condition, detail = "") {
 	console.log(`${condition ? "PASS" : "FAIL"} ${name}${condition ? "" : ` — ${detail}`}`);
 	if (!condition) failures += 1;
-};
+}
 
+// Page-side probe: every drawn mesh in the stage scene, and the first of each
+// kind this suite looks for (GLB file mesh, OBJ default material, FBX file
+// mesh, clay material).
 const sceneProbe = `(() => {
-	let node = window.__cozyclay?.shotCam;
-	while (node && !node.isScene) node = node.parent;
-	if (!node) return { error: "no scene" };
+	let scene = window.__cozyclay?.shotCam;
+	while (scene && !scene.isScene) scene = scene.parent;
+	if (!scene) return { error: "no scene" };
 	const meshes = [];
-	node.traverse((object) => {
-		if (!object.isMesh || !object.material) return;
-		const material = Array.isArray(object.material) ? object.material[0] : object.material;
-		const color = material?.color;
-		const hex = material?.color?.getHexString?.() ?? "";
+	scene.traverse((node) => {
+		if (!node.isMesh || !node.material) return;
+		const material = Array.isArray(node.material) ? node.material[0] : node.material;
+		if (!material) return;
+		const color = material.color;
 		meshes.push({
-			name: object.name || "",
-			materialName: material?.name || "",
-			materialType: material?.type || "",
-			clayOwned: object.userData?.clayOwned === true,
-			roughness: material?.roughness ?? null,
-			r: color?.r ?? null,
-			g: color?.g ?? null,
-			b: color?.b ?? null,
-			castShadow: object.castShadow === true,
-			placeholderGrey: hex === "c2c6c8",
+			name: node.name,
+			materialName: material.name,
+			materialType: material.type,
+			clayOwned: material.userData?.clayOwned === true,
+			roughness: typeof material.roughness === "number" ? material.roughness : null,
+			r: color ? color.r : null,
+			g: color ? color.g : null,
+			b: color ? color.b : null,
+			castShadow: node.castShadow === true,
+			placeholderGrey: color ? color.getHexString() === "c2c6c8" : false,
 		});
 	});
-	const imported = meshes.find((mesh) => mesh.materialName === "Cube" || (mesh.r !== null && Math.abs(mesh.r - 0.8) < 0.08 && mesh.g < 0.4));
-	const objFile = meshes.find((mesh) => !mesh.clayOwned && !mesh.placeholderGrey && mesh.r !== null && mesh.r > 0.9 && mesh.g > 0.9);
-	const fbxFile = meshes.find((mesh) => !mesh.clayOwned && !mesh.placeholderGrey && mesh.castShadow && mesh.name === "Cube" && mesh.materialType === "MeshPhongMaterial");
-	const clay = meshes.find((mesh) => mesh.clayOwned);
-	return { count: meshes.length, imported: imported || null, objFile: objFile || null, fbxFile: fbxFile || null, clay: clay || null };
+	const imported = meshes.find((mesh) => mesh.materialName === "Cube"
+		|| (mesh.r !== null && Math.abs(mesh.r - 0.8) < 0.08 && mesh.g < 0.4)) ?? null;
+	const objFile = meshes.find((mesh) => !mesh.clayOwned && !mesh.placeholderGrey && mesh.r > 0.9 && mesh.g > 0.9) ?? null;
+	const fbxFile = meshes.find((mesh) => !mesh.clayOwned && !mesh.placeholderGrey && mesh.castShadow
+		&& mesh.name === "Cube" && mesh.materialType === "MeshPhongMaterial") ?? null;
+	const clay = meshes.find((mesh) => mesh.clayOwned) ?? null;
+	return { count: meshes.length, imported, objFile, fbxFile, clay };
 })()`;
+
+const unitCubeRows = (min) => `[...document.querySelectorAll('.hierarchy-row')].filter((row) => /unit-cube/.test(row.textContent)).length >= ${min}`;
+// A reload lands with the Props group folded, and clicking its row only
+// selects it; unfold it through its toggle before counting rows.
+const unfoldThenCount = (min) => `(() => {
+	const wrap = document.querySelector('.hierarchy-row-wrap[data-node-id="props"]');
+	if (wrap?.getAttribute('aria-expanded') === 'false') wrap.querySelector('.hierarchy-toggle')?.click();
+	return ${unitCubeRows(min)};
+})()`;
+const rowTexts = "[...document.querySelectorAll('.hierarchy-row')].map((row) => row.textContent).filter((text) => /unit-cube/.test(text))";
+const clickPropsRow = "[...document.querySelectorAll('.hierarchy-row')].find((row) => /Props|소품/.test(row.textContent))?.click()";
+const fileInputSelector = (extension) => `input[type=file][accept*="${extension}"]`;
+const inspectorReading = `(() => {
+	const height = document.querySelector('.inspector-scroll input[data-field="mesh-height"]');
+	const clay = document.querySelector('.inspector-scroll input[data-field="mesh-clay"]');
+	return { height: height ? Number(height.value) : null, clay: clay ? clay.checked : null };
+})()`;
+const clickClay = "document.querySelector('.inspector-scroll input[data-field=\"mesh-clay\"]')?.click()";
+
+async function waitReady() {
+	for (let attempt = 0; attempt < 60; attempt += 1) {
+		const ready = await evaluate("Boolean(window.__sceneHistory) && document.querySelectorAll('.hierarchy-row').length > 0").catch(() => false);
+		if (ready) return true;
+		await sleep(200);
+	}
+	return false;
+}
+
+async function reload() {
+	await sleep(600);
+	await send("Page.reload");
+	for (let attempt = 0; attempt < 150; attempt += 1) {
+		const painted = await evaluate("Boolean(document.querySelector('canvas'))").catch(() => false);
+		if (painted) break;
+		await sleep(200);
+	}
+	await waitReady();
+}
+
+async function pickFile(extension, path) {
+	const { root } = await send("DOM.getDocument");
+	const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: fileInputSelector(extension) });
+	if (nodeId) await send("DOM.setFileInputFiles", { nodeId, files: [path] });
+	return nodeId;
+}
+
+function nearMetres(reading, target) {
+	return typeof reading?.height === "number" && Math.abs(reading.height - target) <= 0.02;
+}
 
 await send("Page.enable");
 await send("Runtime.enable");
 await send("DOM.enable");
-for (let i = 0; i < 60 && !(await evaluate("!!window.__sceneHistory && document.querySelectorAll('.hierarchy-row').length > 0").catch(() => false)); i++) {
-	await sleep(200);
-}
+await waitReady();
 
 try {
-	await evaluate("[...document.querySelectorAll('.hierarchy-row')].find((row) => /Props|소품/.test(row.textContent))?.click()");
+	await evaluate(clickPropsRow);
 	await sleep(300);
-	const hasButton = await waitFor("!!document.querySelector('input[type=file][accept*=\".glb\"]')");
-	expect("the set offers a GLB import", hasButton);
+	expect("the set offers a GLB import", await waitFor(`Boolean(document.querySelector('${fileInputSelector(".glb")}'))`));
 
-	const { root } = await send("DOM.getDocument");
-	const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: 'input[type=file][accept*=".glb"]' });
-	await send("DOM.setFileInputFiles", { nodeId, files: [glbPath] });
+	await pickFile(".glb", GLB_PATH);
+	expect("a picked GLB becomes an object in the set", await waitFor(unitCubeRows(1), { timeoutMs: 10_000 }));
 
-	const arrived = await waitFor(
-		"[...document.querySelectorAll('.hierarchy-row')].some((row) => /unit-cube/.test(row.textContent))",
-		{ timeoutMs: 10000 },
-	);
-	expect("a picked GLB becomes an object in the set", arrived);
+	const fresh = await evaluate(inspectorReading);
+	expect("a fresh model stands 1 m tall", nearMetres(fresh, 1), JSON.stringify(fresh));
+	expect("clay is off until asked for", fresh?.clay === false, JSON.stringify(fresh));
 
-	const inspector = await evaluate(`(() => {
-		const height = document.querySelector('.inspector-scroll input[data-field="mesh-height"]');
-		const clay = document.querySelector('.inspector-scroll input[data-field="mesh-clay"]');
-		return { height: height ? Number(height.value) : null, clay: clay ? clay.checked : null };
-	})()`);
-	expect("a fresh model stands 1 m tall (unit cube, in-range)", inspector.height !== null && Math.abs(inspector.height - 1) < 0.02, JSON.stringify(inspector));
-	expect("clay is off until asked for", inspector.clay === false, JSON.stringify(inspector));
+	const drawn = await waitFor(`Boolean((${sceneProbe}).imported)`, { timeoutMs: 12_000 });
+	const probe = await evaluate(sceneProbe);
+	expect("the file mesh is on stage, not the grey placeholder", drawn && Boolean(probe?.imported), JSON.stringify(probe));
+	expect("the imported mesh casts a shadow", probe?.imported?.castShadow === true, JSON.stringify(probe?.imported));
 
-	const drawn = await waitFor(`(() => { const probe = ${sceneProbe}; return !!(probe && probe.imported); })()`, { timeoutMs: 12000 });
-	const graph = await evaluate(sceneProbe);
-	expect("the file mesh is on stage, not the grey placeholder", drawn && graph.imported, JSON.stringify(graph));
-	expect("the imported mesh casts a shadow", graph.imported?.castShadow === true, JSON.stringify(graph.imported));
-
-	await evaluate(`(() => {
-		const input = document.querySelector('.inspector-scroll input[data-field="mesh-clay"]');
-		if (!input) return;
-		input.click();
-	})()`);
-	const clayOn = await waitFor(`(() => { const probe = ${sceneProbe}; return !!(probe && probe.clay); })()`, { timeoutMs: 4000 });
-	const afterClay = await evaluate(sceneProbe);
-	expect("turning clay on replaces the file material", clayOn && Boolean(afterClay.clay), JSON.stringify(afterClay));
+	await evaluate(clickClay);
+	expect("turning clay on replaces the file material", await waitFor(`Boolean((${sceneProbe}).clay)`, { timeoutMs: 4000 }));
 
 	await evaluate(`(() => {
 		const input = document.querySelector('.inspector-scroll input[data-field="mesh-height"]');
-		const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+		if (!input) return;
+		const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
 		setter.call(input, "0.5");
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 		input.dispatchEvent(new Event("change", { bubbles: true }));
 	})()`);
 	await sleep(300);
-	const resized = await evaluate(`(() => {
-		const height = document.querySelector('.inspector-scroll input[data-field="mesh-height"]');
-		return height ? Number(height.value) : null;
-	})()`);
-	expect("the inspector can set height to 0.5 m", resized !== null && Math.abs(resized - 0.5) < 0.02, JSON.stringify(resized));
+	const resized = await evaluate(inspectorReading);
+	expect("the inspector can set height to 0.5 m", nearMetres(resized, 0.5), JSON.stringify(resized));
 
 	// Imported models live in the Content browser's Props folder (#527).
 	await evaluate("document.querySelector('[data-testid=content-tab-content]')?.click(); document.querySelector('[data-testid=content-folder-props]')?.click()");
@@ -165,137 +205,70 @@ try {
 	);
 	expect("the Content Props folder lists the imported model", onShelf);
 
-	await sleep(600);
-	await send("Page.reload");
-	for (let i = 0; i < 150; i++) {
-		await sleep(200);
-		if (await evaluate("!!document.querySelector('canvas')").catch(() => false)) break;
-	}
-	for (let i = 0; i < 60 && !(await evaluate("!!window.__sceneHistory && document.querySelectorAll('.hierarchy-row').length > 0").catch(() => false)); i++) {
-		await sleep(200);
-	}
-	await evaluate("[...document.querySelectorAll('.hierarchy-row')].find((row) => /Props|소품/.test(row.textContent))?.click()");
-	const survived = await waitFor(
-		`(() => {
-			const named = [...document.querySelectorAll('.hierarchy-row')].some((row) => /unit-cube/.test(row.textContent));
-			if (named) return true;
-			const probe = ${sceneProbe};
-			return !!(probe && (probe.imported || probe.clay));
-		})()`,
-		{ timeoutMs: 15000 },
+	await reload();
+	await evaluate(clickPropsRow);
+	expect(
+		"the mesh object comes back after a reload",
+		await waitFor(`${unitCubeRows(1)} || (() => { const probe = ${sceneProbe}; return Boolean(probe.imported || probe.clay); })()`, { timeoutMs: 15_000 }),
 	);
-	expect("the mesh object comes back after a reload", survived);
 
-	const { nodeId: objInput } = await send("DOM.querySelector", { nodeId: (await send("DOM.getDocument")).root.nodeId, selector: 'input[type=file][accept*=".obj"]' });
+	const objInput = await pickFile(".obj", OBJ_PATH);
 	expect("the set offers an OBJ import on the same control", Boolean(objInput));
-	await send("DOM.setFileInputFiles", { nodeId: objInput, files: [objPath] });
-	const objArrived = await waitFor(
-		"[...document.querySelectorAll('.hierarchy-row')].filter((row) => /unit-cube/.test(row.textContent)).length >= 2",
-		{ timeoutMs: 10000 },
+	expect("a picked OBJ becomes a second object in the set", await waitFor(unitCubeRows(2), { timeoutMs: 10_000 }));
+
+	const freshObj = await evaluate(inspectorReading);
+	expect("a fresh OBJ stands 1 m tall", nearMetres(freshObj, 1), JSON.stringify(freshObj));
+	expect("a fresh OBJ has clay off", freshObj?.clay === false, JSON.stringify(freshObj));
+
+	const objDrawn = await waitFor(`Boolean((${sceneProbe}).objFile)`, { timeoutMs: 12_000 });
+	const objProbe = await evaluate(sceneProbe);
+	expect("the OBJ file mesh is on stage, not the grey placeholder", objDrawn && Boolean(objProbe?.objFile), JSON.stringify(objProbe));
+
+	await evaluate(clickClay);
+	expect("turning clay on an OBJ replaces the default material", await waitFor(`Boolean((${sceneProbe}).clay)`, { timeoutMs: 4000 }));
+
+	await reload();
+	const objBack = await waitFor(unfoldThenCount(2), { timeoutMs: 15_000 });
+	expect(
+		"the OBJ object comes back after a reload next to the GLB",
+		objBack,
+		JSON.stringify({ rows: await evaluate(rowTexts).catch(() => null), probe: await evaluate(sceneProbe).catch(() => null) }),
 	);
-	expect("a picked OBJ becomes a second object in the set", objArrived);
-	const objInspector = await evaluate(`(() => {
-		const height = document.querySelector('.inspector-scroll input[data-field="mesh-height"]');
-		const clay = document.querySelector('.inspector-scroll input[data-field="mesh-clay"]');
-		return { height: height ? Number(height.value) : null, clay: clay ? clay.checked : null };
-	})()`);
-	expect("a fresh OBJ stands 1 m tall", objInspector.height !== null && Math.abs(objInspector.height - 1) < 0.02, JSON.stringify(objInspector));
-	expect("a fresh OBJ has clay off", objInspector.clay === false, JSON.stringify(objInspector));
-	const objDrawn = await waitFor(`(() => { const probe = ${sceneProbe}; return !!(probe && probe.objFile); })()`, { timeoutMs: 12000 });
-	const objGraph = await evaluate(sceneProbe);
-	expect("the OBJ file mesh is on stage, not the grey placeholder", objDrawn && objGraph.objFile, JSON.stringify(objGraph));
 
-	await evaluate(`(() => {
-		const input = document.querySelector('.inspector-scroll input[data-field="mesh-clay"]');
-		if (!input) return;
-		input.click();
-	})()`);
-	const objClayOn = await waitFor(`(() => { const probe = ${sceneProbe}; return !!(probe && probe.clay); })()`, { timeoutMs: 4000 });
-	expect("turning clay on an OBJ replaces the default material", objClayOn);
-
-	await sleep(600);
-	await send("Page.reload");
-	for (let i = 0; i < 150; i++) {
-		await sleep(200);
-		if (await evaluate("!!document.querySelector('canvas')").catch(() => false)) break;
-	}
-	for (let i = 0; i < 60 && !(await evaluate("!!window.__sceneHistory && document.querySelectorAll('.hierarchy-row').length > 0").catch(() => false)); i++) {
-		await sleep(200);
-	}
-	// A reload lands with Props folded. Clicking the row selects the group
-	// without opening it, so the two unit-cube names stay out of the DOM.
-	const objSurvived = await waitFor(
-		`(() => {
-			const props = document.querySelector('.hierarchy-row-wrap[data-node-id="props"]');
-			if (props?.getAttribute("aria-expanded") === "false") props.querySelector(".hierarchy-toggle")?.click();
-			return [...document.querySelectorAll(".hierarchy-row")].filter((row) => /unit-cube/.test(row.textContent)).length >= 2;
-		})()`,
-		{ timeoutMs: 15000 },
-	);
-	expect("the OBJ object comes back after a reload next to the GLB", objSurvived, await evaluate(`(() => {
-		const named = [...document.querySelectorAll(".hierarchy-row")].filter((row) => /unit-cube/.test(row.textContent)).map((row) => row.textContent.trim());
-		const probe = ${sceneProbe};
-		return JSON.stringify({ named, probe });
-	})()`));
-
-	const { nodeId: fbxInput } = await send("DOM.querySelector", { nodeId: (await send("DOM.getDocument")).root.nodeId, selector: 'input[type=file][accept*=".fbx"]' });
+	const fbxInput = await pickFile(".fbx", FBX_PATH);
 	expect("the set offers an FBX import on the same control", Boolean(fbxInput));
-	await send("DOM.setFileInputFiles", { nodeId: fbxInput, files: [fbxPath] });
-	const fbxArrived = await waitFor(
-		`(() => {
-			const props = document.querySelector('.hierarchy-row-wrap[data-node-id="props"]');
-			if (props?.getAttribute("aria-expanded") === "false") props.querySelector(".hierarchy-toggle")?.click();
-			return [...document.querySelectorAll(".hierarchy-row")].filter((row) => /unit-cube/.test(row.textContent)).length >= 3;
-		})()`,
-		{ timeoutMs: 10000 },
-	);
-	expect("a picked FBX becomes a third object in the set", fbxArrived);
-	const fbxInspector = await evaluate(`(() => {
-		const height = document.querySelector('.inspector-scroll input[data-field="mesh-height"]');
-		const clay = document.querySelector('.inspector-scroll input[data-field="mesh-clay"]');
-		return { height: height ? Number(height.value) : null, clay: clay ? clay.checked : null };
-	})()`);
-	expect("a fresh FBX stands 1 m tall", fbxInspector.height !== null && Math.abs(fbxInspector.height - 1) < 0.02, JSON.stringify(fbxInspector));
-	expect("a fresh FBX has clay off", fbxInspector.clay === false, JSON.stringify(fbxInspector));
-	const fbxDrawn = await waitFor(`(() => { const probe = ${sceneProbe}; return !!(probe && probe.fbxFile); })()`, { timeoutMs: 12000 });
-	const fbxGraph = await evaluate(sceneProbe);
-	expect("the FBX file mesh is on stage, not the grey placeholder", fbxDrawn && Boolean(fbxGraph.fbxFile) && fbxGraph.fbxFile.castShadow === true, JSON.stringify(fbxGraph.fbxFile));
+	expect("a picked FBX becomes a third object in the set", await waitFor(unfoldThenCount(3), { timeoutMs: 10_000 }));
 
-	await evaluate(`(() => {
-		const input = document.querySelector('.inspector-scroll input[data-field="mesh-clay"]');
-		if (!input) return;
-		input.click();
-	})()`);
-	const fbxClayOn = await waitFor(`(() => { const probe = ${sceneProbe}; return !!(probe && probe.clay) && !probe.fbxFile; })()`, { timeoutMs: 4000 });
-	expect("turning clay on an FBX replaces the file material", fbxClayOn);
+	const freshFbx = await evaluate(inspectorReading);
+	expect("a fresh FBX stands 1 m tall", nearMetres(freshFbx, 1), JSON.stringify(freshFbx));
+	expect("a fresh FBX has clay off", freshFbx?.clay === false, JSON.stringify(freshFbx));
 
-	await sleep(600);
-	await send("Page.reload");
-	for (let i = 0; i < 150; i++) {
-		await sleep(200);
-		if (await evaluate("!!document.querySelector('canvas')").catch(() => false)) break;
-	}
-	for (let i = 0; i < 60 && !(await evaluate("!!window.__sceneHistory && document.querySelectorAll('.hierarchy-row').length > 0").catch(() => false)); i++) {
-		await sleep(200);
-	}
-	const fbxSurvived = await waitFor(
-		`(() => {
-			const props = document.querySelector('.hierarchy-row-wrap[data-node-id="props"]');
-			if (props?.getAttribute("aria-expanded") === "false") props.querySelector(".hierarchy-toggle")?.click();
-			return [...document.querySelectorAll(".hierarchy-row")].filter((row) => /unit-cube/.test(row.textContent)).length >= 3;
-		})()`,
-		{ timeoutMs: 15000 },
+	const fbxDrawn = await waitFor(`Boolean((${sceneProbe}).fbxFile)`, { timeoutMs: 12_000 });
+	const fbxProbe = await evaluate(sceneProbe);
+	expect(
+		"the FBX file mesh is on stage, not the grey placeholder",
+		fbxDrawn && Boolean(fbxProbe?.fbxFile) && fbxProbe.fbxFile.castShadow === true,
+		JSON.stringify(fbxProbe?.fbxFile ?? null),
 	);
-	expect("the FBX object comes back after a reload next to the GLB and OBJ", fbxSurvived, await evaluate(`(() => {
-		const named = [...document.querySelectorAll(".hierarchy-row")].filter((row) => /unit-cube/.test(row.textContent)).map((row) => row.textContent.trim());
-		const probe = ${sceneProbe};
-		return JSON.stringify({ named, probe });
-	})()`));
+
+	await evaluate(clickClay);
+	expect(
+		"turning clay on an FBX replaces the file material",
+		await waitFor(`(() => { const probe = ${sceneProbe}; return Boolean(probe.clay) && !probe.fbxFile; })()`, { timeoutMs: 4000 }),
+	);
+
+	await reload();
+	const fbxBack = await waitFor(unfoldThenCount(3), { timeoutMs: 15_000 });
+	expect(
+		"the FBX object comes back after a reload next to the GLB and OBJ",
+		fbxBack,
+		JSON.stringify({ rows: await evaluate(rowTexts).catch(() => null), probe: await evaluate(sceneProbe).catch(() => null) }),
+	);
 
 	expect("no uncaught page errors", pageErrors.length === 0, pageErrors.join(" | "));
 } finally {
 	ws.close();
 }
 
-if (failures) process.exit(1);
+if (failures > 0) process.exit(1);
 console.log("all mesh browser checks PASS");
