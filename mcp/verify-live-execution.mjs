@@ -5,6 +5,21 @@ import { once } from "node:events";
 import { mock } from "node:test";
 import { WebSocket } from "ws";
 import { LiveHub, LiveMutationUncertainError, startLiveHub } from "./live-hub.mjs";
+import { createToolHandlers } from "./tool-handlers.mjs";
+import { MCP_TOOL_CATEGORIES } from "../src/analytics.js";
+import { mcpToolCategory, mcpToolName } from "../src/execution-telemetry.js";
+
+// Every tool the server observes (the live ones, read from the real registry)
+// sends its own tool_name and a real category. A new tool without a mapping fails here.
+// studio_run runs any editor command, read or write, so no closed category fits it.
+const UNCATEGORIZED = ["studio_run"];
+const observed = createToolHandlers({}).filter((tool) => tool.live).map((tool) => tool.name);
+assert.ok(observed.length > 0 && UNCATEGORIZED.every((name) => observed.includes(name)));
+for (const name of observed) {
+	assert.equal(mcpToolName(name), name, `${name} has a tool_name`);
+	assert.ok(MCP_TOOL_CATEGORIES.includes(mcpToolCategory(name)), name);
+	assert.equal(mcpToolCategory(name) === "other", UNCATEGORIZED.includes(name), `${name} maps to a category`);
+}
 
 const bounded = (promise) => {
 	let timer;
@@ -152,12 +167,54 @@ try {
 		assert.equal(telemetry.length, offset);
 	}
 	let clockReads = 0;
+	offset = telemetry.length;
 	assert.equal(await hub.observeExecution("set_camera", handle, () => sentinel, { now() { if (clockReads++) throw new Error("terminal clock offline"); return 0; } }), sentinel);
+	assert.equal(telemetry.length, offset, "a call without a terminal reports no lone request");
 	for (const sink of [() => { throw new Error("sink offline"); }, () => Promise.reject(new Error("sink offline"))]) {
 		hub.sendEvent = sink;
 		assert.equal(await hub.observeExecution("set_camera", handle, () => sentinel), sentinel);
 	}
 	hub.sendEvent = capture;
+
+	// Pairing: a call reports its request and terminal together, to the one
+	// socket it started on, or not at all. Each socket's own frames are read.
+	const framesOf = (ws) => { const seen = []; ws.on("message", (raw) => { const frame = JSON.parse(raw.toString()); if (frame.name === "telemetry") seen.push(frame.payload); }); return seen; };
+	const secondTab = new WebSocket(`ws://127.0.0.1:${hub.server.address().port}/live`);
+	const secondReady = Promise.withResolvers();
+	secondTab.on("message", (raw) => { const frame = JSON.parse(raw.toString()); if (frame.type === "workspace") secondReady.resolve(frame.handle); });
+	await bounded(once(secondTab, "open"));
+	secondTab.send(JSON.stringify({ type: "hello", role: "editor", version: 1, workspaceId: "private-second-tab" }));
+	const secondHandle = await bounded(secondReady.promise);
+	const secondFrames = framesOf(secondTab);
+	let firstFrames = framesOf(socket);
+	// While the call runs, its tab's socket is replaced by a reconnect under
+	// the same workspace id. Neither socket gets half of that lifecycle.
+	const gate = Promise.withResolvers(), started = Promise.withResolvers();
+	offset = telemetry.length;
+	const replaced = hub.observeExecution("describe_scene", handle, async () => { started.resolve(); await gate.promise; return { content: [] }; });
+	await started.promise;
+	await disconnect(handle);
+	const oldFrames = firstFrames;
+	handle = await connect();
+	firstFrames = framesOf(socket);
+	gate.resolve();
+	await replaced;
+	assert.deepEqual(telemetry.slice(offset), [], "a call whose socket was replaced reports neither event");
+	assert.deepEqual([oldFrames, firstFrames, secondFrames].map((seen) => seen.length), [0, 0, 0]);
+	// One call on each of two connected tabs: each tab gets both frames of its
+	// own call, in order, and no frame of the other tab's call or of the
+	// replaced call above.
+	await hub.observeExecution("describe_scene", handle, async () => ({ content: [] }));
+	await hub.observeExecution("describe_scene", secondHandle, async () => ({ content: [] }));
+	await bounded(new Promise((resolve) => { const poll = () => (firstFrames.length >= 2 && secondFrames.length >= 2 ? resolve() : setImmediate(poll)); poll(); }));
+	for (const seen of [firstFrames, secondFrames]) {
+		assert.deepEqual(seen.map(({ event }) => event), ["mcp:tool_requested", "mcp:tool_executed"]);
+		assert.equal(seen[0].props.request_id, seen[1].props.request_id);
+	}
+	assert.notEqual(firstFrames[0].props.request_id, secondFrames[0].props.request_id, "each tab hears only its own call");
+	const tabClosed = bounded(Promise.all([once(secondTab, "close"), once(hub.editors.get(secondHandle), "close")]));
+	secondTab.close();
+	await tabClosed;
 
 	const ids = telemetry.filter(({ event }) => event === "mcp:tool_requested").map(({ props }) => props.request_id);
 	assert.equal(new Set(ids).size, ids.length);
@@ -169,8 +226,9 @@ try {
 	handle = await connect();
 	await hub.command("describe", {}, handle);
 	assert.equal(telemetry.length, offset, "reconnect and non-MCP hub commands do not replay telemetry");
-	console.log("MCP execution receipts PASS: real hub acknowledgements, aliases, no-op, rollback, partial failure, retry, verification/timeout uncertainty, cancellation, duplicate receipt, clock/random/sink failures, disconnection and no replay");
+	console.log("MCP execution receipts PASS: real hub acknowledgements, aliases, no-op, rollback, partial failure, retry, verification/timeout uncertainty, cancellation, duplicate receipt, clock/random/sink failures, request/terminal pairing on one socket (replaced socket, two tabs), the live tool list's names and categories, disconnection and no replay");
 } finally {
-	if (hub.editors.has(handle)) await disconnect(handle);
+	// A failed assertion can leave a socket open; never hang on it.
+	for (const client of hub.server.clients) client.terminate();
 	await new Promise((resolve) => hub.server.close(resolve));
 }
