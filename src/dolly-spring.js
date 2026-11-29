@@ -35,3 +35,21 @@ export function substeppedSpringStep(pos, vel, target, omega, dt) {
 export function pullReach(scheduleSpeed, omega, seconds) {
 	return Math.max(0, scheduleSpeed) / (omega + Math.PI / seconds);
 }
+
+/**
+ * One authored frame of a rail dolly against where it is asked to be (its
+ * schedule and its distance correction). A dolly that is there follows it
+ * exactly and never goes back. One that stands past it (`ahead` metres a frame
+ * ago: a rail that opens nearest its subject waits there for its schedule, or
+ * what was asked fell back) does not stand until it is reached and then leave
+ * at the asked speed in one frame: while what is asked comes on, the dolly
+ * rolls at that speed times exp(-omega * the seconds until it arrives), so
+ * its speed rises to the asked one as that closes in; it stands while what is
+ * asked stands or falls back, and stops at the rail's `end`. Returns the
+ * dolly's place and how far past what is asked it now is.
+ */
+export function joinedStep(s, ahead, asked, end, omega, dt) {
+	const step = asked - (s - ahead);
+	const next = !(ahead > 0) ? Math.max(s, asked) : step > 0 ? Math.min(end, Math.max(asked, s + step * Math.exp((-omega * dt * ahead) / step))) : s;
+	return [next, next - asked];
+}

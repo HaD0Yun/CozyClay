@@ -222,6 +222,22 @@ ok("free follow emits one sample per subject frame", free.length === walk.length
 }
 
 {
+	// A rail that opens nearest its subject waits there for its schedule and
+	// joins it without a jump (dolly-spring.js): a dolly that stands until the
+	// schedule reaches it leaves at the schedule's speed in one frame, and the
+	// aim steps with it (4.1 m/s between two frames on this rail).
+	const frames = 120, pace = 6;
+	const subject = Array.from({ length: frames }, (_, f) => ({ x: 6 + (0.5 * pace * f) / FPS, z: 0 }));
+	const rail = buildRail([{ x: 0, z: -4 }, { x: (pace * (frames - 1)) / FPS, z: -4 }]);
+	const track = buildRailFollowTrack(subject, FPS, rail, { distance: 4, railStartMode: "nearest" });
+	const speeds = track.slice(1).map((sample, i) => (sample.s - track[i].s) * FPS);
+	const jump = Math.max(...speeds.slice(1).map((speed, i) => Math.abs(speed - speeds[i])));
+	ok("a rail that opens nearest its subject opens there and waits", track[0].s > 5 && speeds[0] < 0.01 * pace, `s ${track[0].s.toFixed(2)}, first frame ${speeds[0].toFixed(3)} m/s`);
+	ok("a waiting dolly joins its schedule without a jump", jump < 0.25 * pace, `${jump.toFixed(2)} m/s between two frames on a ${pace} m/s schedule`);
+	ok("a waiting dolly never goes back and lands on its end", Math.min(...speeds) >= -EPS && Math.abs(track.at(-1).s - rail.length) < EPS, `${track.at(-1).s.toFixed(4)} / ${rail.length.toFixed(4)}`);
+}
+
+{
 	// Jumping the subject between opposite rail ends produces the harshest
 	// distance-pull changes: the dolly still never runs back, opens on its
 	// head and lands on its end, and a stored cap is not read.
