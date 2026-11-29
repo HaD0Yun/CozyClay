@@ -1,4 +1,4 @@
-/* The camera tutorial (camera-tutorial.jsx): a strip of step chips and one hint card over the stage, a gesture cue for
+/* The tour's camera parts (studio-tour.jsx, steps from camera-tutorial-steps.jsx): a strip of step chips and one hint card over the stage, a gesture cue for
    the four navigation steps, numbered beacons pinned to the controls of the last three, and a spotlight on those
    controls. It came back from the 2.x Studio for the hosted Studio's first visit (guest-start.js). */
 

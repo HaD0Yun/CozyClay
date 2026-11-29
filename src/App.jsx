@@ -4380,7 +4380,7 @@ export default function App() {
 		changeActiveCamera, cameraRail, previewCameraShot, toggleCameraRailDraw, deleteCameraRail,
 		selectTimelineShot, clearMotion,
 		spawnCharacter, stopShotRecording, retryExport, poseRefusal: poseEntry.blocked ? poseEntry.plan.reason : null,
-		beginWorkspaceResize, frameAll, setAxisView,
+		beginWorkspaceResize, frameAll, setAxisView, setLookThroughShot, aimEditor: (position, target) => { setLookThroughShot(false); setCamGlide({ position, target }); }, editorCamRef, mainPaneRef,
 		preferencesOpen, setPreferencesOpen,
 		flySpeed, setFlySpeed, liveHubStatus: liveWorkspaceHandle ? "connected" : "disconnected",
 		agentOpen: !agentCollapsed,

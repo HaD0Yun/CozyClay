@@ -1,6 +1,6 @@
 // The camera tutorial's gesture cue: the mouse and the keys a navigation step wants, drawn the way the hand moves.
 import { ko } from "./locale.js";
-import { WALK_KEYS } from "./camera-tutorial-steps.jsx";
+import { ORBIT_KEY, WALK_KEYS } from "./camera-tutorial-steps.jsx";
 
 // Steps 1–4 have no control to point at: the gesture IS the interface. The cue
 // draws the mouse and the keys the step wants, animated the way the hand is
@@ -10,7 +10,7 @@ const GESTURE_CAPTIONS = {
 	fly: () => ko("Right-drag to look", "오른쪽 끌어 둘러보기"),
 	walk: () => ko("Hold right, press keys", "오른쪽 누른 채 키 입력"),
 	dolly: () => ko("Scroll to push in", "스크롤로 밀고 당기기"),
-	orbit: () => ko("Alt + left-drag to circle", "Alt+왼쪽 끌어 돌기"),
+	orbit: () => ko(`${ORBIT_KEY} + left-drag to circle`, `${ORBIT_KEY}+왼쪽 끌어 돌기`),
 };
 
 function MouseGlyph() {
@@ -44,7 +44,7 @@ export function GestureCue({ kind, walked, leaving = false, onLeft }) {
 			}}
 		>
 			<div className="tutorial-cue-stage">
-				{kind === "orbit" && <span className="tutorial-cue-key">Alt</span>}
+				{kind === "orbit" && <span className="tutorial-cue-key">{ORBIT_KEY}</span>}
 				<span className="tutorial-cue-arm">
 					<MouseGlyph />
 					{kind === "fly" && (

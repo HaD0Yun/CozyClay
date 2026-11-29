@@ -1,0 +1,53 @@
+/* The rail step's demonstration over the top view (tour-rail-ghost.jsx): a dotted track, ink in the rail's own colour
+   (planview.jsx RAIL_COLOR) that follows the pointer along it, and a pointer that presses, drags and lets go, on a
+   2.8 s loop. The labels are the tour card's small pills. */
+.tour-rail-ghost { position: fixed; z-index: 78; pointer-events: none; transition: opacity 160ms; }
+.tour-rail-ghost[data-drawing="1"] { opacity: 0; }
+.tour-rail-ghost svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tour-rail-ghost-track { fill: none; stroke: #ffffffd9; stroke-width: 2; stroke-dasharray: 0.018 0.022; stroke-linecap: round; filter: drop-shadow(0 1px 1px #0006); }
+.tour-rail-ghost-ink { fill: none; stroke: #7137c8; stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: tour-rail-ink 2.8s cubic-bezier(.45, 0, .3, 1) infinite; filter: drop-shadow(0 0 3px #fff9); }
+.tour-rail-ghost-end {
+	position: absolute;
+	transform: translate(-50%, 12px);
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--panel, #fff);
+	color: var(--text-1, #111);
+	border: 1px solid var(--line2, #0001);
+	box-shadow: 0 2px 8px #0003;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	white-space: nowrap;
+}
+.tour-rail-ghost-hand {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 16px;
+	height: 16px;
+	border-radius: 999px;
+	background: #fff;
+	border: 2px solid #7137c8;
+	box-shadow: 0 0 0 5px #7137c833, 0 2px 6px #0005;
+	offset-rotate: 0deg;
+	offset-anchor: center;
+	animation: tour-rail-hand 2.8s cubic-bezier(.45, 0, .3, 1) infinite;
+}
+@keyframes tour-rail-ink {
+	0%, 14% { stroke-dashoffset: 1; opacity: 1; }
+	76% { stroke-dashoffset: 0; opacity: 1; }
+	92%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes tour-rail-hand {
+	0% { offset-distance: 0%; transform: scale(1.3); opacity: 0; }
+	7% { offset-distance: 0%; transform: scale(1.3); opacity: 1; }
+	14% { offset-distance: 0%; transform: scale(0.85); }
+	76% { offset-distance: 100%; transform: scale(0.85); opacity: 1; }
+	84% { offset-distance: 100%; transform: scale(1.3); opacity: 1; }
+	96%, 100% { offset-distance: 100%; transform: scale(1.3); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.tour-rail-ghost-ink { animation: none; stroke-dashoffset: 0; }
+	.tour-rail-ghost-hand { animation: none; offset-distance: 50%; }
+}

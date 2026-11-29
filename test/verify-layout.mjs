@@ -203,8 +203,13 @@ expect(
 	planview.includes('const OBJECT_COLOR = "#f3f0ea"') &&
 	planview.includes("const capY = (object.y ?? 0) + height + 0.02") &&
 	planview.includes("muted={!selected}") &&
-	planview.includes("<CastRing color={color} />"),
+	planview.includes("<CastRing color={color} planCamRef={planCamRef} hostRef={hostRef} mark={listIndex === 0} />"),
 );
+{
+	// the cast is a dot of a fixed screen size over everything, so a person is found over a big set's floor at any zoom
+	const castRing = readFileSync(new URL("../src/plan-cast-ring.jsx", import.meta.url), "utf8");
+	expect("Top-View draws each cast member as a fixed-size dot over the board", castRing.includes("(cam.top - cam.bottom) / cam.zoom / host.clientHeight") && castRing.includes("depthTest={false}"));
+}
 expect(
 	"Top-View shows path endpoints and direction while composing a rail",
 	planview.includes("function SubjectMovementGuide") &&
@@ -305,6 +310,10 @@ expect(
 	app.includes('motion={timelineTake(motion, characters[activeCharIndex]?.id, runStudioAction)}') &&
 	timeline.includes("<TakeSegmentClips") && timeline.includes("<TakeSegmentTools") && takeSegments.includes('className={"tl-motion-clip"') &&
 	takeSegments.includes('grip("speed"') && takeSegments.includes('grip("start"') && takeSegments.includes('grip("end"') && takeSegments.includes("motion.remove(segment.id)"),
+);
+expect(
+	"a grip drag is followed on the window, so a remounted grip cannot leave it live (hovering a grip went on trimming the take)",
+	takeSegments.includes('window.addEventListener("pointerup", stop)') && takeSegments.includes('window.addEventListener("pointermove", move)') && !takeSegments.includes("onPointerMove={move}"),
 );
 // Foot snap and Body contact only reinterpret an IK drag (R7).
 expect(
