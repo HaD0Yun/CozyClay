@@ -1,143 +1,136 @@
-// Dependency-free UsdGeomCamera export. USDA is text; keeping the writer here
-// makes every unit, axis and time-sampling decision visible in review.
+// USD camera export. USDA is plain text, so this module has no USD
+// dependency: it writes one animated UsdGeomCamera for a single shot.
 
 import { shotMetadata } from "./otio.js";
 import { sampleAt } from "./sample-at.js";
 import { DEFAULT_ASPECT_RATIO, DEFAULT_SENSOR_FORMAT, SENSOR_FORMATS } from "./shot.js";
 
-const MILLIMETRES_PER_TENTH_METRE = 100;
+const ATTRIBUTE_INDENT = "    ";
+const SAMPLE_INDENT = "        ";
+// UsdGeomCamera optical lengths are tenths of a stage unit; the stage is in metres.
+const MM_TO_SCHEMA = 1 / 100;
 
-function finite(value, label) {
-	if (!Number.isFinite(value)) throw new TypeError(`${label} must be finite`);
+function usdNumber(value) {
+	if (!Number.isFinite(value)) throw new TypeError("USD number must be finite");
+	if (Math.abs(value) < 1e-12) return "0";
+	const rounded = Number(value.toPrecision(15));
+	return String(Object.is(rounded, -0) ? 0 : rounded);
+}
+
+function usdTuple(values) {
+	return `(${values.map(usdNumber).join(", ")})`;
+}
+
+function requireFinite(value, field, frame) {
+	if (!Number.isFinite(value)) {
+		throw new TypeError(`Camera ${field} at frame ${frame} must be finite`);
+	}
 	return value;
 }
 
-function number(value) {
-	const clean = Math.abs(finite(value, "USD number")) < 1e-12 ? 0 : value;
-	return Number(clean.toPrecision(15)).toString();
-}
-
-function tuple(values) {
-	return `(${values.map(number).join(", ")})`;
-}
-
-function quoted(value) {
-	return JSON.stringify(String(value));
-}
-
-function samplesBlock(samples, valueAt) {
-	return samples
-		.map((sample) => `        ${sample.frame}: ${valueAt(sample)},`)
-		.join("\n");
-}
-
-function checkedCamera(sampled, requestedFrame) {
-	if (sampled.frame !== requestedFrame) {
-		throw new RangeError(`Camera frame ${requestedFrame} is outside the scene range`);
-	}
-	const camera = sampled.camera;
-	if (!camera?.pos) throw new Error(`Shot has no camera at frame ${requestedFrame}`);
-	finite(camera.pos.x, `Camera x at frame ${requestedFrame}`);
-	finite(camera.pos.y, `Camera y at frame ${requestedFrame}`);
-	finite(camera.pos.z, `Camera z at frame ${requestedFrame}`);
-	finite(camera.yaw, `Camera yaw at frame ${requestedFrame}`);
-	finite(camera.pitch, `Camera pitch at frame ${requestedFrame}`);
-	finite(camera.focalMm, `Camera focalMm at frame ${requestedFrame}`);
-	return camera;
+// Same rotation as Three's Euler(pitch, yaw, roll, "YXZ"): qY(yaw) * qX(pitch) * qZ(roll),
+// returned real part first.
+function orientQuaternion(yaw, pitch, roll) {
+	const cy = Math.cos(yaw / 2), sy = Math.sin(yaw / 2);
+	const cp = Math.cos(pitch / 2), sp = Math.sin(pitch / 2);
+	const cr = Math.cos(roll / 2), sr = Math.sin(roll / 2);
+	// qY * qX
+	const w1 = cy * cp;
+	const x1 = cy * sp;
+	const y1 = sy * cp;
+	const z1 = -sy * sp;
+	// (qY * qX) * qZ
+	return [
+		w1 * cr - z1 * sr,
+		x1 * cr + y1 * sr,
+		y1 * cr - x1 * sr,
+		w1 * sr + z1 * cr,
+	];
 }
 
 function cameraSamples(scene, shot, startFrame, endFrame) {
 	const samples = [];
 	for (let frame = startFrame; frame <= endFrame; frame += 1) {
-		samples.push({ frame, camera: checkedCamera(sampleAt(scene, shot, frame), frame) });
+		const sample = sampleAt(scene, shot, frame);
+		if (sample?.frame !== frame) {
+			throw new RangeError(`Camera frame ${frame} is outside the scene range`);
+		}
+		const camera = sample.camera;
+		if (!camera || !camera.pos) {
+			throw new Error(`Shot has no camera at frame ${frame}`);
+		}
+		const x = requireFinite(camera.pos.x, "pos.x", frame);
+		const y = requireFinite(camera.pos.y, "pos.y", frame);
+		const z = requireFinite(camera.pos.z, "pos.z", frame);
+		const yaw = requireFinite(camera.yaw, "yaw", frame);
+		const pitch = requireFinite(camera.pitch, "pitch", frame);
+		const focalMm = requireFinite(camera.focalMm, "focalMm", frame);
+		const rollDeg = Number.isFinite(camera.rollDeg) ? camera.rollDeg : 0;
+		samples.push({
+			frame,
+			translate: [x, y, z],
+			orient: orientQuaternion(yaw, pitch, rollDeg * Math.PI / 180),
+			focalMm,
+		});
 	}
 	return samples;
 }
 
-function aperturesMm(scene, metadata) {
-	const aspectRatio = Number.isFinite(scene.filmback?.aspectRatio) && scene.filmback.aspectRatio > 0
+function apertures(scene, lens) {
+	const aspect = Number.isFinite(scene.filmback?.aspectRatio) && scene.filmback.aspectRatio > 0
 		? scene.filmback.aspectRatio
 		: DEFAULT_ASPECT_RATIO;
-	const sensor = SENSOR_FORMATS[metadata.lens.sensorId]
-		?? SENSOR_FORMATS[DEFAULT_SENSOR_FORMAT];
-	const vertical = finite(metadata.lens.verticalApertureMm, "verticalApertureMm");
-	// shotMetadata names the used VERTICAL gate. Rebuild the horizontal gate
-	// from the output aspect and cap it at the physical sensor width.
-	const horizontal = Math.min(sensor.widthMm, vertical * aspectRatio);
-	return { horizontal, vertical };
+	const sensor = SENSOR_FORMATS[lens.sensorId] ?? SENSOR_FORMATS[DEFAULT_SENSOR_FORMAT];
+	const verticalMm = lens.verticalApertureMm;
+	if (!Number.isFinite(verticalMm)) throw new TypeError("verticalApertureMm must be finite");
+	const horizontalMm = Math.min(sensor.widthMm, verticalMm * aspect);
+	return { horizontalMm, verticalMm };
 }
 
-/**
- * Serialize one inclusive Shot range as an animated UsdGeomCamera.
- *
- * CozyClay and USD cameras are both right-handed, Y-up and look down local
- * -Z. Three's YXZ Euler composes as qY(yaw) * qX(pitch); exporting that result
- * as one quaternion avoids USD Euler packing's different composition order.
- */
+function animatedAttribute(lines, declaration, samples, format) {
+	lines.push(`${ATTRIBUTE_INDENT}${declaration} = ${format(samples[0])}`);
+	lines.push(`${ATTRIBUTE_INDENT}${declaration}.timeSamples = {`);
+	for (const sample of samples) {
+		lines.push(`${SAMPLE_INDENT}${sample.frame}: ${format(sample)},`);
+	}
+	lines.push(`${ATTRIBUTE_INDENT}}`);
+}
+
 export function serializeUsdCamera(scene, shot) {
 	const source = scene && typeof scene === "object" ? scene : {};
-	const metadata = shotMetadata(source, shot);
-	const { startFrame, endFrame, fps } = metadata.range;
+	const { lens, range } = shotMetadata(source, shot);
+	const { startFrame, endFrame, fps } = range;
 	const samples = cameraSamples(source, shot, startFrame, endFrame);
-	const first = samples[0];
-	const aperture = aperturesMm(source, metadata);
-	const toUsdOpticalUnit = (millimetres) => millimetres / MILLIMETRES_PER_TENTH_METRE;
-	const translation = ({ camera }) => tuple([camera.pos.x, camera.pos.y, camera.pos.z]);
-	const orientation = ({ camera }) => {
-		const halfPitch = camera.pitch / 2;
-		const halfYaw = camera.yaw / 2;
-		const sinPitch = Math.sin(halfPitch);
-		const cosPitch = Math.cos(halfPitch);
-		const sinYaw = Math.sin(halfYaw);
-		const cosYaw = Math.cos(halfYaw);
-		// USDA quaternion tuples are (real, i, j, k). For Three's YXZ,
-		// qY * qX = (cy*cp, cy*sp, sy*cp, -sy*sp), then times the roll qZ.
-		const [w, x, y, z] = [cosYaw * cosPitch, cosYaw * sinPitch, sinYaw * cosPitch, -sinYaw * sinPitch];
-		const halfRoll = ((camera.rollDeg ?? 0) * Math.PI) / 360;
-		const [cosRoll, sinRoll] = [Math.cos(halfRoll), Math.sin(halfRoll)];
-		return tuple([w * cosRoll - z * sinRoll, x * cosRoll + y * sinRoll, y * cosRoll - x * sinRoll, w * sinRoll + z * cosRoll]);
-	};
-	const focalMm = ({ camera }) => number(camera.focalMm);
-	const focalUsd = ({ camera }) => number(toUsdOpticalUnit(camera.focalMm));
+	const { horizontalMm, verticalMm } = apertures(source, lens);
 
-	return `#usda 1.0
-(
-    defaultPrim = "Camera"
-    metersPerUnit = 1
-    upAxis = "Y"
-    timeCodesPerSecond = ${number(fps)}
-    startTimeCode = ${number(startFrame)}
-    endTimeCode = ${number(endFrame)}
-)
-
-# UsdGeomCamera optical lengths are tenths of a stage unit. On this metre
-# stage the schema values are millimetres / 100; cozyclay:*Mm records the
-# authored millimetres explicitly.
-def Camera "Camera"
-{
-    custom float cozyclay:focalLengthMm = ${focalMm(first)}
-    custom float cozyclay:focalLengthMm.timeSamples = {
-${samplesBlock(samples, focalMm)}
-    }
-    custom float cozyclay:horizontalApertureMm = ${number(aperture.horizontal)}
-    custom string cozyclay:sensorId = ${quoted(metadata.lens.sensorId)}
-    custom float cozyclay:verticalApertureMm = ${number(aperture.vertical)}
-    float focalLength = ${focalUsd(first)}
-    float focalLength.timeSamples = {
-${samplesBlock(samples, focalUsd)}
-    }
-    float horizontalAperture = ${number(toUsdOpticalUnit(aperture.horizontal))}
-    token projection = "perspective"
-    float verticalAperture = ${number(toUsdOpticalUnit(aperture.vertical))}
-    quatf xformOp:orient = ${orientation(first)}
-    quatf xformOp:orient.timeSamples = {
-${samplesBlock(samples, orientation)}
-    }
-    double3 xformOp:translate = ${translation(first)}
-    double3 xformOp:translate.timeSamples = {
-${samplesBlock(samples, translation)}
-    }
-    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
-}
-`;
+	const lines = [
+		"#usda 1.0",
+		"(",
+		`${ATTRIBUTE_INDENT}defaultPrim = "Camera"`,
+		`${ATTRIBUTE_INDENT}metersPerUnit = 1`,
+		`${ATTRIBUTE_INDENT}upAxis = "Y"`,
+		`${ATTRIBUTE_INDENT}timeCodesPerSecond = ${usdNumber(fps)}`,
+		`${ATTRIBUTE_INDENT}startTimeCode = ${usdNumber(startFrame)}`,
+		`${ATTRIBUTE_INDENT}endTimeCode = ${usdNumber(endFrame)}`,
+		")",
+		"",
+		"# UsdGeomCamera optical lengths are tenths of a stage unit. On this metre",
+		"# stage the schema values are millimetres / 100; cozyclay:*Mm records the",
+		"# authored millimetres explicitly.",
+		'def Camera "Camera"',
+		"{",
+	];
+	animatedAttribute(lines, "custom float cozyclay:focalLengthMm", samples, (sample) => usdNumber(sample.focalMm));
+	lines.push(`${ATTRIBUTE_INDENT}custom float cozyclay:horizontalApertureMm = ${usdNumber(horizontalMm)}`);
+	lines.push(`${ATTRIBUTE_INDENT}custom string cozyclay:sensorId = ${JSON.stringify(String(lens.sensorId))}`);
+	lines.push(`${ATTRIBUTE_INDENT}custom float cozyclay:verticalApertureMm = ${usdNumber(verticalMm)}`);
+	animatedAttribute(lines, "float focalLength", samples, (sample) => usdNumber(sample.focalMm * MM_TO_SCHEMA));
+	lines.push(`${ATTRIBUTE_INDENT}float horizontalAperture = ${usdNumber(horizontalMm * MM_TO_SCHEMA)}`);
+	lines.push(`${ATTRIBUTE_INDENT}token projection = "perspective"`);
+	lines.push(`${ATTRIBUTE_INDENT}float verticalAperture = ${usdNumber(verticalMm * MM_TO_SCHEMA)}`);
+	animatedAttribute(lines, "quatf xformOp:orient", samples, (sample) => usdTuple(sample.orient));
+	animatedAttribute(lines, "double3 xformOp:translate", samples, (sample) => usdTuple(sample.translate));
+	lines.push(`${ATTRIBUTE_INDENT}uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]`);
+	lines.push("}");
+	return `${lines.join("\n")}\n`;
 }

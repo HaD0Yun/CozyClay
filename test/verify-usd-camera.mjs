@@ -1,150 +1,125 @@
 #!/usr/bin/env node
+// USD camera export: one shot becomes one animated UsdGeomCamera whose text
+// matches the kept snapshot, sampled per frame, with orientation as a quatf.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-
 import { serializeUsdCamera } from "../src/usd-camera.js";
 
-const cameraTrack = Array.from({ length: 15 }, (_, frame) => ({
-	pos: { x: frame, y: 1.5, z: 4 },
-	yaw: 0,
-	pitch: 0,
-	fovDeg: 45,
-	focalMm: 35,
-	sensorId: "fullFrame",
-}));
-cameraTrack[12] = {
-	pos: { x: 1, y: 2, z: 3 },
-	yaw: Math.PI / 6,
-	pitch: Math.PI / 9,
-	fovDeg: 39.6,
-	focalMm: 50,
-	sensorId: "fullFrame",
-};
-cameraTrack[13] = {
-	pos: { x: 1.5, y: 2.25, z: 2.5 },
-	yaw: Math.PI / 4,
-	pitch: Math.PI / 12,
-	fovDeg: 31.2,
-	focalMm: 65,
-	sensorId: "fullFrame",
-};
-cameraTrack[14] = {
-	pos: { x: 2, y: 2.5, z: 2 },
-	yaw: Math.PI / 2,
-	pitch: Math.PI / 9,
-	fovDeg: 24.1,
-	focalMm: 85,
-	sensorId: "fullFrame",
-};
+const snapshotUrl = new URL("./snapshots/arrival-camera.usda", import.meta.url);
+
+const cameraTrack = [];
+for (let frame = 0; frame < 12; frame += 1) {
+	cameraTrack.push({
+		pos: { x: frame, y: 1.5, z: 4 },
+		yaw: 0,
+		pitch: 0,
+		fovDeg: 45,
+		focalMm: 35,
+		sensorId: "fullFrame",
+	});
+}
+cameraTrack.push(
+	{ pos: { x: 1, y: 2, z: 3 }, yaw: Math.PI / 6, pitch: Math.PI / 9, fovDeg: 39.6, focalMm: 50, sensorId: "fullFrame" },
+	{ pos: { x: 1.5, y: 2.25, z: 2.5 }, yaw: Math.PI / 4, pitch: Math.PI / 12, fovDeg: 31.2, focalMm: 65, sensorId: "fullFrame" },
+	{ pos: { x: 2, y: 2.5, z: 2 }, yaw: Math.PI / 2, pitch: Math.PI / 9, fovDeg: 24.1, focalMm: 85, sensorId: "fullFrame" },
+);
 
 const scene = {
-	frameCount: cameraTrack.length,
+	frameCount: 15,
 	cameraTrack,
 	filmback: { sensorId: "fullFrame", aspectRatio: 16 / 9 },
 };
-const shot = {
-	name: "Arrival",
-	startFrame: 12,
-	endFrame: 14,
-	camera: { mode: "follow" },
-};
+const shot = { name: "Arrival", startFrame: 12, endFrame: 14, camera: { mode: "follow" } };
 
+// 1. Snapshot.
 const before = JSON.stringify({ scene, shot });
-const serialized = serializeUsdCamera(scene, shot);
-const snapshotUrl = new URL("./snapshots/arrival-camera.usda", import.meta.url);
-assert.equal(serialized, await readFile(snapshotUrl, "utf8"), "USDA camera matches the reviewed snapshot");
-assert.equal(JSON.stringify({ scene, shot }), before, "USD export is pure");
+const usda = serializeUsdCamera(scene, shot);
+const snapshot = await readFile(snapshotUrl, "utf8");
+assert.equal(usda, snapshot, "USDA output must match test/snapshots/arrival-camera.usda");
 
-assert.match(serialized, /timeCodesPerSecond = 24/);
-assert.match(serialized, /startTimeCode = 12/);
-assert.match(serialized, /endTimeCode = 14/);
-assert.match(serialized, /custom float cozyclay:verticalApertureMm = 20\.25/);
-assert.match(serialized, /custom float cozyclay:horizontalApertureMm = 36/,
-	"16:9 crop restores a 36mm horizontal gate instead of reusing the 20.25mm vertical gate");
-assert.match(serialized, /13: \(1\.5, 2\.25, 2\.5\)/,
-	"the middle frame comes from sampleAt, not shotMetadata's start-frame camera");
-assert.match(serialized, /13: 65,/,
-	"animated focal length comes from the same addressed camera sample");
-assert.match(serialized,
-	/uniform token\[\] xformOpOrder = \["xformOp:translate", "xformOp:orient"\]/,
-	"the transform stack uses the quaternion orientation after translation");
-assert.doesNotMatch(serialized, /rotateYXZ/, "USD Euler packing is not used");
+// 2. Purity.
+assert.equal(JSON.stringify({ scene, shot }), before, "serializeUsdCamera must not change the scene or the shot");
 
-function parsedOrientSamples(usda) {
-	const block = usda.match(/quatf xformOp:orient\.timeSamples = \{([\s\S]*?)\n    \}/)?.[1];
-	assert.ok(block, "USDA contains orient time samples");
-	return new Map([...block.matchAll(/^\s+(\d+): \(([^)]+)\),$/gm)].map((match) => [
-		Number(match[1]),
-		// quatf is stored at float precision even though the USDA token may
-		// contain more digits. Resolve that quantization like a USD reader does.
-		match[2].split(",").map((value) => Math.fround(Number(value))),
-	]));
+// 3. Layer metadata and gate.
+assert.ok(usda.includes("timeCodesPerSecond = 24"), "time codes run at the 24 fps timeline rate");
+assert.ok(usda.includes("startTimeCode = 12"), "start time code is the shot start");
+assert.ok(usda.includes("endTimeCode = 14"), "end time code is the shot end");
+assert.ok(usda.includes("custom float cozyclay:verticalApertureMm = 20.25"), "vertical gate is the cropped 20.25 mm");
+assert.ok(
+	usda.includes("custom float cozyclay:horizontalApertureMm = 36"),
+	"a 16:9 crop restores the 36 mm horizontal gate, not the 20.25 mm vertical one",
+);
+
+// 4. Per-frame sampling.
+assert.ok(
+	usda.includes("13: (1.5, 2.25, 2.5)"),
+	"the middle frame comes from per-frame sampling, not the start-frame metadata camera",
+);
+assert.ok(usda.includes("13: 65,"), "focal length is animated from the same per-frame sample");
+
+// 5. Transform ops.
+assert.ok(
+	usda.includes('uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]'),
+	"transform order is translate then orient",
+);
+assert.ok(!usda.includes("rotateYXZ"), "no Euler op is written");
+
+// 6. Orientation, resolved without the exporter.
+const orientBlock = usda.split("quatf xformOp:orient.timeSamples = {\n")[1]?.split("\n    }")[0];
+assert.ok(orientBlock, "the orient time samples block exists");
+const orientByFrame = new Map();
+for (const line of orientBlock.split("\n")) {
+	const match = line.match(/^\s*(\d+):\s*\(([^)]*)\),\s*$/);
+	if (!match) continue;
+	orientByFrame.set(Number(match[1]), match[2].split(",").map((part) => Math.fround(Number(part))));
+}
+assert.equal(orientByFrame.size, 3, "one orient sample per shot frame");
+
+function rotate([w, x, y, z], [vx, vy, vz]) {
+	// t = 2 * (q.xyz x v); v' = v + w * t + q.xyz x t
+	const tx = 2 * (y * vz - z * vy);
+	const ty = 2 * (z * vx - x * vz);
+	const tz = 2 * (x * vy - y * vx);
+	return [
+		vx + w * tx + (y * tz - z * ty),
+		vy + w * ty + (z * tx - x * tz),
+		vz + w * tz + (x * ty - y * tx),
+	];
 }
 
-// Reimplement USD orient resolution instead of agreeing with emitted text by
-// construction. A quatf is (w, x, y, z), and rotates a basis vector by q*v*q^-1.
-function rotateByUsdOrient(vector, [w, x, y, z]) {
-	const tx = 2 * (y * vector.z - z * vector.y);
-	const ty = 2 * (z * vector.x - x * vector.z);
-	const tz = 2 * (x * vector.y - y * vector.x);
-	return {
-		x: vector.x + w * tx + (y * tz - z * ty),
-		y: vector.y + w * ty + (z * tx - x * tz),
-		z: vector.z + w * tz + (x * ty - y * tx),
-	};
+function assertVector(frame, name, actual, expected) {
+	["x", "y", "z"].forEach((axis, index) => {
+		assert.ok(
+			Math.abs(actual[index] - expected[index]) <= 1e-6,
+			`frame ${frame} ${name}.${axis}: got ${actual[index]}, expected ${expected[index]}`,
+		);
+	});
 }
 
-function threeBasis({ yaw, pitch }) {
-	return {
-		forward: {
-			x: -Math.sin(yaw) * Math.cos(pitch),
-			y: Math.sin(pitch),
-			z: -Math.cos(yaw) * Math.cos(pitch),
-		},
-		up: {
-			x: Math.sin(yaw) * Math.sin(pitch),
-			y: Math.cos(pitch),
-			z: Math.cos(yaw) * Math.sin(pitch),
-		},
-	};
-}
-
-function assertVectorNear(actual, expected, label) {
-	for (const axis of ["x", "y", "z"]) {
-		assert.ok(Math.abs(actual[axis] - expected[axis]) < 1e-6,
-			`${label} ${axis}: ${actual[axis]} vs ${expected[axis]}`);
-	}
-}
-
-const orientations = parsedOrientSamples(serialized);
-assert.equal(orientations.size, 3, "every inclusive frame has one resolved orientation");
-const resolvedForwards = [];
 for (const frame of [12, 13, 14]) {
-	const quaternion = orientations.get(frame);
-	assert.ok(quaternion, `frame ${frame} has an exported quaternion`);
-	const expected = threeBasis(cameraTrack[frame]);
-	const usdForward = rotateByUsdOrient({ x: 0, y: 0, z: -1 }, quaternion);
-	resolvedForwards.push({ frame, vector: usdForward });
-	assertVectorNear(
-		usdForward,
-		expected.forward,
-		`frame ${frame} forward`,
-	);
-	assertVectorNear(
-		rotateByUsdOrient({ x: 0, y: 1, z: 0 }, quaternion),
-		expected.up,
-		`frame ${frame} up`,
-	);
+	const quaternion = orientByFrame.get(frame);
+	assert.ok(quaternion, `orient sample for frame ${frame} exists`);
+	const { yaw, pitch } = cameraTrack[frame];
+	const forward = rotate(quaternion, [0, 0, -1]);
+	const up = rotate(quaternion, [0, 1, 0]);
+	assertVector(frame, "forward", forward, [
+		-Math.sin(yaw) * Math.cos(pitch),
+		Math.sin(pitch),
+		-Math.cos(yaw) * Math.cos(pitch),
+	]);
+	assertVector(frame, "up", up, [
+		Math.sin(yaw) * Math.sin(pitch),
+		Math.cos(pitch),
+		Math.cos(yaw) * Math.sin(pitch),
+	]);
+	console.log(`frame ${frame} forward (${forward.map((value) => value.toFixed(10)).join(", ")})`);
 }
 
-for (const { frame, vector } of resolvedForwards) {
-	console.log(`frame ${frame} USD forward = (${vector.x.toFixed(10)}, ${vector.y.toFixed(10)}, ${vector.z.toFixed(10)})`);
-}
-
+// 7. A clamped sample must not duplicate the last frame.
 assert.throws(
 	() => serializeUsdCamera(scene, { ...shot, endFrame: 15 }),
 	/outside the scene range/,
-	"a clamped sample cannot silently duplicate the last camera frame",
+	"frame 15 is past the 15-frame scene",
 );
 
-console.log("USD camera verified: 3 quaternion-resolved frames, 36x20.25mm cropped gate, 24 fps");
+console.log("USD camera verified: 3 quaternion-resolved frames, 36 x 20.25 mm cropped gate, 24 fps.");
