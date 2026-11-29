@@ -1900,6 +1900,13 @@ console.log("PASS Workflow, Agent and MCP execution allowlists and disclosure sc
 			assert.equal(block.match(/^\t\ten: /gm)?.length, 4, `${name} has the schema's 4 steps`);
 		}
 		restoreGuide();
+		// #1443: the first-step card reports as mode "first_step"; its step is the action that closed it (1 orbit, 2 pose, 3 agent).
+		for (const [event, props] of [["guide:opened", { mode: "first_step" }], ["guide:step", { mode: "first_step", step: "2", step_ms: "lt10s" }], ["guide:dismissed", { mode: "first_step", reached: "1" }], ["guide:completed", { mode: "first_step" }]]) {
+			assert.deepEqual(sanitizeProps(event, { ...props, text: "private" }), props, `${event} accepts mode first_step`);
+		}
+		for (const page of ["docs/privacy.md", "privacy/index.html", "tools/dev/pages/privacy.html"]) {
+			assert.ok((readFileSync(new URL(`../${page}`, import.meta.url), "utf8").match(/first_step/g) ?? []).length >= 4, `${page} discloses the first_step guide mode on all four guide events`);
+		}
 
 		// studio:ready once, agent:panel_toggled 10 per session, deletes of session-created ids, the 7 s undo window.
 		const shell = [];
