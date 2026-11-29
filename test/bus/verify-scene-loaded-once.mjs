@@ -1,5 +1,6 @@
-// #1415: one scene:loaded per load. A starter or project open also ran the scene switch's own scene:loaded,
-// so one open sent two rows with the same timestamp (one "local", one with the open's source).
+// #1415: one scene:loaded per load. A starter open also ran the scene switch's own scene:loaded, so one open
+// sent two rows with the same timestamp (one "local", one with the open's source). A scene switch and a
+// project file open sent one row before too; they are pinned here so they stay at one.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SCENES_VERSION } from '../../src/scenes.js';

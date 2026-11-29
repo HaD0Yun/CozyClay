@@ -2383,7 +2383,7 @@ from the senders; no query is given where none has been run.
 
 | Property | Event | Values |
 | --- | --- | --- |
-| `scenes_touched` | `app:session_ended` | How many `scene:created` and `scene:loaded` events this page load sent, as an exact count capped at 20. From the build after issue #1415 a starter or project open sends one `scene:loaded`, not two, so older rows count such an open twice |
+| `scenes_touched` | `app:session_ended` | How many `scene:created` and `scene:loaded` events this page load sent, as an exact count capped at 20. From the build after issue #1415 a starter open (`scene_source` `launch` or `starter`) sends one `scene:loaded`; before it the same open also sent a `local` row at the same instant, so older rows count such an open twice |
 | `object_count_bucket` | `project:saved` | The scene's object count at save: `0`, `1-3`, `4-10`, `gte11` |
 | `shot_count_bucket` | `project:saved` | The shot count at save: `0`, `1-3`, `4-10`, `gte11` |
 | `activation_path` | `activation:completed` | `export`, the only path that sends it |

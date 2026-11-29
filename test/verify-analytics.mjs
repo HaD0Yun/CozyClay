@@ -1477,20 +1477,35 @@ const { mcpToolCategory, mcpToolName, startWorkflowExecution } = await import(".
 	console.log(`PASS every agent tool (${tools.length}) and editor action (${actions.length}) has a tool_category family, except project, export and ai actions`);
 }
 {
-	// #1415 item 6: track() drops an event its allowlist does not name, silently. Every literal event name
-	// passed to track() under src/ has to be a key of it.
+	// #1415 item 6: track() drops an event its allowlist does not name, silently. Every event name passed to
+	// track() under src/ has to be a key of it: a literal first argument, the literals of a computed one (a
+	// ternary), and, in a module that forwards a name it was handed (track(event, props)), every event-shaped
+	// literal of that module.
 	const { readdirSync } = await import("node:fs");
 	const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => entry.isDirectory()
 		? files(new URL(`${entry.name}/`, dir)) : /\.(m?js|jsx)$/.test(entry.name) ? [new URL(entry.name, dir)] : []);
-	const calls = files(new URL("../src/", import.meta.url)).flatMap((file) =>
-		[...readFileSync(file, "utf8").matchAll(/\btrack\(\s*(["'`])([^"'`$]+)\1/g)].map(([, , event]) => ({ file: file.pathname.split("/src/")[1], event })));
-	assert.ok(calls.length >= 20, `track() calls are read (${calls.length})`);
+	const calls = [], forwarders = new Set();
+	for (const file of files(new URL("../src/", import.meta.url))) {
+		const text = readFileSync(file, "utf8"), name = file.pathname.split("/src/")[1];
+		for (const [, , event] of text.matchAll(/\btrack\(\s*(["'`])([^"'`$]+)\1/g)) calls.push({ file: name, event });
+		if (!/import\s*\{[^}]*\btrack\b[^}]*\}\s*from\s*["'][^"']*\/analytics\.js["']/.test(text)) continue;
+		for (const [, first] of text.matchAll(/\btrack\(\s*([^,)]*)/g)) {
+			if (/^["'`]/.test(first)) continue; // a plain literal, read above
+			const named = [...first.matchAll(/["'`]([^"'`$]+)["'`]/g)].map(([, event]) => event);
+			if (named.length === 0) forwarders.add(name);
+			for (const event of named) calls.push({ file: name, event });
+		}
+		if (forwarders.has(name)) for (const [, event] of text.matchAll(/"([a-z_]+:[a-z_]+)"/g)) calls.push({ file: name, event });
+	}
+	assert.deepEqual([...forwarders].sort(), ["crash-telemetry.js", "guide-telemetry.js", "update/update-telemetry.js"], "the modules that forward an event name to track(); a new one is read here like these");
+	for (const event of ["craft:first_action", "playground:first_action", "guide:step", "app:gl_lost", "update:finished"]) assert.ok(calls.some((call) => call.event === event), `${event} is read`);
+	assert.ok(calls.length >= 30, `track() calls are read (${calls.length})`);
 	for (const { file, event } of calls) assert.ok(Object.hasOwn(analytics.EVENT_PROPERTIES, event), `${file}: track("${event}") is in the allowlist`);
 	for (const event of ["hosted:composer_viewed", "hosted:login_started", "hosted:ticket_created", "hosted:result_opened", "hosted:opened_in_studio"]) {
 		assert.equal(Object.hasOwn(analytics.EVENT_PROPERTIES, event), false, `${event}: nothing sends it, so it is off the allowlist`);
 		assert.equal(privacyHtml.includes(event), false, `${event}: not disclosed`);
 	}
-	console.log(`PASS every literal track() event under src/ (${calls.length} calls) is in the allowlist`);
+	console.log(`PASS every event name passed to track() under src/ (${calls.length} names read) is in the allowlist`);
 }
 const executionId = "0123456789abcdef0123456789abcdef";
 assert.deepEqual(
