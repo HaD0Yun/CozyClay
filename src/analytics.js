@@ -692,7 +692,7 @@ export function resolveAnalyticsRuntime({
 			kind: "enabled",
 			distribution: "npm",
 			apiKey: runtime.apiKey,
-			apiHost: runtime.apiHost || "https://t.cozyclay.org",
+			apiHost: runtime.apiHost || "https://r.cozyclay.org",
 			appVersion: runtime.appVersion || null,
 			installationId: runtime.installationId,
 			firstLaunch: runtime.firstLaunch === true,
