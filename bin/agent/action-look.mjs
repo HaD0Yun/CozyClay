@@ -28,8 +28,23 @@ async function drawnLook(look, wait) {
 	}
 }
 
+// A model's own frame_shot answers with the look at the camera it set: the framing of its subjects over the whole clip
+// and a contact sheet through that camera, the verify_result answer whole under look. A script's frame_shot gets none.
+const SHOT_LOOK = { checks: ["framing"], visual: "contact_sheet", range: "whole_clip" };
+async function withShotLook(args, call, result, { invoke, resolveImage, wait }) {
+	if (!call?.toolCallId || !result || typeof result !== "object" || result.ok === false || !Array.isArray(args?.subjectIds) || !args.subjectIds.length) return result;
+	try {
+		const seen = await drawnLook(() => invoke("verify_result", { targets: args.subjectIds, ...SHOT_LOOK }, call.toolCallId), wait), ref = seen?.visualRefs?.[0];
+		const image = ref?.imageId ? await resolveImage(ref.imageId, { receiptId: seen.receiptId, revision: seen.revision }) : null;
+		return { ...result, ...(image?.dataUrl ? { dataUrl: image.dataUrl } : {}), look: { status: image?.dataUrl ? "attached" : "unavailable", ...(image?.dataUrl ? {} : { reason: image?.reason ?? "the contact_sheet had no image" }), ...seen } };
+	} catch (error) {
+		return { ...result, look: { status: "unavailable", reason: `${error?.code ? `${error.code}: ` : ""}${error?.message ?? error}` } };
+	}
+}
+
 /** result with the look attached (dataUrl, which the runner sends as image content) and a look summary. */
 export async function withActionLook(name, args, call, result, { invoke, resolveImage, lookOf = () => null, wait = DRAW_WAIT_MS }) {
+	if (name === "frame_shot") return withShotLook(args, call, result, { invoke, resolveImage, wait });
 	const id = lookTarget(name, args, call, result, lookOf);
 	if (!id) return result;
 	const visual = lookOf(args.action), callId = call?.callId ?? call?.toolCallId;
