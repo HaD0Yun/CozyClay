@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { buildRigModel } from "../../src/rig-model.js";
 import { resolveIkRig, findBone } from "../../src/motion/ik.js";
 import { SUPPORT_SITES, createSupportSampler } from "../../src/motion/physics-review.js";
 
@@ -34,7 +33,7 @@ function reference(rig) {
 	};
 }
 for (const model of ["y-bot-tpose", "x-bot-tpose"]) {
-	const buf = readFileSync(`public/models/${model}.fbx`), rig = new FBXLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), "");
+	const rig = buildRigModel(model);
 	rig.scale.setScalar(.01); rig.updateMatrixWorld(true); resolveIkRig(rig);
 	const sample = createSupportSampler(rig), slow = reference(rig);
 	const rest = []; rig.traverse((b) => { if (b.isBone) rest.push({ bone: b, q: b.quaternion.clone(), p: b.position.clone() }); });

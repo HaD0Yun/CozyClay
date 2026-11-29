@@ -12,7 +12,6 @@ import { splitDroppedFiles } from "./scene-mesh.js";
 export {
 	PRESETS,
 	SHOT_ASPECT_PRESETS,
-	characterModelUrl,
 	CHARACTER_MODEL_LABELS,
 	nextCharacterId,
 	OBJECT_DELETE_UNDO_MS,

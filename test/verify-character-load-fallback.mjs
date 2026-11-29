@@ -1,12 +1,12 @@
-// A character whose FBX fails to load (#1197): drei's useFBX rejects with
-// Error("Could not load <url>: <message>"). The stage must keep rendering: the
+// A character whose model cannot be made (#1197; a scene that names a model this build has no rig for): rig-model.js
+// throws Error("Could not load <model>: <message>"). The stage must keep rendering: the
 // failed body falls back to the proxy figure with a console.warn, the rest of
 // the cast stays mounted, and the error reaches neither the root crash screen
 // (src/error-boundary.jsx) nor the process as an uncaught error.
 //
 // The real chain runs in Node: vite loads src/stage-characters.jsx, the real
 // @react-three/fiber reconciler mounts it on a stub renderer, and the real
-// useFBX -> useLoader -> FBXLoader fetches a URL that refuses the connection.
+// buildRigModel refuses the model.
 import { Component, Suspense, createElement as h } from "react";
 import { createServer } from "vite";
 import { fileURLToPath } from "node:url";
@@ -47,7 +47,7 @@ try {
 		render() { return this.state.error ? null : this.props.children; }
 	}
 
-	const badUrl = "http://127.0.0.1:9/missing-character.fbx";
+	const badUrl = "missing-character";
 	const stubRenderer = { render() {}, setSize() {}, setPixelRatio() {}, domElement: { style: {} }, shadowMap: { enabled: false } };
 	const canvas = { style: {}, addEventListener() {}, removeEventListener() {} };
 	const root = createRoot(canvas);
@@ -57,11 +57,11 @@ try {
 	process.on("unhandledRejection", onUncaught);
 	const props = { rot: 0, tint: "#c9a27e", pose: null, posture: "stand" };
 	root.render(h(CrashScreen, null, h(Suspense, { fallback: null },
-		h(Character, { ...props, key: "bad", character: { id: "bad", model: "y-bot" }, url: badUrl, position: [0, 0, 0], pickId: "bad" }),
+		h(Character, { ...props, key: "bad", character: { id: "bad", model: badUrl }, model: badUrl, position: [0, 0, 0], pickId: "bad" }),
 		h(Character, { ...props, key: "proxy", character: { id: "proxy", model: "proxy-figure" }, model: "proxy-figure", position: [2, 0, 0], pickId: "proxy" }),
 	)));
 
-	// The load settles once the refused connection comes back; give the retry render time to commit.
+	// Give the fallback render time to commit.
 	const deadline = Date.now() + 8000;
 	const picks = () => {
 		const found = [];
@@ -75,7 +75,7 @@ try {
 
 	ok("the failed load does not reach the root crash screen", crashes.length === 0, crashes.map((c) => c.message).join(" | "));
 	ok("the failed load is not an uncaught error", uncaught.length === 0, uncaught.map((c) => c?.message).join(" | "));
-	ok("the failed load warns on the console and names the model URL", warnings.some((line) => line.includes(badUrl)), JSON.stringify(warnings));
+	ok("the failed load warns on the console and names the model", warnings.some((line) => line.includes(badUrl)), JSON.stringify(warnings));
 	const mounted = picks();
 	ok("the rest of the cast stays on the stage", mounted.includes("proxy"), JSON.stringify(mounted));
 	ok("the failed character shows the proxy figure in its place", mounted.includes("bad"), JSON.stringify(mounted));
