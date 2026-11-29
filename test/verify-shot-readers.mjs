@@ -139,10 +139,10 @@ test('a preset keeps hidden named references while framing the visible third mem
   } finally { f.dispose(); }
 });
 
-function heldFixture() {
+function heldFixture(travelM = 0) {
   const characters = cast().map(entry => ({ ...entry, model: 'y-bot-tpose', rot: 0 }));
   const sk = skeletonFor('y-bot-tpose'), spec = { schema: 'cozyclay.motion-spec.v1', fps: 24, frames: 8, flow: false,
-    keys: [{ f: 0, set: { root: [0, sk.restWorldPos[sk.index.Hips][1], 0] } }] };
+    keys: [{ f: 0, set: { root: [0, sk.restWorldPos[sk.index.Hips][1], 0] } }, ...(travelM ? [{ f: 7, set: { root: [0, sk.restWorldPos[sk.index.Hips][1], travelM] } }] : [])] };
   const takes = new Map(characters.map(c => [c.id, { schema: 'cozyclay.take.v3', rig: c.model, frameCount: 8, fps: 24, spec, placement: { position: [0, 0, 0], yaw: 0 } }]));
   const framing = { pos: { x: -8, y: 1.6, z: 5 }, yaw: 0, pitch: -0.1, fovDeg: 40 };
   const heldShot = { id: 'held', startFrame: 0, endFrame: 7, cameraKeys: [{ frame: 0, framing }] };
@@ -181,6 +181,20 @@ test('held-shot evidence reports an omitted third take even when the first is vi
   const report = heldReport({ details: { subjectIds: f.raw.characters.map(c => c.id), framing: f.framing } }, f.shot, { raw: f.raw, ports: f.ports });
   assert.ok(report.held?.outOfFrame.length > 0);
   assert.equal(report.warning?.code, 'HELD_SHOT');
+  // bodies that stay in place and stand outside the frame: no camera that travels with them is named (#1453)
+  assert.match(report.warning.message, /^Held camera misses \d+ out of frame of \d+ sampled frames \(checks\.held\)\.$/, report.warning.message);
+});
+
+test('the held-shot warning names the travelling camera where the subjects travel past what the frame holds', () => {
+  // 30 m away from the camera in 8 frames, more than half the width the picture holds at them: the camera that moves is named (#1453)
+  const f = heldFixture(-30);
+  const report = heldReport({ details: { subjectIds: f.raw.characters.map(c => c.id), framing: f.framing } }, f.shot, { raw: f.raw, ports: f.ports });
+  assert.match(report.warning.message, /^Held camera misses \d+ out of frame of \d+ sampled frames \(checks\.held\); over: "travel" moves with them\.$/, report.warning.message);
+  // a warning message is at most 120 characters (the receipt schema): the longest, every one of 24 frames both hidden and out of frame, fits
+  assert.ok(report.warning.message.replace(/misses .* of (\d+) sampled/, 'misses 24 hidden, 24 out of frame of $1 sampled').replace(/of \d+ sampled/, 'of 24 sampled').length <= 120);
+  // 1 m of the same travel stays inside it: nothing to travel with
+  const near = heldFixture(-1), nearReport = heldReport({ details: { subjectIds: near.raw.characters.map(c => c.id), framing: near.framing } }, near.shot, { raw: near.raw, ports: near.ports });
+  assert.match(nearReport.warning.message, /\(checks\.held\)\.$/, nearReport.warning.message);
 });
 
 test('a static named neighbor does not suppress an installed take held-shot warning', () => {
