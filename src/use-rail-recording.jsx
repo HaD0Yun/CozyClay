@@ -150,10 +150,15 @@ function useRailRecording(options) {
 		camera.rotation.order = "YXZ";
 		camera.rotation.set(take.pitch, take.yaw, current.look.current.roll);
 		if (camera.fov !== sample.fovDeg) { camera.fov = sample.fovDeg; camera.updateProjectionMatrix(); }
-		// Slow renders can skip production frames. Keep the last performed
-		// orientation until the next observed frame, never invent an ease.
-		while (take.samples.length < offset) take.samples.push({ ...(take.samples.at(-1) ?? { yaw: take.yaw, pitch: take.pitch }) });
-		take.samples[offset] = { yaw: take.yaw, pitch: take.pitch };
+		// Slow renders can skip production frames. A skipped frame takes its place on the straight line between the
+		// last shown angle and this one: the hand kept turning through it, and a copy of the last angle played back
+		// as a stop and then a double step (#1455). With nothing shown before it, it holds this angle.
+		const now = { yaw: take.yaw, pitch: take.pitch }, from = take.samples.length - 1, last = take.samples[from] ?? now;
+		for (let at = from + 1; at < offset; at += 1) {
+			const k = (at - from) / (offset - from);
+			take.samples[at] = { yaw: last.yaw + (now.yaw - last.yaw) * k, pitch: last.pitch + (now.pitch - last.pitch) * k };
+		}
+		take.samples[offset] = now;
 		if (local === take.end) finish(true);
 	}
 	return { active, start, cancel: () => finish(), tick };

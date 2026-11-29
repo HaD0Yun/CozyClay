@@ -4,12 +4,19 @@
 // as it is posed at each frame (its joints) and changes the camera only as far as the joints need: first the aim
 // (pan and tilt), then, where the body is too big for the lens at that distance and the camera may move, a dolly
 // back from the body. Corrections are eased over neighbouring frames so the camera does not jerk, and a last pass
-// makes sure every frame holds its joints. Pure: { pos, yaw, pitch } samples (camera-follow.js conventions) in,
-// the same shape out; a frame without joints is left as it is.
+// makes sure every frame that can hold its joints does. Joints too wide for the picture are centred in it. The aim
+// is found by a search that turns by the joints' box, step by step; where that search does not come to rest (a
+// joint behind the lens, or joints that span about a quarter turn or more from where the camera stands: each step
+// then swings past the middle by more than it corrects) there is no such aim, the frame asks for no correction and
+// the camera keeps the aim it was given, with what its neighbours ask eased in and out (#1455).
+// Pure: { pos, yaw, pitch } samples (camera-follow.js conventions) in, the same shape out; a frame without joints
+// is left as it is.
 
 /** Share of the half frame the joints may reach: a little room at the edges. */
 const HOLD_MARGIN = 0.92;
-const STEP = 0.04, MAX_STEPS = 80, AIM_ITERATIONS = 12, NEAR = 0.05;
+const STEP = 0.04, MAX_STEPS = 80, AIM_ITERATIONS = 12, REST_ITERATIONS = 60, NEAR = 0.05;
+/** How far a tilt this module asks for may go: short of straight up or down. */
+const PITCH_LIMIT = 1.5;
 
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -35,17 +42,23 @@ function shiftInto(lo, hi, m) {
 	return hi > m ? hi - m : lo < -m ? lo + m : 0;
 }
 
-/** Pan and tilt only as far as the joints need. */
-function reaim(sample, points, lens, margin) {
+/** Pan and tilt only as far as the joints need: where the search stands after `steps` turns, or sooner where it rests. */
+function reaim(sample, points, lens, margin, steps = AIM_ITERATIONS) {
 	let out = sample;
-	for (let i = 0; i < AIM_ITERATIONS; i += 1) {
+	for (let i = 0; i < steps; i += 1) {
 		const box = screenBox(out, points, lens);
 		if (!box) return out;
 		const dx = shiftInto(box.xMin, box.xMax, margin), dy = shiftInto(box.yMin, box.yMax, margin);
 		if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4) return out;
-		out = { ...out, yaw: out.yaw - Math.atan(dx * lens.tanV * lens.aspect), pitch: Math.max(-1.5, Math.min(1.5, out.pitch + Math.atan(dy * lens.tanV))) };
+		out = { ...out, yaw: out.yaw - Math.atan(dx * lens.tanV * lens.aspect), pitch: Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, out.pitch + Math.atan(dy * lens.tanV))) };
 	}
 	return out;
+}
+
+/** The aim the search rests at when it is carried on from `sample` (the joints held, or centred where they are too wide), or null where it does not come to rest. */
+function settled(sample, points, lens, margin) {
+	const out = reaim(sample, points, lens, margin, REST_ITERATIONS), box = screenBox(out, points, lens);
+	return box && Math.abs(shiftInto(box.xMin, box.xMax, margin)) < 1e-4 && Math.abs(shiftInto(box.yMin, box.yMax, margin)) < 1e-4 ? out : null;
 }
 
 const middle = (points) => {
@@ -98,13 +111,19 @@ export function holdBody(track, bodies, { fovDeg, aspect, dolly = true, fps = 24
 	// 1. how far each frame must dolly back (with its best aim), eased so the camera glides out and back in
 	const extras = easeUp(track.map((sample, f) => (dolly && usable(f) ? fitFrame(sample, bodies[f], lensOf(sample), { dolly, margin }).extra : 0)), w);
 	const moved = track.map((sample, f) => (usable(f) ? dollied(sample, middle(bodies[f]), extras[f]) : sample));
-	// 2. the pan and tilt each frame needs from there, eased the same way
-	const aims = moved.map((sample, f) => (usable(f) ? reaim(sample, bodies[f], lensOf(sample), margin) : sample));
+	// 2. the pan and tilt each frame needs from there, eased the same way; a frame whose search does not rest asks for none
+	const held = (sample, f) => holds(screenBox(sample, bodies[f], lensOf(sample)), margin);
+	const aims = moved.map((sample, f) => (usable(f) && settled(sample, bodies[f], lensOf(sample), margin)) || sample);
 	const tilts = easeSigned(aims.map((aim, f) => aim.pitch - moved[f].pitch), w), pans = easeSigned(aims.map((aim, f) => wrapAngle(aim.yaw - moved[f].yaw)), w);
-	// 3. every frame holds its joints, whatever the easing did
+	// 3. every frame that can hold its joints does, whatever the easing did; one that cannot centres them where that aim exists
 	return moved.map((sample, f) => {
 		if (!usable(f)) return sample;
 		const eased = { ...sample, yaw: sample.yaw + pans[f], pitch: sample.pitch + tilts[f] };
-		return holds(screenBox(eased, bodies[f], lensOf(sample)), margin) ? eased : fitFrame(eased, bodies[f], lensOf(sample), { dolly, margin }).sample;
+		if (held(eased, f)) return eased;
+		const fitted = fitFrame(eased, bodies[f], lensOf(sample), { dolly, margin }).sample;
+		if (held(fitted, f)) return fitted;
+		// no aim to rest at: what the neighbours ask, eased, and no further past the tilt limit than the camera's own aim is
+		const low = Math.min(-PITCH_LIMIT, sample.pitch), high = Math.max(PITCH_LIMIT, sample.pitch);
+		return settled(fitted, bodies[f], lensOf(sample), margin) ?? { ...eased, pitch: Math.max(low, Math.min(high, eased.pitch)) };
 	});
 }
