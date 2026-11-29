@@ -1332,6 +1332,9 @@ Exclude `internal_qa = true` with
 - Every playback run, past the cap too, feeds
   `app:friction_summary.late_tick_ratio`. A hidden tab throttles timers to
   about 1 Hz, so a run left playing in the background reads as late.
+- `cli:launched` (from 2026-11-29, #1407) is sent by the npm launcher itself, once per run, when the
+  studio page is first served. Compare its unique ids with `app:session_started` to see how many npm
+  runs the browser-side analytics miss (blockers, closed tabs).
 - `app:session_started` is sent by npm installs only. Hosted sessions start
   with `$pageview`; use it in place of `app:session_started` there.
 - Hosted rows carry `app_version` from the deployed package version as of

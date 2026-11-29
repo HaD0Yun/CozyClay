@@ -38,7 +38,7 @@ try {
 		installationId,
 		appVersion: "1.5.0",
 		apiKey: "phc_CpizzZ8VhSorSS8yEeQhdpUcvB2erp5xkCbnFD8HTJ5m",
-		apiHost: "https://t.cozyclay.org",
+		apiHost: "https://r.cozyclay.org",
 		firstLaunch: true,
 		firstLaunchHeardFrom: null,
 		installKind: "npx",

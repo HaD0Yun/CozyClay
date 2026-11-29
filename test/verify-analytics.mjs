@@ -154,7 +154,7 @@ assert.equal(scrubEventUrls(null), null);
 const installationId = "018f0d66-3a4b-7c2d-8e9f-123456789abc";
 assert.deepEqual(
 	resolveAnalyticsRuntime({
-		env: { PROD: true, VITE_POSTHOG_KEY: "phc_hosted", VITE_POSTHOG_HOST: "https://t.cozyclay.org" },
+		env: { PROD: true, VITE_POSTHOG_KEY: "phc_hosted", VITE_POSTHOG_HOST: "https://r.cozyclay.org" },
 		origin: "https://cozyclay.org",
 		runtime: null,
 	}),
@@ -162,7 +162,7 @@ assert.deepEqual(
 		kind: "enabled",
 		distribution: "hosted",
 		apiKey: "phc_hosted",
-		apiHost: "https://t.cozyclay.org",
+		apiHost: "https://r.cozyclay.org",
 		appVersion: packageInfo.version,
 		installationId: null,
 		firstLaunch: false,
@@ -191,14 +191,14 @@ const npmRuntime = {
 	installationId,
 	appVersion: "1.5.0",
 	apiKey: "phc_npm",
-	apiHost: "https://t.cozyclay.org",
+	apiHost: "https://r.cozyclay.org",
 	firstLaunch: true,
 };
 const expectedNpmRuntime = {
 	kind: "enabled",
 	distribution: "npm",
 	apiKey: "phc_npm",
-	apiHost: "https://t.cozyclay.org",
+	apiHost: "https://r.cozyclay.org",
 	appVersion: "1.5.0",
 	installationId,
 	firstLaunch: true,
@@ -237,7 +237,7 @@ assert.deepEqual(
 			installationId,
 			appVersion: "1.5.0",
 			apiKey: "phc_npm",
-			apiHost: "https://t.cozyclay.org",
+			apiHost: "https://r.cozyclay.org",
 			firstLaunch: false,
 		},
 	}),
@@ -254,7 +254,7 @@ assert.deepEqual(
 			installationId,
 			appVersion: "1.5.0",
 			apiKey: "phc_npm",
-			apiHost: "https://t.cozyclay.org",
+			apiHost: "https://r.cozyclay.org",
 			firstLaunch: false,
 		},
 	}),

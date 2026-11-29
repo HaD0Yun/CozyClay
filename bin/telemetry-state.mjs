@@ -3,7 +3,9 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 const POSTHOG_PROJECT_TOKEN = "phc_CpizzZ8VhSorSS8yEeQhdpUcvB2erp5xkCbnFD8HTJ5m";
-const POSTHOG_API_HOST = "https://t.cozyclay.org";
+// Our own relay (workers/relay, #1406). t.cozyclay.org was a CNAME to proxyhog.com, which uBlock Origin,
+// Brave and common DNS blocklists drop.
+const POSTHOG_API_HOST = "https://r.cozyclay.org";
 // First-launch answers plus the `npx cozyclay --via <source>` values the
 // landing page's copy commands and installers carry (#466). Mirrors analytics HEARD_FROM_SOURCES.
 export const FIRST_LAUNCH_SOURCES = Object.freeze(["x", "hn", "reddit", "github", "friend", "other", "site", "playground", "installer"]);
@@ -125,4 +127,26 @@ export function takeRuntimeTelemetryConfig(
 			? installKind
 			: env.npm_config_global === "true" || env.npm_config_global === true ? "global" : "npx",
 	};
+}
+
+// cli:launched (#1407): one per run, sent from Node when the studio page is first served, so a launch
+// whose browser blocks analytics still counts once. Same anonymous id and properties as the page;
+// never awaited and never retried, and nothing at all when telemetry is off.
+const OS_LABEL = { darwin: "macos", win32: "windows", linux: "linux" };
+let cliLaunchSent = false;
+export function sendCliLaunch(runtime, { fetchImpl = globalThis.fetch, platform = process.platform } = {}) {
+	if (cliLaunchSent || !runtime?.telemetryEnabled || !runtime.installationId || typeof fetchImpl !== "function") return null;
+	cliLaunchSent = true;
+	const properties = {
+		distribution: "npm", app_version: runtime.appVersion ?? null, origin_kind: "local", os: OS_LABEL[platform] ?? "unknown",
+		install_kind: runtime.installKind, internal_qa: runtime.internalQa === true, first_launch: runtime.firstLaunch === true,
+		$process_person_profile: false,
+	};
+	const body = JSON.stringify({ api_key: runtime.apiKey, event: "cli:launched", distinct_id: runtime.installationId, properties });
+	return Promise.resolve()
+		.then(() => fetchImpl(`${runtime.apiHost}/e/`, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(5000) }))
+		.then((response) => response.ok, () => false);
+}
+export function resetCliLaunchForTests() {
+	cliLaunchSent = false;
 }

@@ -3,6 +3,7 @@ import { FIRST_EDIT_KINDS, FIRST_EDIT_VERSION } from "./semantic-edit.js";
 import { ERROR_TYPE_VALUES, EXPORT_FAILURE_CODES, NO_REPLAY, REPLAY_INIT, UI_LOCALE_VALUES, exportPropAllowed, recordsReplay, uiLocale } from "./analytics-values.js";
 import { bump as bumpFriction, observeLongTasks, snapshot as frictionSnapshot } from "./analytics-friction.js";
 import { STRICT_EVENT_KEYS, strictPropValidator, turnOriginAllowed } from "./analytics-strict.js";
+import { ackFirstLaunch } from "./first-launch-ack.js";
 export const MCP_TOOL_CATEGORIES = Object.freeze(["read", "camera", "scene_write", "prompt_authoring", "frame_capture", "motion_generate", "motion_apply", "project_io", "other"]);
 // The live MCP tools (mcp/tool-handlers.mjs liveWorkspaceTools) plus "other".
 // Any other name is sent as "other"; test/verify-analytics.mjs holds the two lists equal.
@@ -692,7 +693,7 @@ export function resolveAnalyticsRuntime({
 			kind: "enabled",
 			distribution: "npm",
 			apiKey: runtime.apiKey,
-			apiHost: runtime.apiHost || "https://t.cozyclay.org",
+			apiHost: runtime.apiHost || "https://r.cozyclay.org",
 			appVersion: runtime.appVersion || null,
 			installationId: runtime.installationId,
 			firstLaunch: runtime.firstLaunch === true,
@@ -816,10 +817,8 @@ export async function initAnalytics({ lite = false } = {}) {
 			if (!lite) { installSessionEndListeners(resolved, globalProperties); installErrorListeners(); observeLongTasks(); void recordDeviceProfile(); }
 			if (resolved.distribution === "npm" && !lite) {
 				track("app:session_started");
-				if (resolved.firstLaunch) {
-					const heardFrom = resolved.firstLaunchHeardFrom;
-					track("install:first_launch", heardFrom ? { heard_from: heardFrom } : {});
-				}
+				// The launcher marks the first launch done only once this page confirms it went out (#1408).
+				if (resolved.firstLaunch) { track("install:first_launch", resolved.firstLaunchHeardFrom ? { heard_from: resolved.firstLaunchHeardFrom } : {}); void ackFirstLaunch(resolved.apiHost); }
 			}
 		} catch {
 			console.info("[analytics] initialization failed");
