@@ -47,9 +47,10 @@ export function aimAt(position, target) {
  *   Alt + left-drag       orbit the pivot the caller supplies (the selection)
  *   wheel                 dolly
  *
- * Fly, pan and orbit request pointer lock for the hold so the system
- * cursor stays at the press and reappears there on release. Capture plus
- * clientX remains the fallback when lock is denied.
+ * Fly, pan and orbit ask for pointer lock for the length of the hold, so the
+ * system cursor stays where the press began, comes back there on release, and
+ * the view can keep turning past the window edge. When the lock is refused,
+ * pointer capture plus client coordinates remain the fallback.
  *
  * `getPivot()` is optional and returns a world point to orbit; without one,
  * Alt-drag orbits a point straight ahead of the lens. `speed`/`onSpeedChange` let the caller own the fly speed; `onSpeedChange` gets an updater, like a state setter.
@@ -72,14 +73,16 @@ export function FlyControls({ enabled, cameraLocked = false, camRef, look, getPi
 		const element = gl.domElement;
 		element.tabIndex = 0;
 		element.style.touchAction = "none";
-		let lockPending = false;
-		let lockAttempts = 0;
+		let lockPending = false; // a lock was requested and neither granted nor failed yet
+		let lockAttempts = 0; // lock requests made during this hold
 
 		const isTyping = () => {
 			const el = document.activeElement;
 			return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT");
 		};
 		const isLocked = () => document.pointerLockElement === element;
+		// At most two requests per hold: the press, and one retry on the first
+		// move after a denial. A refusal is never an error the user sees.
 		const requestNavLock = () => {
 			if (lockPending || isLocked() || lockAttempts >= 2) return;
 			if (typeof element.requestPointerLock !== "function") return;
@@ -87,16 +90,14 @@ export function FlyControls({ enabled, cameraLocked = false, camRef, look, getPi
 			lockPending = true;
 			try {
 				const result = element.requestPointerLock();
-				if (result && typeof result.catch === "function") {
-					result.catch(() => { lockPending = false; });
-				}
+				if (result && typeof result.then === "function") result.then(undefined, () => { lockPending = false; });
 			} catch {
 				lockPending = false;
 			}
 		};
 		const releaseNavLock = () => {
 			lockPending = false;
-			if (document.pointerLockElement === element) document.exitPointerLock();
+			if (isLocked()) document.exitPointerLock();
 		};
 		// Pointer events can arrive faster than the display refreshes. Camera
 		// refs are updated immediately for the latest input, but invalidate the
@@ -137,29 +138,28 @@ export function FlyControls({ enabled, cameraLocked = false, camRef, look, getPi
 			const key = KEY_BY_CODE[e.code];
 			if (key) keys.current.delete(key);
 		};
-		// During a live hold Esc releases navigation first. Never prevent the
-		// browser's unlock default, and never suppress a later Escape by time:
-		// once pointerlockchange or pointerup ended the hold, App owns Esc again.
+		// Escape during a held navigation ends the hold here, in the capture
+		// phase, so the App's own Escape (clear selection) never sees it. The
+		// default stays: it is what makes the browser give the lock back.
 		const onEscapeCapture = (e) => {
 			if (e.key !== "Escape") return;
-			if (isLocked() || lockPending || gesture.current) {
-				e.stopPropagation();
-				endGesture();
-			}
+			if (!isLocked() && !lockPending && !gesture.current) return;
+			e.stopPropagation();
+			endGesture();
 		};
 
 		const endGesture = (e) => {
 			const active = gesture.current;
 			if (!active) return;
-			// Mouse buttons share one pointerId. A left-up during a right-held
-			// fly must not end the look; blur/cancel have no button and always end.
+			// Every mouse button shares one pointerId, so only the press that started
+			// the hold may end it; events with no pointer (blur, lock change) always do.
 			if (e && typeof e.pointerId === "number" && e.pointerId !== active.pointerId) return;
-			if (e?.type === "pointerup" && e.button !== active.button) return;
+			if (e && e.type === "pointerup" && e.button !== active.button) return;
 			if (e && active.pointerId !== undefined && element.hasPointerCapture(active.pointerId)) {
 				element.releasePointerCapture(active.pointerId);
 			}
-			// Clear the gesture before exitPointerLock so pointerlockchange
-			// cannot re-enter and double-commit.
+			// Clear the gesture before releasing the lock, so the pointerlockchange
+			// the release causes cannot re-enter here and commit a second time.
 			gesture.current = null;
 			if (typeof window !== "undefined") window.__cozyclayCameraGesture = false;
 			releaseNavLock();
@@ -172,24 +172,25 @@ export function FlyControls({ enabled, cameraLocked = false, camRef, look, getPi
 			if (active.changed) { cameraChangeRef.current?.(); noteCameraGesture(active.kind); }
 		};
 
+		// Engaging pointer lock makes the browser drop pointer capture. Ending the
+		// hold here would abort it before the first move and kill WASD, so a
+		// capture lost to a pending or held lock is ignored.
 		const onLostCapture = (e) => {
-			// Pointer lock releases capture when it engages. Ending the gesture
-			// here would abort fly/pan/orbit before the first move, and WASD
-			// during a right-held walk would go dead.
 			if (gesture.current && (lockPending || isLocked())) return;
 			endGesture(e);
 		};
-
 		const onPointerLockChange = () => {
+			lockPending = false;
 			if (isLocked()) {
-				lockPending = false;
+				// A grant that lands after the release is handed straight back.
 				if (!gesture.current) document.exitPointerLock();
 				return;
 			}
-			lockPending = false;
 			if (gesture.current) endGesture();
 		};
-		const onPointerLockError = () => { lockPending = false; };
+		const onPointerLockError = () => {
+			lockPending = false;
+		};
 
 		const onPointerDown = (e) => {
 			if (cameraLocked) return;
@@ -226,12 +227,11 @@ export function FlyControls({ enabled, cameraLocked = false, camRef, look, getPi
 		const onPointerMove = (e) => {
 			const active = gesture.current;
 			if (!active) return;
-			if (!isLocked() && !lockPending && e.pointerType !== "touch" && e.pointerType !== "pen") {
-				requestNavLock();
-			}
 			const locked = isLocked();
-			const dx = locked ? (e.movementX ?? 0) : e.clientX - active.x;
-			const dy = locked ? (e.movementY ?? 0) : e.clientY - active.y;
+			if (!locked && !lockPending && e.pointerType !== "touch" && e.pointerType !== "pen") requestNavLock();
+			// Locked, the cursor does not move: the deltas come from movementX/Y.
+			const dx = locked ? e.movementX || 0 : e.clientX - active.x;
+			const dy = locked ? e.movementY || 0 : e.clientY - active.y;
 			if (!locked) {
 				active.x = e.clientX;
 				active.y = e.clientY;

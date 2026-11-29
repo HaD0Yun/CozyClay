@@ -1513,9 +1513,9 @@ Studio
 - Look through has one entry in the Shot monitor; the on-screen Shot camera
   indicator and Esc return to the free camera without a duplicate toolbar
   toggle.
-- Camera fly, pan and orbit lock the pointer for the hold: the cursor hides,
-  the view can turn past the window edge, and release puts the cursor back
-  where the press started.
+- Camera fly, pan and orbit gestures hold pointer lock while the mouse button
+  is down: the cursor hides, the view keeps turning past the window edge, and
+  on release the cursor comes back where the press started.
 - One undo entry per key light, environment and character transform gesture;
   agent camera history stays reachable after an object undo; persistence
   elements are declared and verified.
@@ -1530,7 +1530,8 @@ Housekeeping
 ## 1.8.1
 
 The Studio camera tutorial now starts where the landing page does and shows
-where to click. Look-through flies the shot camera instead of opening the player.
+where to click. Look through now flies the shot camera instead of opening the
+chrome-free player.
 
 - Opening the tutorial (Settings ▾ → Camera tutorial or `/app/?tutorial=camera`)
   loads the City Block starter scene with the walk take on its character, at
@@ -1543,9 +1544,10 @@ where to click. Look-through flies the shot camera instead of opening the player
   turning green as they are pressed. The hint card names the region ("↓
   Timeline, Shots lane", "→ Viewport"). Overlays never take the pointer and go
   static under `prefers-reduced-motion`.
-- **Look through** on the Camera bar (and the Shot monitor's expand icon) hands
-  the viewport to the shot camera with the same fly bindings as the free camera.
-  Esc returns. The chrome-free player remains the Workflow embed.
+- **Look through** on the Camera bar and the Shot monitor's expand icon hand
+  the viewport to the shot camera, which flies with the same keys and mouse as
+  the free camera; Esc returns to the free camera. The chrome-free player stays
+  for the Workflow embed.
 
 ## 1.8.0
 
