@@ -90,6 +90,7 @@
     "three": "^0.187.0",
     "three-bvh-csg": "^0.0.18",
     "three-mesh-bvh": "^0.9.16",
+    "three-stdlib": "^2.36.1",
     "vite": "^8.2.0"
   },
   "bin": {
