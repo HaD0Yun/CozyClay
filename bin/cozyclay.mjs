@@ -35,7 +35,7 @@ import {
 	readTelemetryState,
 	setTelemetryEnabled,
 	setTelemetryInternalQa,
-	takeRuntimeTelemetryConfig,
+	takeRuntimeTelemetryConfig, sendCliLaunch,
 	FIRST_LAUNCH_SOURCES,
 } from "./telemetry-state.mjs";
 
@@ -313,7 +313,8 @@ server = createServer((req, res) => {
 		return;
 	}
 	if (target === join(DIST, "app", "index.html")) {
-		runtimeTelemetry = takeRuntime();
+		// cli:launched once per run, from Node, so a browser that blocks analytics still counts (#1407).
+		runtimeTelemetry = takeRuntime(); void sendCliLaunch(runtimeTelemetry);
 		// Whether this launch is the newest release, from the registry answer the
 		// update check already cached (#466). Never a request of its own.
 		const runtime = { ...runtimeTelemetry, updateStatus: updateChecksEnabled ? readUpdateStatus(version, STATE_DIR) : "unknown" };
