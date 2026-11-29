@@ -9,20 +9,20 @@ export const SUBJECT_HEIGHT_M = 1.8;
 // to the body it is pointing at, and only this pivot reports that honestly.
 export const FRAMING_PIVOT_Y = 1.3;
 
-// Filmback presets owned by the app, in millimetres: the format's gate size,
-// not the full photosite area. The keys (and each `id`) are wire identifiers:
-// scene data stores them and the USD export writes them, so renaming one needs
-// a document migration.
+// Camera gate sizes in millimetres. The keys travel on the wire: scene
+// documents and the USD export store them, so renaming one needs a migration.
+const sensor = (id, label, widthMm, heightMm) => Object.freeze({ id, label, widthMm, heightMm });
 export const SENSOR_FORMATS = Object.freeze({
-	super16: Object.freeze({ id: "super16", label: "Super 16", widthMm: 12.52, heightMm: 7.41 }),
-	super35: Object.freeze({ id: "super35", label: "Super 35", widthMm: 24.89, heightMm: 18.66 }),
-	fullFrame: Object.freeze({ id: "fullFrame", label: "Full Frame", widthMm: 36, heightMm: 24 }),
-	"65mm": Object.freeze({ id: "65mm", label: "65mm", widthMm: 52.63, heightMm: 23.01 }),
+	super16: sensor("super16", "Super 16", 12.52, 7.41),
+	super35: sensor("super35", "Super 35", 24.89, 18.66),
+	fullFrame: sensor("fullFrame", "Full Frame", 36, 24),
+	"65mm": sensor("65mm", "65mm", 52.63, 23.01),
 });
+
 export const DEFAULT_SENSOR_FORMAT = "fullFrame";
 export const DEFAULT_ASPECT_RATIO = 16 / 9;
 
-// Output presets: width over height of the delivered frame.
+// Width over height of the delivered frame, by preset label.
 export const SHOT_ASPECT_RATIOS = Object.freeze({
 	"16:9": 16 / 9,
 	"2.39:1": 2.39,

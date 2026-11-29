@@ -352,7 +352,7 @@ assert.match(
 	"the outgoing scene snapshots actor state, shot aspect and filmback",
 );
 assert.match(appSource, /loadStoreDomains\(\{[^\n]*cast: stage\.characters \}\)/, "opening a scene restores its cast through the owned load boundary");
-const openSceneBody = /function openScene\(scene, nextScenes\) \{([\s\S]*?)\n\t\}/.exec(appSource)?.[1] ?? "";
+const openSceneBody = /function openScene\(scene, nextScenes[^)]*\) \{([\s\S]*?)\n\t\}/.exec(appSource)?.[1] ?? "";
 assert.doesNotMatch(
 	openSceneBody,
 	/setRigs\(\{\}\)/,

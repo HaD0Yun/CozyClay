@@ -480,7 +480,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			},
 		}))));
 		// The motion tool (motion-door.mjs): body motion of rig characters goes to the motion environment.
-		const motionDoor = await (await import("./motion-door.mjs")).turnMotionDoor({ value, env, models: ensureWorkflowModels, hub, tools, transaction: turnTransaction, admission, signal: controller.signal });
+		const motionDoor = await (await import("./motion-door.mjs")).turnMotionDoor({ value, env, models: ensureWorkflowModels, hub, tools, transaction: turnTransaction, admission, signal: controller.signal, report: telemetry.motionRun });
 		// The turn's step checklist (plan-tool.mjs): the model calls it directly or inside a script, and the panel shows it.
 		// A script's tools tell the motion door every id they change (motionDoor.nested), so a running motion's guard sees past the summary.
 		// A script that fails keeps the calls that went through, as separate tool calls do: its result names the failed
@@ -506,7 +506,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		const telemetryTools = new Map();
 		const emitFrame = frame => {
 			if (frame.type === "tool.start") {
-			telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name)), name: frame.name });
+			telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name, frame.args), frame.name), name: frame.name });
 			return send(frame);
 			}
 			if (frame.type === "tool.done") {
@@ -557,7 +557,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			for await (const frame of turnTransaction.run(reviewing && !value.task ? reviewedStart({ start: input => session.modelSession.start(input), signal: controller.signal, settled: value.main?.settled, review: createTurnReview({ invoke: tools.internal.invoke, resolveImage: tools.resolveImage, hub, workspaceHandle: value.context.host.workspaceHandle, scope: value.task?.scope }) }) : input => session.modelSession.start(input))({
 				surface: "studio", sessionId: value.sessionId, model: modelKey, effort: value.effort,
 				text: value.text, attachments: value.attachments, contextText: encodeStudioContext(value.context, { relations: reviewing ? await turnRelations(hub, value.context.host.workspaceHandle) : null }) + (value.main?.contextText() ?? "") + (motionDoor?.note() ? `\n${motionDoor.note()}` : ""), frameObservation,
-				reportCost: Boolean(value.task || value.main), context: value.context, note: value.editNote, tools: value.main ? value.main.tools({ studio: modelTools, hub, admission }) : motionDoor ? motionDoor.with([...modelTools, plan.track(scriptTool), plan]) : [...modelTools, plan.track(scriptTool), plan], motionTool: Boolean(motionDoor), unfinished: motionDoor?.unfinished, systemPrompt: value.main?.systemPrompt, signal: controller.signal, emit: send,
+				reportCost: Boolean(value.task || value.main), context: value.context, note: value.editNote, tools: value.main ? value.main.tools({ studio: modelTools, hub, admission }) : motionDoor ? motionDoor.with([...modelTools, plan.track(scriptTool), plan]) : [...modelTools, plan.track(scriptTool), plan], motionTool: Boolean(motionDoor), unfinished: motionDoor?.unfinished, motionPending: motionDoor?.pending, planDone: plan.done, systemPrompt: value.main?.systemPrompt, signal: controller.signal, emit: send,
 				meta: persistenceMeta,
 				quotaEvent: headers => codex?.parseQuotaHeaders ? quotaEvent(codex, headers) : { type: "quota", plan: null, primary: { usedPercent: null, windowMinutes: null, resetAt: null }, credits: { has: null } },
 			})) emitFrame(frame);
@@ -813,7 +813,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		};
 		const emitFrame = (frame) => {
 			if (frame.type === "tool.start") {
-				telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name)), name: frame.name });
+				telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name, frame.args), frame.name), name: frame.name });
 				return send(frame);
 			}
 			if (frame.type === "tool.done") {

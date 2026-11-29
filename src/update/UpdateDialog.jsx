@@ -4,6 +4,7 @@ import { useStudioShell } from "../shell/studio-shell-context.js";
 import { agentTurnRunning, subscribeAgentTurns } from "../workflow/agent-turn-telemetry.js";
 import { ko } from "../locale.js";
 import { updateBlocked } from "./update-client.js";
+import { hintText } from "./update-hint.js";
 
 // The update dialog: the MenuDialog markup (src/shell/MenuBar.jsx) and its
 // menubar-dialog-* classes, copied rather than shared (that file has no LOC room).
@@ -25,6 +26,7 @@ function titleOf(state) {
 	if (state.view === "restarting") return ko("Restarting…", "다시 시작하는 중…", "正在重启…");
 	if (state.view === "restarted") return ko(`Updated to ${v}`, `${v}로 업데이트됨`, `已更新到 ${v}`);
 	if (state.view === "restart_timeout") return ko("Restart didn't finish", "다시 시작하지 못했어요", "重启未完成");
+	if (state.view === "restart_refused") return ko("Restart didn't start", "다시 시작을 못 했어요", "无法重启");
 	return ko(`CozyClay ${v} is available`, `CozyClay ${v} 버전이 나왔어요`, `CozyClay ${v} 已发布`);
 }
 
@@ -44,12 +46,12 @@ function bodyOf(state) {
 			"CozyClay가 30초 안에 돌아오지 않았어요. 터미널에서 종료(Ctrl+C)하고 `cclay`를 다시 실행하세요.",
 			"CozyClay 未在 30 秒内恢复。请在终端中退出（Ctrl+C），然后重新运行 `cclay`。");
 	}
-	if (state.kind === "npx") {
-		return ko("Quit CozyClay in the terminal (Ctrl+C) and run `npx cozyclay@latest`. Closing the browser tab alone keeps the old version running.",
-			"터미널에서 CozyClay를 종료(Ctrl+C)하고 `npx cozyclay@latest`를 실행하세요. 브라우저 탭만 닫으면 옛 버전이 계속 돌아가요.",
-			"请在终端中退出 CozyClay（Ctrl+C），然后运行 `npx cozyclay@latest`。只关闭浏览器标签页，旧版本会继续运行。");
+	if (state.view === "restart_refused") {
+		return ko("CozyClay couldn't start the new version from here. Try again, or quit it in the terminal (Ctrl+C) and run `cclay` again.",
+			"여기서 새 버전을 시작하지 못했어요. 다시 시도하거나, 터미널에서 종료(Ctrl+C)하고 `cclay`를 다시 실행하세요.",
+			"无法从这里启动新版本。请重试，或在终端中退出（Ctrl+C）后重新运行 `cclay`。");
 	}
-	return null;
+	return hintText(state);
 }
 
 /** navigator.clipboard, else a hidden textarea and execCommand("copy"). Resolves true when copied. */
@@ -156,7 +158,7 @@ export default function UpdateDialog({ state, onClose, onLater, onUpdate, onRest
 						{state.actions.includes("later") && (
 							<button type="button" data-testid="update-later" onClick={onLater}>{ko("Later", "나중에", "稍后")}</button>
 						)}
-						{["restart_needed", "restart_timeout"].includes(state.view) && (
+						{["restart_needed", "restart_timeout", "restart_refused"].includes(state.view) && (
 							<button type="button" onClick={onClose}>{ko("Close", "닫기", "关闭")}</button>
 						)}
 					</div>

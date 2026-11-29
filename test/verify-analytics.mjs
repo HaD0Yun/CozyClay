@@ -9,7 +9,7 @@ import { noteRefusal as noteBusRefusal } from "../src/command-bus-telemetry.js";
 import { STRICT_EVENT_KEYS, bucketAge, bucketLong, refusalCodeOf, strictPropValidator } from "../src/analytics-strict.js";
 import * as postTurn from "../src/post-turn-edits.js";
 import { draftTelemetrySeam, noteDraftCompiled } from "../src/motion-draft-telemetry.js";
-import { uiLocale } from "../src/analytics-values.js";
+import { AGENT_TOOL_NAMES, uiLocale } from "../src/analytics-values.js";
 import { crashTelemetrySeam, reportGlLost, reportRenderCrash } from "../src/crash-telemetry.js";
 import { noteNoticeShown, noteUpdateClicked, noteUpdatePolled, updateTelemetrySeam } from "../src/update/update-telemetry.js";
 import * as promptTelemetry from "../src/workflow/prompt-telemetry.js";
@@ -168,6 +168,7 @@ assert.deepEqual(
 		firstLaunch: false,
 		firstLaunchHeardFrom: null,
 		installKind: null,
+		launchHost: null,
 		originKind: "hosted",
 		internalQa: false,
 		updateStatus: null,
@@ -204,6 +205,7 @@ const expectedNpmRuntime = {
 	firstLaunch: true,
 	firstLaunchHeardFrom: null,
 	installKind: "npx",
+	launchHost: "none",
 	originKind: "local",
 	internalQa: false,
 	updateStatus: "unknown",
@@ -1096,6 +1098,7 @@ async function runtimeFixture({
 	origin = "http://127.0.0.1:5180", search = "", store = new Map(),
 	env = { PROD: true, VITE_POSTHOG_KEY: "test", VITE_APP_VERSION: "1.8.1" },
 	dnt = false, beacon = true, sync, sessionId = "0192f0d6-3a4b-7c2d-8e9f-abcdefabcdef", early,
+	update = () => ({ ok: false }), // the launcher's GET /__cozyclay/update answer (#1415)
 } = {}) {
 	const records = [], beacons = [], requests = [];
 	const listeners = new Map();
@@ -1134,6 +1137,8 @@ async function runtimeFixture({
 				const telemetryEnabled = JSON.parse(init.body).enabled;
 				return { ok: true, json: async () => ({ ...runtime, telemetryEnabled, installationId: telemetryEnabled ? runtime.installationId : null }) };
 			}
+			if (url === "/__cozyclay/update") return update(init);
+			if (url === "/__cozyclay/first-launch") return { ok: true };
 			return { ok: false };
 		},
 		__COZYCLAY_RUNTIME__: runtime, __analyticsSdkFixture: sdk,
@@ -1160,20 +1165,23 @@ async function runtimeFixture({
 	};
 }
 try {
-	const globalKeys = ["distribution", "origin_kind", "install_kind", "app_version", "internal_qa", "os"];
+	const globalKeys = ["distribution", "origin_kind", "install_kind", "launch_host", "app_version", "internal_qa", "os"];
 	const cohortFixtures = [];
 	for (const internalQa of [false, true]) {
 		for (const distribution of ["npm", "hosted"]) {
 			const run = await runtimeFixture({
 				...(distribution === "hosted" ? { runtime: null, origin: "https://cozyclay.org", search: internalQa ? "?internal_qa=1" : "" }
-					: { runtime: { distribution, telemetryEnabled: true, installationId, apiKey: "test", appVersion: "1.8.1", apiHost: "https://telemetry.invalid", installKind: "global", internalQa } }),
+					: { runtime: { distribution, telemetryEnabled: true, installationId, apiKey: "test", appVersion: "1.8.1", apiHost: "https://telemetry.invalid", installKind: "global", launchHost: "store", internalQa } }),
 			});
 			run.module.track("scene:loaded", { scene_source: "library", internal_qa: !internalQa, distribution: "forged", prompt: "private" });
 			const [ended] = await run.unload();
 			assert.equal(run.beacons.length, 2, "pagehide plus beforeunload sends each end event exactly once");
-			assert.equal(ended.properties.session_id, "0192f0d6-3a4b-7c2d-8e9f-abcdefabcdef", `${distribution} session end carries the SDK session id`);
+			assert.match(ended.properties.session_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/, `${distribution} session end carries a random page-load id`);
+			assert.notEqual(ended.properties.session_id, "0192f0d6-3a4b-7c2d-8e9f-abcdefabcdef", "not the SDK session id, which outlives a reload on the hosted site (#1415)");
 			for (const record of run.records) {
 				assert.equal(record.properties.internal_qa, internalQa, "every capture carries the declared marker, never event-supplied overrides");
+				// #1414: what started the launch rides on every npm event; hosted pages have no launcher
+				assert.equal(record.properties.launch_host, distribution === "npm" ? "store" : undefined, `${distribution} launch_host`);
 				for (const key of globalKeys) assert.equal(ended.properties[key], record.properties[key], `${distribution} beacon/capture parity: ${key}`);
 				assert.equal(ended.properties.distinct_id, record.properties.distinct_id);
 				assert.equal(Object.hasOwn(record.properties, "prompt"), false);
@@ -1191,7 +1199,7 @@ try {
 		console.log("PASS hosted builds fall back to the package version for app_version");
 	}
 	{
-		const run = await runtimeFixture({ sessionId: "private session" });
+		const run = await runtimeFixture();
 		const before = run.records.length;
 		run.module.track("private:unlisted", { scene_source: "library" });
 		run.module.track("motion:compile_private", {});
@@ -1199,7 +1207,8 @@ try {
 		run.module.track("scene:loaded", { scene_source: "library" });
 		assert.equal(run.records.at(-1).event, "scene:loaded", "allowlisted events still send");
 		const [ended] = await run.unload();
-		assert.equal(Object.hasOwn(ended.properties, "session_id"), false, "a malformed session id is dropped by the validator");
+		assert.deepEqual(sanitizeProps("app:session_ended", { session_id: "private session" }), {}, "a malformed session id is dropped by the validator");
+		assert.equal(typeof ended.properties.session_id, "string");
 		assert.equal(ended.properties.action_count_bucket, "1-3", "dropped events do not count as actions");
 		assert.equal(ended.properties.scenes_touched, 1);
 		assert.deepEqual(sanitizeProps("app:session_ended", { duration_bucket: "1-3s", scenes_touched: 21, action_count_bucket: "lt1m", pose_edit_bucket: 2, distinct_id: "x" }), {},
@@ -1244,7 +1253,7 @@ try {
 		assert.equal(summary.event, "app:friction_summary");
 		assert.equal(summary.properties.distinct_id, ended.properties.distinct_id);
 		assert.equal(summary.properties.distribution, ended.properties.distribution, "the summary carries the same global properties");
-		const { distinct_id: _id, distribution: _d, app_version: _v, origin_kind: _o, os: _os, install_kind: _k, update_status: _u, internal_qa: _q, ...counters } = summary.properties;
+		const { distinct_id: _id, distribution: _d, app_version: _v, origin_kind: _o, os: _os, install_kind: _k, launch_host: _h, update_status: _u, internal_qa: _q, ...counters } = summary.properties;
 		assert.deepEqual(counters, {
 			active_time: ended.properties.duration_bucket,
 			refusals_ui: "1", refusals_agent: "4-5", undos: "1", errors: "2", rage_clicks: "0", dead_clicks: "0", shortcut_ignored: "0",
@@ -1264,6 +1273,60 @@ try {
 		assert.equal(Object.hasOwn(update[2].properties, "version"), false, "never a version string");
 		assert.equal(ended.properties.action_count_bucket, "0", "the update events are passive and never count as actions");
 		console.log("PASS update:* events are allowlisted through STRICT_EVENT_KEYS and passive");
+	}
+	{
+		// #1415 item 1: the hosted SDK keeps its session id in localStorage, so a reload reused it and one id
+		// named several app:session_ended rows. Each page load now sends one row with its own id.
+		const hostedStore = new Map(), ids = [];
+		for (let load = 0; load < 2; load += 1) {
+			const run = await runtimeFixture({ runtime: null, origin: "https://cozyclay.org", store: hostedStore });
+			run.listeners.get("pagehide")?.();
+			run.listeners.get("pagehide")?.(); // a bfcache restore and a second hide
+			run.listeners.get("beforeunload")?.();
+			const sent = await Promise.all(run.beacons.map(async ({ body }) => JSON.parse(await body.text())));
+			assert.deepEqual(sent.map(({ event }) => event), ["app:session_ended", "app:friction_summary"], "one end row of each per page load");
+			ids.push(sent[0].properties.session_id);
+		}
+		assert.notEqual(ids[0], ids[1], "two page loads in one SDK session send two different session ids");
+		console.log("PASS session end: one row per page load, with an id unique to the page load");
+	}
+	{
+		// #1415 item 3: the served page carries the status cached when it was served ("unknown" before the
+		// launch's first registry check lands); the launcher's answer replaces it before any event goes out.
+		const answer = (body) => () => ({ ok: true, json: async () => body });
+		const statusOf = async (options) => {
+			const run = await runtimeFixture({ ...options, early: (module) => module.track("scene:created", { scene_source: "startup" }) });
+			const [ended] = await run.unload();
+			const started = run.records.find(({ event }) => event === "app:session_started");
+			assert.equal(ended.properties.update_status, started.properties.update_status, "the end beacon carries the same status");
+			assert.deepEqual(run.records.map(({ event }) => event), ["$pageview", "app:session_started", "scene:created"], "session_started keeps its place: nothing but the page view goes out before it");
+			for (const record of run.records) assert.equal(record.properties.update_status, started.properties.update_status, `${record.event} carries the page load's one status`);
+			return { status: started.properties.update_status, asked: run.requests.filter(({ url }) => url === "/__cozyclay/update").length };
+		};
+		const unknownRuntime = { distribution: "npm", telemetryEnabled: true, installationId, appVersion: "1.8.1", apiKey: "test", apiHost: "https://telemetry.invalid", installKind: "npx", updateStatus: "unknown" };
+		assert.deepEqual(await statusOf({ runtime: unknownRuntime, update: answer({ enabled: true, status: "outdated", latest: "9.0.0" }) }), { status: "outdated", asked: 1 });
+		assert.deepEqual(await statusOf({ runtime: unknownRuntime, update: answer({ enabled: true, status: "latest", latest: "1.8.1" }) }), { status: "latest", asked: 1 });
+		assert.deepEqual(await statusOf({ runtime: unknownRuntime, update: answer({ enabled: false, status: "unknown" }) }), { status: "unknown", asked: 1 }, "update checks off stay unknown");
+		assert.deepEqual(await statusOf({ runtime: unknownRuntime, update: answer({ enabled: true, status: "unknown", latest: null }) }), { status: "unknown", asked: 1 }, "a registry that never answered stays unknown");
+		assert.deepEqual(await statusOf({ runtime: unknownRuntime, update: () => { throw new Error("offline"); } }), { status: "unknown", asked: 1 });
+		assert.deepEqual(await statusOf({ runtime: { ...unknownRuntime, updateStatus: "latest" } }), { status: "latest", asked: 0 }, "a known status asks nothing");
+		const hosted = await runtimeFixture({ runtime: null, origin: "https://cozyclay.org" });
+		assert.equal(hosted.requests.some(({ url }) => url === "/__cozyclay/update"), false, "the hosted site never asks a launcher");
+		console.log("PASS update_status follows the launcher's answer; unknown only when checks are off or the registry never answered");
+	}
+	{
+		// #1408, from the page side: only a first launch that sent install:first_launch acknowledges it to the
+		// launcher (src/first-launch-ack.js), after the analytics host answered.
+		const firstRuntime = { distribution: "npm", telemetryEnabled: true, installationId, appVersion: "1.8.1", apiKey: "test", apiHost: "https://telemetry.invalid", installKind: "npx", firstLaunch: true };
+		const run = await runtimeFixture({ runtime: firstRuntime });
+		assert.equal(run.records.filter(({ event }) => event === "install:first_launch").length, 1);
+		assert.deepEqual(run.requests.filter(({ url }) => url !== "/__cozyclay/update").map(({ url, init }) => [url, init.method ?? "GET"]),
+			[["https://telemetry.invalid/", "GET"], ["/__cozyclay/first-launch", "POST"]], "the page confirms once, after sending the event");
+		const later = await runtimeFixture({ runtime: { ...firstRuntime, firstLaunch: false } });
+		assert.equal(later.requests.some(({ url }) => url === "/__cozyclay/first-launch"), false, "no confirmation without a first launch");
+		const off = await runtimeFixture({ runtime: { ...firstRuntime, telemetryEnabled: false, installationId: null } });
+		assert.equal(off.requests.some(({ url }) => url === "/__cozyclay/first-launch"), false, "nothing sent, nothing confirmed");
+		console.log("PASS install:first_launch is confirmed to the launcher only after the page sent it");
 	}
 	const external = cohortFixtures.filter((row) => row.properties.internal_qa !== true);
 	assert.equal(external.some((row) => row.properties.internal_qa === true), false);
@@ -1367,8 +1430,86 @@ const { mcpToolCategory, mcpToolName, startWorkflowExecution } = await import(".
 		motion: "motion", motion_result: "motion", design_motion: "motion", plan: "planning", script: "scripting", capture_blocking_frame: "frame_capture", private_unlisted_tool: "other" };
 	for (const [name, category] of Object.entries(named)) assert.equal(agentToolCategory(name), category, name);
 	for (const name of [...STUDIO_TOOLS, ...Object.keys(named)]) assert.ok(analytics.AGENT_TOOL_CATEGORIES.includes(agentToolCategory(name)), `${name} lands in the closed list`);
-	assert.equal(STUDIO_TOOLS.filter(name => agentToolCategory(name) === "other").join(), "run_action", "run_action is the one Studio tool without a family");
 	console.log("PASS every Studio agent tool reports a family the analytics list accepts");
+}
+{
+	// #1415 item 4: tool_category was "other" on 86.4% of agent:tool_executed rows. Every tool the agents have
+	// today, read from where each is declared, has a family; a new tool without one fails here.
+	const { agentToolCategory } = await import("../bin/agent/turn-telemetry.mjs");
+	const { STUDIO_TOOLS } = await import("../src/studio-agent-protocol.js");
+	const { createAgentTools } = await import("../bin/agent/agent-tools.mjs");
+	const { createPlanTool } = await import("../bin/agent/plan-tool.mjs");
+	const { createScriptTool } = await import("../bin/agent/script-tool.mjs");
+	const { DESIGN_TOOL } = await import("../bin/agent/motion-design.mjs");
+	const source = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+	const mainTools = [...source("../bin/agent/main-agent.mjs").matchAll(/\bfn\("([a-z_]+)"/g)].map(([, name]) => name);
+	const motionTools = [...source("../bin/agent/motion-door.mjs").matchAll(/^\t+name: "([a-z_]+)"/gm)].map(([, name]) => name);
+	assert.ok(mainTools.includes("dispatch_task") && mainTools.includes("quick_edit"), "the main agent's tools are read");
+	assert.deepEqual(motionTools.sort(), ["motion", "motion_result"], "the motion tool and its result tool are read");
+	const workflow = createAgentTools({ handlers: [], session: {} });
+	const tools = [...new Set([...STUDIO_TOOLS, ...mainTools, ...motionTools, DESIGN_TOOL.name, createPlanTool().name, createScriptTool().name,
+		...workflow.map(({ name }) => name), workflow.internal.capture.name])];
+	const familyless = { run_action: "its family is its action's, below", quick_edit: "its family is the tool it runs, below" };
+	for (const name of tools) {
+		const category = agentToolCategory(name);
+		assert.ok(analytics.AGENT_TOOL_CATEGORIES.includes(category), `${name} lands in the closed list`);
+		assert.ok(category !== "other" || Object.hasOwn(familyless, name), `${name} has a tool_category family`);
+	}
+	// run_action: every action the editor declares, by id. project.*, export.* and ai.* fit no family.
+	const { commandDeclarations } = await import("../src/commands/index.js");
+	const { STUDIO_ACTIONS } = await import("../src/studio-actions.js");
+	const actions = [...new Set([...commandDeclarations().map(({ id }) => id), ...STUDIO_ACTIONS.map(({ id }) => id)])];
+	assert.ok(actions.length > 100, "the editor's actions are read");
+	const noFamily = ["project", "export", "ai"];
+	for (const action of actions) {
+		const category = agentToolCategory("run_action", { action });
+		assert.ok(analytics.AGENT_TOOL_CATEGORIES.includes(category), action);
+		assert.equal(category === "other", noFamily.includes(action.split(".")[0]), `run_action ${action}: ${category}`);
+	}
+	assert.equal(agentToolCategory("run_action", { action: "motion.compile" }), "motion");
+	assert.equal(agentToolCategory("run_action", { action: "view.frame" }), "view");
+	assert.equal(agentToolCategory("run_action", { action: "sculpt.compare" }), "scene_read");
+	assert.equal(agentToolCategory("run_action", { action: "shot.setCameraRail" }), "scene_write");
+	assert.equal(agentToolCategory("run_action", {}), "other");
+	assert.equal(agentToolCategory("quick_edit", { tool: "frame_shot", args: {} }), "scene_write");
+	assert.equal(agentToolCategory("quick_edit", { tool: "run_action", args: { action: "motion.keyObject" } }), "motion");
+	assert.equal(agentToolCategory("quick_edit", { tool: "quick_edit" }), "other");
+	assert.equal(agentToolCategory("dispatch_task"), "planning");
+	assert.equal(agentToolCategory("undo_task"), "scene_write");
+	// The two sidecar call sites hand over the call's arguments, or run_action could never be told apart.
+	assert.equal(source("../bin/agent/agent-routes.mjs").match(/agentToolCategory\(frame\.name, frame\.args\)/g)?.length, 2);
+	console.log(`PASS every agent tool (${tools.length}) and editor action (${actions.length}) has a tool_category family, except project, export and ai actions`);
+}
+{
+	// #1415 item 6: track() drops an event its allowlist does not name, silently. Every event name passed to
+	// track() under src/ has to be a key of it: a literal first argument, the literals of a computed one (a
+	// ternary), and, in a module that forwards a name it was handed (track(event, props)), every event-shaped
+	// literal of that module.
+	const { readdirSync } = await import("node:fs");
+	const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => entry.isDirectory()
+		? files(new URL(`${entry.name}/`, dir)) : /\.(m?js|jsx)$/.test(entry.name) ? [new URL(entry.name, dir)] : []);
+	const calls = [], forwarders = new Set();
+	for (const file of files(new URL("../src/", import.meta.url))) {
+		const text = readFileSync(file, "utf8"), name = file.pathname.split("/src/")[1];
+		for (const [, , event] of text.matchAll(/\btrack\(\s*(["'`])([^"'`$]+)\1/g)) calls.push({ file: name, event });
+		if (!/import\s*\{[^}]*\btrack\b[^}]*\}\s*from\s*["'][^"']*\/analytics\.js["']/.test(text)) continue;
+		for (const [, first] of text.matchAll(/\btrack\(\s*([^,)]*)/g)) {
+			if (/^["'`]/.test(first)) continue; // a plain literal, read above
+			const named = [...first.matchAll(/["'`]([^"'`$]+)["'`]/g)].map(([, event]) => event);
+			if (named.length === 0) forwarders.add(name);
+			for (const event of named) calls.push({ file: name, event });
+		}
+		if (forwarders.has(name)) for (const [, event] of text.matchAll(/"([a-z_]+:[a-z_]+)"/g)) calls.push({ file: name, event });
+	}
+	assert.deepEqual([...forwarders].sort(), ["crash-telemetry.js", "guide-telemetry.js", "update/update-telemetry.js"], "the modules that forward an event name to track(); a new one is read here like these");
+	for (const event of ["craft:first_action", "playground:first_action", "guide:step", "app:gl_lost", "update:finished"]) assert.ok(calls.some((call) => call.event === event), `${event} is read`);
+	assert.ok(calls.length >= 30, `track() calls are read (${calls.length})`);
+	for (const { file, event } of calls) assert.ok(Object.hasOwn(analytics.EVENT_PROPERTIES, event), `${file}: track("${event}") is in the allowlist`);
+	for (const event of ["hosted:composer_viewed", "hosted:login_started", "hosted:ticket_created", "hosted:result_opened", "hosted:opened_in_studio"]) {
+		assert.equal(Object.hasOwn(analytics.EVENT_PROPERTIES, event), false, `${event}: nothing sends it, so it is off the allowlist`);
+		assert.equal(privacyHtml.includes(event), false, `${event}: not disclosed`);
+	}
+	console.log(`PASS every event name passed to track() under src/ (${calls.length} names read) is in the allowlist`);
 }
 const executionId = "0123456789abcdef0123456789abcdef";
 assert.deepEqual(
@@ -1398,7 +1539,9 @@ assert.deepEqual(
 );
 assert.deepEqual(sanitizeProps("mcp:tool_requested", { request_id: executionId, tool_category: "other", tool_name: "private_unlisted_tool" }), { request_id: executionId, tool_category: "other" });
 assert.deepEqual(sanitizeProps("mcp:tool_requested", { request_id: executionId, tool_category: "other", tool_name: "other" }), { request_id: executionId, tool_category: "other", tool_name: "other" });
-assert.deepEqual(sanitizeProps("agent:tool_executed", { turn_id: executionId, tool_category: "other", tool_name: "describe_scene" }), { turn_id: executionId, tool_category: "other" });
+// #1414: agent:tool_executed names its tool from the agent's own list (AGENT_TOOL_NAMES), never MCP's or a private one.
+assert.deepEqual(sanitizeProps("agent:tool_executed", { turn_id: executionId, tool_category: "other", tool_name: "run_action" }), { turn_id: executionId, tool_category: "other", tool_name: "run_action" });
+assert.deepEqual(sanitizeProps("agent:tool_executed", { turn_id: executionId, tool_category: "other", tool_name: "save_project" }), { turn_id: executionId, tool_category: "other" });
 assert.deepEqual(sanitizeProps("mcp:tool_executed", { request_id: executionId, tool_category: "workflow_run", outcome: "succeeded" }), { request_id: executionId, outcome: "succeeded" });
 assert.deepEqual(sanitizeProps("workflow:run_failed", { run_id: executionId, duration_bucket: "1-3s", failure_code: "generation_failed" }), {
 	run_id: executionId, duration_bucket: "1-3s", failure_code: "generation_failed",
@@ -1447,7 +1590,7 @@ const executionSchemas = {
 	"workflow:run_cancelled": ["run_id", "duration_bucket", "failure_code"],
 	"workflow:result_applied": ["run_id"],
 	"agent:turn_requested": ["surface", "turn_id"],
-	"agent:tool_executed": ["turn_id", "tool_category", "outcome", "duration_bucket"],
+	"agent:tool_executed": ["turn_id", "tool_category", "tool_name", "outcome", "duration_bucket"],
 	"agent:turn_succeeded": ["turn_id", "duration_bucket", "authored", "refused_bucket"],
 	"agent:turn_failed": ["turn_id", "duration_bucket", "failure_code", "provider", "endpoint"],
 	"agent:turn_cancelled": ["turn_id", "duration_bucket", "failure_code"],
@@ -1494,6 +1637,7 @@ const executionEnums = [
 	["mcp:tool_executed", "outcome", ["succeeded", "failed", "uncertain", "cancelled"]],
 	["mcp:tool_requested", "tool_name", analytics.MCP_TOOL_NAMES],
 	["mcp:tool_executed", "tool_name", analytics.MCP_TOOL_NAMES],
+	["agent:tool_executed", "tool_name", AGENT_TOOL_NAMES],
 ];
 for (const [event, key, values] of executionEnums) {
 	const row = [...privacyHtml.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)].find(([row]) => row.includes(event))?.[0] ?? "";

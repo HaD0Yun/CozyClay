@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
-function pass(message) {
+const pass = (message) => {
 	console.log(`PASS ${message}`);
-}
+};
 
 const manifest = JSON.parse(readFileSync("public/manifest.webmanifest", "utf8"));
 assert.equal(manifest.name, "Cozy Clay");

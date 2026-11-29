@@ -1,133 +1,189 @@
 #!/usr/bin/env node
-// Browser QA for the optional export folder: the Preferences Export page and
-// the real save path (IndexedDB handle store, permission check, numbered
-// collision, disk write), with the directory picker replaced by an OPFS folder.
-//
-// QA_URL=http://127.0.0.1:5181/app/ CDP_PORT=9331 QA_OUT=/tmp/cozyclay-export-workspace-qa node tools/qa-browser.mjs -- node test/qa-export-workspace-browser.mjs
+// Browser QA for the optional export folder: the Export page in Preferences and
+// the real save path of src/export-workspace.js (remembered handle, permission
+// check, numbered names, bytes on disk). The system folder picker is replaced by
+// a folder in the page's origin private file system, so no dialog is needed.
+// Start Vite separately, then:
+//   QA_URL=http://127.0.0.1:5181/app/ CDP_PORT=9333 QA_OUT=/tmp/qa node tools/qa-browser.mjs -- node test/qa-export-workspace-browser.mjs
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SCENES_STORAGE_KEY } from "../src/scenes.js";
 
 const port = Number(process.env.CDP_PORT || 9222);
-const out = process.env.QA_OUT || "/tmp/cozyclay-export-workspace-qa";
-const downloads = join(out, "downloads");
-rmSync(downloads, { recursive: true, force: true });
-mkdirSync(downloads, { recursive: true });
+const origin = new URL(process.env.QA_URL || "http://127.0.0.1:5181/app/").origin;
+const outDir = process.env.QA_OUT || "/tmp/cozyclay-export-workspace-qa";
+const downloadDir = join(outDir, "downloads");
+const FOLDER = "qa-export";
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+rmSync(downloadDir, { recursive: true, force: true });
+mkdirSync(downloadDir, { recursive: true });
+
+// ---- DevTools connection --------------------------------------------------
 
 const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
 const target = targets.find((entry) => entry.type === "page" && entry.webSocketDebuggerUrl);
-if (!target) throw new Error(`No page target on CDP port ${port}`);
+if (!target) throw new Error(`no page target on DevTools port ${port}`);
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => {
-	ws.addEventListener("open", resolve, { once: true });
-	ws.addEventListener("error", reject, { once: true });
+	ws.onopen = resolve;
+	ws.onerror = reject;
 });
 
-let nextId = 1;
-const pending = new Map();
+let nextId = 0;
+const replies = new Map();
 const listeners = new Set();
-const runtimeErrors = [];
-let failures = 0;
-
-ws.addEventListener("message", (event) => {
-	const message = JSON.parse(event.data);
-	if (message.id && pending.has(message.id)) {
-		const { resolve, reject } = pending.get(message.id);
-		pending.delete(message.id);
-		if (message.error) reject(new Error(`${message.error.message} ${message.error.data ?? ""}`.trim()));
+const pageErrors = [];
+ws.onmessage = ({ data }) => {
+	const message = JSON.parse(data);
+	if (message.id && replies.has(message.id)) {
+		const { resolve, reject } = replies.get(message.id);
+		replies.delete(message.id);
+		if (message.error) reject(new Error(`${message.error.message} (${message.error.code})`));
 		else resolve(message.result);
 		return;
 	}
 	if (message.method === "Runtime.exceptionThrown") {
 		const details = message.params.exceptionDetails;
-		runtimeErrors.push(details.exception?.description || details.text);
+		pageErrors.push(details.exception?.description || details.text);
 	}
 	for (const listener of [...listeners]) listener(message);
-});
+};
 
 function send(method, params = {}) {
-	const id = nextId++;
-	ws.send(JSON.stringify({ id, method, params }));
-	return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+	return new Promise((resolve, reject) => {
+		nextId += 1;
+		replies.set(nextId, { resolve, reject });
+		ws.send(JSON.stringify({ id: nextId, method, params }));
+	});
 }
 
-function once(method, predicate = () => true, timeoutMs = 60000) {
+// Registered before the action that causes the event, so it cannot be missed.
+function nextEvent(methods, accept = () => true, ms = 60000) {
 	return new Promise((resolve, reject) => {
 		const listener = (message) => {
-			if (message.method !== method || !predicate(message.params)) return;
+			if (!methods.includes(message.method) || !accept(message.params)) return;
 			clearTimeout(timer);
 			listeners.delete(listener);
 			resolve(message.params);
 		};
 		const timer = setTimeout(() => {
 			listeners.delete(listener);
-			reject(new Error(`missing CDP event ${method}`));
-		}, timeoutMs);
+			reject(new Error(`no ${methods.join(" or ")} event within ${ms} ms`));
+		}, ms);
 		listeners.add(listener);
 	});
 }
 
 async function evaluate(expression) {
-	const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+	const result = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
 	if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
-	return result.result.value;
+	return result.result?.value;
 }
 
-function waitFor(expression, timeoutMs = 20000) {
-	return evaluate(`new Promise((resolve, reject) => {
-		const check = () => { try { return Boolean(${expression}); } catch { return false; } };
-		if (check()) return resolve(true);
-		const observer = new MutationObserver(() => {
-			if (!check()) return;
-			observer.disconnect();
-			clearTimeout(timer);
-			resolve(true);
-		});
-		const timer = setTimeout(() => {
-			observer.disconnect();
-			reject(new Error(${JSON.stringify(`Timed out waiting for: ${expression}`)}));
-		}, ${timeoutMs});
-		observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
-	})`);
+async function poll(expression, ms) {
+	const deadline = Date.now() + ms;
+	while (Date.now() < deadline) {
+		try {
+			if (await evaluate(expression)) return true;
+		} catch { /* page between documents */ }
+		await sleep(150);
+	}
+	return false;
 }
 
-function click(selector) {
-	return evaluate(`(() => {
-		const element = document.querySelector(${JSON.stringify(selector)});
-		if (!element) throw new Error(${JSON.stringify(`Missing control: ${selector}`)});
-		element.click();
-		return true;
-	})()`);
+async function waitFor(expression, label, ms = 20000) {
+	if (!await poll(expression, ms)) throw new Error(`timed out waiting for ${label}`);
 }
 
-async function screenshot(name) {
+// ---- reporting ------------------------------------------------------------
+
+let failures = 0;
+function check(name, ok, detail) {
+	if (ok) {
+		console.log(`PASS ${name}`);
+		return;
+	}
+	failures += 1;
+	console.log(detail === undefined ? `FAIL ${name}` : `FAIL ${name} - ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
+}
+
+async function screenshot(file) {
 	const { data } = await send("Page.captureScreenshot", { format: "png" });
-	const path = join(out, name);
+	const path = join(outDir, file);
 	writeFileSync(path, Buffer.from(data, "base64"));
 	console.log(`SCREENSHOT ${path}`);
 }
 
-function expect(name, condition, detail = "") {
-	if (condition) {
-		console.log(`PASS ${name}`);
-	} else {
-		failures += 1;
-		console.log(`FAIL ${name}${detail ? ` — ${detail}` : ""}`);
+// ---- page controls --------------------------------------------------------
+
+const byTestId = (id) => `document.querySelector('[data-testid="${id}"]')`;
+const exportNavItem = "[...document.querySelectorAll('[data-testid=preferences-nav-item]')].find((item) => item.textContent.trim() === 'Export')";
+const folderName = `(${byTestId("preferences-export-folder-name")}?.textContent || '').trim()`;
+const accessWarning = `!!${byTestId("preferences-export-folder")}?.querySelector('[role=status]')`;
+const STUDIO_READY = "!!window.__cozyclay?.rigA && !!document.querySelector('.v2-topbar')";
+
+async function click(expression, label) {
+	const point = await evaluate(`(() => {
+		const el = ${expression};
+		if (!el) return null;
+		const r = el.getBoundingClientRect();
+		return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+	})()`);
+	if (!point) throw new Error(`missing control: ${label}`);
+	for (const type of ["mousePressed", "mouseReleased"]) {
+		await send("Input.dispatchMouseEvent", { type, x: point.x, y: point.y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
 	}
 }
 
-const F = (x, z) => ({ pos: { x, y: 1.6, z }, yaw: 0, pitch: -0.08, fovDeg: 45 });
-const shot = {
-	id: "qa-shot",
-	name: "QA SHOT",
-	startFrame: 0,
-	endFrame: 23,
-	camera: { mode: "keys" },
-	cameraKeys: [
-		{ id: "k0", frame: 0, framing: F(0, 5) },
-		{ id: "k23", frame: 23, framing: F(1.5, 3) },
-	],
-};
+async function openPreferences() {
+	await click(byTestId("menu-edit"), "Edit menu");
+	await waitFor("!!document.querySelector('.menubar-menu[data-menu=edit]')", "the Edit menu");
+	await click(byTestId("menu-preferences"), "Preferences item");
+	await waitFor("!!document.querySelector('.v2-preferences__dialog')", "the Preferences dialog");
+	await click(exportNavItem, "Export page");
+	await waitFor(`(${exportNavItem})?.getAttribute('aria-current') === 'page' && !!${byTestId("settings-export-folder-choose")}`, "the Export page");
+}
+
+async function closePreferences() {
+	for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+	await waitFor("!document.querySelector('.v2-preferences__dialog')", "Preferences to close");
+}
+
+async function exportFromMenu(itemId) {
+	await click(byTestId("menu-file"), "File menu");
+	await waitFor("!!document.getElementById('export-menu-trigger')", "the Export trigger");
+	// Alt shows the extra formats.
+	await evaluate("document.getElementById('export-menu-trigger').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, altKey: true })), true");
+	await waitFor("!!document.querySelector('.export-menu')", "the export menu");
+	await click(byTestId(itemId), itemId);
+}
+
+async function waitForExport() {
+	const phase = `${byTestId("export-status")}?.dataset.phase`;
+	// A fast export may finish before any working phase is seen; that is fine.
+	await poll(`['preparing', 'encoding', 'finalizing'].includes(${phase})`, 15000);
+	await waitFor(`${phase} === 'completed'`, "the export to complete", 90000);
+}
+
+const listFolder = () => evaluate(`(async () => {
+	const root = await navigator.storage.getDirectory();
+	const folder = await root.getDirectoryHandle(${JSON.stringify(FOLDER)}, { create: true });
+	const files = [];
+	for await (const [name, handle] of folder.entries()) {
+		if (handle.kind !== 'file') continue;
+		const file = await handle.getFile();
+		const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+		files.push({ name, size: file.size, head: String.fromCharCode(...head) });
+	}
+	return files.sort((a, b) => a.name.localeCompare(b.name));
+})()`);
+const zipCount = `(async () => { const root = await navigator.storage.getDirectory(); const folder = await root.getDirectoryHandle(${JSON.stringify(FOLDER)}, { create: true }); let count = 0; for await (const name of folder.keys()) if (name.endsWith('.zip')) count += 1; return count; })()`;
+const downloads = () => readdirSync(downloadDir);
+
+// ---- page setup -----------------------------------------------------------
+
+const camera = (id, frame, x, z) => ({ id, frame, framing: { pos: { x, y: 1.6, z }, yaw: 0, pitch: -0.08, fovDeg: 45 } });
 const sceneDocument = {
 	version: 4,
 	activeSceneId: "qa-export-scene",
@@ -135,193 +191,141 @@ const sceneDocument = {
 		id: "qa-export-scene",
 		name: "QA EXPORT",
 		objects: [],
-		shotDocument: { version: 4, frameCount: 24, waypoints: [], shots: [shot] },
-		stage: {
-			characters: [{ id: "char-a", model: "y-bot-tpose", x: 0, z: 0, rot: 0, hidden: false, pose: null, subject: "a person" }],
-			hasCharSheet: false,
-			shotAspect: "16:9",
+		shotDocument: {
+			version: 4,
+			frameCount: 24,
+			waypoints: [],
+			shots: [{ id: "qa-shot", name: "QA SHOT", startFrame: 0, endFrame: 23, camera: { mode: "keys" }, cameraKeys: [camera("k0", 0, 0, 5), camera("k23", 23, 1.5, 3)] }],
 		},
+		stage: { characters: [{ id: "char-a", model: "y-bot-tpose", x: 0, z: 0, rot: 0, hidden: false, pose: null, subject: "a person" }], hasCharSheet: false, shotAspect: "16:9" },
 	}],
 };
 
-await send("Runtime.enable");
-await send("Page.enable");
-await send("Network.enable");
-await send("Browser.setDownloadBehavior", { behavior: "allowAndName", downloadPath: downloads, eventsEnabled: true });
-await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
-await send("Page.addScriptToEvaluateOnNewDocument", {
-	source: `Object.defineProperty(window, "showDirectoryPicker", {
-		configurable: true,
-		value: async () => (await navigator.storage.getDirectory()).getDirectoryHandle("qa-export", { create: true }),
-	});`,
-});
+// The picker hands back an OPFS folder: real File System Access handles, no dialog.
+const PICKER_STUB = `window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(${JSON.stringify(FOLDER)}, { create: true });`;
 
-const appUrl = new URL(process.env.QA_URL || "http://127.0.0.1:5181/app/");
-const appReady = "window.__cozyclay?.rigA && document.querySelector('.v2-topbar')";
-
-let loaded = once("Page.loadEventFired");
-await send("Page.navigate", { url: `${appUrl.origin}/favicon.ico` });
-await loaded;
-await evaluate(`(async () => {
-	localStorage.setItem("cozyclay.locale", "en");
-	localStorage.setItem("cozyclay.project-session.v1", ${JSON.stringify(JSON.stringify({ name: "QA", updatedAt: Date.now() }))});
-	localStorage.setItem(${JSON.stringify(SCENES_STORAGE_KEY)}, ${JSON.stringify(JSON.stringify(sceneDocument))});
-	try { await (await navigator.storage.getDirectory()).removeEntry("qa-export", { recursive: true }); } catch {}
-	return true;
-})()`);
-loaded = once("Page.loadEventFired");
-await send("Page.navigate", { url: `${appUrl.origin}/app/` });
-await loaded;
-await waitFor(appReady, 60000);
-
-const folderName = "document.querySelector('[data-testid=preferences-export-folder-name]')?.textContent.trim()";
-const accessWarning = "document.querySelector('[data-testid=preferences-export-folder] [role=status]')";
-
-async function openPreferences() {
-	await click("[data-testid=menu-edit]");
-	await waitFor("document.querySelector('.menubar-menu[data-menu=edit]')");
-	await click("[data-testid=menu-preferences]");
-	await waitFor("document.querySelector('.v2-preferences__dialog')");
-	await evaluate(`(() => {
-		const item = [...document.querySelectorAll('[data-testid=preferences-nav-item]')].find((node) => node.textContent.trim() === "Export");
-		if (!item) throw new Error("Missing control: Export preferences page");
-		item.click();
-		return true;
-	})()`);
-	await waitFor("[...document.querySelectorAll('[data-testid=preferences-nav-item]')].some((node) => node.textContent.trim() === 'Export' && node.getAttribute('aria-current') === 'page')");
-	await waitFor("document.querySelector('[data-testid=settings-export-folder-choose]')");
-}
-
-async function closePreferences() {
-	await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-	await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-	await waitFor("!document.querySelector('.v2-preferences__dialog')");
-}
-
-async function reload() {
-	const reloaded = once("Page.loadEventFired");
-	await send("Page.reload", { ignoreCache: false });
-	await reloaded;
-	await waitFor(appReady, 60000);
-}
-
-async function openExportMenu() {
-	await click("[data-testid=menu-file]");
-	await waitFor("document.querySelector('#export-menu-trigger')");
-	// Alt held: the menu also lists its other formats (the keyframe pack, one shot's video, the cut list).
-	await evaluate("document.querySelector('#export-menu-trigger').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, altKey: true })), true");
-	await waitFor("document.querySelector('.export-menu')");
-}
-
-function workspaceFiles() {
-	return evaluate(`(async () => {
-		const root = await navigator.storage.getDirectory();
-		const folder = await root.getDirectoryHandle("qa-export", { create: true });
-		const names = [];
-		for await (const name of folder.keys()) names.push(name);
-		return names.sort();
-	})()`);
-}
-
-async function waitForExport() {
-	const phase = "document.querySelector('[data-testid=export-status]')?.dataset.phase";
-	try {
-		await waitFor(`["preparing", "encoding", "finalizing"].includes(${phase})`, 15000);
-	} catch {
-		// A fast export can finish before a working phase is seen.
-	}
-	await waitFor(`${phase} === "completed"`, 90000);
-}
-
-// 1. The Export page starts on browser downloads.
-await openPreferences();
-expect("the Export page starts on browser downloads", await evaluate(folderName) === "Browser downloads", String(await evaluate(folderName)));
-await screenshot("preferences-export-before.png");
-
-// 2. Choosing a folder shows its name without an access warning.
-await click("[data-testid=settings-export-folder-choose]");
-await waitFor(`${folderName} === "qa-export"`, 10000).catch(() => {});
-expect("choosing a folder shows its name", await evaluate(folderName) === "qa-export", String(await evaluate(folderName)));
-expect("a granted folder shows no access warning", !(await evaluate(`Boolean(${accessWarning})`)));
-await screenshot("preferences-export-after.png");
-await closePreferences();
-
-// 3. The folder survives a reload, and a demoted permission can be allowed again.
-await reload();
-const patched = await evaluate(`(() => {
+// queryPermission answers a page-held value, so the re-allow flow can be shown.
+const PERMISSION_PATCH = `(() => {
+	const proto = window.FileSystemDirectoryHandle?.prototype;
+	if (!proto) return "no FileSystemDirectoryHandle";
 	try {
 		window.__qaPermission = "prompt";
-		const proto = FileSystemDirectoryHandle.prototype;
-		Object.defineProperty(proto, "queryPermission", { configurable: true, value: async () => window.__qaPermission });
-		Object.defineProperty(proto, "requestPermission", { configurable: true, value: async () => { window.__qaPermission = "granted"; return "granted"; } });
-		return true;
-	} catch {
-		return false;
+		Object.defineProperty(proto, "queryPermission", { configurable: true, writable: true, value: async () => window.__qaPermission });
+		Object.defineProperty(proto, "requestPermission", { configurable: true, writable: true, value: async () => { window.__qaPermission = "granted"; return "granted"; } });
+		return "";
+	} catch (error) {
+		return String(error?.message || error);
 	}
-})()`);
-await openPreferences();
-expect("the chosen folder survives a reload", await evaluate(folderName) === "qa-export", String(await evaluate(folderName)));
-if (patched) {
-	expect("a folder that needs permission shows a warning", await evaluate(`Boolean(${accessWarning})`));
-	expect("a folder that needs permission offers Allow", await evaluate("Boolean(document.querySelector('[data-testid=settings-export-folder-allow]'))"));
-	await screenshot("preferences-export-reallow.png");
-	await click("[data-testid=settings-export-folder-allow]");
-	await waitFor(`!${accessWarning}`, 10000).catch(() => {});
-	expect("Allow clears the access warning", !(await evaluate(`Boolean(${accessWarning})`)));
-	expect("Allow asked the browser for permission", await evaluate("window.__qaPermission === 'granted'"));
-} else {
-	console.log("SKIP demoted-permission UI: queryPermission could not be patched in this browser");
-}
-await screenshot("preferences-export-after-reload.png");
-await closePreferences();
+})()`;
 
-// 4. A keyframe pack goes into the folder, not to the browser downloads.
-await openExportMenu();
-await click("[data-testid=export-keyframe-pack]");
-await waitForExport();
-let files = await workspaceFiles();
-const zipName = files.find((name) => name.endsWith(".zip"));
-expect("the keyframe pack is written into the folder", Boolean(zipName), files.join(", "));
-if (zipName) {
-	const zip = await evaluate(`(async () => {
+async function loadStudio(navigate) {
+	await navigate();
+	await waitFor(STUDIO_READY, "the Studio", 60000);
+}
+
+try {
+	await send("Runtime.enable");
+	await send("Page.enable");
+	await send("Network.enable");
+	await send("Browser.setDownloadBehavior", { behavior: "allowAndName", downloadPath: downloadDir, eventsEnabled: true });
+	await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
+	await send("Page.addScriptToEvaluateOnNewDocument", { source: PICKER_STUB });
+
+	await send("Page.navigate", { url: `${origin}/favicon.ico` });
+	await waitFor("document.readyState === 'complete'", "the favicon page");
+	await evaluate(`(async () => {
+		localStorage.setItem("cozyclay.locale", "en");
+		localStorage.setItem("cozyclay.project-session.v1", JSON.stringify({ name: "QA", updatedAt: Date.now() }));
+		localStorage.setItem(${JSON.stringify(SCENES_STORAGE_KEY)}, ${JSON.stringify(JSON.stringify(sceneDocument))});
 		const root = await navigator.storage.getDirectory();
-		const folder = await root.getDirectoryHandle("qa-export");
-		const file = await (await folder.getFileHandle(${JSON.stringify(zipName)})).getFile();
-		const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
-		return { size: file.size, head: String.fromCharCode(...head) };
+		try { await root.removeEntry(${JSON.stringify(FOLDER)}, { recursive: true }); } catch { /* nothing left over */ }
+		return true;
 	})()`);
-	expect("the written keyframe pack is a zip", zip.size > 0 && zip.head === "PK", JSON.stringify(zip));
+	await loadStudio(() => send("Page.navigate", { url: `${origin}/app/` }));
+
+	// 1. A fresh profile saves to the browser's downloads.
+	await openPreferences();
+	const before = await evaluate(folderName);
+	check("a fresh profile shows Browser downloads", before === "Browser downloads", before);
+	await screenshot("preferences-export-before.png");
+
+	// 2. Choosing a folder remembers it with access.
+	await click(byTestId("settings-export-folder-choose"), "Choose folder");
+	await poll(`${folderName} === ${JSON.stringify(FOLDER)}`, 10000);
+	const chosen = await evaluate(folderName);
+	check("choosing a folder shows its name", chosen === FOLDER, chosen);
+	check("a chosen folder needs no re-allow", !await evaluate(accessWarning));
+	await screenshot("preferences-export-after.png");
+	await closePreferences();
+
+	// 3. After a reload the folder is still remembered; demoted access can be re-allowed.
+	await loadStudio(() => send("Page.reload"));
+	const patchProblem = await evaluate(PERMISSION_PATCH);
+	await openPreferences();
+	const reloaded = await evaluate(folderName);
+	check("the folder survives a reload", reloaded === FOLDER, reloaded);
+	if (patchProblem) {
+		console.log(`SKIP demoted-permission UI: ${patchProblem}`);
+	} else {
+		check("demoted access shows a warning", await evaluate(accessWarning));
+		check("demoted access offers Allow", await evaluate(`!!${byTestId("settings-export-folder-allow")}`));
+		await screenshot("preferences-export-reallow.png");
+		await click(byTestId("settings-export-folder-allow"), "Allow");
+		await poll(`!${accessWarning}`, 10000);
+		check("Allow removes the warning", !await evaluate(accessWarning));
+		const permission = await evaluate("window.__qaPermission");
+		check("Allow asks the browser for access", permission === "granted", permission);
+	}
+	await screenshot("preferences-export-after-reload.png");
+	await closePreferences();
+
+	// 4. A keyframe pack goes into the folder, not to downloads.
+	await exportFromMenu("export-keyframe-pack");
+	await waitForExport();
+	await poll(`${zipCount}.then((count) => count >= 1)`, 20000);
+	const firstFiles = await listFolder();
+	const firstZip = firstFiles.find((file) => file.name.endsWith(".zip"));
+	check("a keyframe pack is written into the folder", !!firstZip, firstFiles);
+	check("the written pack is a non-empty zip", firstZip?.size > 0 && firstZip?.head === "PK", firstZip);
+	check("nothing went to downloads", downloads().length === 0, downloads());
+
+	// 5. A second pack gets a numbered name beside the first.
+	await exportFromMenu("export-keyframe-pack");
+	await waitForExport();
+	await poll(`${zipCount}.then((count) => count >= 2)`, 20000);
+	const secondFiles = await listFolder();
+	check("a second pack gets a numbered name", secondFiles.some((file) => file.name.includes(" (1).zip")), secondFiles);
+	check("the folder holds exactly two packs", secondFiles.filter((file) => file.name.endsWith(".zip")).length === 2, secondFiles);
+	await screenshot("workspace-after-two-exports.png");
+
+	// 6. Use Downloads forgets the folder.
+	await openPreferences();
+	await click(byTestId("settings-export-folder-clear"), "Use Downloads");
+	await poll(`${folderName} === 'Browser downloads'`, 10000);
+	const cleared = await evaluate(folderName);
+	check("Use Downloads goes back to Browser downloads", cleared === "Browser downloads", cleared);
+	await closePreferences();
+
+	// 7. Without a folder the cut list is a browser download.
+	// Both waiters exist before the click: a small file can complete at once.
+	const began = nextEvent(["Browser.downloadWillBegin", "Page.downloadWillBegin"]);
+	const finished = nextEvent(["Browser.downloadProgress", "Page.downloadProgress"], (params) => params.state === "completed");
+	await exportFromMenu("export-otio");
+	const start = await began;
+	check("the cut list download is an .otio file", String(start.suggestedFilename).endsWith(".otio"), start.suggestedFilename);
+	await finished;
+	await sleep(250);
+	check("downloads holds exactly one file", downloads().length === 1, downloads());
+
+	// 8. Errors
+	check("no page runtime exceptions", pageErrors.length === 0, pageErrors);
+} finally {
+	ws.close();
 }
-expect("no browser download happened", readdirSync(downloads).length === 0, readdirSync(downloads).join(", "));
 
-// 5. A second pack is numbered instead of overwriting the first.
-await openExportMenu();
-await click("[data-testid=export-keyframe-pack]");
-await waitForExport();
-files = await workspaceFiles();
-expect("a second pack gets a numbered name", files.some((name) => name.includes(" (1).zip")), files.join(", "));
-expect("both packs are in the folder", files.filter((name) => name.endsWith(".zip")).length === 2, files.join(", "));
-await screenshot("workspace-after-two-exports.png");
-
-// 6. Use Downloads forgets the folder.
-await openPreferences();
-await click("[data-testid=settings-export-folder-clear]");
-await waitFor(`${folderName} === "Browser downloads"`, 10000).catch(() => {});
-expect("Use Downloads returns to browser downloads", await evaluate(folderName) === "Browser downloads", String(await evaluate(folderName)));
-await closePreferences();
-
-// 7. Without a folder, an export is an ordinary browser download.
-await openExportMenu();
-const willBegin = once("Browser.downloadWillBegin");
-await click("[data-testid=export-otio]");
-const began = await willBegin;
-expect("the cut list starts a browser download", String(began.suggestedFilename).endsWith(".otio"), began.suggestedFilename);
-await once("Browser.downloadProgress", (params) => params.state === "completed");
-expect("the browser download lands in the downloads folder", readdirSync(downloads).length === 1, readdirSync(downloads).join(", "));
-
-// 8. No runtime exceptions.
-expect("the page raised no runtime exceptions", runtimeErrors.length === 0, runtimeErrors.join(" | "));
-
-ws.close();
-console.log(failures ? `${failures} FAILURE(S)` : "all export workspace browser checks PASS");
-if (failures) process.exitCode = 1;
+if (failures) {
+	console.log(`${failures} FAILURE(S)`);
+	process.exitCode = 1;
+} else {
+	console.log("all export workspace browser checks PASS");
+}

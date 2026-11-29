@@ -12,6 +12,7 @@ import { hostContract } from "./host-contract.mjs";
 import { markTelemetryFirstLaunch, setTelemetryEnabled } from "./telemetry-state.mjs";
 import { lookupLatest } from "./update-check.mjs";
 import { canSelfUpdate, createInstaller } from "./update-install.mjs";
+import { resolveInstallKind } from "./update-kind.mjs";
 import { createRestarter } from "./update-restart.mjs";
 import { createUpdateRoutes } from "./update-routes.mjs";
 import { createReleaseSummary } from "./update-summary.mjs";
@@ -20,16 +21,19 @@ import { createReleaseSummary } from "./update-summary.mjs";
  * Returns a handler that answers a /__cozyclay/* request and returns true, or
  * returns false for any other path. `takeRuntime` re-reads the runtime
  * telemetry config after a change; `update` names this launch's version,
- * state dir, install kind, package root and whether update checks are on;
+ * state dir, telemetry install kind, host (bin/update-kind.mjs), package
+ * root and whether update checks are on;
  * `restart` ({ getServer, closeHub }) is what the supervised restart closes.
  */
-export function createStudioRoutes({ port, stateFile, takeRuntime, update: { currentVersion, stateDir, kind, enabled, pkgRoot }, restart }) {
+export function createStudioRoutes({ port, stateFile, takeRuntime, update: { currentVersion, stateDir, kind, host, enabled, pkgRoot }, restart }) {
 	const updateRoute = createUpdateRoutes({
 		currentVersion,
 		kind,
+		install: () => resolveInstallKind(pkgRoot),
+		host,
 		enabled,
 		port,
-		checkLatest: () => lookupLatest(currentVersion, stateDir),
+		checkLatest: (options) => lookupLatest(currentVersion, stateDir, options),
 		canSelfUpdate: () => canSelfUpdate({ pkgRoot }),
 		installer: createInstaller(),
 		restarter: restart ? createRestarter({ port, ...restart }) : null,

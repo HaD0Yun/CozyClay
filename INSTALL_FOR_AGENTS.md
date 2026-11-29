@@ -29,6 +29,8 @@ npx -y cozyclay --no-star
 - It opens the default browser. Add `--no-open` when there is no screen, and give the user the URL.
 - `--port 5200` serves on another port. Use it when the output is `port 5180 is taken`.
 - `--no-star` stops the "star the repo" question when the process exits. An agent cannot answer it.
+- To start a newer release later, run `npx -y cozyclay@latest --no-star`. When a release is out, the
+  launcher prints one line with the step that updates the way it was installed.
 
 For a permanent install, run `npm install -g cozyclay`. Then `cclay` and `cozyclay` are the same
 command. `cclay update` installs the latest release.

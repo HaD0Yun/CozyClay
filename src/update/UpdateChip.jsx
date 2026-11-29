@@ -5,6 +5,7 @@ import { agentTurnRunning, subscribeAgentTurns } from "../workflow/agent-turn-te
 import { createUpdatePoller, reloadAfterRestart, updateBlocked } from "./update-client.js";
 import { noteNoticeShown, noteUpdateClicked, noteUpdatePolled, noteUpdateRestarted } from "./update-telemetry.js";
 import UpdateDialog, { copyText } from "./UpdateDialog.jsx";
+import { hintText } from "./update-hint.js";
 import "./update.css";
 
 // The update notice (U1): a top-bar chip, never a toast and never a dialog
@@ -13,18 +14,22 @@ import "./update.css";
 // #1438: 72 people saw the grey "Update X" label in 14 days and 4 clicked it, so
 // the available view is an accent pill with the release's one line and its own
 // action button (Update now, or Copy the npx command); the chip still opens the
-// dialog for details. Update now from the pill restarts by itself when the
+// dialog for details. A launch with no command to copy (#1413: an installer,
+// desktop or store start, or an unknown install) gets no pill action; the dialog
+// says what to do. Update now from the pill restarts by itself when the
 // install lands, unless a turn, an export or a recording is running by then.
 function inlineLabel(state, copied) {
 	if (state.actions.includes("update_now")) return ko("Update now", "지금 업데이트", "立即更新");
 	if (copied) return ko("Copied", "복사했어요", "已复制");
-	if (state.kind === "npx") return ko(`Copy ${state.command}`, `${state.command} 복사`, `复制 ${state.command}`);
+	if (state.install === "npx") return ko(`Copy ${state.command}`, `${state.command} 복사`, `复制 ${state.command}`);
 	return ko("Copy command", "명령 복사", "复制命令");
 }
 
 function inlineTitle(state) {
 	if (state.actions.includes("update_now")) return ko("Installs the new version, then restarts CozyClay. Your project stays open.", "새 버전을 설치하고 CozyClay를 다시 시작해요. 프로젝트는 열린 채로 있어요.", "安装新版本后重启 CozyClay。项目保持打开。");
-	if (state.kind === "npx") return ko(`Quit CozyClay in the terminal (Ctrl+C), then run ${state.command} to start the new version.`, `터미널에서 CozyClay를 종료(Ctrl+C)하고 ${state.command}를 실행하면 새 버전이 시작돼요.`, `在终端中退出 CozyClay（Ctrl+C），然后运行 ${state.command} 即可启动新版本。`);
+	if (state.install === "npx") return ko(`Quit CozyClay in the terminal (Ctrl+C), then run ${state.command} to start the new version.`, `터미널에서 CozyClay를 종료(Ctrl+C)하고 ${state.command}를 실행하면 새 버전이 시작돼요.`, `在终端中退出 CozyClay（Ctrl+C），然后运行 ${state.command} 即可启动新版本。`);
+	// A project install (#1413) runs its command in that project's folder.
+	if (state.install === "local") return hintText(state);
 	return ko(`Run ${state.command} in a terminal.`, `터미널에서 ${state.command}를 실행하세요.`, `请在终端中运行 ${state.command}。`);
 }
 function chipLabel(state) {
@@ -35,6 +40,7 @@ function chipLabel(state) {
 		case "restarting": return ko("Restarting…", "다시 시작하는 중…", "正在重启…");
 		case "restarted": return ko(`Updated to ${v}`, `${v}로 업데이트됨`, `已更新到 ${v}`);
 		case "restart_timeout": return ko("Restart didn't finish", "다시 시작하지 못했어요", "重启未完成");
+		case "restart_refused": return ko("Restart didn't start", "다시 시작을 못 했어요", "无法重启");
 		case "failed": return ko("Update failed", "업데이트 실패", "更新失败");
 		default: return ko(`Update ${v}`, `${v} 업데이트`, `更新到 ${v}`);
 	}
@@ -103,6 +109,7 @@ export default function UpdateChip() {
 	}, [state, blocked, update]);
 	if (view === "hidden") return null;
 	const available = view === "available";
+	const action = available && (state.actions.includes("update_now") || state.actions.includes("copy_command"));
 	return (
 		<span className="update-chip-wrap" data-update-view={view}>
 			<button
@@ -123,7 +130,7 @@ export default function UpdateChip() {
 					</span>
 				)}
 			</button>
-			{available && (
+			{action && (
 				<button type="button" className="update-chip-action" data-testid="update-inline" title={inlineTitle(state)} onClick={() => void inline()}>
 					{inlineLabel(state, copied === state.latest)}
 				</button>
