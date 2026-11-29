@@ -21,6 +21,7 @@
 
 import { isAssetId, isMeshAssetId, isSupportedMeshType } from "./scene-assets.js";
 import { CUTOUT_KIND, MESH_KIND } from "./scene-objects.js";
+import { isMadeAssetId, MADE_CARD_TYPE } from "./made-card-file.js";
 
 /** A compact, locale-neutral byte label for the storage manager. */
 export function formatAssetBytes(value) {
@@ -34,8 +35,10 @@ export function formatAssetBytes(value) {
 
 /** Some stored derivatives name themselves (a name ending in "matte"); a
  * record without that mark is an image. A mesh is known by its id or MIME type,
- * so a GLB never shows as a picture even when its file name reads like a matte. */
+ * so a GLB never shows as a picture even when its file name reads like a matte. A made card
+ * (made-card-file.js) is a record of objects, never a picture. */
 export function assetKind(asset) {
+	if (isMadeAssetId(asset?.id) || asset?.type === MADE_CARD_TYPE) return "made";
 	if (isMeshAssetId(asset?.id) || isSupportedMeshType(asset?.type)) return "mesh";
 	return /\bmatte$/i.test(String(asset?.name ?? "").trim()) ? "matte" : "image";
 }

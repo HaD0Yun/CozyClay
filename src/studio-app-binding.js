@@ -8,7 +8,7 @@ import { physicsKeyStamp } from "./motion/physics-review.js";
 import { shotAtFrame } from "./cuts.js";
 import { isProxyFigure } from "./scenes.js"; import { characterName } from "./character-name.js"; import { standingHeight } from "./lowvis/studio/figure.js";
 import { supportHeightForObject } from "./scene-objects.js";
-import { studioAssetList } from "./studio-asset-list.js"; import { madeText } from "./object-made.js";
+import { studioAssetList } from "./studio-asset-list.js"; import { madeText } from "./object-made.js"; import { readMadeShelfOnce, searchMadeCards } from "./studio-made-assets.js";
 import { buildStudioContext, physicsFingerprintInput, studioEntityCursor, validateStudioCursor } from "./studio-agent-context.js"; import { marksForAgent } from "./context-chips.js";
 import { createStudioCommandJournal, framingChecks, localTransformReadback, placementChecks, sampledFramingResult, studioObjectCatalogue } from "./studio-agent-commands.js";
 import { verifyInstalledTake } from "./studio-agent-motion.js"; import { objectRowBounds } from "./studio-entity-bounds.js"; import { exportFramingInto } from "./studio-export-framing.js";
@@ -21,6 +21,7 @@ import { withEffectState } from "./effects/state.js"; import { hdrEnvironmentCat
 // planners and validators. Ports below publish through the native editor stores.
 export function createStudioAppBinding(ports) {
 	const fail = (code, message) => { throw new StudioProtocolError(code, message); };
+	readMadeShelfOnce(); // the made cards the context lists and object.add places (studio-made-assets.js)
 	const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 	const identities = new WeakMap(); let identitySequence = 0, tokenSequence = 0;
 	const motionStamps = new Map(), calibrationStamps = new Map();
@@ -338,7 +339,7 @@ export function createStudioAppBinding(ports) {
 			// the model pays for): the revision is what the agent's next command is
 			// admitted at, so a scope without it leaves that admission stale.
 			const head = { revision: c.revision, host: (({ workspaceId, documentEpoch, sceneId, sceneEpoch }) => ({ workspaceId, documentEpoch, sceneId, sceneEpoch }))(c.host) };
-			if (command.args.scope === "catalogue") return { ...head, ...studioObjectCatalogue(), kits: KIT_CATALOGUE, environments: hdrEnvironmentCatalogue() }; if (command.args.scope === "relations") return { ...head, ...studioRelations(readCommand(), { bounds: ports.bounds }) };
+			if (command.args.scope === "catalogue") return { ...head, ...studioObjectCatalogue(), kits: KIT_CATALOGUE, environments: hdrEnvironmentCatalogue(), ...searchMadeCards(command.args) }; if (command.args.scope === "relations") return { ...head, ...studioRelations(readCommand(), { bounds: ports.bounds }) };
 			if (command.args.scope === "document") { const s = refresh(), asked = documentArgs({ rows: readRows(s), shots: s.shots, args: command.args, facts: readFacts(s, command.args) }); return { ...head, scope: "document",
 				...documentFields(readElementDocument(s.document, asked.args, c.host.sceneId), command.args, asked.told, changeLog) }; }
 			// Discovery for run_action: every registered action with its label, kind,
