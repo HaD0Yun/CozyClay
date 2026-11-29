@@ -639,29 +639,34 @@ expect(
 	JSON.stringify(plainDup),
 );
 
-/* -------------------------------------------------------------- meshes --- */
-// A mesh prop is the 3D cousin of a cutout: imported from a file, never in the
-// Add-object catalogue, sized per instance from the fitted model box, and
-// drawn with the file's own materials unless clay is asked for.
+/* --- meshes: imported 3D props ------------------------------------------ */
+// A mesh arrives only by import, so the catalogue never offers one. Each
+// instance carries its own fitted size, and it shows the materials from its
+// file unless the clay look is switched on for it.
 
 expect(
-	"a mesh without a model is refused",
+	"a mesh needs a model: an empty asset id, empty options and no arguments all give null",
 	createMeshObject({ assetId: "" }) === null && createMeshObject({}) === null && createMeshObject() === null,
 );
 expect(
-	"a mesh cannot be made from the catalogue",
+	"the catalogue cannot create a mesh",
 	createSceneObject("mesh", []) === null && createSceneObject(MESH_KIND, []) === null,
 );
-// Auto-color tints a file-material mesh the same way it tints a cube.
 const meshAppSource = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
-expect("auto-color does not skip meshes that keep their file materials", !/MESH_KIND && !object\.clay/.test(meshAppSource));
 expect(
-	"the Add-object catalogue offers no mesh",
-	!OBJECT_LIBRARY.some((entry) => entry.kind === MESH_KIND) && MESH_KIND === "mesh",
+	"auto-color does not skip a mesh that keeps its file materials",
+	!/MESH_KIND && !object\.clay/.test(meshAppSource),
 );
-const cooker = createMeshObject({ assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 0.5 }, name: "Cooker" });
 expect(
-	"a mesh record carries its model, its fitted box and no clay by default",
+	"no catalogue entry is a mesh, and the mesh kind is \"mesh\"",
+	!OBJECT_LIBRARY.some((entry) => entry.kind === MESH_KIND) && MESH_KIND === "mesh",
+	JSON.stringify(OBJECT_LIBRARY.map((entry) => entry.kind)),
+);
+
+const cookerOptions = { assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 0.5 }, name: "Cooker" };
+const cooker = createMeshObject(cookerOptions, []);
+expect(
+	"a fresh mesh keeps its model, its fitted box, stands on the deck and keeps its file materials",
 	cooker !== null &&
 		cooker.renderer === MESH_KIND &&
 		cooker.assetId === "mesh-asset-cooker" &&
@@ -672,80 +677,97 @@ expect(
 		cooker.clay === false,
 	JSON.stringify(cooker),
 );
-expect("a mesh keeps its per-instance footprint", cooker.footprint !== undefined && cooker.footprint.width === 1);
-const cooker2 = createMeshObject({ assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 0.5 }, name: "Cooker" }, [cooker]);
 expect(
-	"mesh ids and names stay unique",
-	cooker.id === "mesh" && cooker2.id === "mesh-2" && cooker2.name === "Cooker 2",
-	JSON.stringify({ first: cooker.id, second: cooker2.id, name: cooker2.name }),
+	"a fresh mesh has a footprint of the width it was given",
+	Boolean(cooker?.footprint) && cooker.footprint.width === 1,
+	JSON.stringify(cooker?.footprint),
 );
+const secondCooker = createMeshObject(cookerOptions, [cooker]);
 expect(
-	"a mesh can be imported as clay",
-	createMeshObject({ assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 1 }, clay: true }).clay === true,
+	"a second mesh gets a fresh id and a numbered name",
+	cooker.id === "mesh" && secondCooker?.id === "mesh-2" && secondCooker?.name === "Cooker 2",
+	JSON.stringify({ first: cooker.id, id: secondCooker?.id, name: secondCooker?.name }),
 );
-const revivedMesh = normalizeSceneObject({ id: "mesh", renderer: "mesh", assetId: "mesh-asset-cooker", height: 3, footprint: { width: 2, depth: 0.5 }, name: "Cooker" });
+const clayCooker = createMeshObject({ assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 1 }, clay: true }, []);
+expect("a mesh created with clay on wears clay", clayCooker?.clay === true, JSON.stringify(clayCooker));
+
+const storedCooker = normalizeSceneObject({
+	id: "mesh",
+	renderer: "mesh",
+	assetId: "mesh-asset-cooker",
+	height: 3,
+	footprint: { width: 2, depth: 0.5 },
+	name: "Cooker",
+});
 expect(
-	"a stored mesh reads back with its model and box",
-	revivedMesh !== null &&
-		revivedMesh.assetId === "mesh-asset-cooker" &&
-		revivedMesh.height === 3 &&
-		revivedMesh.footprint.width === 2 &&
-		revivedMesh.footprint.depth === 0.5 &&
-		revivedMesh.clay === false,
-	JSON.stringify(revivedMesh),
+	"a stored mesh reads back with its model, height, box and file materials",
+	storedCooker?.assetId === "mesh-asset-cooker" &&
+		storedCooker.height === 3 &&
+		storedCooker.footprint.width === 2 &&
+		storedCooker.footprint.depth === 0.5 &&
+		storedCooker.clay === false,
+	JSON.stringify(storedCooker),
 );
+const modelless = normalizeSceneObject({ renderer: "mesh", height: 1, footprint: { width: 1, depth: 1 } });
+expect("a stored mesh without a model reads back as nothing", modelless === null, JSON.stringify(modelless));
+const storedTruck = normalizeSceneObject({ id: "truck", renderer: "mesh", assetId: "mesh-asset-truck", height: 12, footprint: { width: 3, depth: 8 } });
 expect(
-	"a stored mesh without a model is dropped",
-	normalizeSceneObject({ id: "mesh", renderer: "mesh", height: 1, footprint: { width: 1, depth: 1 } }) === null,
+	"a tall stored mesh keeps its height: the fit happens only on import",
+	storedTruck?.height === 12,
+	JSON.stringify(storedTruck),
 );
+const ghost = normalizeSceneObject({ id: "ghost", renderer: "ghost" });
+expect("an unknown renderer reads back as nothing", ghost === null, JSON.stringify(ghost));
+
+const tallerCooker = updateSceneObject([cooker], cooker.id, { height: 2 })[0];
 expect(
-	"a 12 m mesh is not refitted on load (the fit is import-only)",
-	normalizeSceneObject({ id: "truck", renderer: "mesh", assetId: "mesh-asset-truck", height: 12, footprint: { width: 3, depth: 8 } })?.height === 12,
+	"growing a mesh scales its box with it",
+	tallerCooker.height === 2 && tallerCooker.footprint.width === 2 && tallerCooker.footprint.depth === 1,
+	JSON.stringify({ height: tallerCooker.height, footprint: tallerCooker.footprint }),
 );
-expect("an unknown renderer is dropped", normalizeSceneObject({ id: "ghost", renderer: "ghost" }) === null);
-const grownMesh = updateSceneObject([cooker], cooker.id, { height: 2 })[0];
+const shorterCooker = updateSceneObject([cooker], cooker.id, { height: 0.5 })[0];
 expect(
-	"a mesh height change scales its box uniformly",
-	grownMesh.height === 2 && grownMesh.footprint.width === 2 && grownMesh.footprint.depth === 1,
-	JSON.stringify(grownMesh),
+	"shrinking a mesh scales its box with it",
+	Math.abs(shorterCooker.height - 0.5) < 1e-9 &&
+		Math.abs(shorterCooker.footprint.width - 0.5) < 1e-9 &&
+		Math.abs(shorterCooker.footprint.depth - 0.25) < 1e-9,
+	JSON.stringify({ height: shorterCooker.height, footprint: shorterCooker.footprint }),
 );
-const shrunkMesh = updateSceneObject([cooker], cooker.id, { height: 0.5 })[0];
+const clayedCooker = updateSceneObject([tallerCooker], tallerCooker.id, { clay: true })[0];
+expect("clay can be switched on for a mesh", clayedCooker.clay === true, JSON.stringify(clayedCooker));
+const unclayedCooker = updateSceneObject([clayedCooker], clayedCooker.id, { clay: false })[0];
+expect("clay can be switched off again", unclayedCooker.clay === false, JSON.stringify(unclayedCooker));
+
+const cookerCopy = createMeshObject(duplicateMeshOptions(clayedCooker), [clayedCooker]);
 expect(
-	"a smaller mesh keeps the box ratio",
-	shrunkMesh.height === 0.5 && Math.abs(shrunkMesh.footprint.width - 0.5) < 1e-9 && Math.abs(shrunkMesh.footprint.depth - 0.25) < 1e-9,
-	JSON.stringify(shrunkMesh),
+	"a mesh duplicate is a new record with the same model, clay flag and size",
+	cookerCopy !== null &&
+		cookerCopy.id !== clayedCooker.id &&
+		cookerCopy.assetId === clayedCooker.assetId &&
+		cookerCopy.clay === clayedCooker.clay &&
+		cookerCopy.height === clayedCooker.height &&
+		cookerCopy.footprint.width === clayedCooker.footprint.width &&
+		cookerCopy.footprint.depth === clayedCooker.footprint.depth,
+	JSON.stringify({ copy: cookerCopy, original: clayedCooker }),
 );
-const clayed = updateSceneObject([grownMesh], cooker.id, { clay: true })[0];
-expect("clay can be turned on for a mesh", clayed.clay === true);
-expect("and off again", updateSceneObject([clayed], cooker.id, { clay: false })[0].clay === false);
-const meshDup = createMeshObject(duplicateMeshOptions(clayed), [clayed]);
+
+const meshHolder = createSceneObject("cube", []);
+const heldMesh = createMeshObject({ assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 1 } }, [meshHolder]);
+const meshGroup = setSceneObjectParent([meshHolder, heldMesh], heldMesh.id, meshHolder.id);
+const groupedMesh = meshGroup.find((object) => object.id === heldMesh.id);
+expect("a mesh can be grouped under another object", groupedMesh.parent === meshHolder.id, JSON.stringify(groupedMesh));
+const handMesh = setSceneObjectAttach(meshGroup, heldMesh.id, { characterId: "characterA", bone: "rightHand" })
+	.find((object) => object.id === heldMesh.id);
 expect(
-	"a mesh duplicate keeps the model, clay and box under a new id",
-	meshDup !== null &&
-		meshDup.id !== clayed.id &&
-		meshDup.assetId === clayed.assetId &&
-		meshDup.clay === clayed.clay &&
-		meshDup.height === clayed.height &&
-		meshDup.footprint.width === clayed.footprint.width &&
-		meshDup.footprint.depth === clayed.footprint.depth,
-	JSON.stringify(meshDup),
+	"attaching a grouped mesh to a hand leaves its group",
+	handMesh.attach?.bone === "rightHand" && handMesh.parent === null,
+	JSON.stringify(handMesh),
 );
-const meshParent = createSceneObject("cube", []);
-const meshChild = createMeshObject({ assetId: "mesh-asset-cooker", height: 1, footprint: { width: 1, depth: 1 } }, [meshParent]);
-const meshGroup = setSceneObjectParent([meshParent, meshChild], meshChild.id, meshParent.id);
-expect("a mesh can be parented to another object", meshGroup.find((o) => o.id === meshChild.id).parent === meshParent.id);
-const meshHeld = setSceneObjectAttach(meshGroup, meshChild.id, { characterId: "characterA", bone: "rightHand" });
-const heldMesh = meshHeld.find((o) => o.id === meshChild.id);
+const travellingCooker = updateSceneObject([cooker], cooker.id, { path: { points: [{ x: 0, z: 0 }, { x: 1, z: 1 }] } })[0];
 expect(
-	"a mesh can be held by a character's hand",
-	heldMesh.attach?.bone === "rightHand" && heldMesh.parent === null,
-	JSON.stringify(heldMesh),
-);
-const travellingMesh = updateSceneObject([cooker], cooker.id, { path: { points: [{ x: 0, z: 0 }, { x: 1, z: 1 }] } })[0];
-expect(
-	"a mesh can travel a path",
-	Array.isArray(travellingMesh.path?.points) && travellingMesh.path.points.length >= 2,
-	JSON.stringify(travellingMesh.path),
+	"a mesh can travel along a path",
+	Array.isArray(travellingCooker.path?.points) && travellingCooker.path.points.length >= 2,
+	JSON.stringify(travellingCooker.path),
 );
 
 /* --- the delete-undo toast is an offer, not a permanent banner ------------- */

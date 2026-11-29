@@ -1,418 +1,425 @@
-// The background ("matte") editor: the photograph of a cutout card, with the
-// pixels that will be removed shown in violet.
-//
-// What is purple is exactly what goes, whatever its share of the picture.
-// A brush stroke is a set of seeds: on release the same region growth as the
-// automatic pass runs from every point the stroke touched. The eraser is that
-// same growth fenced to the current selection, so a whole region taken by
-// mistake comes back with one stroke. The editor opens on the untouched
-// picture; nothing is cut until the user asks for it.
-//
-// The paint (mask) layer is kept at the picture's full resolution. Display and
-// pointer work use a preview at most EDIT_PREVIEW_MAX pixels on its longer side.
-//
-// No framework: the React sidebar and a plain-DOM bench both mount it on a
-// canvas.
-import { backgroundMask, paintMask } from './matte.js';
+// The background editor of a cutout card. It shows the card's photograph and
+// paints in violet every pixel the user chose to remove; the violet layer is
+// exactly what the later cut takes away, so nothing is cut behind the user's
+// back. No framework: it only needs an object with the canvas methods it
+// calls, so the React sidebar, a plain page and a Node test can all mount it.
+import { backgroundMask, paintMask } from "./matte.js";
 
 export const MATTE_PURPLE = [139, 92, 246];
-const OVERLAY_ALPHA = 0.62;
-const STAGE_GROUND = '#141819';
-const UNDERLAY = [26, 30, 32];
-
-// The preview is at most this wide; the paint layer stays at full resolution.
-const EDIT_PREVIEW_MAX = 512;
-// Zoom 1 is the whole picture (no zooming out past fit); the top puts a
-// preview pixel under a fingertip.
-const MIN_ZOOM = 1;
 export const MAX_ZOOM = 16;
-// Undo steps: the history holds the current state plus this many earlier ones.
 export const MATTE_HISTORY = 7;
 
+const PREVIEW_SIDE = 512;
+const GROUND = "#141819";
+const UNDERLAY = [26, 30, 32];
+const PICTURE_SHARE = 0.38;
 const WHEEL_STEP = 1.15;
 const DEFAULT_TOLERANCE = 0.18;
 const DEFAULT_BRUSH = 18;
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
-const clampTolerance = (value) => clamp(Number(value) || 0, 0.01, 0.9);
 
-function readPixels(makeCanvas, bitmap, width, height) {
+function pixelRatio() {
+	const ratio = globalThis.devicePixelRatio;
+	return typeof ratio === "number" && Number.isFinite(ratio) ? clamp(ratio, 1, 3) : 1;
+}
+
+function defaultMakeCanvas(width, height) {
+	return new OffscreenCanvas(width, height);
+}
+
+// Draws the bitmap at the asked size and reads it back. The size comes from the
+// caller, not from the returned data, so a surface that hands back a different
+// buffer size cannot skew the geometry.
+function readPixels(bitmap, width, height, makeCanvas) {
 	const surface = makeCanvas(width, height);
-	const context = surface.getContext('2d', { willReadFrequently: true });
+	const context = surface.getContext("2d", { willReadFrequently: true });
 	context.drawImage(bitmap, 0, 0, width, height);
 	return { data: context.getImageData(0, 0, width, height).data, width, height };
 }
 
 function previewSize(width, height) {
 	const longer = Math.max(width, height);
-	if (longer <= EDIT_PREVIEW_MAX) return null;
-	return {
-		width: Math.max(1, Math.round((width * EDIT_PREVIEW_MAX) / longer)),
-		height: Math.max(1, Math.round((height * EDIT_PREVIEW_MAX) / longer)),
-	};
+	if (longer <= PREVIEW_SIDE) return null;
+	const scale = PREVIEW_SIDE / longer;
+	return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
-export function createMatteEditor(
-	canvas,
-	{
-		onChange = () => {},
-		createBitmap = globalThis.createImageBitmap,
-		makeCanvas = (width, height) => new OffscreenCanvas(width, height),
-	} = {},
-) {
-	let full = null;
-	let preview = null;
-	let paint = null;
-	let buffer = null;
+// Per preview pixel: the photograph flattened over the underlay (so the
+// composite is opaque) and the full-resolution cell it stands for.
+function buildBase(preview, full) {
+	const count = preview.width * preview.height;
+	const base = new Uint8ClampedArray(count * 3);
+	const cells = new Uint32Array(count);
+	const sx = full.width / preview.width;
+	const sy = full.height / preview.height;
+	for (let y = 0; y < preview.height; y += 1) {
+		const fy = Math.min(full.height - 1, Math.floor(y * sy));
+		for (let x = 0; x < preview.width; x += 1) {
+			const i = y * preview.width + x;
+			const alpha = preview.data[i * 4 + 3] / 255;
+			for (let c = 0; c < 3; c += 1) {
+				base[i * 3 + c] = preview.data[i * 4 + c] * alpha + UNDERLAY[c] * (1 - alpha);
+			}
+			cells[i] = fy * full.width + Math.min(full.width - 1, Math.floor(x * sx));
+		}
+	}
+	return { base, cells };
+}
+
+function countMarked(layer) {
+	let total = 0;
+	for (let i = 0; i < layer.length; i += 1) total += layer[i];
+	return total;
+}
+
+function sameLayer(a, b) {
+	for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+	return true;
+}
+
+export function createMatteEditor(canvas, options = {}) {
+	const onChange = options.onChange ?? (() => {});
+	const createBitmap = options.createBitmap ?? ((blob) => globalThis.createImageBitmap(blob));
+	const makeCanvas = options.makeCanvas ?? defaultMakeCanvas;
+	const context = canvas.getContext("2d");
+
+	let picture = null;
+	let layer = null;
+	let painted = 0;
+	let history = [];
+	let step = -1;
+	let zoom = 1;
+	let center = { x: 0, y: 0 };
 	let tolerance = DEFAULT_TOLERANCE;
 	let brush = DEFAULT_BRUSH;
-	let mode = 'paint';
-	let zoom = 1;
-	let centre = { x: 0, y: 0 };
+	let mode = "paint";
 	let spaceHeld = false;
-	let pan = null;
 	let stroke = null;
-	let history = [];
-	let cursor = -1;
+	let pan = null;
+	let loadToken = 0;
 
-	function measure() {
-		const rect = canvas.getBoundingClientRect();
-		const dpr = clamp(Number(globalThis.devicePixelRatio) || 1, 1, 3);
-		const cssWidth = rect.width || canvas.width || 1;
-		const cssHeight = rect.height || canvas.height || 1;
-		const stageWidth = Math.max(1, Math.round(rect.width ? cssWidth * dpr : cssWidth));
-		const stageHeight = Math.max(1, Math.round(rect.height ? cssHeight * dpr : cssHeight));
-		return { rect, dpr, stageWidth, stageHeight };
-	}
+	const canUndo = () => Boolean(picture) && step > 0;
+	const canRedo = () => Boolean(picture) && step < history.length - 1;
+	const stats = () => ({
+		painted,
+		coverage: picture ? painted / (picture.full.width * picture.full.height) : 0,
+		zoom,
+		canUndo: canUndo(),
+		canRedo: canRedo(),
+	});
 
-	function placement(stage = measure()) {
-		const fit = Math.min(stage.stageWidth / preview.width, stage.stageHeight / preview.height);
-		const scale = fit * clamp(zoom, MIN_ZOOM, MAX_ZOOM);
-		const axis = (value, size, stageSize) => {
-			const span = size * scale;
-			if (span < stageSize) return size / 2;
-			const half = stageSize / 2 / scale;
-			return clamp(value, half, size - half);
-		};
-		const cx = axis(centre.x, preview.width, stage.stageWidth);
-		const cy = axis(centre.y, preview.height, stage.stageHeight);
-		return {
-			...stage,
-			scale,
-			cx,
-			cy,
-			left: stage.stageWidth / 2 - cx * scale,
-			top: stage.stageHeight / 2 - cy * scale,
-			ratio: full.width / preview.width,
-		};
-	}
-
-	function toPicture(event, place = placement()) {
-		const sx = (event.clientX - place.rect.left) * place.dpr;
-		const sy = (event.clientY - place.rect.top) * place.dpr;
-		const inside = sx >= place.left && sx <= place.left + preview.width * place.scale
-			&& sy >= place.top && sy <= place.top + preview.height * place.scale;
-		return {
-			x: ((sx - place.left) / place.scale) * place.ratio,
-			y: ((sy - place.top) / place.scale) * place.ratio,
-			inside,
-		};
-	}
-
-	function brushRadius(place = placement()) {
-		return Math.max(1, ((brush * place.dpr) / 2 / place.scale) * place.ratio);
-	}
-
-	function countPainted() {
-		let count = 0;
-		for (let index = 0; index < paint.length; index += 1) count += paint[index];
-		return count;
-	}
-
-	const canUndo = () => cursor > 0;
-	const canRedo = () => cursor >= 0 && cursor < history.length - 1;
-
-	function report() {
-		if (!paint) {
-			onChange({ painted: 0, coverage: 0, zoom: 1, canUndo: false, canRedo: false });
-			return;
+	function stage() {
+		const ratio = pixelRatio();
+		const box = canvas.getBoundingClientRect();
+		if (box && box.width > 0 && box.height > 0) {
+			return {
+				box, ratio,
+				width: Math.max(1, Math.round(box.width * ratio)),
+				height: Math.max(1, Math.round(box.height * ratio)),
+			};
 		}
-		const painted = countPainted();
-		onChange({ painted, coverage: painted / paint.length, zoom, canUndo: canUndo(), canRedo: canRedo() });
+		return { box, ratio, width: Math.max(1, canvas.width || 1), height: Math.max(1, canvas.height || 1) };
 	}
 
-	function composite() {
-		const { width, height, data } = preview;
-		const ratio = full.width / width;
-		const ratioY = full.height / height;
-		const out = new Uint8ClampedArray(width * height * 4);
-		for (let y = 0; y < height; y += 1) {
-			const fy = Math.min(full.height - 1, Math.floor(y * ratioY));
-			for (let x = 0; x < width; x += 1) {
-				const at = (y * width + x) * 4;
-				const alpha = data[at + 3] / 255;
-				const fx = Math.min(full.width - 1, Math.floor(x * ratio));
-				const marked = paint[fy * full.width + fx] === 1;
-				for (let channel = 0; channel < 3; channel += 1) {
-					let value = data[at + channel] * alpha + UNDERLAY[channel] * (1 - alpha);
-					if (marked) value = value * (1 - OVERLAY_ALPHA) + MATTE_PURPLE[channel] * OVERLAY_ALPHA;
-					out[at + channel] = value;
-				}
-				out[at + 3] = 255;
+	// Where the preview sits on the stage. On an axis where the picture is
+	// narrower than the stage it is centred; where wider, the view centre is held
+	// so no ground shows. The held centre is stored for the next frame.
+	function placement(view) {
+		const { width: pw, height: ph } = picture.preview;
+		const scale = Math.min(view.width / pw, view.height / ph) * zoom;
+		const axis = (size, extent, key) => {
+			const drawn = extent * scale;
+			if (drawn <= size) {
+				center[key] = extent / 2;
+				return (size - drawn) / 2;
 			}
-		}
-		if (!buffer || buffer.width !== width || buffer.height !== height) buffer = makeCanvas(width, height);
-		buffer.getContext('2d').putImageData(new ImageData(out, width, height), 0, 0);
+			const half = size / 2 / scale;
+			center[key] = clamp(center[key], half, extent - half);
+			return size / 2 - center[key] * scale;
+		};
+		return { scale, left: axis(view.width, pw, "x"), top: axis(view.height, ph, "y") };
 	}
 
 	function repaint() {
-		if (!full) {
-			report();
+		if (!picture) {
+			onChange(stats());
 			return;
 		}
-		composite();
-		const place = placement();
-		centre = { x: place.cx, y: place.cy };
-		canvas.width = place.stageWidth;
-		canvas.height = place.stageHeight;
-		const context = canvas.getContext('2d', { willReadFrequently: true });
-		context.fillStyle = STAGE_GROUND;
-		context.fillRect(0, 0, place.stageWidth, place.stageHeight);
+		const view = stage();
+		canvas.width = view.width;
+		canvas.height = view.height;
+		context.fillStyle = GROUND;
+		context.fillRect(0, 0, view.width, view.height);
+		const { preview, base, cells, image, surface } = picture;
+		const out = image.data;
+		for (let i = 0; i < cells.length; i += 1) {
+			const marked = layer[cells[i]];
+			for (let c = 0; c < 3; c += 1) {
+				const colour = base[i * 3 + c];
+				out[i * 4 + c] = marked ? colour * PICTURE_SHARE + MATTE_PURPLE[c] * (1 - PICTURE_SHARE) : colour;
+			}
+			out[i * 4 + 3] = 255;
+		}
+		surface.getContext("2d").putImageData(image, 0, 0);
+		const place = placement(view);
 		context.imageSmoothingEnabled = zoom < 2;
 		context.drawImage(
-			buffer, 0, 0, preview.width, preview.height,
+			surface, 0, 0, preview.width, preview.height,
 			place.left, place.top, preview.width * place.scale, preview.height * place.scale,
 		);
-		report();
+		onChange(stats());
 	}
 
-	function record() {
-		history = history.slice(0, cursor + 1);
-		history.push(paint.slice());
+	function pushHistory() {
+		history = history.slice(0, step + 1);
+		history.push(layer.slice());
 		while (history.length > MATTE_HISTORY + 1) history.shift();
-		cursor = history.length - 1;
+		step = history.length - 1;
 	}
 
-	function step(delta) {
-		if (!full) return false;
-		const next = cursor + delta;
-		if (next < 0 || next >= history.length) return false;
-		cursor = next;
-		paint.set(history[cursor]);
+	function restore(index) {
+		step = index;
+		layer.set(history[step]);
+		painted = countMarked(layer);
 		repaint();
 		return true;
 	}
 
-	function zoomAt(clientX, clientY, nextZoom) {
-		if (!full) return;
-		const before = placement();
-		const sx = (clientX - before.rect.left) * before.dpr;
-		const sy = (clientY - before.rect.top) * before.dpr;
+	// Stage point and full-resolution picture point of a pointer or wheel event.
+	function locate(event) {
+		const view = stage();
+		const place = placement(view);
+		const sx = (event.clientX - (view.box?.left ?? 0)) * view.ratio;
+		const sy = (event.clientY - (view.box?.top ?? 0)) * view.ratio;
+		const px = (sx - place.left) / place.scale;
+		const py = (sy - place.top) / place.scale;
+		const { preview, full } = picture;
+		return {
+			view, place, sx, sy, px, py,
+			x: px * (full.width / preview.width),
+			y: py * (full.height / preview.height),
+			inside: px >= 0 && py >= 0 && px <= preview.width && py <= preview.height,
+		};
+	}
+
+	// Keeps the preview point under stage point (sx, sy) in place while zooming.
+	function zoomAbout(view, sx, sy, factor) {
+		const before = placement(view);
 		const px = (sx - before.left) / before.scale;
 		const py = (sy - before.top) / before.scale;
-		zoom = clamp(nextZoom, MIN_ZOOM, MAX_ZOOM);
-		const scale = Math.min(before.stageWidth / preview.width, before.stageHeight / preview.height) * zoom;
-		centre = {
-			x: px - (sx - before.stageWidth / 2) / scale,
-			y: py - (sy - before.stageHeight / 2) / scale,
-		};
+		zoom = clamp(zoom * factor, 1, MAX_ZOOM);
+		const scale = Math.min(view.width / picture.preview.width, view.height / picture.preview.height) * zoom;
+		center = { x: px - (sx - view.width / 2) / scale, y: py - (sy - view.height / 2) / scale };
 		repaint();
 	}
 
-	function dab(x, y, radius, value) {
-		stroke.seeds.push({ x, y });
-		return paintMask(paint, full, { x, y, radius, value }) > 0;
+	// The brush keeps its on-screen size: CSS diameter to stage pixels, through
+	// the display scale, up to full resolution.
+	function brushRadius(hit) {
+		const toFull = picture.full.width / picture.preview.width;
+		return Math.max(1, ((brush / 2) * hit.view.ratio / hit.place.scale) * toFull);
 	}
 
-	function strokeTo(point) {
-		const radius = brushRadius();
-		const value = mode === 'erase' ? 0 : 1;
-		const from = stroke.last;
-		const distance = Math.hypot(point.x - from.x, point.y - from.y);
-		const steps = Math.max(1, Math.ceil(distance / Math.max(1, 0.4 * radius)));
-		let changed = false;
-		for (let index = 1; index <= steps; index += 1) {
-			const t = index / steps;
-			if (dab(from.x + (point.x - from.x) * t, from.y + (point.y - from.y) * t, radius, value)) changed = true;
+	function dab(x, y) {
+		stroke.seeds.push({ x, y });
+		const changed = paintMask(layer, picture.full, { x, y, radius: stroke.radius, value: stroke.value });
+		painted += stroke.value ? changed : -changed;
+		return changed;
+	}
+
+	function strokeTo(hit) {
+		const dx = hit.x - stroke.last.x;
+		const dy = hit.y - stroke.last.y;
+		const spacing = Math.max(1, stroke.radius * 0.4);
+		const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / spacing));
+		let changed = 0;
+		for (let n = 1; n <= steps; n += 1) {
+			changed += dab(stroke.last.x + (dx * n) / steps, stroke.last.y + (dy * n) / steps);
 		}
-		stroke.last = { x: point.x, y: point.y };
+		stroke.last = { x: hit.x, y: hit.y };
 		if (changed) repaint();
 	}
 
+	// Ends a stroke by growing the same colour region the automatic pass uses
+	// from every point it touched. The eraser is fenced to what was marked before
+	// the stroke, so it gives back a wrongly taken region without eating the
+	// subject.
+	function finishStroke() {
+		const { value, before, seeds } = stroke;
+		stroke = null;
+		const grown = backgroundMask(picture.full, {
+			points: seeds,
+			tolerance,
+			within: value === 0 ? before : null,
+		});
+		for (let i = 0; i < grown.length; i += 1) if (grown[i]) layer[i] = value;
+		if (sameLayer(layer, before)) return;
+		painted = countMarked(layer);
+		pushHistory();
+		repaint();
+	}
+
+	function releaseCapture(event) {
+		if (canvas.hasPointerCapture?.(event.pointerId)) canvas.releasePointerCapture?.(event.pointerId);
+	}
+
 	function onPointerDown(event) {
-		if (!full) return;
-		const point = toPicture(event);
-		if (!point.inside) return;
+		if (!picture) return;
+		const hit = locate(event);
+		if (!hit.inside) return;
 		event.preventDefault?.();
-		canvas.setPointerCapture?.(event.pointerId);
+		try {
+			canvas.setPointerCapture?.(event.pointerId);
+		} catch {
+			// A pointer the browser no longer tracks cannot be captured; the stroke still works.
+		}
 		if (event.button === 1 || spaceHeld) {
-			pan = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+			pan = { x: event.clientX, y: event.clientY };
 			return;
 		}
-		stroke = { before: paint.slice(), seeds: [], last: { x: point.x, y: point.y }, pointerId: event.pointerId };
-		const value = mode === 'erase' ? 0 : 1;
-		if (dab(point.x, point.y, brushRadius(), value)) repaint();
+		stroke = { value: mode === "erase" ? 0 : 1, before: layer.slice(), seeds: [], last: { x: hit.x, y: hit.y }, radius: brushRadius(hit) };
+		if (dab(hit.x, hit.y)) repaint();
 	}
 
 	function onPointerMove(event) {
+		if (!picture) return;
 		if (pan) {
-			const place = placement();
-			centre = {
-				x: place.cx - ((event.clientX - pan.x) * place.dpr) / place.scale,
-				y: place.cy - ((event.clientY - pan.y) * place.dpr) / place.scale,
-			};
-			pan.x = event.clientX;
-			pan.y = event.clientY;
+			const view = stage();
+			const { scale } = placement(view);
+			center.x -= ((event.clientX - pan.x) * view.ratio) / scale;
+			center.y -= ((event.clientY - pan.y) * view.ratio) / scale;
+			pan = { x: event.clientX, y: event.clientY };
 			repaint();
-		} else if (stroke) {
-			strokeTo(toPicture(event));
-		}
-	}
-
-	function release(pointerId) {
-		if (canvas.hasPointerCapture?.(pointerId)) canvas.releasePointerCapture?.(pointerId);
-	}
-
-	function onPointerUp(event) {
-		if (pan) {
-			pan = null;
-			release(event.pointerId);
 			return;
 		}
-		if (!stroke) return;
-		const value = mode === 'erase' ? 0 : 1;
-		const reached = backgroundMask(full, {
-			points: stroke.seeds,
-			tolerance,
-			within: mode === 'erase' ? stroke.before : null,
-		});
-		let changed = false;
-		for (let index = 0; index < reached.length; index += 1) {
-			if (reached[index] && paint[index] !== value) {
-				paint[index] = value;
-				changed = true;
-			}
-		}
-		if (!changed) changed = paint.some((cell, index) => cell !== stroke.before[index]);
-		stroke = null;
-		if (changed) {
-			record();
-			repaint();
-		}
-		release(event.pointerId);
+		if (stroke) strokeTo(locate(event));
+	}
+
+	function onPointerEnd(event) {
+		if (!picture || (!pan && !stroke)) return;
+		if (stroke) finishStroke();
+		pan = null;
+		releaseCapture(event);
 	}
 
 	function onWheel(event) {
-		if (!full) return;
+		if (!picture) return;
 		event.preventDefault?.();
-		zoomAt(event.clientX, event.clientY, zoom * (event.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP));
+		const hit = locate(event);
+		zoomAbout(hit.view, hit.sx, hit.sy, event.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP);
 	}
 
-	function onKeyDown(event) {
-		if (event.key === ' ') spaceHeld = true;
-	}
-
-	function onKeyUp(event) {
-		if (event.key === ' ') spaceHeld = false;
-	}
+	// Space held turns a drag into a pan; other keys belong to the page.
+	const onKeyDown = (event) => { if (event.key === " ") spaceHeld = true; };
+	const onKeyUp = (event) => { if (event.key === " ") spaceHeld = false; };
 
 	const listeners = [
-		['pointerdown', onPointerDown],
-		['pointermove', onPointerMove],
-		['pointerup', onPointerUp],
-		['pointercancel', onPointerUp],
-		['pointerleave', onPointerUp],
-		['wheel', onWheel, { passive: false }],
-		['keydown', onKeyDown],
-		['keyup', onKeyUp],
+		["pointerdown", onPointerDown],
+		["pointermove", onPointerMove],
+		["pointerup", onPointerEnd],
+		["pointercancel", onPointerEnd],
+		["pointerleave", onPointerEnd],
+		["wheel", onWheel, { passive: false }],
+		["keydown", onKeyDown],
+		["keyup", onKeyUp],
 	];
-	for (const [type, handler, options] of listeners) canvas.addEventListener(type, handler, options);
+	for (const [type, handler, flags] of listeners) canvas.addEventListener(type, handler, flags);
+
+	const setTolerance = (value) => {
+		tolerance = clamp(Number(value) || 0, 0.01, 0.9);
+	};
 
 	return {
 		async load(asset) {
-			const bitmap = await createBitmap(new Blob([asset.bytes], { type: asset.type }));
+			const token = ++loadToken;
+			const bitmap = await createBitmap(new globalThis.Blob([asset.bytes], { type: asset.type }));
+			let full;
+			let preview;
 			try {
-				const picture = readPixels(makeCanvas, bitmap, bitmap.width, bitmap.height);
-				const reduced = previewSize(picture.width, picture.height);
-				full = picture;
-				preview = reduced
-					? readPixels(makeCanvas, bitmap, reduced.width, reduced.height)
-					: { data: picture.data, width: picture.width, height: picture.height };
+				full = readPixels(bitmap, bitmap.width, bitmap.height, makeCanvas);
+				const reduced = previewSize(full.width, full.height);
+				preview = reduced ? readPixels(bitmap, reduced.width, reduced.height, makeCanvas) : full;
 			} finally {
 				bitmap.close?.();
 			}
-			paint = new Uint8Array(full.width * full.height);
+			// A newer load started while this one decoded; it owns the editor now.
+			if (token !== loadToken) return;
+			const { base, cells } = buildBase(preview, full);
+			const image = new globalThis.ImageData(new Uint8ClampedArray(cells.length * 4), preview.width, preview.height);
+			picture = { full, preview, base, cells, image, surface: makeCanvas(preview.width, preview.height) };
+			layer = new Uint8Array(full.width * full.height);
+			painted = 0;
 			zoom = 1;
-			centre = { x: preview.width / 2, y: preview.height / 2 };
-			buffer = null;
-			pan = null;
-			stroke = null;
+			center = { x: preview.width / 2, y: preview.height / 2 };
+			stroke = pan = null;
 			history = [];
-			cursor = -1;
-			record();
+			step = -1;
+			pushHistory();
 			repaint();
 		},
 		setMask(mask, width, height) {
-			if (!full || !mask || width !== full.width || height !== full.height) return false;
-			paint.set(mask);
-			record();
+			const fits = picture && mask && width === picture.full.width && height === picture.full.height;
+			if (!fits || mask.length !== layer.length) return false;
+			for (let i = 0; i < layer.length; i += 1) layer[i] = mask[i] ? 1 : 0;
+			painted = countMarked(layer);
+			pushHistory();
 			repaint();
 			return true;
 		},
 		autoDetect(value = tolerance) {
-			if (!full) return 0;
-			tolerance = clampTolerance(value);
-			const reached = backgroundMask(full, { tolerance });
+			if (!picture) return 0;
+			setTolerance(value);
+			const grown = backgroundMask(picture.full, { tolerance });
 			let added = 0;
-			for (let index = 0; index < reached.length; index += 1) {
-				if (reached[index] && !paint[index]) {
-					paint[index] = 1;
-					added += 1;
-				}
+			for (let i = 0; i < grown.length; i += 1) {
+				if (!grown[i] || layer[i]) continue;
+				layer[i] = 1;
+				added += 1;
 			}
-			if (added) record();
+			painted += added;
+			if (added > 0) pushHistory();
 			repaint();
 			return added;
 		},
 		zoomBy(factor) {
-			if (!full) return;
-			const { rect, dpr, stageWidth, stageHeight } = measure();
-			zoomAt(rect.left + stageWidth / 2 / dpr, rect.top + stageHeight / 2 / dpr, zoom * factor);
+			if (!picture) return;
+			const view = stage();
+			zoomAbout(view, view.width / 2, view.height / 2, factor);
 		},
 		fit() {
 			zoom = 1;
-			centre = preview ? { x: preview.width / 2, y: preview.height / 2 } : { x: 0, y: 0 };
+			if (picture) center = { x: picture.preview.width / 2, y: picture.preview.height / 2 };
 			repaint();
 		},
 		zoom: () => zoom,
-		setTolerance(value) {
-			tolerance = clampTolerance(value);
-		},
+		setTolerance,
 		setBrush(value) {
-			brush = clamp(Number(value) || 1, 2, 200);
+			brush = clamp(Number(value) || 2, 2, 200);
 		},
 		setMode(next) {
-			mode = next === 'erase' ? 'erase' : 'paint';
+			mode = next === "erase" ? "erase" : "paint";
 		},
 		mode: () => mode,
 		tolerance: () => tolerance,
 		clear() {
-			if (!full) return;
-			paint.fill(0);
-			record();
+			if (!picture) return;
+			layer.fill(0);
+			painted = 0;
+			pushHistory();
 			repaint();
 		},
-		undo: () => step(-1),
-		redo: () => step(1),
+		undo: () => (canUndo() ? restore(step - 1) : false),
+		redo: () => (canRedo() ? restore(step + 1) : false),
 		canUndo,
 		canRedo,
-		hasPaint: () => Boolean(paint && paint.includes(1)),
+		hasPaint: () => painted > 0,
 		options() {
-			if (!full || !paint.includes(1)) return null;
-			return { mask: paint, maskWidth: full.width, maskHeight: full.height };
+			if (!picture || painted === 0) return null;
+			return { mask: layer.slice(), maskWidth: picture.full.width, maskHeight: picture.full.height };
 		},
 		dispose() {
-			for (const [type, handler, options] of listeners) canvas.removeEventListener(type, handler, options);
+			for (const [type, handler, flags] of listeners) canvas.removeEventListener(type, handler, flags);
 		},
 	};
 }

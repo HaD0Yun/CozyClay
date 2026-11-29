@@ -26,16 +26,17 @@ const fly = async (dx, dy) => {
 
 try {
 	await b.seed();
-	assert.equal(await b.evaluate("globalThis.playMode"), false);
+	assert.equal(await b.evaluate("window.__cozyclay.playMode"), false);
 	assert.equal(await b.evaluate("document.querySelectorAll('.pane-tabs').length"), 0);
 	assert.equal(await b.evaluate(shown(".vp-look-through")), true);
+	// Taken before shot-look so the last group can prove shot edits leave it alone.
 	const editorPose = await b.pose("editorCam");
-	// A parked playhead must not restart when shot-look opens.
+
 	await b.change("window.__cozyclay.tlFrame === 12", () => b.evaluate("window.__cozyclay.scrub(12)"));
 	await b.change("window.__cozyclay.lookThroughShot === true", () => b.click(".vp-look-through"));
 	assert.equal(await b.evaluate("window.__cozyclay.preview"), false);
 	assert.equal(await b.evaluate("window.__cozyclay.playing"), false);
-	assert.equal(await b.evaluate("window.__cozyclay.tlFrame"), 12);
+	assert.equal(await b.evaluate("window.__cozyclay.tlFrame"), 12, "opening shot-look keeps a parked playhead");
 	assert.equal(await b.evaluate("window.__cozyclay.activeCam === window.__cozyclay.shotCam"), true);
 	assert.equal(await b.evaluate(shown(".vp-look-through-exit")), true);
 	assert.equal(await b.evaluate(shown(".vp-shot-preview")), false);
@@ -47,7 +48,7 @@ try {
 	const savedA = (await documentShots()).find((shot) => shot.id === "shot-a");
 	assert.equal(savedA.cameraKeys.length, 1);
 	assertPose(savedA.cameraKeys[0].framing, framedA, "Shot A's key saves the flown lens");
-	console.log("PASS Shot A right-drag changes the recording camera and the key strip saves that framing");
+	console.log("PASS a right-drag in Shot A moves the recording camera, and the key strip keeps the new framing");
 
 	const shotBLabel = ".tl-shot-block:has([aria-label=\"Add camera key in Shot B\"]) .tl-shot-label";
 	await b.change("window.__cozyclay.tlFrame === 48 && Math.abs(window.__cozyclay.shotCam.rotation.y - (-0.45)) < 1e-5", () => b.click(shotBLabel));
