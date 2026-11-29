@@ -15,6 +15,7 @@ class FakeVideoFrame {
 		this.timestamp = init.timestamp;
 		this.duration = init.duration;
 	}
+
 	close() {}
 }
 
@@ -36,13 +37,13 @@ class FakeVideoEncoder {
 	}
 
 	encode(frame, options) {
-		const byte = Math.round(frame.timestamp / frame.duration) & 0xff;
+		const payload = Math.round(frame.timestamp / frame.duration) & 0xff;
 		const chunk = {
 			byteLength: 1,
 			timestamp: frame.timestamp,
 			duration: frame.duration,
 			type: options.keyFrame ? "key" : "delta",
-			copyTo(destination) { destination[0] = byte; },
+			copyTo(destination) { destination[0] = payload; },
 		};
 		this.output(chunk, {
 			decoderConfig: {
@@ -76,13 +77,13 @@ class MissingAvcDescriptionEncoder extends FakeVideoEncoder {
 	}
 
 	encode(frame, options) {
-		const byte = Math.round(frame.timestamp / frame.duration) & 0xff;
+		const payload = Math.round(frame.timestamp / frame.duration) & 0xff;
 		this.output({
 			byteLength: 1,
 			timestamp: frame.timestamp,
 			duration: frame.duration,
 			type: options.keyFrame ? "key" : "delta",
-			copyTo(destination) { destination[0] = byte; },
+			copyTo(destination) { destination[0] = payload; },
 		}, {
 			decoderConfig: {
 				codec: this.config.codec,
@@ -93,21 +94,21 @@ class MissingAvcDescriptionEncoder extends FakeVideoEncoder {
 	}
 }
 
-const range = normalizeFrameRange(10, 153);
-assert.deepEqual(range, { startFrame: 10, endFrame: 153, frameCount: 144 });
+const sixSeconds = normalizeFrameRange(10, 153);
+assert.deepEqual(sixSeconds, { startFrame: 10, endFrame: 153, frameCount: 144 });
 assert.throws(() => normalizeFrameRange(5, 4), /inclusive non-negative range/);
 
 async function run() {
 	const addressed = [];
 	const result = await exportOffscreenVideo({
-		startFrame: 10,
-		endFrame: 153,
+		startFrame: sixSeconds.startFrame,
+		endFrame: sixSeconds.endFrame,
 		fps: 24,
 		width: 2,
 		height: 2,
 		capture(frame) {
 			addressed.push(frame);
-			return Uint8Array.from({ length: 16 }, (_, index) => (frame * 17 + index * 3) & 0xff);
+			return Uint8Array.from({ length: 16 }, (_, i) => (frame * 17 + i * 3) & 0xff);
 		},
 		VideoEncoderClass: FakeVideoEncoder,
 		VideoFrameClass: FakeVideoFrame,
@@ -249,8 +250,8 @@ await assert.rejects(exportOffscreenVideo({ ...singleFrame, capture() { throw ab
 assert.equal(lastEncoder.state, "closed");
 console.log("PASS safe unsupported/encode/render failure codes preserve original errors and cleanup");
 console.log("PASS already-aborted and in-flight signals remain cancellation");
-console.log("PASS 6-second range addresses and encodes exactly 144 frames");
-console.log("PASS two exports have identical per-frame SHA-256 pixel hashes");
+console.log("PASS six-second range addresses and encodes exactly 144 frames");
+console.log("PASS two exports produce identical per-frame SHA-256 pixel hashes");
 console.log("PASS WebCodecs chunks are muxed into an MP4 container");
 console.log("PASS browsers without an MP4-capable encoder fail by name");
 console.log("PASS H.264 export fails closed without AVC decoder metadata");
