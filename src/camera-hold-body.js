@@ -7,8 +7,9 @@
 // makes sure every frame that can hold its joints does. Joints too wide for the picture are centred in it. The aim
 // is found by a search that turns by the joints' box, step by step; where that search does not come to rest (a
 // joint behind the lens, or joints that span about a quarter turn or more from where the camera stands: each step
-// then swings past the middle by more than it corrects) there is no such aim, the frame asks for no correction and
-// the camera keeps the aim it was given, with what its neighbours ask eased in and out (#1455).
+// then swings past the middle by more than it corrects) there is no such aim and the frame asks for no correction.
+// A frame that does not hold its joints then takes the mean of the turns around it, so a centred aim follows the
+// box's middle without its frame-by-frame steps and comes and goes eased (#1455).
 // Pure: { pos, yaw, pitch } samples (camera-follow.js conventions) in, the same shape out; a frame without joints
 // is left as it is.
 
@@ -95,6 +96,12 @@ const easeSigned = (values, w) => {
 	const up = easeUp(values.map((v) => Math.max(v, 0)), w), down = easeUp(values.map((v) => Math.max(-v, 0)), w);
 	return up.map((v, i) => v - down[i]);
 };
+/** The mean of the values within h frames of frame f (the ends repeat). */
+const meanAround = (values, f, h) => {
+	let sum = 0;
+	for (let k = -h; k <= h; k += 1) sum += values[Math.max(0, Math.min(values.length - 1, f + k))];
+	return sum / (2 * h + 1);
+};
 
 /**
  * track: camera samples, one per frame; bodies: the subject's joints at each of those frames ([[x, y, z], ...] or
@@ -116,14 +123,25 @@ export function holdBody(track, bodies, { fovDeg, aspect, dolly = true, fps = 24
 	const aims = moved.map((sample, f) => (usable(f) && settled(sample, bodies[f], lensOf(sample), margin)) || sample);
 	const tilts = easeSigned(aims.map((aim, f) => aim.pitch - moved[f].pitch), w), pans = easeSigned(aims.map((aim, f) => wrapAngle(aim.yaw - moved[f].yaw)), w);
 	// 3. every frame that can hold its joints does, whatever the easing did; one that cannot centres them where that aim exists
-	return moved.map((sample, f) => {
+	const out = moved.map((sample, f) => {
 		if (!usable(f)) return sample;
 		const eased = { ...sample, yaw: sample.yaw + pans[f], pitch: sample.pitch + tilts[f] };
 		if (held(eased, f)) return eased;
 		const fitted = fitFrame(eased, bodies[f], lensOf(sample), { dolly, margin }).sample;
-		if (held(fitted, f)) return fitted;
-		// no aim to rest at: what the neighbours ask, eased, and no further past the tilt limit than the camera's own aim is
-		const low = Math.min(-PITCH_LIMIT, sample.pitch), high = Math.max(PITCH_LIMIT, sample.pitch);
-		return settled(fitted, bodies[f], lensOf(sample), margin) ?? { ...eased, pitch: Math.max(low, Math.min(high, eased.pitch)) };
+		return held(fitted, f) ? fitted : settled(fitted, bodies[f], lensOf(sample), margin) ?? eased;
+	});
+	// 4. a frame that still does not hold its joints takes the mean of the turns around it: over the easing width, and
+	// over fewer frames the nearer a frame that holds is, so it joins that frame's aim. The tilt goes no further past
+	// the limit than the camera's own aim is.
+	const loose = out.map((sample, f) => usable(f) && !held(sample, f));
+	if (!loose.some(Boolean)) return out;
+	const reach = new Array(out.length).fill(w);
+	for (let f = 0, d = w; f < out.length; f += 1) { d = loose[f] ? d + 1 : 0; reach[f] = Math.min(reach[f], d); }
+	for (let f = out.length - 1, d = w; f >= 0; f -= 1) { d = loose[f] ? d + 1 : 0; reach[f] = Math.min(reach[f], d); }
+	const turned = { pan: out.map((sample, f) => wrapAngle(sample.yaw - moved[f].yaw)), tilt: out.map((sample, f) => sample.pitch - moved[f].pitch) };
+	return out.map((sample, f) => {
+		if (!loose[f]) return sample;
+		const own = moved[f].pitch, pitch = own + meanAround(turned.tilt, f, reach[f]);
+		return { ...sample, yaw: moved[f].yaw + meanAround(turned.pan, f, reach[f]), pitch: Math.max(Math.min(-PITCH_LIMIT, own), Math.min(Math.max(PITCH_LIMIT, own), pitch)) };
 	});
 }
