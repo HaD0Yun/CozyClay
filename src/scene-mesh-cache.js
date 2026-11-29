@@ -58,7 +58,7 @@ export function createMeshSceneCache({
 				if (!isMeshAssetId(asset.id) && !isSupportedMeshType(asset.type)) return null;
 				entry.record = asset;
 				const type = String(asset.type ?? "").toLowerCase();
-				let scene = null;
+				let scene;
 				if (type === "model/obj") scene = await parseObj(decodeObjText(asset.bytes));
 				else if (type === "model/fbx") scene = await parseFbx(asset.bytes);
 				else if (type === "model/gltf-binary") scene = (await parseGlb(asset.bytes))?.scene ?? null;
