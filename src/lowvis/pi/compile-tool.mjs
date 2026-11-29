@@ -17,6 +17,7 @@ import { spikes, stateTable, travelLines } from "./answer-parts.mjs";
 import { checkLines, streakOf, toldRows } from "./told.mjs";
 import { BODY_SCALE, features } from "./prompt.mjs";
 import { BALANCE_TEXT, balanceRows } from "./balance.mjs";
+import { besideRest } from "./low-rows.mjs";
 import { insideText } from "./inside.mjs";
 import { applyEdit } from "./edit.mjs";
 import { shapeLines, toldOf, withShapes } from "./shapes.mjs";
@@ -170,7 +171,7 @@ export function createCompileTool({ name, outDir = runFiles(name, { prune: true 
 		const out = { set: moved.set, def, world, built, key: JSON.stringify([def, spec]) };
 		if (built.error) return out;
 		const { parsed, aux, valid } = built, F = parsed.frameCount, checks = checkClip(parsed, aux);
-		const asBuilt = resolveFloor(resolveParts(expandRepeats(spec, F).spec, world), world), rows = [...measure(parsed, aux, { stretch: valid.stretch, inside: { def: world, spec: asBuilt, look: figure, bodies: !!feature.tops }, spec: asBuilt }), ...(feature.balance ? balanceRows(parsed, aux, asBuilt, world) : [])]; // balance: a body at rest whose centre of mass lies outside its supports (balance.mjs)
+		const asBuilt = resolveFloor(resolveParts(expandRepeats(spec, F).spec, world), world), rows = besideRest([...measure(parsed, aux, { stretch: valid.stretch, inside: { def: world, spec: asBuilt, look: figure, bodies: !!feature.tops }, spec: asBuilt }), ...(feature.balance ? balanceRows(parsed, aux, asBuilt, world) : [])]); // balance: a body at rest whose centre of mass lies outside its supports (balance.mjs)
 		for (const r of rows) { const v = checkValue(r.key, checks); if (v !== undefined && Math.abs(v - r.value) > 1e-6) { r.value = v; r.frame = undefined; } } // checks.js is the reference
 		return { ...out, rows, asBuilt };
 	}

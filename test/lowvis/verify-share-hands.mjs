@@ -63,9 +63,10 @@ const holdList = Object.entries(PLACES).flatMap(([who, s]) => Object.entries(s).
 	const late = build({ p: lift("p"), q: lift("q", 6) }, BOARD), lw = worstOn(late.parsed, holdList, 40, 175);
 	assert.ok(lw < 0.01, `a late second holder: every hand still on its place (worst ${mm(lw)} mm)`);
 
-	// the board low on the floor and no bow: the hands take hold short of their places; the board comes up to them at
-	// once, the reach rows say how far on the take frame, and it stays level after (the places are the asked ones)
-	const low = { ...BOARD, props: [{ ...BOARD.props[0], at: [0, 0.03, 0] }] }, noBow = who => lift(who).filter(a => !(a[0] === 10 && a[1] === "pose"));
+	// the board low on the floor, further off than the bodies the reach assist lowers get to, and no bow: the hands take
+	// hold short of their places; the board comes up to them at once, the reach rows say how far on the take frame, and
+	// it stays level after (the places are the asked ones)
+	const low = { ...BOARD, props: [{ ...BOARD.props[0], at: [0, 0.03, -0.6] }] }, noBow = who => lift(who).filter(a => !(a[0] === 10 && a[1] === "pose"));
 	const s = build({ p: noBow("p"), q: noBow("q") }, low), sw = worstOn(s.parsed, holdList, 35, 175), told = reachRows(s).filter(r => r.value > 10);
 	const roll = f => { const x = qRotate(prop(s.parsed, "board", f).q, [1, 0, 0]), z = qRotate(prop(s.parsed, "board", f).q, [0, 0, 1]); return Math.max(Math.abs(x[1]), Math.abs(z[1])) * 180 / Math.PI; };
 	// (the pull is a row of its own, reach:<who>:<hand>:took; the hand is on its place on that frame: verify-share-repairs.mjs)

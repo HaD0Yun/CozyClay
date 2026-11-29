@@ -40,7 +40,8 @@ const flat = (a, c) => Math.hypot(a[0] - c[0], a[2] - c[2]);
 {
 	const spec = { a: [[0, "idle"], [6, "hold", { prop: "p", hand: "both", at: both, over: 14 }], [30, "pose", { hands: [0.23, 0.35, 0.55], over: 14 }]] };
 	const none = build(spec, scene()), heavy = build(spec, scene(20));
-	assert.ok(Math.abs(flat(prop(heavy, 80), joint(heavy, 80, J.Hips)) - flat(prop(none, 80), joint(none, 80, J.Hips))) < 0.01, "the posed place stays");
+	// in the world: with the mass the reach assist puts the pelvis further back under it (low-reach.js), the hands stay
+	assert.ok(Math.hypot(...prop(heavy, 80).map((v, k) => v - prop(none, 80)[k])) < 0.01, "the posed place stays");
 	const row = heavy.rows.find(r => r.key === "load:p");
 	assert.ok(row && row.who === "a" && /20 kg held [\d.]+ m from a's Hips line/.test(row.note), `the load row: ${row?.note}`);
 	const d = flat(prop(heavy, row.frame), joint(heavy, row.frame, J.Hips));

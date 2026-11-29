@@ -156,8 +156,9 @@ part(8, () => {
 });
 
 // 9. the pull at the take is a fact of the entry's own and a row of its own; d stays the clip's gap on that frame
+// (the board on the floor further off than the body the reach assist lowers gets to: 0.97 m in front of the hips)
 part(9, () => {
-	const BOARD = { frames: 60, characters: [{ id: "p", at: [-0.6, 0.55], heading: 180 }], props: [{ id: "board", size: [1.6, 0.06, 0.4], at: [0, 0.03, 0], moves: true }] };
+	const BOARD = { frames: 60, characters: [{ id: "p", at: [-0.6, 0.55], heading: 180 }], props: [{ id: "board", size: [1.6, 0.06, 0.4], at: [0, 0.03, -0.6], moves: true }] };
 	const b = build({ p: [[20, "hold", { prop: "board", hand: "both", at: { L: [-0.75, 0, 0.18], R: [-0.45, 0, 0.18] }, over: 14 }]] }, BOARD);
 	const e = b.aux.reach.p[34][0], clip34 = gap(b, "p", "L", "board", [-0.75, 0, 0.18], 34);
 	assert.ok(Math.abs(e.d - clip34) < 0.001 && e.took > 0.05, `take frame: d is the clip's gap (${mm(e.d)} / ${mm(clip34)} mm), the pull its own fact (${mm(e.took)} mm)`);

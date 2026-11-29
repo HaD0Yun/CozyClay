@@ -82,8 +82,9 @@ const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1.01, `${what}: told $
 	const turned = told(run(one(100), { a: [[0, "kneel", { over: 0 }], [10, "pose", { L: { world: [0.4, 0.5, 0.2] }, over: 20 }], [40, "pose", { twist: -60, over: 20 }]] }), "hand");
 	assert.match(turned, /; why: on that frame the target is \d+ mm beyond the arm's reach \(0\.56 m\) from the shoulder; the shoulder is \d+ mm from where it was at f30, the first frame after the blend\)$/, `moved: ${turned}`);
 
-	// low and far in front: the reach assist is hinged as far as it goes
-	const low = told(run(one(80), { a: [[10, "pose", { R: { world: [-0.2, 0.05, 0.75] }, over: 20 }]] }), "hand");
+	// low and far in front: the reach assist is hinged as far as it goes (1.1 m ahead: the body the assist lowers, its
+	// trunk near level and its pelvis forward, reaches the floor 0.75 m ahead, where this target stood before)
+	const low = told(run(one(80), { a: [[10, "pose", { R: { world: [-0.2, 0.05, 1.1] }, over: 20 }]] }), "hand");
 	assert.match(low, /; why: on that frame the target is \d+ mm beyond the arm's reach \(0\.56 m\) from the shoulder; the reach assist was hinged at the hips as far as it goes\)$/, `spent: ${low}`);
 
 	// an elbow target off the sphere of the upper arm, nearer and farther; the wrist free

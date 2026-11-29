@@ -53,6 +53,9 @@ for (const [name, c] of Object.entries(CASES)) {
 // object, duo, push, chop, bowl, carry it and push it again when a pose key's inout blend became the minimum-jerk curve
 // (math.js poseEase); were sums 55092.73264245062, 33153.92550688254, 16377.092472123106, 8232.0546934057,
 // 24527.38707116872, 1297.0721141404108, 625.4388854867284
+// object, duo, push, chop, bowl, carry it and push it again when the reach assist came to lower a body by its trunk first and to keep it over its feet (low-reach.js; in each of them the assist was engaged before too, and the clip differs from its first such frame on);
+// were sums 55094.20210882394, 33154.93825697568, 16372.738284550618, 8231.602989234045, 24527.15826499436,
+// 1299.053980120142, 626.6632761275832
 const BEFORE = {
 	// locomotion, sit, object, duo, push, carry it and push it again when a walk, run or push along a path came to lower
 	// its pelvis over the frames around a planted foot's reach (leg-reach.js; chop and bowl are the same clips); were demo
@@ -62,24 +65,24 @@ const BEFORE = {
 	// push it sum 644.6375135840353 abs 1815.2169889187685
 	"demo locomotion": { n: 17136, sum: 28189.321505464068, abs: 28458.464917512254 }, // was sum 28145.690798960924 abs 28414.872381650166 before two legs of a chain met at the slower leg's mean speed (gait.js travel)
 	"demo sit": { n: 19590, sum: 16974.846905918093, abs: 17308.935221001095 }, // was sum 16988.250627292415 abs 17318.571651827428 before its sit, stand and kneel had a leading leg and a pelvis roll (legs.js)
-	"demo object": { n: 40323, sum: 55094.20210882394, abs: 55319.29469014716 },
+	"demo object": { n: 40323, sum: 55081.45449537157, abs: 55307.13136749726 },
 	// duo, chop and bowl pinned again with the counted walk (verify-counted-walk.mjs); were sum 33296.306707722404,
 	// 8217.462717724167, 24537.719764461508 and abs 34465.81906765248, 8963.464780009705, 35987.17491706315; again with its
 	// repairs (were sum 33293.887403702, 8220.99382688072, 24526.158710004675); duo again when a burst was fitted to how
 	// far its feet trail the hips (was sum 33295.85354092025, abs 34465.521872106176)
-	"demo duo": { n: 36720, sum: 33154.93825697568, abs: 34323.22670673315 },
-	"demo push": { n: 18144, sum: 16372.738284550618, abs: 16930.99058128902 }, // was sum 16378.467786742383 abs 16937.96261878052 before two legs of a chain met at the slower leg's mean speed (gait.js travel)
+	"demo duo": { n: 36720, sum: 33153.056821619815, abs: 34322.260449138594 },
+	"demo push": { n: 18144, sum: 16449.88866686383, abs: 17009.564633036156 }, // was sum 16378.467786742383 abs 16937.96261878052 before two legs of a chain met at the slower leg's mean speed (gait.js travel)
 	// chop again when a prop key starts where the key before has the prop on its frame (the falling trunk turns its full
 	// 64 + 26 degrees; was sum 8220.211771645767, abs 8964.167562102726)
 	// chop and bowl again when a hand takes a prop as it lies instead of moving it into the hand (were sum
 	// 8219.719542958957, 24534.552170557406, abs 8963.675333415917, 35987.46752835132)
-	"demo chop": { n: 17787, sum: 8231.602989234045, abs: 8976.793913811078 },
+	"demo chop": { n: 17787, sum: 8257.597708256028, abs: 9002.130805823701 },
 	// bowl again for the same reason (each pin's slide starts from its full 90-degree tip; was sum 24536.379817133275,
 	// abs 35988.71533513136)
-	"demo bowl": { n: 22179, sum: 24527.15826499436, abs: 35993.919021946815 },
+	"demo bowl": { n: 22179, sum: 24617.408002774784, abs: 36080.04581204089 },
 	"sit on it": { n: 4899, sum: 1930.868605705632, abs: 2084.0869309493337 }, // was sum 1932.92509540655 abs 2080.8489820194295 before legs.js (the same)
-	"carry it": { n: 5184, sum: 1299.053980120142, abs: 2683.7438334524904 },
-	"push it": { n: 5184, sum: 626.6632761275832, abs: 1803.9555336199014 },
+	"carry it": { n: 5184, sum: 1225.1086284971075, abs: 2709.0145076856197 },
+	"push it": { n: 5184, sum: 628.3694382582709, abs: 1962.236089662344 },
 };
 const now = {};
 for (const demo of DEMO_IDS) {

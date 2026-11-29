@@ -32,6 +32,7 @@ import { insideRows } from "./inside.mjs";
 import { gapRows } from "./gaps.mjs";
 import { assistRows, heldTurnRows, placeRows } from "./held-rows.mjs";
 import { liftRows, loadRows } from "./load-rows.mjs";
+import { lowRows } from "./low-rows.mjs";
 import { JUMP, RIDE_TURN, groupJumps, jumpsOf } from "../jumps.js";
 
 const FEET = [J.LeftFoot, J.RightFoot], HANDS = [J.LeftHand, J.RightHand], SIDE = ["L", "R"];
@@ -175,7 +176,7 @@ export function measure(clip, aux, { stretch = 0, inside = null, spec = null } =
 	for (const e of inside ? insideRows(clip, aux, inside) : []) rows.push({ key: e.key, label: `${e.who ? `${e.who}'s body` : e.part} inside ${e.prop}`, short: "inside", value: e.value, unit: "mm", frame: e.frame, who: e.who ?? undefined, prop: e.prop, note: `${e.who ? `deepest part: ${e.part}; ` : ""}deeper than ${num1(e.limit)} mm on ${e.frames} frame${e.frames === 1 ? "" : "s"}, from f${e.first} to f${e.last}`, worse: 1, inst: e.inst });
 	// a contact the spec asks for with a prop whose drawn parts are known, past the gap (gaps.mjs): one row per body, limb and prop
 	for (const e of inside ? gapRows(clip, aux, inside) : []) rows.push({ key: e.key, label: `${e.who}'s ${e.limb} to the drawn ${e.prop}`, short: "off drawn", value: Math.abs(e.value), unit: "mm", frame: e.frame, who: e.who, prop: e.prop, note: `${e.part == null ? `${e.value > 0 ? "floats over" : "sinks into"} the drawn top under the hips` : `nearest part ${e.part}${e.limb === "seat" ? ", none drawn under the hips" : ""}`}; past ${num1(e.limit)} mm on ${e.frames} frame${e.frames === 1 ? "" : "s"}, from f${e.first} to f${e.last}`, worse: 1 });
-	rows.push(...heldTurnRows(clip, aux), ...assistRows(clip, aux), ...loadRows(clip, aux), ...liftRows(aux)); // a one-hand prop tipped since the take, the reach assist's hinge (held-rows.mjs)
+	rows.push(...heldTurnRows(clip, aux), ...assistRows(clip, aux), ...loadRows(clip, aux), ...liftRows(aux), ...lowRows(clip, aux)); // a one-hand prop tipped since the take, the reach assist's hinge (held-rows.mjs), a body off its feet at a low hand target (low-rows.mjs)
 	if (inside?.bodies) rows.push(...bodyRows(clip, aux, inside)); // against the drawn bodies: one row per body, limb and body, riding prop and body, body and body
 	// a hand that took hold of a prop short of its place on it (a reach entry's took): the prop was pulled to the hand on that
 	// frame; why (share.js): no place was asked (the prop's nearest point), the hands' top speed, a place past the arm's reach
