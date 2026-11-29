@@ -112,6 +112,7 @@ export default function UpdateChip() {
 				data-update-view={view}
 				aria-haspopup="dialog"
 				aria-expanded={open}
+				title={available && state.summary ? state.summary : undefined}
 				onClick={() => setOpen((value) => !value)}
 			>
 				<i className="update-chip-dot" aria-hidden="true" />

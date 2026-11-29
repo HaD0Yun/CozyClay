@@ -369,7 +369,7 @@ server.listen({ port: opts.port, host: "127.0.0.1", ipv6Only: false }, async () 
 	void updatePending?.then((latest) => {
 		// `cclay` only exists after a global install, so name the command that
 		// works from an npx run too.
-		if (latest) console.log(`cozyclay ${latest} is available (you have ${version}). Run: npm install -g cozyclay@latest`);
+		if (latest) console.log(`cozyclay ${latest} is available (you have ${version}). Run: ${INSTALL_KIND === "npx" ? "npx cozyclay@latest" : "npm install -g cozyclay@latest"}`);
 	});
 });
 
