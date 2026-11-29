@@ -83,7 +83,9 @@ function mount(feel = RAW_FEEL) {
 	assert.equal(take.samples[0].yaw, 0.2);
 	assert.ok(Math.abs(take.samples[12].yaw - 0.104) < 1e-9);
 	assert.ok(Math.abs(take.samples[23].yaw - 0.136) < 1e-9);
-	assert.equal(take.samples[11].yaw, 0.2, "skipped display frames hold the last observed aim");
+	// frames 23 to 33 were never rendered: they lie on the line from the frame-22 angle to the frame-34 one (#1455)
+	for (let i = 1; i < 12; i += 1) assert.ok(Math.abs(take.samples[i].yaw - (0.2 + (0.104 - 0.2) * i / 12)) < 1e-9, `skipped display frame ${i} lies between its shown neighbours`);
+	assert.ok(take.samples.slice(1, 13).every((sample, i) => sample.yaw < take.samples[i].yaw), "the pan keeps going through them: no frame repeats the one before");
 	h.cleanup();
 }
 for (const interruption of ["escape", "blur", "unlock", "error"]) {
@@ -160,7 +162,7 @@ for (const interruption of ["escape", "blur", "unlock", "error"]) {
 }
 {
 	// Display frames skipped while smoothing: the filter steps by the production time that passed, and the
-	// frames nobody saw hold the last angle that was shown (they are not filtered again afterwards).
+	// frames nobody saw lie on the line between the angles shown on either side (they are not filtered again).
 	const h = mount({ sensitivity: 7, smoothing: 0.2 }), turn = 100 * 0.07 * Math.PI / 180;
 	h.controller.start(); h.grant(); h.frame(22);
 	h.move(100, 0); h.frame(34);
@@ -168,7 +170,8 @@ for (const interruption of ["escape", "blur", "unlock", "error"]) {
 	assert.ok(Math.abs(shown - (0.2 - turn * (1 - Math.exp(-12 / 24 / 0.2)))) < 1e-12, "twelve frames of production time in one step");
 	h.frame(45);
 	const samples = h.saved[0].take.samples;
-	assert.equal(samples[11].yaw, 0.2, "the skipped frames hold what was last shown");
+	assert.equal(samples.length, 24, "one sample per frame of the range, no gaps");
+	assert.ok(Math.abs(samples[11].yaw - (0.2 + (shown - 0.2) * 11 / 12)) < 1e-12, "a skipped frame lies between what was shown before and after it");
 	assert.equal(samples[12].yaw, shown, "the observed frame keeps what the camera showed then");
 	h.cleanup();
 }
