@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { StudioProtocolError } from "../studio-agent-protocol.js";
+import { StudioProtocolError } from "../studio-agent-protocol.js"; import { markFreshProject } from "../starter-figure.js";
 import { createDocumentStore } from "../document-store.js";
 import { useChangedState, useDocumentDomain } from "../store/use-document-store.js";
 import {
@@ -496,7 +496,7 @@ export function useScenes(appContext) {
 		appContext.shared.projectSnapshotRef.current = collectProjectSnapshot(name);
 		domain.setDirty(false);
 		storeProjectSession(name, { castStyle });
-		track("scene:created", { scene_source: "new_project", cast_style: castStyle });
+		track("scene:created", { scene_source: "new_project", cast_style: castStyle }); if (choices.origin === "ui") markFreshProject(fresh.activeSceneId, castStyle); // #1431: its first scene gets a figure
 		setProjectStartupOpen(false);
 		domain.pendingCheckpoint = { clock: appContext.undoClock, name };
 		appContext.notify(ko(`New project: ${name}`, `새 프로젝트: ${name}`, `新项目：${name}`));
@@ -732,7 +732,7 @@ export function useScenes(appContext) {
 			return value;
 		};
 		if (id === "project.browse") { setProjectStartupOpen(false); setProjectBrowserOpen(true); return; }
-		if (id === "project.new") return newProject(args.name, true, { castStyle: args.castStyle });
+		if (id === "project.new") return newProject(args.name, true, { castStyle: args.castStyle, origin: context.origin });
 		if (id === "project.openStarter") return openStarterScene(args.id, args.source, context, args.name, args.castStyle);
 		if (id === "project.restore") return restoreStoredProject({ handle: runtime("handleToken") }, context);
 		if (args.handleToken) return openProjectByHandle(runtime("handleToken"), context);

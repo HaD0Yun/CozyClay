@@ -11,11 +11,9 @@ const REFUSED = "Load a character to pose it";
 // Nothing refuses: Pose just opens.
 assert.deepEqual(planPoseEntry([bot("a")], bot("a"), null), { enter: true });
 
-// No character at all (a new project): refuse, point at Add.
+// No character at all (#1431): the click adds the Cube figure (a rigged X Bot) and enters Pose on it.
 const none = planPoseEntry([], { id: "charA", model: "y-bot-tpose" }, REFUSED);
-assert.equal(none.selectId, undefined);
-assert.equal(none.point, "add");
-assert.match(none.reason, /Add a character/);
+assert.deepEqual(none, { add: "x-bot-tpose" });
 
 // Exactly one rigged character, not active (a capsule is): select it.
 assert.deepEqual(planPoseEntry([capsule("c"), bot("a")], capsule("c"), "capsule refusal"), { selectId: "a" });
@@ -53,6 +51,9 @@ pointAt("add", undefined);
 // The tab carries the planned state, and the rows carry their kind for the selector.
 const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
 assert.match(app, /poseRefusal: poseEntry\.blocked \? poseEntry\.plan\.reason : null/, "the toolbar disables Pose only when the click cannot help");
+assert.match(app, /add: \(model\) => spawnCharacter\(model, 0, 0\)/, "a Pose click on an empty stage adds the figure");
+assert.match(app, /return poseEntry\.handled;/, "the 2 key counts an add as handled");
+assert.match(readFileSync(new URL("../src/pose-entry.js", import.meta.url), "utf8"), /blocked: Boolean\(refusal\) && !handled/, "an empty stage does not disable the tab");
 assert.match(readFileSync(new URL("../src/hierarchy-panel.jsx", import.meta.url), "utf8"), /data-kind=\{node\.kind\}/);
 assert.match(readFileSync(new URL("../src/styles.css", import.meta.url), "utf8"), /\.vp-mode-key\[aria-disabled="true"\] \{ opacity/, "a disabled mode tab looks disabled");
 

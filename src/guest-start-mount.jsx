@@ -12,11 +12,14 @@ import { sampleMotionSpec } from "./motion/sample-motions.js";
 import { NEW_CHARACTER_MODEL } from "./scenes.js";
 import { whenRigReady } from "./rig-ready.js";
 import { useStudioShell } from "./shell/studio-shell-context.js";
+import { useStarterFigure } from "./starter-figure.js";
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default function GuestStart() {
 	const { run } = useBus(), shell = useStudioShell(), app = useContext(AppContext), started = useRef(false);
+	// Every project the user creates starts with one figure (starter-figure.js); the guest walks that one.
+	useStarterFigure();
 	// What this load is, read once as the Studio mounts (a playground page has its own scene). The Studio stores its
 	// still-empty scene 400 ms later, and a guest answers the language question after that: the first open is marked as
 	// begun (guest-start.js), so it is still one when the answer comes and after the reload another language makes.
@@ -39,7 +42,7 @@ export default function GuestStart() {
 			if (!receipt?.ok) return;
 			holdFirstOpen(false);
 			if (!guest) return;
-			shell?.spawnCharacter?.(NEW_CHARACTER_MODEL, 0, 0);
+			if (!app?.storeDomain?.("cast")?.read?.().length) shell?.spawnCharacter?.(NEW_CHARACTER_MODEL, 0, 0);
 			// The cast row lands with the add's commit, and the compile needs the rig loaded, which on a first visit is
 			// a download. Both are waited for: a walk that misses its moment leaves the camera steps nobody to follow.
 			let character = null;

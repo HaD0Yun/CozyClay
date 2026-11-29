@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { installClickFriction } from "../click-friction.js";
+import { useHintFixes } from "../disabled-hint-fixes.js";
 import { installWheelNumber } from "../wheel-number.js";
 import { ko } from "../locale.js";
 import { noteNavSwitch } from "../thrash-friction.js";
@@ -53,6 +54,8 @@ export default function StudioShell({ viewport, children, ...props }) {
 	const shownPanel = agentOpen ? "details" : narrowPanel;
 	// Rage and dead clicks on the primary controls (data-fid): one capture-phase listener for the whole shell.
 	useEffect(() => installClickFriction(), []);
+	// ...and the fix a disabled control's hint offers beside it (#1431).
+	useHintFixes();
 	useEffect(() => installWheelNumber(), []);
 	function toggleLeft() {
 		setLeftCollapsed((current) => {
