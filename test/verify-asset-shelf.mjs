@@ -88,9 +88,8 @@ expect("hostile scenes yield an empty backfill set", derivedAssetIds(null).size 
 const legacy = sourceAssetIds([PLAIN], [{ objects: [{ renderer: "cutout", assetId: PLAIN }] }]);
 expect("a cutout without lineage fields counts as unmatted", legacy.includes(PLAIN));
 
-// A mesh prop's GLB is something the user imported, never a matte-pipeline
-// output. classifyLineage used to skip everything but cutouts, which would
-// hide a mesh only if it were mistakenly marked derived.
+// A mesh prop's file is something the user imported, never a matte-pipeline
+// output: it shows on the shelf beside the cutout pictures.
 const MESH = `mesh-${hex("f")}`;
 const meshScenes = [
 	{
@@ -102,16 +101,16 @@ const meshScenes = [
 	},
 ];
 const meshShown = sourceAssetIds([MESH, SOURCE, RENDERED, MATTE], meshScenes);
-expect("a mesh object's assetId is a source, shown on the shelf", meshShown.includes(MESH), meshShown.join(", "));
-expect("a mesh id is never derived from cutout lineage", !derivedAssetIds(meshScenes).has(MESH));
-expect("cutout mattes stay hidden next to a mesh", !meshShown.includes(MATTE) && !meshShown.includes(RENDERED), meshShown.join(", "));
-expect("mesh records expose their kind", assetKind({ id: MESH, type: "model/gltf-binary", name: "stove.glb" }) === "mesh");
-expect("OBJ mesh records expose their kind too", assetKind({ id: MESH, type: "model/obj", name: "stove.obj" }) === "mesh");
-expect("FBX mesh records expose their kind too", assetKind({ id: MESH, type: "model/fbx", name: "stove.fbx" }) === "mesh");
-expect("a type-only OBJ record without a mesh- prefix is still a mesh", assetKind({ type: "model/obj", name: "stove.obj" }) === "mesh");
-expect("a type-only FBX record without a mesh- prefix is still a mesh", assetKind({ type: "model/fbx", name: "stove.fbx" }) === "mesh");
-expect("ordinary records still expose image kind", assetKind({ name: "sofa.png" }) === "image");
-expect("matte records still expose their derivable kind next to meshes", assetKind({ name: "sofa matte" }) === "matte");
+expect("a mesh prop's file is a source", meshShown.includes(MESH), meshShown.join(", "));
+expect("a mesh file is never backfilled as derived", !derivedAssetIds(meshScenes).has(MESH));
+expect("a mesh beside a matted cutout keeps the pipeline outputs hidden", !meshShown.includes(MATTE) && !meshShown.includes(RENDERED), meshShown.join(", "));
+expect("a GLB record is a mesh", assetKind({ id: MESH, type: "model/gltf-binary", name: "stove.glb" }) === "mesh");
+expect("an OBJ record is a mesh", assetKind({ id: MESH, type: "model/obj", name: "stove.obj" }) === "mesh");
+expect("an FBX record is a mesh", assetKind({ id: MESH, type: "model/fbx", name: "stove.fbx" }) === "mesh");
+expect("an OBJ MIME type alone marks a mesh", assetKind({ type: "model/obj", name: "stove.obj" }) === "mesh");
+expect("an FBX MIME type alone marks a mesh", assetKind({ type: "model/fbx", name: "stove.fbx" }) === "mesh");
+expect("a picture is still an image", assetKind({ name: "sofa.png" }) === "image");
+expect("a matte is still a matte", assetKind({ name: "sofa matte" }) === "matte");
 
 // Garbage in, calm out: the selector never throws on hostile shapes.
 expect(

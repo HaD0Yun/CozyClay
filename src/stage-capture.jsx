@@ -16,9 +16,9 @@ export const MCP_CAPTURE_SAMPLE_STEP = 32;
 // to survive, so the falloff starts later and ends further away, letting the
 // floor resolve into a horizon instead of dissolving into the background.
 //
-// Both values must stay inside the shot camera's far plane (WORLD.cameraFar) —
-// geometry past it is clipped outright, so a fog range that ended beyond it
-// would cut the deck off mid-fade and take the horizon with it.
+// Both values stay inside the shot camera's far plane (WORLD.cameraFar):
+// geometry past it is clipped, so a fog range that ended beyond it would cut
+// the deck off mid-fade and the horizon would be lost.
 export const CAPTURE_FOG_NEAR = WORLD.horizon.near;
 export const CAPTURE_FOG_FAR = WORLD.horizon.far;
 

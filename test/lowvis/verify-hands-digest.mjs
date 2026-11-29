@@ -43,28 +43,38 @@ assert.ok(KNEEL_NOW, "the clip's notes say how far apart a kneel's knees come do
 // sit 052113b9..., object 4732cdec..., duo 14533d7f..., push 4f65ce12...
 // object, duo, push, chop and bowl again when a pose key's inout blend became the minimum-jerk curve (math.js poseEase);
 // were object 247e8822..., duo 9245a20f..., push 06c15ee4..., chop 5744cf77..., bowl 1370d146...
+// object, push, chop and bowl again when a holding hand came to turn its palm toward the face it holds (hand-hold.js:
+// only the two hand joints' turns differ, on the frames of a hold and next to it; every position, every other turn and
+// every prop is the same value); were object b101a21b..., push e13803c6..., chop a0bb8b42..., bowl aec26355...
+// and so is the hand note, said again with that turn (the other three demos keep their digests through it)
+const HAND_WAS = "no fingers and no wrist detail: a hand is one box aligned with the forearm", HAND_NOW = "no fingers: a hand is one box, along the forearm except around a hold";
+assert.ok(NOTES.includes(HAND_NOW), "the clip's notes say where a hand lies along the forearm");
 const BEFORE = {
-	locomotion: "f816b718a98c94b12dea76873eeb260711e5b2ca8f87c9980dd80fe206c0d8da",
+	locomotion: "25adda4c12d033c444a8c5e6b6aa10a932681f7f69f65c0dda38a67d32b0359c", // was f816b718... before two legs of a chain met at the slower leg's mean speed (gait.js travel)
 	sit: "f3d848e6349284f559671dd57d62ecf74b1ca99b2c29b2749781b23fcd0ba85f", // was 4bcdb0fe... before its sit, stand and kneel had a leading leg and a pelvis roll (legs.js)
-	object: "b101a21bb5db73c128ba4c77a774f05c6b9d1e2bfe5c86d5d470e7a1c8516395", // pinned again when aux.placed entries named who placed (who, held); clip and miss the same
+	object: "a43c82ea1523bc518c4edebfb9d3746a1e59d6870e368b3a26a7ab315b2e88a8", // pinned again when aux.placed entries named who placed (who, held); clip and miss the same
 	// duo, chop and bowl pinned again with the counted walk (verify-counted-walk.mjs; their walks with steps or facing changed)
 	duo: "b572757bcd0d5eaa1743dae46acfde4e8aea54652978d0bd4f04c921804143f8", // was 0a1c7791..., then a4a10796... (the counted walk before its repairs), then 105d53d3... (before a burst was fitted to how far its feet trail the hips)
-	push: "e13803c6ccef3e8bf94120e54428089365d1e892caebc7a7be2d22a290094074",
-	chop: "a0bb8b42e83fdae8297d4efc4485f8d05a6aeff68db50ba7dcb8dc14f6cfb7bd", // was 623cc406..., then 3b131397..., then 7edaa06c... (before a prop key started where the key before has the prop), then 721996eb... (before a hand took a prop as it lies)
-	bowl: "aec263557dd327bd0c8e4d669765ab6066577336c3f7164baa2847c843d1eadd", // was 9cda1765..., then 8b1243fc..., then 11ba09d1... (before a prop key started where the key before has the prop), then cff65983... (before a hand took a prop as it lies)
+	push: "05a23ffcc93a4bcbf29e2461d4163c18e35496dad23c19d71a55805c63cef6d8", // b503708b... with the palm turn alone, b90946c6... with the chain's meeting speed alone; was e13803c6... before two legs of a chain met at the slower leg's mean speed (gait.js travel)
+	chop: "337f4fdcca22941943c34525fcbc83bceca6b0a3e8ad829518d4fdcd4b19064a", // was 623cc406..., then 3b131397..., then 7edaa06c... (before a prop key started where the key before has the prop), then 721996eb... (before a hand took a prop as it lies)
+	bowl: "a62f5262c1b14bb152e66a50626766d6d3448a79a7859fe76f0e3c55c92b5417", // was 9cda1765..., then 8b1243fc..., then 11ba09d1... (before a prop key started where the key before has the prop), then cff65983... (before a hand took a prop as it lies)
 };
 // the keyed-prop note no longer names one demo's objects (engine-simple/notes.js): put back to its old text before hashing
 const KEYED_WAS = "a keyed prop (the falling trunk, the pins) follows its keys; nothing checks that it misses the figure, and the frame a rolling prop hits something is written in the spec by hand";
 const KEYED_NOW = "a keyed prop follows its keys; nothing checks that it misses the figure, and the frame a rolling prop hits something is written in the spec by hand";
+// the release note, said again when it came to say that a plain release leaves the prop where it is (notes.js, stored in every clip)
+const RELEASE_WAS = "a released prop keeps the hand's velocity exactly, so a swing that is not straight sends it off line";
+const RELEASE_NOW = "a released prop stays where it is let go, in the air too; one released with roll: true keeps the hand's velocity exactly, so a swing that is not straight sends it off line";
 const round5 = (_, v) => (typeof v === "number" ? Math.round(v * 1e5) / 1e5 : v);
 const now = {};
 for (const demo of DEMO_IDS) {
 	const { default: spec } = await import(`../../src/lowvis/engine-simple/demos/${demo}.js`);
 	const { clip, aux: { seats, walks, ...aux } } = buildClip(spec); // aux.seats came later (verify-body-start.mjs pins it), aux.walks too (verify-counted-walk.mjs)
 	assert.ok(Array.isArray(seats) && Array.isArray(walks), `${demo}: aux.seats and aux.walks are lists`);
-	clip.notes = clip.notes.map(n => (n === KEYED_NOW ? KEYED_WAS : n === NEW_NOTE ? OLD_NOTE : n === NEW_HELD ? OLD_HELD : n === NEW_RUN ? OLD_RUN : n === KNEEL_NOW ? KNEEL_WAS : n));
-	delete aux.legs; // each posture change's legs came later (legs-told.js)
+	clip.notes = clip.notes.map(n => (n === KEYED_NOW ? KEYED_WAS : n === NEW_NOTE ? OLD_NOTE : n === NEW_HELD ? OLD_HELD : n === NEW_RUN ? OLD_RUN : n === KNEEL_NOW ? KNEEL_WAS : n === HAND_NOW ? HAND_WAS : n === RELEASE_NOW ? RELEASE_WAS : n));
+	delete aux.legs; delete aux.assist; delete aux.aimed; // the reach assist's hinge and each hand's aim weight per frame came later (pi/held-rows.mjs) // each posture change's legs came later (legs-told.js)
 	for (const p of clip.props) delete p.by; // what carries a moving prop on each frame came later (verify-prop-owner.mjs)
+	for (const c of clip.characters) { delete c.holds; delete c.turns; } // which hands hold on each frame, and how each hold's palm is left, came later (engine-simple/hand-hold.js)
 	now[demo] = createHash("sha256").update(serializeClip(clip)).update(JSON.stringify(aux, round5)).digest("hex");
 }
 if (process.argv.includes("--print")) { console.log(JSON.stringify(now, null, "\t")); process.exit(0); }

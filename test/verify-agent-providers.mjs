@@ -6,9 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const rootDir = mkdtempSync(join(tmpdir(), "cozyclay-agent-providers-"));
-// NTFS has no POSIX permission bits (every file reads back 0o666), so the mode checks are POSIX-only.
+// NTFS has no POSIX permission bits (every file reads back as 0o666), so mode checks skip Windows.
 const assertMode = (path, mode, message) => {
-	if (process.platform !== "win32") assert.equal(statSync(path).mode & 0o777, mode, message);
+	if (process.platform === "win32") return;
+	assert.equal(statSync(path).mode & 0o777, mode, message);
 };
 const configDir = join(rootDir, "new-config");
 const authFile = join(configDir, "codex-auth.json");
@@ -140,7 +141,7 @@ assert.ok((await envStore.list()).some((entry) => entry.providerId === "openai-c
 
 	keys.setKey("anthropic", "sk-ant-x");
 	assert.deepEqual(keys.readKeys(), { anthropic: "sk-ant-x" }, "setKey repairs the corrupt file");
-	assertMode(corruptFile, 0o600, "the repaired file is still mode 0600");
+	assertMode(corruptFile, 0o600, "the repaired providers.json is still mode 0600");
 	console.log("PASS setKey repairs a corrupt providers.json and keeps it mode 0600");
 
 	process.env.COZYCLAY_CONFIG_DIR = previousConfigDir;
@@ -191,7 +192,7 @@ assert.ok((await envStore.list()).some((entry) => entry.providerId === "openai-c
 	keys.setKey("openai", "sk-new");
 	const afterSet = JSON.parse(readFileSync(invalidFile, "utf8"));
 	assert.deepEqual(afterSet, { openai: "sk-new" }, "setKey writes exactly the new map, discarding the invalid file");
-	assertMode(invalidFile, 0o600, "setKey keeps the file mode 0600");
+	assertMode(invalidFile, 0o600, "setKey keeps providers.json mode 0600");
 	console.log("PASS setKey(...) after an invalid file writes exactly the new map at 0600");
 
 	// a valid map still round-trips with no warn

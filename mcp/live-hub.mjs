@@ -12,7 +12,9 @@ export const MAX_COMMAND_TIMEOUT_MS = 300_000;
 export const DEFAULT_HEARTBEAT_MS = 15_000;
 export const RUN_WORKFLOW_TIMEOUT_MS = 180_000;
 
+// A mesh of up to 32 MiB arrives as a data URL; decoding it outlasts the default.
 export const IMPORT_ASSET_TIMEOUT_MS = 30_000;
+// Occlusion rays over skinned rigs make a frame capture slow.
 export const CAPTURE_FRAME_TIMEOUT_MS = 30_000;
 export const STUDIO_COMMAND_TIMEOUT_MS = 30_000;
 const studioCommands = new Set([
@@ -137,10 +139,8 @@ export class LiveHub {
 
 	static commandTimeoutMs(name) {
 		
-		// A 32 MiB mesh as a data URL will not decode, store and stand in 5 s.
+		// A model import sends the whole file; a frame capture casts occlusion rays.
 		if (name === "import_asset") return IMPORT_ASSET_TIMEOUT_MS;
-		// Close two-person shots (OTS) raycast two skinned rigs over a full-frame
-		// AABB; 5 s is not enough. The PNG itself is cheap; the rays are not.
 		if (name === "capture_frame") return CAPTURE_FRAME_TIMEOUT_MS;
 		// A workflow run captures a frame and may generate an image upstream.
 		if (name === "run_workflow") return RUN_WORKFLOW_TIMEOUT_MS;
@@ -185,6 +185,8 @@ export class LiveHub {
 
 	/** Observe one already-targeted MCP execution. IDs and state evidence are
 	 * ephemeral; only enums, buckets and the fresh ID reach the editor relay. */
+	// The request and its terminal leave together, at the end, to the socket the
+	// call started on: a call whose tab went away mid-call reports nothing.
 	async observeExecution(name, handle, work, { randomId = () => randomBytes(16).toString("hex"), now = () => performance.now() } = {}) {
 		const socket = this.editors.get(handle);
 		if (socket?.readyState !== WebSocket.OPEN) return work();
@@ -193,12 +195,12 @@ export class LiveHub {
 		if (typeof requestId !== "string" || !/^[a-f0-9]{32}$/.test(requestId) || !Number.isFinite(startedAt)) return work();
 		const workspaceId = this.workspaceId(handle);
 		const category = mcpToolCategory(name), toolName = mcpToolName(name);
-		const emit = (event, props) => safely(() => {
-			// Do not reconstruct this lifecycle on a replacement connection.
-			if (this.editors.get(handle) !== socket || socket.readyState !== WebSocket.OPEN) return;
-			Promise.resolve(this.sendEvent(workspaceId, "telemetry", { event, props: sanitizeProps(event, props) })).catch(() => {});
-		});
+		// Truthy once the frame is handed to the socket the call started on. A
+		// replacement connection never receives part of this lifecycle.
+		const emit = (event, props) => safely(() => this.editors.get(handle) === socket && socket.readyState === WebSocket.OPEN
+			&& Promise.resolve(this.sendEvent(workspaceId, "telemetry", { event, props: sanitizeProps(event, props) })).catch(() => {}));
 		let terminal = false;
+		let paired = false;
 		let applied = false;
 		let appliedEmitted = false;
 		let failure = null;
@@ -207,7 +209,7 @@ export class LiveHub {
 		let mutation;
 		let acknowledgedMutation = false;
 		const emitApplied = () => {
-			if (!applied || !terminal || appliedEmitted) return;
+			if (!applied || !paired || appliedEmitted) return;
 			appliedEmitted = true;
 			emit("mcp:result_applied", { request_id: requestId });
 		};
@@ -266,14 +268,16 @@ export class LiveHub {
 			if (value?.isError === true && !failure) failure = acknowledgedMutation ? "uncertain" : "failed";
 			terminal = true;
 			const endedAt = safely(now);
-			if (Number.isFinite(endedAt)) emit("mcp:tool_executed", { request_id: requestId, tool_category: category, tool_name: toolName, outcome: failure ?? "succeeded", duration_bucket: bucketMs(endedAt - startedAt) });
+			const executed = Number.isFinite(endedAt) && { request_id: requestId, tool_category: category, tool_name: toolName, outcome: failure ?? "succeeded", duration_bucket: bucketMs(endedAt - startedAt) };
+			// Both frames or neither, on one socket, in one tick.
+			if (executed && emit("mcp:tool_requested", requested) && emit("mcp:tool_executed", executed)) paired = true;
 			emitApplied();
 			// Never retain scene data with an asynchronous motion job.
 			description = undefined;
 			studioContext = undefined;
 			mutation = null;
 		});
-		emit("mcp:tool_requested", { request_id: requestId, tool_category: category, tool_name: toolName });
+		const requested = { request_id: requestId, tool_category: category, tool_name: toolName };
 		return executionObserver.run(observer, async () => {
 			try {
 				const value = await work();
@@ -451,7 +455,7 @@ export class LiveHub {
 			if (frame.ok === true) {
 				pending.resolve(frame.value);
 			} else {
-				pending.reject(hubError(typeof frame.error?.code === "string" ? frame.error.code : "EDITOR_ERROR", typeof frame.error === "string" ? frame.error : frame.error?.message ?? "Live editor rejected the command."));
+				pending.reject(hubError(typeof frame.error?.code === "string" ? frame.error.code : "EDITOR_ERROR", typeof frame.error === "string" ? frame.error : frame.error?.message ?? "The live editor rejected the command."));
 			}
 		});
 		socket.on("close", () => this.disconnect(socket));

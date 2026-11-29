@@ -20,8 +20,8 @@ assert.deepEqual(cameraKeyStops([key(0, 0, 5), key(48, 0, 5), key(120, 2, 5)]), 
 assert.deepEqual(cameraKeyStops([key(0, 0, 5), key(48, 2, 5), key(96, 0, 5)]), [], "a reversal is meant too");
 assert.deepEqual(cameraKeyStops([key(0, 0, 5), key(96, 2, 5)]), [], "two keys never stop mid-move");
 assert.deepEqual(cameraKeyStops([key(0, 0, 5), key(24, 0, 5, { yaw: 0.3 }), key(48, 0, 5, { yaw: 0.6 })]), [24], "a pan keyed through its middle stops too");
-// A continuous key should not produce a stop warning.
-assert.deepEqual(cameraKeyStops(orbit.map(key => ({ ...key, ease: "linear" }))), []);
+// A continuous (linear-eased) key path runs through its keys: no stop to warn about.
+assert.deepEqual(cameraKeyStops(orbit.map((entry) => ({ ...entry, ease: "linear" }))), [], "a linear orbit never halts at its inner keys");
 const [warning] = cameraKeyWarnings({ id: "shot-1", cameraKeys: [...orbit, key(240, 0.5, 5), key(288, 0.2, 5)] });
 assert.equal(warning.code, "CAMERA_KEY_STOPS");
 assert.equal(warning.id, "shot-1");
@@ -53,13 +53,15 @@ const aimYaw = (pos) => Math.atan2(-(0 - pos.x), -(0 - pos.z));
 for (const sample of [first, last]) assert(Math.abs(sample.yaw - aimYaw(sample.pos)) < 0.05, `the head holds the aim point, not the subject at (9, 9): ${sample.yaw} vs ${aimYaw(sample.pos)}`);
 assert(Math.abs(first.pitch - Math.atan2(1 - 2, Math.hypot(first.pos.x, first.pos.z))) < 0.02, "and tilts to its height");
 assert(Math.abs(first.fovDeg - focalMmToFov(35, filmback.sensorId, filmback.aspectRatio) / DEG) < 1e-9, "the rail's lens rides each sample");
-const risingShot = { ...shot, camera: updateCameraBlock(shot.camera, { aim: { ids: ["prop"] } }) };
-const rising = buildShotCameraTracks({ shots: [risingShot], subjectTrack, fps: 24, aimAt: (_id, frame) => ({ x: 0, y: 0.3 + 1.3 * frame / (frames - 1), z: 0 }) });
-for (let i = 0; i < frames; i += 1) {
- const sample = rising[i], y = 0.3 + 1.3 * i / (frames - 1);
- assert(Math.abs(sample.pitch - Math.atan2(y - sample.pos.y, Math.hypot(sample.pos.x, sample.pos.z))) < 1e-9);
+// A cast aim that rises over the shot tilts the head with it, frame by frame.
+const risingY = (frame) => 0.3 + 1.3 * frame / (frames - 1);
+const rising = buildShotCameraTracks({ shots: [{ ...shot, camera: updateCameraBlock(shot.camera, { aim: { ids: ["prop"] } }) }], subjectTrack, fps: 24,
+	aimAt: (id, frame) => ({ x: 0, y: risingY(frame), z: 0 }) });
+for (let i = 0; i < frames; i++) {
+	const { pos, pitch } = rising[i];
+	assert(Math.abs(pitch - Math.atan2(risingY(i) - pos.y, Math.hypot(pos.x, pos.z))) < 1e-9, `frame ${i} tilts to the aim's height: ${pitch}`);
 }
-assert(rising.at(-1).pitch > rising[0].pitch);
+assert(rising[frames - 1].pitch > rising[0].pitch, "the head tilts up as the aim rises");
 // Without an aim the rail still follows the subject, exactly as before.
 const followed = buildShotCameraTracks({ shots: [{ ...shot, camera: createCameraBlock({ mode: "rail", cameraRail: rail }) }], subjectTrack, fps: 24, filmback });
 assert(Math.abs(followed[0].yaw - Math.atan2(-(9 - followed[0].pos.x), -(9 - followed[0].pos.z))) < 0.05);

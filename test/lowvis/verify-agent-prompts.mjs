@@ -42,7 +42,8 @@ assert.ok(MAIN_SYSTEM_PROMPT.includes(" a new shot or shot ranges take timeline,
 for (const gone of ["In a task the motion tool adds nothing", "When other tasks build what the motion needs", "\"make a cup, then have her pick it up\"", "a camera that frames a motion still being made", "still needs one scope key"]) assert.equal(coordinator.includes(gone), false, gone);
 assert.ok(MAIN_SYSTEM_PROMPT.includes("\"make a cup, then have her pick it up\" is one task") && MAIN_SYSTEM_PROMPT.includes("still needs one scope key"), "the old coordinator keeps its text");
 // the Studio agent: motion first, dress in place, the report is the check of the motion
-assert.match(MOTION_TOOL_PARAGRAPH, /When the user asks for body motion, call motion \{ request \} first, before you build or change the set\./);
+// motion first, so the set is built while the writer works; the code still takes either order (test/lowvis/verify-motion-order.mjs)
+assert.match(MOTION_TOOL_PARAGRAPH, /When the user asks for body motion, call motion \{ request \} first, before you build or change the set; make first only what it must move but cannot add\./);
 // the draft: the stand-ins of the writer's first clip are in the scene and motion_result answers them before the install
 // (motion-draft.mjs); the install keeps a stand-in's look and sets the final place and turn (install.js drafted)
 assert.match(MOTION_TOOL_PARAGRAPH, /Once the motion writer has built its first clip, its stand-ins are in the scene and motion_result answers a draft/);

@@ -178,6 +178,10 @@ console.log("ok installClip, a refused step stops the install");
 	const withTakes = { ...plain, document: { activeSceneId: "s", scenes: [{ id: "s", stage: { characters: [{ id: "lowvis-rider", motionTake: { spec: { lowvis: { ...kept, as: "rider" } } } }, { id: "c2", motionTake: { spec: { lowvis: { ...kept, as: "c2" } } } }] } }] } };
 	assert.equal(JSON.stringify(studioScene(withTakes, { turn: true, kinds: true }).scene), JSON.stringify(studioScene(plain, { turn: true, kinds: true }).scene), "ids that need no mapping are told as before");
 	assert.deepEqual(studioScene(withTakes, { turn: true, kinds: true }).scene.props.map(p => p.id), ["cart", "cart_2", "Bench_seat"]);
+	// a mass a take's scene gave a prop is told again with that prop, and with no other (engine-simple/load.js)
+	const heavy = { ...kept, scene: { ...kept.scene, props: kept.scene.props.map(p => (p.id === "cart_2" ? { ...p, mass: 8 } : p)) } };
+	const massed = studioScene({ ...plain, document: { activeSceneId: "s", scenes: [{ id: "s", stage: { characters: [{ id: "lowvis-rider", motionTake: { spec: { lowvis: { ...heavy, as: "rider" } } } }] } }] } }, { turn: true, kinds: true }).scene.props;
+	assert.deepEqual(massed.map(p => p.mass), [undefined, 8, undefined], "the mass of the take's scene comes back on its prop");
 	console.log(`ok the id round trip: ${bodies.length} characters and ${things.length} props come back under the ids their writer gave; ids that need no mapping as before`);
 }
 console.log("PASS verify-lowvis-bridge");

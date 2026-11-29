@@ -438,9 +438,9 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 		planCam.updateProjectionMatrix();
 
 		// Branch order is the contract: `playMode` (the preview state, #195) is
-		// tested first, so the Workflow embed and the playground rail land HERE —
-		// the framed player — and never in the editing draw below that keeps the
-		// gizmo layer, the plan inset, and fly controls on the shot camera.
+		// checked first, so the Workflow embed and the playground rail land in the
+		// framed-player branch and never in the editing draw below, which keeps the
+		// gizmo layer, the plan inset and fly controls on the shot camera.
 		try {
 			if (playMode) {
 				// PlayView (Unity Game view): the shot camera owns the whole pane —
@@ -470,10 +470,10 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 				if (!navigatingCamera || redrawFrozenPanes) drawVisibleInset(planCam, planPane, null, false);
 				drawPreviewCard();
 			} else {
-				// Shot camera in the main pane WITH the editing chrome. Look-through
+				// The shot camera in the main pane, with the editing chrome. Look-through
 				// (the PiP expand) lands here so the operator
-				// can fly the recording lens with the same bindings as the free camera.
-				// The QA hook (`window.__cozyclay.setLookThrough`) draws the same path.
+				// can fly the recording lens with the same bindings as the free camera;
+				// the QA hook `window.__cozyclay.setLookThrough` draws this same path.
 				// Look-through is the recording lens: it keeps the authored stage.
 				// The pane is the open stage less the rails (shell.css), so the
 				// canvas around it is bars too: clear it, or the last full-canvas

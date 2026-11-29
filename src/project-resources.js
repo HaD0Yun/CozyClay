@@ -201,8 +201,8 @@ export function resourceManifest(options) {
 		} else if (ref.kind === "asset-ref") {
 			// An interned output IS an image: the picture item gains the node as
 			// a ref, and the output mirrors its status without recounting bytes.
-			// Mesh ids must not appear as kind image — they share the store but
-			// not the lineage walk.
+			// A mesh id shares the asset store but not the image lineage, so it
+			// must never become an `image` item.
 			const assetId = typeof value === "string" ? value : value?.assetRef;
 			if (isMeshAssetId(assetId)) {
 				const resolution = resolveImage(assetId, assetsById, storedIds);

@@ -65,10 +65,12 @@ const scaled = size => ({ scaleX: size[0], scaleY: size[1], scaleZ: size[2] });
  * { id, recipe } can give it a look in place; a sphere or a box under 0.05 m tall is a sphere or a cube scaled to it.
  * -> its Studio id, or null when the Studio refused a step.
  */
-export async function addStandIn(prop, run) {
+export async function addStandIn(prop, run, motion = null) {
 	const { kind, size, placement } = standInOf(prop);
-	const added = kind === "sculpt" ? await run("object.sculpt", { name: String(prop.id), placement, recipe: standInRecipe(size) })
-		: await run("object.add", { kind, name: String(prop.id), placement });
+	// made: the object remembers that it is this motion's stand-in of this prop (src/object-made.js)
+	const made = motion ? { made: { motion: String(motion).slice(0, 80), prop: String(prop.id).slice(0, 80) } } : {};
+	const added = kind === "sculpt" ? await run("object.sculpt", { name: String(prop.id), placement, recipe: standInRecipe(size), ...made })
+		: await run("object.add", { kind, name: String(prop.id), placement, ...made });
 	const id = added?.affectedIds?.[0];
 	if (!id || (kind !== "sculpt" && !await run("object.update", { id, patch: scaled(size) }))) return null;
 	return id;
@@ -115,7 +117,7 @@ function quatXYZ({ rotX = 0, rot = 0, rotZ = 0 }) {
 	const h = [rotX, rot, rotZ].map(v => v / DEG / 2), [cx, cy, cz] = h.map(Math.cos), [sx, sy, sz] = h.map(Math.sin);
 	return [sx * cy * cz + cx * sy * sz, cx * sy * cz - sx * cy * sz, cx * cy * sz + sx * sy * cz, cx * cy * cz - sx * sy * sz].map(v => Math.round(v * 1e6) / 1e6);
 }
-const turnBetween = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]))) * DEG;
+const turnBetween = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]) / (Math.hypot(...a) * Math.hypot(...b) || 1))) * DEG; // turns kept to 6 decimals are not quite unit
 
 /** True when a listed object attached to a body rides the same bone of the same body in this clip and its place or turn
  *  there is not what the last install put (existing.attachedBefore, motion-kept.mjs), or no install put it there: the user
@@ -209,7 +211,7 @@ export async function installClip(clip, run, { label = "lowvis", remove = null, 
 				: await run("object.update", { id, patch: { ...placement, ...(resize ? scaled(size) : {}) } }));
 			if (!done) return stop();
 		} else {
-			id = await addStandIn(prop, run);
+			id = await addStandIn(prop, run, source?.name);
 			if (!id) return stop();
 			objectIds.push(id);
 		}
@@ -234,7 +236,7 @@ export async function installClip(clip, run, { label = "lowvis", remove = null, 
 		if (had && !reuse && !await run("object.remove", { ids: had.ids })) return stop();
 		lines[line.id] = [];
 		for (const [k, seg] of segs.entries()) {
-			const id = reuse?.[k] ?? await addStandIn(seg, run);
+			const id = reuse?.[k] ?? await addStandIn(seg, run, source?.name);
 			if (!id) return stop();
 			if (!reuse) objectIds.push(id);
 			lines[line.id].push(id);
@@ -276,7 +278,8 @@ export async function installClip(clip, run, { label = "lowvis", remove = null, 
 		raw.objects = Object.fromEntries(Object.entries(tracks).filter(([id]) => owners[id] === index)); // this character's take draws the props it handles
 		// the take keeps what this install puts on its bones, the clip's own place (attachedBefore of motion-kept.mjs reads it),
 		// and the id the writer gave this character (as: scene.js tells the character back under it)
-		const kept = source ? { ...source, as: String(figure.id ?? index), attached: mine.map(({ id, bone, local }) => ({ id, bone, at: [local.x, local.y, local.z], quat: quatXYZ(local) })) } : source;
+		// and ties: the Studio object each prop of the scene is (scene.js reads it back), so a rename or a shared name keeps the join
+		const kept = source ? { ...source, as: String(figure.id ?? index), attached: mine.map(({ id, bone, local }) => ({ id, bone, at: [local.x, local.y, local.z], quat: quatXYZ(local) })), ties: { ...placed } } : source;
 		if (!await run("motion.v4.install", { characterId, raw: encodeRawTrack(raw), label: String(label).slice(0, 80), ...(kept ? { lowvis: kept } : {}) })) return stop();
 	}
 	const moving = Object.keys(tracks).filter(id => tracks[id].pos);

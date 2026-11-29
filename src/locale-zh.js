@@ -1,5 +1,6 @@
-// Simplified Chinese dictionary, keyed by the English default passed to ko().
-// Split by area so no file crosses the 250-line ratchet; assembled here.
+// Simplified Chinese UI dictionary, keyed by the English default passed to ko().
+// The entries live in area files under locale-zh/ so no single file goes over
+// the 250-line ratchet; this file puts them together.
 import { ZH_APP } from "./locale-zh/app.js";
 import { ZH_DOMAINS } from "./locale-zh/domains.js";
 import { ZH_LABELS } from "./locale-zh/labels.js";

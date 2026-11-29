@@ -140,22 +140,6 @@ try {
 		return response.result.value;
 	};
 	await send("Network.enable");
-	// Requests paused by the Fetch domain (enabled before navigation, only for
-	// the x-bot mesh) collect here until the suite releases them.
-	const heldModelRequests = [];
-	let resolveXBotInterception;
-	const xBotInterception = new Promise((resolve) => {
-		resolveXBotInterception = resolve;
-	});
-	socket.addEventListener("message", (event) => {
-		const frame = JSON.parse(event.data);
-		if (frame.method === "Fetch.requestPaused") {
-			const responseStage = Number.isInteger(frame.params.responseStatusCode);
-			heldModelRequests.push({ requestId: frame.params.requestId, responseStage });
-			resolveXBotInterception();
-		}
-	});
-	await send("Fetch.enable", { patterns: [{ urlPattern: "*/models/x-bot-tpose.fbx*", requestStage: "Response" }] });
 	await send("Page.enable");
 	await seedCharacterStage(send); await send("Page.navigate", { url: `http://127.0.0.1:${vitePort}/app/` });
 
@@ -185,23 +169,20 @@ try {
 		"initial character rig readiness",
 	);
 
+	// Author a shot camera while the canvas is mounted, so framing has a camera to read.
 	// Author a shot camera while the canvas is mounted, so framing has a camera to
 	// read while the held x-bot download suspends the canvas below.
 	const camera = await client.callTool({ name: "set_camera", arguments: { x: 0, y: 1.6, z: 6, focal_mm: 35, look_at_x: 0, look_at_y: 1.3, look_at_z: 0 } });
 	assert.equal(camera.isError, undefined, JSON.stringify(camera));
 
-	// From here the x-bot mesh is held at the network layer until this suite
-	// releases it. A cast model that is still downloading suspends the R3F
-	// scene graph and remounts every sibling rig when it resolves; that order is
-	// exactly what a slow runner produces by accident, so it is produced here
-	// on purpose to prove a shot framed in the meantime survives it (#86).
+	// A rig character's model is made in the page (src/rig-model.js): no download suspends the scene graph, so the
+	// order #86 guarded against (a shot framed while a cast model was still in flight) cannot occur any more.
 	// Given the actual browser editor is connected over its live WebSocket
 	// When MCP adds an explicit non-default mannequin
 	const added = await client.callTool({
 		name: "add_character",
 		arguments: { subject: "an x-bot performer", model: "x-bot-tpose" },
 	});
-	await withTimeout(xBotInterception, "x-bot mesh request interception", 5_000);
 	const described = await client.callTool({ name: "describe_scene", arguments: {} });
 	// Then the real editor loads and reports X Bot through the live describe frame.
 	assert.equal(added.isError, undefined, JSON.stringify({ added, editorFrames }));
@@ -233,19 +214,11 @@ try {
 	assert.equal(focused.isError, undefined, JSON.stringify(focused));
 	const framed = await client.callTool({ name: "frame_shot", arguments: { size: "medium shot", view: "profile", level: "eye", side: "right", focal_mm: 35 } });
 	assert.equal(framed.isError, undefined, JSON.stringify(framed));
-	// The x-bot mesh is still in flight, so the Canvas is suspended and the
-	// frame_shot above landed while the shot camera object was unmounted.
-	// Release the download and wait for the scene to remount around the new rig
-	// before reading anything: the suite must see what a user sees next.
-	assert.ok(heldModelRequests.length > 0, "the x-bot mesh request was not intercepted, so the suspended-canvas case did not run");
+	// Wait for the new rig to mount before reading anything: the suite must see what a user sees next.
 	const lateRigReady = evaluate(
 		`(window.__cozyclayMcpRigReady ?? []).length >= 2 ? true : new Promise((resolve) => window.addEventListener('cozyclay:mcp-rig-ready', () => resolve(true), { once: true }))`,
 		"late rig ready",
 	);
-	for (const { requestId, responseStage } of heldModelRequests) {
-		await send(responseStage ? "Fetch.continueResponse" : "Fetch.continueRequest", { requestId });
-	}
-	await send("Fetch.disable");
 	await withTimeout(lateRigReady, "x-bot rig mount", 20_000);
 	// Then until the shot camera holds still for two frames (at most a second): the
 	// remount's effects run, the QA snapshot publishes the remounted camera, and the

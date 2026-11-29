@@ -977,7 +977,7 @@ export default function AgentPanel({
 						</select>
 					)}
 					{TASK_MODE_ENABLED && surface === "studio" && (
-						<button type="button" className={`agent-supervisor-toggle agent-tasks-toggle${taskMode ? " is-on" : ""}`} role="switch" aria-checked={taskMode} aria-label={ko("Task mode", "작업 모드")} title={ko(taskMode ? "Task mode is on: the agent answers at once and runs your requests as parallel tasks" : "Task mode is off: one request at a time", taskMode ? "작업 모드 켜짐: 에이전트가 바로 답하고 요청을 병렬 작업으로 돌려요" : "작업 모드 꺼짐: 한 번에 요청 하나", taskMode ? "任务模式已开启：智能体会立即回答，并将请求作为并行任务运行" : "任务模式已关闭：一次只处理一个请求")} onClick={toggleTaskMode} disabled={streaming}>
+						<button type="button" className={"agent-supervisor-toggle agent-tasks-toggle" + (taskMode ? " is-on" : "")} role="switch" aria-checked={taskMode} aria-label={ko("Task mode", "작업 모드")} title={taskMode ? ko("Task mode on: the agent answers at once and runs your requests as parallel tasks", "작업 모드 켜짐: 에이전트가 바로 답하고 요청을 병렬 작업으로 실행해요", "任务模式已开启：智能体立即回复，并将你的请求作为并行任务运行") : ko("Task mode off: one request runs at a time", "작업 모드 꺼짐: 요청을 한 번에 하나씩 실행해요", "任务模式已关闭：一次只运行一个请求")} onClick={toggleTaskMode} disabled={streaming}>
 							{ko("Tasks", "작업")} {taskMode ? "ON" : "OFF"}
 						</button>
 					)}

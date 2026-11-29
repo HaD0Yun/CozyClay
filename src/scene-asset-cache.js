@@ -1,22 +1,15 @@
-/**
- * The bridge between stored asset bytes and a texture the set can wear.
- *
- * A cutout record holds an `assetId` and nothing else, so something has to
- * turn that id into a THREE.Texture exactly once per session: the same picture
- * on two cards, or on cards in two scenes, is one decode and one upload.
- *
- * Loading is async and the renderer is not, so `useAssetTexture` (props.jsx)
- * subscribes and re-renders when the texture lands. A card with no texture yet
- * draws as a blank placeholder rather than popping into existence — the
- * geometry is already correct, and that is what blocking needs first.
- */
-
+// Bridge between stored asset bytes and a texture.
+//
+// A cutout record in the scene holds only an `assetId`; the bytes live in the
+// asset store. Each id is decoded once per session and the one texture is
+// shared by every card that shows it. Loading is async, so `useAssetTexture`
+// in props.jsx subscribes and re-renders when the texture arrives; until then
+// a card without a texture draws as a blank placeholder.
 import * as THREE from "three";
 import { getAsset, isMeshAssetId, isSupportedMeshType, openAssetDb, putAsset } from "./scene-assets.js";
 
-/** Mesh blobs live in the same store as pictures. They must never reach
- * `createImageBitmap`: a GLB is not an image, and decoding one would throw
- * (or worse, hang) on every mistaken load. */
+/** Mesh blobs (GLB/OBJ/FBX) share the store but must never reach the bitmap
+ * decoder; the mesh cache owns them. */
 function isMeshRecord(asset) {
 	if (!asset) return false;
 	if (typeof asset.id === "string" && isMeshAssetId(asset.id)) return true;
@@ -71,8 +64,7 @@ export function createAssetTextureCache({
 	/** The texture for this id, decoded once and shared. */
 	function loadAssetTexture(id) {
 		if (typeof id !== "string" || !id) return Promise.resolve(null);
-		// Mesh ids share the asset store. A mistaken subscribe must not decode
-		// GLB bytes as a bitmap — that is the mesh cache's job.
+		// A mistaken subscribe must not decode GLB bytes; that is the mesh cache's job.
 		if (isMeshAssetId(id)) return Promise.resolve(null);
 		const entry = entryFor(id);
 		if (entry.evicted) return Promise.resolve(null);
@@ -126,8 +118,8 @@ export function createAssetTextureCache({
 		entry.texture = null;
 		entry.record = stored;
 		entry.promise = null;
-		// A GLB in this function would always hit createImageBitmap. Mesh import
-		// stores bytes with putAsset and leaves textures alone.
+		// A mesh record would otherwise reach the bitmap decoder; mesh import
+		// stores its bytes with putAsset and leaves textures alone.
 		if (isMeshRecord(stored)) return stored;
 		const texture = await textureFromAsset(stored);
 		if (!texture || entry.generation !== generation) {
@@ -159,10 +151,12 @@ export function createAssetTextureCache({
 		entry.listeners.add(listener);
 		if (entry.texture) listener(entry.texture);
 		else loadAssetTexture(id);
-		return () => entry.listeners.delete(listener);
+		return () => {
+			entry.listeners.delete(listener);
+		};
 	}
 
-	/** Drop everything (a test harness, or a hard document reload). */
+	/** Drop everything (a test harness or a hard document reload). */
 	function clearAssetTextures() {
 		for (const entry of entries.values()) dispose(entry.texture);
 		entries.clear();

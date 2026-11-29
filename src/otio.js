@@ -1,194 +1,158 @@
-// OpenTimelineIO cut-list export. OTIO is JSON, so this module deliberately
-// has no OTIO dependency: the schema names below are the wire contract.
-
-import { isEffectivelyHidden } from "./scene-objects.js";
+// The Studio's shot list as an OpenTimelineIO timeline. OTIO files are plain
+// JSON, so no OTIO library is needed: the `OTIO_SCHEMA` strings and key order
+// are what other editorial tools read, and the committed snapshot
+// (test/snapshots/courtyard-cut-list.otio) pins that order.
 import { sampleAt } from "./sample-at.js";
-import { TIMELINE_FRAME_FPS } from "./scenes.js";
+import { isEffectivelyHidden } from "./scene-objects.js";
 import { usedSensorHeightMm } from "./shot.js";
+import { TIMELINE_FRAME_FPS } from "./scenes.js";
 
-const OTIO_TIMELINE_FPS = TIMELINE_FRAME_FPS;
-const OTIO_START_TIMECODE = "00:00:00:00";
+const finiteOr = (value, fallback) => (Number.isFinite(value) ? value : fallback);
+const stringOr = (value, fallback) => (typeof value === "string" ? value : fallback);
+const nonBlank = (value) => (typeof value === "string" && value.trim() ? value.trim() : null);
+const sceneOf = (scene) => (scene && typeof scene === "object" ? scene : {});
 
-const finiteOr = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
-
-function copiedJson(value) {
-	if (typeof structuredClone === "function") return structuredClone(value);
-	return JSON.parse(JSON.stringify(value));
+function rationalTime(value) {
+	return { OTIO_SCHEMA: "RationalTime.1", rate: TIMELINE_FRAME_FPS, value };
 }
 
-function characterBlocking(scene, character, index, frame) {
-	const isActive = character.id === scene.activeCharacterId
-		|| (!scene.activeCharacterId && index === 0);
-	const sampled = sampleAt({
-		frameCount: scene.frameCount,
-		subject: character,
-		subjectTrack: character.subjectTrack ?? (isActive ? scene.subjectTrack : null),
-		motion: character.sessionMotion ?? character.motion ?? (isActive ? scene.motion : null),
-	}, null, frame).subject;
-	return {
-		kind: "character",
-		id: typeof character.id === "string" ? character.id : `character-${index + 1}`,
-		model: typeof character.model === "string" ? character.model : null,
-		subject: typeof character.subject === "string" ? character.subject : null,
-		pos: {
-			x: finiteOr(sampled?.x, finiteOr(character.x)),
-			y: finiteOr(character.y),
-			z: finiteOr(sampled?.z, finiteOr(character.z)),
-		},
-		yawDeg: finiteOr(character.rot),
-		scale: finiteOr(character.scale, 1),
-	};
+// Every item sits on the timeline by order, so its own range always starts at 0.
+function timeRange(duration) {
+	return { OTIO_SCHEMA: "TimeRange.1", duration: rationalTime(duration), start_time: rationalTime(0) };
 }
 
-function objectBlocking(object, index) {
-	return {
+// N is one-based, as the user counts shots in the list.
+function checkShot(shot, n) {
+	if (!shot || !Number.isInteger(shot.startFrame) || !Number.isInteger(shot.endFrame)) {
+		throw new TypeError(`Shot ${n} needs integer startFrame/endFrame`);
+	}
+	if (shot.startFrame < 0 || shot.endFrame < shot.startFrame) {
+		throw new RangeError(`Shot ${n} has an invalid frame range`);
+	}
+}
+
+function charactersOf(scene) {
+	if (Array.isArray(scene.characters)) return scene.characters;
+	if (Array.isArray(scene.stage?.characters)) return scene.stage.characters;
+	return [];
+}
+
+function characterBlocking(scene, frame) {
+	const kept = charactersOf(scene).filter((character) => character && character.hidden !== true);
+	const activeIndex = typeof scene.activeCharacterId === "string"
+		? kept.findIndex((character) => character.id === scene.activeCharacterId)
+		: 0;
+	return kept.map((character, index) => {
+		// Only the active character is driven by the scene-level track and motion;
+		// the others carry their own.
+		const active = index === activeIndex;
+		const track = character.subjectTrack ?? (active ? scene.subjectTrack : null) ?? null;
+		const motion = character.sessionMotion ?? character.motion ?? (active ? scene.motion : null) ?? null;
+		const subject = sampleAt({ frameCount: scene.frameCount, subject: character, subjectTrack: track, motion }, null, frame).subject;
+		const sampled = Number.isFinite(subject?.x) && Number.isFinite(subject?.z);
+		return {
+			kind: "character",
+			id: stringOr(character.id, `character-${index + 1}`),
+			model: stringOr(character.model, null),
+			subject: stringOr(character.subject, null),
+			pos: {
+				x: finiteOr(sampled ? subject.x : character.x, 0),
+				y: finiteOr(character.y, 0),
+				z: finiteOr(sampled ? subject.z : character.z, 0),
+			},
+			yawDeg: finiteOr(character.rot, 0),
+			scale: finiteOr(character.scale, 1),
+		};
+	});
+}
+
+function objectBlocking(scene) {
+	const objects = Array.isArray(scene.objects) ? scene.objects : [];
+	const characters = charactersOf(scene);
+	const kept = objects.filter((object) => object && !isEffectivelyHidden(object, objects, characters));
+	return kept.map((object, index) => ({
 		kind: "object",
-		id: typeof object.id === "string" ? object.id : `object-${index + 1}`,
-		name: typeof object.name === "string" ? object.name : null,
-		renderer: typeof object.renderer === "string" ? object.renderer : null,
-		pos: {
-			x: finiteOr(object.x),
-			y: finiteOr(object.y),
-			z: finiteOr(object.z),
-		},
-		rotationDeg: {
-			x: finiteOr(object.rotX),
-			y: finiteOr(object.rot),
-			z: finiteOr(object.rotZ),
-		},
-		scale: {
-			x: finiteOr(object.scaleX, 1),
-			y: finiteOr(object.scaleY, 1),
-			z: finiteOr(object.scaleZ, 1),
-		},
-	};
+		id: stringOr(object.id, `object-${index + 1}`),
+		name: stringOr(object.name, null),
+		renderer: stringOr(object.renderer, null),
+		pos: { x: finiteOr(object.x, 0), y: finiteOr(object.y, 0), z: finiteOr(object.z, 0) },
+		rotationDeg: { x: finiteOr(object.rotX, 0), y: finiteOr(object.rot, 0), z: finiteOr(object.rotZ, 0) },
+		scale: { x: finiteOr(object.scaleX, 1), y: finiteOr(object.scaleY, 1), z: finiteOr(object.scaleZ, 1) },
+	}));
 }
 
 function blockingAt(scene, frame) {
-	if (Array.isArray(scene.blocking)) return copiedJson(scene.blocking);
-	const characters = Array.isArray(scene.characters) ? scene.characters : scene.stage?.characters;
-	const objects = Array.isArray(scene.objects) ? scene.objects : [];
-	return [
-		...(Array.isArray(characters) ? characters : [])
-			.filter((character) => character && character.hidden !== true)
-			.map((character, index) => characterBlocking(scene, character, index, frame)),
-		...objects.filter((object) => object && !isEffectivelyHidden(object, objects, Array.isArray(characters) ? characters : [])).map(objectBlocking),
-	];
+	// A caller that already knows the blocking hands it over as is.
+	if (Array.isArray(scene.blocking)) return structuredClone(scene.blocking);
+	return [...characterBlocking(scene, frame), ...objectBlocking(scene)];
 }
 
-function checkedShot(shot, index) {
-	if (!shot || !Number.isInteger(shot.startFrame) || !Number.isInteger(shot.endFrame)) {
-		throw new TypeError(`Shot ${index + 1} needs integer startFrame/endFrame`);
+/** One machine-readable record of a shot, shared by the OTIO and USD exporters. */
+export function shotMetadata(sceneInput, shot) {
+	const scene = sceneOf(sceneInput);
+	checkShot(shot, 1);
+	const camera = sampleAt(scene, shot, shot.startFrame).camera;
+	if (!camera) {
+		throw new Error(`Shot ${shot.name ?? shot.id ?? 1} has no camera at frame ${shot.startFrame}`);
 	}
-	if (shot.startFrame < 0 || shot.endFrame < shot.startFrame) {
-		throw new RangeError(`Shot ${index + 1} has an invalid frame range`);
-	}
-	return shot;
-}
-
-/**
- * One shared, machine-readable shot record for editorial/package exporters.
- * Camera is sampled at the inclusive start frame and retains sampleAt's exact
- * { pos, yaw, pitch, fovDeg, focalMm, sensorId } contract. The camera field
- * is that single start-frame sample, not a camera animation.
- */
-export function shotMetadata(scene, shot) {
-	const source = scene && typeof scene === "object" ? scene : {};
-	const checked = checkedShot(shot, 0);
-	const camera = sampleAt(source, checked, checked.startFrame).camera;
-	if (!camera) throw new Error(`Shot ${checked.name || checked.id || "1"} has no camera at frame ${checked.startFrame}`);
 	return {
 		camera,
 		lens: {
 			focalMm: camera.focalMm,
 			sensorId: camera.sensorId,
-			verticalApertureMm: usedSensorHeightMm(camera.sensorId, source.filmback?.aspectRatio),
+			verticalApertureMm: usedSensorHeightMm(camera.sensorId, scene.filmback?.aspectRatio),
 		},
-		range: {
-			startFrame: checked.startFrame,
-			endFrame: checked.endFrame,
-			fps: OTIO_TIMELINE_FPS,
-		},
-		blocking: blockingAt(source, checked.startFrame),
+		range: { startFrame: shot.startFrame, endFrame: shot.endFrame, fps: TIMELINE_FRAME_FPS },
+		blocking: blockingAt(scene, shot.startFrame),
 	};
 }
 
-function rationalTime(value) {
-	return {
-		OTIO_SCHEMA: "RationalTime.1",
-		rate: OTIO_TIMELINE_FPS,
-		value,
-	};
-}
-
-function timeRange(startFrame, durationFrames) {
-	return {
-		OTIO_SCHEMA: "TimeRange.1",
-		duration: rationalTime(durationFrames),
-		start_time: rationalTime(startFrame),
-	};
-}
-
-function gap(startFrame, durationFrames) {
+function gapItem(first, last) {
 	return {
 		OTIO_SCHEMA: "Gap.1",
 		effects: [],
 		markers: [],
 		enabled: true,
 		metadata: {},
-		name: `Gap ${startFrame}-${startFrame + durationFrames - 1}`,
-		source_range: timeRange(0, durationFrames),
+		name: `Gap ${first}-${last}`,
+		source_range: timeRange(last - first + 1),
 	};
 }
 
-function clip(scene, shot) {
-	const metadata = shotMetadata(scene, shot);
+function clipItem(scene, shot) {
 	return {
 		OTIO_SCHEMA: "Clip.1",
 		effects: [],
 		markers: [],
 		enabled: true,
-		media_reference: {
-			OTIO_SCHEMA: "MissingReference.1",
-			available_range: null,
-			metadata: {},
-			name: null,
-		},
-		metadata: { cozyclay: metadata },
-		name: typeof shot.name === "string" && shot.name.trim() ? shot.name.trim() : "Shot",
-		source_range: timeRange(0, shot.endFrame - shot.startFrame + 1),
+		media_reference: { OTIO_SCHEMA: "MissingReference.1", available_range: null, metadata: {}, name: null },
+		metadata: { cozyclay: shotMetadata(scene, shot) },
+		name: nonBlank(shot.name) ?? "Shot",
+		source_range: timeRange(shot.endFrame - shot.startFrame + 1),
 	};
 }
 
-/** Convert Shot cards into a single-video-track OTIO Timeline. */
-export function shotsToOtio(scene, shots, { name } = {}) {
-	const source = scene && typeof scene === "object" ? scene : {};
-	const ordered = (Array.isArray(shots) ? shots : [])
-		.map(checkedShot)
-		.slice()
-		.sort((a, b) => a.startFrame - b.startFrame);
+/** The OTIO Timeline of a shot list, as a plain object. */
+export function shotsToOtio(scene, shots, options = {}) {
+	const source = sceneOf(scene);
+	const list = Array.isArray(shots) ? shots : [];
+	list.forEach((shot, index) => checkShot(shot, index + 1));
+	const ordered = [...list].sort((a, b) => a.startFrame - b.startFrame);
 	const children = [];
-	let cursor = 0;
+	// The first frame not yet covered by a gap or a clip.
+	let reached = 0;
 	for (const shot of ordered) {
-		if (shot.startFrame < cursor) throw new RangeError(`Shot ${shot.name || shot.id || "?"} overlaps an earlier shot`);
-		if (shot.startFrame > cursor) children.push(gap(cursor, shot.startFrame - cursor));
-		children.push(clip(source, shot));
-		cursor = shot.endFrame + 1;
+		if (shot.startFrame < reached) {
+			throw new RangeError(`Shot ${shot.name ?? shot.id ?? "?"} overlaps an earlier shot`);
+		}
+		if (shot.startFrame > reached) children.push(gapItem(reached, shot.startFrame - 1));
+		children.push(clipItem(source, shot));
+		reached = shot.endFrame + 1;
 	}
-	const timelineName = typeof name === "string" && name.trim()
-		? name.trim()
-		: typeof source.name === "string" && source.name.trim() ? source.name.trim() : "CozyClay Cut List";
 	return {
 		OTIO_SCHEMA: "Timeline.1",
-		metadata: {
-			cozyclay: {
-				metersPerUnit: 1,
-				upAxis: "Y",
-				fps: OTIO_TIMELINE_FPS,
-				startTimecode: OTIO_START_TIMECODE,
-			},
-		},
-		name: timelineName,
+		metadata: { cozyclay: { metersPerUnit: 1, upAxis: "Y", fps: TIMELINE_FRAME_FPS, startTimecode: "00:00:00:00" } },
+		name: nonBlank(options?.name) ?? nonBlank(source.name) ?? "CozyClay Cut List",
 		global_start_time: rationalTime(0),
 		tracks: {
 			OTIO_SCHEMA: "Stack.1",
@@ -213,6 +177,7 @@ export function shotsToOtio(scene, shots, { name } = {}) {
 	};
 }
 
+/** The cut list as OTIO JSON text. */
 export function serializeOtio(scene, shots, options) {
 	return `${JSON.stringify(shotsToOtio(scene, shots, options), null, 2)}\n`;
 }

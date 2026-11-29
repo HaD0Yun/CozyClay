@@ -32,6 +32,7 @@ import { motionEngine } from "./motion-engine.mjs";
 import { attachOf } from "../../src/lowvis/studio/attach.js";
 import { figureOf } from "../../src/lowvis/studio/figure.js";
 import { auxOf, contactLine, contactsOf, frameOf, gapLine, gapsOf, probesOf } from "../../src/lowvis/studio/contacts.js";
+import { sideLine, sidesOf } from "./motion-sides.mjs";
 
 const PLACE = 0.01, SIZE = 0.02, TURN = 0.5; // metres, metres, degrees: smaller differences are not told
 const TOP = 0.02, COVER = 0.5; // a flat top within 2 cm of the box's top height, over at least half of its footprint
@@ -59,7 +60,7 @@ export function rememberBoxes(key, scene, placed = {}, floor = [], motion = null
 		const clip = motion.clip, aux = auxOf(scene, motion.spec, clip), look = figureOf();
 		for (const [prop, rows] of contactsOf(clip, aux, look)) {
 			const id = placed[prop], p = clip.props.find(x => x.id === prop);
-			if (id) met.set(id, { name: prop, rows, probes: probesOf(clip, prop, rows, look), still: p.pos.length <= 3, bone: attachOf(clip, p, f => { const at = frameOf(p, f); return { pos: at.o, quat: at.q }; }) });
+			if (id) met.set(id, { name: prop, rows, probes: probesOf(clip, prop, rows, look), still: p.pos.length <= 3, bone: attachOf(clip, p, f => { const at = frameOf(p, f); return { pos: at.o, quat: at.q }; }), sides: sidesOf(clip, p, rows) });
 		}
 	} catch { met.clear(); }
 	for (const prop of scene?.props ?? []) {
@@ -76,6 +77,8 @@ export function rememberBoxes(key, scene, placed = {}, floor = [], motion = null
 
 /** One line per object a body of the conversation's last motion meets (contacts.js contactLine), [] when none. */
 export const contactLines = key => [...(touches.get(key) ?? [])].map(([id, t]) => contactLine(`${t.name} (${id})`, t.rows));
+/** The same objects, one line each: the world side a body part meets and where its body is from it (motion-sides.mjs), [] when none. */
+export const sideLines = key => [...(touches.get(key) ?? [])].filter(([, t]) => t.sides?.length).map(([id, t]) => sideLine(`${t.name} (${id})`, t.sides));
 
 /** The turn of a describe row (rotX, rot, rotZ in XYZ order) as a quaternion; v turned by quaternion q. */
 const turnOf = row => { const h = [finite(row.rotX), finite(row.rot), finite(row.rotZ)].map(v => (v * RAD) / 2), [cx, cy, cz] = h.map(Math.cos), [sx, sy, sz] = h.map(Math.sin); return [sx * cy * cz + cx * sy * sz, cx * sy * cz - sx * cy * sz, cx * cy * sz + sx * sy * cz, cx * cy * cz - sx * sy * sz]; };
@@ -121,14 +124,14 @@ async function gapLines(key, ids, rows, command) {
  * "unavailable", reason } when the Studio could not measure), or {} when no body meets an object. hub: { command(name, args) }.
  */
 export async function installFit(key, hub, delayMs = 300) {
-	const contacts = contactLines(key);
+	const contacts = contactLines(key), sides = sideLines(key), withSides = sides.length ? { sides } : {};
 	if (!contacts.length) return {};
 	try {
 		await wait(delayMs);
 		const rows = new Map(((await hub.command("describe", {}))?.objects ?? []).map(row => [row?.id, row]));
-		return { contacts, gaps: [...(await gapLines(key, [...touches.get(key).keys()], rows, (name, args) => hub.command(name, args))).values()].filter(Boolean) };
+		return { contacts, ...withSides, gaps: [...(await gapLines(key, [...touches.get(key).keys()], rows, (name, args) => hub.command(name, args))).values()].filter(Boolean) };
 	} catch (error) {
-		return { contacts, gaps: { status: "unavailable", reason: error?.message ?? String(error) } };
+		return { contacts, ...withSides, gaps: { status: "unavailable", reason: error?.message ?? String(error) } };
 	}
 }
 
@@ -194,7 +197,8 @@ export function floorCells(clip) {
 export function usedText(used, travel) {
 	const parts = [];
 	if (used.size) parts.push(`The motion uses these objects as boxes (id: width x height x depth m, base [x, y, z], turn): ${[...used.values()].map(b => `${b.id} (${b.name}): ${b.size.join(" x ")}, [${b.base.join(", ")}]${b.turn ? `, ${r2(b.turn)}°` : ""}`).join("; ")}.`);
-	if (travel) parts.push(`The bodies cross the floor within x ${travel.x.join(" to ")}, z ${travel.z.join(" to ")}.`);
+	// per body: motion-sides.mjs travelsOf
+	if (travel?.length) parts.push(`The bodies cross the floor: ${travel.map(t => `${t.id} within x ${t.x.join(" to ")}, z ${t.z.join(" to ")}`).join("; ")}.`);
 	return parts.length ? parts.join(" ") : null;
 }
 

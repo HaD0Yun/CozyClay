@@ -187,7 +187,7 @@ function ModelPicker({ picker, locked }) {
 				{efforts.length > 0 && (
 					<select className="sculpt-select sculpt-effort" data-testid="sculpt-effort-select" aria-label={ko("Effort", "추론 강도")} value={effort ?? ""} disabled={locked}
 						onChange={(event) => onEffort?.(event.target.value || null)}>
-						<option value="">{ko(`Default (${efforts[0]})`, `기본 (${efforts[0]})`, `默认（${efforts[0]}）`)}</option>
+						<option value="">{ko(`Default (${efforts[0]})`, `기본값 (${efforts[0]})`, `默认（${efforts[0]}）`)}</option>
 						{efforts.map((value) => <option key={value} value={value}>{value}</option>)}
 					</select>
 				)}
@@ -243,7 +243,7 @@ function BlueprintSection({ blueprint, disabled }) {
 					</a>
 					<figcaption>
 						<span>{sheet.width}×{sheet.height}{Number.isFinite(sheet.ms) ? ` · ${Math.round(sheet.ms / 1000)}s` : ""}</span>
-						<a href={sheet.dataUrl} download="sculpt-blueprint.png" data-testid="sculpt-blueprint-download" onClick={(event) => { event.preventDefault(); void saveExport(sheet.dataUrl, "sculpt-blueprint.png"); }}>{ko("Download", "내려받기")}</a>
+						<a href={sheet.dataUrl} download="sculpt-blueprint.png" data-testid="sculpt-blueprint-download" onClick={(event) => { event.preventDefault(); void saveExport(sheet.dataUrl, "sculpt-blueprint.png"); }}>{ko("Download", "다운로드")}</a>
 					</figcaption>
 				</figure>
 			)}
@@ -392,7 +392,7 @@ export default function SculptPanel({ run, reference, onReference, onStart, onCa
 				)}
 
 				<button type="button" className="btn full" data-testid="sculpt-place" disabled={!sculptName || running}
-					aria-label={sculptName ? ko(`Place ${sculptName} in scene`, `${sculptName} 장면에 배치`, `将 ${sculptName} 放入场景`) : ko("Place in scene", "장면에 배치")}
+					aria-label={sculptName ? ko(`Place ${sculptName} in scene`, `${sculptName}을(를) 장면에 배치`, `将 ${sculptName} 放入场景`) : ko("Place in scene", "장면에 배치")}
 					onClick={() => onPlaceInScene?.()}>{ko("Place in scene", "장면에 배치")}</button>
 				<button type="button" className="btn ghost full" data-testid="sculpt-save-shelf" disabled={!sculptName || running} title={ko("Keep a copy on the asset shelf (Content › Sculpts), for any scene or project", "에셋 선반(콘텐츠 › 조형물)에 사본을 보관해 어느 씬·프로젝트에서나 씁니다")} onClick={() => onSaveToShelf?.()}>{ko("Save to shelf", "선반에 저장", "保存到架子")}</button>
 

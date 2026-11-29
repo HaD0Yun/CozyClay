@@ -60,7 +60,7 @@ const BEFORE = {
 	// demo object sum 55092.74944710477 abs 55317.84371392813; demo duo sum 33154.01938041875 abs 34322.311784643236;
 	// demo push sum 16378.90072069702 abs 16937.86911301625; carry it sum 1299.1545993132574 abs 2678.462190854703;
 	// push it sum 644.6375135840353 abs 1815.2169889187685
-	"demo locomotion": { n: 17136, sum: 28145.690798960924, abs: 28414.872381650166 },
+	"demo locomotion": { n: 17136, sum: 28189.321505464068, abs: 28458.464917512254 }, // was sum 28145.690798960924 abs 28414.872381650166 before two legs of a chain met at the slower leg's mean speed (gait.js travel)
 	"demo sit": { n: 19590, sum: 16974.846905918093, abs: 17308.935221001095 }, // was sum 16988.250627292415 abs 17318.571651827428 before its sit, stand and kneel had a leading leg and a pelvis roll (legs.js)
 	"demo object": { n: 40323, sum: 55094.20210882394, abs: 55319.29469014716 },
 	// duo, chop and bowl pinned again with the counted walk (verify-counted-walk.mjs); were sum 33296.306707722404,
@@ -68,7 +68,7 @@ const BEFORE = {
 	// repairs (were sum 33293.887403702, 8220.99382688072, 24526.158710004675); duo again when a burst was fitted to how
 	// far its feet trail the hips (was sum 33295.85354092025, abs 34465.521872106176)
 	"demo duo": { n: 36720, sum: 33154.93825697568, abs: 34323.22670673315 },
-	"demo push": { n: 18144, sum: 16378.467786742383, abs: 16937.96261878052 },
+	"demo push": { n: 18144, sum: 16372.738284550618, abs: 16930.99058128902 }, // was sum 16378.467786742383 abs 16937.96261878052 before two legs of a chain met at the slower leg's mean speed (gait.js travel)
 	// chop again when a prop key starts where the key before has the prop on its frame (the falling trunk turns its full
 	// 64 + 26 degrees; was sum 8220.211771645767, abs 8964.167562102726)
 	// chop and bowl again when a hand takes a prop as it lies instead of moving it into the hand (were sum

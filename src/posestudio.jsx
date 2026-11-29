@@ -1263,6 +1263,8 @@ export function PoseStudioPanel({ subject, model, poses, selectedId, onSelect, o
 	const displayPoseLabel = (pose) => poseLabelsKo[pose.label] ?? pose.label;
 	const poseCategory = (pose) => pose.category ?? "basic";
 	const [category, setCategory] = useState("all");
+	// The apply button reads the ref, so a click straight after picking a tile
+	// applies that tile even before the parent re-renders with the new id.
 	const selectedIdRef = useRef(selectedId);
 	useEffect(() => {
 		selectedIdRef.current = selectedId;
@@ -1271,7 +1273,7 @@ export function PoseStudioPanel({ subject, model, poses, selectedId, onSelect, o
 		selectedIdRef.current = id;
 		onSelect(id);
 	};
-	const categories = ["all", ...Array.from(new Set(poses.map(poseCategory)))];
+	const categories = ["all", ...new Set(poses.map(poseCategory))];
 	const visiblePoses = category === "all" ? poses : poses.filter((pose) => poseCategory(pose) === category);
 	return (
 		<div className={"pose-studio" + (docked ? " docked" : "") + (closing ? " closing" : "")}>
@@ -1300,15 +1302,15 @@ export function PoseStudioPanel({ subject, model, poses, selectedId, onSelect, o
 			</div>
 			{categories.length > 2 && (
 				<div className="studio-filters" aria-label={ko("Pose categories", "포즈 카테고리")}>
-					{categories.map((item) => (
+					{categories.map((id) => (
 						<button
 							type="button"
-							key={item}
-							className={"btn ghost" + (item === category ? " active" : "")}
-							aria-pressed={item === category}
-							onClick={() => setCategory(item)}
+							key={id}
+							className={"btn ghost" + (id === category ? " active" : "")}
+							aria-pressed={id === category}
+							onClick={() => setCategory(id)}
 						>
-							{categoryLabelsKo[item] ?? item}
+							{categoryLabelsKo[id] ?? id}
 						</button>
 					))}
 				</div>

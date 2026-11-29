@@ -652,7 +652,7 @@ export default function WorkflowBuilder() {
 		},
 	})), [changeModel, nodeSchemas, nodes, runScene, runWorkflow, sceneCharacters, sceneContext, sendSceneToVideo, updateNode, updateScene, uploadFile, useVersionAsReference]);
 
-	const exportGraph = useCallback(async () => { const blob = new Blob([JSON.stringify(graph, null, 2)], { type: "application/json" }); await saveExport(blob, "cozyclay-workflow.json"); toast.success("Workflow exported"); }, [graph]);
+	const exportGraph = useCallback(async () => { await saveExport(new Blob([JSON.stringify(graph, null, 2)], { type: "application/json" }), "cozyclay-workflow.json"); toast.success("Workflow exported"); }, [graph]);
 	const onConnect = useCallback((params) => {
 		const target = nodes.find((node) => node.id === params.target);
 		const source = nodes.find((node) => node.id === params.source);

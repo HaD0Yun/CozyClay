@@ -181,8 +181,8 @@ if (httpFlag === -1) {
 	setLiveHub(hub);
 	configureLiveHub(hub, liveToken);
 	await server.connect(new StdioServerTransport());
-	// A client ends a stdio session by closing stdin. Exit then, so the exit hooks
-	// remove the endpoint file even where SIGTERM cannot be caught (Windows).
+	// A closed stdin ends the session; exiting normally runs the exit hooks that remove the
+	// endpoint file, even on Windows, where the client's SIGTERM cannot be caught.
 	process.stdin.once("end", () => process.exit(0));
 } else {
 	// Tools execute in the stdio children, not this HTTP front. Each child tries

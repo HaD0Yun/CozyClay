@@ -97,9 +97,9 @@ export function attachBoneLabel(bone) {
 		.join(" ");
 }
 
-/** Every cast member as `characterId → row id`, including hidden ones.
- *  A prop attached to a hidden character stays under that row. An unknown
- *  characterId still has no row and falls back to Props. */
+/** characterId → row id for every cast member, hidden ones included: a prop
+ * attached to a hidden character stays under that character's row, while an
+ * unknown characterId still has no row and falls back to Props. */
 function characterRows(characters) {
 	const rows = new Map();
 	if (!Array.isArray(characters)) return rows;

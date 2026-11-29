@@ -4,6 +4,8 @@ import { STUDIO_TOOL_LABELS } from "../../src/studio-agent-protocol.js";
 import { toTypeBox } from "./schema-to-typebox.mjs";
 import { toolArgumentPreparer } from "./tool-arguments.mjs";
 import { asRefusal } from "./refusal.mjs";
+import { fittedResultText } from "./result-fit.mjs";
+import { receiptForModel } from "./receipt-view.mjs";
 
 
 function dataUrlImage(dataUrl) {
@@ -23,15 +25,11 @@ const picturesOf = result => (!result || typeof result !== "object" || Array.isA
 const modelView = details => (details && typeof details === "object" ? JSON.parse(JSON.stringify(details, (key, value) => (key === "detailCursor" ? undefined : value))) : details);
 
 // One tool result rides whole in every later model call of its turn (studio-context-budget.mjs shrinks only older ones),
-// so a result past this many characters is cut, with a note on how to ask for less. A scene-document read once
-// answered 470k characters, ~300k tokens a call for the rest of that turn.
+// so a result past this many characters is shortened, as JSON that still parses, with a note on what was left out and
+// how to ask for less (result-fit.mjs). A scene-document read once answered 470k characters, ~300k tokens a call for
+// the rest of that turn.
 export const RESULT_CHARS = 100_000;
-export function resultText(details) {
-	const text = JSON.stringify(details ?? null);
-	if (text.length <= RESULT_CHARS) return text;
-	return `${text.slice(0, RESULT_CHARS)} … [cut: this result is ${text.length} characters, over the ${RESULT_CHARS}-character limit for one tool result. `
-		+ "Ask for less: name ids, select kinds, page with cursor, or read it inside a script and return only what you need.]";
-}
+export const resultText = details => fittedResultText(details, RESULT_CHARS);
 
 /** The handler's result, unless the run is stopped first: then the call ends at once as aborted, as it did under pi's
  * removed AgentHarness. The handler may still settle in the background; its result no longer counts. */
@@ -149,7 +147,8 @@ export function toAgentTools(tools, { emit, signal, labels = STUDIO_TOOL_LABELS,
 				try {
 					const result = await untilAborted(Promise.resolve(tool.handler(params, { signal: executeSignal, toolCallId, emit })), executeSignal);
 					const details = publicResult(result);
-					return { content: [{ type: "text", text: resultText(modelView(details)) }, ...picturesOf(result)], details };
+					// plain surfaces keep their text; a Studio receipt reads lean (receipt-view.mjs), the panel keeps details whole
+					return { content: [{ type: "text", text: resultText(modelView(plain ? details : receiptForModel(details, params))) }, ...picturesOf(result)], details };
 				} catch (error) {
 					if (!plain) throw asRefusal(error, { tool: tool.name, args: params });
 					error.message = `${error?.code || "BACKEND_UNAVAILABLE"}: ${error?.message || "Tool execution failed."}`;

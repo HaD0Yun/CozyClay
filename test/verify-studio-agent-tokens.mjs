@@ -109,7 +109,10 @@ for (const [index, call] of fake.calls.entries()) {
 	uncompacted += requestBytes(call) + stubs.reduce((sum, stub) => sum + fullContextBytes - Buffer.byteLength(stub), 0)
 		+ (legacy ? 0 : toolResults(call).filter(result => result.content.some(part => part.text?.includes('"scope"'))).length * fullContextBytes);
 	if (legacy) continue;
-	assert.equal(texts.length - stubs.length, 1, `request ${index + 1}: exactly one full studio-context`);
+	// one whole context stays live, and after it only the changes since it (studio-context-delta.mjs)
+	const live = texts.filter(text => !isStub(text));
+	assert.equal(live.filter(text => text.startsWith("<studio-context>\n")).length, 1, `request ${index + 1}: exactly one whole studio-context`);
+	assert.ok(live.slice(1).every(text => text.startsWith("<studio-context changes since=")), `request ${index + 1}: later live contexts are changes`);
 	assert.ok(!isStub(contextText(call.messages.filter(message => message.role === "user" && contextText(message).length).at(-1))[0]), `request ${index + 1}: the newest turn keeps its full context`);
 	for (const stub of stubs) assert.match(stub, /^<studio-context superseded\/>/, "older turns carry the superseded marker");
 }
@@ -122,9 +125,10 @@ if (!legacy) {
 		assert.ok(Number.isSafeInteger(parsed.revision?.scene), "inspect results carry the revision");
 		assert.ok(text.length < 4000, `inspect result is the scope payload only (${text.length} B)`);
 	}
-	// The persisted history keeps every full context: stubs exist only in the request.
+	// The persisted history keeps each turn's context as it was sent (the first whole, later ones the changes since): stubs exist only in the request.
 	const persisted = readFileSync(join(sessionDir, `${uuid}.jsonl`), "utf8");
-	assert.equal((persisted.match(/<studio-context>/g) ?? []).length, 4, "persisted history keeps each turn's full context");
+	assert.equal((persisted.match(/<studio-context(?: changes since=\\"\d+\\")?>/g) ?? []).length, 4, "persisted history keeps each turn's context as sent");
+	assert.equal((persisted.match(/<studio-context>/g) ?? []).length, 1, "only the first turn needed the whole context");
 	assert.ok(!persisted.includes("omitted/>") && !persisted.includes("superseded/>"), "no stub is persisted");
 	assert.ok(total < uncompacted * 0.5, `prompt bytes drop by more than half: ${total} vs ${uncompacted} uncompacted`);
 }

@@ -98,18 +98,15 @@ in `src/text/fonts/`, under its own permissive licence (text in the same folder)
 
 ## Character models
 
-The rigs in `public/models/` are Mixamo characters from Adobe. Adobe permits
-their use in projects but not the distribution of the raw character files, which
-is what shipping them in this repository, the npm package and the hosted site
-amounts to. They are also outside the scope of this repository's AGPL-3.0 grant:
-nothing here relicenses them, and a fork does not acquire the right to
-redistribute them.
+CozyClay ships no third-party character files. The rig character is made by the
+Studio itself (`src/rig-model.js`): the bones of `src/motion3/rigs/*-tpose.json`
+with a skin that is CozyClay's own figure (`src/lowvis/looks`). Both are part of
+this repository and covered by its licence.
 
-They are being replaced with a CC0 rig. Until that lands, treat these two files
-as third-party content that this licence does not cover.
-
-- `x-bot-tpose.fbx`, `y-bot-tpose.fbx` — Adobe Mixamo
-- Terms: https://www.adobe.com/legal/terms.html
+The bones keep the names and the layout of a widely used humanoid convention, so
+that takes, poses and imported characters made for it keep working. Versions up
+to 3.3.5 carried two third-party rig files in `public/models/`; they were never
+covered by this repository's licence and are no longer distributed.
 
 ## posthog-js
 

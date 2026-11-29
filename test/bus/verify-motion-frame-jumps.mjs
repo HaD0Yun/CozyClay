@@ -6,8 +6,7 @@
 // no row. Made-up takes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { buildRigModel } from '../../src/rig-model.js';
 import { primeBindPose } from '../../src/poses.js';
 import { createIkState } from '../../src/motion/ik.js';
 import { compileTakeSource } from '../../src/domains/motion/take-source.js';
@@ -16,8 +15,7 @@ import { verifyInstalledTake } from '../../src/studio-agent-motion.js';
 import { jumpsOf, groupJumps } from '../../src/lowvis/jumps.js';
 
 function rigFixture(scale = 1) {
-  const bytes = readFileSync(new URL('../../public/models/y-bot-tpose.fbx', import.meta.url));
-  const rig = new FBXLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+  const rig = buildRigModel('y-bot-tpose');
   rig.scale.setScalar(.01 * scale); primeBindPose(rig); rig.updateMatrixWorld(true); return rig;
 }
 // A take that slides along +Z at `speed` m per frame; with stall the hips stay put on that frame and go on from there.

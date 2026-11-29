@@ -38,9 +38,10 @@ for (const [label, rollback, changed, text] of cases) {
 	const { door, tools: [, script] } = doorWith(async () => ({ receiptId: "r" }));
 	await door.handler({ request: "c1 pushes the crate" });
 	const error = await refused(script.handler({}));
-	assert.match(error.message, /This call failed \(boom\) and its edits were undone/);
+	// a failed script keeps its calls (script-tool.mjs failedAt): the guard undoes them like any other call's
+	assert.match(error.message, /This call failed \(boom\)\. It also changed crate, .*; its edits were undone/);
 	assert.equal(refusalFacts(error, { tool: "script" }).changed, false);
-	console.log("PASS a failed script that rolled back its own edits: \"changed\": false");
+	console.log("PASS a failed script whose kept calls touched what the motion uses is undone by the guard: \"changed\": false");
 	const again = await refused(door.handler({ request: "again" }));
 	assert.equal(again.changed, undefined);
 	assert.equal(refusalFacts(again, { tool: "motion" }).changed, false, "a second motion call is refused before any command");

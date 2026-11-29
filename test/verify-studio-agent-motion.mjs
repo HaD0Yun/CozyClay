@@ -3,9 +3,8 @@
 // Generation/repair/cancel/history contracts are exercised by test/bus/motion*.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { buildRigModel } from '../src/rig-model.js';
 import { primeBindPose } from '../src/poses.js';
 import { createIkState } from '../src/motion/ik.js';
 import { compileTakeSource } from '../src/domains/motion/take-source.js';
@@ -15,8 +14,7 @@ import { verifyInstalledTake } from '../src/studio-agent-motion.js';
 import { createCharacterEntry, PROXY_FIGURE_MODEL } from '../src/scenes.js';
 
 function rigFixture() {
-  const bytes = readFileSync(new URL('../public/models/y-bot-tpose.fbx', import.meta.url));
-  const rig = new FBXLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+  const rig = buildRigModel('y-bot-tpose');
   rig.scale.setScalar(.01); primeBindPose(rig); rig.updateMatrixWorld(true); return rig;
 }
 // A compiled take v3 (Y Bot): standing, optionally lifted off the floor or
