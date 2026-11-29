@@ -49,7 +49,6 @@ export {
 	CameraGlide,
 	EditorCamSeed,
 	RenderLoopController,
-	ContextLossGuard,
 	ViewportLayoutInvalidator,
 } from "./stage-canvas-rigs.jsx";
 

@@ -22,7 +22,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/bus/verify-view-mode-pose.mjs",
 	"test/verify-studio-actions.mjs",
 	"test/motion/verify-collision-blockers.mjs",
-	"test/verify-pose-fade.mjs", "test/verify-line2-raycast-guard.mjs",
+	"test/verify-pose-fade.mjs", "test/verify-gl-context-recovery.mjs", "test/verify-line2-raycast-guard.mjs",
 	"test/verify-pose-gizmo.mjs", "test/verify-fingertip-pick.mjs", "test/poser/verify-poser-goldens.mjs", "test/poser/verify-poser-api.mjs", "test/poser/verify-poser-model-source.mjs", "test/poser/verify-poser-ui.mjs",
 	"test/motion/verify-key-runs.mjs",
 	"test/motion/verify-playback-clock.mjs",

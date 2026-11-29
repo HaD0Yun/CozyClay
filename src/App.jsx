@@ -200,6 +200,7 @@ import {
 } from "./ui.jsx";
 import { useRenderActivity } from "./use-render-activity.js";
 import { useWebGlAvailable } from "./use-webgl-available.js";
+import { ContextLossGuard, GlRecoveryNotice, useGlRecovery } from "./gl-context-recovery.jsx";
 
 import {
 	CUSTOM_MOVE,
@@ -252,7 +253,6 @@ import {
 	CameraRailScenePreview,
 	CaptureRig,
 	PlaybackCharacter,
-	ContextLossGuard,
 	CraneHandles,
 	DEFAULT_CAMERA_POSITION,
 	DEFAULT_DURATION_S,
@@ -1729,7 +1729,7 @@ export default function App() {
 		window.addEventListener(PWA_UPDATE_EVENT, onUpdate);
 		return () => window.removeEventListener(PWA_UPDATE_EVENT, onUpdate);
 	}, []);
-	const [glContextLost, setGlContextLost] = useState(false);
+	const glRecovery = useGlRecovery();
 	const webGlAvailable = useWebGlAvailable();
 
 
@@ -4414,20 +4414,10 @@ export default function App() {
 							// at mount used to leave the buffer short of the box in every mode.
 							resize={{ offsetSize: true }}
 							gl={{ preserveDrawingBuffer: true, antialias: true }}
-							onCreated={({ gl }) => {
-								gl.domElement.addEventListener("webglcontextlost", (event) => {
-									event.preventDefault();
-									setToast(ko(
-										"The graphics context was lost — restoring the stage. If it stays black, reload the page; your work is autosaved.",
-										"그래픽 컨텍스트가 끊겼어요 — 무대를 복구합니다. 검게 남으면 새로고침하세요. 작업은 자동 저장돼 있습니다.",
-									));
-								});
-								gl.domElement.addEventListener("webglcontextrestored", () => {
-									setToast(ko("Graphics restored.", "그래픽이 복구됐어요."));
-								});
-							}}
+							// A restored context remounts the stage on a fresh renderer (gl-context-recovery.jsx).
+							key={glRecovery.epoch}
 						>
-							<ContextLossGuard onLostChange={setGlContextLost} />
+							<ContextLossGuard recovery={glRecovery} />
 							<RenderLoopController stageRef={stageRef} />
 							<ViewportLayoutInvalidator
 								insetX={insetPos?.x ?? null}
@@ -4925,15 +4915,7 @@ export default function App() {
 							</div>
 						)}
 
-						{glContextLost && (
-							<div className="gl-lost-overlay" role="alert">
-								<div className="gl-lost-card">
-									<strong>{ko("The 3D view lost its graphics context", "3D 화면이 그래픽 컨텍스트를 잃었어요")}</strong>
-									<p>{ko("Waiting for the browser to restore it. If this stays, reload the studio — scenes autosave.", "브라우저가 복구하기를 기다리는 중이에요. 계속 이대로면 스튜디오를 새로 고치세요 — 장면은 자동 저장돼요.")}</p>
-									<button type="button" onClick={() => window.location.reload()}>{ko("Reload", "새로 고침")}</button>
-								</div>
-							</div>
-						)}
+						<GlRecoveryNotice recovery={glRecovery} />
 
 						<div ref={mainPaneRef} className="vp-pane vp-main">
 							<div className={"caption" + (subjectVisible ? "" : " off")} hidden={playMode || !lookThroughShot}>
