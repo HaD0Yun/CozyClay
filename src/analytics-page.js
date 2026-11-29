@@ -1,9 +1,10 @@
 // Per page load analytics helpers: the session-end id, and what the npm Studio learns from its own launcher
 // (127.0.0.1). Nothing here goes to anyone else: the launcher answers from its own update check.
 
-/** A random UUID, or null without a secure random source. analytics.js makes one when the page ends, which
- * happens once per page load, and the app:session_ended beacon carries it as session_id: the SDK's own session
- * id outlives a reload on the hosted site (it is kept in localStorage), so it named several page loads at once. */
+/** A random UUID, or null without a secure random source. analytics.js makes one when its module loads, which
+ * happens once per page load, and app:session_started, every app:session_checkpoint and app:session_ended carry
+ * it as session_id: the SDK's own session id outlives a reload on the hosted site (it is kept in localStorage),
+ * so it named several page loads at once. */
 export function randomPageId() {
 	try {
 		if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
