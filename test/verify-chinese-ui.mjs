@@ -1,92 +1,72 @@
 #!/usr/bin/env node
 // Simplified Chinese option locale verification.
 //
-// English stays the default UI; Chinese is opt-in only when the saved
-// localStorage choice is "zh", exactly like Korean. This harness:
-//   1. imports locale.js with a polyfilled localStorage and exercises the
-//      en / ko / zh three-way contract through ko();
-//   2. checks every literal English default in the source has a ZH entry in
-//      the central dictionary (locale-zh), so no menu or panel silently falls
-//      back to English;
-//   3. keeps Chinese copy out of English defaults and out of bare strings.
+// Chinese follows the Korean rule: English by default, Chinese only when the
+// saved choice is "zh". The call sites stay ko("en", "ko"); Chinese comes from
+// a central dictionary keyed by the English default. So this test proves:
+//   1. every literal English default in src/ has a dictionary entry;
+//   2. Chinese never leaks into an English default or bare copy;
+//   3. ko() picks the right text for each saved choice.
+// Paths are relative to the repository root, where the runner starts tests.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { ZH } from "../src/locale-zh.js";
 import { readStudioSource } from "./bus/verify-domain-modules.mjs";
 
-const CJK = /[\u3400-\u9FFF]/;
+const HAN = /[\u3400-\u9FFF]/;
 
 function source(path) {
 	return path === "src/App.jsx" ? readStudioSource() : readFileSync(path, "utf8");
 }
 
-function filesUnder(directory) {
-	const files = [];
-	for (const entry of readdirSync(directory, { withFileTypes: true })) {
-		const path = join(directory, entry.name);
-		if (entry.isDirectory()) files.push(...filesUnder(path));
-		else if (/\.(js|jsx)$/.test(entry.name)) files.push(path);
-	}
-	return files;
+function sourceFiles(directory) {
+	return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(directory, entry.name).split("\\").join("/");
+		if (entry.isDirectory()) return sourceFiles(path);
+		return /\.(js|jsx)$/.test(entry.name) ? [path] : [];
+	});
 }
 
-function unescapeDouble(text) {
-	try {
-		return JSON.parse(`"${text}"`);
-	} catch {
-		return text;
-	}
+// The zh tables are the dictionary itself; they are what the scans check against.
+const scanned = sourceFiles("src").filter((path) => !path.startsWith("src/locale-zh"));
+
+// A ko() pair: two plain string literals and nothing after them. A third
+// argument carries its own Chinese, and template literals cannot be looked up.
+const LITERAL = String.raw`"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'`;
+const PAIR = new RegExp(String.raw`(?<![\w$])ko\(\s*(${LITERAL})\s*,\s*(${LITERAL})\s*,?\s*\)`, "g");
+
+function decodeLiteral(literal) {
+	if (literal.startsWith('"')) return JSON.parse(literal);
+	return literal.slice(1, -1).replace(/\\(['"\\])/g, "$1");
 }
 
-function unescapeSingle(text) {
-	return text.replace(/\\(['\\])/g, "$1");
-}
+const lineAt = (text, index) => text.slice(0, index).split("\n").length;
 
-// Every ko("en", "ko") literal pair — both the two-argument form resolved by
-// the dictionary and three-argument calls that carry their own Chinese text.
-function literalKoPairs() {
-	const pairs = [];
-	for (const file of filesUnder("src")) {
-		const relativePath = file.replaceAll("\\", "/");
-		if (relativePath.startsWith("src/locale-zh")) continue;
-		const text = source(relativePath);
-		const pattern = /ko\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')\s*,\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/g;
-		for (const match of text.matchAll(pattern)) {
-			// A third argument carries its own Chinese text and needs no dictionary entry.
-			const rest = text.slice(match.index + match[0].length);
-			if (/^\s*,/.test(rest)) continue;
-			const en = match[1] !== undefined ? unescapeDouble(match[1]) : unescapeSingle(match[2]);
-			const line = text.slice(0, match.index).split("\n").length;
-			pairs.push({ file: relativePath, line, en });
-		}
-	}
-	return pairs;
-}
+const pairs = scanned.flatMap((path) => {
+	const text = source(path);
+	return [...text.matchAll(PAIR)].map((match) => ({ path, line: lineAt(text, match.index), en: decodeLiteral(match[1]) }));
+});
 
-const { ZH } = await import(pathToFileURL(resolve("src/locale-zh.js")).href);
-
-// 1. Dictionary coverage: every literal English default must resolve in zh.
-const pairs = literalKoPairs();
-assert.ok(pairs.length > 900, `expected a large ko() surface, found ${pairs.length}`);
-const missing = pairs.filter(({ en }) => !(en in ZH));
+// Dictionary coverage.
+assert.ok(pairs.length > 900, `expected more than 900 literal ko() pairs, found ${pairs.length}`);
+const missing = pairs.filter((pair) => !Object.hasOwn(ZH, pair.en));
 assert.equal(
 	missing.length,
 	0,
-	`missing Chinese dictionary entries:\n${missing.slice(0, 12).map(({ en, file, line }) => `  ${file}:${line} ${JSON.stringify(en)}`).join("\n")}`,
+	`${missing.length} ko() English defaults have no ZH entry, e.g. ${missing.slice(0, 12).map((pair) => `${pair.path}:${pair.line} ${JSON.stringify(pair.en)}`).join("; ")}`,
 );
-for (const [en, zh] of Object.entries(ZH)) {
-	assert.ok(zh.trim(), `empty Chinese text for ${JSON.stringify(en)}`);
-	assert.doesNotMatch(en, CJK, `Chinese leaked into an English dictionary key: ${JSON.stringify(en)}`);
+for (const [key, value] of Object.entries(ZH)) {
+	assert.ok(typeof value === "string" && value.trim(), `ZH entry ${JSON.stringify(key)} has an empty translation`);
+	assert.ok(!HAN.test(key), `ZH key ${JSON.stringify(key)} contains Chinese; keys are the English defaults`);
+}
+for (const pair of pairs) {
+	assert.ok(!HAN.test(pair.en), `${pair.path}:${pair.line} has Chinese in a ko() English default: ${JSON.stringify(pair.en)}`);
 }
 
-// 2. No Chinese as an English default anywhere in a ko() pair.
-for (const { en, file, line } of pairs) {
-	assert.doesNotMatch(en, CJK, `${file}:${line} has Chinese as the English ko() default: ${en}`);
-}
-
-// 3. Chinese copy stays inside locale constructs or the dictionary.
+// Bare Chinese copy: only inside ko(), near a ko() call, or behind a locale token.
 const TABLE_FILES = new Set([
 	"src/use-case-question.jsx",
 	"src/shot-guides.js",
@@ -97,93 +77,80 @@ const TABLE_FILES = new Set([
 	"src/settings-menu.jsx",
 	"src/shell/preference-controls.jsx",
 ]);
-for (const file of filesUnder("src")) {
-	const relativePath = file.replaceAll("\\", "/");
-	if (relativePath.startsWith("src/locale-zh") || TABLE_FILES.has(relativePath)) continue;
-	const lines = source(relativePath).split("\n");
+const LOCALE_TOKEN = /\bzh:|\bZH_\w*|\bisZh\b|\w_ZH\b|\bzh\b/;
+
+for (const path of scanned.filter((file) => !TABLE_FILES.has(file))) {
+	const lines = source(path).split("\n");
 	lines.forEach((line, index) => {
-		if (!CJK.test(line.replace(/\/\/.*$/, ""))) return;
-		const neighborhood = lines.slice(Math.max(0, index - 2), index + 3).join("\n");
+		if (!HAN.test(line.replace(/\/\/.*$/, ""))) return;
+		const nearby = lines.slice(Math.max(0, index - 2), index + 3).join("\n");
 		assert.ok(
-			/ko\(/.test(line) || /ko\(/.test(neighborhood) || /\bzh:|\bZH_|\bisZh\b|_ZH\b|\bzh\b/.test(line),
-			`${relativePath}:${index + 1} — Chinese UI copy outside ko()/zh tables: ${line.trim()}`,
+			nearby.includes("ko(") || LOCALE_TOKEN.test(line),
+			`${path}:${index + 1} has Chinese outside ko() and the zh tables: ${line.trim()}`,
 		);
 	});
 }
 
-// 4. locale.js: three-way runtime contract.
-async function loadLocaleModule(storedValue, storageThrows = false) {
-	const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-	const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
-	const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-	Object.defineProperty(globalThis, "localStorage", {
-		configurable: true,
-		value: {
-			getItem: (key) => {
+// locale.js reads storage at module scope, so each case loads a fresh copy
+// with stubbed browser globals and puts the real ones back afterwards.
+async function loadLocale(storedValue, { storageThrows = false } = {}) {
+	const names = ["localStorage", "window", "navigator"];
+	const previous = names.map((name) => Object.getOwnPropertyDescriptor(globalThis, name));
+	const stubs = {
+		localStorage: {
+			getItem(key) {
 				if (storageThrows) throw new Error("storage unavailable");
 				return key === "cozyclay.locale" ? storedValue : null;
 			},
 			setItem() {},
 			removeItem() {},
 		},
-	});
-	Object.defineProperty(globalThis, "window", { configurable: true, value: { location: { reload() {} } } });
-	Object.defineProperty(globalThis, "navigator", { configurable: true, value: { language: "zh-CN" } });
+		window: { location: { reload() {} } },
+		navigator: { language: "zh-CN" },
+	};
+	for (const name of names) Object.defineProperty(globalThis, name, { configurable: true, value: stubs[name] });
 	try {
 		const url = pathToFileURL(resolve("src/locale.js"));
-		url.search = `verify=${storedValue}-${storageThrows}-${Math.random().toString(36).slice(2)}`;
+		url.search = `verify-zh=${storedValue}-${storageThrows}-${Math.random().toString(36).slice(2)}`;
 		return await import(url.href);
 	} finally {
-		if (previous) Object.defineProperty(globalThis, "localStorage", previous);
-		else delete globalThis.localStorage;
-		if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
-		else delete globalThis.window;
-		if (previousNavigator) Object.defineProperty(globalThis, "navigator", previousNavigator);
-		else delete globalThis.navigator;
+		names.forEach((name, index) => {
+			if (previous[index]) Object.defineProperty(globalThis, name, previous[index]);
+			else delete globalThis[name];
+		});
 	}
 }
 
-const defaultOnChineseBrowser = await loadLocaleModule(null);
-assert.equal(defaultOnChineseBrowser.LOCALE, "en", "a Chinese browser still starts in English without a saved choice");
-assert.equal(defaultOnChineseBrowser.isZh, false);
+const unset = await loadLocale(null);
+assert.equal(unset.LOCALE, "en", "a Chinese browser still starts in English without a saved choice");
+assert.equal(unset.isZh, false, "no saved choice is not Chinese");
+assert.equal((await loadLocale("zh-CN")).LOCALE, "en", "an invalid stored value falls back to English");
+assert.equal((await loadLocale(null, { storageThrows: true })).LOCALE, "en", "unavailable storage falls back to English");
 
-const invalid = await loadLocaleModule("zh-CN");
-assert.equal(invalid.LOCALE, "en", "an invalid stored value falls back to English");
+const zh = await loadLocale("zh");
+assert.equal(zh.LOCALE, "zh", "a saved zh choice selects Chinese");
+assert.equal(zh.isKo, false, "Chinese is not Korean");
+assert.equal(zh.isZh, true, "isZh follows the saved choice");
+assert.equal(zh.ko("Frame", "프레임", "画面"), "画面", "an explicit third argument wins over the dictionary");
+const settings = zh.ko("Settings", "설정");
+assert.equal(settings, ZH.Settings, "a pair reads the dictionary in Chinese");
+assert.notEqual(settings, "Settings", "the dictionary translates Settings");
+assert.equal(zh.ko("This string has no translation", "번역 없음"), "This string has no translation", "a missing entry falls back to English");
+assert.equal((await loadLocale("ko")).ko("Settings", "설정", "设置"), "설정", "Korean ignores the Chinese argument");
+assert.equal((await loadLocale("en")).ko("Settings", "설정", "设置"), "Settings", "English ignores both options");
 
-const unavailable = await loadLocaleModule(null, true);
-assert.equal(unavailable.LOCALE, "en", "unavailable storage falls back to English");
-
-const zh = await loadLocaleModule("zh");
-assert.equal(zh.LOCALE, "zh");
-assert.equal(zh.isKo, false);
-assert.equal(zh.isZh, true);
-assert.equal(zh.ko("Frame", "프레임", "帧"), "帧", "an explicit third argument wins");
-assert.equal(zh.ko("Settings", "설정"), "设置", "the dictionary resolves two-argument pairs");
-assert.equal(zh.ko("This string has no translation", "번역 없음"), "This string has no translation", "unknown copy falls back to English");
-
-const ko = await loadLocaleModule("ko");
-assert.equal(ko.ko("Settings", "설정", "设置"), "설정", "Korean still wins when it is the chosen locale");
-
-const en = await loadLocaleModule("en");
-assert.equal(en.ko("Settings", "설정", "设置"), "Settings");
-
+// Source wiring, matched as text.
 const localeSource = source("src/locale.js");
-assert.match(localeSource, /LOCALES = new Set\(\["en", "ko", "zh"\]\)/, "locale.js accepts zh");
-assert.match(localeSource, /export const isZh = LOCALE === "zh"/, "locale.js exposes isZh");
-assert.match(localeSource, /zhText \?\? ZH\[en\] \?\? en/, "zh falls back from the third argument to the dictionary to English");
+assert.match(localeSource, /LOCALES = new Set\(\["en", "ko", "zh"\]\)/, "locale.js accepts en, ko and zh");
+assert.match(localeSource, /export const isZh = LOCALE === "zh"/, "locale.js exports isZh");
+assert.match(localeSource, /zhText \?\? ZH\[en\] \?\? en/, "ko() falls back from the override to the dictionary to English");
+const controls = source("src/shell/preference-controls.jsx");
+assert.ok(controls.includes("切换到中文") && controls.includes("简体中文"), "the language control offers Simplified Chinese");
+assert.ok(source("src/main.jsx").includes('LOCALE === "zh" ? "zh-CN" : LOCALE'), "main.jsx sets the document language to zh-CN in Chinese");
+assert.equal(JSON.parse(source("public/manifest.webmanifest")).lang, "en", "the manifest stays English");
+assert.match(source("index.html"), /<html lang="en">/, "index.html stays English");
+// The model-facing prompt contract stays English on purpose.
+assert.match(source("src/shot.js"), /Camera move:/, "prompt text stays English");
+assert.match(source("src/shot.js"), /Use the attached blocking frame ONLY/, "prompt text stays English");
 
-// 5. Wiring: language pickers, first-run cue, document language.
-assert.match(source("src/shell/preference-controls.jsx"), /切换到中文/, "Preferences names the switch in Chinese");
-assert.match(source("src/shell/preference-controls.jsx"), /简体中文/, "Preferences offers 简体中文");
-assert.match(source("src/main.jsx"), /LOCALE === "zh" \? "zh-CN" : LOCALE/, "the document language is zh-CN in Chinese");
-
-// English metadata stays the default; the language is applied at runtime.
-const manifest = JSON.parse(source("public/manifest.webmanifest"));
-assert.equal(manifest.lang, "en");
-assert.match(source("index.html"), /<html lang="en">/);
-
-// Model-facing prompt contracts stay English.
-assert.match(source("src/shot.js"), /Camera move:/);
-assert.match(source("src/shot.js"), /Use the attached blocking frame ONLY/);
-
-console.log(`all Chinese option locale checks PASS (${pairs.length} ko() pairs, ${Object.keys(ZH).length} dictionary entries)`);
+console.log(`verify-chinese-ui: all Chinese option locale checks pass (${pairs.length} pairs, ${Object.keys(ZH).length} ZH entries)`);

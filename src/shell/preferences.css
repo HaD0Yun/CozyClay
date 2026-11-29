@@ -425,8 +425,8 @@
 	}
 }
 
-/* Export folder: full-width row because folder names and three controls do not
-   fit the 240px control column used by toggles and language pairs. */
+/* The export folder row spans the whole row: a folder name and three buttons
+   do not fit the 240px control column that toggles and language pairs use. */
 .v2-preferences .v2-preferences__row--full .v2-preferences__row-copy {
 	margin-bottom: var(--sp-2, 12px);
 }

@@ -22,8 +22,8 @@ export default function SettingsMenu() {
 	// Until a language is stored, a ko-* browser sees the trigger in Korean.
 	const koreanBrowser = typeof navigator !== "undefined" && (navigator.language ?? "").startsWith("ko");
 	const chineseBrowser = typeof navigator !== "undefined" && (navigator.language ?? "").startsWith("zh");
-	const firstRunCue = koreanBrowser ? "한국어" : chineseBrowser ? "简体中文" : null;
-	const label = !localeChosen && firstRunCue ? firstRunCue : ko("Settings", "설정", "设置");
+	const cue = koreanBrowser ? "한국어" : chineseBrowser ? "简体中文" : null;
+	const label = !localeChosen && cue ? cue : ko("Settings", "설정", "设置");
 
 	return (
 		<div className="settings-menu-wrap">

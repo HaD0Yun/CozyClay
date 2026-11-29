@@ -190,6 +190,14 @@ try {
 		const malformed = await fetch(`http://127.0.0.1:${port}/%ZZ`);
 		assert.equal(malformed.status, 400, "malformed URL encoding cannot crash the launcher");
 
+		// Serving the page no longer marks the first launch; the page acknowledges once it sent it (#1408).
+		const reloaded = JSON.parse((await (await fetch(`http://127.0.0.1:${port}/app/`)).text()).match(/window\.__COZYCLAY_RUNTIME__ = (\{.*?\});/)[1]);
+		assert.equal(reloaded.firstLaunch, true, "an unacknowledged first launch is offered again");
+		const forgedAck = await fetch(`http://127.0.0.1:${port}/__cozyclay/first-launch`, { method: "POST", headers: { origin: "https://evil.example" } });
+		assert.equal(forgedAck.status, 403, "a remote website cannot acknowledge the first launch");
+		const ack = await fetch(`http://127.0.0.1:${port}/__cozyclay/first-launch`, { method: "POST", headers: { origin: `http://127.0.0.1:${port}` } });
+		assert.equal(ack.status, 204, "the studio page acknowledges install:first_launch");
+
 		const cliDisabled = await command("telemetry", "off");
 		assert.equal(cliDisabled.code, 0);
 		assert.match(cliDisabled.output, /Telemetry: off/);

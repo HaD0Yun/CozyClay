@@ -311,7 +311,7 @@ try {
 
 	const record = publishLiveEndpoint({ port: hub.port, token: TOKEN, owner: "mcp" });
 	const endpointPath = liveEndpointPath(hub.port);
-	// NTFS has no POSIX permission bits (every file reads back 0o666), so the 0600 checks are POSIX-only.
+	// NTFS has no POSIX permission bits (every file reads back 0o666), so the mode check skips Windows.
 	if (process.platform !== "win32") assert.equal(statSync(endpointPath).mode & 0o777, 0o600, "the endpoint file carries a token, so only its owner may read it");
 	assert.deepEqual(readLiveEndpoint(hub.port), record);
 	assert.equal(record.pid, process.pid);

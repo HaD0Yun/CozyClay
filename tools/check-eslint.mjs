@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const baselinePath = join(root, "tools", "eslint-baseline.json");
 
-// Run the package's JS entry through node: the .bin shim is a .cmd on Windows, which spawnSync cannot start without a shell.
+// Start eslint's JS entry with node: the .bin shim is a .cmd on Windows, which spawnSync cannot start without a shell.
 const run = spawnSync(process.execPath, [join(root, "node_modules", "eslint", "bin", "eslint.js"), ".", "--format", "json"], {
 	cwd: root,
 	encoding: "utf8",

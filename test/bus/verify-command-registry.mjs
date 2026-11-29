@@ -13,7 +13,7 @@ const state = { shots: [], objects: [], characters: [], frame: 0, frameCount: 48
  project: { name: null, hasFile: false, fileAccess: false, gesture: false }, aiShot: { mode: 'image', imageModel: 'gpt_image_2' },
  i2vMotion: { enabled: false, status: 'idle', dailyRemaining: null } };
 const registry = createStudioAppActions({ state: () => state });
-assert.equal(registry.ids().length, 120, 'the registry includes shot.setKeyEase, owned cast (with the route sketch walk), motion (with the take timing edits), motion3 (with motion.fill and motion.primitive), physics, kits and IK actions (and sculpt.compare), and the v4 raw take install; the five storyboard shot actions, project.exportAsAnimation and the three saved-pose actions are gone');
+assert.equal(registry.ids().length, 120, 'the registry holds every action: shot.setKeyEase, the owned cast actions (with the route sketch walk), motion (with take timing edits), motion3 (with motion.fill and motion.primitive), physics, kits and IK actions (and sculpt.compare), and the v4 raw take install; the five storyboard shot actions, project.exportAsAnimation and the three saved-pose actions are gone');
 assert.deepEqual([...registry.ids()].sort(), [...new Set([...STUDIO_ACTION_IDS, ...['stage', 'objects', 'kits', 'scene', 'project', 'shot', 'cast', 'motion', 'motion3', 'motion3Fill', 'physics', 'view', 'motionV4'].flatMap(name => COMMAND_MODULES[name].declarations.map(entry => entry.id))])].sort(), 'legacy ids plus the owned domain commands');
 assert.deepEqual(registry.ids(), Object.values(COMMAND_MODULES).flatMap(module => module.declarations.map(entry => entry.id)), 'each id comes from its command module');
 const listed = registry.list();

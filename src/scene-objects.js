@@ -79,24 +79,20 @@ export const OBJECT_LIBRARY = [
 ];
 
 /**
- * A cutout is a standee: an imported image standing on a card. Its size is NOT
- * library data — the height is measured by the user and the width follows the
- * picture's own aspect — so the record carries `assetId`, `aspect` and
- * `height`, and the footprint is DERIVED from them. Deriving rather than
- * storing is what stops a card persisting a width its picture disagrees with.
+ * A cutout is an imported picture standing on a thin card. Only its height is
+ * a measured fact: the width follows from the picture's own aspect, so it is
+ * derived on every read and never stored as truth.
  */
 export const CUTOUT_KIND = "cutout";
-/** Card thickness in metres: thin enough to read as flat, thick enough that
- * the plan board and dropToSurfacePatch still have a rectangle to work on. */
+/** Card depth in metres. */
 export const CUTOUT_THICKNESS = 0.02;
-/** A fresh cutout stands as tall as the figure it blocks against
- * (SUBJECT_HEIGHT_M), so the first thing you see is honest scale. */
+/** A new card stands as tall as a figure, so its scale reads honestly. */
 export const CUTOUT_DEFAULT_HEIGHT = 1.8;
 const CUTOUT_HEIGHT_MIN = 0.05;
+/** Picture aspect (width / height) bounds. */
 const CUTOUT_ASPECT_MIN = 0.02;
 const CUTOUT_ASPECT_MAX = 50;
-/** Cutouts carry their own colour: unlike a primitive, the card IS the thing
- * it depicts, so it is tinted white and multiplies the image untouched. */
+/** White: the card multiplies the picture untouched. */
 const CUTOUT_TINT = "#ffffff";
 const CUTOUT_ENTRY = {
 	kind: CUTOUT_KIND,
@@ -108,10 +104,9 @@ const CUTOUT_ENTRY = {
 };
 
 /**
- * A mesh is an imported GLB standing on the floor. Its size is NOT library
- * data — the box is measured (and outlier-fitted) at import — so the record
- * carries `assetId`, `footprint` and `height`. Clay is per-instance: two
- * clones of the same file can disagree about looking like a maquette.
+ * A mesh is an imported GLB. Its standing box is measured at import and kept
+ * per instance, and the clay look is chosen per instance too. Like the cutout
+ * it only arrives by import, so it is not in the library or the menu.
  */
 export const MESH_KIND = "mesh";
 const MESH_ENTRY = {
@@ -177,10 +172,11 @@ export function isEmptyObject(object) {
  * but have no fixed footprint to satisfy the library's contract. */
 export const OBJECT_MENU_ENTRIES = Object.freeze([EMPTY_ENTRY, ...OBJECT_LIBRARY, TEXT_ENTRY, ...LIGHT_MENU_ENTRIES, EFFECT_ENTRY]);
 
-/** Every kind that can exist in a scene: the catalogue you can create from,
- * plus the kinds that arrive by import and so are deliberately absent from the
- * "Add object" menu (a cutout without an image, a mesh without a GLB, has
- * nothing to draw). */
+/**
+ * The entry for every kind that can exist in a scene: the catalogue plus the
+ * kinds that only arrive by import and so are absent from the add menu (a
+ * cutout without an image or a mesh without a GLB has nothing to draw).
+ */
 function objectLibraryEntry(kind) {
 	if (kind === CUTOUT_KIND) return CUTOUT_ENTRY;
 	if (kind === MESH_KIND) return MESH_ENTRY;
@@ -301,8 +297,8 @@ export function sceneObjectIdFromHierarchy(hierarchyId) {
  * `text` seeds a text record's words (text-record.js); other kinds ignore it.
  */
 export function createSceneObject(kind, existing = [], placement = {}, text = undefined) {
-	// Cutouts and meshes come from an import, never from the catalogue:
-	// without an asset id the record has nothing to draw.
+	// Cutouts and meshes (and sculpts) come only from an import: with no asset
+	// id there is nothing to draw, so the catalogue path refuses them.
 	if (kind === CUTOUT_KIND || kind === MESH_KIND || kind === SCULPT_KIND) return null;
 	const entry = objectLibraryEntry(kind);
 	if (!entry) return null;
@@ -345,13 +341,12 @@ export function createSceneObject(kind, existing = [], placement = {}, text = un
 }
 
 /**
- * A fresh cutout for an imported image. `assetId` addresses the picture in the
- * asset store — the record never carries the bytes, which is what keeps a
- * scene small enough to live in localStorage — and `aspect` is the image's
- * width / height so the card can be sized by height alone.
- *
- * `name` seeds the display name (the file's own name is the obvious caller
- * choice); everything else starts neutral, exactly like a catalogue object.
+ * A fresh cutout card for an imported picture.
+ * `assetId` addresses the picture in the asset store; the record never carries
+ * the bytes, which keeps a scene small enough for localStorage. `aspect` is the
+ * picture's width / height, so the card can be sized by its height alone.
+ * `name` seeds the display name (typically the file name). Everything else
+ * starts neutral, like a catalogue object.
  */
 export function createCutoutObject({ assetId, aspect = 1, height = CUTOUT_DEFAULT_HEIGHT, name = "", sourceAssetId, matteAssetId, matteScale, stretch } = {}, existing = [], placement = {}) {
 	if (typeof assetId !== "string" || !assetId) return null;
@@ -387,8 +382,8 @@ export function createCutoutObject({ assetId, aspect = 1, height = CUTOUT_DEFAUL
 		parent: null,
 		attach: null,
 		hidden: false,
-		// Key order matches what `normalizeSceneObject` writes, so a record
-		// survives a storage round trip byte-for-byte.
+		// Same key order as normalizeSceneObject, so a record survives a storage
+		// round trip unchanged.
 		assetId,
 		// A picture nobody has cut is its own original, with no purple on it;
 		// a duplicate passes the lineage through so the copy stays re-editable.
@@ -427,22 +422,20 @@ export function duplicateCutoutOptions(object) {
 }
 
 /**
- * A fresh mesh for an imported GLB. `assetId` addresses the bytes in the
- * asset store — the record never carries them — and `footprint`/`height` are
- * the fitted standing size from import. Unlike a cutout, the footprint is
- * stored (not derived): the GLB's width/depth ratio is independent of height,
- * and a later height edit scales that stored rectangle uniformly.
+ * A fresh imported model. Like a cutout, the record names its model by
+ * `assetId` and never carries the file itself. `height` and `footprint` are
+ * the standing size the import already fitted; they are taken as given, and
+ * the footprint lives on the instance rather than being derived like a
+ * cutout's, because every model has its own proportions.
  */
-export function createMeshObject({ assetId, height = MESH_DEFAULT_HEIGHT, footprint, name = "", clay = false } = {}, existing = [], placement = {}) {
+export function createMeshObject(options = {}, existing = [], placement = {}) {
+	const { assetId, height, footprint, name, clay } = options;
 	if (typeof assetId !== "string" || !assetId) return null;
-	const meshHeight = Math.max(MESH_HEIGHT_MIN, Number(height));
+	const meshHeight = height === undefined ? MESH_DEFAULT_HEIGHT : Math.max(MESH_HEIGHT_MIN, Number(height));
 	if (!Number.isFinite(meshHeight)) return null;
-	const width = Number(footprint?.width);
-	const depth = Number(footprint?.depth);
-	const meshFootprint =
-		Number.isFinite(width) && width > 0 && Number.isFinite(depth) && depth > 0
-			? { width, depth }
-			: { width: meshHeight, depth: meshHeight };
+	const hasBox = Number.isFinite(footprint?.width) && footprint.width > 0 && Number.isFinite(footprint?.depth) && footprint.depth > 0;
+	// Without a measured box the model stands on a square as wide as it is tall.
+	const meshFootprint = hasBox ? { width: footprint.width, depth: footprint.depth } : { width: meshHeight, depth: meshHeight };
 	const base = typeof name === "string" && name.trim() ? name.trim() : MESH_ENTRY.label;
 	const names = new Set(existing.map((object) => object.name));
 	let displayName = base;
@@ -473,11 +466,15 @@ export function createMeshObject({ assetId, height = MESH_DEFAULT_HEIGHT, footpr
 	};
 }
 
-/** The option bundle a mesh duplicate hands to `createMeshObject`. A copy
- * is minted through the same door an import is, so it must carry the model
- * it renders, the standing size, and whether it is wearing clay. */
+/** The option bundle a mesh duplicate hands to `createMeshObject`. */
 export function duplicateMeshOptions(object) {
-	return { assetId: object.assetId, height: object.height, footprint: object.footprint, name: object.name, clay: object.clay === true };
+	return {
+		assetId: object.assetId,
+		height: object.height,
+		footprint: object.footprint,
+		name: object.name,
+		clay: object.clay === true,
+	};
 }
 
 /**
@@ -780,34 +777,26 @@ export function updateSceneObject(objects, id, patch) {
 			const moved = translateObjectPath(object.path, delta);
 			if (JSON.stringify(moved ?? null) !== JSON.stringify(object.path ?? null)) update.path = moved;
 		}
-		// A cutout is sized in metres — you measure something in the picture and
-		// type its height — so `height` and `aspect` are writable where every
-		// other kind takes them from the library. The footprint is DERIVED here
-		// and never patched: one owner for the card's width is what keeps it
-		// from disagreeing with its own image.
+		// Cutouts are sized in metres, so `height` and `aspect` are writable for
+		// them while every other kind takes its size from the library. The
+		// footprint is derived here and never patched directly.
 		if (object.renderer === CUTOUT_KIND) {
-			// The picture itself is writable: cutting the background out stores a
-			// NEW asset (different bytes, different id) and points the card at it,
-			// which is what makes the cut undoable — the original stays addressed
-			// by the history entry before it.
-			// Three ids, because a cut card is not one picture: `assetId` is what
-			// the set renders, `sourceAssetId` is the photograph it came from and
-			// keeps being edited from, and `matteAssetId` is the purple itself.
-			// Keeping all three is what makes the cut re-editable instead of
-			// destructive — the original is never replaced, only masked.
+			// Cutting the background stores a NEW picture asset and points the card
+			// at it, so the cut is undoable. A card keeps three ids: `assetId` (what
+			// is rendered), `sourceAssetId` (the photograph it is edited from) and
+			// `matteAssetId` (the selection mask).
 			for (const key of ["assetId", "sourceAssetId", "matteAssetId"]) {
-				if (typeof patch[key] === "string" && patch[key] && patch[key] !== object[key]) update[key] = patch[key];
+				if (typeof patch[key] !== "string" || !patch[key] || patch[key] === object[key]) continue;
+				update[key] = patch[key];
 			}
-			// How much of the original frame the trimmed card is. Stored so a
-			// second edit can work out the height the card would have at full
-			// frame instead of compounding one trim onto the last.
+			// How much of the original frame the trimmed card is.
 			if (Number.isFinite(Number(patch.matteScale))) {
-				const scale = clamp(Number(patch.matteScale), 0.01, 1);
-				if (scale !== object.matteScale) update.matteScale = scale;
+				const matteScale = clamp(Number(patch.matteScale), 0.01, 1);
+				if (matteScale !== object.matteScale) update.matteScale = matteScale;
 			}
 			const patchedHeight = patch.height === undefined ? NaN : cutoutHeight(Number(patch.height));
-			const patchedAspect = patch.aspect === undefined ? NaN : cutoutAspect(Number(patch.aspect));
 			const height = Number.isFinite(patchedHeight) ? patchedHeight : object.height;
+			const patchedAspect = patch.aspect === undefined ? NaN : cutoutAspect(Number(patch.aspect));
 			const aspect = Number.isFinite(patchedAspect) ? patchedAspect : object.aspect;
 			const previousStretch = cutoutStretch(object.stretch);
 			// A width in metres is what the inspector and the drag both speak, so it
@@ -828,16 +817,15 @@ export function updateSceneObject(objects, id, patch) {
 		if (object.renderer === MESH_KIND) {
 			if (typeof patch.clay === "boolean" && patch.clay !== (object.clay === true)) update.clay = patch.clay;
 			if (typeof patch.assetId === "string" && patch.assetId && patch.assetId !== object.assetId) update.assetId = patch.assetId;
-			const patchedHeight = patch.height === undefined ? NaN : Math.max(MESH_HEIGHT_MIN, Number(patch.height));
-			if (Number.isFinite(patchedHeight) && patchedHeight !== object.height) {
-				update.height = patchedHeight;
-				const prevHeight = Number(object.height);
-				if (prevHeight > 0) {
-					const factor = patchedHeight / prevHeight;
-					update.footprint = {
-						width: Number(object.footprint?.width) * factor,
-						depth: Number(object.footprint?.depth) * factor,
-					};
+			if (patch.height !== undefined) {
+				const height = Math.max(MESH_HEIGHT_MIN, Number(patch.height));
+				if (Number.isFinite(height) && height !== object.height) {
+					update.height = height;
+					// A height edit scales the stored box uniformly.
+					if (object.height > 0) {
+						const factor = height / object.height;
+						update.footprint = { width: object.footprint.width * factor, depth: object.footprint.depth * factor };
+					}
 				}
 			}
 		}
@@ -986,9 +974,8 @@ export function normalizeSceneObject(record) {
 	const entry = objectLibraryEntry(record.renderer);
 	if (!entry) return null;
 	if (typeof record.id !== "string" || !record.id) return null;
-	// A cutout addresses its picture by id. A record without one has nothing to
-	// draw, so it is dropped rather than restored as a blank card — the same
-	// rule an unknown renderer already gets.
+	// A cutout addresses its picture by id (and a mesh its model): a record
+	// without one has nothing to draw, so it is dropped like an unknown renderer.
 	const isCutout = entry.kind === CUTOUT_KIND;
 	const isMesh = entry.kind === MESH_KIND;
 	const sculpt = entry.kind === SCULPT_KIND ? normalizeSculptRecipe(record.recipe) : null;
@@ -1007,12 +994,11 @@ export function normalizeSceneObject(record) {
 		const n = value === undefined ? fallback : Number(value);
 		return Number.isFinite(n) ? n : fallback;
 	};
-	const meshWidth = Number(record.footprint?.width);
-	const meshDepth = Number(record.footprint?.depth);
-	const meshFootprint =
-		Number.isFinite(meshWidth) && meshWidth > 0 && Number.isFinite(meshDepth) && meshDepth > 0
-			? { width: meshWidth, depth: meshDepth }
-			: { ...entry.footprint };
+	const storedWidth = Number(record.footprint?.width);
+	const storedDepth = Number(record.footprint?.depth);
+	const meshFootprint = Number.isFinite(storedWidth) && storedWidth > 0 && Number.isFinite(storedDepth) && storedDepth > 0
+		? { width: storedWidth, depth: storedDepth }
+		: { ...entry.footprint };
 	return {
 		id: record.id,
 		name: typeof record.name === "string" && record.name ? record.name : entry.label,
@@ -1043,17 +1029,15 @@ export function normalizeSceneObject(record) {
 		hidden: record.hidden === true,
 		// Absent means solid, so documents written before see-through objects are unchanged.
 		...(objectOpacity(record.opacity) < 1 ? { opacity: objectOpacity(record.opacity) } : {}),
-		// Library kinds take their size from the library — a stored footprint is
-		// stale data, not a fact. Cutouts and meshes are the exceptions: their
-		// size IS per-instance. A cutout rebuilds the footprint from height and
-		// aspect; a mesh keeps the stored box (the import heuristic is not
-		// re-run, or a deliberately 12 m truck would shrink on reload).
+		// Library kinds take their size from the library: a stored footprint is
+		// stale. Cutouts and meshes are sized per instance: a cutout rebuilds its
+		// footprint from height and aspect, and a mesh keeps its stored box (the
+		// import fit is not re-run, so a deliberate 12 m truck does not shrink on
+		// reload).
 		...(isCutout
 			? {
 					assetId: record.assetId,
-					// An older record (or a hand-authored one) has no source: the
-					// picture it points at IS the original, because nothing has
-					// been cut from it yet.
+					// An older record has no lineage and is its own original.
 					sourceAssetId: typeof record.sourceAssetId === "string" && record.sourceAssetId ? record.sourceAssetId : record.assetId,
 					matteAssetId: typeof record.matteAssetId === "string" ? record.matteAssetId : "",
 					matteScale: clamp(pick(record.matteScale, 1), 0.01, 1),
@@ -1070,16 +1054,10 @@ export function normalizeSceneObject(record) {
 				}
 			: sculpt
 				? { recipe: sculpt.recipe, ...sculptStandingBox(sculpt.recipe) }
-			: isMesh
-				? {
-						assetId: record.assetId,
-						clay: record.clay === true,
-						// Stored box is the truth: the 0.05–10 m import heuristic is
-						// NOT re-run here, or a deliberately 12 m truck would shrink
-						// back to 1 m on reload.
-						footprint: meshFootprint,
-						height: Math.max(MESH_HEIGHT_MIN, pick(record.height, entry.height)),
-					}
+				: isMesh
+					// The stored box is the truth: the 0.05 to 10 m import fit is not
+					// re-run, so a 12 m truck stays 12 m.
+					? { assetId: record.assetId, clay: record.clay === true, footprint: meshFootprint, height: Math.max(MESH_HEIGHT_MIN, pick(record.height, entry.height)) }
 				: { footprint: { ...entry.footprint }, height: entry.height, supportY: Number.isFinite(entry.supportY) ? entry.supportY : entry.height }),
 		// A light's light, and a glow on any record (object-look.js); grasp sockets (object-grasp.js).
 		...objectLookFields(record, entry), ...objectGraspFields(record),

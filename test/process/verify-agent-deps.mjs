@@ -23,7 +23,7 @@ assert.equal(manifest.engines?.node, ">=22.19.0", "engines.node must require Nod
 await import("@earendil-works/pi-ai/providers/faux");
 await import("@earendil-works/pi-agent-core");
 
-// Node refuses to spawn a .cmd without a shell on Windows (EINVAL); the arguments are constants.
+// Node will not start a .cmd file without a shell (EINVAL); the arguments are constants.
 const packed = spawnSync(npm, ["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd: fileURLToPath(REPO), encoding: "utf8", shell: process.platform === "win32" });
 assert.equal(packed.error, undefined, `npm pack could not start: ${packed.error?.message}`);
 assert.equal(packed.status, 0, packed.stderr);

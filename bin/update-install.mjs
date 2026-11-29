@@ -11,7 +11,10 @@ import { constants, accessSync, existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 const VERSION = /^\d+\.\d+\.\d+$/;
-const ROOT_TIMEOUT_MS = 2000;
+// A cold npm (version managers' shims, a virus scan, a cold disk) can take
+// several seconds to answer `npm root -g`; 2 s turned one-click off for the
+// whole session on such machines (#1413).
+const ROOT_TIMEOUT_MS = 15_000;
 const INSTALL_TIMEOUT_MS = 5 * 60 * 1000;
 const STDERR_CAP = 64 * 1024;
 
@@ -41,18 +44,25 @@ const selfUpdateCache = new Map();
  * True only when all three hold: not Windows (U1 scope), this package's real
  * path is `<npm root -g>/cozyclay`, and that folder and its parent are
  * writable. Any doubt answers false, which falls back to a copied command.
- * Computed once per (pkgRoot, platform, npm) and kept in memory.
+ * Computed once per (pkgRoot, platform, npm) and kept in memory, except when
+ * npm did not answer: that false is not kept, so the next poll asks again.
  */
 export function canSelfUpdate({ pkgRoot, platform = process.platform, npmBin = npmBinary(platform) }) {
 	const key = JSON.stringify([pkgRoot, platform, npmBin]);
-	if (!selfUpdateCache.has(key)) selfUpdateCache.set(key, computeSelfUpdate(pkgRoot, platform, npmBin));
+	if (!selfUpdateCache.has(key)) {
+		selfUpdateCache.set(key, computeSelfUpdate(pkgRoot, platform, npmBin).then((answer) => {
+			if (answer === null) selfUpdateCache.delete(key);
+			return answer === true;
+		}));
+	}
 	return selfUpdateCache.get(key);
 }
 
+// true, false, or null when `npm root -g` gave no answer.
 async function computeSelfUpdate(pkgRoot, platform, npmBin) {
 	if (platform === "win32") return false;
 	const root = await npmRootGlobal(npmBin, platform);
-	if (!root) return false;
+	if (!root) return null;
 	try {
 		const installed = realpathSync(join(root, "cozyclay"));
 		if (realpathSync(pkgRoot) !== installed) return false;
@@ -60,6 +70,17 @@ async function computeSelfUpdate(pkgRoot, platform, npmBin) {
 		accessSync(installed, constants.W_OK);
 		accessSync(realpathSync(root), constants.W_OK);
 		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** True when pkgRoot is `<npm root -g>/cozyclay`, false when it is not, null when npm gave no answer. */
+export async function isGlobalPackage(pkgRoot, platform = process.platform) {
+	const root = await npmRootGlobal(npmBinary(platform), platform);
+	if (!root) return null;
+	try {
+		return realpathSync(join(root, "cozyclay")) === realpathSync(pkgRoot);
 	} catch {
 		return false;
 	}

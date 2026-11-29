@@ -237,7 +237,8 @@ function packages() {
 
 // NTFS has no executable bit, so on Windows read the mode git will publish from the index.
 function indexMode(path) {
-	return Number.parseInt(execFileSync("git", ["ls-files", "--stage", "--", path], { cwd: ROOT, encoding: "utf8" }).split(" ")[0], 8);
+	const line = execFileSync("git", ["ls-files", "--stage", "--", path], { cwd: ROOT, encoding: "utf8" });
+	return Number.parseInt(line.trim().split(/\s+/)[0], 8);
 }
 
 function entrypointModes() {

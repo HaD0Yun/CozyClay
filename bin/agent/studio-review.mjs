@@ -1,7 +1,9 @@
 // The verify -> repair loop of a Studio turn (#1030). verify_result ran only when the model chose to, and images came only when it
 // asked, so a model could stop on a scene it never looked at. Now when a run edits the scene and the model stops, the editor measures
 // what changed; failed checks go to the model as its next message (a stage change also gets the shot frame): it repairs, or says why not.
-// Repeats after a repair, at most MAX_REVIEWS times a turn. BlenderGym (CVPR 2025): compute spent on verification is what moves 3D editing.
+// Repeats after a repair, at most MAX_REVIEWS times a turn. When the model's plan has every step done and a step of the run edits nothing
+// after its edits, the review runs there, before the model writes its reply, so the turn's one reply is written knowing it (reviewedStart
+// beforeReply). BlenderGym (CVPR 2025): compute spent on verification is what moves 3D editing.
 import { layerOf } from "../../src/bus-task-scopes.js";
 import { findingItems, findingLines, itemKey } from "./review-findings.mjs";
 
@@ -37,9 +39,11 @@ export function reviewFindings(measured = {}) { return findingLines(findingItems
 
 /** The verify_result answers the model got in this run, from its frames: what it was already told, by scene revision. A
  * receipt's evidence returned after later edits (stale, an older evidenceRevision) measured another revision and is left out. */
+// A frame_shot's answer carries one as its look (action-look.mjs).
 function ownChecks(frames) {
 	const verify = new Set(frames.filter(f => f?.type === "tool.start" && f.name === "verify_result" && !f.review).map(f => f.callId));
-	return frames.filter(f => f?.type === "tool.done" && f.ok === true && verify.has(f.callId) && Number.isSafeInteger(f.result?.revision) && f.result.stale !== true).map(f => f.result);
+	const shot = new Set(frames.filter(f => f?.type === "tool.start" && f.name === "frame_shot").map(f => f.callId));
+	return frames.filter(f => f?.type === "tool.done" && f.ok === true && (verify.has(f.callId) || shot.has(f.callId))).map(f => (shot.has(f.callId) ? f.result?.look : f.result)).filter(r => Number.isSafeInteger(r?.revision) && r.stale !== true);
 }
 const measuredAt = r => (r.stale === true ? null : r.evidenceRevision ?? r.revision);
 
@@ -48,10 +52,11 @@ const imagePart = captured => { const m = /^data:([^;]+);base64,(.*)$/.exec(capt
 /** The next user message of the turn. Its label is OBSERVATION_LABEL's (session-store.mjs): a transcript does not show it as the user's words. */
 // request (#1058): the user's message this turn answers. Without it a passed check sent the model back to an earlier,
 // unfinished request (an undo of the lighting re-added a character and reframed the shot: 7 more minutes of a locked panel).
-export function reviewContent({ findings, relations = [], images = [], revision = null, request = "" }) {
+// replied: false when it comes before the model's reply (reviewedStart beforeReply): there is no answer yet to not repeat.
+export function reviewContent({ findings, relations = [], images = [], revision = null, request = "", replied = true }) {
 	const asks = findings.length
 		? `Measured on the scene after your edits:\n${findings.map(line => `- ${line}`).join("\n")}\nRepair what belongs to this request and stop when these are gone. If one is what the request means or you cannot fix it, say why in one line.`
-		: `The checks that ran passed. Look at the picture: if the light and look do not show what ${request ? "this request" : "was"} asked, fix it${request ? "; an earlier request is not this turn's to finish" : ""}. If they do, do not repeat your answer; finish in one short line.`;
+		: `The checks that ran passed. Look at the picture: if the light and look do not show what ${request ? "this request" : "was"} asked, fix it${request ? "; an earlier request is not this turn's to finish" : ""}.${replied ? " If they do, do not repeat your answer; finish in one short line." : ""}`;
 	const asked = request ? `\nThis turn's request: ${JSON.stringify(request.length > 300 ? `${request.slice(0, 299)}…` : request)}` : "";
 	return [{ type: "text", text: `Studio frame observation after your edits, scene revision ${JSON.stringify(revision)}${images.length ? ": the shot camera" : ""}.${asked}\n${asks}${relations.length ? `\nRelations:\n${relations.join("\n")}` : ""}` }, ...images];
 }
@@ -64,7 +69,7 @@ export function reviewContent({ findings, relations = [], images = [], revision 
 export function createTurnReview({ invoke, hub, workspaceHandle, resolveImage, scope = null }) {
 	const quiet = async work => { try { return await work(); } catch (error) { console.warn(`[agent] review check skipped: ${error.message}`); return null; } };
 	// told: keys (review-findings.mjs itemKey: the finding with its numbers) an earlier review of this turn sent; own: the model's own verify_result answers.
-	return async (edits, request = "", { told = new Set(), own = [] } = {}) => {
+	return async (edits, request = "", { told = new Set(), own = [], replied = true } = {}) => {
 		const seen = await quiet(() => hub.command("inspect_studio", { scope: "relations" }, workspaceHandle));
 		const owned = scope ? new Set([...scope.map(key => layerOf(key)?.id ?? (key.startsWith("object:") ? key.slice(7) : null)).filter(Boolean), ...edits.ids, ...edits.motionIds]) : null;
 		const characters = (seen?.characters ?? []).map(c => c.id).filter(id => !owned || owned.has(id)), verify = args => quiet(() => invoke("verify_result", args));
@@ -97,7 +102,7 @@ export function createTurnReview({ invoke, hub, workspaceHandle, resolveImage, s
 		}
 		if (!seen && !images.length) return null; // the editor went away: nothing to show the model
 		// a task's request is its scope and brief (taskHeader); the main turn's is the user's message
-		return { findings, keys, left, content: reviewContent({ findings, relations: seen?.relations, images, revision, request: scope ? "" : String(request ?? "") }), images: images.length };
+		return { findings, keys, left, content: reviewContent({ findings, relations: seen?.relations, images, revision, request: scope ? "" : String(request ?? ""), replied }), images: images.length };
 	};
 }
 
@@ -125,7 +130,9 @@ const settledNote = findings => `\n<scene-review>The tasks of this request are a
 
 /**
  * start, wrapped: the model's runs and the reviews between them read as one run with one done frame. A failed or stopped run is not reviewed.
- * A plain turn: the review runs when the model stops after editing, and again after each repair, at most MAX_REVIEWS times; a review that
+ * A plain turn: the review runs when the model has said its work is done (every step of its plan done, no motion left to collect) at the
+ * first step that edits nothing after edits, or, failing that, when the model stops after editing, and again after each repair, at most
+ * MAX_REVIEWS messages a turn; a review that
  * finds only what an earlier round sent, with the same numbers (the repair made no progress, or the model chose to keep them), ends the
  * loop and tells the user what is left (rule 7); one with anything new or changed sends every open failure again. A failure the model's
  * own verify_result gave it, with the same numbers for the same scene revision, is not sent; when that leaves nothing, the user hears it.
@@ -136,8 +143,48 @@ const settledNote = findings => `\n<scene-review>The tasks of this request are a
 const stillFailing = (lines, repaired) => ({ type: "text.delta", text: `\n\nStill failing${repaired ? " after a repair" : ""}, left as it is:\n${lines.map(line => `- ${line}`).join("\n")}` });
 export function reviewedStart({ start, review, signal, now = Date.now, settled = null }) {
 	return async function* (input) {
-		let next = input, done = null, last = null;
+		let next = input, done = null, last = null, sent = 0, count = 0, held = null;
+		let quiet = []; // the frames a review before the reply measured and sent nothing about: an edit after it brings them into the next review
 		const said = new Set(), own = []; // the findings the reviews sent, the model's own verify_result answers
+		const reviewed = new Set(); // the call ids whose edits a review has measured
+		const unreviewed = frames => frames.filter(f => !reviewed.has(f.callId));
+		// review: true: not the model's own call, so what it wrote before stays its reply (a task's summary, the main agent's claim check)
+		const opened = n => ({ type: "tool.start", callId: `review-${n}`, name: "verify_result", label: "Check the result", args: { review: n }, review: true });
+		const measure = async (edits, n, replied) => {
+			const started = now();
+			let result = null;
+			// a stop (the main turn's no-progress guard among them) ends a review that waits on an editor that never answers
+			try { result = await Promise.race([review(edits, input.text, { told: said, own, replied }), new Promise(resolve => signal?.addEventListener("abort", () => resolve(null), { once: true }))]); } catch (error) { console.warn(`[agent] review skipped: ${error.message}`); }
+			// the panel card shows what still fails even when nothing of it goes to the model
+			return { result, closed: { type: "tool.done", callId: `review-${n}`, ok: Boolean(result), elapsedMs: Math.round(now() - started), ...(result ? { result: { findings: result.findings.length ? result.findings : result.left ?? [], images: result.images } } : { error: "The review could not run." }) } };
+		};
+		// Before the reply: the model has said its work is done (input.planDone: its plan has steps and every one is done; no
+		// motion still to collect) and a step's calls edited nothing after edits no review has measured. The review runs then
+		// and what it sends is the model's next message, so the reply is written once, after it. Without a plan, or with a step
+		// of it open, a step that edits nothing may be in the middle of the work (a half-built scene is not judged): the review
+		// then waits for the model's stop, as before. An edit after it is reviewed at the next such step or when the model stops.
+		let stepFrom = 0; // where the run's last step starts in its frames
+		// emit: the review's row goes to the panel when the review starts and when it ends, as the one after the reply does
+		const beforeReply = settled ? undefined : async (runFrames, emit = () => {}) => {
+			const step = runFrames.slice(stepFrom), fresh = unreviewed(runFrames);
+			stepFrom = runFrames.length;
+			if (sent >= MAX_REVIEWS || signal?.aborted || !input.planDone?.() || input.motionPending?.() || turnEdits(step).edited || !turnEdits(fresh).edited) return null;
+			const measured = [...quiet, ...fresh], edits = turnEdits(measured);
+			for (const f of fresh) reviewed.add(f.callId);
+			own.push(...ownChecks(fresh));
+			const n = ++count;
+			emit(opened(n));
+			const { result, closed } = await measure(edits, n, false), key = JSON.stringify(result?.findings ?? []);
+			emit(closed);
+			// what stays, told at the end unless a later review measures again; the same lines as the round before go no further
+			const again = Boolean(result?.content) && result.findings.length > 0 && key === last;
+			held = again ? { left: result.findings, back: true } : result?.content ? null : result?.left?.length ? result : null;
+			if (!result?.content || again) { quiet = measured; return null; }
+			quiet = []; sent += 1; last = key;
+			for (const told of result.keys ?? []) said.add(told);
+			return result.content;
+		};
+		if (beforeReply) next = { ...input, beforeReply };
 		const finished = settled?.take();
 		if (finished) {
 			const started = now();
@@ -147,36 +194,42 @@ export function reviewedStart({ start, review, signal, now = Date.now, settled =
 			yield { type: "tool.done", callId: "review-0", ok: Boolean(result), elapsedMs: Math.round(now() - started), ...(result ? { result: { findings: result.findings, images: 0 } } : { error: "The review could not run." }) };
 			if (result?.findings?.length) next = { ...input, contextText: `${input.contextText ?? ""}${settledNote(result.findings)}` };
 		}
-		for (let round = 0; ; round++) {
+		for (;;) {
 			const frames = [];
 			let failed = false;
+			stepFrom = 0;
 			for await (const frame of start(next)) {
 				if (frame.type === "done") { done = addDone(done, frame); continue; }
 				if (frame.type === "error") failed = true;
 				if (frame.type === "tool.start" || frame.type === "tool.done") frames.push(frame);
 				yield frame;
 			}
-			let edits = turnEdits(frames);
-			own.push(...ownChecks(frames));
-			if (failed || signal?.aborted || !edits.edited || round >= MAX_REVIEWS) break;
+			const fresh = unreviewed(frames);
+			let edits = turnEdits(fresh);
+			own.push(...ownChecks(fresh));
+			if (failed || signal?.aborted || !edits.edited || sent >= MAX_REVIEWS) {
+				// the review before the reply left failures the model already had: the user hears what stays (rule 7)
+				if (held && !failed && !signal?.aborted && !edits.edited) yield stillFailing(held.left, held.back);
+				break;
+			}
 			if (settled) { settled.note(edits.ids); edits = settled.take(); if (!edits) break; }
-			const callId = `review-${round + 1}`, started = now();
-			// review: true: not the model's own call, so what it wrote before stays its reply (a task's summary, the main agent's claim check)
-			yield { type: "tool.start", callId, name: "verify_result", label: "Check the result", args: { review: round + 1 }, review: true };
-			let result = null;
-			// a stop (the main turn's no-progress guard among them) ends a review that waits on an editor that never answers
-			try { result = await Promise.race([review(edits, input.text, { told: said, own }), new Promise(resolve => signal?.addEventListener("abort", () => resolve(null), { once: true }))]); } catch (error) { console.warn(`[agent] review skipped: ${error.message}`); }
-			// the panel card shows what still fails even when nothing of it goes to the model
-			yield { type: "tool.done", callId, ok: Boolean(result), elapsedMs: Math.round(now() - started), ...(result ? { result: { findings: result.findings.length ? result.findings : result.left ?? [], images: result.images } } : { error: "The review could not run." }) };
+			// a review before the reply that sent nothing measured a scene the model then edited: those edits are measured again with the new ones
+			if (quiet.length) edits = turnEdits([...quiet, ...fresh]);
+			for (const f of fresh) reviewed.add(f.callId);
+			held = null; quiet = [];
+			const n = ++count;
+			yield opened(n);
+			const { result, closed } = await measure(edits, n, true);
+			yield closed;
 			if (signal?.aborted) break;
 			// no review turn: the same failures came back after a repair, or the model's own check already gave it every one; the user hears what stays (rule 7)
 			if (!result?.content) { if (result?.left?.length) yield stillFailing(result.left, result.back); break; }
 			// the same lines as the round before: kept for a review that does not track what it sent (createTurnReview does, by keys)
 			const key = JSON.stringify(result.findings);
 			if (result.findings.length && key === last) { yield stillFailing(result.findings, true); break; }
-			last = key;
+			sent += 1; last = key;
 			for (const told of result.keys ?? []) said.add(told);
-			next = { ...input, text: "", attachments: [], frameObservation: undefined, review: result.content };
+			next = { ...input, text: "", attachments: [], frameObservation: undefined, review: result.content, ...(beforeReply ? { beforeReply } : {}) };
 		}
 		if (done) yield done;
 	};

@@ -357,7 +357,7 @@ export function useCast(appContext) {
 			appContext.shared.setTlFrame(target);
 			setWaypointMode(true);
 			selectActiveCharacterInHierarchy();
-			appContext.notify(ko(`Root waypoint at frame ${target} selected — drag the pin in the Top-View to reposition.`, `프레임 ${target}의 루트 웨이포인트를 선택했어요. 탑뷰에서 점을 드래그해 위치를 조정하세요.`, `已选中第 ${target} 帧的根路径点 — 在顶视图中拖动该点调整位置。`));
+			appContext.notify(ko(`Root waypoint at frame ${target} selected — drag its pin in the Top-View to move it`, `${target}프레임의 루트 웨이포인트를 선택했어요 — 탑 뷰에서 핀을 끌어 옮기세요`, `已选中第 ${target} 帧的根路径点 — 在顶视图中拖动其图钉即可移动`));
 			return;
 		}
 		setPendingWaypointFrame(target);
@@ -365,7 +365,7 @@ export function useCast(appContext) {
 		appContext.shared.setTlFrame(target);
 		setWaypointMode(true);
 		selectActiveCharacterInHierarchy();
-		appContext.notify(ko(`Frame ${target} is reserved — click the Shot-view floor to drop the root waypoint there.`, `프레임 ${target}이 예약됐어요. 샷 뷰 바닥을 클릭하면 그 위치에 루트 웨이포인트가 생성됩니다.`, `第 ${target} 帧已预留 — 点击镜头视图地面即可在该位置放置根路径点。`));
+		appContext.notify(ko(`Frame ${target} reserved — click the Shot-view floor to drop the root waypoint there`, `${target}프레임을 예약했어요 — 샷 뷰 바닥을 클릭하면 그 자리에 루트 웨이포인트를 놓아요`, `已预留第 ${target} 帧 — 点击镜头视图的地面即可在此放置根路径点`));
 	}
 
 	/* One root-path core for every cast member, shared by the Shot-view floor
@@ -405,7 +405,7 @@ export function useCast(appContext) {
 		const ordered = [...readCharacterWaypoints(characterId)].sort((a, b) => a.frame - b.frame);
 		if (ordered.length + 1 > MAX_WAYPOINTS) {
 			throw studioActionRefusal("TARGET_NOT_READY", `The root path is capped at ${MAX_WAYPOINTS} waypoints; remove one first.`,
-				ko(`The root path is capped at ${MAX_WAYPOINTS} waypoints`, `루트 경로는 웨이포인트 ${MAX_WAYPOINTS}개까지 사용할 수 있어요`, `根路径最多 ${MAX_WAYPOINTS} 个路径点`));
+				ko(`The root path is capped at ${MAX_WAYPOINTS} waypoints`, `루트 경로는 웨이포인트 ${MAX_WAYPOINTS}개까지 사용할 수 있어요`, `根路径最多只能有 ${MAX_WAYPOINTS} 个路径点`));
 		}
 		const x = clampRootPosition(point.x);
 		const z = clampRootPosition(point.z);
@@ -420,7 +420,7 @@ export function useCast(appContext) {
 		}
 		if (ordered.some((waypoint) => waypoint.frame === at)) {
 			throw studioActionRefusal("INVALID_ARGUMENT", `Frame ${at} already has a root waypoint — pick an empty frame or move that one.`,
-				ko(`Frame ${at} already has a root waypoint — pick an empty frame on the timeline.`, `프레임 ${at}에는 이미 루트 웨이포인트가 있어요. 타임라인에서 빈 프레임을 선택하세요.`, `第 ${at} 帧已有根路径点 — 请在时间线上选择空白帧。`));
+				ko(`Frame ${at} already has a root waypoint — pick an empty frame on the timeline`, `${at}프레임에 이미 루트 웨이포인트가 있어요 — 타임라인에서 빈 프레임을 고르세요`, `第 ${at} 帧已有根路径点 — 请在时间轴上选择空白帧`));
 		}
 		// The generator cannot refuse an impossible pin, so placement is the
 		// last moment to: block out-of-band legs with the fix named.
@@ -429,7 +429,7 @@ export function useCast(appContext) {
 		const waypoint = { id: createStableItemId("waypoint"), frame: at, x, z, heading: null };
 		const next = [...ordered.slice(0, index), waypoint, ...ordered.slice(index)];
 		const verdict = validateWaypointAt(next, index, waypoint, start);
-		if (!verdict.ok) throw studioActionRefusal("INVALID_ARGUMENT", `Not placed — ${verdict.error}`, ko(`Not placed — ${verdict.error}`, `배치하지 못했어요 — ${verdict.error}`, `未能放置 — ${verdict.error}`));
+		if (!verdict.ok) throw studioActionRefusal("INVALID_ARGUMENT", `Not placed — ${verdict.error}`, ko(`Not placed — ${verdict.error}`, `놓지 않았어요 — ${verdict.error}`, `未放置 — ${verdict.error}`));
 		writeCharacterWaypoints(characterId, next);
 		return { waypoint, index, warnings: verdict.warnings };
 	}
@@ -445,7 +445,7 @@ export function useCast(appContext) {
 		const verdict = validateWaypointAt(next, index, moved, { frame: 0, x: character.x, z: character.z });
 		if (!verdict.ok) {
 			throw studioActionRefusal("INVALID_ARGUMENT", `This position doesn't fit the root path: ${verdict.error}`,
-				ko(`This position doesn't fit the root path: ${verdict.error}`, `이 위치는 루트 경로에 맞지 않아요: ${verdict.error}`, `此位置不符合根路径：${verdict.error}`));
+				ko(`This position doesn't fit the root path: ${verdict.error}`, `이 위치는 루트 경로에 맞지 않아요: ${verdict.error}`, `此位置不适合根路径：${verdict.error}`));
 		}
 		writeCharacterWaypoints(characterId, next);
 		return { waypoint: moved, index, warnings: verdict.warnings };
@@ -470,7 +470,7 @@ export function useCast(appContext) {
 
 	/** Click-to-place authoring: each empty-floor press in the Shot view drops
 	    the next waypoint where it was clicked; the frame gap comes from walking
-	    distance. The bird's-eye board selects and drags existing waypoints. */
+	    distance; the bird's-eye plan board only selects and drags existing waypoints. */
 	function addFloorWaypoint(point) {
 		const ordered = [...waypoints].sort((a, b) => a.frame - b.frame);
 		const last = ordered[ordered.length - 1] ?? rootStart();
@@ -494,9 +494,9 @@ export function useCast(appContext) {
 		setActiveWaypointId(waypoint.id);
 		setPendingWaypointFrame(null);
 		const { warnings } = validateWaypointAt(path, index, waypoint);
-		const placed = ko(`Waypoint ${index + 1} — frame ${waypoint.frame} ${pendingFrame != null ? "(at the reserved frame)" : pinned ? "(at the playhead)" : `(~${(waypoint.frame / appContext.shared.tlFps).toFixed(1)}s at a walk)`}`,
-			`루트 웨이포인트 ${index + 1} 추가: 프레임 ${waypoint.frame}${pendingFrame != null ? " (타임라인 예약 프레임)" : pinned ? " (재생 헤드 위치)" : ` (~${(waypoint.frame / appContext.shared.tlFps).toFixed(1)}초 걷기 기준)`}`,
-			`已添加第 ${index + 1} 个路径点 — 第 ${waypoint.frame} 帧${pendingFrame != null ? "（预留帧）" : pinned ? "（播放头位置）" : `（按步行约 ${(waypoint.frame / appContext.shared.tlFps).toFixed(1)} 秒）`}`);
+		const seconds = (waypoint.frame / appContext.shared.tlFps).toFixed(1);
+		const placed = pendingFrame != null ? ko(`Waypoint ${index + 1} at frame ${waypoint.frame} (reserved frame)`, `웨이포인트 ${index + 1} · ${waypoint.frame}프레임 (예약한 프레임)`, `路径点 ${index + 1} · 第 ${waypoint.frame} 帧（预留帧）`)
+			: pinned ? ko(`Waypoint ${index + 1} at frame ${waypoint.frame} (playhead)`, `웨이포인트 ${index + 1} · ${waypoint.frame}프레임 (재생 헤드)`, `路径点 ${index + 1} · 第 ${waypoint.frame} 帧（播放头）`) : ko(`Waypoint ${index + 1} at frame ${waypoint.frame} (~${seconds}s at a walk)`, `웨이포인트 ${index + 1} · ${waypoint.frame}프레임 (걸어서 약 ${seconds}초)`, `路径点 ${index + 1} · 第 ${waypoint.frame} 帧（步行约 ${seconds} 秒）`);
 		appContext.notify(warnings.length ? `${placed} · ⚠ ${warnings[0]}` : placed);
 	}
 
@@ -509,7 +509,7 @@ export function useCast(appContext) {
 		const path = readCharacterWaypoints(activeChar.id);
 		const index = path.findIndex((entry) => entry.id === id);
 		const { warnings } = index === -1 ? { warnings: [] } : validateWaypointAt(path, index, path[index]);
-		if (warnings.length) appContext.notify(ko(`Root waypoint moved: ${warnings[0]}`, `루트 웨이포인트 이동됨: ${warnings[0]}`, `根路径点已移动：${warnings[0]}`));
+		if (warnings.length) appContext.notify(ko(`Root waypoint moved · ⚠ ${warnings[0]}`, `루트 웨이포인트를 옮겼어요 · ⚠ ${warnings[0]}`, `根路径点已移动 · ⚠ ${warnings[0]}`));
 	}
 
 	function removeWaypoint(id) {

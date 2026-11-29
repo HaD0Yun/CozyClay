@@ -89,11 +89,11 @@ assert.equal(createSceneStage().floor, true);
 assert.equal(createSceneStage({ floor: "false" }).floor, true);
 assert.equal(createSceneStage({ floor: false }).floor, false);
 assert.equal(createSceneStage({ shotAspect: "invalid" }).shotAspect, "16:9", "invalid shot aspects repair to the default");
-assert.equal(createSceneStage({ shotAspect: "2.39:1" }).shotAspect, "2.39:1", "scope aspect survives stage normalization");
+assert.equal(createSceneStage({ shotAspect: "2.39:1" }).shotAspect, "2.39:1", "the scope aspect survives stage normalization");
 assert.equal(createSceneStage({ shotAspect: "fal 480P" }).shotAspect, "fal 480P", "the Fal H3 480P canvas ratio survives stage normalization");
 assert.equal(createSceneStage({}).sensorId, "fullFrame", "fullFrame is the default filmback");
-assert.equal(createSceneStage({ sensorId: "super16" }).sensorId, "super16", "a named filmback survives stage normalization");
-assert.equal(createSceneStage({ sensorId: "unknown" }).sensorId, "fullFrame", "an unknown filmback repairs to fullFrame");
+assert.equal(createSceneStage({ sensorId: "super16" }).sensorId, "super16", "a named filmback survives");
+assert.equal(createSceneStage({ sensorId: "unknown" }).sensorId, "fullFrame", "an unknown filmback repairs to the default");
 
 // A new scene starts on an empty stage; the seed helper still yields the old
 // one-character cast, freshly owned per call.
@@ -349,10 +349,10 @@ const appSource = readStudioSource();
 assert.match(
 	appSource,
 	/actorStageRef\.current = \{[\s\S]{0,280}shotAspect: shotAspectKey,[\s\S]{0,80}sensorId,/,
-	"the outgoing scene snapshots actor state, shot aspect and filmback"
+	"the outgoing scene snapshots actor state, shot aspect and filmback",
 );
 assert.match(appSource, /loadStoreDomains\(\{[^\n]*cast: stage\.characters \}\)/, "opening a scene restores its cast through the owned load boundary");
-const openSceneBody = /function openScene\(scene, nextScenes\) \{([\s\S]*?)\n\t\}/.exec(appSource)?.[1] ?? "";
+const openSceneBody = /function openScene\(scene, nextScenes[^)]*\) \{([\s\S]*?)\n\t\}/.exec(appSource)?.[1] ?? "";
 assert.doesNotMatch(
 	openSceneBody,
 	/setRigs\(\{\}\)/,

@@ -93,7 +93,7 @@ function fixture() {
 		ikStatesRef: { current: new Map() }, snapshotIkKeys: (state) => new Map(state.keys),
 		captureCurrentFraming: () => ({ pos: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, yaw: 0.2, pitch: 0.1, fovDeg: camera.fov }),
 		shotCamRef: { current: camera }, rigs: { cast: rig },
-		look: { current: { yaw: 0.2, pitch: 0.1, roll: 0 } }, propFrameRef: { current: 42 }, propSyncRef: { current() {} }, syncCarriers() {}, syncPhysicsOverlays() {},
+		look: { current: { yaw: 0.2, pitch: 0.1, roll: 0 } }, propFrameRef: { current: 42 }, propSyncRef: { current: () => {} }, syncCarriers() {}, syncPhysicsOverlays() {},
 		captureRef: { current: { createExportCapture(output) {
 			const target = { output: { ...output }, disposed: false, scene: {}, render() {
 				const state = { camera: camera.position.toArray(), fov: camera.fov, scale: rig.scale.toArray(), placement: parent.position.toArray(), bone: bone.position.toArray() };
@@ -120,9 +120,10 @@ function fixture() {
 		// #466: the optional use-case question after a finished export.
 		playgroundMode: false, shouldAskUseCase: () => false, setUseCaseAskOpen() {},
 		moveSequence: { slate: "original-shot" },
-		// The workspace helper owns the browser handoff now. This seam records the
-		// same names the old anchor did, and throws where an injected handoff fails.
-		saveExport: async (_source, name) => {
+		// The workspace helper (saveExport, src/export-workspace.js) owns the browser
+		// handoff now; this seam records the same file names the old download anchor
+		// did, and throws where an injected handoff fails.
+		async saveExport(_source, name) {
 			if (deps.downloadFailure?.(name)) throw new Error("injected handoff failure");
 			downloads.push(name);
 			return { method: "download", name };
@@ -264,17 +265,18 @@ assert.equal(staticShot.deps.shotWrites, 1, "static-shot preflight is not repeat
 assert.equal(staticShot.deps.undoCount, 1);
 assertPaired(staticShot, 2);
 
-// A named output size renders and encodes at that size; odd sides round down to even for H.264.
+// A named output size renders and encodes at that size; odd sides round down
+// to even (H.264 needs even sides).
 const sized = fixture();
 await sized.api.exportShotVideo({ output: { width: 737, height: 416 } });
 assert.equal(sized.status.phase, "completed");
-assert.deepEqual([sized.encodes[0].width, sized.encodes[0].height], [736, 416]);
-assert.deepEqual(sized.targets.map((target) => target.output), [{ width: 736, height: 416 }]);
+assert.deepEqual([sized.encodes[0].width, sized.encodes[0].height], [736, 416], "the encoder takes the requested size, rounded to even");
+assert.deepEqual(sized.targets.map((target) => target.output), [{ width: 736, height: 416 }], "one capture target, made at the even size");
 await sized.api.retryExport();
-assert.deepEqual([sized.encodes[1].width, sized.encodes[1].height], [736, 416], "Retry keeps the requested size");
+assert.deepEqual([sized.encodes[1].width, sized.encodes[1].height], [736, 416], "retry keeps the requested size");
 const preset = fixture();
 await preset.api.exportShotVideo();
-assert.deepEqual([preset.encodes[0].width, preset.encodes[0].height], [2, 2], "without a size the shot aspect's preset still decides");
+assert.deepEqual([preset.encodes[0].width, preset.encodes[0].height], [2, 2], "without a size the shot aspect's preset decides");
 console.log("PASS a video export renders at a requested output size, else at the shot preset");
 
 const depth = fixture();

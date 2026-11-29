@@ -74,7 +74,7 @@ export function characterCapabilities(character) {
 
 // The noun each refusal names. A feature id not listed here is used verbatim.
 const FEATURE_LABELS = {
-	rig: ["the rig", "리그", "骨骼"],
+	rig: ["the rig", "리그", "骨骼绑定"],
 	ik: ["IK", "IK", "IK"],
 	pose: ["Pose mode", "포즈 모드", "姿势模式"],
 	motion: ["Compiled motion", "모션 컴파일", "编译动作"],
@@ -85,13 +85,13 @@ const FEATURE_LABELS = {
 export const KIND_FIXED_REFUSAL = Object.freeze({
 	en: "A character's kind is chosen when it is created; add a new character instead.",
 	ko: "인물 종류는 만들 때 정합니다. 새 인물을 추가하세요.",
-	zh: "角色的类型在创建时确定；请改为添加新角色。",
+	zh: "角色类型在创建时确定；请改为添加一个新角色。",
 });
 
 export function kindRefusal(feature, ko = false, zh = false) {
 	const label = FEATURE_LABELS[feature]?.[ko ? 1 : zh ? 2 : 0] ?? feature;
 	if (ko) return `캡슐 인물은 리그가 없어요 - ${label}는 리그 인물에서만 됩니다.`;
-	if (zh) return `胶囊人物没有骨骼 — ${label}仅适用于带骨骼的角色。`;
+	if (zh) return `胶囊人物没有骨骼绑定 — ${label}仅适用于带骨骼的角色。`;
 	return `Capsule figures have no rig - ${label} works on rigged characters only.`;
 }
 

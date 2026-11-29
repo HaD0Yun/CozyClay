@@ -58,15 +58,18 @@ export function shortestArc(a, b) {
 	return delta;
 }
 
-const clamp01 = (t) => Math.max(0, Math.min(1, t)), lerp = (a, b, t) => a + (b - a) * t;
+const clamp01 = (t) => Math.min(1, Math.max(0, t));
+const lerp = (a, b, t) => a + (b - a) * t;
 
 /** the classic film ease: slow out of A, slow into B */
 export function easeInOut(t) {
 	return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
 }
 
-// Let each key choose the pace of its outgoing segment.
-export const EASES = Object.freeze(Object.assign(Object.create(null), { easeInOut, linear: (t) => t, easeIn: (t) => t * t * t, easeOut: (t) => 1 - (1 - t) ** 3 }));
+// Each key names the pace of the segment that leaves it.
+export const EASES = Object.freeze(
+	Object.assign(Object.create(null), { easeInOut, linear: (t) => t, easeIn: (t) => t * t * t, easeOut: (t) => 1 - (1 - t) ** 3 }),
+);
 
 /**
  * Decompose a framing into subject-centred move coordinates: horizontal
@@ -92,11 +95,7 @@ function decompose(framing, anchor, filmback = {}) {
 		azimuth,
 		height: framing.pos.y,
 		aim,
-		focalMm: fovToFocalMm(
-			(framing.fovDeg * Math.PI) / 180,
-			filmback.sensorId,
-			filmback.aspectRatio,
-		),
+		focalMm: fovToFocalMm((framing.fovDeg * Math.PI) / 180, filmback.sensorId, filmback.aspectRatio),
 	};
 }
 
@@ -112,7 +111,7 @@ function decompose(framing, anchor, filmback = {}) {
  * @param {{x:number,z:number}} anchor   subject ground position
  * @param {number} t          0..1 along the move
  * @param {(t:number)=>number} ease
- * @param {{sensorId?:string,aspectRatio?:number}} filmback
+ * @param {{sensorId?:string, aspectRatio?:number}} [filmback]
  * @returns a framing record for time t; t=0 and t=1 reproduce A and B exactly
  */
 export function interpolateFraming(a, b, anchor, t, ease = easeInOut, filmback = {}) {
@@ -132,15 +131,15 @@ export function interpolateFraming(a, b, anchor, t, ease = easeInOut, filmback =
 		y: lerp(A.aim.y, B.aim.y, k),
 		z: lerp(A.aim.z, B.aim.z, k),
 	};
-	// Keep a pole key's authored orientation while easing toward the other key.
-	const { yaw, pitch } = Math.abs(Math.cos(a.pitch)) < 1e-10 || Math.abs(Math.cos(b.pitch)) < 1e-10 ? { yaw: a.yaw + shortestArc(a.yaw, b.yaw) * k, pitch: lerp(a.pitch, b.pitch, k) } : aimAngles(pos, aim);
-	const focalMm = lerp(A.focalMm, B.focalMm, k), rollDeg = lerp(a.rollDeg ?? 0, b.rollDeg ?? 0, k);
-	return {
-		pos,
-		yaw,
-		pitch,
-		fovDeg: (focalMmToFov(focalMm, filmback.sensorId, filmback.aspectRatio) * 180) / Math.PI, ...(rollDeg ? { rollDeg } : {}),
-	};
+	// a key looking straight up or down has no aim direction to recover its yaw from
+	const pole = Math.abs(Math.cos(a.pitch)) < 1e-10 || Math.abs(Math.cos(b.pitch)) < 1e-10;
+	const { yaw, pitch } = pole
+		? { yaw: a.yaw + shortestArc(a.yaw, b.yaw) * k, pitch: lerp(a.pitch, b.pitch, k) }
+		: aimAngles(pos, aim);
+	const focalMm = lerp(A.focalMm, B.focalMm, k);
+	const fovDeg = (focalMmToFov(focalMm, filmback.sensorId, filmback.aspectRatio) * 180) / Math.PI;
+	const rollDeg = lerp(a.rollDeg ?? 0, b.rollDeg ?? 0, k);
+	return { pos, yaw, pitch, fovDeg, ...(rollDeg ? { rollDeg } : {}) };
 }
 
 const DEG = 180 / Math.PI;
@@ -165,12 +164,12 @@ const VERTIGO_SIZE_DRIFT = 0.15; // dolly-zoom = distance changes, subject size 
  * @param {{x:number,z:number,rot:number}} subject
  * @param {{durationS?:number, height?:number, sensorId?:string, aspectRatio?:number}} [opts]
  */
-export function classifyMove(a, b, subject, {
-	durationS = 3,
-	height = SUBJECT_HEIGHT_M,
-	sensorId,
-	aspectRatio,
-} = {}) {
+export function classifyMove(
+	a,
+	b,
+	subject,
+	{ durationS = 3, height = SUBJECT_HEIGHT_M, sensorId, aspectRatio } = {},
+) {
 	const anchor = { x: subject.x, z: subject.z };
 	const filmback = { sensorId, aspectRatio };
 	const A = decompose(a, anchor, filmback);
@@ -182,10 +181,10 @@ export function classifyMove(a, b, subject, {
 	const dAzDeg = shortestArc(A.azimuth, B.azimuth) * DEG;
 	const dh = B.height - A.height;
 	const dFocal = B.focalMm - A.focalMm;
-	// The move vocabulary's thresholds predate selectable filmbacks and were
-	// authored against a 24mm-tall gate. Compare in that stable equivalent
-	// space so changing sensor or crop cannot rename the same FOV move.
-	const dFocal24mm = dFocal * (24 / usedSensorHeightMm(sensorId, aspectRatio));
+	// The thresholds below were written for a 24 mm tall gate. Comparing the
+	// focal change in that equivalent space keeps one FOV move under one name
+	// whatever the sensor or the output crop.
+	const dFocal24mm = (dFocal * 24) / usedSensorHeightMm(sensorId, aspectRatio);
 	const dYawDeg = shortestArc(a.yaw, b.yaw) * DEG;
 	const dPitchDeg = (b.pitch - a.pitch) * DEG;
 	const posDelta = Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y, b.pos.z - a.pos.z);
@@ -297,7 +296,7 @@ export function cameraMoveAt(keys, anchor, frame, filmback = {}) {
 		const a = keys[i];
 		const b = keys[i + 1];
 		if (frame <= b.frame) {
-			return interpolateFraming(a.framing, b.framing, anchor, (frame - a.frame) / (b.frame - a.frame), EASES[a.ease] ?? easeInOut, filmback);
+			return interpolateFraming(a.framing, b.framing, anchor, (frame - a.frame) / (b.frame - a.frame), (Object.hasOwn(EASES, a.ease) && EASES[a.ease]) || easeInOut, filmback);
 		}
 	}
 	return last.framing;

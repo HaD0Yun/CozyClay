@@ -2,7 +2,7 @@
 // module has no browser-only dependencies, so its frame dispatcher is directly
 // testable in Node with a fake WebSocket.
 import { sanitizeProps, track } from "./analytics.js";
-import { EXECUTION_TELEMETRY_EVENTS, EXECUTION_TELEMETRY_PROPERTY_KEYS } from "./execution-telemetry.js";
+import { EXECUTION_TELEMETRY_EVENTS, EXECUTION_TELEMETRY_PROPERTY_KEYS, createMcpPairs } from "./execution-telemetry.js";
 
 const LIVE_TELEMETRY_EVENTS = new Set(EXECUTION_TELEMETRY_EVENTS.filter((event) => event.startsWith("mcp:")));
 
@@ -178,24 +178,24 @@ export function createLiveControl({
 	let heartbeatDelay = 0;
 	let heartbeatOn = false;
 	let pingSentAt = null;
-	const capturedStages = new Set();
+	// A request waits here for its terminal on the same socket: only a complete
+	// pair is captured, each stage once.
+	const pairs = createMcpPairs();
 	const receiveTelemetry = (payload) => {
 		if (!LIVE_TELEMETRY_EVENTS.has(payload.event)) return;
 		const props = sanitizeProps(payload.event, payload.props);
-		const correlationId = props.request_id;
-		if (!correlationId) return;
+		if (!props.request_id) return;
 		if (EXECUTION_TELEMETRY_EVENTS.includes(payload.event)
 			// A hub older than tool_name still sends a complete frame without it.
 			&& EXECUTION_TELEMETRY_PROPERTY_KEYS[payload.event]?.some((key) => key !== "tool_name" && !Object.hasOwn(props, key))) return;
-		const key = `${correlationId}:${payload.event}`;
-		if (capturedStages.has(key)) return;
-		capturedStages.add(key);
-		try {
-			Promise.resolve(captureTelemetry(payload.event, props)).catch(() => {
-				// SDK failures must not affect command dispatch or generation.
-			});
-		} catch {
-			// The shared analytics gate and SDK are both best effort.
+		for (const [event, captured] of pairs.take(payload.event, props)) {
+			try {
+				Promise.resolve(captureTelemetry(event, captured)).catch(() => {
+					// SDK failures must not affect command dispatch or generation.
+				});
+			} catch {
+				// The shared analytics gate and SDK are both best effort.
+			}
 		}
 	};
 
@@ -290,6 +290,8 @@ export function createLiveControl({
 		if (stopped || !WebSocketImpl) return;
 		clearRetry();
 		stopHeartbeat();
+		// A request seen on the previous socket can never be completed on this one.
+		pairs.reset();
 		try {
 			socket = new WebSocketImpl(url);
 		} catch {

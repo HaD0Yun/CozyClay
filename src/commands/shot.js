@@ -33,8 +33,9 @@ const extra = [
   { ...mutation('shot.recordKeys', 'Record camera performance', input({ shotId: id, keys: { type: 'array', maxItems: 600, items: { type: 'object', properties: {}, additionalProperties: true } } })), exposure: 'ui-only' },
   { ...mutation('shot.setOptics', 'Set shot optics', input({ shotId: id, optics: { type: 'object', properties: {}, additionalProperties: true } })), exposure: 'ui-only' },
   { ...mutation('shot.setReview', 'Set shot review', input({ shotId: id, review: { type: 'object', properties: {}, additionalProperties: true } })), exposure: 'ui-only' },
-  // Make segment pacing an undoable agent action.
-  mutation('shot.setKeyEase', 'Set camera key easing', input({ shotId: id, keyId: id, ease: { oneOf: [{ type: 'string', enum: ['easeInOut', 'linear', 'easeIn', 'easeOut'] }, { type: 'null' }] } }), 'Set easing for the segment starting at this key; null restores the default.'),
+  // A key's ease paces the segment that starts at it; agents may call it.
+  mutation('shot.setKeyEase', 'Set camera key easing', input({ shotId: id, keyId: id, ease: { oneOf: [{ type: 'string', enum: ['easeInOut', 'linear', 'easeIn', 'easeOut'] }, { type: 'null' }] } }),
+    'Set the easing of the camera segment that starts at this key (easeInOut, linear, easeIn or easeOut); null restores the default (easeInOut).'),
   mutation('shot.moveKey', 'Move camera key', input({ shotId: id, keyId: id, frame })),
   mutation('shot.removeKey', 'Remove camera key', input({ shotId: id, keyId: id })),
   mutation('shot.clearKeys', 'Clear camera keys', input({ shotId: id })),
@@ -42,12 +43,13 @@ const extra = [
     `Set the timeline length in frames (${TIMELINE_FPS} fps), as the timeline's length field does: the frames playback runs and shots can lie in. A shorter length cuts or moves the shots past it to fit inside it and removes one left without a frame; the answer names it.`),
   mutation('shot.setLens', 'Set camera lens', input({ fovDeg: { ...number, minimum: 14, maximum: 90 } })),
   mutation('shot.frame', 'Frame the shot', { ...input({ ...STUDIO_TOOL_SCHEMAS.frame_shot.properties, preset: { type: 'string' }, ...CANDIDATE_PROPERTIES }, []), oneOf: [STUDIO_TOOL_SCHEMAS.frame_shot, input({ preset: { type: 'string' } }), CANDIDATE_INPUT] },
-    'Frame a shot on its named characters together (the frame_shot tool): framing.intent { size, level, view, side, focalMm } or framing.exact { position, lookAt, focalMm }. Without keyAtFrame a shot that holds one framing is reframed whole: a held shot. keyAtFrame adds a camera key there; keys ease in and out by default; shot.setKeyEase can change the outgoing segment: key a pan or zoom from one spot with two keys (its start and end), lay a moving camera as a rail (shot.setCameraRail) and cut to a new shot for a new view. On a rail shot it puts the shot back on keys. over: "shot" (with intent, after a take is installed) fits one held camera to every pose of the shot and turns it off the asked view only as far as walls need. Answers checks { derivedSize, screenFraction, clipped, behindCamera, occluded, cameraSide } for the subjects at that frame, and checks.held { frames, hidden, outOfFrame, askedDeg, chosenDeg } and a HELD_SHOT warning for what a camera holding still misses over the shot.'),
+    'Frame a shot on its named characters together (the frame_shot tool), by framing.intent { size, level, view, side, focalMm } or framing.exact { position, lookAt, focalMm }. Without keyAtFrame, a shot that holds one framing is reframed whole (a held shot). keyAtFrame adds a camera key at that frame; keys ease in and out by default, and shot.setKeyEase changes the segment that leaves a key. Key a pan or zoom from one spot with two keys, its start and its end; lay a moving camera as a rail (shot.setCameraRail); cut to a new shot for a new view. On a rail shot this puts the shot back on camera keys. over: "shot" (with intent, once a take is installed) fits one held camera to every pose of the shot and turns it off the asked view only as far as walls need. The answer gives checks { derivedSize, screenFraction, clipped, behindCamera, occluded, cameraSide } for the subjects at that frame, plus checks.held { frames, hidden, outOfFrame, askedDeg, chosenDeg } and a HELD_SHOT warning for what a still camera misses over the shot.'),
   { ...mutation('shot.replace', 'Replace shot authoring', input({ shots: { type: 'array', items: { type: 'object', properties: {}, additionalProperties: true } } })), exposure: 'ui-only' },
   { ...mutation('shot.captureCamera', 'Capture camera framing', input({ shotId: id }, [])), exposure: 'ui-only' },
   { ...mutation('shot.placeCamera', 'Place camera', input(Object.fromEntries(['x', 'y', 'z', 'lookAtX', 'lookAtY', 'lookAtZ', 'focalMm'].map(key => [key, number])), [])), exposure: 'ui-only' },
 ];
-export const declarations = Object.freeze([extra[0], ...existing, ...extra.slice(1).map(entry => ['shot.frame', 'shot.setTimeline', 'shot.setKeyEase'].includes(entry.id) ? entry : { ...entry, exposure: 'ui-only' })]);
+const AGENT_EXTRA = new Set(['shot.frame', 'shot.setTimeline', 'shot.setKeyEase']);
+export const declarations = Object.freeze([extra[0], ...existing, ...extra.slice(1).map(row => row.exposure || AGENT_EXTRA.has(row.id) ? row : { ...row, exposure: 'ui-only' })]);
 
 // shot.setRange also takes range: [startFrame, endFrameExclusive] or flat startFrame/endFrameExclusive
 // fields; both become range: { startFrame, endFrameExclusive } before validation (registry normalizeArgs).
@@ -139,28 +141,31 @@ export function register(registry, ports) {
       patchShot(shotId, row => ({ ...row, camera: updateCameraBlock(row.camera, { mode }) }));
     },
     'shot.setCamera': ({ shotId, patch }) => patchShot(shotId, shot => ({ ...shot, camera: updateCameraBlock(shot.camera, patch) })),
-    // Retain key pacing when recording replaces a framing.
+    // a recording that replaces a key's framing keeps the key's pacing (its ease)
     'shot.recordKeys': ({ shotId, keys }) => {
       shotOf(shotId);
       if (!keys.length) fail('INVALID_ARGUMENT', 'A recording must contain at least one camera key.');
       patchShot(shotId, row => ({ ...row, camera: updateCameraBlock(row.camera, { mode: 'keys' }),
-        cameraKeys: keys.map(key => ({ ...row.cameraKeys.find(current => current.frame === key.frame), id: row.cameraKeys.find(current => current.frame === key.frame)?.id ?? createStableItemId('camera-key'), frame: key.frame, framing: key.framing, ...(key.ease === undefined ? {} : { ease: key.ease }) })) }));
+        cameraKeys: keys.map(key => { const old = row.cameraKeys.find(entry => entry.frame === key.frame); return { ...old, id: old?.id ?? createStableItemId('camera-key'), frame: key.frame, framing: key.framing, ...(key.ease === undefined ? {} : { ease: key.ease }) }; }) }));
     },
     'shot.setOptics': ({ shotId, optics }) => patchShot(shotId, shot => ({ ...shot, optics: repairOptics(optics) })),
     'shot.setReview': ({ shotId, review }) => patchShot(shotId, shot => ({ ...shot, review: repairReview(review, shot) })),
-    // Re-keying a framing keeps its outgoing pace.
+    // keying a frame that already has a key keeps that key's outgoing pace
     'shot.addKey': ({ shotId, frame }) => {
       const shot = shotOf(shotId), target = Math.min(owner().state().frameCount - 1, frame);
       if (target < shot.startFrame || target > shot.endFrame) return;
       const framing = owner().capture();
       patchShot(shotId, shot => ({ ...shot, cameraKeys: [...shot.cameraKeys.filter(key => key.frame !== target),
-        { ...shot.cameraKeys.find(key => key.frame === target), id: shot.cameraKeys.find(key => key.frame === target)?.id ?? createStableItemId('camera-key'), frame: target, framing }].sort((a, b) => a.frame - b.frame) }));
+        (old => ({ ...old, id: old?.id ?? createStableItemId('camera-key'), frame: target, framing }))(shot.cameraKeys.find(key => key.frame === target))].sort((a, b) => a.frame - b.frame) }));
     },
-    // Preserve the key identity and allow restoring the default.
-    'shot.setKeyEase': ({ shotId, keyId, ease }) => patchShot(shotId, shot => ({ ...shot, cameraKeys: updateStableItem(shot.cameraKeys, keyId, key => {
-      const { ease: previousEase, ...rest } = key;
-      return ease === null ? rest : { ...rest, ease };
-    }, 'cameraKeys') })),
+    // null takes the ease off the key, so its segment eases in and out again
+    'shot.setKeyEase': ({ shotId, keyId, ease }) => {
+      patchShot(shotId, shot => ({ ...shot, cameraKeys: updateStableItem(shot.cameraKeys, keyId, key => {
+        const next = { ...key };
+        if (ease === null) delete next.ease; else next.ease = ease;
+        return next;
+      }, 'cameraKeys') }));
+    },
     'shot.moveKey': ({ shotId, keyId, frame }) => patchShot(shotId, shot => ({ ...shot,
       cameraKeys: moveCameraKey(shot.cameraKeys, keyId, Math.max(shot.startFrame, Math.min(shot.endFrame, frame))) })),
     'shot.removeKey': ({ shotId, keyId }) => patchShot(shotId, shot => ({ ...shot, cameraKeys: removeCameraKey(shot.cameraKeys, keyId) })),

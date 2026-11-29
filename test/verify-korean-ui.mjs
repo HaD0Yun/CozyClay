@@ -22,7 +22,7 @@ function source(path) {
 
 function includesAll(path, values) {
 	const text = source(path);
-	for (const value of values) assert.ok(text.includes(value), `${path} is missing Korean UI copy: ${value}`);
+	for (const value of values) assert.ok(text.includes(value), `${path} is missing the Korean UI copy "${value}"`);
 }
 
 // Every ko() pair must carry a non-empty English default and a non-empty
@@ -126,7 +126,7 @@ includesAll("src/settings-menu.jsx", ["한국어", "설정"]);
 includesAll("src/shell/preference-controls.jsx", ["한국어로 전환", "한국어", "Switch to English"]);
 includesAll("src/result-modal.jsx", ["장면이 준비됐어요", "프롬프트 복사", "프레임 내보내기", "AI에 넣는 순서", "AI에 이미지 첨부"]);
 // "재생 보기" was the PlayView centre tab's label; the tabs are gone (#195)
-// and look-through now flies the shot camera from the camera bar / PiP.
+// and looking through the shot camera now lives in the camera bar / picture-in-picture.
 includesAll("src/App.jsx", ["장면", "샷 카메라 시점으로 보기", "속성", "변환", "카메라 레일 완성"]);
 includesAll("src/hierarchy-panel.jsx", ["이름 바꾸기", "장면 구조", "장면 계층", "프레임 맞추기", "장면 선택", "+ 새 장면", "장면은 최소 하나 필요합니다"]);
 includesAll("src/motion/timeline.jsx", ["애니메이션 타임라인", "타임라인 펼치기"]);
@@ -138,7 +138,7 @@ const manifest = JSON.parse(source("public/manifest.webmanifest"));
 assert.equal(manifest.lang, "en");
 assert.match(source("index.html"), /<html lang="en">/);
 
-// English remains intentional in the model-facing prompt contract.
+// The model-facing prompt contract stays English on purpose.
 assert.match(source("src/shot.js"), /Camera move:/);
 assert.match(source("src/shot.js"), /Use the attached blocking frame ONLY/);
 

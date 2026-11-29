@@ -7,10 +7,23 @@ const advisory = (read, fallback) => { try { return read(); } catch { return fal
 const telemetryId = () => advisory(() => randomBytes(16).toString("hex"), null);
 const telemetryNow = () => advisory(() => { const value = performance.now(); return Number.isFinite(value) ? value : NaN; }, NaN);
 const bucketMs = (ms) => !Number.isFinite(ms) || ms < 1000 ? "lt1s" : ms < 3000 ? "1-3s" : ms < 10000 ? "3-10s" : ms < 30000 ? "10-30s" : "gte30s";
-export const agentToolCategory = (name) => {
-	// Studio families (#1364). run_action stays "other": its kind depends on its action.
-	if (["arrange_objects", "arrange_characters", "patch_elements", "frame_shot", "undo_edit"].includes(name)) return "scene_write";
-	if (name === "inspect_studio" || name === "verify_result") return "scene_read";
+// run_action's family is its action's (src/studio-actions.js and src/commands/ declare the ids): the whole id
+// first, else the id's prefix. project.*, export.* and ai.* fit no family and stay "other".
+const ACTION_FAMILIES = {
+	"sculpt.compare": "scene_read", load_scenes: "scene_write", motion: "motion", view: "view", timeline: "view",
+	...Object.fromEntries(["scene", "shot", "character", "characters", "cast", "ik", "object", "objects", "asset", "stage"].map(prefix => [prefix, "scene_write"])),
+};
+const actionCategory = (action) => typeof action !== "string" ? "other"
+	: Object.hasOwn(ACTION_FAMILIES, action) ? ACTION_FAMILIES[action] : ACTION_FAMILIES[Object.hasOwn(ACTION_FAMILIES, action.split(".")[0]) ? action.split(".")[0] : ""] ?? "other";
+// The main agent's task board (bin/agent/main-agent.mjs): dispatching and steering tasks is planning; undoing one reverts edits.
+const TASK_PLANNING = ["dispatch_task", "dispatch_plan", "steer_task", "cancel_task", "accept_task", "reject_task", "task_board"];
+export const agentToolCategory = (name, args) => {
+	// Studio families (#1364); run_action and quick_edit take the family of what they run.
+	if (name === "run_action") return actionCategory(args?.action);
+	if (name === "quick_edit") return args?.tool === "run_action" ? actionCategory(args?.args?.action) : typeof args?.tool === "string" && args.tool !== "quick_edit" ? agentToolCategory(args.tool) : "other";
+	if (TASK_PLANNING.includes(name)) return "planning";
+	if (["arrange_objects", "arrange_characters", "patch_elements", "frame_shot", "undo_edit", "undo_task"].includes(name)) return "scene_write";
+	if (["inspect_studio", "verify_result", "describe_scene", "describe_shot"].includes(name)) return "scene_read";
 	if (name === "operate_studio") return "view";
 	if (["motion", "motion_result", "design_motion"].includes(name)) return "motion";
 	if (name === "plan") return "planning";
@@ -38,29 +51,35 @@ export const appliedCanvasResult = (name, result) => {
  */
 export function createTurnTelemetry(send, turnId) {
 	const turnStartedAt = telemetryNow();
-	let applied = false;
+	let applied = false, ended = false;
 	const emit = (event, props, toolId) => advisory(() => {
 		if (turnId) send({ type: "execution_telemetry", event, props, ...(toolId ? { telemetry_id: toolId } : {}) });
 	});
 	return {
-		/** One tool execution: the started frame now, its outcome when it ends. */
-		toolStarted(category) {
+		/** One tool execution: the started frame now, its outcome when it ends. `name`: the tool's own name, which the
+		 *  browser sends only when it is on its closed list (src/analytics-values.js AGENT_TOOL_NAMES), else as "other". */
+		toolStarted(category, name) {
 			const startedAt = telemetryNow();
 			const toolId = telemetryId();
-			advisory(() => { if (turnId && toolId) send({ type: "execution_tool_started", turn_id: turnId, telemetry_id: toolId, tool_category: category }); });
+			const tool_name = typeof name === "string" ? name.slice(0, 64) : "other";
+			advisory(() => { if (turnId && toolId) send({ type: "execution_tool_started", turn_id: turnId, telemetry_id: toolId, tool_category: category, tool_name }); });
 			return {
 				elapsedMs: () => Math.round(telemetryNow() - startedAt),
 				executed: (outcome) => {
-					if (toolId) emit("agent:tool_executed", { turn_id: turnId, tool_category: category, outcome, duration_bucket: bucketMs(telemetryNow() - startedAt) }, toolId);
+					if (toolId) emit("agent:tool_executed", { turn_id: turnId, tool_category: category, tool_name, outcome, duration_bucket: bucketMs(telemetryNow() - startedAt) }, toolId);
 				},
 			};
 		},
+		/** One run of the motion tool (motion-telemetry.mjs motionRunProps): closed values only. A run that settles after
+		 *  the turn's terminal frame (it outlived the turn) sends none: no browser turn reads it, and a frame must not
+		 *  bring back the event record of a turn that was retired (agent-routes.mjs emitStudioEvent). */
+		motionRun: (props) => { if (!ended) emit("motion:run_finished", { turn_id: turnId, ...props }); },
 		/** The first proof that the scene actually changed, once per turn. */
 		applied: () => advisory(() => { if (!applied) { applied = true; emit("agent:result_applied", { turn_id: turnId }); } }),
-		finished: (outcome, failureCode) => emit(`agent:turn_${outcome}`, {
+		finished: (outcome, failureCode) => { ended = true; emit(`agent:turn_${outcome}`, {
 			turn_id: turnId,
 			duration_bucket: bucketMs(telemetryNow() - turnStartedAt),
 			...(outcome !== "succeeded" ? { failure_code: failureCode } : {}),
-		}),
+		}); },
 	};
 }

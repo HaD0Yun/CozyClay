@@ -3,13 +3,20 @@
  * the one click that installs. Every input is injected so the route runs
  * under a test with a mock registry and a fake npm.
  *
- * POST reads no body. The version it installs is the registry's latest after
- * an exact x.y.z test, never anything the request says.
+ * POST reads no body. The version it installs is the registry's latest, asked
+ * fresh at that moment (the polled answer may be a day old), after an exact
+ * x.y.z test, never anything the request says.
+ *
+ * `kind` is the telemetry install kind {global, npx, clone}; `install` and
+ * `host` (bin/update-kind.mjs) are the finer kind and how the launch was
+ * started, and pick `command`, the one instruction the Studio shows.
  *
  * POST /__cozyclay/update/restart (#960) hands the launcher to the version a
  * finished install put in place (bin/update-restart.mjs). Same Origin rule,
  * no body, 409 unless the install state is restart_needed.
  */
+import { installKindFromTelemetry, updateCommandOf } from "./update-kind.mjs";
+
 const VERSION = /^\d+\.\d+\.\d+$/;
 const NOTES_URL = "https://github.com/HaD0Yun/CozyClay/releases/tag/v";
 
@@ -21,31 +28,46 @@ function sendJson(res, status, body, headers = {}) {
 /**
  * @param {object} options
  * @param {string} options.currentVersion the running package version
- * @param {() => Promise<{latest: string|null, status: string}>} options.checkLatest
+ * @param {(options?: {fresh?: boolean}) => Promise<{latest: string|null, status: string}>} options.checkLatest
  * @param {"global"|"npx"|"clone"} options.kind
+ * @param {() => Promise<string>} [options.install] the finer install kind; default: the one `kind` stands for
+ * @param {"none"|"installer"|"desktop"|"store"} [options.host]
  * @param {boolean} options.enabled false when update checks are off
  * @param {number} options.port the launcher's loopback port
  * @param {() => Promise<boolean>} options.canSelfUpdate
  * @param {{startInstall(version: string): boolean, getState(): object}} options.installer
  * @param {{target(): Promise<string|null>, restart(): Promise<void>}} [options.restarter] absent: restart answers 409
  */
-export function createUpdateRoutes({ currentVersion, checkLatest, kind, enabled, port, canSelfUpdate, installer, restarter = null }) {
-	const command = kind === "npx" ? "npx cozyclay" : "npm install -g cozyclay@latest";
+export function createUpdateRoutes({
+	currentVersion, checkLatest, kind, enabled, port, canSelfUpdate, installer, restarter = null,
+	install = async () => installKindFromTelemetry(kind), host = "none",
+}) {
 	const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 	// Spelled in two parts so the G014 loopback invariant does not read it as a client URL.
 	const origins = new Set([`http://127.0.0.1:${port}`, `http://${"local" + "host"}:${port}`]);
 
-	async function info() {
-		const base = { enabled, current: currentVersion, latest: null, status: "unknown", kind, canSelfUpdate: false, phase: "idle", errorClass: null, durationMs: null, installed: null, notesUrl: null, command };
+	async function info({ fresh = false } = {}) {
+		const coarse = installKindFromTelemetry(kind);
+		const base = {
+			enabled, current: currentVersion, latest: null, status: "unknown", kind, install: coarse, host, canSelfUpdate: false,
+			phase: "idle", errorClass: null, durationMs: null, installed: null, notesUrl: null, command: updateCommandOf(coarse, host),
+		};
+		// Checks off: no registry request and no npm run; the Studio shows nothing, so the coarse kind is enough.
 		if (!enabled) return base;
-		const [{ latest, status }, selfUpdate] = await Promise.all([
-			checkLatest().catch(() => ({ latest: null, status: "unknown" })),
+		// Side by side: the finer kind may wait on `npm root -g`, and must not hold the registry answer back.
+		const [found, { latest, status }, selfUpdate] = await Promise.all([
+			Promise.resolve().then(install).catch(() => "other"),
+			checkLatest({ fresh }).catch(() => ({ latest: null, status: "unknown" })),
 			kind === "global" ? canSelfUpdate().catch(() => false) : false,
 		]);
+		// One-click is only offered to the package `npm root -g` names, and that package is the global kind.
+		const installKind = selfUpdate === true ? "global" : found;
 		const { phase, errorClass, durationMs, version: installing } = installer.getState();
 		const finished = phase === "restart_needed" || phase === "failed";
 		return {
 			...base,
+			install: installKind,
+			command: updateCommandOf(installKind, host),
 			latest: latest ?? null,
 			status: latest ? status : "unknown",
 			canSelfUpdate: selfUpdate === true,
@@ -63,7 +85,8 @@ export function createUpdateRoutes({ currentVersion, checkLatest, kind, enabled,
 		if (!enabled) return sendJson(res, 403, { error: "update checks are disabled" });
 		const { phase } = installer.getState();
 		if (phase === "updating" || phase === "restart_needed") return sendJson(res, 202, await info());
-		const current = await info();
+		// Fresh: a release published since the last poll is the one to install, not the cached one before it.
+		const current = await info({ fresh: true });
 		if (!(kind === "global" && current.canSelfUpdate && current.status === "outdated" && VERSION.test(current.latest ?? ""))) {
 			return sendJson(res, 409, { error: "self-update unavailable" });
 		}

@@ -78,14 +78,14 @@ export function ThemeControls() {
 }
 
 export function LanguageControls() {
-	const options = [
+	const languages = [
 		{ id: "en", label: "English", action: "Switch to English" },
 		{ id: "ko", label: "한국어", action: "한국어로 전환" },
 		{ id: "zh", label: "简体中文", action: "切换到中文" },
 	];
 	return (
 		<div className="v2-preferences__language-controls">
-			{options.map((language) => (
+			{languages.map((language) => (
 				<button
 					type="button"
 					key={language.id}
@@ -105,10 +105,10 @@ export function LanguageControls() {
 export function WorldScaleControls() {
 	const options = [
 		{ id: "room", label: ko("Room", "방", "房间") },
-		{ id: "large", label: ko("Large", "대형", "大场景") },
+		{ id: "large", label: ko("Large", "대형", "大型") },
 	];
 	return (
-		<div className="v2-preferences__language-controls" role="group" aria-label={ko("World scale", "월드 크기", "世界尺度")}>
+		<div className="v2-preferences__language-controls" role="group" aria-label={ko("World scale", "월드 크기", "世界尺寸")}>
 			{options.map((option) => (
 				<button
 					type="button"

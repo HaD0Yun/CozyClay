@@ -89,14 +89,17 @@ function cloneRailAim(value) {
 }
 
 /**
- * A camera roll in degrees about the lens axis, wrapped to -180..180; 0 for
- * anything else. Positive turns the camera's top toward screen left (three's
- * rotation.z, like yaw's positive left turn), so the picture tilts clockwise.
+ * A camera roll in degrees about the lens axis. Positive turns the camera's
+ * top toward screen left (the sign of three.js rotation.z, like yaw's positive
+ * left turn), so the picture tilts clockwise. Wrapped into -180..180; the seam
+ * keeps the input's side (180 from above, -180 otherwise). Anything that is
+ * not a finite number is 0 (level).
  */
 export function cameraRoll(value) {
-	if (!Number.isFinite(value)) return 0;
+	if (typeof value !== "number" || !Number.isFinite(value)) return 0;
 	const wrapped = ((((value + 180) % 360) + 360) % 360) - 180;
-	return wrapped === -180 && value > 0 ? 180 : wrapped;
+	if (wrapped === -180) return value > 0 ? 180 : -180;
+	return wrapped + 0;
 }
 
 /** The aim, head, lens and roll fields a block with a rail carries (none without one). */
