@@ -7,8 +7,9 @@ import { execFileSync, spawn } from "node:child_process";
 import { openSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { basename, join } from "node:path";
+import { benchRigFile } from "./rig-file.mjs";
 
-const HERE = new URL(".", import.meta.url).pathname, REPO = join(HERE, "../../..");
+const HERE = new URL(".", import.meta.url).pathname;
 export const BLENDER = process.env.BLENDER ?? "/opt/blender-5.2.0-linux-x64/blender";
 export const CLAUDE = process.env.BENCH_CLAUDE ?? "/opt/claude-code/bin/claude";
 const MCP = process.env.BENCH_BLENDER_MCP ?? "/opt/blender-mcp-1.0.3/venv/bin/blender-mcp";
@@ -48,7 +49,7 @@ const startBridge = (port, marker) => [
 export async function runBlender({ set, dir, lane, request, model, effort, timeoutMin }) {
 	const id = basename(dir), bd = `${RUN_HOME}/physics-runs/${id}`, port = 19900 + lane, xdg = `/tmp/bench-xdg-${lane}`, marker = `BENCHRUN_${id}`;
 	const setPath = join(HERE, "sets", `${set.id}.json`), out = { port, benchDir: bd };
-	execFileSync(BLENDER, ["-b", "--factory-startup", "--python", join(HERE, "blender/build_scene.py"), "--", setPath, join(REPO, "public/models/y-bot-tpose.fbx"), join(dir, "start.blend")], { stdio: "ignore", timeout: 300_000 });
+	execFileSync(BLENDER, ["-b", "--factory-startup", "--python", join(HERE, "blender/build_scene.py"), "--", setPath, benchRigFile(), join(dir, "start.blend")], { stdio: "ignore", timeout: 300_000 });
 	writeFileSync(join(dir, "request.txt"), request);
 	writeFileSync(join(dir, "mcp.json"), JSON.stringify({ mcpServers: { blender: { command: MCP, env: { BLENDER_MCP_PORT: String(port) } } } }));
 	sudo("-u", RUN_USER, "mkdir", "-p", "-m", "700", bd, xdg);

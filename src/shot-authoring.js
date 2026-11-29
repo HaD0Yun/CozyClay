@@ -133,7 +133,7 @@ function repairKeys(entries, minFrame, maxFrame, ids = new Set()) {
 		const frame = Math.max(firstFrame, Math.min(maxFrame, Math.round(key.frame)));
 		byFrame.set(frame, {
 			id: key.id,
-			// Retain valid pacing while repairing malformed saves.
+			// an unknown ease is dropped, so the key falls back to the default
 			frame, ...(typeof key.ease === "string" && Object.hasOwn(EASES, key.ease) ? { ease: key.ease } : {}),
 			framing: {
 				pos: { x: key.framing.pos.x, y: key.framing.pos.y, z: key.framing.pos.z },

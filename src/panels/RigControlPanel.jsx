@@ -34,7 +34,7 @@ export default function RigControlPanel({
       {motion ? ko("Clear pose edits", "포즈 수정 지우기") : ko("Reset to default pose", "기본 포즈로")}
      </button>
     </div>}
-    <p className="inspector-hint">{rigSelection && rigSelection.token !== "rig" ? ko(`${HIERARCHY_INSPECTOR_TITLES[rigSelection.token]} is the active control group.`, `${HIERARCHY_INSPECTOR_TITLES[rigSelection.token]}이 활성 제어 그룹입니다.`, `${HIERARCHY_INSPECTOR_TITLES[rigSelection.token]}是当前控制组。`) : ko("Select a body group to pose it in the viewport.", "몸 그룹을 선택해 뷰포트에서 포즈를 잡으세요.")}</p>
+    <p className="inspector-hint">{rigSelection && rigSelection.token !== "rig" ? ko(`${HIERARCHY_INSPECTOR_TITLES[rigSelection.token]} is the active control group.`, `${HIERARCHY_INSPECTOR_TITLES[rigSelection.token]}이(가) 활성 컨트롤 그룹이에요.`, `${HIERARCHY_INSPECTOR_TITLES[rigSelection.token]} 是当前控制组。`) : ko("Select a body group to pose it in the viewport.", "몸 부위 그룹을 선택하면 뷰포트에서 포즈를 잡을 수 있어요.")}</p>
    </section>
    {ikMode && <section className="pose-section" data-testid="pose-active-tool">
     <h4>{ko("Active tool", "활성 도구")} · {activeTool}</h4>

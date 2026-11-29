@@ -3,12 +3,13 @@
 // name; without `id` it creates one. A refused part or edit is left out and reported, the rest lands
 // (sculpt-recipe-partial.js); a call where nothing can land is refused whole.
 import { createSculptObject, normalizeSceneObject, setSceneObjectParent, updateSceneObject, SCULPT_KIND } from '../scene-objects.js';
-import { expandSculptParts } from '../sculpt-recipe.js';
+import { expandSculptParts, normalizeSculptRecipe, sculptBounds } from '../sculpt-recipe.js';
 import { normalizeSculptRecipeKeeping, patchSculptRecipeKeeping } from '../sculpt-recipe-partial.js';
 import { sculptRefusalPath } from '../sculpt-refusal-path.js';
 import { sculptRefusalExample } from '../sculpt-shape-examples.js';
 import { sculptBuildReport } from '../sculpt-report.js';
 import { StudioProtocolError } from '../studio-agent-protocol.js';
+import { madeArgs, madeFields } from '../object-made.js';
 
 const argumentFail = (message, path, rule = 'check') => { throw new StudioProtocolError('INVALID_ARGUMENT', message, { path, rule }); };
 const WARNING_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
@@ -22,12 +23,30 @@ function leftOutWarnings(skipped) {
 		return { code: 'PART_REFUSED', ...(item.id && WARNING_ID.test(item.id) ? { id: item.id } : {}), message: text.length > 120 ? `${text.slice(0, 119)}…` : text };
 	});
 }
+/** One warning per value taken in another form than sent (sculpt-recipe.js read): what was used. */
+const readWarnings = read => (read ?? []).map(text => ({ code: 'PART_READ', message: text.length > 120 ? `${text.slice(0, 119)}…` : text }));
 
-/** A non-sculpt object turned into a sculpt: every field a sculpt record carries comes from the object, except what the recipe decides. */
+// Arithmetic the result states, done by the engine when the call asks for it (both off by default: a call that
+// leaves them out lands as before).
+export const SCULPT_FITS = {
+	inMetres: { type: 'boolean', description: 'with recipe and the id of an object whose scale is not 1: the recipe is in metres as drawn; the object is set to scale 1, said in the summary' },
+	stand: { type: 'boolean', description: 'every part moves up or down by one amount so the lowest point is the base (y 0), as the box check measures it; said in the summary' },
+};
+
+/** The recipe moved up or down so its lowest drawn point is y 0: its top-level parts move, the rest go with them. */
+function standing(recipe) {
+	const lowest = sculptBounds(recipe).min[1];
+	if (!lowest) return { recipe, said: '' };
+	const moved = normalizeSculptRecipe({ ...recipe, parts: recipe.parts.map(part => (part.parent ? part : { ...part, position: [part.position[0], part.position[1] - lowest, part.position[2]] })) });
+	return moved.ok ? { recipe: moved.recipe, said: ` Stand: parts moved ${lowest > 0 ? 'down' : 'up'} ${Math.abs(lowest)} m.` } : { recipe, said: ` Stand not done: ${moved.error}.`.slice(0, 120) };
+}
+
+/** A non-sculpt object turned into a sculpt: every field a sculpt record carries comes from the object, except what the recipe
+ * decides; it stays the object it was, so who made it and its note stay too (object-made.js). */
 function sculptInPlace(target, recipe, rows) {
 	const made = createSculptObject({ recipe }, rows.filter(row => row.id !== target.id)).object;
 	const kept = Object.fromEntries(Object.keys(made).filter(key => !RECIPE_OWNED.has(key) && Object.hasOwn(target, key)).map(key => [key, target[key]]));
-	return normalizeSceneObject({ ...made, ...kept });
+	return normalizeSceneObject({ ...made, ...kept, ...madeFields(target) });
 }
 
 export function sculptMethod({ owned, objectOf, changed }) {
@@ -49,7 +68,11 @@ export function sculptMethod({ owned, objectOf, changed }) {
 			const more = !others ? '' : (refused.allRefused ? ` Every ${args.edits ? 'edit' : 'part'} was refused; the others: ${others}` : ` Also refused: ${others}`).slice(0, 900);
 			throw new StudioProtocolError('INVALID_ARGUMENT', `Recipe refused at ${refused.error}${sculptRefusalExample(refused.example)}${more}`, { path: sculptRefusalPath(refused.path), rule: 'recipe' });
 		}
-		const patch = { ...(args.placement ?? {}), ...(args.name === undefined ? {} : { name: args.name }) };
+		const stood = args.stand === true ? standing(refused.recipe) : { recipe: refused.recipe, said: '' };
+		refused = { ...refused, recipe: stood.recipe };
+		const was = target ? [target.scaleX ?? 1, target.scaleY ?? 1, target.scaleZ ?? 1] : [1, 1, 1];
+		const metres = args.inMetres === true && args.recipe !== undefined && was.some(value => value !== 1);
+		const patch = { ...(args.placement ?? {}), ...(args.name === undefined ? {} : { name: args.name }), ...(metres ? { scaleX: 1, scaleY: 1, scaleZ: 1 } : {}) };
 		let objectId = args.id, converted = null;
 		if (target && target.renderer !== SCULPT_KIND) {
 			converted = target.renderer;
@@ -60,7 +83,7 @@ export function sculptMethod({ owned, objectOf, changed }) {
 			if (args.parent !== undefined) objectOf(args.parent);
 			const made = createSculptObject({ recipe: refused.recipe, name: args.name }, before, args.placement);
 			objectId = made.object.id;
-			const next = [...before, updateSceneObject([made.object], objectId, patch)[0]];
+			const next = [...before, { ...updateSceneObject([made.object], objectId, patch)[0], ...madeArgs(args) }];
 			owned().write(args.parent === undefined ? next : setSceneObjectParent(next, objectId, args.parent));
 		}
 		const sculpted = owned().read().find(row => row.id === objectId);
@@ -68,11 +91,15 @@ export function sculptMethod({ owned, objectOf, changed }) {
 		const size = `${sculpted.footprint.width} × ${sculpted.footprint.depth} m, ${sculpted.height} m tall`;
 		const scale = [sculpted.scaleX, sculpted.scaleY, sculpted.scaleZ];
 		const kept = converted ? ` (was a ${converted}; id, place, turn${scale.every(v => v === 1) ? '' : `, scale ${scale.join('×')}`}, parent and path kept)` : '';
+		// what the drawn size is against the recipe: scale set to 1 on request, or a re-sculpt's scale that multiplies it
+		const fits = `${metres ? ` Scale ${was.join('×')} set to 1: the recipe is in metres.` : !converted && target && scale.some(v => v !== 1) ? ` Scale ${scale.join('×')} kept: drawn at the recipe times it.` : ''}${stood.said}`;
 		const left = refused.skipped.length ? ` Left out ${refused.skipped.length} ${args.edits ? 'edits' : 'parts'}: ${refused.skipped.map(item => item.id ?? `#${item.index ?? '?'}`).slice(0, 6).join(', ')}.` : '';
-		// A receipt summary holds 240 characters: the head stays short and the box check takes what is left.
+		// A receipt summary holds 240 characters: the head stays short and the box check takes what is left. The scale and
+		// stand clauses come whole, before what the head's limit may cut (without them the head reads as before).
 		const patched = changedParts && `${changedParts.slice(0, 4).join(', ')}${changedParts.length > 4 ? ` +${changedParts.length - 4}` : ''}`;
-		const head = `${args.id === undefined ? 'Sculpted' : converted ? 'Sculpted in place' : patched ? `Patched ${patched} on` : 'Re-sculpted'} ${String(sculpted.name).slice(0, 40)} (${objectId}): ${parts} parts, ${size}.${kept}${left}`.slice(0, 200);
+		const core = `${args.id === undefined ? 'Sculpted' : converted ? 'Sculpted in place' : patched ? `Patched ${patched} on` : 'Re-sculpted'} ${String(sculpted.name).slice(0, 40)} (${objectId}): ${parts} parts, ${size}.`;
+		const head = `${core.slice(0, 200 - fits.length)}${fits}${kept}${left}`.slice(0, 200);
 		return { affectedIds: [objectId, ...changed(before).filter(row => row !== objectId)], summary: `${head} ${sculptBuildReport(sculpted.recipe, 239 - head.length)}`.slice(0, 240),
-			...(refused.skipped.length ? { warnings: leftOutWarnings(refused.skipped) } : {}) };
+			...(refused.skipped.length || refused.read ? { warnings: [...leftOutWarnings(refused.skipped), ...readWarnings(refused.read)] } : {}) };
 	};
 }

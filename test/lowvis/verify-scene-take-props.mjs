@@ -35,7 +35,8 @@ const staged = ids => ({ characters: [{ id: "a", model: "x-bot-tpose", x: 0, z: 
 // --- 1. the scene the writer reads ---
 {
 	const off = studioScene(staged([]), { turn: true, kinds: true }), on = studioScene(staged(["cube-90", "cylinder-3", "effect-4"]), { turn: true, kinds: true });
-	assert.deepEqual(off.scene.props.map(p => p.id).filter(id => /^(pen|can|puff)/.test(id)), [], "no take moves them: the pen (thin), the can (tilted) and the puff (past 40 point objects) are left out, as before");
+	assert.deepEqual(off.scene.props.map(p => p.id).filter(id => /^(pen|can|puff)/.test(id)), ["puff"], "no take moves them: the pen (thin) and the can (tilted) are left out, as before; of 42 point objects the puff, nearest the character, is among the 40 given");
+	assert.deepEqual(off.scene.left, ["Crate_40", "Crate_41", "Crate_42", "Crate_43", "Crate_44", "pen", "Lamp_39", "Lamp_40"], "what the counts left out (the farthest from the character) is told by id, in the Studio's order");
 	assert.equal(off.scene.props.filter(p => !p.kind).length, 40, "40 solids");
 	assert.equal(off.scene.studioIds?.shades, "sculpt-7", "the attached shades are named with their Studio id");
 	assert.ok(!studioScene(staged([]), { turn: true, kinds: true }).scene.props.some(p => p.id === "pen_2"), "the plain pen crate is past the 40");
@@ -48,7 +49,7 @@ const staged = ids => ({ characters: [{ id: "a", model: "x-bot-tpose", x: 0, z: 
 	assert.equal(on.ids.props.pen.id, "cube-90", "the pen id is the object the take moves, not the crate named pen");
 	assert.deepEqual(on.scene.studioIds, { pen: "cube-90", can: "cylinder-3", puff: "effect-4", shades: "sculpt-7" });
 	assert.deepEqual(on.scene.props.filter(p => !p.kind && !["pen", "can"].includes(p.id)), off.scene.props.filter(p => !p.kind), "the 40 crates are the ones offered before");
-	assert.equal(on.scene.props.filter(p => p.kind).length, 41, "40 lamps and the puff");
+	assert.equal(on.scene.props.filter(p => p.kind).length, 40, "39 lamps and the puff, which a take moves and is chosen first");
 	assert.deepEqual(on.scene.tilted, ["can"], "the can is named as standing tilted");
 	assert.equal(off.scene.tilted, undefined);
 	// its drawn parts are measured in its own frame, which is the prop's own (the take turns the prop as the object is turned): told as when upright

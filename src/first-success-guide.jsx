@@ -20,23 +20,23 @@ const ANIMATION_STEPS = [
 		zh: "在场景视图中移动它。",
 		hintEn: "Drag the character marker on the floor to place it.",
 		hintKo: "바닥의 인물 마커를 드래그해 배치하세요.",
-		hintZh: "拖动地面上的角色标记来摆放位置。",
+		hintZh: "拖动地面上的角色标记来放置它。",
 	},
 	{
 		en: "Ask the Agent for a motion.",
 		ko: "에이전트에게 동작을 요청하세요.",
-		zh: "让智能体生成一个动作。",
+		zh: "请智能体生成一个动作。",
 		hintEn: "Open it with Cmd/Ctrl+B and say what the character does; the take lands on the Body lane.",
 		hintKo: "Cmd/Ctrl+B로 열고 인물이 할 동작을 말하면 테이크가 바디 레인에 올라갑니다.",
-		hintZh: "按 Cmd/Ctrl+B 打开，说出角色要做的动作；动作片段会落在身体轨道上。",
+		hintZh: "按 Cmd/Ctrl+B 打开，说出角色要做什么；生成的片段会放到身体轨道上。",
 	},
 	{
 		en: "Scrub the timeline or press Space to play.",
 		ko: "타임라인을 문지르거나 Space를 눌러 재생하세요.",
-		zh: "拖动时间线或按空格播放。",
+		zh: "拖动时间轴或按空格键播放。",
 		hintEn: "Seeing the playhead move is your first visible result.",
 		hintKo: "재생 헤드가 움직이면 첫 결과를 확인한 것입니다.",
-		hintZh: "看到播放头移动，就是你的第一个可见结果。",
+		hintZh: "看到播放头移动，就是你的第一个可见成果。",
 	},
 ];
 
@@ -74,7 +74,7 @@ export default function FirstSuccessGuide({ open, onDismiss, castCount = 0 }) {
 				<div>
 					<em className="v2-first-success-guide-kicker" id="first-success-guide-kicker" data-testid="first-success-guide-kicker">{ko("Tutorial", "튜토리얼")}</em>
 					<strong id="first-success-guide-title">{ko("Your first 60 seconds", "첫 60초")}</strong>
-					<span>{complete ? ko("Core loop complete", "핵심 흐름 완료", "核心流程完成") : ko(`Step ${step + 1} of ${STEPS.length}`, `${step + 1} / ${STEPS.length} 단계`, `第 ${step + 1} / ${STEPS.length} 步`)}</span>
+					<span>{complete ? ko("Core loop complete", "핵심 흐름 완료", "核心流程已完成") : ko(`Step ${step + 1} of ${STEPS.length}`, `${step + 1} / ${STEPS.length} 단계`, `第 ${step + 1} 步，共 ${STEPS.length} 步`)}</span>
 				</div>
 				<button type="button" className="v2-first-success-guide-close first-success-guide-close" onClick={dismiss} aria-label={ko("Dismiss guide", "가이드 닫기")}>×</button>
 			</div>
@@ -97,7 +97,7 @@ export default function FirstSuccessGuide({ open, onDismiss, castCount = 0 }) {
 						))}
 					</ol>
 					<button type="button" className="v2-first-success-guide-next first-success-guide-next btn primary" onClick={() => { noteGuideStep(mode, step + 1, STEPS.length); setStep(step + 1); }}>
-						{ko(step === STEPS.length - 1 ? "Mark complete" : "I did this", step === STEPS.length - 1 ? "완료로 표시" : "했어요", step === STEPS.length - 1 ? "标记完成" : "我做了这一步")}
+						{step === STEPS.length - 1 ? ko("Mark complete", "완료로 표시", "标记为完成") : ko("I did this", "했어요", "我完成了")}
 					</button>
 				</>
 			)}

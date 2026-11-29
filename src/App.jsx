@@ -278,7 +278,6 @@ import {
 	WORKSPACE_LAYOUT_KEY,
 	attachFrameMatrix,
 	captureMcpFrame,
-	characterModelUrl,
 	defaultCharacterColour, defaultCharacterTint,
 	loadSceneStartup,
 	loadWorkspaceLayout,
@@ -324,7 +323,7 @@ const CHARACTER_SCALE_BOUNDS = elementByPath("character.scale");
 // never mistaken for selection. Paired with --agent-touch in styles.css, which
 // fades the same highlight out over the same two seconds.
 const AGENT_RECEIPT_HIGHLIGHT_MS = 2000;
-// The shot camera can point straight up or down without flipping.
+// The shot camera may aim straight up or down; the YXZ order keeps it from flipping there.
 const CAMERA_PITCH_LIMIT = Math.PI / 2;
 
 /**
@@ -385,9 +384,9 @@ export default function App() {
 	useEffect(() => {
 		if (!embedMode) return undefined;
 		// The Workflow page's Scene node embeds the studio as its preview, so the
-		// embed enters the player through enterPreview(). The states are seeded
-		// from embedMode as well, so the first painted frame is already the shot
-		// view rather than a flash of editor chrome.
+		// embed comes in through the player's own door, enterPreview(). Its
+		// states also start from `embedMode`, so the very first painted frame is
+		// already the shot view, with no flash of editing chrome before it.
 		enterPreview();
 		const capture = () => {
 			try {
@@ -573,9 +572,9 @@ export default function App() {
 	const shotCameraPosRef = useRef(null);
 	// The framed output only — no editing chrome (gizmo, inset, fly navigation)
 	// reaches it. The Scene/PlayView centre tabs are gone (#195): this is an
-	// internal player with two entry points (the Workflow embed and the
-	// playground rail) and one exit (Esc / the exit pill). The shot PiP's
-	// look-through button flies the recording camera instead.
+	// internal player with two ways in (the Workflow embed and the playground
+	// rail) and one way out (Esc or the exit pill). The shot PiP's look-through
+	// button does not open it; that button flies the recording camera instead.
 	const [preview, setPreview] = useState(embedMode);
 	// The name stays `playMode`: window.__cozyclay QA hooks and the MCP live
 	// bridge read this global, and the render path is still PlayView's.
@@ -626,28 +625,28 @@ export default function App() {
 		return () => window.removeEventListener("keydown", onKey);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [lookThroughShot, embedMode]);
-	/** The chrome-free player. The shot camera takes the whole pane
-	 * (DualRender's playMode branch), the piece restarts from frame 0, and
-	 * auto-play only exists once there is a motion to play. Look-through rides
-	 * along so every site that picks a camera keeps pointing at the shot camera.
-	 * Studio look-through does NOT come through here — that is enterShotLook. */
+	/** The chrome-free player. The shot camera fills the pane (DualRender's
+	 * playMode branch), the piece starts again from frame 0, and it plays on
+	 * its own only when there is a motion to play. Look-through turns on with
+	 * it, so every site that picks a camera keeps the shot camera. Studio
+	 * look-through does not come through here: that is enterShotLook. */
 	function enterPreview() {
 		setPreview(true);
 		setLookThroughShot(true);
 		setTlFrame(0);
 		if (motion) setTlPlaying(true);
 	}
-	/** ...and the one way out of both the player and shot-look: editing chrome
-	 * back, playback paused, so leaving never leaves the timeline running
-	 * underneath it. */
+	/** The one way out of both the player and shot-look. Editing chrome comes
+	 * back and playback pauses, so leaving never leaves the timeline running
+	 * underneath. */
 	function exitPreview() {
 		if (cameraPerformance.active) cameraPerformance.stop();
 		setPreview(false);
 		setLookThroughShot(false);
 		setTlPlaying(false);
 	}
-	/** Fly the shot camera with the same bindings as the free camera. Preview
-	 * stays off so FlyControls stay live and framing commits stick. */
+	/** Fly the shot camera with the free camera's bindings. Preview stays off,
+	 * so the fly controls stay live and each framing commit sticks. */
 	function enterShotLook() {
 		if (embedMode) return;
 		setPreview(false);
@@ -978,7 +977,7 @@ export default function App() {
 
 	// A grabbed asset card follows the pointer as a DOM ghost; dropping over
 	// the shot pane raycasts to the floor and spawns the payload there. The
-	// payload is discriminated — {kind:'character'|'object'|'image'|'mesh'} — so one
+	// payload carries a `kind` ('character', 'object', 'image' or 'mesh') — so one
 	// drag seam serves the whole shelf.
 	const [assetDrag, setAssetDrag] = useState(null);
 
@@ -1120,8 +1119,8 @@ export default function App() {
 		setWorkflowMode(next);
 		// A user's switch (tab, key, a shot or camera pick) toward nav:thrash; the agent's view.setMode does not come here.
 		if (next !== workflowMode) noteNavSwitch("mode");
-		// Picking a department leaves the chrome-free player. Shot-look is
-		// camera work, so it only yields when the operator leaves Camera.
+		// Picking a department leaves the chrome-free player. Shot-look is camera
+		// work, so it yields only when the operator leaves Camera.
 		if (preview) exitPreview();
 		else if (lookThroughShot && next !== "camera") exitPreview();
 		if (next === "camera") setSelectedHierarchyId("camera");
@@ -1149,7 +1148,7 @@ export default function App() {
 	const toggleHierarchyHidden = (hierarchyId) => {
 		const objectId = sceneObjectIdFromHierarchy(hierarchyId);
 		if (objectId) {
-			const object = sceneObjects.find((item) => item.id === objectId);
+			const object = sceneObjects.find((entry) => entry.id === objectId);
 			if (!object) return;
 			changeSceneObject(objectId, { hidden: object.hidden !== true });
 			return;
@@ -1211,7 +1210,7 @@ export default function App() {
 			setSculptBlueprint((current) => ({ ...current, state: "idle", sheet: null, error: null }));
 			setSculptReference(await objectsDomain.storeSculptReference(file));
 		} catch (error) {
-			setToast(ko(`Could not read that image: ${error.message}`, `이미지를 읽지 못했어요: ${error.message}`, `无法读取该图片：${error.message}`));
+			setToast(ko(`Could not read that image: ${error.message}`, `그림을 읽지 못했어요: ${error.message}`, `无法读取该图片：${error.message}`));
 		}
 	}
 	function startSculptRun() {
@@ -1387,12 +1386,12 @@ export default function App() {
 		if (focus && ikMode) setIkFocus(focus);
 	}
 
-	/** The hidden file inputs behind the Props import buttons. */
+	/** The hidden file inputs behind the Props panel's import buttons. */
 	const cutoutInputRef = useRef(null);
 	const meshInputRef = useRef(null);
-	// One drop zone shared by every surface that accepts a picture: the Props
-	// branch of the hierarchy, the Props inspector, and the shot view itself.
-	// One per surface, so only the thing under the cursor lights up.
+	// A drop zone for each surface that takes a picture (the Props branch of
+	// the hierarchy, the Props inspector, the shot view itself), one per
+	// surface so only the one under the cursor lights up.
 	// Paste is the path to a picture on the web: "Copy image" hands over bytes,
 	// while dragging one hands over a cross-origin URL the matte could never read
 	// back. Bound to the document because there is no one field to focus first —
@@ -1425,26 +1424,22 @@ export default function App() {
 
 	const rejectUnsupportedDrop = (count) => setToast(ko(
 		`${count} file${count > 1 ? "s" : ""} not supported — use PNG, JPG, WebP, GIF or a .glb / .obj / .fbx (iPhone HEIC photos need converting first)`,
-		`지원하지 않는 파일 ${count}개 — PNG, JPG, WebP, GIF 또는 .glb / .obj / .fbx만 가능해요 (아이폰 HEIC 사진은 먼저 변환해 주세요)`, `不支持 ${count} 个文件 — 请使用 PNG、JPG、WebP、GIF 或 .glb / .obj / .fbx（iPhone HEIC 照片需先转换）`,
+		`파일 ${count}개는 지원하지 않아요 — PNG, JPG, WebP, GIF 또는 .glb / .obj / .fbx를 쓰세요 (iPhone HEIC 사진은 먼저 변환해야 해요)`, `${count} 个文件不受支持 — 请使用 PNG、JPG、WebP、GIF 或 .glb / .obj / .fbx（iPhone HEIC 照片需要先转换）`,
 	));
-	const stageDrop = {
-		onImages: (files) => importCutouts(files),
-		onMeshes: (files) => importMeshes(files),
-	};
-	const propsDrop = useStageFilesDrop({ ...stageDrop, onRejected: rejectUnsupportedDrop });
-	const inspectorDrop = useStageFilesDrop({ ...stageDrop, onRejected: rejectUnsupportedDrop });
-	const viewportDrop = useStageFilesDrop({ ...stageDrop, onRejected: rejectUnsupportedDrop });
+	// Each surface gets its own hook so only the one under the cursor lights up.
+	const dropCallbacks = { onImages: (files) => importCutouts(files), onMeshes: (files) => importMeshes(files), onRejected: rejectUnsupportedDrop };
+	const propsDrop = useStageFilesDrop(dropCallbacks);
+	const inspectorDrop = useStageFilesDrop(dropCallbacks);
+	const viewportDrop = useStageFilesDrop(dropCallbacks);
 
 	const matteCanvasRef = useRef(null);
 	const matteEditorRef = useRef(null);
-	// The editor always works on the photograph, never on the cut picture the
-	// set renders — that is what makes a cut re-editable rather than a one-way
-	// door. The saved purple comes back with it.
-	const matteSourceId = selectedSceneObject?.renderer === CUTOUT_KIND
-		? selectedSceneObject.sourceAssetId || selectedSceneObject.assetId
-		: null;
-	const matteSelectionId = selectedSceneObject?.renderer === CUTOUT_KIND ? selectedSceneObject.matteAssetId || "" : "";
-
+	const matteCutout = selectedSceneObject?.renderer === CUTOUT_KIND ? selectedSceneObject : null;
+	// The editor always works on the original photograph, so an existing cut can be reopened.
+	const matteSourceId = matteCutout ? matteCutout.sourceAssetId ?? matteCutout.assetId ?? null : null;
+	const matteSelectionId = matteCutout?.matteAssetId ?? "";
+	// Tolerance and mode are pushed to the live editor by the panel handlers;
+	// restarting here for them would throw away the painted selection.
 	useEffect(() => {
 		const canvas = matteCanvasRef.current;
 		if (!canvas || !matteSourceId) return undefined;
@@ -1452,24 +1447,24 @@ export default function App() {
 		matteEditorRef.current = editor;
 		editor.setTolerance(matteTolerance);
 		editor.setMode(matteMode);
-		let cancelled = false;
+		let disposed = false;
 		(async () => {
-			const asset = await assetRecord(matteSourceId);
-			if (!asset || cancelled) return;
-			await editor.load(asset);
-			if (cancelled || !matteSelectionId) return;
+			const photo = await assetRecord(matteSourceId);
+			if (disposed || !photo) return;
+			await editor.load(photo);
+			if (disposed || !matteSelectionId) return;
 			const stored = await assetRecord(matteSelectionId);
-			if (!stored || cancelled) return;
+			if (disposed || !stored) return;
 			const { mask, width, height } = await decodeMask(stored);
-			if (!cancelled) editor.setMask(mask, width, height);
-		})().catch(() => setMatteStats({ painted: 0, coverage: 0, zoom: 1, canUndo: false, canRedo: false }));
+			if (!disposed) editor.setMask(mask, width, height);
+		})().catch(() => {
+			if (!disposed) setMatteStats({ painted: 0, coverage: 0, zoom: 1, canUndo: false, canRedo: false });
+		});
 		return () => {
-			cancelled = true;
+			disposed = true;
 			editor.dispose();
 			if (matteEditorRef.current === editor) matteEditorRef.current = null;
 		};
-		// Tolerance and mode are pushed by their own handlers below; re-running
-		// this effect for them would throw away the selection.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [matteSourceId, matteSelectionId]);
 
@@ -1783,8 +1778,8 @@ export default function App() {
 			const latestUsedAssetIds = stored.filter((id) => latestUsageCounts.has(id));
 			if (!current()) return;
 			const sourceIds = sourceAssetIds(stored, allScenes, derivedIds);
-			setShelfImageIds(sourceIds.filter(isImageAssetId));
-			setShelfMeshIds(sourceIds.filter(isMeshAssetId));
+			setShelfImageIds(sourceIds.filter((id) => isImageAssetId(id)));
+			setShelfMeshIds(sourceIds.filter((id) => isMeshAssetId(id)));
 			setUnusedAssetIds(unreachableAssetIds(stored, allScenes));
 			setUsedAssetIds(latestUsedAssetIds);
 			setUsageCounts(latestUsageCounts);
@@ -1868,7 +1863,7 @@ export default function App() {
 			deleted = true;
 			return true;
 		} catch (error) {
-			setToast(ko(`Could not delete that image — ${error.message}`, `이미지를 삭제하지 못했어요 — ${error.message}`, `无法删除该图片 — ${error.message}`));
+			setToast(ko(`Could not delete that image — ${error.message}`, `그림을 지우지 못했어요 — ${error.message}`, `无法删除该图片 — ${error.message}`));
 			return false;
 		} finally {
 			db?.close?.();
@@ -1891,9 +1886,9 @@ export default function App() {
 			setAssetTrash((current) => current.filter((asset) => asset.id !== record.id));
 			setAssetUndoOffered(false);
 			restored = true;
-			setToast(ko(`${record.name || "Image"} restored`, `${record.name || "이미지"} 복원됨`, `${record.name || "图片"}已恢复`));
+			setToast(ko(`${record.name || "Image"} restored`, `${record.name || "그림"} 복원됨`, `已恢复${record.name || "图片"}`));
 		} catch (error) {
-			setToast(ko(`Could not restore that image — ${error.message}`, `이미지를 복원하지 못했어요 — ${error.message}`, `无法恢复该图片 — ${error.message}`));
+			setToast(ko(`Could not restore that image — ${error.message}`, `그림을 복원하지 못했어요 — ${error.message}`, `无法恢复该图片 — ${error.message}`));
 		} finally {
 			if (restored) await refreshAssetShelf();
 			setDeletingAssetId(null);
@@ -1931,7 +1926,7 @@ export default function App() {
 	// each non-cutout object into the renderers; the authored `color`, the scene
 	// document, undo history and the MCP view never change — toggling OFF makes
 	// this list the animated list again, byte for byte. Meshes take the same
-	// override as a cube: the renderer tints the visible material (file or clay).
+	// override a cube does; the renderer tints whichever material shows (the file's or clay).
 	const [autoColor, setAutoColor] = useState(loadAutoColor);
 	const displaySceneObjects = useMemo(() => {
 		if (!autoColor) return animatedSceneObjects;
@@ -2325,11 +2320,7 @@ export default function App() {
 				sceneName: live.scenes.find((scene) => scene.id === live.activeSceneId)?.name ?? "",
 				camera: {
 					...live.camera,
-					focalMm: Math.round(fovToFocalMm(
-						(live.fovDeg * Math.PI) / 180,
-						live.filmback.sensorId,
-						live.filmback.aspectRatio,
-					) * 100) / 100,
+					focalMm: Number(fovToFocalMm((live.fovDeg * Math.PI) / 180, live.filmback.sensorId, live.filmback.aspectRatio).toFixed(2)),
 					sensorId: live.filmback.sensorId,
 					aspectRatio: live.filmback.aspectRatio,
 				},
@@ -2514,7 +2505,6 @@ export default function App() {
 			entry,
 			clip,
 			model: entry.model,
-			...(isProxyFigure(entry) ? {} : { url: characterModelUrl(entry.model) }),
 			position: [placement.x, entry.y ?? 0, placement.z],
 			rot: placement.rot,
 			tint: entry.tint ?? defaultCharacterTint(entry, index), colour: entry.tint ?? defaultCharacterColour(entry, index),
@@ -2562,7 +2552,7 @@ export default function App() {
 
 	const shotCamRef = useRef(null);
 	const captureRef = useRef(null);
-	const look = useRef({ yaw: 0, pitch: 0, roll: 0 });
+	const look = useRef({ yaw: 0, pitch: 0, roll: 0 }); // shot camera free-look, radians (roll is the Z rotation)
 	// The poser camera is the IK-mode working view: orbit/dolly/WASD freely
 	// while posing WITHOUT touching the shot camera, which stays frozen on
 	// the framing and shows in the inset. Two separate screens by design.
@@ -2683,10 +2673,10 @@ export default function App() {
 	}, [cameraKeys, activeShot, cameraSubjectsAt, filmback, tlFps]);
 
 	/* --------------------------- shot video export --------------------------- */
-	// Record is an offline frame-addressed export. It never starts playback and
-	// never samples a wall clock: sampleAt applies one absolute timeline frame,
-	// CaptureRig reads the shot camera's WebGLRenderTarget, and WebCodecs receives
-	// exactly one VideoFrame for every address in the inclusive export range.
+	// Record is an offline export addressed by frame. It never starts playback
+	// and never reads a wall clock: sampleAt applies one absolute timeline
+	// frame, CaptureRig reads the shot camera's render target, and WebCodecs gets
+	// exactly one video frame for every address in the inclusive range.
 	const [recState, setRecState] = useState("idle"); // "idle" | "recording"
 	const recRef = useRef(null);
 	const tlFrameRef = useRef(0);
@@ -2716,7 +2706,7 @@ export default function App() {
 			case "unsupported_codec": return ko("MP4 encoding is unavailable. Use a current browser with H.264 WebCodecs support (such as Chrome or Edge), enable hardware acceleration, then retry.", "MP4 인코딩을 사용할 수 없어요. H.264 WebCodecs를 지원하는 최신 Chrome·Edge 등에서 하드웨어 가속을 켠 뒤 다시 시도하세요.");
 			case "encode_failed": return ko("Video encoding failed. Retry the same request. If resources are tight, shorten the shot range or lower output resolution before starting a new export.", "영상 인코딩에 실패했어요. 같은 요청을 다시 시도하세요. 리소스가 부족하면 샷 범위를 줄이거나 출력 해상도를 낮춘 뒤 새로 내보내세요.");
 			case "render_failed": return ko("Frame rendering failed. Let the scene finish loading, then retry. If it repeats, shorten the range or reduce output resolution for a new export.", "프레임 렌더링에 실패했어요. 장면 로딩이 끝난 뒤 다시 시도하세요. 반복되면 범위나 출력 해상도를 줄여 새로 내보내세요.");
-			case "aborted": return ko("Export cancelled. No further files will be handed off.", "내보내기를 취소했어요. 추가 파일은 전달하지 않아요.");
+			case "aborted": return ko("Export cancelled. No further files will be handed off.", "내보내기를 취소했어요. 더 이상 파일을 넘기지 않아요.");
 			default: return ko("Export could not finish. Retry the same request. For memory or resource problems, close other heavy tabs or use a shorter range / lower output resolution in a new export.", "내보내기를 완료하지 못했어요. 같은 요청을 다시 시도하세요. 메모리·리소스 문제라면 무거운 탭을 닫거나 범위·출력 해상도를 줄여 새로 내보내세요.");
 		}
 	}
@@ -2760,7 +2750,7 @@ export default function App() {
 			job.controller.signal.throwIfAborted();
 			job.attempt?.succeed();
 			updateExportStatus(job, "completed", { message: request.download
-				? ko("Export completed. Check your export folder or browser downloads; the OS save is not confirmed.", "내보내기를 완료했어요. 내보내기 폴더나 브라우저 다운로드를 확인하세요. OS 저장 완료는 확인할 수 없어요.")
+				? ko("Export completed. Check your export folder or browser downloads; the OS save is not confirmed.", "내보내기를 마쳤어요. 내보내기 폴더나 브라우저 다운로드를 확인하세요. 운영체제의 저장 완료는 확인할 수 없어요.")
 				: ko("Export pipeline completed. The requesting tool handles the file handoff.", "내보내기 처리를 완료했어요. 요청한 도구에서 파일 전달을 처리합니다.") });
 			if (!request.external) {
 				if (request.kind === "video") { track("export:video_succeeded", { format: "mp4" }); trackFeature("export_video"); }
@@ -2989,7 +2979,7 @@ export default function App() {
 			const name = fileName ?? `cozyclay-${slate}.mp4`;
 			await saveExport(result.blob, name);
 			setRecordedVideoName(name);
-			setToast((isKo, ko) => ko(`${name} exported · ${result.frameCount} frames`, `${name} 내보내기 완료 · ${result.frameCount}프레임`, `${name} 已导出 · ${result.frameCount} 帧`));
+			setToast((isKo, ko) => ko(`${name} exported · ${result.frameCount} frames`, `${name} 내보냄 · ${result.frameCount}프레임`, `已导出 ${name} · ${result.frameCount} 帧`));
 			return { ...result, fileName: name };
 		}
 		return result;
@@ -3034,13 +3024,13 @@ export default function App() {
 				{busy && !message && <p>{stage === "mux"
 					? ko("Finalizing MP4. Progress is indeterminate; this stage cannot be interrupted.", "MP4 마무리 중이에요. 진행률은 알 수 없으며 이 단계는 중단할 수 없어요.")
 					: stage === "flush" ? ko("Finishing encoder output. Progress is indeterminate.", "인코더 출력을 마무리하고 있어요. 진행률은 알 수 없어요.")
-					: kind === "frame" ? ko("Handing off existing PNGs. The file handoff cannot be cancelled.", "기존 PNG를 전달하고 있어요. 파일 전달은 취소할 수 없어요.")
-					: stage === "archive" ? ko("Building the ZIP. Cancel takes effect after the current work unit, before the file handoff.", "ZIP을 만드는 중이에요. 취소는 현재 작업이 끝난 뒤 파일 전달 전에 적용돼요.")
-					: stage === "depth" || stage === "frames" ? ko("Cancel stops at the next frame boundary, before the file handoff.", "취소하면 파일 전달 전 다음 프레임 경계에서 멈춰요.")
+					: kind === "frame" ? ko("Handing off existing PNGs. The file handoff cannot be cancelled.", "이미 만든 PNG를 넘기는 중이에요. 파일 전달은 취소할 수 없어요.")
+					: stage === "archive" ? ko("Building the ZIP. Cancel takes effect after the current work unit, before the file handoff.", "ZIP을 만드는 중이에요. 취소하면 지금 작업 단위가 끝난 뒤, 파일을 넘기기 전에 멈춰요.")
+					: stage === "depth" || stage === "frames" ? ko("Cancel stops at the next frame boundary, before the file handoff.", "취소하면 다음 프레임 경계에서, 파일을 넘기기 전에 멈춰요.")
 					: phase === "preparing" ? ko("Preparing the renderer and checking MP4 support…", "렌더러를 준비하고 MP4 지원을 확인하고 있어요…")
 					: ko("Encoding the requested frames, not yet a completed file.", "요청한 프레임을 인코딩 중이에요. 아직 파일이 완성되지 않았어요.")}</p>}
 				{retryable && <p>{ko("Retry keeps the original shot, camera, range and settings; it does not change your edits.", "다시 시도하면 원래 샷·카메라·범위·설정을 사용하며 편집 내용은 바꾸지 않아요.")}</p>}
-				{handedOff > 0 && <p>{ko(`${handedOff} file(s) already handed off. Retry skips those files; check your export folder or browser downloads because OS saves cannot be confirmed.`, `파일 ${handedOff}개는 이미 전달했어요. 다시 시도할 때 해당 파일은 건너뛰어요. OS 저장은 확인할 수 없으니 내보내기 폴더나 브라우저 다운로드를 확인하세요.`, `已交付 ${handedOff} 个文件。重试时会跳过这些文件；由于无法确认系统保存，请检查导出文件夹或浏览器下载。`)}</p>}
+				{handedOff > 0 && <p>{ko(`${handedOff} file${handedOff > 1 ? "s" : ""} already handed off. Retry skips those files; check your export folder or browser downloads because OS saves cannot be confirmed.`, `파일 ${handedOff}개는 이미 넘겼어요. 다시 시도하면 그 파일은 건너뛰어요. 운영체제의 저장 완료는 확인할 수 없으니 내보내기 폴더나 브라우저 다운로드를 확인하세요.`, `已交付 ${handedOff} 个文件。重试会跳过这些文件；由于无法确认系统是否保存成功，请检查导出文件夹或浏览器下载。`)}</p>}
 				<div className="export-status-actions">
 					{busy && cancellable && <button type="button" data-testid="export-cancel" onClick={stopShotRecording}>{ko("Cancel export", "내보내기 취소")}</button>}
 					{retryable && <button type="button" data-testid="export-retry" disabled={recState === "recording"} onClick={() => void retryExport()}>{ko("Retry same export", "같은 내보내기 재시도")}</button>}
@@ -3056,25 +3046,20 @@ export default function App() {
 		}
 		const attempt = startExportAttempt({ export_kind: "otio", format: "otio", surface: embedMode ? "embed" : "studio", objects: sceneObjects.length });
 		try {
-			const activeScene = scenes.find((scene) => scene.id === activeSceneId);
+			const activeScene = scenes.find((entry) => entry.id === activeSceneId);
 			const exportScene = {
 				...playbackScene,
 				name: activeScene?.name,
 				activeCharacterId: activeChar.id,
-				characters: characters.map((entry) => ({
-					...entry,
-					sessionMotion: entry.id === activeChar.id ? motion : entry.sessionMotion,
-				})),
+				characters: characters.map((entry) => entry.id === activeChar.id ? { ...entry, sessionMotion: motion } : { ...entry }),
 				objects: sceneObjects,
 			};
-			const serialized = serializeOtio(exportScene, shots);
-			const blob = new Blob([serialized], { type: "application/json" });
+			const text = serializeOtio(exportScene, shots);
+			const blob = new Blob([text], { type: "application/json" });
 			const slug = (activeScene?.name ?? "cut-list").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "cut-list";
 			await saveExport(blob, `cozyclay-${slug}.otio`); attempt.succeed();
-			const frameCount = shots.reduce((total, shot) => total + shot.endFrame - shot.startFrame + 1, 0);
-			setToast(ko(`OTIO saved · ${shots.length} shots · ${frameCount} frames`,
-				`OTIO 저장됨 · ${shots.length}샷 · ${frameCount}프레임`,
-				`OTIO 已保存 · ${shots.length} 个镜头 · ${frameCount} 帧`));
+			const frameCount = shots.reduce((sum, entry) => sum + (entry.endFrame - entry.startFrame + 1), 0);
+			setToast(ko(`OTIO saved · ${shots.length} shots · ${frameCount} frames`, `OTIO 저장됨 · 샷 ${shots.length}개 · ${frameCount}프레임`, `OTIO 已保存 · ${shots.length} 个镜头 · ${frameCount} 帧`));
 		} catch (error) {
 			attempt.fail(error); setToast(error?.message || String(error));
 		}
@@ -3215,12 +3200,12 @@ export default function App() {
 			if (!job.request.context.shots.length) throw new Error(ko("Add at least one Shot before exporting a keyframe pack", "키프레임 팩을 내보내려면 샷을 하나 이상 추가하세요"));
 			for (const [order, index] of targets.entries()) {
 				if (job.request.handedOff.has(index)) continue;
-				job.label = ko(`Shot ${order + 1} of ${targets.length}`, `샷 ${order + 1} / ${targets.length}`, `镜头 ${order + 1} / ${targets.length}`);
+				job.label = ko(`Shot ${order + 1} of ${targets.length}`, `샷 ${order + 1} / ${targets.length}`, `第 ${order + 1} 个镜头，共 ${targets.length} 个`);
 				const pack = await buildShotKeyframePack(job.request.context.shots[index], index, null, job);
 				job.controller.signal.throwIfAborted();
 				await saveExport(new Blob([pack.bytes], { type: "application/zip" }), pack.name);
 				job.request.handedOff.add(index);
-				setToast(ko(`${pack.name} exported · ${pack.entries.length} files`, `${pack.name} 내보내기 완료 · 파일 ${pack.entries.length}개`, `${pack.name} 已导出 · ${pack.entries.length} 个文件`));
+				setToast(ko(`${pack.name} exported · ${pack.entries.length} files`, `${pack.name} 내보냄 · 파일 ${pack.entries.length}개`, `已导出 ${pack.name} · ${pack.entries.length} 个文件`));
 				await exportBoundary(job);
 			}
 		}));
@@ -3233,7 +3218,7 @@ export default function App() {
 		try {
 			const dataUrls = renderPassDataUrls();
 			for (const kind of ["depth", "normal"]) { await saveExport(dataUrls[kind], passFileName(kind)); handedOff += 1; }
-			setToast(ko("Depth and normal passes exported", "뎁스·노멀 패스를 내보냈어요"));
+			setToast(ko("Depth and normal passes exported", "뎁스와 노멀 패스를 내보냈어요"));
 			attempt.succeed(); trackFeature("export_render_pass");
 		} catch (error) {
 			attempt.fail(error, "render_failed", handedOff); setToast(error?.message || String(error));
@@ -3293,7 +3278,7 @@ export default function App() {
 				createCanvas: storyboardCanvas,
 			});
 			await saveExport(canvas.toDataURL("image/png"), "cozyclay-storyboard.png");
-			setToast(ko(`Storyboard saved · ${cells.length} shots`, `스토리보드 저장됨 · ${cells.length}샷`, `故事板已保存 · ${cells.length} 个镜头`));
+			setToast(ko(`Storyboard saved · ${cells.length} shots`, `스토리보드 저장됨 · 샷 ${cells.length}개`, `故事板已保存 · ${cells.length} 个镜头`));
 			attempt.succeed(); trackFeature("export_storyboard");
 		} catch (error) {
 			attempt.fail(error); setToast(error?.message || String(error));
@@ -3667,13 +3652,13 @@ export default function App() {
 	});
 	const railRecording = cameraPerformance.rail;
 
-	// Browser acceptance seam: it invokes the exact production exporter but
-	// suppresses the download, returning only serializable evidence.
+	// Browser acceptance seam: the exact production exporter with the download
+	// held back, returning only evidence that survives serialization.
 	useEffect(() => {
 		const api = async (options = {}) => {
 			const { probeMetadata = false, ...range } = options;
-			const { blob, ...result } = await runShotExport({ ...range, download: false });
-			if (!probeMetadata) return { ...result, blobSize: blob.size };
+			const { blob, ...rest } = await runShotExport({ ...range, download: false });
+			if (!probeMetadata) return { ...rest, blobSize: blob.size };
 			const url = URL.createObjectURL(blob);
 			const video = document.createElement("video");
 			let metadata;
@@ -3696,7 +3681,7 @@ export default function App() {
 				video.load();
 				URL.revokeObjectURL(url);
 			}
-			return { ...result, blobSize: blob.size, metadata };
+			return { ...rest, blobSize: blob.size, metadata };
 		};
 		window.__exportOffscreen = api;
 		return () => {
@@ -3713,11 +3698,11 @@ export default function App() {
 	// timeline hint so a path that forces a crawl or a sprint is visible
 	// before spending a generation on it.
 	const pathSpeed = useMemo(() => {
-		if (waypoints.length < 1) return null;
+		if (!waypoints.length) return null;
 		let min = Infinity;
 		let max = 0;
-		const path = [rootStart(), ...[...waypoints].sort((a, b) => a.frame - b.frame)];
-		for (let i = 1; i < path.length; i += 1) {
+		const path = [rootStart(), ...[...waypoints].sort((p, q) => p.frame - q.frame)];
+		for (let i = 1; i < path.length; i++) {
 			const a = path[i - 1];
 			const b = path[i];
 			const seconds = (b.frame - a.frame) / tlFps;
@@ -3868,14 +3853,15 @@ export default function App() {
 	}
 
 	function copyPrompt(prompt) {
-		const write = navigator.clipboard?.writeText(prompt);
-		if (!write) return;
-		write
-			.then(() => {
+		const pending = navigator.clipboard?.writeText(prompt);
+		if (!pending) return;
+		pending.then(
+			() => {
 				setCopied(true);
 				setToast(ko("Prompt copied to clipboard", "프롬프트를 클립보드에 복사했어요"));
-			})
-			.catch(() => {});
+			},
+			() => {},
+		);
 	}
 
 	function generate() {
@@ -3987,7 +3973,7 @@ export default function App() {
 			} else await save(snapshot.frame, "blocking-frame.png");
 			frameJob.done = true;
 			setResult((current) => current === frameJob.source ? { ...current, downloaded: true } : current);
-			setToast(ko("Frame export finished. Check your export folder or browser downloads.", "프레임 내보내기가 끝났어요. 내보내기 폴더나 브라우저 다운로드를 확인하세요."));
+			setToast(ko("Frame export finished. Check your export folder or browser downloads.", "프레임 내보내기를 마쳤어요. 내보내기 폴더나 브라우저 다운로드를 확인하세요."));
 		});
 		frameExportRef.current = frameJob;
 		return executeExportRequest(frameJob.request);
@@ -4325,7 +4311,7 @@ export default function App() {
 		setProjectStartupOpen, setProjectBrowserOpen, runStudioAction,
 		projectManifest, projectSaveState, recState, exportMenuTriggerRef, exportMenuOpen,
 		exportShotIdRef, setExportMenuOpen, exportPhaseLabel,
-		resultOpen, shots, exportKeyframePacks, exportAiReference: () => openAiReferenceDialog({ shots, shotOutput, recRef, setToast, ko, tlFps, executeExportRequest, exportRequest, runShotExport, updateExportStatus, exportBoundary, saveExport, setAiReferenceAsk, characters, shotFramingAtFrame, cameraSubjectsAt, filmback }),
+		resultOpen, shots, exportKeyframePacks, exportAiReference: () => openAiReferenceDialog({ shots, shotOutput, recRef, setToast, ko, tlFps, executeExportRequest, exportRequest, runShotExport, updateExportStatus, exportBoundary, saveExport, setAiReferenceAsk, characters, shotFramingAtFrame, cameraSubjectsAt, filmback, sceneCast: cameraSubjects.cast, captureShotFramePng }),
 		hasCameraKeys, motion, exportRenderPasses, exportDepthVideo, exportStoryboard,
 		downloadOtioCutList, projectStatus, liveWorkspaceHandle, selectedHierarchyId, selectHierarchy,
 		aimEditorAtKeyLight, characters, ikFrames, ikMode,
@@ -4792,8 +4778,8 @@ export default function App() {
 									setPathDraw(false);
 									const metrics = pathMetrics(createObjectPath({ points }));
 									setToast(ko(`Travel path drawn — ${metrics.length.toFixed(1)} m, ${points.length} points`,
-										`이동 경로 완성 — ${metrics.length.toFixed(1)} m, 점 ${points.length}개`,
-										`移动路径已完成 — ${metrics.length.toFixed(1)} m，${points.length} 个点`));
+										`이동 경로를 그렸어요 — ${metrics.length.toFixed(1)} m, 점 ${points.length}개`,
+										`已绘制移动路径 — ${metrics.length.toFixed(1)} 米，${points.length} 个点`));
 								}}
 								onCameraChange={commitManualCameraFraming}
 							/>
@@ -4918,9 +4904,9 @@ export default function App() {
 								editorLook={!embedMode}
 								ikMode={ikMode}
 								// Preview IS the shot player's render path: DualRender tests this branch
-								// first, so the embed and playground rail land in the letterboxed
-								// player. Studio look-through keeps playMode false and flies the
-								// shot camera in the editing draw instead.
+								// first, so the embed and the playground rail land in the
+								// letterboxed player. Studio look-through keeps playMode false
+								// and flies the shot camera inside the editing draw instead.
 								playMode={preview}
 								lookThrough={lookThroughShot}
 								insetCollapsed={workspaceLayout.insetCollapsed || workflowMode === "motion" || workflowMode === "pose" || workflowMode === "sculpt"}
@@ -4942,9 +4928,9 @@ export default function App() {
 						{glContextLost && (
 							<div className="gl-lost-overlay" role="alert">
 								<div className="gl-lost-card">
-									<strong>{ko("The 3D view lost its graphics context", "3D 뷰가 그래픽 컨텍스트를 잃었어요")}</strong>
-									<p>{ko("Waiting for the browser to restore it. If this stays, reload the studio — scenes autosave.", "브라우저가 복구하기를 기다리는 중이에요. 계속 멈춰 있으면 새로고침하세요 — 장면은 자동 저장됩니다.")}</p>
-									<button type="button" onClick={() => window.location.reload()}>{ko("Reload", "새로고침")}</button>
+									<strong>{ko("The 3D view lost its graphics context", "3D 화면이 그래픽 컨텍스트를 잃었어요")}</strong>
+									<p>{ko("Waiting for the browser to restore it. If this stays, reload the studio — scenes autosave.", "브라우저가 복구하기를 기다리는 중이에요. 계속 이대로면 스튜디오를 새로 고치세요 — 장면은 자동 저장돼요.")}</p>
+									<button type="button" onClick={() => window.location.reload()}>{ko("Reload", "새로 고침")}</button>
 								</div>
 							</div>
 						)}
@@ -5015,7 +5001,7 @@ export default function App() {
 									type="button"
 									className="vp-look-through"
 									aria-label={ko("Look through the shot camera", "샷 카메라 시점으로 보기")}
-									title={ko("Look through the shot camera — right-drag, WASD and orbit set the recording lens (Esc returns)", "샷 카메라 시점으로 보기 — 오른쪽 드래그, WASD, 궤도로 촬영 렌즈를 맞춥니다 (Esc로 복귀)")}
+									title={ko("Look through the shot camera — right-drag, WASD and orbit set the recording lens (Esc returns)", "샷 카메라 시점으로 보기 — 오른쪽 드래그, WASD, 궤도 회전으로 녹화 렌즈를 맞춰요 (Esc로 돌아오기)")}
 									onClick={enterShotLook}
 								>
 									<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -5024,7 +5010,7 @@ export default function App() {
 										<path d="M9 21H3v-6" />
 										<path d="M3 21l8-8" />
 									</svg>
-									{ko("Look through", "샷 시점")}
+									{ko("Look through", "시점 보기")}
 								</button>
 							</span>
 						</div>
@@ -5150,7 +5136,7 @@ export default function App() {
 			)}
 			{restoreOffer && (
 				<div className="asset-delete-toast" role="status">
-					<span>{ko(`Restore last project${restoreOffer.name ? `: ${restoreOffer.name}` : ""}`, `마지막 프로젝트 복원${restoreOffer.name ? `: ${restoreOffer.name}` : ""}`, `恢复上次项目${restoreOffer.name ? `：${restoreOffer.name}` : ""}`)}</span>
+					<span>{ko(`Restore last project${restoreOffer.name ? `: ${restoreOffer.name}` : ""}`, `지난 프로젝트 복원${restoreOffer.name ? `: ${restoreOffer.name}` : ""}`, `恢复上一个项目${restoreOffer.name ? `：${restoreOffer.name}` : ""}`)}</span>
 					<button
 						type="button"
 						onClick={async () => {

@@ -1,268 +1,261 @@
 #!/usr/bin/env node
-/**
- * Cutouts, end to end in a real browser.
- *
- * The record maths is covered by verify-scene-objects.mjs and the import path
- * by verify-scene-assets.mjs, both in node. What neither can prove is the part
- * that only exists in a running page: that a picked file decodes, lands in
- * IndexedDB, comes back as a texture, and hangs on a card of the right metric
- * size the right way up. This drives Chrome over CDP with a real file on a
- * real <input type="file">.
- *
- * Run: `npm run dev:ui` in one shell, then
- * `QA_URL=http://127.0.0.1:5180/app/ npm run qa:browser -- node test/verify-cutout-browser.mjs`.
- * The QA browser defaults to the studio route (`/app/`), not the landing page.
- */
-
-import { deflateSync } from "node:zlib";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+// Image cutouts end to end in a running Studio: a picked PNG decodes, is stored,
+// comes back as a texture, hangs on a card of the right metric size and the right
+// way up, and survives a reload. Record maths and the import path have their own
+// node tests (verify-scene-objects, verify-scene-assets); this covers the page.
+// Start the UI with `npm run dev:ui`, then:
+//   QA_URL=http://127.0.0.1:5180/app/ npm run qa:browser -- node test/verify-cutout-browser.mjs
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { deflateSync } from "node:zlib";
 
-/* ------------------------------------------------------- a test image ---- */
+const port = Number(process.env.CDP_PORT || 9222);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ---- the test image -------------------------------------------------------
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
 	let c = n;
-	for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+	for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
 	return c >>> 0;
 });
-const crc32 = (buffer) => {
+
+function crc32(bytes) {
 	let c = 0xffffffff;
-	for (const byte of buffer) c = CRC_TABLE[(c ^ byte) & 0xff] ^ (c >>> 8);
+	for (const byte of bytes) c = CRC_TABLE[(c ^ byte) & 0xff] ^ (c >>> 8);
 	return (c ^ 0xffffffff) >>> 0;
-};
-const chunk = (type, data) => {
-	const head = Buffer.alloc(8);
-	head.writeUInt32BE(data.length, 0);
-	head.write(type, 4, "ascii");
-	const crc = Buffer.alloc(4);
-	crc.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type, "ascii"), data])), 0);
-	return Buffer.concat([head, data, crc]);
-};
-/**
- * An RGBA PNG that is deliberately NOT square (so an aspect bug shows up as a
- * wrong width) and deliberately NOT symmetric top-to-bottom: the top half is
- * red, the bottom half green, and the outer 20% is fully transparent. A card
- * hung upside down, or one whose alpha is ignored, is visible in that alone.
- */
-function testPng(width = 120, height = 240) {
-	const raw = Buffer.alloc(height * (width * 4 + 1));
-	let at = 0;
-	for (let y = 0; y < height; y++) {
-		raw[at++] = 0; // filter: none
-		for (let x = 0; x < width; x++) {
-			const transparent = x < width * 0.2 || x > width * 0.8;
-			const top = y < height / 2;
-			raw[at++] = transparent ? 0 : top ? 220 : 30;
-			raw[at++] = transparent ? 0 : top ? 40 : 200;
-			raw[at++] = 40;
-			raw[at++] = transparent ? 0 : 255;
-		}
-	}
-	const ihdr = Buffer.alloc(13);
-	ihdr.writeUInt32BE(width, 0);
-	ihdr.writeUInt32BE(height, 4);
-	ihdr[8] = 8; // bit depth
-	ihdr[9] = 6; // colour type: RGBA
-	return Buffer.concat([
-		Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-		chunk("IHDR", ihdr),
-		chunk("IDAT", deflateSync(raw)),
-		chunk("IEND", Buffer.alloc(0)),
-	]);
 }
 
-/* ------------------------------------------------------------- driver ---- */
+function chunk(type, data) {
+	const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+	const length = Buffer.alloc(4);
+	length.writeUInt32BE(data.length);
+	const checksum = Buffer.alloc(4);
+	checksum.writeUInt32BE(crc32(body));
+	return Buffer.concat([length, body, checksum]);
+}
 
-const port = Number(process.env.CDP_PORT || 9222);
+// Tall, not square, so an aspect bug shows; red over green, so a flipped card shows.
+function doorwayPng(width, height) {
+	const header = Buffer.alloc(13);
+	header.writeUInt32BE(width, 0);
+	header.writeUInt32BE(height, 4);
+	header[8] = 8; // bit depth
+	header[9] = 6; // RGBA
+	const rowBytes = 1 + width * 4;
+	const raw = Buffer.alloc(rowBytes * height);
+	for (let y = 0; y < height; y += 1) {
+		raw[y * rowBytes] = 0; // no filter
+		const colour = y < height / 2 ? [220, 40, 40] : [30, 200, 40];
+		for (let x = 0; x < width; x += 1) {
+			if (x < width * 0.2 || x >= width * 0.8) continue;
+			raw.set([...colour, 255], y * rowBytes + 1 + x * 4);
+		}
+	}
+	const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+	return Buffer.concat([signature, chunk("IHDR", header), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+
+// ---- DevTools connection --------------------------------------------------
+
 const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-const page = targets.find((target) => target.type === "page" && target.webSocketDebuggerUrl);
-if (!page) throw new Error("no page target on the QA browser");
-
-const ws = new WebSocket(page.webSocketDebuggerUrl);
+const target = targets.find((entry) => entry.type === "page" && entry.webSocketDebuggerUrl);
+if (!target) throw new Error(`no page target on DevTools port ${port}`);
+const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => {
 	ws.onopen = resolve;
 	ws.onerror = reject;
 });
-let nextId = 1;
-const pending = new Map();
+
+let nextId = 0;
+const waiting = new Map();
 const pageErrors = [];
-ws.onmessage = (event) => {
-	const message = JSON.parse(event.data);
-	if (message.method === "Runtime.exceptionThrown") {
-		pageErrors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
+ws.onmessage = ({ data }) => {
+	const message = JSON.parse(data);
+	if (message.id && waiting.has(message.id)) {
+		const { resolve, reject } = waiting.get(message.id);
+		waiting.delete(message.id);
+		if (message.error) reject(new Error(`${message.error.message} (${message.error.code})`));
+		else resolve(message.result);
 		return;
 	}
-	if (!message.id || !pending.has(message.id)) return;
-	const { resolve, reject } = pending.get(message.id);
-	pending.delete(message.id);
-	if (message.error) reject(new Error(JSON.stringify(message.error)));
-	else resolve(message.result);
-};
-const send = (method, params = {}) =>
-	new Promise((resolve, reject) => {
-		const id = nextId++;
-		pending.set(id, { resolve, reject });
-		ws.send(JSON.stringify({ id, method, params }));
-	});
-const evaluate = async (expression) => {
-	const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-	if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || "evaluate failed");
-	return result.result.value;
-};
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const waitFor = async (expression, { timeoutMs = 8000, intervalMs = 120 } = {}) => {
-	const deadline = Date.now() + timeoutMs;
-	while (Date.now() < deadline) {
-		if (await evaluate(expression).catch(() => false)) return true;
-		await sleep(intervalMs);
+	if (message.method === "Runtime.exceptionThrown") {
+		const details = message.params.exceptionDetails;
+		pageErrors.push(details.exception?.description || details.text);
 	}
-	return false;
 };
 
-let failures = 0;
-const expect = (name, condition, detail = "") => {
-	console.log(`${condition ? "PASS" : "FAIL"} ${name}${condition ? "" : ` — ${detail}`}`);
-	if (!condition) failures += 1;
-};
-
-await send("Page.enable");
-await send("Runtime.enable");
-await send("DOM.enable");
-for (let i = 0; i < 60 && !(await evaluate("!!window.__sceneHistory && document.querySelectorAll('.hierarchy-row').length > 0").catch(() => false)); i++) {
-	await sleep(200);
+function send(method, params = {}) {
+	return new Promise((resolve, reject) => {
+		nextId += 1;
+		waiting.set(nextId, { resolve, reject });
+		ws.send(JSON.stringify({ id: nextId, method, params }));
+	});
 }
 
-const dir = mkdtempSync(join(tmpdir(), "cozyclay-cutout-"));
-const file = join(dir, "Doorway.png");
-writeFileSync(file, testPng());
+async function evaluate(expression) {
+	const result = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+	if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+	return result.result?.value;
+}
 
+// An expression that throws counts as not yet true.
+async function waitFor(expression, ms = 8000) {
+	const deadline = Date.now() + ms;
+	while (Date.now() < deadline) {
+		try {
+			if (await evaluate(expression)) return true;
+		} catch { /* not there yet */ }
+		await sleep(100);
+	}
+	return false;
+}
+
+// ---- reporting ------------------------------------------------------------
+
+let failures = 0;
+function check(name, ok, detail) {
+	if (ok) {
+		console.log(`PASS ${name}`);
+		return;
+	}
+	failures += 1;
+	console.log(`FAIL ${name} - ${JSON.stringify(detail)}`);
+}
+const near = (value, expected, tolerance) => typeof value === "number" && Math.abs(value - expected) <= tolerance;
+
+// ---- page probes ----------------------------------------------------------
+
+const STUDIO_READY = "!!window.__sceneHistory && document.querySelectorAll('.hierarchy-row').length > 0";
+const PNG_INPUT = "[...document.querySelectorAll('input[type=file]')].find((input) => (input.getAttribute('accept') || '').includes('image/png'))";
+const rowWith = (words) => `[...document.querySelectorAll('.hierarchy-row')].find((row) => ${JSON.stringify(words)}.some((word) => row.textContent.includes(word)))`;
+const field = (name) => `document.querySelector('.inspector-scroll [data-field=${name}]')`;
+
+// The scene is reached through the shot camera's parents; the card is the first
+// mesh that carries a cutoutTexture key in its userData.
+const CARD = `(() => {
+	let root = window.__cozyclay?.shotCam;
+	while (root?.parent) root = root.parent;
+	let card = null;
+	root?.traverse((node) => {
+		if (!card && node.isMesh && node.userData && Object.hasOwn(node.userData, "cutoutTexture")) card = node;
+	});
+	return card;
+})()`;
+const CARD_FACTS = `(() => {
+	const card = ${CARD};
+	if (!card) return null;
+	const { material, geometry } = card;
+	const image = material.map?.image;
+	return {
+		hasMap: !!material.map,
+		imageWidth: image ? image.width ?? image.naturalWidth : null,
+		imageHeight: image ? image.height ?? image.naturalHeight : null,
+		flipY: material.map?.flipY,
+		alphaTest: material.alphaTest,
+		transparent: material.transparent,
+		depthWrite: material.depthWrite,
+		side: material.side,
+		width: geometry.parameters?.width,
+		height: geometry.parameters?.height,
+		y: card.position.y,
+	};
+})()`;
+
+async function click(expression) {
+	const point = await evaluate(`(() => {
+		const el = ${expression};
+		if (!el) return null;
+		el.scrollIntoView({ block: "center" });
+		const r = el.getBoundingClientRect();
+		return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+	})()`);
+	if (!point) throw new Error(`nothing to click for ${expression}`);
+	for (const type of ["mousePressed", "mouseReleased"]) {
+		await send("Input.dispatchMouseEvent", { type, x: point.x, y: point.y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+	}
+}
+
+// React only sees an edit made through the native value setter.
+function typeInto(expression, value) {
+	return evaluate(`(() => {
+		const input = ${expression};
+		const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+		setter.call(input, ${JSON.stringify(value)});
+		input.dispatchEvent(new Event("change", { bubbles: true }));
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		return true;
+	})()`);
+}
+
+async function waitForStudio() {
+	await waitFor(STUDIO_READY, 12000);
+}
+
+// ---- the run --------------------------------------------------------------
+
+const folder = mkdtempSync(join(tmpdir(), "cozyclay-cutout-"));
 try {
-	/* ------------------------------------------------------------ import --- */
+	const pngPath = join(folder, "Doorway.png");
+	writeFileSync(pngPath, doorwayPng(120, 240));
 
-	// The picker lives in the Props inspector, so the suite has to get there
-	// the way a user does: select the Props row, then press the button.
-	await evaluate("[...document.querySelectorAll('.hierarchy-row')].find((row) => /Props|소품/.test(row.textContent))?.click()");
-	await sleep(300);
-	const hasButton = await waitFor("!!document.querySelector('input[type=file][accept*=\"image/png\"]')");
-	expect("the set offers an image import", hasButton);
+	await send("Page.enable");
+	await send("Runtime.enable");
+	await send("DOM.enable");
+	await waitForStudio();
 
-	const { root } = await send("DOM.getDocument");
-	const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: 'input[type=file][accept*="image/png"]' });
-	await send("DOM.setFileInputFiles", { nodeId, files: [file] });
+	// Import
+	await click(rowWith(["Props", "소품"]));
+	check("the Props row offers a PNG file input", await waitFor(`!!${PNG_INPUT}`), "no file input accepting image/png");
 
-	const arrived = await waitFor(
-		"[...document.querySelectorAll('.hierarchy-row')].some((row) => row.textContent.includes('Doorway'))",
-		{ timeoutMs: 10000 },
-	);
-	expect("a picked image becomes an object in the set", arrived);
+	const { root } = await send("DOM.getDocument", { depth: 0 });
+	await evaluate(`(${PNG_INPUT})?.setAttribute("data-qa-cutout-input", ""), true`);
+	const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: "[data-qa-cutout-input]" });
+	if (!nodeId) throw new Error("the PNG file input is gone before the file could be handed to it");
+	await send("DOM.setFileInputFiles", { nodeId, files: [pngPath] });
+	check("the picked PNG becomes a Doorway row", await waitFor(`!!${rowWith(["Doorway"])}`, 10000), "no Doorway row within 10 s");
 
-	/* -------------------------------------------------------- the record --- */
+	// Inspector: the new card is normally selected; select it when it is not.
+	if (!await waitFor(`!!${field("cutout-height")}`, 3000)) await click(rowWith(["Doorway"]));
+	await waitFor(`!!${field("cutout-height")}`);
+	const fields = await evaluate(`({ height: Number(${field("cutout-height")}?.value), width: Number(${field("cutout-width")}?.value) })`);
+	check("a fresh card is 1.8 m tall", near(fields.height, 1.8, 1e-9), fields);
+	check("the card width follows the picture aspect", near(fields.width, 0.9, 0.01), fields);
 
-	const inspector = await evaluate(`(() => {
-		const height = document.querySelector('.inspector-scroll input[data-field="cutout-height"]');
-		const width = document.querySelector('.inspector-scroll input[data-field="cutout-width"]');
-		return { height: height ? Number(height.value) : null, width: width ? Number(width.value) : null };
-	})()`);
-	expect("a fresh card stands at the figure's height", inspector.height === 1.8, JSON.stringify(inspector));
-	expect(
-		"the card's width is derived from the picture, not guessed",
-		inspector.width !== null && Math.abs(inspector.width - 0.9) < 0.01,
-		JSON.stringify(inspector),
-	);
+	// The card in the 3D scene
+	await waitFor(`!!(${CARD})?.material?.map`);
+	const card = (await evaluate(CARD_FACTS)) || {};
+	check("the card material has a texture map", card.hasMap === true, card);
+	check("the texture image is 120 by 240", card.imageWidth === 120 && card.imageHeight === 240, card);
+	check("the texture is not flipped on upload", card.flipY === false, card);
+	// Alpha cut keeps depth writes; the low threshold works because
+	// alpha-to-coverage smooths the soft silhouette edges.
+	check("the card is alpha cut and writes depth", card.alphaTest === 0.15 && card.transparent === false && card.depthWrite === true, card);
+	check("the card geometry is 0.9 by 1.8", near(card.height, 1.8, 1e-6) && near(card.width, 0.9, 1e-6), card);
+	check("the card stands on the floor", near(card.y, 0.9, 1e-6), card);
+	check("the card is double sided", card.side === 2, card);
 
-	/* --------------------------------------------------------- the card --- */
-
-	const card = await evaluate(`(() => {
-		let node = window.__cozyclay?.shotCam;
-		while (node && !node.isScene) node = node.parent;
-		if (!node) return { error: 'no scene' };
-		let mesh = null;
-		node.traverse((object) => { if (object.isMesh && object.userData && 'cutoutTexture' in object.userData) mesh = object; });
-		if (!mesh) return { error: 'no cutout mesh' };
-		const map = mesh.material.map;
-		const size = new (mesh.geometry.constructor === Object ? Object : Object)();
-		return {
-			hasTexture: !!map,
-			textureWidth: map?.image?.width ?? null,
-			textureHeight: map?.image?.height ?? null,
-			flipY: map?.flipY ?? null,
-			alphaTest: mesh.material.alphaTest,
-			transparent: mesh.material.transparent,
-			depthWrite: mesh.material.depthWrite,
-			side: mesh.material.side,
-			geometryWidth: mesh.geometry.parameters.width,
-			geometryHeight: mesh.geometry.parameters.height,
-			baseY: mesh.position.y,
-			castShadow: mesh.castShadow,
-		};
-	})()`);
-	expect("the imported picture is on the card", card.hasTexture === true, JSON.stringify(card));
-	expect("the texture is the picture that was imported", card.textureWidth === 120 && card.textureHeight === 240, JSON.stringify(card));
-	expect("the picture is not hung upside down", card.flipY === false, JSON.stringify(card));
-	// 0.15, not 0.5: with alphaToCoverage spending the canvas's MSAA samples
-	// on the silhouette, the test only has to reject what is genuinely
-	// nothing — 0.5 would kill half-lit edge pixels the coverage pass resolves.
-	expect(
-		"the card is alpha-CUT, so it keeps writing depth",
-		card.alphaTest === 0.15 && card.transparent === false && card.depthWrite === true,
-		JSON.stringify(card),
-	);
-	expect("the card is metric: 1.8 m tall, 0.9 m wide", Math.abs(card.geometryHeight - 1.8) < 1e-6 && Math.abs(card.geometryWidth - 0.9) < 1e-6, JSON.stringify(card));
-	expect("the card stands on the floor rather than through it", Math.abs(card.baseY - 0.9) < 1e-6, JSON.stringify(card));
-	expect("a card seen edge-on is still a card", card.side === 2, JSON.stringify(card));
-
-	/* ---------------------------------------------------------- resizing --- */
-
-	await evaluate(`(() => {
-		const input = document.querySelector('.inspector-scroll input[data-field="cutout-height"]');
-		const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-		setter.call(input, '3.6');
-		input.dispatchEvent(new Event('change', { bubbles: true }));
-		input.dispatchEvent(new Event('input', { bubbles: true }));
-	})()`);
+	// Resize
+	await typeInto(field("cutout-height"), "3.6");
 	await sleep(400);
-	const resized = await evaluate(`(() => {
-		let node = window.__cozyclay?.shotCam;
-		while (node && !node.isScene) node = node.parent;
-		let mesh = null;
-		node.traverse((object) => { if (object.isMesh && object.userData && 'cutoutTexture' in object.userData) mesh = object; });
-		return mesh ? { width: mesh.geometry.parameters.width, height: mesh.geometry.parameters.height } : null;
-	})()`);
-	expect(
-		"editing the height rebuilds the card's width with it",
-		Math.abs(resized.height - 3.6) < 1e-6 && Math.abs(resized.width - 1.8) < 1e-6,
-		JSON.stringify(resized),
-	);
+	const resized = (await evaluate(CARD_FACTS)) || {};
+	check("a height edit rebuilds the card at 1.8 by 3.6", near(resized.height, 3.6, 1e-6) && near(resized.width, 1.8, 1e-6), resized);
 
-	/* ------------------------------------------------------- persistence --- */
-
+	// Persistence
 	await send("Page.reload");
-	for (let i = 0; i < 150; i++) {
-		await sleep(200);
-		if (await evaluate("!!document.querySelector('canvas')").catch(() => false)) break;
-	}
-	for (let i = 0; i < 60 && !(await evaluate("!!window.__sceneHistory && document.querySelectorAll('.hierarchy-row').length > 0").catch(() => false)); i++) {
-		await sleep(200);
-	}
-	const survived = await waitFor(
-		`(() => {
-			let node = window.__cozyclay?.shotCam;
-			while (node && !node.isScene) node = node.parent;
-			if (!node) return false;
-			let mesh = null;
-			node.traverse((object) => { if (object.isMesh && object.userData && 'cutoutTexture' in object.userData) mesh = object; });
-			return !!mesh?.material?.map;
-		})()`,
-		{ timeoutMs: 15000 },
-	);
-	expect("the card and its picture come back after a reload", survived);
+	await waitFor("!!document.querySelector('canvas')", 30000);
+	await waitForStudio();
+	const restored = await waitFor(`!!(${CARD})?.material?.map`, 15000);
+	check("the textured card survives a reload", restored, "no textured cutout mesh within 15 s");
 
-	expect("no uncaught page errors", pageErrors.length === 0, pageErrors.join(" | "));
+	// Errors
+	check("no uncaught page errors", pageErrors.length === 0, pageErrors);
 } finally {
-	rmSync(dir, { recursive: true, force: true });
+	rmSync(folder, { recursive: true, force: true });
 	ws.close();
 }
 
 if (failures) process.exit(1);
 console.log("all cutout browser checks PASS");
+process.exit(0);

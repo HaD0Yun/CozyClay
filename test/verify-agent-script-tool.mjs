@@ -185,7 +185,7 @@ const toolCommands = () => commands.filter(command => command.name !== "resolve_
 		return { placed, visualStatus: check.visualStatus, carriesImage: "dataUrl" in check };
 	`);
 	assert.deepEqual(toolCommands().map(command => command.action ?? command.name), ["inspect_studio", "object.add", "object.add", "object.add", "object.add", "object.add", "verify_result"], "the fixture hub received the script's 7 commands");
-	assert.deepEqual(commands.filter(command => String(command.action).startsWith("agent.turn.")).map(command => command.action), ["agent.turn.begin", "agent.turn.mark", "agent.turn.finish"], "the animation turn is one transaction; the script marks where it starts");
+	assert.deepEqual(commands.filter(command => String(command.action).startsWith("agent.turn.")).map(command => command.action), ["agent.turn.begin", "agent.turn.finish"], "the animation turn is one transaction");
 	const starts = events.filter(event => event.type === "tool.start"), dones = events.filter(event => event.type === "tool.done");
 	assert.deepEqual(starts.map(event => [event.name, event.label]), [["script", "Run a script"]], "exactly one tool.start, for script");
 	assert.equal(dones.length, 1, "exactly one tool.done");
@@ -225,7 +225,7 @@ const toolCommands = () => commands.filter(command => command.name !== "resolve_
 	console.log("PASS one script call runs 7 commands: one tool.start/done pair, calls[7], no image bytes, one history entry");
 }
 
-// --- (c) a script that throws after 3 edits rolls its own edits back ---
+// --- (c) a script that throws after 3 edits keeps them, says which stay, and the turn is one undo step ---
 {
 	const preTurn = { objects: objects.read(), entry: app.historyEntry(false) };
 	const { events } = await scriptTurn(`
@@ -240,17 +240,41 @@ const toolCommands = () => commands.filter(command => command.name !== "resolve_
 	assert.match(result.error.message, /ran out of room/);
 	assert.equal(result.calls.length, 3, "calls[] says how far the script got");
 	assert.ok(result.calls.every(call => call.ok && call.name === "run_action"));
-	assert.equal(result.rollback?.status, "rolled_back", JSON.stringify(result));
-	assert.equal(typeof result.rollback.receiptId, "string");
-	assert.deepEqual(result.rollback.affectedIds, ["crate-0", "crate-1", "crate-2"], "the rollback names the script's own edits");
-	assert.deepEqual(commands.filter(command => String(command.action).startsWith("agent.turn.")).map(command => command.action), ["agent.turn.begin", "agent.turn.mark", "agent.turn.rollback", "agent.turn.finish"]);
-	assert.deepEqual({ objects: objects.read(), entry: app.historyEntry(false) }, preTurn, "the script's edits rolled back; nothing else was in the turn");
-	assert.equal(events.filter(event => event.type === "receipt").length, 0, "a rolled-back turn authors nothing");
-	console.log("PASS a script that throws after 3 edits rolls its edits back and reports calls[3]");
+	assert.equal(result.rollback, undefined, "nothing is rolled back");
+	assert.equal(result.failedAt, undefined, "no nested call was refused: the script's own error ended it");
+	assert.equal(result.kept, "calls 1-3 went through and stay");
+	assert.deepEqual(commands.filter(command => String(command.action).startsWith("agent.turn.")).map(command => command.action), ["agent.turn.begin", "agent.turn.finish"]);
+	assert.deepEqual(objects.read().slice(preTurn.objects.length).map(object => object.id), ["crate-0", "crate-1", "crate-2"], "the scene is what the rows say: the three crates");
+	const receiptFrames = events.filter(event => event.type === "receipt");
+	assert.equal(receiptFrames.length, 1, "the turn lands as one entry");
+	const undone = bus.run("edit.undo", { receiptId: receiptFrames[0].receipt.receiptId }, { origin: "agent", commandId: crypto.randomUUID(), host: identity, expectedRevision: revision.current });
+	assert.equal(undone.status, "undone", JSON.stringify(undone));
+	assert.deepEqual({ objects: objects.read(), entry: app.historyEntry(false) }, preTurn, "one undo restores the pre-turn document");
+	console.log("PASS a script that throws after 3 edits keeps them (kept: calls 1-3), one undo step for the turn");
 }
 
-// --- (d) a failing script rolls back only its own edits: a take installed earlier in the same
-// turn (motion.compile before the script, in the reported session) stays installed ---
+// --- (c2) a nested refusal ends the script: failedAt names it, the calls before it stay ---
+{
+	const preTurn = { objects: objects.read(), entry: app.historyEntry(false) };
+	const { events } = await scriptTurn(`
+		await tools.run_action({ action: "object.add", args: { object: { id: "post-0", x: 0, y: 0, z: 1 } } });
+		await tools.run_action({ action: "object.add", args: { object: { id: "post-1", x: 1, y: 0, z: 1 } } });
+		await tools.run_action({ action: "no.such.action", args: {} });
+		await tools.run_action({ action: "object.add", args: { object: { id: "post-2", x: 2, y: 0, z: 1 } } });
+	`);
+	const result = events.find(event => event.type === "tool.done").result;
+	assert.equal(result.ok, false, JSON.stringify(result));
+	assert.equal(result.failedAt, 3, JSON.stringify(result));
+	assert.equal(result.calls[2].ok, false);
+	assert.equal(result.kept, "calls 1-2 went through and stay");
+	assert.deepEqual(objects.read().slice(preTurn.objects.length).map(object => object.id), ["post-0", "post-1"], "the calls before the refusal stay; the code after it did not run");
+	const receipt = events.find(event => event.type === "receipt").receipt;
+	bus.run("edit.undo", { receiptId: receipt.receiptId }, { origin: "agent", commandId: crypto.randomUUID(), host: identity, expectedRevision: revision.current });
+	assert.deepEqual({ objects: objects.read(), entry: app.historyEntry(false) }, preTurn, "one undo restores the pre-turn document");
+	console.log("PASS a refused nested call: failedAt 3, calls 1-2 stay, the code after it did not run, one undo step");
+}
+
+// --- (d) a failing script keeps its own edits and a take installed earlier in the same turn ---
 {
 	const preTurn = { objects: objects.read(), takes: takes.read(), entry: app.historyEntry(false) };
 	const install = { type: "toolCall", id: "take-1", name: "run_action", arguments: { action: "take.install", args: { characterId: "char-a", takeId: "take-squat-smoke" } } };
@@ -264,19 +288,19 @@ const toolCommands = () => commands.filter(command => command.name !== "resolve_
 	assert.equal(installed.ok, true, JSON.stringify(installed));
 	const result = scripted.result;
 	assert.equal(result.ok, false, JSON.stringify(result));
-	assert.equal(result.rollback?.status, "rolled_back", JSON.stringify(result));
-	assert.deepEqual(result.rollback.affectedIds, ["wall", "lamp"], "the rollback names the script's own edits, not the take");
-	assert.deepEqual(takes.read(), { ...preTurn.takes, "char-a": "take-squat-smoke" }, "the take installed before the script survives its rollback");
-	assert.deepEqual(objects.read(), preTurn.objects, "the script's objects are gone");
-	assert.deepEqual(commands.filter(command => String(command.action).startsWith("agent.turn.")).map(command => command.action), ["agent.turn.begin", "agent.turn.mark", "agent.turn.rollback", "agent.turn.finish"]);
+	assert.equal(result.rollback, undefined, JSON.stringify(result));
+	assert.equal(result.kept, "calls 1-2 went through and stay");
+	assert.deepEqual(takes.read(), { ...preTurn.takes, "char-a": "take-squat-smoke" }, "the take installed before the script stays");
+	assert.deepEqual(objects.read().slice(preTurn.objects.length).map(object => object.id), ["wall", "lamp"], "the script's objects stay, as its rows say");
+	assert.deepEqual(commands.filter(command => String(command.action).startsWith("agent.turn.")).map(command => command.action), ["agent.turn.begin", "agent.turn.finish"]);
 	const receiptFrames = events.filter(event => event.type === "receipt");
-	assert.equal(receiptFrames.length, 1, "the turn still lands as one entry, holding the take");
+	assert.equal(receiptFrames.length, 1, "the turn still lands as one entry, holding the take and the script's objects");
 	const turnReceipt = receiptFrames[0].receipt;
-	assert.deepEqual(turnReceipt.affectedIds, ["char-a"]);
+	assert.deepEqual([...turnReceipt.affectedIds].sort(), ["char-a", "lamp", "wall"]);
 	const undone = bus.run("edit.undo", { receiptId: turnReceipt.receiptId }, { origin: "agent", commandId: crypto.randomUUID(), host: identity, expectedRevision: revision.current });
 	assert.equal(undone.status, "undone", JSON.stringify(undone));
 	assert.deepEqual({ objects: objects.read(), takes: takes.read(), entry: app.historyEntry(false) }, preTurn, "one undo still restores the pre-turn document");
-	console.log("PASS a failing script rolls back only its own edits: the take installed before it stays, the turn is one undo step");
+	console.log("PASS a failing script keeps its edits and the take installed before it, the turn is one undo step");
 }
 
 // --- (e) the editor settling the script's own edit a render later moves the revision past the
@@ -297,4 +321,27 @@ const toolCommands = () => commands.filter(command => command.name !== "resolve_
 	assert.equal(result.rollback, undefined, "nothing rolled back");
 	assert.ok(objects.read().some(object => object.id === "lamp"), "the script's edit landed");
 	console.log("PASS a script's own edit settling a render later does not make its next call stale");
+}
+
+// --- (f) what a failed script says against what its tools did, on plain tools: a failure without a code is named too;
+// calls started at once with the one that failed are waited for, so every call that went through has its row; a refusal
+// the script caught does not name the script's own later error ---
+{
+	const { createScriptTool } = await import("../bin/agent/script-tool.mjs");
+	const did = [];
+	const plain = () => createScriptTool({ tools: [
+		{ name: "add", description: "adds", handler: async ({ id }) => { did.push(id); return { ok: true, affectedIds: [id] }; } },
+		{ name: "slow", description: "adds 60 ms later", handler: async ({ id }) => { await new Promise(resolve => setTimeout(resolve, 60)); did.push(id); return { ok: true, affectedIds: [id] }; } },
+		{ name: "refuse", description: "refuses", handler: async () => { throw Object.assign(new Error("x must be a number"), { code: "INVALID_ARGUMENT" }); } },
+		{ name: "gone", description: "throws without a code", handler: async () => { throw new Error("the hub is gone"); } },
+	] });
+	const run = async code => { did.length = 0; const result = await plain().handler({ code }, {}); const at = [...did]; await new Promise(resolve => setTimeout(resolve, 120)); return { result, at, later: did.slice(at.length) }; };
+	const uncoded = await run(`await tools.add({ id: "a" }); await tools.gone({}); await tools.add({ id: "b" });`);
+	assert.deepEqual([uncoded.result.failedAt, uncoded.result.kept, uncoded.at], [2, "calls 1 went through and stay", ["a"]]);
+	const atOnce = await run(`await Promise.all([tools.add({ id: "a" }), tools.slow({ id: "late" }), tools.refuse({})]); await tools.add({ id: "after" });`);
+	assert.deepEqual(atOnce.result.calls.map(call => [call.name, call.ok]), [["add", true], ["refuse", false], ["slow", true]], "the call left running has its row");
+	assert.deepEqual([atOnce.result.failedAt, atOnce.result.kept, atOnce.at, atOnce.later], [2, "calls 1, 3 went through and stay", ["a", "late"], []], "nothing lands after the answer");
+	const caught = await run(`await tools.add({ id: "a" }); try { await tools.refuse({}); } catch {} throw new Error("own");`);
+	assert.deepEqual([caught.result.failedAt, caught.result.kept], [undefined, "calls 1 went through and stay"]);
+	console.log("PASS a failed script's rows are what its tools did: a failure without a code, calls started at once, a caught refusal");
 }

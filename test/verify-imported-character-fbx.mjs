@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// A character imported from an FBX file (character-import.js), without a browser: the repo's own
-// public/models/x-bot-tpose.fbx parsed by three's FBXLoader, as the asset store's mesh cache parses it. FBXLoader nests a
-// same-name copy of every bone that two skinned meshes share (129 bones, 65 names); the import folds the copies.
+// A character imported from an FBX file (character-import.js), without a browser. three's FBXLoader nests a same-name
+// copy of every bone that two skinned meshes share; the import folds the copies. The source here is that shape built
+// by hand: the rig character model (src/rig-model.js, 65 bones) with a same-name copy under 64 of them, each at its
+// bone's place (129 bones, 65 names).
 //   (a) adaptCharacterScene reads 65 joints and detects mixamo; a copy that moved off its bone is still refused.
 //   (b) playback: a standIdle + walkTo compiled on the adapted rig, baked at a placement and played with playTakeFrame,
 //       puts the file's pelvis, feet, hands and head on the compiled joints, and every nested copy stays on its bone.
-import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { buildRigModel } from "../src/rig-model.js";
 import { adaptCharacterScene } from "../src/character-import.js";
 import { registerCastRigs } from "../src/character-rig.js";
 import { playTakeFrame } from "../src/character-playback.js";
@@ -23,8 +23,13 @@ function expect(name, condition, detail = "") {
 	if (!condition) failures += 1;
 }
 const refusal = fn => { try { fn(); return null; } catch (error) { return error.message; } };
-const bytes = readFileSync(new URL("../public/models/x-bot-tpose.fbx", import.meta.url));
-const parse = () => new FBXLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), "");
+const parse = () => {
+	const root = buildRigModel("x-bot-tpose"), bones = [];
+	root.traverse(o => { if (o.isBone) bones.push(o); });
+	for (const bone of bones.slice(0, -1)) { const copy = new THREE.Bone(); copy.name = bone.name; bone.add(copy); }
+	root.updateMatrixWorld(true);
+	return root;
+};
 
 // --- (a) read and adapt -----------------------------------------------------------------------------------------------
 const source = parse(), all = [];

@@ -35,9 +35,10 @@ expect("asset patch keeps the input immutable", document.scenes[0].objects.lengt
 const duplicate = appendAssetCutout(added.document, asset);
 expect("the same asset is not duplicated", !duplicate.changed && duplicate.reason === "already-in-scene" && added.document.scenes[0].objects.length === 1);
 expect("invalid assets are rejected", appendAssetCutout(document, { id: "foreign" }).reason === "invalid-asset");
+const meshAsset = { id: `mesh-${"a".repeat(32)}` };
 expect(
-	"a mesh id cannot become a cutout — workflow image sync is pictures only",
-	appendAssetCutout(document, { id: `mesh-${"a".repeat(32)}` }).reason === "invalid-asset",
+	"a mesh asset id is not a cutout: workflow image sync handles pictures only",
+	appendAssetCutout(document, meshAsset).reason === "invalid-asset",
 );
 const motionDocument = createSceneDocument({ seedCharacter: true });
 const spec = { schema: "cozyclay.motion-spec.v1", fps: 24, frames: 48, use: [{ skill: "standIdle", f0: 0 }] };

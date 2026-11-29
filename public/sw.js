@@ -12,7 +12,8 @@ const CACHE_PREFIX = "cozyclay-pwa-";
 // v8: CozyClay 3 drops the shipped walk clip (motion is compiled in the studio).
 // v9: start-screen template thumbnails (public/thumbs, tools/render-start-thumbs.mjs).
 // v10: the City Block starter and its thumbnails are removed.
-const CACHE_NAME = `${CACHE_PREFIX}v10`;
+// v11: the rig character model is made in the page; its two model files are gone.
+const CACHE_NAME = `${CACHE_PREFIX}v11`;
 // The installable app is the studio, not the landing page.
 const APP_SHELL = "/app/";
 const CORE_ASSETS = [
@@ -25,42 +26,37 @@ const CORE_ASSETS = [
 	"./icons/apple-touch-icon.png",
 	"./favicon.ico",
 	"./fonts/inter-latin.woff2",
-	"./models/x-bot-tpose.fbx",
-	"./models/y-bot-tpose.fbx",
 	"./thumbs/blank-stage-light.webp",
 	"./thumbs/blank-stage-dark.webp",
 ];
 
-async function cacheResponse(cache, request, response) {
+// A precached asset must arrive whole; a broken install is better than an
+// offline studio that is missing a file.
+function cacheRequired(cache, request, response) {
 	if (!response.ok || response.type === "opaque") {
-		throw new Error(`Required offline asset failed: ${request}`);
+		return Promise.reject(new Error(`Required offline asset failed: ${request.url || request}`));
 	}
-	await cache.put(request, response.clone());
-	return response;
+	return cache.put(request, response.clone()).then(() => response);
 }
 
+// Cache the scripts and styles the app shell points at (their names carry a build hash).
 async function cacheBuiltAssets(cache) {
 	const response = await fetch(APP_SHELL, { cache: "reload" });
 	if (!response.ok) throw new Error("Required offline app shell failed");
 	await cache.put(APP_SHELL, response.clone());
 	const html = await response.text();
-	const assetUrls = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
-		.map((match) => new URL(match[1], self.location.href))
-		.filter((url) => url.origin === self.location.origin)
-		.map((url) => url.href);
-	await Promise.all(assetUrls.map(async (url) => {
-		const asset = await fetch(url, { cache: "reload" });
-		await cacheResponse(cache, url, asset);
-	}));
+	const urls = new Set();
+	for (const match of html.matchAll(/\b(?:src|href)="([^"]+)"/g)) {
+		const url = new URL(match[1], self.location.href);
+		if (url.origin === self.location.origin) urls.add(url.href);
+	}
+	await Promise.all([...urls].map(async (href) => cacheRequired(cache, href, await fetch(href, { cache: "reload" }))));
 }
 
 self.addEventListener("install", (event) => {
 	event.waitUntil((async () => {
 		const cache = await caches.open(CACHE_NAME);
-		await Promise.all(CORE_ASSETS.map(async (url) => {
-			const response = await fetch(url, { cache: "reload" });
-			await cacheResponse(cache, url, response);
-		}));
+		await Promise.all(CORE_ASSETS.map(async (asset) => cacheRequired(cache, asset, await fetch(asset, { cache: "reload" }))));
 		await cacheBuiltAssets(cache);
 	})());
 });
@@ -68,25 +64,25 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
 	event.waitUntil((async () => {
 		const names = await caches.keys();
-		await Promise.all(names
-			.filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
-			.map((name) => caches.delete(name)));
+		await Promise.all(names.filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME).map((name) => caches.delete(name)));
 		await self.clients.claim();
 	})());
 });
 
+// The page asks for the waiting worker to take over once the user accepts the update.
 self.addEventListener("message", (event) => {
 	if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("fetch", (event) => {
-	const { request } = event;
+	const request = event.request;
 	const url = new URL(request.url);
 	// Landing-page playground presets are edited in place (a cache-first hit would pin the first version a visitor saw).
 	// Model weights have their own hash-checked cache; a copy here doubles the storage and turns a 404 into "offline".
 	if (url.pathname.startsWith("/scenes/") || url.pathname.endsWith(".onnx")) return;
 	if (request.method !== "GET") return;
 	if (url.origin !== self.location.origin) return;
+	// Media elements ask for byte ranges; answer them from the network, or slice the cached copy offline.
 	if (request.headers.has("range")) {
 		event.respondWith((async () => {
 			try {
@@ -94,18 +90,19 @@ self.addEventListener("fetch", (event) => {
 			} catch {
 				const cached = await caches.match(url.href);
 				if (!cached) return new Response(null, { status: 504 });
-				const bytes = await cached.arrayBuffer();
-				const range = request.headers.get("range")?.match(/bytes=(\d+)-(\d*)/);
+				const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("range") || "");
 				if (!range) return cached;
+				const bytes = new Uint8Array(await cached.arrayBuffer());
+				const total = bytes.length;
 				const start = Number(range[1]);
-				const end = range[2] ? Number(range[2]) : bytes.byteLength - 1;
-				const chunk = bytes.slice(start, end + 1);
-				return new Response(chunk, {
+				const end = range[2] ? Math.min(Number(range[2]), total - 1) : total - 1;
+				const body = bytes.slice(start, end + 1);
+				return new Response(body, {
 					status: 206,
 					headers: {
 						"accept-ranges": "bytes",
-						"content-length": String(chunk.byteLength),
-						"content-range": `bytes ${start}-${end}/${bytes.byteLength}`,
+						"content-length": String(body.length),
+						"content-range": `bytes ${start}-${end}/${total}`,
 						"content-type": cached.headers.get("content-type") || "application/octet-stream",
 					},
 				});
@@ -113,25 +110,23 @@ self.addEventListener("fetch", (event) => {
 		})());
 		return;
 	}
-
+	// Pages are network-first so a deploy shows up on the next load; the cache covers offline.
 	if (request.mode === "navigate") {
 		event.respondWith((async () => {
 			const cache = await caches.open(CACHE_NAME);
 			try {
-				const response = await fetch(request);
-				return cacheResponse(cache, request, response);
+				return await cacheRequired(cache, request, await fetch(request));
 			} catch {
 				return (await cache.match(request)) || (await cache.match(APP_SHELL)) || (await cache.match("/app/index.html"));
 			}
 		})());
 		return;
 	}
-
+	// Everything else of this origin is cache-first.
 	event.respondWith((async () => {
 		const cached = await caches.match(request);
 		if (cached) return cached;
 		const cache = await caches.open(CACHE_NAME);
-		const response = await fetch(request);
-		return cacheResponse(cache, request, response);
+		return cacheRequired(cache, request, await fetch(request));
 	})());
 });

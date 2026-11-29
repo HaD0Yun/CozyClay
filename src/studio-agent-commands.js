@@ -15,7 +15,7 @@ import { StudioProtocolError, StudioSchemas, STUDIO_PATCH_KINDS, STUDIO_PATCH_DE
 import { sampleContactSheetFrames } from './studio-contact-sheet.js';
 import { attachedFrameOp, attachedPlace, parentFrameOp, writeAttached } from './studio-local-frame.js';
 import { supportGaps, liftOffDeck, floorLiftWarnings, placedTogether } from './studio-support-gap.js';
-import { contactBody, interpenetration } from './solid-contact.js';
+import { contactBody, interpenetration } from './solid-contact.js'; import { nameHolder, nameTakenText } from './object-made.js';
 
 const DEG = Math.PI / 180, EPS = 1e-8, CHARACTER_SUPPORT_TOLERANCE = 5e-3;
 const fail = (code, message) => { throw new StudioProtocolError(code, message); };
@@ -227,7 +227,7 @@ export function arrangement(command, before, ports) {
     if (id && !entity) fail('AMBIGUOUS_TARGET', `Edited target '${id}' is not present in the draft; ids of parts created in this batch are not known yet, so use the part name in position references and create it before it is referenced.`);
     let op = resolveOpRefs(rawOp, draft(), id);
     if (op.op === 'create') {
-      if (op.name && rows.some(e => normalizedName(isObject ? e.name ?? '' : characterName(e)) === normalizedName(op.name))) fail('DUPLICATE_NAME', 'Create name already exists in the domain.');
+      if (op.name && (isObject ? nameHolder(rows, op.name) : rows.some(e => normalizedName(characterName(e)) === normalizedName(op.name)))) fail('DUPLICATE_NAME', isObject ? nameTakenText(op.name, nameHolder(rows, op.name)) : 'Create name already exists in the domain.');
       let parentId;
       if (isObject && op.parent !== undefined) {
         parentId = rows.some(e => e.id === op.parent) ? op.parent : createdByName.get(normalizedName(op.parent));
@@ -239,7 +239,7 @@ export function arrangement(command, before, ports) {
       // Parent before placing, so avoidance and overlap checks see one body.
       if (parentId) { rows = setSceneObjectParent(rows, entity.id, parentId); entity = rows.find(e => e.id === entity.id); }
     }
-    if (['create', 'update'].includes(op.op)) {
+    if (['create', 'update'].includes(op.op)) { if (isObject && op.op === 'update' && op.name !== undefined && nameHolder(rows, op.name, entity.id)) fail('DUPLICATE_NAME', nameTakenText(op.name, nameHolder(rows, op.name, entity.id)));
       const attached = Boolean(entity.attach);
       if (attached) op = attachedFrameOp(op, entity);
       else if (op.space === 'parent') op = parentFrameOp(op, entity, rows, createdByName);
@@ -322,10 +322,11 @@ export const FRAMING_ANGLES = { front: 0, 'front three-quarter': 40, profile: 90
 /** Where subject bound points land through one camera: the evidence a
  * frame_shot receipt reports, plus the screen box its details keep. */
 export function projectSubject(points, camera, fov, aspectRatio) {
-  const direction = vector(camera.lookAt).sub(vector(camera.position));
-  const projection = new PerspectiveCamera(fov / DEG, aspectRatio, 0.01, 10000);
-  // A vertical sight line needs the same yaw-defined up as the shot key.
-  projection.position.copy(vector(camera.position)); if (Math.hypot(direction.x, direction.z) < 1e-10) projection.rotation.set(Math.atan2(direction.y, 0), camera.yaw ?? 0, 0, 'YXZ'); else projection.lookAt(vector(camera.lookAt)); projection.updateMatrixWorld(true);
+  const direction = vector(camera.lookAt).sub(vector(camera.position)), projection = new PerspectiveCamera(fov / DEG, aspectRatio, 0.01, 10000);
+  // a straight up or down sight line has no look-at yaw: the camera's own yaw sets the screen's top
+  projection.position.copy(vector(camera.position));
+  if (Math.hypot(direction.x, direction.z) < 1e-10) projection.rotation.set(Math.sign(direction.y) * Math.PI / 2, camera.yaw ?? 0, 0, 'YXZ'); else projection.lookAt(vector(camera.lookAt));
+  projection.updateMatrixWorld();
   const screen = points.map(p => p.clone().project(projection));
   const screenBounds = aabb(screen);
   const behindCamera = points.some(p => p.clone().sub(projection.position).dot(direction) <= 0);
@@ -415,15 +416,14 @@ export function frameDraft(command, state, ports) {
   }
   const direction = vector(camera.lookAt).sub(vector(camera.position));
   if (direction.length() <= EPS) fail('INVALID_ARGUMENT', 'Camera position and aim must differ.');
-  // A vertical aim keeps the existing key yaw, or uses zero for a new shot.
-  const framing = captureFraming({ pos: camera.position, yaw: Math.hypot(direction.x, direction.z) < 1e-10 ? existingKey?.framing.yaw ?? 0 : Math.atan2(-direction.x, -direction.z), pitch: Math.atan2(direction.y, Math.hypot(direction.x, direction.z)), fovDeg: fov / DEG });
-  const keyId = (hold ? existingKey?.id : shot.cameraKeys.find(k => k.frame === frame)?.id) ?? createStableItemId('camera-key');
-  const keys = hold ? [{ id: keyId, frame, framing }] : [...shot.cameraKeys.filter(k => k.frame !== frame), { id: keyId, frame, framing }].sort((a, b) => a.frame - b.frame);
+  // a vertical sight line keeps the key's yaw (else 0), so the screen's top stays where it was
+  const level = Math.hypot(direction.x, direction.z), vertical = level < 1e-10, framing = captureFraming({ pos: camera.position, yaw: vertical ? existingKey?.framing.yaw ?? 0 : Math.atan2(-direction.x, -direction.z), pitch: Math.atan2(direction.y, level), fovDeg: fov / DEG });
+  const keyId = (hold ? existingKey?.id : shot.cameraKeys.find(k => k.frame === frame)?.id) ?? createStableItemId('camera-key'), keys = hold ? [{ id: keyId, frame, framing }] : [...shot.cameraKeys.filter(k => k.frame !== frame), { id: keyId, frame, framing }].sort((a, b) => a.frame - b.frame);
   const subjectIds = subjects.map(entry => entry.id), nextShot = { ...shot, subjectIds, cameraKeys: keys, camera: { ...shot.camera, mode: 'keys' } };
   const shots = created ? [nextShot] : state.shotDocument.shots.map(s => s.id === shot.id ? nextShot : s);
   const { screenBounds, checks: projected } = projectSubject(points, { ...camera, yaw: framing.yaw }, fov, state.filmback.aspectRatio), derivedSize = projected.derivedSize;
   const sight = sightChecks(subjects, boxes, camera.position, state, ports), checks = { ...projected, ...sight.checks };
-  const resolvedCamera = { ...camera, ...(Math.hypot(direction.x, direction.z) < 1e-10 ? { yaw: framing.yaw } : {}), sensorId: state.filmback.sensorId, slate: derivedSize };
+  const resolvedCamera = { ...camera, ...(vertical ? { yaw: framing.yaw } : {}), sensorId: state.filmback.sensorId, slate: derivedSize };
   // Not a manual override: the keys drive the live shot camera from here, so a
   // later playhead move shows what the export renders at that frame.
   const draft = { shotDocument: { ...state.shotDocument, shots }, camera: resolvedCamera, manual: false };

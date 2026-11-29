@@ -34,7 +34,7 @@ Mass is never a CozyClay scene field. The motion spec sets it (`spec.objects[id]
 
 CozyClay records sit on their base pivot (bottom centre) and turn by Euler XYZ in degrees. A cylinder along X is therefore a Y cylinder turned `rotZ` -90 with its pivot at the -X end. Blender objects are built with their transforms applied (identity rotation, unit scale), are named by their set id, and carry `mass` and `fixed` custom properties.
 
-The Y Bot is a Mixamo file, so the builder loads `public/models/y-bot-tpose.fbx` at build time and no .blend is committed. Blender's FBX import gives the armature scale 0.01 and a 90° X rotation, with the hips at 0.998 m. The builder sets the scene back to 24 fps (the import sets 30).
+The Y Bot rig file is not in the repository (the Studio makes its rig character in the page), so the builder loads a copy at build time and no .blend is committed: give its path with `--fbx` or `COZYCLAY_BENCH_RIG_FBX` (`test/bench/physics/rig-file.mjs`). Blender's FBX import gives the armature scale 0.01 and a 90° X rotation, with the hips at 0.998 m. The builder sets the scene back to 24 fps (the import sets 30).
 
 ## Check: both tools open a set at the same coordinates
 

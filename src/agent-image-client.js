@@ -61,5 +61,5 @@ export function stylizeErrorMessage(error) {
 	if (error?.code === "entitlement") return ko("This account cannot generate images.", "이 계정은 이미지를 생성할 수 없어요.");
 	if (error?.status === 401 || error?.code === "auth") return ko("Sign in with ChatGPT in the Agent panel first.", "먼저 Agent 패널에서 ChatGPT로 로그인하세요.");
 	const reason = error?.message || ko("unknown error", "알 수 없는 오류");
-	return ko(`Stylize failed — ${reason}`, `스타일화 실패 — ${reason}`, `风格化失败 — ${reason}`);
+	return ko(`Stylize failed — ${reason}`, `스타일 적용 실패 — ${reason}`, `风格化失败 — ${reason}`);
 }

@@ -58,13 +58,25 @@ const worst = (a, b) => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0
 	// object, duo, push, chop and bowl again when a pose key's inout blend became the minimum-jerk curve (math.js poseEase);
 	// were object aaf885032f862635, duo d0449834e7919d7a, push f76161ac170ff467, chop d0ba3462c327a127, bowl f40598adcca6642a
 	// sit again when its sit, stand and kneel came to have a leading leg and a pelvis roll (legs.js); was 84d6a8d4032f4b35
-	const BEFORE = { locomotion: "25befceded8c9fdc", sit: "12338d4e5742f546", object: "f80816d6d9d79b1e", duo: "56a74df97ef6e8cb", push: "04f8b34932c751ed", chop: "efe2085789d85493", bowl: "d2f2ce56d3fe5889" };
+	// object, push, chop and bowl again when a holding hand came to turn its palm toward the face it holds (hand-hold.js:
+	// only the two hand joints' turns differ, on the frames of a hold and next to it: every position, every other turn
+	// and every prop is the same value); were object f80816d6d9d79b1e, push 04f8b34932c751ed, chop efe2085789d85493, bowl d2f2ce56d3fe5889
+	// and so is the hand note, said again with that turn (the other three demos keep their digests through it)
+	const HAND_WAS = "no fingers and no wrist detail: a hand is one box aligned with the forearm", HAND_NOW = "no fingers: a hand is one box, along the forearm except around a hold";
+	assert.ok(NOTES.includes(HAND_NOW), "the clip's notes say where a hand lies along the forearm");
+	// the release note, said again when it came to say that a plain release leaves the prop where it is (notes.js, stored in every clip)
+	const RELEASE_WAS = "a released prop keeps the hand's velocity exactly, so a swing that is not straight sends it off line";
+	const RELEASE_NOW = "a released prop stays where it is let go, in the air too; one released with roll: true keeps the hand's velocity exactly, so a swing that is not straight sends it off line";
+	// locomotion and push again when two legs of a chain came to meet at the slower leg's mean speed (gait.js travel vb);
+	// were locomotion 25befceded8c9fdc, push 04f8b34932c751ed (push 80e02ff80b746dab with the palm turn alone)
+	const BEFORE = { locomotion: "288970a86d7f0a78", sit: "12338d4e5742f546", object: "d6853413e835b575", duo: "56a74df97ef6e8cb", push: "4d5727278eead74f", chop: "bed5493f5e2e169e", bowl: "ba9011267f40084e" };
 	assert.deepEqual(DEMO_IDS.slice().sort(), Object.keys(BEFORE).sort(), "every demo has a digest");
 	for (const demo of DEMO_IDS) {
 		const { default: spec } = await import(`../../src/lowvis/engine-simple/demos/${demo}.js`);
 		const { clip } = buildClip(structuredClone(spec));
-		clip.notes = clip.notes.map(n => (n === KEYED_NOW ? KEYED_WAS : n === LATER_NOTE ? OLD_NOTE : n === HELD_NOW ? HELD_WAS : n === RUN_NOW ? RUN_WAS : n === KNEEL_NOW ? KNEEL_WAS : n));
+		clip.notes = clip.notes.map(n => (n === KEYED_NOW ? KEYED_WAS : n === LATER_NOTE ? OLD_NOTE : n === HELD_NOW ? HELD_WAS : n === RUN_NOW ? RUN_WAS : n === KNEEL_NOW ? KNEEL_WAS : n === HAND_NOW ? HAND_WAS : n === RELEASE_NOW ? RELEASE_WAS : n));
 		for (const p of clip.props) delete p.by; // what carries a moving prop on each frame came later (verify-prop-owner.mjs)
+		for (const c of clip.characters) { delete c.holds; delete c.turns; } // which hands hold on each frame, and how each hold's palm is left, came later (engine-simple/hand-hold.js)
 		assert.equal(hash(serializeClip(clip)), BEFORE[demo], `demo ${demo}: the same clip as before, byte for byte`);
 	}
 	console.log(`ok digests: ${DEMO_IDS.length} demos compile to the clips of before`);

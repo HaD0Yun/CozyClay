@@ -117,7 +117,7 @@ ids and the layout:
 cclay live inspect --scope entities
 ```
 ```json
-{"revision":{"scene":3,"physics":3,"view":1},"host":{"workspaceId":"8306b693-…","documentEpoch":"9110399f-…","sceneId":"scene-mu3uy6d6-1","sceneEpoch":"69c39cf9-…"},"entities":[{"id":"char-a","kind":"character","token":"target-2","name":"a young woman in a tan coat"}],"total":1,"nextCursor":null}
+{"revision":{"scene":3,"physics":3,"view":1},"host":{"workspaceId":"a881c22c-…","documentEpoch":"5c1e9f04-…","sceneId":"scene-mu3uy6d6-1","sceneEpoch":"0b7d42aa-…"},"entities":[{"id":"char-a","kind":"character","token":"target-2","name":"a young woman in a tan coat"}],"total":1,"nextCursor":null}
 ```
 
 Place a box next to her — `relativeTo` positions it in the subject's own
@@ -211,10 +211,10 @@ full admission envelope — which you build from one `inspect`:
 cclay live inspect --scope shot
 ```
 ```json
-{"revision":{"scene":5,"physics":4,"view":3},"host":{"workspaceId":"8306b693-…","documentEpoch":"9110399f-…","sceneId":"scene-mu3uy6d6-1","sceneEpoch":"69c39cf9-…"},"scope":"document","document":{"shots":[{"id":"shot-mu3uybub-3","name":"Shot 1",…}]},"schema":{"shots":{…}}}
+{"revision":{"scene":5,"physics":4,"view":3},"host":{"workspaceId":"a881c22c-…","documentEpoch":"5c1e9f04-…","sceneId":"scene-mu3uy6d6-1","sceneEpoch":"0b7d42aa-…"},"scope":"document","document":{"shots":[{"id":"shot-mu3uybub-3","name":"Shot 1",…}],…},"schema":{"shots":…}}
 ```
 
-Build the envelope from that response — the four host identity fields and the
+Build the envelope from that response: the four host identity fields and the
 scene revision you saw. Mint your own `commandId`; the editor journals it,
 which is what makes the command reconcilable later:
 
@@ -358,7 +358,7 @@ cclay live inspect --scope scene --ids cube > /tmp/cozyclay-demo/f-c-inspect2.js
 cat /tmp/cozyclay-demo/f-c-inspect2.json
 ```
 ```json
-{"revision":{"scene":3,"physics":3,"view":1},"host":{"workspaceId":"8306b693-…","documentEpoch":"9110399f-…","sceneId":"scene-mu3uy6d6-1","sceneEpoch":"69c39cf9-…"},"scope":"document","document":{"objects":[{"id":"cube","name":"Stand-in box",…}]},"schema":{"objects":{…}}}
+{"revision":{"scene":3,"physics":3,"view":1},"host":{"workspaceId":"a881c22c-…","documentEpoch":"5c1e9f04-…","sceneId":"scene-mu3uy6d6-1","sceneEpoch":"0b7d42aa-…"},"scope":"document","document":{"objects":[{"id":"cube","name":"Stand-in box",…}],…},"schema":{"objects":…}}
 ```
 
 The reload reopened the same project and the box is still there, renamed
@@ -397,9 +397,9 @@ state, never on a guess about what the dead hub saw.
 | verb | what it does | receipt? |
 | --- | --- | --- |
 | `status [--wait]` | the hub, its editors, and the selected one; `--wait` blocks until a selectable editor connects | no |
-| `save --out file.cclayproject [--force]` | save the open scene document locally; `--force` permits replacing an existing file | no |
+| `save --out file.cclayproject [--force]` | save the open scene document to a local project file; `--force` replaces an existing file | no |
 | `describe` | the full live scene document (scenes, objects, characters, camera, timeline) | no |
-| `inspect --scope selection\|scene\|entities\|shot\|motion\|catalogue` `[--ids a,b]` `[--query text]` `[--limit n]` `[--cursor c]` | the scene context: identity, revisions, entity tokens, shots, receipts — the source for admission envelopes | no |
+| `inspect --scope selection\|scene\|entities\|shot\|motion\|catalogue [--ids a,b] [--query text] [--limit n] [--cursor c]` | the scene context — identity, revisions, entity tokens, shots, receipts; the source of every admission envelope | no |
 | `capture --out frame.png [--framing]` | the editor's 640×360 viewport PNG, or with `--framing` the full-resolution shot-camera PNG | no |
 | `capture --frames A-B --out-dir DIR [--step N] [--force]` | every Nth timeline frame from A to B (inclusive; `--frames N` for one) as the full-resolution shot-camera PNG the video export renders, written as `DIR/000000.png` (six-digit frame number) in one session; prints `{ok, dir, frames, first, last, bytes, width, height}` | no |
 | `arrange-objects --op '<json>'` \| `-f ops.json` | create / update / remove / group / ungroup set pieces, up to 100 ops, with relative placement and collision policy | yes |
@@ -438,12 +438,12 @@ it was asked for; the CLI stops at the first such frame with `EDITOR_ERROR`
 (reload the tab). A failure names `details.frame` and how many files were
 already `written`.
 
-The stage fields include `floor` (boolean, default `true`), `keyLight`,
+The stage fields include `floor` (a boolean, default `true`), `keyLight`,
 `lighting`, `environment`, `environmentImage`, `style`, `hasEnvSheet`,
-`camera`, `cameraPresetId`, and `sensorId`. Set `floor` to `false` for a
-void without the lit deck in shots and exports; the optional editor reference
-grid stays on the gizmo layer. A hidden-floor contact-shadow catcher is a
-follow-up.
+`camera`, `cameraPresetId` and `sensorId`. Setting `floor` to `false` gives a
+void: shots and exports draw no lit floor deck. The optional editor reference
+grid stays, on the gizmo layer. A contact-shadow catcher for a hidden floor is
+planned follow-up work and is not available yet.
 
 `patch` carries one target kind per command — its commit domain — because one
 receipt is one revision step and one undo entry; a `character` patch and a
@@ -491,13 +491,19 @@ The editor's motion readiness check refuses the compile with
 motion compile cannot drive; use an X Bot or Y Bot character.` Nothing is
 compiled or installed. Name a rigged character and the same call compiles.
 
-Entity inspection pages default to 12 rows (maximum 32): use `--limit 32` and pass the returned `nextCursor` as `--cursor` until it is null; `total` is the matching entity count. Shot and selection scopes return `scope: "document"`, `document` and `schema`, while entities returns `entities`, `total` and `nextCursor`; all carry top-level `host` and `revision`.
+Entity inspection pages hold 12 rows by default and at most 32. To read every
+entity, pass `--limit 32` and hand each returned `nextCursor` back as
+`--cursor` until it is null; `total` counts the matching entities. The shot
+and selection scopes answer `scope: "document"`, `document` and `schema`; the
+entities scope answers `entities`, `total` and `nextCursor`. Every scope
+carries `host` and `revision` at its top level.
 
 ```sh
 cclay live arrange-objects --op '{"op":"create","source":{"kind":"cube"},"position":{"world":{"x":1,"y":0,"z":2}}}'
 ```
 
-Other placement forms are `{relativeTo, basis, side, gapM, support}`, `{between, fraction, support}` and `{onObject, offsetXZ?}`.
+The other placement forms are `{relativeTo, basis, side, gapM, support}`,
+`{between, fraction, support}` and `{onObject, offsetXZ?}`.
 
 The op JSON for `arrange-*` is one operation, an array of them, or
 `{"ops":[…], "collisionPolicy":"report"|"avoid"}`. Placement is `world`
@@ -514,14 +520,14 @@ cclay live save --out scene.cclayproject
 cclay live save --out scene.cclayproject --force
 ```
 
-The CLI reads `describe` through the existing hub and writes the project itself;
-no Studio file picker or confirmation token is needed. The result is one JSON
-object: `{ok:true, path:"/absolute/scene.cclayproject", bytes:1234}`.
-Existing files are refused with `FILE_EXISTS` unless `--force` is supplied.
-All scenes and the current authoring camera are included. The current describe
-response does not expose workspace layout, custom poses, workflow or embedded
-asset records, so these are omitted; the scene name supplies the saved project
-name. If a hub supplies those project fields, they are included.
+The CLI reads `describe` through the hub that is already running and writes
+the project file itself: no Studio file picker and no confirmation token. It
+prints one JSON object, `{"ok":true,"path":"<absolute path>.cclayproject","bytes":<number>}`.
+An existing file is refused with `FILE_EXISTS` unless `--force` is given. The
+file holds every scene and the current authoring camera, and the scene name
+becomes the project's name. The describe answer does not carry workspace
+layout, custom poses, workflow or embedded asset records, so the file leaves
+them out; a hub that supplies those project fields has them included.
 
 ### Global flags
 
@@ -547,7 +553,11 @@ so piping through `jq` is always safe.
 | 5 | `TIMEOUT` or `UNCERTAIN_APPLY` | do not retry; reconcile or re-inspect |
 | 6 | `STALE_SCENE`, `STALE_TARGET`, `TARGET_BUSY` | `inspect` again and re-issue |
 
-`TAB_HIDDEN` (exit 1) means capture was refused because the Studio page is hidden: its animation-frame callbacks may not have applied the requested frame or camera. Bring the Studio tab to the front or use headless Chrome (whose pages report visible), then capture again. This applies to both preview and `--framing` captures.
+`TAB_HIDDEN` (exit 1) means a capture was refused because the Studio page is
+hidden, so its animation-frame callbacks may not have applied the requested
+frame or camera. Bring the Studio tab to the front, or use headless Chrome
+(its pages report visible), and capture again. This holds for preview
+captures and `--framing` captures alike.
 
 ### The two-editor rule
 
@@ -596,8 +606,8 @@ keep resolving.
 | `anthropic-subscription` | Claude (Anthropic) | Claude sign-in (OAuth); requests run through the official Claude Code binary |
 | `openai` | OpenAI | API key, `OPENAI_API_KEY` |
 | `google` | Google Gemini | API key, `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
-| `minimax` | MiniMax | API key, `MINIMAX_API_KEY` (Anthropic-compatible, `https://api.minimax.io/anthropic`) |
-| `minimax-cn` | MiniMax (China) | API key, `MINIMAX_CN_API_KEY` (Anthropic-compatible, `https://api.minimaxi.com/anthropic`) |
+| `minimax` | MiniMax | API key, `MINIMAX_API_KEY` (Anthropic-compatible, base URL `https://api.minimax.io/anthropic`) |
+| `minimax-cn` | MiniMax (China) | API key, `MINIMAX_CN_API_KEY` (Anthropic-compatible, base URL `https://api.minimaxi.com/anthropic`) |
 | `openrouter` | OpenRouter | API key, `OPENROUTER_API_KEY` |
 | `cliproxy` | CLIProxyAPI | API key, `CLIPROXY_API_KEY` (base URL `CLIPROXY_BASE_URL`, default `http://127.0.0.1:8317`) |
 | `openai-compatible` | OpenAI-compatible server | the server address (default `http://127.0.0.1:11434`) and an optional API key, entered under Connect a model (LM Studio, Ollama, any server with `/v1/models`) |
@@ -788,7 +798,9 @@ the pre-selected actions the index declares (`character.setPose`,
 `inspect_studio { scope: "actions", ids }` and bounded to 6 KB (whole schemas
 only; the ids that did not fit are listed under `omitted`).
 
-`shot.setKeyEase { shotId, keyId, ease }` sets the outgoing camera-key segment to `easeInOut` (default), `linear`, `easeIn`, or `easeOut`; use `null` to restore the default.
+`shot.setKeyEase { shotId, keyId, ease }` sets the ease of the camera-key
+segment that leaves that key: `easeInOut` (the default), `linear`, `easeIn` or
+`easeOut`; `null` restores the default.
 
 Every fix is validated before the note is stored: its action must be in the
 action index, its `args` must be an object, and when the action's schema was

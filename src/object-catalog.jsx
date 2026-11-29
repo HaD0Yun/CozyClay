@@ -25,13 +25,19 @@ const OBJECT_LABELS_KO = {
 };
 
 function displayObjectGroupName(name) {
-	return GROUP_LABELS_KO[name] ? ko(name, GROUP_LABELS_KO[name]) : name;
+	return Object.hasOwn(GROUP_LABELS_KO, name) ? ko(name, GROUP_LABELS_KO[name]) : name;
 }
 
+function localObjectLabel(label) {
+	return Object.hasOwn(OBJECT_LABELS_KO, label) ? ko(label, OBJECT_LABELS_KO[label]) : null;
+}
+
+/** The stored name stays English; "Cube 2" shows as the localised base plus its number. */
 export function displayObjectLabel(label) {
-	const numbered = label.match(/^(.+?) (\d+)$/);
-	if (numbered && OBJECT_LABELS_KO[numbered[1]]) return `${ko(numbered[1], OBJECT_LABELS_KO[numbered[1]])} ${numbered[2]}`;
-	return OBJECT_LABELS_KO[label] ? ko(label, OBJECT_LABELS_KO[label]) : label;
+	const numbered = /^(.*) (\d+)$/.exec(label);
+	const base = numbered && localObjectLabel(numbered[1]);
+	if (base) return `${base} ${numbered[2]}`;
+	return localObjectLabel(label) ?? label;
 }
 
 /** The catalogue grouped by section. Shared with the hierarchy's right-click

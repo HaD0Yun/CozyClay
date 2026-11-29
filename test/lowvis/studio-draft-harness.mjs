@@ -14,6 +14,7 @@ import { addStandIn, installClip, standInOf } from "../../src/lowvis/studio/inst
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { objectTops } from "../../src/lowvis/studio/tops.js";
 import * as O from "../../src/scene-objects.js";
+import { madeArgs } from "../../src/object-made.js";
 
 const coded = (code, message) => Object.assign(new Error(message), { code });
 const changedIds = (before, after) => [...new Set([...before, ...after].map(row => row.id))].filter(id => JSON.stringify(before.find(row => row.id === id)) !== JSON.stringify(after.find(row => row.id === id)));
@@ -53,7 +54,7 @@ export function studioEditor({ refuse = () => false, slow = () => 0 } = {}) {
 		if (action === "object.sculpt") return { ok: true, ...sculpt(args) };
 		if (action === "object.add") {
 			const object = O.createSceneObject(args.kind, before, args.placement);
-			const placed = O.updateSceneObject([object], object.id, { ...(args.placement ?? {}), ...(args.name === undefined ? {} : { name: args.name }) })[0];
+			const placed = { ...O.updateSceneObject([object], object.id, { ...(args.placement ?? {}), ...(args.name === undefined ? {} : { name: args.name }) })[0], ...madeArgs(args) };
 			rows = args.parent === undefined ? [...before, placed] : O.setSceneObjectParent([...before, placed], placed.id, args.parent);
 			return { ok: true, affectedIds: [placed.id] };
 		}
@@ -125,6 +126,8 @@ export function scriptedWriter(compiles, { end = "report", scenes = false } = {}
 			if (signal?.aborted) break;
 			n++;
 			if (!work?.clip) { log?.(`  motion ${n}: rejected (bad spec)`); continue; }
+			// { placed: true, ...written(scene, {}) }: a call that placed a scene with no spec yet (pi/placed.mjs): no compile of the run
+			if (work.placed) { files.set(`clip-${n}.json`, work.clip); log?.(`  motion ${n}: placed, build 0 ms, render 0 ms, 0 image(s)`); onCompiled?.({ n, scene: work.scene, spec: {}, clip: `clip-${n}.json`, told: [], placed: true }); continue; }
 			files.set(`clip-${n}.json`, work.clip);
 			log?.(`  motion ${n}: ok, build 1 ms, render 1 ms, 1 image(s)`);
 			last = { n, work };

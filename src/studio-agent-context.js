@@ -82,7 +82,9 @@ export function buildStudioContext({ actions, ...input }) {
 	const detailed = new Set(raw.entities.map(e => e.id));
 	const cm = value => { const rounded = Math.round(value * 100) / 100; return rounded === 0 ? 0 : rounded; };
 	const indexRow = e => ({ id: e.id, kind: e.kind, ...(e.name ? { name: [...e.name].slice(0, 60).join("") } : {}),
-		...(e.position ? { position: { x: cm(e.position.x), y: cm(e.position.y), z: cm(e.position.z) } } : {}) });
+		...(e.position ? { position: { x: cm(e.position.x), y: cm(e.position.y), z: cm(e.position.z) } } : {}),
+		// who made it (object-made.js), once: a detailed row says it itself
+		...(e.made && !detailed.has(e.id) ? { made: e.made } : {}) });
 	raw.entityIndex = [...raw.entities, ...everyEntity.filter(e => !detailed.has(e.id)).sort(compareIds)]
 		.slice(0, STUDIO_CONTEXT_LIMITS.entityIndex).sort(compareIds).map(indexRow);
 	raw.shots.sort((a, b) => Number(b.id === raw.shot?.id) - Number(a.id === raw.shot?.id) || compareIds(a, b));
@@ -92,7 +94,8 @@ export function buildStudioContext({ actions, ...input }) {
 	raw.recentReceipts = raw.recentReceipts.slice(0, STUDIO_CONTEXT_LIMITS.recentReceipts);
 	// Detailed rows are chosen by relevance, not id order, so the continuation
 	// is the first page of the full id-ordered listing.
-	const page = () => { raw.entityPage = { returned: raw.entities.length, total, truncated: raw.entities.length < total, nextCursor: raw.entities.length < total ? studioEntityCursor(raw, 0) : null }; };
+	const ordered = [...everyEntity].sort(compareIds);
+	const page = () => { raw.entityPage = { returned: raw.entities.length, total, truncated: raw.entities.length < total, nextCursor: raw.entities.length < total ? studioEntityCursor(raw, 0) : null }; indexOmitted(); };
 	page();
 	if (utf8ByteLength(escapeContext(raw)) > STUDIO_CONTEXT_MAX_BYTES) {
 		// Compact every mandatory target before dropping any detail or bystander.
@@ -104,7 +107,14 @@ export function buildStudioContext({ actions, ...input }) {
 		// Entity index rows go last, and never one for a detailed entity. The
 		// command index is never trimmed: a command it omits could not be found.
 		const kept = new Set(raw.entities.map(e => e.id));
-		for (let i = raw.entityIndex.length - 1; i >= 0 && utf8ByteLength(escapeContext(raw)) > STUDIO_CONTEXT_MAX_BYTES; i--) if (!kept.has(raw.entityIndex[i].id)) raw.entityIndex.splice(i, 1);
+		for (let i = raw.entityIndex.length - 1; i >= 0 && utf8ByteLength(escapeContext(raw)) > STUDIO_CONTEXT_MAX_BYTES; i--) if (!kept.has(raw.entityIndex[i].id)) { raw.entityIndex.splice(i, 1); indexOmitted(); }
+	}
+	// Neither cut is silent: past the 400 rows or the 64 KiB an entity has no index row, so the page names how many and
+	// where they start in the id-ordered listing (scope "entities" with that cursor; every row past it is one of them or detailed).
+	function indexOmitted() {
+		const { indexOmitted: _n, indexCursor: _c, ...rest } = raw.entityPage, indexed = new Set(raw.entityIndex.map(e => e.id));
+		const first = ordered.findIndex(e => !indexed.has(e.id)), count = ordered.length - indexed.size;
+		raw.entityPage = first === -1 || count < 1 ? rest : { ...rest, indexOmitted: count, indexCursor: studioEntityCursor(raw, first) };
 	}
 	encodeStudioContext(raw); // Never slice JSON bytes or silently lose a target.
 	return freezeStudioData(raw);

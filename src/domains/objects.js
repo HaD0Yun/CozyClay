@@ -49,7 +49,7 @@ import { cutOutBackground, maskAsset } from "../matte.js";
 import { parseRigNodeId } from "../hierarchy-model.js";
 import { StudioProtocolError } from "../studio-agent-protocol.js";
 import { assetDataUrl, sculptPlacement } from "../sculpt-mode.js";
-import { settleUiRefusal } from "./ui-refusal.js";
+import { settleUiRefusal } from "./ui-refusal.js"; import { createIdLedger, holdIdLedger, releaseIdLedger, stampWrite, withoutMade } from "../object-made.js";
 
 // A stable owner across scene loads. App's remaining native history readers use
 // the small store facade below; authored writes are owned by the document store.
@@ -57,18 +57,20 @@ export function createObjectsDomain(appContext, initial) {
 	const listeners = new Set();
 	const notify = () => { for (const listener of listeners) listener(); };
 	let native = createDocumentStore({ owned: { objects: initial } });
-	let release = native.subscribe(notify);
+	// ledger: the ids this Studio's objects have held, whatever scene was loaded since (object-made.js); a fresh object never takes one of them
+	let release = native.subscribe(notify), ledger = createIdLedger(initial); holdIdLedger(ledger);
 	const documentStore = {
 		...Object.fromEntries(Object.keys(native).map(key => [key, (...args) => native[key](...args)])),
 		subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
 	};
-	const read = () => documentStore.read("objects");
+	// the ids a fresh object is checked against are those of the document it is made from (more than one may be mounted in one process)
+	const read = () => { holdIdLedger(ledger); return documentStore.read("objects"); };
 	function write(update) {
 		let moved = null;
 		const result = documentStore.write("objects", before => {
 			let next = typeof update === "function" ? update(before) : update;
 			for (const row of next.filter(row => row.remove === true)) next = removeSceneObject(next, row.id);
-			if (JSON.stringify(next) === JSON.stringify(before)) return before;
+			if (JSON.stringify(next) === JSON.stringify(before)) return before; holdIdLedger(ledger); next = stampWrite(before, next);
 			moved = { before, next };
 			return next;
 		});
@@ -121,15 +123,15 @@ export function createObjectsDomain(appContext, initial) {
 		load(objects) {
 			domain.settle?.(); release(); native.dispose();
 			// A loaded scene's records enter within the editor's limits (#1196); a record the normalizer cannot read stays as stored.
-			native = createDocumentStore({ owned: { objects: objects.map(row => normalizeSceneObject(row) ?? row) } });
+			native = createDocumentStore({ owned: { objects: objects.map(row => normalizeSceneObject(row) ?? row) } }); releaseIdLedger(ledger); ledger = createIdLedger(objects, ledger); holdIdLedger(ledger);
 			release = native.subscribe(notify); notify();
 		},
-		arrange(args) {
+		arrange(args) { holdIdLedger(ledger);
 			const state = appContext.ports.read();
 			const plan = arrangement({ name: "arrange_objects", args }, { ...state, frame: state.view.frame }, { bounds: appContext.ports.bounds });
 			write(plan.draft); return plan;
 		},
-		dispose() { domain.cancelGesture?.(); unregister(); unsubscribe(); release(); native.dispose(); listeners.clear(); },
+		dispose() { domain.cancelGesture?.(); unregister(); unsubscribe(); release(); native.dispose(); listeners.clear(); releaseIdLedger(ledger); },
 	};
 	const store = {
 		get objects() { return read(); },
@@ -263,11 +265,11 @@ export function useObjects(appContext) {
 			return;
 		}
 		changeSceneObject(object.id, patch);
-		appContext.notify(ko(`${sceneObjectNameDisplayKo(object.name)} dropped to surface`, `${sceneObjectNameDisplayKo(object.name)}을 표면 위에 내려놓았어요`, `${sceneObjectNameDisplayKo(object.name)}已放到表面`));
+		appContext.notify(ko(`${object.name} dropped to the surface`, `${sceneObjectNameDisplayKo(object.name)}을(를) 바닥에 내려놓았어요`, `${sceneObjectNameDisplayKo(object.name)}已落到表面`));
 	}
 
-	// How much of the wall counts as the wall, and how wide the brush that
-	// argues with the answer is.
+	// Colour tolerance of the background matte: how far from the picked wall
+	// colour a pixel may stray and still count as wall.
 	const [matteTolerance, setMatteTolerance] = useState(0.18);
 
 	const [matteBrush, setMatteBrush] = useState(18);
@@ -311,11 +313,11 @@ export function useObjects(appContext) {
 		// swallows the very next W/E/R. Renaming stays on F2/Return and the row's
 		// context menu. (docs/unity-reference.md §9.7)
 		setGizmoMode("move");
-		appContext.notify(ko(`${sceneObjectNameDisplayKo(object.name)} added — W move, E rotate, R scale`, `${sceneObjectNameDisplayKo(object.name)} 추가됨 — W 이동, E 회전, R 크기`, `${sceneObjectNameDisplayKo(object.name)}已添加 — W 移动，E 旋转，R 缩放`));
+		appContext.notify(ko(`${object.name} added — W moves, E rotates, R scales`, `${sceneObjectNameDisplayKo(object.name)} 추가됨 — W 이동, E 회전, R 크기`, `${sceneObjectNameDisplayKo(object.name)}已添加 — W 移动，E 旋转，R 缩放`));
 	}
 
-	/** "Sofa 2.png" reads as a set piece; "sofa-2.png" does not. The extension
-	 * goes, the rest is the user's own name for the thing. */
+	/** An imported file's name without its extension is the user's own name
+	 * for the object; `fallback` covers a file with no usable name. */
 	function nameFromFile(fileName, fallback) {
 		const base = String(fileName ?? "").replace(/\.[^.]+$/, "").trim();
 		return base || fallback;
@@ -329,10 +331,9 @@ export function useObjects(appContext) {
 	}
 
 	/**
-	 * Import one image and stand it up in the set. The card arrives at the
-	 * figure's own height, because a standee whose scale is a guess is worse
-	 * than useless in a tool where every camera level is a height in metres —
-	 * 1.8 m is at least an honest starting point to correct from.
+	 * Import one image and stand it in the set as a card at the default figure
+	 * height (1.8 m, `CUTOUT_DEFAULT_HEIGHT`). The real size of a picture is
+	 * unknown, and a known height is an honest start to correct from.
 	 */
 	async function importCutout(file, commandContext) {
 		if (!file) return;
@@ -352,8 +353,8 @@ export function useObjects(appContext) {
 		}
 	}
 
-	/** A drop can carry several pictures. They go in one at a time so each
-	 * lands in its own place and the last one is the one left selected. */
+	/** Several dropped pictures, one after another in order: each lands in its
+	 * own place and the last one stays selected. */
 	async function importCutouts(files) {
 		for (const file of files) await importCutout(file);
 	}
@@ -413,6 +414,9 @@ export function useObjects(appContext) {
 	};
 	domain.applyMatte = applyMatte;
 
+	/** Store a model record straight in the asset database. Mesh bytes never go
+	 * through `rememberAsset`: its texture cache would try to decode them as a
+	 * picture. */
 	async function persistMeshAsset(asset) {
 		const db = await openAssetDb();
 		try {
@@ -449,10 +453,10 @@ export function useObjects(appContext) {
 	}
 
 	/**
-	 * Import one GLB and stand it on the floor. Bytes go through putAsset —
-	 * never rememberAsset — because the texture cache would decode them as a
-	 * bitmap. Height and footprint come from the import heuristic once;
-	 * later instances reuse those stored metres.
+	 * Import one model file (GLB, OBJ or FBX) and stand it on the floor. The
+	 * bytes are stored through `persistMeshAsset` / `putAsset`, never
+	 * `rememberAsset`. Height and footprint come from the import fit once;
+	 * later instances reuse the stored metres.
 	 */
 	async function importMesh(file, commandContext) {
 		if (!file) return;
@@ -473,15 +477,13 @@ export function useObjects(appContext) {
 		}
 	}
 
+	/** Several dropped models, one after another in order, like `importCutouts`. */
 	async function importMeshes(files) {
 		for (const file of files) await importMesh(file);
 	}
 
-	/**
-	 * Stand an already-stored GLB up as a fresh instance. The shelf drop does
-	 * not keep a previous object's size: it re-reads the blob and fits once,
-	 * the same as a first import, because there is no prior record to copy.
-	 */
+	/** Stand an ALREADY-STORED model up as a fresh instance — the Assets-shelf
+	 * drop. It is fitted again from its bytes, exactly like a first import. */
 	async function spawnMeshAt(assetId, placement, commandContext) {
 		if (!commandContext) return importStoredAsset(assetId, "mesh", placement);
 		appContext.shared.markCraftAction("object");
@@ -508,29 +510,26 @@ export function useObjects(appContext) {
 	}
 
 	/**
-	 * Apply what the background editor is showing.
+	 * Apply what the background editor shows. Nothing is destroyed: the card
+	 * keeps the original photo (`sourceAssetId`), the painted selection
+	 * (`matteAssetId`) and the rendered cut (`assetId`), so the next edit
+	 * starts from the original with the selection already on it.
 	 *
-	 * Nothing is destroyed. The card keeps three things: the photograph it was
-	 * imported from, the purple someone painted on it, and the cut picture the
-	 * set actually renders — so the next edit starts from the original with the
-	 * selection still on it, however many times it is re-cut.
-	 *
-	 * Trimming the dead margin changes how much of the frame the subject fills,
-	 * so the card's height is scaled with it. The scale is stored rather than
-	 * multiplied in, or a second cut would compound one trim onto the last.
+	 * Trimming the empty margin changes the card's height. The trim's scale is
+	 * stored (`matteScale`) rather than multiplied into the height, so cutting
+	 * the same card again does not compound.
 	 */
 	async function applyMatte(id = selectedSceneObjectId, commandContext) {
 		if (!commandContext) return run("object.matte", { objectId: id });
 		const object = domain.read().find((item) => item.id === id) ?? null;
 		const options = appContext.shared.matteEditorRef.current?.options();
-		// Nothing purple means nothing was asked for. Removing "the background"
-		// on a picture nobody has marked would be a guess applied to their set.
+		// With nothing painted, nothing was asked for: refuse rather than guess
+		// what the background is.
 		if (!object || object.renderer !== CUTOUT_KIND || !options || matteBusy) throw new StudioProtocolError("TARGET_NOT_READY", "Select a cutout with a painted matte first.");
 		setMatteBusy(true);
 		try {
-			const sourceId = object.sourceAssetId || object.assetId;
-			const source = await assetRecord(sourceId);
-			if (!source) throw new Error(ko("its picture is missing from the store", "저장소에 사진이 없습니다"));
+			const source = await assetRecord(object.sourceAssetId || object.assetId);
+			if (!source) throw new Error(ko("its picture is missing from the store", "사진이 저장소에 없어요"));
 			const [cut, matte] = await Promise.all([
 				cutOutBackground(source, { mask: options.mask, shrink: matteShrink, feather: matteFeather }),
 				maskAsset(options.mask, { width: options.maskWidth, height: options.maskHeight, name: `${source.name || "cutout"} matte` }),
@@ -548,9 +547,10 @@ export function useObjects(appContext) {
 				aspect: cut.asset.width / cut.asset.height,
 				height: fullFrameHeight * cut.heightScale,
 			})));
-			appContext.notify(ko(`${object.name} — ${Math.round(cut.removed * 100)}% removed. The original and your selection are kept`,
-				`${object.name} 배경 제거 — ${Math.round(cut.removed * 100)}% 지움. 원본과 칠한 영역은 그대로 남습니다`,
-				`${object.name} 背景已移除 — 清除 ${Math.round(cut.removed * 100)}%。原图和选区仍保留`));
+			const removed = Math.round(cut.removed * 100);
+			appContext.notify(ko(`${object.name}: background removed (${removed}%) — the original and the painted selection are kept`,
+				`${object.name}: 배경 제거됨 (${removed}%) — 원본과 칠한 선택 영역은 그대로 남아요`,
+				`${object.name}：已移除背景（${removed}%）— 原图和绘制的选区都已保留`));
 			return { objectId: object.id };
 		} catch (error) {
 			throw new StudioProtocolError(error.code ?? "TARGET_NOT_READY", `Could not remove the background: ${error.message}`);
@@ -567,9 +567,8 @@ export function useObjects(appContext) {
 		const object = objects.find((item) => item.id === id) ?? null;
 		if (!object) return;
 		const placement = { x: object.x, z: object.z, rot: object.rot };
-		// A cutout cannot be minted from the catalogue — it needs the picture the
-		// original is already wearing — so the copy is created through its own
-		// door and shares the asset rather than importing it twice.
+		// A cutout copy is made from its own picture: it shares the asset, so
+		// the copy shows the same card.
 		const copy = object.renderer === CUTOUT_KIND
 			? createCutoutObject(duplicateCutoutOptions(object), objects, placement)
 			: object.renderer === MESH_KIND
@@ -580,7 +579,7 @@ export function useObjects(appContext) {
 		if (!copy) return;
 		// Unity drops the duplicate exactly on top of the original; for blocking,
 		// one grid step to the side means you can see that it worked.
-		const placed = { ...object, id: copy.id, name: copy.name, x: object.x + 0.5 };
+		const placed = { ...withoutMade(object), id: copy.id, name: copy.name, x: object.x + 0.5 };
 		domain.write((objects) => [...objects, placed]);
 		appContext.shared.setSelectedHierarchyId(`object:${placed.id}`);
 		appContext.notify((isKo, ko) => ko(`${placed.name} duplicated`, `${sceneObjectNameDisplayKo(placed.name)} 복제됨`, `${sceneObjectNameDisplayKo(placed.name)}已复制`));
@@ -694,36 +693,29 @@ export function useObjects(appContext) {
 		const IMPORT_BACKDROP_DISTANCE_M = 12, IMPORT_BACKDROP_HEIGHT_M = 5;
 		if (typeof args.name !== "string" || !args.name.trim()) throw new Error("Invalid name");
 		if (args.placeAs === "mesh") {
-			const dataUrl = args.dataUrl;
-			if (typeof dataUrl !== "string") throw new Error("dataUrl must be a 3D model data URL");
-			const nameLower = String(args.name).toLowerCase();
-			const headerMime = dataUrl.slice(5, dataUrl.search(/[;,]/)).toLowerCase();
-			const mime = (typeof args.mimeType === "string" && args.mimeType
-				? args.mimeType
-				: headerMime).toLowerCase();
-			const objPlain = mime === "text/plain" && nameLower.endsWith(".obj");
-			const fbxPlain = mime === "text/plain" && nameLower.endsWith(".fbx");
-			const headerOk = dataUrl.startsWith("data:model/gltf-binary")
-				|| dataUrl.startsWith("data:application/octet-stream")
-				|| dataUrl.startsWith("data:model/obj")
-				|| dataUrl.startsWith("data:model/fbx")
-				|| (dataUrl.startsWith("data:text/plain") && (nameLower.endsWith(".obj") || nameLower.endsWith(".fbx")));
-			const mimeOk = mime === "model/gltf-binary" || mime === "application/octet-stream"
-				|| mime === "model/obj" || mime === "model/fbx" || objPlain || fbxPlain;
-			if (!headerOk && !mimeOk) throw new Error("dataUrl must be a 3D model data URL");
-			const bytes = await (await fetch(dataUrl)).arrayBuffer();
-			const fileType = mime || headerMime || "application/octet-stream";
-			const file = new File([bytes], args.name, { type: fileType });
+			if (typeof args.dataUrl !== "string") throw new Error("dataUrl must be a 3D model data URL");
+			const nameLower = args.name.toLowerCase();
+			const textModelName = nameLower.endsWith(".fbx") || nameLower.endsWith(".obj");
+			const headerMime = args.dataUrl.startsWith("data:") ? args.dataUrl.slice(5, args.dataUrl.search(/[;,]/)) : "";
+			const mime = typeof args.mimeType === "string" && args.mimeType ? args.mimeType : headerMime;
+			const mimeLower = mime.toLowerCase();
+			const urlLower = args.dataUrl.toLowerCase();
+			const urlOk = urlLower.startsWith("data:model/gltf-binary")
+				|| urlLower.startsWith("data:application/octet-stream")
+				|| urlLower.startsWith("data:model/obj")
+				|| urlLower.startsWith("data:model/fbx")
+				|| (urlLower.startsWith("data:text/plain") && textModelName);
+			const mimeOk = ["model/gltf-binary", "application/octet-stream", "model/obj", "model/fbx"].includes(mimeLower)
+				|| (mimeLower === "text/plain" && textModelName);
+			if (!urlOk && !mimeOk) throw new Error("dataUrl must be a 3D model data URL");
+			const bytes = await (await fetch(args.dataUrl)).arrayBuffer();
+			const file = new File([bytes], args.name, { type: mime || headerMime || "application/octet-stream" });
 			const { asset, height, footprint } = await importMeshFile(file);
 			await persistMeshAsset(asset);
 			const live = appContext.live.state;
 			const camera = appContext.shared.shotCamRef.current;
-			const hasFloor = Number.isFinite(args.x) || Number.isFinite(args.z);
-			const placement = hasFloor
-				? {
-					x: Number.isFinite(args.x) ? args.x : 0,
-					z: Number.isFinite(args.z) ? args.z : 0,
-				}
+			const placement = Number.isFinite(args.x) || Number.isFinite(args.z)
+				? { x: Number.isFinite(args.x) ? args.x : 0, z: Number.isFinite(args.z) ? args.z : 0 }
 				: camera
 					? placementInFront({ x: camera.position.x, z: camera.position.z }, appContext.shared.look.current.yaw)
 					: {};
@@ -740,16 +732,14 @@ export function useObjects(appContext) {
 				placement,
 			);
 			if (!object) throw new Error("Could not create the mesh object");
-			// Inspector height edits scale the stored footprint. Do the same
-			// here so a 50 cm import is a smaller cube, not a squat 1×1×0.5 box.
-			if (Number.isFinite(args.height) && args.height > 0) {
-				object = updateSceneObject([object], object.id, { height: args.height })[0];
-			}
+			// A height goes through the object patch, which scales the stored
+			// footprint with it: a 0.5 m import is a smaller cube, not a squashed box.
+			if (Number.isFinite(args.height) && args.height > 0) object = updateSceneObject([object], object.id, { height: args.height })[0];
 			if (Number.isFinite(args.y)) object.y = args.y;
 			commandContext.commit(() => domain.write((objects) => [...objects, object]));
 			return { assetId: asset.id, objectId: object.id };
 		}
-		if (args.placeAs !== "cutout" && args.placeAs !== "backdrop") throw new Error('placeAs must be "cutout", "backdrop" or "mesh"');
+		if (args.placeAs !== "cutout" && args.placeAs !== "backdrop") throw new Error("placeAs must be \"cutout\", \"backdrop\" or \"mesh\"");
 		if (typeof args.dataUrl !== "string" || !args.dataUrl.startsWith("data:image/")) throw new Error("dataUrl must be an image data URL");
 		const mime = typeof args.mimeType === "string" && args.mimeType
 			? args.mimeType

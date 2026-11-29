@@ -1,10 +1,10 @@
 /**
- * Clone a cached mesh graph for one instance on the set.
+ * Clone a cached mesh graph (a loaded GLB/OBJ/FBX) into one instance on the set.
  *
- * `Object3D.clone(true)` shares a SkinnedMesh's skeleton with the cache, so
- * a Mixamo-as-statue (or any skinned GLB) can bind to the wrong bones. Graphs
- * that actually contain a SkinnedMesh go through SkeletonUtils; everything
- * else keeps the cheap deep clone.
+ * A plain deep `Object3D.clone(true)` keeps a SkinnedMesh bound to the
+ * skeleton of the cached source, so a skinned model can follow the wrong
+ * bones. Graphs that hold a SkinnedMesh are cloned with three's
+ * SkeletonUtils instead; every other graph keeps the cheap deep clone.
  *
  * Both clones share materials with the cache, so each instance gets its own
  * copies (marked `instanceOwned`, disposed with the instance): a per-object
@@ -13,9 +13,10 @@
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 
 export function graphHasSkinnedMesh(root) {
+	if (!root || typeof root.traverse !== "function") return false;
 	let found = false;
-	root?.traverse?.((node) => {
-		if (node?.isSkinnedMesh) found = true;
+	root.traverse((node) => {
+		if (node.isSkinnedMesh) found = true;
 	});
 	return found;
 }

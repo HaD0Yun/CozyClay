@@ -19,8 +19,8 @@ const USAGE = `cclay live - drive a running CozyClay studio from a terminal
   cclay live status [--wait]             the hub, its editors, and the selected one
   cclay live describe                    read the live scene document
   cclay live save --out file.cclayproject [--force]
-                                         writes locally; omits workspace layout, custom poses,
-                                         workflow and embedded assets absent from describe
+                                         write the open project to a local file; it omits workspace layout, custom poses,
+                                         workflow and embedded assets, which describe does not carry
   cclay live inspect --scope selection|scene|entities|shot|motion|catalogue
                                          [--ids a,b] [--query text] [--limit n] [--cursor c]
   cclay live capture --out frame.png [--framing]

@@ -17,7 +17,7 @@ const inputs = {
   'shot.clearCameraRail': { shotId: 'shot-a' },
   'shot.rename': { shotId: 'shot-a', name: 'Wide' }, 'shot.setCameraMode': { shotId: 'shot-a', mode: 'follow' },
   'shot.set': { id: 'shot-a', set: { targetModel: 'seedance-2.5' } }, 'shot.setTimeline': { frameCount: 96 },
-  // Include easing in the agent action parity contract.
+  // the ease of the segment that leaves key-a
   'shot.setKeyEase': { shotId: 'shot-a', keyId: 'key-a', ease: 'linear' },
   'shot.frame': { subjectIds: ['actor-a'], keyAtFrame: 5, framing: { exact: { position: { x: 1, y: 2, z: 6 }, lookAt: { x: 0, y: 1, z: 0 }, focalMm: 35 } } },
 };
@@ -177,17 +177,19 @@ test('setCameraMode: an agent sets a shot camera to keys after its rail is gone;
   } finally { f.dispose(); }
 });
 
-// Verify clearing and undo restore the authored key.
+// A key's ease is set and cleared by the agent, an unknown one is refused, and undo brings the last one back.
 test('camera key easing sets, clears, validates and undoes', () => {
   const f = shotsFixture();
   try {
-    const args = { shotId: 'shot-a', keyId: 'key-a' };
-    const set = f.run('shot.setKeyEase', { ...args, ease: 'linear' }, 'agent');
-    assert.equal(set.ok, true); assert.equal(f.shots.read()[0].cameraKeys[0].ease, 'linear');
-    assert.equal(f.run('shot.setKeyEase', { ...args, ease: 'invalid' }, 'agent').ok, false);
-    const clear = f.run('shot.setKeyEase', { ...args, ease: null }, 'agent');
-    assert.equal(clear.ok, true); assert.equal('ease' in f.shots.read()[0].cameraKeys[0], false);
-    assert.equal(f.run('edit.undo', { receiptId: clear.receiptId }).status, 'undone');
-    assert.equal(f.shots.read()[0].cameraKeys[0].ease, 'linear');
+    const key = () => f.shots.read()[0].cameraKeys[0];
+    const set = f.run('shot.setKeyEase', { shotId: 'shot-a', keyId: 'key-a', ease: 'linear' }, 'agent');
+    assert.equal(set.ok, true, JSON.stringify(set));
+    assert.equal(key().ease, 'linear');
+    assert.equal(f.run('shot.setKeyEase', { shotId: 'shot-a', keyId: 'key-a', ease: 'invalid' }, 'agent').ok, false);
+    const cleared = f.run('shot.setKeyEase', { shotId: 'shot-a', keyId: 'key-a', ease: null }, 'agent');
+    assert.equal(cleared.ok, true, JSON.stringify(cleared));
+    assert.equal('ease' in key(), false);
+    assert.equal(f.run('edit.undo', { receiptId: cleared.receiptId }).status, 'undone');
+    assert.equal(key().ease, 'linear');
   } finally { f.dispose(); }
 });

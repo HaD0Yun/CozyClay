@@ -25,7 +25,8 @@
 			"type": "execution_tool_started",
 			"turn_id": "<turn>",
 			"telemetry_id": "<telemetry>",
-			"tool_category": "workflow_read"
+			"tool_category": "workflow_read",
+			"tool_name": "describe_workflow"
 		},
 		{
 			"type": "tool.start",
@@ -50,6 +51,7 @@
 			"props": {
 				"turn_id": "<turn>",
 				"tool_category": "workflow_read",
+				"tool_name": "describe_workflow",
 				"outcome": "succeeded",
 				"duration_bucket": "<bucket>"
 			},
@@ -64,7 +66,8 @@
 			"type": "execution_tool_started",
 			"turn_id": "<turn>",
 			"telemetry_id": "<telemetry>",
-			"tool_category": "workflow_write"
+			"tool_category": "workflow_write",
+			"tool_name": "add_workflow_node"
 		},
 		{
 			"type": "tool.start",
@@ -95,6 +98,7 @@
 			"props": {
 				"turn_id": "<turn>",
 				"tool_category": "workflow_write",
+				"tool_name": "add_workflow_node",
 				"outcome": "succeeded",
 				"duration_bucket": "<bucket>"
 			},
@@ -113,7 +117,8 @@
 			"type": "execution_tool_started",
 			"turn_id": "<turn>",
 			"telemetry_id": "<telemetry>",
-			"tool_category": "workflow_run"
+			"tool_category": "workflow_run",
+			"tool_name": "run_workflow"
 		},
 		{
 			"type": "tool.start",
@@ -138,6 +143,7 @@
 			"props": {
 				"turn_id": "<turn>",
 				"tool_category": "workflow_run",
+				"tool_name": "run_workflow",
 				"outcome": "succeeded",
 				"duration_bucket": "<bucket>"
 			},
@@ -183,7 +189,8 @@
 			"type": "execution_tool_started",
 			"turn_id": "<turn>",
 			"telemetry_id": "<telemetry>",
-			"tool_category": "scene_read"
+			"tool_category": "scene_read",
+			"tool_name": "inspect_studio"
 		},
 		{
 			"type": "tool.start",
@@ -209,6 +216,7 @@
 			"props": {
 				"turn_id": "<turn>",
 				"tool_category": "scene_read",
+				"tool_name": "inspect_studio",
 				"outcome": "failed",
 				"duration_bucket": "<bucket>"
 			},
@@ -230,7 +238,8 @@
 			"type": "execution_tool_started",
 			"turn_id": "<turn>",
 			"telemetry_id": "<telemetry>",
-			"tool_category": "scene_write"
+			"tool_category": "scene_write",
+			"tool_name": "patch_elements"
 		},
 		{
 			"type": "tool.start",
@@ -312,6 +321,7 @@
 			"props": {
 				"turn_id": "<turn>",
 				"tool_category": "scene_write",
+				"tool_name": "patch_elements",
 				"outcome": "succeeded",
 				"duration_bucket": "<bucket>"
 			},
@@ -333,7 +343,8 @@
 			"type": "execution_tool_started",
 			"turn_id": "<turn>",
 			"telemetry_id": "<telemetry>",
-			"tool_category": "scene_read"
+			"tool_category": "scene_read",
+			"tool_name": "verify_result"
 		},
 		{
 			"type": "tool.start",
@@ -378,6 +389,7 @@
 			"props": {
 				"turn_id": "<turn>",
 				"tool_category": "scene_read",
+				"tool_name": "verify_result",
 				"outcome": "succeeded",
 				"duration_bucket": "<bucket>"
 			},

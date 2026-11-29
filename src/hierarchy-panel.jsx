@@ -183,8 +183,8 @@ function indexParents(nodes, parent = null, parents = new Map()) {
 function findHierarchyNode(nodes, id) {
 	for (const node of nodes ?? []) {
 		if (node.id === id) return node;
-		const nested = findHierarchyNode(node.children, id);
-		if (nested) return nested;
+		const found = findHierarchyNode(node.children, id);
+		if (found) return found;
 	}
 	return null;
 }
@@ -254,7 +254,7 @@ function RowContextMenu({ menu, onClose, onAction, onAddObject }) {
 			) : menu.kind === "character" ? (
 				<>
 					<button type="button" role="menuitem" className="hierarchy-context-item" onClick={() => onAction("visibility", menu.id)}>
-						{menu.hidden ? ko("Show", "표시") : ko("Hide", "숨기기")}
+						{menu.hidden ? ko("Show", "보이기") : ko("Hide", "숨기기")}
 					</button>
 					{menu.grouped && (
 						<button type="button" role="menuitem" className="hierarchy-context-item" onClick={() => onAction("ungroup-character", menu.id)}>
@@ -265,7 +265,7 @@ function RowContextMenu({ menu, onClose, onAction, onAddObject }) {
 			) : menu.kind === "object" ? (
 				<>
 					<button type="button" role="menuitem" className="hierarchy-context-item" onClick={() => onAction("visibility", menu.id)}>
-						{menu.hidden ? ko("Show", "표시") : ko("Hide", "숨기기")}
+						{menu.hidden ? ko("Show", "보이기") : ko("Hide", "숨기기")}
 					</button>
 					<button type="button" role="menuitem" className="hierarchy-context-item" onClick={() => onAction("rename", menu.id)}>
 						{ko("Rename", "이름 바꾸기")}
@@ -328,26 +328,26 @@ function TreeRow({
 	onDragSourceChange,
 }) {
 	const branch = !!node.children?.length;
-	// The drop BEHAVIOUR is shared by every row that accepts a picture; the
-	// highlight is not. One row lit under the cursor says where the file will
-	// land; a whole branch lighting up says nothing.
+	// Picture drop: the row lights only for a file drag. Moving across the
+	// row's own children fires nested enter/leave pairs, so a counter (not a
+	// flag) decides when the cursor has really left.
 	const [dropOver, setDropOver] = useState(false);
-	const dropDepth = useRef(0);
+	const fileEnters = useRef(0);
 	const drop = dropHandlers && {
 		onDragEnter: (event) => {
 			dropHandlers.onDragEnter(event);
 			if (!event.dataTransfer?.types?.includes?.("Files")) return;
-			dropDepth.current += 1;
+			fileEnters.current += 1;
 			setDropOver(true);
 		},
 		onDragOver: dropHandlers.onDragOver,
 		onDragLeave: (event) => {
 			dropHandlers.onDragLeave(event);
-			dropDepth.current = Math.max(0, dropDepth.current - 1);
-			if (!dropDepth.current) setDropOver(false);
+			fileEnters.current = Math.max(0, fileEnters.current - 1);
+			if (fileEnters.current === 0) setDropOver(false);
 		},
 		onDrop: (event) => {
-			dropDepth.current = 0;
+			fileEnters.current = 0;
 			setDropOver(false);
 			dropHandlers.onDrop(event);
 		},
@@ -362,9 +362,8 @@ function TreeRow({
 		...(draggableRow
 			? {
 					onDragStart: (event) => {
-						// The eye and the fold caret sit inside the draggable row.
-						// A press on either must not start a move, or the click is
-						// swallowed and a small slip reparents the row.
+						// The eye and the fold caret sit inside the draggable row: a press
+						// on either must not start a move.
 						if (event.target instanceof Element && event.target.closest(".hierarchy-eye, .hierarchy-toggle")) {
 							event.preventDefault();
 							event.stopPropagation();
@@ -465,7 +464,7 @@ function TreeRow({
 				<button
 					type="button"
 					className="hierarchy-toggle"
-					aria-label={ko(`${expanded ? "Collapse" : "Expand"} ${label}`, `${label} ${expanded ? "접기" : "펼치기"}`, `${expanded ? "折叠" : "展开"} ${label}`)}
+					aria-label={expanded ? ko(`Collapse ${label}`, `${label} 접기`, `折叠 ${label}`) : ko(`Expand ${label}`, `${label} 펼치기`, `展开 ${label}`)}
 					onClick={() => onToggle(node.id)}
 				>
 					{expanded ? "▾" : "▸"}
@@ -522,17 +521,17 @@ function TreeRow({
 					className="hierarchy-eye"
 					data-hidden={node.hidden ? "true" : undefined}
 					aria-pressed={node.hidden === true}
-					aria-label={node.hidden ? ko(`Show ${label}`, `${label} 표시`, `显示 ${label}`) : ko(`Hide ${label}`, `${label} 숨기기`, `隐藏 ${label}`)}
+					aria-label={node.hidden ? ko(`Show ${label}`, `${label} 보이기`, `显示 ${label}`) : ko(`Hide ${label}`, `${label} 숨기기`, `隐藏 ${label}`)}
 					onClick={(event) => {
 						event.preventDefault();
 						event.stopPropagation();
 						onToggleHidden(node.id);
 					}}
 				>
-					<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-						<path d="M1.5 8s2.5-4 6.5-4 6.5 4 6.5 4-2.5 4-6.5 4S1.5 8 1.5 8z" fill="none" stroke="currentColor" strokeWidth="1.3" />
-						<circle cx="8" cy="8" r="1.7" fill="currentColor" />
-						{node.hidden && <path d="M3 13 13 3" stroke="currentColor" strokeWidth="1.3" />}
+					<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.3">
+						<path d="M1.5 8C3.2 5 5.4 3.5 8 3.5S12.8 5 14.5 8C12.8 11 10.6 12.5 8 12.5S3.2 11 1.5 8Z" />
+						<circle cx="8" cy="8" r="1.7" fill="currentColor" stroke="none" />
+						{node.hidden && <line x1="2.5" y1="13.5" x2="13.5" y2="2.5" />}
 					</svg>
 				</button>
 			)}
@@ -846,10 +845,8 @@ export default function HierarchyPanel({
 							onRenameStart={() => setEditingId(node.id)}
 						/>
 					) : null}
-					// A picture dropped on Props — or on any prop already in it —
-					// becomes a cutout in the set. Dropping ON an object is the
-					// same gesture as dropping on the group it lives in: people
-					// aim at the list, not at the heading.
+					// A picture dropped on Props or on any object row becomes a cutout
+					// in the set: aiming at an object is the same as aiming at its group.
 					dropHandlers={propsDrop && (node.kind === "props" || node.kind === "object") ? propsDrop.handlers : null}
 					reparent={reparent}
 					dragSourceId={dragSourceId}

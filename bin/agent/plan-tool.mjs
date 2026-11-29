@@ -79,7 +79,7 @@ function nextPlan(current, args) {
 }
 
 /**
- * createPlanTool({ emit }) -> the model-facing `plan` tool (bin/agent/pi-tools.mjs toAgentTools shape), plus
+ * createPlanTool({ emit }) -> the model-facing `plan` tool (bin/agent/pi-tools.mjs toAgentTools shape), plus `done()`,
  * `nested` (the same plan for a script's tools.plan: never throws, adds no call to the script's summary or progress)
  * and `track(tool)` (that tool's result carries `plan` when the plan changed during its call, and `planRefused`
  * when a nested call was refused).
@@ -99,6 +99,8 @@ export function createPlanTool({ emit } = {}) {
 	const tool = { name: "plan", label: "Plan", description: DESCRIPTION, parameters: PARAMETERS, handler: async args => apply(args) };
 	return {
 		...tool,
+		// the model has said its work is done: the plan has steps and every one is done (studio-review.mjs: the review before the reply)
+		done: () => steps.length > 0 && steps.every(step => step.status === "done"),
 		nested: { ...tool, quiet: true, handler: async args => {
 			try { return apply(args); } catch (error) {
 				refused.push(error.message);

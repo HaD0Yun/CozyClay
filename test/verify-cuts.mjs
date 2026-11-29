@@ -67,14 +67,15 @@ assert.deepEqual(split.map(({ startFrame, endFrame }) => [startFrame, endFrame])
 assert.throws(() => cutAtFrame(shots, "missing", 80, framing(80)), /Unknown shots ID: missing/, "unknown shot IDs fail explicitly");
 assert.equal(split[1].cameraKeys.some((entry) => entry.frame === 40), true);
 
-// Shot edits must carry outgoing easing with their keys.
+// A key's ease paces the segment that starts at it, and every shot edit carries it along.
 const easedShot = createShot("Eased", 0, 39, [{ ...key(0), ease: "linear" }, { ...key(20), ease: "easeOut" }, key(39)]);
-assert.equal(duplicateShot([easedShot], easedShot.id, 100)[1].cameraKeys[0].ease, "linear");
-assert.equal(reorderShot([easedShot], easedShot.id, 40, 100)[0].cameraKeys[1].ease, "easeOut");
-const easedSplit = cutAtFrame([easedShot], easedShot.id, 20, framing(20));
-assert.equal(easedSplit[0].cameraKeys[0].ease, "linear");
-assert.equal(easedSplit[1].cameraKeys[0].ease, "easeOut");
-assert.equal(cutAtFrame([easedShot], easedShot.id, 10, framing(10))[1].cameraKeys[0].ease, "linear");
+assert.equal(duplicateShot([easedShot], easedShot.id, 100)[1].cameraKeys[0].ease, "linear", "a copy keeps its keys' easing");
+assert.equal(reorderShot([easedShot], easedShot.id, 40, 100)[0].cameraKeys[1].ease, "easeOut", "a moved shot keeps its keys' easing");
+const cutOnKey = cutAtFrame([easedShot], easedShot.id, 20, framing(20));
+assert.equal(cutOnKey[0].cameraKeys[0].ease, "linear", "the upstream shot keeps its first key's easing");
+assert.equal(cutOnKey[1].cameraKeys[0].ease, "easeOut", "a cut on a key keeps that key's outgoing easing");
+const cutBetween = cutAtFrame([easedShot], easedShot.id, 10, framing(10));
+assert.equal(cutBetween[1].cameraKeys[0].ease, "linear", "the key at a cut takes the easing of the last key before it");
 
 const removedMiddle = removeShot(split, split[1].id);
 assert.deepEqual(removedMiddle.map(({ startFrame, endFrame }) => [startFrame, endFrame]), [[20, 39], [100, 139]], "delete leaves an empty gap");

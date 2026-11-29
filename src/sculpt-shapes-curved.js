@@ -72,8 +72,20 @@ function latheSamples(part) {
 
 const lathe = {
 	keys: ["profile", "smooth"],
-	read(raw, part, where) {
-		const profile = readPoints(raw.profile, `${where}.profile`, "[r, y]", [3, 32], [0, 1]);
+	read(raw, part, where, read = () => {}) {
+		let profile = readPoints(raw.profile, `${where}.profile`, "[r, y]", [Array.isArray(raw.profile) && raw.profile.length === 2 ? 2 : 3, 32], [0, 1]);
+		// A profile with one meaning is taken as it reads, and the result says how (sculpt-recipe.js read):
+		// listed from top to bottom (every y going down) is the same profile from bottom to top
+		if (profile.length > 1 && profile.every(([, y], i) => !i || y <= profile[i - 1][1]) && profile.at(-1)[1] < profile[0][1]) {
+			profile = profile.reverse();
+			read(`${where}.profile`, "listed top to bottom: read bottom to top");
+		}
+		// two points are a straight side: the point halfway between them is added
+		if (profile.length === 2) {
+			const [[r0, y0], [r1, y1]] = profile;
+			profile = [profile[0], [tidy((r0 + r1) / 2), tidy((y0 + y1) / 2)], profile[1]];
+			read(`${where}.profile`, `2 points: a straight side, drawn with the halfway point [${profile[1].join(", ")}] added`);
+		}
 		profile.forEach(([, y], i) => {
 			if (i && y < profile[i - 1][1]) throw new RecipeError(`${where}.profile[${i}][1]`, `y must not go down the profile (${y} after ${profile[i - 1][1]}); list it from bottom (0) to top (1)`);
 		});

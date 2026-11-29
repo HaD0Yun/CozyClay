@@ -98,7 +98,23 @@ try {
 		assert.equal(told.length, 25, "every row is a told row");
 		assert.deepEqual([got.lines.length, got.told.length], [22, 20], "20 rows are listed under the head line, then one line counts the rest");
 		assert.ok(got.lines.includes("- hand off its target: 40.0 mm @f30 a (R hand, the action at f20)"), "the one row of another kind is listed, though measured last");
-		assert.equal(got.lines.at(-1), "and 5 more rows not listed, the least of their kind: inside x5 up to 104.0 mm", "the five least deep of the many are counted, with the most any of them is");
+		const WAY = "; a call that only looks, with frames, lists the rows no answer has listed, from its first to its last frame";
+		assert.equal(got.lines.at(-1), `and 5 more rows not listed, the least of their kind: inside x5 up to 104.0 mm${WAY}`, "the five least deep of the many are counted, with the most any of them is and the way to see them");
+		const memo = { seen: new Set(), way: false }, long = toldRows([...Array.from({ length: 70 }, (_, k) => inside(k, 100 + k)), hand], lean, new Map(), 720), many = checkLines(long, null, streakOf(long, null).counts, { frames: 720, memo });
+		assert.deepEqual([long.filter(t => !t.unlisted).length, many.lines.at(-1)], [60, `and 11 more rows not listed, the least of their kind: inside x11 up to 110.0 mm (f0-239: 11)${WAY}`], "at 720 frames the bound is 60 rows, and the rest are counted by stretch");
+		assert.equal(checkLines(long, null, streakOf(long, null).counts, { frames: 720, memo }).lines.at(-1), "and 11 more rows not listed, the least of their kind: inside x11 up to 110.0 mm (f0-239: 11)", "the way is said once in a run");
+		assert.equal(checkLines(long, long, streakOf(long, null).counts, { frames: 720, look: [300, 400], memo }).lines.length, 1, "a look of other frames lists none");
+		const seen = checkLines(long, long, streakOf(long, null).counts, { frames: 720, look: [40, 60], memo });
+		assert.equal(seen.lines[0], "checks: every number is the same as in the previous compile"); assert.equal(seen.lines[1], "rows no answer has listed, at f40-60:"); assert.equal(seen.lines.length, 13, "a look over their frames lists the 11");
+		assert.equal(checkLines(long, long, streakOf(long, null).counts, { frames: 720, look: [40, 60], memo }).lines.length, 1, "and not a second time: an answer has listed them");
+		// a look's own list is bounded as an answer's rows are: of 200 rows not listed at 240 frames, 20 and a count; the next look goes on
+		const mine = { seen: new Set(), way: false }, huge = toldRows(Array.from({ length: 220 }, (_, k) => inside(k, 100 + k)), lean), all = checkLines(huge, huge, streakOf(huge, null).counts, { look: [0, 239], memo: mine });
+		assert.deepEqual([huge.filter(t => t.unlisted).length, all.lines.length, all.lines.at(-1)], [200, 23, "and 180 more of them: inside x180 up to 279.0 mm"], "the look lists 20 of the 200 and counts the rest");
+		assert.equal(checkLines(huge, huge, streakOf(huge, null).counts, { look: [0, 239], memo: mine }).lines.at(-1), "and 160 more of them: inside x160 up to 259.0 mm", "a second look lists the next 20");
+		// long notes: past 20 rows the listed rows' characters are bounded too, never under 20 rows
+		const wordy = (k, value) => ({ ...inside(k, value), note: "n".repeat(900) }), few = toldRows(Array.from({ length: 20 }, (_, k) => wordy(k, 100 + k)), lean), lots = toldRows(Array.from({ length: 50 }, (_, k) => wordy(k, 100 + k)), lean, new Map(), 720);
+		assert.equal(few.filter(t => t.unlisted).length, 0, "20 rows of any length are listed, as before the bound grew with the clip");
+		assert.equal(lots.filter(t => !t.unlisted).length, 25, "50 rows of 950 characters at 720 frames: 25 fit 24,000 characters, the rest are counted");
 		assert.ok(!got.lines.some(l => /^- p[0-4] inside/.test(l)) && got.lines.some(l => l.startsWith("- p5 inside")), "those five are the least deep");
 	}
 	{ // a launched prop
@@ -110,7 +126,8 @@ try {
 	{ // refused calls
 		const tool = make(), scene = { frames: 60, characters: [one()] };
 		const a = tool.call({ scene });
-		assert.match(a.text, /^motion 1: rejected, nothing compiled\nspec: missing\. .*\nThe tool keeps this call's scene as sent, though nothing compiled\.$/, a.text);
+		assert.equal(a.status, "placed", a.text); // a scene with no spec yet is placed (placed.mjs), no longer refused
+		assert.match(a.text, /^motion 1: scene placed \(1 character, 0 props\), no spec yet: no motion compiled, nothing measured$/, a.text);
 		assert.equal(tool.call({ spec: { a: [[0, "idle"]] } }).status, "ok", "and so the spec alone compiles next");
 		const b = tool.call({ scene, spec: { nobody: [[0, "idle"]] } });
 		assert.match(b.text, /\nThe tool keeps this call's scene and spec as sent, though nothing compiled\.\nThe last compiled clip is unchanged\.$/, b.text);

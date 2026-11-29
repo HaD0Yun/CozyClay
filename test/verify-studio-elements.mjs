@@ -141,6 +141,7 @@ function makeCase(entry) {
 		if (field === "scale") Object.assign(input, { scaleX: 1.25, scaleY: 1.5, scaleZ: 1.75 });
 		if (field === "name") input.name = "Authored prop";
 		if (field === "color") input.color = "#a1b2c3";
+		if (field === "hidden") input.hidden = true;
 		if (field === "opacity") input.opacity = 0.3;
 		if (field === "material") input.material = "wood";
 		if (field === "finish") input.finish = "gloss";
@@ -224,6 +225,7 @@ const expected = new Map([
 	["object.scale", [1.25, 1.5, 1.75]],
 	["object.name", "Authored prop"],
 	["object.color", "#a1b2c3"],
+	["object.hidden", true],
 	["object.opacity", 0.3],
 	["object.material", "wood"],
 	["object.finish", "gloss"],

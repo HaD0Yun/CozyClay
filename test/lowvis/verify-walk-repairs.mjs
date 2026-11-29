@@ -90,16 +90,31 @@ for (const [o, opts] of [
 }
 
 // --- W6: the line says the frames the action has, the gait's own longest step and the turns on the spot ---
+// (a turn on the spot is added only where the frames left still hold the walk, gait.js walkFrames: these have that many
+// and fewer than their steps at stepFrames need; with the frames of before, 13 to 16 fewer, the body turns as it walks)
 for (const [name, frames, o, has] of [
-	["2.2 m behind, steps 4, stepFrames 13", 70, { to: [0, -2.2], steps: 4, stepFrames: 13 }, 57],
-	["2.2 m ahead, heading 180", 80, { to: [0, 2.2], heading: 180, steps: 4, stepFrames: 13 }, 67],
-	["1.8 m behind and to the left, steps 3, stepFrames 14", 60, { to: [-0.8, -1.6], steps: 3, stepFrames: 14 }, 47],
+	["2.2 m behind, steps 4, stepFrames 13", 84, { to: [0, -2.2], steps: 4, stepFrames: 13 }, 71],
+	["2.2 m ahead, heading 180", 84, { to: [0, 2.2], heading: 180, steps: 4, stepFrames: 13 }, 71],
+	["1.8 m behind and to the left, steps 3, stepFrames 14", 73, { to: [-0.8, -1.6], steps: 3, stepFrames: 14 }, 60],
 ]) {
 	const r = run([I, [10, "walk", o]], { frames }), m = /the action has (\d+) \(up to the next body action, less 3 to stand still\) and turns on the spot in (\d+) of them, leaving (\d+)/.exec(r.text);
 	assert.ok(m && +m[1] === has && +m[1] - +m[2] === +m[3], `${name}: the action has ${has} frames: ${r.text}`);
 	const turned = [...r.text.matchAll(/turned on the spot [a-z ]+ \((\d+) plants in \d+ frames\) besides its (\d+) plants/g)];
 	assert.ok(turned.length === 1 && +turned[0][1] + +turned[0][2] === r.plants.length, `${name}: the plants of the turn and of the walk are the plants walked (${r.plants.length}): ${r.text}`);
 	console.log(`ok W6 ${name}: ${m[0]}`);
+}
+// with too few frames left for the walk after a turn on the spot, it turns as it walks: no turn is told, the walk keeps
+// every frame of its action, its plants are the line's, and it ends where and facing as asked
+for (const [name, frames, o, yaw] of [
+	["2.2 m behind, steps 4, stepFrames 13, 57 frames", 70, { to: [0, -2.2], steps: 4, stepFrames: 13 }, 180],
+	["2.2 m ahead, heading 180, 67 frames", 80, { to: [0, 2.2], heading: 180, steps: 4, stepFrames: 13 }, 180],
+	["2.2 m behind, no count, 40 frames", 53, { to: [0, -2.2] }, 180],
+]) {
+	const r = run([I, [10, "walk", o]], { frames }), said = [...r.text.matchAll(/so it took (\d+) plants/g)].map(m => +m[1]);
+	const end = r.at(frames - 1, J.Hips), q = r.at(frames - 1, J.LeftUpLeg), p = r.at(frames - 1, J.RightUpLeg), facing = (Math.atan2(-(q[2] - p[2]), q[0] - p[0]) * 180 / Math.PI + 360) % 360;
+	assert.ok(!/on the spot/.test(r.text) && r.first <= 12 && (!said.length || said[0] === r.plants.length), `${name}: no turn on the spot, the hips leave at once: ${r.text}`);
+	assert.ok(Math.hypot(end[0] - o.to[0], end[2] - o.to[1]) < 0.05 && Math.abs(((facing - yaw + 540) % 360) - 180) < 5, `${name}: ends at its place facing ${yaw} (${end[0].toFixed(2)}, ${end[2].toFixed(2)}, ${facing.toFixed(1)})`);
+	console.log(`ok W6 ${name}: turns as it walks, hips leave at f${r.first}`);
 }
 for (const [verb, o, longest] of [["run", { to: [0, 5], steps: 4 }, "1.42"], ["run", { to: [2, 3.5], steps: 3 }, "1.42"], ["push", { to: [0, 2], steps: 3 }, "0.40"], ["push", { to: [-1.2, 0], steps: 2 }, "0.40"]]) {
 	const r = run([I, [10, verb, o]], { frames: 200 });
