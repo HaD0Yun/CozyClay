@@ -1,6 +1,6 @@
 import { timingProgress } from "./speed-envelope.js";
 import { monotoneCubicAt } from "./monotone-cubic.js";
-import { pullReach, substeppedSpringStep } from "./dolly-spring.js";
+import { joinedStep, pullReach, substeppedSpringStep } from "./dolly-spring.js";
 import { framedAim, steerBudget, steerLead } from "./camera-follow-bounds.js";
 
 /**
@@ -460,9 +460,9 @@ export function buildRailFollowTrack(subject, fps, rail, params = {}) {
 	let s = p.railStartMode === "nearest"
 		? bestSNear(nearestS(rail, subject[0]), subject[0], rail.length, 0)
 		: 0;
-	// the sprung distance correction (metres along the rail), its velocity, and where the schedule was a frame ago
-	// (its speed bounds how far the correction is sent: dolly-spring.js)
-	let c = 0, cVel = 0, scheduled = 0;
+	// the sprung distance correction (metres along the rail), its velocity, and how far the dolly stands past where it
+	// is asked: a rail that opens nearest its subject waits there for its schedule (dolly-spring.js)
+	let c = 0, cVel = 0, ahead = s;
 	let py = craneTargetAt(s), vy = 0;
 	let ax = subject[0].x;
 	let az = subject[0].z;
@@ -484,12 +484,14 @@ export function buildRailFollowTrack(subject, fps, rail, params = {}) {
 			// 40 m/s): the schedule is followed exactly and only the correction is
 			// eased. Distance influence then fades to zero at both authored
 			// endpoints, so it refines the middle of the move without shifting
-			// its marks. Forward only: a correction never moves the dolly back.
-			const reach = pullReach((authoredS - scheduled) / dt, omega, (subject.length - 1) * dt);
-			scheduled = authoredS;
+			// its marks. Forward only: a correction never moves the dolly back. The
+			// schedule's speed in this frame bounds how far the correction is sent.
+			const reach = pullReach((authoredS - rail.length * timingProgress(p.dollyTiming, (f - 1) / Math.max(subject.length - 1, 1))) / dt, omega, (subject.length - 1) * dt);
 			[c, cVel] = substeppedSpringStep(c, cVel, clamp((distanceS - authoredS) * clamp(p.distanceInfluence, 0, 1), -reach, reach), omega, dt);
 			const correctionEnvelope = Math.sin(Math.PI * progress) ** 2;
-			s = Math.max(s, Math.min(rail.length, Math.max(0, authoredS + c * correctionEnvelope)));
+			// A dolly on what it is asked follows it exactly. One that stands past it (a nearest start, or a
+			// schedule that stopped while the correction fell back) rolls into it as it comes on (dolly-spring.js).
+			[s, ahead] = joinedStep(s, ahead, Math.min(rail.length, Math.max(0, authoredS + c * correctionEnvelope)), rail.length, omega, dt);
 			[py, vy] = springStep(py, vy, craneTargetAt(s), omega, dt);
 			const aimTx = subject[f].x + vels[f].x * p.lead;
 			const aimTz = subject[f].z + vels[f].z * p.lead;
