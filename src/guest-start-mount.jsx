@@ -10,6 +10,7 @@ import { firstOpen, guestStart, holdFirstOpen } from "./guest-start.js";
 import { ko, localeChosen } from "./locale.js";
 import { sampleMotionSpec } from "./motion/sample-motions.js";
 import { NEW_CHARACTER_MODEL } from "./scenes.js";
+import { whenRigReady } from "./rig-ready.js";
 import { useStudioShell } from "./shell/studio-shell-context.js";
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -44,6 +45,8 @@ export default function GuestStart() {
 			let character = null;
 			for (let tries = 0; tries < 120 && !character; tries += 1) { character = app?.storeDomain?.("cast")?.read?.().at(-1) ?? null; if (!character) await pause(250); }
 			if (!character) return void console.warn("[cozyclay] guest start: no character to give the walk to");
+			// A compile that starts before the rig lands is refused when it does (rig-ready.js, #1430).
+			await whenRigReady(character.id);
 			for (let tries = 0; tries < 20; tries += 1) {
 				const walk = await run("motion.compile", { characterId: character.id, spec: sampleMotionSpec("walk", character), install: true }).catch((error) => ({ ok: false, message: String(error?.message ?? error) }));
 				if (walk?.ok) return;
