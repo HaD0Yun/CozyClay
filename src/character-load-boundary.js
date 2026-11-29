@@ -1,9 +1,9 @@
-// A character's model file can fail to load (#1197): drei's useFBX rejects with
-// Error("Could not load <url>: <message>") and React rethrows it on render. Left
+// A character's model can fail to load (#1197): rig-model.js throws
+// Error("Could not load <model>: <message>") and React rethrows it on render. Left
 // alone it climbs past the Canvas to the root crash screen and takes the whole
 // stage, every other character included, down with it. This boundary keeps the
 // failure local: it warns once and shows `fallback` (the proxy figure) in the
-// body's place. Key it by the model URL so a new URL gets a fresh attempt.
+// body's place. Key it by the model so a new model gets a fresh attempt.
 // Only that failure ends here. Any other render error is a real crash: it is
 // thrown on, so it still reaches the crash screen and its telemetry.
 import { Component } from "react";

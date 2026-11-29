@@ -6,9 +6,9 @@
 // on the clip's first or last frame whatever its count: a pair the clip begins or ends with is cut by the clip, which
 // does not show how long it lasts, and a still of either end shows it. Nothing is moved by it.
 //
-// Not told, from the engine's own state: a body with a prop its own actions hold, carry, push or place, on the frames
-// aux.holders names that body among the prop's holders (the whole body: the engine moves the prop with the hands, so
-// where it lies against that body is the hold's, not a pass through it). Not told, from what the spec says is a
+// Not told, from the engine's own state: the forearm of a hand that holds, carries, pushes or places a prop, with that
+// prop, on the frames aux.holders names that hand among the prop's holders (the engine moves the prop with the hand, so
+// the forearm at it is the hold's); the rest of that body is measured as any other. Not told, from what the spec says is a
 // contact: a body with the prop it sits or lies on (from that action through the idles after it and the change of
 // posture that leaves it), an elbow's limb (upper arm and forearm) and a hand's forearm with the prop of its target
 // (the engine's own keys of that limb, spec-layers.js buildUpper: from a key that names the prop up to the limb's next
@@ -58,7 +58,7 @@ const solidsOf = name => (cache[solidsLook(name)] ??= prepared(LOOKS[solidsLook(
 export const LIMIT = 0.025;
 const POSTURE = new Set(["sit", "stand", "kneel", "lie"]), BODY = new Set(["idle", "walk", "run", "push", "turn", ...POSTURE]);
 const LIMB = { L: ["LeftForeArm"], R: ["RightForeArm"], elbowL: ["LeftArm", "LeftForeArm"], elbowR: ["RightArm", "RightForeArm"] };
-const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], FOREARM = [J.LeftForeArm, J.RightForeArm];
 
 /** Depth of two oriented boxes { c, ax: [3 unit axes], h: [3 half sizes] } by separating axes; <= 0 when apart. */
 function boxBox(a, b) {
@@ -177,8 +177,15 @@ function rideKeeps(e, f, past) {
 export function insideRows(clip, aux, { def, spec, look }) {
 	const F = clip.frameCount, solids = solidsOf(look), hollow = new Set((def?.props ?? []).filter(p => p.hollow === true).map(p => p.id));
 	const touch = contacts(spec ?? {}, aux, F, def, clip.characters), cases = new Map();
-	// who holds a prop on a frame: a character id, or "<id>:<side>" joined by "+" for hands of several (share.js)
-	const holdersAt = (id, f) => String(aux.holders?.[id]?.[f] ?? "").split("+").filter(Boolean).map(h => h.replace(/:[LR]$/, ""));
+	// the forearms of c's hands that hold prop id on frame f (null: none). Who holds a prop on a frame: a character id, or
+	// "<id>:<side>" joined by "+" for hands of several (share.js); a prop in one hand alone names its hand in aux.grips;
+	// any other hold of c's (a carry, a push, a place) is both hands
+	const holdingArms = (id, f, c) => {
+		const own = String(aux.holders?.[id]?.[f] ?? "").split("+").filter(h => h === c || h.startsWith(`${c}:`));
+		if (!own.length) return null;
+		const grip = aux.grips?.[id]?.[f], sides = own.flatMap(h => (h === c ? (grip?.c === c ? [grip.hand] : [0, 1]) : [h.endsWith(":L") ? 0 : 1]));
+		return new Set(sides.map(i => FOREARM[i]));
+	};
 	const propBox = (p, f) => {
 		const i = p.pos.length === 3 ? 0 : f, c = Array.from(p.pos.slice(i * 3, i * 3 + 3)), q = Array.from(p.quat.slice(i * 4, i * 4 + 4));
 		const b = p.shape === "sphere" ? { c, r: p.size[0] / 2 } : { c, q, ax: AXES.map(a => qRotate(q, a)), h: p.size.map(v => v / 2) };
@@ -213,8 +220,10 @@ export function insideRows(clip, aux, { def, spec, look }) {
 				const b = boxes[n];
 				if (hidden(p, f) || apart(at, all, b)) return;
 				const key = `${c.id}|${p.id}`, list = touch[key];
-				if (holdersAt(p.id, f).includes(c.id) || list?.some(e => f >= e.a && f < e.b && !e.joints)) return; // it handles the prop, or the whole body touches it
+				if (list?.some(e => f >= e.a && f < e.b && !e.joints)) return; // the whole body touches it
+				const hands = holdingArms(p.id, f, c.id); // it handles the prop: its holding forearms touch it
 				for (const o of parts) for (const b of drawn[n]) {
+					if (hands?.has(o.o.joint)) continue;
 					if (apart(o.c, o.reach, b)) continue;
 					// a contact of the spec's words covers the part; on the two frames a ride's end is read on it is measured all the same
 					const contact = touching(list, f, o.o.joint), edge = list && rideEdge(list, f, o.o.joint);
@@ -252,4 +261,4 @@ export function insideRows(clip, aux, { def, spec, look }) {
 
 /** What the inside lines measure and leave out, said once in a session (compile-tool.mjs): look, the look the bodies
  *  are drawn in (the one whose solids are measured is solidsLook: when it is another, the text says so); fps, the clip's rate. */
-export const insideText = (look, fps = CLIP_FPS) => `inside lines (said once): on every frame, how deep each body (each part as the ${solidsLook(look)} look draws it${look && solidsLook(look) !== look ? `, the tool having none for the Studio's ${look} look` : ""}, taken as the convex solid around it, at the body's scale; the hands left out) and each prop with moves: true is inside every other prop (a prop with parts: inside its drawn parts): the least distance it would have to move to be clear of it. A pair is told when it is deeper than the limit its line states on ${seenFrames(fps)} frames or more (at ${fps} fps the fewest that last a tenth of a second), or on the clip's first or last frame; its line counts the frames it is deeper. Not told and not counted: a body with a prop it holds, carries, pushes or places, on the frames the engine has it in that body's hands; a body with the prop it sits or lies on, up to the end of its next change of posture or the start of its next walk, run, push or turn; an elbow's limb with the prop of its target, and the forearm with the prop of its hand's target, until that limb's next key; a prop with the joint or the prop it rides on, while it rides, and after the ride while it has been deeper than the limit on every frame since the ride's last one; anything with a hollow prop; a prop on the frames it is hidden. The engine moves nothing because of it.`;
+export const insideText = (look, fps = CLIP_FPS) => `inside lines (said once): on every frame, how deep each body (each part as the ${solidsLook(look)} look draws it${look && solidsLook(look) !== look ? `, the tool having none for the Studio's ${look} look` : ""}, taken as the convex solid around it, at the body's scale; the hands left out) and each prop with moves: true is inside every other prop (a prop with parts: inside its drawn parts): the least distance it would have to move to be clear of it. A pair is told when it is deeper than the limit its line states on ${seenFrames(fps)} frames or more (at ${fps} fps the fewest that last a tenth of a second), or on the clip's first or last frame; its line counts the frames it is deeper. Not told and not counted: the forearm of a hand that holds, carries, pushes or places a prop, with that prop, on the frames the engine has it in that hand; a body with the prop it sits or lies on, up to the end of its next change of posture or the start of its next walk, run, push or turn; an elbow's limb with the prop of its target, and the forearm with the prop of its hand's target, until that limb's next key; a prop with the joint or the prop it rides on, while it rides, and after the ride while it has been deeper than the limit on every frame since the ride's last one; anything with a hollow prop; a prop on the frames it is hidden. The engine moves nothing because of it.`;

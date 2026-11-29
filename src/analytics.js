@@ -1,8 +1,11 @@
 import { appVersion } from "./app-version.js";
 import { FIRST_EDIT_KINDS, FIRST_EDIT_VERSION } from "./semantic-edit.js";
-import { ERROR_TYPE_VALUES, EXPORT_FAILURE_CODES, NO_REPLAY, REPLAY_INIT, UI_LOCALE_VALUES, exportPropAllowed, recordsReplay, uiLocale } from "./analytics-values.js";
-import { bump as bumpFriction, observeLongTasks, snapshot as frictionSnapshot } from "./analytics-friction.js";
+import { AGENT_TOOL_NAMES, ERROR_TYPE_VALUES, EXPORT_FAILURE_CODES, LAUNCH_HOST_VALUES, NO_REPLAY, REPLAY_INIT, UI_LOCALE_VALUES, exportPropAllowed, recordsReplay, uiLocale } from "./analytics-values.js";
+import { FRICTION_SUMMARY_KEYS, bump as bumpFriction, observeLongTasks, snapshot as frictionSnapshot } from "./analytics-friction.js";
+import { beaconSender, installSessionBeacons } from "./analytics-session.js";
 import { STRICT_EVENT_KEYS, strictPropValidator, turnOriginAllowed } from "./analytics-strict.js";
+import { launcherUpdateStatus, randomPageId } from "./analytics-page.js";
+import { ackFirstLaunch } from "./first-launch-ack.js";
 export const MCP_TOOL_CATEGORIES = Object.freeze(["read", "camera", "scene_write", "prompt_authoring", "frame_capture", "motion_generate", "motion_apply", "project_io", "other"]);
 // The live MCP tools (mcp/tool-handlers.mjs liveWorkspaceTools) plus "other".
 // Any other name is sent as "other"; test/verify-analytics.mjs holds the two lists equal.
@@ -42,8 +45,8 @@ export const EXECUTION_TELEMETRY_PROPERTY_KEYS = Object.freeze({
 	"workflow:run_cancelled": ["run_id", "duration_bucket", "failure_code"],
 	"workflow:result_applied": ["run_id"],
 	"agent:turn_requested": ["surface", "turn_id"],
-	"agent:tool_executed": ["turn_id", "tool_category", "outcome", "duration_bucket"],
-	"agent:turn_succeeded": ["turn_id", "duration_bucket"],
+	"agent:tool_executed": ["turn_id", "tool_category", "tool_name", "outcome", "duration_bucket"],
+	"agent:turn_succeeded": ["turn_id", "duration_bucket", "authored", "refused_bucket"],
 	"agent:turn_failed": ["turn_id", "duration_bucket", "failure_code", "provider", "endpoint"],
 	"agent:turn_cancelled": ["turn_id", "duration_bucket", "failure_code"],
 	"agent:result_applied": ["turn_id"],
@@ -56,6 +59,8 @@ export const EXECUTION_TELEMETRY_VALUES = Object.freeze({
 	surface: new Set(["studio", "workflow"]),
 	node_count_bucket: new Set(["0", "1-3", "4-10", "gte11"]),
 	duration_bucket: new Set(["lt1s", "1-3s", "3-10s", "10-30s", "gte30s"]),
+	// agent:turn_succeeded: how many tool calls the Studio refused (agent-turn-telemetry.js bucketRefused).
+	refused_bucket: new Set(["0", "1-2", "gte3"]),
 	tool_category: new Set([...MCP_TOOL_CATEGORIES, ...AGENT_TOOL_CATEGORIES]),
 	tool_name: new Set(MCP_TOOL_NAMES),
 	outcome: new Set(["succeeded", "failed", "uncertain", "cancelled"]),
@@ -92,20 +97,16 @@ const DEFAULT_ALLOWED_ORIGINS = Object.freeze([
 	"https://www.cozyclay.org",
 ]);
 const EXPORT_ATTEMPT_KEYS = ["attempt_id", "export_kind", "format", "surface", "is_retry", "retry_of", "objects"];
-const EVENT_PROPERTIES = Object.freeze({
+export const EVENT_PROPERTIES = Object.freeze({
 	"install:first_launch": ["heard_from"],
-	"app:session_started": [],
+	"app:session_started": ["session_id"],
 	"app:session_ended": ["duration_bucket", "action_count_bucket", "scenes_touched", ...EDIT_BUCKET_KEYS, "session_id"],
+	"app:session_checkpoint": ["duration_bucket", "action_count_bucket", "scenes_touched", ...EDIT_BUCKET_KEYS, "session_id", "checkpoint_seq", ...FRICTION_SUMMARY_KEYS.filter((key) => key !== "active_time")],
 	...STRICT_EVENT_KEYS,
 	"app:error": ["error_kind", "error_type", "error_source", "error_file", "error_line", "error_col", "locale"],
 	"device:profile": ["gpu_vendor", "gpu_class", "webgl", "cpu_bucket", "memory_bucket", "frame_rate_bucket"],
 	"survey:use_case": ["use_case", "team"],
 	"feature:used": ["name"],
-	"hosted:composer_viewed": [],
-	"hosted:login_started": [],
-	"hosted:ticket_created": [],
-	"hosted:result_opened": [],
-	"hosted:opened_in_studio": [],
 	"scene:created": ["scene_source", "cast_style"],
 	"cast:proxy_added": ["surface"],
 	"scene:loaded": ["scene_source"],
@@ -134,8 +135,8 @@ const FEATURE_NAMES = new Set([
 	"export_depth_video", "export_keyframe_pack", "export_render_pass", "export_storyboard", "export_ai_reference",
 	"auto_color", "sample_motion", "agent_demo",
 ]);
-// `site`, `playground` and `installer` arrive through `npx cozyclay --via <source>`
-// from copy commands and installers; the others are the first-launch prompt answers.
+// Every value arrives only through `npx cozyclay --via <source>`: `site`, `playground` and `installer`
+// from copy commands and installers; there is no first-launch prompt.
 export const HEARD_FROM_SOURCES = Object.freeze(["x", "hn", "reddit", "github", "friend", "other", "site", "playground", "installer"]);
 const HEARD_FROM_VALUES = new Set(HEARD_FROM_SOURCES);
 const DENIED_PROPERTY_KEYS = new Set(["prompt", "text", "url", "path", "file"]);
@@ -146,7 +147,7 @@ const SCULPT_RUN_MAX_ROUNDS = 10;
 const SCULPT_RUN_MAX_DURATION_MS = 86_400_000;
 const EXECUTION_FAILURE_CODES = Object.freeze({
 	workflow: new Set(["aborted", "capture_failed", "generation_failed", "unknown"]),
-	agent: new Set(["aborted", "auth", "rate_limited", "tool_failed", "upstream", "network", "unknown", "key_refused", "stale_scene", "capability_missing", "busy", "invalid_request"]),
+	agent: new Set(["aborted", "auth", "rate_limited", "tool_failed", "upstream", "network", "unknown", "key_refused", "stale_scene", "capability_missing", "busy", "invalid_request", "timeout", "truncated"]),
 });
 // Only a type label and a same-origin script location cross the boundary; the
 // error message, stack text, URLs and anything a user typed never do.
@@ -175,8 +176,9 @@ let disabledLogged = false;
 let sessionStartedAt = 0;
 let sessionActionCount = 0;
 let sessionScenesTouched = 0;
-let sessionEnded = false;
 let sessionEndListenersInstalled = false;
+// session_id on app:session_started, every app:session_checkpoint and app:session_ended: made once per page load.
+const PAGE_LOAD_ID = randomPageId();
 const featureNamesSeen = new Set();
 const EDIT_GROUP_BY_KIND = new Map(Object.entries(EDIT_GROUPS).flatMap(([group, kinds]) => kinds.map((kind) => [kind, group])));
 // A bone drag or gizmo move reaches the semantic boundary many times; edits of
@@ -192,7 +194,7 @@ let deviceProfileStarted = false;
 // Passive signals describe the session; they are not user actions and never
 // move action_count_bucket.
 const PASSIVE_EVENTS = new Set([
-	"app:session_started", "app:session_ended", "install:first_launch", ...Object.keys(STRICT_EVENT_KEYS),
+	"app:session_started", "app:session_ended", "app:session_checkpoint", "install:first_launch", ...Object.keys(STRICT_EVENT_KEYS),
 	"app:error", "device:profile", "app:render_crash", "app:gl_lost",
 ]);
 
@@ -271,11 +273,13 @@ export function sanitizeProps(event, props) {
 			}
 			else if (key === "node_count_bucket" && !EXECUTION_TELEMETRY_VALUES.node_count_bucket.has(props[key])) continue;
 			else if (key === "duration_bucket" && !EXECUTION_TELEMETRY_VALUES.duration_bucket.has(props[key])) continue;
+			else if (key === "refused_bucket" && !EXECUTION_TELEMETRY_VALUES.refused_bucket.has(props[key])) continue;
+			else if (key === "authored" && typeof props[key] !== "boolean") continue;
 			else if (key === "tool_category") {
 				const categories = event.startsWith("agent:") ? AGENT_TOOL_CATEGORIES : MCP_TOOL_CATEGORIES;
 				if (!categories.includes(props[key])) continue;
 			} else if (key === "tool_name") {
-				if (!event.startsWith("mcp:") || !EXECUTION_TELEMETRY_VALUES.tool_name.has(props[key])) continue;
+				if (!(event.startsWith("agent:") ? AGENT_TOOL_NAMES.includes(props[key]) : event.startsWith("mcp:") && EXECUTION_TELEMETRY_VALUES.tool_name.has(props[key]))) continue;
 			} else if (key === "outcome") {
 				const outcomes = event === "mcp:tool_executed" ? ["succeeded", "failed", "uncertain", "cancelled"] : ["succeeded", "failed", "cancelled"];
 				if (!outcomes.includes(props[key])) continue;
@@ -688,12 +692,13 @@ export function resolveAnalyticsRuntime({
 			kind: "enabled",
 			distribution: "npm",
 			apiKey: runtime.apiKey,
-			apiHost: runtime.apiHost || "https://t.cozyclay.org",
+			apiHost: runtime.apiHost || "https://r.cozyclay.org",
 			appVersion: runtime.appVersion || null,
 			installationId: runtime.installationId,
 			firstLaunch: runtime.firstLaunch === true,
 			firstLaunchHeardFrom: HEARD_FROM_VALUES.has(runtime.firstLaunchHeardFrom) ? runtime.firstLaunchHeardFrom : null,
-			installKind: ["npx", "global", "clone"].includes(runtime.installKind) ? runtime.installKind : "npx",
+			// launchHost: what started this launch (bin/telemetry-state.mjs launchHostOf); an older launcher sends none.
+			installKind: ["npx", "global", "clone"].includes(runtime.installKind) ? runtime.installKind : "npx", launchHost: LAUNCH_HOST_VALUES.includes(runtime.launchHost) ? runtime.launchHost : "none",
 			originKind: "local",
 			internalQa: runtime.internalQa === true,
 			// From the CLI's existing registry check; offline or opted-out is unknown.
@@ -714,7 +719,7 @@ export function resolveAnalyticsRuntime({
 		installationId: null,
 		firstLaunch: false,
 		firstLaunchHeardFrom: null,
-		installKind: null,
+		installKind: null, launchHost: null,
 		originKind: "hosted",
 		internalQa: readStorage(INTERNAL_QA_KEY) === "1",
 		updateStatus: null,
@@ -727,7 +732,7 @@ function analyticsGlobalProperties(resolved) {
 		...(resolved.appVersion ? { app_version: resolved.appVersion } : {}),
 		origin_kind: resolved.originKind,
 		os: detectOs(),
-		...(resolved.installKind ? { install_kind: resolved.installKind } : {}),
+		...(resolved.installKind ? { install_kind: resolved.installKind } : {}), ...(resolved.launchHost ? { launch_host: resolved.launchHost } : {}),
 		...(resolved.updateStatus ? { update_status: resolved.updateStatus } : {}),
 		internal_qa: resolved.internalQa,
 	};
@@ -761,10 +766,15 @@ export async function initAnalytics({ lite = false } = {}) {
 
 	initPromise = (async () => {
 		try {
-			const module = await import("posthog-js");
+			// The served npm page carries the update status cached when it was served: "unknown" before the launch's
+			// first registry check has landed. The launcher is asked while the SDK loads, before any event goes out,
+			// so every event of this page load carries one status and app:session_started keeps its place (#1415).
+			const early = lite ? null : resolveAnalyticsRuntime({ env });
+			const [module, launcherStatus] = await Promise.all([import("posthog-js"), early?.distribution === "npm" && early.updateStatus === "unknown" ? launcherUpdateStatus() : null]);
 			if (getAnalyticsOptOut()) return;
 			const resolved = resolveAnalyticsRuntime({ env });
 			if (resolved.kind === "disabled") return;
+			if (launcherStatus && resolved.updateStatus === "unknown") resolved.updateStatus = launcherStatus;
 			posthog = module.default ?? module;
 			posthog.init(resolved.apiKey, {
 				api_host: resolved.apiHost,
@@ -811,11 +821,9 @@ export async function initAnalytics({ lite = false } = {}) {
 			sessionStartedAt = Date.now();
 			if (!lite) { installSessionEndListeners(resolved, globalProperties); installErrorListeners(); observeLongTasks(); void recordDeviceProfile(); }
 			if (resolved.distribution === "npm" && !lite) {
-				track("app:session_started");
-				if (resolved.firstLaunch) {
-					const heardFrom = resolved.firstLaunchHeardFrom;
-					track("install:first_launch", heardFrom ? { heard_from: heardFrom } : {});
-				}
+				track("app:session_started", PAGE_LOAD_ID ? { session_id: PAGE_LOAD_ID } : {});
+				// The launcher marks the first launch done only once this page confirms it went out (#1408).
+				if (resolved.firstLaunch) { track("install:first_launch", resolved.firstLaunchHeardFrom ? { heard_from: resolved.firstLaunchHeardFrom } : {}); void ackFirstLaunch(resolved.apiHost); }
 			}
 		} catch {
 			console.info("[analytics] initialization failed");
@@ -1016,32 +1024,11 @@ async function recordDeviceProfile() {
 function installSessionEndListeners(resolved, globalProperties) {
 	if (sessionEndListenersInstalled || typeof window === "undefined") return;
 	sessionEndListenersInstalled = true;
-	const finish = () => {
-		if (sessionEnded || !sessionStartedAt) return;
-		sessionEnded = true;
-		try {
-			// This transport bypasses the SDK, so explicitly apply the same
-			// current opt-out and browser DNT policy before serializing an ID.
-			if (!enabled || !posthog || getAnalyticsOptOut() || posthog.has_opted_out_capturing()) return;
-			const endpoint = `${resolved.apiHost.replace(/\/$/, "")}/e/`;
-			const identity = { ...globalProperties, distinct_id: posthog.get_distinct_id() };
-			// The same validator as every SDK event, one request per event.
-			const send = (event, props) => {
-				const body = JSON.stringify({ api_key: resolved.apiKey, event, properties: { ...identity, ...sanitizeProps(event, props) } });
-				if (typeof globalThis.navigator?.sendBeacon === "function") globalThis.navigator.sendBeacon(endpoint, new Blob([body], { type: "application/json" }));
-				else void fetch(endpoint, { method: "POST", body, keepalive: true, headers: { "content-type": "application/json" } });
-			};
-			const duration = bucketSessionDuration(Date.now() - sessionStartedAt);
-			// session_id joins the last events of the session.
-			send("app:session_ended", { session_id: posthog.get_session_id?.(), duration_bucket: duration, action_count_bucket: bucketCount(sessionActionCount),
-				scenes_touched: Math.min(20, sessionScenesTouched), ...sessionEditBuckets() });
-			send("app:friction_summary", { active_time: duration, ...frictionSnapshot() });
-		} catch {
-			// Unload telemetry is best effort.
-		}
-	};
-	window.addEventListener("pagehide", finish, { once: true });
-	window.addEventListener("beforeunload", finish, { once: true });
+	// This transport bypasses the SDK, so it applies the same current opt-out and browser DNT policy itself.
+	const send = beaconSender({ apiHost: resolved.apiHost, apiKey: resolved.apiKey, sanitize: sanitizeProps,
+		live: () => enabled && Boolean(posthog) && !getAnalyticsOptOut() && !posthog.has_opted_out_capturing(), identity: () => ({ ...globalProperties, distinct_id: posthog.get_distinct_id() }) });
+	installSessionBeacons({ target: window, send, startedAt: sessionStartedAt, friction: frictionSnapshot, summary: () => ({ session_id: PAGE_LOAD_ID,
+		duration_bucket: bucketSessionDuration(Date.now() - sessionStartedAt), action_count_bucket: bucketCount(sessionActionCount), scenes_touched: Math.min(20, sessionScenesTouched), ...sessionEditBuckets() }) });
 }
 
 export function trackActivation(path) {

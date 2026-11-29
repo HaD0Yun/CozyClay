@@ -1,43 +1,32 @@
-// Fit the collision body of a Mixamo FBX rig from its skin to src/motion3/rigs/<model>-body.json
-// for motion3's self-collision (src/motion3/body.js): one signed distance grid per skinned bone, in
-// that bone's bind frame (the bone moves it rigidly), from the skin vertices the bone carries; and
+// Fit the collision body of a rig character model (src/rig-model.js) from its skin to
+// src/motion3/rigs/<model>-body.json for motion3's self-collision (src/motion3/body.js): one signed distance grid
+// per skinned bone, in that bone's bind frame (the bone moves it rigidly), from the skin the bone carries; and
 // for each limb bone the radius of its skin along the bone (the probe spheres a limb collides with).
 // Run once per rig: node tools/motion3/extract-body.mjs y-bot-tpose
+// The files in the repository were fitted to the rig's earlier skin and are kept as they are: motion3 takes are pinned
+// to them (test/motion3). Running this refits the file to the figure as drawn and moves those pins.
 import fs from "node:fs";
 import path from "node:path";
-import * as THREE from "three";
-import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { buildRigModel } from "../../src/rig-model.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { axisEnd } from "../../src/motion3/body.js";
 import { sub, apply, T, dot, len } from "../../src/motion3/compiler/math.js";
+import { skinSamples } from "./skin-samples.mjs";
 
 const model = process.argv[2] ?? "y-bot-tpose";
 const STEP = 0.015, MARGIN = 0.04, MEMBER = 0.25, MM = 1000;
-const buf = fs.readFileSync(path.resolve("public/models", `${model}.fbx`));
-const root = new FBXLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), "");
-root.updateMatrixWorld(true);
 const sk = skeletonFor(model), name = n => n.replace(/^mixamorig:?/, "");
 
-// Skin vertices (metres, bind pose) with normals and the bones that carry them, both meshes (the
-// Y/X Bot joint balls are their own mesh), duplicates merged.
+// Skin points (metres, bind pose) with normals and the bone that carries them, both meshes, duplicates merged
+// (a point on an edge takes the mean of its faces' normals).
 const verts = new Map();
-root.traverse(o => {
-	if (!o.isSkinnedMesh) return;
-	const g = o.geometry, pos = g.attributes.position, nrm = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
-	const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
-	for (let i = 0; i < pos.count; i++) {
-		v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).multiplyScalar(0.01);
-		const key = v.toArray().map(x => Math.round(x * 2000)).join();
-		const entry = verts.get(key) ?? { p: v.toArray(), n: [0, 0, 0], w: new Map() };
-		n.fromBufferAttribute(nrm, i).applyMatrix3(nm).normalize();
-		entry.n = entry.n.map((x, k) => x + n.getComponent(k));
-		for (let k = 0; k < 4; k++) {
-			const w = sw.getComponent(i, k), b = sk.index[name(o.skeleton.bones[si.getComponent(i, k)].name)];
-			if (w > 0 && b !== undefined) entry.w.set(b, Math.max(entry.w.get(b) ?? 0, w));
-		}
-		verts.set(key, entry);
-	}
-});
+for (const { p, n, bone } of skinSamples(buildRigModel(model), 0.4)) {
+	const point = p.map(x => x * 0.01), key = point.map(x => Math.round(x * 2000)).join(), b = sk.index[name(bone)];
+	const entry = verts.get(key) ?? { p: point, n: [0, 0, 0], w: new Map() };
+	entry.n = entry.n.map((x, k) => x + n[k]);
+	if (b !== undefined) entry.w.set(b, 1);
+	verts.set(key, entry);
+}
 const V = [...verts.values()].map(e => ({ ...e, n: e.n.map(x => x / (len(e.n) || 1)) }));
 const dominant = e => [...e.w].sort((a, b) => b[1] - a[1])[0]?.[0];
 // Fingers bend inside the hand: their skin is no grid of the hand; every other skinned bone gets one.

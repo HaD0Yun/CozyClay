@@ -1,4 +1,4 @@
-// The Studio task board in the agent panel (parallel tasks, P3). Task mode is a per-browser switch, on by default (the panel's Tasks
+// The Studio task board in the agent panel (parallel tasks, P3). Task mode is a per-browser switch (the panel's Tasks
 // toggle) or the server's COZYCLAY_STUDIO_TASKS flag: the chat then talks to the main agent (POST /agent/main), which
 // answers at once and dispatches tasks; this board shows them. Pure parts here (the reducer, labels, the switch's
 // storage); the network side is createTaskBoardClient; the view is TaskBoard.jsx.
@@ -12,7 +12,12 @@ import { sidecarUrl } from "../agent-image-client.js";
 import { parseSseChunk } from "./agent-client.js";
 
 const TASKS_KEY = "cozyclay.agent.tasks";
+// Task mode is disabled for everyone (#1382): a model server that never answers ended a task-mode turn only after ~3 min
+// as "stalled" (failure_code unknown), and its sub-tasks make agent failures hard to read. Every turn is a plain turn, a
+// stored "on" included, and the panel hides the switch. The code stays: true here brings the switch and the mode back.
+export const TASK_MODE_ENABLED = false;
 export function readStoredTaskMode(storage = globalThis.localStorage) {
+	if (!TASK_MODE_ENABLED) return false;
 	try { return storage?.getItem(TASKS_KEY) !== "off"; } catch { return true; } // on unless the author turned it off
 }
 export function storeTaskMode(enabled, storage = globalThis.localStorage) {
@@ -46,8 +51,8 @@ export function reduceBoard(board, event) {
 		return { ...board, after, order: known ? board.order : [...board.order, taskId], tasks: { ...board.tasks, [taskId]: task } };
 	};
 	const note = (taskId, text) => (board.tasks[taskId] ? patch(taskId, { notes: [...board.tasks[taskId].notes, text].slice(-4) }) : { ...board, after });
-	if (event.type === "task.sceneChanged") return note(event.taskId, ko(`The scene changed during a reload: ${event.keys.join(", ")}`, `새로고침 중에 장면이 바뀜: ${event.keys.join(", ")}`, `重新加载期间场景发生变化：${event.keys.join(", ")}`));
-	if (event.type === "task.userEdit") return note(event.taskId, ko(`You changed ${event.keys.join(", ")}; the task reads it again`, `${event.keys.join(", ")}을(를) 직접 바꿈: 작업이 다시 읽어요`, `你修改了 ${event.keys.join(", ")}；任务会重新读取`));
+	if (event.type === "task.sceneChanged") return note(event.taskId, ko(`The scene changed during a reload: ${(event.keys ?? []).join(", ")}`, `다시 불러오는 동안 장면이 바뀜: ${(event.keys ?? []).join(", ")}`, `重新加载期间场景已更改：${(event.keys ?? []).join(", ")}`));
+	if (event.type === "task.userEdit") return note(event.taskId, ko(`You changed ${(event.keys ?? []).join(", ")}; the task reads it again`, `${(event.keys ?? []).join(", ")}을(를) 바꿨습니다. 작업이 다시 읽습니다`, `你更改了 ${(event.keys ?? []).join(", ")}；任务会重新读取`));
 	if (event.type === "task.undone") return board.tasks[event.taskId] ? patch(event.taskId, { undone: true }) : board;
 	if (typeof event.type === "string" && event.type.startsWith("task.") && event.taskId && event.status) {
 		const { type, at, eventSeq, ...view } = event;
@@ -74,7 +79,7 @@ export function progressLine(frame, labelOf = call => call.name) {
 export function taskReason(reason) {
 	// Greedy to the last ")": a title may hold parentheses of its own.
 	const after = /(?:waits for|held by) task \S+ \((.+)\)/.exec(String(reason ?? ""))?.[1];
-	if (after) return ko(`Starts after "${after}"`, `'${after}' 끝나면 시작`, `在“${after}”之后开始`);
+	if (after) return ko(`Starts after "${after}"`, `"${after}" 다음에 시작`, `在“${after}”之后开始`);
 	if (/scope is held/.test(String(reason ?? ""))) return ko("Starts when another task frees its part", "다른 작업이 끝나면 시작");
 	return reason ?? "";
 }

@@ -370,7 +370,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 	};
 	const handleStudioTurn = async (req, res, value, path) => {
 		const { StudioProtocolError, validateStudioContextFreshness } = await import("../../src/studio-agent-protocol.js");
-		const [{ createStudioTools }, { encodeStudioContext }, { createScriptTool, scriptEditedBeforeFailing, withoutPictures }, { runSupervisor, shouldSupervise }, { createPlanTool }, { reviewedStart, createTurnReview, turnRelations }, { followUpExchange }] = await Promise.all([
+		const [{ createStudioTools }, { encodeStudioContext }, { createScriptTool }, { runSupervisor, shouldSupervise }, { createPlanTool }, { reviewedStart, createTurnReview, turnRelations }, { followUpExchange }] = await Promise.all([
 			import("./studio-tools.mjs"), import("../../src/studio-agent-context.js"), import("./script-tool.mjs"), import("./supervisor.mjs"), import("./plan-tool.mjs"), import("./studio-review.mjs"), import("./supervisor-followup.mjs"),
 		]);
 		const hubDeps = await runtime; const hub = hubDeps.liveHub || liveHub;
@@ -480,24 +480,12 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			},
 		}))));
 		// The motion tool (motion-door.mjs): body motion of rig characters goes to the motion environment.
-		const motionDoor = await (await import("./motion-door.mjs")).turnMotionDoor({ value, env, models: ensureWorkflowModels, hub, tools, transaction: turnTransaction, admission, signal: controller.signal });
+		const motionDoor = await (await import("./motion-door.mjs")).turnMotionDoor({ value, env, models: ensureWorkflowModels, hub, tools, transaction: turnTransaction, admission, signal: controller.signal, report: telemetry.motionRun });
 		// The turn's step checklist (plan-tool.mjs): the model calls it directly or inside a script, and the panel shows it.
 		// A script's tools tell the motion door every id they change (motionDoor.nested), so a running motion's guard sees past the summary.
-		const plan = createPlanTool({ emit: send }), script = createScriptTool({ tools: motionDoor ? motionDoor.nested([...modelTools, plan.nested]) : [...modelTools, plan.nested], signal: controller.signal, emit: send });
-		const scriptTool = {
-			...script,
-			// A script that fails after it edited the scene rolls back its own edits, so
-			// the model retries from the document the script started from, never from
-			// half a script; what the turn did before the script stays.
-			handler: async (args, options) => {
-				await turnTransaction.mark();
-				const result = await script.handler(args, options);
-				if (!scriptEditedBeforeFailing(result)) return result;
-				// The pictures showed edits the rollback took back: they leave with them (script-tool.mjs withoutPictures).
-				const rollback = await turnTransaction.rollback();
-				return rollback ? { ...withoutPictures(result), rollback: { status: "rolled_back", receiptId: rollback.receiptId, revision: rollback.revision, affectedIds: rollback.affectedIds.slice(0, 8) } } : result;
-			},
-		};
+		// A script that fails keeps the calls that went through, as separate tool calls do: its result names the failed
+		// call and the rows that stay (script-tool.mjs failedAt); the turn is still one undo step for the user.
+		const plan = createPlanTool({ emit: send }), scriptTool = createScriptTool({ tools: motionDoor ? motionDoor.nested([...modelTools, plan.nested]) : [...modelTools, plan.nested], signal: controller.signal, emit: send });
 		let frameObservation;
 		if (value.attachFrame) {
 			const captured = await hub.command("capture_framing_png", {}, value.context.host.workspaceHandle);
@@ -518,7 +506,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		const telemetryTools = new Map();
 		const emitFrame = frame => {
 			if (frame.type === "tool.start") {
-			telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name)), name: frame.name });
+			telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name, frame.args), frame.name), name: frame.name });
 			return send(frame);
 			}
 			if (frame.type === "tool.done") {
@@ -569,7 +557,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			for await (const frame of turnTransaction.run(reviewing && !value.task ? reviewedStart({ start: input => session.modelSession.start(input), signal: controller.signal, settled: value.main?.settled, review: createTurnReview({ invoke: tools.internal.invoke, resolveImage: tools.resolveImage, hub, workspaceHandle: value.context.host.workspaceHandle, scope: value.task?.scope }) }) : input => session.modelSession.start(input))({
 				surface: "studio", sessionId: value.sessionId, model: modelKey, effort: value.effort,
 				text: value.text, attachments: value.attachments, contextText: encodeStudioContext(value.context, { relations: reviewing ? await turnRelations(hub, value.context.host.workspaceHandle) : null }) + (value.main?.contextText() ?? "") + (motionDoor?.note() ? `\n${motionDoor.note()}` : ""), frameObservation,
-				reportCost: Boolean(value.task || value.main), context: value.context, note: value.editNote, tools: value.main ? value.main.tools({ studio: modelTools, hub, admission }) : motionDoor ? motionDoor.with([...modelTools, plan.track(scriptTool), plan]) : [...modelTools, plan.track(scriptTool), plan], motionTool: Boolean(motionDoor), unfinished: motionDoor?.unfinished, systemPrompt: value.main?.systemPrompt, signal: controller.signal, emit: send,
+				reportCost: Boolean(value.task || value.main), context: value.context, note: value.editNote, tools: value.main ? value.main.tools({ studio: modelTools, hub, admission }) : motionDoor ? motionDoor.with([...modelTools, plan.track(scriptTool), plan]) : [...modelTools, plan.track(scriptTool), plan], motionTool: Boolean(motionDoor), unfinished: motionDoor?.unfinished, motionPending: motionDoor?.pending, planDone: plan.done, systemPrompt: value.main?.systemPrompt, signal: controller.signal, emit: send,
 				meta: persistenceMeta,
 				quotaEvent: headers => codex?.parseQuotaHeaders ? quotaEvent(codex, headers) : { type: "quota", plan: null, primary: { usedPercent: null, windowMinutes: null, resetAt: null }, credits: { has: null } },
 			})) emitFrame(frame);
@@ -680,7 +668,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		}
 		// The edit on the last message: that turn leaves the conversation the model is given and the panel restores (session-rewind.mjs).
 		if (path.startsWith("/agent/sessions/") && path.endsWith("/rewind") && req.method === "POST") return handleRewind(req, res, decodeURIComponent(path.slice("/agent/sessions/".length, -"/rewind".length)), { studioSessions, studioRunners, sessionStore, edits, parseCookies, json, readBody: request => readBody(request) });
-		if (await providerRoutes(req, res, path)) return true;
+		if (await providerRoutes(req, res, path)) return true; if (path === "/agent/beats" && req.method === "POST") return /* Export → AI video reference: the session's agent writes each shot's timed beats */ (await import("./shot-beats.mjs")).handleBeats(req, res, { readBody: request => readBody(request, IMAGE_BODY_LIMIT), json, sessionStore, transcriptFromHistory, models: ensureWorkflowModels });
 		if (path === "/agent/sessions" && req.method === "GET") {
 			const surface = new URL(req.url, "http://127.0.0.1").searchParams.get("surface") || undefined;
 			try { json(res, 200, { sessions: sessionStore.list({ surface }) }); }
@@ -713,7 +701,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 				value = await readBody(req, IMAGE_BODY_LIMIT);
 				if (typeof value.prompt !== "string" || !value.prompt.trim() || typeof value.imageDataUrl !== "string" || !value.imageDataUrl.startsWith("data:image/") || (value.referenceDataUrl !== undefined && (typeof value.referenceDataUrl !== "string" || !value.referenceDataUrl.startsWith("data:image/"))) || !validReferences(value.references) || (value.composition !== undefined && !["frame", "sheet"].includes(value.composition)) || (value.quality !== undefined && !["auto", "low", "medium", "high"].includes(value.quality)) || (value.size !== undefined && !IMAGE_SIZES.includes(value.size))) throw new Error("Invalid request.");
 			} catch { json(res, 400, { error: "invalid request" }); return true; }
-			if (!await auth.getAccessToken()) { json(res, 401, { error: { code: "auth", message: "Sign in with ChatGPT in the Agent panel." } }); return true; }
+			if (!await auth.getAccessToken().catch(() => null)) { json(res, 401, { error: { code: "auth", message: "Sign in with ChatGPT in the Agent panel." } }); return true; }
 			try {
 				// Composition guidance (renderGuidance, FRAME_COMPOSITION_GUIDANCE): the
 				// node's prompt is intent only; camera, cast and set come from the scene.
@@ -825,7 +813,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		};
 		const emitFrame = (frame) => {
 			if (frame.type === "tool.start") {
-				telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name)), name: frame.name });
+				telemetryTools.set(frame.callId, { execution: telemetry.toolStarted(agentToolCategory(frame.name, frame.args), frame.name), name: frame.name });
 				return send(frame);
 			}
 			if (frame.type === "tool.done") {

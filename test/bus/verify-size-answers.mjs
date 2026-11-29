@@ -3,7 +3,7 @@
 // receipt stated (a mixed patch_elements: every domain's receipt), with the text of its SIZES_ warning; and the
 // object tools' descriptions state each primitive's box at scale 1 as the object library has it.
 import assert from "node:assert/strict";
-import { createScriptTool, MAX_PICTURES, withoutPictures } from "../../bin/agent/script-tool.mjs";
+import { createScriptTool, MAX_PICTURES } from "../../bin/agent/script-tool.mjs";
 import { createStudioTools } from "../../bin/agent/studio-tools.mjs";
 import { OBJECT_LIBRARY } from "../../src/scene-objects.js";
 
@@ -61,12 +61,6 @@ console.log("PASS a script's calls summary carries every stated size and the not
 	const refusedRow = out.calls[12];
 	assert.deepEqual({ code: refusedRow.code, at: refusedRow.at, asked: refusedRow.asked, changed: refusedRow.changed }, { code: "INVALID_ARGUMENT", at: "targets[0]", asked: 7, changed: false });
 	assert.equal(out.output[0], "INVALID_ARGUMENT: $.args.targets[0]: Expected an id, got 7.", "the script reads the code and message as before; the facts are in the row only");
-	// A rolled-back script: the pictures leave, every row that named one and the count say so (agent-routes.mjs).
-	const rolled = withoutPictures(out);
-	assert.equal(rolled.dataUrls, undefined);
-	assert.deepEqual(rolled.calls.slice(2, 11).map(row => row.picture), Array(9).fill("left out"));
-	assert.equal(rolled.picturesLeftOut, MAX_PICTURES + 1);
-	assert.deepEqual(withoutPictures({ ok: false, calls: [{ name: "frame_shot" }] }), { ok: false, calls: [{ name: "frame_shot" }] }, "a script without pictures stays as it is");
 	console.log("PASS a script's rows carry what differs from what was asked, a refusal's facts, and up to 8 pictures");
 }
 

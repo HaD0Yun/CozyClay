@@ -28,12 +28,6 @@ export const SHOT_ASPECT_PRESETS = Object.freeze({
 	"12:7": Object.freeze({ label: "12:7", aspect: SHOT_ASPECT_RATIOS["12:7"], width: 1536, height: 896, title: ko("Widescreen 12:7", "와이드스크린 12:7", "宽屏 12:7") }),
 	"fal 480P": Object.freeze({ label: "fal 480P", aspect: SHOT_ASPECT_RATIOS["fal 480P"], width: 1664, height: 960, title: ko("480p widescreen (832x480)", "480p 와이드 (832x480)", "480p 宽屏（832x480）") }),
 });
-// Per-character rig model: the stage entry's `model` is the FBX file stem in
-// public/models. Root-absolute on purpose: the studio is served from "/app/"
-// while public files stay at the site root, so a page-relative path would
-// resolve to "/app/models/..." and 404.
-export const characterModelUrl = (model) => `/models/${model}.fbx`;
-
 /** Shipped rig names as the operator says them, not as the files spell them. */
 export { CHARACTER_MODEL_LABELS } from "./character-name.js";
 
@@ -154,7 +148,7 @@ export function loadSceneStartup() {
 			toast: result.status === "corrupt"
 				? ko("Saved scenes were unreadable — starting fresh; your previous scenes were kept for recovery", "저장된 장면을 읽을 수 없어 새로 시작합니다. 이전 장면은 복구용으로 보관했어요.", "无法读取已保存的场景 — 将重新开始；之前的场景已保留以便恢复。")
 				: result.dropped > 0
-					? ko(`${result.dropped} saved scene(s) could not be restored`, `저장된 장면 ${result.dropped}개를 복원하지 못했어요`, `${result.dropped} 个已保存的场景无法恢复`)
+					? ko(`${result.dropped} saved scene(s) could not be restored`, `저장된 장면 ${result.dropped}개를 복원하지 못했어요.`, `有 ${result.dropped} 个已保存的场景无法恢复。`)
 					: null,
 		};
 	} catch {

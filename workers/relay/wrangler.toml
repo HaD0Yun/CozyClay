@@ -1,0 +1,8 @@
+# Analytics relay (#1406): forwards the studio's anonymous PostHog events from a cozyclay.org host
+# that is not a CNAME to a PostHog-owned domain, so CNAME-uncloaking and DNS blocklists that list
+# proxyhog.com do not drop them. Deploy: cd workers/relay && npx wrangler deploy
+name = "cozyclay-relay"
+main = "src/index.js"
+compatibility_date = "2026-08-01"
+workers_dev = false
+routes = [{ pattern = "r.cozyclay.org", custom_domain = true }]

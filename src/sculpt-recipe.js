@@ -51,7 +51,7 @@ const wrapDegrees = (deg) => {
 
 const readColor = (value, path) => (value === undefined ? SCULPT_DEFAULT_COLOR : readHexColor(value, path));
 
-function normalizePart(input, index) {
+function normalizePart(input, index, read) {
 	const raw = forgiveSculptPart(input), at = `parts[${index}]`;
 	if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw byPosition(at, "must be an object");
 	for (const key of Object.keys(raw)) {
@@ -94,7 +94,7 @@ function normalizePart(input, index) {
 	if (raw.parent !== undefined) part.parent = raw.parent;
 	if (raw.mirror === true) part.mirror = true;
 	// A shape's own refusal brings a valid example of that shape (sculpt-shape-examples.js).
-	try { spec.read(raw, part, where); } catch (error) { throw Object.assign(error, { example: error.example ?? raw.shape }); }
+	try { spec.read(raw, part, where, read); } catch (error) { throw Object.assign(error, { example: error.example ?? raw.shape }); }
 	for (const field of SCULPT_PART_FIELDS) if (raw[field.key] !== undefined) field.read(raw, part, where);
 	return part;
 }
@@ -143,7 +143,8 @@ export function normalizeSculptRecipe(input) {
 		}
 		if (!Array.isArray(input.parts) || input.parts.length === 0) throw new RecipeError("recipe.parts", "must be a non-empty array");
 		// A refusal inside one part names its position (partIndex): `parts[2]` may be a position or a part whose id is "2".
-		const parts = input.parts.map((part, index) => { try { return normalizePart(part, index); } catch (error) { throw Object.assign(error, { partIndex: index }); } });
+		// A value with one meaning that is taken in another form than sent (a 2-point lathe profile, ...): one line each in `read`.
+		const read = [], parts = input.parts.map((part, index) => { try { return normalizePart(part, index, (path, text) => read.push(`${path}: ${text}`)); } catch (error) { throw Object.assign(error, { partIndex: index }); } });
 		const seen = new Set();
 		for (const part of parts) {
 			if (seen.has(part.id)) throw new RecipeError(`parts[${part.id}].id`, "is used twice");
@@ -166,7 +167,7 @@ export function normalizeSculptRecipe(input) {
 		if (copies > SCULPT_LIMITS.maxRepeatCopies) {
 			throw Object.assign(new RecipeError("recipe.parts", `repeat parts draw ${copies} copies with mirrors; the limit is ${SCULPT_LIMITS.maxRepeatCopies}`), { example: "repeat" });
 		}
-		return { ok: true, recipe };
+		return { ok: true, recipe, ...(read.length ? { read } : {}) };
 	} catch (error) {
 		if (error instanceof RecipeError) return { ok: false, error: error.message, path: error.path, ...(error.example ? { example: error.example } : {}), ...(Number.isInteger(error.partIndex) ? { partIndex: error.partIndex, byPosition: error.byPosition === true } : {}) };
 		throw error;

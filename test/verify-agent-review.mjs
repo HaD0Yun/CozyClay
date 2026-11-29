@@ -132,6 +132,37 @@ assert.deepEqual([threw.inputs.length, threw.done.length, threw.frames.find(f =>
 
 assert.equal(once1.frames.find(f => f.type === "tool.start" && f.callId === "review-1").review, true, "the row says it is not the model's call");
 
+// ---- the review before the reply: once the plan's steps are all done, a run's step that edits nothing, after edits, gets it as the next message ----
+const look = id => [{ type: "tool.start", callId: id, name: "verify_result", args: {} }, { type: "tool.done", callId: id, ok: true, result: { revision: 3 } }];
+const stepped = async (steps, { review = async () => ({ findings: ["placement: x"], keys: ["k"], content: [{ type: "text", text: "fix" }], images: 0 }), pending = () => false, planDone = () => true } = {}) => {
+	const sent = [], reviews = [], frames = [];
+	let n = 0;
+	const start = async function* (input) {
+		const run = [];
+		for (const step of n++ === 0 ? steps : []) { run.push(...step); yield* step; const shown = [], content = await input.beforeReply?.(run.slice(), frame => shown.push(frame)); yield* shown; if (content) sent.push(content); }
+		yield { type: "done" };
+	};
+	for await (const frame of reviewedStart({ start, now: () => 0, review: async (e, r, o) => { reviews.push([e, o.replied]); return review(e); } })({ text: "go", motionPending: pending, planDone })) frames.push(frame);
+	return { sent, reviews, frames, runs: n };
+};
+const early = await stepped([edit("a"), look("b")]);
+assert.deepEqual([early.sent.length, early.reviews.length, early.reviews[0][1], early.runs], [1, 1, false, 1], "edits, then a look: reviewed before the reply, which ends the turn");
+assert.deepEqual(early.reviews[0][0].ids, ["cube-1"], "the review measures the edits of the steps before");
+assert.equal((await stepped([edit("a"), look("b")], { pending: () => true })).reviews[0]?.[1], true, "not while a motion is still to collect: the review comes after the reply, as before");
+assert.deepEqual((await stepped([edit("a"), look("b"), edit("c"), look("d")], { planDone: () => false })).reviews.map(r => [r[1], r[0].ids]), [[true, ["cube-1"]]], "nor while a step of the plan is open, or with no plan: a step that edits nothing may be in the middle of the work, and the one review after the reply measures it all");
+assert.deepEqual(early.frames.filter(f => /^review-/.test(f.callId ?? "")).map(f => f.type), ["tool.start", "tool.done"], "its row is shown from its start");
+assert.deepEqual((await stepped([edit("a"), edit("c")])).reviews.map(r => r[1]), [true], "a step that edits is not the end of the edits");
+const later = await stepped([edit("a"), look("b"), edit("c")]);
+assert.deepEqual([later.reviews.map(r => r[1]), later.reviews[1][0].ids], [[false, true], ["cube-1"]], "an edit after it is reviewed when the model stops");
+// one that sent nothing measured a scene the model then edited: the next review measures those edits again with the new ones
+const edit2 = id => [{ type: "tool.start", callId: id, name: "arrange_objects", args: {} }, { type: "tool.done", callId: id, ok: true, result: { authored: true, affectedIds: ["cube-2"] } }];
+const unsent = await stepped([edit("a"), look("b"), edit2("c")], { review: async () => ({ findings: [], left: [], content: null, images: 0 }) });
+assert.deepEqual(unsent.reviews.map(r => [r[1], r[0].ids]), [[false, ["cube-1"]], [true, ["cube-1", "cube-2"]]], "nothing sent, then an edit: both are measured on the scene the model left");
+assert.deepEqual((await stepped([edit("a"), look("b"), edit2("c")])).reviews.map(r => r[0].ids), [["cube-1"], ["cube-2"]], "after a message the next review measures the edits made since, as after a reply");
+const kept = await stepped([edit("a"), look("b")], { review: async () => ({ findings: [], left: ["placement: y"], back: true, content: null, images: 0 }) });
+assert.deepEqual([kept.sent.length, kept.frames.filter(f => f.type === "text.delta").map(f => f.text)], [0, ["\n\nStill failing after a repair, left as it is:\n- placement: y"]], "what stays is told after the reply (rule 7)");
+assert.equal(reviewContent({ findings: [], replied: false })[0].text.includes("repeat your answer"), false, "before the reply there is no answer to repeat");
+
 // ---- what the panel shows ----
 const { stepResult } = await import("../src/workflow/agent-turn.js");
 const row = result => stepResult({ kind: "tool", name: "verify_result", status: "done", args: { review: 1 }, result });
@@ -163,7 +194,6 @@ server.listen(0, "127.0.0.1"); await once(server, "listening");
 const origin = `http://127.0.0.1:${server.address().port}`;
 const response = await fetch(`${origin}/agent/turn`, { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify({ ...envelopeFixture(), context: context(), model: "faux/scripted", turnId: "00000000-0000-4000-8000-000000000301", text: "move alex" }) });
 const body = await response.text();
-server.close();
 assert.equal(response.status, 200, body.slice(0, 300));
 assert.ok(!body.includes('"type":"error"'), body.slice(0, 500));
 assert.equal((body.match(/"type":"done"/g) ?? []).length, 1, "the client sees one done frame");
@@ -176,6 +206,15 @@ assert.match(last.content[0].text, /^Studio frame observation[\s\S]*placement: o
 assert.equal(last.content.length, 1, "failed checks go as text alone");
 assert.ok(!commands.includes("capture_framing_png") && !commands.includes("capture_plan_png") && commands.includes("verify_result"));
 assert.equal(transcriptFromHistory(fake.calls[2].messages).filter(e => e.kind === "user" && e.text?.includes("footprints")).length, 0, "the review is never shown as the user's words");
+// a second turn whose plan the model finishes in a step that edits nothing: the review comes before its one reply
+const before = fake.calls.length, move = { type: "toolCall", name: "arrange_objects", arguments: { ops: [{ op: "update", id: "char-alex", position: { world: { x: 2, y: 0, z: 0 } } }] } };
+fake.script([[{ type: "toolCall", name: "plan", arguments: { steps: ["move", "check"] } }, move], [{ type: "toolCall", name: "plan", arguments: { done: [0, 1] } }], [{ type: "text", text: "moved; the overlap is intended" }]]);
+const planned = await (await fetch(`${origin}/agent/turn`, { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify({ ...envelopeFixture(), sessionId: "00000000-0000-4000-8000-000000000302", context: context(), model: "faux/scripted", turnId: "00000000-0000-4000-8000-000000000303", text: "move alex again" }) })).text();
+assert.ok(!planned.includes('"type":"error"') && (planned.match(/"type":"done"/g) ?? []).length === 1, planned.slice(0, 500));
+const turn = fake.calls.slice(before), read = turn.at(-1).messages;
+assert.deepEqual([turn.length, read.at(-1).role, read.at(-2).role, /^Studio frame observation[\s\S]*placement: overlapping/.test(read.at(-1).content[0].text)], [3, "user", "toolResult", true], "the plan's last step done: the review's message follows the step's answers, and the turn has one reply");
+assert.equal(turn[1].messages.some(m => m.role === "user" && m.content.some(p => p.text?.startsWith("Studio frame observation after your edits"))), false, "no review while a step of the plan is open");
+server.close();
 console.warn = silent;
 rmSync(sessionDir, { recursive: true, force: true });
 console.log("PASS studio turn review");

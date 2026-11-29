@@ -1,18 +1,10 @@
-/**
- * The bridge between stored GLB bytes and a three.js graph the set can clone.
- *
- * A mesh record holds an `assetId` and a fitted box, so something has to turn
- * that id into a parsed scene exactly once per session: two instances of the
- * same file, or the same file in two scenes, share one decode. The renderer
- * clones per instance so transforms and clay materials never leak across
- * copies.
- *
- * Loading is async and the renderer is not, so `ImportedMesh` (props.jsx)
- * subscribes and re-renders when the graph lands. A prop with no graph yet
- * draws as a grey box of the stored footprint × height — the collision size
- * is already correct, which is what blocking needs first.
- */
-
+// Session cache for imported mesh props.
+//
+// A stored mesh asset id (`mesh-...`) maps to one parsed three.js scene graph.
+// The bytes are decoded once per session and the graph is shared by every user
+// of that id; callers clone it before they change it. Loading is async, so
+// React components subscribe and re-render when the graph arrives. Until then a
+// mesh prop draws as a grey placeholder box of its stored size.
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -26,31 +18,31 @@ import { arrayBufferOf } from "./scene-fbx.js";
 // Reuse one Draco worker pool for every imported asset.
 const gltfLoader = new GLTFLoader().setDRACOLoader(new DRACOLoader()).setMeshoptDecoder(MeshoptDecoder);
 
-/** Build a cache with injectable seams for deterministic tests. */
+/** A mesh scene cache; the options are seams that tests replace. */
 export function createMeshSceneCache({
-	getRecord = async (id) => getAsset(await db(), id),
+	getRecord = async (id) => getAsset(await openSharedAssetDb(), id),
 	parseGlb = (bytes) => gltfLoader.parseAsync(arrayBufferOf(bytes), ""),
 	parseObj = (text) => new OBJLoader().parse(text),
 	parseFbx = (bytes) => new FBXLoader().parse(arrayBufferOf(bytes), ""),
 } = {}) {
-	/** id → { scene, promise, listeners, generation, evicted, failed } */
 	const entries = new Map();
 
 	function entryFor(id) {
 		let entry = entries.get(id);
 		if (!entry) {
-			entry = { scene: null, promise: null, listeners: new Set(), generation: 0, evicted: false, failed: false };
+			entry = { scene: null, promise: null, listeners: new Set(), generation: 0, evicted: false, record: null, failed: false };
 			entries.set(id, entry);
 		}
 		return entry;
 	}
 
-	function announce(entry) {
-		for (const listener of entry.listeners) listener(entry.scene);
+	function notify(entry) {
+		for (const listener of [...entry.listeners]) listener(entry.scene);
 	}
 
-	/** The parsed scene for this id, decoded once and shared. Callers must
-	 * clone before they fit, clay-tint or parent — the cached graph is the
+	/** The parsed scene for `id`, decoded once and shared by every caller.
+	 * Callers must clone it before they fit, clay-tint or parent it, because the
+	 * cached graph is the one every other prop of this id uses; it keeps the
 	 * original materials and the file's own pivot. `record` (the asset itself)
 	 * parses bytes not stored yet, so an import can check them before saving. */
 	function loadMeshScene(id, record = null) {
@@ -63,31 +55,21 @@ export function createMeshSceneCache({
 			entry.promise = (async () => {
 				const asset = entry.record ?? record ?? (await getRecord(id));
 				if (!asset || entry.evicted || entry.generation !== generation) return null;
-				// A picture id that wandered in here has nothing to parse; skip
-				// rather than handing PNG bytes to a mesh loader.
-				const type = String(asset.type ?? "").toLowerCase();
-				if (!isMeshAssetId(asset.id) && !isSupportedMeshType(asset.type)) {
-					return null;
-				}
+				if (!isMeshAssetId(asset.id) && !isSupportedMeshType(asset.type)) return null;
 				entry.record = asset;
-				let scene = null;
-				if (type === "model/obj") {
-					scene = await parseObj(decodeObjText(asset.bytes));
-				} else if (type === "model/fbx") {
-					scene = await parseFbx(asset.bytes);
-				} else if (type === "model/gltf-binary") {
-					const gltf = await parseGlb(asset.bytes);
-					scene = gltf?.scene ?? null;
-				} else {
-					return null;
-				}
+				const type = String(asset.type ?? "").toLowerCase();
+				let scene;
+				if (type === "model/obj") scene = await parseObj(decodeObjText(asset.bytes));
+				else if (type === "model/fbx") scene = await parseFbx(asset.bytes);
+				else if (type === "model/gltf-binary") scene = (await parseGlb(asset.bytes))?.scene ?? null;
+				else return null;
 				if (!scene || entry.evicted || entry.generation !== generation) return null;
 				entry.scene = scene;
 				entry.failed = false;
-				announce(entry);
+				notify(entry);
 				return scene;
 			})().catch((error) => {
-				console.warn(`[cozyclay] could not load mesh asset ${id}`, error);
+				console.warn(`Could not load mesh asset ${id}:`, error);
 				entry.failed = true;
 				return null;
 			}).finally(() => {
@@ -97,18 +79,19 @@ export function createMeshSceneCache({
 		return entry.promise;
 	}
 
-	/** Subscribe to one id; returns an unsubscribe. The listener receives the
-	 * cached original (or null while loading / missing) and must clone it. */
+	/** Listen for the graph of `id`; the listener gets the cached original (clone it) or null. */
 	function subscribeToMeshScene(id, listener) {
 		if (typeof id !== "string" || !id) return () => {};
 		const entry = entryFor(id);
 		entry.listeners.add(listener);
 		if (entry.scene) listener(entry.scene);
 		else loadMeshScene(id);
-		return () => entry.listeners.delete(listener);
+		return () => {
+			entry.listeners.delete(listener);
+		};
 	}
 
-	/** Forget deleted bytes without dropping mounted subscribers. */
+	/** Forget the bytes of a deleted asset without dropping mounted subscribers. */
 	function evictMeshScene(id) {
 		const entry = entries.get(id);
 		if (!entry) return;
@@ -118,7 +101,7 @@ export function createMeshSceneCache({
 		entry.record = null;
 		entry.promise = null;
 		entry.failed = false;
-		announce(entry);
+		notify(entry);
 	}
 
 	/** The parsed scene if it is already here, else null; never starts a load (a sight-line test reads it). */
@@ -126,7 +109,7 @@ export function createMeshSceneCache({
 		return entries.get(id)?.scene ?? null;
 	}
 
-	/** Drop everything (a test harness, or a hard document reload). */
+	/** Drop every entry (a test harness or a hard reload). */
 	function clearMeshScenes() {
 		entries.clear();
 	}
@@ -135,7 +118,8 @@ export function createMeshSceneCache({
 }
 
 let dbPromise = null;
-function db() {
+
+function openSharedAssetDb() {
 	if (!dbPromise) dbPromise = openAssetDb();
 	return dbPromise;
 }

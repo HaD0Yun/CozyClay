@@ -8,13 +8,13 @@ import { physicsKeyStamp } from "./motion/physics-review.js";
 import { shotAtFrame } from "./cuts.js";
 import { isProxyFigure } from "./scenes.js"; import { characterName } from "./character-name.js"; import { standingHeight } from "./lowvis/studio/figure.js";
 import { supportHeightForObject } from "./scene-objects.js";
-import { studioAssetList } from "./studio-asset-list.js";
+import { studioAssetList } from "./studio-asset-list.js"; import { madeText } from "./object-made.js";
 import { buildStudioContext, physicsFingerprintInput, studioEntityCursor, validateStudioCursor } from "./studio-agent-context.js"; import { marksForAgent } from "./context-chips.js";
 import { createStudioCommandJournal, framingChecks, localTransformReadback, placementChecks, sampledFramingResult, studioObjectCatalogue } from "./studio-agent-commands.js";
 import { verifyInstalledTake } from "./studio-agent-motion.js"; import { objectRowBounds } from "./studio-entity-bounds.js"; import { exportFramingInto } from "./studio-export-framing.js";
 import { shotGeometryFacts } from "./studio-geometry-facts.js"; import { KIT_CATALOGUE } from "./kits/index.js";
 import { STUDIO_TOOL_FAMILIES, StudioProtocolError, validateReceipt, validateStudioCommand, validateStudioIdentity, refusalCode } from "./studio-agent-protocol.js";
-import { studioVisual, verifyLighting } from "./studio-motion-visual.js"; import { studioRelations } from "./studio-relations.js";
+import { studioVisual, verifyLighting } from "./studio-motion-visual.js"; import { studioRelations, inViewIds } from "./studio-relations.js"; import { createChangeLog } from "./studio-change-log.js"; import { entitiesPage, documentArgs, documentFields } from "./studio-inspect-read.js";
 import { withEffectState } from "./effects/state.js"; import { hdrEnvironmentCatalogue } from "./stage-hdr-library.js"; import { sameJson, sameData } from "./same-json.js";
 
 // App-owned adapter: the shared command modules remain the only
@@ -40,7 +40,7 @@ export function createStudioAppBinding(ports) {
 				return `${value.frames ?? 0}:${value.fps ?? 0}`;
 	};
 	const calibrationContentKey = value => value && typeof value === "object" ? JSON.stringify(value) : null;
-	const tokens = new Map(), receipts = new Map(), images = new Map();
+	const tokens = new Map(), receipts = new Map(), images = new Map(), changeLog = createChangeLog(); // changeLog: what changed at which revision (inspect_studio since)
 	let owner = null, journal = null, actionBus = null;
 	const domainValues = new Map(), domainRevisions = {};
 	let authoredValue, physicsKey, physicsInput, viewKey, observedSceneRevision = ports.revision.current;
@@ -50,7 +50,7 @@ export function createStudioAppBinding(ports) {
 		const read = ports.read(), raw = { ...read, ...document, document, busy: Boolean(read.busy || actionBus?.uiGesture?.()) }; // busy: studio-busy.js
 		const host = validateStudioIdentity(raw.host);
 		if (!same(owner, host)) {
-			owner = host; tokens.clear(); receipts.clear(); images.clear();
+			changeLog.reset(owner !== null); owner = host; tokens.clear(); receipts.clear(); images.clear();
 			authoredValue = physicsKey = physicsInput = viewKey = undefined;
 			journal = createStudioCommandJournal({ host, isRetained: receipt => ports.isRetained(receipt) });
 		}
@@ -105,10 +105,11 @@ export function createStudioAppBinding(ports) {
 		if (viewKey !== undefined && viewKey !== nextViewKey) viewRevision++;
 		viewKey = nextViewKey;
 		for (const [domain, value] of Object.entries({ objects: raw.objects, shot: raw.shots, stage: raw.stage, cast: authoredCharacters, motion: characters, ...document })) {
-			if (!domainValues.has(domain) || !sameJson(domainValues.get(domain), value)) domainRevisions[domain] = (domainRevisions[domain] ?? 0) + 1;
+			if (!domainValues.has(domain) || !sameJson(domainValues.get(domain), value)) { domainRevisions[domain] = (domainRevisions[domain] ?? 0) + 1; changeLog.note(domain, ({ objects: raw.objects, cast: characters, motion: characters, shot: raw.shots })[domain], ports.revision.current); }
 			domainValues.set(domain, value);
 		}
-		return { ...raw, host, revision: ports.revision.current, physicsRevision, viewRevision, domainRevisions: { ...domainRevisions } };
+		// The change log closes the refresh: where an object or a character changed, it reads the rows a model reads (a row that derives from a changed one, a group's box, changed with it).
+		return changeLog.refreshed({ ...raw, host, revision: ports.revision.current, physicsRevision, viewRevision, domainRevisions: { ...domainRevisions } }, entityProjection);
 	}
 	function guard(id) {
 		const raw = refresh(), token = tokens.get(id)?.token;
@@ -135,13 +136,14 @@ export function createStudioAppBinding(ports) {
 			position: { x: o.x, y: o.y ?? 0, z: o.z }, yawDeg: o.rot ?? 0,
 			rotationDeg: { x: o.rotX ?? 0, y: o.rot ?? 0, z: o.rotZ ?? 0 }, scale: { x: o.scaleX, y: o.scaleY, z: o.scaleZ },
 			renderer: o.renderer, color: o.color ?? null, bounds: objectRowBounds(o, s, ports), ...(o.assetId ? { assetId: o.assetId } : {}),
-			parentId: o.parent ?? null, attachment: o.attach ?? null, pathPointCount: o.path?.points.length ?? 0,
+			// made, note: who made it, in which turn, for which motion (nothing for what the caller working now made itself), and what its maker said it is for (object-made.js)
+			parentId: o.parent ?? null, attachment: o.attach ?? null, pathPointCount: o.path?.points.length ?? 0, ...(madeText(o.made) ? { made: madeText(o.made) } : {}), ...(o.note ? { note: o.note } : {}),
 			// the dots on the route, with the lean (degrees) a mark carries
 			...(o.path?.marks?.length ? { pathMarks: o.path.marks.map(mark => typeof mark === "number" ? mark : { t: mark.t, ...(mark.bank !== undefined ? { bank: mark.bank } : {}), ...(mark.pitch !== undefined ? { pitch: mark.pitch } : {}) }) } : {}), ...(local ? { local } : {}) }; })];
 	}
 	const frameRange = row => ({ startFrame: row.startFrame, endFrameExclusive: row.endFrame + 1 });
 	function context() {
-		const s = refresh(), entities = entityProjection(s), registry = ports.actions?.();
+		const s = refresh(), entities = readRows(s), registry = ports.actions?.();
 		const shot = s.shots.find(row => row.id === s.selectedShotId) ?? shotAtFrame(s.shots, s.view.frame), cast = id => s.characters.some(c => c.id === id);
 		const range = frameRange;
 		return buildStudioContext({ schema: "studio-context-v1", host: { surface: "studio", ...s.host, workspaceHandle: s.workspaceHandle },
@@ -160,6 +162,9 @@ export function createStudioAppBinding(ports) {
 			// Every registered command; buildStudioContext keeps only its id/label index.
 			...(registry ? { actions: registry.list() } : {}), ...marksForAgent() });
 	}
+	// The rows a model reads, seen by the change log as they are read: what moved them with no new revision (the playhead, a rig that finished loading) is found here.
+	// readFacts: what a selection needs from the engine: the revision each row last changed at, the scene's own, and what the camera sees (only when asked).
+	const readRows = s => { const rows = entityProjection(s); changeLog.see(rows, s.revision + 0.5); return rows; }, readFacts = (s, args) => ({ changedAt: id => changeLog.changedAt(id), countedFrom: changeLog.countedFrom, revision: s.revision, inView: args.inView ? inViewIds(readCommand(), { bounds: ports.bounds }) : null });
 	function readEnvironment() {
 		const s = refresh();
 		return { host: s.host, physicsRevision: s.physicsRevision, floor: { model: "flat", y: 0 }, objects: s.objects, frameCount: s.frameCount,
@@ -334,8 +339,8 @@ export function createStudioAppBinding(ports) {
 			// admitted at, so a scope without it leaves that admission stale.
 			const head = { revision: c.revision, host: (({ workspaceId, documentEpoch, sceneId, sceneEpoch }) => ({ workspaceId, documentEpoch, sceneId, sceneEpoch }))(c.host) };
 			if (command.args.scope === "catalogue") return { ...head, ...studioObjectCatalogue(), kits: KIT_CATALOGUE, environments: hdrEnvironmentCatalogue() }; if (command.args.scope === "relations") return { ...head, ...studioRelations(readCommand(), { bounds: ports.bounds }) };
-			if (command.args.scope === "document") return { ...head, scope: "document",
-				...readElementDocument(refresh().document, command.args, c.host.sceneId) };
+			if (command.args.scope === "document") { const s = refresh(), asked = documentArgs({ rows: readRows(s), shots: s.shots, args: command.args, facts: readFacts(s, command.args) }); return { ...head, scope: "document",
+				...documentFields(readElementDocument(s.document, asked.args, c.host.sceneId), command.args, asked.told, changeLog) }; }
 			// Discovery for run_action: every registered action with its label, kind,
 			// exposure and availability (the reason when unavailable). Schemas are on
 			// request: ids answer those actions' full declarations, input included.
@@ -356,11 +361,10 @@ export function createStudioAppBinding(ports) {
 			// Build each page from the same complete authoritative projection; never
 			// page by slicing an already-truncated Send context.
 			// Stable id order, so an offset cursor survives unrelated edits.
-			const filtered = entityProjection(s).filter(wanted).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+			// The selection (studio-read-filter.js) narrows the same projection; a call without one answers as it always did.
 			const offset = args.cursor ? validateStudioCursor(args.cursor, c) : 0, limit = command.args.limit;
 			// An effect row also carries its particles at the playhead (src/effects/state.js).
-			return { ...head, entities: filtered.slice(offset, offset + limit).map(row => withEffectState(row, s.view.frame, s.objects)), total: filtered.length,
-				nextCursor: offset + limit < filtered.length ? studioEntityCursor(c, offset + limit) : null };
+			return { ...head, ...entitiesPage({ rows: readRows(s), args: command.args, offset, limit, map: row => withEffectState(row, s.view.frame, s.objects), cursorAt: at => studioEntityCursor(c, at), facts: readFacts(s, command.args), log: changeLog }) };
 		},
 		operate_studio: request => execute({ ...request, name: "operate_studio" }),
 		arrange_objects: request => execute({ ...request, name: "arrange_objects" }),

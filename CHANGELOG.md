@@ -1,5 +1,60 @@
 # Changelog
 
+## 3.3.5 - 2026-11-28
+
+The AI video reference prompt now says what happens in each shot and when, written by the agent that built the scene.
+
+Export
+
+- Export → AI video reference has a box per shot for what happens and
+  when, and a Write with the agent button: the agent of the conversation
+  that built the scene fills each box from that conversation and the shot
+  camera's pictures ("At 4 s Mira leaps the gap..."), and you can edit it
+  before you export. The prompt carries it as each shot's action. (#1395)
+- The prompt gives each shot its span in seconds and says who and what is
+  in frame, on which side, and when they enter or leave, read from the
+  scene. (#1395)
+
+## 3.3.4 - 2026-11-28
+
+The Studio agent tells you sooner and more plainly why a turn failed, tests a key or server the moment you add it, asks before it exports, and runs one turn at a time again.
+
+Agent
+
+- A model server that takes a request and never answers ends the turn in
+  about 2 minutes with "The model did not answer. Try again or pick another
+  model.", where it waited about 25 minutes and showed a raw network error.
+  An answer that has started streaming, long reasoning included, is never
+  cut. (#1389)
+- A failed turn tells a timeout, an answer cut off by the output limit and
+  an unknown error apart from the provider's own trouble, and the failure
+  card says what to try for a timeout or a cut-off answer. (#1373)
+- A ChatGPT sign-in that can no longer be refreshed asks you to sign in
+  again, with a Log in again button, instead of failing every turn with a
+  Retry that cannot work. (#1377)
+- A key, a server address or a model is tested the moment it changes: a
+  key or address login checks itself as it finishes, each connected key
+  or address has Test connection, and picking a model of such a provider
+  tests that model. The result says why it fails: key rejected,
+  unreachable, a model the server does not serve (with the ones it does),
+  rate limited, timed out, or the provider's own line. (#1376)
+- An export the agent asks for shows an Export / Cancel card. Export runs
+  it on the live scene and the agent hears your answer with your next
+  message, where every agent export was refused with nothing to press.
+  (#1379)
+- A turn that ended without changing the scene because the Studio refused
+  its calls says so under the turn, with the first refusal's reason, where
+  it said only Done. (#1372)
+- Task mode is off and its switch is hidden: every Studio turn is one plain
+  turn, with no sub-tasks or background work. A stored setting from an
+  earlier version does not turn it back on. (#1383)
+
+Studio
+
+- The cube figure's neck sits on the chest and carries the head, with no
+  gap over or under it. The joints do not move, so compiled motion is
+  unchanged; a character at scale 1 stands 1.653 m (was 1.70 m). (#1380)
+
 ## 3.3.3 - 2026-11-27
 
 Runs and jumps move like captured people, the two legs of a body fold apart, a scene can hold a rope, and a request to the Studio agent finishes sooner and costs less.
@@ -1458,9 +1513,9 @@ Studio
 - Look through has one entry in the Shot monitor; the on-screen Shot camera
   indicator and Esc return to the free camera without a duplicate toolbar
   toggle.
-- Camera fly, pan and orbit lock the pointer for the hold: the cursor hides,
-  the view can turn past the window edge, and release puts the cursor back
-  where the press started.
+- Camera fly, pan and orbit gestures hold pointer lock while the mouse button
+  is down: the cursor hides, the view keeps turning past the window edge, and
+  on release the cursor comes back where the press started.
 - One undo entry per key light, environment and character transform gesture;
   agent camera history stays reachable after an object undo; persistence
   elements are declared and verified.
@@ -1475,7 +1530,8 @@ Housekeeping
 ## 1.8.1
 
 The Studio camera tutorial now starts where the landing page does and shows
-where to click. Look-through flies the shot camera instead of opening the player.
+where to click. Look through now flies the shot camera instead of opening the
+chrome-free player.
 
 - Opening the tutorial (Settings ▾ → Camera tutorial or `/app/?tutorial=camera`)
   loads the City Block starter scene with the walk take on its character, at
@@ -1488,9 +1544,10 @@ where to click. Look-through flies the shot camera instead of opening the player
   turning green as they are pressed. The hint card names the region ("↓
   Timeline, Shots lane", "→ Viewport"). Overlays never take the pointer and go
   static under `prefers-reduced-motion`.
-- **Look through** on the Camera bar (and the Shot monitor's expand icon) hands
-  the viewport to the shot camera with the same fly bindings as the free camera.
-  Esc returns. The chrome-free player remains the Workflow embed.
+- **Look through** on the Camera bar and the Shot monitor's expand icon hand
+  the viewport to the shot camera, which flies with the same keys and mouse as
+  the free camera; Esc returns to the free camera. The chrome-free player stays
+  for the Workflow embed.
 
 ## 1.8.0
 

@@ -11,18 +11,23 @@
 // props the Studio lacks are made as stand-ins then, ahead of the draft, and the agent is not told. The first compile
 // that goes through takes each as its own when it is still the box of that compile at its place; another one, not
 // changed meanwhile, is removed and made again from the compile, so the draft the agent is answered is the compile's.
-// Each compile's facts (motion-facts.mjs) go to onFacts.
+// A scene the writer placed before any spec (pi/placed.mjs) makes the draft too, from that scene with its bodies standing;
+// a later compile updates the draft (follow). Each compile's facts (motion-facts.mjs) go to onFacts.
 //   draftOf(options)  -> { onScene, onCompiled, plan(props, standInOf), failed(error) }
-//   travelOf(clip)    the floor region the bodies cross
-import { boxesOf, contactLines, floorCells, rememberBoxes, usedText } from "./motion-fit.mjs";
+import { boxesOf, contactLines, floorCells, rememberBoxes, sideLines, usedText } from "./motion-fit.mjs";
+import { travelsOf } from "./motion-sides.mjs";
 import { standInLines } from "./motion-props.mjs";
 import { factsOf } from "./motion-facts.mjs";
+import { boxKey, changesOf } from "./draft-update.mjs";
 
-const NOTE = "A draft: the motion writer's first compiled scene. The motion is still being rewritten and is not installed. standIns are the objects added now for the props of this compile that the scene lacked, each the stand-in the install makes; used names the boxes and the floor of this compile, and an edit of one of these objects answers motionFit against its box here. At the install a stand-in is set to the final motion's place and turn, and one not changed since the draft to its size too (replaced by a new stand-in when the final box needs another kind of object); one tilted or attached to a body stays as it is beside a new stand-in; one whose prop the final motion no longer has is removed when not changed and kept otherwise. The result's propsSet says what the install changed since the draft. motion_result answers again once the motion is installed.";
+const HEAD = "A draft: the motion writer's first compiled scene. The motion is still being rewritten and is not installed.";
+const PLACED = "A draft: the motion writer's scene, placed before any motion of it is compiled. Until an update (update: true) used is the boxes and where the bodies stand, and there are no contacts; the first compile answers an update with its used and contacts, and so does a later one that moves, adds or drops a prop.";
+const NOTE = " standIns are the objects added now for the props of this compile that the scene lacked, each the stand-in the install makes; used names the boxes and the floor of this compile, and an edit of one of these objects answers motionFit against its box here. At the install a stand-in is set to the final motion's place and turn, and one not changed since the draft to its size too (replaced by a new stand-in when the final box needs another kind of object); one tilted or attached to a body stays as it is beside a new stand-in; one whose prop the final motion no longer has is removed when not changed and kept otherwise. The result's propsSet says what the install changed since the draft. motion_result answers again once the motion is installed.";
 /** The props of a writer's scene as the clip props of frame 0 a stand-in is made from (install.js standInOf): each box
  *  or ball with its size and centre; a line, or a prop without a size or a place, has none. */
 const sceneProps = scene => (Array.isArray(scene?.props) ? scene.props : []).filter(p => typeof p?.id === "string" && !p.line && Array.isArray(p.size) && (p.size.length === 3 || (p.shape === "sphere" && p.size.length >= 1)) && p.size.every(v => Number.isFinite(v) && v > 0) && Array.isArray(p.at) && p.at.length === 3 && p.at.every(Number.isFinite))
 	.map(p => { const half = finite(p.turn) * Math.PI / 360; return { id: p.id, size: [...p.size], ...(p.shape === "sphere" ? { shape: "sphere" } : {}), pos: [...p.at], quat: [0, Math.sin(half), 0, Math.cos(half)] }; });
+const MOST = 12; // the lines of an update's changed; what is past them is counted (the install's propsSet says each)
 const failure = (code, message) => Object.assign(new Error(message), { code });
 const byId = rows => new Map((Array.isArray(rows) ? rows : []).map(row => [row?.id, row]));
 const finite = v => (Number.isFinite(v) ? v : 0);
@@ -31,16 +36,6 @@ const near = (a, b, by = 1e-4) => Math.abs(a - b) <= by;
 // a Studio record with its keys in one order; its flat tops are measured, not held
 const recordOf = row => (row ? JSON.stringify(Object.keys(row).filter(k => k !== "tops").sort().map(k => [k, row[k]])) : null);
 const named = ids => ids.join(", ");
-
-/** The floor region every joint of every body crosses during the clip: { x: [min, max], z: [min, max] } (metres), or null. */
-export function travelOf(clip) {
-	const x = [Infinity, -Infinity], z = [Infinity, -Infinity];
-	for (const figure of clip.characters ?? []) for (let k = 0; k + 2 < (figure.pos?.length ?? 0); k += 3) {
-		x[0] = Math.min(x[0], figure.pos[k]); x[1] = Math.max(x[1], figure.pos[k]); z[0] = Math.min(z[0], figure.pos[k + 2]); z[1] = Math.max(z[1], figure.pos[k + 2]);
-	}
-	const r = v => Math.round(v * 100) / 100;
-	return Number.isFinite(x[0]) ? { x: x.map(r), z: z.map(r) } : null;
-}
 
 /**
  * draftOf({ hold, onDraft, key, known, run, describe, readClip, addStandIn, standInOf }). hold(steps): runs editor steps
@@ -115,19 +110,42 @@ export function draftOf({ hold = null, onDraft = () => {}, onFacts = () => {}, k
 		if (!hold || job || ahead || !props.some(prop => !known[prop.id])) return;
 		ahead = hold(async () => { const made = {}, kept = new Map(); await add(props, made, kept); return { made, records: kept, undo: () => {} }; }).then(watching, () => null);
 	};
-	const onCompiled = ({ n, scene, spec, clip: file, told: lines = [] }) => {
+	// an update of the draft: the boxes, the floor and the contacts an edit is measured against are now this compile's,
+	// and the agent is told (onDraft with update: true) what differs from the props the draft's stand-ins were made from
+	// (changed: against those, so an update the agent did not read loses nothing); no stand-in is made, moved or removed
+	// (the install does that: plan, propsSet). Answered when those lines differ from the last ones told, and at the
+	// first compile of a scene that was placed before (its used and contacts are the first the agent gets).
+	const follow = async (draft, n, scene, spec, clip, first) => {
+		const { placed } = await add([], draft.made, draft.records);
+		draft.undo();
+		const undo = rememberBoxes(key, scene, placed, floorCells(clip), { clip, spec }), contacts = contactLines(key), sides = sideLines(key), changed = changesOf(draft.props, clip.props, draft.made, id => Boolean(known[id]));
+		const lines = changed.length > MOST ? [...changed.slice(0, MOST), `and ${changed.length - MOST} more props differ (the result's propsSet says each at the install)`] : changed.length || !draft.changed?.length ? changed : ["no prop differs from the draft's stand-ins any more"];
+		const next = { ...draft, undo, changed, answer: { ok: true, draft: true, update: true, installed: false, compile: n, changed: lines, used: usedText(boxesOf(key), travelsOf(clip)), ...(contacts.length ? { contacts } : {}), ...(sides.length ? { sides } : {}) } };
+		return first || JSON.stringify(changed) !== JSON.stringify(draft.changed ?? []) ? watching(next) : next;
+	};
+	let boxes = null, standing = false; // of the compile the draft follows now: its props (boxKey), whether it was a placed scene
+	const onCompiled = ({ n, scene, spec, clip: file, told: lines = [], placed: still = false }) => {
 		if (!hold) return;
 		let clip, kept;
 		try { clip = readClip(file); kept = structuredClone(spec ?? null); } catch { return; } // the next compile that goes through is the draft then
-		try { onFacts({ n, facts: factsOf({ clip, spec: kept, told: lines, ids: characters }) }); } catch { /* a failing view never fails the run */ }
-		if (job) return;
+		if (!still) try { onFacts({ n, facts: factsOf({ clip, spec: kept, told: lines, ids: characters }) }); } catch { /* a failing view never fails the run */ }
+		const now = boxKey(clip.props), first = standing && !still;
+		if (job) {
+			// held now, in the order of the compiles and before the install (which waits for the draft while it holds the scene)
+			if (now === boxes && !first) return;
+			boxes = now; standing = standing && still;
+			const was = job;
+			job = hold(async () => { const draft = await was; return draft?.answer ? follow(draft, n, scene, kept, clip, first) : draft; }).catch(() => was);
+			return;
+		}
+		boxes = now; standing = still;
 		// the steps made ahead held the scene before these (one holder, in order), so they have ended when these run
 		job = hold(async () => {
 			const early = ahead && await ahead, made = { ...early?.made }, records = new Map(early?.records);
 			if (early) await settle(made, records, clip.props ?? []);
 			const { rows, placed } = await add(clip.props ?? [], made, records);
-			const undo = rememberBoxes(key, scene, placed, floorCells(clip), { clip, spec: kept }), contacts = contactLines(key);
-			return { made, records, undo, answer: { ok: true, draft: true, installed: false, compile: n, standIns: standInLines(made, rows), used: usedText(boxesOf(key), travelOf(clip)), ...(contacts.length ? { contacts } : {}), note: NOTE } };
+			const undo = rememberBoxes(key, scene, placed, floorCells(clip), { clip, spec: kept }), contacts = contactLines(key), sides = sideLines(key);
+			return { made, records, undo, props: clip.props ?? [], answer: { ok: true, draft: true, installed: false, compile: n, standIns: standInLines(made, rows), used: usedText(boxesOf(key), travelsOf(clip)), ...(contacts.length ? { contacts } : {}), ...(sides.length ? { sides } : {}), note: `${still ? PLACED : HEAD}${NOTE}` } };
 		// steps the Studio refused (undone), or that no turn held: what was made ahead stays the motion's, and no draft is answered
 		}).then(watching, async () => (ahead && await ahead) ?? null);
 	};

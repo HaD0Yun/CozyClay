@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizeContext } from "@earendil-works/pi-ai";
-import { classifyProviderError } from "../bin/agent/agent-runner.mjs";
+import { classifyProviderError } from "../bin/agent/agent-failure-codes.mjs";
 import { ensureAntigravityAcp, locateAntigravityAcp, platformKey, PINNED_ENTRY } from "../bin/agent/antigravity-acp-binary.mjs";
 import { startAntigravity } from "../bin/agent/google-antigravity-agent.mjs";
 import { createAntigravityStream, pickModelId } from "../bin/agent/google-antigravity-stream.mjs";

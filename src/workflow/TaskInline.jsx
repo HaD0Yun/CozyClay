@@ -6,7 +6,7 @@ import { FiChevronDown, FiChevronLeft } from "react-icons/fi";
 import { ko } from "../locale.js";
 import { ACTIVE_STATUSES, TASK_STATUS_COPY, boardGroups, compileState, costLabel, dispatchedTaskIds, modelLine, progressLine, scopeLabel, taskLine, taskReason, taskView } from "./task-board.js";
 import "./task-board.css";
-export { readStoredTaskMode, storeTaskMode } from "./task-board.js";
+export { TASK_MODE_ENABLED, readStoredTaskMode, storeTaskMode } from "./task-board.js";
 
 const useTaskView = () => useSyncExternalStore(taskView.subscribe, taskView.get, taskView.get);
 const openTask = taskId => taskView.set({ open: taskId });
@@ -32,7 +32,7 @@ export function TaskRows({ steps, items }) {
 	return <div className="task-rows">{ids.map(id => <TaskRow key={id} task={board.tasks[id]} activity={activity} />)}</div>;
 }
 
-const GROUPS = [["failed", ko("need a look", "확인 필요")], ["running", ko("running", "실행 중", "执行中")], ["waiting", ko("waiting", "대기")], ["done", ko("done", "완료")]];
+const GROUPS = [["failed", ko("need a look", "확인 필요")], ["running", ko("running", "진행 중")], ["waiting", ko("waiting", "대기 중")], ["done", ko("done", "완료")]];
 
 export function TaskStrip() {
 	const { board, activity } = useTaskView();

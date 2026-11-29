@@ -9,11 +9,16 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { motionWriter, motionOff } from "./motion-engine.mjs";
-import { draftOf, travelOf } from "./motion-draft.mjs";
+import { draftOf } from "./motion-draft.mjs";
+import { travelsOf } from "./motion-sides.mjs";
 import { figureOf, lookBody, lookClash, scaleOf } from "../../src/lowvis/studio/figure.js";
 import { boxesOf, changedFit, floorCells, rememberBodies, rememberBoxes, usedText } from "./motion-fit.mjs";
 import { propsSetOf } from "./motion-props.mjs";
 import { attachedBefore, keptMotion, keptTakes } from "./motion-kept.mjs";
+import { oldStandIns } from "./motion-leftovers.mjs";
+import { heldOf, madeBeside, notGivenOf } from "./motion-since.mjs";
+import { leftOf } from "./motion-left.mjs";
+import { requestOf } from "./motion-request.mjs";
 
 const MOTION_VARIANT = "studio";
 const cast = (figure, index) => `lowvis-${String(figure.id ?? index).replace(/[^A-Za-z0-9_-]/g, "_")}`;
@@ -29,7 +34,7 @@ const NEAR = 0.006; // m: the install leaves an object that stands within 5 mm o
  * differs: where the Studio scene (scene.js studioScene) is no longer the motion's scene, one text per id: a character
  * that is not in it or has another scale or tint; a prop with another size or turn, and, unless the motion moves it,
  * one that is not in it or stands elsewhere. Not compared: a character's place (the take holds the motion's own) and
- * what the Studio has that the motion's scene lacks.
+ * what the Studio has that the motion's scene lacks. held, since (motion-since.mjs heldOf): the scene the tool starts from and what changed.
  */
 export function beforeOf(entry, studio) {
 	if (!entry) return null;
@@ -43,7 +48,8 @@ export function beforeOf(entry, studio) {
 		if (p.line) continue; // a line has no size or place to compare: the Studio tells it back with the motion's own length and thickness (scene.js)
 		tell(p.id, !now ? (p.moves ? [] : ["not in it"]) : [near(p.size, now.size, NEAR) ? null : "size", Math.abs((p.turn ?? 0) - (now.turn ?? 0)) <= 0.5 ? null : "turn", p.moves || near(p.at, now.at, NEAR) ? null : "place"].filter(Boolean));
 	}
-	return { scene: entry.scene, spec: entry.spec, differs };
+	// held: the scene the tool starts from, that scene as the Studio has it now; since: what changed, told as such (motion-since.mjs)
+	return { scene: entry.scene, spec: entry.spec, differs, ...heldOf(entry, studio), ...(entry.left && typeof entry.left === "object" ? { left: entry.left } : {}) };
 }
 
 const KEPT = "The compiled motion is kept: motion_result with install: true installs it.";
@@ -71,48 +77,11 @@ async function realDeps() {
 	return { runScene, installClip, addStandIn, standInOf, studioScene, placeSetLater, eulerXYZ, sceneShapes, readClip: file => JSON.parse(readFileSync(file, "utf8")) };
 }
 
-// The labels of the two texts of a request. The user's words come as typed; the Studio agent's note is its own text.
-const WORDS = {
-	turn: "USER'S WORDS (the user's message of this turn, exactly as typed):",
-	task: "USER'S WORDS (the user's last message to the Studio, exactly as typed; this task may do only part of it):",
-};
-const NOTE = "STUDIO AGENT'S NOTE (the Studio agent's own text: which characters and objects, what to keep):";
-// What becomes of what the motion writer adds; DRESSED only when the Studio agent called (it dresses the set after)
-const ADDED = "What your scene adds becomes Studio content: a new character a figure, a new prop a plain object named by its id, at the place, size and turn you give.";
-// said while the kinds step is on: what the Studio does with a new prop (it never makes an object of another kind)
-const PLAIN = "A new prop is only ever a plain box, ball or line, never an object of another kind: when the request needs one the scene does not list with its kind, say so in the Missing line.";
-// said while the body step is on (motion-engine.mjs motionOff): what a character's scale and tint are in the Studio
-const BODIES = "A character's scale and tint are the Studio character's own scale and tint: the ones your scene gives are set on it, one it leaves out stays as the Studio has it.";
-const DRESSED = "After you, the Studio agent gives your props a look over the same box and adds what the body does not touch (background, light, camera); it keeps their place, size and turn.";
-
-/** The request the motion writer reads: the user's words, the agent's note, the pictures' count, the Studio's scene and the last motion. */
-function requestOf({ words, wordsOf, note }, pictures, studio, before, body = false, kinds = false) {
-	const parts = [];
-	if (words) parts.push(`${WORDS[wordsOf] ?? WORDS.turn}\n${words}`);
-	if (note) parts.push(`${NOTE}\n${note}`);
-	if (pictures) parts.push(`The user attached ${pictures} picture${pictures === 1 ? "" : "s"}.`);
-	if (studio.characters.length || studio.props.length) {
-		// the scene JSON holds what a scene line holds, a prop's drawn parts too (scene.js)
-		parts.push([`The Studio scene already has these (the user or an earlier step put them there). Use them in your scene with the same id, size and place, and add others only when the request needs them. A prop the request does not ask to move stays where it is.`, JSON.stringify({ characters: studio.characters, props: studio.props })].join("\n"));
-	}
-	if (studio.attached?.length) parts.push(`These objects ride a bone of a character (attached in the Studio, so they go with that bone and are not props above), each with the size of its box or, when it has no box of its own, its kind: ${studio.attached.map(a => `${a.id} (${a.kind ?? `size ${JSON.stringify(a.size)}`}) on ${a.on}'s ${a.bone}${a.place ? ` ${a.place}` : ""}`).join(", ")}. A prop of your scene with such an id is that object: one bone carrying it the whole clip keeps it attached, anything else takes it off the body.${studio.attached.some(a => a.place) ? " One set by hand keeps that place and turn while your clip keeps it on that bone: your clip's place for it is not drawn." : ""}`);
-	if (studio.studioIds) parts.push(`The objects a take already moves or a bone carries, as your ids and the Studio's: ${Object.entries(studio.studioIds).map(([id, studioId]) => `${id} = ${studioId}${studio.tilted?.includes(id) ? " (tilted in the Studio, upright here about the same centre)" : ""}`).join(", ")}.`);
-	if (studio.others?.length) parts.push(`These characters cannot be animated by the engine and stand as they are: ${studio.others.map(other => `${other.id} (${other.why})`).join(", ")}.`);
-	parts.push(`${ADDED}${kinds ? ` ${PLAIN}` : ""}${body ? ` ${BODIES}` : ""}${note ? ` ${DRESSED}` : ""}`);
-	if (before) {
-		// the tool starts from them (harness.mjs kept); from the spec alone where the Studio scene is no longer that scene
-		const held = before.differs.length ? `The motion tool already holds the spec, as if you had sent it: a call may send edit in place of spec. It does not hold the scene: the Studio scene above differs from it (${before.differs.join("; ")}).` : "The motion tool already holds them, as if you had sent them: a call may send only edit, scene or look.";
-		// a prop's parts are told once: by the Studio scene above for a prop it lists, here for one a bone carries (no prop above);
-		// the look the tool keeps with a scene whose spec names a body's part (parts.js withFigure) is the tool's, not a word of the scene
-		const onBone = new Set((studio.attached ?? []).map(a => a.id)), scene = { ...before.scene, figure: undefined, props: before.scene.props?.map(({ parts: drawn, ...prop }) => (drawn && onBone.has(prop.id) ? { ...prop, parts: drawn } : prop)) };
-		parts.push(`Your last scene and spec (the Studio plays them now). ${held} When the request changes or continues that motion, start from them and keep what it does not mention.\nscene: ${JSON.stringify(scene)}\nspec: ${JSON.stringify(before.spec)}`);
-	}
-	return parts.join("\n\n");
-}
-
 /**
  * runMotion({ words, wordsOf, note, images, memoryKey, hub, workspaceHandle, invoke, signal, env, onCompile })
- *   -> { name, report, missing, frames, clipSeconds, tookSeconds, compiles, characterIds, objectIds, switched, used, carried?, attached?, propsSet?, bodies?, bodiesSet?, kept?, keptNone? }
+ *   -> { name, report, missing, frames, clipSeconds, tookSeconds, compiles, characterIds, objectIds, switched, used, carried?, attached?, propsSet?, earlierStandIns?, bodies?, bodiesSet?, kept?, keptNone? }
+ * earlierStandIns: { removed?: [ids], kept?: [ids] }, the stand-ins of earlier motions no take plays now and this motion does not
+ * use: removed with the install when unchanged since an install placed them, else kept (motion-leftovers.mjs).
  * kept: { name, characters }, the motion that played (its scene and spec kept with its takes) the writer started from;
  * keptNone (when there is none): the listed characters that play a take that keeps no spec, so the motion was written new.
  * words: the user's message exactly as typed; wordsOf: "turn" (this turn's message, the default) or "task" (the
@@ -160,19 +129,23 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 	if (signal?.aborted) throw failure("aborted", "The turn was stopped.");
 	const name = `agent-${stamp()}-${randomBytes(2).toString("hex")}`, key = memoryKey ?? name;
 	const off = motionOff(env), turn = !off.includes("turn"), tops = !off.includes("tops"), body = !off.includes("body"), kinds = !off.includes("kinds"), look = lookBody(figureOf(env));
-	const read = await hub.command("describe", tops ? { parts: true } : {}, workspaceHandle), studio = studioScene(read, { turn, tops, body, kinds }), start = byId(read?.objects);
+	// the objects given whole when there are more than a scene holds: what the user's words and the agent's note name go first (scene.js)
+	const read = await hub.command("describe", tops ? { parts: true } : {}, workspaceHandle), studio = studioScene(read, { turn, tops, body, kinds, want: [words, note] }), start = byId(read?.objects);
+	// notGiven: what the count left out, said to the caller with the start and with the result
+	const given = new Set(Object.values(studio.ids.props).map(p => p.id)), left = notGivenOf(studio.ids.left);
 	// a page that draws another look than this launch names (an address with ?figure=, a page left open from another launch): no writer run
 	if (lookClash(read, env)) throw failure("studio", lookClash(read, env));
 	// the drawn shape of each prop the Studio lists (null: drawn as its box; none for a prop it could not measure), now and
 	// before each motion call: a stand-in given its look while the writer works is told to it then (compile-tool.mjs)
 	// (a stand-in of the draft is the writer's prop it was made for, whatever name the Studio agent gives it with its look)
 	const standIns = new Map(), shapesOf = s => Object.fromEntries(s.scene.props.filter(prop => !s.ids.unmeasured?.includes(prop.id)).map(prop => [standIns.get(s.ids.props[prop.id]?.id) ?? prop.id, s.ids.shapes?.[prop.id] ?? null]));
-	const reshape = tops ? async () => shapesOf(studioScene(await hub.command("describe", { parts: true }, workspaceHandle), { turn, tops, body, kinds })) : null;
+	// (the objects given at the start and the draft's stand-ins are read again whatever the count)
+	const reshape = tops ? async () => shapesOf(studioScene(await hub.command("describe", { parts: true }, workspaceHandle), { turn, tops, body, kinds, want: [words, note], given: new Set([...given, ...standIns.keys()]) })) : null;
 	// the objects with no box of their own are no boxes the body meets: no fit line measures them (motion-fit.mjs)
 	const boxed = placed => Object.fromEntries(Object.entries(placed).filter(([prop]) => !studio.ids.props[prop]?.point));
 	// what each listed character already has: the motion writer's scene may leave it out (compile-tool.mjs)
 	const has = Object.fromEntries(studio.scene.characters.filter(c => c.scale !== undefined || c.tint !== undefined).map(c => [c.id, { scale: c.scale, tint: c.tint }]));
-	onScene(studio.ids);
+	onScene(studio.ids, left);
 	let refused = null, receipts = null;
 	// A scene that changed while the motion was written (a build task finished, the user moved something) answers
 	// STALE_SCENE once: the tools re-admit at the live revision, and the same step is sent again. During the install each
@@ -187,7 +160,7 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 			}
 		}
 	};
-	const draft = draftOf({ hold: drafting, onDraft, onFacts, key, known: studio.ids.props, characters: studio.ids.characters, boxed, run, describe: () => hub.command("describe", {}, workspaceHandle), readClip, addStandIn: async (prop, step) => { const id = await addStandIn(prop, step); if (id) standIns.set(id, prop.id); return id; }, standInOf });
+	const draft = draftOf({ hold: drafting, onDraft, onFacts, key, known: studio.ids.props, characters: studio.ids.characters, boxed, run, describe: () => hub.command("describe", {}, workspaceHandle), readClip, addStandIn: async (prop, step) => { const id = await addStandIn(prop, step, name); if (id) standIns.set(id, prop.id); return id; }, standInOf });
 	// the motion a take plays now, with the writer's scene and spec kept with it; this conversation's last one first
 	const open = openScene(read), takes = keptTakes(read), playing = memoryKey == null ? null : keptMotion(takes.kept, studio.ids.characters, last.get(`${open} ${memoryKey}`) ?? null);
 	// an attached object whose place on its bone was set by hand (install.js placeSetLater) is told with that place and
@@ -209,9 +182,9 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 	// a conversation whose sign-in refused the motion model before writes on the route after it (motion-writer.mjs instead)
 	writer = (await writer?.instead?.()) ?? writer;
 	const asked = () => (writer ? { model: writer.model, effort: writer.effort, ...(writer.piModel ? { writer: { models: writer.models, model: writer.piModel, provider: writer.provider, via: writer.via, secrets: writer.secrets, ...(writer.refused ? { refused: writer.refused } : {}) } } : {}) } : motionWriter(env));
-	const write = () => runScene({ name, request, ...asked(), variant: MOTION_VARIANT, off, images, shapes: tops ? { ...held, ...shapesOf(studio) } : {}, reshape, ...(Object.keys(has).length ? { bodies: has } : {}), ...(before ? { kept: before.differs.length ? { spec: before.spec } : { scene: before.scene, spec: before.spec } } : {}), env, signal, inbox, log: line => {
+	const write = () => runScene({ name, request, ...asked(), variant: MOTION_VARIANT, off, images, shapes: tops ? { ...held, ...shapesOf(studio) } : {}, reshape, ...(Object.keys(has).length ? { bodies: has } : {}), ...(before ? { kept: { scene: before.held, spec: before.spec } } : {}), env, signal, inbox, log: line => {
 		const call = /^\s*motion (\d+): (\w+)/.exec(line);
-		if (call) try { onCompile({ n: Number(call[1]), ok: call[2] === "ok", line: line.trim() }); } catch { /* a failing view never fails the run */ }
+		if (call) try { onCompile({ n: Number(call[1]), ok: call[2] === "ok" || call[2] === "placed", line: line.trim() }); } catch { /* a failing view never fails the run */ }
 	}, onCompiled: draft.onCompiled, onSceneSent: draft.onScene });
 	let record = await write();
 	// a sign-in that refuses the motion model for the account at the first call (motion-writer.mjs modelRefused; never a
@@ -223,13 +196,14 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 	}
 	// the answer names the writer: the route's label, and the name the provider gave what it served when that is another one
 	const servedAs = writer ? (record.served?.models ?? []).filter(id => !String(id).startsWith(writer.model)) : [];
-	const tookSeconds = Math.round(record.wallMs / 1000), base = { name, report: record.report, missing: record.missing, tookSeconds, compiles: record.compiles, ...(writer ? { writer: servedAs.length ? `${writer.label}; the provider names what it served ${servedAs.join(", ")}` : writer.label } : {}), ...from }, none = { characterIds: [], objectIds: [], switched: [] };
+	const tookSeconds = Math.round(record.wallMs / 1000), base = { name, report: record.report, missing: record.missing, tookSeconds, compiles: record.compiles, ...(writer ? { writer: servedAs.length ? `${writer.label}; the provider names what it served ${servedAs.join(", ")}` : writer.label } : {}), ...from, ...left }, none = { characterIds: [], objectIds: [], switched: [] };
 	if (!record.final) {
 		try {
 			if (signal?.aborted) throw failure("aborted", "The motion writer was stopped before it compiled a motion.");
 			// with a route the failure names the writer, so the agent can say which sign-in or proxy to look at
 			if (record.infraError) throw failure("upstream", `The model or the proxy failed: ${record.infraError.message}${writer ? ` (the motion writer: ${writer.label})` : ""}`);
-			if (record.report) return { ...base, frames: 0, clipSeconds: 0, ...none, installed: false, notInstalled: "The motion writer compiled no motion." };
+			// a scene placed with no motion after it: the draft's stand-ins not changed since go, and it says so (motion-draft.mjs failed)
+			if (record.report) return { ...base, frames: 0, clipSeconds: 0, ...none, installed: false, notInstalled: (await draft.failed(failure("kept", "The motion writer compiled no motion."))).message };
 			throw failure("upstream", `The motion writer ended without a scene or a report (${record.endedBy}).`);
 		} catch (error) { throw await draft.failed(error); }
 	}
@@ -246,16 +220,20 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 				if (first && signal?.aborted) throw failure("kept", `The motion was stopped on request before its install, so ${what} is not installed.`);
 				receipts = [];
 				const plan = await draft.plan(clip.props ?? []);
-				const done = await installClip(clip, run, { label: note ?? words, existing: { ...studio.ids, attachedBefore: onBone }, turn, body: look, source: { name, scene: record.final.scene, spec: record.final.spec }, ...(plan ? { drafted: plan.drafted } : {}) });
+				const done = await installClip(clip, run, { label: note ?? words, existing: { ...studio.ids, attachedBefore: onBone }, turn, body: look, source: { name, scene: record.final.scene, spec: record.final.spec, given: Object.fromEntries(Object.entries(studio.ids.props).map(([id, p]) => [p.id, id])), ...(leftOf(record) ? { left: leftOf(record) } : {}) }, ...(plan ? { drafted: plan.drafted } : {}) });
 				if (!done.ok) throw failure("studio", `The motion was made (${name}) but the Studio refused to install it: ${refused?.code ? `${refused.code}: ` : ""}${refused?.message ?? "unknown reason"}`);
 				// an untouched draft stand-in the final motion does not use goes once the install is in (a removal the Studio refuses is told)
 				if (plan?.remove.length) await run("object.remove", { ids: plan.remove.map(entry => entry.id) });
+				// one read after the install, when the scene has a motion's stand-in: the stand-ins of earlier motions no take plays
+				// now and this one does not use go or stay said, and those it placed are remembered as it left them (motion-leftovers.mjs)
+				let now = null;
+				if (plan || done.objectIds.length || (read?.objects ?? []).some(row => row?.made?.motion)) try { now = await hub.command("describe", {}, workspaceHandle); } catch { /* nothing is removed, no propsSet */ }
+				const leftovers = now ? await oldStandIns({ now, run, name, done, scene: `${workspaceHandle} ${open}` }) : null;
 				const undo = receipts.reverse();
 				receipts = null;
 				// what the install itself left, read before any other call holds the scene (propsSet)
-				let after = null;
-				if (plan) try { after = byId((await hub.command("describe", {}, workspaceHandle))?.objects); } catch { /* no propsSet */ }
-				return { ...done, plan, after, undo };
+				const after = plan && now ? byId(now.objects) : null;
+				return { ...done, plan, after, undo, ...(leftovers ? { leftovers } : {}) };
 			});
 		} catch (error) {
 			receipts = null;
@@ -301,6 +279,7 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 		rememberBodies(key, got);
 		if (result.bodies?.length) try { onBodies(result.bodies); } catch { /* a failing view never fails the run */ }
 		const report = switched.length ? `${record.report ? `${record.report}\n\n` : ""}Changed to the rig figure (model x-bot-tpose): ${switched.join(", ")}.` : record.report;
-		return { ...base, report, frames: clip.frameCount, clipSeconds: Math.round(clip.frameCount / (clip.fps ?? 24) * 10) / 10, characterIds: animated, objectIds: [...result.objectIds, ...placed], switched, used: usedText(boxesOf(key), travelOf(clip)), ...(result.lines ? { lines: Object.fromEntries(Object.entries(result.lines).map(([id, made]) => [id, made.length])) } : {}), ...(carried.length ? { carried } : {}), ...(attached.length ? { attached } : {}), ...(motionFit ? { motionFit } : {}), ...(propsSet ? { propsSet } : {}), ...(got.some(b => b.scale !== 1 || b.tint) ? { bodies: got } : {}), ...(result.bodies?.length ? { bodiesSet: result.bodies } : {}), installed: true, undo: result.undo };
+		// a prop the writer made under the id of an object it was not given is a new object beside that one: said (rule 6)
+		return { ...base, ...(left.notGiven ? { notGiven: left.notGiven + madeBeside(studio.ids.left, result.placed) } : {}), report, frames: clip.frameCount, clipSeconds: Math.round(clip.frameCount / (clip.fps ?? 24) * 10) / 10, characterIds: animated, objectIds: [...result.objectIds, ...placed], switched, used: usedText(boxesOf(key), travelsOf(clip)), ...(result.lines ? { lines: Object.fromEntries(Object.entries(result.lines).map(([id, made]) => [id, made.length])) } : {}), ...(carried.length ? { carried } : {}), ...(attached.length ? { attached } : {}), ...(motionFit ? { motionFit } : {}), ...(propsSet ? { propsSet } : {}), ...(result.leftovers ? { earlierStandIns: result.leftovers } : {}), ...(got.some(b => b.scale !== 1 || b.tint) ? { bodies: got } : {}), ...(result.bodies?.length ? { bodiesSet: result.bodies } : {}), installed: true, undo: result.undo };
 	}
 }

@@ -3,9 +3,9 @@ import { createReasoningFrames } from "./turn-frames.mjs";
 import { sanitizeUpstreamDetail } from "./agent-routes.mjs";
 import { budgetStudioRequest } from "./studio-context-budget.mjs";
 import { createRetryingStream, retryAfterMs } from "./agent-stream.mjs";
-import { NETWORK_CODES, frameCodeOf } from "./agent-failure-codes.mjs";
+import { CODEX_SIGN_IN_EXPIRED, classifyProviderError, codexSignInLost, frameCodeOf } from "./agent-failure-codes.mjs";
 import { withAnthropicCacheBreakpoints } from "./anthropic-cache.mjs";
-import { createSteerInbox } from "./steer-inbox.mjs";
+import { createSteerInbox } from "./steer-inbox.mjs"; import { STUDIO_CONTEXT_PART, createContextShown, ensureContextBase, liveContexts, newestContextPart } from "./studio-context-delta.mjs";
 
 const DEFAULT_MODEL = "gpt-6-astra";
 
@@ -16,15 +16,6 @@ const DEFAULT_MODEL = "gpt-6-astra";
 // SDK-level retry gives up and surfaces the error to us.
 const RETRY_MAX_DELAY_MS = 20000;
 
-const AUTH_ERROR_PATTERN = /\b(401|403)\b|unauthorized|forbidden/i;
-// "usage limit", "quota", "resource exhausted": a provider's quota refusal that names no status, e.g. pi-ai's Codex
-// adapter, which turns a 429 into "You have hit your ChatGPT usage limit (plus plan). Try again in ~38 min." (#1043:
-// it read as upstream, so the panel never showed the quota card).
-const RATE_LIMIT_PATTERN = /\b429\b|rate.?limit|too many requests|usage limit|quota|resource.?exhausted/i;
-const OVERLOAD_PATTERN = /\b529\b|overloaded/i;
-// Checked after the three above: a request that never got an HTTP answer, when only pi-ai's folded string survives.
-const NETWORK_PATTERN = /fetch failed|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|socket hang up|network error/i;
-
 // A numeric HTTP status, one per code. 401/403 both read as "unauthorized";
 // 529 (Anthropic's overload status) reads as "overloaded"; every other 5xx
 // (500, 502, 503, 504, ...) reads as the generic "upstream" — status always
@@ -34,20 +25,6 @@ const STATUS_CODES = { 401: "unauthorized", 403: "unauthorized", 429: "rate_limi
 function statusToCode(status) {
 	if (STATUS_CODES[status]) return STATUS_CODES[status];
 	if (Number.isInteger(status) && status >= 500 && status <= 599) return "upstream";
-}
-
-/** Classify a failed message into the runner's frozen vocabulary (unauthorized,
- * rate_limit, overloaded, network, upstream). pi folds status and code into one
- * string (`formatProviderError`), so the patterns mirror pi's retryability
- * check; `errorCode`, the structure agent-stream.mjs kept from a thrown error
- * (a socket code or "TypeError"), decides first. Message-only fallback: use
- * `classifyError` at the run_end boundary so a structured status wins first. */
-export function classifyProviderError(message, errorCode) {
-	if (errorCode === "TypeError" || NETWORK_CODES.has(errorCode)) return "network";
-	if (AUTH_ERROR_PATTERN.test(message)) return "unauthorized";
-	if (RATE_LIMIT_PATTERN.test(message)) return "rate_limit";
-	if (OVERLOAD_PATTERN.test(message)) return "overloaded";
-	return NETWORK_PATTERN.test(message) ? "network" : "upstream";
 }
 
 // 400/404/413/422 ride along so a request the provider refused as malformed (a schema it rejects, a model it does not
@@ -159,10 +136,10 @@ function studioUserMessage(input) {
 }
 
 const STUDIO_CONTEXT_PREFIX = "<studio-context>";
-const STUDIO_CONTEXT_BLOCK = /^<studio-context>\n([\s\S]*?)\n<\/studio-context>/;
+const STUDIO_CONTEXT_BLOCK = STUDIO_CONTEXT_PART; // a whole context or the changes since the last one shown (studio-context-delta.mjs)
 const STUDIO_CONTEXT_SUPERSEDED = "<studio-context superseded/>";
 const escapeStudioJson = (value) => JSON.stringify(value).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e").replaceAll("&", "\\u0026");
-const isStudioContextPart = (part) => part?.type === "text" && typeof part.text === "string" && part.text.startsWith(STUDIO_CONTEXT_PREFIX);
+const isStudioContextPart = (part) => part?.type === "text" && typeof part.text === "string" && (part.text.startsWith(STUDIO_CONTEXT_PREFIX) || part.text.startsWith("<studio-context changes since=")); // a whole context or a changes part
 
 function withoutInspectContext(part) {
 	if (part?.type !== "text" || typeof part.text !== "string") return part;
@@ -180,12 +157,9 @@ function withoutInspectContext(part) {
  * context's static actionIndex moves to the end of the system prompt. The
  * stored transcript is never touched; edited messages are new objects. */
 function studioContextDiet({ messages, systemPrompt }) {
-	let latestContext = -1;
+	const live = liveContexts(messages, isStudioContextPart); // the newest context, and a changes part's chain back to its whole context
 	let latestToolResult = -1;
-	messages.forEach((message, index) => {
-		if (message?.role === "user" && Array.isArray(message.content) && message.content.some(isStudioContextPart)) latestContext = index;
-		if (message?.role === "toolResult") latestToolResult = index;
-	});
+	messages.forEach((message, index) => { if (message?.role === "toolResult") latestToolResult = index; });
 	let actionIndex;
 	const edited = messages.map((message, index) => {
 		if (message?.role === "toolResult" && message.toolName === "inspect_studio" && index !== latestToolResult && Array.isArray(message.content)) {
@@ -196,14 +170,14 @@ function studioContextDiet({ messages, systemPrompt }) {
 		const content = message.content.map((part) => {
 			if (!isStudioContextPart(part)) return part;
 			const block = STUDIO_CONTEXT_BLOCK.exec(part.text);
-			if (index !== latestContext) return { ...part, text: block ? STUDIO_CONTEXT_SUPERSEDED + part.text.slice(block[0].length) : STUDIO_CONTEXT_SUPERSEDED };
+			if (!live.has(index)) return { ...part, text: block ? STUDIO_CONTEXT_SUPERSEDED + part.text.slice(block[0].length) : STUDIO_CONTEXT_SUPERSEDED };
 			if (!block) return part;
 			let context;
-			try { context = JSON.parse(block[1]); } catch { return part; }
+			try { context = JSON.parse(block[2]); } catch { return part; }
 			if (!context || typeof context !== "object" || !Array.isArray(context.actionIndex)) return part;
 			({ actionIndex } = context);
 			const { actionIndex: _actionIndex, ...rest } = context;
-			return { ...part, text: `${STUDIO_CONTEXT_PREFIX}\n${escapeStudioJson(rest)}\n</studio-context>${part.text.slice(block[0].length)}` };
+			return { ...part, text: `${STUDIO_CONTEXT_PREFIX.slice(0, -1)}${block[1] ?? ""}>\n${escapeStudioJson(rest)}\n</studio-context>${part.text.slice(block[0].length)}` };
 		});
 		return { ...message, content };
 	});
@@ -235,7 +209,7 @@ function studioObservationMessage(observation) {
  * and tool declarations ride in its system messages), its model and thinking
  * level, and its steering queue. Each turn is one `agent.prompt()`.
  */
-export function createAgentRunner({ models: suppliedModels, sessionStore, tools = [], systemPrompt = "", clock = () => performance.now(), fauxProvider, codexBaseUrl, cliproxyBaseUrl, auth, credentials, keys, env } = {}) {
+export function createAgentRunner({ models: suppliedModels, sessionStore, tools = [], systemPrompt = "", clock = () => performance.now(), fauxProvider, codexBaseUrl, cliproxyBaseUrl, auth, credentials, keys, env, answerDeadlineMs } = {}) {
 	const openSessions = new Map();
 	let models = suppliedModels;
 	let piModules;
@@ -383,6 +357,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 			const head = messages[0]?.role === "system" ? messages[0] : null;
 			const prompt = typeof head?.content === "string" ? head.content : (head?.content ?? []).map((part) => part?.text ?? "").join("");
 			const view = budgetStudioRequest({ ...studioContextDiet({ messages: head ? messages.slice(1) : messages, systemPrompt: prompt }), tools: state.agent?.state.tools });
+			if (state.contextShown) view.messages = ensureContextBase(view.messages, state.contextShown.wholeOf, STUDIO_CONTEXT_SUPERSEDED); // a chain the budget cut short gets its whole context back
 			return head ? [{ ...head, content: view.systemPrompt }, ...view.messages] : view.messages;
 		};
 
@@ -406,7 +381,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 				const restored = sessionStore?.read?.(sessionId);
 				state.agent = new pi.Agent({
 					initialState: { systemPrompt: activePrompt, model: selected.model, thinkingLevel: thinkingLevel ?? "off", tools: await adapters(input), messages: restored?.history ?? [] },
-					streamFn: createRetryingStream({ ai: pi.ai, models: registry, refreshAuth, onAttempt: (message) => { countAttempt(message); emitQuota(state.active?.queue, state.lastInput); } }),
+					streamFn: createRetryingStream({ ai: pi.ai, models: registry, refreshAuth, ...(answerDeadlineMs ? { answerDeadlineMs } : {}), onAttempt: (message) => { countAttempt(message); emitQuota(state.active?.queue, state.lastInput); } }),
 					transformContext: studioView,
 					// keeps the output limit this request really sent, for a turn that runs out of it (finish)
 					onPayload: (payload, model) => { if (state.active) state.active.maxTokens = payload?.max_tokens ?? payload?.max_completion_tokens ?? payload?.max_output_tokens; return model?.api === "anthropic-messages" ? withAnthropicCacheBreakpoints(payload, model) : undefined; },
@@ -417,10 +392,17 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 					identity: { attribution: null },
 					toolExecution: "sequential",
 					// Work a tool left running (input.unfinished, motion-door.mjs): a run that would end first hands its result to the model as a message.
+					// input.beforeReply (studio-review.mjs): after a step's tool results, the turn's review of its edits; what it
+					// sends is the next message the model reads, so its reply is written after the review. One the run ended
+					// before reading (it waited behind a message of the user's) is dropped with the run, never read by a later turn.
 					finishTurn: async (turn) => {
-						const unfinished = state.lastInput?.unfinished;
-						if (typeof unfinished !== "function" || turn.toolResults.length) return undefined;
+						const unfinished = state.lastInput?.unfinished, before = state.lastInput?.beforeReply;
 						const failed = turn.message.stopReason === "error" || turn.message.stopReason === "aborted" || Boolean(state.lastInput?.signal?.aborted);
+						if (turn.toolResults.length && typeof before === "function" && !failed && state.active) {
+							const { queue, toolFrames } = state.active, content = await before(toolFrames.slice(), frame => queue.push(frame));
+							if (content && !state.lastInput?.signal?.aborted) state.agent.steer({ role: "user", content, timestamp: Date.now() });
+						}
+						if (typeof unfinished !== "function" || turn.toolResults.length) return undefined;
 						const text = await unfinished({ failed });
 						if (text && !failed && !state.lastInput?.signal?.aborted) state.agent.followUp({ role: "user", content: [{ type: "text", text }], timestamp: Date.now() });
 						return undefined;
@@ -452,6 +434,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 			// a no-op there and every frame passes straight through.
 			const pushFrame = (frame) => {
 				if (state.active && !state.active.quotaSent && frame.type !== "quota") sendQuota(queue, state.lastInput);
+				if (frame.type === "tool.start" || frame.type === "tool.done") state.active?.toolFrames.push(frame);
 				queue.push(frame);
 			};
 			// The reasoning summary and the tool call being written, for the panel (turn-frames.mjs).
@@ -499,14 +482,14 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 				const quiet = status === "aborted" && state.active?.quietAbort;
 				if (status !== "completed" && !quiet) {
 					const rawMessage = last?.errorMessage || (status === "aborted" ? "The turn was aborted." : "The model or live editor could not complete this turn.");
-					const truncated = /ended before a terminal response event/i.test(rawMessage);
+					const truncated = /ended before a terminal response event/i.test(rawMessage), signInLost = status !== "aborted" && codexSignInLost(last?.provider ?? state.provider, rawMessage);
 					const classified = status === "aborted" ? { code: "aborted", status: undefined } : classifyError({ message: rawMessage, errorCode: last?.errorCode });
-					const code = status === "aborted" ? "aborted" : truncated || outOfTokens ? "truncated" : classified.code;
+					if (signInLost) auth?.markSignInExpired?.(); const code = status === "aborted" ? "aborted" : signInLost ? "auth" : truncated || outOfTokens ? "truncated" : classified.code;
 					const detail = sanitizeUpstreamDetail(JSON.stringify({ message: rawMessage }));
 					const fallback = code === "aborted" ? "The turn was aborted." : code === "truncated" ? "The model stream ended before a terminal response event." : "The model or live editor could not complete this turn.";
 					// A rate limit names its provider and, when the provider said, how long to wait (#1043): the panel's paused card.
 					const wait = code === "rate_limit" ? retryAfterMs(last) : 0, limited = code === "rate_limit" ? { provider: state.provider, ...(wait > 0 ? { retryAfterMs: wait, resetAt: new Date(Date.now() + wait).toISOString() } : {}) } : {};
-					queue.push({ type: "error", code, message: outOfTokens || detail || fallback, ...(classified.status ? { status: classified.status } : {}), ...limited });
+					queue.push({ type: "error", code, message: signInLost ? CODEX_SIGN_IN_EXPIRED : outOfTokens || detail || fallback, ...(classified.status && !signInLost ? { status: classified.status } : {}), ...limited });
 				}
 				// a steer the run ended before reading is taken back out of its queue and reported, before done (steer-inbox.mjs)
 				state.active.inbox.close(); if (state.active.pendingContext) queue.push(state.active.pendingContext); queue.push({ type: "done", usage: { ...state.active.usage }, ...(state.lastInput?.reportCost ? { cost: state.active.cost ?? 0 } : {}) });
@@ -536,7 +519,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 			// up front so `pushFrame`'s gate never holds Studio's first frame.
 			// inbox: what the user sends while this run goes (steer); each message is reported received or dropped by its id
 			const inbox = createSteerInbox({ received: id => queue.push({ type: "steer.received", id }), dropped: id => queue.push({ type: "steer.dropped", id }) });
-			state.active = { queue, inbox, quotaSent: input.surface === "studio", pendingFrames: [], authRetried: false, abortRequested: false, abortedCalls: new Set(), lastResponseHeaders: null, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, requests: 0 } };
+			state.active = { queue, inbox, quotaSent: input.surface === "studio", pendingFrames: [], toolFrames: [], authRetried: false, abortRequested: false, abortedCalls: new Set(), lastResponseHeaders: null, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, requests: 0 } };
 			state.lastInput = input;
 			const controller = input.signal ? null : new AbortController();
 			const signal = input.signal || controller.signal;
@@ -557,7 +540,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 					// Compose and deliver once; agent-stream.mjs retries provider calls in place, repeating no attachment, capture or finished tool.
 					// input.review: the turn's review of its own edits (studio-review.mjs).
 					let prompts; if (input.review) prompts = [{ role: "user", content: input.review }]; else if (input.surface === "studio") {
-						const studioContext = typeof input.studioContextText === "string" ? input.studioContextText : `<studio-context>\n${input.contextText || ""}\n</studio-context>`;
+						const studioContext = typeof input.studioContextText === "string" ? input.studioContextText : (state.contextShown ??= createContextShown()).compose(input.contextText || "", newestContextPart(conversation())); // the changes since the last context shown (studio-context-delta.mjs)
 						const attachments = Array.isArray(input.attachments) ? input.attachments : [];
 						if (input.frameObservation) {
 							prompts = [studioUserMessage({ ...input, studioContextText: studioContext }), studioObservationMessage(input.frameObservation)];
@@ -607,7 +590,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 				} catch (error) {
 					if (!queue.closed) { inbox.close(); queue.push(errorFrame(error, signal.aborted)); queue.push({ type: "done" }); queue.close(); }
 				} finally {
-					signal.removeEventListener("abort", cancel); inbox.close();
+					signal.removeEventListener("abort", cancel); inbox.close(); state.agent?.clearSteeringQueue();
 					removeEventListeners?.();
 					// However the run ended (a loop that threw never reaches finishTurn), work a tool left running stops here, inside the turn.
 					try { await input.unfinished?.({ failed: true }); } catch { /* the run's own outcome stands */ }

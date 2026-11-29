@@ -29,7 +29,8 @@ try {
     lib: { entry: entries, formats: ['es'] }, rollupOptions: { external: ['react', 'three'] } } });
   const output = (Array.isArray(bundle) ? bundle : [bundle]).flatMap(result => result.output);
   for (const [name, entry] of Object.entries(entries)) {
-    assert.ok(output.some(chunk => chunk.type === 'chunk' && chunk.facadeModuleId?.replaceAll('\\', '/') === entry.replaceAll('\\', '/') && chunk.exports.length > 0), `bundled ${name} entry exports its API`);
+    const slash = path => String(path ?? '').replace(/\\/g, '/');
+    assert.ok(output.some(item => item.type === 'chunk' && item.facadeModuleId != null && slash(item.facadeModuleId) === slash(entry) && item.exports.length > 0), `bundled ${name} entry exports its API`);
   }
 } finally { bus.dispose(); store.dispose(); }
 console.log('PASS document store 8: React external-store reads and all new public modules bundle for the browser');

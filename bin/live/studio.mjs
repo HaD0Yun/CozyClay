@@ -87,11 +87,12 @@ export function numberedPath(path, index) {
 	return dot > slash ? `${path.slice(0, dot)}-${index + 1}${path.slice(dot)}` : `${path}-${index + 1}`;
 }
 
-/** Optional inspect filters and entity paging, shared with the CLI parser. */
+/** The `inspect_studio` filters a terminal gave, and only those. */
 export function inspectArguments(flags, integerFlag) {
 	const args = {};
-	if (flags.has("--ids")) args.ids = String(flags.get("--ids")).split(",").map(value => value.trim()).filter(Boolean);
-	for (const key of ["query", "cursor"]) if (flags.has(`--${key}`)) args[key] = String(flags.get(`--${key}`));
+	if (flags.has("--ids")) args.ids = String(flags.get("--ids")).split(",").map((part) => part.trim()).filter(Boolean);
+	if (flags.has("--query")) args.query = String(flags.get("--query"));
+	if (flags.has("--cursor")) args.cursor = String(flags.get("--cursor"));
 	if (flags.has("--limit")) args.limit = integerFlag(flags, "--limit");
 	return args;
 }

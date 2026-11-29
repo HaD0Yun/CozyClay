@@ -108,7 +108,8 @@ for (const c of CASES) {
 	const built = tool.state.last.scene, world = { ...built, characters: built.characters.map(ch => ({ ...ch, scale: (ch.scale ?? 1) * lookBody(look) })) };
 	const { clip: again, aux } = buildClip(structuredClone({ ...c.spec, demo: "x" }), world);
 	assert.deepEqual(JSON.parse(serializeClip(again)).characters.map(x => x.pos), clip.characters.map(x => x.pos), `${c.name}: built again the same`);
-	const holds = (who, prop, f) => String(aux.holders[prop]?.[f] ?? "").split("+").some(h => h.replace(/:[LR]$/, "") === who);
+	// the forearms of who's hands that hold prop on frame f, or null: "<id>:<side>" one hand, "<id>" with aux.grips naming its hand, any other "<id>" both
+	const holding = (who, prop, f) => { const own = String(aux.holders[prop]?.[f] ?? "").split("+").filter(h => h.replace(/:[LR]$/, "") === who); if (!own.length) return null; const g = aux.grips[prop]?.[f]; return new Set(own.flatMap(h => (h === who ? (g?.c === who ? [g.hand] : [0, 1]) : [h.endsWith(":L") ? 0 : 1])).map(i => [J.LeftForeArm, J.RightForeArm][i])); };
 	const seen = tenth(clip.fps);
 	const hollow = new Set(c.scene.props.filter(p => p.hollow).map(p => p.id));
 	// every body with every prop, every moving prop with every other prop
@@ -119,8 +120,9 @@ for (const c of CASES) {
 		let worst = { d: -Infinity }, frames = 0, first = null, last = null, held = 0;
 		for (let f = 0; f < F; f++) {
 			const b = propSolid(e.p, f);
-			if (e.ch && holds(e.ch.id, e.p.id, f)) { held++; continue; } // it handles the prop on this frame
-			const ds = e.ch ? bodySolids(e.ch, f, look).filter(o => !skipped(c, e.pair, f, o.joint) && !far(o, b)).map(o => 1000 * depth(o, b)) : skipped(c, e.pair, f, null) ? [] : [1000 * depth(propSolid(e.m, f), b)];
+			const arms = e.ch && holding(e.ch.id, e.p.id, f); // it handles the prop on this frame: its holding forearms are left out
+			if (arms) held++;
+			const ds = e.ch ? bodySolids(e.ch, f, look).filter(o => !arms?.has(o.joint) && !skipped(c, e.pair, f, o.joint) && !far(o, b)).map(o => 1000 * depth(o, b)) : skipped(c, e.pair, f, null) ? [] : [1000 * depth(propSolid(e.m, f), b)];
 			const d = Math.max(-Infinity, ...ds);
 			if (d > lim) { frames++; first ??= f; last = f; }
 			if (d > worst.d) worst = { d, f };

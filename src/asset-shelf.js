@@ -32,9 +32,9 @@ export function formatAssetBytes(value) {
 	return `${amount >= 10 ? Math.round(amount) : Number(amount.toFixed(1))} ${units[exponent - 1]}`;
 }
 
-/** Some stored derivatives name themselves; leave unmarked records as images.
- * Meshes are identified by id or MIME so a GLB never appears as a picture in
- * the storage manager, even when its filename looks like a matte. */
+/** Some stored derivatives name themselves (a name ending in "matte"); a
+ * record without that mark is an image. A mesh is known by its id or MIME type,
+ * so a GLB never shows as a picture even when its file name reads like a matte. */
 export function assetKind(asset) {
 	if (isMeshAssetId(asset?.id) || isSupportedMeshType(asset?.type)) return "mesh";
 	return /\bmatte$/i.test(String(asset?.name ?? "").trim()) ? "matte" : "image";

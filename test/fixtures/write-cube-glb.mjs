@@ -1,74 +1,74 @@
 #!/usr/bin/env node
 /**
- * Write tiny glTF 2.0 binary cubes for the mesh-import tests.
+ * Write tiny binary glTF 2.0 (GLB) cubes for the mesh-import tests.
  *
- * Each cube sits on y = 0, centred on XZ. Positions carry accessor min/max
- * so Node can measure the box without three.js. A red PBR material is on the
- * mesh so the clay-clone path has something to replace.
+ * Same standing box as write-cube-obj.mjs: sits on y = 0, centred on XZ.
+ * One mesh, one red PBR material named "Cube" (so the "clay" option has a
+ * colour to replace), no compression extensions, no external buffers.
+ * Only `node:` built-ins; no three.js.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const MAGIC = 0x46546c67;
-const JSON_CHUNK = 0x4e4f534a;
-const BIN_CHUNK = 0x004e4942;
+const GLB_MAGIC = 0x46546c67; // "glTF"
+const GLB_VERSION = 2;
+const CHUNK_JSON = 0x4e4f534a; // "JSON"
+const CHUNK_BIN = 0x004e4942; // "BIN\0"
+const FLOAT = 5126;
+const UNSIGNED_SHORT = 5123;
+const ARRAY_BUFFER = 34962;
+const ELEMENT_ARRAY_BUFFER = 34963;
 
-function cubeGeometry(height) {
-	const h = Number(height);
+// Triangles over the corners below, counter-clockwise seen from outside.
+const TRIANGLES = [
+	[0, 1, 2], [0, 2, 3], // bottom (-y)
+	[4, 7, 6], [4, 6, 5], // top (+y)
+	[0, 4, 5], [0, 5, 1], // back (-z)
+	[1, 5, 6], [1, 6, 2], // right (+x)
+	[2, 6, 7], [2, 7, 3], // front (+z)
+	[3, 7, 4], [3, 4, 0], // left (-x)
+];
+
+function cubeVertices(h) {
 	const half = h / 2;
-	const positions = new Float32Array([
-		-half, 0, -half,
-		half, 0, -half,
-		half, 0, half,
-		-half, 0, half,
-		-half, h, -half,
-		half, h, -half,
-		half, h, half,
-		-half, h, half,
-	]);
-	const indices = new Uint16Array([
-		0, 1, 2, 0, 2, 3,
-		4, 6, 5, 4, 7, 6,
-		0, 4, 5, 0, 5, 1,
-		1, 5, 6, 1, 6, 2,
-		2, 6, 7, 2, 7, 3,
-		3, 7, 4, 3, 4, 0,
-	]);
-	return {
-		positions,
-		indices,
-		min: [-half, 0, -half],
-		max: [half, h, half],
-	};
+	return [
+		[-half, 0, -half],
+		[half, 0, -half],
+		[half, 0, half],
+		[-half, 0, half],
+		[-half, h, -half],
+		[half, h, -half],
+		[half, h, half],
+		[-half, h, half],
+	];
 }
 
-function padTo4(bytes, fill) {
-	const padding = (4 - (bytes.length % 4)) % 4;
-	if (!padding) return bytes;
-	const out = new Uint8Array(bytes.length + padding);
-	out.set(bytes);
-	if (fill) out.fill(fill, bytes.length);
-	return out;
+function padTo4(length) {
+	return (length + 3) & ~3;
 }
 
-function writeGlb(geometry) {
-	const positionBytes = new Uint8Array(geometry.positions.buffer.slice(0));
-	const indexBytes = new Uint8Array(geometry.indices.buffer.slice(0));
-	const bin = new Uint8Array(positionBytes.byteLength + indexBytes.byteLength);
-	bin.set(positionBytes, 0);
-	bin.set(indexBytes, positionBytes.byteLength);
-	const json = {
+function cubeGlb(height) {
+	const h = Number(height);
+	const vertices = cubeVertices(h);
+	const indices = TRIANGLES.flat();
+
+	const positionBytes = vertices.length * 3 * 4;
+	const indexBytes = indices.length * 2;
+	const binLength = positionBytes + indexBytes;
+	const bin = Buffer.alloc(padTo4(binLength), 0);
+	vertices.flat().forEach((value, i) => bin.writeFloatLE(value, i * 4));
+	indices.forEach((value, i) => bin.writeUInt16LE(value, positionBytes + i * 2));
+
+	const half = h / 2;
+	const gltf = {
 		asset: { version: "2.0", generator: "CozyClay test cube" },
 		scene: 0,
 		scenes: [{ nodes: [0] }],
-		nodes: [{ mesh: 0 }],
+		nodes: [{ name: "Cube", mesh: 0 }],
 		meshes: [{
-			primitives: [{
-				attributes: { POSITION: 0 },
-				indices: 1,
-				material: 0,
-			}],
+			name: "Cube",
+			primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }],
 		}],
 		materials: [{
 			name: "Cube",
@@ -81,54 +81,54 @@ function writeGlb(geometry) {
 		accessors: [
 			{
 				bufferView: 0,
-				componentType: 5126,
-				count: 8,
+				componentType: FLOAT,
+				count: vertices.length,
 				type: "VEC3",
-				min: geometry.min,
-				max: geometry.max,
+				min: [-half, 0, -half],
+				max: [half, h, half],
 			},
 			{
 				bufferView: 1,
-				componentType: 5123,
-				count: geometry.indices.length,
+				componentType: UNSIGNED_SHORT,
+				count: indices.length,
 				type: "SCALAR",
 			},
 		],
 		bufferViews: [
-			{ buffer: 0, byteOffset: 0, byteLength: positionBytes.byteLength },
-			{ buffer: 0, byteOffset: positionBytes.byteLength, byteLength: indexBytes.byteLength },
+			{ buffer: 0, byteOffset: 0, byteLength: positionBytes, target: ARRAY_BUFFER },
+			{ buffer: 0, byteOffset: positionBytes, byteLength: indexBytes, target: ELEMENT_ARRAY_BUFFER },
 		],
-		buffers: [{ byteLength: bin.byteLength }],
+		buffers: [{ byteLength: binLength }],
 	};
-	const jsonBytes = padTo4(new TextEncoder().encode(JSON.stringify(json)), 0x20);
-	const binBytes = padTo4(bin, 0);
-	const total = 12 + 8 + jsonBytes.byteLength + 8 + binBytes.byteLength;
-	const out = new Uint8Array(total);
-	const view = new DataView(out.buffer);
-	view.setUint32(0, MAGIC, true);
-	view.setUint32(4, 2, true);
-	view.setUint32(8, total, true);
-	view.setUint32(12, jsonBytes.byteLength, true);
-	view.setUint32(16, JSON_CHUNK, true);
-	out.set(jsonBytes, 20);
-	const binHeader = 20 + jsonBytes.byteLength;
-	view.setUint32(binHeader, binBytes.byteLength, true);
-	view.setUint32(binHeader + 4, BIN_CHUNK, true);
-	out.set(binBytes, binHeader + 8);
+
+	const jsonText = Buffer.from(JSON.stringify(gltf), "utf8");
+	const json = Buffer.alloc(padTo4(jsonText.length), 0x20);
+	jsonText.copy(json);
+
+	const total = 12 + 8 + json.length + 8 + bin.length;
+	const out = Buffer.alloc(total);
+	let offset = 0;
+	offset = out.writeUInt32LE(GLB_MAGIC, offset);
+	offset = out.writeUInt32LE(GLB_VERSION, offset);
+	offset = out.writeUInt32LE(total, offset);
+	offset = out.writeUInt32LE(json.length, offset);
+	offset = out.writeUInt32LE(CHUNK_JSON, offset);
+	offset += json.copy(out, offset);
+	offset = out.writeUInt32LE(bin.length, offset);
+	offset = out.writeUInt32LE(CHUNK_BIN, offset);
+	bin.copy(out, offset);
 	return out;
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
 mkdirSync(here, { recursive: true });
-
 const cubes = [
 	["unit-cube.glb", 1],
 	["giant-cube.glb", 50],
 	["tiny-cube.glb", 0.01],
 ];
-
 for (const [name, height] of cubes) {
-	const bytes = writeGlb(cubeGeometry(height));
+	const bytes = cubeGlb(height);
 	writeFileSync(join(here, name), bytes);
-	console.log(`wrote ${name} (${bytes.byteLength} bytes, height ${height} m)`);
+	console.log(`wrote ${name} (${bytes.length} bytes, height ${height} m)`);
 }

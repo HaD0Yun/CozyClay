@@ -36,17 +36,20 @@ const withTimeout = (promise, label, milliseconds = 10_000) => {
 // One transparent 1x1 PNG; the canned capture answer only has to survive the
 // round trip intact — the browser QA parses real IHDR bytes from the editor.
 const CANNED_PNG_DATA_URL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-const UNIT_CUBE_BYTES = readFileSync(new URL("./fixtures/unit-cube.glb", import.meta.url));
-const UNIT_CUBE_B64 = Buffer.from(UNIT_CUBE_BYTES).toString("base64");
+// Real fixture models: the hub carries mesh data URLs as opaque strings, so
+// any MIME label the importer accepts must arrive unchanged.
+const fixtureBytes = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url));
+const UNIT_CUBE_BYTES = fixtureBytes("unit-cube.glb");
+const UNIT_CUBE_B64 = UNIT_CUBE_BYTES.toString("base64");
 const CANNED_GLB_DATA_URL = `data:model/gltf-binary;base64,${UNIT_CUBE_B64}`;
 const CANNED_OCTET_GLB_DATA_URL = `data:application/octet-stream;base64,${UNIT_CUBE_B64}`;
-const UNIT_OBJ_BYTES = readFileSync(new URL("./fixtures/unit-cube.obj", import.meta.url));
-const UNIT_OBJ_B64 = Buffer.from(UNIT_OBJ_BYTES).toString("base64");
+const UNIT_OBJ_BYTES = fixtureBytes("unit-cube.obj");
+const UNIT_OBJ_B64 = UNIT_OBJ_BYTES.toString("base64");
 const CANNED_OBJ_DATA_URL = `data:model/obj;base64,${UNIT_OBJ_B64}`;
 const CANNED_PLAIN_OBJ_DATA_URL = `data:text/plain;base64,${UNIT_OBJ_B64}`;
 const CANNED_OCTET_OBJ_DATA_URL = `data:application/octet-stream;base64,${UNIT_OBJ_B64}`;
-const UNIT_FBX_BYTES = readFileSync(new URL("./fixtures/unit-cube.fbx", import.meta.url));
-const UNIT_FBX_B64 = Buffer.from(UNIT_FBX_BYTES).toString("base64");
+const UNIT_FBX_BYTES = fixtureBytes("unit-cube.fbx");
+const UNIT_FBX_B64 = UNIT_FBX_BYTES.toString("base64");
 const CANNED_FBX_DATA_URL = `data:model/fbx;base64,${UNIT_FBX_B64}`;
 const CANNED_PLAIN_FBX_DATA_URL = `data:text/plain;base64,${UNIT_FBX_B64}`;
 const CANNED_OCTET_FBX_DATA_URL = `data:application/octet-stream;base64,${UNIT_FBX_B64}`;
@@ -88,14 +91,13 @@ socket.on("message", (raw) => {
 			reply(false, "The shot renderer is not ready");
 			return;
 		}
-		const mesh = frame.args?.placeAs === "mesh";
-		reply(true, {
-			assetId: `${mesh ? "mesh" : "img"}-${"a".repeat(32)}`,
-			objectId: mesh ? "mesh" : "cutout",
-		});
+		const mesh = frame.args.placeAs === "mesh";
+		reply(true, mesh
+			? { assetId: `mesh-${"a".repeat(32)}`, objectId: "mesh" }
+			: { assetId: `img-${"a".repeat(32)}`, objectId: "cutout" });
 	}
 	if (frame.name === "update_object") {
-		reply(true, { id: frame.args?.id });
+		reply(true, { id: frame.args.id });
 	}
 });
 let workspaceReady;
@@ -146,102 +148,56 @@ await assert.rejects(
 );
 assert.equal(received.length, 4, "the rejected command still reached the editor");
 
-// 5. Mesh placement is the same command with a GLB data URL — wallpaper stays
-// rejected. clay: true has to arrive untouched so the editor can pass it to
-// createMeshObject without a second round-trip.
+// 5. Mesh imports: GLB, OBJ and FBX data URLs, under every MIME label the
+// importer sniffs past, travel to the editor unchanged, posed or not.
 assert.ok(CANNED_GLB_DATA_URL.startsWith("data:model/gltf-binary;base64,"));
-const meshImportArgs = {
-	name: "unit-cube.glb",
-	mimeType: "model/gltf-binary",
-	dataUrl: CANNED_GLB_DATA_URL,
-	placeAs: "mesh",
-	clay: true,
-};
-const meshPlaced = await withTimeout(hub.command("import_asset", meshImportArgs, handle));
+const meshArgs = { name: "unit-cube.glb", mimeType: "model/gltf-binary", dataUrl: CANNED_GLB_DATA_URL, placeAs: "mesh", clay: true };
+const meshPlaced = await withTimeout(hub.command("import_asset", meshArgs, handle));
 assert.equal(received.length, 5);
 assert.equal(received[4].name, "import_asset");
-assert.deepEqual(received[4].args, meshImportArgs, "mesh import_asset arguments must round-trip unchanged, including clay");
+assert.deepEqual(received[4].args, meshArgs, "mesh import arguments (clay included) must round-trip unchanged");
 assert.deepEqual(Object.keys(meshPlaced).sort(), ["assetId", "objectId"]);
 assert.equal(meshPlaced.assetId, `mesh-${"a".repeat(32)}`);
 assert.equal(meshPlaced.objectId, "mesh");
 
-const octetImportArgs = {
-	name: "cooker.glb",
-	mimeType: "application/octet-stream",
-	dataUrl: CANNED_OCTET_GLB_DATA_URL,
-	placeAs: "mesh",
-};
-const octetPlaced = await withTimeout(hub.command("import_asset", octetImportArgs, handle));
-assert.deepEqual(received[5].args, octetImportArgs, "octet-stream GLB dataUrls round-trip as mesh imports");
-assert.deepEqual(Object.keys(octetPlaced).sort(), ["assetId", "objectId"]);
+const octetGlbArgs = { name: "cooker.glb", mimeType: "application/octet-stream", dataUrl: CANNED_OCTET_GLB_DATA_URL, placeAs: "mesh" };
+const octetGlb = await withTimeout(hub.command("import_asset", octetGlbArgs, handle));
+assert.deepEqual(received[5].args, octetGlbArgs, "an octet-stream GLB travels unchanged");
+assert.deepEqual(Object.keys(octetGlb).sort(), ["assetId", "objectId"]);
 
-const objImportArgs = {
-	name: "unit-cube.obj",
-	mimeType: "model/obj",
-	dataUrl: CANNED_OBJ_DATA_URL,
-	placeAs: "mesh",
-};
-const objPlaced = await withTimeout(hub.command("import_asset", objImportArgs, handle));
-assert.deepEqual(received[6].args, objImportArgs, "model/obj dataUrls round-trip as mesh imports");
+const objArgs = { name: "unit-cube.obj", mimeType: "model/obj", dataUrl: CANNED_OBJ_DATA_URL, placeAs: "mesh" };
+const objPlaced = await withTimeout(hub.command("import_asset", objArgs, handle));
+assert.deepEqual(received[6].args, objArgs, "an OBJ mesh travels unchanged");
 assert.equal(objPlaced.assetId, `mesh-${"a".repeat(32)}`);
 
-const plainObjImportArgs = {
-	name: "unit-cube.obj",
-	mimeType: "text/plain",
-	dataUrl: CANNED_PLAIN_OBJ_DATA_URL,
-	placeAs: "mesh",
-};
-assert.deepEqual((await withTimeout(hub.command("import_asset", plainObjImportArgs, handle))) && received[7].args, plainObjImportArgs, "text/plain OBJ dataUrls round-trip as mesh imports");
+const plainObjArgs = { ...objArgs, mimeType: "text/plain", dataUrl: CANNED_PLAIN_OBJ_DATA_URL };
+await withTimeout(hub.command("import_asset", plainObjArgs, handle));
+assert.deepEqual(received[7].args, plainObjArgs, "a text/plain OBJ travels unchanged");
 
-const octetObjImportArgs = {
-	name: "unit-cube.obj",
-	mimeType: "application/octet-stream",
-	dataUrl: CANNED_OCTET_OBJ_DATA_URL,
-	placeAs: "mesh",
-};
-assert.deepEqual((await withTimeout(hub.command("import_asset", octetObjImportArgs, handle))) && received[8].args, octetObjImportArgs, "octet-stream OBJ dataUrls round-trip as mesh imports");
+const octetObjArgs = { ...objArgs, mimeType: "application/octet-stream", dataUrl: CANNED_OCTET_OBJ_DATA_URL };
+await withTimeout(hub.command("import_asset", octetObjArgs, handle));
+assert.deepEqual(received[8].args, octetObjArgs, "an octet-stream OBJ travels unchanged");
 
-const fbxImportArgs = {
-	name: "unit-cube.fbx",
-	mimeType: "model/fbx",
-	dataUrl: CANNED_FBX_DATA_URL,
-	placeAs: "mesh",
-};
-assert.deepEqual((await withTimeout(hub.command("import_asset", fbxImportArgs, handle))) && received[9].args, fbxImportArgs, "model/fbx dataUrls round-trip as mesh imports");
+const fbxArgs = { name: "unit-cube.fbx", mimeType: "model/fbx", dataUrl: CANNED_FBX_DATA_URL, placeAs: "mesh" };
+await withTimeout(hub.command("import_asset", fbxArgs, handle));
+assert.deepEqual(received[9].args, fbxArgs, "an FBX mesh travels unchanged");
 
-const octetFbxImportArgs = {
-	name: "unit-cube.fbx",
-	mimeType: "application/octet-stream",
-	dataUrl: CANNED_OCTET_FBX_DATA_URL,
-	placeAs: "mesh",
-};
-assert.deepEqual((await withTimeout(hub.command("import_asset", octetFbxImportArgs, handle))) && received[10].args, octetFbxImportArgs, "octet-stream FBX dataUrls round-trip as mesh imports");
+const octetFbxArgs = { ...fbxArgs, mimeType: "application/octet-stream", dataUrl: CANNED_OCTET_FBX_DATA_URL };
+await withTimeout(hub.command("import_asset", octetFbxArgs, handle));
+assert.deepEqual(received[10].args, octetFbxArgs, "an octet-stream FBX travels unchanged");
 
-const plainFbxImportArgs = {
-	name: "unit-cube.fbx",
-	mimeType: "text/plain",
-	dataUrl: CANNED_PLAIN_FBX_DATA_URL,
-	placeAs: "mesh",
-};
-assert.deepEqual((await withTimeout(hub.command("import_asset", plainFbxImportArgs, handle))) && received[11].args, plainFbxImportArgs, "text/plain FBX dataUrls round-trip as mesh imports");
+const plainFbxArgs = { ...fbxArgs, mimeType: "text/plain", dataUrl: CANNED_PLAIN_FBX_DATA_URL };
+await withTimeout(hub.command("import_asset", plainFbxArgs, handle));
+assert.deepEqual(received[11].args, plainFbxArgs, "a text/plain FBX travels unchanged");
 
-const posedMeshArgs = {
-	name: "unit-cube.glb",
-	mimeType: "model/gltf-binary",
-	dataUrl: CANNED_GLB_DATA_URL,
-	placeAs: "mesh",
-	x: 2,
-	z: -1,
-	y: 0.1,
-	rot: 30,
-	height: 0.5,
-};
-assert.deepEqual((await withTimeout(hub.command("import_asset", posedMeshArgs, handle))) && received[12].args, posedMeshArgs, "optional mesh pose fields round-trip on import_asset");
+const posedArgs = { name: "unit-cube.glb", mimeType: "model/gltf-binary", dataUrl: CANNED_GLB_DATA_URL, placeAs: "mesh", x: 2, z: -1, y: 0.1, rot: 30, height: 0.5 };
+await withTimeout(hub.command("import_asset", posedArgs, handle));
+assert.deepEqual(received[12].args, posedArgs, "the optional mesh pose travels with the import");
 
 const updateArgs = { id: "mesh", height: 0.5, clay: true };
 const updated = await withTimeout(hub.command("update_object", updateArgs, handle));
 assert.equal(received[13].name, "update_object");
-assert.deepEqual(received[13].args, updateArgs, "update_object height and clay must round-trip unchanged");
+assert.deepEqual(received[13].args, updateArgs);
 assert.deepEqual(updated, { id: "mesh" });
 
 // 6. The editor half of the same contract: dispatchLiveFrame must answer both
@@ -249,7 +205,7 @@ assert.deepEqual(updated, { id: "mesh" });
 const editorHandlers = {
 	capture_framing_png: () => ({ dataUrl: CANNED_PNG_DATA_URL, width: 1920, height: 1080, frame: 0, shotId: null }),
 	import_asset: async (args) => {
-		if (args.placeAs !== "cutout" && args.placeAs !== "backdrop" && args.placeAs !== "mesh") {
+		if (!["cutout", "backdrop", "mesh"].includes(args.placeAs)) {
 			throw new Error('placeAs must be "cutout", "backdrop" or "mesh"');
 		}
 		if (args.placeAs === "mesh") return { assetId: `mesh-${"b".repeat(32)}`, objectId: "mesh" };
@@ -278,63 +234,29 @@ const badImport = await dispatchLiveFrame(
 	editorHandlers,
 );
 assert.deepEqual(badImport, { type: "result", id: "c3", ok: false, error: 'placeAs must be "cutout", "backdrop" or "mesh"' });
-const okMesh = await dispatchLiveFrame(
-	JSON.stringify({
-		type: "cmd",
-		id: "c4",
-		name: "import_asset",
-		args: { name: "unit-cube.glb", mimeType: "model/gltf-binary", dataUrl: CANNED_GLB_DATA_URL, placeAs: "mesh", clay: true },
-	}),
-	editorHandlers,
+
+const meshValue = { assetId: `mesh-${"b".repeat(32)}`, objectId: "mesh" };
+const dispatch = (id, name, args) => dispatchLiveFrame(JSON.stringify({ type: "cmd", id, name, args }), editorHandlers);
+assert.deepEqual(
+	await dispatch("c4", "import_asset", { name: "unit-cube.glb", mimeType: "model/gltf-binary", dataUrl: CANNED_GLB_DATA_URL, placeAs: "mesh", clay: true }),
+	{ type: "result", id: "c4", ok: true, value: meshValue },
 );
-assert.deepEqual(okMesh, {
-	type: "result", id: "c4", ok: true,
-	value: { assetId: `mesh-${"b".repeat(32)}`, objectId: "mesh" },
-});
-const okOctet = await dispatchLiveFrame(
-	JSON.stringify({
-		type: "cmd",
-		id: "c5",
-		name: "import_asset",
-		args: { name: "cooker.glb", mimeType: "application/octet-stream", dataUrl: CANNED_OCTET_GLB_DATA_URL, placeAs: "mesh" },
-	}),
-	editorHandlers,
+assert.deepEqual(
+	await dispatch("c5", "import_asset", { name: "cooker.glb", mimeType: "application/octet-stream", dataUrl: CANNED_OCTET_GLB_DATA_URL, placeAs: "mesh" }),
+	{ type: "result", id: "c5", ok: true, value: meshValue },
 );
-assert.deepEqual(okOctet, {
-	type: "result", id: "c5", ok: true,
-	value: { assetId: `mesh-${"b".repeat(32)}`, objectId: "mesh" },
-});
-const okObj = await dispatchLiveFrame(
-	JSON.stringify({
-		type: "cmd",
-		id: "c5b",
-		name: "import_asset",
-		args: { name: "unit-cube.obj", mimeType: "model/obj", dataUrl: CANNED_OBJ_DATA_URL, placeAs: "mesh" },
-	}),
-	editorHandlers,
+assert.deepEqual(
+	await dispatch("c5b", "import_asset", { name: "unit-cube.obj", mimeType: "model/obj", dataUrl: CANNED_OBJ_DATA_URL, placeAs: "mesh" }),
+	{ type: "result", id: "c5b", ok: true, value: meshValue },
 );
-assert.deepEqual(okObj, {
-	type: "result", id: "c5b", ok: true,
-	value: { assetId: `mesh-${"b".repeat(32)}`, objectId: "mesh" },
-});
-const okFbx = await dispatchLiveFrame(
-	JSON.stringify({
-		type: "cmd",
-		id: "c5c",
-		name: "import_asset",
-		args: { name: "unit-cube.fbx", mimeType: "model/fbx", dataUrl: CANNED_FBX_DATA_URL, placeAs: "mesh" },
-	}),
-	editorHandlers,
+assert.deepEqual(
+	await dispatch("c5c", "import_asset", { name: "unit-cube.fbx", mimeType: "model/fbx", dataUrl: CANNED_FBX_DATA_URL, placeAs: "mesh" }),
+	{ type: "result", id: "c5c", ok: true, value: meshValue },
 );
-assert.deepEqual(okFbx, {
-	type: "result", id: "c5c", ok: true,
-	value: { assetId: `mesh-${"b".repeat(32)}`, objectId: "mesh" },
-});
-const okUpdate = await dispatchLiveFrame(
-	JSON.stringify({ type: "cmd", id: "c6", name: "update_object", args: { id: "mesh", height: 0.5, clay: true } }),
-	editorHandlers,
+assert.deepEqual(
+	await dispatch("c6", "update_object", { id: "mesh", height: 0.5, clay: true }),
+	{ type: "result", id: "c6", ok: true, value: { id: "mesh" } },
 );
-assert.deepEqual(okUpdate, { type: "result", id: "c6", ok: true, value: { id: "mesh" } });
 
 // Tear the client down hard before the server: on Linux the WebSocketServer
 // never emits "close" while a client is still draining its close handshake,
@@ -346,9 +268,8 @@ for (const client of hub.server.clients) client.terminate();
 await withTimeout(new Promise((resolve) => hub.server.close(() => resolve())), "hub close");
 
 const protocol = readFileSync(new URL("../mcp/LIVE-PROTOCOL.md", import.meta.url), "utf8");
-assert.match(protocol, /data:model\/fbx/, "LIVE-PROTOCOL documents FBX mesh data URLs");
-assert.match(protocol, /glTF magic first, then FBX/, "LIVE-PROTOCOL documents sniff order glTF then FBX then OBJ");
-assert.match(protocol, /x\?, y\?, z\?, rot\?, height\?/, "LIVE-PROTOCOL documents optional mesh pose on import_asset");
-assert.match(protocol, /missing axis is 0/, "LIVE-PROTOCOL documents partial floor pose");
-
-console.log("PASS verify-live-agent-commands: capture_framing_png + import_asset (cutout/backdrop/mesh) round-trip, shapes, rejection path, editor dispatch");
+assert.match(protocol, /data:model\/fbx/, "LIVE-PROTOCOL.md documents FBX mesh data URLs");
+assert.match(protocol, /glTF magic first, then FBX/, "LIVE-PROTOCOL.md documents the sniff order: glTF, then FBX, then OBJ");
+assert.match(protocol, /x\?, y\?, z\?, rot\?, height\?/, "LIVE-PROTOCOL.md documents the optional mesh pose on import_asset");
+assert.match(protocol, /missing axis is 0/, "LIVE-PROTOCOL.md documents the partial floor pose");
+console.log("PASS verify-live-agent-commands: capture_framing_png and import_asset (cutout/backdrop/mesh) round-trip, result shapes, rejection path, editor dispatch");

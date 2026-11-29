@@ -6,6 +6,8 @@
 // The `reach:` rows are not in checks.js either: a hand, a foot or an elbow that is not where its action put it (aux.reach).
 // Nor the `seat:` rows: a sit on a prop whose hips end off the prop's top or whose feet stand inside it (aux.seats).
 // Nor the `gap:` rows: a hand, a foot, the feet or a seat the spec puts on a prop with drawn parts, off them (gaps.mjs).
+// Nor the `heldTurn:` and `assist:` rows: a one-hand prop tipped since the take, the reach assist's hinge (held-rows.mjs),
+// nor the `load:` and `lift:` rows of a prop with a mass (load-rows.mjs).
 // Nor the `body:` rows: a hand or a foot on a body, a prop riding a joint, a body's limbs, against the drawn bodies (bodies.mjs).
 // Nor the `jump:` rows: a body's Hips joint or a moving prop whose step between two frames is far from the steps around
 // it (jumps.js), within a frame of a key of the spec.
@@ -20,6 +22,7 @@ import { INDEX as J, JOINTS, JOINT_COUNT } from "../rig17.js";
 import { qConj, qMul, qRotate } from "../engine-simple/math.js";
 import { MAX_STEP, SOLE, TOE } from "../engine-simple/solve.js";
 import { PAD } from "../engine-simple/prop-frame.js";
+import { fastWalks } from "./walk-told.mjs";
 import { reachWhy, settledBy } from "./reach-why.mjs";
 import { byAction, runsOf, spanTag } from "./instances.mjs";
 import { bodyRows } from "./bodies.mjs";
@@ -27,6 +30,8 @@ export { bodyText } from "./bodies.mjs";
 export { airLines } from "../engine-simple/air-told.js"; // a body off the ground, for the tool's text
 import { insideRows } from "./inside.mjs";
 import { gapRows } from "./gaps.mjs";
+import { assistRows, heldTurnRows, placeRows } from "./held-rows.mjs";
+import { liftRows, loadRows } from "./load-rows.mjs";
 import { JUMP, RIDE_TURN, groupJumps, jumpsOf } from "../jumps.js";
 
 const FEET = [J.LeftFoot, J.RightFoot], HANDS = [J.LeftHand, J.RightHand], SIDE = ["L", "R"];
@@ -141,11 +146,7 @@ export function measure(clip, aux, { stretch = 0, inside = null, spec = null } =
 		rows.push({ key: `release:${e.prop}:posJump`, label: `release of ${e.prop}: position jump`, short: "release jump", value: Math.hypot(n[0] - 2 * b[0] + a[0], n[1] - 2 * b[1] + a[1], n[2] - 2 * b[2] + a[2]) * MM, unit: "mm", ...tag, worse: 1, spike: 10 });
 		rows.push({ key: `release:${e.prop}:speedJump`, label: `release of ${e.prop}: speed jump`, short: "release jump", value: Math.abs(dist(n, b) - dist(b, a)) * MM, unit: "mm/frame", ...tag, worse: 1, spike: 10 });
 	}
-	// a place: how far the prop is from its target on the frame the place ends; who placed it, whether they held it, who holds it on
-	for (const p of aux.placed) {
-		const on = aux.holders?.[p.prop]?.[p.f], who = p.who?.join(" and "), note = [p.held === false && `${who} did not hold ${p.prop}, so the place did not move it`, on && `${on} hold it on`].filter(Boolean).join("; ");
-		rows.push({ key: `place:${p.prop}`, label: p.held === false ? `place: ${p.prop} is this far from its target` : `place: ${p.prop} let go this far from its target`, short: "place miss", value: p.miss * MM, unit: "mm", frame: p.f, prop: p.prop, ...(note ? { note } : { normal: 0 }), worse: 1, spike: 30 }); // normal 0: on its target (share.js placed), let go by hands that held it
-	}
+	rows.push(...placeRows(aux)); // a place: how far the prop is from its target on the frame the place ends (held-rows.mjs)
 	// a ride (aux.rides, ride.js) that never began: a key of the prop written after it on its frame drives the prop, or
 	// hands held it on every frame from the key to its next key or the end (who, on which frames, as the clip has it);
 	// a ride with at: the largest step of the prop on its carrier in one frame while it goes from where it was to that
@@ -174,6 +175,7 @@ export function measure(clip, aux, { stretch = 0, inside = null, spec = null } =
 	for (const e of inside ? insideRows(clip, aux, inside) : []) rows.push({ key: e.key, label: `${e.who ? `${e.who}'s body` : e.part} inside ${e.prop}`, short: "inside", value: e.value, unit: "mm", frame: e.frame, who: e.who ?? undefined, prop: e.prop, note: `${e.who ? `deepest part: ${e.part}; ` : ""}deeper than ${num1(e.limit)} mm on ${e.frames} frame${e.frames === 1 ? "" : "s"}, from f${e.first} to f${e.last}`, worse: 1, inst: e.inst });
 	// a contact the spec asks for with a prop whose drawn parts are known, past the gap (gaps.mjs): one row per body, limb and prop
 	for (const e of inside ? gapRows(clip, aux, inside) : []) rows.push({ key: e.key, label: `${e.who}'s ${e.limb} to the drawn ${e.prop}`, short: "off drawn", value: Math.abs(e.value), unit: "mm", frame: e.frame, who: e.who, prop: e.prop, note: `${e.part == null ? `${e.value > 0 ? "floats over" : "sinks into"} the drawn top under the hips` : `nearest part ${e.part}${e.limb === "seat" ? ", none drawn under the hips" : ""}`}; past ${num1(e.limit)} mm on ${e.frames} frame${e.frames === 1 ? "" : "s"}, from f${e.first} to f${e.last}`, worse: 1 });
+	rows.push(...heldTurnRows(clip, aux), ...assistRows(clip, aux), ...loadRows(clip, aux), ...liftRows(aux)); // a one-hand prop tipped since the take, the reach assist's hinge (held-rows.mjs)
 	if (inside?.bodies) rows.push(...bodyRows(clip, aux, inside)); // against the drawn bodies: one row per body, limb and body, riding prop and body, body and body
 	// a hand that took hold of a prop short of its place on it (a reach entry's took): the prop was pulled to the hand on that
 	// frame; why (share.js): no place was asked (the prop's nearest point), the hands' top speed, a place past the arm's reach
@@ -271,13 +273,13 @@ const toldText = w => {
  * of its body layer. spec: the spec as built (repeats written out). The Hips joint's path on the floor plane counts
  * while it moves faster than 0.05 m/s (seconds are those frames); steps are the foot plants (aux.contacts, the test
  * the foot-slide row uses) that begin inside the stretch. told: for each of its actions whose written count or
- * stepFrames was not walked as written (aux.walks), the difference and why.
+ * stepFrames was not walked as written (aux.walks), the difference and why; each walk faster than a walk (walk-told.mjs).
  * -> [{ who, a, b, verb, distance (m), seconds, speed (m/s), steps, cadence (per minute, null under 2 steps), told: [text] }]
  */
 export function travel(clip, aux, spec) {
-	const F = clip.frameCount, fps = clip.fps ?? 24, out = [];
+	const F = clip.frameCount, fps = clip.fps ?? 24, out = [], paths = new Set(clip.props.filter(p => p.pos.length > 3).map(p => p.id)); // paths: the props that move
 	for (const c of clip.characters) {
-		const body = (Array.isArray(spec[c.id]) ? spec[c.id] : []).filter(x => Array.isArray(x) && BODY.has(x[1])).sort((x, y) => x[0] - y[0]);
+		const body = (Array.isArray(spec[c.id]) ? spec[c.id] : []).filter(x => Array.isArray(x) && BODY.has(x[1])).sort((x, y) => x[0] - y[0]), seen = { n: 0 };
 		for (let i = 0; i < body.length; i++) {
 			if (!MOVING.has(body[i][1])) continue;
 			const a = body[i][0], verbs = new Set();
@@ -291,7 +293,7 @@ export function travel(clip, aux, spec) {
 				for (let side = 0; side < 2; side++) if (aux.contacts[c.id][f][side] && !aux.contacts[c.id][f - 1][side]) steps++;
 			}
 			const seconds = moving / fps;
-			const told = (aux.walks ?? []).filter(w => w.who === c.id && w.f >= a && w.f <= b).map(toldText);
+			const told = [...(aux.walks ?? []).filter(w => w.who === c.id && w.f >= a && w.f <= b).map(toldText), ...fastWalks(c, body, a, b, F, fps, seen, paths)];
 			out.push({ who: c.id, a, b, verb: [...verbs].join("+"), distance, seconds, speed: seconds ? distance / seconds : 0, steps, cadence: steps >= 2 && seconds ? steps / seconds * 60 : null, told });
 		}
 	}

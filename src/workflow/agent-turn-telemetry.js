@@ -1,9 +1,10 @@
 // The analytics of one agent turn, owned by the browser request (createHttpTransport.turn in agent-client.js):
 // agent:turn_requested, the validated execution_telemetry frames, the terminal agent:turn_<outcome>, then exactly one
-// agent:turn_summary and the post-turn edit window (post-turn-edits.js). Only closed values leave here: never tool
-// names, arguments, messages or authored text.
+// agent:turn_summary and the post-turn edit window (post-turn-edits.js). Only closed values leave here: a tool name
+// only from the closed list, never arguments, messages or authored text.
 import { bucketMs } from "../analytics.js";
-import { bucketLong, refusalCodeOf } from "../analytics-strict.js";
+import { AGENT_TOOL_NAMES } from "../analytics-values.js";
+import { STRICT_EVENT_KEYS, bucketLong, refusalCodeOf, strictPropValidator } from "../analytics-strict.js";
 import { bucketFrictionCount } from "../analytics-friction.js";
 import { AGENT_TOOL_CATEGORIES, EXECUTION_TELEMETRY_VALUES } from "../execution-telemetry.js";
 import { closePostTurnWindow, openPostTurnWindow } from "../post-turn-edits.js";
@@ -14,6 +15,14 @@ import { notePromptTurnEnded, takePrompt } from "./prompt-telemetry.js";
 const validTelemetryId = (value) => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
 const exactKeys = (value, keys) => value && typeof value === "object" && !Array.isArray(value)
 	&& Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
+// A tool frame may carry the tool's own name (bin/agent/turn-telemetry.mjs); only a name of the closed list is sent, any other as "other".
+const namedKeys = (value, keys) => exactKeys(value, value && Object.hasOwn(value, "tool_name") ? [...keys, "tool_name"] : keys);
+const toolNameOf = (name) => (AGENT_TOOL_NAMES.includes(name) ? name : "other");
+// motion:run_finished (bin/agent/motion-telemetry.mjs): checked whole against its closed schema, then sent under this turn's id.
+const MOTION_RUN_KEYS = STRICT_EVENT_KEYS["motion:run_finished"];
+const motionRunAllowed = strictPropValidator("motion:run_finished");
+// agent:turn_succeeded's refused_bucket: a "success" after refusals is often a turn that changed nothing.
+const bucketRefused = (n) => (n <= 0 ? "0" : n <= 2 ? "1-2" : "gte3");
 const advisory = (read, fallback) => { try { return read(); } catch { return fallback; } };
 
 // motion.compile drafts per turn correlation id (src/commands/motion3.js). A turn that never finishes must not leak:
@@ -79,6 +88,8 @@ function createToolTally(clock, startedAt) {
 			if (code) { refused += 1; const key = refusalCodeOf(code); refusals.set(key, (refusals.get(key) ?? 0) + 1); }
 		},
 		applied() { authored = true; },
+		/** agent:turn_succeeded's part: did the turn change the scene, and how often was it refused. */
+		outcome: () => ({ authored, refused_bucket: bucketRefused(refused) }),
 		props(outcome) {
 			let top = "none", most = 0;
 			for (const [code, n] of refusals) if (n > most) { top = code; most = n; }
@@ -125,11 +136,11 @@ export function startAgentTurn({ surface, capture, now, correlationId = null }) 
 		noteTurnOutcome(outcome); notePromptTurnEnded(outcome);
 		if (outcome === "cancelled") {
 			for (const [id, tool] of tools) {
-				if (!seenTools.has(id)) emit("agent:tool_executed", { turn_id: turnId, tool_category: tool.category, outcome: "cancelled", duration_bucket: bucketMs(clock() - tool.startedAt) });
+				if (!seenTools.has(id)) emit("agent:tool_executed", { turn_id: turnId, tool_category: tool.category, tool_name: tool.name, outcome: "cancelled", duration_bucket: bucketMs(clock() - tool.startedAt) });
 			}
 		}
 		tools.clear();
-		emit(`agent:turn_${outcome}`, { turn_id: turnId, duration_bucket: bucketMs(clock() - startedAt), ...(outcome !== "succeeded" ? { failure_code: failureCode } : {}), ...(outcome === "failed" ? origin : {}) });
+		emit(`agent:turn_${outcome}`, { turn_id: turnId, duration_bucket: bucketMs(clock() - startedAt), ...(outcome !== "succeeded" ? { failure_code: failureCode } : advisory(() => tally.outcome(), {})), ...(outcome === "failed" ? origin : {}) });
 		const summary = advisory(() => ({ turn_id: turnId, outcome, wall: bucketLong(clock() - startedAt), ...tally.props(outcome), ...takeDrafts(matchId) }), null);
 		if (summary) emit("agent:turn_summary", summary);
 		// Only a Studio turn is followed by Studio edits; the Workflow canvas has no edit groups to count.
@@ -156,24 +167,30 @@ export function startAgentTurn({ surface, capture, now, correlationId = null }) 
 			try {
 				if (!turnId || terminal) return;
 				if (frame.type === "execution_tool_started") {
-					if (!exactKeys(frame, ["type", "turn_id", "telemetry_id", "tool_category"]) || frame.turn_id !== matchId
+					if (!namedKeys(frame, ["type", "turn_id", "telemetry_id", "tool_category"]) || frame.turn_id !== matchId
 						|| !validTelemetryId(frame.telemetry_id) || !AGENT_TOOL_CATEGORIES.includes(frame.tool_category)) return;
-					if (!tools.has(frame.telemetry_id) && !seenTools.has(frame.telemetry_id)) tools.set(frame.telemetry_id, { category: frame.tool_category, startedAt: clock() });
+					if (!tools.has(frame.telemetry_id) && !seenTools.has(frame.telemetry_id)) tools.set(frame.telemetry_id, { category: frame.tool_category, name: toolNameOf(frame.tool_name), startedAt: clock() });
 					return;
 				}
 				const { event, props } = frame;
 				if (props?.turn_id !== matchId) return;
 				if (event === "agent:tool_executed") {
 					if (!exactKeys(frame, ["type", "event", "props", "telemetry_id"]) || !validTelemetryId(frame.telemetry_id)
-						|| !exactKeys(props, ["turn_id", "tool_category", "outcome", "duration_bucket"])
+						|| !namedKeys(props, ["turn_id", "tool_category", "outcome", "duration_bucket"])
 						|| !AGENT_TOOL_CATEGORIES.includes(props.tool_category) || !["succeeded", "failed", "cancelled"].includes(props.outcome)
 						|| !EXECUTION_TELEMETRY_VALUES.duration_bucket.has(props.duration_bucket) || seenTools.has(frame.telemetry_id)) return;
 					seenTools.add(frame.telemetry_id);
 					tools.delete(frame.telemetry_id);
-					emit(event, { turn_id: turnId, tool_category: props.tool_category, outcome: props.outcome, duration_bucket: props.duration_bucket });
+					emit(event, { turn_id: turnId, tool_category: props.tool_category, tool_name: toolNameOf(props.tool_name), outcome: props.outcome, duration_bucket: props.duration_bucket });
 					return;
 				}
 				if (!exactKeys(frame, ["type", "event", "props"])) return;
+				if (event === "motion:run_finished") {
+					// turn_id was matched above; it leaves as this turn's analytics id
+					const fits = (key) => key === "turn_id" || (MOTION_RUN_KEYS.includes(key) && motionRunAllowed(key, props[key]));
+					if (Object.keys(props).every(fits) && Object.hasOwn(props, "outcome")) emit(event, { ...props, turn_id: turnId });
+					return;
+				}
 				if (event === "agent:result_applied") {
 					if (!applied && exactKeys(props, ["turn_id"])) { applied = true; tally.applied(); emit(event, { turn_id: turnId }); }
 					return;

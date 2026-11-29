@@ -10,6 +10,25 @@ import { INDEX, JOINT_COUNT, qConj, qMul } from "../rig17.js";
 export const TRACK_RIG = "x-bot-tpose";
 const BONES = xBot.bones, NAMES = BONES.map(bone => bone.name), JOINT_OF = BONES.map(bone => INDEX[bone.name] ?? -1);
 
+// A hand the clip holds closed (clip.js holds: 1 left, 2 right) curls its finger bones toward the palm: each joint of a
+// finger turns about the axis across the palm (rest world Z; the back of the hand faces up, the fingers point out
+// along X), the thumb less. So the hold state travels with the take (timing edits, save, export) as the bones do, and
+// a look reads it back from the curl of the middle finger (skin-pose.js handsClosed). Angles in degrees per joint 1-3.
+const CURL = { Index: [75, 90, 60], Middle: [75, 90, 60], Ring: [75, 90, 60], Pinky: [75, 90, 60], Thumb: [0, 30, 30] };
+const axisAngle = (a, deg) => { const h = deg * Math.PI / 360, s = Math.sin(h); return [a[0] * s, a[1] * s, a[2] * s, Math.cos(h)]; };
+const rotate = (q, v) => { const u = qMul(qMul(q, [v[0], v[1], v[2], 0]), qConj(q)); return [u[0], u[1], u[2]]; };
+/** Per bone: { bit, local } where the bone is a finger joint (bit: the holds bit of its hand), local its bind turn
+ *  curled; else null. The curl axis is rest world Z in the bone's own frame; left fingers (out along +X) turn by
+ *  -angle, right fingers (along -X) by +angle, both toward the palm (-Y). */
+const FINGER_CURL = BONES.map(bone => {
+	const m = /^(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)([123])$/.exec(bone.name);
+	if (!m) return null;
+	const deg = CURL[m[2]][m[3] - 1] * (m[1] === "Left" ? -1 : 1), axis = rotate(qConj(bone.worldQuat), [0, 0, 1]);
+	return { bit: m[1] === "Left" ? 1 : 2, local: qMul(bone.localQuat, axisAngle(axis, deg)) };
+});
+/** The bind turn (local) of each hand's middle finger's first joint, which handsClosed reads the curl against. */
+export const MIDDLE_BIND = Object.fromEntries(["Left", "Right"].map(side => [side, BONES.find(bone => bone.name === `${side}HandMiddle1`).localQuat]));
+
 /**
  * clipTrack(clip, index) -> RawTrack { schema, fps, frameCount, rig, bones, rot, hips, objects } for character `index`
  * of a lowvis.clip.v1: rot holds 65 local quaternions per frame (the Hips one is its world rotation), hips the world
@@ -26,7 +45,9 @@ export function clipTrack(clip, index) {
 			// a clip joint's quaternion is its world rotation from rest: world = that x the rest world rotation
 			world[b] = j >= 0 ? qMul([character.quat[at], character.quat[at + 1], character.quat[at + 2], character.quat[at + 3]], bone.worldQuat)
 				: bone.parent < 0 ? bone.worldQuat : qMul(world[bone.parent], bone.localQuat);
-			const local = bone.parent < 0 ? world[b] : j >= 0 ? qMul(qConj(world[bone.parent]), world[b]) : bone.localQuat;
+			const curl = FINGER_CURL[b] && character.holds?.[f] & FINGER_CURL[b].bit ? FINGER_CURL[b].local : null; // a hand the clip holds closed
+			if (curl) world[b] = qMul(world[bone.parent], curl);
+			const local = bone.parent < 0 ? world[b] : j >= 0 ? qMul(qConj(world[bone.parent]), world[b]) : curl ?? bone.localQuat;
 			const n = Math.hypot(local[0], local[1], local[2], local[3]) || 1;
 			for (let k = 0; k < 4; k++) rot[(f * B + b) * 4 + k] = local[k] / n;
 		}

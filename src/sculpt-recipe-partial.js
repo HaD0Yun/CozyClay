@@ -70,7 +70,7 @@ export function patchSculptRecipeKeeping(recipe, edits) {
 	const whole = patchSculptRecipe(recipe, edits);
 	if (whole.ok || !Array.isArray(edits) || edits.length < 2 || !normalizeSculptRecipe(recipe).ok) return { ...whole, skipped: [] };
 	let current = recipe, waiting = edits.map((edit, index) => ({ edit, index }));
-	const changed = new Set(), refusals = new Map();
+	const changed = new Set(), refusals = new Map(), read = new Set();
 	for (let landed = true; landed && waiting.length; ) {
 		landed = false;
 		waiting = waiting.filter(({ edit, index }) => {
@@ -81,6 +81,7 @@ export function patchSculptRecipeKeeping(recipe, edits) {
 			}
 			current = result.recipe;
 			result.changed.forEach((id) => changed.add(id));
+			(result.read ?? []).forEach((line) => read.add(line));
 			landed = true;
 			return false;
 		});
@@ -90,5 +91,5 @@ export function patchSculptRecipeKeeping(recipe, edits) {
 		return { index, id: editTarget(edit), path, error: String(result.error).replace(/^edits\[0\]/, `edits[${index}]`), ...(result.example ? { example: result.example } : {}) };
 	});
 	if (skipped.length === edits.length) return { ...whole, skipped, allRefused: true };
-	return { ok: true, recipe: current, changed: [...changed], skipped };
+	return { ok: true, recipe: current, changed: [...changed], skipped, ...(read.size ? { read: [...read] } : {}) };
 }

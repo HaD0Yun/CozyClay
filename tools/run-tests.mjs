@@ -17,7 +17,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/motion3/verify-motion3-core.mjs", "test/motion3/verify-motion3-pose-wasm.mjs", "test/motion3/verify-playback-frame-store.mjs", "test/verify-playback-render-isolation.mjs", "test/motion3/verify-motion3-idle.mjs", "test/motion3/verify-motion3-life.mjs", "test/motion3/verify-motion3-headlead.mjs", "test/motion3/verify-motion3-gait.mjs", "test/motion3/verify-motion3-overlap.mjs", "test/motion3/verify-motion3-flip.mjs", "test/motion3/verify-motion3-rig-templates.mjs", "test/motion3/verify-motion3-rig-studio.mjs", "test/verify-imported-character.mjs", "test/verify-imported-character-fbx.mjs", "test/motion3/verify-motion3-flight-physics.mjs", "test/motion3/verify-motion3-float-fix.mjs", "test/motion3/verify-motion3-timing.mjs", "test/motion3/verify-motion3-self.mjs", "test/motion3/verify-motion3-self-fix.mjs", "test/motion3/verify-motion3-commands.mjs", "test/motion3/verify-motion3-body-size.mjs", "test/motion3/verify-motion3-exitcar.mjs", "test/motion3/verify-motion3-agentloop.mjs", "test/motion3/verify-motion3-search.mjs", "test/motion3/verify-motion3-skills.mjs", "test/motion3/verify-motion3-carried.mjs", "test/motion3/verify-motion3-people.mjs", "test/motion3/verify-motion3-hit.mjs", "test/motion3/verify-motion3-person-fix.mjs", "test/motion3/verify-motion3-socket.mjs", "test/motion3/verify-motion3-shapes.mjs", "test/motion3/verify-motion3-grasp-fields.mjs", "test/motion3/verify-motion3-finger-contact.mjs", "test/motion3/verify-motion3-finger-pose.mjs", "test/motion3/verify-motion3-grasp-qa.mjs", "test/motion3/verify-motion3-load.mjs", "test/motion3/verify-motion3-load-faces.mjs", "test/motion3/verify-motion3-two-hand-carry.mjs", "test/motion3/verify-motion3-support-qa.mjs", "test/motion3/verify-motion3-auto.mjs", "test/motion3/verify-motion3-ifclean-thin.mjs", "test/motion3/verify-motion3-throw.mjs", "test/motion3/verify-motion3-catch.mjs", "test/motion3/verify-motion3-spring.mjs", "test/motion3/verify-motion3-grasp-hints.mjs", "test/motion3/verify-motion3-grasp-reach.mjs", "test/motion3/verify-motion3-ball-pickup-repair.mjs", "test/motion3/verify-motion3-reach-human.mjs", "test/motion3/verify-motion3-stance-grasp.mjs", "test/motion3/verify-motion3-grasp-friction.mjs", "test/motion3/verify-motion3-grasp-measure.mjs", "test/motion3/verify-motion3-contracts.mjs", "test/motion3/verify-motion3-describe.mjs", "test/motion3/verify-motion3-timeline.mjs", "test/motion3/verify-motion3-probes.mjs", "test/motion3/verify-motion3-grab.mjs", "test/motion3/verify-motion3-grab-blend.mjs", "test/motion3/verify-motion3-patch.mjs", "test/motion3/verify-motion3-patch-keys.mjs", "test/motion3/verify-motion3-stuck.mjs", "test/motion3/verify-motion3-repair.mjs", "test/motion3/verify-motion3-specstore.mjs", "test/motion3/verify-motion3-visual.mjs", "test/motion3/verify-motion3-goals.mjs", "test/motion3/verify-motion3-prompt.mjs", "test/motion3/verify-motion3-cup.mjs", "test/motion3/verify-motion3-arm.mjs", "test/motion3/verify-motion3-balance.mjs", "test/motion3/verify-motion3-box-hang.mjs", "test/motion3/verify-physics-overlay.mjs", "test/verify-proxy-figure.mjs", "test/verify-text-object.mjs", "test/motion3/verify-motion3-reach-coords.mjs", "test/motion3/verify-motion3-thin.mjs", "test/motion3/verify-motion3-sightline.mjs", "test/motion3/verify-motion3-shot-framing.mjs", "test/motion3/verify-motion3-ifclean.mjs", "test/motion3/verify-motion3-held-drift.mjs", "test/motion3/verify-motion3-patch-guard.mjs",
 	"test/verify-proxy-figure-bounds.mjs", "test/verify-sample-motions.mjs", "test/verify-guest-start.mjs", "test/verify-install.mjs",
 	"test/verify-character-capabilities.mjs", "test/verify-character-name.mjs", "test/verify-pose-entry.mjs", "test/verify-test-shards.mjs", "test/verify-select-tests.mjs",
-	"test/verify-root-path.mjs", "test/verify-tutorial-recorder.mjs", "test/motion3/verify-motion3-bricks.mjs", "test/motion3/verify-motion3-autofill.mjs", "test/motion3/verify-motion3-native.mjs", "test/verify-studio-task-scene-host.mjs", "test/motion3/verify-motion3-poses.mjs",
+	"test/verify-root-path.mjs", "test/verify-relay.mjs", "test/verify-cli-launch.mjs", "test/verify-first-launch-ack.mjs", "test/verify-tutorial-recorder.mjs", "test/motion3/verify-motion3-bricks.mjs", "test/motion3/verify-motion3-autofill.mjs", "test/motion3/verify-motion3-native.mjs", "test/verify-studio-task-scene-host.mjs", "test/motion3/verify-motion3-poses.mjs", "test/verify-launch-host.mjs", "test/verify-agent-tool-telemetry.mjs",
 	"test/verify-studio-elements.mjs", "test/verify-world-scale.mjs", "test/verify-camera-roll.mjs", "test/verify-camera-readouts.mjs",
 	"test/bus/verify-view-mode-pose.mjs",
 	"test/verify-studio-actions.mjs",
@@ -51,7 +51,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/process/verify-package-telemetry.mjs",
 	"test/process/verify-agent-deps.mjs",
 	"test/verify-agent-image-references.mjs",
-	"test/verify-agent-panel.mjs", "test/verify-agent-turn-view.mjs", "test/verify-agent-plan.mjs", "test/verify-agent-reply-text.mjs", "test/verify-agent-sculpt-sketch.mjs",
+	"test/verify-agent-panel.mjs", "test/verify-agent-turn-view.mjs", "test/verify-agent-confirm.mjs", "test/verify-agent-plan.mjs", "test/verify-agent-reply-text.mjs", "test/verify-agent-sculpt-sketch.mjs",
 	"test/verify-agent-host.mjs", "test/verify-agent-queue.mjs", "test/verify-agent-steer-inbox.mjs", "test/verify-agent-edit-message.mjs",
 	"test/verify-agent-routes.mjs",
 	"test/verify-studio-owner-restart.mjs",
@@ -61,7 +61,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-agent-runner-errors.mjs",
 	"test/verify-agent-steer.mjs", "test/verify-agent-review.mjs", "test/verify-studio-relations.mjs", "test/verify-closeup-framing.mjs", "test/verify-sculpt-look.mjs",
 	"test/verify-pi-tools.mjs",
-	"test/verify-agent-providers.mjs", "test/verify-agent-minimax.mjs", "test/verify-agent-login.mjs", "test/verify-agent-openai-compatible.mjs", "test/verify-anthropic-subscription.mjs", "test/verify-google-antigravity.mjs",
+	"test/verify-agent-providers.mjs", "test/verify-agent-minimax.mjs", "test/verify-agent-login.mjs", "test/verify-connect-test.mjs", "test/verify-agent-openai-compatible.mjs", "test/verify-anthropic-subscription.mjs", "test/verify-google-antigravity.mjs",
 	"test/verify-cliproxy-live-model.mjs",
 	"test/verify-schema-to-typebox.mjs",
 	"test/verify-agent-sse-golden.mjs", "test/verify-agent-text.mjs",
@@ -78,11 +78,11 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-attachment-image.mjs",
 	"test/verify-clipboard-image.mjs",
 	"test/verify-codex-auth.mjs",
-	"test/verify-analytics.mjs",
+	"test/verify-analytics.mjs", "test/verify-session-checkpoint.mjs",
 	"test/verify-appearance.mjs",
 	"test/verify-auto-color.mjs",
 	"test/verify-coplanar-depth.mjs",
-	"test/verify-empty-object.mjs",
+	"test/verify-empty-object.mjs", "test/verify-object-made.mjs",
 	"test/verify-sculpt-recipe.mjs", "test/verify-sculpt-shapes.mjs", "test/verify-sculpt-loft-convex.mjs", "test/verify-sculpt-detail.mjs",
 	"test/verify-sculpt-object.mjs", "test/verify-shared-sculpt.mjs",
 	"test/verify-sculpt-partial.mjs", "test/verify-patch-domains.mjs", "test/verify-wait-not-ready.mjs",
@@ -112,7 +112,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-hierarchy.mjs",
 	"test/verify-history.mjs",
 	"test/verify-image-versions.mjs",
-	"test/verify-keyframe-pack.mjs", "test/verify-blurmove-ref.mjs", "test/verify-ai-reference-prompt.mjs",
+	"test/verify-keyframe-pack.mjs", "test/verify-blurmove-ref.mjs", "test/verify-ai-reference-prompt.mjs", "test/verify-ai-reference-scene.mjs", "test/verify-shot-beats.mjs",
 	"test/verify-keyframe-pack-request.mjs",
 	"test/verify-korean-ui.mjs", "test/verify-chinese-ui.mjs", "test/verify-ui-copy.mjs", "test/verify-agent-panel-copy.mjs", "test/verify-app-copy.mjs",
 	"test/verify-label-tooltips.mjs",
@@ -267,7 +267,7 @@ function verificationFiles(directory) {
 		.flatMap((entry) => {
 			const path = join(directory, entry.name);
 			if (entry.isDirectory()) return entry.name === "node_modules" ? [] : verificationFiles(path);
-			return entry.isFile() && /^verify(-.*)?\.mjs$/.test(entry.name) ? [relative(".", path).replaceAll("\\", "/")] : [];
+			return entry.isFile() && /^verify(-.*)?\.mjs$/.test(entry.name) ? [relative(process.cwd(), path).replaceAll("\\", "/")] : [];
 		})
 		.sort();
 }

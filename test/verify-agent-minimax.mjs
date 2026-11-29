@@ -1,51 +1,72 @@
-#!/usr/bin/env node
-// MiniMax providers: both endpoints are curated, their keys are accepted from
-// env or the key file, and pi's MiniMax-M3.1-Flash reaches /agent/models with
-// the thinking levels its data declares.
+// MiniMax global and China endpoints are curated agent providers: a key from
+// the environment or the key file signs them in, and MiniMax-M3.1-Flash is in
+// the catalogue with its thinking levels. No network: auth and keys are fakes.
 import assert from "node:assert/strict";
 
-const providers = await import("../bin/agent/providers.mjs");
+const { providerStatus, createModels, listAgentModels } = await import(new URL("../bin/agent/providers.mjs", import.meta.url));
 
-const auth = { readStored: () => undefined };
-const noKeys = { readKeys: () => ({}) };
-const env = { MINIMAX_API_KEY: "minimax-test-key", MINIMAX_CN_API_KEY: "minimax-cn-test-key" };
+const noOauth = { readStored: () => undefined };
+const keysFrom = (stored) => ({ readKeys: () => stored });
+const env = { MINIMAX_API_KEY: "test-minimax-key", MINIMAX_CN_API_KEY: "test-minimax-cn-key" };
 
-const status = providers.providerStatus({ auth, keys: noKeys, env });
-for (const [id, label] of [["minimax", "MiniMax"], ["minimax-cn", "MiniMax (China)"]]) {
-	const entry = status.find((provider) => provider.id === id);
-	assert.ok(entry, `${id} must be a curated provider`);
-	assert.equal(entry.label, label);
-	assert.equal(entry.signedIn, true, `${id} is signed in through its env key`);
-	assert.equal(entry.authSource, "env");
+const rowOf = (rows, id) => {
+	const row = rows.find((entry) => entry.id === id);
+	assert.ok(row, `providerStatus lists ${id}`);
+	return row;
+};
+
+{
+	const rows = providerStatus({ auth: noOauth, keys: keysFrom({}), env });
+	const global = rowOf(rows, "minimax");
+	const china = rowOf(rows, "minimax-cn");
+	assert.equal(global.label, "MiniMax", "env keys: global label");
+	assert.equal(china.label, "MiniMax (China)", "env keys: China label");
+	for (const row of [global, china]) {
+		assert.equal(row.signedIn, true, `env keys: ${row.id} signed in`);
+		assert.equal(row.authSource, "env", `env keys: ${row.id} auth source`);
+	}
 }
 
-const unsigned = providers.providerStatus({ auth, keys: noKeys, env: {} });
-assert.equal(unsigned.find((provider) => provider.id === "minimax").signedIn, false);
-assert.equal(unsigned.find((provider) => provider.id === "minimax-cn").signedIn, false);
+{
+	const rows = providerStatus({ auth: noOauth, keys: keysFrom({}), env: {} });
+	assert.equal(rowOf(rows, "minimax").signedIn, false, "no keys: minimax signed out");
+	assert.equal(rowOf(rows, "minimax-cn").signedIn, false, "no keys: minimax-cn signed out");
+}
 
-const fileKeys = { readKeys: () => ({ minimax: "stored-minimax-key" }) };
-assert.equal(providers.providerStatus({ auth, keys: fileKeys, env: {} }).find((provider) => provider.id === "minimax").authSource, "file");
+{
+	const rows = providerStatus({ auth: noOauth, keys: keysFrom({ minimax: "test-file-key" }), env: {} });
+	assert.equal(rowOf(rows, "minimax").authSource, "file", "key file: minimax auth source");
+}
 
-const models = await providers.createModels({ auth, keys: noKeys, env });
-const listed = await providers.listAgentModels({ models, auth, keys: noKeys, env });
-const minimax = listed.providers.find((provider) => provider.id === "minimax");
-assert.ok(minimax, "MiniMax appears in the model catalogue");
-const flash = minimax.models.find((model) => model.id === "MiniMax-M3.1-Flash");
-assert.ok(flash, "MiniMax-M3.1-Flash is listed");
-assert.equal(flash.key, "minimax/MiniMax-M3.1-Flash");
-assert.deepEqual(flash.efforts, ["low", "medium", "high", "xhigh", "max"]);
-assert.equal(flash.defaultEffort, "medium");
-assert.ok(minimax.models.some((model) => model.id === "MiniMax-M3"), "the other MiniMax models stay listed");
+const options = { auth: noOauth, keys: keysFrom({}), env };
+const models = await createModels(options);
+const catalogue = await listAgentModels({ ...options, models });
+const providerOf = (id) => {
+	const provider = catalogue.providers.find((entry) => entry.id === id);
+	assert.ok(provider, `catalogue lists provider ${id}`);
+	return provider;
+};
 
-const cn = listed.providers.find((provider) => provider.id === "minimax-cn");
-assert.ok(cn, "MiniMax CN appears in the model catalogue");
-assert.ok(cn.models.some((model) => model.id === "MiniMax-M3.1-Flash"), "MiniMax CN lists M3.1 Flash");
+{
+	const listed = providerOf("minimax").models;
+	const flash = listed.find((model) => model.id === "MiniMax-M3.1-Flash");
+	assert.ok(flash, "catalogue: minimax lists MiniMax-M3.1-Flash");
+	assert.equal(flash.key, "minimax/MiniMax-M3.1-Flash", "catalogue: flash key");
+	assert.deepEqual(flash.efforts, ["low", "medium", "high", "xhigh", "max"], "catalogue: flash efforts");
+	assert.equal(flash.defaultEffort, "medium", "catalogue: flash default effort");
+	assert.ok(listed.some((model) => model.id === "MiniMax-M3"), "catalogue: minimax still lists MiniMax-M3");
+	assert.ok(providerOf("minimax-cn").models.some((model) => model.id === "MiniMax-M3.1-Flash"), "catalogue: minimax-cn lists MiniMax-M3.1-Flash");
+}
 
-const flashModel = models.getModel("minimax", "MiniMax-M3.1-Flash");
-assert.equal(flashModel.baseUrl, "https://api.minimax.io/anthropic");
-assert.equal(flashModel.api, "anthropic-messages");
-assert.deepEqual(flashModel.input, ["text", "image"]);
-const cnFlashModel = models.getModel("minimax-cn", "MiniMax-M3.1-Flash");
-assert.equal(cnFlashModel.baseUrl, "https://api.minimaxi.com/anthropic");
+{
+	const global = models.getModel("minimax", "MiniMax-M3.1-Flash");
+	assert.ok(global, "registry: global flash model");
+	assert.equal(global.baseUrl, "https://api.minimax.io/anthropic", "registry: global base URL");
+	assert.equal(global.api, "anthropic-messages", "registry: global API");
+	assert.deepEqual(global.input, ["text", "image"], "registry: global input");
+	const china = models.getModel("minimax-cn", "MiniMax-M3.1-Flash");
+	assert.ok(china, "registry: China flash model");
+	assert.equal(china.baseUrl, "https://api.minimaxi.com/anthropic", "registry: China base URL");
+}
 
-console.log("all MiniMax provider checks PASS");
+console.log("MiniMax provider checks PASS");

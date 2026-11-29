@@ -54,14 +54,14 @@ export default function ObjectTransformPanel({
 								</p>
 								<label className="check snap-toggle details-toggle-row">
 									<span>
-									{ko(<>Snap to grid — hold <kbd>Ctrl</kbd> to invert</>, <>그리드 스냅 — <kbd>Ctrl</kbd>을 누르면 반대로 작동</>, <>网格吸附 — 按住 <kbd>Ctrl</kbd> 反向</>)}
+									{ko(<>Snap to grid — hold <kbd>Ctrl</kbd> to invert</>, <>격자에 맞추기 — <kbd>Ctrl</kbd>을 누르고 있으면 반대로</>, <>吸附到网格 — 按住 <kbd>Ctrl</kbd> 反转</>)}
 									</span>
 									<input type="checkbox" checked={snapEnabled} onChange={(event) => setSnapEnabled(event.target.checked)} />
 								</label>
 						<Field label={ko("Name", "이름")}>
 									<input
 										type="text"
-								value={sceneObjectNameDisplayKo(selectedSceneObject.name)}
+										value={sceneObjectNameDisplayKo(selectedSceneObject.name)}
 										onChange={(event) => run(...updateArgs({ name: event.target.value }, begin('name')))}
 										onBlur={() => finish()}
 										onKeyDown={endKey}
@@ -176,9 +176,9 @@ export default function ObjectTransformPanel({
 											/>
 										</Field>
 										<p className="inspector-hint">
-											{ko(`Width follows the picture's aspect (${(selectedSceneObject.aspect ?? 1).toFixed(2)}) as you change the height. Set it on its own — or drag the gizmo's X axis — to stretch the picture. Measure against something you know: a door is 2 m, a person 1.8 m.`,
-												`높이를 바꾸면 너비는 사진 비율(${(selectedSceneObject.aspect ?? 1).toFixed(2)})을 따라갑니다. 너비만 따로 정하거나 기즈모의 가로축을 끌면 사진이 늘어납니다. 사진 속에서 크기를 알 수 있는 것(문 2 m, 사람 1.8 m)에 맞추세요.`,
-												`改变高度时，宽度会跟随图片比例（${(selectedSceneObject.aspect ?? 1).toFixed(2)}）。单独设置宽度 — 或拖动变换控件的 X 轴 — 会拉伸图片。请参照已知尺寸：门约 2 m，人约 1.8 m。`)}
+											{ko(`The width follows the picture's ${(selectedSceneObject.aspect ?? 1).toFixed(2)} aspect when you change the height. Setting the width on its own, or dragging the gizmo's X axis, stretches the picture. Measure against something known: a door is 2 m, a person 1.8 m.`,
+												`높이를 바꾸면 너비는 사진 비율 ${(selectedSceneObject.aspect ?? 1).toFixed(2)}을 따라갑니다. 너비만 따로 바꾸거나 기즈모의 X축을 끌면 사진이 늘어납니다. 아는 크기와 견주어 보세요: 문은 2 m, 사람은 1.8 m입니다.`,
+												`更改高度时，宽度会跟随图片的 ${(selectedSceneObject.aspect ?? 1).toFixed(2)} 宽高比。单独设置宽度，或拖动控制器的 X 轴，会拉伸图片。可参照已知尺寸：门高 2 米，人高 1.8 米。`)}
 										</p>
 										{Math.abs((selectedSceneObject.stretch ?? 1) - 1) > 0.005 && (
 											<p className="inspector-hint">
@@ -188,109 +188,87 @@ export default function ObjectTransformPanel({
 													data-field="cutout-unstretch"
 													onClick={() => run(...updateArgs({ stretch: 1 }))}
 												>
-													{ko(`Back to the picture's proportions (now ${((selectedSceneObject.stretch ?? 1) * 100).toFixed(0)}%)`,
-														`사진 비율로 되돌리기 (지금 ${((selectedSceneObject.stretch ?? 1) * 100).toFixed(0)}%)`,
-														`恢复图片原始比例（当前 ${((selectedSceneObject.stretch ?? 1) * 100).toFixed(0)}%）`)}
+														{ko(`Back to the picture's proportions (now ${((selectedSceneObject.stretch ?? 1) * 100).toFixed(0)}%)`,
+															`사진 비율로 되돌리기 (지금 ${((selectedSceneObject.stretch ?? 1) * 100).toFixed(0)}%)`,
+															`恢复图片原始比例（当前 ${((selectedSceneObject.stretch ?? 1) * 100).toFixed(0)}%）`)}
 												</button>
-											</p>
+												</p>
 										)}
 										<div className="matte-editor">
-											{!!selectedSceneObject.matteAssetId && (
+											{selectedSceneObject.matteAssetId && (
 												<p className="inspector-hint matte-state">
-													{ko(
-														"This card's background is removed. You are editing the original photograph — apply again to change what goes.",
-														"이 카드는 배경이 지워진 상태입니다. 지금 보이는 것은 원본 사진이며, 다시 적용하면 지워지는 범위가 바뀝니다.",
-													)}
+													{ko("This card's background is removed. You are editing the original photograph — apply again to change what goes.", "이 판의 배경은 지워져 있습니다. 지금은 원본 사진을 편집하는 중이며, 다시 적용하면 지울 부분이 바뀝니다.")}
 												</p>
 											)}
+											{/* Focusable so space-drag can pan the picture. Undo stays on the
+											    buttons: Ctrl+Z belongs to the scene. */}
 											<canvas
 												ref={matteCanvasRef}
 												className="matte-canvas"
-												// Focusable for the space-drag pan, not for a shortcut: undo
-												// belongs to the buttons here. Ctrl+Z is the scene's, and one
-												// key meaning two different undos in two different panels is
-												// worse than a key that means one thing everywhere.
 												tabIndex={0}
-												aria-label={ko("Background editor — drag over the background to cut it out", "배경 편집기 — 배경 위를 드래그하면 그 영역이 잘려 나갑니다")}
+												aria-label={ko("Background editor — drag over the background to cut it out", "배경 편집기 — 배경 위를 끌어서 잘라 내세요")}
 											/>
 											<p className="inspector-hint">
 												{matteStats.painted
 													? ko(`${Math.round(matteStats.coverage * 100)}% of the picture marked — purple is what goes.`,
-														`사진의 ${Math.round(matteStats.coverage * 100)}%가 선택됨 — 보라색이 지워집니다.`,
+														`사진의 ${Math.round(matteStats.coverage * 100)}%가 표시됨 — 보라색 부분이 지워집니다.`,
 														`已标记图片的 ${Math.round(matteStats.coverage * 100)}% — 紫色部分将被移除。`)
-													: ko(
-															"Drag over the background — the cut grows out from wherever the brush touches.",
-															"배경 위를 드래그하세요 — 브러시가 닿은 곳에서 같은 배경으로 번져 나가며 잘립니다.",
-														)}
+													: ko("Drag over the background — the cut grows out from wherever the brush touches.", "배경 위를 끌어 보세요 — 붓이 닿은 곳에서부터 잘라 낼 영역이 퍼져 나갑니다.")}
 											</p>
 										</div>
-										{/* Two hands: what the brush does on the left, what to do
-										    about what it did on the right. Clear sits under Undo and
-										    Redo because it is the same kind of act — taking work
-										    back — only all of it. */}
+										{/* Left: what the brush does. Right: what to do about it — Clear
+										    sits with Undo and Redo because it is the same kind of act. */}
 										<div className="matte-tools">
 											<div className="presets matte-modes">
-												<button
-													type="button"
-													className={matteMode === "paint" ? "active" : ""}
-													onClick={() => {
-														setMatteMode("paint");
-														matteEditorRef.current?.setMode("paint");
-													}}
-												>
-													{ko("Cut out", "누끼 따기")}
-												</button>
-												<button
-													type="button"
-													className={matteMode === "erase" ? "active" : ""}
-													onClick={() => {
-														setMatteMode("erase");
-														matteEditorRef.current?.setMode("erase");
-													}}
-												>
-													{ko("Bring back", "되살리기")}
-												</button>
+												{[["paint", ko("Cut out", "잘라 내기")], ["erase", ko("Bring back", "되살리기")]].map(([mode, label]) => (
+													<button
+														type="button"
+														key={mode}
+														className={matteMode === mode ? "active" : ""}
+														onClick={() => {
+															setMatteMode(mode);
+															matteEditorRef.current?.setMode(mode);
+														}}
+													>
+														{label}
+													</button>
+												))}
 											</div>
-											{/* Icons, not words: undo, redo and clear are the same three
-											    acts in every tool anyone has used, and spelling them out
-											    took more width than the two that actually name what this
-											    brush does. The label lives in the tooltip and in the
-											    accessible name. */}
 											<div className="matte-history">
 												<div className="presets matte-modes matte-icons">
 													<button
 														type="button"
-														disabled={!matteStats.canUndo}
 														title={ko("Undo", "실행 취소")}
 														aria-label={ko("Undo", "실행 취소")}
+														disabled={!matteStats.canUndo}
 														onClick={() => matteEditorRef.current?.undo()}
 													>
-														<span aria-hidden="true">↩️</span>
+														<span aria-hidden="true">↶</span>
 													</button>
 													<button
 														type="button"
-														disabled={!matteStats.canRedo}
 														title={ko("Redo", "다시 실행")}
 														aria-label={ko("Redo", "다시 실행")}
+														disabled={!matteStats.canRedo}
 														onClick={() => matteEditorRef.current?.redo()}
 													>
-														<span aria-hidden="true">↪️</span>
+														<span aria-hidden="true">↷</span>
 													</button>
 												</div>
 												<div className="presets matte-modes matte-icons matte-clear">
 													<button
 														type="button"
-														title={ko("Clear the selection", "선택 모두 지우기")}
-														aria-label={ko("Clear the selection", "선택 모두 지우기")}
+														title={ko("Clear the selection", "선택 지우기")}
+														aria-label={ko("Clear the selection", "선택 지우기")}
 														onClick={() => matteEditorRef.current?.clear()}
 													>
-														<span aria-hidden="true">🗑️</span>
+														<span aria-hidden="true">🗑</span>
 													</button>
 												</div>
 											</div>
 										</div>
 										<div className="matte-slider">
-											<label htmlFor="matte-tolerance">{ko("Tolerance", "허용치")}</label>
+											<label htmlFor="matte-tolerance">{ko("Tolerance", "허용 범위")}</label>
 											<input
 												id="matte-tolerance"
 												type="range"
@@ -311,7 +289,7 @@ export default function ObjectTransformPanel({
 												max="0.6"
 												step="0.01"
 												value={matteTolerance}
-												aria-label={ko("Tolerance", "허용치")}
+												aria-label={ko("Tolerance", "허용 범위")}
 												onChange={(event) => {
 													const value = Number(event.target.value);
 													if (!Number.isFinite(value)) return;
@@ -319,6 +297,7 @@ export default function ObjectTransformPanel({
 													matteEditorRef.current?.setTolerance(value);
 												}}
 											/>
+										</div>
 										<div className="matte-slider">
 											<label htmlFor="matte-brush">{ko("Brush", "붓 크기")}</label>
 											<input
@@ -400,12 +379,8 @@ export default function ObjectTransformPanel({
 												}}
 											/>
 										</div>
-										</div>
 										<p className="inspector-hint">
-											{ko(
-												"Tolerance is how far a drag spreads: low keeps to one flat colour, high walks across a shaded wall. It applies to the next drag and to Auto-detect, not to what is already purple.",
-												"허용치는 드래그가 얼마나 번질지입니다. 낮으면 한 가지 색에 머무르고, 높으면 명암이 변하는 벽까지 따라갑니다. 이미 칠한 보라가 아니라 다음 드래그와 자동 인식에 적용됩니다.",
-											)}
+											{ko("Tolerance is how far a drag spreads: low keeps to one flat colour, high walks across a shaded wall. It applies to the next drag and to Auto-detect, not to what is already purple.", "허용 범위는 한 번 끌 때 퍼지는 정도입니다. 낮으면 한 가지 평평한 색에 머물고, 높으면 그늘진 벽까지 넘어갑니다. 다음 끌기와 자동 감지에 적용되며, 이미 보라색인 부분은 바뀌지 않습니다.")}
 										</p>
 										<button
 											type="button"
@@ -414,12 +389,12 @@ export default function ObjectTransformPanel({
 												const added = matteEditorRef.current?.autoDetect(matteTolerance) ?? 0;
 												if (!added) {
 													app.notify(ko("Auto-detect found nothing new to paint — raise the tolerance, or paint it by hand",
-														"자동 인식이 더 칠할 곳을 찾지 못했어요 — 허용치를 높이거나 직접 칠하세요",
-														"自动识别没有发现可继续涂抹的区域 — 请提高容差或手动涂抹"));
+														"자동 감지로 새로 칠할 곳을 찾지 못했습니다 — 허용 범위를 올리거나 직접 칠하세요",
+														"自动识别没有找到可新标记的区域 — 请提高容差，或手动涂抹"));
 												}
 											}}
 										>
-											{ko("Auto-detect background", "배경 자동 인식")}
+											{ko("Auto-detect background", "배경 자동 감지")}
 										</button>
 										<button
 											type="button"
@@ -430,16 +405,13 @@ export default function ObjectTransformPanel({
 											{matteBusy
 												? ko("Removing…", "지우는 중…")
 												: matteStats.painted
-													? ko(`Remove what is purple — ${Math.round(matteStats.coverage * 100)}% of the picture`,
-														`보라색 부분 지우기 — 사진의 ${Math.round(matteStats.coverage * 100)}%`,
-														`移除紫色部分 — 占图片 ${Math.round(matteStats.coverage * 100)}%`)
-													: ko("Nothing is marked yet", "아직 선택된 부분이 없습니다")}
+												? ko(`Remove what is purple — ${Math.round(matteStats.coverage * 100)}% of the picture`,
+													`보라색 부분 지우기 — 사진의 ${Math.round(matteStats.coverage * 100)}%`,
+													`移除紫色部分 — 占图片的 ${Math.round(matteStats.coverage * 100)}%`)
+												: ko("Nothing is marked yet", "아직 표시한 곳이 없습니다")}
 										</button>
 										<p className="inspector-hint">
-											{ko(
-												"Cut out grows the selection from wherever you drag; Bring back is the same growth fenced to what is already selected, so one drag returns a wrongly-cut region whole. Applying removes exactly what is purple and trims the empty margin — the card keeps the original photograph and this selection, so you can come back and change your mind.",
-												"누끼 따기는 드래그한 자리에서 선택 영역을 키우고, 되살리기는 그 성장을 이미 선택된 범위 안으로 가둔 것이라 잘못 잘린 부분이 드래그 한 번에 통째로 돌아옵니다. 적용하면 보라색 부분만 지우고 여백을 잘라냅니다 — 원본 사진과 지금 선택한 영역은 카드에 남아 있어 언제든 다시 열어 고칠 수 있습니다.",
-											)}
+											{ko("Cut out grows the selection from wherever you drag; Bring back is the same growth fenced to what is already selected, so one drag returns a wrongly-cut region whole. Applying removes exactly what is purple and trims the empty margin — the card keeps the original photograph and this selection, so you can come back and change your mind.", "잘라 내기는 끄는 곳에서부터 선택을 넓히고, 되살리기는 같은 방식으로 넓히되 이미 선택된 곳 안에서만 움직이므로 한 번 끌면 잘못 잘린 영역이 통째로 돌아옵니다. 적용하면 보라색 부분만 정확히 지우고 빈 여백을 잘라 냅니다. 판은 원본 사진과 이 선택을 간직하므로 나중에 돌아와 마음을 바꿀 수 있습니다.")}
 										</p>
 									</>
 								)}
@@ -485,7 +457,7 @@ export default function ObjectTransformPanel({
 												key={color}
 												className={"object-color" + (selectedSceneObject.color === color ? " active" : "")}
 												style={{ background: color }}
-												aria-label={ko(`Recent colour ${color}`, `최근 색상 ${color}`, `最近颜色 ${color}`)}
+												aria-label={ko(`Recent colour ${color}`, `최근 색상 ${color}`, `最近使用的颜色 ${color}`)}
 												aria-pressed={selectedSceneObject.color === color}
 												onClick={(event) => {
 													run(...updateArgs({ color }));
