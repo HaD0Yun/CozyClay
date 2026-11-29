@@ -42,12 +42,16 @@ export function shouldAddStarterFigure({ fresh, activeSceneId, cast, off = false
 	return !off && Boolean(fresh?.sceneId) && fresh.sceneId === activeSceneId && Array.isArray(cast) && cast.length === 0;
 }
 
-/** Adds the figure once the project.new that marked it has returned (never inside its command). */
-export function useStarterFigure() {
+/**
+ * Adds the figure once the project.new that marked it has returned (never inside its command). `skipNext` (a ref):
+ * while true, the next fresh project gets none and the ref goes back to false (the first-open tour sets its own stage).
+ */
+export function useStarterFigure(skipNext = null) {
 	const app = useContext(AppContext), shell = useStudioShell();
 	const latest = useRef(shell);
 	useEffect(() => { latest.current = shell; });
 	useEffect(() => onFreshProject((fresh) => {
+		if (skipNext?.current) { skipNext.current = false; return; }
 		setTimeout(() => {
 			const cast = app?.storeDomain?.("cast")?.read?.();
 			const activeSceneId = app?.storeDomain?.("scenes")?.metadata?.()?.activeSceneId;

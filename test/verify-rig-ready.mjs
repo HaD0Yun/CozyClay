@@ -29,7 +29,7 @@ expect("no window (Node): false at once", await whenRigReady("char-1", 20, null)
 // The rig-ready mark this waits for is the one cast.js sets, and both compile doors wait on it.
 const cast = readFileSync(new URL("../src/domains/cast.js", import.meta.url), "utf8");
 expect("cast.js marks and announces a loaded rig", cast.includes("__cozyclayMcpRigReady") && cast.includes('"cozyclay:mcp-rig-ready"'));
-for (const file of ["../src/guest-start-mount.jsx", "../src/panels/SampleMotionsPanel.jsx"]) {
+for (const file of ["../src/panels/SampleMotionsPanel.jsx"]) {
 	const source = readFileSync(new URL(file, import.meta.url), "utf8");
 	const wait = source.indexOf("await whenRigReady("), compile = source.indexOf('"motion.compile"');
 	expect(`${file.split("/").pop()} waits for the rig before motion.compile`, wait > 0 && wait < compile);

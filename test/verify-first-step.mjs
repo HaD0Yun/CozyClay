@@ -43,7 +43,7 @@ assert.doesNotMatch(source("src/App.jsx"), /<FirstSuccessGuide[^>]*open=\{true\}
 assert.match(source("tools/qa-browser.mjs"), /cozyclay\.first-step\.v1/);
 const card = source("src/first-step-card.jsx");
 assert.match(card, /const MODE = "first_step";/, "it reports the schema's first_step mode");
-assert.match(source("src/analytics-strict.js"), /"guide:opened": \{ mode: oneOf\("animation", "camera", "first_step"\) \}/);
+assert.match(source("src/analytics-strict.js"), /"guide:opened": \{ mode: oneOf\("animation", "camera", "demo", "first_step"\) \}/);
 
 console.log("first step: all checks passed");
 setTimeout(() => process.exit(0), 0);

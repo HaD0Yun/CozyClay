@@ -15,6 +15,8 @@ export const ZH_TUTORIAL = Object.freeze({
 	"Click here": "点击这里",
 	"1. Select the shot": "1. 选中镜头",
 	"2. Draw rail, then drag across the top view": "2. 点击绘制轨道，然后在顶视图中拖动",
+	"2. Click Draw rail": "2. 点击绘制轨道",
+	"3. Draw the line in the top view": "3. 在顶视图中画线",
 	"Drag a line here": "在这里拖出一条线",
 	"Right-drag to look": "右键拖动环顾",
 	"Hold right, press keys": "按住右键并按键",

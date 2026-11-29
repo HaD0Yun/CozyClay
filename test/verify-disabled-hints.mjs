@@ -79,7 +79,10 @@ const scenesDomain = source("src/domains/scenes.js");
 assert.match(scenesDomain, /if \(choices\.origin === "ui"\) markFreshProject\(fresh\.activeSceneId, castStyle\)/);
 assert.match(scenesDomain, /newProject\(args\.name, true, \{ castStyle: args\.castStyle, origin: context\.origin \}\)/);
 assert.equal((scenesDomain.match(/markFreshProject\(/g) ?? []).length, 1, "nothing else marks a fresh project");
-assert.match(source("src/guest-start-mount.jsx"), /if \(!app\?\.storeDomain\?\.\("cast"\)\?\.read\?\.\(\)\.length\) shell\?\.spawnCharacter/, "the guest walks the starter figure, never a second one");
+// The guest's first project is the tour's stage (its cube, then the cafe): it gets no figure; later projects do.
+const mount = source("src/guest-start-mount.jsx");
+assert.ok(mount.includes("useStarterFigure(tourStage);") && mount.includes("tourStage.current = guest;"), "the guest's first project skips the starter figure");
+assert.ok(source("src/starter-figure.js").includes("if (skipNext?.current) { skipNext.current = false; return; }"), "the skip covers one fresh project only");
 assert.match(source("tools/qa-browser.mjs"), /cozyclay\.starter-figure\.v1/, "the QA harness's returning author opts out");
 
 console.log("disabled hints and starter figure: all checks passed");

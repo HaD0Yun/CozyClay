@@ -1,0 +1,214 @@
+/* The tour's coachmark (tour-coachmark.jsx), after a plain product-tour card: a small sender line, a bold title, a
+   short body, the step count and one dark button; a dark ring on the control the step is about. It reads the Studio's
+   theme tokens, so the card is white on the light theme and the panel colour on the dark one. */
+.tour-card {
+	box-sizing: border-box;
+	width: 332px;
+	display: grid;
+	gap: 10px;
+	padding: 16px 18px 14px;
+	border-radius: 14px;
+	background: var(--panel);
+	color: var(--text-1);
+	border: 1px solid var(--line2);
+	box-shadow: 0 1px 2px #0000000f, 0 12px 32px #0000002b;
+	font-size: 13px;
+	line-height: 1.5;
+	pointer-events: auto;
+	animation: tour-card-in 220ms cubic-bezier(.2, .8, .2, 1);
+}
+.tour-card-pinned { position: fixed; z-index: 80; }
+.tour-card-stage { position: absolute; z-index: 8; top: 40px; left: 14px; }
+.app[data-shell="glass"]:not([data-embed-mode]) .tour-card-stage {
+	top: calc(var(--shell-view-top, 52px) + 12px);
+	left: calc(var(--shell-center-left, 0px) + 16px);
+}
+
+/* the arrow: a turned square on the side that faces the target, aimed at its middle (--tour-arrow) */
+.tour-card-arrow {
+	position: absolute;
+	width: 12px;
+	height: 12px;
+	background: var(--panel);
+	border: 1px solid var(--line2);
+	transform: rotate(45deg);
+}
+.tour-card[data-side="right"] .tour-card-arrow { left: -7px; top: calc(var(--tour-arrow) - 6px); border-right: 0; border-top: 0; }
+.tour-card[data-side="left"] .tour-card-arrow { right: -7px; top: calc(var(--tour-arrow) - 6px); border-left: 0; border-bottom: 0; }
+.tour-card[data-side="bottom"] .tour-card-arrow { top: -7px; left: calc(var(--tour-arrow) - 6px); border-right: 0; border-bottom: 0; }
+.tour-card[data-side="top"] .tour-card-arrow { bottom: -7px; left: calc(var(--tour-arrow) - 6px); border-left: 0; border-top: 0; }
+
+/* the ring on the control: dark, rounded, with a soft halo; the control stays clickable through it */
+.tour-ring {
+	position: fixed;
+	z-index: 79;
+	box-sizing: border-box;
+	border: 2px solid var(--text-1);
+	border-radius: 9px;
+	box-shadow: 0 0 0 5px color-mix(in srgb, var(--text-1) 12%, transparent);
+	pointer-events: none;
+	animation: tour-ring 1.8s ease-in-out infinite;
+}
+
+.tour-card-sender { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); }
+.tour-card-sender b {
+	display: inline-grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 999px;
+	background: var(--text-1);
+	color: var(--panel);
+	font-size: 11px;
+	font-weight: 700;
+}
+.tour-card-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.tour-card-title { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -0.015em; }
+
+/* a nav step's gesture (camera-tutorial-cue.jsx), drawn in a soft panel at the top of the card instead of floating
+   over the stage on its own */
+.tour-card-figure {
+	display: grid;
+	place-items: center;
+	height: 92px;
+	border-radius: 9px;
+	background: color-mix(in srgb, var(--text-1) 5%, var(--panel));
+	border: 1px solid color-mix(in srgb, var(--text-1) 6%, transparent);
+}
+.tour-card-figure .tutorial-cue {
+	position: static;
+	transform: none;
+	width: auto;
+	padding: 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+	backdrop-filter: none;
+	animation: none;
+}
+.tour-card-figure .tutorial-cue-caption { display: none; }
+/* the orbit modifier ("Alt", or "⌥ Option" on a Mac) stands left of the mouse, on one line */
+.tour-card-figure .tutorial-cue[data-kind="orbit"] { width: 250px; }
+.tour-card-figure .tutorial-cue-key { left: 8px; bottom: 50%; transform: translateY(50%); white-space: nowrap; font-size: 10px; padding: 3px 6px; }
+/* with words of its own (tour-step-words.jsx) the body is the one thing to do; the line under it is what follows */
+.tour-card-body { margin: 0; color: var(--text-1); font-size: 13.5px; line-height: 1.5; }
+.tour-card-see { margin: 6px 0 0; color: var(--text-2); font-size: 12px; line-height: 1.5; }
+.tour-card-see::before { content: "→ "; color: var(--text-3, var(--text-2)); }
+.tour-card-see kbd { font: inherit; font-size: 11px; padding: 0 4px; border: 1px solid var(--line2); border-radius: 4px; }
+.tour-card-body b { color: var(--text-1); font-weight: 600; }
+/* the live line under the instruction (tour-step-help.jsx progress) and the help that comes when a step drags on */
+.tour-card-progress { margin: 8px 0 0; padding: 6px 9px; border-radius: 8px; background: color-mix(in srgb, var(--text-1) 7%, transparent); color: var(--text-1); font-weight: 600; font-size: 12px; }
+.tour-card-help { margin: 8px 0 0; padding: 7px 9px; border-radius: 8px; border: 1px dashed var(--line2); color: var(--text-2); font-size: 12px; animation: tour-card-in 0.25s ease-out; }
+.tour-card-help b { color: var(--text-1); }
+.tour-card-body kbd {
+	padding: 0 5px;
+	border: 1px solid var(--line2);
+	border-bottom-width: 2px;
+	border-radius: 5px;
+	font: 11px var(--mono, ui-monospace, monospace);
+	color: var(--text-1);
+}
+.tour-card-body .camera-tutorial-keys { display: inline-flex; gap: 3px; margin: 0 2px; }
+.tour-card-body .camera-tutorial-keys kbd[data-done="1"] { background: var(--text-1); color: var(--panel); border-color: var(--text-1); }
+.tour-card-where { display: block; margin-bottom: 2px; font-size: 12px; font-weight: 600; color: var(--text-1); }
+
+.tour-card-foot { display: flex; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line2); }
+.tour-card-chapters { display: flex; gap: 5px; align-items: center; }
+.tour-card-chapters i { width: 6px; height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--text-2) 30%, transparent); }
+.tour-card-chapters i[data-state="done"] { background: var(--text-1); }
+.tour-card-chapters i[data-state="current"] { width: 18px; background: var(--text-1); }
+.tour-card-chapter { font-size: 12px; color: var(--text-2); }
+.tour-card-state { margin-left: auto; font-size: 12px; color: var(--text-2); }
+.tour-card-state[data-done="1"] { padding: 2px 9px; border-radius: 999px; background: var(--text-1); color: var(--panel); font-weight: 600; animation: tour-card-in 180ms ease-out; }
+.tour-card-button,
+.tour-card .demo-tutorial-next {
+	margin-left: auto;
+	border: 0;
+	border-radius: 7px;
+	padding: 7px 14px;
+	background: var(--text-1);
+	color: var(--panel);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
+.tour-card .demo-tutorial-say { margin: 0; color: var(--text-2); }
+.tour-card .demo-tutorial-foot { display: flex; align-items: center; gap: 8px; }
+.tour-card .demo-tutorial-status { flex: 1; font-size: 12px; color: var(--text-2); }
+.tour-card .demo-tutorial-tray { border-color: var(--text-1); }
+
+/* the refine step's mark on a rail dot in the viewport (tour-rail-dots.jsx), in the dots' own violet */
+.tour-dot-cue { position: fixed; z-index: 78; pointer-events: none; }
+.tour-dot-cue-ring {
+	position: absolute;
+	left: -16px;
+	top: -16px;
+	width: 32px;
+	height: 32px;
+	box-sizing: border-box;
+	border: 2px solid #a78bfa;
+	border-radius: 999px;
+	box-shadow: 0 0 0 4px #a78bfa33, 0 0 12px #a78bfa88;
+	animation: tour-dot-pulse 1.4s ease-in-out infinite;
+}
+.tour-dot-cue-label {
+	position: absolute;
+	left: 24px;
+	top: -12px;
+	padding: 3px 9px;
+	border-radius: 999px;
+	background: var(--panel);
+	color: var(--text-1);
+	border: 1px solid var(--line2);
+	box-shadow: 0 2px 8px #0003;
+	font-size: 11px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+/* the pick step's mark on the cube (tour-object-cue.jsx): an outline around it and a dashed line from the card */
+.tour-object-cue { position: fixed; inset: 0; z-index: 78; pointer-events: none; }
+.tour-object-cue-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tour-object-cue-line line { stroke: var(--text-1); stroke-width: 2; stroke-dasharray: 6 5; stroke-linecap: round; animation: tour-line-run 0.9s linear infinite; filter: drop-shadow(0 0 2px #fff); }
+.tour-object-cue-line circle { fill: var(--text-1); stroke: #fff; stroke-width: 2; }
+.tour-object-cue-box {
+	position: absolute;
+	box-sizing: border-box;
+	border: 2px solid var(--text-1);
+	border-radius: 10px;
+	box-shadow: 0 0 0 1px #fff, 0 0 0 5px color-mix(in srgb, var(--text-1) 12%, transparent);
+	animation: tour-ring 1.8s ease-in-out infinite;
+}
+.tour-object-cue-label {
+	position: absolute;
+	transform: translate(-50%, calc(-100% - 8px));
+	padding: 3px 10px;
+	border-radius: 999px;
+	background: var(--text-1);
+	color: var(--panel, #fff);
+	box-shadow: 0 2px 8px #0003;
+	font-size: 11px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+@keyframes tour-line-run { to { stroke-dashoffset: -11; } }
+@keyframes tour-dot-pulse { 50% { transform: scale(1.25); opacity: 0.7; } }
+@keyframes tour-card-in { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+@keyframes tour-ring { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--text-1) 6%, transparent); } }
+/* the length step's mark on the timeline (tour-length-cue.jsx): where the shot's end edge goes, the take's last frame */
+.tour-length-cue { position: fixed; inset: 0; z-index: 78; pointer-events: none; }
+.tour-length-cue .tour-object-cue-line path { fill: var(--text-1); stroke: #fff; stroke-width: 1; }
+.tour-length-cue-mark { position: absolute; width: 0; margin-left: -1px; border-left: 2px dashed var(--text-1); filter: drop-shadow(0 0 2px #fff); }
+.tour-length-cue-label {
+	position: absolute;
+	transform: translate(-100%, calc(-100% - 6px));
+	padding: 3px 10px;
+	border-radius: 999px;
+	background: var(--text-1);
+	color: var(--panel, #fff);
+	box-shadow: 0 2px 8px #0003;
+	font-size: 11px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) { .tour-card, .tour-ring, .tour-dot-cue-ring, .tour-object-cue-box, .tour-object-cue-line line { animation: none; } }

@@ -10,7 +10,7 @@ import { frameDraft } from '../studio-agent-commands.js';
 import { StudioProtocolError } from '../studio-agent-protocol.js'; import { settleUiRefusal } from './ui-refusal.js';
 import { createShotAuthoringDocument, readShotAuthoring, readShotAuthoringDocument, SHOT_AUTHORING_KEY,
   SHOT_AUTHORING_LEGACY_KEYS, SHOT_AUTHORING_QUARANTINE_KEY } from '../shot-authoring.js';
-import { shotIndexAtFrame } from '../cuts.js'; import { useShotHandFraming } from '../shot-hand-framing.js';
+import { shotIndexAtFrame } from '../cuts.js'; import { shotWithLens } from '../shot-lens.js'; import { useShotHandFraming } from '../shot-hand-framing.js';
 import { subjectsCenter } from '../shot-subjects.js';
 import { createCameraBlock, updateCameraBlock } from '../camera-block.js';
 import { followFramingFromCamera, craneHeightAt, buildRail, simplifyStroke } from '../camera-follow.js';
@@ -159,8 +159,8 @@ function createShotsDomain(appContext, initial = {}) {
     });
   }
   function setLens(fovDeg) {
-    const before = state(), filmback = appContext.live.state.filmback;
-    writeState({ ...before, fovDeg, camera: before.camera && { ...before.camera, focalMm: fovToFocalMm(fovDeg * Math.PI / 180, filmback.sensorId, filmback.aspectRatio) } });
+    const before = state(), filmback = appContext.live.state.filmback, focalMm = fovToFocalMm(fovDeg * Math.PI / 180, filmback.sensorId, filmback.aspectRatio), frame = appContext.live.state?.timeline.currentFrame ?? 0, at = shotIndexAtFrame(before.shots, frame); // the shot on the playhead plays its own lens (shot-lens.js)
+    writeState({ ...before, fovDeg, shots: before.shots.map((shot, index) => (index === at ? shotWithLens(shot, frame, fovDeg, focalMm) : shot)), camera: before.camera && { ...before.camera, focalMm } });
   }
   function placeCamera(args) {
     const before = appContext.ports.read().camera ?? state().camera;

@@ -84,10 +84,10 @@ const SCHEMAS = Object.freeze({
 		measured_fps: oneOf("lt20", "20-40", "40-55", "gte55", "unknown"),
 	},
 	// mode and step: the first-run guide ("animation", first-success-guide.jsx) and the camera tutorial ("camera").
-	"guide:opened": { mode: oneOf("animation", "camera", "first_step") },
-	"guide:step": { mode: oneOf("animation", "camera", "first_step"), step: oneOf("1", "2", "3", "4", "5", "6", "7", "8"), step_ms: long },
-	"guide:dismissed": { mode: oneOf("animation", "camera", "first_step"), reached: oneOf("1", "2", "3", "4", "5", "6", "7", "8") },
-	"guide:completed": { mode: oneOf("animation", "camera", "first_step") },
+	"guide:opened": { mode: oneOf("animation", "camera", "demo", "first_step") },
+	"guide:step": { mode: oneOf("animation", "camera", "demo", "first_step"), step: oneOf("1", "2", "3", "4", "5", "6", "7", "8"), step_ms: long },
+	"guide:dismissed": { mode: oneOf("animation", "camera", "demo", "first_step"), reached: oneOf("1", "2", "3", "4", "5", "6", "7", "8") },
+	"guide:completed": { mode: oneOf("animation", "camera", "demo", "first_step") },
 	"agent:panel_toggled": { open: bool, via: oneOf("key", "button") },
 	// The Export flyout opening (export-menu-telemetry.js); shots is analytics.js bucketCount.
 	"export:menu_opened": {
