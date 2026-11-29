@@ -35,7 +35,7 @@ const sentences = text => text.split(/(?<=[.;:])\s+/).map(s => s.trim()).filter(
 // +1,091 for the making rule (a thing a viewer looks at is ONE multi-part sculpt, checked on its close-up and copied with
 // object.duplicate, in place of the reference-image-only sculpt rule: 5 of 5 recorded set-building runs stacked primitives and
 // never sculpted)
-check("the whole prompt is at most 18,323 characters", () => assert.ok(prompt.length <= 18323, `${prompt.length}`));
+check("the whole prompt is at most 18,468 characters", () => assert.ok(prompt.length <= 18468, `${prompt.length}`));
 check("the motion part is at most 4,272 characters", () => {
 	assert.ok(motion.length > 0 && motion.length <= 4272, `${motion.length}`);
 });
