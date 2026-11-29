@@ -116,7 +116,7 @@ npm run dev     # http://127.0.0.1:5180/app/
 npm test
 ```
 
-Contribution rules are in [`AGENTS.md`](AGENTS.md). Open pull requests against `main`.
+Contribution rules are in [`AGENTS.md`](AGENTS.md). Open pull requests against `main`. First-time contributors sign the [CLA](CLA.md) by commenting on their pull request.
 
 ## Docs
 
