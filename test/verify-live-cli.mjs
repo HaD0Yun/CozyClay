@@ -339,19 +339,20 @@ try {
 	assert.equal(described.sceneName, "CLI");
 	assert.equal(described.objects.length, 1);
 
-	/* --------------------------------- save -------------------------------- */
+	/* -------------------------------- save -------------------------------- */
 
 	const projectPath = join(scratch, "saved.cclayproject");
 	const saved = ok(await run(["save", "--out", projectPath]));
+	const savedBytes = readFileSync(projectPath);
 	assert.equal(saved.ok, true);
 	assert.equal(saved.path, projectPath);
-	const savedBytes = readFileSync(projectPath);
-	assert.equal(saved.bytes, savedBytes.byteLength);
+	assert.equal(saved.bytes, savedBytes.length, "the reported size is the file's size");
 	const reopened = readProjectDocument(savedBytes.toString("utf8"));
-	assert.equal(reopened.ok, true);
-	assert.equal(reopened.project.name, "CLI");
+	assert.equal(reopened.ok, true, "the saved file opens as a project");
+	assert.equal(reopened.project.name, "CLI", "an unnamed project takes the scene name");
 	assert.equal(reopened.project.scenesDocument.activeSceneId, described.document.activeSceneId);
 	assert.equal(reopened.project.scenesDocument.scenes[0].name, "CLI");
+	// Only the camera's placement and lens travel; the frame settings stay behind.
 	assert.deepEqual(reopened.project.scenesDocument.scenes[0].stage.authoringCamera, { x: 0, y: 1.6, z: 4.5, focalMm: 35 });
 	assert.equal(reopened.project.workspaceLayout, null);
 	assert.equal("customPoses" in reopened.project, false, "a project file carries no pose library");

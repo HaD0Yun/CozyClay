@@ -98,8 +98,9 @@ const sixSeconds = normalizeFrameRange(10, 153);
 assert.deepEqual(sixSeconds, { startFrame: 10, endFrame: 153, frameCount: 144 });
 assert.throws(() => normalizeFrameRange(5, 4), /inclusive non-negative range/);
 
-async function run() {
-	const addressed = [];
+// Each run records its own capture calls so the two runs can be compared.
+async function exportSixSeconds() {
+	const asked = [];
 	const result = await exportOffscreenVideo({
 		startFrame: sixSeconds.startFrame,
 		endFrame: sixSeconds.endFrame,
@@ -107,23 +108,23 @@ async function run() {
 		width: 2,
 		height: 2,
 		capture(frame) {
-			addressed.push(frame);
-			return Uint8Array.from({ length: 16 }, (_, i) => (frame * 17 + i * 3) & 0xff);
+			asked.push(frame);
+			return Uint8Array.from({ length: 16 }, (_, byte) => (frame * 7 + byte * 13) & 0xff);
 		},
 		VideoEncoderClass: FakeVideoEncoder,
 		VideoFrameClass: FakeVideoFrame,
 	});
-	return { addressed, result };
+	return { asked, result };
 }
 
-const first = await run();
-const second = await run();
+const first = await exportSixSeconds();
 assert.equal(first.result.frameCount, 144);
 assert.equal(first.result.encodedFrameCount, 144);
-assert.equal(first.addressed.length, 144);
-assert.equal(first.addressed[0], 10);
-assert.equal(first.addressed.at(-1), 153);
-assert.deepEqual(first.result.hashes, second.result.hashes);
+assert.equal(first.asked.length, 144);
+assert.equal(first.asked[0], 10);
+assert.equal(first.asked.at(-1), 153);
+const second = await exportSixSeconds();
+assert.deepEqual(second.result.hashes, first.result.hashes);
 assert.equal(first.result.blob.type, "video/mp4");
 assert.ok(first.result.blob.size > 144, "muxed MP4 should contain the encoded frames and headers");
 
