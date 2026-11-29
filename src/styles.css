@@ -2546,6 +2546,37 @@ input[type=range]::-moz-range-thumb {
 	animation: toastIn .28s var(--spring);
 }
 
+/* A disabled control's hint, beside the control (#1431, src/friction-hint.js). The .toast look, not its place. */
+.toast.friction-hint-near {
+	position: fixed;
+	bottom: auto;
+	transform: none;
+	z-index: 60;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	max-width: min(340px, calc(100vw - 16px));
+	padding: 8px 10px 8px 12px;
+	border-radius: 9px;
+	font-size: 12px;
+	line-height: 1.35;
+	animation: toastIn .2s var(--spring);
+	pointer-events: auto;
+}
+.toast.friction-hint-near[hidden] { display: none; }
+.friction-hint-fix {
+	flex: none;
+	border: 0;
+	border-radius: 6px;
+	padding: 5px 10px;
+	background: var(--accent, #4c8dff);
+	color: #fff;
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+.friction-hint-fix:hover, .friction-hint-fix:focus-visible { filter: brightness(1.12); }
+
 /* ------------------------------------------------------------ timeline ---- */
 /* The animation timeline (src/motion/timeline.jsx): frame ruler, playback,
    waypoints and the motion badge. */

@@ -1108,13 +1108,13 @@ export default function App() {
 	// #1048: one rigged character is selected and posed; otherwise Pose points at what to do next.
 	// Keep the Outliner in step so its selection effect cannot restore the
 	// capsule while the fallback waits for the selected rig's IK chains.
-	const poseEntry = usePoseEntry({ characters, activeChar, refusal: poseRefusal, select: (id) => { if (id !== activeChar.id) setSelectedHierarchyId(characterRowId(id)); setActiveCharacterId(id); }, enter: () => selectWorkflowMode("pose") });
+	const poseEntry = usePoseEntry({ characters, activeChar, refusal: poseRefusal, select: (id) => { if (id !== activeChar.id) setSelectedHierarchyId(characterRowId(id)); setActiveCharacterId(id); }, enter: () => selectWorkflowMode("pose"), add: (model) => spawnCharacter(model, 0, 0) });
 	// False when the mode refuses (its reason shows as a toast): the 1-5 keys report that as shortcut:ignored.
 	// `hinted`: a pointer click on the disabled tab already showed the reason (friction-hint.js).
 	function selectWorkflowMode(next, { hinted = false } = {}) {
 		if (next === "pose" && poseRefusal) {
 			if (!poseEntry.request() && !hinted) setToast(poseEntry.plan.reason);
-			return poseEntry.plan.selectId != null;
+			return poseEntry.handled;
 		}
 		setWorkflowMode(next);
 		// A user's switch (tab, key, a shot or camera pick) toward nav:thrash; the agent's view.setMode does not come here.
