@@ -6,6 +6,7 @@ import { rawCompile } from "../motion-v4/track/literal.js";
 import { motionScene } from "../motion3/scene.js";
 import { skeletonAt } from "../motion3/rigs/posted.js";
 import { fitHeld, heldIssues, placedOut } from "../motion3/shot-framing.js";
+import { travelSpan } from "../camera-travel.js";
 import { shotAtFrame } from "../cuts.js";
 import { sampleContactSheetFrames } from "../studio-contact-sheet.js";
 import { FRAMING_ANGLES, FRAMING_FRACTIONS, FRAMING_LEVELS } from "../studio-agent-commands.js";
@@ -24,7 +25,7 @@ function compiledTake(character, take, ports) {
 	} catch { return null; }
 }
 
-function compiledSubjects(ids, raw, ports, requireAll) {
+export function compiledSubjects(ids, raw, ports, requireAll) {
 	const characters = ids.map(id => raw.characters.find(character => character.id === id));
 	if (!characters.length || characters.some(character => !character)) return null;
 	const candidates = characters.map(character => {
@@ -70,7 +71,7 @@ export function resolveOverShot(args, { raw, shots, ports }) {
 	if (!fit) fail("TARGET_NOT_READY", "The subject's take has no compiled frame in this shot.");
 	const point = ([x, y, z]) => ({ x, y, z }), focalMm = Math.round((intent.focalMm ?? raw.camera?.focalMm ?? DEFAULT_FOCAL_MM) * fit.lensFactor);
 	return { args: { ...rest, over: "shot", framing: { exact: { position: point(fit.eye), lookAt: point(fit.lookAt), focalMm } } },
-		held: { frames, hidden: fit.hidden, outOfFrame: fit.outOfFrame, askedDeg: asked, chosenDeg: fit.chosen } };
+		held: { out, frames, hidden: fit.hidden, outOfFrame: fit.outOfFrame, askedDeg: asked, chosenDeg: fit.chosen } };
 }
 
 /** { checks.held, warning } for a shot that now holds one camera: what it misses over the shot's frames. Nothing to say: {}. */
@@ -82,8 +83,11 @@ export function heldReport(plan, shot, { raw, ports, over }) {
 	const frames = over?.frames ?? shotFrames(shot, raw.frameCount), { hidden, outOfFrame } = over ?? heldIssues(out, cam, frames, { tanV: Math.tan((framing.fovDeg * Math.PI) / 360), aspect: raw.filmback.aspectRatio, solids: solidsOf(ports.state().objects) });
 	if (!over && !hidden.length && !outOfFrame.length) return {};
 	const missing = hidden.length || outOfFrame.length;
+	// the travelling camera is named where it would move: the subjects' middle goes over more than half the width this picture holds at them
+	const span = missing ? travelSpan(over?.out ?? out, frames) : null, tanV = Math.tan((framing.fovDeg * Math.PI) / 360);
+	const travels = span && span.extentM > Math.hypot(...cam.eye.map((v, k) => v - span.middle[k])) * tanV * raw.filmback.aspectRatio;
 	return { held: { frames, hidden, outOfFrame, ...(over ? { askedDeg: over.askedDeg, chosenDeg: over.chosenDeg } : {}) },
-		...(missing ? { warning: { code: "HELD_SHOT", id: shot.id, message: `Held camera misses ${[hidden.length ? `${hidden.length} hidden` : "", outOfFrame.length ? `${outOfFrame.length} out of frame` : ""].filter(Boolean).join(", ")} of ${frames.length} sampled frames (checks.held).` } } : {}) };
+		...(missing ? { warning: { code: "HELD_SHOT", id: shot.id, message: `Held camera misses ${[hidden.length ? `${hidden.length} hidden` : "", outOfFrame.length ? `${outOfFrame.length} out of frame` : ""].filter(Boolean).join(", ")} of ${frames.length} sampled frames (checks.held)${travels ? '; over: "travel" moves with them' : ''}.` } } : {}) };
 }
 
 const lookOf = ({ pos, yaw, pitch }) => [pos.x - Math.sin(yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z - Math.cos(yaw) * Math.cos(pitch)];

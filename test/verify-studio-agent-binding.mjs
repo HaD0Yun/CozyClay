@@ -862,6 +862,16 @@ const implementations={
   read=await camera();assert.deepEqual([read.camera.aim,read.camera.focalMm,read.camera.craneHeight.points[0].height],[{ids:['actor-a','actor-b']},35,2.5]);
   const low=await run('shot.setCameraRail',{shotId:shot.id,points:[{x:-3,z:4},{x:3,z:4}],aimHeight:0.9});
   assert.match(low.summary,/aim actor-a, actor-b at 0\.90 m, 35 mm\.$/,low.summary);assert.deepEqual((await camera()).camera.aim,{ids:['actor-a','actor-b'],height:0.9},'aimHeight lowers the kept cast aim');
+  // aimHeight null puts the kept cast aim back on the chest, as null clears aim and lens (#1453)
+  const chest=await run('shot.setCameraRail',{shotId:shot.id,points:[{x:-3,z:4},{x:3,z:4}],aimHeight:null});
+  assert.equal(chest.status,'applied',JSON.stringify(chest));assert.match(chest.summary,/aim actor-a, actor-b, 35 mm\.$/,chest.summary);assert.deepEqual((await camera()).camera.aim,{ids:['actor-a','actor-b']});
+  // A dolly speed curve (drawn in the timeline, or laid by frame_shot over: "travel") pins moments to places along the rail it was made on:
+  // the same points keep it, other points run at an even speed again, and the answer says which (#1453)
+  const drawn=await camera(),curved={...drawn,camera:{...drawn.camera,dollyTiming:{cuts:[{t:0.5,d:0.2}],envelopes:[]}}};f.scope.setShots([curved]);f.live.current.shots=[curved];
+  const sameRail=await run('shot.setCameraRail',{shotId:shot.id,points:[{x:-3,z:4},{x:3,z:4}],aimHeight:0.9});
+  assert.match(sameRail.summary,/35 mm; its speed curve kept\.$/,sameRail.summary);assert.deepEqual((await camera()).camera.dollyTiming.cuts,[{t:0.5,d:0.2}]);
+  const otherRail=await run('shot.setCameraRail',{shotId:shot.id,points:[{x:-3,z:4},{x:3,z:5}],aimHeight:null});
+  assert.match(otherRail.summary,/35 mm; its speed curve removed\.$/,otherRail.summary);assert.equal((await camera()).camera.dollyTiming,null);
   const point=await run('shot.setCameraRail',{shotId:shot.id,points:[{x:-3,z:4},{x:3,z:4}],aim:{x:0,y:1,z:0},focalMm:null,height:[{t:0,height:0.6},{t:1,height:3}]});
   assert.match(point.summary,/height 0\.60-3\.00 m, aim \(0\.00, 1\.00, 0\.00\), scene lens\.$/,point.summary);
   read=await camera();assert.deepEqual([read.camera.aim,'focalMm' in read.camera],[{point:{x:0,y:1,z:0}},false]);
@@ -886,6 +896,11 @@ const implementations={
   assert.equal(typeof first.checks.derivedSize,'string');assert.equal(typeof first.checks.screenFraction,'number');
   assert.deepEqual((await frame(47,2)).warnings,[],'a two-key move is clean');
   assert.deepEqual((await frame(24,0)).warnings.map(w=>[w.code,w.count]),[['CAMERA_KEY_STOPS',1]],'a key in the middle of the move stops it');
+  // What RAIL_REPLACED says is what happened: the rail stays on the shot and shot.setCameraMode rail rides it again.
+  assert.equal(first.warnings[0].message,'This shot is back on camera keys; its rail is kept, and shot.setCameraMode { mode: "rail" } rides it again.');
+  const kept=await camera();assert.deepEqual([kept.camera.mode,kept.camera.cameraRail?.length],['keys',2],'framing keeps the rail');
+  const back=await run('shot.setCameraMode',{shotId:shot.id,mode:'rail'});
+  assert.equal(back.ok,true,JSON.stringify(back));assert.equal((await camera()).camera.mode,'rail');
  },
  async 'run-action-view-toggles'(f){
   const run=(action,args)=>f.call('run_action',f.request('run_action',{action,args}));

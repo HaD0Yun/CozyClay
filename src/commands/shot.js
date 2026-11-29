@@ -13,7 +13,7 @@ import './elements/shot.js';
 import { changedIds, fail, shotLabel } from './shared.js';
 import { repairOptics } from '../camera-optics.js';
 import { repairReview } from '../shot-review.js';
-import { heldReport, resolveOverShot } from './shot-held.js'; import { normalizeFrameSubjects } from '../agent-arg-shapes.js';
+import { heldReport, resolveOverShot } from './shot-held.js'; import { travelFrame } from './shot-travel.js'; import { normalizeFrameSubjects } from '../agent-arg-shapes.js';
 import { CANDIDATE_INPUT, CANDIDATE_PROPERTIES, framedOrCandidates, normalizeCandidateArgs } from './shot-candidates.js';
 
 const id = StudioSchemas.TargetGuard.properties.targetId;
@@ -41,7 +41,7 @@ const extra = [
     `Set the timeline length in frames (${TIMELINE_FPS} fps), as the timeline's length field does: the frames playback runs and shots can lie in. A shorter length cuts or moves the shots past it to fit inside it and removes one left without a frame; the answer names it.`),
   mutation('shot.setLens', 'Set camera lens', input({ fovDeg: { ...number, minimum: 14, maximum: 90 } })),
   mutation('shot.frame', 'Frame the shot', { ...input({ ...STUDIO_TOOL_SCHEMAS.frame_shot.properties, preset: { type: 'string' }, ...CANDIDATE_PROPERTIES }, []), oneOf: [STUDIO_TOOL_SCHEMAS.frame_shot, input({ preset: { type: 'string' } }), CANDIDATE_INPUT] },
-    'Frame a shot on its named characters together (the frame_shot tool), by framing.intent { size, level, view, side, focalMm } or framing.exact { position, lookAt, focalMm }. Without keyAtFrame, a shot that holds one framing is reframed whole (a held shot). keyAtFrame adds a camera key at that frame; keys ease in and out by default, and shot.setKeyEase changes the segment that leaves a key. Key a pan or zoom from one spot with two keys, its start and its end; lay a moving camera as a rail (shot.setCameraRail); cut to a new shot for a new view. On a rail shot this puts the shot back on camera keys. over: "shot" (with intent, once a take is installed) fits one held camera to every pose of the shot and turns it off the asked view only as far as walls need. The answer gives checks { derivedSize, screenFraction, clipped, behindCamera, occluded, cameraSide } for the subjects at that frame, plus checks.held { frames, hidden, outOfFrame, askedDeg, chosenDeg } and a HELD_SHOT warning for what a still camera misses over the shot.'),
+    'Frame a shot on its named characters together (the frame_shot tool), by framing.intent { size, level, view, side, focalMm } or framing.exact { position, lookAt, focalMm }. Without keyAtFrame, a shot that holds one framing is reframed whole (a held shot). keyAtFrame adds a camera key at that frame; keys ease in and out by default, and shot.setKeyEase changes the segment that leaves a key. Key a pan or zoom from one spot with two keys, its start and its end; lay a moving camera as a rail (shot.setCameraRail); cut to a new shot for a new view. On a rail shot this puts the shot back on camera keys and keeps the rail (shot.setCameraMode rail rides it again). over: "shot" (with intent, once a take is installed) fits one held camera to every pose of the shot and turns it off the asked view only as far as walls need; over: "travel" lays a rail that travels with the subjects (held when they stay in a held frame) and answers checks.travel over its frames. The answer gives checks { derivedSize, screenFraction, clipped, behindCamera, occluded, cameraSide } for the subjects at that frame, plus checks.held { frames, hidden, outOfFrame, askedDeg, chosenDeg } and a HELD_SHOT warning for what a still camera misses over the shot.'),
   { ...mutation('shot.replace', 'Replace shot authoring', input({ shots: { type: 'array', items: { type: 'object', properties: {}, additionalProperties: true } } })), exposure: 'ui-only' },
   { ...mutation('shot.captureCamera', 'Capture camera framing', input({ shotId: id }, [])), exposure: 'ui-only' },
   { ...mutation('shot.placeCamera', 'Place camera', input(Object.fromEntries(['x', 'y', 'z', 'lookAtX', 'lookAtY', 'lookAtZ', 'focalMm'].map(key => [key, number])), [])), exposure: 'ui-only' },
@@ -89,7 +89,9 @@ export function register(registry, ports) {
     for (const id of Array.isArray(aim) ? aim : []) if (!cast.some(row => row.id === id)) fail('STALE_TARGET', `Aim ${id} is not a character or object in this scene.`);
     const railFollow = railFollowForNewGeometry(shot.camera?.railFollow, shot.endFrame - shot.startFrame + 1);
     const span = railFollow?.mode === 'range' ? [shot.startFrame + railFollow.startFrame, shot.startFrame + railFollow.endFrame] : [shot.startFrame, shot.endFrame];
-    const patch = { cameraRail: points, mode: 'rail', railFollow, ...(focalMm === undefined ? {} : { focalMm }), ...(rollDeg === undefined ? {} : { rollDeg }),
+    // a speed curve pins moments to places along the rail it was made on: a rail through other points runs at an even speed again
+    const was = createCameraBlock(shot.camera), curve = !was.dollyTiming ? '' : JSON.stringify(was.cameraRail) === JSON.stringify(points.map(({ x, z }) => ({ x, z }))) ? 'kept' : 'removed';
+    const patch = { cameraRail: points, mode: 'rail', railFollow, ...(curve === 'removed' ? { dollyTiming: null } : {}), ...(focalMm === undefined ? {} : { focalMm }), ...(rollDeg === undefined ? {} : { rollDeg }),
       ...(height === undefined ? {} : { craneHeight: { points: typeof height === 'number' ? [{ t: 0, height }, { t: 1, height }] : height } }),
       ...(aim === undefined && aimHeight === undefined ? {} : { aim: aimOf(aim === undefined ? createCameraBlock(shot.camera).aim : aim && (Array.isArray(aim) ? { ids: aim } : { point: aim }), aimHeight) }),
       // a named aim is held: a head the user set to turn to nothing turns to it again
@@ -103,11 +105,11 @@ export function register(registry, ports) {
     const seconds = (span[1] - span[0]) / TIMELINE_FPS, speed = seconds > 0 ? metres / seconds : 0;
     const heights = camera.craneHeight?.points.map(point => point.height) ?? [camera.followCam.height];
     const aimed = camera.head?.follow === false ? `nothing (held at yaw ${camera.head.yawDeg}°, pitch ${camera.head.pitchDeg}° set by hand)` : camera.aim?.ids ? `${camera.aim.ids.join(', ')}${camera.aim.height === undefined ? '' : ` at ${camera.aim.height.toFixed(2)} m`}` : (camera.aim ? `(${['x', 'y', 'z'].map(axis => camera.aim.point[axis].toFixed(2)).join(', ')})` : 'the follow subject');
-    const note = `${metres.toFixed(1)} m over ${seconds.toFixed(1)} s (${speed.toFixed(2)} m/s), height ${[...new Set([heights[0], heights.at(-1)])].map(h => h.toFixed(2)).join('-')} m, aim ${aimed}${camera.head && camera.head.follow !== false ? ` turned yaw ${camera.head.yawDeg}°, pitch ${camera.head.pitchDeg}° by hand` : ''}${markTurns(camera) ? `, turned by hand at ${marks(markTurns(camera))} along the rail` : ''}, ${camera.focalMm ? `${camera.focalMm} mm` : 'scene lens'}${shot.cameraKeys.length > keys.length ? `; ${shot.cameraKeys.length - keys.length} camera keys removed` : ''}${turnedBefore > markTurns(camera) ? `; the hand turn of ${marks(turnedBefore - markTurns(camera))} removed` : ''}.`;
+    const note = `${metres.toFixed(1)} m over ${seconds.toFixed(1)} s (${speed.toFixed(2)} m/s), height ${[...new Set([heights[0], heights.at(-1)])].map(h => h.toFixed(2)).join('-')} m, aim ${aimed}${camera.head && camera.head.follow !== false ? ` turned yaw ${camera.head.yawDeg}°, pitch ${camera.head.pitchDeg}° by hand` : ''}${markTurns(camera) ? `, turned by hand at ${marks(markTurns(camera))} along the rail` : ''}, ${camera.focalMm ? `${camera.focalMm} mm` : 'scene lens'}${shot.cameraKeys.length > keys.length ? `; ${shot.cameraKeys.length - keys.length} camera keys removed` : ''}${turnedBefore > markTurns(camera) ? `; the hand turn of ${marks(turnedBefore - markTurns(camera))} removed` : ''}${curve && `; its speed curve ${curve}`}.`;
     return { note };
   }
-  // aimHeight moves a cast aim off the chest to a world height (a whole body, a face).
-  const aimOf = (aim, aimHeight) => (aim?.ids && aimHeight !== undefined ? { ...aim, height: aimHeight } : aim);
+  // aimHeight moves a cast aim off the chest to a world height (a whole body, a face); null puts it back.
+  const aimOf = (aim, aimHeight) => (aim?.ids && aimHeight !== undefined ? (aimHeight === null ? { ids: aim.ids } : { ...aim, height: aimHeight }) : aim);
   const methods = {
     'shot.create': () => createClip(),
     'shot.split': ({ shotId }) => {
@@ -206,16 +208,17 @@ export function register(registry, ports) {
   });
   // frame_shot answers what it measured, and what its keys do to a move.
   function framed(args) {
+    if (args.over === 'travel') return travelFrame(args, { raw: ports.readView(), ports, owner, setRail, patchShot, held: framed });
     const raw = ports.readView(), before = owner().read(), { args: resolved, held: over } = resolveOverShot(args, { raw, shots: before, ports });
     const plan = owner().frame(resolved), shot = owner().read().find(row => row.id === plan.details.shotId), report = heldReport(plan, shot, { raw, ports, over });
     const wasRail = createCameraBlock(before.find(row => row.id === shot.id)?.camera).mode === 'rail';
     return { affectedIds: plan.affectedIds, summary: `Framed ${shotLabel(shot)}: ${plan.checks.derivedSize} at frame ${plan.details.frame}, ${shot.cameraKeys.length} camera key${shot.cameraKeys.length === 1 ? '' : 's'}.`.slice(0, 240),
-      checks: { ...plan.checks, ...(report.held ? { held: report.held } : {}) }, warnings: [...plan.warnings, ...(report.warning ? [report.warning] : []), ...(wasRail ? [{ code: 'RAIL_REPLACED', id: shot.id, message: 'This shot is back on camera keys; its rail no longer drives it. Re-lay it with shot.setCameraRail.' }] : []),
+      checks: { ...plan.checks, ...(report.held ? { held: report.held } : {}) }, warnings: [...plan.warnings, ...(report.warning ? [report.warning] : []), ...(wasRail ? [{ code: 'RAIL_REPLACED', id: shot.id, message: 'This shot is back on camera keys; its rail is kept, and shot.setCameraMode { mode: "rail" } rides it again.' }] : []),
         ...cameraKeyWarnings(shot)] };
   }
   // one candidate framing measured as framed() would frame it, nothing written
   function measure(args) {
-    const raw = ports.readView(), { args: resolved } = resolveOverShot(args, { raw, shots: owner().read(), ports });
+    const raw = ports.readView(), { args: resolved } = resolveOverShot(args.over === 'travel' ? { ...args, over: 'shot' } : args, { raw, shots: owner().read(), ports });
     return owner().frame(resolved, { dry: true });
   }
   if (ports.storeDomain?.('shot')) registry.registerToolAlias('frame_shot', 'shot.frame');
