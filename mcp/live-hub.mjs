@@ -12,7 +12,9 @@ export const MAX_COMMAND_TIMEOUT_MS = 300_000;
 export const DEFAULT_HEARTBEAT_MS = 15_000;
 export const RUN_WORKFLOW_TIMEOUT_MS = 180_000;
 
+/** A mesh of up to 32 MiB arrives as a data URL; decoding it outlasts the default. */
 export const IMPORT_ASSET_TIMEOUT_MS = 30_000;
+/** Occlusion rays over skinned rigs make a frame capture slow. */
 export const CAPTURE_FRAME_TIMEOUT_MS = 30_000;
 export const STUDIO_COMMAND_TIMEOUT_MS = 30_000;
 const studioCommands = new Set([
@@ -137,10 +139,8 @@ export class LiveHub {
 
 	static commandTimeoutMs(name) {
 		
-		// A 32 MiB mesh as a data URL will not decode, store and stand in 5 s.
+		// A model import sends the whole file; a frame capture casts occlusion rays.
 		if (name === "import_asset") return IMPORT_ASSET_TIMEOUT_MS;
-		// Close two-person shots (OTS) raycast two skinned rigs over a full-frame
-		// AABB; 5 s is not enough. The PNG itself is cheap; the rays are not.
 		if (name === "capture_frame") return CAPTURE_FRAME_TIMEOUT_MS;
 		// A workflow run captures a frame and may generate an image upstream.
 		if (name === "run_workflow") return RUN_WORKFLOW_TIMEOUT_MS;
@@ -451,7 +451,10 @@ export class LiveHub {
 			if (frame.ok === true) {
 				pending.resolve(frame.value);
 			} else {
-				pending.reject(hubError(typeof frame.error?.code === "string" ? frame.error.code : "EDITOR_ERROR", typeof frame.error === "string" ? frame.error : frame.error?.message ?? "Live editor rejected the command."));
+				const error = frame.error;
+				const code = error && typeof error === "object" && typeof error.code === "string" ? error.code : "EDITOR_ERROR";
+				const message = typeof error === "string" ? error : error?.message ?? "The live editor rejected the command.";
+				pending.reject(hubError(code, message));
 			}
 		});
 		socket.on("close", () => this.disconnect(socket));
