@@ -32,7 +32,7 @@ const semantic = [
 	studioActionDeclaration('character.move'),
 	mutation('character.setPose', 'Set character pose', input({ characterId: id, pose: { oneOf: [id, record, { type: 'null' }] }, clearMotion: { type: 'boolean' } }, ['characterId', 'pose'])),
 	
-	{ ...mutation('characters.arrange', 'Arrange characters', STUDIO_TOOL_SCHEMAS.arrange_characters), normalizeArgs: normalizeCharacterOps },
+	mutation('characters.arrange', 'Arrange characters', STUDIO_TOOL_SCHEMAS.arrange_characters),
 	// An empty cast is a legal stage (character.remove may empty it too); the UI replaces the cast with [] when the
 	// last character goes or an empty scene loads, and a minItems refusal there was thrown uncaught (#1040).
 	mutation('cast.replace', 'Replace cast', input({ characters: { type: 'array', items: record } }), 'ui-only'),
@@ -105,7 +105,7 @@ export function register(registry, ports) {
 			return result;
 		} });
 	} }, ports, semantic[0]);
-	for (const declaration of semantic.slice(1)) registry.register({ ...declaration, available: mounted, run(args, context) {
+	for (const declaration of semantic.slice(1)) registry.register({ ...declaration, ...(declaration.id === 'characters.arrange' ? { normalizeArgs: normalizeCharacterOps } : {}), available: mounted, run(args, context) {
 		if (declaration.id === 'characters.arrange') { const plan = owner().arrange(args); return { affectedIds: plan.affectedIds, summary: 'Arranged characters.', checks: plan.checks, warnings: plan.warnings }; }
 		const before = owner().read();
 		methods[declaration.id](args);

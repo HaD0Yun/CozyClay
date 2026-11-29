@@ -11,8 +11,8 @@ import { normalizeCharacterOps, normalizeFrameSubjects, normalizeObjectOps } fro
 import { frameSubject } from "../src/studio-frame-subject.js";
 import { createCharacterEntry } from "../src/scenes.js";
 import { cameraSubjectId, sendUntilReady } from "../src/mcp-live-retry.js";
-import { declarations as castDeclarations } from "../src/commands/cast.js";
-import { declarations as objectDeclarations } from "../src/commands/objects.js";
+import { register as registerCast } from "../src/commands/cast.js";
+import { register as registerObjects } from "../src/commands/objects.js";
 
 let passed = 0;
 const check = (name, fn) => { fn(); passed++; console.log(`PASS ${name}`); };
@@ -71,8 +71,11 @@ check("frame_shot subjectIds as rows { id } or one id become the id list", () =>
 });
 
 check("characters.arrange and objects.arrange take those spellings before validation", () => {
-	assert.equal(castDeclarations.find(row => row.id === "characters.arrange").normalizeArgs, normalizeCharacterOps);
-	assert.equal(objectDeclarations.find(row => row.id === "objects.arrange").normalizeArgs, normalizeObjectOps);
+	const entries = new Map(), capture = { register: entry => entries.set(entry.id, entry), registerToolAlias() {}, state: () => ({}) };
+	const ports = { storeDomain: () => null, state: () => ({ objects: [], characters: [] }) };
+	registerCast(capture, ports); registerObjects(capture, ports);
+	assert.equal(entries.get("characters.arrange").normalizeArgs, normalizeCharacterOps);
+	assert.equal(entries.get("objects.arrange").normalizeArgs, normalizeObjectOps);
 });
 
 // --- TARGET_NOT_READY that clears by itself is marked transient (the sidecar and MCP wait it out) ---
