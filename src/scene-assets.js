@@ -29,34 +29,39 @@ const ASSET_DB_NAME = "cozyclay.assets";
 const ASSET_DB_VERSION = 1;
 const ASSET_STORE_NAME = "images";
 
-// SVG is left out on purpose: it can carry script.
+// SVG is left out on purpose: it is a document that can carry script.
 export const ASSET_IMAGE_TYPES = Object.freeze(["image/png", "image/webp", "image/jpeg", "image/gif"]);
-// The MIME types a stored model carries.
 export const ASSET_MESH_TYPES = Object.freeze(["model/gltf-binary", "model/obj", "model/fbx"]);
+// The largest source file an import reads, so one drop cannot fill the store.
 export const ASSET_MAX_SOURCE_BYTES = 32 * 1024 * 1024;
-// The longest edge a stored picture keeps, in pixels.
+// The longest edge a stored picture keeps.
 export const ASSET_MAX_DIMENSION = 2048;
 
+const HEX_ONLY = /^[0-9a-f]+$/;
+
+function isTypeIn(list, type) {
+	return typeof type === "string" && list.includes(type.toLowerCase());
+}
+
 export function isSupportedImageType(type) {
-	return typeof type === "string" && ASSET_IMAGE_TYPES.includes(type.toLowerCase());
+	return isTypeIn(ASSET_IMAGE_TYPES, type);
 }
 
 export function isSupportedMeshType(type) {
-	return typeof type === "string" && ASSET_MESH_TYPES.includes(type.toLowerCase());
+	return isTypeIn(ASSET_MESH_TYPES, type);
 }
 
 function idFromDigest(prefix, hex) {
 	if (typeof hex !== "string") return null;
 	const clean = hex.trim().toLowerCase();
-	if (clean.length < ID_HEX_LENGTH || !/^[0-9a-f]+$/.test(clean)) return null;
+	if (clean.length < ID_HEX_LENGTH || !HEX_ONLY.test(clean)) return null;
 	return prefix + clean.slice(0, ID_HEX_LENGTH);
 }
 
-const ID_PATTERNS = new Map();
 function isPrefixedId(prefix, value) {
-	if (typeof value !== "string") return false;
-	if (!ID_PATTERNS.has(prefix)) ID_PATTERNS.set(prefix, new RegExp(`^${prefix}[0-9a-f]{${ID_HEX_LENGTH}}$`));
-	return ID_PATTERNS.get(prefix).test(value);
+	if (typeof value !== "string" || !value.startsWith(prefix)) return false;
+	const rest = value.slice(prefix.length);
+	return rest.length === ID_HEX_LENGTH && HEX_ONLY.test(rest);
 }
 
 export function assetIdFromDigest(hex) {
@@ -375,20 +380,21 @@ const requested = (req) =>
 export function openAssetDb(factory = globalThis.indexedDB) {
 	if (!factory) return Promise.reject(new Error("IndexedDB is unavailable"));
 	return new Promise((resolve, reject) => {
-		const open = factory.open(ASSET_DB_NAME, ASSET_DB_VERSION);
-		open.onupgradeneeded = () => {
-			const db = open.result;
+		const req = factory.open(ASSET_DB_NAME, ASSET_DB_VERSION);
+		req.onupgradeneeded = () => {
+			const db = req.result;
 			if (!db.objectStoreNames.contains(ASSET_STORE_NAME)) db.createObjectStore(ASSET_STORE_NAME, { keyPath: "id" });
 		};
-		open.onsuccess = () => resolve(open.result);
-		open.onerror = () => reject(open.error);
-		open.onblocked = () => reject(new Error("Another tab is blocking the asset database; close it and try again."));
+		req.onsuccess = () => resolve(req.result);
+		req.onerror = () => reject(req.error);
+		// An older version open in another tab holds the upgrade until it closes.
+		req.onblocked = () => reject(new Error("Another tab is blocking the asset database. Close it and try again."));
 	});
 }
 
 export async function putAsset(db, record) {
 	const asset = normalizeAsset(record);
-	if (!asset) throw new TypeError("putAsset needs a record normalizeAsset accepts.");
+	if (!asset) throw new TypeError("putAsset needs a record that normalizeAsset accepts.");
 	const tx = db.transaction(ASSET_STORE_NAME, "readwrite");
 	tx.objectStore(ASSET_STORE_NAME).put(asset);
 	await committed(tx);
