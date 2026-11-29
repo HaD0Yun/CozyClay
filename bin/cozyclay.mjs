@@ -30,7 +30,6 @@ import { handleOAuthRequest } from "./codex-auth.mjs";
 import { createAgentHandler } from "./agent/agent-routes.mjs";
 import { liveHubPort } from "./live-endpoint.mjs";
 import {
-	markTelemetryFirstLaunch,
 	setTelemetryFirstLaunchSource,
 	effectiveTelemetryEnabled,
 	readTelemetryState,
@@ -317,10 +316,8 @@ server = createServer((req, res) => {
 		runtimeTelemetry = takeRuntime(); void sendCliLaunch(runtimeTelemetry);
 		// Whether this launch is the newest release, from the registry answer the
 		// update check already cached (#466). Never a request of its own.
+		// The first launch is marked by POST /__cozyclay/first-launch once the page sent it (#1408).
 		const runtime = { ...runtimeTelemetry, updateStatus: updateChecksEnabled ? readUpdateStatus(version, STATE_DIR) : "unknown" };
-		if (runtime.firstLaunch) {
-			markTelemetryFirstLaunch(STATE_FILE);
-		}
 		// __COZYCLAY_LIVE__ opts the production build into the loopback live
 		// socket (src/App.jsx gates on DEV || this flag); without it an
 		// npx-served studio can never attach to the MCP server's live hub.

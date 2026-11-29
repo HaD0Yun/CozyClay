@@ -9,7 +9,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { runFiles } from "./agent/motion-files.mjs";
 import { hostContract } from "./host-contract.mjs";
-import { setTelemetryEnabled } from "./telemetry-state.mjs";
+import { markTelemetryFirstLaunch, setTelemetryEnabled } from "./telemetry-state.mjs";
 import { lookupLatest } from "./update-check.mjs";
 import { canSelfUpdate, createInstaller } from "./update-install.mjs";
 import { resolveInstallKind } from "./update-kind.mjs";
@@ -65,6 +65,14 @@ export function createStudioRoutes({ port, stateFile, takeRuntime, update: { cur
 		}
 		if (url.pathname === "/__cozyclay/contract") {
 			sendContract(req, res);
+			return true;
+		}
+		if (url.pathname === "/__cozyclay/first-launch") {
+			// The Studio page posts here once install:first_launch went out (src/first-launch-ack.js, #1408).
+			const ok = req.method === "POST" && [`http://127.0.0.1:${port}`, `http://${"local" + "host"}:${port}`].includes(req.headers.origin);
+			if (ok) markTelemetryFirstLaunch(stateFile);
+			res.writeHead(ok ? 204 : 403, { "cache-control": "no-store" });
+			res.end();
 			return true;
 		}
 		if (url.pathname !== "/__cozyclay/telemetry") return false;
