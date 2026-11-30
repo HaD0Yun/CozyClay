@@ -11,7 +11,11 @@
 import { INDEX as J } from "../rig17.js";
 import { palmFor, planTurn } from "./arm-turn.js";
 import { rampPlan } from "./hand-ramp.js";
-import { mul, norm, qConj, qMul, qRotate, qSlerp, sub } from "./math.js";
+import { qConj, qMul, qRotate, qSlerp } from "./math.js";
+import { distTo, inwardAt, meetPoint, pointOf, propShapes } from "./touch.js";
+
+/** The face of the hand that meets what it holds, in the hand's rest frame: the palm's but with `with` back or edge. */
+const faceDir = kind => (kind === "back" || kind === "edge" ? pointOf(J.LeftHand, kind).F : undefined);
 
 const HAND = [J.LeftHand, J.RightHand];
 const DEG = 180 / Math.PI;
@@ -30,7 +34,7 @@ export function planHolds(build) {
 		RUN.log = null;
 		for (const [key, { slot, j }] of log) {
 			const x = slot.samples.filter(Boolean);
-			if (x.length) plan.set(key, planTurn(x, qRotate(qConj(x[0].q), x[0].n), j));
+			if (x.length) plan.set(key, planTurn(x, qRotate(qConj(x[0].q), x[0].n), j, slot.F));
 		}
 		if (!plan.size) return first;
 		Object.assign(RUN, { plan, made: new Map() });
@@ -62,15 +66,11 @@ export function markHolds(holds, props, lines, f, F) {
 	for (const l of lines ?? []) for (const a of l.anchors ?? []) if (a.kind === "hold" && (a.hand === 0 || a.hand === 1)) mark(a.who, a.hand);
 }
 
-/** The face of prop p that world point x is off, as an inward unit normal in the world (a ball: toward its centre). */
-function faceOf(p, x) {
-	const l = qRotate(qConj(p.q), sub(x, p.c));
-	if (p.shape === "sphere") return qRotate(p.q, norm(mul(l, -1)));
-	let k = 0;
-	for (let n = 1; n < 3; n++) if (Math.abs(l[n]) - p.size[n] / 2 > Math.abs(l[k]) - p.size[k] / 2) k = n;
-	const v = [0, 0, 0];
-	v[k] = l[k] > 0 ? -1 : 1;
-	return qRotate(p.q, v);
+/** The surface of prop p that world point x meets, as an inward unit normal in the world: of its nearest drawn part
+ *  (else its box), round across a rod and every way on a ball (touch.js; s: the holder's scale). */
+function faceOf(p, x, s) {
+	const S = propShapes(p, s, true).reduce((a, b) => (!a || distTo(b.S, x) < distTo(a.S, x) ? b : a), null).S;
+	return inwardAt(S, x);
 }
 
 /** Sets U.hands[i].palm for each hand of c that holds a prop on frame f: { n: the held face's inward normal in the
@@ -81,18 +81,18 @@ function faceOf(p, x) {
  *  hold now is. Also U.ramp: [L, R], each hand's share of a turn next to a hold on this frame (rampHand), or null. */
 export function holdPalms(c, U, props, shapes, f, last, tilt) {
 	c.palms ??= [null, null];
-	const held = [null, null], ramps = RUN.ramps?.get(c.id);
+	const held = [null, null], point = [null, null], ramps = RUN.ramps?.get(c.id);
 	for (const p of Object.values(props)) {
 		if (!p.size) continue;
-		if (p.grips?.length) { for (const g of p.grips) if (g.c === c) held[g.i] = p; }
-		else if (p.holder === c.id) for (const i of p.hand != null ? [p.hand] : [0, 1]) held[i] = p;
+		if (p.grips?.length) { for (const g of p.grips) if (g.c === c) { held[g.i] = p; point[g.i] = g.point; } }
+		else if (p.holder === c.id) for (const i of p.hand != null ? [p.hand] : [0, 1]) { held[i] = p; point[i] = p.point ?? "wrist"; }
 	}
 	held.forEach((p, i) => {
 		const was = c.palms[i];
 		if (!p) { if (was && was.last < f) c.palms[i] = null; return; }
 		if (!was || was.prop !== p.id || was.last < f - 1) {
-			const key = `${c.id}/${i}/${f}`, plan = RUN.plan?.get(key);
-			c.palms[i] = { prop: p.id, n: faceOf({ ...p, shape: shapes[p.id] }, last().pos[HAND[i]]), C: plan?.C ?? null, left: plan?.left, f0: f, last: f };
+			const key = `${c.id}/${i}/${f}`, plan = RUN.plan?.get(key), F = faceDir(point[i]);
+			c.palms[i] = { prop: p.id, n: faceOf({ ...p, ball: shapes[p.id] === "sphere" }, meetPoint(last(), i, point[i] ?? "wrist", c.s), c.s), F, C: plan?.C ?? null, left: plan?.left, f0: f, last: f }; // F: the face of the hand that meets it (the back or the edge with `with`)
 			if (RUN.log) { c.palms[i].samples = []; RUN.log.set(key, { slot: c.palms[i], j: HAND[i] }); }
 			(c.palmLog ??= []).push({ hand: i, from: f, prop: p.id, slot: c.palms[i] });
 		}
@@ -114,7 +114,7 @@ export const turnsOf = c => (c.palmLog ?? []).map(({ hand, from, prop, slot }) =
  *  hand keeps it while the forearm moves. slot.left: the angle (deg) between the palm and the face that is left. */
 export function palmTurn(q, palm, j, fore) {
 	const s = palm.slot;
-	if (!s.C) { const { D, left } = palmFor(qRotate(qConj(fore), palm.n), j); s.C = qMul(qConj(q), qMul(fore, D)); s.left = left * DEG; }
+	if (!s.C) { const { D, left } = palmFor(qRotate(qConj(fore), palm.n), j, s.F); s.C = qMul(qConj(q), qMul(fore, D)); s.left = left * DEG; }
 	return qMul(q, s.C);
 }
 

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createSceneStage } from '../../src/scenes.js';
 import { applyLightingRecipe, createKeyLight, hazeRange, LIGHTING_PRESETS, LIGHTING_RECIPES, normalizeLighting, stageLook } from '../../src/stage-lighting.js';
-import { frameLighting, lightingChecks } from '../../src/studio-lighting-check.js';
+import { frameLighting, lightingChecks, underFloor } from '../../src/studio-lighting-check.js';
 import { stageFixture } from './stage-fixture.mjs';
 import { ShaderChunk } from 'three';
 import { installSoftShadows } from '../../src/soft-shadows.js';
@@ -120,7 +120,7 @@ try {
   const measured = await verify();
   assert.deepEqual(measured.unsupportedChecks, [], JSON.stringify(measured));
   assert.deepEqual({ ...measured.checks.lighting, subjects: measured.checks.lighting.subjects.map(row => row.id) },
-    { coverage: 'rendered-shot-frame', frame: f.binding.refresh().view.frame, meanLuma: 0.2, clippedPct: 0, crushedPct: 0, subjects: ['actor-a'], look: { preset: 'studio', envLight: 0, ao: 0 } });
+    { coverage: 'rendered-shot-frame', frame: f.binding.refresh().view.frame, meanLuma: 0.2, frameLuma: 59.8, clippedPct: 0, crushedPct: 0, subjects: ['actor-a'], look: { preset: 'studio', envLight: 0, ao: 0 } });
   assert.deepEqual(rendered, [f.binding.refresh().view.frame], 'one render of the playhead frame');
   f.ports.renderFrameBuffer = renderer;
   console.log('PASS verify_result lighting through the binding: refused without a renderer, measured from the rendered frame');
@@ -133,8 +133,13 @@ for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
   data.set(inside ? (x < 15 ? [255, 255, 255, 255] : [128, 128, 128, 255]) : [0, 0, 0, 255], i);
 }
 const stats = frameLighting({ data, width, height }, [{ id: 'a', x0: 10, x1: 19, y0: 5, y1: 14 }, { id: 'gone' }]);
-assert.deepEqual(stats, { meanLuma: Number(((50 * 255 + 50 * 128) / 800 / 255).toFixed(3)), clippedPct: 6.3, crushedPct: 87.5,
-  subjects: [{ id: 'a', meanLuma: Number(((50 * 255 + 50 * 128) / 100 / 255).toFixed(3)), contrast: Number((1 - 128 / 255).toFixed(3)) }, { id: 'gone', meanLuma: null, contrast: null }] });
+// frameLuma: the mean on the 16..235 scale; around: the median of the black band 3 px (a quarter of the 10 px box) around the box
+assert.deepEqual(stats, { meanLuma: Number(((50 * 255 + 50 * 128) / 800 / 255).toFixed(3)), frameLuma: Number((16 + (219 * (50 * 255 + 50 * 128)) / 800 / 255).toFixed(1)), clippedPct: 6.3, crushedPct: 87.5,
+  subjects: [{ id: 'a', meanLuma: Number(((50 * 255 + 50 * 128) / 100 / 255).toFixed(3)), contrast: Number((1 - 128 / 255).toFixed(3)), around: 16 }, { id: 'gone', meanLuma: null, contrast: null }] });
+assert.deepEqual(underFloor(stats), { floor: { frame: 43, body: 18.6 }, frameLuma: stats.frameLuma }, 'a frame under 43 is named; a subject with no body luma is not judged');
+assert.equal(underFloor({ frameLuma: 43, subjects: [{ id: 'a', luma: 18.7, around: 20 }] }), null, 'a frame at its floor and a body just over black: nothing is under');
+// a body at black (18.6: every channel at 3 of 255 or under, the check's pure black) is named whatever the frame reads; a dim body of any colour is not
+assert.deepEqual(underFloor({ frameLuma: 60, subjects: [{ id: 'a', luma: 18.6 }, { id: 'b', luma: 30.2 }, { id: 'c', luma: 16, around: 16 }] }).subjects, [{ id: 'a', luma: 18.6 }, { id: 'c', luma: 16, around: 16 }]);
 // lightingChecks projects a character's world box through the shot camera onto the rendered pixels.
 const state = { frame: 3, camera: { position: { x: 0, y: 1, z: 4 }, lookAt: { x: 0, y: 1, z: 0 }, focalMm: 35 }, filmback: { sensorId: 'super35', aspectRatio: 16 / 9 },
   characters: [{ id: 'char-a', x: 0, z: 0 }, { id: 'char-b', x: 30, z: 0 }, { id: 'char-hidden', x: 0, z: 0, hidden: true }], objects: [] };
@@ -143,9 +148,9 @@ const frame = { width: 64, height: 36, data: new Uint8Array(64 * 36 * 4) };
 for (let i = 0; i < 64 * 36; i++) frame.data.set(i % 64 >= 24 && i % 64 < 40 ? [200, 200, 200, 255] : [10, 10, 10, 255], i * 4);
 const ports = { renderFrameBuffer: f => (assert.equal(f, 3), frame), bounds: ({ entity }) => ({ min: { x: entity.x - 0.3, y: 0, z: -0.2 }, max: { x: entity.x + 0.3, y: 1.8, z: 0.2 } }) };
 const measured = lightingChecks([], state, ports);
-assert.deepEqual({ ...measured, subjects: undefined }, { coverage: 'rendered-shot-frame', frame: 3, meanLuma: 0.225, clippedPct: 0, crushedPct: 0, subjects: undefined, look: { preset: 'studio', envLight: 0, ao: 0 } });
+assert.deepEqual({ ...measured, subjects: undefined }, { coverage: 'rendered-shot-frame', frame: 3, meanLuma: 0.225, frameLuma: 65.4, clippedPct: 0, crushedPct: 0, subjects: undefined, look: { preset: 'studio', envLight: 0, ao: 0 } });
 assert.deepEqual(measured.subjects.map(row => row.id), ['char-a', 'char-b'], 'visible characters by default');
-assert.deepEqual(measured.subjects[0], { id: 'char-a', meanLuma: 0.784, contrast: 0 }, 'the 0.6 m wide box 3.8 m out lands on the lit middle columns (x 25..39)');
+assert.deepEqual(measured.subjects[0], { id: 'char-a', meanLuma: 0.784, contrast: 0, around: 24.6 }, 'the 0.6 m wide box 3.8 m out lands on the lit middle columns (x 25..39); the band around it is mostly the dark columns (10 of 255: 24.6)');
 assert.deepEqual(measured.subjects[1], { id: 'char-b', meanLuma: null, contrast: null }, 'an off-frame character reads null');
 assert.deepEqual(lightingChecks(['char-b'], state, ports).subjects.map(row => row.id), ['char-b'], 'named characters only');
 assert.throws(() => lightingChecks(['char-a'], { ...state, camera: null }, { renderFrameBuffer: () => frame }), /shot camera/);

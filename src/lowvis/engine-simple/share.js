@@ -15,6 +15,7 @@ import { PAD } from "./prop-frame.js";
 import { jointFrame, moveRiders } from "./ride.js";
 import { ARM_LEN } from "./solve.js";
 import { LINES, linePoint } from "./line-point.js";
+import { distTo, meetPoint, nearestOn, pointOf, propShapes, towardOn } from "./touch.js";
 
 const HAND = [J.LeftHand, J.RightHand], ARM = [J.LeftArm, J.RightArm], SIDE = ["L", "R"];
 const END = [J.LeftHand, J.RightHand, J.LeftFoot, J.RightFoot, J.LeftForeArm, J.RightForeArm]; // the joint of each reach slot
@@ -53,8 +54,8 @@ export function shareEvent(p, c, e, f, byId) {
 	const alone = own => {
 		const o = byId[p.holder];
 		if (!o || (o === c && p.hand == null && !own)) return [];
-		const at = i => o.world && qRotate(qConj(p.q), sub(o.world.pos[HAND[i]], p.c)), hq = i => o.world?.quat[HAND[i]];
-		return (p.hand != null ? [p.hand] : [0, 1]).map(i => ({ c: o, i, key: p.takenAt ?? f, ask: null, here: true, g: at(i), hq: hq(i), took: { f: -1, d: 0 } }));
+		const point = p.point ?? "wrist", at = i => o.world && qRotate(qConj(p.q), sub(meetPoint(o.world, i, point, o.s), p.c)), hq = i => o.world?.quat[HAND[i]];
+		return (p.hand != null ? [p.hand] : [0, 1]).map(i => ({ c: o, i, key: p.takenAt ?? f, ask: null, here: true, g: at(i), hq: hq(i), took: { f: -1, d: 0 }, point }));
 	};
 	if (e.holder == null) { // release / place: this character lets go (e.lets: only that hand)
 		if (!p.grips && e.lets != null && p.holder === c.id) {
@@ -72,7 +73,7 @@ export function shareEvent(p, c, e, f, byId) {
 	const hands = e.hands ?? [e.hand];
 	if (!e.share && !p.grips && !(p.holder && (p.holder !== c.id || (p.hand != null && p.hand !== e.hand)))) { free(p); return false; }
 	p.grips = (p.grips ?? alone(false)).filter(g => g.c !== c || !hands.includes(g.i)); // these hands take hold again, the others hold on
-	for (const i of hands) p.grips.push({ c, i, key: e.key ?? f, since: f, ask: e.at?.[i] ?? null, g: null });
+	for (const i of hands) p.grips.push({ c, i, key: e.key ?? f, since: f, ask: e.at?.[i] ?? null, g: null, point: e.point?.[i] ?? "palm" }); // point: the point of the hand its place is for (touch.js)
 	p.takenAt = f;
 	return held(p);
 }
@@ -107,13 +108,13 @@ export function afterFirstPass(props, chars, f) {
 	for (const p of Object.values(props)) {
 		if (p.hand != null && p.gq) chars.find(c => c.id === p.holder).gripTurn[p.hand] = p.gq; // in one hand alone (engine.js follow)
 		if (!p.grips) continue;
-		const hand = g => g.c.poseNow.pos[HAND[g.i]];
+		const hand = g => meetPoint(g.c.poseNow, g.i, g.point, g.c.s); // the point of the hand its place is for (touch.js)
 		for (const g of p.grips) if (!g.g) {
 			const now = qRotate(qConj(p.q), sub(hand(g), p.c)), pad = PAD * g.c.s;
-			g.g = g.ask ?? (g.here ? now : now.map((v, k) => Math.max(-p.size[k] / 2 - pad, Math.min(p.size[k] / 2 + pad, v))));
+			g.g = g.point !== "wrist" && !g.here ? surfaceOf(p, g, hand(g)) : g.ask ?? (g.here ? now : now.map((v, k) => Math.max(-p.size[k] / 2 - pad, Math.min(p.size[k] / 2 + pad, v))));
 			// why: slow: how far the top speed held this hand back; beyond: how far the place lay past the arm's reach;
 			// near: no place was asked, so it is the prop's nearest point to the hand
-			const why = { slow: g.c.solved.slow[g.i], beyond: len(sub(add(p.c, qRotate(p.q, g.g)), g.c.poseNow.pos[ARM[g.i]])) - ARM_LEN * g.c.s, near: !g.ask && !g.here };
+			const why = { slow: g.c.solved.slow[g.i], beyond: len(sub(add(p.c, qRotate(p.q, g.g)), g.c.poseNow.pos[ARM[g.i]])) - ARM_LEN * g.c.s, near: !g.ask && !g.here, point: g.point };
 			g.took = { f, d: len(sub(g.g, now)), why };
 		}
 		const set = label(p), fresh = p.set !== set, y = p.c[1];
@@ -147,7 +148,8 @@ export function onPlaces(props, c, U, f, toBody) {
 		if (g.c !== c) continue;
 		const h = U.hands[g.i], to = toBody(add(p.c, qRotate(p.q, g.g)));
 		const own = g.kept > PAD * c.s && g.took.f !== f && h.done && h.key >= (g.since ?? g.key) ? (h.lift && c.solvedF === f ? c.solved.lead[g.i] : h.to) ?? "rest" : null; // a lifted place (load.js liftOff): where the first pass carried it
-		Object.assign(h, { from: to, to, w: 1, done: true, line: true, key: g.key, offset: undefined, swing: undefined, flow: undefined, lead: h.flow && c.solvedF === f ? c.solved.lead[g.i] : undefined, self: undefined, took: g.took.f === f ? g.took.d : 0, tookWhy: g.took.f === f ? g.took.why : null, prop: p.id, own, ownKey: h.by ?? h.key });
+		Object.assign(h, { from: to, to, w: 1, done: true, line: true, key: g.key, offset: undefined, swing: undefined, flow: undefined, lead: h.flow && c.solvedF === f ? c.solved.lead[g.i] : undefined, self: undefined, took: g.took.f === f ? g.took.d : 0, tookWhy: g.took.f === f ? g.took.why : null, prop: p.id, own, ownKey: h.by ?? h.key,
+			ownPoint: own && own !== "rest" ? h.touch?.kind ?? "wrist" : "wrist", touch: g.point === "wrist" ? undefined : { kind: g.point, off: pointOf(HAND[g.i], g.point).off, F: null, m: null, L: null, w: 1, fromD: null } }); // ownPoint: the point of the hand its own action's place is for (own-body.js held); touch: the place is for that point (solve.js)
 	}
 }
 
@@ -167,6 +169,13 @@ export function otherReach(c, row, byId, props, f, toBody, entry = plainEntry) {
 }
 const plainEntry = (c, k, key, t) => ({ key, d: len(sub(c.solved.pos[END[k]], t)) });
 
+/** A new grip g's place for a point of the hand other than the wrist (prop frame): its asked place, else the hand's
+ *  point x, met on the prop's surface where the hand's point is (touch.js towardOn, nearestOn; the nearest drawn part). */
+function surfaceOf(p, g, x) {
+	const shapes = propShapes(p, g.c.s, true), ask = g.ask && add(p.c, qRotate(p.q, g.ask)), y = ask ?? x;
+	const S = shapes.reduce((a, b) => (!a || distTo(b.S, y) < distTo(a.S, y) ? b : a), null).S;
+	return qRotate(qConj(p.q), sub(ask ? towardOn(S, ask, x) : nearestOn(S, x), p.c));
+}
 const mean = list => mul(list.reduce(add, [0, 0, 0]), 1 / list.length);
 /** How far the bodies of the hands that hold a prop turned their heading since the last frame (c.spun; rad, the mean
  *  over the hands). */

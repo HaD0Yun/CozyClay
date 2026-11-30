@@ -47,11 +47,12 @@ export function createCommandBus({ registry, ports }) {
     'edit.undo': { ...object({ receiptId: identifier }), required: [] },
     'edit.redo': { ...object({ receiptId: identifier }), required: [] },
   };
-  const clear = timer => (ports.clearTimeout ?? clearTimeout)(timer);
+  // gestureClosed: the user's last open gesture closed, so a command refused as mid-gesture may go now (live-events.js sends it to the sidecar)
+  const clear = timer => (ports.clearTimeout ?? clearTimeout)(timer), gestureClosed = tx => { if (tx.origin === 'ui' && !uiTransactionOpen(transactions)) try { emit({ type: 'gesture.ended' }); } catch { /* the close stands */ } };
   function cancelTransaction(tx, expired = false, reason = new StudioProtocolError('CANCELLED', 'Transaction was cancelled.')) {
     transactions.delete(tx.txId); clear(tx.timer); if (tx.workTimer !== undefined) clear(tx.workTimer); tx.controller.abort(reason);
     tx.session.cancel({ restore: same(tx.before.host, ports.read().host) });
-    emit({ type: 'transaction.cancelled', txId: tx.txId, expired });
+    emit({ type: 'transaction.cancelled', txId: tx.txId, expired }); gestureClosed(tx);
   }
   function renew(tx) {
     if (tx.timer !== undefined) clear(tx.timer);
@@ -163,7 +164,7 @@ export function createCommandBus({ registry, ports }) {
       if (id === 'run.commit') {
         transactions.delete(tx.txId); clear(tx.timer);
         try { tx.historyEntryId = tx.session.commit().historyEntryId; }
-        catch (error) { tx.session.cancel({ restore: false }); throw error; }
+        catch (error) { tx.session.cancel({ restore: false }); throw error; } finally { gestureClosed(tx); }
       }
     }
     return transactionReceipt(id, tx, request, id === 'run.commit' ? tx.before : before);

@@ -33,9 +33,16 @@ const IMAGE_STAND_IN = "[An earlier image, left out of this request to save cont
 const isPrompt = message => message?.role === "user" && Array.isArray(message.content) && message.content.some(part => part?.type === "text" && STUDIO_CONTEXT.test(part.text ?? ""));
 const contentOf = message => (Array.isArray(message?.content) ? message.content : []);
 
-/** A tool result's text, shortened to its opening and the ids a later call may name (receipts, spec ids, refusal codes). */
+/** A tool result's text, shortened to its opening and the ids a later call may name (receipts, spec ids, refusal codes).
+ * A guide it carries (studio-guides.mjs: handed over once per conversation) stays whole. */
 function shortResultText(text) {
 	if (text.length <= BUDGET.bulky) return text;
+	if (text.includes("\"guide\":{")) {
+		try {
+			const { guide, ...rest } = JSON.parse(text);
+			if (guide && typeof guide === "object") return `${JSON.stringify({ guide })}\n${shortResultText(JSON.stringify(rest))}`;
+		} catch { /* not one JSON object: shortened as text */ }
+	}
 	const ids = [...new Set(ID_PATTERNS.flatMap(pattern => [...text.matchAll(pattern)].map(match => match[1])))].slice(0, 16);
 	return `${text.slice(0, BUDGET.head)} … [${text.length - BUDGET.head} more characters left out of this request${ids.length ? `; ids: ${ids.join(", ")}` : ""}]`;
 }
@@ -230,9 +237,11 @@ function budgetStudioMessages(messages, fixed) {
 // Scripts that name a language unambiguously; Han alone (no kana) reads as Chinese.
 const SCRIPTS = [[/[가-힣]/, "Korean"], [/[぀-ヿ]/, "Japanese"], [/[一-鿿]/, "Chinese"], [/[Ѐ-ӿ]/, "Russian"], [/[฀-๿]/, "Thai"], [/[؀-ۿ]/, "Arabic"]];
 
-/** The language the user's message is written in when its script says so, else null (Latin text: no guess). */
+/** The language the user's message is written in when its script says so, else null (Latin text: no guess). A task's
+ * message is no user's: its header (studio-tasks.mjs taskHeader) names the language of its report, so it gets none. */
 function replyLanguage(text) {
 	const plain = String(text ?? "").replace(/<studio-context[\s\S]*?(<\/studio-context>|\/>)/g, "");
+	if (/<task id="[^"]*">\n/.test(plain)) return null;
 	return SCRIPTS.find(([pattern]) => pattern.test(plain))?.[1] ?? null;
 }
 

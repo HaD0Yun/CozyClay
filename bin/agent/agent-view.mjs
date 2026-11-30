@@ -7,6 +7,8 @@
 // castStyle) and the context loses scene.castStyle. A capsule figure the user adds in the editor stays. The tools'
 // internal.invoke is not filtered: the motion tool installs through it. Under the old engine nothing changes.
 import { HIDDEN_ACTIONS, motionEngine } from "./motion-engine.mjs";
+import { guideDesk, guideIds, readWithGuides, withGuides } from "./studio-guides.mjs";
+import { normalizeFramingArgs } from "../../src/studio-framing-words.js";
 
 const HIDDEN = new Set(HIDDEN_ACTIONS);
 const ROOT_PATH = new Set(["character.addWaypoint", "character.moveWaypoint", "character.removeWaypoint", "character.clearWaypoints"]);
@@ -73,15 +75,40 @@ export function turnAgentView({ env = process.env, value, current, invoke }) {
 			for (const op of Array.isArray(args?.ops) ? args.ops : []) if (op?.target?.kind === "character" && await posesRig(op.target.id, op.set)) refuse(`a pose patch is not available for the rig character ${op.target.id}; body motion is the motion tool's work`);
 		},
 	};
-	return {
-		tools: list => list.map(tool => {
-			// A refusal's schema (studio-tools.mjs: the action's input, on its first refused args) is an action read too: the same view.
-			if (check[tool.name]) return { ...tool, handler: async (args, call) => { await check[tool.name](args); try { return await tool.handler(args, call); } catch (error) { if (isRecord(error?.schema)) error.schema = blockOnly(error.schema); throw error; } } };
-			if (tool.name !== "inspect_studio") return tool;
-			return { ...tool, handler: async (args, call) => {
-				const result = await tool.handler(args, call);
-				return args?.scope === "actions" && Array.isArray(result?.actions) ? { ...result, actions: visibleActions(result.actions) } : result;
-			} };
-		}),
+	// The coordinator's prompt never held the guides' text, so its turns hand none over.
+	const desk = value?.main ? null : guideDesk(value?.sessionId);
+	const viewed = tool => {
+		// A refusal's schema (studio-tools.mjs: the action's input, on its first refused args) is an action read too: the same view.
+		if (check[tool.name]) return { ...tool, handler: async (args, call) => { await check[tool.name](args); try { return await tool.handler(args, call); } catch (error) { if (isRecord(error?.schema)) error.schema = blockOnly(error.schema); throw error; } } };
+		if (tool.name !== "inspect_studio") return tool;
+		return { ...tool, handler: async (args, call) => {
+			const result = await tool.handler(args, call);
+			return args?.scope === "actions" && Array.isArray(result?.actions) ? { ...result, actions: visibleActions(result.actions) } : result;
+		} };
 	};
+	return {
+		// Then the hooks on what the call answered: the size a framing got against the size asked, and the guides
+		// (studio-guides.mjs): a call notes the guides of its family, and an answer carries those that wait. A call inside a
+		// script carries them too, and the script hands them on with its own answer (script-tool.mjs).
+		tools: list => list.map(viewed).map(tool => ({ ...tool, handler: async (args, call) => {
+			if (tool.name === "inspect_studio" && guideIds(args).length && desk) return readWithGuides(args, call, tool.handler, desk);
+			let result;
+			try { result = sizeTold(tool.name, args, await tool.handler(args, call)); } finally { desk?.note(tool.name, args); }
+			return desk && isRecord(result) ? withGuides(result, desk.take()) : result;
+		} })),
+	};
+}
+
+/**
+ * frame_shot (or run_action shot.frame) asked a size in framing.intent and its answer's derivedSize is another: a
+ * SHOT_SIZE warning says both, unless the rail already told it (TRAVEL_SIZE). The size asked is read as the editor reads
+ * it (studio-framing-words.js: "medium" is "medium shot").
+ */
+export function sizeTold(name, args, result) {
+	const input = name === "run_action" && args?.action === "shot.frame" ? args.args : name === "frame_shot" ? args : null;
+	const asked = normalizeFramingArgs(input)?.framing?.intent?.size, got = result?.checks?.derivedSize;
+	if (typeof asked !== "string" || typeof got !== "string" || asked === got || !isRecord(result)) return result;
+	const warnings = Array.isArray(result.warnings) ? result.warnings : [];
+	if (warnings.some(row => row?.code === "TRAVEL_SIZE")) return result;
+	return { ...result, warnings: [...warnings, { code: "SHOT_SIZE", message: `Framed as ${got}, asked ${asked} (checks.derivedSize).` }] };
 }

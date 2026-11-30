@@ -11,6 +11,7 @@ import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
 import { checkClip } from "../../src/lowvis/engine-simple/checks.js";
 import { serializeClip } from "../../src/lowvis/clip.js";
 import { INDEX as J, JOINT_COUNT, qRotate } from "../../src/lowvis/rig17.js";
+import { pointOf } from "../../src/lowvis/engine-simple/touch.js";
 import { measure } from "../../src/lowvis/pi/measure.mjs";
 
 const build = (spec, scene) => { const b = buildClip(structuredClone({ demo: "x", ...spec }), scene); return { ...b, parsed: JSON.parse(serializeClip(b.clip)) }; };
@@ -79,22 +80,26 @@ const mm = v => (v * 1000).toFixed(1);
 // --- 3 and 4. a place on the own body; elbows ---
 const SEAT = { frames: 150, characters: [{ id: "a", at: [0, 0], heading: 0 }], props: [{ id: "chair", size: [0.45, 0.45, 0.45], at: [0, 0.225, -0.35] }] };
 {
-	// the gap from a wrist to a place on the own body, every frame from `from`, against what the reach row tells
+	// the gap from a palm to its place on the own body (the place met on the drawn part there, engine-simple/touch.js:
+	// the reach entry's point, within the part's size of the joint's place), every frame from `from`, against what the
+	// reach row tells
 	const gaps = (r, side, j, at, from) => r.aux.reach.a.slice(from).map((row, n) => {
-		const f = from + n, q = jointQ(r.parsed, "a", f, j), want = joint(r.parsed, "a", f, j).map((v, i) => v + qRotate(q, at)[i]);
-		return { f, gap: dist(joint(r.parsed, "a", f, side ? J.RightHand : J.LeftHand), want), told: row[side]?.d };
+		const f = from + n, q = jointQ(r.parsed, "a", f, j), want = joint(r.parsed, "a", f, j).map((v, i) => v + qRotate(q, at)[i]), H = side ? J.RightHand : J.LeftHand;
+		const palm = joint(r.parsed, "a", f, H).map((v, i) => v + qRotate(jointQ(r.parsed, "a", f, H), pointOf(H, "palm").off)[i]), t = row[side]?.t ?? want;
+		assert.ok(dist(t, want) < 0.15, `the place met on the part lies by the joint's place (${mm(dist(t, want))} mm)`);
+		return { f, gap: dist(palm, t), told: row[side]?.d };
 	});
 	const knee = [0, 0.07, 0.02], top = [0, 0.16, 0.02];
 	const sit = gaps(build({ a: [[0, "pose", { L: { joint: "LeftLeg", at: knee }, over: 10 }], [20, "sit", { on: "chair" }], [80, "stand"], [120, "walk", { to: [0, 1.0] }]] }, SEAT), 0, J.LeftLeg, knee, 10);
 	const walk = build({ a: [[0, "pose", { R: { joint: "Head", at: top }, over: 10 }], [20, "walk", { to: [0, 2.5] }]] }, { ...SEAT, props: [] }), onHead = gaps(walk, 1, J.Head, top, 16);
 	const still = Math.max(...sit.filter(g => g.f >= 60 && g.f < 80).map(g => g.gap)), moving = Math.max(...onHead.map(g => g.gap)), lie = Math.max(...[...sit, ...onHead].map(g => Math.abs(g.gap - g.told)));
 	const went = dist(joint(walk.parsed, "a", 149, J.Head), joint(walk.parsed, "a", 10, J.Head));
-	assert.ok(still < 0.005, `seated, the left wrist rests on the left knee (worst ${mm(still)} mm)`);
+	assert.ok(still < 0.005, `seated, the left palm rests on the left knee (worst ${mm(still)} mm)`);
 	assert.ok(went > 2 && moving < 0.01, `a hand on the own head stays on it while the body walks ${went.toFixed(2)} m (worst ${mm(moving)} mm)`);
 	assert.ok(lie < 1e-4, `on every frame the reach row tells the true gap (worst difference ${mm(lie)} mm; largest gap told while sitting down and standing up ${mm(Math.max(...sit.map(g => g.told)))} mm)`);
 	assert.equal(walk.aux.reach.a[0].length, 4, "with no elbow key a reach row has its four limbs, as before");
 	assert.throws(() => build({ a: [[0, "pose", { L: { joint: "Knee" } }]] }, SEAT), /unknown joint "Knee"/, "an unknown joint is refused by name");
-	console.log(`ok joint: wrist on the knee seated ${mm(still)} mm, on the head through a ${went.toFixed(1)} m walk ${mm(moving)} mm; the reach row is the true gap (sit-down and stand-up up to ${mm(Math.max(...sit.map(g => g.told)))} mm)`);
+	console.log(`ok joint: palm on the knee seated ${mm(still)} mm, on the head through a ${went.toFixed(1)} m walk ${mm(moving)} mm; the reach row is the true gap (sit-down and stand-up up to ${mm(Math.max(...sit.map(g => g.told)))} mm)`);
 }
 {
 	const chin = { joint: "Head", at: [0, -0.07, 0.1] }, knee = { joint: "LeftLeg", at: [0, 0.07, 0] };
@@ -104,7 +109,9 @@ const SEAT = { frames: 150, characters: [{ id: "a", at: [0, 0], heading: 0 }], p
 	const wg = gap(w, 90), og = gap(o, 90), told = w.aux.reach.a[90][4];
 	assert.ok(wg < og - 0.05, `elbowL bends the elbow toward the knee: ${mm(wg)} mm from it, ${mm(og)} mm without`);
 	assert.ok(told && Math.abs(told.d - wg) < 1e-4 && told.key === 40, `the reach row tells the elbow distance (${told && mm(told.d)} mm vs ${mm(wg)} mm, the action at f40)`);
-	assert.ok(dist(joint(w.parsed, "a", 90, J.LeftHand), joint(o.parsed, "a", 90, J.LeftHand)) < 0.02, "the wrist keeps its target: only the bend turns");
+	// the palm keeps its place on the chin (engine-simple/touch.js: the wrist goes where the palm, turned with the forearm, lies on it)
+	const palmAt = (b, f) => joint(b.parsed, "a", f, J.LeftHand).map((v, i) => v + qRotate(jointQ(b.parsed, "a", f, J.LeftHand), pointOf(J.LeftHand, "palm").off)[i]);
+	assert.ok(dist(palmAt(w, 90), palmAt(o, 90)) < 0.02, `the hand keeps its target: only the bend turns (${mm(dist(palmAt(w, 90), palmAt(o, 90)))} mm)`);
 	assert.equal(w.aux.reach.a[140][4], null, "rest: no elbow target, no row");
 	const far = build({ a: [[0, "pose", { elbowR: { world: [-2, 1, 0] }, over: 0 }]] }, SEAT), rows = measure(far.parsed, far.aux).filter(row => row.key === "reach:a:5");
 	assert.ok(rows.length === 1 && rows[0].label === "elbow off its target" && rows[0].value > 1000, `an elbow target out of reach is told: ${rows[0]?.label} ${rows[0]?.value.toFixed(0)} mm`);

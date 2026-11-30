@@ -2,6 +2,8 @@
 // walk of the body (engine-simple/walk-top.js).
 import { JOINT_COUNT } from "../rig17.js";
 import { WALK_TOP, walkFrames } from "../engine-simple/walk-top.js";
+import { STEP_MOST } from "../engine-simple/step-up.js";
+import { LEG_LEN } from "../engine-simple/solve.js";
 
 const m2 = v => v.toFixed(2);
 const FAST_WALKS = 6; // walks of one character told with their numbers; the ones after are named by their frame
@@ -40,4 +42,28 @@ export function fastWalks(c, body, a, b, F, fps, seen, moving) {
 		else out.push(`also the walk at f${w.a}${n === FAST_WALKS ? ` (numbers: for a character's first ${FAST_WALKS})` : ""}`);
 	});
 	return out;
+}
+
+const RAISED = 3; // groups of plants left off raised ground told in one stretch; the plants of the ones after are counted with their frames
+/** The plants of character c in frames a..b that stand under a top under them (aux.raised, engine-simple/step-up.js):
+ *  a run's plant, a top higher than a step goes, a foot across an edge that half a foot along itself did not put on one
+ *  level. Plants in a row under one top for one reason, standing as high, are told as one. */
+export function raisedTold(c, raised, a, b) {
+	const most = STEP_MOST * LEG_LEN * (c.scale ?? 1), list = (raised ?? []).filter(e => e.who === c.id && !e.on && e.f >= a && e.f <= b), groups = [];
+	for (const e of list) { const key = [e.prop, e.why, m2(e.y), m2(e.high), m2(e.high - e.from)].join(), g = groups.at(-1); if (g?.key === key) g.list.push(e); else groups.push({ key, list: [e] }); }
+	const one = ({ list: [e, ...more] }) => {
+		const fs = [e, ...more].map(x => `f${x.f}`), plants = more.length ? `the plants at ${fs.join(", ")}` : `the ${e.foot === "L" ? "left" : "right"} foot planted at ${fs[0]}`, verb = more.length ? "stand" : "stands";
+		const top = `${e.prop}'s top ${m2(e.high)} m up`, on = e.y > 0.005 ? `${m2(e.y)} m up` : "on the floor";
+		if (e.why === "run") return `${plants} ${verb} ${on}, under ${top}: a run's plants do not step up`;
+		if (e.why === "high") return `${plants} ${verb} ${on}, under ${top}: ${m2(e.high - e.from)} m over the plant before, a step goes up ${m2(Math.floor(most * 100) / 100)} m at most`;
+		return `${plants} ${verb} ${on} across the edge of ${top}`;
+	};
+	const out = groups.slice(0, RAISED).map(one), rest = groups.slice(RAISED).flatMap(g => g.list);
+	if (rest.length) out.push(`and ${rest.length} more plant${rest.length === 1 ? "" : "s"} under a top (f${rest.map(e => e.f).join(", f")})`);
+	return out;
+}
+/** { tops: { n: the plants of character c in frames a..b that stood on a top (aux.raised), most: the highest (m) } }, or {} with none. */
+export function topsOf(c, raised, a, b) {
+	const on = (raised ?? []).filter(e => e.who === c.id && e.on && e.y > 0.005 && e.f >= a && e.f <= b);
+	return on.length ? { tops: { n: on.length, most: Math.max(...on.map(e => e.y)) } } : {};
 }

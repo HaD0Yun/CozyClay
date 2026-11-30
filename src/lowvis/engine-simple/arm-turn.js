@@ -32,18 +32,35 @@ const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 /** The turn D against the forearm that sends the palm of hand joint j toward n (a direction in the forearm's rest
  *  frame) with no sideways bend: the twist that brings the palm round to n, then the bend that tilts it to n, each held
  *  within its limit. -> { D, left: rad between the palm and n that the limits leave } */
-export function palmFor(n, j) {
-	const { L, P, K } = axes(j), t = clamp(Math.atan2(dot(n, K), dot(n, P)), -TWIST, TWIST);
-	const Rt = qAxisAngle(L, t), K1 = cross(L, qRotate(Rt, P)), b = clamp(Math.asin(clamp(dot(n, L), -1, 1)), -FLEX, FLEX);
+export function palmFor(n, j, F) {
+	const { L, P: P0 } = axes(j), P = F ?? P0, K = cross(L, P), t = clamp(Math.atan2(dot(n, K), dot(n, P)), -TWIST, TWIST); // F: another face of the hand in place of the palm (touch.js: the back, the edge)
+	const Rt = qAxisAngle(L, t), K1 = cross(L, qRotate(Rt, P)), lim = Math.abs(dot(P, P0)) > 0.5 ? FLEX : DEV, b = clamp(Math.asin(clamp(dot(n, L), -1, 1)), -lim, lim);
 	const D = qMul(qAxisAngle(norm(K1), -b), Rt);
 	return { D, left: Math.acos(clamp(dot(qRotate(D, P), n), -1, 1)) };
 }
 
-/** What a wrist turn D costs (deg units): its use of each joint's range, the wrist's bend dearest; past a limit, by far. */
+// The joint's range, its anatomical ends (a person's normal range of motion): flexion toward the palm 80 deg, extension
+// 70, toward the thumb 20, toward the little finger 30; the forearm's twist TWIST. Past them a turn is not taken.
+const RANGE = { palmar: 80, dorsal: 70, radial: 20, ulnar: 30, twist: TWIST / DEG };
+/** How far past the joint's range a turn D of hand joint j against its forearm is (deg, 0 within it), with its angles in
+ *  deg (tw: the twist's size, fl: + toward the palm, ul: + toward the little finger) and what it costs (touch.js). */
+export function pastRange(D, j) {
+	const { twist, flex, dev } = wristAngles(D, j), tw = Math.abs(wrapPi(twist)) / DEG, fl = flex / DEG, ul = (j === J.LeftHand ? dev : -dev) / DEG;
+	const past = Math.max(0, tw - RANGE.twist) + Math.max(0, fl - RANGE.palmar) + Math.max(0, -fl - RANGE.dorsal) + Math.max(0, ul - RANGE.ulnar) + Math.max(0, -ul - RANGE.radial);
+	return { past, tw, fl, ul, cost: 1000 * past + tw + Math.abs(fl) + 1.5 * Math.abs(ul) };
+}
+/** The turn D of hand joint j against its forearm held within the joint's range: its twist, its bend toward the palm or
+ *  the back and its bend to a side each at its own end where D is past it (D itself within the range). */
+export function withinRange(D, j) {
+	if (!pastRange(D, j).past) return D;
+	const { L, P, K } = axes(j), a = wristAngles(D, j), sg = j === J.LeftHand ? 1 : -1;
+	const tw = clamp(wrapPi(a.twist), -TWIST, TWIST), fl = clamp(a.flex, -RANGE.dorsal * DEG, RANGE.palmar * DEG), dv = sg * clamp(sg * a.dev, -RANGE.radial * DEG, RANGE.ulnar * DEG);
+	return qMul(qAxisAngle(L, tw), between(L, norm(add(add(L, mul(P, Math.tan(fl))), mul(K, Math.tan(dv))))));
+}
+/** What a wrist turn D costs (deg units): its use of each joint's range, the wrist's bend dearest; past the range, by far. */
 function wristCost(D, j) {
-	const { twist, flex, dev } = wristAngles(D, j), tw = Math.abs(wrapPi(twist)) / DEG, fl = Math.abs(flex) / DEG, dv = Math.abs(dev) / DEG;
-	const past = Math.max(0, tw - TWIST / DEG) + Math.max(0, fl - FLEX / DEG) + Math.max(0, dv - DEV / DEG);
-	return 1000 * past + 0.2 * tw + 2 * Math.max(0, tw - FOREARM / DEG) + fl + 1.5 * dv;
+	const { past, tw, fl, ul } = pastRange(D, j);
+	return 1000 * past + 0.2 * tw + 2 * Math.max(0, tw - FOREARM / DEG) + Math.abs(fl) + 1.5 * Math.abs(ul);
 }
 
 /** The hand's own turn C for a whole hold (end-state comfort: the grip is chosen for every frame it is held, not
@@ -53,15 +70,15 @@ function wristCost(D, j) {
  *  TILTS where no spin keeps every frame's wrist within its range, then no turn of its own (the hand as the solve has
  *  it) where no tilt does. A grip's cost is its worst frame's wrist cost, a fifth of its mean and 5 per deg the palm
  *  is off the face. -> { C, left: deg the palm is off the face } */
-export function planTurn(samples, m, j) {
+export function planTurn(samples, m, j, F = PALM) { // F: the face of the hand that meets it (touch.js: the back, the edge)
 	const n = samples.length, pick = Array.from({ length: Math.min(n, 16) }, (_, k) => samples[Math.round(k * (n - 1) / Math.max(1, Math.min(n, 16) - 1))]);
 	const wrists = C => { let worst = 0, sum = 0; for (const x of pick) { const b = wristCost(qMul(qConj(x.fore), qMul(x.q, C)), j); worst = Math.max(worst, b); sum += b; } return worst + 0.2 * sum / pick.length; };
 	let best = null;
-	const tryTo = (mt, off) => { const R0 = between(PALM, mt); for (let s = 0; s < 36; s++) { const C = qMul(qAxisAngle(mt, s * 10 * DEG), R0), cost = wrists(C) + 5 * off; if (!best || cost < best.cost - 1e-9) best = { C, cost, left: off }; } };
+	const tryTo = (mt, off) => { const R0 = between(F, mt); for (let s = 0; s < 36; s++) { const C = qMul(qAxisAngle(mt, s * 10 * DEG), R0), cost = wrists(C) + 5 * off; if (!best || cost < best.cost - 1e-9) best = { C, cost, left: off }; } };
 	tryTo(m, 0);
 	const u = perp(m), v = cross(m, u);
 	if (best.cost >= PAST) for (const t of TILTS) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, ax = add(mul(u, Math.cos(a)), mul(v, Math.sin(a))); tryTo(qRotate(qAxisAngle(ax, t * DEG), m), t); }
-	if (best.cost >= PAST && wrists(NONE) < best.cost) best = { C: NONE, left: Math.acos(clamp(dot(PALM, m), -1, 1)) / DEG };
+	if (best.cost >= PAST && wrists(NONE) < best.cost) best = { C: NONE, left: Math.acos(clamp(dot(F, m), -1, 1)) / DEG };
 	return { C: best.C, left: best.left };
 }
 const TILTS = [15, 30, 50, 70, 90]; // deg: how far planTurn tilts the palm off the face where no spin keeps the wrist in range

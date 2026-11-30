@@ -39,6 +39,13 @@ const LOWVIS_EDITS = [
 	// people are rig figures only under the lowvis engine: no cast style and no capsule figures to carry
 	[" Carry the project's cast style (context scene.castStyle: rig, capsule or hybrid) and any capsule figures the user approved for a shot into the instructions.", ""],
 	[" A task that only makes new things still needs one scope key: give it stage, and it makes the things and may set the light.", " A task that only makes new things needs no scope key: send an empty scope, and what it makes joins it; light and environment take stage."],
+	// what the code now does itself: the task's header quotes the user's message as typed (studio-tasks.mjs taskHeader), and
+	// a done task's Missing line is added to the reply as written (main-agent.mjs doneClaimCorrection)
+	[" Start with the user's request quoted word for word in their language, then the scene facts", " The task reads the user's message as typed; start with the scene facts"],
+	[" is the motion tool's own Missing line: repeat it to the user unchanged in meaning.", " is the motion tool's own Missing line: it is added to your reply as written, once."],
+	// how a task builds is the task's (its build guide): the coordinator keeps what it writes into the instructions
+	["\n12. Scenery: a task builds each kind of visible prop (tree, rock, furniture, vehicle, door, lamp) once as one detailed object.sculpt, looks at its close-up, and places the rest as object.duplicate copies with varied size and turn. In task instructions", "\n12. Scenery: in task instructions"],
+	[" unless the user asks. Primitives are for ground, walls and slabs.", " unless the user asks."],
 ];
 
 /** The coordinator's prompt for a motion engine ("old" or "lowvis", motion-engine.mjs motionEngine). */

@@ -98,8 +98,9 @@ const lineIn = (c, f, j, k, name) => Math.max(...LOOK_SOLIDS.cube().filter(S => 
 const HS = LOOK_SOLIDS.cube().filter(x => x.joint === J.Head).sort((x, y) => y.h[0] - x.h[0])[0], HC = HS.c.map(v => v * B), HH = HS.h.map(v => v * B);
 const SCENE = { frames: 120, characters: [{ id: "figure1", at: [0, 0], heading: 0 }], props: [{ id: "prop1", size: [0.13, 0.035, 0.03], at: [0, 1.4, 0.1], moves: true }] };
 {
-	// the hands put on the own head by its joint 20 mm inside the drawn sides, and a box by the joint 40 mm into the face
-	const side = HC[0] + HH[0] - 0.02, t = tool("old"), r = t.call({ scene: structuredClone(SCENE), spec: { prop1: [[0, "ride", { joint: "Head", of: "figure1", at: [0, HC[1], HC[2] + HH[2] - 0.04 + 0.015] }]], figure1: [[0, "idle", {}], [20, "pose", { L: { joint: "Head", at: [side, HC[1], HC[2]] }, R: { joint: "Head", at: [-side, HC[1], HC[2]] }, over: 20 }], [80, "pose", { L: "rest", R: "rest", over: 20 }]] } });
+	// the hands put on the own head by its joint 20 mm inside the drawn sides (their wrists, with: "wrist": else the palms meet
+	// the head's surface, engine-simple/touch.js), and a box by the joint 40 mm into the face
+	const side = HC[0] + HH[0] - 0.02, t = tool("old"), r = t.call({ scene: structuredClone(SCENE), spec: { prop1: [[0, "ride", { joint: "Head", of: "figure1", at: [0, HC[1], HC[2] + HH[2] - 0.04 + 0.015] }]], figure1: [[0, "idle", {}], [20, "pose", { L: { joint: "Head", at: [side, HC[1], HC[2]], with: "wrist" }, R: { joint: "Head", at: [-side, HC[1], HC[2]], with: "wrist" }, over: 20 }], [80, "pose", { L: "rest", R: "rest", over: 20 }]] } });
 	assert.equal(r.status, "ok", r.error);
 	const row = k => r.rows.find(x => x.key === k), C = t.state.last, clip = JSON.parse(readFileSync(t.clipFile, "utf8")), c = clip.characters[0];
 	const L = row("body:figure1.L hand>figure1"), deep = Math.max(...handPts(c, L.frame, "Left").map(p => -headSd(c, L.frame, p))) * 1000;
@@ -111,7 +112,7 @@ const SCENE = { frames: 120, characters: [{ id: "figure1", at: [0, 0], heading: 
 	const thru = row("body:figure1.limbs>figure1");
 	assert.ok(!thru || !/Hand in/.test(thru.note), `a hand that leaves the body its target was on from inside it is the tied row's: ${thru?.note}`);
 	assert.ok(r.text.includes("body lines (said once):"), "the first answer with a body line says what they measure");
-	assert.ok(C.scene.figure === undefined, "the kept scene of a spec with no part has no figure");
+	assert.ok(C.scene.figure !== undefined, "the kept scene of a spec that names a joint has the look whose drawn parts its hands meet (parts.js withFigure, engine-simple/hand-touch.js)");
 	// the same intent with the word, aimed from the drawn head: hands 0 to 30 mm off its sides, the box's back on the face
 	const hw = HEAD.h.map(v => v * B), t2 = tool("word"), r2 = t2.call({ scene: structuredClone(SCENE), spec: { prop1: [[0, "ride", { on: "figure1", part: "Head", at: [0, 0.02, hw[2] + 0.015 + 0.002] }]], figure1: [[0, "idle", {}], [20, "pose", { L: { on: "figure1", part: "Head", at: [hw[0] + 0.09, 0.025, -0.013] }, R: { on: "figure1", part: "Head", at: [-hw[0] - 0.09, 0.025, -0.013] }, over: 20 }], [80, "pose", { L: "rest", R: "rest", over: 20 }]] } });
 	assert.equal(r2.status, "ok", r2.error);
@@ -123,8 +124,9 @@ const SCENE = { frames: 120, characters: [{ id: "figure1", at: [0, 0], heading: 
 }
 {
 	// a limb through the own head (the left wrist 20 mm past the head's far side) and an arm through another body; a
-	// limb counts by its line: the forearm's depth again from its joints and the head's solid
-	const t = tool("through"), r = t.call({ scene: { frames: 60, characters: [{ id: "a", at: [0, 0], heading: 0 }, { id: "b", at: [0.45, 0], heading: 0 }], props: [] }, spec: { a: [[0, "idle"], [5, "pose", { L: { joint: "Head", at: [-(HC[0] + HH[0]) - 0.02, HC[1], HC[2]] }, R: { on: "b", part: "Spine2", at: [0, 0, 0] }, over: 8 }]], b: [[0, "idle"]] } });
+	// limb counts by its line: the forearm's depth again from its joints and the head's solid (the right hand's wrist, with: "wrist", in the
+	// middle of b's chest: its palm would meet the chest's surface, engine-simple/touch.js)
+	const t = tool("through"), r = t.call({ scene: { frames: 60, characters: [{ id: "a", at: [0, 0], heading: 0 }, { id: "b", at: [0.45, 0], heading: 0 }], props: [] }, spec: { a: [[0, "idle"], [5, "pose", { L: { joint: "Head", at: [-(HC[0] + HH[0]) - 0.02, HC[1], HC[2]] }, R: { on: "b", part: "Spine2", at: [0, 0, 0], with: "wrist" }, over: 8 }]], b: [[0, "idle"]] } });
 	assert.equal(r.status, "ok", r.error);
 	const own = r.rows.find(x => x.key === "body:a.limbs>a"), other = r.rows.find(x => x.key === "body:a.limbs>b"), ca = JSON.parse(readFileSync(t.clipFile, "utf8")).characters[0];
 	assert.ok(own && /deepest: LeftForeArm in Head/.test(own.note), `the left forearm across the own head: ${own?.note}`);
@@ -140,13 +142,13 @@ const SCENE = { frames: 120, characters: [{ id: "figure1", at: [0, 0], heading: 
 }
 {
 	// a limb that rests on a part is not through it: a hand put 5 mm off the hips' side with the word (the forearm's
-	// solid lies against the hips, its line outside them); the same hand aimed through the chest is
+	// solid lies against the hips, its line outside them); the same hand's wrist (with: "wrist") aimed through the chest is
 	const part = n => { const p = bodyParts("cube").find(x => x.name === n); return { c: p.c.map(v => v * B), h: p.h.map(v => v * B) }; }, hips = part("Hips");
 	const run = (name, L) => { const t = tool(name), r = t.call({ scene: { frames: 60, characters: [{ id: "a", at: [0, 0], heading: 0 }], props: [] }, spec: { a: [[0, "idle"], [5, "pose", { L, over: 10 }]] } }); assert.equal(r.status, "ok", r.error); return { r, c: JSON.parse(readFileSync(t.clipFile, "utf8")).characters[0] }; };
 	const rest = run("rest", { on: "a", part: "Hips", at: [hips.h[0] + 0.005, 0, 0] });
 	assert.ok(!rest.r.rows.some(x => x.key.startsWith("body:")), `a hand resting on the hip: no body row: ${rest.r.rows.filter(x => x.key.startsWith("body:")).map(x => `${x.key} ${x.note}`)}`);
 	assert.ok(lineIn(rest.c, 59, J.LeftForeArm, J.LeftHand, "Hips") <= 25 * B, "its forearm's line is not past the limit in the hips");
-	const far = run("far", { on: "a", part: "Spine2", at: [-part("Spine2").h[0], 0, 0] }), row = far.r.rows.find(x => x.key === "body:a.limbs>a");
+	const far = run("far", { on: "a", part: "Spine2", at: [-part("Spine2").h[0], 0, 0], with: "wrist" }), row = far.r.rows.find(x => x.key === "body:a.limbs>a");
 	assert.ok(row && /deepest: LeftForeArm in Spine2/.test(row.note), `a forearm through the chest to its far side: ${row?.note}`);
 	near(row.value, lineIn(far.c, row.frame, J.LeftForeArm, J.LeftHand, "Spine2"), 0.2, "the forearm's line in the chest, again");
 	// two bodies: a hand of one through the other's chest (a world point, so no target on that body): each part with its body

@@ -95,7 +95,7 @@ export function createScriptTool({ tools = [], signal, emit: createdEmit } = {})
 			// without node_modules.
 			const { CodemodeSandbox } = await import("@earendil-works/pi-codemode");
 			const runSignal = callSignal ?? signal;
-			const calls = [], pictures = [], thrown = new Map(), open = new Set();
+			const calls = [], pictures = [], thrown = new Map(), open = new Set(), guides = {};
 			let started = 0, picturesLeftOut = 0;
 			// A nested call's picture rides on the script's result; its row names it by place (1-based), or says it was left out.
 			const summarize = (name, result, args) => {
@@ -134,6 +134,8 @@ export function createScriptTool({ tools = [], signal, emit: createdEmit } = {})
 						} finally { open.delete(running); }
 						calls.push(summarize(tool.name, result, args));
 						report(index, tool.name, args, result?.ok === false ? "failed" : "done", result);
+						// A guide a nested answer carries (studio-guides.mjs) is the model's, not the code's: it rides on the script's own answer.
+						if (result?.guide && typeof result.guide === "object") { Object.assign(guides, result.guide); const { guide: _guide, ...rest } = result; return publicData(rest); }
 						return publicData(result);
 					},
 				})),
@@ -144,7 +146,7 @@ export function createScriptTool({ tools = [], signal, emit: createdEmit } = {})
 				// waited for, so the rows say what the scene holds
 				for (const until = Date.now() + SETTLE_MS; !result.ok && open.size && Date.now() < until; ) await new Promise(resolve => setTimeout(resolve, 10));
 				const output = result.output.filter(item => item.type === "text").map(item => item.text);
-				const seen = { ...(pictures.length ? { dataUrls: pictures } : {}), ...(picturesLeftOut ? { picturesLeftOut } : {}) };
+				const seen = { ...(pictures.length ? { dataUrls: pictures } : {}), ...(picturesLeftOut ? { picturesLeftOut } : {}), ...(Object.keys(guides).length ? { guide: guides } : {}) };
 				if (result.ok) return { ok: true, value: publicData(result.value), output, calls, ...seen };
 				return { ok: false, error: { kind: result.error.kind, message: result.error.message }, ...failedAt(calls, result.error, thrown, open.size), output, calls: [...calls], ...seen };
 			} finally {

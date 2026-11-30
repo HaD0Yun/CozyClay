@@ -2,7 +2,8 @@
 // editor gesture first." while the user drags something (src/studio-busy.js). That is not a failure of the command:
 // the sidecar re-sends it with backoff (250 ms doubling to 2 s) for up to 20 s, and says it is waiting meanwhile
 // (`onWait(true)`, then `onWait(false)` once it stops). Only a gesture still held after 20 s reaches the model, as a
-// soft TARGET_BUSY that says so; the task keeps running. Any other refusal is thrown at once, untouched.
+// soft TARGET_BUSY that says so; the task keeps running. Any other refusal is thrown at once, untouched. A sleep that
+// hears the editor (studio-events.mjs sleeper) ends a pause when the gesture ends; waitedMs is then the time slept.
 export const GESTURE_WAIT_MS = 20_000;
 const FIRST_DELAY_MS = 250, MAX_DELAY_MS = 2_000;
 
@@ -34,8 +35,10 @@ export async function waitOutGesture(send, { refused = null, signal, maxMs = GES
 			if (!isGestureBusy(error)) throw error;
 			if (waitedMs + delay > maxMs) throw Object.assign(error, { gestureTimedOut: true, waitedMs, tries });
 			if (!waiting) { waiting = true; onWait?.(true); }
-			if (!await sleep(delay, signal)) throw error;
-			waitedMs += delay; delay = Math.min(MAX_DELAY_MS, delay * 2); error = null;
+			// kind "gesture": a sleep that hears the editor (studio-events.mjs sleeper) ends when the gesture does, answering the ms it slept
+			const slept = await sleep(delay, signal, "gesture");
+			if (!slept) throw error;
+			waitedMs += slept === true ? delay : slept; delay = Math.min(MAX_DELAY_MS, delay * 2); error = null;
 		}
 	} finally { if (waiting) onWait?.(false); }
 }

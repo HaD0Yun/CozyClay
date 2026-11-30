@@ -46,7 +46,7 @@ const idOf = (s, studio) => Object.entries(s.ids.props).find(([, p]) => p.id ===
 	const deps = { studioScene, sceneShapes, readClip: () => ({ frameCount: 48, characters: [{ id: "a1" }], props: [] }), installClip: async () => ({ characterIds: [], objectIds: [], switched: [], ok: true }),
 		runScene: async options => { seen = options; return { wallMs: 1, compiles: 1, report: "x\nMissing: none", final: { clip: "c", scene: { characters: [], props: [] }, spec: {} } }; } };
 	const done = await runMotion({ words: "x", note: null, memoryKey: null, hub: { command: async () => describe }, workspaceHandle: "w", invoke: async () => ({}), env: { COZYCLAY_FIGURE: "block" }, deps, onScene: (ids, extra) => { said = extra; } });
-	assert.match(seen.request, /The Studio scene has 22 more objects, not given here: [^\n]*\bbench\b[^\n]*\. A request that names one gives it whole: name any you need in the Missing line\./);
+	assert.match(seen.request, /The Studio scene has 22 more objects, not given here: [^\n]*\bbench\b[^\n]*\. A request that names one gives it whole: name any you need in missing\./);
 	assert.equal(done.notGiven, "22 of the scene's objects went to the motion writer by id only, not whole (the start's held lists the ones it has); a request that names one, by its id or name, gives it whole.");
 	assert.equal(said.notGiven, done.notGiven, "the start of a background motion says it too");
 	console.log("PASS past the count: named and near first; the rest told by id to the writer and as a count to the agent");

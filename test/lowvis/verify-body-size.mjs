@@ -21,6 +21,7 @@ import { INDEX as J, JOINT_COUNT, REST, TIPS, qRotate } from "../../src/lowvis/r
 import { createCompileTool } from "../../src/lowvis/pi/compile-tool.mjs";
 import { runScene } from "../../src/lowvis/pi/harness.mjs";
 import { BODY_SCALE, OFF, systemPrompt } from "../../src/lowvis/pi/prompt.mjs";
+import { manualBefore } from "./manual-before.mjs";
 import { drawSheet } from "../../src/lowvis/pi/render.mjs";
 import { elementByPath } from "../../src/studio-elements.js";
 
@@ -104,9 +105,11 @@ const masked = text => text.replace(/build [\d.]+ ms/, "build N ms");
 		.replace("; a scene before any spec is placed, not compiled.", ".").replace(/(\. The reply says what the edit did\.|the last scene and spec\.) After every change/, "$1 Every call compiles, checks and renders by itself. After every change")
 		.replace("HOW TO WORK\n1. Send", "HOW TO WORK\n1. Write a motion design first, 3 to 6 lines: the phases with frame ranges, the contacts, where the weight is, the key pose that must read.\n2. Send").replace("\n2. Stop when", "\n3. Stop when")
 		.replace(/\n3\. Then report in 2 or 3 sentences in the user's language( \(or as your last call's report\))?,/, "\n4. Then report in 2 or 3 sentences in the user's language,");
-	const promptWas = (...a) => withoutMass(withoutEarly(withoutTold(systemPrompt(...a))));
+	const promptWas = (...a) => withoutMass(withoutEarly(withoutTold(manualBefore(systemPrompt(...a), a[0], a[1] ?? [])))); // the rare words' detail put back (manual-before.mjs)
 	// the inside rows (verify-inside.mjs) are switched off in the variants that have them, and the studio's kinds (verify-attach-bone.mjs)
-	for (const [variant, was] of Object.entries(BEFORE)) assert.equal(hash(withoutLine(withoutLegs(withoutHeld(withoutLaunch(withoutJumps(withoutReach(withoutCarry(withoutHands(withoutShare(withoutOver(noCount(withoutWhy(withoutTurned(withoutSteps(withoutBalance(withoutFlow(withoutOrder(withoutParts(withoutBodyParts(promptWas(variant, variant === "studio" ? ["body", "inside", "balance", "kinds"] : variant === "base" ? ["inside"] : [])))))))))))))), variant))))))), was, `${variant}: the manual without the body step is the one of before, byte for byte`);
+	// and the SPEC lines on plants that step onto a top (engine-simple/step-up.js), taken out
+	const withoutTops = text => text.replace("\n    A planted foot stands on a top under it up to 0.43 m (times the body's scale) over the plant before; a run's on none higher.", "");
+	for (const [variant, was] of Object.entries(BEFORE)) assert.equal(hash(withoutTops(withoutLine(withoutLegs(withoutHeld(withoutLaunch(withoutJumps(withoutReach(withoutCarry(withoutHands(withoutShare(withoutOver(noCount(withoutWhy(withoutTurned(withoutSteps(withoutBalance(withoutFlow(withoutOrder(withoutParts(withoutBodyParts(promptWas(variant, variant === "studio" ? ["body", "inside", "balance", "kinds"] : variant === "base" ? ["inside"] : [])))))))))))))), variant)))))))), was, `${variant}: the manual without the body step is the one of before, byte for byte`);
 	assert.ok(OFF.includes("body"), "the body step can be switched off by name");
 	const studio = systemPrompt("studio"), limits = elementByPath("character.scale");
 	assert.deepEqual(BODY_SCALE, { min: limits.min, max: limits.max }, "the sizes a body may have are the Studio's limits of a character's scale");
@@ -118,9 +121,10 @@ const masked = text => text.replace(/build [\d.]+ ms/, "build N ms");
 	// 2018 since a prop may be a line: size optional, line { length, thick } (engine-simple/line.js, verify-line.mjs): +116
 	// 2014 since the spec says it replaces the kept spec whole, not "Send the whole spec when it changes" (harness.mjs): -4
 	// 2009 since edit takes scene entries, a call may carry its report, and the descriptions are shorter (harness.mjs): -5
+	// 2601 since the report is described and missing and install are fields of the call (harness.mjs): +592; the manual lost 283 of the Missing and Install lines and 3,626 in all
 	const chars = async off => (await runScene({ name: "body-schema", request: "x", variant: "studio", off, env: {}, outDir: join(TMP, "schema") })).prompt.toolChars;
-	assert.equal(await chars(["body"]), 2009, "with the step off the tool's schema is the one of before");
-	assert.ok(await chars([]) > 2009, "with it a character has the two fields");
+	assert.equal(await chars(["body"]), 2601, "with the step off the tool's schema is the one of before");
+	assert.ok(await chars([]) > 2601, "with it a character has the two fields");
 	console.log("ok manual: every variant without the body step is byte for byte the manual of before; with it the scene has scale and tint");
 }
 
@@ -144,7 +148,7 @@ const SIM = {
 		const valid = validateClip(parsedOf({ clip: sized }));
 		assert.ok(valid.ok, `scale ${s}: the clip is valid at its own bone lengths (${valid.errors.join("; ")})`);
 	}
-	assert.deepEqual(Object.keys(unit.characters[0]).filter(k => k !== "holds" && k !== "turns"), ["id", "pos", "quat"], "an unsized character has no scale or tint field"); // holds, turns: which hands hold, and how (clip.js)
+	assert.deepEqual(Object.keys(unit.characters[0]).filter(k => k !== "holds" && k !== "turns" && k !== "touches"), ["id", "pos", "quat"], "an unsized character has no scale or tint field"); // holds, turns: which hands hold, and how; touches: which hands meet a surface (clip.js)
 	console.log("ok similarity: a scene and its bodies at 0.5 and 1.6 give the unit motion times the scale (walk, carry, place, hold, sit, stand, a foot key, a look)");
 }
 

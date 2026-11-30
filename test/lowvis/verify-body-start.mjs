@@ -71,7 +71,10 @@ const worst = (a, b) => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0
 	// were locomotion 25befceded8c9fdc, push 04f8b34932c751ed (push 80e02ff80b746dab with the palm turn alone)
 	// object, duo, push, chop and bowl again when the reach assist came to lower a body by its trunk first and to keep it over its feet (low-reach.js; in each of them the assist was engaged before too, and the clip differs from its first such frame on);
 	// were object d6853413e835b575, duo 56a74df97ef6e8cb, push 4d5727278eead74f, chop bed5493f5e2e169e, bowl ba9011267f40084e
-	const BEFORE = { locomotion: "288970a86d7f0a78", sit: "12338d4e5742f546", object: "b5834303186c2af3", duo: "c23765c66ab88b3e", push: "fe0bdcdcff31d85d", chop: "6127f0c6d617d439", bowl: "338b1aab93fb6cab" };
+	// push again when a pose came to close a gap of 1 to 3 frames (flow.js joinKeys: its right hand at frame 309); was fe0bdcdcff31d85d
+	// duo, push, chop and bowl again when a hand target on a surface became the palm's place (engine-simple/touch.js);
+	// were duo c23765c66ab88b3e, push ee2145a5be9523d0 (668c41b4b0458ef1 with the palm's place alone), chop 6127f0c6d617d439, bowl 338b1aab93fb6cab
+	const BEFORE = { locomotion: "288970a86d7f0a78", sit: "12338d4e5742f546", object: "b5834303186c2af3", duo: "047d0a8ae6268cf3", push: "083ca7b273c5c06c", chop: "220c0227d8c4e64d", bowl: "448e8ce7c56b210a" };
 	assert.deepEqual(DEMO_IDS.slice().sort(), Object.keys(BEFORE).sort(), "every demo has a digest");
 	for (const demo of DEMO_IDS) {
 		const { default: spec } = await import(`../../src/lowvis/engine-simple/demos/${demo}.js`);

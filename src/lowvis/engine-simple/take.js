@@ -10,12 +10,20 @@ import { add, clamp, len, mul, qConj, qMul, qRotate, sub } from "./math.js";
 import { PAD } from "./prop-frame.js";
 import { solveSized } from "./size.js";
 import { ARM_LEN } from "./solve.js";
+import { distTo, meetPoint, pointOf, propShapes, towardOn } from "./touch.js";
 
 const HAND = [J.LeftHand, J.RightHand], ARM = [J.LeftArm, J.RightArm];
 /** A point l in prop p's own frame brought to within pad of its box: the nearest point at most pad off its surface. */
 const onBox = (p, l, pad) => {
 	const q = l.map((v, n) => clamp(v, -p.size[n] / 2, p.size[n] / 2)), d = len(sub(l, q));
 	return d > pad ? add(q, mul(sub(l, q), pad / d)) : l;
+};
+
+/** The point of prop p's surface (its nearest drawn part) where world point y meets it from x, in p's own frame (s: the
+ *  scale of the body whose hand it is). */
+const onSurface = (p, s, y, x) => {
+	const S = propShapes(p, s, true).reduce((a, b) => (!a || distTo(b.S, y) < distTo(a.S, y) ? b : a), null).S;
+	return qRotate(qConj(p.q), sub(towardOn(S, y, x), p.c));
 };
 
 /** A hold event e of character c on its own frame f (e.wait, from holdKeys): settles each hand's place and when the
@@ -26,17 +34,19 @@ export function settleHold(e, c, f, p) {
 	const { over, hands } = e.wait, pose = c.world ?? solveSized(c.body[f], {}, c.s), pad = PAD * c.s;
 	let off = 0;
 	for (const h of hands) {
-		const hand = qRotate(qConj(p.q), sub(pose.pos[HAND[h.i]], p.c));
+		const kind = h.place.with ?? "wrist", x = meetPoint(pose, h.i, kind, c.s), hand = qRotate(qConj(p.q), sub(x, p.c)); // the point of the hand its place is for (touch.js)
 		h.near = h.place.at === undefined;
-		h.place.at ??= onBox(p, hand, pad);
-		off = Math.max(off, len(sub(hand, h.place.at)));
+		const surface = kind !== "wrist" && onSurface(p, c.s, h.place.at ? add(p.c, qRotate(p.q, h.place.at)) : x, x);
+		h.place.at ??= surface ?? onBox(p, hand, pad);
+		h.off = len(sub(hand, surface ?? h.place.at));
+		off = Math.max(off, h.off);
 	}
 	delete e.wait;
 	if (over > 0 && off > pad) { e.f = f + over; return false; }
-	for (const h of hands) { // take hold now: no blend, the keep key from this frame (no at: where the hand is)
+	for (const h of hands) { // take hold now: no blend, the keep key from this frame (no at: where the hand is; its palm, or the point with names, within a pad of the prop: on the surface there)
 		if (h.blend) h.list.splice(h.list.indexOf(h.blend), 1);
 		h.keep.f = f;
-		if (h.near) delete h.keep.place;
+		if (h.near && ((h.place.with ?? "wrist") === "wrist" || h.off > pad)) delete h.keep.place;
 		h.list.sort((a, b) => a.f - b.f || (a.auto ? 0 : 1) - (b.auto ? 0 : 1));
 	}
 	e.f = f;
@@ -50,10 +60,10 @@ export function settleHold(e, c, f, p) {
 export function inHand(p, c, f) {
 	const pose = c.poseNow, i = p.hand, hp = pose.pos[HAND[i]], hq = pose.quat[HAND[i]];
 	if (!p.gq) {
-		const l = qRotate(qConj(p.q), sub(hp, p.c)), g = onBox(p, l, PAD * c.s);
-		p.gq = qMul(qConj(hq), p.q); p.grip = qRotate(p.gq, mul(g, -1));
+		const kind = p.point ?? "wrist", x = meetPoint(pose, i, kind, c.s), l = qRotate(qConj(p.q), sub(x, p.c)), g = kind === "wrist" ? onBox(p, l, PAD * c.s) : onSurface(p, c.s, x, x); // the point of the hand that holds it, on its surface (touch.js)
+		p.gq = qMul(qConj(hq), p.q); p.grip = sub(mul(pointOf(HAND[i], kind).off, c.s), qRotate(p.gq, g));
 		const beyond = len(sub(add(p.c, qRotate(p.q, g)), pose.pos[ARM[i]])) - ARM_LEN * c.s;
-		p.took = { f, d: len(sub(l, g)), why: { slow: c.solved.slow[i], beyond, near: true } };
+		p.took = { f, d: len(sub(l, g)), why: { slow: c.solved.slow[i], beyond, near: true, point: kind } };
 	}
 	if (p.took.f === f) Object.assign(c.U.hands[i], { took: p.took.d, tookWhy: p.took.why, prop: p.id, key: c.U.hands[i].by ?? c.U.hands[i].key }); // the hold's own frame
 	p.q = qMul(hq, p.gq); p.c = add(hp, qRotate(hq, p.grip));

@@ -22,10 +22,21 @@ const ASSISTED = "a held mass or the reach assist moves a body to keep its balan
 /** The engine's SPEC FORMAT comment block, without the comment marks. */
 export function specFormat() {
 	const lines = readFileSync(new URL("../engine-simple/engine.js", import.meta.url), "utf8").split("\n");
-	const from = lines.findIndex(l => l.startsWith("// SPEC FORMAT")), to = lines.findIndex((l, i) => i > from && !l.startsWith("//"));
+	const from = lines.findIndex(l => l.startsWith("// SPEC FORMAT")), to = lines.findIndex((l, i) => i > from && (!l.startsWith("//") || l.startsWith("// ON USE")));
 	if (from < 0 || to < 0) throw new Error("engine.js: the SPEC FORMAT header comment was not found");
 	const text = lines.slice(from, to).map(l => l.replace(/^\/\/ ?/, "")).join("\n");
 	return switchedOn() ? text.replace(HELD, ASSISTED) : text;
+}
+/** The ON USE paragraphs of that comment, { <name>: text }: the detail of the words the SPEC text marks (detail on use). */
+function onUse() {
+	const lines = readFileSync(new URL("../engine-simple/engine.js", import.meta.url), "utf8").split("\n"), from = lines.findIndex(l => l.startsWith("// ON USE")), out = {};
+	let name = null;
+	for (const l of lines.slice(from + 1)) {
+		if (!l.startsWith("//")) break;
+		const head = /^\/\/ (\w+): (.*)$/.exec(l);
+		if (head && !l.startsWith("//  ")) { name = head[1]; out[name] = head[2]; } else if (name) out[name] += `\n${l.replace(/^\/\/ ?/, "")}`;
+	}
+	return out;
 }
 
 const m = v => v.toFixed(2);
@@ -53,15 +64,18 @@ export function features(variant = "base", off = []) {
 	if (bad.length) throw new Error(`off: want any of ${OFF.join(", ")}, got ${bad.join(", ")}`);
 	return Object.fromEntries(Object.entries(FEATURES[variant]).filter(([k]) => !off.includes(k)));
 }
-const REACH = `\n- hand, foot, elbow off its target: how far a wrist, an ankle or an elbow is from the point its action gave it, on the frames after that action's blend has ended, told when over 10 mm (an elbow only its wrist's own target holds: once, and again when that has changed by over 10 mm); the note names the side, the action, on how many frames it is over 10 mm off, and what holds the limb on its worst frame, from what the engine knows there, the largest part of the miss first. A reason that starts with "why:" lies in the spec (where the body, the target or the timing is, or another target of the same arm); one that starts with "engine limit:" is a miss, or most of one, that nothing the engine knows accounts for.`;
+const REACH = `\n- hand, foot, elbow off its target: how far a wrist (where its target is on a surface, the point of the hand that meets it), an ankle or an elbow is from the point its action gave it, on the frames after that action's blend has ended, told when over 10 mm (an elbow only its wrist's own target holds: once, and again when that has changed by over 10 mm); the note names the side, the action, on how many frames it is over 10 mm off, and what holds the limb on its worst frame, from what the engine knows there, the largest part of the miss first. A reason that starts with "why:" lies in the spec (where the body, the target or the timing is, or another target of the same arm); one that starts with "engine limit:" is a miss, or most of one, that nothing the engine knows accounts for.`;
 const REPEAT = `\nAny list: repeat {len, times}   the actions of this id from this frame up to len frames later play times times in a row: the engine copies them to +len, +2 * len and so on. Write the span once.`;
-const TILT = `\nIn pose: tilt: [pitch, roll], about: "hips" | "feet" | [x,y,z], shift: [x,y,z]   turns the whole figure, as it is posed, about one point, then moves it by shift (world metres). pitch > 0 tips it forward (90 = face down, 180 = upside down), roll > 0 tips it toward its own left; an angle may pass 360 for a full turn. about is the point that stays in place: the Hips joint (default), the floor between the feet, or a world point. Hand and foot targets given as world points or on props keep their place; body-frame targets and the feet of the body layer turn with the figure. tilt, about and shift keep their values until a later tilt or shift (a shift alone keeps the tilt and about); tilt: [0, 0] stands it up again. The floor does not hold a tilted figure: place it with shift.`;
+const TILT_DETAIL = `\nIn pose: tilt: [pitch, roll], about: "hips" | "feet" | [x,y,z], shift: [x,y,z]   turns the whole figure, as it is posed, about one point, then moves it by shift (world metres). pitch > 0 tips it forward (90 = face down, 180 = upside down), roll > 0 tips it toward its own left; an angle may pass 360 for a full turn. about is the point that stays in place: the Hips joint (default), the floor between the feet, or a world point. Hand and foot targets given as world points or on props keep their place; body-frame targets and the feet of the body layer turn with the figure. tilt, about and shift keep their values until a later tilt or shift (a shift alone keeps the tilt and about); tilt: [0, 0] stands it up again. The floor does not hold a tilted figure: place it with shift.`;
+const TILT = `\nIn pose: tilt: [pitch, roll], about: "hips" | "feet" | [x,y,z], shift: [x,y,z]   turns the whole figure, as it is posed, about one point, then moves it by shift (world metres). pitch > 0 tips it forward (90 = face down, 180 = upside down), roll > 0 tips it toward its own left (detail on use).`;
+const MASS = ` mass: its kilograms (detail on use).`;
 const TURN = ` turn: degrees about Y; at 0 its d side lies along Z, at 90 along X.`;
 /** The sizes a body may have: the Studio's own limits of a character's scale (src/studio-elements.js). */
 export const BODY_SCALE = Object.freeze({ min: elementByPath("character.scale").min, max: elementByPath("character.scale").max });
-const BODY = ` A character's scale is the size of its body, from ${BODY_SCALE.min} to ${BODY_SCALE.max}; at 1 it is the figure of CONVENTIONS. The engine multiplies every length that belongs to that body by it: its joints and feet, its steps, where it sits and lies, the space between a wrist and what the hand holds, the most a hand moves per frame, every length the SPEC text gives as the engine's own. Lengths you write stay metres of the world, in the body frame too. tint is its colour, "#rrggbb". Left out, a character keeps the scale and tint it has; a new one has scale 1 and the default grey. The sheets draw each body at its scale, and in its tint when it has one (else in a colour of the sheet's own); the tool's bodies line says both.`;
+const BODY_DETAIL = ` A character's scale is the size of its body, from ${BODY_SCALE.min} to ${BODY_SCALE.max}; at 1 it is the figure of CONVENTIONS. The engine multiplies every length that belongs to that body by it: its joints and feet, its steps, where it sits and lies, the space between a wrist and what the hand holds, the points of a hand that meet a surface, the most a hand moves per frame, every length the SPEC text gives as the engine's own. Lengths you write stay metres of the world, in the body frame too. tint is its colour, "#rrggbb". Left out, a character keeps the scale and tint it has; a new one has scale 1 and the default grey. The sheets draw each body at its scale, and in its tint when it has one (else in a colour of the sheet's own); the tool's bodies line says both.`;
 /** The figure at scale 1 when the Studio's look has another body than the rig's (src/lowvis/studio/figure.js lookBody):
  *  its sizes, and that the engine's own lengths are given for the rig's body and multiplied by b too. */
+const BODY = ` A character's scale is the size of its body, from ${BODY_SCALE.min} to ${BODY_SCALE.max}, at 1 the figure of CONVENTIONS; tint is its colour, "#rrggbb" (detail on use).`;
 const SIZES = b => `It stands ${m(head * b)} m tall, Hips joint ${m(hips * b)} m and shoulders ${m(shoulder * b)} m over the floor, ${m(arm * b)} m from shoulder to wrist. That is the engine's reference figure (${m(head)} m tall) times ${b}: every length the SPEC text and the tool's lines give as the engine's own is the reference figure's, and the engine multiplies it by ${b}, as it does every length of the body.`;
 // tops: the Studio tells a prop's drawn shape (src/lowvis/studio/scene.js parts), which the tool keeps set (shapes.mjs)
 const PARTS = ` parts (told by the Studio's scene and the tool, not written by you): the shape the Studio draws for a prop when it is not its box, as boxes { name, at: centre from the prop's centre, size, turn?: [x, y, z] degrees } in the prop's own frame; the tool sets them on your scene on every call and tells you when they change.`;
@@ -88,7 +102,7 @@ export const seenFrames = (fps = CLIP_FPS) => Math.ceil(0.1 * fps - 1e-9);
 const INSIDE = `\n- inside: how deep a body (its drawn parts, the hands left out) or a prop with moves: true is inside another prop, told when deeper than 25 mm (times the body's scale) on ${seenFrames()} frames or more, or on the clip's first or last frame. The first answer with such a line says what it measures and leaves out.`;
 const GAPS = `\n- to the drawn: a hand, a foot, standing feet or a seat your spec puts on a prop with parts, told when it ends more than 30 mm (times the body's scale) from the nearest part on ${seenFrames()} frames or more, with that part; a seat floats over or sinks into the part top under the hips.
 - on a drawn body: a hand or foot your spec puts on a body, or a prop riding a joint, inside a drawn part past 25 mm or off the body past 30 mm, and an arm through its own body or a body through another past 25 mm (times the body's scale), on ${seenFrames()} frames or more, with the part.`;
-const MASS = ` mass: its kilograms. Held, it rests in the hand before it rises, comes nearer the body as mass x distance nears what the body carries (not where a pose places the hands) and leans the body away.`;
+const MASS_DETAIL = ` mass: its kilograms. Held, it rests in the hand before it rises, comes nearer the body as mass x distance nears what the body carries (not where a pose places the hands) and leans the body away.`;
 const HOLLOW = ` hollow: true marks a prop that things may be inside: it is left out of the inside numbers.`;
 const KINDS = ` A prop the Studio lists with kind is a Studio object that has no box of its own (an effect, a light, a group of objects; kind says which): a ${POINT} m box centred on its place, hollow. A motion moves it as any prop (a hand holds it, ride puts it on a joint or a prop, keys move it) and the Studio object goes with the box's centre on every frame, keeping its kind and its own turn against the box. Every prop you add is a plain box, ball or line.`;
 const BAL = `\n- at rest: centre of mass outside its supports: on the frames where a body is at rest, how far its centre of mass, dropped to the floor, lies outside the area its supports span, told when over ${Math.round(BALANCE.outside * 1000)} mm times its scale. The first answer with such a line says what counts as rest and as a support.`;
@@ -118,9 +132,19 @@ const WORK = {
 2. Stop when the action reads. A difference that two fixes have not removed (a spike says 3 compiles in a row) is the engine's: leave it and name it in the Missing line.`,
 };
 export const VARIANTS = Object.keys(FEATURES);
+/** The parts of the manual told on use (manual-parts.mjs), by name: the detail of a word the always-read text marks
+ *  (detail on use), for a variant without the flags in off; null when the variant has no such word. */
+export function manualPart(name, variant = "base", off = []) {
+	const f = features(variant, off), spec = onUse(), parts = text => (f.tops ? text : noParts(text)), strip = text => text.replace(/^\s+/, "");
+	const all = { launch: () => spec.launch, line: () => `${parts(spec.line)}\nIts rows (THE NUMBERS):${LINE}`, mass: () => strip(MASS_DETAIL), tilt: () => (f.tilt ? strip(TILT_DETAIL) : null), body: () => (f.body ? strip(BODY_DETAIL) : null) };
+	return all[name]?.() ?? null;
+}
+const ON_USE = " A word marked (detail on use) has its detail told once: with the request when the scene or the motion you start from has it, else in the answer to the first call whose scene or spec has it.";
 // The Studio variant only (bin/agent/motion-run.mjs installs the last compile of a run that ends on its report): the
 // report line that keeps it out.
-const INSTALL = "\nYour last compile is installed once you report; to keep it out, put the line Install: no before the Missing line and say why.";
+const REPORT = "3. Then send report, missing and install with your last call (the tool says what each is).";
+// the report's one gate (placed.mjs reportTaken), said where the variant sends the report as fields of the call (words)
+const GATE = "Numbers and pictures are information, not a gate.", FIELDS_GATE = "Numbers and pictures are information; the one gate is the report's (its field says when it is taken).";
 
 /** The system prompt of a variant (VARIANTS), without the flags listed in off. body: the figure at scale 1 as a share of
  *  the rig's own body (src/lowvis/studio/figure.js lookBody: the body of the look the Studio draws; any value that is not
@@ -143,12 +167,21 @@ ${f.tops ? specFormat().replace("sit {on:propId}", "sit {on:propId} | sit {heigh
 ease names: ${Object.keys(EASE).join(", ")}.
 
 THE TOOL
-motion({ scene, spec }). A later call may send only what changed: the tool keeps the last scene and spec; a scene before any spec is placed, not compiled.${f.edit ? EDIT : ""} After every change you get the overview sheet (up to 8 frames at your action boundaries, three-quarter view, the whole scene in frame) and the frames around each spike of a check. look: { frames: [...], view: "three" | "side" | "front" | "top", focus: "<id>" | { joint, of: "<characterId>" }, props: "outline" } adds a sheet of other frames, another view, a close framing on one character, prop or joint (joints as for a hand target), or every prop drawn as its edges alone (a body inside or behind it shows), in the same call or alone. Only the images of your latest call stay visible to you; the text of every call stays.
+motion({ scene, spec }). A later call may send only what changed: the tool keeps the last scene and spec; a scene before any spec is placed, not compiled.${f.edit ? EDIT : ""}${ON_USE} After every change you get the overview sheet (up to 8 frames at your action boundaries, three-quarter view, the whole scene in frame) and the frames around each spike of a check. look: { frames: [...], view: "three" | "side" | "front" | "top", focus: "<id>" | { joint, of: "<characterId>" }, props: "outline" } adds a sheet of other frames, another view, a close framing on one character, prop or joint (joints as for a hand target), or every prop drawn as its edges alone (a body inside or behind it shows), in the same call or alone. Only the images of your latest call stay visible to you; the text of every call stays.
 
 THE NUMBERS
-${NUMBERS[f.text]}${JUMPS}${LINE}${f.reach ? REACH : ""}${f.inside ? INSIDE : ""}${f.tops ? GAPS : ""}${f.pace ? PACE + AIR : ""}${f.balance ? BAL : ""}
+${f.words ? NUMBERS[f.text].replace(GATE, FIELDS_GATE) : NUMBERS[f.text]}${JUMPS}${f.reach ? REACH : ""}${f.inside ? INSIDE : ""}${f.tops ? GAPS : ""}${f.pace ? PACE + AIR : ""}${f.balance ? BAL : ""}
 
 HOW TO WORK
-${WORK[f.text]}
-3. Then report in 2 or 3 sentences in the user's language${f.words ? " (or as your last call's report)" : ""}, and end with one line:
-Missing: <what the engine could not express, or none>${variant === "studio" ? INSTALL : ""}`; };
+${f.words ? `${WORK[f.text].replace("in the Missing line", "in missing")}\n${REPORT}` : `${WORK[f.text]}\n3. Then report in 2 or 3 sentences in the user's language, and end with one line:\nMissing: <what the engine could not express, or none>`}`; };
+
+/** The characters of each section of a system prompt (a heading is a line in capitals), the text before the first as "role". */
+export function sectionsOf(text) {
+	const out = {};
+	let at = "role";
+	for (const line of text.split("\n")) {
+		if (/^[A-Z][A-Z' ]+[A-Z](?: \(.*\))?$/.test(line)) at = line.replace(/ \(.*\)$/, "");
+		out[at] = (out[at] ?? 0) + line.length + 1;
+	}
+	return out;
+}

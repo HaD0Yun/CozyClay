@@ -70,7 +70,7 @@ try {
 	// 2. the tool from a kept motion
 	let n = 0;
 	const tool = kept => { const k = n++; return createCompileTool({ name: "edit", outDir: join(TMP, `${k}`), clipFile: join(TMP, `${k}.json`), variant: "studio", kept }); };
-	const scene = { frames: 96, characters: [{ id: "a", at: [0, 0], heading: 0 }, { id: "b", at: [1.5, 0], heading: 0 }], props: [{ id: "box", size: [0.4, 0.4, 0.4], at: [0, 0.2, 2.6] }] };
+	const scene = { frames: 96, characters: [{ id: "a", at: [0, 0], heading: 0 }, { id: "b", at: [1.5, 0], heading: 0 }], props: [{ id: "box", size: [0.4, 0.8, 0.4], at: [0, 0.4, 2.6] }] }; // taller than a step (engine-simple/step-up.js): a walks into it
 	const first = { a: [[0, "idle"], [10, "walk", { to: [0, 2] }], [50, "pose", { lean: 15, over: 12 }]], b: [[0, "idle"], [20, "walk", { to: [1.5, 2] }]] };
 	const edit = { a: [[10, "walk", { to: [0, 2.6] }]], b: [[60, "turn", { heading: -90 }]] };
 	const whole = applyEdit(first, edit).spec;

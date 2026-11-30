@@ -96,7 +96,7 @@ const TASK_USER = "USER'S WORDS (the user's last message to the Studio, exactly 
 // ADDED_BEFORE: the line as it was before a body could have a scale and a tint; it is still the line while that step is off
 const ADDED_BEFORE = "What your scene adds becomes Studio content: a new character a figure, a new prop a plain object named by its id, at the place, size and turn you give. After you, the Studio agent gives your props a look over the same box and adds what the body does not touch (background, light, camera); it keeps their place, size and turn.";
 // PLAIN: said while the kinds step is on (a new prop is never an object of another kind); with it off the line is as before
-const PLAIN = " A new prop is only ever a plain box, ball or line, never an object of another kind: when the request needs one the scene does not list with its kind, say so in the Missing line.";
+const PLAIN = " A new prop is only ever a plain box, ball or line, never an object of another kind: when the request needs one the scene does not list with its kind, say so in missing.";
 const ADDED = ADDED_BEFORE.replace(" After you,", `${PLAIN} A character's scale and tint are the Studio character's own scale and tint: the ones your scene gives are set on it, one it leaves out stays as the Studio has it. After you,`);
 const recordingDeps = requests => ({
 	studioScene: () => ({ scene: { characters: [], props: [], others: [] }, ids: { characters: {}, props: {}, switch: [] } }),
@@ -160,7 +160,9 @@ const turnOf = (value, env, deps) => turnMotionDoor({ value: { context: { host: 
 		await turn(LATER);
 		for (let i = 0; i < 100 && requests.length < 4; i++) await new Promise(resolve => setTimeout(resolve, 10));
 		assert.equal(requests.length, 4, "two tasks, two motion calls each");
-		assert.ok(taskTexts.every(text => !text.includes(WORDS) && !text.includes(LATER)), "the task's own text does not carry the user's message");
+		// the agent's own instructions do not carry the user's message; the task's header quotes it as typed (studio-tasks.mjs taskHeader)
+		assert.ok(taskTexts.every(text => { const instructions = text.slice(text.indexOf("</task>")); return !instructions.includes(WORDS) && !instructions.includes(LATER); }), "the instructions do not carry the user's message");
+		assert.ok(taskTexts[0].includes(`as typed: "${WORDS}"`) && taskTexts[1].includes(`as typed: "${LATER}"`), "the header quotes the message of the turn that dispatched it");
 		assert.ok(requests[0].startsWith(`${TASK_USER}${WORDS}\n\n${NOTE}note for sit 1\n\n`), requests[0]);
 		assert.ok(requests[1].startsWith(`${TASK_USER}${WORDS}\n\n${NOTE}second note for sit 1\n\n`), requests[1]);
 		assert.ok(requests[2].startsWith(`${TASK_USER}${LATER}\n\n${NOTE}note for sit 2\n\n`), requests[2]);

@@ -10,7 +10,7 @@
 export function createJob({ seat, scene, row, turn = null }) {
 	const waiting = [];
 	const job = {
-		seat, first: seat, last: seat, stop: new AbortController(), held: null, changed: new Set(), installed: false, settled: false, ended: false, wentIn: null, collected: false, told: false, scene, turn, row, offer: null,
+		seat, first: seat, last: seat, stop: new AbortController(), held: null, changed: new Set(), installed: false, settled: false, ended: false, stopped: false, wentIn: null, collected: false, told: false, scene, turn, row, offer: null,
 		/** A turn takes the motion over: its install and draft run there, its compiles show on that turn's rows. */
 		adopt(next) { job.seat = job.last = next; job.row = null; for (const resolve of waiting.splice(0)) resolve(next); },
 		/** The turn that held it has ended without it: nothing waits on that turn any more. */
@@ -33,6 +33,9 @@ const LEFT = Symbol("left");
 export async function installIn(job, install) {
 	job.told = job.ended = true;
 	for (;;) {
+		// the user stopped the turn that asked for it: that turn will not answer, so the install is kept out (code "kept":
+		// motion-run.mjs offers the compiled motion, which motion_result install: true installs) instead of waiting for a turn
+		if (job.stopped) { job.installed = true; throw Object.assign(new Error("The user stopped the turn that asked for this motion, so its last compiled motion is not installed."), { code: "kept" }); }
 		const s = await seatOf(job);
 		const done = await s.hold(async () => {
 			if (job.seat !== s) return LEFT;
@@ -61,6 +64,6 @@ export function cutWith(jobs, turns, key, value) {
 /** What the agent of a later turn is told of a motion an earlier turn of the conversation left uncollected, or null. */
 export function jobNote(job) {
 	if (job.collected) return null;
-	const state = job.wentIn ? "was installed in that turn; motion_result answers its result" : job.settled || job.ended ? "has ended and nothing of it is installed; motion_result answers it" : "is still being written and nothing of it is installed; motion_result waits for it and answers it";
+	const state = job.wentIn ? "was installed in that turn; motion_result answers its result" : job.stopped ? `${job.settled ? "has ended" : "is still being written"} after the user stopped that turn, so nothing of it is installed; motion_result ${job.settled ? "" : "waits for it and "}answers it` : job.settled || job.ended ? "has ended and nothing of it is installed; motion_result answers it" : "is still being written and nothing of it is installed; motion_result waits for it and answers it";
 	return `Studio motion observation: a motion that an earlier turn of this conversation started ${state}.`;
 }
