@@ -118,12 +118,10 @@ the scene in its own natural motion.
   <sub><b>Previs</b> staged, moved and shot in CozyClay · <b>AI video reference</b> one light mosaic frame in four, a moving blur between · <b>Seedance 2.5 take</b> same camera, same cuts, a person instead of a mannequin</sub>
 </p>
 
-| | |
-| --- | --- |
-| **AI video reference (zip)** | The reference video, a `prompt.txt` with each shot's camera move and cuts, and the scene as data. The agent that built the scene writes what happens in each shot and when. |
-| **Written by a model, built by an engine** | Describe the action. A motion writer plans it, a deterministic engine makes every frame and checks foot slide, contacts and balance. Runs follow captured runners; jumps follow gravity. |
-| **Cube figures in a toon look** | Characters are cube figures, drawn flat with black lines. The Studio opens on the stage with the agent beside it, and you bring your own ChatGPT, Claude or API key. |
-| **Undo anything** | Every edit, including each change the agent makes, is one undo step. |
+- **AI video reference (zip).** The reference video, a `prompt.txt` with each shot's camera move and cuts, and the scene as data. The agent that built the scene writes what happens in each shot and when.
+- **Written by a model, built by an engine.** Describe the action. A motion writer plans it, a deterministic engine makes every frame and checks foot slide, contacts and balance. Runs follow captured runners; jumps follow gravity.
+- **Cube figures in a toon look.** Characters are cube figures, drawn flat with black lines. The Studio opens on the stage with the agent beside it, and you bring your own ChatGPT, Claude or API key.
+- **Undo anything.** Every edit, including each change the agent makes, is one undo step.
 
 Everything in 3.3 is in the [changelog](CHANGELOG.md).
 
