@@ -39,6 +39,10 @@ function normalizedState(value) {
 		firstLaunchHeardFrom: FIRST_LAUNCH_SOURCES.includes(value.telemetryFirstLaunchHeardFrom)
 			? value.telemetryFirstLaunchHeardFrom
 			: null,
+		// The launcher's own receipt: a cli:launched with first_launch true was accepted by the analytics host.
+		cliFirstLaunchSentAt: typeof value.telemetryCliFirstLaunchSentAt === "string"
+			? value.telemetryCliFirstLaunchSentAt
+			: null,
 	};
 }
 
@@ -71,12 +75,27 @@ export function setTelemetryInternalQa(stateFile, enabled) {
 	return readTelemetryState(stateFile);
 }
 
-export function setTelemetryEnabled(stateFile, enabled) {
+// Opting out deletes the installation id; a later opt-in has to mint a new one, since keeping the old id (or anything
+// derived from it) is what the user asked us not to do. What can be kept is that this installation was already counted:
+// when an id existed, both first-launch receipts are written, so the new id never sends install:first_launch or
+// cli:launched first_launch true and is not counted as a new installation.
+export function setTelemetryEnabled(stateFile, enabled, now = () => new Date().toISOString()) {
+	const existing = readTelemetryState(stateFile);
+	const counted = enabled !== true && existing.installationId !== null;
 	writeState(stateFile, {
 		telemetryEnabled: enabled === true,
 		...(enabled === true ? {} : { installationId: null }),
+		...(counted && !existing.firstLaunchedAt ? { telemetryFirstLaunchedAt: now() } : {}),
+		...(counted && !existing.cliFirstLaunchSentAt ? { telemetryCliFirstLaunchSentAt: now() } : {}),
 	});
 	return readTelemetryState(stateFile);
+}
+
+/** The `cclay telemetry status` line: on, or off with the reason (source checkout, unsigned copy, environment). */
+export function telemetryStatusLine(state, { officialPackage, sourceCheckout, env = process.env }) {
+	if (!effectiveTelemetryEnabled(state, env)) return `Telemetry: off${state.telemetryEnabled ? " (environment override)" : ""}`;
+	if (officialPackage()) return "Telemetry: on";
+	return `Telemetry: off (${sourceCheckout ? "source checkout" : "unofficial package: digest mismatch"})`;
 }
 
 export function markTelemetryFirstLaunch(stateFile, now = () => new Date().toISOString()) {
@@ -110,7 +129,8 @@ export function takeRuntimeTelemetryConfig(
 	stateFile,
 	{
 		appVersion,
-		officialPackage = true,
+		// true, or a function answering it (officialPackageCheck); anything else, the default included, is off.
+		officialPackage = false,
 		installKind = null,
 		launchHost = "none",
 		env = process.env,
@@ -118,7 +138,8 @@ export function takeRuntimeTelemetryConfig(
 	} = {},
 ) {
 	const existing = readTelemetryState(stateFile);
-	const telemetryEnabled = officialPackage && effectiveTelemetryEnabled(existing, env);
+	const telemetryEnabled = effectiveTelemetryEnabled(existing, env)
+		&& (typeof officialPackage === "function" ? officialPackage() === true : officialPackage === true);
 	const internalQa = telemetryEnabled && existing.internalQa;
 	let installationId = existing.installationId;
 	const firstLaunch = telemetryEnabled && !existing.firstLaunchedAt;
@@ -151,22 +172,35 @@ export function takeRuntimeTelemetryConfig(
 // whose browser blocks analytics still counts once. Same anonymous id and properties as the page;
 // never awaited and never retried, and nothing at all when telemetry is off.
 const OS_LABEL = { darwin: "macos", win32: "windows", linux: "linux" };
+const UPDATE_STATUSES = ["latest", "outdated", "unknown"];
 let cliLaunchSent = false;
 // Never from a source checkout (docs/privacy.md) or a GitHub Actions runner: the package process tests launch the
 // official package in CI and were counted as launches (#1450).
-export function sendCliLaunch(runtime, { fetchImpl = globalThis.fetch, platform = process.platform, env = process.env } = {}) {
+// first_launch is true until one such event was accepted (the launcher's own receipt in `stateFile`), and never once
+// the page's receipt exists: a browser that cannot acknowledge install:first_launch no longer keeps it true forever.
+export function sendCliLaunch(runtime, { fetchImpl = globalThis.fetch, platform = process.platform, env = process.env, stateFile = null, now = () => new Date().toISOString() } = {}) {
 	if (cliLaunchSent || !runtime?.telemetryEnabled || !runtime.installationId || typeof fetchImpl !== "function") return null;
 	if (env.GITHUB_ACTIONS === "true" || runtime.installKind === "clone") return null;
 	cliLaunchSent = true;
+	const firstLaunch = runtime.firstLaunch === true && !(stateFile && readTelemetryState(stateFile).cliFirstLaunchSentAt);
 	const properties = {
 		distribution: "npm", app_version: runtime.appVersion ?? null, origin_kind: "local", os: OS_LABEL[platform] ?? "unknown",
-		install_kind: runtime.installKind, launch_host: runtime.launchHost ?? "none", internal_qa: runtime.internalQa === true, first_launch: runtime.firstLaunch === true,
+		install_kind: runtime.installKind, launch_host: runtime.launchHost ?? "none", internal_qa: runtime.internalQa === true, first_launch: firstLaunch,
+		update_status: UPDATE_STATUSES.includes(runtime.updateStatus) ? runtime.updateStatus : "unknown",
 		$process_person_profile: false,
 	};
 	const body = JSON.stringify({ api_key: runtime.apiKey, event: "cli:launched", distinct_id: runtime.installationId, properties });
 	return Promise.resolve()
 		.then(() => fetchImpl(`${runtime.apiHost}/e/`, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(5000) }))
-		.then((response) => response.ok, () => false);
+		.then((response) => {
+			const accepted = response?.ok === true;
+			try {
+				if (accepted && firstLaunch && stateFile) writeState(stateFile, { telemetryCliFirstLaunchSentAt: now() });
+			} catch {
+				// a read-only home only means the next run says first_launch true once more
+			}
+			return accepted;
+		}, () => false);
 }
 export function resetCliLaunchForTests() {
 	cliLaunchSent = false;

@@ -70,18 +70,23 @@ const sidecarFor = turn => createTurnTelemetry(frame => turn.frame(JSON.parse(JS
 {
 	// Each outcome as motionRunProps reads it; nothing else rides along.
 	const clip = { installed: true, frames: 96, characterIds: ["c1", "c2"], report: "private words", missing: "none" };
+	// what the writer did (motion-run.mjs answer): compiles, model calls (counts), rows its last compile left, a Missing
+	// line that names something, an edit of a kept motion; never the words of the report or of the Missing line
+	const edited = { ...clip, compiles: 3, counts: { modelCalls: 7, shots: 4 }, rowsLeft: 2, missing: "a private ladder", kept: { name: "private take", characters: ["c1"] } };
+	const writer = { missing_reported: false, edit: false };
 	const cases = [
-		[{ done: clip, ms: 95_000 }, { outcome: "ok", duration: "1-2m", frames: "30-120", characters: "2" }],
-		[{ done: { installed: false, frames: 0, characterIds: [], notInstalled: "Install: no" }, ms: 40_000 }, { outcome: "refused", reason: "kept", duration: "30-60s", characters: "0" }],
-		[{ done: { installed: false, frames: 500, characterIds: [] }, ms: 400_000, scene: true }, { outcome: "refused", reason: "scene", duration: "gte5m", frames: "gte481", characters: "0" }],
+		[{ done: clip, ms: 95_000 }, { outcome: "ok", duration: "1-2m", frames: "30-120", characters: "2", ...writer }],
+		[{ done: edited, ms: 95_000 }, { outcome: "ok", duration: "1-2m", frames: "30-120", characters: "2", compiles: "3", model_calls: "6-10", rows_left: "2", missing_reported: true, edit: true }],
+		[{ done: { installed: false, frames: 0, characterIds: [], notInstalled: "Install: no", compiles: 0, counts: { modelCalls: 12 } }, ms: 40_000 }, { outcome: "refused", reason: "kept", duration: "30-60s", characters: "0", compiles: "0", model_calls: "gte11", ...writer }],
+		[{ done: { installed: false, frames: 500, characterIds: [] }, ms: 400_000, scene: true }, { outcome: "refused", reason: "scene", duration: "gte5m", frames: "gte481", characters: "0", ...writer }],
 		[{ error: Object.assign(new Error("The Studio refused: private"), { code: "studio" }), ms: 12_000 }, { outcome: "refused", reason: "studio", duration: "10-30s" }],
 		[{ error: Object.assign(new Error("proxy down"), { code: "upstream" }), ms: 2000 }, { outcome: "failed", reason: "upstream", duration: "lt10s" }],
 		[{ error: new Error("no code") }, { outcome: "failed", reason: "other", duration: "lt10s" }],
 		[{ error: Object.assign(new Error("stopped"), { code: "aborted" }), ms: 200_000 }, { outcome: "cancelled", reason: "aborted", duration: "2-5m" }],
-		[{ done: { installed: false, frames: 24, characterIds: [] }, stopped: true, ms: 5000 }, { outcome: "cancelled", reason: "aborted", duration: "lt10s", frames: "lt30", characters: "0" }],
+		[{ done: { installed: false, frames: 24, characterIds: [] }, stopped: true, ms: 5000 }, { outcome: "cancelled", reason: "aborted", duration: "lt10s", frames: "lt30", characters: "0", ...writer }],
 	];
 	const allowed = STRICT_EVENT_KEYS["motion:run_finished"];
-	assert.deepEqual([...allowed].sort(), ["characters", "duration", "frames", "outcome", "reason", "turn_id"]);
+	assert.deepEqual([...allowed].sort(), ["characters", "compiles", "duration", "edit", "frames", "missing_reported", "model_calls", "outcome", "ran_in", "reason", "rows_left", "turn_id"]);
 	for (const [input, expected] of cases) {
 		assert.deepEqual(motionRunProps(input), expected, JSON.stringify(input));
 		// through the sidecar's frame and the browser turn: the allowed keys only, under the turn's analytics id
@@ -89,7 +94,7 @@ const sidecarFor = turn => createTurnTelemetry(frame => turn.frame(JSON.parse(JS
 		sidecarFor(turn).motionRun(motionRunProps(input));
 		const [row] = of("motion:run_finished");
 		assert.ok(row, `sent: ${expected.outcome}`);
-		assert.deepEqual(row.props, { ...expected, turn_id: turn.turnId });
+		assert.deepEqual(row.props, { ...expected, ran_in: "turn", turn_id: turn.turnId });
 		assert.ok(Object.keys(row.props).every(key => allowed.includes(key)), "only the allowed keys");
 		assert.deepEqual(sanitizeProps("motion:run_finished", row.props), row.props, "every key passes the strict schema");
 	}
@@ -99,13 +104,114 @@ const sidecarFor = turn => createTurnTelemetry(frame => turn.frame(JSON.parse(JS
 		turn.frame({ type: "execution_telemetry", event: "motion:run_finished", props: { turn_id: HOST_TURN, ...bad } });
 		assert.equal(of("motion:run_finished").length, 0, JSON.stringify(bad));
 	}
-	// a run that settles after the turn's terminal frame (it outlived the turn) sends no frame at all
+	// a turn with no envelope (no conversation): a run that settles after its terminal frame sends nothing through it
 	const late = [], over = createTurnTelemetry(frame => late.push(frame), HOST_TURN);
 	over.motionRun(motionRunProps({ done: clip, ms: 1000 }));
 	over.finished("succeeded", null);
 	over.motionRun(motionRunProps({ done: clip, ms: 1000 }));
 	assert.deepEqual(late.map(frame => frame.event), ["motion:run_finished", "agent:turn_succeeded"], "no motion frame after the turn's terminal frame");
 	console.log("PASS motion:run_finished carries only the allowed keys for each outcome");
+}
+
+{
+	// Before 3.3.7 a task's run and a run that outlived its turn sent nothing. Now each goes with a turn of its
+	// conversation the page follows (the one running, else the next), under that turn's id, ran_in saying where it ran.
+	const env = {}, frames = [], sink = id => frame => { if (frame.event === "motion:run_finished") frames.push({ id, ...frame }); };
+	const props = motionRunProps({ done: { installed: true, frames: 96, characterIds: ["c1"], compiles: 2 }, ms: 1000 });
+	const first = createTurnTelemetry(sink("first"), "first", { value: { sessionId: "conv-a", turnId: "first" }, env });
+	first.finished("succeeded", null);
+	first.motionRun(props); // outlived its turn: no page turn of conv-a runs now, so it waits
+	const task = createTurnTelemetry(sink("task"), "task-turn", { value: { sessionId: "task-session", turnId: "task-turn", task: { parentId: "conv-a", taskId: "t1" } }, env });
+	task.motionRun(props); // a task's run: never on the task's own stream
+	createTurnTelemetry(sink("other"), "other", { value: { sessionId: "conv-b", turnId: "other" }, env }).follow(); // another conversation hears none
+	// a turn of conv-a that never reaches its run (refused, or handed to another engine: the route never calls follow) takes
+	// no row, and neither does a task's run or the coordinator's hidden turn, whatever it calls
+	createTurnTelemetry(sink("refused"), "refused", { value: { sessionId: "conv-a", turnId: "refused" }, env });
+	task.follow();
+	createTurnTelemetry(sink("hidden"), "hidden", { value: { sessionId: "conv-a", turnId: "hidden", hidden: true }, env }).follow();
+	assert.deepEqual(frames, [], "nothing yet: no page turn of conv-a runs");
+	const next = createTurnTelemetry(sink("next"), "next", { value: { sessionId: "conv-a", turnId: "next" }, env });
+	next.follow(); next.follow();
+	assert.deepEqual(frames.map(frame => [frame.id, frame.event, frame.props.turn_id, frame.props.ran_in]), [["next", "motion:run_finished", "next", "after_turn"], ["next", "motion:run_finished", "next", "task"]]);
+	frames.length = 0;
+	task.motionRun(props); // while a page turn of conv-a runs, at once through it
+	assert.deepEqual(frames.map(frame => [frame.id, frame.props.ran_in]), [["next", "task"]]);
+	next.finished("succeeded", null);
+	// A followed turn that ended without its terminal frame (its record was retired, the route threw) is let go: the row
+	// waits for the conversation's next turn. Before this, it went to the dead turn and every later row with it.
+	frames.length = 0;
+	let alive = true;
+	const dead = createTurnTelemetry(sink("dead"), "dead", { value: { sessionId: "conv-a", turnId: "dead" }, env });
+	dead.follow(() => alive);
+	alive = false;
+	task.motionRun(props);
+	dead.motionRun(props); // its own run after it died: late, not through its dead stream
+	assert.deepEqual(frames, [], "a turn that can no longer carry a frame takes no row");
+	createTurnTelemetry(sink("thrower"), "thrower", { value: { sessionId: "conv-a", turnId: "thrower" }, env }).follow(() => { throw new Error("gone"); });
+	const later = createTurnTelemetry(sink("later"), "later", { value: { sessionId: "conv-a", turnId: "later" }, env });
+	later.follow();
+	assert.deepEqual(frames.map(frame => [frame.id, frame.props.ran_in]), [["later", "task"], ["later", "after_turn"]]);
+	// two turns of the conversation followed at once: the newest carries the row; when it ends, the other one does
+	frames.length = 0;
+	const newest = createTurnTelemetry(sink("newest"), "newest", { value: { sessionId: "conv-a", turnId: "newest" }, env });
+	newest.follow();
+	task.motionRun(props); newest.finished("failed", "upstream"); task.motionRun(props); later.finished("cancelled", "aborted"); task.motionRun(props);
+	assert.deepEqual(frames.map(frame => frame.id), ["newest", "later"], "the third row waits: no turn of conv-a is followed");
+	// the waiting rows are bounded: 8 a conversation, the newest kept
+	frames.length = 0;
+	for (let n = 0; n < 40; n += 1) task.motionRun(props);
+	createTurnTelemetry(sink("flush"), "flush", { value: { sessionId: "conv-a", turnId: "flush" }, env }).follow();
+	assert.equal(frames.length, 8, "at most 8 rows wait for a conversation");
+	// A carried row leaves through carry alone: the route's send also feeds the coordinator's no-progress guard, and
+	// another run's row is no progress of this turn. The turn's own run and its end still go through send.
+	const own = [], carried = [];
+	const guarded = createTurnTelemetry(frame => own.push(frame.event), "guarded", { value: { sessionId: "conv-d", turnId: "guarded" }, env, carry: frame => carried.push([frame.type, frame.event, frame.props.turn_id, frame.props.ran_in]) });
+	guarded.follow();
+	createTurnTelemetry(() => {}, "task-d", { value: { sessionId: "task-d", turnId: "task-d", task: { parentId: "conv-d" } }, env }).motionRun(props);
+	guarded.motionRun(props);
+	guarded.finished("succeeded", null);
+	assert.deepEqual([own, carried], [["motion:run_finished", "agent:turn_succeeded"], [["execution_telemetry", "motion:run_finished", "guarded", "task"]]]);
+	// through the browser turn: the frame passes the strict schema and leaves under the page turn's analytics id
+	const { turn, of } = browserTurn();
+	const page = createTurnTelemetry(frame => turn.frame(JSON.parse(JSON.stringify(frame))), HOST_TURN, { value: { sessionId: "conv-c", turnId: HOST_TURN }, env });
+	page.follow();
+	createTurnTelemetry(() => {}, "task-c", { value: { sessionId: "task-c", turnId: "task-c", task: { parentId: "conv-c" } }, env }).motionRun(props);
+	assert.deepEqual(of("motion:run_finished").map(row => row.props), [{ ...props, ran_in: "task", turn_id: turn.turnId }]);
+	page.finished("succeeded", null);
+	console.log("PASS motion:run_finished of a task's run and of a run that outlived its turn goes with a page turn of its conversation");
+}
+
+{
+	// Every turn end carries the turn's closed facts: engine, token and cost buckets, provider, the model's family (never
+	// its id), a coordinator's task counts; and a turn the model finished after failed tool calls says how many failed.
+	const { turn, of } = browserTurn();
+	let taken = { dispatched: 3, ok: 1, failed: 1, stopped: 1 };
+	const value = { sessionId: "facts", turnId: HOST_TURN, main: { tally: () => { const t = taken; taken = { dispatched: 0, ok: 0, failed: 0, stopped: 0 }; return t; } } };
+	const sidecar = createTurnTelemetry(frame => turn.frame(JSON.parse(JSON.stringify(frame))), HOST_TURN, { value, env: { COZYCLAY_MOTION_ENGINE: "old" } });
+	sidecar.toolStarted("scene_write", "arrange_objects").executed("failed");
+	turn.tool({ type: "tool.start", callId: "c1" }); turn.tool({ type: "tool.done", callId: "c1", ok: false, error: "TARGET_BUSY: private" });
+	turn.tool({ type: "tool.start", callId: "c2" }); turn.tool({ type: "tool.done", callId: "c2", ok: true, result: {} });
+	const done = { type: "done", usage: { input: 42_000, output: 900, cacheRead: 2_000_000 }, cost: 0.37, turnModel: { provider: "anthropic", id: "claude-opus-5-5-private-suffix" } };
+	sidecar.finished("succeeded", "tool_failed", done);
+	const [end] = of("agent:turn_succeeded");
+	assert.deepEqual(end.props, {
+		turn_id: turn.turnId, duration_bucket: "lt1s", authored: false, refused_bucket: "1-2", tool_failed: "1",
+		engine: "old", tokens_in: "10k-100k", tokens_out: "lt1k", tokens_cache_read: "gte1m", cost_cents: "10-100", provider: "anthropic", model_family: "claude_opus",
+		tasks_dispatched: "3", tasks_ok: "1", tasks_failed: "1", tasks_stopped: "1",
+	});
+	assert.deepEqual(sanitizeProps("agent:turn_succeeded", end.props), end.props, "every key passes the allowlist");
+	assert.ok(!("turnModel" in done), "the model's id leaves the done frame before it reaches the page");
+	assert.equal(done.cost, 0.37, "a coordinator turn keeps its cost for the panel");
+	// a turn that is not the coordinator's: its cost leaves the done frame too (the panel never showed it); an unknown provider is other
+	const plain = browserTurn(), plainDone = { type: "done", usage: { input: 0, output: 0, cacheRead: 0 }, cost: 0, turnModel: { provider: "private-gateway", id: "private/model" } };
+	createTurnTelemetry(frame => plain.turn.frame(JSON.parse(JSON.stringify(frame))), HOST_TURN, { value: { sessionId: "plain", turnId: HOST_TURN }, env: {} }).finished("failed", "upstream", plainDone);
+	assert.deepEqual(plain.of("agent:turn_failed")[0].props, { turn_id: plain.turn.turnId, duration_bucket: "lt1s", failure_code: "upstream", engine: "lowvis", tokens_in: "0", tokens_out: "0", tokens_cache_read: "0", cost_cents: "0", provider: "other", model_family: "other" });
+	assert.deepEqual(Object.keys(plainDone).sort(), ["type", "usage"]);
+	// a terminal frame with a fact off its closed list is dropped whole (the browser then ends the turn itself)
+	const bad = browserTurn();
+	bad.turn.frame({ type: "execution_telemetry", event: "agent:turn_succeeded", props: { turn_id: HOST_TURN, duration_bucket: "lt1s", model_family: "claude-opus-5-5" } });
+	assert.equal(bad.of("agent:turn_succeeded").length, 0);
+	console.log("PASS every turn end carries engine, tokens, cost, provider, model family, task counts and its failed tool calls");
 }
 
 {
@@ -128,8 +234,8 @@ const sidecarFor = turn => createTurnTelemetry(frame => turn.frame(JSON.parse(JS
 	assert.equal(await reportedRun({ report: () => { throw new Error("telemetry down"); } }, async () => went), went);
 	await tick();
 	assert.deepEqual(reports, [
-		{ outcome: "refused", reason: "scene", duration: "lt10s", frames: "30-120", characters: "0" },
-		{ outcome: "ok", duration: "lt10s", frames: "30-120", characters: "1" },
+		{ outcome: "refused", reason: "scene", duration: "lt10s", frames: "30-120", characters: "0", missing_reported: false, edit: false },
+		{ outcome: "ok", duration: "lt10s", frames: "30-120", characters: "1", missing_reported: false, edit: false },
 		{ outcome: "refused", reason: "studio", duration: "lt10s" },
 	]);
 	console.log("PASS reportedRun reports ok, a scene kept out and a Studio refusal once each, and never changes the run");
@@ -144,7 +250,7 @@ const sidecarFor = turn => createTurnTelemetry(frame => turn.frame(JSON.parse(JS
 	const runs = {
 		upstream: async () => ({ wallMs: 0, compiles: 0, finished: false, endedBy: "infra", infraError: { message: "proxy down", at: "model call 2" }, report: null, missing: null, final: null }),
 		cancelled: ({ signal }) => new Promise(resolve => signal.addEventListener("abort", () => resolve({ wallMs: 0, compiles: 0, finished: false, endedBy: "stop", report: null, missing: null, final: null }), { once: true })),
-		kept: async () => ({ wallMs: 0, compiles: 0, finished: true, report: "No motion fits.\nMissing: a ladder", missing: "a ladder", final: null }),
+		kept: async () => ({ wallMs: 0, compiles: 2, counts: { modelCalls: 5 }, calls: { shots: [{ status: "ok", rows: { told: 4, quiet: 1, unlisted: 0 } }, { status: "ok", rows: { told: 1, quiet: 3, unlisted: 2 } }, { status: "rejected" }] }, finished: true, report: "No motion fits.\nMissing: a ladder", missing: "a ladder", final: null }),
 	};
 	try {
 		for (const [name, runScene] of Object.entries(runs)) {
@@ -160,6 +266,8 @@ const sidecarFor = turn => createTurnTelemetry(frame => turn.frame(JSON.parse(JS
 			const expected = { upstream: { outcome: "failed", reason: "upstream" }, cancelled: { outcome: "cancelled", reason: "aborted" }, kept: { outcome: "refused", reason: "kept" } }[name];
 			assert.equal(reports.length, 1, `${name}: one report per run`);
 			assert.deepEqual({ outcome: reports[0].outcome, reason: reports[0].reason }, expected, `${name}: ${JSON.stringify(reports)}`);
+			// the writer's facts as runMotion answered them: the rows the last compile that went through told and left past the bound
+			if (name === "kept") assert.deepEqual([reports[0].compiles, reports[0].model_calls, reports[0].rows_left, reports[0].missing_reported, reports[0].edit], ["2", "4-5", "3", true, false]);
 			assert.ok(!JSON.stringify(reports).includes("private") && !JSON.stringify(reports).includes("waves"), "nothing of the words or the request");
 		}
 	} finally { proxy.close(); }

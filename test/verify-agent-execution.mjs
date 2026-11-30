@@ -47,7 +47,7 @@ const close = async (server) => { const closed = bounded(server, "close"); serve
 	assert.deepEqual(names(captured), ["agent:turn_requested", "agent:turn_succeeded"], "real transport owns requested and terminal");
 	assert.deepEqual(captured[0].props, { surface: "studio", turn_id: bodies[0].turn_id });
 	assert.match(bodies[0].turn_id, /^[a-f0-9]{32}$/);
-	assert.deepEqual(captured[1].props, { turn_id: bodies[0].turn_id, duration_bucket: "lt1s", authored: false, refused_bucket: "0" }, "browser measures the entire request, not server time");
+	assert.deepEqual(captured[1].props, { turn_id: bodies[0].turn_id, duration_bucket: "lt1s", authored: false, refused_bucket: "0", tool_failed: "0" }, "browser measures the entire request, not server time");
 	await transport.turn(request, () => {});
 	assert.notEqual(bodies[0].turn_id, bodies[1].turn_id, "retry gets a fresh ID despite reusing session, prompt and model");
 	assert.ok(!JSON.stringify(captured).includes("private"));
@@ -247,9 +247,18 @@ for (const explicit of [true, false]) {
 			const tools = captured.filter(({ event }) => event === "agent:tool_executed");
 			assert.equal(tools.length, scenario === "success" ? 2 : 1, scenario);
 			assert.ok(tools.every(({ props }) => props.outcome === (["failure", "parse", "unknown", "disconnected"].includes(scenario) ? "failed" : "succeeded")), scenario);
-			if (["failure", "parse", "unknown", "disconnected"].includes(scenario)) assert.equal(captured.at(-1).props.failure_code, "tool_failed", scenario);
+			// Since 3.3.7 the Workflow route agrees with the Studio route: a turn the model finished after a failed tool call
+			// stays succeeded and says how many calls failed (before, it was agent:turn_failed with failure_code tool_failed).
+			if (["failure", "parse", "unknown", "disconnected"].includes(scenario)) assert.deepEqual([captured.at(-1).event, captured.at(-1).props.tool_failed, Object.hasOwn(captured.at(-1).props, "failure_code")], ["agent:turn_succeeded", "1", false], scenario);
 			else if (scenario === "truncated") assert.ok(!names(captured).some((name) => /^agent:turn_(succeeded|failed|cancelled)$/.test(name)), "truncated model stream cannot fabricate success");
 			else assert.equal(captured.at(-1).event, "agent:turn_succeeded", scenario);
+			// 3.3.7: the real runner's done frame gives the turn its facts; the model's id and the cost never reach the wire
+			if (scenario === "success") {
+				const end = captured.at(-1).props;
+				assert.deepEqual([end.engine, end.provider, end.model_family, typeof end.tokens_in, typeof end.cost_cents], ["lowvis", "openai-codex", "gpt", "string", "string"], JSON.stringify(end));
+				const done = wire.find(({ type }) => type === "done");
+				assert.ok(done && !("turnModel" in done) && !("cost" in done), "the done frame keeps no model id and no cost");
+			}
 			assert.equal(captured.filter(({ event }) => event === "agent:result_applied").length, ["success", "truncated"].includes(scenario) ? 1 : 0, `${scenario}: only real mutation ack proves applied`);
 			assert.ok(!JSON.stringify(captured).includes("private"));
 			const toolFrames = wire.filter(({ event }) => event === "agent:tool_executed");
@@ -856,7 +865,7 @@ async function runTimedTurn(steps, options = {}) {
 {
 	const succeeded = ({ captured }) => captured.find(({ event }) => event === "agent:turn_succeeded").props;
 	const nothing = await runTurn((id) => [start("a"), refusedDone("a", "TARGET_BUSY"), start("b"), done("b"), terminal(id)]);
-	assert.deepEqual(succeeded(nothing), { turn_id: nothing.summaries[0].turn_id, duration_bucket: "lt1s", authored: false, refused_bucket: "1-2" });
+	assert.deepEqual(succeeded(nothing), { turn_id: nothing.summaries[0].turn_id, duration_bucket: "lt1s", authored: false, refused_bucket: "1-2", tool_failed: "1" });
 	assert.deepEqual(sanitizeProps("agent:turn_succeeded", succeeded(nothing)), succeeded(nothing));
 	const many = await runTurn((id) => [..."abc".split("").flatMap((c) => [start(c), refusedDone(c, "STALE_SCENE")]), start("d"), done("d", { result: { ok: true, authored: true } }), terminal(id)]);
 	assert.deepEqual([succeeded(many).authored, succeeded(many).refused_bucket], [true, "gte3"]);

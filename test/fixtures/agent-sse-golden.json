@@ -158,7 +158,14 @@
 			"event": "agent:turn_succeeded",
 			"props": {
 				"turn_id": "<turn>",
-				"duration_bucket": "<bucket>"
+				"duration_bucket": "<bucket>",
+				"engine": "lowvis",
+				"tokens_in": "<tokens>",
+				"tokens_out": "<tokens>",
+				"tokens_cache_read": "<tokens>",
+				"cost_cents": "0",
+				"provider": "openai-codex",
+				"model_family": "gpt"
 			}
 		},
 		{
@@ -414,7 +421,14 @@
 			"event": "agent:turn_succeeded",
 			"props": {
 				"turn_id": "<turn>",
-				"duration_bucket": "<bucket>"
+				"duration_bucket": "<bucket>",
+				"engine": "lowvis",
+				"tokens_in": "<tokens>",
+				"tokens_out": "<tokens>",
+				"tokens_cache_read": "<tokens>",
+				"cost_cents": "0",
+				"provider": "faux",
+				"model_family": "scripted"
 			}
 		},
 		{

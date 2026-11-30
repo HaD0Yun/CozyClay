@@ -441,7 +441,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		// The Studio turn is measured exactly like the Workflow turn, correlated by
 		// the turn id the host already owns (the frozen envelope carries no room
 		// for a second one).
-		const telemetry = createTurnTelemetry(send, value.turnId);
+		const telemetry = createTurnTelemetry(send, value.turnId, { value, env, carry: frame => emitStudioEvent(value.turnId, frame) }); // carry: another run's row is no progress of this turn (value.observe)
 		let turnOutcome = "succeeded", turnFailureCode = null, toolFailed = false;
 		const controller = new AbortController(); session.controller = controller; session.activeTurnId = value.turnId; session.activeText = value.hidden ? null : value.text;
 		// Admission is the document identity plus the exact scene revision each
@@ -549,8 +549,8 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			const correction = value.main?.check(lastReply); if (correction) send({ type: "text.delta", text: correction });
 			// the run record of its events (studio-events.mjs): a task's, by name (unread ones the run ended before reading: its next run reads the scope again), and each wait kind's sleeps, ms slept and the ones an event ended
 			if (hearing || Object.keys(sleep.waits).length) send({ type: "event.stats", ...hearing?.close(), waits: sleep.waits }); motionDoor?.closed?.(); // closed: the turn's motion.ended receiver (motion-events.mjs)
-			if (turnOutcome === "succeeded" && !toolFailed) telemetry.finished("succeeded", null);
-			else telemetry.finished(turnOutcome, turnFailureCode || "tool_failed");
+			// a turn the model finished stays succeeded after failed tool calls; the page counts them (agent-turn-telemetry.js tool_failed)
+			telemetry.finished(turnOutcome, turnFailureCode || "tool_failed", frame);
 			// Marked before the done frame leaves, so a client that asks for the
 			// review the moment its stream ends finds it pending, not absent.
 			// Off by default: only a turn sent with value.supervisor === true is reviewed.
@@ -567,11 +567,12 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			studioRunners.set(value.sessionId, runner);
 		}
 		try {
-			if (!session.modelSession) session.modelSession = await runner.openSession(value.sessionId, { surface: "studio" });
+			// from here every way out ends in the done frame below (telemetry.finished): the page follows the turn, while its record is kept and has no ending frame yet
+			telemetry.follow(() => !record.terminal && studioEvents.get(value.turnId) === record); if (!session.modelSession) session.modelSession = await runner.openSession(value.sessionId, { surface: "studio" });
 			for await (const frame of turnTransaction.run(reviewing && !value.task ? reviewedStart({ start: input => session.modelSession.start(input), signal: controller.signal, settled: value.main?.settled, review: createTurnReview({ invoke: tools.internal.invoke, resolveImage: tools.resolveImage, hub, workspaceHandle: value.context.host.workspaceHandle, scope: value.task?.scope }) }) : input => session.modelSession.start(input))({
 				surface: "studio", sessionId: value.sessionId, model: modelKey, effort: value.effort,
 				text: value.text, attachments: value.attachments, contextText: encodeStudioContext(value.context, { relations: reviewing ? await turnRelations(hub, value.context.host.workspaceHandle) : null }) + (value.main?.contextText() ?? "") + (motionDoor?.note() ? `\n${motionDoor.note()}` : ""), frameObservation,
-				reportCost: Boolean(value.task || value.main), context: value.context, note: value.editNote, tools: value.main ? value.main.tools({ studio: modelTools, hub, admission }) : motionDoor ? motionDoor.with([...modelTools, plan.track(scriptTool), plan]) : [...modelTools, plan.track(scriptTool), plan], motionTool: Boolean(motionDoor), unfinished: motionDoor?.unfinished, motionPending: motionDoor?.pending, heard, planDone: plan.done, systemPrompt: value.main?.systemPrompt, signal: controller.signal, emit: send,
+				reportCost: true, reportModel: true, context: value.context, note: value.editNote, tools: value.main ? value.main.tools({ studio: modelTools, hub, admission }) : motionDoor ? motionDoor.with([...modelTools, plan.track(scriptTool), plan]) : [...modelTools, plan.track(scriptTool), plan], motionTool: Boolean(motionDoor), unfinished: motionDoor?.unfinished, motionPending: motionDoor?.pending, heard, planDone: plan.done, systemPrompt: value.main?.systemPrompt, signal: controller.signal, emit: send,
 				meta: persistenceMeta,
 				quotaEvent: headers => codex?.parseQuotaHeaders ? quotaEvent(codex, headers) : { type: "quota", plan: null, primary: { usedPercent: null, windowMinutes: null, resetAt: null }, credits: { has: null } },
 			})) emitFrame(frame);
@@ -812,7 +813,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		res.once("close", disconnect);
 		const turnId = typeof value.turn_id === "string" && /^[a-f0-9]{32}$/.test(value.turn_id) ? value.turn_id : null;
 		session.turnId = turnId;
-		const telemetry = createTurnTelemetry(send, turnId);
+		const telemetry = createTurnTelemetry(send, turnId, { env }); // no envelope: the Workflow agent has no motion tool and no tasks, so no run to carry for another turn
 		const telemetryTools = new Map();
 		let turnOutcome = "succeeded";
 		let turnFailureCode = null;
@@ -857,9 +858,9 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 					record.execution.executed(signal.aborted ? "cancelled" : "failed");
 					record.finished = true;
 				}
-				if (turnOutcome === "unresolved") return send(frame);
-				if (turnOutcome === "succeeded" && !toolFailed) telemetry.finished("succeeded", null);
-				else telemetry.finished(toolFailed ? "failed" : turnOutcome, toolFailed ? "tool_failed" : turnFailureCode);
+				if (turnOutcome === "unresolved") { delete frame.cost; delete frame.turnModel; return send(frame); }
+				// as on the Studio route: a turn the model finished stays succeeded after failed tool calls (the page counts them)
+				telemetry.finished(turnOutcome, turnFailureCode, frame);
 			}
 			send(frame);
 		};
@@ -875,7 +876,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 				workflowRunners.set(value.sessionId, workflowRunner);
 			}
 			if (!session.modelSession) session.modelSession = await workflowRunner.openSession(value.sessionId, { surface: "workflow" });
-			const turnInput = { surface: "workflow", sessionId: value.sessionId, text: value.text, model: value.model || "gpt-6-astra", effort: value.effort, attachments: value.attachments, attachFrame: value.attachFrame, signal, emit: send, quotaEvent: quotaForResponse };
+			const turnInput = { surface: "workflow", sessionId: value.sessionId, text: value.text, model: value.model || "gpt-6-astra", effort: value.effort, attachments: value.attachments, attachFrame: value.attachFrame, signal, emit: send, quotaEvent: quotaForResponse, reportCost: true, reportModel: true };
 			for await (const frame of session.modelSession.start(turnInput)) emitFrame(frame);
 		};
 		try { await turn(); }

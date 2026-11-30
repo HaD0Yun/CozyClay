@@ -43,7 +43,7 @@ import {
 	placeSceneObject,
 } from "../app-stage.jsx";
 import { rememberAsset, assetRecord } from "../scene-asset-cache.js";
-import { importImageFile, assetAspect, openAssetDb, putAsset } from "../scene-assets.js";
+import { importImageFile, assetAspect, openAssetDb, putAsset } from "../scene-assets.js"; import { noteImported } from "./project-telemetry.js";
 import { importMeshFile, compressedGlbReason, meshBoundsFromAsset, fitMeshBounds } from "../scene-mesh.js";
 import { cutOutBackground, maskAsset } from "../matte.js";
 import { parseRigNodeId } from "../hierarchy-model.js";
@@ -407,7 +407,10 @@ export function useObjects(appContext) {
 			if (context.origin !== "ui") throw new StudioProtocolError("CAPABILITY_MISSING", "File imports belong to the UI.");
 			const file = importFiles.current.get(args.fileToken);
 			if (!file) throw new StudioProtocolError("STALE_TARGET", "The selected import file is no longer available.");
-			return args.placeAs === "mesh" ? importMesh(file, context) : importCutout(file, context);
+			// project:imported (project-telemetry.js): the file's kind and whether it landed, never its name or bytes.
+			const kind = args.placeAs === "mesh" ? "mesh" : "image";
+			return (kind === "mesh" ? importMesh(file, context) : importCutout(file, context))
+				.then(result => { noteImported(kind, true); return result; }, error => { noteImported(kind, false); throw error; });
 		}
 		if (args.assetId) return args.placeAs === "mesh" ? spawnMeshAt(args.assetId, args.placement, context) : spawnCutoutAt(args.assetId, args.placement, context);
 		return importCommandAsset(args, context);

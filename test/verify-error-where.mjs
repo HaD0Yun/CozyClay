@@ -86,8 +86,10 @@ assert.deepEqual(now({ get stack() { throw new Error("getter"); } }), {});
 }
 
 // The analytics gate: where is a closed key of app:error.
-assert.deepEqual(sanitizeProps("app:error", { error_type: "TypeError", where: "motion" }), { error_type: "TypeError", where: "motion" });
-assert.deepEqual(sanitizeProps("app:error", { where: "src/posestudio.jsx" }), {}, "an open value is dropped");
+// The gate fills error_kind and error_source on every row (src/analytics.js sanitizeProps); they are left out here.
+const gated = (props) => { const { error_kind: _k, error_source: _s, ...rest } = sanitizeProps("app:error", props); return rest; };
+assert.deepEqual(gated({ error_type: "TypeError", where: "motion" }), { error_type: "TypeError", where: "motion" });
+assert.deepEqual(gated({ where: "src/posestudio.jsx" }), {}, "an open value is dropped");
 console.log("PASS app:error where: closed area from the first own frame, table from hidden maps, no maps shipped");
 
 // Disclosure: every privacy surface names where and its closed values on the app:error row.

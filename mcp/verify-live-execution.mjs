@@ -169,15 +169,16 @@ try {
 	let clockReads = 0;
 	offset = telemetry.length;
 	assert.equal(await hub.observeExecution("set_camera", handle, () => sentinel, { now() { if (clockReads++) throw new Error("terminal clock offline"); return 0; } }), sentinel);
-	assert.equal(telemetry.length, offset, "a call without a terminal reports no lone request");
+	// The request leaves when the call starts (since 3.3.7), so a call whose terminal cannot be read still leaves it.
+	assert.deepEqual(telemetry.slice(offset).map(({ event }) => event), ["mcp:tool_requested"], "a call without a terminal leaves its request");
 	for (const sink of [() => { throw new Error("sink offline"); }, () => Promise.reject(new Error("sink offline"))]) {
 		hub.sendEvent = sink;
 		assert.equal(await hub.observeExecution("set_camera", handle, () => sentinel), sentinel);
 	}
 	hub.sendEvent = capture;
 
-	// Pairing: a call reports its request and terminal together, to the one
-	// socket it started on, or not at all. Each socket's own frames are read.
+	// Pairing: a call reports its request when it starts and its terminal when
+	// it ends, both to the one socket it started on. Each socket's own frames are read.
 	const framesOf = (ws) => { const seen = []; ws.on("message", (raw) => { const frame = JSON.parse(raw.toString()); if (frame.name === "telemetry") seen.push(frame.payload); }); return seen; };
 	const secondTab = new WebSocket(`ws://127.0.0.1:${hub.server.address().port}/live`);
 	const secondReady = Promise.withResolvers();
@@ -188,7 +189,7 @@ try {
 	const secondFrames = framesOf(secondTab);
 	let firstFrames = framesOf(socket);
 	// While the call runs, its tab's socket is replaced by a reconnect under
-	// the same workspace id. Neither socket gets half of that lifecycle.
+	// the same workspace id. The new socket gets no part of that lifecycle.
 	const gate = Promise.withResolvers(), started = Promise.withResolvers();
 	offset = telemetry.length;
 	const replaced = hub.observeExecution("describe_scene", handle, async () => { started.resolve(); await gate.promise; return { content: [] }; });
@@ -199,8 +200,9 @@ try {
 	firstFrames = framesOf(socket);
 	gate.resolve();
 	await replaced;
-	assert.deepEqual(telemetry.slice(offset), [], "a call whose socket was replaced reports neither event");
-	assert.deepEqual([oldFrames, firstFrames, secondFrames].map((seen) => seen.length), [0, 0, 0]);
+	// Its request went to the socket it started on when it started; its terminal goes nowhere.
+	assert.deepEqual(telemetry.slice(offset).map(({ event }) => event), ["mcp:tool_requested"], "a call whose socket was replaced reports only its request");
+	assert.deepEqual([oldFrames, firstFrames, secondFrames].map((seen) => seen.map(({ event }) => event)), [["mcp:tool_requested"], [], []]);
 	// One call on each of two connected tabs: each tab gets both frames of its
 	// own call, in order, and no frame of the other tab's call or of the
 	// replaced call above.

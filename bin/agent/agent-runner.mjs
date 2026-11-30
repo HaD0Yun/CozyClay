@@ -501,7 +501,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 					queue.push({ type: "error", code, message: signInLost ? CODEX_SIGN_IN_EXPIRED : outOfTokens || detail || fallback, ...(classified.status && !signInLost ? { status: classified.status } : {}), ...limited });
 				}
 				// a steer the run ended before reading is taken back out of its queue and reported, before done (steer-inbox.mjs)
-				state.active.inbox.close(); if (state.active.pendingContext) queue.push(state.active.pendingContext); queue.push({ type: "done", usage: { ...state.active.usage }, ...(state.lastInput?.reportCost ? { cost: state.active.cost ?? 0 } : {}) });
+				state.active.inbox.close(); if (state.active.pendingContext) queue.push(state.active.pendingContext); queue.push({ type: "done", usage: { ...state.active.usage }, ...(state.lastInput?.reportCost ? { cost: state.active.cost ?? 0 } : {}), ...(state.lastInput?.reportModel ? { turnModel: { provider: state.provider ?? null, id: state.currentModel?.id ?? null } } : {}) }); // turnModel: the turn's telemetry reads it, and takes it off (turn-telemetry.mjs)
 				queue.close();
 			};
 			// eventAt: any event of the run, a model still streaming among them (the main turn's no-progress guard, studio-task-routes.mjs)

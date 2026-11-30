@@ -116,6 +116,9 @@ const SCHEMAS = Object.freeze({
 		turn_id: turnId, outcome: oneOf("ok", "refused", "failed", "cancelled"),
 		reason: oneOf("kept", "scene", "studio", "upstream", "aborted", "other"), duration: long,
 		frames: oneOf("lt30", "30-120", "121-480", "gte481"), characters: count,
+		// what the writer did (motion-run.mjs answer): compiles, model calls, the engine's rows its last compile left, whether
+		// its report named something missing, whether it edited a kept motion; and where the run ran (turn-telemetry.mjs)
+		compiles: count, model_calls: count, rows_left: count, missing_reported: bool, edit: bool, ran_in: oneOf("turn", "task", "after_turn"),
 	},
 	// Shortcut, search and thrash friction (shortcut-friction.js, search-friction.js, thrash-friction.js).
 	// A key class or combo name, never the key character; a query length bucket, never the query.
@@ -158,6 +161,11 @@ const SCHEMAS = Object.freeze({
 	"update:finished": {
 		outcome: oneOf("ok", "failed"), error_class: oneOf("none", "permission", "network", "node_version", "npm_missing", "other"), duration: long,
 	},
+	// Project events (src/domains/project-telemetry.js): a reason class, a result or a file kind, never a name, path or message.
+	"project:save_failed": { reason: oneOf("missing_resources", "too_large", "permission", "disk_full", "deadline", "changed", "file_gone", "other") },
+	"project:autosave": { result: oneOf("ok", "failed"), reason: oneOf("none", "quota", "blocked", "other") },
+	"project:imported": { kind: oneOf("image", "mesh"), outcome: oneOf("ok", "failed") },
+	"edit:redone": { result: oneOf("done", "noop", "refused") },
 	"agent:post_turn_edit": {
 		// prompt_block, not prompt: "prompt" is a denied property key (analytics.js), whatever its value.
 		turn_id: turnId, edited: bool, pose: count, camera: count, object: count, shot: count, prompt_block: count, first_delay: long,

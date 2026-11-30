@@ -24,6 +24,8 @@ export function normaliseFrame(frame) {
 	if (Object.hasOwn(value, "callId")) value.callId = "<call>";
 	if (value.props && Object.hasOwn(value.props, "turn_id")) value.props.turn_id = "<turn>";
 	if (value.props && Object.hasOwn(value.props, "duration_bucket")) value.props.duration_bucket = "<bucket>";
+	// a turn end's token buckets (3.3.7) read the same estimate as the done frame's usage below
+	if (value.props) for (const key of ["tokens_in", "tokens_out", "tokens_cache_read"]) if (Object.hasOwn(value.props, key)) value.props[key] = "<tokens>";
 	// Token counts are the faux provider's estimate of the prompt text, which
 	// differs per caller; the usage shape and the request count are pinned.
 	if (value.type === "done" && value.usage) for (const key of ["input", "output", "cacheRead", "cacheWrite"]) value.usage[key] = Number.isFinite(value.usage[key]) ? "<tokens>" : value.usage[key];

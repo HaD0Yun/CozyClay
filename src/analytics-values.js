@@ -12,13 +12,28 @@ export const AGENT_TOOL_NAMES = Object.freeze([
 	"disconnect_workflow_nodes", "run_workflow", "set_workflow_node_output", "focus_workflow_node", "describe_scene", "describe_shot",
 	"capture_blocking_frame", "other",
 ]);
+// The closed facts on every agent:turn_<outcome> (bin/agent/turn-telemetry.mjs turnFacts, which makes the same sets): the
+// motion engine, token and cost buckets, the model's family (never its id), a coordinator's task counts, and on
+// agent:turn_succeeded the failed tool calls the page counted (agent-turn-telemetry.js). provider: turnOriginAllowed.
+const AGENT_MODEL_FAMILIES = Object.freeze(["claude_opus", "claude_sonnet", "claude_haiku", "claude_fable", "claude_other", "gpt", "gemini", "minimax", "kimi", "scripted", "other"]);
+const TOKEN_BUCKETS = ["0", "lt1k", "1k-10k", "10k-100k", "100k-1m", "gte1m"];
+const TURN_COUNT_BUCKETS = ["0", "1", "2", "3", "4-5", "6-10", "gte11"];
+export const AGENT_TURN_END_VALUES = Object.freeze({
+	engine: ["lowvis", "old"], tokens_in: TOKEN_BUCKETS, tokens_out: TOKEN_BUCKETS, tokens_cache_read: TOKEN_BUCKETS,
+	cost_cents: ["0", "lt1", "1-10", "10-100", "100-500", "gte500"], model_family: AGENT_MODEL_FAMILIES,
+	tasks_dispatched: TURN_COUNT_BUCKETS, tasks_ok: TURN_COUNT_BUCKETS, tasks_failed: TURN_COUNT_BUCKETS, tasks_stopped: TURN_COUNT_BUCKETS, tool_failed: TURN_COUNT_BUCKETS,
+});
+export const AGENT_TURN_END_KEYS = Object.freeze(Object.keys(AGENT_TURN_END_VALUES).filter(key => key !== "tool_failed"));
+/** One closed turn-end fact (AGENT_TURN_END_VALUES). */
+export const turnEndPropAllowed = (key, value) => Object.hasOwn(AGENT_TURN_END_VALUES, key) && AGENT_TURN_END_VALUES[key].includes(value);
 // launch_host, registered on npm events: what started this launch (bin/telemetry-state.mjs launchHostOf).
 export const LAUNCH_HOST_VALUES = Object.freeze(["installer", "desktop", "store", "none"]);
 export const EXPORT_FAILURE_CODES = new Set(["unsupported_codec", "encode_failed", "render_failed", "aborted", "unknown"]);
 const COUNT_BUCKETS = new Set(["0", "1-3", "4-10", "gte11"]);
 const EXPORT_PROPERTY_VALUES = Object.freeze({
-	export_kind: new Set(["video", "depth_video", "frame", "keyframe_pack", "workflow_send", "storyboard", "render_pass", "otio", "ai_reference"]),
-	format: new Set(["mp4", "png", "zip", "cclayproject", "otio"]),
+	// No exporter sends workflow_send or the cclayproject format any more; older rows can still hold them.
+	export_kind: new Set(["video", "depth_video", "frame", "keyframe_pack", "storyboard", "render_pass", "otio", "ai_reference"]),
+	format: new Set(["mp4", "png", "zip", "otio"]),
 	surface: new Set(["studio", "workflow", "embed"]),
 	duration_bucket: new Set(["lt1s", "1-3s", "3-10s", "10-30s", "gte30s"]),
 	failure_code: EXPORT_FAILURE_CODES,
@@ -37,6 +52,18 @@ export function exportPropAllowed(key, value) {
 	if (key === "attempt_id" || key === "retry_of") return typeof value === "string" && ATTEMPT_ID_PATTERN.test(value);
 	if (key === "is_retry") return typeof value === "boolean";
 	return EXPORT_PROPERTY_VALUES[key]?.has(value) ?? false;
+}
+
+// scene_source: on scene:created how the scene was made, on scene:loaded where the open came from.
+// Rows from older builds can also hold other values (`tutorial`).
+const SCENE_SOURCE_VALUES = Object.freeze({
+	"scene:created": new Set(["startup", "new_project", "ui"]),
+	"scene:loaded": new Set(["local", "starter", "launch"]),
+});
+
+/** A scene_source value, checked against the closed set of its event. */
+export function sceneSourceAllowed(event, value) {
+	return SCENE_SOURCE_VALUES[event]?.has(value) ?? false;
 }
 
 // The thrown-value type labels app:error and app:render_crash share (analytics.js

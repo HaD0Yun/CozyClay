@@ -73,6 +73,9 @@ const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, "0");
 // The report as its readers get it (the Studio agent through motion-door.mjs, the user of the direct key through
 // lowvis-turn.mjs): the writer's text, ending with its Missing line. A report call gives that as a field (harness.mjs
 // fields): the line is added from the field, word for word, where the text has none.
+// rowsLeft: the engine's rows the last compile that went through told the writer, and those past the bound (harness.mjs
+// calls.shots rows; the quiet ones are unchanged since): for motion:run_finished (motion-telemetry.mjs), never for a model
+const rowsLeftOf = record => { const rows = (record.calls?.shots ?? []).findLast(shot => shot.status === "ok")?.rows; return rows ? { rowsLeft: (rows.told ?? 0) + (rows.unlisted ?? 0) } : {}; };
 const reportOf = record => (record.fields?.given?.includes("missing") && record.report && !hasMissingLine(record.report) ? `${record.report}\nMissing: ${record.missing}` : record.report);
 const failure = (code, message) => Object.assign(new Error(message), { code });
 // loaded on a call only: they read src/
@@ -214,7 +217,7 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 	}
 	// the answer names the writer: the route's label, and the name the provider gave what it served when that is another one
 	const servedAs = writer ? (record.served?.models ?? []).filter(id => !String(id).startsWith(writer.model)) : [];
-	const tookSeconds = Math.round(record.wallMs / 1000), base = { name, report: reportOf(record), missing: record.missing, ...(record.fields ? { fields: { ...record.fields, install: record.install ?? null } } : {}), ...(record.counts ? { counts: record.counts } : {}), tookSeconds, compiles: record.compiles, ...(writer ? { writer: servedAs.length ? `${writer.label}; the provider names what it served ${servedAs.join(", ")}` : writer.label } : {}), ...from, ...left }, none = { characterIds: [], objectIds: [], switched: [] };
+	const tookSeconds = Math.round(record.wallMs / 1000), base = { name, report: reportOf(record), missing: record.missing, ...(record.fields ? { fields: { ...record.fields, install: record.install ?? null } } : {}), ...(record.counts ? { counts: record.counts } : {}), tookSeconds, compiles: record.compiles, ...rowsLeftOf(record), ...(writer ? { writer: servedAs.length ? `${writer.label}; the provider names what it served ${servedAs.join(", ")}` : writer.label } : {}), ...from, ...left }, none = { characterIds: [], objectIds: [], switched: [] };
 	if (!record.final) {
 		try {
 			if (signal?.aborted) throw failure("aborted", "The motion writer was stopped before it compiled a motion.");
