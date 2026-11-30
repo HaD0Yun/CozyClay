@@ -163,14 +163,25 @@ export function mainContextText(board, events) {
 const DONE = /(완료|끝났|끝냈|마쳤|마무리|설치했|적용했|반영했|해결했|\bdone\b|\bfinished\b|\bcompleted?\b|\binstalled\b|\bapplied\b)/i;
 const STATUS_KO = { incomplete: "기준 미달로 종료", review: "검토 대기", queued: "대기 중", waiting: "대기 중", starting: "시작 중", running: "진행 중", paused: "일시정지", failed: "실패", cancelled: "취소됨" };
 
+// The tasks whose Missing line a coordinator reply already carries (task ids are unique; bounded like the board's view).
+const missingTold = new Set(), MAX_MISSING_TOLD = 1024;
+// The motion writer's report ends "Missing: <what the engine could not express, or none>" (src/lowvis/pi/prompt.mjs): "none" is no line to add.
+const NOTHING_MISSING = /^Missing:\s*none[\s.]*$/i;
+
 /**
- * A correction for every sentence of `reply` that calls a task finished while the board says otherwise, in the user's
- * language (Korean when `userText` has Hangul), or null when the reply only claims what happened.
+ * What the engine adds to the end of a coordinator reply, or null: a correction for every sentence of `reply` that calls a
+ * task finished while the board says otherwise, in the user's language (Korean when `userText` has Hangul); then, once
+ * per task, the Missing line of a task summary (the motion tool's own, studio-tasks.mjs summary.missing) as written,
+ * unless the reply already holds it word for word. kept false: the reply is one the user does not keep (a turn stopped
+ * for their next message), so no Missing line is added to it or counted as told: the next reply carries it.
  */
-export function doneClaimCorrection(reply, tasks, userText = "") {
-	const korean = /[가-힣]/.test(userText);
-	const wrong = tasks.filter(task => task.status !== "done").filter(task => String(reply).split(/(?<=[.!?。])\s+|\n+/).some(sentence => DONE.test(sentence)
+export function doneClaimCorrection(reply, tasks, userText = "", { kept = true } = {}) {
+	const korean = /[가-힣]/.test(userText), text = String(reply ?? "");
+	const wrong = tasks.filter(task => task.status !== "done").filter(task => text.split(/(?<=[.!?。])\s+|\n+/).some(sentence => DONE.test(sentence)
 		&& (sentence.includes(task.taskId) || (task.title.length >= 4 && sentence.toLowerCase().includes(task.title.toLowerCase().slice(0, 24))))));
-	if (!wrong.length) return null;
-	return `\n\n${wrong.map(task => korean ? `(정정: "${task.title}" 작업은 아직 끝나지 않았습니다. 지금 ${STATUS_KO[task.status] ?? task.status}입니다.)` : `(Correction: task "${task.title}" has not finished; it is ${task.status}.)`).join("\n")}`;
+	const missing = kept ? tasks.filter(task => typeof task.summary?.missing === "string" && !missingTold.has(task.taskId)) : [];
+	for (const task of missing) { missingTold.add(task.taskId); if (missingTold.size > MAX_MISSING_TOLD) missingTold.delete(missingTold.values().next().value); }
+	const lines = [...wrong.map(task => korean ? `(정정: "${task.title}" 작업은 아직 끝나지 않았습니다. 지금 ${STATUS_KO[task.status] ?? task.status}입니다.)` : `(Correction: task "${task.title}" has not finished; it is ${task.status}.)`),
+		...missing.filter(task => !NOTHING_MISSING.test(task.summary.missing) && !text.includes(task.summary.missing.replace(/^Missing:\s*/, ""))).map(task => `${task.title}: ${task.summary.missing}`)];
+	return lines.length ? `\n\n${lines.join("\n")}` : null;
 }

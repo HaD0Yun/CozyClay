@@ -21,6 +21,7 @@ import { INDEX as J } from "../rig17.js";
 import { add, cross, dot, len, mul, qMul, qRotate, qY, sub, X, Y, Z } from "./math.js";
 import { ARM_LEN } from "./solve.js";
 import { grab } from "./prop-frame.js";
+import { meetPoint, pointOf } from "./touch.js";
 import { solveSized } from "./size.js";
 
 const HAND = [J.LeftHand, J.RightHand], ARM = [J.LeftArm, J.RightArm];
@@ -44,7 +45,7 @@ function slopeWith(S, d, dr) {
  *  turn; null when p is not in that hand alone. */
 function fixedIn(p, c, i) {
 	const g = p.grips?.length === 1 && p.grips[0].c === c && p.grips[0].i === i && p.grips[0].g && p.gripTurn ? p.grips[0] : null;
-	if (g) return hq => qRotate(qMul(hq, p.gripTurn), g.g.map(v => -v));
+	if (g) return hq => add(qRotate(hq, mul(pointOf(HAND[i], g.point ?? "wrist").off, c.s)), qRotate(qMul(hq, p.gripTurn), g.g.map(v => -v))); // its place is for that point of the hand (touch.js)
 	if (!p.grips && p.holder === c.id && p.hand === i && p.grip) return hq => qRotate(hq, p.grip);
 	return null;
 }
@@ -78,6 +79,10 @@ function placeHand(p, c, i, at, { s = p.at1 ?? p.at0 ?? p, pose = c.world ?? c.p
 	return null;
 }
 
+/** The point of hand i of c that the point placeHand gives is for: the wrist where the prop is fixed in that hand alone
+ *  (the point found is the wrist's), else the point of the hand its grip's place is for (touch.js). */
+const pointFor = (p, c, i) => (fixedIn(p, c, i) ? "wrist" : p.grips?.find(x => x.c === c && x.i === i)?.point ?? "wrist");
+
 /** Why a place that let go of prop p off its target `at` did so, on the frame its hands let go (engine.js events,
  *  before the let-go): for each hand of c that holds p, how far it ended from the point the place sent it to
  *  (placeHand) and how far that point lies past the arm's reach from its shoulder (metres; 0 inside the reach). [] when
@@ -88,7 +93,7 @@ export function placeWhy(p, c, at) {
 	return [0, 1].flatMap(i => {
 		const t = placeHand(p, c, i, at, { s: p, pose });
 		if (!t || t.mid) return [];
-		return [{ i, d: len(sub(pose.pos[HAND[i]], t)), beyond: Math.max(0, len(sub(t, pose.pos[ARM[i]])) - ARM_LEN * c.s) }];
+		return [{ i, d: len(sub(meetPoint(pose, i, pointFor(p, c, i), c.s), t)), beyond: Math.max(0, len(sub(t, pose.pos[ARM[i]])) - ARM_LEN * c.s) }];
 	});
 }
 
@@ -101,12 +106,12 @@ export function placeWhy(p, c, at) {
  *  the reach assist moved on from where the last frame's pose left it by as many frames as are left till then (solve.js
  *  U.frames). */
 export function placeTarget(p, c, i, to, B, k, f) {
-	const then = c.body[Math.max(f, to.end - 1)] ?? B, turn = !c.tilt && c.U && (w => solveSized(then, { ...c.U, assist: c.pose?.assist, frames: Math.max(1, to.end - f), hands: c.U.hands.map((h, n) => n === i ? { ...h, from: null, to: w, w: 1, line: false, prev: undefined, flow: undefined, offset: undefined, swing: undefined, lead: undefined, led: undefined } : h) }, k).quat[HAND[i]]);
+	const then = c.body[Math.max(f, to.end - 1)] ?? B, turn = !c.tilt && c.U && (w => solveSized(then, { ...c.U, assist: c.pose?.assist, frames: Math.max(1, to.end - f), hands: c.U.hands.map((h, n) => n === i ? { ...h, from: null, to: w, w: 1, line: false, prev: undefined, flow: undefined, offset: undefined, swing: undefined, lead: undefined, led: undefined, touch: undefined } : h) }, k).quat[HAND[i]]); // touch: the point found is the wrist's
 	const t = placeHand(p, c, i, to.at, { turn, start: to.found, mem: to });
 	if (t?.mid) {
 		let m = t.mid(0);
 		for (let n = 0; n < 3; n++) { const l = grab(m, p, B, 1, k, 0), r = grab(m, p, B, -1, k, 0); m = t.mid(Math.atan2(l[0] - r[0], l[2] - r[2])); }
 		to.sent = grab(m, p, B, i ? -1 : 1, k, 0);
-	} else if (t) to.sent = to.found = t;
+	} else if (t) { to.sent = to.found = t; to.kind = pointFor(p, c, i); }
 	return !!to.sent;
 }

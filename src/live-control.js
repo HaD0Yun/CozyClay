@@ -1,7 +1,7 @@
 // Browser-side client for the editor half of mcp/LIVE-PROTOCOL.md. This
 // module has no browser-only dependencies, so its frame dispatcher is directly
 // testable in Node with a fake WebSocket.
-import { sanitizeProps, track } from "./analytics.js";
+import { sanitizeProps, track } from "./analytics.js"; import { forwardBusEvents } from "./live-events.js";
 import { EXECUTION_TELEMETRY_EVENTS, EXECUTION_TELEMETRY_PROPERTY_KEYS, createMcpPairs } from "./execution-telemetry.js";
 
 const LIVE_TELEMETRY_EVENTS = new Set(EXECUTION_TELEMETRY_EVENTS.filter((event) => event.startsWith("mcp:")));
@@ -166,6 +166,8 @@ export function createLiveControl({
 	// Aliased on purpose: an unqualified call to a binding named `listen` reads
 	// as a server bind to the loopback scan in test/verify-mcp-invariants.mjs.
 	listen: subscribeWake = listenForWake,
+	// where the command bus's events are dispatched (App.jsx emitCommandEvent): live-events.js sends the sidecar's to the hub
+	busEvents = globalThis,
 } = {}) {
 	let currentHandlers = handlers;
 	let currentWorkspaceId = workspaceId;
@@ -180,7 +182,7 @@ export function createLiveControl({
 	let pingSentAt = null;
 	// A request waits here for its terminal on the same socket: only a complete
 	// pair is captured, each stage once.
-	const pairs = createMcpPairs();
+	const pairs = createMcpPairs(), forward = forwardBusEvents({ target: busEvents, send: frame => send(frame) });
 	const receiveTelemetry = (payload) => {
 		if (!LIVE_TELEMETRY_EVENTS.has(payload.event)) return;
 		const props = sanitizeProps(payload.event, payload.props);
@@ -268,7 +270,7 @@ export function createLiveControl({
 	// Give up on a socket this client no longer trusts and retry from scratch.
 	const dropSocket = () => {
 		const current = socket;
-		socket = null;
+		socket = null; forward.closed();
 		stopHeartbeat();
 		try {
 			current?.close();
@@ -280,7 +282,7 @@ export function createLiveControl({
 	const send = (frame) => {
 		if (!socket || socket.readyState !== (socket.OPEN ?? 1)) return;
 		try {
-			socket.send(JSON.stringify(frame));
+			socket.send(JSON.stringify(frame)); return true; // true: the socket took it (live-events.js holds an event it did not)
 		} catch {
 			// A close between readyState and send is indistinguishable from an
 			// absent server to the editor, so leave it silent and retry on close.
@@ -291,7 +293,7 @@ export function createLiveControl({
 		clearRetry();
 		stopHeartbeat();
 		// A request seen on the previous socket can never be completed on this one.
-		pairs.reset();
+		pairs.reset(); forward.closed();
 		try {
 			socket = new WebSocketImpl(url);
 		} catch {
@@ -321,7 +323,7 @@ export function createLiveControl({
 						// A completed handshake is the only proof the hub is healthy.
 						attempt = 0;
 						startHeartbeat(frame.heartbeatMs);
-						onWorkspace(frame.handle);
+						forward.open(); onWorkspace(frame.handle);
 						return;
 					}
 					if (frame?.type === "pong") {
@@ -350,7 +352,7 @@ export function createLiveControl({
 		connected.onerror = () => {};
 		connected.onclose = (event) => {
 			if (socket === connected) {
-				socket = null;
+				socket = null; forward.closed();
 				stopHeartbeat();
 			}
 			if (isDuplicateWorkspaceClose(event)) {
@@ -381,7 +383,7 @@ export function createLiveControl({
 			if (meta) send({ type: "meta", meta });
 		},
 		close() {
-			stopped = true;
+			stopped = true; forward.dispose();
 			clearRetry();
 			stopHeartbeat();
 			try {

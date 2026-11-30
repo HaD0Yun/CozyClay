@@ -38,6 +38,44 @@ function passSpeed(a, b, c, t0, t1, most = MOST) {
 	return typeof b === "number" ? one(a, b, c) : b.map((v, k) => one(a[k], v, c[k]));
 }
 
+/** The most frames between the end of one key of a field and the start of the next that joinKeys closes: the cause study's
+ *  short class of the writers' gaps (up to 3 frames, 0.125 s at 24 fps; longer gaps are the rests the writer timed). */
+const JOIN = 3;
+const JOINED = ["L", "R", "lean", "twist", "hipTurn", "bow", "hip", "tilt"]; // the fields whose keys flow (startScalar, startHand)
+/** A key joinKeys may join: no ease written, a blend, not fast, not one the engine added, its target a value (a number,
+ *  or a body-frame point for a hand: not "rest", "keep" or a contact, a place on a prop or a body), not a carry or place
+ *  (pair) or a take (the blend that a hold's keep follows on its end frame). */
+const joins = (list, i) => { const k = list[i], n = list[i + 1]; return !!k && !k.eased && k.over > 0 && !k.fast && !k.auto && !k.pair && (typeof k.to === "number" || Array.isArray(k.to)) && !(n?.auto && n.f === k.f + k.over); };
+const ALONG = ["look", "aim"]; // fields that do not flow and start with their action: their key before must have ended
+/** Short gaps closed (spec-layers.js buildUpper): where every key of one pose action (k.act) in the fields that flow
+ *  starts the same g frames (0 < g <= JOIN, and at most a third of its over) after the key before it in its field ends,
+ *  those keys as joins allows, the action has no foot or elbow key (they stay as written) and its look and aim keys'
+ *  keys before them have ended g frames before it: all its keys start g frames earlier and blend over g frames more. A field
+ *  that flows then passes the earlier target on its frame at the flow's speed instead of standing on it, the action's
+ *  fields still start together, and every key's target is reached on the frame written (f + over). b.said keeps the
+ *  frame written (the rows name it). No key starts before another action of its character that it started after or with
+ *  (marks: the frames of the actions that are not poses: a step, a take, a let-go keep their order with it). Returns the
+ *  joins: {f, gap, fields}. */
+export function joinKeys(keys, marks = []) {
+	const acts = new Map(), out = [];
+	for (const field of [...JOINED, ...ALONG, "elbowL", "elbowR", "footL", "footR"]) (keys[field] ?? []).forEach((b, i, list) => {
+		if (b.act == null) return;
+		const a = list[i - 1], end = a ? a.f + a.over : -Infinity, flow = JOINED.includes(field), g = b.f - end;
+		const ok = flow ? a && g > 0 && g <= Math.min(JOIN, b.over / 3) && joins(list, i - 1) && joins(list, i) : ALONG.includes(field) && b.over > 0;
+		if (!acts.has(b.act)) acts.set(b.act, { flow: [], along: [], no: false });
+		const e = acts.get(b.act);
+		if (!ok) e.no = true; else (flow ? e.flow : e.along).push({ b, end, g, field });
+	});
+	for (const { flow, along, no } of acts.values()) {
+		const g = flow[0]?.g;
+		if (no || !flow.length || !flow.every(x => x.g === g) || !along.every(x => x.end <= x.b.f - g) || marks.some(m => m > flow[0].end && m <= flow[0].b.f)) continue;
+		for (const { b, end } of flow) { b.said = b.f; b.f = end; b.over += g; }
+		for (const { b } of along) { b.said = b.f; b.f = flow[0].end; b.over += g; }
+		out.push({ f: flow[0].b.said, gap: g, fields: [...flow, ...along].map(x => x.field) });
+	}
+	return out;
+}
+
 /** Whether key b of a field flows on from key a (the key before it): both inout, a over frames that end where b starts. */
 const flows = (a, b) => !!a && !!b && a.ease === "inout" && b.ease === "inout" && a.over > 0 && b.over > 0 && b.f === a.f + a.over;
 /** A start speed m kept only in the coordinates where it goes toward the target (from a to b over T frames), at most

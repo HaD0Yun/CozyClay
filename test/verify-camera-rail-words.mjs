@@ -5,15 +5,19 @@
 import assert from "node:assert/strict";
 import { STUDIO_SYSTEM_PROMPT } from "../bin/agent/studio-prompt.mjs";
 import { lowvisStudioPrompt } from "../bin/agent/studio-prompt-lowvis.mjs";
+import { GUIDES } from "../bin/agent/studio-guides.mjs";
 import { STUDIO_ACTIONS } from "../src/studio-actions.js";
 import { STUDIO_TOOL_SCHEMAS, validateStudioSchema } from "../src/studio-agent-protocol.js";
 import { declarations } from "../src/commands/shot.js";
 
-for (const [name, text] of [["old engine", STUDIO_SYSTEM_PROMPT], ["lowvis engine", lowvisStudioPrompt(STUDIO_SYSTEM_PROMPT, { motion: true })]]) {
-	assert.equal(text.includes("camera moves the request never states"), false, `${name}: no instruction to leave camera moves out`);
+// under the lowvis engine the camera's words are its guide (studio-guides.mjs), read with the work
+const lowvis = lowvisStudioPrompt(STUDIO_SYSTEM_PROMPT, { motion: true });
+for (const [name, text, camera] of [["old engine", STUDIO_SYSTEM_PROMPT, STUDIO_SYSTEM_PROMPT], ["lowvis engine", lowvis, GUIDES.camera]]) {
+	assert.equal(text.includes("camera moves the request never states") || camera.includes("camera moves the request never states"), false, `${name}: no instruction to leave camera moves out`);
 	assert.ok(text.includes("OMIT without asking or guessing: dialogue timing, director intent and walk paths."), name);
-	assert.ok(text.includes('A shot whose subjects travel is framed with frame_shot { over: "travel" } (a rail that travels with them) unless the user asks for a still camera; over: "shot" holds one camera for subjects that stay in place. Any other move is one shot.setCameraRail { points: 2-6 floor marks { x, z },'), name);
+	assert.ok(camera.includes('A shot whose subjects travel is framed with frame_shot { over: "travel" } (a rail that travels with them) unless the user asks for a still camera; over: "shot" holds one camera for subjects that stay in place. Any other move is one shot.setCameraRail { points: 2-6 floor marks { x, z },'), name);
 }
+assert.ok(lowvis.includes('read one ahead with ids: ["guide.build"], ["guide.light"] or ["guide.camera"].'), "the lowvis prompt says how the camera guide is read");
 
 // The prompt's { x, z } is the rail schema's floor mark: a mark with y is refused and the refusal names the field.
 const rail = STUDIO_ACTIONS.find(action => action.id === "shot.setCameraRail");

@@ -25,7 +25,7 @@ const SEAT = { frames: 150, characters: [{ id: "a", at: [0, 0], heading: 0 }], p
 // --- 1. reach rows ---
 {
 	const prompt = systemPrompt("studio");
-	assert.match(prompt, /- hand, foot, elbow off its target: how far a wrist, an ankle or an elbow is/, "the studio manual describes the reach rows and names elbows");
+	assert.match(prompt, /- hand, foot, elbow off its target: how far a wrist \(where its target is on a surface, the point of the hand that meets it\), an ankle or an elbow is/, "the studio manual describes the reach rows and names elbows");
 	assert.match(prompt, /told when over 10 mm/, "the manual says from what gap a row is told");
 
 	// elbows on the knees while the wrists stay at the chin: the arm cannot do both; the row tells the gap the clip has

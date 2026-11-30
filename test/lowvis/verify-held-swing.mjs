@@ -7,6 +7,7 @@ import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
 import { INDEX as J, JOINTS } from "../../src/lowvis/rig17.js";
 import { len, qConj, qRotate, sub } from "../../src/lowvis/engine-simple/math.js";
 import { systemPrompt } from "../../src/lowvis/pi/prompt.mjs";
+import { pointOf } from "../../src/lowvis/engine-simple/touch.js";
 
 const def = (props = []) => ({ frames: 200, characters: [{ id: "a", at: [0, 0], heading: 0 }], props });
 const walk = [60, "walk", { to: [0, 6] }], run = [60, "run", { to: [0, 24] }], STANCE = { L: [0.24, -0.11, 0.14], R: [-0.24, -0.14, -0.10] };
@@ -64,7 +65,11 @@ for (const [name, more] of Object.entries(jumps)) {
 	assert.ok(p < still + 0.01, `a ${name} that begins in the walk makes no jump of the hand: ${p.toFixed(3)} m beside ${still.toFixed(3)} m held still (the swing's own ${steady.toFixed(3)} m)`);
 }
 const letGo = built([[5, "hold", { prop: "stick", hand: "R" }], [30, "pose", STANCE], walk, [90, "release", { prop: "stick" }]], [stick]);
-assert.ok(foreAft(letGo.clip, "Right") < 0.06, `a hand that held a prop into the walk and lets go in it stays as keyed (${foreAft(letGo.clip, "Right").toFixed(3)} m)`);
+// its key was written while the hand held the prop: its place is the place of the point it held with, the palm
+// (engine-simple/touch.js), which stays as keyed while the wrist turns about it
+const palmAt = (clip, f) => { const w = at(clip, f, J.RightHand), o = qRotate(w.q, pointOf(J.RightHand, "palm").off); return { p: [w.p[0] + o[0], w.p[1] + o[1], w.p[2] + o[2]] }; };
+const palmAft = clip => { const z = []; for (let f = 84; f < 144; f++) z.push(qRotate(qConj(at(clip, f, J.Spine2).q), sub(palmAt(clip, f).p, at(clip, f, J.RightArm).p))[2]); return Math.max(...z) - Math.min(...z); };
+assert.ok(palmAft(letGo.clip) < 0.06, `a hand that held a prop into the walk and lets go in it stays as keyed (${palmAft(letGo.clip).toFixed(3)} m)`);
 console.log(`ok held hands: a carry and an elbow key in the walk go on from the moving hand (the swing's own change of pace: ${steady.toFixed(3)} m)`);
 
 // the manual says where it does not apply

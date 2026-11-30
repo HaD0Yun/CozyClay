@@ -22,11 +22,13 @@ export function waitWhileNotReady(run, { signal, sleep = sleepUnlessAborted, max
 				return { ...result, warnings: [...(Array.isArray(result.warnings) ? result.warnings : []), warning] };
 			} catch (error) {
 				if (!transient(error)) throw error;
-				if (waitedMs + delay > maxMs || !await sleep(delay, signal)) {
+				// kind "notReady": no editor event ends it today, so every sleeper sleeps its time (studio-events.mjs WAKES)
+				const slept = waitedMs + delay > maxMs ? false : await sleep(delay, signal, "notReady");
+				if (!slept) {
 					error.message = `${error.message} Waited ${waitedMs} ms for it to become ready (the bound is ${maxMs} ms); still not ready.`;
 					throw error;
 				}
-				waitedMs += delay; delay = Math.min(MAX_DELAY_MS, delay * 2);
+				waitedMs += slept === true ? delay : slept; delay = Math.min(MAX_DELAY_MS, delay * 2);
 			}
 		}
 	};

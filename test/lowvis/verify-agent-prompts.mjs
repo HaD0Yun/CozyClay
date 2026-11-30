@@ -75,7 +75,45 @@ assert.doesNotMatch(MOTION_TOOL_PARAGRAPH, /once the set and the characters the 
 	assert.doesNotMatch(header, /contact_sheet|A motion is done/);
 	assert.match(header, /\(anchor 7 cm off the bar\)\.\n/);
 	assert.match(header, /Earlier task m \(motion\) is done: Done\. It changed: sculpt-2\. The motion uses these objects as boxes \(\.\.\.\)\./);
+	// lowvis: no QA problems of a take to report; the user's message as typed rides in the header
+	assert.match(header, /what you changed \(receipt ids, ids\) and anything not done\./);
+	assert.match(taskHeader(task), /the QA problems left, and anything not done/, "the old header keeps its report line");
+	const quoted = taskHeader({ ...task, words: "  그녀가 컵을 들어 \"마신다\"  " }, { lowvis: true });
+	assert.ok(quoted.includes("The user's message the coordinator dispatched this from, as typed: \"그녀가 컵을 들어 \"마신다\"\"\n</task>\n\nx"), quoted);
+	assert.equal(taskHeader({ ...task, words: "그녀가" }).includes("as typed"), false, "the old header has no quote");
+	assert.equal(taskHeader({ ...task, words: null }, { lowvis: true }).includes("as typed"), false, "no words, no line");
 }
-assert.match(coordinator, /missing field \("Missing: \.\.\."\) is the motion tool's own Missing line: repeat it to the user unchanged in meaning\./);
+// guides read on demand: the always-read prompt keeps one line per guide; the old prompt keeps every word
+{
+	const { GUIDES } = await import("../../bin/agent/studio-guides.mjs");
+	const { MOTION_TASK_PARAGRAPH } = await import("../../bin/agent/studio-prompt-lowvis.mjs");
+	for (const background of [true, false]) {
+		const text = await studioSystemPrompt({ engine: "lowvis", motion: true, background });
+		for (const [name, guide] of Object.entries(GUIDES)) for (const sentence of guide.split(/(?<=\.) /).filter(s => !s.includes("SHOT_SIZE"))) {
+			assert.equal(text.includes(sentence), false, `${name} guide sentence left in the prompt: ${sentence}`);
+			// the light guide states what the lighting check measures and its floors (2026-11-30); the old engine's prompt keeps its own words
+			if (name !== "light") assert.ok(STUDIO_SYSTEM_PROMPT.includes(sentence.replace("the derivedSize frame_shot returns is the size you got", "The derivedSize frame_shot returns is the truth about the size you got")) || sentence.startsWith("Shot size vocabulary"), `${name}: the old prompt has it: ${sentence}`);
+		}
+		assert.match(text, /never stack catalogue primitives for it\. Read inspect_studio \{ scope: "actions", ids: \["object\.sculpt", "object\.duplicate"\] \} once: it has the shapes, repeat, a worked example and the build guide\. Primitives are for ground, walls, slabs and blocking\./);
+		assert.match(text, /words in stage\.environment or style change nothing on screen\. Guides to building a thing/);
+		assert.match(text, /\n\nCamera: a new view is a cut \(a new shot\), never a fast move\.\n\nPrevis procedure\./);
+		assert.match(text, /\n3\. Coverage, screen direction, eyelines and shot sizes: the camera guide\.\n4\. Check: look at the plan[^\n]*\n5\. Ask, infer, omit\./);
+		assert.doesNotMatch(text, /\n[6-9]\. /);
+		assert.ok(text.endsWith(background ? MOTION_TOOL_PARAGRAPH : MOTION_TASK_PARAGRAPH));
+	}
+	assert.match(GUIDES.camera, /a SHOT_SIZE warning names a size other than the one asked/);
+	// a task's motion tool waits for the motion: no started answer, no motion_result, no draft; its Missing goes by code
+	for (const gone of ["answers started", "motion_result", "draft", "propsSet", "meanwhile"]) assert.equal(MOTION_TASK_PARAGRAPH.includes(gone), false, gone);
+	assert.match(MOTION_TASK_PARAGRAPH, /no footprint over the floor the feet use\. The motion's result names in gaps each contact the drawn look misses\. Place what stands/);
+	assert.match(MOTION_TASK_PARAGRAPH, /The report and its Missing line are the check of the motion: the task's summary carries its Missing line to the coordinator; do not check the body motion again with verify_result\./);
+	assert.ok(MOTION_TASK_PARAGRAPH.length < MOTION_TOOL_PARAGRAPH.length);
+	console.log("PASS the guides' sentences left the lowvis prompt and are the old prompt's; a task reads no started answer");
+}
+// the Missing line is added to the coordinator's reply by code (main-agent.mjs), and the task quotes the user's message itself
+assert.match(coordinator, /missing field \("Missing: \.\.\."\) is the motion tool's own Missing line: it is added to your reply as written, once\./);
+assert.match(coordinator, / The task reads the user's message as typed; start with the scene facts \(ids, positions, the character\), then the job and what to keep\./);
+assert.doesNotMatch(coordinator, /repeat it to the user|quoted word for word|a task builds each kind of visible prop|Primitives are for ground/);
+assert.match(coordinator, /\n12\. Scenery: in task instructions name the things and how many, never primitive kinds \(no "cylinder trunk plus cone"\), and leave out ground cover and clutter \(grass, pebbles\) unless the user asks\. A task that only makes new things needs no scope key/);
+assert.ok(MAIN_SYSTEM_PROMPT.includes("Start with the user's request quoted word for word") && MAIN_SYSTEM_PROMPT.includes("a task builds each kind of visible prop"), "the old coordinator keeps its text");
 assert.equal(mainSystemPrompt({ engine: "old" }), MAIN_SYSTEM_PROMPT);
 console.log("PASS the lowvis coordinator prompt has no QA problems, motion.compile or design_motion; the old one is unchanged");

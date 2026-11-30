@@ -111,7 +111,8 @@ const PLACES = {
 		const kept = r.aux.rides.find(x => x.f === 95), back = put.at ? place : kept.rel, again = worst(r.parsed, "cap", head, back, put.at ? 124 : 112, 159), going = worst(r.parsed, "cap", head, back, 112, 123);
 		assert.equal(kept.began, 112, "the ride written while the hand holds it begins at the let-go");
 		assert.ok(again.d < 0.001 && again.t < 0.5, `back on the head from the let-go on, through the walk (worst ${(again.d * 1000).toFixed(3)} mm)`);
-		assert.ok(going.d < 0.002, `from the let-go it is no farther from its place than the hand left it (${(going.d * 1000).toFixed(3)} mm)`);
+		const left = worst(r.parsed, "cap", head, back, 112, 112); // (the hand holds it at its palm, engine-simple/touch.js: the grip, asked inside the cap, is met on its surface)
+		assert.ok(going.d < left.d + 0.002, `from the let-go it is no farther from its place than the hand left it (${(going.d * 1000).toFixed(3)} mm, left ${(left.d * 1000).toFixed(3)} mm)`);
 		const jump = measure(r.parsed, r.aux).find(x => x.key === "ride:cap:95");
 		// the hand brought it to its place on the head, so it does not jump there (a row only past 5 mm or 2 deg)
 		assert.equal(jump, undefined, `put back where its place is: no jump, no row (${jump?.value.toFixed(1)} mm)`);

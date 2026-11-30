@@ -70,19 +70,24 @@ const BEFORE = {
 	// 8217.462717724167, 24537.719764461508 and abs 34465.81906765248, 8963.464780009705, 35987.17491706315; again with its
 	// repairs (were sum 33293.887403702, 8220.99382688072, 24526.158710004675); duo again when a burst was fitted to how
 	// far its feet trail the hips (was sum 33295.85354092025, abs 34465.521872106176)
-	"demo duo": { n: 36720, sum: 33153.056821619815, abs: 34322.260449138594 },
-	"demo push": { n: 18144, sum: 16449.88866686383, abs: 17009.564633036156 }, // was sum 16378.467786742383 abs 16937.96261878052 before two legs of a chain met at the slower leg's mean speed (gait.js travel)
+	// demo duo again before a hand target on a surface became the palm's place (engine-simple/touch.js); was sum 33153.056821619815 abs 34322.260449138594
+	"demo duo": { n: 36720, sum: 33151.68459219784, abs: 34321.636428082595 },
+	// demo push again before a hand target on a surface became the palm's place (engine-simple/touch.js) and a pose closed a gap of 1 to 3 frames (flow.js joinKeys: its right hand at frame 309); was sum 16449.702644092307 abs 17009.844451729332 with the join alone, sum 16429.33874137745 abs 16983.159023889762 with the palm's place alone, sum 16449.88866686383 abs 17009.564633036156 before both
+	"demo push": { n: 18144, sum: 16429.15271860593, abs: 16983.43884258294 }, // was sum 16378.467786742383 abs 16937.96261878052 before two legs of a chain met at the slower leg's mean speed (gait.js travel)
 	// chop again when a prop key starts where the key before has the prop on its frame (the falling trunk turns its full
 	// 64 + 26 degrees; was sum 8220.211771645767, abs 8964.167562102726)
 	// chop and bowl again when a hand takes a prop as it lies instead of moving it into the hand (were sum
 	// 8219.719542958957, 24534.552170557406, abs 8963.675333415917, 35987.46752835132)
-	"demo chop": { n: 17787, sum: 8257.597708256028, abs: 9002.130805823701 },
+	// demo chop again before a hand target on a surface became the palm's place (engine-simple/touch.js); was sum 8257.597708256028 abs 9002.130805823701
+	"demo chop": { n: 17787, sum: 8249.173604919395, abs: 8968.593513563204 },
 	// bowl again for the same reason (each pin's slide starts from its full 90-degree tip; was sum 24536.379817133275,
 	// abs 35988.71533513136)
-	"demo bowl": { n: 22179, sum: 24617.408002774784, abs: 36080.04581204089 },
+	// demo bowl again before a hand target on a surface became the palm's place (engine-simple/touch.js); was sum 24617.408002774784 abs 36080.04581204089
+	"demo bowl": { n: 22179, sum: 24597.226614478015, abs: 36072.04253699441 },
 	"sit on it": { n: 4899, sum: 1930.868605705632, abs: 2084.0869309493337 }, // was sum 1932.92509540655 abs 2080.8489820194295 before legs.js (the same)
 	"carry it": { n: 5184, sum: 1225.1086284971075, abs: 2709.0145076856197 },
-	"push it": { n: 5184, sum: 628.3694382582709, abs: 1962.236089662344 },
+	// push it again before a hand target on a surface became the palm's place (engine-simple/touch.js); was sum 628.3694382582709 abs 1962.236089662344
+	"push it": { n: 5184, sum: 675.1231969635976, abs: 2011.4544537398376 },
 };
 const now = {};
 for (const demo of DEMO_IDS) {

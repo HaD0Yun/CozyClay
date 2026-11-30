@@ -61,6 +61,15 @@ const edgeLines = reviewFindings({ framing: { checks: { framing: edge } } });
 assert.equal(edgeLines.length, 1, JSON.stringify(edge.issueFrames));
 assert.match(edgeLines[0], /^framing: B cut by the frame edge at frames 0–10 \(least in the picture: \d+% of its body\)$/, "a figure the frame edge cuts is still a failure");
 
+// The lighting check's floors (src/studio-lighting-check.js underFloor): a line for the frame and one for the bodies,
+// with their numbers; nothing when nothing is under; at most 8 bodies named.
+const floor = { frame: 43, body: 18.6 };
+assert.deepEqual(reviewFindings({ lighting: { checks: { lighting: { clippedPct: 0, crushedPct: 0, frameLuma: 60 } } } }), [], "no underFloor, no line");
+assert.deepEqual(reviewFindings({ lighting: { checks: { lighting: { underFloor: { floor, frameLuma: 33.5, subjects: [{ id: "hero", luma: 17.2, around: 28 }, { id: "b", luma: 16 }] } } } } }),
+	["lighting: frame mean luma 33.5 on the 16-235 scale, under the floor 43", "lighting: body at black (median luma 18.6 or under, 16-235): hero 17.2 (around it 28), b 16"]);
+const many = Array.from({ length: 10 }, (_, i) => ({ id: `c${i}`, luma: 16 + i / 10 }));
+assert.match(reviewFindings({ lighting: { checks: { lighting: { underFloor: { floor, subjects: many } } } } })[0], /: c0 16, .*c7 16\.7 and 2 more$/, "bounded: 8 named, the rest counted");
+
 // ---- 3. nothing the model was already told ----
 const hub = { async command(name) { return name === "inspect_studio" ? { revision: { scene: 7 }, relations: [], characters: [{ id: "hero" }], camera: {}, entityIds: ["cube-1", "hero"] } : null; } };
 const failing = { checks: { placement: { overlapIds: ["cube-1"], maximumFootprintOverlapM: 0.3 }, framing: { sampledFrames: [0, 10], issueFrames: [issue(0, [{ id: "hero", codes: ["OCCLUDED"], inFrame: 1, hidden: 0.7 }])] } } };
@@ -70,6 +79,13 @@ const plain = await turnReview(edits, "go");
 assert.deepEqual(plain.findings, ["placement: overlapping another body: cube-1 (footprints overlap up to 0.3 m)", "framing: hero mostly hidden behind props at frame 0 (most hidden: 70%)"]);
 const ownCheck = { revision: 7, checks: { placement: { overlapIds: ["cube-1"], maximumFootprintOverlapM: 0.3 } } };
 assert.deepEqual((await turnReview(edits, "go", { own: [ownCheck] })).findings, [plain.findings[1]], "the model's own check of this revision already gave it the overlap");
+// a lighting change in a scene with a cast: the review measures the light and tells a frame under its floor, unless the model's own check of this revision did
+const dim = { checks: { lighting: { clippedPct: 0, crushedPct: 0, frameLuma: 33.5, underFloor: { floor: { frame: 43, body: 18.6 }, frameLuma: 33.5 } } } };
+const lightReview = createTurnReview({ invoke: async (name, args) => (args.checks?.[0] === "lighting" ? dim : {}), hub, workspaceHandle: "w" });
+const lit = { edited: true, ids: [], motionIds: [], stage: true };
+assert.deepEqual((await lightReview(lit, "night")).findings, ["lighting: frame mean luma 33.5 on the 16-235 scale, under the floor 43"]);
+const toldLight = await lightReview(lit, "night", { own: [{ revision: 7, ...dim }] });
+assert.deepEqual([toldLight.findings, toldLight.content], [[], null], "the model's own lighting check of this revision told it");
 assert.deepEqual((await turnReview(edits, "go", { own: [{ ...ownCheck, revision: 6 }] })).findings, plain.findings, "a check of an earlier revision does not count");
 const allTold = await turnReview(edits, "go", { told: new Set(plain.keys) });
 assert.deepEqual([allTold.content, allTold.findings, allTold.left], [null, [], plain.findings], "nothing new: no review turn, and what still fails is kept for the user");

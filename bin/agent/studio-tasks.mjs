@@ -308,24 +308,28 @@ export function createTaskBoard({ run, emit = () => {}, now = Date.now, setTimer
 			}
 			schedule();
 		},
-		running: () => running().map(view),
+		// wake: the editor said a task ended (main-events.mjs), so a task waiting out a SCOPE_BUSY backoff tries again now
+		wake() { let woke = false; for (const task of list()) if (task.retryAt > now()) { task.retryAt = 0; if (task.wake) { clearTimer(task.wake); task.wake = null; } woke = true; } if (woke) rescheduleNow(); }, running: () => running().map(view),
 		dispose() { if (scheduled) clearTimer(scheduled); for (const task of running()) task.controller.abort(new Error("closed")); },
 	};
 }
 
 // Under the lowvis engine a motion is the motion tool's (motion-door.mjs): its report is the check, so the header's
 // sentence on judging a take by a contact sheet goes (lowvis: true).
-const TAKE_CHECK = / A motion is done at its first take.* comparison scripts\./;
+// Under lowvis a task has no QA problems of a take to report either (the motion tool's report is the check), and the
+// user's message as typed (task.words, kept when the task was queued) is in the header, so the coordinator does not copy it.
+const TAKE_CHECK = / A motion is done at its first take.* comparison scripts\./, QA_LEFT = ", the QA problems left, and", WORDS_CHARS = 2000;
 /** The header a task's run reads before its instructions (after the cached system prompt and motion reference). */
 export function taskHeader(task, { deps = [], resume = null, lowvis = false } = {}) {
 	return [`<task id="${task.taskId}">`,
 		`You are one of several tasks working on this scene at once. Your scope (the only things you may change): ${task.scope.join(", ")}.`,
 		"Everything else is read-only for you: another task or the user may be changing it. A command outside your scope is refused with SCOPE_DENIED; ask for more with run_action task.requestScope { taskId, scope }, and if that answers SCOPE_BUSY, do what you can inside your scope and say what is left.",
 		"Making something new (character.add, object.add, including a text object, a kit) needs no scope key and is never refused for scope: make it, and it joins your scope. Ask for more only for an existing id the job changes. Undoing an earlier task's work is the coordinator's undo_task: never rebuild an old state by hand; say so in your report.",
-		"When you finish, end with a short report for the coordinator in English: what you changed (receipt ids, ids), the QA problems left, and anything not done. The coordinator talks to the user.",
+		(report => lowvis ? report.replace(QA_LEFT, " and") : report)("When you finish, end with a short report for the coordinator in English: what you changed (receipt ids, ids), the QA problems left, and anything not done. The coordinator talks to the user."),
 		(criteria => lowvis ? criteria.replace(TAKE_CHECK, "") : criteria)("Before you finish, check each visible criterion in the instructions (the user's words) and report it as met, unmet or not measurable by QA, with the measured value when there is one (anchor 7 cm off the bar). A motion is done at its first take with 0 blocking QA problems (qa.blocking), every visible criterion met, and ONE look: verify_result { visual: \"contact_sheet\", frames: \"beats\" } once, checking only that the action reads at a glance (the defining move is there, held poses are locked, contacts look like contacts, effort matches the load). If it does not read, fix that; else stop at once: install that take and report its warnings in one line. Warnings and verify_result physics findings are reported, never a reason to go on; after done, no variants or comparison scripts."),
 		"End the report with one line: \"Unmet criteria: none\" when every criterion is met or not measurable, or \"Unmet criteria: <the unmet ones>\". A task with an unmet criterion ends incomplete, not done.",
 		...deps.map(dep => `Earlier task ${dep.taskId} (${dep.title}) is done: ${dep.summary?.reply ?? ""}${dep.changed?.length ? ` It changed: ${dep.changed.join(", ")}.` : ""}${dep.summary?.used ? ` ${dep.summary.used}` : ""}`),
 		...(resume?.note ? [resume.note] : []),
+		...(lowvis && typeof task.words === "string" && task.words.trim() ? [`The user's message the coordinator dispatched this from, as typed: "${clip(task.words.trim(), WORDS_CHARS)}"`] : []),
 		"</task>", "", task.instructions].join("\n");
 }

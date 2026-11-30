@@ -25,7 +25,7 @@ function harness({ clip = { frameCount: 48, characters: [{ id: "c1" }], props: [
 	const hub = { command: async (name, args, handle) => { seen.describe.push({ name, args, handle }); return DESCRIBE; } };
 	const deps = {
 		studioScene, sceneShapes,
-		runScene: async options => { seen.runs.push(options); options.log("  motion 1: ok frames 48"); return { wallMs: 3200, compiles: 1, report: "He walks over.\nMissing: the fingers do not move.", missing: "the fingers do not move.", final: { clip: "clip.json", scene: SCENE, spec: SPEC }, ...record }; },
+		runScene: async options => { seen.runs.push(options); options.onCall({ n: 1, status: "ok" }, "motion 1: ok frames 48"); return { wallMs: 3200, compiles: 1, report: "He walks over.\nMissing: the fingers do not move.", missing: "the fingers do not move.", final: { clip: "clip.json", scene: SCENE, spec: SPEC }, ...record }; },
 		readClip: () => clip,
 		installClip: install ?? (async (c, run, options) => { seen.installs.push(options); return { characterIds: [], objectIds: [], switched: [], ok: true }; }),
 	};
@@ -64,7 +64,7 @@ const sceneJson = request => JSON.parse(request.split("\n").find(line => line.st
 	assert.deepEqual(seen.installs[0].existing.characters, { c1: "c1" });
 	assert.doesNotMatch(run.request, /Your last scene and spec/);
 
-	assert.deepEqual(seen.installs[0].source, { name: done.name, scene: SCENE, spec: SPEC, given: { "obj-box": "box" }, left: { report: "He walks over.\nMissing: the fingers do not move." } }, "the writer's scene and spec go with the takes, with the Studio objects the writer was given and its report (no design: none was written)");
+	assert.deepEqual(seen.installs[0].source, { name: done.name, scene: SCENE, spec: SPEC, given: { "obj-box": "box" }, left: { report: "He walks over.\nMissing: the fingers do not move." } }, "the writer's scene and spec go with the takes, with the Studio objects the writer was given and its report (its Missing line is in it: not kept a second time)");
 	// the sidecar keeps no spec of its own: a Studio whose takes keep none gives the next request nothing to start from
 	await runMotion({ ...base, words: "now slower", memoryKey: "conv-1" });
 	assert.doesNotMatch(seen.runs[1].request, /Your last scene and spec/, "nothing kept with a take: a first request");

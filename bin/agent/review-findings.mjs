@@ -68,6 +68,18 @@ function framingItems(f, geometry) {
 	return items;
 }
 
+// The lighting check's floors on the 16..235 scale (src/studio-lighting-check.js READABLE): the frame's mean luma under its
+// floor, and the bodies whose median luma is at black, each with the median just around its box. At most READABLE_ROWS
+// subjects are named.
+const READABLE_ROWS = 8;
+function readableItems(under) {
+	if (!under?.floor) return [];
+	const items = [], dark = under.subjects ?? [];
+	if (Number.isFinite(under.frameLuma)) items.push({ kind: "lighting", id: "frame", text: `lighting: frame mean luma ${under.frameLuma} on the 16-235 scale, under the floor ${under.floor.frame}` });
+	if (dark.length) items.push({ kind: "lighting", id: "body", text: `lighting: body at black (median luma ${under.floor.body} or under, 16-235): ${dark.slice(0, READABLE_ROWS).map(row => `${row.id} ${row.luma}${row.around != null ? ` (around it ${row.around})` : ""}`).join(", ")}${dark.length > READABLE_ROWS ? ` and ${dark.length - READABLE_ROWS} more` : ""}` });
+	return items;
+}
+
 /** The failures in what the editor measured, as items { kind, id, ... }; nothing that passed is listed. owned (a task's
  * ids): a placement or motion finding about none of them is another task's to fix, and is dropped. */
 export function findingItems({ placement, framing, motion = [], lighting, owned = null } = {}) {
@@ -80,6 +92,7 @@ export function findingItems({ placement, framing, motion = [], lighting, owned 
 	const l = lighting?.checks?.lighting, LIGHT_PCT = 10; // an estimate, not calibrated: a picture this share clipped or crushed is worth a look
 	if (l?.clippedPct >= LIGHT_PCT) items.push({ kind: "lighting", id: "clipped", text: `lighting: ${l.clippedPct}% of the frame clipped` });
 	if (l?.crushedPct >= LIGHT_PCT) items.push({ kind: "lighting", id: "crushed", text: `lighting: ${l.crushedPct}% of the frame pure black` });
+	items.push(...readableItems(l?.underFloor));
 	return items;
 }
 

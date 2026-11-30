@@ -32,6 +32,16 @@ assert.equal(turnEdits(tool("a", { authored: true }, { action: "object.add", arg
 assert.equal(turnEdits(tool("a", { authored: true }, { action: "object.add", args: { kind: "directional-light" } })).stage, true, "so is a directional one");
 assert.equal(turnEdits(tool("a", { authored: true }, { ops: [{ op: "create", kind: "spot-light" }] })).stage, true, "a light made through arrange_objects too");
 assert.equal(turnEdits(tool("a", { authored: true }, { action: "object.add", args: { kind: "cube" } })).stage, false, "a cube is measured by placement, not looked at");
+// a light, glow or effect field written on a record that stands: the call's own arguments name it, whatever the tool
+const called = (name, args, result = { authored: true }) => [{ type: "tool.start", callId: "p", name, args }, { type: "tool.done", callId: "p", ok: true, result }];
+assert.equal(turnEdits(called("patch_elements", { ops: [{ target: { kind: "object", id: "lamp-1" }, set: { light: { intensity: 2, flicker: 0.5 } } }] }, { authored: true, action: "object.set", affectedIds: ["lamp-1"] })).stage, true, "a light's field patched");
+assert.equal(turnEdits(called("patch_elements", { ops: [{ target: { kind: "object", id: "bulb-1" }, set: { glow: { intensity: 6 } } }] })).stage, true, "a glow patched");
+assert.equal(turnEdits(called("run_action", { action: "object.set", args: { id: "smoke-1", effect: { density: 1 } } })).stage, true, "an effect set through object.set");
+assert.equal(turnEdits(called("arrange_objects", { ops: [{ op: "update", id: "lamp-1", light: { intensity: 9 } }] })).stage, true, "a light's field in an arrange update");
+assert.equal(turnEdits(called("patch_elements", { ops: [{ target: { kind: "stage" }, set: { "lighting.fog": 0.9 } }] }, { authored: true, action: "stage.set" })).stage, true, "the stage's fog patched");
+assert.equal(turnEdits(called("patch_elements", { ops: [{ target: { kind: "object", id: "cube-1" }, set: { color: "#000000" } }] }, { authored: true, action: "object.set" })).stage, false, "a colour is no light");
+assert.equal(turnEdits(called("patch_elements", { ops: [{ target: { kind: "object", id: "lamp-1" }, set: { light: { intensity: 2 } } }] }, { authored: false, revision: { before: 3, after: 3 } })).stage, false, "a patch that changed nothing asks for nothing");
+assert.equal(turnEdits(called("verify_result", { checks: ["lighting"] }, { revision: 3, checks: {} })).stage, false, "a check is no edit");
 const nested = turnEdits(tool("a", { calls: [{ ok: true, action: "motion.compile", authored: true, affectedIds: ["char-b"] }, { ok: true, action: "stage.set", authored: true, affectedIds: [] }] }, { code: "..." }));
 assert.deepEqual([nested.motionIds, nested.stage], [["char-b"], true], "a script's nested actions ask for their checks too");
 assert.deepEqual(turnEdits(tool("a", { calls: [{ ok: false, action: "motion.compile", authored: true, affectedIds: ["char-b"] }] })).motionIds, [], "a refused nested action asks for nothing");

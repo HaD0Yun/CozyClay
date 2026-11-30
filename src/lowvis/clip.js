@@ -12,6 +12,9 @@
 //                                                    // 3 both, 0 neither (as the engine holds them: hand-hold.js);
 //                                                    // turns: per hold of a prop { hand, from, prop, off: deg the
 //                                                    // palm lies off the held face where the wrist's range stops it }
+//                                                    // touches: per key that puts a point of a hand on a surface
+//                                                    // { hand, from, on, with, off: the most deg that point's face
+//                                                    // lies off the surface where the wrist's range stops it }
 //   props: [{ id, size: [w,h,d], pos: [N*3], quat: [N*4] }] // boxes, pos = box CENTRE; N is F (animated) or 1 (static)
 //                                                    // optional shape: "sphere" draws a ball of diameter size[0]
 //                                                    // optional by (an animated prop): per frame, the ids of what
@@ -64,7 +67,7 @@ const round = a => Array.from(a, v => Math.round(v * 1e5) / 1e5);
 export function serializeClip(clip) {
 	return JSON.stringify({
 		...clip,
-		characters: clip.characters.map(c => ({ id: c.id, ...((c.scale ?? 1) === 1 ? {} : { scale: c.scale }), ...(c.tint ? { tint: c.tint } : {}), pos: round(c.pos), quat: round(c.quat), ...(c.holds ? { holds: Array.from(c.holds) } : {}), ...(c.turns ? { turns: c.turns } : {}) })),
+		characters: clip.characters.map(c => ({ id: c.id, ...((c.scale ?? 1) === 1 ? {} : { scale: c.scale }), ...(c.tint ? { tint: c.tint } : {}), pos: round(c.pos), quat: round(c.quat), ...(c.holds ? { holds: Array.from(c.holds) } : {}), ...(c.turns ? { turns: c.turns } : {}), ...(c.touches ? { touches: c.touches } : {}) })),
 		props: clip.props.map(p => ({ id: p.id, size: p.size, ...(p.shape ? { shape: p.shape } : {}), pos: round(p.pos), quat: round(p.quat), ...(p.by ? { by: p.by } : {}), ...(p.shown ? { shown: Array.from(p.shown) } : {}) })),
 		...(clip.lines ? { lines: clip.lines.map(l => ({ id: l.id, length: l.length, thick: l.thick, segments: l.segments, points: round(l.points), by: l.by, ...(l.shown ? { shown: Array.from(l.shown) } : {}) })) } : {}),
 	});

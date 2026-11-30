@@ -13,6 +13,7 @@ import { handleRewind, markTurn, sceneEpoch, takeEditNote, withLastTurnId } from
 import { createAgentRunner } from "./agent-runner.mjs";
 import { createProviderRoutes } from "./provider-routes.mjs";
 import { studioTransaction } from "./studio-turn-transaction.mjs";
+import { createStudioEvents } from "./studio-events.mjs";
 import { agentFailureCode, failureCodeOf, frameCodeOf } from "./agent-failure-codes.mjs";
 import { agentToolCategory, appliedCanvasResult, createTurnTelemetry } from "./turn-telemetry.mjs";
 
@@ -282,6 +283,10 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 	const sessionStore = injectedSessionStore ?? createSessionStore();
 	const studioSessions = new Map(), edits = new Map(); // edits: a conversation whose last message was just edited -> { revision, epoch } (session-rewind.mjs)
 	const studioEvents = new Map();
+	// The state changes delivered to the sessions they concern (studio-events.mjs): the editors' event frames, as the hub receives them.
+	const changes = createStudioEvents();
+	// The hub calls onEvent inside its frame handler, unguarded: this receiver never throws there; close() gives the slot back.
+	let leaveHub = null; void runtime.then(deps => { const hub = deps?.liveHub || liveHub; if (!hub || hub.onEvent) return; const onEvent = event => { try { changes.publish({ name: event.name, payload: event.payload, workspaceId: event.workspaceId }); } catch { /* left out */ } }; hub.onEvent = onEvent; leaveHub = () => { if (hub.onEvent === onEvent) hub.onEvent = null; }; }, () => {});
 	const studioOwnerTokens = new Map();
 	const parseCookies = req => Object.fromEntries(String(req.headers.cookie || "").split(";").map(part => part.trim().split("=")).filter(([key, value]) => key && value).map(([key, value]) => [key, decodeURIComponent(value)]));
 	// A running turn keeps its session, and so does a coordinator whose tasks have not all ended (studio-task-routes.mjs busy).
@@ -461,14 +466,18 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		};
 		// What the agent sees of the editor's actions under the lowvis engine (agent-view.mjs); tools.internal stays whole.
 		const agentView = (await import("./agent-view.mjs")).turnAgentView({ env, value, current, invoke: (name, args) => tools.internal.invoke(name, args) });
-		const tools = createStudioTools({ liveHub: hub, workspaceHandle: value.context.host.workspaceHandle, session: { signal: controller.signal, admission, actionIndex: current?.actionIndex ?? [], baseline: value.context, onGestureWait: waiting => send({ type: "studio.waiting", reason: "gesture", waiting }) }, resolveImage: async (id, correlation) => hub.command("resolve_studio_image", { imageId: id, ...correlation }, value.context.host.workspaceHandle) });
+		// sleep: a wait for the user's gesture ends when the editor says it did (studio-events.mjs sleeper)
+		const sleep = changes.sleeper({ workspaceId: value.context.host.workspaceId }), { taskHearing, turnHeard } = await import("./event-delivery.mjs");
+		const tools = createStudioTools({ liveHub: hub, workspaceHandle: value.context.host.workspaceHandle, session: { signal: controller.signal, admission, actionIndex: current?.actionIndex ?? [], baseline: value.context, sleep, onGestureWait: waiting => send({ type: "studio.waiting", reason: "gesture", waiting }) }, resolveImage: async (id, correlation) => hub.command("resolve_studio_image", { imageId: id, ...correlation }, value.context.host.workspaceHandle) });
 		const turnTransaction = studioTransaction({ hub, context: current, turnId: value.turnId, admission, task: value.task, signal: controller.signal, plain: Boolean(value.main), onWait: waiting => send({ type: "studio.waiting", reason: "gesture", waiting }) }); // the user mid-drag (studio-busy-wait.mjs)
 		// The lowvis motion engine (bin/agent/lowvis-turn.mjs, prototype) runs its own model key: the lowvis authoring loop, then the clip installed as scene content.
 		if (await (await import("./lowvis-turn.mjs")).runLowvisTurn({ value, session, send, close, res, controller, studioTools: tools, hub, studioRunners, env, models: ensureWorkflowModels, studioIdentity, admission })) return true;
 		// The v4 motion engine (bin/agent/v4/dispatch.mjs) runs its own model keys: one Claude Code agent with the v4 tools, or the same tools on the pi runner (a motion task's run: inside its task transaction). Every other model goes on below.
 		if (await (await import("./v4/dispatch.mjs")).runV4Turn({ value, session, send, close, res, controller, studioTools: tools, hub, sessionStore, models: ensureWorkflowModels, env, clock, studioIdentity, admission, studioRunners, transaction: turnTransaction, fauxProvider, makeRunner: async () => createAgentRunner({ models: await ensureWorkflowModels(), fauxProvider, sessionStore, clock, codexBaseUrl, cliproxyBaseUrl, auth, env }) })) return true;
+		// hearing: a task run's events, on the runner below only (a turn the two engines above ran has returned: no receiver is left open)
+		const hearing = value.task ? taskHearing({ events: changes, sessionId: value.sessionId, workspaceId: value.context.host.workspaceId, taskId: value.task.taskId }) : null;
 		// An edit of an object the last motion uses answers how it now differs from the motion's box (motion-fit.mjs).
-		const modelTools = (await import("./motion-fit.mjs")).turnFitView({ value, env, hub }).tools(agentView.tools(tools.map(tool => ({
+		const modelTools = (hearing?.tools ?? (list => list))((await import("./motion-fit.mjs")).turnFitView({ value, env, hub }).tools(agentView.tools(tools.map(tool => ({
 			...tool,
 			handler: async (args, call) => {
 				const result = await tool.handler(args, call);
@@ -478,9 +487,12 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 				const visual = await tools.resolveImage(ref.imageId || ref.id, { receiptId: result.receiptId, revision: result.revision });
 				return { ...result, visualStatus: visual.visualStatus, imageId: visual.imageId, revision: visual.revision, receiptId: visual.receiptId, ...(visual.dataUrl ? { dataUrl: visual.dataUrl } : {}) };
 			},
-		}))));
+		})))));
 		// The motion tool (motion-door.mjs): body motion of rig characters goes to the motion environment.
-		const motionDoor = await (await import("./motion-door.mjs")).turnMotionDoor({ value, env, models: ensureWorkflowModels, hub, tools, transaction: turnTransaction, admission, signal: controller.signal, report: telemetry.motionRun });
+		const motionDoor = await (await import("./motion-door.mjs")).turnMotionDoor({ value, env, models: ensureWorkflowModels, hub, tools, transaction: turnTransaction, admission, signal: controller.signal, report: telemetry.motionRun, events: changes, tell: (turnId, frame) => { if (studioEvents.has(turnId)) emitStudioEvent(turnId, frame); } }); // tell: never to a turn whose record is gone
+		// What the events that concern this turn tell it at its next step (event-delivery.mjs; agent-runner.mjs prepareNextTurn): a task's
+		// editor events, the coordinator's board events, a motion of the turn that ended. The panel sees each note's names and size.
+		const heard = turnHeard([hearing?.heard, value.main?.heard && (() => value.main.heard({ reviewing })), motionDoor?.heard], send);
 		// The turn's step checklist (plan-tool.mjs): the model calls it directly or inside a script, and the panel shows it.
 		// A script's tools tell the motion door every id they change (motionDoor.nested), so a running motion's guard sees past the summary.
 		// A script that fails keeps the calls that went through, as separate tool calls do: its result names the failed
@@ -535,6 +547,8 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			}
 			if (frame.type === "done") {
 			const correction = value.main?.check(lastReply); if (correction) send({ type: "text.delta", text: correction });
+			// the run record of its events (studio-events.mjs): a task's, by name (unread ones the run ended before reading: its next run reads the scope again), and each wait kind's sleeps, ms slept and the ones an event ended
+			if (hearing || Object.keys(sleep.waits).length) send({ type: "event.stats", ...hearing?.close(), waits: sleep.waits }); motionDoor?.closed?.(); // closed: the turn's motion.ended receiver (motion-events.mjs)
 			if (turnOutcome === "succeeded" && !toolFailed) telemetry.finished("succeeded", null);
 			else telemetry.finished(turnOutcome, turnFailureCode || "tool_failed");
 			// Marked before the done frame leaves, so a client that asks for the
@@ -557,7 +571,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			for await (const frame of turnTransaction.run(reviewing && !value.task ? reviewedStart({ start: input => session.modelSession.start(input), signal: controller.signal, settled: value.main?.settled, review: createTurnReview({ invoke: tools.internal.invoke, resolveImage: tools.resolveImage, hub, workspaceHandle: value.context.host.workspaceHandle, scope: value.task?.scope }) }) : input => session.modelSession.start(input))({
 				surface: "studio", sessionId: value.sessionId, model: modelKey, effort: value.effort,
 				text: value.text, attachments: value.attachments, contextText: encodeStudioContext(value.context, { relations: reviewing ? await turnRelations(hub, value.context.host.workspaceHandle) : null }) + (value.main?.contextText() ?? "") + (motionDoor?.note() ? `\n${motionDoor.note()}` : ""), frameObservation,
-				reportCost: Boolean(value.task || value.main), context: value.context, note: value.editNote, tools: value.main ? value.main.tools({ studio: modelTools, hub, admission }) : motionDoor ? motionDoor.with([...modelTools, plan.track(scriptTool), plan]) : [...modelTools, plan.track(scriptTool), plan], motionTool: Boolean(motionDoor), unfinished: motionDoor?.unfinished, motionPending: motionDoor?.pending, planDone: plan.done, systemPrompt: value.main?.systemPrompt, signal: controller.signal, emit: send,
+				reportCost: Boolean(value.task || value.main), context: value.context, note: value.editNote, tools: value.main ? value.main.tools({ studio: modelTools, hub, admission }) : motionDoor ? motionDoor.with([...modelTools, plan.track(scriptTool), plan]) : [...modelTools, plan.track(scriptTool), plan], motionTool: Boolean(motionDoor), unfinished: motionDoor?.unfinished, motionPending: motionDoor?.pending, heard, planDone: plan.done, systemPrompt: value.main?.systemPrompt, signal: controller.signal, emit: send,
 				meta: persistenceMeta,
 				quotaEvent: headers => codex?.parseQuotaHeaders ? quotaEvent(codex, headers) : { type: "quota", plan: null, primary: { usedPercent: null, windowMinutes: null, resetAt: null }, credits: { has: null } },
 			})) emitFrame(frame);
@@ -593,7 +607,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 	};
 	// Lazy, like every src/ import here: the minimal legacy-sidecar package omits src/.
 	let taskRoutesReady, taskRouter = null;
-	const taskRoutes = async (...args) => (await (taskRoutesReady ??= import("./studio-task-routes.mjs").then(({ createStudioTaskRoutes }) => taskRouter = createStudioTaskRoutes({ enabled: studioTasks, handleStudioTurn, studioSessions, studioOwnerTokens, studioEvents, emitStudioEvent, writeStudioStream, parseCookies, json, readBody: req => readBody(req, TURN_BODY_LIMIT), limits: taskLimits, motionModel: motionModel ?? (async () => (fauxProvider ? null : (await import("./v4/models.mjs")).motionTaskModel(await (await import("./providers.mjs")).listAgentModels({ auth, codex, models: await ensureWorkflowModels(), env }), env))),
+	const taskRoutes = async (...args) => (await (taskRoutesReady ??= import("./studio-task-routes.mjs").then(({ createStudioTaskRoutes }) => taskRouter = createStudioTaskRoutes({ enabled: studioTasks, handleStudioTurn, events: changes, studioSessions, studioOwnerTokens, studioEvents, emitStudioEvent, writeStudioStream, parseCookies, json, readBody: req => readBody(req, TURN_BODY_LIMIT), limits: taskLimits, motionModel: motionModel ?? (async () => (fauxProvider ? null : (await import("./v4/models.mjs")).motionTaskModel(await (await import("./providers.mjs")).listAgentModels({ auth, codex, models: await ensureWorkflowModels(), env }), env))),
 		newRecord: () => ({ next: 0, events: [], listeners: new Set(), terminal: false }),
 		validateEnvelope: async value => (await import("../../src/studio-agent-protocol.js")).validateStudioTurnEnvelope(value),
 		inspect: async (host, args) => ((await runtime).liveHub || liveHub).command("inspect_studio", args, host.workspaceHandle),
@@ -664,6 +678,8 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			// queued: in the turn's steering queue; the turn's stream says steer.received (in the context of its next model
 			// call) or steer.dropped (the turn ended first) with this id (steer-inbox.mjs). false: the run ended meanwhile.
 			if (await steer(value.text, images, value.id ?? null) === false) { ended(); return true; }
+			// the same words, as typed, reach a motion writer this conversation runs (motion-door.mjs; studio-events.mjs steer)
+			if (studio && !session.turnSteer) changes.publish({ name: "steer", sessionId: [...studioSessions.entries()].find(([, candidate]) => candidate === studio)?.[0], payload: { text: value.text, images, id: value.id ?? null, turnId } });
 			json(res, 200, { ok: true, queued: true }); return true;
 		}
 		// The edit on the last message: that turn leaves the conversation the model is given and the panel restores (session-rewind.mjs).
@@ -878,7 +894,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 	};
 
 	handle.close = async () => {
-		unsubscribe?.();
+		unsubscribe?.(); leaveHub?.();
 		for (const session of sessions.values()) session.controller?.abort();
 		for (const session of studioSessions.values()) session.controller?.abort();
 		for (const runner of workflowRunners.values()) await runner.close?.();

@@ -19,6 +19,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { specFormat, systemPrompt, VARIANTS } from "../../src/lowvis/pi/prompt.mjs";
+import { manualBefore } from "./manual-before.mjs";
 import { serializeClip } from "../../src/lowvis/clip.js";
 import { DEMOS, DEMO_IDS } from "../../src/lowvis/demos.js";
 import { buildClip, expandRepeats } from "../../src/lowvis/engine-simple/engine.js";
@@ -104,12 +105,18 @@ try {
 	{
 		const hash = t => createHash("sha256").update(t).digest("hex").slice(0, 16), HELD = "only a held mass or the reach assist moves a body to keep its balance";
 		// the words of the reach assist's posture for a hand target out of reach (engine-simple/low-reach.js) came later: taken out before the hash
-		const was = text => text.replace("\n      a hand target out of reach lowers the body beyond its bow and hip: the trunk up to about 80 deg, the legs for the rest", "").replace("only a held mass or the reach assist moves a body", "only a held mass moves a body");
+		// the words of a hand target on a thing (the palm's place, its with and fingers: engine-simple/touch.js) and of a hold met on its surface came later: put back too
+		const unPalm = text => text.replace(/\n {6}a hand target on a thing \(in a prop's box[^]*?the way the hand's long axis lies\)/g, "")
+			.replaceAll("hand's place on the prop, [x,y,z] as in {on} ({L:[..], R:[..]} for both), met on its surface; no at = the point\n      of its surface nearest the palm where the hand is on the hold's frame (from farther than 0.03 m the prop is\n      pulled to the hand). With over 0", "wrist's place on the prop, [x,y,z] as in {on} ({L:[..], R:[..]} for both); no at = where the hand is on the\n      hold's frame, brought to within 0.03 m of the prop. With over 0")
+			.replaceAll("a wrist (where its target is on a surface, the point of the hand that meets it), an ankle", "a wrist, an ankle").replaceAll(" the points of a hand that meet a surface,", "");
+		// and the lines on plants that step onto a top (engine-simple/step-up.js), taken out
+		const was = text => unPalm(text).replace("\n    A planted foot stands on a top under it up to 0.43 m (times the body's scale) over the plant before; a run's on none higher.", "").replace("\n      a hand target out of reach lowers the body beyond its bow and hip: the trunk up to about 80 deg, the legs for the rest", "").replace("only a held mass or the reach assist moves a body", "only a held mass moves a body");
+		// the manual of before its rare words were told on use and its report rode on fields: put back (manual-before.mjs)
 		const WAS_PROMPT = { base: "247cb842aed3eaef", lean: "1ad6d969cf0444c0", patch: "d276de3d1382c083", reach: "826d4915138000f5", noassist: "d276de3d1382c083", repeat: "27ee6412255d8aff", kept: "27ee6412255d8aff", tilt: "b82ccd2d454889a7", studio: "c00afc60f855ccc1" };
 		for (const on of [null, false]) {
 			if (on == null) delete process.env[KEY]; else process.env[KEY] = "0";
-			assert.equal(hash(was(specFormat())), "6c4f1d5a33a64bf3", `switch ${on ?? "unset"}: the SPEC text as before`);
-			for (const v of VARIANTS) assert.equal(hash(was(systemPrompt(v))), WAS_PROMPT[v], `switch ${on ?? "unset"}: the ${v} prompt as before`);
+			assert.equal(hash(was(manualBefore(specFormat(), "studio"))), "6c4f1d5a33a64bf3", `switch ${on ?? "unset"}: the SPEC text as before`);
+			for (const v of VARIANTS) assert.equal(hash(was(manualBefore(systemPrompt(v), v))), WAS_PROMPT[v], `switch ${on ?? "unset"}: the ${v} prompt as before`);
 		}
 		const off = specFormat();
 		process.env[KEY] = "1";

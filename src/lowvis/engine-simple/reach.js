@@ -42,7 +42,7 @@ function elbowCircle(sh, w, t, s = 1) {
  *      ...more }
  */
 export function reachEntry(c, slot, key, t, more = {}) {
-	const S = LIMBS[slot], pos = c.solved.pos, r = pos[S.root], out = { key, d: len(sub(pos[S.end], t)), t, r, beyond: len(sub(t, r)) - S.length * c.s };
+	const S = LIMBS[slot], pos = c.solved.pos, r = pos[S.root], end = (slot < 2 && c.solved.points?.[slot]) || pos[S.end], out = { key, d: len(sub(end, t)), t, r, beyond: len(sub(t, r)) - S.length * c.s }; // points: the point of a hand that meets its target (engine.js, touch.js)
 	if (S.exact && more.wrist) out.circle = elbowCircle(r, pos[slot === 4 ? J.LeftHand : J.RightHand], t, c.s);
 	if (S.part !== "leg" && c.solved.assist) { out.bend = c.solved.assist.bend; out.drop = c.solved.assist.drop + (c.solved.assist.sunk ?? 0); if (c.solved.assist.spent) out.spent = true; }
 	for (const [k, v] of Object.entries(more)) if (v) out[k] = v;
