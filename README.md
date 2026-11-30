@@ -45,9 +45,9 @@
 
 <table>
   <tr>
-    <td width="33%"><a href="https://cozyclay.org"><img src="public/media/stones-previs-poster.jpg" alt="Stepping stones, previs"></a><br><a href="https://cozyclay.org"><img src="public/media/stones-take-poster.jpg" alt="Stepping stones, Seedance 2.5 take"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="public/media/wheelbarrow-previs-poster.jpg" alt="Wheelbarrow ramp, previs"></a><br><a href="https://cozyclay.org"><img src="public/media/wheelbarrow-take-poster.jpg" alt="Wheelbarrow ramp, Seedance 2.5 take"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="public/media/subway-previs-poster.jpg" alt="Subway breakdance, previs"></a><br><a href="https://cozyclay.org"><img src="public/media/subway-take-poster.jpg" alt="Subway breakdance, Seedance 2.5 take"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-stones.gif" alt="Stepping stones: previs above, Seedance 2.5 take below" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-wheelbarrow.gif" alt="Wheelbarrow ramp: previs above, Seedance 2.5 take below" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-subway.gif" alt="Subway breakdance: previs above, Seedance 2.5 take below" width="100%"></a></td>
   </tr>
   <tr>
     <td align="center"><sub>Stepping stones</sub></td>
@@ -56,7 +56,7 @@
   </tr>
 </table>
 
-<p align="center"><sub>Top: previs. Bottom: the take. Play them side by side on <a href="https://cozyclay.org">cozyclay.org</a>.</sub></p>
+<p align="center"><sub>Top: previs. Bottom: the take. Full clips on <a href="https://cozyclay.org">cozyclay.org</a>.</sub></p>
 
 ## Why: a text prompt cannot hold a whole scene
 
@@ -80,17 +80,17 @@ camera on it, then hand it to the video model.
 <table>
   <tr>
     <td width="33%" valign="top">
-      <img src="public/media/step-stage-poster.jpg" alt="Stage: a town square built by the agent"><br>
+      <img src="docs/images/readme/step-stage.gif" alt="Stage: a town square built by the agent" width="100%"><br>
       <b>1. Stage</b><br>
       Build the place and the cast. Tell the agent what is there, or put the blocks down yourself: buildings, props, lights and cube-figure actors.
     </td>
     <td width="33%" valign="top">
-      <img src="public/media/step-move-poster.jpg" alt="Move: the courier hands the parcel to the baker"><br>
+      <img src="docs/images/readme/step-move.gif" alt="Move: the courier hands the parcel to the baker" width="100%"><br>
       <b>2. Move</b><br>
       Say what happens, in a sentence. The agent turns it into motion, checks that feet stay planted and hands stay on what they hold, and puts it on the timeline. Props move with the actors.
     </td>
     <td width="33%" valign="top">
-      <img src="public/media/step-shoot-poster.jpg" alt="Shoot: three shots on one timeline"><br>
+      <img src="docs/images/readme/step-shoot.gif" alt="Shoot: three shots on one timeline" width="100%"><br>
       <b>3. Shoot</b><br>
       Decide what the audience sees. Add shots on the timeline, lay a rail for the camera to ride or follow an actor, and look through the lens to frame each one.
     </td>
@@ -113,7 +113,7 @@ reference export hides the figure and keeps the camera, the cuts and the blockin
 the scene in its own natural motion.
 
 <p align="center">
-  <img src="public/media/chase-3way-poster.jpg" alt="Previs, AI video reference and Seedance 2.5 take of the same shot" width="100%">
+  <img src="docs/images/readme/ref-3way.gif" alt="Previs, AI video reference and Seedance 2.5 take of the same shot" width="100%">
   <br>
   <sub><b>Previs</b> staged, moved and shot in CozyClay · <b>AI video reference</b> one light mosaic frame in four, a moving blur between · <b>Seedance 2.5 take</b> same camera, same cuts, a person instead of a mannequin</sub>
 </p>
