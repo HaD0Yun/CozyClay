@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/cozyclay-logo.png" alt="CozyClay" width="300">
+  <img src="docs/images/cozyclay-logo.png" alt="CozyClay" width="340">
 </p>
 
 <p align="center">
