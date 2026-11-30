@@ -825,6 +825,39 @@ console.log("agent routes verified");
 }
 
 {
+	// 3.3.7: motion:run_finished of a task's run goes out with a turn of its conversation the page follows. A turn the
+	// route leaves before its run (here the frame capture has no image bytes, after the turn's telemetry exists) is not
+	// followed: the row waits for the conversation's next turn, and never goes to a stream nobody reads.
+	const { contextFixture, envelopeFixture } = await import("./verify-studio-agent-protocol.mjs");
+	const { createTurnTelemetry } = await import("../bin/agent/turn-telemetry.mjs");
+	const { motionRunProps } = await import("../bin/agent/motion-telemetry.mjs");
+	const carryFaux = createFakeModel();
+	carryFaux.script([[{ type: "text", text: "one" }], [{ type: "text", text: "two" }]]);
+	let carryServer;
+	const carryHub = { command: async (name) => name === "capture_framing_png" ? { dataUrl: null } : { ok: true }, workspaceId: () => "tab-7", resolveWorkspace: () => "handle-12", handleForWorkspaceId: () => "handle-12", connected: true, workspaceHandles: ["handle-12"] };
+	const carryHandler = createAgentHandler({ auth: { getAccessToken: async () => "token" }, codex: fakeCodex, models: carryFaux.models, fauxProvider: carryFaux.fauxProvider, liveHub: carryHub, studioRuntime: { readContext: async () => contextFixture() }, port: () => carryServer.address().port });
+	carryServer = createServer((req, res) => carryHandler(req, res).catch((error) => { if (!res.headersSent) res.writeHead(500); res.end(error.message); }));
+	carryServer.listen(0, "127.0.0.1");
+	await once(carryServer, "listening");
+	const carryOrigin = `http://127.0.0.1:${carryServer.address().port}`, conversation = "00000000-0000-4000-8000-00000000d001";
+	const carryTurn = async (turnId, extra = {}) => {
+		const text = await fetch(`${carryOrigin}/agent/turn`, { method: "POST", headers: { "content-type": "application/json", origin: carryOrigin }, body: JSON.stringify({ ...envelopeFixture(), sessionId: conversation, turnId, model: "faux/scripted", ...extra }) }).then((r) => r.text());
+		return [...text.matchAll(/^data: (.+)$/gm)].map((match) => JSON.parse(match[1])).filter((event) => event.type === "execution_telemetry").map((event) => [event.event, event.props.turn_id, event.props.ran_in]);
+	};
+	// a task's run of this conversation settles (the Studio route gives a task's run this emitter, bin/agent/agent-routes.mjs)
+	const taskRun = () => createTurnTelemetry(() => assert.fail("a task's run never reports on its own stream"), "task-turn", { value: { sessionId: "task-session", turnId: "task-turn", task: { parentId: conversation, taskId: "t1" } }, env: {} })
+		.motionRun(motionRunProps({ done: { installed: true, frames: 96, characterIds: ["c1"], compiles: 2 }, ms: 1000 }));
+	const refusedId = "00000000-0000-4000-8000-00000000d002", nextId = "00000000-0000-4000-8000-00000000d003", lastId = "00000000-0000-4000-8000-00000000d004";
+	assert.deepEqual(await carryTurn(refusedId, { attachFrame: true }), [], "the refused turn has no telemetry frame");
+	taskRun();
+	assert.deepEqual(await carryTurn(nextId), [["motion:run_finished", nextId, "task"], ["agent:turn_succeeded", nextId, undefined]], "the next turn of the conversation carries the row, before its own end");
+	taskRun(); // no turn of the conversation runs: it waits again
+	assert.deepEqual(await carryTurn(lastId), [["motion:run_finished", lastId, "task"], ["agent:turn_succeeded", lastId, undefined]]);
+	carryServer.close();
+	console.log("PASS a task's motion run waits for a turn of its conversation the page follows, never a refused one");
+}
+
+{
 	// #379: each turn in one live session must use its own admitted revision,
 	// including after the author edits the scene outside the agent.
 	const { contextFixture, envelopeFixture, receiptFixture } = await import("./verify-studio-agent-protocol.mjs");

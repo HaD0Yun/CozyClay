@@ -12,6 +12,7 @@ import {
 	setTelemetryEnabled,
 	setTelemetryInternalQa,
 	takeRuntimeTelemetryConfig,
+	telemetryStatusLine,
 } from "../bin/telemetry-state.mjs";
 
 const directory = mkdtempSync(join(tmpdir(), "cozyclay-telemetry-state-"));
@@ -26,7 +27,7 @@ try {
 	assert.equal(initial.installationId, null, "reading status alone does not create an installation identity");
 
 	const first = takeRuntimeTelemetryConfig(stateFile, {
-		appVersion: "1.5.0",
+		appVersion: "1.5.0", officialPackage: true,
 		env: {},
 		now: () => now,
 		randomUUID: () => installationId,
@@ -53,7 +54,7 @@ try {
 	markTelemetryFirstLaunch(stateFile, () => now);
 
 	const returning = takeRuntimeTelemetryConfig(stateFile, {
-		appVersion: "1.5.0",
+		appVersion: "1.5.0", officialPackage: true,
 		env: {},
 		now: () => "2026-08-25T14:00:00.000Z",
 		randomUUID: () => "should-not-be-used",
@@ -66,7 +67,7 @@ try {
 	assert.equal(readTelemetryState(stateFile).installationId, null, "opt-out removes the anonymous device id");
 	assert.equal(
 		takeRuntimeTelemetryConfig(stateFile, {
-			appVersion: "1.5.0",
+			appVersion: "1.5.0", officialPackage: true,
 			env: {},
 			now: () => now,
 			randomUUID: () => "should-not-be-used",
@@ -78,12 +79,12 @@ try {
 	setTelemetryInternalQa(stateFile, true);
 	assert.equal(readTelemetryState(stateFile).internalQa, true);
 	assert.equal(
-		takeRuntimeTelemetryConfig(stateFile, { appVersion: "1.5.0", env: {} }).internalQa,
+		takeRuntimeTelemetryConfig(stateFile, { appVersion: "1.5.0", officialPackage: true, env: {} }).internalQa,
 		true,
 		"internal QA is surfaced only after explicit opt-in",
 	);
 	assert.equal(
-		takeRuntimeTelemetryConfig(stateFile, { appVersion: "1.5.0", env: { DO_NOT_TRACK: "1" } }).internalQa,
+		takeRuntimeTelemetryConfig(stateFile, { appVersion: "1.5.0", officialPackage: true, env: { DO_NOT_TRACK: "1" } }).internalQa,
 		false,
 		"environment opt-out wins over internal QA marking",
 	);
@@ -92,16 +93,17 @@ try {
 	assert.equal(effectiveTelemetryEnabled(readTelemetryState(stateFile), { COZYCLAY_TELEMETRY: "0" }), false);
 	assert.equal(effectiveTelemetryEnabled(readTelemetryState(stateFile), {}), true);
 	const reenabled = takeRuntimeTelemetryConfig(stateFile, {
-		appVersion: "1.5.0",
+		appVersion: "1.5.0", officialPackage: true,
 		env: {},
 		randomUUID: () => "018f0d66-3a4b-7c2d-8e9f-aaaaaaaaaaaa",
 	});
 	assert.notEqual(reenabled.installationId, installationId, "reenabling telemetry creates a new anonymous identity");
-	const second = takeRuntimeTelemetryConfig(join(directory, "second.json"), { appVersion: "1.5.0", env: {} });
+	assert.equal(reenabled.firstLaunch, false, "a re-enabled installation does not offer install:first_launch again");
+	const second = takeRuntimeTelemetryConfig(join(directory, "second.json"), { appVersion: "1.5.0", officialPackage: true, env: {} });
 	assert.notEqual(reenabled.installationId, second.installationId, "independent state files get different identities");
 	assert.equal(
 		takeRuntimeTelemetryConfig(stateFile, {
-			appVersion: "1.5.0",
+			appVersion: "1.5.0", officialPackage: true,
 			env: { DO_NOT_TRACK: "1" },
 		}).installationId,
 		null,
@@ -118,11 +120,38 @@ try {
 		false,
 		"a source checkout cannot capture even through the package launcher",
 	);
+	assert.equal(takeRuntimeTelemetryConfig(stateFile, { appVersion: "1.5.0", env: {} }).telemetryEnabled, false,
+		"the gate fails closed: a caller that does not say the package is official gets telemetry off");
+	let asked = 0;
+	const gate = (answer) => () => { asked += 1; return answer; };
+	assert.equal(takeRuntimeTelemetryConfig(stateFile, { appVersion: "1.5.0", officialPackage: gate(false), env: {} }).installationId, null, "an unsigned copy hands the page no id");
+	assert.equal(takeRuntimeTelemetryConfig(stateFile, { appVersion: "1.5.0", officialPackage: gate(true), env: {} }).telemetryEnabled, true);
+	assert.equal(asked, 2);
+	takeRuntimeTelemetryConfig(stateFile, { appVersion: "1.5.0", officialPackage: gate(true), env: { DO_NOT_TRACK: "1" } });
+	assert.equal(asked, 2, "an opted-out launch never reads the package digest");
+	assert.equal(telemetryStatusLine(readTelemetryState(stateFile), { officialPackage: gate(false), sourceCheckout: true, env: {} }), "Telemetry: off (source checkout)");
+	assert.equal(telemetryStatusLine(readTelemetryState(stateFile), { officialPackage: gate(false), sourceCheckout: false, env: {} }), "Telemetry: off (unofficial package: digest mismatch)");
+	assert.equal(telemetryStatusLine(readTelemetryState(stateFile), { officialPackage: gate(true), sourceCheckout: false, env: {} }), "Telemetry: on");
+	assert.equal(telemetryStatusLine(readTelemetryState(stateFile), { officialPackage: gate(true), sourceCheckout: false, env: { COZYCLAY_TELEMETRY: "0" } }), "Telemetry: off (environment override)");
+
+	// Opting out after an id existed writes both first-launch receipts, so the next opt-in is not a new installation.
+	const optOut = join(directory, "opt-out.json");
+	takeRuntimeTelemetryConfig(optOut, { appVersion: "1.5.0", officialPackage: true, env: {}, randomUUID: () => installationId });
+	assert.equal(readTelemetryState(optOut).firstLaunchedAt, null, "the page never acknowledged its first launch");
+	setTelemetryEnabled(optOut, false, () => now);
+	assert.deepEqual([readTelemetryState(optOut).firstLaunchedAt, readTelemetryState(optOut).cliFirstLaunchSentAt], [now, now]);
+	setTelemetryEnabled(optOut, true);
+	const back = takeRuntimeTelemetryConfig(optOut, { appVersion: "1.5.0", officialPackage: true, env: {}, randomUUID: () => "018f0d66-3a4b-7c2d-8e9f-bbbbbbbbbbbb" });
+	assert.notEqual(back.installationId, installationId, "the removed id is not kept, so opting in again mints a new one");
+	assert.equal(back.firstLaunch, false, "the new id is not offered install:first_launch");
+	const never = join(directory, "never.json");
+	setTelemetryEnabled(never, false, () => now);
+	assert.equal(readTelemetryState(never).firstLaunchedAt, null, "an opt-out before any id existed leaves the first launch to come");
 
 	writeFileSync(stateFile, "{ broken json");
 	assert.deepEqual(
 		readTelemetryState(stateFile),
-		{ installationId: null, telemetryEnabled: true, internalQa: false, firstLaunchedAt: null, noticeVersion: 0, firstLaunchHeardFrom: null },
+		{ installationId: null, telemetryEnabled: true, internalQa: false, firstLaunchedAt: null, noticeVersion: 0, firstLaunchHeardFrom: null, cliFirstLaunchSentAt: null },
 		"a corrupt state file falls back to defaults instead of silently disabling telemetry",
 	);
 	writeFileSync(stateFile, JSON.stringify({ installationId: "person@example.com" }));
@@ -135,6 +164,7 @@ try {
 		firstLaunchedAt: null,
 		noticeVersion: 0,
 		firstLaunchHeardFrom: null,
+		cliFirstLaunchSentAt: null,
 	}, "malformed booleans are sanitized rather than truthy-coerced");
 
 	const cliHome = join(directory, "xdg");
@@ -157,10 +187,14 @@ try {
 	}
 	assert.equal(cli(["telemetry", "status"]).status, 0);
 	assert.equal(readFileSync(cliState, "utf8"), beforeInvalid, "status is read-only");
+	// This repository is a source checkout: whatever the state file says, it sends nothing (docs/privacy.md).
+	const sourceStatus = spawnSync(process.execPath, ["bin/cozyclay.mjs", "telemetry", "status"], {
+		cwd: new URL("..", import.meta.url), env: { ...process.env, XDG_CONFIG_HOME: cliHome, COZYCLAY_TELEMETRY: "", DO_NOT_TRACK: "" }, encoding: "utf8" });
+	assert.match(sourceStatus.stdout, /^Telemetry: off \(source checkout\)$/m, sourceStatus.stdout + sourceStatus.stderr);
 	assert.equal(cli(["telemetry", "off"]).status, 0);
 	assert.equal(cli(["telemetry", "internal", "on"]).status, 0);
 	assert.equal(readTelemetryState(cliState).telemetryEnabled, false, "internal on does not enable collection");
-	assert.equal(takeRuntimeTelemetryConfig(cliState, { env: {} }).installationId, null);
+	assert.equal(takeRuntimeTelemetryConfig(cliState, { officialPackage: true, env: {} }).installationId, null);
 	assert.equal(cli(["telemetry", "internal", "off"]).status, 0);
 	assert.equal(readTelemetryState(cliState).internalQa, false);
 	assert.equal(readTelemetryState(cliState).telemetryEnabled, false, "internal off preserves consent");
@@ -168,7 +202,8 @@ try {
 	assert.equal(readTelemetryState(cliState).telemetryEnabled, true);
 	assert.equal(readTelemetryState(cliState).installationId, null, "on creates an ID only when the app next launches");
 	setTelemetryInternalQa(cliState, true);
-	for (const options of [{ env: { COZYCLAY_TELEMETRY: "0" } }, { env: {}, officialPackage: false }]) {
+	// officialPackage true where the environment is what turns it off: the fail-closed default must not be what passes.
+	for (const options of [{ env: { COZYCLAY_TELEMETRY: "0" }, officialPackage: true }, { env: {}, officialPackage: false }, { env: {}, officialPackage: () => "yes" }]) {
 		const suppressed = takeRuntimeTelemetryConfig(cliState, options);
 		assert.equal(suppressed.telemetryEnabled, false);
 		assert.equal(suppressed.internalQa, false);

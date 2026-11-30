@@ -1,19 +1,19 @@
 import { appVersion } from "./app-version.js";
 import { FIRST_EDIT_KINDS, FIRST_EDIT_VERSION } from "./semantic-edit.js";
-import { AGENT_TOOL_NAMES, ERROR_TYPE_VALUES, EXPORT_FAILURE_CODES, LAUNCH_HOST_VALUES, NO_REPLAY, REPLAY_INIT, UI_LOCALE_VALUES, exportPropAllowed, recordsReplay, uiLocale } from "./analytics-values.js";
+import { AGENT_TOOL_NAMES, AGENT_TURN_END_KEYS, AGENT_TURN_END_VALUES, turnEndPropAllowed, ERROR_TYPE_VALUES, EXPORT_FAILURE_CODES, LAUNCH_HOST_VALUES, NO_REPLAY, REPLAY_INIT, UI_LOCALE_VALUES, exportPropAllowed, recordsReplay, sceneSourceAllowed, uiLocale } from "./analytics-values.js";
 import { FRICTION_SUMMARY_KEYS, bump as bumpFriction, observeLongTasks, snapshot as frictionSnapshot } from "./analytics-friction.js";
 import { beaconSender, installSessionBeacons } from "./analytics-session.js";
 import { STRICT_EVENT_KEYS, strictPropValidator, turnOriginAllowed } from "./analytics-strict.js";
 import { launcherUpdateStatus, randomPageId } from "./analytics-page.js";
 import { ackFirstLaunch } from "./first-launch-ack.js"; import { WHERE_VALUES, withErrorWhere } from "./error-where.js";
 export const MCP_TOOL_CATEGORIES = Object.freeze(["read", "camera", "scene_write", "prompt_authoring", "frame_capture", "motion_generate", "motion_apply", "project_io", "other"]);
-// The live MCP tools (mcp/tool-handlers.mjs liveWorkspaceTools) plus "other".
+// The live MCP tools (mcp/tool-handlers.mjs liveWorkspaceTools), live_status (mcpToolCategory gives it "read") and "other".
 // Any other name is sent as "other"; test/verify-analytics.mjs holds the two lists equal.
 export const MCP_TOOL_NAMES = Object.freeze([
 	"describe_scene", "describe_shot", "render_prompt", "mark_camera_move", "describe_camera_move", "save_project", "set_camera",
 	"frame_shot", "add_character", "place_character", "remove_character", "focus_character", "place_object", "import_mesh",
 	"sculpt_object", "compare_sculpt", "group_objects", "update_object", "remove_object", "apply_batch", "add_scene",
-	"switch_scene", "open_project", "capture_frame", "studio_commands", "studio_run", "other",
+	"switch_scene", "open_project", "capture_frame", "studio_commands", "studio_run", "live_status", "other",
 ]);
 // The Studio agent's families follow the Workflow ones (bin/agent/turn-telemetry.mjs agentToolCategory).
 export const AGENT_TOOL_CATEGORIES = Object.freeze([
@@ -46,9 +46,9 @@ export const EXECUTION_TELEMETRY_PROPERTY_KEYS = Object.freeze({
 	"workflow:result_applied": ["run_id"],
 	"agent:turn_requested": ["surface", "turn_id"],
 	"agent:tool_executed": ["turn_id", "tool_category", "tool_name", "outcome", "duration_bucket"],
-	"agent:turn_succeeded": ["turn_id", "duration_bucket", "authored", "refused_bucket"],
-	"agent:turn_failed": ["turn_id", "duration_bucket", "failure_code", "provider", "endpoint"],
-	"agent:turn_cancelled": ["turn_id", "duration_bucket", "failure_code"],
+	"agent:turn_succeeded": ["turn_id", "duration_bucket", "authored", "refused_bucket", "tool_failed", "provider", ...AGENT_TURN_END_KEYS],
+	"agent:turn_failed": ["turn_id", "duration_bucket", "failure_code", "provider", "endpoint", ...AGENT_TURN_END_KEYS],
+	"agent:turn_cancelled": ["turn_id", "duration_bucket", "failure_code", "provider", ...AGENT_TURN_END_KEYS],
 	"agent:result_applied": ["turn_id"],
 	"mcp:tool_requested": ["tool_category", "tool_name", "request_id"],
 	"mcp:tool_executed": ["tool_category", "tool_name", "outcome", "duration_bucket", "request_id"],
@@ -177,6 +177,8 @@ let sessionStartedAt = 0;
 let sessionActionCount = 0;
 let sessionScenesTouched = 0;
 let sessionEndListenersInstalled = false;
+// The registered super-properties, and an update status a later check saw (noteUpdateStatus).
+let liveGlobals = null, updateStatusSeen = null;
 // session_id on app:session_started, every app:session_checkpoint and app:session_ended: made once per page load.
 const PAGE_LOAD_ID = randomPageId();
 const featureNamesSeen = new Set();
@@ -249,8 +251,9 @@ const isSafePropertyValue = (value) => {
 
 export function sanitizeProps(event, props) {
 	const allowedKeys = EVENT_PROPERTIES[event] ?? [];
-	if (!props || typeof props !== "object" || Array.isArray(props)) return {};
-	const sanitized = {}, strict = strictPropValidator(event);
+	// Every app:error row says how it was thrown and where from, also when a caller left them out (or handed no object).
+	const sanitized = event === "app:error" ? { error_kind: "error", error_source: "unknown" } : {}, strict = strictPropValidator(event);
+	if (!props || typeof props !== "object" || Array.isArray(props)) return sanitized;
 	for (const key of allowedKeys) {
 		if (DENIED_PROPERTY_KEYS.has(key) || !Object.hasOwn(props, key)) continue;
 		if (event === "feature:used" && (key !== "name" || !FEATURE_NAMES.has(props[key]))) continue;
@@ -285,6 +288,7 @@ export function sanitizeProps(event, props) {
 				if (!outcomes.includes(props[key])) continue;
 			} else if (key === "failure_code" && !EXECUTION_FAILURE_CODES[event.startsWith("agent:") ? "agent" : "workflow"].has(props[key])) continue;
 			else if ((key === "provider" || key === "endpoint") && !turnOriginAllowed(key, props[key])) continue;
+			else if (Object.hasOwn(AGENT_TURN_END_VALUES, key) && !turnEndPropAllowed(key, props[key])) continue;
 		}
 		if (event === "app:error") {
 			if (key === "error_file") {
@@ -313,6 +317,7 @@ export function sanitizeProps(event, props) {
 			if (key === "use_case" && !USE_CASE_VALUES.includes(props[key])) continue;
 			if (key === "team" && !TEAM_VALUES.includes(props[key])) continue;
 		}
+		if (key === "scene_source" && !sceneSourceAllowed(event, props[key])) continue;
 		if (isSafePropertyValue(props[key])) sanitized[key] = props[key];
 	}
 	return sanitized;
@@ -680,6 +685,8 @@ export function resolveAnalyticsRuntime({
 	if (!env.PROD) return { kind: "disabled", reason: "not production" };
 	if (runtime?.distribution === "npm") {
 		if (runtime.telemetryEnabled !== true) return { kind: "disabled", reason: "opted out" };
+		// A source checkout sends nothing (docs/privacy.md), whatever the launcher handed this page.
+		if (runtime.installKind === "clone") return { kind: "disabled", reason: "source checkout" };
 		if (!isLoopbackOrigin(origin)) return { kind: "disabled", reason: "unapproved origin" };
 		if (typeof runtime.apiKey !== "string" || runtime.apiKey.length === 0) {
 			return { kind: "disabled", reason: "no key" };
@@ -775,6 +782,7 @@ export async function initAnalytics({ lite = false } = {}) {
 			const resolved = resolveAnalyticsRuntime({ env });
 			if (resolved.kind === "disabled") return;
 			if (launcherStatus && resolved.updateStatus === "unknown") resolved.updateStatus = launcherStatus;
+			if (updateStatusSeen && resolved.updateStatus) resolved.updateStatus = updateStatusSeen;
 			posthog = module.default ?? module;
 			posthog.init(resolved.apiKey, {
 				api_host: resolved.apiHost,
@@ -812,7 +820,7 @@ export async function initAnalytics({ lite = false } = {}) {
 			});
 			initialized = true;
 			enabled = true;
-			const globalProperties = analyticsGlobalProperties(resolved);
+			const globalProperties = liveGlobals = analyticsGlobalProperties(resolved);
 			posthog.register(globalProperties);
 			// Test hook, mirroring the window.__cozyclay convention: lets QA
 			// drivers inspect the live SDK without shipping a real global API.
@@ -1024,11 +1032,24 @@ async function recordDeviceProfile() {
 function installSessionEndListeners(resolved, globalProperties) {
 	if (sessionEndListenersInstalled || typeof window === "undefined") return;
 	sessionEndListenersInstalled = true;
-	// This transport bypasses the SDK, so it applies the same current opt-out and browser DNT policy itself.
+	// This transport bypasses the SDK, so it applies the same current opt-out and browser DNT policy itself, and carries
+	// what the SDK adds to its own events: no person profile (person_profiles "never") and the SDK session id.
 	const send = beaconSender({ apiHost: resolved.apiHost, apiKey: resolved.apiKey, sanitize: sanitizeProps,
-		live: () => enabled && Boolean(posthog) && !getAnalyticsOptOut() && !posthog.has_opted_out_capturing(), identity: () => ({ ...globalProperties, distinct_id: posthog.get_distinct_id() }) });
+		live: () => enabled && Boolean(posthog) && !getAnalyticsOptOut() && !posthog.has_opted_out_capturing(),
+		identity: () => ({ ...globalProperties, distinct_id: posthog.get_distinct_id(), $process_person_profile: false, $session_id: sdkSessionId() }) });
 	installSessionBeacons({ target: window, send, startedAt: sessionStartedAt, friction: frictionSnapshot, summary: () => ({ session_id: PAGE_LOAD_ID,
 		duration_bucket: bucketSessionDuration(Date.now() - sessionStartedAt), action_count_bucket: bucketCount(sessionActionCount), scenes_touched: Math.min(20, sessionScenesTouched), ...sessionEditBuckets() }) });
+}
+
+// undefined (left out of the beacon) when the SDK has none to give.
+function sdkSessionId() { try { return posthog.get_session_id?.() || undefined; } catch { return undefined; } }
+
+/** A later update check's status ("latest" or "outdated", src/update/update-telemetry.js): every event after it carries it as
+ * update_status, which was otherwise the status the page was served with and stayed so for the whole page load. npm only. */
+export function noteUpdateStatus(status) {
+	if (status !== "latest" && status !== "outdated") return;
+	updateStatusSeen = status;
+	if (posthog && liveGlobals?.update_status) { liveGlobals.update_status = status; posthog.register({ update_status: status }); }
 }
 
 export function trackActivation(path) {

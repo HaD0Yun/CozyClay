@@ -180,8 +180,8 @@ export function createLiveControl({
 	let heartbeatDelay = 0;
 	let heartbeatOn = false;
 	let pingSentAt = null;
-	// A request waits here for its terminal on the same socket: only a complete
-	// pair is captured, each stage once.
+	// A request is captured when it arrives; its terminal only after it, on the
+	// same socket; each stage once (execution-telemetry.js createMcpPairs).
 	const pairs = createMcpPairs(), forward = forwardBusEvents({ target: busEvents, send: frame => send(frame) });
 	const receiveTelemetry = (payload) => {
 		if (!LIVE_TELEMETRY_EVENTS.has(payload.event)) return;

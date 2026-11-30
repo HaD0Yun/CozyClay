@@ -670,3 +670,24 @@ console.log("PASS restart target: the installed version, not the registry's late
 	assert.match(menuBar, /\{ko\("Version", "버전"\)\} \{appVersion\(\)\}/, "About always names a version");
 }
 console.log("PASS About: window.__COZYCLAY_RUNTIME__.appVersion, else package.json; no VITE_APP_VERSION");
+
+// 11. update_status follows the notice: notices left with update_status "latest". The page carried the
+// status it was served with for its whole load, while the chip shows only for a later poll that said "outdated"
+// (a release published since the page was served). The notice and every poll now hand their status on.
+{
+	assert.equal(nextUpdateState(info({ status: "latest" })).view, "hidden", "a launch that is the latest release shows no notice");
+	friction.reset();
+	const sent = [], statuses = [];
+	const restore = updateTelemetrySeam((event, props) => sent.push({ event, props }), memoryStorage(), (status) => statuses.push(status));
+	try {
+		noteUpdatePolled(info({ status: "latest" }));
+		noteNoticeShown(nextUpdateState(info({ status: "latest" })));
+		assert.deepEqual(sent, [], "no notice and no count while the status is latest");
+		noteNoticeShown(nextUpdateState(info()));
+		noteUpdatePolled(info());
+		noteUpdatePolled(info({ enabled: false }));
+		assert.deepEqual(statuses, ["latest", "outdated", "outdated"], "each poll's status, and the notice's own, reach analytics.js; a disabled check says nothing");
+		assert.deepEqual(sent.map(({ event }) => event), ["update:notice_shown"]);
+	} finally { restore(); friction.reset(); }
+}
+console.log("PASS update notice: never for latest; the notice and each poll hand their status to update_status");

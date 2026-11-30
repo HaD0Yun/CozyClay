@@ -908,10 +908,12 @@ for (const [event, { key, good, bad }] of Object.entries(previsContracts)) {
 	);
 	assert.deepEqual(sanitizeProps(event, { caption: "A man opens the door" }), {}, `${event} with only a caption sends nothing`);
 }
-for (const export_kind of ["workflow_send"]) {
+for (const export_kind of ["ai_reference"]) {
 	assert.deepEqual(sanitizeProps("export:attempt_started", { export_kind }), { export_kind }, `export_kind ${export_kind}`);
 }
-for (const export_kind of ["contact_sheet", "panel_pack", "animatic", "animation_project"]) {
+// workflow_send and the cclayproject format had no exporter left (the contract named values nothing sent).
+assert.deepEqual(sanitizeProps("export:attempt_started", { format: "cclayproject" }), {}, "format cclayproject is no longer sent");
+for (const export_kind of ["contact_sheet", "panel_pack", "animatic", "animation_project", "workflow_send"]) {
 	assert.deepEqual(sanitizeProps("export:attempt_started", { export_kind }), {}, `export_kind ${export_kind} is no longer sent`);
 }
 assert.deepEqual(sanitizeProps("export:attempt_started", { export_kind: "panel pack" }), {});
@@ -1173,7 +1175,7 @@ try {
 				...(distribution === "hosted" ? { runtime: null, origin: "https://cozyclay.org", search: internalQa ? "?internal_qa=1" : "" }
 					: { runtime: { distribution, telemetryEnabled: true, installationId, apiKey: "test", appVersion: "1.8.1", apiHost: "https://telemetry.invalid", installKind: "global", launchHost: "store", internalQa } }),
 			});
-			run.module.track("scene:loaded", { scene_source: "library", internal_qa: !internalQa, distribution: "forged", prompt: "private" });
+			run.module.track("scene:loaded", { scene_source: "local", internal_qa: !internalQa, distribution: "forged", prompt: "private" });
 			const [ended] = await run.unload();
 			assert.equal(run.beacons.length, 2, "pagehide plus beforeunload sends each end event exactly once");
 			assert.match(ended.properties.session_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/, `${distribution} session end carries a random page-load id`);
@@ -1192,7 +1194,7 @@ try {
 	}
 	{
 		const run = await runtimeFixture({ runtime: null, origin: "https://cozyclay.org", env: { PROD: true, VITE_POSTHOG_KEY: "test" } });
-		run.module.track("scene:loaded", { scene_source: "library" });
+		run.module.track("scene:loaded", { scene_source: "local" });
 		const [ended] = await run.unload();
 		assert.equal(run.records.at(-1).properties.app_version, packageInfo.version, "a hosted build without VITE_APP_VERSION registers the package version");
 		assert.equal(ended.properties.app_version, packageInfo.version, "the hosted beacon carries the same app_version");
@@ -1201,10 +1203,10 @@ try {
 	{
 		const run = await runtimeFixture();
 		const before = run.records.length;
-		run.module.track("private:unlisted", { scene_source: "library" });
+		run.module.track("private:unlisted", { scene_source: "local" });
 		run.module.track("motion:compile_private", {});
 		assert.equal(run.records.length, before, "an event the allowlist does not name is dropped, not sent with empty props");
-		run.module.track("scene:loaded", { scene_source: "library" });
+		run.module.track("scene:loaded", { scene_source: "local" });
 		assert.equal(run.records.at(-1).event, "scene:loaded", "allowlisted events still send");
 		const [ended] = await run.unload();
 		assert.deepEqual(sanitizeProps("app:session_ended", { session_id: "private session" }), {}, "a malformed session id is dropped by the validator");
@@ -1253,7 +1255,9 @@ try {
 		assert.equal(summary.event, "app:friction_summary");
 		assert.equal(summary.properties.distinct_id, ended.properties.distinct_id);
 		assert.equal(summary.properties.distribution, ended.properties.distribution, "the summary carries the same global properties");
-		const { distinct_id: _id, distribution: _d, app_version: _v, origin_kind: _o, os: _os, install_kind: _k, launch_host: _h, update_status: _u, internal_qa: _q, ...counters } = summary.properties;
+		const { distinct_id: _id, distribution: _d, app_version: _v, origin_kind: _o, os: _os, install_kind: _k, launch_host: _h, update_status: _u, internal_qa: _q,
+			// The SDK's own per-event keys, which the beacon now carries too (see the block after the update events).
+			$process_person_profile: _p, $session_id: _s, ...counters } = summary.properties;
 		assert.deepEqual(counters, {
 			active_time: ended.properties.duration_bucket,
 			refusals_ui: "1", refusals_agent: "4-5", undos: "1", errors: "2", rage_clicks: "0", dead_clicks: "0", shortcut_ignored: "0",
@@ -1273,6 +1277,106 @@ try {
 		assert.equal(Object.hasOwn(update[2].properties, "version"), false, "never a version string");
 		assert.equal(ended.properties.action_count_bucket, "0", "the update events are passive and never count as actions");
 		console.log("PASS update:* events are allowlisted through STRICT_EVENT_KEYS and passive");
+	}
+	{
+		// The unload beacons bypass the SDK, which adds $process_person_profile: false (person_profiles "never") and
+		// $session_id to its own events. The beacon carried neither, so a beacon row could make a person profile by
+		// itself and no beacon row joined its session. They now carry both, like every SDK row.
+		const run = await runtimeFixture();
+		run.module.track("scene:loaded", { scene_source: "local" });
+		const sdkRow = run.records.at(-1);
+		const beacons = await run.unload();
+		assert.deepEqual(beacons.map(({ event }) => event), ["app:session_ended", "app:friction_summary"]);
+		for (const beacon of beacons) {
+			assert.equal(beacon.properties.$process_person_profile, false, `${beacon.event} makes no person profile`);
+			assert.equal(beacon.properties.$session_id, run.sdk.get_session_id(), `${beacon.event} carries the SDK session id`);
+			assert.equal(beacon.properties.distinct_id, sdkRow.properties.distinct_id);
+		}
+		const noSession = await runtimeFixture({ sessionId: null });
+		const [ended] = await noSession.unload();
+		assert.equal(Object.hasOwn(ended.properties, "$session_id"), false, "no SDK session id: the key is left out, never null");
+		console.log("PASS unload beacons: no person profile and the SDK session id, as SDK events");
+	}
+	{
+		// update_status was registered once, from the status the page was served with. A notice that a later poll
+		// showed ("outdated") therefore left with update_status "latest".
+		const run = await runtimeFixture({ runtime: { distribution: "npm", telemetryEnabled: true, installationId, appVersion: "1.8.1", apiKey: "test", apiHost: "https://telemetry.invalid", internalQa: false, installKind: "global", updateStatus: "latest" } });
+		run.module.track("scene:loaded", { scene_source: "local" });
+		assert.equal(run.records.at(-1).properties.update_status, "latest");
+		run.module.noteUpdateStatus("outdated");
+		run.module.track("update:notice_shown", { kind: "global", behind: "minor" });
+		assert.equal(run.records.at(-1).properties.update_status, "outdated", "the notice carries the status that showed it");
+		run.module.noteUpdateStatus("unknown");
+		run.module.noteUpdateStatus("private");
+		const [ended] = await run.unload();
+		assert.equal(ended.properties.update_status, "outdated", "the beacons carry it too; an unknown or odd status changes nothing");
+		const hosted = await runtimeFixture({ runtime: null, origin: "https://cozyclay.org" });
+		hosted.module.noteUpdateStatus("outdated");
+		hosted.module.track("scene:loaded", { scene_source: "local" });
+		assert.equal(Object.hasOwn(hosted.records.at(-1).properties, "update_status"), false, "a hosted page has no launcher status to change");
+		console.log("PASS update_status follows the launcher's later answer on every event after it");
+	}
+	{
+		// app:error rows of 3.3.0 to 3.3.6 came without error_kind and error_source. describeError always sets both; the
+		// gate now fills them for any caller that leaves them out, so no row can go without.
+		assert.deepEqual(sanitizeProps("app:error", { error_type: "TypeError" }), { error_type: "TypeError", error_kind: "error", error_source: "unknown" });
+		assert.deepEqual(sanitizeProps("app:error", { error_kind: "private", error_source: "elsewhere" }), { error_kind: "error", error_source: "unknown" });
+		assert.deepEqual(sanitizeProps("app:error", { error_kind: "unhandled_rejection", error_source: "extension" }), { error_kind: "unhandled_rejection", error_source: "extension" }, "a caller's own closed values stay");
+		// A caller that hands no property object at all is filled too; no other event gains a key this way.
+		for (const none of [undefined, null, [], "text", 7]) assert.deepEqual(sanitizeProps("app:error", none), { error_kind: "error", error_source: "unknown" });
+		assert.deepEqual(sanitizeProps("app:render_crash", null), {});
+		const run = await runtimeFixture();
+		for (const none of [null, [], "text"]) run.module.track("app:error", none);
+		assert.deepEqual(run.records.slice(-3).map(({ properties }) => [properties.error_kind, properties.error_source]), Array(3).fill(["error", "unknown"]));
+		const odd = new Proxy({}, { get() { throw new Error("private"); }, getPrototypeOf() { throw new Error("private"); } });
+		run.listeners.get("unhandledrejection")({ reason: odd });
+		run.listeners.get("error")({ error: null, filename: "chrome-extension://abc/content.js", lineno: 1, colno: 1 });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		const errors = run.records.filter(({ event }) => event === "app:error");
+		assert.equal(errors.length, 5);
+		for (const { properties } of errors) {
+			assert.ok(["error", "unhandled_rejection"].includes(properties.error_kind), "error_kind on every row");
+			assert.ok(["app", "extension", "external", "unknown"].includes(properties.error_source), "error_source on every row");
+		}
+		console.log("PASS app:error always carries error_kind and error_source");
+	}
+	{
+		// A source checkout sends nothing (docs/privacy.md). The launcher's gate was once lost and checkouts sent rows
+		// with install_kind "clone"; the page now refuses such a launch itself, whatever it is handed.
+		const clone = { distribution: "npm", telemetryEnabled: true, installationId, appVersion: "1.8.1", apiKey: "test", apiHost: "https://telemetry.invalid", internalQa: false, installKind: "clone", firstLaunch: true };
+		assert.deepEqual(resolveAnalyticsRuntime({ env: { PROD: true }, origin: "http://127.0.0.1:5180", runtime: clone }), { kind: "disabled", reason: "source checkout" });
+		const run = await runtimeFixture({ runtime: clone });
+		run.module.track("scene:created", { scene_source: "ui" });
+		run.module.noteUpdateStatus("outdated");
+		assert.deepEqual(await run.unload(), [], "no session-end beacon");
+		assert.deepEqual(run.records, [], "no SDK row, not even the page view");
+		assert.deepEqual(run.requests.filter(({ url }) => !String(url).startsWith("/__cozyclay/")), [], "no request leaves the launcher's own origin");
+		assert.equal([...run.listeners.keys()].length, 0, "no error or unload listener is installed");
+		console.log("PASS a source checkout sends nothing from the page: no SDK row, no beacon, no first-launch acknowledgement");
+	}
+	{
+		// New closed project events (src/domains/project-telemetry.js); strict, so passive like edit:undone.
+		assert.deepEqual(sanitizeProps("project:save_failed", { reason: "permission", message: "private" }), { reason: "permission" });
+		assert.deepEqual(sanitizeProps("project:save_failed", { reason: "C:/private" }), {});
+		assert.deepEqual(sanitizeProps("project:autosave", { result: "failed", reason: "quota" }), { result: "failed", reason: "quota" });
+		assert.deepEqual(sanitizeProps("project:imported", { kind: "mesh", outcome: "ok", name: "private.glb" }), { kind: "mesh", outcome: "ok" });
+		assert.deepEqual(sanitizeProps("edit:redone", { result: "done" }), { result: "done" });
+		assert.deepEqual(sanitizeProps("edit:redone", { result: "maybe" }), {});
+		// scene_source was any short string without a space, so a name or a short path could ride in it. It is now
+		// the three sources of a scene open and the three ways a scene is made, each on its own event.
+		for (const source of ["local", "starter", "launch"]) {
+			assert.deepEqual(sanitizeProps("scene:loaded", { scene_source: source }), { scene_source: source });
+			assert.deepEqual(sanitizeProps("scene:created", { scene_source: source }), {}, `${source} is not a way a scene is made`);
+		}
+		for (const source of ["startup", "new_project", "ui"]) {
+			assert.deepEqual(sanitizeProps("scene:created", { scene_source: source, cast_style: "rig" }), { scene_source: source, cast_style: "rig" });
+			assert.deepEqual(sanitizeProps("scene:loaded", { scene_source: source }), {}, `${source} is not a source of an open`);
+		}
+		for (const source of ["Heist", "../x", "C:\\x", "mcp", "tutorial", "", 7, true, null]) {
+			assert.deepEqual(sanitizeProps("scene:loaded", { scene_source: source }), {}, `scene:loaded rejects ${String(source)}`);
+			assert.deepEqual(sanitizeProps("scene:created", { scene_source: source }), {}, `scene:created rejects ${String(source)}`);
+		}
+		console.log("PASS project:save_failed, project:autosave, project:imported and edit:redone are allowlisted with closed values; scene_source is closed");
 	}
 	{
 		// #1415 item 1: the hosted SDK keeps its session id in localStorage, so a reload reused it and one id
@@ -1411,15 +1515,25 @@ console.log("all analytics checks PASS");
 // Issue #274: execution contracts (existing analytics sections above retained).
 const { mcpToolCategory, mcpToolName, startWorkflowExecution } = await import("../src/execution-telemetry.js");
 {
-	// tool_name is the live tool list plus "other"; the two lists cannot drift.
+	// tool_name is the live tool list, live_status (it has a category, mcpToolCategory) and "other"; the lists cannot drift.
+	// Before 3.3.7 live_status had a category but was sent as "other".
 	const handlers = readFileSync(new URL("../mcp/tool-handlers.mjs", import.meta.url), "utf8");
 	const liveTools = [...handlers.match(/const liveWorkspaceTools = new Set\(\[([\s\S]*?)\]\)/)[1].matchAll(/"([a-z_]+)"/g)].map(([, name]) => name);
 	assert.equal(liveTools.length, 26);
-	assert.deepEqual([...analytics.MCP_TOOL_NAMES].sort(), [...liveTools, "other"].sort());
-	for (const name of liveTools) assert.equal(mcpToolName(name), name);
-	for (const name of ["private_unlisted_tool", "live_status", "", null, undefined, 42]) assert.equal(mcpToolName(name), "other");
+	assert.deepEqual([...analytics.MCP_TOOL_NAMES].sort(), [...liveTools, "live_status", "other"].sort());
+	for (const name of [...liveTools, "live_status"]) assert.equal(mcpToolName(name), name);
+	assert.equal(mcpToolCategory("live_status"), "read");
+	for (const name of ["private_unlisted_tool", "", null, undefined, 42]) assert.equal(mcpToolName(name), "other");
 	assert.equal(mcpToolCategory("studio_commands"), "read");
 	assert.equal(mcpToolCategory("studio_run"), "other");
+}
+{
+	// The agent's failure codes have one list (src/workflow/agent-failure-codes.js). Before 3.3.7 src/execution-telemetry.js
+	// kept a dead 7-code copy that would have dropped 7 codes had a caller used it.
+	const source = readFileSync(new URL("../src/execution-telemetry.js", import.meta.url), "utf8");
+	assert.doesNotMatch(source, /AGENT_FAILURE_CODES|"agent"/, "no second list of agent failure codes");
+	const { AGENT_FAILURE_CODES } = await import("../src/workflow/agent-failure-codes.js");
+	for (const code of AGENT_FAILURE_CODES) assert.deepEqual(sanitizeProps("agent:turn_failed", { failure_code: code }), { failure_code: code }, code);
 }
 {
 	// #1364: the sidecar names the category and the browser's closed list has to accept it, or the frame is dropped.
@@ -1583,6 +1697,7 @@ for (const row of privacyHtml.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)) {
 	strictRows.add(event);
 }
 assert.deepEqual([...strictRows].sort(), Object.keys(STRICT_EVENT_KEYS).filter((event) => event !== "app:friction_summary").sort(), "each strict event has its own privacy row");
+const turnFactKeys = ["engine", "tokens_in", "tokens_out", "tokens_cache_read", "cost_cents", "model_family", "tasks_dispatched", "tasks_ok", "tasks_failed", "tasks_stopped"];
 const executionSchemas = {
 	"workflow:run_requested": ["surface", "run_id", "node_count_bucket"],
 	"workflow:run_succeeded": ["run_id", "duration_bucket"],
@@ -1591,9 +1706,10 @@ const executionSchemas = {
 	"workflow:result_applied": ["run_id"],
 	"agent:turn_requested": ["surface", "turn_id"],
 	"agent:tool_executed": ["turn_id", "tool_category", "tool_name", "outcome", "duration_bucket"],
-	"agent:turn_succeeded": ["turn_id", "duration_bucket", "authored", "refused_bucket"],
-	"agent:turn_failed": ["turn_id", "duration_bucket", "failure_code", "provider", "endpoint"],
-	"agent:turn_cancelled": ["turn_id", "duration_bucket", "failure_code"],
+	// 3.3.7: every turn end carries the turn's closed facts (bin/agent/turn-telemetry.mjs turnFacts), a success its failed tool calls
+	"agent:turn_succeeded": ["turn_id", "duration_bucket", "authored", "refused_bucket", "tool_failed", "provider", ...turnFactKeys],
+	"agent:turn_failed": ["turn_id", "duration_bucket", "failure_code", "provider", "endpoint", ...turnFactKeys],
+	"agent:turn_cancelled": ["turn_id", "duration_bucket", "failure_code", "provider", ...turnFactKeys],
 	"agent:result_applied": ["turn_id"],
 	"mcp:tool_requested": ["tool_category", "tool_name", "request_id"],
 	"mcp:tool_executed": ["tool_category", "tool_name", "outcome", "duration_bucket", "request_id"],
@@ -1604,6 +1720,8 @@ const executionProps = {
 	surface: "workflow", run_id: executionId, turn_id: executionId, request_id: executionId,
 	node_count_bucket: "1-3", tool_category: "other", tool_name: "describe_scene", outcome: "succeeded",
 	duration_bucket: "1-3s", failure_code: "unknown", provider: "openai-compatible", endpoint: "local", authored: false, refused_bucket: "1-2",
+	tool_failed: "2", engine: "lowvis", tokens_in: "1k-10k", tokens_out: "lt1k", tokens_cache_read: "0", cost_cents: "lt1", model_family: "gpt",
+	tasks_dispatched: "1", tasks_ok: "0", tasks_failed: "0", tasks_stopped: "0",
 };
 for (const [event, properties] of Object.entries(executionSchemas)) {
 	assert.deepEqual(Object.keys(sanitizeProps(event, executionProps)).sort(), [...properties].sort(), `${event}: exact property contract`);
@@ -1631,6 +1749,12 @@ const executionEnums = [
 	["agent:turn_failed", "failure_code", ["aborted", "auth", "rate_limited", "tool_failed", "upstream", "network", "unknown", "timeout", "truncated"]],
 	["agent:turn_failed", "endpoint", ["local", "lan", "hosted", "unknown"]],
 	["agent:turn_succeeded", "refused_bucket", ["0", "1-2", "gte3"]],
+	["agent:turn_succeeded", "tool_failed", ["0", "1", "2", "3", "4-5", "6-10", "gte11"]],
+	["agent:turn_succeeded", "engine", ["lowvis", "old"]],
+	["agent:turn_succeeded", "tokens_in", ["0", "lt1k", "1k-10k", "10k-100k", "100k-1m", "gte1m"]],
+	["agent:turn_succeeded", "cost_cents", ["0", "lt1", "1-10", "10-100", "100-500", "gte500"]],
+	["agent:turn_succeeded", "model_family", ["claude_opus", "claude_sonnet", "claude_haiku", "claude_fable", "claude_other", "gpt", "gemini", "minimax", "kimi", "scripted", "other"]],
+	["agent:turn_succeeded", "tasks_dispatched", ["0", "1", "2", "3", "4-5", "6-10", "gte11"]],
 	["agent:tool_executed", "tool_category", ["workflow_read", "workflow_write", "workflow_run", "frame_capture", "image_generate", "scene_write", "scene_read", "view", "motion", "planning", "scripting", "other"]],
 	["mcp:tool_executed", "tool_category", ["read", "camera", "scene_write", "prompt_authoring", "frame_capture", "motion_generate", "motion_apply", "project_io", "other"]],
 	["agent:tool_executed", "outcome", ["succeeded", "failed", "cancelled"]],
@@ -1714,12 +1838,14 @@ console.log("PASS Workflow, Agent and MCP execution allowlists and disclosure sc
 		assert.ok(tokens, `${event} has a telemetry disclosure row`);
 		for (const [property, values] of Object.entries(properties)) {
 			assert.ok(tokens.has(property), `${event} discloses ${property}`);
+			// app:error rows always carry error_kind and error_source: the gate fills them when a caller left them out.
+			const filled = event === "app:error" ? { error_kind: "error", error_source: "unknown" } : {};
 			for (const value of values) {
-				assert.deepEqual(sanitizeProps(event, { [property]: value, prompt: "private" }), { [property]: value });
+				assert.deepEqual(sanitizeProps(event, { [property]: value, prompt: "private" }), { ...filled, [property]: value });
 				assert.ok(tokens.has(value), `${event} discloses enum ${value}`);
 			}
 			for (const unsafe of ["private text", "https://private", "Private-Name", 7, true, null, {}]) {
-				assert.deepEqual(sanitizeProps(event, { [property]: unsafe }), {}, `${event} rejects ${String(unsafe)} as ${property}`);
+				assert.deepEqual(sanitizeProps(event, { [property]: unsafe }), filled, `${event} rejects ${String(unsafe)} as ${property}`);
 			}
 		}
 	}
@@ -1727,12 +1853,14 @@ console.log("PASS Workflow, Agent and MCP execution allowlists and disclosure sc
 	for (const key of ["error_file", "error_line", "error_col"]) assert.ok(errorTokens.has(key), `app:error discloses ${key}`);
 	assert.deepEqual(
 		sanitizeProps("app:error", { error_file: "index-D4x9aQ1b.js", error_line: 1, error_col: 23456 }),
-		{ error_file: "index-D4x9aQ1b.js", error_line: 1, error_col: 23456 },
+		{ error_file: "index-D4x9aQ1b.js", error_line: 1, error_col: 23456, error_kind: "error", error_source: "unknown" },
 	);
+	// What the gate fills on every app:error row (error_kind, error_source); nothing else.
+	const errorBase = { error_kind: "error", error_source: "unknown" };
 	for (const error_file of ["/Users/me/project.js", "https://cozyclay.org/a.js", "a b.js", "notes.txt", `${"x".repeat(81)}.js`]) {
-		assert.deepEqual(sanitizeProps("app:error", { error_file }), {}, `error_file rejects ${error_file}`);
+		assert.deepEqual(sanitizeProps("app:error", { error_file }), errorBase, `error_file rejects ${error_file}`);
 	}
-	for (const value of [-1, 1.5, "12", 10_000_001]) assert.deepEqual(sanitizeProps("app:error", { error_line: value, error_col: value }), {});
+	for (const value of [-1, 1.5, "12", 10_000_001]) assert.deepEqual(sanitizeProps("app:error", { error_line: value, error_col: value }), errorBase);
 
 	const origin = "http://127.0.0.1:5180";
 	const secret = "private prompt /Users/me/secret.cclayproject";

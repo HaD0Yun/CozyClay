@@ -104,9 +104,11 @@ const executed = (id, extra = {}) => ({ request_id: id, tool_category: "read", o
 relay(executionSocket, "mcp:tool_executed", executed("d".repeat(32)));
 relay(executionSocket, "mcp:result_applied", { request_id: "d".repeat(32) });
 assert.deepEqual(executionEvents, [], "an executed frame alone is not captured");
-// A request is held until its terminal arrives; then both leave, in order.
+// A request is captured the moment it arrives (the hub sends it when the call
+// starts), so a call that never ends still leaves it; its terminal follows.
+// Before 3.3.7 the tab held the request until its terminal (requested always equalled executed).
 relay(executionSocket, "mcp:tool_requested", { request_id: requestId, tool_category: "read", tool_name: "describe_scene" });
-assert.deepEqual(executionEvents, [], "a request alone is not captured yet");
+assert.deepEqual(executionEvents, [{ event: "mcp:tool_requested", props: { request_id: requestId, tool_category: "read", tool_name: "describe_scene" } }], "a request is captured at once");
 relay(executionSocket, "mcp:tool_executed", executed(requestId, { prompt: "private" }));
 relay(executionSocket, "mcp:tool_executed", executed(requestId));
 relay(executionSocket, "mcp:tool_requested", { request_id: requestId, tool_category: "read", tool_name: "describe_scene" });
@@ -128,8 +130,8 @@ assert.deepEqual(executionEvents, [
 	{ event: "mcp:tool_requested", props: { request_id: "c".repeat(32), tool_category: "read" } },
 	{ event: "mcp:tool_executed", props: executed("c".repeat(32)) },
 ]);
-// The socket is replaced between a request and its terminal (an older hub
-// sent the request at the start of the call): this tab captures neither.
+// The socket is replaced between a request and its terminal: the request was
+// captured, its terminal on the next socket is not.
 executionEvents.length = 0;
 const replacedId = "e".repeat(32);
 relay(executionSocket, "mcp:tool_requested", { request_id: replacedId, tool_category: "camera", tool_name: "set_camera" });
@@ -140,7 +142,8 @@ assert.notEqual(reconnectedSocket, executionSocket);
 reconnectedSocket.open();
 relay(executionSocket, "mcp:tool_executed", executed(replacedId, { tool_category: "camera", tool_name: "set_camera" }));
 relay(reconnectedSocket, "mcp:tool_executed", executed(replacedId, { tool_category: "camera", tool_name: "set_camera" }));
-assert.deepEqual(executionEvents, [], "a request from a replaced socket is not completed on the next one");
+assert.deepEqual(executionEvents.map(({ event }) => event), ["mcp:tool_requested"], "a request from a replaced socket is not completed on the next one");
+executionEvents.length = 0;
 // Two tabs: each captures only the pair its own socket carried.
 const otherTabEvents = [];
 const otherTab = createLiveControl({ WebSocketImpl: FakeWebSocket, handlers, captureTelemetry: (event, props) => otherTabEvents.push({ event, props }) });
@@ -148,19 +151,21 @@ const otherSocket = FakeWebSocket.instances.at(-1);
 otherSocket.open();
 relay(reconnectedSocket, "mcp:tool_requested", { request_id: "f".repeat(32), tool_category: "read", tool_name: "describe_scene" });
 relay(otherSocket, "mcp:tool_executed", executed("f".repeat(32), { tool_name: "describe_scene" }));
-assert.deepEqual([executionEvents, otherTabEvents], [[], []], "a pair split across two tabs is captured by neither");
+assert.deepEqual([executionEvents.map(({ event }) => event), otherTabEvents], [["mcp:tool_requested"], []], "a terminal on another tab completes nothing");
 relay(reconnectedSocket, "mcp:tool_executed", executed("f".repeat(32), { tool_name: "describe_scene" }));
 assert.deepEqual(executionEvents.map(({ event }) => event), ["mcp:tool_requested", "mcp:tool_executed"]);
 assert.deepEqual(otherTabEvents, []);
 // A hub that never ends its calls cannot grow the tab: only the newest 32
-// requests stay held, so the oldest one no longer pairs.
-executionEvents.length = 0;
+// open requests are remembered, so the oldest one's terminal no longer pairs.
 const heldId = (n) => n.toString(16).padStart(32, "0");
+executionEvents.length = 0;
 for (let n = 1; n <= 33; n += 1) relay(reconnectedSocket, "mcp:tool_requested", { request_id: heldId(n), tool_category: "read", tool_name: "describe_scene" });
+assert.equal(executionEvents.filter(({ event }) => event === "mcp:tool_requested").length, 33, "every request leaves a trace, ended or not");
+executionEvents.length = 0;
 relay(reconnectedSocket, "mcp:tool_executed", executed(heldId(1), { tool_name: "describe_scene" }));
-assert.deepEqual(executionEvents, [], "the oldest held request was dropped at the cap");
+assert.deepEqual(executionEvents, [], "the oldest open request was dropped at the cap");
 relay(reconnectedSocket, "mcp:tool_executed", executed(heldId(2), { tool_name: "describe_scene" }));
-assert.deepEqual(executionEvents.map(({ event, props }) => [event, props.request_id]), [["mcp:tool_requested", heldId(2)], ["mcp:tool_executed", heldId(2)]]);
+assert.deepEqual(executionEvents.map(({ event, props }) => [event, props.request_id]), [["mcp:tool_executed", heldId(2)]]);
 executionClient.close();
 otherTab.close();
 

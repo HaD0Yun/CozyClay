@@ -23,6 +23,7 @@ import { TASK_SCOPE_ACTION } from "../../src/bus-tasks.js";
 
 const ENDED = new Set(["done", "incomplete", "failed", "cancelled"]);
 const TERMINAL = new Set(["task.review", "task.done", "task.incomplete", "task.failed", "task.cancelled", "task.paused"]);
+const TALLY = { "task.queued": "dispatched", "task.done": "ok", "task.incomplete": "failed", "task.failed": "failed", "task.cancelled": "stopped" }, noTasks = () => ({ dispatched: 0, ok: 0, failed: 0, stopped: 0 });
 const PREEMPT_WAIT_MS = 5000;
 // A main turn with no model or tool event for idleMs ends with the reason (#1058), like a task's idle watchdog (studio-tasks.mjs).
 const MAIN_TURN_LIMITS = Object.freeze({ idleMs: TASK_LIMITS.idleMs });
@@ -48,13 +49,13 @@ export function createStudioTaskRoutes({ enabled, handleStudioTurn, events = nul
 		let main = mains.get(sessionId);
 		if (main) return main;
 		const feedId = `main:${sessionId}`;
-		main = { sessionId, feedId, feed: newRecord(), host: null, model: undefined, effort: undefined, eventTimer: null, designs: new Map(), changed: new Set() };
+		main = { sessionId, feedId, feed: newRecord(), host: null, model: undefined, effort: undefined, eventTimer: null, designs: new Map(), changed: new Set(), tally: noTasks() };
 		studioEvents.set(feedId, main.feed);
 		// the board's events wait for the coordinator here (main-events.mjs): its next context, or its running turn's next step
 		main.inbox = mainInbox({ events, main, terminal: TERMINAL, ended: ENDED });
 		main.notify = event => {
 			main.inbox.tell(event);
-			main.arrived = (main.arrived ?? 0) + 1;
+			main.arrived = (main.arrived ?? 0) + 1; const tally = TALLY[event.type]; if (tally) main.tally[tally] += 1; // the coordinator turn's telemetry (turn-telemetry.mjs turnFacts)
 			for (const key of event.changed ?? []) main.changed.add(key); // reviewed once the request's tasks are all done (studio-review.mjs settledEdits)
 			emitStudioEvent(feedId, event);
 			// a new task keeps the user's last message as typed: its run's motion tool hands it to the motion writer (motion-door.mjs)
@@ -123,6 +124,8 @@ export function createStudioTaskRoutes({ enabled, handleStudioTurn, events = nul
 			heard: options => main.inbox.heard(eventTurn, options), // at a step of this turn: the events since, once one is an end (main-events.mjs)
 			check: reply => (guard.tell() ? "" : doneClaimCorrection(reply, main.board.board(), userText, { kept: !eventTurn?.preempted })),
 			settled: { take: () => settledEdits(main.board.board(), main.changed), note: ids => ids.forEach(id => main.changed.add(id)) },
+			// tasks queued and ended since the last coordinator turn the page follows took them (its end event's counts); a hidden turn's take nothing
+			tally: () => { if (eventTurn) return null; const taken = main.tally; main.tally = noTasks(); return taken; },
 		}, observe: guard.observe }, "/agent/turn").finally(() => { guard.stop(); const due = main.eventDue; main.eventDue = false; if (due && !eventTurn && main.inbox.size) eventTurnSoon(main); });
 	}
 

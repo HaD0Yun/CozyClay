@@ -3,8 +3,8 @@
 // agent:turn_summary and the post-turn edit window (post-turn-edits.js). Only closed values leave here: a tool name
 // only from the closed list, never arguments, messages or authored text.
 import { bucketMs } from "../analytics.js";
-import { AGENT_TOOL_NAMES } from "../analytics-values.js";
-import { STRICT_EVENT_KEYS, bucketLong, refusalCodeOf, strictPropValidator } from "../analytics-strict.js";
+import { AGENT_TOOL_NAMES, AGENT_TURN_END_KEYS, turnEndPropAllowed } from "../analytics-values.js";
+import { STRICT_EVENT_KEYS, bucketLong, refusalCodeOf, strictPropValidator, turnOriginAllowed } from "../analytics-strict.js";
 import { bucketFrictionCount } from "../analytics-friction.js";
 import { AGENT_TOOL_CATEGORIES, EXECUTION_TELEMETRY_VALUES } from "../execution-telemetry.js";
 import { closePostTurnWindow, openPostTurnWindow } from "../post-turn-edits.js";
@@ -23,6 +23,8 @@ const MOTION_RUN_KEYS = STRICT_EVENT_KEYS["motion:run_finished"];
 const motionRunAllowed = strictPropValidator("motion:run_finished");
 // agent:turn_succeeded's refused_bucket: a "success" after refusals is often a turn that changed nothing.
 const bucketRefused = (n) => (n <= 0 ? "0" : n <= 2 ? "1-2" : "gte3");
+// The closed facts a sidecar terminal frame may carry (engine, tokens, cost, provider, model family, task counts).
+const TURN_FACT_KEYS = [...AGENT_TURN_END_KEYS, "provider"];
 const advisory = (read, fallback) => { try { return read(); } catch { return fallback; } };
 
 // motion.compile drafts per turn correlation id (src/commands/motion3.js). A turn that never finishes must not leak:
@@ -88,8 +90,9 @@ function createToolTally(clock, startedAt) {
 			if (code) { refused += 1; const key = refusalCodeOf(code); refusals.set(key, (refusals.get(key) ?? 0) + 1); }
 		},
 		applied() { authored = true; },
-		/** agent:turn_succeeded's part: did the turn change the scene, and how often was it refused. */
-		outcome: () => ({ authored, refused_bucket: bucketRefused(refused) }),
+		/** agent:turn_succeeded's part: did the turn change the scene, how often was it refused, and how many of its
+		 *  tool calls failed (a turn the model finished stays succeeded after failed calls; this says so). */
+		outcome: () => ({ authored, refused_bucket: bucketRefused(refused), tool_failed: bucketFrictionCount(failed) }),
 		props(outcome) {
 			let top = "none", most = 0;
 			for (const [code, n] of refusals) if (n > most) { top = code; most = n; }
@@ -130,7 +133,7 @@ export function startAgentTurn({ surface, capture, now, correlationId = null }) 
 		if (!turnId) return;
 		try { Promise.resolve(capture(event, props)).catch(() => {}); } catch { /* telemetry is advisory */ }
 	};
-	const finish = (outcome, failureCode) => {
+	const finish = (outcome, failureCode, facts = {}) => {
 		if (terminal) return;
 		terminal = true;
 		noteTurnOutcome(outcome); notePromptTurnEnded(outcome);
@@ -140,7 +143,7 @@ export function startAgentTurn({ surface, capture, now, correlationId = null }) 
 			}
 		}
 		tools.clear();
-		emit(`agent:turn_${outcome}`, { turn_id: turnId, duration_bucket: bucketMs(clock() - startedAt), ...(outcome !== "succeeded" ? { failure_code: failureCode } : advisory(() => tally.outcome(), {})), ...(outcome === "failed" ? origin : {}) });
+		emit(`agent:turn_${outcome}`, { turn_id: turnId, duration_bucket: bucketMs(clock() - startedAt), ...(outcome !== "succeeded" ? { failure_code: failureCode } : advisory(() => tally.outcome(), {})), ...(outcome === "failed" ? origin : {}), ...facts });
 		const summary = advisory(() => ({ turn_id: turnId, outcome, wall: bucketLong(clock() - startedAt), ...tally.props(outcome), ...takeDrafts(matchId) }), null);
 		if (summary) emit("agent:turn_summary", summary);
 		// Only a Studio turn is followed by Studio edits; the Workflow canvas has no edit groups to count.
@@ -198,10 +201,15 @@ export function startAgentTurn({ surface, capture, now, correlationId = null }) 
 				if (!["agent:turn_succeeded", "agent:turn_failed", "agent:turn_cancelled"].includes(event)) return;
 				const outcome = event.slice("agent:turn_".length);
 				const hasFailure = Object.hasOwn(props, "failure_code");
-				if (!exactKeys(props, ["turn_id", "duration_bucket", ...(hasFailure ? ["failure_code"] : [])])
+				// the turn's closed facts (bin/agent/turn-telemetry.mjs turnFacts): each checked, the frame refused whole if one fails
+				const facts = Object.keys(props).filter((key) => TURN_FACT_KEYS.includes(key));
+				if (!exactKeys(props, ["turn_id", "duration_bucket", ...(hasFailure ? ["failure_code"] : []), ...facts])
+					|| !facts.every((key) => key === "provider" || turnEndPropAllowed(key, props[key]))
 					|| !EXECUTION_TELEMETRY_VALUES.duration_bucket.has(props.duration_bucket)
 					|| (hasFailure && (outcome === "succeeded" || !AGENT_FAILURE_CODES.has(props.failure_code)))) return;
-				finish(outcome, outcome === "cancelled" ? "aborted" : props.failure_code || "unknown");
+				// a provider off the closed list (agent:prompt_sent's) is sent as "other", never as given
+				const factProps = Object.fromEntries(facts.map((key) => [key, key === "provider" && !turnOriginAllowed(key, props[key]) ? "other" : props[key]]));
+				finish(outcome, outcome === "cancelled" ? "aborted" : props.failure_code || "unknown", factProps);
 			} catch { /* foreign getters and malformed telemetry cannot affect a turn */ }
 		},
 	};

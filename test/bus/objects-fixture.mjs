@@ -11,6 +11,9 @@ const source = readFileSync(new URL('../../src/stage-attach-frames.js', import.m
 const carried = source.slice(source.indexOf('export const ATTACH_BONE_ROWS'));
 const server = await createServer({ configFile: false, root: fileURLToPath(new URL('../../', import.meta.url)), server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom', plugins: [{
   name: 'objects-without-renderer', enforce: 'pre', load(id) {
+    // A test that sets globalThis.__trackedEvents to an array sees every analytics event the domains send.
+    if (id.endsWith('/src/analytics.js')) return `export * from './analytics.js?real';
+      export function track(event, props = {}) { globalThis.__trackedEvents?.push({ event, props }); }`;
     if (id.endsWith('/src/scene-assets.js')) return `export * from './scene-assets.js?real';
       import { db } from '../test/bus/objects-asset-db.mjs';
       export const openAssetDb = async () => db;`;

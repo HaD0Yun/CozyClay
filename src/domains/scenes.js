@@ -48,7 +48,7 @@ import { internWorkflowOutputs, workflowOutputRefs, resolveWorkflowOutputs } fro
 
 import { resourceManifest } from "../project-resources.js";
 import { ko } from "../locale.js"; import { checkAfterWrite } from "./save-deadline.js";
-import { track, bucketCount, bucketProjectAge } from "../analytics.js";
+import { track, bucketCount, bucketProjectAge } from "../analytics.js"; import { noteAutosave, noteSaveFailed, noteSceneLoaded } from "./project-telemetry.js";
 import { DEFAULT_WORKSPACE_LAYOUT, DEFAULT_DURATION_S, TIMELINE_FPS } from "../app-stage.jsx";
 import { readShotAuthoringDocument } from "../shot-authoring.js";
 import { initialShots } from "../cuts.js";
@@ -148,7 +148,7 @@ export function useScenes(appContext) {
 	const scenes = useDocumentDomain(domain.documentStore, "scenes");
 	const { activeSceneId, name: projectName, castStyle } = useDocumentDomain(domain.documentStore, "project");
 	const projectDirty = useDocumentDomain(domain.dirtyStore, "projectDirty");
-	const runtimeValues = useRef(new Map());
+	const runtimeValues = useRef(new Map()), applyingExternal = useRef(false);
 	async function runProject(id, args = {}) {
 		const receipt = await appContext.bus.run(id, args);
 		// The user's own cancel (picker closed, discard declined) needs no toast.
@@ -178,7 +178,7 @@ export function useScenes(appContext) {
 				scenes: nextScenes,
 			}));
 			appContext.shared.dirtyRef.current = false;
-			setSceneSaveError(null);
+			setSceneSaveError(null); noteAutosave(true);
 			if (appContext.shared.saveFailureToastRef.current) {
 				appContext.shared.saveFailureToastRef.current = false;
 				appContext.notify("");
@@ -186,7 +186,7 @@ export function useScenes(appContext) {
 			return true;
 		} catch (err) {
 			const message = `Scenes not saved: ${err?.name || "StorageError"}`;
-			setSceneSaveError(message);
+			setSceneSaveError(message); noteAutosave(false, err);
 			if (!appContext.shared.saveFailureToastRef.current) {
 				appContext.shared.saveFailureToastRef.current = true;
 				appContext.notify(message);
@@ -340,7 +340,7 @@ export function useScenes(appContext) {
 				setProjectSaveState(projectDirty ? "dirty" : "saved");
 				return { saved: false, cancelled: true }; // user closed the picker
 			}
-			setProjectSaveState("error");
+			setProjectSaveState("error"); noteSaveFailed(err);
 			if (err?.code === "missing-resources") setSaveBlockedReasons([{ code: err.code, items: err.items }]);
 			else if (err?.code === "resources-too-large") setSaveBlockedReasons([err]);
 			else appContext.notify(ko("Could not save the project", "프로젝트를 저장하지 못했어요"));
@@ -392,8 +392,7 @@ export function useScenes(appContext) {
 			appContext.notify(ko("That starter scene is not in this build", "이 빌드에는 그 시작 장면이 없어요"));
 			return false;
 		}
-		context?.check();
-		applyProject({ ...project, name: name?.trim() || project.name, savedAt: null, ...(castStyle ? { castStyle } : {}) }, true, source);
+		context?.check(); applyProject({ ...project, name: name?.trim() || project.name, savedAt: null, ...(castStyle ? { castStyle } : {}) }, true, source);
 		appContext.shared.projectHandleRef.current = null;
 		return true;
 	}
@@ -538,7 +537,8 @@ export function useScenes(appContext) {
 		return { shots: initialShots(frameCount), waypoints: [], frameCount };
 	}
 
-	// One scene:loaded per open, from here only: a project or starter open passes its own source.
+	// One scene:loaded per open, from here only: a project or starter open passes its own source. loadSource
+	// null: a document applied from another tab or the Workflow, not an open in this tab (project-telemetry.js).
 	function openScene(scene, nextScenes, loadSource = "local") {
 		appContext.shared.exportShotIdRef.current = null;
 		appContext.shared.studioSceneEpochRef.current = crypto.randomUUID();
@@ -576,7 +576,7 @@ export function useScenes(appContext) {
 		appContext.publishScenes(nextScenes);
 		appContext.shared.activeSceneIdRef.current = scene.id;
 		appContext.storeDomain("scenes")?.replaceDocument(nextScenes, scene.id);
-		track("scene:loaded", { scene_source: loadSource });
+		noteSceneLoaded(scene.id, loadSource);
 	}
 
 	/** The scene controls' doors (the scene pill, the Hierarchy scene menu)
@@ -646,7 +646,11 @@ export function useScenes(appContext) {
 		persistScenes(nextScenes, target.id);
 		openScene(target, nextScenes);
 	}
-	function applyExternalScene(incoming) {
+	// A document applied from elsewhere is already in storage: applying it does not write it back (applyingExternal).
+	// With that write, two pages that opened different scenes could hand the document to each other without end, one
+	// scene open per hand-over. The App's debounced save still writes it once, after the next render.
+	function applyExternalScene(incoming) { applyingExternal.current = true; try { applyIncomingScene(incoming); } finally { applyingExternal.current = false; } }
+	function applyIncomingScene(incoming) {
 		if (!incoming || !Array.isArray(incoming.scenes)) return;
 		const incomingActiveId = typeof incoming.activeSceneId === "string" ? incoming.activeSceneId : appContext.shared.activeSceneIdRef.current;
 		const incomingScenes = incoming.scenes;
@@ -660,7 +664,7 @@ export function useScenes(appContext) {
 		if (JSON.stringify(currentSnapshot) === JSON.stringify({ version: SCENES_VERSION, activeSceneId: incomingActiveId, scenes: incomingScenes })) return;
 		const nextScenes = incomingScenes;
 		if (incomingScene.id !== appContext.shared.activeSceneIdRef.current) {
-			openScene(incomingScene, nextScenes);
+			openScene(incomingScene, nextScenes, null);
 			return;
 		}
 		const currentScene = currentSnapshot.scenes.find((scene) => scene?.id === incomingScene.id);
@@ -748,7 +752,7 @@ export function useScenes(appContext) {
 		}
 		return openProject(context);
 	};
-	domain.persist = () => persistScenes(snapshotActiveScene(), domain.metadata().activeSceneId);
+	domain.persist = () => applyingExternal.current || persistScenes(snapshotActiveScene(), domain.metadata().activeSceneId);
 	domain.refreshDirty = () => refreshProjectDirty(false);
 	return {
 		...domain, applyExternalScene, loadLiveScenes, refreshProjectDirty,

@@ -60,7 +60,7 @@ try {
 		const started = page.records.find(({ event }) => event === "app:session_started");
 		assert.match(started.properties.session_id, UUID, "app:session_started carries the page-load id");
 		clock += CHECKPOINT_MIN_AGE_MS;
-		page.module.track("scene:loaded", { scene_source: "library" });
+		page.module.track("scene:loaded", { scene_source: "local" });
 		page.hide();
 		page.show();
 		clock += CHECKPOINT_GAP_MS;

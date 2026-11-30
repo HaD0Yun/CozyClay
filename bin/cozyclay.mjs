@@ -29,9 +29,10 @@ import { announceReady } from "./host-contract.mjs";
 import { handleOAuthRequest } from "./codex-auth.mjs";
 import { createAgentHandler } from "./agent/agent-routes.mjs";
 import { liveHubPort } from "./live-endpoint.mjs";
+import { officialPackageCheck } from "./package-signature.mjs";
 import {
 	setTelemetryFirstLaunchSource,
-	effectiveTelemetryEnabled,
+	telemetryStatusLine,
 	readTelemetryState,
 	setTelemetryEnabled,
 	setTelemetryInternalQa,
@@ -48,6 +49,8 @@ try {
 	// An unreadable package is handled by the existing missing-build checks.
 }
 const DIST = join(PKG_ROOT, "dist");
+// Only the signed npm package sends anything; a source checkout or a repackaged copy is off (docs/privacy.md).
+const OFFICIAL_PACKAGE = officialPackageCheck(PKG_ROOT, { sourceCheckout: SOURCE_CHECKOUT, metadata: packageMetadata });
 // The telemetry kind {npx, global, clone}; the update instruction uses the finer kind and the host (bin/update-kind.mjs).
 const INSTALL_KIND = telemetryKindOf(PKG_ROOT, process.env, SOURCE_CHECKOUT), LAUNCH_HOST = launchHostOf(process.argv.slice(2), process.env);
 
@@ -212,9 +215,7 @@ if (argv[0] === "mcp") {
 	if (action === "off") setTelemetryEnabled(STATE_FILE, false);
 	if (action === "internal") setTelemetryInternalQa(STATE_FILE, internalAction === "on");
 	const state = readTelemetryState(STATE_FILE);
-	const effective = effectiveTelemetryEnabled(state);
-	const reason = state.telemetryEnabled && !effective ? " (environment override)" : "";
-	console.log(`Telemetry: ${effective ? "on" : "off"}${reason}`);
+	console.log(telemetryStatusLine(state, { officialPackage: OFFICIAL_PACKAGE, sourceCheckout: SOURCE_CHECKOUT }));
 	console.log(`Internal QA: ${state.internalQa ? "on" : "off"}`);
 	if (action !== "status") console.log("Reload any open CozyClay studio tab to apply this setting.");
 } else {
@@ -230,7 +231,7 @@ if (opts.version) {
 	process.exit(0);
 }
 // launch_host: read from this launch's own --via and COZYCLAY_DESKTOP, not from the first launch's stored source.
-const takeRuntime = () => takeRuntimeTelemetryConfig(STATE_FILE, { appVersion: version, officialPackage: true, installKind: INSTALL_KIND, launchHost: LAUNCH_HOST });
+const takeRuntime = () => takeRuntimeTelemetryConfig(STATE_FILE, { appVersion: version, officialPackage: OFFICIAL_PACKAGE, installKind: INSTALL_KIND, launchHost: LAUNCH_HOST });
 let runtimeTelemetry = takeRuntime();
 if (runtimeTelemetry.firstLaunch && opts.via && !readTelemetryState(STATE_FILE).firstLaunchHeardFrom) {
 	// A copied `--via` command already says where the install came from.
@@ -314,12 +315,13 @@ server = createServer((req, res) => {
 	}
 	if (target === join(DIST, "app", "index.html")) {
 		// cli:launched once per run, from Node, so a browser that blocks analytics still counts (#1407).
-		runtimeTelemetry = takeRuntime(); void sendCliLaunch(runtimeTelemetry);
+		runtimeTelemetry = takeRuntime();
 		// Whether this launch is the newest release, from the registry answer the
 		// update check already cached (#466). Never a request of its own.
 		// The page asks GET /__cozyclay/update when this is "unknown" (src/analytics-page.js, #1415).
 		// The first launch is marked by POST /__cozyclay/first-launch once the page sent it (#1408).
 		const runtime = { ...runtimeTelemetry, updateStatus: updateChecksEnabled ? readUpdateStatus(version, STATE_DIR) : "unknown" };
+		void sendCliLaunch(runtime, { stateFile: STATE_FILE }); // the same update_status as the page's first rows
 		// __COZYCLAY_LIVE__ opts the production build into the loopback live
 		// socket (src/App.jsx gates on DEV || this flag); without it an
 		// npx-served studio can never attach to the MCP server's live hub.

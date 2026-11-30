@@ -1,7 +1,7 @@
 import { bucketMs, track, EXECUTION_TELEMETRY_VALUES } from "./analytics.js";
 export { AGENT_TOOL_CATEGORIES, EXECUTION_TELEMETRY_EVENTS, EXECUTION_TELEMETRY_PROPERTY_KEYS, EXECUTION_TELEMETRY_VALUES } from "./analytics.js";
+// The Workflow run's codes; the agent's are src/workflow/agent-failure-codes.js (its turns end in agent-turn-telemetry.js).
 const WORKFLOW_FAILURE_CODES = new Set(["aborted", "capture_failed", "generation_failed", "unknown"]);
-const AGENT_FAILURE_CODES = new Set(["aborted", "auth", "rate_limited", "tool_failed", "upstream", "network", "unknown"]);
 function secureId() {
 	try {
 		if (!globalThis.crypto?.getRandomValues) return null;
@@ -31,14 +31,13 @@ function readNow(now) {
 	}
 }
 
-function executionFailureCode(error, channel, fallbackCode = "unknown") {
-	const allowed = channel === "agent" ? AGENT_FAILURE_CODES : WORKFLOW_FAILURE_CODES;
+function workflowFailureCode(error, fallbackCode = "unknown") {
 	try {
 		if (error?.name === "AbortError") return "aborted";
 	} catch {
 		// Cross-realm errors can expose throwing getters.
 	}
-	return allowed.has(fallbackCode) ? fallbackCode : "unknown";
+	return WORKFLOW_FAILURE_CODES.has(fallbackCode) ? fallbackCode : "unknown";
 }
 
 /** The closed `tool_name` for an MCP tool event: a live tool name, else "other". */
@@ -59,34 +58,31 @@ export function mcpToolCategory(name) {
 // The hub runs one MCP call at a time; this only bounds a hub that never ends one.
 const MAX_HELD_MCP_REQUESTS = 32;
 
-/** The receiving tab's pairing of MCP frames. A request is held until its
- * terminal arrives, then both are released together; a lone terminal, and an
- * application without a released pair, release nothing. Each (id, event) is
- * released once. `take` returns the [event, props] entries to capture now. */
+/** The receiving tab's pairing of MCP frames. A request is released the moment
+ * it arrives (the hub sends it when the call starts, mcp/live-hub.mjs), so a call
+ * that never ends still leaves its request; its terminal is released only after
+ * that request on this socket, and an application only after the terminal. A lone
+ * terminal or application releases nothing. Each (id, event) is released once.
+ * `take` returns the [event, props] entries to capture now. */
 export function createMcpPairs() {
-	const held = new Map();
+	const open = new Set();
 	const released = new Set();
 	return {
 		take(event, props) {
 			const id = props.request_id;
 			if (released.has(`${id}:${event}`)) return [];
 			if (event === "mcp:tool_requested") {
-				held.delete(id);
-				held.set(id, props);
-				if (held.size > MAX_HELD_MCP_REQUESTS) held.delete(held.keys().next().value);
-				return [];
-			}
-			const entries = [[event, props]];
-			if (event === "mcp:tool_executed") {
-				if (!held.has(id)) return [];
-				entries.unshift(["mcp:tool_requested", held.get(id)]);
-				held.delete(id);
+				open.add(id);
+				if (open.size > MAX_HELD_MCP_REQUESTS) open.delete(open.values().next().value);
+			} else if (event === "mcp:tool_executed") {
+				if (!open.has(id)) return [];
+				open.delete(id);
 			} else if (!released.has(`${id}:mcp:tool_executed`)) return [];
-			for (const [name] of entries) released.add(`${id}:${name}`);
-			return entries;
+			released.add(`${id}:${event}`);
+			return [[event, props]];
 		},
 		/** A request seen on a previous socket can never be completed on the next one. */
-		reset() { held.clear(); },
+		reset() { open.clear(); },
 	};
 }
 
@@ -106,7 +102,7 @@ export function startWorkflowExecution(metadata, { capture = track, now = () => 
 	const finish = (outcome, error, fallbackCode) => {
 		if (terminal || !runId) return;
 		terminal = true;
-		const failureCode = executionFailureCode(error, "workflow", fallbackCode);
+		const failureCode = workflowFailureCode(error, fallbackCode);
 		const result = outcome === "failed" && failureCode === "aborted" ? "cancelled" : outcome;
 		let duration = "lt1s";
 		try {
