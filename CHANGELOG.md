@@ -1,5 +1,53 @@
 # Changelog
 
+## 3.3.7 - 2026-12-01
+
+Hands meet surfaces with the palm, bodies step up onto raised ground, the agent hears the Studio instead of asking it, and analytics is quieter and more exact.
+
+Motion
+
+- A hand that touches or takes hold of a surface meets it with its palm
+  and faces it. New spec words `with` (palm, back, edge, wrist) and
+  `fingers` let the motion writer choose another side of the hand; the
+  angle the wrist's range leaves is told. (#1465)
+- A walking foot planted on a raised top lifts the body onto it, within
+  the range of step heights measured on captured people. Higher steps
+  behave as before and are told. (#1465)
+- A pose with no ease closes a gap of 1 to 3 frames and passes the
+  earlier key at speed. An ease, an asked still or another action in the
+  gap keeps what was written. (#1465)
+- The lighting check measures brightness and tells a dark frame or a
+  body drawn black. A light is steady unless a flicker is asked. (#1465)
+
+Agent
+
+- The Studio agent receives editor events (a motion that ended, a steer)
+  instead of polling for them, rules that were prompt text are held by
+  code, and the text for building, lighting and the camera is read with
+  the first call of that kind. The motion writer reads manual parts at
+  first use and reports in fields. (#1465)
+
+Analytics and privacy
+
+- A source checkout sends nothing from any surface, as the privacy page
+  says. The package's signed marker no longer depends on the system
+  language. (#1467)
+- `scene:loaded` can no longer flood, the session-end beacons are
+  handled like every other event, `app:error` always carries its kind
+  and source, and an update notice is not counted when the install is
+  current. (#1467)
+- Turn end events carry closed facts (failed tool calls, token and cost
+  buckets, provider, engine, task counts), and `motion:run_finished`
+  carries compiles, rows left and writer calls, also for task mode. New
+  events: `project:save_failed`, `project:autosave`,
+  `project:imported`, `edit:redone`. Only closed values; the list is
+  on the privacy page. (#1467)
+
+Docs
+
+- The README follows cozyclay.org, and its scenes, steps and the 3.3
+  reference play as clips. (#1462, #1463)
+
 ## 3.3.6 - 2026-11-30
 
 A first-open tour teaches the Studio by doing, the agent lays a camera that travels with a moving subject in one call, bodies handle objects, and the camera no longer lags or shakes.
