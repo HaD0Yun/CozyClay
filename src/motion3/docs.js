@@ -5,7 +5,7 @@ export const MOTION_ACTION_HELP = {
 	compile: "Bake a spec on the rig and run QA. install: true installs (default), false or \"never\" changes nothing, \"ifClean\" if qa.ok or it beats the take on. "
 		+ "Send spec, or base (an answered specId) + optional patch (JSON Patch); base alone or patch: [] re-measures (new probes). "
 		+ "Address array items by field, not index: /keys/@f=120/set/hand_l (add creates the key at f120), remove /keys/@f=120, { op: \"move\", from: \"/keys/@f=120\", path: \"/keys/@f=132\" }, "
-		+ "/use/@skill=reach&f0=40, /goals/@name=<name>, /objects/<id>/keys/@f=40. "
+		+ "/use/@skill=reachGrip&f0=40, /goals/@name=<name>, /objects/<id>/keys/@f=40. "
 		+ "spec = { schema: \"cozyclay.motion-spec.v1\", fps: 24, frames (number or \"auto\"), ... }; any number may be { range: [lo, hi] } (searched). "
 		+ "probes (at most 16; spec.probes too, never stored): { name, distance: [ref, ref] | position: ref, frames, every? }. "
 		+ "Refs need a prefix (joint: prop: anchor: landmark: object: person:; goals[].moved: a bare id too) and take loose bone names; spec.checks need exact ones. "
