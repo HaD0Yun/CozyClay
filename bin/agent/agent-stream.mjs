@@ -243,7 +243,7 @@ export function createRetryingStream({ ai, models, refreshAuth = async () => fal
 				onAttempt(message);
 				if (!answered && message.stopReason === "error" && await shouldRetry(message, retries, cut)) continue;
 				if (recoverTruncation && !signal?.aborted && cutShort(message)) {
-					if (await recoverTruncation(model, message)) { request = { ...context, messages: [...context.messages, { role: "user", content: [{ type: "text", text: RECOVERY_NOTE }], timestamp: Date.now() }] }; continue; }
+					if (await recoverTruncation(model, message)) { request = { ...context, messages: [...context.messages, { role: "user", content: [{ type: "text", text: RECOVERY_NOTE }], timestamp: Date.now() }] }; retries = -1; longWaited = false; continue; }
 					if (hasToolCall(message)) message = { ...message, content: message.content.filter((part) => part?.type !== "toolCall"), stopReason: "error", errorMessage: TRUNCATED_MESSAGE, errorCode: "truncated" };
 				}
 				// An abort that landed during a backoff ends the request as aborted, like any other cancellation.
