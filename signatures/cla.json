@@ -1,3 +1,12 @@
 {
-   "signedContributors": []
+  "signedContributors": [
+    {
+      "name": "GamerDubz",
+      "id": 105694977,
+      "comment_id": 7345448878,
+      "created_at": "2026-12-02T12:30:41Z",
+      "repoId": 1315384578,
+      "pullRequestNo": 1479
+    }
+  ]
 }
