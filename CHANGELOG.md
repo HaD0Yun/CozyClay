@@ -18,6 +18,9 @@ Motion
   gap keeps what was written. (#1465)
 - The lighting check measures brightness and tells a dark frame or a
   body drawn black. A light is steady unless a flicker is asked. (#1465)
+- The figure's parts sit closer at the limb joints: the gap is 10 mm at
+  the elbow and the wrist (was 15) and 18 mm at the knee and the ankle
+  (was 25). (#1469)
 
 Agent
 
