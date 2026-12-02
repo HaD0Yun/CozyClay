@@ -21,6 +21,15 @@
 // and does not commit the attempt (#1043: a stream that dropped after its reasoning ended the turn); the retried
 // attempt's own start event is then dropped, its partial message replaces the failed one. A retried request carries
 // the same context, so no failed assistant message is stored and no completed tool runs again.
+// An answer cut short (#1473): a "length" stop with a tool call or with no answer at all, or a stream that ended in
+// the middle of a tool call without its finish reason (openai-completions' "Stream ended without finish_reason", the
+// Responses "ended before a terminal response event"), once the retries above are done with it. No tool of that
+// request has run (the Agent runs tools only after a whole message), so when the caller's recoverTruncation allows it
+// (once per turn, the runner's) the same context is asked again with a note to answer shorter; completed tools keep
+// their results in that context and none of them runs again. Otherwise an attempt that holds a tool call ends the
+// request as a "truncated" error without its tool calls, so partial arguments never reach a tool; one with no answer
+// stays a "length" stop (the runner's truncated error, #947). Without recoverTruncation (the lowvis harness) the
+// attempt passes on unchanged.
 
 const RETRY_POLICY = Object.freeze({ maxRetries: 4, baseDelayMs: 1000 });
 // A rate limit that named no wait keeps the three tries it had (7 s): the extra one is for overloads, and a quota's
@@ -103,6 +112,17 @@ function retryWaitMs(ai, kind, message, retries) {
 	return Math.max(ai.retryDelayMs(RETRY_POLICY, retries + 1), Math.min(asked, cap));
 }
 
+// Under the 200 characters the panel shows of an error (agent-routes.mjs sanitizeUpstreamDetail).
+export const TRUNCATED_MESSAGE = "The reply was cut off twice, so its unfinished step did not run. Work already done is kept. Ask for a smaller next step, or raise the output limit.";
+const STREAM_CUT = /stream ended without finish_reason|ended before a terminal response event/i;
+const RECOVERY_NOTE = "Your previous reply was cut off at the output limit before it finished, so nothing in it was run. Answer again in a shorter form: take one smaller step, keep tool arguments short and keep your reasoning brief.";
+const hasToolCall = (message) => Boolean(message?.content?.some((part) => part?.type === "toolCall"));
+/** Whether an attempt's answer was cut short (#1473): see the header. A "length" stop after some text alone stays an answer. */
+function cutShort(message) {
+	if (message?.stopReason === "length") return hasToolCall(message) || !message.content?.some((part) => part?.type === "text" && part.text);
+	return message?.stopReason === "error" && hasToolCall(message) && STREAM_CUT.test(String(message.errorMessage ?? ""));
+}
+
 const CONTENT_EVENT = /^(text|thinking|toolcall)_/;
 // The events that commit an attempt: an answer or a tool call the Agent will act on. Reasoning alone does not.
 const ANSWER_EVENT = /^(text|toolcall)_/;
@@ -144,8 +164,9 @@ function failedMessage(model, error, signal) {
  * message)` decides whether a failed attempt earns a credential refresh and one more try (it refreshes before answering
  * true); `onAttempt(message)` sees every attempt's final message, failed ones included.
  */
-export function createRetryingStream({ ai, models, refreshAuth = async () => false, onAttempt = () => {}, answerDeadlineMs = ANSWER_DEADLINE_MS }) {
+export function createRetryingStream({ ai, models, refreshAuth = async () => false, onAttempt = () => {}, answerDeadlineMs = ANSWER_DEADLINE_MS, recoverTruncation }) {
 	return (model, context, options = {}) => {
+		let request = context; // the context this attempt sends: the Agent's, plus the shorter-answer note after a cut-short answer
 		const { signal } = options;
 		const out = ai.createAssistantMessageEventStream();
 		// A quota wait, or any wait longer than RETRY_HINT_CAP_MS (a rate limit's own), is taken once per request: a second
@@ -202,7 +223,7 @@ export function createRetryingStream({ ai, models, refreshAuth = async () => fal
 					} finally { clearTimeout(timer); }
 				};
 				try {
-					const response = await models.streamSimple(model, context, FETCH_APIS.has(model?.api) && !options.fetch ? { ...options, fetch } : options);
+					const response = await models.streamSimple(model, request, FETCH_APIS.has(model?.api) && !options.fetch ? { ...options, fetch } : options);
 					for await (const event of response) {
 						if (event.type === "done" || event.type === "error") break;
 						if (ANSWER_EVENT.test(event.type)) answered = true;
@@ -221,6 +242,10 @@ export function createRetryingStream({ ai, models, refreshAuth = async () => fal
 				if (cut) message = { ...message, errorMessage: TIMEOUT_MESSAGE, errorCode: "TimeoutError" };
 				onAttempt(message);
 				if (!answered && message.stopReason === "error" && await shouldRetry(message, retries, cut)) continue;
+				if (recoverTruncation && !signal?.aborted && cutShort(message)) {
+					if (await recoverTruncation(model, message)) { request = { ...context, messages: [...context.messages, { role: "user", content: [{ type: "text", text: RECOVERY_NOTE }], timestamp: Date.now() }] }; continue; }
+					if (hasToolCall(message)) message = { ...message, content: message.content.filter((part) => part?.type !== "toolCall"), stopReason: "error", errorMessage: TRUNCATED_MESSAGE, errorCode: "truncated" };
+				}
 				// An abort that landed during a backoff ends the request as aborted, like any other cancellation.
 				finish(message.stopReason === "error" && signal?.aborted ? { ...message, stopReason: "aborted" } : message, held);
 				return;
