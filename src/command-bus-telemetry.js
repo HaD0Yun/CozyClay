@@ -131,15 +131,18 @@ export function createHistoryReceipts(ports) {
 	const receipts = new Map();
 	return {
 		get: historyEntryId => receipts.get(historyEntryId),
-		/** `id` the command, `action` the command a transaction ran (run.commit of a drag). */
-		remember(recorded, { id, origin, action, args }) {
+		/** `id` the command, `action` the command a transaction ran (run.commit of a drag), `automatic` the Studio's own setup. */
+		remember(recorded, { id, origin, action, args, automatic = false }) {
 			const hint = hintOf(id, args, recorded);
-			if (origin === 'ui' && recorded.ok !== false) noteBusReceipt(true);
+			// `automatic`: setup the Studio ran by itself on a UI-origin command (the new project's starter figure, #1472).
+			// It is nobody's click or edit: no click receipt, no edit bucket, and it never takes the first edit.
+			const user = origin === 'ui' && !automatic;
+			if (user && recorded.ok !== false) noteBusReceipt(true);
 			// Session friction: an undo the user made (agent undos are the agent's own correction).
 			if (id === 'edit.undo' && origin === 'ui' && recorded.status === 'undone') bump('undos');
 			// The user's edit that changed the scene, once per receipt (a drag commits once): the session edit
 			// buckets, the first edit and agent:post_turn_edit. Agent, MCP and undo/redo receipts never count.
-			if (origin === 'ui' && recorded.authored === true && !id.startsWith('edit.')) noteUserEdit(firstEditKindOf(action ?? id, hint));
+			if (user && recorded.authored === true && !id.startsWith('edit.')) noteUserEdit(firstEditKindOf(action ?? id, hint));
 			if (recorded.undo?.canUndoDirect && !id.startsWith('edit.')) {
 				receipts.set(recorded.undo.historyEntryId, recorded);
 				stamps.set(recorded.receiptId, { at: clock(), kind: editKind(action ?? id, origin, hint) });
