@@ -4,8 +4,8 @@ import { once } from "node:events";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createModels } from "@earendil-works/pi-ai";
-import { createAgentHandler as createHandler, REASONING_EFFORTS } from "../bin/agent/agent-routes.mjs";
+import { createModels, getCurrentSystemPrompt } from "@earendil-works/pi-ai";
+import { createAgentHandler as createHandler, REASONING_EFFORTS, HOST_TURN_PROMPT } from "../bin/agent/agent-routes.mjs";
 import { scriptedEditorJobs } from './fixtures/scripted-editor-jobs.mjs';
 import { withTurnControls } from './fixtures/turn-controls.mjs';
 function createAgentHandler(options) {
@@ -355,6 +355,35 @@ try {
 	assert.equal(effortText.includes('"type":"error"'), false, "the chosen effort reaches the faux model");
 	effortServer.close();
 	console.log("PASS reasoning effort: models expose efforts/default, invalid effort is 400, chosen effort reaches codex");
+}
+{
+	// A bare turn (host capability "agent-bare-turn"): no Workflow tools and the host prompt; a normal turn of the same
+	// session keeps its tools and SYSTEM_PROMPT; the bare turn reads the session's history without tool calls.
+	const bareFaux = createFakeModel();
+	bareFaux.script([[{ type: "toolCall", id: "w1", name: "describe_workflow", arguments: {} }], [{ type: "text", text: "normal" }], [{ type: "toolCall", id: "w2", name: "describe_workflow", arguments: {} }], [{ type: "text", text: "bare" }], [{ type: "text", text: "normal again" }]]);
+	let bareServer;
+	const bareHandler = createAgentHandler({ auth: { getAccessToken: async () => "token" }, codex: fakeCodex, models: bareFaux.models, fauxProvider: bareFaux.fauxProvider, liveHub: fakeLive, port: () => bareServer.address().port });
+	bareServer = createServer((req, res) => bareHandler(req, res).catch(() => {})); bareServer.listen(0, "127.0.0.1"); await once(bareServer, "listening");
+	const bareOrigin = `http://127.0.0.1:${bareServer.address().port}`;
+	const post = (body) => fetch(`${bareOrigin}/agent/turn`, { method: "POST", headers: { "content-type": "application/json", origin: bareOrigin }, body: JSON.stringify(body) });
+	const framesOf = async (body) => [...(await (await post(body)).text()).matchAll(/^data: (.+)$/gm)].map((match) => JSON.parse(match[1]));
+	assert.equal((await post({ sessionId: "bare-x", text: "hi", tools: "all" })).status, 400, "tools takes only \"none\"");
+	assert.equal((await post({ sessionId: "bare-x", text: "hi", tools: "none", attachFrame: true })).status, 400, "a bare turn captures no frame");
+	const normal = await framesOf({ sessionId: "bare-1", text: "hi", model: "faux/scripted" });
+	assert.ok(normal.some((frame) => frame.type === "tool.done" && frame.callId === "w1" && frame.ok), "a normal turn still has its Workflow tools");
+	const bare = await framesOf({ sessionId: "bare-1", text: "hi again", model: "faux/scripted", tools: "none" });
+	assert.ok(bare.some((frame) => frame.type === "tool.done" && frame.callId === "w2" && !frame.ok) && bare.some((frame) => frame.type === "text.delta" && frame.text.includes("bare")), "a bare turn has no tool to call: a call the model makes anyway is answered as unknown, and the turn goes on");
+	const again = await framesOf({ sessionId: "bare-1", text: "and again", model: "faux/scripted" });
+	assert.equal(again.some((frame) => frame.type === "error"), false, "a normal turn after a bare one still runs");
+	const [first, , bareCall, , lastCall] = bareFaux.calls;
+	assert.ok(getCurrentSystemPrompt(first.messages).includes("describe_workflow"), "the normal turn reads SYSTEM_PROMPT");
+	assert.equal(getCurrentSystemPrompt(bareCall.messages), HOST_TURN_PROMPT, "the bare turn reads the host prompt");
+	assert.equal(JSON.stringify(bareCall.messages).includes("toolCall") || bareCall.messages.some((message) => message.role === "toolResult"), false, "the bare turn reads the history without tool calls or results");
+	assert.ok(bareCall.messages.some((message) => message.role === "user" && JSON.stringify(message.content).includes("hi again")), "the bare turn carries its own text");
+	assert.ok(getCurrentSystemPrompt(lastCall.messages).includes("describe_workflow"), "back to a normal turn: SYSTEM_PROMPT again");
+	await bareHandler.close?.();
+	bareServer.close(); bareServer.closeAllConnections();
+	console.log("PASS bare turn: tools \"none\" runs without Workflow tools under the host prompt; normal turns unchanged");
 }
 const authHandler = createAgentHandler({ auth: { getAccessToken: async () => null }, codex: fakeCodex, liveHub: fakeLive, port: () => authServer.address().port });
 const authServer = createServer((req, res) => authHandler(req, res).catch(() => {})); authServer.listen(0, "127.0.0.1"); await once(authServer, "listening");

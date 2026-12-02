@@ -152,16 +152,35 @@ function shotScenesForPrompt(app, contextShots, output) {
 
 // prompt.txt and scene-facts.json for the pack, from the export's own
 // snapshot of the shots and cast.
-function promptEntries(app, job, setting, actions = []) {
+function promptFacts(app, job, setting, actions = [], shots = job.request.context.shots) {
 	// A shot's action the operator kept in the dialog (written there or by the agent) stands in for its caption.
-	const contextShots = job.request.context.shots.map((entry, index) => (actions[index]?.trim() ? { ...entry, caption: actions[index].trim() } : entry));
-	const facts = aiReferenceFacts({
+	const contextShots = shots.map((entry, index) => (actions[index]?.trim() ? { ...entry, caption: actions[index].trim() } : entry));
+	return aiReferenceFacts({
 		shots: contextShots, fps: app.tlFps, setting,
 		// The name the operator typed (its subject), else the Outliner's "Character N".
 		cast: (job.request.context.characters ?? app.characters).map(castName),
 		shotCameras: contextShots.map((entry) => shotCameraForPrompt(app, entry)),
 		shotScenes: shotScenesForPrompt(app, contextShots, job.request.context.output),
 	});
+}
+
+/** A host app's reference video (host-stage-video.js) of the export snapshot's shots that meet startFrame..endFrame:
+ * { prompt, images }: prompt.txt's text with every time counted from the video's first frame, and the cast its
+ * @img1, @img2... stand for, in that order, as { id, name } (name: the text the prompt gives that image). */
+export function aiReferenceHostPrompt(app, job, { startFrame, endFrame }) {
+	const shots = job.request.context.shots.filter((entry) => entry.endFrame >= startFrame && entry.startFrame <= endFrame);
+	const facts = promptFacts(app, job, "", [], shots);
+	const by = Math.round((startFrame / facts.fps) * 100) / 100;
+	const shift = (s) => Math.round((s - by) * 100) / 100;
+	const shifted = { ...facts, durationS: shift(facts.durationS), cuts: facts.cuts.map(shift),
+		shots: facts.shots.map((shot) => ({ ...shot, startS: shift(shot.startS), endS: shift(shot.endS),
+			inFrame: shot.inFrame.map((seen) => ({ ...seen, spans: seen.spans.map((span) => ({ ...span, fromS: shift(span.fromS), toS: shift(span.toS) })) })) })) };
+	const cast = job.request.context.characters ?? app.characters;
+	return { prompt: buildAiReferencePrompt(shifted), images: cast.map((entry, index) => ({ id: entry.id, name: castName(entry, index) })) };
+}
+
+function promptEntries(app, job, setting, actions = []) {
+	const facts = promptFacts(app, job, setting, actions);
 	return [
 		{ name: "prompt.txt", data: buildAiReferencePrompt(facts) + "\n" },
 		{ name: "scene-facts.json", data: JSON.stringify(facts, null, 2) + "\n" },
