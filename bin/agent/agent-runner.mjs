@@ -384,7 +384,8 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 				const restored = sessionStore?.read?.(sessionId);
 				state.agent = new pi.Agent({
 					initialState: { systemPrompt: activePrompt, model: selected.model, thinkingLevel: thinkingLevel ?? "off", tools: await adapters(input), messages: restored?.history ?? [] },
-					streamFn: createRetryingStream({ ai: pi.ai, models: registry, refreshAuth, ...(answerDeadlineMs ? { answerDeadlineMs } : {}), onAttempt: (message) => { countAttempt(message); emitQuota(state.active?.queue, state.lastInput); } }),
+					// #1473: one shorter try per turn for an answer cut short (agent-stream.mjs); a second one ends the turn as truncated.
+					streamFn: createRetryingStream({ ai: pi.ai, models: registry, refreshAuth, recoverTruncation: () => Boolean(state.active && !state.active.truncationRecovered && (state.active.truncationRecovered = true)), ...(answerDeadlineMs ? { answerDeadlineMs } : {}), onAttempt: (message) => { countAttempt(message); emitQuota(state.active?.queue, state.lastInput); } }),
 					transformContext: studioView,
 					// keeps the output limit this request really sent, for a turn that runs out of it (finish)
 					onPayload: (payload, model) => { if (state.active) state.active.maxTokens = payload?.max_tokens ?? payload?.max_completion_tokens ?? payload?.max_output_tokens; return model?.api === "anthropic-messages" ? withAnthropicCacheBreakpoints(payload, model) : undefined; },
