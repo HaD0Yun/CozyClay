@@ -86,6 +86,7 @@ const NETWORK_PATTERN = /fetch failed|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESE
  * fallback: agent-runner.mjs `classifyError` reads a structured status first. */
 export function classifyProviderError(message, errorCode) {
 	if (TIMEOUT_CODES.has(errorCode)) return "timeout";
+	if (errorCode === "truncated") return "truncated"; // a reply cut short twice (agent-stream.mjs, #1473)
 	if (errorCode === "TypeError" || NETWORK_CODES.has(errorCode)) return "network";
 	if (AUTH_ERROR_PATTERN.test(message)) return "unauthorized";
 	if (RATE_LIMIT_PATTERN.test(message)) return "rate_limit";

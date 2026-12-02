@@ -72,8 +72,8 @@ function createCastDomain(appContext, initial) {
 		if (motion) motions.set(characterId, motion); else motions.delete(characterId);
 		publish(); notify();
 	}
-	function run(id, args = {}) {
-		const receipt = appContext.bus.run(id, args);
+	function run(id, args = {}, options = undefined) {
+		const receipt = appContext.bus.run(id, args, options);
 		if (!receipt.ok) throw new StudioProtocolError(receipt.code, receipt.message);
 		return receipt;
 	}
@@ -196,10 +196,11 @@ export function useCast(appContext) {
 		return appContext.shared.rigReportersRef.current.get(charId);
 	};
 
-	const spawnCharacter = (model, x, z) => {
+	// `automatic`: the Studio adds it by itself (the new project's starter figure), not the user (#1472).
+	const spawnCharacter = (model, x, z, { automatic = false } = {}) => {
 		const id = nextCharacterId(domain.read());
-		domain.run('character.add', { character: { id, model, x, z, pose: DEFAULT_POSE } });
-		if (model === PROXY_FIGURE_MODEL) track("cast:proxy_added", { surface: "assets" });
+		domain.run('character.add', { character: { id, model, x, z, pose: DEFAULT_POSE } }, automatic ? { automatic: true } : undefined);
+		if (model === PROXY_FIGURE_MODEL && !automatic) track("cast:proxy_added", { surface: "assets" });
 		appContext.shared.setSelectedHierarchyId(characterRowId(id));
 		appContext.notify(ko("Character added to the scene", "인물을 씬에 추가했어요"));
 	};

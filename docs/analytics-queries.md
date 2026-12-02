@@ -214,6 +214,14 @@ with `definition_version = 2` and stop sending version 1.
   - Capturing the viewing camera into the shot after an orbit or a fly is
     navigation, not an edit.
   - `asset.import` is `cutout_insert` or `object_insert` by its `placeAs`.
+- **Affected: `app_version` 3.3.6 and 3.3.7 (#1472).** These builds counted
+  the figure a new project gets by itself (#1431) as the user's edit. Its
+  automatic `character.add` sent `craft:first_edit` with
+  `edit_kind = object_insert` seconds after launch, with no input. Their
+  version 2 first edits, their `object_insert` share and their
+  `object_edit_bucket` over-count. Exclude those versions from first-edit
+  rates, or report them apart. The rows are kept as sent. Later builds run
+  the figure as an automatic command that never counts.
 - **Version 1** diffed domain values. In the real Studio it missed every shot
   and camera edit (a domain-name mismatch), never saw object edits, and counted
   pose only from the drag preview. The `*_edit_bucket` values of those builds
