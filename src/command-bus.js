@@ -242,7 +242,7 @@ export function createCommandBus({ registry, ports }) {
         value = validateReceipt({ ...value, commandId, jobId: job.id });
       }
       const recorded = journal.record(value);
-      historyReceipts.remember(recorded, { id, origin: request.origin, action, args });
+      historyReceipts.remember(recorded, { id, origin: request.origin, action, args, automatic: request.automatic === true });
       ports.remember?.(recorded); return recorded;
     };
     const rejected = error => {
