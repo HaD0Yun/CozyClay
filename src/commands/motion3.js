@@ -11,7 +11,7 @@ import { fk } from "../motion3/compiler/skeleton.js";
 import { add, apply, ry } from "../motion3/compiler/math.js";
 import { resolveBone } from "../motion3/bones.js";
 import { MOTION_ACTION_HELP as HELP } from "../motion3/docs.js";
-import { DESCRIBE_TOPICS, specRefusalPath } from "../motion3/schema/fields.js";
+import { DESCRIBE_TOPICS } from "../motion3/schema/fields.js";
 import { StudioProtocolError } from "../studio-agent-protocol.js";
 import { describe, describeMany } from "../motion3/describe.js";
 import { createSpecStore, specIdOf, SPEC_STORE_SIZE } from "../motion3/spec-store.js";
@@ -26,7 +26,7 @@ import { noteTurnDraft } from "../workflow/agent-turn-telemetry.js";
 import { noteDraftCompiled } from "../motion-draft-telemetry.js";
 import { carryEdit } from "../motion3/edit-carry.js";
 import { normalizeCompileArgs } from "../motion3/lenient.js";
-import { createCompileRunner } from "./motion3-compile.js";
+import { createCompileRunner, refusalDetails } from "./motion3-compile.js";
 import { autoFill } from "./motion3-fill.js";
 import { createRoundWatch } from "./motion3-rounds.js";
 import { createRepairWatch } from "../motion3/repair-watch.js";
@@ -89,11 +89,11 @@ function sameTake(installed, take) {
 /** then(value) now, or when the promise settles (a compile answers at once in Node, later from the browser's worker). */
 const after = (value, then) => (typeof value?.then === "function" ? value.then(then) : then(value));
 /** Runs `run`, turning a MOTION_SPEC_INVALID error into INVALID_ARGUMENT with the exact message. */
-function asArgument(run, field = specRefusalPath) {
+function asArgument(run, field = refusalDetails) {
 	try {
 		return run();
 	} catch (error) {
-		if (/^MOTION_SPEC_INVALID/.test(error.message)) throw new StudioProtocolError("INVALID_ARGUMENT", error.message.replace(/^MOTION_SPEC_INVALID:\s*/, ""), { path: typeof field === "function" ? field(error.message) : field, rule: "spec" });
+		if (/^MOTION_SPEC_INVALID/.test(error.message)) throw new StudioProtocolError("INVALID_ARGUMENT", error.message.replace(/^MOTION_SPEC_INVALID:\s*/, ""), typeof field === "function" ? field(error.message) : { path: field, rule: "spec" });
 		throw error;
 	}
 }
