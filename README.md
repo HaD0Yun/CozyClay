@@ -214,6 +214,12 @@ Contribution rules are in [`AGENTS.md`](AGENTS.md). Open pull requests against `
 | [`docs/privacy.md`](docs/privacy.md) | Anonymous telemetry and how to turn it off (`cclay telemetry off`) |
 | [`AGENTS.md`](AGENTS.md) | Contribution rules |
 
+## Agent skills
+
+This repo ships an agent-agnostic plugin marketplace under [`.agents/plugins/`](.agents/plugins/marketplace.json): skills for browser previs (blocking, posing, cameras, cuts) and for driving the CozyClay MCP from a coding agent, plus a bundled `.mcp.json` that runs `npx -y cozyclay mcp`.
+
+In agents that support `.agents/plugins`, add this repository as a marketplace and install the `cozyclay` plugin from it. The same plugin lives in [`plugins/cozyclay`](plugins/cozyclay) for hosts that read Claude Code or Codex manifests (for example `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`). Deep install and run notes for any agent remain in [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md).
+
 ## Block your first shot
 
 Free, open source, and running in your browser in under a minute: `npx cozyclay`.

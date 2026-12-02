@@ -1,0 +1,26 @@
+{
+  "name": "cozyclay",
+  "owner": {
+    "name": "HaD0Yun",
+    "url": "https://github.com/HaD0Yun"
+  },
+  "description": "Agent skills for CozyClay: block scenes, pose cast, frame cameras and cuts, and drive the studio over MCP.",
+  "interface": {
+    "displayName": "CozyClay"
+  },
+  "plugins": [
+    {
+      "name": "cozyclay",
+      "description": "Browser previs and MCP control for CozyClay — stage, pose, shoot, and export reference for AI video.",
+      "source": {
+        "source": "local",
+        "path": "./plugins/cozyclay"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

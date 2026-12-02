@@ -1,0 +1,23 @@
+{
+  "name": "cozyclay",
+  "version": "3.3.7",
+  "description": "Block a scene in the browser, pose cast, author cameras and cuts, then drive CozyClay over MCP from a coding agent.",
+  "author": {
+    "name": "HaD0Yun",
+    "url": "https://github.com/HaD0Yun"
+  },
+  "homepage": "https://cozyclay.org",
+  "repository": "https://github.com/HaD0Yun/CozyClay",
+  "license": "AGPL-3.0-or-later",
+  "keywords": [
+    "cozyclay",
+    "previs",
+    "mcp",
+    "blocking",
+    "camera",
+    "ai-video",
+    "threejs"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json"
+}
