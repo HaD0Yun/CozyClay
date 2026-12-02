@@ -16,7 +16,8 @@
 // four head sizes): the head is 0.85 of that in all three directions (0.7225 of the drawing's), on the same neck. On the
 // owner's word again (2026-11-27, the last of a sheet of four gaps): beside the smaller head the gaps over and under the
 // neck read as a head that floats, so the neck (its length kept) sits on the chest and the head on the neck; the head is
-// 50 mm lower and the joints did not move.
+// 50 mm lower and the joints did not move. The gaps at the limb joints were made smaller (2026-12-02): 10 mm at the
+// elbow and the wrist (was 15), 18 mm at the knee and the ankle (was 25).
 //
 // Plain stock parts, as the block look: a matte white, a navy sole, black eyes and a navy line on every edge. How
 // they are shaded is the stage's business (the Studio's toon finish, src/stage-finish.js, shades stock materials).
@@ -46,7 +47,7 @@ export const CUBE_SHAPE = Object.freeze({
 	chest: [0.28, 0.21, 0.2],
 	armTopX: 0.152, armLift: 0.04,
 	upperArm: [[0.07, 0.07], [0.062, 0.064]], foreArm: [[0.058, 0.06], [0.085, 0.082]],
-	elbowGap: 0.015, wristGap: 0.015, gap: 0.025,
+	elbowGap: 0.01, wristGap: 0.01, gap: 0.018,
 });
 
 const V = a => new THREE.Vector3().fromArray(a);
