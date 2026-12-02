@@ -58,7 +58,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-studio-agent-rebase.mjs", "test/bus/verify-studio-busy.mjs",
 	"test/verify-agent-live-runtime.mjs",
 	"test/verify-package-agent-imports.mjs",
-	"test/verify-agent-runner-errors.mjs",
+	"test/verify-agent-runner-errors.mjs", "test/verify-agent-truncation-recovery.mjs",
 	"test/verify-agent-steer.mjs", "test/verify-agent-review.mjs", "test/verify-studio-relations.mjs", "test/verify-closeup-framing.mjs", "test/verify-sculpt-look.mjs",
 	"test/verify-pi-tools.mjs",
 	"test/verify-agent-providers.mjs", "test/verify-agent-minimax.mjs", "test/verify-agent-login.mjs", "test/verify-connect-test.mjs", "test/verify-agent-openai-compatible.mjs", "test/verify-anthropic-subscription.mjs", "test/verify-google-antigravity.mjs",
