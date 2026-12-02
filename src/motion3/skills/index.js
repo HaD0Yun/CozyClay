@@ -8,6 +8,7 @@ import { didYouMean, suggestField, fmt } from "../compiler/vocab.js";
 import { USE_FIELDS } from "../schema/fields.js";
 import { SKILL_INFO } from "./info.js";
 import { fixOptions } from "../fix/index.js";
+import { repairLine } from "../use-shape.js";
 import { standIdle, walkTo, reachGrip } from "./basic.js";
 import { sitInSeat, exitCar } from "./car.js";
 import { smokeCigarette } from "./smoke.js";
@@ -58,25 +59,28 @@ function argProblem(at, v, t) {
  * and args, args of the wrong kind, required args, f0. lenient (a saved take) checks only what expansion cannot do without.
  */
 function usageProblems(spec, lenient = false) {
-	if (!Array.isArray(spec.use)) return ["spec.use must be an array of { skill, args, f0 }"];
+	if (!Array.isArray(spec.use)) return [`spec.use must be a list of { skill, f0, args? } entries, got ${fmt(spec.use)}`, repairLine("use")];
 	const out = [];
+	let first = null;
+	// at: the field the problem is about; the first one's goes into the repair line with its entry's skill
+	const add = (msg, at, skill) => { first ??= { at, skill }; out.push(msg); };
 	spec.use.forEach((u, i) => {
-		if (!u || typeof u !== "object" || Array.isArray(u)) return out.push(`use[${i}] must be { skill, args, f0 }, got ${fmt(u)}`);
-		if (!SKILLS[u.skill]) return out.push(`use[${i}].skill "${u.skill}" is not a skill${didYouMean(String(u.skill), SKILL_NAMES)} (skills: ${SKILL_NAMES.join(", ")})`);
-		if (!lenient) for (const f of Object.keys(u)) if (!USE_FIELDS.includes(f)) out.push(`use[${i}] has unknown field "${f}"${suggestField(f, USE_FIELDS)}; an entry is { skill, args, f0 }`);
-		if (u.args !== undefined && (!u.args || typeof u.args !== "object" || Array.isArray(u.args))) out.push(`use[${i}].args must be an object, got ${JSON.stringify(u.args)}`);
+		if (!u || typeof u !== "object" || Array.isArray(u)) return add(`use[${i}] must be { skill, f0, args? }, got ${fmt(u)}`, `use[${i}]`);
+		if (!SKILLS[u.skill]) return add(`use[${i}].skill "${u.skill}" is not a skill${didYouMean(String(u.skill), SKILL_NAMES)} (skills: ${SKILL_NAMES.join(", ")})`, `use[${i}].skill`);
+		if (!lenient) for (const f of Object.keys(u)) if (!USE_FIELDS.includes(f)) add(`use[${i}] has unknown field "${f}"${suggestField(f, USE_FIELDS)}; an entry is { skill, f0, args? }`, `use[${i}].${f}`, u.skill);
+		if (u.args !== undefined && (!u.args || typeof u.args !== "object" || Array.isArray(u.args))) add(`use[${i}].args must be an object, got ${JSON.stringify(u.args)}`, `use[${i}].args`, u.skill);
 		else if (!lenient) {
 			const info = SKILL_INFO[u.skill], known = Object.keys(info.args);
 			for (const [a, v] of Object.entries(u.args ?? {})) {
-				if (!known.includes(a)) out.push(`use[${i}].args.${a} is not an arg of ${u.skill}${suggestField(a, known)} (args: ${known.join(", ")})`);
-				else { const p = argProblem(`use[${i}].args.${a}`, v, info.args[a]); if (p) out.push(p); }
+				if (!known.includes(a)) add(`use[${i}].args.${a} is not an arg of ${u.skill}${suggestField(a, known)} (args: ${known.join(", ")})`, `use[${i}].args.${a}`, u.skill);
+				else { const p = argProblem(`use[${i}].args.${a}`, v, info.args[a]); if (p) add(p, `use[${i}].args.${a}`, u.skill); }
 			}
-			for (const a of info.required ?? []) if (u.args?.[a] === undefined) out.push(`use[${i}] ${u.skill} needs args.${a}${said(info.args[a])}`);
+			for (const a of info.required ?? []) if (u.args?.[a] === undefined) add(`use[${i}] ${u.skill} needs args.${a}${said(info.args[a])}`, `use[${i}].args.${a}`, u.skill);
 		}
 		// past the last frame is said in order below, beside what an earlier skill needs (set frames >= ...)
-		if (!Number.isInteger(u.f0) || u.f0 < 0) out.push(`use[${i}].f0 must be an integer frame within 0..${spec.frames - 1}, got ${JSON.stringify(u.f0)}`);
+		if (!Number.isInteger(u.f0) || u.f0 < 0) add(`use[${i}].f0 must be an integer frame, 0 or more (the frame the skill starts at), got ${JSON.stringify(u.f0)}`, `use[${i}].f0`, u.skill);
 	});
-	return out;
+	return first ? [...out, repairLine(first.at, first.skill)] : out;
 }
 
 /**
@@ -88,7 +92,8 @@ function usageProblems(spec, lenient = false) {
  * there holding (cut says so); one that needs frames past the last for its own motion is refused.
  */
 export function expandUse(spec, { sk, scene, lenient = false, auto = false, fit }) {
-	if (!spec.use?.length) return { spec, used: [] };
+	// no use, or (a saved take, lenient) one in another shape: nothing to expand; any other shape is refused with its repair
+	if (spec.use == null || (Array.isArray(spec.use) && !spec.use.length) || (lenient && !Array.isArray(spec.use))) return { spec, used: [] };
 	const problems = usageProblems(spec, lenient);
 	if (problems.length) bad(problems.join("\n"));
 	const own = (spec.keys ?? []).map((k, i) => ({ ...k, src: `keys[${i}]` }));

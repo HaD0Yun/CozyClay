@@ -55,7 +55,9 @@ expect("a misspelling that is not one name told another way is refused, not gues
 // 3. refusals: every problem in one answer, repeated ones on one line, corrections named after them
 const many = refused(() => compile({ ...base, frames: 50, use: [{ ...stand, args: { at: [0, 0], bogus: 1 } }, { skill: "reachGrip", f0: 2, args: { side: "l" } }, { skill: "flip", f0: 20, args: { kind: "sideways" } }] }));
 expect("use entries: every problem at once (an unknown arg, a missing arg, an enum miss), not the first only", many === ["MOTION_SPEC_INVALID: use[0].args.bogus is not an arg of standIdle (args: at, heading, until)",
-	"use[1] reachGrip needs args.anchor (not ending in _l/_r)", 'use[2].args.kind must be one of "back", "front", "cartwheel" (a standing back or front tuck, or a cartwheel), got "sideways"'].join("\n"), many);
+	"use[1] reachGrip needs args.anchor (not ending in _l/_r)", 'use[2].args.kind must be one of "back", "front", "cartwheel" (a standing back or front tuck, or a cartwheel), got "sideways"',
+	// the first problem's field, the accepted shape and one valid entry of its skill (#1471)
+	'repair $.args.spec.use[0].args.bogus: spec.use is a list of { skill: <skill name>, f0: <integer start frame, 0 or more>, args?: { <that skill\'s args> } }; one valid entry: {"skill":"standIdle","f0":0,"args":{"at":[0,0],"heading":0}}; correct that field and send the spec once more'].join("\n"), many);
 const merged = refused(() => compile({ ...base, frames: 30, use: [stand], keys: [0, 4, 8].map(f => ({ f, set: { zzz: 1 } })), goals: [{ near: ["joint:Hips", "joint:Head"], tol: 0.1, at: 40 }, { near: ["joint:Hips", "joint:Head"], tol: 0.1, at: 41 }] }));
 expect("problems that differ only in their index share a line", merged.includes('keys[0,1,2] (f0, f4, f8) sets unknown channel "zzz"') && merged.split("\n").length === 3, merged);
 const mixed = refused(() => compile({ ...base, use: [stand, { skill: "walkTo", f0: 2, args: { to: [0, 3], steps: 3, period: 16 } }, { skill: "reachGrip", f0: 100, args: { side: "r", anchor: "bar", define: { kind: "world", p: [0.3, 1.2, 2] } } }], keys: [{ f: 5, set: { zzz: 1 } }] }));

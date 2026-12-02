@@ -4,6 +4,7 @@
 // spine_pitch, walk_to -> walkTo), when it is a plural or a singular of one (goal -> goals), or by the short
 // alias lists below (arm_swing_l -> aswing_l, pos -> p on a world anchor), and the right name is not there
 // already. Anything with two readings stays for the validator to refuse with every problem listed.
+//   spec.use sent as one entry or as entries keyed by their skill, f0 as a number string (use-shape.js)
 //   spec fields, use[i] skill names and fields, use[i].args names (an arg of the skill written beside args
 //   moves into it, args.f0 moves out), key channels and finger presets, object key and fall fields, goal,
 //   fit and check entry fields, anchor fields
@@ -18,6 +19,7 @@ import { VEC_CHANNELS, NUM_CHANNELS, MAP_CHANNELS, FINGER_PRESETS } from "./comp
 import { SKILL_INFO } from "./skills/info.js";
 import { SKILL_NAMES, expandUse } from "./skills/index.js";
 import { customChannels } from "./compiler/validate.js";
+import { shapeUse } from "./use-shape.js";
 
 const plain = v => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 const squash = s => String(s).toLowerCase().replace(/[\s_-]/g, "");
@@ -185,7 +187,7 @@ function correctSpec(spec, notes = []) {
 	if (!plain(spec)) return spec;
 	const before = notes.length;
 	let s = renameFields(spec, [...SPEC_FIELDS, "probes"], "spec", notes);
-	s = moveGenerators(s, notes);
+	s = moveGenerators(shapeUse(s, notes), notes);
 	if (Array.isArray(s.use)) s = { ...s, use: s.use.map((u, i) => fixUse(u, i, notes)) };
 	if (s.anchors) s = { ...s, anchors: fixAnchors(s.anchors, notes) };
 	if (Array.isArray(s.keys)) { const known = knownChannels(s); s = { ...s, keys: s.keys.map((k, i) => fixKey(k, i, known, notes)) }; }
