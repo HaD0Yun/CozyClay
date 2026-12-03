@@ -63,10 +63,9 @@ export function attachProjectBaseline(appContext, domain, collect) {
 		const stored = readBaseline(), name = domain.metadata().name;
 		return Boolean(stored?.file && name !== null && snapshotHash(collect(name)) === stored.hash);
 	};
-	domain.confirmReplace = () => domain.matchesSavedFile() || globalThis.window?.confirm?.(ko(
-		"Discard unsaved changes in this browser and open the saved project file?",
-		"이 브라우저의 저장되지 않은 변경사항을 버리고 저장된 프로젝트 파일을 열까요?",
-		"放弃此浏览器中未保存的更改并打开已保存的项目文件？")) === true;
+	const question = () => ko("Discard unsaved changes in this browser and open the saved project file?",
+		"이 브라우저의 저장되지 않은 변경사항을 버리고 저장된 프로젝트 파일을 열까요?", "放弃此浏览器中未保存的更改并打开已保存的项目文件？");
+	domain.confirmReplace = () => domain.matchesSavedFile() || globalThis.window?.confirm?.(question()) === true;
 }
 
 // Closing or reloading the tab with unsaved changes asks first. A host app
