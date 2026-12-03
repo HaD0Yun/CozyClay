@@ -6,6 +6,7 @@ import { toolArgumentPreparer } from "./tool-arguments.mjs";
 import { asRefusal } from "./refusal.mjs";
 import { fittedResultText } from "./result-fit.mjs";
 import { receiptForModel } from "./receipt-view.mjs";
+import { CALL_TIMES } from "./script-tool.mjs";
 
 
 function dataUrlImage(dataUrl) {
@@ -21,8 +22,9 @@ function publicResult(result) {
 }
 const picturesOf = result => (!result || typeof result !== "object" || Array.isArray(result) ? [] : [result.dataUrl, ...(Array.isArray(result.dataUrls) ? result.dataUrls : [])].map(dataUrlImage).filter(Boolean));
 
-// What a model can never use leaves the text it reads (the panel keeps the whole result): detailCursor, which no tool accepts.
-const modelView = details => (details && typeof details === "object" ? JSON.parse(JSON.stringify(details, (key, value) => (key === "detailCursor" ? undefined : value))) : details);
+// What a model can never use leaves the text it reads (the panel keeps the whole result): detailCursor, which no tool
+// accepts, and a script's call times (script-tool.mjs CALL_TIMES), which are the log's.
+const modelView = details => (details && typeof details === "object" ? JSON.parse(JSON.stringify(details, function (key, value) { return key === "detailCursor" || (key === CALL_TIMES && this === details) ? undefined : value; })) : details);
 
 // One tool result rides whole in every later model call of its turn (studio-context-budget.mjs shrinks only older ones),
 // so a result past this many characters is shortened, as JSON that still parses, with a note on what was left out and

@@ -12,6 +12,8 @@ import { onPoint, otherPoint } from "./share.js";
 import { partBoxes, partOf } from "./parts.js";
 import { shownAt } from "./prop-keys.js";
 import { LINES, lineMiddle, point3 } from "./line-point.js";
+import { RUN, hypot3, nearOf, pushOut } from "./line-push.js";
+import { keptStep } from "./line-memo.js";
 export { LINES, lineMiddle };
 export { lineLines } from "./line-told.js";
 
@@ -79,26 +81,6 @@ function solidsAt(props, hollow) {
 	}
 	return out;
 }
-/** Pushes point i of l out of the floor and the solids; returns true when it rests on a top (an upward push). */
-function pushOut(l, i, solids) {
-	const x = l.x, R = l.R, o = i * 3;
-	let top = false;
-	if (x[o + 1] < R) { x[o + 1] = R; top = true; }
-	for (const s of solids) {
-		const dx = x[o] - s.c[0], dy = x[o + 1] - s.c[1], dz = x[o + 2] - s.c[2];
-		if (dx * dx + dy * dy + dz * dz > (s.r + R) ** 2) continue;
-		const lo = qRotate(s.iq, [dx, dy, dz]), pen = [0, 1, 2].map(k => s.h[k] + R - Math.abs(lo[k]));
-		if (pen[0] <= 0 || pen[1] <= 0 || pen[2] <= 0) continue;
-		const k = pen[0] < pen[1] ? (pen[0] < pen[2] ? 0 : 2) : pen[1] < pen[2] ? 1 : 2;
-		lo[k] = (lo[k] < 0 ? -1 : 1) * (s.h[k] + R);
-		const w = add(s.c, qRotate(s.q, lo));
-		if (w[1] > x[o + 1] + 1e-9 && k === 1) top = true;
-		x[o] = w[0]; x[o + 1] = w[1]; x[o + 2] = w[2];
-	}
-	if (x[o + 1] < R) { x[o + 1] = R; top = true; } // a box's underside pushes no point under the floor
-	return top;
-}
-
 /** Line l before frame 0, laid from what frame 0 fastens (pins: Map(point index -> world point)), so that no fastening
  *  drags it through a prop: between two fastened points it runs straight from one to the other, and an end past the
  *  outermost one goes with that point as it lay. -> each segment's length as laid (shorter than its own where the span
@@ -119,26 +101,29 @@ function layOut(l, pins) {
  *  frame at), each moved there along a straight line from where the point began the frame. len: each segment's length
  *  in this step (the settling before frame 0), else its own. */
 function step(l, pins, solids, damp, len = null) {
-	const { x, v, N, seg } = l, dt = 1 / (24 * SUB), from = new Map([...pins.keys()].map(i => [i, point3(x, i)])), prev = new Float64Array(x.length);
+	const { x, v, N, seg, R } = l, dt = 1 / (24 * SUB), from = new Map([...pins.keys()].map(i => [i, point3(x, i)])), prev = new Float64Array(x.length);
+	const pinned = new Uint8Array(N + 1), rr = solids.map(s => (s.r + R) ** 2), lim = solids.map(s => ((s.r + R) * (1 + 1e-9) + 1e-9) ** 2), near = {};
+	for (const i of pins.keys()) pinned[i] = 1;
 	for (let sI = 1; sI <= SUB; sI++) {
 		prev.set(x);
 		for (let i = 0; i <= N; i++) {
 			const o = i * 3;
-			if (pins.has(i)) { const p = mixV(from.get(i), pins.get(i), sI / SUB); x[o] = p[0]; x[o + 1] = p[1]; x[o + 2] = p[2]; continue; }
+			if (pinned[i]) { const p = mixV(from.get(i), pins.get(i), sI / SUB); x[o] = p[0]; x[o + 1] = p[1]; x[o + 2] = p[2]; continue; }
 			x[o] += v[o] * dt * (1 - damp); x[o + 1] += (v[o + 1] * (1 - damp) - G * dt) * dt; x[o + 2] += v[o + 2] * dt * (1 - damp);
 		}
 		const rest = new Uint8Array(N + 1);
 		for (let it = 0; it < IT; it++) {
 			for (let k = 0; k < N; k++) {
-				const i = it % 2 ? N - 1 - k : k, a = i * 3, b = a + 3, pa = pins.has(i), pb = pins.has(i + 1);
+				const i = it % 2 ? N - 1 - k : k, a = i * 3, b = a + 3, pa = pinned[i], pb = pinned[i + 1];
 				if (pa && pb) continue;
-				const dx = x[b] - x[a], dy = x[b + 1] - x[a + 1], dz = x[b + 2] - x[a + 2], d = Math.hypot(dx, dy, dz);
+				const dx = x[b] - x[a], dy = x[b + 1] - x[a + 1], dz = x[b + 2] - x[a + 2], d = hypot3(dx, dy, dz);
 				if (d < 1e-12) continue;
 				const c = (d - (len ? len[i] : seg)) / d, wa = pa ? 0 : pb ? 1 : 0.5, wb = pb ? 0 : pa ? 1 : 0.5;
 				x[a] += dx * c * wa; x[a + 1] += dy * c * wa; x[a + 2] += dz * c * wa;
 				x[b] -= dx * c * wb; x[b + 1] -= dy * c * wb; x[b + 2] -= dz * c * wb;
 			}
-			for (let i = 0; i <= N; i++) if (!pins.has(i) && pushOut(l, i, solids)) rest[i] = 1;
+			if (solids.length) nearOf(l, solids, lim, near); // each point's push reads only that point: the runs' boxes hold for the whole pass
+			for (let i = 0; i <= N; i++) if (!pinned[i] && pushOut(l, i, solids, rr, near.lists?.[(i / RUN) | 0] ?? [], near.box?.[(i / RUN) | 0])) rest[i] = 1;
 		}
 		for (let i = 0; i <= N; i++) {
 			const o = i * 3, keep = rest[i] ? 1 - FRICTION : 1;
@@ -208,8 +193,8 @@ export function solveLines(props, f, ctx) {
 			if (p[1] < l.R) { l.told.floor.push({ f, s: +(i * l.seg).toFixed(2), name: nameOf(a), d: l.R - p[1] }); p[1] = l.R; }
 			pins.set(i, p); now.push({ i, name: nameOf(a), kind: a.kind, by: carrierOf(a) });
 		}
-		if (f === 0) { const laid = layOut(l, pins); for (let k = 0; k < SETTLE; k++) step(l, pins, solids, SETTLE_DAMP, laid && k < PAY ? laid.map(d => d + (l.seg - d) * (k + 1) / PAY) : null); l.v.fill(0); }
-		step(l, pins, solids, DAMP);
+		if (f === 0) { const laid = layOut(l, pins); for (let k = 0; k < SETTLE; k++) keptStep(step, `${l.id} 0 ${k}`, l, pins, solids, SETTLE_DAMP, laid && k < PAY ? laid.map(d => d + (l.seg - d) * (k + 1) / PAY) : null); l.v.fill(0); }
+		keptStep(step, `${l.id} ${f}`, l, pins, solids, DAMP); // line-memo.js: a step with an earlier build's inputs ends as it did
 		if (!l.out) l.out = { id: l.id, length: l.L, thick: 2 * l.R, segments: l.N, points: new Float32Array(ctx.F * (l.N + 1) * 3), by: [], ...(l.shownKeys.length ? { shown: [] } : {}) };
 		l.out.points.set(l.x, f * (l.N + 1) * 3);
 		l.out.by.push([...new Set(now.map(a => a.by).filter(Boolean))]);

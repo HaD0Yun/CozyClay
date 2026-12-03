@@ -10,7 +10,7 @@
 //   but the user, so only the newest KEEP runs stay: older ones are removed when a run starts.
 // The page fetches a clip by name at /lowvis/clips/pi/<name>.json (src/lowvis/studio/clip-load.js): a dev server serves
 // public/, and bin/cozyclay.mjs answers a name its build lacks with clipFile below.
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -33,4 +33,14 @@ export function runFiles(name, { env = process.env, root = ROOT, prune = false }
 		for (const { n } of old.sort((a, b) => b.t - a.t).slice(KEEP - 1)) rmSync(join(runs, n), { recursive: true, force: true });
 	}
 	return { outDir, clipFile: join(outDir, "clip.json"), kept: KEEP };
+}
+
+/** Writes installedAt (ISO time: when the install of run `name` finished) into that run's record (run.json), for the
+ * measurement: a log field no model reads. A run with no record on file (tests with their own runScene) is left as is. */
+export function recordInstalled(name, { env = process.env, root = ROOT, at = new Date() } = {}) {
+	try {
+		const file = join(runFiles(name, { env, root }).outDir, "run.json"), record = JSON.parse(readFileSync(file, "utf8"));
+		writeFileSync(file, JSON.stringify({ ...record, installedAt: at.toISOString() }, null, "\t"));
+		return true;
+	} catch { return false; }
 }

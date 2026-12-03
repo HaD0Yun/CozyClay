@@ -173,7 +173,7 @@ import { INDEX as J, OFFSET, qAxisAngle } from "../rig17.js";
 import { addCharacter, addProp, createClip, setPose } from "../clip.js";
 import { add, poseEase, toJerk, clamp, dot, len, mix, mixV, mul, qConj, qMul, qRotate, qSlerp, qX, qY, rad, sub } from "./math.js";
 import { keyPose, propKeys, shownAt } from "./prop-keys.js";
-import { carriedBuild } from "./carry.js";
+import { carriedBuild } from "./carry.js"; import { keepSteps } from "./line-memo.js";
 import { arcSized, buildBodySized, solveSized } from "./size.js"; import { balanceSolve } from "./balance.js"; // the balance assist (LOWVIS_BALANCE_ASSIST=1)
 import { PAD, grab, offBox, toOwn, toWorld } from "./prop-frame.js";
 import { bodyCarriers, buildUpper, expandRepeats, partBoxes, resolveParts, shiftOf, lowerOf } from "./spec-layers.js";
@@ -195,7 +195,7 @@ const HAND = [J.LeftHand, J.RightHand], UPLEG = [J.LeftUpLeg, J.RightUpLeg];
  *  aux.reach[characterId][frame] = [L hand, R hand, L foot, R foot], each null or { key, d }: d metres between the limb
  *  and the target the action of frame `key` gave it, on the frames after that action's blend has ended. A spec with a
  *  body on a prop that moves is built again with that body carried (carry.js; aux.carried where the two do not settle). */
-export function buildClip(written, def = DEMOS[written.demo]) { def = splitLines(def); return carriedBuild(written, def, (w, d, car) => planHolds(() => buildOnce(w, d, car)), bodyCarriers(written, def)); } // planHolds: hand-hold.js
+export function buildClip(written, def = DEMOS[written.demo]) { def = splitLines(def); return keepSteps(() => carriedBuild(written, def, (w, d, car) => planHolds(() => buildOnce(w, d, car)), bodyCarriers(written, def))); } // planHolds: hand-hold.js; keepSteps: line-memo.js
 function buildOnce(written, def, carrier) {
 	const repeat = expandRepeats(written, def.frames), spec = resolveFloor(resolveParts(repeat.spec, def), def); // a place on a drawn part as the prop's own (parts.js), a floor target on a prop as [x, z] (floor-place.js)
 	const F = def.frames, clip = createClip({ demo: spec.demo, engine: "simple", frameCount: F });

@@ -104,7 +104,9 @@ function blockersAt(t, frame, objects) {
   // `objects` already stand where this frame renders them (routes and take tracks), so no re-sampling here.
   return collisionBlockers({ rigs, activeId: t.characterId, characterIds: cast, sceneObjects: objects, library: OBJECT_LIBRARY });
 }
-async function samples(t, layer, shown = null) {
+// collide: false leaves out the collision test of each frame (collisions and blockers stay empty): the bare take's pass,
+// whose collisions judge() never reads.
+async function samples(t, layer, shown = null, collide = true) {
   const rows = [], poses = [], collisions = [], blockers = [];
   const cast = t.cast.map((member) => member.character).filter(Boolean);
   for (let frame = t.range.startFrame; frame < t.range.endFrameExclusive; frame++) {
@@ -113,12 +115,14 @@ async function samples(t, layer, shown = null) {
     // object tracks the installed takes bake (object-travel.js sceneObjectsAt).
     const objects = sceneObjectsAt(t.env.objects, frame, t.objectTake);
     for (const o of objects) if (!o.hidden && (o.rotX || o.rotZ)) t.tilted.add(o.id);
-    const shapes = blockersAt(t, frame, objects);
+    const shapes = collide ? blockersAt(t, frame, objects) : null;
     rows.push(readSample(t.evaluator, createGroundSampler(objects, { floorY: t.env.floor.y, characters: cast })));
     poses.push(poseValues(t.evaluator.rest));
-    const capsules = buildCollisionCapsules(t.evaluator.rig);
-    collisions.push(detectPenetrations(capsules, { blockers: shapes }).map(p => ({ a: p.a.def.id, b: p.b.def?.id ?? p.b.id, depth: p.depth })));
-    blockers.push(blockerSummary(shapes));
+    if (collide) {
+      const capsules = buildCollisionCapsules(t.evaluator.rig);
+      collisions.push(detectPenetrations(capsules, { blockers: shapes }).map(p => ({ a: p.a.def.id, b: p.b.def?.id ?? p.b.id, depth: p.depth })));
+      blockers.push(blockerSummary(shapes));
+    }
     shown?.push(new Map(objects.filter(o => !o.hidden).map(o => [o.id, [o.x ?? 0, o.y ?? 0, o.z ?? 0]])));
     if (frame % 12 === 11) { await t.yieldTask(); t.checkpoint(); }
   }
@@ -208,7 +212,7 @@ export async function verifyInstalledTake({ target, environment, range, poseCast
     checkpoint: () => { if (now() > deadline) fail('VERIFICATION_FAILED', 'Private verification budget exceeded.'); } };
   try {
     stageCast(environment, t.characterId, t.cast);
-    const shown = [], before = await samples(t, copyLayer()), after = await samples(t, copyLayer(target.ikState), shown), j = judge(t, before, after), jumps = frameJumps(t, after.rows, shown);
+    const shown = [], before = await samples(t, copyLayer(), null, false), after = await samples(t, copyLayer(target.ikState), shown), j = judge(t, before, after), jumps = frameJumps(t, after.rows, shown);
     return freezeStudioData({ characterId: t.characterId, ...receiptVerification({ verificationId: newId(), status: j.verified ? 'verified' : 'unverified',
       range: j.range, evaluatedFrames: j.evaluatedFrames, physicsRevision: env.physicsRevision, limitations: j.limitations, metrics: j.metrics }), ...(jumps.rows.length ? { frameJumps: jumps.rows } : {}), ...(jumps.leftOut ? { frameJumpsLeftOut: jumps.leftOut } : {}) });
   } finally {

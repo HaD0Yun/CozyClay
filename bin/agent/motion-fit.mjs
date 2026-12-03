@@ -97,7 +97,7 @@ const fromOwn = (row, p) => spin(turnOf(row), p).map((v, k) => v + finite(row[["
  * describe row): an object that stands still (not tracked, not attached) is read where it stands, as the Studio has it;
  * one attached to a bone where the Studio has it on that bone (the clip's place there, or one set by hand since).
  */
-async function gapLines(key, ids, rows, command) {
+async function gapLines(key, ids, rows, command, { drawn = false } = {}) {
 	const touched = touches.get(key) ?? new Map(), list = ids.filter(id => touched.has(id)), out = new Map();
 	if (!list.length) return out;
 	// each probe in the object's own frame: where it stands now when it stands still; on a bone, from the clip's place on
@@ -109,7 +109,8 @@ async function gapLines(key, ids, rows, command) {
 		const solids = (t.probes.solids ?? []).map(s => s.world.map((pts, i) => ({ v: pts.map((w, k) => own(w, s.local[i][k])), t: s.t[i] })));
 		return { id, t, off: Boolean(row?.attach) && !on, probes: { ...t.probes, seats: t.probes.seats.map(s => ({ ...s, local: own(s.world, s.local) })) }, points: [...t.probes.parts, ...t.probes.inside].map(each), solids };
 	});
-	const answer = await command("contact_gaps", { objects: framed.filter(entry => !entry.off).map(({ id, probes, points, solids }) => ({ id, points, columns: probes.seats.map(s => [s.local[0], s.local[2], s.local[1]]), ...(solids.length ? { solids } : {}) })) });
+	// drawn: the Studio measures once it has drawn its next frames (tops.js drawn), so a change just made is measured as drawn
+	const answer = await command("contact_gaps", { objects: framed.filter(entry => !entry.off).map(({ id, probes, points, solids }) => ({ id, points, columns: probes.seats.map(s => [s.local[0], s.local[2], s.local[1]]), ...(solids.length ? { solids } : {}) })), ...(drawn ? { drawn: true } : {}) });
 	const byId = new Map((answer?.objects ?? []).map(entry => [entry?.id, entry]));
 	for (const { id, t, probes, off } of framed) {
 		const got = byId.get(id), label = `${t.name} (${id})`, n = probes.parts.length;
@@ -119,17 +120,17 @@ async function gapLines(key, ids, rows, command) {
 }
 
 /**
- * The contacts and gaps of the motion just installed (after delayMs: the Studio draws an install on its next frames):
+ * The contacts and gaps of the motion just installed (measured once the Studio has drawn its next frames, where it
+ * draws the install: contact_gaps { drawn: true }, src/lowvis/studio/gaps.js; it waited a fixed 300 ms before):
  * { contacts: [line], gaps: [line] } (gaps [] when every contact is within contacts.js GAP of the drawn look; { status:
  * "unavailable", reason } when the Studio could not measure), or {} when no body meets an object. hub: { command(name, args) }.
  */
-export async function installFit(key, hub, delayMs = 300) {
+export async function installFit(key, hub) {
 	const contacts = contactLines(key), sides = sideLines(key), withSides = sides.length ? { sides } : {};
 	if (!contacts.length) return {};
 	try {
-		await wait(delayMs);
 		const rows = new Map(((await hub.command("describe", {}))?.objects ?? []).map(row => [row?.id, row]));
-		return { contacts, ...withSides, gaps: [...(await gapLines(key, [...touches.get(key).keys()], rows, (name, args) => hub.command(name, args))).values()].filter(Boolean) };
+		return { contacts, ...withSides, gaps: [...(await gapLines(key, [...touches.get(key).keys()], rows, (name, args) => hub.command(name, args), { drawn: true })).values()].filter(Boolean) };
 	} catch (error) {
 		return { contacts, ...withSides, gaps: { status: "unavailable", reason: error?.message ?? String(error) } };
 	}
@@ -229,18 +230,18 @@ const NOTE = "The motion was written against these boxes. Where the body meets a
 // when a body meets one of the objects named (a box with contacts: rememberBoxes)
 const CONTACT_NOTE = "The motion was written against these boxes and meets them at its contacts. Fit the look so a drawn part is at each contact (gaps: how far each is off), or call motion again: it is written for the objects as they then are.";
 const noteOf = (objects, used) => (objects.some(entry => used.get(entry.id)?.contacts) ? CONTACT_NOTE : NOTE);
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
- * turnFitView({ value, env, hub, delayMs }) -> { tools(list) }. Under the lowvis engine, a tool whose result names in
+ * turnFitView({ value, env, hub }) -> { tools(list) }. Under the lowvis engine, a tool whose result names in
  * affectedIds an object the conversation's last motion uses answers with motionFit: { fits: true, ids } or
  * { fits: false, objects: [{ id, name, differs: [text], gaps?: line }], note } (gaps: an object a body meets whose drawn
  * look is off its contacts; motionFit.gaps "not measured (why)" when they could not be measured); one that names an
  * animated character whose scale is no longer its motion's answers with motionFit: { fits: false, bodies: [{ id,
- * differs: [text] }] } (beside objects and note when an object differs too). The scene is read again with flat tops after delayMs
- * (the Studio draws an edit on its next frame), or at once when a closeup was attached (it waited for the drawing).
+ * differs: [text] }] } (beside objects and note when an object differs too). The scene is read again with the flat tops of
+ * those ids once the Studio has drawn its next frames (describe { tops: true, topsOf, drawn: true }: it draws an edit on its
+ * next frame; it waited a fixed 300 ms before), or at once when a closeup was attached (it waited for the drawing).
  */
-export function turnFitView({ value, env = process.env, hub, delayMs = 300 }) {
+export function turnFitView({ value, env = process.env, hub }) {
 	if (motionEngine(env) !== "lowvis" || value?.main) return { tools: list => list };
 	const key = value.task?.parentId ?? value.sessionId, handle = value.context?.host?.workspaceHandle;
 	const fit = async result => {
@@ -248,8 +249,8 @@ export function turnFitView({ value, env = process.env, hub, delayMs = 300 }) {
 		const ids = named.filter(id => used.has(id)), people = named.filter(id => cast.has(id));
 		if ((!ids.length && !people.length) || result?.ok === false) return result;
 		try {
-			if (result.look?.status !== "attached") await wait(delayMs);
-			const scene = await hub.command("describe", { tops: true }, handle), rows = new Map((scene?.objects ?? []).map(row => [row?.id, row]));
+			// tops only of the ids measured here (fitOf reads no other row's)
+			const scene = await hub.command("describe", { tops: true, topsOf: ids, ...(result.look?.status !== "attached" ? { drawn: true } : {}) }, handle), rows = new Map((scene?.objects ?? []).map(row => [row?.id, row]));
 			// where a body meets an edited object: how far its drawn look now is from each of those places. The places are the
 			// clip's: once a body has another scale than that clip's (resized, or fitted again to another size) they are not
 			// measured, and gaps says so instead of a number

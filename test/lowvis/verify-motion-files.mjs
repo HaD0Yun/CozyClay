@@ -15,7 +15,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runFiles } from "../../bin/agent/motion-files.mjs";
+import { recordInstalled, runFiles } from "../../bin/agent/motion-files.mjs";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url)), TMP = mkdtempSync(join(tmpdir(), "motion-files-"));
 const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isSymbolicLink() ? [] : e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]);
@@ -98,6 +98,17 @@ try {
 		console.log("ok the launcher: the run's clip at /lowvis/clips/pi/<name>.json; the page is handed the launch's look");
 	} finally { lock("rw"); }
 	assert.ok(writable.length > 0);
+	{ // the install's moment in the run record: one field added, the rest of run.json as it was; no record, no file
+		const env = { COZYCLAY_CONFIG_DIR: join(TMP, "installed") }, root = join(TMP, "no-git"), dir = runFiles("agent-done", { env, root }).outDir;
+		mkdirSync(dir, { recursive: true });
+		const record = { name: "agent-done", startedAt: "2026-12-02T10:00:00.000Z", calls: { shots: [{ n: 1 }] } };
+		writeFileSync(join(dir, "run.json"), JSON.stringify(record, null, "\t"));
+		assert.equal(recordInstalled("agent-done", { env, root, at: new Date("2026-12-02T10:01:30.250Z") }), true);
+		assert.deepEqual(JSON.parse(readFileSync(join(dir, "run.json"), "utf8")), { ...record, installedAt: "2026-12-02T10:01:30.250Z" });
+		assert.equal(recordInstalled("agent-gone", { env, root }), false);
+		assert.ok(!existsSync(runFiles("agent-gone", { env, root }).outDir), "no record is made where none was");
+		console.log("ok installedAt: written into the run record, nothing else changed");
+	}
 	console.log("PASS verify-motion-files");
 } finally {
 	rmSync(TMP, { recursive: true, force: true });
