@@ -3,6 +3,7 @@ import { useCast } from "./domains/cast.js";
 import { useShots } from "./domains/shots.js";
 import { useObjects } from "./domains/objects.js";
 import { useScenes } from "./domains/scenes.js";
+import { useUnsavedChangesGuard } from "./domains/project-baseline.js";
 import { useStage } from "./domains/stage.js";
 import StudioShell from "./shell/StudioShell.jsx";
 import ViewportToolbar from "./shell/ViewportToolbar.jsx";
@@ -1338,6 +1339,7 @@ export default function App() {
 		renameSceneDocumentFromUi, deleteSceneDocumentFromUi, switchSceneDocument, addSceneDocument,
 		duplicateSceneDocument, renameSceneDocument, deleteSceneDocument,
 	} = scenesDomain;
+	useUnsavedChangesGuard(scenesDomain);
 	// A sculpt run belongs to Sculpt mode and the scene it started in: leaving
 	// either cancels it, so no paid turn runs unseen and nothing reselects.
 	useEffect(() => {
@@ -2213,6 +2215,8 @@ export default function App() {
 	// Re-open the last project on launch when the browser still grants access.
 	// A handle Chromium demoted to "prompt" cannot be re-requested here (no
 	// user gesture), so it becomes a one-click restore offer instead (#51).
+	// The file opens by itself only over a session that is exactly what was
+	// saved to it; any other session is kept and the toast offers the file (#1480).
 	const projectAutoOpenedRef = useRef(false);
 
 	useEffect(() => {
@@ -2221,8 +2225,9 @@ export default function App() {
 		const restored = loadStoredProjectHandle().then(async (record) => {
 			if (!record?.handle) return;
 			const permission = await queryHandlePermission(record.handle);
-			if (permission === "granted") await restoreStoredProject(record);
-			else if (permission === "prompt") setRestoreOffer(record);
+			const unchanged = scenesDomain.matchesSavedFile();
+			if (permission === "granted" && unchanged) await restoreStoredProject(record);
+			else if (permission === "granted" || permission === "prompt") setRestoreOffer({ ...record, newerWork: !unchanged });
 		});
 		// A project the host app asks for (src/host-project-files.js) opens after
 		// that restore, so it is the one left open. Subscribed once per page, like
@@ -5120,7 +5125,9 @@ export default function App() {
 			)}
 			{restoreOffer && (
 				<div className="asset-delete-toast" role="status">
-					<span>{ko(`Restore last project${restoreOffer.name ? `: ${restoreOffer.name}` : ""}`, `지난 프로젝트 복원${restoreOffer.name ? `: ${restoreOffer.name}` : ""}`, `恢复上一个项目${restoreOffer.name ? `：${restoreOffer.name}` : ""}`)}</span>
+					<span>{restoreOffer.newerWork
+						? ko(`This browser has work not saved to ${restoreOffer.name || "the last project file"}.`, `이 브라우저에 ${restoreOffer.name || "지난 프로젝트 파일"}에 저장되지 않은 작업이 있어요.`, `此浏览器中有未保存到${restoreOffer.name || "上一个项目文件"}的工作。`)
+						: ko(`Restore last project${restoreOffer.name ? `: ${restoreOffer.name}` : ""}`, `지난 프로젝트 복원${restoreOffer.name ? `: ${restoreOffer.name}` : ""}`, `恢复上一个项目${restoreOffer.name ? `：${restoreOffer.name}` : ""}`)}</span>
 					<button
 						type="button"
 						onClick={async () => {
@@ -5133,8 +5140,9 @@ export default function App() {
 							await restoreStoredProject(record);
 						}}
 					>
-						{ko("Restore", "복원")}
+						{restoreOffer.newerWork ? ko("Open file", "파일 열기", "打开文件") : ko("Restore", "복원")}
 					</button>
+					{restoreOffer.newerWork && <button type="button" onClick={() => setRestoreOffer(null)}>{ko("Keep browser work", "브라우저 작업 유지", "保留浏览器中的工作")}</button>}
 					<button type="button" onClick={() => setRestoreOffer(null)} aria-label={ko("Dismiss", "닫기")}>✕</button>
 				</div>
 			)}

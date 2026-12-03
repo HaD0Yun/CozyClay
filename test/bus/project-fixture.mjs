@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { createStudioAppActions } from '../../src/commands/index.js';
-import { createSceneStage, SCENES_VERSION } from '../../src/scenes.js';
+import { createSceneStage, SCENES_VERSION, SCENES_STORAGE_KEY } from '../../src/scenes.js';
 import { PROJECT_SESSION_KEY } from '../../src/project.js';
 import { objectsFixture } from './objects-fixture.mjs';
 
@@ -30,9 +30,12 @@ try {
   ({ default: ProjectPanel } = await server.ssrLoadModule('/src/panels/ProjectPanel.jsx'));
 } finally { await server.close(); }
 
-export function projectFixture({ singleScene = false, session = { name: 'Heist' } } = {}) {
+// `reloadFrom`: the browser storage of an earlier fixture. The new one models
+// a reload: its startup document is the stored scene document and the saved
+// checkpoint starts empty, as on a fresh page.
+export function projectFixture({ singleScene = false, session = { name: 'Heist' }, reloadFrom = null } = {}) {
   const previousStorage = globalThis.localStorage;
-  const storage = new Map([[PROJECT_SESSION_KEY, JSON.stringify(session)]]);
+  const storage = reloadFrom ? new Map(reloadFrom) : new Map([[PROJECT_SESSION_KEY, JSON.stringify(session)]]);
   globalThis.localStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) };
   const f = objectsFixture(), app = f.scope.appContext;
   app.updatePorts({ read: f.actual.readStudioState, bounds: f.actual.studioBounds, revision: f.revision, poses: () => f.poses,
@@ -43,7 +46,7 @@ export function projectFixture({ singleScene = false, session = { name: 'Heist' 
     ...singleScene ? [] : [{ id: 'scene-b', name: 'Second', objects: [], shotDocument: null, stage: createSceneStage() }],
   ];
   Object.assign(f.scope, {
-    startup: { document: { version: SCENES_VERSION, scenes, activeSceneId: 'scene' }, error: null },
+    startup: { document: storage.has(SCENES_STORAGE_KEY) ? JSON.parse(storage.get(SCENES_STORAGE_KEY)) : { version: SCENES_VERSION, scenes, activeSceneId: 'scene' }, error: null },
     actorStageRef: { current: stage }, shotDocumentRef: { current: null },
     dirtyRef: { current: false }, saveBlockedRef: { current: false }, saveFailureToastRef: { current: false },
     projectHandleRef: { current: null }, projectSnapshotRef: { current: null },
@@ -60,7 +63,7 @@ export function projectFixture({ singleScene = false, session = { name: 'Heist' 
   function Mount() { project = useScenes(app); return null; }
   renderToStaticMarkup(createElement(Mount));
   f.scope.scenesDomain = project;
-  f.scope.projectSnapshotRef.current = project.collectProjectSnapshot('Heist');
+  f.scope.projectSnapshotRef.current = reloadFrom ? '' : project.collectProjectSnapshot('Heist');
   Object.assign(f.actionHandlers.current, app.actionPorts, Object.fromEntries([
     'addSceneDocument', 'duplicateSceneDocument', 'renameSceneDocument', 'deleteSceneDocument', 'switchSceneDocument', 'saveProject',
   ].map(name => [name, project[name]])));
