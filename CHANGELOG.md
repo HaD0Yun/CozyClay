@@ -1,8 +1,8 @@
 # Changelog
 
-## 3.3.7 - 2026-12-01
+## 3.3.7 - 2026-12-04
 
-Hands meet surfaces with the palm, bodies step up onto raised ground, the agent hears the Studio instead of asking it, and analytics is quieter and more exact.
+Hands meet surfaces with the palm, bodies step up onto raised ground, the agent hears the Studio and sees what the pen draws, restoring a project keeps newer work, and analytics is quieter and more exact.
 
 Motion
 
@@ -21,6 +21,13 @@ Motion
 - The figure's parts sit closer at the limb joints: the gap is 10 mm at
   the elbow and the wrist (was 15) and 18 mm at the knee and the ankle
   (was 25). (#1469)
+- A malformed `spec.use` in a motion compile is answered with the exact
+  field, the accepted entry shape and one valid entry. Shapes with one
+  reading are corrected and named; a non-list `spec.use` is refused
+  instead of ignored. (#1476)
+- A motion call whose scene and spec match the last build reuses it, the
+  line solver and the reach search are faster, and the search for what
+  a rejected compile tripped on is bounded. Clips are the same. (#1483)
 
 Agent
 
@@ -29,6 +36,20 @@ Agent
   code, and the text for building, lighting and the camera is read with
   the first call of that kind. The motion writer reads manual parts at
   first use and reports in fields. (#1465)
+- A pen drawing reaches the agent with the surface it was drawn on, its
+  place, its size in metres and its outline, also on a tilted face.
+  (#1461)
+- A reply cut short in the middle of a tool call gets one shorter try per
+  turn; no tool is run twice. A second cut ends the turn with a clear
+  message. (#1477)
+
+Projects and sculpting
+
+- Restoring the last project file never drops newer unsaved work: the
+  Studio asks first, and a reload or close with unsaved changes asks
+  before leaving. (#1484)
+- Scatter, repeat jitter and detail seeds take a short word as well as a
+  whole number. Whole-number seeds keep their patterns. (#1483)
 
 Analytics and privacy
 
@@ -45,6 +66,13 @@ Analytics and privacy
   events: `project:save_failed`, `project:autosave`,
   `project:imported`, `edit:redone`. Only closed values; the list is
   on the privacy page. (#1467)
+- The starter figure of a new project no longer counts as the user's
+  first edit. (#1475)
+
+Coding agents
+
+- A skills marketplace with plugin manifests, an MCP bundle and previs
+  and MCP skills lets coding agents install and drive the Studio. (#1479)
 
 Docs
 
