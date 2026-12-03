@@ -103,5 +103,5 @@ export function walkWaypoints(points, { fps, maxPins }) {
 	return waypoints;
 }
 
-/** A drawn stroke cut to at most `max` points (Douglas-Peucker on the floor plane; each kept point keeps its height). */
-export const simplifyStroke = (points, max = ROUTE_MAX_POINTS) => fitRoute(points, max);
+/** A drawn stroke cut to at most `max` points (Douglas-Peucker on the floor plane, starting at `epsilon` metres; each kept point keeps its height). */
+export const simplifyStroke = (points, max = ROUTE_MAX_POINTS, epsilon = 0.05) => fitRoute(points, max, epsilon);
