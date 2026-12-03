@@ -7,7 +7,8 @@
  *
  *   item     blade | tuft | flower stand up; leaf | pebble | twig lie down
  *   count    1..SCATTER_MAX_COUNT items
- *   seed     picks another layout of the same items (default 0)
+ *   seed     picks another layout of the same items: a whole number or a
+ *            short word (default 0)
  *   spread   "ground" (default): items stand on the bottom face of the size
  *            box, anywhere in its x/z rectangle. Standing items are up to
  *            size[1] tall; lying items are sized so `count` of them cover

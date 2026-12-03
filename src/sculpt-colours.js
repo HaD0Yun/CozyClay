@@ -37,7 +37,7 @@ export function applySculptColours(mesh, part) {
 	const end = part.gradient ? new THREE.Color(part.gradient.color) : null;
 	const colour = new THREE.Color();
 	if (mesh.isInstancedMesh) {
-		const random = seededRandom(partSeed(part, part.seed + 1));
+		const random = seededRandom(partSeed(part, part.seed, 1));
 		const matrix = new THREE.Matrix4(), at = new THREE.Vector3();
 		for (let i = 0; i < mesh.count; i += 1) {
 			colour.copy(base);

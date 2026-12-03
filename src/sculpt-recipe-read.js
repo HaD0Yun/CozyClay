@@ -45,8 +45,19 @@ export function readInteger(value, path, fallback, min, max) {
 	return value;
 }
 
-/** A pattern seed (detail bumps, scatter layout): 0 unless the recipe picks another. */
-export const readSeed = (value, path) => readInteger(value, path, 0, 0, 999999);
+const SEED_WORD_MAX = 60;
+
+/**
+ * A pattern seed (detail bumps, scatter layout, repeat jitter): 0 unless the
+ * recipe picks another, either a whole number or a short word ("by the door"),
+ * kept in NFC so the same word typed on any keyboard draws the same pattern.
+ */
+export function readSeed(value, path) {
+	if (typeof value !== "string") return readInteger(value, path, 0, 0, 999999);
+	const word = value.normalize("NFC").trim();
+	if (word && [...word].length <= SEED_WORD_MAX) return word;
+	throw new RecipeError(path, `must be a whole number from 0 to 999999 or a word of 1 to ${SEED_WORD_MAX} characters, got ${JSON.stringify(value)}`);
+}
 
 export function readChoice(value, path, fallback, choices) {
 	if (value === undefined && fallback !== undefined) return fallback;
