@@ -69,7 +69,7 @@ Every shape stays inside its declared `size`, so the measured box never lies. Po
 | `extrude` | `outline: [[x, y], ...]` (3–64, −0.5..0.5), `holes?` (≤ 4), `roundness?` bevel | sign, leaf, gable, gear, star, arrow, cutout silhouette | `ExtrudeGeometry` through `size[2]` |
 | `loft` | `sections: [{ y, points: [[x, z]...] } \| { y, w, d, x?, z?, roundness? }]` (2–12, first y 0, last y 1), `smooth?` | boat hull, car body, shoe, squared bottle, loaf, wedge roof | `LoftGeometry` (three r185) with caps |
 | `convex` | `points: [[x, y, z]...]` (4–48) or `seed` + `facetCount?` (6–40), `facets?` | rock, boulder, gem, crystal | `ConvexGeometry`, flat facets by default |
-| `scatter` | `item: blade\|tuft\|flower\|leaf\|pebble\|twig`, `count` (≤ 4000), `spread: ground\|shell`, `seed?` | grass, flower bed, gravel, leaves on a crown | one `InstancedMesh`; counts as one part; ≤ 12000 items per recipe |
+| `scatter` | `item: blade\|tuft\|flower\|leaf\|pebble\|twig`, `count` (≤ 4000), `spread: ground\|shell`, `seed?` (a whole number or a short word) | grass, flower bed, gravel, leaves on a crown | one `InstancedMesh`; counts as one part; ≤ 12000 items per recipe |
 
 Fields any part takes:
 
@@ -77,7 +77,7 @@ Fields any part takes:
 |---|---|
 | `material` | `clay` (default), `wood`, `straw`, `stone`, `brick`, `concrete`, `metal`, `glass`, `ceramic`, `plastic`, `rubber`, `fabric`, `paper` or `foliage`: a procedural, triplanar-mapped surface with bump and shine (`src/material-look.js`); `color` stays the tint. Glass refracts and casts no shadow. Plain objects take the same field through `object.set`. |
 | `finish` | `matte`, `satin` or `gloss`: overrides the preset's shine (metal + gloss = chrome, glass + matte = frosted). |
-| `detail` | `{ amount 0..1, scale? 1..12, seed? }`: seeded noise pushes the surface in and out (clouds, bushes, rocks, hay, bread). Seams are welded first. |
+| `detail` | `{ amount 0..1, scale? 1..12, seed? }` (seed: a whole number or a short word): seeded noise pushes the surface in and out (clouds, bushes, rocks, hay, bread). Seams are welded first. |
 | `gradient` | `{ color, axis? y\|x\|z, from? 0..1, to? 0..1 }`: vertex colours blend `color` into the second colour along the part's axis. Ignored by the flat display modes. |
 | `op` | `subtract` or `intersect`: the part is not drawn; it cuts its `parent` with three-bvh-csg (windows, doors, arches). Hollow a lathe with a smaller lathe of the same profile: a boxy cutter pokes through a round wall. Cut deeper than the wall; `mirror: true` cuts both sides. A cutter has no children and never enlarges the standing box. |
 

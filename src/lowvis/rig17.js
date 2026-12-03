@@ -35,7 +35,13 @@ export const qMul = (a, b) => [
 	a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
 	a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
 ];
-export const qRotate = (q, v) => { const r = qMul(qMul(q, [v[0], v[1], v[2], 0]), qConj(q)); return [r[0], r[1], r[2]]; };
+/** v turned by q: qMul(qMul(q, [v, 0]), qConj(q)) written out term for term (the same products and sums, in the same order). */
+export const qRotate = (q, v) => {
+	const a0 = q[0], a1 = q[1], a2 = q[2], a3 = q[3], v0 = v[0], v1 = v[1], v2 = v[2];
+	const t0 = a3 * v0 + a0 * 0 + a1 * v2 - a2 * v1, t1 = a3 * v1 - a0 * v2 + a1 * 0 + a2 * v0, t2 = a3 * v2 + a0 * v1 - a1 * v0 + a2 * 0, t3 = a3 * 0 - a0 * v0 - a1 * v1 - a2 * v2;
+	const c0 = -a0, c1 = -a1, c2 = -a2;
+	return [t3 * c0 + t0 * a3 + t1 * c2 - t2 * c1, t3 * c1 - t0 * c2 + t1 * a3 + t2 * c0, t3 * c2 + t0 * c1 - t1 * c0 + t2 * a3];
+};
 /** Quaternion of `angle` radians about unit axis [x,y,z]. */
 export const qAxisAngle = (axis, angle) => { const s = Math.sin(angle / 2); return [axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(angle / 2)]; };
 

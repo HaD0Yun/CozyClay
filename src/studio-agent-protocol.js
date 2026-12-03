@@ -1,5 +1,5 @@
 // Shared by the browser and sidecar. No Node, React, renderer or provider imports.
-import { STUDIO_ELEMENTS, isSettableElement } from "./studio-elements.js";
+import { STUDIO_ELEMENTS, isSettableElement } from "./studio-elements.js"; import { firstLikely } from "./schema-union.js";
 import { STUDIO_ERROR_CODES, refusalCode } from "./studio-error-codes.js";
 import { EFFECT_VALUE_SCHEMA } from "./effects/effect-record.js";
 import { TEXT_VALUE_SCHEMA } from "./text/text-record.js";
@@ -326,8 +326,8 @@ export const StudioSchemas = freezeStudioData({ catalogue: STUDIO_CATALOGUE, var
  * defaults. Errors name the path and what it allows (studio-schema-errors.js). */
 export function validateStudioSchema(schema, value, code = "INVALID_ARGUMENT", path = "$") {
 	if (schema.oneOf || schema.anyOf) {
-		const matches = [], failures = [];
-		for (const branch of schema.oneOf ?? schema.anyOf) {
+		const branches = schema.oneOf ?? schema.anyOf, found = firstLikely(branches, value, branch => validateStudioSchema(branch, value, code, path), StudioProtocolError, !schema.oneOf); if (found) return found.value; const matches = [], failures = []; // the branches it does not surely fail first; else every branch, as before (schema-union.js)
+		for (const branch of branches) {
 			try { matches.push(validateStudioSchema(branch, value, code, path)); }
 			catch (error) { if (!(error instanceof StudioProtocolError)) throw error; failures.push({ branch, error }); }
 		}

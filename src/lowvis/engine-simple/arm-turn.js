@@ -17,7 +17,7 @@ const DEG = Math.PI / 180;
 const FLEX = 40 * DEG, DEV = 20 * DEG, TWIST = 85 * DEG, FOREARM = 50 * DEG;
 const PALM = [0, -1, 0]; // the palm's facing at rest (the back of the hand faces up in the T-pose, rig17.js)
 const LONG = { [J.LeftHand]: norm(sub(TIPS.LeftHand, REST[J.LeftHand])), [J.RightHand]: norm(sub(TIPS.RightHand, REST[J.RightHand])) };
-const axes = j => { const L = LONG[j], P = norm(sub(PALM, mul(L, dot(PALM, L)))); return { L, P, K: cross(L, P) }; };
+const AXES = {}, axes = j => (AXES[j] ??= (L => { const P = norm(sub(PALM, mul(L, dot(PALM, L)))); return { L, P, K: cross(L, P) }; })(LONG[j])); // worked out once per hand
 
 /** The hand joint's turn D against its forearm as { twist, flex, dev } (rad): the twist about the hand's long axis,
  *  then the swing of that axis in the hand's own frame, toward the palm (flex) and the thumb side (dev). */
@@ -26,7 +26,7 @@ export function wristAngles(D, j) {
 	const T = norm4([L[0] * a, L[1] * a, L[2] * a, D[3]]), s = qRotate(qMul(qConj(T), D), L);
 	return { twist: 2 * Math.atan2(dot([T[0], T[1], T[2]], L), T[3]), flex: Math.atan2(dot(s, P), dot(s, L)), dev: Math.atan2(dot(s, K), dot(s, L)) };
 }
-const norm4 = q => { const l = Math.hypot(q[0], q[1], q[2], q[3]); return l > 1e-12 ? q.map(x => x / l) : [0, 0, 0, 1]; };
+const norm4 = q => { const l = Math.hypot(q[0], q[1], q[2], q[3]); return l > 1e-12 ? [q[0] / l, q[1] / l, q[2] / l, q[3] / l] : [0, 0, 0, 1]; }; // q: a plain 4-array
 const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** The turn D against the forearm that sends the palm of hand joint j toward n (a direction in the forearm's rest
@@ -72,7 +72,8 @@ function wristCost(D, j) {
  *  is off the face. -> { C, left: deg the palm is off the face } */
 export function planTurn(samples, m, j, F = PALM) { // F: the face of the hand that meets it (touch.js: the back, the edge)
 	const n = samples.length, pick = Array.from({ length: Math.min(n, 16) }, (_, k) => samples[Math.round(k * (n - 1) / Math.max(1, Math.min(n, 16) - 1))]);
-	const wrists = C => { let worst = 0, sum = 0; for (const x of pick) { const b = wristCost(qMul(qConj(x.fore), qMul(x.q, C)), j); worst = Math.max(worst, b); sum += b; } return worst + 0.2 * sum / pick.length; };
+	const back = pick.map(x => qConj(x.fore)); // each pick's forearm turned back, once for every grip tried
+	const wrists = C => { let worst = 0, sum = 0; pick.forEach((x, k) => { const b = wristCost(qMul(back[k], qMul(x.q, C)), j); worst = Math.max(worst, b); sum += b; }); return worst + 0.2 * sum / pick.length; };
 	let best = null;
 	const tryTo = (mt, off) => { const R0 = between(F, mt); for (let s = 0; s < 36; s++) { const C = qMul(qAxisAngle(mt, s * 10 * DEG), R0), cost = wrists(C) + 5 * off; if (!best || cost < best.cost - 1e-9) best = { C, cost, left: off }; } };
 	tryTo(m, 0);

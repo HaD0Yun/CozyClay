@@ -6,7 +6,7 @@
 // found by its name. A first telling and an entry that changed are told whole, with the block's title; a block whose
 // marks would be no shorter is told whole. A caption is replaced in place (its image keeps its number).
 //   const hush = createHush();  const { blocks, saved } = hush.tell(n, blocks)   (blocks: the lines to print, per block)
-//   blocks: [{ key, lines, head? (the title lines), label? (entry -> its name; "" for a block of one line), caption? }]
+//   blocks: [{ key, lines, head? (the title lines), label? (entry -> its name; "" for a block of one line), caption?, keep? (no lines: the block's last telling stands) }]
 //   saved: { lines, chars }: what this answer did not repeat
 const entriesOf = lines => lines.reduce((out, line) => { if (out.length && /^\s/.test(line)) out[out.length - 1] += `\n${line}`; else out.push(line); return out; }, []);
 const labelOf = entry => entry.split("\n")[0].replace(/^- /, "").split(":")[0].trim();
@@ -16,10 +16,11 @@ export function createHush() {
 	let before = new Map(); // key -> { title, told: Map(entry -> the call whose answer told it whole) }
 	function tell(n, blocks) {
 		const outs = [], next = new Map(), saved = { lines: 0, chars: 0 };
-		for (const { key, lines, head = 0, label = labelOf, caption = false } of blocks) {
+		for (const { key, lines, head = 0, label = labelOf, caption = false, keep = false } of blocks) {
 			const out = [];
 			outs.push(out);
-			if (!lines.length) continue;
+			if (!lines.length) { if (keep && before.has(key)) next.set(key, before.get(key)); continue; } // keep: an answer without it (no sheet) leaves what was told as it was
+
 			const had = before.get(key), title = lines.slice(0, head), entries = caption ? lines : entriesOf(lines.slice(head)), told = new Map();
 			next.set(key, { title: title.join("\n"), told });
 			if (caption) { // one caption per image: replaced where it is
