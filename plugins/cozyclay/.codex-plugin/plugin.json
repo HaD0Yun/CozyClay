@@ -1,0 +1,41 @@
+{
+  "name": "cozyclay",
+  "version": "3.3.7",
+  "description": "Block a scene in the browser, pose cast, author cameras and cuts, then drive CozyClay over MCP from a coding agent.",
+  "author": {
+    "name": "HaD0Yun",
+    "url": "https://github.com/HaD0Yun"
+  },
+  "homepage": "https://cozyclay.org",
+  "repository": "https://github.com/HaD0Yun/CozyClay",
+  "license": "AGPL-3.0-or-later",
+  "keywords": [
+    "cozyclay",
+    "previs",
+    "mcp",
+    "blocking",
+    "camera",
+    "ai-video",
+    "threejs"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "CozyClay",
+    "shortDescription": "Browser previs: block, pose, shoot, then drive the studio over MCP.",
+    "longDescription": "CozyClay is open-source previs in the browser. Agents install the studio with npx, place cast and set, frame shots with film vocabulary, and verify with capture PNGs — never browser screenshots. The bundled MCP server (npx -y cozyclay mcp) edits a live editor tab or works in memory for scene, camera and prompt tools. Skills cover the stage → pose → shoot loop and how to run MCP / cclay live without fighting the one-hub-per-port rule.",
+    "developerName": "HaD0Yun",
+    "category": "Productivity",
+    "capabilities": ["Read", "Write"],
+    "websiteURL": "https://cozyclay.org",
+    "privacyPolicyURL": "https://cozyclay.org/privacy/",
+    "defaultPrompt": [
+      "Install CozyClay with npx, open the studio, and block a two-person alley scene with a wide hip framing of character A.",
+      "Connect the CozyClay MCP server, wait for a live editor, place a prop beside the cast, frame a medium shot, and capture_frame to verify.",
+      "Using cclay live: status --wait, inspect the scene, arrange-objects a floor prop, frame-shot, then capture --framing."
+    ],
+    "brandColor": "#dd7a38",
+    "logo": "./assets/logo.png",
+    "composerIcon": "./assets/logo.png"
+  }
+}
