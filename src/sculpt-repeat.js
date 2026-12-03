@@ -99,7 +99,7 @@ export function repeatCopies(part) {
 	const toLocal = invertRigid(local);
 	const step = repeat.step ?? [0, 0, 0], turn = composeMatrix([0, 0, 0], repeat.turn ?? [0, 0, 0]), pivot = repeat.pivot ?? [0, 0, 0];
 	const jitter = repeat.jitter ?? {};
-	const random = seededRandom(partSeed(part, (jitter.seed ?? 0) + 7));
+	const random = seededRandom(partSeed(part, jitter.seed ?? 0, 7));
 	const spread = (amount) => (random() * 2 - 1) * (amount ?? 0);
 	const around = (matrix) => multiply(composeMatrix(pivot, [0, 0, 0]), multiply(matrix, composeMatrix(pivot.map((v) => -v), [0, 0, 0])));
 	const copies = [];

@@ -16,12 +16,29 @@ function mix(value) {
 	return (h ^ (h >>> 16)) >>> 0;
 }
 
-/** A 32-bit seed from the part's source id (FNV-1a) and a recipe seed. */
-export function partSeed(part, seed) {
+// A word seed ("pebbles by the door") is hashed inside this space, so one word
+// draws the same pattern in every recipe, on every machine and in every port.
+const WORD_SEED_SPACE = "두꺼비우산가게는목요일에만비를판다";
+const utf8 = new TextEncoder();
+
+/** A word seed as a 32-bit number: FNV-1a over the UTF-8 of the space, a 0 byte and the NFC word. */
+function wordSeed(word) {
+	let hash = 0x811c9dc5;
+	for (const byte of utf8.encode(`${WORD_SEED_SPACE}\u0000${word.normalize("NFC")}`)) hash = Math.imul(hash ^ byte, 0x01000193);
+	return mix(hash >>> 0);
+}
+
+/**
+ * A 32-bit seed from the part's source id (FNV-1a) and a recipe seed: a whole
+ * number, or a word (see wordSeed). `stream` keeps two draws of one part apart
+ * (a scatter's colours from its layout).
+ */
+export function partSeed(part, seed, stream = 0) {
 	const id = isMirrorCopy(part) ? part.id.slice(0, -SCULPT_MIRROR_SUFFIX.length) : part.id;
 	let hash = 0x811c9dc5;
 	for (let i = 0; i < id.length; i += 1) hash = Math.imul(hash ^ id.charCodeAt(i), 0x01000193);
-	return mix(hash ^ Math.imul(seed + 1, 0x9e3779b1));
+	const value = typeof seed === "string" ? wordSeed(seed) : seed;
+	return mix(hash ^ Math.imul(value + stream + 1, 0x9e3779b1));
 }
 
 /** mulberry32: a uniform [0, 1) stream from a 32-bit seed. */

@@ -91,7 +91,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-sculpt-compare-command.mjs",
 	"test/verify-sculpt-panel.mjs",
 	"test/verify-sculpt-blueprint.mjs",
-	"test/verify-sculpt-mode.mjs", "test/verify-sculpt-csg.mjs", "test/verify-sculpt-repeat.mjs", "test/verify-sculpt-forgive.mjs", "test/verify-sculpt-matrix-rotation.mjs", "test/verify-sculpt-unknown-shape.mjs", "test/verify-material-presets.mjs",
+	"test/verify-sculpt-mode.mjs", "test/verify-sculpt-csg.mjs", "test/verify-sculpt-repeat.mjs", "test/verify-sculpt-word-seed.mjs", "test/verify-sculpt-forgive.mjs", "test/verify-sculpt-matrix-rotation.mjs", "test/verify-sculpt-unknown-shape.mjs", "test/verify-material-presets.mjs",
 	"test/verify-route-owner.mjs",
 	"test/verify-part-colours.mjs",
 	"test/verify-asset-shelf.mjs", "test/verify-made-card.mjs", "test/verify-made-shelf.mjs", "test/verify-made-tiles.mjs", "test/verify-studio-made-assets.mjs",

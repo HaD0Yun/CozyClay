@@ -1,7 +1,7 @@
 /**
  * Surface fields any part takes (registered in sculpt-part-fields.js):
  *
- *   detail    { amount: 0..1, scale?: 1..12, seed? } lumps a smooth part into
+ *   detail    { amount: 0..1, scale?: 1..12, seed? (number or word) } lumps a smooth part into
  *             a cloud, bush, rock, hay bale or loaf. `amount` is the bump
  *             height (1 = DETAIL_RELIEF of the part's smallest half-extent),
  *             `scale` about how many bumps fit across its longest side.
