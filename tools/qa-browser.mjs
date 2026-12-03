@@ -9,6 +9,7 @@ import {
 	waitForExit,
 } from "./process-supervisor.mjs";
 import { browserSession } from "./qa-browser-session.mjs";
+import { acceptLeaveDialogs } from "./qa-dialog-guard.mjs";
 
 const separator = process.argv.indexOf("--");
 const command = separator >= 0 ? process.argv[separator + 1] : null;
@@ -54,7 +55,7 @@ const children = [];
 let removeSignalCleanup = () => {};
 const cleanupProfile = () => rmSync(profileDir, { recursive: true, force: true });
 const started = Date.now(), events = [];
-let chrome, session, phase = "cdp", stderr = "", cdpReady = false;
+let chrome, session, leaveGuard, phase = "cdp", stderr = "", cdpReady = false;
 let cdpMs, runnerMs, failure;
 const chromeEnv = { ...process.env };
 // This throwaway profile has no credentials to unlock. Inheriting the desktop
@@ -106,6 +107,7 @@ try {
 	cdpReady = true;
 	cdpMs = Date.now() - started;
 	phase = "session";
+	leaveGuard = await acceptLeaveDialogs(version.webSocketDebuggerUrl, timeoutMs);
 	session = await browserSession(port, timeoutMs, events);
 
 	// With nothing stored the Studio makes a first open: a new project of its own, the Agent pane unfolded. The suites
@@ -165,6 +167,7 @@ try {
 		}
 	} finally {
 		session?.close();
+		leaveGuard?.close();
 		removeSignalCleanup();
 		await Promise.allSettled(children.map((child) => terminateOwned(child)));
 		cleanupProfile();

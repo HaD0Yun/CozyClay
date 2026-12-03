@@ -52,7 +52,7 @@ import { track, bucketCount, bucketProjectAge } from "../analytics.js"; import {
 import { DEFAULT_WORKSPACE_LAYOUT, DEFAULT_DURATION_S, TIMELINE_FPS } from "../app-stage.jsx";
 import { readShotAuthoringDocument } from "../shot-authoring.js";
 import { initialShots } from "../cuts.js";
-import { createIkState } from "../motion/ik.js";
+import { createIkState } from "../motion/ik.js"; import { attachProjectBaseline } from "./project-baseline.js";
 
 // The scene list and project identity share one history. Dirty is derived from
 // the saved checkpoint, not an authored edit, and has its own non-history slice.
@@ -135,7 +135,7 @@ function createScenesDomain(appContext, initial, name, castStyle = DEFAULT_CAST_
 		},
 		dispose() { unregister(); unsubscribe(); release(); native.dispose(); dirtyStore.dispose(); listeners.clear(); },
 	};
-	const unregister = appContext.registerStoreDomain("scenes", domain);
+	const unregister = appContext.registerStoreDomain("scenes", domain); attachProjectBaseline(appContext, domain, name => domain.checkpoint(name));
 	return domain;
 }
 
@@ -264,7 +264,7 @@ export function useScenes(appContext) {
 	}
 
 	function markProjectClean(name, snapshot, previousName) {
-		appContext.shared.projectSnapshotRef.current = snapshot;
+		domain.setBaseline(snapshot);
 		if (domain.metadata().name === previousName) domain.nameSaved(name);
 		refreshProjectDirty();
 		storeProjectSession(domain.metadata().name, domain.metadata());
@@ -372,7 +372,7 @@ export function useScenes(appContext) {
 		storeWorkflowGraph(resolvedWorkflow);
 		persistScenes(doc.scenes, doc.activeSceneId);
 		openScene(doc.scenes[activeSceneIndex(doc.scenes, doc.activeSceneId)], doc.scenes, loadSource);
-		appContext.shared.projectSnapshotRef.current = collectProjectSnapshot(project.name);
+		domain.setBaseline(collectProjectSnapshot(project.name));
 		domain.pendingCheckpoint = { clock: appContext.undoClock, name: project.name };
 		domain.setDirty(false);
 		storeProjectSession(project.name, { castStyle: projectCastStyle });
@@ -392,8 +392,8 @@ export function useScenes(appContext) {
 			appContext.notify(ko("That starter scene is not in this build", "이 빌드에는 그 시작 장면이 없어요"));
 			return false;
 		}
-		context?.check(); applyProject({ ...project, name: name?.trim() || project.name, savedAt: null, ...(castStyle ? { castStyle } : {}) }, true, source);
-		appContext.shared.projectHandleRef.current = null;
+		context?.check(); appContext.shared.projectHandleRef.current = null; // before the open: a starter is no saved file
+		applyProject({ ...project, name: name?.trim() || project.name, savedAt: null, ...(castStyle ? { castStyle } : {}) }, true, source);
 		return true;
 	}
 
@@ -492,7 +492,7 @@ export function useScenes(appContext) {
 		openScene(fresh.scenes[0], fresh.scenes);
 		appContext.shared.projectHandleRef.current = null;
 		clearStoredProjectHandle();
-		appContext.shared.projectSnapshotRef.current = collectProjectSnapshot(name);
+		domain.setBaseline(collectProjectSnapshot(name));
 		domain.setDirty(false);
 		storeProjectSession(name, { castStyle });
 		track("scene:created", { scene_source: "new_project", cast_style: castStyle }); if (choices.origin === "ui") markFreshProject(fresh.activeSceneId, castStyle); // #1431: its first scene gets a figure
@@ -506,6 +506,7 @@ export function useScenes(appContext) {
 
 	async function restoreStoredProject(record, context = null) {
 		if (!context) return runWithValue("project.restore", "handleToken", record.handle);
+		if (!domain.confirmReplace()) return "cancelled"; // the user kept the browser's newer work (#1480)
 		try {
 			const file = await readProjectFile(record.handle);
 			const result = readProjectDocument(file.text);
@@ -713,17 +714,14 @@ export function useScenes(appContext) {
 		if (afterRender && domain.pendingCheckpoint) {
 			const checkpoint = domain.pendingCheckpoint;
 			domain.pendingCheckpoint = null;
-			if (checkpoint.clock === appContext.undoClock && checkpoint.name === name) appContext.shared.projectSnapshotRef.current = collectProjectSnapshot(name);
+			if (checkpoint.clock === appContext.undoClock && checkpoint.name === name) domain.setBaseline(collectProjectSnapshot(name));
 		}
-		if (name !== null && !appContext.shared.projectSnapshotRef.current) {
-			appContext.shared.projectSnapshotRef.current = collectProjectSnapshot(name);
-		}
-		const dirty = name !== null && collectProjectSnapshot(name) !== appContext.shared.projectSnapshotRef.current;
+		const dirty = name !== null && !domain.isBaseline(collectProjectSnapshot(name));
 		domain.setDirty(dirty);
 		setProjectSaveState((current) => current === "saving" ? current : dirty ? "dirty" : "saved");
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}
-	domain.snapshot = snapshotActiveScene;
+	domain.snapshot = snapshotActiveScene; domain.checkpoint = collectProjectSnapshot;
 	domain.fileState = () => ({ name: domain.metadata().name, hasFile: Boolean(appContext.shared.projectHandleRef.current),
 		fileAccess: hasFileSystemAccess(), gesture: globalThis.navigator?.userActivation?.isActive === true });
 	domain.save = (args, context) => saveProject(args.saveAs, args.name ?? null, context);
@@ -745,9 +743,8 @@ export function useScenes(appContext) {
 			const result = readProjectDocument(args.serialized);
 			if (!result.ok) throw new StudioProtocolError("INVALID_ARGUMENT", `Cannot open project: ${result.reason}`);
 			await rehydrateProjectAssets(result.project, result.warnings);
-			context.check();
+			context.check(); appContext.shared.projectHandleRef.current = null; // before the open: text has no file
 			applyProject(result.project, true);
-			appContext.shared.projectHandleRef.current = null;
 			return true;
 		}
 		return openProject(context);
