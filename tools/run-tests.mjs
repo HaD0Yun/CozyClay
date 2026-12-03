@@ -63,7 +63,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-pi-tools.mjs",
 	"test/verify-agent-providers.mjs", "test/verify-agent-minimax.mjs", "test/verify-agent-login.mjs", "test/verify-connect-test.mjs", "test/verify-agent-openai-compatible.mjs", "test/verify-anthropic-subscription.mjs", "test/verify-google-antigravity.mjs",
 	"test/verify-cliproxy-live-model.mjs",
-	"test/verify-schema-to-typebox.mjs",
+	"test/verify-schema-to-typebox.mjs", "test/verify-schema-union.mjs",
 	"test/verify-agent-sse-golden.mjs", "test/verify-agent-text.mjs",
 	"test/verify-agent-context-budget.mjs", "test/verify-agent-cache-prefix.mjs", "test/verify-agent-context-trim.mjs", "test/verify-agent-context-cost.mjs", "test/verify-agent-context-plain.mjs", "test/verify-agent-context-meter.mjs",
 	"test/verify-agent-supervisor.mjs", "test/verify-studio-tasks.mjs", "test/verify-task-board.mjs", "test/verify-studio-task-dispatch.mjs", "test/verify-motion-tasks.mjs", "test/verify-main-turn-idle.mjs", "test/verify-agent-panel-reload.mjs",

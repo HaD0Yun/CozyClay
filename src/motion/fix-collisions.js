@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { farFromBox } from "./far-box.js";
 import {
 	findBone,
 	measureContactRadii,
@@ -821,8 +822,13 @@ export function detectPenetrations(capsules, {
 	// against the torso is two immovable things touching, which no pass can fix.
 	const shapes = normalizeBlockers(blockers);
 	for (const blocker of shapes) {
+		// A box's every point lies within the length of its half extents of its centre, so a capsule's axis that stays
+		// further than that from the centre is outside the box and no nearer its surface than (axis to centre) minus that
+		// length: past the gap that reaches MIN_DEPTH it is not searched (the search is 97 box distances).
+		const reach = blocker.kind === "box" ? blocker.halfExtents.length() : null;
 		for (const capsule of list) {
 			if (!capsule.def.movable) continue;
+			if (reach !== null && farFromBox(capsule, blocker.center, reach, Math.max(0, capsule.radius * (1 - slackFactor) + offset - MIN_DEPTH))) continue;
 			const rootId = CHAIN_ROOT_CAPSULE[capsule.def.movable.chain];
 			const rootAnchor = rootId ? capsules.get(rootId)?.a ?? null : null;
 			const contact = blockerContact(capsule, blocker, pa, pb, rootAnchor);
@@ -835,14 +841,7 @@ export function detectPenetrations(capsules, {
 				: Math.min(capsule.radius, blocker.radius));
 			const depth = overlap - slack;
 			if (depth < MIN_DEPTH) continue;
-			out.push({
-				a: capsule,
-				b: blocker,
-				depth,
-				normal: contact.normal.clone(),
-				pointA: pa.clone(),
-				pointB: pb.clone(),
-			});
+			out.push({ a: capsule, b: blocker, depth, normal: contact.normal.clone(), pointA: pa.clone(), pointB: pb.clone() });
 		}
 	}
 	out.sort((x, y) => y.depth - x.depth);

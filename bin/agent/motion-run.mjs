@@ -20,6 +20,7 @@ import { heldOf, madeBeside, notGivenOf } from "./motion-since.mjs";
 import { leftOf } from "./motion-left.mjs";
 import { requestOf } from "./motion-request.mjs";
 import { hasMissingLine } from "../../src/lowvis/pi/placed.mjs";
+import { recordInstalled } from "./motion-files.mjs";
 
 const MOTION_VARIANT = "studio";
 const cast = (figure, index) => `lowvis-${String(figure.id ?? index).replace(/[^A-Za-z0-9_-]/g, "_")}`;
@@ -266,6 +267,7 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 			if (failed?.code === "studio") Object.assign(failed, { message: `${failed.message.replace(/\.?$/, ".")} ${KEPT}`, install: () => install(false) });
 			throw failed;
 		}
+		recordInstalled(name, { env }); // the moment the install finished: run.json installedAt, the measurement's (no model reads it)
 		return answered(result);
 	};
 	const why = notInstalled(record, before, signal?.aborted, what);

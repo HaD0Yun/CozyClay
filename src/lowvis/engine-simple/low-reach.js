@@ -80,16 +80,21 @@ const REST_INCL = Math.abs(incl(0, 0)); // the rig's own standing lean (its neck
 /** The hinge (bow and the assist's together, rad, at least 0) that leans the trunk to t (rad from vertical) with the
  *  chest leaned by lean0: incl read on 97 hinges up to pi (it grows with the hinge there) and turned around between them. */
 function hingeOf(lean0) {
-	if (hinges.lean0 === lean0) return hinges.of;
-	const N = 96, ys = Array.from({ length: N + 1 }, (_, n) => incl(Math.PI * n / N, lean0));
-	hinges.lean0 = lean0;
-	return (hinges.of = t => {
+	const kept = hinges.get(lean0); // (+0 and -0 give the same table: incl adds 0.4 b to lean0)
+	if (kept) return kept;
+	const N = 96, ys = Array.from({ length: N + 1 }, (_, n) => incl(Math.PI * n / N, lean0)), rising = ys.every((y, n) => !n || y >= ys[n - 1]);
+	if (hinges.size >= 16) hinges.clear();
+	const of = t => {
 		if (ys[0] >= t) return 0;
-		let n = 1; while (n < N && ys[n] < t) n++;
+		let n = 1;
+		if (rising) { let hi = N; while (n < hi) { const m = (n + hi) >> 1; if (ys[m] < t) n = m + 1; else hi = m; } } // the first n from 1 with ys[n] >= t (N if none): what the scan below finds where ys never falls
+		else while (n < N && ys[n] < t) n++;
 		return Math.PI / N * (n - 1 + Math.min(1, (t - ys[n - 1]) / Math.max(1e-12, ys[n] - ys[n - 1])));
-	});
+	};
+	hinges.set(lean0, of);
+	return of;
 }
-const hinges = { lean0: NaN, of: null }; // the last table (a body's lean seldom changes between two solves)
+const hinges = new Map(); // the tables of the last leans (a body's lean seldom changes between two solves; the figures of a clip take turns)
 /** m the drop's rounded start gives at x leg lengths past TOP. */
 const ramp = x => (x >= LOW.soft ? x : x <= -LOW.soft ? 0 : (x + LOW.soft) ** 2 / (4 * LOW.soft));
 /** The posture for hand height e (leg lengths): { u: the part of the way the trunk has gone from where it stands to its
@@ -177,25 +182,35 @@ const withLoad = (P, load, body) => { const m = centreOf(P, 1); return load?.kg 
  * of mass more than 30 mm outside: { trunk, knee: deg, drop, back, out: m } }.
  */
 export function lowBalance(B, U, solveAt) {
-	const first = solveAt(B, U, 0), was = U.assist?.back ?? 0;
-	if (!(first.adds > 0) && !first.low && !was) return first;
+	// one solve: { P, arms }, arms: what makes the arms of P where solveAt left them for a later read (solve.js posed: they
+	// read only its inputs); full(n): P with its arms
+	const solveOne = (b, u, k, only) => { const n = { P: null, arms: null }; n.P = solveAt(b, u, k, only ?? (arms => { n.arms = arms; })); return n; };
+	const full = n => { if (n.arms) { const arms = n.arms; n.arms = null; arms(); } return n.P; };
+	const n0 = solveOne(B, U, 0), first = n0.P, was = U.assist?.back ?? 0;
+	if (!(first.adds > 0) && !first.low && !was) return full(n0);
 	const left = P => Math.max(0, P.left ?? 0), past = P => Math.max(0, left(P) - SLACK); // left: past the 0.95 of the arm the assist keeps; past: what the arm itself cannot make up
 	// D: what the pelvis's place is decided on. The frame's own state, or, where the frame before's rates (solve.js) hold the
 	// assist so that a hand is short, the same without those rates: the body the hands ask now (a posture for a pelvis moved
 	// back differs from one for a pelvis that is not by more than a frame's rate; the frame's own pose keeps the rates)
 	const D = U.assist && left(first) > NEAR ? { ...U, frames: FREE } : U;
-	const solved = new Map(D === U ? [[0, first]] : []), posed = (b, u, k) => { if (u !== D) return solveAt(b, u, k); let p = solved.get(k); if (!p) solved.set(k, p = solveAt(b, u, k)); return p; }; // one solve per place of the pelvis
-	const r = posed(B, D, 0), a = r.adds; // a: what the hands ask of the assist with the pelvis where the body layer has it
+	// one solve per place of the pelvis; read: "legs" for its legs and its hands' reach only (left, knee): its arms not
+	// made; "left" for its hands' reach only: solveAt may answer that alone (no pose: made in full when it is asked for)
+	const solved = new Map(D === U ? [[0, n0]] : []), posed = (b, u, k, read) => {
+		let n = solved.get(k);
+		if (!n || (!n.P.pos && read !== "left")) solved.set(k, (n = solveOne(b, u, k, read === "left" ? "left" : undefined)));
+		return read ? n.P : full(n);
+	};
+	const r = posed(B, D, 0, "legs"), a = r.adds; // a: what the hands ask of the assist with the pelvis where the body layer has it
 	const yawF = qRotate(qY(B.yaw), [0, 0, 1]), on = B.feet.filter(f => f.planted || f.key === undefined), feet = on.length ? on : B.feet, ref = feet.map(f => f.a).reduce(add).map(v => v / feet.length); // the midpoint of the ankles that stand or step (both of a walk, so that it moves on as a foot steps); a foot a pose key holds off the floor is none
 	const ahead = P => dot(sub(withLoad(P, U.load, BODY_MASS), ref), yawF) - LOW.comAhead * LEG;
 	const floor = Math.max(...B.feet.map(f => f.floor ?? 0)), knee = P => Math.min(P.pos[J.LeftLeg][1], P.pos[J.RightLeg][1]) - floor;
 	const w = !B.reach?.set && B.feet.some(f => f.planted) ? smooth(a / LOW.share) * smooth((highOf(B) - LOW.stand[0]) / (LOW.stand[1] - LOW.stand[0])) * smooth(knee(r) / KNEE_UP - 1) : 0;
 	let back = 0;
 	const push = LOW.push * Math.min(r.assist.bend, LOW.pushHinge);
-	const e0 = w > 0 ? ahead(r) : 0;
+	const e0 = w > 0 ? ahead(posed(B, D, 0)) : 0;
 	if (past(r) > NEAR && push > NEAR) { // hands first: forward by what the hand is short, round by round while that brings it nearer, no further than the branch point's hinge pushed the hips
 		let m = 0, d = past(r);
-		for (let n = 0; n < FORWARD && d > NEAR && m < push; n++) { const x = Math.min(push, m + d), dx = past(posed(B, D, -x)); if (dx > d - NEARER) break; m = x; d = dx; }
+		for (let n = 0; n < FORWARD && d > NEAR && m < push; n++) { const x = Math.min(push, m + d), dx = past(posed(B, D, -x, "left")); if (dx > d - NEARER) break; m = x; d = dx; }
 		back = -m;
 	}
 	if (!back && e0 > 0) { // (also where forward brings a short hand no nearer) one secant step on how far ahead the centre of mass lies against how far back the pelvis goes
@@ -205,26 +220,26 @@ export function lowBalance(B, U, solveAt) {
 		// out of reach, nor take a knee nearer the floor than KNEE_UP (or than it is without it, if that is lower)
 		const reached = left(r) + 0.001, kneeOk = Math.min(knee(r), KNEE_UP) - 0.001;
 		const bad = P => left(P) > reached || knee(P) < kneeOk;
-		if (bad(posed(B, D, back))) { let lo = 0, hi = back; for (let n = 0; n < 6; n++) { const m = (lo + hi) / 2; if (bad(posed(B, D, m))) hi = m; else lo = m; } back = lo; }
+		if (bad(posed(B, D, back, "legs"))) { let lo = 0, hi = back; for (let n = 0; n < 6; n++) { const m = (lo + hi) / 2; if (bad(posed(B, D, m, "legs"))) hi = m; else lo = m; } back = lo; }
 	}
 	if (U.assist) { // it moves on from the frame before (none: the clip's first frame) by at most backStep, the last of its way by halves; U.frames: as many frames' moves (solve.js)
 		let b = was;
 		for (let n = U.frames ?? 1; n > 0 && b !== back; n--) { const step = Math.min(LOW.backStep, Math.max(LOW.backStep / 8, Math.abs(back - b) / 2)); b = Math.min(b + step, Math.max(b - step, back)); }
 		back = b;
 	}
-	const out = D === U ? posed(B, U, back) : back ? solveAt(B, U, back) : first;
+	const out = D === U ? posed(B, U, back) : back ? solveAt(B, U, back) : full(n0);
 	out.assist.back = back;
 	delete out.low; // a body that stands on its feet (not a sit or a kneel) has its low record
-	if (r.low && highOf(B) >= LOW.stand[1]) out.low = lowOf(out, B, U, posed);
+	if (r.low && highOf(B) >= LOW.stand[1]) out.low = lowOf(out, B, U, solveAt);
 	return out;
 }
 /** The low record of pose P (lowBalance). */
-function lowOf(P, B, U, posed) {
+function lowOf(P, B, U, solveAt) {
 	const pts = B.feet.flatMap((f, i) => (f.planted ? cornersOf(P, i, 1).map(p => [p[0], p[2]]) : []));
 	const m = withLoad(P, U.load, BODY_MASS), out = pts.length ? Math.hypot(...moveInside([m[0], m[2]], pts, 0)) : null;
 	const own = Math.abs(U.bow ?? 0) > 0.01 || Math.abs(U.lean ?? 0) > 0.01 || (U.hip ?? [0, 0, 0]).some(v => Math.abs(v) > 0.01);
 	if (!own || !(out > 0.03)) return { out };
-	const O = lowBalance(B, { ...U, bow: 0, lean: 0, hip: [0, 0, 0], assist: null }, posed);
+	const O = lowBalance(B, { ...U, bow: 0, lean: 0, hip: [0, 0, 0], assist: null }, solveAt);
 	return { out, open: { ...numbers(O, B), back: O.assist.back ?? 0, out: O.low?.out ?? null } };
 }
 const DEG = 180 / Math.PI, angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b) / (len(a) * len(b) || 1))));

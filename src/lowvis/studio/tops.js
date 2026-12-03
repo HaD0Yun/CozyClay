@@ -6,6 +6,7 @@
 //   withTops(describe, sceneOf) -> describe(args): the describe query answering `tops` on each solid object row when
 //                                  asked with { tops: true }, and `parts` when asked with { parts: true }
 import * as THREE from "three";
+import { firstHit } from "./first-hit.js";
 import { MAX_PARTS, mergeParts } from "./parts.js";
 
 const SOLID = new Set(["cube", "sphere", "capsule", "cylinder", "cone", "sculpt", "mesh"]);
@@ -46,11 +47,12 @@ export function objectTops(root, { grid = 9, band = 0.03, minArea = 0.02, max = 
 	}
 	if (box.isEmpty()) return [];
 	const cw = (box.max.x - box.min.x) / grid, cd = (box.max.z - box.min.z) / grid, down = new THREE.Vector3(0, -1, 0).applyQuaternion(turn);
-	const ray = new THREE.Raycaster(), origin = new THREE.Vector3(), hits = [];
+	// every ray falls the same way: firstHit answers what ray.intersectObjects(meshes, false)[0] answers, over fewer triangles
+	const ray = new THREE.Raycaster(), origin = new THREE.Vector3(), hits = [], hitOf = firstHit(meshes);
 	for (let i = 0; i < grid; i++) for (let k = 0; k < grid; k++) {
 		const x = box.min.x + (i + 0.5) * cw, z = box.min.z + (k + 0.5) * cd;
 		ray.set(origin.set(x, box.max.y + 1, z).applyMatrix4(own), down);
-		const hit = ray.intersectObjects(meshes, false)[0];
+		const hit = hitOf(ray);
 		if (hit) hits.push({ y: hit.point.applyMatrix4(toOwn).y, i, k });
 	}
 	hits.sort((a, b) => a.y - b.y);
@@ -98,7 +100,7 @@ export function objectParts(root, max = MAX_PARTS) {
 }
 
 /** Resolves once the page has drawn two more frames, or after 250 ms where it draws none (a hidden tab; at once outside a page). */
-const drawn = () => new Promise(done => {
+export const drawn = () => new Promise(done => {
 	const frame = globalThis.requestAnimationFrame;
 	if (typeof frame !== "function") { done(); return; }
 	const late = setTimeout(done, 250);
@@ -110,7 +112,9 @@ const drawn = () => new Promise(done => {
  * args.tops is true, each visible solid object row gains `tops` (objectTops of its group in the scene sceneOf() returns;
  * [] when the group is not mounted), and when args.parts is true `parts` (objectParts of it). Asked for parts it answers
  * a promise, after the page has drawn (drawn): an object changed just before (a stand-in given its look) is measured as
- * the stage draws it now, not as it drew it before the change.
+ * the stage draws it now, not as it drew it before the change. Asked with drawn: true (and tops), it answers after the
+ * page has drawn too: an object just edited is measured as drawn (bin/agent/motion-fit.mjs turnFitView); with topsOf
+ * (ids) only those rows gain tops.
  */
 export function withTops(describe, sceneOf) {
 	const measured = args => {
@@ -118,7 +122,9 @@ export function withTops(describe, sceneOf) {
 		if (!(tops || parts) || !Array.isArray(answer?.objects)) return answer;
 		const scene = sceneOf(), groups = new Map();
 		scene?.traverse(node => { const id = node.userData?.sceneObjectId; if (typeof id === "string" && !node.userData.ghost && !groups.has(id)) groups.set(id, node); });
-		return { ...answer, objects: answer.objects.map(row => row && !row.hidden && SOLID.has(row.renderer) ? { ...row, ...(tops ? { tops: objectTops(groups.get(row.id)) } : {}), ...(parts ? { parts: objectParts(groups.get(row.id)) } : {}) } : row) };
+		// topsOf: the ids whose tops are asked (a reader of a few rows); the other rows answer without tops
+		const only = Array.isArray(args?.topsOf) ? new Set(args.topsOf) : null, topped = row => tops && (!only || only.has(row.id));
+		return { ...answer, objects: answer.objects.map(row => row && !row.hidden && SOLID.has(row.renderer) && (topped(row) || parts) ? { ...row, ...(topped(row) ? { tops: objectTops(groups.get(row.id)) } : {}), ...(parts ? { parts: objectParts(groups.get(row.id)) } : {}) } : row) };
 	};
-	return (args = {}) => (args?.parts === true ? drawn().then(() => measured(args)) : measured(args));
+	return (args = {}) => (args?.parts === true || args?.drawn === true ? drawn().then(() => measured(args)) : measured(args));
 }

@@ -211,6 +211,14 @@ const toolCommands = () => commands.filter(command => command.name !== "resolve_
 	const scriptResult = modelCalls.at(-1).messages.find(message => message.role === "toolResult" && message.toolName === "script");
 	assert.deepEqual(scriptResult.content.filter(part => part.type === "image").map(part => part.data), [png.split(",")[1]], "the picture reaches the model as image content");
 	assert.ok(!scriptResult.content.find(part => part.type === "text").text.includes("data:image/"), "and not as text");
+	// The time of each nested call is in the result's details (the panel, the session log), in the calls' order, and
+	// never in the text the model reads.
+	assert.deepEqual(result.callTimes.map(row => row.action ?? row.name), ["inspect_studio", "object.add", "object.add", "object.add", "object.add", "object.add", "verify_result"]);
+	assert.ok(result.callTimes.every(row => Number.isInteger(row.atMs) && row.atMs >= 0 && Number.isInteger(row.ms) && row.ms >= 0), JSON.stringify(result.callTimes));
+	assert.ok(result.callTimes.every((row, i) => !i || row.atMs >= result.callTimes[i - 1].atMs), "one after another, as the script awaited them");
+	assert.deepEqual(result.callTimes[6].checks, ["placement"], "a verify_result row says which checks it ran");
+	assert.equal(scriptResult.details.callTimes.length, 7, "the stored tool result keeps them");
+	assert.ok(!scriptResult.content.find(part => part.type === "text").text.includes("callTimes") && !scriptResult.content.find(part => part.type === "text").text.includes("atMs"), "the model's text has no call times");
 	const placed = objects.read().slice(preTurn.objects.length);
 	assert.equal(placed.length, 5);
 	assert.ok(placed.every(object => Math.abs(Math.hypot(object.x, object.z) - 3) < 0.01), "positions were computed on a 3 m circle");
@@ -240,6 +248,7 @@ const toolCommands = () => commands.filter(command => command.name !== "resolve_
 	assert.match(result.error.message, /ran out of room/);
 	assert.equal(result.calls.length, 3, "calls[] says how far the script got");
 	assert.ok(result.calls.every(call => call.ok && call.name === "run_action"));
+	assert.deepEqual(result.callTimes.map(row => row.action), ["object.add", "object.add", "object.add"], "a failed script keeps the times of the calls that ran");
 	assert.equal(result.rollback, undefined, "nothing is rolled back");
 	assert.equal(result.failedAt, undefined, "no nested call was refused: the script's own error ended it");
 	assert.equal(result.kept, "calls 1-3 went through and stay");

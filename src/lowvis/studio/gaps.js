@@ -5,6 +5,7 @@
 //   contactGaps(sceneOf) -> query(args): the live query contact_gaps
 import * as THREE from "three";
 import { MeshBVH } from "three-mesh-bvh";
+import { drawn } from "./tops.js";
 
 const AXES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(a => new THREE.Vector3(...a));
 const COLUMN = 0.05; // m: the column round a point that a surface under it is looked for in
@@ -118,7 +119,7 @@ function solidGap(parts, list) {
  * (and no numbers) when the stage draws nothing of the object now.
  */
 export function contactGaps(sceneOf) {
-	return (args = {}) => {
+	const measure = (args = {}) => {
 		const groups = new Map();
 		sceneOf()?.traverse(node => { const id = node.userData?.sceneObjectId; if (typeof id === "string" && !node.userData.ghost && !groups.has(id)) groups.set(id, node); });
 		const objects = (Array.isArray(args.objects) ? args.objects : []).map(entry => {
@@ -131,4 +132,6 @@ export function contactGaps(sceneOf) {
 		});
 		return { objects };
 	};
+	// drawn: true answers once the page has drawn its next frames (tops.js drawn): a change just made is measured as drawn
+	return (args = {}) => (args?.drawn === true ? drawn().then(() => measure(args)) : measure(args));
 }

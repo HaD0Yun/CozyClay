@@ -8,12 +8,14 @@
 //           parts (the manual's parts this answer told, manual-parts.mjs), and with ok: measureMs (past the build), drawMs,
 //           tellMs (rows and text), encodeMs, hushed (hush.mjs: what it did not repeat), baseline? ({ ms, at } of the kept motion) }
 // A call may send only what changed; the last scene and spec are kept. A thrown engine error comes back as text.
+// A call whose scene and spec as built (with the shapes, bodies and look set on them) are the last compile's answers from
+// that compile (reused: its n; buildMs 0; its clip file stays), and draws only a look it asks.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { CLIP_FPS, serializeClip, validateClip } from "../clip.js";
+import { CLIP_FPS, serializeClip } from "../clip.js";
 import { JOINTS, TIPS } from "../rig17.js";
 import { checkClip } from "../engine-simple/checks.js";
-import { buildClip, expandRepeats, isLine, lineLines, splitLines } from "../engine-simple/engine.js"; import { legLines } from "../engine-simple/legs-told.js";
+import { expandRepeats, isLine, lineLines, splitLines } from "../engine-simple/engine.js"; import { legLines } from "../engine-simple/legs-told.js";
 import { airLines, bodyText, checkValue, measure } from "./measure.mjs";
 import { spikes, stateTable, travelLines } from "./answer-parts.mjs";
 import { checkLines, streakOf, toldRows } from "./told.mjs";
@@ -33,6 +35,7 @@ import { runFiles } from "../../../bin/agent/motion-files.mjs";
 import { clipDiff, resentLines, spanText } from "./span.mjs";
 import { resolveFloor } from "../engine-simple/floor-place.js";
 import { placedText, reportTaken } from "./placed.mjs";
+import { compile, offender } from "./offender.mjs";
 
 const MAX_LOOK = 12, SHEET = 8, SMALL_FIGURE = 105; // px: under this the default sheet gets a close row
 const MOVERS = new Set(["carry", "hold", "release", "place"]);
@@ -65,32 +68,6 @@ const withBodies = (scene, known, on) => ({ ...scene, characters: scene.characte
 const inWorld = (def, body) => (body === 1 ? def : { ...def, characters: def.characters.map(c => ({ ...c, scale: (c.scale ?? 1) * body })) });
 /** The bodies line: every character that has a scale or a tint, as the engine built and drew it; "" when none has. */
 const bodiesText = (def, body = 1) => { const list = def.characters.filter(c => c.scale || c.tint).map(c => `${c.id}: scale ${c.scale ?? 1} = ${num(TIPS.Head[1] * (c.scale ?? 1) * body)} m tall${c.tint ? `, tint ${c.tint}` : ""}`); return list.length ? `bodies (as built and drawn): ${list.join("; ")}` : ""; };
-
-/** Builds and validates. Returns { clip, aux, parsed, valid, buildMs } or { error, where }. */
-function compile(spec, def, name) {
-	try {
-		const t0 = performance.now(), { clip, aux } = buildClip(structuredClone({ ...spec, demo: name }), def), buildMs = Math.round((performance.now() - t0) * 10) / 10;
-		const parsed = JSON.parse(serializeClip(clip)), valid = validateClip(parsed);
-		return valid.ok ? { clip, aux, parsed, valid, buildMs } : { error: `the clip is not valid: ${valid.errors.join("; ")}` };
-	} catch (error) {
-		const at = /\(?([^()\s]*\/src\/lowvis\/[^()\s]+:\d+):\d+\)?/.exec(String(error?.stack ?? ""))?.[1]?.split("/src/lowvis/")[1];
-		return { error: String(error?.message ?? error), where: at ? `src/lowvis/${at}` : undefined };
-	}
-}
-
-/** The likely cause of an engine error: the action without which the spec compiles, or, when no single action is
- *  the cause, the first action in frame order whose arrival breaks the build. */
-function offender(spec, def, name) {
-	const all = Object.entries(spec).flatMap(([key, acts]) => Array.isArray(acts) ? acts.map((a, i) => ({ key, i, a })) : []);
-	const show = e => `${e.key}[${e.i}] = ${JSON.stringify(e.a)}`, only = list => { const s = { ...spec }; for (const key of new Set(all.map(e => e.key))) s[key] = list.filter(e => e.key === key).map(e => e.a); return s; };
-	const single = all.filter(e => !compile(only(all.filter(o => o !== e)), def, name).error).slice(0, 3);
-	if (single.length) return `offending action (the spec compiles without it): ${single.map(show).join(" | ")}`;
-	const order = all.slice().sort((x, y) => x.a[0] - y.a[0]);
-	let lo = 0, hi = order.length; // the first lo actions compile, the first hi do not
-	if (compile(only([]), def, name).error) return "offending action: none; the scene alone does not compile";
-	while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (compile(only(order.slice(0, mid)), def, name).error) hi = mid; else lo = mid; }
-	return `first offending action in frame order (the actions before it compile; later ones may fail the same way): ${show(order[hi - 1])}`;
-}
 
 /** Up to `max` frames at the action boundaries of the spec: first and last frame always, the closest pairs thinned, wide gaps filled.
  *  from, to: only the boundaries of those frames, those two always (the stretch a change altered, span.mjs). */
@@ -127,10 +104,16 @@ export function createCompileTool({ name, outDir = runFiles(name, { prune: true 
 	const hush = createHush(), ms = t => Math.round((performance.now() - t) * 10) / 10;
 	mkdirSync(outDir, { recursive: true });
 
+	/** What the engine would build from a scene and spec, before it builds: { set, def, world, key }. The key is all a
+	 *  clip depends on (the scene with the drawn shapes, bodies and look the tool sets on it, and the spec): two calls of one
+	 *  key build byte-equal clips. */
+	function prepared(scene, spec) {
+		const moved = withMovers(withFigure(withBodies(withShapes(scene, state.shapes), bodies, !!feature.body), spec, figure), spec), def = feature.assist === false ? { ...moved.def, assist: false } : moved.def;
+		return { set: moved.set, def, world: splitLines(inWorld(def, body)), key: JSON.stringify([def, spec]) };
+	}
 	/** The engine's clip of a scene and spec, measured: { set, def, world, built, rows?, asBuilt?, key } (built.error when it failed). */
-	function measured(scene, spec) {
-		const moved = withMovers(withFigure(withBodies(withShapes(scene, state.shapes), bodies, !!feature.body), spec, figure), spec), def = feature.assist === false ? { ...moved.def, assist: false } : moved.def, world = splitLines(inWorld(def, body)), built = compile(spec, world, name);
-		const out = { set: moved.set, def, world, built, key: JSON.stringify([def, spec]) };
+	function measured(scene, spec, ready = prepared(scene, spec)) {
+		const { world } = ready, built = compile(spec, world, name), out = { ...ready, built };
 		if (built.error) return out;
 		const { parsed, aux, valid } = built, F = parsed.frameCount, checks = checkClip(parsed, aux);
 		const asBuilt = resolveFloor(resolveParts(expandRepeats(spec, F).spec, world), world), rows = besideRest([...measure(parsed, aux, { stretch: valid.stretch, inside: { def: world, spec: asBuilt, look: figure, bodies: !!feature.tops }, spec: asBuilt }), ...(feature.balance ? balanceRows(parsed, aux, asBuilt, world) : [])]); // balance: a body at rest whose centre of mass lies outside its supports (balance.mjs)
@@ -189,14 +172,18 @@ export function createCompileTool({ name, outDir = runFiles(name, { prune: true 
 		if (focus?.some(e => !ids.includes(e) && !joint(e))) return reject("look.focus", [`look.focus: want ids or { joint, of } of a character's joint, got ${JSON.stringify(look.focus)} (scene ids: ${ids.join(", ")}; joints: ${JOINTS.join(" ")})`]);
 		if (look?.props !== undefined && !["solid", "outline"].includes(look.props)) return reject("look.props", [`look.props: want "solid" or "outline", got ${JSON.stringify(look.props)}`]);
 
-		const tm = performance.now(), { set, def, world, built, rows, asBuilt, key } = measured(state.scene, state.spec), measuredMs = ms(tm);
+		// a key equal to the last compile's: that compile's clip and rows are this call's (built once, its file already written)
+		const tm = performance.now(), ready = prepared(state.scene, state.spec), reused = state.last?.key === ready.key ? state.last : null;
+		const { set, def, world, built, rows, asBuilt, key } = reused ?? measured(state.scene, state.spec, ready), measuredMs = ms(tm);
 		if (built.error) {
-			return reject(built.error, [`engine error: ${built.error}${built.where ? ` (${built.where})` : ""}`, offender(state.spec, world, name)]);
+			return reject(built.error, [`engine error: ${built.error}${built.where ? ` (${built.where})` : ""}`, offender(state.spec, world, name, built)]);
 		}
-		const { clip, aux, parsed, valid, buildMs } = built, F = parsed.frameCount;
-		Object.assign(clip.stats, { buildMs, stretch: valid.stretch, checks: Object.fromEntries(rows.map(r => [r.key, { value: r.value, unit: r.unit, frame: r.frame }])) });
-		mkdirSync(resolve(clipFile, ".."), { recursive: true });
-		writeFileSync(clipFile, serializeClip(clip));
+		const { clip, aux, parsed, valid } = built, buildMs = reused ? 0 : built.buildMs, F = parsed.frameCount;
+		if (!reused) {
+			Object.assign(clip.stats, { buildMs, stretch: valid.stretch, checks: Object.fromEntries(rows.map(r => [r.key, { value: r.value, unit: r.unit, frame: r.frame }])) });
+			mkdirSync(resolve(clipFile, ".."), { recursive: true });
+			writeFileSync(clipFile, serializeClip(clip));
+		}
 
 		// what this compile changed against the one before it, from the two clips (span.mjs): the writer's last compile, or,
 		// at its first compile from a kept motion that this compile changes, that motion compiled (based; one it does not
@@ -209,11 +196,12 @@ export function createCompileTool({ name, outDir = runFiles(name, { prune: true 
 		// what that compile is called: the kept motion's in full where the answer first names it (the unchanged line, else the checks)
 		const span = spanText(diff, based ? "the motion you started from (the kept scene and spec, compiled)" : "the previous compile"), from = !based ? "the previous compile" : span ? "the motion you started from" : "the motion you started from (the kept scene and spec, compiled)";
 		// sheets: after a change always the overview (the action boundaries, a close row when the figure is small; after a change
-		// that left frames byte-equal, the boundaries of the changed stretch) and the frames around each spike; the look that was asked on top, or alone when nothing changed
+		// that left frames byte-equal, the boundaries of the changed stretch) and the frames around each spike; the look that was asked on top, or alone when nothing changed;
+		// a call that changed nothing and asked no look gets no sheet (the last pictures stay the model's, wire.mjs latestImagesOnly)
 		// drawing, telling and encoding timed apart; renderMs keeps its span (the first sheet to the last file written)
 		const t1 = performance.now(), sheets = [], shown = [], clock = { draw: 0 }, draw = options => { const t = performance.now(), sheet = drawSheet(parsed, options); clock.draw += performance.now() - t; return sheet; };
 		const add = (file, options, says) => { const sheet = draw(options); sheets.push({ file, sheet, says }); shown.push({ frames: sheet.frames, view: sheet.view, focus: options.focus ?? [] }); return sheet; };
-		if (changed || !look) {
+		if (changed) {
 			const frames = part ? boundaryFrames(state.spec, F, SHEET, ...part) : boundaryFrames(state.spec, F), main = add(`sheet-${n}.png`, { frames, view: "three" }, "overview");
 			sheets[0].says = `overview${part ? ` of the changed stretch f${part[0]}-${part[1]}` : ""}, frames ${main.frames.join(" ")}, view three, the whole scene in frame`;
 			if (main.figurePx < SMALL_FIGURE) add(`sheet-${n}-close.png`, { frames, view: "three", focus: parsed.characters.map(c => c.id) }, "the overview's frames framed on the characters (the figure is small in the overview)");
@@ -234,7 +222,7 @@ export function createCompileTool({ name, outDir = runFiles(name, { prune: true 
 			const strips = worst.map(w => draw({ frames: w.frames, view: "three", focus: w.focus.length ? w.focus : undefined, cols: 3, label: w.label }));
 			sheets.push({ file: `sheet-${n}-worst.png`, sheet: stackSheets(strips), says: `one row per spike, the frames around its worst frame: ${worst.map(w => `"${w.label}" f${w.frames[0]}-${w.frames.at(-1)}${w.who ? ` (${w.who})` : ""}`).join(", ")}` });
 		}
-		const table = sheets.findIndex(x => x.file.endsWith("-look.png")) + 1 || 1, tableFrames = sheets[table - 1].sheet.frames;
+		const table = sheets.findIndex(x => x.file.endsWith("-look.png")) + 1 || 1, tableFrames = sheets[table - 1]?.sheet.frames; // none: no sheet, no table
 		const te = performance.now(), images = sheets.map(s => { const png = encodePng(s.sheet.rgba, s.sheet.width, s.sheet.height); writeFileSync(join(outDir, s.file), png); return { data: png.toString("base64"), mimeType: "image/png" }; });
 		const encodeMs = ms(te), renderMs = ms(t1), tt = performance.now(), parts = partsNow();
 		// the blocks recomputed on every call, each line said once and then only where it changed (hush.mjs)
@@ -243,11 +231,11 @@ export function createCompileTool({ name, outDir = runFiles(name, { prune: true 
 			block("repeat", [aux.repeat?.added || aux.repeat?.dropped ? `repeat: ${aux.repeat.added} actions added by the repeats${aux.repeat.dropped ? `, ${aux.repeat.dropped} left out because they fall after the last frame` : ""}` : ""], 0, one),
 			block("carried", [aux.carried ? `carried: ${Object.entries(aux.carried).map(([id, d]) => `${id} ends up to ${Math.round(d * 1000)} mm from where the body on it followed it`).join("; ")} (that body moves it itself, by its hands or by what rides on it, so the two do not settle)` : ""], 0, one),
 			...(feature.pace ? [block("travel", travelLines(parsed, aux, asBuilt), 1), block("air", airLines(parsed, aux), 1), block("legs", legLines(parsed, aux), 1)] : []), block("lines", lineLines(parsed, aux), 1), // air: engine-simple/air-told.js, legs: legs-told.js; lines: line-told.js (none without a line)
-			block("state table", [`at the frames of image ${table} (world metres, yaw in degrees):`, ...stateTable(parsed, tableFrames).split("\n")], 2, row),
-			block("images", sheets.map((s, k) => `image ${k + 1}: ${s.says}`), 0, { caption: true }),
+			block("state table", tableFrames ? [`at the frames of image ${table} (world metres, yaw in degrees):`, ...stateTable(parsed, tableFrames).split("\n")] : [], 2, { ...row, keep: true }), // keep: an answer with no sheet leaves the last table told
+			block("images", sheets.map((s, k) => `image ${k + 1}: ${s.says}`), 0, { caption: true, keep: true }),
 		]), [repeatLine, carriedLine, ...after] = said.blocks;
 		const taken = reportTaken(sent.report, seen, checks2.told, prevRows), text = [
-			`motion ${n}: compiled, ${F} frames = ${num(F / CLIP_FPS, 1)} s at ${CLIP_FPS} fps, build ${buildMs} ms, clip valid`,
+			`motion ${n}: compiled, ${F} frames = ${num(F / CLIP_FPS, 1)} s at ${CLIP_FPS} fps, ${reused ? `the clip of motion ${reused.n} (same scene and spec as built, not built again)` : `build ${buildMs} ms`}, clip valid`,
 			edited?.said ?? "", ...resentLines(held, sent), span, based || !since || JSON.stringify(since.by) === JSON.stringify(diff?.by) ? "" : spanText(since, "the motion you started from"),
 			...repeatLine, ...carriedLine,
 			set.length && set.join() !== state.moversSaid ? `note: moves: true was set on ${set.join(", ")} because the spec moves ${set.length > 1 ? "them" : "it"}` : "",
@@ -262,11 +250,11 @@ export function createCompileTool({ name, outDir = runFiles(name, { prune: true 
 		state.notesSaid = true; fresh.forEach(k => state.rowsSaid.add(k)); state.moversSaid = set.join(); state.bodiesSaid = bodiesText(def, body); state.prevRows = told; state.streak = streak; state.hushed = checks2.hushed; state.compiles++;
 		if (!state.last && seed?.scene) state.start = kept0 === undefined ? parsed : kept0?.parsed ?? null; // the kept motion compiled: this compile itself when no call has sent a scene, a spec or an edit
 		state.base = null;
-		state.last = { key, scene: def, spec: state.spec, rows, frames: F, buildMs, parsed };
+		state.last = reused ? { ...reused, spec: state.spec } : { n, key, scene: def, spec: state.spec, rows, frames: F, buildMs, parsed, set, def, world, built, asBuilt }; // built, asBuilt: what a call of the same key reuses
 		// told: the rows this call tells, each as its line, whether the previous compile told the same difference (was) and it got worse;
 		// unchanged: the frames byte-equal to the compile before (span.mjs), when the two are of one scene
 		const unchanged = diff ? { same: diff.same, changed: diff.changed, by: diff.by, against: based ? "kept" : "previous" } : null, sinceKept = since ? { same: since.same, changed: since.changed, by: since.by } : null;
-		return { ...base, status: "ok", text, images, files: sheets.map(s => join(outDir, s.file)), buildMs, renderMs, rows, told: checks2.told, shown, unchanged, sinceKept, unlisted: told.filter(t => t.unlisted).length, ...(taken.report ? { report: taken.report } : {}), parts, ...timing, hushed: said.saved, ms: performance.now() - t0 };
+		return { ...base, status: "ok", text, images, files: sheets.map(s => join(outDir, s.file)), buildMs, ...(reused ? { reused: reused.n } : {}), renderMs, rows, told: checks2.told, shown, unchanged, sinceKept, unlisted: told.filter(t => t.unlisted).length, ...(taken.report ? { report: taken.report } : {}), parts, ...timing, hushed: said.saved, ms: performance.now() - t0 };
 	}
 	// prepare(): the kept motion's baseline compiled ahead, before any call (harness.mjs: while the first model call streams)
 	return { call, state, clipFile, outDir, prepare: () => { if (!state.calls) baseline(0); }, setShapes: next => { if (next && typeof next === "object") state.shapes = { ...state.shapes, ...next }; } };
