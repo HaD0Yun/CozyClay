@@ -94,12 +94,13 @@ export function markTitle(mark) {
 }
 
 /** A finished drawing from the stage (annotate-hits.js read it): pen { shape: loop|stroke|route, hit, points,
- * floor?, members? } or { shape: point, hit, points }; every one with its `screen` polygon. */
-export function createMark(kind, { hit, points, floor = [], members, shape, screen = [] }) {
+ * floor?, members?, drawing? } or { shape: point, hit, points }; every one with its `screen` polygon. */
+export function createMark(kind, { hit, points, floor = [], members, shape, screen = [], drawing = null }) {
 	const world = annotateWorld(), shell = world?.shell, frame = world?.timeline?.currentFrame ?? shell?.tlFrame ?? 0;
 	const drawn = kind === "pen" && shape !== "loop" ? simplifyStroke(points) : points.length > 64 ? points.filter((_, i) => i % Math.ceil(points.length / 64) === 0) : points;
 	const mark = { kind, ...(shape ? { shape } : {}), hit: named(world, hit), points: drawn.map(roundPoint), frame, screen };
 	if (members) mark.members = members.map((entry) => named(world, entry));
+	if (drawing) mark.drawing = drawing;
 	if (shape === "route" || shape === "stroke") {
 		let length = 0;
 		for (let i = 1; i < points.length; i += 1) length += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y, points[i].z - points[i - 1].z);
