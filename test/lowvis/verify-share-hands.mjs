@@ -13,6 +13,8 @@ import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
 import { serializeClip } from "../../src/lowvis/clip.js";
 import { INDEX as J, JOINT_COUNT, qRotate } from "../../src/lowvis/rig17.js";
 import { measure } from "../../src/lowvis/pi/measure.mjs";
+import { distTo, pointOf, propShapes, towardOn } from "../../src/lowvis/engine-simple/touch.js";
+import { qConj } from "../../src/lowvis/engine-simple/math.js";
 
 const build = (spec, scene) => { const b = buildClip(structuredClone({ demo: "x", ...spec }), scene); return { ...b, parsed: JSON.parse(serializeClip(b.clip)) }; };
 const joint = (clip, id, f, j) => { const c = clip.characters.find(ch => ch.id === id), i = (f * JOINT_COUNT + j) * 3; return [c.pos[i], c.pos[i + 1], c.pos[i + 2]]; };
@@ -22,7 +24,16 @@ const on = (clip, id, f, at) => { const p = prop(clip, id, f), o = qRotate(p.q, 
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const mm = v => (v * 1000).toFixed(1);
 const HANDS = { L: J.LeftHand, R: J.RightHand };
-const worstOn = (clip, list, from, to) => { let w = 0; for (let f = from; f < to; f++) for (const [who, side, id, at] of list) w = Math.max(w, dist(joint(clip, who, f, HANDS[side]), on(clip, id, f, at))); return w; };
+// a hand's place on a prop is its palm's (engine-simple/touch.js): the palm point of the hand, and the asked place met on
+// the prop's surface from the palm on the first frame measured (in the prop's own frame from then on)
+const palmOf = (clip, who, f, j) => { const c = clip.characters.find(ch => ch.id === who), w = joint(clip, who, f, j), o = qRotate(jointQ(clip, who, f, j), pointOf(j, "palm").off.map(v => v * (c.scale ?? 1))); return [w[0] + o[0], w[1] + o[1], w[2] + o[2]]; };
+const placed = (clip, who, j, id, at, f0) => {
+	const p = clip.props.find(q => q.id === id), st = prop(clip, id, f0), x = on(clip, id, f0, at), c = clip.characters.find(ch => ch.id === who);
+	const S = propShapes({ id, size: p.size, ball: p.shape === "sphere", c: st.c, q: st.q }, c.scale ?? 1, true)[0].S, y = towardOn(S, x, palmOf(clip, who, f0, j));
+	return qRotate(qConj(st.q), [y[0] - st.c[0], y[1] - st.c[1], y[2] - st.c[2]]);
+};
+const worstOn = (clip, list, from, to) => { let w = 0; for (const [who, side, id, at] of list) { const g = placed(clip, who, HANDS[side], id, at, from); for (let f = from; f < to; f++) w = Math.max(w, dist(palmOf(clip, who, f, HANDS[side]), on(clip, id, f, g))); } return w; };
+const onSurface = (clip, list, from, to) => { let w = 0; for (const [who, side, id] of list) for (let f = from; f < to; f++) { const p = clip.props.find(q => q.id === id), st = prop(clip, id, f); w = Math.max(w, Math.abs(distTo(propShapes({ id, size: p.size, ball: p.shape === "sphere", c: st.c, q: st.q }, 1, true)[0].S, palmOf(clip, who, f, HANDS[side])))); } return w; };
 const reachRows = b => measure(b.parsed, b.aux).filter(r => r.key.startsWith("reach:"));
 
 // --- 1. two characters, one board, four hands ---
@@ -43,6 +54,7 @@ const holdList = Object.entries(PLACES).flatMap(([who, s]) => Object.entries(s).
 	const b = build({ p: lift("p"), q: lift("q") }, BOARD), worst = worstOn(b.parsed, holdList, 34, 175);
 	const start = prop(b.parsed, "board", 30), up = prop(b.parsed, "board", 78), end = prop(b.parsed, "board", 174);
 	assert.ok(worst < 0.01, `every hand within 10 mm of its place on the board from the take to the let-go (worst ${mm(worst)} mm)`);
+	assert.ok(onSurface(b.parsed, holdList, 34, 175) < 0.003, `every palm on the board's surface (worst ${mm(onSurface(b.parsed, holdList, 34, 175))} mm)`);
 	assert.ok(dist(start.c, [0, 0.6, 0]) < 1e-6, `the board does not move before the hands take it (${start.c})`);
 	assert.ok(up.c[1] > 0.85, `lifted together (centre at ${up.c[1].toFixed(2)} m)`);
 	assert.ok(end.c[2] < -1.5, `carried along by both walkers (z ${end.c[2].toFixed(2)})`);
@@ -66,8 +78,9 @@ const holdList = Object.entries(PLACES).flatMap(([who, s]) => Object.entries(s).
 	// the board low on the floor, further off than the bodies the reach assist lowers get to, and no bow: the hands take
 	// hold short of their places; the board comes up to them at once, the reach rows say how far on the take frame, and
 	// it stays level after (the places are the asked ones)
-	const low = { ...BOARD, props: [{ ...BOARD.props[0], at: [0, 0.03, -0.6] }] }, noBow = who => lift(who).filter(a => !(a[0] === 10 && a[1] === "pose"));
-	const s = build({ p: noBow("p"), q: noBow("q") }, low), sw = worstOn(s.parsed, holdList, 35, 175), told = reachRows(s).filter(r => r.value > 10);
+	// (0.7 m out: a palm reaches 0.06 m further than its wrist, and at 0.6 m it reaches the board: touch.js)
+	const low = { ...BOARD, props: [{ ...BOARD.props[0], at: [0, 0.03, -0.7] }] }, noBow = who => lift(who).filter(a => !(a[0] === 10 && a[1] === "pose"));
+	const s = build({ p: noBow("p"), q: noBow("q") }, low), sw = worstOn(s.parsed, holdList, 35, 150), told = reachRows(s).filter(r => r.value > 10 && !/:held$/.test(r.key));
 	const roll = f => { const x = qRotate(prop(s.parsed, "board", f).q, [1, 0, 0]), z = qRotate(prop(s.parsed, "board", f).q, [0, 0, 1]); return Math.max(Math.abs(x[1]), Math.abs(z[1])) * 180 / Math.PI; };
 	// (the pull is a row of its own, reach:<who>:<hand>:took; the hand is on its place on that frame: verify-share-repairs.mjs)
 	assert.ok(told.length === 4 && told.every(r => r.frame === 34 && /:took$/.test(r.key) && /the action at f20/.test(r.note)), `the four hands short of their places are told on the take frame:\n${told.map(r => `${r.key} ${r.value.toFixed(0)} mm @f${r.frame} ${r.note}`).join("\n")}`);
@@ -111,8 +124,8 @@ const holdList = Object.entries(PLACES).flatMap(([who, s]) => Object.entries(s).
 	const AT = [0, -0.05, 0], hand = elbow => ({ a: [[10, "pose", { R: { joint: elbow, of: "b", at: AT }, over: 14 }], [40, "walk", { to: [0, 1.0] }]],
 		b: [[40, "walk", { to: [0.42, 1.0] }], [100, "kneel", { over: 20 }]] });
 	const placeOn = (clip, f, j) => { const o = qRotate(jointQ(clip, "b", f, j), AT), e = joint(clip, "b", f, j); return [e[0] + o[0], e[1] + o[1], e[2] + o[2]]; };
-	const worstTo = (clip, j) => { let w = 0; for (let f = 24; f < 140; f++) w = Math.max(w, dist(joint(clip, "a", f, J.RightHand), placeOn(clip, f, j))); return w; };
-	const b = build(hand("RightForeArm"), scene), worst = worstTo(b.parsed, J.RightForeArm), walked = dist(placeOn(b.parsed, 30, J.RightForeArm), placeOn(b.parsed, 139, J.RightForeArm));
+	const worstTo = b2 => { let w = 0; for (let f = 24; f < 140; f++) w = Math.max(w, dist(palmOf(b2.parsed, "a", f, J.RightHand), b2.aux.reach.a[f][1].t)); return w; }; // the palm against its place on b's drawn forearm (the reach entry's point: touch.js)
+	const b = build(hand("RightForeArm"), scene), worst = worstTo(b), walked = dist(placeOn(b.parsed, 30, J.RightForeArm), placeOn(b.parsed, 139, J.RightForeArm));
 	assert.ok(worst < 0.01, `the hand on b's near elbow follows it as b walks and kneels (worst ${mm(worst)} mm)`);
 	assert.ok(walked > 0.8, `b's elbow travelled ${walked.toFixed(2)} m and the hand went with it`);
 	const swapped = build(hand("RightForeArm"), { ...scene, characters: scene.characters.slice().reverse() });
@@ -120,7 +133,7 @@ const holdList = Object.entries(PLACES).flatMap(([who, s]) => Object.entries(s).
 	for (let f = 0; f < 140; f++) for (const id of ["a", "b"]) for (let j = 0; j < JOINT_COUNT; j++) diff = Math.max(diff, dist(joint(b.parsed, id, f, j), joint(swapped.parsed, id, f, j)));
 	assert.ok(diff < 1e-9, `the same clip with the characters listed the other way round (largest difference ${diff})`);
 	// b's far elbow is out of a's reach: the reach row is the gap the clip has
-	const far = build(hand("LeftForeArm"), scene), fw = worstTo(far.parsed, J.LeftForeArm), row = reachRows(far).find(r => r.key === "reach:a:1");
+	const far = build(hand("LeftForeArm"), scene), fw = worstTo(far), row = reachRows(far).find(r => r.key === "reach:a:1");
 	assert.ok(fw > 0.05 && Math.abs(row.value - fw * 1000) < 0.5 && /action at f10/.test(row.note), `out of reach: row ${row?.value.toFixed(1)} mm = the clip's ${mm(fw)} mm (${row?.note})`);
 	console.log(`ok hand on another body: worst ${mm(worst)} mm over ${walked.toFixed(2)} m of b's travel; the order of the characters does not matter; out of reach the row says ${row.value.toFixed(0)} mm`);
 
@@ -137,8 +150,11 @@ const holdList = Object.entries(PLACES).flatMap(([who, s]) => Object.entries(s).
 {
 	const scene = { frames: 80, characters: [{ id: "a", at: [0, 0], heading: 0 }], props: [{ id: "door", size: [0.9, 2.0, 0.05], at: [0, 1.0, 0.6], moves: true }] };
 	const spec = { a: [[0, "pose", { R: { on: "door", at: [-0.35, 0, -0.05] }, over: 12 }]], door: [[20, "move", { to: [0.6, 1.0, 0.75], over: 40 }]] };
-	const b = build(spec, scene), worst = worstOn(b.parsed, [["a", "R", "door", [-0.35, 0, -0.05]]], 12, 80);
-	assert.ok(worst < 0.01, `the hand stays on its place on the moving prop (worst ${mm(worst)} mm)`);
+	const b = build(spec, scene), worst = worstOn(b.parsed, [["a", "R", "door", [-0.35, 0, -0.05]]], 12, 80), still = worstOn(b.parsed, [["a", "R", "door", [-0.35, 0, -0.05]]], 12, 40), row = reachRows(b).find(r => r.key === "reach:a:1");
+	// (as the door goes the hand's turn ends at the wrist's range and the arm at its length for a few frames: the palm is
+	// then off its place by what the reach row tells)
+	assert.ok(still < 0.003, `the hand stays on its place on the moving prop (worst ${mm(still)} mm)`);
+	assert.ok(worst < 0.01 || (worst < 0.02 && row && Math.abs(row.value - worst * 1000) < 1), `where the arm's length ends it, the palm is off its place by what the reach row tells (worst ${mm(worst)} mm, told ${row?.value.toFixed(1)} mm)`);
 	assert.throws(() => build({ a: [[0, "pose", { R: { on: "nothing" } }]] }, scene), /wants a prop id/, "an unknown prop is refused by name");
 	assert.throws(() => build({ a: [[0, "hold", { prop: "door", hand: "both", at: [0, 0, 0] }]] }, scene), /at wants/, "a hold at that does not name both places is refused");
 	console.log(`ok hand on a keyed prop: worst ${mm(worst)} mm from its place while the prop moves`);

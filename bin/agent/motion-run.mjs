@@ -19,6 +19,8 @@ import { oldStandIns } from "./motion-leftovers.mjs";
 import { heldOf, madeBeside, notGivenOf } from "./motion-since.mjs";
 import { leftOf } from "./motion-left.mjs";
 import { requestOf } from "./motion-request.mjs";
+import { hasMissingLine } from "../../src/lowvis/pi/placed.mjs";
+import { recordInstalled } from "./motion-files.mjs";
 
 const MOTION_VARIANT = "studio";
 const cast = (figure, index) => `lowvis-${String(figure.id ?? index).replace(/[^A-Za-z0-9_-]/g, "_")}`;
@@ -53,23 +55,29 @@ export function beforeOf(entry, studio) {
 }
 
 const KEPT = "The compiled motion is kept: motion_result with install: true installs it.";
-const INSTALL_NO = /^\s*Install:\s*no\b/im; // the writer's report line that keeps its last compile out of the Studio (prompt.mjs)
 /** Why the writer's last compiled motion (`what`) is not installed: { text, offer } (offer: it can still be installed on
  *  request), or null when the writer answered for it with its report. A run that ended before its report (a safety
- *  limit, a stop, a model or proxy error) did not; nor did a report with the line "Install: no"; and a motion whose
+ *  limit, a stop, a model or proxy error) did not; nor did a report whose call said install: false, or whose text has the line "Install: no" where the call left the field out (harness.mjs); and a motion whose
  *  scene and spec are the ones the Studio plays already is nothing to install. */
 function notInstalled(record, before, stopped, what) {
 	if (record.finished === false || record.infraError) { // the harness says false for a run that did not end on the model's report
 		const how = stopped ? "was stopped on request" : record.infraError ? `failed (${record.infraError.message})` : `ended at ${record.endedBy}`;
 		return { text: `The motion writer ${how} before its report, so ${what} is not installed.`, offer: true };
 	}
-	if (INSTALL_NO.test(record.report ?? "")) return { text: `The motion writer's report says not to install ${what} (Install: no).`, offer: true };
+	if (record.install === false) return { text: `The motion writer's report says not to install ${what} (${record.fields?.fromText?.includes("install") ? "Install: no" : "install: false"}).`, offer: true };
 	const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 	if (before && same(record.final?.scene, before.scene) && same(record.final?.spec, before.spec)) return { text: "The motion writer ended with the scene and spec the Studio plays already: nothing new was installed.", offer: false };
 	return null;
 }
 
 const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
+// The report as its readers get it (the Studio agent through motion-door.mjs, the user of the direct key through
+// lowvis-turn.mjs): the writer's text, ending with its Missing line. A report call gives that as a field (harness.mjs
+// fields): the line is added from the field, word for word, where the text has none.
+// rowsLeft: the engine's rows the last compile that went through told the writer, and those past the bound (harness.mjs
+// calls.shots rows; the quiet ones are unchanged since): for motion:run_finished (motion-telemetry.mjs), never for a model
+const rowsLeftOf = record => { const rows = (record.calls?.shots ?? []).findLast(shot => shot.status === "ok")?.rows; return rows ? { rowsLeft: (rows.told ?? 0) + (rows.unlisted ?? 0) } : {}; };
+const reportOf = record => (record.fields?.given?.includes("missing") && record.report && !hasMissingLine(record.report) ? `${record.report}\nMissing: ${record.missing}` : record.report);
 const failure = (code, message) => Object.assign(new Error(message), { code });
 // loaded on a call only: they read src/
 async function realDeps() {
@@ -87,8 +95,8 @@ async function realDeps() {
  * words: the user's message exactly as typed; wordsOf: "turn" (this turn's message, the default) or "task" (the
  * message the coordinator's task came from). note: the Studio agent's own text (the motion tool's request), or none
  * when the words go alone (the direct key). images: [{ data: <base64>, mimeType }] (at most 4). hub.command("describe") reads the scene.
- * invoke(action, args): one editor action as the turn's tools run it (a refusal throws). onCompile({ n, ok, line }):
- * once per compile. What the clip has that the Studio scene lacks is added, in a task too (the motion task goes first:
+ * invoke(action, args): one editor action as the turn's tools run it (a refusal throws). onCompile({ n, ok, status, line }):
+ * once per compile (status: the shot's, "placed" for a scene placed without a spec). What the clip has that the Studio scene lacks is added, in a task too (the motion task goes first:
  * main-prompt.mjs rule 8). The boxes of the props it used are kept per memoryKey for the fit lines (motion-fit.mjs).
  * characterIds: every Studio character the clip animated; objectIds: the objects it made or placed. used: one line
  * naming the objects the motion uses as boxes and the floor region the bodies cross (motion-fit.mjs usedText), or null.
@@ -104,7 +112,7 @@ async function realDeps() {
  * installed: true when the clip went in; undo then holds the receipt ids of the install's own edits, newest first (the
  * steps that changed the scene: in the same message undo_edit of each in that order takes exactly that install back).
  * installed false: nothing went in; notInstalled says why (the writer compiled none; a run that ended before the
- * writer's report; a report with the line "Install: no"; the motion that plays already; a stop on request before the
+ * writer's report; a report with install: false; the motion that plays already; a stop on request before the
  * install; another scene open than the motion's), with what exists and what became of the draft's stand-ins, and
  * install() (when there is one) installs that last compiled motion on request, answering as above.
  * Throws an Error whose code is "upstream" (the model or the proxy), "studio" (the Studio refused the install) or
@@ -122,9 +130,15 @@ async function realDeps() {
  * onFacts({ n, facts }): with drafting only, after each compile that went through, its facts (motion-facts.mjs factsOf).
  * A Studio that refused the first install throws "studio" with install(): the compiled motion, installed on request.
  * inbox: a steer inbox (steer-inbox.mjs) for what the user sends while the motion writer works (the direct key).
+ * studioEdits(): the count of the Studio's scene changes heard so far (an event feed of the editor), or null: with it, a read
+ * of the drawn shapes before a compile is left out when no change was heard since the last read (the shapes cannot have
+ * changed); without it, every compile reads them, as before.
+ * fields: { via, given, fromText?, install }: what the writer's report call gave (harness.mjs fields; install false keeps the
+ * clip out, null: left out; missing above is its field, and report ends with it as its Missing line, reportOf); counts: the
+ * run's counts (run-counts.mjs), for the record and the measurement, not for a model.
  * deps: { runScene, installClip, addStandIn, standInOf, studioScene, readClip(file) } in place of the real ones (tests).
  */
-export async function runMotion({ words = null, wordsOf = "turn", note = null, images = [], memoryKey, hub, workspaceHandle, invoke, signal = null, env = process.env, onCompile = () => {}, onScene = () => {}, changed = () => [], onBodies = () => {}, exclusive = install => install(), drafting = null, onDraft = () => {}, onFacts = () => {}, inbox = null, writer = null, deps = null }) {
+export async function runMotion({ words = null, wordsOf = "turn", note = null, images = [], memoryKey, hub, workspaceHandle, invoke, signal = null, env = process.env, onCompile = () => {}, onScene = () => {}, changed = () => [], onBodies = () => {}, exclusive = install => install(), drafting = null, onDraft = () => {}, onFacts = () => {}, inbox = null, writer = null, studioEdits = null, deps = null }) {
 	const { runScene, installClip, addStandIn, standInOf, studioScene, readClip, placeSetLater = () => false, eulerXYZ = null, sceneShapes = () => ({}) } = deps ?? await realDeps();
 	if (signal?.aborted) throw failure("aborted", "The turn was stopped.");
 	const name = `agent-${stamp()}-${randomBytes(2).toString("hex")}`, key = memoryKey ?? name;
@@ -140,7 +154,16 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 	// (a stand-in of the draft is the writer's prop it was made for, whatever name the Studio agent gives it with its look)
 	const standIns = new Map(), shapesOf = s => Object.fromEntries(s.scene.props.filter(prop => !s.ids.unmeasured?.includes(prop.id)).map(prop => [standIns.get(s.ids.props[prop.id]?.id) ?? prop.id, s.ids.shapes?.[prop.id] ?? null]));
 	// (the objects given at the start and the draft's stand-ins are read again whatever the count)
-	const reshape = tops ? async () => shapesOf(studioScene(await hub.command("describe", { parts: true }, workspaceHandle), { turn, tops, body, kinds, want: [words, note], given: new Set([...given, ...standIns.keys()]) })) : null;
+	// with studioEdits, no read where no change of the Studio was heard since the last one and no stand-in was made since (null: the shapes stay)
+	let heard = null;
+	const edits = () => { try { const k = studioEdits?.(); return Number.isFinite(k) ? `${k} ${standIns.size}` : null; } catch { return null; } };
+	const reshape = tops ? async () => {
+		const mark = edits();
+		if (mark !== null && mark === heard) return null;
+		const shapes = shapesOf(studioScene(await hub.command("describe", { parts: true }, workspaceHandle), { turn, tops, body, kinds, want: [words, note], given: new Set([...given, ...standIns.keys()]) }));
+		heard = mark;
+		return shapes;
+	} : null;
 	// the objects with no box of their own are no boxes the body meets: no fit line measures them (motion-fit.mjs)
 	const boxed = placed => Object.fromEntries(Object.entries(placed).filter(([prop]) => !studio.ids.props[prop]?.point));
 	// what each listed character already has: the motion writer's scene may leave it out (compile-tool.mjs)
@@ -182,9 +205,8 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 	// a conversation whose sign-in refused the motion model before writes on the route after it (motion-writer.mjs instead)
 	writer = (await writer?.instead?.()) ?? writer;
 	const asked = () => (writer ? { model: writer.model, effort: writer.effort, ...(writer.piModel ? { writer: { models: writer.models, model: writer.piModel, provider: writer.provider, via: writer.via, secrets: writer.secrets, ...(writer.refused ? { refused: writer.refused } : {}) } } : {}) } : motionWriter(env));
-	const write = () => runScene({ name, request, ...asked(), variant: MOTION_VARIANT, off, images, shapes: tops ? { ...held, ...shapesOf(studio) } : {}, reshape, ...(Object.keys(has).length ? { bodies: has } : {}), ...(before ? { kept: { scene: before.held, spec: before.spec } } : {}), env, signal, inbox, log: line => {
-		const call = /^\s*motion (\d+): (\w+)/.exec(line);
-		if (call) try { onCompile({ n: Number(call[1]), ok: call[2] === "ok" || call[2] === "placed", line: line.trim() }); } catch { /* a failing view never fails the run */ }
+	const write = () => runScene({ name, request, ...asked(), variant: MOTION_VARIANT, off, images, shapes: tops ? { ...held, ...shapesOf(studio) } : {}, reshape, ...(Object.keys(has).length ? { bodies: has } : {}), ...(before ? { kept: { scene: before.held, spec: before.spec } } : {}), env, signal, inbox, studio: told, onCall: (shot, line) => {
+		if (Number.isInteger(shot.n)) try { onCompile({ n: shot.n, ok: shot.status === "ok" || shot.status === "placed", status: shot.status, line }); } catch { /* a failing view never fails the run */ }
 	}, onCompiled: draft.onCompiled, onSceneSent: draft.onScene });
 	let record = await write();
 	// a sign-in that refuses the motion model for the account at the first call (motion-writer.mjs modelRefused; never a
@@ -196,7 +218,7 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 	}
 	// the answer names the writer: the route's label, and the name the provider gave what it served when that is another one
 	const servedAs = writer ? (record.served?.models ?? []).filter(id => !String(id).startsWith(writer.model)) : [];
-	const tookSeconds = Math.round(record.wallMs / 1000), base = { name, report: record.report, missing: record.missing, tookSeconds, compiles: record.compiles, ...(writer ? { writer: servedAs.length ? `${writer.label}; the provider names what it served ${servedAs.join(", ")}` : writer.label } : {}), ...from, ...left }, none = { characterIds: [], objectIds: [], switched: [] };
+	const tookSeconds = Math.round(record.wallMs / 1000), base = { name, report: reportOf(record), missing: record.missing, ...(record.fields ? { fields: { ...record.fields, install: record.install ?? null } } : {}), ...(record.counts ? { counts: record.counts } : {}), tookSeconds, compiles: record.compiles, ...rowsLeftOf(record), ...(writer ? { writer: servedAs.length ? `${writer.label}; the provider names what it served ${servedAs.join(", ")}` : writer.label } : {}), ...from, ...left }, none = { characterIds: [], objectIds: [], switched: [] };
 	if (!record.final) {
 		try {
 			if (signal?.aborted) throw failure("aborted", "The motion writer was stopped before it compiled a motion.");
@@ -245,6 +267,7 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 			if (failed?.code === "studio") Object.assign(failed, { message: `${failed.message.replace(/\.?$/, ".")} ${KEPT}`, install: () => install(false) });
 			throw failed;
 		}
+		recordInstalled(name, { env }); // the moment the install finished: run.json installedAt, the measurement's (no model reads it)
 		return answered(result);
 	};
 	const why = notInstalled(record, before, signal?.aborted, what);
@@ -278,7 +301,7 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 		const got = clip.characters.map((figure, k) => ({ id: studioId(figure, k), scale: scaleOf(figure.scale ?? 1, look), tint: figure.tint ?? null })).filter(b => b.id);
 		rememberBodies(key, got);
 		if (result.bodies?.length) try { onBodies(result.bodies); } catch { /* a failing view never fails the run */ }
-		const report = switched.length ? `${record.report ? `${record.report}\n\n` : ""}Changed to the rig figure (model x-bot-tpose): ${switched.join(", ")}.` : record.report;
+		const report = switched.length ? `${base.report ? `${base.report}\n\n` : ""}Changed to the rig figure (model x-bot-tpose): ${switched.join(", ")}.` : base.report;
 		// a prop the writer made under the id of an object it was not given is a new object beside that one: said (rule 6)
 		return { ...base, ...(left.notGiven ? { notGiven: left.notGiven + madeBeside(studio.ids.left, result.placed) } : {}), report, frames: clip.frameCount, clipSeconds: Math.round(clip.frameCount / (clip.fps ?? 24) * 10) / 10, characterIds: animated, objectIds: [...result.objectIds, ...placed], switched, used: usedText(boxesOf(key), travelsOf(clip)), ...(result.lines ? { lines: Object.fromEntries(Object.entries(result.lines).map(([id, made]) => [id, made.length])) } : {}), ...(carried.length ? { carried } : {}), ...(attached.length ? { attached } : {}), ...(motionFit ? { motionFit } : {}), ...(propsSet ? { propsSet } : {}), ...(result.leftovers ? { earlierStandIns: result.leftovers } : {}), ...(got.some(b => b.scale !== 1 || b.tint) ? { bodies: got } : {}), ...(result.bodies?.length ? { bodiesSet: result.bodies } : {}), installed: true, undo: result.undo };
 	}

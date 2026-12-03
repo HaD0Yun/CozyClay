@@ -13,21 +13,26 @@ handoff. A handoff does not prove that the operating system saved the file.
 | `export:attempt_failed` | Started properties plus `duration_bucket`, `failure_code`, `stage`, `progress` |
 | `export:attempt_cancelled` | Started properties plus `duration_bucket`, `failure_code=aborted`, `stage`, `progress` |
 | `export:saved` | `method`, `reason` (one per saved file; not part of an attempt) |
-| `export:menu_opened` | `surface`, `mode`, `webcodecs`, `shots` (one per Export flyout open; not part of an attempt) |
+| `export:menu_opened` | `surface`, `webcodecs`, `shots` (one per Export flyout open; not part of an attempt; rows from older builds also carry `mode`) |
 
 - `attempt_id`: fresh random 32-character lowercase hexadecimal value, held only
   by that attempt. It is not persisted or derived from an installation, filename,
   URL, path, prompt, scene content or message/request identifier.
-- `export_kind`: `video`, `depth_video`, `frame`, `keyframe_pack`, `workflow_send`,
-  `storyboard`, `render_pass`, `otio`. Rows from older builds can also hold
-  `contact_sheet`, `panel_pack`, `animatic` and `animation_project`.
+- `export_kind`: `video`, `depth_video`, `frame`, `keyframe_pack`,
+  `storyboard`, `render_pass`, `otio`, `ai_reference`. Rows from older builds can also hold
+  `contact_sheet`, `panel_pack`, `animatic`, `animation_project` and
+  `workflow_send` (no exporter has sent it for several releases; from
+  3.3.7 the allowlist no longer accepts it).
   `storyboard` (the shot-grid PNG), `render_pass` (depth + normal PNGs) and `otio`
   (OpenTimelineIO timeline) arrived with the analytics hygiene release; before
   it those exports emitted no attempt at all, so their earlier rows are
   **unknown, not 0**.
 - `format`: `mp4` for video/depth video, `png` for frames, the shot-grid PNG and
-  render passes, `zip` for packs, `cclayproject` (older rows only), `otio`
-  for an OpenTimelineIO file.
+  render passes, `zip` for packs, `cclayproject` (older rows only; not
+  accepted from 3.3.7), `otio` for an OpenTimelineIO file.
+- `objects` is sent only when the exporter passes a scene object count: the
+  keyframe pack attempts (Studio and the Workflow scene node) pass none, so
+  their rows have no `objects`.
 - `surface`: `studio`, `workflow`, `embed`; this identifies the initiator, not
   the renderer. Workflow owns its iframe request through its own download
   handoff. The iframe's pack and nested MP4 do not emit separate attempts.
@@ -209,6 +214,14 @@ with `definition_version = 2` and stop sending version 1.
   - Capturing the viewing camera into the shot after an orbit or a fly is
     navigation, not an edit.
   - `asset.import` is `cutout_insert` or `object_insert` by its `placeAs`.
+- **Affected: `app_version` 3.3.6 and 3.3.7 (#1472).** These builds counted
+  the figure a new project gets by itself (#1431) as the user's edit. Its
+  automatic `character.add` sent `craft:first_edit` with
+  `edit_kind = object_insert` seconds after launch, with no input. Their
+  version 2 first edits, their `object_insert` share and their
+  `object_edit_bucket` over-count. Exclude those versions from first-edit
+  rates, or report them apart. The rows are kept as sent. Later builds run
+  the figure as an automatic command that never counts.
 - **Version 1** diffed domain values. In the real Studio it missed every shot
   and camera edit (a domain-name mismatch), never saw object edits, and counted
   pose only from the drag preview. The `*_edit_bucket` values of those builds
@@ -396,11 +409,11 @@ The actual call paths do not provide an own-project-reopen event contract:
   launch effect handles `?scene=...`. Thus automatic/sample
   loading can emit `project:opened`; its age falls back to the current time.
   Neither a young nor an old `age_bucket` proves an own-project reopen.
-- `openScene` emits `scene:loaded {scene_source: 'local'}` even for a starter
+- `openScene` emits `scene:loaded {scene_source: 'local'}` for a project file
   passed through `applyProject`. Scene selection, creation, duplication and
-  replacement can also use it. A starter can produce **two** scene-loaded
-  events (`local`, then its starter or launch source); do not subtract
-  or pair them by loose timestamps to infer ownership.
+  replacement also use it. Builds before issue #1415 sent **two** scene-loaded
+  events for a starter (`local`, then its starter or launch source); do not
+  subtract or pair them by loose timestamps to infer ownership.
 - Hosted Playground startup is different: `src/main.jsx::boot` fetches and
   stashes its bundled preset before mounting; `src/stage-startup-defaults.js::loadSceneStartup`
   consumes it without reading saved local scenes and without `applyProject`.
@@ -877,9 +890,9 @@ Historical `feature:used(mcp_connected)` is a connection signal, not work.
 | `workflow:result_applied` | `run_id` |
 | `agent:turn_requested` | `surface`, `turn_id` |
 | `agent:tool_executed` | `turn_id`, `tool_category`, `tool_name`, `outcome`, `duration_bucket` |
-| `agent:turn_succeeded` | `turn_id`, `duration_bucket`, `authored`, `refused_bucket` |
-| `agent:turn_failed` | `turn_id`, `duration_bucket`, `failure_code`, `provider`, `endpoint` (openai-compatible only) |
-| `agent:turn_cancelled` | `turn_id`, `duration_bucket`, `failure_code` |
+| `agent:turn_succeeded` | `turn_id`, `duration_bucket`, `authored`, `refused_bucket`, `tool_failed` (3.3.7), turn facts (3.3.7) |
+| `agent:turn_failed` | `turn_id`, `duration_bucket`, `failure_code`, `provider`, `endpoint` (openai-compatible only), turn facts (3.3.7) |
+| `agent:turn_cancelled` | `turn_id`, `duration_bucket`, `failure_code`, `provider` (3.3.7), turn facts (3.3.7) |
 | `agent:result_applied` | `turn_id` |
 | `mcp:tool_requested` | `request_id`, `tool_category`, `tool_name` |
 | `mcp:tool_executed` | `request_id`, `tool_category`, `tool_name`, `outcome`, `duration_bucket` |
@@ -903,7 +916,38 @@ Historical `feature:used(mcp_connected)` is a connection signal, not work.
   prose.
 - `agent:turn_failed` `provider`: the `agent:prompt_sent` provider of the same
   turn (absent when the turn had no staged prompt). `endpoint`: `local`, `lan`,
-  `hosted` or `unknown`, for `openai-compatible` only (#1043).
+  `hosted` or `unknown`, for `openai-compatible` only (#1043). From 3.3.7 the
+  provider the local agent ran the turn on replaces it when the sidecar reports
+  one (any id off the `agent:prompt_sent` list is `other`), and every turn end
+  the sidecar reports carries it, so supervisor and automatic turns have one too.
+- Changed in 3.3.7, `tool_failed` on `agent:turn_succeeded`: a turn the model
+  finished stays `agent:turn_succeeded` after failed tool calls, on both routes,
+  and says how many failed: `0`, `1`, `2`, `3`, `4-5`, `6-10`, `gte11` (counted
+  by the browser from the turn's `tool.done` frames, the same count as
+  `agent:turn_summary.tool_failed`). Before 3.3.7 the Studio route sent such a
+  turn as a plain `agent:turn_succeeded` (no trace of the failures) and the
+  Workflow route sent it as `agent:turn_failed` with `failure_code`
+  `tool_failed`; from 3.3.7 a Workflow turn's `tool_failed` code appears only
+  when the turn itself failed. Split Workflow success rates by `app_version`.
+- Turn facts (3.3.7, every `agent:turn_*` end the local agent reports, both
+  routes; `bin/agent/turn-telemetry.mjs` `turnFacts`, values in
+  `src/analytics-values.js` `AGENT_TURN_END_VALUES`):
+  - `engine`: `lowvis` or `old` (`COZYCLAY_MOTION_ENGINE=old`).
+  - `tokens_in`, `tokens_out`, `tokens_cache_read`: the turn's summed model
+    usage, `0`, `lt1k`, `1k-10k`, `10k-100k`, `100k-1m`, `gte1m`.
+  - `cost_cents`: the cost the model client computed for the turn, in US cents:
+    `0`, `lt1`, `1-10`, `10-100`, `100-500`, `gte500`. `0` also when the
+    provider reports no price.
+  - `model_family`: `claude_opus`, `claude_sonnet`, `claude_haiku`,
+    `claude_fable`, `claude_other`, `gpt`, `gemini`, `minimax`, `kimi`,
+    `scripted` (a test's scripted model) or `other`; never the model id.
+  - `tasks_dispatched`, `tasks_ok`, `tasks_failed`, `tasks_stopped`: on a task
+    mode coordinator turn only, the tasks queued, done, incomplete or failed,
+    and cancelled since the previous coordinator turn the page followed,
+    `0`, `1`, `2`, `3`, `4-5`, `6-10`, `gte11`.
+  A turn the browser ends itself (HTTP refusal, Stop, a stream with no
+  terminal) has no facts. A terminal frame with a fact off its list is dropped
+  whole, as before.
 - New Agent codes, split out of `upstream` and `auth` in the analytics hygiene
   release (split by `app_version`; older rows keep the coarse code):
   - `key_refused`: the model provider rejected the key or credentials
@@ -976,11 +1020,21 @@ Historical `feature:used(mcp_connected)` is a connection signal, not work.
   `remove_character`, `focus_character`, `place_object`, `import_mesh`,
   `sculpt_object`, `compare_sculpt`, `group_objects`, `update_object`,
   `remove_object`, `apply_batch`, `add_scene`, `switch_scene`, `open_project`,
-  `capture_frame`, `studio_commands`, `studio_run`, or `other` for any name
-  outside that list. Source: `MCP_TOOL_NAMES` in `src/analytics.js`, held equal
-  to `liveWorkspaceTools` in `mcp/tool-handlers.mjs` by
-  `test/verify-analytics.mjs`. Rows sent before this change (and by older MCP
-  servers) have no `tool_name`; before it, `studio_commands` counted as `other`.
+  `capture_frame`, `studio_commands`, `studio_run`, `live_status`, or `other`
+  for any name outside that list. Source: `MCP_TOOL_NAMES` in
+  `src/analytics.js`, held equal to `liveWorkspaceTools` in
+  `mcp/tool-handlers.mjs` plus `live_status` by `test/verify-analytics.mjs`.
+  Rows sent before this change (and by older MCP servers) have no `tool_name`;
+  before it, `studio_commands` counted as `other`. `live_status` has the
+  category `read` and, from 3.3.7, its own name (before, `other`); it is not a
+  live workspace tool, so the hub does not observe it today and no row carries it.
+- `mcp:tool_requested` timing (changed in 3.3.7): the hub sends it when the
+  call starts, to the editor socket the call started on, and the tab captures it
+  at once; `mcp:tool_executed` follows when the call ends, only on that socket
+  and only after its request. A call that never ends, or whose tab went away,
+  leaves its request without a terminal, so requested minus executed is the
+  loss. Before 3.3.7 the hub sent both at the end and the tab released them as
+  a pair, so requested always equalled executed.
 - Agent `tool_name` (on `agent:tool_executed`, #1414): the agent's own tool
   that ran, one of the names in `AGENT_TOOL_NAMES` (`src/analytics-values.js`): the
   Studio tools (`inspect_studio`, `run_action`, ...), the motion tool
@@ -1162,21 +1216,68 @@ contract report it: before that release the new events are **unknown, not 0**.
 | Can their machine run it? | `device:profile` (GPU vendor/class, WebGL, CPU/memory, frame-rate bucket) |
 | Where did the install come from? | `install:first_launch.heard_from` (`site`, `playground`, `installer` from `--via`) |
 | What are they making, with whom? | `survey:use_case` (`use_case`, `team`) |
-| Are they on the newest release? | `update_status` on every npm event |
+| Are they on the newest release? | `update_status` on every npm event (on `cli:launched` from 3.3.7) |
 
 ## Definition changes
+
+- From 3.3.7 (launcher):
+  - A source checkout sends nothing again. Releases 3.2.1 to 3.3.6 handed a
+    clone's page a live config, so rows with `install_kind = 'clone'` exist
+    only for those versions; leave them out of user counts.
+  - `cli:launched.first_launch` is true until the analytics host has accepted
+    one `cli:launched` saying so (the launcher's own receipt), or the page has
+    confirmed `install:first_launch`. Before, it stayed true on every launch
+    whose page could not confirm (a blocked browser). Count first launches with
+    `uniq(distinct_id)`, not rows, across the change.
+  - `cli:launched` carries `update_status` (`latest`, `outdated`, `unknown`),
+    the same cached value the page starts with; earlier rows have none. It is
+    read when the page is first served, so it is the answer of the last
+    registry check before this run: `unknown` on an installation's first run
+    and with update checks off. The page's rows correct an `unknown` once the
+    run's own check lands; `cli:launched` is sent once and cannot.
+  - Only a package whose signed marker matches its files sends (the gate
+    3.2.1 to 3.3.6 skipped). An installed copy that was changed, repackaged or
+    built without the signing key sends nothing and `cclay telemetry status`
+    says `off (unofficial package: digest mismatch)`. If npm rows of a release
+    stop altogether, check that line on a fresh `npx cozyclay@VERSION` first.
+  - `cclay telemetry off` while an id exists writes both first-launch receipts,
+    so the id minted by a later `on` never sends `install:first_launch` or
+    `cli:launched` with `first_launch` true. The new id still counts as another
+    person: the removed id is not kept in any form.
 
 - `feature:used name = 'pose_edit'` meant **a pose saved to the library** before
   this release. From this release it means a real pose change through the
   semantic boundary, and library saves were `pose_save` (the library is gone; no
   new `pose_save` rows). Split by `app_version`;
   never add the two eras together.
-- `action_count_bucket` no longer counts passive signals (`motion:backend_state`,
-  `app:error`, `device:profile`). Earlier npm sessions always counted at least
-  one action from `motion:backend_state`, so their `1-3` bucket includes
-  sessions with no user action.
+- `action_count_bucket` no longer counts passive signals. Passive is exactly
+  `app:session_started`, `app:session_ended`, `app:session_checkpoint`,
+  `install:first_launch`, `app:error`, `device:profile`, `app:render_crash`,
+  `app:gl_lost`, `app:gl_recovery` and every closed-schema event
+  (`src/analytics-strict.js`: `edit:undone`, `edit:redone`, `update:*`,
+  `guide:*`, `agent:turn_summary`, the `project:save_failed`,
+  `project:autosave` and `project:imported` events, and the rest of that file).
+  Everything else counts as one action each, also when the agent or an MCP
+  client caused it: `agent:turn_requested`, every `agent:tool_executed`, the
+  `agent:turn_*` end, `mcp:*`, `workflow:*`, `export:attempt_*`,
+  `feature:used`, `scene:*` and `project:saved` / `project:opened`. One agent
+  turn with ten tool calls moves the count by about 13. Builds before the
+  analytics hygiene release also counted the removed `motion:backend_state`,
+  so their `1-3` bucket includes sessions with no user action.
 - Edit gestures: repeated edits of the same group less than one second apart
   (a bone drag, a gizmo move) count once.
+- From 3.3.7, Workflow agent turns: a turn the model finished after failed tool
+  calls is `agent:turn_succeeded` with `tool_failed` above `0`, as Studio turns
+  always were; before, it was `agent:turn_failed` with `failure_code`
+  `tool_failed`. Workflow agent success rates rise at 3.3.7; split by
+  `app_version` ([execution contract](#execution-event-contract)). What is
+  read from the same terminal follows it for those Workflow turns:
+  `agent:turn_summary.outcome` and the next prompt's
+  `agent:prompt_sent.prev_outcome` are `succeeded` (before, `failed`), and a
+  model change after such a turn has `agent:model_changed.after_failure`
+  `false` (before, `true`). Studio turns are unchanged in all three.
+- From 3.3.7, `mcp:tool_requested` is sent when the call starts, not with its
+  outcome, so requested can exceed executed; before, the two were always equal.
 
 ## Pose editing vs everything else (per session)
 
@@ -1289,9 +1390,9 @@ GROUP BY launch_host
 ORDER BY sessions DESC
 ```
 
-# White screens and GPU loss (app:render_crash, app:gl_lost)
+# White screens and GPU loss (app:render_crash, app:gl_lost, app:gl_recovery)
 
-Two passive events (`src/crash-telemetry.js`). They never move
+Three passive events (`src/crash-telemetry.js`). They never move
 `action_count_bucket`. Builds before this release have no row: a missing
 event is **unknown, not 0**. Exclude `internal_qa = true` with
 `JSONExtractRaw(properties, 'internal_qa') != 'true'`.
@@ -1303,6 +1404,7 @@ event is **unknown, not 0**. Exclude `internal_qa = true` with
 | `app:render_crash` | `error_type` | The `app:error` label set (`Error`, `TypeError`, ..., `DOMException`, `non_error`, `other`) | `ErrorBoundary.componentDidCatch` (`src/error-boundary.jsx`): the crash screen is showing | 2 per session |
 | `app:render_crash`, `app:error` | `locale` | `en`, `ko`, `zh`, `other` | The studio UI language (`uiLocale`, `src/analytics-values.js`): the stored Settings choice, `en` when none. Not the browser language, so a crash under browser translation (English UI, `zh-*` browser) splits from one in the in-app Chinese UI (#1046). Builds before this release have no `locale`: unknown, not `en` | with the event |
 | `app:gl_lost` | `kind` | `unavailable`, `context_lost` | `unavailable`: the one-time mount check behind the WebGL-unavailable overlay (`src/use-webgl-available.js`). `context_lost`: `ContextLossGuard` (`src/stage-canvas-rigs.jsx`) on `webglcontextlost` | 1 per kind per session |
+| `app:gl_recovery` | `outcome`, `wait` | `outcome`: `restored` (the browser gave the context back), `reloaded` (from the notice), `left` (the page went away with the view still lost); `wait`: `lt1s`, `1-4s`, `4-15s`, `gte15s` | How a lost context ended (`src/gl-context-recovery.jsx`, sent by `src/crash-telemetry.js`) | 3 per outcome per session |
 
 - No message, stack, component stack, file name or renderer string leaves.
 - A caught render error does **not** also send `app:error`: React 19 hands a
@@ -1311,8 +1413,8 @@ event is **unknown, not 0**. Exclude `internal_qa = true` with
   those past the cap, moves `app:friction_summary.errors` once.
 - Both events wait for the analytics SDK to load, so a crash on the first
   render or WebGL missing at startup is still sent.
-- A session can carry both `app:gl_lost` kinds; `context_lost` is followed by
-  the browser's own restore attempt, which is not reported.
+- A session can carry both `app:gl_lost` kinds; how a `context_lost` ended is
+  `app:gl_recovery`.
 
 ## 1.4 Quit after a failure (update)
 
@@ -1381,7 +1483,7 @@ Exclude `internal_qa = true` with
 | | `max_catchup` | `1`, `2`, `3-5`, `gte6` | The most frames one tick caught up | |
 | | `fps`, `speed` | `12`, `24`, `30`, `60`, `other`; `0.5`, `1`, `2`, `other` | The take's frame rate and the playback speed | |
 | | `measured_fps` | `device:profile.frame_rate_bucket` set: `lt20`, `20-40`, `40-55`, `gte55`, `unknown` | rAF frames counted during the same run | |
-| `guide:opened` | `mode` | `animation`, `camera` | `src/first-success-guide.jsx` (`animation`); `camera` is the camera tutorial (`src/camera-tutorial.jsx`, eight steps) | 1 per session |
+| `guide:opened` | `mode` | `animation`, `camera`, `demo`, `first_step` | `src/first-success-guide.jsx` (`animation`); `camera` is the camera tutorial (`src/camera-tutorial.jsx`, eight steps); `demo` the first-open tour (`src/studio-tour.jsx`); `first_step` the first-step card (`src/first-step-card.jsx`) | 1 per session |
 | `guide:step` | `mode`, `step`, `step_ms` | `step` `1`-`4` (`1`-`8` in `camera`); `step_ms` the `duration` set | "I did this" / "Mark complete"; in `camera`, the studio reporting the step done; `step_ms` since opening or the previous step | 1 per step per session |
 | `guide:dismissed` | `mode`, `reached` | `reached` `1`-`4` (`1`-`8` in `camera`): the step showing | Close or Skip before the last step. Closing the completed guide is not a dismissal | 1 per session |
 | `guide:completed` | `mode` | | The last step marked done | 1 per session |
@@ -1394,7 +1496,9 @@ Exclude `internal_qa = true` with
   about 1 Hz, so a run left playing in the background reads as late.
 - `cli:launched` (from 2026-11-29, #1407) is sent by the npm launcher itself, once per run, when the
   studio page is first served. Compare its unique ids with `app:session_started` to see how many npm
-  runs the browser-side analytics miss (blockers, closed tabs).
+  runs the browser-side analytics miss (blockers, closed tabs). Properties: `distribution`,
+  `app_version`, `origin_kind`, `os`, `install_kind`, `launch_host`, `internal_qa`, `first_launch`,
+  and `update_status` from 3.3.7 (see Definition changes).
 - `app:session_started` is sent by npm installs only. Hosted sessions start
   with `$pageview`; use it in place of `app:session_started` there.
 - Hosted rows carry `app_version` from the deployed package version as of
@@ -2193,13 +2297,23 @@ One passive event per run of the 3.3 motion tool (`motion` with a request,
 It rides the turn's sidecar frames, so `turn_id` is the same id as the
 `agent:turn_*` events of that turn. A call without a request (the refit), the
 direct motion key (`COZYCLAY_MOTION_DIRECT`) and the old motion engine send
-none. Not counted (**unknown, not 0**): a motion that outlives its turn (the
-turn was stopped and a later turn collects it), because it ends after its
-turn's frames close; a motion run inside a task of task mode, because the
-task's frames carry the task run's own id, which no browser turn reads (the
-same holds for `agent:tool_executed` there). A motion that was kept out and is
-installed later on request stays the one `refused` row of its run. Builds
-before #1414 have no rows.
+none. From 3.3.7 a motion that outlives its turn (the turn was stopped and a
+later turn collects it) and a motion run inside a task of task mode are sent
+too: each goes with a turn of the same conversation the page follows (the
+coordinator's or the user's turn running at that moment, else the next one),
+under that turn's `turn_id`, with `ran_in` `after_turn` or `task`. So for
+`ran_in` other than `turn`, `turn_id` names the turn that carried the row, not
+the turn or task that ran the motion: count runs, do not join them to that
+turn's outcome. Only a turn that runs on the agent's own loop carries rows: a
+turn refused before its run, or handed to a motion engine's own model key,
+carries none, and the row waits for the next one. The sidecar holds at most 8
+such rows per conversation (64 conversations, the newest kept) until a turn
+comes. Lost (**unknown, not 0**): rows still waiting when the process ends,
+and a row handed to a turn the page no longer measures (the user stopped it
+in that moment, or the panel was reloaded during it).
+Before 3.3.7 neither was counted (`agent:tool_executed` of a task run is still
+not). A motion that was kept out and is installed later on request stays the
+one `refused` row of its run. Builds before #1414 have no rows.
 
 ## Event contract
 
@@ -2211,6 +2325,12 @@ before #1414 have no rows.
 | `duration` | `lt10s`, `10-30s`, `30-60s`, `1-2m`, `2-5m`, `gte5m` | Wall time of the run, from the call to its answer |
 | `frames` | `lt30`, `30-120`, `121-480`, `gte481` | Clip length; absent when the run compiled no clip |
 | `characters` | `0`, `1`, `2`, `3`, `4-5`, `6-10`, `gte11` | Characters the installed clip animated; `0` when nothing was installed; absent when the run threw |
+| `compiles` | `0`, `1`, `2`, `3`, `4-5`, `6-10`, `gte11` | 3.3.7. The writer's compiles (`motion-run.mjs` answer `compiles`); absent when the run threw |
+| `model_calls` | as `compiles` | 3.3.7. The writer's model calls (`counts.modelCalls`); absent when the run threw or kept no counts |
+| `rows_left` | as `compiles` | 3.3.7. The engine's rows the writer's last compile that went through left: the rows it told the writer plus those past the bound (`calls.shots[].rows.told + unlisted`); absent without such a compile |
+| `missing_reported` | `true`, `false` | 3.3.7. The writer's Missing line named something (not `none`, `nothing`, `-`); absent when the run threw |
+| `edit` | `true`, `false` | 3.3.7. The run changed a kept motion (the answer's `kept`) rather than writing a new one; absent when the run threw |
+| `ran_in` | `turn`, `task`, `after_turn` | 3.3.7. `turn`: the turn of `turn_id`; `task`: a task agent's run, carried by a turn of its conversation; `after_turn`: it ended after its turn, carried by the conversation's turn running then or the next |
 
 ## Motion requests by outcome (30 days)
 
@@ -2592,3 +2712,145 @@ and every event of the page load, `$pageview` included, carries the launcher's
 answer after its registry check has landed. It stays `unknown` only when update
 checks are off or the registry never answered (within 4 s). Until the answer
 (or the 4 s) no event goes out, so a tab closed inside that wait sends nothing.
+
+# Page telemetry fixes (3.3.7)
+
+Changes to what the Studio page sends, and what they mean for rows. Rows from
+3.3.6 and earlier keep the old meaning; split by `app_version` before comparing.
+
+## `scene:loaded` meaning change
+
+Up to 3.3.6, `scene:loaded` left on every scene the page opened, including a
+scene another Studio page of the same origin switched to (a second tab, or the
+Studio preview inside a Workflow Scene node). Such pages share one scene
+document in `localStorage`, and each applies what the others write
+(`src/domains/scenes.js` `applyExternalScene`). Applying a document whose
+active scene differed opened that scene, sent a row and wrote the document
+back at once. Two pages that changed scene at about the same moment could then
+hand the document to each other without end, one open and one row per
+hand-over.
+
+This is the one cause found for the flood of up to 1,366 rows a minute from one
+installation. It was reproduced with the real scene code of two pages over one
+storage (`test/bus/verify-scene-loaded-two-tabs.mjs`), not in two browser tabs
+and not on an installation that sent the flood, so it is the likely cause, not a
+confirmed one. A check on old npm rows, where every page load has its own
+`$session_id`: a flooding minute of one `distinct_id` should hold two
+`$session_id` values in turn, all with `scene_source = local`.
+
+From 3.3.7:
+
+- A document applied from another page is no longer written back while it is
+  applied, and it sends no `scene:loaded` (that page did not open a scene). The
+  page's ordinary save still writes the document 400 ms later.
+- `scene:loaded` is one open by a person or the agent: a scene switch, a new or
+  duplicated scene, a delete that lands on another scene, a project, starter or
+  restored project open, and the agent's or an MCP client's scene load.
+- Whatever calls the open, the event cannot flood
+  (`src/domains/project-telemetry.js`): the same scene opened again from the
+  same `scene_source` within 10 seconds of the last such open is the same open
+  (each repeat restarts the 10 seconds), at most 20 rows leave in one minute,
+  and at most 200 in one page load. A page load that reaches 200 sends no
+  further `scene:loaded`; its later opens are **unknown, not 0**.
+- `scene_source` is a closed value: `local`, `starter` or `launch` on
+  `scene:loaded`; `startup`, `new_project` or `ui` on `scene:created`. Up to
+  3.3.6 the allowlist took any string of up to 32 characters without a space;
+  the code sent only these six.
+- `app:session_ended.scenes_touched` counts these rows, so it falls for the
+  sessions that had two pages open.
+
+## Source checkouts
+
+`docs/privacy.md` says a source checkout sends nothing, but rows with
+`install_kind = clone` arrived up to 3.3.6 (the launcher handed the page a
+telemetry config for a checkout too). From 3.3.7 the
+page itself refuses a launch whose install kind is `clone`
+(`resolveAnalyticsRuntime`, `src/analytics.js`): no SDK row, no beacon and no
+first-launch acknowledgement, whatever the launcher handed it. So
+`install_kind = clone` appears on old rows only.
+
+## Session-end beacons
+
+`app:session_ended`, `app:friction_summary` and `app:session_checkpoint` leave
+through `sendBeacon`, not the SDK. Up to 3.3.6 their body had neither
+`$process_person_profile: false` (which the SDK adds to every event because of
+`person_profiles: "never"`) nor `$session_id`. A beacon row could therefore
+make a person profile on its own (some persons had only beacon rows), and no
+beacon row joined its session's other rows. From 3.3.7 the beacons carry both, so a beacon makes no person profile and
+joins on `$session_id` like every other row; `session_id` (the page-load id)
+stays as it was.
+
+## `app:error` kind and source
+
+`describeError` (`src/analytics.js`) always sets `error_kind` and
+`error_source`, and no other sender in the page sends `app:error`. The reading
+of the code did not find why rows of 3.3.0 to 3.3.6 came without them
+(**unverified**). From 3.3.7 the allowlist fills them itself
+(`error` and `unknown`) when they are missing or not one of their values, so no
+row can leave the page's sender without them. A row with
+`error_kind = error`, `error_source = unknown` and no `error_file` is such a
+row, or an error with no stack frame: the two cannot be told apart. If rows
+without the two keys still arrive from this build on, they do not come from
+this sender.
+
+## `update_status` follows the notice
+
+`update_status` was registered once per page load, from the status the
+launcher had cached when it served the page. The update notice comes from a
+later poll of `GET /__cozyclay/update` (after the first frame, then every 6
+hours and on a tab that becomes visible after an hour), and shows only when
+that poll says `outdated` (`src/update/update-client.js` `nextUpdateState`). A
+release published while the Studio stayed open, or a launcher cache older than
+the release, therefore showed the notice while every row of the page load still
+said `latest`: those are the old `update:notice_shown` rows with
+`update_status = latest`.
+From 3.3.7 each poll's status (and `outdated` for the notice
+itself) becomes the page's `update_status` for every later row, beacons
+included. The notice is never shown, and `update:notice_shown` never sent, for a
+poll that says `latest`.
+
+What the code says about the notice-to-click path (no change made):
+
+- `update:notice_shown` is once per page load, not per person: every reload
+  with an open notice counts again. Count people (`uniq(distinct_id)`) for a
+  funnel.
+- Only a global install whose folder npm can write gets **Update now**; that is
+  the only path that can send `update:finished`. An npx launch gets a copy
+  button (`copy_command`) and finishes by being started again, which sends no
+  update event; count it with the next `app:session_started` on a newer
+  `app_version` (query 6.1, `running_newer`).
+- `update:clicked` counts every button, `later` and `dismiss` included, so
+  "clicked" is not "tried to update": filter `action IN ('update_now',
+  'copy_command')`.
+- A dismissed version stays hidden in that browser profile for good
+  (`cozyclay:update-dismissed`), and the notice waits for the first frame and
+  idle time, so a short session can end before the first poll.
+
+## New events
+
+All four are closed-schema events (`src/analytics-strict.js`), so they are
+passive and never move `action_count_bucket`. Builds up to 3.3.6 have none:
+a missing row is **unknown, not 0**.
+
+| Event | Properties | Fired |
+| --- | --- | --- |
+| `project:save_failed` | `reason`: `missing_resources` (a referenced file is gone), `too_large` (embedded resources over the limit), `permission` (the browser refused the write), `disk_full`, `deadline` (the command ran out of time before the write), `changed` (the document or scene changed during the save), `file_gone` (the file handle no longer exists), `other` | A project save that ended in an error (`src/domains/scenes.js` `saveProject`). A closed file picker is a cancel and sends nothing. 10 per session |
+| `project:autosave` | `result` (`ok`, `failed`), `reason` (`none`, `quota`, `blocked`, `other`) | The scene document written to `localStorage` after every edit (`persistScenes`): the first result in a page load, then each change of result or reason. 10 per session |
+| `project:imported` | `kind` (`image`, `mesh`), `outcome` (`ok`, `failed`) | A picture or model file the user brought in from the file picker or by a drop (`asset.import` with a file, `src/domains/objects.js`). Agent and MCP imports, and stored assets placed from the shelf, are not counted. 20 per session |
+| `edit:redone` | `result` (`done`, `noop`, `refused`) | A user redo, key or menu (`src/domains/scene-undo.js`). 20 per session |
+
+## Contract corrections in this document
+
+- `export:menu_opened` has no `mode` since the analytics hygiene release; the
+  attempt table now says so.
+- `export_kind` lists `ai_reference`; `workflow_send` and the `cclayproject`
+  format are older rows only, and the allowlist no longer accepts them.
+- `guide:*` `mode` also takes `demo` (the first-open tour) and `first_step`.
+- `app:gl_recovery` has its row in the GPU-loss contract.
+- `motion:run_finished` is the agent's motion tool event; its contract is in
+  "Motion tool runs".
+- `action_count_bucket`: the passive set is written out under "Definition
+  changes".
+- `scene_source` is closed in the allowlist, per event (see the `scene:loaded`
+  section above); a starter open sends one `scene:loaded` since issue #1415,
+  and "Why sample loading is not own-project retention" now says so.

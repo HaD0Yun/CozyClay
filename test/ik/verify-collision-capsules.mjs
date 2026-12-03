@@ -278,5 +278,24 @@ function pairIds(pen) {
 		&& TRIM_FRACTION === 0.45 && HINGE_SLACK_FACTOR === 0.65 && FINGER_RADIUS === 0.011);
 }
 
+/* --- blockers: a box face under a limb is found to the millimetre; boxes far away change nothing ---------- */
+{
+	const rig = makeRig();
+	const capsules = buildCollisionCapsules(rig, RADII);
+	const limb = [...capsules.values()].find(c => c.def.movable && c.a.distanceTo(c.b) > 0.1 && Math.abs(c.a.y - c.b.y) < 1e-6);
+	const mid = limb.a.clone().lerp(limb.b, 0.5), half = { x: limb.a.distanceTo(limb.b) / 2 + 0.3, y: 0.05, z: 0.3 };
+	const under = (d, id = "box") => ({ id, kind: "box", center: { x: mid.x, y: mid.y - d - half.y, z: mid.z }, halfExtents: half, yaw: 0 });
+	const edge = limb.radius * (1 - DEFAULT_SLACK_FACTOR) + 0.002 - MIN_DEPTH; // the face distance where a contact starts to count
+	const found = blockers => detectPenetrations(capsules, { blockers }).filter(p => p.a === limb && p.b.def.blocker);
+	const sweep = [-0.02, 0, edge - 0.001, edge - 1e-5, edge + 1e-5, edge + 0.001, 0.1, 1].map(d => [d, found([under(d)]).length]);
+	check("a box face under a limb counts exactly while it is nearer than the edge", sweep.every(([d, n]) => n === (d <= edge - 1e-9 ? 1 : 0)), JSON.stringify(sweep));
+	let seed = 7; const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+	const far = Array.from({ length: 200 }, (_, i) => ({ id: `far${i}`, kind: "box", center: { x: (random() - 0.5) * 40, y: random() * 3, z: 5 + random() * 20 }, halfExtents: { x: 0.1 + random(), y: 0.1 + random(), z: 0.1 + random() }, yaw: random() * 6 }));
+	const near = [under(0.01, "near"), { id: "tilted", kind: "box", center: { x: mid.x, y: mid.y, z: mid.z + 0.08 }, halfExtents: { x: 0.04, y: 0.04, z: 0.04 }, yaw: 0.7 }];
+	const plain = detectPenetrations(capsules, { blockers: near }), crowded = detectPenetrations(capsules, { blockers: [...far.slice(0, 100), ...near, ...far.slice(100)] });
+	const rows = list => JSON.stringify(list.map(p => [p.a.def.id, p.b.def.id, p.depth, p.normal.toArray(), p.pointA.toArray(), p.pointB.toArray()]));
+	check("200 boxes far from the body change no record of the near ones", plain.length >= 2 && rows(plain) === rows(crowded), `${plain.length} / ${crowded.length}`);
+}
+
 console.log(failures ? `\n${failures} FAIL` : "\nall pass");
 process.exit(failures ? 1 : 0);

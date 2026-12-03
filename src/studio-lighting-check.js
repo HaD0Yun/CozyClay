@@ -9,7 +9,7 @@ import { focalMmToFov } from "./shot.js";
 import { normalizeLighting } from "./stage-lighting.js";
 import { readyHdrMap } from "./stage-hdr-map.js";
 import { stageScene } from "./stage-scene-ref.js";
-import { stageLightFacts } from "./stage-light-facts.js";
+import { stageLightFacts, videoLuma } from "./stage-light-facts.js";
 
 // Rec. 709 weights on the 8-bit sRGB values: luma as a monitor shows it.
 const lumaOf = (data, i) => 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
@@ -22,6 +22,21 @@ function percentile(histogram, count, fraction) {
 	let seen = 0;
 	for (let bin = 0; bin < 256; bin++) if ((seen += histogram[bin]) >= fraction * count) return bin / 255;
 	return 1;
+}
+
+/** What is behind a subject: the median luma, on the 16..235 scale, of the band AROUND_SHARE of the box's longer side
+ * wide around its pixel box (inside the frame); { } when the box fills the frame. */
+const AROUND_SHARE = 0.25;
+function around({ data, width, height }, { x0, y0, x1, y1 }) {
+	const pad = Math.max(1, Math.round(AROUND_SHARE * Math.max(x1 - x0 + 1, y1 - y0 + 1)));
+	const histogram = new Uint32Array(256);
+	let count = 0;
+	for (let y = Math.max(0, y0 - pad); y <= Math.min(height - 1, y1 + pad); y++) for (let x = Math.max(0, x0 - pad); x <= Math.min(width - 1, x1 + pad); x++) {
+		if (x >= x0 && x <= x1 && y >= y0 && y <= y1) continue;
+		histogram[Math.min(255, Math.round(lumaOf(data, (y * width + x) * 4)))]++;
+		count++;
+	}
+	return count ? { around: videoLuma(percentile(histogram, count, 0.5) * 255) } : {};
 }
 
 /**
@@ -50,9 +65,25 @@ export function frameLighting({ data, width, height }, boxes = []) {
 			total += luma;
 			count++;
 		}
-		return { id, meanLuma: round(total / count / 255, 3), contrast: round(percentile(histogram, count, 0.95) - percentile(histogram, count, 0.05), 3) };
+		return { id, meanLuma: round(total / count / 255, 3), contrast: round(percentile(histogram, count, 0.95) - percentile(histogram, count, 0.05), 3), ...around({ data, width, height }, { x0, y0, x1, y1 }) };
 	});
-	return { meanLuma: round(sum / pixels / 255, 3), clippedPct: round((100 * clipped) / pixels, 1), crushedPct: round((100 * crushed) / pixels, 1), subjects };
+	return { meanLuma: round(sum / pixels / 255, 3), frameLuma: videoLuma(sum / pixels), clippedPct: round((100 * clipped) / pixels, 1), crushedPct: round((100 * crushed) / pixels, 1), subjects };
+}
+
+/** The readability floors on the 16..235 scale. frame: a mean under 43, the range of the shots called too dark (32 to 43).
+ * Through a camera at eye height 4.3 m from one or two figures on an open stage every look but night reads over it (the
+ * stage look 44 to 48; night 31 to 33), and how much sky, ground and set a camera frames moves it (dusk seen from above
+ * reads 27.5, the stage look from a low or a far camera 26 to 37). body: the median of a body's own pixels at black as
+ * CRUSH has it (18.6), so the floor holds for a body of any colour: under the dusk look a white figure reads 98, a grey
+ * one 57 to 79, and under the studio look a figure tinted dark 30. */
+const READABLE = Object.freeze({ frame: 43, body: videoLuma(CRUSH) });
+
+/** What is under a floor: { floor, frameLuma when the frame's mean is under its floor, subjects [{ id, luma, around }]
+ * whose body's median is at its floor or under }, or null. */
+export function underFloor({ frameLuma, subjects }) {
+	const dark = subjects.filter((row) => row.luma != null && row.luma <= READABLE.body).map(({ id, luma, around }) => ({ id, luma, ...(around != null ? { around } : {}) }));
+	const frame = frameLuma < READABLE.frame;
+	return frame || dark.length ? { floor: READABLE, ...(frame ? { frameLuma } : {}), ...(dark.length ? { subjects: dark } : {}) } : null;
 }
 
 /** The shot camera at the frame's aspect, as the frame was rendered. */
@@ -104,7 +135,8 @@ export function lightingChecks(ids, state, ports) {
 	const { preset, envLight, ao, hdr, hdrRotation, hdrIntensity, hdrBackground } = normalizeLighting(state.stage?.lighting);
 	const measured = frameLighting(image, boxes);
 	if (lights?.subjects) measured.subjects = measured.subjects.map((row) => ({ ...row, ...lights.subjects[row.id] }));
-	return { coverage: "rendered-shot-frame", frame: state.frame, ...measured,
+	const under = underFloor(measured);
+	return { coverage: "rendered-shot-frame", frame: state.frame, ...measured, ...(under ? { underFloor: under } : {}),
 		...(lights?.notDrawn ? { lightsNotDrawn: lights.notDrawn } : {}), ...(lights?.aimNotFound ? { aimNotFound: lights.aimNotFound } : {}), ...(lights?.error ? { lightsError: lights.error } : {}),
 		look: { preset, envLight, ao, ...(hdr ? { hdr, hdrLoaded: Boolean(readyHdrMap(hdr)), hdrRotation, hdrIntensity, hdrBackground } : {}) } };
 }

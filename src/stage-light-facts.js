@@ -166,16 +166,21 @@ export function bodyMask(bones, points, view, seen) {
 	return mask;
 }
 
-/** Mean luma of the brightest quarter of the mask's pixels over the darkest quarter's (each at least 1 of 255), or null
- * when the frame shows fewer than MIN_MASK_PIXELS of the body. */
-function litToShade({ data }, mask) {
+/** The Rec. 709 lumas (0..255) of the mask's pixels, sorted, or null when the frame shows fewer than MIN_MASK_PIXELS of the body. */
+function maskLumas({ data }, mask) {
 	const lumas = [];
 	for (let i = 0; i < mask.length; i++) if (mask[i]) lumas.push(0.2126 * data[i * 4] + 0.7152 * data[i * 4 + 1] + 0.0722 * data[i * 4 + 2]);
-	if (lumas.length < MIN_MASK_PIXELS) return null;
-	lumas.sort((a, b) => a - b);
+	return lumas.length < MIN_MASK_PIXELS ? null : lumas.sort((a, b) => a - b);
+}
+
+/** Mean luma of the brightest quarter of the mask's pixels over the darkest quarter's (each at least 1 of 255). */
+function litToShade(lumas) {
 	const quarter = Math.floor(lumas.length / 4), mean = (list) => list.reduce((sum, v) => sum + v, 0) / list.length;
 	return round(Math.max(1, mean(lumas.slice(-quarter))) / Math.max(1, mean(lumas.slice(0, quarter))), 1);
 }
+
+/** A 0..255 luma as a video code value on the 16..235 scale (16 black, 235 white), one decimal. */
+export const videoLuma = (luma) => round(16 + (219 * luma) / 255, 1);
 
 /**
  * The light facts: { subjects: { [id]: { litToShade, lights: [rows], moreLights } }, notDrawn: [light record ids the
@@ -204,8 +209,9 @@ function subjectLightFacts(scene, lights, { subjects, view, image, state, ports 
 		const look = { toCamera: view.camera.position.clone().sub(centre).normalize(), right };
 		const others = othersOf(casters, subject.id);
 		const rows = lights.map((entry) => lightOnSubject(entry, points, centre, look, others, receives)).sort((a, b) => b.reach - a.reach);
-		const mask = bounds.bones?.length ? bodyMask(bounds.bones, bounds.points, view, othersOf(seen, subject.id)) : null;
-		facts[subject.id] = { litToShade: mask ? litToShade(image, mask) : null, lights: rows.slice(0, MAX_LIGHT_ROWS), ...(rows.length > MAX_LIGHT_ROWS ? { moreLights: rows.length - MAX_LIGHT_ROWS } : {}) };
+		const mask = bounds.bones?.length ? bodyMask(bounds.bones, bounds.points, view, othersOf(seen, subject.id)) : null, lumas = mask ? maskLumas(image, mask) : null;
+		// luma: the median of the body's own pixels, on the 16..235 scale (studio-lighting-check.js readability)
+		facts[subject.id] = { litToShade: lumas ? litToShade(lumas) : null, ...(lumas ? { luma: videoLuma(lumas[Math.floor(lumas.length / 2)]) } : {}), lights: rows.slice(0, MAX_LIGHT_ROWS), ...(rows.length > MAX_LIGHT_ROWS ? { moreLights: rows.length - MAX_LIGHT_ROWS } : {}) };
 	}
 	return facts;
 }

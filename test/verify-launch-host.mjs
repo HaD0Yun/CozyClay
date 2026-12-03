@@ -25,7 +25,7 @@ console.log("PASS launchHostOf: installer, desktop (wins over installer), store,
 const directory = mkdtempSync(join(tmpdir(), "cozyclay-launch-host-"));
 try {
 	const stateFile = join(directory, "state.json");
-	const take = launchHost => takeRuntimeTelemetryConfig(stateFile, { appVersion: "3.3.6", installKind: "npx", launchHost, env: {}, randomUUID: () => "018f0d66-3a4b-7c2d-8e9f-123456789abc" });
+	const take = launchHost => takeRuntimeTelemetryConfig(stateFile, { appVersion: "3.3.6", officialPackage: true, installKind: "npx", launchHost, env: {}, randomUUID: () => "018f0d66-3a4b-7c2d-8e9f-123456789abc" });
 	// read per launch: a later launch from another host says its own, whatever the first launch stored as its source
 	setTelemetryFirstLaunchSource(stateFile, "installer");
 	assert.deepEqual(["installer", "desktop", "store", "none", "other", undefined].map(host => take(host).launchHost), ["installer", "desktop", "store", "none", "none", "none"]);

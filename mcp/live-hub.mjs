@@ -185,8 +185,9 @@ export class LiveHub {
 
 	/** Observe one already-targeted MCP execution. IDs and state evidence are
 	 * ephemeral; only enums, buckets and the fresh ID reach the editor relay. */
-	// The request and its terminal leave together, at the end, to the socket the
-	// call started on: a call whose tab went away mid-call reports nothing.
+	// The request leaves when the call starts, so a call that never ends still
+	// leaves a trace; its terminal follows at the end, to the same socket, and
+	// only after a request that socket received.
 	async observeExecution(name, handle, work, { randomId = () => randomBytes(16).toString("hex"), now = () => performance.now() } = {}) {
 		const socket = this.editors.get(handle);
 		if (socket?.readyState !== WebSocket.OPEN) return work();
@@ -269,15 +270,15 @@ export class LiveHub {
 			terminal = true;
 			const endedAt = safely(now);
 			const executed = Number.isFinite(endedAt) && { request_id: requestId, tool_category: category, tool_name: toolName, outcome: failure ?? "succeeded", duration_bucket: bucketMs(endedAt - startedAt) };
-			// Both frames or neither, on one socket, in one tick.
-			if (executed && emit("mcp:tool_requested", requested) && emit("mcp:tool_executed", executed)) paired = true;
+			// The terminal only after its request, on the socket that took the request.
+			if (executed && requestSent && emit("mcp:tool_executed", executed)) paired = true;
 			emitApplied();
 			// Never retain scene data with an asynchronous motion job.
 			description = undefined;
 			studioContext = undefined;
 			mutation = null;
 		});
-		const requested = { request_id: requestId, tool_category: category, tool_name: toolName };
+		const requestSent = Boolean(emit("mcp:tool_requested", { request_id: requestId, tool_category: category, tool_name: toolName }));
 		return executionObserver.run(observer, async () => {
 			try {
 				const value = await work();

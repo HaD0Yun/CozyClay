@@ -75,8 +75,9 @@ const build = (def, spec) => buildClip(structuredClone({ demo: "hand", ...spec }
 	}
 	assert.ok(off < 1e-4, `the band stays on its place in the hand: ${(off * 1000).toFixed(2)} mm off`);
 	assert.ok(before > 5, `the hand turns toward its hold before it takes hold: ${before.toFixed(1)} deg against the forearm`);
-	// within 0.01 mm: a hold's second pass finds the body's lowering again from what its first pass asked (low-reach.js), to micrometres
-	assert.ok(elbow < 1e-5, `the elbow stands where a reach to the same place has it: ${(elbow * 1000).toFixed(3)} mm`);
+	// within 10 mm: the place is the palm's (engine-simple/touch.js), so the wrist goes where the palm, as the hold's turn
+	// has the hand, lies on it, and the elbow with it (a reach to the same place turns the hand by the surface instead)
+	assert.ok(elbow < 0.01, `the elbow stands near where a reach to the same place has it: ${(elbow * 1000).toFixed(3)} mm`);
 }
 
 // 2b. the skin finds the finger bones of a rig whose bone names carry a prefix (X Bot: mixamorig...)

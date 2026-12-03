@@ -1,4 +1,5 @@
 import { ko } from "../locale.js";
+import { noteRedone } from "./project-telemetry.js";
 
 // The Studio's Ctrl+Z / Ctrl+Shift+Z and Edit menu: one bus step each, with the reason when nothing moves.
 export function createSceneUndo(appContext) {
@@ -20,6 +21,7 @@ export function createSceneUndo(appContext) {
 	}
 	function redoScene() {
 		const receipt = appContext.bus.run('edit.redo');
+		noteRedone(receipt); // edit:redone (project-telemetry.js): the result only
 		if (receipt.status === 'noop') appContext.notify(ko("Nothing to redo", "다시 실행할 작업이 없어요"));
 		return receipt;
 	}

@@ -36,7 +36,20 @@ working tree. If a pack is interrupted before `postpack`, remove
 
 ## Telemetry smoke check
 
-After publishing, use a clean config directory and a disposable port:
+The launcher checks the signed marker against the installed files on every
+launch and sends nothing when they differ, so first confirm the published
+package passes its own check:
+
+```bash
+XDG_CONFIG_HOME="$(mktemp -d)" npx --yes cozyclay@VERSION telemetry status
+```
+
+It must print `Telemetry: on`. `Telemetry: off (unofficial package: digest
+mismatch)` means every installation of that version is silent: publish a
+fixed version. Check the same line once inside each other host that starts
+the package (the installers, the desktop app, the store package).
+
+Then use a clean config directory and a disposable port:
 
 ```bash
 XDG_CONFIG_HOME="$(mktemp -d)" npx --yes cozyclay@VERSION \

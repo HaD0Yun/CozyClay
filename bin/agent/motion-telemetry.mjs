@@ -39,5 +39,12 @@ export function reportedRun({ report = null, signal = null, exclusive }, start) 
 	return ran;
 }
 
-// the clip's length and the characters it animated, when the run compiled one
-const clipOf = done => ({ ...(done?.frames > 0 ? { frames: frames(done.frames) } : {}), ...(Array.isArray(done?.characterIds) ? { characters: count(done.characterIds.length) } : {}) });
+// A Missing line that says nothing is missing ("none", "nothing", "-").
+const NOTHING = /^(?:none|nothing|no|n\/a|-)?[.!]?$/i;
+// the clip's length and the characters it animated, when the run compiled one; and of a run that answered, what its
+// writer did (motion-run.mjs): compiles, the model calls it made (counts.modelCalls), the engine's rows its last compile
+// left (rowsLeft), whether its report named something missing, and whether it edited a kept motion (kept) or wrote a new one
+const clipOf = done => ({ ...(done?.frames > 0 ? { frames: frames(done.frames) } : {}), ...(Array.isArray(done?.characterIds) ? { characters: count(done.characterIds.length) } : {}),
+	...(Number.isFinite(done?.compiles) ? { compiles: count(done.compiles) } : {}), ...(Number.isFinite(done?.counts?.modelCalls) ? { model_calls: count(done.counts.modelCalls) } : {}),
+	...(Number.isFinite(done?.rowsLeft) ? { rows_left: count(done.rowsLeft) } : {}),
+	...(done && typeof done === "object" ? { missing_reported: typeof done.missing === "string" && !NOTHING.test(done.missing.trim()), edit: Boolean(done.kept) } : {}) });

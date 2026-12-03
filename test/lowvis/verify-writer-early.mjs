@@ -4,7 +4,8 @@
 // 2. edit changes scene entries by id: the same clip as the whole scene sent again; null takes an entry and its actions out;
 // 3. a floor target on a prop: the same clip as its [x, z]; a moved prop moves it; a prop that is gone is refused by name;
 // 4. the report a compile carries ends the run with no further model call, only when the writer has read a compile
-//    before and no row is new or worse; the record's report and missing as with a closing message.
+//    before and no row is new or worse; the record's report, and missing and install from that call's fields (a run
+//    that ends on a text and no such call: its text, and its Missing and Install lines).
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -123,16 +124,19 @@ const spec = { a: [[0, "idle"], [10, "walk", { to: [1.2, 1.5] }], [60, "turn", {
 	await proxy.close();
 	assert.equal(run.infraError, null, JSON.stringify(run.infraError));
 	assert.deepEqual([run.modelCalls, run.shots, run.compiles, run.finished, run.report, run.missing, run.reportedOn, run.endedBy], [3, 3, 2, true, REPORT, "none", 3, "the model's report on motion 3"]);
+	assert.deepEqual([run.install, run.fields], [null, { via: "report call", given: [], fromText: ["missing"] }], "install left out: null (installed); missing left out: the report's own Missing line, as before the fields");
 	assert.ok(run.placedMs <= run.firstCompileMs, "placed before the first compile");
 	const closing = await fakeWriterProxy([{ scene, spec }, { edit: { a: [[60, "turn", { heading: 45 }]] } }]);
 	const old = await runScene({ name: "early-old", request: "a walks to the crate.", model: MODEL, effort: "medium", variant: "studio", env: closing.env, outDir: join(TMP, "run-old") });
 	await closing.close();
 	assert.deepEqual([old.modelCalls, old.compiles, old.finished, old.report, old.missing, old.reportedOn, old.placedMs], [3, 2, true, REPORT, "none", undefined, undefined]);
+	assert.deepEqual(old.fields, { via: "text", given: ["missing"] }, "a run that ends on a text and no report call: its Missing line, as before the fields");
 	assert.equal(JSON.stringify(old.final.spec), JSON.stringify(run.final.spec), "the same final spec");
-	const both = await fakeWriterProxy([{ scene, spec }, { edit: { a: [[60, "turn", { heading: 45 }]] }, report: REPORT }]);
+	const both = await fakeWriterProxy([{ scene, spec }, { edit: { a: [[60, "turn", { heading: 45 }]] }, report: REPORT, missing: "none", install: false }]);
 	const two = await runScene({ name: "early-two", request: "a walks to the crate.", model: MODEL, effort: "medium", variant: "studio", env: both.env, outDir: join(TMP, "run-two") });
 	await both.close();
 	assert.deepEqual([two.modelCalls, two.compiles, two.finished, two.report, two.missing], [2, 2, true, REPORT, "none"]);
+	assert.deepEqual([two.install, two.fields], [false, { via: "report call", given: ["missing", "install"], fromText: [] }], "missing and install: false of the report's call are the record's");
 	assert.equal(JSON.stringify(two.final.spec), JSON.stringify(old.final.spec));
 	// two calls in one message, the report on the first: the message's calls do not all carry a taken report, so the run
 	// goes on, and the report and the final spec are those the run ends with

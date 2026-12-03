@@ -9,11 +9,22 @@
 //   inbox.steer(text, images, id)   // before or after attach(agent)
 //   inbox.attach(agent)             // once the run's Agent exists
 //   inbox.close()                   // when the run ends, however it ends (idempotent)
+// until(event): an event of the attached Agent after which the run takes no more messages; the inbox closes there, so a
+// message still waiting is dropped instead of making the loop go on for it (motion-events.mjs: the writer has answered).
 
 /** images: pi image parts, [{ type: "image", data, mimeType }]. */
-export function createSteerInbox({ received = () => {}, dropped = () => {} } = {}) {
+export function createSteerInbox({ received = () => {}, dropped = () => {}, until = null } = {}) {
 	const waiting = new Map(), held = [];
 	let agent = null, closed = false, unsubscribe = null;
+	const close = () => {
+		if (closed) return;
+		closed = true;
+		unsubscribe?.();
+		if (waiting.size) agent?.clearSteeringQueue();
+		const left = [...waiting.values()];
+		waiting.clear(); held.length = 0;
+		for (const id of left) dropped(id);
+	};
 	return {
 		steer(text, images = [], id = null) {
 			if (closed) return false;
@@ -26,21 +37,14 @@ export function createSteerInbox({ received = () => {}, dropped = () => {} } = {
 			if (closed || agent) return;
 			agent = next;
 			unsubscribe = agent.subscribe(event => {
-				if (event.type !== "message_end" || !waiting.has(event.message)) return;
-				const id = waiting.get(event.message);
-				waiting.delete(event.message);
-				received(id);
+				if (event.type === "message_end" && waiting.has(event.message)) {
+					const id = waiting.get(event.message);
+					waiting.delete(event.message);
+					received(id);
+				} else if (until?.(event)) close();
 			});
 			for (const message of held.splice(0)) agent.steer(message);
 		},
-		close() {
-			if (closed) return;
-			closed = true;
-			unsubscribe?.();
-			if (waiting.size) agent?.clearSteeringQueue();
-			const left = [...waiting.values()];
-			waiting.clear(); held.length = 0;
-			for (const id of left) dropped(id);
-		},
+		close,
 	};
 }

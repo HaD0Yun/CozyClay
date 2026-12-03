@@ -20,10 +20,11 @@ export async function motionReference() {
  * The Studio animation-mode system prompt.
  * engine "old": the rules and procedure, then the motion reference. engine "lowvis" (studio-prompt-lowvis.mjs): the
  * same without the old motion guidance and without the reference, then the motion tool's paragraph when motion is true
- * (the session has the motion tool) or the sentence that body motion is not available.
+ * (the session has the motion tool) or the sentence that body motion is not available; background false: the motion tool
+ * waits for its motion (a task), so the paragraph leaves what only a "started" answer has.
  */
-export async function studioSystemPrompt({ engine = "old", motion = false } = {}) {
+export async function studioSystemPrompt({ engine = "old", motion = false, background = true } = {}) {
 	const { STUDIO_SYSTEM_PROMPT } = await import("./studio-prompt.mjs");
-	if (engine === "lowvis") return (await import("./studio-prompt-lowvis.mjs")).lowvisStudioPrompt(STUDIO_SYSTEM_PROMPT, { motion });
+	if (engine === "lowvis") return (await import("./studio-prompt-lowvis.mjs")).lowvisStudioPrompt(STUDIO_SYSTEM_PROMPT, { motion, background });
 	return `${STUDIO_SYSTEM_PROMPT}\n\n${await motionReference()}`;
 }

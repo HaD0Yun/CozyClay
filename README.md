@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/cozyclay-logo.png" alt="CozyClay" width="340">
+  <img src="docs/images/cozyclay-logo-readme.png" alt="CozyClay" width="340">
 </p>
 
 <p align="center">
@@ -15,9 +15,18 @@
   <a href="README.ru.md">Русский</a>
 </p>
 
+<h1 align="center">Block the shot in 3D, then generate it</h1>
+
 <p align="center">
-  <b>Make the scene first. Then make it a video.</b><br>
-  <em>Open source previs in a browser tab: block the set, move the cast, cut the camera, hand the shot to an AI video model.</em>
+  Free, open source previs. Tell the agent the scene, set the camera and cuts,<br>
+  then export a reference the AI video model follows.
+</p>
+
+<p align="center">
+  <a href="#quick-start"><b>Install CozyClay</b></a> ·
+  <a href="https://cozyclay.org">cozyclay.org</a> ·
+  <a href="https://discord.gg/Hp9V5wwgjF">Discord</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 <p align="center">
@@ -29,37 +38,106 @@
 </p>
 
 <p align="center">
-  <a href="https://cozyclay.org/#try">Try it in the browser</a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="INSTALL_FOR_AGENTS.md">Guide for AI agents</a> ·
-  <a href="#docs">Docs</a> ·
-  <a href="CHANGELOG.md">Changelog</a> ·
-  <a href="https://discord.gg/Hp9V5wwgjF">Discord</a>
+  <a href="https://cozyclay.org"><img src="docs/images/readme-hero.gif" alt="Left: a night chase blocked in CozyClay 3.3. Right: the Seedance 2.5 take made from it." width="100%"></a>
+  <br>
+  <sub><b>Left:</b> CozyClay 3.3 previs. <b>Right:</b> the Seedance 2.5 take made from it.</sub>
 </p>
 
 <table>
   <tr>
-    <td width="50%"><video src="https://github.com/user-attachments/assets/00f28c2f-e8e2-43eb-b253-b6c2436e1818" controls muted width="100%"></video></td>
-    <td width="50%"><video src="https://github.com/user-attachments/assets/4c9b1e29-4803-435c-8305-f2c899fb1c2c" controls muted width="100%"></video></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-stones.gif" alt="Stepping stones: previs above, Seedance 2.5 take below" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-wheelbarrow.gif" alt="Wheelbarrow ramp: previs above, Seedance 2.5 take below" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-subway.gif" alt="Subway breakdance: previs above, Seedance 2.5 take below" width="100%"></a></td>
   </tr>
   <tr>
-    <td align="center"><sub>Top: the greybox blocked in CozyClay. Bottom: the AI video made from it.</sub></td>
-    <td align="center"><sub>Same idea, a parkour jump: the blocking holds the timing and the camera.</sub></td>
+    <td align="center"><sub>Stepping stones</sub></td>
+    <td align="center"><sub>Wheelbarrow ramp</sub></td>
+    <td align="center"><sub>Subway breakdance</sub></td>
   </tr>
 </table>
 
-## Why
+<p align="center"><sub>Top: previs. Bottom: the take. Full clips on <a href="https://cozyclay.org">cozyclay.org</a>.</sub></p>
 
-AI video costs money per take, and one miss means paying again. A text prompt cannot hold a
-whole scene: where everyone stands, how they move, where the camera is, when it cuts.
+## Why: a text prompt cannot hold a whole scene
 
-CozyClay lets you make those decisions first, in 3D, where they are cheap to change. Then the video
-model gets the shot as a first frame, a greybox reference clip and a prompt that describes the
-real framing. It follows the blocking instead of guessing.
+AI video costs money per take, and one miss means paying again.
 
-```mermaid
-flowchart LR
-  S["Stage<br/>set + cast"] --> M["Motion<br/>written + built"] --> C["Camera<br/>shots + cuts"] --> E["Export<br/>frame · clip · prompt"] --> V["AI video model"]
+Make those decisions first, in 3D, where they are cheap to change. The video model then gets the
+shot as a reference video and a prompt read from the scene. It follows your blocking instead of guessing.
+
+| What a prompt cannot say | Where you set it |
+| --- | --- |
+| Where everyone stands | **Stage** |
+| How they move | **Move** |
+| Where the camera is | **Shoot** |
+| When it cuts | **Shoot** |
+
+## How it works: stage, move, shoot, export
+
+One scene, start to finish, the order a film crew works in: build the place, act it out, put the
+camera on it, then hand it to the video model.
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="docs/images/readme/step-stage.gif" alt="Stage: a town square built by the agent" width="100%"><br>
+      <b>1. Stage</b><br>
+      Build the place and the cast. Tell the agent what is there, or put the blocks down yourself: buildings, props, lights and cube-figure actors.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/images/readme/step-move.gif" alt="Move: the courier hands the parcel to the baker" width="100%"><br>
+      <b>2. Move</b><br>
+      Say what happens, in a sentence. The agent turns it into motion, checks that feet stay planted and hands stay on what they hold, and puts it on the timeline. Props move with the actors.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/images/readme/step-shoot.gif" alt="Shoot: three shots on one timeline" width="100%"><br>
+      <b>3. Shoot</b><br>
+      Decide what the audience sees. Add shots on the timeline, lay a rail for the camera to ride or follow an actor, and look through the lens to frame each one.
+    </td>
+  </tr>
+</table>
+
+**4. Export.** Hand the shot to the video model. **File › Export** gives three files. Hold Alt
+(⌥ Option on Mac) for the keyframe pack, depth and normal stills, a storyboard sheet and an OTIO cut list.
+
+| Export | What you get |
+| --- | --- |
+| **AI video reference** | A mosaic-and-blur reference video and a prompt with each shot's action, in one zip |
+| **Depth** | The whole timeline as a depth video, smoke and glass included |
+| **Video** | The whole timeline as an mp4 |
+
+## New in 3.3: your camera and cuts, a person's own motion
+
+A video model copies whatever the reference shows, stiff cube-figure poses included. The AI video
+reference export hides the figure and keeps the camera, the cuts and the blocking, so the model acts
+the scene in its own natural motion.
+
+<p align="center">
+  <img src="docs/images/readme/ref-3way.gif" alt="Previs, AI video reference and Seedance 2.5 take of the same shot" width="100%">
+  <br>
+  <sub><b>Previs</b> staged, moved and shot in CozyClay · <b>AI video reference</b> one light mosaic frame in four, a moving blur between · <b>Seedance 2.5 take</b> same camera, same cuts, a person instead of a mannequin</sub>
+</p>
+
+- **AI video reference (zip).** The reference video, a `prompt.txt` with each shot's camera move and cuts, and the scene as data. The agent that built the scene writes what happens in each shot and when.
+- **Written by a model, built by an engine.** Describe the action. A motion writer plans it, a deterministic engine makes every frame and checks foot slide, contacts and balance. Runs follow captured runners; jumps follow gravity.
+- **Cube figures in a toon look.** Characters are cube figures, drawn flat with black lines. The Studio opens on the stage with the agent beside it, and you bring your own ChatGPT, Claude or API key.
+- **Undo anything.** Every edit, including each change the agent makes, is one undo step.
+
+Everything in 3.3 is in the [changelog](CHANGELOG.md).
+
+## Direct it with AI: your agent builds the scene while you watch
+
+The same scene can be driven from three places, live in the viewport. Bring ChatGPT, Anthropic,
+OpenAI, Gemini, MiniMax, OpenRouter or CLIProxyAPI.
+
+| Surface | Start | For |
+| --- | --- | --- |
+| **Agent panel** | `Cmd/Ctrl+B` in the studio | Chat beside the viewport and watch each change land. Sign in with ChatGPT or use your own key; body motion runs on the same sign-in. |
+| **MCP server** | `npx -y cozyclay mcp` | Claude Desktop, Claude Code, Cursor or any MCP client. The agent edits the scene in the studio you have open. |
+| **Terminal** | `cclay live status --wait` | Coding agents that drive a running studio from the shell, JSON in and out. |
+
+```json
+{ "mcpServers": { "cozyclay": { "command": "npx", "args": ["-y", "cozyclay", "mcp"] } } }
 ```
 
 ## Quick start
@@ -71,7 +149,16 @@ npx cozyclay
 That is the whole install. You need Node.js 22.19 or newer and a Chromium browser. You do not need
 a GPU, Python or a model download. The studio opens at `http://127.0.0.1:5180/app/`.
 
-**Updating.**
+**Never used a terminal?** Download the app instead. The first start downloads CozyClay and can take a few minutes.
+
+- [CozyClay for macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) (Apple silicon and Intel, macOS 12 or later)
+- [CozyClay for Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) (if Windows shows "Windows protected your PC", choose More info, then Run anyway)
+
+> **Asking an AI agent to set it up?** Give it this repository link. Its instructions are in
+> [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md).
+
+<details>
+<summary><b>Updating</b></summary>
 
 - When a release is out, the terminal prints one line and the studio shows an **Update** chip in the top bar (a source clone gets the line only). They name the step that fits how you installed and started CozyClay:
 
@@ -90,35 +177,10 @@ a GPU, Python or a model download. The studio opens at `http://127.0.0.1:5180/ap
 - `cclay update` installs the newest release globally from the terminal.
 - Turn the check off for one launch with `--no-update-check` or `COZYCLAY_NO_UPDATE_CHECK=1`. Turn it off for good with `cclay update --off`, and back on with `cclay update --on`.
 
-> **Asking an AI agent to set it up?** Give it this repository link. Its instructions are in
-> [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md).
+</details>
 
-## What you can do
-
-| | |
-| --- | --- |
-| **Stage** | Build the set from primitives and place point, spot and directional lights. Add rig characters, drawn as cube figures, or capsule stand-ins when nobody needs to move a limb. Fly the view like a 3D editor. |
-| **Move** | Describe the action in the Agent panel. A second model, the motion writer, writes a motion spec, and a deterministic engine makes every frame and measures foot slide, contacts, balance and bodies inside props. The writer reads those numbers and contact sheets of the result before the take goes in. A motion can move props too. Runs and jumps follow captured human motion, sitting down, standing up and kneeling move the two legs apart, and a scene can hold a rope that is tied, draped, held and let go. It needs a model sign-in in the Agent panel. |
-| **Shoot** | Put shots on a timeline, draw dolly rails in the Top-View, look through the lens. Turn a rail camera by hand and pick who it follows. Each shot knows the limits of the video model you target. A shot camera can look straight down or straight up, and each camera key can choose how its move is eased. |
-| **Export** | Keyframe pack (first and last frame, greybox clip, camera, prompt), AI video reference zip (a mosaic-and-blur reference video and a prompt), mp4, depth and normal passes, contact sheet, OTIO cut list. |
-| **Look** | The toon look (flat two-tone shading with black lines) is on by default in the viewport and in every capture and export. Turn it off under **Show** in the viewport toolbar. |
-| **Undo anything** | Every edit, including each change the agent makes, is one undo step. |
-
-## Direct it with AI
-
-The same scene can be driven from three places, live, while you watch the viewport.
-
-| Surface | Start | For |
-| --- | --- | --- |
-| **Agent panel** | `Cmd/Ctrl+B` in the studio | Chat with the agent inside the studio. Sign in with ChatGPT or use your own API key: Anthropic, OpenAI, Gemini, MiniMax, OpenRouter or CLIProxyAPI. |
-| **MCP server** | `npx -y cozyclay mcp` | Claude Desktop, Claude Code, Cursor or any MCP client. |
-| **Terminal** | `cclay live status --wait` | Coding agents that drive a running studio, JSON in and out. |
-
-```json
-{ "mcpServers": { "cozyclay": { "command": "npx", "args": ["-y", "cozyclay", "mcp"] } } }
-```
-
-## From source
+<details>
+<summary><b>From source</b></summary>
 
 ```bash
 git clone https://github.com/HaD0Yun/CozyClay.git && cd CozyClay
@@ -129,28 +191,34 @@ npm test
 
 Contribution rules are in [`AGENTS.md`](AGENTS.md). Open pull requests against `main`. First-time contributors sign the [CLA](CLA.md) by commenting on their pull request.
 
-## Docs
-
-| Read | For |
-| --- | --- |
-| [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | Install, run and connect, written for AI agents |
-| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | The old motion engine (MCP, `cclay live`, `COZYCLAY_MOTION_ENGINE=old`): motion specs, compile and QA |
-| [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`, model providers, sessions |
-| [`mcp/README.md`](mcp/README.md) | MCP tools and the live protocol |
-| [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | Every control and where it lives |
-| [`docs/privacy.md`](docs/privacy.md) | Anonymous telemetry and how to turn it off (`cclay telemetry off`) |
-| [`AGENTS.md`](AGENTS.md) | Contribution rules |
+</details>
 
 ## Guides
 
 | Read | For |
 | --- | --- |
 | [Greybox to AI video](https://cozyclay.org/greybox-to-video/) | Why a grey blockout is the most reliable input for a video model, and the block-then-generate loop |
-| [Previs software compared](https://cozyclay.org/previs-software/) | Free, open source and browser-based previs tools side by side |
 | [Seedance 2.5 camera control](https://cozyclay.org/seedance-camera-control/) | Getting the same camera on every take with a reference clip |
+| [Previs software compared](https://cozyclay.org/previs-software/) | Free, open source and browser-based previs tools side by side |
 | [Camera control for AI video](https://cozyclay.org/ai-camera-control/) | Why camera prompts drift and what the models actually accept |
 
-Found a bug or want a feature? [Open an issue](https://github.com/HaD0Yun/CozyClay/issues).
+## Docs
+
+| Read | For |
+| --- | --- |
+| [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | Install, run and connect, written for AI agents |
+| [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`, model providers, sessions |
+| [`mcp/README.md`](mcp/README.md) | MCP tools and the live protocol |
+| [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | Every control and where it lives |
+| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | The old motion engine (MCP, `cclay live`, `COZYCLAY_MOTION_ENGINE=old`): motion specs, compile and QA |
+| [`docs/privacy.md`](docs/privacy.md) | Anonymous telemetry and how to turn it off (`cclay telemetry off`) |
+| [`AGENTS.md`](AGENTS.md) | Contribution rules |
+
+## Block your first shot
+
+Free, open source, and running in your browser in under a minute: `npx cozyclay`.
+Questions and takes go in the [Discord](https://discord.gg/Hp9V5wwgjF). Found a bug or want a feature?
+[Open an issue](https://github.com/HaD0Yun/CozyClay/issues).
 
 ## License
 

@@ -9,7 +9,7 @@ import { overlaps } from "./instances.mjs";
 import { allSame } from "./span.mjs";
 
 // the rows that are a difference between what the spec asked and what came out (the lean variants)
-const ASKED = /^(carryGap|carryIn|gripDrift|gripTurn|cut:|place:|seat:|ride:|balance:|jump:|gap:|body:|heldTurn:|assist:|load:|lift:|low:)/;
+const ASKED = /^(carryGap|carryIn|gripDrift|gripTurn|cut:|place:|seat:|ride:|balance:|jump:|gap:|body:|heldTurn:|assist:|load:|lift:|low:|palm:)/;
 /** At most this many rows are listed in an answer of a clip of PER frames (10 s), and as many more for every PER frames
  *  past it, and at most MORE other instances in one row: the rest are counted. Past MAX_ROWS rows the listed rows'
  *  characters are bounded the same way (ROW_CHARS a row on average): long notes leave out rows by the same rule as a

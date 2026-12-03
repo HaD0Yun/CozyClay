@@ -80,7 +80,8 @@ const row = extra => ({ id: "s1", x: 0, y: 0, z: 1, rot: 90, footprint: { width:
 	const tool = answer => ({ name: "run_action", handler: async () => answer });
 	const [wrapped] = turnFitView({ value, env: {}, hub, delayMs: 0 }).tools([tool({ ok: true, affectedIds: ["s1"] })]);
 	const told = await wrapped.handler({});
-	assert.deepEqual(asked[0], ["describe", { tops: true }, "ws"]);
+	// the tops of the measured ids only, once the Studio has drawn the edit (no fixed wait)
+	assert.deepEqual(asked[0], ["describe", { tops: true, topsOf: ["s1"], drawn: true }, "ws"]);
 	assert.equal(told.motionFit.fits, false);
 	assert.deepEqual(told.motionFit.objects, [{ id: "s1", name: "seat", differs: ["no flat top at the box's top (0.45 m over its base, within 0.02 m) over half its footprint; its flat tops (height over its base: width x depth m): 0.5: 1.2 x 0.4"] }]);
 	assert.match(told.motionFit.note, /fit the look to the box/);
@@ -90,6 +91,10 @@ const row = extra => ({ id: "s1", x: 0, y: 0, z: 1, rot: 90, footprint: { width:
 	assert.equal("motionFit" in await other.handler({}), false, "an edit of an object the motion does not use has no fit line");
 	const [task] = turnFitView({ value: { sessionId: "task-run", task: { parentId: "conv-f" }, context: value.context }, env: {}, hub, delayMs: 0 }).tools([tool({ ok: true, affectedIds: ["s1"] })]);
 	assert.equal((await task.handler({})).motionFit.fits, true, "a task reads the boxes of its coordinator's conversation");
+	// a closeup attached waited for the drawing already: read at once
+	const [looked] = turnFitView({ value, env: {}, hub }).tools([tool({ ok: true, affectedIds: ["s1"], look: { status: "attached" } })]);
+	await looked.handler({});
+	assert.deepEqual(asked.at(-1), ["describe", { tops: true, topsOf: ["s1"] }, "ws"]);
 	const list = [tool({ ok: true, affectedIds: ["s1"] })];
 	assert.equal(turnFitView({ value, env: { COZYCLAY_MOTION_ENGINE: "old" }, hub }).tools(list), list, "the old engine: the tools as they are");
 	console.log("PASS turnFitView: an edit of a used object answers motionFit; others, and the old engine, are unchanged");

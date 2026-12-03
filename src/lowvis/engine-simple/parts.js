@@ -59,8 +59,8 @@ export function nearestPart(boxes, v) {
 	return best;
 }
 
-/** The top of a part's box over the vertical line through prop-frame [x, z] (prop-frame y), or null when the line misses it. */
-export function topAt(b, x, z) {
+/** A part's box on the vertical line through prop-frame [x, z]: [its underside, its top] there (prop-frame y), or null when the line misses it. */
+export function spanAt(b, x, z) {
 	const o = toLocal(b, [x, 0, z]), d = qRotate(qConj(b.q), [0, 1, 0]);
 	let lo = -Infinity, hi = Infinity;
 	for (let k = 0; k < 3; k++) {
@@ -68,8 +68,10 @@ export function topAt(b, x, z) {
 		const t1 = (-b.h[k] - o[k]) / d[k], t2 = (b.h[k] - o[k]) / d[k];
 		lo = Math.max(lo, Math.min(t1, t2)); hi = Math.min(hi, Math.max(t1, t2));
 	}
-	return lo <= hi ? hi : null;
+	return lo <= hi ? [lo, hi] : null;
 }
+/** The top of a part's box over the vertical line through prop-frame [x, z] (prop-frame y), or null when the line misses it. */
+export const topAt = (b, x, z) => spanAt(b, x, z)?.[1] ?? null;
 /** The highest drawn top under a prop-frame point [x, z] no higher than `most` (prop frame), or null when none is. */
 export function topUnder(boxes, x, z, most = Infinity) {
 	let top = null;
@@ -127,8 +129,8 @@ export function resolveParts(spec, def) {
 }
 
 /** The scene with `figure`, the look its bodies are drawn in (a place on a body's part reads that look's parts,
- *  body-parts.js), when the spec names a part and the look is known; else the scene itself (the block look's parts). */
-export const withFigure = (scene, spec, figure) => (figure && JSON.stringify(spec ?? {}).includes("\"part\"") ? { ...scene, figure } : scene);
+ *  body-parts.js), when the spec names a part, a joint or a chest and the look is known; else the scene itself (the block look's parts). */
+export const withFigure = (scene, spec, figure) => (figure && /"(part|joint|chest)"/.test(JSON.stringify(spec ?? {})) ? { ...scene, figure } : scene); // a joint or a chest: a hand on that body meets its drawn part (hand-touch.js)
 
 /** The most a foot steps up onto a drawn top, and the most its height on the parts changes per frame (rig metres). */
 const STEP = 0.5, RATE = 0.05;
@@ -138,9 +140,10 @@ const STEP = 0.5, RATE = 0.05;
  * under the ankle that is no more than STEP over where that foot stood the frame before (the floor when none is); it
  * moves toward it by RATE a frame at most (on frame 0 it is there), and goes back to the floor the same way after. The
  * pelvis rises with the higher foot unless the body sits; the solver lowers it again until both planted feet reach.
+ * Returns what it raised on each frame: { up: [the pelvis], feet: [[the left foot], [the right]] } (step-up.js).
  */
 export function standOnParts(out, marks) {
-	const lift = [0, 0];
+	const lift = [0, 0], did = { up: [], feet: [[], []] };
 	let up = 0;
 	out.forEach((B, f) => {
 		const m = marks[f], step = (v, to) => (f === 0 ? to : v + Math.max(-RATE, Math.min(RATE, to - v)));
@@ -155,6 +158,7 @@ export function standOnParts(out, marks) {
 			return lift[i] ? { ...ft, a: [ft.a[0], ft.a[1] + lift[i], ft.a[2]], floor: (ft.floor ?? 0) + lift[i] } : ft;
 		});
 		up = step(up, m && !m.seated ? Math.max(...lift) : 0);
-		if (lift[0] || lift[1] || up) out[f] = { ...B, p: [B.p[0], B.p[1] + up, B.p[2]], feet };
+		if (lift[0] || lift[1] || up) { out[f] = { ...B, p: [B.p[0], B.p[1] + up, B.p[2]], feet }; did.up[f] = up; did.feet[0][f] = lift[0]; did.feet[1][f] = lift[1]; }
 	});
+	return did;
 }

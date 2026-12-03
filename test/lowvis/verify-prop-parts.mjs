@@ -18,6 +18,7 @@ import { systemPrompt } from "../../src/lowvis/pi/prompt.mjs";
 import { gapRows } from "../../src/lowvis/pi/gaps.mjs";
 import { insideRows } from "../../src/lowvis/pi/inside.mjs";
 import { INDEX as J } from "../../src/lowvis/rig17.js";
+import { pointOf } from "../../src/lowvis/engine-simple/touch.js";
 import { add, qConj, qRotate } from "../../src/lowvis/engine-simple/math.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -159,8 +160,9 @@ const cart = extra => ({ id: "cart", size: BOX, at: [0, 0.5, 0], parts: PARTS, .
 		props: [{ id: "bag", size: [0.4, 0.3, 0.2], at: [0.3, 0.8, 0.3], moves: true, parts: [{ name: "body", at: [0, -0.05, 0], size: [0.4, 0.2, 0.2] }, { name: "handle", at: [0, 0.12, 0], size: [0.2, 0.02, 0.02] }] }, { id: "tag", size: [0.05, 0.05, 0.01], at: [0, 0, 0], moves: true }] };
 	const spec = { a: [[0, "hold", { prop: "bag", hand: "R", at: { part: "handle" }, over: 8 }]], b: [[12, "pose", { L: { on: "bag", part: "handle", at: [-0.08, 0, 0] }, over: 8 }]], tag: [[0, "ride", { on: "bag", part: "body", at: [0, 0, 0.12] }]] };
 	const { clip, aux } = build(def, spec), boxes = partBoxes(def.props[0]), f = 30;
-	const wrist = inProp(clip, "bag", f, joint(clip, "a", f, J.RightHand));
-	assert.ok(partDistance(boxes[1], wrist) < 0.035, `the holding hand at the handle (${partDistance(boxes[1], wrist).toFixed(3)} m)`);
+	// the hold's place is the palm's (engine-simple/touch.js): the palm on the handle's surface
+	const c0 = clip.characters.find(x => x.id === "a"), qi = (f * 17 + J.RightHand) * 4, palm = add(joint(clip, "a", f, J.RightHand), qRotate([c0.quat[qi], c0.quat[qi + 1], c0.quat[qi + 2], c0.quat[qi + 3]], pointOf(J.RightHand, "palm").off)), wrist = inProp(clip, "bag", f, palm);
+	assert.ok(Math.abs(partDistance(boxes[1], wrist)) < 0.003, `the holding hand's palm on the handle (${partDistance(boxes[1], wrist).toFixed(3)} m)`);
 	near(inProp(clip, "bag", f, propAt(clip, "tag", f).c), [0, -0.05, 0.12], 1e-6, "the tag rides at its place from the body part's centre");
 	assert.ok(partDistance(boxes[1], inProp(clip, "bag", f, aux.reach.b[f][0].t)) <= 1e-9, "b's hand target on the handle, as the bag moves in a's hand");
 	// the bag rides a's back (a joint) while a walks: b's hand stays on the handle where the walk takes it
@@ -181,8 +183,9 @@ const cart = extra => ({ id: "cart", size: BOX, at: [0, 0.5, 0], parts: PARTS, .
 }
 {
 	// no part words: a scene with parts and a spec that does not use them is the clip of the scene without them; hidden too
+	// (the wrist on the place, with: "wrist": a palm meets the drawn parts there, engine-simple/touch.js)
 	const def = { frames: 40, characters: [{ id: "a", at: [1.5, 0], heading: -90 }], props: [cart({ moves: true })] };
-	const spec = { a: [[0, "walk", { to: [1.2, 0] }], [20, "pose", { R: { on: "cart", at: [1, 0.2, 0] }, over: 10 }]], cart: [[5, "hide"], [25, "show"]] };
+	const spec = { a: [[0, "walk", { to: [1.2, 0] }], [20, "pose", { R: { on: "cart", at: [1, 0.2, 0], with: "wrist" }, over: 10 }]], cart: [[5, "hide"], [25, "show"]] };
 	const a = build(def, spec).clip, b = build({ ...def, props: [cart({ moves: true, parts: undefined })] }, spec).clip;
 	assert.deepEqual([Array.from(a.characters[0].pos), Array.from(a.props[0].pos)], [Array.from(b.characters[0].pos), Array.from(b.props[0].pos)], "the same clip");
 	console.log("ok parts that no word uses change nothing of the clip");

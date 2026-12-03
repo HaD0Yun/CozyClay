@@ -25,7 +25,7 @@ try {
   const shotState = { shots: [], frameCount: 48 };
   const deps = { appContext: app, createSceneStage, createSceneHistoryStore, withCommandHistory, createIkState,
     DEFAULT_DURATION_S: 2, TIMELINE_FPS: 24, restoredShotState: () => shotState, setScenes: f.scope.setScenes,
-    setActiveSceneId: id => { f.scope.activeSceneIdRef.current = id; }, track: () => {} };
+    setActiveSceneId: id => { f.scope.activeSceneIdRef.current = id; }, track: () => {}, noteSceneLoaded: () => false };
   const openScene = new Function(...Object.keys(deps), `${readStudioFunction('openScene')}\nreturn openScene;`)(...Object.values(deps));
   const next = { id: 'next', objects: [{ id: 'loaded-object' }], stage: createSceneStage({ environment: 'Next room' }), fixture: [{ id: 'loaded-item' }] };
   openScene(next, [next]);

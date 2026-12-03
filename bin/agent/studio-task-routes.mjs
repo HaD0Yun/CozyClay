@@ -13,16 +13,17 @@
 // motion task's run goes to that key: the v4 tools on the pi loop, inside the same task transaction (motion-tasks.mjs).
 import { randomUUID } from "node:crypto";
 import { createTaskBoard, taskHeader, TASK_LIMITS } from "./studio-tasks.mjs";
-import { createMainTools, doneClaimCorrection, mainContextText } from "./main-agent.mjs";
+import { createMainTools, doneClaimCorrection } from "./main-agent.mjs";
 import { MAIN_SYSTEM_PROMPT, mainSystemPrompt } from "./main-prompt.mjs";
 import { motionEngine } from "./motion-engine.mjs";
 import { motionHeader, motionMainPrompt, motionScope, motionSubject } from "./motion-tasks.mjs";
 import { LOST_STUDIO } from "./studio-turn-transaction.mjs";
-import { settledEdits } from "./studio-review.mjs";
+import { settledEdits } from "./studio-review.mjs"; import { mainInbox } from "./main-events.mjs";
 import { TASK_SCOPE_ACTION } from "../../src/bus-tasks.js";
 
 const ENDED = new Set(["done", "incomplete", "failed", "cancelled"]);
 const TERMINAL = new Set(["task.review", "task.done", "task.incomplete", "task.failed", "task.cancelled", "task.paused"]);
+const TALLY = { "task.queued": "dispatched", "task.done": "ok", "task.incomplete": "failed", "task.failed": "failed", "task.cancelled": "stopped" }, noTasks = () => ({ dispatched: 0, ok: 0, failed: 0, stopped: 0 });
 const PREEMPT_WAIT_MS = 5000;
 // A main turn with no model or tool event for idleMs ends with the reason (#1058), like a task's idle watchdog (studio-tasks.mjs).
 const MAIN_TURN_LIMITS = Object.freeze({ idleMs: TASK_LIMITS.idleMs });
@@ -33,7 +34,7 @@ const EVENT_TURN_TEXT = "(Task events arrived while the user waited. Tell the us
 const fakeResponse = () => ({ headersSent: false, writableEnded: false, destroyed: false, setHeader() {}, writeHead() {}, flushHeaders() {}, write: () => true, once() {}, end() { this.writableEnded = true; } });
 const ownerRequest = owner => ({ headers: { cookie: `studio_owner=${encodeURIComponent(owner)}` } });
 
-export function createStudioTaskRoutes({ enabled, handleStudioTurn, studioSessions, studioOwnerTokens, studioEvents, emitStudioEvent, writeStudioStream, newRecord, readContext, inspect, parseCookies, json, readBody, validateEnvelope, limits, eventTurnDelayMs = 400, motionModel = async () => null }) {
+export function createStudioTaskRoutes({ enabled, handleStudioTurn, events = null, studioSessions, studioOwnerTokens, studioEvents, emitStudioEvent, writeStudioStream, newRecord, readContext, inspect, parseCookies, json, readBody, validateEnvelope, limits, eventTurnDelayMs = 400, motionModel = async () => null }) {
 	const mains = new Map();
 	const ownerOf = sessionId => studioSessions.get(sessionId)?.owner;
 	// The motion engine's model key now, or null. The server log says when it comes on or goes off, and a failed check.
@@ -48,11 +49,13 @@ export function createStudioTaskRoutes({ enabled, handleStudioTurn, studioSessio
 		let main = mains.get(sessionId);
 		if (main) return main;
 		const feedId = `main:${sessionId}`;
-		main = { sessionId, feedId, feed: newRecord(), events: [], host: null, model: undefined, effort: undefined, eventTimer: null, designs: new Map(), changed: new Set() };
+		main = { sessionId, feedId, feed: newRecord(), host: null, model: undefined, effort: undefined, eventTimer: null, designs: new Map(), changed: new Set(), tally: noTasks() };
 		studioEvents.set(feedId, main.feed);
+		// the board's events wait for the coordinator here (main-events.mjs): its next context, or its running turn's next step
+		main.inbox = mainInbox({ events, main, terminal: TERMINAL, ended: ENDED });
 		main.notify = event => {
-			main.events.push(event);
-			main.arrived = (main.arrived ?? 0) + 1;
+			main.inbox.tell(event);
+			main.arrived = (main.arrived ?? 0) + 1; const tally = TALLY[event.type]; if (tally) main.tally[tally] += 1; // the coordinator turn's telemetry (turn-telemetry.mjs turnFacts)
 			for (const key of event.changed ?? []) main.changed.add(key); // reviewed once the request's tasks are all done (studio-review.mjs settledEdits)
 			emitStudioEvent(feedId, event);
 			// a new task keeps the user's last message as typed: its run's motion tool hands it to the motion writer (motion-door.mjs)
@@ -73,8 +76,9 @@ export function createStudioTaskRoutes({ enabled, handleStudioTurn, studioSessio
 		main.eventTimer = setTimeout(async () => {
 			main.eventTimer = null;
 			const session = studioSessions.get(main.sessionId);
-			if (!session?.owner || !main.host || !main.events.length || main.eventTurn) return;
-			if (session.activeTurnId) return eventTurnSoon(main);
+			if (!session?.owner || !main.host || !main.inbox.size || main.eventTurn) return;
+			// a turn runs: it hears the event at its next step (heard), or its end calls this again (runMain eventDue); no re-arming
+			if (session.activeTurnId) { main.eventDue = true; return; }
 			const turn = main.eventTurn = { turnId: randomUUID(), told: [], preempted: false, done: null }, arrivedBefore = main.arrived;
 			let context;
 			try { context = await readContext(main.host); } catch { main.eventTurn = null; return; }
@@ -88,7 +92,7 @@ export function createStudioTaskRoutes({ enabled, handleStudioTurn, studioSessio
 			// found this turn running and stopped. The next turn tells it (and runs the review of a request now all done).
 			// Only an event that arrived during this turn starts another: a turn that failed before it took its events
 			// leaves them for the next user turn instead of running again and again.
-			if (main.events.length && main.arrived !== arrivedBefore) eventTurnSoon(main);
+			if (main.inbox.size && main.arrived !== arrivedBefore) eventTurnSoon(main);
 		}, eventTurnDelayMs);
 	}
 
@@ -102,7 +106,7 @@ export function createStudioTaskRoutes({ enabled, handleStudioTurn, studioSessio
 		if (session?.activeTurnId === turn.turnId) { session.controller?.abort(); await session.modelSession?.abort?.("user message"); }
 		if (turn.done) await Promise.race([turn.done, new Promise(resolve => setTimeout(resolve, PREEMPT_WAIT_MS))]);
 		if (main.eventTurn === turn) main.eventTurn = null;
-		main.events.unshift(...turn.told.splice(0));
+		main.inbox.unshift(turn.told.splice(0));
 	}
 
 	async function runMain(main, req, res, value, eventTurn = null) {
@@ -116,10 +120,13 @@ export function createStudioTaskRoutes({ enabled, handleStudioTurn, studioSessio
 			systemPrompt: motion ? motionMainPrompt(MAIN_SYSTEM_PROMPT) : mainSystemPrompt({ engine: motionEngine() }), // lowvis: motion is an ordinary task with the motion tool (main-prompt.mjs)
 			// The live host, not this turn's: a reload mid-turn moves the Studio to a new handle (POST .../reconnect).
 			tools: ({ studio, hub, admission }) => createMainTools({ board: main.board, studio, hub, admission, workspaceHandle: value.context.host.workspaceHandle, liveHandle: () => main.host?.workspaceHandle, motion, createOnly: !motion && motionEngine() === "lowvis", designs: main.designs }),
-			contextText: () => { const told = main.events.splice(0); if (eventTurn) eventTurn.told = told; return mainContextText(main.board, told); },
-			check: reply => (guard.tell() ? "" : doneClaimCorrection(reply, main.board.board(), userText)),
+			contextText: () => main.inbox.context(main.board, eventTurn),
+			heard: options => main.inbox.heard(eventTurn, options), // at a step of this turn: the events since, once one is an end (main-events.mjs)
+			check: reply => (guard.tell() ? "" : doneClaimCorrection(reply, main.board.board(), userText, { kept: !eventTurn?.preempted })),
 			settled: { take: () => settledEdits(main.board.board(), main.changed), note: ids => ids.forEach(id => main.changed.add(id)) },
-		}, observe: guard.observe }, "/agent/turn").finally(guard.stop);
+			// tasks queued and ended since the last coordinator turn the page follows took them (its end event's counts); a hidden turn's take nothing
+			tally: () => { if (eventTurn) return null; const taken = main.tally; main.tally = noTasks(); return taken; },
+		}, observe: guard.observe }, "/agent/turn").finally(() => { guard.stop(); const due = main.eventDue; main.eventDue = false; if (due && !eventTurn && main.inbox.size) eventTurnSoon(main); });
 	}
 
 	// The main turn's no-progress guard (#1058): a frame, or any event of a model still streaming (snapshot().eventAt), is
@@ -190,7 +197,7 @@ export function createStudioTaskRoutes({ enabled, handleStudioTurn, studioSessio
 		const session = () => studioSessions.get(sessionId);
 		const stop = () => { session()?.controller?.abort(); void session()?.modelSession?.abort?.("task stop"); };
 		signal.addEventListener("abort", stop, { once: true });
-		task.steer = text => session()?.modelSession?.steer(text, []);
+		task.steer = async (text, of = "task") => { const taken = await session()?.modelSession?.steer(text, []); if (taken) events?.publish({ name: "steer", sessionId, payload: { text, images: [], id: null, turnId, of } }); return taken; }; // the writer hears it too, told whose words they are: the coordinator's (steer_task) or the user's (the route below) (motion-events.mjs)
 		let pending = 0, seenRead = Promise.resolve();
 		// the motion tool's calls (motion-door.mjs): the Missing text of the last one that answered rides in the summary
 		const motionCalls = new Set();
@@ -298,7 +305,7 @@ export function createStudioTaskRoutes({ enabled, handleStudioTurn, studioSessio
 			const task = main.board.get(taskId);
 			if (typeof body?.text !== "string" || !body.text.trim()) { json(res, 400, { error: "invalid request" }); return true; }
 			if (!task.steer) { json(res, 409, { error: { code: "NO_ACTIVE_TURN", message: `The task is ${task.status}.` } }); return true; }
-			if (await task.steer(body.text) === false) { json(res, 409, { error: { code: "NO_ACTIVE_TURN", message: "The task's run already ended." } }); return true; }
+			if (await task.steer(body.text, "user") === false) { json(res, 409, { error: { code: "NO_ACTIVE_TURN", message: "The task's run already ended." } }); return true; }
 			json(res, 200, { ok: true, queued: true }); return true;
 		}
 		json(res, 404, { error: "not found" }); return true;
@@ -307,6 +314,6 @@ export function createStudioTaskRoutes({ enabled, handleStudioTurn, studioSessio
 	const busy = sessionId => { const main = mains.get(sessionId); return Boolean(main && (main.eventTurn || main.eventTimer || main.board.board().some(task => !ENDED.has(task.status)))); };
 	// Its stale session (agent-routes.mjs pruneStudioSessions): the board, its events and its feed go. The tasks' sessions go
 	// on their own; their edits stay undoable in the editor (task.undo), which keeps them by taskId.
-	const retire = sessionId => { const main = mains.get(sessionId); if (!main || busy(sessionId)) return; mains.delete(sessionId); studioEvents.delete(main.feedId); };
+	const retire = sessionId => { const main = mains.get(sessionId); if (!main || busy(sessionId)) return; mains.delete(sessionId); studioEvents.delete(main.feedId); main.inbox.close(); };
 	return Object.assign(route, { busy, retire });
 }

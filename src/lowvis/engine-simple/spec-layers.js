@@ -9,7 +9,10 @@ import { partOf, standOnParts, topAt, topUnder } from "./parts.js";
 import { fly, launch, raised } from "./air.js";
 import { STEP, beyond, legTiming, settled, stepFeet } from "./legs.js";
 import { lineHold } from "./line.js";
+import { terrainOf } from "./terrain.js";
+import { FOOTED, levelAt, levelNow, seatAhead, standOnTops } from "./step-up.js";
 import { LINES } from "./line-point.js";
+import { joinKeys } from "./flow.js"; import { POINTS } from "./touch.js";
 
 export { partBoxes, resolveParts } from "./parts.js";
 export { lowerOf, shiftOf } from "./air.js";
@@ -32,8 +35,13 @@ export function buildBody(c, acts, F, ctx) {
 	const flights = []; // every launch: its frames in the air (air.js)
 	const lower = ctx.lower && (f => (f < F ? ctx.lower(f) : 0)); // how far the hip keys lower the hips on a frame of the clip (air.js give)
 	const stands = []; // per frame of an action on a prop with drawn parts: that prop, and whether the body sits (parts.js standOnParts)
+	// step-up.js: the tops feet stand on (none for a body on a prop that moves), the seat it goes to, per frame what the
+	// body layer does (1 on its feet, 2 a run, 3 a posture, 4 a launch; none: left to parts.js as before)
+	const terrain = !ctx.carrier && terrainOf(ctx.props), skip = terrain ? seatAhead(list, F, ctx.props) : [], footed = [];
 	for (let i = 0; i < list.length; i++) {
-		const a = list[i], N = end(i) - a.f, prop = ctx.props[a.o.on], first = out.length, moved = !!ctx.carrier && on(a) !== frame;
+		const a = list[i], N = end(i) - a.f, prop = ctx.props[a.o.on], first = out.length, moved = !!ctx.carrier && on(a) !== frame, onFeet = !st.seat && !st.knelt && !st.lastB?.feet.every(ft => !ft.planted) && FOOTED.has(a.verb), i0 = i;
+		// the level it stands on: a posture and a launch go on from it (a seat's top and the floor of a kneel or a lie are measured from it)
+		const level = terrain && (!onFeet || prop?.parts) ? levelNow(out, footed, terrain, ctx.lift, skip) : 0, below = level ? { level, ground: (x, z) => Math.max(0, ctx.ground(x, z) - level) } : null;
 		if (a.o.on != null && !prop) throw new Error(`engine-simple: ${c.id} ${a.verb} at frame ${a.f}: no prop "${a.o.on}" in the scene`);
 		if (moved) { ({ st, rest } = carryState(st, ctx.carrier, frame, on(a), a.f, rest)); frame = on(a); }
 		let r;
@@ -46,7 +54,10 @@ export function buildBody(c, acts, F, ctx) {
 			if (r.told) ctx.walked?.({ f: a.f, verb: a.verb, to: segs.at(-1).to, ...r.told }); // a written count or stepFrames that was not walked as written
 		} else if (a.verb === "launch") { // air.js; with no frame on the ground before it (frame 0, or the frame the flight before it comes down on) it stands one first
 			const lo = flights.at(-1)?.f1 ?? 0, from = ctx.props[list[i - 1]?.o.on], up = from?.parts && from !== prop ? topOn(from, st.p) : 0; // the drawn top it stood on and leaves
-			r = launch(st, N, { ...a.o, heading: a.o.heading == null ? null : rad(a.o.heading) }, { out, before: moved ? hold(st, 1)[0] : null, s: c.scale ?? 1, f0: a.f, lo, was: flights.at(-1), up, wait: a.f === lo ? 1 : 0, lift: ctx.lift, lower });
+			const leave = more => launch(st, N, { ...a.o, heading: a.o.heading == null ? null : rad(a.o.heading) }, { out, before: moved ? hold(st, 1)[0] : null, s: c.scale ?? 1, f0: a.f, lo, was: flights.at(-1), up: up + more, wait: a.f === lo ? 1 : 0, lift: ctx.lift, lower });
+			r = leave(0);
+			const drop = terrain ? level - levelAt(terrain, r.st.p, level, skip[a.f]) : 0; // it comes down on another level than it leaves (step-up.js)
+			if (drop) r = leave(drop);
 			if (r.flight) flights.push(r.flight);
 		}
 		else if (a.verb === "turn") r = shuffle(st, N, { yaw: rad(a.o.heading) });
@@ -61,7 +72,7 @@ export function buildBody(c, acts, F, ctx) {
 			for (let k = 1, tries = 0; ; k *= 0.85, tries++) {
 				notes = []; pre = named && !rise ? stepFeet(st, a.o.feet, first.lead, k) : null;
 				if (pre) legs = legTiming(a.o, pre.st, n); // the leg that leads the change: as the feet stand once they have stepped
-				r = posture(c, a, pre ? pre.st : st, n, prop, { ...ctx, note: e => notes.push(e) }, legs);
+				r = posture(c, a, pre ? pre.st : st, n, prop, { ...ctx, note: e => notes.push(e), ...below }, legs);
 				if (!pre || !r.st.lastB || beyond(r.st.lastB) <= 0 || tries >= 12) break;
 			}
 			notes.forEach(e => ctx.note?.(e));
@@ -77,10 +88,12 @@ export function buildBody(c, acts, F, ctx) {
 			r.frames.forEach((B, k) => { if (k >= steps.length) B.lean += 0.012 * Math.sin(2 * Math.PI * (k - steps.length) / 84) * smoothEdge(k - steps.length, N - steps.length); });
 		}
 		out.push(...r.frames); st = r.st;
+		if (terrain && !(prop?.parts && !level)) for (let f = first, j = i0; f < out.length; f++) { while (j < i && f >= first + end(j) - a.f) j++; footed[f] = a.verb === "launch" ? 4 : !onFeet ? 3 : list[j].verb === "run" ? 2 : 1; } // each walk or run of a chain its own frames; on a prop with parts from the floor: parts.js alone, as before
 		if (prop?.parts && a.verb !== "lie") for (let f = first; f < out.length; f++) stands[f] = { prop, seated: a.verb === "sit" || !!st.seat };
 		if (ctx.carrier) for (let f = first; f < out.length; f++) Object.assign(out[f], { on: frame, rest });
 	}
-	if (stands.length) standOnParts(out, stands);
+	const drawn = stands.length ? standOnParts(out, stands) : null;
+	for (const e of standOnTops(out, footed, terrain, ctx.lift, skip, drawn)) ctx.raised?.(e); // step-up.js: the tops under the feet
 	// soften pelvis height and lean so action boundaries have no kinks (the solver still guarantees leg reach)
 	// (a frame in the air, air.js, is a clip's end to the frames beside it: the ground before and after a flight keep their heights)
 	const air = out.map((_, f) => flights.some(fl => f >= fl.f0 && f < fl.f1)), beside = (f, k) => (k < 0 || k >= F || air[k] ? f : k);
@@ -147,7 +160,7 @@ function posture(c, a, st, n, prop, ctx, legs) {
 		const seat = prop && a.o.part != null ? partOf(prop.parts, a.o.part, prop.id, `${c.id} sit at frame ${a.f}`) : null, toward = seat ? ownToWorld(prop, seat.c) : prop?.c;
 		const d = prop ? Math.hypot(toward[0] - st.p[0], toward[2] - st.p[1]) : 0.33, back = Math.min(0.35, d);
 		const top = Number.isFinite(a.o.height) ? a.o.height : prop.parts ? drawnSeat(prop, seat, st, back) : prop.c[1] + prop.size[1] / 2;
-		const r = sit(st, n, { y: top, back }, legs), h = r.frames.at(-1)?.p;
+		const r = sit(st, n, { y: top - (ctx.level ?? 0), back }, legs), h = r.frames.at(-1)?.p;
 		if (prop && h) ctx.note?.({ f: a.f, verb: "sit", prop: prop.id, off: flat(prop, h[0], h[2]), feetIn: st.feet.filter(ft => flat(prop, ft.g[0], ft.g[1]) === 0).length });
 		return r;
 	}
@@ -161,9 +174,9 @@ function posture(c, a, st, n, prop, ctx, legs) {
 /** s: the size of the body (size.js): the pad between a wrist and what it holds grows with the hand. */
 export function buildUpper(id, acts, props, s = 1) {
 	const keys = { L: [], R: [], footL: [], footR: [], elbowL: [], elbowR: [], lean: [], twist: [], hipTurn: [], bow: [], hip: [], look: [], aim: [], tilt: [] }, events = [], lineEvents = [];
-	for (const [f, verb, o = {}] of acts) {
+	for (const [n, [f, verb, o = {}]] of acts.entries()) {
 		if (BODY.has(verb)) continue;
-		const k = { f, over: o.over ?? (verb === "hold" && o.at === undefined ? 0 : 12), ease: o.ease ?? "inout", fast: o.fast }; // a hold with no at: at once
+		const k = { f, over: o.over ?? (verb === "hold" && o.at === undefined ? 0 : 12), ease: o.ease ?? "inout", fast: o.fast, ...(o.ease != null ? { eased: true } : {}) }; // a hold with no at: at once; eased: an ease written (flow.js joinKeys leaves it)
 		const line = props[LINES]?.get(o.prop);
 		if (line && (verb === "hold" || verb === "release")) lineHold(id, verb, o, k, keys, lineEvents, line); // line.js
 		else if (line) throw new Error(`engine-simple: ${id} ${verb} at frame ${f}: ${o.prop} is a line; a hand takes it with hold and lets go with release`);
@@ -177,6 +190,7 @@ export function buildUpper(id, acts, props, s = 1) {
 			keys.L.push({ ...k, pair: true, to: { at: o.at, prop: o.prop, placing: true, end: f + k.over } }); keys.R.push({ ...k, pair: true, to: { at: o.at, prop: o.prop, placing: true, end: f + k.over } }); // placing: engine.js asks place.js; end: the frame of the let-go
 			events.push({ f: f + k.over, prop: o.prop, holder: null, at: o.at });
 		} else if (verb === "pose") {
+			k.act = n; // the pose action its keys come from (flow.js joinKeys)
 			const L = o.L ?? o.hands, R = o.R ?? (Array.isArray(o.hands) ? [-o.hands[0], o.hands[1], o.hands[2]] : o.hands);
 			if (L !== undefined) keys.L.push({ ...k, to: L, shake: o.shake });
 			if (R !== undefined) keys.R.push({ ...k, to: R, shake: o.shake });
@@ -197,7 +211,8 @@ export function buildUpper(id, acts, props, s = 1) {
 		} else throw new Error(`engine-simple: unknown verb "${verb}"`);
 	}
 	for (const list of Object.values(keys)) list.sort((a, b) => a.f - b.f || (a.auto ? 0 : 1) - (b.auto ? 0 : 1)); // a key the engine adds comes before the spec's own at the same frame
-	return { keys, events, ...(lineEvents.length ? { lineEvents } : {}) };
+	const joined = joinKeys(keys, acts.filter(a => a[1] !== "pose").map(a => a[0])); // flow.js: short gaps between keys of a field closed, never across another action
+	return { keys, events, ...(lineEvents.length ? { lineEvents } : {}), ...(joined.length ? { joined } : {}) };
 }
 
 /** A hold: each hand's place on the prop is `at`, else where the hand is when the hold begins or the point of the prop
@@ -212,13 +227,15 @@ function holdKeys(id, f, k, o, keys, events) {
 		at[i] = o.at === undefined ? null : Array.isArray(o.at) && hands.length === 1 ? o.at : o.at?.[name[i]];
 		if (o.at !== undefined && !point(at[i])) throw new Error(`engine-simple: ${id} hold at frame ${f}: at wants [x, y, z] for one hand or {L: [x, y, z], R: [x, y, z]} for the hands named, got ${JSON.stringify(o.at)}`);
 	}
+	const word = i => (o.with !== null && typeof o.with === "object" ? o.with[name[i]] : o.with), meets = [0, 1].map(i => word(i) ?? "palm"); // with: the point of each hand its place is for (touch.js)
+	if (hands.some(i => !POINTS.includes(meets[i]))) throw new Error(`engine-simple: ${id} hold at frame ${f}: with wants ${POINTS.map(p => JSON.stringify(p)).join(", ")} for one hand or {L, R} of them for the hands named, got ${JSON.stringify(o.with)}`);
 	for (const i of hands) { // the keep key is held at the place itself (taken at once: no blend key)
-		const place = { on: o.prop, at: at[i] ?? undefined }, list = keys[name[i]], blend = wait.over > 0 ? { ...k, to: place } : null;
+		const place = { on: o.prop, at: at[i] ?? undefined, with: meets[i] }, list = keys[name[i]], blend = wait.over > 0 ? { ...k, to: place } : null;
 		const keep = { f: f + wait.over, over: 0, ease: "inout", fast: k.fast, to: "keep", place, auto: true, by: f, prop: o.prop }; // by: the spec's action that added it; prop: what it holds (load.js)
 		list.push(...(blend ? [blend, keep] : [keep]));
 		wait.hands.push({ i, place, list, blend, keep });
 	}
-	events.push({ f, prop: o.prop, holder: id, key: f, wait, ...(o.at === undefined && hands.length === 1 ? { hand: hands[0] } : { hands, at, share: true }) });
+	events.push({ f, prop: o.prop, holder: id, key: f, wait, point: meets, ...(o.at === undefined && hands.length === 1 ? { hand: hands[0] } : { hands, at, share: true }) });
 }
 
 /** The spec with its repeat actions written out. [f, "repeat", { len, times }] in the list of an id copies the other

@@ -9,6 +9,7 @@ import { serializeClip } from "../../src/lowvis/clip.js";
 import { INDEX as J, JOINT_COUNT, qRotate } from "../../src/lowvis/rig17.js";
 import { measure } from "../../src/lowvis/pi/measure.mjs";
 import { onPlaces, otherReach } from "../../src/lowvis/engine-simple/share.js";
+import { pointOf, propShapes, towardOn } from "../../src/lowvis/engine-simple/touch.js";
 
 const build = (spec, scene) => { const b = buildClip(structuredClone({ demo: "x", ...spec }), scene); return { ...b, parsed: JSON.parse(serializeClip(b.clip)) }; };
 const joint = (clip, id, f, j) => { const c = clip.characters.find(ch => ch.id === id), i = (f * JOINT_COUNT + j) * 3; return [c.pos[i], c.pos[i + 1], c.pos[i + 2]]; };
@@ -20,7 +21,11 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const turnDeg = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]))) * 180 / Math.PI;
 const mm = v => (v * 1000).toFixed(1);
 const HAND = { L: J.LeftHand, R: J.RightHand };
-const gap = (b, who, side, id, at, f) => dist(joint(b.parsed, who, f, HAND[side]), on(b.parsed, id, f, at));
+// a hand's place on a prop is its palm's (engine-simple/touch.js): the palm against the asked place met on the prop's
+// surface from the palm's side
+const palm = (b, who, side, f) => { const c = b.parsed.characters.find(ch => ch.id === who), w = joint(b.parsed, who, f, HAND[side]), o = qRotate(jointQ(b.parsed, who, f, HAND[side]), pointOf(HAND[side], "palm").off.map(v => v * (c.scale ?? 1))); return [w[0] + o[0], w[1] + o[1], w[2] + o[2]]; };
+const placeOf = (b, who, side, id, at, f) => { const p = b.parsed.props.find(q => q.id === id), st = prop(b.parsed, id, f); return towardOn(propShapes({ id, size: p.size, ball: p.shape === "sphere", c: st.c, q: st.q }, 1, true)[0].S, on(b.parsed, id, f, at), palm(b, who, side, f)); };
+const gap = (b, who, side, id, at, f) => dist(palm(b, who, side, f), placeOf(b, who, side, id, at, f));
 const worstGap = (b, who, side, id, at, from, to) => { let w = 0; for (let f = from; f < to; f++) w = Math.max(w, gap(b, who, side, id, at, f)); return w; };
 const maxStep = (b, id, from, to) => { let w = 0; for (let f = from; f < to; f++) w = Math.max(w, turnDeg(prop(b.parsed, id, f).q, prop(b.parsed, id, f - 1).q)); return w; };
 const one = (props, frames) => ({ frames, characters: [{ id: "a", at: [0, 0], heading: 0 }], props });
@@ -158,7 +163,7 @@ part(8, () => {
 // 9. the pull at the take is a fact of the entry's own and a row of its own; d stays the clip's gap on that frame
 // (the board on the floor further off than the body the reach assist lowers gets to: 0.97 m in front of the hips)
 part(9, () => {
-	const BOARD = { frames: 60, characters: [{ id: "p", at: [-0.6, 0.55], heading: 180 }], props: [{ id: "board", size: [1.6, 0.06, 0.4], at: [0, 0.03, -0.6], moves: true }] };
+	const BOARD = { frames: 60, characters: [{ id: "p", at: [-0.6, 0.55], heading: 180 }], props: [{ id: "board", size: [1.6, 0.06, 0.4], at: [0, 0.03, -0.7], moves: true }] }; // 0.7 m out: a palm reaches the board at 0.6 (engine-simple/touch.js)
 	const b = build({ p: [[20, "hold", { prop: "board", hand: "both", at: { L: [-0.75, 0, 0.18], R: [-0.45, 0, 0.18] }, over: 14 }]] }, BOARD);
 	const e = b.aux.reach.p[34][0], clip34 = gap(b, "p", "L", "board", [-0.75, 0, 0.18], 34);
 	assert.ok(Math.abs(e.d - clip34) < 0.001 && e.took > 0.05, `take frame: d is the clip's gap (${mm(e.d)} / ${mm(clip34)} mm), the pull its own fact (${mm(e.took)} mm)`);

@@ -4,7 +4,7 @@
 // the button, the outcome, the npm error class and a duration bucket. Never a
 // version string, a path, a command or npm's output. All three are passive
 // (analytics-strict.js), so none of them moves action_count_bucket.
-import { initAnalytics, track } from "../analytics.js";
+import { initAnalytics, noteUpdateStatus, track } from "../analytics.js";
 import { admit } from "../analytics-friction.js";
 import { bucketLong } from "../analytics-strict.js";
 
@@ -21,12 +21,16 @@ let send = (event, props) => {
 	initAnalytics().then(() => track(event, props), () => {});
 };
 let storage = () => globalThis.localStorage;
+let setStatus = noteUpdateStatus;
 const reportedHere = new Set();
 
-/** The chip became visible in the "available" view: once per session. */
+/** The chip became visible in the "available" view: once per session. That view exists only for a poll that said
+ * "outdated" (update-client.js nextUpdateState), so the event carries update_status "outdated" even when the page was
+ * served while this launch still read as "latest" (a release published since, or the launcher's cache was older). */
 export function noteNoticeShown(state) {
 	try {
 		if (state?.view !== "available" || !NOTICE_KINDS.has(state.kind)) return;
+		setStatus("outdated");
 		if (admit("update:notice_shown", 1)) send("update:notice_shown", { kind: state.kind, behind: state.behind });
 	} catch {
 		// Telemetry must never affect the notice.
@@ -69,6 +73,8 @@ function claim(key) {
 /** A poll result. A terminal install phase with its duration sends update:finished, once per install. */
 export function noteUpdatePolled(info) {
 	try {
+		// What the launcher says now, for every event after this one (analytics.js noteUpdateStatus).
+		if (info?.enabled && info.latest) setStatus(info.status);
 		if (!info || (info.phase !== "restart_needed" && info.phase !== "failed") || !Number.isFinite(info.durationMs)) return;
 		// The launcher holds one install at a time; its version, phase and wall time name it.
 		if (!claim(`${info.latest}|${info.phase}|${info.durationMs}`)) return;
@@ -81,10 +87,11 @@ export function noteUpdatePolled(info) {
 }
 
 /** Tests only: capture what is sent and substitute the storage; returns the restore. */
-export function updateTelemetrySeam(capture, store = null) {
-	const previous = { send, storage };
+export function updateTelemetrySeam(capture, store = null, status = () => {}) {
+	const previous = { send, storage, setStatus };
 	send = capture;
 	storage = () => store;
+	setStatus = status;
 	reportedHere.clear();
-	return () => { ({ send, storage } = previous); reportedHere.clear(); };
+	return () => { ({ send, storage, setStatus } = previous); reportedHere.clear(); };
 }

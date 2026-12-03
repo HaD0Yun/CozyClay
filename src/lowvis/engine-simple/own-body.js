@@ -5,8 +5,9 @@ import { INDEX as J } from "../rig17.js";
 import { EASE, X, Y, Z, add, len, mix, mixV, norm, qMul, qRotate, qY, sub } from "./math.js";
 import { solveSized } from "./size.js";
 import { reachEntry } from "./reach.js";
+import { meetPoint } from "./touch.js";
 
-const AXES = { x: X, y: Y, z: Z }, HAND = [J.LeftHand, J.RightHand];
+const AXES = { x: X, y: Y, z: Z };
 
 /** A place on the own body in the space the pose is solved in: joint `to.joint`, offset by `to.at` in that joint's own
  *  frame (the body frame at rest). On the first pass of a frame the joint is where the last solved pose had it, carried
@@ -70,7 +71,7 @@ export function ownReach(c, f, U, row, t) {
 	U.hands.forEach((h, i) => { if (row[i] && h.took) Object.assign(row[i], { took: h.took, tookWhy: h.tookWhy, prop: h.prop }); }); // took hold of a shared prop this short of its place (share.js)
 	U.hands.forEach((h, i) => { // a hand on its place on a shared prop: how far it ends from where its own action puts it
 		const own = h.own === "rest" ? add(c.solved.pos[J.Hips], qRotate(c.body[f].q, c.body[f].hands[i])) : h.own;
-		if (row[i] && own) Object.assign(row[i], { held: len(sub(c.solved.pos[HAND[i]], own)), heldKey: h.ownKey, prop: h.prop });
+		if (row[i] && own) Object.assign(row[i], { held: len(sub(meetPoint(c.solved, i, h.ownPoint, c.s), own)), heldKey: h.ownKey, prop: h.prop }); // ownPoint: the point of the hand that place is for (share.js, touch.js)
 	});
 	if (!c.keys.elbowL.length && !c.keys.elbowR.length) return row;
 	return [...row, ...U.hands.map(({ elbow: e, to, from, w }, i) => (e?.to && e.done ? reachEntry(c, 4 + i, e.key, e.self ? self(i, e.self) : e.to, { wrist: !!to || (!!from && w < 1), slow: c.solved.late[i], drift: e.self && len(sub(e.to, self(i, e.self))) }) : null))];

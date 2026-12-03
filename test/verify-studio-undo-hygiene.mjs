@@ -104,6 +104,8 @@ function fixture() {
 		createIkState: () => ({ keys: new Map(), tracked: new Set() }),
 		copyPhysicsKeys,
 		ko: (english) => english,
+		// edit:redone (src/domains/project-telemetry.js), which the inlined redoScene sends: a no-op here.
+		noteRedone: () => {},
 	};
 	scope.appContext = createAppContext({ clock: scope.opClockRef, history: scope.charHistoryRef, objectClock: scope.lastObjectOpRef, suppressObjectClock: scope.suppressObjectClockRef, characters: scope.charactersRef, notify: (...args) => scope.setToast(...args) }).forRender(scope);
 	scope.stageDomain = scope;

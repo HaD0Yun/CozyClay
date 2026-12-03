@@ -158,7 +158,14 @@
 			"event": "agent:turn_succeeded",
 			"props": {
 				"turn_id": "<turn>",
-				"duration_bucket": "<bucket>"
+				"duration_bucket": "<bucket>",
+				"engine": "lowvis",
+				"tokens_in": "<tokens>",
+				"tokens_out": "<tokens>",
+				"tokens_cache_read": "<tokens>",
+				"cost_cents": "0",
+				"provider": "openai-codex",
+				"model_family": "gpt"
 			}
 		},
 		{
@@ -311,7 +318,10 @@
 					"entries": 1,
 					"canUndoDirect": true
 				},
-				"warnings": []
+				"warnings": [],
+				"guide": {
+					"light": "stage.applyLighting { preset } (day, overcast, golden, dusk, night, interior, stage) writes all of stage.lighting and stage.keyLight; each field stays tunable. A light is an object (kind point-light, spot-light or directional-light, object.light), steady unless its flicker is set; object.glow makes a record self-lit; smoke, steam, fire, sparks, dust, rain, snow or a swing trail is an effect object (object.effect) the take carries. verify_result checks [\"lighting\"] renders the shot frame: the lights on each subject, and luma on the 16-235 scale: frameLuma (the frame's mean), each subject's luma (its body's median) and around (the median just around it). underFloor lists a frame under 43 and a body at 18.6 or under (black), which the turn's review also tells after a lighting change in a scene with a cast. A contact sheet shows lights and effects."
+				}
 			},
 			"eventSeq": 8
 		},
@@ -411,7 +421,14 @@
 			"event": "agent:turn_succeeded",
 			"props": {
 				"turn_id": "<turn>",
-				"duration_bucket": "<bucket>"
+				"duration_bucket": "<bucket>",
+				"engine": "lowvis",
+				"tokens_in": "<tokens>",
+				"tokens_out": "<tokens>",
+				"tokens_cache_read": "<tokens>",
+				"cost_cents": "0",
+				"provider": "faux",
+				"model_family": "scripted"
 			}
 		},
 		{

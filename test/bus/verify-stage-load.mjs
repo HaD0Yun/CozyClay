@@ -17,7 +17,7 @@ try {
   const dependencies = { appContext: f.scope.appContext, createSceneStage, createSceneHistoryStore, withCommandHistory, createIkState,
     DEFAULT_DURATION_S: 2, TIMELINE_FPS: 24, DEFAULT_ENVIRONMENT: 'a sunlit modern living room',
     restoredShotState: () => ({ shots: [], frameCount: 48 }), setScenes: f.scope.setScenes,
-    setActiveSceneId: id => { f.scope.activeSceneIdRef.current = id; }, track: () => {} };
+    setActiveSceneId: id => { f.scope.activeSceneIdRef.current = id; }, track: () => {}, noteSceneLoaded: () => false };
   const openScene = new Function(...Object.keys(dependencies), `${readStudioFunction('openScene')}\nreturn openScene;`)(...Object.values(dependencies));
   const next = { id: 'next-scene', objects: [], stage: createSceneStage({ environment: 'Loaded room', keyLight: { intensity: 500 } }) };
   openScene(next, [next]);

@@ -60,7 +60,9 @@ export function computePackageDigest(packageRoot) {
 	const absoluteRoot = resolve(packageRoot);
 	const files = [];
 	for (const entry of CONTENT_ROOTS) collectFiles(join(absoluteRoot, entry), absoluteRoot, files);
-	files.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
+	// By code unit, never localeCompare: that follows the machine's language, so a package signed under one language
+	// read as changed under another (Czech, Turkish, Hungarian and more order these paths differently).
+	files.sort((left, right) => left.relativePath < right.relativePath ? -1 : left.relativePath > right.relativePath ? 1 : 0);
 	const hash = createHash("sha256");
 	for (const file of files) {
 		hash.update(file.relativePath);
@@ -94,4 +96,15 @@ export function verifyPackageMarker(
 	} catch {
 		return false;
 	}
+}
+
+/**
+ * The telemetry gate (docs/privacy.md): only the signed npm package may send. A source checkout never does, nor a copy
+ * under another name or one whose files no longer match the signed marker. The digest reads every shipped file, so the
+ * answer is computed at most once per process and only when something asks (telemetry already off never asks).
+ */
+export function officialPackageCheck(packageRoot, { sourceCheckout, metadata, publicKey = PACKAGE_SIGNATURE_PUBLIC_KEY }) {
+	let answer = null;
+	return () => answer ??= !sourceCheckout && metadata?.name === "cozyclay"
+		&& verifyPackageMarker(join(packageRoot, "dist", "cozyclay-package.json"), packageRoot, metadata, publicKey);
 }

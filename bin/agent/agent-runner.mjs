@@ -2,6 +2,7 @@ import { summariseCanvasResult } from "./agent-tools.mjs";
 import { createReasoningFrames } from "./turn-frames.mjs";
 import { sanitizeUpstreamDetail } from "./agent-routes.mjs";
 import { budgetStudioRequest } from "./studio-context-budget.mjs";
+import { guidesInView } from "./studio-guides.mjs";
 import { createRetryingStream, retryAfterMs } from "./agent-stream.mjs";
 import { CODEX_SIGN_IN_EXPIRED, classifyProviderError, codexSignInLost, frameCodeOf } from "./agent-failure-codes.mjs";
 import { withAnthropicCacheBreakpoints } from "./anthropic-cache.mjs";
@@ -358,13 +359,15 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 			const prompt = typeof head?.content === "string" ? head.content : (head?.content ?? []).map((part) => part?.text ?? "").join("");
 			const view = budgetStudioRequest({ ...studioContextDiet({ messages: head ? messages.slice(1) : messages, systemPrompt: prompt }), tools: state.agent?.state.tools });
 			if (state.contextShown) view.messages = ensureContextBase(view.messages, state.contextShown.wholeOf, STUDIO_CONTEXT_SUPERSEDED); // a chain the budget cut short gets its whole context back
+			guidesInView(sessionId, view.messages); // the guides this request's view holds are the ones the conversation has (studio-guides.mjs)
 			return head ? [{ ...head, content: view.systemPrompt }, ...view.messages] : view.messages;
 		};
 
 		const ensureAgent = async (input) => {
 			const { pi, models: registry } = await ensureModels();
-			// Studio: the motion engine and whether this session has the motion tool decide the prompt, once, when the Agent is made (motion-door.mjs).
-			const activePrompt = input.systemPrompt || (input.surface === "studio" ? await (await import("./studio-motion-reference.mjs")).studioSystemPrompt({ engine: (await import("./motion-engine.mjs")).motionEngine(env), motion: Boolean(input.motionTool) }) : systemPrompt);
+			// Studio: the motion engine and whether this session has the motion tool decide the prompt, once, when the Agent is made (motion-door.mjs);
+			// a session without motion_result (a task: the motion tool waits for its motion) reads the motion paragraph without the "started" answer.
+			const activePrompt = input.systemPrompt || (input.surface === "studio" ? await (await import("./studio-motion-reference.mjs")).studioSystemPrompt({ engine: (await import("./motion-engine.mjs")).motionEngine(env), motion: Boolean(input.motionTool), background: (input.tools ?? []).some(tool => tool?.name === "motion_result") }) : systemPrompt);
 			const { resolveModel, resolveEffort } = await import("./providers.mjs");
 			const requested = input.model || DEFAULT_MODEL;
 			const slash = requested.indexOf("/");
@@ -381,7 +384,8 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 				const restored = sessionStore?.read?.(sessionId);
 				state.agent = new pi.Agent({
 					initialState: { systemPrompt: activePrompt, model: selected.model, thinkingLevel: thinkingLevel ?? "off", tools: await adapters(input), messages: restored?.history ?? [] },
-					streamFn: createRetryingStream({ ai: pi.ai, models: registry, refreshAuth, ...(answerDeadlineMs ? { answerDeadlineMs } : {}), onAttempt: (message) => { countAttempt(message); emitQuota(state.active?.queue, state.lastInput); } }),
+					// #1473: one shorter try per turn for an answer cut short (agent-stream.mjs); a second one ends the turn as truncated.
+					streamFn: createRetryingStream({ ai: pi.ai, models: registry, refreshAuth, recoverTruncation: () => Boolean(state.active && !state.active.truncationRecovered && (state.active.truncationRecovered = true)), ...(answerDeadlineMs ? { answerDeadlineMs } : {}), onAttempt: (message) => { countAttempt(message); emitQuota(state.active?.queue, state.lastInput); } }),
 					transformContext: studioView,
 					// keeps the output limit this request really sent, for a turn that runs out of it (finish)
 					onPayload: (payload, model) => { if (state.active) state.active.maxTokens = payload?.max_tokens ?? payload?.max_completion_tokens ?? payload?.max_output_tokens; return model?.api === "anthropic-messages" ? withAnthropicCacheBreakpoints(payload, model) : undefined; },
@@ -406,6 +410,12 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 						const text = await unfinished({ failed });
 						if (text && !failed && !state.lastInput?.signal?.aborted) state.agent.followUp({ role: "user", content: [{ type: "text", text }], timestamp: Date.now() });
 						return undefined;
+					},
+					// input.heard (event-delivery.mjs): at a step after which the loop calls the model again anyway, the engine's note of
+					// the events that concern this run, in the batch steering messages enter; never a model call of its own.
+					prepareNextTurn: async () => {
+						const input = state.lastInput, heard = input?.signal?.aborted || typeof input?.heard !== "function" ? null : await input.heard();
+						return heard ? { messages: [{ timestamp: Date.now(), ...heard }] } : undefined;
 					},
 					steeringMode: "one-at-a-time",
 					maxRetryDelayMs: RETRY_MAX_DELAY_MS,
@@ -492,7 +502,7 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 					queue.push({ type: "error", code, message: signInLost ? CODEX_SIGN_IN_EXPIRED : outOfTokens || detail || fallback, ...(classified.status && !signInLost ? { status: classified.status } : {}), ...limited });
 				}
 				// a steer the run ended before reading is taken back out of its queue and reported, before done (steer-inbox.mjs)
-				state.active.inbox.close(); if (state.active.pendingContext) queue.push(state.active.pendingContext); queue.push({ type: "done", usage: { ...state.active.usage }, ...(state.lastInput?.reportCost ? { cost: state.active.cost ?? 0 } : {}) });
+				state.active.inbox.close(); if (state.active.pendingContext) queue.push(state.active.pendingContext); queue.push({ type: "done", usage: { ...state.active.usage }, ...(state.lastInput?.reportCost ? { cost: state.active.cost ?? 0 } : {}), ...(state.lastInput?.reportModel ? { turnModel: { provider: state.provider ?? null, id: state.currentModel?.id ?? null } } : {}) }); // turnModel: the turn's telemetry reads it, and takes it off (turn-telemetry.mjs)
 				queue.close();
 			};
 			// eventAt: any event of the run, a model still streaming among them (the main turn's no-progress guard, studio-task-routes.mjs)

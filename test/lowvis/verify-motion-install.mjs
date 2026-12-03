@@ -2,7 +2,7 @@
 // What the motion tool installs, when, and what survives it (bin/agent/motion-run.mjs, motion-door.mjs, motion-job.mjs,
 // src/lowvis/studio/install.js):
 //  1. only a motion the writer answered for with its report is installed: a run stopped at a limit, a report with the
-//     line "Install: no", a motion that is the one that plays, a stop on request before the install and another scene
+//     call that says install: false, a motion that is the one that plays, a stop on request before the install and another scene
 //     open than the motion's install nothing and say why; the last compiled motion can then be installed on request; an
 //     install answers the receipt ids of its edits (the steps that changed the scene), newest first
 //  2. a plain turn's motion outlives a stopped turn: the writer is not stopped, nothing is installed while no turn runs,
@@ -57,9 +57,9 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 2));
 	const later = await done.install();
 	assert.deepEqual([later.installed, later.undo], [true, UNDO], "installed on request: the receipts of its edits, newest first, without the step that changed nothing");
 	// a report that says not to install
-	({ done, installs } = await ask({ finished: true, report: "The hands still slip.\nInstall: no (the grip is not fixed yet)\nMissing: none", missing: "none" }));
+	({ done, installs } = await ask({ finished: true, report: "The hands still slip: the grip is not fixed yet, so it stays out.", missing: "none", install: false, fields: { via: "report call", given: ["missing", "install"] } }));
 	assert.deepEqual([installs.length, done.installed, typeof done.install], [0, false, "function"]);
-	assert.equal(done.notInstalled, "The motion writer's report says not to install its last compiled motion (compile 3, 48 frames) (Install: no).");
+	assert.equal(done.notInstalled, "The motion writer's report says not to install its last compiled motion (compile 3, 48 frames) (install: false).");
 	// a report with the scene and spec of the motion that plays: nothing new, nothing to offer
 	({ done, installs } = await ask({ finished: true, report: "Nothing was changed.\nMissing: none", missing: "none" }, { playing: { name: "agent-20260101-000000-aaaa", scene: SCENE, spec: SPEC } }));
 	assert.deepEqual([installs.length, done.installed, done.install, done.kept?.name], [0, false, undefined, "agent-20260101-000000-aaaa"]);
@@ -85,7 +85,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 2));
 	assert.deepEqual([again.installed, typeof again.install, installs.length], [false, "function", 0], "still another scene: kept out again, offered again");
 	other = false;
 	assert.deepEqual([(await again.install()).installed, installs.length], [true, 1]);
-	console.log("PASS install: only an answered motion goes in; a limit, Install: no, the playing motion, a stop and another scene are told; receipts of the edits, newest first");
+	console.log("PASS install: only an answered motion goes in; a limit, install: false, the playing motion, a stop and another scene are told; receipts of the edits, newest first");
 }
 
 // --- 2. a plain turn's motion outlives a stopped turn ---
@@ -179,11 +179,13 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 2));
 		assert.deepEqual(order, ["a mark", "b mark", "install"]);
 	}
 	// the user's Stop reaches the door at once (stopped); the run winds down later (unfinished). A writer that ends in
-	// between installs nothing in the stopped turn
+	// between installs nothing in the stopped turn, nor in a later one unasked: the install is kept out (code "kept", as
+	// motion-run.mjs keptOut answers it) and offered; motion_result install: true installs it
 	{
 		const between = new Map(), ran = [], stopping = new AbortController();
 		let end;
-		const slow = async ({ onScene, exclusive }) => { onScene({ characters: { c1: "c1" }, props: {} }); await new Promise(resolve => { end = resolve; }); return exclusive(async () => { ran.push("install"); return { report: "Done.", frames: 24, characterIds: ["c1"], objectIds: [], switched: [], installed: true, undo: ["r1"] }; }); };
+		const installing = exclusive => exclusive(async () => { ran.push("install"); return { report: "Done.", frames: 24, characterIds: ["c1"], objectIds: [], switched: [], installed: true, undo: ["r1"] }; });
+		const slow = async ({ onScene, exclusive }) => { onScene({ characters: { c1: "c1" }, props: {} }); await new Promise(resolve => { end = resolve; }); try { return await installing(exclusive); } catch (error) { if (error.code !== "kept") throw error; return { report: "Done.", frames: 24, characterIds: [], objectIds: [], switched: [], installed: false, notInstalled: error.message, install: () => installing(exclusive) }; } };
 		const held = createMotionDoor({ background: true, key: "conv-s", jobs: between, run: slow, mark: async () => { ran.push("mark 1"); }, rollback: async () => {}, stopped: stopping.signal });
 		await held.handler({ request: "x" }, {});
 		stopping.abort();
@@ -191,8 +193,10 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 2));
 		assert.deepEqual(ran, [], "the writer ended between the Stop and the end of the run: nothing installed");
 		assert.equal(await held.unfinished({ failed: true }), null);
 		const next = createMotionDoor({ background: true, key: "conv-s", jobs: between, run: slow, mark: async () => { ran.push("mark 2"); }, rollback: async () => {} });
-		assert.equal((await next.with([]).find(tool => tool.name === "motion_result").handler({}, {})).installed, true);
-		assert.deepEqual(ran, ["mark 2", "install"]);
+		const answer = await next.with([]).find(tool => tool.name === "motion_result").handler({}, {});
+		assert.deepEqual([answer.installed, answer.notInstalled, ran], [false, "The user stopped the turn that asked for this motion, so its last compiled motion is not installed.", []], "the next turn's motion_result answers it kept out");
+		assert.equal((await next.with([]).find(tool => tool.name === "motion_result").handler({ install: true }, {})).installed, true);
+		assert.deepEqual(ran, ["mark 2", "install"], "asked for, it goes in, in the turn that asked");
 	}
 	// without a place to keep it (a door with no key) a stop still stops the motion, as before
 	aborted = false;

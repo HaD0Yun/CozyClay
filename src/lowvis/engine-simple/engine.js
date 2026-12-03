@@ -5,21 +5,13 @@
 //   Body layer (feet and pelvis):
 //     idle | walk {to:[x,z], heading?, facing?, steps?, burst?, first?:"L"|"R", end?:{L:[left,fwd],R:[..]}, stepFrames?, ease?} | run {to} | push {to} | turn {heading}
 //     A `to` here or in launch may be a place on a prop as for a hand: the floor under it as the scene puts the prop.
+//     A planted foot stands on a top under it up to 0.43 m (times the body's scale) over the plant before; a run's on none higher.
 //     sit {on:propId} | stand | kneel | lie {on:propId, head:deg}
 //     A prop with parts (its drawn shape): sit {on} sits on the highest part top under the hips (sit {on, part}: on that
 //     part's top), and on any body action `on` it but lie each foot stands on the part top under it (up to 0.5 m up).
 //     launch {to?:[x,z], heading?, vel?:[x,y,z]}   the body leaves the ground: from this frame to its next body action its
-//     hips fly the path gravity gives (9.8 m/s2) from where they are (a tilt key's shift counted; one still blending
-//     as it comes down counts at the value it ends on), as high as that time in the air takes them, and it comes down on to
-//     (default: where the speed along the ground it had carries it), facing heading. vel (m/s): it leaves with that
-//     velocity as nearly as whole frames in the air allow (to is not read), comes down where gravity brings it and
-//     stands; its next body action, if that comes first, ends the flight there, at other speeds. On frame 0, or on the
-//     frame another launch comes down, it first stands one frame. The engine makes the crouch and push before it and
-//     the give after it from the flight's speeds; the feet leave the floor and plant where it comes down. A walk, run
-//     or push straight into it does not stop first, and its legs stride on in the air (a keyed foot wins there). It
-//     stops first with steps, facing, end or a turn on the spot added at its end, under 4 frames, or as a walk or run
-//     under 0.5 m times the body's scale. Pose keys go on in the air (a foot's at is then measured from the floor
-//     point raised as far as the hips are over where they left the ground).
+//     hips fly the path gravity gives, as high as that time in the air takes them, and it comes down on to, facing heading;
+//     or it leaves with the velocity vel (m/s) and comes down where gravity brings it (detail on use).
 //     sit / stand / kneel / lie {over}: `over` = frames the change takes (default and most: up to the next body
 //     action), then the posture holds. `over: 0` = in it at once: at frame 0 the figure begins the clip in it, placed
 //     from its scene `at` and `heading` as at the end of the change.
@@ -52,13 +44,13 @@
 //     what was walked.
 //   Upper layer (each field keeps its value until a later action changes it; `over` = blend frames, `ease` = name):
 //     Where a hands, L, R, lean, bow, twist, hipTurn, hip or tilt key with ease inout starts on the frame the inout key
-//     before it in that field ends, the field is at the earlier key's target on that frame and passes it without
-//     stopping, at the speed the targets before and after give (per coordinate, a hand's in the body frame and no more
-//     than lets it be on that target on that frame at the most a hand moves per frame; none in a coordinate that turns
-//     back there); such a key that starts while the key before it still blends starts where the field's move of the
-//     frame before takes it and goes on with the part of that speed that goes toward its own target. Not so: a blend
-//     to "rest" and the blends of carry and place start from a stop and stop on their targets, a blend from "rest"
-//     starts at rest, and a hold's blend of a hand to its place stops on it.
+//     before it in that field ends, the field passes that target without stopping, at the speed the targets before and
+//     after give (per coordinate, a hand's in the body frame, within its most per frame; none in a coordinate that
+//     turns back there); one that starts while the key before still blends goes on with the part of the field's speed
+//     toward its target. A pose with no ease or fast whose keys there all start the same 1 to 3 frames (at most over/3)
+//     after such blends end starts that much earlier (hands only to body-frame points, no foot or elbow key, no verb
+//     but pose in the gap or on its frame, its look or aim key before ended; each target's frame stays). Not so: blends
+//     to or from "rest", of carry or place start and end at a stop; a hold's blend stops on its place.
 //     pose {hands|L|R: target, lean:deg (chest), bow:deg (hinge at the hips), twist:deg, hipTurn:deg, hip:[x,y,z], look: id|[x,y,z]|"fwd", nod:n, shake:n,
 //           aim:[x,y,z]|{x?,y?,z?:[x,y,z], world?:true}|"off", elbowL|elbowR: target, fast:true, over, ease}
 //       a hand target out of reach lowers the body beyond its bow and hip: the trunk up to about 80 deg, the legs for the rest
@@ -80,6 +72,14 @@
 //                      centre, along the prop's axes; a hold's at of a hand may be {part, at?} too
 //                    | {on:characterId, part, at?}   a place on a body's drawn part, its own too (a part has its
 //                      joint's name): at from the part's centre in that joint's frame; as a ride: on that joint, there
+//       a hand target on a thing (in a prop's box or drawn part or a body's drawn part, or within 0.05 m of its surface;
+//         {prop, face}, {chest} and a hold's places always; a point in the body frame or {world}: on a prop this
+//         character does not hold) is the palm's place: the palm lies on the surface there, facing it, the hand across a
+//         long thing thinner than 0.1 m and flat on a wider one (both lengths times the body's scale), turned toward it
+//         within the wrist's range (what is left is told). A target on nothing has the wrist on it; any target of a hand
+//         that holds, the point it holds with. Every object form and a hold take with: "palm"|"back"|"edge"|"wrist" (the
+//         point of the hand that goes there; wrist: the joint itself, no turn of its own; {L, R} on a hold), every
+//         object form fingers: [x,y,z] (body frame: the way the hand's long axis lies)
 //       elbowL|elbowR: a hand target form or "rest"; the elbow bends toward it and lies on it when the wrist's place
 //         and the arm's length allow; a wrist with no target of its own goes with it: the whole arm turns about the
 //         shoulder as one piece, keeping its bend (a wrist blending to or from its own target: by the part of the
@@ -90,8 +90,9 @@
 //                                      carry takes the prop from any other hands
 //     hold {prop, hand:"R"|"L"|"both", at?, over}   these hands of this character hold the prop until they let go;
 //       its other hand and hands of other characters that hold it hold on too (a carry of its own ends). at = each
-//       wrist's place on the prop, [x,y,z] as in {on} ({L:[..], R:[..]} for both); no at = where the hand is on the
-//       hold's frame, brought to within 0.03 m of the prop. With over 0 (the default with no at) or with each hand
+//       hand's place on the prop, [x,y,z] as in {on} ({L:[..], R:[..]} for both), met on its surface; no at = the point
+//       of its surface nearest the palm where the hand is on the hold's frame (from farther than 0.03 m the prop is
+//       pulled to the hand). With over 0 (the default with no at) or with each hand
 //       within 0.03 m of its place they take hold on that frame (with no at, where they are); else they go there over
 //       `over` frames (the hand speed limit below still holds) and take hold when they end.
 //       A holding hand stays where it took hold in the body frame until a later pose moves it (a walk, run or push
@@ -135,7 +136,27 @@
 //       that place in `over` frames (default 12, or the fewer frames to its next key or since its key before; 0, 1,
 //       frame 0: at once). Until a later key of its own or a hand takes it off. While a hand holds it the ride waits (written while it is held, or taken on its frame: from the let-go)
 //     hide | show   from this frame the prop is not drawn / drawn again; nothing else about it changes
-//   Lines: a scene prop { id, line: { length, thick }, at, turn? } (no size) is a line: a rope, cable, strap. The engine
+//   Lines: a scene prop { id, line: { length, thick }, at, turn? } (no size) is a line: a rope, cable, strap. Its keys
+//     tie {at, to, over?} | over {to} | untie {at?, to?} | hide | show, a hand's hold {prop: lineId, hand, at?} and
+//     target {on: lineId, at}: at is metres along it from one end, to is {on: propId, at?}, {joint, of, at?} or
+//     {world: [x,y,z]} (detail on use).
+//     It pulls nothing (what holds or ties it never feels it) and touches no body; no knots, coils or wraps.
+// Angles in a spec are degrees; lengths are metres.
+// ON USE. The detail of the words above marked (detail on use), told once when a scene or spec has the thing
+// (src/lowvis/pi/manual-parts.mjs): each paragraph starts with its name and a colon.
+// launch: launch {to?:[x,z], heading?, vel?:[x,y,z]}   the body leaves the ground: from this frame to its next body action its
+//     hips fly the path gravity gives (9.8 m/s2) from where they are (a tilt key's shift counted; one still blending
+//     as it comes down counts at the value it ends on), as high as that time in the air takes them, and it comes down on to
+//     (default: where the speed along the ground it had carries it), facing heading. vel (m/s): it leaves with that
+//     velocity as nearly as whole frames in the air allow (to is not read), comes down where gravity brings it and
+//     stands; its next body action, if that comes first, ends the flight there, at other speeds. On frame 0, or on the
+//     frame another launch comes down, it first stands one frame. The engine makes the crouch and push before it and
+//     the give after it from the flight's speeds; the feet leave the floor and plant where it comes down. A walk, run
+//     or push straight into it does not stop first, and its legs stride on in the air (a keyed foot wins there). It
+//     stops first with steps, facing, end or a turn on the spot added at its end, under 4 frames, or as a walk or run
+//     under 0.5 m times the body's scale. Pose keys go on in the air (a foot's at is then measured from the floor
+//     point raised as far as the hips are over where they left the ground).
+// line: Lines: the engine
 //     solves its shape each frame: it hangs, swings and settles under gravity, lies on the floor and on props
 //     (their drawn parts), and between two fastened points further apart than its length it is pulled straight and drawn longer.
 //     Before frame 0 it lies straight along X (turned by turn) with its middle at `at`, goes to what frame 0 fastens
@@ -147,14 +168,12 @@
 //     A hand: hold {prop: lineId, hand, at?: metres | {L, R}, over?} takes it there (no at: where it is nearest the
 //     hand, at once) until release; a hand target {on: lineId, at: metres} is that point as the frame before left it,
 //     a look at lineId its middle.
-//     It pulls nothing (what holds or ties it never feels it) and touches no body; no knots, coils or wraps.
-// Angles in a spec are degrees; lengths are metres.
 import { DEMOS } from "../demos.js";
 import { INDEX as J, OFFSET, qAxisAngle } from "../rig17.js";
 import { addCharacter, addProp, createClip, setPose } from "../clip.js";
 import { add, poseEase, toJerk, clamp, dot, len, mix, mixV, mul, qConj, qMul, qRotate, qSlerp, qX, qY, rad, sub } from "./math.js";
 import { keyPose, propKeys, shownAt } from "./prop-keys.js";
-import { carriedBuild } from "./carry.js";
+import { carriedBuild } from "./carry.js"; import { keepSteps } from "./line-memo.js";
 import { arcSized, buildBodySized, solveSized } from "./size.js"; import { balanceSolve } from "./balance.js"; // the balance assist (LOWVIS_BALANCE_ASSIST=1)
 import { PAD, grab, offBox, toOwn, toWorld } from "./prop-frame.js";
 import { bodyCarriers, buildUpper, expandRepeats, partBoxes, resolveParts, shiftOf, lowerOf } from "./spec-layers.js";
@@ -166,7 +185,7 @@ import { reachEntry } from "./reach.js";
 import { inHand, settleHold } from "./take.js"; import { holdPalms, holdRamps, markHolds, planHolds, turnsOf } from "./hand-hold.js";
 import { placeTarget, placeWhy } from "./place.js"; import { balance, carryNear, liftKey, liftOff, liftU, massNotes, massOf } from "./load.js";
 import { flowAdd, handsMoved, heldSwing, startHand, startScalar, swungBefore, travelSpans } from "./flow.js";
-import { LINES, isLine, lineLines, lineMiddle, lineProblems, linesOut, makeLines, solveLines, splitLines } from "./line.js";
+import { LINES, isLine, lineLines, lineMiddle, lineProblems, linesOut, makeLines, solveLines, splitLines } from "./line.js"; import { handTouch, keepPlace, keyTouch, meetPoints, toBody, touchLog, touchNotes, touchReach } from "./hand-touch.js";
 export { NOTES, expandRepeats, isLine, lineLines, lineProblems, splitLines };
 
 const HAND = [J.LeftHand, J.RightHand], UPLEG = [J.LeftUpLeg, J.RightUpLeg];
@@ -176,23 +195,23 @@ const HAND = [J.LeftHand, J.RightHand], UPLEG = [J.LeftUpLeg, J.RightUpLeg];
  *  aux.reach[characterId][frame] = [L hand, R hand, L foot, R foot], each null or { key, d }: d metres between the limb
  *  and the target the action of frame `key` gave it, on the frames after that action's blend has ended. A spec with a
  *  body on a prop that moves is built again with that body carried (carry.js; aux.carried where the two do not settle). */
-export function buildClip(written, def = DEMOS[written.demo]) { def = splitLines(def); return carriedBuild(written, def, (w, d, car) => planHolds(() => buildOnce(w, d, car)), bodyCarriers(written, def)); } // planHolds: hand-hold.js
+export function buildClip(written, def = DEMOS[written.demo]) { def = splitLines(def); return keepSteps(() => carriedBuild(written, def, (w, d, car) => planHolds(() => buildOnce(w, d, car)), bodyCarriers(written, def))); } // planHolds: hand-hold.js; keepSteps: line-memo.js
 function buildOnce(written, def, carrier) {
 	const repeat = expandRepeats(written, def.frames), spec = resolveFloor(resolveParts(repeat.spec, def), def); // a place on a drawn part as the prop's own (parts.js), a floor target on a prop as [x, z] (floor-place.js)
 	const F = def.frames, clip = createClip({ demo: spec.demo, engine: "simple", frameCount: F });
 	const props = Object.fromEntries(def.props.map(p => [p.id, {
-		id: p.id, size: p.size, parts: partBoxes(p), c: p.at.slice(), turn: rad(p.turn ?? 0), yaw: rad(p.turn ?? 0), q: p.turn ? qY(rad(p.turn)) : [0, 0, 0, 1], holder: null, hand: null, moves: !!p.moves, h1: p.at.slice(), h2: p.at.slice(), mass: massOf(p),
+		id: p.id, size: p.size, parts: partBoxes(p), ball: p.shape === "sphere", c: p.at.slice(), turn: rad(p.turn ?? 0), yaw: rad(p.turn ?? 0), q: p.turn ? qY(rad(p.turn)) : [0, 0, 0, 1], holder: null, hand: null, moves: !!p.moves, hollow: !!p.hollow, h1: p.at.slice(), h2: p.at.slice(), mass: massOf(p),
 		...propKeys(spec[p.id] ?? []), // keys, shownKeys (prop-keys.js)
 	}]));
 	const hollow = new Set(def.props.filter(p => p.hollow).map(p => p.id)); if (def.lines?.length) props[LINES] = makeLines(def.lines, spec); const inside = (p, x, z) => { const [lx, lz] = toOwn(p, x - p.c[0], z - p.c[2]); return Math.abs(lx) <= p.size[0] / 2 && Math.abs(lz) <= p.size[2] / 2; }; // lines: line.js
 	const ground = (x, z, step = 0.3) => Math.max(0, ...Object.values(props).filter(p => !p.moves && p.c[1] + p.size[1] / 2 <= step && inside(p, x, z)).map(p => p.c[1] + p.size[1] / 2));
-	const seats = [], walks = [], legs = []; // every sit on a prop: how far its hips end from the seat top, how many feet stand inside the prop; walks: a count not walked as written (gait.js told); legs: each posture change's legs (legs.js)
+	const seats = [], walks = [], legs = [], raised = []; // every sit on a prop: how far its hips end from the seat top, how many feet stand inside the prop; walks: a count not walked as written (gait.js told); legs: each posture change's legs (legs.js)
 	const chars = def.characters.map(c => {
 		const acts = (spec[c.id] ?? []).slice().sort((a, b) => a[0] - b[0]), s = c.scale ?? 1; // s: the body's size (size.js); a floor it stands on is at most 0.3 m x s high
 		const out = Object.assign(addCharacter(clip, c.id), s === 1 ? {} : { scale: s }, c.tint ? { tint: c.tint } : {});
-		return (upper => ({ id: c.id, s, travels: travelSpans(acts, F), body: buildBodySized(c, acts, F, { props, ground: (x, z) => ground(x, z, 0.3 * s), note: e => seats.push({ who: c.id, ...e }), walked: e => walks.push({ who: c.id, ...e }), legs: e => legs.push({ who: c.id, ...e }), carrier, lift: shiftOf(upper.keys.tilt), lower: lowerOf(upper.keys.hip) }, s), ...upper, out, rest: [true, true], up: [0, 0], last: {}, cur: {}, pose: null }))(buildUpper(c.id, acts, props, s)); // lift: where the tilt keys' shift moves the body, lower: how far the hip keys lower it (air.js)
+		return (upper => ({ id: c.id, s, travels: travelSpans(acts, F), body: buildBodySized(c, acts, F, { props, ground: (x, z) => ground(x, z, 0.3 * s), note: e => seats.push({ who: c.id, ...e }), walked: e => walks.push({ who: c.id, ...e }), raised: e => raised.push({ who: c.id, ...e }), legs: e => legs.push({ who: c.id, ...e }), carrier, lift: shiftOf(upper.keys.tilt), lower: lowerOf(upper.keys.hip) }, s), ...upper, out, rest: [true, true], up: [0, 0], last: {}, cur: {}, pose: null }))(buildUpper(c.id, acts, props, s)); // lift: where the tilt keys' shift moves the body, lower: how far the hip keys lower it (air.js)
 	});
-	const holds = new Map(), shapes = Object.fromEntries(def.props.map(p => [p.id, p.shape])); const byId = Object.fromEntries(chars.map(c => [c.id, c])); for (const c of chars) for (const e of c.lineEvents ?? []) props[LINES].get(e.prop).events.push(e); // holds of a line (line.js lineHold)
+	const joined = chars.flatMap(c => (c.joined ?? []).map(j => ({ who: c.id, ...j }))); if (joined.length) clip.stats.joined = joined; const holds = new Map(), shapes = Object.fromEntries(def.props.map(p => [p.id, p.shape])); const byId = Object.fromEntries(chars.map(c => [c.id, c])); for (const c of chars) for (const e of c.lineEvents ?? []) props[LINES].get(e.prop).events.push(e); // joined: the short gaps a pose closed (flow.js joinKeys); holds of a line (line.js lineHold)
 	const outProps = def.props.map(p => ({ p: props[p.id], out: Object.assign(addProp(clip, p.id, p.size, p.moves ? F : 1), p.shape ? { shape: p.shape } : {}, p.moves ? { by: [] } : {}, props[p.id].shownKeys.length ? { shown: [] } : {}) })); // by: what carries a moving prop on each frame, shown: whether it is drawn (clip.js)
 	const aux = { contacts: Object.fromEntries(chars.map(c => [c.id, []])), holders: Object.fromEntries(def.props.map(p => [p.id, []])), placed: [] };
 	Object.assign(aux, {
@@ -203,7 +222,7 @@ function buildOnce(written, def, carrier) {
 	}); const masses = def.props.filter(p => massOf(p)); if (masses.length) Object.assign(aux, { mass: Object.fromEntries(masses.map(p => [p.id, p.mass])), load: {} }); // load.js: only with a mass
 
 	// One frame of a launched prop: a ball of radius size[1] / 2 in small sub-steps, so it cannot pass through a wall.
-	const flights = chars.flatMap(c => [...new Set(c.body.map(B => B.air).filter(Boolean))].map(fl => ({ who: c.id, ...fl }))); if (flights.length) aux.flights = flights; if (legs.length) aux.legs = legs; const walls = Object.values(props).filter(o => !o.moves && o.c[1] + o.size[1] / 2 > 0.3); // launches (air.js), posture changes (legs-told.js)
+	const flights = chars.flatMap(c => [...new Set(c.body.map(B => B.air).filter(Boolean))].map(fl => ({ who: c.id, ...fl }))); if (flights.length) aux.flights = flights; if (legs.length) aux.legs = legs; if (raised.length) aux.raised = raised; const walls = Object.values(props).filter(o => !o.moves && o.c[1] + o.size[1] / 2 > 0.3); // launches (air.js), posture changes (legs-told.js)
 	const fly = p => {
 		const r = p.size[1] / 2, b = p.fly.bounce, n = Math.max(1, Math.ceil(len(p.vel) / 0.03)), sp = Math.hypot(p.vel[0], p.vel[2]);
 		let floor = 0;
@@ -254,7 +273,7 @@ function buildOnce(written, def, carrier) {
 		const ch = (o.poseNow ?? solveSized(oB, {}, o.s)).pos[J.Spine2]; // palms on the other figure's chest
 		return [ch[0] - dx * 0.15 * o.s + dz * s * 0.1 * o.s, ch[1] + 0.03 * o.s, ch[2] - dz * 0.15 * o.s - dx * s * 0.1 * o.s];
 	};
-	const active = (list, f) => list.findLast(k => k.f <= f);
+	const active = (list, f) => list.findLast(k => k.f <= f); const rawOf = (c, i, to, f, final) => (final && !Array.isArray(to) && typeof to.on === "string" && props[to.on] ? onPoint(props, to, true) : final && !Array.isArray(to) && to.of ? otherPoint(byId, to, f, true) : handTarget(c, i, to, f)); // a target's point; final: as its thing ended the frame (hand-touch.js)
 	const prog = (k, f) => k.over > 0 ? (f - k.f) / k.over : 1; // over: 0 = at once
 	// the key before k, if its blend has ended by frame f: the new key then starts exactly from that key's target
 	const ended = (list, k, f) => { const prev = list[list.indexOf(k) - 1]; return prev && f - prev.f >= prev.over ? prev : null; };
@@ -278,7 +297,6 @@ function buildOnce(written, def, carrier) {
 		const q = qMul(qMul(yawQ, qMul(qX(t[0]), qAxisAngle([0, 0, 1], -t[1]))), qConj(yawQ));
 		return { q, inv: qConj(q), pivot, shift: [t[2], t[3], t[4]] };
 	};
-	const toBody = (T, p) => T ? add(T.pivot, qRotate(T.inv, sub(sub(p, T.shift), T.pivot))) : p;
 	const tilted = (T, pose) => T ? { ...pose, pos: pose.pos.map(p => add(add(T.pivot, qRotate(T.q, sub(p, T.pivot))), T.shift)), quat: pose.quat.map(q => qMul(T.q, q)) } : pose;
 	// a hand target in the space the pose is solved in: a body-frame or own-body target as it is, any other brought in from the world
 	const target = (c, i, to, f) => Array.isArray(to) || (to.joint && !to.of) ? handTarget(c, i, to, f) : toBody(c.tilt, handTarget(c, i, to, f));
@@ -291,12 +309,13 @@ function buildOnce(written, def, carrier) {
 				if (k.from === undefined) {
 					const prev = ended(list, k, f), toLocal = (p, b) => qRotate(qY(-b.yaw), sub(p, b.p)), here = c.pose ? toLocal(c.pose.pos[HAND[i]], c.prevB) : null, hang = qRotate(qY(-B.yaw), qRotate(B.q, B.hands[i]));
 					const at = q => (q.to === "rest" ? null : q.to === "keep" ? (q.place ? toLocal(target(c, i, q.place, f), B) : here) : toLocal(target(c, i, q.to, f), B)); // a keep that a later key of its frame hid: its place, else where the hand is
-					const local = prev ? (prev.moved && here ? here : at(prev)) : here; liftKey(c, k, prev, props, aux); // a keep the engine moved (load.js, solve.js lift): from where the hand is
-					k.from = !prev && c.rest[i] ? null : local;
-					if (k.to === "keep") { k.to = k.place ? at(k) : (swungBefore(c, i, f) > 0 ? here : local) ?? "rest"; k.keptUp = c.up[i] > 0.5; } startHand(list, k, prev, c.handVel?.[i], 0.12 * c.s, at, here ?? hang, add(U.hip, hang)); // flow.js
+					const local = prev ? ((prev.moved || prev.touch || c.spot?.[i]) && here ? here : at(prev)) : here; liftKey(c, k, prev, props, aux); // a keep the engine moved (load.js, solve.js lift), or a key that put a point of the hand on a surface: from where the hand is
+					k.from = !prev && c.rest[i] ? null : local; if (prev && here && c.spot?.[i]) k.fromAt = toLocal(c.spot[i], c.prevB); k.fromD = c.touchD?.[i] ?? null; k.touch = keyTouch(c, i, k, k.to === "keep" ? k.place : k.to, f, { props, byId, figure: def.figure, toBody: p => toBody(c.tilt, p), inv: () => c.tilt?.inv }, to => handTarget(c, i, to, f), k.to === "keep"); // fromD: the hand's turn on a surface where this key starts; touch: a target on a surface, a place for the palm (hand-touch.js)
+					if (k.to === "keep") { k.to = k.place ? (k.touch ? toLocal(toBody(c.tilt, keepPlace(c, i, k.touch, handTarget(c, i, k.place, f), c.world)), B) : at(k)) : (swungBefore(c, i, f) > 0 ? here : local) ?? "rest"; k.keptUp = c.up[i] > 0.5; } startHand(list, k, prev, c.handVel?.[i], 0.12 * c.s, at, here ?? hang, add(U.hip, hang)); // flow.js
 				}
 				const u = liftU(k, f, prog), w = poseEase(k.ease, k.mj)(u), on = k.over > 0 && u < 1 && flowAdd(k.m0, k.m1, u, k.over, k.mj);
-				h = { from: k.from && add(B.p, qRotate(qY(B.yaw), k.from)), to: k.to === "rest" ? null : target(c, i, k.to, f), w, key: k.f, by: k.by ?? k.f, done: u >= 1 };
+				h = { from: k.from && add(B.p, qRotate(qY(B.yaw), k.from)), to: k.to === "rest" ? null : target(c, i, k.to, f), w, key: k.said ?? k.f, by: k.by ?? k.said ?? k.f, done: u >= 1, tk: k }; if (k.said != null && f < k.f + 1 && h.from) h.passed = ended(list, k, f)?.said ?? ended(list, k, f)?.f; // said: the frame written of a key flow.js joinKeys started earlier; passed: the key before it, whose target (from) is measured on its frame (aux.reach)
+				if (k.fromAt) h.fromAt = add(B.p, qRotate(qY(B.yaw), k.fromAt)); handTouch(c, i, k, h, f, rawOf); // fromAt: the place of the key before, where that key put a point of the hand on a surface: what the body follows from (solve.js); a key that puts a point of the hand on a surface (hand-touch.js)
 				if (k.auto && k.prop) { const yawed = (p, b) => qRotate(qY(-b.yaw), sub(p, b.p)), at0 = h.to; carryNear(c, i, k, f, B, h, props, (q, j) => (Array.isArray(q.to) ? q.to : q.place ? yawed(target(c, j, q.place, f), B) : yawed(c.pose?.pos[HAND[j]] ?? h.to, c.prevB ?? B)), U); liftOff(c, k, f, h, U, h.to && at0 ? sub(h.to, at0) : null, props); } // load.js; the reach assist lets go in a travel (solve.js)
 				if (k.pair) h.line = true; // two hands on one prop move as a pair, in a straight blend
 				if (k.to?.joint || k.to?.on) h.self = k.to; // a target that follows something: measured again as it ended (share.js)
@@ -355,7 +374,7 @@ function buildOnce(written, def, carrier) {
 			if (e.wait && !settleHold(e, c, f, p)) continue; // a hold: its hands take hold now or when they reach the prop (take.js)
 			if (e.at && e.holder == null) placed(aux.placed, p, c, e, f, placeWhy(p, c, e.at)); // also where other hands still hold it (place.js: why)
 			if (shareEvent(p, c, e, f, byId)) continue;
-			p.holder = e.holder; p.hand = e.hand ?? null; p.slide = !!e.slide; if (e.holder) p.takenAt = f;
+			p.holder = e.holder; p.hand = e.hand ?? null; p.slide = !!e.slide; if (e.holder) p.takenAt = f; p.point = e.hand != null ? e.point?.[e.hand] ?? "palm" : "wrist"; // the point of the hand that holds it alone (a carry: the wrists, a pad off its sides)
 			if (e.hand != null) { p.gq = null; c.gripHand = e.hand; } // the hand takes it as it lies (take.js)
 			if (e.roll) { p.vel = sub(p.h1, p.h2); p.fly = null; aux.releases.push({ prop: e.prop, f }); }
 			else if (e.holder) {
@@ -389,19 +408,19 @@ function buildOnce(written, def, carrier) {
 			const U = c.U = upper(c, f, pass === 0); if (pass === 1 && c.solvedF === f && c.solved.asked) U.asked = c.solved.asked; holdPalms(c, U, props, shapes, f, () => c.world ?? solveSized(c.body[f], {}, c.s), c.tilt); // a holding hand's palm toward the face it holds (hand-hold.js)
 			if (pass === 1) onPlaces(props, c, U, f, p => toBody(c.tilt, p));
 			c.bodyNow = U.feet.some(Boolean) ? { ...c.body[f], feet: c.body[f].feet.map((ft, i) => U.feet[i] ?? ft) } : c.body[f]; if (U.roll) c.bodyNow = { ...c.bodyNow, rollChest: (c.bodyNow.rollChest ?? 0) + U.roll }; // load.js balance
-			c.solved = balanceSolve(c, f, U, { spec, props, F, pass }); c.solvedF = f; // balance.js: solveSized, and with the switch on the pelvis over the feet
+			c.solved = balanceSolve(c, f, U, { spec, props, F, pass }); c.solvedF = f; meetPoints(c, U); // balance.js: solveSized, and with the switch on the pelvis over the feet
 			c.poseNow = tilted(c.tilt, c.solved);
 			for (const p of Object.values(props)) if (p.holder === c.id) follow(p, c, f);
 			if (pass === 1) aux.reach[c.id].push(ownReach(c, f, U, [
-				...U.hands.map((h, i) => h.to && h.done && !h.swing ? reachEntry(c, i, h.key, h.lift ? c.solved.lead[i] : h.offset ? add(h.to, h.offset) : h.to, { slow: c.solved.slow[i] }) : null), // not a hand the gait moves (held-swing.js); a lifted place: where the solve carried it (load.js liftOff)
+				...U.hands.map((h, i) => h.to && h.done && !h.swing ? reachEntry(c, i, h.key, h.lift ? c.solved.lead[i] : h.offset ? add(h.to, h.offset) : h.to, { slow: c.solved.slow[i] }) : h.passed != null && !h.swing ? reachEntry(c, i, h.passed, h.from, { slow: c.solved.slow[i] }) : null), // not a hand the gait moves (held-swing.js); a lifted place: where the solve carried it (load.js liftOff)
 				...U.feet.map((ft, i) => ft?.to && ft.done ? reachEntry(c, 2 + i, ft.key, ft.to, { floor: c.solved.lift[i] > 0.001 && c.solved.lift[i] }) : null),
 			], { target }));
 		}
 		moveRiders(props, f, byId, true); // riders on a body: on its joint as it ended this frame
 		for (const c of chars) { const a = c.solved.assist, down = a.drop + (a.sunk ?? 0); aux.assist[c.id].push(c.solved.low || a.back ? [a.bend, down, a.back ?? 0, c.solved.low ?? null] : [a.bend, down]); aux.aimed[c.id].push(c.U.hands.map(h => h.aimW ?? 0)); } // the reach assist's hinge and drop (and where a hand target is past the standing body's reach or the pelvis went back: how far back, low-reach.js lowBalance's low), each hand's aim weight (pi/held-rows.mjs, low-rows.mjs)
-		for (const c of chars) otherReach(c, aux.reach[c.id].at(-1), byId, props, f, p => toBody(c.tilt, p), reachEntry);
+		for (const c of chars) { otherReach(c, aux.reach[c.id].at(-1), byId, props, f, p => toBody(c.tilt, p), reachEntry); touchReach(c, aux.reach[c.id].at(-1), f, rawOf, reachEntry); } // touchReach: a place on a surface, as its thing ended the frame (hand-touch.js)
 		for (const c of chars) {
-			(c.palmed ??= []).push(c.solved.palmed); c.pose = c.solved; c.world = c.poseNow; c.prevB = c.body[f]; c.feetPrev = c.bodyNow.feet; c.rest = c.restNext; c.last2 = c.last; c.last = { ...c.last, ...c.cur }; handsMoved(c); // palmed: the hands with a hold's turn on this frame, which the frames next to its holds turn toward and from (hand-ramp.js)
+			(c.palmed ??= []).push(c.solved.palmed); c.touchD = c.solved.touchD ?? null; c.spot = c.U.hands.some(h => h.touch?.off && h.to) ? c.U.hands.map(h => (h.touch?.off && h.to ? h.to : null)) : null; if (c.solved.touched) touchLog(c, f, aux); c.pose = c.solved; c.world = c.poseNow; c.prevB = c.body[f]; c.feetPrev = c.bodyNow.feet; c.rest = c.restNext; c.last2 = c.last; c.last = { ...c.last, ...c.cur }; handsMoved(c); // palmed: the hands with a hold's turn on this frame, which the frames next to its holds turn toward and from (hand-ramp.js)
 			setPose(c.out, f, c.world);
 			aux.contacts[c.id].push(c.bodyNow.feet.map(ft => ft.planted && !c.tilt && c.bodyNow.on == null)); // a tilted figure, or one on a moving prop, does not stand on the floor
 		}
@@ -412,6 +431,6 @@ function buildOnce(written, def, carrier) {
 			out.pos.set(p.c, out.pos.length === 3 ? 0 : f * 3); out.quat.set(p.q, out.pos.length === 3 ? 0 : f * 4);
 		}
 	}
-	for (const c of chars) if (holds.get(c.id)?.some(Boolean)) { c.out.holds = holds.get(c.id); holdRamps(c); if (c.palmLog) c.out.turns = turnsOf(c); } if (props[LINES]) { const ln = linesOut(props, hollow); clip.lines = ln.clip; Object.assign(aux, ln.aux); } clip.notes.push(...(aux.mass ? massNotes(NOTES) : NOTES)); // load.js: with a mass the weight note says so
+	for (const c of chars) if (holds.get(c.id)?.some(Boolean)) { c.out.holds = holds.get(c.id); holdRamps(c); if (c.palmLog) c.out.turns = turnsOf(c); } for (const c of chars) if (c.touches?.size) c.out.touches = [...c.touches.values()].map(e => ({ ...e, off: Math.round(e.off) })); if (props[LINES]) { const ln = linesOut(props, hollow); clip.lines = ln.clip; Object.assign(aux, ln.aux); } clip.notes.push(...touchNotes(aux.mass ? massNotes(NOTES) : NOTES, aux)); // load.js: with a mass the weight note says so; hand-touch.js: each key that put a point of a hand on a surface (touches), and with one the hand note says so
 	return { clip, aux };
 }

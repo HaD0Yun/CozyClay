@@ -13,6 +13,14 @@ const SETTLE_MS = 5_000; // a failed script waits this long for the calls it lef
 const MAX_AFFECTED_IDS = 100;
 // Pictures one script answers with. A closeup is 1260x480 px, about 806 tokens to the provider (pixels / 750).
 export const MAX_PICTURES = 8;
+// The time of each nested call, beside the calls summary and in its order: { name, what it ran (whatOf), atMs (its
+// start, from the script's), ms }. A log field: the tool result's details and the session log keep it, the model's text
+// does not (bin/agent/pi-tools.mjs modelView drops it).
+export const CALL_TIMES = "callTimes";
+// Which work a call's name alone does not tell: run_action's action; verify_result's checks, visual and range (a
+// placement check, a whole-clip motion check and a picture are one tool). Enum values of the call, never its texts.
+const whatOf = (name, args) => (name === "run_action" ? (typeof args?.action === "string" ? { action: args.action } : {})
+	: name === "verify_result" ? { ...(Array.isArray(args?.checks) ? { checks: args.checks.filter(check => typeof check === "string") } : {}), ...(typeof args?.visual === "string" ? { visual: args.visual } : {}), ...(args?.range ? { range: typeof args.range === "string" ? args.range : "frames" } : {}) } : {});
 
 /** JSON round trip without image bytes: a nested verify_result may resolve an
  * image, and the sandbox, the call summary and the model never carry it. */
@@ -95,8 +103,9 @@ export function createScriptTool({ tools = [], signal, emit: createdEmit } = {})
 			// without node_modules.
 			const { CodemodeSandbox } = await import("@earendil-works/pi-codemode");
 			const runSignal = callSignal ?? signal;
-			const calls = [], pictures = [], thrown = new Map(), open = new Set();
+			const calls = [], times = [], pictures = [], thrown = new Map(), open = new Set(), guides = {}, began = performance.now();
 			let started = 0, picturesLeftOut = 0;
+			const timed = (name, args, from) => times.push({ name, ...whatOf(name, args), atMs: Math.round(from - began), ms: Math.round(performance.now() - from) });
 			// A nested call's picture rides on the script's result; its row names it by place (1-based), or says it was left out.
 			const summarize = (name, result, args) => {
 				const row = callSummary(name, result, null, args);
@@ -117,7 +126,7 @@ export function createScriptTool({ tools = [], signal, emit: createdEmit } = {})
 					execute: async (args, { signal: nestedSignal }) => {
 						// A quiet tool (plan-tool.mjs) is the panel's own business: no progress frame, no line in the calls summary.
 						if (tool.quiet) return publicData(await tool.handler(args ?? {}, {}));
-						const signals = [nestedSignal, runSignal].filter(Boolean), index = ++started, running = {};
+						const signals = [nestedSignal, runSignal].filter(Boolean), index = ++started, running = {}, from = performance.now();
 						let result;
 						report(index, tool.name, args, "running");
 						open.add(running);
@@ -125,15 +134,17 @@ export function createScriptTool({ tools = [], signal, emit: createdEmit } = {})
 						try { result = await tool.handler(args ?? {}, { signal: signals.length > 1 ? AbortSignal.any(signals) : signals[0], ...(toolCallId ? { callId: toolCallId } : {}) }); }
 						catch (error) {
 							const row = callSummary(tool.name, null, error, args);
-							calls.push(row);
+							calls.push(row); timed(tool.name, args, from);
 							report(index, tool.name, args, "failed", null, error);
 							// The script reads the code and message, as before; the facts of the refusal are in its calls row, once.
 							const text = error?.code ? `${error.code}: ${error.rawMessage ?? error.message}` : (error?.rawMessage ?? error?.message ?? String(error));
 							thrown.set(row, text);
 							throw new Error(text);
 						} finally { open.delete(running); }
-						calls.push(summarize(tool.name, result, args));
+						calls.push(summarize(tool.name, result, args)); timed(tool.name, args, from);
 						report(index, tool.name, args, result?.ok === false ? "failed" : "done", result);
+						// A guide a nested answer carries (studio-guides.mjs) is the model's, not the code's: it rides on the script's own answer.
+						if (result?.guide && typeof result.guide === "object") { Object.assign(guides, result.guide); const { guide: _guide, ...rest } = result; return publicData(rest); }
 						return publicData(result);
 					},
 				})),
@@ -144,7 +155,7 @@ export function createScriptTool({ tools = [], signal, emit: createdEmit } = {})
 				// waited for, so the rows say what the scene holds
 				for (const until = Date.now() + SETTLE_MS; !result.ok && open.size && Date.now() < until; ) await new Promise(resolve => setTimeout(resolve, 10));
 				const output = result.output.filter(item => item.type === "text").map(item => item.text);
-				const seen = { ...(pictures.length ? { dataUrls: pictures } : {}), ...(picturesLeftOut ? { picturesLeftOut } : {}) };
+				const seen = { ...(pictures.length ? { dataUrls: pictures } : {}), ...(picturesLeftOut ? { picturesLeftOut } : {}), ...(Object.keys(guides).length ? { guide: guides } : {}), [CALL_TIMES]: [...times] };
 				if (result.ok) return { ok: true, value: publicData(result.value), output, calls, ...seen };
 				return { ok: false, error: { kind: result.error.kind, message: result.error.message }, ...failedAt(calls, result.error, thrown, open.size), output, calls: [...calls], ...seen };
 			} finally {

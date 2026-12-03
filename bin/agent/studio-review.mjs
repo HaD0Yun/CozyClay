@@ -6,6 +6,7 @@
 // beforeReply). BlenderGym (CVPR 2025): compute spent on verification is what moves 3D editing.
 import { layerOf } from "../../src/bus-task-scopes.js";
 import { findingItems, findingLines, itemKey } from "./review-findings.mjs";
+import { guidesOfCall } from "./studio-guides.mjs";
 
 const MAX_REVIEWS = 3;
 const MAX_TARGETS = 32, LOOK_KIND = /"kind":"(?:point-light|spot-light|directional-light|effect)"/;
@@ -27,8 +28,11 @@ export function turnEdits(frames) {
 			// a nested call's receipt names its action; the outer script's arguments do not
 			const action = call.action ?? (call === result ? args?.action : null) ?? "";
 			if (/^motion\./.test(action)) for (const id of call === result && args?.args?.characterId ? [args.args.characterId] : call.affectedIds ?? []) motionIds.add(id);
-			// the look no check measures: the stage, and lights, glows and effects that are objects (#1064 review)
-			if (/^(stage|light)|^object\.(light|glow|effect)\b/.test(action) || LOOK_KIND.test(JSON.stringify(call === result ? args ?? {} : call.args ?? {}))) stage = true;
+			// the look no check measures: the stage, and lights, glows and effects that are objects (#1064 review); a call
+			// that writes a light, glow or effect field of a record that stands (patch_elements, object.set, an arrange
+			// update) is one by its own arguments (studio-guides.mjs guidesOfCall); a script's nested rows carry none
+			if (/^(stage|light)|^object\.(light|glow|effect)\b/.test(action) || LOOK_KIND.test(JSON.stringify(call === result ? args ?? {} : call.args ?? {}))
+				|| (call === result && guidesOfCall(started.get(frame.callId)?.name, args).includes("light"))) stage = true;
 		}
 	}
 	return { edited, ids: [...ids].slice(0, MAX_TARGETS), motionIds: [...motionIds], stage };
@@ -82,7 +86,7 @@ export function createTurnReview({ invoke, hub, workspaceHandle, resolveImage, s
 		for (const id of edits.motionIds) { const r = await quiet(() => invoke("run_action", { action: "motion.qa", args: { characterId: id } })); if (r?.output?.qa) motion.push({ id, qa: r.output.qa }); }
 		// Not told twice: a finding, numbers and frames included, the model's own check of this very scene revision gave it.
 		const revision = seen?.revision?.scene ?? null, items = findingItems({ placement, framing, motion, lighting, owned });
-		const answered = new Set(own.filter(r => revision !== null && measuredAt(r) === revision).flatMap(r => findingItems({ placement: r, framing: r, owned }).map(itemKey)));
+		const answered = new Set(own.filter(r => revision !== null && measuredAt(r) === revision).flatMap(r => findingItems({ placement: r, framing: r, lighting: r, owned }).map(itemKey)));
 		const open = items.filter(item => !answered.has(itemKey(item))), keys = open.map(itemKey);
 		// A repair that brings back only what an earlier round sent, with the same numbers, made no progress: the loop ends and
 		// the user hears what stays (rule 7). Anything new or changed goes to the model with every failure still open.

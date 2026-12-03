@@ -15,6 +15,21 @@ export function placedText(n, scene, report, said = "") {
 	return [`motion ${n}: scene placed (${count(scene.characters, "character")}, ${count(scene.props, "prop")}), no spec yet: no motion compiled, nothing measured`, said, typeof report === "string" && report.trim() ? "The report was not taken: there is no motion to report on." : ""].filter(Boolean).join("\n");
 }
 
+/** What the run record keeps of the report beside its text (harness.mjs). words (a variant whose report rides on the call
+ *  with the fields missing and install): the fields of the call whose report was taken (fields.via "report call",
+ *  fields.given: those it gave); a field that call left out is read from the report's own line "Missing: ..." or
+ *  "Install: no", where its text has one, as before the fields (fields.fromText: those), and is null where it has none:
+ *  a field given decides against the text, and nothing the writer did not write is made up. A run that ended on a text
+ *  and no such call (fields.via "text"): those lines alone. Other variants: missing from the text's line, as their prompt asks. */
+const MISSING = /^\s*Missing:\s*(.+)$/im, INSTALL_NO = /^\s*Install:\s*no\b/im;
+export const hasMissingLine = text => typeof text === "string" && MISSING.test(text);
+export function fieldsOf(words, reported, text) {
+	const line = { missing: text ? (MISSING.exec(text)?.[1]?.trim() ?? null) : null, install: text && INSTALL_NO.test(text) ? false : null };
+	if (!words) return { missing: line.missing };
+	const given = ["missing", "install"].filter(k => (reported?.[k] ?? null) !== null), fromText = ["missing", "install"].filter(k => !given.includes(k) && line[k] !== null);
+	return { missing: reported?.missing ?? line.missing, install: reported?.install ?? line.install, fields: reported ? { via: "report call", given, fromText } : { via: text ? "text" : null, given: fromText } };
+}
+
 /** Whether the report a compile carries is taken (file header). told: that compile's told rows ({ was, worse }). */
 export function reportTaken(report, seen, told, prevRows) {
 	if (typeof report !== "string" || !report.trim()) return { line: "" };
