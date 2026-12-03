@@ -15,7 +15,7 @@ import { createAnnotateHits } from "../src/annotate-hits.js";
 import { registerAnnotateWorld } from "../src/viewport-sketch.js";
 import { createMark } from "../src/context-chip-actions.js";
 import { consumeMarks, marksForAgent } from "../src/context-chips.js";
-import { OUTLINE_MAX } from "../src/annotate-drawing.js";
+import { OUTLINE_MAX, readDrawing } from "../src/annotate-drawing.js";
 
 const W = 1438, H = 800, TOL = 0.03; // metres: a sample every 4 px and centimetre rounding
 const canvas = { getBoundingClientRect: () => ({ left: 0, top: 0, width: W, height: H }) };
@@ -118,4 +118,13 @@ assert.equal(sent.length, 2);
 assert.deepEqual(sent.map((mark) => [mark.n, mark.drawing.surface.type]), [[1, "floor"], [2, "environment"]]);
 assert.match(sent[0].about, /drawing/);
 consumeMarks();
+
+// A rectangle drawn on a top face tilted 22 degrees: the outline stays on the face and the extent is its own size.
+const tiltN = new THREE.Vector3(0.4, 1, 0).normalize(), tiltU = new THREE.Vector3(1, 0, 0).addScaledVector(tiltN, -tiltN.x).normalize();
+const tiltO = new THREE.Vector3(0.5, 1, 0.2), tiltV = new THREE.Vector3(0, 0, 1);
+const tilted = readDrawing([[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([a, b]) => ({
+	point: tiltO.clone().addScaledVector(tiltU, a * 0.5).addScaledVector(tiltV, b * 0.25), normal: tiltN, hit: { type: "prop", id: "ramp", face: "top" },
+})), { closed: true });
+for (const p of tilted.outline) near(new THREE.Vector3(p.x, p.y, p.z).sub(tiltO).dot(tiltN), 0, "tilted outline off its face");
+near(tilted.extent_m.x, 1, "tilted extent along x"); near(tilted.extent_m.z, 0.5, "tilted extent along z");
 console.log(`ok annotate drawing: ${CASES.length} strokes in ${Object.keys(VIEWS).length} views, outline <= ${OUTLINE_MAX}`);

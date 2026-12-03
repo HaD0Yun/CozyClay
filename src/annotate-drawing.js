@@ -39,9 +39,19 @@ function planeOf(on) {
 	return { origin, normal };
 }
 
-/** The surface's two axes: x and z on a face that looks up or down, across and up on an upright one. */
+/** In the plane of `normal`: `axis` with its part along the normal (and along `away`, when given) taken out. */
+function inPlane(axis, normal, away) {
+	const out = axis.clone().addScaledVector(normal, -axis.dot(normal));
+	if (away) out.addScaledVector(away, -out.dot(away));
+	return out.normalize();
+}
+
+/** The surface's two axes: x and z laid into a face that looks up or down (tilted too), across and up on an upright one. */
 function axesOf(normal) {
-	if (Math.abs(normal.y) >= FLAT) return { names: ["x", "z"], u: new THREE.Vector3(1, 0, 0), v: new THREE.Vector3(0, 0, 1), upright: false };
+	if (Math.abs(normal.y) >= FLAT) {
+		const u = inPlane(new THREE.Vector3(1, 0, 0), normal);
+		return { names: ["x", "z"], u, v: inPlane(new THREE.Vector3(0, 0, 1), normal, u), upright: false };
+	}
 	const u = new THREE.Vector3(0, 1, 0).cross(normal).normalize(), v = normal.clone().cross(u).normalize();
 	return { names: ["across", "up"], u, v, upright: true };
 }
