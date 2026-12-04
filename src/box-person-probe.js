@@ -3,7 +3,7 @@
 // installBoxPersonProbe(sceneOf) puts { restHeight, legFacts, standFact, surfaceBelow } on globalThis.__cozyclayBoxPerson,
 // where the cast domain's root-path writers read it (they are also run as extracted source, so they take no imports).
 import * as THREE from "three";
-import { legFacts, pathFacts, restHeight, standFact } from "./box-person-path.js";
+import { legFacts, pathFacts, restHeight, seatFact, standFact } from "./box-person-path.js";
 
 const DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -31,6 +31,6 @@ export function installBoxPersonProbe(sceneOf) {
 		const hit = raycaster.intersectObjects(objectMeshes(scene), false)[0];
 		return hit ? { y: hit.point.y, id: objectIdOf(hit.object) } : { y: 0, id: null };
 	};
-	globalThis.__cozyclayBoxPerson = { restHeight, legFacts, pathFacts, standFact, surfaceBelow };
+	globalThis.__cozyclayBoxPerson = { restHeight, legFacts, pathFacts, seatFact, standFact, surfaceBelow };
 	return surfaceBelow;
 }

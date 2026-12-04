@@ -402,7 +402,7 @@ export function useCast(appContext) {
 	/** Pin the character's root at `point` ({x, z}) on `frame`, or — frame null —
 	 * at walking-distance pacing from the previous pin. Returns the placed
 	 * waypoint, its index on the path and the judge's warnings. */
-	function addCharacterWaypoint(characterId, point, frame = null, posture = null, height = null) {
+	function addCharacterWaypoint(characterId, point, frame = null, posture = null, height = null, facing = null) {
 		const character = castMemberOf(characterId);
 		const ordered = [...readCharacterWaypoints(characterId)].sort((a, b) => a.frame - b.frame);
 		if (ordered.length + 1 > MAX_WAYPOINTS) {
@@ -428,7 +428,7 @@ export function useCast(appContext) {
 		// last moment to: block out-of-band legs with the fix named.
 		const insertAt = ordered.findIndex((waypoint) => waypoint.frame > at);
 		const index = insertAt === -1 ? ordered.length : insertAt;
-		let waypoint = { id: createStableItemId("waypoint"), frame: at, x, z, heading: null, ...(["stand", "sit", "lie"].includes(posture) ? { posture } : {}) }; // a box person's posture from this pin on (scenes.js POSTURES)
+		let waypoint = { id: createStableItemId("waypoint"), frame: at, x, z, heading: Number.isFinite(facing) ? facing : null, ...(["stand", "sit", "lie"].includes(posture) ? { posture } : {}) }; // a box person's posture from this pin on (scenes.js POSTURES)
 		// A capsule figure (box person) rests on what is under it from this pin on (box-person-path.js; the probe is
 		// installed by the Studio page, absent elsewhere): its y, and the facts of the leg that reaches the pin and leaves it.
 		const box = character.model === "proxy-figure" ? globalThis.__cozyclayBoxPerson : null, facts = [];
@@ -438,6 +438,12 @@ export function useCast(appContext) {
 			const rest = Number.isFinite(height) ? { y: Math.round(height * 100) / 100, on: null } : box.restHeight(now, x, z, box.surfaceBelow);
 			waypoint = { ...waypoint, y: rest.y };
 			if (rest.on) facts.push(`${now === "lie" ? "lies" : "sits"} on ${rest.on} at y ${rest.y} m from frame ${at}`);
+			if (rest.on && now === "sit") {
+				const prev = before.at(-1) ?? { ...start, heading: character.rot };
+				const faces = Number.isFinite(facing) ? facing : (x !== prev.x || z !== prev.z ? Math.atan2(x - prev.x, z - prev.z) * 180 / Math.PI : prev.heading ?? character.rot);
+				const seat = box.seatFact?.({ x, z, y: rest.y, heading: faces, on: rest.on, surfaceBelow: box.surfaceBelow });
+				if (seat) facts.push(`${seat} (frame ${at})`);
+			}
 			else if (now !== "stand" && !Number.isFinite(height)) facts.push(`${now === "lie" ? "lies" : "sits"} on the floor from frame ${at}: nothing to rest on under it`);
 			// the whole path as it stands with this pin, so a fact left by an earlier pin is told again until it is fixed
 			facts.push(...box.pathFacts({ start, pins: [...before, waypoint, ...after], basePosture: character.posture ?? "stand", surfaceBelow: box.surfaceBelow }));

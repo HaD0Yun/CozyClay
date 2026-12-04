@@ -22,6 +22,9 @@ export function proxyYaw(rot, posture = "stand") {
 
 // Seated higher than this over the floor (a chair, a sofa; box previs), the lower legs hang from the knees to the floor.
 const HANG = 0.15;
+// The seated parts, metres in the figure's own frame (the pin is the hips): torso and leg radius, how far the torso's
+// axis sits behind the hips, and where the knees are ahead of them.
+const SIT_TORSO_R = 0.17, SIT_LEG_R = 0.1, SIT_BACK = -0.08, SIT_KNEE = PROXY_SIT_LEG_REACH - 0.1;
 
 /**
  * The capsule figure's parts for every posture at once: standing (lying is the same parts turned flat) and seated, with
@@ -34,18 +37,17 @@ function buildFigure(material) {
 	root.add(turn); turn.add(standing, seated);
 	addPart(standing, new THREE.CapsuleGeometry(BODY_RADIUS, BODY_HEIGHT - BODY_RADIUS * 2, 12, 20), material, [0, BODY_HEIGHT / 2, 0]);
 	addPart(standing, new THREE.SphereGeometry(HEAD_RADIUS, 16, 12), material, [0, BODY_HEIGHT + PROXY_HEAD_LIFT, 0]);
-	addPart(seated, new THREE.CapsuleGeometry(BODY_RADIUS, PROXY_SIT_TORSO_HEIGHT - BODY_RADIUS * 2, 12, 20), material, [0, PROXY_SIT_TORSO_HEIGHT / 2, 0]);
-	addPart(seated, new THREE.SphereGeometry(HEAD_RADIUS, 16, 12), material, [0, PROXY_SIT_TORSO_HEIGHT + PROXY_HEAD_LIFT, 0]);
-	// Legs from behind the hip to PROXY_SIT_LEG_REACH ahead of it, along local +z: the way the figure (and a rig at the
-	// same rot) faces.
-	const thighs = addPart(seated, new THREE.CapsuleGeometry(BODY_RADIUS, PROXY_SIT_LEG_REACH - BODY_RADIUS, 12, 20), material,
-		[0, BODY_RADIUS, (PROXY_SIT_LEG_REACH - BODY_RADIUS) / 2]);
+	// Seated (box previs): the pin is the hips; the torso leans its back toward the seat's back, slimmer than the
+	// standing body so it fits a chair, the thighs run forward to the knees and the lower legs hang from them.
+	addPart(seated, new THREE.CapsuleGeometry(SIT_TORSO_R, PROXY_SIT_TORSO_HEIGHT - SIT_TORSO_R * 2, 12, 20), material, [0, PROXY_SIT_TORSO_HEIGHT / 2, SIT_BACK]);
+	addPart(seated, new THREE.SphereGeometry(HEAD_RADIUS, 16, 12), material, [0, PROXY_SIT_TORSO_HEIGHT + PROXY_HEAD_LIFT, SIT_BACK]);
+	const thighs = addPart(seated, new THREE.CapsuleGeometry(SIT_LEG_R, SIT_KNEE - SIT_BACK, 12, 20), material, [0, SIT_LEG_R, (SIT_KNEE + SIT_BACK) / 2]);
 	thighs.rotation.x = Math.PI / 2;
-	const shins = addPart(seated, new THREE.CylinderGeometry(BODY_RADIUS * 0.8, BODY_RADIUS * 0.8, 1, 20), material, [0, 0, PROXY_SIT_LEG_REACH - BODY_RADIUS]);
+	const shins = addPart(seated, new THREE.CylinderGeometry(SIT_LEG_R * 0.85, SIT_LEG_R * 0.85, 1, 20), material, [0, 0, SIT_KNEE]);
 	const pose = (posture = "stand", lift = 0) => {
 		const sit = posture === "sit", lie = posture === "lie", hang = sit && lift > HANG;
 		standing.visible = !sit; seated.visible = sit; shins.visible = hang;
-		if (hang) { shins.scale.set(1, lift + BODY_RADIUS, 1); shins.position.y = (BODY_RADIUS - lift) / 2; }
+		if (hang) { shins.scale.set(1, lift + SIT_LEG_R, 1); shins.position.y = (SIT_LEG_R - lift) / 2; }
 		turn.position.set(0, lie ? BODY_RADIUS : 0, 0);
 		turn.rotation.set(lie ? -Math.PI / 2 : 0, 0, 0);
 	};

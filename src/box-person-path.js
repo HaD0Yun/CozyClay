@@ -66,3 +66,15 @@ export function pathFacts({ start, pins, basePosture = "stand", surfaceBelow }) 
 	});
 	return facts;
 }
+
+/**
+ * The fact of a figure seated on `on` at (x, z), height y, facing `heading` (degrees): its seat's back (a part of the
+ * same object at least 0.25 m over the seat, 0.3 m from the hips) in front of it and none behind it, so it faces into
+ * the backrest; or none.
+ */
+export function seatFact({ x, z, y, heading, on, surfaceBelow }) {
+	if (typeof surfaceBelow !== "function" || !on || !Number.isFinite(heading)) return null;
+	const a = heading * Math.PI / 180, fx = Math.sin(a), fz = Math.cos(a);
+	const high = side => { const hit = surfaceBelow(x + fx * 0.3 * side, z + fz * 0.3 * side, y + 1); return hit?.id === on && hit.y > y + 0.25; };
+	return high(1) && !high(-1) ? `sits facing into the backrest of ${on}: give the sitting pin heading ${Math.round(((heading + 360) % 360) - 180)} so its back is to the backrest` : null;
+}

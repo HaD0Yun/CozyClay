@@ -12,7 +12,9 @@ export function sampleRootPath(character, frame, { fps = 24 } = {}) {
 	for (const pin of waypoints) {
 		const dx = pin.x - previous.x;
 		const dz = pin.z - previous.z;
-		const heading = pin.heading ?? (dx || dz ? Math.atan2(dx, dz) * 180 / Math.PI : sampled.heading);
+		// It faces the way it travels; a pin's own heading (box previs: turning to sit on a seat) takes over at its frame.
+		const travel = dx || dz ? Math.atan2(dx, dz) * 180 / Math.PI : sampled.heading;
+		const heading = Number.isFinite(pin.heading) && (frame >= pin.frame || !(dx || dz)) ? pin.heading : travel;
 		const weight = Math.min(1, (frame / fps - previous.frame / fps) / (pin.frame / fps - previous.frame / fps));
 		sampled = {
 			x: previous.x + dx * weight,

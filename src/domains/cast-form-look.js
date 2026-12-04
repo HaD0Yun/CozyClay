@@ -16,10 +16,18 @@ export function withFormLook(form, prior, value) {
 	// A new box person that sits or lies with no height of its own rests on what is under it (box-person-path.js, the
 	// Studio page's probe; absent elsewhere).
 	const probe = globalThis.__cozyclayBoxPerson;
+	// So does one whose posture or spot an edit changes while its height stays as it was (a figure added standing and
+	// then set to sit); one set to stand that way goes back to the floor.
+	const priorOf = new Map(prior.map(row => [row.id, row]));
 	const rested = row => {
-		if (!probe || row.model !== PROXY_FIGURE_MODEL || known.has(row.id) || (Number.isFinite(row.y) && row.y > 0) || !["sit", "lie"].includes(row.posture)) return row;
+		if (!probe || row?.model !== PROXY_FIGURE_MODEL) return row;
+		const before = priorOf.get(row.id);
+		const moved = !before || before.posture !== row.posture || before.x !== row.x || before.z !== row.z;
+		const ownHeight = before ? before.y !== row.y : Number.isFinite(row.y) && row.y > 0;
+		if (!moved || ownHeight) return row;
+		if (!["sit", "lie"].includes(row.posture)) return before && before.posture !== row.posture && (row.y ?? 0) > 0 ? { ...row, y: 0 } : row;
 		const rest = probe.restHeight(row.posture, Number(row.x) || 0, Number(row.z) || 0, probe.surfaceBelow);
-		return rest.y ? { ...row, y: rest.y } : row;
+		return rest.y !== (row.y ?? 0) ? { ...row, y: rest.y } : row;
 	};
 	const next = rows.map(row => rested(fresh(row) ? boxed(row) : row));
 	return Array.isArray(value) ? next : { ...value, characters: next };
