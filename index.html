@@ -110,10 +110,9 @@
       header.site { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--line); }
       header.site .wrap { display: flex; align-items: center; gap: 16px; height: var(--header-h); max-width: none; padding: 0 24px; }
       .brand { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-right: auto; font-weight: 500; font-size: 17px; text-decoration: none; }
-      /* The mark's eyes and mouth are transparent cut-outs drawn for white paper; on the dark page they
-         would go black. cozyclay-mark-dark.png is the same frog with those cut-outs filled in the ink colour
-         and a thin ink outline that steps down to the page, so it sits straight on the page with no tile. */
-      .brand img { width: 34px; height: 34px; object-fit: contain; }
+      /* The mark is the rendered frog head on its own navy tile (same art as the favicon and app icons),
+         so it carries its own background and reads the same on the dark page and in a browser tab. */
+      .brand img { width: 34px; height: 34px; object-fit: contain; border-radius: 22%; }
       header.site nav { display: flex; gap: 20px; font-size: 14px; }
       header.site nav a { display: flex; align-items: center; min-height: 44px; color: var(--muted); text-decoration: none; }
       header.site nav a:hover { color: var(--ink); }
@@ -320,7 +319,7 @@
       .reads a:hover i { transform: translateX(4px); color: var(--clay); }
 
       .closing .wrap { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 32px 64px; }
-      .closing img { display: block; width: 80px; height: auto; margin-bottom: 24px; }
+      .closing img { display: block; width: 80px; height: auto; margin-bottom: 24px; border-radius: 22%; }
       .closing p { margin-top: 14px; color: var(--muted); font-size: 17px; }
       .cta { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -376,7 +375,7 @@
   <body>
     <header class="site">
       <div class="wrap">
-        <a class="brand" href="/"><img src="/media/cozyclay-mark-dark.png" width="200" height="141" alt="" />CozyClay</a>
+        <a class="brand" href="/"><img src="/media/cozyclay-mark-frog.png" width="160" height="160" alt="" />CozyClay</a>
         <nav aria-label="Sections">
           <a href="#how">How it works</a>
           <a href="#new">New in 3.3</a>
@@ -648,7 +647,7 @@ npm run dev</code></pre>
       <section class="closing">
         <div class="wrap">
           <div>
-            <img src="/media/cozyclay-mark-dark.png" width="200" height="141" alt="" loading="lazy" />
+            <img src="/media/cozyclay-mark-frog.png" width="160" height="160" alt="" loading="lazy" />
             <h2>Block your first shot</h2>
             <p>Free, open source, and running in your browser in under a minute.</p>
           </div>

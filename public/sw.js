@@ -13,7 +13,8 @@ const CACHE_PREFIX = "cozyclay-pwa-";
 // v9: start-screen template thumbnails (public/thumbs, tools/render-start-thumbs.mjs).
 // v10: the City Block starter and its thumbnails are removed.
 // v11: the rig character model is made in the page; its two model files are gone.
-const CACHE_NAME = `${CACHE_PREFIX}v11`;
+// v12: the favicon, app icons and site mark are replaced by the rendered frog at the same URLs.
+const CACHE_NAME = `${CACHE_PREFIX}v12`;
 // The installable app is the studio, not the landing page.
 const APP_SHELL = "/app/";
 const CORE_ASSETS = [
