@@ -60,6 +60,13 @@ try {
 	claude = byProvider()["anthropic-subscription"];
 	assert.equal(claude.status, "ok");
 	assert.deepEqual(claude.windows.map((w) => [w.window, w.usedPercent, w.status]), [["week", null, "ok"], ["5h", 10, "ok"]]);
+	// A limit on one window stands while another window reports "allowed": the plan stays limited.
+	recordClaudeRateLimit({ status: "rejected", rateLimitType: "seven_day_opus", resetsAt: now / 1000 + 7200 }, { now: now + 2500, env });
+	recordClaudeRateLimit({ status: "allowed", rateLimitType: "five_hour", utilization: 0.1 }, { now: now + 3000, env });
+	claude = byProvider()["anthropic-subscription"];
+	assert.equal(claude.status, "limited", "an allowed five_hour leaves the week-opus limit standing");
+	recordClaudeRateLimit({ status: "allowed" }, { now: now + 3000, env });
+	assert.equal(byProvider()["anthropic-subscription"].status, "ok", "a plan-wide allowed clears it");
 	recordClaudeRateLimit({ status: "nonsense" }, { now: now + 4000, env });
 	recordClaudeRateLimit(null, { now: now + 4000, env });
 	assert.equal(byProvider()["anthropic-subscription"].updatedAt, new Date(now + 3000).toISOString(), "an event it cannot read changes nothing");

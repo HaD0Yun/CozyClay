@@ -61,7 +61,10 @@ export function recordClaudeRateLimit(info, { now = Date.now(), env = process.en
 	// An event that names no window says the plan as a whole: "allowed" again clears what an earlier one limited.
 	const windows = (Array.isArray(before?.windows) ? before.windows : []).filter((w) => w && w.window !== name).map((w) => (!name && status === "ok" ? { ...w, status } : w));
 	if (name) windows.push({ window: name, usedPercent: Number.isFinite(info.utilization) ? percent(info.utilization * 100) : null, resetAt: Number.isFinite(info.resetsAt) ? iso(info.resetsAt * 1000) : null, status });
-	keep("anthropic-subscription", { plan: null, status, windows, updatedAt: iso(now) }, env);
+	// The plan's status is the worst of its windows: an "allowed" for one window leaves another one's limit standing.
+	const RANK = { ok: 0, warning: 1, limited: 2 };
+	const worst = windows.length ? windows.reduce((a, w) => (RANK[w.status] > RANK[a] ? w.status : a), "ok") : status;
+	keep("anthropic-subscription", { plan: null, status: worst, windows, updatedAt: iso(now) }, env);
 }
 
 const cleanWindow = (w) => (w && typeof w === "object" && typeof w.window === "string" ? {
