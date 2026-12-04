@@ -1,5 +1,6 @@
 // Provider routes (moved out of agent-routes.mjs):
 //   GET    /agent/providers                 the curated providers' sign-in state (MCP and older panels)
+//   GET    /agent/usage                     each subscription's usage as its provider last reported it (subscription-usage.mjs)
 //   PUT    /agent/providers/:id             { key }: store a bare api key for a curated provider
 //   DELETE /agent/providers/:id             forget a curated provider's key
 //   POST   /agent/providers/:id/test        { model? }: one small real request on the stored connection (connect-test.mjs)
@@ -26,6 +27,11 @@ export function createProviderRoutes({ auth, getModels, onChange, json, readBody
 			const { providerStatus } = await import("./providers.mjs");
 			try { json(res, 200, { providers: providerStatus({ auth }) }); }
 			catch { json(res, 500, { error: "provider credentials unavailable" }); }
+			return true;
+		}
+		if (path === "/agent/usage" && req.method === "GET") {
+			const { subscriptionUsage } = await import("./subscription-usage.mjs");
+			json(res, 200, { providers: subscriptionUsage() });
 			return true;
 		}
 		const keyMatch = KEY_PATH.exec(path);

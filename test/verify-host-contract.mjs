@@ -101,7 +101,7 @@ try {
 	// --- ready lines and the contract route -------------------------------------
 	assert.equal(HOST_CONTRACT_VERSION, 1, "contract version pinned; see the header of this file before changing it");
 	// A capability may be added; a name that is here stays, because installed hosts look for it.
-	assert.deepEqual(HOST_CAPABILITIES, ["project-files", "agent-brief"]);
+	assert.deepEqual(HOST_CAPABILITIES, ["project-files", "agent-brief", "agent-usage", "telemetry-setting"]);
 	const contract = { contract: HOST_CONTRACT_VERSION, version, capabilities: [...HOST_CAPABILITIES] };
 	{
 		const port = await freePort();
@@ -132,6 +132,19 @@ try {
 			assert.equal((await fetch(contractUrl, { headers: { origin: "http://example.com" } })).status, 403, "another site may not");
 			assert.equal((await fetch(contractUrl, { method: "POST" })).status, 405);
 			console.log("PASS GET /__cozyclay/contract answers the contract");
+
+			// "telemetry-setting": the host reads the privacy setting the way it reads the contract, and sets it with
+			// the Studio's own origin. A source copy never sends, so it is never active here.
+			const telemetryUrl = `http://127.0.0.1:${port}/__cozyclay/telemetry`;
+			const read = await fetch(telemetryUrl);
+			assert.equal(read.status, 200);
+			assert.deepEqual(await read.json(), { enabled: true, active: false });
+			assert.equal((await fetch(telemetryUrl, { headers: { origin: "http://example.com" } })).status, 403, "another site may not read it");
+			const off = await fetch(telemetryUrl, { method: "POST", headers: { origin: `http://127.0.0.1:${port}`, "content-type": "application/json" }, body: JSON.stringify({ enabled: false }) });
+			assert.equal(off.status, 200);
+			assert.deepEqual(await (await fetch(telemetryUrl)).json(), { enabled: false, active: false });
+			assert.equal((await fetch(telemetryUrl, { method: "PUT" })).status, 405);
+			console.log("PASS GET /__cozyclay/telemetry answers the privacy setting a host shows");
 		} finally {
 			await terminateOwned(child);
 		}
@@ -179,8 +192,11 @@ try {
 		try {
 			const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 			const video = { provider: "comfy", prompt: "slow push in", imageDataUrl: png, durationSeconds: 5, aspect: "16:9" };
+			// One ChatGPT answer's usage headers, so GET /agent/usage has a report to answer with.
+			(await import("../bin/agent/subscription-usage.mjs")).recordCodexUsage({ "x-codex-plan-type": "plus", "x-codex-primary-used-percent": "42", "x-codex-primary-window-minutes": "300", "x-codex-primary-reset-after-seconds": "600" });
 			// Each value is a JSON type, "a|b" for either; a one-item array means every item has that shape.
 			const pinned = [
+				["GET", "/agent/usage", null, 200, { providers: [{ provider: "string", plan: "string|null", status: "string", updatedAt: "string|null", windows: [{ window: "string", usedPercent: "number|null", resetAt: "string|null", status: "string" }] }] }],
 				["GET", "/agent/providers", null, 200, { providers: [{ id: "string", label: "string", signedIn: "boolean" }] }],
 				["GET", "/agent/models", null, 200, {
 					providers: [{ id: "string", label: "string", signedIn: "boolean", models: [{ id: "string", key: "string", label: "string" }] }],

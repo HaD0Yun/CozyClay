@@ -1,6 +1,6 @@
 /**
  * The launcher's own /__cozyclay/* routes, kept out of bin/cozyclay.mjs:
- * the telemetry toggle the Studio's privacy setting posts to, the update
+ * the telemetry toggle the Studio's privacy setting posts to (and a host reads), the update
  * routes behind the Studio's update chip, the clip of a motion run, which
  * lives outside the package (agent/motion-files.mjs) at the address the page
  * fetches it from (src/lowvis/studio/clip-load.js), and the host contract a
@@ -9,7 +9,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { runFiles } from "./agent/motion-files.mjs";
 import { hostContract } from "./host-contract.mjs";
-import { markTelemetryFirstLaunch, setTelemetryEnabled } from "./telemetry-state.mjs";
+import { markTelemetryFirstLaunch, readTelemetryState, setTelemetryEnabled } from "./telemetry-state.mjs";
 import { lookupLatest } from "./update-check.mjs";
 import { canSelfUpdate, createInstaller } from "./update-install.mjs";
 import { resolveInstallKind } from "./update-kind.mjs";
@@ -47,13 +47,12 @@ export function createStudioRoutes({ port, stateFile, takeRuntime, update: { cur
 			res.end(JSON.stringify(body));
 		};
 		if (req.method !== "GET") return send(405, { error: "method not allowed" }, { allow: "GET" });
-		const origin = req.headers.origin;
-		const allowed = origin === undefined
-			? [`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)
-			: [`http://127.0.0.1:${port}`, `http://${"local" + "host"}:${port}`].includes(origin);
-		if (!allowed) return send(403, { error: "forbidden origin" });
+		if (!loopbackRead(req)) return send(403, { error: "forbidden origin" });
 		send(200, hostContract(currentVersion));
 	};
+	const loopbackRead = (req) => (req.headers.origin === undefined
+		? [`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)
+		: [`http://127.0.0.1:${port}`, `http://${"local" + "host"}:${port}`].includes(req.headers.origin));
 	return function handleStudioRoute(req, res, url) {
 		const run = /^\/lowvis\/clips\/pi\/([A-Za-z0-9_-]+)\.json$/.exec(url.pathname), clip = run && runFiles(run[1]).clipFile;
 		if (clip && req.method === "GET" && existsSync(clip)) {
@@ -110,7 +109,15 @@ export function createStudioRoutes({ port, stateFile, takeRuntime, update: { cur
 			});
 			return true;
 		}
-		res.writeHead(405, { allow: "POST", "content-type": "application/json; charset=utf-8" });
+		// GET: the privacy setting as a host shows it (contract capability "telemetry-setting"): enabled is the user's
+		// choice, active whether this launch sends anything (an environment opt-out or an unofficial copy turns it off).
+		if (req.method === "GET") {
+			const ok = loopbackRead(req);
+			res.writeHead(ok ? 200 : 403, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+			res.end(JSON.stringify(ok ? { enabled: readTelemetryState(stateFile).telemetryEnabled, active: takeRuntime().telemetryEnabled === true } : { error: "forbidden origin" }));
+			return true;
+		}
+		res.writeHead(405, { allow: "GET, POST", "content-type": "application/json; charset=utf-8" });
 		res.end(JSON.stringify({ error: "method not allowed" }));
 		return true;
 	};
