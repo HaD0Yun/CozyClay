@@ -1,7 +1,8 @@
 // Box previs: what a capsule figure rests on and what its path crosses (src/box-person-path.js), over a stand-in set:
 // a chair seat 0.46 m high at x 0..0.5, z 0..0.5, and a table top 0.75 m high at x 2..3, z -1..1.
 import assert from "node:assert/strict";
-import { legFacts, restHeight, standFact } from "../src/box-person-path.js";
+import { legFacts, pathFacts, restHeight, standFact } from "../src/box-person-path.js";
+import { boxPathTold } from "../bin/agent/agent-view.mjs";
 
 const surfaceBelow = (x, z, fromY) => {
 	const hits = [];
@@ -24,4 +25,12 @@ assert.match(legFacts({ from: { frame: 0, x: 0, z: 0 }, to: { frame: 48, x: 2, z
 assert.match(standFact(2.5, 0, surfaceBelow), /^stands inside table-1/);
 assert.match(standFact(0.25, 0.25, surfaceBelow), /^stands inside chair-1/, "a chair is an object to stand in too");
 assert.equal(standFact(5, 5, surfaceBelow), null);
+// the whole path: a figure that starts seated and walks off without standing up is told; walking to a seat and sitting is not
+const seatedStart = pathFacts({ start: { frame: 0, x: -2, z: 3 }, basePosture: "sit", pins: [{ frame: 60, x: 0.25, z: 0.6 }, { frame: 72, x: 0.25, z: 0.25, posture: "sit" }], surfaceBelow });
+assert.match(seatedStart.join("\n"), /moves [\d.]+ m while sitting \(frames 0-60\)/);
+assert.deepEqual(pathFacts({ start: { frame: 0, x: -2, z: 3 }, pins: [{ frame: 60, x: 0.25, z: 0.6 }, { frame: 72, x: 0.25, z: 0.25, posture: "sit" }], surfaceBelow }), [], "walk up, then sit: nothing to tell");
+// a receipt's facts ride as a guide entry in a box project only
+const receipt = { ok: true, summary: "Added A's root waypoint 1 at frame 60 (x 1, z 0); warning: moves 2 m while sitting (frames 0-60)." };
+assert.match(boxPathTold(true, "run_action", { action: "character.addWaypoint", args: { characterId: "A" } }, receipt).guide["path of A"], /^moves 2 m while sitting \(frames 0-60\)\. Fix these before you finish\.$/);
+assert.equal(boxPathTold(false, "run_action", { action: "character.addWaypoint", args: { characterId: "A" } }, receipt), receipt);
 console.log("PASS box person path: rest heights, walking through, moving while seated, standing inside");

@@ -48,3 +48,21 @@ export function standFact(x, z, surfaceBelow) {
 	const hit = surfaceBelow(x, z, 1.6);
 	return hit?.id && hit.y > OBSTACLE_TOP ? `stands inside ${hit.id} (top ${r2(hit.y)} m)` : null;
 }
+
+/**
+ * Every fact of a box person's whole path: each leg (legFacts), each standing pin inside an object (standFact; not a
+ * pin right before sitting or lying within 0.6 m, the way onto a seat), from `start` ({ frame 0, x, z }) in
+ * `basePosture` (the character's own posture, which holds from frame 0 until a pin names another).
+ */
+export function pathFacts({ start, pins, basePosture = "stand", surfaceBelow }) {
+	const facts = [], ordered = [...pins].sort((a, b) => a.frame - b.frame);
+	let posture = basePosture, from = start;
+	ordered.forEach((pin, i) => {
+		const now = pin.posture ?? posture, next = ordered[i + 1];
+		facts.push(...legFacts({ from, to: pin, posture, arrive: now, surfaceBelow }));
+		const ontoSeat = next && (next.posture === "sit" || next.posture === "lie") && Math.hypot(next.x - pin.x, next.z - pin.z) <= 0.6;
+		if (now === "stand" && !ontoSeat) { const inside = standFact(pin.x, pin.z, surfaceBelow); if (inside) facts.push(`${inside} at frame ${pin.frame}`); }
+		posture = now; from = pin;
+	});
+	return facts;
+}

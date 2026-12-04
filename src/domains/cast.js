@@ -439,10 +439,8 @@ export function useCast(appContext) {
 			waypoint = { ...waypoint, y: rest.y };
 			if (rest.on) facts.push(`${now === "lie" ? "lies" : "sits"} on ${rest.on} at y ${rest.y} m from frame ${at}`);
 			else if (now !== "stand" && !Number.isFinite(height)) facts.push(`${now === "lie" ? "lies" : "sits"} on the floor from frame ${at}: nothing to rest on under it`);
-			const prev = before.at(-1) ?? start;
-			facts.push(...box.legFacts({ from: prev, to: waypoint, posture: held(before), arrive: now, surfaceBelow: box.surfaceBelow }));
-			if (after[0]) facts.push(...box.legFacts({ from: waypoint, to: after[0], posture: now, arrive: after[0].posture ?? now, surfaceBelow: box.surfaceBelow }));
-			if (now === "stand") { const inside = box.standFact(x, z, box.surfaceBelow); if (inside) facts.push(`${inside} at frame ${at}`); }
+			// the whole path as it stands with this pin, so a fact left by an earlier pin is told again until it is fixed
+			facts.push(...box.pathFacts({ start, pins: [...before, waypoint, ...after], basePosture: character.posture ?? "stand", surfaceBelow: box.surfaceBelow }));
 		}
 		const next = [...ordered.slice(0, index), waypoint, ...ordered.slice(index)];
 		const verdict = validateWaypointAt(next, index, waypoint, start);

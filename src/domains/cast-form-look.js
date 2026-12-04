@@ -17,7 +17,7 @@ export function withFormLook(form, prior, value) {
 	// Studio page's probe; absent elsewhere).
 	const probe = globalThis.__cozyclayBoxPerson;
 	const rested = row => {
-		if (!probe || row.model !== PROXY_FIGURE_MODEL || known.has(row.id) || Number.isFinite(row.y) || !["sit", "lie"].includes(row.posture)) return row;
+		if (!probe || row.model !== PROXY_FIGURE_MODEL || known.has(row.id) || (Number.isFinite(row.y) && row.y > 0) || !["sit", "lie"].includes(row.posture)) return row;
 		const rest = probe.restHeight(row.posture, Number(row.x) || 0, Number(row.z) || 0, probe.surfaceBelow);
 		return rest.y ? { ...row, y: rest.y } : row;
 	};

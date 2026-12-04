@@ -98,7 +98,7 @@ export function turnAgentView({ env = process.env, value, current, invoke }) {
 		tools: list => list.map(viewed).map(tool => ({ ...tool, handler: async (args, call) => {
 			if (tool.name === "inspect_studio" && guideIds(args).length && desk) return readWithGuides(args, call, tool.handler, desk);
 			let result;
-			try { result = sizeTold(tool.name, args, await tool.handler(args, call)); } finally { desk?.note(tool.name, args); }
+			try { result = boxPathTold(boxProject, tool.name, args, sizeTold(tool.name, args, await tool.handler(args, call))); } finally { desk?.note(tool.name, args); }
 			return desk && isRecord(result) ? withGuides(result, desk.take()) : result;
 		} })),
 	};
@@ -116,4 +116,18 @@ export function sizeTold(name, args, result) {
 	const warnings = Array.isArray(result.warnings) ? result.warnings : [];
 	if (warnings.some(row => row?.code === "TRAVEL_SIZE")) return result;
 	return { ...result, warnings: [...warnings, { code: "SHOT_SIZE", message: `Framed as ${got}, asked ${asked} (checks.derivedSize).` }] };
+}
+
+/**
+ * Box previs: a root pin's receipt in a box project names what the box person's whole path still walks through, moves
+ * while seated in, or stands inside (src/box-person-path.js). Those facts also ride as a guide entry, so a script that
+ * keeps only a status of the receipt still hands them to the model with its own answer (script-tool.mjs).
+ */
+export function boxPathTold(boxProject, name, args, result) {
+	if (!boxProject || name !== "run_action" || args?.action !== "character.addWaypoint" || !isRecord(result)) return result;
+	// the receipt's summary line, wherever the answer carries it
+	const line = (typeof result.summary === "string" ? result.summary : JSON.stringify(result).match(/Added [^"]*root waypoint[^"]*/)?.[0]) ?? "";
+	const facts = line.match(/; warnings?: (.*?)\.?$/)?.[1] ?? null;
+	if (!facts) return result;
+	return { ...result, guide: { ...(isRecord(result.guide) ? result.guide : {}), [`path of ${args.args?.characterId ?? "a box person"}`]: `${facts}. Fix these before you finish.` } };
 }
