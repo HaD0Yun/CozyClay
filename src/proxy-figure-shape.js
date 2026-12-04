@@ -18,7 +18,7 @@ export const PROXY_SIT_BACK = -0.08;
 export const PROXY_SIT_KNEE = PROXY_SIT_LEG_REACH - PROXY_SIT_LEG_RADIUS;
 export const PROXY_SIT_HANG = 0.15;
 // The hips are the lower end of the torso: on the standing body they are the seated torso's length below its top.
-export const PROXY_HIP_HEIGHT = PROXY_BODY_HEIGHT - PROXY_SIT_TORSO_HEIGHT;
+const PROXY_HIP_HEIGHT = PROXY_BODY_HEIGHT - PROXY_SIT_TORSO_HEIGHT;
 
 // Where a figure's pin is, per posture, in its own frame (+z is the way it faces, the saved rot or heading):
 // - stand: the pin is under the feet; the hips are PROXY_HIP_HEIGHT above it.

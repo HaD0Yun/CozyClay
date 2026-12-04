@@ -17,7 +17,7 @@ import {
 /** A surface this close to the body's underside carries it; an overlap deeper than this is one. Metres. */
 const TOUCH = 0.03;
 /** The highest surface a sitting or lying figure rests on when the model gives no height, metres over the floor. */
-export const REST_REACH = Object.freeze({ sit: 0.9, lie: 1.2 });
+const REST_REACH = Object.freeze({ sit: 0.9, lie: 1.2 });
 /** How far behind a seated figure's back its seat is looked for, metres. */
 const BEHIND = 1;
 /** The path is measured every this many frames, and at each pin's frame and the frame before it. */
