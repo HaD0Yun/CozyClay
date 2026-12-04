@@ -1,6 +1,7 @@
 import { studioActionDeclaration } from "../studio-actions.js";
 import { fail } from "./shared.js";
 import { CAST_STYLES } from "../project.js";
+import { SCENE_FORMS } from "../scene-form.js";
 
 const input = (properties = {}, required = []) => ({ type: "object", properties, required, additionalProperties: false });
 const name = { type: "string", minLength: 1, maxLength: 240 };
@@ -12,8 +13,10 @@ const PICKER_TIMEOUT_MS = 300_000;
 const save = { ...studioActionDeclaration("project.save"), input: input({ name }), timeoutMs: PICKER_TIMEOUT_MS };
 const saveAs = { ...save, id: "project.saveAs", label: "Save project as" };
 const opening = { ...document("project.open", "Open a project file", { serialized: { type: "string", maxLength: 400_000_000 }, handleToken: token, projectToken: token }), timeoutMs: PICKER_TIMEOUT_MS };
-const fresh = document("project.new", "Start a new project", { name, castStyle: { type: "string", enum: [...CAST_STYLES] } });
-const starter = document("project.openStarter", "Open a starter project", { id: token, source: { type: "string", enum: ["starter", "launch"] }, name, castStyle: { type: "string", enum: [...CAST_STYLES] } });
+// form: the default look of new cast ("human" | "box", src/scene-form.js); left out reads as "human".
+const form = { type: "string", enum: [...SCENE_FORMS] };
+const fresh = document("project.new", "Start a new project", { name, castStyle: { type: "string", enum: [...CAST_STYLES] }, form });
+const starter = document("project.openStarter", "Open a starter project", { id: token, source: { type: "string", enum: ["starter", "launch"] }, name, castStyle: { type: "string", enum: [...CAST_STYLES] }, form });
 const restore = { ...document("project.restore", "Restore the remembered project", { handleToken: token }), exposure: "ui-only" };
 const browse = { id: "project.browse", label: "Browse projects", description: "Show the project browser.", kind: "transient", exposure: "ui-only", input: input() };
 export const declarations = Object.freeze([rename, save, saveAs, opening, fresh, starter, restore, browse]);
