@@ -208,6 +208,12 @@ export const STUDIO_CATALOGUE = freezeStudioData(STUDIO_TOOLS.map(name => ({ nam
 
 // Bounded observations, never a document/pose/asset transport. Every nested
 // object is closed. Null distinguishes unavailable data from measured zero.
+// Box previs: one measured fact of a capsule figure's whole path against the drawn set (src/box-person-path.js): what
+// carries it (support), an object that overlaps the body (inside), a seated figure against its seat (facing: angle between
+// the figure's front and the seat's local +z, and its back's gap to the seat behind it), travel while seated or lying, or
+// none of these (clear). Measurements, never instructions.
+const boxFact = object({ characterId: id, frames: array(integer(0), 2, 2), kind: choices(["support", "inside", "facing", "travel", "clear"]), text: text(240) }, {
+	objectId: id, posture: choices(POSTURES), y: number(), depthM: number(0), angleDeg: nullable(number(-180, 180)), backGapM: nullable(number()), distanceM: number(0) });
 const bounds = object({ min: vec3, max: vec3 });
 const entity = object({ id, kind: choices(["object", "character", "rig"]), token: id }, {
 	name, detailsOmitted: bool, position: vec3, yawDeg: number(), rotationDeg: vec3, scale: union(positive, positiveVec3), standingHeightM: positive, bounds: nullable(bounds),
@@ -219,6 +225,8 @@ const entity = object({ id, kind: choices(["object", "character", "rig"]), token
 	// kind is `characterKind`: a rigged model, or a rig-free capsule figure.
 	// look (box previs, scene-form.js): "slab" when the character is drawn as one box over its body; absent for the launch look.
 	characterKind: choices(["rig", "proxy"]), posture: choices(POSTURES), look: choices([...CHARACTER_LOOKS]),
+	// a capsule figure's facts (box previs) as the set is drawn now: inspect_studio scope entities answers them
+	boxFacts: array(boxFact, 12),
 });
 // One compact row per entity, so the model sees the whole scene even when
 // only 24 rows carry full detail.
@@ -294,7 +302,8 @@ const batchDetails = { counts: object({ created: integer(), updated: integer(), 
 const opResults = array(object({ index: integer(), status: choices(STUDIO_VARIANTS.opStatuses) }, { droppedPaths: array(text(120), 32, 1) }), 32, 1);
 const authoredReceipt = { ...receiptBase, authored: literal(true), undo };
 // A run_action receipt names the registered action and what it did.
-const actionFields = { action: id, summary: text(240) };
+// boxFacts: the facts of each capsule figure the action named or changed (studio-app-binding.js), apart from the summary.
+const actionFields = { action: id, summary: text(240), boxFacts: array(boxFact, 24), boxFactsLeftOut: integer(1) };
 const receiptVariants = {
 	// A mutation inside an agent turn answers "completed" (the turn owns its undo entry); a patch
 	// among them still reports each op, so ops ride here too.

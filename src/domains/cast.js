@@ -338,14 +338,16 @@ export function useCast(appContext) {
 	// path starts from its own cast member.
 	const rootStart = () => ({ frame: 0, x: activeChar.x, z: activeChar.z });
 
-	function validateWaypointAt(ordered, index, candidate, start = rootStart()) {
+	// capsule: a capsule figure (box person) has no gait to keep, so a leg slower than a walk (a step aside, a shuffle onto
+	// a seat) is legal for it (motion/waypoints.js slowLegs); a rig character's walk keeps the band.
+	function validateWaypointAt(ordered, index, candidate, start = rootStart(), capsule = false) {
 		const previous = index > 0 ? ordered[index - 1] : start;
 		const beforePrevious = index > 1 ? ordered[index - 2] : null;
-		const inbound = judgeNextWaypoint(previous, candidate, appContext.shared.tlFps, beforePrevious);
+		const inbound = judgeNextWaypoint(previous, candidate, appContext.shared.tlFps, beforePrevious, { slowLegs: capsule });
 		if (!inbound.ok) return inbound;
 		const next = ordered[index + 1];
 		if (!next) return inbound;
-		const outbound = judgeNextWaypoint(candidate, next, appContext.shared.tlFps, previous);
+		const outbound = judgeNextWaypoint(candidate, next, appContext.shared.tlFps, previous, { slowLegs: capsule });
 		if (!outbound.ok) return outbound;
 		return { ok: true, warnings: [...inbound.warnings, ...outbound.warnings] };
 	}
@@ -429,30 +431,23 @@ export function useCast(appContext) {
 		const insertAt = ordered.findIndex((waypoint) => waypoint.frame > at);
 		const index = insertAt === -1 ? ordered.length : insertAt;
 		let waypoint = { id: createStableItemId("waypoint"), frame: at, x, z, heading: Number.isFinite(facing) ? facing : null, ...(["stand", "sit", "lie"].includes(posture) ? { posture } : {}) }; // a box person's posture from this pin on (scenes.js POSTURES)
-		// A capsule figure (box person) rests on what is under it from this pin on (box-person-path.js; the probe is
-		// installed by the Studio page, absent elsewhere): its y, and the facts of the leg that reaches the pin and leaves it.
-		const box = character.model === "proxy-figure" ? globalThis.__cozyclayBoxPerson : null, facts = [];
+		// A capsule figure (box person) given no height rests on what carries most of its body under it from this pin on
+		// (box-person-path.js restHeight; the probe is installed by the Studio page, absent elsewhere). What it meets along
+		// its whole path is measured after the edit and told in the receipt's boxFacts (studio-app-binding.js), not here.
+		const box = character.model === "proxy-figure" ? globalThis.__cozyclayBoxPerson : null;
 		if (box) {
 			const held = pins => [...pins].reverse().find(pin => pin.posture)?.posture ?? character.posture ?? "stand";
-			const before = ordered.slice(0, index), after = ordered.slice(index), now = waypoint.posture ?? held(before);
-			const rest = Number.isFinite(height) ? { y: Math.round(height * 100) / 100, on: null } : box.restHeight(now, x, z, box.surfaceBelow);
+			const before = ordered.slice(0, index), now = waypoint.posture ?? held(before);
+			const prev = before.at(-1) ?? { ...start, heading: character.rot };
+			const faces = Number.isFinite(facing) ? facing : (x !== prev.x || z !== prev.z ? Math.atan2(x - prev.x, z - prev.z) * 180 / Math.PI : prev.heading ?? character.rot ?? 0);
+			const rest = Number.isFinite(height) ? { y: Math.round(height * 100) / 100 } : box.restHeight(now, x, z, faces, character.scale ?? 1);
 			waypoint = { ...waypoint, y: rest.y };
-			if (rest.on) facts.push(`${now === "lie" ? "lies" : "sits"} on ${rest.on} at y ${rest.y} m from frame ${at}`);
-			if (rest.on && now === "sit") {
-				const prev = before.at(-1) ?? { ...start, heading: character.rot };
-				const faces = Number.isFinite(facing) ? facing : (x !== prev.x || z !== prev.z ? Math.atan2(x - prev.x, z - prev.z) * 180 / Math.PI : prev.heading ?? character.rot);
-				const seat = box.seatFact?.({ x, z, y: rest.y, heading: faces, on: rest.on, surfaceBelow: box.surfaceBelow });
-				if (seat) facts.push(`${seat} (frame ${at})`);
-			}
-			else if (now !== "stand" && !Number.isFinite(height)) facts.push(`${now === "lie" ? "lies" : "sits"} on the floor from frame ${at}: nothing to rest on under it`);
-			// the whole path as it stands with this pin, so a fact left by an earlier pin is told again until it is fixed
-			facts.push(...box.pathFacts({ start, pins: [...before, waypoint, ...after], basePosture: character.posture ?? "stand", surfaceBelow: box.surfaceBelow }));
 		}
 		const next = [...ordered.slice(0, index), waypoint, ...ordered.slice(index)];
-		const verdict = validateWaypointAt(next, index, waypoint, start);
+		const verdict = validateWaypointAt(next, index, waypoint, start, isProxyFigure(character));
 		if (!verdict.ok) throw studioActionRefusal("INVALID_ARGUMENT", `Not placed — ${verdict.error}`, ko(`Not placed — ${verdict.error}`, `놓지 않았어요 — ${verdict.error}`, `未放置 — ${verdict.error}`));
 		writeCharacterWaypoints(characterId, next);
-		return { waypoint, index, warnings: [...verdict.warnings, ...facts] };
+		return { waypoint, index, warnings: verdict.warnings };
 	}
 
 	function moveCharacterWaypoint(characterId, frame, point) {
@@ -463,7 +458,7 @@ export function useCast(appContext) {
 		const moved = { ...ordered[index], x: clampRootPosition(point.x), z: clampRootPosition(point.z) };
 		if (moved.x === ordered[index].x && moved.z === ordered[index].z) return { waypoint: ordered[index], index, warnings: [] };
 		const next = ordered.map((waypoint, i) => (i === index ? moved : waypoint));
-		const verdict = validateWaypointAt(next, index, moved, { frame: 0, x: character.x, z: character.z });
+		const verdict = validateWaypointAt(next, index, moved, { frame: 0, x: character.x, z: character.z }, isProxyFigure(character));
 		if (!verdict.ok) {
 			throw studioActionRefusal("INVALID_ARGUMENT", `This position doesn't fit the root path: ${verdict.error}`,
 				ko(`This position doesn't fit the root path: ${verdict.error}`, `이 위치는 루트 경로에 맞지 않아요: ${verdict.error}`, `此位置不适合根路径：${verdict.error}`));

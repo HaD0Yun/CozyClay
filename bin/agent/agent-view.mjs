@@ -119,15 +119,26 @@ export function sizeTold(name, args, result) {
 }
 
 /**
- * Box previs: a root pin's receipt in a box project names what the box person's whole path still walks through, moves
- * while seated in, or stands inside (src/box-person-path.js). Those facts also ride as a guide entry, so a script that
- * keeps only a status of the receipt still hands them to the model with its own answer (script-tool.mjs).
+ * Box previs: an edit's receipt in a box project carries, in boxFacts, the measured facts of each box person it named or
+ * changed (src/box-person-path.js, src/studio-app-binding.js). They also ride as a guide entry per person, so a script
+ * that keeps only a status of the receipt still hands the latest facts to the model with its own answer (script-tool.mjs).
+ * The facts are measurements; nothing is added to them.
  */
 export function boxPathTold(boxProject, name, args, result) {
-	if (!boxProject || name !== "run_action" || args?.action !== "character.addWaypoint" || !isRecord(result)) return result;
-	// the receipt's summary line, wherever the answer carries it
-	const line = (typeof result.summary === "string" ? result.summary : JSON.stringify(result).match(/Added [^"]*root waypoint[^"]*/)?.[0]) ?? "";
-	const facts = line.match(/; warnings?: (.*?)\.?$/)?.[1] ?? null;
-	if (!facts) return result;
-	return { ...result, guide: { ...(isRecord(result.guide) ? result.guide : {}), [`path of ${args.args?.characterId ?? "a box person"}`]: `${facts}. Fix these before you finish.` } };
+	// a read (inspect_studio's entity rows) answers the facts in place; only an edit's answer is a step they ride on
+	if (!boxProject || !isRecord(result) || name === "inspect_studio") return result;
+	const facts = boxFactsIn(result);
+	if (!facts.length) return result;
+	const byPerson = new Map();
+	for (const fact of facts) if (isRecord(fact) && typeof fact.text === "string") byPerson.set(fact.characterId, [...(byPerson.get(fact.characterId) ?? []), fact.text]);
+	if (!byPerson.size) return result;
+	const entries = Object.fromEntries([...byPerson].map(([id, texts]) => [`box facts of ${id ?? "a box person"}`, texts.join("; ")]));
+	return { ...result, guide: { ...(isRecord(result.guide) ? result.guide : {}), ...entries } };
+}
+
+/** Every boxFacts row an answer carries, at its top or inside it (a batch, a script's nested answers), a few levels deep. */
+function boxFactsIn(value, depth = 0) {
+	if (depth > 4 || value === null || typeof value !== "object") return [];
+	if (Array.isArray(value)) return value.flatMap(item => boxFactsIn(item, depth + 1));
+	return Object.entries(value).flatMap(([key, item]) => (key === "boxFacts" && Array.isArray(item) ? item : key === "guide" ? [] : boxFactsIn(item, depth + 1)));
 }

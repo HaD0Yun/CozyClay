@@ -31,6 +31,7 @@ import { primeBindPose, normalizeBoneName } from '../src/poses.js';
 import { sampleAt } from '../src/sample-at.js';
 import { createShot, shotAtFrame, addShotAtFrame } from '../src/cuts.js';
 import { placementAt } from '../src/root-path.js';
+import { boxPersonFacts, restHeight } from '../src/box-person-path.js';
 import * as studioActions from '../src/studio-actions.js';
 import { createCommandBus, withCommandHistory } from '../src/command-bus.js';
 import { createStudioAppBinding } from '../src/studio-app-binding.js';
@@ -45,7 +46,7 @@ import { dispatchLiveFrame } from '../src/live-control.js';
 import { studioBusy } from '../src/studio-busy.js';
 import { characterRowId } from '../src/hierarchy-model.js';
 
-const cases = ['character-kind', 'verify-plan-and-geometry', 'inspect-entity-transforms', 'targeted-commit-and-undo', 'stale-target-and-epoch', 'mid-gesture-target', 'lost-acknowledgement', 'camera-undo', 'held-shot-camera-key', 'clip-frame-shot-camera-key', 'rail-camera-undo', 'rail-camera-undo-after-object-undo', 'context-revisions', 'recreated-motion-read-and-verify', 'stale-receipt-undo', 'reverted-edit-invalidates-target', 'patch-character-tint-and-undo', 'patch-stage-key-light-and-undo', 'patch-partial-drop', 'patch-inside-agent-turn', 'patch-during-gesture', 'patch-shot-and-prompt-blocks', 'patch-stage-environment-text-and-undo', 'run-action-shot-create-and-undo', 'run-action-object-duplicate-and-undo', 'run-action-refusals', 'run-action-character-waypoints-and-undo', 'run-action-character-ik-keys-and-undo', 'run-action-object-attach-and-undo', 'ui-refusals-localized-or-silent', 'run-action-shot-camera-rail-and-undo', 'run-action-shot-camera-rail-aim-lens-and-key-stops', 'run-action-view-toggles', 'context-entity-index', 'context-character-names', 'context-assets', 'inspect-scopes', 'cursor-survives-edit', 'verify-stale-receipt', 'verify-result-targets', 'late-apply-inspect-patch', 'arrange-with-attached-prop', 'arrange-local-space', 'run-action-export-shot-video', 'run-action-scenes', 'run-action-project-save', 'run-action-asset-import-and-undo', 'run-action-ai-prepare-shot'];
+const cases = ['character-kind', 'box-person-facts', 'verify-plan-and-geometry', 'inspect-entity-transforms', 'targeted-commit-and-undo', 'stale-target-and-epoch', 'mid-gesture-target', 'lost-acknowledgement', 'camera-undo', 'held-shot-camera-key', 'clip-frame-shot-camera-key', 'rail-camera-undo', 'rail-camera-undo-after-object-undo', 'context-revisions', 'recreated-motion-read-and-verify', 'stale-receipt-undo', 'reverted-edit-invalidates-target', 'patch-character-tint-and-undo', 'patch-stage-key-light-and-undo', 'patch-partial-drop', 'patch-inside-agent-turn', 'patch-during-gesture', 'patch-shot-and-prompt-blocks', 'patch-stage-environment-text-and-undo', 'run-action-shot-create-and-undo', 'run-action-object-duplicate-and-undo', 'run-action-refusals', 'run-action-character-waypoints-and-undo', 'run-action-character-ik-keys-and-undo', 'run-action-object-attach-and-undo', 'ui-refusals-localized-or-silent', 'run-action-shot-camera-rail-and-undo', 'run-action-shot-camera-rail-aim-lens-and-key-stops', 'run-action-view-toggles', 'context-entity-index', 'context-character-names', 'context-assets', 'inspect-scopes', 'cursor-survives-edit', 'verify-stale-receipt', 'verify-result-targets', 'late-apply-inspect-patch', 'arrange-with-attached-prop', 'arrange-local-space', 'run-action-export-shot-video', 'run-action-scenes', 'run-action-project-save', 'run-action-asset-import-and-undo', 'run-action-ai-prepare-shot'];
 const argv = process.argv.slice(2);
 assert(!argv.length || (argv.length === 2 && argv[0] === '--case' && cases.includes(argv[1])), 'Unknown test arguments');
 import { readStudioSource } from './bus/verify-domain-modules.mjs';
@@ -438,6 +439,36 @@ const implementations={
    assert.deepEqual({kind:proxy.characterKind,posture:proxy.posture,rigReady:proxy.capabilities.rigReady},{kind:'proxy',posture:'lie',rigReady:false});
    assert.deepEqual(c.view.mode,'scene','tool modes are untouched');
   }finally{g.dispose();}
+ },
+ // Box previs: every edit that names a capsule figure, or changes what its body meets, answers its measured facts in the
+ // receipt's boxFacts (apart from the summary); a read answers them in the figure's row. The Studio page's probe is a
+ // stand-in here: a chair at the origin, seat 0.46 m high, its back on its -z side (its front, local +z, faces +z).
+ async 'box-person-facts'(){
+  const chair=[{id:'chair',min:[-0.25,0,-0.25],max:[0.25,0.46,0.25]},{id:'chair',min:[-0.25,0.46,-0.3],max:[0.25,0.95,-0.25]}];
+  const set={column:(x,z)=>chair.filter(b=>x>=b.min[0]&&x<=b.max[0]&&z>=b.min[2]&&z<=b.max[2]).map(b=>({id:b.id,bottom:b.min[1],top:b.max[1]})),along:()=>[],front:()=>0};
+  globalThis.__cozyclayBoxPerson={restHeight:(posture,x,z,heading,scale)=>restHeight({posture,x,z,heading,scale,set}),boxPersonFacts:scene=>boxPersonFacts({...scene,set})};
+  const g=fixture({characters:[createCharacterEntry({id:'actor-a',model:'y-bot-tpose',x:-3,z:0}),createCharacterEntry({id:'actor-cap',model:'proxy-figure',x:2,z:0,posture:'stand'})]});
+  try{
+   const run=(action,args)=>g.call('run_action',g.request('run_action',{action,args}));
+   const sat=await run('character.addWaypoint',{characterId:'actor-cap',position:{x:0,z:0},frame:24,posture:'sit',heading:0});
+   assert.equal(sat.status,'applied',JSON.stringify(sat));
+   assert.doesNotMatch(sat.summary,/warning|sits on|Fix/,'the summary names the pin only');assert.match(sat.summary,/y 0\.46/,'given no y it rests on the seat');
+   assert.ok(sat.boxFacts.some(fact=>fact.kind==='support'&&fact.posture==='sit'&&/^frames 24-47 sitting at y 0\.46: hips on chair 100%/.test(fact.text)),JSON.stringify(sat.boxFacts));
+   assert.ok(sat.boxFacts.some(fact=>fact.kind==='inside'&&/walking: overlaps chair/.test(fact.text)),'the walk in crosses the chair');
+   assert.ok(sat.boxFacts.every(fact=>fact.characterId==='actor-cap'));
+   const moved=await run('character.moveWaypoint',{characterId:'actor-cap',frame:24,position:{x:1.2,z:0}});
+   assert.equal(moved.status,'applied',JSON.stringify(moved));
+   assert.ok(moved.boxFacts.some(fact=>fact.kind==='support'&&/hips 0\.46 m over the floor 100%/.test(fact.text)),JSON.stringify(moved.boxFacts));
+   const step=await run('character.addWaypoint',{characterId:'actor-cap',position:{x:1.5,z:0},frame:44,posture:'stand'});
+   assert.equal(step.status,'applied','a capsule figure steps 0.3 m in 20 frames: slower than a walk, and legal');
+   const seated=await run('character.update',{characterId:'actor-cap',patch:{posture:'sit'}});
+   assert.equal(seated.status,'applied',JSON.stringify(seated));
+   assert.ok(seated.boxFacts.some(fact=>fact.kind==='support'&&fact.frames[0]===0&&fact.posture==='sit'),JSON.stringify(seated.boxFacts));
+   const rig=await run('character.addWaypoint',{characterId:'actor-a',position:{x:-2,z:0},frame:24});
+   assert.equal(rig.boxFacts,undefined,'an edit that changes no capsule figure tells none');
+   const row=(await g.call('inspect_studio',{scope:'entities',ids:['actor-cap']})).entities.find(e=>e.id==='actor-cap');
+   assert.deepEqual(row.boxFacts,boxPersonFacts({characters:g.binding.refresh().characters,objects:[],frameCount:48,set}).get('actor-cap'),'a read answers the facts as the set is now');
+  }finally{g.dispose();delete globalThis.__cozyclayBoxPerson;}
  },
  async 'inspect-entity-transforms'(f){
   const created=await f.call('arrange_objects',f.request('arrange_objects',{ops:Array.from({length:30},(_,i)=>({op:'create',source:{kind:'cube'},name:`Prop ${i}`,position:{world:{x:i+2,y:1,z:3}},facing:{yawDeg:30},scale:{x:2,y:3,z:4}}))}));
