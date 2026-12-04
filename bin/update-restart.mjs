@@ -14,7 +14,10 @@
  * Everything with an effect is injected, so a test runs it without exiting.
  */
 import { spawn as nodeSpawn } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { globalLauncherPath } from "./update-install.mjs";
 
 export const BIND_TIMEOUT_MS = 30_000;
@@ -55,9 +58,16 @@ async function waitForBind(port, timeoutMs, gone) {
  * @param {() => Promise<void>} [options.closeHub] closes the live hub (the agent handler's close)
  * @returns {{ target(): Promise<string|null>, restart(): Promise<void> }}
  */
+function secretFile(secret) {
+	const file = join(mkdtempSync(join(tmpdir(), "cozyclay-host-")), "secret");
+	writeFileSync(file, secret, { mode: 0o600 });
+	return file;
+}
+
 export function createRestarter({
 	port, getServer, closeHub = async () => {}, launcherPath = globalLauncherPath, argv = process.argv.slice(2), env = process.env,
 	spawn = nodeSpawn, exit = (code) => process.exit(code), log = (line) => console.error(line), signals = process, bindTimeoutMs = BIND_TIMEOUT_MS,
+	hostSecret = null,
 }) {
 	let target = null;
 	let running = null;
@@ -73,7 +83,8 @@ export function createRestarter({
 		await Promise.race([Promise.resolve().then(closeHub).catch(() => {}), sleep(HUB_CLOSE_MS)]);
 		// The Studio tab reloads itself; a second browser tab would be noise.
 		const args = argv.includes("--no-open") ? argv : [...argv, "--no-open"];
-		const child = spawn(process.execPath, [bin, ...args], { stdio: "inherit", env });
+		// A Studio its host locked (bin/host-secret.mjs) stays locked: the secret goes to the child in a new private file.
+		const child = spawn(process.execPath, [bin, ...args], { stdio: "inherit", env: hostSecret ? { ...env, COZYCLAY_HOST_SECRET_FILE: secretFile(hostSecret) } : env });
 		let exited = false, bound = false;
 		// The child owns Ctrl+C and the goodbye prompt now; this process only passes signals on.
 		for (const name of ["SIGINT", "SIGTERM"]) {

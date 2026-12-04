@@ -26,6 +26,7 @@ import { checkForUpdate, readUpdateStatus, runUpdateCommand, updateChecksOn } fr
 import { launchHostOf, launchNotice, resolveInstallKind, telemetryKindOf } from "./update-kind.mjs";
 import { createStudioRoutes } from "./studio-routes.mjs";
 import { announceReady } from "./host-contract.mjs";
+import { createHostGate, takeHostSecret } from "./host-secret.mjs";
 import { handleOAuthRequest } from "./codex-auth.mjs";
 import { createAgentHandler } from "./agent/agent-routes.mjs";
 import { liveHubPort } from "./live-endpoint.mjs";
@@ -248,6 +249,10 @@ if (!existsSync(join(DIST, "app", "index.html"))) {
 	process.exit(1);
 }
 
+// A host may lock this Studio to itself (#1490, bin/host-secret.mjs); a lock it asked for and did not get stops the launch.
+let hostSecret;
+try { hostSecret = takeHostSecret(process.env); } catch (error) { console.error(`cozyclay: ${error.message}`); process.exit(1); }
+const hostGate = createHostGate(hostSecret);
 let server = null;
 let shuttingDown = false;
 async function shutdown(exitCode = 0) {
@@ -266,8 +271,9 @@ process.on("SIGTERM", () => shutdown(143));
 // A source checkout has mcp/node_modules; the package loads the Studio's live
 // tools from the staged MCP runtime that `cclay mcp` also uses (#576).
 const agentHandler = createAgentHandler({ port: () => opts.port, ...(SOURCE_CHECKOUT ? {} : { mcpRuntime: { ensure: ensureMcpRuntime } }) });
-const studioRoutes = createStudioRoutes({ port: opts.port, stateFile: STATE_FILE, takeRuntime, update: { currentVersion: version, stateDir: STATE_DIR, kind: INSTALL_KIND, host: LAUNCH_HOST, enabled: updateChecksEnabled, pkgRoot: PKG_ROOT }, restart: { getServer: () => server, closeHub: () => agentHandler.close() } });
+const studioRoutes = createStudioRoutes({ port: opts.port, stateFile: STATE_FILE, takeRuntime, update: { currentVersion: version, stateDir: STATE_DIR, kind: INSTALL_KIND, host: LAUNCH_HOST, enabled: updateChecksEnabled, pkgRoot: PKG_ROOT }, restart: { getServer: () => server, closeHub: () => agentHandler.close(), hostSecret } });
 server = createServer((req, res) => {
+	if (!hostGate(req)) { res.writeHead(403, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify({ error: "this Studio answers only the app that started it" })); return; }
 	const url = new URL(req.url ?? "/", "http://127.0.0.1");
 	if (/^\/oauth\/(start|status|logout|cancel)$/.test(url.pathname)) {
 		const origin = req.headers.origin;

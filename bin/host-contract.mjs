@@ -26,10 +26,12 @@
 //   subscription's usage as its provider last reported it
 //   (bin/agent/subscription-usage.mjs). "telemetry-setting": GET
 //   /__cozyclay/telemetry answers { enabled, active }, and POST sets it, so a
-//   host can show the privacy setting. A new capability is not a break: a host
-//   that does not know a name ignores it.
+//   host can show the privacy setting. "host-secret": with
+//   COZYCLAY_HOST_SECRET_FILE the Studio answers only requests that carry the
+//   secret in that file (bin/host-secret.mjs). A new capability is not a
+//   break: a host that does not know a name ignores it.
 export const HOST_CONTRACT_VERSION = 1;
-export const HOST_CAPABILITIES = Object.freeze(["project-files", "agent-brief", "agent-usage", "telemetry-setting"]);
+export const HOST_CAPABILITIES = Object.freeze(["project-files", "agent-brief", "agent-usage", "telemetry-setting", "host-secret"]);
 
 export function hostContract(version) {
 	return { contract: HOST_CONTRACT_VERSION, version, capabilities: [...HOST_CAPABILITIES] };
