@@ -4,6 +4,7 @@ import { STUDIO_ERROR_CODES, refusalCode } from "./studio-error-codes.js";
 import { EFFECT_VALUE_SCHEMA } from "./effects/effect-record.js";
 import { TEXT_VALUE_SCHEMA } from "./text/text-record.js";
 import { normalizeFramingArgs } from "./studio-framing-words.js";
+import { SCENE_FORMS, CHARACTER_LOOKS } from "./scene-form.js";
 import { wrongType, unknownField, missingField, arrayRefusal, duplicateItem, stringRefusal, enumRefusal, numberRefusal, unionRefusal, discriminatedFailure } from "./studio-schema-errors.js";
 // Mirrors CAST_STYLES (project.js) and POSTURES (scenes.js). Neither is imported: both pull in three.js,
 // which the agent sidecar must not load. The protocol tests pin the lists to their owners.
@@ -218,6 +219,8 @@ const entity = object({ id, kind: choices(["object", "character", "rig"]), token
 	// `kind` above already names the entity class ("character"); a character's own
 	// kind is `characterKind`: a rigged model, or a rig-free capsule figure.
 	characterKind: choices(["rig", "proxy"]), posture: choices(POSTURES),
+	// Box previs (scene-form.js): "slab" when the character is drawn as one box over its body; absent for the launch look.
+	look: choices([...CHARACTER_LOOKS]),
 });
 // One compact row per entity, so the model sees the whole scene even when
 // only 24 rows carry full detail.
@@ -237,7 +240,7 @@ const jobSummary = object({ id, characterId: id, state: choices(STUDIO_VARIANTS.
 const contextSchema = object({
 	schema: literal("studio-context-v1"), host, revision,
 	units: object({ distance: literal("m"), angle: literal("deg"), up: literal("+Y"), yawZero: literal("+Z"), yawPositiveToward: literal("+X"), pivot: literal("base"), fps: literal(24), rangeEnd: literal("exclusive") }),
-	scene: object({ name, aspect: text(40), floorY: number(), frameCount: integer(), objectCount: integer(), characterCount: integer() }, { previsMode: choices(LEGACY_PREVIS_MODES), castStyle: choices(CAST_STYLES) }),
+	scene: object({ name, aspect: text(40), floorY: number(), frameCount: integer(), objectCount: integer(), characterCount: integer() }, { previsMode: choices(LEGACY_PREVIS_MODES), castStyle: choices(CAST_STYLES), form: choices([...SCENE_FORMS]) }),
 	selection, activeCharacterId: nullable(id), view, shot: nullable(currentShot), camera: nullable(camera),
 	// indexOmitted: entities with no entityIndex row (past its 400 rows or the 64 KiB); indexCursor pages them in id order.
 	entities: array(entity, 24), entityPage: object({ returned: integer(0, 24), total: integer(), truncated: bool, nextCursor: nullable(text(512)) }, { indexOmitted: integer(1), indexCursor: text(512) }),

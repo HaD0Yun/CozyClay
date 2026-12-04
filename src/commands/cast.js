@@ -13,15 +13,26 @@ import { createStableItemId } from '../stable-items.js';
 import { STUDIO_TOOL_SCHEMAS, StudioSchemas } from '../studio-agent-protocol.js';
 import { characterName } from '../character-name.js';
 import { normalizeCharacterOps } from '../agent-arg-shapes.js';
+import { SLAB_LOOK, isSlab, lookForForm, normalizeCharacterLook, normalizeSceneForm } from '../scene-form.js';
+
+// Box previs (src/scene-form.js): the user raises a box person to the human form in the Studio; an edit from any other
+// origin may keep a box person a box or lower a human to one, and a new character in a box project is a box person.
+export const BOX_RAISE_REFUSAL = Object.freeze({
+	en: `A box person (look "${SLAB_LOOK}") is raised to the human form by the user in the Studio, not by the agent. In a box project a new character is a box person: send look "${SLAB_LOOK}" or leave look out.`,
+	ko: `박스 인물(look "${SLAB_LOOK}")을 사람 모습으로 올리는 일은 사용자가 Studio에서 합니다. 에이전트는 할 수 없습니다. 박스 프로젝트의 새 인물은 박스 인물입니다. look을 "${SLAB_LOOK}"으로 보내거나 빼세요.`,
+	zh: `方块人物（look "${SLAB_LOOK}"）只能由用户在 Studio 中提升为人形，代理不能这样做。方块项目中的新角色是方块人物：发送 look "${SLAB_LOOK}" 或省略 look。`,
+});
 
 const id = StudioSchemas.TargetGuard.properties.targetId;
 const input = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required, additionalProperties: false });
 const record = { type: 'object', properties: {}, additionalProperties: true };
+// look: "slab" draws the character as one box over its body (a box person); null draws the launch look.
+const look = { oneOf: [{ type: 'string', enum: [SLAB_LOOK] }, { type: 'null' }], description: `"${SLAB_LOOK}": drawn as one box over the whole body, which the motion tool still moves; null: the launch look. Left out of a new character, the project's form decides (box project: "${SLAB_LOOK}"). Only the user raises a "${SLAB_LOOK}" character to the launch look.` };
 // A capsule figure is cast by model id; its posture is the one body choice it
 // has. A patched posture outside POSTURES normalizes to "stand" (createCharacterEntry).
-const newCharacter = { ...record, properties: { model: { type: 'string', description: `${NEW_CHARACTER_MODEL} (the default), ${PROXY_FIGURE_MODEL} or the model id of a rig imported into this scene. A new rig character is of model ${NEW_CHARACTER_MODEL}, drawn in the figure look the Studio was started with: y-bot-tpose is given ${NEW_CHARACTER_MODEL}.` }, posture: { type: 'string', enum: [...POSTURES] },
+const newCharacter = { ...record, properties: { model: { type: 'string', description: `${NEW_CHARACTER_MODEL} (the default), ${PROXY_FIGURE_MODEL} or the model id of a rig imported into this scene. A new rig character is of model ${NEW_CHARACTER_MODEL}, drawn in the figure look the Studio was started with: y-bot-tpose is given ${NEW_CHARACTER_MODEL}.` }, posture: { type: 'string', enum: [...POSTURES] }, look,
 	x: { type: 'number', description: 'floor position, metres (position { x, z } is read the same)' }, z: { type: 'number' }, rot: { type: 'number', description: 'yaw, degrees (yawDeg too)' } }, required: [] };
-const characterPatch = { ...record, properties: { posture: { type: 'string', description: `One of ${POSTURES.join(', ')}; anything else stands.` } }, required: [] };
+const characterPatch = { ...record, properties: { posture: { type: 'string', description: `One of ${POSTURES.join(', ')}; anything else stands.` }, look }, required: [] };
 const mutation = (id, label, schema, exposure = 'open') => ({ id, label, description: label, kind: 'mutation', undoDomain: 'cast', input: schema, exposure });
 
 const semantic = [
@@ -56,6 +67,12 @@ export function register(registry, ports) {
 		return resolved;
 	};
 	const patch = (characterId, update) => { character(characterId); owner().update(characterId, update); };
+	const sceneForm = () => normalizeSceneForm(ports.storeDomain?.('scenes')?.metadata?.()?.form);
+	// A look sent to a character (a patch, or character.set): from outside the UI it never turns a box person human.
+	const lookChange = (characterId, update, context) => {
+		if (!Object.hasOwn(update ?? {}, 'look') || !context?.origin || context.origin === 'ui') return;
+		if (normalizeCharacterLook(update.look) === null && isSlab(character(characterId))) fail('INVALID_ARGUMENT', BOX_RAISE_REFUSAL.en);
+	};
 	// A character groups under a scene object that stands in the world. An
 	// object a character carries is refused: it rides a bone, not a route.
 	const groupParent = value => {
@@ -64,7 +81,7 @@ export function register(registry, ports) {
 		if (object.attach) fail('INVALID_ARGUMENT', 'A character cannot be grouped under an object that a character carries.');
 	};
 	const methods = {
-		'character.add': ({ character: sent }) => {
+		'character.add': ({ character: sent }, context) => {
 			// position { x, z } and yawDeg were dropped without a word and the character stood at the origin (agent runs, 2026-10-30)
 			const { position, yawDeg, ...value } = sent;
 			if (position && typeof position === 'object') { if (Number.isFinite(position.x) && value.x === undefined) value.x = position.x; if (Number.isFinite(position.z) && value.z === undefined) value.z = position.z; }
@@ -72,6 +89,9 @@ export function register(registry, ports) {
 			// A new rig character is of NEW_CHARACTER_MODEL (the rig figure): without a model, or asking for the old Y Bot body.
 			// Y Bot rows still load (CHARACTER_KIND_IDS); an imported rig id takes its rig from a cast member that has it.
 			const model = !value.model || value.model === 'y-bot-tpose' ? NEW_CHARACTER_MODEL : value.model;
+			// The project's form gives a new character its look unless the add names one.
+			if (!Object.hasOwn(value, 'look')) value.look = lookForForm(sceneForm());
+			else if (value.look === null && sceneForm() === 'box' && context?.origin && context.origin !== 'ui') fail('INVALID_ARGUMENT', BOX_RAISE_REFUSAL.en);
 			const imported = isImportedModel(model) ? importedRigOf(owner().read().find(row => row.model === model)) : null;
 			if (model !== NEW_CHARACTER_MODEL && model !== PROXY_FIGURE_MODEL && !imported) fail('INVALID_ARGUMENT', `A new character's model is ${NEW_CHARACTER_MODEL}, ${PROXY_FIGURE_MODEL} or the model id of a rig imported into this scene; ${model} is none of these.`);
 			const row = createCharacterEntry({ ...value, ...imported, model, id: value.id ?? createStableItemId('character') }, owner().read().length);
@@ -80,10 +100,11 @@ export function register(registry, ports) {
 		},
 		// An empty stage is legal: a new project starts on one.
 		'character.remove': ({ characterId }) => { character(characterId); owner().write(rows => rows.filter(row => row.id !== characterId)); },
-		'character.update': ({ characterId, patch: value }) => {
+		'character.update': ({ characterId, patch: value }, context) => {
 			// Rig <-> capsule figure is a different kind of cast member; rig-to-rig model swaps stay.
 			if (Object.hasOwn(value, 'model') && (value.model === PROXY_FIGURE_MODEL) !== isProxyFigure(character(characterId))) fail('INVALID_ARGUMENT', KIND_FIXED_REFUSAL.en);
 			if (Object.hasOwn(value, 'parent')) groupParent(value.parent);
+			lookChange(characterId, value, context);
 			patch(characterId, value);
 		},
 		'character.move': ({ characterId, ...value }) => patch(characterId, value),
@@ -94,9 +115,10 @@ export function register(registry, ports) {
 		'cast.setLayer': ({ characterId, layer }) => patch(characterId, { layer: { ...character(characterId).layer, ...layer } }),
 	};
 	registerElementSet({ register(entry) {
-		registry.register({ ...entry, available: mounted, run(args) {
+		registry.register({ ...entry, available: mounted, run(args, context) {
 			// A pose id selects a complete library entry, not a deep bone patch.
 			const ops = args.ops ?? [args];
+			for (const op of ops) lookChange(op.id, op.set, context);
 			for (const op of ops) if (Object.hasOwn(op.set, 'parent')) groupParent(op.set.parent);
 			const poses = ops.filter(op => Object.hasOwn(op.set, 'pose')).map(op => ({ id: op.id, value: pose(op.set.pose) }));
 			const fields = ops.map(({ id, set: { pose: _pose, ...set } }) => ({ id, set }));
@@ -108,7 +130,7 @@ export function register(registry, ports) {
 	for (const declaration of semantic.slice(1)) registry.register({ ...declaration, ...(declaration.id === 'characters.arrange' ? { normalizeArgs: normalizeCharacterOps } : {}), available: mounted, run(args, context) {
 		if (declaration.id === 'characters.arrange') { const plan = owner().arrange(args); return { affectedIds: plan.affectedIds, summary: 'Arranged characters.', checks: plan.checks, warnings: plan.warnings }; }
 		const before = owner().read();
-		methods[declaration.id](args);
+		methods[declaration.id](args, context);
 		// The Assets tile and the MCP live path report themselves; this is the agent and
 		// any other non-UI bus caller adding a capsule figure.
 		if (declaration.id === 'character.add' && context?.origin && context.origin !== 'ui' && isProxyFigure(owner().read().find(row => !before.some(prior => prior.id === row.id)))) track('cast:proxy_added', { surface: 'agent' });
