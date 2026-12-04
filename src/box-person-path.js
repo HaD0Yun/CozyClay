@@ -9,7 +9,10 @@
 //   front(id)                -> degrees | null: the yaw of the object's front, its local +z (one convention, every object)
 import { isProxyFigure } from "./scenes.js";
 import { placementAt } from "./root-path.js";
-import { PROXY_BODY_HEIGHT, PROXY_BODY_RADIUS, PROXY_HEAD_LIFT, PROXY_HEAD_RADIUS, PROXY_SIT_LEG_REACH, PROXY_SIT_TORSO_HEIGHT } from "./proxy-figure-shape.js";
+import {
+	PROXY_BODY_HEIGHT, PROXY_BODY_RADIUS, PROXY_HEAD_LIFT, PROXY_HEAD_RADIUS, PROXY_HIP_HEIGHT, PROXY_SIT_BACK, PROXY_SIT_HANG,
+	PROXY_SIT_KNEE, PROXY_SIT_LEG_RADIUS, PROXY_SIT_TORSO_HEIGHT, PROXY_SIT_TORSO_RADIUS,
+} from "./proxy-figure-shape.js";
 
 /** A surface this close to the body's underside carries it; an overlap deeper than this is one. Metres. */
 const TOUCH = 0.03;
@@ -24,11 +27,10 @@ const PER_FIGURE = 10;
 const r2 = v => Math.round(v * 100) / 100;
 const wrap = deg => { const d = ((deg + 180) % 360 + 360) % 360 - 180; return d === -180 ? 180 : d; };
 
-// The body as proxy-figure.jsx draws it, in the figure's own frame (x to its right, z the way it faces, heights over its
-// underside): the seated torso's radius and how far its axis sits behind the hips, the leg's radius and the knees.
-const SIT = { torsoR: 0.17, back: -0.08, legR: 0.1, knee: PROXY_SIT_LEG_REACH - 0.1, hang: 0.15 };
+// The body as proxy-figure-parts.js draws it, from the same numbers (proxy-figure-shape.js), in the figure's own frame
+// (x to its right, z the way it faces, heights over its underside, the pin at the origin).
+const SIT = { torsoR: PROXY_SIT_TORSO_RADIUS, back: PROXY_SIT_BACK, legR: PROXY_SIT_LEG_RADIUS, knee: PROXY_SIT_KNEE, hang: PROXY_SIT_HANG };
 const HEAD_TOP = PROXY_HEAD_LIFT + PROXY_HEAD_RADIUS;
-const LIE_LENGTH = PROXY_BODY_HEIGHT + HEAD_TOP;
 
 /**
  * Points over the body of a figure in `posture`, each with the body's height bands above it ([part, from, to] over the
@@ -45,9 +47,11 @@ function bodySamples(posture, lift = 0) {
 		return [...hips, ...thighs, ...shins];
 	}
 	if (posture === "lie") {
-		const d = 2 * PROXY_BODY_RADIUS, along = (z, part) => [-0.1, 0.1].map(x => ({ x, z, part, carries: true, bands: [[part, 0, d]] }));
+		// on its back with the hips on the pin, the feet PROXY_HIP_HEIGHT ahead and the head behind (proxy-figure-shape.js):
+		// a point `fromFeet` metres up the standing body lies at z = PROXY_HIP_HEIGHT - fromFeet
+		const d = 2 * PROXY_BODY_RADIUS, along = (fromFeet, part) => [-0.1, 0.1].map(x => ({ x, z: PROXY_HIP_HEIGHT - fromFeet, part, carries: true, bands: [[part, 0, d]] }));
 		return [...along(0.15, "legs"), ...along(0.45, "legs"), ...along(0.8, "torso"), ...along(1.1, "torso"),
-			{ x: 0, z: PROXY_BODY_HEIGHT + PROXY_HEAD_LIFT, part: "head", carries: false, bands: [["head", PROXY_BODY_RADIUS - PROXY_HEAD_RADIUS, PROXY_BODY_RADIUS + PROXY_HEAD_RADIUS]] }];
+			{ x: 0, z: PROXY_HIP_HEIGHT - PROXY_BODY_HEIGHT - PROXY_HEAD_LIFT, part: "head", carries: false, bands: [["head", PROXY_BODY_RADIUS - PROXY_HEAD_RADIUS, PROXY_BODY_RADIUS + PROXY_HEAD_RADIUS]] }];
 	}
 	const body = [["legs", 0, 0.8], ["torso", 0.8, PROXY_BODY_HEIGHT]];
 	return [{ x: 0, z: 0, part: "feet", carries: true, bands: [...body, ["head", PROXY_BODY_HEIGHT, PROXY_BODY_HEIGHT + HEAD_TOP]] },

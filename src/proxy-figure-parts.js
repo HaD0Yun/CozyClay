@@ -3,7 +3,9 @@
 import * as THREE from "three";
 import {
 	PROXY_BODY_HEIGHT as BODY_HEIGHT, PROXY_BODY_RADIUS as BODY_RADIUS, PROXY_HEAD_LIFT,
-	PROXY_HEAD_RADIUS as HEAD_RADIUS, PROXY_HIP_HEIGHT, PROXY_SIT_LEG_REACH, PROXY_SIT_TORSO_HEIGHT,
+	PROXY_HEAD_RADIUS as HEAD_RADIUS, PROXY_HIP_HEIGHT, PROXY_SIT_TORSO_HEIGHT,
+	PROXY_SIT_BACK as SIT_BACK, PROXY_SIT_HANG as HANG, PROXY_SIT_KNEE as SIT_KNEE, PROXY_SIT_LEG_RADIUS as SIT_LEG_R,
+	PROXY_SIT_TORSO_RADIUS as SIT_TORSO_R,
 } from "./proxy-figure-shape.js";
 
 function addPart(group, geometry, material, position) {
@@ -20,12 +22,6 @@ function addPart(group, geometry, material, position) {
 export function proxyYaw(rot) {
 	return ((Number.isFinite(rot) ? rot : 0) * Math.PI) / 180;
 }
-
-// Seated higher than this over the floor (a chair, a sofa; box previs), the lower legs hang from the knees to the floor.
-const HANG = 0.15;
-// The seated parts, metres in the figure's own frame (the pin is the hips): torso and leg radius, how far the torso's
-// axis sits behind the hips, and where the knees are ahead of them.
-const SIT_TORSO_R = 0.17, SIT_LEG_R = 0.1, SIT_BACK = -0.08, SIT_KNEE = PROXY_SIT_LEG_REACH - 0.1;
 
 /**
  * The capsule figure's parts for every posture at once: standing (lying is the same parts turned flat) and seated, with

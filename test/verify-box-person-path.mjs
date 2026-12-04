@@ -42,14 +42,15 @@ assert.deepEqual(onSofa.filter(f => f.kind === "inside").map(f => f.text), ["fra
 assert.deepEqual(restHeight({ posture: "stand", x: 0, z: 0, set: sofa }), { y: 0, on: null }, "standing: the floor");
 assert.deepEqual(restHeight({ posture: "sit", x: 5, z: 5, set: sofa }), { y: 0, on: null }, "nothing under it: the floor");
 
-// Lying across a bed: the rest is the bed, and the facts say how much of each part hangs past its side.
+// Lying across a bed (the pin is the hips, the feet 0.6 m ahead along the heading, the head behind): the rest is the bed,
+// and the facts say how much of each part hangs past its side.
 const bed = boxSet([{ id: "bed", min: [-0.5, 0, -1], max: [0.5, 0.5, 1] }]);
-assert.deepEqual(restHeight({ posture: "lie", x: -0.45, z: 0, heading: 90, set: bed }), { y: 0.5, on: "bed" });
-const across = figureFacts({ character: figure({ posture: "lie", x: -0.45, rot: 90, y: 0.5 }), frameCount: 24, set: bed }), lying = across.find(f => f.kind === "support");
+assert.deepEqual(restHeight({ posture: "lie", x: -0.2, z: 0, heading: 90, set: bed }), { y: 0.5, on: "bed" });
+const across = figureFacts({ character: figure({ posture: "lie", x: -0.2, rot: 90, y: 0.5 }), frameCount: 24, set: bed }), lying = across.find(f => f.kind === "support");
 assert.deepEqual([lying.posture, lying.y], ["lie", 0.5]);
 assert.match(lying.text, /^frames 0-23 lying at y 0\.5: legs on bed 100%; torso on bed 50%, 0\.5 m over the floor 50%$/);
 assert.equal(lying.text.includes("the floor from"), false, "never a second, contrary rest");
-const along = figureFacts({ character: figure({ posture: "lie", x: 0, z: -0.9, rot: 0, y: 0.5 }), frameCount: 24, set: bed }).find(f => f.kind === "support");
+const along = figureFacts({ character: figure({ posture: "lie", x: 0, z: 0, rot: 0, y: 0.5 }), frameCount: 24, set: bed }).find(f => f.kind === "support");
 assert.match(along.text, /legs on bed 100%; torso on bed 100%$/, "lying along it: all on the bed");
 
 // A seat inside a solid car body: sat at the seat's height, the body is inside the car's solid and its roof.
@@ -81,7 +82,9 @@ assert.ok(walked.some(f => f.kind === "inside" && /^frames \d+-\d+ walking: over
 assert.ok(walked.some(f => f.kind === "support" && /^frames 72-95 sitting at y 0\.46: hips on chair 100%/.test(f.text)), JSON.stringify(walked));
 const set = chair, scene = characters => boxPersonFacts({ characters, objects: [{ id: "chair", name: "Chair" }], frameCount: 96, set });
 const before = scene([walkIn]);
-assert.match(before.get("p1").find(f => f.kind === "support" && f.posture === "sit").text, /hips on chair "Chair" 100%/, "objects are named");
+// the half second before the sit pin eases the hips down (root-path.js): those frames are measured too, at their own height
+assert.ok(before.get("p1").some(f => f.kind === "support" && f.posture === "sit" && f.frames[0] < 72), JSON.stringify(before.get("p1")));
+assert.match(before.get("p1").find(f => f.kind === "support" && f.posture === "sit" && f.frames[0] === 72).text, /hips on chair "Chair" 100%/, "objects are named");
 const movedPin = { ...walkIn, layer: { waypoints: [walkIn.layer.waypoints[0], { ...walkIn.layer.waypoints[1], x: 2 }] } };
 const afterMove = scene([movedPin]), told = changedFacts({ before, after: afterMove, affectedIds: [] });
 assert.ok(told.some(f => f.kind === "support" && /hips 0\.46 m over the floor 100%/.test(f.text)), `a moved pin: the facts again, ${JSON.stringify(told)}`);
