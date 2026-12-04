@@ -243,7 +243,8 @@ await check("the object.sculpt description's worked example validates, builds an
 	const group = buildSculptGroup(normalized.recipe);
 	disposeSculptGroup(group);
 	// +1,110 for the natural-things craft note (how a tree or a rock is built up from uneven masses, and what to look for in the close-up)
-	assert.ok(description.length < 5300, `${description.length} characters`);
+	// +130 for the surface check the answer carries after the box check (see-through parts, plate tilt)
+	assert.ok(description.length < 5430, `${description.length} characters`);
 	assert.match(description, /blob 0 = ellipsoid, 1 = rounded box/);
 	assert.match(description, /Use for: lathe/);
 	// every bound a logged refusal hit is in the text the model reads before the call
