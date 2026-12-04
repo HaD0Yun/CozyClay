@@ -73,7 +73,7 @@ test("in a box project a new character is a box person (a capsule figure); its p
 	} finally { f.dispose?.(); }
 });
 
-test("a box person's root path: a pin's posture holds from its frame until a later pin names another", () => {
+test("a box person's root path: a pin's posture holds from its frame until a later pin names another, switching half way through the 12 frames before it", () => {
 	const person = { x: 0, z: 0, rot: 0, posture: "stand", layer: { waypoints: [
 		{ frame: 48, x: 2, z: 0 },
 		{ frame: 60, x: 2, z: 0, posture: "sit" },
@@ -81,7 +81,7 @@ test("a box person's root path: a pin's posture holds from its frame until a lat
 		{ frame: 168, x: 2, z: 3 },
 	] } };
 	const at = frame => resolveCharacterPlacement(person, frame).posture;
-	assert.deepEqual([0, 30, 59, 60, 90, 119, 120, 150, 200].map(at), ["stand", "stand", "stand", "sit", "sit", "sit", "stand", "stand", "stand"]);
+	assert.deepEqual([0, 30, 53, 54, 60, 90, 113, 114, 120, 150, 200].map(at), ["stand", "stand", "stand", "sit", "sit", "sit", "sit", "stand", "stand", "stand", "stand"]);
 	assert.equal(resolveCharacterPlacement({ ...person, posture: "lie", layer: { waypoints: [{ frame: 24, x: 1, z: 0 }] } }, 40).posture, "lie", "no posture on the pins: the character's own");
 });
 

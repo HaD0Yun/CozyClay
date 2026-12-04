@@ -1,5 +1,5 @@
 // Capsule figure dimensions in metres, shared by the renderer
-// (proxy-figure.jsx) and the rig-free bounds (character-kind.js).
+// (proxy-figure-parts.js) and the rig-free bounds (character-kind.js).
 export const PROXY_BODY_RADIUS = 0.22;
 export const PROXY_BODY_HEIGHT = 1.45;
 export const PROXY_HEAD_RADIUS = 0.12;
@@ -9,3 +9,16 @@ export const PROXY_HEAD_LIFT = 0.13;
 // reaching this far forward of the hip, along the way the figure faces (+z).
 export const PROXY_SIT_TORSO_HEIGHT = 0.85;
 export const PROXY_SIT_LEG_REACH = 0.55;
+// The hips are the lower end of the torso: on the standing body they are the seated torso's length below its top.
+export const PROXY_HIP_HEIGHT = PROXY_BODY_HEIGHT - PROXY_SIT_TORSO_HEIGHT;
+
+// Where a figure's pin is, per posture, in its own frame (+z is the way it faces, the saved rot or heading):
+// - stand: the pin is under the feet; the hips are PROXY_HIP_HEIGHT above it.
+// - sit: the pin is the hips, on the seat; the thighs run forward (+z) to the knees.
+// - lie: the pin is the hips too, on the surface it lies on. The figure lies on its back along its heading: the feet
+//   are PROXY_HIP_HEIGHT ahead (+z), the head behind (-z), so head to feet is the way it faces, as hips to knees is
+//   when seated. The body's axis is one body radius over the pin.
+/** How high a figure's hips are over its pin's y, in metres at scale 1. */
+export function proxyHipLift(posture) {
+	return posture === "sit" ? 0 : posture === "lie" ? PROXY_BODY_RADIUS : PROXY_HIP_HEIGHT;
+}
