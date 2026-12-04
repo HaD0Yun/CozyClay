@@ -8,6 +8,7 @@
 import { resolveClaudeCodeExecutable } from "./claude-code-executable.mjs";
 import { buildPromptBlocks, buildPromptStream } from "./anthropic-subscription-prompt.mjs";
 import { applyStreamEvent, emptyOutput, mapStopReason, updateUsage } from "./anthropic-subscription-events.mjs";
+import { recordClaudeRateLimit } from "./subscription-usage.mjs";
 const TOOL_EXECUTION_DENIED_MESSAGE = "Not an error: this is the normal host handoff, so ignore the 'hook error' label. " +
 	"CozyClay runs this tool on the host and returns its result as the next user message. " +
 	"Wait for that result, and do not mention this message to the user.";
@@ -120,8 +121,9 @@ async function buildCustomToolServers(sdk, piTools) {
 
 /** The provider's api. pi's harness calls `streamSimple`; options.apiKey is the OAuth access
  * token pi resolved (and refreshed) for this request, options.signal aborts, options.reasoning
- * is the pi thinking level. */
-export function createSubscriptionStream({ loadSdk, resolveExecutable = resolveClaudeCodeExecutable, env = process.env, cwd = process.cwd() } = {}) {
+ * is the pi thinking level. `onRateLimit` gets each rate_limit_event's info: how much of the plan is used
+ * (subscription-usage.mjs, GET /agent/usage). */
+export function createSubscriptionStream({ loadSdk, resolveExecutable = resolveClaudeCodeExecutable, env = process.env, cwd = process.cwd(), onRateLimit = (info) => recordClaudeRateLimit(info, { env }) } = {}) {
 	const sdkPromise = () => (loadSdk ?? (() => import("@anthropic-ai/claude-agent-sdk")))();
 	return function streamAnthropicSubscription(model, context, options = {}) {
 		return (async () => {
@@ -207,6 +209,8 @@ export function createSubscriptionStream({ loadSdk, resolveExecutable = resolveC
 							// SDK assistant snapshots carry placeholder output counts; only a query that
 							// streamed nothing may adopt them.
 							if (!sawStreamEvent) updateUsage(model, output, message.message?.usage, { reset: true });
+						} else if (message.type === "rate_limit_event") {
+							try { onRateLimit(message.rate_limit_info); } catch { /* a usage report never fails the turn */ }
 						} else if (message.type === "result") {
 							if (message.subtype !== "success") {
 								throw new Error(`Claude Code turn failed (${message.subtype ?? "unknown"})${message.error ? `: ${message.error}` : ""}`);

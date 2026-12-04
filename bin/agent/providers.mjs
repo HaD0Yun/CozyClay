@@ -9,6 +9,7 @@ export { cliproxyLiveModel } from "./cliproxy-provider.mjs";
 import { OPENAI_COMPATIBLE_ID, endpointClass, openaiCompatibleProvider, refreshOpenAICompatible } from "./openai-compatible-provider.mjs";
 import { rolesByMain } from "./model-roles.mjs";
 import { codexSignInLost } from "./agent-failure-codes.mjs";
+import { recordCodexUsage } from "./subscription-usage.mjs";
 export { MODEL_ROLES, fallbackChain, resolveRoleModels } from "./model-roles.mjs";
 
 // #379 (F2 pass 5 finding 4): pi never forwards a per-request `fetch` to the
@@ -53,7 +54,10 @@ function ensureCodexFetchPatched() {
 				const onResponse = codexResponseObserver.getStore();
 				// The runner's own listener must never affect the real request/response
 				// it is only observing.
-				if (onResponse) onResponse({ status: response.status, headers: Object.fromEntries(response.headers.entries()) });
+				const headers = Object.fromEntries(response.headers.entries());
+				if (onResponse) onResponse({ status: response.status, headers });
+				// Every Codex answer says how much of the ChatGPT plan is used (GET /agent/usage).
+				recordCodexUsage(headers);
 			}
 		} catch { /* URL derivation or observer errors never affect the returned Response */ }
 		return response;

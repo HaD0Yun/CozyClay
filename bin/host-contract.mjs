@@ -22,10 +22,14 @@
 //   when the host provides it (src/host-project-files.js). "agent-brief": the
 //   host hands the Studio's own agent one message with pictures through
 //   window.cozyclayHost.agentBrief and is told how that turn ended
-//   (src/host-agent-brief.js). A new capability is not a break: a host that
-//   does not know a name ignores it.
+//   (src/host-agent-brief.js). "agent-usage": GET /agent/usage answers each
+//   subscription's usage as its provider last reported it
+//   (bin/agent/subscription-usage.mjs). "telemetry-setting": GET
+//   /__cozyclay/telemetry answers { enabled, active }, and POST sets it, so a
+//   host can show the privacy setting. A new capability is not a break: a host
+//   that does not know a name ignores it.
 export const HOST_CONTRACT_VERSION = 1;
-export const HOST_CAPABILITIES = Object.freeze(["project-files", "agent-brief"]);
+export const HOST_CAPABILITIES = Object.freeze(["project-files", "agent-brief", "agent-usage", "telemetry-setting"]);
 
 export function hostContract(version) {
 	return { contract: HOST_CONTRACT_VERSION, version, capabilities: [...HOST_CAPABILITIES] };
