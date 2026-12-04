@@ -48,15 +48,12 @@ export const NEW_CHARACTER_MODEL = "x-bot-tpose";
  * CHARACTER_MODEL_IDS. */
 export const PROXY_FIGURE_MODEL = "proxy-figure";
 export const CHARACTER_KIND_IDS = Object.freeze([...CHARACTER_MODEL_IDS, PROXY_FIGURE_MODEL]);
-export const POSTURES = Object.freeze(["stand", "sit", "lie"]);
+// takesCharacterLook: whether a cast row may carry its own look ("slab", src/scene-form.js): the rig figure every add path
+// makes (NEW_CHARACTER_MODEL, the body the Studio draws a look over), not the capsule figure, an imported rig or an old Y Bot row.
+export const POSTURES = Object.freeze(["stand", "sit", "lie"]), takesCharacterLook = character => character?.model === NEW_CHARACTER_MODEL && !isImportedCharacter(character);
 
 export function isProxyFigure(character) {
 	return character?.model === PROXY_FIGURE_MODEL;
-}
-/** Whether a cast row may carry its own look ("slab", src/scene-form.js): the rig figure every add path makes
- * (NEW_CHARACTER_MODEL, the body the Studio draws a look over), not the capsule figure, an imported rig or an old Y Bot row. */
-export function takesCharacterLook(character) {
-	return character?.model === NEW_CHARACTER_MODEL && !isImportedCharacter(character);
 }
 // Descriptions the app once invented for a character with none (#1212): a stored one loads as no subject.
 const PLACEHOLDER_SUBJECTS = new Set(["a young woman in a tan coat", "a man in a dark coat", "a person"]);
@@ -133,7 +130,7 @@ const clampScale = (value, room) => (Number.isFinite(value) && value > 0
  * and every object is freshly owned by the caller. */
 export function createCharacterEntry(source = null, index = 0) {
 	const s = plainObject(source) ? source : {};
-	const entry = {
+	return {
 		id: typeof s.id === "string" && s.id ? s.id : `char-${index + 1}`,
 		// an imported character (character-rig.js) keeps its own model id with its rig
 		model: CHARACTER_KIND_IDS.includes(s.model) || isImportedCharacter(s) ? s.model : DEFAULT_CHARACTER_MODEL,
@@ -169,12 +166,11 @@ export function createCharacterEntry(source = null, index = 0) {
 		// is open; this is what the saved scene carries so a reload keeps them.
 		ikEdits: normalizeIkEdits(s.ikEdits),
 		// A compiled take v3 saves its source; the motion layer compiles it again on load.
-		motionTake: normalizeTakeSource(s.motionTake), ...importedRigOf(s),
+		// The character's own look (src/scene-form.js): "slab" draws it as one box over its solved body; null or absent draws
+		// the launch look. A row that names its look (null too) keeps the field, so the project form's default for new cast
+		// (src/domains/cast.js) applies only to a row that names none. s and the entry name the same model and rig.
+		motionTake: normalizeTakeSource(s.motionTake), ...importedRigOf(s), ...(takesCharacterLook(s) && Object.hasOwn(s, "look") ? { look: normalizeCharacterLook(s.look) } : {}),
 	};
-	// The character's own look (src/scene-form.js): "slab" draws it as one box over its solved body; null or absent draws
-	// the launch look. A row that names its look (null too) keeps the field, so the project form's default for new cast
-	// (src/domains/cast.js) applies only to a row that names none.
-	return takesCharacterLook(entry) && Object.hasOwn(s, "look") ? { ...entry, look: normalizeCharacterLook(s.look) } : entry;
 }
 
 function normalizeIkEdits(value) {

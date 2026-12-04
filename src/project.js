@@ -15,8 +15,7 @@
  * still grants access.
  */
 
-import { SCENES_VERSION } from "./scenes.js";
-import { normalizeSceneForm } from "./scene-form.js";
+import { SCENES_VERSION } from "./scenes.js"; import { normalizeSceneForm } from "./scene-form.js";
 import { ASSET_MAX_SOURCE_BYTES, assetIdForBytes, isAssetId, isImageAssetId, isMeshAssetId, meshIdForBytes, normalizeAsset, referencedAssetIds } from "./scene-assets.js";
 import { ko } from "./locale.js"; import { hdrIdForBytes, isHdrAssetId } from "./stage-hdr.js";
 import { hasHostProjectFiles, hostProjectFilePermission, isHostProjectFile, pickHostProjectFile, readHostProjectFile, writeHostProjectFile } from "./host-project-files.js";

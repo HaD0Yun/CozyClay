@@ -3,8 +3,7 @@ import { STUDIO_ELEMENTS, isSettableElement } from "./studio-elements.js"; impor
 import { STUDIO_ERROR_CODES, refusalCode } from "./studio-error-codes.js";
 import { EFFECT_VALUE_SCHEMA } from "./effects/effect-record.js";
 import { TEXT_VALUE_SCHEMA } from "./text/text-record.js";
-import { normalizeFramingArgs } from "./studio-framing-words.js";
-import { SCENE_FORMS, CHARACTER_LOOKS } from "./scene-form.js";
+import { normalizeFramingArgs } from "./studio-framing-words.js"; import { SCENE_FORMS, CHARACTER_LOOKS } from "./scene-form.js";
 import { wrongType, unknownField, missingField, arrayRefusal, duplicateItem, stringRefusal, enumRefusal, numberRefusal, unionRefusal, discriminatedFailure } from "./studio-schema-errors.js";
 // Mirrors CAST_STYLES (project.js) and POSTURES (scenes.js). Neither is imported: both pull in three.js,
 // which the agent sidecar must not load. The protocol tests pin the lists to their owners.
@@ -218,9 +217,8 @@ const entity = object({ id, kind: choices(["object", "character", "rig"]), token
 	capabilities: object({ rigReady: bool, ik: bool, measuredFeet: bool }),
 	// `kind` above already names the entity class ("character"); a character's own
 	// kind is `characterKind`: a rigged model, or a rig-free capsule figure.
-	characterKind: choices(["rig", "proxy"]), posture: choices(POSTURES),
-	// Box previs (scene-form.js): "slab" when the character is drawn as one box over its body; absent for the launch look.
-	look: choices([...CHARACTER_LOOKS]),
+	// look (box previs, scene-form.js): "slab" when the character is drawn as one box over its body; absent for the launch look.
+	characterKind: choices(["rig", "proxy"]), posture: choices(POSTURES), look: choices([...CHARACTER_LOOKS]),
 });
 // One compact row per entity, so the model sees the whole scene even when
 // only 24 rows carry full detail.

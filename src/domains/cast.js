@@ -19,8 +19,7 @@ import { judgeNextWaypoint } from "../motion/waypoints.js";
 import { StudioProtocolError } from "../studio-agent-protocol.js"; import { settleUiRefusal } from "./ui-refusal.js";
 import { studioActionRefusal } from "../studio-actions.js";
 import { createStableItemId, removeStableItem } from "../stable-items.js";
-import { track } from "../analytics.js";
-import { lookForForm } from "../scene-form.js";
+import { track } from "../analytics.js"; import { withFormLook } from "./cast-form-look.js";
 
 import { characterRowId, characterIdFromHierarchyId as charIdFromHierarchyId } from "../hierarchy-model.js";
 
@@ -45,21 +44,11 @@ function createCastDomain(appContext, initial) {
 		domain.syncLayer?.();
 	}
 	const unsubscribe = documentStore.subscribe(publish);
-	// A character new to the cast that names no look of its own takes the project form's (src/scene-form.js): in a box
-	// project every add path (the UI, the starter figure, character.add, arrange_characters, the motion tool's install)
-	// makes a box person. Loads, undo and redo do not pass here.
-	function withFormLook(prior, value) {
-		const look = lookForForm(appContext.storeDomain?.('scenes')?.metadata?.().form);
-		const rows = Array.isArray(value) ? value : value?.characters;
-		if (!look || !Array.isArray(rows)) return value;
-		const known = new Set(prior.map(row => row.id));
-		const next = rows.map(row => row && typeof row === 'object' && !Object.hasOwn(row, 'look') && !known.has(row.id) ? { ...row, look } : row);
-		return Array.isArray(value) ? next : { ...value, characters: next };
-	}
 	function writeState(update) {
 		const before = state();
 		const after = documentStore.write('cast', before => {
-			const next = normalize(withFormLook(before.characters, typeof update === 'function' ? update(before) : update));
+			// a new row with no look takes the project form's (cast-form-look.js)
+			const next = normalize(withFormLook(appContext.storeDomain?.('scenes')?.metadata?.().form, before.characters, typeof update === 'function' ? update(before) : update));
 			return sameCastValue(before, next) ? before : next;
 		});
 		if (after !== before) {
