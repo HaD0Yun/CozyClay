@@ -25,7 +25,7 @@
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
-  <a href="https://discord.gg/Hp9V5wwgjF"><img alt="Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
+  <a href="https://discord.gg/HFmXEPnv95"><img alt="Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -33,7 +33,7 @@
   <a href="#빠른-시작">빠른 시작</a> ·
   <a href="INSTALL_FOR_AGENTS.md">AI 에이전트용 안내</a> ·
   <a href="CHANGELOG.md">변경 내역</a> ·
-  <a href="https://discord.gg/Hp9V5wwgjF">Discord</a>
+  <a href="https://discord.gg/HFmXEPnv95">Discord</a>
 </p>
 
 <table>
