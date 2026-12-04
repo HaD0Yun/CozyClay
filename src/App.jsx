@@ -2515,7 +2515,7 @@ export default function App() {
 			entry,
 			clip,
 			model: entry.model,
-			position: [placement.x, entry.y ?? 0, placement.z],
+			position: [placement.x, Number.isFinite(placement.y) ? placement.y : entry.y ?? 0, placement.z],
 			rot: placement.rot,
 			tint: entry.tint ?? defaultCharacterTint(entry, index), colour: entry.tint ?? defaultCharacterColour(entry, index),
 			partColoursEnabled,
@@ -2871,7 +2871,8 @@ export default function App() {
 		if (typeof scene?.traverse === "function") scene.traverse(node => {
 			const index = cast.findIndex(entry => isProxyFigure(entry) && node.userData.characterPick === pickIdByCharacter.get(entry.id));
 			if (index < 0) return;
-			proxySnapshots.push({ node, entry: cast[index], position: node.position.clone(), quaternion: node.quaternion.clone() });
+			const shown = placementAt(cast[index], tlFrame, { shotAt: at => shotAtFrame(shots, at) });
+			proxySnapshots.push({ node, entry: cast[index], position: node.position.clone(), quaternion: node.quaternion.clone(), posture: shown.posture, lift: node.position.y });
 		});
 		const propFrame = propFrameRef.current;
 		try {
@@ -2885,8 +2886,10 @@ export default function App() {
 					shotAt: at => shotAtFrame(context?.shots ?? shots, at),
 					takeRoot: clip ? sampleAt({ frameCount: clip.frames, motion: clip }, null, frame).subject : null,
 				});
-				node.position.set(placement.x, entry.y ?? 0, placement.z);
+				const lift = Number.isFinite(placement.y) ? placement.y : entry.y ?? 0;
+				node.position.set(placement.x, lift, placement.z);
 				node.rotation.y = proxyYaw(placement.rot, placement.posture);
+				node.userData.poseProxy?.(placement.posture, lift); // its posture and height on this frame (box previs)
 				node.updateMatrixWorld(true);
 			}
 			const plate = applyExportFrame(frame);
@@ -2895,9 +2898,10 @@ export default function App() {
 			throw Object.assign(new Error(error?.message || String(error), { cause: error }), { exportFailureCode: exportFailureCode(error, "render_failed") });
 		} finally {
 			for (const snapshot of rigSnapshots) restoreExportRig(snapshot);
-			for (const { node, position, quaternion } of proxySnapshots) {
+			for (const { node, position, quaternion, posture, lift } of proxySnapshots) {
 				node.position.copy(position);
 				node.quaternion.copy(quaternion);
+				node.userData.poseProxy?.(posture, lift);
 				node.updateMatrixWorld(true);
 			}
 			cam.position.copy(cameraSnapshot.position);

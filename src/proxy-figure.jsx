@@ -20,6 +20,38 @@ export function proxyYaw(rot, posture = "stand") {
 	return (rot * Math.PI) / 180 + (posture === "lie" ? Math.PI : 0);
 }
 
+// Seated higher than this over the floor (a chair, a sofa; box previs), the lower legs hang from the knees to the floor.
+const HANG = 0.15;
+
+/**
+ * The capsule figure's parts for every posture at once: standing (lying is the same parts turned flat) and seated, with
+ * a lower-leg cylinder of unit height. pose(posture, lift) shows the parts of that posture and stretches the lower legs
+ * to `lift` (the figure's height over the floor in its own units), with no new geometry, so the export can pose it per
+ * frame (App.jsx, the export's per-frame placement of capsule figures) as the stage does per render.
+ */
+function buildFigure(material) {
+	const root = new THREE.Group(), turn = new THREE.Group(), standing = new THREE.Group(), seated = new THREE.Group();
+	root.add(turn); turn.add(standing, seated);
+	addPart(standing, new THREE.CapsuleGeometry(BODY_RADIUS, BODY_HEIGHT - BODY_RADIUS * 2, 12, 20), material, [0, BODY_HEIGHT / 2, 0]);
+	addPart(standing, new THREE.SphereGeometry(HEAD_RADIUS, 16, 12), material, [0, BODY_HEIGHT + PROXY_HEAD_LIFT, 0]);
+	addPart(seated, new THREE.CapsuleGeometry(BODY_RADIUS, PROXY_SIT_TORSO_HEIGHT - BODY_RADIUS * 2, 12, 20), material, [0, PROXY_SIT_TORSO_HEIGHT / 2, 0]);
+	addPart(seated, new THREE.SphereGeometry(HEAD_RADIUS, 16, 12), material, [0, PROXY_SIT_TORSO_HEIGHT + PROXY_HEAD_LIFT, 0]);
+	// Legs from behind the hip to PROXY_SIT_LEG_REACH ahead of it, along local +z: the way the figure (and a rig at the
+	// same rot) faces.
+	const thighs = addPart(seated, new THREE.CapsuleGeometry(BODY_RADIUS, PROXY_SIT_LEG_REACH - BODY_RADIUS, 12, 20), material,
+		[0, BODY_RADIUS, (PROXY_SIT_LEG_REACH - BODY_RADIUS) / 2]);
+	thighs.rotation.x = Math.PI / 2;
+	const shins = addPart(seated, new THREE.CylinderGeometry(BODY_RADIUS * 0.8, BODY_RADIUS * 0.8, 1, 20), material, [0, 0, PROXY_SIT_LEG_REACH - BODY_RADIUS]);
+	const pose = (posture = "stand", lift = 0) => {
+		const sit = posture === "sit", lie = posture === "lie", hang = sit && lift > HANG;
+		standing.visible = !sit; seated.visible = sit; shins.visible = hang;
+		if (hang) { shins.scale.set(1, lift + BODY_RADIUS, 1); shins.position.y = (BODY_RADIUS - lift) / 2; }
+		turn.position.set(0, lie ? BODY_RADIUS : 0, 0);
+		turn.rotation.set(lie ? -Math.PI / 2 : 0, 0, 0);
+	};
+	return { root, pose };
+}
+
 export const ProxyFigure = memo(function ProxyFigure({
 	position,
 	rot,
@@ -29,53 +61,34 @@ export const ProxyFigure = memo(function ProxyFigure({
 	pickId,
 	selected,
 }) {
-	const seated = posture === "sit";
-	const bodyHeight = seated ? PROXY_SIT_TORSO_HEIGHT : BODY_HEIGHT;
-	// Seated up off the floor (a chair, a sofa; box previs): the lower legs hang from the knees to the floor. In 2 cm steps,
-	// so a figure's height does not rebuild its parts every frame.
-	const drop = seated ? Math.round(Math.max(0, (position?.[1] ?? 0) / (scale || 1)) * 50) / 50 : 0;
-	const model = useMemo(() => {
-		const bodyMaterial = new THREE.MeshStandardMaterial({
-			color: tint ?? defaultCharacterTint({ model: "proxy-figure" }, 0),
-			roughness: 0.66,
-			metalness: 0,
-			envMapIntensity: 0.35,
-		});
-		const group = new THREE.Group();
-		addPart(group, new THREE.CapsuleGeometry(BODY_RADIUS, bodyHeight - BODY_RADIUS * 2, 12, 20), bodyMaterial, [0, bodyHeight / 2, 0]);
-		addPart(group, new THREE.SphereGeometry(HEAD_RADIUS, 16, 12), bodyMaterial, [0, bodyHeight + PROXY_HEAD_LIFT, 0]);
-		if (seated) {
-			// Legs on the floor from behind the hip to PROXY_SIT_LEG_REACH ahead of
-			// it, along local +z: the way the figure (and a rig at the same rot) faces.
-			const legs = addPart(group, new THREE.CapsuleGeometry(BODY_RADIUS, PROXY_SIT_LEG_REACH - BODY_RADIUS, 12, 20), bodyMaterial,
-				[0, BODY_RADIUS, (PROXY_SIT_LEG_REACH - BODY_RADIUS) / 2]);
-			legs.rotation.x = Math.PI / 2;
-			if (drop > 0.15) addPart(group, new THREE.CapsuleGeometry(BODY_RADIUS * 0.8, drop, 12, 20), bodyMaterial,
-				[0, BODY_RADIUS - drop / 2, PROXY_SIT_LEG_REACH - BODY_RADIUS]);
-		}
-		return group;
-	}, [bodyHeight, drop, seated, tint]);
+	const figure = useMemo(() => buildFigure(new THREE.MeshStandardMaterial({
+		color: tint ?? defaultCharacterTint({ model: "proxy-figure" }, 0),
+		roughness: 0.66,
+		metalness: 0,
+		envMapIntensity: 0.35,
+	})), [tint]);
+	const lift = Math.max(0, (position?.[1] ?? 0) / (scale || 1));
+	figure.pose(posture, lift);
+	// the export poses the figure per frame through this (App.jsx); its y is the figure's height in world metres
+	const poseProxy = useMemo(() => (nextPosture, y = 0) => figure.pose(nextPosture, Math.max(0, y / (scale || 1))), [figure, scale]);
 	useEffect(() => () => {
 		const materials = new Set();
-		model.traverse(node => {
+		figure.root.traverse(node => {
 			if (!node.isMesh) return;
 			node.geometry.dispose();
 			materials.add(node.material);
 		});
 		for (const material of materials) material.dispose();
-	}, [model]);
+	}, [figure]);
 
 	return (
 		<group
 			position={position}
 			rotation={[0, proxyYaw(rot, posture), 0]}
 			scale={scale}
-			userData={pickId ? { characterPick: pickId, selected: !!selected } : undefined}
+			userData={pickId ? { characterPick: pickId, selected: !!selected, poseProxy } : { poseProxy }}
 		>
-			<group position={posture === "lie" ? [0, BODY_RADIUS, 0] : [0, 0, 0]} rotation={posture === "lie" ? [-Math.PI / 2, 0, 0] : [0, 0, 0]}>
-				<primitive object={model} />
-			</group>
+			<primitive object={figure.root} />
 		</group>
 	);
 });
-
