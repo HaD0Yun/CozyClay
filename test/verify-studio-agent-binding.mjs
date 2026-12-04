@@ -31,7 +31,7 @@ import { primeBindPose, normalizeBoneName } from '../src/poses.js';
 import { sampleAt } from '../src/sample-at.js';
 import { createShot, shotAtFrame, addShotAtFrame } from '../src/cuts.js';
 import { placementAt } from '../src/root-path.js';
-import { boxPersonFacts, restHeight } from '../src/box-person-path.js';
+import { boxPersonFacts, pinRest, restHeight } from '../src/box-person-path.js';
 import * as studioActions from '../src/studio-actions.js';
 import { createCommandBus, withCommandHistory } from '../src/command-bus.js';
 import { createStudioAppBinding } from '../src/studio-app-binding.js';
@@ -446,7 +446,7 @@ const implementations={
  async 'box-person-facts'(){
   const chair=[{id:'chair',min:[-0.25,0,-0.25],max:[0.25,0.46,0.25]},{id:'chair',min:[-0.25,0.46,-0.3],max:[0.25,0.95,-0.25]}];
   const set={column:(x,z)=>chair.filter(b=>x>=b.min[0]&&x<=b.max[0]&&z>=b.min[2]&&z<=b.max[2]).map(b=>({id:b.id,bottom:b.min[1],top:b.max[1]})),along:()=>[],front:()=>0};
-  globalThis.__cozyclayBoxPerson={restHeight:(posture,x,z,heading,scale)=>restHeight({posture,x,z,heading,scale,set}),boxPersonFacts:scene=>boxPersonFacts({...scene,set})};
+  const rest=(posture,x,z,heading,scale)=>restHeight({posture,x,z,heading,scale,set});globalThis.__cozyclayBoxPerson={restHeight:rest,pinRest:args=>pinRest(rest,args),boxPersonFacts:scene=>boxPersonFacts({...scene,set})};
   const g=fixture({characters:[createCharacterEntry({id:'actor-a',model:'y-bot-tpose',x:-3,z:0}),createCharacterEntry({id:'actor-cap',model:'proxy-figure',x:2,z:0,posture:'stand'})]});
   try{
    const run=(action,args)=>g.call('run_action',g.request('run_action',{action,args}));

@@ -4,7 +4,7 @@
 // domain's root-path writers and the agent binding read it (the writers are also run as extracted source, so they take
 // no imports).
 import * as THREE from "three";
-import { boxPersonFacts, restHeight } from "./box-person-path.js";
+import { boxPersonFacts, pinRest, restHeight } from "./box-person-path.js";
 
 const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0), DEG = Math.PI / 180, IDENTITY = new THREE.Matrix4();
 
@@ -99,6 +99,10 @@ export function installBoxPersonProbe(sceneOf) {
 	const probe = {
 		// a sitting or lying figure's rest over (x, z) facing heading, when it is given no height (cast.js, cast-form-look.js)
 		restHeight: (posture, x, z, heading = 0, scale = 1) => restHeight({ posture, x, z, heading, scale, set: setView(sceneOf()) }),
+		// the height a new pin of a capsule figure rests at (cast.js addCharacterWaypoint): its own y when given, else what
+		// carries its body there, facing the heading it has at the pin as root-path.js draws it (a pin without one faces the
+		// way it arrived); `before` are the pins ahead of it in frame order, `start` its own spot at frame 0
+		pinRest: args => pinRest(probe.restHeight, args),
 		// every capsule figure's whole path against the set as authored now (studio-app-binding.js)
 		boxPersonFacts: ({ characters, objects, frameCount }) => boxPersonFacts({ characters, objects, frameCount, set: setView(sceneOf(), objects) }),
 	};

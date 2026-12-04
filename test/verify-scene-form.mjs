@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { resolveCharacterPlacement } from "../src/root-path.js";
 import { createProjectDocument, readProjectDocument, storeProjectSession, loadProjectSession } from "../src/project.js";
-import { createCharacterEntry, createSceneDocument, NEW_CHARACTER_MODEL, PROXY_FIGURE_MODEL, readSceneDocument, serializeSceneDocument, takesCharacterLook } from "../src/scenes.js";
+import { createCharacterEntry, createSceneDocument, NEW_CHARACTER_MODEL, PROXY_FIGURE_MODEL, takesCharacterLook } from "../src/scenes.js";
 import { declarations as projectDeclarations } from "../src/commands/project.js";
 import { SCENE_FORMS } from "../src/scene-form.js";
 import { castFixture } from "./bus/cast-fixture.mjs";

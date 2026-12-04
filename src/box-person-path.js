@@ -228,3 +228,19 @@ export function changedFacts({ before = new Map(), after = new Map(), affectedId
 	const named = new Set(affectedIds), same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 	return [...after].filter(([id, facts]) => named.has(id) || !same(before.get(id), facts)).flatMap(([, facts]) => facts);
 }
+
+/**
+ * The height a new pin of a capsule figure rests at (cast.js addCharacterWaypoint through the probe): its own y when
+ * given, else what carries its body there (`rest(posture, x, z, heading, scale)` -> { y }), facing the heading it has at
+ * the pin as root-path.js draws it (a pin without one faces the way it arrived). `before`: the pins ahead of it in frame
+ * order; `start`: its own spot at frame 0.
+ */
+export function pinRest(rest, { character, before, start, x, z, posture, height, facing }) {
+	if (Number.isFinite(height)) return Math.round(height * 100) / 100;
+	const now = posture ?? [...before].reverse().find(pin => pin.posture)?.posture ?? character.posture ?? "stand";
+	const turn = (from, to) => (to.x !== from.x || to.z !== from.z ? Math.atan2(to.x - from.x, to.z - from.z) * 180 / Math.PI : from.heading);
+	let prev = { ...start, heading: Number.isFinite(character.rot) ? character.rot : 0 };
+	for (const pin of before) prev = { ...pin, heading: Number.isFinite(pin.heading) ? pin.heading : turn(prev, pin) };
+	const faces = Number.isFinite(facing) ? facing : turn(prev, { x, z }) ?? character.rot ?? 0;
+	return rest(now, x, z, faces, character.scale ?? 1).y;
+}

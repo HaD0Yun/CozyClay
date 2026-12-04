@@ -2393,7 +2393,7 @@ export default function App() {
 			// footprints and every shot camera drawn from state (src/plan-diagram.js).
 			capture_plan_png: (args = {}) => appContext.live.state.capturePlanPng(requestedCaptureOutput(args) ?? undefined),
 	};
-	installBoxPersonProbe(() => mcpCaptureRef.current?.scene); // box previs: what a capsule figure rests on or walks through (box-person-probe.js)
+	useEffect(() => { installBoxPersonProbe(() => mcpCaptureRef.current?.scene); }, []); // box previs: what a capsule figure rests on or walks through (box-person-probe.js)
 	liveQueries.describe = withTops(liveQueries.describe, () => mcpCaptureRef.current?.scene); // describe { tops: true }: the flat heights of each solid object (tops.js)
 	liveQueries.contact_gaps = contactGaps(() => mcpCaptureRef.current?.scene); // how far points are from what the stage draws of an object (gaps.js)
 

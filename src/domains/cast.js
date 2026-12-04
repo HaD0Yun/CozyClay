@@ -47,7 +47,6 @@ function createCastDomain(appContext, initial) {
 	function writeState(update) {
 		const before = state();
 		const after = documentStore.write('cast', before => {
-			// a new row with no look takes the project form's (cast-form-look.js)
 			const next = normalize(withFormLook(appContext.storeDomain?.('scenes')?.metadata?.().form, before.characters, typeof update === 'function' ? update(before) : update));
 			return sameCastValue(before, next) ? before : next;
 		});
@@ -338,9 +337,7 @@ export function useCast(appContext) {
 	// path starts from its own cast member.
 	const rootStart = () => ({ frame: 0, x: activeChar.x, z: activeChar.z });
 
-	// capsule: a capsule figure (box person) has no gait to keep, so a leg slower than a walk (a step aside, a shuffle onto
-	// a seat) is legal for it (motion/waypoints.js slowLegs); a rig character's walk keeps the band.
-	function validateWaypointAt(ordered, index, candidate, start = rootStart(), capsule = false) {
+	function validateWaypointAt(ordered, index, candidate, start = rootStart(), capsule = false) { // capsule: a box person may step slower than a walk (waypoints.js slowLegs)
 		const previous = index > 0 ? ordered[index - 1] : start;
 		const beforePrevious = index > 1 ? ordered[index - 2] : null;
 		const inbound = judgeNextWaypoint(previous, candidate, appContext.shared.tlFps, beforePrevious, { slowLegs: capsule });
@@ -430,21 +427,9 @@ export function useCast(appContext) {
 		// last moment to: block out-of-band legs with the fix named.
 		const insertAt = ordered.findIndex((waypoint) => waypoint.frame > at);
 		const index = insertAt === -1 ? ordered.length : insertAt;
-		let waypoint = { id: createStableItemId("waypoint"), frame: at, x, z, heading: Number.isFinite(facing) ? facing : null, ...(["stand", "sit", "lie"].includes(posture) ? { posture } : {}) }; // a box person's posture from this pin on (scenes.js POSTURES)
-		// A capsule figure (box person) given no height rests on what carries most of its body under it from this pin on
-		// (box-person-path.js restHeight; the probe is installed by the Studio page, absent elsewhere). What it meets along
-		// its whole path is measured after the edit and told in the receipt's boxFacts (studio-app-binding.js), not here.
-		const box = character.model === "proxy-figure" ? globalThis.__cozyclayBoxPerson : null;
-		if (box) {
-			const held = pins => [...pins].reverse().find(pin => pin.posture)?.posture ?? character.posture ?? "stand";
-			const before = ordered.slice(0, index), now = waypoint.posture ?? held(before);
-			// the heading at the pin before, as the stage draws it (root-path.js): a pin without one faces the way it arrived
-			let prev = { ...start, heading: Number.isFinite(character.rot) ? character.rot : 0 };
-			for (const pin of before) prev = { ...pin, heading: Number.isFinite(pin.heading) ? pin.heading : pin.x !== prev.x || pin.z !== prev.z ? Math.atan2(pin.x - prev.x, pin.z - prev.z) * 180 / Math.PI : prev.heading };
-			const faces = Number.isFinite(facing) ? facing : (x !== prev.x || z !== prev.z ? Math.atan2(x - prev.x, z - prev.z) * 180 / Math.PI : prev.heading ?? character.rot ?? 0);
-			const rest = Number.isFinite(height) ? { y: Math.round(height * 100) / 100 } : box.restHeight(now, x, z, faces, character.scale ?? 1);
-			waypoint = { ...waypoint, y: rest.y };
-		}
+		// a box person's posture from this pin on (scenes.js POSTURES), resting on what carries it (box-person-probe.js
+		// pinRest); its facts ride the receipt's boxFacts
+		const held = ["stand", "sit", "lie"].includes(posture) ? posture : undefined, box = character.model === "proxy-figure" ? globalThis.__cozyclayBoxPerson : null, waypoint = { id: createStableItemId("waypoint"), frame: at, x, z, heading: Number.isFinite(facing) ? facing : null, ...(held ? { posture: held } : {}), ...(box ? { y: box.pinRest({ character, before: ordered.slice(0, index), start, x, z, posture: held, height, facing }) } : {}) };
 		const next = [...ordered.slice(0, index), waypoint, ...ordered.slice(index)];
 		const verdict = validateWaypointAt(next, index, waypoint, start, isProxyFigure(character));
 		if (!verdict.ok) throw studioActionRefusal("INVALID_ARGUMENT", `Not placed — ${verdict.error}`, ko(`Not placed — ${verdict.error}`, `놓지 않았어요 — ${verdict.error}`, `未放置 — ${verdict.error}`));

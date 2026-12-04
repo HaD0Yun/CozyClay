@@ -276,9 +276,8 @@ export async function turnMotionDoor({ value, env = process.env, models = null, 
 	if (value.attachments?.length) pictures.set(key, picturesOf(value.attachments));
 	else if (!value.task && !value.hidden) pictures.delete(key);
 	if (!value.task && !value.hidden) cutWith(jobs, turns, key, value);
-	if (value.main || motionEngine(env) !== "lowvis") return null;
-	// A box project (src/scene-form.js) has no body motion: its people are box persons staged by placement, path and posture.
-	if (value.context?.scene?.form === "box") return null;
+	// a box project (src/scene-form.js) has no body motion
+	if (value.main || motionEngine(env) !== "lowvis" || value.context?.scene?.form === "box") return null;
 	const writer = await writerRoute({ env, models, picked: value.model, conversation: key });
 	if (!writer) return null;
 	// events, tell: the motion's end and the user's steers (motion-events.mjs)

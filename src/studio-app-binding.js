@@ -6,9 +6,8 @@ import { createCommandBus } from "./command-bus.js";
 import { readElementDocument, elementReadback, elementPatchArgs, elementTarget, elementPatchReceipt } from "./commands/elements.js";
 import { physicsKeyStamp } from "./motion/physics-review.js";
 import { shotAtFrame } from "./cuts.js";
-import { isProxyFigure } from "./scenes.js"; import { isSlab, normalizeSceneForm, SLAB_LOOK } from "./scene-form.js"; import { characterName } from "./character-name.js"; import { standingHeight } from "./lowvis/studio/figure.js";
+import { isProxyFigure } from "./scenes.js"; import { isSlab, normalizeSceneForm, SLAB_LOOK } from "./scene-form.js"; import { boxFactsOf, withBoxFacts, withFactsRow } from "./box-person-receipts.js"; import { characterName } from "./character-name.js"; import { standingHeight } from "./lowvis/studio/figure.js";
 import { supportHeightForObject } from "./scene-objects.js";
-import { changedFacts } from "./box-person-path.js";
 import { studioAssetList } from "./studio-asset-list.js"; import { madeText } from "./object-made.js"; import { readMadeShelfOnce, searchMadeCards } from "./studio-made-assets.js";
 import { buildStudioContext, physicsFingerprintInput, studioEntityCursor, validateStudioCursor } from "./studio-agent-context.js"; import { marksForAgent } from "./context-chips.js";
 import { createStudioCommandJournal, framingChecks, localTransformReadback, placementChecks, sampledFramingResult, studioObjectCatalogue } from "./studio-agent-commands.js";
@@ -241,30 +240,11 @@ export function createStudioAppBinding(ports) {
 		} });
 		return actionBus;
 	}
-	// Box previs: every capsule figure's whole path measured against the drawn set (box-person-path.js) through the Studio
-	// page's probe (box-person-probe.js; absent elsewhere), as Map(characterId -> facts); null when there is none to measure.
-	function boxFacts(s) {
-		const probe = globalThis.__cozyclayBoxPerson;
-		if (typeof probe?.boxPersonFacts !== "function" || !s.characters.some(isProxyFigure)) return null;
-		try { return probe.boxPersonFacts({ characters: s.characters, objects: s.objects, frameCount: s.frameCount }); } catch { return null; }
-	}
-	// An edit's receipt carries, apart from its summary, the facts of each capsule figure it named or whose facts it changed
-	// (a seat moved from under one), measured again after it. The last facts leave first to keep the receipt in its 8 KiB.
-	function withBoxFacts(receipt, before) {
-		if (!before || !receipt?.ok || !receipt.revision || receipt.revision.after === receipt.revision.before) return receipt;
-		const after = boxFacts(refresh()), facts = after ? changedFacts({ before, after, affectedIds: receipt.affectedIds }) : [];
-		for (let kept = Math.min(facts.length, 24); kept > 0; kept--) {
-			const left = facts.length - kept;
-			try { return validateReceipt({ ...receipt, boxFacts: facts.slice(0, kept), ...(left ? { boxFactsLeftOut: left } : {}) }); }
-			catch (error) { if (error?.code !== "INVALID_RECEIPT") throw error; }
-		}
-		return receipt;
-	}
 	function runAction(request, args) {
 		const { name: _name, args: _args, ...options } = request;
-		const before = boxFacts(refresh());
 		const result = commandBus().run(args.action, args.args, { ...options, origin: "agent", turnId: request.turnId, taskId: request.taskId, confirmationToken: args.confirmationToken ?? request.confirmationToken });
-		const answer = receipt => withBoxFacts(receipt.nextHost ? { ...receipt, host: receipt.nextHost } : receipt, before);
+		// box previs: the receipt carries the capsule figures' facts measured again after the edit (box-person-receipts.js)
+		const before = boxFactsOf(refresh()), answer = receipt => withBoxFacts(receipt.nextHost ? { ...receipt, host: receipt.nextHost } : receipt, before, refresh, validateReceipt);
 		return result?.then ? result.then(answer) : answer(result);
 	}
 	function execute(request) {
@@ -388,10 +368,8 @@ export function createStudioAppBinding(ports) {
 			// The selection (studio-read-filter.js) narrows the same projection; a call without one answers as it always did.
 			const offset = args.cursor ? validateStudioCursor(args.cursor, c) : 0, limit = command.args.limit;
 			// An effect row also carries its particles at the playhead (src/effects/state.js).
-			// A capsule figure's row also answers its boxFacts, measured now (measured once per read, at its first such row).
-			let told;
-			const withFacts = row => { if (row.characterKind !== "proxy") return row; told ??= boxFacts(s) ?? new Map(); const facts = told.get(row.id); return facts ? { ...row, boxFacts: facts.slice(0, 12) } : row; };
-			return { ...head, ...entitiesPage({ rows: readRows(s), args: command.args, offset, limit, map: row => withFacts(withEffectState(row, s.view.frame, s.objects)), cursorAt: at => studioEntityCursor(c, at), facts: readFacts(s, command.args), log: changeLog }) };
+			// a capsule figure's row also answers its boxFacts, measured now (box-person-receipts.js)
+			return { ...head, ...entitiesPage({ rows: readRows(s), args: command.args, offset, limit, map: row => withFactsRow(withEffectState(row, s.view.frame, s.objects), s), cursorAt: at => studioEntityCursor(c, at), facts: readFacts(s, command.args), log: changeLog }) };
 		},
 		operate_studio: request => execute({ ...request, name: "operate_studio" }),
 		arrange_objects: request => execute({ ...request, name: "arrange_objects" }),

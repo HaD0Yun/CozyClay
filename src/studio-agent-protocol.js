@@ -212,9 +212,7 @@ export const STUDIO_CATALOGUE = freezeStudioData(STUDIO_TOOLS.map(name => ({ nam
 // carries it (support), an object that overlaps the body (inside), a seated figure against its seat (facing: angle between
 // the figure's front and the seat's local +z, and its back's gap to the seat behind it), travel while seated or lying, or
 // none of these (clear). Measurements, never instructions.
-const boxFact = object({ characterId: id, frames: array(integer(0), 2, 2), kind: choices(["support", "inside", "facing", "travel", "clear"]), text: text(240) }, {
-	objectId: id, posture: choices(POSTURES), y: number(), depthM: number(0), angleDeg: nullable(number(-180, 180)), backGapM: nullable(number()), distanceM: number(0) });
-const bounds = object({ min: vec3, max: vec3 });
+const bounds = object({ min: vec3, max: vec3 }), boxFact = object({ characterId: id, frames: array(integer(0), 2, 2), kind: choices(["support", "inside", "facing", "travel", "clear"]), text: text(240) }, { objectId: id, posture: choices(POSTURES), y: number(), depthM: number(0), angleDeg: nullable(number(-180, 180)), backGapM: nullable(number()), distanceM: number(0) });
 const entity = object({ id, kind: choices(["object", "character", "rig"]), token: id }, {
 	name, detailsOmitted: bool, position: vec3, yawDeg: number(), rotationDeg: vec3, scale: union(positive, positiveVec3), standingHeightM: positive, bounds: nullable(bounds),
 	libraryKind: id, renderer: id, color: nullable(text(32)), tint: nullable(text(32)), modelId: nullable(text(120)), assetId: id, parentId: nullable(id), attachment: nullable(object({ characterId: id, bone: nullable(id) })), pathPointCount: integer(0, 64), made: text(160), note: text(120), pathMarks: array(union(number(0, 1), object({ t: number(0, 1) }, { bank: number(-90, 90), pitch: number(-90, 90) })), 6),
@@ -224,9 +222,8 @@ const entity = object({ id, kind: choices(["object", "character", "rig"]), token
 	// `kind` above already names the entity class ("character"); a character's own
 	// kind is `characterKind`: a rigged model, or a rig-free capsule figure.
 	// look (box previs, scene-form.js): "slab" when the character is drawn as one box over its body; absent for the launch look.
-	characterKind: choices(["rig", "proxy"]), posture: choices(POSTURES), look: choices([...CHARACTER_LOOKS]),
-	// a capsule figure's facts (box previs) as the set is drawn now: inspect_studio scope entities answers them
-	boxFacts: array(boxFact, 12),
+	// boxFacts: a capsule figure's facts (box previs) as the set is drawn now: inspect_studio scope entities answers them
+	characterKind: choices(["rig", "proxy"]), posture: choices(POSTURES), look: choices([...CHARACTER_LOOKS]), boxFacts: array(boxFact, 12),
 });
 // One compact row per entity, so the model sees the whole scene even when
 // only 24 rows carry full detail.
