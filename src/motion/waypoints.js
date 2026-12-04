@@ -22,8 +22,9 @@ const NATURAL_WALK_MPS = 1.4;
  * @param {{frame:number,x:number,z:number}} candidate the pin being authored
  * @param {number} fps
  * @param {{frame:number,x:number,z:number}|null} prev the pin before `last`, for ratio/turn warnings
+ * @param {{slowLegs?:boolean}} options slowLegs: a leg slower than a walk is legal (a capsule figure, which has no gait)
  */
-export function judgeNextWaypoint(last, candidate, fps, prev = null) {
+export function judgeNextWaypoint(last, candidate, fps, prev = null, { slowLegs = false } = {}) {
 	const gap = candidate.frame - last.frame;
 	if (gap < PATH_LIMITS.minPinGapFrames) {
 		return {
@@ -44,7 +45,7 @@ export function judgeNextWaypoint(last, candidate, fps, prev = null) {
 			warnings: [],
 		};
 	}
-	if (speed < PATH_LIMITS.speedMinMps) {
+	if (speed < PATH_LIMITS.speedMinMps && !slowLegs) {
 		const walkFrame = last.frame + Math.max(PATH_LIMITS.minPinGapFrames, Math.round((dist / NATURAL_WALK_MPS) * fps));
 		const neededDist = (PATH_LIMITS.speedMinMps * dt).toFixed(1);
 		return {
