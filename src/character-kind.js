@@ -8,7 +8,7 @@ import { isImportedModel } from "./character-rig.js";
 import { isKo, isZh } from "./locale.js";
 import { StudioProtocolError } from "./studio-agent-protocol.js";
 import {
-	PROXY_BODY_HEIGHT, PROXY_BODY_RADIUS, PROXY_HEAD_LIFT, PROXY_HEAD_RADIUS, PROXY_SIT_LEG_REACH, PROXY_SIT_TORSO_HEIGHT,
+	PROXY_BODY_HEIGHT, PROXY_BODY_RADIUS, PROXY_HEAD_LIFT, PROXY_HEAD_RADIUS, PROXY_HIP_HEIGHT, PROXY_SIT_LEG_REACH, PROXY_SIT_TORSO_HEIGHT,
 } from "./proxy-figure-shape.js";
 
 export const CHARACTER_CAPABILITIES = Object.freeze(["rig", "ik", "pose", "motion"]);
@@ -22,10 +22,12 @@ export function proxyFigureBounds(character, placement = character) {
 	const x = Number.isFinite(placement?.x) ? placement.x : character?.x ?? 0;
 	const y = Number.isFinite(placement?.y) ? placement.y : character?.y ?? 0;
 	const z = Number.isFinite(placement?.z) ? placement.z : character?.z ?? 0;
-	const yaw = ((Number.isFinite(placement?.rot) ? placement.rot : character?.rot ?? 0) + (posture === "lie" ? 180 : 0)) * Math.PI / 180;
+	const yaw = (Number.isFinite(placement?.rot) ? placement.rot : character?.rot ?? 0) * Math.PI / 180;
+	// Lie (proxy-figure-shape.js): the pin is the hips; the body lies on its back along local z, the feet
+	// PROXY_HIP_HEIGHT ahead and the head's top behind, its axis one body radius over the pin.
 	const [minCorner, maxCorner] = posture === "lie"
-		? [[-PROXY_BODY_RADIUS, PROXY_BODY_RADIUS - PROXY_HEAD_RADIUS, -top],
-			[PROXY_BODY_RADIUS, PROXY_BODY_RADIUS + PROXY_HEAD_RADIUS, 0]]
+		? [[-PROXY_BODY_RADIUS, 0, PROXY_HIP_HEIGHT - top],
+			[PROXY_BODY_RADIUS, PROXY_BODY_RADIUS * 2, PROXY_HIP_HEIGHT]]
 		// Sit reaches forward (local +z, the facing direction) with its legs.
 		: [[-PROXY_BODY_RADIUS, 0, -PROXY_BODY_RADIUS], [PROXY_BODY_RADIUS, top, posture === "sit" ? PROXY_SIT_LEG_REACH : PROXY_BODY_RADIUS]];
 	const min = { x: Infinity, y: Infinity, z: Infinity }, max = { x: -Infinity, y: -Infinity, z: -Infinity };
@@ -45,8 +47,9 @@ export function proxyFigureBounds(character, placement = character) {
  * read a capsule figure's surface, which the engine knows, and the sight line reads its core as it reads a rig's bones. */
 function proxyFigureCore(posture, bodyHeight, world, stature) {
 	const R = PROXY_BODY_RADIUS, head = bodyHeight + PROXY_HEAD_LIFT, shoulder = bodyHeight - R;
-	// lie: the standing figure turned onto its back, its axis along local -z one radius above the floor (proxy-figure.jsx)
-	const local = posture === "lie" ? p => [p[0], R + p[2], -p[1]] : p => p;
+	// lie: the standing figure turned onto its back, head toward local -z, the hips on the pin and its axis one radius
+	// above it (proxy-figure-parts.js)
+	const local = posture === "lie" ? p => [p[0], R + p[2], PROXY_HIP_HEIGHT - p[1]] : p => p;
 	const lines = [[[0, R, 0], [0, shoulder, 0]], [[0, shoulder, 0], [0, head, 0]], ...(posture === "sit" ? [[[0, R, 0], [0, R, PROXY_SIT_LEG_REACH - R]]] : [])];
 	// above the shoulder the body capsule's cap and the head sphere are what is drawn round the centre line
 	const radiusAt = p => (p[1] <= shoulder ? R : Math.max(0, Math.sqrt(Math.max(0, R * R - (p[1] - shoulder) ** 2)), Math.sqrt(Math.max(0, PROXY_HEAD_RADIUS ** 2 - (p[1] - head) ** 2))));

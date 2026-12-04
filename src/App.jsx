@@ -73,7 +73,7 @@ import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.j
 import { PlanBoard } from "./planview.jsx";
 import { drawPlanDiagram } from "./plan-diagram.js"; import { planZoomLabel } from "./plan-navigation.js";
 import { placementAt } from "./root-path.js";
-import { proxyYaw } from "./proxy-figure.jsx";
+import { placeProxyFigure } from "./proxy-figure-parts.js";
 import { autoColorHex, loadAutoColor } from "./auto-color.js";
 import { DualRender, GIZMO_LAYER } from "./dualview.jsx";
 import { GridFloor } from "./grid-floor.jsx";
@@ -2886,11 +2886,8 @@ export default function App() {
 					shotAt: at => shotAtFrame(context?.shots ?? shots, at),
 					takeRoot: clip ? sampleAt({ frameCount: clip.frames, motion: clip }, null, frame).subject : null,
 				});
-				const lift = Number.isFinite(placement.y) ? placement.y : entry.y ?? 0;
-				node.position.set(placement.x, lift, placement.z);
-				node.rotation.y = proxyYaw(placement.rot, placement.posture);
-				node.userData.poseProxy?.(placement.posture, lift); // its posture and height on this frame (box previs)
-				node.updateMatrixWorld(true);
+				// the stage's figure: the same turn and pose for the same placement (proxy-figure-parts.js)
+				placeProxyFigure(node, placement, entry.y ?? 0);
 			}
 			const plate = applyExportFrame(frame);
 			return render ? render(plate) : plate;

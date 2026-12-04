@@ -17,10 +17,14 @@ test("proxy bounds follow rendered stature and posture", () => {
 	assert.ok(Math.abs(sit.min.x + 1.44) < 1e-9 && Math.abs(sit.max.x - 0.1) < 1e-9, JSON.stringify(sit));
 
 	const lie = proxyFigureBounds({ model: "proxy-figure", posture: "lie", x: 4, z: 5, scale: 1.5 }, { x: 4, y: 0.2, z: 5, rot: 0, scale: 1.5 });
-	assert.ok(Math.abs(lie.min.y - 0.35) < 1e-12);
-	assert.ok(Math.abs(lie.max.y - 0.71) < 1e-12);
-	assert.equal(lie.min.z, 5);
-	assert.equal(lie.max.z, 7.55);
+	// lie: the pin is the hips; the body lies on its back from its surface up two body radii, the feet 0.60 * 1.5
+	// ahead along rot 0 (+z) and the head's top 1.10 * 1.5 behind
+	const near = (a, b) => Math.abs(a - b) < 1e-9;
+	assert.ok(near(lie.min.y, 0.2) && near(lie.max.y, 0.2 + 0.44 * 1.5), JSON.stringify(lie));
+	assert.ok(near(lie.min.z, 5 - 1.1 * 1.5) && near(lie.max.z, 5 + 0.6 * 1.5), JSON.stringify(lie));
+	assert.ok(near(lie.min.x, 4 - 0.33) && near(lie.max.x, 4 + 0.33), JSON.stringify(lie));
+	const lieEast = proxyFigureBounds({ model: "proxy-figure", posture: "lie" }, { x: 0, y: 0, z: 0, rot: 90 });
+	assert.ok(near(lieEast.max.x, 0.6) && near(lieEast.min.x, -1.1), `rot 90 lies feet toward +x: ${JSON.stringify(lieEast)}`);
 });
 
 // App.jsx's studioBounds proxy branch is evaluated from source so a stale
