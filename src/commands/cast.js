@@ -13,14 +13,14 @@ import { createStableItemId } from '../stable-items.js';
 import { STUDIO_TOOL_SCHEMAS, StudioSchemas } from '../studio-agent-protocol.js';
 import { characterName } from '../character-name.js';
 import { normalizeCharacterOps } from '../agent-arg-shapes.js';
-import { SLAB_LOOK, isSlab, lookForForm, normalizeCharacterLook, normalizeSceneForm } from '../scene-form.js';
+import { SLAB_LOOK, isSlab, lookForForm, normalizeSceneForm } from '../scene-form.js';
 
 // Box previs (src/scene-form.js): the user raises a box person to the human form in the Studio; an edit from any other
 // origin may keep a box person a box or lower a human to one, and a new character in a box project is a box person.
 export const BOX_RAISE_REFUSAL = Object.freeze({
-	en: `A box person (look "${SLAB_LOOK}") is raised to the human form by the user in the Studio, not by the agent. In a box project a new character is a box person: send look "${SLAB_LOOK}" or leave look out.`,
-	ko: `박스 인물(look "${SLAB_LOOK}")을 사람 모습으로 올리는 일은 사용자가 Studio에서 합니다. 에이전트는 할 수 없습니다. 박스 프로젝트의 새 인물은 박스 인물입니다. look을 "${SLAB_LOOK}"으로 보내거나 빼세요.`,
-	zh: `方块人物（look "${SLAB_LOOK}"）只能由用户在 Studio 中提升为人形，代理不能这样做。方块项目中的新角色是方块人物：发送 look "${SLAB_LOOK}" 或省略 look。`,
+	en: `A box person (look "${SLAB_LOOK}") is raised to the human form by the user in the Studio (the Form control in the character's Inspector), not by the agent, and stays the rig figure ${NEW_CHARACTER_MODEL} with look "${SLAB_LOOK}" under any other edit. In a box project a new character is a box person: model ${NEW_CHARACTER_MODEL} (or left out), look "${SLAB_LOOK}" or left out.`,
+	ko: `박스 인물(look "${SLAB_LOOK}")을 사람 모습으로 올리는 일은 사용자가 Studio(인물 Inspector의 형태 버튼)에서 합니다. 에이전트는 할 수 없습니다. 다른 편집에서도 look "${SLAB_LOOK}"인 리그 인물 ${NEW_CHARACTER_MODEL}로 남습니다. 박스 프로젝트의 새 인물은 박스 인물입니다. model은 ${NEW_CHARACTER_MODEL}(또는 생략), look은 "${SLAB_LOOK}"(또는 생략)으로 보내세요.`,
+	zh: `方块人物（look "${SLAB_LOOK}"）只能由用户在 Studio（角色检查器中的形态按钮）中提升为人形，代理不能这样做；其他编辑中它仍是 look "${SLAB_LOOK}" 的绑定人物 ${NEW_CHARACTER_MODEL}。方块项目中的新角色是方块人物：model 为 ${NEW_CHARACTER_MODEL}（或省略），look 为 "${SLAB_LOOK}"（或省略）。`,
 });
 
 const id = StudioSchemas.TargetGuard.properties.targetId;
@@ -68,10 +68,13 @@ export function register(registry, ports) {
 	};
 	const patch = (characterId, update) => { character(characterId); owner().update(characterId, update); };
 	const sceneForm = () => normalizeSceneForm(ports.storeDomain?.('scenes')?.metadata?.()?.form);
-	// A look sent to a character (a patch, or character.set): from outside the UI it never turns a box person human.
+	const outsideUi = context => Boolean(context?.origin) && context.origin !== 'ui';
+	// A change to a character (a patch, or character.set): from outside the UI it never turns a box person into one that
+	// is not drawn as a box, whichever field does it (look null, or a model that takes no look, such as y-bot-tpose).
 	const lookChange = (characterId, update, context) => {
-		if (!Object.hasOwn(update ?? {}, 'look') || !context?.origin || context.origin === 'ui') return;
-		if (normalizeCharacterLook(update.look) === null && isSlab(character(characterId))) fail('INVALID_ARGUMENT', BOX_RAISE_REFUSAL.en);
+		if (!outsideUi(context) || !update || typeof update !== 'object') return;
+		const current = owner().read().find(row => row.id === characterId);
+		if (isSlab(current) && !isSlab(createCharacterEntry({ ...current, ...update }))) fail('INVALID_ARGUMENT', BOX_RAISE_REFUSAL.en);
 	};
 	// A character groups under a scene object that stands in the world. An
 	// object a character carries is refused: it rides a bone, not a route.
@@ -91,10 +94,12 @@ export function register(registry, ports) {
 			const model = !value.model || value.model === 'y-bot-tpose' ? NEW_CHARACTER_MODEL : value.model;
 			// The project's form gives a new character its look unless the add names one.
 			if (!Object.hasOwn(value, 'look')) value.look = lookForForm(sceneForm());
-			else if (value.look === null && sceneForm() === 'box' && context?.origin && context.origin !== 'ui') fail('INVALID_ARGUMENT', BOX_RAISE_REFUSAL.en);
 			const imported = isImportedModel(model) ? importedRigOf(owner().read().find(row => row.model === model)) : null;
 			if (model !== NEW_CHARACTER_MODEL && model !== PROXY_FIGURE_MODEL && !imported) fail('INVALID_ARGUMENT', `A new character's model is ${NEW_CHARACTER_MODEL}, ${PROXY_FIGURE_MODEL} or the model id of a rig imported into this scene; ${model} is none of these.`);
 			const row = createCharacterEntry({ ...value, ...imported, model, id: value.id ?? createStableItemId('character') }, owner().read().length);
+			// In a box project a character added from outside the UI is a box person (or a capsule figure, which has no
+			// human body to show): not a look null, not an imported rig, which is drawn in its own mesh.
+			if (sceneForm() === 'box' && outsideUi(context) && !isSlab(row) && !isProxyFigure(row)) fail('INVALID_ARGUMENT', BOX_RAISE_REFUSAL.en);
 			if (owner().read().some(entry => entry.id === row.id)) fail('INVALID_ARGUMENT', 'Character id already exists.');
 			owner().write(rows => [...rows, row]);
 		},

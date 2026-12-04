@@ -50,6 +50,11 @@ const refusedWith = fn => assert.throws(fn, error => error?.code === "INVALID_AR
 	refusedWith(() => scene.run("character.update", { characterId: "c1", patch: { look: null } }, "agent"));
 	refusedWith(() => scene.run("character.set", { id: "c1", set: { look: null } }, "agent"));
 	assert.equal(scene.cast()[0].look, "slab", "the refused raise changed nothing");
+	// another field that would draw a box person otherwise is a raise too: the old Y Bot model takes no look
+	refusedWith(() => scene.run("character.update", { characterId: "c1", patch: { model: "y-bot-tpose" } }, "agent"));
+	assert.equal(scene.cast()[0].model, "x-bot-tpose", "the refused model swap changed nothing");
+	scene.run("character.update", { characterId: "c1", patch: { x: 1 } }, "agent");
+	assert.equal(scene.cast()[0].look, "slab", "an edit that keeps the box passes");
 	scene.run("character.update", { characterId: "c1", patch: { look: null } }, "ui");
 	assert.equal(scene.cast()[0].look, null, "the user raises");
 	scene = boxed();
@@ -64,7 +69,7 @@ const refusedWith = fn => assert.throws(fn, error => error?.code === "INVALID_AR
 	const human = stage("human", [{ id: "h1", model: "x-bot-tpose", look: null }]);
 	human.run("character.add", { character: { look: null, id: "h2" } }, "agent");
 	assert.equal(human.cast().length, 2, "look null is the human project's own look");
-	assert.match(BOX_RAISE_REFUSAL.en, /raised to the human form by the user in the Studio, not by the agent/);
+	assert.match(BOX_RAISE_REFUSAL.en, /raised to the human form by the user in the Studio \(the Form control in the character.s Inspector\), not by the agent/);
 	assert.ok(BOX_RAISE_REFUSAL.ko && BOX_RAISE_REFUSAL.zh);
 	console.log("PASS an agent raise (update, set, add look null in a box project) is refused; the ui raises, the agent lowers and adds box people");
 }
@@ -78,7 +83,7 @@ const refusedWith = fn => assert.throws(fn, error => error?.code === "INVALID_AR
 	}
 	assert.equal(STUDIO_SYSTEM_PROMPT.includes("Box form"), false, "the old prompt has none");
 	assert.equal((await studioSystemPrompt({ engine: "old" })).includes(BOX_FORM_PARAGRAPH), false);
-	assert.match(BOX_FORM_PARAGRAPH, /scene\.form is "box"/);
+	assert.match(BOX_FORM_PARAGRAPH, /scene\.form "box" marks a box project \(absent: a human project\)/);
 	assert.match(BOX_FORM_PARAGRAPH, /look is "slab" is a box person/);
 	assert.match(BOX_FORM_PARAGRAPH, /the motion tool still moves its whole body/);
 	assert.match(BOX_FORM_PARAGRAPH, /say in the reply that the box form does not show it/);

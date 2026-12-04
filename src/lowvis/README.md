@@ -112,10 +112,11 @@ A project has a `form` (`src/scene-form.js`): `"human"` (the default) or `"box"`
 default look of new cast. A character may carry `look: "slab"`: it is drawn as one box over its body (`looks/slab.js`),
 while the motion tool solves its whole body as for any rig character. Absent or null is the launch look.
 
-- Raise (slab to the launch look) is the user's, in the Studio. From any other origin `character.update`,
-  `character.set` and a `character.add` with an explicit `look: null` in a box project are refused with
-  `BOX_RAISE_REFUSAL` (`src/commands/cast.js`). Lower (to `"slab"`) is open to the agent. A `character.add` without a
-  look takes the project form's look.
+- Raise (slab to the launch look) is the user's, in the Studio (the Form control in the character's Inspector). From
+  any other origin a `character.update` or `character.set` that would leave a box person not drawn as a box (look null,
+  or a model that takes no look such as `y-bot-tpose`), and a `character.add` in a box project whose row is not a box
+  person (look null, an imported rig) are refused with `BOX_RAISE_REFUSAL` (`src/commands/cast.js`). Lower (to
+  `"slab"`) is open to the agent. A `character.add` without a look takes the project form's look.
 - The agent's context shows `scene.form` and each character's `look` when it is `"slab"` (`src/studio-agent-protocol.js`);
   `castStyle` stays hidden.
 - Its prompt has one paragraph on it (`BOX_FORM_PARAGRAPH`, `bin/agent/studio-prompt-lowvis.mjs`): a box person is
