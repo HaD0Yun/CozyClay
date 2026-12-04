@@ -106,6 +106,23 @@ prop: a motion that needs one the scene does not have is not installed and the t
 task's summary carries the Missing line of its last motion call (`missing`), and the coordinator repeats it
 (`bin/agent/main-prompt.mjs` rule 8).
 
+### Box form
+
+A project has a `form` (`src/scene-form.js`): `"human"` (the default) or `"box"`, picked when it is made and only the
+default look of new cast. A character may carry `look: "slab"`: it is drawn as one box over its body (`looks/slab.js`),
+while the motion tool solves its whole body as for any rig character. Absent or null is the launch look.
+
+- Raise (slab to the launch look) is the user's, in the Studio. From any other origin `character.update`,
+  `character.set` and a `character.add` with an explicit `look: null` in a box project are refused with
+  `BOX_RAISE_REFUSAL` (`src/commands/cast.js`). Lower (to `"slab"`) is open to the agent. A `character.add` without a
+  look takes the project form's look.
+- The agent's context shows `scene.form` and each character's `look` when it is `"slab"` (`src/studio-agent-protocol.js`);
+  `castStyle` stays hidden.
+- Its prompt has one paragraph on it (`BOX_FORM_PARAGRAPH`, `bin/agent/studio-prompt-lowvis.mjs`): a box person is
+  one box whose hands, face and limbs move but cannot be seen, so a reply says when a request rests on them; a box
+  project's set is rough box compositions (object.sculpt with box parts) unless the user asks for detail, stand-ins
+  stay plain; the agent cannot raise a box person.
+
 Switches (`bin/agent/motion-engine.mjs`, read from the environment of the agent sidecar):
 
 - `COZYCLAY_MOTION_ENGINE=old`: the old motion engine comes back: the old prompt, every action in view, the v4
