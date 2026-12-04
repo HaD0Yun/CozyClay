@@ -453,8 +453,9 @@ const implementations={
    const sat=await run('character.addWaypoint',{characterId:'actor-cap',position:{x:0,z:0},frame:24,posture:'sit',heading:0});
    assert.equal(sat.status,'applied',JSON.stringify(sat));
    assert.doesNotMatch(sat.summary,/warning|sits on|Fix/,'the summary names the pin only');assert.match(sat.summary,/y 0\.46/,'given no y it rests on the seat');
-   assert.ok(sat.boxFacts.some(fact=>fact.kind==='support'&&fact.posture==='sit'&&/^frames 24-47 sitting at y 0\.46: hips on chair 100%/.test(fact.text)),JSON.stringify(sat.boxFacts));
-   assert.ok(sat.boxFacts.some(fact=>fact.kind==='inside'&&/walking: overlaps chair/.test(fact.text)),'the walk in crosses the chair');
+   // the pin's half second of ease (root-path.js) seats the figure a few frames before 24: those frames are measured too
+   assert.ok(sat.boxFacts.some(fact=>fact.kind==='support'&&fact.posture==='sit'&&/^frames \d+-47 sitting at y 0\.46: hips on chair 100%/.test(fact.text)),JSON.stringify(sat.boxFacts));
+   assert.ok(sat.boxFacts.some(fact=>fact.kind==='travel'&&fact.frames[1]===24&&/while sitting$/.test(fact.text)),'the eased approach: it seats before it arrives, and the slide in is told');
    assert.ok(sat.boxFacts.every(fact=>fact.characterId==='actor-cap'));
    const moved=await run('character.moveWaypoint',{characterId:'actor-cap',frame:24,position:{x:1.2,z:0}});
    assert.equal(moved.status,'applied',JSON.stringify(moved));
