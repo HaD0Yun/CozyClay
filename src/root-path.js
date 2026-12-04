@@ -18,6 +18,8 @@ export function sampleRootPath(character, frame, { fps = 24 } = {}) {
 			x: previous.x + dx * weight,
 			z: previous.z + dz * weight,
 			heading,
+			// A pin's posture (box previs: stand, sit, lie) holds from its frame on; before it, the one before holds.
+			...(frame >= pin.frame && pin.posture ? { posture: pin.posture } : sampled.posture ? { posture: sampled.posture } : {}),
 		};
 		if (frame <= pin.frame) return sampled;
 		previous = pin;
@@ -31,7 +33,7 @@ export function resolveCharacterPlacement(character, frame, { takeRoot = null } 
 	const base = { x: character.x, z: character.z, rot: character.rot, posture: character.posture, pose: character.pose };
 	if (takeRoot) return { ...base, ...takeRoot };
 	const root = sampleRootPath(character, frame);
-	if (root) return { ...base, x: root.x, z: root.z, rot: root.heading };
+	if (root) return { ...base, x: root.x, z: root.z, rot: root.heading, ...(root.posture ? { posture: root.posture } : {}) };
 	return base;
 }
 

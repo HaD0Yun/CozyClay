@@ -41,8 +41,13 @@ export const visibleActions = rows => (Array.isArray(rows) ? rows.filter(row => 
  */
 export function turnAgentView({ env = process.env, value, current, invoke }) {
 	if (motionEngine(env) !== "lowvis") return { tools: list => list };
-	if (Array.isArray(value?.context?.actionIndex)) value.context.actionIndex = visibleActions(value.context.actionIndex);
-	if (Array.isArray(current?.actionIndex)) current.actionIndex = visibleActions(current.actionIndex);
+	// A box project (context scene.form "box", src/scene-form.js): people are box persons, capsule figures placed, moved
+	// along their root path and given a posture, with no body motion; the capsule fields stay in view and the motion
+	// tool is refused.
+	const boxProject = value?.context?.scene?.form === "box";
+	const shown = rows => (boxProject ? (Array.isArray(rows) ? rows.filter(row => !HIDDEN.has(row?.id)) : rows) : visibleActions(rows));
+	if (Array.isArray(value?.context?.actionIndex)) value.context.actionIndex = shown(value.context.actionIndex);
+	if (Array.isArray(current?.actionIndex)) current.actionIndex = shown(current.actionIndex);
 	if (isRecord(value?.context?.scene)) delete value.context.scene.castStyle;
 	const kinds = new Map((value?.context?.entities ?? []).filter(row => row?.kind === "character" && row.characterKind).map(row => [row.id, row.characterKind]));
 	const isRig = async characterId => {
@@ -61,9 +66,9 @@ export function turnAgentView({ env = process.env, value, current, invoke }) {
 			const action = args?.action, input = isRecord(args?.args) ? args.args : {};
 			if (HIDDEN.has(action)) refuse(`${action} is not available to the agent; body motion is the motion tool's work`);
 			if (ROOT_PATH.has(action) && await isRig(input.characterId)) refuse(`${action} is not available for the rig character ${input.characterId}; body motion is the motion tool's work`);
-			if ((action === "character.add" && input.character?.model === CAPSULE) || (action === "character.update" && input.patch?.model === CAPSULE)) refuse(RIG_ONLY);
+			if (!boxProject && ((action === "character.add" && input.character?.model === CAPSULE) || (action === "character.update" && input.patch?.model === CAPSULE))) refuse(RIG_ONLY);
 			if (action === "character.set") for (const op of Array.isArray(input.ops) ? input.ops : [input]) {
-				if (op?.set?.model === CAPSULE) refuse(RIG_ONLY);
+				if (!boxProject && op?.set?.model === CAPSULE) refuse(RIG_ONLY);
 				if (await posesRig(op?.id, op?.set)) refuse(`character.set with pose is not available for the rig character ${op.id}; body motion is the motion tool's work`);
 			}
 		},
@@ -71,7 +76,7 @@ export function turnAgentView({ env = process.env, value, current, invoke }) {
 			for (const op of Array.isArray(args?.ops) ? args.ops : []) if (isRecord(op) && "pose" in op && await isRig(op.characterId)) refuse(`arrange_characters with pose is not available for the rig character ${op.characterId}; body motion is the motion tool's work`);
 		},
 		patch_elements: async args => {
-			for (const op of Array.isArray(args?.ops) ? args.ops : []) if (op?.target?.kind === "character" && op.set?.model === CAPSULE) refuse(RIG_ONLY);
+			for (const op of Array.isArray(args?.ops) ? args.ops : []) if (!boxProject && op?.target?.kind === "character" && op.set?.model === CAPSULE) refuse(RIG_ONLY);
 			for (const op of Array.isArray(args?.ops) ? args.ops : []) if (op?.target?.kind === "character" && await posesRig(op.target.id, op.set)) refuse(`a pose patch is not available for the rig character ${op.target.id}; body motion is the motion tool's work`);
 		},
 	};
@@ -83,7 +88,7 @@ export function turnAgentView({ env = process.env, value, current, invoke }) {
 		if (tool.name !== "inspect_studio") return tool;
 		return { ...tool, handler: async (args, call) => {
 			const result = await tool.handler(args, call);
-			return args?.scope === "actions" && Array.isArray(result?.actions) ? { ...result, actions: visibleActions(result.actions) } : result;
+			return args?.scope === "actions" && Array.isArray(result?.actions) ? { ...result, actions: shown(result.actions) } : result;
 		} };
 	};
 	return {

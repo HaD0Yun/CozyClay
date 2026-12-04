@@ -402,7 +402,7 @@ export function useCast(appContext) {
 	/** Pin the character's root at `point` ({x, z}) on `frame`, or — frame null —
 	 * at walking-distance pacing from the previous pin. Returns the placed
 	 * waypoint, its index on the path and the judge's warnings. */
-	function addCharacterWaypoint(characterId, point, frame = null) {
+	function addCharacterWaypoint(characterId, point, frame = null, posture = null) {
 		const character = castMemberOf(characterId);
 		const ordered = [...readCharacterWaypoints(characterId)].sort((a, b) => a.frame - b.frame);
 		if (ordered.length + 1 > MAX_WAYPOINTS) {
@@ -428,7 +428,7 @@ export function useCast(appContext) {
 		// last moment to: block out-of-band legs with the fix named.
 		const insertAt = ordered.findIndex((waypoint) => waypoint.frame > at);
 		const index = insertAt === -1 ? ordered.length : insertAt;
-		const waypoint = { id: createStableItemId("waypoint"), frame: at, x, z, heading: null };
+		const waypoint = { id: createStableItemId("waypoint"), frame: at, x, z, heading: null, ...(["stand", "sit", "lie"].includes(posture) ? { posture } : {}) }; // a box person's posture from this pin on (scenes.js POSTURES)
 		const next = [...ordered.slice(0, index), waypoint, ...ordered.slice(index)];
 		const verdict = validateWaypointAt(next, index, waypoint, start);
 		if (!verdict.ok) throw studioActionRefusal("INVALID_ARGUMENT", `Not placed — ${verdict.error}`, ko(`Not placed — ${verdict.error}`, `놓지 않았어요 — ${verdict.error}`, `未放置 — ${verdict.error}`));

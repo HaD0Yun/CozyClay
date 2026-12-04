@@ -70,7 +70,7 @@ export const STUDIO_ACTIONS = freezeStudioData([
 	{ id: "shot.reorder", label: "Move shot", kind: "mutation", undoDomain: "shot",
 		input: input({ ...shotId, startFrame: frame }),
 		description: "Move a shot in time to start at startFrame, keeping its length and camera keys (a noop where it would overlap another shot)." },
-	{ id: "character.addWaypoint", label: "Add root waypoint", kind: "mutation", undoDomain: "cast", input: input({ ...characterId, position: floorPoint }, { frame: waypointFrame }),
+	{ id: "character.addWaypoint", label: "Add root waypoint", kind: "mutation", undoDomain: "cast", input: input({ ...characterId, position: floorPoint }, { frame: waypointFrame, posture: { type: "string", enum: ["stand", "sit", "lie"], description: "A capsule figure (box person) takes this posture at the pin's frame and keeps it until a later pin names another; a rig character ignores it." } }),
 		description: `Pin a character's root path: at frame, the character's root stands at position (world x/z metres). Frame 0 is the character's own spot, so pins start at frame 1 and each frame holds one pin. Omit frame to pace the pin at a walk (1.4 m/s) from the previous one. ${WAYPOINT_RULES} Read paths with inspect_studio { scope: "motion" }.` },
 	{ id: "character.move", label: "Move character", kind: "mutation", undoDomain: "cast", input: input(characterId, { x: num, z: num, rot: num }),
 		description: "Move a character's stage placement." },

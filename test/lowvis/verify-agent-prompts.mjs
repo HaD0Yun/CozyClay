@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { studioSystemPrompt } from "../../bin/agent/studio-motion-reference.mjs";
 import { STUDIO_SYSTEM_PROMPT } from "../../bin/agent/studio-prompt.mjs";
-import { MOTION_TOOL_PARAGRAPH, NO_MOTION_PARAGRAPH } from "../../bin/agent/studio-prompt-lowvis.mjs";
+import { BOX_FORM_PARAGRAPH, MOTION_TOOL_PARAGRAPH, NO_MOTION_PARAGRAPH } from "../../bin/agent/studio-prompt-lowvis.mjs";
 import { MAIN_SYSTEM_PROMPT, mainSystemPrompt } from "../../bin/agent/main-prompt.mjs";
 
 // the forbidden tokens of the plan's todo 4
@@ -17,7 +17,7 @@ for (const motion of [true, false]) {
 	assert.doesNotMatch(text, /previsMode|storyboard/i);
 	assert.ok(text.endsWith(`\n\n${motion ? MOTION_TOOL_PARAGRAPH : NO_MOTION_PARAGRAPH}`));
 	assert.ok(text.includes(" People are rig figures: rig characters of model x-bot-tpose. Their body motion comes from the motion tool.\nAsk concise questions"), "one line on people where the cast-style gate was");
-	assert.doesNotMatch(text, /capsule|proxy|hybrid|cast style|castStyle|cast gate|stand-in figure/i, "nothing on capsule figures or cast styles");
+	assert.doesNotMatch(text.replace(BOX_FORM_PARAGRAPH, ""), /capsule|proxy|hybrid|cast style|castStyle|cast gate|stand-in figure/i, "nothing on capsule figures or cast styles outside the box form paragraph");
 	assert.doesNotMatch(text, /Y Bot|y-bot-tpose/, "a new character is never the old Y Bot body");
 }
 // the motion tool takes the agent's note; the user's message goes to it by itself (motion-door.mjs)

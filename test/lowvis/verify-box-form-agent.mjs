@@ -79,21 +79,31 @@ const refusedWith = fn => assert.throws(fn, error => error?.code === "INVALID_AR
 	for (const motion of [true, false]) for (const background of [true, false]) {
 		const text = await studioSystemPrompt({ engine: "lowvis", motion, background });
 		assert.equal(text.split(BOX_FORM_PARAGRAPH).length, 2, "the box form paragraph once");
-		assert.doesNotMatch(text, /capsule|proxy|hybrid|cast style|castStyle/i);
+		assert.doesNotMatch(text.replace(BOX_FORM_PARAGRAPH, ""), /capsule|proxy|hybrid|cast style|castStyle/i, "capsule figures are named only in the box form paragraph");
 	}
 	assert.equal(STUDIO_SYSTEM_PROMPT.includes("Box form"), false, "the old prompt has none");
 	assert.equal((await studioSystemPrompt({ engine: "old" })).includes(BOX_FORM_PARAGRAPH), false);
 	assert.match(BOX_FORM_PARAGRAPH, /scene\.form "box" marks a box project \(absent: a human project\)/);
-	assert.match(BOX_FORM_PARAGRAPH, /look is "slab" is a box person/);
-	assert.match(BOX_FORM_PARAGRAPH, /the motion tool still moves its whole body/);
-	assert.match(BOX_FORM_PARAGRAPH, /say in the reply that the box form does not show it/);
+	assert.match(BOX_FORM_PARAGRAPH, /model: \\"proxy-figure\\"|model: "proxy-figure"/);
+	assert.match(BOX_FORM_PARAGRAPH, /no body motion and no motion tool/);
+	assert.match(BOX_FORM_PARAGRAPH, /a pin's posture holds from its frame until a later pin names another/);
+	assert.match(BOX_FORM_PARAGRAPH, /say in the reply that the box form does not show that action/);
 	assert.match(BOX_FORM_PARAGRAPH, /rough compositions of boxes \(object\.sculpt with box parts\) unless the user asks for detail/);
-	assert.match(BOX_FORM_PARAGRAPH, /stand-ins plain/);
-	assert.match(BOX_FORM_PARAGRAPH, /Only the user raises a box person to the human form/);
 	const value = { context: { scene: { name: "s", form: "box", castStyle: "rig" }, entities: [{ kind: "character", id: "c1", characterKind: "rig", look: "slab" }] } };
 	turnAgentView({ env: {}, value, current: {}, invoke: async () => ({}) });
 	assert.equal(value.context.scene.form, "box", "the agent sees the form");
 	assert.equal(value.context.scene.castStyle, undefined, "and not the cast style");
 	assert.equal(value.context.entities[0].look, "slab");
-	console.log("PASS the lowvis prompt states the box form once; the agent's context keeps form and look");
+	const rows = [{ id: "character.add", input: { type: "object", properties: { character: { type: "object", properties: { posture: { type: "string" }, model: { enum: ["x-bot-tpose", "proxy-figure"] } } } } } }];
+	const boxed = { context: { scene: { form: "box" }, actionIndex: structuredClone(rows), entities: [] } };
+	const boxView = turnAgentView({ env: {}, value: boxed, current: {}, invoke: async () => ({}) });
+	assert.ok(boxed.context.actionIndex[0].input.properties.character.properties.posture, "a box project keeps posture in view");
+	const human = { context: { scene: {}, actionIndex: structuredClone(rows), entities: [] } };
+	const humanView = turnAgentView({ env: {}, value: human, current: {}, invoke: async () => ({}) });
+	assert.equal(human.context.actionIndex[0].input.properties.character.properties.posture, undefined, "a human project hides it");
+	const tool = { name: "run_action", handler: async () => ({ ok: true }) };
+	const add = { action: "character.add", args: { character: { model: "proxy-figure" } } };
+	assert.deepEqual(await boxView.tools([tool])[0].handler(add), { ok: true });
+	await assert.rejects(humanView.tools([tool])[0].handler(add), /rig figures only/);
+	console.log("PASS the lowvis prompt states the box form once; a box project opens the capsule figure to the agent, a human project does not");
 }

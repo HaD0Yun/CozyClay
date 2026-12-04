@@ -3,6 +3,7 @@
 // look keeps its id and take. The agent's context is checked in verify-scene-form-context.mjs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { resolveCharacterPlacement } from "../src/root-path.js";
 import { createProjectDocument, readProjectDocument, storeProjectSession, loadProjectSession } from "../src/project.js";
 import { createCharacterEntry, createSceneDocument, NEW_CHARACTER_MODEL, PROXY_FIGURE_MODEL, readSceneDocument, serializeSceneDocument, takesCharacterLook } from "../src/scenes.js";
 import { declarations as projectDeclarations } from "../src/commands/project.js";
@@ -56,50 +57,40 @@ test("a cast row keeps look slab only on the rig figure, and a named null look s
 	assert.equal(takesCharacterLook({ model: NEW_CHARACTER_MODEL }), true);
 });
 
-test("in a box project a new character is a box person; raising it keeps its id and take; undo lowers it again; save keeps it", async () => {
+test("in a box project a new character is a box person (a capsule figure); its path carries postures; save keeps it", async () => {
 	const f = castFixture(projectFixture());
 	try {
 		ok(await f.run("project.new", { name: "Boxes", form: "box" }));
 		assert.equal(f.project.metadata().form, "box", "project.new keeps the chosen form");
-		ok(f.run("character.add", { character: { id: "box-a", x: 0, z: 0, layer: { waypoints: [{ id: "wp-1", frame: 12, x: 1, z: 2 }] } } }));
-		ok(f.run("character.add", { character: { id: "cap-a", model: PROXY_FIGURE_MODEL, x: 2, z: 0 } }));
+		ok(f.run("character.add", { character: { id: "box-a", x: 0, z: 0 } }));
 		const cast = () => f.cast.read();
-		assert.equal(cast().find(row => row.id === "box-a").look, "slab", "a rig figure added in a box project is a box person");
-		assert.equal(Object.hasOwn(cast().find(row => row.id === "cap-a"), "look"), false, "a capsule figure takes no look");
+		assert.equal(cast().find(row => row.id === "box-a").model, PROXY_FIGURE_MODEL, "a default figure added in a box project is a box person");
 		// the starter figure and Add > Character go through spawnCharacter
 		f.cast.spawnCharacter(NEW_CHARACTER_MODEL, 1, 1, { automatic: true });
-		const spawned = cast().at(-1);
-		assert.equal(spawned.look, "slab", "the starter figure of a box project is a box person");
-		ok(f.run("character.remove", { characterId: spawned.id }));
-
-		const take = { motionTake: cast().find(row => row.id === "box-a").motionTake, layer: cast().find(row => row.id === "box-a").layer };
-		assert.equal(take.layer.waypoints.length, 1, "the box person has a root path");
-		const raised = ok(f.run("character.update", { characterId: "box-a", patch: { look: null } }));
-		const row = cast().find(entry => entry.id === "box-a");
-		assert.equal(row.look, null, "raise: the launch look");
-		assert.deepEqual({ motionTake: row.motionTake, layer: row.layer }, take, "raise keeps the take and the root path");
-		assert.equal(cast().length, 2, "raise keeps the cast");
-		ok(f.run("edit.undo", { receiptId: raised.receiptId }));
-		assert.equal(cast().find(entry => entry.id === "box-a").look, "slab", "undo lowers it again");
+		assert.equal(cast().at(-1).model, PROXY_FIGURE_MODEL, "the starter figure of a box project is a box person");
 
 		assert.equal(readProjectDocument(f.project.collectProjectSnapshot("Boxes")).project.form, "box", "the saved project keeps its form");
-		// the scene document the project file carries: the cast rows as the cast holds them, read back as on open
-		const scenes = createSceneDocument();
-		scenes.scenes[0].stage = { ...scenes.scenes[0].stage, characters: cast() };
-		const reread = readSceneDocument(serializeSceneDocument(readProjectDocument(JSON.stringify(createProjectDocument({ scenesDocument: scenes, name: "Boxes", form: "box" }))).project.scenesDocument));
-		const looks = Object.fromEntries(reread.document.scenes[0].stage.characters.map(entry => [entry.id, entry.look]));
-		assert.deepEqual(looks, { "box-a": "slab", "cap-a": undefined }, "save and open keep each character's look");
 	} finally { f.dispose?.(); }
 });
 
-test("in a human project a new character draws the launch look; lowering makes it a box person", async () => {
+test("a box person's root path: a pin's posture holds from its frame until a later pin names another", () => {
+	const person = { x: 0, z: 0, rot: 0, posture: "stand", layer: { waypoints: [
+		{ frame: 48, x: 2, z: 0 },
+		{ frame: 60, x: 2, z: 0, posture: "sit" },
+		{ frame: 120, x: 2, z: 0, posture: "stand" },
+		{ frame: 168, x: 2, z: 3 },
+	] } };
+	const at = frame => resolveCharacterPlacement(person, frame).posture;
+	assert.deepEqual([0, 30, 59, 60, 90, 119, 120, 150, 200].map(at), ["stand", "stand", "stand", "sit", "sit", "sit", "stand", "stand", "stand"]);
+	assert.equal(resolveCharacterPlacement({ ...person, posture: "lie", layer: { waypoints: [{ frame: 24, x: 1, z: 0 }] } }, 40).posture, "lie", "no posture on the pins: the character's own");
+});
+
+test("in a human project a new character stays a rig figure", async () => {
 	const f = castFixture(projectFixture());
 	try {
 		ok(await f.run("project.new", { name: "People" }));
 		assert.equal(f.project.metadata().form, "human");
 		ok(f.run("character.add", { character: { id: "man", x: 0, z: 0 } }));
-		assert.notEqual(f.cast.read().find(row => row.id === "man").look, "slab");
-		ok(f.run("character.update", { characterId: "man", patch: { look: "slab" } }));
-		assert.equal(f.cast.read().find(row => row.id === "man").look, "slab", "lower: a human becomes a box person");
+		assert.equal(f.cast.read().find(row => row.id === "man").model, NEW_CHARACTER_MODEL);
 	} finally { f.dispose?.(); }
 });
