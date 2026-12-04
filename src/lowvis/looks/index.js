@@ -6,10 +6,13 @@ import { box } from "./box.js";
 import { cube } from "./cube.js";
 import { capsuleLook as capsule } from "./capsule.js";
 import { man, woman } from "./mannequin.js";
+import { slab } from "./slab.js";
 import { stick } from "./stick.js";
 import { JOINT_COUNT } from "../rig17.js";
 
-export const LOOKS = { box, capsule, stick, man, woman, block, cube };
+// slab: a box person, one cuboid over the body (slab.js). slab-core: the same without the arms, only for the owner's
+// comparison of the two on a video (box previs, 2026-12-04); no character is drawn in it.
+export const LOOKS = { box, capsule, stick, man, woman, block, cube, slab, "slab-core": o => slab({ ...o, arms: false }) };
 export { DEFAULT_TINT } from "./parts.js";
 
 /** `look` for a clip character of `scale` (clip.js): drawn that large about its joints; setPose takes the clip's arrays as before. */
