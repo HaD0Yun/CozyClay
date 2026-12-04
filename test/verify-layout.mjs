@@ -243,7 +243,8 @@ expect(
 );
 expect(
 	"installed takes keep the authored character transform as a stage offset",
-	app.includes("position: [placement.x, entry.y ?? 0, placement.z]") &&
+	// a capsule figure's height steps with its root pins (box previs, root-path.js); otherwise the authored y
+	app.includes("position: [placement.x, Number.isFinite(placement.y) ? placement.y : entry.y ?? 0, placement.z]") &&
 	app.includes("rot: placement.rot") &&
 	!app.includes("position: clip ? [clip.anchorX, entry.y ?? 0, clip.anchorZ]") &&
 	!app.includes("rot: clip ? clip.rotationDeg : entry.rot"),
