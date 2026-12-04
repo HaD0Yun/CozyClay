@@ -53,6 +53,17 @@ await check("glass behind an opaque part is not seen through; a hole or a cutter
 	assert.match(framed, /front-back 7\d%/, framed);
 	const cut = sculptSurfaceReport(recipe([part("wall", "box", [2, 2, 0.2], [0, 1, 0]), part("hole", "box", [0.8, 0.8, 0.4], [0, 0.2, 0], { parent: "wall", op: "subtract" }), part("pane", "box", [0.8, 0.8, 0.01], [0, 1.2, 0], { material: "glass" })]));
 	assert.match(cut, /front-back 1[56]%/, cut);
+	// an extrude's hole off its centre opens only its own box: 0.2 x 0.2 of a 1 x 1 panel
+	const square = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
+	const offHole = sculptSurfaceReport(recipe([part("panel", "extrude", [1, 1, 0.05], [0, 0.5, 0.2], { outline: square, holes: [[[0.2, 0.2], [0.4, 0.2], [0.4, 0.4], [0.2, 0.4]]] }), part("block", "box", [1, 1, 0.3], [0, 0.5, 0], { material: "glass" })]));
+	assert.match(offHole, /front-back 4%/, offHole);
+	// a ring cutter meets a line along x in two pieces; the block lies in the second one where the glass bar runs
+	const ring = sculptSurfaceReport(recipe([
+		part("block", "box", [0.15, 0.2, 0.9], [0.475, 0.5, 0.35], { material: "wood" }),
+		part("ring", "frame", [1.2, 1.2, 0.4], [-0.475, 0, -0.35], { parent: "block", op: "subtract", border: 0.25, rotation: [90, 0, 0] }),
+		part("bar", "box", [1.2, 0.2, 0.2], [0, 0.5, 0], { material: "glass" }),
+	]));
+	assert.match(ring, /left-right 50%/, ring);
 });
 
 await check("a plate says its tilt from level and where its upper face looks, in the object's frame", () => {
@@ -75,6 +86,7 @@ await check("plates: mirrors folded, repeats that turn say so, largest first, at
 	assert.equal(plateLine([part("door", "box", [0.02, 0.8, 1], [0.5, 0.4, 0], { mirror: true })]), "door 90° left/right.");
 	assert.equal(plateLine([part("blade", "box", [0.4, 0.01, 0.08], [0.25, 0.5, 0], { repeat: { count: 6, turn: [60, 0, 0], pivot: [0, 0.5, 0] } })]), "blade 0-60° varies.");
 	assert.equal(plateLine([part("slat", "box", [0.4, 0.01, 0.08], [0, 0.5, 0], { repeat: { count: 4, step: [0, 0.1, 0] } })]), "slat 0° up.");
+	assert.equal(plateLine([part("vane", "box", [0.5, 0.02, 0.3], [0.3, 0.5, 0], { rotation: [0, 0, 30], repeat: { count: 4, turn: [0, 90, 0], pivot: [0, 0.5, 0] } })]), "vane 30° toward 4 headings.", "one tilt, four ways");
 	const many = plateLine(Array.from({ length: 6 }, (_, i) => part(`s${i}`, "box", [0.1 + i * 0.1, 0.01, 0.3], [i, 0.5, 0])));
 	assert.equal(many, "s5 0° up, s4 0° up, s3 0° up, s2 0° up +2 more.");
 });

@@ -120,11 +120,12 @@ const within = (spans, keep) => (keep ? spans.map(([a, b]) => [Math.max(a, keep[
 /** A box (and its hole) the sight lines meet: one per drawn copy, in the object frame. */
 function solid(part, matrix) {
 	const inverse = invertAffine(matrix), corners = SCULPT_SHAPE_SPECS[part.shape]?.hole?.(part);
-	const hole = corners && [0, 1].map((axis) => Math.max(...corners.map((corner) => Math.abs(corner[axis]))));
-	const half = part.size.map((value) => value / 2);
+	// the hole's own box, wherever it sits on the face (an extrude's hole need not be centred)
+	const hole = corners && [0, 1].map((axis) => [Math.min(...corners.map((corner) => corner[axis])), Math.max(...corners.map((corner) => corner[axis]))]);
+	const half = part.size.map((value) => value / 2), holeHalf = hole?.map(([a, b]) => (b - a) / 2), holeMid = hole?.map(([a, b]) => (a + b) / 2);
 	return (o, d) => {
 		const lo = applyMatrix(inverse, o), ld = linear(inverse, d), box = slab(lo, ld, half, [0, 1, 2]);
-		return box ? minus([box], hole && slab(lo, ld, hole, [0, 1])) : [];
+		return box ? minus([box], hole && slab([lo[0] - holeMid[0], lo[1] - holeMid[1], lo[2]], ld, holeHalf, [0, 1])) : [];
 	};
 }
 
@@ -133,7 +134,9 @@ function sightLines(drawn, cutters) {
 	const bodies = drawn.filter((part) => part.shape !== "scatter").map((part) => {
 		const cuts = cutters.filter((cutter) => cutter.parent === part.id).map((cutter) => ({ op: cutter.op, span: solid(cutter, cutter.matrix) }));
 		const copies = repeatCopies(part).map((copy) => solid(part, multiply(part.matrix, copy)));
-		const spans = (o, d) => copies.some((copy) => cuts.reduce((left, cut) => (cut.op === "intersect" ? within(left, cut.span(o, d)[0]) : minus(left, cut.span(o, d)[0])), copy(o, d)).length);
+		// a cutter with a hole of its own meets a line in up to two pieces: every piece cuts
+		const cut = (left, { op, span }, o, d) => (op === "intersect" ? span(o, d).flatMap((piece) => within(left, piece)) : span(o, d).reduce(minus, left));
+		const spans = (o, d) => copies.some((copy) => cuts.reduce((left, row) => cut(left, row, o, d), copy(o, d)).length);
 		return { id: part.id, clear: seeThrough(part), box: drawnPartBox(part), spans };
 	});
 	const min = [0, 1, 2].map((axis) => Math.min(...bodies.map((body) => body.box.min[axis])));
@@ -175,7 +178,9 @@ function plateOf(part) {
 		said.add(tilt === 0 ? "0° up" : tilt === 90 ? `90° ${HEADINGS[k % 4]}/${HEADINGS[(k % 4) + 4]}` : `${tilt}° ${HEADINGS[k]}`);
 		tilts.push(tilt);
 	}
-	const text = said.size === 1 ? [...said][0] : `${Math.min(...tilts)}-${Math.max(...tilts)}° varies`;
+	const low = Math.min(...tilts), high = Math.max(...tilts);
+	// copies that differ: by tilt, or (one tilt) only by the way they face
+	const text = said.size === 1 ? [...said][0] : low === high ? `${low}° toward ${said.size} headings` : `${low}-${high}° varies`;
 	return { id: part.id, area: part.size[order[1]] * part.size[order[2]], text };
 }
 
