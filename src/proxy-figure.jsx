@@ -39,12 +39,15 @@ export const ProxyFigure = memo(function ProxyFigure({
 			envMapIntensity: 0.35,
 		});
 		const group = new THREE.Group();
-		// A box person (box previs, src/scene-form.js): boxes over the same extents the capsule had (character-kind.js
-		// proxyFigureBounds reads these sizes), the head's top included. Sit adds the legs as a box along +z, the way it faces.
-		const top = bodyHeight + PROXY_HEAD_LIFT + HEAD_RADIUS, width = BODY_RADIUS * 2;
-		addPart(group, new THREE.BoxGeometry(width, top, width), bodyMaterial, [0, top / 2, 0]);
-		if (seated) addPart(group, new THREE.BoxGeometry(width, width, PROXY_SIT_LEG_REACH - BODY_RADIUS), bodyMaterial,
-			[0, BODY_RADIUS, (PROXY_SIT_LEG_REACH + BODY_RADIUS) / 2]);
+		addPart(group, new THREE.CapsuleGeometry(BODY_RADIUS, bodyHeight - BODY_RADIUS * 2, 12, 20), bodyMaterial, [0, bodyHeight / 2, 0]);
+		addPart(group, new THREE.SphereGeometry(HEAD_RADIUS, 16, 12), bodyMaterial, [0, bodyHeight + PROXY_HEAD_LIFT, 0]);
+		if (seated) {
+			// Legs on the floor from behind the hip to PROXY_SIT_LEG_REACH ahead of
+			// it, along local +z: the way the figure (and a rig at the same rot) faces.
+			const legs = addPart(group, new THREE.CapsuleGeometry(BODY_RADIUS, PROXY_SIT_LEG_REACH - BODY_RADIUS, 12, 20), bodyMaterial,
+				[0, BODY_RADIUS, (PROXY_SIT_LEG_REACH - BODY_RADIUS) / 2]);
+			legs.rotation.x = Math.PI / 2;
+		}
 		return group;
 	}, [bodyHeight, seated, tint]);
 	useEffect(() => () => {
