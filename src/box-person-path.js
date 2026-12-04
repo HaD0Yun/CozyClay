@@ -123,20 +123,22 @@ const POSTURE_WORDS = { stand: "standing", sit: "sitting", lie: "lying" };
 /** The observations of one measured placement, each with the key that joins it to the same one at the next sample. */
 function observations(m, moving, label) {
 	const out = [], word = m.posture === "stand" && moving ? "walking" : POSTURE_WORDS[m.posture] ?? m.posture;
-	const partText = [], partKey = [];
-	let plainFloor = true;
+	// a walking figure's shares shift as its feet cross an edge, so its support is told by what carries it, not how much
+	const partText = [], partKey = [], share = g => (word === "walking" ? "" : ` ${g.pct}%`);
+	// standing: told when an object carries it or it is over a gap (feet sunk into an object are told as an overlap)
+	let told = m.posture !== "stand" || m.y > TOUCH;
 	for (const [part, { total, rests }] of m.parts) {
 		const groups = new Map();
 		for (const rest of rests) {
 			const key = `${rest.how}|${rest.id}`, group = groups.get(key) ?? { ...rest, n: 0, gap: 0 };
 			group.n += 1; group.gap = Math.max(group.gap, rest.gap ?? 0); groups.set(key, group);
-			if (rest.how !== "on" || rest.id !== null) plainFloor = false;
+			if ((rest.how === "on" && rest.id !== null) || rest.how === "over") told = true;
 		}
 		const rows = [...groups.values()].sort((a, b) => b.n - a.n).map(g => ({ ...g, pct: Math.round(100 * g.n / total) }));
-		partKey.push(`${part}:${rows.map(g => `${g.how}${g.id}${g.pct}${g.how === "over" ? Math.round(g.gap * 20) : ""}`).join(",")}`);
-		partText.push(`${part} ${rows.map(g => g.how === "on" ? `on ${label(g.id)} ${g.pct}%` : g.how === "in" ? `sunk into ${label(g.id)} ${g.pct}%` : `${r2(g.gap)} m over ${label(g.id)} ${g.pct}%`).join(", ")}`);
+		partKey.push(`${part}:${rows.map(g => `${g.how}${g.id}${share(g)}${g.how === "over" ? Math.round(g.gap * 20) : ""}`).sort().join(",")}`);
+		partText.push(`${part} ${rows.map(g => g.how === "on" ? `on ${label(g.id)}${share(g)}` : g.how === "in" ? `sunk into ${label(g.id)}${share(g)}` : `${r2(g.gap)} m over ${label(g.id)}${share(g)}`).join(", ")}`);
 	}
-	if (m.posture !== "stand" || !plainFloor || m.y > TOUCH) out.push({ key: `support|${m.posture}|${m.y}|${partKey.join(";")}`, kind: "support", posture: m.posture, y: m.y,
+	if (told) out.push({ key: `support|${m.posture}|${m.y}|${partKey.join(";")}`, kind: "support", posture: m.posture, y: m.y,
 		text: f => `${f} ${word} at y ${m.y}: ${partText.join("; ")}` });
 	for (const [id, seen] of m.inside) out.push({ key: `inside|${id}|${word}`, kind: "inside", objectId: id, depthM: seen.depth, parts: seen.parts,
 		text: (f, span) => `${f} ${word}: overlaps ${label(id)} at the ${[...span.parts].join(", ")}, up to ${r2(span.depthM)} m of their height` });

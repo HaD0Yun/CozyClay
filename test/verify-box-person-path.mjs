@@ -89,10 +89,16 @@ assert.deepEqual(changedFacts({ before, after: before, affectedIds: [] }), [], "
 assert.equal(changedFacts({ before, after: before, affectedIds: ["p1"] }).length, before.get("p1").length, "a named figure is told whole");
 const standing = figure({ x: 0, z: 0 }), seated = { ...standing, posture: "sit", y: 0.46 };
 const postureTold = changedFacts({ before: scene([standing]), after: scene([seated]), affectedIds: ["p1"] });
-assert.deepEqual(kinds(scene([standing]).get("p1")), ["support", "inside"], "standing in the chair: the feet sunk into it, the legs inside it");
+assert.deepEqual(kinds(scene([standing]).get("p1")), ["inside"], "standing in the chair: told once, as an overlap");
 assert.ok(postureTold.some(f => f.kind === "support" && f.posture === "sit") && postureTold.some(f => f.kind === "facing"), JSON.stringify(postureTold));
 assert.deepEqual(kinds(scene([figure({ x: 4 })]).get("p1")), ["clear"], "nothing to measure against: clear, said");
 assert.equal(scene([{ ...figure({}), model: "x-bot-tpose" }]).size, 0, "a rig character is not measured here");
+
+// A figure on a step is told what carries it; walking, by what carries it, not by shares that shift at an edge.
+const steps = boxSet([{ id: "step", min: [-0.5, 0, -0.5], max: [0.5, 0.34, 0.5] }]);
+assert.match(figureFacts({ character: figure({ y: 0.34 }), frameCount: 24, set: steps }).find(f => f.kind === "support").text, /^frames 0-23 standing at y 0\.34: feet on step 100%$/);
+assert.match(figureFacts({ character: figure({ y: 0.5 }), frameCount: 24, set: steps }).find(f => f.kind === "support").text, /^frames 0-23 standing at y 0\.5: feet 0\.16 m over step 100%$/, "a given y is kept and measured");
+assert.deepEqual(kinds(figureFacts({ character: figure({ x: -3 }, [{ frame: 48, x: -3, z: 3 }]), frameCount: 60, set: steps })), ["clear"], "walking on the floor past it: clear");
 
 // Travel while seated: the posture holds until a later pin names another (root-path.js), and the facts say how far.
 const slide = figure({ x: 0, z: 0, posture: "sit", y: 0.46 }, [{ frame: 24, x: 0, z: 0 }, { frame: 48, x: 0.5, z: 0 }]);
