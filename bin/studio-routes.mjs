@@ -23,7 +23,7 @@ import { createReleaseSummary } from "./update-summary.mjs";
  * telemetry config after a change; `update` names this launch's version,
  * state dir, telemetry install kind, host (bin/update-kind.mjs), package
  * root and whether update checks are on;
- * `restart` ({ getServer, closeHub }) is what the supervised restart closes.
+ * `restart` ({ getServer, closeHub, hostSecret }) is what the supervised restart closes, and the lock it keeps.
  */
 export function createStudioRoutes({ port, stateFile, takeRuntime, update: { currentVersion, stateDir, kind, host, enabled, pkgRoot }, restart }) {
 	const updateRoute = createUpdateRoutes({

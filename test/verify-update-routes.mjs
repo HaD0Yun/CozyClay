@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { request, createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -553,6 +553,23 @@ try {
 	assert.equal(BIND_TIMEOUT_MS, RESTART_WAIT_MS, "bind window = the page's restart wait");
 	assert.equal(BIND_TIMEOUT_MS, 30_000);
 	pass("the bind window is 30 s, the same as the Studio's restart wait");
+
+	// A Studio its host locked (#1490) stays locked after the restart: the child gets the secret in a new private file.
+	for (const hostSecret of [null, "h".repeat(40)]) {
+		let spawned = null;
+		const locked = createRestarter({
+			port: 1, getServer: () => null, launcherPath: async () => FAKE_LAUNCHER, argv: [], env: { KEEP: "1" }, hostSecret,
+			spawn: (cmd, args, options) => { spawned = options.env; const child = new EventEmitter(); child.kill = () => {}; setTimeout(() => child.emit("exit", 0), 10); return child; },
+			exit() {}, log() {}, signals: new EventEmitter(), bindTimeoutMs: 200,
+		});
+		await locked.restart();
+		assert.equal(spawned.KEEP, "1");
+		if (!hostSecret) { assert.equal(spawned.COZYCLAY_HOST_SECRET_FILE, undefined); continue; }
+		assert.equal(readFileSync(spawned.COZYCLAY_HOST_SECRET_FILE, "utf8"), hostSecret);
+		assert.equal(statSync(spawned.COZYCLAY_HOST_SECRET_FILE).mode & 0o777, 0o600);
+		rmSync(spawned.COZYCLAY_HOST_SECRET_FILE, { force: true });
+	}
+	pass("a locked Studio's restart hands the secret to the new launcher in a private file");
 
 	// A restart target npm could not name is not kept: the next press asks again (#1413).
 	let lookups = 0, onDisk = null;

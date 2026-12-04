@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -101,7 +101,7 @@ try {
 	// --- ready lines and the contract route -------------------------------------
 	assert.equal(HOST_CONTRACT_VERSION, 1, "contract version pinned; see the header of this file before changing it");
 	// A capability may be added; a name that is here stays, because installed hosts look for it.
-	assert.deepEqual(HOST_CAPABILITIES, ["project-files", "agent-brief", "agent-usage", "telemetry-setting"]);
+	assert.deepEqual(HOST_CAPABILITIES, ["project-files", "agent-brief", "agent-usage", "telemetry-setting", "host-secret"]);
 	const contract = { contract: HOST_CONTRACT_VERSION, version, capabilities: [...HOST_CAPABILITIES] };
 	{
 		const port = await freePort();
@@ -155,6 +155,47 @@ try {
 		announceReady("http://127.0.0.1:5200/app/", version, { env: {}, log: (line) => printed.push(line) });
 		assert.deepEqual(printed, ["CozyClay is running at http://127.0.0.1:5200/app/", "Use a Chromium-based browser — Safari and Firefox are not supported."]);
 		console.log("PASS without COZYCLAY_DESKTOP the launcher prints only the human lines");
+	}
+	{
+		// "host-secret" (#1490): the host hands a per-launch secret over in a file; the Studio deletes the file and then
+		// answers only requests that carry it, as a header (the host's own) or a cookie (its Studio view).
+		const secret = "s3cret-for-the-host-contract-test_0123456789";
+		const secretFile = join(scratch, "host-secret");
+		writeFileSync(secretFile, `${secret}\n`, { mode: 0o600 });
+		const port = await freePort();
+		const { child, out } = launch(["--port", String(port), ...HOST_FLAGS], { COZYCLAY_DESKTOP: "1", COZYCLAY_LIVE_PORT: String(await freePort()), COZYCLAY_HOST_SECRET_FILE: secretFile });
+		try {
+			const deadline = Date.now() + 15_000;
+			while (!LEGACY_READY.test(out.stdout)) {
+				assert.ok(child.exitCode === null && Date.now() < deadline, `the launcher did not announce itself:\n${out.stdout}\n${out.stderr}`);
+				await new Promise((resolve) => setTimeout(resolve, 25));
+			}
+			assert.equal(existsSync(secretFile), false, "the Studio deleted the secret file");
+			const at = (path, headers = {}) => fetch(`http://127.0.0.1:${port}${path}`, { headers });
+			const own = { origin: `http://127.0.0.1:${port}` };
+			for (const path of ["/__cozyclay/contract", "/agent/providers", "/app/", "/oauth/status"]) {
+				assert.equal((await at(path)).status, 403, `${path} without the secret`);
+				assert.equal((await at(path, own)).status, 403, `${path} with the Studio's own Origin but no secret`);
+				assert.equal((await at(path, { "x-cozyclay-host": `${secret}x` })).status, 403, `${path} with a wrong secret`);
+			}
+			assert.equal((await at("/__cozyclay/contract", { "x-cozyclay-host": secret })).status, 200, "the host's header");
+			assert.equal((await at("/app/", { cookie: `other=1; cozyclay_host=${secret}` })).status, 200, "the host's cookie in its Studio view");
+			assert.equal((await at("/agent/providers", { cookie: `cozyclay_host=${secret}`, ...own })).status, 200, "the page's own reads");
+			console.log("PASS COZYCLAY_HOST_SECRET_FILE locks the Studio to its host: header or cookie, nothing else");
+		} finally {
+			await terminateOwned(child);
+		}
+		// A lock the host asked for and did not get stops the launch instead of running unlocked.
+		writeFileSync(secretFile, "short");
+		const refused = launch(["--port", String(await freePort()), ...HOST_FLAGS], { COZYCLAY_HOST_SECRET_FILE: secretFile });
+		const [code] = await once(refused.child, "exit");
+		assert.equal(code, 1);
+		assert.match(refused.out.stderr, /COZYCLAY_HOST_SECRET_FILE holds no usable secret/);
+		assert.doesNotMatch(refused.out.stdout, LEGACY_READY, "it never listened");
+		assert.equal(existsSync(secretFile), false, "the unusable file is deleted too");
+		const missing = launch(["--port", String(await freePort()), ...HOST_FLAGS], { COZYCLAY_HOST_SECRET_FILE: join(scratch, "no-such-file") });
+		assert.equal((await once(missing.child, "exit"))[0], 1, "a missing file stops the launch");
+		console.log("PASS an unusable or missing secret file stops the launch");
 	}
 
 	// --- agent-route fields hosts read, pinned with the contract version -----------
