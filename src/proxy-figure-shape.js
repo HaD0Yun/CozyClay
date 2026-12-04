@@ -23,9 +23,9 @@ export const PROXY_HIP_HEIGHT = PROXY_BODY_HEIGHT - PROXY_SIT_TORSO_HEIGHT;
 // Where a figure's pin is, per posture, in its own frame (+z is the way it faces, the saved rot or heading):
 // - stand: the pin is under the feet; the hips are PROXY_HIP_HEIGHT above it.
 // - sit: the pin is the hips, on the seat; the thighs run forward (+z) to the knees.
-// - lie: the pin is the hips too, on the surface it lies on. The figure lies on its back along its heading: the feet
-//   are PROXY_HIP_HEIGHT ahead (+z), the head behind (-z), so head to feet is the way it faces, as hips to knees is
-//   when seated. The body's axis is one body radius over the pin.
+// - lie: the pin is the feet, on the surface it lies on, as every saved lying figure was placed. The figure lies on its
+//   back with the body along its heading: the hips are PROXY_HIP_HEIGHT ahead (+z) and the top of the head the whole
+//   height ahead. The body's axis is one body radius over the pin.
 /** How high a figure's hips are over its pin's y, in metres at scale 1. */
 export function proxyHipLift(posture) {
 	return posture === "sit" ? 0 : posture === "lie" ? PROXY_BODY_RADIUS : PROXY_HIP_HEIGHT;

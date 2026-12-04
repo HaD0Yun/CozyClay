@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import {
 	PROXY_BODY_HEIGHT as BODY_HEIGHT, PROXY_BODY_RADIUS as BODY_RADIUS, PROXY_HEAD_LIFT,
-	PROXY_HEAD_RADIUS as HEAD_RADIUS, PROXY_HIP_HEIGHT, PROXY_SIT_TORSO_HEIGHT,
+	PROXY_HEAD_RADIUS as HEAD_RADIUS, PROXY_SIT_TORSO_HEIGHT,
 	PROXY_SIT_BACK as SIT_BACK, PROXY_SIT_HANG as HANG, PROXY_SIT_KNEE as SIT_KNEE, PROXY_SIT_LEG_RADIUS as SIT_LEG_R,
 	PROXY_SIT_TORSO_RADIUS as SIT_TORSO_R,
 } from "./proxy-figure-shape.js";
@@ -45,9 +45,10 @@ export function buildProxyFigure(material) {
 		const sit = posture === "sit", lie = posture === "lie", hang = sit && lift > HANG;
 		standing.visible = !sit; seated.visible = sit; shins.visible = hang;
 		if (hang) { shins.scale.set(1, lift + SIT_LEG_R, 1); shins.position.y = (SIT_LEG_R - lift) / 2; }
-		// Lying (proxy-figure-shape.js): the standing parts turned onto their back, head toward -z, moved so the hips
-		// (PROXY_HIP_HEIGHT up the standing body) are on the pin and the body's axis is one radius over it.
-		turn.position.set(0, lie ? BODY_RADIUS : 0, lie ? PROXY_HIP_HEIGHT : 0);
+		// Lying (proxy-figure-shape.js): the standing parts turned onto their back with the feet on the pin, the body's
+		// axis one radius over it and the head toward +z (the way it faces), as saved lying figures have always been drawn.
+		root.rotation.set(0, lie ? Math.PI : 0, 0);
+		turn.position.set(0, lie ? BODY_RADIUS : 0, 0);
 		turn.rotation.set(lie ? -Math.PI / 2 : 0, 0, 0);
 	};
 	return { root, pose, parts: { body, head, torso, seatedHead, thighs, shins } };

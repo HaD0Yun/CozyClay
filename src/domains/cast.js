@@ -438,7 +438,9 @@ export function useCast(appContext) {
 		if (box) {
 			const held = pins => [...pins].reverse().find(pin => pin.posture)?.posture ?? character.posture ?? "stand";
 			const before = ordered.slice(0, index), now = waypoint.posture ?? held(before);
-			const prev = before.at(-1) ?? { ...start, heading: character.rot };
+			// the heading at the pin before, as the stage draws it (root-path.js): a pin without one faces the way it arrived
+			let prev = { ...start, heading: Number.isFinite(character.rot) ? character.rot : 0 };
+			for (const pin of before) prev = { ...pin, heading: Number.isFinite(pin.heading) ? pin.heading : pin.x !== prev.x || pin.z !== prev.z ? Math.atan2(pin.x - prev.x, pin.z - prev.z) * 180 / Math.PI : prev.heading };
 			const faces = Number.isFinite(facing) ? facing : (x !== prev.x || z !== prev.z ? Math.atan2(x - prev.x, z - prev.z) * 180 / Math.PI : prev.heading ?? character.rot ?? 0);
 			const rest = Number.isFinite(height) ? { y: Math.round(height * 100) / 100 } : box.restHeight(now, x, z, faces, character.scale ?? 1);
 			waypoint = { ...waypoint, y: rest.y };

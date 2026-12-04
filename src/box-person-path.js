@@ -10,7 +10,7 @@
 import { isProxyFigure } from "./scenes.js";
 import { placementAt } from "./root-path.js";
 import {
-	PROXY_BODY_HEIGHT, PROXY_BODY_RADIUS, PROXY_HEAD_LIFT, PROXY_HEAD_RADIUS, PROXY_HIP_HEIGHT, PROXY_SIT_BACK, PROXY_SIT_HANG,
+	PROXY_BODY_HEIGHT, PROXY_BODY_RADIUS, PROXY_HEAD_LIFT, PROXY_HEAD_RADIUS, PROXY_SIT_BACK, PROXY_SIT_HANG,
 	PROXY_SIT_KNEE, PROXY_SIT_LEG_RADIUS, PROXY_SIT_TORSO_HEIGHT, PROXY_SIT_TORSO_RADIUS,
 } from "./proxy-figure-shape.js";
 
@@ -47,11 +47,11 @@ function bodySamples(posture, lift = 0) {
 		return [...hips, ...thighs, ...shins];
 	}
 	if (posture === "lie") {
-		// on its back with the hips on the pin, the feet PROXY_HIP_HEIGHT ahead and the head behind (proxy-figure-shape.js):
-		// a point `fromFeet` metres up the standing body lies at z = PROXY_HIP_HEIGHT - fromFeet
-		const d = 2 * PROXY_BODY_RADIUS, along = (fromFeet, part) => [-0.1, 0.1].map(x => ({ x, z: PROXY_HIP_HEIGHT - fromFeet, part, carries: true, bands: [[part, 0, d]] }));
+		// on its back with the feet on the pin and the head ahead (proxy-figure-shape.js): a point `fromFeet` metres up the
+		// standing body lies at z = fromFeet
+		const d = 2 * PROXY_BODY_RADIUS, along = (fromFeet, part) => [-0.1, 0.1].map(x => ({ x, z: fromFeet, part, carries: true, bands: [[part, 0, d]] }));
 		return [...along(0.15, "legs"), ...along(0.45, "legs"), ...along(0.8, "torso"), ...along(1.1, "torso"),
-			{ x: 0, z: PROXY_HIP_HEIGHT - PROXY_BODY_HEIGHT - PROXY_HEAD_LIFT, part: "head", carries: false, bands: [["head", PROXY_BODY_RADIUS - PROXY_HEAD_RADIUS, PROXY_BODY_RADIUS + PROXY_HEAD_RADIUS]] }];
+			{ x: 0, z: PROXY_BODY_HEIGHT + PROXY_HEAD_LIFT, part: "head", carries: false, bands: [["head", PROXY_BODY_RADIUS - PROXY_HEAD_RADIUS, PROXY_BODY_RADIUS + PROXY_HEAD_RADIUS]] }];
 	}
 	const body = [["legs", 0, 0.8], ["torso", 0.8, PROXY_BODY_HEIGHT]];
 	return [{ x: 0, z: 0, part: "feet", carries: true, bands: [...body, ["head", PROXY_BODY_HEIGHT, PROXY_BODY_HEIGHT + HEAD_TOP]] },
