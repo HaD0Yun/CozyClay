@@ -33,7 +33,7 @@ function corners() {
 
 /** The body's heading (radians about Y, 0 = facing +Z) at a frame: the hips' left-right axis laid on the floor, which
  *  stays level when the body bends forward; the hips' forward axis where that axis stands upright. */
-export function headingOf(quat, q = 0) {
+function headingOf(quat, q = 0) {
 	const h = INDEX.Hips, hips = [quat[q + h * 4], quat[q + h * 4 + 1], quat[q + h * 4 + 2], quat[q + h * 4 + 3]];
 	const left = qRotate(hips, [1, 0, 0]);
 	if (Math.hypot(left[0], left[2]) > 1e-3) return Math.atan2(-left[2], left[0]);
