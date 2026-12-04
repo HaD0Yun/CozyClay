@@ -43,7 +43,7 @@ export const PlaybackCharacter = memo(function PlaybackCharacter({
 		<Character
 			{...props}
 			character={entry}
-			position={[placement.x, entry.y ?? 0, placement.z]}
+			position={[placement.x, Number.isFinite(placement.y) ? placement.y : entry.y ?? 0, placement.z]}
 			rot={placement.rot}
 			pose={clip ? null : (placement.pose ?? props.pose)}
 			posture={placement.posture}

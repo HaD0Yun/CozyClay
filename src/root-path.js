@@ -20,6 +20,8 @@ export function sampleRootPath(character, frame, { fps = 24 } = {}) {
 			heading,
 			// A pin's posture (box previs: stand, sit, lie) holds from its frame on; before it, the one before holds.
 			...(frame >= pin.frame && pin.posture ? { posture: pin.posture } : sampled.posture ? { posture: sampled.posture } : {}),
+			// a capsule figure's height (box previs) steps with its pins the same way
+			...(frame >= pin.frame && Number.isFinite(pin.y) ? { y: pin.y } : Number.isFinite(sampled.y) ? { y: sampled.y } : {}),
 		};
 		if (frame <= pin.frame) return sampled;
 		previous = pin;
@@ -30,10 +32,10 @@ export function sampleRootPath(character, frame, { fps = 24 } = {}) {
 // takeRoot is an already sampled world-space { x, z, rot? } supplied by the
 // take owner.
 export function resolveCharacterPlacement(character, frame, { takeRoot = null } = {}) {
-	const base = { x: character.x, z: character.z, rot: character.rot, posture: character.posture, pose: character.pose };
+	const base = { x: character.x, ...(Number.isFinite(character.y) ? { y: character.y } : {}), z: character.z, rot: character.rot, posture: character.posture, pose: character.pose };
 	if (takeRoot) return { ...base, ...takeRoot };
 	const root = sampleRootPath(character, frame);
-	if (root) return { ...base, x: root.x, z: root.z, rot: root.heading, ...(root.posture ? { posture: root.posture } : {}) };
+	if (root) return { ...base, x: root.x, z: root.z, rot: root.heading, ...(root.posture ? { posture: root.posture } : {}), ...(Number.isFinite(root.y) ? { y: root.y } : {}) };
 	return base;
 }
 

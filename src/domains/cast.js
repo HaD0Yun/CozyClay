@@ -402,7 +402,7 @@ export function useCast(appContext) {
 	/** Pin the character's root at `point` ({x, z}) on `frame`, or — frame null —
 	 * at walking-distance pacing from the previous pin. Returns the placed
 	 * waypoint, its index on the path and the judge's warnings. */
-	function addCharacterWaypoint(characterId, point, frame = null, posture = null) {
+	function addCharacterWaypoint(characterId, point, frame = null, posture = null, height = null) {
 		const character = castMemberOf(characterId);
 		const ordered = [...readCharacterWaypoints(characterId)].sort((a, b) => a.frame - b.frame);
 		if (ordered.length + 1 > MAX_WAYPOINTS) {
@@ -428,12 +428,27 @@ export function useCast(appContext) {
 		// last moment to: block out-of-band legs with the fix named.
 		const insertAt = ordered.findIndex((waypoint) => waypoint.frame > at);
 		const index = insertAt === -1 ? ordered.length : insertAt;
-		const waypoint = { id: createStableItemId("waypoint"), frame: at, x, z, heading: null, ...(["stand", "sit", "lie"].includes(posture) ? { posture } : {}) }; // a box person's posture from this pin on (scenes.js POSTURES)
+		let waypoint = { id: createStableItemId("waypoint"), frame: at, x, z, heading: null, ...(["stand", "sit", "lie"].includes(posture) ? { posture } : {}) }; // a box person's posture from this pin on (scenes.js POSTURES)
+		// A capsule figure (box person) rests on what is under it from this pin on (box-person-path.js; the probe is
+		// installed by the Studio page, absent elsewhere): its y, and the facts of the leg that reaches the pin and leaves it.
+		const box = character.model === "proxy-figure" ? globalThis.__cozyclayBoxPerson : null, facts = [];
+		if (box) {
+			const held = pins => [...pins].reverse().find(pin => pin.posture)?.posture ?? character.posture ?? "stand";
+			const before = ordered.slice(0, index), after = ordered.slice(index), now = waypoint.posture ?? held(before);
+			const rest = Number.isFinite(height) ? { y: Math.round(height * 100) / 100, on: null } : box.restHeight(now, x, z, box.surfaceBelow);
+			waypoint = { ...waypoint, y: rest.y };
+			if (rest.on) facts.push(`${now === "lie" ? "lies" : "sits"} on ${rest.on} at y ${rest.y} m from frame ${at}`);
+			else if (now !== "stand" && !Number.isFinite(height)) facts.push(`${now === "lie" ? "lies" : "sits"} on the floor from frame ${at}: nothing to rest on under it`);
+			const prev = before.at(-1) ?? start;
+			facts.push(...box.legFacts({ from: prev, to: waypoint, posture: held(before), arrive: now, surfaceBelow: box.surfaceBelow }));
+			if (after[0]) facts.push(...box.legFacts({ from: waypoint, to: after[0], posture: now, arrive: after[0].posture ?? now, surfaceBelow: box.surfaceBelow }));
+			if (now === "stand") { const inside = box.standFact(x, z, box.surfaceBelow); if (inside) facts.push(`${inside} at frame ${at}`); }
+		}
 		const next = [...ordered.slice(0, index), waypoint, ...ordered.slice(index)];
 		const verdict = validateWaypointAt(next, index, waypoint, start);
 		if (!verdict.ok) throw studioActionRefusal("INVALID_ARGUMENT", `Not placed — ${verdict.error}`, ko(`Not placed — ${verdict.error}`, `놓지 않았어요 — ${verdict.error}`, `未放置 — ${verdict.error}`));
 		writeCharacterWaypoints(characterId, next);
-		return { waypoint, index, warnings: verdict.warnings };
+		return { waypoint, index, warnings: [...verdict.warnings, ...facts] };
 	}
 
 	function moveCharacterWaypoint(characterId, frame, point) {

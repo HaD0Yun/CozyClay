@@ -13,6 +13,14 @@ export function withFormLook(form, prior, value) {
 	const known = new Set(prior.map(row => row.id));
 	const fresh = row => row && typeof row === "object" && !known.has(row.id) && (row.model == null || row.model === NEW_CHARACTER_MODEL);
 	const boxed = ({ look: _look, ...row }) => ({ ...row, model: PROXY_FIGURE_MODEL });
-	const next = rows.map(row => (fresh(row) ? boxed(row) : row));
+	// A new box person that sits or lies with no height of its own rests on what is under it (box-person-path.js, the
+	// Studio page's probe; absent elsewhere).
+	const probe = globalThis.__cozyclayBoxPerson;
+	const rested = row => {
+		if (!probe || row.model !== PROXY_FIGURE_MODEL || known.has(row.id) || Number.isFinite(row.y) || !["sit", "lie"].includes(row.posture)) return row;
+		const rest = probe.restHeight(row.posture, Number(row.x) || 0, Number(row.z) || 0, probe.surfaceBelow);
+		return rest.y ? { ...row, y: rest.y } : row;
+	};
+	const next = rows.map(row => rested(fresh(row) ? boxed(row) : row));
 	return Array.isArray(value) ? next : { ...value, characters: next };
 }

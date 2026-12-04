@@ -149,10 +149,10 @@ export function register(registry, ports) {
 			const character = characterOf(ports, args.characterId);
 			return { affectedIds: [character.id], summary: run(args, characterName(character)) };
 		} });
-	const pin = waypoint => `frame ${waypoint.frame} (x ${waypoint.x}, z ${waypoint.z}${waypoint.posture ? `, ${waypoint.posture} from then on` : ""})`;
-	const warned = warnings => warnings.length ? `; warning: ${warnings[0]}` : "";
-	castAction("character.addWaypoint", ({ characterId, position, frame, posture }, name) => {
-		const { waypoint, index, warnings } = ports.addCharacterWaypoint(characterId, position, frame ?? null, posture ?? null);
+	const pin = waypoint => `frame ${waypoint.frame} (x ${waypoint.x}, z ${waypoint.z}${Number.isFinite(waypoint.y) && waypoint.y ? `, y ${waypoint.y}` : ""}${waypoint.posture ? `, ${waypoint.posture} from then on` : ""})`;
+	const warned = warnings => warnings.length ? `; ${warnings.length === 1 ? "warning" : "warnings"}: ${warnings.join("; ")}` : "";
+	castAction("character.addWaypoint", ({ characterId, position, frame, posture, y }, name) => {
+		const { waypoint, index, warnings } = ports.addCharacterWaypoint(characterId, position, frame ?? null, posture ?? null, Number.isFinite(y) ? y : null);
 		ports.setWaypointMode(true);
 		return `Added ${name}'s root waypoint ${index + 1} at ${pin(waypoint)}${warned(warnings)}.`;
 	});

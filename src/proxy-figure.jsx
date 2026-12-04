@@ -31,6 +31,9 @@ export const ProxyFigure = memo(function ProxyFigure({
 }) {
 	const seated = posture === "sit";
 	const bodyHeight = seated ? PROXY_SIT_TORSO_HEIGHT : BODY_HEIGHT;
+	// Seated up off the floor (a chair, a sofa; box previs): the lower legs hang from the knees to the floor. In 2 cm steps,
+	// so a figure's height does not rebuild its parts every frame.
+	const drop = seated ? Math.round(Math.max(0, (position?.[1] ?? 0) / (scale || 1)) * 50) / 50 : 0;
 	const model = useMemo(() => {
 		const bodyMaterial = new THREE.MeshStandardMaterial({
 			color: tint ?? defaultCharacterTint({ model: "proxy-figure" }, 0),
@@ -47,9 +50,11 @@ export const ProxyFigure = memo(function ProxyFigure({
 			const legs = addPart(group, new THREE.CapsuleGeometry(BODY_RADIUS, PROXY_SIT_LEG_REACH - BODY_RADIUS, 12, 20), bodyMaterial,
 				[0, BODY_RADIUS, (PROXY_SIT_LEG_REACH - BODY_RADIUS) / 2]);
 			legs.rotation.x = Math.PI / 2;
+			if (drop > 0.15) addPart(group, new THREE.CapsuleGeometry(BODY_RADIUS * 0.8, drop, 12, 20), bodyMaterial,
+				[0, BODY_RADIUS - drop / 2, PROXY_SIT_LEG_REACH - BODY_RADIUS]);
 		}
 		return group;
-	}, [bodyHeight, seated, tint]);
+	}, [bodyHeight, drop, seated, tint]);
 	useEffect(() => () => {
 		const materials = new Set();
 		model.traverse(node => {
