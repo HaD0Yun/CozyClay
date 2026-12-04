@@ -46,7 +46,7 @@ test("the project file writes castStyle and an old file without it opens as hybr
 test("the session record keeps castStyle", () => {
 	const storage = memoryStorage();
 	assert.equal(storeProjectSession("Boards", { castStyle: "capsule" }, storage), true);
-	assert.deepEqual(({ ...loadProjectSession(storage), updatedAt: 0 }), { name: "Boards", castStyle: "capsule", updatedAt: 0 });
+	assert.deepEqual(({ ...loadProjectSession(storage), updatedAt: 0 }), { name: "Boards", castStyle: "capsule", form: "human", updatedAt: 0 });
 	assert.equal(storeProjectSession("Clips", undefined, storage), true);
 	assert.equal(loadProjectSession(storage).castStyle, "hybrid", "a call without a style stores the default style");
 });
