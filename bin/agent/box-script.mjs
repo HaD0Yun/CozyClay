@@ -259,6 +259,10 @@ function pickWord(v, list, what, line, aliases = {}) {
 const SIZE_ALIASES = { ws: "wide shot", ms: "medium shot", mws: "medium-wide shot", mcu: "medium close-up", cu: "close-up", ecu: "extreme close-up", ews: "extreme wide shot", ls: "wide shot", long: "wide shot", full: "medium-wide shot", establishing: "extreme wide shot" };
 const VIEW_ALIASES = { side: "profile", threequarter: "front three-quarter", frontquarter: "front three-quarter", rear: "back", over: "rear three-quarter" };
 
+const vocabOf = (list, aliases = {}) => new Set([...list.flatMap(item => [squash(item), squash(item.replace(/ shot$/, "")), squash(item.replace(/-up$/, ""))]), ...Object.keys(aliases)]);
+const POSTURE_WORDS = vocabOf(POSTURES);
+const WORDS = { person: POSTURE_WORDS, pin: POSTURE_WORDS, shot: new Set([...vocabOf(SIZES, SIZE_ALIASES), ...vocabOf(VIEWS, VIEW_ALIASES), ...vocabOf(LEVELS), "left", "right", "shot", "travel"]) };
+
 function vec(v, n, what, line) {
 	if (!Array.isArray(v) || !v.every(isNum) || !(Array.isArray(n) ? n.includes(v.length) : v.length === n)) throw new ScriptError(`${what} is a list of ${Array.isArray(n) ? n.join(" or ") : n} numbers, not ${describe(v)}`, line);
 	return v;
@@ -324,15 +328,21 @@ export function runScript(source, state = {}) {
 				if (at < 0 || at >= of.length) throw new ScriptError(`index ${k} is outside a list of ${of.length}`, line);
 				return of[at];
 			}
-			case "call": return call(node.fn, node.pos.map(ev), Object.fromEntries(node.named.map(a => [a.name, ev(a.value)])));
+			case "call": { const arg = argOf(node.fn); return call(node.fn, node.pos.map(arg), Object.fromEntries(node.named.map(a => [a.name, arg(a.value)]))); }
 			case "pipe": {
 				const left = ev(node.left), right = node.right;
-				if (right.k === "call") return call(right.fn, [left, ...right.pos.map(ev)], Object.fromEntries(right.named.map(a => [a.name, ev(a.value)])));
+				if (right.k === "call") { const arg = argOf(right.fn); return call(right.fn, [left, ...right.pos.map(arg)], Object.fromEntries(right.named.map(a => [a.name, arg(a.value)]))); }
 				return call(right, [left], {});
 			}
 			default: throw new ScriptError("cannot read this expression", line);
 		}
 	}
+	// a bare word a built-in takes (stand, wide, profile ...) stays that word as its argument, even where the script
+	// named a thing so (a nightstand called stand)
+	const argOf = fnNode => {
+		const vocab = fnNode?.k === "name" && !macros.has(fnNode.name) ? WORDS[fnNode.name] : null;
+		return vocab ? node => (node.k === "name" && vocab.has(squash(node.name)) && !scope.some(f => f.has(node.name)) ? word(node.name) : ev(node)) : ev;
+	};
 	const truthy = v => (Array.isArray(v) ? v.length > 0 : Boolean(v));
 	function binary(op, a, b) {
 		if (op === "+" && Array.isArray(a) && Array.isArray(b)) {
@@ -400,7 +410,7 @@ export function runScript(source, state = {}) {
 			let v = value;
 			if (Array.isArray(v) && v.length && v.every(isThing)) v = groupOf(v, line);
 			if (isThing(v) || isPerson(v) || isShot(v)) {
-				if (BUILTINS[st.name] || MATH[st.name] !== undefined) throw new ScriptError(`${st.name} is a built-in name: pick another`, line);
+				if (BUILTINS[st.name]) throw new ScriptError(`${st.name} is a built-in name: pick another`, line);
 				vars.delete(st.name);
 				const before = decls.get(st.name)?.value;
 				if (before && before.kind !== v.kind) throw new ScriptError(`${st.name} is already a ${before.kind}: del(${st.name}) first or pick another name`, line);
@@ -497,7 +507,7 @@ const BUILTINS = {
 	person(pos, named, ctx) {
 		allowed(named, ["at", "face", "posture", "color", "colour", "scale"], "person", ctx.line);
 		let posture = named.posture, spot = named.at;
-		for (const v of pos) { if (isWord(v) || typeof v === "string") posture = v; else spot = v; }
+		for (const v of pos) { if (isWord(v) || typeof v === "string") posture = v; else if (spot === undefined) spot = v; }
 		const p = posture === undefined ? "stand" : pickWord(posture, POSTURES, "a posture", ctx.line);
 		if (spot === undefined) throw new ScriptError("person() needs at=(x, z)", ctx.line);
 		const s = spotOf(spot, ctx, "a person's at");
@@ -517,7 +527,13 @@ const BUILTINS = {
 		}
 		frame = intOf(frame, "a pin's frame", ctx.line);
 		const last = who.pins.at(-1);
-		if (frame < 1) throw new ScriptError("a pin's frame is 1 or later (frame 0 is the person's own at)", ctx.line);
+		if (frame < 0) throw new ScriptError("a pin's frame is 0 or later", ctx.line);
+		// a pin at frame 0 is the person's start: its spot, posture and facing
+		if (frame === 0) {
+			if (last) throw new ScriptError("pin(0, ...) comes before the other pins", ctx.line);
+			const s = spot === undefined ? who.at : spotOf(spot, ctx, "a pin's place");
+			return { ...who, at: { x: s.x, z: s.z }, ...(posture !== undefined ? { posture: pickWord(posture, POSTURES, "a posture", ctx.line) } : {}), ...(named.face !== undefined ? { face: num(named.face, "face", ctx.line) } : {}) };
+		}
 		if (last && frame <= last.frame) throw new ScriptError(`pins go in frame order: ${frame} comes after ${last.frame}`, ctx.line);
 		const from = last ?? { x: who.at.x, z: who.at.z };
 		const s = spot === undefined ? { x: from.x, z: from.z } : spotOf(spot, ctx, "a pin's place");
@@ -605,7 +621,7 @@ function nameOfValue(v, ctx) {
 function subjectName(v, ctx) {
 	const name = declName(v, ctx);
 	const d = ctx.decls.get(name);
-	if (!d || !isPerson(d.value)) throw new ScriptError(`a shot's subjects are people declared before it; ${name} is ${d ? `a ${d.value.kind}` : "not declared"}`, ctx.line);
+	if (!d || !(isPerson(d.value) || isThing(d.value))) throw new ScriptError(`a shot's subjects are people (or things) declared before it; ${name} is ${d ? `a ${d.value.kind}` : "not declared"}`, ctx.line);
 	return name;
 }
 

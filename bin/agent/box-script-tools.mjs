@@ -137,7 +137,7 @@ export function createBoxScriptTools({ invoke, resolveImage, transaction, key, f
 			for (const name of [...redo].sort((a, b) => result.decls.get(a).value.start - result.decls.get(b).value.start)) {
 				const s = result.decls.get(name).value;
 				await step(name, async () => {
-					const subjectIds = subjectsOf(s, result, next);
+					const subjectIds = subjectsOf(s, result, next, done);
 					await tool("operate_studio", { frame: s.start }, receipts);
 					const made = await act("shot.create", {}, receipts);
 					const id = idsIn(made).find(x => /^shot/.test(x) && !sceneIds.has(x));
@@ -160,8 +160,11 @@ export function createBoxScriptTools({ invoke, resolveImage, transaction, key, f
 		next.vars = result.vars; next.macros = result.macros;
 		return next;
 	}
-	const subjectsOf = (s, result, next) => {
-		const names = s.subjects ?? [...result.decls].filter(([, d]) => d.value.kind === "person").map(([n]) => n);
+	// a shot frames the people among its subjects (the Studio frames cast); a thing named there is left out, and said so
+	const subjectsOf = (s, result, next, done) => {
+		const things = (s.subjects ?? []).filter(n => result.decls.get(n)?.value.kind === "thing");
+		if (things.length && done) done.notes.push(`a shot frames people only: ${things.join(", ")} left out of its subjects`);
+		const names = (s.subjects ?? [...result.decls].filter(([, d]) => d.value.kind === "person").map(([n]) => n)).filter(n => result.decls.get(n)?.value.kind === "person");
 		const ids = names.map(n => next.ids.get(n)).filter(Boolean);
 		if (!ids.length) throw coded("NO_SUBJECTS", "a shot needs at least one person in the scene to frame");
 		return ids;
@@ -184,7 +187,7 @@ export function createBoxScriptTools({ invoke, resolveImage, transaction, key, f
 	async function shotFacts(st, name) {
 		const d = st.decls.get(name), id = st.ids.get(name);
 		if (!d || !id) return null;
-		const subjectIds = (d.value.subjects ?? [...st.decls].filter(([, x]) => x.value.kind === "person").map(([n]) => n)).map(n => st.ids.get(n)).filter(Boolean);
+		const subjectIds = (d.value.subjects ?? [...st.decls].filter(([, x]) => x.value.kind === "person").map(([n]) => n)).filter(n => st.decls.get(n)?.value.kind === "person").map(n => st.ids.get(n)).filter(Boolean);
 		if (!subjectIds.length) return `${name}: no person to frame`;
 		const r = await invoke("verify_result", { targets: subjectIds, checks: ["framing"], range: { startFrame: d.value.start, endFrameExclusive: Math.min(d.value.end, frameCount) } });
 		const fr = r?.checks?.framing;
@@ -308,7 +311,7 @@ export function createBoxScriptTools({ invoke, resolveImage, transaction, key, f
 	const inspectTool = {
 		name: "inspect", label: "Read the scene",
 		description: "Without changing anything: the scene as script (every declared name as last written, with its Studio id), or with name, that one's measured facts.",
-		parameters: toTypeBox({ type: "object", properties: { name: { type: "string" } }, additionalProperties: false }),
+		parameters: toTypeBox({ type: "object", properties: { name: { type: "string" } }, required: [], additionalProperties: false }),
 		execute: async (_id, { name } = {}) => {
 			const st = state();
 			if (name) return answer((await factsOf(st, name)).join("\n"));
@@ -348,7 +351,7 @@ export function createBoxScriptTools({ invoke, resolveImage, transaction, key, f
 	const renderTool = {
 		name: "render", label: "Draw the scene",
 		description: "A picture of the scene: plan (top view) or sheet (contact sheet of the clip, or of one shot; up to 8 frames of your choice).",
-		parameters: toTypeBox({ type: "object", properties: { view: { type: "string", enum: ["plan", "sheet"] }, shot: { type: "string" }, frames: { type: "array", items: { type: "integer" }, maxItems: 8 } }, additionalProperties: false }),
+		parameters: toTypeBox({ type: "object", properties: { view: { type: "string", enum: ["plan", "sheet"] }, shot: { type: "string" }, frames: { type: "array", items: { type: "integer" }, maxItems: 8 } }, required: [], additionalProperties: false }),
 		execute: async (_id, args = {}) => { const p = await picture(state(), args); return answer(p.text, p.image); },
 	};
 

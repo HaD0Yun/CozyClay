@@ -64,3 +64,10 @@ assert.match((await inspectTool.execute("c4", {})).content[0].text, /pin\(30, /,
 failOn = null;
 assert.match((await txTool.execute("c5", { action: "undo" })).content[0].text, /no eval of this turn to undo|last eval undone/);
 console.log("verify-box-script: ok");
+// what a model writes as it would in Python: a thing called stand or floor, a pin at frame 0, a thing among the subjects
+const named = runScript(`floor = box(7, 0.02, 6)\nstand = box(0.4, 0.6, 0.4, at=(1, 1))\ndoc = person(stand, at=(2, -3)) | pin(0, (2, -3), face=90) | pin(24)\nc = shot(0, 100, subjects=[doc, stand], size=wide, view=front_three_quarter)`);
+assert.equal(named.decls.get("doc").value.posture, "stand", "a posture word stays a posture though a thing has that name");
+assert.deepEqual(named.decls.get("doc").value.at, { x: 2, z: -3 });
+assert.equal(named.decls.get("doc").value.face, 90, "pin(0, ...) sets the start");
+assert.deepEqual(named.decls.get("c").value.subjects, ["doc", "stand"]);
+console.log("verify-box-script: natural forms ok");
