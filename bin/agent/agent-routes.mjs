@@ -559,7 +559,12 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			send(frame);
 		};
 		// A scripted model has fixed replies: it takes a review only when its test asks.
-		const reviewing = process.env.COZYCLAY_AGENT_REVIEW !== "off" && (!fauxProvider || fauxProvider.review === true), persistenceMeta = { sceneName: value.context?.scene?.name ?? value.context?.sceneName ?? null, firstText: value.text, ...(value.task ? { parentId: value.task.parentId, taskId: value.task.taskId } : {}) };
+		// A box project's plain turn (src/scene-form.js) works through the scene script (box-script-tools.mjs): four tools, a short
+		// spec for its prompt and the scene as script for its context; its eval answers the measured notes itself, so no review.
+		const boxScript = value.context?.scene?.form === "box" && !value.main && !value.task
+			? await import("./box-script-tools.mjs").then(m => ({ tools: m.createBoxScriptTools({ invoke: tools.internal.invoke, resolveImage: tools.resolveImage, transaction: turnTransaction, key: value.sessionId, frameCount: value.context?.scene?.frameCount ?? 360 }), spec: m.BOX_SCRIPT_SPEC, context: m.boxScriptContext(value.context, value.sessionId) }))
+			: null;
+		const reviewing = !boxScript && process.env.COZYCLAY_AGENT_REVIEW !== "off" && (!fauxProvider || fauxProvider.review === true), persistenceMeta = { sceneName: value.context?.scene?.name ?? value.context?.sceneName ?? null, firstText: value.text, ...(value.task ? { parentId: value.task.parentId, taskId: value.task.taskId } : {}) };
 		const modelKey = value.model || (fauxProvider ? `${fauxProvider.provider?.id || fauxProvider.provider || "faux"}/scripted` : "gpt-6-astra");
 		let runner = studioRunners.get(value.sessionId);
 		if (!runner) {
@@ -572,7 +577,8 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			for await (const frame of turnTransaction.run(reviewing && !value.task ? reviewedStart({ start: input => session.modelSession.start(input), signal: controller.signal, settled: value.main?.settled, review: createTurnReview({ invoke: tools.internal.invoke, resolveImage: tools.resolveImage, hub, workspaceHandle: value.context.host.workspaceHandle, scope: value.task?.scope }) }) : input => session.modelSession.start(input))({
 				surface: "studio", sessionId: value.sessionId, model: modelKey, effort: value.effort,
 				text: value.text, attachments: value.attachments, contextText: encodeStudioContext(value.context, { relations: reviewing ? await turnRelations(hub, value.context.host.workspaceHandle) : null }) + (value.main?.contextText() ?? "") + (motionDoor?.note() ? `\n${motionDoor.note()}` : ""), frameObservation,
-				reportCost: true, reportModel: true, context: value.context, note: value.editNote, tools: value.main ? value.main.tools({ studio: modelTools, hub, admission }) : motionDoor ? motionDoor.with([...modelTools, plan.track(scriptTool), plan]) : [...modelTools, plan.track(scriptTool), plan], motionTool: Boolean(motionDoor), unfinished: motionDoor?.unfinished, motionPending: motionDoor?.pending, heard, planDone: plan.done, systemPrompt: value.main?.systemPrompt, signal: controller.signal, emit: send,
+				...(boxScript ? { studioContextText: boxScript.context } : {}),
+				reportCost: true, reportModel: true, context: value.context, note: value.editNote, tools: boxScript ? boxScript.tools : value.main ? value.main.tools({ studio: modelTools, hub, admission }) : motionDoor ? motionDoor.with([...modelTools, plan.track(scriptTool), plan]) : [...modelTools, plan.track(scriptTool), plan], motionTool: Boolean(motionDoor) && !boxScript, unfinished: motionDoor?.unfinished, motionPending: motionDoor?.pending, heard, planDone: boxScript ? undefined : plan.done, systemPrompt: boxScript ? boxScript.spec : value.main?.systemPrompt, signal: controller.signal, emit: send,
 				meta: persistenceMeta,
 				quotaEvent: headers => codex?.parseQuotaHeaders ? quotaEvent(codex, headers) : { type: "quota", plan: null, primary: { usedPercent: null, windowMinutes: null, resetAt: null }, credits: { has: null } },
 			})) emitFrame(frame);
