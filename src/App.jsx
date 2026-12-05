@@ -4442,7 +4442,7 @@ export default function App() {
 							/>
 							{/* Sky, fog and exposure of the stage look (stage-sky.jsx), for every pane and export. */}
 							<StageAtmosphere lighting={lighting} keyLight={keyLight} theme={uiTheme} grid={gridView} />
-							<FinishSetting on={toonLook} onChange={setToonLook} />
+							<FinishSetting on={toonLook} onChange={setToonLook} plain={scenesDomain.metadata?.().form === "box"} />
 							<StageLights keyLight={keyLight} lighting={lighting} neutral={gridView} light={uiTheme === "light"} />
 							<StageSceneProbe />
 							<KeyLightPuck

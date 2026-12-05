@@ -1,32 +1,28 @@
-// Capsule figure dimensions in metres, shared by the renderer
-// (proxy-figure-parts.js) and the rig-free bounds (character-kind.js).
-export const PROXY_BODY_RADIUS = 0.22;
-export const PROXY_BODY_HEIGHT = 1.45;
-export const PROXY_HEAD_RADIUS = 0.12;
-// Head centre sits this far above the top of the body or torso.
-export const PROXY_HEAD_LIFT = 0.13;
-// Sit is an L: a vertical torso at the hip and one leg capsule on the floor
-// reaching this far forward of the hip, along the way the figure faces (+z).
-export const PROXY_SIT_TORSO_HEIGHT = 0.85;
-export const PROXY_SIT_LEG_REACH = 0.55;
-// The seated parts (the pin is the hips): torso and leg radius, how far the torso's axis sits behind the hips, where the
-// knees are ahead of them, and the seat height over the floor above which the lower legs hang from the knees.
-// Shared by the drawing (proxy-figure-parts.js) and the measurement (box-person-path.js).
-export const PROXY_SIT_TORSO_RADIUS = 0.17;
-export const PROXY_SIT_LEG_RADIUS = 0.1;
-export const PROXY_SIT_BACK = -0.08;
-export const PROXY_SIT_KNEE = PROXY_SIT_LEG_REACH - PROXY_SIT_LEG_RADIUS;
-export const PROXY_SIT_HANG = 0.15;
-// The hips are the lower end of the torso: on the standing body they are the seated torso's length below its top.
-const PROXY_HIP_HEIGHT = PROXY_BODY_HEIGHT - PROXY_SIT_TORSO_HEIGHT;
+// The box person (box previs): one flat, tall, solid box per person, with no limbs, head or face. It carries where
+// someone is, how big, and a posture; the video model fills in the body. Three fixed formats, in metres at scale 1:
+// - stand: the box upright, as tall as a person (BOX_HEIGHT), as wide as the shoulders, as deep as the chest.
+// - sit: a shorter box (BOX_SIT_HEIGHT, a seated person from the seat to the top of the head) resting on the seat.
+// - lie: the standing box laid flat on its surface along the heading, its depth now its height.
+// Shared by the drawing (proxy-figure-parts.js), the bounds (character-kind.js) and the measurement (box-person-path.js).
+export const BOX_WIDTH = 0.5;
+export const BOX_DEPTH = 0.22;
+export const BOX_HEIGHT = 1.7;
+export const BOX_SIT_HEIGHT = 0.9;
 
 // Where a figure's pin is, per posture, in its own frame (+z is the way it faces, the saved rot or heading):
-// - stand: the pin is under the feet; the hips are PROXY_HIP_HEIGHT above it.
-// - sit: the pin is the hips, on the seat; the thighs run forward (+z) to the knees.
-// - lie: the pin is the feet, on the surface it lies on, as every saved lying figure was placed. The figure lies on its
-//   back with the body along its heading: the hips are PROXY_HIP_HEIGHT ahead (+z) and the top of the head the whole
-//   height ahead. The body's axis is one body radius over the pin.
+// - stand: under the middle of the box.
+// - sit: the hips, under the middle of the box, on the seat.
+// - lie: the feet, the box's end on its surface; the box runs BOX_HEIGHT ahead (+z) along the heading.
+/** The box of a figure in `posture` in its own frame: { min: [x, y, z], max: [x, y, z] } in metres at scale 1. */
+export function boxPersonBox(posture) {
+	const w = BOX_WIDTH / 2, d = BOX_DEPTH / 2;
+	if (posture === "lie") return { min: [-w, 0, 0], max: [w, BOX_DEPTH, BOX_HEIGHT] };
+	return { min: [-w, 0, -d], max: [w, posture === "sit" ? BOX_SIT_HEIGHT : BOX_HEIGHT, d] };
+}
+
+// The hips: on a standing box they are the seated box's height below its top; a seated box sits on them; a lying box
+// has them at half its depth. root-path.js eases this one point between postures.
 /** How high a figure's hips are over its pin's y, in metres at scale 1. */
 export function proxyHipLift(posture) {
-	return posture === "sit" ? 0 : posture === "lie" ? PROXY_BODY_RADIUS : PROXY_HIP_HEIGHT;
+	return posture === "sit" ? 0 : posture === "lie" ? BOX_DEPTH / 2 : BOX_HEIGHT - BOX_SIT_HEIGHT;
 }

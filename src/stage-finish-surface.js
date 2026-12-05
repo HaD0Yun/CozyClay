@@ -60,9 +60,10 @@ const IBL_BANDS = `#ifdef COZY_BANDS
 			#endif`;
 const IBL_DIFFUSE = "vec3 indirectDiffuse = diffuse * cosineWeightedIrradiance;";
 const IBL_DIFFUSE_BANDS = "vec3 indirectDiffuse = diffuse * cosineWeightedIrradiance * COZY_FILL_GAIN;";
-// Flat faces: no highlight and no mirrored surroundings; a metal keeps its colour as a plain one.
+// Flat faces: no highlight and no mirrored surroundings; a metal keeps its colour as a plain one. Under the bands and
+// under the plain look (stock light, one colour per surface: box previs).
 const FLAT = `
-#ifdef COZY_BANDS
+#if defined( COZY_BANDS ) || defined( COZY_PLAIN )
 	material.diffuseContribution = diffuseColor.rgb;
 	material.specularColor = vec3( 0.0 );
 	material.specularColorBlended = vec3( 0.0 );
@@ -119,8 +120,8 @@ installSurfaceLooks();
 
 const glsl = (value) => (Number.isInteger(value) ? `${value}.0` : String(value));
 // own: what a material sets for itself (material.userData): surfaceFill, its fill gain in place of the look's; surfaceLampStock, the stock lamp falloff
-const surfaceDefines = (surface, own = {}) => (surface?.bands ? { COZY_BANDS: "", COZY_BANDS_LEVEL: glsl(surface.bands.level), COZY_FILL: glsl(own.surfaceFill ?? surface.bands.fill), COZY_POOL: glsl(surface.bands.pool), COZY_POOL_AT: glsl(surface.bands.poolAt), COZY_POOL_SOFT: glsl(surface.bands.poolSoft), COZY_REACH: glsl(surface.bands.reach), ...(own.surfaceLampStock ? { COZY_LAMP_STOCK: "" } : {}) } : {});
-const SURFACE_KEYS = ["COZY_BANDS", "COZY_BANDS_LEVEL", "COZY_FILL", "COZY_POOL", "COZY_POOL_AT", "COZY_POOL_SOFT", "COZY_REACH", "COZY_LAMP_STOCK"];
+const surfaceDefines = (surface, own = {}) => (surface?.plain ? { COZY_PLAIN: "" } : surface?.bands ? { COZY_BANDS: "", COZY_BANDS_LEVEL: glsl(surface.bands.level), COZY_FILL: glsl(own.surfaceFill ?? surface.bands.fill), COZY_POOL: glsl(surface.bands.pool), COZY_POOL_AT: glsl(surface.bands.poolAt), COZY_POOL_SOFT: glsl(surface.bands.poolSoft), COZY_REACH: glsl(surface.bands.reach), ...(own.surfaceLampStock ? { COZY_LAMP_STOCK: "" } : {}) } : {});
+const SURFACE_KEYS = ["COZY_PLAIN", "COZY_BANDS", "COZY_BANDS_LEVEL", "COZY_FILL", "COZY_POOL", "COZY_POOL_AT", "COZY_POOL_SOFT", "COZY_REACH", "COZY_LAMP_STOCK"];
 // Editor furniture (gizmos, handles, the selection cage) is UI: it never takes the look.
 const isUi = (node) => node.layers.isEnabled(GIZMO_LAYER) || node.layers.isEnabled(POSER_LAYER);
 
@@ -147,10 +148,10 @@ export function applySurfaceLook(scene, surface) {
 			// Glass under a flat look is a plain tinted pane: three's transmission shows what is behind it as a blurred
 			// copy of the frame, which no surface look reaches. The pane's own transmission comes back with the look off.
 			const glass = material.userData.cozyGlass;
-			if (surface?.bands && material.transmission > 0) {
+			if ((surface?.bands || surface?.plain) && material.transmission > 0) {
 				material.userData.cozyGlass = { transmission: material.transmission, transparent: material.transparent, opacity: material.opacity, depthWrite: material.depthWrite };
 				Object.assign(material, { transmission: 0, transparent: true, opacity: GLASS_PANE_OPACITY, depthWrite: false });
-			} else if (!surface?.bands && glass) {
+			} else if (!surface?.bands && !surface?.plain && glass) {
 				Object.assign(material, glass);
 				delete material.userData.cozyGlass;
 			}

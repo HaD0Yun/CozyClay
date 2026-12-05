@@ -1,24 +1,24 @@
 #!/usr/bin/env node
-// The way a capsule figure is DRAWN facing, read from the three.js objects the stage and the export build, against the
-// saved facing (rot or a pin's heading: 0 faces +Z, positive turns toward +X). Seated: hips to knees. Lying: feet to head.
+// The way a box person is DRAWN facing, read from the three.js objects the stage and the export build, against the
+// saved facing (rot or a pin's heading: 0 faces +Z, positive turns toward +X). Seated: the box's own +z (its depth axis,
+// the width across it). Lying: from the feet end to the far end.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { buildProxyFigure, placeProxyFigure, proxyYaw } from "../src/proxy-figure-parts.js";
-import { PROXY_BODY_HEIGHT, PROXY_BODY_RADIUS } from "../src/proxy-figure-shape.js";
 import { placementAt } from "../src/root-path.js";
 
 const ROTS = [0, 90, -90, 180, -180];
 const world = mesh => mesh.getWorldPosition(new THREE.Vector3());
 const flat = v => { const n = Math.hypot(v.x, v.z); return { x: v.x / n, z: v.z / n }; };
 
-/** The drawn front (unit, on the floor) and the drawn point on the pin (seated: the hips; lying: the feet, the body
- * capsule's lower end on its axis) of a figure as its meshes stand in the world now. */
+/** The drawn front (unit, on the floor) and the drawn point on the pin (seated: the middle of the box's underside; lying:
+ * the middle of its feet end on its underside) of a figure as its mesh stands in the world now. */
 function drawn(figure, posture) {
-	const { torso, shins, head, body } = figure.parts;
-	if (posture === "sit") return { front: flat(world(shins).sub(world(torso))), anchor: figure.root.parent.getWorldPosition(new THREE.Vector3()) };
-	const feet = body.localToWorld(new THREE.Vector3(0, -PROXY_BODY_HEIGHT / 2, 0));
-	return { front: flat(world(head).sub(world(body))), anchor: feet };
+	const { body } = figure.parts;
+	if (posture === "sit") return { front: flat(body.localToWorld(new THREE.Vector3(0, 0, 0.5)).sub(world(body))), anchor: body.localToWorld(new THREE.Vector3(0, -0.5, 0)) };
+	const feet = body.localToWorld(new THREE.Vector3(0, -0.5, -0.5));
+	return { front: flat(world(body).sub(feet)), anchor: feet };
 }
 function angleOff(front, rot) {
 	const want = { x: Math.sin(rot * Math.PI / 180), z: Math.cos(rot * Math.PI / 180) };
@@ -65,10 +65,10 @@ for (const posture of ["sit", "lie"]) {
 			const seen = stage(entry, frame);
 			assert.equal(seen.placement.rot, rot);
 			assert.ok(angleOff(seen.front, rot) < 0.5, `stage ${posture} rot ${rot}: drawn front ${JSON.stringify(seen.front)}`);
-			// the pin is the hips seated and the feet lying (on the axis, one body radius over the surface)
-			const anchorY = entry.y + (posture === "lie" ? PROXY_BODY_RADIUS : 0);
+			// the pin is the middle of the underside seated and the feet end lying, on the surface
+			const anchorY = entry.y;
 			assert.ok(Math.hypot(seen.anchor.x - seen.placement.x, seen.anchor.y - anchorY, seen.anchor.z - seen.placement.z) < 1e-6,
-				`stage ${posture}: the pin is the ${posture === "lie" ? "feet" : "hips"} (${seen.anchor.toArray()})`);
+				`stage ${posture}: the pin is the ${posture === "lie" ? "feet end" : "underside"} (${seen.anchor.toArray()})`);
 			// the export over a stage node left in every other turn, frame after frame
 			for (const stageRot of ROTS) {
 				const { node, figure } = stage({ ...base, rot: stageRot }, 24);
@@ -85,7 +85,7 @@ for (const posture of ["sit", "lie"]) {
 		}
 	}
 }
-console.log(`PASS drawn front = saved facing for sit (hips to knees) and lie (feet to head), rot/heading ${ROTS.join(", ")}, stage and export (${checked} export frames)`);
+console.log(`PASS drawn front = saved facing for sit (the box's +z) and lie (feet end to far end), rot/heading ${ROTS.join(", ")}, stage and export (${checked} export frames)`);
 
 // The cause of the reversed figures (R5), kept as a check of the explanation: writing only rotation.y over a node whose
 // quaternion was restored from a turn past 90 degrees keeps Euler x and z at 180 and draws yaw 180 - rot.

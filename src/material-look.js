@@ -86,11 +86,14 @@ vec3 lookW = pow( abs( normalize( vLookNormal ) ), vec3( 4.0 ) );
 lookW /= lookW.x + lookW.y + lookW.z;
 vec4 lookTex = lookTriplanar( vLookPos, lookW );
 vec2 lookDH = lookAmount.y * ( vec2( lookTriplanar( vLookPos + dFdx( vLookPos ), lookW ).g, lookTriplanar( vLookPos + dFdy( vLookPos ), lookW ).g ) - lookTex.g );
+#ifndef COZY_PLAIN
 diffuseColor.rgb *= max( 0.0, 1.0 + ( lookTex.r - 0.5 ) * 2.0 * lookAmount.x );
-diffuseColor.rgb = mix( diffuseColor.rgb, lookMask, lookTex.a * lookAmount.w );`;
+diffuseColor.rgb = mix( diffuseColor.rgb, lookMask, lookTex.a * lookAmount.w );
+#endif`;
 
-const FRAGMENT_ROUGHNESS = "\nroughnessFactor = clamp( roughnessFactor + ( lookTex.b - 0.5 ) * 2.0 * lookAmount.z, 0.03, 1.0 );";
-const FRAGMENT_NORMAL = "\nnormal = lookPerturb( - vViewPosition, normal, lookDH, faceDirection );";
+// COZY_PLAIN (the plain finish, stage-finish.js): the preset's colour alone, with no pattern, grain or relief.
+const FRAGMENT_ROUGHNESS = "\n#ifndef COZY_PLAIN\nroughnessFactor = clamp( roughnessFactor + ( lookTex.b - 0.5 ) * 2.0 * lookAmount.z, 0.03, 1.0 );\n#endif";
+const FRAGMENT_NORMAL = "\n#ifndef COZY_PLAIN\nnormal = lookPerturb( - vViewPosition, normal, lookDH, faceDirection );\n#endif";
 
 const after = (marker, code) => (source) => source.replace(marker, `${marker}${code}`);
 const patchVertex = [after("#include <common>", VERTEX_HEAD), after("#include <begin_vertex>", VERTEX_BODY)];

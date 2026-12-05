@@ -88,7 +88,8 @@ const refusedWith = fn => assert.throws(fn, error => error?.code === "INVALID_AR
 	assert.match(BOX_FORM_PARAGRAPH, /no body motion and no motion tool/);
 	assert.match(BOX_FORM_PARAGRAPH, /a pin's posture holds from its frame until a later pin names another/);
 	assert.match(BOX_FORM_PARAGRAPH, /say in the reply that the box form does not show that action/);
-	assert.match(BOX_FORM_PARAGRAPH, /rough compositions of boxes \(object\.sculpt with box parts\) unless the user asks for detail/);
+	assert.match(BOX_FORM_PARAGRAPH, /one flat, tall, solid-colour box the size of a person, with no limbs, head or face/);
+	assert.match(BOX_FORM_PARAGRAPH, /plain solid-colour blocks \(object\.sculpt with box parts\).*unless the user asks for detail/);
 	const value = { context: { scene: { name: "s", form: "box", castStyle: "rig" }, entities: [{ kind: "character", id: "c1", characterKind: "rig", look: "slab" }] } };
 	turnAgentView({ env: {}, value, current: {}, invoke: async () => ({}) });
 	assert.equal(value.context.scene.form, "box", "the agent sees the form");

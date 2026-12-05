@@ -21,14 +21,15 @@ export function useToonLook() {
 	return [on, setOn];
 }
 
-/** Puts the setting on the scene. window.__cozyFinish(name) is the QA hook: "toon" or "off". */
-export function FinishSetting({ on, onChange }) {
+/** Puts the setting on the scene. window.__cozyFinish(name) is the QA hook: "toon", "plain" or "off".
+ *  plain: a box project (scene-form.js) is drawn in the plain look whatever the setting says. */
+export function FinishSetting({ on, onChange, plain = false }) {
 	const scene = useThree((state) => state.scene), invalidate = useThree((state) => state.invalidate);
 	useEffect(() => {
-		scene.userData.finishLook = on ? FINISH_LOOKS.toon : null;
-		if (!on) applySurfaceLook(scene, null);
+		scene.userData.finishLook = plain ? FINISH_LOOKS.plain : on ? FINISH_LOOKS.toon : null;
+		if (!scene.userData.finishLook) applySurfaceLook(scene, null);
 		invalidate();
-	}, [scene, on, invalidate]);
+	}, [scene, on, plain, invalidate]);
 	useEffect(() => {
 		window.__cozyFinish = (name) => {
 			const look = FINISH_LOOKS[name] ?? null;

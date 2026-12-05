@@ -12,17 +12,16 @@ export const ProxyFigure = memo(function ProxyFigure({
 	pickId,
 	selected,
 }) {
+	// one solid colour, matte, with no reflection: the box person carries place, size and posture, not a surface
 	const figure = useMemo(() => buildProxyFigure(new THREE.MeshStandardMaterial({
 		color: tint ?? defaultCharacterTint({ model: "proxy-figure" }, 0),
-		roughness: 0.66,
+		roughness: 1,
 		metalness: 0,
-		envMapIntensity: 0.35,
+		envMapIntensity: 0,
 	})), [tint]);
-	const lift = Math.max(0, (position?.[1] ?? 0) / (scale || 1));
-	figure.pose(posture, lift);
-	// the export poses the figure per frame through this (App.jsx, proxy-figure-parts.js placeProxyFigure); its y is the
-	// figure's height in world metres
-	const poseProxy = useMemo(() => (nextPosture, y = 0) => figure.pose(nextPosture, Math.max(0, y / (scale || 1))), [figure, scale]);
+	figure.pose(posture);
+	// the export poses the figure per frame through this (App.jsx, proxy-figure-parts.js placeProxyFigure)
+	const poseProxy = useMemo(() => nextPosture => figure.pose(nextPosture), [figure]);
 	useEffect(() => () => {
 		const materials = new Set();
 		figure.root.traverse(node => {

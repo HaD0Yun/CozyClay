@@ -31,6 +31,15 @@ export const FINISH_LOOKS = Object.freeze({
 		occlusion: false,
 		saturation: 1.1,
 	}),
+	// plain: the box previs look (a box project, scene-form.js): stock light and shadows, one solid colour per surface
+	// (no pattern, grain, relief, highlight or reflection), and no lines.
+	plain: Object.freeze({
+		tone: THREE.ACESFilmicToneMapping, exposure: 1,
+		surface: { plain: true },
+		line: { color: "#000000", amount: 0, width: LINE_WIDTH, crease: 0, own: 1 },
+		occlusion: false,
+		saturation: 1,
+	}),
 });
 
 const VERTEX = "varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }";

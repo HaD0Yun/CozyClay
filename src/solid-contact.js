@@ -106,8 +106,8 @@ const ballDepth = (body, p) => { const at = depthIn(body, p.slice(0, 3)); return
 export function interpenetration(a, b, boxA, boxB) {
 	if (!a || !b || (!a.body && !a.points?.length) || (!b.body && !b.points?.length)) return null;
 	const within = Object.fromEntries(['x', 'y', 'z'].map(k => [k, { min: Math.max(boxA[k].min, boxB[k].min), max: Math.min(boxA[k].max, boxB[k].max) }]));
-	// Two drawn bodies (capsule figures: centre lines and radii) are inside each other where their surfaces cross by more than TOUCH_M.
-	if (a.radii && b.radii) { const pa = limbs(a), pb = limbs(b), deepest = Math.max(0, ...pa.flatMap(p => pb.map(q => p[3] + q[3] - gap(p, q)))); return deepest > TOUCH_M ? deepest : 0; }
+	// Two drawn bodies (box persons: core lines and radii) are inside each other where their surfaces cross by more than TOUCH_M.
+	if (a.radii && b.radii) { const pa = limbs(a), pb = limbs(b), deepest = pa.reduce((most, p) => pb.reduce((m, q) => Math.max(m, p[3] + q[3] - gap(p, q)), most), 0); return deepest > TOUCH_M ? deepest : 0; }
 	const pts = x => limbs({ points: x.points, radii: x.radii });
 	if (a.points && b.points) return shares(pts(a), pts(b)) || shares(pts(b), pts(a)) ? 1 : 0;
 	if (a.points || b.points) {

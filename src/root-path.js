@@ -19,7 +19,7 @@ const turn = (from, to, u) => (u >= 1 ? to : u <= 0 ? from : from + ((((to - fro
  * - posture and height: a leg that moves and keeps its posture carries its height along with x and z (steps, a ramp).
  *   Otherwise the hips' height (proxy-figure-shape.js proxyHipLift: the one body point every posture shares) eases from
  *   `from`'s to `to`'s over the last span, and the drawn shape switches from `from`'s posture to `to`'s at the span's
- *   midpoint (the capsule figure's postures are separate shapes and cannot blend). y is then the pin height that puts
+ *   midpoint (the box person's postures are separate boxes and cannot blend). y is then the pin height that puts
  *   the hips there in the posture drawn.
  */
 function sampleLeg(from, to, frame, { fps, scale }) {

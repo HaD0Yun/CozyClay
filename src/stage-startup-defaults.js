@@ -60,7 +60,9 @@ const CAST_COLOURS = ["#8fa8c2", "#a9bf98", "#c79aa6", "#c9b7a4"];
 export const defaultCharacterColour = (entry, index) => (entry.model === "x-bot-tpose" && index > 0 ? CAST_COLOURS[(index - 1) % CAST_COLOURS.length] : null);
 // Model/role default for a cast member; a user-picked entry.tint always wins
 // over this at render time.
-export const defaultCharacterTint = (entry, index) => defaultCharacterColour(entry, index) ?? (entry.model === "x-bot-tpose" ? CLAY_X : index === 0 ? CLAY : CLAY_B);
+export const defaultCharacterTint = (entry, index) => (entry.model === "proxy-figure" ? BOX_PERSON_COLOURS[index % BOX_PERSON_COLOURS.length] : null) ?? defaultCharacterColour(entry, index) ?? (entry.model === "x-bot-tpose" ? CLAY_X : index === 0 ? CLAY : CLAY_B);
+// Box persons (box previs) with no tint of their own: one solid colour each by their place in the cast, the first red.
+const BOX_PERSON_COLOURS = ["#c4161c", "#1f4fb4", "#e0b21a", "#2e8b57", "#7b3fa6", "#e07020"];
 
 /**
  * The first editor view should read like a blocking desk, not a security

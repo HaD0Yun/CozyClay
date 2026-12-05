@@ -84,7 +84,7 @@ console.log("PASS the character gizmo follows a take's body at the playhead");
 	const span = PIN_TRANSITION_SECONDS * 24;
 	assert.equal(span, 12, "half a second is 12 frames at 24 fps");
 	const at = (entry, frame) => sampleRootPath(entry, frame);
-	const hips = s => s.y + proxyHipLift(s.posture);
+	const hips = s => s.y + proxyHipLift(s.posture), STAND = proxyHipLift("stand"), LIE = proxyHipLift("lie");
 	// stand -> sit in place, turning from 0 to 90 to sit (a seat to the side)
 	const sitDown = { x: 0, z: 0, rot: 0, posture: "stand", layer: { waypoints: [{ frame: 24, x: 0, z: 0, posture: "sit", y: 0.49, heading: 90 }] } };
 	for (const frame of [1, 11, 12]) {
@@ -94,23 +94,23 @@ console.log("PASS the character gizmo follows a take's body at the playhead");
 	assert.equal(at(sitDown, 17).posture, "stand", "the shape switches at the span's middle, not before");
 	assert.equal(at(sitDown, 18).posture, "sit", "frame 18 is the middle of 12..24");
 	near(at(sitDown, 18).heading, 45);
-	near(hips(at(sitDown, 18)), (0.6 + 0.49) / 2);
-	near(at(sitDown, 18).y, (0.6 + 0.49) / 2);
-	near(hips(at(sitDown, 17)), 0.6 + (0.49 - 0.6) * (25 / 144) * (3 - 10 / 12));
+	near(hips(at(sitDown, 18)), (STAND + 0.49) / 2);
+	near(at(sitDown, 18).y, (STAND + 0.49) / 2);
+	near(hips(at(sitDown, 17)), STAND + (0.49 - STAND) * (25 / 144) * (3 - 10 / 12));
 	near(at(sitDown, 24).y, 0.49); near(at(sitDown, 24).heading, 90); assert.equal(at(sitDown, 24).posture, "sit");
 	near(at(sitDown, 40).y, 0.49); near(at(sitDown, 40).heading, 90);
-	// the hips' height moves without a jump across the switch: the step from frame to frame stays small
+	// the hips' height moves without a jump across the switch: no step from frame to frame is above the eased curve's steepest (1.5 x the even step)
 	let last = hips(at(sitDown, 0));
-	for (let frame = 1; frame <= 30; frame++) { const now = hips(at(sitDown, frame)); assert.ok(Math.abs(now - last) < 0.02, `frame ${frame}`); last = now; }
+	for (let frame = 1; frame <= 30; frame++) { const now = hips(at(sitDown, frame)); assert.ok(Math.abs(now - last) < 1.6 * Math.abs(STAND - 0.49) / 12, `frame ${frame}`); last = now; }
 	// sit -> stand 4 frames later: the change starts at the earlier pin, not 12 frames back
 	const quick = { ...sitDown, layer: { waypoints: [...sitDown.layer.waypoints, { frame: 28, x: 0, z: 0, posture: "stand", y: 0, heading: 90 }] } };
 	assert.equal(at(quick, 24).posture, "sit"); near(at(quick, 24).y, 0.49);
 	assert.equal(at(quick, 25).posture, "sit"); assert.equal(at(quick, 26).posture, "stand");
-	near(hips(at(quick, 26)), (0.49 + 0.6) / 2); near(at(quick, 28).y, 0); assert.equal(at(quick, 28).posture, "stand");
-	// lie on a bed from standing beside it: the same rule, the hips one body radius over the surface
+	near(hips(at(quick, 26)), (0.49 + STAND) / 2); near(at(quick, 28).y, 0); assert.equal(at(quick, 28).posture, "stand");
+	// lie on a bed from standing beside it: the same rule, the hips half the box's depth over the surface
 	const lieDown = { x: 0, z: 0, rot: 0, posture: "stand", layer: { waypoints: [{ frame: 48, x: 0, z: 0, posture: "lie", y: 0.55, heading: 180 }] } };
 	assert.equal(at(lieDown, 41).posture, "stand"); assert.equal(at(lieDown, 42).posture, "lie");
-	near(hips(at(lieDown, 42)), (0.6 + 0.55 + 0.22) / 2);
+	near(hips(at(lieDown, 42)), (STAND + 0.55 + LIE) / 2);
 	near(at(lieDown, 48).y, 0.55); near(at(lieDown, 36).heading, 0); near(Math.abs(at(lieDown, 42).heading), 90, "a half turn goes either way");
 	// walking in, then sitting: faces the way it walks, turns into it after a pin and to the pin's heading before the next
 	const walkSit = { x: 0, z: 0, rot: 0, layer: { waypoints: [{ frame: 24, x: 0, z: 2 }, { frame: 48, x: 1, z: 2, posture: "sit", y: 0.48, heading: 0 }] } };
