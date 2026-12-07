@@ -563,9 +563,26 @@ Settled:
   `harness/box-run.mjs` exports the old arm. All ten human fixture documents open and export; round 1's
   `06-human-carried` still does not settle in the page after `project.open` (the base page's own failure).
 
-Not done by this lane: the host lane's `bin/agent/box-headless.mjs` still draws only the frames inside shots and
-one by one; it reaches the threads and the whole timeline by sending `"threads": 0` and `"view": "timeline"` in its
-`frames` request.
+Left to the host lane: `bin/agent/box-headless.mjs` reaches the threads and the whole timeline by sending
+`"threads": 0` and `"view": "timeline"` in its `frames` request (at this lane's base it drew only the frames inside
+shots, one by one). A human project with no shot answers `NOT_FOUND` to `view: "timeline"`; `view: "plan"` draws it.
+
+Added by the draw lane's review:
+
+- `crates/cc-cli/tests/video.rs`: a human project written in the kernel's language and answered through `fulfil`
+  with the takes of `h04-two`, then `frames { view: "timeline" }` through the protocol and through the binary. The
+  frame counts it holds (216, 192, 300) are the ones the Studio's export recorded when it opened the same three
+  documents (a timeline of 264 frames with a take of 192 and a last shot ending at 215; 192 with 192; 300 with one
+  shot over it). `crates/cc-render/tests/draw.rs` gained a frame between two shots and before the first one, the
+  timeline's length for each case of take, shot and `frameCount`, and an object a take moves drawn at its track.
+- `render { view: "timeline", frame }` (and `cozykernel render --view timeline`) answers one frame of that video.
+- `harness/studio-draw.mjs` (6.2) answers `seconds` (how long the export took), `frames`, `renderer`, the look the
+  Studio was launched with, and `page_differs` (each count of the page that is not the file's). It ends with exit
+  code 1 when the page holds fewer cast rows, fewer takes or fewer rows that play a take than the file holds: the
+  page keeps a take it cannot read and draws that body standing, which the kernel names in `notMeasured`.
+- Seen when the same documents were drawn both ways (not a comparison of pixels): the Studio's launch look draws
+  every figure white (`src/lowvis/looks/cube.js:123`, a row's tint is not used), the kernel draws a row in its tint;
+  past a take's last frame both hold the body's last pose.
 
 ## 11 Rules this contract leans on and strains
 
