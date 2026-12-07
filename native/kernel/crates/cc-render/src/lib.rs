@@ -81,6 +81,8 @@ fn shaded(color: [u8; 3], milli: u32) -> [u8; 3] {
 
 /// One box to draw.
 struct Drawn {
+	/// The record it belongs to: an object id or a character id.
+	owner: String,
 	solid: SolidBox,
 	color: [u8; 3],
 	/// A person: on the plan its front edge is drawn lighter.
@@ -88,11 +90,11 @@ struct Drawn {
 }
 
 fn scene_at(doc: &Document, set: &Set, frame: u32) -> Vec<Drawn> {
-	let mut out: Vec<Drawn> = set.boxes.iter().map(|b| Drawn { solid: b.solid.clone(), color: b.color, person: false }).collect();
+	let mut out: Vec<Drawn> = set.boxes.iter().map(|b| Drawn { owner: b.id.clone(), solid: b.solid.clone(), color: b.color, person: false }).collect();
 	for c in doc.characters().into_iter().filter(|c| c.is_box_person() && !c.hidden) {
 		let place = path::root_path(&c, frame as f64);
 		if let Some(solid) = path::person_solid(&place, path::scale_of(&c)) {
-			out.push(Drawn { solid, color: c.tint.as_deref().and_then(parse_color).unwrap_or(GREY), person: true });
+			out.push(Drawn { owner: c.id.clone(), solid, color: c.tint.as_deref().and_then(parse_color).unwrap_or(GREY), person: true });
 		}
 	}
 	out
@@ -112,7 +114,11 @@ struct Target {
 	color: Vec<[u8; 3]>,
 	/// Larger is nearer: 1 / distance along the view axis for a perspective view, the height for the plan.
 	depth: Vec<f64>,
+	/// Which drawn box each sample shows (its index), NOTHING for ground and sky.
+	owner: Vec<u32>,
 }
+
+const NOTHING: u32 = u32::MAX;
 
 impl Lens {
 	/// The sample position (x right, y down, in samples) and nearness of a world point; none behind the near plane.
@@ -143,7 +149,7 @@ fn edge(a: (f64, f64), b: (f64, f64), p: (f64, f64)) -> f64 {
 /// A triangle of (x, y, nearness) vertices, filled with one colour where it is nearer than what is there. Pixel
 /// centres on an edge belong to the triangle only on its top or left edges, so two triangles sharing an edge never
 /// both draw a sample and never both leave it.
-fn triangle(t: &mut Target, v: [(f64, f64, f64); 3], color: &dyn Fn(f64, f64) -> [u8; 3]) {
+fn triangle(t: &mut Target, v: [(f64, f64, f64); 3], owner: u32, color: &dyn Fn(f64, f64) -> [u8; 3]) {
 	let (a, b, c) = ((v[0].0, v[0].1), (v[1].0, v[1].1), (v[2].0, v[2].1));
 	let mut area = edge(a, b, c);
 	if area == 0.0 || !area.is_finite() {
@@ -179,6 +185,7 @@ fn triangle(t: &mut Target, v: [(f64, f64, f64); 3], color: &dyn Fn(f64, f64) ->
 			if near > t.depth[i] {
 				t.depth[i] = near;
 				t.color[i] = color(p.0, p.1);
+				t.owner[i] = owner;
 			}
 		}
 	}
@@ -202,7 +209,7 @@ fn clip_near(points: &[V3]) -> Vec<V3> {
 	out
 }
 
-fn draw_box(t: &mut Target, lens: &Lens, d: &Drawn) {
+fn draw_box(t: &mut Target, lens: &Lens, d: &Drawn, owner: u32) {
 	for (normal, middle, axis, sign) in d.solid.faces() {
 		// cull the faces that look away
 		let facing = match lens {
@@ -256,7 +263,7 @@ fn draw_box(t: &mut Target, lens: &Lens, d: &Drawn) {
 			base
 		};
 		for k in 1..screen.len() - 1 {
-			triangle(t, [screen[0], screen[k], screen[k + 1]], &color);
+			triangle(t, [screen[0], screen[k], screen[k + 1]], owner, &color);
 		}
 	}
 }
@@ -382,10 +389,10 @@ pub fn render(doc: &Document, request: &RenderRequest) -> KernelResult<Image> {
 			Lens::Plan { cx, cz, per: per / SS as f64, hw: w as f64 * 0.5, hh: h as f64 * 0.5 }
 		}
 	};
-	let mut t = Target { w, h, color: vec![SKY; w * h], depth: vec![f64::NEG_INFINITY; w * h] };
+	let mut t = Target { w, h, color: vec![SKY; w * h], depth: vec![f64::NEG_INFINITY; w * h], owner: vec![NOTHING; w * h] };
 	ground(&mut t, &lens);
-	for d in &scene {
-		draw_box(&mut t, &lens, d);
+	for (i, d) in scene.iter().enumerate() {
+		draw_box(&mut t, &lens, d, i as u32);
 	}
 	// average the samples into pixels, the surround outside the drawn rectangle
 	let mut rgba = vec![0u8; (width * height * 4) as usize];
@@ -414,6 +421,35 @@ pub fn render(doc: &Document, request: &RenderRequest) -> KernelResult<Image> {
 		}
 	}
 	Ok(Image { width, height, rgba })
+}
+
+/// Which record each pixel of a camera's picture shows, one sample per pixel, the picture `width x height` taken
+/// whole at the camera's own aspect (no letterbox): the record ids, and per pixel the index into them or `None` for
+/// ground and sky. With `only`, the other records are left out of the drawing. For checks of what the camera shows
+/// (the `view` facts are computed again from these pixels by examples/check_views.rs).
+pub fn coverage(doc: &Document, camera: &Camera, frame: u32, width: u32, height: u32, only: Option<&str>) -> KernelResult<(Vec<String>, Vec<Option<u32>>)> {
+	check_size(width, height)?;
+	let set = Set::of(doc);
+	let scene: Vec<Drawn> = scene_at(doc, &set, frame).into_iter().filter(|d| only.map(|id| d.owner == id).unwrap_or(true)).collect();
+	let (w, h) = (width as usize, height as usize);
+	let lens = Lens::Perspective(Projector::of(camera));
+	let mut t = Target { w, h, color: vec![SKY; w * h], depth: vec![f64::NEG_INFINITY; w * h], owner: vec![NOTHING; w * h] };
+	for (i, d) in scene.iter().enumerate() {
+		draw_box(&mut t, &lens, d, i as u32);
+	}
+	let mut ids: Vec<String> = Vec::new();
+	let mut index_of = Vec::new();
+	for d in &scene {
+		let at = match ids.iter().position(|id| *id == d.owner) {
+			Some(at) => at,
+			None => {
+				ids.push(d.owner.clone());
+				ids.len() - 1
+			}
+		};
+		index_of.push(at as u32);
+	}
+	Ok((ids, t.owner.iter().map(|o| if *o == NOTHING { None } else { Some(index_of[*o as usize]) }).collect()))
 }
 
 /// Several frames of one view as tiles of one picture, left to right then top to bottom, each tile with its

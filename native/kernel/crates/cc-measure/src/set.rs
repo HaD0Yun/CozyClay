@@ -137,33 +137,6 @@ impl Set {
 			_ => id.to_string(),
 		}
 	}
-
-	/// The object's oriented bounding box: the box round its parts in its own frame, placed as the object stands.
-	pub fn object_box(&self, index: usize) -> Option<SolidBox> {
-		let o = self.objects.get(index)?;
-		let m = object_matrix(o);
-		let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-		for p in &o.parts {
-			let rp = geom::euler_xyz_deg(p.rotation[0], p.rotation[1], p.rotation[2]);
-			for sx in [-0.5, 0.5] {
-				for sy in [-0.5, 0.5] {
-					for sz in [-0.5, 0.5] {
-						let c = geom::add(p.position, geom::mul_v(&rp, [p.size[0] * sx, p.size[1] * sy, p.size[2] * sz]));
-						for k in 0..3 {
-							lo[k] = lo[k].min(c[k]);
-							hi[k] = hi[k].max(c[k]);
-						}
-					}
-				}
-			}
-		}
-		if !lo[0].is_finite() {
-			return None;
-		}
-		let center = geom::add([o.x, o.y, o.z], geom::mul_v(&m, geom::scale(geom::add(lo, hi), 0.5)));
-		let h = geom::scale(geom::sub(hi, lo), 0.5);
-		SolidBox::new(center, geom::mul_m(&m, &[[h[0], 0.0, 0.0], [0.0, h[1], 0.0], [0.0, 0.0, h[2]]]))
-	}
 }
 
 /// The first `n` UTF-16 units of a text, as JavaScript's `slice(0, n)` (a pair is never split here: a character

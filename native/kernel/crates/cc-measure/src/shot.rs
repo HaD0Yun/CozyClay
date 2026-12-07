@@ -25,8 +25,10 @@ const CHECK_NEAR: f64 = 0.01;
 const CHECK_FAR: f64 = 10000.0;
 /// The near plane of the `view` facts and of the renderer.
 pub const VIEW_NEAR: f64 = 0.05;
-/// Points of a face's grid on each side, for the hidden share of `view`.
-const FACE_GRID: usize = 6;
+/// Rays along each side of the grid over a thing's outline in the frame, for the hidden share of `view`.
+pub const VIEW_GRID: usize = 40;
+/// Rays along each side of the grid over a thing of several boxes, for its share in frame.
+pub const SHARE_GRID: usize = 64;
 /// Share of the subject's points at which it counts as hidden (src/motion3/sightline.js HIDDEN_SHARE).
 const HIDDEN_SHARE: f64 = 0.5;
 
@@ -285,10 +287,11 @@ fn clip_to_frame(poly: &[(f64, f64)]) -> Vec<(f64, f64)> {
 	out
 }
 
-/// What the camera shows of one solid (a person's box or an object's box).
+/// What the camera shows of one thing: a person's box, or an object's parts together.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Seen {
-	/// Share of the box's outline inside the frame (0..1); 0 when nothing of it is in front of the lens.
+	/// Share of its outline inside the frame (0..1; for several parts, of their union); 0 when nothing of it is in
+	/// front of the lens.
 	pub share: f64,
 	/// The outline's height over the frame's height (the part in front of the lens; may exceed 1).
 	pub height: f64,
@@ -341,45 +344,61 @@ struct Blockers<'a> {
 }
 
 impl<'a> Blockers<'a> {
-	/// The id of what hides `p` from the eye, nearest the camera; `own` is never counted.
-	fn nearest(&'a self, eye: V3, p: V3, own: &str) -> Option<String> {
-		let mut best: Option<(&'a str, f64)> = None;
-		let mut consider = |id: &'a str, solid: &SolidBox| {
+	/// The id of the box (not `own`) whose first surface on a ray comes before `before` metres, nearest first.
+	fn first_on_ray(&'a self, first: &dyn Fn(&SolidBox) -> Option<f64>, own: &str, before: f64) -> Option<(String, f64)> {
+		let mut best: Option<(&str, f64)> = None;
+		let all = self.set.boxes.iter().map(|b| (b.id.as_str(), &b.solid)).chain(self.people.iter().map(|(id, s)| (id.as_str(), s)));
+		for (id, solid) in all {
 			if id == own {
-				return;
+				continue;
 			}
-			if let Some(t) = entry(solid, eye, p) {
-				if best.map(|(_, bt)| t < bt).unwrap_or(true) {
-					best = Some((id, t));
+			if let Some(d) = first(solid) {
+				if d < before && best.map(|(_, bd)| d < bd).unwrap_or(true) {
+					best = Some((id, d));
 				}
 			}
-		};
-		for b in &self.set.boxes {
-			consider(&b.id, &b.solid);
 		}
-		for (id, solid) in &self.people {
-			consider(id, solid);
-		}
-		best.map(|(id, _)| id.to_string())
+		best.map(|(id, d)| (id.to_string(), d))
 	}
 }
 
-/// What the camera shows of `solids` (one thing's boxes; `outline` its one box for share and height).
-fn seen(outline: &SolidBox, solids: &[SolidBox], own: &str, p: &Projector, blockers: &Blockers) -> Seen {
-	let (poly, behind) = silhouette(outline, p);
-	let total = area(&poly);
-	let inside = area(&clip_to_frame(&poly));
-	let share = if total > 0.0 { (inside / total).min(1.0) } else { 0.0 };
+/// The world direction of the ray through a point of the picture (normalised device coordinates), and its length.
+fn ray(p: &Projector, nx: f64, ny: f64) -> (V3, f64) {
+	let dir = geom::mul_v(&p.rot, [nx * p.aspect * p.tan_v, ny * p.tan_v, -1.0]);
+	(dir, geom::length(dir))
+}
+
+/// The distance along a ray at which it first meets a solid's surface beyond the near plane (the face it enters,
+/// or the one it leaves when the eye is inside); none when it misses.
+fn first_surface(solid: &SolidBox, eye: V3, dir: V3, length: f64) -> Option<f64> {
+	let (t_in, t_out) = solid.line(eye, dir)?;
+	let t = if t_in >= 0.0 { t_in } else if t_out >= 0.0 { t_out } else { return None };
+	if t < VIEW_NEAR {
+		return None;
+	}
+	Some(t * length)
+}
+
+/// What the camera shows of one thing made of `solids` (a person's box, or an object's parts).
+fn seen(solids: &[SolidBox], own: &str, p: &Projector, blockers: &Blockers) -> Seen {
+	let mut hulls = Vec::new();
+	let mut behind = false;
+	for solid in solids {
+		let (hull, b) = silhouette(solid, p);
+		behind |= b;
+		hulls.push(hull);
+	}
 	let (mut lo_x, mut hi_x, mut lo_y, mut hi_y) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
-	for (x, y) in &poly {
+	for (x, y) in hulls.iter().flatten() {
 		lo_x = lo_x.min(*x);
 		hi_x = hi_x.max(*x);
 		lo_y = lo_y.min(*y);
 		hi_y = hi_y.max(*y);
 	}
-	let height = if poly.is_empty() { 0.0 } else { (hi_y - lo_y) / 2.0 };
+	let any = lo_x.is_finite();
+	let height = if any { (hi_y - lo_y) / 2.0 } else { 0.0 };
 	let mut cut = Vec::new();
-	if !poly.is_empty() {
+	if any {
 		if lo_x < -1.0 {
 			cut.push("left");
 		}
@@ -396,48 +415,52 @@ fn seen(outline: &SolidBox, solids: &[SolidBox], own: &str, p: &Projector, block
 	if behind {
 		cut.push("camera");
 	}
-	// hidden: rays to a grid on every face that looks at the camera, each point weighted by the solid angle of its
-	// cell (area x cos / distance^2), inside the frame and in front of the lens only
+	let hits_own = |nx: f64, ny: f64| -> Option<f64> {
+		let (dir, length) = ray(p, nx, ny);
+		solids.iter().filter_map(|s| first_surface(s, p.eye, dir, length)).fold(None, |m: Option<f64>, d| Some(m.map_or(d, |m| m.min(d))))
+	};
+	// share in frame: exact outline areas for one box; rays over the outline's bounds for several (their union)
+	let share = if !any {
+		0.0
+	} else if hulls.len() == 1 {
+		let total = area(&hulls[0]);
+		if total > 0.0 { (area(&clip_to_frame(&hulls[0])) / total).min(1.0) } else { 0.0 }
+	} else {
+		let (mut total, mut inside) = (0u32, 0u32);
+		for i in 0..SHARE_GRID {
+			for j in 0..SHARE_GRID {
+				let nx = lo_x + (hi_x - lo_x) * (i as f64 + 0.5) / SHARE_GRID as f64;
+				let ny = lo_y + (hi_y - lo_y) * (j as f64 + 0.5) / SHARE_GRID as f64;
+				if hits_own(nx, ny).is_some() {
+					total += 1;
+					if nx.abs() <= 1.0 && ny.abs() <= 1.0 {
+						inside += 1;
+					}
+				}
+			}
+		}
+		if total > 0 { inside as f64 / total as f64 } else { 0.0 }
+	};
+	// hidden: rays through a VIEW_GRID x VIEW_GRID grid over the part of the outline's bounds inside the frame; a ray
+	// that meets the thing counts, and it is hidden when another box's surface comes more than SURFACE_M before the
+	// thing's own first surface on it (each hidden ray counts for the nearest such box)
 	let (mut seen_w, mut hidden_w) = (0.0, 0.0);
 	let mut by: Vec<(String, f64)> = Vec::new();
-	for solid in solids {
-		for (normal, middle, axis, sign) in solid.faces() {
-			if geom::dot(normal, geom::sub(p.eye, middle)) <= 0.0 {
-				continue;
-			}
-			let (u_axis, v_axis) = match axis {
-				0 => (1, 2),
-				1 => (0, 2),
-				_ => (0, 1),
-			};
-			let (eu, ev) = (geom::column(&solid.axes, u_axis), geom::column(&solid.axes, v_axis));
-			let cell = geom::length(geom::cross(eu, ev)) * 4.0 / (FACE_GRID * FACE_GRID) as f64;
-			for i in 0..FACE_GRID {
-				for j in 0..FACE_GRID {
-					let (u, v) = ((i as f64 + 0.5) / FACE_GRID as f64 * 2.0 - 1.0, (j as f64 + 0.5) / FACE_GRID as f64 * 2.0 - 1.0);
-					let mut local = [0.0; 3];
-					local[axis] = sign;
-					local[u_axis] = u;
-					local[v_axis] = v;
-					let q = geom::add(solid.center, geom::mul_v(&solid.axes, local));
-					let c = p.to_camera(q);
-					if c[2] > -VIEW_NEAR {
-						continue;
-					}
-					let n = p.ndc_of_camera(c, VIEW_NEAR, CHECK_FAR);
-					if n[0].abs() > 1.0 || n[1].abs() > 1.0 {
-						continue;
-					}
-					let to_eye = geom::sub(p.eye, q);
-					let d2 = geom::dot(to_eye, to_eye);
-					let w = cell * geom::dot(normal, to_eye).abs() / (d2 * math::sqrt(d2));
-					seen_w += w;
-					if let Some(id) = blockers.nearest(p.eye, q, own) {
-						hidden_w += w;
-						match by.iter_mut().find(|(i, _)| *i == id) {
-							Some(slot) => slot.1 += w,
-							None => by.push((id, w)),
-						}
+	let (x0, x1, y0, y1) = (lo_x.max(-1.0), hi_x.min(1.0), lo_y.max(-1.0), hi_y.min(1.0));
+	if any && share > 0.0 && x1 > x0 && y1 > y0 {
+		for i in 0..VIEW_GRID {
+			for j in 0..VIEW_GRID {
+				let nx = x0 + (x1 - x0) * (i as f64 + 0.5) / VIEW_GRID as f64;
+				let ny = y0 + (y1 - y0) * (j as f64 + 0.5) / VIEW_GRID as f64;
+				let Some(own_d) = hits_own(nx, ny) else { continue };
+				seen_w += 1.0;
+				let (dir, length) = ray(p, nx, ny);
+				let first = |solid: &SolidBox| first_surface(solid, p.eye, dir, length);
+				if let Some((id, _)) = blockers.first_on_ray(&first, own, own_d - SURFACE_M) {
+					hidden_w += 1.0;
+					match by.iter_mut().find(|(i, _)| *i == id) {
+						Some(slot) => slot.1 += 1.0,
+						None => by.push((id, 1.0)),
 					}
 				}
 			}
@@ -496,16 +519,18 @@ pub fn views_at(doc: &Document, set: &Set, frame: u32, cam: &Camera) -> Vec<(Str
 	let blockers = Blockers { set, people: people.clone() };
 	let mut out = Vec::new();
 	for (id, solid) in &people {
-		let s = seen(solid, std::slice::from_ref(solid), id, &p, &blockers);
+		let s = seen(std::slice::from_ref(solid), id, &p, &blockers);
 		out.push((id.clone(), view_text(&word_of(doc, id), &s, set), seen_value(&s)));
 	}
 	for (index, o) in set.objects.iter().enumerate() {
 		if o.name.is_empty() || o.name == o.id {
 			continue;
 		}
-		let Some(outline) = set.object_box(index) else { continue };
 		let solids: Vec<SolidBox> = set.boxes.iter().filter(|b| b.object == index).map(|b| b.solid.clone()).collect();
-		let s = seen(&outline, &solids, &o.id, &p, &blockers);
+		if solids.is_empty() {
+			continue;
+		}
+		let s = seen(&solids, &o.id, &p, &blockers);
 		out.push((o.id.clone(), view_text(&set.label(Some(&o.id)), &s, set), seen_value(&s)));
 	}
 	out
@@ -599,9 +624,19 @@ pub fn shot_facts(doc: &Document, set: &Set, shot: &ShotRecord, extra: &[u32]) -
 			by_subject.extend(subject.facts.iter().filter(|f| f.kind == kind && f.data.get("subjectId").and_then(Value::as_str) == Some(id)).cloned());
 		}
 	}
+	// views: each thing's series together, things in the order they were first measured, each series in frame order
+	let mut order: Vec<String> = Vec::new();
+	for f in &view.facts {
+		let of = f.data.get("of").and_then(Value::as_str).unwrap_or("").to_string();
+		if !order.contains(&of) {
+			order.push(of);
+		}
+	}
+	let mut views = view.facts;
+	views.sort_by_key(|f| (order.iter().position(|o| Some(o.as_str()) == f.data.get("of").and_then(Value::as_str)), f.frames.0));
 	let mut out = size.facts;
 	out.extend(by_subject);
-	out.extend(view.facts);
+	out.extend(views);
 	out
 }
 
