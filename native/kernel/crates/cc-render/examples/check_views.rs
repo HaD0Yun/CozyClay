@@ -7,7 +7,8 @@
 //! - cut edges = its pixels beyond each side of the middle third
 //! - hidden share = 1 - its pixels seen with everything / its pixels alone, in the middle third.
 //!   cargo run --release -p cc-render --example check_views -- <corpus dir> [documents]
-//! Prints the spread of the differences per number.
+//! Prints the spread of the differences per number; with CHECK_VIEWS_LIST=1 also each case where the fact and the
+//! pixels disagree on whether the thing is in the frame.
 
 use cc_doc::math;
 use cc_doc::model::Document;
@@ -38,6 +39,8 @@ fn main() {
 	let (mut d_share, mut d_height, mut d_hidden) = (Vec::new(), Vec::new(), Vec::new());
 	let (mut in_frame_same, mut in_frame_differ, mut edges_same, mut edges_differ, mut skipped_wide, mut tiny) = (0, 0, 0, 0, 0, 0);
 	let mut worst: Vec<(f64, String)> = Vec::new();
+	// CHECK_VIEWS_LIST=1 prints every case where the fact and the pixels disagree on in frame or not
+	let list_all = std::env::var("CHECK_VIEWS_LIST").is_ok();
 	for name in &names {
 		let doc = Document::parse(&std::fs::read_to_string(format!("{dir}/{name}")).unwrap()).unwrap();
 		let set = Set::of(&doc);
@@ -93,6 +96,9 @@ fn main() {
 						in_frame_same += 1;
 					} else {
 						in_frame_differ += 1;
+						if list_all {
+							println!("  in frame differs: {name} {} f{frame} {id}: told {told_in} (share {told_share}, height {}), pixels {inside} in the frame of {total}", s.id, field("heightShare").to_json());
+						}
 					}
 					if total < 200 {
 						// under 200 pixels in the wide picture (about 22 in the frame's own): pixel rounding dominates

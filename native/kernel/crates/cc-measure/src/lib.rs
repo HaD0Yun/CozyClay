@@ -44,7 +44,7 @@ pub enum FactKind {
 	/// A subject behind the camera.
 	Behind,
 	/// What a shot's camera shows of one person or named object at its sampled frames: in frame or not, the share
-	/// of its box in the frame, its height over the frame's, the edges that cut it, what hides it and how much.
+	/// of its outline in the frame, its height over the frame's, the edges that cut it, what hides it and how much.
 	View,
 	/// A record the kernel carries and did not measure, with the reason.
 	NotMeasured,
@@ -192,10 +192,11 @@ pub fn object_facts(doc: &Document) -> KernelResult<Vec<Fact>> {
 }
 
 /// Each shot's camera over its sampled frames (kinds `size`, `cut`, `behind`, `hidden`, `view`), shots in document
-/// order. A shot whose camera is not keyed is left to `notMeasured`.
+/// order. A shot whose camera is not keyed, or that has no camera key, is left to `notMeasured`
+/// (`Document::uninterpreted` names both).
 pub fn shot_facts(doc: &Document, options: &MeasureOptions) -> KernelResult<Vec<Fact>> {
 	let set = Set::of(doc);
-	Ok(doc.shots().iter().filter(|s| s.camera_mode == "keys").flat_map(|s| shot::shot_facts(doc, &set, s, &options.frames)).collect())
+	Ok(doc.shots().iter().filter(|s| s.camera_mode == "keys" && !s.camera_keys.is_empty()).flat_map(|s| shot::shot_facts(doc, &set, s, &options.frames)).collect())
 }
 
 /// Everything the kernel measures on the document, in a fixed order: person facts, object facts, shot facts,

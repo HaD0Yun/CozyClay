@@ -31,24 +31,40 @@ fn expected(f: &Fact) -> Vec<String> {
 		FactKind::Travel => out.push(format!("moves {} m while", fmt_number(num("distanceM").unwrap()))),
 		FactKind::Size => out.push(format!("reads as {}", f.data.get("derivedSize").and_then(Value::as_str).unwrap())),
 		FactKind::View => {
+			let pair = |v: &Value| -> (f64, f64) {
+				let l = v.as_arr().unwrap();
+				(l[0].as_f64().unwrap(), l[1].as_f64().unwrap())
+			};
+			let span = |(lo, hi): (f64, f64), write: &dyn Fn(f64) -> String| if lo == hi { write(lo) } else { format!("{} to {}", write(lo), write(hi)) };
 			if f.data.get("inFrame") == Some(&Value::Bool(true)) {
-				out.push(format!("{} of its box in frame", pct(num("share").unwrap())));
-				out.push(format!("{} of the frame height", fmt_number(num("heightShare").unwrap())));
+				let in_frame = |v: f64| if v == 0.0 { "under 1%".to_string() } else { pct(v) };
+				out.push(format!(": {} in frame", span(pair(f.data.get("share").unwrap()), &in_frame)));
+				out.push(format!(", {} of the frame height", span(pair(f.data.get("heightShare").unwrap()), &fmt_number)));
 				for e in f.data.get("cut").and_then(Value::as_arr).unwrap() {
 					let e = e.as_str().unwrap();
 					out.push(if e == "camera" { "the camera's lens plane".into() } else { format!("the {e} edge") });
 				}
-				if let Some(h) = num("hiddenShare").filter(|h| *h > 0.0) {
-					out.push(format!("{} of what faces the camera hidden", pct(h)));
-					for b in f.data.get("by").and_then(Value::as_arr).unwrap() {
-						let share = b.get("share").and_then(Value::as_f64).unwrap();
-						if share > 0.0 {
-							out.push(format!("{} by", pct(share)));
+				match f.data.get("hiddenShare").filter(|v| v.as_arr().is_some()).map(pair).filter(|h| h.1 > 0.0) {
+					Some(h) => {
+						out.push(format!("; {} of what faces the camera hidden", span(h, &pct)));
+						for b in f.data.get("by").and_then(Value::as_arr).unwrap() {
+							let (least, most) = pair(b.get("share").unwrap());
+							out.push(format!("{}{} by ", if least == most { "(" } else { "up to " }, pct(most)).replace("(", ""));
 						}
 					}
+					None => out.push("NOT:hidden".into()),
 				}
 			} else {
-				out.push("not in frame".into());
+				out.push(
+					match f.data.get("where").and_then(Value::as_str).unwrap() {
+						"behind" => "behind the camera: ",
+						"around" => "the camera is inside: ",
+						_ => "not in frame: ",
+					}
+					.into(),
+				);
+				// as many names as things
+				out.push(format!("COUNT:{}", f.data.get("things").and_then(Value::as_arr).unwrap().len()));
 			}
 		}
 		_ => {}
@@ -79,7 +95,14 @@ fn main() {
 			}
 			for piece in expected(&f) {
 				pieces += 1;
-				if !f.text.contains(&piece) {
+				let holds = if let Some(n) = piece.strip_prefix("COUNT:") {
+					f.text.split_once(": ").map(|(_, names)| names.split(", ").count().to_string()) == Some(n.to_string())
+				} else if let Some(word) = piece.strip_prefix("NOT:") {
+					!f.text.contains(word)
+				} else {
+					f.text.contains(&piece)
+				};
+				if !holds {
 					wrong += 1;
 					if wrong <= 10 {
 						println!("{name} {} {}: text {:?} lacks {:?}", f.kind.as_str(), f.subject, f.text, piece);

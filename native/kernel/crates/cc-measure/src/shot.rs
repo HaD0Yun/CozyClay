@@ -3,10 +3,11 @@
 //! Two families:
 //! - `size`, `cut`, `behind`, `hidden`: the base's framing check (src/studio-agent-commands.js framingChecks,
 //!   src/studio-geometry-facts.js occlusionOf, subjectView), on the same points, for the shot's subjects.
-//! - `view`: for every visible box person and every named object, at each sampled frame: whether it is in the
-//!   picture, the share of its box's outline inside the frame (exact polygon areas), its height as a share of the
-//!   frame height, the frame edges that cut it, and the share of its camera-facing surface hidden behind other boxes
-//!   (rays to a 6 x 6 grid of points on each face that looks at the camera). Neutral numbers, no threshold decides.
+//! - `view`: for every visible box person and every named object, over runs of sampled frames: the share of its
+//!   outline inside the frame (exact polygon areas for one box, rays for several), its height as a share of the
+//!   frame height, the frame edges that cut it, and the share of what faces the camera that other boxes hide (rays
+//!   on a grid over its outline, decided as the picture's depth test decides). What is not in the frame is listed
+//!   together, one fact per run. Neutral numbers, no threshold decides.
 
 use cc_doc::json::fmt_number;
 use cc_doc::math;
@@ -27,10 +28,14 @@ const CHECK_FAR: f64 = 10000.0;
 const VIEW_TIE_M: f64 = 1e-6;
 /// The near plane of the `view` facts and of the renderer.
 pub const VIEW_NEAR: f64 = 0.05;
-/// Rays along each side of the grid over a thing's outline in the frame, for the hidden share of `view`.
+/// Rays along each side of the grid over a box's outline in the frame, for the hidden share of `view`; a thing of
+/// several parts gets `VIEW_GRID / sqrt(parts)` a side over each part, at least `VIEW_GRID_LEAST`.
 pub const VIEW_GRID: usize = 40;
-/// Rays along each side of the grid over a thing of several boxes, for its share in frame.
+pub const VIEW_GRID_LEAST: usize = 8;
+/// Sample points along each side of the grid over each part's outline of a thing of several parts, for its share
+/// in frame: `SHARE_GRID / sqrt(parts)`, at least `SHARE_GRID_LEAST`.
 pub const SHARE_GRID: usize = 64;
+pub const SHARE_GRID_LEAST: usize = 12;
 /// Share of the subject's points at which it counts as hidden (src/motion3/sightline.js HIDDEN_SHARE).
 const HIDDEN_SHARE: f64 = 0.5;
 
@@ -304,6 +309,8 @@ pub struct Seen {
 	pub hidden: Option<f64>,
 	/// (id, share) of what hides it, nearest the camera per point, most first.
 	pub by: Vec<(String, f64)>,
+	/// The camera is inside one of its boxes: the picture shows nothing of that box (a box is drawn from outside).
+	pub around: bool,
 }
 
 /// The outline of a solid seen through `p`: the projected hull of its part in front of the near plane.
@@ -432,14 +439,46 @@ fn first_surface(solid: &SolidBox, eye: V3, dir: V3, length: f64) -> Option<f64>
 	Some(t_in * length)
 }
 
+/// Whether a point of the picture is inside a convex outline (counter-clockwise, as `hull` gives it).
+fn in_hull(hull: &[(f64, f64)], x: f64, y: f64) -> bool {
+	let n = hull.len();
+	n >= 3
+		&& (0..n).all(|i| {
+			let (a, b) = (hull[i], hull[(i + 1) % n]);
+			(b.0 - a.0) * (y - a.1) - (b.1 - a.1) * (x - a.0) >= 0.0
+		})
+}
+
+/// The bounds of an outline on the picture: (x0, x1, y0, y1).
+fn bounds_of(hull: &[(f64, f64)]) -> (f64, f64, f64, f64) {
+	let mut r = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+	for (x, y) in hull {
+		r = (r.0.min(*x), r.1.max(*x), r.2.min(*y), r.3.max(*y));
+	}
+	r
+}
+
+/// The side of the sample grid over each of `parts` outlines, so a thing of several parts gets about as many
+/// samples in all as one box gets: `most / sqrt(parts)`, at least `least`.
+fn grid_side(most: usize, least: usize, parts: usize) -> usize {
+	(math::ceil(most as f64 / math::sqrt(parts.max(1) as f64)) as usize).max(least).min(most)
+}
+
 /// What the camera shows of one thing made of `solids` (a person's box, or an object's parts).
 fn seen(solids: &[SolidBox], own: &str, p: &Projector, blockers: &Blockers) -> Seen {
 	let mut hulls = Vec::new();
 	let mut behind = false;
+	let mut around = false;
 	for solid in solids {
 		let (hull, b) = silhouette(solid, p);
 		behind |= b;
-		hulls.push(hull);
+		// a box the camera is inside is not drawn (a box is drawn from outside): it has no outline on the picture
+		if solid.contains(p.eye) {
+			around = true;
+			hulls.push(Vec::new());
+		} else {
+			hulls.push(hull);
+		}
 	}
 	let (mut lo_x, mut hi_x, mut lo_y, mut hi_y) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
 	for (x, y) in hulls.iter().flatten() {
@@ -468,52 +507,86 @@ fn seen(solids: &[SolidBox], own: &str, p: &Projector, blockers: &Blockers) -> S
 	if behind {
 		cut.push("camera");
 	}
-	let hits_own = |nx: f64, ny: f64| -> Option<f64> {
-		let (dir, length) = ray(p, nx, ny);
-		solids.iter().filter_map(|s| first_surface(s, p.eye, dir, length)).fold(None, |m: Option<f64>, d| Some(m.map_or(d, |m| m.min(d))))
-	};
-	// share in frame: exact outline areas for one box; rays over the outline's bounds for several (their union)
-	let share = if !any {
+	// the parts with an outline on the picture
+	let drawn: Vec<usize> = (0..hulls.len()).filter(|i| hulls[*i].len() >= 3).collect();
+	// share in frame: exact outline areas for one box. For several, sample points on a grid over EACH part's outline
+	// (so a thin part far from the others is sampled as closely as a wide one), a point counted for the first part
+	// whose outline holds it and weighed by its grid's cell: the area of the outlines' union.
+	let share = if drawn.is_empty() {
 		0.0
-	} else if hulls.len() == 1 {
-		let total = area(&hulls[0]);
-		if total > 0.0 { (area(&clip_to_frame(&hulls[0])) / total).min(1.0) } else { 0.0 }
+	} else if drawn.len() == 1 {
+		let hull = &hulls[drawn[0]];
+		let total = area(hull);
+		if total > 0.0 { (area(&clip_to_frame(hull)) / total).min(1.0) } else { 0.0 }
 	} else {
-		let (mut total, mut inside) = (0u32, 0u32);
-		for i in 0..SHARE_GRID {
-			for j in 0..SHARE_GRID {
-				let nx = lo_x + (hi_x - lo_x) * (i as f64 + 0.5) / SHARE_GRID as f64;
-				let ny = lo_y + (hi_y - lo_y) * (j as f64 + 0.5) / SHARE_GRID as f64;
-				if hits_own(nx, ny).is_some() {
-					total += 1;
+		let g = grid_side(SHARE_GRID, SHARE_GRID_LEAST, drawn.len());
+		let (mut total, mut inside) = (0.0, 0.0);
+		for (k, &i) in drawn.iter().enumerate() {
+			let (x0, x1, y0, y1) = bounds_of(&hulls[i]);
+			let (mut n_total, mut n_inside) = (0u32, 0u32);
+			for a in 0..g {
+				for b in 0..g {
+					let nx = x0 + (x1 - x0) * (a as f64 + 0.5) / g as f64;
+					let ny = y0 + (y1 - y0) * (b as f64 + 0.5) / g as f64;
+					if !in_hull(&hulls[i], nx, ny) || drawn[..k].iter().any(|&j| in_hull(&hulls[j], nx, ny)) {
+						continue;
+					}
+					n_total += 1;
 					if nx.abs() <= 1.0 && ny.abs() <= 1.0 {
-						inside += 1;
+						n_inside += 1;
 					}
 				}
 			}
+			let cell = (x1 - x0) * (y1 - y0) / (g * g) as f64;
+			total += cell * n_total as f64;
+			inside += cell * n_inside as f64;
 		}
-		if total > 0 { inside as f64 / total as f64 } else { 0.0 }
+		// Whether any of it is in the frame is exact (each outline cut to the frame). Where no sample point fell on
+		// the part inside the frame, or on the thing at all, the exact areas of the parts stand in for the samples
+		// (parts that overlap on the picture count twice there: a sliver's share, never 0 for a thing in the frame).
+		let clipped: f64 = drawn.iter().map(|&i| area(&clip_to_frame(&hulls[i]))).sum();
+		let whole: f64 = if total > 0.0 { total } else { drawn.iter().map(|&i| area(&hulls[i])).sum() };
+		if !(whole > 0.0) || !(clipped > 0.0) {
+			0.0
+		} else if inside > 0.0 && total > 0.0 {
+			(inside / total).min(1.0)
+		} else {
+			(clipped / whole).min(1.0)
+		}
 	};
-	// hidden: rays through a VIEW_GRID x VIEW_GRID grid over the part of the outline's bounds inside the frame; a ray
-	// that meets the thing counts, and it is hidden when another box's surface comes before the thing's own first
-	// surface on it, as the picture's depth test decides (each hidden ray counts for the nearest such box)
+	// hidden: rays through a grid over the part of EACH part's outline inside the frame. A ray counts for a part when
+	// that part's front face is the thing's nearest surface on it, and it is hidden when another thing's surface comes
+	// before it, as the picture's depth test decides (each hidden ray counts for the nearest such box). A ray weighs
+	// its grid's cell, so the shares are shares of the picture's area; one box alone counts its rays.
 	let (mut seen_w, mut hidden_w) = (0.0, 0.0);
 	let mut by: Vec<(String, f64)> = Vec::new();
-	let (x0, x1, y0, y1) = (lo_x.max(-1.0), hi_x.min(1.0), lo_y.max(-1.0), hi_y.min(1.0));
-	if any && share > 0.0 && x1 > x0 && y1 > y0 {
-		for i in 0..VIEW_GRID {
-			for j in 0..VIEW_GRID {
-				let nx = x0 + (x1 - x0) * (i as f64 + 0.5) / VIEW_GRID as f64;
-				let ny = y0 + (y1 - y0) * (j as f64 + 0.5) / VIEW_GRID as f64;
-				let Some(own_d) = hits_own(nx, ny) else { continue };
-				seen_w += 1.0;
-				let (dir, length) = ray(p, nx, ny);
-				let first = |solid: &SolidBox| first_surface(solid, p.eye, dir, length);
-				if let Some((id, _)) = blockers.first_on_ray(nx, ny, &first, own, own_d - VIEW_TIE_M) {
-					hidden_w += 1.0;
-					match by.iter_mut().find(|(i, _)| *i == id) {
-						Some(slot) => slot.1 += 1.0,
-						None => by.push((id, 1.0)),
+	if share > 0.0 {
+		let g = grid_side(VIEW_GRID, VIEW_GRID_LEAST, drawn.len());
+		for &i in &drawn {
+			let (bx0, bx1, by0, by1) = bounds_of(&hulls[i]);
+			let (x0, x1, y0, y1) = (bx0.max(-1.0), bx1.min(1.0), by0.max(-1.0), by1.min(1.0));
+			if !(x1 > x0 && y1 > y0) {
+				continue;
+			}
+			let weight = if drawn.len() == 1 { 1.0 } else { (x1 - x0) * (y1 - y0) / (g * g) as f64 };
+			for a in 0..g {
+				for b in 0..g {
+					let nx = x0 + (x1 - x0) * (a as f64 + 0.5) / g as f64;
+					let ny = y0 + (y1 - y0) * (b as f64 + 0.5) / g as f64;
+					let (dir, length) = ray(p, nx, ny);
+					let first = |solid: &SolidBox| first_surface(solid, p.eye, dir, length);
+					let Some(own_d) = first(&solids[i]) else { continue };
+					// another of its own parts is nearer on this ray (a tie goes to the earlier part): that part counts it
+					if solids.iter().enumerate().any(|(j, s)| j != i && first(s).map_or(false, |d| d < own_d || (d == own_d && j < i))) {
+						continue;
+					}
+					seen_w += weight;
+					if let Some((id, _)) = blockers.first_on_ray(nx, ny, &first, own, own_d - VIEW_TIE_M) {
+						hidden_w += weight;
+						match by.iter_mut().find(|(i, _)| *i == id) {
+							Some(slot) => slot.1 += weight,
+							None => by.push((id, weight)),
+						}
 					}
 				}
 			}
@@ -522,46 +595,185 @@ fn seen(solids: &[SolidBox], own: &str, p: &Projector, blockers: &Blockers) -> S
 	let hidden = if seen_w > 0.0 { Some(hidden_w / seen_w) } else { None };
 	let mut by: Vec<(String, f64)> = by.into_iter().map(|(id, w)| (id, w / seen_w)).collect();
 	by.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-	Seen { share, height, cut, hidden, by }
+	Seen { share, height, cut, hidden, by, around }
 }
 
-/// The script name of a record, else its id: how a shot fact writes a subject.
-fn word_of(doc: &Document, id: &str) -> String {
-	doc.kernel_block().names.into_iter().find(|n| n.id == id).map(|n| n.name).unwrap_or_else(|| id.to_string())
+/// How a shot fact writes a record: by its script name when the kernel block binds one.
+struct Words<'a> {
+	/// (record id, script name)
+	names: Vec<(String, String)>,
+	set: &'a Set,
+}
+
+impl<'a> Words<'a> {
+	fn new(doc: &Document, set: &'a Set) -> Words<'a> {
+		Words { names: doc.kernel_block().names.into_iter().map(|n| (n.id, n.name)).collect(), set }
+	}
+	fn script_name(&self, id: &str) -> Option<&str> {
+		self.names.iter().find(|(i, _)| i == id).map(|(_, n)| n.as_str())
+	}
+	/// A subject of the base's framing check: its script name, else its id.
+	fn subject(&self, id: &str) -> String {
+		self.script_name(id).unwrap_or(id).to_string()
+	}
+	/// A person or object of a `view` fact: its script name, else an object's id with its record name
+	/// (`sculpt-k2 "bench"`), else the id.
+	fn thing(&self, id: &str) -> String {
+		self.script_name(id).map(str::to_string).unwrap_or_else(|| self.set.label(Some(id)))
+	}
 }
 
 fn pct(share: f64) -> String {
 	format!("{}%", fmt_number(math::round(share * 100.0)))
 }
 
-fn view_text(name: &str, s: &Seen, set: &Set) -> String {
-	if s.share <= 0.0 {
-		return if s.cut.contains(&"camera") && s.height == 0.0 { format!("{name}: not in frame (behind the camera)") } else { format!("{name}: not in frame") };
-	}
-	let mut text = format!("{name}: {} of its box in frame, {} of the frame height", pct(r2(s.share)), fmt_number(r2(s.height)));
-	if !s.cut.is_empty() {
-		text.push_str(&format!("; cut by {}", s.cut.iter().map(|e| if *e == "camera" { "the camera's lens plane".to_string() } else { format!("the {e} edge") }).collect::<Vec<_>>().join(", ")));
-	}
-	if let Some(h) = s.hidden.filter(|h| r2(*h) > 0.0) {
-		let by: Vec<String> = s.by.iter().filter(|(_, w)| r2(*w) > 0.0).map(|(id, w)| format!("{} by {}", pct(r2(*w)), if set.objects.iter().any(|o| o.id == *id) { set.label(Some(id)) } else { id.clone() })).collect();
-		text.push_str(&format!("; {} of what faces the camera hidden ({})", pct(r2(h)), by.join(", ")));
-	}
-	text
+/// Where a thing is for the camera at one frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Where {
+	/// Some of its outline is inside the frame.
+	InFrame,
+	/// In front of the lens plane, all of it outside the frame.
+	Outside,
+	/// Nothing of it is in front of the lens plane.
+	Behind,
+	/// The camera is inside it and the picture shows nothing of it.
+	Around,
 }
 
-fn seen_value(s: &Seen) -> Vec<(&'static str, Value)> {
-	vec![
-		("inFrame", Value::Bool(s.share > 0.0)),
-		("share", Value::num(r2(s.share))),
-		("heightShare", Value::num(r2(s.height))),
-		("cut", Value::Arr(s.cut.iter().map(|e| Value::str(*e)).collect())),
-		("hiddenShare", s.hidden.map(|h| Value::num(r2(h))).unwrap_or(Value::Null)),
-		("by", Value::Arr(s.by.iter().map(|(id, w)| Value::obj(vec![("id", Value::str(id.clone())), ("share", Value::num(r2(*w)))])).collect())),
-	]
+impl Where {
+	fn of(s: &Seen) -> Where {
+		if s.share > 0.0 {
+			Where::InFrame
+		} else if s.around {
+			Where::Around
+		} else if s.cut.contains(&"camera") && s.height == 0.0 {
+			Where::Behind
+		} else {
+			Where::Outside
+		}
+	}
+	fn as_str(self) -> &'static str {
+		match self {
+			Where::InFrame => "frame",
+			Where::Outside => "outside",
+			Where::Behind => "behind",
+			Where::Around => "around",
+		}
+	}
 }
 
-/// The `view` measurements of one frame: (record id, the words a fact writes, the fields).
-pub fn views_at(doc: &Document, set: &Set, frame: u32, cam: &Camera) -> Vec<(String, String, Vec<(&'static str, Value)>)> {
+/// What the camera shows of one thing over a run of neighbouring sampled frames: in frame all along and cut by the
+/// same edges, or out of the frame all along in one way. Every number is rounded as it is told (shares and
+/// heights to 0.01), then kept as (least, most) over the run.
+#[derive(Clone, Debug, PartialEq)]
+struct ViewRun {
+	id: String,
+	first: u32,
+	last: u32,
+	place: Where,
+	cut: Vec<&'static str>,
+	share: (f64, f64),
+	height: (f64, f64),
+	/// None while no frame of the run has in-frame surface that faces the camera.
+	hidden: Option<(f64, f64)>,
+	/// (id, least, most) of what hides it; least is 0 when a frame of the run lacks it.
+	by: Vec<(String, f64, f64)>,
+}
+
+impl ViewRun {
+	fn start(id: &str, frame: u32, s: &Seen) -> ViewRun {
+		let (share, height) = (r2(s.share), r2(s.height));
+		ViewRun {
+			id: id.to_string(),
+			first: frame,
+			last: frame,
+			place: Where::of(s),
+			cut: s.cut.clone(),
+			share: (share, share),
+			height: (height, height),
+			hidden: s.hidden.map(|h| (r2(h), r2(h))),
+			by: s.by.iter().map(|(id, w)| (id.clone(), r2(*w), r2(*w))).collect(),
+		}
+	}
+	/// Whether the next sampled frame continues this run.
+	fn continues(&self, s: &Seen) -> bool {
+		let place = Where::of(s);
+		self.place == place && (place != Where::InFrame || self.cut == s.cut)
+	}
+	fn extend(&mut self, frame: u32, s: &Seen) {
+		self.last = frame;
+		let (share, height) = (r2(s.share), r2(s.height));
+		self.share = (self.share.0.min(share), self.share.1.max(share));
+		self.height = (self.height.0.min(height), self.height.1.max(height));
+		if let Some(h) = s.hidden.map(r2) {
+			self.hidden = Some(self.hidden.map_or((h, h), |(lo, hi)| (lo.min(h), hi.max(h))));
+		}
+		for slot in self.by.iter_mut() {
+			match s.by.iter().find(|(id, _)| *id == slot.0) {
+				Some((_, w)) => {
+					slot.1 = slot.1.min(r2(*w));
+					slot.2 = slot.2.max(r2(*w));
+				}
+				None => slot.1 = 0.0,
+			}
+		}
+		for (id, w) in &s.by {
+			if !self.by.iter().any(|slot| slot.0 == *id) {
+				self.by.push((id.clone(), 0.0, r2(*w)));
+			}
+		}
+	}
+	/// What hides it, the largest share first (a stable order: equal shares keep the order they were met in).
+	fn blockers(&self) -> Vec<&(String, f64, f64)> {
+		let mut by: Vec<&(String, f64, f64)> = self.by.iter().filter(|b| b.2 > 0.0).collect();
+		by.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
+		by
+	}
+	/// `ana: 100% in frame, 0.62 of the frame height; cut by the left edge; 40% of what faces the camera hidden (30%
+	/// by wall, 10% by bob)`; a number that changes over the run is written `31% to 100%`, a blocker's `up to 30%`;
+	/// a share in the frame that rounds to 0 is written `under 1%`.
+	fn text(&self, words: &Words) -> String {
+		let name = words.thing(&self.id);
+		match self.place {
+			Where::InFrame => {}
+			Where::Outside => return format!("{name}: not in frame"),
+			Where::Behind => return format!("{name}: behind the camera"),
+			Where::Around => return format!("{name}: the camera is inside it"),
+		}
+		let span = |lo: f64, hi: f64, write: &dyn Fn(f64) -> String| if lo == hi { write(lo) } else { format!("{} to {}", write(lo), write(hi)) };
+		// a run is in the frame at every frame, so a share that rounds to 0 is a sliver, not nothing
+		let in_frame = |share: f64| if share == 0.0 { "under 1%".to_string() } else { pct(share) };
+		let mut text = format!("{name}: {} in frame, {} of the frame height", span(self.share.0, self.share.1, &in_frame), span(self.height.0, self.height.1, &fmt_number));
+		if !self.cut.is_empty() {
+			text.push_str(&format!("; cut by {}", self.cut.iter().map(|e| if *e == "camera" { "the camera's lens plane".to_string() } else { format!("the {e} edge") }).collect::<Vec<_>>().join(", ")));
+		}
+		if let Some((lo, hi)) = self.hidden.filter(|h| h.1 > 0.0) {
+			text.push_str(&format!("; {} of what faces the camera hidden", span(lo, hi, &pct)));
+			let by: Vec<String> = self.blockers().iter().map(|(id, least, most)| format!("{}{} by {}", if least == most { "" } else { "up to " }, pct(*most), words.thing(id))).collect();
+			if !by.is_empty() {
+				text.push_str(&format!(" ({})", by.join(", ")));
+			}
+		}
+		text
+	}
+	/// The fields of an in-frame run.
+	fn fields(&self) -> Value {
+		let pair = |(lo, hi): (f64, f64)| Value::Arr(vec![Value::num(lo), Value::num(hi)]);
+		Value::obj(vec![
+			("of", Value::str(self.id.clone())),
+			("inFrame", Value::Bool(true)),
+			("share", pair(self.share)),
+			("heightShare", pair(self.height)),
+			("cut", Value::Arr(self.cut.iter().map(|e| Value::str(*e)).collect())),
+			("hiddenShare", self.hidden.map(pair).unwrap_or(Value::Null)),
+			("by", Value::Arr(self.blockers().iter().map(|(id, least, most)| Value::obj(vec![("id", Value::str(id.clone())), ("share", pair((*least, *most)))])).collect())),
+		])
+	}
+}
+
+/// What the camera shows of every visible box person (document order), then of every interpreted object whose name
+/// is not its id (document order), at one frame: (record id, what is seen).
+pub fn seen_at(doc: &Document, set: &Set, frame: u32, cam: &Camera) -> Vec<(String, Seen)> {
 	let p = Projector::of(cam);
 	let people: Vec<(String, SolidBox)> = doc
 		.characters()
@@ -572,8 +784,7 @@ pub fn views_at(doc: &Document, set: &Set, frame: u32, cam: &Camera) -> Vec<(Str
 	let blockers = Blockers::new(set, &people, &p);
 	let mut out = Vec::new();
 	for (id, solid) in &people {
-		let s = seen(std::slice::from_ref(solid), id, &p, &blockers);
-		out.push((id.clone(), view_text(&word_of(doc, id), &s, set), seen_value(&s)));
+		out.push((id.clone(), seen(std::slice::from_ref(solid), id, &p, &blockers)));
 	}
 	for (index, o) in set.objects.iter().enumerate() {
 		if o.name.is_empty() || o.name == o.id {
@@ -583,8 +794,61 @@ pub fn views_at(doc: &Document, set: &Set, frame: u32, cam: &Camera) -> Vec<(Str
 		if solids.is_empty() {
 			continue;
 		}
-		let s = seen(&solids, &o.id, &p, &blockers);
-		out.push((o.id.clone(), view_text(&set.label(Some(&o.id)), &s, set), seen_value(&s)));
+		out.push((o.id.clone(), seen(&solids, &o.id, &p, &blockers)));
+	}
+	out
+}
+
+/// The `view` measurements of one frame, each thing alone: (record id, the words of a one-frame run, the numbers as
+/// they are told: `inFrame`, `share`, `heightShare`, `cut`, `hiddenShare`, `by`). For checks against pictures.
+pub fn views_at(doc: &Document, set: &Set, frame: u32, cam: &Camera) -> Vec<(String, String, Vec<(&'static str, Value)>)> {
+	let words = Words::new(doc, set);
+	seen_at(doc, set, frame, cam)
+		.into_iter()
+		.map(|(id, s)| {
+			let text = ViewRun::start(&id, frame, &s).text(&words);
+			let fields = vec![
+				("inFrame", Value::Bool(s.share > 0.0)),
+				("share", Value::num(r2(s.share))),
+				("heightShare", Value::num(r2(s.height))),
+				("cut", Value::Arr(s.cut.iter().map(|e| Value::str(*e)).collect())),
+				("hiddenShare", s.hidden.map(|h| Value::num(r2(h))).unwrap_or(Value::Null)),
+				("by", Value::Arr(s.by.iter().map(|(id, w)| Value::obj(vec![("id", Value::str(id.clone())), ("share", Value::num(r2(*w)))])).collect())),
+			];
+			(id, text, fields)
+		})
+		.collect()
+}
+
+/// The `view` facts of a shot from its runs: each thing's in-frame runs (things in the order they were measured,
+/// runs in frame order), then what is not in the frame, the things of one run and one way listed together.
+fn view_facts(shot_id: &str, order: &[String], runs: &[ViewRun], words: &Words) -> Vec<Fact> {
+	let mut out = Vec::new();
+	for id in order {
+		for run in runs.iter().filter(|r| r.id == *id && r.place == Where::InFrame) {
+			out.push(Fact { kind: FactKind::View, subject: shot_id.to_string(), frames: (run.first, run.last), text: run.text(words), data: run.fields() });
+		}
+	}
+	let mut groups: Vec<((u32, u32, Where), Vec<&str>)> = Vec::new();
+	for id in order {
+		for run in runs.iter().filter(|r| r.id == *id && r.place != Where::InFrame) {
+			let key = (run.first, run.last, run.place);
+			match groups.iter_mut().find(|(k, _)| *k == key) {
+				Some((_, ids)) => ids.push(&run.id),
+				None => groups.push((key, vec![&run.id])),
+			}
+		}
+	}
+	groups.sort_by_key(|(key, _)| *key);
+	for ((first, last, place), ids) in groups {
+		let names: Vec<String> = ids.iter().map(|id| words.thing(id)).collect();
+		let lead = match place {
+			Where::Behind => "behind the camera",
+			Where::Around => "the camera is inside",
+			_ => "not in frame",
+		};
+		let data = Value::obj(vec![("inFrame", Value::Bool(false)), ("where", Value::str(place.as_str())), ("things", Value::Arr(ids.iter().map(|id| Value::str(*id)).collect()))]);
+		out.push(Fact { kind: FactKind::View, subject: shot_id.to_string(), frames: (first, last), text: format!("{lead}: {}", names.join(", ")), data });
 	}
 	out
 }
@@ -631,9 +895,13 @@ fn widen(data: &mut Value, incoming: &Value, key: &str) {
 /// series in frame order.
 pub fn shot_facts(doc: &Document, set: &Set, shot: &ShotRecord, extra: &[u32]) -> Vec<Fact> {
 	let frames = sampled_frames(shot, extra);
+	let words = Words::new(doc, set);
 	let mut size = Runs::new();
 	let mut subject = Runs::new();
-	let mut view = Runs::new();
+	// view runs in the order they began; `open`: the run of each thing that holds the sampled frame before this one
+	let mut runs: Vec<ViewRun> = Vec::new();
+	let mut open: Vec<(String, usize)> = Vec::new();
+	let mut order: Vec<String> = Vec::new();
 	let mut prev: Option<u32> = None;
 	for frame in frames {
 		let cam = match camera::camera_of_shot(doc, shot, frame as f64) {
@@ -648,7 +916,7 @@ pub fn shot_facts(doc: &Document, set: &Set, shot: &ShotRecord, extra: &[u32]) -
 			size.add("size".into(), frame, prev, Fact { kind: FactKind::Size, subject: shot.id.clone(), frames: (frame, frame), text: format!("reads as {}", check.size), data: Value::obj(vec![("derivedSize", Value::str(check.size)), ("screenFraction", Value::Arr(vec![Value::num(f), Value::num(f)]))]) }, |d, i| widen(d, i, "screenFraction"));
 		}
 		for s in &check.subjects {
-			let name = word_of(doc, &s.id);
+			let name = words.subject(&s.id);
 			if s.clipped {
 				let share = r2(s.in_frame);
 				subject.add(format!("cut|{}", s.id), frame, prev, Fact { kind: FactKind::Cut, subject: shot.id.clone(), frames: (frame, frame), text: format!("{name} clipped"), data: Value::obj(vec![("subjectId", Value::str(s.id.clone())), ("inFrame", Value::Arr(vec![Value::num(share), Value::num(share)]))]) }, |d, i| widen(d, i, "inFrame"));
@@ -663,11 +931,24 @@ pub fn shot_facts(doc: &Document, set: &Set, shot: &ShotRecord, extra: &[u32]) -
 				subject.add(format!("hidden|{}", s.id), frame, prev, Fact { kind: FactKind::Hidden, subject: shot.id.clone(), frames: (frame, frame), text: format!("{name} occluded by {}", names.join(", ")), data: Value::obj(vec![("subjectId", Value::str(s.id.clone())), ("share", Value::Arr(vec![Value::num(share), Value::num(share)])), ("by", by)]) }, |d, i| widen(d, i, "share"));
 			}
 		}
-		for (id, text, fields) in views_at(doc, set, frame, &cam) {
-			let mut data = vec![("of", Value::str(id.clone()))];
-			data.extend(fields);
-			view.add(format!("view|{id}"), frame, prev, Fact { kind: FactKind::View, subject: shot.id.clone(), frames: (frame, frame), text, data: Value::obj(data) }, |_, _| {});
+		let mut still: Vec<(String, usize)> = Vec::new();
+		for (id, s) in seen_at(doc, set, frame, &cam) {
+			if !order.contains(&id) {
+				order.push(id.clone());
+			}
+			let at = match open.iter().find(|(i, _)| *i == id).map(|(_, at)| *at).filter(|at| runs[*at].continues(&s)) {
+				Some(at) => {
+					runs[at].extend(frame, &s);
+					at
+				}
+				None => {
+					runs.push(ViewRun::start(&id, frame, &s));
+					runs.len() - 1
+				}
+			};
+			still.push((id, at));
 		}
+		open = still;
 		prev = Some(frame);
 	}
 	// per subject: cut, behind, hidden in that order, each series in frame order
@@ -677,19 +958,9 @@ pub fn shot_facts(doc: &Document, set: &Set, shot: &ShotRecord, extra: &[u32]) -
 			by_subject.extend(subject.facts.iter().filter(|f| f.kind == kind && f.data.get("subjectId").and_then(Value::as_str) == Some(id)).cloned());
 		}
 	}
-	// views: each thing's series together, things in the order they were first measured, each series in frame order
-	let mut order: Vec<String> = Vec::new();
-	for f in &view.facts {
-		let of = f.data.get("of").and_then(Value::as_str).unwrap_or("").to_string();
-		if !order.contains(&of) {
-			order.push(of);
-		}
-	}
-	let mut views = view.facts;
-	views.sort_by_key(|f| (order.iter().position(|o| Some(o.as_str()) == f.data.get("of").and_then(Value::as_str)), f.frames.0));
 	let mut out = size.facts;
 	out.extend(by_subject);
-	out.extend(views);
+	out.extend(view_facts(&shot.id, &order, &runs, &words));
 	out
 }
 

@@ -67,3 +67,19 @@ fn a_hidden_object_leaves_the_set_and_its_fact_goes() {
 	objects[0].set("hidden", Value::Bool(true));
 	assert!(!wall_overlap(&doc));
 }
+
+#[test]
+fn a_shot_without_a_camera_key_is_named_as_not_measured() {
+	// a shot made in the page before any camera key was set: no framing fact can be measured, and that is said
+	let mut doc = read("01-sit-walk");
+	let shot_id = doc.shots()[0].id.clone();
+	doc.scene_mut().unwrap().get_mut("shotDocument").unwrap().get_mut("shots").unwrap().as_arr_mut().unwrap()[0].set("cameraKeys", Value::Arr(vec![]));
+	let doc = Document::parse(&doc.to_json()).unwrap();
+	let facts = cc_measure::facts(&doc, &MeasureOptions::default()).unwrap();
+	assert!(!facts.iter().any(|f| f.subject == shot_id && f.kind != FactKind::NotMeasured));
+	let said: Vec<_> = facts.iter().filter(|f| f.subject == shot_id && f.kind == FactKind::NotMeasured).collect();
+	assert_eq!(said.len(), 1);
+	assert_eq!(said[0].text, "no camera key: its camera is not sampled, its framing not measured, and it cannot be drawn");
+	assert!(doc.uninterpreted().iter().any(|u| u.what == "shot" && u.id == shot_id));
+	assert_eq!(cc_measure::camera_at(&doc, &shot_id, 0.0).unwrap_err().code, cc_doc::ErrorCode::NotFound);
+}

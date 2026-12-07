@@ -537,6 +537,8 @@ impl Document {
 		for s in self.shots() {
 			if s.camera_mode != "keys" {
 				out.push(Uninterpreted { what: "shot".into(), id: s.id, reason: format!("camera mode {}: carried; its camera is not sampled", s.camera_mode) });
+			} else if s.camera_keys.is_empty() {
+				out.push(Uninterpreted { what: "shot".into(), id: s.id, reason: "no camera key: its camera is not sampled, its framing not measured, and it cannot be drawn".into() });
 			}
 		}
 		out
