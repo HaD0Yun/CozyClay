@@ -1,0 +1,656 @@
+# Scene kernel contract (round 1: box projects)
+
+Contract version 1 (`cc_kernel::CONTRACT_VERSION`). This file, the public signatures of the crates and the fixtures are
+the shared ground of four lanes that work in parallel. A lane fills bodies. A lane that must change a shared signature,
+a JSON shape or a sentence of this file says so in its handoff, names the section, and changes this file in the same
+commit.
+
+Contents: 1 Scope · 2 Who owns the scene · 3 Workspace and write scopes · 4 Document model · 5 The kernel block ·
+6 Scene language · 7 Session API · 8 Observation · 9 Facts · 10 Camera model · 11 Render look · 12 Transactions and
+journal · 13 Error model · 14 Determinism · 15 Surfaces · 16 Fixtures and proofs · 17 Open questions
+
+## 1 Scope
+
+One Rust kernel owns a project's scene: the document, a small declarative scene language, transactional snapshots that
+outlive a turn and a restart, measurements computed from the document's data, and a CPU renderer. It ships as a native
+binary (the agent and the tests need no browser) and as a WASM module (the same kernel inside the Studio page). The
+Studio UI stays what it is and becomes a view and editor of the kernel's document.
+
+Round 1 interprets box projects (`form: "box"`): objects made of plain boxes, box people with pins and postures, shots
+with camera keys, the timeline. Everything else in a document (rig characters and their motion, other object kinds,
+lights, follow and rail cameras, other scenes, workflow, assets) is carried through unchanged and in order, and the
+kernel names what it did not measure (section 9, kind `notMeasured`).
+
+The JavaScript language (`bin/agent/box-script.mjs`) and tools stay in the tree in this round: the old arm and the
+regression need them, and the Rust language is proven equal to the JavaScript one script by script (section 16).
+
+Root rules this contract leans on, by number: the kernel adds no word, record or code for one object, one motion or
+one scene (1, 2); a fact is a neutral measurement and never an instruction (6); every answer names what was not done or
+not measured, and a body that is not written answers `NOT_BUILT`, never an empty success (7); what worked on the base
+still works, because the old path is untouched and the new one is compared with it on the same scripts (10). Strained:
+rule 3 (the kernel is new pre-built machinery; it earns its place only where the page was needed before) and rule 4
+(framing a shot from a size word is engine work the base already did; it moves, it does not grow).
+
+## 2 Who owns the scene
+
+- There is exactly one owner of a document at a time. The owner holds the truth, gives out revisions and deltas, and
+  is the only writer.
+- When a native kernel session exists for a project (the agent sidecar started `cozykernel serve` and opened the
+  project), that session is the owner. A Studio page is then a follower: it holds a copy, applies deltas
+  (`delta { since }`), and sends each of its own edits as a `patch` with the revision it was made on. A refused patch
+  (`CONFLICT`, `INVALID_ARGUMENT`) leaves the page's copy to be put back from the next delta.
+- With no sidecar, the WASM kernel inside the page is the owner; the page's UI edits are the same `patch` calls,
+  made in-process.
+- Ownership moves by handing over the document: the new owner `open`s `doc()` of the old one (and, where a journal
+  is kept, its journal directory), and the old one is closed. Two owners of one project at once is a caller's error
+  the kernel cannot see; the host lane keeps one owner per project.
+- Human (rig) projects and rig characters keep the Studio's old path. In a box project that also holds a rig
+  character, the page keeps drawing and editing that character as today and sends the row to the owner as a `patch`;
+  the kernel stores it and does not interpret it.
+
+## 3 Workspace and write scopes
+
+```
+native/kernel/
+  CONTRACT.md  Cargo.toml  Cargo.lock
+  crates/cc-doc      document, JSON, math, typed views, ops, store, journal, probe trait, error
+  crates/cc-lang     the scene language: declare, eval, scene_as_script
+  crates/cc-measure  facts, placements, rest heights, cameras
+  crates/cc-render   CPU rasteriser, PNG
+  crates/cc-kernel   Session and Kernel: the JSON protocol every surface calls
+  crates/cc-cli      native binary `cozykernel`
+  crates/cc-wasm     cdylib for wasm32-unknown-unknown
+  fixtures/          shared ground truth (section 16)
+  tools/             same-surfaces.mjs
+```
+
+Dependencies point one way: cc-doc <- cc-lang, cc-measure <- cc-render; cc-kernel uses all four; cc-cli and cc-wasm
+use cc-kernel. cc-lang does not depend on cc-measure: it asks through `cc_doc::probe::SceneProbe`, which cc-measure
+implements (`cc_measure::Probe`) and cc-kernel hands over. One outside crate, `libm` (MIT), pure Rust.
+
+Write scopes of the lanes (disjoint):
+
+| lane | writes | reads only |
+| --- | --- | --- |
+| core | `crates/cc-doc/src/{store,journal,ops}.rs` and new files beside them, `crates/cc-lang/**`, `crates/cc-kernel/**` | the rest |
+| measure | `crates/cc-measure/**`, `crates/cc-render/**` | the rest |
+| host | `crates/cc-cli/**`, `bin/agent/**`, the build scripts in `package.json`, new files under the episode's `notes/harness/` | the rest |
+| ui | `crates/cc-wasm/**`, `src/**`, `public/**` | the rest |
+
+Owned by the contract and changed only with a note in the handoff: `CONTRACT.md`, `Cargo.toml`, `Cargo.lock`,
+`fixtures/**`, `tools/**`, and in cc-doc `json.rs`, `math.rs`, `model.rs`, `probe.rs`, `error.rs`, `lib.rs`. A lane
+that needs a new view field or a math function adds it there in its own commit and says so; additions are fine,
+changes of an existing signature need the note. Each lane keeps its tests inside its own crates
+(`crates/<crate>/tests/`). `.gitignore` already ignores `native/kernel/target/`. The committed `.wasm` file and where
+it lives under `src/` or `public/` is the ui lane's; the `package.json` scripts that build it are the host lane's (the
+two agree on the path: section 15).
+
+## 4 Document model
+
+The document IS the project file the Studio saves and loads (`.cclayproject`): `src/project.js:307`
+`createProjectDocument` writes it, `src/project.js:362` `readProjectDocument` reads it. The kernel holds it as a
+`cc_doc::json::Value` (objects keep their fields and order; numbers are written as JavaScript writes them), so
+`Document::parse(text).to_json_pretty()` is byte for byte `JSON.stringify(JSON.parse(text), null, 2)` for every
+document without integer-like keys (a JS engine moves such keys first; the kernel keeps them where they were written).
+Typed views (`cc_doc::model`) are decoded on request and are read-only; every write goes through `cc_doc::ops` or the
+language on the `Value`.
+
+Accepted: project `version` 5, `scenes.version` 5, `shotDocument.version` 8 (or `shotDocument: null`). Older files are
+migrated by the Studio's reader before they reach the kernel; newer ones are refused (`INVALID_DOCUMENT`).
+
+### 4.1 Envelope (`src/project.js:324-336`)
+
+| field | kernel | note |
+| --- | --- | --- |
+| `app` "cozyclay", `kind` "project", `version` 5 | checked | |
+| `form` | read (`Document::form`) | "box" or "human" (`src/scene-form.js:8`); absent reads as "human"; never changed by an edit |
+| `name`, `castStyle`, `savedAt`, `workspace`, `workflow`, `resources` | carried | `patch` op `project` may set `name` |
+| `scenes.activeSceneId`, `scenes.scenes[]` | the active scene is interpreted (`src/scenes.js:366` activeSceneIndex: the named one, else the first); other scenes are carried | |
+| any other field | carried, in place | |
+
+A scene is `{ id, name, objects, shotDocument, stage }` (`src/scenes.js:334`).
+
+### 4.2 Object record: `scene.objects[]` (`src/scene-objects.js:971` normalizeSceneObject, `:485` createSculptObject)
+
+View: `cc_doc::model::ObjectRecord`. Metres and degrees.
+
+| field | type | meaning |
+| --- | --- | --- |
+| `id` | string | unique among objects; kernel-made: `sculpt-k<n>` |
+| `name` | string | the script name for a thing a script declared |
+| `renderer` | string | "sculpt" is the only kind interpreted |
+| `x` `y` `z` | number | the object's origin: for a thing, the middle of its underside. Limits +-240 (`src/world-scale.js:15`) |
+| `rot` `rotX` `rotZ` | degrees | yaw, pitch, roll, applied as an XYZ Euler turn (`src/box-person-probe.js:12` recordMatrix). Yaw 0 faces +z and grows toward +x. Stored wrapped into [-180, 180), so 180 is stored -180 (`src/scene-objects.js:53` wrapAngle) |
+| `scaleX` `scaleY` `scaleZ` | number | multiply the recipe; a script writes 1 |
+| `color` | "#rrggbb" | the record's tint; a part's own `color` wins. A script writes "#c2c6c8" |
+| `parent`, `path`, `attach` | id / object / object or null | group parent, travel route, bone carrier: not null means placed per frame; the object is carried and not interpreted |
+| `hidden` | bool | a hidden object is not in the set and not drawn |
+| `recipe` | `{ version: 1, parts: [...] }` | `src/sculpt-recipe.js:135` normalizeSculptRecipe; at most 48 parts, a size from 0.001 to 240 (`:26`) |
+| `recipe.parts[]` | `{ id, shape, size [w, h, d], position [x, y, z], rotation [rx, ry, rz], color, roundness }` | `position` is the part's MIDDLE in the object's frame; a script writes `id` "b1", "b2", ..., `shape` "box", `rotation` [0, turn, 0], `roundness` 0.1 (the Studio's default, `src/sculpt-shapes.js:97`) |
+| `footprint { width, depth }`, `height` | number | the recipe's standing box (`src/sculpt-recipe.js:316` sculptStandingBox); the Studio measures them again on load, the kernel writes them from the same rule |
+| anything else | carried | |
+
+Interpreted (`ObjectRecord::interpreted`): renderer "sculpt", every part a plain box (`shape` "box" and no field beyond
+id, shape, size, position, rotation, color, roundness), no parent, route or carrier. The kernel treats a plain box as
+its declared flat box: `roundness` is not interpreted. Today's page measures the drawn mesh, whose edges are rounded by
+`roundness x min(size) / 2`; within that radius of an edge a JS fact and a kernel fact may differ. This is the one
+place where "from the document's data" and "from what the page drew" part; the measure lane reports each difference
+it finds on the fixtures.
+
+### 4.3 Cast row: `scene.stage.characters[]` (`src/scenes.js:131` createCharacterEntry)
+
+View: `cc_doc::model::CharacterRecord`.
+
+| field | type | meaning |
+| --- | --- | --- |
+| `id` | string | kernel-made: `character-k<n>` |
+| `model` | string | "proxy-figure" is a box person (`src/scenes.js:49`), the only kind interpreted |
+| `posture` | "stand" / "sit" / "lie" | at frame 0 |
+| `x` `z` | metres, +-240 | the pin spot at frame 0 |
+| `y` | metres, 0..240 | height of the pin over the floor at frame 0; a sitting or lying person given no height rests on what carries most of it (section 6.3) |
+| `rot` | degrees, wrapped as an object's | facing at frame 0 |
+| `scale` | 0.2..3 | multiplies the box |
+| `tint` | "#rrggbb" or null | the box's colour |
+| `hidden` | bool | not measured, not drawn |
+| `layer.waypoints[]` | `{ id, frame, x, z, heading, posture?, y? }` | the pins, sorted by frame (`src/domains/cast.js:432`). `heading` degrees or null (faces the way it arrives); `posture` holds from the pin on; `y` the pin's height. At most 32 (`src/timeline-defaults.js:5`); x and z within +-11 (`src/domains/cast.js:332`) |
+| `parent`, `pose`, `identityImage`, `subject`, `ikEdits`, `motionTake`, `look`, `placementKeys`, anything else | carried | a kernel-made row writes the defaults createCharacterEntry writes, in its field order |
+
+The box of a person, metres at scale 1, in its own frame (x to its right, +z the way it faces, y over the pin):
+stand `[-0.25, 0, -0.11]..[0.25, 1.7, 0.11]`, sit `[-0.25, 0, -0.11]..[0.25, 0.9, 0.11]`, lie
+`[-0.25, 0, 0]..[0.25, 0.22, 1.7]` (`src/proxy-figure-shape.js:7-21`). World point of a local (lx, ly, lz) at yaw a:
+`(x + lx cos a + lz sin a, y + ly, z - lx sin a + lz cos a)`, each local length times `scale`
+(`src/character-kind.js:24-27`).
+
+### 4.4 Shot document: `scene.shotDocument` (`src/shot-authoring.js:278`)
+
+`{ version: 8, frameCount, waypoints: [], shots: [...] }`. `frameCount` 24..28800; a scene with `shotDocument: null`
+is 360 frames long (15 s at 24 fps, `src/timeline-defaults.js:2-3`) and has no shots. The kernel writes a shot document
+with an explicit `frameCount` the first time it adds a shot or changes the length.
+
+A shot (`src/shot-authoring.js:133` repairShots, `src/cuts.js:67` createShot), view `cc_doc::model::ShotRecord`:
+
+| field | type | meaning |
+| --- | --- | --- |
+| `id` | string | kernel-made: `shot-k<n>` |
+| `name` | string | the script name for a shot a script declared (the base stores "Shot N": a change, see section 17) |
+| `startFrame`, `endFrame` | whole frames | INCLUSIVE both; shots are sorted by start and never overlap; inside [0, frameCount - 1] |
+| `cameraKeys[]` | `{ id, frame, ease?, framing { pos {x, y, z}, yaw, pitch, fovDeg, rollDeg? } }` | sorted by frame, one per frame, inside the shot. yaw and pitch in RADIANS, `fovDeg` the vertical field of view in degrees (section 10). ids `camera-key-k<n>` |
+| `camera` | `{ mode, followCam, cameraRail, railFollow, craneHeight, dollyTiming }` | `src/camera-block.js:113`. Only `mode: "keys"` is interpreted; the kernel writes the block createCameraBlock writes for an empty input |
+| `subjectIds` | [character id] | who the shot is about; absent when empty |
+| `targetModel`, `optics`, `review`, anything else | carried | |
+
+### 4.5 Stage envelope: `scene.stage` (`src/scenes.js:259` createSceneStage)
+
+Read: `shotAspect` (key of `src/shot.js:26`, default "16:9") and `sensorId` (`src/shot.js:15`, default "fullFrame"):
+`Document::filmback`. Written by the kernel: `characters`, `kernel` (section 5). Everything else is carried.
+
+### 4.6 Limits the kernel keeps
+
+The Studio drops or clamps on load what breaks its limits (`normalizeSceneObject` returns null for a recipe it
+refuses). So the kernel refuses, at the script line or the patch op, what the Studio would drop, and under `strict`
+also what it would clamp; without `strict` a clamped value lands and the observation says so. The limits are the ones
+named in the tables above plus the language's own (a box at most 60 x 30 x 60 m, a person's scale 0.2..3).
+
+## 5 The kernel block: `scene.stage.kernel`
+
+The kernel's own state lives in the document, so it travels with the project file and with every snapshot:
+
+```json
+{ "version": 1,
+  "counters": { "sculpt": 4, "character": 2, "waypoint": 3, "shot": 1, "camera-key": 2 },
+  "names": [ { "name": "table", "kind": "thing", "id": "sculpt-k1", "source": "table = box(0.7, 0.74, 0.7)", "value": { } } ],
+  "vars": [ { "name": "n", "value": 4 } ],
+  "macros": [ { "name": "seat", "source": "def seat(x, z, f=0) = group(...) | at(x, z) | turn(f)" } ] }
+```
+
+- Ids: the next id of a collection is `<collection>-k<counter + 1>`; a counter never goes down, so an id is never
+  given twice, also after a delete, an undo or a rollback of the document (the counters are part of the document and
+  go back with it; ids made after a rollback may repeat ids of the abandoned future, which no snapshot on the branch
+  still holds). No clock, no randomness.
+- `names` is in declaration order; `value` is the declared value (section 6.2), `source` the statement as last
+  written. `vars` and `macros` are what later evals read. A macro is stored as source and parsed again when read.
+- Why the stage: the Studio's loader keeps unknown stage fields (`src/scenes.js:269-274`); unknown project and scene
+  fields are dropped by it. A document last saved by a Studio without the kernel has no block (`src/App.jsx:2033`
+  rebuilds the stage from known fields): the kernel then knows no names, lists every record as "not from a script"
+  in `inspect`, and starts each counter above the highest `-k<n>` id it finds in the scene. The ui lane makes the
+  Studio carry the block through its save.
+- The records are the truth; `value` is what the script last declared. When a `patch` edits a record a name binds,
+  the kernel updates `value` where the edit maps to the value (a moved or turned thing, a moved person, a changed
+  pin) and otherwise marks the name `"edited": true`; `inspect` shows such a name with the comment
+  `# edited outside the script` (rule 7). A removed record removes its name.
+
+## 6 Scene language (cc-lang)
+
+### 6.1 Grammar and words
+
+The language of `bin/agent/box-script.mjs`, unchanged: tokens (`:16-54`), statements and expressions (`:57-184`),
+values and built-ins (`:186-626`). The instruction a model reads stays `bin/agent/box-script-spec.mjs` (host lane; it
+may change only the sentences about tools). `cc_lang::declare(source, before)` is `runScript(source, state)`: same
+declarations, same order, same error text and line for the same input. Notes for the port:
+
+- Numbers are doubles. `round`, `floor`, `ceil`, `abs`, `sqrt` and trigonometry in DEGREES come from
+  `cc_doc::math`; `%` is `((a % b) + b) % b`; `==` compares the JSON text of the two values.
+- A bare name nothing defines is a word. An argument of `person`, `pin` and `shot` that is a vocabulary word stays
+  that word even where a thing has that name (`:342-345`).
+- Limits: a list or range of at most 2000 items, 64 nested macro calls.
+- Known behaviour of the base that the port keeps and section 17 lists: a name that is also a math function (`tan`,
+  `round`, `min`, ...) is the function, so `color=tan` is an error though `tan` is in the colour table.
+
+### 6.2 Declared values (the JSON form in `names[].value` and in `fixtures/*.decls.json`)
+
+```
+thing   { "kind": "thing", "at": { x, y, z }, "turn": deg, "blocks": [ { w, h, d, x, y, z, turn, color } ] }
+          a block's (x, y, z) is the middle of its underside in the thing's frame; color "#rrggbb" or null
+person  { "kind": "person", "posture", "at": { x, z }, "face": deg, "color", "scale", "pins": [ { frame, x, z, posture?, face?, y? } ] }
+shot    { "kind": "shot", "start", "end", "subjects": [name] | null, "keys": [ { frame, position {x,y,z}, lookAt {x,y,z}, focalMm } ],
+          "exact": { position, lookAt, focalMm }  |  "intent": { size, view?, level?, side?, focalMm? }, "over"? }
+          "end" is NOT included in the shot (the record's endFrame is end - 1)
+```
+
+### 6.3 From declarations to records (`cc_lang::eval`)
+
+What `bin/agent/box-script-tools.mjs:63` `apply` does through Studio actions on the base, written straight into the
+document. Order: deletes; things; people; shots in start order; shots framed from subjects again. A name declared
+again with the same value writes nothing (`same`). Errors carry the line of the name's statement.
+
+Thing -> object record (`src/commands/object-sculpt.js:82-87`): `x y z` = the thing's `at` rounded to 0.01, `rot` =
+`turn` rounded to 0.01 and wrapped; parts from `thingRecipe` (`bin/agent/box-script.mjs:629`): size rounded to 0.001,
+`position` = [x, y + h / 2, z] rounded to 0.001, `rotation` [0, turn, 0] when the block is turned; `name` = the
+script name; the other fields as `createSculptObject` writes them. A thing declared again keeps its id and record
+fields the script does not own.
+
+Person -> cast row (`src/commands/cast.js:87`, `src/domains/cast-form-look.js:22-31`): model "proxy-figure",
+`posture`, `x`, `z`, `rot` = `face`, `tint` = `color`, `scale`. A person that sits or lies at frame 0 gets
+`y = rest_height(posture, x, z, rot, scale).y`; a standing one 0. Each pin -> a waypoint
+(`src/domains/cast.js:404-437`): `heading` = `face` or null, `posture` when named, and
+`y` = the pin's own `y` rounded to 0.01, else the rest height of the posture that holds at the pin, at the pin's
+spot, facing the heading it has there (`src/box-person-path.js:222` pinRest). Refused with the base's sentence: a pin
+outside frames 1..frameCount - 1, two pins on one frame, a pin less than 8 frames after the one before, a leg faster
+than 3 m/s (`src/motion/waypoints.js:27` judgeNextWaypoint with `slowLegs`: a slow leg is legal for a box person).
+A person declared again keeps its id; its pins are written anew.
+
+Shot -> shot record: range [start, min(end, frameCount) - 1]; `subjectIds` = the people among `subjects` (all people
+when `subjects` is not given); a thing among the subjects is left out and a note says so; no person to frame is an
+error. Shots may not overlap: the base places a new shot in free frames and then sets its range
+(`src/commands/shot.js:67`, `:123`), and a range that meets another shot is silently not taken there. The kernel
+refuses an overlap at the line instead (section 17). Camera keys:
+
+- `exact` (eye, look, lens): one key at `start` with `pos` = eye, `yaw = atan2(-dx, -dz)`,
+  `pitch = atan2(dy, hypot(dx, dz))` for d = look - eye (a straight up or down sight line keeps yaw 0), and
+  `fovDeg` from the lens (section 10). Each `key(frame, ...)` adds a key the same way.
+- `intent` (size, view, level, side, lens): the framing solver of `src/studio-agent-commands.js:386-416`, on the
+  subjects' boxes at frame `start` (`SceneProbe::person_bounds`): with `bounds` the box round all subjects and
+  `height` its y extent, `lookAt = (mid x, min y + height x 1.3 / 1.8, mid z)`;
+  `distance = max(height, width / aspect) / (2 x fraction x tan(fov / 2))` with `width` = the horizontal diagonal of
+  `bounds` for two or more subjects and 0 for one; camera `y = min y + height x level`; horizontal reach
+  `sqrt(distance^2 - (y - lookAt.y)^2)` (not real: the error "The exact lens cannot satisfy both requested size and
+  level."); direction angle = the FIRST subject's `rot` (its record value, frame 0) + side x view angle, side "right"
+  = -1, else +1; `position = lookAt + (sin angle, 0, cos angle) x reach` at height `y`. Tables
+  (`src/studio-agent-commands.js:319-321`): fraction ECU 3.4, CU 2.2, MCU 1.375, MS 0.975, MWS 0.66, WS 0.41, EWS
+  0.2; level ground 0.3/1.8, low 0.7/1.8, hip 1.1/1.8, eye 1.65/1.8, high 2.1/1.8, overhead 2.8/1.8; view front 0,
+  front three-quarter 40, profile 90, rear three-quarter 140, back 180. Defaults: view front, level eye, side left.
+  Lens: the intent's, else 45 degrees vertical (the Studio's default shot lens, `src/stage-startup-defaults.js:15`);
+  a field of view outside 14..90 degrees is refused.
+- A shot with `intent` is framed again (`reframed`) when a person among its subjects or any thing changed in the
+  eval, as on the base (`bin/agent/box-script-tools.mjs:151-154`).
+- `over=shot | travel` on the base reads an installed take, which a box person never has, so the base answers
+  `TARGET_NOT_READY` and the whole eval goes back. Section 17 asks the core lane to settle what the kernel does.
+
+`del(name)` removes the record and the name. `facts(name)` and `gap(a, b)` become `queries` of the observation.
+
+## 7 Session API
+
+A surface sends one JSON object per call and gets one back (`cc_kernel::Kernel::handle`):
+
+```
+request   { "id": any?, "method": "eval", "session": "name", "params": { ... } }
+response  { "id": <the same>, "ok": true, "result": { ... } }
+          { "id": <the same>, "ok": false, "error": { "code", "message", "line"?, "path"? } }
+```
+
+Kernel methods (no open session needed):
+
+| method | params | result |
+| --- | --- | --- |
+| `version` | | `{ "kernel": "0.1.0", "contract": 1 }` |
+| `sessions` | | `{ "sessions": ["name", ...] }` sorted |
+| `new` | `{ "form": "box" \| "human" = "box", "journal"?: dir }` + `session` | the summary below |
+| `open` | one of `{ "document": {...} }`, `{ "text": "..." }`, `{ "path": "file" }` (native), plus `"journal"?: dir` | the summary below. With a journal directory that already holds lines, the session continues from them and the given document is ignored unless the journal is empty |
+| `close` | | `{ "closed": "name" }` |
+
+Summary: `{ "revision": 1, "branch": "main", "form": "box", "counts": { "objects", "boxes", "people", "shots", "frames" }, "notMeasured": [ { "what", "id", "reason" } ], "session": "name" }`.
+
+Session methods:
+
+| method | params | result |
+| --- | --- | --- |
+| `eval` | `{ "script": text, "strict"?: false }` | an observation (section 8). One transaction: any error leaves document and revision as they were |
+| `inspect` | `{}` or `{ "topic": "script" }` | `{ "script": text }`: vars, defs and names as last written, then `# not from a script: ...` lines |
+| | `{ "name": "ana" }` | `{ "name", "kind", "id", "source", "edited"?: true, "facts": [...] }` |
+| | `{ "facts": true }` | as `measure {}` |
+| | `{ "topic": "names" }` | `{ "names": [ { "name", "kind", "id" } ] }` |
+| | `{ "topic": "unmeasured" }` | `{ "notMeasured": [...] }` |
+| `tx` | `{ "action": "checkpoint", "name"?: text }` | `{ "name", "revision", "branch" }` |
+| | `{ "action": "rollback", "name"?: text }` | `{ "revision", "branch", "to": name, "counts" }` |
+| | `{ "action": "undo" }` / `"redo"` | `{ "revision", "branch", "undone" \| "redone": label, "counts" }`; nothing to undo is `NOT_FOUND` |
+| | `{ "action": "branch", "name": text }` / `"switch"` | `{ "revision", "branch", "counts" }` |
+| | `{ "action": "list" }` | `{ "branch", "branches": [...], "checkpoints": [ { "name", "revision", "branch" } ], "undo": n, "redo": n }` |
+| `patch` | `{ "ops": [...], "base"?: revision }` | `{ "revision", "delta": {...} }`. With `base`, a revision that is not current is `CONFLICT`. One transaction. Does not change what counts as told |
+| `doc` | | `{ "revision", "document": {...} }` |
+| `delta` | `{ "since": revision }` | a delta (below) |
+| `revision` | | the summary |
+| `measure` | `{ "frames"?: [n, ...] }` | `{ "revision", "facts": [...], "notMeasured": [...] }`: every fact now; does not change what counts as told |
+| `render` | `{ "view"?: "shot" \| "plan" \| "sheet", "shot"?: name or id, "frame"?: 0, "frames"?: [1..8 frames], "width"?: 640, "height"?: 360 }` | `{ "width", "height", "png": base64 }`. Without `view` and `shot`: the shot that owns `frame` |
+| `frames` | `{ "shot"?, "view"?, "from", "to", "width"?, "height"?, "dir" }` | `{ "files": [path, ...] }` named `frame-000000.png` by frame number; native only (`UNSUPPORTED` in WASM) |
+
+A word that names a record in a request (`shot`, `name`) is a script name first, else a record id.
+
+### 7.1 patch ops (`cc_doc::ops::Op`, parsed today; applied by the core lane)
+
+```
+{ "op": "set",    "in": "objects" | "characters" | "shots", "id": "...", "fields": { ... } }
+{ "op": "unset",  "in": "...", "id": "...", "keys": ["field", ...] }
+{ "op": "add",    "in": "...", "record": { "id": "...", ... }, "before": id | null }
+{ "op": "remove", "in": "...", "id": "..." }
+{ "op": "stage",    "fields": { ... } }        stage fields other than characters and kernel
+{ "op": "timeline", "frameCount": 24..28800 }
+{ "op": "project",  "fields": { ... } }        top-level fields other than app, kind, version, form, scenes
+```
+
+`set` replaces whole fields (a character's `layer`, a shot's `cameraKeys` are set whole). The kernel validates what
+it interprets (section 4: ids, finite numbers, limits, pin order and gaps, shot ranges and overlap, key frames inside
+their shot) and stores other fields as given. All ops of a call land or none; the error names `$.ops[i]`. A page may
+add records with ids of its own making (`character-<time>-<n>`); the kernel only requires them to be new.
+
+### 7.2 delta
+
+```json
+{ "from": 3, "to": 5,
+  "changes": [
+    { "in": "objects", "id": "sculpt-k1", "record": { } },
+    { "in": "shots", "id": "shot-k2", "record": null },
+    { "in": "characters", "order": ["character-k1", "character-k2"] },
+    { "in": "stage", "fields": { "kernel": { }, "shotAspect": "16:9" } },
+    { "in": "shotDocument", "fields": { "frameCount": 240 } },
+    { "in": "project", "fields": { "name": "Kitchen" } } ] }
+```
+
+A record change carries the whole record as it now is (`null`: removed); `order` is sent for a collection whose ids
+were added, removed or moved; a field removed from stage, shot document or project is sent as null. `since` equal to
+the current revision gives `"changes": []`. When the store cannot tell the changes since `from` (before its history,
+another branch, another scene made active), the delta is `{ "from", "to", "document": {...} }` and the follower
+replaces its copy.
+
+## 8 Observation (what `eval` answers)
+
+Delta first and compact; what was told before is counted, not repeated.
+
+```json
+{ "revision": 4,
+  "changed": { "added": ["table", "ana"], "changed": ["s1"], "removed": [], "reframed": [], "same": 3 },
+  "counts": { "things": 4, "boxes": 6, "people": 2, "shots": 1 },
+  "notes": ["a shot frames people only: stand left out of its subjects"],
+  "facts": [ { "kind": "support", "subject": "character-k1", "name": "ana", "frames": [112, 116], "text": "...", "posture": "sit", "y": 0.45 } ],
+  "standing": 2, "gone": 1,
+  "queries": [ "gap(a, b) = 0.4 m", "ana f112-116 sitting at y 0.45: base on sculpt-k3 \"a\" 100%" ],
+  "notMeasured": [ { "what": "character", "id": "char-rig", "reason": "..." } ],
+  "text": "ok: +table +ana ~s1 (3 unchanged) | 4 things (6 boxes), 2 people, 1 shots\n..." }
+```
+
+- `facts`: the facts whose identity (`cc_measure::Fact::identity`: kind, subject, frames, text) was not in the last
+  observation of this session, in the order of section 9. `standing`: how many facts told before still hold; `gone`:
+  how many told before no longer hold. The first observation after `open` tells every fact. `clear` facts are never
+  told (no fact about a person means nothing was found); `size` facts are told for shots the eval added, changed or
+  reframed. What was told is part of the session and is journaled with it.
+- `text` is the same content as the model reads it, written by the kernel so the native tools and the page show the
+  same words: a head line `ok: <+added ~changed -removed reframed x> (<n> unchanged) | <counts>`, one line per note,
+  one line per new fact as `<name or id> f<first>-<last> <text>`, one line per query, then
+  `<n> earlier notes still stand; <n> gone`, then one `not measured: <what> <id>: <reason>` line per entry. No time in
+  it (the base's head line has seconds; a clock would break determinism).
+- An error is the error envelope with `code: "SCRIPT"`, the `line`, and the message; the document is unchanged and the
+  host says so in the words the base uses ("Nothing ran." before any record was written is always the case here:
+  an eval is one transaction).
+
+## 9 Facts (cc-measure)
+
+A fact is `{ "kind", "subject": record id, "frames": [first, last], "text", ...fields }`. `text` is one neutral
+sentence with record ids (and names in quotes as the base writes them), without the subject and without frames.
+Lengths in metres rounded to 0.01, angles in whole degrees, shares 0..1 rounded to 0.01, frames whole.
+
+Person facts are `src/box-person-path.js` with the same constants (`:15-23`: TOUCH 0.03 m, REST_REACH sit 0.9 / lie
+1.2 m, BEHIND 1 m, FRAME_STEP 4, at most 10 facts per person, INSET 0.03 m), the same samples (`:38` bodySamples: 3
+across, `max(3, ceil(length / 0.4) + 1)` along; `:142` sampleFrames: frame 0, every 4th up to the last pin, each
+pin's frame and the frame before it), the same grouping into spans (`:157` figureFacts) and the same sentences
+(`:112` observations), over the root path sampled exactly as `src/root-path.js:54` sampleRootPath (24 fps, 0.5 s
+transitions, hips eased between postures, posture switched at the transition's middle).
+
+| kind | fields | text (after the frames) |
+| --- | --- | --- |
+| `support` | `posture`, `y` | `sitting at y 0.45: base on sculpt-k2 "bench" 100%` / `base sunk into ... 56%, 0.38 m over the floor 44%`; a walking person's shares are left out |
+| `inside` | `objectId`, `depthM` | `walking: overlaps sculpt-k1 "wall", up to 1.7 m of the box's height` |
+| `facing` | `objectId`, `angleDeg` (or null), `backGapM` (or null) | `sitting on sculpt-k2 "bench": its front is 90 deg from sculpt-k2's front (local +z); nothing of sculpt-k2 within 1 m behind its back` |
+| `travel` | `distanceM`, `posture` | `moves 1.1 m while sitting` |
+| `clear` | | `on the floor, and no object overlaps the box` |
+
+The set is the interpreted, not hidden objects as oriented boxes: `column(x, z)` gives each box's [bottom, top] on the
+vertical line (a turned or tilted box by intersecting the line with it; touching boxes of one object are separate
+intervals as on the base, where each part is its own mesh), `along` the level ray hits, `front(id)` the yaw of the
+object's local +z (`src/box-person-probe.js:59-95`).
+
+Object facts, kind `parts` (`src/sculpt-report.js:56`: the "Box check" of the base's sculpt receipt):
+`{ "floating": [part ids], "hidden": [part ids], "below": [part ids] }`, text
+`floating (touch nothing): b1, b2` / `hidden inside another part: b2` / `below the floor: b1`, joined with `; `. An
+object with none of them has no fact.
+
+Shot facts, per shot over its sampled frames, each subject through the shot's camera at that frame (section 10):
+
+| kind | fields | meaning (base: `src/studio-agent-commands.js:324-377`, `src/studio-geometry-facts.js:70-145`) |
+| --- | --- | --- |
+| `size` | `derivedSize`, `screenFraction: [least, most]` | over a run of sampled frames with one size word: the subjects' boxes take `screenFraction` of the frame height (half the y extent of their projected corners in normalised device units); the size word by thresholds 2.8, 1.6, 1.15, 0.8, 0.52, 0.3. Text `reads as wide shot`. (The base tells one word per shot, that of the last sampled frame; a shot whose camera or subjects move has more than one run.) |
+| `cut` | `subjectId`, `inFrame` (share of the subject's points inside the picture) | a point of the subject's outline is outside the frame. Text `ana clipped` |
+| `behind` | `subjectId` | a point of the subject's outline is not in front of the camera. Text `ana behind camera` |
+| `hidden` | `subjectId`, `share`, `by: [{ id, share }]` | at least half of the subject's points are behind objects seen from the camera; each hidden point counts for the object nearest the camera. Text `ana occluded by sculpt-k1 "wall"` |
+
+Sampled frames of a shot: `src/studio-contact-sheet.js:12` (all frames when the shot is at most 6 long, else 6 spread
+evenly from first to last), plus the request's `frames` that lie in the shot. Consecutive sampled frames with the same
+fact join into one fact whose `frames` span them (the base's `spans`, `bin/agent/box-script-tools.mjs:18`, joins
+frames up to 12 apart). The subject's points are the box person's core lines and radii
+(`src/character-kind.js:38` proxyFigureCore) for `cut`, its 8 corners for `size` and `behind`, the core points for
+`hidden`. In a text a subject is written by its script name when it has one, else by its id.
+
+`notMeasured`: one fact per entry of `Document::uninterpreted()`, `subject` the record id, text the reason. Facts
+order: people in document order (each earliest first), objects in document order, shots in document order (size, then
+per subject cut, behind, hidden), then notMeasured.
+
+## 10 Camera model
+
+A framing is `{ pos, yaw, pitch, fovDeg, rollDeg }` in the Studio's YXZ free-look convention
+(`src/camera-move.js:39-48`): the camera looks along `(-sin yaw cos pitch, sin pitch, -cos yaw cos pitch)`, yaw and
+pitch in radians, +y up, roll in degrees about the lens axis (positive turns the camera's top toward screen left).
+`fovDeg` is the VERTICAL field of view of the delivered frame. Lens and field of view (`src/shot.js:47-61`):
+`used = min(sensor height, sensor width / aspect)`, `fov = 2 atan(used / (2 focal))`, `focal = used / (2 tan(fov / 2))`;
+sensors super16 12.52 x 7.41, super35 24.89 x 18.66, fullFrame 36 x 24, 65mm 52.63 x 23.01 mm. The picture's aspect
+is the stage's `shotAspect`.
+
+The camera of a shot at a frame (`cc_measure::camera_at`; mode "keys" only):
+
+1. No key: `NOT_FOUND`. At or before the first key: the first key's framing; at or after the last: the last's.
+2. Between keys a and b (`src/camera-move.js:289` cameraMoveAt, `:117` interpolateFraming): `k = ease(t)` with
+   `t = (frame - a.frame) / (b.frame - a.frame)` and the ease named on key a (`easeInOut` when none:
+   `t < 0.5 ? 4t^3 : 1 - (-2t + 2)^3 / 2`; `linear`; `easeIn` t^3; `easeOut` 1 - (1 - t)^3).
+3. Each key is decomposed around its anchor (`:80`): `r = max(hypot(dx, dz), 1e-6)`, `azimuth = atan2(dx, dz)` for
+   d = pos - anchor, `height = pos.y`, `aim = pos + forward x max(hypot(r, pos.y - 1.3), 1e-6)`, focal from fovDeg.
+   The blend: r, height, aim and focal linear in k; azimuth the short way round; the anchor itself linear between the
+   two keys' anchors; `pos = anchor + r (sin azimuth, 0, cos azimuth)` at `height`; yaw and pitch look from pos at
+   aim (`yaw = atan2(-dx, -dz)`, `pitch = atan2(dy, hypot(dx, dz))`); fovDeg from the blended focal; roll linear. A
+   key that looks straight up or down blends yaw (short way) and pitch directly.
+4. The anchor of a key is where the shot's subjects stand at that key's frame (`src/sample-at.js:113-119`,
+   `src/camera-direction.js:126` shotSubjectTrack): the mean x and z of the shot's visible `subjectIds` at that frame
+   (a box person: its root-path placement); none visible: (0, 0). A shot that names no subject is anchored in the
+   Studio on the character selected in the page, which no document holds: the kernel anchors it on the first visible
+   cast row and `inspect` says so for that shot (a shot a script declares always names its subjects).
+
+`fixtures/*.facts.json` holds three sampled cameras per shot from the base for comparison.
+
+## 11 Render look (cc-render)
+
+The box-project look, drawn from the same boxes cc-measure reads, at one frame through `camera_at` (or the plan view):
+
+- Perspective projection with the vertical field of view and the picture's aspect; near plane 0.05 m, no far clip
+  inside 500 m. A requested `width x height` of another aspect than the stage's shows the stage's frame letterboxed
+  in a darker surround, so what is in the picture is exactly what is in frame.
+- Every interpreted, not hidden object box and every not hidden box person is a flat solid colour: a part's `color`,
+  else the object's; a person's `tint`, else "#c2c6c8". People are drawn at their placement of the frame in the
+  posture's box.
+- Ground: a plane at y = 0 in a neutral grey with a 1 m grid, so depth and scale read. Background a lighter flat
+  grey above the horizon.
+- Shade so depth reads, with no light source to place: each face's colour is multiplied by a fixed factor of its
+  world normal (top 1.0, +x / -x 0.82, +z / -z 0.7, bottom 0.5; a turned face blends by the normal's components).
+  No shadows, no textures, no transparency.
+- Hidden surfaces by a per-pixel depth buffer; edges may be anti-aliased by fixed 2 x 2 supersampling. Integer and
+  IEEE arithmetic only: the same pixels natively and in WASM.
+- `plan`: straight down, +z up on the picture, fitted to the set and cast with a 10 % margin; people's facing shown
+  by the lighter front edge of their box. `sheet`: 1 to 8 frames as tiles left to right, top to bottom, the frame
+  number in each tile's corner in a built-in pixel font.
+- Output: 8-bit RGBA PNG, rows top to bottom (`cc_render::encode_png`, written today with stored blocks).
+
+Whether this look is good enough to judge a scene by is the owner's call (rule 0); the lane makes it legible, not
+pretty, and tunes nothing to one scene.
+
+## 12 Transactions and journal (cc-doc `store`, `journal`)
+
+- Every change of the document is one transaction (`Store::transact`): an eval, a patch, an undo, a rollback, a
+  switch. The revision counts committed changes and never goes down. A transaction that changes nothing keeps the
+  revision.
+- `checkpoint` names the document as it is (`cp-<n>` when unnamed); `rollback` returns to a checkpoint (the newest
+  when unnamed) as a new transaction, so it can be undone; `undo` / `redo` step through the branch's transactions;
+  `branch` starts a named line from here and moves to it, `switch` moves between lines. Snapshots share unchanged
+  records (copy-on-write); the lane picks the structure, the behaviour above is the contract.
+- Checkpoints, branches and the undo history outlive a turn (they are the session's, not a tool call's) and, with a
+  journal, the process.
+
+Journal: a directory per session with one append-only file `journal.jsonl`, one JSON object per line, flushed before
+the call answers:
+
+```
+{"journal":"cozykernel","version":1}
+{"n":1,"kind":"open","revision":1,"branch":"main","document":{...}}
+{"n":2,"kind":"commit","label":"eval","revision":2,"branch":"main","changes":[...],"undo":[...],"told":[...]}
+{"n":3,"kind":"checkpoint","name":"before-move","revision":2,"branch":"main"}
+{"n":4,"kind":"undo","revision":3,"branch":"main"}
+{"n":5,"kind":"branch","name":"alt","revision":3,"branch":"alt"}
+```
+
+`changes` and `undo` are delta changes (section 7.2) forward and back; `told` the fact identities the observation
+told. `Store::replay` rebuilds document, revision, branches, checkpoints, undo history and told facts from the whole
+lines; a cut last line is dropped. A journal may be compacted by writing a new `open` line with the current document
+(history before it is then gone, and `tx list` shows what is left). In the page the lines go to the host through
+`cc_doc::store::JournalSink` (the ui lane decides where they are kept, or that the page keeps none).
+
+## 13 Error model
+
+`cc_doc::KernelError { code, message, line?, path? }`. No kernel function panics on input; a body not written
+answers `NOT_BUILT`.
+
+| code | when |
+| --- | --- |
+| `NOT_BUILT` | the function is in the contract and its body is not written yet |
+| `INVALID_DOCUMENT` | not JSON, or not a project document of the accepted versions |
+| `INVALID_ARGUMENT` | a request field is missing, mistyped or out of range; `path` names it (`$.params.frame`, `$.ops[2]`) |
+| `SCRIPT` | a scene script failed; `line` is the 1-based line; the document is unchanged |
+| `NOT_FOUND` | no such session, name, record, checkpoint, branch; nothing to undo |
+| `CONFLICT` | a patch's `base` is not the current revision |
+| `UNSUPPORTED` | the record is carried and not interpreted in this round, or the call does not exist on this surface |
+| `IO` | a file or the journal could not be read or written |
+
+Messages are plain sentences that say what is wrong and, where the base has one, use the base's sentence.
+
+## 14 Determinism
+
+- The same script on the same document gives the same document bytes and the same facts natively and in WASM, on
+  every machine. No hash-ordered container on any path that reaches output (`BTreeMap` or `Vec`), no clock, no
+  randomness, ids from the document's counters.
+- Transcendental functions only from `cc_doc::math` (the `libm` crate): `f64::sin` and friends differ between a
+  platform's C library and WASM. `+ - * /` and `sqrt` are exact everywhere.
+- PNG bytes of cc-render are the same natively and in WASM.
+- Against the JavaScript: declarations, documents and facts are compared after rounding numbers to 9 decimal places
+  (a JS engine's sin, cos, atan2 and hypot may differ from `libm` in the last bit), and ids are compared by role (the
+  base's ids carry a clock).
+
+## 15 Surfaces
+
+Native binary `cozykernel` (crate cc-cli): `serve` reads request lines on stdin and writes response lines on stdout,
+in order, until stdin closes; `call <request>`, `roundtrip <file>`, `summary <file>`, `version` are one-shot. Exit
+codes 0 / 1 (the kernel answered an error) / 2 (command line). The host lane adds one-shot subcommands it needs
+(`eval`, `measure`, `render`, `frames` over a file) as thin calls of `Kernel::handle`.
+
+WASM module (crate cc-wasm): `cargo build --release -p cc-wasm --target wasm32-unknown-unknown`, no bundler tool, NO
+imports (the page instantiates it with `{}`). Exports `memory`, `cc_alloc(len) -> ptr`, `cc_free(ptr, len)`,
+`cc_handle(ptr, len) -> ptr`: the request is UTF-8 JSON at `ptr`; the result points at a little-endian u32 length
+followed by the UTF-8 response, valid until the next `cc_handle`. The built file is committed, as
+`src/motion3/compiler/pose-rs.wasm` is: the ui lane picks the path under `src/` or `public/` and the host lane's
+`package.json` script copies the build there (`build:kernel-wasm`, beside `build:pose-wasm`).
+
+Toolchains: plain cargo, edition 2021; builds with cargo 1.96 (the measuring machine) and 1.100 (checked here with
+1.95.0 and 1.100.0).
+
+## 16 Fixtures and proofs
+
+`fixtures/` (made by `fixtures/generate.mjs` from the base's own JavaScript in Node; `fixtures/README.md` says how):
+
+| name | holds |
+| --- | --- |
+| `01-sit-walk` | a walk by pins into a seat, a person seated from frame 0, a framed shot |
+| `02-lie` | a person lying, one that walks, sits on the floor and lies; a placed and a framed shot |
+| `03-multi-shot` | four shots: framed, placed with two keys, two subjects from the right, close |
+| `04-stacked-nested` | `on()`, a box inside another, list rows, a def, a turned group, pins with heights |
+| `05-overlap-gap` | a walk through a wall, a seated slide off a bench, a seat faced backwards, hidden and behind-camera subjects |
+| `06-human-carried` | a box scene beside a rig character with pose, IK edits and unknown fields |
+| `07-empty` | nothing declared |
+
+Per fixture: `scripts/<name>.script`, `<name>.decls.json` (the base's declarations), `<name>.cclayproject` (the
+document the Studio's own functions build), `<name>.facts.json` (the base's person facts, box checks, sampled
+placements, per-shot cameras and framing checks).
+
+What each lane proves on them:
+
+- core: `declare` equals `<name>.decls.json`; `eval` of the script on `new { form: "box" }` gives the fixture
+  document up to ids, the project's `name`, `name` of shots, `savedAt`, `figureBody` and the kernel block; every `tx` action; a journal
+  replay after a kill; `patch` and `delta` round trips.
+- measure: placements, rest heights, person facts, box checks, cameras and framing checks equal the facts files
+  (within the rounding of section 14, and with each roundness difference of section 4.2 listed); the same picture
+  bytes natively and in WASM.
+- host: the agent's four tools (`eval`, `inspect`, `tx`, `render`) over `cozykernel serve` with no browser;
+  `test/lowvis/verify-box-script.mjs` still passes on the JavaScript path.
+- ui: a page that follows a native session shows its document; a UI edit arrives as a patch; with no sidecar the
+  WASM kernel owns the document; a human project behaves as on the base.
+- all: `node tools/same-surfaces.mjs` (92 calls today, native against WASM): 0 different. It prints how many calls
+  are still `NOT_BUILT`, so equal is never read as built.
+
+Today: `cargo test` 30 tests pass; `same-surfaces` 92 calls, 0 different, 42 not built yet.
+
+## 17 Open questions a lane settles (and says how in its handoff)
+
+1. core: `over=shot | travel`. The base fails it for box people (no take). Fit it from the root path (a held camera
+   that keeps the subjects' boxes in frame over the shot's sampled frames; a camera that travels with them as keys),
+   or refuse it at its line with a sentence that says the box form has no such camera yet. Not silently ignored.
+2. core: overlapping shots. The base leaves a shot at the free range it got; this contract refuses the overlap at the
+   line. If equality with the base matters more for a fixture-like script, say so.
+3. core: a shot record's `name` is the script name (the base stores "Shot N"); the Studio's timeline then shows the
+   script name. Keep or revert, with the ui lane.
+4. core: how far a `patch` on a bound record updates the declared `value` (section 5), and whether the first person a
+   script declares takes an unbound box person already in the stage, as the base does
+   (`bin/agent/box-script-tools.mjs:112-115`).
+5. core: the base quirk that a colour name equal to a math function (`tan`) is refused. Kept in round 1 for equality;
+   fixing it is a language change on both sides.
+6. measure: the roundness gap (section 4.2): report the differences on the fixtures; if a fixture fact differs, keep
+   the flat box and list the fact.
+7. measure: `hidden` on the base reads the drawn solid of each object (`src/solid-shape.js`) and falls back to its
+   box; the kernel reads the boxes. Compare on `05-overlap-gap`.
+8. host: the tool descriptions and the answer text for a model come from the kernel's observation `text`; the spec
+   (`bin/agent/box-script-spec.mjs`) changes only where a tool's behaviour changed (`tx` gains redo, branch, named
+   checkpoints; `render` gains a frame). Nothing in it may claim what the kernel does not do yet.
+9. ui: the Studio's save must carry `stage.kernel` (`src/App.jsx:2033` rebuilds the stage from known fields today),
+   and where the page keeps journal lines, if anywhere.
+10. ui + host: one owner per project (section 2): how the page learns that a native session exists and stops being
+    the owner, and how it takes ownership back when the sidecar ends.

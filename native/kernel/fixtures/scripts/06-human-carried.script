@@ -1,0 +1,5 @@
+# A box person at a desk beside a rig character the kernel carries and does not interpret.
+desk = box(1.4, 0.75, 0.7, at=(0, 0), color=wood)
+chair = group(box(0.45, 0.45, 0.45), box(0.45, 0.5, 0.06, at=(0, 0.45, -0.2))) | at(0, -0.75)
+eve = person(sit, at=chair, face=0, color=green)
+one = shot(0, 96, subjects=[eve], size=medium, view=front_three_quarter)

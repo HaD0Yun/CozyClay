@@ -1,0 +1,33 @@
+# The scene kernel: one owner of a project document, its scene language, its snapshots, its measurements and a
+# CPU renderer. Native binary (crates/cc-cli) and WASM module (crates/cc-wasm) are the same code. See CONTRACT.md.
+[workspace]
+resolver = "2"
+members = [
+	"crates/cc-doc",
+	"crates/cc-lang",
+	"crates/cc-measure",
+	"crates/cc-render",
+	"crates/cc-kernel",
+	"crates/cc-cli",
+	"crates/cc-wasm",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace.dependencies]
+# The only outside crate: pure-Rust math, so sin/cos/atan2/pow give the same bits natively and in WASM.
+libm = "0.2"
+cc-doc = { path = "crates/cc-doc" }
+cc-lang = { path = "crates/cc-lang" }
+cc-measure = { path = "crates/cc-measure" }
+cc-render = { path = "crates/cc-render" }
+cc-kernel = { path = "crates/cc-kernel" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

@@ -1,0 +1,10 @@
+[package]
+name = "cc-doc"
+description = "The project document: loss-free JSON, typed views of what the kernel interprets, revisions and the transactional store."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+libm = { workspace = true }

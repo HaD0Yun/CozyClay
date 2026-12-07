@@ -1,0 +1,12 @@
+[package]
+name = "cc-kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cc-doc = { workspace = true }
+cc-lang = { workspace = true }
+cc-measure = { workspace = true }
+cc-render = { workspace = true }

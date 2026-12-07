@@ -1,0 +1,262 @@
+{
+  "names": [
+    {
+      "name": "counter",
+      "line": 2,
+      "source": "counter = box(2.4, 0.9, 0.6, at=(0, 1.5), color=wood)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": 0,
+          "y": 0,
+          "z": 1.5
+        },
+        "turn": 0,
+        "blocks": [
+          {
+            "w": 2.4,
+            "h": 0.9,
+            "d": 0.6,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": "#8a5a3c"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stool",
+      "line": 3,
+      "source": "stool = box(0.36, 0.62, 0.36, at=(-0.6, 0.85), color=black)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": -0.6,
+          "y": 0,
+          "z": 0.85
+        },
+        "turn": 0,
+        "blocks": [
+          {
+            "w": 0.36,
+            "h": 0.62,
+            "d": 0.36,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": "#202020"
+          }
+        ]
+      }
+    },
+    {
+      "name": "door",
+      "line": 4,
+      "source": "door = box(0.9, 2.0, 0.08, at=(3, -1), turn=90, color=brown)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": 3,
+          "y": 0,
+          "z": -1
+        },
+        "turn": 90,
+        "blocks": [
+          {
+            "w": 0.9,
+            "h": 2,
+            "d": 0.08,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": "#7a5232"
+          }
+        ]
+      }
+    },
+    {
+      "name": "mia",
+      "line": 5,
+      "source": "mia = person(stand, at=(3.2, -2.6), face=0, color=purple)\n  | pin(40, (1.2, -0.6))\n  | pin(90, (-0.6, 0.6))\n  | pin(110, stool, sit, face=0)",
+      "value": {
+        "kind": "person",
+        "posture": "stand",
+        "at": {
+          "x": 3.2,
+          "z": -2.6
+        },
+        "face": 0,
+        "color": "#7d4bc0",
+        "scale": null,
+        "pins": [
+          {
+            "frame": 40,
+            "x": 1.2,
+            "z": -0.6
+          },
+          {
+            "frame": 90,
+            "x": -0.6,
+            "z": 0.6
+          },
+          {
+            "frame": 110,
+            "x": -0.6,
+            "z": 0.85,
+            "posture": "sit",
+            "face": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "noa",
+      "line": 9,
+      "source": "noa = person(stand, at=(0.6, 2.3), face=180, color=teal)",
+      "value": {
+        "kind": "person",
+        "posture": "stand",
+        "at": {
+          "x": 0.6,
+          "z": 2.3
+        },
+        "face": 180,
+        "color": "#2b8a85",
+        "scale": null,
+        "pins": []
+      }
+    },
+    {
+      "name": "wide",
+      "line": 10,
+      "source": "wide = shot(0, 60, subjects=[mia, noa], size=wide, view=front_three_quarter, level=high)",
+      "value": {
+        "kind": "shot",
+        "start": 0,
+        "end": 60,
+        "subjects": [
+          "mia",
+          "noa"
+        ],
+        "keys": [],
+        "intent": {
+          "size": "wide shot",
+          "view": "front three-quarter",
+          "level": "high"
+        }
+      }
+    },
+    {
+      "name": "push",
+      "line": 11,
+      "source": "push = shot(60, 132, subjects=[mia], eye=(-3.2, 1.5, -2.0), look=(-0.6, 1.0, 0.8), lens=35)\n  | key(100, eye=(-2.2, 1.4, -1.0))\n  | key(131, eye=(-1.6, 1.3, -0.4), lens=50)",
+      "value": {
+        "kind": "shot",
+        "start": 60,
+        "end": 132,
+        "subjects": [
+          "mia"
+        ],
+        "keys": [
+          {
+            "frame": 100,
+            "position": {
+              "x": -2.2,
+              "y": 1.4,
+              "z": -1
+            },
+            "lookAt": {
+              "x": -0.6,
+              "y": 1,
+              "z": 0.8
+            },
+            "focalMm": 35
+          },
+          {
+            "frame": 131,
+            "position": {
+              "x": -1.6,
+              "y": 1.3,
+              "z": -0.4
+            },
+            "lookAt": {
+              "x": -0.6,
+              "y": 1,
+              "z": 0.8
+            },
+            "focalMm": 50
+          }
+        ],
+        "exact": {
+          "position": {
+            "x": -3.2,
+            "y": 1.5,
+            "z": -2
+          },
+          "lookAt": {
+            "x": -0.6,
+            "y": 1,
+            "z": 0.8
+          },
+          "focalMm": 35
+        }
+      }
+    },
+    {
+      "name": "two",
+      "line": 14,
+      "source": "two = shot(132, 200, subjects=[noa, mia], size=medium, view=profile, side=right)",
+      "value": {
+        "kind": "shot",
+        "start": 132,
+        "end": 200,
+        "subjects": [
+          "noa",
+          "mia"
+        ],
+        "keys": [],
+        "intent": {
+          "size": "medium shot",
+          "view": "profile",
+          "side": "right"
+        }
+      }
+    },
+    {
+      "name": "close",
+      "line": 15,
+      "source": "close = shot(200, 240, subjects=[noa], size=close_up)",
+      "value": {
+        "kind": "shot",
+        "start": 200,
+        "end": 240,
+        "subjects": [
+          "noa"
+        ],
+        "keys": [],
+        "intent": {
+          "size": "close-up"
+        }
+      }
+    }
+  ],
+  "vars": [],
+  "macros": [],
+  "touched": [
+    "counter",
+    "stool",
+    "door",
+    "mia",
+    "noa",
+    "wide",
+    "push",
+    "two",
+    "close"
+  ],
+  "deletes": [],
+  "queries": []
+}

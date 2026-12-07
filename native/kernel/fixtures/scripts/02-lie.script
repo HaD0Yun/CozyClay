@@ -1,0 +1,10 @@
+# One person lies from frame 0; another walks, sits on the floor and lies down. A placed camera and a framed one.
+bed = group(box(1.0, 0.4, 2.0, color=beige), box(1.0, 0.5, 0.1, at=(0, 0.4, 0.95), color=brown), box(0.6, 0.12, 0.4, at=(0, 0.4, 0.6), color=white)) | at(1.5, 0)
+rug = box(1.6, 0.02, 1.0, at=(0, -1.2), color=gray)
+kim = person(lie, at=(1.5, -0.85), face=0, color=green)
+lee = person(stand, at=(-2, -1.2), face=90, color=orange)
+  | pin(48, (0.2, -1.2))
+  | pin(72, (0.2, -1.2), sit)
+  | pin(120, (0.2, -1.2), lie, face=90)
+top = shot(0, 96, subjects=[kim, lee], eye=(1.5, 6, -3.5), look=(1.0, 0.4, -0.3), lens=28)
+low = shot(96, 180, subjects=[lee], size=medium_wide, view=profile, level=low)

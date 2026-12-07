@@ -1,0 +1,371 @@
+{
+  "app": "cozyclay",
+  "kind": "project",
+  "version": 5,
+  "name": "02-lie",
+  "castStyle": "hybrid",
+  "form": "box",
+  "savedAt": 1757000000000,
+  "scenes": {
+    "version": 5,
+    "activeSceneId": "scene-k1",
+    "scenes": [
+      {
+        "id": "scene-k1",
+        "name": "SCENE 01",
+        "objects": [
+          {
+            "id": "sculpt",
+            "name": "bed",
+            "renderer": "sculpt",
+            "x": 1.5,
+            "y": 0,
+            "z": 0,
+            "rot": 0,
+            "rotX": 0,
+            "rotZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "path": null,
+            "color": "#c2c6c8",
+            "parent": null,
+            "attach": null,
+            "hidden": false,
+            "recipe": {
+              "version": 1,
+              "parts": [
+                {
+                  "id": "b1",
+                  "shape": "box",
+                  "size": [
+                    1,
+                    0.4,
+                    2
+                  ],
+                  "position": [
+                    0,
+                    0.2,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#d9c7a5",
+                  "roundness": 0.1
+                },
+                {
+                  "id": "b2",
+                  "shape": "box",
+                  "size": [
+                    1,
+                    0.5,
+                    0.1
+                  ],
+                  "position": [
+                    0,
+                    0.65,
+                    0.95
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#7a5232",
+                  "roundness": 0.1
+                },
+                {
+                  "id": "b3",
+                  "shape": "box",
+                  "size": [
+                    0.6,
+                    0.12,
+                    0.4
+                  ],
+                  "position": [
+                    0,
+                    0.46,
+                    0.6
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#f2f2f2",
+                  "roundness": 0.1
+                }
+              ]
+            },
+            "footprint": {
+              "width": 1,
+              "depth": 2
+            },
+            "height": 0.9
+          },
+          {
+            "id": "sculpt-2",
+            "name": "rug",
+            "renderer": "sculpt",
+            "x": 0,
+            "y": 0,
+            "z": -1.2,
+            "rot": 0,
+            "rotX": 0,
+            "rotZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "path": null,
+            "color": "#c2c6c8",
+            "parent": null,
+            "attach": null,
+            "hidden": false,
+            "recipe": {
+              "version": 1,
+              "parts": [
+                {
+                  "id": "b1",
+                  "shape": "box",
+                  "size": [
+                    1.6,
+                    0.02,
+                    1
+                  ],
+                  "position": [
+                    0,
+                    0.01,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#8a8a8a",
+                  "roundness": 0.1
+                }
+              ]
+            },
+            "footprint": {
+              "width": 1.6,
+              "depth": 1
+            },
+            "height": 0.05
+          }
+        ],
+        "shotDocument": {
+          "version": 8,
+          "frameCount": 360,
+          "waypoints": [],
+          "shots": [
+            {
+              "id": "shot-0-13",
+              "name": "Shot 1",
+              "startFrame": 0,
+              "endFrame": 95,
+              "cameraKeys": [
+                {
+                  "id": "camera-key-0-12",
+                  "frame": 0,
+                  "framing": {
+                    "pos": {
+                      "x": 1.5,
+                      "y": 6,
+                      "z": -3.5
+                    },
+                    "yaw": 2.9865959116658525,
+                    "pitch": -1.0464391192139435,
+                    "fovDeg": 39.76070472928529
+                  }
+                }
+              ],
+              "camera": {
+                "mode": "keys",
+                "followCam": {
+                  "distance": 3,
+                  "height": 1.6,
+                  "response": 0.7,
+                  "lead": 0.25,
+                  "railStartMode": "head",
+                  "pitchOffsetDeg": 0,
+                  "orbitOffsetDeg": 0
+                },
+                "cameraRail": null,
+                "railFollow": null,
+                "craneHeight": null,
+                "dollyTiming": null
+              },
+              "subjectIds": [
+                "character-0-7",
+                "character-0-8"
+              ]
+            },
+            {
+              "id": "shot-0-15",
+              "name": "Shot 2",
+              "startFrame": 96,
+              "endFrame": 179,
+              "cameraKeys": [
+                {
+                  "id": "camera-key-0-14",
+                  "frame": 96,
+                  "framing": {
+                    "pos": {
+                      "x": 0.2000000000000002,
+                      "y": 0.35,
+                      "z": -2.818485736952534
+                    },
+                    "yaw": 3.141592653589793,
+                    "pitch": 0.18327832751536513,
+                    "fovDeg": 45
+                  }
+                }
+              ],
+              "camera": {
+                "mode": "keys",
+                "followCam": {
+                  "distance": 3,
+                  "height": 1.6,
+                  "response": 0.7,
+                  "lead": 0.25,
+                  "railStartMode": "head",
+                  "pitchOffsetDeg": 0,
+                  "orbitOffsetDeg": 0
+                },
+                "cameraRail": null,
+                "railFollow": null,
+                "craneHeight": null,
+                "dollyTiming": null
+              },
+              "subjectIds": [
+                "character-0-8"
+              ]
+            }
+          ]
+        },
+        "stage": {
+          "characters": [
+            {
+              "id": "character-0-7",
+              "model": "proxy-figure",
+              "posture": "lie",
+              "x": 1.5,
+              "y": 0.4,
+              "z": -0.85,
+              "rot": 0,
+              "hidden": false,
+              "parent": null,
+              "tint": "#3f9d4a",
+              "pose": null,
+              "identityImage": null,
+              "scale": 1,
+              "subject": "",
+              "layer": {
+                "waypoints": []
+              },
+              "ikEdits": null,
+              "motionTake": null
+            },
+            {
+              "id": "character-0-8",
+              "model": "proxy-figure",
+              "posture": "stand",
+              "x": -2,
+              "y": 0,
+              "z": -1.2,
+              "rot": 90,
+              "hidden": false,
+              "parent": null,
+              "tint": "#e8862d",
+              "pose": null,
+              "identityImage": null,
+              "scale": 1,
+              "subject": "",
+              "layer": {
+                "waypoints": [
+                  {
+                    "id": "waypoint-0-9",
+                    "frame": 48,
+                    "x": 0.2,
+                    "z": -1.2,
+                    "heading": null,
+                    "y": 0
+                  },
+                  {
+                    "id": "waypoint-0-10",
+                    "frame": 72,
+                    "x": 0.2,
+                    "z": -1.2,
+                    "heading": null,
+                    "posture": "sit",
+                    "y": 0
+                  },
+                  {
+                    "id": "waypoint-0-11",
+                    "frame": 120,
+                    "x": 0.2,
+                    "z": -1.2,
+                    "heading": 90,
+                    "posture": "lie",
+                    "y": 0
+                  }
+                ]
+              },
+              "ikEdits": null,
+              "motionTake": null
+            }
+          ],
+          "figureBody": 0.943,
+          "hasCharSheet": false,
+          "floor": true,
+          "environmentImage": null,
+          "environment": "",
+          "style": "",
+          "hasEnvSheet": false,
+          "shotAspect": "16:9",
+          "cameraPresetId": null,
+          "sensorId": "fullFrame",
+          "keyLight": {
+            "x": 6,
+            "y": 9,
+            "z": 4,
+            "intensity": 0.9,
+            "warmth": 0,
+            "color": null
+          },
+          "lighting": {
+            "preset": "studio",
+            "sky": null,
+            "skyTop": null,
+            "ambient": 1,
+            "hemiSky": "#ffffff",
+            "hemiGround": "#5a5d64",
+            "fill": 1,
+            "fog": 0,
+            "exposure": 1,
+            "shadowSoftness": 0,
+            "envLight": 0,
+            "ao": 0,
+            "hdr": null,
+            "hdrRotation": 0,
+            "hdrIntensity": 1,
+            "hdrBackground": true
+          }
+        }
+      }
+    ]
+  },
+  "workspace": null,
+  "workflow": {
+    "version": 1,
+    "nodes": [],
+    "edges": []
+  },
+  "resources": {
+    "assets": []
+  }
+}
