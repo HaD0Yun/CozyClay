@@ -25902,7 +25902,7 @@
  {
   "name": "syntax 39",
   "before": null,
-  "script": "a = 名前",
+  "script": "a = \u540d\u524d",
   "beforeOut": null,
   "js": {
    "ok": true,
@@ -25913,7 +25913,7 @@
      "name": "a",
      "value": {
       "kind": "word",
-      "word": "名前"
+      "word": "\u540d\u524d"
      }
     }
    ],
@@ -25926,14 +25926,14 @@
  {
   "name": "syntax 40",
   "before": null,
-  "script": "名前 = box(1, 1, 1)",
+  "script": "\u540d\u524d = box(1, 1, 1)",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "名前",
-     "source": "名前 = box(1, 1, 1)",
+     "name": "\u540d\u524d",
+     "source": "\u540d\u524d = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -25959,14 +25959,14 @@
    ],
    "lines": [
     [
-     "名前",
+     "\u540d\u524d",
      1
     ]
    ],
    "vars": [],
    "macros": [],
    "touched": [
-    "名前"
+    "\u540d\u524d"
    ],
    "deletes": [],
    "queries": []
@@ -26044,7 +26044,7 @@
  {
   "name": "syntax 44",
   "before": null,
-  "script": "a = 😀",
+  "script": "a = \ud83d\ude00",
   "beforeOut": null,
   "js": {
    "ok": false,
@@ -26055,7 +26055,7 @@
  {
   "name": "syntax 45",
   "before": null,
-  "script": "a = '😀'",
+  "script": "a = '\ud83d\ude00'",
   "beforeOut": null,
   "js": {
    "ok": true,
@@ -26064,7 +26064,7 @@
    "vars": [
     {
      "name": "a",
-     "value": "😀"
+     "value": "\ud83d\ude00"
     }
    ],
    "macros": [],
@@ -27433,14 +27433,14 @@
  {
   "name": "unicode name 0",
   "before": null,
-  "script": "의자 = box(1, 1, 1)\nv = 의자.x",
+  "script": "\uc758\uc790 = box(1, 1, 1)\nv = \uc758\uc790.x",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "의자",
-     "source": "의자 = box(1, 1, 1)",
+     "name": "\uc758\uc790",
+     "source": "\uc758\uc790 = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -27466,7 +27466,7 @@
    ],
    "lines": [
     [
-     "의자",
+     "\uc758\uc790",
      1
     ]
    ],
@@ -27478,7 +27478,7 @@
    ],
    "macros": [],
    "touched": [
-    "의자"
+    "\uc758\uc790"
    ],
    "deletes": [],
    "queries": []
@@ -27487,14 +27487,14 @@
  {
   "name": "unicode name 1",
   "before": null,
-  "script": "テーブル = box(1, 1, 1)\nv = テーブル.x",
+  "script": "\u30c6\u30fc\u30d6\u30eb = box(1, 1, 1)\nv = \u30c6\u30fc\u30d6\u30eb.x",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "テーブル",
-     "source": "テーブル = box(1, 1, 1)",
+     "name": "\u30c6\u30fc\u30d6\u30eb",
+     "source": "\u30c6\u30fc\u30d6\u30eb = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -27520,7 +27520,7 @@
    ],
    "lines": [
     [
-     "テーブル",
+     "\u30c6\u30fc\u30d6\u30eb",
      1
     ]
    ],
@@ -27532,7 +27532,7 @@
    ],
    "macros": [],
    "touched": [
-    "テーブル"
+    "\u30c6\u30fc\u30d6\u30eb"
    ],
    "deletes": [],
    "queries": []
@@ -27541,14 +27541,14 @@
  {
   "name": "unicode name 2",
   "before": null,
-  "script": "стол = box(1, 1, 1)\nv = стол.x",
+  "script": "\u0441\u0442\u043e\u043b = box(1, 1, 1)\nv = \u0441\u0442\u043e\u043b.x",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "стол",
-     "source": "стол = box(1, 1, 1)",
+     "name": "\u0441\u0442\u043e\u043b",
+     "source": "\u0441\u0442\u043e\u043b = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -27574,7 +27574,7 @@
    ],
    "lines": [
     [
-     "стол",
+     "\u0441\u0442\u043e\u043b",
      1
     ]
    ],
@@ -27586,7 +27586,7 @@
    ],
    "macros": [],
    "touched": [
-    "стол"
+    "\u0441\u0442\u043e\u043b"
    ],
    "deletes": [],
    "queries": []
@@ -27595,14 +27595,14 @@
  {
   "name": "unicode name 3",
   "before": null,
-  "script": "τραπέζι = box(1, 1, 1)\nv = τραπέζι.x",
+  "script": "\u03c4\u03c1\u03b1\u03c0\u03ad\u03b6\u03b9 = box(1, 1, 1)\nv = \u03c4\u03c1\u03b1\u03c0\u03ad\u03b6\u03b9.x",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "τραπέζι",
-     "source": "τραπέζι = box(1, 1, 1)",
+     "name": "\u03c4\u03c1\u03b1\u03c0\u03ad\u03b6\u03b9",
+     "source": "\u03c4\u03c1\u03b1\u03c0\u03ad\u03b6\u03b9 = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -27628,7 +27628,7 @@
    ],
    "lines": [
     [
-     "τραπέζι",
+     "\u03c4\u03c1\u03b1\u03c0\u03ad\u03b6\u03b9",
      1
     ]
    ],
@@ -27640,7 +27640,7 @@
    ],
    "macros": [],
    "touched": [
-    "τραπέζι"
+    "\u03c4\u03c1\u03b1\u03c0\u03ad\u03b6\u03b9"
    ],
    "deletes": [],
    "queries": []
@@ -27649,36 +27649,36 @@
  {
   "name": "unicode name 4",
   "before": null,
-  "script": "नमस्ते = box(1, 1, 1)\nv = नमस्ते.x",
+  "script": "\u0928\u092e\u0938\u094d\u0924\u0947 = box(1, 1, 1)\nv = \u0928\u092e\u0938\u094d\u0924\u0947.x",
   "beforeOut": null,
   "js": {
    "ok": false,
    "line": 1,
-   "message": "unexpected character \"्\""
+   "message": "unexpected character \"\u094d\""
   }
  },
  {
   "name": "unicode name 5",
   "before": null,
-  "script": "โต๊ะ = box(1, 1, 1)\nv = โต๊ะ.x",
+  "script": "\u0e42\u0e15\u0e4a\u0e30 = box(1, 1, 1)\nv = \u0e42\u0e15\u0e4a\u0e30.x",
   "beforeOut": null,
   "js": {
    "ok": false,
    "line": 1,
-   "message": "unexpected character \"๊\""
+   "message": "unexpected character \"\u0e4a\""
   }
  },
  {
   "name": "unicode name 6",
   "before": null,
-  "script": "طاولة = box(1, 1, 1)\nv = طاولة.x",
+  "script": "\u0637\u0627\u0648\u0644\u0629 = box(1, 1, 1)\nv = \u0637\u0627\u0648\u0644\u0629.x",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "طاولة",
-     "source": "طاولة = box(1, 1, 1)",
+     "name": "\u0637\u0627\u0648\u0644\u0629",
+     "source": "\u0637\u0627\u0648\u0644\u0629 = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -27704,7 +27704,7 @@
    ],
    "lines": [
     [
-     "طاولة",
+     "\u0637\u0627\u0648\u0644\u0629",
      1
     ]
    ],
@@ -27716,7 +27716,7 @@
    ],
    "macros": [],
    "touched": [
-    "طاولة"
+    "\u0637\u0627\u0648\u0644\u0629"
    ],
    "deletes": [],
    "queries": []
@@ -27725,25 +27725,25 @@
  {
   "name": "unicode name 7",
   "before": null,
-  "script": "مَكتب = box(1, 1, 1)\nv = مَكتب.x",
+  "script": "\u0645\u064e\u0643\u062a\u0628 = box(1, 1, 1)\nv = \u0645\u064e\u0643\u062a\u0628.x",
   "beforeOut": null,
   "js": {
    "ok": false,
    "line": 1,
-   "message": "unexpected character \"َ\""
+   "message": "unexpected character \"\u064e\""
   }
  },
  {
   "name": "unicode name 8",
   "before": null,
-  "script": "café = box(1, 1, 1)\nv = café.x",
+  "script": "caf\u00e9 = box(1, 1, 1)\nv = caf\u00e9.x",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "café",
-     "source": "café = box(1, 1, 1)",
+     "name": "caf\u00e9",
+     "source": "caf\u00e9 = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -27769,7 +27769,7 @@
    ],
    "lines": [
     [
-     "café",
+     "caf\u00e9",
      1
     ]
    ],
@@ -27781,7 +27781,7 @@
    ],
    "macros": [],
    "touched": [
-    "café"
+    "caf\u00e9"
    ],
    "deletes": [],
    "queries": []
@@ -27790,36 +27790,36 @@
  {
   "name": "unicode name 9",
   "before": null,
-  "script": "café = box(1, 1, 1)\nv = café.x",
+  "script": "cafe\u0301 = box(1, 1, 1)\nv = cafe\u0301.x",
   "beforeOut": null,
   "js": {
    "ok": false,
    "line": 1,
-   "message": "unexpected character \"́\""
+   "message": "unexpected character \"\u0301\""
   }
  },
  {
   "name": "unicode name 10",
   "before": null,
-  "script": "Ⅻ = box(1, 1, 1)\nv = Ⅻ.x",
+  "script": "\u216b = box(1, 1, 1)\nv = \u216b.x",
   "beforeOut": null,
   "js": {
    "ok": false,
    "line": 1,
-   "message": "unexpected character \"Ⅻ\""
+   "message": "unexpected character \"\u216b\""
   }
  },
  {
   "name": "unicode name 11",
   "before": null,
-  "script": "x² = box(1, 1, 1)\nv = x².x",
+  "script": "x\u00b2 = box(1, 1, 1)\nv = x\u00b2.x",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "x²",
-     "source": "x² = box(1, 1, 1)",
+     "name": "x\u00b2",
+     "source": "x\u00b2 = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -27845,7 +27845,7 @@
    ],
    "lines": [
     [
-     "x²",
+     "x\u00b2",
      1
     ]
    ],
@@ -27857,7 +27857,7 @@
    ],
    "macros": [],
    "touched": [
-    "x²"
+    "x\u00b2"
    ],
    "deletes": [],
    "queries": []
@@ -27866,14 +27866,14 @@
  {
   "name": "unicode name 12",
   "before": null,
-  "script": "ｘ１ = box(1, 1, 1)\nv = ｘ１.x",
+  "script": "\uff58\uff11 = box(1, 1, 1)\nv = \uff58\uff11.x",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "ｘ１",
-     "source": "ｘ１ = box(1, 1, 1)",
+     "name": "\uff58\uff11",
+     "source": "\uff58\uff11 = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -27899,7 +27899,7 @@
    ],
    "lines": [
     [
-     "ｘ１",
+     "\uff58\uff11",
      1
     ]
    ],
@@ -27911,7 +27911,7 @@
    ],
    "macros": [],
    "touched": [
-    "ｘ１"
+    "\uff58\uff11"
    ],
    "deletes": [],
    "queries": []
@@ -27920,14 +27920,14 @@
  {
   "name": "unicode name 13",
   "before": null,
-  "script": "x١ = box(1, 1, 1)\nv = x١.x",
+  "script": "x\u0661 = box(1, 1, 1)\nv = x\u0661.x",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "x١",
-     "source": "x١ = box(1, 1, 1)",
+     "name": "x\u0661",
+     "source": "x\u0661 = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -27953,7 +27953,7 @@
    ],
    "lines": [
     [
-     "x١",
+     "x\u0661",
      1
     ]
    ],
@@ -27965,7 +27965,7 @@
    ],
    "macros": [],
    "touched": [
-    "x١"
+    "x\u0661"
    ],
    "deletes": [],
    "queries": []
@@ -27974,14 +27974,14 @@
  {
   "name": "unicode name 14",
   "before": null,
-  "script": "Ωmega = box(1, 1, 1)\nv = Ωmega.x",
+  "script": "\u03a9mega = box(1, 1, 1)\nv = \u03a9mega.x",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "Ωmega",
-     "source": "Ωmega = box(1, 1, 1)",
+     "name": "\u03a9mega",
+     "source": "\u03a9mega = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -28007,7 +28007,7 @@
    ],
    "lines": [
     [
-     "Ωmega",
+     "\u03a9mega",
      1
     ]
    ],
@@ -28019,7 +28019,7 @@
    ],
    "macros": [],
    "touched": [
-    "Ωmega"
+    "\u03a9mega"
    ],
    "deletes": [],
    "queries": []
@@ -28028,14 +28028,14 @@
  {
   "name": "unicode name 15",
   "before": null,
-  "script": "ǅx = box(1, 1, 1)\nv = ǅx.x",
+  "script": "\u01c5x = box(1, 1, 1)\nv = \u01c5x.x",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "ǅx",
-     "source": "ǅx = box(1, 1, 1)",
+     "name": "\u01c5x",
+     "source": "\u01c5x = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -28061,7 +28061,7 @@
    ],
    "lines": [
     [
-     "ǅx",
+     "\u01c5x",
      1
     ]
    ],
@@ -28073,7 +28073,7 @@
    ],
    "macros": [],
    "touched": [
-    "ǅx"
+    "\u01c5x"
    ],
    "deletes": [],
    "queries": []
@@ -28082,14 +28082,14 @@
  {
   "name": "unicode name 16",
   "before": null,
-  "script": "ʰx = box(1, 1, 1)\nv = ʰx.x",
+  "script": "\u02b0x = box(1, 1, 1)\nv = \u02b0x.x",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "ʰx",
-     "source": "ʰx = box(1, 1, 1)",
+     "name": "\u02b0x",
+     "source": "\u02b0x = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -28115,7 +28115,7 @@
    ],
    "lines": [
     [
-     "ʰx",
+     "\u02b0x",
      1
     ]
    ],
@@ -28127,7 +28127,7 @@
    ],
    "macros": [],
    "touched": [
-    "ʰx"
+    "\u02b0x"
    ],
    "deletes": [],
    "queries": []
@@ -28136,14 +28136,14 @@
  {
   "name": "unicode name 17",
   "before": null,
-  "script": "ﬁx = box(1, 1, 1)\nv = ﬁx.x",
+  "script": "\ufb01x = box(1, 1, 1)\nv = \ufb01x.x",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "ﬁx",
-     "source": "ﬁx = box(1, 1, 1)",
+     "name": "\ufb01x",
+     "source": "\ufb01x = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -28169,7 +28169,7 @@
    ],
    "lines": [
     [
-     "ﬁx",
+     "\ufb01x",
      1
     ]
    ],
@@ -28181,7 +28181,7 @@
    ],
    "macros": [],
    "touched": [
-    "ﬁx"
+    "\ufb01x"
    ],
    "deletes": [],
    "queries": []
@@ -28190,25 +28190,25 @@
  {
   "name": "unicode name 18",
   "before": null,
-  "script": "x‍y = box(1, 1, 1)\nv = x‍y.x",
+  "script": "x\u200dy = box(1, 1, 1)\nv = x\u200dy.x",
   "beforeOut": null,
   "js": {
    "ok": false,
    "line": 1,
-   "message": "unexpected character \"‍\""
+   "message": "unexpected character \"\u200d\""
   }
  },
  {
   "name": "unicode name 19",
   "before": null,
-  "script": "𝒳 = box(1, 1, 1)\nv = 𝒳.x",
+  "script": "\ud835\udcb3 = box(1, 1, 1)\nv = \ud835\udcb3.x",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "𝒳",
-     "source": "𝒳 = box(1, 1, 1)",
+     "name": "\ud835\udcb3",
+     "source": "\ud835\udcb3 = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -28234,7 +28234,7 @@
    ],
    "lines": [
     [
-     "𝒳",
+     "\ud835\udcb3",
      1
     ]
    ],
@@ -28246,7 +28246,7 @@
    ],
    "macros": [],
    "touched": [
-    "𝒳"
+    "\ud835\udcb3"
    ],
    "deletes": [],
    "queries": []
@@ -28255,25 +28255,25 @@
  {
   "name": "unicode name 20",
   "before": null,
-  "script": "aͅb = box(1, 1, 1)\nv = aͅb.x",
+  "script": "a\u0345b = box(1, 1, 1)\nv = a\u0345b.x",
   "beforeOut": null,
   "js": {
    "ok": false,
    "line": 1,
-   "message": "unexpected character \"ͅ\""
+   "message": "unexpected character \"\u0345\""
   }
  },
  {
   "name": "unicode name 21",
   "before": null,
-  "script": "ꙮ = box(1, 1, 1)\nv = ꙮ.x",
+  "script": "\ua66e = box(1, 1, 1)\nv = \ua66e.x",
   "beforeOut": null,
   "js": {
    "ok": true,
    "decls": [
     {
-     "name": "ꙮ",
-     "source": "ꙮ = box(1, 1, 1)",
+     "name": "\ua66e",
+     "source": "\ua66e = box(1, 1, 1)",
      "value": {
       "kind": "thing",
       "at": {
@@ -28299,7 +28299,7 @@
    ],
    "lines": [
     [
-     "ꙮ",
+     "\ua66e",
      1
     ]
    ],
@@ -28311,7 +28311,7 @@
    ],
    "macros": [],
    "touched": [
-    "ꙮ"
+    "\ua66e"
    ],
    "deletes": [],
    "queries": []
@@ -28320,23 +28320,23 @@
  {
   "name": "unicode words",
   "before": null,
-  "script": "p = person(앉기, at=(0, 0))",
+  "script": "p = person(\uc549\uae30, at=(0, 0))",
   "beforeOut": null,
   "js": {
    "ok": false,
    "line": 1,
-   "message": "a posture is one of stand, sit, lie; got 앉기"
+   "message": "a posture is one of stand, sit, lie; got \uc549\uae30"
   }
  },
  {
   "name": "unicode colour",
   "before": null,
-  "script": "a = box(1, 1, 1, color=\"빨강\")",
+  "script": "a = box(1, 1, 1, color=\"\ube68\uac15\")",
   "beforeOut": null,
   "js": {
    "ok": false,
    "line": 1,
-   "message": "unknown colour \"빨강\": write \"#rrggbb\""
+   "message": "unknown colour \"\ube68\uac15\": write \"#rrggbb\""
   }
  },
  {

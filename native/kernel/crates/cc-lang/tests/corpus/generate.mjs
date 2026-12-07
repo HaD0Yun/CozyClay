@@ -137,7 +137,7 @@ const syntax = [
 	"a = box(1, 1, 1) |\n at(2, 2)", "a = [\n box(1, 1, 1),\n box(1, 1, 1, at=(2, 0))\n]", "a = box(1, 1, 1)\n\n\nb = box(1, 1, 1)", "a = (1", "a = [1, 2", "a = box(1, 1, 1))", "a = 1 2", "a = @", "a = \"open",
 	"a = \"line\nbreak\"", "a = 1 = 2", "a == 1", "= 5", "def = 3", "def (x) = 1", "1 + ", "a = box(1, 1, 1).", "a = box(1, 1, 1).5", "a = [x for 5 in range(3)]", "a = [x for x range(3)]", "a = [x for x in range(3)",
 	"a = box(1, 1, 1, at=)", "a = box(1, 1, 1,, 1)", "a = {1}", "a = 1 ! 2", "a = 1 !", "a = 1 : 2", "a = 1 < 2 < 3", "x = 1; ; y = 2", "a = 'it''s'", "a = \"a\\\\b\"", "a = 1e", "a = 1.5.5", "a = .5 + 5.",
-	"a = 名前", "名前 = box(1, 1, 1)", "a = _x", "_x = 2", "a = x1y2", "a = 😀", "a = '😀'", "a = box(1, 1, 1)\r\nb = box(2, 2, 2)", "\ta = 1", "a = \\", "a = [x for x, in range(3)]", "a = (1, 2", "a = f(x=1, x=2)",
+	"a = \u540d\u524d", "\u540d\u524d = box(1, 1, 1)", "a = _x", "_x = 2", "a = x1y2", "a = \ud83d\ude00", "a = '\ud83d\ude00'", "a = box(1, 1, 1)\r\nb = box(2, 2, 2)", "\ta = 1", "a = \\", "a = [x for x, in range(3)]", "a = (1, 2", "a = f(x=1, x=2)",
 	"a = box(1, 1, 1)\n|", "| at(1, 1)", "a = box(1, 1, 1)\n# c\n  | at(1, 1)", "a = box(1, 1, 1)\n\"|\"", "a = 1 ** ", "a = [i for i in range(3) if]", "a = box(1, 1, 1) | ", "a = box(1, 1, 1) | 5",
 ];
 syntax.forEach((s, i) => add(`syntax ${i}`, s));
@@ -151,10 +151,10 @@ const names = [
 names.forEach((s, i) => add(`names ${i}`, s));
 
 // ---------- names in other scripts: a model names things in its user's language ----------
-const unicodeNames = ["의자", "テーブル", "стол", "τραπέζι", "नमस्ते", "โต๊ะ", "طاولة", "مَكتب", "café", "cafe\u0301", "Ⅻ", "x²", "ｘ１", "x١", "Ωmega", "ǅx", "ʰx", "ﬁx", "x\u200dy", "𝒳", "a\u0345b", "ꙮ"];
+const unicodeNames = ["\uc758\uc790", "\u30c6\u30fc\u30d6\u30eb", "\u0441\u0442\u043e\u043b", "\u03c4\u03c1\u03b1\u03c0\u03ad\u03b6\u03b9", "\u0928\u092e\u0938\u094d\u0924\u0947", "\u0e42\u0e15\u0e4a\u0e30", "\u0637\u0627\u0648\u0644\u0629", "\u0645\u064e\u0643\u062a\u0628", "caf\u00e9", "cafe\u0301", "\u216b", "x\u00b2", "\uff58\uff11", "x\u0661", "\u03a9mega", "\u01c5x", "\u02b0x", "\ufb01x", "x\u200dy", "\ud835\udcb3", "a\u0345b", "\ua66e"];
 unicodeNames.forEach((n, i) => add(`unicode name ${i}`, `${n} = box(1, 1, 1)\nv = ${n}.x`));
-add("unicode words", "p = person(앉기, at=(0, 0))");
-add("unicode colour", "a = box(1, 1, 1, color=\"빨강\")");
+add("unicode words", "p = person(\uc549\uae30, at=(0, 0))");
+add("unicode colour", "a = box(1, 1, 1, color=\"\ube68\uac15\")");
 
 // ---------- two runs: the second starts from the first's declarations ----------
 const pairs = [
@@ -212,6 +212,8 @@ const out = cases.map(({ name, before, script }) => {
 	}
 	return { name, before, script, beforeOut, js: outcome(script, state).out };
 });
-writeFileSync(join(here, "corpus.json"), `${JSON.stringify(out, null, 1)}\n`);
+// non-ASCII text is written as \\u escapes, so the file is plain ASCII
+const ascii = text => text.replace(/[\u007f-\uffff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+writeFileSync(join(here, "corpus.json"), `${ascii(JSON.stringify(out, null, 1))}\n`);
 const errors = out.filter(c => !c.js.ok).length, crashes = out.filter(c => c.js.crash).length;
 console.log(`${out.length} scripts: ${out.length - errors} declare, ${errors - crashes} script errors, ${crashes} other errors in the JavaScript`);

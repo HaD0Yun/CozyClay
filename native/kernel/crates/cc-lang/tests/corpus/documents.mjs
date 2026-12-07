@@ -140,5 +140,6 @@ for (const c of corpus) {
 		out.push({ name: c.name, script: c.script, ok: false, error: String(error?.message ?? error), ...records });
 	}
 }
-writeFileSync(join(here, "documents.json"), `${JSON.stringify(out)}\n`);
+const ascii = text => text.replace(/[\u007f-\uffff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+writeFileSync(join(here, "documents.json"), `${ascii(JSON.stringify(out))}\n`);
 console.log(`${out.length} one-run scripts: ${out.filter(x => x.ok).length} documents built by the base, ${out.filter(x => !x.ok).length} refused by it`);

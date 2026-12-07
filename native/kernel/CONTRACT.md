@@ -7,7 +7,8 @@ commit.
 
 Contents: 1 Scope · 2 Who owns the scene · 3 Workspace and write scopes · 4 Document model · 5 The kernel block ·
 6 Scene language · 7 Session API · 8 Observation · 9 Facts · 10 Camera model · 11 Render look · 12 Transactions and
-journal · 13 Error model · 14 Determinism · 15 Surfaces · 16 Fixtures and proofs · 17 Open questions
+journal · 13 Error model · 14 Determinism · 15 Surfaces · 16 Fixtures and proofs · 17 Open questions · 18 What the core
+lane added and settled
 
 ## 1 Scope
 
@@ -627,7 +628,9 @@ What each lane proves on them:
 - all: `node tools/same-surfaces.mjs` (92 calls today, native against WASM): 0 different. It prints how many calls
   are still `NOT_BUILT`, so equal is never read as built.
 
-Today: `cargo test` 30 tests pass; `same-surfaces` 92 calls, 0 different, 42 not built yet.
+Today (core lane, measure lane's bodies still `NOT_BUILT` in its tree): `cargo test --workspace` passes except the ui
+lane's `cc-wasm` unit test, which still expects `eval` to be `NOT_BUILT`; `same-surfaces` 92 calls, 0 different, 34 not
+built yet (all in cc-measure and cc-render, reached through `measure`, `render` and the rest heights of an `eval`).
 
 ## 17 Open questions a lane settles (and says how in its handoff)
 
@@ -654,3 +657,54 @@ Today: `cargo test` 30 tests pass; `same-surfaces` 92 calls, 0 different, 42 not
    and where the page keeps journal lines, if anywhere.
 10. ui + host: one owner per project (section 2): how the page learns that a native session exists and stops being
     the owner, and how it takes ownership back when the sidecar ends.
+
+## 18 What the core lane added and settled
+
+Additions (no existing signature changed except `cc_lang::Declarations`, which gained a field):
+
+- cc-doc: `snapshot` (copy-on-write `Snap`, `diff`, `exact_diff`, `apply`, `change_to_value`, `change_from_value`);
+  `store::MemoryJournal`, `UNDO_LIMIT` 256 states per branch, `DELTA_LIMIT` 256 revisions; `Store::start_journal`,
+  `transact_told` (an edit that also answers the fact identities its observation told), `rollback_to`, `undo_label`,
+  `redo_label`, `compact`, `snapshot`, `told`; `Delta::to_value`.
+- cc-lang: `parse`, `run`, `value` are public; `after_patch(before, doc)` (section 5); `Declarations::same_as`
+  (name, earlier name): a name whose value is the very value an earlier name holds (`b = a`).
+- cc-kernel: trait `Measure` (facts) and `KernelMeasure`; `Session::with_measure`, `with_store`, `with_journal_dir`,
+  `with_journal_lines`, `store`; `Kernel::set_measure_factory` (tests hand a double; no surface calls it).
+- Kernel block (section 5): a `names` row may carry `"sameAs": name` (see above) and `"edited": true`. A var's value is
+  JSON, with a tag where JSON has none: `{ "kind": "word" | "fn" | "math" | "undefined" | "number" | "ref", ... }`; a
+  `ref` names the declared value a list held by reference, so the next eval reads the same value (as the JavaScript
+  keeps it between evals).
+- Journal (section 12): line kinds `open`, `commit` (`label`, `revision`, `branch`, `changes` and `undo`, or
+  `document` when the changes cannot be told exactly; `told`; `to` on a rollback), `told` (the told facts changed and
+  the document did not), `undo`, `redo`, `checkpoint`, `branch`, `switch`. `Store::replay` runs the lines again; a
+  line's revision that does not match is `IO`. `FileJournal::open` cuts a cut tail off the file.
+- Delta (section 7.2): order shot document fields, stage (with the kernel block whole), records and orders of
+  objects, cast, shots, then project. The whole document is sent also when an envelope field was removed or the
+  fields' order changed, when the shot document was removed, or when a scene-level field changed; every delta is
+  checked by applying it before it is sent.
+- Observation (section 8): the head line writes `1 thing (1 box), 0 people, 1 shot` (singular for one); a fact line's
+  frames are `f<first>` when first and last are one frame. When the measurement fails (not built), the observation
+  says `facts not measured: <reason>` in `notes` and in the text, leaves out `standing` and `gone`, and changes
+  nothing of what counts as told.
+- Errors (section 13): an error while the records are written is `SCRIPT` at the name's line with the message
+  `<name>: <sentence>`; a measurement that is not built keeps its code `NOT_BUILT` (with the line), so it is never
+  told as a mistake of the script.
+
+Settled (section 17):
+
+1. `over=shot | travel` is refused at its line: "over=shot is not built for box people yet: write the shot without
+   over= (a camera held from its start), or place a fixed camera with eye=, look= and key()".
+2. Overlapping shots are refused at the line ("frames a-b meet shot s (frames c-d); shots may not overlap").
+3. A shot record's `name` is the script name (kept; the ui lane may revert with a note).
+4. A `patch` on a bound record updates the declared value where the edit maps to it (place and turn of a thing;
+   place, facing, posture, tint, scale and pins of a person; a shot's range) and always marks the name `edited`, so
+   `inspect` says its line is no longer what the record holds; declaring the name again clears the mark. A removed
+   record removes its name. The first person a script declares takes a box person (`proxy-figure`) of the stage no
+   name binds; a rig character is never taken (it is carried, section 2).
+5. `color=tan` stays refused (equality with the base).
+
+Also settled by the eval (section 6.3): a person declared again is written whole from its value: `tint` = its colour
+(null without one; the base's `character.set` left the old tint), `scale` = its scale or 1, and a sitting or lying
+person rests again at its spot (the base's `character.set` sends `position.y` 0, bin/agent/box-script-tools.mjs:121). A value past the Studio's limits (an object's x, z beyond +-240 or y below 0,
+a pin beyond +-11 m) lands clamped with the note `<name>: <field> <value> is outside the Studio's limits lo..hi;
+stored as <value>`, or is refused under `strict`.

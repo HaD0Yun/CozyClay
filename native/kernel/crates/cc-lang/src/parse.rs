@@ -656,6 +656,6 @@ mod tests {
 		assert_eq!(parse("a = 1\nb = (2").unwrap_err(), ScriptError::new("expected \")\" but found \"a line end\"", 2));
 		assert_eq!(parse("\n\nx = @").unwrap_err(), ScriptError::new("unexpected character \"@\"", 3));
 		assert_eq!(parse("x = \"ab").unwrap_err(), ScriptError::new("a string is not closed", 1));
-		assert_eq!(parse("x = 😀").unwrap_err().message, "unexpected character \"\\ud83d\"");
+		assert_eq!(parse("x = \u{1f600}").unwrap_err().message, "unexpected character \"\\ud83d\"");
 	}
 }
