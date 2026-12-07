@@ -10,3 +10,8 @@ cc-doc = { workspace = true }
 cc-lang = { workspace = true }
 cc-measure = { workspace = true }
 cc-render = { workspace = true }
+
+# The kernel with the tests' measurement double, built for wasm32 by the determinism test.
+[[example]]
+name = "determinism"
+crate-type = ["cdylib"]
