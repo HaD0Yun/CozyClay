@@ -55,6 +55,10 @@ fn main() {
 		if let Some(dir) = std::env::args().nth(1) {
 			std::fs::write(format!("{dir}/bench-{boxes}.png"), encode_png(&image)).unwrap();
 		}
+		let t = std::time::Instant::now();
+		let facts = cc_measure::facts(&doc, &cc_measure::MeasureOptions::default()).unwrap();
+		let measure_ms = t.elapsed().as_secs_f64() * 1000.0;
+		println!("{boxes} boxes + 4 people: measure (every fact, {} facts) {measure_ms:.0} ms", facts.len());
 		println!("{boxes} boxes + 4 people, 1280x720: render median {:.1} ms (min {:.1}, max {:.1}); PNG encode median {:.1} ms, {} bytes", times[3], times[0], times[6], png_times[3], bytes);
 	}
 }

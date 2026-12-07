@@ -23,6 +23,8 @@ use crate::{Camera, Fact, FactKind};
 /// The base's lens for its framing check (three.js PerspectiveCamera(fov, aspect, 0.01, 10000)).
 const CHECK_NEAR: f64 = 0.01;
 const CHECK_FAR: f64 = 10000.0;
+/// Two surfaces on one ray closer than this (m) are one surface: the thing's own counts.
+const VIEW_TIE_M: f64 = 1e-6;
 /// The near plane of the `view` facts and of the renderer.
 pub const VIEW_NEAR: f64 = 0.05;
 /// Rays along each side of the grid over a thing's outline in the frame, for the hidden share of `view`.
@@ -338,19 +340,70 @@ fn silhouette(solid: &SolidBox, p: &Projector) -> (Vec<(f64, f64)>, bool) {
 
 /// Everything another thing could be hidden by at a frame: the set's boxes (by object id) and the visible people's
 /// boxes (by character id).
-struct Blockers<'a> {
-	set: &'a Set,
-	people: Vec<(String, SolidBox)>,
+struct Blockers {
+	/// (record id, solid, its outline's bounds on the picture (x0, x1, y0, y1); none when it reaches behind the lens
+	/// or holds the eye, so every ray is tried against it)
+	entries: Vec<(String, SolidBox, Option<(f64, f64, f64, f64)>)>,
+	/// The frame cut into BUCKETS x BUCKETS cells, each listing the entries whose bounds reach into it (entries
+	/// without bounds in every cell), in entry order.
+	cells: Vec<Vec<usize>>,
 }
 
-impl<'a> Blockers<'a> {
-	/// The id of the box (not `own`) whose first surface on a ray comes before `before` metres, nearest first.
-	fn first_on_ray(&'a self, first: &dyn Fn(&SolidBox) -> Option<f64>, own: &str, before: f64) -> Option<(String, f64)> {
+const BUCKETS: usize = 32;
+
+fn bucket(v: f64) -> usize {
+	(((v + 1.0) / 2.0 * BUCKETS as f64).max(0.0) as usize).min(BUCKETS - 1)
+}
+
+impl Blockers {
+	fn new(set: &Set, people: &[(String, SolidBox)], p: &Projector) -> Blockers {
+		let bounds = |solid: &SolidBox| {
+			if solid.contains(p.eye) {
+				return None;
+			}
+			let (hull, behind) = silhouette(solid, p);
+			if behind || hull.is_empty() {
+				return None;
+			}
+			let mut r = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+			for (x, y) in hull {
+				r = (r.0.min(x), r.1.max(x), r.2.min(y), r.3.max(y));
+			}
+			Some(r)
+		};
+		let entries: Vec<(String, SolidBox, Option<(f64, f64, f64, f64)>)> = set.boxes.iter().map(|b| (b.id.clone(), b.solid.clone(), bounds(&b.solid))).chain(people.iter().map(|(id, s)| (id.clone(), s.clone(), bounds(s)))).collect();
+		let mut cells = vec![Vec::new(); BUCKETS * BUCKETS];
+		for (i, (_, _, rect)) in entries.iter().enumerate() {
+			match rect {
+				None => cells.iter_mut().for_each(|c| c.push(i)),
+				Some((x0, x1, y0, y1)) => {
+					if *x1 < -1.0 || *x0 > 1.0 || *y1 < -1.0 || *y0 > 1.0 {
+						continue;
+					}
+					for cx in bucket(x0 - 1e-6)..=bucket(x1 + 1e-6) {
+						for cy in bucket(y0 - 1e-6)..=bucket(y1 + 1e-6) {
+							cells[cy * BUCKETS + cx].push(i);
+						}
+					}
+				}
+			}
+		}
+		Blockers { entries, cells }
+	}
+	/// The id of the box (not `own`) whose first surface on the ray through (nx, ny) comes before `before` metres,
+	/// nearest first.
+	fn first_on_ray(&self, nx: f64, ny: f64, first: &dyn Fn(&SolidBox) -> Option<f64>, own: &str, before: f64) -> Option<(String, f64)> {
 		let mut best: Option<(&str, f64)> = None;
-		let all = self.set.boxes.iter().map(|b| (b.id.as_str(), &b.solid)).chain(self.people.iter().map(|(id, s)| (id.as_str(), s)));
-		for (id, solid) in all {
+		for &i in &self.cells[bucket(ny) * BUCKETS + bucket(nx)] {
+			let (id, solid, rect) = &self.entries[i];
 			if id == own {
 				continue;
+			}
+			// a little wider than the outline, so a ray on its edge is tried
+			if let Some((x0, x1, y0, y1)) = rect {
+				if nx < x0 - 1e-6 || nx > x1 + 1e-6 || ny < y0 - 1e-6 || ny > y1 + 1e-6 {
+					continue;
+				}
 			}
 			if let Some(d) = first(solid) {
 				if d < before && best.map(|(_, bd)| d < bd).unwrap_or(true) {
@@ -368,15 +421,15 @@ fn ray(p: &Projector, nx: f64, ny: f64) -> (V3, f64) {
 	(dir, geom::length(dir))
 }
 
-/// The distance along a ray at which it first meets a solid's surface beyond the near plane (the face it enters,
-/// or the one it leaves when the eye is inside); none when it misses.
+/// The distance along a ray at which it enters a solid beyond the near plane: the face that looks at the camera, as
+/// the picture draws it (a box drawn from outside only: a box the eye is inside, or one whose entry lies before the
+/// near plane, shows nothing on that ray); none when it misses.
 fn first_surface(solid: &SolidBox, eye: V3, dir: V3, length: f64) -> Option<f64> {
-	let (t_in, t_out) = solid.line(eye, dir)?;
-	let t = if t_in >= 0.0 { t_in } else if t_out >= 0.0 { t_out } else { return None };
-	if t < VIEW_NEAR {
+	let (t_in, _) = solid.line(eye, dir)?;
+	if t_in < VIEW_NEAR {
 		return None;
 	}
-	Some(t * length)
+	Some(t_in * length)
 }
 
 /// What the camera shows of one thing made of `solids` (a person's box, or an object's parts).
@@ -442,8 +495,8 @@ fn seen(solids: &[SolidBox], own: &str, p: &Projector, blockers: &Blockers) -> S
 		if total > 0 { inside as f64 / total as f64 } else { 0.0 }
 	};
 	// hidden: rays through a VIEW_GRID x VIEW_GRID grid over the part of the outline's bounds inside the frame; a ray
-	// that meets the thing counts, and it is hidden when another box's surface comes more than SURFACE_M before the
-	// thing's own first surface on it (each hidden ray counts for the nearest such box)
+	// that meets the thing counts, and it is hidden when another box's surface comes before the thing's own first
+	// surface on it, as the picture's depth test decides (each hidden ray counts for the nearest such box)
 	let (mut seen_w, mut hidden_w) = (0.0, 0.0);
 	let mut by: Vec<(String, f64)> = Vec::new();
 	let (x0, x1, y0, y1) = (lo_x.max(-1.0), hi_x.min(1.0), lo_y.max(-1.0), hi_y.min(1.0));
@@ -456,7 +509,7 @@ fn seen(solids: &[SolidBox], own: &str, p: &Projector, blockers: &Blockers) -> S
 				seen_w += 1.0;
 				let (dir, length) = ray(p, nx, ny);
 				let first = |solid: &SolidBox| first_surface(solid, p.eye, dir, length);
-				if let Some((id, _)) = blockers.first_on_ray(&first, own, own_d - SURFACE_M) {
+				if let Some((id, _)) = blockers.first_on_ray(nx, ny, &first, own, own_d - VIEW_TIE_M) {
 					hidden_w += 1.0;
 					match by.iter_mut().find(|(i, _)| *i == id) {
 						Some(slot) => slot.1 += 1.0,
@@ -516,7 +569,7 @@ pub fn views_at(doc: &Document, set: &Set, frame: u32, cam: &Camera) -> Vec<(Str
 		.filter(|c| c.is_box_person() && !c.hidden)
 		.filter_map(|c| path::person_solid(&path::root_path(c, frame as f64), path::scale_of(c)).map(|s| (c.id.clone(), s)))
 		.collect();
-	let blockers = Blockers { set, people: people.clone() };
+	let blockers = Blockers::new(set, &people, &p);
 	let mut out = Vec::new();
 	for (id, solid) in &people {
 		let s = seen(std::slice::from_ref(solid), id, &p, &blockers);
