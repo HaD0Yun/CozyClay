@@ -121,7 +121,9 @@ fn queries(doc: &Document, outcome: &EvalOutcome, facts: Option<&[Fact]>) -> Vec
 							if let cc_lang::value::Rec::Thing(t) = r {
 								let b = cc_lang::value::thing_bounds(&t);
 								let r2 = |v: f64| fmt_number(cc_doc::math::round_to(v, 2));
-								out.push(format!("{name}: x {}..{}, y {}..{}, z {}..{}, {} boxes, id {}", r2(b.minx), r2(b.maxx), r2(b.miny), r2(b.maxy), r2(b.minz), r2(b.maxz), t.blocks.len(), binding.id));
+								// a box project's line is round 1's (`2 boxes`, also for one); a human project's things are of parts
+								let count = if doc.form() == Form::Human { pieces(doc, t.blocks.len()) } else { format!("{} boxes", t.blocks.len()) };
+								out.push(format!("{name}: x {}..{}, y {}..{}, z {}..{}, {count}, id {}", r2(b.minx), r2(b.maxx), r2(b.miny), r2(b.maxy), r2(b.minz), r2(b.maxz), binding.id));
 							}
 						}
 					}
@@ -173,7 +175,7 @@ fn take_frames(doc: &Document, id: &str) -> Option<f64> {
 /// What `fulfil` answers (CONTRACT-HUMAN.md 4.5): the head line `motion m1 installed: <n> frames on ana, bo |
 /// <counts>` (n: the longest take the answer set, read from the document) or `motion m1 not installed: <text>`,
 /// then the facts not told before, then the host's report and its Missing line word for word.
-pub fn observe_motion(doc: &Document, ask: &cc_lang::human::MotionAsk, took: &[String], measure: &dyn Measure, told: &[String]) -> KernelResult<(Value, Vec<String>)> {
+pub fn observe_motion(doc: &Document, ask: &cc_lang::human::MotionAsk, took: &[String], reframed: &cc_lang::human::Reframed, measure: &dyn Measure, told: &[String]) -> KernelResult<(Value, Vec<String>)> {
 	let result = ask.result.clone().unwrap_or(Value::Null);
 	let (things, boxes, people, shots) = counts(doc);
 	let takes = doc.characters().iter().filter(|c| c.has_take).count();
@@ -195,8 +197,15 @@ pub fn observe_motion(doc: &Document, ask: &cc_lang::human::MotionAsk, took: &[S
 		Some(Value::Arr(items)) => tail.extend(items.iter().filter_map(Value::as_str).map(str::to_string)),
 		_ => {}
 	}
-	let outcome = EvalOutcome::default();
-	let (mut value, next) = observe_with(doc, &outcome, measure, told, Some(head), tail)?;
+	// the shots framed again on the installed bodies are a change the answer names (`changed.reframed`, one line)
+	let mut notes = Vec::new();
+	if !reframed.shots.is_empty() {
+		notes.push(format!("reframed {}: framed again from {} where the installed motion puts them at {} first frame", reframed.shots.join(", "), if reframed.shots.len() == 1 { "its subjects" } else { "their subjects" }, if reframed.shots.len() == 1 { "its" } else { "each shot's" }));
+	}
+	notes.extend(reframed.notes.iter().cloned());
+	let outcome = EvalOutcome { reframed: reframed.shots.clone(), notes, ..EvalOutcome::default() };
+	// an installed motion changes what every shot shows of its bodies: each shot's picture is told where it is new
+	let (mut value, next) = observe_with(doc, &outcome, measure, told, Some(head), tail, ask.status == cc_lang::human::AskStatus::Installed)?;
 	if let Value::Obj(fields) = &mut value {
 		fields.insert(0, ("ask".to_string(), ask.to_value()));
 	}
@@ -205,10 +214,12 @@ pub fn observe_motion(doc: &Document, ask: &cc_lang::human::MotionAsk, took: &[S
 
 /// The observation of an applied eval and the fact identities it leaves told. `told`: what was told before.
 pub fn observe(doc: &Document, outcome: &EvalOutcome, measure: &dyn Measure, told: &[String]) -> KernelResult<(Value, Vec<String>)> {
-	observe_with(doc, outcome, measure, told, None, Vec::new())
+	observe_with(doc, outcome, measure, told, None, Vec::new(), false)
 }
 
-fn observe_with(doc: &Document, outcome: &EvalOutcome, measure: &dyn Measure, told: &[String], head_line: Option<String>, tail: Vec<String>) -> KernelResult<(Value, Vec<String>)> {
+/// `every_picture`: the facts of a shot's picture as a whole are told for every shot (where not told before), not
+/// only for the shots the outcome names.
+fn observe_with(doc: &Document, outcome: &EvalOutcome, measure: &dyn Measure, told: &[String], head_line: Option<String>, tail: Vec<String>, every_picture: bool) -> KernelResult<(Value, Vec<String>)> {
 	let human = doc.form() == Form::Human;
 	let measured = measure.facts(doc, &MeasureOptions::default());
 	let names_of = |list: &[String]| Value::Arr(list.iter().map(|n| Value::str(n.clone())).collect());
@@ -246,7 +257,7 @@ fn observe_with(doc: &Document, outcome: &EvalOutcome, measure: &dyn Measure, to
 			let focus: Vec<String> = outcome.added.iter().chain(outcome.changed.iter()).chain(outcome.reframed.iter()).filter_map(|n| block.names.iter().find(|b| &b.name == n && b.kind == "shot").map(|b| b.id.clone())).collect();
 			let current: Vec<&Fact> = all.iter().filter(|f| f.kind != FactKind::NotMeasured && f.kind != FactKind::Clear).collect();
 			let now_ids: Vec<String> = current.iter().map(|f| f.identity()).collect();
-			let tellable = |f: &&&Fact| !of_the_picture(f) || focus.contains(&f.subject);
+			let tellable = |f: &&&Fact| !of_the_picture(f) || every_picture || focus.contains(&f.subject);
 			let fresh: Vec<&Fact> = current.iter().filter(tellable).filter(|f| !told.contains(&f.identity())).copied().collect();
 			let standing = told.iter().filter(|t| now_ids.contains(t)).count();
 			let gone = told.iter().filter(|t| !now_ids.contains(t)).count();

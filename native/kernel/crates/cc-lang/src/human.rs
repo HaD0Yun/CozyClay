@@ -59,6 +59,10 @@ pub struct MotionAsk {
 	pub revision: u64,
 	/// What the host answered (`fulfil`): report, missing, frames, the motion run's name; none while asked.
 	pub result: Option<Value>,
+	/// The cast rows whose take the answer set, each with that take's `takeId` (none when the take carries none):
+	/// written by `fulfil` from the document, so what the kernel later says of this motion's takes is read from
+	/// records, not from the host's words. Empty while asked and when nothing was installed.
+	pub took: Vec<(String, Option<String>)>,
 }
 
 /// The asks of the active scene, in the order they were written.
@@ -79,7 +83,33 @@ fn ask_of(row: &Value) -> KernelResult<MotionAsk> {
 		status: row.get("status").and_then(Value::as_str).and_then(AskStatus::parse).ok_or_else(|| bad("an ask's status is asked, installed or notInstalled"))?,
 		revision: row.get("revision").and_then(Value::as_finite).filter(|n| *n >= 0.0).map(|n| n as u64).unwrap_or(0),
 		result: row.get("result").cloned(),
+		took: row.get("took").and_then(Value::as_arr).unwrap_or(&[]).iter().filter_map(|t| Some((t.get("id")?.as_str()?.to_string(), t.get("takeId").and_then(Value::as_str).map(str::to_string)))).collect(),
 	})
+}
+
+/// The id a saved take carries (`motionTake.takeId`), none when the row has no take or the take no id.
+pub fn take_id(doc: &Document, character_id: &str) -> Option<String> {
+	doc.character_value(character_id).and_then(|row| row.path(&["motionTake", "takeId"])).and_then(Value::as_str).map(str::to_string)
+}
+
+/// The cast rows that still hold the take the ask `asks[at]` installed, in the order it set them. A row holds it
+/// while the row is in the cast with a take whose `takeId` is the one written at the install; for a take without an
+/// id, while no later installed ask set a take on that row. A motion asked later for the same person replaces the
+/// take (a take fills its body's whole motion, CONTRACT-HUMAN.md 3.4), and then the earlier ask holds none.
+pub fn live_takes(doc: &Document, asks: &[MotionAsk], at: usize) -> Vec<String> {
+	let Some(ask) = asks.get(at) else { return Vec::new() };
+	let has_take = |id: &str| doc.character_value(id).and_then(|row| row.get("motionTake")).map(|t| !t.is_null()).unwrap_or(false);
+	ask.took
+		.iter()
+		.filter(|(id, take)| {
+			has_take(id)
+				&& match take {
+					Some(take) => take_id(doc, id).as_deref() == Some(take.as_str()),
+					None => !asks[at + 1..].iter().any(|later| later.status == AskStatus::Installed && later.took.iter().any(|(other, _)| other == id)),
+				}
+		})
+		.map(|(id, _)| id.clone())
+		.collect()
 }
 
 impl MotionAsk {
@@ -94,6 +124,9 @@ impl MotionAsk {
 			("status", Value::str(self.status.as_str())),
 			("revision", Value::num(self.revision as f64)),
 		];
+		if !self.took.is_empty() {
+			fields.push(("took", Value::Arr(self.took.iter().map(|(id, take)| Value::obj(vec![("id", Value::str(id.clone())), ("takeId", take.clone().map(Value::Str).unwrap_or(Value::Null))])).collect())));
+		}
 		if let Some(result) = &self.result {
 			fields.push(("result", result.clone()));
 		}
@@ -111,6 +144,24 @@ pub fn set_asks(doc: &mut Document, asks: &[MotionAsk]) -> KernelResult<()> {
 		block.set("asks", Value::Arr(asks.iter().map(MotionAsk::to_value).collect()));
 	}
 	Ok(())
+}
+
+/// What `reframe_after_install` did: the shots framed again, by script name, and one note per shot that could not
+/// be framed (its camera stays).
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Reframed {
+	pub shots: Vec<String>,
+	pub notes: Vec<String>,
+}
+
+/// After a motion was installed on the cast rows `took`: frame again, from its own declared intent and at its
+/// first frame, every shot a script framed from a size word whose subjects include one of those rows. An installed
+/// take puts its body elsewhere at that frame than the body stood when the shot was framed, which is a change of
+/// the people the shot is framed from, as a person an eval moved is (CONTRACT.md 6.3). Fixed cameras and shots a
+/// page edited are left as they are. The caller runs it in the install's transaction.
+pub fn reframe_after_install(doc: &mut Document, probe: &dyn SceneProbe, took: &[String]) -> KernelResult<Reframed> {
+	let (shots, notes) = crate::records::reframe_after_install(doc, probe, took)?;
+	Ok(Reframed { shots, notes })
 }
 
 /// A thing whose parts the host must make into a recipe before the eval can write it: every declared thing with

@@ -745,7 +745,7 @@ fn intent_camera(doc: &Document, probe: &dyn SceneProbe, subjects: &[CharacterRe
 	let filmback = doc.filmback();
 	let mut b: Option<Aabb> = None;
 	for c in subjects {
-		let one = probe.person_bounds(c, frame).map_err(measured)?;
+		let one = probe.figure_bounds(doc, c, frame).map_err(measured)?;
 		b = Some(match b {
 			None => one,
 			Some(a) => Aabb { min: [0, 1, 2].map(|i| a.min[i].min(one.min[i])), max: [0, 1, 2].map(|i| a.max[i].max(one.max[i])) },
@@ -887,9 +887,17 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 
 	// deletions, and names whose kind changed
 	let mut person_gone = false;
+	let mut asks_removed: Vec<String> = Vec::new();
 	for name in &run.deletes {
 		if let Some(kind) = prev_kind(name) {
 			if let Some(id) = live(doc, &block, name, kind) {
+				if kind == "motion" {
+					// the name and its ask go; a take the ask installed is a record of its person and stays (rule 7: said)
+					let asks = crate::human::asks_of(doc).unwrap_or_default();
+					let held: Vec<String> = asks.iter().position(|a| a.id == id).map(|at| crate::human::live_takes(doc, &asks, at)).unwrap_or_default();
+					let on: Vec<String> = held.iter().map(|row| block.ids.iter().find(|(_, _, i, _)| i == row).map(|(n, _, _, _)| n.clone()).unwrap_or_else(|| row.clone())).collect();
+					asks_removed.push(format!("{name}: its ask ({id}) is removed{}", if on.is_empty() { String::new() } else { format!("; the take it installed stays on {}", on.join(", ")) }));
+				}
 				remove_bound(doc, &mut block, kind, &id)?;
 			}
 			person_gone |= kind == "person";
@@ -911,6 +919,7 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 		}
 	}
 	let mut notes = std::mem::take(&mut out.notes);
+	notes.extend(asks_removed);
 	// the timeline's length (a human project's `timeline(...)`): set before anything is written that reads it; what
 	// the scene holds past it is checked once everything is written
 	if let Some((frames, _)) = run.timeline {
@@ -1168,7 +1177,7 @@ fn gap_of_bodies(doc: &Document, block: &Block, run: &Run, probe: &dyn SceneProb
 			}
 			Rec::Person(_) => {
 				let Some(c) = block.id_of(name).and_then(|id| character_view(doc, &id)) else { return format!("{head}: {name} has no record in the scene") };
-				match probe.person_bounds(&c, 0.0) {
+				match probe.figure_bounds(doc, &c, 0.0) {
 					Ok(b) => boxes.push((b.min, b.max)),
 					Err(e) => return format!("{head}: not measured: {}", e.message),
 				}
@@ -1180,6 +1189,47 @@ fn gap_of_bodies(doc: &Document, block: &Block, run: &Run, probe: &dyn SceneProb
 	let gap = |i: usize| crate::value::js_math_max(&[0.0, a.0[i] - b.1[i], b.0[i] - a.1[i]]);
 	let value = math::hypot3(gap(0), gap(1), gap(2));
 	format!("{head} = {} m{}", fmt_number(round3(value)), if value == 0.0 { " (their boxes touch or overlap)" } else { "" })
+}
+
+/// The shots framed from their subjects (a size word) framed again after a motion was installed (`fulfil`,
+/// CONTRACT-HUMAN.md 4.5). An installed take puts its body somewhere else at a shot's first frame than where the
+/// body stood when the shot was framed: a change of the people the shot is framed from, as a person an eval moved
+/// is (CONTRACT.md 6.3). `took`: the cast rows whose take the answer set. Only a shot that names one of them is
+/// framed again, from its own declared intent, at its first frame; a shot with a fixed camera and a shot whose
+/// record a page edited keep their camera. Answers the names framed again and one note per shot that could not be
+/// framed (its camera stays as it was, and the note says why).
+pub(crate) fn reframe_after_install(doc: &mut Document, probe: &dyn SceneProbe, took: &[String]) -> KernelResult<(Vec<String>, Vec<String>)> {
+	let mut block = read_block(doc);
+	let counters_before = block.counters.clone();
+	let names = doc.kernel_block().names;
+	let people: Vec<(&str, &str)> = names.iter().filter(|n| n.kind == "person").map(|n| (n.name.as_str(), n.id.as_str())).collect();
+	let live = id_list(doc, &["shotDocument", "shots"]);
+	let (mut reframed, mut notes) = (Vec::new(), Vec::new());
+	for binding in names.iter().filter(|n| n.kind == "shot" && live.contains(&n.id)) {
+		let Some(Rec::Shot(shot)) = crate::value::rec_from_value(&binding.value) else { continue };
+		let Some(intent) = &shot.intent else { continue };
+		if block.ids.iter().any(|(n, _, _, edited)| *n == binding.name && *edited) {
+			continue;
+		}
+		let subject_ids: Vec<String> = match &shot.subjects {
+			Some(list) => list.iter().filter_map(|s| people.iter().find(|(n, _)| n == s).map(|(_, id)| id.to_string())).collect(),
+			None => people.iter().map(|(_, id)| id.to_string()).collect(),
+		};
+		if !subject_ids.iter().any(|id| took.contains(id)) {
+			continue;
+		}
+		match frame_shot(doc, &mut block, probe, &binding.id, &subject_ids, shot.start, None, Some(intent)) {
+			Ok(()) => reframed.push(binding.name.clone()),
+			Err(f) => notes.push(format!("{}: not framed again, its camera stays: {}", binding.name, f.message)),
+		}
+	}
+	// a camera key made here took its id from the counters
+	if block.counters != counters_before {
+		if let Some(kernel) = doc.scene_mut().and_then(|s| s.get_mut("stage")).and_then(|s| s.get_mut(KERNEL_BLOCK_KEY)) {
+			kernel.set("counters", Value::Obj(block.counters.iter().map(|(c, k)| (c.clone(), n(*k as f64))).collect()));
+		}
+	}
+	Ok((reframed, notes))
 }
 
 /// Store the declarations, the ids they bind and the counters in `stage.kernel`.

@@ -34,6 +34,52 @@ impl Measure for BodyDouble {
 	}
 }
 
+/// A probe that knows a rig figure's body: with a take it stands 2 m along x of its row (a rule of this test
+/// alone: the body lane reads the true body), without one at its row, as the double's standing box.
+struct TakeProbe;
+
+impl SceneProbe for TakeProbe {
+	fn rest_height(&self, doc: &Document, posture: cc_doc::model::Posture, x: f64, z: f64, heading: f64, scale: f64) -> KernelResult<cc_doc::probe::Rest> {
+		double::DoubleProbe.rest_height(doc, posture, x, z, heading, scale)
+	}
+	fn placement_at(&self, c: &cc_doc::model::CharacterRecord, frame: f64) -> KernelResult<cc_doc::probe::Placement> {
+		double::DoubleProbe.placement_at(c, frame)
+	}
+	fn person_bounds(&self, c: &cc_doc::model::CharacterRecord, frame: f64) -> KernelResult<cc_doc::probe::Aabb> {
+		double::DoubleProbe.person_bounds(c, frame)
+	}
+	fn figure_bounds(&self, _doc: &Document, c: &cc_doc::model::CharacterRecord, frame: f64) -> KernelResult<cc_doc::probe::Aabb> {
+		let mut b = double::DoubleProbe.person_bounds(c, frame)?;
+		if c.has_take {
+			b.min[0] += 2.0;
+			b.max[0] += 2.0;
+		}
+		Ok(b)
+	}
+}
+
+/// The body double, with each shot's picture fact naming how many takes the scene holds: a picture that an
+/// installed motion changes, as the real measurement's view of a body does.
+struct Pictures;
+
+impl Measure for Pictures {
+	fn facts(&self, doc: &Document, options: &MeasureOptions) -> KernelResult<Vec<Fact>> {
+		let takes = doc.characters().iter().filter(|c| c.has_take).count();
+		let mut out = BodyDouble.facts(doc, options)?;
+		for f in out.iter_mut().filter(|f| f.kind == FactKind::Size) {
+			f.text = format!("{} over {takes} takes", f.text);
+		}
+		Ok(out)
+	}
+}
+
+fn bodies_kernel() -> Kernel {
+	let mut k = Kernel::new();
+	k.set_measure_factory(|| (Box::new(Pictures) as Box<dyn Measure>, Box::new(TakeProbe) as Box<dyn SceneProbe>));
+	result(&json::parse(&k.handle(r#"{"method":"new","session":"s","params":{"form":"human"}}"#)).unwrap());
+	k
+}
+
 fn human_kernel() -> Kernel {
 	let mut k = Kernel::new();
 	k.set_measure_factory(|| (Box::new(BodyDouble) as Box<dyn Measure>, Box::new(double::DoubleProbe) as Box<dyn SceneProbe>));
@@ -270,4 +316,71 @@ fn a_shorter_timeline_from_a_page_fits_the_shots_and_keeps_the_pins() {
 	assert_eq!(shots[1].camera_keys.len(), 1, "two keys on one frame: the later one stays");
 	assert_eq!(shots[1].camera_keys[0].framing.pos[0], 1.0);
 	assert_eq!(d.characters()[0].waypoints[0].frame, 300.0, "a pin past the end stays, as the Studio keeps it");
+}
+
+fn camera_x(k: &mut Kernel, shot: &str) -> f64 {
+	let d = Document::from_value(doc(k)).unwrap();
+	let id = d.kernel_block().names.into_iter().find(|n| n.name == shot).unwrap().id;
+	d.shots().into_iter().find(|s| s.id == id).unwrap().camera_keys[0].framing.pos[0]
+}
+
+#[test]
+fn an_installed_motion_frames_its_shots_again_and_tells_every_picture() {
+	let mut k = bodies_kernel();
+	// one script: the cast, the ask, a shot framed from a size word, a shot of another person, a fixed camera
+	let first = eval(&mut k, "ana = person(at=(0, 0))\nbo = person(at=(4, 0))\nm1 = motion(\"walks\", who=[ana], frames=96)\ns1 = shot(0, 100, size=ws, subjects=[ana])\ns2 = shot(100, 200, size=ws, subjects=[bo])\ns3 = shot(200, 300, eye=(3, 1.6, 3), look=(0, 1, 0))");
+	check_observation(&mut k, &first);
+	let (x1, x2, x3) = (camera_x(&mut k, "s1"), camera_x(&mut k, "s2"), camera_x(&mut k, "s3"));
+	let before = doc(&mut k);
+	let take = fixture_take();
+	let answer = fulfil(&mut k, installed(&take, "Made."));
+	let r = result(&answer).clone();
+	let t = r.get("text").and_then(Value::as_str).unwrap().to_string();
+	// the shot framed from ana is framed on the body the take gives her (2 m along x); the others keep their camera
+	assert_eq!(r.get("changed").unwrap().get("reframed").unwrap().to_json(), r#"["s1"]"#);
+	assert!(t.lines().nth(1) == Some("reframed s1: framed again from its subjects where the installed motion puts them at its first frame"), "{t}");
+	assert!((camera_x(&mut k, "s1") - x1 - 2.0).abs() < 1e-9, "s1 follows the body: {} from {x1}", camera_x(&mut k, "s1"));
+	assert_eq!((camera_x(&mut k, "s2"), camera_x(&mut k, "s3")), (x2, x3));
+	// an installed motion changes what every shot shows: each shot's picture is told, also the two not framed again
+	for line in ["s1 f0-99 reads as 1 keys over 1 takes", "s2 f100-199 reads as 1 keys over 1 takes", "s3 f200-299 reads as 1 keys over 1 takes"] {
+		assert!(t.lines().any(|l| l == line), "{line} in {t}");
+	}
+	// the ask records which rows it set a take on, with the take's id, from the document
+	let ask = r.get("ask").unwrap();
+	assert_eq!(ask.get("took").unwrap().to_json(), format!(r#"[{{"id":"character-k1","takeId":{}}}]"#, take.get("takeId").map(|v| v.to_json()).unwrap_or_else(|| "null".into())));
+	// one undo takes the take, the ask's state and the reframed camera back
+	result(&call(&mut k, "tx", r#"{"action":"undo"}"#));
+	assert_eq!(doc(&mut k), before);
+}
+
+#[test]
+fn a_later_motion_replaces_the_take_and_the_earlier_ask_says_so() {
+	let mut k = human_kernel();
+	eval(&mut k, SCENE);
+	let take = fixture_take();
+	fulfil(&mut k, installed(&take, "Made."));
+	// another name asks another motion for the same person: its take replaces the first
+	eval(&mut k, "m2 = motion(\"sits down\", who=[ana])");
+	let mut second = take.clone();
+	second.set("takeId", Value::str("take-motion-k2-character-k1"));
+	if let Some(spec) = second.get_mut("spec") {
+		spec.set("frames", Value::num(48.0));
+	}
+	let mut params = installed(&second, "Made.");
+	params.set("ask", Value::str("m2"));
+	let answer = fulfil(&mut k, params);
+	assert!(text(&answer).starts_with("motion m2 installed: 48 frames on ana"), "{}", text(&answer));
+	let script = result(&call(&mut k, "inspect", "{}")).get("script").and_then(Value::as_str).unwrap().to_string();
+	assert!(script.contains("# motion-k1 installed, its take since replaced or removed"), "{script}");
+	assert!(script.contains("# motion-k2 installed, 48 frames"), "{script}");
+	// deleting the names: the first holds no take any more, the second's stays on its person, and each note says so
+	let gone = eval(&mut k, "del(m1)\ndel(m2)");
+	check_observation(&mut k, &gone);
+	let t = text(&gone);
+	assert!(t.contains("m1: its ask (motion-k1) is removed\n"), "{t}");
+	assert!(t.contains("m2: its ask (motion-k2) is removed; the take it installed stays on ana"), "{t}");
+	// an ask never answered: removed, nothing more to say
+	eval(&mut k, "m3 = motion(\"waves\")");
+	let t = text(&eval(&mut k, "del(m3)"));
+	assert!(t.contains("m3: its ask (motion-k3) is removed") && !t.contains("stays on"), "{t}");
 }

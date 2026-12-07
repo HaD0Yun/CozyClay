@@ -372,7 +372,7 @@ impl Session {
 		if asks[at].status != cc_lang::human::AskStatus::Asked {
 			return Err(invalid(&format!("{} is {} already: a change of a motion is another ask", asks[at].id, asks[at].status.as_str()), "$.params.ask"));
 		}
-		let measure = &self.measure;
+		let (measure, probe) = (&self.measure, &self.probe);
 		let observation: Value = self.store.transact_told("motion", |doc, told| {
 			let was = doc.clone();
 			ops::apply(doc, &ops)?;
@@ -381,11 +381,14 @@ impl Session {
 			if installed && took.is_empty() {
 				return Err(invalid("an installed motion sets a take (motionTake) on at least one cast row: no op did", "$.params.ops"));
 			}
+			// the shots framed from a size word on these bodies are framed again where the takes put them
+			let reframed = if installed { cc_lang::human::reframe_after_install(doc, probe.as_ref(), &took)? } else { cc_lang::human::Reframed::default() };
 			let ask = &mut asks[at];
 			ask.status = if installed { cc_lang::human::AskStatus::Installed } else { cc_lang::human::AskStatus::NotInstalled };
 			ask.result = Some(result.clone());
+			ask.took = took.iter().map(|id| (id.clone(), cc_lang::human::take_id(doc, id))).collect();
 			cc_lang::human::set_asks(doc, &asks)?;
-			observe::observe_motion(doc, &asks[at], &took, measure.as_ref(), told)
+			observe::observe_motion(doc, &asks[at], &took, &reframed, measure.as_ref(), told)
 		})?;
 		let mut observation = observation;
 		observation.set("revision", Value::num(self.store.revision() as f64));
