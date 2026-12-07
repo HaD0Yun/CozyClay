@@ -126,3 +126,38 @@ const imageOf = r => r.content.find(c => c.type === "image");
 	rmSync(dir, { recursive: true, force: true });
 	console.log("PASS a headless turn with a scripted model: no browser; the document, a 360-frame video drawn by the kernel, the session log and one eval line per kernel eval");
 }
+
+// --- the Studio's box turn on the kernel (COZYCLAY_KERNEL=1): the page is told the document, then every change; the
+// session's journal outlives the kernel process ---
+{
+	const { kernelBoxTurn, closeBoxKernel, kernelSessionName } = await import("../../bin/agent/box-kernel-session.mjs");
+	const dir = mkdtempSync(join(tmpdir(), "box-kernel-session-"));
+	const env = { ...process.env, COZYCLAY_CONFIG_DIR: dir };
+	const events = [];
+	const hub = { sendEvent: (workspaceId, name, payload) => { events.push({ workspaceId, name, payload }); return 1; } };
+	const turn = await kernelBoxTurn({ sessionId: "conv/1", hub, workspaceId: "w1", env });
+	assert.equal(kernelSessionName("conv/1"), "box-conv_1");
+	assert.deepEqual(events.map(e => [e.workspaceId, e.name, e.payload.session, e.payload.revision]), [["w1", "kernel.document", "box-conv_1", 1]]);
+	assert.equal(events[0].payload.document.form, "box");
+	assert.match(turn.context, /"scene":"\(empty\)"/);
+	const [evalTool, , txTool] = turn.tools;
+	await evalTool.execute("e1", { code: "crate = box(0.5, 0.5, 0.5)" });
+	await txTool.execute("t1", { action: "checkpoint", name: "one" });
+	await evalTool.execute("e2", { code: "crate = crate | move(1, 0)" });
+	assert.deepEqual(events.slice(1).map(e => [e.name, e.payload.revision, e.payload.delta.from, e.payload.delta.to]), [["kernel.delta", 2, 1, 2], ["kernel.delta", 3, 2, 3]]);
+	assert.ok(events[1].payload.delta.changes.some(c => c.in === "objects" && c.record?.name === "crate"), "the delta carries the new record");
+	const again = await kernelBoxTurn({ sessionId: "conv/1", hub, workspaceId: "w1", env });
+	assert.equal(events.length, 3, "a second turn of the same conversation on the same kernel sends no document again");
+	await closeBoxKernel();
+	// a new kernel process continues the session from its journal: the checkpoint and the undo history are still there
+	const restarted = await kernelBoxTurn({ sessionId: "conv/1", hub, workspaceId: "w1", env });
+	assert.equal(events.at(-1).name, "kernel.document");
+	assert.equal(events.at(-1).payload.revision, 3);
+	assert.match(restarted.context, /crate = crate \| move\(1, 0\)/);
+	const back = textOf(await restarted.tools[2].execute("t2", { action: "rollback", name: "one" }));
+	assert.equal(back, "back at checkpoint one | 1 thing (1 box), 0 people, 0 shots");
+	assert.ok(again.tools.length === 4);
+	await closeBoxKernel();
+	rmSync(dir, { recursive: true, force: true });
+	console.log("PASS the Studio's box turn on the kernel: the page is sent the document once and a delta after every change; checkpoints outlive the kernel process");
+}

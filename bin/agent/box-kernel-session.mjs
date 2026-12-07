@@ -42,3 +42,10 @@ export async function kernelBoxTurn({ sessionId, hub, workspaceId, env = process
 	const tools = createBoxKernelTools({ kernel, session, publish: (delta, revision) => send("kernel.delta", { session, revision, delta }) });
 	return { tools, spec: BOX_KERNEL_SPEC, context: await boxKernelContext(kernel, session) };
 }
+
+/** Ends the sidecar's kernel process (its sessions' journals stay on disk and are continued by the next one). */
+export async function closeBoxKernel() {
+	const kernel = shared;
+	shared = null; opened.clear();
+	await kernel?.close();
+}

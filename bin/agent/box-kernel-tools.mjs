@@ -12,10 +12,10 @@ const round = v => Math.round(v * 100) / 100;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 /** The scene's counts as the base's eval head line writes them. */
 const countsText = c => `${plural(c.objects ?? c.things ?? 0, "thing", "things")} (${plural(c.boxes ?? 0, "box", "boxes")}), ${plural(c.people ?? 0, "person", "people")}, ${plural(c.shots ?? 0, "shot", "shots")}`;
-/** One fact as a line: `<name or id> f<first>-<last> <text>`, a fact without frames as `<name or id>: <text>` (CONTRACT.md 8). */
+/** One fact as a line: `<name or id> f<first>-<last> <text>`, a `parts` fact (it has no time) as `<name or id>: <text>` (CONTRACT.md 8). */
 const factLine = f => {
 	const who = f.name ?? f.subject ?? "";
-	if (!Array.isArray(f.frames)) return `${who}: ${f.text}`;
+	if (f.kind === "parts" || !Array.isArray(f.frames)) return `${who}: ${f.text}`;
 	const [a, b] = f.frames;
 	return `${who} ${a === b ? `f${a}` : `f${a}-${b}`} ${f.text}`;
 };
@@ -162,8 +162,9 @@ export async function boxKernelContext(kernel, session) {
 	const [{ document }, { script }] = await Promise.all([kernel.call("doc", session, {}), kernel.call("inspect", session, {})]);
 	const scene = activeScene(document);
 	// a box person no script name binds: the first person() declared takes it (the kernel's eval, CONTRACT.md 18.4), as on the base
+	const empty = !(scene?.objects ?? []).length && !(scene?.stage?.characters ?? []).length && !(scene?.shotDocument?.shots ?? []).length; // as the base writes an empty scene
 	const bound = new Set((scene?.stage?.kernel?.names ?? []).map(n => n.id)), unnamed = (scene?.stage?.characters ?? []).filter(c => c?.model === "proxy-figure" && !bound.has(c.id));
-	const body = { form: "box", frames: scene?.shotDocument?.frameCount ?? 360, fps: 24, aspect: scene?.stage?.shotAspect ?? "16:9", scene: script.trim() || "(empty)", ...(unnamed.length ? { unnamedPeople: `${unnamed.length} person in the stage no script named yet: the first person() you declare takes it` } : {}) };
+	const body = { form: "box", frames: scene?.shotDocument?.frameCount ?? 360, fps: 24, aspect: scene?.stage?.shotAspect ?? "16:9", scene: empty ? "(empty)" : script.trim(), ...(unnamed.length ? { unnamedPeople: `${unnamed.length} person in the stage no script named yet: the first person() you declare takes it` } : {}) };
 	return `<studio-context>\n${JSON.stringify(body).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e")}\n</studio-context>`;
 }
 
