@@ -400,7 +400,7 @@ Delta first and compact; what was told before is counted, not repeated.
 - `facts`: the facts whose identity (`cc_measure::Fact::identity`: kind, subject, frames, text) was not in the last
   observation of this session, in the order of section 9. `standing`: how many facts told before still hold; `gone`:
   how many told before no longer hold. The first observation after `open` tells every fact. `clear` facts are never
-  told (no fact about a person means nothing was found); `size` facts are told for shots the eval added, changed or
+  told (no fact about a person means nothing was found); `size` and `view` facts are told for shots the eval added, changed or
   reframed. What was told is part of the session and is journaled with it.
 - `text` is the same content as the model reads it, written by the kernel so the native tools and the page show the
   same words: a head line `ok: <+added ~changed -removed reframed x> (<n> unchanged) | <counts>`, one line per note,
@@ -437,26 +437,34 @@ vertical line (a turned or tilted box by intersecting the line with it; touching
 intervals as on the base, where each part is its own mesh), `along` the level ray hits, `front(id)` the yaw of the
 object's local +z (`src/box-person-probe.js:59-95`).
 
-Object facts, kind `parts` (`src/sculpt-report.js:56`: the "Box check" of the base's sculpt receipt):
-`{ "floating": [part ids], "hidden": [part ids], "below": [part ids] }`, text
-`floating (touch nothing): b1, b2` / `hidden inside another part: b2` / `below the floor: b1`, joined with `; `. An
-object with none of them has no fact.
+Object facts, kind `parts` (`src/sculpt-report.js:56`: the "Box check" of the base's sculpt receipt, on the recipe
+alone, so a hidden object's recipe is checked too):
+`{ "floating": [part ids], "hidden": [part ids], "below": [part ids], "lowestM"? }`, text
+`floating (touch nothing): b1, b2` / `hidden inside another part: b2` / `below the floor: b1` /
+`lowest point 0.43 m over the object's base (y 0)`, joined with `; `; more than five ids end in `+N more`. The last
+clause is the base's `lowest point is 0.43 m above the base (y 0): lower the parts so it stands` without its
+instruction (rule 6). An object with none of them has no fact.
 
 Shot facts, per shot over its sampled frames, each subject through the shot's camera at that frame (section 10):
 
 | kind | fields | meaning (base: `src/studio-agent-commands.js:324-377`, `src/studio-geometry-facts.js:70-145`) |
 | --- | --- | --- |
 | `size` | `derivedSize`, `screenFraction: [least, most]` | over a run of sampled frames with one size word: the subjects' boxes take `screenFraction` of the frame height (half the y extent of their projected corners in normalised device units); the size word by thresholds 2.8, 1.6, 1.15, 0.8, 0.52, 0.3. Text `reads as wide shot`. (The base tells one word per shot, that of the last sampled frame; a shot whose camera or subjects move has more than one run.) |
-| `cut` | `subjectId`, `inFrame` (share of the subject's points inside the picture) | a point of the subject's outline is outside the frame. Text `ana clipped` |
+| `cut` | `subjectId`, `inFrame: [least, most]` (share of the subject's outline points inside the picture over the run) | a point of the subject's outline is outside the frame. Text `ana clipped` |
 | `behind` | `subjectId` | a point of the subject's outline is not in front of the camera. Text `ana behind camera` |
-| `hidden` | `subjectId`, `share`, `by: [{ id, share }]` | at least half of the subject's points are behind objects seen from the camera; each hidden point counts for the object nearest the camera. Text `ana occluded by sculpt-k1 "wall"` |
+| `hidden` | `subjectId`, `share: [least, most]`, `by: [{ id, share }]` (shares at the run's first frame) | at least half of the subject's points are behind objects seen from the camera: the sight line crosses a box's surface (entering it, or leaving it when the eye is inside) more than 0.02 m before the point (`src/solid-shape.js:26` SURFACE_M); each hidden point counts for the object entered nearest the camera. Text `ana occluded by sculpt-k1 "wall"` |
+| `view` | `of` (record id), `inFrame` (bool), `share`, `heightShare`, `cut: ["left" \| "right" \| "top" \| "bottom" \| "camera"]`, `hiddenShare` (or null), `by: [{ id, share }]` | for EVERY visible box person and every interpreted object whose `name` is not its id, at each sampled frame, what the picture shows of it: `share` of its outline inside the frame (exact polygon areas for one box; for an object of several parts, rays on a 64 x 64 grid over their union's bounds), `heightShare` its outline's height over the frame height (the part in front of the 0.05 m near plane; may exceed 1), the frame edges its outline crosses (`camera`: part of it is behind the lens plane), `hiddenShare` the share of its in-frame outline whose rays (a 40 x 40 grid) meet another object's or person's front face before its own, as the picture's depth test decides, each hidden ray counted for the nearest. Text `ana: 100% of its box in frame, 0.62 of the frame height; cut by the left edge; 40% of what faces the camera hidden (30% by sculpt-k1 "wall", 10% by bob)` / `ana: not in frame` / `ana: not in frame (behind the camera)`. Every number is computed again from rendered pixels by `crates/cc-render/examples/check_views.rs` |
 
 Sampled frames of a shot: `src/studio-contact-sheet.js:12` (all frames when the shot is at most 6 long, else 6 spread
-evenly from first to last), plus the request's `frames` that lie in the shot. Consecutive sampled frames with the same
-fact join into one fact whose `frames` span them (the base's `spans`, `bin/agent/box-script-tools.mjs:18`, joins
-frames up to 12 apart). The subject's points are the box person's core lines and radii
-(`src/character-kind.js:38` proxyFigureCore) for `cut`, its 8 corners for `size` and `behind`, the core points for
-`hidden`. In a text a subject is written by its script name when it has one, else by its id.
+evenly from first to last), plus the request's `frames` that lie in the shot. Consecutive sampled frames (neighbours in
+that list, however far apart) with the same text join into one fact whose `frames` span them. The subject's points are
+the box person's core lines with their radius turned into the four outline points across the view
+(`src/character-kind.js:38` proxyFigureCore, `src/studio-geometry-facts.js:111` outlinePoints) for `cut` and
+`behind`, the 8 corners of its world box for `size`, and the core points one per 1/20 of its height for `hidden`, as
+the base reads them (`src/studio-agent-commands.js:351` framingChecks). The camera is the shot's at that frame with
+its roll (the base's check looks through a lookAt camera without roll; with roll 0 both are the same). A subject that is
+no box person is left out of these checks (it is listed in `notMeasured`). In a text a subject is written by its script
+name when it has one, else by its id.
 
 `notMeasured`: one fact per entry of `Document::uninterpreted()`, `subject` the record id, text the reason. Facts
 order: people in document order (each earliest first), objects in document order, shots in document order (size, then
@@ -509,10 +517,13 @@ The box-project look, drawn from the same boxes cc-measure reads, at one frame t
   No shadows, no textures, no transparency.
 - Hidden surfaces by a per-pixel depth buffer; edges may be anti-aliased by fixed 2 x 2 supersampling. Integer and
   IEEE arithmetic only: the same pixels natively and in WASM.
-- `plan`: straight down, +z up on the picture, fitted to the set and cast with a 10 % margin; people's facing shown
-  by the lighter front edge of their box. `sheet`: 1 to 8 frames as tiles left to right, top to bottom, the frame
+- `plan`: straight down as a camera above the floor sees it, +x to the right and +z toward the bottom of the
+  picture (the Studio's top view), fitted to the set and cast at the frame with a 10 % margin on each side (at least
+  2 m); a person's facing shown by the lighter front tenth of its box's top. `sheet`: 1 to 8 frames as tiles left to right, top to bottom, the frame
   number in each tile's corner in a built-in pixel font.
-- Output: 8-bit RGBA PNG, rows top to bottom (`cc_render::encode_png`, written today with stored blocks).
+- Output: 8-bit RGBA PNG, rows top to bottom (`cc_render::encode_png`: the Sub filter on every row, one deflate
+  block with the fixed codes and a greedy LZ77 search; a 1280 x 720 frame is 75 to 210 KB). `cc_render::coverage`
+  gives which record each pixel shows, for checks.
 
 Whether this look is good enough to judge a scene by is the owner's call (rule 0); the lane makes it legible, not
 pretty, and tunes nothing to one scene.
@@ -644,9 +655,16 @@ Today: `cargo test` 30 tests pass; `same-surfaces` 92 calls, 0 different, 42 not
 5. core: the base quirk that a colour name equal to a math function (`tan`) is refused. Kept in round 1 for equality;
    fixing it is a language change on both sides.
 6. measure: the roundness gap (section 4.2): report the differences on the fixtures; if a fixture fact differs, keep
-   the flat box and list the fact.
+   the flat box and list the fact. Settled: the flat box is kept. On the fixtures 4 of 57 person facts differ, each
+   listed with its cause in `crates/cc-measure/tests/fixtures.rs` (ROUNDNESS): one rounded edge, two 32-bit vertex
+   heights at exactly the touch distance, one sample exactly on a box face. Over 600 random documents the kernel
+   equals the base's own logic on flat boxes in every person fact; every difference against the drawn page goes
+   when the same documents are drawn with roundness 0 (`crates/cc-measure/tools/compare.mjs`), except ties at a
+   rounding or reach boundary.
 7. measure: `hidden` on the base reads the drawn solid of each object (`src/solid-shape.js`) and falls back to its
-   box; the kernel reads the boxes. Compare on `05-overlap-gap`.
+   box; the kernel reads the boxes. Compare on `05-overlap-gap`. Settled: every framing check of the fixtures is
+   equal (05 included); over 600 random documents the hidden shares differ only by the rounded edges (none when
+   drawn with roundness 0).
 8. host: the tool descriptions and the answer text for a model come from the kernel's observation `text`; the spec
    (`bin/agent/box-script-spec.mjs`) changes only where a tool's behaviour changed (`tx` gains redo, branch, named
    checkpoints; `render` gains a frame). Nothing in it may claim what the kernel does not do yet.
