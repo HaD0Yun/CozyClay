@@ -14,14 +14,17 @@
 //!       runs the script on the document (a new box project without --doc) and prints the response; --out writes
 //!       the document after the eval.
 //!   cozykernel measure <project file> [--frames a,b,...]
-//!   cozykernel render <project file> --out <png> [--view plan|shot|sheet] [--shot s] [--frame n] [--frames a,b,...]
-//!       [--width w] [--height h]
-//!   cozykernel frames <project file> --dir <dir> --from a --to b [--view plan|shot|timeline] [--shot s] [--width w]
-//!       [--height h] [--threads n]
+//!   cozykernel render <project file> --out <png> [--view plan|shot|sheet|timeline] [--shot s] [--frame n]
+//!       [--frames a,b,...] [--width w] [--height h]
+//!       --view timeline: the frame as the whole timeline's video shows it (the camera of the shot that owns the
+//!       frame, else of the shot before it, held).
+//!   cozykernel frames <project file> --dir <dir> [--from a --to b] [--view plan|shot|timeline] [--shot s]
+//!       [--width w] [--height h] [--threads n]
 //!       without --view and --shot each frame is drawn through the shot that owns it (a frame no shot owns is an
-//!       error); --view timeline draws the whole timeline as the Studio's export records it, every frame from 0 to the
-//!       last it records when --from and --to are left out (CONTRACT-HUMAN.md 6.1). --threads: 1 (the default) draws
-//!       the frames one by one, 0 on one thread per core; the bytes are the same.
+//!       error); --view timeline draws the frames the Studio's export of the whole timeline records, from 0 to the
+//!       last of them when --from and --to are left out, a frame no shot owns through the shot before it, held
+//!       (the Studio draws such a frame through its page's camera; CONTRACT-HUMAN.md 6.1, 10b). --threads: 1 (the
+//!       default) draws the frames one by one, 0 on one thread per core; the bytes are the same.
 //!
 //! Exit codes: 0 done, 1 the kernel answered an error, 2 the command line was not understood.
 
@@ -30,7 +33,7 @@ use std::io::{BufRead, Write};
 use cc_doc::Value;
 use cc_kernel::Kernel;
 
-const USAGE: &str = "usage: cozykernel serve [--root <dir>] | call <request json> | roundtrip <file> | summary <file> | version\n       cozykernel eval <script file> [--doc <file>] [--out <file>] [--strict]\n       cozykernel measure <file> [--frames a,b]\n       cozykernel render <file> --out <png> [--view plan|shot|sheet] [--shot s] [--frame n] [--frames a,b] [--width w] [--height h]\n       cozykernel frames <file> --dir <dir> [--from a --to b] [--view plan|shot|timeline] [--shot s] [--width w] [--height h] [--threads n]";
+const USAGE: &str = "usage: cozykernel serve [--root <dir>] | call <request json> | roundtrip <file> | summary <file> | version\n       cozykernel eval <script file> [--doc <file>] [--out <file>] [--strict]\n       cozykernel measure <file> [--frames a,b]\n       cozykernel render <file> --out <png> [--view plan|shot|sheet|timeline] [--shot s] [--frame n] [--frames a,b] [--width w] [--height h]\n       cozykernel frames <file> --dir <dir> [--from a --to b] [--view plan|shot|timeline] [--shot s] [--width w] [--height h] [--threads n]";
 
 fn usage() -> i32 {
 	eprintln!("{USAGE}");

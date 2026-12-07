@@ -188,3 +188,127 @@ fn the_timeline_is_what_the_studio_records() {
 	let empty = doc("fixtures", "07-empty.cclayproject");
 	assert_eq!(render(&empty, &RenderRequest { view: View::Timeline, frame: 0, width: w, height: h }).unwrap_err().code, ErrorCode::NotFound);
 }
+
+/// 03-multi-shot without the shots at `drop` (indices in stored order): a timeline with frames no shot owns.
+fn multi_shot_without(drop: &[usize]) -> Document {
+	let mut root = cc_doc::json::parse(&read("fixtures", "03-multi-shot.cclayproject")).unwrap();
+	let scene = &mut root.get_mut("scenes").unwrap().get_mut("scenes").unwrap().as_arr_mut().unwrap()[0];
+	let shots = scene.get_mut("shotDocument").unwrap().get_mut("shots").unwrap().as_arr_mut().unwrap();
+	for i in drop.iter().rev() {
+		shots.remove(*i);
+	}
+	Document::from_value(root).unwrap()
+}
+
+#[test]
+fn a_frame_no_shot_owns_is_drawn_through_the_shot_before_it_held() {
+	let (w, h) = (96, 54);
+	// shots 0-59, 60-131 (three camera keys), 132-199, 200-239 of a 360-frame timeline
+	let all = doc("fixtures", "03-multi-shot.cclayproject");
+	let ids: Vec<String> = all.shots().iter().map(|s| s.id.clone()).collect();
+	let draw = |d: &Document, view: View, frame: u32| encode_png(&render(d, &RenderRequest { view, frame, width: w, height: h }).unwrap());
+	// between two shots: the camera of the shot that ended before the frame, as it stood at that shot's last frame
+	let between = multi_shot_without(&[2]);
+	assert_eq!(timeline_frames(&between), 360);
+	let held = cc_measure::camera::camera_at(&between, &ids[1], 131.0).unwrap();
+	for f in [132u32, 165, 199] {
+		assert!(draw(&between, View::Timeline, f) == draw(&between, View::Free(held), f), "f{f} between two shots");
+		assert_eq!(render(&between, &RenderRequest { view: View::ShotAtFrame, frame: f, width: w, height: h }).unwrap_err().code, ErrorCode::NotFound, "f{f}: without the timeline view a frame no shot owns stays an error");
+	}
+	// the moving camera of the shot before is held where it ended, not where it began
+	assert!(draw(&between, View::Timeline, 165) != draw(&between, View::Free(cc_measure::camera::camera_at(&between, &ids[1], 60.0).unwrap()), 165));
+	assert!(draw(&between, View::Timeline, 200) == draw(&between, View::Shot(ids[3].clone()), 200));
+	// before every shot: the first shot's camera as it opens
+	let late = multi_shot_without(&[0, 1]);
+	let opening = cc_measure::camera::camera_at(&late, &ids[2], 132.0).unwrap();
+	for f in [0u32, 70, 131] {
+		assert!(draw(&late, View::Timeline, f) == draw(&late, View::Free(opening), f), "f{f} before the first shot");
+	}
+	// the same frames on several threads
+	let dir = scratch("gap");
+	let one = render_frames(&between, &View::Timeline, 120, 210, w, h, &dir).unwrap();
+	let want = bytes(&one);
+	let dir0 = scratch("gap-0");
+	assert!(bytes(&render_frames_threaded(&between, &View::Timeline, 120, 210, w, h, &dir0, 0).unwrap()) == want);
+	assert!(want[45] == draw(&between, View::Timeline, 165));
+	let _ = std::fs::remove_dir_all(&dir);
+	let _ = std::fs::remove_dir_all(&dir0);
+}
+
+#[test]
+fn the_timeline_s_length_follows_the_takes_and_the_shots() {
+	// src/timeline-extent.js: the longest take when a row holds one, else the timeline's own length; never ending
+	// before a shot's last frame. h03-sit: one take of 216 frames, frameCount 216, no shot.
+	let with = |frame_count: f64, shot: Option<(f64, f64)>, take: bool| {
+		let mut root = cc_doc::json::parse(&read("fixtures-human", "h03-sit.cclayproject")).unwrap();
+		let scene = &mut root.get_mut("scenes").unwrap().get_mut("scenes").unwrap().as_arr_mut().unwrap()[0];
+		if !take {
+			for row in scene.get_mut("stage").unwrap().get_mut("characters").unwrap().as_arr_mut().unwrap() {
+				row.set("motionTake", Value::Null);
+			}
+		}
+		let shots = scene.get_mut("shotDocument").unwrap();
+		shots.set("frameCount", Value::num(frame_count));
+		if let Some((start, end)) = shot {
+			// a shot record as the multi-shot fixture holds one, moved to the wanted frames
+			let mut record = cc_doc::json::parse(&read("fixtures", "03-multi-shot.cclayproject")).unwrap().path(&["scenes", "scenes"]).unwrap().as_arr().unwrap()[0].path(&["shotDocument", "shots"]).unwrap().as_arr().unwrap()[0].clone();
+			record.set("startFrame", Value::num(start));
+			record.set("endFrame", Value::num(end));
+			for key in record.get_mut("cameraKeys").unwrap().as_arr_mut().unwrap() {
+				key.set("frame", Value::num(start));
+			}
+			shots.set("shots", Value::Arr(vec![record]));
+		}
+		timeline_frames(&Document::from_value(root).unwrap())
+	};
+	assert_eq!(with(216.0, None, true), 216);
+	// a timeline longer than its longest take is recorded to the take's end
+	assert_eq!(with(480.0, None, true), 216);
+	// unless a shot ends later: then to that shot's last frame
+	assert_eq!(with(480.0, Some((0.0, 299.0)), true), 300);
+	assert_eq!(with(480.0, Some((0.0, 99.0)), true), 216);
+	// no take: the timeline's own length, and again never before a shot's end
+	assert_eq!(with(480.0, None, false), 480);
+	assert_eq!(with(240.0, Some((0.0, 99.0)), false), 240);
+}
+
+#[test]
+fn an_object_a_take_moves_is_drawn_where_its_track_puts_it() {
+	// h04-two: the take of char-h1 carries the block "sculpt-2" away from where its record stands
+	let d = doc("fixtures-human", "h04-two.cclayproject");
+	let bodies = cc_body::bodies(&d).unwrap();
+	let record = d.objects().into_iter().find(|o| o.id == "sculpt-2").unwrap();
+	let (w, h) = (320u32, 180u32);
+	let mut checked = 0;
+	for frame in [0u32, 96, 120, 144, 191] {
+		let pose = cc_body::object_pose_at(&bodies, "sculpt-2", frame).unwrap().unwrap();
+		let (pivot, quat) = (pose.pivot.unwrap(), pose.quat.unwrap());
+		// the block is 0.2 m high: its middle is 0.1 m over its base pivot, along its own up
+		let up = cc_body::q_rotate(quat, [0.0, 0.1, 0.0]);
+		let on_track = [pivot[0] + up[0], pivot[1] + up[1], pivot[2] + up[2]];
+		let on_record = [record.x, record.y + 0.1, record.z];
+		let apart = ((on_track[0] - on_record[0]).powi(2) + (on_track[1] - on_record[1]).powi(2) + (on_track[2] - on_record[2]).powi(2)).sqrt();
+		let middle = [(on_track[0] + on_record[0]) / 2.0, (on_track[1] + on_record[1]) / 2.0, (on_track[2] + on_record[2]) / 2.0];
+		// a camera off to the side of the line between the two places, so they stand apart on the picture
+		let side = [-(on_track[2] - on_record[2]), 0.0, on_track[0] - on_record[0]];
+		let n = (side[0] * side[0] + side[2] * side[2]).sqrt();
+		let eye = if n > 1e-6 { [middle[0] + side[0] / n * 4.0, middle[1] + 2.0, middle[2] + side[2] / n * 4.0] } else { [middle[0] + 4.0, middle[1] + 2.0, middle[2] + 0.5] };
+		let camera = looking(eye, middle, 50.0);
+		let (ids, owners) = coverage(&d, &camera, frame, w, h, Some("sculpt-2")).unwrap();
+		assert_eq!(ids, vec!["sculpt-2".to_string()], "f{frame}");
+		let projector = cc_measure::camera::Projector::of(&camera);
+		let pixel = |p: [f64; 3]| {
+			let c = projector.to_camera(p);
+			let (nx, ny) = (c[0] / -c[2] / (camera.aspect * projector.tan_v), c[1] / -c[2] / projector.tan_v);
+			(((nx + 1.0) * 0.5 * w as f64) as u32, ((1.0 - ny) * 0.5 * h as f64) as u32)
+		};
+		let (tx, ty) = pixel(on_track);
+		assert_eq!(owners[(ty * w + tx) as usize], Some(0), "f{frame}: the block shows where its track puts it");
+		if apart > 0.5 {
+			let (rx, ry) = pixel(on_record);
+			assert_eq!(owners[(ry * w + rx) as usize], None, "f{frame}: the block does not show where its record stands ({apart:.2} m away)");
+			checked += 1;
+		}
+	}
+	assert!(checked >= 2, "the track carries the block away from its record on {checked} of the frames looked at");
+}
