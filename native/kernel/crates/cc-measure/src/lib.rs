@@ -184,10 +184,11 @@ pub fn person_facts(doc: &Document) -> KernelResult<Vec<Fact>> {
 	Ok(doc.characters().iter().filter(|c| c.is_box_person() && !c.hidden).flat_map(|c| person::figure_facts(c, frame_count, &set)).collect())
 }
 
-/// Each interpreted, not hidden object's own boxes (kind `parts`), objects in document order.
+/// Each interpreted object's own boxes (kind `parts`; a hidden object's recipe too, as the base's box check reads
+/// the recipe alone), objects in document order.
 pub fn object_facts(doc: &Document) -> KernelResult<Vec<Fact>> {
 	let last = doc.frame_count().max(1) - 1;
-	Ok(doc.objects().iter().filter(|o| o.interpreted() && !o.hidden).filter_map(|o| parts::object_fact(o, last)).collect())
+	Ok(doc.objects().iter().filter(|o| o.interpreted()).filter_map(|o| parts::object_fact(o, last)).collect())
 }
 
 /// Each shot's camera over its sampled frames (kinds `size`, `cut`, `behind`, `hidden`, `view`), shots in document

@@ -128,18 +128,22 @@ fn body_points(place: &Placement, scale: f64) -> Vec<V3> {
 	kept
 }
 
-/// Where the segment from `eye` to `p` enters a solid, as a share of its length; none when it misses or when the
-/// eye is inside the solid (a room the camera stands in hides nothing). `strict`: a solid met only at `p` itself
-/// does not count.
-fn entry(solid: &SolidBox, eye: V3, p: V3, strict: bool) -> Option<f64> {
-	let (t_in, t_out) = solid.line(eye, geom::sub(p, eye))?;
-	if t_in < 0.0 && t_out > 0.0 {
+/// A point this close (m) behind a surface still shows: a foot on a step (src/solid-shape.js SURFACE_M).
+const SURFACE_M: f64 = 0.02;
+
+/// Where the segment from `eye` to `p` first crosses a solid's surface, as a share of its length: the face it enters
+/// by, or the face it leaves by when the eye is inside; none when it crosses no surface before the last 0.02 m
+/// (src/solid-shape.js hits).
+fn entry(solid: &SolidBox, eye: V3, p: V3) -> Option<f64> {
+	let d = geom::sub(p, eye);
+	let span = geom::length(d);
+	if !(span > SURFACE_M) {
 		return None;
 	}
-	let lo = t_in.max(0.0);
-	let limit_ok = if strict { lo < 1.0 - 1e-9 } else { lo <= 1.0 };
-	if limit_ok && t_out >= 0.0 {
-		Some(lo)
+	let (t_in, t_out) = solid.line(eye, d)?;
+	let t = if t_in >= 0.0 { t_in } else if t_out >= 0.0 { t_out } else { return None };
+	if t < 1.0 - SURFACE_M / span {
+		Some(t)
 	} else {
 		None
 	}
@@ -149,7 +153,7 @@ fn entry(solid: &SolidBox, eye: V3, p: V3, strict: bool) -> Option<f64> {
 fn hider(set: &Set, eye: V3, p: V3) -> Option<usize> {
 	let mut best: Option<(usize, f64)> = None;
 	for b in &set.boxes {
-		if let Some(t) = entry(&b.solid, eye, p, false) {
+		if let Some(t) = entry(&b.solid, eye, p) {
 			if best.map(|(_, bt)| t < bt).unwrap_or(true) {
 				best = Some((b.object, t));
 			}
@@ -344,7 +348,7 @@ impl<'a> Blockers<'a> {
 			if id == own {
 				return;
 			}
-			if let Some(t) = entry(solid, eye, p, true) {
+			if let Some(t) = entry(solid, eye, p) {
 				if best.map(|(_, bt)| t < bt).unwrap_or(true) {
 					best = Some((id, t));
 				}
