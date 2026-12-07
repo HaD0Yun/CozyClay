@@ -405,9 +405,11 @@ Delta first and compact; what was told before is counted, not repeated.
   reframed. What was told is part of the session and is journaled with it.
 - `text` is the same content as the model reads it, written by the kernel so the native tools and the page show the
   same words: a head line `ok: <+added ~changed -removed reframed x> (<n> unchanged) | <counts>`, one line per note,
-  one line per new fact as `<name or id> f<first>-<last> <text>`, one line per query, then
-  `<n> earlier notes still stand; <n> gone`, then one `not measured: <what> <id>: <reason>` line per entry. No time in
-  it (the base's head line has seconds; a clock would break determinism).
+  one line per new fact as `<name or id> f<first>-<last> <text>` (a `parts` fact, which has no time, as
+  `<name or id>: <text>`), one line per query, then `<n> earlier notes still stand; <n> earlier notes gone` (each
+  part only when its count is above 0, as the base writes it; no line when both are 0), then one
+  `not measured: <what> <id>: <reason>` line per entry. No time in it (the base's head line has seconds; a clock
+  would break determinism).
 - An error is the error envelope with `code: "SCRIPT"`, the `line`, and the message; the document is unchanged and the
   host says so in the words the base uses ("Nothing ran." before any record was written is always the case here:
   an eval is one transaction).
@@ -628,9 +630,11 @@ What each lane proves on them:
 - all: `node tools/same-surfaces.mjs` (92 calls today, native against WASM): 0 different. It prints how many calls
   are still `NOT_BUILT`, so equal is never read as built.
 
-Today (core lane, measure lane's bodies still `NOT_BUILT` in its tree): `cargo test --workspace` passes except the ui
-lane's `cc-wasm` unit test, which still expects `eval` to be `NOT_BUILT`; `same-surfaces` 92 calls, 0 different, 34 not
-built yet (all in cc-measure and cc-render, reached through `measure`, `render` and the rest heights of an `eval`).
+Today (core lane, measure lane's bodies still `NOT_BUILT` in its tree): `cargo test --workspace` passes;
+`same-surfaces` 92 calls, 0 different, 34 not built yet (all in cc-measure and cc-render, reached through `measure`,
+`render` and the rest heights of an `eval`). Three of the core lane's tests compare nothing while cc-measure is
+`NOT_BUILT` and say so in their output (`own_measure`, the second half of `incremental` and of `determinism`); with
+cc-measure built they run on the kernel's own measurement.
 
 ## 17 Open questions a lane settles (and says how in its handoff)
 
@@ -702,6 +706,29 @@ Settled (section 17):
    record removes its name. The first person a script declares takes a box person (`proxy-figure`) of the stage no
    name binds; a rig character is never taken (it is carried, section 2).
 5. `color=tan` stays refused (equality with the base).
+
+Added by the lane's review (one pass, on the same branch):
+
+- Subjects follow the names (section 6.3). After every eval each declared shot's `subjectIds` are the ids of the
+  people its declaration names, in the declarations' order (all people when it names none): a person deleted and
+  declared again in a later eval has a new id, and a shot of everyone gains a person declared later. A shot whose
+  record a page edited keeps the page's subjects until its name is declared again. (The base left the old ids in the
+  record and looked the names up again for its checks; the kernel's measurement reads the record.)
+- A person removed (`del`, or its name declared as another kind) is a change of the people a shot is framed from:
+  shots framed from subjects are framed again, as for a person moved or added. A shot left with no person keeps its
+  camera and its record, and the eval that removed its last person says `<shot>: no person to frame` in its notes
+  (the base's sentence). The base failed the whole eval when it framed again and found such a shot.
+- Evals one after another write what one eval of all their scripts writes (records by script name, declared values,
+  vars, defs), proven on scripts made by rule (`crates/cc-kernel/tests/incremental.rs`). The one exception, the
+  same as on the base: a person who sits or lies is rested when the person is written, so a later eval that changes
+  the set under it leaves its height where it was, and the facts say what then carries it.
+- Observation (section 8): facts of kind `size` and `view` (a shot's picture as a whole; the kinds are read by
+  name) are told for the shots the eval added, changed or framed again; what a shot cuts, hides or has behind the
+  camera is told whenever it is new. The line of earlier notes and of a `parts` fact are written as the base wrote
+  them (section 8).
+- Journal (section 12): a journal that holds only its header (a process killed before the first document was
+  written whole) is started again by the next process (`Store::continue_journal`); a replay skips a header that is
+  not the first line.
 
 Also settled by the eval (section 6.3): a person declared again is written whole from its value: `tint` = its colour
 (null without one; the base's `character.set` left the old tint), `scale` = its scale or 1, and a sitting or lying

@@ -45,9 +45,34 @@ fn frames_text(f: &Fact) -> String {
 	}
 }
 
-/// `<name or id> f<first>-<last> <text>`.
+/// `<name or id> f<first>-<last> <text>`; a fact about a thing's own boxes has no time and is written
+/// `<name or id>: <text>`, as the base writes its box check.
 pub fn fact_line(doc: &Document, f: &Fact) -> String {
-	format!("{} {} {}", name_of(doc, &f.subject).unwrap_or_else(|| f.subject.clone()), frames_text(f), f.text)
+	let who = name_of(doc, &f.subject).unwrap_or_else(|| f.subject.clone());
+	if f.kind == FactKind::Parts {
+		return format!("{who}: {}", f.text);
+	}
+	format!("{who} {} {}", frames_text(f), f.text)
+}
+
+/// A fact that describes a shot's picture as a whole (how large the subjects read, what the frame shows of each
+/// thing and person): told for the shots an eval made, changed or framed again, as the base tells a shot's size.
+/// What a shot cuts, hides or has behind the camera is told whenever it is new. The kind is read by its name, so a
+/// kind the measurement adds under one of these names is held to the same rule.
+fn of_the_picture(f: &Fact) -> bool {
+	matches!(f.kind.as_str(), "size" | "view")
+}
+
+/// `2 earlier notes still stand; 1 earlier note gone`: each part only when it counts something (the base's line).
+fn earlier_line(standing: usize, gone: usize) -> Option<String> {
+	let mut parts = Vec::new();
+	if standing > 0 {
+		parts.push(format!("{} still {}", plural(standing, "earlier note", "earlier notes"), if standing == 1 { "stands" } else { "stand" }));
+	}
+	if gone > 0 {
+		parts.push(format!("{} gone", plural(gone, "earlier note", "earlier notes")));
+	}
+	(!parts.is_empty()).then(|| parts.join("; "))
 }
 
 /// The counts the head line tells, from the declared names (as the base counts them).
@@ -134,7 +159,7 @@ pub fn observe(doc: &Document, outcome: &EvalOutcome, measure: &dyn Measure, tol
 			let focus: Vec<String> = outcome.added.iter().chain(outcome.changed.iter()).chain(outcome.reframed.iter()).filter_map(|n| block.names.iter().find(|b| &b.name == n && b.kind == "shot").map(|b| b.id.clone())).collect();
 			let current: Vec<&Fact> = all.iter().filter(|f| f.kind != FactKind::NotMeasured && f.kind != FactKind::Clear).collect();
 			let now_ids: Vec<String> = current.iter().map(|f| f.identity()).collect();
-			let tellable = |f: &&&Fact| f.kind != FactKind::Size || focus.contains(&f.subject);
+			let tellable = |f: &&&Fact| !of_the_picture(f) || focus.contains(&f.subject);
 			let fresh: Vec<&Fact> = current.iter().filter(tellable).filter(|f| !told.contains(&f.identity())).copied().collect();
 			let standing = told.iter().filter(|t| now_ids.contains(t)).count();
 			let gone = told.iter().filter(|t| !now_ids.contains(t)).count();
@@ -157,8 +182,8 @@ pub fn observe(doc: &Document, outcome: &EvalOutcome, measure: &dyn Measure, tol
 	};
 	let query_lines = queries(doc, outcome, measured.as_ref().ok().map(|v| v.as_slice()));
 	lines.extend(query_lines.iter().cloned());
-	if measured.is_ok() {
-		lines.push(format!("{} still {}; {} gone", plural(standing, "earlier note", "earlier notes"), if standing == 1 { "stands" } else { "stand" }, gone));
+	if let Some(line) = earlier_line(standing, gone).filter(|_| measured.is_ok()) {
+		lines.push(line);
 	}
 	let unmeasured = not_measured(doc);
 	for u in unmeasured.as_arr().unwrap_or(&[]) {

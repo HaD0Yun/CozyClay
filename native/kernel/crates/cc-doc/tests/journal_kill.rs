@@ -22,8 +22,7 @@ fn big_object(k: usize) -> Value {
 fn journal_writer_child() {
 	let dir = std::env::var("COZY_JOURNAL_DIR").unwrap();
 	let (journal, lines) = FileJournal::open(&dir).unwrap();
-	let mut store = if lines.is_empty() { Store::with_journal(Document::new_project(Form::Box), Box::new(journal)) } else { Store::replay(&lines, Some(Box::new(journal))).unwrap() };
-	store.start_journal().unwrap();
+	let mut store = Store::continue_journal(Document::new_project(Form::Box), Box::new(journal), &lines).unwrap();
 	let first = store.doc().objects().len() + 1;
 	for k in first..200000usize {
 		store
@@ -90,4 +89,30 @@ fn journal_survives_a_kill_mid_write() {
 	let _ = std::fs::remove_dir_all(&root);
 	println!("journal kill: {runs} kills, {cuts} left a cut last line, {total} commits replayed in all");
 	assert!(runs == 24);
+}
+
+/// A process killed between the journal's header and its first document (or while it wrote that document, the
+/// longest line of a journal) leaves a header alone. The next process starts the journal's document itself, and
+/// the one after it replays past the two headers.
+#[test]
+fn a_journal_killed_before_its_first_document_opens_again() {
+	use std::io::Write;
+	let dir = std::env::temp_dir().join(format!("cozy-journal-header-{}", std::process::id()));
+	let _ = std::fs::remove_dir_all(&dir);
+	std::fs::create_dir_all(&dir).unwrap();
+	let dir = dir.to_str().unwrap().to_string();
+	let mut f = std::fs::File::create(format!("{dir}/{JOURNAL_FILE}")).unwrap();
+	f.write_all(b"{\"journal\":\"cozykernel\",\"version\":1}\n{\"n\":1,\"kind\":\"open\",\"revision\":1,\"branch\":\"main\",\"document\":{\"app\":\"cozy").unwrap();
+	drop(f);
+	let (journal, lines) = FileJournal::open(&dir).unwrap();
+	assert_eq!(lines.len(), 1, "the cut document line is cut off; the header stays");
+	let mut store = Store::continue_journal(Document::new_project(Form::Box), Box::new(journal), &lines).unwrap();
+	store.transact("patch", |doc| { doc.root.set("name", Value::str("after the kill")); Ok(()) }).unwrap();
+	store.checkpoint(Some("kept")).unwrap();
+	drop(store);
+	let (journal, lines) = FileJournal::open(&dir).unwrap();
+	let again = Store::continue_journal(Document::new_project(Form::Box), Box::new(journal), &lines).unwrap();
+	assert_eq!((again.revision(), again.doc().root.get("name")), (2, Some(&Value::str("after the kill"))));
+	assert_eq!(again.list().unwrap().checkpoints.len(), 1);
+	let _ = std::fs::remove_dir_all(&dir);
 }

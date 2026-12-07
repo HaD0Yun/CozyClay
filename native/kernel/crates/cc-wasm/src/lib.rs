@@ -77,7 +77,11 @@ mod tests {
 		assert_eq!(call(r#"{"id":1,"method":"version"}"#), r#"{"id":1,"ok":true,"result":{"kernel":"0.1.0","contract":1}}"#);
 		let opened = call(r#"{"id":2,"method":"new","session":"page","params":{"form":"box"}}"#);
 		assert!(opened.starts_with(r#"{"id":2,"ok":true,"result":{"revision":1,"branch":"main","form":"box","#), "{opened}");
-		assert!(call(r#"{"id":3,"method":"eval","session":"page","params":{"script":"a = box(1, 1, 1)"}}"#).contains(r#""code":"NOT_BUILT""#));
+		// an eval answers what the kernel itself answers to the same requests, whatever is built behind it
+		let eval = r#"{"id":3,"method":"eval","session":"page","params":{"script":"a = box(1, 1, 1)"}}"#;
+		let mut kernel = cc_kernel::Kernel::new();
+		kernel.handle(r#"{"id":2,"method":"new","session":"page","params":{"form":"box"}}"#);
+		assert_eq!(call(eval), kernel.handle(eval));
 		assert!(call("not json").contains(r#""code":"INVALID_DOCUMENT""#));
 	}
 }

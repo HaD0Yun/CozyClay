@@ -1,10 +1,10 @@
 // Runs request lines through the kernel's WASM build (examples/determinism.rs) in Node and writes the response
-// lines: node run-wasm.mjs <module.wasm> <requests.jsonl> <responses.jsonl>
+// lines: node run-wasm.mjs <module.wasm> <requests.jsonl> <responses.jsonl> [export that answers = det_handle]
 import { readFileSync, writeFileSync } from "node:fs";
 
-const [wasmPath, requestsPath, outPath] = process.argv.slice(2);
+const [wasmPath, requestsPath, outPath, handle = "det_handle"] = process.argv.slice(2);
 const { instance } = await WebAssembly.instantiate(readFileSync(wasmPath), {});
-const { memory, det_alloc, det_handle } = instance.exports;
+const { memory, det_alloc } = instance.exports, det_handle = instance.exports[handle];
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 const out = [];
 for (const line of readFileSync(requestsPath, "utf8").split("\n").filter(Boolean)) {

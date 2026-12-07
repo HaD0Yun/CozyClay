@@ -720,11 +720,13 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 	let live = |doc: &Document, block: &Block, name: &str, kind: &str| -> Option<String> { block.id_of(name).filter(|id| collection_ids(doc, kind).contains(id)) };
 
 	// deletions, and names whose kind changed
+	let mut person_gone = false;
 	for name in &run.deletes {
 		if let Some(kind) = prev_kind(name) {
 			if let Some(id) = live(doc, &block, name, kind) {
 				remove_record(doc, kind, &id)?;
 			}
+			person_gone |= kind == "person";
 			out.removed.push(name.clone());
 		}
 		block.unbind(name);
@@ -735,6 +737,7 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 				if let Some(id) = live(doc, &block, name, was) {
 					remove_record(doc, was, &id)?;
 				}
+				person_gone |= was == "person";
 				block.unbind(name);
 			}
 		}
@@ -825,7 +828,11 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 			out.added.push(name.clone());
 		}
 	}
-	if people_moved {
+	// a person removed is a change of the people a shot is framed from, as one moved or added is. A shot left with
+	// no person at all keeps its camera (there is nothing to frame it from); the eval that removed its last person
+	// says so below. (The base framed again only for moved or added people, and failed the whole eval on a shot
+	// left without people.)
+	if people_moved || person_gone {
 		for (name, d) in &run.decls.items {
 			let Rec::Shot(shot) = &*d.value else { continue };
 			if shot.intent.is_none() || redo.contains(name) {
@@ -833,7 +840,7 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 			}
 			let Some(id) = live(doc, &block, name, "shot") else { continue };
 			let line = line_of(name).max(state.decls.get(name).map(|d| d.line).unwrap_or(0));
-			let subject_ids = subjects_of(&run, &block, shot, None).map_err(|m| fail(line, name, m))?;
+			let Ok(subject_ids) = subjects_of(&run, &block, shot, None) else { continue };
 			frame_shot(doc, &mut block, probe, &id, &subject_ids, shot.start, None, shot.intent.as_ref()).map_err(|m| fail_with(line, name, m))?;
 			out.reframed.push(name.clone());
 		}
@@ -841,6 +848,30 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 	for name in &shots {
 		if !redo.contains(name) {
 			out.same.push(name.clone());
+		}
+	}
+	// a shot's record names the people its declaration names, in the declarations' order. When a person was made
+	// again under a new id, joined or left a shot of everyone, or changed its place among the names, the shots'
+	// records follow, so the record is what one eval of the whole script would write; the measurement reads the
+	// record. A shot whose record a page edited keeps the page's subjects. A shot left with no person keeps its
+	// record, and the eval that took its last person away says so.
+	for (name, d) in &run.decls.items {
+		let Rec::Shot(shot) = &*d.value else { continue };
+		let Some(id) = live(doc, &block, name, "shot") else { continue };
+		if block.ids.iter().any(|(n, _, _, edited)| n == name && *edited) && !run.touched.contains(name) {
+			continue;
+		}
+		match subjects_of(&run, &block, shot, None) {
+			Ok(ids) => {
+				let held: Vec<String> = doc.shots().into_iter().find(|s| s.id == id).map(|s| s.subject_ids).unwrap_or_default();
+				if held != ids {
+					if let Some(row) = shots_mut(doc)?.iter_mut().find(|r| r.get("id").and_then(Value::as_str) == Some(&id)) {
+						row.set("subjectIds", Value::Arr(ids.iter().map(|x| s(x)).collect()));
+					}
+				}
+			}
+			Err(_) if person_gone => notes.push(format!("{name}: no person to frame")),
+			Err(_) => {}
 		}
 	}
 	out.notes = notes;

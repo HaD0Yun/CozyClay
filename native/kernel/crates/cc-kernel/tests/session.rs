@@ -6,90 +6,19 @@
 #[path = "support/double.rs"]
 mod double;
 
+#[path = "support/calls.rs"]
+mod calls;
+
+use calls::*;
 use cc_doc::json::{self, Value};
 use cc_doc::model::Document;
 use cc_doc::snapshot;
 use cc_kernel::Kernel;
 
-fn call(k: &mut Kernel, method: &str, params: &str) -> Value {
-	let line = format!(r#"{{"method":"{method}","session":"s","params":{params}}}"#);
-	json::parse(&k.handle(&line)).unwrap()
-}
-fn result(v: &Value) -> &Value {
-	assert_eq!(v.get("ok"), Some(&Value::Bool(true)), "{}", v.to_json());
-	v.get("result").unwrap()
-}
-fn error(v: &Value) -> (&str, Option<f64>, &str) {
-	assert_eq!(v.get("ok"), Some(&Value::Bool(false)), "{}", v.to_json());
-	let e = v.get("error").unwrap();
-	(e.get("code").and_then(Value::as_str).unwrap(), e.get("line").and_then(Value::as_f64), e.get("message").and_then(Value::as_str).unwrap())
-}
-fn eval(k: &mut Kernel, script: &str) -> Value {
-	call(k, "eval", &Value::obj(vec![("script", Value::str(script))]).to_json())
-}
-fn text(v: &Value) -> String {
-	result(v).get("text").and_then(Value::as_str).unwrap().to_string()
-}
-fn doc(k: &mut Kernel) -> Value {
-	result(&call(k, "doc", "{}")).get("document").unwrap().clone()
-}
-fn revision(k: &mut Kernel) -> f64 {
-	result(&call(k, "revision", "{}")).get("revision").and_then(Value::as_f64).unwrap()
-}
 fn new_kernel() -> Kernel {
 	let mut k = double::double_kernel();
 	result(&json::parse(&k.handle(r#"{"method":"new","session":"s","params":{"form":"box"}}"#)).unwrap());
 	k
-}
-
-/// Every number the observation's text tells, checked against its fields and the document (rule 7).
-fn check_observation(k: &mut Kernel, obs: &Value) {
-	let r = result(obs);
-	let t = r.get("text").and_then(Value::as_str).unwrap();
-	let lines: Vec<&str> = t.lines().collect();
-	let counts = r.get("counts").unwrap();
-	let n = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).unwrap() as usize;
-	let (things, boxes, people, shots) = (n(counts, "things"), n(counts, "boxes"), n(counts, "people"), n(counts, "shots"));
-	let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-	assert!(lines[0].ends_with(&format!("| {} ({}), {}, {}", plural(things, "thing", "things"), plural(boxes, "box", "boxes"), plural(people, "person", "people"), plural(shots, "shot", "shots"))), "{t}");
-	// the counts are the document's records the names bind
-	let d = Document::from_value(doc(k)).unwrap();
-	let block = d.kernel_block();
-	assert_eq!(things, block.names.iter().filter(|b| b.kind == "thing").count());
-	assert_eq!(people, block.names.iter().filter(|b| b.kind == "person").count());
-	assert_eq!(shots, block.names.iter().filter(|b| b.kind == "shot").count());
-	let bound_boxes: usize = d.objects().iter().filter(|o| block.names.iter().any(|b| b.id == o.id)).map(|o| o.parts.len()).sum();
-	assert_eq!(boxes, bound_boxes, "boxes told = boxes in the bound records");
-	for b in &block.names {
-		let exists = match b.kind.as_str() {
-			"thing" => d.objects().iter().any(|o| o.id == b.id),
-			"person" => d.characters().iter().any(|c| c.id == b.id),
-			_ => d.shots().iter().any(|s| s.id == b.id),
-		};
-		assert!(exists, "the name {} binds a record that exists", b.name);
-	}
-	// the head's delta and unchanged count are the changed fields
-	let changed = r.get("changed").unwrap();
-	let names = |key: &str| changed.get(key).and_then(Value::as_arr).unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect::<Vec<_>>();
-	for (key, mark) in [("added", "+"), ("changed", "~"), ("removed", "-"), ("reframed", "reframed ")] {
-		for name in names(key) {
-			assert!(lines[0].contains(&format!("{mark}{name}")), "{key} {name} in {t}");
-		}
-	}
-	let same = n(changed, "same");
-	assert_eq!(lines[0].contains(&format!("({same} unchanged)")), same > 0, "{t}");
-	// one line per new fact, and the counts of earlier ones
-	let facts = r.get("facts").and_then(Value::as_arr).unwrap();
-	for f in facts {
-		let text = f.get("text").and_then(Value::as_str).unwrap();
-		assert!(lines.iter().any(|l| l.ends_with(text)), "fact {text} has its line");
-	}
-	if let (Some(standing), Some(gone)) = (r.get("standing").and_then(Value::as_f64), r.get("gone").and_then(Value::as_f64)) {
-		let earlier = format!("{} earlier note{} still stand{}; {} gone", standing, if standing == 1.0 { "" } else { "s" }, if standing == 1.0 { "s" } else { "" }, gone);
-		assert!(lines.contains(&earlier.as_str()), "{earlier} in {t}");
-	}
-	let fact_lines = lines.len() - 1 - r.get("notes").and_then(Value::as_arr).unwrap().len() - r.get("queries").and_then(Value::as_arr).unwrap().len() - r.get("notMeasured").and_then(Value::as_arr).unwrap().len() - usize::from(r.get("standing").is_some());
-	assert_eq!(fact_lines, facts.len(), "one text line per new fact: {t}");
 }
 
 const SCENE: &str = "table = box(0.7, 0.74, 0.7, at=(-2.8, -0.3), color=wood)\ncup = box(0.08, 0.1, 0.08) | on(table)\nseat = box(0.45, 0.45, 0.45, at=(1, 1))\nana = person(stand, at=(2, -4)) | pin(30, (2, -2.4)) | pin(116, seat, sit, face=0)\nben = person(sit, at=seat, face=180)\ns1 = shot(0, 120, subjects=[ana, ben], size=wide)\ntop = shot(120, 200, eye=(0, 6, -3), look=(0, 0.5, 0), lens=28)";
@@ -249,6 +178,43 @@ fn the_first_person_takes_a_box_person_no_name_binds() {
 	let ids: Vec<String> = d.characters().iter().map(|c| c.id.clone()).collect();
 	assert_eq!(ids, ["character-page-1", "character-k1"]);
 	assert_eq!(d.kernel_block().names[0].id, "character-page-1");
+}
+
+#[test]
+fn a_shot_s_record_names_the_people_its_line_names_after_they_are_removed_and_made_again() {
+	let mut k = new_kernel();
+	eval(&mut k, "ana = person(stand, at=(0, -2))\nben = person(stand, at=(2, -2))\nplaced = shot(0, 100, subjects=[ana], eye=(0, 1.6, -6), look=(0, 1, 0), lens=35)\nframed = shot(100, 200, subjects=[ana, ben], size=wide)\neveryone = shot(200, 300, eye=(0, 1.6, -8), look=(0, 1, 0), lens=35)");
+	let subjects = |k: &mut Kernel| -> Vec<(String, Vec<String>)> {
+		let d = Document::from_value(doc(k)).unwrap();
+		let block = d.kernel_block();
+		let name = |id: &str| block.names.iter().find(|b| b.id == id).map(|b| b.name.clone()).unwrap_or_else(|| format!("({id})"));
+		d.shots().iter().map(|shot| (name(&shot.id), shot.subject_ids.iter().map(|id| name(id)).collect())).collect()
+	};
+	let named = |list: &[(&str, &[&str])]| -> Vec<(String, Vec<String>)> { list.iter().map(|(n, s)| (n.to_string(), s.iter().map(|x| x.to_string()).collect())).collect() };
+	assert_eq!(subjects(&mut k), named(&[("placed", &["ana"]), ("framed", &["ana", "ben"]), ("everyone", &["ana", "ben"])]));
+	// the person removed: the shot framed from people is framed again from who is left, the shot of everyone loses
+	// it, and the shot left with no one keeps its record and is named in a note
+	let gone = eval(&mut k, "del(ana)");
+	check_observation(&mut k, &gone);
+	let t = text(&gone);
+	assert!(t.starts_with("ok: -ana reframed framed |"), "{t}");
+	assert!(t.lines().any(|l| l == "placed: no person to frame"), "{t}");
+	assert_eq!(subjects(&mut k), named(&[("placed", &["(character-k1)"]), ("framed", &["ben"]), ("everyone", &["ben"])]));
+	// nothing about it is said again by an eval that removes no one
+	assert!(!text(&eval(&mut k, "k = 1")).contains("no person to frame"));
+	// declared again: a new record id, and every shot that names the person names the new record
+	let back = eval(&mut k, "ana = person(stand, at=(1, -3))");
+	check_observation(&mut k, &back);
+	assert!(text(&back).starts_with("ok: +ana reframed framed |"), "{}", text(&back));
+	assert_eq!(subjects(&mut k), named(&[("placed", &["ana"]), ("framed", &["ana", "ben"]), ("everyone", &["ben", "ana"])]));
+	// a page's choice of subjects stays until the shot's line is written again
+	let d = Document::from_value(doc(&mut k)).unwrap();
+	let (shot, ben) = (d.shots()[2].id.clone(), d.kernel_block().names.iter().find(|b| b.name == "ben").unwrap().id.clone());
+	result(&call(&mut k, "patch", &format!(r#"{{"ops":[{{"op":"set","in":"shots","id":"{shot}","fields":{{"subjectIds":["{ben}"]}}}}]}}"#)));
+	eval(&mut k, "cy = person(stand, at=(3, -3))");
+	assert_eq!(subjects(&mut k)[2], named(&[("everyone", &["ben"])])[0], "edited by the page: left as the page set it");
+	eval(&mut k, "everyone = shot(200, 300, eye=(0, 1.6, -9), look=(0, 1, 0), lens=35)");
+	assert_eq!(subjects(&mut k)[2], named(&[("everyone", &["ben", "ana", "cy"])])[0]);
 }
 
 #[test]

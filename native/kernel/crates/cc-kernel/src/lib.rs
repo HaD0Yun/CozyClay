@@ -117,13 +117,7 @@ impl Session {
 
 	/// A session that continues journal `lines` (when there are any) and appends to `journal`.
 	pub fn with_journal_lines(doc: Option<Document>, journal: Box<dyn JournalSink>, lines: &[String]) -> KernelResult<Session> {
-		let store = if lines.is_empty() {
-			let mut store = Store::with_journal(doc.unwrap_or_else(|| Document::new_project(Form::Box)), journal);
-			store.start_journal()?;
-			store
-		} else {
-			Store::replay(lines, Some(journal))?
-		};
+		let store = Store::continue_journal(doc.unwrap_or_else(|| Document::new_project(Form::Box)), journal, lines)?;
 		Ok(Session::with_store(store))
 	}
 

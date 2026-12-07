@@ -143,6 +143,10 @@ fn io(message: impl Into<String>) -> KernelError {
 fn num(n: u64) -> Value {
 	Value::num(n as f64)
 }
+/// A journal's header line: `{"journal":"cozykernel","version":1}`.
+fn is_header(line: &Value) -> bool {
+	line.get("journal").is_some() && line.get("kind").is_none()
+}
 
 impl Store {
 	/// A store that holds `doc` at revision 1 on branch "main", with no history and no journal.
@@ -222,6 +226,9 @@ impl Store {
 		}
 		let mut store: Option<Store> = None;
 		for (i, v) in values.iter().enumerate().skip(1) {
+			if is_header(v) {
+				continue; // a process killed between the header and the open line left a header; the next wrote its own
+			}
 			let bad = |what: &str| io(format!("journal line {}: {what}", i + 1));
 			let kind = v.get("kind").and_then(Value::as_str).ok_or_else(|| bad("no kind"))?;
 			let revision = v.get("revision").and_then(Value::as_f64).map(|r| r as u64);
@@ -299,6 +306,17 @@ impl Store {
 		s.journal = journal;
 		s.journal_started = s.journal.is_some();
 		Ok(s)
+	}
+
+	/// The store a journal continues: the one its lines replay to, or a new store on `doc` when the journal holds
+	/// no opened document yet (no line at all, or only the header a process killed while it opened left behind).
+	pub fn continue_journal(doc: Document, journal: Box<dyn JournalSink>, lines: &[String]) -> KernelResult<Store> {
+		if lines.iter().all(|line| json::parse(line).map(|v| is_header(&v)).unwrap_or(false)) {
+			let mut store = Store::with_journal(doc, journal);
+			store.start_journal()?;
+			return Ok(store);
+		}
+		Store::replay(lines, Some(journal))
 	}
 
 	pub fn doc(&self) -> &Document {
