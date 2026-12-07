@@ -161,6 +161,8 @@ impl Session {
 			"measure" => self.measure(params),
 			"render" => self.render(params),
 			"frames" => self.frames(params),
+			// human projects (CONTRACT-HUMAN.md 4): the lang lane writes them
+			"prepare" | "asks" | "fulfil" => Err(KernelError::not_built(&format!("the method {method}"))),
 			_ => Err(KernelError::new(ErrorCode::InvalidArgument, format!("unknown method {method}")).at_path("$.method")),
 		}
 	}
@@ -324,7 +326,13 @@ impl Session {
 		let from = frame_number(params, "from")?.ok_or_else(|| invalid("\"from\" is the first frame", "$.params.from"))?;
 		let to = frame_number(params, "to")?.ok_or_else(|| invalid("\"to\" is the last frame", "$.params.to"))?;
 		let dir = params.get("dir").and_then(Value::as_str).ok_or_else(|| invalid("\"dir\" is the folder the files go to", "$.params.dir"))?;
-		let files = cc_render::render_frames(doc, &self.view_of(params)?, from, to, width, height, dir)?;
+		// "threads" (CONTRACT-HUMAN.md 6.1): absent or 1 draws the frames one by one; 0 is one thread per core
+		let threads = match params.get("threads") {
+			None | Some(Value::Null) => 1,
+			Some(value) => value.as_finite().filter(|n| *n >= 0.0 && *n <= 256.0 && n.fract() == 0.0).map(|n| n as u32).ok_or_else(|| invalid("\"threads\" is a whole number from 0 (one per core) to 256", "$.params.threads"))?,
+		};
+		let view = self.view_of(params)?;
+		let files = if threads == 1 { cc_render::render_frames(doc, &view, from, to, width, height, dir)? } else { cc_render::render_frames_threaded(doc, &view, from, to, width, height, dir, threads)? };
 		ok(Value::obj(vec![("files", Value::Arr(files.into_iter().map(Value::Str).collect()))]))
 	}
 

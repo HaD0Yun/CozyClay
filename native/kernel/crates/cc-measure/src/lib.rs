@@ -10,6 +10,7 @@ use cc_doc::model::{CharacterRecord, Document, Posture};
 use cc_doc::probe::{Aabb, Placement, Rest, SceneProbe};
 use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
 
+pub mod body;
 pub mod camera;
 pub mod geom;
 pub mod parts;
@@ -48,6 +49,12 @@ pub enum FactKind {
 	View,
 	/// A record the kernel carries and did not measure, with the reason.
 	NotMeasured,
+	/// Where a rig figure's hips are and which way it faces at the frames its actions start (CONTRACT-HUMAN.md 5).
+	Pose,
+	/// A rig figure's foot or joint under the floor: how far, where, when.
+	Floor,
+	/// A hand, a foot or the seat of a rig figure on an object: where on it, over which frames.
+	Contact,
 }
 
 impl FactKind {
@@ -65,6 +72,9 @@ impl FactKind {
 			FactKind::Behind => "behind",
 			FactKind::View => "view",
 			FactKind::NotMeasured => "notMeasured",
+			FactKind::Pose => "pose",
+			FactKind::Floor => "floor",
+			FactKind::Contact => "contact",
 		}
 	}
 }

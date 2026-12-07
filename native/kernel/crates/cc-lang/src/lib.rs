@@ -12,6 +12,7 @@ use cc_doc::probe::SceneProbe;
 use cc_doc::{Document, ErrorCode, KernelError, KernelResult, Value};
 
 pub mod follow;
+pub mod human;
 pub mod parse;
 pub mod run;
 pub mod value;

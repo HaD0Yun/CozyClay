@@ -1,0 +1,432 @@
+# Scene kernel contract, round 2: human projects
+
+Contract version 2 for human projects; CONTRACT.md (round 1, box projects) stays in force and is not repeated. This
+file, the public signatures of the crates and `fixtures-human/` are the shared ground of four lanes that work in
+parallel (body, lang, draw, host). A lane fills bodies. A lane that must change a shared signature, a JSON shape or
+a sentence of this file says so in its handoff, names the section, and changes this file in the same commit.
+
+Contents: 1 Scope · 2 Document model · 3 Language additions · 4 Motion request flow · 5 Body facts · 6 Video ·
+7 Session API additions · 8 Workspace and write scopes · 9 Fixtures and proofs · 10 Open questions · 11 Rules
+
+## 1 Scope
+
+A human project (`form: "human"`: people are rig figures that a motion writer animates) runs end to end on the
+kernel structure, rough but real:
+
+- the agent writes the set, the cast, the timeline's length and the cameras in the kernel's scene language, in few
+  evals;
+- it asks for body motion in words; the host runs the motion writer and the lowvis engine that exist today, in
+  Node, with no page, from the kernel's document, and installs the result into the kernel's document as the records
+  `src/lowvis/studio/install.js` writes today, so today's Studio opens the document and plays it;
+- the kernel holds the truth (the document with the installed takes), reads the bodies from the document's data
+  (crate `cc-body`), tells body facts and counts the bodies in the camera facts, and draws the figure;
+- the video is drawn by the kernel on several threads, or by the Studio from the kernel's document.
+
+The kernel makes no motion. Rust reads installed takes; it never poses a body. The UI stays as it is; the old human
+path (the page, the Studio agent's tools, `bin/agent/motion-run.mjs` over a page) is untouched and is the old arm.
+
+Interpreted in this round: rig figures of model `x-bot-tpose` in their jointed-box look, with a raw take or none;
+set objects made of plain boxes as in round 1; other sculpt shapes by a bounding shape, said as such; objects a
+take's track moves. Carried and named as not measured: imported rigs, edited takes, everything of section 2.5.
+
+## 2 Document model
+
+The document is the project file (CONTRACT.md 4). What round 2 reads beyond round 1:
+
+### 2.1 Rig cast row: `scene.stage.characters[]` (`src/scenes.js:131-174` createCharacterEntry)
+
+| field | type | kernel |
+| --- | --- | --- |
+| `id` | string | kernel-made `character-k<n>`; a body a motion adds is `lowvis-<writer id>` (`src/lowvis/studio/install.js:251`) |
+| `model` | string | `x-bot-tpose` is the rig figure (`src/scenes.js:45`, `src/lowvis/studio/take.js:10`). `y-bot-tpose` and `rig-...` ids: carried (2.5) |
+| `posture` | "stand" | written "stand"; not read for a rig figure (its posture is its take) |
+| `x` `y` `z` | metres | where the row stands: the rig root's place (`src/motion3/playback.js:1-4`). x, z within +-240, y 0..240 |
+| `rot` | degrees, wrapped | the rig root's yaw: 0 faces +z, grows toward +x |
+| `scale` | number | times the look's body (`src/lowvis/studio/figure.js:60` bodyScale): the body's size as a share of the rig's own is `scale x look body` |
+| `tint` | "#rrggbb" or null | the figure's colour; null: the look's own |
+| `look` | "slab" or null | `src/scenes.js:172`. null (the launch look) is read; "slab": carried, 2.5 |
+| `hidden` | bool | not measured, not drawn |
+| `layer.waypoints` | [] | a rig figure with a take has none (`install.js:267` clears them); a row with a take AND waypoints: 2.5 |
+| `motionTake` | object or null | the saved take, 2.2 |
+| `parent`, `pose`, `identityImage`, `subject`, `ikEdits`, `adaptedRig`, `rigImport`, anything else | | carried; some make the body not read (2.5) |
+
+A kernel-made row writes the fields `createCharacterEntry` writes, in its order, with `model: "x-bot-tpose"` and
+`look: null` (`src/commands/cast.js:87-99`, `src/scene-form.js:25` lookForForm of a human project).
+
+The look and its body: `scene.stage.figureBody` (`src/scenes.js:262-277`) is the body the rows' scales are of: 0.943
+for the cube look (`figure.js:18`), absent for the rig's own body (the block look). `cc_body::look_of` reads it; a
+kernel-made human project writes `figureBody: 0.943` (the cube look is the Studio's default, `figure.js:26`). The
+look's drawn parts are data (`crates/cc-body/data/body-data.json`, from `src/lowvis/looks/solids.js` through
+`src/lowvis/engine-simple/body-parts.js` bodyParts): per joint the box round what the look draws on it. Hands are
+not drawn in it (the looks' solids leave them out); a body's hand is measured from its wrist and tip (section 5).
+
+### 2.2 Saved take: `characters[].motionTake` (`src/domains/motion/take-source.js:29-48`)
+
+```
+{ "schema": "cozyclay.take.v3", "rig": "x-bot-tpose",
+  "spec": { "schema": "cozyclay.motion-spec.v1", "fps": 24, "frames": F, "label"?: text,
+            "raw": { "schema": "cozyclay.raw-track.v1", "rig": "x-bot-tpose", "fps": 24, "frames": F,
+                     "bones": [65 names], "rot": base64, "hips": base64,
+                     "objects": { "<object id>": { "pos"?: base64, "quat"?: base64, "vis"?: base64 } },
+                     "scale"?: s },
+            "lowvis"?: { "name", "scene", "spec", "given", "as", "attached": [...], "ties": { "<prop id>": "<object id>" } } },
+  "placement": { "position": [x, y, z], "yaw": degrees },
+  "scene": { "objects": { ... }, "others"?: { ... }, "people"?: { ... } },
+  "takeId"?: text, "edit"?: { ... }, "baked"?: { ... } }
+```
+
+- `spec.raw` (`src/motion-v4/track/codec.js:1-8`, `:74-100`): `rot` is F x 65 x 4 little-endian Float32, the local
+  turn [x, y, z, w] of each bone of `src/motion3/rigs/x-bot-tpose.json` in rig order, the Hips one its WORLD turn
+  as installed; `hips` is F x 3, the Hips joint's world place as installed divided by `scale`; `scale` (1 when
+  absent) is the body size the track is of. An object track's `pos` (F x 3) is the object's base pivot (the middle
+  of its underside) in the world and `quat` (F x 4) its turn; `vis` is F bytes, 1 shown, 0 hidden.
+- `placement`: where the row stood when the take went in (`src/motion-v4/editor/install-action.js:40`).
+- `spec.lowvis` (`install.js:282`): the motion run's name, the writer's scene and spec, `as` (the id the writer
+  gave this body), `ties` (which object each prop of that scene is), `attached` (what the install put on a bone).
+- `scene`: the set as a compile saw it (`src/motion3/scene.js:48` motionScene): carried, not read.
+- `takeId`: a page writes a random id; the host writes `take-<ask id>-<character id>` (section 4).
+
+### 2.3 What cc-body reads (`cc_body`, the single source of where each body part is)
+
+World place of the 65 bones of a row at frame f (f past the take's last frame holds the last):
+
+1. Forward kinematics in the world as installed: the Hips at `hips[f] x scale` with turn `rot[f][Hips]`; every other
+   bone `world = parent world x rot[f][bone]`, at `parent place + parent world turn (localPos x 0.01 x scale)`
+   (the rig file is in centimetres).
+2. Carried to where the row stands now: `p -> row place + Ry(row.rot - placement.yaw) (p - placement.position)`, and
+   each turn times that yaw. The Studio plays a take in the rig root's frame, and the root holds the row's place
+   (`playback.js:1-4`, `src/motion-v4/track/literal.js:56-73` placedTake).
+3. A joint of the 17 (`src/lowvis/rig17.js`) is the bone of its name; its turn from rest is the bone's world turn
+   over the bone's bind world turn (`take.js:45-46`).
+4. A drawn part: centre `joint place + joint turn (part centre x size)`, turn = the joint's, half sizes `x size`
+   (`src/lowvis/pi/render.mjs:141-143`), with `size = row.scale x look body`.
+
+`fixtures-human/generate.mjs` `documentJoints` is this rule in JavaScript; on the fixtures it lands within 0.00002 m
+of the engine's own joints.
+
+`cc_body::BodyState` of a shown row of model `x-bot-tpose` without `adaptedRig`:
+
+| state | when | told |
+| --- | --- | --- |
+| `Posed` | `motionTake` holds a raw track of rig `x-bot-tpose`, 65 bones, and no `edit`, no `baked`; the row has no `ikEdits`, no `pose`, no waypoint, no parent, `look` null; the track's `scale` equals `row.scale x look body` within 1e-6 (`install-action.js:36-37`) | body facts (section 5) |
+| `NoTake` | `motionTake` is null and none of the fields above is set | `notMeasured`: `no installed take: the document holds no pose of this body; counted and drawn as a box W x H x D m at its place`. The box: the look's standing height `x scale` (`figure.js:23`, `:65`) by the box person's width and depth scaled with it (0.5 and 0.22 at 1.7 m, `src/proxy-figure-shape.js:7-21`), on the row's place, turned by `rot` |
+| `NotRead(reason)` | anything else: a take without `spec.raw` (a compiled spec), a timing edit, baked fixes, IK edits, a pose, waypoints beside a take, a parent, look "slab", a track of another size | `notMeasured` with the reason; not counted in a shot, not drawn |
+
+Objects a take moves: `cc_body::object_pose_at` gives, for an object id that is a key of a `Posed` body's
+`raw.objects`, its base pivot and turn at a frame (carried as in step 2) and whether it is shown. Such an object is
+measured and drawn where its track puts it at that frame; without a track, where its record puts it.
+
+### 2.4 Set records a human project's agent writes
+
+Object records are CONTRACT.md 4.2. Round 2 adds:
+
+- Sculpt shapes (`src/sculpt-shapes.js:136`): blob, box, cylinder, torus, frame, lathe, tube, extrude, loft, convex,
+  scatter. A part of another shape than `box`, or a box with keys beyond the plain ones, is written by the host's
+  prepared recipe (section 3.2): `recipe` exactly as `normalizeSculptRecipeKeeping`
+  (`src/sculpt-recipe-partial.js:35`) answers, `footprint` and `height` as `sculptStandingBox`
+  (`src/sculpt-recipe.js:316`) gives them, the other fields as `createSculptObject` (`src/scene-objects.js:485`).
+- Bounding shape of an object that is not all plain boxes (`ObjectRecord::interpreted()` false, renderer sculpt, no
+  parent, route or carrier): one box `footprint.width x height x footprint.depth`, its underside's middle on the
+  object's origin, under the object's place, turn and scale. It is measured and drawn as that box, and every fact
+  text that reads it names the object with `(its bounding box)`; `notMeasured` lists it once:
+  `measured and drawn as its bounding box W x H x D m: its parts are not plain boxes`. A lane that reads a part's
+  true shape replaces the sentence for that shape in this file.
+- `made { by, motion, prop }` on a stand-in a motion added (`src/object-made.js`, `install.js:71`): carried.
+- `attach { characterId, bone }` (`src/scene-objects.js:272`, `:897`): an object on a bone. Carried, not measured,
+  not drawn (CONTRACT.md 4.2); the host writes it when a motion's install attaches a prop (`install.js:274`).
+
+### 2.5 Carried, not interpreted (each named in `notMeasured` with its reason, rule 7)
+
+An imported character (`adaptedRig`, `rigImport`, model `rig-...`: `src/character-rig.js:59-70`); a `y-bot-tpose`
+row; a rig row in state `NotRead`; objects of another renderer than sculpt (lights, effects, meshes, cutouts,
+primitives made by `object.add`), with a route, a parent or a bone; follow and rail cameras; a take's `scene`;
+`stage.keyLight`, `stage.lighting`, `workflow`, assets; other scenes. A box person (`proxy-figure`) in a human
+project is read as in round 1.
+
+### 2.6 Timeline length
+
+`scene.shotDocument.frameCount` (24..28800; a scene without a shot document is 360 frames, CONTRACT.md 4.4). The old
+human path sets it with `shot.setTimeline { frameCount }` (`src/commands/shot.js:40`, `:170`), and a take's install
+grows it to the take, never shrinks it (`src/domains/cast.js:688-694`). The kernel: the language's `timeline`
+(section 3.3) and the `timeline` patch op; a motion's install carries a `timeline` op when its longest take is
+longer than the timeline.
+
+## 3 Language additions (cc-lang)
+
+Everything of CONTRACT.md 6 holds in a human project. Three words are added (`cc_lang::human::HUMAN_WORDS`), all
+general (rules 1, 2, 5): none names a thing, a motion or a scene. In a box project they are not words (a script
+that uses the names stays what it was, so the 798 box scripts stay equal to the JavaScript).
+
+### 3.1 People in a human project
+
+```
+ana = person(at=(x, z), face=deg, color="#rrggbb", scale=s)
+```
+
+A person of a human project is a rig figure row (2.1). `stand` may be written; `sit`, `lie`, `pin(...)` and `y=` are
+refused at their line: `ana: a rig figure's posture and travel are body motion: ask with motion("...")`. Declared
+value: `{ "kind": "person", "figure": "rig", "at": { x, z }, "face", "color", "scale" }`. A person declared again
+keeps its id and its take; when its place or facing changed, the take goes with the row (2.3 step 2) and a note
+says `ana: moved with its motion`. `del(ana)` removes the row and its take.
+
+### 3.2 Parts of any shape
+
+```
+part(shape, size=(w, h, d), at=(x, y, z), turn=deg | (rx, ry, rz), color=, round=r, <key>=<value> ...)
+```
+
+One part of a thing; `box(w, h, d, ...)` stays and is `part(box, size=(w, h, d), ...)`. `shape` is a word; every
+named argument beyond `size`, `at`, `turn`, `color`, `round` is written into the recipe part under its own name
+with its value (a number, a word, a text, a list or tuple of numbers or of such lists): the shape's own keys, which
+the kernel does not know and does not check. `at` is the middle of the part's underside as for a box; `group`,
+the ops and the reads of CONTRACT.md 6.1 work on parts as on boxes (a part's box is its `size`).
+Declared block: `{ "shape", "w", "h", "d", "x", "y", "z", "turn", "color", "round"?, "keys"?: { ... } }`.
+
+A thing whose parts are all plain boxes is written as in round 1. Any other thing needs the Studio's own recipe
+functions, which stay JavaScript: the host asks `prepare { script }` (section 7), gets each such thing's recipe as
+written (`parts[]` with `id` "b1", "b2", ..., `shape`, `size`, `position` = the part's MIDDLE, `rotation`, `color`,
+`roundness`, and the keys), runs `normalizeSculptRecipeKeeping` and `sculptStandingBox` on it, and hands the answer
+to `eval { script, recipes }`. The kernel writes that recipe, footprint and height into the record. A refused
+recipe is a `SCRIPT` error at the thing's line with the Studio's sentence; a thing that needs a recipe none was
+prepared for is `UNSUPPORTED` at its line. One eval is still one transaction.
+
+### 3.3 The timeline's length
+
+```
+timeline(frames)        timeline(seconds=s)
+```
+
+A statement, not a name. Sets `frameCount` (seconds x 24, rounded; 24..28800). Refused at its line when a declared
+shot, a pin or an installed take would end past the new length (the base cuts or moves shots,
+`src/commands/shot.js:170-176`; the kernel refuses and names what is in the way). `inspect` writes it first:
+`timeline(240)`. The spec a model reads says the clip's length is in the context and can be set.
+
+### 3.4 Body motion asked in words
+
+```
+m1 = motion("the request, in any language", who=[ana, bo], frames=n)
+```
+
+Declares a motion ask. `who` names people (all rig figures when absent); `frames` is the clip's length from frame 0
+(the timeline's length when absent). A take plays from frame 0 of the timeline and fills its body's whole motion
+(`install-action.js:43` replaces the row's take), so an ask has a length and no start frame. Declared value:
+`{ "kind": "motion", "words", "who": [name] | null, "frames": n | null }`.
+
+The eval writes no record. It adds an ask to the kernel block (section 4) and the observation lists it. Declaring
+the name again with other words, people or frames is a new ask (a change to a motion is another request whose
+words say what to change and keep; the writer starts from the motion its takes keep, `bin/agent/motion-kept.mjs`);
+the same value again writes nothing. `del(m1)` removes the name and the ask's entry; installed takes stay with
+their people. `inspect` shows an ask with its state: `m1 = motion("...", who=[ana])  # motion-k1 installed, 216 frames`.
+
+### 3.5 Shots, queries
+
+- A shot's subjects may be rig figures. Framing from a size word reads `SceneProbe::person_bounds`, which for a
+  rig figure is `cc_body::bounds_at` at the shot's first frame. `over=shot | travel` stays refused with round 1's
+  sentence, "box people" replaced by "this kernel" (section 10.4).
+- `facts(ana)`: the body facts of section 5. `gap(a, b)` with a rig figure reads its box at frame 0.
+
+## 4 Motion request flow
+
+```
+agent            host (Node, bin/agent)                    kernel                         writer + engine (Node)
+  | eval(script with m1 = motion(...))  ->  eval  ------->  ask motion-k1 "asked"
+  | <- observation: asks [motion-k1]   <------------------  (one transaction)
+  |                 doc  -------------------------------->  the document
+  |                 describe = rows of the document
+  |                 runMotion(describe, invoke)  ------------------------------------->  scene, spec, clip, report
+  |                 installClip(clip, run) collects ops
+  |                 fulfil { ask, ops, result }  -------->  ops + ask "installed" (one transaction)
+  | <- facts of the installed bodies   <------------------  observation
+```
+
+1. The ask, in the kernel block (`stage.kernel.asks[]`, counter `motion`):
+   `{ "id": "motion-k1", "name": "m1", "words": text, "who": [character ids], "frames": n | null, "status": "asked" | "installed" | "notInstalled", "revision": r, "result"?: { ... } }`.
+   The observation of the eval gains `"asks": [ { "id", "name", "words", "who": [ { "name", "id" } ], "frames" } ]`
+   for the asks it wrote, and its text one line each: `asked: m1 (motion-k1) for ana, bo: not made yet`.
+2. The scene. The host reads `doc` and builds what the page's `describe` command answers, as far as
+   `studioScene` (`src/lowvis/studio/scene.js:123`) and `keptTakes` (`bin/agent/motion-kept.mjs`) read it:
+   `{ "characters": <stage.characters rows>, "objects": <scene.objects rows>, "document": { "activeSceneId", "scenes": [...] }, "figure": <look name> }`.
+   Rows are the document's records unchanged (they hold `footprint`, `height`, `motionTake`). `parts` (the drawn
+   shape of an object, `src/lowvis/studio/tops.js:78`) is given only for an object whose recipe parts are all plain
+   boxes, one part per box; any other object has no `parts`, so the writer is told its box alone
+   (`scene.js:223`, `ids.unmeasured`). People outside `who` are left out of `characters` the writer may animate.
+3. The run. `runMotion` (`bin/agent/motion-run.mjs:141`) unchanged in what it does: `hub.command("describe")` is
+   answered from step 2, `words` is the user's message of the turn, `note` the ask's `words` (with one fixed
+   sentence when the ask names frames: `The clip is <n> frames long (<s> s at 24 fps).`), `invoke(action, args)`
+   is step 4. No draft (`drafting` not given). The writer, its prompt, its tool and the engine are not changed.
+4. The install. `installClip` (`install.js:176`) runs editor actions; the host answers each by building patch ops
+   (CONTRACT.md 7.1) with the Studio's own record functions, and returns `{ affectedIds, authored: true }`.
+   `fixtures-human/generate.mjs` `editor()` is the reference for the first six rows:
+
+   | editor action (`install.js` line) | ops | made with |
+   | --- | --- | --- |
+   | `object.sculpt { name, placement, recipe, made }` (72) | `add` in objects | `createSculptObject`, `updateSceneObject`; id `sculpt-<ask id>-<n>` |
+   | `object.update { id, patch }` (75, 198, 204, 211) | `set` in objects | `updateSceneObject` |
+   | `character.add { character }` (259) | `add` in characters | `createCharacterEntry`, `look` of the form; id `lowvis-<writer id>` |
+   | `character.update { characterId, patch }` (263, 266) | `set` in characters | `createCharacterEntry` |
+   | `character.clearWaypoints` (267) | `set` `layer` | |
+   | `motion.v4.install { characterId, raw, label, lowvis }` (283) | `set` `motionTake` | `decodeRawTrack`, `placedTake`, `takeSource`, `normalizeTakeSource`; `takeId` `take-<ask id>-<character id>` |
+   | `object.add { kind: sphere | cube }` (73) | `add` in objects | `createSceneObject` (`scene-objects.js:299`) |
+   | `object.attach`, `object.detach` (274, 198) | `set` `attach` | `setSceneObjectAttach` (`scene-objects.js:897`) |
+   | `object.remove`, `character.remove` (177-178, 236, 248) | `remove` | |
+
+   plus `{ "op": "timeline", "frameCount": F }` when the longest take is longer than the timeline (2.6).
+5. `fulfil { "ask": "motion-k1", "ops": [...], "result": { "name", "installed": true, "report", "missing", "frames", "clipSeconds", "tookSeconds", "compiles", "characterIds", "objectIds", "used", "writer"? } }`:
+   the ops and the ask's new state in ONE transaction (label `motion`), so one `tx undo` takes the motion back.
+   Ops are applied as `patch` applies them; a refused op refuses the whole call and the ask stays `asked`.
+   `fulfil { ask, "result": { "installed": false, "notInstalled": text, "report"?, "missing"? } }` with no ops marks
+   it `notInstalled`. The answer is an observation (CONTRACT.md 8): the head line `motion m1 installed: <n> frames
+   on ana, bo | <counts>` or `motion m1 not installed: <text>`, then the facts not told before (the bodies'), and
+   `result.report` and its Missing line word for word. `asks { "status"?: "asked" }` lists the asks.
+
+Nothing a model reads says a motion exists before `fulfil` answered `installed: true` (rule 7). How the agent's
+tools wait for a motion (the eval answers at once and a later call answers the result, or the eval waits) is the
+host lane's, section 10.1.
+
+## 5 Body facts (cc-measure `body`, from cc-body)
+
+A fact is CONTRACT.md 9's shape. Subject: the cast row's id. Metres to 0.01, degrees whole, frames whole. Every
+number comes from the document: the take's joints, the look's parts, the set's boxes (and bounding boxes, 2.4).
+Constants are `cc_measure::body`'s, each with the line it keeps.
+
+| kind | fields | text (after the frames) | keeps the meaning of |
+| --- | --- | --- | --- |
+| `pose` | `at: [ { frame, hips: [x, y, z], facing: deg \| "up" \| "down" } ]` | `hips [0.02, 0.97, -0.01] facing 86; f72 hips [...] facing 74; ...` | `bin/agent/motion-facts.mjs:24-28` hipsAt (facing = the Hips joint's forward on the floor plane, 0..359; up or down when its level part is under 0.5), `:49` the frames: 0, the first frame of each action of the body's kept spec (`spec.lowvis.spec[<as>]`), the last; at most 8 (`:8`, `:31`). No kept spec: frame 0, the last, and 6 spread between |
+| `travel` | `distanceM`, `seconds`, `speedMps`, `verbs`? | `walk: 2.03 m in 6.1 s (0.33 m/s)` / `moves 2.03 m in 6.1 s (0.33 m/s)` | `src/lowvis/pi/measure.mjs:280-298`: the Hips joint's path on the floor plane over the frames it moves faster than 0.05 m/s; one fact per run of walk, run or push actions of the kept spec (`:257`, `:283-289`), else one over the take. Steps and cadence need the engine's foot contacts, which no document holds: not told |
+| `floor` | `lowestM` (negative: under), `part`, `atFrame` | `right foot 0.03 m under the floor at f77` | `measure.mjs:65` (lowest joint), `:75-76` (toe tip and sole of each foot, `solve.js:41-42`), told past 0.01 m under (`:89-90`); one fact per body and run of frames |
+| `inside` | `objectId`, `part`, `depthM`, `atFrame`, `frameCount` | `right foot 0.18 m inside sculpt "post" at f77, deeper than 0.02 m on 24 frames` | `src/lowvis/pi/inside.mjs:58`, `:177`: a drawn part deeper than 0.025 m x the body's size inside an object's box; one fact per body and object over the frames it holds, at its deepest |
+| `contact` | `objectId`, `part` ("left hand", "right hand", "left foot", "right foot", "seat"), `at: [x, y, z]` in the object's frame from the middle of its underside | `seat on sculpt "bench" at [0, 0.45, -0.13]` | `src/lowvis/studio/contacts.js:30-34`, `:58-72`, `:97` with no engine facts: a hand (wrist to tip, 5 points), a foot's sole (heel, middle, toe) or the seat (the Hips less 0.13 m x size, over the box's footprint) within 0.03 m x size of a box, or in it, for 3 frames in a row; a place that moves over 0.1 m starts a new fact; text as `:199` contactLine |
+
+- A fact against an object read by its bounding box ends `(its bounding box)`.
+- Nothing is told as a hold, a reach or a miss of a target: those are the engine's own facts of a compile; the
+  writer was told them while it wrote, and its report carries what is missing. The kernel tells geometry.
+- Camera facts (CONTRACT.md 9): a rig figure is a subject and a thing of `view`. Its outline is the union of its
+  drawn part boxes at the frame (a `NoTake` body: its box); `size` reads the 8 corners of `cc_body::bounds_at`;
+  `cut`, `behind`, `hidden` read the corners of its part boxes as round 1 reads a box person's outline points. The
+  camera anchor of a key (CONTRACT.md 10.4) is the mean x and z of the subjects' Hips at that key's frame.
+- Order: per person in cast order `pose`, `travel`, `floor`, `inside`, `contact`, each earliest first; then round
+  1's order. `clear` is not told for a rig figure.
+- Ground truth: `fixtures-human/<name>.facts.json` (`agent.bodies`, `travel`, `bodies[].frames[]`, `inside`,
+  `contacts.fromClipAlone`). The JavaScript measures against the motion's own props; the kernel measures against
+  every set object, so it may tell more (the wall of `h03`), never less.
+
+## 6 Video
+
+### 6.1 Drawn by the kernel, on several threads (cc-render)
+
+`cc_render::render_frames_threaded(doc, view, from, to, width, height, dir, threads)`: the frames of
+`render_frames`, each byte the same whatever `threads` is (0: one per core; 1: one by one). `std::thread` only, no
+outside crate; a frame is drawn whole by one thread from a shared read-only document and the decoded takes. The
+`frames` request takes `"threads"` (wired; absent: 1). WASM stays single-threaded: `frames` is native only.
+The figure: `cc_render::figure::figure_boxes(doc, frame)` gives each shown rig figure's part boxes (2.3 step 4);
+they are drawn as round 1's boxes are (CONTRACT.md 11), in the row's `tint`, else the look's white (`#f4f4f2`,
+`src/lowvis/looks/cube.js:30`), the right side's limbs 0.72 as bright so left and right read
+(`src/lowvis/pi/render.mjs:143`); a `NoTake` body as its one box. `cozykernel frames ... --threads n` (cc-cli).
+
+### 6.2 Drawn by the Studio from the kernel's document
+
+The project file the kernel wrote (`doc`, two-space JSON) is opened by a Studio of the same tree in a headless
+browser and exported as the page exports today (`export.shotVideo`, scope timeline: `src/commands/export.js:17`),
+so the picture is the existing one. A new harness file beside `harness/box-run.mjs` does it (draw lane):
+`--project <file> --tree <dir> --out <mp4> --port-base <n>`; it answers the frames, the seconds the export took,
+the renderer string, and fails loud when the page refuses the document. The measuring arm of this round uses 6.2
+for the human arm and reports 6.1's time beside it (the host lane's switch names which).
+
+## 7 Session API additions (cc-kernel)
+
+| method | params | result |
+| --- | --- | --- |
+| `new` | `"form": "human"` | a human project: no cast, `figureBody` 0.943; the summary's `counts` gain `"takes"` |
+| `prepare` | `{ "script" }` | `{ "recipes": [ { "name", "line", "recipe" } ] }`: what the host must make before the eval (3.2); writes nothing |
+| `eval` | `"recipes"?: { "<name>": { "recipe", "footprint", "height" } \| { "error" } }` | the observation, with `"asks"` (section 4) |
+| `asks` | `{ "status"?: "asked" \| "installed" \| "notInstalled" }` | `{ "asks": [...] }` |
+| `fulfil` | `{ "ask", "ops"?, "result" }` | an observation (section 4.5) |
+| `frames` | `"threads"?: 0..256` | as before |
+| `measure`, `inspect { facts }` | | body facts among the facts |
+
+`prepare`, `asks`, `fulfil` answer `NOT_BUILT` in the skeleton. cc-wasm answers them through `Kernel::handle`
+unchanged.
+
+## 8 Workspace and write scopes
+
+```
+native/kernel/
+  CONTRACT.md  CONTRACT-HUMAN.md
+  crates/cc-body     new: rig tables, saved takes, joints, drawn parts, object tracks
+  fixtures-human/    shared ground truth (section 9)
+```
+
+Dependencies: cc-doc <- cc-body <- cc-measure <- cc-render; cc-lang as before (it asks through `SceneProbe`).
+
+| lane | writes | reads only |
+| --- | --- | --- |
+| body | `crates/cc-body/**`, `crates/cc-measure/**` | the rest |
+| lang | `crates/cc-lang/**`, `crates/cc-kernel/**`, `crates/cc-doc/src/{store,ops,journal,snapshot}.rs` | the rest |
+| draw | `crates/cc-render/**`, `crates/cc-cli/**`, new files of the measuring harness for the Studio-drawn video (outside this repository) | the rest |
+| host | `bin/agent/**`, `package.json` scripts, `test/**` (new files), the measuring harness's run switches (outside this repository), `crates/cc-wasm/**` and `src/kernel/**` only if the page must change to follow a human project | the rest |
+
+Owned by the contract, changed only with a note in the handoff: both contract files, `Cargo.toml`, `Cargo.lock`,
+`fixtures/**`, `fixtures-human/**`, `tools/**`, `crates/cc-body/data/**`, and in cc-doc `json.rs`, `math.rs`,
+`model.rs`, `probe.rs`, `error.rs`, `lib.rs` (additions are fine with a note). Each lane keeps its tests in its
+own crates or folders. Where a lane needs another lane's body before the merge, it tests against the fixtures:
+the draw lane draws `facts.json` `bodies[].frames[].parts`; the lang lane frames from a measurement double (as
+round 1's core lane did); the host lane installs with `patch` in its tests until `fulfil` is merged (its product
+code calls `fulfil`).
+
+## 9 Fixtures and proofs
+
+`fixtures-human/` (README.md there says how each file is made): `h01-stand`, `h02-walk` (a body through a post),
+`h03-sit` (a bench built before the motion), `h04-two` (a body and a block the install adds; a tracked object),
+`h05-imported` (an imported row carried). Per case the document before and after the motion, the hand-written
+scene and spec, and the facts today's JavaScript computes.
+
+- contract (now): `cargo test --workspace` green with `cc-body` in it; the ten fixture documents come back byte
+  for byte through `Document::parse`; the JavaScript kernel tests pass unchanged.
+- body: joints and part boxes equal `bodies[].frames[]` within 0.0001 m at every sampled frame, lowest points
+  equal; `pose` texts equal `agent.bodies`; `travel` distance, seconds and speed equal `travel`; `inside` equals
+  `inside` (part, deepest frame, frame count, depth within 0.005 m: the JavaScript reads the look's true solids, the
+  kernel their boxes; each difference listed); `contact` equals `contacts.fromClipAlone`; the box facts of round 1
+  unchanged on `fixtures/`.
+- lang: the three words; `prepare` and `eval { recipes }` write the record the Studio's functions give for every
+  shape of `src/sculpt-shapes.js:136`; asks through `eval`, `fulfil`, undo, a journal replay; the 798 box scripts
+  still equal.
+- draw: the same PNG bytes for `threads` 1, 2 and 0 and against round 1's `render_frames`; frames a second at 1280
+  x 720 and 1920 x 1080 on this machine and on the measuring machine; a fixture's figure on the picture where its
+  part boxes project; the Studio-drawn video of `h03-sit` and `h04-two`.
+- host: a human turn with no browser from a hand-written spec in place of the writer (`runMotion`'s `deps`), whose
+  document equals the fixture's up to ids and takeIds; one real turn with the measuring model; the old human path
+  unchanged (`git diff` of its files empty).
+
+## 10 Open questions a lane settles (and says how in its handoff)
+
+1. host: how the four tools wait for a motion. Today the motion tool answers `started` and `motion_result`
+   collects it, and the agent is told to ask for motion before it builds the set (`MOTION_TOOL_PARAGRAPH`,
+   `bin/agent/studio-prompt-lowvis.mjs:44`). Keep that order of work with general sentences only; nothing in the
+   spec may claim what the kernel does not do.
+2. body: the pose the Studio draws for a rig figure with no take. If the document determines it, replace the
+   `NoTake` box by that pose and the sentence in 2.3; if not, the box stays and stays said.
+3. body + lang: a document changed while a motion was written (the set moved under an installed body). The facts
+   are measured on the document as it is; the kernel does not refuse the edit as the Studio's motion door does.
+4. lang: `over=shot | travel` for rig figures. Takes are in the document now, so a held or travelling camera can
+   be fitted from `cc_body::bounds_at` over the shot's sampled frames; or keep refusing with the sentence.
+5. lang: a shorter `timeline` than a shot or a take: refused here; say if the base's cut-and-move is wanted.
+6. draw: how the Studio opens the kernel's file with no user gesture (round 1's review of the host lane opened
+   22 kernel documents in a Studio of the base's `src/`; fixture `06-human-carried` crashes the base page at
+   `project.open`, `src/domains/motion/motion-intent-codec.js:65`: check that the human fixtures open).
+7. host: `describe`'s `parts` for objects read by their bounding box (none today, section 4.2), and whether the
+   Studio agent's own body facts (`used`, `motionFit`, `gaps`) are still told beside the kernel's.
+8. all: the page. In a human project the page keeps its old path and does not load the kernel module; whether it
+   should follow a native session is not in this round.
+
+## 11 Rules this contract leans on and strains
+
+Kept: no word, record or code for one object, motion or scene (1, 2): `part` takes any shape by name, `motion`
+any words, `timeline` a number; a body fact is a measurement with no threshold beyond the base's own and no
+instruction (6); what is not read is named with its reason, a body without a take is said to be a box, an object
+read by its bounding box says so in every fact, and no answer says a motion exists before it is installed (7);
+the box path and the old human path are untouched (10). Strained: 3 (cc-body and the body facts are new pre-built
+machinery; they earn their place only where a page was needed before); 4 (the kernel decodes takes and runs
+forward kinematics, which the page did; framing a shot from a size word is engine work, moved, not grown; the
+recipe functions and all motion stay JavaScript, so two languages read one document: the fixtures hold them
+together); 5 (a motion ask has a length and no start frame, because a take fills its body from frame 0: a model
+cannot ask for motion over a later stretch alone, as it cannot on the base).

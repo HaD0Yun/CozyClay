@@ -21,6 +21,12 @@ pub const FRAME_COUNT_MIN: u32 = 24;
 pub const FRAME_COUNT_MAX: u32 = 28800;
 /// The model id of a box person (src/scenes.js PROXY_FIGURE_MODEL).
 pub const BOX_PERSON_MODEL: &str = "proxy-figure";
+/// The model of a rig figure (src/scenes.js:45): the cast kind cc-body reads (CONTRACT-HUMAN.md 2).
+pub const RIG_FIGURE_MODEL: &str = "x-bot-tpose";
+/// The body a new human project's rig figures are scaled against: the cube look's, the Studio's default look
+/// (src/lowvis/studio/figure.js:18, :26). Written as the stage's `figureBody` (src/scenes.js:262-277), without
+/// which a Studio of that look would read the rows as of the rig's own body and resize them.
+pub const DEFAULT_FIGURE_BODY: f64 = 0.943;
 /// The renderer of an object made of parts (src/scene-objects.js SCULPT_KIND).
 pub const SCULPT_RENDERER: &str = "sculpt";
 /// Where the kernel keeps its own state inside a scene's stage envelope (CONTRACT.md, "The kernel block").
@@ -213,6 +219,11 @@ impl CharacterRecord {
 	pub fn is_box_person(&self) -> bool {
 		self.model == BOX_PERSON_MODEL
 	}
+	/// A row of the rig figure's model. Whether the kernel reads its body is cc-body's answer (an imported
+	/// character and an edited take are carried): CONTRACT-HUMAN.md 2.3.
+	pub fn is_rig_model(&self) -> bool {
+		self.model == RIG_FIGURE_MODEL
+	}
 }
 
 /// A camera framing (src/camera-move.js captureFraming): position in metres, yaw and pitch in RADIANS in the
@@ -375,8 +386,12 @@ impl Document {
 			("hdrIntensity", Value::num(1.0)),
 			("hdrBackground", Value::Bool(true)),
 		]);
-		let stage = Value::obj(vec![
-			("characters", Value::Arr(vec![])),
+		let mut stage_head = vec![("characters", Value::Arr(vec![]))];
+		if form == Form::Human {
+			stage_head.push(("figureBody", Value::num(DEFAULT_FIGURE_BODY)));
+		}
+		let mut stage_fields = stage_head;
+		stage_fields.extend(vec![
 			("hasCharSheet", Value::Bool(false)),
 			("floor", Value::Bool(true)),
 			("environmentImage", Value::Null),
@@ -389,6 +404,7 @@ impl Document {
 			("keyLight", key_light),
 			("lighting", lighting),
 		]);
+		let stage = Value::obj(stage_fields);
 		let scene = Value::obj(vec![("id", Value::str("scene-k1")), ("name", Value::str("SCENE 01")), ("objects", Value::Arr(vec![])), ("shotDocument", Value::Null), ("stage", stage)]);
 		let scenes = Value::obj(vec![("version", Value::num(SCENES_VERSION)), ("activeSceneId", Value::str("scene-k1")), ("scenes", Value::Arr(vec![scene]))]);
 		let workflow = Value::obj(vec![("version", Value::num(1.0)), ("nodes", Value::Arr(vec![])), ("edges", Value::Arr(vec![]))]);
@@ -467,6 +483,16 @@ impl Document {
 	pub fn characters(&self) -> Vec<CharacterRecord> {
 		let rows = self.scene().and_then(|s| s.path(&["stage", "characters"])).and_then(Value::as_arr).unwrap_or(&[]);
 		rows.iter().filter_map(character_of).collect()
+	}
+	/// The cast row `id` of the active scene as the document holds it, every field (a take, an imported rig).
+	pub fn character_value(&self, id: &str) -> Option<&Value> {
+		let rows = self.scene().and_then(|s| s.path(&["stage", "characters"])).and_then(Value::as_arr).unwrap_or(&[]);
+		rows.iter().find(|row| row.get("id").and_then(Value::as_str) == Some(id))
+	}
+	/// The object record `id` of the active scene as the document holds it, every field.
+	pub fn object_value(&self, id: &str) -> Option<&Value> {
+		let rows = self.scene().and_then(|s| s.get("objects")).and_then(Value::as_arr).unwrap_or(&[]);
+		rows.iter().find(|row| row.get("id").and_then(Value::as_str) == Some(id))
 	}
 	/// The active scene's shots, in document order (start order in a document the Studio wrote).
 	pub fn shots(&self) -> Vec<ShotRecord> {

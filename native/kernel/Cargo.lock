@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "cc-body"
+version = "0.1.0"
+dependencies = [
+ "cc-doc",
+]
+
+[[package]]
 name = "cc-cli"
 version = "0.1.0"
 dependencies = [
@@ -38,6 +45,7 @@ dependencies = [
 name = "cc-measure"
 version = "0.1.0"
 dependencies = [
+ "cc-body",
  "cc-doc",
 ]
 
@@ -45,6 +53,7 @@ dependencies = [
 name = "cc-render"
 version = "0.1.0"
 dependencies = [
+ "cc-body",
  "cc-doc",
  "cc-measure",
 ]

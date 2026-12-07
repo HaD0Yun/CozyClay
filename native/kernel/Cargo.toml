@@ -4,6 +4,7 @@
 resolver = "2"
 members = [
 	"crates/cc-doc",
+	"crates/cc-body",
 	"crates/cc-lang",
 	"crates/cc-measure",
 	"crates/cc-render",
@@ -22,6 +23,7 @@ publish = false
 # The only outside crate: pure-Rust math, so sin/cos/atan2/pow give the same bits natively and in WASM.
 libm = "0.2"
 cc-doc = { path = "crates/cc-doc" }
+cc-body = { path = "crates/cc-body" }
 cc-lang = { path = "crates/cc-lang" }
 cc-measure = { path = "crates/cc-measure" }
 cc-render = { path = "crates/cc-render" }

@@ -13,6 +13,7 @@ use cc_measure::geom::{self, SolidBox, V3};
 use cc_measure::set::{parse_color, Set, GREY};
 use cc_measure::{path, Camera};
 
+pub mod figure;
 mod font;
 pub mod png;
 
@@ -505,6 +506,13 @@ pub fn render_frames(doc: &Document, view: &View, from: u32, to: u32, width: u32
 		files.push(path);
 	}
 	Ok(files)
+}
+
+/// `render_frames` on `threads` worker threads (0: one per core the machine reports; 1: the frames one by one, as
+/// `render_frames`). Every frame's bytes are the ones `render_frames` writes, whatever the count; the files are
+/// answered in frame order. Native only (CONTRACT-HUMAN.md 6.1). Draw lane.
+pub fn render_frames_threaded(_doc: &Document, _view: &View, _from: u32, _to: u32, _width: u32, _height: u32, _dir: &str, _threads: u32) -> KernelResult<Vec<String>> {
+	Err(KernelError::not_built("cc_render::render_frames_threaded"))
 }
 
 /// The PNG bytes of an image (8-bit RGBA, no interlace). The same image gives the same bytes on every machine.

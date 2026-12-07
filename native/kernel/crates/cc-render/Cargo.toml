@@ -7,4 +7,5 @@ publish.workspace = true
 
 [dependencies]
 cc-doc = { workspace = true }
+cc-body = { workspace = true }
 cc-measure = { workspace = true }

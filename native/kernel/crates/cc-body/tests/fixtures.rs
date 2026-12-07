@@ -1,0 +1,57 @@
+//! The human fixtures (native/kernel/fixtures-human) through the document the kernel owns: every record of a
+//! human project, its saved takes included, comes back byte for byte (CONTRACT-HUMAN.md 2.4). The body lane adds
+//! the comparisons with `<name>.facts.json` here.
+
+use cc_doc::model::Document;
+use cc_doc::Value;
+
+const NAMES: [&str; 5] = ["h01-stand", "h02-walk", "h03-sit", "h04-two", "h05-imported"];
+
+fn read(name: &str, suffix: &str) -> String {
+	let path = format!("{}/../../fixtures-human/{name}{suffix}", env!("CARGO_MANIFEST_DIR"));
+	std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+#[test]
+fn a_human_project_with_takes_is_carried_byte_for_byte() {
+	let mut bytes = 0;
+	for name in NAMES {
+		for suffix in [".cclayproject", ".before.cclayproject"] {
+			let text = read(name, suffix);
+			let doc = Document::parse(&text).unwrap_or_else(|e| panic!("{name}{suffix}: {e}"));
+			assert_eq!(format!("{}\n", doc.to_json_pretty()), text, "{name}{suffix}");
+			bytes += text.len();
+		}
+	}
+	println!("{} documents, {bytes} bytes, 0 different", NAMES.len() * 2);
+}
+
+#[test]
+fn every_fixture_holds_a_rig_figure_with_a_raw_take() {
+	let mut takes = 0;
+	for name in NAMES {
+		let doc = Document::parse(&read(name, ".cclayproject")).unwrap();
+		assert_eq!(doc.form().as_str(), "human", "{name}");
+		for row in doc.characters().iter().filter(|c| c.is_rig_model() && c.has_take) {
+			let raw = doc.character_value(&row.id).and_then(|v| v.path(&["motionTake", "spec", "raw"])).unwrap_or_else(|| panic!("{name}: {} has no raw track", row.id));
+			assert_eq!(raw.get("schema").and_then(Value::as_str), Some(cc_body::RAW_TRACK_SCHEMA));
+			assert_eq!(raw.get("bones").and_then(Value::as_arr).map(|b| b.len()), Some(cc_body::BONE_COUNT));
+			takes += 1;
+		}
+		let facts = cc_doc::json::parse(&read(name, ".facts.json")).unwrap();
+		assert!(facts.get("bodies").and_then(Value::as_arr).is_some_and(|b| !b.is_empty()), "{name}: facts");
+	}
+	assert_eq!(takes, 6);
+	println!("{takes} takes in {} documents", NAMES.len());
+}
+
+#[test]
+fn a_new_human_project_has_the_stage_the_studio_writes() {
+	let made = Document::new_project(cc_doc::model::Form::Human);
+	let fixture = Document::parse(&read("h01-stand", ".before.cclayproject")).unwrap();
+	let keys = |doc: &Document| -> Vec<String> { doc.scene().and_then(|s| s.get("stage")).and_then(Value::as_obj).map(|f| f.iter().map(|(k, _)| k.clone()).collect()).unwrap_or_default() };
+	assert_eq!(keys(&made), keys(&fixture));
+	assert_eq!(made.scene().and_then(|s| s.path(&["stage", "figureBody"])).and_then(Value::as_f64), fixture.scene().and_then(|s| s.path(&["stage", "figureBody"])).and_then(Value::as_f64));
+	let boxed = Document::new_project(cc_doc::model::Form::Box);
+	assert!(boxed.scene().and_then(|s| s.path(&["stage", "figureBody"])).is_none(), "a box project is made as in round 1");
+}

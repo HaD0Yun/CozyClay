@@ -5,6 +5,9 @@ the shared ground of four lanes that work in parallel. A lane fills bodies. A la
 a JSON shape or a sentence of this file says so in its handoff, names the section, and changes this file in the same
 commit.
 
+Round 2 (human projects: rig figures, installed takes, body facts, the motion request, threaded frames) is
+CONTRACT-HUMAN.md beside this file; it adds crate `cc-body` and `fixtures-human/` and changes nothing below.
+
 Contents: 1 Scope · 2 Who owns the scene · 3 Workspace and write scopes · 4 Document model · 5 The kernel block ·
 6 Scene language · 7 Session API · 8 Observation · 9 Facts · 10 Camera model · 11 Render look · 12 Transactions and
 journal · 13 Error model · 14 Determinism · 15 Surfaces · 16 Fixtures and proofs · 17 Open questions · 18 What the core
