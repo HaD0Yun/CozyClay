@@ -8,10 +8,13 @@
 //       --model <provider/id or cliproxy id> --out <dir> [--effort medium] [--then <follow-up>]... [--then-file <json list>]
 //       [--config <dir>] [--size 1920x1080] [--turn-ms 2400000]
 //
-// <out> receives: project.cclayproject (the document, loadable by the Studio), video.mp4 (the last turn's scene),
-// video-t<k>.mp4 (after turn k of several), reply.txt, kernel-evals.jsonl (one line per eval the kernel answered),
-// result.json (what happened, for a harness), kernel/ (the session's journal). The agent's session log is written
-// where the Studio writes it (<config>/agent-sessions, COZYCLAY_CONFIG_DIR), in the same form.
+// <out> receives: project.cclayproject (the document as the agent left it, loadable by the Studio), video.mp4 (the last
+// turn's scene: its shots back to back), video-t<k>.mp4 (after turn k of several), reply.txt, kernel-evals.jsonl (one
+// line per eval the kernel answered), result.json (what happened, for a harness), kernel/ (the session's journal).
+// A scene the agent left without a shot is filmed through one wide shot the run adds to a copy of the document
+// (project-video.cclayproject); the agent's document and session stay without it. <out> must hold no kernel/ of an
+// earlier run. The agent's session log is written where the Studio writes it (<config>/agent-sessions,
+// COZYCLAY_CONFIG_DIR), in the same form.
 // Exit codes: 0 the turn(s) ended with a reply and a video, 1 something failed (result.json says what), 2 bad arguments,
 // 3 the named model is not offered (nothing else is tried).
 import { spawnSync } from "node:child_process";
@@ -48,40 +51,49 @@ function encode(dir, count, file) {
 
 /**
  * The video of the scene as it is: every shot from its first to its last frame, in start order, through its camera,
- * drawn by the kernel (cc-render). A scene with no shot gets the base harness's default first (one shot over the
- * whole timeline framing every person as a wide shot); one with no person either is drawn from the top (plan).
- * Returns { file, frames, camera }.
+ * drawn by the kernel (cc-render). Frames of the timeline that no shot owns have no camera and are not in the video
+ * (camera.frames_outside_shots counts them). A scene with no shot gets the base harness's default (one shot over the
+ * whole timeline framing every person as a wide shot) in a COPY of the document: the agent's own session, its names
+ * and what its answers told stay as the agent left them. One with no person either is drawn from the top (plan).
+ * Returns { file, frames, camera, document? (the copy the video was drawn from, when the harness framed it) }.
  */
-async function video({ kernel, session, file, firstTurn, out, width, height }) {
-	let { document } = await kernel.call("doc", session, {});
-	let scene = sceneOf(document), shots = scene?.shotDocument?.shots ?? [];
-	const frameCount = scene?.shotDocument?.frameCount ?? 360, people = (scene?.stage?.characters ?? []).filter(c => c.model === "proxy-figure" && !c.hidden);
+async function video({ kernel, session, file, turn, out, width, height }) {
+	const { document } = await kernel.call("doc", session, {});
+	const scene = sceneOf(document), frameCount = scene?.shotDocument?.frameCount ?? 360, people = (scene?.stage?.characters ?? []).filter(c => c.model === "proxy-figure" && !c.hidden);
+	let from = session, shots = scene?.shotDocument?.shots ?? [], copied = null;
 	let camera = { by: shots.length ? "agent" : "none", shots_after_turn: shots.length };
-	if (!shots.length && firstTurn && people.length) {
+	if (!shots.length && people.length) {
 		// the base harness (box-run.mjs): shot.create, setRange 0..frameCount, frame every person as a "wide shot"; over=shot
 		// is refused for box people by the kernel as by the base page, so the shot is held from its start
-		const name = "harness_wide";
+		const copy = `video-t${turn}`, script = `harness_wide = shot(0, ${frameCount}, size=wide)`;
 		try {
-			const obs = await kernel.call("eval", session, { script: `${name} = shot(0, ${frameCount}, size=wide)` });
-			camera = { by: "harness", shots_after_turn: 0, actions: [`eval ${name} = shot(0, ${frameCount}, size=wide): ${obs.text.split("\n")[0]}`] };
-		} catch (error) { camera = { by: "harness", shots_after_turn: 0, actions: [`eval ${name}: ${error.message}`] }; }
-		({ document } = await kernel.call("doc", session, {}));
-		scene = sceneOf(document); shots = scene?.shotDocument?.shots ?? [];
+			await kernel.call("open", copy, { document });
+			const obs = await kernel.call("eval", copy, { script });
+			copied = (await kernel.call("doc", copy, {})).document;
+			from = copy; shots = sceneOf(copied)?.shotDocument?.shots ?? [];
+			camera = { by: "harness", shots_after_turn: 0, actions: [`eval ${script} (in a copy of the document): ${obs.text.split("\n")[0]}`] };
+		} catch (error) {
+			camera = { by: "harness", shots_after_turn: 0, actions: [`eval ${script} (in a copy of the document): ${error.message}`] };
+			await kernel.call("close", copy, {}).catch(() => {});
+		}
 	}
 	const dir = join(out, "frames");
 	rmSync(dir, { recursive: true, force: true });
 	mkdirSync(dir, { recursive: true });
 	const files = [];
-	if (shots.length) {
-		for (const s of [...shots].sort((a, b) => a.startFrame - b.startFrame)) files.push(...(await kernel.call("frames", session, { shot: s.id, from: s.startFrame, to: s.endFrame, width, height, dir })).files);
-	} else {
-		camera = { ...camera, view: "plan", note: `no shot${people.length ? "" : " and no person"}: the timeline is drawn from the top (plan view)` };
-		files.push(...(await kernel.call("frames", session, { view: "plan", from: 0, to: frameCount - 1, width, height, dir })).files);
-	}
+	try {
+		if (shots.length) {
+			for (const s of [...shots].sort((a, b) => a.startFrame - b.startFrame)) files.push(...(await kernel.call("frames", from, { shot: s.id, from: s.startFrame, to: s.endFrame, width, height, dir })).files);
+			camera = { ...camera, frames_in_shots: files.length, frames_outside_shots: Math.max(0, frameCount - files.length) };
+		} else {
+			camera = { ...camera, view: "plan", note: `no shot${people.length ? "" : " and no person"}: the timeline is drawn from the top (plan view)` };
+			files.push(...(await kernel.call("frames", from, { view: "plan", from: 0, to: frameCount - 1, width, height, dir })).files);
+		}
+	} finally { if (from !== session) await kernel.call("close", from, {}).catch(() => {}); }
 	files.forEach((f, i) => renameSync(f, join(dir, `seq-${String(i).padStart(6, "0")}.png`)));
 	encode(dir, files.length, file);
 	rmSync(dir, { recursive: true, force: true });
-	return { file, frames: files.length, camera };
+	return { file, frames: files.length, camera, ...(copied && from !== session ? { document: copied } : {}) };
 }
 
 /**
@@ -95,6 +107,8 @@ export async function runHeadless({ text, then = [], model, effort = "medium", o
 	const log = line => { const t = `[box-headless ${new Date().toISOString().slice(11, 19)}] ${line}`; console.log(t); try { appendFileSync(join(OUT, "headless.log"), `${t}\n`); } catch { /* advisory */ } };
 	const result = { ok: false, error: null, model: MODEL_KEY, effort, renderer: "kernel", turns: [], evals: 0, camera: null, video: null, frames: 0, project: null };
 	const finish = code => { writeFileSync(join(OUT, "result.json"), `${JSON.stringify(result, null, "\t")}\n`); if (existsSync(join(OUT, "frames"))) rmSync(join(OUT, "frames"), { recursive: true, force: true }); return { code, result }; };
+	// a journal of an earlier run would be continued by the kernel: this run starts a new project, so it asks for a clean folder
+	if (existsSync(join(OUT, "kernel"))) { result.error = `${join(OUT, "kernel")} holds the kernel journal of an earlier run: name a new --out folder`; log(result.error); return finish(2); }
 	if (!runnerOptions) {
 		const missing = await modelOffered(MODEL_KEY).catch(error => `the model list could not be read: ${String(error?.message ?? error).slice(0, 160)}`);
 		if (missing) { result.error = missing; log(missing); return finish(3); }
@@ -131,10 +145,14 @@ export async function runHeadless({ text, then = [], model, effort = "medium", o
 			log(`turn ${k}: ended after ${Math.round((turn.ended_at - turn.sent_at) / 1000)} s${turn.error ? `, ${turn.error}` : ""}`);
 			if (turn.error) throw new Error(`turn ${k}: ${turn.error}`);
 			const last = k === texts.length, file = join(OUT, last ? "video.mp4" : `video-t${k}.mp4`), t0 = Date.now();
-			const made = await video({ kernel, session, file, firstTurn: k === 1, out: OUT, width, height });
+			const made = await video({ kernel, session, file, turn: k, out: OUT, width, height });
 			turn.video = { file, frames: made.frames, ms: Date.now() - t0 };
-			if (k === 1) result.camera = made.camera;
-			if (last) { result.video = file; result.frames = made.frames; }
+			turn.camera = made.camera;
+			if (last) {
+				result.video = file; result.frames = made.frames; result.camera = made.camera;
+				// the document the last video was drawn from, when it is not the agent's own (the harness's shot in a copy)
+				if (made.document) { writeFileSync(join(OUT, "project-video.cclayproject"), `${JSON.stringify(made.document, null, 2)}\n`); result.project_video = join(OUT, "project-video.cclayproject"); }
+			}
 			log(`turn ${k}: ${made.frames} frames drawn by the kernel and encoded in ${Math.round((Date.now() - t0) / 1000)} s (camera by ${made.camera.by})`);
 		}
 		writeFileSync(join(OUT, "reply.txt"), result.turns.map(t => t.reply).join("\n\n---\n\n"));

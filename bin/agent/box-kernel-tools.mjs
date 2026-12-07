@@ -2,8 +2,8 @@
 // the kernel holds the document, runs the scene script as one transaction, measures from the document and draws the
 // pictures, so no browser page is needed. The words the model reads are the kernel's own (its observation `text`, its
 // error message); this file only lays them out the way box-script-tools.mjs lays out the page's answers. A page that
-// is open follows the kernel through `publish` (the deltas of each change). Root rules 4, 6, 7: the engine measures and
-// reports, the script is the model's, and nothing is said that the kernel did not answer.
+// is open follows the kernel through `changed` (deltaFeed: the kernel's delta of each change). Root rules 4, 6, 7: the
+// engine measures and reports, the script is the model's, and nothing is said that the kernel did not answer.
 import { thingBounds } from "./box-script.mjs";
 import { BOX_KERNEL_SPEC } from "./box-script-spec.mjs";
 import { toTypeBox } from "./schema-to-typebox.mjs";
@@ -33,20 +33,40 @@ const activeScene = doc => { const all = doc?.scenes?.scenes ?? []; return all.f
 const aspectOf = doc => { const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(activeScene(doc)?.stage?.shotAspect ?? "16:9"); return m ? Number(m[1]) / Number(m[2]) : 16 / 9; };
 
 /**
- * createBoxKernelTools({ kernel, session, publish?, onEval? }) -> [eval, inspect, tx, render] as pi AgentTools.
- * kernel: startKernel()'s handle; session: the kernel session that holds this project. publish(delta, revision): called
- * after every change of the document with the kernel's delta since the revision before it. onEval({ revision, ms, ok }):
- * called after every eval the kernel answered (the run's step log).
+ * deltaFeed({ kernel, session, send, sendWhole?, from }) -> tell(): after a change, sends the kernel's delta since the
+ * last revision sent (send(delta, revision); `from`: the revision the follower holds at the start). tell.whole() sends
+ * the whole document instead (sendWhole(document, revision)), and the deltas go on from that revision. The sends run
+ * one after another, so a follower gets every revision once and in order, whoever changed the document (a tool call
+ * of the agent, a patch of the page). A delta that could not be read is asked again, from the same revision, at the
+ * next change.
  */
-export function createBoxKernelTools({ kernel, session, publish = null, onEval = null }) {
+export function deltaFeed({ kernel, session, send, sendWhole = null, from }) {
+	let last = from, tail = Promise.resolve();
+	const next = step => (tail = tail.then(step).catch(error => { console.warn(`[box-kernel] change not sent: ${error.message}`); }));
+	const tell = () => next(async () => {
+		const { revision } = await kernel.call("revision", session, {});
+		if (revision === last) return;
+		const delta = await kernel.call("delta", session, { since: last });
+		last = Number.isInteger(delta.to) ? delta.to : revision; // a change that landed between the two calls is in this delta
+		send(delta, last);
+	});
+	tell.whole = () => next(async () => {
+		const { revision, document } = await kernel.call("doc", session, {});
+		last = revision;
+		sendWhole?.(document, revision);
+	});
+	return tell;
+}
+
+/**
+ * createBoxKernelTools({ kernel, session, changed?, onEval? }) -> [eval, inspect, tx, render] as pi AgentTools.
+ * kernel: startKernel()'s handle; session: the kernel session that holds this project. changed(): called after every
+ * tool call that may have changed the document (a deltaFeed's tell). onEval({ revision, ms, ok }): called after every
+ * eval the kernel answered (the run's step log).
+ */
+export function createBoxKernelTools({ kernel, session, changed: tell = null, onEval = null }) {
 	const call = (method, params) => kernel.call(method, session, params);
-	const changed = async before => {
-		if (!publish) return;
-		try {
-			const { revision } = await call("revision", {});
-			if (revision !== before) publish(await call("delta", { since: before }), revision);
-		} catch (error) { console.warn(`[box-kernel] delta not published: ${error.message}`); }
-	};
+	const changed = async () => { try { await tell?.(); } catch (error) { console.warn(`[box-kernel] change not told: ${error.message}`); } };
 	const revisionNow = async () => (await call("revision", {})).revision;
 	const answer = (text, png = null, details = {}) => ({ content: [{ type: "text", text }, ...(png ? [{ type: "image", mimeType: "image/png", data: png }] : [])], details: { text, ...details } });
 	const refusal = error => `${error.code && error.code !== "SCRIPT" ? `${error.code}: ` : ""}${error.message}`;
@@ -55,29 +75,36 @@ export function createBoxKernelTools({ kernel, session, publish = null, onEval =
 
 	/** A picture: plan (top view), one frame through a shot, or a sheet of up to 8 frames through the shots. */
 	async function picture({ view = "plan", shot, frame, frames } = {}) {
-		const document = await doc(), aspect = aspectOf(document), shots = activeScene(document)?.shotDocument?.shots ?? [];
-		const tileW = 480, tileH = Math.round(tileW / aspect);
+		const document = await doc(), scene = activeScene(document), aspect = aspectOf(document), shots = scene?.shotDocument?.shots ?? [];
+		const tileW = 480, tileH = Math.round(tileW / aspect), lastFrame = (scene?.shotDocument?.frameCount ?? 360) - 1;
+		let picks = view === "sheet" && Array.isArray(frames) && frames.length ? frames.slice(0, 8).map(Math.round) : null;
+		// a frame the clip does not have is not drawn as if it had it
+		const beyond = (view === "sheet" ? picks ?? [] : Number.isInteger(frame) ? [frame] : []).filter(f => f < 0 || f > lastFrame);
+		if (beyond.length) return { text: `render: frame ${beyond.join(", ")} is outside the clip (frames 0-${lastFrame})`, png: null };
 		if (view === "plan") {
 			const r = await call("render", { view: "plan", ...(Number.isInteger(frame) ? { frame } : {}), width: 960, height: Math.round(960 / aspect) });
 			return { text: `plan (top view)${Number.isInteger(frame) ? ` at frame ${frame}` : ""}`, png: r.png };
 		}
 		const named = shot ? shots.find(s => s.id === shot || s.name === shot) : null;
 		if (shot && !named) return { text: `render: ${shot} is no shot`, png: null };
+		// a frame drawn through a named shot's camera outside that shot's own frames: the answer says which frames are the shot's
+		const span = at => (named && at.some(f => f < named.startFrame || f > named.endFrame) ? ` (${shot} spans frames ${named.startFrame}-${named.endFrame})` : "");
 		if (view === "shot") {
 			const at = Number.isInteger(frame) ? frame : named ? named.startFrame : shots[0]?.startFrame;
 			if (at === undefined) return { text: "no picture: the scene has no shot to look through (view=plan draws the top view)", png: null };
-			const r = await call("render", { ...(named ? { shot } : {}), frame: at, width: 960, height: Math.round(960 / aspect) });
-			return { text: `${named ? `shot ${shot}` : "the shot that owns the frame"} at frame ${at}`, png: r.png };
+			const through = named ?? shots.find(s => at >= s.startFrame && at <= s.endFrame);
+			if (!through) return { text: `render: no shot owns frame ${at}`, png: null };
+			const r = await call("render", { shot: through.id, frame: at, width: 960, height: Math.round(960 / aspect) });
+			return { text: `shot ${named ? shot : through.name || through.id} at frame ${at}${span([at])}`, png: r.png };
 		}
-		let picks = Array.isArray(frames) && frames.length ? frames.slice(0, 8).map(Math.round) : null;
 		if (!picks) {
 			const owned = named ? shotFrames([named]) : shotFrames(shots);
 			if (!owned.length) return { text: "no picture: the scene has no shot to look through (view=plan draws the top view)", png: null };
 			picks = spreadFrames(0, owned.length - 1).map(i => owned[i]);
 		}
 		const cols = Math.min(picks.length, 4), rows = Math.ceil(picks.length / cols);
-		const r = await call("render", { view: "sheet", ...(named ? { shot } : {}), frames: picks, width: cols * tileW, height: rows * tileH });
-		return { text: `contact sheet${named ? ` of ${shot}` : ""} frames ${picks.join(", ")}`, png: r.png };
+		const r = await call("render", { view: "sheet", ...(named ? { shot: named.id } : {}), frames: picks, width: cols * tileW, height: rows * tileH });
+		return { text: `contact sheet${named ? ` of ${shot}` : ""} frames ${picks.join(", ")}${span(picks)}`, png: r.png };
 	}
 
 	const evalTool = {
@@ -95,7 +122,7 @@ export function createBoxKernelTools({ kernel, session, publish = null, onEval =
 				return answer(`error: ${refusal(error)}. Nothing ran.`, null, { ok: false, rolledBack: false, stage: "kernel", kernel: { revision: before } });
 			}
 			onEval?.({ ok: true, revision: observation.revision, ms: Date.now() - t0 });
-			await changed(before);
+			await changed();
 			const pic = look === "plan" || look === "sheet" ? await picture({ view: look }).catch(e => ({ text: `picture failed: ${refusal(e)}`, png: null })) : null;
 			const text = [observation.text, pic?.text].filter(Boolean).join("\n");
 			return answer(text, pic?.png, { ok: true, kernel: { revision: observation.revision, counts: observation.counts } });
@@ -119,7 +146,8 @@ export function createBoxKernelTools({ kernel, session, publish = null, onEval =
 				const bound = (activeScene(await doc())?.stage?.kernel?.names ?? []).find(n => n.name === name);
 				if (bound?.value?.kind === "thing") { const b = thingBounds(bound.value); lines.push(`${name}: x ${round(b.minx)}..${round(b.maxx)}, y ${round(b.miny)}..${round(b.maxy)}, z ${round(b.minz)}..${round(b.maxz)}, ${bound.value.blocks.length} boxes`); }
 			}
-			const facts = Array.isArray(one.facts) ? one.facts.filter(f => f.kind !== "clear") : [];
+			// every fact the kernel measures for the name, a person's `clear` one too (as facts(name) in a script answers it)
+			const facts = Array.isArray(one.facts) ? one.facts : [];
 			if (!Array.isArray(one.facts)) lines.push(`${name}: facts not measured${one.facts?.notMeasured ? ` (${one.facts.notMeasured})` : ""}`);
 			else if (!facts.length) lines.push(`${name}: no note measured`);
 			for (const f of facts) lines.push(factLine({ ...f, name: f.name ?? name }));
@@ -132,11 +160,10 @@ export function createBoxKernelTools({ kernel, session, publish = null, onEval =
 		description: "checkpoint: name the scene as it is now; rollback: back to a checkpoint (the newest without name); undo / redo: step back or forward through the scene's changes; branch: start a named line from here; switch: move to another line; list: the lines, checkpoints and undo depth. All of it stays across turns.",
 		parameters: toTypeBox({ type: "object", properties: { action: { type: "string", enum: ["checkpoint", "rollback", "undo", "redo", "branch", "switch", "list"] }, name: { type: "string" } }, required: ["action"], additionalProperties: false }),
 		execute: async (_id, { action, name }) => {
-			const before = await revisionNow();
 			let r;
 			try { r = await call("tx", { action, ...(name ? { name } : {}) }); }
 			catch (error) { if (["NOT_FOUND", "INVALID_ARGUMENT"].includes(error.code)) return answer(`${action}: ${error.message}`, null, { ok: false }); throw error; }
-			await changed(before);
+			await changed();
 			if (action === "checkpoint") return answer(`checkpoint ${r.name} set at revision ${r.revision} (branch ${r.branch})`, null, { ok: true });
 			if (action === "list") return answer([`branch ${r.branch} (branches: ${r.branches.join(", ")})`, r.checkpoints.length ? `checkpoints: ${r.checkpoints.map(c => `${c.name} (revision ${c.revision}, ${c.branch})`).join(", ")}` : "no checkpoint", `undo ${r.undo}, redo ${r.redo}`].join("\n"), null, { ok: true });
 			const head = action === "rollback" ? `back at checkpoint ${r.to}` : action === "undo" ? `undone: ${r.undone || "the last change"}` : action === "redo" ? `redone: ${r.redone || "the next change"}` : action === "branch" ? `on the new branch ${r.branch}` : `on branch ${r.branch}`;
