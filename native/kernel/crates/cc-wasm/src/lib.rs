@@ -171,7 +171,7 @@ impl Page {
 
 /// What the document holds and the kernel does not read, as the Session API's `notMeasured` rows.
 fn not_measured(doc: &Document) -> Value {
-	Value::Arr(doc.uninterpreted().into_iter().map(|u| Value::obj(vec![("what", Value::str(u.what)), ("id", Value::str(u.id)), ("reason", Value::str(u.reason))])).collect())
+	Value::Arr(cc_measure::not_measured(doc).into_iter().map(|u| Value::obj(vec![("what", Value::str(u.what)), ("id", Value::str(u.id)), ("reason", Value::str(u.reason))])).collect())
 }
 
 /// `page.measure { document, ask: "rest" | "people", ... }`: the kernel's measurement of a document the page sends.

@@ -3,7 +3,7 @@
 //! (src/box-person-probe.js setView) are answered here from the boxes: `column`, `along`, `front`.
 
 use cc_doc::math;
-use cc_doc::model::{Document, ObjectRecord};
+use cc_doc::model::{Document, Form, ObjectRecord};
 
 use crate::geom::{self, SolidBox, M3, V3};
 
@@ -38,6 +38,15 @@ pub struct Set {
 	pub boxes: Vec<SetBox>,
 	/// (id, name) of every object record of the scene, for labels.
 	pub names: Vec<(String, String)>,
+	/// The objects of a human project read by their bounding box (CONTRACT-HUMAN.md 2.4): a sculpt whose parts are
+	/// not all plain boxes, with no parent, route or carrier, is one box `footprint.width x height x footprint.depth`
+	/// with its underside's middle on the object's origin. Every fact that reads one says so.
+	pub bounded: Vec<String>,
+}
+
+/// Whether a human project reads this object by its bounding box (CONTRACT-HUMAN.md 2.4).
+pub fn bounded(o: &ObjectRecord) -> bool {
+	o.renderer == "sculpt" && !o.interpreted() && !o.routed && !o.attached && o.parent.is_none() && o.footprint.is_some_and(|(w, d)| w > 0.0 && d > 0.0) && o.height.is_some_and(|h| h > 0.0)
 }
 
 /// The Studio's grey for a record or a person without a colour (src/object-colors.js GREY_BOX).
@@ -73,11 +82,25 @@ impl Set {
 		let all = doc.objects();
 		let names = all.iter().map(|o| (o.id.clone(), o.name.clone())).collect();
 		let mut set = Set { names, ..Set::default() };
-		for o in all.into_iter().filter(|o| o.interpreted() && !o.hidden) {
+		let human = doc.form() == Form::Human;
+		for o in all.into_iter().filter(|o| (o.interpreted() || (human && bounded(o))) && !o.hidden) {
 			let m = object_matrix(&o);
 			let at = [o.x, o.y, o.z];
 			let own = o.color.as_deref().and_then(parse_color);
 			let index = set.objects.len();
+			if !o.interpreted() {
+				// the bounding box: one box on the origin, in the object's turn and scale, its colour the first part's
+				let (w, d) = o.footprint.unwrap_or((0.0, 0.0));
+				let h = o.height.unwrap_or(0.0);
+				let axes = geom::mul_m(&m, &[[w / 2.0, 0.0, 0.0], [0.0, h / 2.0, 0.0], [0.0, 0.0, d / 2.0]]);
+				if let Some(solid) = SolidBox::new(geom::add(at, geom::mul_v(&m, [0.0, h / 2.0, 0.0])), axes) {
+					let color = o.parts.first().and_then(|p| p.color.as_deref()).and_then(parse_color).or(own).unwrap_or(GREY);
+					set.boxes.push(SetBox { id: o.id.clone(), part: "bounds".into(), object: index, solid, color });
+				}
+				set.bounded.push(o.id.clone());
+				set.objects.push(o);
+				continue;
+			}
 			for p in &o.parts {
 				let half = [p.size[0] / 2.0, p.size[1] / 2.0, p.size[2] / 2.0];
 				let rp = geom::euler_xyz_deg(p.rotation[0], p.rotation[1], p.rotation[2]);
@@ -136,9 +159,20 @@ impl Set {
 	/// (src/box-person-path.js boxPersonFacts label).
 	pub fn label(&self, id: Option<&str>) -> String {
 		let Some(id) = id else { return "the floor".to_string() };
-		match self.names.iter().find(|(i, _)| i == id) {
+		let base = match self.names.iter().find(|(i, _)| i == id) {
 			Some((_, name)) if !name.is_empty() && name != id => format!("{id} \"{}\"", js_slice(name, 40)),
 			_ => id.to_string(),
+		};
+		format!("{base}{}", self.bounded_note(id))
+	}
+
+	/// ` (its bounding box)` after an object a human project reads by its bounding box (CONTRACT-HUMAN.md 2.4), else
+	/// nothing.
+	pub fn bounded_note(&self, id: &str) -> &'static str {
+		if self.bounded.iter().any(|b| b == id) {
+			" (its bounding box)"
+		} else {
+			""
 		}
 	}
 }
