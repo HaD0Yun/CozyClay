@@ -6,8 +6,12 @@
 // prompt, manual and told facts are the base's: only where the scene is read from and where the install lands differ.
 // The note the writer gets is the ask's words and two sentences this file makes from the document, with no word of
 // its own on any motion (root rules 1, 2): how long the clip is, and which id of the scene each person's script name is.
+// One sentence of the base's request is left out: what the Studio agent does after the writer (afterNote), which this
+// path does not do.
+import { readFileSync } from "node:fs";
 import { kernelEditor } from "./human-kernel-install.mjs";
 import { motionOff } from "./motion-engine.mjs";
+import { requestOf } from "./motion-request.mjs";
 import { runMotion } from "./motion-run.mjs";
 import { hasMissingLine } from "../../src/lowvis/pi/placed.mjs";
 
@@ -37,6 +41,28 @@ function peopleNames(document, read, studioScene, env) {
 	if (!bound.size) return [];
 	const told = studioScene(read, { turn: !off.includes("turn"), body: !off.includes("body"), kinds: !off.includes("kinds") }).ids.characters;
 	return Object.entries(told).map(([writerId, rowId]) => [bound.get(rowId), writerId]).filter(([name, writerId]) => name && name !== writerId);
+}
+
+/**
+ * What the base's request says, when it carries a note, of the Studio agent's work after the writer: that it gives the
+ * writer's props a look and adds the rest of the set (motion-request.mjs). On this path the set, its looks and the
+ * camera are made by the eval before the motion, and a prop the writer adds stays the plain solid it is, so the
+ * sentence is not true here and the writer is not told it. -> { before, after }: the request's sentences before it and
+ * the sentence itself, found as what requestOf adds for a note, so they follow the base's own wording; null when the
+ * base adds nothing for a note.
+ */
+export function afterNote(env = process.env) {
+	const off = motionOff(env), flags = [!off.includes("body"), !off.includes("kinds")], none = { characters: [], props: [] };
+	const before = requestOf({ note: null }, 0, none, null, ...flags), noted = requestOf({ note: "." }, 0, none, null, ...flags), at = noted.lastIndexOf(before);
+	const after = at < 0 ? "" : noted.slice(at + before.length);
+	return after.trim() ? { before, after } : null;
+}
+/** runMotion's deps with the writer's request less that sentence. deps: the caller's (tests), else the ones runMotion loads itself (motion-run.mjs realDeps). */
+export async function writerDeps(deps, env = process.env) {
+	const own = deps ?? await Promise.all([import("../../src/lowvis/pi/harness.mjs"), import("../../src/lowvis/studio/install.js"), import("../../src/lowvis/studio/scene.js"), import("../../src/lowvis/studio/attach.js"), import("../../src/lowvis/pi/shapes.mjs")])
+		.then(([{ runScene }, { installClip, addStandIn, standInOf, placeSetLater }, { studioScene }, { eulerXYZ }, { sceneShapes }]) => ({ runScene, installClip, addStandIn, standInOf, studioScene, placeSetLater, eulerXYZ, sceneShapes, readClip: file => JSON.parse(readFileSync(file, "utf8")) }));
+	const cut = afterNote(env);
+	return cut ? { ...own, runScene: args => own.runScene({ ...args, request: typeof args?.request === "string" ? args.request.replace(cut.before + cut.after, cut.before) : args?.request }) } : own;
 }
 
 /** What the kernel keeps of runMotion's answer (`fulfil` result, CONTRACT-HUMAN.md 4.5). The report ends with its
@@ -69,7 +95,7 @@ export async function fulfilAsks({ kernel, session, words, figure, env = process
 	const { asks } = await kernel.call("asks", session, { status: "asked" });
 	const answered = [];
 	try {
-		const studioScene = asks.length ? deps?.studioScene ?? (await import("../../src/lowvis/studio/scene.js")).studioScene : null;
+		const told = asks.length ? await writerDeps(deps, env) : null;
 		for (const ask of asks) {
 			const t0 = Date.now(), { document } = await kernel.call("doc", session, {});
 			const editor = await kernelEditor({ document, ask, figure });
@@ -77,10 +103,10 @@ export async function fulfilAsks({ kernel, session, words, figure, env = process
 			// the install action the editor refused, if any: the reason an install that stopped is answered with
 			let refusal = null;
 			const invoke = async (action, args) => { try { return await editor.invoke(action, args); } catch (error) { refusal = { action, error }; throw error; } };
-			const note = noteOf(ask, { timeline: activeScene(document)?.shotDocument?.frameCount ?? 360, names: peopleNames(document, editor.describe({}), studioScene, env) });
+			const note = noteOf(ask, { timeline: activeScene(document)?.shotDocument?.frameCount ?? 360, names: peopleNames(document, editor.describe({}), told.studioScene, env) });
 			let done = null, failed = null;
 			try {
-				done = await runMotion({ words, note, memoryKey: memoryKey ?? session, hub, workspaceHandle: null, invoke, signal, env, writer, deps });
+				done = await runMotion({ words, note, memoryKey: memoryKey ?? session, hub, workspaceHandle: null, invoke, signal, env, writer, deps: told });
 			} catch (error) {
 				if (error?.code === "aborted") throw error;
 				failed = error;

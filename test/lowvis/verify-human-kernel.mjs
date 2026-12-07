@@ -33,7 +33,7 @@ const sceneOf = doc => doc.scenes.scenes.find(s => s.id === doc.scenes.activeSce
 }
 
 if (missing.length) {
-	console.log(`SKIP 7 of 8 checks did not run (the install against the fixtures, the eval answers, the headless turn): ${missing.join("; ")}`);
+	console.log(`SKIP 8 of 9 checks did not run (the install against the fixtures, the eval answers, the headless turn): ${missing.join("; ")}`);
 	process.exit(process.env.COZYCLAY_KERNEL_TEST === "required" ? 1 : 0);
 }
 
@@ -91,6 +91,14 @@ for (const { name, script, set } of [
 	// the note says how long the clip is (the timeline's length: these asks name no frames) and which id of the scene the script's person is
 	const frames = Number(script.match(/^timeline\((\d+)\)/)[1]);
 	assert.ok(seen[0].request.includes(`\nThe clip is ${frames} frames long (${Math.round(frames / 24 * 10) / 10} s at 24 fps).\nThe people this note names, by their ids in the Studio scene below: ana = ${seen[0].studio.characters[0].id}.\n`), seen[0].request.slice(0, 600));
+	// the base's request, less its one sentence on what the Studio agent does after the writer, which this path does not do
+	const { requestOf } = await import("../../bin/agent/motion-request.mjs");
+	const { afterNote } = await import("../../bin/agent/human-kernel-motion.mjs");
+	const note = seen[0].request.slice(seen[0].request.indexOf("\n", seen[0].request.indexOf("STUDIO AGENT'S NOTE")) + 1).split("\n\n")[0];
+	const whole = requestOf({ words: "the user's words", wordsOf: "turn", note }, 0, seen[0].studio, null, true, true);
+	assert.match(afterNote().after, /^ After you, the Studio agent gives your props a look/);
+	assert.equal(seen[0].request, whole.replace(afterNote().after, ""), "the writer's request is the base's but for that sentence");
+	assert.equal(seen[0].request.length, whole.length - afterNote().after.length);
 	// the writer's report is told once, ending with its Missing line
 	assert.equal(text.split("\n").filter(l => /^Missing: /.test(l)).length, 1, "one Missing line");
 	assert.equal(text.split("\n").filter(l => l === "none").length, 0, "the Missing line's words are not told again after the report");
@@ -142,6 +150,16 @@ for (const { name, script, set } of [
 	rmSync(writer.dir, { recursive: true, force: true });
 }
 console.log("PASS the install from the kernel's document equals the base install's fixture (h02, h03, h04) up to ids; the answers are the kernel's; undo takes the motion back");
+
+// --- with the real writer, the flow runs on the same parts runMotion loads for itself (motion-run.mjs realDeps) ---
+{
+	const { writerDeps } = await import("../../bin/agent/human-kernel-motion.mjs");
+	const own = /async function realDeps\(\) \{[\s\S]*?return \{([^}]*)\}/.exec(readFileSync(join(HERE, "../../bin/agent/motion-run.mjs"), "utf8"))[1];
+	const names = own.split(",").map(part => /^\s*([A-Za-z]+)\s*(?::|$)/.exec(part)?.[1]).filter(Boolean).sort();
+	assert.ok(names.length >= 6 && names.includes("runScene") && names.includes("installClip"), names.join(" "));
+	assert.deepEqual(Object.keys(await writerDeps(null)).sort(), names, "the same parts, by name");
+	console.log(`PASS the real writer's flow gets the ${names.length} parts runMotion loads for itself`);
+}
 
 // --- a motion that is not made: answered not installed with the reason, no record written ---
 {

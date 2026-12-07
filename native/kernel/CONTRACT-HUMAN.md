@@ -260,7 +260,11 @@ agent            host (Node, bin/agent)                    kernel               
    sentences the host makes from the document: `The clip is <n> frames long (<s> s at 24 fps).` (the ask's frames,
    or the timeline's length when it names none, 3.4) and, where the script's names of the people are not the ids
    the writer's scene lists them under, `The people this note names, by their ids in the Studio scene below: ana =
-   character_k1, bo = character_k2.`; `invoke(action, args)` is step 4. No draft (`drafting` not given). The writer, its prompt, its tool and the engine are not changed.
+   character_k1, bo = character_k2.`; `invoke(action, args)` is step 4. No draft (`drafting` not given). The
+   writer, its manual, its tool and the engine are not changed; of the request the base builds, the one sentence on
+   what the Studio agent does after the writer (it gives the writer's props a look and adds the rest of the set,
+   `bin/agent/motion-request.mjs`) is left out, because here the set is made before the motion and a prop the
+   writer adds stays the plain solid it is.
 4. The install. `installClip` (`install.js:176`) runs editor actions; the host answers each by building patch ops
    (CONTRACT.md 7.1) with the Studio's own record functions, and returns `{ affectedIds, authored: true }`.
    `fixtures-human/generate.mjs` `editor()` is the reference for the first six rows:
@@ -549,6 +553,9 @@ row facing (`rot`), not from where its body faces at that frame.
 - The writer's note (4.3): the ask's words, the clip's length (the timeline's when the ask names no frames, so "the
   whole clip" is what the writer is asked for), and each person's script name beside the id the writer's scene lists
   it under (the cast rows have no name, and the writer reads `character_k1` where the agent wrote `ana`).
+- The writer's request is the base's but for one sentence (4.3): found as what `requestOf` adds for a note, so it
+  follows the base's wording, and taken out in the `runScene` the flow is handed (`human-kernel-motion.mjs`
+  `afterNote`, `writerDeps`); the old path's files are not touched.
 - The `fulfil` result's `report` ends with the writer's Missing line and `missing` is not given beside it: the kernel's
   answer tells `report` and then `missing`, which told the same words twice.
 - A motion whose install an editor action refused is answered not installed with that action and its reason
