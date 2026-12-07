@@ -6,7 +6,7 @@
 //
 //   node --env-file=<provider env> bin/agent/box-headless.mjs --text <request> | --text-file <file>
 //       --model <provider/id or cliproxy id> --out <dir> [--effort medium] [--then <follow-up>]... [--then-file <json list>]
-//       [--config <dir>] [--size 1280x720] [--turn-ms 2400000]
+//       [--config <dir>] [--size 1920x1080] [--turn-ms 2400000]
 //
 // <out> receives: project.cclayproject (the document, loadable by the Studio), video.mp4 (the last turn's scene),
 // video-t<k>.mp4 (after turn k of several), reply.txt, kernel-evals.jsonl (one line per eval the kernel answered),
@@ -88,7 +88,7 @@ async function video({ kernel, session, file, firstTurn, out, width, height }) {
  * runHeadless({ text, then?, model, effort?, out, size?, turnMs?, runner? }) -> { code, result }
  * runner: options for createAgentRunner (tests hand { models, fauxProvider }); with them the model check is skipped.
  */
-export async function runHeadless({ text, then = [], model, effort = "medium", out, size = "1280x720", turnMs = 40 * 60_000, runner: runnerOptions = null }) {
+export async function runHeadless({ text, then = [], model, effort = "medium", out, size = "1920x1080", turnMs = 40 * 60_000, runner: runnerOptions = null }) {
 	const OUT = resolve(out), MODEL_KEY = model.includes("/") ? model : `cliproxy/${model}`;
 	const [width, height] = String(size).split("x").map(Number);
 	mkdirSync(OUT, { recursive: true });
@@ -170,7 +170,7 @@ async function cli() {
 	if (!opt.model) usage("--model is missing");
 	if (!opt.out) usage("--out is missing");
 	if (opt.then.some(t => typeof t !== "string" || !t.trim())) usage("a follow-up (--then) is empty");
-	const [w, h] = (opt.size ?? "1280x720").split("x").map(Number);
+	const [w, h] = (opt.size ?? "1920x1080").split("x").map(Number);
 	if (!(w >= 16 && h >= 16 && w <= 4096 && h <= 4096 && w % 2 === 0 && h % 2 === 0)) usage("--size is WxH, even numbers of pixels from 16 to 4096");
 	if (opt.config) process.env.COZYCLAY_CONFIG_DIR = resolve(opt.config);
 	const { code } = await runHeadless({ text: opt.text, then: opt.then, model: opt.model, effort: opt.effort ?? "medium", out: opt.out, size: `${w}x${h}`, turnMs: Number(opt["turn-ms"] ?? 40 * 60_000) });
