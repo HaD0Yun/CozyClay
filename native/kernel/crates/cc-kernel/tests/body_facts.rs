@@ -45,7 +45,7 @@ fn a_figure_before_its_motion_and_an_imported_row_say_what_the_kernel_does_with_
 	let measured = call(&mut k, "measure", "{}");
 	let list = rows(&measured, "notMeasured");
 	assert_eq!(list.len(), 1, "{}", measured.to_json());
-	assert_eq!(list[0].get("reason").and_then(Value::as_str), Some("no take: the document holds no pose of this body; the kernel counts and draws it as a box 0.49 x 1.65 x 0.21 m at its place"));
+	assert_eq!(list[0].get("reason").and_then(Value::as_str), Some("no take: the document holds no pose of this body; the kernel counts it as a box 0.49 x 1.65 x 0.21 m at its place"));
 	assert!(rows(&measured, "facts").iter().all(|f| !matches!(f.get("kind").and_then(Value::as_str), Some("pose" | "travel" | "floor" | "inside" | "contact"))));
 	let mut k = open("h05-imported");
 	let measured = call(&mut k, "measure", "{}");

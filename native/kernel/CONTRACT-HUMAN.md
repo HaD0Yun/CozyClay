@@ -110,7 +110,7 @@ of the engine's own joints.
 | state | when | told |
 | --- | --- | --- |
 | `Posed` | `motionTake` holds a raw track of rig `x-bot-tpose`, 65 bones, and no `edit`, no `baked`; the row has no `ikEdits`, no `pose`, no waypoint, no parent, `look` null; the track's `scale` equals `row.scale x look body` within 1e-6 (`install-action.js:36-37`) | body facts (section 5) |
-| `NoTake` | `motionTake` is null and none of the fields above is set | `notMeasured`: `no take: the document holds no pose of this body; the kernel counts and draws it as a box W x H x D m at its place` (the Studio draws such a row its own way: the sentence speaks of the kernel's facts and pictures). The box: the look's standing height `x scale` (`figure.js:23`, `:65`) by the box person's width and depth scaled with it (0.5 and 0.22 at 1.7 m, `src/proxy-figure-shape.js:7-21`), on the row's place, turned by `rot` |
+| `NoTake` | `motionTake` is null and none of the fields above is set | `notMeasured`: `no take: the document holds no pose of this body; the kernel counts it as a box W x H x D m at its place` (the sentence speaks of the kernel's facts; its pictures draw that box by 6.1, and the Studio draws such a row its own way). The box: the look's standing height `x scale` (`figure.js:23`, `:65`) by the box person's width and depth scaled with it (0.5 and 0.22 at 1.7 m, `src/proxy-figure-shape.js:7-21`), on the row's place, turned by `rot` |
 | `NotRead(reason)` | anything else: a take without `spec.raw` (a compiled spec), a timing edit, baked fixes, IK edits, a pose, waypoints beside a take, a parent, look "slab", a track of another size | `notMeasured` with the reason; not counted in a shot, not drawn |
 
 Objects a take moves: `cc_body::object_pose_at` gives, for an object id that is a key of a `Posed` body's
@@ -471,9 +471,9 @@ Settled:
 Done by the body lane's review outside its write scope, one line each, so that the merged kernel needs no further
 edit: `cc-kernel/src/observe.rs` `not_measured` and `cc-wasm/src/lib.rs` `not_measured` list
 `cc_measure::not_measured(doc)` (a box project's list is `Document::uninterpreted`, unchanged); `cc-lang/src/records.rs`
-`intent_camera` frames through `SceneProbe::figure_bounds(doc, ...)`. Left for the lane that owns the line: the
-language's `gap(a, b)` with a rig figure (section 3.5) must ask `figure_bounds` too; through `person_bounds` it
-answers `not measured: <id> is a x-bot-tpose character: only a box person's place and box are read from its row`.
+`intent_camera` frames through `SceneProbe::figure_bounds(doc, ...)`. The language's `gap(a, b)` with a rig figure
+(section 3.5) asks `figure_bounds` in the language lane's own review; asked through `person_bounds` a rig figure
+answers `<id> is a x-bot-tpose character: only a box person's place and box are read from its row`.
 
 Changed by the review (sections 2.3, 2.4, 5 hold the new text):
 
@@ -485,8 +485,11 @@ Changed by the review (sections 2.3, 2.4, 5 hold the new text):
 - `pose` writes every place with its frame (`f0 hips ...; f72 hips ...`): after the fact's `f0-95` a place without a
   frame read as the place over all of them.
 - `inside` against another body names it by its script name when the kernel block binds one, else by its id.
-- The two `notMeasured` sentences of this round say `the kernel counts and draws` / `the kernel measures and draws`:
-  a video drawn by the Studio (6.2) shows the figure and the shape the Studio's way.
+- The two `notMeasured` sentences of this round say `no take: ...; the kernel counts it as a box ...` and `the kernel
+  measures and draws it as its bounding box ...`: a video drawn by the Studio (6.2) shows the figure and the shape
+  the Studio's way, the bounding box in the kernel's picture is checked here (the same PNG bytes as the box), and
+  the figure's drawing is cc-render's (6.1), so the body sentence claims no picture. Neither holds the word
+  "installed", which before a motion is made reads as a claim.
 - A hidden rig figure is not listed (it is neither measured nor drawn, as a hidden box person).
 - `cc_measure::person_bounds` and `placement_at` refuse a row that is no box person with
   `<id> is a <model> character: only a box person's place and box are read from its row` (round 1's sentence said

@@ -100,7 +100,7 @@ fn not_measured_names_each_row_it_does_not_read() {
 	let before = Document::parse(&read("h02-walk", ".before.cclayproject")).unwrap();
 	let list = cc_measure::not_measured(&before);
 	assert_eq!(list.len(), 1, "{list:?}");
-	assert_eq!(list[0].reason, "no take: the document holds no pose of this body; the kernel counts and draws it as a box 0.49 x 1.65 x 0.21 m at its place");
+	assert_eq!(list[0].reason, "no take: the document holds no pose of this body; the kernel counts it as a box 0.49 x 1.65 x 0.21 m at its place");
 	assert!(body_facts(&before).unwrap().is_empty());
 }
 

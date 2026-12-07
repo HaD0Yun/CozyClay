@@ -961,7 +961,7 @@ pub fn not_measured(doc: &Document) -> Vec<Uninterpreted> {
 						BodyState::NoTake => {
 							let b = cc_body::no_take_box(look, &body);
 							let size = |v: f64| num(r2(v * 2.0));
-							out.push(Uninterpreted { what: u.what, id: u.id, reason: format!("no take: the document holds no pose of this body; the kernel counts and draws it as a box {} x {} x {} m at its place", size(b.half[0]), size(b.half[1]), size(b.half[2])) });
+							out.push(Uninterpreted { what: u.what, id: u.id, reason: format!("no take: the document holds no pose of this body; the kernel counts it as a box {} x {} x {} m at its place", size(b.half[0]), size(b.half[1]), size(b.half[2])) });
 						}
 						BodyState::NotRead(reason) => out.push(Uninterpreted { what: u.what, id: u.id, reason }),
 					}
