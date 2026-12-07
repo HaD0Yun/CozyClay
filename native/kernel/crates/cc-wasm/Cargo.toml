@@ -9,4 +9,6 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+cc-doc = { workspace = true }
+cc-measure = { workspace = true }
 cc-kernel = { workspace = true }

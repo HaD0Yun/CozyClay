@@ -94,9 +94,13 @@ impl Set {
 		set
 	}
 
-	/// What every box fills on the vertical line at (x, z), boxes in set order.
+	/// What every box fills on the vertical line at (x, z), boxes in set order. The ends are told to the nanometre:
+	/// the arithmetic that finds where the line leaves a box leaves noise in the last bits (a 0.9 m box on the floor
+	/// ends at 0.9000000000000001 for some of its other sides), and a rule that compares an end with a limit (the
+	/// rest reach, the touch distance) reads the records' number, not that noise.
 	pub fn column(&self, x: f64, z: f64) -> Vec<Interval> {
-		self.boxes.iter().filter_map(|b| geom::column_interval(&b.solid, x, z).map(|(bottom, top)| Interval { id: b.id.clone(), bottom, top })).collect()
+		let nm = |v: f64| math::round(v * 1e9) / 1e9;
+		self.boxes.iter().filter_map(|b| geom::column_interval(&b.solid, x, z).map(|(bottom, top)| Interval { id: b.id.clone(), bottom: nm(bottom), top: nm(top) })).collect()
 	}
 
 	/// What a level ray from `origin` along (dx, dz) meets within `far`: (object id, distance), nearest first. A box
