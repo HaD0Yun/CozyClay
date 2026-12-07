@@ -159,9 +159,20 @@ impl Set {
 	/// (src/box-person-path.js boxPersonFacts label).
 	pub fn label(&self, id: Option<&str>) -> String {
 		let Some(id) = id else { return "the floor".to_string() };
-		match self.names.iter().find(|(i, _)| i == id) {
+		let base = match self.names.iter().find(|(i, _)| i == id) {
 			Some((_, name)) if !name.is_empty() && name != id => format!("{id} \"{}\"", js_slice(name, 40)),
 			_ => id.to_string(),
+		};
+		format!("{base}{}", self.bounded_note(id))
+	}
+
+	/// ` (its bounding box)` after an object a human project reads by its bounding box (CONTRACT-HUMAN.md 2.4), else
+	/// nothing.
+	pub fn bounded_note(&self, id: &str) -> &'static str {
+		if self.bounded.iter().any(|b| b == id) {
+			" (its bounding box)"
+		} else {
+			""
 		}
 	}
 }

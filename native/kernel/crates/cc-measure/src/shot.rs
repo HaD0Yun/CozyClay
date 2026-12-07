@@ -688,7 +688,7 @@ impl<'a> Words<'a> {
 	/// A person or object of a `view` fact: its script name, else an object's id with its record name
 	/// (`sculpt-k2 "bench"`), else the id.
 	fn thing(&self, id: &str) -> String {
-		self.script_name(id).map(str::to_string).unwrap_or_else(|| self.set.label(Some(id)))
+		self.script_name(id).map(|n| format!("{n}{}", self.set.bounded_note(id))).unwrap_or_else(|| self.set.label(Some(id)))
 	}
 }
 

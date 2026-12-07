@@ -226,7 +226,7 @@ fn main() {
 		travel.line("travel"),
 		floor.line("floor (per motion: under the floor past 0.01 m or not)"),
 		inside.line("inside"),
-		format!("inside depth, kernel box less the JavaScript solid, metres: least {:.4}, median {:.4}, most {:.4} ({} pairs)", q(0.0), q(0.5), q(1.0), depth_gaps.len()),
+		format!("inside depth, the kernel's told depth (to 0.01 m) less the JavaScript's, metres: least {:.4}, median {:.4}, most {:.4} ({} pairs)", q(0.0), q(0.5), q(1.0), depth_gaps.len()),
 		contact.line("contact"),
 	];
 	for t in [&pose, &travel, &floor, &inside, &contact] {

@@ -275,13 +275,7 @@ impl<'a> World<'a> {
 
 	/// An object's label as the facts write it, `(its bounding box)` after one read by its bounding box.
 	pub fn label(&self, i: usize) -> String {
-		let o = &self.set.objects[i];
-		let base = self.set.label(Some(&o.id));
-		if self.set.bounded.iter().any(|id| *id == o.id) {
-			format!("{base} (its bounding box)")
-		} else {
-			base
-		}
+		self.set.label(Some(&self.set.objects[i].id))
 	}
 }
 
