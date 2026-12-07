@@ -58,13 +58,14 @@ fn body_facts_equal_what_the_javascript_tells() {
 			let studio = ids.iter().find(|(w, _)| w == who).and_then(|(_, s)| s.as_str()).unwrap();
 			let object = props.get(row.get("prop").and_then(Value::as_str).unwrap()).and_then(Value::as_str).unwrap();
 			let ours = of(&facts, FactKind::Inside, studio).into_iter().find(|f| f.data.get("objectId").and_then(Value::as_str) == Some(object)).unwrap_or_else(|| panic!("{name}: no inside fact for {studio} in {object}"));
-			// the JavaScript reads the look's true solids, the kernel their boxes (CONTRACT-HUMAN.md 9): each
-			// difference is printed; the part and the frames it holds are the same
+			// both read the look's true solids (CONTRACT-HUMAN.md 12): each pair is printed; the part is the same and
+			// the depth told (to 0.01 m) is within 0.005 m of the JavaScript's
 			let depth = ours.data.get("depthM").and_then(Value::as_f64).unwrap();
 			let js_depth = f64_of(row, "valueMm") / 1000.0;
 			println!("{name}: inside {studio} {object}: kernel {} f{}-{} | JavaScript {} {:.4} m at f{}, {} frames f{}-{}", ours.text, ours.frames.0, ours.frames.1, row.get("part").and_then(Value::as_str).unwrap_or(""), js_depth, f64_of(row, "frame"), f64_of(row, "frames"), f64_of(row, "first"), f64_of(row, "last"));
 			assert_eq!(ours.data.get("part").and_then(Value::as_str), row.get("part").and_then(Value::as_str), "{name}: part");
-			assert!(depth + 0.005 >= js_depth, "{name}: the box is no shallower than the solid in it: {depth} against {js_depth}");
+			assert!((depth - js_depth).abs() <= 0.0050001, "{name}: {depth} against {js_depth}");
+			assert_eq!((ours.data.get("atFrame").and_then(Value::as_f64), ours.data.get("frameCount").and_then(Value::as_f64)), (Some(f64_of(row, "frame")), Some(f64_of(row, "frames"))), "{name}: deepest frame and frame count");
 			told += 1;
 		}
 		// contacts with the clip alone: each row has a kernel fact with the same object, part, frames and place
@@ -99,7 +100,7 @@ fn not_measured_names_each_row_it_does_not_read() {
 	let before = Document::parse(&read("h02-walk", ".before.cclayproject")).unwrap();
 	let list = cc_measure::not_measured(&before);
 	assert_eq!(list.len(), 1, "{list:?}");
-	assert_eq!(list[0].reason, "no installed take: the document holds no pose of this body; the kernel counts and draws it as a box 0.49 x 1.65 x 0.21 m at its place");
+	assert_eq!(list[0].reason, "no take: the document holds no pose of this body; the kernel counts and draws it as a box 0.49 x 1.65 x 0.21 m at its place");
 	assert!(body_facts(&before).unwrap().is_empty());
 }
 
@@ -215,7 +216,7 @@ fn a_figure_with_no_take_is_framed_as_its_box() {
 	assert_eq!(run.len(), 1, "{facts:?}");
 	let told = run[0].data.get("heightShare").and_then(Value::as_arr).unwrap()[0].as_f64().unwrap();
 	assert_eq!(told, (height_share(&doc, "char-h1", 0, eye, fov) * 100.0).round() / 100.0, "{}", run[0].text);
-	assert!(facts.iter().any(|f| f.kind == FactKind::NotMeasured && f.text.starts_with("no installed take")));
+	assert!(facts.iter().any(|f| f.kind == FactKind::NotMeasured && f.text.starts_with("no take: ")));
 }
 
 #[test]
@@ -320,4 +321,42 @@ fn a_camera_between_two_keys_is_anchored_on_the_subject_s_hips() {
 	// the row's own spot is not the anchor once the body has walked away from it
 	let row = &doc.characters()[0];
 	assert!((want[0] - offset[0] - row.x).abs() > 0.1 || (want[1] - offset[1] - row.z).abs() > 0.1);
+}
+
+#[test]
+fn of_one_body_on_one_object_the_longest_contacts_are_told_and_the_rest_counted() {
+	// h02's body walks its whole way over a slab whose top is the floor: every step is a contact of a foot
+	let mut doc = Document::parse(&read("h02-walk", ".cclayproject")).unwrap();
+	{
+		let objects = doc.scene_mut().unwrap().get_mut("objects").unwrap().as_arr_mut().unwrap();
+		let mut slab = objects[0].clone();
+		slab.set("id", Value::str("sculpt-slab"));
+		slab.set("name", Value::str("ground"));
+		for (key, v) in [("x", 0.0), ("y", -0.2), ("z", 1.5), ("rot", 0.0), ("height", 0.2)] {
+			slab.set(key, Value::num(v));
+		}
+		slab.set("footprint", cc_doc::json::parse(r#"{"width":10,"depth":10}"#).unwrap());
+		let part = slab.get_mut("recipe").unwrap().get_mut("parts").unwrap().as_arr_mut().unwrap().get_mut(0).unwrap();
+		part.set("size", cc_doc::json::parse("[10,0.2,10]").unwrap());
+		part.set("position", cc_doc::json::parse("[0,0.1,0]").unwrap());
+		objects.push(slab);
+	}
+	let doc = Document::parse(&doc.to_json()).unwrap();
+	let facts = body_facts(&doc).unwrap();
+	let on_slab: Vec<&Fact> = facts.iter().filter(|f| f.kind == FactKind::Contact && f.data.get("objectId").and_then(Value::as_str) == Some("sculpt-slab")).collect();
+	let (own, rest): (Vec<&Fact>, Vec<&Fact>) = on_slab.iter().partition(|f| f.data.get("more").is_none());
+	assert_eq!((own.len(), rest.len()), (cc_measure::body::CONTACT_ROWS, 1), "{on_slab:?}");
+	// 13 contacts of the feet on the slab over the walk: 6 told, 7 counted
+	assert_eq!(rest[0].data.get("more").and_then(Value::as_f64), Some(7.0), "{}", rest[0].text);
+	let longest = rest[0].data.get("longestFrames").and_then(Value::as_f64).unwrap();
+	assert!(own.iter().all(|f| f.data.get("frameCount").and_then(Value::as_f64).unwrap() >= longest), "the told ones are the longest");
+	assert_eq!(rest[0].text, format!("meets sculpt-slab \"ground\" at 7 more places, each for {longest} frames or fewer"));
+	for f in &own {
+		// the slab stands 0.2 m high with its top on the floor: a sole on it is 0.2 m up in the slab's own frame
+		let at: Vec<f64> = f.data.get("at").and_then(Value::as_arr).unwrap().iter().filter_map(Value::as_f64).collect();
+		assert!((at[1] - 0.2).abs() <= 0.02, "{}", f.text);
+		assert!(f.text.ends_with(" of its own frame") && f.text.contains(" foot meets sculpt-slab \"ground\" at ["), "{}", f.text);
+	}
+	// the post is met on fewer places: each is told, none counted
+	assert!(facts.iter().filter(|f| f.kind == FactKind::Contact && f.data.get("objectId").and_then(Value::as_str) == Some("sculpt")).all(|f| f.data.get("more").is_none()));
 }

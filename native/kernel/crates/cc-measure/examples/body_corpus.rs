@@ -186,6 +186,8 @@ fn main() {
 		}
 		// contacts
 		let mut matched: Vec<*const Fact> = Vec::new();
+		// the JavaScript rows the kernel counts in a body's "more places" fact of that object (past CONTACT_ROWS)
+		let mut counted: Vec<(*const Fact, f64)> = Vec::new();
 		for c in js.get("contacts").and_then(Value::as_arr).unwrap() {
 			let obj = object(s(c, "prop"));
 			for row in c.get("rows").and_then(Value::as_arr).unwrap() {
@@ -197,6 +199,15 @@ fn main() {
 					Some(f) if far(&nums(f.data.get("at")), &at) <= 0.0100001 => {
 						matched.push(f as *const Fact);
 						contact.agree += 1;
+					}
+					None if of(FactKind::Contact, &id).into_iter().any(|f| f.data.get("objectId").and_then(Value::as_str) == Some(obj.as_str()) && f.data.get("more").is_some() && f.frames.0 as f64 <= n(row, "from") && f.frames.1 as f64 >= n(row, "to") && f.data.get("longestFrames").and_then(Value::as_f64).unwrap_or(0.0) >= n(row, "frames")) => {
+						let rest = of(FactKind::Contact, &id).into_iter().find(|f| f.data.get("objectId").and_then(Value::as_str) == Some(obj.as_str()) && f.data.get("more").is_some()).unwrap() as *const Fact;
+						match counted.iter_mut().find(|(f, _)| *f == rest) {
+							Some(slot) => slot.1 += 1.0,
+							None => counted.push((rest, 1.0)),
+						}
+						contact.agree += 1;
+						*contact.extra.entry("JavaScript rows counted in a body's \"more places\" fact of that object (past the 6 longest)".into()).or_default() += 1;
 					}
 					other => {
 						if let Some(f) = other {
@@ -210,6 +221,14 @@ fn main() {
 		}
 		for f in facts.iter().filter(|f| f.kind == FactKind::Contact && !matched.contains(&(*f as *const Fact))) {
 			let obj = f.data.get("objectId").and_then(Value::as_str).unwrap_or("");
+			if let Some(more) = f.data.get("more").and_then(Value::as_f64) {
+				// a "more places" fact counts exactly the JavaScript rows it stands for (on a prop of the motion's scene)
+				let rows = counted.iter().find(|(c, _)| *c == f as *const Fact).map(|(_, k)| *k).unwrap_or(0.0);
+				if props.iter().any(|(_, o)| o == obj) && rows != more {
+					contact.disagree.push(format!("{stem}: {} f{}-{} {}: the JavaScript has {rows} rows past the longest", f.subject, f.frames.0, f.frames.1, f.text));
+				}
+				continue;
+			}
 			let cause = if !props.iter().any(|(_, o)| o == obj) { "on an object the motion's scene does not name" } else { "other (listed)" };
 			*contact.extra.entry(cause.into()).or_default() += 1;
 			if cause == "other (listed)" {

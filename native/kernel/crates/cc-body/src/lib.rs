@@ -579,7 +579,7 @@ fn state_of(doc: &Document, c: &CharacterRecord, look: &Look) -> BodyState {
 		if other.is_empty() {
 			return BodyState::NoTake;
 		}
-		return BodyState::NotRead(format!("{} and no installed take: carried, not measured, not drawn", other.join(", ")));
+		return BodyState::NotRead(format!("{} and no take: carried, not measured, not drawn", other.join(", ")));
 	};
 	if take.get("schema").and_then(Value::as_str) != Some(TAKE_SCHEMA) || take.get("rig").and_then(Value::as_str) != Some(RIG_FIGURE_MODEL) {
 		return BodyState::NotRead(format!("its take is not a {TAKE_SCHEMA} take of {RIG_FIGURE_MODEL}: carried, not measured, not drawn"));

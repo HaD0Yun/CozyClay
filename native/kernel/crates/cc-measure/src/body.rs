@@ -27,6 +27,9 @@ pub const CONTACT_MIN_FRAMES: u32 = 3;
 pub const CONTACT_MOVE_M: f64 = 0.1;
 /// Frames of a contact apart by at most this many join one row (contacts.js:127, `f - last <= 3`).
 pub const CONTACT_JOIN_FRAMES: u32 = 3;
+/// Of one body on one object at most this many contacts are told, the longest first; the rest are counted in one
+/// more fact (contacts.js:35 ROWS, :194 cut: the base's line tells 6 rows of an object, then how many more).
+pub const CONTACT_ROWS: usize = 6;
 /// The Hips joint over a seat top at body size 1, metres (contacts.js:34).
 pub const SEAT_UP_M: f64 = 0.13;
 /// A drawn part deeper than this inside an object is told: metres times the body's size
@@ -743,7 +746,8 @@ fn inside_facts(world: &World, index: usize, tracks: &[Option<Track>], frames: u
 			kind: FactKind::Inside,
 			subject: body.id.clone(),
 			frames: (c.first, c.last),
-			text: format!("{} {} m inside {label} at f{}, deeper than {} m on {} frame{}", c.part, num(r2(c.depth)), c.at, num(r2(limit)), c.count, if c.count == 1 { "" } else { "s" }),
+			// the limit to the millimetre: 0.025 m times the body's size is not a whole centimetre
+			text: format!("{} {} m inside {label} at f{}, deeper than {} m on {} frame{}", c.part, num(r2(c.depth)), c.at, num(math::round_to(limit, 3)), c.count, if c.count == 1 { "" } else { "s" }),
 			data: Value::obj(vec![("objectId", Value::str(id)), ("part", Value::str(c.part)), ("depthM", Value::num(r2(c.depth))), ("atFrame", Value::num(c.at as f64)), ("frameCount", Value::num(c.count as f64))]),
 		});
 	}
@@ -821,7 +825,8 @@ fn contact_facts(world: &World, body: &Body, track: &Track, frames: u32) -> Kern
 			}
 		}
 	}
-	let mut out = Vec::new();
+	// per object: (frames it holds, the fact)
+	let mut found: Vec<(usize, u32, Fact)> = Vec::new();
 	let reach = CONTACT_MOVE_M * body.size.max(1.0);
 	for ((object, k), seen) in hits {
 		let mut runs: Vec<(Vec<u32>, Vec<V3>, V3)> = Vec::new();
@@ -856,12 +861,36 @@ fn contact_facts(world: &World, body: &Body, track: &Track, frames: u32) -> Kern
 			};
 			let at = [median(0), median(1), median(2)];
 			let part = CONTACT_PARTS[k];
-			out.push(Fact {
+			// "meets": on the box, within the touch distance of it, or in it (contacts.js: a part meets a prop's box);
+			// the place is in the object's own frame, said so (every other place of a fact is in the world)
+			found.push((object, fs.len() as u32, Fact {
 				kind: FactKind::Contact,
 				subject: body.id.clone(),
 				frames: (fs[0], fs[fs.len() - 1]),
-				text: format!("{part} on {} at {}", world.label(object), list(&at)),
+				text: format!("{part} meets {} at {} of its own frame", world.label(object), list(&at)),
 				data: Value::obj(vec![("objectId", Value::str(world.set.objects[object].id.clone())), ("part", Value::str(part)), ("at", arr(&at)), ("frameCount", Value::num(fs.len() as f64))]),
+			}));
+		}
+	}
+	// of one object the longest CONTACT_ROWS, then one fact that counts the rest (none is left unsaid)
+	let mut objects: Vec<usize> = found.iter().map(|(o, _, _)| *o).collect();
+	objects.sort_unstable();
+	objects.dedup();
+	let mut out = Vec::new();
+	for object in objects {
+		let mut mine: Vec<(u32, Fact)> = found.iter().filter(|(o, _, _)| *o == object).map(|(_, n, f)| (*n, f.clone())).collect();
+		mine.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.frames.cmp(&b.1.frames)));
+		let rest = if mine.len() > CONTACT_ROWS { mine.split_off(CONTACT_ROWS) } else { Vec::new() };
+		out.extend(mine.into_iter().map(|(_, f)| f));
+		if !rest.is_empty() {
+			let (first, last) = (rest.iter().map(|(_, f)| f.frames.0).min().unwrap_or(0), rest.iter().map(|(_, f)| f.frames.1).max().unwrap_or(0));
+			let longest = rest.iter().map(|(n, _)| *n).max().unwrap_or(0);
+			out.push(Fact {
+				kind: FactKind::Contact,
+				subject: body.id.clone(),
+				frames: (first, last),
+				text: format!("meets {} at {} more place{}, each for {} frame{} or fewer", world.label(object), rest.len(), if rest.len() == 1 { "" } else { "s" }, longest, if longest == 1 { "" } else { "s" }),
+				data: Value::obj(vec![("objectId", Value::str(world.set.objects[object].id.clone())), ("more", Value::num(rest.len() as f64)), ("longestFrames", Value::num(longest as f64))]),
 			});
 		}
 	}
@@ -932,7 +961,7 @@ pub fn not_measured(doc: &Document) -> Vec<Uninterpreted> {
 						BodyState::NoTake => {
 							let b = cc_body::no_take_box(look, &body);
 							let size = |v: f64| num(r2(v * 2.0));
-							out.push(Uninterpreted { what: u.what, id: u.id, reason: format!("no installed take: the document holds no pose of this body; the kernel counts and draws it as a box {} x {} x {} m at its place", size(b.half[0]), size(b.half[1]), size(b.half[2])) });
+							out.push(Uninterpreted { what: u.what, id: u.id, reason: format!("no take: the document holds no pose of this body; the kernel counts and draws it as a box {} x {} x {} m at its place", size(b.half[0]), size(b.half[1]), size(b.half[2])) });
 						}
 						BodyState::NotRead(reason) => out.push(Uninterpreted { what: u.what, id: u.id, reason }),
 					}
