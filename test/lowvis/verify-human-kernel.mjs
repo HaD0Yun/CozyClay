@@ -231,7 +231,7 @@ console.log("PASS the install from the kernel's document equals the base install
 	const [evalFailing] = createHumanKernelTools({ kernel: failing, session: "s", words: () => "w", figure: "cube", deps: real });
 	const stopped = textOf(await evalFailing.execute("e2", { code: "bo = person(at=(2, 2))\nm2 = motion(\"bo waves\", who=[bo])" }));
 	assert.match(stopped, /^ok: \+bo \|/, "the script ran, and its answer says so");
-	assert.match(stopped, /^the motions this script asked were not all made: INTERNAL: the answer could not be written\. An ask not answered above still waits, and the next eval makes it\.$/m, stopped);
+	assert.match(stopped, /^not every motion ask was made: INTERNAL: the answer could not be written\. An ask not answered above still waits, and the next eval makes it\.$/m, stopped);
 	assert.deepEqual((await kernel.call("asks", "s", { status: "asked" })).asks.map(a => a.id), ["motion-k2"]);
 	await kernel.close();
 	rmSync(writer.dir, { recursive: true, force: true });

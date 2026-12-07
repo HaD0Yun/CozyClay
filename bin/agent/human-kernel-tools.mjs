@@ -80,7 +80,7 @@ export function createHumanKernelTools({ kernel, session, words = () => null, fi
 			catch (error) {
 				if (error?.code === "aborted" || signal?.aborted || error?.code === "KERNEL_GONE") throw error;
 				motions = Array.isArray(error?.answered) ? error.answered : [];
-				stopped = `the motions this script asked were not all made: ${refusal(error)}. An ask not answered above still waits, and the next eval makes it.`;
+				stopped = `not every motion ask was made: ${refusal(error)}. An ask not answered above still waits, and the next eval makes it.`;
 			}
 			if (motions.length) await tell();
 			const pic = look === "plan" || look === "sheet" ? await render.execute(null, { view: look }).then(r => ({ text: r.details.text, png: r.content.find(c => c.type === "image")?.data ?? null })).catch(e => ({ text: `picture failed: ${refusal(e)}`, png: null })) : null;

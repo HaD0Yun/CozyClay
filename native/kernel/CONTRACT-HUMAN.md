@@ -555,8 +555,7 @@ row facing (`rot`), not from where its body faces at that frame.
   (`the motion was made, but its install was refused at <action>: <code>: <message>`); the base's sentence for it names
   a later call that installs the kept motion, which this path has not. What stops the motions after the script ran (the
   kernel, the Studio's record modules) is told after the eval's own answer, never in its place:
-  `the motions this script asked were not all made: <reason>. An ask not answered above still waits, and the next eval
-  makes it.` An ask left `asked` (its motion undone, its eval stopped) is made by the next eval, whatever its script;
+  `not every motion ask was made: <reason>. An ask not answered above still waits, and the next eval makes it.` An ask left `asked` (its motion undone, its eval stopped) is made by the next eval, whatever its script;
   the spec says so, and that `del(m)` removes the ask.
 - The install (`bin/agent/human-kernel-install.mjs`): each editor action of section 4.4 runs the Studio's own record
   function on a copy of the scene; ids `sculpt-<ask id>-<n>` and `object-<ask id>-<n>`; a new object is stamped

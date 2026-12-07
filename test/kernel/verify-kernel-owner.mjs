@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // The page as the owner (src/kernel/scene-kernel.js over the WASM kernel, an in-memory page and storage): an edit the
-// Studio's stores take but the kernel's patch check refuses (the timeline made shorter than a pin's frame, which the
+// Studio's stores take but the kernel's patch check refuses (a pin two frames after the pin before it, which the
 // Studio keeps) stays as the page made it, and the kernel takes the page's whole document as one step of its history:
-// undo puts the timeline back, redo shortens it again, and a second page opened on the kept journal (a reload) finds
-// the same document, history and checkpoint.
+// undo takes the pin back, redo puts it in again, and a second page opened on the kept journal (a reload) finds
+// the same document, history and checkpoint. The timeline made shorter than a pin's frame, which the kernel refused
+// in round 1, is an ordinary patch since its timeline op does what the Studio does (CONTRACT-HUMAN.md 10a, 10.5).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadKernelWasm } from "../../src/kernel/kernel-wasm.js";
@@ -27,14 +28,28 @@ const bridge = createSceneKernel({ page, kernel, storage, session: "owner-a" });
 await bridge.own();
 equal(page, bridge, "open: the kernel holds the page's scene");
 await bridge.checkpoint("start");
-// the Studio shortens the timeline and trims the shot (shot.setTimeline); pins at 30 and 116 stay where they are
-page.scene = { ...page.scene, shotDocument: { ...page.scene.shotDocument, frameCount: 24, shots: page.scene.shotDocument.shots.map(s => ({ ...s, endFrame: 23 })) } };
+// the Studio takes a pin two frames after the last one (pins at 30 and 116); the kernel's patch check refuses it
+const pins = scene => scene.stage.characters[0].layer.waypoints.map(w => w.frame);
+page.scene = { ...page.scene, stage: { ...page.scene.stage, characters: page.scene.stage.characters.map((c, i) => (i ? c : { ...c, layer: { ...c.layer, waypoints: [...c.layer.waypoints, { ...c.layer.waypoints.at(-1), id: "waypoint-page-1", frame: 118 }] } })) } };
 bridge.settled(); await flush();
-assert.equal(page.scene.shotDocument.frameCount, 24, "the page keeps the user's edit");
+assert.deepEqual(pins(page.scene), [30, 116, 118], "the page keeps the user's edit");
 assert.deepEqual(page.notes, [], "nothing is told to the user: the edit went in");
 assert.equal(bridge.adopted().length, 1);
-assert.match(bridge.adopted()[0].reason, /pin's frame 30/);
+assert.match(bridge.adopted()[0].reason, /118/);
 equal(page, bridge, "a refused patch: the kernel takes the page's whole document");
+await bridge.undo();
+assert.deepEqual(pins(page.scene), [30, 116]);
+equal(page, bridge, "undo takes the pin back");
+await bridge.redo();
+assert.deepEqual(pins(page.scene), [30, 116, 118]);
+equal(page, bridge, "redo puts it in again");
+// the Studio shortens the timeline and trims the shot (shot.setTimeline); the pins stay where they are, and the kernel
+// takes it as a patch
+page.scene = { ...page.scene, shotDocument: { ...page.scene.shotDocument, frameCount: 24, shots: page.scene.shotDocument.shots.map(s => ({ ...s, endFrame: 23 })) } };
+bridge.settled(); await flush();
+assert.equal(page.scene.shotDocument.frameCount, 24, "the page keeps the shorter timeline");
+assert.equal(bridge.adopted().length, 1, "a timeline shorter than a pin's frame is a patch the kernel takes");
+equal(page, bridge, "a shorter timeline is an ordinary patch");
 await bridge.undo();
 assert.equal(page.scene.shotDocument.frameCount, 360);
 equal(page, bridge, "undo puts the timeline back");
