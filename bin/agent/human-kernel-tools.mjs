@@ -85,7 +85,9 @@ export function createHumanKernelTools({ kernel, session, words = () => null, fi
 			if (motions.length) await tell();
 			const pic = look === "plan" || look === "sheet" ? await render.execute(null, { view: look }).then(r => ({ text: r.details.text, png: r.content.find(c => c.type === "image")?.data ?? null })).catch(e => ({ text: `picture failed: ${refusal(e)}`, png: null })) : null;
 			const last = motions.at(-1)?.answer ?? observation;
-			const text = [observation.text, ...motions.map(m => m.answer.text), stopped, pic?.text].filter(Boolean).join("\n");
+			// each of the kernel's answers lists what it does not measure; a line the answer of a later motion tells again is told once, there
+			const said = [observation.text, ...motions.map(m => m.answer.text)].filter(Boolean).join("\n").split("\n");
+			const text = [...said.filter((line, i) => !(line.startsWith("not measured: ") && said.includes(line, i + 1))), stopped, pic?.text].filter(Boolean).join("\n");
 			return answer(text, pic?.png, { ok: true, kernel: { revision: last.revision, counts: last.counts ?? observation.counts }, motions: motions.map(m => ({ ask: m.ask.id, status: m.answer.ask?.status ?? null })), ...(stopped ? { motionsStopped: stopped } : {}) });
 		},
 	};

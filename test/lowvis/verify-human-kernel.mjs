@@ -193,9 +193,13 @@ console.log("PASS the install from the kernel's document equals the base install
 	const kernel = startKernel(), seen = [];
 	await kernel.call("new", "s", { form: "human" });
 	const one = handWriter("h02-walk", { seen }), both = handWriter("h04-two", { seen });
-	const cast = "timeline(192)\npost = box(0.2, 1.2, 0.2, at=(0, 0.33))\ncrate = box(0.4, 0.4, 0.4, at=(1, 0.9))\nana = person(at=(-1.5, 0), face=90)\nbo = person(at=(2.4, 0), face=270)";
+	const cast = "timeline(192)\npost = box(0.2, 1.2, 0.2, at=(0, 0.33))\ncrate = box(0.4, 0.4, 0.4, at=(1, 0.9))\nlamp = part(cylinder, size=(0.3, 1.4, 0.3), at=(3, 0, 3))\nana = person(at=(-1.5, 0), face=90)\nbo = person(at=(2.4, 0), face=270)";
 	const [evalOne] = createHumanKernelTools({ kernel, session: "s", words: () => "w", figure: "cube", deps: await one.deps() });
-	assert.match(textOf(await evalOne.execute("e1", { code: `${cast}\nm1 = motion("ana walks past the post", who=[ana])` })), /^motion m1 installed: 168 frames on ana \|/m);
+	const first = textOf(await evalOne.execute("e1", { code: `${cast}\nm1 = motion("ana walks past the post", who=[ana])` }));
+	assert.match(first, /^motion m1 installed: 168 frames on ana \|/m);
+	// the eval's answer and the motion's both list what the kernel does not measure: a line told again is told once
+	assert.equal(first.split("\n").filter(l => l.startsWith("not measured: object ")).length, 1, first);
+	assert.ok(first.lastIndexOf("not measured: object ") > first.indexOf("motion m1 installed"), "where the last answer tells it");
 	assert.deepEqual(seen[0].studio.characters.map(c => c.id), ["character_k1"], "the writer is told the person the ask is for, and no other");
 	assert.match(seen[0].request, /\nThe people this note names, by their ids in the Studio scene below: ana = character_k1\.\n/);
 	let rows = sceneOf((await kernel.call("doc", "s", {})).document).stage.characters;
