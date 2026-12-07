@@ -2,7 +2,9 @@
 // A box project's agent on the native scene kernel (bin/agent/box-kernel-tools.mjs, box-headless.mjs): the four tools
 // answer from `cozykernel serve` with no browser; every count and fact line the model reads is the kernel's own; a
 // headless turn writes a project document, a video drawn by the kernel and a session log in the Studio's form.
-// Needs the release build of native/kernel (npm run build:kernel); says so and fails when it is missing.
+// Needs the release build of native/kernel (npm run build:kernel) and ffmpeg / ffprobe. On a machine without them (the
+// suite runs this file on every machine) only the spec check runs; the file then says which checks did not run and
+// ends without failing, as the suite did before this file existed. COZYCLAY_KERNEL_TEST=required makes that a failure.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -12,7 +14,7 @@ import { kernelBinary, startKernel } from "../../bin/agent/kernel-process.mjs";
 import { createBoxKernelTools, boxKernelContext, deltaFeed, spreadFrames } from "../../bin/agent/box-kernel-tools.mjs";
 import { BOX_KERNEL_SPEC, BOX_SCRIPT_SPEC } from "../../bin/agent/box-script-spec.mjs";
 
-assert.ok(kernelBinary(), "the kernel is built (npm run build:kernel)");
+const missing = [kernelBinary() ? null : "the native kernel is not built (npm run build:kernel)", ...["ffmpeg", "ffprobe"].map(tool => (spawnSync(tool, ["-version"]).status === 0 ? null : `${tool} is not installed`))].filter(Boolean);
 const textOf = r => r.content.filter(c => c.type === "text").map(c => c.text).join("\n");
 const imageOf = r => r.content.find(c => c.type === "image");
 
@@ -25,6 +27,11 @@ const imageOf = r => r.content.find(c => c.type === "image");
 	assert.ok(words(BOX_KERNEL_SPEC) - words(BOX_SCRIPT_SPEC) < 80, "a few sentences, no manual");
 	assert.equal(BOX_KERNEL_SPEC.split("\n\n")[0], BOX_SCRIPT_SPEC.split("\n\n")[0], "what a box project is stays word for word");
 	console.log("PASS the kernel spec differs from the base spec only in the sentences about over=, the notes, tx and render");
+}
+
+if (missing.length) {
+	console.log(`SKIP 3 of 4 checks did not run (the tools on a kernel session, the headless turns, the Studio's box turn): ${missing.join("; ")}`);
+	process.exit(process.env.COZYCLAY_KERNEL_TEST === "required" ? 1 : 0);
 }
 
 // --- the tools on a kernel session ---
