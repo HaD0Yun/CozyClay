@@ -62,6 +62,24 @@ fn frame_list(params: &Value, key: &str) -> KernelResult<Vec<u32>> {
 	items.iter().map(|v| v.as_finite().filter(|n| *n >= 0.0 && n.fract() == 0.0).map(|n| n as u32).ok_or_else(|| invalid("a frame is a whole number from 0", &path))).collect()
 }
 
+/// The recipes a host prepared for an eval (`eval { recipes }`, CONTRACT-HUMAN.md 3.2):
+/// `{ "<name>": { "recipe", "footprint", "height", "skipped"? } | { "error" } }`.
+fn prepared_of(params: &Value) -> KernelResult<Vec<cc_lang::human::Prepared>> {
+	match params.get("recipes") {
+		None | Some(Value::Null) => Ok(Vec::new()),
+		Some(Value::Obj(fields)) => fields
+			.iter()
+			.map(|(name, answer)| {
+				if answer.as_obj().is_none() {
+					return Err(invalid("a prepared recipe is { recipe, footprint, height } or { error }", &format!("$.params.recipes.{name}")));
+				}
+				Ok(cc_lang::human::Prepared { name: name.clone(), answer: answer.clone() })
+			})
+			.collect(),
+		Some(_) => Err(invalid("\"recipes\" is an object of prepared recipes by thing name", "$.params.recipes")),
+	}
+}
+
 /// One document, its history, and what was already told about it (the store journals both).
 pub struct Session {
 	store: Store,
@@ -71,6 +89,19 @@ pub struct Session {
 
 fn counts(doc: &Document) -> Value {
 	let objects = doc.objects();
+	if doc.form() == Form::Human {
+		// a human project's people are its rig figures and box people; its takes are what motion installed
+		// (CONTRACT-HUMAN.md 7)
+		let cast = doc.characters();
+		return Value::obj(vec![
+			("objects", Value::num(objects.len() as f64)),
+			("boxes", Value::num(objects.iter().map(|o| o.parts.len()).sum::<usize>() as f64)),
+			("people", Value::num(cast.iter().filter(|c| c.is_box_person() || c.is_rig_model()).count() as f64)),
+			("shots", Value::num(doc.shots().len() as f64)),
+			("frames", Value::num(doc.frame_count() as f64)),
+			("takes", Value::num(cast.iter().filter(|c| c.has_take).count() as f64)),
+		]);
+	}
 	Value::obj(vec![
 		("objects", Value::num(objects.len() as f64)),
 		("boxes", Value::num(objects.iter().map(|o| o.parts.len()).sum::<usize>() as f64)),
@@ -161,8 +192,10 @@ impl Session {
 			"measure" => self.measure(params),
 			"render" => self.render(params),
 			"frames" => self.frames(params),
-			// human projects (CONTRACT-HUMAN.md 4): the lang lane writes them
-			"prepare" | "asks" | "fulfil" => Err(KernelError::not_built(&format!("the method {method}"))),
+			// human projects (CONTRACT-HUMAN.md 4, 7)
+			"prepare" => self.prepare(params),
+			"asks" => self.asks(params),
+			"fulfil" => self.fulfil(params),
 			_ => Err(KernelError::new(ErrorCode::InvalidArgument, format!("unknown method {method}")).at_path("$.method")),
 		}
 	}
@@ -172,9 +205,11 @@ impl Session {
 	fn eval(&mut self, params: &Value) -> KernelResult<Value> {
 		let script = params.get("script").and_then(Value::as_str).ok_or_else(|| invalid("\"script\" is the scene script text", "$.params.script"))?;
 		let strict = params.get("strict").and_then(Value::as_bool).unwrap_or(false);
+		let prepared = prepared_of(params)?;
+		let options = cc_lang::EvalOptions { strict, revision: self.store.revision() + 1 };
 		let (measure, probe) = (&self.measure, &self.probe);
 		let mut observation: Value = self.store.transact_told("eval", |doc, told| {
-			let outcome = cc_lang::eval(doc, script, cc_lang::EvalOptions { strict }, probe.as_ref())?;
+			let outcome = if doc.form() == Form::Human { cc_lang::human::eval_prepared(doc, script, options, probe.as_ref(), &prepared)? } else { cc_lang::eval(doc, script, options, probe.as_ref())? };
 			observe::observe(doc, &outcome, measure.as_ref(), told)
 		})?;
 		observation.set("revision", Value::num(self.store.revision() as f64));
@@ -205,6 +240,11 @@ impl Session {
 				out.push(("edited", Value::Bool(true)));
 			}
 			out.push(("facts", facts));
+			if binding.kind == "motion" {
+				if let Some(ask) = cc_lang::human::asks_of(doc)?.into_iter().find(|a| a.id == binding.id) {
+					out.push(("status", Value::str(ask.status.as_str())));
+				}
+			}
 			return ok(Value::obj(out));
 		}
 		if params.get("facts").and_then(Value::as_bool) == Some(true) {
@@ -289,6 +329,73 @@ impl Session {
 		})?;
 		let delta = self.store.delta(before)?;
 		ok(Value::obj(vec![("revision", Value::num(self.store.revision() as f64)), ("delta", delta.to_value())]))
+	}
+
+	/// `prepare { script }` -> `{ recipes: [{ name, line, recipe }] }` (CONTRACT-HUMAN.md 3.2): the things of a
+	/// human project's script whose parts are not all plain boxes, each recipe as the script wrote it, for the host
+	/// to make with the Studio's own functions. Writes nothing. A box project needs none.
+	fn prepare(&mut self, params: &Value) -> KernelResult<Value> {
+		let script = params.get("script").and_then(Value::as_str).ok_or_else(|| invalid("\"script\" is the scene script text", "$.params.script"))?;
+		let doc = self.store.doc();
+		let needs = if doc.form() == Form::Human { cc_lang::human::needs_of(script, &cc_lang::declarations_of(doc))? } else { Vec::new() };
+		ok(Value::obj(vec![("recipes", Value::Arr(needs.into_iter().map(|n| Value::obj(vec![("name", Value::str(n.name)), ("line", Value::num(n.line as f64)), ("recipe", n.recipe)])).collect()))]))
+	}
+
+	/// `asks { status? }` -> `{ asks: [...] }`: the motion asks of the active scene, in the order they were written.
+	fn asks(&mut self, params: &Value) -> KernelResult<Value> {
+		let status = match params.get("status") {
+			None | Some(Value::Null) => None,
+			Some(v) => Some(v.as_str().and_then(cc_lang::human::AskStatus::parse).ok_or_else(|| invalid("\"status\" is asked, installed or notInstalled", "$.params.status"))?),
+		};
+		let asks = cc_lang::human::asks_of(self.store.doc())?;
+		ok(Value::obj(vec![("asks", Value::Arr(asks.iter().filter(|a| status.map(|s| a.status == s).unwrap_or(true)).map(|a| a.to_value()).collect()))]))
+	}
+
+	/// `fulfil { ask, ops?, result }` -> an observation (CONTRACT-HUMAN.md 4.5): the host's answer to a motion ask.
+	/// With `result.installed` true, the ops (patch ops: the records the install wrote) and the ask's new state land
+	/// in one transaction labelled `motion`, so one undo takes the motion back; the ops must set a take on at least
+	/// one cast row. With false, no ops, and the ask is `notInstalled` with the host's text. Only an ask still asked
+	/// is answered.
+	fn fulfil(&mut self, params: &Value) -> KernelResult<Value> {
+		let word = params.get("ask").and_then(Value::as_str).ok_or_else(|| invalid("\"ask\" names the motion ask (its id or its script name)", "$.params.ask"))?;
+		let result = params.get("result").filter(|r| r.as_obj().is_some()).cloned().ok_or_else(|| invalid("\"result\" is an object with \"installed\"", "$.params.result"))?;
+		let installed = result.get("installed").and_then(Value::as_bool).ok_or_else(|| invalid("\"result.installed\" is true or false", "$.params.result.installed"))?;
+		let ops = match params.get("ops") {
+			None | Some(Value::Null) => Vec::new(),
+			Some(list) => Op::list_from_value(list)?,
+		};
+		if !installed && !ops.is_empty() {
+			return Err(invalid("a motion not installed writes no record: send no ops", "$.params.ops"));
+		}
+		let mut asks = cc_lang::human::asks_of(self.store.doc())?;
+		let at = asks.iter().position(|a| a.id == word).or_else(|| asks.iter().rposition(|a| a.name == word)).ok_or_else(|| KernelError::new(ErrorCode::NotFound, format!("no motion ask {word}")).at_path("$.params.ask"))?;
+		if asks[at].status != cc_lang::human::AskStatus::Asked {
+			return Err(invalid(&format!("{} is {} already: a change of a motion is another ask", asks[at].id, asks[at].status.as_str()), "$.params.ask"));
+		}
+		let measure = &self.measure;
+		let observation: Value = self.store.transact_told("motion", |doc, told| {
+			let was = doc.clone();
+			ops::apply(doc, &ops)?;
+			cc_lang::after_patch(&was, doc);
+			let took = observe::takes_changed(&was, doc);
+			if installed && took.is_empty() {
+				return Err(invalid("an installed motion sets a take (motionTake) on at least one cast row: no op did", "$.params.ops"));
+			}
+			let ask = &mut asks[at];
+			ask.status = if installed { cc_lang::human::AskStatus::Installed } else { cc_lang::human::AskStatus::NotInstalled };
+			ask.result = Some(result.clone());
+			cc_lang::human::set_asks(doc, &asks)?;
+			observe::observe_motion(doc, &asks[at], &took, measure.as_ref(), told)
+		})?;
+		let mut observation = observation;
+		observation.set("revision", Value::num(self.store.revision() as f64));
+		if let Value::Obj(fields) = &mut observation {
+			if let Some(at) = fields.iter().position(|(k, _)| k == "revision") {
+				let field = fields.remove(at);
+				fields.insert(0, field);
+			}
+		}
+		Ok(observation)
 	}
 
 	/// `delta { since }` -> what changed since that revision.

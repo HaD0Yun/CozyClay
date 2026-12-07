@@ -18,6 +18,38 @@ pub struct Block {
 	pub z: f64,
 	pub turn: f64,
 	pub color: Option<String>,
+	/// A part of a human project's script (`part(shape, ...)`, CONTRACT-HUMAN.md 3.2): its shape, a turn about three
+	/// axes, its roundness and the shape's own keys. A plain box has none of them.
+	pub part: Option<Box<PartOf>>,
+}
+
+/// What a part has beyond a plain box: its shape (a word the kernel does not check), its turn when it is about
+/// more than the vertical axis (degrees, applied as an XYZ Euler turn, as a recipe part's `rotation`), its
+/// roundness, and the keys the shape reads, written into the recipe part under their own names.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PartOf {
+	pub shape: String,
+	pub rot: Option<[f64; 3]>,
+	pub round: Option<f64>,
+	pub keys: Vec<(String, Value)>,
+}
+
+impl Block {
+	/// A plain box block.
+	pub fn plain(w: f64, h: f64, d: f64, color: Option<String>) -> Block {
+		Block { w, h, d, x: 0.0, y: 0.0, z: 0.0, turn: 0.0, color, part: None }
+	}
+	/// Whether the block is a box the kernel writes itself: no shape but a box, and no key beyond the plain ones.
+	pub fn is_box(&self) -> bool {
+		self.part.as_ref().map(|p| p.shape == "box" && p.keys.is_empty()).unwrap_or(true)
+	}
+	/// The block's turn as a recipe part's `rotation` [x, y, z] degrees.
+	pub fn rotation(&self) -> [f64; 3] {
+		match self.part.as_ref().and_then(|p| p.rot) {
+			Some(r) => r,
+			None => [0.0, self.turn, 0.0],
+		}
+	}
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -45,6 +77,17 @@ pub struct Person {
 	pub color: Option<String>,
 	pub scale: Option<f64>,
 	pub pins: Vec<Pin>,
+	/// A person of a human project: a rig figure row, whose posture and travel are its motion (CONTRACT-HUMAN.md 3.1).
+	pub rig: bool,
+}
+
+/// Body motion asked in words (`motion("...", who=[...], frames=n)`, CONTRACT-HUMAN.md 3.4): no record, an ask.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Motion {
+	pub words: String,
+	/// The people it names, in the script's order; none: every rig figure.
+	pub who: Option<Vec<String>>,
+	pub frames: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -80,6 +123,7 @@ pub enum Rec {
 	Thing(Thing),
 	Person(Person),
 	Shot(Shot),
+	Motion(Motion),
 }
 
 impl Rec {
@@ -88,6 +132,7 @@ impl Rec {
 			Rec::Thing(_) => "thing",
 			Rec::Person(_) => "person",
 			Rec::Shot(_) => "shot",
+			Rec::Motion(_) => "motion",
 		}
 	}
 }
@@ -208,6 +253,15 @@ impl V {
 		match self {
 			V::Rec(r) => match &**r {
 				Rec::Shot(s) => Some(s),
+				_ => None,
+			},
+			_ => None,
+		}
+	}
+	pub fn motion(&self) -> Option<&Motion> {
+		match self {
+			V::Rec(r) => match &**r {
+				Rec::Motion(m) => Some(m),
 				_ => None,
 			},
 			_ => None,
@@ -382,13 +436,22 @@ pub fn rec_to_value(r: &Rec) -> Value {
 			("turn", n(t.turn)),
 			(
 				"blocks",
-				Value::Arr(
-					t.blocks
-						.iter()
-						.map(|b| Value::obj(vec![("w", n(b.w)), ("h", n(b.h)), ("d", n(b.d)), ("x", n(b.x)), ("y", n(b.y)), ("z", n(b.z)), ("turn", n(b.turn)), ("color", opt_str(&b.color))]))
-						.collect(),
-				),
+				Value::Arr(t.blocks.iter().map(block_to_value).collect()),
 			),
+		]),
+		Rec::Person(p) if p.rig => Value::obj(vec![
+			("kind", Value::str("person")),
+			("figure", Value::str("rig")),
+			("at", Value::obj(vec![("x", n(p.at[0])), ("z", n(p.at[1]))])),
+			("face", n(p.face)),
+			("color", opt_str(&p.color)),
+			("scale", p.scale.map(n).unwrap_or(Value::Null)),
+		]),
+		Rec::Motion(m) => Value::obj(vec![
+			("kind", Value::str("motion")),
+			("words", Value::str(m.words.clone())),
+			("who", m.who.as_ref().map(|l| Value::Arr(l.iter().map(|x| Value::str(x.clone())).collect())).unwrap_or(Value::Null)),
+			("frames", m.frames.map(n).unwrap_or(Value::Null)),
 		]),
 		Rec::Person(p) => Value::obj(vec![
 			("kind", Value::str("person")),
@@ -464,6 +527,36 @@ pub fn rec_to_value(r: &Rec) -> Value {
 	}
 }
 
+/// A block's JSON form: `{ w, h, d, x, y, z, turn, color }` for a plain box (as round 1 writes it); a part adds its
+/// shape first, its turn as three numbers when it turns about more than the vertical, `round` and `keys`
+/// (CONTRACT-HUMAN.md 3.2).
+fn block_to_value(b: &Block) -> Value {
+	let Some(p) = &b.part else {
+		return Value::obj(vec![("w", n(b.w)), ("h", n(b.h)), ("d", n(b.d)), ("x", n(b.x)), ("y", n(b.y)), ("z", n(b.z)), ("turn", n(b.turn)), ("color", opt_str(&b.color))]);
+	};
+	let turn = match p.rot {
+		Some(r) => Value::Arr(r.iter().map(|v| n(*v)).collect()),
+		None => n(b.turn),
+	};
+	let mut f = vec![("shape", Value::str(p.shape.clone())), ("w", n(b.w)), ("h", n(b.h)), ("d", n(b.d)), ("x", n(b.x)), ("y", n(b.y)), ("z", n(b.z)), ("turn", turn), ("color", opt_str(&b.color))];
+	if let Some(r) = p.round {
+		f.push(("round", n(r)));
+	}
+	if !p.keys.is_empty() {
+		f.push(("keys", Value::Obj(p.keys.clone())));
+	}
+	Value::obj(f)
+}
+
+fn block_of(b: &Value) -> Block {
+	let mut block = Block { w: num_of(b.get("w")), h: num_of(b.get("h")), d: num_of(b.get("d")), x: num_of(b.get("x")), y: num_of(b.get("y")), z: num_of(b.get("z")), turn: num_of(b.get("turn")), color: str_of(b.get("color")), part: None };
+	if let Some(shape) = str_of(b.get("shape")) {
+		let rot = b.get("turn").and_then(Value::as_arr).map(|a| [0, 1, 2].map(|i| a.get(i).and_then(Value::as_f64).unwrap_or(0.0)));
+		block.part = Some(Box::new(PartOf { shape, rot, round: b.get("round").and_then(Value::as_f64), keys: b.get("keys").and_then(Value::as_obj).map(|k| k.to_vec()).unwrap_or_default() }));
+	}
+	block
+}
+
 fn num_of(v: Option<&Value>) -> f64 {
 	v.and_then(Value::as_f64).unwrap_or(0.0)
 }
@@ -484,14 +577,17 @@ pub fn rec_from_value(v: &Value) -> Option<Rec> {
 		"thing" => Some(Rec::Thing(Thing {
 			at: xyz_of(v.get("at")),
 			turn: num_of(v.get("turn")),
-			blocks: v
-				.get("blocks")
-				.and_then(Value::as_arr)
-				.unwrap_or(&[])
-				.iter()
-				.map(|b| Block { w: num_of(b.get("w")), h: num_of(b.get("h")), d: num_of(b.get("d")), x: num_of(b.get("x")), y: num_of(b.get("y")), z: num_of(b.get("z")), turn: num_of(b.get("turn")), color: str_of(b.get("color")) })
-				.collect(),
+			blocks: v.get("blocks").and_then(Value::as_arr).unwrap_or(&[]).iter().map(block_of).collect(),
 		})),
+		"motion" => Some(Rec::Motion(Motion {
+			words: str_of(v.get("words")).unwrap_or_default(),
+			who: v.get("who").and_then(Value::as_arr).map(|l| l.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()),
+			frames: v.get("frames").and_then(Value::as_f64),
+		})),
+		"person" if v.get("figure").and_then(Value::as_str) == Some("rig") => {
+			let at = v.get("at").unwrap_or(&Value::Null);
+			Some(Rec::Person(Person { posture: "stand".into(), at: [num_of(at.get("x")), num_of(at.get("z"))], face: num_of(v.get("face")), color: str_of(v.get("color")), scale: v.get("scale").and_then(Value::as_f64), pins: vec![], rig: true }))
+		}
 		"person" => {
 			let at = v.get("at").unwrap_or(&Value::Null);
 			Some(Rec::Person(Person {
@@ -507,6 +603,7 @@ pub fn rec_from_value(v: &Value) -> Option<Rec> {
 					.iter()
 					.map(|p| Pin { frame: num_of(p.get("frame")), x: num_of(p.get("x")), z: num_of(p.get("z")), posture: str_of(p.get("posture")), face: p.get("face").and_then(Value::as_f64), y: p.get("y").and_then(Value::as_f64) })
 					.collect(),
+				rig: false,
 			}))
 		}
 		"shot" => Some(Rec::Shot(Shot {
@@ -565,11 +662,69 @@ fn js_max(a: f64, b: f64) -> f64 {
 	}
 }
 
+/// The rotation matrix of an XYZ Euler turn in degrees (a recipe part's `rotation`, as the Studio applies it), rows.
+pub fn euler_matrix(r: [f64; 3]) -> [[f64; 3]; 3] {
+	let (a, b) = (math::cos(math::rad(r[0])), math::sin(math::rad(r[0])));
+	let (c, d) = (math::cos(math::rad(r[1])), math::sin(math::rad(r[1])));
+	let (e, f) = (math::cos(math::rad(r[2])), math::sin(math::rad(r[2])));
+	let (ae, af, be, bf) = (a * e, a * f, b * e, b * f);
+	[[c * e, -c * f, d], [af + be * d, ae - bf * d, -b * c], [bf - ae * d, be + af * d, a * c]]
+}
+
+/// The XYZ Euler turn in degrees of a rotation matrix (the inverse of `euler_matrix` the Studio uses).
+pub fn euler_of(m: [[f64; 3]; 3]) -> [f64; 3] {
+	let m13 = m[0][2].clamp(-1.0, 1.0);
+	let y = math::atan2(m13, math::sqrt(1.0 - m13 * m13));
+	let (x, z) = if m13.abs() < 0.9999999 { (math::atan2(-m[1][2], m[2][2]), math::atan2(-m[0][1], m[0][0])) } else { (math::atan2(m[2][1], m[1][1]), 0.0) };
+	[x, y, z].map(math::deg)
+}
+
+fn mat_mul(a: [[f64; 3]; 3], b: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+	let mut out = [[0.0; 3]; 3];
+	for (i, row) in out.iter_mut().enumerate() {
+		for (j, cell) in row.iter_mut().enumerate() {
+			*cell = (0..3).map(|k| a[i][k] * b[k][j]).sum();
+		}
+	}
+	out
+}
+
+/// A part's turn about three axes after its thing turns `yaw` degrees about the vertical.
+pub fn turned_rot(rot: [f64; 3], yaw: f64) -> [f64; 3] {
+	if rot[0] == 0.0 && rot[2] == 0.0 {
+		return [0.0, rot[1] + yaw, 0.0];
+	}
+	euler_of(mat_mul(euler_matrix([0.0, yaw, 0.0]), euler_matrix(rot)))
+}
+
 pub fn thing_bounds(t: &Thing) -> Bounds {
 	let mut b = Bounds { minx: f64::INFINITY, maxx: f64::NEG_INFINITY, miny: f64::INFINITY, maxy: f64::NEG_INFINITY, minz: f64::INFINITY, maxz: f64::NEG_INFINITY };
 	for k in &t.blocks {
+		if let Some(rot) = k.part.as_ref().and_then(|p| p.rot).filter(|r| r[0] != 0.0 || r[2] != 0.0) {
+			// a part turned about more than the vertical: the corners of its box, turned about its middle
+			let m = euler_matrix(rot);
+			for cx in [-1.0, 1.0] {
+				for cy in [-1.0, 1.0] {
+					for cz in [-1.0, 1.0] {
+						let l = [cx * k.w / 2.0, cy * k.h / 2.0, cz * k.d / 2.0];
+						let p = [0, 1, 2].map(|i| m[i][0] * l[0] + m[i][1] * l[1] + m[i][2] * l[2]);
+						let (wx, wz) = yaw(k.x + p[0], k.z + p[2], t.turn);
+						let wy = t.at[1] + k.y + k.h / 2.0 + p[1];
+						b.minx = js_min(b.minx, t.at[0] + wx);
+						b.maxx = js_max(b.maxx, t.at[0] + wx);
+						b.minz = js_min(b.minz, t.at[2] + wz);
+						b.maxz = js_max(b.maxz, t.at[2] + wz);
+						b.miny = js_min(b.miny, wy);
+						b.maxy = js_max(b.maxy, wy);
+					}
+				}
+			}
+			continue;
+		}
+		// a part whose turn is written as three angles turns about the vertical by the middle one here
+		let turn = k.part.as_ref().and_then(|p| p.rot).map(|r| r[1]).unwrap_or(k.turn);
 		for (cx, cz) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
-			let (lx, lz) = yaw((cx * k.w) / 2.0, (cz * k.d) / 2.0, k.turn);
+			let (lx, lz) = yaw((cx * k.w) / 2.0, (cz * k.d) / 2.0, turn);
 			let (wx, wz) = yaw(k.x + lx, k.z + lz, t.turn);
 			b.minx = js_min(b.minx, t.at[0] + wx);
 			b.maxx = js_max(b.maxx, t.at[0] + wx);
@@ -588,7 +743,11 @@ pub fn world_blocks(t: &Thing) -> Vec<Block> {
 		.iter()
 		.map(|k| {
 			let (wx, wz) = yaw(k.x, k.z, t.turn);
-			Block { x: t.at[0] + wx, y: t.at[1] + k.y, z: t.at[2] + wz, turn: t.turn + k.turn, ..k.clone() }
+			let mut part = k.part.clone();
+			if let Some(p) = part.as_mut() {
+				p.rot = p.rot.map(|r| turned_rot(r, t.turn));
+			}
+			Block { x: t.at[0] + wx, y: t.at[1] + k.y, z: t.at[2] + wz, turn: t.turn + k.turn, part, ..k.clone() }
 		})
 		.collect()
 }

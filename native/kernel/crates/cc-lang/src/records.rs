@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use cc_doc::json::fmt_number;
 use cc_doc::math;
-use cc_doc::model::{self, CharacterRecord, Document, Posture, KERNEL_BLOCK_KEY};
+use cc_doc::model::{self, CharacterRecord, Document, Form, Posture, KERNEL_BLOCK_KEY};
 use cc_doc::probe::{Aabb, SceneProbe};
 use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
 
@@ -17,6 +17,8 @@ use crate::{declarations_of, script_error, state_of, EvalOptions, EvalOutcome, Q
 
 /// The id collections and their counter keys (CONTRACT.md 5).
 pub const COLLECTIONS: [&str; 5] = ["sculpt", "character", "waypoint", "shot", "camera-key"];
+/// The counter of the motion asks of a human project (CONTRACT-HUMAN.md 4.1): `motion-k<n>`.
+pub const ASK_COLLECTION: &str = "motion";
 const SCULPT_DEFAULT_COLOR: &str = "#c2c6c8";
 const OBJECT_LIMIT: f64 = 240.0;
 const ROOT_ROOM_LIMIT: f64 = 11.0;
@@ -106,6 +108,10 @@ struct Block {
 	counters: Vec<(String, u64)>,
 	/// (name, kind, id, edited)
 	ids: Vec<(String, String, String, bool)>,
+	/// The motion asks (`stage.kernel.asks`, CONTRACT-HUMAN.md 4.1), as stored.
+	asks: Vec<Value>,
+	/// The block held an `asks` list before this eval (it is written back even when empty then).
+	had_asks: bool,
 }
 
 impl Block {
@@ -175,10 +181,18 @@ fn highest_ids(doc: &Document) -> Vec<(String, u64)> {
 	out
 }
 
+/// The asks of the active scene's kernel block, as stored; none when the block holds no `asks` list.
+pub(crate) fn stored_asks(doc: &Document) -> Option<Vec<Value>> {
+	doc.scene().and_then(|s| s.path(&["stage", KERNEL_BLOCK_KEY, "asks"])).and_then(Value::as_arr).map(|a| a.to_vec())
+}
+
 fn read_block(doc: &Document) -> Block {
 	let stored = doc.kernel_block();
 	let highest = highest_ids(doc);
-	let counters = COLLECTIONS
+	let asks = stored_asks(doc);
+	let had_asks = asks.is_some();
+	let asks = asks.unwrap_or_default();
+	let mut counters: Vec<(String, u64)> = COLLECTIONS
 		.iter()
 		.map(|c| {
 			let kept = stored.counters.iter().find(|(k, _)| k == c).map(|(_, n)| *n).unwrap_or(0);
@@ -186,6 +200,20 @@ fn read_block(doc: &Document) -> Block {
 			(c.to_string(), kept.max(seen))
 		})
 		.collect();
+	// a collection of a human project (the motion asks) is counted only once it is used, so a box project's block
+	// stays what round 1 wrote
+	for (c, n) in &stored.counters {
+		if !COLLECTIONS.contains(&c.as_str()) {
+			counters.push((c.clone(), *n));
+		}
+	}
+	let ask_high = asks.iter().filter_map(|a| a.get("id").and_then(Value::as_str)).filter_map(|id| id.strip_prefix("motion-k")).filter_map(|k| k.parse::<u64>().ok()).max();
+	if let Some(high) = ask_high {
+		match counters.iter_mut().find(|(c, _)| c == ASK_COLLECTION) {
+			Some(slot) => slot.1 = slot.1.max(high),
+			None => counters.push((ASK_COLLECTION.to_string(), high)),
+		}
+	}
 	let edited: Vec<String> = doc
 		.scene()
 		.and_then(|s| s.path(&["stage", KERNEL_BLOCK_KEY, "names"]))
@@ -195,7 +223,7 @@ fn read_block(doc: &Document) -> Block {
 		.filter(|row| row.get("edited").and_then(Value::as_bool) == Some(true))
 		.filter_map(|row| row.get("name").and_then(Value::as_str).map(str::to_string))
 		.collect();
-	Block { counters, ids: stored.names.into_iter().map(|b| (b.name.clone(), b.kind, b.id, edited.contains(&b.name))).collect() }
+	Block { counters, ids: stored.names.into_iter().map(|b| (b.name.clone(), b.kind, b.id, edited.contains(&b.name))).collect(), asks, had_asks }
 }
 
 // ---------- the active scene's lists ----------
@@ -239,12 +267,21 @@ fn shots_mut(doc: &mut Document) -> KernelResult<&mut Vec<Value>> {
 fn id_list(doc: &Document, path: &[&str]) -> Vec<String> {
 	doc.scene().and_then(|s| s.path(path)).and_then(Value::as_arr).unwrap_or(&[]).iter().filter_map(|r| r.get("id").and_then(Value::as_str).map(str::to_string)).collect()
 }
-fn collection_ids(doc: &Document, kind: &str) -> Vec<String> {
+fn collection_ids(doc: &Document, block: &Block, kind: &str) -> Vec<String> {
 	match kind {
 		"thing" => id_list(doc, &["objects"]),
 		"person" => id_list(doc, &["stage", "characters"]),
+		"motion" => block.asks.iter().filter_map(|a| a.get("id").and_then(Value::as_str).map(str::to_string)).collect(),
 		_ => id_list(doc, &["shotDocument", "shots"]),
 	}
+}
+/// Remove the record of a name: an object, a cast row (with its take), a shot, or a motion ask's entry.
+fn remove_bound(doc: &mut Document, block: &mut Block, kind: &str, id: &str) -> KernelResult<()> {
+	if kind == "motion" {
+		block.asks.retain(|a| a.get("id").and_then(Value::as_str) != Some(id));
+		return Ok(());
+	}
+	remove_record(doc, kind, id)
 }
 fn remove_record(doc: &mut Document, kind: &str, id: &str) -> KernelResult<()> {
 	let list = match kind {
@@ -284,8 +321,7 @@ fn thing_parts(t: &Thing) -> Result<Vec<Value>, String> {
 				return Err(format!("Recipe refused at parts[{id}].position[{axis}]: must be within ±240 m, got {}", fmt_number(*v)));
 			}
 		}
-		let turn = if k.turn != 0.0 && !k.turn.is_nan() { round3(k.turn) } else { 0.0 };
-		let rotation = [0.0, turn, 0.0].map(|d| tidy(wrap_degrees(d)));
+		let rotation = part_rotation(k).map(|d| tidy(wrap_degrees(d)));
 		parts.push(Value::obj(vec![
 			("id", s(&id)),
 			("shape", s("box")),
@@ -293,10 +329,56 @@ fn thing_parts(t: &Thing) -> Result<Vec<Value>, String> {
 			("position", Value::Arr(position.iter().map(|v| n(tidy(*v))).collect())),
 			("rotation", Value::Arr(rotation.iter().map(|v| n(*v)).collect())),
 			("color", s(k.color.as_deref().unwrap_or(SCULPT_DEFAULT_COLOR))),
-			("roundness", n(0.1)),
+			("roundness", n(k.part.as_ref().and_then(|p| p.round).unwrap_or(0.1))),
 		]));
 	}
 	Ok(parts)
+}
+
+/// A block's turn as written into the recipe: [0, turn, 0] for a turn about the vertical (box-script.mjs
+/// thingRecipe), the three angles of a part turned about more axes; each to 0.001 degree.
+fn part_rotation(k: &crate::value::Block) -> [f64; 3] {
+	match k.part.as_ref().and_then(|p| p.rot) {
+		Some(r) => r.map(|d| if d != 0.0 && !d.is_nan() { round3(d) } else { 0.0 }),
+		None => [0.0, if k.turn != 0.0 && !k.turn.is_nan() { round3(k.turn) } else { 0.0 }, 0.0],
+	}
+}
+
+/// Whether a thing needs the Studio's recipe functions before it can be written: a part of another shape than a
+/// box, or a box with a shape's own keys (CONTRACT-HUMAN.md 3.2).
+pub(crate) fn needs_recipe(t: &Thing) -> bool {
+	t.blocks.iter().any(|k| !k.is_box())
+}
+
+/// The recipe of a thing as the script wrote it, for the host to make with the Studio's own functions
+/// (`prepare`, CONTRACT-HUMAN.md 3.2): parts `b1`, `b2`, ... with `shape`, `size`, `position` (the part's middle),
+/// `rotation`, `color`, `roundness` (a box's, or the one `round=` gave) and the shape's keys, each number to 0.001.
+pub(crate) fn written_recipe(t: &Thing) -> Value {
+	let parts = t
+		.blocks
+		.iter()
+		.enumerate()
+		.map(|(i, k)| {
+			let shape = k.part.as_ref().map(|p| p.shape.clone()).unwrap_or_else(|| "box".to_string());
+			let mut fields = vec![
+				("id".to_string(), s(&format!("b{}", i + 1))),
+				("shape".to_string(), s(&shape)),
+				("size".to_string(), Value::Arr([k.w, k.h, k.d].iter().map(|v| n(round3(*v))).collect())),
+				("position".to_string(), Value::Arr([k.x, k.y + k.h / 2.0, k.z].iter().map(|v| n(round3(*v))).collect())),
+				("rotation".to_string(), Value::Arr(part_rotation(k).iter().map(|v| n(*v)).collect())),
+				("color".to_string(), s(k.color.as_deref().unwrap_or(SCULPT_DEFAULT_COLOR))),
+			];
+			let round = k.part.as_ref().and_then(|p| p.round);
+			if shape == "box" || round.is_some() {
+				fields.push(("roundness".to_string(), n(round.unwrap_or(0.1))));
+			}
+			for (key, v) in k.part.as_ref().map(|p| p.keys.clone()).unwrap_or_default() {
+				fields.push((key, v));
+			}
+			Value::Obj(fields)
+		})
+		.collect();
+	Value::obj(vec![("version", n(1.0)), ("parts", Value::Arr(parts))])
 }
 
 fn vec3(v: Option<&Value>) -> [f64; 3] {
@@ -354,15 +436,42 @@ impl Notes<'_> {
 	}
 }
 
-fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, line: u32, live: Option<String>, notes: &mut Notes) -> KernelResult<bool> {
-	let parts = thing_parts(t).map_err(|m| fail(line, name, m))?;
-	let (width, depth, height) = standing_box(&parts);
+/// The recipe, footprint and height the host made for a thing whose parts are not all plain boxes
+/// (CONTRACT-HUMAN.md 3.2): the Studio's own answer, or its refusal at the thing's line.
+fn prepared_recipe(name: &str, line: u32, prepared: Option<&[crate::human::Prepared]>, notes: &mut Notes) -> KernelResult<(Value, Value, f64)> {
+	let shape = |what: &str| KernelError::new(ErrorCode::InvalidArgument, format!("the prepared recipe of {name}: {what}")).at_path(format!("$.params.recipes.{name}"));
+	let Some(answer) = prepared.and_then(|list| list.iter().find(|p| p.name == name)).map(|p| &p.answer) else {
+		return Err(KernelError::new(ErrorCode::Unsupported, format!("{name}: its parts are not all plain boxes, and no recipe was prepared for it: the host asks prepare {{ script }} and hands the Studio's answer to eval {{ script, recipes }}")).at_line(line));
+	};
+	if let Some(error) = answer.get("error") {
+		let text = error.as_str().map(str::to_string).unwrap_or_else(|| error.to_json());
+		return Err(fail(line, name, text));
+	}
+	let recipe = answer.get("recipe").filter(|r| r.get("parts").and_then(Value::as_arr).is_some_and(|p| !p.is_empty() && p.len() <= MAX_PARTS)).cloned().ok_or_else(|| shape("\"recipe\" is { version, parts: [1 to 48 parts] }"))?;
+	let footprint = answer.get("footprint").filter(|f| f.get("width").and_then(Value::as_finite).is_some() && f.get("depth").and_then(Value::as_finite).is_some()).cloned().ok_or_else(|| shape("\"footprint\" is { width, depth }"))?;
+	let height = answer.get("height").and_then(Value::as_finite).ok_or_else(|| shape("\"height\" is a number"))?;
+	// parts the Studio's recipe functions left out are said (rule 7), as the Studio's receipt says them
+	for item in answer.get("skipped").and_then(Value::as_arr).unwrap_or(&[]) {
+		let id = item.get("id").and_then(Value::as_str).unwrap_or("?");
+		let why = item.get("error").and_then(Value::as_str).unwrap_or("refused");
+		notes.notes.push(format!("{name}: part {id} left out: {why}"));
+	}
+	Ok((recipe, footprint, height))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, line: u32, live: Option<String>, notes: &mut Notes, prepared: Option<&[crate::human::Prepared]>) -> KernelResult<bool> {
+	let (recipe, footprint, height) = if needs_recipe(t) {
+		prepared_recipe(name, line, prepared, notes)?
+	} else {
+		let parts = thing_parts(t).map_err(|m| fail(line, name, m))?;
+		let (width, depth, height) = standing_box(&parts);
+		(Value::obj(vec![("version", n(1.0)), ("parts", Value::Arr(parts))]), Value::obj(vec![("width", n(width)), ("depth", n(depth))]), height)
+	};
 	let x = notes.clamp(line, name, "x", round2(t.at[0]), -OBJECT_LIMIT, OBJECT_LIMIT)?;
 	let y = notes.clamp(line, name, "y", round2(t.at[1]), 0.0, OBJECT_LIMIT)?;
 	let z = notes.clamp(line, name, "z", round2(t.at[2]), -OBJECT_LIMIT, OBJECT_LIMIT)?;
 	let rot = wrap_angle(round2(t.turn));
-	let recipe = Value::obj(vec![("version", n(1.0)), ("parts", Value::Arr(parts))]);
-	let footprint = Value::obj(vec![("width", n(width)), ("depth", n(depth))]);
 	let objects = objects_mut(doc)?;
 	if let Some(id) = &live {
 		if let Some(row) = objects.iter_mut().find(|r| r.get("id").and_then(Value::as_str) == Some(id)) {
@@ -524,6 +633,60 @@ fn write_person(doc: &mut Document, block: &mut Block, probe: &dyn SceneProbe, n
 	Ok(fresh)
 }
 
+/// A person of a human project: a rig figure row (CONTRACT-HUMAN.md 2.1, 3.1), the fields src/scenes.js
+/// createCharacterEntry writes in its order, model `x-bot-tpose`, look null (src/commands/cast.js:87-99 with the
+/// look of a human project, src/scene-form.js lookForForm). Declared again it keeps its id, its take and every
+/// field the script does not own; its take goes with the row's place and turn (2.3 step 2), and a note says so.
+#[allow(clippy::too_many_arguments)]
+fn write_rig_person(doc: &mut Document, block: &mut Block, name: &str, p: &Person, line: u32, id: Option<String>, notes: &mut Notes, said: &mut Vec<String>) -> KernelResult<bool> {
+	let x = notes.clamp(line, name, "x", p.at[0], -OBJECT_LIMIT, OBJECT_LIMIT)?;
+	let z = notes.clamp(line, name, "z", p.at[1], -OBJECT_LIMIT, OBJECT_LIMIT)?;
+	let rot = wrap_angle(p.face);
+	let scale = p.scale.unwrap_or(1.0);
+	let tint = p.color.clone().map(Value::Str).unwrap_or(Value::Null);
+	let fresh = id.is_none();
+	let id = match id {
+		Some(id) => {
+			let rows = characters_mut(doc)?;
+			let row = rows.iter_mut().find(|r| r.get("id").and_then(Value::as_str) == Some(&id)).ok_or_else(|| fail(line, name, format!("no character {id} in the scene")))?;
+			let moved = [("x", x), ("z", z), ("rot", rot)].iter().any(|(k, v)| row.get(k).and_then(Value::as_f64) != Some(*v));
+			if moved && row.get("motionTake").map(|t| !t.is_null()).unwrap_or(false) {
+				said.push(format!("{name}: moved with its motion"));
+			}
+			for (k, v) in [("x", n(x)), ("z", n(z)), ("rot", n(rot)), ("tint", tint), ("scale", n(scale))] {
+				row.set(k, v);
+			}
+			id
+		}
+		None => {
+			let id = block.next_id("character");
+			characters_mut(doc)?.push(Value::obj(vec![
+				("id", s(&id)),
+				("model", s(model::RIG_FIGURE_MODEL)),
+				("posture", s("stand")),
+				("x", n(x)),
+				("y", n(0.0)),
+				("z", n(z)),
+				("rot", n(rot)),
+				("hidden", Value::Bool(false)),
+				("parent", Value::Null),
+				("tint", tint),
+				("pose", Value::Null),
+				("identityImage", Value::Null),
+				("scale", n(scale)),
+				("subject", s("")),
+				("layer", Value::obj(vec![("waypoints", Value::Arr(vec![]))])),
+				("ikEdits", Value::Null),
+				("motionTake", Value::Null),
+				("look", Value::Null),
+			]));
+			id
+		}
+	};
+	block.bind(name, "person", &id);
+	Ok(fresh)
+}
+
 fn set_waypoints(doc: &mut Document, id: &str, rows: Vec<Value>) -> KernelResult<()> {
 	let chars = characters_mut(doc)?;
 	if let Some(row) = chars.iter_mut().find(|r| r.get("id").and_then(Value::as_str) == Some(id)) {
@@ -673,7 +836,8 @@ fn subjects_of(run: &Run, block: &Block, shot: &Shot, notes: Option<&mut Vec<Str
 #[allow(clippy::too_many_arguments)]
 fn write_shot(doc: &mut Document, block: &mut Block, probe: &dyn SceneProbe, run: &Run, name: &str, shot: &Shot, line: u32, notes: &mut Vec<String>) -> KernelResult<()> {
 	if let Some(over) = &shot.over {
-		return Err(fail(line, name, format!("over={over} is not built for box people yet: write the shot without over= (a camera held from its start), or place a fixed camera with eye=, look= and key()")));
+		let who = if doc.form() == Form::Human { "this kernel" } else { "box people" };
+		return Err(fail(line, name, format!("over={over} is not built for {who} yet: write the shot without over= (a camera held from its start), or place a fixed camera with eye=, look= and key()")));
 	}
 	let subject_ids = subjects_of(run, block, shot, Some(notes)).map_err(|m| fail(line, name, m))?;
 	let frames = doc.frame_count() as f64;
@@ -707,9 +871,11 @@ fn write_shot(doc: &mut Document, block: &mut Block, probe: &dyn SceneProbe, run
 
 // ---------- the eval ----------
 
-pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn SceneProbe) -> KernelResult<EvalOutcome> {
+pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn SceneProbe, prepared: Option<&[crate::human::Prepared]>) -> KernelResult<EvalOutcome> {
+	let human = doc.form() == Form::Human;
 	let before = declarations_of(doc);
-	let state = state_of(&before);
+	let mut state = state_of(&before);
+	state.human = human;
 	let run = run_script(source, &state).map_err(script_error)?;
 	let mut block = read_block(doc);
 	let mut out = EvalOutcome::default();
@@ -717,17 +883,19 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 	let line_of = |name: &str| run.decls.get(name).map(|d| d.line).unwrap_or(0);
 
 	// a bound record the user removed meanwhile is made again
-	let live = |doc: &Document, block: &Block, name: &str, kind: &str| -> Option<String> { block.id_of(name).filter(|id| collection_ids(doc, kind).contains(id)) };
+	let live = |doc: &Document, block: &Block, name: &str, kind: &str| -> Option<String> { block.id_of(name).filter(|id| collection_ids(doc, block, kind).contains(id)) };
 
 	// deletions, and names whose kind changed
 	let mut person_gone = false;
 	for name in &run.deletes {
 		if let Some(kind) = prev_kind(name) {
 			if let Some(id) = live(doc, &block, name, kind) {
-				remove_record(doc, kind, &id)?;
+				remove_bound(doc, &mut block, kind, &id)?;
 			}
 			person_gone |= kind == "person";
-			out.removed.push(name.clone());
+			if kind != "motion" {
+				out.removed.push(name.clone());
+			}
 		}
 		block.unbind(name);
 	}
@@ -735,11 +903,21 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 		if let (Some(was), Some(now)) = (prev_kind(name), run.decls.get(name).map(|d| d.value.kind())) {
 			if was != now {
 				if let Some(id) = live(doc, &block, name, was) {
-					remove_record(doc, was, &id)?;
+					remove_bound(doc, &mut block, was, &id)?;
 				}
 				person_gone |= was == "person";
 				block.unbind(name);
 			}
+		}
+	}
+	let mut notes = std::mem::take(&mut out.notes);
+	// the timeline's length (a human project's `timeline(...)`): set before anything is written that reads it; what
+	// the scene holds past it is checked once everything is written
+	if let Some((frames, _)) = run.timeline {
+		let frames = frames as u32;
+		if frames != doc.frame_count() || doc.scene().and_then(|s| s.path(&["shotDocument", "frameCount"])).is_none() && frames != model::DEFAULT_FRAME_COUNT {
+			shot_document_mut(doc)?.set("frameCount", n(frames as f64));
+			notes.push(format!("timeline: {} frames ({} s)", frames, fmt_number(math::round_to(frames as f64 / FPS, 2))));
 		}
 	}
 	let touched: Vec<String> = run.touched.iter().filter(|n| run.decls.has(n)).cloned().collect();
@@ -755,7 +933,6 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 			_ => true,
 		}
 	};
-	let mut notes = std::mem::take(&mut out.notes);
 	let mut people_moved = false;
 	{
 		let mut clamp = Notes { notes: &mut notes, strict: options.strict };
@@ -770,13 +947,14 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 			let decl = run.decls.get(&name).map(|d| d.value.clone());
 			let Some(Rec::Thing(t)) = decl.as_deref().cloned() else { continue };
 			let id = live(doc, &block, &name, "thing");
-			let fresh = write_thing(doc, &mut block, &name, &t, line_of(&name), id, &mut clamp)?;
+			let fresh = write_thing(doc, &mut block, &name, &t, line_of(&name), id, &mut clamp, prepared)?;
 			if fresh {
 				out.added.push(name);
 			} else {
 				out.changed.push(name);
 			}
 		}
+		let mut said = Vec::new();
 		for name in of("person") {
 			if !changed(doc, &block, &name) {
 				out.same.push(name);
@@ -787,24 +965,68 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 			let Some(Rec::Person(p)) = decl.as_deref().cloned() else { continue };
 			let mut id = live(doc, &block, &name, "person");
 			let mut fresh = id.is_none();
-			if id.is_none() {
-				// the first person a script declares takes a box person of the stage that no name binds
-				let bound: Vec<String> = block.ids.iter().map(|(_, _, id, _)| id.clone()).collect();
-				if let Some(free) = doc.characters().into_iter().find(|c| c.is_box_person() && !bound.contains(&c.id)) {
-					id = Some(free.id);
-					fresh = true;
+			if p.rig {
+				fresh = write_rig_person(doc, &mut block, &name, &p, line_of(&name), id, &mut clamp, &mut said)?;
+			} else {
+				if id.is_none() {
+					// the first person a script declares takes a box person of the stage that no name binds
+					let bound: Vec<String> = block.ids.iter().map(|(_, _, id, _)| id.clone()).collect();
+					if let Some(free) = doc.characters().into_iter().find(|c| c.is_box_person() && !bound.contains(&c.id)) {
+						id = Some(free.id);
+						fresh = true;
+					}
 				}
+				write_person(doc, &mut block, probe, &name, &p, line_of(&name), id, &mut clamp)?;
 			}
-			write_person(doc, &mut block, probe, &name, &p, line_of(&name), id, &mut clamp)?;
 			if fresh {
 				out.added.push(name);
 			} else {
 				out.changed.push(name);
 			}
 		}
+		clamp.notes.extend(said);
 		if things_changed {
 			people_moved = true;
 		}
+	}
+	// motion asked in words (a human project): no record, an ask in the kernel block that the host answers
+	for name in of("motion") {
+		if !changed(doc, &block, &name) {
+			continue;
+		}
+		let decl = run.decls.get(&name).map(|d| d.value.clone());
+		let Some(Rec::Motion(m)) = decl.as_deref().cloned() else { continue };
+		// an earlier ask of this name that nothing answered yet is replaced by the new one; an answered one stays as
+		// the record of what was asked and made
+		if let Some(old) = live(doc, &block, &name, "motion") {
+			if block.asks.iter().any(|a| a.get("id").and_then(Value::as_str) == Some(&old) && a.get("status").and_then(Value::as_str) == Some("asked")) {
+				block.asks.retain(|a| a.get("id").and_then(Value::as_str) != Some(&old));
+			}
+		}
+		let mut who: Vec<(String, String)> = Vec::new();
+		for person in m.who.clone().unwrap_or_default() {
+			let id = block.id_of(&person).ok_or_else(|| fail(line_of(&name), &name, format!("{person} has no record in the scene")))?;
+			who.push((person, id));
+		}
+		let id = block.next_id(ASK_COLLECTION);
+		let frames = m.frames.map(n).unwrap_or(Value::Null);
+		block.asks.push(Value::obj(vec![
+			("id", s(&id)),
+			("name", s(&name)),
+			("words", s(&m.words)),
+			("who", Value::Arr(who.iter().map(|(_, id)| s(id)).collect())),
+			("frames", frames.clone()),
+			("status", s("asked")),
+			("revision", n(options.revision as f64)),
+		]));
+		block.bind(&name, "motion", &id);
+		out.asks.push(Value::obj(vec![
+			("id", s(&id)),
+			("name", s(&name)),
+			("words", s(&m.words)),
+			("who", Value::Arr(who.iter().map(|(p, id)| Value::obj(vec![("name", s(p)), ("id", s(id))])).collect())),
+			("frames", frames),
+		]));
 	}
 	// shots: a changed one is made again (its old camera keys go with it), in start order; one framed from its people
 	// is framed again when they or the set changed (it keeps its framing intent)
@@ -874,17 +1096,90 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 			Err(_) => {}
 		}
 	}
+	if let Some((frames, line)) = run.timeline {
+		timeline_fits(doc, &block, &run, frames, line)?;
+	}
 	out.notes = notes;
-	out.queries = run
-		.queries
-		.iter()
-		.map(|q| match q {
+	let mut queries = Vec::new();
+	for q in &run.queries {
+		queries.push(match q {
 			crate::run::RunQuery::Facts { names, line } => Query::Facts { names: names.clone(), line: *line },
 			crate::run::RunQuery::Gap { text, line } => Query::Gap { text: text.clone(), line: *line },
-		})
-		.collect();
+			crate::run::RunQuery::GapBodies { names, line } => Query::Gap { text: gap_of_bodies(doc, &block, &run, probe, names), line: *line },
+		});
+	}
+	out.queries = queries;
 	write_block(doc, &block, &run)?;
 	Ok(out)
+}
+
+/// `timeline(n)` refused at its line when a shot, a box person's pin or an installed take of the scene would end
+/// past the new length (CONTRACT-HUMAN.md 3.3; the base cut or moved the shots, src/commands/shot.js:170-176).
+fn timeline_fits(doc: &Document, block: &Block, run: &Run, frames: f64, line: u32) -> KernelResult<()> {
+	let name_of = |id: &str| block.ids.iter().find(|(_, _, i, _)| i == id).map(|(n, _, _, _)| n.clone()).unwrap_or_else(|| id.to_string());
+	let mut past: Vec<String> = Vec::new();
+	let mut need = 0.0f64;
+	let mut seen_shots: Vec<String> = Vec::new();
+	for (name, d) in &run.decls.items {
+		if let Rec::Shot(shot) = &*d.value {
+			seen_shots.extend(block.id_of(name));
+			if shot.end > frames {
+				past.push(format!("shot {name} ends at frame {}", fmt_number(shot.end - 1.0)));
+				need = need.max(shot.end);
+			}
+		}
+	}
+	for shot in doc.shots() {
+		if !seen_shots.contains(&shot.id) && shot.end_frame > frames - 1.0 {
+			past.push(format!("shot {} ends at frame {}", name_of(&shot.id), fmt_number(shot.end_frame)));
+			need = need.max(shot.end_frame + 1.0);
+		}
+	}
+	for c in doc.characters() {
+		if let Some(last) = c.waypoints.iter().map(|w| w.frame).fold(None, |a: Option<f64>, f| Some(a.map_or(f, |a| a.max(f)))) {
+			if c.is_box_person() && last > frames - 1.0 {
+				past.push(format!("{} has a pin at frame {}", name_of(&c.id), fmt_number(last)));
+				need = need.max(last + 1.0);
+			}
+		}
+		let take = doc.character_value(&c.id).and_then(|row| row.path(&["motionTake", "spec", "frames"])).and_then(Value::as_finite);
+		if let Some(take) = take.filter(|t| *t > frames) {
+			past.push(format!("{}'s take is {} frames", name_of(&c.id), fmt_number(take)));
+			need = need.max(take);
+		}
+	}
+	if past.is_empty() {
+		return Ok(());
+	}
+	Err(KernelError::new(ErrorCode::Script, format!("timeline({}): shorter than what the scene holds: {}; the timeline needs at least {} frames", fmt_number(frames), past.join("; "), fmt_number(need))).at_line(line))
+}
+
+/// The text of `gap(a, b)` where a rig figure is one side: its box is the body's at frame 0, read from the
+/// document through the measurement (CONTRACT-HUMAN.md 3.5); a thing's box is its declared value's.
+fn gap_of_bodies(doc: &Document, block: &Block, run: &Run, probe: &dyn SceneProbe, names: &[String]) -> String {
+	let head = format!("gap({})", names.join(", "));
+	let mut boxes = Vec::new();
+	for name in names {
+		let Some(d) = run.decls.get(name) else { return format!("{head}: {name} is not in the scene") };
+		match &*d.value {
+			Rec::Thing(t) => {
+				let b = crate::value::thing_bounds(t);
+				boxes.push(([b.minx, b.miny, b.minz], [b.maxx, b.maxy, b.maxz]));
+			}
+			Rec::Person(_) => {
+				let Some(c) = block.id_of(name).and_then(|id| character_view(doc, &id)) else { return format!("{head}: {name} has no record in the scene") };
+				match probe.person_bounds(&c, 0.0) {
+					Ok(b) => boxes.push((b.min, b.max)),
+					Err(e) => return format!("{head}: not measured: {}", e.message),
+				}
+			}
+			other => return format!("{head}: {name} is a {}", other.kind()),
+		}
+	}
+	let (a, b) = (boxes[0], boxes[1]);
+	let gap = |i: usize| crate::value::js_math_max(&[0.0, a.0[i] - b.1[i], b.0[i] - a.1[i]]);
+	let value = math::hypot3(gap(0), gap(1), gap(2));
+	format!("{head} = {} m{}", fmt_number(round3(value)), if value == 0.0 { " (their boxes touch or overlap)" } else { "" })
 }
 
 /// Store the declarations, the ids they bind and the counters in `stage.kernel`.
@@ -906,7 +1201,11 @@ fn write_block(doc: &mut Document, block: &Block, run: &Run) -> KernelResult<()>
 	let vars = Value::Arr(run.vars.items.iter().map(|(n, v)| Value::obj(vec![("name", s(n)), ("value", var_to_value_with(v, &first_name))])).collect());
 	let macros = Value::Arr(run.macros.items.iter().map(|(n, m)| Value::obj(vec![("name", s(n)), ("source", s(&m.source))])).collect());
 	let counters = Value::Obj(block.counters.iter().map(|(c, k)| (c.clone(), n(*k as f64))).collect());
-	let kernel = Value::obj(vec![("version", n(model::KERNEL_BLOCK_VERSION)), ("counters", counters), ("names", Value::Arr(names)), ("vars", vars), ("macros", macros)]);
+	let mut fields = vec![("version", n(model::KERNEL_BLOCK_VERSION)), ("counters", counters), ("names", Value::Arr(names)), ("vars", vars), ("macros", macros)];
+	if block.had_asks || !block.asks.is_empty() {
+		fields.push(("asks", Value::Arr(block.asks.clone())));
+	}
+	let kernel = Value::obj(fields);
 	stage_mut(doc)?.set(KERNEL_BLOCK_KEY, kernel);
 	Ok(())
 }

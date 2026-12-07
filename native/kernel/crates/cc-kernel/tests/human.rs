@@ -1,0 +1,273 @@
+//! A human project through the JSON protocol (CONTRACT-HUMAN.md 3, 4, 7): the motion asked in words is told as
+//! asked and never as made (rule 7); the host's answer (`fulfil`) installs the takes and the ask's state in one
+//! transaction that one undo takes back; the next observation tells the bodies' facts through the measurement
+//! (here a double that tells one fact per installed take, read from the document: the body lane builds the real
+//! one); a journal brings asks and takes back; a box project does not know the new words.
+
+#[path = "support/double.rs"]
+mod double;
+
+#[path = "support/calls.rs"]
+mod calls;
+
+use calls::*;
+use cc_doc::json::{self, Value};
+use cc_doc::model::Document;
+use cc_doc::probe::SceneProbe;
+use cc_doc::KernelResult;
+use cc_kernel::{Kernel, Measure};
+use cc_measure::{Fact, FactKind, MeasureOptions};
+
+/// One `pose` fact per cast row with a take, its numbers read from the document's take, plus the double's own.
+struct BodyDouble;
+
+impl Measure for BodyDouble {
+	fn facts(&self, doc: &Document, options: &MeasureOptions) -> KernelResult<Vec<Fact>> {
+		let mut out = Vec::new();
+		for c in doc.characters().into_iter().filter(|c| c.is_rig_model() && c.has_take) {
+			let row = doc.character_value(&c.id).unwrap();
+			let frames = row.path(&["motionTake", "spec", "frames"]).and_then(Value::as_f64).unwrap() as u32;
+			out.push(Fact { kind: FactKind::Pose, subject: c.id.clone(), frames: (0, frames - 1), text: format!("take of {frames} frames at [{}, {}]", cc_doc::json::fmt_number(c.x), cc_doc::json::fmt_number(c.z)), data: Value::obj(vec![("frames", Value::num(frames as f64))]) });
+		}
+		out.extend(double::DoubleMeasure.facts(doc, options)?);
+		Ok(out)
+	}
+}
+
+fn human_kernel() -> Kernel {
+	let mut k = Kernel::new();
+	k.set_measure_factory(|| (Box::new(BodyDouble) as Box<dyn Measure>, Box::new(double::DoubleProbe) as Box<dyn SceneProbe>));
+	result(&json::parse(&k.handle(r#"{"method":"new","session":"s","params":{"form":"human"}}"#)).unwrap());
+	k
+}
+
+/// The take of the fixture h01-stand (a figure standing, a hand raised and lowered; 96 frames), as a document saves it.
+fn fixture_take() -> Value {
+	let text = std::fs::read_to_string(format!("{}/../../fixtures-human/h01-stand.cclayproject", env!("CARGO_MANIFEST_DIR"))).unwrap();
+	let doc = Document::parse(&text).unwrap();
+	doc.character_value("char-h1").unwrap().get("motionTake").unwrap().clone()
+}
+
+fn fulfil(k: &mut Kernel, params: Value) -> Value {
+	call(k, "fulfil", &params.to_json())
+}
+
+fn installed(take: &Value, report: &str) -> Value {
+	Value::obj(vec![
+		("ask", Value::str("m1")),
+		("ops", Value::Arr(vec![Value::obj(vec![("op", Value::str("set")), ("in", Value::str("characters")), ("id", Value::str("character-k1")), ("fields", Value::obj(vec![("motionTake", take.clone()), ("layer", Value::obj(vec![("waypoints", Value::Arr(vec![]))]))]))])])),
+		("result", Value::obj(vec![("name", Value::str("run-1")), ("installed", Value::Bool(true)), ("report", Value::str(report)), ("missing", Value::str("Missing: none")), ("frames", Value::num(96.0)), ("characterIds", Value::Arr(vec![Value::str("character-k1")]))])),
+	])
+}
+
+const SCENE: &str = "timeline(240)\ntable = part(box, size=(1.2, 0.75, 0.7), at=(0, 0, 1.6))\nana = person(at=(0, 0), face=0)\nm1 = motion(\"walks to the table and raises a hand\", who=[ana], frames=96)\ns1 = shot(0, 240, eye=(3, 1.6, 3), look=(0, 1, 0))";
+
+#[test]
+fn a_motion_is_asked_then_installed_in_one_transaction() {
+	let mut k = human_kernel();
+	let first = eval(&mut k, SCENE);
+	check_observation(&mut k, &first);
+	let t = text(&first);
+	assert!(t.contains("asked: m1 (motion-k1) for ana, 96 frames: not made yet"), "{t}");
+	assert!(t.contains("timeline: 240 frames (10 s)"), "{t}");
+	assert_eq!(result(&first).get("form").and_then(Value::as_str), Some("human"));
+	let asks = result(&first).get("asks").and_then(Value::as_arr).unwrap();
+	assert_eq!(asks[0].to_json(), r#"{"id":"motion-k1","name":"m1","words":"walks to the table and raises a hand","who":[{"name":"ana","id":"character-k1"}],"frames":96}"#);
+	// nothing an answer says before the host's answer claims a motion: no take, no fact of one
+	assert!(!t.contains("installed") && !t.contains("take of"), "{t}");
+	let d = Document::from_value(doc(&mut k)).unwrap();
+	assert_eq!(d.frame_count(), 240);
+	let row = d.character_value("character-k1").unwrap();
+	assert_eq!(row.get("model").and_then(Value::as_str), Some("x-bot-tpose"));
+	assert!(row.get("motionTake").unwrap().is_null());
+	let listed = result(&call(&mut k, "asks", r#"{"status":"asked"}"#)).get("asks").and_then(Value::as_arr).unwrap().to_vec();
+	assert_eq!(listed.len(), 1);
+	assert_eq!(listed[0].get("revision").and_then(Value::as_f64), Some(revision(&mut k)), "the ask carries the revision its eval made");
+	// a later eval names what still waits
+	let later = eval(&mut k, "s2 = shot(0, 1, eye=(0, 6, 0.1), look=(0, 0, 0))\ndel(s2)");
+	check_observation(&mut k, &later);
+	// the same ask again writes nothing
+	let same = eval(&mut k, "m1 = motion(\"walks to the table and raises a hand\", who=[ana], frames=96)");
+	check_observation(&mut k, &same);
+	assert!(text(&same).contains("motion asks not made yet: m1 (motion-k1)"), "{}", text(&same));
+	assert_eq!(result(&same).get("asks").and_then(Value::as_arr).unwrap().len(), 0);
+	let script = result(&call(&mut k, "inspect", "{}")).get("script").and_then(Value::as_str).unwrap().to_string();
+	assert!(script.starts_with("timeline(240)\n"), "{script}");
+	assert!(script.contains("# motion-k1 asked, not made yet"), "{script}");
+
+	// the host's answer: the take and the ask in one transaction
+	let before = (doc(&mut k), revision(&mut k));
+	let take = fixture_take();
+	let answer = fulfil(&mut k, installed(&take, "Made: ana raises the right hand."));
+	let r = result(&answer);
+	let t = r.get("text").and_then(Value::as_str).unwrap();
+	assert!(t.starts_with("motion m1 installed: 96 frames on ana | 1 thing (1 part), 1 person, 1 shot, 1 take"), "{t}");
+	assert!(t.contains("ana f0-95 take of 96 frames at [0, 0]"), "the body's fact is told: {t}");
+	assert!(t.contains("Made: ana raises the right hand.") && t.contains("Missing: none"), "{t}");
+	assert_eq!(r.get("ask").and_then(|a| a.get("status")).and_then(Value::as_str), Some("installed"));
+	assert_eq!(r.get("revision").and_then(Value::as_f64), Some(before.1 + 1.0));
+	// every number of the head line is the document's
+	let d = Document::from_value(doc(&mut k)).unwrap();
+	assert_eq!(d.characters().iter().filter(|c| c.has_take).count(), 1);
+	assert_eq!(d.character_value("character-k1").unwrap().path(&["motionTake", "spec", "frames"]).and_then(Value::as_f64), Some(96.0));
+	let script = result(&call(&mut k, "inspect", "{}")).get("script").and_then(Value::as_str).unwrap().to_string();
+	assert!(script.contains("# motion-k1 installed, 96 frames"), "{script}");
+	assert!(!script.contains("edited outside the script"), "a take is not an edit of the script's line: {script}");
+	// the next eval tells nothing again: the body's fact stands
+	let next = eval(&mut k, "table = part(box, size=(1.2, 0.75, 0.7), at=(0, 0, 1.6))");
+	check_observation(&mut k, &next);
+	assert!(result(&next).get("standing").and_then(Value::as_f64).unwrap() >= 1.0);
+	assert!(!text(&next).contains("motion asks not made yet"), "{}", text(&next));
+	// an answered ask is not answered again
+	let again = fulfil(&mut k, installed(&take, "x"));
+	let (code, _, message) = error(&again);
+	assert_eq!(code, "INVALID_ARGUMENT");
+	assert!(message.contains("motion-k1 is installed already"), "{message}");
+	// gap() with a rig figure reads its box at frame 0 through the measurement; its value is not known while the
+	// script runs
+	let gap = eval(&mut k, "gap(ana, table)");
+	check_observation(&mut k, &gap);
+	assert!(result(&gap).get("queries").and_then(Value::as_arr).unwrap().iter().any(|q| q.as_str().unwrap().starts_with("gap(ana, table) = 1.14 m")), "{}", text(&gap));
+	// a person moved: its take goes with the row, and the answer says so
+	let moved = eval(&mut k, "ana = person(at=(1, 0.5), face=30)");
+	check_observation(&mut k, &moved);
+	assert!(text(&moved).contains("ana: moved with its motion"), "{}", text(&moved));
+	let d = Document::from_value(doc(&mut k)).unwrap();
+	assert_eq!(d.character_value("character-k1").unwrap().get("motionTake"), Some(&take));
+	// undo the move (the eval of the same table wrote nothing), then the whole motion (take and ask)
+	result(&call(&mut k, "tx", r#"{"action":"undo"}"#));
+	let undone = result(&call(&mut k, "tx", r#"{"action":"undo"}"#)).get("undone").and_then(Value::as_str).unwrap().to_string();
+	assert_eq!(undone, "motion");
+	assert_eq!(doc(&mut k), before.0, "one undo takes the motion back whole");
+	// deleting the name removes the ask's entry; a take stays with its person
+	result(&call(&mut k, "tx", r#"{"action":"redo"}"#));
+	let gone = eval(&mut k, "del(m1)");
+	check_observation(&mut k, &gone);
+	let d = Document::from_value(doc(&mut k)).unwrap();
+	assert!(cc_lang::human::asks_of(&d).unwrap().is_empty());
+	assert!(d.characters()[0].has_take);
+}
+
+#[test]
+fn a_motion_not_installed_is_said_so_and_writes_no_record() {
+	let mut k = human_kernel();
+	eval(&mut k, SCENE);
+	let before = doc(&mut k);
+	// ops with a motion not installed are refused, as is an install that sets no take
+	let bad = fulfil(&mut k, Value::obj(vec![("ask", Value::str("motion-k1")), ("ops", json::parse(r#"[{"op":"timeline","frameCount":300}]"#).unwrap()), ("result", json::parse(r#"{"installed":false,"notInstalled":"x"}"#).unwrap())]));
+	assert_eq!(error(&bad).0, "INVALID_ARGUMENT");
+	let none = fulfil(&mut k, Value::obj(vec![("ask", Value::str("motion-k1")), ("ops", json::parse(r#"[{"op":"timeline","frameCount":300}]"#).unwrap()), ("result", json::parse(r#"{"installed":true}"#).unwrap())]));
+	let (code, _, message) = error(&none);
+	assert_eq!(code, "INVALID_ARGUMENT");
+	assert!(message.contains("sets a take"), "{message}");
+	assert_eq!(doc(&mut k), before, "a refused answer leaves the document");
+	let answer = fulfil(&mut k, Value::obj(vec![("ask", Value::str("motion-k1")), ("result", json::parse(r#"{"installed":false,"notInstalled":"the writer stopped: no model answered","report":"Nothing was made."}"#).unwrap())]));
+	let t = text(&answer);
+	assert!(t.starts_with("motion m1 not installed: the writer stopped: no model answered | 1 thing (1 part), 1 person, 1 shot, 0 takes"), "{t}");
+	assert!(t.contains("Nothing was made."), "{t}");
+	let d = Document::from_value(doc(&mut k)).unwrap();
+	assert!(!d.characters()[0].has_take);
+	let script = result(&call(&mut k, "inspect", "{}")).get("script").and_then(Value::as_str).unwrap().to_string();
+	assert!(script.contains("# motion-k1 not installed: the writer stopped: no model answered"), "{script}");
+	// other words make another ask; an answered one stays as the record of what was asked
+	let other = eval(&mut k, "m1 = motion(\"raises a hand\", who=[ana])");
+	check_observation(&mut k, &other);
+	assert!(text(&other).contains("asked: m1 (motion-k2) for ana: not made yet"), "{}", text(&other));
+	let all = result(&call(&mut k, "asks", "{}")).get("asks").and_then(Value::as_arr).unwrap().to_vec();
+	assert_eq!(all.iter().map(|a| a.get("status").and_then(Value::as_str).unwrap()).collect::<Vec<_>>(), vec!["notInstalled", "asked"]);
+	// a pending ask asked again with other words is replaced
+	let third = eval(&mut k, "m1 = motion(\"raises both hands\", who=[ana])");
+	check_observation(&mut k, &third);
+	let all = result(&call(&mut k, "asks", "{}")).get("asks").and_then(Value::as_arr).unwrap().to_vec();
+	assert_eq!(all.iter().map(|a| a.get("id").and_then(Value::as_str).unwrap()).collect::<Vec<_>>(), vec!["motion-k1", "motion-k3"]);
+}
+
+#[test]
+fn a_journal_brings_asks_and_takes_back() {
+	let dir = std::env::temp_dir().join(format!("cc-kernel-human-journal-{}", std::process::id()));
+	let _ = std::fs::remove_dir_all(&dir);
+	let dir = dir.to_str().unwrap().to_string();
+	let mut k = Kernel::new();
+	result(&json::parse(&k.handle(&format!(r#"{{"method":"new","session":"s","params":{{"form":"human","journal":"{dir}"}}}}"#))).unwrap());
+	eval(&mut k, SCENE);
+	fulfil(&mut k, installed(&fixture_take(), "Made."));
+	let before = doc(&mut k);
+	k.handle(r#"{"method":"close","session":"s"}"#);
+	let mut again = Kernel::new();
+	result(&json::parse(&again.handle(&format!(r#"{{"method":"open","session":"s","params":{{"journal":"{dir}"}}}}"#))).unwrap());
+	assert_eq!(doc(&mut again), before);
+	let asks = result(&call(&mut again, "asks", "{}")).get("asks").and_then(Value::as_arr).unwrap().to_vec();
+	assert_eq!(asks[0].get("status").and_then(Value::as_str), Some("installed"));
+	let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn prepare_names_the_recipes_the_host_makes_and_eval_writes_them() {
+	let mut k = human_kernel();
+	let script = "lamp = [part(cylinder, size=(0.3, 0.05, 0.3)), part(cylinder, size=(0.04, 1.4, 0.04), taper=0.2, at=(0, 0.05, 0))]\nana = person(at=(1, 0))";
+	let p = result(&call(&mut k, "prepare", &Value::obj(vec![("script", Value::str(script))]).to_json())).clone();
+	let recipes = p.get("recipes").and_then(Value::as_arr).unwrap();
+	assert_eq!(recipes.len(), 1);
+	assert_eq!(recipes[0].get("name").and_then(Value::as_str), Some("lamp"));
+	assert_eq!(recipes[0].get("line").and_then(Value::as_f64), Some(1.0));
+	assert_eq!(doc(&mut k), doc(&mut human_kernel()), "prepare writes nothing");
+	// without the recipe: UNSUPPORTED at the line; with the Studio's refusal: SCRIPT with its sentence
+	let unprepared = eval(&mut k, script);
+	let (code, line, _) = error(&unprepared);
+	assert_eq!((code, line), ("UNSUPPORTED", Some(1.0)));
+	let refused = call(&mut k, "eval", &Value::obj(vec![("script", Value::str(script)), ("recipes", json::parse(r#"{"lamp":{"error":"Recipe refused at parts[b2].taper: must be from -1 to 1"}}"#).unwrap())]).to_json());
+	let (code, line, message) = error(&refused);
+	assert_eq!((code, line, message), ("SCRIPT", Some(1.0), "lamp: Recipe refused at parts[b2].taper: must be from -1 to 1"));
+	// with the Studio's answer: the record holds it, and a part left out is said
+	let recipe = recipes[0].get("recipe").unwrap().clone();
+	let answer = Value::obj(vec![("lamp", Value::obj(vec![("recipe", recipe.clone()), ("footprint", json::parse(r#"{"width":0.3,"depth":0.3}"#).unwrap()), ("height", Value::num(1.45)), ("skipped", json::parse(r#"[{"id":"b3","error":"parts[b3]: an example"}]"#).unwrap())]))]);
+	let obs = call(&mut k, "eval", &Value::obj(vec![("script", Value::str(script)), ("recipes", answer)]).to_json());
+	check_observation(&mut k, &obs);
+	assert!(text(&obs).contains("lamp: part b3 left out: parts[b3]: an example"), "{}", text(&obs));
+	let d = Document::from_value(doc(&mut k)).unwrap();
+	let row = d.object_value("sculpt-k1").unwrap();
+	assert_eq!(row.get("recipe"), Some(&recipe));
+	assert_eq!(row.get("height").and_then(Value::as_f64), Some(1.45));
+}
+
+#[test]
+fn a_box_project_does_not_know_the_new_words() {
+	let mut k = double::double_kernel();
+	result(&json::parse(&k.handle(r#"{"method":"new","session":"s","params":{"form":"box"}}"#)).unwrap());
+	for (script, says) in [
+		("t = part(box, size=(1, 1, 1))", "part is no function here: the script's functions are box, group, person, pin, shot, key"),
+		("timeline(240)", "timeline is no function here"),
+		("m = motion(\"walks\")", "motion is no function here"),
+	] {
+		let answer = eval(&mut k, script);
+		let (code, line, message) = error(&answer);
+		assert_eq!((code, line), ("SCRIPT", Some(1.0)), "{script}");
+		assert!(message.contains(says), "{script}: {message}");
+	}
+	// a box project's names part, timeline and motion are plain names, as on the base
+	let ok = eval(&mut k, "part = 2\ntimeline = box(1, 1, 1)\nmotion = person(at=(0, 0))");
+	check_observation(&mut k, &ok);
+	let d = Document::from_value(doc(&mut k)).unwrap();
+	assert!(d.kernel_block().counters.iter().all(|(c, _)| c != "motion"));
+	assert!(d.scene().unwrap().path(&["stage", "kernel", "asks"]).is_none(), "a box project's kernel block is round 1's");
+	let summary = result(&call(&mut k, "revision", "{}")).clone();
+	assert!(summary.get("counts").unwrap().get("takes").is_none());
+}
+
+#[test]
+fn a_shorter_timeline_from_a_page_fits_the_shots_and_keeps_the_pins() {
+	let mut k = double::double_kernel();
+	result(&json::parse(&k.handle(r#"{"method":"new","session":"s","params":{"form":"box"}}"#)).unwrap());
+	eval(&mut k, "ana = person(at=(0, 0)) | pin(300, at=(1, 1))\ns1 = shot(0, 200, eye=(0, 1.6, 4), look=(0, 1, 0))\ns2 = shot(200, 360, eye=(0, 1.6, 5), look=(0, 1, 0)) | key(330, eye=(1, 1.6, 5))");
+	let p = call(&mut k, "patch", r#"{"ops":[{"op":"timeline","frameCount":150}]}"#);
+	result(&p);
+	let d = Document::from_value(doc(&mut k)).unwrap();
+	assert_eq!(d.frame_count(), 150);
+	let shots = d.shots();
+	// the Studio's fit: the shot that starts past the end starts on the last frame, the one before it is cut to end
+	// before it, its keys move inside it
+	assert_eq!(shots.iter().map(|s| (s.start_frame, s.end_frame)).collect::<Vec<_>>(), vec![(0.0, 148.0), (149.0, 149.0)]);
+	assert_eq!(shots[1].camera_keys.len(), 1, "two keys on one frame: the later one stays");
+	assert_eq!(shots[1].camera_keys[0].framing.pos[0], 1.0);
+	assert_eq!(d.characters()[0].waypoints[0].frame, 300.0, "a pin past the end stays, as the Studio keeps it");
+}

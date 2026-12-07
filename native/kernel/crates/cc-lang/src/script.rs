@@ -3,9 +3,10 @@
 //! listing never claims a record is what the script says when it is not).
 
 use cc_doc::json::fmt_number;
-use cc_doc::model::{Document, KERNEL_BLOCK_KEY};
+use cc_doc::model::{Document, Form, KERNEL_BLOCK_KEY};
 use cc_doc::Value;
 
+use crate::human::AskStatus;
 use crate::records::round2;
 
 pub fn scene_as_script(doc: &Document) -> String {
@@ -17,6 +18,11 @@ pub fn scene_as_script(doc: &Document) -> String {
 			lines.push(line);
 		}
 	};
+	// a human project's script starts with its timeline (CONTRACT-HUMAN.md 3.3)
+	if doc.form() == Form::Human {
+		push(format!("timeline({})", doc.frame_count()), &mut lines);
+	}
+	let asks = crate::human::asks_of(doc).unwrap_or_default();
 	for (name, value) in &block.vars {
 		let text = match value.get("kind").and_then(Value::as_str) {
 			Some("ref") => value.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
@@ -30,6 +36,23 @@ pub fn scene_as_script(doc: &Document) -> String {
 	}
 	for binding in &block.names {
 		let edited = rows.iter().any(|r| r.get("name").and_then(Value::as_str) == Some(&binding.name) && r.get("edited").and_then(Value::as_bool) == Some(true));
+		if binding.kind == "motion" {
+			// a motion ask with its state, as the host answered it (rule 7: never made before it is installed)
+			let state = match asks.iter().find(|a| a.id == binding.id) {
+				Some(a) if a.status == AskStatus::Installed => {
+					let frames = a.result.as_ref().and_then(|r| r.get("characterIds")).and_then(Value::as_arr).unwrap_or(&[]).iter().filter_map(Value::as_str).filter_map(|id| doc.character_value(id)).filter_map(|row| row.path(&["motionTake", "spec", "frames"]).and_then(Value::as_finite)).fold(None, |m: Option<f64>, f| Some(m.map_or(f, |m| m.max(f))));
+					match frames {
+						Some(f) => format!("installed, {} frames", fmt_number(f)),
+						None => "installed".to_string(),
+					}
+				}
+				Some(a) if a.status == AskStatus::NotInstalled => format!("not installed: {}", a.result.as_ref().and_then(|r| r.get("notInstalled")).and_then(Value::as_str).unwrap_or("the host gave no reason")),
+				Some(_) => "asked, not made yet".to_string(),
+				None => "no ask".to_string(),
+			};
+			push(format!("{}  # {} {state}", binding.source, binding.id), &mut lines);
+			continue;
+		}
 		push(format!("{}  # {}{}", binding.source, binding.id, if edited { " # edited outside the script" } else { "" }), &mut lines);
 	}
 	let known: Vec<&str> = block.names.iter().map(|b| b.id.as_str()).collect();

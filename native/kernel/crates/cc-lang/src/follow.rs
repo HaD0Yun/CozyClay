@@ -18,6 +18,10 @@ fn num(v: &Value, k: &str) -> Option<f64> {
 	v.get(k).and_then(Value::as_f64)
 }
 
+/// The fields of a rig figure's row its script line says (CONTRACT-HUMAN.md 3.1): an edit of any other field (the
+/// take a motion installs, the pins a motion clears) leaves the line true.
+const RIG_OWNED: [&str; 8] = ["x", "y", "z", "rot", "tint", "scale", "model", "hidden"];
+
 /// The declared value a bound record now stands for, from the value before and the record after.
 fn follow(value: &Rec, record: &Value) -> Rec {
 	match value {
@@ -31,6 +35,14 @@ fn follow(value: &Rec, record: &Value) -> Rec {
 			let mut p = p.clone();
 			p.at = [num(record, "x").unwrap_or(p.at[0]), num(record, "z").unwrap_or(p.at[1])];
 			p.face = num(record, "rot").unwrap_or(p.face);
+			if p.rig {
+				// a rig figure's posture and travel are its take's, not the script's
+				p.color = record.get("tint").and_then(Value::as_str).map(str::to_string);
+				if let Some(scale) = num(record, "scale") {
+					p.scale = if scale == 1.0 && p.scale.is_none() { None } else { Some(scale) };
+				}
+				return Rec::Person(p);
+			}
 			if let Some(posture) = record.get("posture").and_then(Value::as_str) {
 				p.posture = posture.to_string();
 			}
@@ -52,6 +64,7 @@ fn follow(value: &Rec, record: &Value) -> Rec {
 				.collect();
 			Rec::Person(p)
 		}
+		Rec::Motion(m) => Rec::Motion(m.clone()),
 		Rec::Shot(s) => {
 			let mut s = s.clone();
 			if let (Some(a), Some(b)) = (num(record, "startFrame"), num(record, "endFrame")) {
@@ -76,12 +89,18 @@ pub fn after_patch(before: &Document, doc: &mut Document) {
 		let path: &[&str] = match kind {
 			"thing" => &["objects"],
 			"person" => &["stage", "characters"],
-			_ => &["shotDocument", "shots"],
+			"shot" => &["shotDocument", "shots"],
+			_ => {
+				// a motion ask is no record: a page's edit does not reach it
+				out.push(row);
+				continue;
+			}
 		};
+		let rig = row.get("value").and_then(|v| v.get("figure")).and_then(Value::as_str) == Some("rig");
 		let (old, new) = (find(records(before, path), id), find(records(doc, path), id));
 		match (old, new) {
 			(_, None) => changed = true, // the record is gone: so is its name
-			(Some(o), Some(n)) if o != n => {
+			(Some(o), Some(n)) if o != n && (!rig || RIG_OWNED.iter().any(|k| o.get(k) != n.get(k))) => {
 				let mut row = row.clone();
 				if let Some(value) = row.get("value").and_then(rec_from_value) {
 					row.set("value", rec_to_value(&follow(&value, n)));

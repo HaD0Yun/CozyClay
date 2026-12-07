@@ -74,6 +74,9 @@ pub struct EvalOutcome {
 	/// was clamped to a limit). Measured facts are not here: cc-measure tells them.
 	pub notes: Vec<String>,
 	pub queries: Vec<Query>,
+	/// The motion asks this eval wrote (a human project, CONTRACT-HUMAN.md 4.1), as the observation lists them:
+	/// `{ "id", "name", "words", "who": [{ "name", "id" }], "frames" }`. None is made yet.
+	pub asks: Vec<Value>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -81,12 +84,24 @@ pub struct EvalOptions {
 	/// With `strict` a value the document model would clamp or drop is an error at its line; without it the
 	/// clamped value lands and a note says so.
 	pub strict: bool,
+	/// The revision the eval's transaction makes, written on the motion asks it adds (0 when the caller keeps no
+	/// revisions).
+	pub revision: u64,
 }
 
 /// Run `source` against the declarations so far. No document is read or written. An error is
 /// `ErrorCode::Script` with the 1-based line; `before` is not changed.
 pub fn declare(source: &str, before: &Declarations) -> KernelResult<Declared> {
 	let state = state_of(before);
+	let out = run::run_script(source, &state).map_err(script_error)?;
+	Ok(declared_of(&out))
+}
+
+/// `declare` for a human project's script (CONTRACT-HUMAN.md 3): `part`, `timeline` and `motion` are words and a
+/// person is a rig figure.
+pub fn declare_human(source: &str, before: &Declarations) -> KernelResult<Declared> {
+	let mut state = state_of(before);
+	state.human = true;
 	let out = run::run_script(source, &state).map_err(script_error)?;
 	Ok(declared_of(&out))
 }
@@ -137,6 +152,7 @@ pub fn declared_of(out: &run::Run) -> Declared {
 		.map(|q| match q {
 			run::RunQuery::Facts { names, line } => Query::Facts { names: names.clone(), line: *line },
 			run::RunQuery::Gap { text, line } => Query::Gap { text: text.clone(), line: *line },
+			run::RunQuery::GapBodies { names, line } => Query::Gap { text: format!("gap({}): read from the document when the records are written", names.join(", ")), line: *line },
 		})
 		.collect();
 	let lines = out.touched.iter().map(|n| (n.clone(), out.decls.get(n).map(|d| d.line).unwrap_or(0))).collect();
@@ -147,8 +163,9 @@ pub fn declared_of(out: &run::Run) -> Declared {
 /// keys for every changed name, remove the records of deleted names, frame again the shots framed from subjects
 /// that changed, and store the declarations in the kernel block. Ids come from the block's counters. `probe`
 /// answers rest heights and placements. On an error the caller's transaction drops every change.
+/// A document of a human project is written as `human::eval_prepared` writes it with no prepared recipe.
 pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn SceneProbe) -> KernelResult<EvalOutcome> {
-	records::eval(doc, source, options, probe)
+	records::eval(doc, source, options, probe, None)
 }
 
 /// The scene as script: every var, def and declared name as last written, one statement per entry in

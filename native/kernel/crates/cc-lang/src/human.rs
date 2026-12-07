@@ -1,12 +1,11 @@
 //! What the scene language gains for human projects (CONTRACT-HUMAN.md, sections 3 and 4): rig people, parts of
 //! any shape, the timeline's length, and body motion asked for in words. Lang lane.
 //!
-//! Contract skeleton: types and signatures are fixed; a body answers `NOT_BUILT` until the lang lane writes it.
-//! Nothing here is called by `eval` yet, so box projects run exactly as before.
+//! In a box project none of this is reached: the three names are no words there, so a box script runs as before.
 
-use cc_doc::model::Document;
+use cc_doc::model::{Document, KERNEL_BLOCK_KEY};
 use cc_doc::probe::SceneProbe;
-use cc_doc::{KernelError, KernelResult, Value};
+use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
 
 use crate::{Declarations, EvalOptions, EvalOutcome};
 
@@ -63,8 +62,55 @@ pub struct MotionAsk {
 }
 
 /// The asks of the active scene, in the order they were written.
-pub fn asks_of(_doc: &Document) -> KernelResult<Vec<MotionAsk>> {
-	Err(KernelError::not_built("cc_lang::human::asks_of"))
+pub fn asks_of(doc: &Document) -> KernelResult<Vec<MotionAsk>> {
+	let rows = crate::records::stored_asks(doc).unwrap_or_default();
+	rows.iter().map(ask_of).collect()
+}
+
+fn ask_of(row: &Value) -> KernelResult<MotionAsk> {
+	let bad = |what: &str| KernelError::new(ErrorCode::InvalidDocument, format!("stage.kernel.asks: {what}"));
+	let text = |k: &str| row.get(k).and_then(Value::as_str).map(str::to_string);
+	Ok(MotionAsk {
+		id: text("id").ok_or_else(|| bad("an ask needs an id"))?,
+		name: text("name").unwrap_or_default(),
+		words: text("words").unwrap_or_default(),
+		who: row.get("who").and_then(Value::as_arr).unwrap_or(&[]).iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
+		frames: row.get("frames").and_then(Value::as_finite).filter(|n| *n >= 1.0).map(|n| n as u32),
+		status: row.get("status").and_then(Value::as_str).and_then(AskStatus::parse).ok_or_else(|| bad("an ask's status is asked, installed or notInstalled"))?,
+		revision: row.get("revision").and_then(Value::as_finite).filter(|n| *n >= 0.0).map(|n| n as u64).unwrap_or(0),
+		result: row.get("result").cloned(),
+	})
+}
+
+impl MotionAsk {
+	/// The JSON form the kernel block stores (CONTRACT-HUMAN.md 4.1).
+	pub fn to_value(&self) -> Value {
+		let mut fields = vec![
+			("id", Value::str(self.id.clone())),
+			("name", Value::str(self.name.clone())),
+			("words", Value::str(self.words.clone())),
+			("who", Value::Arr(self.who.iter().map(|w| Value::str(w.clone())).collect())),
+			("frames", self.frames.map(|f| Value::num(f as f64)).unwrap_or(Value::Null)),
+			("status", Value::str(self.status.as_str())),
+			("revision", Value::num(self.revision as f64)),
+		];
+		if let Some(result) = &self.result {
+			fields.push(("result", result.clone()));
+		}
+		Value::obj(fields)
+	}
+}
+
+/// Write the asks back into the active scene's kernel block (the host's answer to one of them, `fulfil`).
+pub fn set_asks(doc: &mut Document, asks: &[MotionAsk]) -> KernelResult<()> {
+	let stage = doc.scene_mut().and_then(|s| s.get_mut("stage")).ok_or_else(|| KernelError::new(ErrorCode::InvalidDocument, "the scene has no stage"))?;
+	if stage.get(KERNEL_BLOCK_KEY).and_then(Value::as_obj).is_none() {
+		return Err(KernelError::new(ErrorCode::NotFound, "the scene has no kernel block: no motion was asked here"));
+	}
+	if let Some(block) = stage.get_mut(KERNEL_BLOCK_KEY) {
+		block.set("asks", Value::Arr(asks.iter().map(MotionAsk::to_value).collect()));
+	}
+	Ok(())
 }
 
 /// A thing whose parts the host must make into a recipe before the eval can write it: every declared thing with
@@ -81,8 +127,20 @@ pub struct RecipeNeed {
 
 /// What the host must prepare for `source`: the recipes of the things it declares with parts of other shapes
 /// than a box. No document is written (the `prepare` request).
-pub fn needs_of(_source: &str, _before: &Declarations) -> KernelResult<Vec<RecipeNeed>> {
-	Err(KernelError::not_built("cc_lang::human::needs_of"))
+pub fn needs_of(source: &str, before: &Declarations) -> KernelResult<Vec<RecipeNeed>> {
+	let mut state = crate::state_of(before);
+	state.human = true;
+	let run = crate::run::run_script(source, &state).map_err(crate::script_error)?;
+	let mut out = Vec::new();
+	for name in &run.touched {
+		let Some(d) = run.decls.get(name) else { continue };
+		if let crate::value::Rec::Thing(t) = &*d.value {
+			if crate::records::needs_recipe(t) {
+				out.push(RecipeNeed { name: name.clone(), line: d.line, recipe: crate::records::written_recipe(t) });
+			}
+		}
+	}
+	Ok(out)
 }
 
 /// A recipe the host made from a `RecipeNeed` with the Studio's own functions, or its refusal.
@@ -96,6 +154,6 @@ pub struct Prepared {
 /// `crate::eval` for a script of a human project: the same transaction, with the prepared recipes of its things
 /// that have other parts than plain boxes, rig people, `timeline` and `motion` (CONTRACT-HUMAN.md 3). A thing
 /// that needs a recipe none was prepared for is `UNSUPPORTED` at its line.
-pub fn eval_prepared(_doc: &mut Document, _source: &str, _options: EvalOptions, _probe: &dyn SceneProbe, _prepared: &[Prepared]) -> KernelResult<EvalOutcome> {
-	Err(KernelError::not_built("cc_lang::human::eval_prepared"))
+pub fn eval_prepared(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn SceneProbe, prepared: &[Prepared]) -> KernelResult<EvalOutcome> {
+	crate::records::eval(doc, source, options, probe, Some(prepared))
 }

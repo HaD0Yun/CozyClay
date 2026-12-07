@@ -39,9 +39,12 @@ pub fn check_observation(k: &mut Kernel, obs: &Value) {
 	let lines: Vec<&str> = t.lines().collect();
 	let counts = r.get("counts").unwrap();
 	let n = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).unwrap() as usize;
-	let (things, boxes, people, shots) = (n(counts, "things"), n(counts, "boxes"), n(counts, "people"), n(counts, "shots"));
+	// a box project counts its things' boxes, a human project the parts its records hold
+	let human = r.get("form").and_then(Value::as_str) == Some("human");
+	let (things, boxes, people, shots) = (n(counts, "things"), n(counts, if human { "parts" } else { "boxes" }), n(counts, "people"), n(counts, "shots"));
 	let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-	assert!(lines[0].ends_with(&format!("| {} ({}), {}, {}", plural(things, "thing", "things"), plural(boxes, "box", "boxes"), plural(people, "person", "people"), plural(shots, "shot", "shots"))), "{t}");
+	let pieces = if human { plural(boxes, "part", "parts") } else { plural(boxes, "box", "boxes") };
+	assert!(lines[0].ends_with(&format!("| {} ({}), {}, {}", plural(things, "thing", "things"), pieces, plural(people, "person", "people"), plural(shots, "shot", "shots"))), "{t}");
 	// the counts are the document's records the names bind
 	let d = Document::from_value(doc(k)).unwrap();
 	let block = d.kernel_block();
@@ -54,6 +57,7 @@ pub fn check_observation(k: &mut Kernel, obs: &Value) {
 		let exists = match b.kind.as_str() {
 			"thing" => d.objects().iter().any(|o| o.id == b.id),
 			"person" => d.characters().iter().any(|c| c.id == b.id),
+			"motion" => cc_lang::human::asks_of(&d).unwrap().iter().any(|a| a.id == b.id),
 			_ => d.shots().iter().any(|s| s.id == b.id),
 		};
 		assert!(exists, "the name {} binds a record that exists", b.name);
@@ -86,7 +90,16 @@ pub fn check_observation(k: &mut Kernel, obs: &Value) {
 	}
 	let earlier = parts.join("; ");
 	assert_eq!(lines.iter().filter(|l| l.contains("earlier note")).copied().collect::<Vec<_>>(), if earlier.is_empty() { vec![] } else { vec![earlier.as_str()] }, "{t}");
-	let fact_lines = lines.len() - 1 - r.get("notes").and_then(Value::as_arr).unwrap().len() - r.get("queries").and_then(Value::as_arr).unwrap().len() - r.get("notMeasured").and_then(Value::as_arr).unwrap().len() - usize::from(!earlier.is_empty());
+	// a human project's asks: one line per ask the eval wrote, with its id, and one line naming those still waiting
+	let asks = r.get("asks").and_then(Value::as_arr).map(|a| a.to_vec()).unwrap_or_default();
+	for a in &asks {
+		let id = a.get("id").and_then(Value::as_str).unwrap();
+		assert!(lines.iter().any(|l| l.starts_with("asked: ") && l.contains(&format!("({id})")) && l.ends_with(": not made yet")), "ask {id} has its line: {t}");
+	}
+	let pending = lines.iter().filter(|l| l.starts_with("motion asks not made yet: ")).count();
+	let waiting = cc_lang::human::asks_of(&d).unwrap().iter().filter(|a| a.status == cc_lang::human::AskStatus::Asked && !asks.iter().any(|w| w.get("id").and_then(Value::as_str) == Some(&a.id))).count();
+	assert_eq!(pending, usize::from(waiting > 0), "{t}");
+	let fact_lines = lines.len() - 1 - r.get("notes").and_then(Value::as_arr).unwrap().len() - r.get("queries").and_then(Value::as_arr).unwrap().len() - r.get("notMeasured").and_then(Value::as_arr).unwrap().len() - usize::from(!earlier.is_empty()) - asks.len() - pending;
 	assert_eq!(fact_lines, facts.len(), "one text line per new fact: {t}");
 }
 

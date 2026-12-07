@@ -59,6 +59,9 @@ pub struct Macro {
 pub enum RunQuery {
 	Facts { names: Vec<String>, line: u32 },
 	Gap { text: String, line: u32 },
+	/// `gap(a, b)` where a rig figure is one side (a human project): its box is the body's, which only the
+	/// document's take holds, so the text is written when the records are (CONTRACT-HUMAN.md 3.5).
+	GapBodies { names: Vec<String>, line: u32 },
 }
 
 /// What a run gives back (box-script.mjs runScript's result).
@@ -70,6 +73,8 @@ pub struct Run {
 	pub queries: Vec<RunQuery>,
 	pub vars: OrderedMap<V>,
 	pub macros: OrderedMap<Macro>,
+	/// `timeline(frames)` of a human project: the last one written, frames and its line.
+	pub timeline: Option<(f64, u32)>,
 }
 
 /// The state a run starts from: what earlier runs declared.
@@ -78,11 +83,18 @@ pub struct State {
 	pub vars: OrderedMap<V>,
 	pub macros: OrderedMap<Macro>,
 	pub decls: OrderedMap<Decl>,
+	/// A human project's script: `part`, `timeline` and `motion` are words, and a person is a rig figure
+	/// (CONTRACT-HUMAN.md 3). In a box project the names are no words, so a box script runs as before.
+	pub human: bool,
 }
 
 const BUILTINS: [&str; 19] = ["box", "group", "at", "move", "turn", "on", "color", "colour", "person", "pin", "shot", "key", "del", "facts", "gap", "range", "len", "min", "max"];
 pub fn is_builtin(name: &str) -> bool {
 	BUILTINS.contains(&name)
+}
+/// A built-in of a box project's script, or of a human project's (which adds `crate::human::HUMAN_WORDS`).
+pub fn is_word_of(name: &str, human: bool) -> bool {
+	is_builtin(name) || (human && crate::human::HUMAN_WORDS.contains(&name))
 }
 
 const COLORS: [(&str, &str); 19] = [
@@ -167,7 +179,13 @@ struct Ctx<'a> {
 	run: &'a mut Run,
 	scope: Vec<Vec<(Rc<str>, V)>>,
 	line: u32,
+	human: bool,
+	/// The name the statement being run assigns, for refusals that name it.
+	assigning: Option<Rc<str>>,
 }
+
+/// What a human project's person may not be: its posture and travel are its motion (CONTRACT-HUMAN.md 3.1).
+const RIG_MOTION: &str = "a rig figure's posture and travel are body motion: ask with motion(\"...\")";
 
 type Named = Vec<(Rc<str>, V)>;
 
@@ -194,7 +212,7 @@ impl Ctx<'_> {
 		if let Some(d) = self.run.decls.get(name) {
 			return V::Rec(d.value.clone());
 		}
-		if self.run.macros.has(name) || is_builtin(name) {
+		if self.run.macros.has(name) || is_word_of(name, self.human) {
 			return V::Fn(name.into());
 		}
 		if name == "pi" {
@@ -353,6 +371,8 @@ impl Ctx<'_> {
 			Node::Name(f) if !self.run.macros.has(f) && has_vocabulary(f) => Some(f.clone()),
 			_ => None,
 		};
+		// a part's shape is a word, also where the word is a built-in's name (`part(box, ...)`)
+		let shape_word = self.human && matches!(func, Node::Name(f) if &**f == "part" && !self.run.macros.has(f));
 		let arg = |this: &mut Self, node: &Node| -> Res<V> {
 			if let (Some(f), Node::Name(n)) = (&vocab, node) {
 				if vocabulary_has(f, &squash(n)) && !this.in_scope(n) {
@@ -362,7 +382,13 @@ impl Ctx<'_> {
 			this.ev(node)
 		};
 		let mut p = Vec::with_capacity(pos.len());
-		for node in pos {
+		for (i, node) in pos.iter().enumerate() {
+			if let (true, 0, Node::Name(n)) = (shape_word, i, node) {
+				if !self.in_scope(n) && !self.run.vars.has(n) {
+					p.push(V::Word(n.clone()));
+					continue;
+				}
+			}
 			p.push(arg(self, node)?);
 		}
 		let mut n: Named = Vec::new();
@@ -536,7 +562,7 @@ impl Ctx<'_> {
 				self.scope.pop();
 				return out;
 			}
-			if is_builtin(name) {
+			if is_word_of(name, self.human) {
 				return self.builtin(name, pos, named);
 			}
 		}
@@ -551,6 +577,9 @@ impl Ctx<'_> {
 			Some(n) => format!("{n} is no function here"),
 			None => format!("{} cannot be called", describe(&f)),
 		};
+		if self.human {
+			return Err(self.err(format!("{head}: the script's functions are box, part, group, person, shot, key, at, move, turn, on, color, timeline, motion, del, facts, gap and your own defs")));
+		}
 		Err(self.err(format!("{head}: the script's functions are box, group, person, pin, shot, key, at, move, turn, on, color, del, facts, gap and your own defs")))
 	}
 
@@ -669,6 +698,103 @@ impl Ctx<'_> {
 		}
 	}
 
+	/// The refusal of a rig figure's posture or pin, naming the person when the statement names it.
+	fn rig_refusal(&self, name: Option<String>) -> ScriptError {
+		match name.or_else(|| self.assigning.as_ref().map(|n| n.to_string())) {
+			Some(n) => self.err(format!("{n}: {RIG_MOTION}")),
+			None => self.err(RIG_MOTION),
+		}
+	}
+
+	/// A shape's own key as the recipe part stores it: a number, a word or a text, or a list of them.
+	fn key_value(&self, key: &str, v: &V) -> Res<Value> {
+		Ok(match v {
+			V::Null => Value::Null,
+			V::Num(n) if n.is_finite() => Value::Num(*n),
+			V::Str(s) | V::Word(s) => Value::Str(s.to_string()),
+			// a key's word may be the name of a function of the script (item=box): it is that word
+			V::Fn(s) => Value::Str(s.to_string()),
+			V::Math(m) => Value::Str(m.name().to_string()),
+			V::List(items) => {
+				let mut out = Vec::with_capacity(items.len());
+				for item in items.iter() {
+					out.push(self.key_value(key, item)?);
+				}
+				Value::Arr(out)
+			}
+			other => return Err(self.err(format!("part()'s {key}= is a number, a word, a text or a list of them, not {}", describe(other)))),
+		})
+	}
+
+	/// `part(shape, size=(w, h, d), at=, turn=, color=, round=, <key>=...)` (CONTRACT-HUMAN.md 3.2): one part of a
+	/// thing. A box with nothing beyond a box's own values is exactly `box(w, h, d, ...)`.
+	fn part(&mut self, pos: Vec<V>, named: Named) -> Res<V> {
+		const OWN: [&str; 7] = ["shape", "size", "at", "turn", "color", "colour", "round"];
+		const WRITTEN: [&str; 4] = ["id", "position", "rotation", "roundness"];
+		if pos.len() > 1 {
+			return Err(self.err("part() takes the shape, then size=(w, h, d), at=, turn=, color=, round= and the shape's own keys by name"));
+		}
+		let shape = ng(&named, "shape").or(pos_at(&pos, 0));
+		let shape = match shape.text() {
+			Some(s) if !js_trim(s).is_empty() => js_trim(s).to_string(),
+			_ => return Err(self.err(format!("part() needs a shape first, part(cylinder, size=(w, h, d)), not {}", describe(&shape)))),
+		};
+		let size = ng(&named, "size");
+		if size.is_undef() {
+			return Err(self.err("part() needs size=(w, h, d)"));
+		}
+		let v = self.vec_of(&size, &[3], "size")?;
+		let (w, h, d) = (v[0], v[1], v[2]);
+		if !(w > 0.0 && h > 0.0 && d > 0.0) {
+			return Err(self.err("a part's width, height and depth are above 0"));
+		}
+		if w > 60.0 || h > 30.0 || d > 60.0 {
+			return Err(self.err("a part is at most 60 m wide or deep and 30 m tall"));
+		}
+		let spot = ng(&named, "at");
+		let at = if spot.is_undef() {
+			[0.0, 0.0, 0.0]
+		} else {
+			let (x, y, z) = self.spot_of(&spot, "a part's at")?;
+			[x, y.unwrap_or(0.0), z]
+		};
+		let turn_v = ng(&named, "turn");
+		let (turn, rot) = if turn_v.is_undef() {
+			(0.0, None)
+		} else if turn_v.list().is_some() {
+			let r = self.vec_of(&turn_v, &[3], "turn")?;
+			(0.0, Some([r[0], r[1], r[2]]))
+		} else {
+			(self.num(&turn_v, "turn")?, None)
+		};
+		let color = self.color_of(&ng(&named, "color").or(ng(&named, "colour")))?;
+		let round_v = ng(&named, "round");
+		let round = if round_v.is_undef() {
+			None
+		} else {
+			let r = self.num(&round_v, "round")?;
+			if !(0.0..=1.0).contains(&r) {
+				return Err(self.err("a part's round is 0 to 1"));
+			}
+			Some(r)
+		};
+		let mut keys: Vec<(String, Value)> = Vec::new();
+		for (k, v) in &named {
+			if OWN.contains(&&**k) {
+				continue;
+			}
+			if WRITTEN.contains(&&**k) {
+				return Err(self.err(format!("part() writes id, position, rotation and roundness itself: give at=, turn= and round=, not {k}=")));
+			}
+			keys.push((k.to_string(), self.key_value(k, v)?));
+		}
+		let mut block = Block::plain(w, h, d, color);
+		if shape != "box" || rot.is_some() || round.is_some() || !keys.is_empty() {
+			block.part = Some(Box::new(PartOf { shape, rot, round, keys }));
+		}
+		Ok(rec(Rec::Thing(Thing { at, turn, blocks: vec![block] })))
+	}
+
 	fn builtin(&mut self, name: &str, pos: Vec<V>, named: Named) -> Res<V> {
 		match name {
 			"box" => {
@@ -700,7 +826,60 @@ impl Ctx<'_> {
 				let turn = ng(&named, "turn");
 				let turn = if turn.is_undef() { 0.0 } else { self.num(&turn, "turn")? };
 				let color = self.color_of(&ng(&named, "color").or(ng(&named, "colour")))?;
-				Ok(rec(Rec::Thing(Thing { at, turn, blocks: vec![Block { w, h, d, x: 0.0, y: 0.0, z: 0.0, turn: 0.0, color }] })))
+				Ok(rec(Rec::Thing(Thing { at, turn, blocks: vec![Block::plain(w, h, d, color)] })))
+			}
+			"part" => self.part(pos, named),
+			"timeline" => {
+				self.allowed(&named, &["frames", "seconds"], "timeline")?;
+				let (frames, seconds) = (ng(&named, "frames").or(pos_at(&pos, 0)), ng(&named, "seconds"));
+				let frames = match (frames.is_undef(), seconds.is_undef()) {
+					(false, true) => frames.num().filter(|n| n.fract() == 0.0),
+					(true, false) => seconds.num().map(|s| math::round(s * 24.0)),
+					_ => return Err(self.err("timeline() takes the length in frames, timeline(240), or in seconds, timeline(seconds=10)")),
+				};
+				let frames = frames.filter(|n| (24.0..=28800.0).contains(n)).ok_or_else(|| self.err("the timeline is a whole number of frames from 24 to 28800 (24 a second)"))?;
+				self.run.timeline = Some((frames, self.line));
+				Ok(V::Null)
+			}
+			"motion" => {
+				self.allowed(&named, &["words", "who", "frames"], "motion")?;
+				let words = ng(&named, "words").or(pos_at(&pos, 0));
+				let words = match &words {
+					V::Str(s) if !js_trim(s).is_empty() => s.to_string(),
+					other => return Err(self.err(format!("motion() takes the request in words as a text, motion(\"...\"), not {}", describe(other)))),
+				};
+				let who = ng(&named, "who");
+				let who = if who.is_undef() || matches!(who, V::Null) {
+					None
+				} else {
+					let list = match &who {
+						V::List(l) => l.to_vec(),
+						other => vec![other.clone()],
+					};
+					let mut names: Vec<String> = Vec::new();
+					for v in &list {
+						let name = self.decl_name(v)?;
+						match self.run.decls.get(&name).map(|d| d.value.kind()) {
+							Some("person") => {}
+							Some(kind) => return Err(self.err(format!("motion()'s who= names people declared before it; {name} is a {kind}"))),
+							None => return Err(self.err(format!("motion()'s who= names people declared before it; {name} is not declared"))),
+						}
+						if !names.contains(&name) {
+							names.push(name);
+						}
+					}
+					if names.is_empty() {
+						return Err(self.err("motion()'s who= names at least one person"));
+					}
+					Some(names)
+				};
+				let frames = ng(&named, "frames");
+				let frames = if frames.is_undef() || matches!(frames, V::Null) {
+					None
+				} else {
+					Some(frames.num().filter(|n| n.fract() == 0.0 && (1.0..=28800.0).contains(n)).ok_or_else(|| self.err(format!("motion()'s frames= is the clip's length, a whole number of frames from 1 to 28800, not {}", describe(&frames))))?)
+				};
+				Ok(rec(Rec::Motion(Motion { words, who, frames })))
 			}
 			"group" => {
 				self.allowed(&named, &["at", "turn"], "group")?;
@@ -805,11 +984,17 @@ impl Ctx<'_> {
 				let face = ng(&named, "face");
 				let face = if face.is_undef() { 0.0 } else { self.num(&face, "face")? };
 				let color = self.color_of(&ng(&named, "color").or(ng(&named, "colour")))?;
-				Ok(rec(Rec::Person(Person { posture: p, at: [x, z], face, color, scale, pins: vec![] })))
+				if self.human && p != "stand" {
+					return Err(self.rig_refusal(None));
+				}
+				Ok(rec(Rec::Person(Person { posture: p, at: [x, z], face, color, scale, pins: vec![], rig: self.human })))
 			}
 			"pin" => {
 				self.allowed(&named, &["face", "y", "posture", "at", "frame"], "pin")?;
 				let who = pos_at(&pos, 0);
+				if who.person().map(|p| p.rig).unwrap_or(false) {
+					return Err(self.rig_refusal(self.name_of_value(&who)));
+				}
 				let Some(who) = who.person().cloned() else { return Err(self.err(format!("pin() goes on a person (person(...) | pin(frame, ...)), not {}", describe(&who)))) };
 				let mut frame = ng(&named, "frame");
 				let mut spot = ng(&named, "at");
@@ -982,6 +1167,21 @@ impl Ctx<'_> {
 				self.run.queries.push(RunQuery::Facts { names, line: self.line });
 				Ok(V::Null)
 			}
+			"gap" if self.human && pos.iter().any(|v| v.person().is_some()) => {
+				// a rig figure's box is its body's at frame 0, which the document's take holds: the eval writes the text
+				let mut names = Vec::new();
+				for v in &pos {
+					if v.person().is_none() {
+						self.thing_arg(v, "gap()")?;
+					}
+					names.push(self.name_of_value(v).ok_or_else(|| self.err(format!("gap() reads things and people of the scene by their names, not {}", describe(v))))?);
+				}
+				if names.len() != 2 {
+					return Err(self.err("gap() reads two names"));
+				}
+				self.run.queries.push(RunQuery::GapBodies { names, line: self.line });
+				Ok(V::Null)
+			}
 			"gap" => {
 				let mut things = Vec::new();
 				for v in &pos {
@@ -1060,15 +1260,17 @@ fn rec(r: Rec) -> V {
 pub fn run_script(source: &str, state: &State) -> Res<Run> {
 	let lines: Vec<&str> = source.split('\n').collect();
 	let statements = parse(source)?;
-	let mut run = Run { decls: state.decls.clone(), touched: vec![], deletes: vec![], queries: vec![], vars: state.vars.clone(), macros: state.macros.clone() };
+	let mut run = Run { decls: state.decls.clone(), touched: vec![], deletes: vec![], queries: vec![], vars: state.vars.clone(), macros: state.macros.clone(), timeline: None };
+	let human = state.human;
 	{
-		let mut ctx = Ctx { run: &mut run, scope: Vec::new(), line: 1 };
+		let mut ctx = Ctx { run: &mut run, scope: Vec::new(), line: 1, human, assigning: None };
 		for st in &statements {
 			ctx.line = st.line;
+			ctx.assigning = None;
 			let text = || js_trim(&lines[(st.line as usize - 1).min(lines.len())..(st.end_line as usize).min(lines.len()).max((st.line as usize - 1).min(lines.len()))].join("\n")).to_string();
 			match &st.kind {
 				StmtKind::Def { name, params, body } => {
-					if is_builtin(name) {
+					if is_word_of(name, human) {
 						return Err(ScriptError::new(format!("{name} is a built-in name"), st.line));
 					}
 					ctx.run.macros.set(name, Macro { params: params.clone(), body: body.clone(), source: text() });
@@ -1079,6 +1281,7 @@ pub fn run_script(source: &str, state: &State) -> Res<Run> {
 				}
 				StmtKind::Assign { name, value } => {
 					ctx.scope.clear();
+					ctx.assigning = Some(name.clone());
 					let mut v = ctx.ev(value)?;
 					if let Some(items) = v.list() {
 						if !items.is_empty() && items.iter().all(V::is_thing) {
@@ -1086,8 +1289,13 @@ pub fn run_script(source: &str, state: &State) -> Res<Run> {
 						}
 					}
 					if let V::Rec(r) = &v {
-						if is_builtin(name) {
+						if is_word_of(name, human) {
 							return Err(ScriptError::new(format!("{name} is a built-in name: pick another"), st.line));
+						}
+						if let Rec::Person(p) = &**r {
+							if p.rig && (p.posture != "stand" || !p.pins.is_empty()) {
+								return Err(ScriptError::new(format!("{name}: {RIG_MOTION}"), st.line));
+							}
 						}
 						ctx.run.vars.delete(name);
 						if let Some(before) = ctx.run.decls.get(name) {

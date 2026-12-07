@@ -235,10 +235,14 @@ fn apply_one(doc: &mut Document, op: &Op) -> Result<(), String> {
 			}
 		}
 		Op::Timeline { frame_count } => {
+			let shorter = *frame_count < doc.frame_count();
 			list_mut(doc, Collection::Shots)?;
 			let scene = doc.scene_mut().ok_or("the document has no scene")?;
 			if let Some(sd) = scene.get_mut("shotDocument") {
 				sd.set("frameCount", Value::num(*frame_count as f64));
+				if shorter {
+					fit_shots(sd, *frame_count as f64);
+				}
 			}
 		}
 		Op::Project { fields } => {
@@ -252,6 +256,51 @@ fn apply_one(doc: &mut Document, op: &Op) -> Result<(), String> {
 		}
 	}
 	Ok(())
+}
+
+/// What the Studio does to the shots when the timeline gets shorter (src/commands/shot.js:170-176 setTimeline over
+/// src/shot-authoring.js repairShots and repairKeys): a start past the new end moves to the last frame, of shots
+/// that then start on one frame the one stored later stays, each end is cut to the frame before the next start and
+/// to the last frame, and each camera key moves into its shot (of keys on one frame the one stored later stays).
+/// Nothing else of a shot changes.
+fn fit_shots(sd: &mut Value, frames: f64) {
+	let Some(list) = sd.get("shots").and_then(Value::as_arr) else { return };
+	let last = frames - 1.0;
+	let mut candidates: Vec<(f64, Value)> = list.iter().filter_map(|s| s.get("startFrame").and_then(Value::as_finite).map(|a| (crate::math::round(a).max(0.0).min(last), s.clone()))).collect();
+	candidates.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+	let mut by_start: Vec<(f64, Value)> = Vec::new();
+	for (start, shot) in candidates {
+		match by_start.iter_mut().find(|(s, _)| *s == start) {
+			Some(slot) => slot.1 = shot,
+			None => by_start.push((start, shot)),
+		}
+	}
+	let starts: Vec<f64> = by_start.iter().map(|(s, _)| *s).collect();
+	let mut out = Vec::with_capacity(by_start.len());
+	for (i, (start, mut shot)) in by_start.into_iter().enumerate() {
+		let next = starts.get(i + 1).copied().unwrap_or(frames);
+		let stored = shot.get("endFrame").and_then(Value::as_finite).map(crate::math::round).unwrap_or(next - 1.0);
+		let end = start.max(last.min(next - 1.0).min(stored));
+		shot.set("startFrame", Value::num(start));
+		shot.set("endFrame", Value::num(end));
+		if let Some(keys) = shot.get("cameraKeys").and_then(Value::as_arr) {
+			let mut by_frame: Vec<(f64, Value)> = Vec::new();
+			for key in keys {
+				let Some(f) = key.get("frame").and_then(Value::as_finite) else { continue };
+				let f = crate::math::round(f).min(end).max(start);
+				let mut key = key.clone();
+				key.set("frame", Value::num(f));
+				match by_frame.iter_mut().find(|(g, _)| *g == f) {
+					Some(slot) => slot.1 = key,
+					None => by_frame.push((f, key)),
+				}
+			}
+			by_frame.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+			shot.set("cameraKeys", Value::Arr(by_frame.into_iter().map(|(_, k)| k).collect()));
+		}
+		out.push(shot);
+	}
+	sd.set("shots", Value::Arr(out));
 }
 
 fn finite(row: &Value, key: &str) -> Result<Option<f64>, String> {
@@ -363,8 +412,8 @@ fn check_record(collection: Collection, row: &Value) -> Result<(), String> {
 
 /// What holds across records: shot ranges in the timeline without overlap, camera keys inside their shot, a box
 /// person's pins in frame order, 8 frames apart, inside the timeline. Only records the patch changed are held to
-/// it (all of them when the timeline's length changed), so a document that came in breaking a rule can still be
-/// edited elsewhere. `(op index, message)`; the index is not known here.
+/// it (every shot when the timeline's length changed: a shorter one fits them first, `fit_shots`), so a document
+/// that came in breaking a rule can still be edited elsewhere. `(op index, message)`; the index is not known here.
 fn check_scene(before: &Document, doc: &Document) -> Result<(), (Option<usize>, String)> {
 	let frames = doc.frame_count() as f64;
 	let all = before.frame_count() != doc.frame_count();
@@ -411,7 +460,9 @@ fn check_scene(before: &Document, doc: &Document) -> Result<(), (Option<usize>, 
 		if c.get("model").and_then(Value::as_str) != Some(crate::model::BOX_PERSON_MODEL) {
 			continue; // a rig character's path is carried as it is
 		}
-		if !all && was(&["stage", "characters"], c) {
+		// a shorter timeline leaves a pin past it where it is, as the Studio keeps it; a row the patch changed is held
+		// to the timeline
+		if was(&["stage", "characters"], c) {
 			continue;
 		}
 		let id = id_of(c).unwrap_or("");
