@@ -8,6 +8,9 @@ const FORWARDED_EVENTS = Object.freeze({
 	"task.cancelled": ["taskId"],
 	"task.released": ["taskId", "by"],
 	"gesture.ended": [],
+	// a box project's page and a sidecar's kernel session (src/kernel/kernel-link.js)
+	"kernel.request": ["requestId", "session", "method", "params"],
+	"kernel.hello": ["form", "sceneId"],
 });
 // Held while no hub is connected and sent after the next handshake; past this many the oldest go, and the hub is told
 // how many and of which types (events.dropped), after the held ones.
