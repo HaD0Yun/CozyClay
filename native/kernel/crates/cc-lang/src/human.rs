@@ -134,6 +134,25 @@ impl MotionAsk {
 	}
 }
 
+/// How the ask `asks[at]` stands, read from the document: `asked, not made yet`, `installed, <n> frames` (n: the
+/// longest take among the rows that still hold a take it set), `installed, its take since replaced or removed`
+/// (no row holds one), or `not installed: <the host's text on one line>`. `inspect` ends a motion's line with it,
+/// and an eval that declares an answered motion again with the same request says it.
+pub fn ask_state(doc: &Document, asks: &[MotionAsk], at: usize) -> String {
+	let Some(ask) = asks.get(at) else { return "no ask".to_string() };
+	match ask.status {
+		AskStatus::Asked => "asked, not made yet".to_string(),
+		AskStatus::NotInstalled => format!("not installed: {}", ask.result.as_ref().and_then(|r| r.get("notInstalled")).and_then(Value::as_str).unwrap_or("the host gave no reason").split_whitespace().collect::<Vec<_>>().join(" ")),
+		AskStatus::Installed => {
+			let frames = live_takes(doc, asks, at).iter().filter_map(|id| doc.character_value(id)).filter_map(|row| row.path(&["motionTake", "spec", "frames"]).and_then(Value::as_finite)).fold(None, |m: Option<f64>, f| Some(m.map_or(f, |m| m.max(f))));
+			match frames {
+				Some(f) => format!("installed, {} frames", cc_doc::json::fmt_number(f)),
+				None => "installed, its take since replaced or removed".to_string(),
+			}
+		}
+	}
+}
+
 /// Write the asks back into the active scene's kernel block (the host's answer to one of them, `fulfil`).
 pub fn set_asks(doc: &mut Document, asks: &[MotionAsk]) -> KernelResult<()> {
 	let stage = doc.scene_mut().and_then(|s| s.get_mut("stage")).ok_or_else(|| KernelError::new(ErrorCode::InvalidDocument, "the scene has no stage"))?;

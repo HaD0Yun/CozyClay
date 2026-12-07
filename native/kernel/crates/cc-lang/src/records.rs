@@ -1004,6 +1004,12 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 	// motion asked in words (a human project): no record, an ask in the kernel block that the host answers
 	for name in of("motion") {
 		if !changed(doc, &block, &name) {
+			// the same request again asks nothing new; of an ask the host answered, the eval says how it stands, so
+			// a motion that was not installed is not taken for asked again (one that waits is in the waiting line)
+			let asks = crate::human::asks_of(doc).unwrap_or_default();
+			if let Some(at) = block.id_of(&name).and_then(|id| asks.iter().position(|a| a.id == id)).filter(|at| asks[*at].status != crate::human::AskStatus::Asked) {
+				notes.push(format!("{name} ({}): {}; the same request again asks nothing new", asks[at].id, crate::human::ask_state(doc, &asks, at)));
+			}
 			continue;
 		}
 		let decl = run.decls.get(&name).map(|d| d.value.clone());

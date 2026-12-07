@@ -6,7 +6,6 @@ use cc_doc::json::fmt_number;
 use cc_doc::model::{Document, Form, KERNEL_BLOCK_KEY};
 use cc_doc::Value;
 
-use crate::human::AskStatus;
 use crate::records::round2;
 
 pub fn scene_as_script(doc: &Document) -> String {
@@ -37,19 +36,10 @@ pub fn scene_as_script(doc: &Document) -> String {
 	for binding in &block.names {
 		let edited = rows.iter().any(|r| r.get("name").and_then(Value::as_str) == Some(&binding.name) && r.get("edited").and_then(Value::as_bool) == Some(true));
 		if binding.kind == "motion" {
-			// a motion ask with its state, as the host answered it (rule 7: never made before it is installed)
-			let state = match asks.iter().position(|a| a.id == binding.id).map(|at| (at, &asks[at])) {
-				Some((at, a)) if a.status == AskStatus::Installed => {
-					// the takes it installed that its people still hold, read from the document: a later motion for the
-					// same person replaced the take, and then this line does not say the motion is there
-					let frames = crate::human::live_takes(doc, &asks, at).iter().filter_map(|id| doc.character_value(id)).filter_map(|row| row.path(&["motionTake", "spec", "frames"]).and_then(Value::as_finite)).fold(None, |m: Option<f64>, f| Some(m.map_or(f, |m| m.max(f))));
-					match frames {
-						Some(f) => format!("installed, {} frames", fmt_number(f)),
-						None => "installed, its take since replaced or removed".to_string(),
-					}
-				}
-				Some((_, a)) if a.status == AskStatus::NotInstalled => format!("not installed: {}", a.result.as_ref().and_then(|r| r.get("notInstalled")).and_then(Value::as_str).unwrap_or("the host gave no reason").split_whitespace().collect::<Vec<_>>().join(" ")),
-				Some(_) => "asked, not made yet".to_string(),
+			// a motion ask with its state, as the host answered it (rule 7: never made before it is installed; a take a
+			// later motion replaced is not said to be there)
+			let state = match asks.iter().position(|a| a.id == binding.id) {
+				Some(at) => crate::human::ask_state(doc, &asks, at),
 				None => "no ask".to_string(),
 			};
 			push(format!("{}  # {} {state}", binding.source, binding.id), &mut lines);

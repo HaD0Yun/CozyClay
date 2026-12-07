@@ -428,3 +428,27 @@ fn a_person_moved_after_its_motion_says_what_goes_with_it() {
 	check_observation(&mut k, &moved);
 	assert!(text(&moved).contains("ana: moved with its motion; what its motion moves (crate) stays where the motion puts it"), "{}", text(&moved));
 }
+
+#[test]
+fn the_same_request_again_asks_nothing_new_and_says_how_the_motion_stands() {
+	let mut k = human_kernel();
+	eval(&mut k, SCENE);
+	// while it waits: the waiting line names it, and no second ask is written
+	let waiting = eval(&mut k, SCENE);
+	check_observation(&mut k, &waiting);
+	assert!(text(&waiting).contains("motion asks not made yet: m1 (motion-k1)") && !text(&waiting).contains("asks nothing new"), "{}", text(&waiting));
+	// not installed: the same script again does not ask again, and the answer says so with the host's reason
+	fulfil(&mut k, Value::obj(vec![("ask", Value::str("m1")), ("result", json::parse(r#"{"installed":false,"notInstalled":"the writer stopped:\n no model answered"}"#).unwrap())]));
+	let again = eval(&mut k, SCENE);
+	check_observation(&mut k, &again);
+	assert!(text(&again).lines().any(|l| l == "m1 (motion-k1): not installed: the writer stopped: no model answered; the same request again asks nothing new"), "{}", text(&again));
+	assert_eq!(result(&call(&mut k, "asks", r#"{"status":"asked"}"#)).get("asks").and_then(Value::as_arr).unwrap().len(), 0);
+	// other words ask again; installed, the same script again says the take that is there
+	eval(&mut k, "m1 = motion(\"raises a hand\", who=[ana], frames=96)");
+	let mut params = installed(&fixture_take(), "Made.");
+	params.set("ask", Value::str("motion-k2"));
+	fulfil(&mut k, params);
+	let held = eval(&mut k, "m1 = motion(\"raises a hand\", who=[ana], frames=96)");
+	check_observation(&mut k, &held);
+	assert!(text(&held).lines().any(|l| l == "m1 (motion-k2): installed, 96 frames; the same request again asks nothing new"), "{}", text(&held));
+}

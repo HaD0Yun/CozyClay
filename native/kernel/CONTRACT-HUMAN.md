@@ -458,6 +458,10 @@ Additions (no shared signature changed except the ones noted):
   `m1: its ask (motion-k1) is removed: ana is not in the scene, and it names no one else`.
 - `del(m1)` removes the name and its ask's entry and says so in a note: `m1: its ask (motion-k1) is removed`, with
   `; the take it installed stays on ana` when a person still holds a take this ask set.
+- A motion declared again with the same request writes nothing (3.4). When its ask was answered, the eval says how
+  it stands, so a motion that was not installed is not taken for asked again: `m1 (motion-k1): not installed:
+  <text>; the same request again asks nothing new` (or `installed, <n> frames`, or `installed, its take since
+  replaced or removed`, the states `inspect` writes). One that still waits is named by the waiting line.
 - `fulfil`: `ask` is the ask's id or its script name; only an `asked` ask is answered (`INVALID_ARGUMENT`
   `motion-k1 is installed already: a change of a motion is another ask`); `installed: true` needs ops that set a take
   on at least one cast row (else `INVALID_ARGUMENT`, nothing written), so no answer says a motion exists without a
