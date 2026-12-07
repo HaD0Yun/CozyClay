@@ -32,7 +32,7 @@
 // 3 the named model (or, in a human project, the motion writer's model) is not offered (nothing else is tried).
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { startKernel } from "./kernel-process.mjs";
@@ -151,7 +151,7 @@ function studioDrawn({ script, project, file, portBase, log }) {
 		log(`the Studio's video of ${project} failed: ${why}`);
 		return { ok: false, file: null, ms, error: why.slice(0, 400) };
 	}
-	return { ok: true, file, frames: said.frames ?? null, seconds: said.seconds ?? null, renderer: said.renderer ?? null, ms, ...(said.way ? { way: said.way } : {}) };
+	return { ok: true, file, frames: said.frames ?? null, seconds: said.seconds ?? said.video_seconds ?? null, renderer: said.renderer ?? null, ms, way: said.way ?? `studio (${basename(script)})` };
 }
 
 /**
@@ -191,7 +191,7 @@ export async function runHeadless({ text, then = [], model, effort = "medium", o
 		}
 	}
 	const kernel = startKernel({ root: join(OUT, "kernel") });
-	const session = "project", sessionId = `box-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
+	const session = "project", sessionId = `${human ? "human" : "box"}-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
 	const controller = new AbortController(), timer = setTimeout(() => controller.abort(), turnMs * (1 + then.length));
 	const stop = () => controller.abort();
 	for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, stop);
