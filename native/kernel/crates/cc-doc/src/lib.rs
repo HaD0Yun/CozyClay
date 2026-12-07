@@ -5,6 +5,7 @@
 //! - `model`: the document and typed views of the records the kernel interprets.
 //! - `ops`: generic edits of records by id (the `patch` request).
 //! - `probe`: what the scene language asks the measurement for while it writes.
+//! - `snapshot`: copy-on-write snapshots of a document and the changes between two.
 //! - `store`: revisions, transactions, checkpoints, undo, branches, deltas.
 //! - `journal`: the store's history on disk.
 //! - `error`: the one error type.
@@ -16,6 +17,7 @@ pub mod math;
 pub mod model;
 pub mod ops;
 pub mod probe;
+pub mod snapshot;
 pub mod store;
 
 pub use error::{ErrorCode, KernelError, KernelResult};
