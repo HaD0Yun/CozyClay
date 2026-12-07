@@ -8,7 +8,17 @@
 
 use cc_doc::model::{CharacterRecord, Document, Posture};
 use cc_doc::probe::{Aabb, Placement, Rest, SceneProbe};
-use cc_doc::{KernelError, KernelResult, Value};
+use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
+
+pub mod camera;
+pub mod geom;
+pub mod parts;
+pub mod path;
+pub mod person;
+pub mod set;
+pub mod shot;
+
+pub use set::Set;
 
 /// The kinds of fact (CONTRACT.md lists each kind's fields and units).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +43,9 @@ pub enum FactKind {
 	Hidden,
 	/// A subject behind the camera.
 	Behind,
+	/// What a shot's camera shows of one person or named object at its sampled frames: in frame or not, the share
+	/// of its box in the frame, its height over the frame's, the edges that cut it, what hides it and how much.
+	View,
 	/// A record the kernel carries and did not measure, with the reason.
 	NotMeasured,
 }
@@ -50,6 +63,7 @@ impl FactKind {
 			FactKind::Cut => "cut",
 			FactKind::Hidden => "hidden",
 			FactKind::Behind => "behind",
+			FactKind::View => "view",
 			FactKind::NotMeasured => "notMeasured",
 		}
 	}
@@ -127,63 +141,84 @@ impl SceneProbe for Probe {
 	}
 }
 
-/// src/box-person-path.js restHeight over the document's set.
-pub fn rest_height(_doc: &Document, _posture: Posture, _x: f64, _z: f64, _heading_deg: f64, _scale: f64) -> KernelResult<Rest> {
-	Err(KernelError::not_built("cc_measure::rest_height"))
+/// src/box-person-path.js restHeight over the document's set: the height a figure in `posture` rests at over
+/// (x, z) facing `heading_deg`, and the object that carries most of it. A standing figure rests on the floor.
+pub fn rest_height(doc: &Document, posture: Posture, x: f64, z: f64, heading_deg: f64, scale: f64) -> KernelResult<Rest> {
+	Ok(person::rest_height(&Set::of(doc), posture, x, z, heading_deg, scale))
+}
+
+fn box_person(character: &CharacterRecord) -> KernelResult<()> {
+	if character.is_box_person() {
+		Ok(())
+	} else {
+		Err(KernelError::new(ErrorCode::Unsupported, format!("{} is a {} character: only box people are placed by the kernel in this round", character.id, character.model)))
+	}
 }
 
 /// src/root-path.js sampleRootPath (24 fps): the box person's placement at a frame; a fractional frame is
 /// sampled as written. `ErrorCode::Unsupported` for a character that is no box person.
-pub fn placement_at(_character: &CharacterRecord, _frame: f64) -> KernelResult<Placement> {
-	Err(KernelError::not_built("cc_measure::placement_at"))
+pub fn placement_at(character: &CharacterRecord, frame: f64) -> KernelResult<Placement> {
+	box_person(character)?;
+	Ok(path::root_path(character, frame))
 }
 
 /// src/character-kind.js proxyFigureBounds at the placement of `frame`.
-pub fn person_bounds(_character: &CharacterRecord, _frame: f64) -> KernelResult<Aabb> {
-	Err(KernelError::not_built("cc_measure::person_bounds"))
+pub fn person_bounds(character: &CharacterRecord, frame: f64) -> KernelResult<Aabb> {
+	box_person(character)?;
+	Ok(path::bounds_at(&path::root_path(character, frame), path::scale_of(character)))
 }
 
-/// The camera of shot `shot_id` at `frame` (clamped into the shot), from its camera keys
+/// The camera of shot `shot_id` at `frame` (clamped into the timeline), from its camera keys
 /// (src/sample-at.js over src/camera-move.js cameraMoveAt, anchored where the shot's subjects stand at each key:
 /// src/camera-direction.js shotSubjectTrack). `ErrorCode::Unsupported` for a shot whose camera mode is not "keys",
 /// `NotFound` for an unknown shot or one without a key.
-pub fn camera_at(_doc: &Document, _shot_id: &str, _frame: f64) -> KernelResult<Camera> {
-	Err(KernelError::not_built("cc_measure::camera_at"))
+pub fn camera_at(doc: &Document, shot_id: &str, frame: f64) -> KernelResult<Camera> {
+	camera::camera_at(doc, shot_id, frame)
 }
 
 /// Every box person's whole path against the set, earliest first per person, people in document order
-/// (src/box-person-path.js boxPersonFacts: same samples, same thresholds, same rounding).
-pub fn person_facts(_doc: &Document) -> KernelResult<Vec<Fact>> {
-	Err(KernelError::not_built("cc_measure::person_facts"))
+/// (src/box-person-path.js boxPersonFacts: same samples, same thresholds, same rounding). Hidden people are left out.
+pub fn person_facts(doc: &Document) -> KernelResult<Vec<Fact>> {
+	let set = Set::of(doc);
+	let frame_count = doc.frame_count();
+	Ok(doc.characters().iter().filter(|c| c.is_box_person() && !c.hidden).flat_map(|c| person::figure_facts(c, frame_count, &set)).collect())
 }
 
-/// Each interpreted object's own boxes (kind `parts`), objects in document order.
-pub fn object_facts(_doc: &Document) -> KernelResult<Vec<Fact>> {
-	Err(KernelError::not_built("cc_measure::object_facts"))
+/// Each interpreted, not hidden object's own boxes (kind `parts`), objects in document order.
+pub fn object_facts(doc: &Document) -> KernelResult<Vec<Fact>> {
+	let last = doc.frame_count().max(1) - 1;
+	Ok(doc.objects().iter().filter(|o| o.interpreted() && !o.hidden).filter_map(|o| parts::object_fact(o, last)).collect())
 }
 
-/// Each shot's subjects through its camera over its sampled frames (kinds `size`, `cut`, `hidden`, `behind`),
-/// shots in document order.
-pub fn shot_facts(_doc: &Document, _options: &MeasureOptions) -> KernelResult<Vec<Fact>> {
-	Err(KernelError::not_built("cc_measure::shot_facts"))
+/// Each shot's camera over its sampled frames (kinds `size`, `cut`, `behind`, `hidden`, `view`), shots in document
+/// order. A shot whose camera is not keyed is left to `notMeasured`.
+pub fn shot_facts(doc: &Document, options: &MeasureOptions) -> KernelResult<Vec<Fact>> {
+	let set = Set::of(doc);
+	Ok(doc.shots().iter().filter(|s| s.camera_mode == "keys").flat_map(|s| shot::shot_facts(doc, &set, s, &options.frames)).collect())
 }
 
 /// Everything the kernel measures on the document, in a fixed order: person facts, object facts, shot facts,
 /// then one `notMeasured` fact per entry of `Document::uninterpreted`.
-pub fn facts(_doc: &Document, _options: &MeasureOptions) -> KernelResult<Vec<Fact>> {
-	Err(KernelError::not_built("cc_measure::facts"))
+pub fn facts(doc: &Document, options: &MeasureOptions) -> KernelResult<Vec<Fact>> {
+	let mut out = person_facts(doc)?;
+	out.extend(object_facts(doc)?);
+	out.extend(shot_facts(doc, options)?);
+	let last = doc.frame_count().max(1) - 1;
+	for u in doc.uninterpreted() {
+		out.push(Fact { kind: FactKind::NotMeasured, subject: u.id, frames: (0, last), text: u.reason, data: Value::obj(vec![("what", Value::str(u.what))]) });
+	}
+	Ok(out)
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
 	use cc_doc::model::Form;
-	use cc_doc::ErrorCode;
 
 	#[test]
 	fn a_fact_writes_its_fields_after_the_common_ones() {
 		let fact = Fact { kind: FactKind::Inside, subject: "character-k1".into(), frames: (28, 35), text: "walking: overlaps sculpt-k1 \"wall\", up to 1.7 m of the box's height".into(), data: Value::obj(vec![("objectId", Value::str("sculpt-k1")), ("depthM", Value::num(1.7))]) };
 		assert_eq!(fact.to_value().to_json(), r#"{"kind":"inside","subject":"character-k1","frames":[28,35],"text":"walking: overlaps sculpt-k1 \"wall\", up to 1.7 m of the box's height","objectId":"sculpt-k1","depthM":1.7}"#);
-		assert_eq!(facts(&Document::new_project(Form::Box), &MeasureOptions::default()).unwrap_err().code, ErrorCode::NotBuilt);
+		assert!(facts(&Document::new_project(Form::Box), &MeasureOptions::default()).unwrap().is_empty());
 	}
 }
