@@ -522,6 +522,45 @@ A row a Studio made has no script name: `motion(who=...)` and a shot's `subjects
 names no one is for every rig figure). In a shot framed from a size word, `view=` turns from the first subject's
 row facing (`rot`), not from where its body faces at that frame.
 
+## 10b What the host lane added and settled
+
+(Placed before section 11, as 10a, so that the lanes' notes merge without meeting at the end of the file.)
+
+- 10.1 settled: the eval waits for its motions. `bin/agent/human-kernel-tools.mjs` eval: `prepare`, the Studio's
+  recipe functions for what it names (3.2), `eval { script, recipes }`, then every ask the session holds as `asked`,
+  oldest first and one after another (a later writer reads the scene the earlier install left), each made by
+  `runMotion` and answered by `fulfil` (`bin/agent/human-kernel-motion.mjs`). The tool's answer is the eval's
+  observation text and then each `fulfil` observation's text, so the first line that says a motion exists is the
+  kernel's head line after the install (rule 7). The order of work the base asks for (`MOTION_TOOL_PARAGRAPH`: the
+  motion first, then the set) is not carried over: the writer here reads the scene as the eval leaves it, which the spec
+  says in those words and nothing more (`HUMAN_KERNEL_SPEC`, `bin/agent/box-script-spec.mjs`: the box kernel's text
+  where the language is shared, edited where the kernel's human project differs; no tip, no per-motion word).
+- 10.7 settled: `parts` in the describe answer only for an object whose recipe parts are all plain boxes, as section
+  4.2 says; on 11 documents (3 made by the kernel, 8 of `fixtures-human/`) the writer's first prompt, its drawn shapes,
+  its bodies and its kept motion are byte for byte the base page's on 10, and the eleventh differs exactly where a
+  thing of cylinder parts is told as its box with no parts. `used`, `motionFit`, `gaps` and `contacts` of the Studio
+  agent's motion answer are not told (installFit reads the page's drawn looks): the kernel's body facts are told
+  instead, and `used` is kept in the ask's `result`.
+- The install (`bin/agent/human-kernel-install.mjs`): each editor action of section 4.4 runs the Studio's own record
+  function on a copy of the scene; ids `sculpt-<ask id>-<n>` and `object-<ask id>-<n>`; a new object is stamped
+  `made.by: "agent"` as the page stamps an agent's write, without the page's turn number; `object.attach` writes the
+  install's local place (the install always gives one); `object.sculpt` with `edits` and an attach without a local
+  place answer `UNSUPPORTED`, which stops the install and answers the ask not installed with that reason. The ops are
+  the difference between the kernel's scene and the copy (removes, whole-field sets and unsets, adds in order, a
+  `timeline` op when a take is longer). On `h02`, `h03`, `h04` the installed rows equal the fixtures up to ids, names,
+  takeIds, the take's label and the writer's ids (`test/lowvis/verify-human-kernel.mjs`).
+- The Studio's record modules need three.js (`src/scene-objects.js`), which the npm package does not ship: they are
+  loaded by a computed address, so the human kernel path runs from a source checkout only (as the kernel binary does),
+  and says so in words when they do not load; `test/verify-package-agent-imports.mjs` still walks the sidecar clean.
+- `bin/agent/box-headless.mjs --form human [--threads n] [--studio-video <script> --port-base <n>]`: a human project's
+  headless turn (the figure look must be the cube look the kernel's project is of; the writer's route is
+  `writerRoute` over the environment, exit 3 when it has none). The kernel's video of a human project is the
+  `timeline` view when the kernel has it (the shots one after another otherwise); with `--studio-video` the Studio's
+  video is `video.mp4` and the kernel's `video-kernel.mp4`, both timed in `result.json`. Logged for the step log:
+  `kernel-answers.jsonl` (each eval and fulfil answer as JSON text), `motion-runs.jsonl`.
+- `src/kernel/cc-kernel.wasm` is rebuilt from the merged crates (`npm run build:kernel-wasm`); the Studio sidecar's
+  `COZYCLAY_KERNEL=1` route is unchanged: a human project in the Studio keeps its old path (10.8).
+
 ## 11 Rules this contract leans on and strains
 
 Kept: no word, record or code for one object, motion or scene (1, 2): `part` takes any shape by name, `motion`
