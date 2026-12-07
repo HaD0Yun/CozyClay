@@ -2395,10 +2395,15 @@ export default function App() {
 			// footprints and every shot camera drawn from state (src/plan-diagram.js).
 			capture_plan_png: (args = {}) => appContext.live.state.capturePlanPng(requestedCaptureOutput(args) ?? undefined),
 	};
-	useEffect(() => { installBoxPersonProbe(() => mcpCaptureRef.current?.scene); }, []); // box previs: what a capsule figure rests on or walks through (box-person-probe.js)
 	// A box project's scene truth is the scene kernel (src/kernel/box-kernel.js, loaded only for this form): it owns the
-	// document, takes every store edit as a patch, answers undo and redo, and measures the box persons.
+	// document, takes every store edit as a patch, answers undo and redo, and measures the box persons from the records.
 	const projectForm = scenesDomain.sceneForm;
+	// Any other form keeps the drawn-scene probe: what a capsule figure rests on or walks through (box-person-probe.js)
+	useEffect(() => {
+		if (projectForm === "box") return undefined;
+		const probe = installBoxPersonProbe(() => mcpCaptureRef.current?.scene);
+		return () => { if (globalThis.__cozyclayBoxPerson === probe) delete globalThis.__cozyclayBoxPerson; };
+	}, [projectForm]);
 	useEffect(() => {
 		if (projectForm !== "box") return undefined;
 		let stop = null, gone = false;

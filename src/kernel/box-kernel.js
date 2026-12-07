@@ -22,9 +22,8 @@ export async function startBoxKernel(appContext) {
 		const scene = page.read().scene;
 		return { objects: appContext.storeDomain("objects")?.read() ?? scene?.objects ?? [], characters: scene?.stage?.characters ?? [], frameCount: scene?.shotDocument?.frameCount ?? 360 };
 	};
-	// the drawn-scene probe App installed (box-person-probe.js) comes back when the box project closes
-	const previousProbe = globalThis.__cozyclayBoxPerson?.kernel ? globalThis.__cozyclayBoxPerson.drawn : globalThis.__cozyclayBoxPerson;
-	const probe = Object.assign(installKernelProbe(kernel, records), { drawn: previousProbe });
+	// the box person probe of a box project is the kernel's (App.jsx installs the drawn-scene one for other forms only)
+	const probe = installKernelProbe(kernel, records);
 	await bridge.own();
 	const stopSettled = appContext.onDocumentSettled(() => bridge.settled());
 	setKernelFollower(bridge, { form: "box", sceneId: page.read().key });
@@ -41,7 +40,7 @@ export async function startBoxKernel(appContext) {
 		bridge.close();
 		if (globalThis.__cozyclayKernel !== hook) return; // a later start owns the page now
 		setKernelFollower(null);
-		if (globalThis.__cozyclayBoxPerson === probe) globalThis.__cozyclayBoxPerson = previousProbe;
+		if (globalThis.__cozyclayBoxPerson === probe) delete globalThis.__cozyclayBoxPerson;
 		delete globalThis.__cozyclayKernel;
 		appContext.kernelStage = null;
 	};

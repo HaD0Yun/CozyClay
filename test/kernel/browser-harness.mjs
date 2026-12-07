@@ -40,7 +40,10 @@ export async function loadStudio(cdp, project, { keep = false } = {}) {
 	const origin = new URL(STUDIO_URL).origin;
 	if (!keep) {
 		await cdp.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
-		const { identifier } = await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (!sessionStorage.getItem("kernel-check-seeded")) { sessionStorage.setItem("kernel-check-seeded", "1"); ${seedScript(project)} }` });
+		// seeded once per load: a later reload keeps what the page stored; the next load seeds its own project
+		if (cdp.seedId) await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: cdp.seedId });
+		const flag = `kernel-check-seeded-${Date.now()}-${Math.random()}`;
+		const { identifier } = await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (!sessionStorage.getItem(${JSON.stringify(flag)})) { sessionStorage.setItem(${JSON.stringify(flag)}, "1"); ${seedScript(project)} }` });
 		cdp.seedId = identifier;
 	}
 	const loaded = cdp.once("Page.loadEventFired");

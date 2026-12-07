@@ -35,7 +35,7 @@ const writeLines = (storage, key, lines) => {
 export function createSceneKernel({ page, kernel = null, storage = globalThis.localStorage, link = null, session = "page" }) {
 	let wasm = kernel, mode = "off", revision = 0, kdoc = null, key = null, lines = [];
 	let pending = null, showLater = false, closed = false, syncing = false, again = false;
-	const listeners = new Set();
+	const listeners = new Set(), timing = [];
 	const changed = () => { for (const listener of listeners) try { listener(); } catch { /* a view never fails the kernel */ } };
 	const call = (method, params = {}) => kernelResult(wasm.call({ method, session, params }));
 
@@ -123,7 +123,8 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 		if (syncing) { again = true; return; }
 		syncing = true;
 		queueMicrotask(() => {
-			try { syncNow(); } catch (error) { console.warn("scene kernel: an edit did not reach the kernel", error); }
+			const started = globalThis.performance?.now?.() ?? 0;
+			try { syncNow(); timing.push((globalThis.performance?.now?.() ?? 0) - started); if (timing.length > 64) timing.shift(); } catch (error) { console.warn("scene kernel: an edit did not reach the kernel", error); }
 			finally { syncing = false; if (again) { again = false; schedule(); } }
 		});
 	}
@@ -212,6 +213,8 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 		undo: () => step("undo"), redo: () => step("redo"),
 		list:() => mode === "follower" ? link.request("tx", { action: "list" }) : call("tx", { action: "list" }),
 		journalLines: () => [...lines],
+		/** How long the last syncs after a settled edit took in this page, milliseconds (newest last, up to 64). */
+		syncTimes: () => [...timing],
 		settled: schedule,
 		own, follow, receive, release,
 		/** kernel_attach (kernel-link.js): the named sidecar session owns the document from `revision` on. */
