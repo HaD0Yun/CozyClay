@@ -43,7 +43,32 @@ const KERNEL_EDITS = [
 	["  tx(checkpoint | rollback | undo)\n", "  tx(checkpoint | rollback | undo | redo | branch | switch | list, name=)   checkpoints, branches and the undo history stay across turns; undo takes back the last change of the scene\n"],
 	["  render(view=plan | sheet, shot=, frames=[...])\n", "  render(view=plan | shot | sheet, shot=, frame=, frames=[...])   plan: top view; shot: one frame through a shot's camera; sheet: up to 8 frames through the shots\n"],
 ];
-export const BOX_KERNEL_SPEC = KERNEL_EDITS.reduce((text, [from, to]) => {
-	if (!text.includes(from)) throw new Error(`box-script-spec: the kernel edit does not find ${JSON.stringify(from)}`);
+const edited = (base, edits, what) => edits.reduce((text, [from, to]) => {
+	if (!text.includes(from)) throw new Error(`box-script-spec: the ${what} edit does not find ${JSON.stringify(from)}`);
 	return text.replace(from, to);
-}, BOX_SCRIPT_SPEC);
+}, base);
+export const BOX_KERNEL_SPEC = edited(BOX_SCRIPT_SPEC, KERNEL_EDITS, "kernel");
+
+// The instruction of a human project's agent on the kernel (human-kernel-tools.mjs): the box kernel's text where the
+// language is the same, and in place of the box people what the kernel's human project has (CONTRACT-HUMAN.md 3): rig
+// figures whose posture and travel are body motion, a motion asked in words and made by the motion writer during the
+// eval, parts of any sculpt shape, the timeline's length. General words only (root rules 1, 2); what the eval answers is
+// what the kernel tells (rule 7): the figure is 1.65 m tall at scale 1 in the cube look the kernel's project is of.
+const HUMAN_EDITS = [
+	["in a box project: a previs for a video model. It fixes where each person and thing is, how big, when people move, and the camera; the video model later fills in bodies, actions and surfaces. Each person is one flat solid-colour box with no limbs, head or face; things are plain solid-colour boxes. When the request rests on hands, faces or limbs, place and face the people for it and say in your reply that the box form does not show that action.",
+		"in a human project: a previs for a video model. It fixes where each person and thing is, how big, how the people move, and the camera; the video model later fills in faces, hands and surfaces. Each person is a rig figure drawn as jointed boxes, with no hands or face; its body motion is written by a motion writer from your words and installed as a take. Things are solid-colour parts."],
+	["Units: metres, degrees, frames (24 fps; the clip length is in the context).", "Units: metres, degrees, frames (24 fps; the clip length is in the context; timeline(frames) or timeline(seconds=s) sets it)."],
+	["  group(a, b, ...) or [a, b, ...]   one thing of several boxes;", "  part(shape, size=(w, h, d), at=(x, y, z), turn=deg or (rx, ry, rz), color=, round=r, key=value ...)   one part of a shape: blob, box, cylinder, torus, frame, lathe, tube, extrude, loft, convex, scatter; key=value are the shape's own settings, which the Studio checks. The kernel measures and draws a thing that is not all boxes as its bounding box.\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;"],
+	[`People
+  person(stand | sit | lie, at=(x, z), face=deg, color=)   at frame 0
+  | pin(frame, (x, z) or a thing, posture, face=deg, y=)   moves in a straight line from the pin before, facing its way unless face is given; pin(frame) holds the spot; a posture holds until a later pin names another. Pins are 8 or more frames apart, 0.5-3 m/s between them.
+  A standing or sitting person's spot is the middle of its underside; a lying one's is its feet end, the body running 1.7 m ahead along its facing. Without y, one that sits or lies rests on what carries most of it. Standing is 1.7 m tall, sitting 0.9 m.`,
+	`People
+  person(at=(x, z), face=deg, color=, scale=s)   a rig figure standing at frame 0, 1.65 m tall at scale 1. Its posture and travel are body motion: ask for them with motion().
+Body motion
+  m = motion("what the people do, in words", who=[a, b], frames=n)   asks the motion writer for the body motion of those people (every person when who is left out) from frame 0 over n frames (the whole clip when left out). The eval that declares it runs the writer and the engine and waits for them (minutes), then answers whether the motion was installed, the writer's report with its Missing line, and the measured notes of the bodies. The writer reads the scene as that eval leaves it; it may add a plain box or ball for something a body uses that the scene lacks, and moves the things the bodies handle. Declaring m again with other words, people or frames asks again: the writer then starts from the motion the people play, so say what to change and what to keep. Declaring it again unchanged asks nothing.`],
+	["answers what changed (+added ~changed -removed), then only the notes measured since the last answer: what carries each person and how much, what overlaps a person and how deep, a seated person's angle to its seat's front and its back's gap, travel while seated or lying, people a shot cuts, hides or has behind the camera, what each shot shows of each person and named thing, boxes of a thing that touch nothing, hide in another or go below the floor.",
+		"answers what changed (+added ~changed -removed) and each motion it asked, then only the notes measured since the last answer: for each person with a take, its hips' place and facing at key frames, how far it travels, a body part under the floor, a body part inside a thing and how deep, where its hands, feet or seat meet a thing; people a shot cuts, hides or has behind the camera, what each shot shows of each person and named thing, parts of a thing that touch nothing, hide in another or go below the floor; what is not measured, and why."],
+	["Build each thing as one or a few boxes at its real size. Reply in the user's language, briefly: what you made, and anything the notes still show or the box form cannot show.", "Build each thing at its real size. Reply in the user's language, briefly: what you made, and anything the notes or a motion's Missing line still show."],
+];
+export const HUMAN_KERNEL_SPEC = edited(BOX_KERNEL_SPEC, HUMAN_EDITS, "human");

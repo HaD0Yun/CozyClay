@@ -10,8 +10,10 @@ import { toTypeBox } from "./schema-to-typebox.mjs";
 
 const round = v => Math.round(v * 100) / 100;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-/** The scene's counts as the base's eval head line writes them. */
-const countsText = c => `${plural(c.objects ?? c.things ?? 0, "thing", "things")} (${plural(c.boxes ?? 0, "box", "boxes")}), ${plural(c.people ?? 0, "person", "people")}, ${plural(c.shots ?? 0, "shot", "shots")}`;
+/** The scene's counts as the base's eval head line writes them; a human project's (its counts have takes) as the kernel's head line does. */
+const countsText = c => (c.takes === undefined
+	? `${plural(c.objects ?? c.things ?? 0, "thing", "things")} (${plural(c.boxes ?? 0, "box", "boxes")}), ${plural(c.people ?? 0, "person", "people")}, ${plural(c.shots ?? 0, "shot", "shots")}`
+	: `${plural(c.objects ?? c.things ?? 0, "thing", "things")} (${plural(c.boxes ?? c.parts ?? 0, "part", "parts")}), ${plural(c.people ?? 0, "person", "people")}, ${plural(c.shots ?? 0, "shot", "shots")}, ${plural(c.takes, "take", "takes")}`);
 /** One fact as a line: `<name or id> f<first>-<last> <text>`, a `parts` fact (it has no time) as `<name or id>: <text>` (CONTRACT.md 8). */
 const factLine = f => {
 	const who = f.name ?? f.subject ?? "";
@@ -59,12 +61,12 @@ export function deltaFeed({ kernel, session, send, sendWhole = null, from }) {
 }
 
 /**
- * createBoxKernelTools({ kernel, session, changed?, onEval? }) -> [eval, inspect, tx, render] as pi AgentTools.
+ * createBoxKernelTools({ kernel, session, changed?, onEval?, form? }) -> [eval, inspect, tx, render] as pi AgentTools.
  * kernel: startKernel()'s handle; session: the kernel session that holds this project. changed(): called after every
  * tool call that may have changed the document (a deltaFeed's tell). onEval({ revision, ms, ok }): called after every
- * eval the kernel answered (the run's step log).
+ * eval the kernel answered (the run's step log). form: "human" words a thing's parts as parts (human-kernel-tools.mjs).
  */
-export function createBoxKernelTools({ kernel, session, changed: tell = null, onEval = null }) {
+export function createBoxKernelTools({ kernel, session, changed: tell = null, onEval = null, form = "box" }) {
 	const call = (method, params) => kernel.call(method, session, params);
 	const changed = async () => { try { await tell?.(); } catch (error) { console.warn(`[box-kernel] change not told: ${error.message}`); } };
 	const revisionNow = async () => (await call("revision", {})).revision;
@@ -144,7 +146,8 @@ export function createBoxKernelTools({ kernel, session, changed: tell = null, on
 			const lines = [`${one.source}  # ${one.id}${one.edited ? "  # edited outside the script" : ""}`];
 			if (one.kind === "thing") {
 				const bound = (activeScene(await doc())?.stage?.kernel?.names ?? []).find(n => n.name === name);
-				if (bound?.value?.kind === "thing") { const b = thingBounds(bound.value); lines.push(`${name}: x ${round(b.minx)}..${round(b.maxx)}, y ${round(b.miny)}..${round(b.maxy)}, z ${round(b.minz)}..${round(b.maxz)}, ${bound.value.blocks.length} boxes`); }
+				// a human project's part turned about more than the vertical has three turns: no box bounds of it here (the facts say where it is)
+				if (bound?.value?.kind === "thing" && bound.value.blocks.every(k => typeof k.turn === "number")) { const b = thingBounds(bound.value); lines.push(`${name}: x ${round(b.minx)}..${round(b.maxx)}, y ${round(b.miny)}..${round(b.maxy)}, z ${round(b.minz)}..${round(b.maxz)}, ${bound.value.blocks.length} ${form === "human" ? "parts" : "boxes"}`); }
 			}
 			// every fact the kernel measures for the name, a person's `clear` one too (as facts(name) in a script answers it)
 			const facts = Array.isArray(one.facts) ? one.facts : [];

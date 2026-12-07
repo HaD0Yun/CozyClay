@@ -1,0 +1,94 @@
+// The four tools of a human project's agent on the native scene kernel (CONTRACT-HUMAN.md): inspect, tx and render are
+// the box project's (box-kernel-tools.mjs); eval adds what a human project's script needs of the host. Before the eval,
+// the parts of shapes other than a plain box are made into the Studio's recipes by the Studio's own functions (`prepare`,
+// CONTRACT-HUMAN.md 3.2); after it, each motion the script asked is made by the motion writer and the lowvis engine and
+// answered to the kernel (human-kernel-motion.mjs), so the eval's answer ends with each motion's answer: installed or
+// not, the writer's report with its Missing line and the facts the kernel measured of the bodies. The eval waits for
+// its motions (section 10.1 settled here): the scene the writer reads is the one the eval left, and nothing a model
+// reads says a motion exists before the kernel's answer says it was installed (root rule 7).
+import { createBoxKernelTools } from "./box-kernel-tools.mjs";
+import { HUMAN_KERNEL_SPEC } from "./box-script-spec.mjs";
+import { fulfilAsks } from "./human-kernel-motion.mjs";
+
+const activeScene = doc => { const all = doc?.scenes?.scenes ?? []; return all.find(s => s.id === doc?.scenes?.activeSceneId) ?? all[0] ?? null; };
+const refusal = error => `${error.code && error.code !== "SCRIPT" ? `${error.code}: ` : ""}${error.message}`;
+
+let recipeFunctions = null;
+/**
+ * The Studio's answer for each recipe the kernel asks the host to make (`prepare`): normalizeSculptRecipeKeeping
+ * (src/sculpt-recipe-partial.js) and sculptStandingBox (src/sculpt-recipe.js), as object.sculpt runs them
+ * (src/commands/object-sculpt.js): { recipe, footprint, height, skipped } or { error } with the Studio's sentence.
+ */
+export async function prepareRecipes(needs) {
+	recipeFunctions ??= Promise.all([import("../../src/sculpt-recipe-partial.js"), import("../../src/sculpt-recipe.js")]).then(([partial, whole]) => ({ keep: partial.normalizeSculptRecipeKeeping, stand: whole.sculptStandingBox }));
+	const { keep, stand } = await recipeFunctions;
+	const out = {};
+	for (const need of needs) {
+		const r = keep(need.recipe);
+		if (!r.ok) {
+			const others = (r.skipped ?? []).filter(item => item.error !== r.error).slice(0, 6).map(item => item.error).join(" | ");
+			out[need.name] = { error: `Recipe refused at ${r.error}${others ? `${r.allRefused ? " Every part was refused; the others: " : " Also refused: "}${others}` : ""}` };
+			continue;
+		}
+		out[need.name] = { recipe: r.recipe, ...stand(r.recipe), ...(r.skipped?.length ? { skipped: r.skipped.map(item => ({ id: item.id ?? null, error: item.error })) } : {}) };
+	}
+	return out;
+}
+
+/**
+ * createHumanKernelTools({ kernel, session, words, figure, env?, writer?, changed?, onEval?, onAnswer?, onRun?, deps? })
+ *   -> [eval, inspect, tx, render]
+ * words(): the user's message of the turn, as typed (the motion writer quotes it). figure: the look name (figure.js).
+ * writer: the motion writer's route (motion-writer.mjs writerRoute), null for the environment's. onEval as in
+ * box-kernel-tools.mjs; onAnswer({ method, answer, ms }): each JSON answer of the kernel's eval and fulfil calls (the
+ * run's step log); onRun: each motion run (human-kernel-motion.mjs). deps: runMotion's (tests).
+ */
+export function createHumanKernelTools({ kernel, session, words = () => null, figure, env = process.env, writer = null, changed = null, onEval = null, onAnswer = null, onRun = null, deps = null }) {
+	const [box, inspect, tx, render] = createBoxKernelTools({ kernel, session, changed, form: "human" });
+	const call = (method, params) => kernel.call(method, session, params);
+	const answer = (text, png = null, details = {}) => ({ content: [{ type: "text", text }, ...(png ? [{ type: "image", mimeType: "image/png", data: png }] : [])], details: { text, ...details } });
+	const told = (method, value, ms) => { try { onAnswer?.({ method, answer: value, ms }); } catch { /* advisory */ } };
+	const tell = async () => { try { await changed?.(); } catch { /* advisory */ } };
+
+	const evalTool = {
+		...box,
+		description: "Run a scene script (the language in your instructions) as one step, then make the motions it asked. Answers what changed and the measured notes; a failed line undoes the whole step. A motion's answer comes when the writer has made it.",
+		execute: async (_id, { code, look = "none" }, signal) => {
+			const t0 = Date.now(), before = (await call("revision", {})).revision;
+			const failed = error => {
+				onEval?.({ ok: false, revision: before, ms: Date.now() - t0, code: error.code ?? null });
+				if (error.line !== undefined) return answer(`error line ${error.line}: ${refusal(error)}. Nothing ran.`, null, { ok: false, rolledBack: false, stage: "script", kernel: { revision: before } });
+				if (error.code === "KERNEL_GONE" || error.code === "CAPABILITY_MISSING") throw error;
+				return answer(`error: ${refusal(error)}. Nothing ran.`, null, { ok: false, rolledBack: false, stage: "kernel", kernel: { revision: before } });
+			};
+			let observation;
+			try {
+				const { recipes: needs } = await call("prepare", { script: code });
+				const recipes = needs.length ? await prepareRecipes(needs) : null;
+				observation = await call("eval", { script: code, ...(recipes ? { recipes } : {}) });
+			} catch (error) { return failed(error); }
+			onEval?.({ ok: true, revision: observation.revision, ms: Date.now() - t0 });
+			told("eval", observation, Date.now() - t0);
+			await tell();
+			// the motions this eval or an earlier one left waiting, made now; the answer of each is the kernel's
+			const motions = await fulfilAsks({ kernel, session, words: words(), figure, env, writer, signal, deps, onRun: run => onRun?.(run), onAnswer: ({ answer: a }) => { told("fulfil", a, null); } });
+			if (motions.length) await tell();
+			const pic = look === "plan" || look === "sheet" ? await render.execute(null, { view: look }).then(r => ({ text: r.details.text, png: r.content.find(c => c.type === "image")?.data ?? null })).catch(e => ({ text: `picture failed: ${refusal(e)}`, png: null })) : null;
+			const last = motions.at(-1)?.answer ?? observation;
+			const text = [observation.text, ...motions.map(m => m.answer.text), pic?.text].filter(Boolean).join("\n");
+			return answer(text, pic?.png, { ok: true, kernel: { revision: last.revision, counts: last.counts ?? observation.counts }, motions: motions.map(m => ({ ask: m.ask.id, status: m.answer.ask?.status ?? null })) });
+		},
+	};
+	return [evalTool, inspect, tx, render];
+}
+
+/** The context a human project's turn on the kernel reads: units, the clip, the scene as the kernel writes it as script. */
+export async function humanKernelContext(kernel, session) {
+	const [{ document }, { script }] = await Promise.all([kernel.call("doc", session, {}), kernel.call("inspect", session, {})]);
+	const scene = activeScene(document);
+	const empty = !(scene?.objects ?? []).length && !(scene?.stage?.characters ?? []).length && !(scene?.shotDocument?.shots ?? []).length;
+	const body = { form: "human", frames: scene?.shotDocument?.frameCount ?? 360, fps: 24, aspect: scene?.stage?.shotAspect ?? "16:9", scene: empty ? "(empty)" : script.trim() };
+	return `<studio-context>\n${JSON.stringify(body).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e")}\n</studio-context>`;
+}
+
+export { HUMAN_KERNEL_SPEC };
