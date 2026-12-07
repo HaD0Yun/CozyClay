@@ -156,7 +156,7 @@ function randomCase(kind, i) {
 		const n = 1 + Math.floor(rand() * 2);
 		for (let m = 0; m < n; m++) {
 			const who = rand() < 0.3 ? null : c.people.filter(() => rand() < 0.6).map(p => p.name);
-			c.motions.push({ name: `m${m + 1}`, words: pick(["walks to the table and sits", "그가 천천히 걷다가 멈춘다", "waves, then turns around", "two people meet and shake hands"]), who: who && who.length ? who : null, frames: rand() < 0.5 ? null : pick([1, 48, 200, frames]) });
+			c.motions.push({ name: `m${m + 1}`, words: pick(["walks to the table and sits", "\uadf8\uac00 \ucc9c\ucc9c\ud788 \uac77\ub2e4\uac00 \uba48\ucd98\ub2e4" /* a request in another writing system */, "waves, then turns around", "two people meet and shake hands"]), who: who && who.length ? who : null, frames: rand() < 0.5 ? null : pick([1, 48, 200, frames]) });
 		}
 	}
 	if (c.people.length && (kind === "shots" || kind === "mixed" || rand() < 0.3)) {
