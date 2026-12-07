@@ -119,7 +119,8 @@ async function video({ kernel, session, file, turn, out, width, height, threads 
 		let timeline = false;
 		if (document.form === "human") {
 			try { files.push(...(await frames({ view: "timeline", width, height, dir }))); timeline = true; camera = { ...camera, view: "timeline", frames_drawn: files.length }; }
-			catch (error) { if (error?.code !== "INVALID_ARGUMENT") throw error; }
+			// INVALID_ARGUMENT: a kernel without the view; NOT_FOUND: a scene with no shot, which the plan view draws below
+			catch (error) { if (error?.code !== "INVALID_ARGUMENT" && error?.code !== "NOT_FOUND") throw error; }
 		}
 		if (timeline) { /* drawn */ } else if (shots.length) {
 			for (const s of [...shots].sort((a, b) => a.startFrame - b.startFrame)) files.push(...(await frames({ shot: s.id, from: s.startFrame, to: s.endFrame, width, height, dir })));
