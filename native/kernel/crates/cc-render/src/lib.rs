@@ -6,8 +6,9 @@
 //! pixels are the same natively and in WASM.
 
 use cc_doc::math;
-use cc_doc::model::Document;
-use cc_doc::{ErrorCode, KernelError, KernelResult};
+use cc_doc::model::{Document, Form};
+use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
+use cc_measure::body::{PartSolid, World};
 use cc_measure::camera::{self, Projector};
 use cc_measure::geom::{self, SolidBox, V3};
 use cc_measure::set::{parse_color, Set, GREY};
@@ -37,6 +38,12 @@ pub enum View {
 	Plan,
 	/// A camera given in the request.
 	Free(Camera),
+	/// The whole timeline as the Studio's export records it (scope "timeline", src/domains/shots.js:404-406): each
+	/// frame a shot owns through that shot's camera; a frame no shot owns through the camera of the last shot that
+	/// ended before it, held at its last frame, else of the first shot at its first frame. The Studio draws such a
+	/// frame through the camera its page held when the export started, which no document holds. `NotFound` when the
+	/// scene has no shot. `timeline_frames` gives the frame count the Studio records.
+	Timeline,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -90,12 +97,42 @@ struct Drawn {
 	person: bool,
 }
 
-fn scene_at(doc: &Document, set: &Set, frame: u32) -> Vec<Drawn> {
-	let mut out: Vec<Drawn> = set.boxes.iter().map(|b| Drawn { owner: b.id.clone(), solid: b.solid.clone(), color: b.color, person: false }).collect();
-	for c in doc.characters().into_iter().filter(|c| c.is_box_person() && !c.hidden) {
+/// What a picture of a document reads once for any number of frames: the set and, in a human project, the bodies
+/// with their decoded takes and the objects those takes move (cc_measure::body::World). Read-only, so the threads
+/// of `render_frames_threaded` share one.
+pub struct Prepared<'a> {
+	doc: &'a Document,
+	set: Set,
+	world: Option<World<'a>>,
+}
+
+impl<'a> Prepared<'a> {
+	pub fn of(doc: &'a Document) -> KernelResult<Prepared<'a>> {
+		// a box project's rig rows are carried, not read or drawn (CONTRACT.md 2): its set is round 1's
+		let world = if doc.form() == Form::Human { Some(World::of(doc)?) } else { None };
+		Ok(Prepared { doc, set: Set::of(doc), world })
+	}
+}
+
+fn scene_at(p: &Prepared, frame: u32) -> Vec<Drawn> {
+	let drawn = |b: &cc_measure::set::SetBox| Drawn { owner: b.id.clone(), solid: b.solid.clone(), color: b.color, person: false };
+	// an object a take moves stands where the take puts it at this frame, and is left out on a frame it hides it
+	let mut out: Vec<Drawn> = match &p.world {
+		Some(world) => world.set_at(frame).boxes.iter().map(drawn).collect(),
+		None => p.set.boxes.iter().map(drawn).collect(),
+	};
+	for c in p.doc.characters().into_iter().filter(|c| c.is_box_person() && !c.hidden) {
 		let place = path::root_path(&c, frame as f64);
 		if let Some(solid) = path::person_solid(&place, path::scale_of(&c)) {
 			out.push(Drawn { owner: c.id.clone(), solid, color: c.tint.as_deref().and_then(parse_color).unwrap_or(GREY), person: true });
+		}
+	}
+	if let Some(world) = &p.world {
+		for b in figure::boxes_of(p.doc, &world.bodies, frame) {
+			let part = cc_body::PartBox { name: b.part.clone(), joint: 0, centre: b.centre, quat: b.quat, half: b.half };
+			if let Some(solid) = PartSolid::of(&part).solid() {
+				out.push(Drawn { owner: b.character_id, solid, color: b.rgb, person: false });
+			}
 		}
 	}
 	out
@@ -338,7 +375,39 @@ fn camera_of(doc: &Document, view: &View, frame: u32) -> KernelResult<Option<Cam
 		}
 		View::Free(c) => Ok(Some(*c)),
 		View::Plan => Ok(None),
+		View::Timeline => {
+			let shots = doc.shots();
+			let at = frame as f64;
+			if let Some(shot) = camera::shot_at_frame(&shots, at) {
+				return camera::camera_of_shot(doc, shot, at).map(Some);
+			}
+			// a frame between or after shots holds the camera of the last shot before it; one before every shot the
+			// first shot's opening camera
+			let before = shots.iter().filter(|s| s.end_frame < at).max_by(|a, b| a.end_frame.partial_cmp(&b.end_frame).unwrap_or(std::cmp::Ordering::Equal));
+			let first = shots.iter().min_by(|a, b| a.start_frame.partial_cmp(&b.start_frame).unwrap_or(std::cmp::Ordering::Equal));
+			match (before, first) {
+				(Some(shot), _) => camera::camera_of_shot(doc, shot, shot.end_frame).map(Some),
+				(None, Some(shot)) => camera::camera_of_shot(doc, shot, shot.start_frame).map(Some),
+				(None, None) => Err(KernelError::new(ErrorCode::NotFound, "the scene has no shot: the whole timeline has no camera to be drawn through (view plan draws it from the top)")),
+			}
+		}
 	}
+}
+
+/// How many frames the Studio's export of the whole timeline records (src/domains/shots.js:406,
+/// src/App.jsx:2933 currentRecordFrameCount, src/timeline-extent.js:11): the longest saved take of the cast when
+/// any row holds one, else the timeline's length; never ending before a shot's last frame.
+pub fn timeline_frames(doc: &Document) -> u32 {
+	let takes = doc
+		.characters()
+		.iter()
+		.filter(|c| c.has_take)
+		.filter_map(|c| doc.character_value(&c.id).and_then(|r| r.path(&["motionTake", "spec", "frames"])).and_then(Value::as_finite))
+		.filter(|f| *f > 0.0)
+		.fold(0.0f64, f64::max);
+	let extent = if takes > 0.0 { takes } else { doc.frame_count() as f64 };
+	let shot_end = doc.shots().iter().map(|s| s.end_frame + 1.0).fold(0.0f64, f64::max);
+	math::round(extent.max(shot_end)).max(1.0) as u32
 }
 
 /// The plan's centre and metres per pixel: the set's and the cast's boxes at the frame with a 10 % margin.
@@ -364,9 +433,14 @@ fn plan_fit(scene: &[Drawn], w: u32, h: u32) -> (f64, f64, f64) {
 /// One frame. `InvalidArgument` for a size outside 16..4096, `NotFound` for an unknown shot.
 pub fn render(doc: &Document, request: &RenderRequest) -> KernelResult<Image> {
 	check_size(request.width, request.height)?;
-	let (width, height) = (request.width, request.height);
-	let set = Set::of(doc);
-	let scene = scene_at(doc, &set, request.frame);
+	render_prepared(&Prepared::of(doc)?, request)
+}
+
+/// `render` of a document read once (`Prepared::of`).
+pub fn render_prepared(p: &Prepared, request: &RenderRequest) -> KernelResult<Image> {
+	check_size(request.width, request.height)?;
+	let (doc, width, height) = (p.doc, request.width, request.height);
+	let scene = scene_at(p, request.frame);
 	let camera = camera_of(doc, &request.view, request.frame)?;
 	// the drawn rectangle: the whole picture for the plan, the stage's frame letterboxed for a camera
 	let (rx, ry, rw, rh) = match &camera {
@@ -430,8 +504,7 @@ pub fn render(doc: &Document, request: &RenderRequest) -> KernelResult<Image> {
 /// (the `view` facts are computed again from these pixels by examples/check_views.rs).
 pub fn coverage(doc: &Document, camera: &Camera, frame: u32, width: u32, height: u32, only: Option<&str>) -> KernelResult<(Vec<String>, Vec<Option<u32>>)> {
 	check_size(width, height)?;
-	let set = Set::of(doc);
-	let scene: Vec<Drawn> = scene_at(doc, &set, frame).into_iter().filter(|d| only.map(|id| d.owner == id).unwrap_or(true)).collect();
+	let scene: Vec<Drawn> = scene_at(&Prepared::of(doc)?, frame).into_iter().filter(|d| only.map(|id| d.owner == id).unwrap_or(true)).collect();
 	let (w, h) = (width as usize, height as usize);
 	let lens = Lens::Perspective(Projector::of(camera));
 	let mut t = Target { w, h, color: vec![SKY; w * h], depth: vec![f64::NEG_INFINITY; w * h], owner: vec![NOTHING; w * h] };
@@ -470,8 +543,9 @@ pub fn render_sheet(doc: &Document, view: &View, frames: &[u32], width: u32, hei
 	for px in rgba.chunks_mut(4) {
 		px.copy_from_slice(&[SURROUND[0], SURROUND[1], SURROUND[2], 255]);
 	}
+	let prepared = Prepared::of(doc)?;
 	for (i, frame) in frames.iter().enumerate() {
-		let mut tile = render(doc, &RenderRequest { view: view.clone(), frame: *frame, width: tw, height: th })?;
+		let mut tile = render_prepared(&prepared, &RenderRequest { view: view.clone(), frame: *frame, width: tw, height: th })?;
 		font::label(&mut tile, &format!("{frame}"));
 		let (ox, oy) = ((i as u32 % cols) * tw, (i as u32 / cols) * th);
 		for y in 0..th {
@@ -487,6 +561,31 @@ pub fn render_sheet(doc: &Document, view: &View, frames: &[u32], width: u32, hei
 /// one by one; answers the file paths in frame order. At 24 fps for an outside encoder. Native only:
 /// `ErrorCode::Unsupported` in WASM.
 pub fn render_frames(doc: &Document, view: &View, from: u32, to: u32, width: u32, height: u32, dir: &str) -> KernelResult<Vec<String>> {
+	render_frames_threaded(doc, view, from, to, width, height, dir, 1)
+}
+
+/// One frame of a range, drawn, encoded and written.
+fn write_frame(p: &Prepared, view: &View, frame: u32, width: u32, height: u32, dir: &str) -> KernelResult<String> {
+	let image = render_prepared(p, &RenderRequest { view: view.clone(), frame, width, height })?;
+	let path = format!("{}/frame-{frame:06}.png", dir.trim_end_matches('/'));
+	std::fs::write(&path, encode_png(&image)).map_err(|e| KernelError::new(ErrorCode::Io, format!("cannot write {path}: {e}")))?;
+	Ok(path)
+}
+
+/// The threads a request of `threads` uses for `frames` frames: 0 is one per core the machine reports (1 when it
+/// reports none), never more than the frames.
+pub fn thread_count(threads: u32, frames: u32) -> u32 {
+	let wanted = if threads == 0 { std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(1) } else { threads };
+	wanted.clamp(1, frames.max(1))
+}
+
+/// `render_frames` on `threads` worker threads (0: one per core the machine reports; 1: the frames one by one, as
+/// `render_frames`). Every frame's bytes are the ones `render_frames` writes, whatever the count: a frame is drawn
+/// whole by one thread from one read-only `Prepared`. The files are answered in frame order. On an error the
+/// first failing frame's error is answered; frames other threads finished may be on disk. Native only
+/// (CONTRACT-HUMAN.md 6.1).
+#[allow(clippy::too_many_arguments)]
+pub fn render_frames_threaded(doc: &Document, view: &View, from: u32, to: u32, width: u32, height: u32, dir: &str, threads: u32) -> KernelResult<Vec<String>> {
 	if cfg!(target_arch = "wasm32") {
 		return Err(KernelError::new(ErrorCode::Unsupported, "frames writes files: the native kernel only"));
 	}
@@ -498,21 +597,39 @@ pub fn render_frames(doc: &Document, view: &View, from: u32, to: u32, width: u32
 	}
 	check_size(width, height)?;
 	std::fs::create_dir_all(dir).map_err(|e| KernelError::new(ErrorCode::Io, format!("cannot make {dir}: {e}")))?;
-	let mut files = Vec::new();
-	for frame in from..=to {
-		let image = render(doc, &RenderRequest { view: view.clone(), frame, width, height })?;
-		let path = format!("{}/frame-{frame:06}.png", dir.trim_end_matches('/'));
-		std::fs::write(&path, encode_png(&image)).map_err(|e| KernelError::new(ErrorCode::Io, format!("cannot write {path}: {e}")))?;
-		files.push(path);
+	let prepared = Prepared::of(doc)?;
+	let count = to - from + 1;
+	let workers = thread_count(threads, count);
+	if workers == 1 {
+		return (from..=to).map(|frame| write_frame(&prepared, view, frame, width, height, dir)).collect();
 	}
-	Ok(files)
-}
-
-/// `render_frames` on `threads` worker threads (0: one per core the machine reports; 1: the frames one by one, as
-/// `render_frames`). Every frame's bytes are the ones `render_frames` writes, whatever the count; the files are
-/// answered in frame order. Native only (CONTRACT-HUMAN.md 6.1). Draw lane.
-pub fn render_frames_threaded(_doc: &Document, _view: &View, _from: u32, _to: u32, _width: u32, _height: u32, _dir: &str, _threads: u32) -> KernelResult<Vec<String>> {
-	Err(KernelError::not_built("cc_render::render_frames_threaded"))
+	// each thread takes the next frame not taken yet; a failure stops the others from taking more
+	let next = std::sync::atomic::AtomicU32::new(from);
+	let failed = std::sync::atomic::AtomicBool::new(false);
+	let mut done: Vec<(u32, KernelResult<String>)> = std::thread::scope(|scope| {
+		let handles: Vec<_> = (0..workers)
+			.map(|_| {
+				scope.spawn(|| {
+					let mut mine = Vec::new();
+					while !failed.load(std::sync::atomic::Ordering::Relaxed) {
+						let frame = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+						if frame > to || frame < from {
+							break;
+						}
+						let answer = write_frame(&prepared, view, frame, width, height, dir);
+						if answer.is_err() {
+							failed.store(true, std::sync::atomic::Ordering::Relaxed);
+						}
+						mine.push((frame, answer));
+					}
+					mine
+				})
+			})
+			.collect();
+		handles.into_iter().flat_map(|h| h.join().unwrap_or_else(|_| vec![(u32::MAX, Err(KernelError::new(ErrorCode::Io, "a drawing thread stopped")))])).collect()
+	});
+	done.sort_by_key(|(frame, _)| *frame);
+	done.into_iter().map(|(_, answer)| answer).collect()
 }
 
 /// The PNG bytes of an image (8-bit RGBA, no interlace). The same image gives the same bytes on every machine.
