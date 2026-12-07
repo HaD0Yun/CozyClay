@@ -142,7 +142,7 @@ fn eval_builds_the_base_s_documents_for_the_corpus() {
 	let cases = json::parse(&text).unwrap();
 	let cases = cases.as_arr().unwrap();
 	let (mut same_doc, mut both_refuse, mut meant_n, mut same_name, mut unnamed) = (0, 0, 0, 0, 0);
-	let mut reasons: Vec<&str> = Vec::new();
+	let mut reasons: Vec<(&str, usize)> = Vec::new();
 	let mut differ = Vec::new();
 	for case in cases {
 		let name = case.get("name").and_then(Value::as_str).unwrap();
@@ -166,8 +166,9 @@ fn eval_builds_the_base_s_documents_for_the_corpus() {
 			(Err(_), Err(e)) if e.code == ErrorCode::Script && e.message.contains("shots may not overlap") => {
 				meant_n += 1;
 				let reason = "overlapping shots: the base moves a new shot into free frames and keeps a range it did not ask for; the kernel refuses the overlap at the line (CONTRACT 6.3, 17.2)";
-				if !reasons.contains(&reason) {
-					reasons.push(reason);
+				match reasons.iter_mut().find(|(r, _)| *r == reason) {
+					Some(slot) => slot.1 += 1,
+					None => reasons.push((reason, 1)),
 				}
 			}
 			(Err(base_error), Err(e)) if e.code == ErrorCode::Script => {
@@ -190,8 +191,9 @@ fn eval_builds_the_base_s_documents_for_the_corpus() {
 			_ => match meant(script, base, &kernel) {
 				Some(reason) => {
 					meant_n += 1;
-					if !reasons.contains(&reason) {
-						reasons.push(reason);
+					match reasons.iter_mut().find(|(r, _)| *r == reason) {
+						Some(slot) => slot.1 += 1,
+						None => reasons.push((reason, 1)),
 					}
 				}
 				None => differ.push(format!("{name}: base {} | kernel {}\n  {script:?}", base.map(|_| "a document".to_string()).unwrap_or_else(|e| e.to_string()), kernel.as_ref().map(|_| "a document".to_string()).unwrap_or_else(|e| e.to_string()))),
@@ -199,8 +201,8 @@ fn eval_builds_the_base_s_documents_for_the_corpus() {
 		}
 	}
 	println!("corpus documents: {} scripts, {same_doc} the same document, {both_refuse} refused by both ({same_name} at the same named statement, {unnamed} framing refusals in the base's sentence), {meant_n} meant differences, {} different", cases.len(), differ.len());
-	for r in &reasons {
-		println!("  meant: {r}");
+	for (r, n) in &reasons {
+		println!("  meant ({n}): {r}");
 	}
 	assert!(differ.is_empty(), "{} differ:\n{}", differ.len(), differ.join("\n"));
 }
