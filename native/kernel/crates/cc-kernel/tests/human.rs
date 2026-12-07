@@ -120,7 +120,8 @@ fn a_motion_is_asked_then_installed_in_one_transaction() {
 	let asks = result(&first).get("asks").and_then(Value::as_arr).unwrap();
 	assert_eq!(asks[0].to_json(), r#"{"id":"motion-k1","name":"m1","words":"walks to the table and raises a hand","who":[{"name":"ana","id":"character-k1"}],"frames":96}"#);
 	// nothing an answer says before the host's answer claims a motion: no take, no fact of one
-	assert!(!t.contains("installed") && !t.contains("take of"), "{t}");
+	// (the measurement may say of the body that it has no installed take: that is no claim of a motion)
+	assert!(!t.lines().any(|l| l.contains(" installed: ") || l.contains("take of")), "{t}");
 	let d = Document::from_value(doc(&mut k)).unwrap();
 	assert_eq!(d.frame_count(), 240);
 	let row = d.character_value("character-k1").unwrap();
@@ -383,4 +384,47 @@ fn a_later_motion_replaces_the_take_and_the_earlier_ask_says_so() {
 	eval(&mut k, "m3 = motion(\"waves\")");
 	let t = text(&eval(&mut k, "del(m3)"));
 	assert!(t.contains("m3: its ask (motion-k3) is removed") && !t.contains("stays on"), "{t}");
+}
+
+#[test]
+fn an_ask_that_waits_names_the_people_as_they_are_in_the_scene() {
+	let mut k = human_kernel();
+	eval(&mut k, "ana = person(at=(0, 0))\nbo = person(at=(2, 0))\nm1 = motion(\"waves\", who=[ana])\nm2 = motion(\"nods\", who=[ana, bo])\nm3 = motion(\"all bow\")");
+	let who = |k: &mut Kernel| -> Vec<String> { result(&call(k, "asks", "{}")).get("asks").and_then(Value::as_arr).unwrap().iter().map(|a| format!("{} {}", a.get("name").and_then(Value::as_str).unwrap(), a.get("who").unwrap().to_json())).collect() };
+	// a person taken out: the ask that names only her goes with its name, the one that names another names him alone
+	let gone = eval(&mut k, "del(ana)");
+	check_observation(&mut k, &gone);
+	let t = text(&gone);
+	assert!(t.contains("m1: its ask (motion-k1) is removed: ana is not in the scene, and it names no one else"), "{t}");
+	assert!(t.contains("m2: ana is not in the scene: its ask (motion-k2) now names bo"), "{t}");
+	assert_eq!(who(&mut k), vec![r#"m2 ["character-k2"]"#, "m3 []"]);
+	let script = result(&call(&mut k, "inspect", "{}")).get("script").and_then(Value::as_str).unwrap().to_string();
+	assert!(!script.contains("m1 ="), "{script}");
+	// declared again she has a new id, and the ask that names her holds it: a host is never handed a row that is gone
+	let back = eval(&mut k, "ana = person(at=(1, 1))");
+	check_observation(&mut k, &back);
+	assert_eq!(who(&mut k), vec![r#"m2 ["character-k3","character-k2"]"#, "m3 []"]);
+	let d = Document::from_value(doc(&mut k)).unwrap();
+	for ask in cc_lang::human::asks_of(&d).unwrap() {
+		for id in &ask.who {
+			assert!(d.character_value(id).is_some(), "{} names {id}, a row of the cast", ask.id);
+		}
+	}
+}
+
+#[test]
+fn a_person_moved_after_its_motion_says_what_goes_with_it() {
+	let mut k = human_kernel();
+	eval(&mut k, "crate = box(0.4, 0.4, 0.4, at=(1, 0, 0))\nana = person(at=(0, 0))\nm1 = motion(\"pushes the crate\", who=[ana])");
+	// a take that moves the crate (an object track keyed by the crate's record id)
+	let mut take = fixture_take();
+	let mut raw = take.path(&["spec", "raw"]).unwrap().clone();
+	raw.set("objects", Value::obj(vec![("sculpt-k1", Value::obj(vec![("vis", Value::str("AQ=="))]))]));
+	let mut spec = take.get("spec").unwrap().clone();
+	spec.set("raw", raw);
+	take.set("spec", spec);
+	fulfil(&mut k, installed(&take, "Made."));
+	let moved = eval(&mut k, "ana = person(at=(2, 2))");
+	check_observation(&mut k, &moved);
+	assert!(text(&moved).contains("ana: moved with its motion; what its motion moves (crate) stays where the motion puts it"), "{}", text(&moved));
 }

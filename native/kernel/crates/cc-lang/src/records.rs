@@ -651,7 +651,10 @@ fn write_rig_person(doc: &mut Document, block: &mut Block, name: &str, p: &Perso
 			let row = rows.iter_mut().find(|r| r.get("id").and_then(Value::as_str) == Some(&id)).ok_or_else(|| fail(line, name, format!("no character {id} in the scene")))?;
 			let moved = [("x", x), ("z", z), ("rot", rot)].iter().any(|(k, v)| row.get(k).and_then(Value::as_f64) != Some(*v));
 			if moved && row.get("motionTake").map(|t| !t.is_null()).unwrap_or(false) {
-				said.push(format!("{name}: moved with its motion"));
+				// the body's take goes with the row; an object the take moves has its track in the world (the Studio
+				// draws it there, src/object-travel.js trackMatrix) and does not go with it
+				let tracked: Vec<String> = row.path(&["motionTake", "spec", "raw", "objects"]).and_then(Value::as_obj).unwrap_or(&[]).iter().map(|(object, _)| block.ids.iter().find(|(_, _, id, _)| id == object).map(|(n, _, _, _)| n.clone()).unwrap_or_else(|| object.clone())).collect();
+				said.push(if tracked.is_empty() { format!("{name}: moved with its motion") } else { format!("{name}: moved with its motion; what its motion moves ({}) stays where the motion puts it", tracked.join(", ")) });
 			}
 			for (k, v) in [("x", n(x)), ("z", n(z)), ("rot", n(rot)), ("tint", tint), ("scale", n(scale))] {
 				row.set(k, v);
@@ -1036,6 +1039,32 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 			("who", Value::Arr(who.iter().map(|(p, id)| Value::obj(vec![("name", s(p)), ("id", s(id))])).collect())),
 			("frames", frames),
 		]));
+	}
+	// an ask the host has not answered names the people its declaration names, as they are in the scene now (a shot's
+	// subjects follow the names the same way, below): a person deleted and declared again has a new id, and a host
+	// handed the old one would install on a row that is gone. A named person who is not in the scene is left out and
+	// a note says so; an ask left with none of the people it names cannot be made, so it goes with its name.
+	let waiting: Vec<(String, Vec<String>)> = run.decls.items.iter().filter_map(|(name, d)| if let Rec::Motion(m) = &*d.value { m.who.clone().map(|who| (name.clone(), who)) } else { None }).collect();
+	for (name, who) in waiting {
+		let Some(id) = block.ids.iter().find(|(n, kind, _, _)| *n == name && kind == "motion").map(|(_, _, id, _)| id.clone()) else { continue };
+		let Some(at) = block.asks.iter().position(|a| a.get("id").and_then(Value::as_str) == Some(&id) && a.get("status").and_then(Value::as_str) == Some("asked")) else { continue };
+		let is_person = |n: &String| run.decls.get(n).map(|d| d.value.kind()) == Some("person");
+		let here: Vec<(String, String)> = who.iter().filter(|n| is_person(n)).filter_map(|n| block.id_of(n).map(|id| (n.clone(), id))).collect();
+		let ids: Vec<Value> = here.iter().map(|(_, id)| s(id)).collect();
+		if block.asks[at].get("who").and_then(Value::as_arr) == Some(ids.as_slice()) {
+			continue;
+		}
+		let gone: Vec<&str> = who.iter().filter(|n| !here.iter().any(|(h, _)| h == *n)).map(String::as_str).collect();
+		if here.is_empty() {
+			block.asks.remove(at);
+			block.unbind(&name);
+			notes.push(format!("{name}: its ask ({id}) is removed: {} not in the scene, and it names no one else", if gone.len() == 1 { format!("{} is", gone[0]) } else { format!("{} are", gone.join(", ")) }));
+			continue;
+		}
+		block.asks[at].set("who", Value::Arr(ids));
+		if !gone.is_empty() {
+			notes.push(format!("{name}: {} not in the scene: its ask ({id}) now names {}", if gone.len() == 1 { format!("{} is", gone[0]) } else { format!("{} are", gone.join(", ")) }, here.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(", ")));
+		}
 	}
 	// shots: a changed one is made again (its old camera keys go with it), in start order; one framed from its people
 	// is framed again when they or the set changed (it keeps its framing intent)

@@ -418,27 +418,20 @@ scene and spec, and the facts today's JavaScript computes.
 8. all: the page. In a human project the page keeps its old path and does not load the kernel module; whether it
    should follow a native session is not in this round.
 
-## 11 Rules this contract leans on and strains
+## 10a What the lang lane added and settled
 
-Kept: no word, record or code for one object, motion or scene (1, 2): `part` takes any shape by name, `motion`
-any words, `timeline` a number; a body fact is a measurement with no threshold beyond the base's own and no
-instruction (6); what is not read is named with its reason, a body without a take is said to be a box, an object
-read by its bounding box says so in every fact, and no answer says a motion exists before it is installed (7);
-the box path and the old human path are untouched (10). Strained: 3 (cc-body and the body facts are new pre-built
-machinery; they earn their place only where a page was needed before); 4 (the kernel decodes takes and runs
-forward kinematics, which the page did; framing a shot from a size word is engine work, moved, not grown; the
-recipe functions and all motion stay JavaScript, so two languages read one document: the fixtures hold them
-together); 5 (a motion ask has a length and no start frame, because a take fills its body from frame 0: a model
-cannot ask for motion over a later stretch alone, as it cannot on the base).
+(Placed before section 11 so that each lane's notes merge without meeting another lane's at the end of the file.)
 
-## 12 What the lang lane added and settled
-
-Additions (no shared signature changed except the two noted):
+Additions (no shared signature changed except the ones noted):
 
 - `cc_lang::EvalOptions` gained `revision` (the revision the eval's transaction makes; written on the asks it adds).
   `cc_lang::EvalOutcome` gained `asks` (the asks the eval wrote, as the observation lists them).
-- `cc_lang::declare_human`, `cc_lang::human::{MotionAsk::to_value, set_asks}`; `cc_lang::eval` writes a human
-  project's document as `eval_prepared` with no recipe (a thing that needs one is `UNSUPPORTED` at its line).
+- `cc_lang::declare_human`, `cc_lang::human::{MotionAsk::to_value, set_asks, take_id, live_takes,
+  reframe_after_install, Reframed}`; `cc_lang::eval` writes a human project's document as `eval_prepared` with no
+  recipe (a thing that needs one is `UNSUPPORTED` at its line).
+- cc-doc `probe.rs`: `SceneProbe::figure_bounds(doc, character, frame)`, the default method the body lane added,
+  written here in the same words so the two lanes merge without a difference. The language frames a shot from a
+  size word and answers `gap(a, b)` through it (3.5).
 - Declared value of a part (3.2): a block of `box(...)` and of `part(box, size=...)` with nothing else is round 1's
   `{ w, h, d, x, y, z, turn, color }`; any other part is `{ shape, w, h, d, x, y, z, turn, color, round?, keys? }`
   with `turn` three numbers when the part turns about more than the vertical. `round` is 0 to 1. A key's value is a
@@ -454,29 +447,53 @@ Additions (no shared signature changed except the two noted):
   `<n> things (<m> parts)`, the parts the records hold; `asks` follows `notes`. Text lines after the notes:
   `asked: m1 (motion-k1) for ana, bo[, <n> frames]: not made yet` per ask written (`for every person` when it names
   none), then `motion asks not made yet: m1 (motion-k1), ...` for the asks still waiting that the eval did not write.
-  A changed timeline adds the note `timeline: <n> frames (<s> s)`.
+  A changed timeline adds the note `timeline: <n> frames (<s> s)`. The line of `facts(<thing>)` counts `parts`.
 - An ask's `who` is the cast ids it names; empty when it names none (the host reads that as every rig figure).
   Declaring the name again with other words, people or frames: an ask still `asked` is replaced (so a host never
-  runs a stale one); an answered one stays in `asks` as the record of what was asked and made. `del(m1)` removes the
-  name and its ask's entry; the takes stay.
+  runs a stale one); an answered one stays in `asks` as the record of what was asked and made.
+- An ask still `asked` follows the names, as a shot's subjects do (CONTRACT.md 18): after every eval its `who` is
+  the ids of the people its declaration names that are in the scene. A person deleted and declared again has a new
+  id, and the ask holds it. A named person who is not in the scene is left out with the note `m2: ana is not in the
+  scene: its ask (motion-k2) now names bo`; an ask left with none of the people it names goes with its name:
+  `m1: its ask (motion-k1) is removed: ana is not in the scene, and it names no one else`.
+- `del(m1)` removes the name and its ask's entry and says so in a note: `m1: its ask (motion-k1) is removed`, with
+  `; the take it installed stays on ana` when a person still holds a take this ask set.
 - `fulfil`: `ask` is the ask's id or its script name; only an `asked` ask is answered (`INVALID_ARGUMENT`
   `motion-k1 is installed already: a change of a motion is another ask`); `installed: true` needs ops that set a take
   on at least one cast row (else `INVALID_ARGUMENT`, nothing written), so no answer says a motion exists without a
   take; `installed: false` takes no ops. The head line's `<n> frames on <names>` is read from the document: the
   longest take among the rows whose take the ops changed, those rows by script name. `<counts>` is the head's counts
   and `<n> takes`. The answer carries `"ask"` (the ask as stored) first.
+- The stored ask (4.1) gains `"took": [ { "id": <cast id>, "takeId": text | null } ]` once installed: the rows whose
+  take the answer set and each take's `takeId`, read from the document in the install's transaction. What the
+  kernel later says of that motion's takes is read from it and the records: a row holds the ask's take while its
+  take carries that `takeId` (a take without one: while no later installed ask set a take on the row).
+- `fulfil` frames again the shots framed from a size word whose subjects include a row the answer set a take on:
+  from the shot's own declared intent, at its first frame, on the body as the take puts it there (an installed take
+  is a change of the people a shot is framed from, as a person an eval moved is, CONTRACT.md 6.3). In the same
+  transaction, so one undo takes take, ask and cameras back. A shot with a fixed camera and a shot whose record a
+  page edited keep their camera. The answer lists them in `changed.reframed` and in the line after the head:
+  `reframed s1, s2: framed again from their subjects where the installed motion puts them at each shot's first
+  frame`; a shot that could not be framed keeps its camera and says `s1: not framed again, its camera stays:
+  <reason>`. After an install the `size` and `view` facts of EVERY shot are told where they are new (an installed
+  motion changes what each shot shows of its bodies), not only of the shots framed again.
 - `inspect` of a human project starts with `timeline(<frameCount>)`; a motion name's line ends
-  `# motion-k1 asked, not made yet`, `# motion-k1 installed, <n> frames` (n: the longest take of the result's
-  `characterIds`), or `# motion-k1 not installed: <text>`. `inspect { name }` of a motion adds `status`.
+  `# motion-k1 asked, not made yet`, `# motion-k1 installed, <n> frames` (n: the longest take among the rows that
+  still hold a take this ask set), `# motion-k1 installed, its take since replaced or removed` (no row holds one:
+  a later motion for the same person replaced it, or the person is gone), or `# motion-k1 not installed: <text>`
+  (the text on one line). `inspect { name }` of a motion adds `status`.
 - `revision` (the summary) of a human project counts rig figures among `people` and adds `takes`.
 - `gap(a, b)` with a rig figure is answered in the observation (`gap(ana, table) = 1.14 m`, the body's box at frame
-  0 through `SceneProbe::person_bounds`, or `gap(...): not measured: <reason>`); in the script its value is null.
+  0 through `SceneProbe::figure_bounds`, or `gap(...): not measured: <reason>`); in the script its value is null.
+- A person declared again at another place carries its take; the note is `ana: moved with its motion`, and when
+  the take moves objects, `ana: moved with its motion; what its motion moves (crate) stays where the motion puts it`
+  (an object's track is in the world, section 2.3).
 - The kernel block of a box project is round 1's: no `asks`, no `motion` counter.
 
 Settled:
 
 - 10.3: the facts are measured on the document as it is; `eval` does not refuse an edit under an installed body, and
-  a person declared again at another place carries its take (note `ana: moved with its motion`).
+  a person declared again at another place carries its take.
 - 10.4: `over=shot | travel` stays refused at its line: `over=shot is not built for this kernel yet: ...`.
 - 10.5: `timeline(n)` refuses at its line what the scene holds past it (a declared shot's end, a shot record, a box
   person's pin, an installed take: `timeline(100): shorter than what the scene holds: shot s1 ends at frame 199;
@@ -488,7 +505,25 @@ Settled:
 - A page's edit of a rig figure's row marks its name `edited` only when a field its line says changed (`x y z rot
   tint scale model hidden`): an installed take or cleared pins leave the line true.
 
-Not done by this lane: `cc_measure::Probe::person_bounds` answers box people only, so a shot framed from a size word
-on a rig figure is refused with cc-measure's sentence (`character-k1 is a x-bot-tpose character: only box people are
-placed by the kernel in this round`) until the body lane routes rig rows to `body::body_bounds` (3.5); the committed
-`src/kernel/cc-kernel.wasm` is the skeleton's build (rebuild with the host lane's `build:kernel-wasm`).
+Not done by this lane, and what a tree shows before the lanes meet: in this lane's own tree `cc_measure::Probe`
+does not answer `figure_bounds` for a rig figure yet (the body lane's crate does), so there a shot framed from a size
+word on a rig figure is refused with cc-measure's sentence, and `crates/cc-kernel/tests/human_own_measure.rs` says
+`NOT RUN` in its output and compares nothing; with the body lane's crate it runs the whole turn on the kernel's own
+measurement. The committed `src/kernel/cc-kernel.wasm` is the skeleton's build (rebuild with the host lane's
+`build:kernel-wasm`; the page loads it only in a box project, where the one change is the `timeline` patch op).
+A row a Studio made has no script name: `motion(who=...)` and a shot's `subjects=` cannot name it (an ask that
+names no one is for every rig figure). In a shot framed from a size word, `view=` turns from the first subject's
+row facing (`rot`), not from where its body faces at that frame.
+
+## 11 Rules this contract leans on and strains
+
+Kept: no word, record or code for one object, motion or scene (1, 2): `part` takes any shape by name, `motion`
+any words, `timeline` a number; a body fact is a measurement with no threshold beyond the base's own and no
+instruction (6); what is not read is named with its reason, a body without a take is said to be a box, an object
+read by its bounding box says so in every fact, and no answer says a motion exists before it is installed (7);
+the box path and the old human path are untouched (10). Strained: 3 (cc-body and the body facts are new pre-built
+machinery; they earn their place only where a page was needed before); 4 (the kernel decodes takes and runs
+forward kinematics, which the page did; framing a shot from a size word is engine work, moved, not grown; the
+recipe functions and all motion stay JavaScript, so two languages read one document: the fixtures hold them
+together); 5 (a motion ask has a length and no start frame, because a take fills its body from frame 0: a model
+cannot ask for motion over a later stretch alone, as it cannot on the base).
