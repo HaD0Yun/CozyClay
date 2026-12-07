@@ -150,6 +150,12 @@ const names = [
 ];
 names.forEach((s, i) => add(`names ${i}`, s));
 
+// ---------- names in other scripts: a model names things in its user's language ----------
+const unicodeNames = ["의자", "テーブル", "стол", "τραπέζι", "नमस्ते", "โต๊ะ", "طاولة", "مَكتب", "café", "cafe\u0301", "Ⅻ", "x²", "ｘ１", "x١", "Ωmega", "ǅx", "ʰx", "ﬁx", "x\u200dy", "𝒳", "a\u0345b", "ꙮ"];
+unicodeNames.forEach((n, i) => add(`unicode name ${i}`, `${n} = box(1, 1, 1)\nv = ${n}.x`));
+add("unicode words", "p = person(앉기, at=(0, 0))");
+add("unicode colour", "a = box(1, 1, 1, color=\"빨강\")");
+
 // ---------- two runs: the second starts from the first's declarations ----------
 const pairs = [
 	["a = box(1, 1, 1)\nn = 3\ndef f(x) = box(x, x, x)", "b = f(n) | on(a)\nc = a | move(n, 0)"], ["a = box(1, 1, 1)", "a = box(1, 1, 1)"], ["a = box(1, 1, 1)", "a = a | move(1, 0)"], ["a = box(1, 1, 1)", "del(a)"],

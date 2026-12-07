@@ -27431,6 +27431,915 @@
   }
  },
  {
+  "name": "unicode name 0",
+  "before": null,
+  "script": "의자 = box(1, 1, 1)\nv = 의자.x",
+  "beforeOut": null,
+  "js": {
+   "ok": true,
+   "decls": [
+    {
+     "name": "의자",
+     "source": "의자 = box(1, 1, 1)",
+     "value": {
+      "kind": "thing",
+      "at": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "turn": 0,
+      "blocks": [
+       {
+        "w": 1,
+        "h": 1,
+        "d": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "turn": 0,
+        "color": null
+       }
+      ]
+     }
+    }
+   ],
+   "lines": [
+    [
+     "의자",
+     1
+    ]
+   ],
+   "vars": [
+    {
+     "name": "v",
+     "value": 0
+    }
+   ],
+   "macros": [],
+   "touched": [
+    "의자"
+   ],
+   "deletes": [],
+   "queries": []
+  }
+ },
+ {
+  "name": "unicode name 1",
+  "before": null,
+  "script": "テーブル = box(1, 1, 1)\nv = テーブル.x",
+  "beforeOut": null,
+  "js": {
+   "ok": true,
+   "decls": [
+    {
+     "name": "テーブル",
+     "source": "テーブル = box(1, 1, 1)",
+     "value": {
+      "kind": "thing",
+      "at": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "turn": 0,
+      "blocks": [
+       {
+        "w": 1,
+        "h": 1,
+        "d": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "turn": 0,
+        "color": null
+       }
+      ]
+     }
+    }
+   ],
+   "lines": [
+    [
+     "テーブル",
+     1
+    ]
+   ],
+   "vars": [
+    {
+     "name": "v",
+     "value": 0
+    }
+   ],
+   "macros": [],
+   "touched": [
+    "テーブル"
+   ],
+   "deletes": [],
+   "queries": []
+  }
+ },
+ {
+  "name": "unicode name 2",
+  "before": null,
+  "script": "стол = box(1, 1, 1)\nv = стол.x",
+  "beforeOut": null,
+  "js": {
+   "ok": true,
+   "decls": [
+    {
+     "name": "стол",
+     "source": "стол = box(1, 1, 1)",
+     "value": {
+      "kind": "thing",
+      "at": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "turn": 0,
+      "blocks": [
+       {
+        "w": 1,
+        "h": 1,
+        "d": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "turn": 0,
+        "color": null
+       }
+      ]
+     }
+    }
+   ],
+   "lines": [
+    [
+     "стол",
+     1
+    ]
+   ],
+   "vars": [
+    {
+     "name": "v",
+     "value": 0
+    }
+   ],
+   "macros": [],
+   "touched": [
+    "стол"
+   ],
+   "deletes": [],
+   "queries": []
+  }
+ },
+ {
+  "name": "unicode name 3",
+  "before": null,
+  "script": "τραπέζι = box(1, 1, 1)\nv = τραπέζι.x",
+  "beforeOut": null,
+  "js": {
+   "ok": true,
+   "decls": [
+    {
+     "name": "τραπέζι",
+     "source": "τραπέζι = box(1, 1, 1)",
+     "value": {
+      "kind": "thing",
+      "at": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "turn": 0,
+      "blocks": [
+       {
+        "w": 1,
+        "h": 1,
+        "d": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "turn": 0,
+        "color": null
+       }
+      ]
+     }
+    }
+   ],
+   "lines": [
+    [
+     "τραπέζι",
+     1
+    ]
+   ],
+   "vars": [
+    {
+     "name": "v",
+     "value": 0
+    }
+   ],
+   "macros": [],
+   "touched": [
+    "τραπέζι"
+   ],
+   "deletes": [],
+   "queries": []
+  }
+ },
+ {
+  "name": "unicode name 4",
+  "before": null,
+  "script": "नमस्ते = box(1, 1, 1)\nv = नमस्ते.x",
+  "beforeOut": null,
+  "js": {
+   "ok": false,
+   "line": 1,
+   "message": "unexpected character \"्\""
+  }
+ },
+ {
+  "name": "unicode name 5",
+  "before": null,
+  "script": "โต๊ะ = box(1, 1, 1)\nv = โต๊ะ.x",
+  "beforeOut": null,
+  "js": {
+   "ok": false,
+   "line": 1,
+   "message": "unexpected character \"๊\""
+  }
+ },
+ {
+  "name": "unicode name 6",
+  "before": null,
+  "script": "طاولة = box(1, 1, 1)\nv = طاولة.x",
+  "beforeOut": null,
+  "js": {
+   "ok": true,
+   "decls": [
+    {
+     "name": "طاولة",
+     "source": "طاولة = box(1, 1, 1)",
+     "value": {
+      "kind": "thing",
+      "at": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "turn": 0,
+      "blocks": [
+       {
+        "w": 1,
+        "h": 1,
+        "d": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "turn": 0,
+        "color": null
+       }
+      ]
+     }
+    }
+   ],
+   "lines": [
+    [
+     "طاولة",
+     1
+    ]
+   ],
+   "vars": [
+    {
+     "name": "v",
+     "value": 0
+    }
+   ],
+   "macros": [],
+   "touched": [
+    "طاولة"
+   ],
+   "deletes": [],
+   "queries": []
+  }
+ },
+ {
+  "name": "unicode name 7",
+  "before": null,
+  "script": "مَكتب = box(1, 1, 1)\nv = مَكتب.x",
+  "beforeOut": null,
+  "js": {
+   "ok": false,
+   "line": 1,
+   "message": "unexpected character \"َ\""
+  }
+ },
+ {
+  "name": "unicode name 8",
+  "before": null,
+  "script": "café = box(1, 1, 1)\nv = café.x",
+  "beforeOut": null,
+  "js": {
+   "ok": true,
+   "decls": [
+    {
+     "name": "café",
+     "source": "café = box(1, 1, 1)",
+     "value": {
+      "kind": "thing",
+      "at": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "turn": 0,
+      "blocks": [
+       {
+        "w": 1,
+        "h": 1,
+        "d": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "turn": 0,
+        "color": null
+       }
+      ]
+     }
+    }
+   ],
+   "lines": [
+    [
+     "café",
+     1
+    ]
+   ],
+   "vars": [
+    {
+     "name": "v",
+     "value": 0
+    }
+   ],
+   "macros": [],
+   "touched": [
+    "café"
+   ],
+   "deletes": [],
+   "queries": []
+  }
+ },
+ {
+  "name": "unicode name 9",
+  "before": null,
+  "script": "café = box(1, 1, 1)\nv = café.x",
+  "beforeOut": null,
+  "js": {
+   "ok": false,
+   "line": 1,
+   "message": "unexpected character \"́\""
+  }
+ },
+ {
+  "name": "unicode name 10",
+  "before": null,
+  "script": "Ⅻ = box(1, 1, 1)\nv = Ⅻ.x",
+  "beforeOut": null,
+  "js": {
+   "ok": false,
+   "line": 1,
+   "message": "unexpected character \"Ⅻ\""
+  }
+ },
+ {
+  "name": "unicode name 11",
+  "before": null,
+  "script": "x² = box(1, 1, 1)\nv = x².x",
+  "beforeOut": null,
+  "js": {
+   "ok": true,
+   "decls": [
+    {
+     "name": "x²",
+     "source": "x² = box(1, 1, 1)",
+     "value": {
+      "kind": "thing",
+      "at": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "turn": 0,
+      "blocks": [
+       {
+        "w": 1,
+        "h": 1,
+        "d": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "turn": 0,
+        "color": null
+       }
+      ]
+     }
+    }
+   ],
+   "lines": [
+    [
+     "x²",
+     1
+    ]
+   ],
+   "vars": [
+    {
+     "name": "v",
+     "value": 0
+    }
+   ],
+   "macros": [],
+   "touched": [
+    "x²"
+   ],
+   "deletes": [],
+   "queries": []
+  }
+ },
+ {
+  "name": "unicode name 12",
+  "before": null,
+  "script": "ｘ１ = box(1, 1, 1)\nv = ｘ１.x",
+  "beforeOut": null,
+  "js": {
+   "ok": true,
+   "decls": [
+    {
+     "name": "ｘ１",
+     "source": "ｘ１ = box(1, 1, 1)",
+     "value": {
+      "kind": "thing",
+      "at": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "turn": 0,
+      "blocks": [
+       {
+        "w": 1,
+        "h": 1,
+        "d": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "turn": 0,
+        "color": null
+       }
+      ]
+     }
+    }
+   ],
+   "lines": [
+    [
+     "ｘ１",
+     1
+    ]
+   ],
+   "vars": [
+    {
+     "name": "v",
+     "value": 0
+    }
+   ],
+   "macros": [],
+   "touched": [
+    "ｘ１"
+   ],
+   "deletes": [],
+   "queries": []
+  }
+ },
+ {
+  "name": "unicode name 13",
+  "before": null,
+  "script": "x١ = box(1, 1, 1)\nv = x١.x",
+  "beforeOut": null,
+  "js": {
+   "ok": true,
+   "decls": [
+    {
+     "name": "x١",
+     "source": "x١ = box(1, 1, 1)",
+     "value": {
+      "kind": "thing",
+      "at": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "turn": 0,
+      "blocks": [
+       {
+        "w": 1,
+        "h": 1,
+        "d": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "turn": 0,
+        "color": null
+       }
+      ]
+     }
+    }
+   ],
+   "lines": [
+    [
+     "x١",
+     1
+    ]
+   ],
+   "vars": [
+    {
+     "name": "v",
+     "value": 0
+    }
+   ],
+   "macros": [],
+   "touched": [
+    "x١"
+   ],
+   "deletes": [],
+   "queries": []
+  }
+ },
+ {
+  "name": "unicode name 14",
+  "before": null,
+  "script": "Ωmega = box(1, 1, 1)\nv = Ωmega.x",
+  "beforeOut": null,
+  "js": {
+   "ok": true,
+   "decls": [
+    {
+     "name": "Ωmega",
+     "source": "Ωmega = box(1, 1, 1)",
+     "value": {
+      "kind": "thing",
+      "at": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "turn": 0,
+      "blocks": [
+       {
+        "w": 1,
+        "h": 1,
+        "d": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "turn": 0,
+        "color": null
+       }
+      ]
+     }
+    }
+   ],
+   "lines": [
+    [
+     "Ωmega",
+     1
+    ]
+   ],
+   "vars": [
+    {
+     "name": "v",
+     "value": 0
+    }
+   ],
+   "macros": [],
+   "touched": [
+    "Ωmega"
+   ],
+   "deletes": [],
+   "queries": []
+  }
+ },
+ {
+  "name": "unicode name 15",
+  "before": null,
+  "script": "ǅx = box(1, 1, 1)\nv = ǅx.x",
+  "beforeOut": null,
+  "js": {
+   "ok": true,
+   "decls": [
+    {
+     "name": "ǅx",
+     "source": "ǅx = box(1, 1, 1)",
+     "value": {
+      "kind": "thing",
+      "at": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "turn": 0,
+      "blocks": [
+       {
+        "w": 1,
+        "h": 1,
+        "d": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "turn": 0,
+        "color": null
+       }
+      ]
+     }
+    }
+   ],
+   "lines": [
+    [
+     "ǅx",
+     1
+    ]
+   ],
+   "vars": [
+    {
+     "name": "v",
+     "value": 0
+    }
+   ],
+   "macros": [],
+   "touched": [
+    "ǅx"
+   ],
+   "deletes": [],
+   "queries": []
+  }
+ },
+ {
+  "name": "unicode name 16",
+  "before": null,
+  "script": "ʰx = box(1, 1, 1)\nv = ʰx.x",
+  "beforeOut": null,
+  "js": {
+   "ok": true,
+   "decls": [
+    {
+     "name": "ʰx",
+     "source": "ʰx = box(1, 1, 1)",
+     "value": {
+      "kind": "thing",
+      "at": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "turn": 0,
+      "blocks": [
+       {
+        "w": 1,
+        "h": 1,
+        "d": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "turn": 0,
+        "color": null
+       }
+      ]
+     }
+    }
+   ],
+   "lines": [
+    [
+     "ʰx",
+     1
+    ]
+   ],
+   "vars": [
+    {
+     "name": "v",
+     "value": 0
+    }
+   ],
+   "macros": [],
+   "touched": [
+    "ʰx"
+   ],
+   "deletes": [],
+   "queries": []
+  }
+ },
+ {
+  "name": "unicode name 17",
+  "before": null,
+  "script": "ﬁx = box(1, 1, 1)\nv = ﬁx.x",
+  "beforeOut": null,
+  "js": {
+   "ok": true,
+   "decls": [
+    {
+     "name": "ﬁx",
+     "source": "ﬁx = box(1, 1, 1)",
+     "value": {
+      "kind": "thing",
+      "at": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "turn": 0,
+      "blocks": [
+       {
+        "w": 1,
+        "h": 1,
+        "d": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "turn": 0,
+        "color": null
+       }
+      ]
+     }
+    }
+   ],
+   "lines": [
+    [
+     "ﬁx",
+     1
+    ]
+   ],
+   "vars": [
+    {
+     "name": "v",
+     "value": 0
+    }
+   ],
+   "macros": [],
+   "touched": [
+    "ﬁx"
+   ],
+   "deletes": [],
+   "queries": []
+  }
+ },
+ {
+  "name": "unicode name 18",
+  "before": null,
+  "script": "x‍y = box(1, 1, 1)\nv = x‍y.x",
+  "beforeOut": null,
+  "js": {
+   "ok": false,
+   "line": 1,
+   "message": "unexpected character \"‍\""
+  }
+ },
+ {
+  "name": "unicode name 19",
+  "before": null,
+  "script": "𝒳 = box(1, 1, 1)\nv = 𝒳.x",
+  "beforeOut": null,
+  "js": {
+   "ok": true,
+   "decls": [
+    {
+     "name": "𝒳",
+     "source": "𝒳 = box(1, 1, 1)",
+     "value": {
+      "kind": "thing",
+      "at": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "turn": 0,
+      "blocks": [
+       {
+        "w": 1,
+        "h": 1,
+        "d": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "turn": 0,
+        "color": null
+       }
+      ]
+     }
+    }
+   ],
+   "lines": [
+    [
+     "𝒳",
+     1
+    ]
+   ],
+   "vars": [
+    {
+     "name": "v",
+     "value": 0
+    }
+   ],
+   "macros": [],
+   "touched": [
+    "𝒳"
+   ],
+   "deletes": [],
+   "queries": []
+  }
+ },
+ {
+  "name": "unicode name 20",
+  "before": null,
+  "script": "aͅb = box(1, 1, 1)\nv = aͅb.x",
+  "beforeOut": null,
+  "js": {
+   "ok": false,
+   "line": 1,
+   "message": "unexpected character \"ͅ\""
+  }
+ },
+ {
+  "name": "unicode name 21",
+  "before": null,
+  "script": "ꙮ = box(1, 1, 1)\nv = ꙮ.x",
+  "beforeOut": null,
+  "js": {
+   "ok": true,
+   "decls": [
+    {
+     "name": "ꙮ",
+     "source": "ꙮ = box(1, 1, 1)",
+     "value": {
+      "kind": "thing",
+      "at": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "turn": 0,
+      "blocks": [
+       {
+        "w": 1,
+        "h": 1,
+        "d": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "turn": 0,
+        "color": null
+       }
+      ]
+     }
+    }
+   ],
+   "lines": [
+    [
+     "ꙮ",
+     1
+    ]
+   ],
+   "vars": [
+    {
+     "name": "v",
+     "value": 0
+    }
+   ],
+   "macros": [],
+   "touched": [
+    "ꙮ"
+   ],
+   "deletes": [],
+   "queries": []
+  }
+ },
+ {
+  "name": "unicode words",
+  "before": null,
+  "script": "p = person(앉기, at=(0, 0))",
+  "beforeOut": null,
+  "js": {
+   "ok": false,
+   "line": 1,
+   "message": "a posture is one of stand, sit, lie; got 앉기"
+  }
+ },
+ {
+  "name": "unicode colour",
+  "before": null,
+  "script": "a = box(1, 1, 1, color=\"빨강\")",
+  "beforeOut": null,
+  "js": {
+   "ok": false,
+   "line": 1,
+   "message": "unknown colour \"빨강\": write \"#rrggbb\""
+  }
+ },
+ {
   "name": "pair 0",
   "before": "a = box(1, 1, 1)\nn = 3\ndef f(x) = box(x, x, x)",
   "script": "b = f(n) | on(a)\nc = a | move(n, 0)",

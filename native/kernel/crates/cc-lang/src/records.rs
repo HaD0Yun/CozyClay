@@ -32,6 +32,29 @@ fn fail(line: u32, name: &str, message: impl Into<String>) -> KernelError {
 	KernelError::new(ErrorCode::Script, format!("{name}: {}", message.into())).at_line(line)
 }
 
+/// A refusal while the records are written: the script's (SCRIPT), or the measurement's own code when it could
+/// not answer (NOT_BUILT): a measurement that is not built is never told as a mistake of the script (rule 7).
+struct Fail {
+	code: ErrorCode,
+	message: String,
+}
+impl From<String> for Fail {
+	fn from(message: String) -> Fail {
+		Fail { code: ErrorCode::Script, message }
+	}
+}
+impl From<&str> for Fail {
+	fn from(message: &str) -> Fail {
+		Fail { code: ErrorCode::Script, message: message.to_string() }
+	}
+}
+fn measured(e: KernelError) -> Fail {
+	Fail { code: if e.code == ErrorCode::NotBuilt { ErrorCode::NotBuilt } else { ErrorCode::Script }, message: e.message }
+}
+fn fail_with(line: u32, name: &str, f: Fail) -> KernelError {
+	KernelError::new(f.code, format!("{name}: {}", f.message)).at_line(line)
+}
+
 /// `Math.round(v * 100) / 100`.
 pub fn round2(v: f64) -> f64 {
 	math::round_to(v, 2)
@@ -410,7 +433,7 @@ fn write_person(doc: &mut Document, block: &mut Block, probe: &dyn SceneProbe, n
 	let scale = p.scale.unwrap_or(1.0);
 	let y = match posture {
 		Posture::Stand => 0.0,
-		_ => probe.rest_height(doc, posture, x, z, rot, scale).map_err(|e| fail(line, name, e.message))?.y,
+		_ => probe.rest_height(doc, posture, x, z, rot, scale).map_err(|e| fail_with(line, name, measured(e)))?.y,
 	};
 	let tint = p.color.clone().map(Value::Str).unwrap_or(Value::Null);
 	let fresh = id.is_none();
@@ -484,7 +507,7 @@ fn write_person(doc: &mut Document, block: &mut Block, probe: &dyn SceneProbe, n
 				}
 				let faces = pin.face.unwrap_or_else(|| turn(prev, (px, pz)));
 				let character = character_view(doc, &id).ok_or_else(|| fail(line, name, "the person's row is gone"))?;
-				probe.rest_height(doc, now, px, pz, faces, character.scale).map_err(|e| fail(line, name, e.message))?.y
+				probe.rest_height(doc, now, px, pz, faces, character.scale).map_err(|e| fail_with(line, name, measured(e)))?.y
 			}
 		};
 		let previous = written.last().map(|w| (w.0, w.1, w.2)).unwrap_or((0.0, x, z));
@@ -555,11 +578,11 @@ fn framing_of(doc: &Document, eye: [f64; 3], look: [f64; 3], focal: f64, held_ya
 
 /// The camera an intent asks for, framed on the subjects' boxes at `frame` (src/studio-agent-commands.js
 /// frameDraft over FRAMING_FRACTIONS, FRAMING_LEVELS, FRAMING_ANGLES).
-fn intent_camera(doc: &Document, probe: &dyn SceneProbe, subjects: &[CharacterRecord], intent: &crate::value::Intent, frame: f64) -> Result<([f64; 3], [f64; 3], f64), String> {
+fn intent_camera(doc: &Document, probe: &dyn SceneProbe, subjects: &[CharacterRecord], intent: &crate::value::Intent, frame: f64) -> Result<([f64; 3], [f64; 3], f64), Fail> {
 	let filmback = doc.filmback();
 	let mut b: Option<Aabb> = None;
 	for c in subjects {
-		let one = probe.person_bounds(c, frame).map_err(|e| e.message)?;
+		let one = probe.person_bounds(c, frame).map_err(measured)?;
 		b = Some(match b {
 			None => one,
 			Some(a) => Aabb { min: [0, 1, 2].map(|i| a.min[i].min(one.min[i])), max: [0, 1, 2].map(|i| a.max[i].max(one.max[i])) },
@@ -568,7 +591,7 @@ fn intent_camera(doc: &Document, probe: &dyn SceneProbe, subjects: &[CharacterRe
 	let b = b.ok_or("a shot needs at least one person in the scene to frame")?;
 	let height = b.max[1] - b.min[1];
 	if height <= FRAMING_EPS {
-		return Err(format!("{} has no measurable height yet (its body is still loading); wait a moment and send the same frame_shot again.", subjects[0].id));
+		return Err(Fail::from(format!("{} has no measurable height yet (its body is still loading); wait a moment and send the same frame_shot again.", subjects[0].id)));
 	}
 	let focal = intent.focal_mm.unwrap_or_else(|| filmback.used_height_mm() / (2.0 * math::tan((DEFAULT_FOV_DEG * DEG) / 2.0)));
 	let fov = 2.0 * math::atan(filmback.used_height_mm() / (2.0 * focal));
@@ -591,14 +614,14 @@ fn intent_camera(doc: &Document, probe: &dyn SceneProbe, subjects: &[CharacterRe
 
 /// Put the key at `frame` on shot `id` (replacing one at that frame, which keeps its id) and the subjects.
 #[allow(clippy::too_many_arguments)]
-fn frame_shot(doc: &mut Document, block: &mut Block, probe: &dyn SceneProbe, id: &str, subject_ids: &[String], frame: f64, cam: Option<&Cam>, intent: Option<&crate::value::Intent>) -> Result<(), String> {
+fn frame_shot(doc: &mut Document, block: &mut Block, probe: &dyn SceneProbe, id: &str, subject_ids: &[String], frame: f64, cam: Option<&Cam>, intent: Option<&crate::value::Intent>) -> Result<(), Fail> {
 	let shot = doc.shots().into_iter().find(|s| s.id == id).ok_or("the shot is gone")?;
 	let held_yaw = shot.camera_keys.first().map(|k| k.framing.yaw).unwrap_or(0.0);
 	let mut subjects = Vec::new();
 	for sid in subject_ids {
 		let c = character_view(doc, sid).ok_or_else(|| format!("no character {sid} in this scene"))?;
 		if c.hidden {
-			return Err(format!("{sid} is hidden, so it cannot be framed"));
+			return Err(format!("{sid} is hidden, so it cannot be framed").into());
 		}
 		subjects.push(c);
 	}
@@ -608,7 +631,7 @@ fn frame_shot(doc: &mut Document, block: &mut Block, probe: &dyn SceneProbe, id:
 			let (eye, look, focal) = intent_camera(doc, probe, &subjects, i, frame)?;
 			framing_of(doc, eye, look, focal, held_yaw)?
 		}
-		_ => return Err("a shot needs eye= and look= or size=".into()),
+		_ => return Err(Fail::from("a shot needs eye= and look= or size=")),
 	};
 	let key_id = shot.camera_keys.iter().find(|k| k.frame == frame).map(|k| k.id.clone()).unwrap_or_else(|| block.next_id("camera-key"));
 	let shots = shots_mut(doc).map_err(|e| e.message)?;
@@ -671,13 +694,13 @@ fn write_shot(doc: &mut Document, block: &mut Block, probe: &dyn SceneProbe, run
 	let at = shots.iter().position(|r| r.get("startFrame").and_then(Value::as_f64).unwrap_or(0.0) > start).unwrap_or(shots.len());
 	shots.insert(at, record);
 	block.bind(name, "shot", &id);
-	frame_shot(doc, block, probe, &id, &subject_ids, start, shot.exact.as_ref(), shot.intent.as_ref()).map_err(|m| fail(line, name, m))?;
+	frame_shot(doc, block, probe, &id, &subject_ids, start, shot.exact.as_ref(), shot.intent.as_ref()).map_err(|m| fail_with(line, name, m))?;
 	for k in &shot.keys {
 		let frame = k.frame.unwrap_or(start);
 		if frame > end {
 			return Err(fail(line, name, format!("a key at frame {} lies past the shot's last frame {} on this timeline", fmt_number(frame), fmt_number(end))));
 		}
-		frame_shot(doc, block, probe, &id, &subject_ids, frame, Some(k), None).map_err(|m| fail(line, name, m))?;
+		frame_shot(doc, block, probe, &id, &subject_ids, frame, Some(k), None).map_err(|m| fail_with(line, name, m))?;
 	}
 	Ok(())
 }
@@ -811,7 +834,7 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 			let Some(id) = live(doc, &block, name, "shot") else { continue };
 			let line = line_of(name).max(state.decls.get(name).map(|d| d.line).unwrap_or(0));
 			let subject_ids = subjects_of(&run, &block, shot, None).map_err(|m| fail(line, name, m))?;
-			frame_shot(doc, &mut block, probe, &id, &subject_ids, shot.start, None, shot.intent.as_ref()).map_err(|m| fail(line, name, m))?;
+			frame_shot(doc, &mut block, probe, &id, &subject_ids, shot.start, None, shot.intent.as_ref()).map_err(|m| fail_with(line, name, m))?;
 			out.reframed.push(name.clone());
 		}
 	}

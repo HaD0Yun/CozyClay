@@ -288,7 +288,7 @@ pub struct Stmt {
 }
 
 /// Nesting deeper than this is refused with an error value (a JS engine runs out of stack much later and throws).
-const MAX_NESTING: usize = 400;
+const MAX_NESTING: usize = 160;
 
 struct Parser {
 	toks: Vec<Token>,

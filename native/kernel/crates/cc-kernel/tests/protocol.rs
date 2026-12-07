@@ -75,6 +75,11 @@ fn what_the_measure_lane_still_builds_is_said_never_claimed() {
 		assert!(!text.contains("still stand"), "{answer}");
 	}
 	assert!(text.starts_with("ok: +a | 1 thing (1 box), 0 people, 0 shots"), "{answer}");
+	// a rest the measurement cannot give yet is NOT_BUILT at the person's line, never a mistake of the script
+	let sit = kernel.handle(r#"{"method":"eval","session":"n","params":{"script":"b = box(1, 1, 1)\nana = person(sit, at=(0, 0))"}}"#);
+	if sit.contains(r#""ok":false"#) {
+		assert!(sit.contains(r#""code":"NOT_BUILT""#) && sit.contains(r#""line":2"#), "{sit}");
+	}
 	for request in [r#"{"method":"measure","session":"n"}"#, r#"{"method":"render","session":"n","params":{"view":"plan","width":320,"height":180}}"#] {
 		let response = kernel.handle(request);
 		assert!(response.contains(r#""ok":true"#) || response.contains(r#""code":"NOT_BUILT""#), "{request} -> {response}");
