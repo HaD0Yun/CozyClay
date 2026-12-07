@@ -20,7 +20,9 @@
 //! - `page.measure`: a measurement of a document the page sends with the request (its records as they are now,
 //!   also inside an edit it has not committed yet): `{ "document", "ask": "rest", posture, x, z, heading, scale }`
 //!   answers `{ y, on }` (cc_measure::rest_height), `{ "ask": "people" }` answers `{ facts }`
-//!   (cc_measure::person_facts, with the `clear` facts). It keeps no state.
+//!   (cc_measure::person_facts, with the `clear` facts). Both also answer `notMeasured`: what that document holds
+//!   and the kernel did not read (`Document::uninterpreted`), so the page never takes an answer for a measurement
+//!   of an object the kernel left out. It keeps no state.
 //!
 //! One kernel per module instance; the page is single-threaded.
 
@@ -167,6 +169,11 @@ impl Page {
 	}
 }
 
+/// What the document holds and the kernel does not read, as the Session API's `notMeasured` rows.
+fn not_measured(doc: &Document) -> Value {
+	Value::Arr(doc.uninterpreted().into_iter().map(|u| Value::obj(vec![("what", Value::str(u.what)), ("id", Value::str(u.id)), ("reason", Value::str(u.reason))])).collect())
+}
+
 /// `page.measure { document, ask: "rest" | "people", ... }`: the kernel's measurement of a document the page sends.
 fn page_measure(params: &Value) -> KernelResult<Value> {
 	let document = params.get("document").ok_or_else(|| invalid("\"document\" is the project document to measure", "$.params.document"))?;
@@ -175,11 +182,11 @@ fn page_measure(params: &Value) -> KernelResult<Value> {
 		Some("rest") => {
 			let posture = params.get("posture").and_then(Value::as_str).and_then(Posture::parse).ok_or_else(|| invalid("\"posture\" is stand, sit or lie", "$.params.posture"))?;
 			let rest = cc_measure::rest_height(&doc, posture, number(params, "x", 0.0)?, number(params, "z", 0.0)?, number(params, "heading", 0.0)?, number(params, "scale", 1.0)?)?;
-			Ok(Value::obj(vec![("y", Value::num(rest.y)), ("on", rest.on.map(Value::Str).unwrap_or(Value::Null))]))
+			Ok(Value::obj(vec![("y", Value::num(rest.y)), ("on", rest.on.map(Value::Str).unwrap_or(Value::Null)), ("notMeasured", not_measured(&doc))]))
 		}
 		Some("people") => {
 			let facts = cc_measure::person_facts(&doc)?;
-			Ok(Value::obj(vec![("facts", Value::Arr(facts.iter().map(|f| f.to_value()).collect()))]))
+			Ok(Value::obj(vec![("facts", Value::Arr(facts.iter().map(|f| f.to_value()).collect())), ("notMeasured", not_measured(&doc))]))
 		}
 		_ => Err(invalid("\"ask\" is rest or people", "$.params.ask")),
 	}
@@ -299,5 +306,23 @@ mod tests {
 		let people = result(&call(&ask(vec![("ask", Value::str("people"))])));
 		assert!(people.to_json().contains("\"kind\":\"support\""), "{}", people.to_json());
 		assert!(call(&ask(vec![("ask", Value::str("nothing"))])).contains("INVALID_ARGUMENT"));
+		// every part read: nothing is named as left out
+		assert_eq!(people.get("notMeasured").and_then(Value::as_arr).map(|rows| rows.len()), Some(0));
+	}
+
+	#[test]
+	fn page_measure_names_what_it_did_not_read() {
+		result(&call(r#"{"method":"new","session":"n","params":{"form":"box"}}"#));
+		result(&call(r#"{"method":"eval","session":"n","params":{"script":"bench = box(1.2, 0.45, 0.5)\nana = person(sit, at=(0, 0))"}}"#));
+		let mut doc = result(&call(r#"{"method":"doc","session":"n"}"#)).get("document").unwrap().clone();
+		// the page's user gives the bench a part that is not a plain box
+		let text = doc.to_json().replace(r#""shape":"box""#, r#""shape":"cylinder""#);
+		doc = cc_doc::json::parse(&text).unwrap();
+		let ask = Value::obj(vec![("method", Value::str("page.measure")), ("params", Value::obj(vec![("document", doc), ("ask", Value::str("rest")), ("posture", Value::str("sit"))]))]).to_json();
+		let rest = result(&call(&ask));
+		assert_eq!(rest.get("y").and_then(Value::as_finite), Some(0.0), "the kernel does not read the part");
+		let rows = rest.get("notMeasured").and_then(Value::as_arr).unwrap();
+		assert_eq!(rows.len(), 1, "{rows:?}");
+		assert_eq!(rows[0].get("what").and_then(Value::as_str), Some("object"));
 	}
 }

@@ -16,12 +16,16 @@ export function pageAdapter(appContext) {
 			get document() { return JSON.parse(scenes.checkpoint(projectName())); },
 		};
 	}
-	/** The kernel's scene in the stores: records, timeline length and stage fields, as one composed store edit. */
+	/**
+	 * The kernel's scene in the stores: records, timeline length and stage fields, as one composed store edit. Answers
+	 * the page's history entry of that edit (null when nothing changed), so the bridge knows its own shows.
+	 */
 	function apply(scene) {
 		const now = read().scene, owners = ["objects", "cast", "shot", "stage"].filter(name => domain(name));
 		const objects = scene.objects ?? [], shotDocument = scene.shotDocument ?? null;
 		const stage = Object.fromEntries(Object.entries(scene.stage ?? {}).filter(([key]) => !STAGE_OWN.has(key)));
 		const session = appContext.beginAction(owners[0]);
+		let entry = null;
 		try {
 			for (const name of owners.slice(1)) session.touch(name);
 			session.run(() => {
@@ -40,12 +44,13 @@ export function pageAdapter(appContext) {
 				const stageDomain = domain("stage");
 				if (stageDomain && Object.entries(stage).some(([key, value]) => !same(now?.stage?.[key], value))) stageDomain.write(before => ({ ...before, ...stage }));
 			});
-			session.commit();
+			entry = session.commit()?.historyEntryId ?? null;
 		} catch (error) {
 			session.cancel();
 			throw error;
 		}
 		domain("cast")?.syncTimeline?.();
+		return entry;
 	}
 	return {
 		read, apply,

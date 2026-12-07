@@ -5,9 +5,9 @@
 // and a lying figure on a grid of spots and four headings. Counts what is equal, what differs within 0.01 m, and
 // lists the rest (the kernel reads each part as its flat box, the page drew rounded edges: CONTRACT.md 4.2).
 import { writeFileSync } from "node:fs";
-import { openBrowser, loadStudio, fixture, waitFor } from "./browser-harness.mjs";
+import { openBrowser, loadStudio, fixture, waitFor, outFile } from "./browser-harness.mjs";
 
-const OUT = process.env.OUT ?? "notes-ui/probe-compare.json";
+const OUT = outFile("probe-compare.json");
 const NAMES = (process.env.FIXTURES ?? "01-sit-walk,02-lie,03-multi-shot,04-stacked-nested,05-overlap-gap").split(",");
 const b = await openBrowser();
 const out = [];

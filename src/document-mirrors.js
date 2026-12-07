@@ -34,11 +34,19 @@ export function createDocumentMirrors(appContext) {
 			return { ...entry, ikEdits: ikEditsOf(row), motionTake: savedTakeSource(row?.take) };
 		});
 	};
+	// The kernel block the active scene was loaded with (CONTRACT.md 5): App rebuilds the envelope from the fields it
+	// knows, so the block is read from the scene's stored row, where the loader kept it.
+	const loadedKernel = () => {
+		const scenes = appContext.storeDomain("scenes"), id = scenes?.metadata?.().activeSceneId;
+		return scenes?.read?.().find(row => row.id === id)?.stage?.kernel ?? null;
+	};
 	const actorStageRef = {
-		// a box project's kernel block (src/kernel/scene-kernel.js) rides in the stage it belongs to (CONTRACT.md 5)
+		// a box project's kernel block (src/kernel/scene-kernel.js) rides in the stage it belongs to (CONTRACT.md 5):
+		// the one the page's kernel holds now, else the one the scene was loaded with
 		get current() {
 			const stage = envelope && { ...envelope, characters: stageCharacters() };
-			return stage && appContext.kernelStage ? { ...stage, kernel: appContext.kernelStage } : stage;
+			const kernel = stage && (appContext.kernelStage ?? loadedKernel());
+			return kernel ? { ...stage, kernel } : stage;
 		},
 		set current(value) { envelope = value; },
 	};

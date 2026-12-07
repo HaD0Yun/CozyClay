@@ -2,7 +2,9 @@
 // (tools/headless-chrome.mjs): the scenes document, the project session with its form, before the bundle runs.
 // Used by the kernel browser checks in this folder. STUDIO_URL (default http://127.0.0.1:5601/app/) and CDP_PORT
 // (default 5603) name the ports; the dev server is started by the caller.
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { startChrome, waitFor } from "../../tools/headless-chrome.mjs";
 import { PROJECT_SESSION_KEY } from "../../src/project.js";
 import { SCENES_STORAGE_KEY } from "../../src/scenes.js";
@@ -10,6 +12,14 @@ import { SCENES_STORAGE_KEY } from "../../src/scenes.js";
 export const STUDIO_URL = process.env.STUDIO_URL ?? "http://127.0.0.1:5601/app/";
 export const CDP_PORT = Number(process.env.CDP_PORT ?? 5603);
 export const FIXTURES = new URL("../../native/kernel/fixtures/", import.meta.url);
+
+/** Where a check writes its record: OUT, else `name` in a folder of the system's temporary folder. */
+export function outFile(name) {
+	if (process.env.OUT) return process.env.OUT;
+	const dir = join(tmpdir(), "cozyclay-kernel-checks");
+	mkdirSync(dir, { recursive: true });
+	return join(dir, name);
+}
 
 export const fixture = name => JSON.parse(readFileSync(new URL(`${name}.cclayproject`, FIXTURES), "utf8"));
 

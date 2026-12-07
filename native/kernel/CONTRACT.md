@@ -8,7 +8,7 @@ commit.
 Contents: 1 Scope · 2 Who owns the scene · 3 Workspace and write scopes · 4 Document model · 5 The kernel block ·
 6 Scene language · 7 Session API · 8 Observation · 9 Facts · 10 Camera model · 11 Render look · 12 Transactions and
 journal · 13 Error model · 14 Determinism · 15 Surfaces · 16 Fixtures and proofs · 17 Open questions · 18 What the core
-lane added and settled
+lane added and settled · 19 What the ui lane added and settled
 
 ## 1 Scope
 
@@ -762,18 +762,57 @@ stored as <value>`, or is refused under `strict`.
   (`tools/same-surfaces.mjs`: 92 calls, 0 different) and adds two things only the page calls: a session whose journal
   the page keeps (`open` / `new` with `"pageJournal": true, "lines": [...]`; `journal {}` hands out the lines written
   since the last call), and `page.measure { document, ask: "rest" | "people" }` (cc_measure::rest_height and
-  person_facts on a document the page sends: the records as authored now). cc-wasm depends on cc-doc and cc-measure
-  for them (Cargo.lock changed).
+  person_facts on a document the page sends: the records as authored now; each answer also carries `notMeasured`,
+  the rows of `Document::uninterpreted` for that document). cc-wasm depends on cc-doc and cc-measure for them
+  (Cargo.lock changed).
 - The built module is `src/kernel/cc-kernel.wasm` (the host lane's `build:kernel-wasm` copies
   `target/wasm32-unknown-unknown/release/cc_wasm.wasm` there). The page fetches it only in a box project.
+- Measurement in the page (`src/kernel/kernel-probe.js`): a box project's box person probe is the kernel's, standing
+  in front of the drawn-scene probe the page installs for every form. The kernel answers for what it read; a call
+  whose records hold something it leaves out (a shown object that is not interpreted, a box person with placement
+  keys or a parent) or whose document it refuses is answered by the drawn-scene probe, as on the base, and so is
+  every call before the module has loaded or when it does not load. Nothing is told as measured that the kernel did
+  not measure (rule 7).
 - 17.9: the page keeps its journal lines in the browser's storage beside its scenes (`cozyclay.kernel.v1:<scene id>`,
-  at most 2,000,000 characters; past that the history starts again from the document as it is). The Studio's save
-  and autosave carry `stage.kernel` (src/document-mirrors.js).
-- 17.10: the channel between a page and a sidecar's session is written in `src/kernel/kernel-link.js` (hub commands
-  `kernel_attach`, `kernel_delta`, `kernel_detach`, `kernel_answer` to the page; events `kernel.request`,
-  `kernel.hello` from it). The page is the owner until a sidecar attaches it and again after `kernel_detach`.
+  `{ lines, at }`): at most 2,000,000 characters for all scenes together, and no more than what twice the page's own
+  keys leave of 5,000,000 (what a browser gives one site), so the page's own save never finds the room taken. Other
+  scenes' journals go first, oldest first; a journal that alone does not fit starts again from the document as it
+  is; a document that alone does not fit keeps no journal (its history lives until the page is closed). The
+  Studio's save and autosave carry `stage.kernel` (src/document-mirrors.js): the block the page's kernel holds, else
+  the block the scene was loaded with, so a project written by a kernel session keeps its names through a page that
+  opens and saves it.
+- Undo and redo in the page (owner): the user's undo steps the page's own history first, exactly as on the base
+  (scene names, task guards and the redo line included), and the kernel takes the same step of its own history when
+  that arrives at the page's scene (a patch otherwise). The kernel's history answers where the page has no step
+  left (after a reload: the kept journal) or where the page's next step is a scene the kernel showed
+  (`src/kernel/scene-kernel.js` `leads`).
+- 17.10: the channel between a page and a sidecar's session is written in `src/kernel/kernel-link.js`, in two forms,
+  and the page follows whichever a sidecar speaks. Form A: hub commands `kernel_attach`, `kernel_delta`,
+  `kernel_detach`, `kernel_answer` to the page; events `kernel.request`, `kernel.hello` from it (history steps are
+  asked of the owner; `kernel_detach` hands the document back). Form B, the agent sidecar's own
+  (`bin/agent/box-kernel-session.mjs`): events `kernel.document`, `kernel.delta`, `kernel.patched`, `kernel.refused`
+  to the page; events `kernel.patch`, `kernel.hello` from it (no history steps: the page's own undo reaches the
+  owner as a patch; no hand-back). The page is the owner until a sidecar's document arrives and again after
+  `kernel_detach`, or when the owner leaves a patch unanswered (30 s in form A, 10 s in form B): the page then owns
+  the owner's last document and keeps the unanswered edit.
+- Section 2, follower: an owner whose scene holds nothing yet (a session just started as a new project) is sent what
+  the page's scene holds as the page's first patch, so a scene made in the page is not lost to an empty one; an
+  owner whose scene holds records is shown as it is. A delta that arrives while the user holds a gesture is shown
+  when the gesture ends, and the edit of that gesture goes to the owner as its difference from the scene the user
+  saw. The page shows the owner's active scene in the scene it has open, whatever the two scenes' ids.
 - Section 2, owner mode only: a page edit the Studio's stores took and the kernel's patch check refuses
   (INVALID_ARGUMENT; seen: a timeline made shorter than a pin's frame, which the Studio keeps) is not put back. The
   page's whole document goes into the kernel's history as one commit line with `document` (label `page`), so the page
   shows what the base showed and undo, redo and checkpoints go on across it. A follower is put back as section 2 says.
 - Shot names: kept as the core lane settled (17.3); the Studio's timeline shows whatever name the record holds.
+
+Added by the lane's review, outside the ui lane's write scope (cc-measure, section 3; said here as section 3 asks):
+
+- `cc_measure::Set::column` tells the ends of an interval to the nanometre. Where a vertical line leaves a box is
+  found with a matrix inverse whose last bits depend on the box's other sides, so a 0.9 m box on the floor ended at
+  0.9000000000000001 for some widths and a sitting figure given no height was not rested on it (`top <= reach`,
+  section 6.3; fixture 03's counter). Now a top the records put at the reach is within it whatever the other sides
+  (`crates/cc-measure/tests/from_data.rs`, 1944 boxes; `tools/reach-edge.mjs` counts the base's page beside it: of
+  972 boxes with a top at exactly 0.9 m the base's page, whose vertex heights are 32-bit, rests a sitting figure on
+  486, the kernel on 972). `tools/corpus.mjs` mirrors it; on its 600 documents the kernel's rest heights equal the
+  port's in 7200 of 7200 (7190 before) and the drawn page's in 7055 (7053 before).

@@ -4,6 +4,11 @@
 // with the same three answers (restHeight, pinRest, boxPersonFacts) and the facts in the shape the receipts and
 // entity rows carry (studio-agent-protocol.js boxFact). The kernel reads each part as its declared flat box; the
 // drawn page rounded its edges (CONTRACT.md 4.2).
+//
+// The kernel answers only for what it read. When the records hold something it leaves out (`notMeasured`: an object
+// with a part that is not a plain box, one on a route, a carrier or a parent, another renderer; a box person with
+// placement keys or a parent), or when it refuses the document, the call is answered by the drawn-scene probe that
+// was installed before (`drawn`), as on the base: nothing is told as measured that the kernel did not measure.
 import { pinRest } from "../box-person-path.js";
 import { kernelResult } from "./kernel-wasm.js";
 
@@ -30,23 +35,52 @@ export function pageFact(fact) {
 	return out;
 }
 
+const PROXY_FIGURE = "proxy-figure";
+/** Whether `notMeasured` names something the drawn page would have measured: a shown object, or a box person. */
+function leftOut(notMeasured, { objects = [], characters = [] }) {
+	return (notMeasured ?? []).some(row =>
+		(row.what === "object" && objects.some(o => o.id === row.id && !o.hidden))
+		|| (row.what === "character" && characters.some(c => c.id === row.id && c.model === PROXY_FIGURE && !c.hidden)));
+}
+
 /**
  * The probe over kernel surface `kernel` ({ call }) and `records()`: { objects, characters, frameCount } of the page
- * now. Installed on globalThis.__cozyclayBoxPerson; answers what the drawn probe answered.
+ * now. `drawn` is the probe it stands in front of (the drawn-scene one App installed, or none). Installed on
+ * globalThis.__cozyclayBoxPerson; answers what the drawn probe answered. `probe.answered` counts which side answered.
  */
-export function installKernelProbe(kernel, records) {
+export function installKernelProbe(kernel, records, drawn = globalThis.__cozyclayBoxPerson ?? null) {
 	const measure = params => kernelResult(kernel.call({ method: "page.measure", params }));
+	const answered = { kernel: 0, drawn: 0 };
+	// the kernel's answer, or null when the drawn probe is to answer: the kernel left something out or refused the
+	// document. With no drawn probe (Node) the kernel's answer stands, and a refusal is thrown.
+	const ask = (params, read) => {
+		try {
+			const answer = measure(params);
+			if (drawn && leftOut(answer.notMeasured, read)) { answered.drawn++; return null; }
+			answered.kernel++;
+			return answer;
+		} catch (error) {
+			if (!drawn) throw error;
+			answered.drawn++;
+			return null;
+		}
+	};
 	const probe = {
-		kernel: true,
+		kernel: true, drawn, answered,
 		restHeight: (posture, x, z, heading = 0, scale = 1) => {
 			if (!["sit", "lie"].includes(posture)) return { y: 0, on: null };
 			const now = records();
-			return measure({ document: measuredDocument({ objects: now.objects, frameCount: now.frameCount }), ask: "rest", posture, x, z, heading, scale });
+			const answer = ask({ document: measuredDocument({ objects: now.objects, frameCount: now.frameCount }), ask: "rest", posture, x, z, heading, scale }, { objects: now.objects });
+			return answer ? { y: answer.y, on: answer.on } : drawn.restHeight(posture, x, z, heading, scale);
 		},
 		pinRest: args => pinRest(probe.restHeight, args),
 		boxPersonFacts: ({ characters, objects, frameCount }) => {
+			// only box persons are measured (a rig character's row, with its takes, stays in the page)
+			const people = (characters ?? []).filter(row => row?.model === PROXY_FIGURE);
+			const answer = ask({ document: measuredDocument({ objects, characters: people, frameCount }), ask: "people" }, { objects, characters: people });
+			if (!answer) return drawn.boxPersonFacts({ characters, objects, frameCount });
 			const facts = new Map();
-			for (const fact of measure({ document: measuredDocument({ objects, characters, frameCount }), ask: "people" }).facts) {
+			for (const fact of answer.facts) {
 				const row = pageFact(fact);
 				if (!facts.has(row.characterId)) facts.set(row.characterId, []);
 				facts.get(row.characterId).push(row);

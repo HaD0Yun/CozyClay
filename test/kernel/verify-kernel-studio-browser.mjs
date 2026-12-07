@@ -4,15 +4,15 @@
 // the gizmo call) or the keyboard (Ctrl+Z, Ctrl+Shift+Z); after each, the page's stores and the kernel's document are
 // read and compared record by record and field by field, and the kernel's document is read again from the kernel
 // itself (`doc`), not from the page's copy. Then the page is reloaded and the scene, its undo history and a named
-// checkpoint are found again. Writes a JSON record to OUT (default: the lane's notes folder).
+// checkpoint are found again. Writes a JSON record to OUT (default: a folder under the system's temporary folder).
 //
 // Run: `COZYCLAY_LIVE_PORT=5602 node tools/dev-full.mjs --host 127.0.0.1 --port 5601` in one shell, then
 //      `node test/kernel/verify-kernel-studio-browser.mjs`
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { openBrowser, loadStudio, fixture, waitFor } from "./browser-harness.mjs";
+import { openBrowser, loadStudio, fixture, waitFor, outFile } from "./browser-harness.mjs";
 
-const OUT = process.env.OUT ?? "notes-ui/studio-edits.json";
+const OUT = outFile("studio-edits.json");
 const FIXTURE = process.env.FIXTURE ?? "01-sit-walk";
 const b = await openBrowser();
 const rows = [];
@@ -77,11 +77,34 @@ try {
 	await step("shot add", "shot.create", () => run("shot.create", {}), (before, after) => assert.equal(after.counts.shots, before.counts.shots + 1));
 	const lastShot = await b.cdp.evaluate("window.__cozyclayKernel.pageScene().shotDocument.shots.at(-1).id");
 	await step("shot delete", "shot.remove", () => run("shot.remove", { shotId: lastShot }), (before, after) => assert.equal(after.counts.shots, before.counts.shots - 1));
-	// the keyboard's undo and redo are the kernel's
+	// the keyboard's undo and redo step the page's own history, as on the base, and the kernel takes the same step of its own
 	const undoKey = async () => { await key("z"); await b.cdp.evaluate("new Promise(r => setTimeout(r, 200))"); };
+	const redoKey = async () => { await key("z", true); await b.cdp.evaluate("new Promise(r => setTimeout(r, 200))"); };
+	const history = () => b.cdp.evaluate("(() => { const l = window.__cozyclayKernel.bridge.list(); return { undo: l.undo, redo: l.redo }; })()");
+	let h0 = await history();
 	await step("undo (Ctrl+Z)", "keyboard", undoKey, (before, after) => assert.equal(after.counts.shots, before.counts.shots + 1, "undo brings the deleted shot back"));
+	let h1 = await history();
+	assert.deepEqual(h1, { undo: h0.undo - 1, redo: h0.redo + 1 }, "the kernel took the page's undo as an undo of its own history, not as a new edit");
 	await step("undo again (Ctrl+Z)", "keyboard", undoKey);
-	await step("redo (Ctrl+Shift+Z)", "keyboard", async () => { await key("z", true); await b.cdp.evaluate("new Promise(r => setTimeout(r, 200))"); });
+	await step("redo (Ctrl+Shift+Z)", "keyboard", redoKey);
+	assert.deepEqual(await history(), h1, "undo then redo: the kernel's history is where it was");
+	// a person added and removed, and both undone
+	await step("person add", "character.add", () => run("character.add", { character: { model: "proxy-figure", name: "extra", x: -2, z: 2.5, posture: "stand" } }), (before, after) => assert.equal(after.counts.people, before.counts.people + 1));
+	const extra = await b.cdp.evaluate("window.__cozyclayKernel.pageScene().stage.characters.at(-1).id");
+	await step("person delete", "character.remove", () => run("character.remove", { characterId: extra }), (before, after) => assert.equal(after.counts.people, before.counts.people - 1));
+	await step("undo the delete (Ctrl+Z)", "keyboard", undoKey, (before, after) => assert.equal(after.counts.people, before.counts.people + 1, "the removed person is back"));
+	await step("undo the add (Ctrl+Z)", "keyboard", undoKey, (before, after) => assert.equal(after.counts.people, before.counts.people - 1));
+	await step("redo the add (Ctrl+Shift+Z)", "keyboard", redoKey, (before, after) => assert.equal(after.counts.people, before.counts.people + 1));
+	// an edit the kernel's document does not hold (the scene's name, the scenes store's own history) is undone as on the base
+	const sceneNow = () => b.cdp.evaluate("(() => { const s = window.__cozyclayKernel.pageScene(); return { id: s.id, name: s.name }; })()");
+	const named = await sceneNow();
+	h0 = await history();
+	await step("scene rename", "scene.rename", () => run("scene.rename", { sceneId: named.id, name: "renamed scene" }));
+	assert.equal((await sceneNow()).name, "renamed scene");
+	await step("undo the scene rename (Ctrl+Z)", "keyboard", undoKey);
+	assert.equal((await sceneNow()).name, named.name, "Ctrl+Z after a scene rename puts the scene's name back");
+	assert.deepEqual(await history(), h0, "and leaves the kernel's history where it was");
+	await step("object move after the rename", "object.update", () => run("object.update", { id: o1, patch: { z: 1.75 } }), grow("move"));
 	const listed = await b.cdp.evaluate("window.__cozyclayKernel.bridge.list()");
 	const made = await b.cdp.evaluate("window.__cozyclayKernel.bridge.checkpoint('before reload')");
 	await step("object move after checkpoint", "object.update", () => run("object.update", { id: o1, patch: { x: -1 } }), grow("move"));
@@ -98,7 +121,16 @@ try {
 	assert.equal(afterReload.list.undo, beforeReload.list.undo, "the undo history survives the reload");
 	assert.ok(afterReload.list.checkpoints.some(c => c.name === "before reload"), "the named checkpoint survives the reload");
 	assert.deepEqual(reloaded.own, []);
+	// after the reload the page has no history of its own: the kernel's kept history answers
+	h0 = await history();
 	await step("undo after reload (Ctrl+Z)", "keyboard", undoKey, (before, after) => assert.ok(after.revision > before.revision));
+	assert.deepEqual(await history(), { undo: h0.undo - 1, redo: h0.redo + 1 }, "the kernel's kept history stepped back");
+	await step("undo again after reload (Ctrl+Z)", "keyboard", undoKey);
+	assert.deepEqual(await history(), { undo: h0.undo - 2, redo: h0.redo + 2 });
+	await step("redo after reload (Ctrl+Shift+Z)", "keyboard", redoKey);
+	assert.deepEqual(await history(), { undo: h0.undo - 1, redo: h0.redo + 1 });
+	await step("object move after the kernel's steps", "object.update", () => run("object.update", { id: o1, patch: { x: 0.5 } }), grow("move"));
+	await step("undo the page's own edit (Ctrl+Z)", "keyboard", undoKey);
 	await step("rollback to the checkpoint", "bridge.rollback", () => b.cdp.evaluate("window.__cozyclayKernel.bridge.rollback('before reload').then(r => ({ ok: true, message: JSON.stringify(r) }))"));
 	rows.push({ label: "reload", sameScene: sameScene.length === 0, undo: [beforeReload.list.undo, afterReload.list.undo], checkpoints: afterReload.list.checkpoints, made, listedBefore: listed });
 	const bad = rows.filter(row => row.equalCopy === false || row.equalKernel === false);

@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // The base page and this page, the same user edits: each fixture opened as a box project in both, the same sequence
 // of edits through the page's own action entry (window.__cozyclay.runStudioAction, origin "ui") and the keyboard's
-// undo and redo, with values at both ends of their ranges, each alone. After each step the two pages' scenes (objects,
-// cast rows, shots, timeline length, stage fields) are compared record by record and field by field, with the ids a
+// undo and redo, with values at both ends of their ranges, each alone. After each step the two pages' scenes (name,
+// objects, cast rows, shots, timeline length, stage fields) are compared record by record and field by field, with the ids a
 // page makes from its clock replaced by their order of appearance. Writes every difference to OUT.
 // BASE_URL (default http://127.0.0.1:5606/app/) and STUDIO_URL (default http://127.0.0.1:5604/app/).
 import { writeFileSync } from "node:fs";
-import { openBrowser, fixture, waitFor, seedScript } from "./browser-harness.mjs";
+import { openBrowser, fixture, waitFor, seedScript, outFile } from "./browser-harness.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://127.0.0.1:5606/app/", MINE = process.env.STUDIO_URL ?? "http://127.0.0.1:5604/app/";
-const OUT = process.env.OUT ?? "notes-ui/base-vs-kernel.json";
+const OUT = outFile("base-vs-kernel.json");
 const NAMES = (process.env.FIXTURES ?? "01-sit-walk,02-lie,03-multi-shot,04-stacked-nested,05-overlap-gap,07-empty").split(",");
 
 /** The steps for a scene read from the page: [label, kind, args] with kind an action id or "undo" / "redo". */
@@ -51,7 +51,20 @@ function steps(s) {
 			["pin move", "character.moveWaypoint", { characterId: p, frame: 300, position: { x: 2.5, z: -0.5 } }],
 			["pin delete", "character.removeWaypoint", { characterId: p, frame: 300 }],
 			["undo", "undo"], ["redo", "redo"],
+			["person add standing", "character.add", { character: { model: "proxy-figure", name: "extra", x: -2, z: 2.5, posture: "stand" } }],
+			["person add sitting by the first object", "character.add", { character: { model: "proxy-figure", name: "sitter", x: s.objects[0]?.x ?? 0, z: s.objects[0]?.z ?? 0, posture: "sit" } }],
+			["undo", "undo"], ["undo", "undo"], ["redo", "redo"],
+			["person delete", "character.remove", { characterId: p }],
+			["undo", "undo"], ["redo", "redo"], ["undo", "undo"],
 		] : []),
+		...(o ? [
+			["object delete", "object.remove", { ids: [o] }],
+			["undo", "undo"], ["redo", "redo"], ["undo", "undo"],
+		] : []),
+		// the scene's name is the scenes store's own (the kernel's document does not hold it): its undo is the page's
+		["scene rename", "scene.rename", { sceneId: s.sceneId, name: "second name" }],
+		["move after the rename", "object.sculpt", box(-3, -3)],
+		["undo", "undo"], ["undo", "undo"], ["redo", "redo"],
 		["timeline shortest", "shot.setTimeline", { frameCount: 24 }],
 		["timeline long", "shot.setTimeline", { frameCount: 2400 }],
 		["shot add", "shot.create", {}],
@@ -73,7 +86,7 @@ const b = await openBrowser();
 const read = () => b.cdp.evaluate(`(() => {
 	const saved = JSON.parse(localStorage.getItem("cozyclay.scenes.v5")), scene = saved.scenes.find(s => s.id === saved.activeSceneId) ?? saved.scenes[0];
 	const { kernel, ...stage } = scene.stage;
-	return { objects: scene.objects, stage, shotDocument: scene.shotDocument };
+	return { name: scene.name, objects: scene.objects, stage, shotDocument: scene.shotDocument };
 })()`);
 async function runAll(url, name) {
 	const project = fixture(name);
@@ -81,6 +94,7 @@ async function runAll(url, name) {
 	const scene = await b.cdp.evaluate(`(() => ({ objects: window.__cozyclay.objects.map(o => ({ id: o.id })), people: window.__cozyclay.characters.map(c => ({ id: c.id })), shots: [] }))()`);
 	const project0 = project.scenes.scenes.find(s => s.id === project.scenes.activeSceneId) ?? project.scenes.scenes[0];
 	scene.shots = (project0.shotDocument?.shots ?? []).map(x => ({ id: x.id, startFrame: x.startFrame, endFrame: x.endFrame }));
+	scene.sceneId = project0.id;
 	const states = [];
 	for (const [label, kind, args] of steps(scene)) {
 		if (kind === "undo" || kind === "redo") await b.cdp.evaluate(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", ctrlKey: true, metaKey: true, shiftKey: ${kind === "redo"}, bubbles: true }))`);

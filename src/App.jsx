@@ -248,7 +248,7 @@ import { clipFrame, loadLowvisClip } from "./lowvis/studio/clip-load.js";
 import { usePlaybackSubjectPosition } from "./motion/playback-subject.js";
 import { studioBusy } from "./studio-busy.js";
 import { withTops } from "./lowvis/studio/tops.js";
-import { installBoxPersonProbe } from "./box-person-probe.js"; import { kernelLinkHandlers, loadBoxKernel } from "./kernel/kernel-link.js";
+import { installBoxPersonProbe } from "./box-person-probe.js"; import { kernelLinkEvent, kernelLinkHandlers, loadBoxKernel } from "./kernel/kernel-link.js";
 import { contactGaps } from "./lowvis/studio/gaps.js";
 import { CraneTurnRings } from "./crane-turn-rings.jsx"; import { railViewAt } from "./camera-rail-head.js";
 import { characterGizmoObject as buildCharacterGizmoObject, characterGizmoView, followCameraActive, playbackSceneWithTrack, updateShotMetrics } from "./stage-gizmo.js";
@@ -2396,14 +2396,9 @@ export default function App() {
 			capture_plan_png: (args = {}) => appContext.live.state.capturePlanPng(requestedCaptureOutput(args) ?? undefined),
 	};
 	// A box project's scene truth is the scene kernel (src/kernel/box-kernel.js, loaded only for this form): it owns the
-	// document, takes every store edit as a patch, answers undo and redo, and measures the box persons from the records.
+	// document, takes every store edit as a patch, follows the page's undo and redo, and measures the box persons from the records.
 	const projectForm = scenesDomain.sceneForm;
-	// Any other form keeps the drawn-scene probe: what a capsule figure rests on or walks through (box-person-probe.js)
-	useEffect(() => {
-		if (projectForm === "box") return undefined;
-		const probe = installBoxPersonProbe(() => mcpCaptureRef.current?.scene);
-		return () => { if (globalThis.__cozyclayBoxPerson === probe) delete globalThis.__cozyclayBoxPerson; };
-	}, [projectForm]);
+	useEffect(() => { installBoxPersonProbe(() => mcpCaptureRef.current?.scene); }, []); // box previs: what a capsule figure rests on or walks through (box-person-probe.js); a box project's kernel stands in front of it
 	useEffect(() => {
 		if (projectForm !== "box") return undefined;
 		let stop = null, gone = false;
@@ -2462,6 +2457,7 @@ export default function App() {
 						return minted;
 					},
 					onEvent: (name, payload) => {
+						if (kernelLinkEvent(name, payload)) return; // a sidecar's kernel session (src/kernel/kernel-link.js)
 						if (name !== "motion_job" || typeof payload.taskId !== "string") return;
 						if (["failed", "cancelled", "expired"].includes(payload.status)) {
 							setToast(payload.outcome?.message ?? ko(`Motion job ${payload.status}.`, `모션 작업이 중단됐어요 (${payload.status}).`, `动作任务已中止（${payload.status}）。`));

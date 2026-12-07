@@ -11,10 +11,10 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { startLiveHub } from "../../mcp/live-hub.mjs";
-import { openBrowser, loadStudio, fixture, waitFor, FIXTURES } from "./browser-harness.mjs";
+import { openBrowser, loadStudio, fixture, waitFor, FIXTURES, outFile } from "./browser-harness.mjs";
 
 const LIVE_PORT = Number(process.env.LIVE_PORT ?? 5605);
-const OUT = process.env.OUT ?? "notes-ui/same-picture";
+const OUT = outFile("same-picture");
 mkdirSync(OUT, { recursive: true });
 const names = (process.env.FIXTURES?.split(",") ?? readdirSync(FIXTURES).filter(f => f.endsWith(".cclayproject")).map(f => f.slice(0, -13))).sort();
 const hub = await startLiveHub(LIVE_PORT);

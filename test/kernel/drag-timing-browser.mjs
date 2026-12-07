@@ -5,9 +5,9 @@
 // (requestAnimationFrame, then a task after it: the frame the move was drawn in). Prints the median, p90, max and the
 // time from the release to the page settling (the kernel's patch on this side). STUDIO_URL names the page.
 import { writeFileSync } from "node:fs";
-import { openBrowser, loadStudio, fixture, waitFor } from "./browser-harness.mjs";
+import { openBrowser, loadStudio, fixture, waitFor, outFile } from "./browser-harness.mjs";
 
-const OUT = process.env.OUT ?? `notes-ui/drag-timing-${process.env.LABEL ?? "run"}.json`;
+const OUT = outFile(`drag-timing-${process.env.LABEL ?? "run"}.json`);
 const MOVES = 200;
 const b = await openBrowser();
 let failed = null, result = null;

@@ -13,10 +13,10 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { existsSync, writeFileSync } from "node:fs";
 import { startLiveHub } from "../../mcp/live-hub.mjs";
-import { openBrowser, loadStudio, fixture, waitFor } from "./browser-harness.mjs";
+import { openBrowser, loadStudio, fixture, waitFor, outFile } from "./browser-harness.mjs";
 
 const LIVE_PORT = Number(process.env.LIVE_PORT ?? 5605);
-const OUT = process.env.OUT ?? "notes-ui/hub-follower.json";
+const OUT = outFile("hub-follower.json");
 const binary = new URL("../../native/kernel/target/release/cozykernel", import.meta.url);
 assert.ok(existsSync(binary), "build the native kernel first");
 const child = spawn(binary.pathname, ["serve"], { stdio: ["pipe", "pipe", "inherit"] });

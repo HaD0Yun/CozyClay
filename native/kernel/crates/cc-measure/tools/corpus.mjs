@@ -111,7 +111,8 @@ function recordSet(objects) {
 		return [lo, hi];
 	};
 	return {
-		column: (x, z) => boxes.flatMap(b => { const t = line(b, [x, 0, z], [0, 1, 0]); return t ? [{ id: b.id, bottom: t[0], top: t[1] }] : []; }),
+		// ends told to the nanometre, as the kernel's Set::column tells them
+		column: (x, z) => boxes.flatMap(b => { const t = line(b, [x, 0, z], [0, 1, 0]), nm = v => Math.round(v * 1e9) / 1e9; return t ? [{ id: b.id, bottom: nm(t[0]), top: nm(t[1]) }] : []; }),
 		along: (origin, direction, far) => {
 			const n = Math.hypot(direction.x, direction.z), dir = [direction.x / n, 0, direction.z / n], hits = [];
 			for (const b of boxes) { const t = line(b, [origin.x, origin.y, origin.z], dir); if (t && t[0] > 0 && t[0] <= far) hits.push({ id: b.id, distance: t[0] }); }
