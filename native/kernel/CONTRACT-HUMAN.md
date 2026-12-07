@@ -110,12 +110,14 @@ of the engine's own joints.
 | state | when | told |
 | --- | --- | --- |
 | `Posed` | `motionTake` holds a raw track of rig `x-bot-tpose`, 65 bones, and no `edit`, no `baked`; the row has no `ikEdits`, no `pose`, no waypoint, no parent, `look` null; the track's `scale` equals `row.scale x look body` within 1e-6 (`install-action.js:36-37`) | body facts (section 5) |
-| `NoTake` | `motionTake` is null and none of the fields above is set | `notMeasured`: `no installed take: the document holds no pose of this body; counted and drawn as a box W x H x D m at its place`. The box: the look's standing height `x scale` (`figure.js:23`, `:65`) by the box person's width and depth scaled with it (0.5 and 0.22 at 1.7 m, `src/proxy-figure-shape.js:7-21`), on the row's place, turned by `rot` |
+| `NoTake` | `motionTake` is null and none of the fields above is set | `notMeasured`: `no installed take: the document holds no pose of this body; the kernel counts and draws it as a box W x H x D m at its place` (the Studio draws such a row its own way: the sentence speaks of the kernel's facts and pictures). The box: the look's standing height `x scale` (`figure.js:23`, `:65`) by the box person's width and depth scaled with it (0.5 and 0.22 at 1.7 m, `src/proxy-figure-shape.js:7-21`), on the row's place, turned by `rot` |
 | `NotRead(reason)` | anything else: a take without `spec.raw` (a compiled spec), a timing edit, baked fixes, IK edits, a pose, waypoints beside a take, a parent, look "slab", a track of another size | `notMeasured` with the reason; not counted in a shot, not drawn |
 
 Objects a take moves: `cc_body::object_pose_at` gives, for an object id that is a key of a `Posed` body's
-`raw.objects`, its base pivot and turn at a frame (carried as in step 2) and whether it is shown. Such an object is
-measured and drawn where its track puts it at that frame; without a track, where its record puts it.
+`raw.objects`, its base pivot and turn at a frame and whether it is shown, in the world as the track holds them:
+the Studio draws an object track there (`src/object-travel.js:73` trackMatrix), so a row moved after its take
+carries its body (step 2) and not the objects its take moves. Such an object is measured and drawn where its track
+puts it at that frame; without a track, where its record puts it.
 
 ### 2.4 Set records a human project's agent writes
 
@@ -130,7 +132,7 @@ Object records are CONTRACT.md 4.2. Round 2 adds:
   parent, route or carrier): one box `footprint.width x height x footprint.depth`, its underside's middle on the
   object's origin, under the object's place, turn and scale. It is measured and drawn as that box, and every fact
   text that reads it names the object with `(its bounding box)`; `notMeasured` lists it once:
-  `measured and drawn as its bounding box W x H x D m: its parts are not plain boxes`. A lane that reads a part's
+  `the kernel measures and draws it as its bounding box W x H x D m: its parts are not plain boxes`. A lane that reads a part's
   true shape replaces the sentence for that shape in this file.
 - `made { by, motion, prop }` on a stand-in a motion added (`src/object-made.js`, `install.js:71`): carried.
 - `attach { characterId, bone }` (`src/scene-objects.js:272`, `:897`): an object on a bone. Carried, not measured,
@@ -221,8 +223,8 @@ their people. `inspect` shows an ask with its state: `m1 = motion("...", who=[an
 
 ### 3.5 Shots, queries
 
-- A shot's subjects may be rig figures. Framing from a size word reads `SceneProbe::person_bounds`, which for a
-  rig figure is `cc_body::bounds_at` at the shot's first frame. `over=shot | travel` stays refused with round 1's
+- A shot's subjects may be rig figures. Framing from a size word reads `SceneProbe::figure_bounds` (section 12),
+  which for a rig figure is `cc_body::bounds_at` at the shot's first frame. `over=shot | travel` stays refused with round 1's
   sentence, "box people" replaced by "this kernel" (section 10.4).
 - `facts(ana)`: the body facts of section 5. `gap(a, b)` with a rig figure reads its box at frame 0.
 
@@ -292,7 +294,7 @@ Constants are `cc_measure::body`'s, each with the line it keeps.
 
 | kind | fields | text (after the frames) | keeps the meaning of |
 | --- | --- | --- | --- |
-| `pose` | `at: [ { frame, hips: [x, y, z], facing: deg \| "up" \| "down" } ]` | `hips [0.02, 0.97, -0.01] facing 86; f72 hips [...] facing 74; ...` | `bin/agent/motion-facts.mjs:24-28` hipsAt (facing = the Hips joint's forward on the floor plane, 0..359; up or down when its level part is under 0.5), `:49` the frames: 0, the first frame of each action of the body's kept spec (`spec.lowvis.spec[<as>]`), the last; at most 8 (`:8`, `:31`). No kept spec: frame 0, the last, and 6 spread between |
+| `pose` | `at: [ { frame, hips: [x, y, z], facing: deg \| "up" \| "down" } ]` | `f0 hips [0.02, 0.97, -0.01] facing 86; f72 hips [...] facing 74; ...` (every place with its frame, the line `motion-facts.mjs` writes) | `bin/agent/motion-facts.mjs:24-28` hipsAt (facing = the Hips joint's forward on the floor plane, 0..359; up or down when its level part is under 0.5), `:49` the frames: 0, the first frame of each action of the body's kept spec (`spec.lowvis.spec[<as>]`), the last; at most 8 (`:8`, `:31`). No kept spec: frame 0, the last, and 6 spread between |
 | `travel` | `distanceM`, `seconds`, `speedMps`, `verbs`? | `walk: 2.03 m in 6.1 s (0.33 m/s)` / `moves 2.03 m in 6.1 s (0.33 m/s)` | `src/lowvis/pi/measure.mjs:280-298`: the Hips joint's path on the floor plane over the frames it moves faster than 0.05 m/s; one fact per run of walk, run or push actions of the kept spec (`:257`, `:283-289`), else one over the take. Steps and cadence need the engine's foot contacts, which no document holds: not told |
 | `floor` | `lowestM` (negative: under), `part`, `atFrame` | `right foot 0.03 m under the floor at f77` | `measure.mjs:65` (lowest joint), `:75-76` (toe tip and sole of each foot, `solve.js:41-42`), told past 0.01 m under (`:89-90`); one fact per body and run of frames |
 | `inside` | `objectId`, `part`, `depthM`, `atFrame`, `frameCount` | `RightFoot 0.18 m inside sculpt "post" at f77, deeper than 0.02 m on 24 frames` (the part by its joint's name, as inside.mjs names it) | `src/lowvis/pi/inside.mjs:58`, `:177`: a drawn part deeper than 0.025 m x the body's size inside an object's box; one fact per body and object over the frames it holds, at its deepest |
@@ -466,7 +468,23 @@ Settled:
   rig figure with no take was not checked.
 - 10.3: measured on the document as it is; a row moved after its take carries the take (2.3 step 2).
 
-Not done in this lane's scope, needed at the merge: `cc-kernel` (`Session::not_measured`, observe.rs) and
-`cc-wasm` list `doc.uninterpreted()`; in a human project they must list `cc_measure::not_measured(doc)`, else a
-posed figure whose facts are told is also listed as "a rig character, carried; not measured, not drawn" (rule 7).
-The language's framing from a size word must call `SceneProbe::figure_bounds`.
+Done by the body lane's review outside its write scope, one line each, so that the merged kernel needs no further
+edit: `cc-kernel/src/observe.rs` `not_measured` and `cc-wasm/src/lib.rs` `not_measured` list
+`cc_measure::not_measured(doc)` (a box project's list is `Document::uninterpreted`, unchanged); `cc-lang/src/records.rs`
+`intent_camera` frames through `SceneProbe::figure_bounds(doc, ...)`. Left for the lane that owns the line: the
+language's `gap(a, b)` with a rig figure (section 3.5) must ask `figure_bounds` too; through `person_bounds` it
+answers `not measured: <id> is a x-bot-tpose character: only a box person's place and box are read from its row`.
+
+Changed by the review (sections 2.3, 2.4, 5 hold the new text):
+
+- An object a take moves is read in the world as its track holds it, not carried with a row moved after the take
+  (the Studio draws it so); only the body goes with the row.
+- `pose` writes every place with its frame (`f0 hips ...; f72 hips ...`): after the fact's `f0-95` a place without a
+  frame read as the place over all of them.
+- `inside` against another body names it by its script name when the kernel block binds one, else by its id.
+- The two `notMeasured` sentences of this round say `the kernel counts and draws` / `the kernel measures and draws`:
+  a video drawn by the Studio (6.2) shows the figure and the shape the Studio's way.
+- A hidden rig figure is not listed (it is neither measured nor drawn, as a hidden box person).
+- `cc_measure::person_bounds` and `placement_at` refuse a row that is no box person with
+  `<id> is a <model> character: only a box person's place and box are read from its row` (round 1's sentence said
+  "only box people are placed by the kernel in this round", which a human project makes untrue).

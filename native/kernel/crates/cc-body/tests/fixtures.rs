@@ -142,3 +142,47 @@ fn a_new_human_project_has_the_stage_the_studio_writes() {
 	let boxed = Document::new_project(cc_doc::model::Form::Box);
 	assert!(boxed.scene().and_then(|s| s.path(&["stage", "figureBody"])).is_none(), "a box project is made as in round 1");
 }
+
+/// CONTRACT-HUMAN.md 2.3 step 2: a row moved and turned after its take went in carries the body (the Studio's rig
+/// root holds the row's place); an object the take moves stays where the track holds it in the world (the Studio
+/// draws an object track there). The expected places are worked out here from the unmoved document: a turn of 90
+/// degrees about +y sends (x, y, z) to (z, y, -x).
+#[test]
+fn a_row_moved_after_its_take_carries_the_body_and_leaves_the_tracked_object() {
+	let text = read("h04-two", ".cclayproject");
+	let before = Document::parse(&text).unwrap();
+	let mut moved = Document::parse(&text).unwrap();
+	let (shift, turn) = ([1.5, 0.2, -0.7], 90.0);
+	{
+		let row = moved.scene_mut().unwrap().get_mut("stage").unwrap().get_mut("characters").unwrap().as_arr_mut().unwrap().get_mut(0).unwrap();
+		let was = [row.get("x").and_then(Value::as_f64).unwrap(), row.get("y").and_then(Value::as_f64).unwrap_or(0.0), row.get("z").and_then(Value::as_f64).unwrap(), row.get("rot").and_then(Value::as_f64).unwrap()];
+		row.set("x", Value::num(was[0] + shift[0]));
+		row.set("y", Value::num(was[1] + shift[1]));
+		row.set("z", Value::num(was[2] + shift[2]));
+		row.set("rot", Value::num(was[3] + turn));
+	}
+	let moved = Document::parse(&moved.to_json()).unwrap();
+	let (a, b) = (cc_body::bodies(&before).unwrap(), cc_body::bodies(&moved).unwrap());
+	assert_eq!(a[0].id, "char-h1");
+	assert!(matches!(b[0].state, cc_body::BodyState::Posed(_)), "{:?}", b[0].state);
+	let from = a[0].at;
+	let to = [from[0] + shift[0], from[1] + shift[1], from[2] + shift[2]];
+	let mut worst = 0.0f64;
+	for f in [0u32, 37, 96, 191] {
+		let (p, q) = (cc_body::pose_at(&before, &a[0], f).unwrap(), cc_body::pose_at(&moved, &b[0], f).unwrap());
+		for j in 0..cc_body::JOINT_COUNT {
+			let d = [p.joints[j][0] - from[0], p.joints[j][1] - from[1], p.joints[j][2] - from[2]];
+			let want = [to[0] + d[2], to[1] + d[1], to[2] - d[0]];
+			worst = worst.max(far(&q.joints[j], &want));
+			// the joint's own forward direction turns with it
+			let (ahead, was) = (cc_body::q_rotate(q.quats[j], [0.0, 0.0, 1.0]), cc_body::q_rotate(p.quats[j], [0.0, 0.0, 1.0]));
+			worst = worst.max(far(&ahead, &[was[2], was[1], -was[0]]));
+		}
+		// the other body's row did not move: neither did it
+		assert_eq!(cc_body::pose_at(&before, &a[1], f).unwrap(), cc_body::pose_at(&moved, &b[1], f).unwrap());
+		// the block char-h1's take moves is where the track holds it, in both documents
+		assert_eq!(cc_body::object_pose_at(&a, "sculpt-2", f).unwrap(), cc_body::object_pose_at(&b, "sculpt-2", f).unwrap(), "f{f}");
+	}
+	assert!(worst < 1e-9, "{worst}");
+	println!("a row moved by {shift:?} and turned {turn} degrees: 68 joints and their forward directions within {worst:.12} m of the turn worked out by hand; the tracked object unmoved");
+}

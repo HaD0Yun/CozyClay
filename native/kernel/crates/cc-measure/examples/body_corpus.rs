@@ -105,7 +105,7 @@ fn main() {
 			let line = js.path(&["agent", "bodies"]).and_then(|b| b.get(&format!("{writer} ({id})")).or_else(|| b.get(writer))).and_then(Value::as_str).unwrap_or("");
 			let ours = of(FactKind::Pose, id);
 			pose.compared += 1;
-			if ours.len() == 1 && format!("f0 {}", ours[0].text) == line {
+			if ours.len() == 1 && ours[0].text == line {
 				pose.agree += 1;
 			} else {
 				pose.disagree.push(format!("{stem} {id}: kernel {:?} | JavaScript {line}", ours.first().map(|f| &f.text)));

@@ -773,19 +773,21 @@ pub fn lowest_at(body: &Body, pose: &Pose) -> KernelResult<(f64, f64)> {
 }
 
 /// Where the takes of `bodies` put object `object_id` at `frame`; none when no take moves or hides it. The first
-/// posed body in cast order whose take has a track of the object answers (an object one take moves).
+/// posed body in cast order whose take has a track of the object answers (an object one take moves). An object
+/// track is in the world as the take holds it: the Studio draws it there (src/object-travel.js:73 trackMatrix) and
+/// only the body goes with a row that was moved after its take (the rig root holds the row's place), so nothing
+/// is carried here.
 pub fn object_pose_at(bodies: &[Body], object_id: &str, frame: u32) -> KernelResult<Option<ObjectPose>> {
 	for body in bodies {
 		let BodyState::Posed(take) = &body.state else { continue };
 		let Some(track) = take.objects.iter().find(|o| o.object_id == object_id) else { continue };
 		let k = frame.min(take.frames.saturating_sub(1)) as usize;
-		let carry = Carry::of(body, take);
 		let shown = track.vis.as_ref().map(|v| v[k] != 0).unwrap_or(true);
 		let (pivot, quat) = match (&track.pos, &track.quat) {
 			(Some(p), Some(q)) => {
 				let at = [p[k * 3] as f64, p[k * 3 + 1] as f64, p[k * 3 + 2] as f64];
 				let turn = [q[k * 4] as f64, q[k * 4 + 1] as f64, q[k * 4 + 2] as f64, q[k * 4 + 3] as f64];
-				(Some(carry.point(at)), Some(carry.quat(turn)))
+				(Some(at), Some(turn))
 			}
 			_ => (None, None),
 		};

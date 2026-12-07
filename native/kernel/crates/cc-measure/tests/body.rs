@@ -30,13 +30,13 @@ fn body_facts_equal_what_the_javascript_tells() {
 		let js = cc_doc::json::parse(&read(name, ".facts.json")).unwrap();
 		let facts = body_facts(&doc).unwrap();
 		let ids = js.path(&["ids", "characters"]).and_then(Value::as_obj).unwrap();
-		// pose: the agent's line "f0 hips [...] facing d; f72 ..." is the fact's text with its first frame in front
+		// pose: the agent's line "f0 hips [...] facing d; f72 ..." is the fact's text
 		for (writer, studio) in ids {
 			let studio = studio.as_str().unwrap();
 			let line = js.path(&["agent", "bodies"]).and_then(|b| b.get(&format!("{writer} ({studio})")).or_else(|| b.get(writer))).and_then(Value::as_str).unwrap();
 			let pose = of(&facts, FactKind::Pose, studio);
 			assert_eq!(pose.len(), 1, "{name} {studio}");
-			assert_eq!(format!("f0 {}", pose[0].text), line, "{name} {studio}: pose");
+			assert_eq!(pose[0].text, line, "{name} {studio}: pose");
 			// travel: one fact per run of walk, run or push actions, distance, seconds and speed as the JavaScript's
 			let travel: Vec<&Value> = js.get("travel").and_then(Value::as_arr).unwrap().iter().filter(|t| t.get("who").and_then(Value::as_str) == Some(writer)).collect();
 			let ours = of(&facts, FactKind::Travel, studio);
@@ -99,7 +99,7 @@ fn not_measured_names_each_row_it_does_not_read() {
 	let before = Document::parse(&read("h02-walk", ".before.cclayproject")).unwrap();
 	let list = cc_measure::not_measured(&before);
 	assert_eq!(list.len(), 1, "{list:?}");
-	assert_eq!(list[0].reason, "no installed take: the document holds no pose of this body; counted and drawn as a box 0.49 x 1.65 x 0.21 m at its place");
+	assert_eq!(list[0].reason, "no installed take: the document holds no pose of this body; the kernel counts and draws it as a box 0.49 x 1.65 x 0.21 m at its place");
 	assert!(body_facts(&before).unwrap().is_empty());
 }
 
@@ -245,7 +245,79 @@ fn a_shape_that_is_not_a_plain_box_is_read_by_its_bounding_box_and_says_so() {
 	assert!(inside[0].text.contains("inside sculpt \"post\" (its bounding box) at f"), "{}", inside[0].text);
 	assert!(facts.iter().filter(|f| f.kind == FactKind::Contact).all(|f| f.text.contains("(its bounding box)")));
 	let list = cc_measure::not_measured(&doc);
-	assert!(list.iter().any(|u| u.id == "sculpt" && u.reason == "measured and drawn as its bounding box 0.2 x 1.2 x 0.2 m: its parts are not plain boxes"), "{list:?}");
+	assert!(list.iter().any(|u| u.id == "sculpt" && u.reason == "the kernel measures and draws it as its bounding box 0.2 x 1.2 x 0.2 m: its parts are not plain boxes"), "{list:?}");
 	// a box project keeps round 1: such an object is carried and not measured
 	assert!(cc_measure::Set::of(&doc).bounded == vec!["sculpt".to_string()]);
+}
+
+fn rows_mut(doc: &mut Document) -> &mut Vec<Value> {
+	doc.scene_mut().unwrap().get_mut("stage").unwrap().get_mut("characters").unwrap().as_arr_mut().unwrap()
+}
+
+#[test]
+fn a_hidden_rig_figure_gives_no_fact_and_is_not_listed_as_a_box() {
+	for name in ["h02-walk", "h02-walk.before"] {
+		let mut doc = Document::parse(&read(name, ".cclayproject")).unwrap();
+		rows_mut(&mut doc)[0].set("hidden", Value::Bool(true));
+		let doc = Document::parse(&doc.to_json()).unwrap();
+		assert!(body_facts(&doc).unwrap().is_empty(), "{name}");
+		let list = cc_measure::not_measured(&doc);
+		assert!(list.iter().all(|u| u.what != "character"), "{name}: a hidden figure is neither counted nor drawn, and nothing says it is: {list:?}");
+	}
+}
+
+#[test]
+fn a_body_in_another_body_is_told_by_the_name_the_script_gave_it() {
+	// h04: the second body's row is put where the first stands, so their drawn parts overlap from frame 0
+	let mut doc = Document::parse(&read("h04-two", ".cclayproject")).unwrap();
+	let first = [0.0, 0.0];
+	{
+		let rows = rows_mut(&mut doc);
+		rows[1].set("x", Value::num(first[0] + 0.1));
+		rows[1].set("z", Value::num(first[1]));
+		// the take goes with its row (2.3 step 2): the placement is where the row stood
+	}
+	let plain = Document::parse(&doc.to_json()).unwrap();
+	let inside = |doc: &Document| -> Vec<Fact> { body_facts(doc).unwrap().into_iter().filter(|f| f.kind == FactKind::Inside && f.data.get("objectId").and_then(Value::as_str) == Some("lowvis-b")).collect() };
+	let told = inside(&plain);
+	assert_eq!(told.len(), 1, "one fact for the pair, told for the earlier body: {told:?}");
+	assert_eq!(told[0].subject, "char-h1");
+	assert!(told[0].text.contains(" m inside lowvis-b (the boxes round both bodies' drawn parts) at f"), "{}", told[0].text);
+	// the depth told is no deeper than the two bodies' boxes can overlap: under the larger body's width
+	let depth = told[0].data.get("depthM").and_then(Value::as_f64).unwrap();
+	assert!(depth > 0.02 && depth < 0.6, "{depth}");
+	// with a script name bound to the row, the fact names the body by it
+	let block = cc_doc::json::parse(r#"{"version":1,"counters":{},"names":[{"name":"bo","kind":"person","id":"lowvis-b","source":"bo = person()","value":{"kind":"person"}}],"vars":[],"macros":[]}"#).unwrap();
+	doc.scene_mut().unwrap().get_mut("stage").unwrap().set(cc_doc::model::KERNEL_BLOCK_KEY, block);
+	let named = Document::parse(&doc.to_json()).unwrap();
+	let told = inside(&named);
+	assert_eq!(told.len(), 1);
+	assert!(told[0].text.contains(" m inside bo (the boxes round both bodies' drawn parts) at f"), "{}", told[0].text);
+	println!("{}", told[0].text);
+}
+
+#[test]
+fn a_camera_between_two_keys_is_anchored_on_the_subject_s_hips() {
+	// h02 walks. Two keys, each the same offset from where the Hips are at its frame: between them the camera is
+	// that offset from the middle of the two anchors (src/camera-move.js interpolateFraming at the ease's half way)
+	let mut doc = Document::parse(&read("h02-walk", ".cclayproject")).unwrap();
+	let bodies = cc_body::bodies(&doc).unwrap();
+	let (a, b) = (0u32, 96u32);
+	assert!(doc.frame_count() > b);
+	let (ha, hb) = (cc_body::hips_at(&bodies[0], a).unwrap(), cc_body::hips_at(&bodies[0], b).unwrap());
+	assert!(((ha[0] - hb[0]).powi(2) + (ha[2] - hb[2]).powi(2)).sqrt() > 0.5, "the body travels between the keys: {ha:?} {hb:?}");
+	let offset = [1.25, 3.5];
+	let key = |id: &str, frame: u32, h: [f64; 3]| format!(r#"{{"id":"{id}","frame":{frame},"framing":{{"pos":{{"x":{},"y":1.4,"z":{}}},"yaw":0.3,"pitch":-0.1,"fovDeg":40}}}}"#, h[0] + offset[0], h[2] + offset[1]);
+	let shot = cc_doc::json::parse(&format!(r#"{{"id":"shot-k1","name":"s","startFrame":0,"endFrame":{b},"subjectIds":["char-h1"],"cameraKeys":[{},{}],"camera":{{"mode":"keys"}}}}"#, key("camera-key-k1", a, ha), key("camera-key-k2", b, hb))).unwrap();
+	doc.scene_mut().unwrap().get_mut("shotDocument").unwrap().get_mut("shots").unwrap().as_arr_mut().unwrap().push(shot);
+	let doc = Document::parse(&doc.to_json()).unwrap();
+	let cam = cc_measure::camera_at(&doc, "shot-k1", ((a + b) / 2) as f64).unwrap();
+	let want = [(ha[0] + hb[0]) / 2.0 + offset[0], (ha[2] + hb[2]) / 2.0 + offset[1]];
+	assert!((cam.position[0] - want[0]).abs() < 1e-9 && (cam.position[2] - want[1]).abs() < 1e-9, "{:?} against {want:?}", cam.position);
+	// at a key the camera is the key
+	let at_a = cc_measure::camera_at(&doc, "shot-k1", a as f64).unwrap();
+	assert!((at_a.position[0] - (ha[0] + offset[0])).abs() < 1e-12);
+	// the row's own spot is not the anchor once the body has walked away from it
+	let row = &doc.characters()[0];
+	assert!((want[0] - offset[0] - row.x).abs() > 0.1 || (want[1] - offset[1] - row.z).abs() > 0.1);
 }

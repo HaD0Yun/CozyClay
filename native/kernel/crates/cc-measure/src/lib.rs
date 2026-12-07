@@ -168,7 +168,7 @@ fn box_person(character: &CharacterRecord) -> KernelResult<()> {
 	if character.is_box_person() {
 		Ok(())
 	} else {
-		Err(KernelError::new(ErrorCode::Unsupported, format!("{} is a {} character: only box people are placed by the kernel in this round", character.id, character.model)))
+		Err(KernelError::new(ErrorCode::Unsupported, format!("{} is a {} character: only a box person's place and box are read from its row", character.id, character.model)))
 	}
 }
 

@@ -160,6 +160,8 @@ pub struct World<'a> {
 	tracked: Vec<bool>,
 	/// The boxes of the objects no take moves, read once.
 	still: Vec<ObjBox>,
+	/// (record id, script name) of what the kernel block binds.
+	names: Vec<(String, String)>,
 }
 
 impl<'a> World<'a> {
@@ -170,7 +172,8 @@ impl<'a> World<'a> {
 		let look = cc_body::look_of(doc)?;
 		let tracked: Vec<bool> = set.objects.iter().map(|o| bodies.iter().any(|b| matches!(&b.state, BodyState::Posed(t) if t.objects.iter().any(|tr| tr.object_id == o.id)))).collect();
 		let still = set.boxes.iter().filter(|b| !tracked[b.object]).map(|b| ObjBox::of(b.object, b.solid.clone())).collect();
-		Ok(World { doc, set, bodies, look, tracked, still })
+		let names = doc.kernel_block().names.into_iter().map(|n| (n.id, n.name)).collect();
+		Ok(World { doc, set, bodies, look, tracked, still, names })
 	}
 
 	/// The object boxes at `frame`: the still ones, and each tracked object where its take puts it (none on a frame
@@ -276,6 +279,12 @@ impl<'a> World<'a> {
 	/// An object's label as the facts write it, `(its bounding box)` after one read by its bounding box.
 	pub fn label(&self, i: usize) -> String {
 		self.set.label(Some(&self.set.objects[i].id))
+	}
+
+	/// Another body as a fact writes it: by its script name when the kernel block binds one, else its id.
+	pub fn body_label(&self, i: usize) -> String {
+		let id = &self.bodies[i].id;
+		self.names.iter().find(|(bound, _)| bound == id).map(|(_, name)| name.clone()).unwrap_or_else(|| id.clone())
 	}
 }
 
@@ -402,7 +411,7 @@ fn pose_fact(body: &Body, take: &cc_body::Take, track: &Track) -> Fact {
 		let hips = [r2(pose.joints[0][0]), r2(pose.joints[0][1]), r2(pose.joints[0][2])];
 		let facing = facing_of(pose.quats[0]);
 		let text = format!("hips {} facing {}", list(&hips), facing_text(&facing));
-		texts.push(if *f == frames[0] { text } else { format!("f{f} {text}") });
+		texts.push(format!("f{f} {text}"));
 		at.push(Value::obj(vec![("frame", Value::num(*f as f64)), ("hips", arr(&hips)), ("facing", facing)]));
 	}
 	Fact { kind: FactKind::Pose, subject: body.id.clone(), frames: (0, last), text: texts.join("; "), data: Value::obj(vec![("at", Value::Arr(at))]) }
@@ -728,7 +737,7 @@ fn inside_facts(world: &World, index: usize, tracks: &[Option<Track>], frames: u
 		} else {
 			// another body is read by the boxes round its drawn parts, and so is this one against it: said in the text
 			let i: usize = key[1..].parse().unwrap_or(0);
-			(world.bodies[i].id.clone(), format!("{} (the boxes round both bodies' drawn parts)", world.bodies[i].id))
+			(world.bodies[i].id.clone(), format!("{} (the boxes round both bodies' drawn parts)", world.body_label(i)))
 		};
 		out.push(Fact {
 			kind: FactKind::Inside,
@@ -911,6 +920,10 @@ pub fn not_measured(doc: &Document) -> Vec<Uninterpreted> {
 	for u in all {
 		if u.what == "character" {
 			if let Some(c) = cast.iter().find(|c| c.id == u.id) {
+				if c.hidden && doc.character_value(&c.id).is_some_and(|_| cc_body::rig_figure(doc, c).is_ok()) {
+					// a hidden rig figure is not measured and not drawn, as a hidden box person is not: not listed
+					continue;
+				}
 				if c.is_rig_model() || c.model.starts_with("rig-") || doc.character_value(&c.id).is_some_and(|r| r.get("adaptedRig").is_some_and(|v| !v.is_null())) {
 					let body = Body { id: c.id.clone(), size: c.scale * look.body, tint: c.tint.clone(), state: BodyState::NoTake, at: [c.x, c.y, c.z], yaw: c.rot };
 					let state = if c.is_rig_model() { cc_body::take_of(doc, &c.id).unwrap_or(BodyState::NotRead("its row does not read".into())) } else { BodyState::NotRead(cc_body::rig_figure(doc, c).err().unwrap_or_default()) };
@@ -919,7 +932,7 @@ pub fn not_measured(doc: &Document) -> Vec<Uninterpreted> {
 						BodyState::NoTake => {
 							let b = cc_body::no_take_box(look, &body);
 							let size = |v: f64| num(r2(v * 2.0));
-							out.push(Uninterpreted { what: u.what, id: u.id, reason: format!("no installed take: the document holds no pose of this body; counted and drawn as a box {} x {} x {} m at its place", size(b.half[0]), size(b.half[1]), size(b.half[2])) });
+							out.push(Uninterpreted { what: u.what, id: u.id, reason: format!("no installed take: the document holds no pose of this body; the kernel counts and draws it as a box {} x {} x {} m at its place", size(b.half[0]), size(b.half[1]), size(b.half[2])) });
 						}
 						BodyState::NotRead(reason) => out.push(Uninterpreted { what: u.what, id: u.id, reason }),
 					}
@@ -931,7 +944,7 @@ pub fn not_measured(doc: &Document) -> Vec<Uninterpreted> {
 			if let Some(o) = set.objects.iter().find(|o| o.id == u.id) {
 				let (w, d) = o.footprint.unwrap_or((0.0, 0.0));
 				let h = o.height.unwrap_or(0.0);
-				out.push(Uninterpreted { what: u.what, id: u.id, reason: format!("measured and drawn as its bounding box {} x {} x {} m: its parts are not plain boxes", num(r2(w * o.scale_x)), num(r2(h * o.scale_y)), num(r2(d * o.scale_z))) });
+				out.push(Uninterpreted { what: u.what, id: u.id, reason: format!("the kernel measures and draws it as its bounding box {} x {} x {} m: its parts are not plain boxes", num(r2(w * o.scale_x)), num(r2(h * o.scale_y)), num(r2(d * o.scale_z))) });
 				continue;
 			}
 		}

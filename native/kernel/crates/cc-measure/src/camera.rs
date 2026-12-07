@@ -201,8 +201,12 @@ pub fn camera_of_shot(doc: &Document, shot: &ShotRecord, frame: f64) -> KernelRe
 	let shots = doc.shots();
 	let cast = doc.characters();
 	// a human project's rig figures stand where their takes put their Hips; a box project's rig rows are carried
-	let bodies = if doc.form() == cc_doc::model::Form::Human { cc_body::bodies(doc).unwrap_or_default() } else { Vec::new() };
-	let anchor = |at: f64| anchor_on_track(&shots, &cast, &bodies, frame_count, at);
+	// (read only when a frame lies between two keys: a held key asks for no anchor, and decoding the takes is the cost)
+	let bodies: std::cell::OnceCell<Vec<cc_body::Body>> = std::cell::OnceCell::new();
+	let anchor = |at: f64| {
+		let bodies = bodies.get_or_init(|| if doc.form() == cc_doc::model::Form::Human { cc_body::bodies(doc).unwrap_or_default() } else { Vec::new() });
+		anchor_on_track(&shots, &cast, bodies, frame_count, at)
+	};
 	let f = keyed(&shot.camera_keys, frame, &anchor, &filmback).expect("keys are not empty");
 	Ok(Camera { position: f.pos, yaw: f.yaw, pitch: f.pitch, fov_deg: f.fov_deg, roll_deg: f.roll_deg, aspect: filmback.aspect })
 }

@@ -582,7 +582,7 @@ fn intent_camera(doc: &Document, probe: &dyn SceneProbe, subjects: &[CharacterRe
 	let filmback = doc.filmback();
 	let mut b: Option<Aabb> = None;
 	for c in subjects {
-		let one = probe.person_bounds(c, frame).map_err(measured)?;
+		let one = probe.figure_bounds(doc, c, frame).map_err(measured)?;
 		b = Some(match b {
 			None => one,
 			Some(a) => Aabb { min: [0, 1, 2].map(|i| a.min[i].min(one.min[i])), max: [0, 1, 2].map(|i| a.max[i].max(one.max[i])) },

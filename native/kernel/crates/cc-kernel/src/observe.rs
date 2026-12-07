@@ -10,9 +10,11 @@ use cc_measure::{Fact, FactKind, MeasureOptions};
 
 use crate::Measure;
 
-/// `[{ "what", "id", "reason" }]` for what the document holds and the kernel does not interpret.
+/// `[{ "what", "id", "reason" }]` for what the document holds and the kernel does not interpret: in a human project
+/// what the measurement reads of rig figures and bounding boxes is answered (cc_measure::not_measured), so a body
+/// whose facts are told is not also named as not measured.
 pub fn not_measured(doc: &Document) -> Value {
-	Value::Arr(doc.uninterpreted().into_iter().map(|u| Value::obj(vec![("what", Value::str(u.what)), ("id", Value::str(u.id)), ("reason", Value::str(u.reason))])).collect())
+	Value::Arr(cc_measure::not_measured(doc).into_iter().map(|u| Value::obj(vec![("what", Value::str(u.what)), ("id", Value::str(u.id)), ("reason", Value::str(u.reason))])).collect())
 }
 
 /// The script name a record id is bound to.
