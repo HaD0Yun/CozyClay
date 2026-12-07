@@ -34,7 +34,6 @@
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
-  <a href="https://discord.gg/HFmXEPnv95"><img alt="Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -118,8 +117,6 @@ reference 匯出會把人偶藏起來，只保留鏡頭、剪接和走位調度�
 </p>
 
 - **AI video reference（zip）。** 包含參考影片、寫明每個鏡頭運鏡與剪接點的 `prompt.txt`，以及資料形式的場景。搭場景的那個代理會寫下每個鏡頭裡發生什麼、在什麼時候發生。
-- **模型來寫，引擎來做。** 描述動作就好。動作撰寫模型負責規劃，確定性引擎產生每一格，並檢查腳步滑動、接觸和平衡。跑步取自真人動作捕捉，跳躍遵循重力。
-- **卡通風格的方塊人。** 角色是方塊人，以黑色描線的平面畫風呈現。Studio 開啟時舞台旁邊就是代理，你可以用自己的 ChatGPT、Claude 或 API 金鑰。
 - **一切都能復原。** 每一次編輯，包括代理做的每個變更，都是一步復原。
 
 3.3 的完整內容請見[更新紀錄](CHANGELOG.md)。
@@ -209,21 +206,13 @@ npm test
 | [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`、模型供應商、工作階段 |
 | [`mcp/README.md`](mcp/README.md) | MCP 工具與即時協定 |
 | [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | 每個控制項及其位置 |
-| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | 舊動作引擎（MCP、`cclay live`、`COZYCLAY_MOTION_ENGINE=old`）：動作規格、編譯與 QA |
 | [`docs/privacy.md`](docs/privacy.md) | 匿名遙測及關閉方式（`cclay telemetry off`） |
-| [`AGENTS.md`](AGENTS.md) | 貢獻規則 |
 
 ## 代理技能
 
 本儲存庫在 [`.agents/plugins/`](.agents/plugins/marketplace.json) 下附帶一個不綁定特定代理的外掛市集：包括瀏覽器預演（走位調度、擺姿勢、鏡頭、剪接）和從程式設計代理操控 CozyClay MCP 的技能，還有一個執行 `npx -y cozyclay mcp` 的 `.mcp.json`。
 
 在支援 `.agents/plugins` 的代理裡，把本儲存庫加為外掛市集，再從中安裝 `cozyclay` 外掛。對於讀取 Claude Code 或 Codex 清單的主機，同一個外掛也放在 [`plugins/cozyclay`](plugins/cozyclay)（例如 `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`）。適用於任何代理的詳細安裝與執行說明仍在 [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md)。
-
-## 排出你的第一個鏡頭
-
-免費、開源，一分鐘內就能在瀏覽器裡跑起來：`npx cozyclay`。
-有問題或想分享成片，請到 [Discord](https://discord.gg/HFmXEPnv95)。發現 bug 或想要新功能？
-[開一個 issue](https://github.com/HaD0Yun/CozyClay/issues)。
 
 ## License
 

@@ -34,7 +34,6 @@
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
-  <a href="https://discord.gg/HFmXEPnv95"><img alt="Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -119,8 +118,6 @@ the scene in its own natural motion.
 </p>
 
 - **AI video reference (zip).** The reference video, a `prompt.txt` with each shot's camera move and cuts, and the scene as data. The agent that built the scene writes what happens in each shot and when.
-- **Written by a model, built by an engine.** Describe the action. A motion writer plans it, a deterministic engine makes every frame and checks foot slide, contacts and balance. Runs follow captured runners; jumps follow gravity.
-- **Cube figures in a toon look.** Characters are cube figures, drawn flat with black lines. The Studio opens on the stage with the agent beside it, and you bring your own ChatGPT, Claude or API key.
 - **Undo anything.** Every edit, including each change the agent makes, is one undo step.
 
 Everything in 3.3 is in the [changelog](CHANGELOG.md).
@@ -210,21 +207,13 @@ Contribution rules are in [`AGENTS.md`](AGENTS.md). Open pull requests against `
 | [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`, model providers, sessions |
 | [`mcp/README.md`](mcp/README.md) | MCP tools and the live protocol |
 | [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | Every control and where it lives |
-| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | The old motion engine (MCP, `cclay live`, `COZYCLAY_MOTION_ENGINE=old`): motion specs, compile and QA |
 | [`docs/privacy.md`](docs/privacy.md) | Anonymous telemetry and how to turn it off (`cclay telemetry off`) |
-| [`AGENTS.md`](AGENTS.md) | Contribution rules |
 
 ## Agent skills
 
 This repo ships an agent-agnostic plugin marketplace under [`.agents/plugins/`](.agents/plugins/marketplace.json): skills for browser previs (blocking, posing, cameras, cuts) and for driving the CozyClay MCP from a coding agent, plus a bundled `.mcp.json` that runs `npx -y cozyclay mcp`.
 
 In agents that support `.agents/plugins`, add this repository as a marketplace and install the `cozyclay` plugin from it. The same plugin lives in [`plugins/cozyclay`](plugins/cozyclay) for hosts that read Claude Code or Codex manifests (for example `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`). Deep install and run notes for any agent remain in [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md).
-
-## Block your first shot
-
-Free, open source, and running in your browser in under a minute: `npx cozyclay`.
-Questions and takes go in the [Discord](https://discord.gg/HFmXEPnv95). Found a bug or want a feature?
-[Open an issue](https://github.com/HaD0Yun/CozyClay/issues).
 
 ## License
 

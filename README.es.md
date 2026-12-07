@@ -34,7 +34,6 @@
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
-  <a href="https://discord.gg/HFmXEPnv95"><img alt="Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -119,8 +118,6 @@ la escena con su propio movimiento natural.
 </p>
 
 - **AI video reference (zip).** El video de referencia, un `prompt.txt` con el movimiento de cámara y los cortes de cada plano, y la escena como datos. El agente que construyó la escena escribe qué pasa en cada plano y cuándo.
-- **Escrito por un modelo, construido por un motor.** Describe la acción. Un escritor de movimiento la planifica y un motor determinista genera cada fotograma y comprueba el deslizamiento de pies, los contactos y el equilibrio. Las carreras siguen a corredores capturados; los saltos siguen la gravedad.
-- **Figuras de cubos con aspecto toon.** Los personajes son figuras de cubos, dibujadas planas con líneas negras. El Studio se abre en el escenario con el agente al lado, y tú traes tu propio ChatGPT, Claude o clave de API.
 - **Deshaz cualquier cosa.** Cada edición, incluido cada cambio que hace el agente, es un paso de deshacer.
 
 Todo lo de 3.3 está en el [registro de cambios](CHANGELOG.md).
@@ -210,21 +207,13 @@ Las reglas de contribución están en [`AGENTS.md`](AGENTS.md). Abre los pull re
 | [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`, proveedores de modelos, sesiones |
 | [`mcp/README.md`](mcp/README.md) | Herramientas MCP y el protocolo en vivo |
 | [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | Cada control y dónde está |
-| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | El motor de movimiento anterior (MCP, `cclay live`, `COZYCLAY_MOTION_ENGINE=old`): especificaciones de movimiento, compilación y QA |
 | [`docs/privacy.md`](docs/privacy.md) | Telemetría anónima y cómo desactivarla (`cclay telemetry off`) |
-| [`AGENTS.md`](AGENTS.md) | Reglas de contribución |
 
 ## Skills para agentes
 
 Este repositorio incluye un marketplace de plugins independiente del agente en [`.agents/plugins/`](.agents/plugins/marketplace.json): skills para previs en el navegador (puesta en escena, poses, cámaras, cortes) y para controlar el MCP de CozyClay desde un agente de programación, además de un `.mcp.json` incluido que ejecuta `npx -y cozyclay mcp`.
 
 En los agentes compatibles con `.agents/plugins`, añade este repositorio como marketplace e instala desde él el plugin `cozyclay`. El mismo plugin está en [`plugins/cozyclay`](plugins/cozyclay) para los hosts que leen manifiestos de Claude Code o Codex (por ejemplo `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`). Las notas detalladas de instalación y ejecución para cualquier agente siguen en [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md).
-
-## Planifica tu primer plano
-
-Gratis, de código abierto y funcionando en tu navegador en menos de un minuto: `npx cozyclay`.
-Las preguntas y las tomas van en el [Discord](https://discord.gg/HFmXEPnv95). ¿Encontraste un error o quieres una función?
-[Abre un issue](https://github.com/HaD0Yun/CozyClay/issues).
 
 ## Licencia
 

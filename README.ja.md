@@ -34,7 +34,6 @@
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
-  <a href="https://discord.gg/HFmXEPnv95"><img alt="Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -118,8 +117,6 @@ reference の書き出しは人形を隠し、カメラ、カット、ブロッ�
 </p>
 
 - **AI video reference（zip）。** リファレンス動画、各ショットのカメラの動きとカットを書いた `prompt.txt`、そしてデータとしてのシーン。シーンを作ったエージェントが、各ショットで何がいつ起きるかを書きます。
-- **モデルが書き、エンジンが作る。** アクションを言葉で伝えます。モーションライターが計画を立て、決定的エンジンが全フレームを作りながら足の滑り、接触、バランスを確かめます。走りはキャプチャした走者の動きに従い、ジャンプは重力に従います。
-- **トゥーン調のキューブ人形。** キャラクターはキューブ人形で、黒い線のフラットな絵で描かれます。Studioはステージの横にエージェントがいる状態で開き、自分のChatGPT、Claude、またはAPIキーを使えます。
 - **何でも元に戻せる。** エージェントによる変更を含め、すべての編集が1回のアンドゥで戻せます。
 
 3.3の変更はすべて[変更履歴](CHANGELOG.md)にあります。
@@ -209,21 +206,13 @@ npm test
 | [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`、モデルプロバイダー、セッション |
 | [`mcp/README.md`](mcp/README.md) | MCPツールとライブプロトコル |
 | [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | すべてのコントロールとその場所 |
-| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | 旧モーションエンジン（MCP、`cclay live`、`COZYCLAY_MOTION_ENGINE=old`）：モーションスペック、コンパイル、QA |
 | [`docs/privacy.md`](docs/privacy.md) | 匿名テレメトリとその無効化（`cclay telemetry off`） |
-| [`AGENTS.md`](AGENTS.md) | コントリビューションのルール |
 
 ## エージェントスキル
 
 このリポジトリは [`.agents/plugins/`](.agents/plugins/marketplace.json) にエージェント非依存のプラグインマーケットプレイスを同梱しています。ブラウザでのプリビズ（ブロッキング、ポーズ、カメラ、カット）と、コーディングエージェントからCozyClay MCPを操作するためのスキルに加え、`npx -y cozyclay mcp` を実行する `.mcp.json` も入っています。
 
 `.agents/plugins` に対応したエージェントでは、このリポジトリをマーケットプレイスとして追加し、そこから `cozyclay` プラグインをインストールしてください。Claude CodeやCodexのマニフェストを読むホスト向けには、同じプラグインが [`plugins/cozyclay`](plugins/cozyclay) にあります（例：`/plugin install cozyclay --marketplace HaD0Yun/CozyClay`）。どのエージェントでも使える詳しいインストール・実行の手順は、引き続き [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) にあります。
-
-## 最初のショットを組もう
-
-無料、オープンソース、1分もかからずブラウザで動きます：`npx cozyclay`。
-質問やテイクは[Discord](https://discord.gg/HFmXEPnv95)へ。バグを見つけた、または欲しい機能がありますか？
-[Issueを開いてください](https://github.com/HaD0Yun/CozyClay/issues)。
 
 ## License
 

@@ -34,7 +34,6 @@
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
-  <a href="https://discord.gg/HFmXEPnv95"><img alt="Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -119,8 +118,6 @@ AI video reference скрывает фигуру и сохраняет каме�
 </p>
 
 - **AI video reference (zip).** Референсное видео, `prompt.txt` с движением камеры и склейками каждого кадра и сцена в виде данных. Агент, построивший сцену, пишет, что и когда происходит в каждом кадре.
-- **Пишет модель, строит движок.** Опишите действие. Автор движения планирует его, детерминированный движок создаёт каждый кадр и проверяет проскальзывание ног, контакты и равновесие. Бег повторяет записанных бегунов, прыжки подчиняются гравитации.
-- **Кубические фигурки в мультяшном стиле.** Персонажи — кубические фигурки, нарисованные плоско с чёрным контуром. Студия открывается на сцене с агентом рядом, а вы подключаете свой ChatGPT, Claude или API-ключ.
 - **Отмена чего угодно.** Каждая правка, включая каждое изменение агента, — это один шаг отмены.
 
 Всё, что вошло в 3.3, есть в [списке изменений](CHANGELOG.md).
@@ -210,21 +207,13 @@ npm test
 | [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`, провайдеры моделей, сессии |
 | [`mcp/README.md`](mcp/README.md) | Инструменты MCP и live-протокол |
 | [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | Каждый элемент управления и где он находится |
-| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | Старый движок движения (MCP, `cclay live`, `COZYCLAY_MOTION_ENGINE=old`): спецификации движения, компиляция и QA |
 | [`docs/privacy.md`](docs/privacy.md) | Анонимная телеметрия и как её отключить (`cclay telemetry off`) |
-| [`AGENTS.md`](AGENTS.md) | Правила участия |
 
 ## Скиллы для агентов
 
 В этом репозитории есть независимый от агента маркетплейс плагинов в [`.agents/plugins/`](.agents/plugins/marketplace.json): скиллы для превиза в браузере (разводка, позы, камеры, склейки) и для управления MCP CozyClay из агента для кода, а также готовый `.mcp.json`, который запускает `npx -y cozyclay mcp`.
 
 В агентах с поддержкой `.agents/plugins` добавьте этот репозиторий как маркетплейс и установите из него плагин `cozyclay`. Тот же плагин лежит в [`plugins/cozyclay`](plugins/cozyclay) для хостов, читающих манифесты Claude Code или Codex (например, `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`). Подробные заметки по установке и запуску для любого агента по-прежнему в [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md).
-
-## Разведите свой первый кадр
-
-Бесплатно, с открытым кодом и в вашем браузере меньше чем за минуту: `npx cozyclay`.
-Вопросы и дубли — в [Discord](https://discord.gg/HFmXEPnv95). Нашли ошибку или хотите новую функцию?
-[Откройте issue](https://github.com/HaD0Yun/CozyClay/issues).
 
 ## Лицензия
 

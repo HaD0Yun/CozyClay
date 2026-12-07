@@ -34,7 +34,6 @@
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
-  <a href="https://discord.gg/HFmXEPnv95"><img alt="Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -119,8 +118,6 @@ reference 내보내기는 인형을 가리고 카메라, 컷, 블로킹만 남�
 </p>
 
 - **AI video reference (zip).** 레퍼런스 영상, 샷마다 카메라 움직임과 컷을 적은 `prompt.txt`, 그리고 데이터로 된 장면. 장면을 지은 에이전트가 샷마다 무슨 일이 언제 일어나는지 씁니다.
-- **모델이 쓰고, 엔진이 만듭니다.** 액션을 설명하면 모션 작성자가 계획을 세우고, 결정적 엔진이 모든 프레임을 만들면서 발 미끄러짐, 접촉, 균형을 확인합니다. 달리기는 실제로 캡처한 주자를 따르고, 점프는 중력을 따릅니다.
-- **툰 룩의 큐브 인형.** 캐릭터는 검은 선으로 평평하게 그린 큐브 인형입니다. 스튜디오는 무대와 그 옆의 에이전트로 열리고, ChatGPT, Claude 또는 본인 API 키를 연결해 씁니다.
 - **무엇이든 실행 취소.** 에이전트가 한 변경 하나하나까지, 모든 편집이 실행 취소 한 단계입니다.
 
 3.3의 전체 내용은 [변경 내역](CHANGELOG.md)에 있습니다.
@@ -210,21 +207,13 @@ npm test
 | [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`, 모델 제공자, 세션 |
 | [`mcp/README.md`](mcp/README.md) | MCP 도구와 라이브 프로토콜 |
 | [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | 모든 컨트롤과 그 위치 |
-| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | 이전 모션 엔진(MCP, `cclay live`, `COZYCLAY_MOTION_ENGINE=old`)의 모션 스펙, 컴파일, QA |
 | [`docs/privacy.md`](docs/privacy.md) | 익명 텔레메트리와 끄는 방법(`cclay telemetry off`) |
-| [`AGENTS.md`](AGENTS.md) | 기여 규칙 |
 
 ## 에이전트 스킬
 
 이 저장소는 [`.agents/plugins/`](.agents/plugins/marketplace.json) 아래에 에이전트를 가리지 않는 플러그인 마켓플레이스를 담고 있습니다. 브라우저 프리비즈(블로킹, 포즈, 카메라, 컷)용 스킬, 코딩 에이전트에서 CozyClay MCP를 조종하는 스킬, 그리고 `npx -y cozyclay mcp`를 실행하는 `.mcp.json`이 들어 있습니다.
 
 `.agents/plugins`를 지원하는 에이전트에서는 이 저장소를 마켓플레이스로 추가하고 거기서 `cozyclay` 플러그인을 설치하세요. Claude Code나 Codex 매니페스트를 읽는 호스트를 위해 같은 플러그인이 [`plugins/cozyclay`](plugins/cozyclay)에도 있습니다(예: `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`). 어떤 에이전트든 자세한 설치·실행 안내는 [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md)에 있습니다.
-
-## 첫 샷을 짜 보세요
-
-무료, 오픈소스, 1분 안에 브라우저에서 돌아갑니다: `npx cozyclay`.
-질문과 테이크는 [Discord](https://discord.gg/HFmXEPnv95)에 올려 주세요. 버그를 찾았거나 원하는 기능이 있나요?
-[이슈를 열어 주세요](https://github.com/HaD0Yun/CozyClay/issues).
 
 ## License
 
