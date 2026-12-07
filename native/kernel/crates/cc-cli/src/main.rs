@@ -16,7 +16,12 @@
 //!   cozykernel measure <project file> [--frames a,b,...]
 //!   cozykernel render <project file> --out <png> [--view plan|shot|sheet] [--shot s] [--frame n] [--frames a,b,...]
 //!       [--width w] [--height h]
-//!   cozykernel frames <project file> --dir <dir> --from a --to b [--view plan|shot] [--shot s] [--width w] [--height h]
+//!   cozykernel frames <project file> --dir <dir> --from a --to b [--view plan|shot|timeline] [--shot s] [--width w]
+//!       [--height h] [--threads n]
+//!       without --view and --shot each frame is drawn through the shot that owns it (a frame no shot owns is an
+//!       error); --view timeline draws the whole timeline as the Studio's export records it, every frame from 0 to the
+//!       last it records when --from and --to are left out (CONTRACT-HUMAN.md 6.1). --threads: 1 (the default) draws
+//!       the frames one by one, 0 on one thread per core; the bytes are the same.
 //!
 //! Exit codes: 0 done, 1 the kernel answered an error, 2 the command line was not understood.
 
@@ -25,7 +30,7 @@ use std::io::{BufRead, Write};
 use cc_doc::Value;
 use cc_kernel::Kernel;
 
-const USAGE: &str = "usage: cozykernel serve [--root <dir>] | call <request json> | roundtrip <file> | summary <file> | version\n       cozykernel eval <script file> [--doc <file>] [--out <file>] [--strict]\n       cozykernel measure <file> [--frames a,b]\n       cozykernel render <file> --out <png> [--view plan|shot|sheet] [--shot s] [--frame n] [--frames a,b] [--width w] [--height h]\n       cozykernel frames <file> --dir <dir> --from a --to b [--view plan|shot] [--shot s] [--width w] [--height h]";
+const USAGE: &str = "usage: cozykernel serve [--root <dir>] | call <request json> | roundtrip <file> | summary <file> | version\n       cozykernel eval <script file> [--doc <file>] [--out <file>] [--strict]\n       cozykernel measure <file> [--frames a,b]\n       cozykernel render <file> --out <png> [--view plan|shot|sheet] [--shot s] [--frame n] [--frames a,b] [--width w] [--height h]\n       cozykernel frames <file> --dir <dir> [--from a --to b] [--view plan|shot|timeline] [--shot s] [--width w] [--height h] [--threads n]";
 
 fn usage() -> i32 {
 	eprintln!("{USAGE}");
@@ -264,7 +269,7 @@ fn picture_params(flags: &Flags, out: &mut Vec<(&'static str, Value)>) {
 			out.push((key, Value::str(text)));
 		}
 	}
-	for (flag, key) in [("width", "width"), ("height", "height"), ("frame", "frame"), ("from", "from"), ("to", "to")] {
+	for (flag, key) in [("width", "width"), ("height", "height"), ("frame", "frame"), ("from", "from"), ("to", "to"), ("threads", "threads")] {
 		if let Some(text) = flags.get(flag) {
 			out.push((key, number_or_text(text)));
 		}
@@ -306,7 +311,7 @@ fn render_file(flags: &Flags) -> i32 {
 }
 
 fn frames_file(flags: &Flags) -> i32 {
-	if flags.positional.len() != 2 || !flags.only(&["dir", "view", "shot", "from", "to", "width", "height"]) {
+	if flags.positional.len() != 2 || !flags.only(&["dir", "view", "shot", "from", "to", "width", "height", "threads"]) {
 		return usage();
 	}
 	let Some(dir) = flags.get("dir") else { return usage() };

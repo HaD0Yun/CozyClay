@@ -433,8 +433,18 @@ impl Session {
 	fn frames(&mut self, params: &Value) -> KernelResult<Value> {
 		let doc = self.store.doc();
 		let (width, height) = (dimension(params, "width", 640)?, dimension(params, "height", 360)?);
-		let from = frame_number(params, "from")?.ok_or_else(|| invalid("\"from\" is the first frame", "$.params.from"))?;
-		let to = frame_number(params, "to")?.ok_or_else(|| invalid("\"to\" is the last frame", "$.params.to"))?;
+		// view "timeline" without a range: every frame the Studio's export of the whole timeline records (draw lane)
+		let whole = params.get("view").and_then(Value::as_str) == Some("timeline");
+		let from = match frame_number(params, "from")? {
+			Some(n) => n,
+			None if whole => 0,
+			None => return Err(invalid("\"from\" is the first frame", "$.params.from")),
+		};
+		let to = match frame_number(params, "to")? {
+			Some(n) => n,
+			None if whole => cc_render::timeline_frames(doc).saturating_sub(1),
+			None => return Err(invalid("\"to\" is the last frame", "$.params.to")),
+		};
 		let dir = params.get("dir").and_then(Value::as_str).ok_or_else(|| invalid("\"dir\" is the folder the files go to", "$.params.dir"))?;
 		// "threads" (CONTRACT-HUMAN.md 6.1): absent or 1 draws the frames one by one; 0 is one thread per core
 		let threads = match params.get("threads") {
@@ -451,9 +461,11 @@ impl Session {
 	fn view_of(&self, params: &Value) -> KernelResult<cc_render::View> {
 		match (params.get("view").and_then(Value::as_str), params.get("shot").and_then(Value::as_str)) {
 			(Some("plan"), _) => Ok(cc_render::View::Plan),
+			// the whole timeline as the Studio's export records it (CONTRACT-HUMAN.md 6.1); draw lane
+			(Some("timeline"), _) => Ok(cc_render::View::Timeline),
 			(None | Some("shot") | Some("sheet"), Some(shot)) => Ok(cc_render::View::Shot(self.record_id(shot))),
 			(None | Some("shot") | Some("sheet"), None) => Ok(cc_render::View::ShotAtFrame),
-			_ => Err(invalid("\"view\" is plan, shot or sheet", "$.params.view")),
+			_ => Err(invalid("\"view\" is plan, shot, sheet or timeline", "$.params.view")),
 		}
 	}
 
