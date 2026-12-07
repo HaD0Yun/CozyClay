@@ -45,6 +45,93 @@ fn every_fixture_holds_a_rig_figure_with_a_raw_take() {
 	println!("{takes} takes in {} documents", NAMES.len());
 }
 
+fn nums(v: &Value) -> Vec<f64> {
+	v.as_arr().unwrap_or(&[]).iter().filter_map(Value::as_f64).collect()
+}
+
+fn far(a: &[f64], b: &[f64]) -> f64 {
+	assert_eq!(a.len(), b.len());
+	a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max)
+}
+
+/// CONTRACT-HUMAN.md 9 (body): joints and part boxes equal `bodies[].frames[]` within 0.0001 m at every sampled
+/// frame, and the lowest points equal. The fixture's numbers are rounded to 5 decimals (0.000005).
+#[test]
+fn joints_parts_and_lowest_points_equal_the_fixtures() {
+	let tolerance = 1e-4;
+	let (mut compared, mut worst_joint, mut worst_part, mut worst_low, mut worst_quat) = (0, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
+	for name in NAMES {
+		let doc = Document::parse(&read(name, ".cclayproject")).unwrap();
+		let facts = cc_doc::json::parse(&read(name, ".facts.json")).unwrap();
+		let look = cc_body::look_of(&doc).unwrap();
+		assert_eq!(Some(look.name.as_str()), facts.get("look").and_then(Value::as_str), "{name}: the look");
+		let bodies = cc_body::bodies(&doc).unwrap();
+		for expected in facts.get("bodies").and_then(Value::as_arr).unwrap() {
+			let id = expected.get("id").and_then(Value::as_str).unwrap();
+			let body = bodies.iter().find(|b| b.id == id).unwrap_or_else(|| panic!("{name}: no body {id}"));
+			assert!(matches!(body.state, cc_body::BodyState::Posed(_)), "{name}: {id} is {:?}", body.state);
+			assert!((body.size - expected.get("scale").and_then(Value::as_f64).unwrap()).abs() < 1e-9, "{name}: {id} size");
+			for frame in expected.get("frames").and_then(Value::as_arr).unwrap() {
+				let f = frame.get("frame").and_then(Value::as_f64).unwrap() as u32;
+				let pose = cc_body::pose_at(&doc, body, f).unwrap();
+				for (j, want) in frame.get("joints").and_then(Value::as_arr).unwrap().iter().enumerate() {
+					worst_joint = worst_joint.max(far(&pose.joints[j], &nums(want)));
+				}
+				for (j, want) in frame.get("quats").and_then(Value::as_arr).unwrap().iter().enumerate() {
+					let (q, w) = (pose.quats[j], nums(want));
+					// q and -q are one turn
+					let d = far(&q, &w).min(far(&[-q[0], -q[1], -q[2], -q[3]], &w));
+					worst_quat = worst_quat.max(d);
+				}
+				let parts = cc_body::parts_at(look, body, &pose).unwrap();
+				let want_parts = frame.get("parts").and_then(Value::as_arr).unwrap();
+				assert_eq!(parts.len(), want_parts.len());
+				for (p, w) in parts.iter().zip(want_parts) {
+					assert_eq!(Some(p.name.as_str()), w.get("name").and_then(Value::as_str));
+					worst_part = worst_part.max(far(&p.centre, &nums(w.get("centre").unwrap()))).max(far(&p.half, &nums(w.get("half").unwrap())));
+				}
+				let (foot, joint) = cc_body::lowest_at(body, &pose).unwrap();
+				worst_low = worst_low.max((foot - frame.get("lowestFootY").and_then(Value::as_f64).unwrap()).abs()).max((joint - frame.get("lowestJointY").and_then(Value::as_f64).unwrap()).abs());
+				compared += 1;
+			}
+		}
+	}
+	println!("{compared} body frames: joints within {worst_joint:.7} m, quaternions within {worst_quat:.7}, parts within {worst_part:.7} m, lowest points within {worst_low:.7} m");
+	assert!(compared > 60);
+	for (what, worst) in [("joints", worst_joint), ("parts", worst_part), ("lowest", worst_low), ("quats", worst_quat)] {
+		assert!(worst <= tolerance, "{what}: {worst}");
+	}
+}
+
+#[test]
+fn the_imported_row_is_not_read_and_says_why() {
+	let doc = Document::parse(&read("h05-imported", ".cclayproject")).unwrap();
+	let imported = doc.characters().into_iter().find(|c| c.id == "char-imp").unwrap();
+	let why = cc_body::rig_figure(&doc, &imported).unwrap_err();
+	let facts = cc_doc::json::parse(&read("h05-imported", ".facts.json")).unwrap();
+	assert_eq!(Some(why.as_str()), facts.path(&["carried"]).and_then(Value::as_arr).and_then(|c| c[0].get("why")).and_then(Value::as_str));
+	// a row of the rig figure before its motion: no take, the box it is told as
+	let before = Document::parse(&read("h01-stand", ".before.cclayproject")).unwrap();
+	let bodies = cc_body::bodies(&before).unwrap();
+	assert_eq!(bodies.len(), 1);
+	assert_eq!(bodies[0].state, cc_body::BodyState::NoTake);
+	let b = cc_body::bounds_at(&before, &bodies[0], 0).unwrap();
+	assert!((b.max[1] - b.min[1] - 1.652).abs() < 1e-9, "{b:?}");
+}
+
+#[test]
+fn a_tracked_object_is_where_its_take_puts_it() {
+	let doc = Document::parse(&read("h04-two", ".cclayproject")).unwrap();
+	let bodies = cc_body::bodies(&doc).unwrap();
+	let first = cc_body::object_pose_at(&bodies, "sculpt-2", 0).unwrap().unwrap();
+	let pivot = first.pivot.unwrap();
+	// the block the install added stands where its record says at frame 0 (x 1, y 0.4, z 0.9)
+	assert!((pivot[0] - 1.0).abs() < 1e-4 && (pivot[1] - 0.4).abs() < 1e-4 && (pivot[2] - 0.9).abs() < 1e-4, "{pivot:?}");
+	let last = cc_body::object_pose_at(&bodies, "sculpt-2", 191).unwrap().unwrap().pivot.unwrap();
+	assert!(((last[0] - pivot[0]).powi(2) + (last[2] - pivot[2]).powi(2)).sqrt() > 0.3, "the carried block moved: {last:?}");
+	assert_eq!(cc_body::object_pose_at(&bodies, "sculpt", 10).unwrap(), None);
+}
+
 #[test]
 fn a_new_human_project_has_the_stage_the_studio_writes() {
 	let made = Document::new_project(cc_doc::model::Form::Human);

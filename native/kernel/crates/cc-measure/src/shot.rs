@@ -197,19 +197,81 @@ fn subject_check(c: &CharacterRecord, frame: u32, cam: &Projector, set: &Set) ->
 	SubjectCheck { id: c.id.clone(), clipped, behind, in_frame, hidden: hidden_points as f64 / n, by }
 }
 
+/// The rig figures of a human project at one frame, as boxes: (character id, the boxes of its drawn parts).
+pub type Figures = Vec<(String, Vec<SolidBox>)>;
+
+fn figures_of(doc: &Document, frame: u32) -> Figures {
+	crate::body::World::of(doc).map(|w| w.figures_at(frame)).unwrap_or_default()
+}
+
+/// The base's check of one rig figure through a camera: its outline points and the points it is hidden at are the
+/// corners of its drawn parts' boxes (CONTRACT-HUMAN.md 5).
+fn figure_check(id: &str, solids: &[SolidBox], cam: &Projector, set: &Set) -> SubjectCheck {
+	let outline: Vec<V3> = solids.iter().flat_map(|s| s.corners()).collect();
+	let dir = cam.forward();
+	let behind = outline.iter().any(|p| geom::dot(geom::sub(*p, cam.eye), dir) <= 0.0);
+	let ndc: Vec<V3> = outline.iter().map(|p| cam.ndc(*p, CHECK_NEAR, CHECK_FAR)).collect();
+	let outside = |q: &V3| q[0].abs() > 1.0 || q[1].abs() > 1.0 || q[2] < -1.0 || q[2] > 1.0;
+	let clipped = behind || ndc.iter().any(outside);
+	let in_frame = ndc.iter().filter(|q| !outside(q)).count() as f64 / ndc.len().max(1) as f64;
+	let mut counts = vec![0usize; set.objects.len()];
+	let mut hidden_points = 0;
+	for p in &outline {
+		if let Some(o) = hider(set, cam.eye, *p) {
+			counts[o] += 1;
+			hidden_points += 1;
+		}
+	}
+	let n = outline.len().max(1) as f64;
+	let by = set.objects.iter().zip(counts).filter(|(_, k)| *k > 0).map(|(o, k)| (o.id.clone(), k as f64 / n)).collect();
+	SubjectCheck { id: id.to_string(), clipped, behind, in_frame, hidden: hidden_points as f64 / n, by }
+}
+
 /// The base's framing check of a shot at a frame: the subjects' boxes together for the size, each subject alone for
-/// cut, behind and hidden. Subjects that are no box person are left out (they are named as not measured).
+/// cut, behind and hidden. A subject is a box person or, in a human project, a rig figure the kernel reads (the
+/// corners of its drawn parts' boxes); any other subject is left out (it is named as not measured).
 pub fn frame_check(doc: &Document, set: &Set, shot: &ShotRecord, frame: u32, cam: &Camera) -> FrameCheck {
+	frame_check_with(doc, set, shot, frame, cam, &figures_of(doc, frame))
+}
+
+/// `frame_check` with the rig figures of that frame given.
+pub fn frame_check_with(doc: &Document, set: &Set, shot: &ShotRecord, frame: u32, cam: &Camera, figures: &Figures) -> FrameCheck {
 	let cast = doc.characters();
-	let subjects: Vec<&CharacterRecord> = shot.subject_ids.iter().filter_map(|id| cast.iter().find(|c| c.id == *id && c.is_box_person())).collect();
+	enum Subject<'c> {
+		Person(&'c CharacterRecord),
+		Figure(&'c (String, Vec<SolidBox>)),
+	}
+	let subjects: Vec<Subject> = shot
+		.subject_ids
+		.iter()
+		.filter_map(|id| match cast.iter().find(|c| c.id == *id && c.is_box_person()) {
+			Some(c) => Some(Subject::Person(c)),
+			None => figures.iter().find(|(f, solids)| f == id && !solids.is_empty()).map(Subject::Figure),
+		})
+		.collect();
 	let p = Projector::of(cam);
 	let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
-	for c in &subjects {
-		let place = path::root_path(c, frame as f64);
-		let b = path::bounds_at(&place, path::scale_of(c));
-		for x in [b.min[0], b.max[0]] {
-			for y in [b.min[1], b.max[1]] {
-				for z in [b.min[2], b.max[2]] {
+	for subject in &subjects {
+		let (min, max) = match subject {
+			Subject::Person(c) => {
+				let b = path::bounds_at(&path::root_path(c, frame as f64), path::scale_of(c));
+				(b.min, b.max)
+			}
+			Subject::Figure((_, solids)) => {
+				let (mut min, mut max) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+				for s in solids {
+					let (a, b) = s.aabb();
+					for k in 0..3 {
+						min[k] = min[k].min(a[k]);
+						max[k] = max[k].max(b[k]);
+					}
+				}
+				(min, max)
+			}
+		};
+		for x in [min[0], max[0]] {
+			for y in [min[1], max[1]] {
+				for z in [min[2], max[2]] {
 					let q = p.ndc([x, y, z], CHECK_NEAR, CHECK_FAR);
 					lo = lo.min(q[1]);
 					hi = hi.max(q[1]);
@@ -218,7 +280,14 @@ pub fn frame_check(doc: &Document, set: &Set, shot: &ShotRecord, frame: u32, cam
 		}
 	}
 	let screen_fraction = if subjects.is_empty() { 0.0 } else { (hi - lo) / 2.0 };
-	FrameCheck { frame, screen_fraction, size: size_word(screen_fraction), subjects: subjects.iter().map(|c| subject_check(c, frame, &p, set)).collect() }
+	let checks = subjects
+		.iter()
+		.map(|s| match s {
+			Subject::Person(c) => subject_check(c, frame, &p, set),
+			Subject::Figure((id, solids)) => figure_check(id, solids, &p, set),
+		})
+		.collect();
+	FrameCheck { frame, screen_fraction, size: size_word(screen_fraction), subjects: checks }
 }
 
 /// A convex polygon's area (shoelace).
@@ -771,20 +840,32 @@ impl ViewRun {
 	}
 }
 
-/// What the camera shows of every visible box person (document order), then of every interpreted object whose name
-/// is not its id (document order), at one frame: (record id, what is seen).
+/// What the camera shows of every visible box person and, in a human project, every rig figure the kernel reads
+/// (cast order), then of every interpreted object whose name is not its id (document order), at one frame: (record
+/// id, what is seen).
 pub fn seen_at(doc: &Document, set: &Set, frame: u32, cam: &Camera) -> Vec<(String, Seen)> {
+	seen_at_with(doc, set, frame, cam, &figures_of(doc, frame))
+}
+
+/// `seen_at` with the rig figures of that frame given.
+pub fn seen_at_with(doc: &Document, set: &Set, frame: u32, cam: &Camera, figures: &Figures) -> Vec<(String, Seen)> {
 	let p = Projector::of(cam);
-	let people: Vec<(String, SolidBox)> = doc
-		.characters()
-		.iter()
-		.filter(|c| c.is_box_person() && !c.hidden)
-		.filter_map(|c| path::person_solid(&path::root_path(c, frame as f64), path::scale_of(c)).map(|s| (c.id.clone(), s)))
-		.collect();
+	// (id, its boxes) of every shown person and figure, in cast order
+	let mut cast: Vec<(String, Vec<SolidBox>)> = Vec::new();
+	for c in doc.characters().iter().filter(|c| !c.hidden) {
+		if c.is_box_person() {
+			if let Some(s) = path::person_solid(&path::root_path(c, frame as f64), path::scale_of(c)) {
+				cast.push((c.id.clone(), vec![s]));
+			}
+		} else if let Some((id, solids)) = figures.iter().find(|(id, solids)| *id == c.id && !solids.is_empty()) {
+			cast.push((id.clone(), solids.clone()));
+		}
+	}
+	let people: Vec<(String, SolidBox)> = cast.iter().flat_map(|(id, solids)| solids.iter().map(move |s| (id.clone(), s.clone()))).collect();
 	let blockers = Blockers::new(set, &people, &p);
 	let mut out = Vec::new();
-	for (id, solid) in &people {
-		out.push((id.clone(), seen(std::slice::from_ref(solid), id, &p, &blockers)));
+	for (id, solids) in &cast {
+		out.push((id.clone(), seen(solids, id, &p, &blockers)));
 	}
 	for (index, o) in set.objects.iter().enumerate() {
 		if o.name.is_empty() || o.name == o.id {
@@ -903,14 +984,21 @@ pub fn shot_facts(doc: &Document, set: &Set, shot: &ShotRecord, extra: &[u32]) -
 	let mut open: Vec<(String, usize)> = Vec::new();
 	let mut order: Vec<String> = Vec::new();
 	let mut prev: Option<u32> = None;
+	// a human project: the rig figures and the objects a take moves, per frame (the world read once)
+	let world = if doc.form() == cc_doc::model::Form::Human { crate::body::World::of(doc).ok() } else { None };
 	for frame in frames {
+		let (moved, figures) = match &world {
+			Some(w) => (Some(w.set_at(frame)), w.figures_at(frame)),
+			None => (None, Vec::new()),
+		};
+		let set = moved.as_ref().unwrap_or(set);
 		let cam = match camera::camera_of_shot(doc, shot, frame as f64) {
 			Ok(cam) => cam,
 			Err(error) => {
 				return vec![Fact { kind: FactKind::NotMeasured, subject: shot.id.clone(), frames: (shot.start_frame as u32, shot.end_frame as u32), text: error.message, data: Value::obj(Vec::<(&str, Value)>::new()) }];
 			}
 		};
-		let check = frame_check(doc, set, shot, frame, &cam);
+		let check = frame_check_with(doc, set, shot, frame, &cam, &figures);
 		if !check.subjects.is_empty() {
 			let f = r2(check.screen_fraction);
 			size.add("size".into(), frame, prev, Fact { kind: FactKind::Size, subject: shot.id.clone(), frames: (frame, frame), text: format!("reads as {}", check.size), data: Value::obj(vec![("derivedSize", Value::str(check.size)), ("screenFraction", Value::Arr(vec![Value::num(f), Value::num(f)]))]) }, |d, i| widen(d, i, "screenFraction"));
@@ -932,7 +1020,7 @@ pub fn shot_facts(doc: &Document, set: &Set, shot: &ShotRecord, extra: &[u32]) -
 			}
 		}
 		let mut still: Vec<(String, usize)> = Vec::new();
-		for (id, s) in seen_at(doc, set, frame, &cam) {
+		for (id, s) in seen_at_with(doc, set, frame, &cam, &figures) {
 			if !order.contains(&id) {
 				order.push(id.clone());
 			}

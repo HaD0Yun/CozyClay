@@ -19,6 +19,7 @@ pub mod person;
 pub mod set;
 pub mod shot;
 
+pub use body::not_measured;
 pub use set::Set;
 
 /// The kinds of fact (CONTRACT.md lists each kind's fields and units).
@@ -209,14 +210,16 @@ pub fn shot_facts(doc: &Document, options: &MeasureOptions) -> KernelResult<Vec<
 	Ok(doc.shots().iter().filter(|s| s.camera_mode == "keys" && !s.camera_keys.is_empty()).flat_map(|s| shot::shot_facts(doc, &set, s, &options.frames)).collect())
 }
 
-/// Everything the kernel measures on the document, in a fixed order: person facts, object facts, shot facts,
-/// then one `notMeasured` fact per entry of `Document::uninterpreted`.
+/// Everything the kernel measures on the document, in a fixed order: body facts (a human project's rig figures,
+/// CONTRACT-HUMAN.md 5), person facts, object facts, shot facts, then one `notMeasured` fact per entry of
+/// `not_measured` (`Document::uninterpreted`, with a human project's rig figures and bounding boxes answered).
 pub fn facts(doc: &Document, options: &MeasureOptions) -> KernelResult<Vec<Fact>> {
-	let mut out = person_facts(doc)?;
+	let mut out = body::body_facts(doc)?;
+	out.extend(person_facts(doc)?);
 	out.extend(object_facts(doc)?);
 	out.extend(shot_facts(doc, options)?);
 	let last = doc.frame_count().max(1) - 1;
-	for u in doc.uninterpreted() {
+	for u in not_measured(doc) {
 		out.push(Fact { kind: FactKind::NotMeasured, subject: u.id, frames: (0, last), text: u.reason, data: Value::obj(vec![("what", Value::str(u.what))]) });
 	}
 	Ok(out)
