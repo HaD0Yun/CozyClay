@@ -114,7 +114,14 @@ async function video({ kernel, session, file, turn, out, width, height, threads 
 		} finally { drawn.ms += Date.now() - t0; }
 	};
 	try {
-		if (shots.length) {
+		// a human project: the whole timeline as the Studio's export records it (the kernel's timeline view, CONTRACT-HUMAN.md
+		// 6.1), so the kernel's video and the Studio's hold the same frames; a kernel without that view draws the shots
+		let timeline = false;
+		if (document.form === "human") {
+			try { files.push(...(await frames({ view: "timeline", width, height, dir }))); timeline = true; camera = { ...camera, view: "timeline", frames_drawn: files.length }; }
+			catch (error) { if (error?.code !== "INVALID_ARGUMENT") throw error; }
+		}
+		if (timeline) { /* drawn */ } else if (shots.length) {
 			for (const s of [...shots].sort((a, b) => a.startFrame - b.startFrame)) files.push(...(await frames({ shot: s.id, from: s.startFrame, to: s.endFrame, width, height, dir })));
 			camera = { ...camera, frames_in_shots: files.length, frames_outside_shots: Math.max(0, frameCount - files.length) };
 		} else {
