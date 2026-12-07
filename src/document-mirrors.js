@@ -35,7 +35,8 @@ export function createDocumentMirrors(appContext) {
 		});
 	};
 	const actorStageRef = {
-		get current() { return envelope && { ...envelope, characters: stageCharacters() }; },
+		// a box project's kernel block (src/kernel/scene-kernel.js) rides in the stage it belongs to (CONTRACT.md 5)
+		get current() { return envelope && { ...envelope, characters: stageCharacters(), ...(appContext.kernelStage ? { kernel: appContext.kernelStage } : {}) }; },
 		set current(value) { envelope = value; },
 	};
 	return { shotDocumentRef, actorStageRef };

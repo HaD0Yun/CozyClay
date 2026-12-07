@@ -248,7 +248,7 @@ import { clipFrame, loadLowvisClip } from "./lowvis/studio/clip-load.js";
 import { usePlaybackSubjectPosition } from "./motion/playback-subject.js";
 import { studioBusy } from "./studio-busy.js";
 import { withTops } from "./lowvis/studio/tops.js";
-import { installBoxPersonProbe } from "./box-person-probe.js";
+import { installBoxPersonProbe } from "./box-person-probe.js"; import { kernelLinkHandlers } from "./kernel/kernel-link.js";
 import { contactGaps } from "./lowvis/studio/gaps.js";
 import { CraneTurnRings } from "./crane-turn-rings.jsx"; import { railViewAt } from "./camera-rail-head.js";
 import { characterGizmoObject as buildCharacterGizmoObject, characterGizmoView, followCameraActive, playbackSceneWithTrack, updateShotMetrics } from "./stage-gizmo.js";
@@ -2317,6 +2317,8 @@ export default function App() {
 	});
 	const liveQueries = {
 		ping: () => ({ pong: true }),
+		// a sidecar's kernel session and this page (src/kernel/kernel-link.js): attach, deltas, detach, answers
+		...kernelLinkHandlers,
 		v4_render: (args = {}) => captureV4Sheet(args, appContext.ports),
 		describe: () => {
 			const live = appContext.live.state;
@@ -2394,6 +2396,18 @@ export default function App() {
 			capture_plan_png: (args = {}) => appContext.live.state.capturePlanPng(requestedCaptureOutput(args) ?? undefined),
 	};
 	useEffect(() => { installBoxPersonProbe(() => mcpCaptureRef.current?.scene); }, []); // box previs: what a capsule figure rests on or walks through (box-person-probe.js)
+	// A box project's scene truth is the scene kernel (src/kernel/box-kernel.js, loaded only for this form): it owns the
+	// document, takes every store edit as a patch, answers undo and redo, and measures the box persons.
+	const projectForm = scenesDomain.sceneForm;
+	useEffect(() => {
+		if (projectForm !== "box") return undefined;
+		let stop = null, gone = false;
+		// StrictMode replays effects in development: the delay lets the replay's cleanup cancel the first pass, so one page starts one kernel
+		const timer = setTimeout(() => import("./kernel/box-kernel.js").then(module => module.startBoxKernel(appContext)).then(started => {
+			if (gone) started(); else { stop = started; appContext.sceneKernel = globalThis.__cozyclayKernel?.bridge ?? null; }
+		}, error => console.warn("The scene kernel did not start; this box project edits without it.", error)), 0);
+		return () => { gone = true; clearTimeout(timer); appContext.sceneKernel = null; stop?.(); };
+	}, [projectForm, appContext]);
 	liveQueries.describe = withTops(liveQueries.describe, () => mcpCaptureRef.current?.scene); // describe { tops: true }: the flat heights of each solid object (tops.js)
 	liveQueries.contact_gaps = contactGaps(() => mcpCaptureRef.current?.scene); // how far points are from what the stage draws of an object (gaps.js)
 
