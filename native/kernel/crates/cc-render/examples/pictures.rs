@@ -19,7 +19,7 @@ fn main() {
 			let (a, b) = (shot.start_frame as u32, shot.end_frame as u32);
 			for frame in [a, (a + b) / 2, b] {
 				match render(&doc, &RenderRequest { view: View::Shot(shot.id.clone()), frame, width: 640, height: 360 }) {
-					Ok(image) => std::fs::write(format!("{out}/{name}-{}-f{frame}.png", shot.name), encode_png(&image)).unwrap(),
+					Ok(image) => std::fs::write(format!("{out}/{name}-{}-f{frame}.png", shot.name.replace(" ", "-")), encode_png(&image)).unwrap(),
 					Err(e) => eprintln!("{name} {} f{frame}: {}", shot.name, e.message),
 				}
 			}
