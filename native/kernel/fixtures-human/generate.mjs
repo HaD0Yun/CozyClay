@@ -23,7 +23,8 @@ const { installClip } = await import("../../../src/lowvis/studio/install.js");
 const { studioScene } = await import("../../../src/lowvis/studio/scene.js");
 const { figureOf, lookBody, bodyScale, scaleOf, standingHeight } = await import("../../../src/lowvis/studio/figure.js");
 const { contactsOf, contactLine } = await import("../../../src/lowvis/studio/contacts.js");
-const { bodyParts } = await import("../../../src/lowvis/engine-simple/body-parts.js");
+const { bodyParts, bodyLook } = await import("../../../src/lowvis/engine-simple/body-parts.js");
+const { LOOK_SOLIDS } = await import("../../../src/lowvis/looks/solids.js");
 const { TOE, SOLE } = await import("../../../src/lowvis/engine-simple/solve.js");
 const { measure, travel } = await import("../../../src/lowvis/pi/measure.mjs");
 const { insideRows, LIMIT: INSIDE_LIMIT } = await import("../../../src/lowvis/pi/inside.mjs");
@@ -245,11 +246,14 @@ for (const one of CASES) {
 
 // ---- the tables cc-body embeds -------------------------------------------------------------------------------------
 const data = {
-	source: "src/motion3/rigs/x-bot-tpose.json, src/lowvis/rig17.js, src/lowvis/looks/solids.js (engine-simple/body-parts.js), src/lowvis/studio/figure.js, src/lowvis/engine-simple/solve.js",
+	source: "src/motion3/rigs/x-bot-tpose.json, src/lowvis/rig17.js, src/lowvis/looks/solids.js (engine-simple/body-parts.js; the solids as inside.mjs reads them), src/lowvis/studio/figure.js, src/lowvis/engine-simple/solve.js",
 	rig: { model: xBot.model, units: "cm", bones: BONES.map(b => ({ name: b.name, parent: b.parent, localPos: b.localPos, localQuat: b.localQuat, worldQuat: b.worldQuat })) },
 	joints: JOINTS.map((n, j) => ({ name: n, parent: PARENT[j], bone: BONES.findIndex(b => b.name === n), rest: REST[j] })),
 	tips: TIPS, toe: TOE, sole: SOLE,
-	looks: Object.fromEntries(["cube", "block"].map(look => [look, { body: lookBody(look), stands: standingHeight({ model: "x-bot-tpose", scale: 1 / lookBody(look) }, look), parts: bodyParts(look).map(p => ({ name: p.name, joint: p.joint, c: p.c, h: p.h })) }])),
+	// solids: each convex solid the look draws (src/lowvis/looks/solids.js, the hands left out), in its joint's frame at
+	// the rig's size, as src/lowvis/pi/inside.mjs reads them: corners v, face normals n, edges e [i, j, normal, normal]
+	looks: Object.fromEntries(["cube", "block"].map(look => [look, { body: lookBody(look), stands: standingHeight({ model: "x-bot-tpose", scale: 1 / lookBody(look) }, look), parts: bodyParts(look).map(p => ({ name: p.name, joint: p.joint, c: p.c, h: p.h })),
+		solids: LOOK_SOLIDS[bodyLook(look)]().map(o => ({ joint: o.joint, c: o.c, h: o.h, v: o.v, n: o.n, e: o.e })) }])),
 	defaultLook: "cube",
 };
 mkdirSync(join(here, "../crates/cc-body/data"), { recursive: true });

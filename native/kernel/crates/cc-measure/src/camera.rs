@@ -101,14 +101,17 @@ pub fn shot_at_frame(shots: &[ShotRecord], frame: f64) -> Option<&ShotRecord> {
 	shots.iter().find(|s| target >= s.start_frame && target <= s.end_frame)
 }
 
-/// Where a cast row stands at a frame: a box person on its root path, anything else at its own spot.
-fn ground_at(c: &CharacterRecord, frame: f64) -> (f64, f64) {
+/// Where a cast row stands at a frame: a box person on its root path, a rig figure of a human project with a take
+/// where its Hips joint is (CONTRACT-HUMAN.md 5), anything else at its own spot.
+fn ground_at(c: &CharacterRecord, frame: f64, bodies: &[cc_body::Body]) -> (f64, f64) {
 	if c.is_box_person() {
 		let p = path::root_path(c, frame);
-		(p.x, p.z)
-	} else {
-		(c.x, c.z)
+		return (p.x, p.z);
 	}
+	if let Some(hips) = bodies.iter().find(|b| b.id == c.id).and_then(|b| cc_body::hips_at(b, math::round(frame.max(0.0)) as u32)) {
+		return (hips[0], hips[2]);
+	}
+	(c.x, c.z)
 }
 
 /// The visible cast rows a shot is anchored on: its named subjects, else the first visible row (the Studio anchors
@@ -136,14 +139,14 @@ pub fn anchor_subjects<'a>(shot: Option<&ShotRecord>, cast: &'a [CharacterRecord
 
 /// The camera anchor at a whole frame (src/camera-direction.js shotSubjectTrack): the mean ground spot of the
 /// subjects of the shot that owns the frame; (0, 0) when there is none.
-fn anchor_at(shots: &[ShotRecord], cast: &[CharacterRecord], frame: f64) -> (f64, f64) {
+fn anchor_at(shots: &[ShotRecord], cast: &[CharacterRecord], bodies: &[cc_body::Body], frame: f64) -> (f64, f64) {
 	let subjects = anchor_subjects(shot_at_frame(shots, frame), cast);
 	if subjects.is_empty() {
 		return (0.0, 0.0);
 	}
 	let (mut x, mut z) = (0.0, 0.0);
 	for c in &subjects {
-		let (gx, gz) = ground_at(c, frame);
+		let (gx, gz) = ground_at(c, frame, bodies);
 		x += gx;
 		z += gz;
 	}
@@ -151,17 +154,17 @@ fn anchor_at(shots: &[ShotRecord], cast: &[CharacterRecord], frame: f64) -> (f64
 }
 
 /// src/sample-at.js pointOnTrack over the per-frame anchor track of `frame_count` frames.
-fn anchor_on_track(shots: &[ShotRecord], cast: &[CharacterRecord], frame_count: u32, at: f64) -> (f64, f64) {
+fn anchor_on_track(shots: &[ShotRecord], cast: &[CharacterRecord], bodies: &[cc_body::Body], frame_count: u32, at: f64) -> (f64, f64) {
 	let last = (frame_count.max(1) - 1) as f64;
 	let at = at.max(0.0).min(last);
 	let lo = math::floor(at);
 	let hi = (lo + 1.0).min(last);
 	let weight = at - lo;
-	let a = anchor_at(shots, cast, lo);
+	let a = anchor_at(shots, cast, bodies, lo);
 	if weight == 0.0 {
 		return a;
 	}
-	let b = anchor_at(shots, cast, hi);
+	let b = anchor_at(shots, cast, bodies, hi);
 	(a.0 + (b.0 - a.0) * weight, a.1 + (b.1 - a.1) * weight)
 }
 
@@ -197,7 +200,13 @@ pub fn camera_of_shot(doc: &Document, shot: &ShotRecord, frame: f64) -> KernelRe
 	let frame = frame.max(0.0).min((frame_count.max(1) - 1) as f64);
 	let shots = doc.shots();
 	let cast = doc.characters();
-	let anchor = |at: f64| anchor_on_track(&shots, &cast, frame_count, at);
+	// a human project's rig figures stand where their takes put their Hips; a box project's rig rows are carried
+	// (read only when a frame lies between two keys: a held key asks for no anchor, and decoding the takes is the cost)
+	let bodies: std::cell::OnceCell<Vec<cc_body::Body>> = std::cell::OnceCell::new();
+	let anchor = |at: f64| {
+		let bodies = bodies.get_or_init(|| if doc.form() == cc_doc::model::Form::Human { cc_body::bodies(doc).unwrap_or_default() } else { Vec::new() });
+		anchor_on_track(&shots, &cast, bodies, frame_count, at)
+	};
 	let f = keyed(&shot.camera_keys, frame, &anchor, &filmback).expect("keys are not empty");
 	Ok(Camera { position: f.pos, yaw: f.yaw, pitch: f.pitch, fov_deg: f.fov_deg, roll_deg: f.roll_deg, aspect: filmback.aspect })
 }
