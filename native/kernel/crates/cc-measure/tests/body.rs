@@ -120,3 +120,112 @@ fn a_body_moved_under_the_floor_is_told() {
 	// and none where it stood
 	assert!(body_facts(&Document::parse(&text).unwrap()).unwrap().iter().all(|f| f.kind != FactKind::Floor));
 }
+
+/// A fixture with one keyed shot over its whole length: a camera at (x, y, z) looking along -z (yaw 0, pitch 0) with a
+/// `fov` degree lens, framing `subjects`.
+fn with_shot(name: &str, eye: [f64; 3], fov: f64, subjects: &[&str]) -> Document {
+	let mut doc = Document::parse(&read(name, ".cclayproject")).unwrap();
+	let frames = doc.frame_count();
+	let ids = subjects.iter().map(|s| format!("\"{s}\"")).collect::<Vec<_>>().join(",");
+	let shot = cc_doc::json::parse(&format!(r#"{{"id":"shot-k1","name":"s","startFrame":0,"endFrame":{},"subjectIds":[{ids}],"cameraKeys":[{{"id":"camera-key-k1","frame":0,"framing":{{"pos":{{"x":{},"y":{},"z":{}}},"yaw":0,"pitch":0,"fovDeg":{fov}}}}}],"camera":{{"mode":"keys"}}}}"#, frames - 1, eye[0], eye[1], eye[2])).unwrap();
+	let shots = doc.scene_mut().unwrap().get_mut("shotDocument").unwrap().get_mut("shots").unwrap().as_arr_mut().unwrap();
+	shots.push(shot);
+	Document::parse(&doc.to_json()).unwrap()
+}
+
+/// The height share of a figure through a camera looking along -z from `eye`, worked out here from the corners of
+/// its drawn parts alone (an independent projection: y over depth over tan(fov / 2)).
+fn height_share(doc: &Document, id: &str, frame: u32, eye: [f64; 3], fov: f64) -> f64 {
+	let bodies = cc_body::bodies(doc).unwrap();
+	let body = bodies.iter().find(|b| b.id == id).unwrap();
+	let tan = (fov.to_radians() / 2.0).tan();
+	let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+	for p in cc_body::boxes_at(doc, body, frame).unwrap() {
+		for c in cc_body::corners(&p) {
+			let y = (c[1] - eye[1]) / (eye[2] - c[2]) / tan;
+			lo = lo.min(y);
+			hi = hi.max(y);
+		}
+	}
+	(hi - lo) / 2.0
+}
+
+fn views<'a>(facts: &'a [Fact], of: &str) -> Vec<&'a Fact> {
+	facts.iter().filter(|f| f.kind == FactKind::View && f.data.get("of").and_then(Value::as_str) == Some(of)).collect()
+}
+
+#[test]
+fn a_shot_frames_the_rig_figures_and_tells_what_it_shows() {
+	let (eye, fov) = ([0.8, 1.0, 6.0], 45.0);
+	let doc = with_shot("h04-two", eye, fov, &["char-h1", "lowvis-b"]);
+	let facts = cc_measure::facts(&doc, &cc_measure::MeasureOptions::default()).unwrap();
+	let size: Vec<&Fact> = facts.iter().filter(|f| f.kind == FactKind::Size).collect();
+	assert!(!size.is_empty(), "the figures are subjects: {facts:?}");
+	for id in ["char-h1", "lowvis-b"] {
+		let runs = views(&facts, id);
+		assert!(!runs.is_empty(), "{id}: {facts:?}");
+		for run in &runs {
+			let share = run.data.get("share").and_then(Value::as_arr).unwrap();
+			assert_eq!(share[1].as_f64(), Some(1.0), "{id}: all of it in frame: {}", run.text);
+			// every height told is one of the heights at the sampled frames, worked out again from the parts' corners
+			let told = run.data.get("heightShare").and_then(Value::as_arr).unwrap().iter().filter_map(Value::as_f64).collect::<Vec<_>>();
+			let sampled: Vec<f64> = cc_measure::shot::sampled_frames(&doc.shots()[0], &[]).into_iter().filter(|f| *f >= run.frames.0 && *f <= run.frames.1).map(|f| (height_share(&doc, id, f, eye, fov) * 100.0).round() / 100.0).collect();
+			let (lo, hi) = (sampled.iter().copied().fold(f64::INFINITY, f64::min), sampled.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+			assert_eq!(told, vec![lo, hi], "{id} f{}-{}: {}", run.frames.0, run.frames.1, run.text);
+			println!("{id} f{}-{}: {} (heights again from the corners: {lo} to {hi})", run.frames.0, run.frames.1, run.text);
+		}
+	}
+	// the anchor of the key is where the subjects' Hips are: the camera does not move with one key, so it is the key's
+	let cam = cc_measure::camera_at(&doc, "shot-k1", 100.0).unwrap();
+	assert_eq!(cam.position, eye);
+}
+
+#[test]
+fn a_wall_between_the_camera_and_a_figure_hides_it() {
+	// h03: the wall stands at z 2.4 (3 m wide, 2.2 m high); the camera behind it at z 6 sees the wall, not the body
+	let (eye, fov) = ([0.0, 1.0, 6.0], 45.0);
+	let doc = with_shot("h03-sit", eye, fov, &["char-h1"]);
+	let facts = cc_measure::facts(&doc, &cc_measure::MeasureOptions::default()).unwrap();
+	let hidden: Vec<&Fact> = facts.iter().filter(|f| f.kind == FactKind::Hidden).collect();
+	assert!(!hidden.is_empty(), "{facts:?}");
+	assert!(hidden.iter().all(|f| f.text.contains("occluded by sculpt-2 \"wall\"")), "{hidden:?}");
+	for run in views(&facts, "char-h1") {
+		let h = run.data.get("hiddenShare").and_then(Value::as_arr).unwrap();
+		assert_eq!(h[0].as_f64(), Some(1.0), "{}", run.text);
+		println!("{}", run.text);
+	}
+	// from in front of the wall nothing hides it
+	let doc = with_shot("h03-sit", [0.0, 1.0, -4.0], 45.0, &["char-h1"]);
+	let facts = cc_measure::facts(&doc, &cc_measure::MeasureOptions::default());
+	// a camera at z -4 looking along -z looks away from the body: it is behind the camera
+	let facts = facts.unwrap();
+	assert!(views(&facts, "char-h1").is_empty());
+	assert!(facts.iter().any(|f| f.kind == FactKind::Behind && f.text == "char-h1 behind camera"), "{facts:?}");
+}
+
+#[test]
+fn a_figure_with_no_take_is_framed_as_its_box() {
+	let (eye, fov) = ([0.0, 0.8, 5.0], 45.0);
+	let mut doc = Document::parse(&read("h02-walk", ".before.cclayproject")).unwrap();
+	let shot = cc_doc::json::parse(r#"{"id":"shot-k1","name":"s","startFrame":0,"endFrame":47,"subjectIds":["char-h1"],"cameraKeys":[{"id":"camera-key-k1","frame":0,"framing":{"pos":{"x":0,"y":0.8,"z":5},"yaw":0,"pitch":0,"fovDeg":45}}],"camera":{"mode":"keys"}}"#).unwrap();
+	doc.scene_mut().unwrap().get_mut("shotDocument").unwrap().get_mut("shots").unwrap().as_arr_mut().unwrap().push(shot);
+	let doc = Document::parse(&doc.to_json()).unwrap();
+	let facts = cc_measure::facts(&doc, &cc_measure::MeasureOptions::default()).unwrap();
+	let run = views(&facts, "char-h1");
+	assert_eq!(run.len(), 1, "{facts:?}");
+	let told = run[0].data.get("heightShare").and_then(Value::as_arr).unwrap()[0].as_f64().unwrap();
+	assert_eq!(told, (height_share(&doc, "char-h1", 0, eye, fov) * 100.0).round() / 100.0, "{}", run[0].text);
+	assert!(facts.iter().any(|f| f.kind == FactKind::NotMeasured && f.text.starts_with("no installed take")));
+}
+
+#[test]
+fn the_probe_frames_a_rig_figure_by_its_drawn_parts() {
+	use cc_doc::probe::SceneProbe;
+	let doc = Document::parse(&read("h04-two", ".cclayproject")).unwrap();
+	let cast = doc.characters();
+	let probe = cc_measure::Probe;
+	let b = probe.figure_bounds(&doc, &cast[1], 0.0).unwrap();
+	// lowvis-b stands 0.9 of the cube look's body: about 1.49 m to the top of its head
+	assert!((b.max[1] - b.min[1] - 1.49).abs() < 0.03, "{b:?}");
+	assert_eq!(probe.person_bounds(&cast[1], 0.0).unwrap_err().code, cc_doc::ErrorCode::Unsupported);
+}

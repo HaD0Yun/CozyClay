@@ -150,6 +150,12 @@ impl SceneProbe for Probe {
 	fn person_bounds(&self, character: &CharacterRecord, frame: f64) -> KernelResult<Aabb> {
 		person_bounds(character, frame)
 	}
+	fn figure_bounds(&self, doc: &Document, character: &CharacterRecord, frame: f64) -> KernelResult<Aabb> {
+		if character.is_rig_model() && doc.form() == cc_doc::model::Form::Human {
+			return body::body_bounds(doc, &character.id, frame);
+		}
+		person_bounds(character, frame)
+	}
 }
 
 /// src/box-person-path.js restHeight over the document's set: the height a figure in `posture` rests at over

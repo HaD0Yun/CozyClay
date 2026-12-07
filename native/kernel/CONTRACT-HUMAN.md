@@ -6,7 +6,8 @@ parallel (body, lang, draw, host). A lane fills bodies. A lane that must change 
 a sentence of this file says so in its handoff, names the section, and changes this file in the same commit.
 
 Contents: 1 Scope · 2 Document model · 3 Language additions · 4 Motion request flow · 5 Body facts · 6 Video ·
-7 Session API additions · 8 Workspace and write scopes · 9 Fixtures and proofs · 10 Open questions · 11 Rules
+7 Session API additions · 8 Workspace and write scopes · 9 Fixtures and proofs · 10 Open questions · 11 Rules ·
+12 What the body lane added and settled
 
 ## 1 Scope
 
@@ -294,7 +295,7 @@ Constants are `cc_measure::body`'s, each with the line it keeps.
 | `pose` | `at: [ { frame, hips: [x, y, z], facing: deg \| "up" \| "down" } ]` | `hips [0.02, 0.97, -0.01] facing 86; f72 hips [...] facing 74; ...` | `bin/agent/motion-facts.mjs:24-28` hipsAt (facing = the Hips joint's forward on the floor plane, 0..359; up or down when its level part is under 0.5), `:49` the frames: 0, the first frame of each action of the body's kept spec (`spec.lowvis.spec[<as>]`), the last; at most 8 (`:8`, `:31`). No kept spec: frame 0, the last, and 6 spread between |
 | `travel` | `distanceM`, `seconds`, `speedMps`, `verbs`? | `walk: 2.03 m in 6.1 s (0.33 m/s)` / `moves 2.03 m in 6.1 s (0.33 m/s)` | `src/lowvis/pi/measure.mjs:280-298`: the Hips joint's path on the floor plane over the frames it moves faster than 0.05 m/s; one fact per run of walk, run or push actions of the kept spec (`:257`, `:283-289`), else one over the take. Steps and cadence need the engine's foot contacts, which no document holds: not told |
 | `floor` | `lowestM` (negative: under), `part`, `atFrame` | `right foot 0.03 m under the floor at f77` | `measure.mjs:65` (lowest joint), `:75-76` (toe tip and sole of each foot, `solve.js:41-42`), told past 0.01 m under (`:89-90`); one fact per body and run of frames |
-| `inside` | `objectId`, `part`, `depthM`, `atFrame`, `frameCount` | `right foot 0.18 m inside sculpt "post" at f77, deeper than 0.02 m on 24 frames` | `src/lowvis/pi/inside.mjs:58`, `:177`: a drawn part deeper than 0.025 m x the body's size inside an object's box; one fact per body and object over the frames it holds, at its deepest |
+| `inside` | `objectId`, `part`, `depthM`, `atFrame`, `frameCount` | `RightFoot 0.18 m inside sculpt "post" at f77, deeper than 0.02 m on 24 frames` (the part by its joint's name, as inside.mjs names it) | `src/lowvis/pi/inside.mjs:58`, `:177`: a drawn part deeper than 0.025 m x the body's size inside an object's box; one fact per body and object over the frames it holds, at its deepest |
 | `contact` | `objectId`, `part` ("left hand", "right hand", "left foot", "right foot", "seat"), `at: [x, y, z]` in the object's frame from the middle of its underside | `seat on sculpt "bench" at [0, 0.45, -0.13]` | `src/lowvis/studio/contacts.js:30-34`, `:58-72`, `:97` with no engine facts: a hand (wrist to tip, 5 points), a foot's sole (heel, middle, toe) or the seat (the Hips less 0.13 m x size, over the box's footprint) within 0.03 m x size of a box, or in it, for 3 frames in a row; a place that moves over 0.1 m starts a new fact; text as `:199` contactLine |
 
 - A fact against an object read by its bounding box ends `(its bounding box)`.
@@ -430,3 +431,42 @@ forward kinematics, which the page did; framing a shot from a size word is engin
 recipe functions and all motion stay JavaScript, so two languages read one document: the fixtures hold them
 together); 5 (a motion ask has a length and no start frame, because a take fills its body from frame 0: a model
 cannot ask for motion over a later stretch alone, as it cannot on the base).
+
+## 12 What the body lane added and settled
+
+Additions (no existing signature changed but the fields named):
+
+- cc-body: `Body` gains `at` and `yaw` (where the row stands now), so `pose_at` and `object_pose_at` read no
+  document; `Look` gains `solids` (each convex solid the look draws, from `src/lowvis/looks/solids.js`); new
+  `Solid`, `Carry`, `q_mul`, `q_rotate`, `q_conj`, `yaw_quat`, `corners`, `aabb_of`, `boxes_at` (a body's part
+  boxes, or its one box with no take), `no_take_box`, `hips_at`, `decode_bytes`, `Tables::joint`, `tip`, `look`.
+- `crates/cc-body/data/body-data.json` gains `looks.<look>.solids` (`{ joint, c, h, v, n, e }`), written by
+  `fixtures-human/generate.mjs` from the base's own solids; the fixtures it writes are byte for byte the same.
+- cc-doc `probe.rs`: `SceneProbe::figure_bounds(doc, character, frame)`, a default method that answers
+  `person_bounds`; `cc_measure::Probe` answers a human project's rig figure from `cc_body::bounds_at` (3.5: the
+  language frames a rig figure through it; `person_bounds` has no document to read a take from).
+- cc-measure: `Set::bounded` and `set::bounded` (2.4: in a human project only; a box project's set is round 1's);
+  `body::World` (`set_at`, `figures_at`, `boxes_at`, `object_frame`, `label`), `body::not_measured` (also
+  `cc_measure::not_measured`), `body::box_depth`, `ball_depth`, `part_depth`, `prepared`; `shot::frame_check_with`,
+  `shot::seen_at_with`, `shot::Figures`. `cc_measure::facts` puts the body facts first and lists `not_measured`.
+- `crates/cc-measure/tools/body-corpus.mjs` (motions made by rule, compiled and installed by the base's code, with
+  what today's JavaScript tells), `examples/body_corpus.rs` (the comparison), `tools/body-surfaces.mjs` (native
+  against WASM on human documents).
+
+Settled:
+
+- 5 `inside`: measured against the look's true solids as inside.mjs measures them (the box first, then the solid
+  by separating axes), not their boxes. Against another rig figure: the boxes round both bodies' drawn parts, said
+  in the text. Nothing is left out by the spec's words (a sit, a hold): the kernel reads no aux, so it may tell
+  more, never less.
+- 5 `contact`: each plain box of an object is a box (the JavaScript reads a prop's one box).
+- 5 shot facts: a rig figure is a subject and a thing of `view` in a human project only; a box project's rig rows
+  stay carried (CONTRACT.md 2). The objects a take moves stand where the take puts them at each sampled frame.
+- 10.2: not settled from the document: the box stays and is said (`notMeasured`), and what the page draws for a
+  rig figure with no take was not checked.
+- 10.3: measured on the document as it is; a row moved after its take carries the take (2.3 step 2).
+
+Not done in this lane's scope, needed at the merge: `cc-kernel` (`Session::not_measured`, observe.rs) and
+`cc-wasm` list `doc.uninterpreted()`; in a human project they must list `cc_measure::not_measured(doc)`, else a
+posed figure whose facts are told is also listed as "a rig character, carried; not measured, not drawn" (rule 7).
+The language's framing from a size word must call `SceneProbe::figure_bounds`.

@@ -41,4 +41,11 @@ pub trait SceneProbe {
 	fn placement_at(&self, character: &CharacterRecord, frame: f64) -> KernelResult<Placement>;
 	/// The world box the figure fills at `frame` (src/character-kind.js proxyFigureBounds).
 	fn person_bounds(&self, character: &CharacterRecord, frame: f64) -> KernelResult<Aabb>;
+	/// The world box any figure of `doc` fills at `frame`: a box person as `person_bounds`, a rig figure of a human
+	/// project round its drawn parts at that frame (cc_body::bounds_at; CONTRACT-HUMAN.md 3.5). The default answers
+	/// `person_bounds`, so a probe that knows no rig figure is unchanged.
+	fn figure_bounds(&self, doc: &Document, character: &CharacterRecord, frame: f64) -> KernelResult<Aabb> {
+		let _ = doc;
+		self.person_bounds(character, frame)
+	}
 }
