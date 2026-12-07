@@ -522,6 +522,51 @@ A row a Studio made has no script name: `motion(who=...)` and a shot's `subjects
 names no one is for every rig figure). In a shot framed from a size word, `view=` turns from the first subject's
 row facing (`rot`), not from where its body faces at that frame.
 
+## 10b What the draw lane added and settled
+
+Additions (no existing signature changed; `View` gained a variant):
+
+- `cc_render::Prepared::of(doc)` reads a document once for any number of frames: the set and, in a human project,
+  `cc_measure::body::World` (the bodies with their decoded takes, the objects those takes move).
+  `render_prepared(&Prepared, &RenderRequest)`; `render`, `render_sheet`, `coverage` and `render_frames` read
+  through it. A picture of a human project draws each object a take's track moves where the track puts it at that
+  frame (left out where the track hides it), an object read by its bounding box as that box, every shown rig figure
+  as `figure::figure_boxes` gives it, a body with no take as its one box; a figure the kernel does not read (an
+  imported rig, `NotRead`) is not drawn. A box project draws what round 1 drew, byte for byte.
+- `cc_render::figure`: `LOOK_WHITE` (`#f4f4f2`), `RIGHT_SIDE_MILLI` (720: a part whose joint name starts with
+  `Right` is drawn at 0.72 of the colour), `part_color`, `boxes_of(doc, bodies, frame)`. `figure_boxes` of a box
+  project is empty (its rig rows are carried, CONTRACT.md 2).
+- `render_frames_threaded(.., threads)`: `std::thread::scope`, each thread takes the next frame not taken; a frame is
+  drawn whole by one thread. `render_frames` is `threads = 1`. `thread_count(threads, frames)`: 0 is
+  `available_parallelism`, never more threads than frames. On an error the first failing frame's error is answered
+  (frames other threads finished may be on disk). WASM still answers `UNSUPPORTED` before any thread.
+- `View::Timeline` and `cc_render::timeline_frames(doc)`: the whole timeline as the Studio's export with scope
+  "timeline" records it. Frame count (`src/domains/shots.js:406`, `src/App.jsx:2933`, `src/timeline-extent.js:11`):
+  the longest saved take of the cast when a row holds one, else `frameCount`; never ending before a shot's last
+  frame. Camera: a frame a shot owns through that shot's camera; a frame no shot owns through the camera of the last
+  shot that ended before it, at its last frame, else of the first shot at its first frame. The Studio draws such a
+  frame through the camera its page held when the export started, which no document holds: on those frames the two
+  videos may differ in the camera (their count is the same). No shot: `NOT_FOUND`.
+- Outside this lane's crates (said here as section 8 asks): cc-kernel `view_of` maps `"view": "timeline"`, and
+  `frames { view: "timeline" }` without `from` / `to` draws frames 0 to `timeline_frames - 1`. The request's
+  `threads` was wired by the lang lane.
+- `cozykernel frames ... [--view plan|shot|timeline] [--threads n]`, `--from` and `--to` optional with `--view
+  timeline`. Defaults kept from round 1: without `--view` and `--shot` each frame is drawn through the shot that owns
+  it (a frame no shot owns is `NOT_FOUND`), and `--threads` is 1. `--view timeline --threads 0` is the Studio's
+  whole timeline on every core.
+
+Settled:
+
+- 10.6: the Studio opens the kernel's file with no user gesture through its action door:
+  `window.__cozyclay.runStudioAction("project.open", { serialized: <the file's text> })`, as round 1's review did.
+  The measuring harness's `harness/studio-draw.mjs` (outside this repository) does it and then exports as
+  `harness/box-run.mjs` exports the old arm. All ten human fixture documents open and export; round 1's
+  `06-human-carried` still does not settle in the page after `project.open` (the base page's own failure).
+
+Not done by this lane: the host lane's `bin/agent/box-headless.mjs` still draws only the frames inside shots and
+one by one; it reaches the threads and the whole timeline by sending `"threads": 0` and `"view": "timeline"` in its
+`frames` request.
+
 ## 11 Rules this contract leans on and strains
 
 Kept: no word, record or code for one object, motion or scene (1, 2): `part` takes any shape by name, `motion`
