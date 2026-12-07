@@ -74,7 +74,7 @@ Write scopes of the lanes (disjoint):
 | --- | --- | --- |
 | core | `crates/cc-doc/src/{store,journal,ops}.rs` and new files beside them, `crates/cc-lang/**`, `crates/cc-kernel/**` | the rest |
 | measure | `crates/cc-measure/**`, `crates/cc-render/**` | the rest |
-| host | `crates/cc-cli/**`, `bin/agent/**`, the build scripts in `package.json`, new files under the episode's `notes/harness/` | the rest |
+| host | `crates/cc-cli/**`, `bin/agent/**`, the build scripts in `package.json`, new files of the measuring harness (outside this repository) | the rest |
 | ui | `crates/cc-wasm/**`, `src/**`, `public/**` | the rest |
 
 Owned by the contract and changed only with a note in the handoff: `CONTRACT.md`, `Cargo.toml`, `Cargo.lock`,
