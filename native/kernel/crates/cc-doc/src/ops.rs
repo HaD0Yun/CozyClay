@@ -123,9 +123,324 @@ impl Op {
 /// Apply `ops` to the document's active scene, in order, validated against the document model (CONTRACT.md,
 /// "patch": ids exist or are new, numbers are finite and inside the Studio's limits, a shot's range lies in the
 /// timeline and overlaps no other shot, a protected field is refused). Either every op lands or the document is
-/// unchanged; the error names the op (`$.ops[i]`). Core lane.
-pub fn apply(_doc: &mut Document, _ops: &[Op]) -> KernelResult<()> {
-	Err(KernelError::not_built("cc_doc::ops::apply"))
+/// unchanged; the error names the op (`$.ops[i]`). The rules are per field of a collection, never per record.
+pub fn apply(doc: &mut Document, ops: &[Op]) -> KernelResult<()> {
+	let mut next = doc.clone();
+	for (i, op) in ops.iter().enumerate() {
+		apply_one(&mut next, op).map_err(|m| bad(i, &m))?;
+	}
+	// the whole result is checked once more, so an op that is fine alone but not with the others is refused too
+	check_scene(doc, &next).map_err(|(i, m)| bad(i.unwrap_or(ops.len().saturating_sub(1)), &m))?;
+	*doc = next;
+	Ok(())
+}
+
+fn list_mut<'a>(doc: &'a mut Document, collection: Collection) -> Result<&'a mut Vec<Value>, String> {
+	let frames = doc.frame_count();
+	let scene = doc.scene_mut().ok_or("the document has no scene")?;
+	match collection {
+		Collection::Objects => scene.get_mut("objects").and_then(Value::as_arr_mut).ok_or_else(|| "the scene has no objects list".into()),
+		Collection::Characters => {
+			if scene.get("stage").and_then(Value::as_obj).is_none() {
+				scene.set("stage", Value::Obj(vec![]));
+			}
+			let stage = scene.get_mut("stage").ok_or("no stage")?;
+			if stage.get("characters").and_then(Value::as_arr).is_none() {
+				stage.set("characters", Value::Arr(vec![]));
+			}
+			stage.get_mut("characters").and_then(Value::as_arr_mut).ok_or_else(|| "no cast list".into())
+		}
+		Collection::Shots => {
+			if scene.get("shotDocument").map(Value::is_null).unwrap_or(true) {
+				scene.set("shotDocument", Value::obj(vec![("version", Value::num(crate::model::SHOT_DOCUMENT_VERSION)), ("frameCount", Value::num(frames as f64)), ("waypoints", Value::Arr(vec![])), ("shots", Value::Arr(vec![]))]));
+			}
+			let sd = scene.get_mut("shotDocument").ok_or("no shot document")?;
+			if sd.get("shots").and_then(Value::as_arr).is_none() {
+				sd.set("shots", Value::Arr(vec![]));
+			}
+			sd.get_mut("shots").and_then(Value::as_arr_mut).ok_or_else(|| "no shots list".into())
+		}
+	}
+}
+
+fn id_of(v: &Value) -> Option<&str> {
+	v.get("id").and_then(Value::as_str)
+}
+
+fn apply_one(doc: &mut Document, op: &Op) -> Result<(), String> {
+	match op {
+		Op::Set { collection, id, fields } => {
+			let fields = fields.as_obj().ok_or("\"fields\" is an object")?;
+			if fields.iter().any(|(k, _)| k == "id") {
+				return Err("a record's id is not changed by set: remove it and add a new one".into());
+			}
+			let list = list_mut(doc, *collection)?;
+			let row = list.iter_mut().find(|r| id_of(r) == Some(id)).ok_or_else(|| format!("no record {id} in {}", collection.as_str()))?;
+			for (k, v) in fields {
+				row.set(k, v.clone());
+			}
+			check_record(*collection, row)?;
+		}
+		Op::Unset { collection, id, keys } => {
+			if keys.iter().any(|k| k == "id") {
+				return Err("a record's id is not removed".into());
+			}
+			let list = list_mut(doc, *collection)?;
+			let row = list.iter_mut().find(|r| id_of(r) == Some(id)).ok_or_else(|| format!("no record {id} in {}", collection.as_str()))?;
+			for k in keys {
+				row.remove(k);
+			}
+			check_record(*collection, row)?;
+		}
+		Op::Add { collection, record, before } => {
+			if record.as_obj().is_none() {
+				return Err("\"record\" is an object with an id".into());
+			}
+			check_record(*collection, record)?;
+			let list = list_mut(doc, *collection)?;
+			let id = id_of(record).ok_or("\"record\" is an object with an id")?;
+			if id.is_empty() || list.iter().any(|r| id_of(r) == Some(id)) {
+				return Err(format!("a record {id} is in {} already: an added record needs a new id", collection.as_str()));
+			}
+			let at = match before {
+				None => list.len(),
+				Some(b) => list.iter().position(|r| id_of(r) == Some(b)).ok_or_else(|| format!("no record {b} to add before"))?,
+			};
+			list.insert(at, record.clone());
+		}
+		Op::Remove { collection, id } => {
+			let list = list_mut(doc, *collection)?;
+			let at = list.iter().position(|r| id_of(r) == Some(id)).ok_or_else(|| format!("no record {id} in {}", collection.as_str()))?;
+			list.remove(at);
+		}
+		Op::Stage { fields } => {
+			let fields = fields.as_obj().ok_or("\"fields\" is an object")?;
+			if let Some((k, _)) = fields.iter().find(|(k, _)| k == "characters" || k == crate::model::KERNEL_BLOCK_KEY) {
+				return Err(format!("stage.{k} is not set by a stage op (the cast is edited record by record; the kernel block is the kernel's)"));
+			}
+			for (k, v) in fields {
+				match k.as_str() {
+					"shotAspect" if !matches!(v.as_str(), Some("16:9" | "2.39:1" | "9:16" | "1:1" | "4:3" | "12:7" | "fal 480P")) => return Err("stage.shotAspect is one of 16:9, 2.39:1, 9:16, 1:1, 4:3, 12:7, fal 480P".into()),
+					"sensorId" if !matches!(v.as_str(), Some("super16" | "super35" | "fullFrame" | "65mm")) => return Err("stage.sensorId is one of super16, super35, fullFrame, 65mm".into()),
+					_ => {}
+				}
+			}
+			let scene = doc.scene_mut().ok_or("the document has no scene")?;
+			if scene.get("stage").and_then(Value::as_obj).is_none() {
+				scene.set("stage", Value::Obj(vec![]));
+			}
+			let stage = scene.get_mut("stage").ok_or("no stage")?;
+			for (k, v) in fields {
+				stage.set(k, v.clone());
+			}
+		}
+		Op::Timeline { frame_count } => {
+			list_mut(doc, Collection::Shots)?;
+			let scene = doc.scene_mut().ok_or("the document has no scene")?;
+			if let Some(sd) = scene.get_mut("shotDocument") {
+				sd.set("frameCount", Value::num(*frame_count as f64));
+			}
+		}
+		Op::Project { fields } => {
+			let fields = fields.as_obj().ok_or("\"fields\" is an object")?;
+			if let Some((k, _)) = fields.iter().find(|(k, _)| ["app", "kind", "version", "form", "scenes"].contains(&k.as_str())) {
+				return Err(format!("{k} is not set by a project op"));
+			}
+			for (k, v) in fields {
+				doc.root.set(k, v.clone());
+			}
+		}
+	}
+	Ok(())
+}
+
+fn finite(row: &Value, key: &str) -> Result<Option<f64>, String> {
+	match row.get(key) {
+		None => Ok(None),
+		Some(Value::Num(n)) if n.is_finite() => Ok(Some(*n)),
+		Some(_) => Err(format!("{key} is a finite number")),
+	}
+}
+fn within(row: &Value, key: &str, lo: f64, hi: f64) -> Result<(), String> {
+	if let Some(v) = finite(row, key)? {
+		if v < lo || v > hi {
+			return Err(format!("{key} {} is outside {}..{}", crate::json::fmt_number(v), crate::json::fmt_number(lo), crate::json::fmt_number(hi)));
+		}
+	}
+	Ok(())
+}
+fn hex_color(row: &Value, key: &str, nullable: bool) -> Result<(), String> {
+	match row.get(key) {
+		None => Ok(()),
+		Some(Value::Null) if nullable => Ok(()),
+		Some(Value::Str(s)) if s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit()) => Ok(()),
+		Some(_) => Err(format!("{key} is \"#rrggbb\"{}", if nullable { " or null" } else { "" })),
+	}
+}
+fn boolean(row: &Value, key: &str) -> Result<(), String> {
+	match row.get(key) {
+		None | Some(Value::Bool(_)) => Ok(()),
+		Some(_) => Err(format!("{key} is true or false")),
+	}
+}
+
+/// The fields a record of `collection` must keep for the kernel to read it (CONTRACT.md 4).
+fn check_record(collection: Collection, row: &Value) -> Result<(), String> {
+	if id_of(row).map(|s| s.is_empty()).unwrap_or(true) {
+		return Err("a record needs a text id".into());
+	}
+	match collection {
+		Collection::Objects => {
+			within(row, "x", -240.0, 240.0)?;
+			within(row, "y", 0.0, 240.0)?;
+			within(row, "z", -240.0, 240.0)?;
+			for k in ["rot", "rotX", "rotZ"] {
+				finite(row, k)?;
+			}
+			for k in ["scaleX", "scaleY", "scaleZ"] {
+				if let Some(v) = finite(row, k)? {
+					if v <= 0.0 {
+						return Err(format!("{k} is above 0"));
+					}
+				}
+			}
+			boolean(row, "hidden")?;
+			hex_color(row, "color", true)?;
+			if let Some(recipe) = row.get("recipe").filter(|r| !r.is_null()) {
+				let parts = recipe.get("parts").and_then(Value::as_arr).ok_or("recipe.parts is a list")?;
+				if parts.is_empty() || parts.len() > 48 {
+					return Err("recipe.parts holds 1 to 48 parts".into());
+				}
+				for (i, part) in parts.iter().enumerate() {
+					if part.get("id").and_then(Value::as_str).is_none() {
+						return Err(format!("recipe.parts[{i}] needs an id"));
+					}
+					if part.get("shape").and_then(Value::as_str) == Some("box") {
+						let size = part.get("size").and_then(Value::as_arr).filter(|s| s.len() == 3).ok_or_else(|| format!("recipe.parts[{i}].size is three numbers"))?;
+						if !size.iter().all(|v| v.as_finite().map(|n| (0.001..=240.0).contains(&n)).unwrap_or(false)) {
+							return Err(format!("recipe.parts[{i}].size: each extent is 0.001 to 240 m"));
+						}
+						if let Some(p) = part.get("position") {
+							let p = p.as_arr().filter(|s| s.len() == 3).ok_or_else(|| format!("recipe.parts[{i}].position is three numbers"))?;
+							if !p.iter().all(|v| v.as_finite().map(|n| n.abs() <= 240.0).unwrap_or(false)) {
+								return Err(format!("recipe.parts[{i}].position is within ±240 m"));
+							}
+						}
+					}
+				}
+			}
+		}
+		Collection::Characters => {
+			within(row, "x", -240.0, 240.0)?;
+			within(row, "y", 0.0, 240.0)?;
+			within(row, "z", -240.0, 240.0)?;
+			finite(row, "rot")?;
+			within(row, "scale", 0.2, 3.0)?;
+			boolean(row, "hidden")?;
+			hex_color(row, "tint", true)?;
+			if let Some(p) = row.get("posture") {
+				if !matches!(p.as_str(), Some("stand" | "sit" | "lie")) {
+					return Err("posture is stand, sit or lie".into());
+				}
+			}
+		}
+		Collection::Shots => {
+			for k in ["startFrame", "endFrame"] {
+				let v = finite(row, k)?.ok_or_else(|| format!("a shot needs {k}"))?;
+				if v < 0.0 || v.fract() != 0.0 {
+					return Err(format!("{k} is a whole frame from 0"));
+				}
+			}
+			if let Some(subjects) = row.get("subjectIds") {
+				if !subjects.as_arr().map(|l| l.iter().all(|v| v.as_str().is_some())).unwrap_or(false) {
+					return Err("subjectIds is a list of character ids".into());
+				}
+			}
+		}
+	}
+	Ok(())
+}
+
+/// What holds across records: shot ranges in the timeline without overlap, camera keys inside their shot, a box
+/// person's pins in frame order, 8 frames apart, inside the timeline. Only records the patch changed are held to
+/// it (all of them when the timeline's length changed), so a document that came in breaking a rule can still be
+/// edited elsewhere. `(op index, message)`; the index is not known here.
+fn check_scene(before: &Document, doc: &Document) -> Result<(), (Option<usize>, String)> {
+	let frames = doc.frame_count() as f64;
+	let all = before.frame_count() != doc.frame_count();
+	let was = |path: &[&str], row: &Value| -> bool {
+		let id = id_of(row);
+		before.scene().and_then(|s| s.path(path)).and_then(Value::as_arr).map(|l| l.iter().any(|r| id_of(r) == id && r == row)).unwrap_or(false)
+	};
+	let scene = doc.scene().ok_or((None, "the document has no scene".to_string()))?;
+	let mut ranges: Vec<(f64, f64, String)> = Vec::new();
+	for shot in scene.path(&["shotDocument", "shots"]).and_then(Value::as_arr).unwrap_or(&[]) {
+		let id = id_of(shot).unwrap_or("").to_string();
+		let (a, b) = (shot.get("startFrame").and_then(Value::as_f64).unwrap_or(0.0), shot.get("endFrame").and_then(Value::as_f64).unwrap_or(0.0));
+		if !all && was(&["shotDocument", "shots"], shot) {
+			ranges.push((a, b, id));
+			continue;
+		}
+		if a > b || b > frames - 1.0 {
+			return Err((None, format!("shot {id}: frames {}-{} do not lie in the timeline's frames 0-{}", crate::json::fmt_number(a), crate::json::fmt_number(b), crate::json::fmt_number(frames - 1.0))));
+		}
+		let others: Vec<(f64, f64, String)> = scene.path(&["shotDocument", "shots"]).and_then(Value::as_arr).unwrap_or(&[]).iter().filter(|o| id_of(o) != Some(&id)).map(|o| (o.get("startFrame").and_then(Value::as_f64).unwrap_or(0.0), o.get("endFrame").and_then(Value::as_f64).unwrap_or(0.0), id_of(o).unwrap_or("").to_string())).collect();
+		if let Some((_, _, other)) = others.iter().find(|(c, d, _)| *c <= b && a <= *d) {
+			return Err((None, format!("shot {id} overlaps shot {other}; shots may not overlap")));
+		}
+		let mut last = -1.0;
+		for key in shot.get("cameraKeys").and_then(Value::as_arr).unwrap_or(&[]) {
+			let f = key.get("frame").and_then(Value::as_finite).ok_or((None, format!("shot {id}: a camera key needs a frame")))?;
+			if f < a || f > b {
+				return Err((None, format!("shot {id}: a camera key at frame {} lies outside the shot", crate::json::fmt_number(f))));
+			}
+			if f <= last {
+				return Err((None, format!("shot {id}: camera keys go in frame order, one per frame")));
+			}
+			last = f;
+			let framing = key.get("framing").ok_or((None, format!("shot {id}: a camera key needs a framing")))?;
+			let pos = framing.get("pos");
+			let ok = ["x", "y", "z"].iter().all(|k| pos.and_then(|p| p.get(k)).and_then(Value::as_finite).is_some()) && ["yaw", "pitch", "fovDeg"].iter().all(|k| framing.get(k).and_then(Value::as_finite).is_some());
+			if !ok {
+				return Err((None, format!("shot {id}: a camera key's framing is pos {{x, y, z}}, yaw, pitch and fovDeg as numbers")));
+			}
+		}
+		ranges.push((a, b, id));
+	}
+	for c in scene.path(&["stage", "characters"]).and_then(Value::as_arr).unwrap_or(&[]) {
+		if c.get("model").and_then(Value::as_str) != Some(crate::model::BOX_PERSON_MODEL) {
+			continue; // a rig character's path is carried as it is
+		}
+		if !all && was(&["stage", "characters"], c) {
+			continue;
+		}
+		let id = id_of(c).unwrap_or("");
+		let pins = c.path(&["layer", "waypoints"]).and_then(Value::as_arr).unwrap_or(&[]);
+		if pins.len() > 32 {
+			return Err((None, format!("{id}: the root path is capped at 32 waypoints")));
+		}
+		let mut last = 0.0;
+		for pin in pins {
+			let f = pin.get("frame").and_then(Value::as_finite).ok_or((None, format!("{id}: a pin needs a frame")))?;
+			if f < 1.0 || f > frames - 1.0 || f.fract() != 0.0 {
+				return Err((None, format!("{id}: a pin's frame {} is outside the root path's frames 1-{}", crate::json::fmt_number(f), crate::json::fmt_number(frames - 1.0))));
+			}
+			if f <= last {
+				return Err((None, format!("{id}: pins go in frame order, one per frame")));
+			}
+			if f - last < 8.0 {
+				return Err((None, format!("{id}: Pins need at least 8 frames (0.3 s) between them — the pin at frame {} is {} after the one before", crate::json::fmt_number(f), crate::json::fmt_number(f - last))));
+			}
+			last = f;
+			for k in ["x", "z"] {
+				let v = pin.get(k).and_then(Value::as_finite).ok_or((None, format!("{id}: a pin needs {k}")))?;
+				if v.abs() > 11.0 {
+					return Err((None, format!("{id}: a pin's {k} {} is outside the root room's ±11 m", crate::json::fmt_number(v))));
+				}
+			}
+		}
+	}
+	Ok(())
 }
 
 #[cfg(test)]

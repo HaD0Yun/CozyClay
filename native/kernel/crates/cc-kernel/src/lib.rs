@@ -1,16 +1,36 @@
 //! cc-kernel: the facade every surface calls (CONTRACT.md, "Session API"). A `Session` owns one document; a
 //! `Kernel` holds sessions by name and answers JSON requests with JSON responses. The native server (cc-cli) and
 //! the WASM module (cc-wasm) both pass request lines to `Kernel::handle`, so the two surfaces cannot differ.
-//! Core lane fills the bodies marked so; `open`, `new`, `close`, `sessions`, `version`, `doc`, `revision` and
-//! `inspect { topic: "unmeasured" }` work today.
+//! Measurement is the measure lane's crate; a session reaches it through `Measure` (facts) and
+//! `cc_doc::probe::SceneProbe` (what the language asks while it writes), so tests can hand it a double.
 
 use std::collections::BTreeMap;
 
+use cc_doc::journal::FileJournal;
 use cc_doc::model::Form;
 use cc_doc::ops::{self, Op};
+use cc_doc::probe::SceneProbe;
+use cc_doc::store::JournalSink;
 use cc_doc::{Document, ErrorCode, KernelError, KernelResult, Store, Value};
+use cc_measure::{Fact, FactKind, MeasureOptions};
 
 pub mod base64;
+mod observe;
+
+/// Where a session's facts come from: cc-measure in the kernel, a double in tests.
+pub trait Measure {
+	/// Every fact the kernel measures on the document (cc_measure::facts: people, objects, shots, notMeasured).
+	fn facts(&self, doc: &Document, options: &MeasureOptions) -> KernelResult<Vec<Fact>>;
+}
+
+/// The kernel's own measurement.
+pub struct KernelMeasure;
+
+impl Measure for KernelMeasure {
+	fn facts(&self, doc: &Document, options: &MeasureOptions) -> KernelResult<Vec<Fact>> {
+		cc_measure::facts(doc, options)
+	}
+}
 
 /// The version of CONTRACT.md this build implements; a surface checks it before it talks.
 pub const CONTRACT_VERSION: u32 = 1;
@@ -42,27 +62,69 @@ fn frame_list(params: &Value, key: &str) -> KernelResult<Vec<u32>> {
 	items.iter().map(|v| v.as_finite().filter(|n| *n >= 0.0 && n.fract() == 0.0).map(|n| n as u32).ok_or_else(|| invalid("a frame is a whole number from 0", &path))).collect()
 }
 
-/// One document, its history, and what was already told about it.
+/// One document, its history, and what was already told about it (the store journals both).
 pub struct Session {
 	store: Store,
-	/// The identities (cc_measure::Fact::identity) of the facts the last observation told or counted as standing.
-	told: Vec<String>,
+	measure: Box<dyn Measure>,
+	probe: Box<dyn SceneProbe>,
+}
+
+fn counts(doc: &Document) -> Value {
+	let objects = doc.objects();
+	Value::obj(vec![
+		("objects", Value::num(objects.len() as f64)),
+		("boxes", Value::num(objects.iter().map(|o| o.parts.len()).sum::<usize>() as f64)),
+		("people", Value::num(doc.characters().iter().filter(|c| c.is_box_person()).count() as f64)),
+		("shots", Value::num(doc.shots().len() as f64)),
+		("frames", Value::num(doc.frame_count() as f64)),
+	])
 }
 
 impl Session {
 	/// A session on a new, empty project of `form`.
 	pub fn new(form: Form) -> Session {
-		Session { store: Store::new(Document::new_project(form)), told: Vec::new() }
+		Session::from_document(Document::new_project(form))
 	}
 
 	/// A session on the project document in `text`.
 	pub fn open(text: &str) -> KernelResult<Session> {
-		Ok(Session { store: Store::new(Document::parse(text)?), told: Vec::new() })
+		Ok(Session::from_document(Document::parse(text)?))
 	}
 
 	/// A session on a document already parsed.
 	pub fn from_document(doc: Document) -> Session {
-		Session { store: Store::new(doc), told: Vec::new() }
+		Session::with_store(Store::new(doc))
+	}
+
+	/// A session on a store (one with a journal, or one a journal replayed).
+	pub fn with_store(store: Store) -> Session {
+		Session { store, measure: Box::new(KernelMeasure), probe: Box::new(cc_measure::Probe) }
+	}
+
+	/// The same session measuring through `measure` and `probe` (tests hand doubles here).
+	pub fn with_measure(mut self, measure: Box<dyn Measure>, probe: Box<dyn SceneProbe>) -> Session {
+		self.measure = measure;
+		self.probe = probe;
+		self
+	}
+
+	/// A session whose history is the journal in directory `dir` (native): the journal's lines when it has any,
+	/// else `doc` as its first state.
+	pub fn with_journal_dir(doc: Option<Document>, dir: &str) -> KernelResult<Session> {
+		let (journal, lines) = FileJournal::open(dir)?;
+		Session::with_journal_lines(doc, Box::new(journal), &lines)
+	}
+
+	/// A session that continues journal `lines` (when there are any) and appends to `journal`.
+	pub fn with_journal_lines(doc: Option<Document>, journal: Box<dyn JournalSink>, lines: &[String]) -> KernelResult<Session> {
+		let store = if lines.is_empty() {
+			let mut store = Store::with_journal(doc.unwrap_or_else(|| Document::new_project(Form::Box)), journal);
+			store.start_journal()?;
+			store
+		} else {
+			Store::replay(lines, Some(journal))?
+		};
+		Ok(Session::with_store(store))
 	}
 
 	pub fn document(&self) -> &Document {
@@ -71,30 +133,25 @@ impl Session {
 	pub fn revision(&self) -> u64 {
 		self.store.revision()
 	}
+	pub fn store(&self) -> &Store {
+		&self.store
+	}
 
 	/// `{ "revision", "branch", "form", "counts": { "objects", "boxes", "people", "shots", "frames" },
 	/// "notMeasured": [{ "what", "id", "reason" }] }`: what `open`, `new` and `revision` answer.
 	pub fn summary(&self) -> Value {
 		let doc = self.store.doc();
-		let objects = doc.objects();
-		let counts = Value::obj(vec![
-			("objects", Value::num(objects.len() as f64)),
-			("boxes", Value::num(objects.iter().map(|o| o.parts.len()).sum::<usize>() as f64)),
-			("people", Value::num(doc.characters().iter().filter(|c| c.is_box_person()).count() as f64)),
-			("shots", Value::num(doc.shots().len() as f64)),
-			("frames", Value::num(doc.frame_count() as f64)),
-		]);
 		Value::obj(vec![
 			("revision", Value::num(self.store.revision() as f64)),
 			("branch", Value::str(self.store.branch())),
 			("form", Value::str(doc.form().as_str())),
-			("counts", counts),
+			("counts", counts(doc)),
 			("notMeasured", self.not_measured()),
 		])
 	}
 
 	fn not_measured(&self) -> Value {
-		Value::Arr(self.store.doc().uninterpreted().into_iter().map(|u| Value::obj(vec![("what", Value::str(u.what)), ("id", Value::str(u.id)), ("reason", Value::str(u.reason))])).collect())
+		observe::not_measured(self.store.doc())
 	}
 
 	/// Answer one request. `params` is the request's `params` object (or null).
@@ -115,82 +172,142 @@ impl Session {
 	}
 
 	/// `eval { script, strict? }` -> an observation (CONTRACT.md, "Observation"). One transaction: on an error the
-	/// document and the revision are as before and the error names the line. Core lane: the observation.
+	/// document and the revision are as before and the error names the line.
 	fn eval(&mut self, params: &Value) -> KernelResult<Value> {
 		let script = params.get("script").and_then(Value::as_str).ok_or_else(|| invalid("\"script\" is the scene script text", "$.params.script"))?;
 		let strict = params.get("strict").and_then(Value::as_bool).unwrap_or(false);
-		let outcome = self.store.transact("eval", |doc| cc_lang::eval(doc, script, cc_lang::EvalOptions { strict }, &cc_measure::Probe))?;
-		self.observe(outcome)
-	}
-
-	/// The observation of an applied eval: delta first, then only the facts new since the last observation, a
-	/// count of the ones already told that still stand and of the ones gone. Core lane.
-	fn observe(&mut self, _outcome: cc_lang::EvalOutcome) -> KernelResult<Value> {
-		let _ = &self.told;
-		Err(KernelError::not_built("cc_kernel::Session::observe"))
+		let (measure, probe) = (&self.measure, &self.probe);
+		let mut observation: Value = self.store.transact_told("eval", |doc, told| {
+			let outcome = cc_lang::eval(doc, script, cc_lang::EvalOptions { strict }, probe.as_ref())?;
+			observe::observe(doc, &outcome, measure.as_ref(), told)
+		})?;
+		observation.set("revision", Value::num(self.store.revision() as f64));
+		// the revision goes first, as the contract writes the observation
+		if let Value::Obj(fields) = &mut observation {
+			if let Some(at) = fields.iter().position(|(k, _)| k == "revision") {
+				let field = fields.remove(at);
+				fields.insert(0, field);
+			}
+		}
+		Ok(observation)
 	}
 
 	/// `inspect {}` -> the scene as script; `{ name }` -> that name's record id, source and facts;
 	/// `{ facts: true }` -> every fact now (as `measure`); `{ topic }` -> one of "script", "names", "unmeasured".
 	fn inspect(&mut self, params: &Value) -> KernelResult<Value> {
+		let doc = self.store.doc();
+		if let Some(name) = params.get("name").and_then(Value::as_str) {
+			let block = doc.kernel_block();
+			let binding = block.names.iter().find(|n| n.name == name).ok_or_else(|| KernelError::new(ErrorCode::NotFound, format!("{name}: not in the scene")).at_path("$.params.name"))?;
+			let edited = observe::is_edited(doc, name);
+			let facts = match self.measure.facts(doc, &MeasureOptions::default()) {
+				Ok(all) => Value::Arr(all.iter().filter(|f| f.subject == binding.id && f.kind != FactKind::NotMeasured).map(|f| observe::fact_value(doc, f)).collect()),
+				Err(e) => Value::obj(vec![("notMeasured", Value::str(e.message))]),
+			};
+			let mut out = vec![("name", Value::str(name)), ("kind", Value::str(binding.kind.clone())), ("id", Value::str(binding.id.clone())), ("source", Value::str(binding.source.clone()))];
+			if edited {
+				out.push(("edited", Value::Bool(true)));
+			}
+			out.push(("facts", facts));
+			return ok(Value::obj(out));
+		}
+		if params.get("facts").and_then(Value::as_bool) == Some(true) {
+			return self.measure(&Value::Null);
+		}
 		match params.get("topic").and_then(Value::as_str) {
+			None | Some("script") => ok(Value::obj(vec![("script", Value::str(cc_lang::scene_as_script(doc)?))])),
+			Some("names") => ok(Value::obj(vec![("names", Value::Arr(doc.kernel_block().names.iter().map(|n| Value::obj(vec![("name", Value::str(n.name.clone())), ("kind", Value::str(n.kind.clone())), ("id", Value::str(n.id.clone()))])).collect()))])),
 			Some("unmeasured") => ok(Value::obj(vec![("notMeasured", self.not_measured())])),
-			Some("script") | None if params.get("name").is_none() && params.get("facts").is_none() => ok(Value::obj(vec![("script", Value::str(cc_lang::scene_as_script(self.store.doc())?))])),
-			_ => Err(KernelError::not_built("cc_kernel::Session::inspect")),
+			Some(_) => Err(invalid("\"topic\" is script, names or unmeasured", "$.params.topic")),
 		}
 	}
 
-	/// `tx { action: checkpoint|rollback|undo|redo|branch|switch|list, name? }`. Core lane (cc_doc::Store).
+	/// `tx { action: checkpoint|rollback|undo|redo|branch|switch|list, name? }`.
 	fn tx(&mut self, params: &Value) -> KernelResult<Value> {
 		let action = params.get("action").and_then(Value::as_str).ok_or_else(|| invalid("\"action\" is checkpoint, rollback, undo, redo, branch, switch or list", "$.params.action"))?;
-		let name = params.get("name").and_then(Value::as_str);
-		let revision = |r: u64| Value::obj(vec![("revision", Value::num(r as f64))]);
+		let name = match params.get("name") {
+			None | Some(Value::Null) => None,
+			Some(Value::Str(s)) => Some(s.as_str()),
+			Some(_) => return Err(invalid("\"name\" is a text", "$.params.name")),
+		};
+		let rev = |s: &Store| Value::num(s.revision() as f64);
+		let branch = |s: &Store| Value::str(s.branch());
 		match action {
 			"checkpoint" => self.store.checkpoint(name).map(|c| Value::obj(vec![("name", Value::str(c.name)), ("revision", Value::num(c.revision as f64)), ("branch", Value::str(c.branch))])),
-			"rollback" => self.store.rollback(name).map(revision),
-			"undo" => self.store.undo().map(revision),
-			"redo" => self.store.redo().map(revision),
-			"branch" => {
-				let name = name.ok_or_else(|| invalid("branch needs a name", "$.params.name"))?;
-				self.store.branch_from_here(name).map(|_| revision(self.store.revision()))
+			"rollback" => {
+				let to = self.store.rollback_to(name)?;
+				ok(Value::obj(vec![("revision", rev(&self.store)), ("branch", branch(&self.store)), ("to", Value::str(to.name)), ("counts", counts(self.store.doc()))]))
 			}
-			"switch" => {
-				let name = name.ok_or_else(|| invalid("switch needs a name", "$.params.name"))?;
-				self.store.switch(name).map(revision)
+			"undo" | "redo" => {
+				let label = if action == "undo" { self.store.undo_label() } else { self.store.redo_label() }.map(str::to_string);
+				if action == "undo" {
+					self.store.undo()?;
+				} else {
+					self.store.redo()?;
+				}
+				let key = if action == "undo" { "undone" } else { "redone" };
+				ok(Value::obj(vec![("revision", rev(&self.store)), ("branch", branch(&self.store)), (key, Value::str(label.unwrap_or_default())), ("counts", counts(self.store.doc()))]))
 			}
-			"list" => self.store.list().map(|_| Value::Null),
+			"branch" | "switch" => {
+				let name = name.ok_or_else(|| invalid(&format!("{action} needs a name"), "$.params.name"))?;
+				if action == "branch" {
+					self.store.branch_from_here(name)?;
+				} else {
+					self.store.switch(name)?;
+				}
+				ok(Value::obj(vec![("revision", rev(&self.store)), ("branch", branch(&self.store)), ("counts", counts(self.store.doc()))]))
+			}
+			"list" => {
+				let list = self.store.list()?;
+				ok(Value::obj(vec![
+					("branch", Value::str(list.branch)),
+					("branches", Value::Arr(list.branches.into_iter().map(Value::Str).collect())),
+					("checkpoints", Value::Arr(list.checkpoints.into_iter().map(|c| Value::obj(vec![("name", Value::str(c.name)), ("revision", Value::num(c.revision as f64)), ("branch", Value::str(c.branch))])).collect())),
+					("undo", Value::num(list.undo_depth as f64)),
+					("redo", Value::num(list.redo_depth as f64)),
+				]))
+			}
 			_ => Err(invalid("\"action\" is checkpoint, rollback, undo, redo, branch, switch or list", "$.params.action")),
 		}
 	}
 
 	/// `patch { ops, base? }` -> `{ revision, delta }`. With `base`, a revision that is not current is
-	/// `CONFLICT`. One transaction. Core lane (cc_doc::ops::apply, the delta).
+	/// `CONFLICT`. One transaction; the kernel block follows the edit (CONTRACT.md 5).
 	fn patch(&mut self, params: &Value) -> KernelResult<Value> {
 		let list = Op::list_from_value(params.get("ops").unwrap_or(&Value::Null))?;
-		if let Some(base) = params.get("base").and_then(Value::as_finite) {
-			if base as u64 != self.store.revision() {
-				return Err(KernelError::new(ErrorCode::Conflict, format!("the document is at revision {}, the patch was made on {}", self.store.revision(), base)));
+		match params.get("base") {
+			None | Some(Value::Null) => {}
+			Some(base) => {
+				let base = base.as_finite().filter(|b| *b >= 0.0 && b.fract() == 0.0).ok_or_else(|| invalid("\"base\" is a revision number", "$.params.base"))?;
+				if base as u64 != self.store.revision() {
+					return Err(KernelError::new(ErrorCode::Conflict, format!("the document is at revision {}, the patch was made on {}", self.store.revision(), base)));
+				}
 			}
 		}
 		let before = self.store.revision();
-		self.store.transact("patch", |doc| ops::apply(doc, &list))?;
+		self.store.transact("patch", |doc| {
+			let was = doc.clone();
+			ops::apply(doc, &list)?;
+			cc_lang::after_patch(&was, doc);
+			Ok(())
+		})?;
 		let delta = self.store.delta(before)?;
-		let _ = delta;
-		Err(KernelError::not_built("cc_kernel::Session::patch"))
+		ok(Value::obj(vec![("revision", Value::num(self.store.revision() as f64)), ("delta", delta.to_value())]))
 	}
 
-	/// `delta { since }` -> what changed since that revision. Core lane.
+	/// `delta { since }` -> what changed since that revision.
 	fn delta(&mut self, params: &Value) -> KernelResult<Value> {
-		let since = params.get("since").and_then(Value::as_finite).filter(|n| *n >= 0.0).ok_or_else(|| invalid("\"since\" is a revision number", "$.params.since"))?;
-		self.store.delta(since as u64).map(|_| Value::Null)
+		let since = params.get("since").and_then(Value::as_finite).filter(|n| *n >= 0.0 && n.fract() == 0.0).ok_or_else(|| invalid("\"since\" is a revision number", "$.params.since"))?;
+		self.store.delta(since as u64).map(|d| d.to_value())
 	}
 
 	/// `measure { frames? }` -> `{ revision, facts: [...], notMeasured: [...] }`: every fact now, not only the
-	/// new ones; it does not change what counts as told. Core lane wires cc_measure::facts.
+	/// new ones; it does not change what counts as told.
 	fn measure(&mut self, params: &Value) -> KernelResult<Value> {
 		let frames = params.get("frames").and_then(Value::as_arr).unwrap_or(&[]).iter().filter_map(Value::as_finite).filter(|n| *n >= 0.0).map(|n| n as u32).collect();
-		let facts = cc_measure::facts(self.store.doc(), &cc_measure::MeasureOptions { frames })?;
-		ok(Value::obj(vec![("revision", Value::num(self.store.revision() as f64)), ("facts", Value::Arr(facts.iter().map(cc_measure::Fact::to_value).collect())), ("notMeasured", self.not_measured())]))
+		let doc = self.store.doc();
+		let facts = self.measure.facts(doc, &MeasureOptions { frames })?;
+		ok(Value::obj(vec![("revision", Value::num(self.store.revision() as f64)), ("facts", Value::Arr(facts.iter().filter(|f| f.kind != FactKind::NotMeasured).map(|f| observe::fact_value(doc, f)).collect())), ("notMeasured", self.not_measured())]))
 	}
 
 	/// `render { view?, shot?, frame?, frames?, width, height }` -> `{ width, height, png }` (base64). Core lane
@@ -234,15 +351,24 @@ impl Session {
 	}
 }
 
+/// Makes the measurement a new session uses (the kernel's own unless a caller set another).
+pub type MeasureFactory = fn() -> (Box<dyn Measure>, Box<dyn SceneProbe>);
+
 /// Sessions by name, and the JSON protocol over them.
 #[derive(Default)]
 pub struct Kernel {
 	sessions: BTreeMap<String, Session>,
+	factory: Option<MeasureFactory>,
 }
 
 impl Kernel {
 	pub fn new() -> Kernel {
 		Kernel::default()
+	}
+
+	/// New sessions measure through what `factory` makes (tests hand a double; the surfaces never call this).
+	pub fn set_measure_factory(&mut self, factory: MeasureFactory) {
+		self.factory = Some(factory);
 	}
 
 	pub fn session(&self, name: &str) -> Option<&Session> {
@@ -271,10 +397,11 @@ impl Kernel {
 			"sessions" => ok(Value::obj(vec![("sessions", Value::Arr(self.sessions.keys().map(|k| Value::str(k.clone())).collect()))])),
 			"open" | "new" => {
 				let name = name.ok_or_else(|| invalid("\"session\" names the session", "$.session"))?;
-				if params.get("journal").is_some() {
-					// Core lane: open or continue the journal in this directory (cc_doc::journal, Store::replay).
-					return Err(KernelError::not_built("a session with a journal"));
-				}
+				let journal = match params.get("journal") {
+					None | Some(Value::Null) => None,
+					Some(Value::Str(dir)) if !dir.is_empty() => Some(dir.clone()),
+					Some(_) => return Err(invalid("\"journal\" is a directory", "$.params.journal")),
+				};
 				let session = if method == "new" {
 					let form = match params.get("form").and_then(Value::as_str) {
 						None => Form::Box,
@@ -288,8 +415,22 @@ impl Kernel {
 				} else if let Some(path) = params.get("path").and_then(Value::as_str) {
 					let text = std::fs::read_to_string(path).map_err(|e| KernelError::new(ErrorCode::Io, format!("cannot read {path}: {e}")))?;
 					Session::open(&text)?
+				} else if journal.is_some() {
+					Session::new(Form::Box)
 				} else {
 					return Err(invalid("open needs \"document\" (JSON), \"text\" or \"path\"", "$.params"));
+				};
+				// with a journal directory that holds lines, the session continues from them (CONTRACT.md 7)
+				let session = match journal {
+					None => session,
+					Some(dir) => Session::with_journal_dir(Some(session.store.doc().clone()), &dir)?,
+				};
+				let session = match self.factory {
+					Some(make) => {
+						let (measure, probe) = make();
+						session.with_measure(measure, probe)
+					}
+					None => session,
 				};
 				let mut summary = session.summary();
 				summary.set("session", Value::str(name));

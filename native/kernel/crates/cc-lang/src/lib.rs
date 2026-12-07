@@ -11,12 +11,14 @@
 use cc_doc::probe::SceneProbe;
 use cc_doc::{Document, ErrorCode, KernelError, KernelResult, Value};
 
+pub mod follow;
 pub mod parse;
 pub mod run;
 pub mod value;
 mod records;
 mod script;
 
+pub use follow::after_patch;
 pub use parse::ScriptError;
 
 /// The declarations a scene holds between evals: what `stage.kernel` stores (CONTRACT.md, "The kernel block").
