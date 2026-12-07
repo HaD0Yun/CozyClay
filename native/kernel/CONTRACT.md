@@ -755,3 +755,25 @@ Also settled by the eval (section 6.3): a person declared again is written whole
 person rests again at its spot (the base's `character.set` sends `position.y` 0, bin/agent/box-script-tools.mjs:121). A value past the Studio's limits (an object's x, z beyond +-240 or y below 0,
 a pin beyond +-11 m) lands clamped with the note `<name>: <field> <value> is outside the Studio's limits lo..hi;
 stored as <value>`, or is refused under `strict`.
+
+## 19 What the ui lane added and settled
+
+- cc-wasm (the page's module) answers every Session API request through `Kernel::handle` unchanged
+  (`tools/same-surfaces.mjs`: 92 calls, 0 different) and adds two things only the page calls: a session whose journal
+  the page keeps (`open` / `new` with `"pageJournal": true, "lines": [...]`; `journal {}` hands out the lines written
+  since the last call), and `page.measure { document, ask: "rest" | "people" }` (cc_measure::rest_height and
+  person_facts on a document the page sends: the records as authored now). cc-wasm depends on cc-doc and cc-measure
+  for them (Cargo.lock changed).
+- The built module is `src/kernel/cc-kernel.wasm` (the host lane's `build:kernel-wasm` copies
+  `target/wasm32-unknown-unknown/release/cc_wasm.wasm` there). The page fetches it only in a box project.
+- 17.9: the page keeps its journal lines in the browser's storage beside its scenes (`cozyclay.kernel.v1:<scene id>`,
+  at most 2,000,000 characters; past that the history starts again from the document as it is). The Studio's save
+  and autosave carry `stage.kernel` (src/document-mirrors.js).
+- 17.10: the channel between a page and a sidecar's session is written in `src/kernel/kernel-link.js` (hub commands
+  `kernel_attach`, `kernel_delta`, `kernel_detach`, `kernel_answer` to the page; events `kernel.request`,
+  `kernel.hello` from it). The page is the owner until a sidecar attaches it and again after `kernel_detach`.
+- Section 2, owner mode only: a page edit the Studio's stores took and the kernel's patch check refuses
+  (INVALID_ARGUMENT; seen: a timeline made shorter than a pin's frame, which the Studio keeps) is not put back. The
+  page's whole document goes into the kernel's history as one commit line with `document` (label `page`), so the page
+  shows what the base showed and undo, redo and checkpoints go on across it. A follower is put back as section 2 says.
+- Shot names: kept as the core lane settled (17.3); the Studio's timeline shows whatever name the record holds.

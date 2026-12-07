@@ -70,6 +70,13 @@ try {
 	assert.equal(attached.following, true);
 	await b.cdp.evaluate("new Promise(r => setTimeout(r, 300))");
 	await compare("attach: the page shows what the agent made with no page open");
+	// the page carries the kernel block through its save (CONTRACT.md 5, 17.9): the autosaved scene holds the owner's names
+	await b.cdp.evaluate("new Promise(r => setTimeout(r, 900))");
+	const carried = await b.cdp.evaluate(`(() => { const saved = JSON.parse(localStorage.getItem("cozyclay.scenes.v5")); const stage = saved.scenes.find(s => s.id === saved.activeSceneId)?.stage ?? saved.scenes[0].stage; return stage.kernel?.names?.map(n => n.name) ?? null; })()`);
+	const names = now.document.scenes.scenes[0].stage.kernel.names.map(n => n.name);
+	assert.deepEqual(carried, names, "the autosaved scene carries the kernel block");
+	rows.push({ label: "the autosave carries the kernel block", names: carried });
+	console.log(`PASS the autosaved scene carries the kernel block (names ${carried.join(", ")})`);
 	// the agent goes on while the page is open
 	await result("eval", { script: "lamp = box(0.3, 1.6, 0.3, at=(1.5, 1.5), color=\"#ddcc88\")\nben = person(sit, at=(0.3, 1.2), face=180, color=red)" });
 	await push();

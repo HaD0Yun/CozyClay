@@ -16,7 +16,7 @@ export function createSceneUndo(appContext) {
 		// A box project's undo is the scene kernel's (src/kernel/scene-kernel.js): it puts the stores back.
 		const kernel = appContext.sceneKernel;
 		if (kernel && kernel.mode !== "off") {
-			kernel.undo().then(answer => { if (answer.status === "noop" || !answer.ok) appContext.notify(answer.ok ? ko("Nothing to undo", "실행 취소할 작업이 없어요") : ko(answer.message ?? "Undo was refused", `실행 취소 불가: ${answer.message ?? ""}`)); });
+			kernel.undo().then(answer => { note(answer.ok ? { ok: true, status: answer.status } : { ok: false, code: "UNDO_REFUSED", message: answer.message }); if (answer.status === "noop" || !answer.ok) appContext.notify(answer.ok ? ko("Nothing to undo", "실행 취소할 작업이 없어요") : ko(answer.message ?? "Undo was refused", `실행 취소 불가: ${answer.message ?? ""}`)); });
 			return { ok: true, status: "undone", via: "kernel" };
 		}
 		const receipt = appContext.bus.run('edit.undo');
@@ -28,7 +28,7 @@ export function createSceneUndo(appContext) {
 	function redoScene() {
 		const kernel = appContext.sceneKernel; // a box project's redo is the scene kernel's
 		if (kernel && kernel.mode !== "off") {
-			kernel.redo().then(answer => { if (answer.status === "noop" || !answer.ok) appContext.notify(answer.ok ? ko("Nothing to redo", "다시 실행할 작업이 없어요") : ko(answer.message ?? "Redo was refused", `다시 실행 불가: ${answer.message ?? ""}`)); });
+			kernel.redo().then(answer => { noteRedone(answer.ok ? { ok: true, status: answer.status } : { ok: false, status: "refused" }); if (answer.status === "noop" || !answer.ok) appContext.notify(answer.ok ? ko("Nothing to redo", "다시 실행할 작업이 없어요") : ko(answer.message ?? "Redo was refused", `다시 실행 불가: ${answer.message ?? ""}`)); });
 			return { ok: true, status: "applied", via: "kernel" };
 		}
 		const receipt = appContext.bus.run('edit.redo');

@@ -35,7 +35,7 @@ const writeLines = (storage, key, lines) => {
 export function createSceneKernel({ page, kernel = null, storage = globalThis.localStorage, link = null, session = "page" }) {
 	let wasm = kernel, mode = "off", revision = 0, kdoc = null, key = null, lines = [];
 	let pending = null, showLater = false, closed = false, syncing = false, again = false;
-	const listeners = new Set(), timing = [];
+	const listeners = new Set(), timing = [], adopted = [];
 	const changed = () => { for (const listener of listeners) try { listener(); } catch { /* a view never fails the kernel */ } };
 	const call = (method, params = {}) => kernelResult(wasm.call({ method, session, params }));
 
@@ -109,7 +109,10 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 		let answer;
 		try { answer = call("patch", { ops, base: revision }); }
 		catch (error) {
-			// refused (a value the Studio would drop, a pin too close to the one before): the page shows the kernel's document again
+			// The Studio's own stores took this edit and the kernel's patch check refuses it (a timeline made shorter
+			// than a pin's frame: the Studio keeps such a pin, the kernel's check does not). The page keeps the edit as the
+			// base did, and the kernel takes the page's whole document as one undoable step of its history.
+			if (error.code === "INVALID_ARGUMENT" && adopt(now.document, error.message)) return;
 			page.notify(error.message);
 			show();
 			return;
@@ -117,6 +120,33 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 		kdoc = applyDelta(kdoc, answer.delta, revision); revision = answer.revision;
 		keepJournal();
 		show();
+	}
+
+	/**
+	 * The page's whole document as one commit of the kernel's history (owner mode): a journal line of kind commit with
+	 * the document (CONTRACT.md 12: "document when the changes cannot be told exactly"), and the session opened again
+	 * on its journal with that line, so undo, redo and the checkpoints go on across it. False when it did not open.
+	 */
+	function adopt(document, reason) {
+		if (mode !== "owner") return false;
+		keepJournal();
+		const branch = call("tx", { action: "list" }).branch;
+		const n = lines.reduce((most, line) => { try { return Math.max(most, JSON.parse(line).n ?? 0); } catch { return most; } }, 0) + 1;
+		const line = JSON.stringify({ n, kind: "commit", label: "page", revision: revision + 1, branch, document });
+		call("close");
+		try {
+			const opened = call("open", { document, pageJournal: true, lines: [...lines, line] });
+			lines.push(line);
+			writeLines(storage, key, lines);
+			revision = opened.revision; kdoc = call("doc").document;
+			adopted.push({ revision, reason });
+			show();
+			return true;
+		} catch (error) {
+			console.warn("scene kernel: the page's document did not go in whole", error);
+			call("open", { document, pageJournal: true, lines });
+			return false;
+		}
 	}
 
 	function schedule() {
@@ -215,6 +245,8 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 		journalLines: () => [...lines],
 		/** How long the last syncs after a settled edit took in this page, milliseconds (newest last, up to 64). */
 		syncTimes: () => [...timing],
+		/** The page edits the kernel's patch check refused and the kernel took as a whole document: { revision, reason }. */
+		adopted: () => [...adopted],
 		settled: schedule,
 		own, follow, receive, release,
 		/** kernel_attach (kernel-link.js): the named sidecar session owns the document from `revision` on. */
