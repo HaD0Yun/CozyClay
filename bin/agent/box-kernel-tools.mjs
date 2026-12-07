@@ -147,7 +147,7 @@ export function createBoxKernelTools({ kernel, session, changed: tell = null, on
 			if (one.kind === "thing") {
 				const bound = (activeScene(await doc())?.stage?.kernel?.names ?? []).find(n => n.name === name);
 				// a human project's part turned about more than the vertical has three turns: no box bounds of it here (the facts say where it is)
-				if (bound?.value?.kind === "thing" && bound.value.blocks.every(k => typeof k.turn === "number")) { const b = thingBounds(bound.value); lines.push(`${name}: x ${round(b.minx)}..${round(b.maxx)}, y ${round(b.miny)}..${round(b.maxy)}, z ${round(b.minz)}..${round(b.maxz)}, ${bound.value.blocks.length} ${form === "human" ? "parts" : "boxes"}`); }
+				if (bound?.value?.kind === "thing" && bound.value.blocks.every(k => typeof k.turn === "number")) { const b = thingBounds(bound.value); lines.push(`${name}: x ${round(b.minx)}..${round(b.maxx)}, y ${round(b.miny)}..${round(b.maxy)}, z ${round(b.minz)}..${round(b.maxz)}, ${form === "human" ? plural(bound.value.blocks.length, "part", "parts") : `${bound.value.blocks.length} boxes`}`); }
 			}
 			// every fact the kernel measures for the name, a person's `clear` one too (as facts(name) in a script answers it)
 			const facts = Array.isArray(one.facts) ? one.facts : [];

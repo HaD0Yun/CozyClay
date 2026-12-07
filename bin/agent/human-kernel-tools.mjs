@@ -1,11 +1,12 @@
 // The four tools of a human project's agent on the native scene kernel (CONTRACT-HUMAN.md): inspect, tx and render are
 // the box project's (box-kernel-tools.mjs); eval adds what a human project's script needs of the host. Before the eval,
 // the parts of shapes other than a plain box are made into the Studio's recipes by the Studio's own functions (`prepare`,
-// CONTRACT-HUMAN.md 3.2); after it, each motion the script asked is made by the motion writer and the lowvis engine and
-// answered to the kernel (human-kernel-motion.mjs), so the eval's answer ends with each motion's answer: installed or
-// not, the writer's report with its Missing line and the facts the kernel measured of the bodies. The eval waits for
-// its motions (section 10.1 settled here): the scene the writer reads is the one the eval left, and nothing a model
-// reads says a motion exists before the kernel's answer says it was installed (root rule 7).
+// CONTRACT-HUMAN.md 3.2); after it, each motion ask not made yet (the script's, and any an earlier step left waiting) is
+// made by the motion writer and the lowvis engine and answered to the kernel (human-kernel-motion.mjs), so the eval's
+// answer ends with each motion's answer: installed or not, the writer's report with its Missing line and the facts the
+// kernel measured of the bodies. The eval waits for its motions (section 10.1 settled here): the scene the writer reads
+// is the one the eval left, and nothing a model reads says a motion exists before the kernel's answer says it was
+// installed (root rule 7).
 import { createBoxKernelTools } from "./box-kernel-tools.mjs";
 import { HUMAN_KERNEL_SPEC } from "./box-script-spec.mjs";
 import { fulfilAsks } from "./human-kernel-motion.mjs";
@@ -52,7 +53,7 @@ export function createHumanKernelTools({ kernel, session, words = () => null, fi
 
 	const evalTool = {
 		...box,
-		description: "Run a scene script (the language in your instructions) as one step, then make the motions it asked. Answers what changed and the measured notes; a failed line undoes the whole step. A motion's answer comes when the writer has made it.",
+		description: "Run a scene script (the language in your instructions) as one step, then make every motion ask not made yet. Answers what changed and the measured notes; a failed line undoes the whole step. A motion's answer comes when the writer has made it.",
 		execute: async (_id, { code, look = "none" }, signal) => {
 			const t0 = Date.now(), before = (await call("revision", {})).revision;
 			const failed = error => {
@@ -71,12 +72,21 @@ export function createHumanKernelTools({ kernel, session, words = () => null, fi
 			told("eval", observation, Date.now() - t0);
 			await tell();
 			// the motions this eval or an earlier one left waiting, made now; the answer of each is the kernel's
-			const motions = await fulfilAsks({ kernel, session, words: words(), figure, env, writer, signal, deps, onRun: run => onRun?.(run), onAnswer: ({ answer: a }) => { told("fulfil", a, null); } });
+			// The script has run by now, so what stops the motions is told after the eval's own answer, never in its place:
+			// the asks answered before it keep their answers and the others still wait (the kernel holds them as asked, and
+			// the next eval makes them). A stop on request and a kernel that is gone end the call as they end a box eval.
+			let motions = [], stopped = null;
+			try { motions = await fulfilAsks({ kernel, session, words: words(), figure, env, writer, signal, deps, onRun: run => onRun?.(run), onAnswer: ({ answer: a }) => { told("fulfil", a, null); } }); }
+			catch (error) {
+				if (error?.code === "aborted" || signal?.aborted || error?.code === "KERNEL_GONE") throw error;
+				motions = Array.isArray(error?.answered) ? error.answered : [];
+				stopped = `the motions this script asked were not all made: ${refusal(error)}. An ask not answered above still waits, and the next eval makes it.`;
+			}
 			if (motions.length) await tell();
 			const pic = look === "plan" || look === "sheet" ? await render.execute(null, { view: look }).then(r => ({ text: r.details.text, png: r.content.find(c => c.type === "image")?.data ?? null })).catch(e => ({ text: `picture failed: ${refusal(e)}`, png: null })) : null;
 			const last = motions.at(-1)?.answer ?? observation;
-			const text = [observation.text, ...motions.map(m => m.answer.text), pic?.text].filter(Boolean).join("\n");
-			return answer(text, pic?.png, { ok: true, kernel: { revision: last.revision, counts: last.counts ?? observation.counts }, motions: motions.map(m => ({ ask: m.ask.id, status: m.answer.ask?.status ?? null })) });
+			const text = [observation.text, ...motions.map(m => m.answer.text), stopped, pic?.text].filter(Boolean).join("\n");
+			return answer(text, pic?.png, { ok: true, kernel: { revision: last.revision, counts: last.counts ?? observation.counts }, motions: motions.map(m => ({ ask: m.ask.id, status: m.answer.ask?.status ?? null })), ...(stopped ? { motionsStopped: stopped } : {}) });
 		},
 	};
 	return [evalTool, inspect, tx, render];

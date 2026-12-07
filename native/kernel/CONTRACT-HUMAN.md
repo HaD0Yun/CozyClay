@@ -250,13 +250,17 @@ agent            host (Node, bin/agent)                    kernel               
    `studioScene` (`src/lowvis/studio/scene.js:123`) and `keptTakes` (`bin/agent/motion-kept.mjs`) read it:
    `{ "characters": <stage.characters rows>, "objects": <scene.objects rows>, "document": { "activeSceneId", "scenes": [...] }, "figure": <look name> }`.
    Rows are the document's records unchanged (they hold `footprint`, `height`, `motionTake`). `parts` (the drawn
-   shape of an object, `src/lowvis/studio/tops.js:78`) is given only for an object whose recipe parts are all plain
-   boxes, one part per box; any other object has no `parts`, so the writer is told its box alone
-   (`scene.js:223`, `ids.unmeasured`). People outside `who` are left out of `characters` the writer may animate.
+   shape of an object, `src/lowvis/studio/tops.js:78`) is given for every shown sculpt object, measured as the page
+   measures it and with the same functions, in Node: `objectParts` over the meshes `buildSculptGroup`
+   (`src/sculpt-geometry.js:137`) makes of the object's recipe, under the object's scale. An object of another
+   renderer has no `parts`, so the writer is told its box alone (`scene.js:223`, `ids.unmeasured`). People outside
+   `who` are left out of `characters` the writer may animate.
 3. The run. `runMotion` (`bin/agent/motion-run.mjs:141`) unchanged in what it does: `hub.command("describe")` is
-   answered from step 2, `words` is the user's message of the turn, `note` the ask's `words` (with one fixed
-   sentence when the ask names frames: `The clip is <n> frames long (<s> s at 24 fps).`), `invoke(action, args)`
-   is step 4. No draft (`drafting` not given). The writer, its prompt, its tool and the engine are not changed.
+   answered from step 2, `words` is the user's message of the turn, `note` the ask's `words` and two fixed
+   sentences the host makes from the document: `The clip is <n> frames long (<s> s at 24 fps).` (the ask's frames,
+   or the timeline's length when it names none, 3.4) and, where the script's names of the people are not the ids
+   the writer's scene lists them under, `The people this note names, by their ids in the Studio scene below: ana =
+   character_k1, bo = character_k2.`; `invoke(action, args)` is step 4. No draft (`drafting` not given). The writer, its prompt, its tool and the engine are not changed.
 4. The install. `installClip` (`install.js:176`) runs editor actions; the host answers each by building patch ops
    (CONTRACT.md 7.1) with the Studio's own record functions, and returns `{ affectedIds, authored: true }`.
    `fixtures-human/generate.mjs` `editor()` is the reference for the first six rows:
@@ -535,12 +539,25 @@ row facing (`rot`), not from where its body faces at that frame.
   motion first, then the set) is not carried over: the writer here reads the scene as the eval leaves it, which the spec
   says in those words and nothing more (`HUMAN_KERNEL_SPEC`, `bin/agent/box-script-spec.mjs`: the box kernel's text
   where the language is shared, edited where the kernel's human project differs; no tip, no per-motion word).
-- 10.7 settled: `parts` in the describe answer only for an object whose recipe parts are all plain boxes, as section
-  4.2 says; on 11 documents (3 made by the kernel, 8 of `fixtures-human/`) the writer's first prompt, its drawn shapes,
-  its bodies and its kept motion are byte for byte the base page's on 10, and the eleventh differs exactly where a
-  thing of cylinder parts is told as its box with no parts. `used`, `motionFit`, `gaps` and `contacts` of the Studio
-  agent's motion answer are not told (installFit reads the page's drawn looks): the kernel's body facts are told
-  instead, and `used` is kept in the ask's `result`.
+- 10.7 settled: `parts` in the describe answer for every shown sculpt object, measured on the Studio's own meshes
+  of its recipe (section 4.2); on 14 documents (6 made by the kernel, three of them with cylinder, blob, torus and
+  frame parts and parts turned about three axes, and 8 of `fixtures-human/`) the writer's first prompt and its drawn
+  shapes are byte for byte the base page's on 14. A ball or a box under 0.05 m tall that an earlier motion added (a
+  sphere or cube object, not a sculpt) is told by its box with no shape. `used`, `motionFit`, `gaps` and `contacts`
+  of the Studio agent's motion answer are not told (installFit reads the page's drawn looks): the kernel's body facts
+  are told instead, and `used` is kept in the ask's `result`.
+- The writer's note (4.3): the ask's words, the clip's length (the timeline's when the ask names no frames, so "the
+  whole clip" is what the writer is asked for), and each person's script name beside the id the writer's scene lists
+  it under (the cast rows have no name, and the writer reads `character_k1` where the agent wrote `ana`).
+- The `fulfil` result's `report` ends with the writer's Missing line and `missing` is not given beside it: the kernel's
+  answer tells `report` and then `missing`, which told the same words twice.
+- A motion whose install an editor action refused is answered not installed with that action and its reason
+  (`the motion was made, but its install was refused at <action>: <code>: <message>`); the base's sentence for it names
+  a later call that installs the kept motion, which this path has not. What stops the motions after the script ran (the
+  kernel, the Studio's record modules) is told after the eval's own answer, never in its place:
+  `the motions this script asked were not all made: <reason>. An ask not answered above still waits, and the next eval
+  makes it.` An ask left `asked` (its motion undone, its eval stopped) is made by the next eval, whatever its script;
+  the spec says so, and that `del(m)` removes the ask.
 - The install (`bin/agent/human-kernel-install.mjs`): each editor action of section 4.4 runs the Studio's own record
   function on a copy of the scene; ids `sculpt-<ask id>-<n>` and `object-<ask id>-<n>`; a new object is stamped
   `made.by: "agent"` as the page stamps an agent's write, without the page's turn number; `object.attach` writes the

@@ -33,7 +33,7 @@ const sceneOf = doc => doc.scenes.scenes.find(s => s.id === doc.scenes.activeSce
 }
 
 if (missing.length) {
-	console.log(`SKIP 3 of 4 checks did not run (the install against the fixtures, the eval answers, the headless turn): ${missing.join("; ")}`);
+	console.log(`SKIP 7 of 8 checks did not run (the install against the fixtures, the eval answers, the headless turn): ${missing.join("; ")}`);
 	process.exit(process.env.COZYCLAY_KERNEL_TEST === "required" ? 1 : 0);
 }
 
@@ -43,17 +43,17 @@ const { buildClip } = await import("../../src/lowvis/engine-simple/engine.js");
 const { withFigure } = await import("../../src/lowvis/engine-simple/parts.js");
 const { serializeClip } = await import("../../src/lowvis/clip.js");
 const { lookBody } = await import("../../src/lowvis/studio/figure.js");
-const handWriter = (name, { seen = [] } = {}) => {
+const handWriter = (name, { seen = [], edit = null } = {}) => {
 	const fixture = JSON.parse(readFileSync(join(FIX, `${name}.motion.json`), "utf8")), dir = mkdtempSync(join(tmpdir(), "human-writer-"));
 	const deps = async () => {
 		const real = await Promise.all([import("../../src/lowvis/studio/install.js"), import("../../src/lowvis/studio/scene.js"), import("../../src/lowvis/studio/attach.js"), import("../../src/lowvis/pi/shapes.mjs")]);
 		return { installClip: real[0].installClip, addStandIn: real[0].addStandIn, standInOf: real[0].standInOf, placeSetLater: real[0].placeSetLater, studioScene: real[1].studioScene, eulerXYZ: real[2].eulerXYZ, sceneShapes: real[3].sceneShapes, readClip: file => JSON.parse(readFileSync(file, "utf8")),
-			runScene: async ({ name: run, request, studio }) => {
-				seen.push({ request, studio });
+			runScene: async ({ name: run, request, studio, kept = null }) => {
+				seen.push({ request, studio, kept });
 				// the fixture's character ids are the ones the flow tells its own rows under, in order
 				const ids = new Map(fixture.scene.characters.map((c, i) => [c.id, studio.characters[i]?.id ?? c.id]));
 				const swap = text => [...ids].reduce((t, [a, b]) => t.replaceAll(`"${a}"`, `"${b}"`), text);
-				const scene = JSON.parse(swap(JSON.stringify(fixture.scene))), spec = JSON.parse(swap(JSON.stringify(fixture.spec)));
+				const scene = JSON.parse(swap(JSON.stringify(fixture.scene))), written = JSON.parse(swap(JSON.stringify(fixture.spec))), spec = edit ? edit(written, seen.length) : written;
 				const figured = withFigure(structuredClone(scene), spec, "cube"), world = { ...figured, characters: figured.characters.map(c => ({ ...c, scale: (c.scale ?? 1) * lookBody("cube") })) };
 				const clip = buildClip(structuredClone({ ...spec, demo: run }), world).clip, file = join(dir, `${run}.json`);
 				writeFileSync(file, serializeClip(clip));
@@ -88,6 +88,12 @@ for (const { name, script, set } of [
 	// the writer's first message: the base's request over the same scene, the ask's words as the agent's note
 	assert.match(seen[0].request, /the user's words/);
 	assert.ok(seen[0].request.includes(JSON.parse(script.split("\n").at(-1).match(/motion\((".*?")/)[1])), "the ask's words reach the writer as the note");
+	// the note says how long the clip is (the timeline's length: these asks name no frames) and which id of the scene the script's person is
+	const frames = Number(script.match(/^timeline\((\d+)\)/)[1]);
+	assert.ok(seen[0].request.includes(`\nThe clip is ${frames} frames long (${Math.round(frames / 24 * 10) / 10} s at 24 fps).\nThe people this note names, by their ids in the Studio scene below: ana = ${seen[0].studio.characters[0].id}.\n`), seen[0].request.slice(0, 600));
+	// the writer's report is told once, ending with its Missing line
+	assert.equal(text.split("\n").filter(l => /^Missing: /.test(l)).length, 1, "one Missing line");
+	assert.equal(text.split("\n").filter(l => l === "none").length, 0, "the Missing line's words are not told again after the report");
 	// every fact line of the motion's answer is a fact the kernel measures on the document now
 	const measured = await kernel.call("measure", "s", {});
 	const after = text.slice(text.indexOf("motion m1 installed")).split("\n").slice(1).filter(l => /^ana f\d/.test(l));
@@ -123,6 +129,15 @@ for (const { name, script, set } of [
 	assert.match(textOf(await txTool.execute("t1", { action: "undo" })), /^undone: motion \| /);
 	assert.equal(sceneOf((await kernel.call("doc", "s", {})).document).stage.characters.filter(c => c.motionTake).length, 0);
 	assert.match(textOf(await inspectTool.execute("i1", {})), /^m1 = motion\(.*# motion-k1 asked, not made yet$/m);
+	// the ask waits again: the next eval makes it, whatever its script; del(m1) takes the ask away and the writer is not run
+	const runs = seen.length;
+	if (name === "h02-walk") {
+		assert.match(textOf(await evalTool.execute("e2", { code: "k = 1" })), /^motion m1 installed: \d+ frames on ana/m);
+		assert.equal(seen.length, runs + 1);
+	} else {
+		assert.match(textOf(await evalTool.execute("e2", { code: "del(m1)" })), /^m1: its ask \(motion-k1\) is removed$/m);
+		assert.equal(seen.length, runs, "an ask taken away is not made");
+	}
 	await kernel.close();
 	rmSync(writer.dir, { recursive: true, force: true });
 }
@@ -144,6 +159,85 @@ console.log("PASS the install from the kernel's document equals the base install
 	console.log("PASS a motion the writer did not make is answered not installed, with no record and no claim");
 }
 
+// --- a motion asked again: the writer starts from the motion the person plays; the same motion again installs nothing ---
+{
+	const kernel = startKernel(), seen = [];
+	await kernel.call("new", "s", { form: "human" });
+	// the second and third time the writer ends with another turn than the fixture's
+	const writer = handWriter("h02-walk", { seen, edit: (spec, call) => (call < 2 ? spec : Object.fromEntries(Object.entries(spec).map(([id, rows]) => [id, rows.map(row => (row[1] === "turn" ? [row[0], "turn", { heading: 0 }] : row))]))) });
+	const [evalTool, inspectTool] = createHumanKernelTools({ kernel, session: "s", words: () => "w", figure: "cube", deps: await writer.deps() });
+	const takeOf = async () => sceneOf((await kernel.call("doc", "s", {})).document).stage.characters[0].motionTake;
+	assert.match(textOf(await evalTool.execute("e1", { code: "timeline(168)\npost = box(0.2, 1.2, 0.2, at=(0, 0.33))\nana = person(at=(-1.5, 0), face=90)\nm1 = motion(\"walks past the post and turns\", who=[ana])" })), /^motion m1 installed: 168 frames on ana/m);
+	assert.equal(seen[0].kept, null, "a first motion starts from nothing");
+	const first = await takeOf();
+	const second = textOf(await evalTool.execute("e2", { code: "m1 = motion(\"turns the other way at the end\", who=[ana], frames=120)" }));
+	assert.match(second, /^motion m1 installed: 168 frames on ana/m, second);
+	assert.deepEqual(seen[1].kept?.spec, first.spec.lowvis.spec, "the writer's tool starts from the spec the take keeps");
+	assert.match(seen[1].request, /Your last scene and spec \(the Studio plays them now\)/);
+	assert.ok(seen[1].request.includes("\nThe clip is 120 frames long (5 s at 24 fps).\n"), "an ask that names frames says them");
+	const next = await takeOf();
+	assert.equal(next.takeId, "take-motion-k2-character-k1");
+	assert.notEqual(next.spec.raw.rot, first.spec.raw.rot, "the take is the new motion's");
+	assert.match(textOf(await inspectTool.execute("i1", {})), /^m1 = motion\(.*# motion-k2 installed, 168 frames$/m);
+	// asked once more, the writer ends with the scene and spec that play: nothing is installed, and the take stays
+	const third = textOf(await evalTool.execute("e3", { code: "m1 = motion(\"the same again\", who=[ana])" }));
+	assert.match(third, /^motion m1 not installed: The motion writer ended with the scene and spec the Studio plays already: nothing new was installed\./m, third);
+	assert.equal((await takeOf()).takeId, next.takeId);
+	await kernel.close();
+	rmSync(writer.dir, { recursive: true, force: true });
+	console.log("PASS a motion asked again starts from the motion its person plays and replaces the take; the same motion again installs nothing and says so");
+}
+
+// --- two people: an ask for one tells the writer that one alone; an ask for both names each by the id the writer reads ---
+{
+	const kernel = startKernel(), seen = [];
+	await kernel.call("new", "s", { form: "human" });
+	const one = handWriter("h02-walk", { seen }), both = handWriter("h04-two", { seen });
+	const cast = "timeline(192)\npost = box(0.2, 1.2, 0.2, at=(0, 0.33))\ncrate = box(0.4, 0.4, 0.4, at=(1, 0.9))\nana = person(at=(-1.5, 0), face=90)\nbo = person(at=(2.4, 0), face=270)";
+	const [evalOne] = createHumanKernelTools({ kernel, session: "s", words: () => "w", figure: "cube", deps: await one.deps() });
+	assert.match(textOf(await evalOne.execute("e1", { code: `${cast}\nm1 = motion("ana walks past the post", who=[ana])` })), /^motion m1 installed: 168 frames on ana \|/m);
+	assert.deepEqual(seen[0].studio.characters.map(c => c.id), ["character_k1"], "the writer is told the person the ask is for, and no other");
+	assert.match(seen[0].request, /\nThe people this note names, by their ids in the Studio scene below: ana = character_k1\.\n/);
+	let rows = sceneOf((await kernel.call("doc", "s", {})).document).stage.characters;
+	assert.deepEqual(rows.map(r => Boolean(r.motionTake)), [true, false], "the person the ask left out has no take");
+	const [evalBoth] = createHumanKernelTools({ kernel, session: "s", words: () => "w", figure: "cube", deps: await both.deps() });
+	const text = textOf(await evalBoth.execute("e2", { code: "m2 = motion(\"ana carries a block to bo\")" }));
+	assert.match(text, /^motion m2 installed: 192 frames on ana, bo \|/m, text);
+	assert.deepEqual(seen[1].studio.characters.map(c => c.id), ["character_k1", "character_k2"]);
+	assert.match(seen[1].request, /\nThe people this note names, by their ids in the Studio scene below: ana = character_k1, bo = character_k2\.\n/);
+	rows = sceneOf((await kernel.call("doc", "s", {})).document).stage.characters;
+	assert.equal(rows.length, 2, "the writer's second body is the person the script declared, not a new one");
+	assert.deepEqual(rows.map(r => r.motionTake?.takeId), ["take-motion-k2-character-k1", "take-motion-k2-character-k2"]);
+	assert.deepEqual([rows[1].scale, rows[1].tint], [0.9, "#8fa8c2"], "the body the writer's scene gives the second person is set on its row");
+	await kernel.close();
+	for (const w of [one, both]) rmSync(w.dir, { recursive: true, force: true });
+	console.log("PASS two people: an ask for one tells the writer that one alone; an ask for every person names each by the id the writer reads");
+}
+
+// --- what stops a motion after the script ran is told after the eval's answer, in words that hold on this path ---
+{
+	const kernel = startKernel();
+	await kernel.call("new", "s", { form: "human" });
+	const writer = handWriter("h02-walk"), real = await writer.deps();
+	// an install whose first step the kernel's editor does not write: the motion is made and not installed
+	const refusing = { ...real, installClip: async (clip, run) => ({ characterIds: [], objectIds: [], switched: [], placed: {}, ok: Boolean(await run("object.sculpt", { id: "sculpt-k1", edits: [] })) }) };
+	const [evalTool] = createHumanKernelTools({ kernel, session: "s", words: () => "w", figure: "cube", deps: refusing });
+	const text = textOf(await evalTool.execute("e1", { code: "timeline(168)\npost = box(0.2, 1.2, 0.2, at=(0, 0.33))\nana = person(at=(-1.5, 0), face=90)\nm1 = motion(\"walks past the post\", who=[ana])" }));
+	assert.match(text, /^motion m1 not installed: the motion was made, but its install was refused at object\.sculpt: UNSUPPORTED: object\.sculpt with edits is not written for the kernel's install \|/m, text);
+	for (const untrue of ["motion_result", "the Studio refused"]) assert.equal(text.includes(untrue), false, `${untrue} is not a thing of this path`);
+	assert.equal(sceneOf((await kernel.call("doc", "s", {})).document).stage.characters[0].motionTake, null, "a refused install writes nothing");
+	// the kernel fails while a motion is answered: the eval's own answer is still told, then what stopped, and the ask waits
+	const failing = { call: (method, ...rest) => (method === "fulfil" ? Promise.reject(Object.assign(new Error("the answer could not be written"), { code: "INTERNAL" })) : kernel.call(method, ...rest)) };
+	const [evalFailing] = createHumanKernelTools({ kernel: failing, session: "s", words: () => "w", figure: "cube", deps: real });
+	const stopped = textOf(await evalFailing.execute("e2", { code: "bo = person(at=(2, 2))\nm2 = motion(\"bo waves\", who=[bo])" }));
+	assert.match(stopped, /^ok: \+bo \|/, "the script ran, and its answer says so");
+	assert.match(stopped, /^the motions this script asked were not all made: INTERNAL: the answer could not be written\. An ask not answered above still waits, and the next eval makes it\.$/m, stopped);
+	assert.deepEqual((await kernel.call("asks", "s", { status: "asked" })).asks.map(a => a.id), ["motion-k2"]);
+	await kernel.close();
+	rmSync(writer.dir, { recursive: true, force: true });
+	console.log("PASS a refused install is answered not installed with the refused action; a failure after the script ran is told after the eval's answer and the ask waits");
+}
+
 // --- parts of other shapes: the Studio's own recipe functions make the record (prepare, then eval with the recipes) ---
 {
 	const { normalizeSculptRecipeKeeping } = await import("../../src/sculpt-recipe-partial.js");
@@ -158,12 +252,20 @@ console.log("PASS the install from the kernel's document equals the base install
 	const studio = normalizeSculptRecipeKeeping(recipes[0].recipe);
 	assert.deepEqual(row.recipe, studio.recipe, "the record holds the recipe the Studio's function answers");
 	assert.deepEqual({ footprint: row.footprint, height: row.height }, sculptStandingBox(studio.recipe));
+	// the writer is told such a thing by its drawn parts, measured on the Studio's own meshes of the recipe as the page
+	// measures them (the base page's describe answers these two parts for this lamp); a hidden thing is not measured
+	const { kernelEditor } = await import("../../bin/agent/human-kernel-install.mjs");
+	const document = (await kernel.call("doc", "s", {})).document;
+	const told = (await kernelEditor({ document, ask: { id: "motion-k1", who: [] }, figure: "cube" })).describe({ parts: true }).objects;
+	assert.deepEqual(told[0].parts, [{ name: "b1", at: [0, 0.025, 0], size: [0.3, 0.05, 0.3] }, { name: "b2", at: [0, 0.75, 0], size: [0.04, 1.4, 0.04] }]);
+	sceneOf(document).objects[1].hidden = true;
+	assert.equal((await kernelEditor({ document, ask: { id: "motion-k1", who: [] }, figure: "cube" })).describe({ parts: true }).objects[1].parts, undefined);
 	// a refused recipe is the eval's error at the thing's line, with the Studio's sentence; nothing is written
 	const bad = textOf(await evalTool.execute("e2", { code: "ok = box(1, 1, 1)\nbad = part(cylinder, size=(0.3, 0.3, 0.3), taper=7)" }));
 	assert.match(bad, /^error line 2: bad: Recipe refused at /);
 	assert.equal(sceneOf((await kernel.call("doc", "s", {})).document).objects.length, 2);
 	await kernel.close();
-	console.log("PASS a thing of other shapes gets the recipe, footprint and height the Studio's own functions give; a refused recipe is the line's error");
+	console.log("PASS a thing of other shapes gets the recipe, footprint and height the Studio's own functions give and is told to the writer by its drawn parts; a refused recipe is the line's error");
 }
 
 // --- a headless human turn: a scripted model, the hand-written writer, no browser ---

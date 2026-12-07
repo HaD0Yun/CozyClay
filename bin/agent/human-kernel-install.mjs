@@ -11,46 +11,60 @@
 // needs is built there (kernel-process.mjs). These modules are loaded by a computed address (fromSource), so the
 // package's import walk does not count a path the package's sidecar never takes, and a run without three.js is told
 // so in words.
+//
+// The drawn parts the writer is told of a thing (describe { parts: true }) are measured as the page measures them,
+// with the Studio's own functions and no page: the meshes the Studio builds of a sculpt recipe (src/sculpt-geometry.js
+// buildSculptGroup; geometry only, nothing is drawn) under the object's scale, read by src/lowvis/studio/tops.js
+// objectParts. So a thing of any sculpt shape is told by its parts, as on the page.
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 const activeScene = doc => { const all = doc?.scenes?.scenes ?? []; return all.find(s => s.id === doc?.scenes?.activeSceneId) ?? all[0] ?? null; };
 const refused = (code, message) => Object.assign(new Error(message), { code });
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const PLAIN_PART = new Set(["id", "shape", "size", "position", "rotation", "color", "roundness"]);
 
-const fromSource = path => import(new URL(`../../${path}`, import.meta.url).href).catch(error => {
-	throw Object.assign(new Error(`a human project's install needs the Studio's records (${path}, with three.js), which only a source checkout of CozyClay has: ${error.message}`), { code: "CAPABILITY_MISSING" });
-});
+const missing = (path, error) => Object.assign(new Error(`a human project's install needs the Studio's records (${path}, with three.js), which only a source checkout of CozyClay has: ${error.message}`), { code: "CAPABILITY_MISSING" });
+const fromSource = path => import(new URL(`../../${path}`, import.meta.url).href).catch(error => { throw missing(path, error); });
+// three.js itself, the one module the Studio's files above load (the same address, so the same classes)
+const threeJs = () => Promise.resolve().then(() => import(import.meta.resolve("three"))).catch(error => { throw missing("three", error); });
 let loaded = null;
 async function studio() {
-	loaded ??= Promise.all([
+	loaded ??= Promise.all([...[
 		"src/scene-objects.js", "src/scenes.js", "src/scene-form.js", "src/object-made.js", "src/motion3/rigs/index.js", "src/motion-v4/track/codec.js",
-		"src/motion-v4/track/literal.js", "src/domains/motion/take-source.js", "src/lowvis/studio/figure.js", "src/lowvis/studio/parts.js",
-	].map(fromSource)).then(([objects, scenes, form, made, rigs, codec, literal, take, figure, parts]) => ({
+		"src/motion-v4/track/literal.js", "src/domains/motion/take-source.js", "src/lowvis/studio/figure.js", "src/sculpt-geometry.js", "src/lowvis/studio/tops.js",
+	].map(fromSource), threeJs()]).then(([objects, scenes, form, made, rigs, codec, literal, take, figure, geometry, tops, three]) => ({
 		createSculptObject: objects.createSculptObject, createSceneObject: objects.createSceneObject, updateSceneObject: objects.updateSceneObject,
 		setSceneObjectAttach: objects.setSceneObjectAttach, setSceneObjectParent: objects.setSceneObjectParent, removeSceneObject: objects.removeSceneObject,
 		createCharacterEntry: scenes.createCharacterEntry, lookForForm: form.lookForForm, madeArgs: made.madeArgs, skeletonFor: rigs.skeletonFor,
 		decodeRawTrack: codec.decodeRawTrack, placedTake: literal.placedTake, takeSource: take.takeSource, normalizeTakeSource: take.normalizeTakeSource,
-		bodyScale: figure.bodyScale, mergeParts: parts.mergeParts, MAX_PARTS: parts.MAX_PARTS,
+		bodyScale: figure.bodyScale, buildSculptGroup: geometry.buildSculptGroup, objectParts: tops.objectParts, Group: three.Group, material: new three.MeshBasicMaterial(),
 	}));
 	return loaded;
 }
 
+const measured = new Map(); // recipe and scale -> the drawn parts measured of them (a describe is read before every compile)
 /**
- * The drawn parts of an object as the page's describe { parts: true } answers them (src/lowvis/studio/tops.js
+ * The drawn parts of a sculpt object as the page's describe { parts: true } answers them (src/lowvis/studio/tops.js
  * objectParts: one box per drawn mesh, in the object's own frame from its origin, the object's scale applied, merged
- * down to MAX_PARTS), for an object whose recipe parts are all plain boxes; null for any other object, which the page
- * would draw in another shape: the writer is then told its box alone (CONTRACT-HUMAN.md 4.2).
+ * down to its limit), measured on the meshes the Studio builds of the object's recipe; null for an object that is no
+ * sculpt or is hidden (the page measures what it draws), and when the meshes could not be built: the writer is then
+ * told that object's box alone, with no shape (src/lowvis/studio/scene.js ids.unmeasured).
  */
-export function plainParts(row, { mergeParts, MAX_PARTS }) {
-	const parts = row?.renderer === "sculpt" ? row.recipe?.parts : null;
-	if (!Array.isArray(parts) || !parts.length || parts.some(p => p?.shape !== "box" || Object.keys(p).some(k => !PLAIN_PART.has(k)))) return null;
-	const s = [row.scaleX ?? 1, row.scaleY ?? 1, row.scaleZ ?? 1];
-	const one = p => {
-		const turn = Array.isArray(p.rotation) ? p.rotation.map(Number) : [0, 0, 0];
-		return { name: String(p.id).slice(0, 40), at: p.position.map((v, k) => v * s[k]), size: p.size.map((v, k) => Math.abs(v * s[k])), ...(turn.some(v => Math.abs(v) > 0.05) ? { turn } : {}) };
-	};
-	return mergeParts(parts.map(one), MAX_PARTS);
+export function drawnParts(row, { buildSculptGroup, objectParts, Group, material }) {
+	if (row?.renderer !== "sculpt" || row.hidden || !Array.isArray(row.recipe?.parts) || !row.recipe.parts.length) return null;
+	const scale = [row.scaleX ?? 1, row.scaleY ?? 1, row.scaleZ ?? 1], key = JSON.stringify([row.recipe, scale]);
+	if (!measured.has(key)) {
+		let parts = null;
+		try {
+			const root = new Group();
+			root.scale.set(...scale);
+			root.add(buildSculptGroup(row.recipe, { materialFor: () => material }));
+			parts = objectParts(root);
+		} catch { /* not measured */ }
+		if (measured.size >= 512) measured.clear();
+		measured.set(key, parts?.length ? JSON.stringify(parts) : null);
+	}
+	const kept = measured.get(key);
+	return kept ? JSON.parse(kept) : null;
 }
 
 /**
@@ -162,7 +176,7 @@ export async function kernelEditor({ document, ask, figure }) {
 		const scenes = (document.scenes?.scenes ?? []).map(s => (s.id === scene.id ? now : s));
 		// the rig figures the ask names (all of them when it names none) and the bodies this install added
 		const mine = row => row?.model === "x-bot-tpose" && (!who.size || who.has(row.id));
-		const objects = args?.parts === true ? state.objects.map(row => { const parts = plainParts(row, S); return parts ? { ...row, parts } : row; }) : state.objects;
+		const objects = args?.parts === true ? state.objects.map(row => { const parts = drawnParts(row, S); return parts ? { ...row, parts } : row; }) : state.objects;
 		return { document: { version: document.scenes?.version, activeSceneId: scene.id, scenes }, sceneName: scene.name ?? "", figure, characters: state.characters.filter(mine), objects };
 	}
 
