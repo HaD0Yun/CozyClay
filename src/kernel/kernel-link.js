@@ -21,6 +21,9 @@
 // Only this module and the bridge it hands messages to (scene-kernel.js) know the channel. A human project answers
 // kernel_attach with { following: false } and never loads the kernel.
 const waiting = new Map();
+
+/** A box project's kernel start (box-kernel.js), fetched only when a box project opens: a human project never loads it. */
+export const loadBoxKernel = appContext => import("./box-kernel.js").then(module => module.startBoxKernel(appContext));
 let follower = null, sequence = 0;
 
 const emit = detail => globalThis.dispatchEvent?.(new CustomEvent("cozyclay:command", { detail }));

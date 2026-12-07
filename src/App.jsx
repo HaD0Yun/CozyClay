@@ -248,7 +248,7 @@ import { clipFrame, loadLowvisClip } from "./lowvis/studio/clip-load.js";
 import { usePlaybackSubjectPosition } from "./motion/playback-subject.js";
 import { studioBusy } from "./studio-busy.js";
 import { withTops } from "./lowvis/studio/tops.js";
-import { installBoxPersonProbe } from "./box-person-probe.js"; import { kernelLinkHandlers } from "./kernel/kernel-link.js";
+import { installBoxPersonProbe } from "./box-person-probe.js"; import { kernelLinkHandlers, loadBoxKernel } from "./kernel/kernel-link.js";
 import { contactGaps } from "./lowvis/studio/gaps.js";
 import { CraneTurnRings } from "./crane-turn-rings.jsx"; import { railViewAt } from "./camera-rail-head.js";
 import { characterGizmoObject as buildCharacterGizmoObject, characterGizmoView, followCameraActive, playbackSceneWithTrack, updateShotMetrics } from "./stage-gizmo.js";
@@ -2408,7 +2408,7 @@ export default function App() {
 		if (projectForm !== "box") return undefined;
 		let stop = null, gone = false;
 		// StrictMode replays effects in development: the delay lets the replay's cleanup cancel the first pass, so one page starts one kernel
-		const timer = setTimeout(() => import("./kernel/box-kernel.js").then(module => module.startBoxKernel(appContext)).then(started => {
+		const timer = setTimeout(() => loadBoxKernel(appContext).then(started => {
 			if (gone) started(); else { stop = started; appContext.sceneKernel = globalThis.__cozyclayKernel?.bridge ?? null; }
 		}, error => console.warn("The scene kernel did not start; this box project edits without it.", error)), 0);
 		return () => { gone = true; clearTimeout(timer); appContext.sceneKernel = null; stop?.(); };

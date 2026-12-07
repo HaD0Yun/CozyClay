@@ -4,16 +4,6 @@ import { noteRedone } from "./project-telemetry.js";
 // The Studio's Ctrl+Z / Ctrl+Shift+Z and Edit menu: one bus step each, with the reason when nothing moves.
 export function createSceneUndo(appContext) {
 	// `via`: the user's key, menu or button (edit:undone). The agent's undo_edit does not come through here.
-	// A box project's undo and redo are the scene kernel's (src/kernel/scene-kernel.js): it puts the stores back.
-	const kernel = () => { const bridge = appContext.sceneKernel ?? appContext.shared?.sceneKernel; return bridge && bridge.mode !== "off" ? bridge : null; };
-	function kernelStep(redo) {
-		const bridge = kernel();
-		bridge[redo ? "redo" : "undo"]().then(answer => {
-			if (answer.status === "noop") appContext.notify(redo ? ko("Nothing to redo", "다시 실행할 작업이 없어요") : ko("Nothing to undo", "실행 취소할 작업이 없어요"));
-			else if (!answer.ok) appContext.notify(ko(answer.message ?? "Undo was refused", `실행 취소 불가: ${answer.message ?? ""}`));
-		});
-		return { ok: true, status: redo ? "applied" : "undone", via: "kernel" };
-	}
 	function undoScene(via) {
 		// Through the bus (command-bus-telemetry.js): extracted App fixtures see only appContext here.
 		const note = receipt => { try { appContext.bus.noteUndone?.(via, receipt); } catch { /* telemetry is advisory */ } };
@@ -23,7 +13,12 @@ export function createSceneUndo(appContext) {
 			note(null);
 			return { ok: true, status: 'done' };
 		}
-		if (kernel()) return kernelStep(false);
+		// A box project's undo is the scene kernel's (src/kernel/scene-kernel.js): it puts the stores back.
+		const kernel = appContext.sceneKernel;
+		if (kernel && kernel.mode !== "off") {
+			kernel.undo().then(answer => { if (answer.status === "noop" || !answer.ok) appContext.notify(answer.ok ? ko("Nothing to undo", "실행 취소할 작업이 없어요") : ko(answer.message ?? "Undo was refused", `실행 취소 불가: ${answer.message ?? ""}`)); });
+			return { ok: true, status: "undone", via: "kernel" };
+		}
 		const receipt = appContext.bus.run('edit.undo');
 		note(receipt);
 		// A refusal says why: the last edit belongs to a running task (parallel tasks), which its own card undoes.
@@ -31,7 +26,11 @@ export function createSceneUndo(appContext) {
 		return receipt;
 	}
 	function redoScene() {
-		if (kernel()) return kernelStep(true);
+		const kernel = appContext.sceneKernel; // a box project's redo is the scene kernel's
+		if (kernel && kernel.mode !== "off") {
+			kernel.redo().then(answer => { if (answer.status === "noop" || !answer.ok) appContext.notify(answer.ok ? ko("Nothing to redo", "다시 실행할 작업이 없어요") : ko(answer.message ?? "Redo was refused", `다시 실행 불가: ${answer.message ?? ""}`)); });
+			return { ok: true, status: "applied", via: "kernel" };
+		}
 		const receipt = appContext.bus.run('edit.redo');
 		noteRedone(receipt); // edit:redone (project-telemetry.js): the result only
 		if (receipt.status === 'noop') appContext.notify(ko("Nothing to redo", "다시 실행할 작업이 없어요"));

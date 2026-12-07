@@ -7,7 +7,8 @@
 import { pinRest } from "../box-person-path.js";
 import { kernelResult } from "./kernel-wasm.js";
 
-const FACT_FIELDS = ["objectId", "posture", "y", "depthM", "angleDeg", "backGapM", "distanceM"];
+// the fields each kind carries on the page (box-person-path.js figureFacts), in its order
+const KIND_FIELDS = { support: ["posture", "y"], inside: ["depthM"], facing: ["angleDeg", "backGapM"], travel: ["distanceM"], clear: [] };
 const frameText = ([first, last]) => first === last ? `frame ${first}` : `frames ${first}-${last}`;
 
 /** A project document holding one scene of `objects`, `characters` and a timeline of `frameCount`: what is measured. */
@@ -20,9 +21,12 @@ export function measuredDocument({ objects = [], characters = [], frameCount = 3
 /** A kernel person fact as the page's receipts carry it: `characterId`, the frames written before the text. */
 export function pageFact(fact) {
 	const joiner = fact.kind === "travel" || fact.kind === "clear" ? ": " : " ";
-	const out = { characterId: fact.subject, frames: fact.frames, kind: fact.kind, text: `${frameText(fact.frames)}${joiner}${fact.text}`.slice(0, 240) };
-	for (const key of FACT_FIELDS) if (fact[key] !== undefined && fact[key] !== null) out[key] = fact[key];
-	if (fact.kind === "facing") { out.angleDeg = fact.angleDeg ?? null; out.backGapM = fact.backGapM ?? null; }
+	const text = `${frameText(fact.frames)}${joiner}${fact.text}`.slice(0, 240);
+	// key order as figureFacts writes it: a travel fact carries its distance before its text
+	if (fact.kind === "travel") return { characterId: fact.subject, frames: fact.frames, kind: fact.kind, distanceM: fact.distanceM ?? null, text };
+	const out = { characterId: fact.subject, frames: fact.frames, kind: fact.kind, text };
+	if (fact.objectId !== undefined && fact.objectId !== null) out.objectId = fact.objectId;
+	for (const key of KIND_FIELDS[fact.kind] ?? []) out[key] = fact[key] ?? null;
 	return out;
 }
 
