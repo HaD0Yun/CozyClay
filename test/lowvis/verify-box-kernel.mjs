@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+// A box project's agent on the native scene kernel (bin/agent/box-kernel-tools.mjs, box-headless.mjs): the four tools
+// answer from `cozykernel serve` with no browser; every count and fact line the model reads is the kernel's own; a
+// headless turn writes a project document, a video drawn by the kernel and a session log in the Studio's form.
+// Needs the release build of native/kernel (npm run build:kernel); says so and fails when it is missing.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { kernelBinary, startKernel } from "../../bin/agent/kernel-process.mjs";
+import { createBoxKernelTools, boxKernelContext, spreadFrames } from "../../bin/agent/box-kernel-tools.mjs";
+import { BOX_KERNEL_SPEC, BOX_SCRIPT_SPEC } from "../../bin/agent/box-script-spec.mjs";
+
+assert.ok(kernelBinary(), "the kernel is built (npm run build:kernel)");
+const textOf = r => r.content.filter(c => c.type === "text").map(c => c.text).join("\n");
+const imageOf = r => r.content.find(c => c.type === "image");
+
+// --- the spec: only the tool sentences change ---
+{
+	assert.equal(BOX_KERNEL_SPEC.includes("over=shot"), false, "over= is not offered: the kernel refuses it for box people");
+	assert.match(BOX_KERNEL_SPEC, /tx\(checkpoint \| rollback \| undo \| redo \| branch \| switch \| list, name=\)/);
+	assert.match(BOX_KERNEL_SPEC, /render\(view=plan \| shot \| sheet, shot=, frame=, frames=\[\.\.\.\]\)/);
+	const words = t => t.split(/\s+/).length;
+	assert.ok(words(BOX_KERNEL_SPEC) - words(BOX_SCRIPT_SPEC) < 80, "a few sentences, no manual");
+	assert.equal(BOX_KERNEL_SPEC.split("\n\n")[0], BOX_SCRIPT_SPEC.split("\n\n")[0], "what a box project is stays word for word");
+	console.log("PASS the kernel spec differs from the base spec only in the sentences about over=, the notes, tx and render");
+}
+
+// --- the tools on a kernel session ---
+{
+	const kernel = startKernel();
+	await kernel.call("new", "s", { form: "box" });
+	const published = [], evals = [];
+	const [evalTool, inspectTool, txTool, renderTool] = createBoxKernelTools({ kernel, session: "s", publish: (delta, revision) => published.push({ delta, revision }), onEval: e => evals.push(e) });
+	const script = "table = box(1.2, 0.75, 0.8, at=(0, -1))\nbench = box(1.4, 0.45, 0.4, at=(0, 0.6))\nana = person(stand, at=(2, 2)) | pin(40, (0.3, 0.6)) | pin(60, bench, sit, face=180)\ns1 = shot(0, 96, subjects=[ana], size=medium)";
+	const first = await evalTool.execute("c1", { code: script, look: "sheet" });
+	const obs = (await kernel.call("measure", "s", {}));
+	const text = textOf(first);
+	assert.match(text, /^ok: \+table \+bench \+ana \+s1 \| 2 things \(2 boxes\), 1 person, 1 shot/);
+	assert.ok(imageOf(first)?.data.length > 1000, "look=sheet adds a picture");
+	assert.match(text, /contact sheet frames 0, 19, 38, 57, 76, 95$/m, "six frames spread over the shot");
+	// every fact line the model read is a fact the kernel measures on the document now
+	const lines = text.split("\n").slice(1).filter(l => !/^contact sheet/.test(l));
+	for (const line of lines) assert.ok(obs.facts.some(f => line.endsWith(f.text)), `the line "${line}" is a measured fact`);
+	assert.deepEqual(evals.map(e => [e.ok, e.revision]), [[true, 2]]);
+	assert.equal(published.at(-1).revision, 2);
+	assert.deepEqual(published.at(-1).delta.from, 1);
+
+	const bad = textOf(await evalTool.execute("c2", { code: "x = box(1, 1, 1)\ny = foo(" }));
+	assert.match(bad, /^error line 2: .+\. Nothing ran\.$/);
+	assert.equal((await kernel.call("revision", "s", {})).revision, 2, "a failed eval leaves the revision");
+	const over = textOf(await evalTool.execute("c3", { code: "s2 = shot(100, 140, size=wide, over=shot)" }));
+	assert.match(over, /^error line 1: s2: over=shot is not built for box people yet/);
+
+	assert.equal(textOf(await txTool.execute("t1", { action: "checkpoint", name: "set" })), "checkpoint set set at revision 2 (branch main)");
+	assert.match(textOf(await evalTool.execute("c4", { code: "del(table)" })), /^ok: -table \| 1 thing \(1 box\), 1 person, 1 shot/);
+	assert.equal(textOf(await txTool.execute("t2", { action: "undo" })), "undone: eval | 2 things (2 boxes), 1 person, 1 shot");
+	assert.equal(textOf(await txTool.execute("t3", { action: "redo" })), "redone: eval | 1 thing (1 box), 1 person, 1 shot");
+	assert.equal(textOf(await txTool.execute("t4", { action: "rollback", name: "set" })), "back at checkpoint set | 2 things (2 boxes), 1 person, 1 shot");
+	assert.equal(textOf(await txTool.execute("t5", { action: "rollback", name: "nope" })), "rollback: no checkpoint nope");
+	assert.match(textOf(await txTool.execute("t6", { action: "branch", name: "alt" })), /^on the new branch alt \| 2 things/);
+	assert.match(textOf(await txTool.execute("t7", { action: "list" })), /^branch alt \(branches: main, alt\)\ncheckpoints: set \(revision 2, main\)\nundo \d+, redo 0$/);
+	assert.match(textOf(await txTool.execute("t8", { action: "switch" })), /^switch: /, "switch without a name is refused in words");
+	const revs = published.map(p => p.revision);
+	assert.deepEqual(revs, [...revs].sort((a, b) => a - b), "deltas are published in revision order");
+
+	const scene = textOf(await inspectTool.execute("i1", {}));
+	assert.match(scene, /^table = box\(1\.2, 0\.75, 0\.8, at=\(0, -1\)\)  # sculpt-k1$/m);
+	const one = textOf(await inspectTool.execute("i2", { name: "table" }));
+	assert.match(one, /^table: x -0\.6\.\.0\.6, y 0\.\.0\.75, z -1\.4\.\.-0\.6, 1 boxes$/m);
+	assert.equal(textOf(await inspectTool.execute("i3", { name: "nope" })), "nope: not in the scene");
+	const person = textOf(await inspectTool.execute("i4", { name: "ana" }));
+	const facts = (await kernel.call("measure", "s", {})).facts.filter(f => f.name === "ana" && f.kind !== "clear");
+	assert.equal(person.split("\n").length, 1 + Math.max(1, facts.length), "ana: her source line and one line per measured fact");
+
+	const plan = await renderTool.execute("r1", { view: "plan" });
+	assert.equal(textOf(plan), "plan (top view)");
+	assert.equal(Buffer.from(imageOf(plan).data, "base64").subarray(1, 4).toString(), "PNG");
+	assert.equal(textOf(await renderTool.execute("r2", { view: "shot", shot: "s1", frame: 30 })), "shot s1 at frame 30");
+	assert.equal(textOf(await renderTool.execute("r3", { view: "shot", shot: "zz" })), "render: zz is no shot");
+	assert.equal(textOf(await renderTool.execute("r4", { view: "sheet", frames: [200] })), "render: NOT_FOUND: no shot owns frame 200");
+	const ctx = await boxKernelContext(kernel, "s");
+	assert.match(ctx, /^<studio-context>\n\{"form":"box","frames":360,"fps":24,"aspect":"16:9","scene":"table = box/);
+	await kernel.close();
+	assert.deepEqual(spreadFrames(0, 3), [0, 1, 2, 3]);
+	assert.deepEqual(spreadFrames(10, 100), [10, 28, 46, 64, 82, 100]);
+	console.log("PASS eval, inspect, tx and render answer from the kernel session; every fact line the model reads is measured on the document; deltas follow every change");
+}
+
+// --- a headless turn: a scripted model, no browser ---
+{
+	const { createFakeModel } = await import("../fixtures/fake-model.mjs");
+	const { runHeadless } = await import("../../bin/agent/box-headless.mjs");
+	const dir = mkdtempSync(join(tmpdir(), "box-headless-"));
+	process.env.COZYCLAY_CONFIG_DIR = join(dir, "config");
+	const fake = createFakeModel();
+	fake.script([
+		{ type: "toolCall", name: "eval", arguments: { code: "wall = box(4, 2.4, 0.2, at=(0, -2))\nbo = person(stand, at=(-1.5, 1)) | pin(48, (1.5, 1))" }, id: "e1" },
+		{ type: "toolCall", name: "render", arguments: { view: "plan" }, id: "r1" },
+		"Made a wall and a walk.",
+	]);
+	const { code, result } = await runHeadless({ text: "a person walks past a wall", model: "faux/scripted", out: join(dir, "out"), size: "320x180", runner: { models: fake.models, fauxProvider: fake } });
+	assert.equal(code, 0, result.error ?? "");
+	assert.equal(result.renderer, "kernel");
+	assert.equal(result.evals, 1);
+	assert.equal(result.camera.by, "harness", "no shot: the harness framed the people");
+	assert.equal(result.frames, 360, "the harness's shot spans the timeline");
+	const probe = spawnSync("ffprobe", ["-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", "stream=nb_read_frames,width,height", "-of", "csv=p=0", result.video], { encoding: "utf8" });
+	assert.equal(probe.stdout.trim(), "320,180,360");
+	const doc = JSON.parse(readFileSync(result.project, "utf8"));
+	assert.equal(doc.form, "box");
+	const scene = doc.scenes.scenes[0];
+	assert.equal(scene.objects.length, 1);
+	assert.equal(scene.stage.characters.length, 1);
+	assert.equal(scene.shotDocument.shots.length, 1);
+	const files = readdirSync(join(dir, "config", "agent-sessions")).filter(f => f.endsWith(".jsonl"));
+	assert.equal(files.length, 1);
+	const rows = readFileSync(join(dir, "config", "agent-sessions", files[0]), "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l));
+	const tools = rows.filter(r => r.message?.role === "toolResult").map(r => r.message.toolName);
+	assert.deepEqual(tools, ["eval", "render"]);
+	assert.ok(rows.some(r => r.message?.role === "user" && JSON.stringify(r.message.content).includes("</studio-context>")), "the typed message carries the box context, as analyze.mjs reads it");
+	const evalLines = readFileSync(join(dir, "out", "kernel-evals.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l));
+	assert.deepEqual(evalLines.map(e => [e.ok, e.revision]), [[true, 2]]);
+	assert.match(readFileSync(join(dir, "out", "headless.log"), "utf8"), /cozykernel eval revision 2/);
+	rmSync(dir, { recursive: true, force: true });
+	console.log("PASS a headless turn with a scripted model: no browser; the document, a 360-frame video drawn by the kernel, the session log and one eval line per kernel eval");
+}

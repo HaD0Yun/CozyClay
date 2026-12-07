@@ -561,8 +561,11 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		// A scripted model has fixed replies: it takes a review only when its test asks.
 		// A box project's plain turn (src/scene-form.js) works through the scene script (box-script-tools.mjs): four tools, a short
 		// spec for its prompt and the scene as script for its context; its eval answers the measured notes itself, so no review.
+		// COZYCLAY_KERNEL=1: the native scene kernel owns the box project's document (box-kernel-session.mjs) and the page follows it
 		const boxScript = value.context?.scene?.form === "box" && !value.main && !value.task
-			? await import("./box-script-tools.mjs").then(m => ({ tools: m.createBoxScriptTools({ invoke: tools.internal.invoke, resolveImage: tools.resolveImage, transaction: turnTransaction, key: value.sessionId, frameCount: value.context?.scene?.frameCount ?? 360 }), spec: m.BOX_SCRIPT_SPEC, context: m.boxScriptContext(value.context, value.sessionId) }))
+			? (env ?? process.env).COZYCLAY_KERNEL === "1"
+				? await import("./box-kernel-session.mjs").then(m => m.kernelBoxTurn({ sessionId: value.sessionId, hub, workspaceId: value.context.host.workspaceId, env: env ?? process.env }))
+				: await import("./box-script-tools.mjs").then(m => ({ tools: m.createBoxScriptTools({ invoke: tools.internal.invoke, resolveImage: tools.resolveImage, transaction: turnTransaction, key: value.sessionId, frameCount: value.context?.scene?.frameCount ?? 360 }), spec: m.BOX_SCRIPT_SPEC, context: m.boxScriptContext(value.context, value.sessionId) }))
 			: null;
 		const reviewing = !boxScript && process.env.COZYCLAY_AGENT_REVIEW !== "off" && (!fauxProvider || fauxProvider.review === true), persistenceMeta = { sceneName: value.context?.scene?.name ?? value.context?.sceneName ?? null, firstText: value.text, ...(value.task ? { parentId: value.task.parentId, taskId: value.task.taskId } : {}) };
 		const modelKey = value.model || (fauxProvider ? `${fauxProvider.provider?.id || fauxProvider.provider || "faux"}/scripted` : "gpt-6-astra");

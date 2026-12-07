@@ -32,3 +32,18 @@ Tools
   render(view=plan | sheet, shot=, frames=[...])
 
 Build each thing as one or a few boxes at its real size. Reply in the user's language, briefly: what you made, and anything the notes still show or the box form cannot show. Never say something was done that an answer did not confirm.`;
+
+// The same instruction when the agent's four tools run on the native scene kernel (box-kernel-tools.mjs): only the
+// sentences the kernel makes untrue change, and only what the kernel does is added (CONTRACT.md 17.8; root rule 7).
+// over= is refused by the kernel for box people, so it is not offered; the notes add what each shot shows; tx keeps
+// named checkpoints, branches and an undo history that outlive a turn; render draws one frame through a shot.
+const KERNEL_EDITS = [
+	[", side=left, over=shot | travel)", ", side=left)"],
+	["people a shot cuts, hides or has behind the camera, boxes hidden in others.", "people a shot cuts, hides or has behind the camera, what each shot shows of each person and named thing, boxes of a thing that touch nothing, hide in another or go below the floor."],
+	["  tx(checkpoint | rollback | undo)\n", "  tx(checkpoint | rollback | undo | redo | branch | switch | list, name=)   checkpoints, branches and the undo history stay across turns; undo takes back the last change of the scene\n"],
+	["  render(view=plan | sheet, shot=, frames=[...])\n", "  render(view=plan | shot | sheet, shot=, frame=, frames=[...])   plan: top view; shot: one frame through a shot's camera; sheet: up to 8 frames through the shots\n"],
+];
+export const BOX_KERNEL_SPEC = KERNEL_EDITS.reduce((text, [from, to]) => {
+	if (!text.includes(from)) throw new Error(`box-script-spec: the kernel edit does not find ${JSON.stringify(from)}`);
+	return text.replace(from, to);
+}, BOX_SCRIPT_SPEC);
