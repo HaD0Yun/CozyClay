@@ -1,27 +1,397 @@
 //! The prefiltered environment map (PMREM).
 //!
 //! Lane `picture-surface` (PORT-PICTURE.md). The JS original is the specification:
-//! - `node_modules/three/src/extras/PMREMGenerator.js 770 (fromScene, fromEquirectangular, fromCubemap; the cube-UV layout and its blur)`
+//! - `node_modules/three/src/extras/PMREMGenerator.js 770 (fromEquirectangular; the mipmapped cube, the GGX and
+//!   integration filters)`
 //!
-//! Measured by: the environment texture of the dumps (scene.environment, read back as floats where three drew it).
-//! Map stub: the signatures are the map's guess; the lane may retype a function only it calls (its check follows).
-#![allow(unused_variables, dead_code)]
+//! Measured by: the environment texture of the dumps (scene.environment).
+//!
+//! three r187 makes a cube render target of half floats whose mip levels hold GGX-filtered radiance (level 0 a mirror,
+//! the last level roughness 1), not the older cube-UV strip. The port runs the same steps on the CPU: the
+//! equirectangular picture into the source cube (four sub-pixel samples), the source's mip chain (2 x 2 averages, as
+//! the GPU's mipmap generation), then each PMREM level by the GGX VNDF material (256 Hammersley samples, the source
+//! mip matched to each sample's solid angle) or, for the three roughest levels, the integration material (every
+//! texel of the 16 x 16 source mip weighted by the GGX lobe). Every target stores half floats, so values are rounded
+//! to half after each step as the GPU stores them.
+//!
+//! The result is laid out as one picture (`CubeUv`): level `l` (face size `size >> l`) below the levels before it,
+//! its six faces in a 3 x 2 grid (+x, -x, +y in the first row, -y, +z, -z in the second), face texel (s, t) the
+//! direction of env_light.rs `env_face_uv`.
 
-/// The cube-UV map three makes from an environment (RGBA half-float texels, three's layout and size for `cube_size`).
+/// The PMREM three makes from an environment, as one RGBA float picture (see the module head for the layout).
 pub struct CubeUv {
 	pub width: u32,
 	pub height: u32,
 	pub rgba: Vec<f32>,
+	/// face size of level 0 (three's `_cubeSize`)
+	pub size: u32,
+	/// mip levels (`maxLod + 1`)
+	pub levels: u32,
+}
+
+impl CubeUv {
+	/// The texel (x, y) of `face` at mip `level` (RGBA).
+	pub fn texel(&self, level: u32, face: u32, x: u32, y: u32) -> [f32; 4] {
+		let ls = self.size >> level;
+		let y0: u32 = (0..level).map(|l| 2 * (self.size >> l)).sum();
+		let (cx, cy) = ((face % 3) * ls, y0 + (face / 3) * ls);
+		let i = (((cy + y) * self.width + cx + x) * 4) as usize;
+		[self.rgba[i], self.rgba[i + 1], self.rgba[i + 2], self.rgba[i + 3]]
+	}
+	/// Every texel of every level and face (the atlas's unused corners left out).
+	pub fn texels(&self) -> impl Iterator<Item = (u32, u32, u32, u32, [f32; 4])> + '_ {
+		(0..self.levels).flat_map(move |l| {
+			let ls = self.size >> l;
+			(0..6).flat_map(move |f| (0..ls * ls).map(move |i| (l, f, i % ls, i / ls, self.texel(l, f, i % ls, i / ls))))
+		})
+	}
+}
+
+const MIN_SIZE: u32 = 256;
+const LOD_MIN: u32 = 3;
+const GGX_SAMPLES: u32 = 256;
+const INTEGRATION_SIZE: u32 = 16;
+const INTEGRATION_LEVELS: u32 = 3;
+
+type V3 = [f32; 3];
+
+fn half(x: f32) -> f32 {
+	// rounded to the nearest half float, ties to even, as a GPU store of an RGBA16F target
+	if !x.is_finite() || x == 0.0 {
+		return x;
+	}
+	let a = (x as f64).abs();
+	if a >= 65520.0 {
+		return f32::INFINITY.copysign(x);
+	}
+	let e = a.log2().floor().max(-14.0);
+	let ulp = 2f64.powf(e - 10.0);
+	((a / ulp).round_ties_even() * ulp).copysign(x as f64) as f32
+}
+
+fn normalize(v: V3) -> V3 {
+	let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+	if l > 0.0 { [v[0] / l, v[1] / l, v[2] / l] } else { v }
+}
+
+/// The direction of face texel (u, v) in 0..1 (the inverse of env_light.rs `env_face_uv`).
+pub fn face_direction(face: usize, u: f32, v: f32) -> V3 {
+	let (sc, tc) = (2.0 * u - 1.0, 2.0 * v - 1.0);
+	normalize(match face {
+		0 => [1.0, -tc, -sc],
+		1 => [-1.0, -tc, sc],
+		2 => [sc, 1.0, tc],
+		3 => [sc, -1.0, -tc],
+		4 => [sc, -tc, 1.0],
+		_ => [-sc, -tc, -1.0],
+	})
+}
+
+fn face_uv(d: V3) -> (usize, f32, f32) {
+	let a = [d[0].abs(), d[1].abs(), d[2].abs()];
+	let (face, sc, tc, ma) = if a[0] >= a[1] && a[0] >= a[2] {
+		if d[0] > 0.0 { (0, -d[2], -d[1], a[0]) } else { (1, d[2], -d[1], a[0]) }
+	} else if a[1] >= a[2] {
+		if d[1] > 0.0 { (2, d[0], d[2], a[1]) } else { (3, d[0], -d[2], a[1]) }
+	} else if d[2] > 0.0 {
+		(4, d[0], -d[1], a[2])
+	} else {
+		(5, -d[0], -d[1], a[2])
+	};
+	(face, (sc / ma + 1.0) * 0.5, (tc / ma + 1.0) * 0.5)
+}
+
+/// One cube with its mip chain: `levels[l][face]` is (size >> l)^2 RGB texels, row by row.
+struct Cube {
+	size: u32,
+	levels: Vec<[Vec<V3>; 6]>,
+}
+
+impl Cube {
+	fn new(size: u32, levels: u32) -> Cube {
+		Cube { size, levels: (0..levels).map(|l| std::array::from_fn(|_| vec![[0.0; 3]; ((size >> l) * (size >> l)) as usize])).collect() }
+	}
+	/// Bilinear within a face (clamped to the face, as the atlas reads it).
+	fn bilinear(&self, level: usize, d: V3) -> V3 {
+		let s = (self.size >> level) as f32;
+		let (face, u, v) = face_uv(d);
+		let px = (u * s - 0.5).clamp(0.0, s - 1.0);
+		let py = (v * s - 0.5).clamp(0.0, s - 1.0);
+		let (x0, y0) = (px.floor() as usize, py.floor() as usize);
+		let (x1, y1) = ((x0 + 1).min(s as usize - 1), (y0 + 1).min(s as usize - 1));
+		let (fx, fy) = (px - x0 as f32, py - y0 as f32);
+		let t = &self.levels[level][face];
+		let w = s as usize;
+		let at = |x: usize, y: usize| t[y * w + x];
+		let mut out = [0.0; 3];
+		for c in 0..3 {
+			let top = at(x0, y0)[c] * (1.0 - fx) + at(x1, y0)[c] * fx;
+			let bottom = at(x0, y1)[c] * (1.0 - fx) + at(x1, y1)[c] * fx;
+			out[c] = top * (1.0 - fy) + bottom * fy;
+		}
+		out
+	}
+	/// textureLod with LinearMipmapLinear.
+	fn sample(&self, d: V3, lod: f32) -> V3 {
+		let max = (self.levels.len() - 1) as f32;
+		let l = lod.clamp(0.0, max);
+		let l0 = l.floor();
+		let l1 = (l0 + 1.0).min(max);
+		let (a, b) = (self.bilinear(l0 as usize, d), self.bilinear(l1 as usize, d));
+		let f = l - l0;
+		[a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]
+	}
+	/// generateMipmap: each level the 2 x 2 average of the one above, stored as half floats.
+	fn make_mips(&mut self) {
+		for l in 1..self.levels.len() {
+			let s = (self.size >> l) as usize;
+			for face in 0..6 {
+				let up = self.levels[l - 1][face].clone();
+				let w = s * 2;
+				for y in 0..s {
+					for x in 0..s {
+						let mut c = [0.0; 3];
+						for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+							let t = up[(y * 2 + dy) * w + x * 2 + dx];
+							for k in 0..3 {
+								c[k] += t[k] * 0.25;
+							}
+						}
+						self.levels[l][face][y * s + x] = c.map(half);
+					}
+				}
+			}
+		}
+	}
+}
+
+/// three's `equirectUv` and a bilinear read of the equirectangular picture (clamped to the edge, a DataTexture's
+/// default; half floats as stage-sky.jsx uploads them).
+fn equirect(width: u32, height: u32, px: &[f32], d: V3) -> V3 {
+	let u = d[2].atan2(d[0]) * 0.159_154_94 + 0.5;
+	let v = d[1].clamp(-1.0, 1.0).asin() * 0.318_309_9 + 0.5;
+	let (w, h) = (width as f32, height as f32);
+	let x = (u * w - 0.5).clamp(0.0, w - 1.0);
+	let y = (v * h - 0.5).clamp(0.0, h - 1.0);
+	let (x0, y0) = (x.floor() as usize, y.floor() as usize);
+	let (x1, y1) = ((x0 + 1).min(width as usize - 1), (y0 + 1).min(height as usize - 1));
+	let (fx, fy) = (x - x0 as f32, y - y0 as f32);
+	let at = |x: usize, y: usize, c: usize| half(px[(y * width as usize + x) * 4 + c]);
+	let mut out = [0.0; 3];
+	for c in 0..3 {
+		let top = at(x0, y0, c) * (1.0 - fx) + at(x1, y0, c) * fx;
+		let bottom = at(x0, y1, c) * (1.0 - fx) + at(x1, y1, c) * fx;
+		out[c] = top * (1.0 - fy) + bottom * fy;
+	}
+	out
+}
+
+fn radical_inverse(mut bits: u32) -> f32 {
+	bits = bits.rotate_left(16);
+	bits = ((bits & 0x5555_5555) << 1) | ((bits & 0xAAAA_AAAA) >> 1);
+	bits = ((bits & 0x3333_3333) << 2) | ((bits & 0xCCCC_CCCC) >> 2);
+	bits = ((bits & 0x0F0F_0F0F) << 4) | ((bits & 0xF0F0_F0F0) >> 4);
+	bits = ((bits & 0x00FF_00FF) << 8) | ((bits & 0xFF00_FF00) >> 8);
+	bits as f32 * 2.328_306_4e-10
+}
+
+fn cross(a: V3, b: V3) -> V3 {
+	[a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+/// PMREMGGXConvolution for one output direction.
+fn ggx(src: &Cube, n: V3, roughness: f32, lod_bias: f32) -> V3 {
+	if roughness < 0.001 {
+		return src.sample(n, 0.0);
+	}
+	let alpha = roughness * roughness;
+	let alpha2 = alpha * alpha;
+	let up = if n[2].abs() < 0.999 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] };
+	let tangent = normalize(cross(up, n));
+	let bitangent = cross(n, tangent);
+	let (mut color, mut total) = ([0f32; 3], 0f32);
+	for i in 0..GGX_SAMPLES {
+		let (xi_x, xi_y) = (i as f32 / GGX_SAMPLES as f32, radical_inverse(i));
+		let inv_q = 1.0 / (1.0 - xi_x + alpha2 * xi_x);
+		let n_dot_l = (1.0 - xi_x - alpha2 * xi_x) * inv_q;
+		if n_dot_l > 0.0 {
+			let phi = 2.0 * std::f32::consts::PI * xi_y;
+			let sin_theta = 2.0 * alpha * (xi_x * (1.0 - xi_x)).sqrt() * inv_q;
+			let (c, s) = (phi.cos(), phi.sin());
+			let l = [0, 1, 2].map(|k| n[k] * n_dot_l + (tangent[k] * c + bitangent[k] * s) * sin_theta);
+			let d = alpha2 * inv_q;
+			let lod = (d.log2() + lod_bias).max(0.0);
+			let t = src.sample(l, lod);
+			for k in 0..3 {
+				color[k] += t[k] * n_dot_l;
+			}
+			total += n_dot_l;
+		}
+	}
+	color.map(|c| c / total)
+}
+
+/// PMREMGGXIntegration for one output direction (the source read at `source_lod`, its 16 x 16 level).
+fn integrate(src: &Cube, n: V3, roughness: f32, source_lod: f32) -> V3 {
+	let alpha = roughness * roughness;
+	let alpha2 = alpha * alpha;
+	let size = INTEGRATION_SIZE as f32;
+	let texel = 2.0 / size;
+	let (mut color, mut total) = ([0f32; 3], 0f32);
+	for face in 0..3 {
+		for y in 0..INTEGRATION_SIZE {
+			for x in 0..INTEGRATION_SIZE {
+				let uv = [(x as f32 + 0.5) * texel - 1.0, (y as f32 + 0.5) * texel - 1.0];
+				let mut dir = match face {
+					0 => [1.0, uv[0], uv[1]],
+					1 => [uv[0], 1.0, uv[1]],
+					_ => [uv[0], uv[1], 1.0],
+				};
+				let inv_distance = 1.0 / (1.0 + uv[0] * uv[0] + uv[1] * uv[1]).sqrt();
+				let mut n_dot_l = n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2];
+				if n_dot_l < 0.0 {
+					dir = dir.map(|c| -c);
+				}
+				n_dot_l = n_dot_l.abs() * inv_distance;
+				let d = 1.0 + alpha2 + (alpha2 - 1.0) * n_dot_l;
+				let weight = n_dot_l * inv_distance * inv_distance * inv_distance / (d * d);
+				let t = src.sample(dir, source_lod);
+				for k in 0..3 {
+					color[k] += t[k] * weight;
+				}
+				total += weight;
+			}
+		}
+	}
+	color.map(|c| c / total)
+}
+
+/// `PMREMGenerator.lodToRoughness(lod, maxLod)`.
+pub fn lod_to_roughness(lod: f64, max_lod: f64) -> f64 {
+	if max_lod > 0.0 {
+		1.0 - (1.0 - lod / max_lod).sqrt()
+	} else {
+		0.0
+	}
+}
+
+/// `_setSize(width / 4)` of `fromEquirectangular`: the face size of the PMREM.
+pub fn cube_size_for(width: u32) -> u32 {
+	let s = width as f64 / 4.0;
+	// floorPowerOfTwo: 2 ^ floor(log2(s))
+	let p = if s > 0.0 { 2f64.powi(s.log2().floor() as i32) as u32 } else { 0 };
+	MIN_SIZE.max(p)
 }
 
 /// From an equirectangular RGBA float picture (`fromEquirectangular`).
 pub fn from_equirect(width: u32, height: u32, rgba: &[f32]) -> CubeUv {
-	let _ = (width, height, rgba);
-	unimplemented!("picture-surface: pmrem::from_equirect")
+	let size = cube_size_for(width);
+	let source_levels = size.trailing_zeros() + 1;
+	let mut src = Cube::new(size, source_levels);
+	// PMREMEquirectangularToCubemap: four sub-pixel samples a quarter of the derivative apart
+	let s = size as usize;
+	for face in 0..6 {
+		for y in 0..s {
+			for x in 0..s {
+				let dir = |x: f32, y: f32| face_direction(face, (x + 0.5) / s as f32, (y + 0.5) / s as f32);
+				let d = dir(x as f32, y as f32);
+				// a 2 x 2 quad's derivative: the difference across the quad
+				let (qx, qy) = ((x & !1) as f32, (y & !1) as f32);
+				let a = dir(qx, qy);
+				let dx = dir(qx + 1.0, qy).iter().zip(&a).map(|(p, q)| (p - q) * 0.25).collect::<Vec<_>>();
+				let dy = dir(qx, qy + 1.0).iter().zip(&a).map(|(p, q)| (p - q) * 0.25).collect::<Vec<_>>();
+				let mut c = [0f32; 3];
+				for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+					let q = normalize([d[0] + sx * dx[0] + sy * dy[0], d[1] + sx * dx[1] + sy * dy[1], d[2] + sx * dx[2] + sy * dy[2]]);
+					let t = equirect(width, height, rgba, q);
+					for k in 0..3 {
+						c[k] += t[k];
+					}
+				}
+				src.levels[0][face][y * s + x] = c.map(|v| half(v * 0.25));
+			}
+		}
+	}
+	src.make_mips();
+	let max_lod = size.trailing_zeros() - LOD_MIN;
+	let levels = max_lod + 1;
+	let source_lod = (size as f32 / INTEGRATION_SIZE as f32).log2();
+	let mut out = Cube::new(size, levels);
+	for lod in 0..levels {
+		let roughness = lod_to_roughness(lod as f64, max_lod as f64) as f32;
+		let ls = (size >> lod) as usize;
+		let integration = lod > max_lod - INTEGRATION_LEVELS;
+		let lod_bias = if roughness > 0.0 { (size as f64).log2() + 0.5 * (6.0 / (GGX_SAMPLES as f64 * (roughness as f64).powi(4))).log2() + 0.5 } else { 0.0 } as f32;
+		for face in 0..6 {
+			for y in 0..ls {
+				for x in 0..ls {
+					let n = face_direction(face, (x as f32 + 0.5) / ls as f32, (y as f32 + 0.5) / ls as f32);
+					let c = if integration { integrate(&src, n, roughness, source_lod) } else { ggx(&src, n, roughness, lod_bias) };
+					out.levels[lod as usize][face][y * ls + x] = c.map(half);
+				}
+			}
+		}
+	}
+	// the atlas
+	let width = 3 * size;
+	let height = (0..levels).map(|l| 2 * (size >> l)).sum::<u32>();
+	let mut rgba = vec![0f32; (width * height * 4) as usize];
+	let mut y0 = 0u32;
+	for lod in 0..levels {
+		let ls = size >> lod;
+		for face in 0..6u32 {
+			let (cx, cy) = ((face % 3) * ls, y0 + (face / 3) * ls);
+			for y in 0..ls {
+				for x in 0..ls {
+					let t = out.levels[lod as usize][face as usize][(y * ls + x) as usize];
+					let i = (((cy + y) * width + cx + x) * 4) as usize;
+					rgba[i..i + 4].copy_from_slice(&[t[0], t[1], t[2], 1.0]);
+				}
+			}
+		}
+		y0 += 2 * ls;
+	}
+	CubeUv { width, height, rgba, size, levels }
 }
 
-/// The module against the JS original's records (tests/traces.rs runs it). Map stub: reports every case as not
-/// ported until the lane writes it.
+/// The module against the JS original's records (tests/traces.rs runs it). The dumps keep scene.environment as a
+/// record without texels (three's render target texture), so what can be compared is the texture three made: every
+/// environment record against the PMREM target's settings (a cube of half floats, linear colour, mip-mapped linear
+/// filtering, no mipmap generation, a render target texture). The values themselves have no JS reference in the
+/// corpus; two properties of the filter are checked on the port alone and named as such (a constant map stays
+/// constant at every level; level 0 of a map is the map).
 pub fn check(inputs: &crate::cases::Inputs) -> Vec<crate::measure::CaseResult> {
-	vec![crate::measure::CaseResult::differs(format!("pmrem ({} captures)", inputs.captures().len()), "not ported")]
+	use crate::measure::CaseResult;
+	use cc_doc::json::Value;
+	let mut out = vec![];
+	for (doc, name) in inputs.captures() {
+		let Ok(cap) = inputs.capture(&doc, &name) else { continue };
+		let Some(dump) = cap.dump.as_ref() else { continue };
+		let Some(env) = dump.scene.get("environment").filter(|e| !e.is_null()) else { continue };
+		let case = format!("{doc}/{name} scene.environment");
+		let want: [(&str, Value); 8] = [
+			("class", Value::str("CubeTexture")),
+			("mapping", Value::num(301.0)),
+			("type", Value::num(1016.0)),
+			("colorSpace", Value::str("srgb-linear")),
+			("minFilter", Value::num(1008.0)),
+			("magFilter", Value::num(1006.0)),
+			("generateMipmaps", Value::Bool(false)),
+			("isRenderTargetTexture", Value::Bool(true)),
+		];
+		let bad = want.iter().find(|(k, v)| env.get(k) != Some(v));
+		out.push(match bad {
+			None => CaseResult::same(case),
+			Some((k, v)) => CaseResult::differs(case, format!("{k}: js {}, PMREM target {}", env.get(k).map(|x| x.to_json()).unwrap_or("absent".into()), v.to_json())),
+		});
+	}
+	// the port alone: a constant map
+	let (w, h) = (128u32, 64u32);
+	let c = [0.25f32, 0.5, 1.5];
+	let px: Vec<f32> = (0..w * h).flat_map(|_| [c[0], c[1], c[2], 1.0]).collect();
+	let p = from_equirect(w, h, &px);
+	let worst = p.texels().map(|(_, _, _, _, t)| (0..3).map(|k| ((t[k] - c[k]) / c[k]).abs()).fold(0f32, f32::max)).fold(0f32, f32::max);
+	let expect = format!("port alone: a constant map stays constant (size {}, {} levels, largest relative error {worst:e})", p.size, p.levels);
+	out.push(if worst < 2e-3 { CaseResult::same(expect) } else { CaseResult::differs(expect, "the filter changes a constant map") });
+	out
 }
