@@ -227,3 +227,32 @@ fn scatter_every_case() {
 		});
 	}
 }
+
+/// Times (run by hand with `--ignored --nocapture`): apply_sculpt_detail on every traced part with detail, and
+/// scatter_mesh + instance_colours on every scatter mesh of every case, the inputs the JS timing (notes) uses.
+#[test]
+#[ignore = "timing, run by hand"]
+fn timing() {
+	let (mut detail, mut detail_n, mut scatter, mut scatter_n) = (std::time::Duration::ZERO, 0, std::time::Duration::ZERO, 0);
+	for set in ["objects", "calls", "csg"] {
+		each_case(set, false, |_, case, _| {
+			for row in traced_parts(case) {
+				let (Some(raw), Some(_)) = (row.get("raw").and_then(Tv::geometry), row.get("detailed")) else { continue };
+				let part = expanded_part(case, row.get("id").and_then(Tv::str).unwrap()).unwrap();
+				let t = std::time::Instant::now();
+				std::hint::black_box(cc_shape::detail::apply_sculpt_detail(raw, &part));
+				detail += t.elapsed();
+				detail_n += 1;
+			}
+			for mesh in case.get("group").and_then(Tv::arr).unwrap_or(&[]).iter().filter(|m| m.get("kind").and_then(Tv::str) == Some("instanced")) {
+				let part = expanded_part(case, mesh.get("name").and_then(Tv::str).unwrap()).unwrap();
+				let t = std::time::Instant::now();
+				let s = cc_shape::scatter::scatter_mesh(&part);
+				std::hint::black_box(cc_shape::colours::instance_colours(&s.matrices, s.count, &part));
+				scatter += t.elapsed();
+				scatter_n += 1;
+			}
+		});
+	}
+	eprintln!("detail: {detail_n} parts {} ms; scatter: {scatter_n} meshes {} ms", detail.as_millis(), scatter.as_millis());
+}
