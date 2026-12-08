@@ -1013,6 +1013,11 @@ fn row_id(row: &TVal) -> &str {
 	row.get("id").str()
 }
 
+/// The row of a character in a slice.
+fn row_in<'a>(slice: &'a TVal, id: &str) -> Option<&'a TVal> {
+	js::arr(slice).iter().find(|r| row_id(r) == id)
+}
+
 impl MotionDomain {
 	/// createMotionDomain(appContext, characters).
 	pub fn new(host: Box<dyn MotionHost>, lanes: Box<dyn Lanes>, characters: &TVal) -> MotionDomain {
@@ -1104,24 +1109,46 @@ impl MotionDomain {
 
 	/// normalize(rows): every row a full motion layer, its take descriptors owned, band keys converted.
 	pub fn normalize(&mut self, rows: &TVal) -> TVal {
-		let mut out = Vec::new();
-		for row in js::arr(rows) {
-			let empty = self.lanes.empty_motion_layer(row_id(row));
-			let base = js::spread(&empty, row);
-			let take = self.snapshot_take(row.get("take"), None, None, true);
-			let full_src = js::or(row.get("fullTake"), row.get("take").clone());
+		self.normalize_owned(rows.clone())
+	}
+
+	/// normalize over rows the caller gives away (a write's update): fields move instead of being copied.
+	fn normalize_owned(&mut self, rows: TVal) -> TVal {
+		let TVal::Arr(rows) = rows else { return TVal::Arr(Vec::new()) };
+		let mut out = Vec::with_capacity(rows.len());
+		for row in rows {
+			let TVal::Obj(fields) = row else { continue };
+			let row = TVal::Obj(Vec::new());
+			let id = fields.iter().find(|(k, _)| k == "id").map(|(_, v)| v.str().to_string()).unwrap_or_default();
+			let field = |k: &str| fields.iter().find(|(n, _)| n == k).map(|(_, v)| v).unwrap_or(&TVal::Undef);
+			let take = self.snapshot_take(field("take"), None, None, true);
+			let full_src = js::or(field("fullTake"), field("take").clone());
 			let full = self.snapshot_take(&full_src, None, None, true);
-			let take_frames = row.get("take").get("frames");
+			let take_frames = field("take").get("frames");
 			let last = if take_frames.is_nullish() { f64::INFINITY } else { take_frames.num() } - 1.0;
-			let keys = self.lanes.convert_band_keys(&js::or(row.get("ikKeys"), TVal::Arr(Vec::new())), last);
-			out.push(js::with(&base, vec![
-				("take", take),
-				("fullTake", full),
-				("ikKeys", keys),
-				("ikPins", js::or(row.get("ikPins"), TVal::Arr(Vec::new()))),
-				("ikPinResiduals", js::or(row.get("ikPinResiduals"), TVal::Arr(Vec::new()))),
-				("committedIkEdits", js::or(row.get("committedIkEdits"), TVal::Arr(Vec::new()))),
-			]));
+			let keys = match field("ikKeys") {
+				k if k.is_nullish() => self.lanes.convert_band_keys(&TVal::Arr(Vec::new()), last),
+				k => self.lanes.convert_band_keys(k, last),
+			};
+			let _ = row;
+			// { ...emptyMotionLayer(row.id), ...row, take, fullTake, ikKeys, ikPins, ikPinResiduals, committedIkEdits }
+			let mut next = self.lanes.empty_motion_layer(&id);
+			for (k, v) in fields {
+				match k.as_str() {
+					"take" | "fullTake" | "ikKeys" => js::set(&mut next, &k, TVal::Undef),
+					"ikPins" | "ikPinResiduals" | "committedIkEdits" if v.is_nullish() => js::set(&mut next, &k, TVal::Arr(Vec::new())),
+					_ => js::set(&mut next, &k, v),
+				}
+			}
+			js::set(&mut next, "take", take);
+			js::set(&mut next, "fullTake", full);
+			js::set(&mut next, "ikKeys", keys);
+			for k in ["ikPins", "ikPinResiduals", "committedIkEdits"] {
+				if next.get(k).is_nullish() {
+					js::set(&mut next, k, TVal::Arr(Vec::new()));
+				}
+			}
+			out.push(next);
 		}
 		TVal::Arr(out)
 	}
@@ -1144,8 +1171,8 @@ impl MotionDomain {
 
 	/// materialize(layer(id).take or .fullTake): the take as it plays (compiled, merged fixes, the timing edit).
 	fn materialize(&mut self, id: &str, full: bool) -> Option<Arc<TVal>> {
-		let row = self.layer(id);
-		let take = row.get(if full { "fullTake" } else { "take" }).clone();
+		let slice = self.read();
+		let take = row_in(&slice, id).map(|r| r.get(if full { "fullTake" } else { "take" }).clone()).unwrap_or(TVal::Null);
 		let resource = take.get("resourceId").str().to_string();
 		if take.get("source").truthy() && !self.takes.iter().any(|(k, _)| *k == resource) {
 			match self.lanes.compile_take_source(take.get("source")) {
@@ -1244,25 +1271,32 @@ impl MotionDomain {
 				ids.push(id);
 			}
 		}
+		let slice = self.read();
+		let empty = TVal::Obj(Vec::new());
 		for id in &ids {
-			let row = self.layer(id);
+			let row = row_in(&slice, id).unwrap_or(&empty);
 			let take = self.visible_motion(id);
 			let full = self.full_motion_for(id);
 			self.host.publish_motion(id, take.as_ref());
 			let placement = self.lanes.placement_rows(row.get("ikKeys"));
 			self.host.publish_placement(id, &placement);
 			self.host.set_motion_full(id, full.as_ref());
-			let mut state = self.ik_state(id).unwrap_or_else(|| self.lanes.create_ik_state());
+			if self.ik_state_mut(id).is_none() {
+				let fresh = self.lanes.create_ik_state();
+				self.set_ik_state(id, fresh);
+			}
 			let keys = self.lanes.decode_motion_keys(row.get("ikKeys"));
 			let mut tracked = js::tracked_of(&keys);
 			if let TVal::Set(items) = &mut tracked {
 				items.retain(|t| t.str() != PLACEMENT_TRACK);
 			}
-			js::set(&mut state, "keys", keys);
-			js::set(&mut state, "tracked", tracked);
-			js::set(&mut state, "pins", self.lanes.decode_range_pins(row.get("ikPins")));
-			js::set(&mut state, "pinResiduals", self.lanes.decode_range_pin_residuals(row.get("ikPinResiduals")));
-			self.set_ik_state(id, state);
+			let pins = self.lanes.decode_range_pins(row.get("ikPins"));
+			let residuals = self.lanes.decode_range_pin_residuals(row.get("ikPinResiduals"));
+			let state = self.ik_state_mut(id).unwrap();
+			js::set(state, "keys", keys);
+			js::set(state, "tracked", tracked);
+			js::set(state, "pins", pins);
+			js::set(state, "pinResiduals", residuals);
 			if let Some(rig) = self.rig_for(id) {
 				let resolved = self.lanes.resolve_ik_rig(&rig);
 				if resolved.truthy() {
@@ -1348,7 +1382,7 @@ impl MotionDomain {
 		}
 		let before = self.read();
 		let produced = update(self, &before);
-		let next = self.normalize(&produced);
+		let next = self.normalize_owned(produced);
 		if !self.lanes.same_motion_intent(&before, &next) {
 			self.native.publish(Arc::new(next));
 			self.settle();
