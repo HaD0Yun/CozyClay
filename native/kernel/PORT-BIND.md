@@ -187,3 +187,25 @@ change when no importer outside its row is left (tests of the deleted module go 
 - 7: the camera modules give text a model reads (`moveSequencePhrase`, slates): byte for byte, or listed and true.
   The kernel's pictures the agent sees change when cc-render's views move to cc-gpu: listed by bind-video.
 - 10: every lane reports its counts beside the base's on the same inputs; the 87 screen cases stay 87 of 87.
+
+## Lane bind-furniture-stage: what it binds and what the join wires
+
+Drawn by cc-view (furniture/): `shot_ghost`, `crane_marks` (CraneHandles and CraneTurnRings), `route_handles`
+(ObjectPathHandles), `rail_handles` (CameraRailScenePreview; ShotPathPreview waits for the waypoints toggle),
+`plan_board` (PlanBoard with CastRing), `shot_inset` (the inset as a second draw). Shared parts are declared from
+`shot_ghost.rs` by `#[path]` (`stage_graph`, `stage_ctx`, `stage_oracle`); the join moves them to `furniture/mod.rs`.
+Measure: `tools/oracle/bind/stage-compare.mjs` (draws), `stage-record.mjs` (presses and drags, vite and CDP),
+`stage_replay` (cc-view test), `stage-sheet.mjs` (sheets).
+
+Wiring left to the join (files the lane does not own):
+- handles/mod.rs `pointer` and `key`: call `stage_editor_gizmos::route_down/route_move/route_double/route_delete` and
+  `crane_down/crane_move/crane_double/crane_delete` before the canvas camera, in the DOM order the lane's replay uses
+  (furniture/stage_oracle.rs `replay_case`); `Handles` gains `crane_selected_index`; `dot_claims` asks the route and
+  crane marks too. A crane Delete that removes a mark ends the key (the page then deletes no selected object).
+- The crane patch goes through the shot store's `shot.setCamera` (bind-camera); the replay writes the fields directly.
+- paint.rs: draw `plan_board::stages` when the session shows the plan pane (bind-playback's `view.mode`), and the
+  inset (`shot_inset::inset`) as a second draw of the same graph laid as `Overlay::Image`.
+- Deletions: `plan-cast-ring.jsx` (imported by `planview.jsx`) and `rail-dot-drag.js` (imported by
+  `stage-editor-gizmos.jsx`) go with their importers at the join; `planview.jsx`, `crane-turn-rings.jsx`,
+  `stage-editor-gizmos.jsx` with the mount; tests `test/verify-layout.mjs` and `test/verify-object-path.mjs` read the
+  two small files' text and are changed with them. `route-owner.js` stays (`object-travel.js`).
