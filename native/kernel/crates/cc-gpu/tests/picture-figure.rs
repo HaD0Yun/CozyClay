@@ -91,3 +91,22 @@ fn lettering_sheets() {
 	}
 	eprintln!("lettering sheets: {written}");
 }
+
+/// Time of the module-case inputs (54 look builds), for the report beside the JS original's.
+#[test]
+fn looks_build_time() {
+	let tints = [None, Some("#8a5a3c"), Some("#4f7cae"), Some("#d9a441"), Some("#2f5d8a"), Some("#7a3b3b")];
+	let run = || {
+		for n in looks::NAMES {
+			for t in tints {
+				looks::build(n, t, None).unwrap().unwrap();
+			}
+		}
+	};
+	run();
+	let t = std::time::Instant::now();
+	for _ in 0..5 {
+		run();
+	}
+	eprintln!("looks 54 builds, ms per round: {:.1}", t.elapsed().as_secs_f64() * 1000.0 / 5.0);
+}

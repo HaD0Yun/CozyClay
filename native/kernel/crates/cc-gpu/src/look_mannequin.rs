@@ -332,12 +332,29 @@ fn between(points: &[FrontPoint], t0: f64, t1: f64) -> Vec<FrontPoint> {
 	out
 }
 
+type Built = Vec<(String, bool, crate::looks::Geometry, Option<crate::looks::Geometry>)>;
+
+/// `geometries(shape)`: the parts' lofts and engraved lines, built once per table and shared (the JS's `built` map).
+fn geometries(figure: Figure) -> &'static Built {
+	static BUILT: [std::sync::OnceLock<Built>; 2] = [std::sync::OnceLock::new(), std::sync::OnceLock::new()];
+	BUILT[figure as usize].get_or_init(|| {
+		let shape = match figure {
+			Figure::Man => man(),
+			Figure::Woman => woman(),
+		};
+		layout_parts(&shape)
+			.into_iter()
+			.map(|p| {
+				let (geometry, front) = loft(&p.spec);
+				let strip = p.line.map(|[t0, t1]| ribbon(&between(&front, t0, t1), 0.004, 0.0006, LINE_TONE));
+				(p.joint, p.dark, geometry, strip)
+			})
+			.collect()
+	})
+}
+
 /// `mannequin(shape, { tint })`
 pub fn build(figure: Figure, tint: Rgb) -> Look {
-	let shape = match figure {
-		Figure::Man => man(),
-		Figure::Woman => woman(),
-	};
 	let mut g = Graph::default();
 	let (root, joints) = create_joint_rig(&mut g);
 	let matte = |base: &str, k: f64| Mat { vertex_colors: true, ..Mat::standard(color_lerp(color_style(base).unwrap(), tint, k), 0.7, 0.0) };
@@ -345,16 +362,14 @@ pub fn build(figure: Figure, tint: Rgb) -> Look {
 	let engraved = g.material(Mat { vertex_colors: true, side: 2, ..Mat::standard(body_mat.color, 0.9, 0.0) }.offset(-2.0, -2.0));
 	let body = g.material(body_mat);
 	let dark = g.material(matte(JOINT_GREY, JOINT_LEAN));
-	for p in layout_parts(&shape) {
-		let (geometry, front) = loft(&p.spec);
-		let strip = p.line.map(|[t0, t1]| ribbon(&between(&front, t0, t1), 0.004, 0.0006, LINE_TONE));
-		let geo = g.geometry(geometry);
-		let mesh = loose(&mut g, Kind::Mesh, geo, if p.dark { dark } else { body });
-		attach(&mut g, &joints, &p.joint, mesh, ORIGIN);
+	for (joint, is_dark, geometry, strip) in geometries(figure) {
+		let geo = g.geometry(geometry.clone());
+		let mesh = loose(&mut g, Kind::Mesh, geo, if *is_dark { dark } else { body });
+		attach(&mut g, &joints, joint, mesh, ORIGIN);
 		if let Some(s) = strip {
-			let geo = g.geometry(s);
+			let geo = g.geometry(s.clone());
 			let line = loose(&mut g, Kind::Mesh, geo, engraved);
-			attach(&mut g, &joints, &p.joint, line, ORIGIN);
+			attach(&mut g, &joints, joint, line, ORIGIN);
 			g.nodes[line].cast_shadow = false;
 		}
 	}

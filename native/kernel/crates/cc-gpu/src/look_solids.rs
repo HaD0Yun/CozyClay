@@ -8,7 +8,7 @@
 //! - `src/lowvis/looks/block-shapes.js 50` (MAN, the block look's proportion table) is in `look_block.rs`
 //!
 //! Measured by: through looks (module cases looks.jsonl: every block and cube hull as drawn).
-use crate::looks::{add, cross, dot, length, normalize, rig17, scale, sub, to_fixed, triangle_normal, Geometry, V3};
+use crate::looks::{add, cross, dot, normalize, rig17, scale, sub, to_fixed, triangle_normal, Geometry, V3};
 
 const VISIBLE: u8 = 0;
 const DELETED: u8 = 1;
@@ -583,9 +583,6 @@ impl<T> OrderedMap<T> {
 			}
 		}
 	}
-	fn get(&self, k: &str) -> Option<&T> {
-		self.at.get(k).map(|&i| &self.values[i])
-	}
 }
 
 fn bounds(v: &[V3]) -> (V3, V3) {
@@ -673,14 +670,8 @@ pub fn solid_of(joint: usize, v: Vec<V3>, t: Vec<Vec<usize>>) -> Solid {
 			e.set(format!("{p},{q}"), (p, q, normals[f], other));
 		}
 	}
-	let _ = n.get("");
 	let (c, h) = bounds(&v);
 	Solid { joint, v, t, n: n.values, e: e.values, c, h }
-}
-
-/// `length` kept for the hull's callers.
-pub fn _len(a: V3) -> f64 {
-	length(a)
 }
 
 /// The module against the JS original's records: the hulls are measured through looks (looks.jsonl, the block and
