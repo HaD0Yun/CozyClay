@@ -36,7 +36,7 @@ fn js_text(v: &TVal) -> String {
 		TVal::Undef => "undefined".into(),
 		TVal::Null => "null".into(),
 		TVal::Bool(b) => b.to_string(),
-		TVal::Num(n) => cc_doc::json::fmt_number(*n),
+		TVal::Num(n) => crate::m::motion_physics_review::js_number(*n),
 		_ => "[object Object]".into(),
 	}
 }

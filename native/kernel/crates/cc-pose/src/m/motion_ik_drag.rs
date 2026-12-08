@@ -23,7 +23,8 @@ const MID_TRACKS: [(&str, &str); 4] = [("leftElbow", "leftHand"), ("rightElbow",
 /// Studio capsule id -> the motion3 QA part an allow entry names (qa/geometry.js CAPSULES).
 const QA_PART: [(&str, &str); 6] = [("UpperArm", "uarm"), ("ForeArm", "farm"), ("Hand", "hand"), ("Thigh", "thigh"), ("Shin", "shin"), ("Foot", "foot")];
 
-/// Told once per drag, the first time the projection moves the handle (locale.js ko: English, Korean, Chinese).
+/// Told once per drag, the first time the projection moves the handle (locale.js ko: English, Korean, Chinese). The
+/// page's `notify` gets all three and shows the one of its locale, as ko() picks it.
 pub const CONTACT_HINT: [&str; 3] = [
 	"Stopped at the other character's body. Hold Alt while dragging to pass through",
 	"다른 인물의 몸에 닿아 멈췄어요. Alt를 누른 채 드래그하면 통과해요",
@@ -69,7 +70,7 @@ pub struct DragContact {
 	pub reads: Vec<CapsuleRead>,
 	pub handle: TVal,
 	pub last_good: V3,
-	pub notify: Option<Box<dyn FnMut(&str)>>,
+	pub notify: Option<Box<dyn FnMut(&[&'static str; 3])>>,
 	pub told: bool,
 	pub allow: TVal,
 }
@@ -98,7 +99,7 @@ pub struct DragOpen {
 	pub active_id: TVal,
 	pub cast: TVal,
 	pub allow: TVal,
-	pub notify: Option<Box<dyn FnMut(&str)>>,
+	pub notify: Option<Box<dyn FnMut(&[&'static str; 3])>>,
 }
 
 /// `ikDragRecord(current, frame)`: the record for the drag in progress. A record opens on the first solve and closes
@@ -247,7 +248,7 @@ pub fn clamp_drag_target(a: ClampDrag) -> V3 {
 	if target != floored && !contact.told {
 		contact.told = true;
 		if let Some(notify) = contact.notify.as_mut() {
-			notify(CONTACT_HINT[0]);
+			notify(&CONTACT_HINT);
 		}
 	}
 	target
@@ -310,10 +311,11 @@ fn capture_raw_base(chains: &mut TVal, fk_joints: &mut TVal, ids: &[String], app
 	base
 }
 
-/// Quaternion.angleTo: 2 acos(|clamp(dot, -1, 1)|) (acos as atan2(sqrt(1 - x^2), x): the workspace math has no acos).
+/// Quaternion.angleTo: 2 acos(|clamp(dot, -1, 1)|), acos as the workspace writes it (cc-view three_math: atan2 of
+/// sqrt((1 - x)(1 + x)), exact in 1 - x near 1, where the 1e-7 test reads it).
 fn angle_to(a: Q, b: Q) -> f64 {
 	let d = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]).clamp(-1.0, 1.0).abs();
-	2.0 * math::atan2(math::sqrt(1.0 - d * d), d)
+	2.0 * cc_view::camera::three_math::acos(d)
 }
 
 fn has(m: &TVal, id: &str) -> bool {
@@ -426,7 +428,7 @@ fn with_range(entry: &TVal, start: f64, end: f64) -> TVal {
 			e.iter()
 				.map(|(id, k)| {
 					let mut k = match k {
-						TVal::Obj(f) => TVal::Obj(f.clone()),
+						TVal::Obj(f) | TVal::Inst(_, f) => TVal::Obj(f.clone()), // a spread copies own fields into a plain object
 						_ => TVal::Obj(Vec::new()),
 					};
 					obj_set(&mut k, "correctionRange", range.clone());
@@ -553,7 +555,7 @@ pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 		let a = c.arg(0).clone();
 		let mut chains = a.get("chains").clone();
 		let mut record = if a.get("record").truthy() { DragRecord::from_tval(a.get("record")) } else { None };
-		let mut open = || DragOpen { rigs: TVal::Undef, active_id: TVal::Undef, cast: TVal::Null, allow: TVal::Null, notify: Some(Box::new(|_: &str| {})) };
+		let mut open = || DragOpen { rigs: TVal::Undef, active_id: TVal::Undef, cast: TVal::Null, allow: TVal::Null, notify: Some(Box::new(|_: &[&'static str; 3]| {})) };
 		let open_ref: Option<&mut dyn FnMut() -> DragOpen> = if a.get("open").truthy() { Some(&mut open) } else { None };
 		let out = clamp_drag_target(ClampDrag {
 			kind: a.get("kind").str(),

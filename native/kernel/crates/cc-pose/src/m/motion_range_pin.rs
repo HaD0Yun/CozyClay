@@ -12,7 +12,8 @@
 use crate::m::motion_ik;
 use crate::trace::{self, Call, Res, Thrown, TVal};
 use crate::types::*;
-use cc_doc::json::{fmt_number, Value};
+use crate::m::motion_physics_review::js_number;
+use cc_doc::json::Value;
 use cc_doc::math;
 use cc_view::scene::three_object::{apply_m4, length, sub};
 
@@ -41,7 +42,7 @@ pub(crate) fn js_string(v: &TVal) -> String {
 			} else if n.is_infinite() {
 				if *n > 0.0 { "Infinity".into() } else { "-Infinity".into() }
 			} else {
-				fmt_number(*n)
+				js_number(*n)
 			}
 		}
 		TVal::Arr(items) => items.iter().map(|x| if x.is_nullish() { String::new() } else { js_string(x) }).collect::<Vec<_>>().join(","),
@@ -158,6 +159,41 @@ pub(crate) fn bones_mut(chain: &mut TVal) -> Option<&mut Vec<TVal>> {
 		Some(TVal::Arr(b)) => Some(b),
 		_ => None,
 	}
+}
+
+/// JS `Math.max(a, b)`: NaN when either is NaN.
+pub(crate) fn js_max(a: f64, b: f64) -> f64 {
+	if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) }
+}
+
+/// JS `Math.min(a, b)`: NaN when either is NaN.
+pub(crate) fn js_min(a: f64, b: f64) -> f64 {
+	if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(b) }
+}
+
+/// JS `Math.hypot(a, b, c)` as the page's engine computes it: an Infinity wins, then a NaN, then the terms scaled by
+/// the largest and summed with compensation (bit for bit with node on 2,000,000 seeded triples).
+pub(crate) fn js_hypot3(a: f64, b: f64, c: f64) -> f64 {
+	let terms = [a.abs(), b.abs(), c.abs()];
+	if terms.iter().any(|x| x.is_infinite()) {
+		return f64::INFINITY;
+	}
+	if terms.iter().any(|x| x.is_nan()) {
+		return f64::NAN;
+	}
+	let max = terms.iter().fold(0.0f64, |m, x| if *x > m { *x } else { m });
+	if max == 0.0 {
+		return 0.0;
+	}
+	let (mut sum, mut compensation) = (0.0f64, 0.0f64);
+	for x in terms {
+		let n = x / max;
+		let summand = n * n - compensation;
+		let preliminary = sum + summand;
+		compensation = (preliminary - sum) - summand;
+		sum = preliminary;
+	}
+	math::sqrt(sum) * max
 }
 
 /// Vector3.distanceTo.
@@ -311,7 +347,7 @@ pub fn normalize_range_pin(pin: &TVal, opts: &TVal) -> Res<TVal> {
 		}
 	}
 	if !is_int(blend) || blend.num() < 1.0 || blend.num() > BLEND_MAX {
-		return Err(pin_error("BAD_PIN", format!("blend must be an integer of 1-{} frames.", fmt_number(BLEND_MAX))));
+		return Err(pin_error("BAD_PIN", format!("blend must be an integer of 1-{} frames.", js_number(BLEND_MAX))));
 	}
 	if !target.truthy() || !is_object(target) {
 		return Err(pin_error("BAD_TARGET", "A pin needs a target."));
@@ -421,8 +457,8 @@ fn take_pin_keys(ik_state: &mut TVal, pin_id: &TVal) -> Vec<(TVal, TVal, TVal)> 
 		if let TVal::Map(entry) = &mut frames[i].1 {
 			let mut j = 0;
 			while j < entry.len() {
-				// `key?.pin !== pinId`
-				if &entry[j].1.get("pin") == &pin_id && !entry[j].1.is_nullish() {
+				// `key?.pin !== pinId` (a nullish key reads undefined)
+				if entry[j].1.get("pin") == pin_id {
 					let (track, key) = entry.remove(j);
 					taken.push((frame.clone(), track, key));
 				} else {
@@ -465,7 +501,7 @@ struct Ball {
 fn reach_ball(chain: &TVal, target: V3, margin: f64) -> Ball {
 	let b = bones(chain);
 	let (root, mid, end) = (node_world_pos(&b[0]), node_world_pos(&b[1]), node_world_pos(&b[2]));
-	Ball { center: sub(target, root), radius: (distance(root, mid) + distance(mid, end) - margin).max(1e-6) }
+	Ball { center: sub(target, root), radius: js_max(1e-6, distance(root, mid) + distance(mid, end) - margin) }
 }
 
 /// Weighted projection onto a reach sphere in world-offset space: moving Y costs 16x as much as X/Z.
@@ -477,7 +513,7 @@ fn project_reach(offset: &mut V3, ball: &Ball) {
 	let (mut low, mut high) = (0.0f64, 16.0 * length(delta) / ball.radius);
 	for _ in 0..32 {
 		let t = (low + high) / 2.0;
-		let d = math::hypot3(delta[0] / (1.0 + t), delta[1] / (1.0 + t / 16.0), delta[2] / (1.0 + t));
+		let d = js_hypot3(delta[0] / (1.0 + t), delta[1] / (1.0 + t / 16.0), delta[2] / (1.0 + t));
 		if d > ball.radius {
 			low = t;
 		} else {
@@ -487,12 +523,13 @@ fn project_reach(offset: &mut V3, ball: &Ball) {
 	*offset = [ball.center[0] + delta[0] / (1.0 + high), ball.center[1] + delta[1] / (1.0 + high / 16.0), ball.center[2] + delta[2] / (1.0 + high)];
 }
 
-/// Vector3.clampLength(min, max).
+/// Vector3.clampLength(min, max): divideScalar(length || 1), a multiply by the reciprocal, then
+/// multiplyScalar(clamp(length, min, max)).
 fn clamp_length(v: V3, min: f64, max: f64) -> V3 {
 	let l = length(v);
-	let d = if l == 0.0 || l.is_nan() { 1.0 } else { l };
-	let s = min.max(max.min(l));
-	[v[0] / d * s, v[1] / d * s, v[2] / d * s]
+	let r = 1.0 / if l == 0.0 || l.is_nan() { 1.0 } else { l };
+	let s = js_max(min, js_min(max, l));
+	[v[0] * r * s, v[1] * r * s, v[2] * r * s]
 }
 
 /// The hips offsets of a body pin over its whole range (look ahead: limb reach, both leg reaches, a floor-safe
@@ -525,15 +562,15 @@ fn body_offsets(chains: &mut TVal, fk_joints: &mut TVal, pin: &TVal, apply_layer
 			TVal::Undef | TVal::Null => 0.01,
 			v => v.num(),
 		};
-		min_y = min_y.max(hips - y);
+		min_y = js_max(min_y, hips - y);
 		samples.push((balls, [0.0; 3]));
 		frame += 1.0;
 	}
 	if !needs_assist {
 		return Ok(None);
 	}
-	let max_y = min_y.max(BODY_VERTICAL); // floor safety wins even on an already sunk clip
-	let clamp_y = |o: &mut V3| o[1] = min_y.max(max_y.min(o[1]));
+	let max_y = js_max(min_y, BODY_VERTICAL); // floor safety wins even on an already sunk clip
+	let clamp_y = |o: &mut V3| o[1] = js_max(min_y, js_min(max_y, o[1]));
 	let origin = Ball { center: [0.0; 3], radius: BODY_STEP };
 	for _pass in 0..256 {
 		let mut change: f64 = 0.0;
@@ -543,7 +580,7 @@ fn body_offsets(chains: &mut TVal, fk_joints: &mut TVal, pin: &TVal, apply_layer
 				project_reach(offset, ball);
 			}
 			clamp_y(offset);
-			change = change.max(distance(before, *offset));
+			change = js_max(change, distance(before, *offset));
 		}
 		for i in (1..samples.len()).rev() {
 			let (a, b) = (samples[i - 1].1, samples[i].1);
@@ -553,7 +590,7 @@ fn body_offsets(chains: &mut TVal, fk_joints: &mut TVal, pin: &TVal, apply_layer
 			let correction = [(delta[0] - limited[0]) * 0.5, (delta[1] - limited[1]) * 0.5, (delta[2] - limited[2]) * 0.5];
 			samples[i - 1].1 = [a[0] + correction[0], a[1] + correction[1], a[2] + correction[2]];
 			samples[i].1 = [b[0] - correction[0], b[1] - correction[1], b[2] - correction[2]];
-			change = change.max(length(correction));
+			change = js_max(change, length(correction));
 		}
 		if change < 1e-7 {
 			break;
@@ -653,7 +690,7 @@ pub fn apply_range_pin(a: ApplyRangePin) -> Res<TVal> {
 				let mut feet: f64 = 0.0;
 				for (id, plant) in plants.iter().filter(|(id, _)| *id != track) {
 					let at = node_world_pos(&bones(map_get(chains, id).unwrap_or(&TVal::Undef)).get(2).cloned().unwrap_or(TVal::Undef));
-					feet = feet.max(distance(at, *plant));
+					feet = js_max(feet, distance(at, *plant));
 				}
 				residual.push(("feetErrorM".into(), TVal::Num(feet)));
 			}
@@ -746,6 +783,53 @@ pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 mod tests {
 	use crate::trace::{decode, Bins, Call};
 	use cc_doc::json::{self, Value};
+
+	/// Body reach offsets (bodyOffsets) on cases the JS answered (`CC_POSE_DRAG_BODY=<cases.json>`, made by the lane
+	/// notes' body-cases.mjs; run with --ignored): per case the pose after each applyLayer and the object matrices are
+	/// handed back in the JS's order; the offsets are compared by the oracle's rule and bit for bit.
+	#[test]
+	#[ignore]
+	fn body_offsets_cases() {
+		use super::*;
+		let Some(file) = std::env::var_os("CC_POSE_DRAG_BODY") else { return };
+		let doc = json::parse(&std::fs::read_to_string(file).unwrap()).unwrap();
+		let bins = Bins(Default::default());
+		let (mut same, mut exact, mut differ) = (0, 0, Vec::new());
+		let cases = doc.as_arr().unwrap();
+		for (n, c) in cases.iter().enumerate() {
+			let pin = decode(c.get("pin").unwrap(), &bins);
+			let mut frames: std::collections::VecDeque<TVal> = c.get("frames").and_then(Value::as_arr).unwrap().iter().map(|f| decode(f, &bins)).collect();
+			let mats: Vec<(f64, M4)> = c.get("matrices").and_then(Value::as_arr).unwrap().iter().map(|m| {
+				let a = m.as_arr().unwrap();
+				let e: Vec<f64> = a[1].as_arr().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+				(a[0].as_f64().unwrap(), e.try_into().unwrap())
+			}).collect();
+			let first = frames.front().cloned().unwrap();
+			let (mut chains, mut fk) = (first.get("chains").clone(), first.get("fkJoints").clone());
+			let mut layer = |c: &mut TVal, f: &mut TVal, _: f64| {
+				let pose = frames.pop_front().unwrap();
+				*c = pose.get("chains").clone();
+				*f = pose.get("fkJoints").clone();
+			};
+			let mut layer_ref: ApplyFrame = &mut layer;
+			let mut owm_fn = |_: &str, frame: f64| mats.iter().find(|(f, _)| *f == frame).map(|(_, m)| *m);
+			let mut owm: Option<ObjectWorldMatrix> = Some(&mut owm_fn);
+			let got = body_offsets(&mut chains, &mut fk, &pin, &mut layer_ref, &mut owm).unwrap();
+			let want = c.get("offsets").unwrap();
+			let ok = match (&got, want) {
+				(None, Value::Null) => (true, true),
+				(Some(g), Value::Arr(w)) if g.len() == w.len() => {
+					let w: Vec<V3> = w.iter().map(|o| { let a = o.as_arr().unwrap(); [a[0].as_f64().unwrap(), a[1].as_f64().unwrap(), a[2].as_f64().unwrap()] }).collect();
+					(g.iter().zip(&w).all(|(a, b)| (0..3).all(|i| trace::near(a[i], b[i]))), g.iter().zip(&w).all(|(a, b)| a == b))
+				}
+				_ => (false, false),
+			};
+			if ok.0 { same += 1 } else { differ.push(n) }
+			if ok.1 { exact += 1 }
+		}
+		println!("BODY cases {} same {same} bit-exact {exact} differ {:?}", cases.len(), differ);
+		assert!(differ.is_empty());
+	}
 
 	/// The port's time per call on a corpus of calls (`CC_POSE_DRAG_BENCH=<traces dir>`; run with --ignored): each
 	/// adapter on each sample, the arguments cloned outside the timer, 2,000 rounds.

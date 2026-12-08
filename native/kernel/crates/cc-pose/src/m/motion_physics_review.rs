@@ -237,6 +237,28 @@ mod tests {
 		ids.sort_by(|a, b| locale_compare(a, b));
 		assert_eq!(ids, vec!["chest", "hips", "Hips", "leftFoot", "leftHand", "rightHand"]);
 	}
+	/// js_number against the text node writes (`CC_POSE_DRAG_NUMBERS=<numbers.json>` from the lane notes'
+	/// numbers.mjs: [[x, String(x)]]; run with --ignored).
+	#[test]
+	#[ignore]
+	fn numbers_against_node() {
+		let Some(file) = std::env::var_os("CC_POSE_DRAG_NUMBERS") else { return };
+		let doc = cc_doc::json::parse(&std::fs::read_to_string(file).unwrap()).unwrap();
+		let rows = doc.as_arr().unwrap();
+		let (mut ours, mut doc_fmt) = (0, 0);
+		for row in rows {
+			let a = row.as_arr().unwrap();
+			let (x, want) = (a[0].as_f64().unwrap(), a[1].as_str().unwrap());
+			if js_number(x) != want {
+				ours += 1;
+			}
+			if cc_doc::json::fmt_number(x) != want {
+				doc_fmt += 1;
+			}
+		}
+		println!("NUMBERS {} js_number differs {ours} fmt_number differs {doc_fmt}", rows.len());
+		assert_eq!(ours, 0);
+	}
 	#[test]
 	fn numbers_as_the_page_writes_them() {
 		// 1.45026397705078125 is a float32 value: its two 17-digit forms both read back; JS takes the even one
