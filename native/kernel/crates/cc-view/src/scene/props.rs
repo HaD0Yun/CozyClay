@@ -266,12 +266,20 @@ pub fn set_props(graph: &mut Graph, scene: &Value, frame: f64, show: &EditorShow
 			let pos = [num_or(object.get("x"), f64::NAN), num_or(object.get("y"), 0.0), num_or(object.get("z"), f64::NAN)];
 			let euler = [num_or(object.get("rotX"), 0.0) * DEG, num_or(object.get("rot"), f64::NAN) * DEG, num_or(object.get("rotZ"), 0.0) * DEG];
 			let scale = [num_or(object.get("scaleX"), 1.0), num_or(object.get("scaleY"), 1.0), num_or(object.get("scaleZ"), 1.0)];
+			let mut euler_order = t::Order::Xyz;
+			let (mut pos, mut euler) = (pos, euler);
 			if object.get("path").map_or(false, |p| !p.is_null()) {
-				todo!("screen-scene: props.jsx SceneObject place() of a routed record (object-path.js)");
+				if let Some(at) = super::object_path::object_transform_at(object, frame, frame_count) {
+					pos = [at.x, at.y, at.z];
+					// the pose object-travel gives a routed record: yaw, then pitch, then roll (+ the route's lean)
+					let (rx, ry, rz) = super::object_travel::travel_pose(object, at.rot, at.bank, at.pitch);
+					euler = [rx * DEG, ry * DEG, rz * DEG];
+					euler_order = t::Order::Yxz;
+				}
 			}
-			let a = object.get("attach").unwrap();
+			let a = object.get("attach").unwrap_or(&Value::Null);
 			let rig_frame = a.get("characterId").and_then(Value::as_str).and_then(|c| attach_frame(c, a.get("bone").and_then(Value::as_str)));
-			let quat = t::q_from_euler(euler, t::Order::Xyz);
+			let quat = t::q_from_euler(euler, euler_order);
 			match rig_frame {
 				Some(frame_m) => {
 					let world = t::mul(&frame_m, &t::compose(pos, quat, scale));
