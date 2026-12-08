@@ -708,6 +708,21 @@ pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 		let id = trace::string(c.arg(1)).to_string();
 		Ok(TVal::Num(remove_range_pin_keys(&mut c.args[0], &id)))
 	}),
+	("captureRangePinTarget", |c: &mut Call| -> Res<TVal> {
+		let arg = c.arg(0).clone();
+		let (mut chains, mut fk) = (arg.get("chains").clone(), TVal::Null);
+		// a page applyFrame that changes the pose is not in a recording; the cases' applyFrame leaves it as it is
+		let mut apply = |_: &mut TVal, _: &mut TVal, _: f64| {};
+		let mut f = traced_object_matrix;
+		let owm: Option<ObjectWorldMatrix> = if matches!(arg.get("objectWorldMatrix"), TVal::Fn(_)) { Some(&mut f) } else { None };
+		let space = match arg.get("space") {
+			TVal::Undef => "world".to_string(),
+			v => js_string(v),
+		};
+		let out = capture_range_pin_target(&mut chains, &mut fk, arg.get("track"), arg.get("frame").num(), &mut apply, &space, arg.get("objectId"), owm);
+		obj_set(&mut c.args[0], "chains", chains);
+		out
+	}),
 	("applyRangePin", |c: &mut Call| -> Res<TVal> {
 		let arg = c.arg(0).clone();
 		let (mut chains, mut fk, mut state, pin) = (arg.get("chains").clone(), arg.get("fkJoints").clone(), arg.get("ikState").clone(), arg.get("pin").clone());
