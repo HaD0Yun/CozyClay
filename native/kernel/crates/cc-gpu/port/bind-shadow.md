@@ -70,12 +70,13 @@ agreement (compare.mjs edge F1) rises in 34 of the 36. Sheets for the owner: `02
 | shadowed areas darker than the JS in oracle frames | 36 off frames | no environment light bound (bind-surface) | pictures until the environment is bound |
 | point shadow at a cube face seam | not counted | six tiles, no seamless filter | pictures with point shadows, a half-texel band |
 | receiveShadow false still shadowed | not counted | device.rs writes `object.flags.y` 0 for every item (join need) | a mesh that does not receive |
+| an alphaToCoverage material casts with its own alphaTest | 3 materials in 1 document (`7d8472f85b515691`, toon captures, not drawn: finish) | three's depth material takes alphaTest 0.5 when `alphaToCoverage` is true (WebGLShadowMap getDepthMaterial); `frame::MaterialBase` has no such field (join need) | the shadow of a cutout card or a textured lettering: the JS cuts at 0.5, the port at the material's 0.15, so a soft-edged texture casts a slightly wider shadow |
 
 ## Not ported, or not bound
 
 | what | why |
 |---|---|
-| Basic and VSM lookups chosen by `Look::shadows` | the record has no field for the type; every capture and the page draw PCF (PCFSoft falls back to it in r187). `Off` draws no map (the lit programs read the device's zero record: lit) |
+| Basic and VSM lookups chosen by `Look::shadows` | the record has no field for the type; every capture and the page draw PCF (PCFSoft falls back to it in r187). `Off` draws no map: the device's stand-in record is zero and `cozy_light_shadow` reads a map size of 0 as "no map" (lit), as three compiles no lookup without USE_SHADOWMAP |
 | VSM moments and blur | as above |
 | `receiveShadow` | the hook reads `object.flags.y == 1` as "does not receive"; device.rs must write it (join) |
 | skinned figures in the fit | the JS fits a skinned mesh by its bones (pad 0.35 m); a list has posed meshes only: their bounding sphere. Measured inside the 1,212 same cameras |
@@ -85,6 +86,8 @@ agreement (compare.mjs edge F1) rises in 34 of the 36. Sheets for the owner: `02
 
 - `device.rs`: write `object.flags.y = 1` for an item with `receive_shadow == false`; rename `ShadowRec.params2.y` to
   "first layer"; drop lit.rs's `shadow_stand_in` (dead now that `SHADOWS_IN` is true).
+- `frame.rs`: `MaterialBase.alpha_to_coverage` (props.jsx cutouts and text-object.jsx set it), so the pass uses three's
+  depth alphaTest 0.5 for such a material.
 - `frame.rs`: a mark of the stage key (followSet) and its userData radius and normal bias on `Shadow`, so the pass
   does not read the first casting directional light as the key.
 - Not caused here: `device.rs:742` panics ("no entry found for key") on a transparent double-sided draw whose cull

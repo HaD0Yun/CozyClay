@@ -209,6 +209,10 @@ fn get_point_shadow(si: i32, map_size: vec2<f32>, intensity: f32, bias: f32, sha
 fn cozy_light_shadow(shadow_index: i32, kind: u32, world_position: vec3<f32>, world_normal: vec3<f32>, bands: bool) -> f32 {
 	if (object.flags.y == 1u) { return 1.0; }
 	let s = shadows[shadow_index];
+	// no map drawn for this shadow (the look's shadows off, or the pass off): three compiles no lookup (USE_SHADOWMAP
+	// unset). The device's stand-in record is zero; read as "no map" here, not through NaN compares a fast-math
+	// compiler may fold.
+	if (s.params.w <= 0.0) { return 1.0; }
 	let clip = frame.projection * frame.view * vec4(world_position, 1.0);
 	let frag = floor((clip.xy / clip.w * 0.5 + 0.5) * frame.viewport.xy) + 0.5;
 	let coord = shadow_coord(shadow_index, world_position, world_normal);
