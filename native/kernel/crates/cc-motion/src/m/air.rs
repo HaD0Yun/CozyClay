@@ -576,12 +576,11 @@ impl Keyed {
 /// flow.js startScalar on key i of ks (the other lane's function; its stub takes `last` and `before` as numbers, so a
 /// vector field's start is joined here at the join).
 fn start_scalar_js(ks: &mut JsVal, i: usize, f: f64, last: &JsVal, before: &JsVal, zero: &JsVal, mj: f64) -> Res<()> {
-	let k: Key = FromJs::from_js(&jv::at(ks, i));
-	super::flow::start_scalar(ks, &k, f, jv::num(last), jv::num(before), zero, mj)
+	super::flow::start_scalar_js(ks, i, f, last, before, zero, mj)
 }
 /// flow.js flowAdd (the other lane's function; its stub takes m0 as a number).
 fn flow_add_js(m0: &JsVal, m1: &JsVal, u: f64, t: f64, mj: f64) -> Res<JsVal> {
-	super::flow::flow_add(jv::num(m0), m1, u, t, mj)
+	super::flow::flow_add_js(m0, m1, u, t, mj)
 }
 
 /// shiftOf's function as a callback: (f, b?) -> [x, y, z] (None: no tilt key).

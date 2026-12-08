@@ -15,6 +15,7 @@ use cc_doc::{Document, ErrorCode, KernelError, KernelResult, Store, Value};
 use cc_measure::{Fact, FactKind, MeasureOptions};
 
 pub mod base64;
+pub mod motion;
 mod observe;
 
 /// Where a session's facts come from: cc-measure in the kernel, a double in tests.
@@ -563,6 +564,7 @@ impl Kernel {
 				self.sessions.insert(name.to_string(), session);
 				ok(summary)
 			}
+			"motion" => motion::build(params),
 			"close" => {
 				let name = name.ok_or_else(|| invalid("\"session\" names the session", "$.session"))?;
 				self.sessions.remove(name).map(|_| Value::obj(vec![("closed", Value::str(name))])).ok_or_else(|| KernelError::new(ErrorCode::NotFound, format!("no session {name}")))

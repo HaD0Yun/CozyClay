@@ -17,6 +17,7 @@
 // here: each is a field the page path computes, and `people` binds the ids those fields name people by to the script's
 // names this path's agent knows (peopleOf).
 import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { kernelEditor } from "./human-kernel-install.mjs";
 import { createMotionDoor } from "./motion-door.mjs";
 import { factsAnswer, factsOf } from "./motion-facts.mjs";
@@ -25,6 +26,92 @@ import { motionOff } from "./motion-engine.mjs";
 import { requestOf } from "./motion-request.mjs";
 import { runMotion } from "./motion-run.mjs";
 import { hasMissingLine } from "../../src/lowvis/pi/placed.mjs";
+
+// The motion engine of this path (COZYCLAY_KERNEL_MOTION=1, the kernel arm's switch; off, the page's JS engine as
+// before): every build of a motion asked of this process after this file is loaded (the writer's compile tool,
+// src/lowvis/pi/offender.mjs compile, and any other module that imports src/lowvis/engine-simple/engine.js from then on)
+// is made by the kernel's own motion engine, crate cc-motion in the kernel's WASM module (src/kernel/cc-kernel.wasm,
+// `motion` of CONTRACT.md's sessionless methods), in this process and as synchronously as the JS engine's buildClip.
+// The clip and the report it gives are those buildClip gives (native/kernel/PORT-MOTION.md: the same within 1e-5), and
+// everything that reads them, the writer's told lines, checks and rows, is the JS code it was. A build the kernel's
+// engine refuses or fails is built again by the JS engine, so its error is the JS engine's own (its words and the file
+// the compile tool names); a module already loaded keeps the engine it has. The page is not touched.
+export const kernelMotionOn = env => env?.COZYCLAY_KERNEL_MOTION === "1";
+const ENGINE = new URL("../../src/lowvis/engine-simple/engine.js", import.meta.url).href, SHIM = "cozyclay-kernel-motion:engine.js";
+const KEY = Symbol.for("cozyclay.kernelMotion");
+/** The forms of native/kernel/tools/oracle/js-value.mjs the kernel writes (typed arrays, NaN, infinities, -0, undefined) as JS values. */
+function fromKernel(v) {
+	if (Array.isArray(v)) return v.map(fromKernel);
+	if (!v || typeof v !== "object") return v;
+	const t = v.$;
+	if (typeof t === "string") {
+		if (t === "nan") return NaN;
+		if (t === "inf") return Infinity;
+		if (t === "-inf") return -Infinity;
+		if (t === "-0") return -0;
+		if (t === "undef") return undefined;
+		const typed = { f32: Float32Array, f64: Float64Array, u8: Uint8Array, i8: Int8Array, u16: Uint16Array, i16: Int16Array, u32: Uint32Array, i32: Int32Array, u8c: Uint8ClampedArray }[t];
+		if (typed && Array.isArray(v.v)) return typed.from(v.v.map(fromKernel));
+		if (t === "map" && Array.isArray(v.v)) return new Map(v.v.map(([k, x]) => [fromKernel(k), fromKernel(x)]));
+		if (t === "set" && Array.isArray(v.v)) return new Set(v.v.map(fromKernel));
+	}
+	const out = {};
+	for (const [k, x] of Object.entries(v)) { const y = fromKernel(x); if (y !== undefined) out[k] = y; }
+	return out;
+}
+/** The kernel's WASM module, instantiated in this process: request -> response (kernel-wasm.js's protocol, made synchronous). */
+function kernelModule() {
+	const bytes = readFileSync(new URL("../../src/kernel/cc-kernel.wasm", import.meta.url)), encoder = new TextEncoder(), decoder = new TextDecoder();
+	const { exports } = new WebAssembly.Instance(new WebAssembly.Module(bytes), {});
+	return request => {
+		const b = encoder.encode(JSON.stringify(request)), ptr = exports.cc_alloc(b.length);
+		new Uint8Array(exports.memory.buffer, ptr, b.length).set(b);
+		const out = exports.cc_handle(ptr, b.length);
+		exports.cc_free(ptr, b.length);
+		const n = new DataView(exports.memory.buffer).getUint32(out, true);
+		return JSON.parse(decoder.decode(new Uint8Array(exports.memory.buffer, out + 4, n)));
+	};
+}
+/**
+ * Turns the switch's engine on for this process (once; what kernelMotionOn(env) asks). -> the builds made so far:
+ * { kernel: by cc-motion, js: given back to the JS engine (a refusal or failure there, or no scene given) }.
+ */
+export function useKernelMotion() {
+	if (globalThis[KEY]) return globalThis[KEY].count;
+	let call = null;
+	const count = { kernel: 0, js: 0 };
+	globalThis[KEY] = {
+		count,
+		/** buildClip(written, def, js): the clip of the kernel's engine, or null for the JS engine's own (js: its buildClip). */
+		build(written, def) {
+			if (!def) return null;
+			try {
+				call ??= kernelModule();
+				const r = call({ method: "motion", params: { scene: def, spec: written, balance: globalThis.process?.env?.LOWVIS_BALANCE_ASSIST === "1" } });
+				if (!r?.ok || r.result?.thrown) return null;
+				if (!count.kernel) console.log("[kernel-motion] motions are built by the kernel's motion engine cc-motion (COZYCLAY_KERNEL_MOTION=1)");
+				count.kernel++;
+				return fromKernel(r.result);
+			} catch {
+				call = null; // a module that trapped is made again for the next build
+				return null;
+			}
+		},
+	};
+	const source = `import * as js from ${JSON.stringify(ENGINE)};\nexport * from ${JSON.stringify(ENGINE)};\nconst k = globalThis[Symbol.for("cozyclay.kernelMotion")];\nexport function buildClip(written, def) { const built = k.build(written, def); if (built) return built; k.count.js++; return def === undefined ? js.buildClip(written) : js.buildClip(written, def); }\n`;
+	registerHooks({
+		resolve(specifier, context, next) {
+			if (specifier === SHIM) return { url: SHIM, shortCircuit: true };
+			const r = next(specifier, context);
+			return r.url === ENGINE && context.parentURL !== SHIM ? { ...r, url: SHIM, shortCircuit: true } : r; // the shim itself reaches the JS engine
+		},
+		load(url, context, next) {
+			return url === SHIM ? { format: "module", source, shortCircuit: true } : next(url, context);
+		},
+	});
+	return count;
+}
+if (kernelMotionOn(globalThis.process?.env)) useKernelMotion();
 
 const FPS = 24;
 const activeScene = doc => { const all = doc?.scenes?.scenes ?? []; return all.find(s => s.id === doc?.scenes?.activeSceneId) ?? all[0] ?? null; };
@@ -129,7 +216,7 @@ export async function fulfilAsks({ kernel, session, words, figure, env = process
 	try {
 		const told = asks.length ? await writerDeps(deps, env) : null;
 		for (const ask of asks) {
-			const t0 = Date.now(), { document } = await kernel.call("doc", session, {});
+			const t0 = Date.now(), { document } = await kernel.call("doc", session, {}), built0 = { ...(globalThis[KEY]?.count ?? {}) };
 			const editor = await kernelEditor({ document, ask, figure });
 			const hub = { command: async (name, args) => {
 				if (name === "describe") return editor.describe(args);
@@ -167,7 +254,10 @@ export async function fulfilAsks({ kernel, session, words, figure, env = process
 				if (error?.code === "aborted") throw error;
 				failed = error;
 			}
-			try { onRun({ ask, ms: Date.now() - t0, installed: Boolean(done?.installed), name: done?.name ?? null, error: failed ? String(failed.message ?? failed) : null }); } catch { /* a failing view never fails the run */ }
+			// builds: this ask's motion builds by the kernel's engine and by the JS engine, with the switch on (useKernelMotion)
+			const built = globalThis[KEY]?.count, builds = built ? { kernel: built.kernel - (built0.kernel ?? 0), js: built.js - (built0.js ?? 0) } : null;
+			if (builds) console.log(`[kernel-motion] ${ask.id}: ${builds.kernel} builds by cc-motion, ${builds.js} by the JS engine`);
+			try { onRun({ ask, ms: Date.now() - t0, installed: Boolean(done?.installed), name: done?.name ?? null, error: failed ? String(failed.message ?? failed) : null, ...(builds ? { builds } : {}) }); } catch { /* a failing view never fails the run */ }
 			// a motion made whose install an editor action refused: said with that action and its reason. runMotion's own
 			// sentence for it names the Studio and a later call that installs the kept motion, neither of which this path has.
 			const why = done?.notInstalled ?? (failed?.code === "studio" && refusal ? `the motion was made, but its install was refused at ${refusal.action}: ${reason(refusal.error)}` : reason(failed));

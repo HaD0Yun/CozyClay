@@ -143,7 +143,10 @@ pub fn run_corpus(pairs: &Path, out: &Path, only: Option<&str>) -> Result<(usize
 	for (k, line) in text.lines().filter(|l| !l.trim().is_empty()).enumerate() {
 		let pair = js::parse(line)?;
 		let id = pair.get("id").str().unwrap_or("").to_string();
-		if only.is_some_and(|o| !id.contains(o)) {
+		if only.is_some_and(|o| match o.strip_prefix('@').and_then(|r| r.split_once('-')) {
+			Some((a, b)) => k < a.parse().unwrap_or(0) || k >= b.parse().unwrap_or(usize::MAX),
+			None => !id.contains(o),
+		}) {
 			continue;
 		}
 		let rec = run_pair(&id, pair.get("def"), pair.get("spec"));

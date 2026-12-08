@@ -1,6 +1,6 @@
 //! The whole-engine oracle, Rust side: builds every pair of a corpus with cc-motion and writes the files
 //! tools/oracle/oracle.mjs writes for the JS engine (compare them with tools/oracle/compare.mjs).
-//!   motion-oracle <pairs.jsonl> <out dir> [--only <substring>] [--balance]
+//!   motion-oracle <pairs.jsonl> <out dir> [--only <substring> | @<from>-<to>] [--balance]  (@: the lines from..to-1)
 fn main() {
 	let mut args: Vec<String> = std::env::args().skip(1).collect();
 	let only = args.iter().position(|a| a == "--only").map(|i| {

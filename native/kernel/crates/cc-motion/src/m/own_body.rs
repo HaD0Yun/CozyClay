@@ -137,7 +137,7 @@ pub fn aim_of(c: &mut Char, f: f64, u: &mut JsVal, t: &mut Fns) -> Res<()> {
 
 /// `elbowsOf(c, f, U, t)`: the elbow targets of frame f on U's hands (t: fns "active", "prog", "target").
 pub fn elbows_of(c: &Char, f: f64, u: &mut JsVal, t: &mut Fns) -> Res<()> {
-	let cj = c.to_js();
+	let cj = jsv::obj(vec![("id", c.id.clone().map(JsVal::Str).unwrap_or(JsVal::Undef))]); // the character, as the target function is handed it (the engine's closure holds it)
 	for (i, name) in ["elbowL", "elbowR"].iter().enumerate() {
 		let list = c.keys.as_ref().and_then(|k| k.get(name)).cloned().unwrap_or_default();
 		let list_js = list.to_js();
@@ -176,7 +176,7 @@ pub fn elbows_of(c: &Char, f: f64, u: &mut JsVal, t: &mut Fns) -> Res<()> {
 
 /// `ownReach(c, f, U, row, t)`: a frame's reach row with the own words measured (t: fns "target").
 pub fn own_reach(c: &Char, f: f64, u: &JsVal, row: &mut JsVal, t: &mut Fns) -> Res<JsVal> {
-	let cj = c.to_js();
+	let cj = jsv::obj(vec![("id", c.id.clone().map(JsVal::Str).unwrap_or(JsVal::Undef))]); // the character, as the target function is handed it (the engine's closure holds it)
 	let mut target = |t: &mut Fns, i: usize, to: &JsVal| t.call("target", &[cj.clone(), jsv::n(i as f64), to.clone(), jsv::n(f)]);
 	let hands = jsv::items(u.get("hands"));
 	for (i, h) in hands.iter().enumerate() {
