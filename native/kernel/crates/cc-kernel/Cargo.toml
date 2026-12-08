@@ -11,6 +11,8 @@ cc-lang = { workspace = true }
 cc-measure = { workspace = true }
 cc-render = { workspace = true }
 cc-motion = { workspace = true }
+# the object shape maker: the kernel makes a script's recipes itself (prepare { make })
+cc-shape = { workspace = true }
 
 # The kernel with the tests' measurement double, built for wasm32 by the determinism test.
 [[example]]

@@ -204,12 +204,26 @@ export async function runHeadless({ text, then = [], model, effort = "medium", o
 		const onEval = e => { appendFileSync(evals, `${JSON.stringify({ at: Date.now(), ...e })}\n`); if (e.ok) { result.evals++; log(`cozykernel eval revision ${e.revision}`); } };
 		let typed = text;
 		const humanParts = human ? await import("./human-kernel-tools.mjs") : null;
-		if (human) { writeFileSync(join(OUT, "kernel-answers.jsonl"), ""); writeFileSync(join(OUT, "motion-runs.jsonl"), ""); result.motions = []; }
+		if (human) {
+			writeFileSync(join(OUT, "kernel-answers.jsonl"), ""); writeFileSync(join(OUT, "motion-runs.jsonl"), ""); result.motions = [];
+			// who made each part of the answers: the kernel, or the JS of the host for the cases the kernel leaves to it (by kind)
+			result.made = { shapes: { kernel: 0, js: {} }, motion_answers: { kernel: 0, js: {} } };
+		}
 		const tools = human
 			? humanParts.createHumanKernelTools({ kernel, session, words: () => typed, figure: look, writer, onEval, deps,
 				// each JSON answer of the kernel's eval and fulfil calls, as the host logs it (the run's step log reads it)
 				onAnswer: ({ method, answer, ms }) => appendFileSync(join(OUT, "kernel-answers.jsonl"), `${JSON.stringify({ at: Date.now(), method, ms, answer: JSON.stringify(answer) })}\n`),
-				onRun: run => { const row = { at: Date.now(), ask: run.ask.id, name: run.name, installed: run.installed, ms: run.ms, ...(run.error ? { error: run.error } : {}) }; result.motions.push(row); appendFileSync(join(OUT, "motion-runs.jsonl"), `${JSON.stringify(row)}\n`); log(`motion ${run.ask.id}: ${run.installed ? "installed" : "not installed"} after ${Math.round(run.ms / 1000)} s${run.error ? ` (${run.error})` : ""}`); } })
+				onShapes: tally => {
+					const shapes = result.made.shapes;
+					shapes.kernel += tally.kernel;
+					for (const [kind, n] of Object.entries(tally.js)) shapes.js[kind] = (shapes.js[kind] ?? 0) + n;
+					log(`[kernel-shapes] ${tally.kernel} recipe(s) made by the kernel (cc-shape), ${Object.values(tally.js).reduce((a, b) => a + b, 0)} by the JS functions${Object.keys(tally.js).length ? ` (${Object.entries(tally.js).map(([k, n]) => `${k} ${n}`).join(", ")})` : ""}`);
+				},
+				onRun: run => {
+					// the motion's answer (the writer's run, the install and its told fields) is made by the JS of the host:
+					// the writer is a model session between the kernel's ask and its answer (native/kernel/PORT-told.md)
+					const answers = result.made.motion_answers; answers.js["writer-in-host"] = (answers.js["writer-in-host"] ?? 0) + 1;
+					const row = { at: Date.now(), ask: run.ask.id, name: run.name, installed: run.installed, ms: run.ms, ...(run.error ? { error: run.error } : {}) }; result.motions.push(row); appendFileSync(join(OUT, "motion-runs.jsonl"), `${JSON.stringify(row)}\n`); log(`motion ${run.ask.id}: ${run.installed ? "installed" : "not installed"} after ${Math.round(run.ms / 1000)} s${run.error ? ` (${run.error})` : ""}`); } })
 			: createBoxKernelTools({ kernel, session, onEval });
 		const [{ createAgentRunner }, { createSessionStore }] = await Promise.all([import("./agent-runner.mjs"), import("./session-store.mjs")]);
 		const sessionStore = createSessionStore();
