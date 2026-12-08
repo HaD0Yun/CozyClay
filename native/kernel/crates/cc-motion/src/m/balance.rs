@@ -34,7 +34,7 @@ const BODY: [&str; 10] = ["idle", "walk", "run", "push", "turn", "sit", "stand",
 
 /// Whether the switch is on (the environment's LOWVIS_BALANCE_ASSIST, as the JS reads process.env).
 pub fn switched_on() -> Res<bool> {
-	Ok(std::env::var("LOWVIS_BALANCE_ASSIST").is_ok_and(|v| v == "1"))
+	Ok(crate::balance_switch().unwrap_or_else(|| std::env::var("LOWVIS_BALANCE_ASSIST").is_ok_and(|v| v == "1")))
 }
 
 /// The frames the assist leaves alone, seen before the clip is built: [bool] per frame, or None when it leaves all.

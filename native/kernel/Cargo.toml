@@ -29,6 +29,8 @@ cc-lang = { path = "crates/cc-lang" }
 cc-measure = { path = "crates/cc-measure" }
 cc-render = { path = "crates/cc-render" }
 cc-kernel = { path = "crates/cc-kernel" }
+# The motion engine the kernel answers a motion build with (crates/cc-motion).
+cc-motion = { path = "crates/cc-motion" }
 
 [profile.release]
 opt-level = 3
