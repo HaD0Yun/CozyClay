@@ -8,7 +8,7 @@ use super::three_object::{self as t, M4};
 use cc_doc::json::Value;
 use cc_doc::math;
 
-/// Attach track id -> the Mixamo bone carrying that frame (MIXAMO_ATTACH_BONES over SCENE_ATTACH_BONES).
+/// Attach track id -> the rig bone carrying that frame (MIXAMO_ATTACH_BONES over SCENE_ATTACH_BONES).
 fn attach_bone_name(bone: &str) -> Option<&'static str> {
 	Some(match bone {
 		"hips" => "Hips",

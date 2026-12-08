@@ -2,7 +2,7 @@
 //! bones. With it the take a saved scene carries, as the Studio installs it: `src/motion-v4/track/codec.js`
 //! (decodeRawTrack), `src/motion-v4/track/literal.js` (placedTake, compileRawSource) over
 //! `src/motion3/compiler/math.js` (ry, mul, apply, matFromQuat, quatFromMat), and `src/motion3/playback.js`
-//! (applyTakeFrame) that writes a frame onto the Mixamo control bones.
+//! (applyTakeFrame) that writes a frame onto the rig's control bones.
 //!
 //! Not ported: an imported rig's retarget (the `planFor` branch; 0 imported characters in the corpus, and imported
 //! characters are not drawn by this lane, PORT-screen.md), and a saved take whose spec has no `raw` (compileSpec of
