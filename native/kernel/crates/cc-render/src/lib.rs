@@ -145,18 +145,55 @@ enum Lens {
 	Plan { cx: f64, cz: f64, per: f64, hw: f64, hh: f64 },
 }
 
-/// A sample buffer of the drawn rectangle.
+/// A sample buffer of the drawn rectangle. A thread keeps one for all the frames it draws: when a frame's lens and
+/// size are the last frame's, the ground under it is the same, and only the samples boxes were drawn over since are
+/// drawn again (`ground`).
 struct Target {
 	w: usize,
 	h: usize,
 	color: Vec<[u8; 3]>,
 	/// Larger is nearer: 1 / distance along the view axis for a perspective view, the height for the plan.
 	depth: Vec<f64>,
-	/// Which drawn box each sample shows (its index), NOTHING for ground and sky.
+	/// Which drawn box each sample shows (its index), NOTHING for ground and sky; empty when nothing reads it.
 	owner: Vec<u32>,
+	/// The bits of the lens and size the ground in the buffer was drawn for; empty when it holds no ground.
+	ground_of: Vec<u64>,
+	/// Per row, the samples `lo..hi` boxes may have been drawn over since the ground was drawn (none when lo >= hi).
+	dirty: Vec<(usize, usize)>,
 }
 
 const NOTHING: u32 = u32::MAX;
+
+impl Target {
+	fn new() -> Target {
+		Target { w: 0, h: 0, color: Vec::new(), depth: Vec::new(), owner: Vec::new(), ground_of: Vec::new(), dirty: Vec::new() }
+	}
+
+	/// A `w x h` buffer of sky, nothing drawn; with `owners`, which box each sample shows is kept too.
+	fn blank(w: usize, h: usize, owners: bool) -> Target {
+		let mut t = Target::new();
+		t.size(w, h);
+		t.color.fill(SKY);
+		t.depth.fill(f64::NEG_INFINITY);
+		if owners {
+			t.owner = vec![NOTHING; w * h];
+		}
+		t
+	}
+
+	/// Makes the buffer `w x h`; a new size holds no ground. The same size keeps the buffer and what it holds.
+	fn size(&mut self, w: usize, h: usize) {
+		if (self.w, self.h) != (w, h) || self.color.len() != w * h {
+			self.w = w;
+			self.h = h;
+			self.color.resize(w * h, SKY);
+			self.depth.resize(w * h, f64::NEG_INFINITY);
+			self.ground_of.clear();
+			self.dirty.clear();
+			self.dirty.resize(h, (usize::MAX, 0));
+		}
+	}
+}
 
 impl Lens {
 	/// The sample position (x right, y down, in samples) and nearness of a world point; none behind the near plane.
@@ -209,21 +246,35 @@ fn triangle(t: &mut Target, v: [(f64, f64, f64); 3], owner: u32, color: &dyn Fn(
 		dy < 0.0 || (dy == 0.0 && dx > 0.0)
 	};
 	let (o0, o1, o2) = (owns(b, c), owns(c, a), owns(a, b));
+	if x0 < x1 {
+		for row in &mut t.dirty[y0.min(y1)..y1] {
+			*row = (row.0.min(x0), row.1.max(x1));
+		}
+	}
 	for y in y0..y1 {
 		let py = y as f64 + 0.5;
+		// along a row each edge's value only rises or only falls (rounding keeps the order), so the samples inside
+		// are one run: the row ends at the first sample out after one in
+		let mut entered = false;
 		for x in x0..x1 {
 			let p = (x as f64 + 0.5, py);
 			let (w0, w1, w2) = (edge(b, c, p), edge(c, a, p), edge(a, b, p));
 			let inside = |w: f64, own: bool| w > 0.0 || (w == 0.0 && own);
 			if !(inside(w0, o0) && inside(w1, o1) && inside(w2, o2)) {
+				if entered {
+					break;
+				}
 				continue;
 			}
+			entered = true;
 			let near = (w0 * p0.2 + w1 * p1.2 + w2 * p2.2) / area;
 			let i = y * t.w + x;
 			if near > t.depth[i] {
 				t.depth[i] = near;
 				t.color[i] = color(p.0, p.1);
-				t.owner[i] = owner;
+				if let Some(o) = t.owner.get_mut(i) {
+					*o = owner;
+				}
 			}
 		}
 	}
@@ -306,55 +357,115 @@ fn draw_box(t: &mut Target, lens: &Lens, d: &Drawn, owner: u32) {
 	}
 }
 
-fn ground(t: &mut Target, lens: &Lens) {
-	for y in 0..t.h {
-		for x in 0..t.w {
-			let (sx, sy) = (x as f64 + 0.5, y as f64 + 0.5);
-			let (hit, near) = match lens {
-				Lens::Perspective(p) => {
-					let nx = sx / t.w as f64 * 2.0 - 1.0;
-					let ny = 1.0 - sy / t.h as f64 * 2.0;
-					let dir_cam = [nx * p.aspect * p.tan_v, ny * p.tan_v, -1.0];
-					let dir = geom::mul_v(&p.rot, dir_cam);
-					if p.eye[1] > 0.0 && dir[1] < 0.0 {
-						let s = -p.eye[1] / dir[1];
-						let hit = geom::add(p.eye, geom::scale(dir, s));
-						if s <= FAR {
-							(Some((hit, geom::length(geom::sub(hit, p.eye)))), 1.0 / s)
-						} else {
-							(None, 0.0)
-						}
-					} else {
-						(None, 0.0)
-					}
-				}
-				Lens::Plan { cx, cz, per, hw, hh } => {
-					let hit = [cx + (sx - hw) * per, 0.0, cz + (sy - hh) * per];
-					(Some((hit, 0.0)), 0.0)
-				}
-			};
-			let i = y * t.w + x;
-			match hit {
-				None => {
-					t.color[i] = SKY;
-					t.depth[i] = f64::NEG_INFINITY;
-				}
-				Some((hit, distance)) => {
-					let fx = (hit[0] - math::floor(hit[0] + 0.5)).abs();
-					let fz = (hit[2] - math::floor(hit[2] + 0.5)).abs();
-					let fade = (1.0 - distance / GRID_FADE_M).max(0.0);
-					let on_line = fx < GRID_HALF_WIDTH || fz < GRID_HALF_WIDTH;
-					t.color[i] = if on_line && fade > 0.0 {
-						let k = math::floor(fade * 1000.0) as u32;
-						[((GRID[0] as u32 * k + GROUND[0] as u32 * (1000 - k) + 500) / 1000) as u8, ((GRID[1] as u32 * k + GROUND[1] as u32 * (1000 - k) + 500) / 1000) as u8, ((GRID[2] as u32 * k + GROUND[2] as u32 * (1000 - k) + 500) / 1000) as u8]
-					} else {
-						GROUND
-					};
-					t.depth[i] = near;
-				}
+/// The parts of a perspective lens's sample rays that depend on the column or on the row alone, computed once a
+/// frame: a sample's ray `rot x (nx aspect tan_v, ny tan_v, -1)` is summed from them in the order `geom::mul_v`
+/// sums it, so each ray has the bits it would have computed whole.
+struct Rays {
+	/// Per column, `rot[i][0] x nx aspect tan_v` for each row `i` of the turn.
+	col: Vec<[f64; 3]>,
+	/// Per row, `rot[i][1] x ny tan_v`.
+	row: Vec<[f64; 3]>,
+	/// `rot[i][2] x -1`.
+	back: [f64; 3],
+}
+
+impl Rays {
+	fn of(lens: &Lens, w: usize, h: usize) -> Option<Rays> {
+		let Lens::Perspective(p) = lens else { return None };
+		let col = (0..w)
+			.map(|x| {
+				let nx = (x as f64 + 0.5) / w as f64 * 2.0 - 1.0;
+				let a = nx * p.aspect * p.tan_v;
+				[p.rot[0][0] * a, p.rot[1][0] * a, p.rot[2][0] * a]
+			})
+			.collect();
+		let row = (0..h)
+			.map(|y| {
+				let ny = 1.0 - (y as f64 + 0.5) / h as f64 * 2.0;
+				let b = ny * p.tan_v;
+				[p.rot[0][1] * b, p.rot[1][1] * b, p.rot[2][1] * b]
+			})
+			.collect();
+		Some(Rays { col, row, back: [p.rot[0][2] * -1.0, p.rot[1][2] * -1.0, p.rot[2][2] * -1.0] })
+	}
+}
+
+/// The ground or sky a sample shows through the lens (`rays` for a perspective one), and its nearness.
+#[inline(always)]
+fn ground_sample(lens: &Lens, rays: Option<&Rays>, x: usize, y: usize) -> ([u8; 3], f64) {
+	// the point the sample's ray meets the ground at, the eye it is seen from (none on the plan) and its nearness
+	let (hit, eye, near) = match (lens, rays) {
+		(Lens::Perspective(p), Some(r)) => {
+			let (c, w) = (r.col[x], r.row[y]);
+			let dir = [c[0] + w[0] + r.back[0], c[1] + w[1] + r.back[1], c[2] + w[2] + r.back[2]];
+			if !(p.eye[1] > 0.0 && dir[1] < 0.0) {
+				return (SKY, f64::NEG_INFINITY);
 			}
+			let s = -p.eye[1] / dir[1];
+			if s > FAR || s.is_nan() {
+				return (SKY, f64::NEG_INFINITY);
+			}
+			(geom::add(p.eye, geom::scale(dir, s)), Some(p.eye), 1.0 / s)
+		}
+		(Lens::Plan { cx, cz, per, hw, hh }, _) => {
+			let (sx, sy) = (x as f64 + 0.5, y as f64 + 0.5);
+			([cx + (sx - hw) * per, 0.0, cz + (sy - hh) * per], None, 0.0)
+		}
+		(Lens::Perspective(_), None) => return (SKY, f64::NEG_INFINITY),
+	};
+	let fx = (hit[0] - math::floor(hit[0] + 0.5)).abs();
+	let fz = (hit[2] - math::floor(hit[2] + 0.5)).abs();
+	if !(fx < GRID_HALF_WIDTH || fz < GRID_HALF_WIDTH) {
+		return (GROUND, near);
+	}
+	// the grid fades with the distance from the eye (none on the plan)
+	let distance = match eye {
+		Some(eye) => geom::length(geom::sub(hit, eye)),
+		None => 0.0,
+	};
+	let fade = (1.0 - distance / GRID_FADE_M).max(0.0);
+	if fade > 0.0 {
+		let k = math::floor(fade * 1000.0) as u32;
+		([((GRID[0] as u32 * k + GROUND[0] as u32 * (1000 - k) + 500) / 1000) as u8, ((GRID[1] as u32 * k + GROUND[1] as u32 * (1000 - k) + 500) / 1000) as u8, ((GRID[2] as u32 * k + GROUND[2] as u32 * (1000 - k) + 500) / 1000) as u8], near)
+	} else {
+		(GROUND, near)
+	}
+}
+
+/// The bits a ground depends on: the lens and the buffer's size.
+fn ground_key(lens: &Lens, w: usize, h: usize) -> Vec<u64> {
+	let mut key = vec![w as u64, h as u64];
+	match lens {
+		Lens::Perspective(p) => {
+			key.push(0);
+			key.extend(p.eye.iter().chain(p.rot.iter().flatten()).chain([&p.tan_v, &p.aspect]).map(|f| f.to_bits()));
+		}
+		Lens::Plan { cx, cz, per, hw, hh } => {
+			key.push(1);
+			key.extend([cx, cz, per, hw, hh].iter().map(|f| f.to_bits()));
 		}
 	}
+	key
+}
+
+/// Fills the buffer with ground and sky. When it already holds the ground of this lens and size, only the samples
+/// boxes were drawn over since are drawn again: the same bytes as a whole new ground.
+fn ground(t: &mut Target, lens: &Lens) {
+	let key = ground_key(lens, t.w, t.h);
+	let (w, h) = (t.w, t.h);
+	let rays = Rays::of(lens, w, h);
+	let again = t.ground_of == key;
+	for y in 0..h {
+		let (lo, hi) = if again { (t.dirty[y].0, t.dirty[y].1.min(w)) } else { (0, w) };
+		for x in lo..hi {
+			let (c, d) = ground_sample(lens, rays.as_ref(), x, y);
+			t.color[y * w + x] = c;
+			t.depth[y * w + x] = d;
+		}
+	}
+	t.ground_of = key;
+	t.dirty.clear();
+	t.dirty.resize(h, (usize::MAX, 0));
 }
 
 fn check_size(width: u32, height: u32) -> KernelResult<()> {
@@ -438,6 +549,15 @@ pub fn render(doc: &Document, request: &RenderRequest) -> KernelResult<Image> {
 
 /// `render` of a document read once (`Prepared::of`).
 pub fn render_prepared(p: &Prepared, request: &RenderRequest) -> KernelResult<Image> {
+	let mut t = Target::new();
+	let mut rgba = Vec::new();
+	draw_frame(p, request, &mut t, &mut rgba, 4)?;
+	Ok(Image { width: request.width, height: request.height, rgba })
+}
+
+/// One frame drawn in the thread's buffer `t` and averaged into `out`, `channels` bytes a pixel: 4 is red, green,
+/// blue and alpha (always 255), 3 the same without alpha. `out` is resized to the picture.
+fn draw_frame(p: &Prepared, request: &RenderRequest, t: &mut Target, out: &mut Vec<u8>, channels: usize) -> KernelResult<()> {
 	check_size(request.width, request.height)?;
 	let (doc, width, height) = (p.doc, request.width, request.height);
 	let scene = scene_at(p, request.frame);
@@ -464,38 +584,35 @@ pub fn render_prepared(p: &Prepared, request: &RenderRequest) -> KernelResult<Im
 			Lens::Plan { cx, cz, per: per / SS as f64, hw: w as f64 * 0.5, hh: h as f64 * 0.5 }
 		}
 	};
-	let mut t = Target { w, h, color: vec![SKY; w * h], depth: vec![f64::NEG_INFINITY; w * h], owner: vec![NOTHING; w * h] };
-	ground(&mut t, &lens);
+	t.size(w, h);
+	ground(t, &lens);
 	for (i, d) in scene.iter().enumerate() {
-		draw_box(&mut t, &lens, d, i as u32);
+		draw_box(t, &lens, d, i as u32);
 	}
 	// average the samples into pixels, the surround outside the drawn rectangle
-	let mut rgba = vec![0u8; (width * height * 4) as usize];
-	for y in 0..height {
-		for x in 0..width {
-			let o = ((y * width + x) * 4) as usize;
-			let inside = x >= rx && x < rx + rw && y >= ry && y < ry + rh;
-			let c = if inside {
-				let (lx, ly) = ((x - rx) * SS, (y - ry) * SS);
-				let mut sum = [0u32; 3];
-				for dy in 0..SS {
-					for dx in 0..SS {
-						let s = t.color[(ly + dy) as usize * w + (lx + dx) as usize];
-						for k in 0..3 {
-							sum[k] += s[k] as u32;
-						}
+	out.clear();
+	out.resize((width * height) as usize * channels, 255);
+	let (rx, ry, rw, rh) = (rx as usize, ry as usize, rw as usize, rh as usize);
+	let n = SS * SS;
+	for (y, row) in out.chunks_exact_mut(width as usize * channels).enumerate() {
+		for (x, px) in row.chunks_exact_mut(channels).enumerate() {
+			px[..3].copy_from_slice(&SURROUND);
+			if y < ry || y >= ry + rh || x < rx || x >= rx + rw {
+				continue;
+			}
+			let (lx, ly) = ((x - rx) * SS as usize, (y - ry) * SS as usize);
+			let mut sum = [0u32; 3];
+			for dy in 0..SS as usize {
+				for s in &t.color[(ly + dy) * w + lx..(ly + dy) * w + lx + SS as usize] {
+					for k in 0..3 {
+						sum[k] += s[k] as u32;
 					}
 				}
-				let n = SS * SS;
-				[((sum[0] + n / 2) / n) as u8, ((sum[1] + n / 2) / n) as u8, ((sum[2] + n / 2) / n) as u8]
-			} else {
-				SURROUND
-			};
-			rgba[o..o + 3].copy_from_slice(&c);
-			rgba[o + 3] = 255;
+			}
+			px[..3].copy_from_slice(&[((sum[0] + n / 2) / n) as u8, ((sum[1] + n / 2) / n) as u8, ((sum[2] + n / 2) / n) as u8]);
 		}
 	}
-	Ok(Image { width, height, rgba })
+	Ok(())
 }
 
 /// Which record each pixel of a camera's picture shows, one sample per pixel, the picture `width x height` taken
@@ -507,7 +624,7 @@ pub fn coverage(doc: &Document, camera: &Camera, frame: u32, width: u32, height:
 	let scene: Vec<Drawn> = scene_at(&Prepared::of(doc)?, frame).into_iter().filter(|d| only.map(|id| d.owner == id).unwrap_or(true)).collect();
 	let (w, h) = (width as usize, height as usize);
 	let lens = Lens::Perspective(Projector::of(camera));
-	let mut t = Target { w, h, color: vec![SKY; w * h], depth: vec![f64::NEG_INFINITY; w * h], owner: vec![NOTHING; w * h] };
+	let mut t = Target::blank(w, h, true);
 	for (i, d) in scene.iter().enumerate() {
 		draw_box(&mut t, &lens, d, i as u32);
 	}
@@ -544,8 +661,10 @@ pub fn render_sheet(doc: &Document, view: &View, frames: &[u32], width: u32, hei
 		px.copy_from_slice(&[SURROUND[0], SURROUND[1], SURROUND[2], 255]);
 	}
 	let prepared = Prepared::of(doc)?;
+	let mut target = Target::new();
 	for (i, frame) in frames.iter().enumerate() {
-		let mut tile = render_prepared(&prepared, &RenderRequest { view: view.clone(), frame: *frame, width: tw, height: th })?;
+		let mut tile = Image { width: tw, height: th, rgba: Vec::new() };
+		draw_frame(&prepared, &RenderRequest { view: view.clone(), frame: *frame, width: tw, height: th }, &mut target, &mut tile.rgba, 4)?;
 		font::label(&mut tile, &format!("{frame}"));
 		let (ox, oy) = ((i as u32 % cols) * tw, (i as u32 / cols) * th);
 		for y in 0..th {
@@ -564,19 +683,79 @@ pub fn render_frames(doc: &Document, view: &View, from: u32, to: u32, width: u32
 	render_frames_threaded(doc, view, from, to, width, height, dir, 1)
 }
 
-/// One frame of a range, drawn, encoded and written.
-fn write_frame(p: &Prepared, view: &View, frame: u32, width: u32, height: u32, dir: &str) -> KernelResult<String> {
-	let image = render_prepared(p, &RenderRequest { view: view.clone(), frame, width, height })?;
-	let path = format!("{}/frame-{frame:06}.png", dir.trim_end_matches('/'));
-	std::fs::write(&path, encode_png(&image)).map_err(|e| KernelError::new(ErrorCode::Io, format!("cannot write {path}: {e}")))?;
-	Ok(path)
-}
-
 /// The threads a request of `threads` uses for `frames` frames: 0 is one per core the machine reports (1 when it
 /// reports none), never more than the frames.
 pub fn thread_count(threads: u32, frames: u32) -> u32 {
 	let wanted = if threads == 0 { std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(1) } else { threads };
 	wanted.clamp(1, frames.max(1))
+}
+
+/// The checks a range of frames passes before anything is drawn.
+fn check_range(from: u32, to: u32, width: u32, height: u32, what: &str) -> KernelResult<()> {
+	if cfg!(target_arch = "wasm32") {
+		return Err(KernelError::new(ErrorCode::Unsupported, format!("{what}: the native kernel only")));
+	}
+	if to < from {
+		return Err(invalid("\"to\" is before \"from\""));
+	}
+	if to - from >= 28800 {
+		return Err(invalid("at most 28800 frames"));
+	}
+	check_size(width, height)
+}
+
+/// Draws frames `from..=to` on `workers` threads, each thread with its own buffer, and hands each finished frame's
+/// pixels (`channels` bytes a pixel, as `draw_frame`) to `take` on the thread that drew it. Each thread takes the
+/// next frame not taken yet, and not one `ahead` frames or more past the first frame `done` (shared with `take`'s
+/// caller) has not reached; a failure stops the others from taking more, and every frame before the failing one
+/// that was taken is still drawn and taken. Answers what `take` answered per frame, in frame order; on an error the
+/// first failing frame's error.
+#[allow(clippy::too_many_arguments)]
+fn draw_range<T: Send>(p: &Prepared, view: &View, from: u32, to: u32, width: u32, height: u32, channels: usize, workers: u32, ahead: Option<(&std::sync::Mutex<u32>, &std::sync::Condvar, u32)>, take: &(dyn Fn(u32, &[u8]) -> KernelResult<T> + Sync)) -> KernelResult<Vec<T>> {
+	use std::sync::atomic::{AtomicU32, Ordering};
+	let next = AtomicU32::new(from);
+	// the first frame that failed, u32::MAX while none has
+	let failed = AtomicU32::new(u32::MAX);
+	let work = || {
+		let mut mine = Vec::new();
+		let (mut target, mut pixels) = (Target::new(), Vec::new());
+		while failed.load(Ordering::SeqCst) == u32::MAX {
+			let frame = next.fetch_add(1, Ordering::Relaxed);
+			if frame > to || frame < from {
+				break;
+			}
+			if let Some((done, wake, window)) = ahead {
+				let mut reached = done.lock().unwrap_or_else(|e| e.into_inner());
+				while frame >= reached.saturating_add(window) && frame < failed.load(Ordering::SeqCst) {
+					reached = wake.wait(reached).unwrap_or_else(|e| e.into_inner());
+				}
+				if frame > failed.load(Ordering::SeqCst) {
+					break;
+				}
+			}
+			let answer = draw_frame(p, &RenderRequest { view: view.clone(), frame, width, height }, &mut target, &mut pixels, channels).and_then(|_| take(frame, &pixels));
+			if answer.is_err() {
+				failed.fetch_min(frame, Ordering::SeqCst);
+				if let Some((done, wake, _)) = ahead {
+					// wake the threads waiting for frames to be taken, so they see the failure
+					let _held = done.lock().unwrap_or_else(|e| e.into_inner());
+					wake.notify_all();
+				}
+			}
+			mine.push((frame, answer));
+		}
+		mine
+	};
+	let mut done: Vec<(u32, KernelResult<T>)> = if workers == 1 {
+		work()
+	} else {
+		std::thread::scope(|scope| {
+			let handles: Vec<_> = (0..workers).map(|_| scope.spawn(work)).collect();
+			handles.into_iter().flat_map(|h| h.join().unwrap_or_else(|_| vec![(u32::MAX, Err(KernelError::new(ErrorCode::Io, "a drawing thread stopped")))])).collect()
+		})
+	};
+	done.sort_by_key(|(frame, _)| *frame);
+	done.into_iter().map(|(_, answer)| answer).collect()
 }
 
 /// `render_frames` on `threads` worker threads (0: one per core the machine reports; 1: the frames one by one, as
@@ -586,50 +765,72 @@ pub fn thread_count(threads: u32, frames: u32) -> u32 {
 /// (CONTRACT-HUMAN.md 6.1).
 #[allow(clippy::too_many_arguments)]
 pub fn render_frames_threaded(doc: &Document, view: &View, from: u32, to: u32, width: u32, height: u32, dir: &str, threads: u32) -> KernelResult<Vec<String>> {
-	if cfg!(target_arch = "wasm32") {
-		return Err(KernelError::new(ErrorCode::Unsupported, "frames writes files: the native kernel only"));
-	}
-	if to < from {
-		return Err(invalid("\"to\" is before \"from\""));
-	}
-	if to - from >= 28800 {
-		return Err(invalid("at most 28800 frames"));
-	}
-	check_size(width, height)?;
+	check_range(from, to, width, height, "frames writes files")?;
 	std::fs::create_dir_all(dir).map_err(|e| KernelError::new(ErrorCode::Io, format!("cannot make {dir}: {e}")))?;
 	let prepared = Prepared::of(doc)?;
-	let count = to - from + 1;
-	let workers = thread_count(threads, count);
-	if workers == 1 {
-		return (from..=to).map(|frame| write_frame(&prepared, view, frame, width, height, dir)).collect();
-	}
-	// each thread takes the next frame not taken yet; a failure stops the others from taking more
-	let next = std::sync::atomic::AtomicU32::new(from);
-	let failed = std::sync::atomic::AtomicBool::new(false);
-	let mut done: Vec<(u32, KernelResult<String>)> = std::thread::scope(|scope| {
-		let handles: Vec<_> = (0..workers)
-			.map(|_| {
-				scope.spawn(|| {
-					let mut mine = Vec::new();
-					while !failed.load(std::sync::atomic::Ordering::Relaxed) {
-						let frame = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-						if frame > to || frame < from {
-							break;
-						}
-						let answer = write_frame(&prepared, view, frame, width, height, dir);
-						if answer.is_err() {
-							failed.store(true, std::sync::atomic::Ordering::Relaxed);
-						}
-						mine.push((frame, answer));
-					}
-					mine
-				})
-			})
-			.collect();
-		handles.into_iter().flat_map(|h| h.join().unwrap_or_else(|_| vec![(u32::MAX, Err(KernelError::new(ErrorCode::Io, "a drawing thread stopped")))])).collect()
+	let write = |frame: u32, rgba: &[u8]| -> KernelResult<String> {
+		let path = format!("{}/frame-{frame:06}.png", dir.trim_end_matches('/'));
+		std::fs::write(&path, png::encode(width, height, rgba)).map_err(|e| KernelError::new(ErrorCode::Io, format!("cannot write {path}: {e}")))?;
+		Ok(path)
+	};
+	draw_range(&prepared, view, from, to, width, height, 4, thread_count(threads, to - from + 1), None, &write)
+}
+
+/// Frames `from..=to` of a view as raw video into `sink`, in frame order: each frame `width x height` pixels, rows
+/// top to bottom, 3 bytes a pixel (red, green, blue), the same pixels `render_frames` writes as PNG without their
+/// alpha (always 255). For an outside encoder reading `-f rawvideo -pix_fmt rgb24`. Drawn on `threads` threads as
+/// `render_frames_threaded` while the calling thread writes; a drawing thread waits rather than draw more than two
+/// frames a thread ahead of the frame `sink` takes next, so memory stays bounded however long the range. Answers
+/// the frame count written. On an error the first failing frame's error, or `Io` when `sink` refuses bytes; the
+/// frames before it were written. Native only.
+#[allow(clippy::too_many_arguments)]
+pub fn render_video(doc: &Document, view: &View, from: u32, to: u32, width: u32, height: u32, threads: u32, sink: &mut dyn std::io::Write) -> KernelResult<u32> {
+	use std::sync::{mpsc, Condvar, Mutex};
+	check_range(from, to, width, height, "video writes to an encoder")?;
+	let prepared = Prepared::of(doc)?;
+	let workers = thread_count(threads, to - from + 1);
+	// the next frame the sink takes, which the drawing threads wait on
+	let reached = Mutex::new(from);
+	let wake = Condvar::new();
+	let window = workers.saturating_mul(2);
+	let (send, receive) = mpsc::channel::<(u32, Vec<u8>)>();
+	let gone = || KernelError::new(ErrorCode::Io, "the encoder took no more frames");
+	let (drawn, refused) = std::thread::scope(|scope| {
+		let (prepared, reached, wake) = (&prepared, &reached, &wake);
+		let drawer = scope.spawn(move || {
+			let take = |frame: u32, rgb: &[u8]| send.send((frame, rgb.to_vec())).map_err(|_| gone());
+			draw_range(prepared, view, from, to, width, height, 3, workers, Some((reached, wake, window)), &take)
+		});
+		// frames finished before their turn wait here; a sink that refuses bytes stops the drawing (the channel closes)
+		let mut early = std::collections::BTreeMap::new();
+		let mut turn = from;
+		let mut refused = None;
+		for (frame, rgb) in receive.iter() {
+			early.insert(frame, rgb);
+			while let Some(rgb) = early.remove(&turn) {
+				if let Err(e) = sink.write_all(&rgb) {
+					refused = Some(KernelError::new(ErrorCode::Io, format!("the encoder took no more frames: {e}")));
+					break;
+				}
+				turn += 1;
+			}
+			// once the sink refuses, no thread waits for it: each draws its frame and finds the channel closed
+			*reached.lock().unwrap_or_else(|e| e.into_inner()) = if refused.is_some() { u32::MAX } else { turn };
+			wake.notify_all();
+			if refused.is_some() {
+				break;
+			}
+		}
+		drop(receive);
+		let drawn = drawer.join().unwrap_or_else(|_| Err(KernelError::new(ErrorCode::Io, "a drawing thread stopped")));
+		(drawn, refused)
 	});
-	done.sort_by_key(|(frame, _)| *frame);
-	done.into_iter().map(|(_, answer)| answer).collect()
+	if let Some(e) = refused {
+		return Err(e);
+	}
+	let written = drawn?.len() as u32;
+	sink.flush().map_err(|e| KernelError::new(ErrorCode::Io, format!("the encoder took no more frames: {e}")))?;
+	Ok(written)
 }
 
 /// The PNG bytes of an image (8-bit RGBA, no interlace). The same image gives the same bytes on every machine.

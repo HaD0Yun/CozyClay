@@ -25,6 +25,9 @@
 //!       last of them when --from and --to are left out, a frame no shot owns through the shot before it, held
 //!       (the Studio draws such a frame through its page's camera; CONTRACT-HUMAN.md 6.1, 10b). --threads: 1 (the
 //!       default) draws the frames one by one, 0 on one thread per core; the bytes are the same.
+//!   cozykernel video <project file> --out <mp4> [--from a --to b] [--view plan|shot|timeline] [--shot s]
+//!       [--width w] [--height h] [--threads n] [--fps n]
+//!       the frames the frames command draws, handed to ffmpeg as raw video through a pipe (src/video.rs).
 //!
 //! Exit codes: 0 done, 1 the kernel answered an error, 2 the command line was not understood.
 
@@ -33,7 +36,9 @@ use std::io::{BufRead, Write};
 use cc_doc::Value;
 use cc_kernel::Kernel;
 
-const USAGE: &str = "usage: cozykernel serve [--root <dir>] | call <request json> | roundtrip <file> | summary <file> | version\n       cozykernel eval <script file> [--doc <file>] [--out <file>] [--strict]\n       cozykernel measure <file> [--frames a,b]\n       cozykernel render <file> --out <png> [--view plan|shot|sheet|timeline] [--shot s] [--frame n] [--frames a,b] [--width w] [--height h]\n       cozykernel frames <file> --dir <dir> [--from a --to b] [--view plan|shot|timeline] [--shot s] [--width w] [--height h] [--threads n]";
+mod video;
+
+const USAGE: &str = "usage: cozykernel serve [--root <dir>] | call <request json> | roundtrip <file> | summary <file> | version\n       cozykernel eval <script file> [--doc <file>] [--out <file>] [--strict]\n       cozykernel measure <file> [--frames a,b]\n       cozykernel render <file> --out <png> [--view plan|shot|sheet|timeline] [--shot s] [--frame n] [--frames a,b] [--width w] [--height h]\n       cozykernel frames <file> --dir <dir> [--from a --to b] [--view plan|shot|timeline] [--shot s] [--width w] [--height h] [--threads n]\n       cozykernel video <file> --out <mp4> [--from a --to b] [--view plan|shot|timeline] [--shot s] [--width w] [--height h] [--threads n] [--fps n]";
 
 fn usage() -> i32 {
 	eprintln!("{USAGE}");
@@ -361,11 +366,12 @@ fn run(args: &[String]) -> i32 {
 			None => usage(),
 		},
 		Some("version") => one(&mut kernel, "{\"method\":\"version\"}"),
-		Some(command @ ("eval" | "measure" | "render" | "frames")) => match Flags::parse(args, &["strict"]) {
+		Some(command @ ("eval" | "measure" | "render" | "frames" | "video")) => match Flags::parse(args, &["strict"]) {
 			Some(flags) => match command {
 				"eval" => eval_file(&flags),
 				"measure" => measure_file(&flags),
 				"render" => render_file(&flags),
+				"video" => video::video_file(&flags),
 				_ => frames_file(&flags),
 			},
 			None => usage(),
