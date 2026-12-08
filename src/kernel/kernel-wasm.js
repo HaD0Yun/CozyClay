@@ -20,17 +20,36 @@ function surface(exports) {
 	return { call };
 }
 
+/** Imports for every function the module asks for, each throwing when called (none is on a kernel method's path). */
+function stubImports(module) {
+	const imports = {};
+	for (const { module: from, name, kind } of WebAssembly.Module.imports(module)) {
+		if (kind !== "function") throw new Error(`the scene kernel asks for a ${kind} import (${from}.${name})`);
+		(imports[from] ??= {})[name] = () => { throw new Error(`the scene kernel called ${from}.${name}, which the page does not give`); };
+	}
+	return imports;
+}
+
+/**
+ * The module with a throwing stub for each import it asks for: the module links the GPU layer (the viewport's draw
+ * list types), whose generated imports no kernel method calls.
+ */
+async function instantiate(bytes) {
+	const module = await WebAssembly.compile(bytes);
+	return WebAssembly.instantiate(module, stubImports(module));
+}
+
 /** The kernel module, loaded once: a promise of { call(request) -> response }. */
 export function loadKernelWasm() {
 	if (loading) return loading;
 	const fs = globalThis.process?.getBuiltinModule?.("node:fs");
 	loading = (fs && url.protocol === "file:"
-		? Promise.resolve(fs.readFileSync(url)).then(bytes => WebAssembly.instantiate(bytes, {}))
+		? Promise.resolve(fs.readFileSync(url)).then(instantiate)
 		: fetch(url).then(response => {
 			if (!response.ok) throw new Error(`the scene kernel did not load (${response.status})`);
 			return response.arrayBuffer();
-		}).then(bytes => WebAssembly.instantiate(bytes, {})))
-		.then(({ instance }) => surface(instance.exports));
+		}).then(instantiate))
+		.then(instance => surface(instance.exports));
 	loading.catch(() => { loading = null; });
 	return loading;
 }

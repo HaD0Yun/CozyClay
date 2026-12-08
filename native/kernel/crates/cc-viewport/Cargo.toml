@@ -1,0 +1,22 @@
+[package]
+name = "cc-viewport"
+description = "The Studio viewport drawn by the kernel: cc-view's session and draw list, sculpt meshes from cc-shape, drawn by cc-gpu (WebGPU in the page, Metal or Vulkan natively). See PORT-page.md."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+cc-doc = { workspace = true }
+cc-gpu = { workspace = true }
+cc-view = { workspace = true }
+cc-shape = { workspace = true }
+wgpu = { workspace = true }
+
+# The page's module (src/kernel/viewport/): the bindings wgpu's WebGPU backend already pulls in (PORT-FULL.md).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "=0.4.80"

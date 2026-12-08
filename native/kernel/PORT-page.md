@@ -1,0 +1,74 @@
+# The Studio page behind one switch: the viewport drawn by the kernel (last lane "page")
+
+The last lane of PORT-FULL.md that binds the groups into the page: cc-view's viewport session (screen group), cc-shape's
+meshes (shape group) and cc-gpu's renderer (picture group) drawing the Studio's main pane on the browser's WebGPU
+device, behind the page switch `COZYCLAY_KERNEL_VIEW=1`. Nothing is ported here: the lane binds what the groups ported.
+The React panels, text input and layout do not change; three.js stays in the tree and keeps running under the switch.
+
+## What is where
+
+| path | what |
+|---|---|
+| `crates/cc-viewport/src/list.rs` | cc-view's draw as cc-gpu's draw list: each `Material::Program` cc-view hands over becomes the cc-gpu kind of its three.js class with the same numbers (as `cc_gpu::from_trace` reads a recorded material); a sculpt part's look is `cc_gpu::material_look` (`lookMaterial`) over the part's own fields; a sculpt part's mesh is `cc_shape` (`buildSculptGroup`), matched by the placed part id; a scatter part becomes one item per instance; the stage rig's casting lights take the shadow `cc_gpu::lights::stage_lights` gives them. `fill_shapes` and `bind()` give cc-view the same meshes for its pickers (`cc_view::scene::set_shape_meshes`) |
+| `crates/cc-viewport/src/paint.rs` | the session's picture: `session_list` (with three's camera view offset, which `frame.rs` has no field for, drawn as a wider frustum and cut), `finish` (rows flipped, overlays), `paint_native`; `SIGN` |
+| `crates/cc-viewport/src/web.rs` | the page's module (wasm32): `call` (the `view.*` JSON envelope of cc-view's surface), `start_gpu` (WebGPU device), `paint(view)` (draw, read back with the browser's asynchronous map, RGBA rows), `last_paint` |
+| `crates/cc-viewport/examples/viewport-picture.rs` | the same code path natively (Metal, Vulkan): `kernel.png` per captured frame |
+| `crates/cc-viewport/tools/viewport-sheet.mjs` | capture the three.js viewport and the switched page's kernel canvas on the picture group's 24 sheet frames; measure (PORT-FULL.md line 4) and side by side sheets |
+| `crates/cc-viewport/tools/open-check.mjs` | saved projects opened in the page (seeded, then the page's own Open): errors, project form, what the kernel viewport did |
+| `src/kernel/viewport/` | the built module (`cc_viewport_bg.wasm`, `cc_viewport.js`, generated) |
+| `src/kernel/view-wasm.js` | loads the module: `{ call, view, startGpu, paint }` (`viewModule(bytes)` still reads a plain C-ABI module for the screen tools) |
+| `src/kernel/view-canvas.js` | the kernel canvas over the main pane (no pointer events), repainted on request |
+| `src/kernel/view-page.js` | the page's setup and state read as the screen oracle reads them, so the session opens by itself |
+| `src/kernel/view-shadow.js` | the session beside the three.js viewport (screen-page) plus: WebGPU start, the painter, auto open, a loaded document taken by the session |
+| `src/App.jsx`, `vite.config.js` | the one place that chooses: the switch's two effects (human projects on the kernel bridge, the viewport session), as screen-page's patch, with `appContext` handed to the viewport |
+
+Small changes outside the lane's folders, each named: `cc-gpu/src/device.rs` (`draw` split into `draw_target` and
+the read-back, and `color_texture` for the page; no behaviour change), `cc-view/src/page/surface.rs` (`with_view`),
+`cc-view/src/scene/mod.rs` (`set_shape_meshes`: a draw's sculpt stand-ins filled by a binder; nothing changes when none
+is set), `cc-shape/src/run.rs` (the oracle runner compiled again after shapes-recipe and shapes-cut met: `ViewPolygon`
+rows written whole, the compare functions' `Result`s mapped), `src/kernel/kernel-wasm.js` (screen-page's import stub
+patch, the stub kept in the file so a box project does not load the viewport's glue).
+
+## Build
+
+```
+cd native/kernel
+cargo build -j 2 --release --target wasm32-unknown-unknown -p cc-viewport --lib
+wasm-bindgen --target web --no-typescript --out-dir ../../src/kernel/viewport target/wasm32-unknown-unknown/release/cc_viewport.wasm
+```
+
+`wasm-bindgen` is the command-line generator of wasm-bindgen 0.2.130 (MIT OR Apache-2.0), the same version the GPU
+layer already pulls in (PORT-FULL.md); it is a build tool, not a dependency of the module. The crate's direct
+dependencies are workspace crates, `wgpu`, and on wasm32 `wasm-bindgen` and `wasm-bindgen-futures` (both named in
+PORT-FULL.md).
+
+## Measure
+
+```
+COZYCLAY_KERNEL_VIEW=1 COZYCLAY_FIGURE=cube COZYCLAY_LIVE_PORT=5675 node node_modules/vite/bin/vite.js --port 5671 --strictPort --host 127.0.0.1
+node native/kernel/tools/oracle/screen/page-switch/replay-switch.mjs <projects> <cases> <out> --port 5671 --cdp 5672 --shard i/3
+node native/kernel/tools/oracle/screen/compare.mjs <js-a> <out>/kernel --part all|camera|selection|doc
+node native/kernel/crates/cc-viewport/tools/viewport-sheet.mjs capture <picture corpus> <frames> [--finish off]
+cargo run -j 2 --release -p cc-viewport --example viewport-picture -- <frames>
+node native/kernel/crates/cc-viewport/tools/viewport-sheet.mjs sheet <frames> <sheets> [--right kernel]
+node native/kernel/crates/cc-viewport/tools/open-check.mjs <out.json> <project>...
+```
+
+Switch off: the same vite command without `COZYCLAY_KERNEL_VIEW`, then `oracle.mjs replay` against `js-a`.
+
+## Interface needs (for whoever extends frame.rs)
+
+- A camera view offset (or the projection matrix itself): the page's editor camera has one (dualview); cc-viewport
+  draws a wider frustum and cuts the window out of it.
+- The editor's finish (toon look): the viewport draws through `stage-finish.js` (beauty, prepasses, marks, finish
+  quad, composite) by default; cc-gpu has the finish pass but no draw loop composes the passes from a draw list, and
+  its read-back blocks (no browser path). Not bound: the kernel canvas shows the stock lit draw.
+- The environment light of the stage (`look.environment` is None in cc-view's list), the deck's grid lines
+  (`room.jsx makeDeckMaterial`, a program the device does not draw), per-instance colours of scatter parts.
+
+## Rules touched (RULES.md)
+
+1, 2: nothing made for one object, motion or scene; the binding reads three.js class names and the stage rig as the JS
+does (props.jsx draws a plane primitive double sided: kept, named). 3: nothing removed. 7: every number in the lane's
+handoff is measured; what is not bound is listed above. 10: with the switch off the page gives the base's states on
+the 87 recorded cases (all parts).

@@ -455,6 +455,25 @@ impl GpuRenderer {
 	/// Draws `list` into a target of `format` with `samples`, in `mode`, and reads the resolved target back (rows in
 	/// GL's order, bottom up, as `readRenderTargetPixels`; `bytes_per_pixel` 4 or 8).
 	fn draw(&mut self, list: &DrawList, target: Target, mode: Mode) -> Result<Vec<u8>, GpuError> {
+		let (resolve, bpp) = self.draw_target(list, target, mode)?;
+		Ok(read_texture(&self.gpu, &resolve, target.width, target.height, bpp))
+	}
+
+	/// The colour picture of `list` drawn into a texture (RGBA8 unorm, rows in GL's order), not read back: the page's
+	/// viewport (WebGPU) reads it back with the browser's own asynchronous map, where `read_texture` cannot wait. The
+	/// caller flips the rows and lays the overlays on as `render` does (`Output::Color`).
+	pub fn color_texture(&mut self, list: &DrawList, target: Target) -> Result<wgpu::Texture, GpuError> {
+		if target.width == 0 || target.height == 0 {
+			return Err(GpuError(format!("a target of {} x {}", target.width, target.height)));
+		}
+		if !list.look.passes.is_empty() {
+			return Err(GpuError(format!("the look's screen passes ({}) are picture-finish's (finish::finish_pass), not landed", list.look.passes.iter().map(|p| p.program.as_str()).collect::<Vec<_>>().join(", "))));
+		}
+		Ok(self.draw_target(list, target, Mode::Color)?.0)
+	}
+
+	/// `draw` up to the resolved target (and its bytes per pixel), before the read-back.
+	fn draw_target(&mut self, list: &DrawList, target: Target, mode: Mode) -> Result<(wgpu::Texture, u32), GpuError> {
 		self.skipped.clear();
 		// render-passes.js: in the depth pass a see-through mesh draws its distance as a veil at its cover
 		let veiled;
@@ -699,7 +718,7 @@ impl GpuRenderer {
 		}
 		self.gpu.queue.submit([enc.finish()]);
 		let bpp = if fmt == 2 { 8 } else { 4 };
-		Ok(read_texture(&self.gpu, &resolve, target.width, target.height, bpp))
+		Ok((resolve, bpp))
 	}
 }
 

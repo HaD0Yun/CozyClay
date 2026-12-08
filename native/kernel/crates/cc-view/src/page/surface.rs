@@ -38,6 +38,11 @@ fn with<T>(name: &str, f: impl FnOnce(&mut Studio) -> T) -> Result<T, String> {
 	VIEWS.with(|views| views.borrow_mut().get_mut(name).map(f).ok_or_else(|| format!("no viewport session \"{name}\" is open (view.open)")))
 }
 
+/// The open session `name`, for a caller that draws it (the page's viewport, crate cc-viewport).
+pub fn with_view<T>(name: &str, f: impl FnOnce(&mut Studio) -> T) -> Result<T, String> {
+	with(name, f)
+}
+
 fn state_of(s: &Studio) -> Value {
 	oracle::state_value(&s.state())
 }

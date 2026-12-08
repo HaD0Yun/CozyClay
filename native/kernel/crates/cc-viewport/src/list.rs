@@ -1,0 +1,373 @@
+//! cc-view's draw (the document at a frame as the viewport draws it) as the draw list cc-gpu draws.
+//!
+//! cc-view (lane screen-scene) hands every material as `Material::Program { program: "<js file>#<export>" }` with the
+//! JS parameters, and every sculpt part over an empty stand-in geometry (the shape group's mesh). This file binds the
+//! two groups that landed since: each material becomes the cc-gpu kind of its three.js class with the same numbers
+//! (as `cc_gpu::from_trace` does for a recorded three.js material), a sculpt part's look comes from
+//! `cc_gpu::material_look` (`lookMaterial`), and a sculpt part's mesh from `cc_shape` (`buildSculptGroup`), matched by
+//! the placed part id the item is named by. Nothing is drawn that cc-view did not hand over.
+use cc_doc::json::Value;
+use cc_gpu::frame::*;
+use cc_view::scene::SceneDraw;
+use std::collections::HashMap;
+
+/// What the binding did, for the page's QA hook and the measure (counts by kind).
+#[derive(Debug, Clone, Default)]
+pub struct Report {
+	pub items: usize,
+	/// sculpt part items given their cc-shape mesh, and those left empty (with why)
+	pub sculpt_meshes: usize,
+	pub sculpt_missing: Vec<(String, u32)>,
+	/// instanced sculpt parts (scatter) expanded into one item per instance
+	pub instances: usize,
+	/// stage lights given the shadow the picture group's stage rig casts
+	pub shadows: usize,
+	/// materials by the cc-gpu kind they became; programs cc-gpu has no shader for keep their name
+	pub kinds: Vec<(String, u32)>,
+}
+
+fn count(list: &mut Vec<(String, u32)>, key: impl Into<String>) {
+	let key = key.into();
+	match list.iter_mut().find(|(k, _)| *k == key) {
+		Some(e) => e.1 += 1,
+		None => list.push((key, 1)),
+	}
+}
+
+impl Report {
+	pub fn to_value(&self) -> Value {
+		let pairs = |l: &Vec<(String, u32)>| Value::Obj(l.iter().map(|(k, n)| (k.clone(), Value::Num(*n as f64))).collect());
+		Value::obj(vec![
+			("items", Value::Num(self.items as f64)),
+			("sculptMeshes", Value::Num(self.sculpt_meshes as f64)),
+			("sculptMissing", pairs(&self.sculpt_missing)),
+			("instances", Value::Num(self.instances as f64)),
+			("shadows", Value::Num(self.shadows as f64)),
+			("kinds", pairs(&self.kinds)),
+		])
+	}
+}
+
+fn uniform<'a>(uniforms: &'a [(String, Param)], key: &str) -> Option<&'a Param> {
+	uniforms.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+}
+fn ufloat(uniforms: &[(String, Param)], key: &str, d: f32) -> f32 {
+	match uniform(uniforms, key) {
+		Some(Param::Float(x)) => *x,
+		_ => d,
+	}
+}
+fn ubool(uniforms: &[(String, Param)], key: &str, d: bool) -> bool {
+	match uniform(uniforms, key) {
+		Some(Param::Bool(b)) => *b,
+		_ => d,
+	}
+}
+fn ucolor(uniforms: &[(String, Param)], key: &str, d: Rgb) -> Rgb {
+	match uniform(uniforms, key) {
+		Some(Param::Vec3(c)) => *c,
+		Some(Param::Floats(f)) if f.len() == 3 => [f[0], f[1], f[2]],
+		_ => d,
+	}
+}
+
+/// The material base three.js gives a material of these parameters (polygon offset and alpha test read from the
+/// parameters cc-view kept; the rest cc-view filled from the same parameters).
+fn base_of(base: &MaterialBase, uniforms: &[(String, Param)]) -> MaterialBase {
+	let mut b = base.clone();
+	if ubool(uniforms, "polygonOffset", false) {
+		b.polygon_offset = Some((ufloat(uniforms, "polygonOffsetFactor", 0.0), ufloat(uniforms, "polygonOffsetUnits", 0.0)));
+	}
+	b.alpha_test = ufloat(uniforms, "alphaTest", 0.0);
+	if let Some(Param::Bool(f)) = uniform(uniforms, "fog") {
+		b.fog = *f;
+	}
+	b
+}
+
+/// The sculpt part an item draws: its object (by the `sceneObjectId` owner mark) and the placed part (by the item's
+/// name, the placed id `buildSculptGroup` names its meshes by).
+struct Sculpts<'a> {
+	scene: &'a Value,
+	groups: HashMap<String, Built>,
+}
+
+type Built = std::rc::Rc<Result<(Vec<Value>, Vec<cc_shape::group::GroupMesh>), String>>;
+
+thread_local! {
+	/// Groups already built, by recipe text: a session draws the same objects at every event (the JS shares a
+	/// sculpt's geometry the same way, shared-sculpt.js). Emptied when it holds more than 512 recipes.
+	static BUILT: std::cell::RefCell<HashMap<String, Built>> = std::cell::RefCell::new(HashMap::new());
+}
+
+impl<'a> Sculpts<'a> {
+	fn object(&self, id: &str) -> Option<&'a Value> {
+		self.scene.get("objects").and_then(Value::as_arr)?.iter().find(|o| o.get("id").and_then(Value::as_str) == Some(id))
+	}
+	fn group(&mut self, id: &str) -> &Result<(Vec<Value>, Vec<cc_shape::group::GroupMesh>), String> {
+		if !self.groups.contains_key(id) {
+			let built: Built = match self.object(id).and_then(|o| o.get("recipe")) {
+				None => std::rc::Rc::new(Err("no recipe".to_string())),
+				Some(recipe) => {
+					let key = recipe.to_json();
+					if let Some(b) = BUILT.with(|c| c.borrow().get(&key).cloned()) {
+						b
+					} else {
+					let parts = cc_shape::recipe::expand_sculpt_parts(recipe);
+					let steps = cc_shape::run::crate_steps();
+					let mut warn = vec![];
+					let b: Built = std::rc::Rc::new(match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cc_shape::group::try_build_sculpt_group_with(&parts, &steps, &mut warn))) {
+						Ok(Ok(meshes)) => Ok((parts, meshes)),
+						Ok(Err(e)) => Err(format!("refused: {e}")),
+						Err(_) => Err("panicked".to_string()),
+					});
+					BUILT.with(|c| {
+						let mut c = c.borrow_mut();
+						if c.len() > 512 {
+							c.clear();
+						}
+						c.insert(key, b.clone());
+					});
+					b
+					}
+				}
+			};
+			self.groups.insert(id.to_string(), built);
+		}
+		&*self.groups[id]
+	}
+}
+
+/// A cc-shape geometry as a cc-gpu mesh (positions, normals, uv, colours, index, groups, draw range).
+pub fn mesh_of(g: &cc_shape::buffer::Geometry) -> Mesh {
+	let vec3 = |name: &str| -> Vec<Vec3> {
+		match g.attribute(name) {
+			Some(a) if a.size >= 3 => a.array.chunks_exact(a.size).map(|c| [c[0], c[1], c[2]]).collect(),
+			_ => vec![],
+		}
+	};
+	let uvs = match g.attribute("uv") {
+		Some(a) if a.size >= 2 => a.array.chunks_exact(a.size).map(|c| [c[0], c[1]]).collect(),
+		_ => vec![],
+	};
+	let mut mesh = Mesh {
+		positions: vec3("position"),
+		normals: vec3("normal"),
+		uvs,
+		colors: vec3("color"),
+		indices: g.index.clone().unwrap_or_default(),
+		topology: Some(Topology::Triangles),
+		groups: g.groups.iter().map(|gr| (gr.start as u32, gr.count as u32, gr.material_index as u32)).collect(),
+	};
+	// drawRange: a range narrower than the geometry draws only that range (one group over it)
+	let total = if mesh.indices.is_empty() { mesh.positions.len() } else { mesh.indices.len() };
+	let (start, count) = (g.draw_range.0, g.draw_range.1.unwrap_or(usize::MAX));
+	if (start > 0 || count < total) && mesh.groups.is_empty() {
+		let end = total.min(start.saturating_add(count));
+		mesh.groups.push((start as u32, end.saturating_sub(start) as u32, 0));
+	}
+	mesh
+}
+
+fn mul(a: &Mat4, b: &[f32]) -> Mat4 {
+	let mut o = [0f32; 16];
+	for c in 0..4 {
+		for r in 0..4 {
+			let mut s = 0f64;
+			for k in 0..4 {
+				s += a[k * 4 + r] as f64 * b[c * 4 + k] as f64;
+			}
+			o[c * 4 + r] = s as f32;
+		}
+	}
+	o
+}
+
+/// The draw list cc-gpu draws for `draw`, the document's active scene `scene`.
+pub fn gpu_list(draw: &SceneDraw, scene: &Value) -> (DrawList, Report) {
+	let src = &draw.list;
+	let mut report = Report::default();
+	let mut list = DrawList { meshes: src.meshes.clone(), textures: src.textures.clone(), materials: Vec::with_capacity(src.materials.len()), items: Vec::with_capacity(src.items.len()), lights: src.lights.clone(), camera: src.camera.clone(), look: src.look.clone(), overlays: src.overlays.clone(), layer: src.layer };
+	// the stage rig's shadows: cc-view hands each light with `shadow: None`; the picture group's stage lights
+	// (`cc_gpu::lights::stage_lights`, stage-lighting.js and room.jsx StageLights) carry the shadow each casting light
+	// has. Taken light by light where the kinds line up, the numbers staying cc-view's.
+	let stage = scene.get("stage").unwrap_or(&Value::Null);
+	let rig = cc_gpu::lights::stage_lights(stage);
+	let kind = |l: &Light| std::mem::discriminant(l);
+	for (i, l) in list.lights.iter_mut().enumerate() {
+		// the rig comes first and has no owner marks (an object's light has its `sceneObjectId`)
+		if !draw.light_owners.get(i).map_or(false, |o| o.is_null() || o.as_obj().map_or(false, |f| f.is_empty())) {
+			break;
+		}
+		let Some(r) = rig.get(i).filter(|r| kind(r) == kind(l)) else { break };
+		let shadow = match r {
+			Light::Directional { shadow, .. } | Light::Point { shadow, .. } | Light::Spot { shadow, .. } => shadow.clone(),
+			_ => None,
+		};
+		match l {
+			Light::Directional { shadow: s, .. } | Light::Point { shadow: s, .. } | Light::Spot { shadow: s, .. } => {
+				if shadow.is_some() {
+					report.shadows += 1;
+				}
+				*s = shadow;
+			}
+			_ => {}
+		}
+	}
+	let mut sculpts = Sculpts { scene, groups: HashMap::new() };
+	// a material is converted once per (material, item kind)
+	let mut converted: HashMap<(u32, String), MaterialId> = HashMap::new();
+	let mut sculpt_mesh_ids: HashMap<(String, String), MeshId> = HashMap::new();
+	for (item, info) in src.items.iter().zip(&draw.info) {
+		let mut mesh_id = item.mesh;
+		let mut instances: Option<(usize, Vec<f32>, Option<Vec<f32>>)> = None;
+		let object_id = info.owner.get("sceneObjectId").and_then(Value::as_str).map(String::from);
+		// cc-view's stand-in for the shape group's mesh (summary null; filled by `fill_shapes` when bound)
+		let is_sculpt_part = info.geometry.is_null() && info.owner.get("sceneObjectId").is_some() && matches!(info.kind.as_str(), "Mesh" | "InstancedMesh");
+		let mut part: Option<Value> = None;
+		if is_sculpt_part {
+			if let Some(oid) = &object_id {
+				match sculpts.group(oid) {
+					Ok((parts, meshes)) => {
+						part = parts.iter().find(|p| p.get("id").and_then(Value::as_str) == Some(info.name.as_str())).cloned();
+						match meshes.iter().find(|m| m.name == info.name) {
+							Some(m) => {
+								if src.meshes[item.mesh.0 as usize].positions.is_empty() {
+									let key = (oid.clone(), info.name.clone());
+									mesh_id = *sculpt_mesh_ids.entry(key).or_insert_with(|| {
+										list.meshes.push(mesh_of(&m.geometry));
+										MeshId(list.meshes.len() as u32 - 1)
+									});
+								}
+								if let Some(i) = &m.instances {
+									instances = Some((i.count, i.matrix.clone(), i.color.clone()));
+								}
+								report.sculpt_meshes += 1;
+							}
+							None => count(&mut report.sculpt_missing, "part not built"),
+						}
+					}
+					Err(e) => count(&mut report.sculpt_missing, e.clone()),
+				}
+			} else {
+				count(&mut report.sculpt_missing, "no owner object");
+			}
+		}
+		let mut mats = Vec::with_capacity(item.materials.len());
+		for (j, mid) in item.materials.iter().enumerate() {
+			let kind = info.material_types.get(j).cloned().unwrap_or_default();
+			let key = (mid.0, if part.is_some() { format!("{kind} {}/{}", object_id.clone().unwrap_or_default(), info.name) } else { format!("{kind} {}", info.geometry.get("type").and_then(Value::as_str).unwrap_or("")) });
+			if let Some(id) = converted.get(&key) {
+				mats.push(*id);
+				continue;
+			}
+			let m = material(&src.materials[mid.0 as usize], &kind, info, part.as_ref(), &mut report);
+			list.materials.push(m);
+			let id = MaterialId(list.materials.len() as u32 - 1);
+			converted.insert(key, id);
+			mats.push(id);
+		}
+		// a scatter part's instance colours ride on the instances; cc-gpu has no per-instance colour (PORT-FULL
+		// interface need 3): each instance is its own item, with the part's material
+		match instances {
+			Some((n, matrices, _colors)) => {
+				for k in 0..n {
+					let Some(m) = matrices.get(k * 16..k * 16 + 16) else { break };
+					list.items.push(Item { mesh: mesh_id, transform: mul(&item.transform, m), materials: mats.clone(), ..item.clone() });
+					report.instances += 1;
+				}
+			}
+			None => list.items.push(Item { mesh: mesh_id, materials: mats, ..item.clone() }),
+		}
+		report.items += 1;
+	}
+	(list, report)
+}
+
+/// One cc-view material as the cc-gpu kind of its three.js class.
+fn material(m: &Material, kind: &str, info: &cc_view::scene::ItemInfo, part: Option<&Value>, report: &mut Report) -> Material {
+	let Material::Program { base, program, uniforms } = m else {
+		count(&mut report.kinds, "as given");
+		return m.clone();
+	};
+	// a sculpt part's look: lookMaterial over the part's own fields (cc-view keeps the preset's name as text, which
+	// its uniforms do not carry), or autoFlat's plain standard material under auto colour
+	if program == "src/material-look.js#lookMaterial" {
+		if let Some(part) = part {
+			let look = cc_gpu::material_look::LookInput::from(part);
+			count(&mut report.kinds, "lookMaterial");
+			return cc_gpu::material_look::material_of(&cc_gpu::material_look::look_mat(&look, None));
+		}
+	}
+	let mut base = base_of(base, uniforms);
+	// props.jsx Primitive: a plane is drawn double sided (the side cc-view passes as text)
+	if program == "src/props.jsx#Primitive" && info.geometry.get("type").and_then(Value::as_str) == Some("PlaneGeometry") {
+		base.side = Side::Double;
+	}
+	let color = ucolor(uniforms, "color", [1.0, 1.0, 1.0]);
+	let out = match kind {
+		"MeshStandardMaterial" => Material::Standard {
+			base,
+			color,
+			roughness: ufloat(uniforms, "roughness", 1.0),
+			metalness: ufloat(uniforms, "metalness", 0.0),
+			emissive: ucolor(uniforms, "emissive", [0.0; 3]),
+			emissive_intensity: ufloat(uniforms, "emissiveIntensity", 1.0),
+			flat_shading: ubool(uniforms, "flatShading", false),
+			map: None,
+			normal_map: None,
+			roughness_map: None,
+			env_map_intensity: ufloat(uniforms, "envMapIntensity", 1.0),
+		},
+		"MeshPhysicalMaterial" => Material::Physical {
+			base,
+			color,
+			roughness: ufloat(uniforms, "roughness", 1.0),
+			metalness: ufloat(uniforms, "metalness", 0.0),
+			emissive: ucolor(uniforms, "emissive", [0.0; 3]),
+			emissive_intensity: ufloat(uniforms, "emissiveIntensity", 1.0),
+			flat_shading: ubool(uniforms, "flatShading", false),
+			map: None,
+			clearcoat: ufloat(uniforms, "clearcoat", 0.0),
+			clearcoat_roughness: ufloat(uniforms, "clearcoatRoughness", 0.0),
+			transmission: ufloat(uniforms, "transmission", 0.0),
+			thickness: ufloat(uniforms, "thickness", 0.0),
+			ior: ufloat(uniforms, "ior", 1.5),
+			sheen: ufloat(uniforms, "sheen", 0.0),
+			sheen_color: ucolor(uniforms, "sheenColor", [0.0; 3]),
+		},
+		"MeshBasicMaterial" => Material::Basic { base, color, map: None },
+		"LineBasicMaterial" => Material::Line { base, color, width: ufloat(uniforms, "linewidth", 1.0) },
+		"SpriteMaterial" => Material::Sprite { base, color, map: None, size_attenuation: ubool(uniforms, "sizeAttenuation", true) },
+		_ => {
+			count(&mut report.kinds, format!("program {program}"));
+			return Material::Program { base, program: program.clone(), uniforms: uniforms.clone() };
+		}
+	};
+	count(&mut report.kinds, kind);
+	out
+}
+
+/// cc-view's `ShapeMeshes`: every sculpt part's stand-in mesh of `draw` filled with its cc-shape mesh (one mesh per
+/// part; a scatter part's instances stay one item, as cc-view hands it). `doc` is `{ activeSceneId, scene }`.
+pub fn fill_shapes(doc: &Value, draw: &mut SceneDraw) {
+	let scene = doc.get("scene").unwrap_or(&Value::Null);
+	let mut sculpts = Sculpts { scene, groups: HashMap::new() };
+	for (item, info) in draw.list.items.iter().zip(&draw.info) {
+		let m = item.mesh.0 as usize;
+		if !info.geometry.is_null() || !draw.list.meshes[m].positions.is_empty() || !matches!(info.kind.as_str(), "Mesh" | "InstancedMesh") {
+			continue;
+		}
+		let Some(oid) = info.owner.get("sceneObjectId").and_then(Value::as_str) else { continue };
+		if let Ok((_, meshes)) = sculpts.group(oid) {
+			if let Some(g) = meshes.iter().find(|g| g.name == info.name) {
+				draw.list.meshes[m] = mesh_of(&g.geometry);
+			}
+		}
+	}
+}
+
+/// Binds cc-shape's meshes into cc-view's draws on this thread (the page's module and the native tools call it once).
+pub fn bind() {
+	cc_view::scene::set_shape_meshes(Some(fill_shapes));
+}
