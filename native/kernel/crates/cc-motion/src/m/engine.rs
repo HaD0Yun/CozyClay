@@ -1453,7 +1453,6 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 				for i in 0..2 {
 					crate::m::hand_hold::keep_slot(&mut c, &u, i);
 				}
-				if std::env::var("CC_DBG85").is_ok() && f == 85.0 { eprintln!("DBG85 pass {pass} u.s15 {} palms {}", crate::js::to_json(&u.hands.as_ref().unwrap()[1].palm.clone().unwrap_or_default().get("slot").get("samples").get("15").clone()).to_json(), crate::js::to_json(&jsv::at(c.palms.as_ref().unwrap_or(&JsVal::Undef), 1).get("samples").get("15").clone()).to_json()); }
 				crate::m::hand_touch::meet_points(&mut c, &u)?;
 				c.pose_now = Some(tilted(&tilt(&c), c.solved.as_ref().unwrap()));
 				let cid = c.id.clone().unwrap_or_default();
