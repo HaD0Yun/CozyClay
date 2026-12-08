@@ -258,6 +258,8 @@ pub struct GpuRenderer {
 	pipelines: HashMap<PipeKey, wgpu::RenderPipeline>,
 	/// what the last draw could not draw (unknown programs), by name and count, for the caller's report
 	pub skipped: Vec<(String, u32)>,
+	/// the lit program's own WGSL in place of `lit::WGSL` (a lane testing its lit shader against this interface)
+	pub lit_source: Option<String>,
 }
 
 struct Layouts {
@@ -265,6 +267,8 @@ struct Layouts {
 	object: wgpu::BindGroupLayout,
 	material: wgpu::BindGroupLayout,
 	pipeline: wgpu::PipelineLayout,
+	lights: wgpu::BindGroupLayout,
+	lit_pipeline: wgpu::PipelineLayout,
 	white: wgpu::TextureView,
 	cube: wgpu::TextureView,
 	sampler: wgpu::Sampler,
@@ -289,7 +293,7 @@ enum Mode {
 
 impl GpuRenderer {
 	pub fn new(gpu: Gpu) -> GpuRenderer {
-		GpuRenderer { gpu, layouts: None, modules: HashMap::new(), pipelines: HashMap::new(), skipped: vec![] }
+		GpuRenderer { gpu, layouts: None, modules: HashMap::new(), pipelines: HashMap::new(), skipped: vec![], lit_source: None }
 	}
 
 	fn layouts(&mut self) -> &Layouts {
@@ -312,6 +316,21 @@ impl GpuRenderer {
 			entries.push(wgpu::BindGroupLayoutEntry { binding: 14, visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None });
 			let material = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("material"), entries: &entries });
 			let pipeline = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("unlit"), bind_group_layouts: &[Some(&frame), Some(&object), Some(&material)], immediate_size: 0 });
+			let fs = wgpu::ShaderStages::VERTEX_FRAGMENT;
+			let storage = |binding: u32| wgpu::BindGroupLayoutEntry { binding, visibility: fs, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None };
+			let lights = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+				label: Some("lights"),
+				entries: &[
+					uniform(0, false),
+					storage(1),
+					wgpu::BindGroupLayoutEntry { binding: 2, visibility: fs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
+					wgpu::BindGroupLayoutEntry { binding: 3, visibility: fs, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison), count: None },
+					storage(4),
+					wgpu::BindGroupLayoutEntry { binding: 5, visibility: fs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+					wgpu::BindGroupLayoutEntry { binding: 6, visibility: fs, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+				],
+			});
+			let lit_pipeline = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("lit"), bind_group_layouts: &[Some(&frame), Some(&object), Some(&material), Some(&lights)], immediate_size: 0 });
 			let white_tex = d.create_texture_with_data(
 				&self.gpu.queue,
 				&wgpu::TextureDescriptor { label: Some("white"), size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] },
@@ -327,7 +346,7 @@ impl GpuRenderer {
 			let white = white_tex.create_view(&Default::default());
 			let cube = cube_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::Cube), ..Default::default() });
 			let sampler = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-			self.layouts = Some(Layouts { frame, object, material, pipeline, white, cube, sampler });
+			self.layouts = Some(Layouts { frame, object, material, pipeline, lights, lit_pipeline, white, cube, sampler });
 		}
 		self.layouts.as_ref().unwrap()
 	}
@@ -345,10 +364,11 @@ impl GpuRenderer {
 				Program::BackgroundPlane => crate::background::PLANE.into(),
 				Program::BackgroundCube => crate::background::CUBE.into(),
 				Program::Lit => {
-					if crate::lit::WGSL.is_empty() {
+					let lit = self.lit_source.clone().unwrap_or_else(|| crate::lit::WGSL.to_string());
+					if lit.is_empty() {
 						return Err(GpuError("lit materials need picture-surface's lit::WGSL (not landed)".into()));
 					}
-					format!("{}{}{}{}{}{}{}", LIGHTS_PRELUDE, crate::shadow::WGSL, crate::env_light::WGSL, crate::transmission::WGSL, crate::surface_look::WGSL, crate::lit::WGSL, LIT_MAIN)
+					format!("{}{}{}{}{}{}{}", LIGHTS_PRELUDE, crate::shadow::WGSL, crate::env_light::WGSL, crate::transmission::WGSL, crate::surface_look::WGSL, lit, LIT_MAIN)
 				}
 			};
 			let src = format!("{PRELUDE}{}{body}", crate::output::WGSL);
@@ -389,7 +409,7 @@ impl GpuRenderer {
 			let attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Float32x4];
 			let p = self.gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
 				label: Some(&format!("{:?}", key.program)),
-				layout: Some(&layouts.pipeline),
+				layout: Some(if key.program == Program::Lit { &layouts.lit_pipeline } else { &layouts.pipeline }),
 				vertex: wgpu::VertexState { module, entry_point: Some("vs_main"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout { array_stride: VERTEX_STRIDE, step_mode: wgpu::VertexStepMode::Vertex, attributes: &attrs })] },
 				fragment: Some(wgpu::FragmentState { module, entry_point: Some("fs_main"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: wgpu::ColorWrites::ALL })] }),
 				primitive: wgpu::PrimitiveState {
@@ -456,9 +476,10 @@ impl GpuRenderer {
 				}
 			}
 		}
+		let lit_ready = self.lit_source.is_some() || !crate::lit::WGSL.is_empty();
 		for e in lists.opaque.iter().chain(&lists.transmissive).chain(&lists.transparent) {
 			let m = &list.materials[e.material];
-			match draw_of(m, mode, list) {
+			match draw_of(m, mode, list, lit_ready) {
 				Ok(d) => draws.push((*e, d)),
 				Err(name) => {
 					if let Some(s) = self.skipped.iter_mut().find(|s| s.0 == name) {
@@ -562,6 +583,9 @@ impl GpuRenderer {
 			entries.push(wgpu::BindGroupEntry { binding: 14, resource: wgpu::BindingResource::Sampler(&layouts.sampler) });
 			material_groups.insert(key, device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("material"), layout: &layouts.material, entries: &entries }));
 		}
+		// group 3 of the lit programs: the lights in view space, shadow maps and the environment (picture-light and
+		// picture-surface fill the maps; until then a 1 x 1 depth layer and a white environment)
+		let lights_bg = draws.iter().any(|(_, d)| d.program == Program::Lit).then(|| lights_group(device, queue, layouts, list, &view));
 		// pipelines
 		let mut keys: Vec<PipeKey> = vec![];
 		for (e, d) in &draws {
@@ -624,6 +648,9 @@ impl GpuRenderer {
 				}
 				pass.set_bind_group(1, &object_bg, &[i as u32 * OBJECT_SLOT as u32]);
 				pass.set_bind_group(2, &material_groups[&(d.textures, d.cube)], &[i as u32 * MATERIAL_SLOT as u32]);
+				if d.program == Program::Lit {
+					pass.set_bind_group(3, lights_bg.as_ref(), &[]);
+				}
 				pass.set_vertex_buffer(0, vb.slice(..));
 				let mut run = |key: &PipeKey| {
 					pass.set_pipeline(&self.pipelines[key]);
@@ -721,7 +748,7 @@ fn clear_value(background: &Background, list: &DrawList, canvas: bool, mode: &Mo
 
 /// What one listed entry draws with in `mode`: a pass's override material, unless the material keeps its own
 /// (`allowOverride: false`), then the material's program.
-fn draw_of(m: &Material, mode: Mode, list: &DrawList) -> Result<Draw, String> {
+fn draw_of(m: &Material, mode: Mode, list: &DrawList, lit_ready: bool) -> Result<Draw, String> {
 	let allow = match m {
 		Material::Program { uniforms, .. } => !uniforms.iter().any(|(k, v)| k == "allowOverride" && matches!(v, Param::Bool(false))),
 		_ => true,
@@ -749,7 +776,7 @@ fn draw_of(m: &Material, mode: Mode, list: &DrawList) -> Result<Draw, String> {
 			params[0] = [1.0, 0.0, 0.0, 0.0];
 			Ok(Draw { program: Program::Normal, base: pass_base(), params, textures: [None; 6], cube: None })
 		}
-		_ => crate::unlit::draw_of(m, list),
+		_ => crate::unlit::draw_of(m, list, lit_ready),
 	}
 }
 
@@ -903,6 +930,109 @@ fn frame_uniform(list: &DrawList, view: &order::M, proj: &order::M, target: Targ
 		o.extend_from_slice(&x.to_le_bytes());
 	}
 	o
+}
+
+/// three's WebGLLights order: lights that cast a shadow first (a stable sort), then by kind in that order; the light
+/// records of `LIGHTS_PRELUDE` in view space.
+pub fn light_records(list: &DrawList, view: &order::M) -> (Vec<u8>, Vec<u8>) {
+	let dir = |v: [f64; 3]| {
+		let d = [view[0] * v[0] + view[4] * v[1] + view[8] * v[2], view[1] * v[0] + view[5] * v[1] + view[9] * v[2], view[2] * v[0] + view[6] * v[1] + view[10] * v[2]];
+		let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+		if l > 0.0 { [d[0] / l, d[1] / l, d[2] / l] } else { d }
+	};
+	let pos = |p: [f32; 3]| {
+		let (x, y, z) = (p[0] as f64, p[1] as f64, p[2] as f64);
+		[view[0] * x + view[4] * y + view[8] * z + view[12], view[1] * x + view[5] * y + view[9] * z + view[13], view[2] * x + view[6] * y + view[10] * z + view[14]]
+	};
+	let mut lights: Vec<&Light> = list.lights.iter().collect();
+	let casts = |l: &Light| matches!(l, Light::Directional { shadow: Some(_), .. } | Light::Point { shadow: Some(_), .. } | Light::Spot { shadow: Some(_), .. });
+	lights.sort_by_key(|l| !casts(l));
+	let mut ambient = [0f32; 3];
+	let mut recs: Vec<(u32, [[f32; 4]; 5])> = vec![];
+	let mut shadow_index = 0f32;
+	for l in lights {
+		let mut shadow = -1.0;
+		if casts(l) {
+			shadow = shadow_index;
+			shadow_index += 1.0;
+		}
+		match *l {
+			Light::Ambient { color, intensity } => {
+				for k in 0..3 {
+					ambient[k] += color[k] * intensity;
+				}
+			}
+			Light::Hemisphere { sky, ground, intensity, up } => {
+				let d = dir([up[0] as f64, up[1] as f64, up[2] as f64]);
+				recs.push((1, [[1.0, -1.0, 0.0, 0.0], [sky[0] * intensity, sky[1] * intensity, sky[2] * intensity, 0.0], [d[0] as f32, d[1] as f32, d[2] as f32, 0.0], [ground[0] * intensity, ground[1] * intensity, ground[2] * intensity, 0.0], [0.0; 4]]));
+			}
+			Light::Directional { color, intensity, position, target, .. } => {
+				let d = dir([(position[0] - target[0]) as f64, (position[1] - target[1]) as f64, (position[2] - target[2]) as f64]);
+				recs.push((2, [[2.0, shadow, 0.0, 0.0], [color[0] * intensity, color[1] * intensity, color[2] * intensity, 0.0], [0.0; 4], [d[0] as f32, d[1] as f32, d[2] as f32, 0.0], [0.0; 4]]));
+			}
+			Light::Point { color, intensity, position, distance, decay, .. } => {
+				let p = pos(position);
+				recs.push((3, [[3.0, shadow, 0.0, 0.0], [color[0] * intensity, color[1] * intensity, color[2] * intensity, 0.0], [p[0] as f32, p[1] as f32, p[2] as f32, 1.0], [0.0; 4], [distance, decay, 0.0, 0.0]]));
+			}
+			Light::Spot { color, intensity, position, target, distance, angle, penumbra, decay, .. } => {
+				let p = pos(position);
+				let d = dir([(position[0] - target[0]) as f64, (position[1] - target[1]) as f64, (position[2] - target[2]) as f64]);
+				recs.push((4, [[4.0, shadow, 0.0, 0.0], [color[0] * intensity, color[1] * intensity, color[2] * intensity, 0.0], [p[0] as f32, p[1] as f32, p[2] as f32, 1.0], [d[0] as f32, d[1] as f32, d[2] as f32, 0.0], [distance, decay, angle.cos(), (angle * (1.0 - penumbra)).cos()]]));
+			}
+		}
+	}
+	// by kind, each kind in the sorted order (three fills one array per kind)
+	recs.sort_by_key(|r| r.0);
+	let count = |k: u32| recs.iter().filter(|r| r.0 == k).count() as u32;
+	let mut info = Vec::with_capacity(64);
+	for x in [0, count(1), count(2), count(3), count(4), 0, shadow_index as u32, 0] {
+		info.extend_from_slice(&x.to_le_bytes());
+	}
+	for x in [ambient[0], ambient[1], ambient[2], 0.0, list.look.environment_intensity, list.look.environment.is_some() as u8 as f32, 0.0, 0.0] {
+		info.extend_from_slice(&x.to_le_bytes());
+	}
+	let mut data = Vec::with_capacity(recs.len().max(1) * 80);
+	for (_, r) in &recs {
+		for v in r {
+			for x in v {
+				data.extend_from_slice(&x.to_le_bytes());
+			}
+		}
+	}
+	if data.is_empty() {
+		data.resize(80, 0);
+	}
+	(info, data)
+}
+
+fn lights_group(device: &wgpu::Device, queue: &wgpu::Queue, layouts: &Layouts, list: &DrawList, view: &order::M) -> wgpu::BindGroup {
+	let (info, data) = light_records(list, view);
+	let info_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("light info"), contents: &info, usage: wgpu::BufferUsages::UNIFORM });
+	let lights_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("lights"), contents: &data, usage: wgpu::BufferUsages::STORAGE });
+	let shadows_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("shadows"), contents: &[0u8; 96], usage: wgpu::BufferUsages::STORAGE });
+	// a 1 x 1 shadow layer cleared to the far plane (a depth texture takes no copy: a cleared pass writes it)
+	let depth = device.create_texture(&wgpu::TextureDescriptor { label: Some("shadow maps"), size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Depth32Float, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT, view_formats: &[] });
+	{
+		let v = depth.create_view(&Default::default());
+		let mut enc = device.create_command_encoder(&Default::default());
+		enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("shadow clear"), color_attachments: &[], depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &v, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }), stencil_ops: None }), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
+		queue.submit([enc.finish()]);
+	}
+	let depth_view = depth.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
+	let compare = device.create_sampler(&wgpu::SamplerDescriptor { compare: Some(wgpu::CompareFunction::LessEqual), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
+	device.create_bind_group(&wgpu::BindGroupDescriptor {
+		label: Some("lights"),
+		layout: &layouts.lights,
+		entries: &[
+			wgpu::BindGroupEntry { binding: 0, resource: info_buf.as_entire_binding() },
+			wgpu::BindGroupEntry { binding: 1, resource: lights_buf.as_entire_binding() },
+			wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&depth_view) },
+			wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&compare) },
+			wgpu::BindGroupEntry { binding: 4, resource: shadows_buf.as_entire_binding() },
+			wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&layouts.white) },
+			wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::Sampler(&layouts.sampler) },
+		],
+	})
 }
 
 fn write_object(out: &mut [u8], world: &order::M, view: &order::M) {

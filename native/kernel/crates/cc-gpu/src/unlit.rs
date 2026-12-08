@@ -243,7 +243,7 @@ fn opaque(base: &MaterialBase) -> f32 {
 
 /// What a material draws with in the colour picture: its unlit program, or the lit program for Standard and
 /// Physical (lit::WGSL). A program the device does not have is named in the error (the device counts it as skipped).
-pub fn draw_of(m: &Material, list: &DrawList) -> Result<DrawOf, String> {
+pub fn draw_of(m: &Material, list: &DrawList, lit_ready: bool) -> Result<DrawOf, String> {
 	let mut p = [[0f32; 4]; 16];
 	let tex = |id: &Option<TextureId>| id.and_then(|i| list.textures.get(i.0 as usize));
 	match m {
@@ -327,7 +327,7 @@ pub fn draw_of(m: &Material, list: &DrawList) -> Result<DrawOf, String> {
 			}
 		}
 		Material::Standard { .. } | Material::Physical { .. } => {
-			if crate::lit::WGSL.is_empty() {
+			if !lit_ready {
 				return Err("lit (picture-surface's lit::WGSL, not landed)".into());
 			}
 			Ok(crate::device::lit_draw(m, list))

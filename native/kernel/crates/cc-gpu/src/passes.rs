@@ -495,6 +495,34 @@ pub fn depth_still(width: u32, height: u32, half: &[u16]) -> Vec<u8> {
 	plate.bytes(half)
 }
 
+/// `SURVEYED`: about how many frames of a shot the plate's pre-pass reads.
+pub const SURVEYED: u32 = 120;
+
+/// `surveyedDepthPlate`: a shot's plate maker with its tone curve made from a pre-pass over about [`SURVEYED`] frames,
+/// evenly spread, the last one always. `draw(frame)` answers that frame's PLATE_PASS read-back (RGBA half floats, GL
+/// row order).
+pub fn surveyed_depth_plate(width: u32, height: u32, start: u32, end: u32, mut draw: impl FnMut(u32) -> Vec<u16>) -> DepthPlate {
+	let mut plate = DepthPlate::new(width, height);
+	let stride = 1u32.max((end - start + 1).div_ceil(SURVEYED));
+	let mut frame = start;
+	while frame <= end {
+		plate.survey(&draw(frame));
+		frame = if frame < end { end.min(frame + stride) } else { frame + 1 };
+	}
+	plate.settle();
+	plate
+}
+
+/// `depthRangeOverFrames`: the range of a depth video drawn with one curve straight into 8 bits, from one pre-pass
+/// over its frames; `draw(frame)` answers the frame's pre-pass bytes from `near` to the stage's working depth.
+pub fn depth_range_over_frames(start: u32, end: u32, near: f64, curve: &str, mut draw: impl FnMut(u32) -> Vec<u8>) -> (f64, f64) {
+	let mut counts = [0u32; 256];
+	for frame in start..=end {
+		count_depth_greys(&draw(frame), &mut counts);
+	}
+	depth_range_from_counts(&counts, near, DEPTH_RANGE_M, curve)
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The module check
 

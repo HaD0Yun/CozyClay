@@ -100,6 +100,22 @@ fn picture_core_draw_loop() {
 	println!("picture-core sign: GpuRenderer drew colour, normal, depth plate, a 3-frame range, pick and overlay on {} {}", info.backend, info.name);
 }
 
+/// The shader interface for the lit lanes: a stand-in `lit_fragment` that reads group 2 (colour) and group 3 (the
+/// ambient light) compiles, binds and draws (the lit lanes put their own WGSL in `lit::WGSL`).
+#[test]
+fn picture_core_lit_interface() {
+	let Ok(gpu) = Gpu::headless() else { return };
+	let mut r = GpuRenderer::new(gpu);
+	r.lit_source = Some("fn lit_fragment(v: VsOut, front: bool) -> vec4<f32> { let a = light_info.ambient.rgb; let n = arrayLength(&lights); let s = shadows[0].params.x; return vec4(material.p[0].rgb * a + vec3(f32(n) * 0.0 + s * 0.0), material.p[0].a); }".into());
+	let mut l = quad_list(Background::Color([0.0, 0.0, 0.0]));
+	l.materials = vec![Material::Standard { base: base(), color: [1.0, 0.5, 0.0], roughness: 1.0, metalness: 0.0, emissive: [0.0; 3], emissive_intensity: 1.0, flat_shading: false, map: None, normal_map: None, roughness_map: None, env_map_intensity: 1.0 }];
+	l.lights = vec![Light::Ambient { color: [1.0, 1.0, 1.0], intensity: 1.0 }, Light::Directional { color: [1.0; 3], intensity: 2.0, position: [0.0, 5.0, 5.0], target: [0.0; 3], shadow: None }];
+	let c = r.render(&l, Target { width: 32, height: 32 }, Output::Color).expect("lit stand-in");
+	let half = (cc_gpu::output::srgb_encode(0.5) * 255.0).round() as u8;
+	assert_eq!(px(&c, 16, 16), [255, half, 0, 255]);
+	assert!(r.skipped.is_empty(), "{:?}", r.skipped);
+}
+
 #[test]
 fn picture_core_refusals() {
 	assert_eq!(normalize_frame_range(1.4, 2.6), Ok((1, 3, 3)));
