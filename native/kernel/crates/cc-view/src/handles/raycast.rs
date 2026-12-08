@@ -293,7 +293,8 @@ fn raycast_item(ray: &Ray, draw: &SceneDraw, i: usize, out: &mut Vec<Hit>) {
 	if !matches!(mesh.topology, None | Some(Topology::Triangles)) {
 		return;
 	}
-	let world: M4 = item.transform.map(|v| v as f64);
+	// three.js casts through matrixWorld in doubles: the item's world before the draw list's f32 cast
+	let world: M4 = draw.info[i].world;
 	let positions: Vec<V3> = mesh.positions.iter().map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
 	let index: Vec<usize> = if mesh.indices.is_empty() { (0..positions.len()).collect() } else { mesh.indices.iter().map(|i| *i as usize).collect() };
 	let side = item.materials.first().and_then(|m| draw.list.materials.get(m.0 as usize)).map_or(GpuSide::Front, material_side);

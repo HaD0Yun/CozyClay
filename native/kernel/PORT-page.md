@@ -72,3 +72,20 @@ Switch off: the same vite command without `COZYCLAY_KERNEL_VIEW`, then `oracle.m
 does (props.jsx draws a plane primitive double sided: kept, named). 3: nothing removed. 7: every number in the lane's
 handoff is measured; what is not bound is listed above. 10: with the switch off the page gives the base's states on
 the 87 recorded cases (all parts).
+
+## Review: picks on three's world matrix
+
+- `cc-view/src/handles/raycast.rs` `raycast_item` cast a mesh item through its draw transform, which `frame.rs` holds
+  as f32; three.js `Mesh.raycast` uses `matrixWorld` in doubles. Where two surfaces lie in one plane (a row of boxes on
+  a wall, both 0.4 deep at the same z) the f32 rounding picked the other object, which moved the orbit pivot and the
+  handles, and then the document after Delete or Ctrl+D. The item's double world (`ItemInfo.world`, the same matrix
+  before the cast to f32) is used now. Screen corpus (87 cases, 1,392 steps), kernel session with cc-shape meshes
+  bound against `js-a`: camera 85 -> 87, selection 84 -> 87, doc 85 -> 87 of 87, natively and through the page's
+  built module in Node.
+- `crates/cc-viewport/examples/session-replay.rs`: the screen cases replayed natively through the bound session
+  (the steps of `tools/oracle/screen/page-switch/wasm-replay.mjs`), about 10 s for the 87 cases:
+
+```
+cargo run -j 2 --release -p cc-viewport --example session-replay -- <cases> <js-a> <out> [<only prefix>]
+node tools/oracle/screen/compare.mjs <js-a> <out> --part camera|selection|doc
+```
