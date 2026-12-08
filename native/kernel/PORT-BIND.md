@@ -194,7 +194,9 @@ change when no importer outside its row is left (tests of the deleted module go 
   name: cuts.js (15 functions), shot-lens.js `shotWithLens`, camera-move.js (`cameraPresetFraming`, `captureFraming`,
   `classifyMove`, `moveSlate`, `cameraMoveAt`, `interpolateFraming`, `moveSequenceSlate`, `moveSequencePhrase`,
   `shortestArc`, `easeInOut`), camera-block.js `createCameraBlock`, `updateCameraBlock`. Over the document's JSON values,
-  key for key; generated ids `<collection>-<stamp>-<n>` with the caller's clock as the stamp.
+  key for key. Generated ids: the ones the caller hands with the call first (`ids`: the page makes them with
+  stable-items.js, so the page keeps one id counter), then `<collection>-<stamp>-<n>` with the caller's clock as the
+  stamp.
 - Measure 1 (`<bind corpus>/camera`, 36,581 calls over 284 scenes): 36,581 same natively (`cargo test -p cc-view --lib
   camera_modules_corpus` with `CC_CAMERA_MODULES=<jsonl>`) and 36,581 same through the page's chain
   (`tools/oracle/bind/camera-replay.mjs <jsonl> <viewport dir>`: src/kernel/bind/camera.js -> WASM `view.camera`); key
@@ -212,3 +214,11 @@ change when no importer outside its row is left (tests of the deleted module go 
   recordings (measure 2) were not made. cuts.js, shot-lens.js, camera-move.js, camera-travel.js stay: imported by
   bus-task-scopes.js, camera-direction.js, camera-readout.js, domains/scenes.js, motion/playback-frame-store.js,
   plan-diagram.js, shot-authoring.js, studio-agent-commands.js, sample-at.js, ai-reference-export.js and others.
+- Review (2026-12-09): a widened corpus (`tools/oracle/bind/camera-widen.mjs <out> 1500 24`: 41,921 seeded calls over the
+  ends of ranges and the fields the recorded documents lack, arguments as the page sends them) found seven kinds of
+  difference, ported: a missing key list throws as in the JS (cut, reorder, duplicate), a null framing or subject throws
+  with "of null", `resizeShot` keeps the unmoved edge's own value, `shotWithLens` with no `focalMm` clears a rail's lens,
+  `deriveShot` keeps NaN through `Math.max`, a non-finite number prints as JS writes it in a slate, and
+  `cameraPresetFraming` finds what `Object.prototype` gives. Left (listed): a frame written as text is read as its
+  number where the JS concatenates (13 of 41,921; 0 in the recorded documents) and the sign of a yaw at exactly ±pi
+  (3 of 41,921: the shared math's last bit). Through the page a non-finite number in an answer arrives as null (JSON).

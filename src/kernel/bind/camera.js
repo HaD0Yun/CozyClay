@@ -6,8 +6,10 @@
 //
 // What comes back is the JS module's answer as JSON: a value the edit left as it was is handed back as the same
 // object (shared), so a caller's `next !== before` and `before.includes(shot)` read as they did with the JS modules.
-// Generated ids carry the page's clock in base 36, as stable-items.js makes them.
+// The ids an editor makes are made here by stable-items.js and handed to the kernel with the call, so every id of
+// the page still comes from one counter (an id the kernel makes and one the page makes never meet).
 import { loadViewWasm } from "../view-wasm.js";
+import { createStableItemId } from "../../stable-items.js";
 import * as cutsJs from "../../cuts.js";
 import * as lensJs from "../../shot-lens.js";
 
@@ -65,11 +67,24 @@ export function share(prev, next) {
 	return next;
 }
 
+/** The ids `op` may make over `args` (cuts.js: one shot and its camera keys), or undefined when it makes none. */
+function idsFor(op, args) {
+	if (op === "duplicateShot") {
+		const source = Array.isArray(args[0]) ? args[0].find(shot => shot?.id === args[1]) : null;
+		const keys = Array.isArray(source?.cameraKeys) ? source.cameraKeys.length : 0;
+		return { shot: [createStableItemId("shot")], "camera-key": Array.from({ length: keys }, () => createStableItemId("camera-key")) };
+	}
+	if (op === "cutAtFrame" || op === "addShotAtFrame" || op === "appendShotGrowingTake" || op === "createShot") {
+		return { shot: [createStableItemId("shot")], "camera-key": [createStableItemId("camera-key")] };
+	}
+	return undefined;
+}
+
 /** One camera-module call by its JS name; a JS throw comes back as an Error with the JS's words. */
 export function cameraCall(op, ...args) {
 	while (args.length && args[args.length - 1] === undefined) args.pop();
 	calls++;
-	return kernel.view("view.camera", { view: SESSION, op, args, stamp: Date.now().toString(36) }).value;
+	return kernel.view("view.camera", { view: SESSION, op, args, ids: idsFor(op, args), stamp: Date.now().toString(36) }).value;
 }
 
 const JS = { ...cutsJs, ...lensJs };
@@ -78,12 +93,14 @@ function bound(op, keep = (args, out) => share(args[0], out)) {
 	return (...args) => (kernel ? keep(args, cameraCall(op, ...args)) : JS[op](...args));
 }
 const plain = (args, out) => out;
-/** An answer that names a place in its first argument hands back that object itself. */
-const pickedFrom = (args, out) => (Array.isArray(args[0]) && out ? args[0].find(item => item?.id === out.id) ?? out : out);
 
 // cuts.js
 export const shotIndexAtFrame = bound("shotIndexAtFrame", plain);
-export const shotAtFrame = bound("shotAtFrame", pickedFrom);
+/** cuts.js `shotAtFrame`: the shot at the kernel's index, the caller's own object. */
+export function shotAtFrame(shots, frame) {
+	const index = shotIndexAtFrame(shots, frame);
+	return index < 0 ? null : shots[index];
+}
 export const cutAtFrame = bound("cutAtFrame");
 export const addShotAtFrame = bound("addShotAtFrame");
 export const appendShotGrowingTake = bound("appendShotGrowingTake", (args, out) => (out ? { ...out, shots: share(args[0], out.shots) } : out));

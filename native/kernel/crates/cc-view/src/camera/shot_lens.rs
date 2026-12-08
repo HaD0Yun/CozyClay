@@ -45,10 +45,8 @@ pub fn shot_with_lens(shot: Option<&Value>, frame: Option<&Value>, fov_deg: Opti
 		.collect();
 	let camera = shot.get("camera");
 	let camera = if truthy(camera.and_then(|c| c.get("cameraRail"))) {
-		let patch = match focal_mm {
-			Some(f) => Value::obj(vec![("focalMm", f.clone())]),
-			None => Value::obj::<&str>(vec![]),
-		};
+		// `{ focalMm }` with focalMm undefined still replaces the block's lens (a rail lens then reads as none, as null does)
+		let patch = Value::obj(vec![("focalMm", focal_mm.cloned().unwrap_or(Value::Null))]);
 		Some(update_camera_block_value(camera, &patch))
 	} else {
 		camera.cloned()

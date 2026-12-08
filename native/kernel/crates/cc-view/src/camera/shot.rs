@@ -103,14 +103,14 @@ pub fn derive_shot(camera_pos: [f64; 3], subject: (f64, f64, f64), fov_rad: f64,
 	let dz = camera_pos[2] - subject.1;
 	let dy = camera_pos[1] - FRAMING_PIVOT_Y;
 	let horizontal = math::hypot(dx, dz);
-	let distance = math::hypot(horizontal, dy).max(1e-6);
+	let distance = super::three_math::js_max(math::hypot(horizontal, dy), 1e-6);
 	let screen_fraction = height / (2.0 * distance * math::tan(fov_rad / 2.0));
 	let (size_label, size_context) = pick(&SIZE_TABLE, screen_fraction);
 	let (level_label, level_phrase) = pick(&LEVEL_TABLE, camera_pos[1]);
-	let elevation_deg = (math::atan2(camera_pos[1] - height * 0.94, horizontal.max(1e-6)) * 180.0) / math::PI;
+	let elevation_deg = (math::atan2(camera_pos[1] - height * 0.94, super::three_math::js_max(horizontal, 1e-6)) * 180.0) / math::PI;
 	let facing_rad = (subject.2 * math::PI) / 180.0;
 	let facing = (math::sin(facing_rad), math::cos(facing_rad));
-	let to_camera = (dx / horizontal.max(1e-6), dz / horizontal.max(1e-6));
+	let to_camera = (dx / super::three_math::js_max(horizontal, 1e-6), dz / super::three_math::js_max(horizontal, 1e-6));
 	let alignment = facing.0 * to_camera.0 + facing.1 * to_camera.1;
 	let side = if facing.0 * to_camera.1 - facing.1 * to_camera.0 >= 0.0 { "right" } else { "left" };
 	let initial = if side == "right" { "R" } else { "L" };
@@ -144,7 +144,7 @@ pub fn derive_shot(camera_pos: [f64; 3], subject: (f64, f64, f64), fov_rad: f64,
 
 /// JS `slateLine(shot)`: "MEDIUM SHOT · FRONT · EYE LEVEL · 45MM".
 pub fn slate_line(shot: &DerivedShot) -> String {
-	[shot.size_label.clone(), shot.view_short.clone(), shot.level_label.clone(), format!("{}mm", cc_doc::json::fmt_number(shot.focal_mm))].iter().map(|p| p.to_uppercase()).collect::<Vec<_>>().join(" · ")
+	[shot.size_label.clone(), shot.view_short.clone(), shot.level_label.clone(), format!("{}mm", super::cuts::js_number_text(shot.focal_mm))].iter().map(|p| p.to_uppercase()).collect::<Vec<_>>().join(" · ")
 }
 
 /// JS `composePrompt`.

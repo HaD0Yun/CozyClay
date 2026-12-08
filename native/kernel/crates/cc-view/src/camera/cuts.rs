@@ -4,8 +4,10 @@
 //! inputs, same outputs, over the document's own JSON values so an edited shot keeps every field and key order.
 //!
 //! Generated ids: the JS takes `<collection>-<Date.now base 36>-<n>` (stable-items.js `createStableItemId`). The port
-//! takes `<collection>-<stamp>-<n>`, where the stamp is the caller's (the page passes its clock in base 36, so the
-//! form is the same) and `n` counts per kernel module as the JS counts per page module.
+//! takes the ids the caller hands it for the call (`set_given_ids`: the page makes them with its own
+//! `createStableItemId`, so an id the kernel gives and an id the page gives never meet), and past those
+//! `<collection>-<stamp>-<n>`, where the stamp is the caller's (the page passes its clock in base 36, so the form is the
+//! same) and `n` counts per kernel module.
 //! A JS throw (an unknown id) is an `Err` with the JS's words.
 #![allow(dead_code, unused_imports)]
 
@@ -29,8 +31,29 @@ pub fn set_id_stamp(stamp: &str) {
 	}
 }
 
-/// JS `createStableItemId(collection)`.
+thread_local! {
+	/// The ids the caller gave for the current call, by collection, taken in order.
+	static GIVEN: RefCell<Vec<(String, std::collections::VecDeque<String>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The ids the next generated ids are taken from (`{ <collection>: [id, ...] }`); `None` clears them.
+pub fn set_given_ids(ids: Option<&Value>) {
+	let given = match ids {
+		Some(Value::Obj(fields)) => fields
+			.iter()
+			.map(|(collection, list)| (collection.clone(), list.as_arr().unwrap_or(&[]).iter().filter_map(Value::as_str).map(str::to_string).collect()))
+			.collect(),
+		_ => Vec::new(),
+	};
+	GIVEN.with(|g| *g.borrow_mut() = given);
+}
+
+/// JS `createStableItemId(collection)`: a given id first, then the kernel's own.
 pub fn create_stable_item_id(collection: &str) -> String {
+	let given = GIVEN.with(|g| g.borrow_mut().iter_mut().find(|(c, _)| c == collection).and_then(|(_, list)| list.pop_front()));
+	if let Some(id) = given {
+		return id;
+	}
 	IDS.with(|ids| {
 		let mut ids = ids.borrow_mut();
 		let id = format!("{collection}-{}-{}", ids.0, ids.1);
@@ -69,10 +92,21 @@ pub(crate) fn js_string(v: Option<&Value>) -> String {
 		None => "undefined".into(),
 		Some(Value::Null) => "null".into(),
 		Some(Value::Bool(b)) => b.to_string(),
-		Some(Value::Num(n)) => cc_doc::json::fmt_number(*n),
+		Some(Value::Num(n)) => js_number_text(*n),
 		Some(Value::Str(s)) => s.clone(),
 		Some(Value::Arr(items)) => items.iter().map(|i| if i.is_null() { String::new() } else { js_string(Some(i)) }).collect::<Vec<_>>().join(","),
 		Some(Value::Obj(_)) => "[object Object]".into(),
+	}
+}
+
+/// `String(number)`: a non-finite number as JS writes it ("NaN", "Infinity", "-Infinity").
+pub(crate) fn js_number_text(n: f64) -> String {
+	if n.is_nan() {
+		"NaN".into()
+	} else if n.is_infinite() {
+		if n > 0.0 { "Infinity" } else { "-Infinity" }.into()
+	} else {
+		cc_doc::json::fmt_number(n)
 	}
 }
 
@@ -408,8 +442,14 @@ fn overlaps(shots: &[Value], start: f64, end: f64, ignored: Option<&Value>) -> b
 	shots.iter().any(|shot| !strict_eq(shot.get("id"), Some(&ignored)) && start <= field(shot, "endFrame") && end >= field(shot, "startFrame"))
 }
 
-fn keys_of(shot: &Value) -> &[Value] {
-	shot.get("cameraKeys").and_then(Value::as_arr).unwrap_or(&[])
+/// `<name>.cameraKeys.<method>(...)`: the keys, or the JS's TypeError when there is no list to call it on.
+fn keys_called<'a>(shot: &'a Value, name: &str, method: &str) -> Result<&'a [Value], String> {
+	match shot.get("cameraKeys") {
+		Some(Value::Arr(keys)) => Ok(keys),
+		None => Err(format!("Cannot read properties of undefined (reading '{method}')")),
+		Some(Value::Null) => Err(format!("Cannot read properties of null (reading '{method}')")),
+		Some(_) => Err(format!("{name}.cameraKeys.{method} is not a function")),
+	}
 }
 
 /// JS `cutAtFrame(shots, shotId, frame, currentFraming)`: split the named shot at the frame.
@@ -429,7 +469,7 @@ pub fn cut_at_frame(shots: Option<&Value>, shot_id: Option<&Value>, frame: Optio
 	upstream.set("endFrame", Value::Num(cut - 1.0));
 	upstream.set("cameraKeys", unique_keys(source.get("cameraKeys"), s_start, cut - 1.0));
 	upstream.set("camera", clone_camera_block_value(source.get("camera")));
-	let keys = keys_of(source);
+	let keys = keys_called(source, "source", "filter")?;
 	let outgoing = keys.iter().filter(|k| field(k, "frame") <= cut).last().and_then(|k| k.get("ease")).cloned();
 	let mut downstream_keys: Vec<Value> = keys.iter().filter(|k| field(k, "frame") >= cut).cloned().collect();
 	let mut cut_key = Value::obj(vec![("id", Value::Str(create_stable_item_id("camera-key"))), ("frame", Value::Num(cut)), ("framing", current.unwrap().clone())]);
@@ -530,13 +570,23 @@ pub fn resize_shot(shots: Option<&Value>, shot_id: Option<&Value>, edge: Option<
 	let frame = jmax(0.0, jmin(count - 1.0, frame_of(raw_frame, fallback)));
 	let start = if is_start { jmin(frame, e0) } else { s0 };
 	let end = if !is_start { jmax(frame, s0) } else { e0 };
-	if (start == s0 && end == e0) || overlaps(list, start, end, shot_id) {
+	// the edge that is not moved keeps the shot's own value (`shot.startFrame` / `shot.endFrame`), whatever it is
+	let raw = |k: &str| shot.get(k).cloned();
+	let start_value = if is_start { Some(Value::Num(start)) } else { raw("startFrame") };
+	let end_value = if is_start { raw("endFrame") } else { Some(Value::Num(end)) };
+	if (strict_eq(start_value.as_ref(), shot.get("startFrame")) && strict_eq(end_value.as_ref(), shot.get("endFrame"))) || overlaps(list, start, end, shot_id) {
 		return Ok(shots.cloned().unwrap());
 	}
 	let mut out = update_items(list, shot_id, |entry| {
 		let mut next = entry.clone();
-		next.set("startFrame", Value::Num(start));
-		next.set("endFrame", Value::Num(end));
+		for (k, v) in [("startFrame", &start_value), ("endFrame", &end_value)] {
+			match v {
+				Some(v) => next.set(k, v.clone()),
+				None => {
+					next.remove(k);
+				}
+			}
+		}
 		match rebase_recorded_aim(entry.get("camera"), start - field(entry, "startFrame")) {
 			Some(c) => next.set("camera", c),
 			None => {}
@@ -577,12 +627,17 @@ pub fn reorder_shot(shots: Option<&Value>, shot_id: Option<&Value>, raw_start: O
 	if start == s0 || overlaps(list, start, end, shot_id) {
 		return Ok(shots.cloned().unwrap());
 	}
+	// updateStableItem edits every item with the id: the first without a key list throws
+	for entry in list.iter().filter(|item| strict_eq(item.get("id"), shot_id)) {
+		keys_called(entry, "entry", "map")?;
+	}
 	let mut out = update_items(list, shot_id, |entry| {
 		let mut next = entry.clone();
 		next.set("startFrame", Value::Num(start));
 		next.set("endFrame", Value::Num(end));
 		let shift = start - field(entry, "startFrame");
-		let moved: Vec<Value> = keys_of(entry)
+		let moved: Vec<Value> = keys_called(entry, "entry", "map")
+			.unwrap_or(&[])
 			.iter()
 			.map(|key| {
 				let mut k = if matches!(key, Value::Obj(_)) { key.clone() } else { Value::obj::<&str>(vec![]) };
@@ -605,7 +660,7 @@ pub fn duplicate_shot(shots: Option<&Value>, shot_id: Option<&Value>, frame_coun
 	let duration = e0 - s0 + 1.0;
 	let Some(start) = free_start(list, duration, jmax(1.0, frame_of(frame_count, 1.0)), e0 + 1.0) else { return Ok(shots.cloned().unwrap()) };
 	let delta = start - s0;
-	let keys: Vec<Value> = keys_of(source)
+	let keys: Vec<Value> = keys_called(source, "source", "map")?
 		.iter()
 		.map(|key| {
 			let mut k = if matches!(key, Value::Obj(_)) { key.clone() } else { Value::obj::<&str>(vec![]) };

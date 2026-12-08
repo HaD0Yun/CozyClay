@@ -221,9 +221,14 @@ pub fn framing_value(f: &Framing) -> Value {
 	o
 }
 
+/// `of undefined` / `of null`: how a JS TypeError names what it read from.
+fn missing(v: Option<&Value>) -> &'static str {
+	if matches!(v, Some(Value::Null)) { "null" } else { "undefined" }
+}
+
 fn framing_arg(v: Option<&Value>) -> Result<Framing, String> {
-	let v = v.filter(|v| !v.is_null()).ok_or("Cannot read properties of undefined (reading 'pos')")?;
-	Framing::from_value(v).ok_or_else(|| "Cannot read properties of undefined (reading 'x')".to_string())
+	let Some(f) = v.filter(|v| !v.is_null()) else { return Err(format!("Cannot read properties of {} (reading 'pos')", missing(v))) };
+	Framing::from_value(f).ok_or_else(|| format!("Cannot read properties of {} (reading 'x')", missing(f.get("pos"))))
 }
 
 fn anchor_point(v: Option<&Value>) -> (f64, f64) {
@@ -279,8 +284,21 @@ pub const CAMERA_PRESETS: [(&str, &str, f64, f64, f64, f64); 2] = [
 ];
 
 /// JS `cameraPresetFraming(id, subject = {}, filmback = {})`: `{ id, pos, yaw, pitch, fovDeg, focalMm }` or null.
-pub fn camera_preset_framing(id: Option<&Value>, subject: Option<&Value>, filmback: Option<&Value>) -> Value {
-	let Some(&(pid, _, azimuth_deg, height_m, focal_mm, fraction)) = id.and_then(Value::as_str).and_then(|id| CAMERA_PRESETS.iter().find(|p| p.0 == id)) else { return Value::Null };
+pub fn camera_preset_framing(id: Option<&Value>, subject: Option<&Value>, filmback: Option<&Value>) -> Result<Value, String> {
+	let name = id.map(|v| super::cuts::js_string(Some(v)));
+	// `CAMERA_PRESETS[id]` also finds what every JS object inherits (a function or the prototype, with none of a
+	// preset's numbers: the answer is all NaN, as the JS gives it)
+	let inherited = name.as_deref().is_some_and(|n| OBJECT_PROTOTYPE_NAMES.contains(&n));
+	let preset = name.as_deref().and_then(|id| CAMERA_PRESETS.iter().find(|p| p.0 == id)).copied();
+	let Some((_, _, azimuth_deg, height_m, focal_mm, fraction)) = preset.or(inherited.then_some(("", "", f64::NAN, f64::NAN, f64::NAN, f64::NAN))) else { return Ok(Value::Null) };
+	let pid = name.unwrap_or_default();
+	// `subject = {}` and `filmback = {}` fill an undefined argument only: a null one throws
+	if matches!(subject, Some(Value::Null)) {
+		return Err("Cannot read properties of null (reading 'x')".into());
+	}
+	if matches!(filmback, Some(Value::Null)) {
+		return Err("Cannot read properties of null (reading 'sensorId')".into());
+	}
 	let finite = |k: &str| subject.and_then(|s| s.get(k)).and_then(Value::as_f64).filter(|v| v.is_finite());
 	let x = finite("x").unwrap_or(0.0);
 	let z = finite("z").unwrap_or(0.0);
@@ -291,8 +309,28 @@ pub fn camera_preset_framing(id: Option<&Value>, subject: Option<&Value>, filmba
 	let az = (azimuth_deg * math::PI) / 180.0;
 	let pos = Vector3::new(x + distance * math::sin(az), height_m, z + distance * math::cos(az));
 	let (yaw, pitch) = aim_at(pos, Vector3::new(x, height * 0.52, z));
-	Value::obj(vec![("id", Value::str(pid)), ("pos", vec3_value(pos.x, pos.y, pos.z)), ("yaw", num(yaw)), ("pitch", num(pitch)), ("fovDeg", num(fov_deg)), ("focalMm", num(focal_mm))])
+	if preset.is_none() {
+		// `pos.y` and `focalMm` are undefined there: left out of the record
+		return Ok(Value::obj(vec![("id", Value::Str(pid)), ("pos", Value::obj(vec![("x", num(pos.x)), ("z", num(pos.z))])), ("yaw", num(yaw)), ("pitch", num(pitch)), ("fovDeg", num(fov_deg))]));
+	}
+	Ok(Value::obj(vec![("id", Value::Str(pid)), ("pos", vec3_value(pos.x, pos.y, pos.z)), ("yaw", num(yaw)), ("pitch", num(pitch)), ("fovDeg", num(fov_deg)), ("focalMm", num(focal_mm))]))
 }
+
+/// The names every JS object inherits from `Object.prototype` (what `CAMERA_PRESETS[id]` finds besides a preset).
+const OBJECT_PROTOTYPE_NAMES: [&str; 12] = [
+	"constructor",
+	"hasOwnProperty",
+	"isPrototypeOf",
+	"propertyIsEnumerable",
+	"toLocaleString",
+	"toString",
+	"valueOf",
+	"__proto__",
+	"__defineGetter__",
+	"__defineSetter__",
+	"__lookupGetter__",
+	"__lookupSetter__",
+];
 
 /// JS `captureFraming({ pos, yaw, pitch, fovDeg, rollDeg = 0 })`: the fields as given (an undefined one left out).
 pub fn capture_framing(state: Option<&Value>) -> Result<Value, String> {

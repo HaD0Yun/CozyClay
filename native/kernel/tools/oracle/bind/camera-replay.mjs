@@ -68,9 +68,15 @@ function differ(a, b, path = "") {
 	return a === b ? null : `${path}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`;
 }
 
+/** The JS answer as it crosses JSON: a non-finite number (written "NaN", "Infinity" by the corpus) is null. */
+const asJson = (value) => (value === "NaN" || value === "Infinity" || value === "-Infinity" ? null
+	: Array.isArray(value) ? value.map(asJson) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, asJson(v)])) : value);
+
 const lines = readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 const by = {};
-let same = 0, shown = 0, jsMs = 0, kernelMs = 0;
+// nullForNonFinite: lines the same once the JS's non-finite numbers are read as JSON carries them (null): the listed
+// page behaviour, counted apart from the differences
+let same = 0, shown = 0, jsMs = 0, kernelMs = 0, nullForNonFinite = 0;
 for (const { fn, args, out } of lines) {
 	const row = (by[fn] ??= { calls: 0, same: 0, different: 0 });
 	row.calls++;
@@ -82,7 +88,10 @@ for (const { fn, args, out } of lines) {
 	try { got = { value: slot.cameraCall(fn, ...args) }; } catch (e) { got = { error: String(e?.message ?? e) }; }
 	kernelMs += performance.now() - t;
 	const d = differ(canon(got), canon(out));
-	if (d) { row.different++; if (shown++ < 10) console.error(`DIFF ${fn} ${d}`); } else { row.same++; same++; }
+	if (!d) { row.same++; same++; continue; }
+	if (!differ(canon(got), canon(asJson(out)))) { nullForNonFinite++; row.nullForNonFinite = (row.nullForNonFinite ?? 0) + 1; continue; }
+	row.different++;
+	if (shown++ < 10) console.error(`DIFF ${fn} ${d}`);
 }
-console.log(JSON.stringify({ calls: lines.length, same, different: lines.length - same, jsMs: +jsMs.toFixed(1), kernelMs: +kernelMs.toFixed(1), by }));
+console.log(JSON.stringify({ calls: lines.length, same, nullForNonFinite, different: lines.length - same - nullForNonFinite, jsMs: +jsMs.toFixed(1), kernelMs: +kernelMs.toFixed(1), by }));
 console.log(`CAMERA-MODULES-PAGE ${same} of ${lines.length} same through view.camera`);

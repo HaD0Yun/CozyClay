@@ -1,8 +1,9 @@
 //! Entry slot `view.camera` (page/entry.rs). Owner: lane bind-camera (PORT-BIND.md).
 //!
-//! `{ op, args, stamp? }`: one function of the camera modules, by the JS name (`cutAtFrame` or `cuts.cutAtFrame`),
-//! called with the JS's arguments as JSON; answers `{ value }`. A JS throw is an error with the JS's words. `stamp` is
-//! the caller's clock in base 36 for the ids the editors make (cuts.rs). Bound: cuts.js (15 functions), shot-lens.js
+//! `{ op, args, ids?, stamp? }`: one function of the camera modules, by the JS name (`cutAtFrame` or
+//! `cuts.cutAtFrame`), called with the JS's arguments as JSON; answers `{ value }`. A JS throw is an error with the JS's
+//! words. `ids` (`{ shot: [...], "camera-key": [...] }`) are the ids the editors take first for what they make, and
+//! `stamp` is the caller's clock in base 36 for any further one (cuts.rs). Bound: cuts.js (15 functions), shot-lens.js
 //! `shotWithLens`, camera-move.js (`cameraPresetFraming`, `captureFraming`, `classifyMove`, `moveSlate`,
 //! `cameraMoveAt`, `interpolateFraming`, `moveSequenceSlate`, `moveSequencePhrase`, `shortestArc`, `easeInOut`) and
 //! camera-block.js (`createCameraBlock`, `updateCameraBlock`, which the editors call). Not bound (PORT-BIND.md
@@ -49,8 +50,10 @@ pub fn call(_s: &mut Studio, params: &Value) -> Result<Value, String> {
 	if let Some(stamp) = params.get("stamp").and_then(Value::as_str) {
 		cuts::set_id_stamp(stamp);
 	}
-	let value = answer(op, args)?;
-	Ok(Value::obj(vec![("value", value)]))
+	cuts::set_given_ids(params.get("ids"));
+	let value = answer(op, args);
+	cuts::set_given_ids(None);
+	Ok(Value::obj(vec![("value", value?)]))
 }
 
 fn num(x: f64) -> Value {
@@ -85,7 +88,7 @@ pub fn answer(op: &str, args: &[Value]) -> Result<Value, String> {
 		"removeCameraKey" => cuts::remove_camera_key(a(0), a(1))?,
 		"cameraAtFrame" => cuts::camera_at_frame(a(0), a(1), a(2), a(3))?,
 		"shotWithLens" => shot_lens::shot_with_lens(a(0), a(1), a(2), a(3)),
-		"cameraPresetFraming" => camera_move::camera_preset_framing(a(0), a(1), a(2)),
+		"cameraPresetFraming" => camera_move::camera_preset_framing(a(0), a(1), a(2))?,
 		"captureFraming" => camera_move::capture_framing(a(0))?,
 		"classifyMove" => camera_move::classify_move(a(0), a(1), a(2), a(3))?,
 		"moveSlate" => Value::Str(camera_move::move_slate(a(0).ok_or("Cannot read properties of undefined (reading 'from')")?)),
@@ -182,7 +185,7 @@ mod tests {
 	/// The oracle writes a non-finite number as its text ("NaN", "Infinity").
 	fn as_oracle(v: &Value) -> Value {
 		match v {
-			Value::Num(n) if !n.is_finite() => Value::Str(cc_doc::json::fmt_number(*n)),
+			Value::Num(n) if !n.is_finite() => Value::Str(crate::camera::cuts::js_number_text(*n)),
 			Value::Arr(items) => Value::Arr(items.iter().map(as_oracle).collect()),
 			Value::Obj(fields) => Value::Obj(fields.iter().map(|(k, v)| (k.clone(), as_oracle(v))).collect()),
 			other => other.clone(),
@@ -224,18 +227,40 @@ mod tests {
 	}
 
 	#[test]
+	fn given_ids_come_first() {
+		use crate::camera::cuts;
+		let shots = json::parse(r#"[{"id":"shot-a","name":"A","startFrame":0,"endFrame":9,"cameraKeys":[{"id":"camera-key-a","frame":2,"framing":{"pos":{"x":0,"y":1,"z":3},"yaw":0,"pitch":0,"fovDeg":40}}],"camera":null}]"#).unwrap();
+		let ids = json::parse(r#"{"shot":["shot-page-1"],"camera-key":["camera-key-page-2"]}"#).unwrap();
+		cuts::set_given_ids(Some(&ids));
+		let out = answer("duplicateShot", &[shots, Value::str("shot-a"), Value::Num(40.0)]).unwrap();
+		cuts::set_given_ids(None);
+		let copy = &out.as_arr().unwrap()[1];
+		assert_eq!(copy.get("id").and_then(Value::as_str), Some("shot-page-1"));
+		assert_eq!(copy.get("cameraKeys").and_then(Value::as_arr).unwrap()[0].get("id").and_then(Value::as_str), Some("camera-key-page-2"));
+		// past the given ids, the kernel's own
+		let more = cuts::create_stable_item_id("shot");
+		assert!(more.starts_with("shot-") && more != "shot-page-1");
+	}
+
+	#[test]
 	fn camera_modules_corpus() {
 		let Ok(path) = std::env::var("CC_CAMERA_MODULES") else { return };
 		let text = std::fs::read_to_string(&path).expect("the corpus file");
 		let mut by: BTreeMap<String, (u32, u32, u32)> = BTreeMap::new();
 		let mut kinds: BTreeMap<String, u32> = BTreeMap::new();
 		let mut shown = 0;
+		// CC_CAMERA_SHOW: how many differences to print (12); CC_CAMERA_FN: only that function's lines.
+		let show: usize = std::env::var("CC_CAMERA_SHOW").ok().and_then(|v| v.parse().ok()).unwrap_or(12);
+		let only = std::env::var("CC_CAMERA_FN").ok();
 		let mut ordered = 0;
 		let started = std::time::Instant::now();
 		let mut answer_time = std::time::Duration::ZERO;
 		for line in text.lines().filter(|l| !l.is_empty()) {
 			let row = json::parse(line).expect("a corpus line");
 			let fname = row.get("fn").and_then(Value::as_str).unwrap().to_string();
+			if only.as_deref().is_some_and(|f| f != fname) {
+				continue;
+			}
 			let args = row.get("args").and_then(Value::as_arr).unwrap();
 			let expected = row.get("out").unwrap();
 			let t = std::time::Instant::now();
@@ -258,9 +283,15 @@ mod tests {
 					entry.2 += 1;
 					let kind = format!("{fname} {}", d.split(':').next().unwrap_or(""));
 					*kinds.entry(kind).or_default() += 1;
-					if shown < 12 {
+					if shown < show {
 						shown += 1;
 						eprintln!("DIFF {fname} {d}");
+						if only.is_some() {
+							let text = Value::Arr(args.to_vec()).to_json();
+							eprintln!("  args {}", &text[..text.len().min(1500)]);
+							let (g, e) = (got.to_json(), expected.to_json());
+							eprintln!("  got {}\n  js  {}", &g[..g.len().min(300)], &e[..e.len().min(300)]);
+						}
 					}
 				}
 			}
@@ -276,5 +307,8 @@ mod tests {
 		}
 		eprintln!("key order the same as the JS: {ordered} of {all}");
 		eprintln!("CAMERA-MODULES-RUST {same} of {all} same; answers {:.3} s, whole {:.3} s", answer_time.as_secs_f64(), started.elapsed().as_secs_f64());
+		// CC_CAMERA_LIMIT: differences a run may keep (the listed limits of a widened corpus); 0 for the recorded one
+		let limit: u32 = std::env::var("CC_CAMERA_LIMIT").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+		assert!(all - same <= limit, "the measure: {} lines differ from the JS, {limit} allowed", all - same);
 	}
 }
