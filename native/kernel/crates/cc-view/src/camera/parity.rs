@@ -1,8 +1,10 @@
 //! Parity of the pure camera modules with their JS originals, run in Node on generated inputs (no browser): the
 //! follow and rail cameras (camera-follow.js with dolly-spring, camera-follow-bounds, monotone-cubic and the speed
-//! envelope), the WASD walk of a fly (controls.jsx useFrame at a fixed `delta`). Each test runs the matching script
+//! envelope), the shots' tracks (camera-direction.js with camera-block, rail schedule, rail head, hold body), and
+//! the editor navigation with the WASD walk of a fly (controls.jsx listeners and useFrame at fixed `delta`s). Each test runs the matching script
 //! in `parity/` with the repository's `src/` and compares by the oracle's rule (1e-5 relative). Without `node` on
-//! the PATH the tests say so and check nothing.
+//! the PATH, or without the repository's node_modules for the scripts that load three.js, a test says so and checks
+//! nothing.
 #![cfg(test)]
 
 use super::camera_follow::*;
@@ -18,6 +20,11 @@ fn repo_root() -> PathBuf {
 
 fn run_node(script: &str) -> Option<Value> {
 	let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/camera/parity").join(script);
+	// fly.mjs and direction.mjs load three.js (directly, or through the modules camera-direction.js imports)
+	if script != "follow.mjs" && !repo_root().join("node_modules/three").exists() {
+		eprintln!("parity: {script} needs the repository's node_modules (npm ci), nothing checked");
+		return None;
+	}
 	let out = Command::new("node").arg(path).arg(repo_root()).output().ok()?;
 	if !out.status.success() {
 		panic!("node {script}: {}", String::from_utf8_lossy(&out.stderr));
@@ -183,5 +190,87 @@ fn shot_camera_tracks_match_the_js() {
 		}
 	}
 	println!("shot track parity: {same} of {total} cases the same");
+	assert_eq!(same, total);
+}
+
+#[test]
+fn fly_walk_matches_the_js() {
+	use super::controls::{fly_controls_frame, fly_controls_input};
+	use super::{CameraCtx, EditorEye};
+	use crate::types::*;
+	let Some(out) = run_node("fly.mjs") else {
+		eprintln!("parity: node not found, nothing checked");
+		return;
+	};
+	let setup = Setup { window: [800.0, 600.0], dpr: 1.0, canvas: [0.0, 0.0, 800.0, 600.0], buffer: [800.0, 600.0], main_pane: [0.0, 0.0, 800.0, 600.0], inset_pane: [0.0; 4], look_through_shot: false, frame_count: 240 };
+	let (mut total, mut same) = (0, 0);
+	for sc in out.get("scenarios").and_then(Value::as_arr).unwrap() {
+		total += 1;
+		let cam = CamState {
+			kind: "PerspectiveCamera".into(),
+			position: [1.5, 1.7, 4.0],
+			quaternion: [0.0, 0.0, 0.0, 1.0],
+			up: [0.0, 1.0, 0.0],
+			world: [0.0; 16],
+			projection: [0.0; 16],
+			fov: Some(55.0),
+			aspect: Some(16.0 / 9.0),
+			near: 0.1,
+			far: 100.0,
+			zoom: 1.0,
+			ortho: None,
+			view_offset: None,
+		};
+		let mut eye = EditorEye { cam, yaw: 0.3, pitch: -0.2, speed: 1.0, gesture: None, keys: vec![], cursor: String::new(), flying: false };
+		let ctx = CameraCtx { setup: &setup, enabled: true, pivot: Some([0.0, 1.0, 0.0]) };
+		let mut buttons = 0u32;
+		let mut frames = Vec::new();
+		for e in sc.get("events").and_then(Value::as_arr).unwrap() {
+			let t = e.get("t").and_then(Value::as_str).unwrap();
+			let button = match n(e, "button") as i64 {
+				0 => Button::Left,
+				1 => Button::Middle,
+				2 => Button::Right,
+				_ => Button::None,
+			};
+			let bit = match button {
+				Button::Left => 1,
+				Button::Right => 2,
+				Button::Middle => 4,
+				Button::None => 0,
+			};
+			let alt = if e.get("alt").and_then(Value::as_bool) == Some(true) { modifiers::ALT } else { 0 };
+			let code = e.get("code").and_then(Value::as_str).unwrap_or("").to_string();
+			let key = e.get("key").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| code.clone());
+			let input = match t {
+				"down" => {
+					buttons |= bit;
+					Input::Mouse { kind: MouseKind::Pressed, x: n(e, "x"), y: n(e, "y"), button, buttons, click_count: 1, modifiers: alt }
+				}
+				"move" => Input::Mouse { kind: MouseKind::Moved, x: n(e, "x"), y: n(e, "y"), button: Button::None, buttons, click_count: 0, modifiers: 0 },
+				"up" => {
+					buttons &= !bit;
+					Input::Mouse { kind: MouseKind::Released, x: n(e, "x"), y: n(e, "y"), button, buttons, click_count: 1, modifiers: 0 }
+				}
+				"wheel" => Input::Wheel { x: 0.0, y: 0.0, delta_y: n(e, "dy"), modifiers: 0 },
+				"keydown" => Input::Key { kind: KeyKind::Down, code, key, modifiers: 0 },
+				"keyup" => Input::Key { kind: KeyKind::Up, code, key, modifiers: 0 },
+				_ => {
+					fly_controls_frame(&mut eye, true, n(e, "dt"));
+					frames.push(Value::obj(vec![
+						("position", Value::Arr(eye.cam.position.iter().map(|x| Value::Num(*x)).collect())),
+						("quaternion", Value::Arr(eye.cam.quaternion.iter().map(|x| Value::Num(*x)).collect())),
+					]));
+					continue;
+				}
+			};
+			fly_controls_input(&mut eye, &input, &ctx);
+		}
+		match diff(sc.get("frames").unwrap(), &Value::Arr(frames), "frames", 1e-5) {
+			None => same += 1,
+			Some(d) => println!("  scenario {}: {d:?}", total - 1),
+		}
+	}
+	println!("fly parity: {same} of {total} scenarios the same");
 	assert_eq!(same, total);
 }
