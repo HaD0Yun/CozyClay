@@ -196,6 +196,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc-viewport"
+version = "0.1.0"
+dependencies = [
+ "cc-doc",
+ "cc-gpu",
+ "cc-shape",
+ "cc-view",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "wgpu",
+]
+
+[[package]]
 name = "cc-wasm"
 version = "0.1.0"
 dependencies = [

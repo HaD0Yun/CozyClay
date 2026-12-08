@@ -103,9 +103,27 @@ impl Default for EditorShow {
 	}
 }
 
-/// The document at `frame` as drawn through `cams` (scene order as three.js traverses it).
+/// The document at `frame` as drawn through `cams` (scene order as three.js traverses it). A sculpt part's mesh is
+/// the shape group's: when a binder has given its meshes (`set_shape_meshes`, crate cc-viewport), they fill the
+/// stand-ins, so the pickers, the cursor and the picture meet the object's real surface.
 pub fn draw_at(doc: &Value, frame: u32, cams: &ViewCams, setup: &Setup, show: &EditorShow) -> SceneDraw {
-	build::draw_at(doc, frame, cams, setup, show)
+	let mut draw = build::draw_at(doc, frame, cams, setup, show);
+	if let Some(fill) = SHAPE_MESHES.with(|f| f.get()) {
+		fill(doc, &mut draw);
+	}
+	draw
+}
+
+/// Fills the sculpt parts' stand-in meshes of a draw from the document (`doc` as `draw_at` takes it).
+pub type ShapeMeshes = fn(&Value, &mut SceneDraw);
+
+thread_local! {
+	static SHAPE_MESHES: std::cell::Cell<Option<ShapeMeshes>> = const { std::cell::Cell::new(None) };
+}
+
+/// Gives (or takes away) the shape group's meshes for every later `draw_at` on this thread.
+pub fn set_shape_meshes(fill: Option<ShapeMeshes>) {
+	SHAPE_MESHES.with(|f| f.set(fill));
 }
 
 /// The oracle's draw shape without cameras (`items`, `lights`, `background`, `fog`): page.js DRAW.

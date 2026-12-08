@@ -17,6 +17,8 @@ members = [
 	"crates/cc-shape",
 	"crates/cc-view",
 	"crates/cc-told",
+	# PORT-page.md: the viewport drawn by the kernel in the page (last lane "page").
+	"crates/cc-viewport",
 ]
 
 [workspace.package]

@@ -1,0 +1,131 @@
+//! The page's viewport module (wasm32, WebGPU): cc-view's `view.*` session methods, and the session drawn by cc-gpu
+//! on the browser's WebGPU device. Built into `src/kernel/viewport/` (PORT-page.md); the page's glue is
+//! `src/kernel/view-wasm.js` and `src/kernel/view-canvas.js`.
+use crate::paint::{finish, session_list, Painted};
+use cc_doc::json::{self, Value};
+use cc_gpu::device::GpuRenderer;
+use cc_gpu::frame::Target;
+use cc_gpu::Gpu;
+use std::cell::RefCell;
+use std::future::Future;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::task::{Context, Poll, Waker};
+use wasm_bindgen::prelude::*;
+
+thread_local! {
+	static RENDERER: RefCell<Option<GpuRenderer>> = const { RefCell::new(None) };
+	static LAST: RefCell<Value> = const { RefCell::new(Value::Null) };
+}
+
+/// One request `{ id, method, params }` (JSON text) answered `{ id, ok, result }` or `{ id, ok: false, error }`, as the
+/// scene kernel's envelope (CONTRACT.md 15): the `view.*` methods of cc-view's surface.
+#[wasm_bindgen]
+pub fn call(request: &str) -> String {
+	crate::list::bind();
+	let parsed = json::parse(request);
+	let (id, answer) = match &parsed {
+		Ok(req) => {
+			let id = req.get("id").cloned().unwrap_or(Value::Null);
+			let method = req.get("method").and_then(Value::as_str).unwrap_or("");
+			let params = req.get("params").cloned().unwrap_or(Value::Obj(Vec::new()));
+			(id, cc_view::page::surface::call(method, &params))
+		}
+		Err(e) => (Value::Null, Err(format!("the request is not JSON: {e:?}"))),
+	};
+	let out = match answer {
+		Ok(result) => Value::obj(vec![("id", id), ("ok", Value::Bool(true)), ("result", result)]),
+		Err(message) => Value::obj(vec![("id", id), ("ok", Value::Bool(false)), ("error", Value::obj(vec![("code", Value::str("INVALID_ARGUMENT")), ("message", Value::str(message))]))]),
+	};
+	out.to_json()
+}
+
+/// Opens the browser's WebGPU device for the viewport's renderer; answers what the device is (JSON text).
+#[wasm_bindgen]
+pub async fn start_gpu() -> Result<String, JsValue> {
+	let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends: wgpu::Backends::BROWSER_WEBGPU, ..wgpu::InstanceDescriptor::new_without_display_handle_from_env() });
+	let adapter = instance
+		.request_adapter(&wgpu::RequestAdapterOptions { power_preference: wgpu::PowerPreference::HighPerformance, force_fallback_adapter: false, compatible_surface: None, apply_limit_buckets: false })
+		.await
+		.map_err(|e| JsValue::from_str(&format!("no WebGPU adapter: {e}")))?;
+	let (device, queue) = adapter.request_device(&wgpu::DeviceDescriptor::default()).await.map_err(|e| JsValue::from_str(&format!("no WebGPU device: {e}")))?;
+	let gpu = Gpu { adapter, device, queue };
+	let info = gpu.info();
+	RENDERER.with(|r| *r.borrow_mut() = Some(GpuRenderer::new(gpu)));
+	Ok(Value::obj(vec![("backend", Value::str(info.backend)), ("name", Value::str(info.name)), ("driver", Value::str(info.driver))]).to_json())
+}
+
+/// A buffer's map, awaited (the browser resolves it; nothing here polls the device).
+struct Mapped {
+	state: Rc<RefCell<(Option<Result<(), wgpu::BufferAsyncError>>, Option<Waker>)>>,
+}
+
+impl Future for Mapped {
+	type Output = Result<(), wgpu::BufferAsyncError>;
+	fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+		let mut s = self.state.borrow_mut();
+		match s.0.take() {
+			Some(r) => Poll::Ready(r),
+			None => {
+				s.1 = Some(cx.waker().clone());
+				Poll::Pending
+			}
+		}
+	}
+}
+
+/// Draws the session `view` with the WebGPU device and answers its picture: RGBA rows top first, of the size
+/// `last_paint()` names. The session's draw list, bound as natively (list.rs), drawn by the same cc-gpu draw loop.
+#[wasm_bindgen]
+pub async fn paint(view: String) -> Result<Vec<u8>, JsValue> {
+	let err = |e: String| JsValue::from_str(&e);
+	let (list, report, frame) = cc_view::page::surface::with_view(&view, |s| session_list(s)).map_err(err)?;
+	let target: Target = frame.drawn;
+	// draw (synchronous), then let go of the renderer before awaiting the map
+	let (texture, device, queue, skipped) = RENDERER
+		.with(|r| -> Result<_, String> {
+			let mut r = r.borrow_mut();
+			let renderer = r.as_mut().ok_or("the viewport's WebGPU device is not started (start_gpu)")?;
+			let tex = renderer.color_texture(&list, target).map_err(|e| e.0)?;
+			Ok((tex, renderer.gpu.device.clone(), renderer.gpu.queue.clone(), renderer.skipped.clone()))
+		})
+		.map_err(err)?;
+	let row = target.width * 4;
+	let padded = row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+	let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some("viewport read-back"), size: (padded * target.height) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
+	let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+	enc.copy_texture_to_buffer(
+		texture.as_image_copy(),
+		wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded), rows_per_image: Some(target.height) } },
+		wgpu::Extent3d { width: target.width, height: target.height, depth_or_array_layers: 1 },
+	);
+	queue.submit([enc.finish()]);
+	let state: Rc<RefCell<(Option<Result<(), wgpu::BufferAsyncError>>, Option<Waker>)>> = Rc::new(RefCell::new((None, None)));
+	let tell = state.clone();
+	buf.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+		let mut s = tell.borrow_mut();
+		s.0 = Some(r);
+		if let Some(w) = s.1.take() {
+			w.wake();
+		}
+	});
+	Mapped { state }.await.map_err(|e| err(format!("the viewport's read-back failed: {e}")))?;
+	let mut rgba = Vec::with_capacity((row * target.height) as usize);
+	{
+		let data = buf.slice(..).get_mapped_range().map_err(|e| err(format!("{e:?}")))?;
+		for y in 0..target.height {
+			let s = (y * padded) as usize;
+			rgba.extend_from_slice(&data[s..s + row as usize]);
+		}
+	}
+	buf.unmap();
+	let pixels = finish(&list, frame, rgba);
+	LAST.with(|l| *l.borrow_mut() = Painted::info(&report, &skipped, frame.shown));
+	Ok(pixels.rgba)
+}
+
+/// The last paint's record (JSON text): sign, width, height, the binding's report, programs drawn around.
+#[wasm_bindgen]
+pub fn last_paint() -> String {
+	LAST.with(|l| l.borrow().to_json())
+}

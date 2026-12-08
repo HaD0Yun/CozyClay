@@ -1,12 +1,14 @@
-// The viewport session's module (native/kernel crate cc-view, page/surface.rs) in the page: the scene kernel's WASM
-// module with the `view.*` methods, instantiated on its own beside the document kernel (kernel-wasm.js), so the
-// viewport's session never shares memory or state with the document's owner. The module links the GPU layer, whose
-// generated imports (wasm-bindgen placeholders) the viewport methods never call: each is given a stub that throws.
-// Loaded only when the page switch COZYCLAY_KERNEL_VIEW is on (view-shadow.js).
-const url = new URL("./cc-kernel.wasm", import.meta.url);
+// The viewport's module in the page (native/kernel crate cc-viewport, built into ./viewport/): cc-view's session
+// methods (`view.*`, page/surface.rs) and the session drawn by the kernel's renderer (cc-gpu) on the browser's WebGPU
+// device. It is instantiated on its own beside the document kernel (kernel-wasm.js), so the viewport's session never
+// shares memory or state with the document's owner. Loaded only when the page switch COZYCLAY_KERNEL_VIEW is on
+// (view-shadow.js). Node (tools) reads the module from disk; there the GPU is not started and only `view.*` answers.
+import init, { initSync, call as moduleCall, paint as modulePaint, start_gpu as moduleStartGpu, last_paint as moduleLastPaint } from "./viewport/cc_viewport.js";
+
+const url = new URL("./viewport/cc_viewport_bg.wasm", import.meta.url);
 let loading = null;
 
-/** Imports for every function the module asks for, each throwing when called (none is on the viewport's path). */
+/** Imports for every function a plain module asks for, each throwing when called (a module built without bindings). */
 export function stubImports(module) {
 	const imports = {};
 	for (const { module: from, name, kind } of WebAssembly.Module.imports(module)) {
@@ -16,19 +18,11 @@ export function stubImports(module) {
 	return imports;
 }
 
-function surface(exports) {
-	const encoder = new TextEncoder(), decoder = new TextDecoder();
+/** `{ call, view }` over a request function that takes and answers JSON text. */
+function surfaceOver(callText) {
 	let sequence = 0;
 	/** One request object -> one response object ({ id, ok, result } or { id, ok: false, error }). */
-	function call(request) {
-		const bytes = encoder.encode(JSON.stringify({ id: ++sequence, ...request }));
-		const ptr = exports.cc_alloc(bytes.length);
-		new Uint8Array(exports.memory.buffer, ptr, bytes.length).set(bytes);
-		const out = exports.cc_handle(ptr, bytes.length);
-		exports.cc_free(ptr, bytes.length);
-		const view = new DataView(exports.memory.buffer), length = view.getUint32(out, true);
-		return JSON.parse(decoder.decode(new Uint8Array(exports.memory.buffer, out + 4, length)));
-	}
+	const call = request => JSON.parse(callText(JSON.stringify({ id: ++sequence, ...request })));
 	/** A `view.*` method's result, or a thrown Error with the module's code and message. */
 	function view(method, params = {}) {
 		const response = call({ method, params });
@@ -38,21 +32,38 @@ function surface(exports) {
 	return { call, view };
 }
 
-/** Instantiates `bytes` as the viewport module: { call, view }. */
+/** A plain C-ABI module (the scene kernel's cc_alloc / cc_handle / cc_free envelope) as `{ call, view }`. */
 export async function viewModule(bytes) {
 	const module = await WebAssembly.compile(bytes);
 	const instance = await WebAssembly.instantiate(module, stubImports(module));
-	return surface(instance.exports);
+	const exports = instance.exports;
+	const encoder = new TextEncoder(), decoder = new TextDecoder();
+	return surfaceOver(text => {
+		const bytesIn = encoder.encode(text);
+		const ptr = exports.cc_alloc(bytesIn.length);
+		new Uint8Array(exports.memory.buffer, ptr, bytesIn.length).set(bytesIn);
+		const out = exports.cc_handle(ptr, bytesIn.length);
+		exports.cc_free(ptr, bytesIn.length);
+		const view = new DataView(exports.memory.buffer), length = view.getUint32(out, true);
+		return decoder.decode(new Uint8Array(exports.memory.buffer, out + 4, length));
+	});
 }
 
-/** The viewport module, loaded once (from disk in Node, fetched in the page). */
+/**
+ * The viewport module, loaded once: `{ call, view, startGpu, paint }`. `startGpu()` opens the WebGPU device (answers
+ * what it is); `paint(view)` draws the session and answers `{ rgba, width, height, sign, report, skipped }`.
+ */
 export function loadViewWasm(from = url) {
 	if (loading) return loading;
 	const fs = globalThis.process?.getBuiltinModule?.("node:fs");
-	loading = (fs && from.protocol === "file:" ? Promise.resolve(fs.readFileSync(from)) : fetch(from).then(response => {
-		if (!response.ok) throw new Error(`the viewport module did not load (${response.status})`);
-		return response.arrayBuffer();
-	})).then(viewModule);
+	loading = (fs && from.protocol === "file:" ? Promise.resolve(initSync({ module: fs.readFileSync(from) })) : init({ module_or_path: from })).then(() => ({
+		...surfaceOver(moduleCall),
+		startGpu: async () => JSON.parse(await moduleStartGpu()),
+		paint: async view => {
+			const rgba = await modulePaint(view);
+			return { rgba, ...JSON.parse(moduleLastPaint()) };
+		},
+	}));
 	loading.catch(() => { loading = null; });
 	return loading;
 }

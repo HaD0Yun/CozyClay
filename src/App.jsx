@@ -2408,6 +2408,27 @@ export default function App() {
 		}, error => console.warn("The scene kernel did not start; this box project edits without it.", error)), 0);
 		return () => { gone = true; clearTimeout(timer); appContext.sceneKernel = null; stop?.(); };
 	}, [projectForm, appContext]);
+	// The page switch COZYCLAY_KERNEL_VIEW=1 (vite.config.js, read at the dev server's start): every project kind runs on
+	// the scene kernel in the page (a human project through src/kernel/human-kernel.js, the same bridge as a box one),
+	// and the viewport's Rust session (src/kernel/view-shadow.js) takes the same gestures beside the three.js viewport
+	// and draws the main pane with the kernel's renderer on WebGPU (src/kernel/view-canvas.js, crate cc-viewport).
+	// With the switch off neither module is imported and nothing changes.
+	useEffect(() => {
+		if (import.meta.env.VITE_COZYCLAY_KERNEL_VIEW !== "1" || projectForm === "box") return undefined;
+		let stop = null, gone = false;
+		const timer = setTimeout(() => import("./kernel/human-kernel.js").then(module => module.startHumanKernel(appContext)).then(started => {
+			if (gone) started(); else { stop = started; appContext.sceneKernel = globalThis.__cozyclayKernel?.bridge ?? null; }
+		}, error => console.warn("The scene kernel did not start; this project edits without it.", error)), 0);
+		return () => { gone = true; clearTimeout(timer); appContext.sceneKernel = null; stop?.(); };
+	}, [projectForm, appContext]);
+	useEffect(() => {
+		if (import.meta.env.VITE_COZYCLAY_KERNEL_VIEW !== "1") return undefined;
+		let stop = null, gone = false;
+		// StrictMode replays effects in development: the delay lets the replay's cleanup cancel the first pass (as the box kernel's start)
+		const timer = setTimeout(() => import("./kernel/view-shadow.js").then(module => module.installKernelView({ appContext })).then(started => { if (gone) started(); else stop = started; },
+			error => console.warn("The viewport's kernel session did not start.", error)), 0);
+		return () => { gone = true; clearTimeout(timer); stop?.(); };
+	}, [appContext]);
 	liveQueries.describe = withTops(liveQueries.describe, () => mcpCaptureRef.current?.scene); // describe { tops: true }: the flat heights of each solid object (tops.js)
 	liveQueries.contact_gaps = contactGaps(() => mcpCaptureRef.current?.scene); // how far points are from what the stage draws of an object (gaps.js)
 
