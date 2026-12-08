@@ -82,7 +82,8 @@ fn copies_edits_and_refusals() {
 	let listing = cc_lang::scene_as_script(&doc).unwrap();
 	assert!(listing.contains(&format!("chair = sculpt('{RECIPE}', at=(1, 0, 2)) | edits('[{{\"remove\": \"leg\"}}]')")), "{listing}");
 	for (script, says) in [
-		("g = group(chair, box(1, 1, 1))", "a group does not take it"),
+		("g = group(chair, box(1, 1, 1))", "a group or a list does not hold it"),
+		("g = [sculpt(chair, at=(i, 0)) for i in range(2)]", "give each sculpt or copy its own name"),
 		("chair = chair | color(red)", "a sculpt's colours are its parts' colours"),
 		("x = sculpt(box(1, 1, 1))", "sculpt() takes the recipe as a text"),
 		("x = sculpt(chair, scale=1000)", "a sculpt's scale is 0.01 to 100"),
@@ -96,6 +97,31 @@ fn copies_edits_and_refusals() {
 	let refused = vec![Prepared { name: "bad".into(), answer: Value::obj(vec![("key", needs[0].recipe.get("key").unwrap().clone()), ("error", Value::str("Recipe refused at recipe.parts"))]) }];
 	let e = eval_prepared(&mut doc, "bad = sculpt('{}')", EvalOptions { strict: false, revision: 2 }, &NoProbe, &refused).unwrap_err();
 	assert_eq!((e.code, e.line), (ErrorCode::Script, Some(1)));
+}
+
+#[test]
+fn a_listing_writes_a_copy_of_the_same_recipe_as_a_copy() {
+	let mut doc = Document::new_project(Form::Human);
+	run(&mut doc, &format!("tree = sculpt('{RECIPE}', at=(1, 2))\nt2 = sculpt(tree, at=(3, 4), turn=45, scale=1.2)\nt3 = sculpt('{RECIPE}', at=(5, 6))"), 0.5).unwrap();
+	let listing = cc_lang::scene_as_script(&doc).unwrap();
+	assert_eq!(listing.matches(RECIPE).count(), 1, "{listing}");
+	assert!(listing.contains("t2 = sculpt(tree, at=(3, 0, 4), turn=45, scale=(1.2, 1.2, 1.2))"), "{listing}");
+	assert!(listing.contains("t3 = sculpt(tree, at=(5, 0, 6), turn=0)"), "{listing}");
+	// the listing run again makes the same records
+	let rows = objects(&doc);
+	let mut again = Document::new_project(Form::Human);
+	let script: String = listing.lines().filter(|l| l.contains("sculpt(")).map(|l| l.split("  # ").next().unwrap()).collect::<Vec<_>>().join("\n");
+	run(&mut again, &script, 0.5).unwrap();
+	for (a, b) in rows.iter().zip(objects(&again).iter()) {
+		for k in ["x", "z", "rot", "scaleX", "scaleY", "scaleZ", "recipe"] {
+			assert_eq!(a.get(k), b.get(k), "{k}");
+		}
+	}
+	// an edited source is no longer the copy's: the copy holds its own recipe again
+	run(&mut doc, "tree = tree | edits('[{\"remove\": \"leg\"}]')", 0.5).unwrap();
+	let listing = cc_lang::scene_as_script(&doc).unwrap();
+	assert!(listing.contains(&format!("t2 = sculpt('{RECIPE}'")), "{listing}");
+	assert!(listing.contains("t3 = sculpt(t2, at=(5, 0, 6), turn=0)") == false, "{listing}");
 }
 
 #[test]

@@ -33,6 +33,8 @@ pub fn scene_as_script(doc: &Document) -> String {
 	for (_, source) in &block.macros {
 		push(source.clone(), &mut lines);
 	}
+	// the sculpts listed so far, so a copy is written as a copy of the first of the same recipe (shapes.rs)
+	let mut sculpts: Vec<(String, Value)> = Vec::new();
 	for binding in &block.names {
 		let edited = rows.iter().any(|r| r.get("name").and_then(Value::as_str) == Some(&binding.name) && r.get("edited").and_then(Value::as_bool) == Some(true));
 		if binding.kind == "motion" {
@@ -45,7 +47,13 @@ pub fn scene_as_script(doc: &Document) -> String {
 			push(format!("{}  # {} {state}", binding.source, binding.id), &mut lines);
 			continue;
 		}
-		let source = crate::run::shapes::source_line(&binding.name, &binding.value).unwrap_or_else(|| binding.source.clone());
+		let source = match crate::run::shapes::source_line_after(&binding.name, &binding.value, &sculpts) {
+			Some(line) => {
+				sculpts.push((binding.name.clone(), binding.value.clone()));
+				line
+			}
+			None => binding.source.clone(),
+		};
 		push(format!("{}  # {}{}", source, binding.id, if edited { " # edited outside the script" } else { "" }), &mut lines);
 	}
 	let known: Vec<&str> = block.names.iter().map(|b| b.id.as_str()).collect();

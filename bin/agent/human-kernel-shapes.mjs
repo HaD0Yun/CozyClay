@@ -100,7 +100,7 @@ const GUIDE_EDITS = [
 	["Build it as ONE object.sculpt recipe", "Build it as ONE sculpt() recipe"],
 	["Call object.sculpt with run_action, directly or in a script, several kinds in one turn: each call carries a box check and a close-up picture (three views beside a figure of a scale-1 character; a script returns 8 at most).", "Call sculpt() in an eval, several kinds in one turn: each carries a box check."],
 	["with object.sculpt { id, edits } instead of resending the whole recipe", "with name | edits('[...]') instead of resending the whole recipe"],
-	["Place the rest with ONE object.duplicate { objectId, copies: [{ x, z, rot, scale }] } per kind", "Place the rest as copies, sculpt(name, at=(x, z), turn=deg, scale=s), per kind"],
+	["Place the rest with ONE object.duplicate { objectId, copies: [{ x, z, rot, scale }] } per kind", "Place the rest as copies, each by its own name, copy = sculpt(name, at=(x, z), turn=deg, scale=s), per kind"],
 ];
 export const BUILD_GUIDE = swap(GUIDES.build, GUIDE_EDITS, "build guide");
 

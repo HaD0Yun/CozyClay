@@ -82,8 +82,22 @@ const pageSentence = (from, through) => {
 	if (start < 0 || end < 0) throw new Error(`box-script-spec: the Studio's prompt no longer has ${JSON.stringify(start < 0 ? from : through)}`);
 	return STUDIO_SYSTEM_PROMPT.slice(start, end + through.length);
 };
+// a page sentence with the page's tool names changed to the kernel's: [from, to] each found once, or this throws
+const named = (text, swaps) => swaps.reduce((out, [from, to]) => {
+	if (!out.includes(from)) throw new Error(`box-script-spec: the Studio's sentence no longer has ${JSON.stringify(from)}`);
+	return out.replace(from, to);
+}, text);
+// the page's sentences on what a thing is built of, after its sentence on text objects (the kernel arm has none): its
+// catalogue primitives are the kernel's box() and part()
+const PAGE_OBJECT_SENTENCES = [
+	named(pageSentence("Making a thing a viewer looks at", "never stack catalogue primitives for it."), [["catalogue primitives", "box() or part()"]]),
+	named(pageSentence("Primitives are for ground", "blocking."), [["Primitives are", "box() is"]]),
+	pageSentence("Skip ground cover", "unless asked."),
+	pageSentence("Do not leave two parts with exactly coplanar", "read as z-fighting."),
+	pageSentence("Ground and big surfaces:", "keep patterns for small props."),
+].join(" ");
 const SHAPES_EDITS = [
-	["\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;", `\n  sculpt(recipe, at=(x, z) or (x, y, z), turn=deg, scale=s)   one thing from a whole recipe: a text holding { "parts": [...] } as the Studio's sculpt tool takes it, with every shape, roundness, cutters (op), mirror, repeat, scatter, colours and materials; at is the recipe's origin (its floor y = 0). The eval answers its parts, its size as the Studio stores it and the box check. sculpt(name, at=, turn=, scale=) places a copy of another (scale multiplies its size); name | edits('[{ "set": "partId", ... }, { "add": {...} }, { "remove": "partId" }]') patches it part by part. A sculpt stands alone: no group takes it. Read inspect("sculpt") once: it has the shapes, repeat, a worked example and the build guide.\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;`],
-	["Build each thing at its real size.", `${pageSentence("Skip ground cover", "unless asked.")} ${pageSentence("Ground and big surfaces:", "keep patterns for small props.")}\n\nBuild each thing at its real size.`],
+	["\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;", `\n  sculpt(recipe, at=(x, z) or (x, y, z), turn=deg, scale=s)   one thing from a whole recipe: a text on one line holding { "parts": [...] } as the Studio's sculpt tool takes it, with every shape, roundness, cutters (op), mirror, repeat, scatter, colours and materials; at is the recipe's origin (its floor y = 0). The eval answers its parts, its size as the Studio stores it and the box check. c = sculpt(name, at=, turn=, scale=) places a copy of another under its own name (scale multiplies its size); name | edits('[{ "set": "partId", ... }, { "add": {...} }, { "remove": "partId" }]') patches it part by part. A sculpt stands alone: no group or list holds it. Read inspect("sculpt") once: it has the shapes, repeat, a worked example and the build guide.\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;`],
+	["Build each thing at its real size.", `${PAGE_OBJECT_SENTENCES}\n\nBuild each thing at its real size.`],
 ];
 export const HUMAN_KERNEL_SHAPES_SPEC = edited(HUMAN_KERNEL_SPEC, SHAPES_EDITS, "shapes");

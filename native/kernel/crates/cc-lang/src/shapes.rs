@@ -195,6 +195,14 @@ impl Ctx<'_> {
 /// where it stands, so the listing holds the whole recipe however many statements made it (`chair = chair | edits(...)`
 /// alone would not). None for any other value.
 pub fn source_line(name: &str, value: &Value) -> Option<String> {
+	source_line_after(name, value, &[])
+}
+
+/// The line `inspect` writes for a name bound to a sculpt in a listing whose earlier names are `earlier` (name, value):
+/// a sculpt of the same recipe and edits as an earlier one of scale 1 is written as a copy of it,
+/// `name = sculpt(earlier, at=, turn=, scale=)`, which makes the same thing, so a listing of many copies does not hold
+/// the recipe once per copy. Otherwise as `source_line`.
+pub fn source_line_after(name: &str, value: &Value, earlier: &[(String, Value)]) -> Option<String> {
 	let t = match crate::value::rec_from_value(value)? {
 		Rec::Thing(t) => t,
 		_ => return None,
@@ -202,6 +210,22 @@ pub fn source_line(name: &str, value: &Value) -> Option<String> {
 	let s = source_of(&t)?;
 	let quote = |text: &str| format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"));
 	let num = |v: f64| cc_doc::json::fmt_number(crate::value::round3(v));
+	let same = earlier.iter().find(|(other, v)| {
+		other != name
+			&& match crate::value::rec_from_value(v) {
+				Some(Rec::Thing(o)) => source_of(&o).is_some_and(|o| o.recipe == s.recipe && o.edits == s.edits && o.scale == [1.0; 3]),
+				_ => false,
+			}
+	});
+	if let Some((other, _)) = same {
+		// a copy's at and turn default to its source's, so both are written
+		let mut line = format!("{name} = sculpt({other}, at=({}, {}, {}), turn={}", num(t.at[0]), num(t.at[1]), num(t.at[2]), num(t.turn));
+		if s.scale != [1.0; 3] {
+			line.push_str(&format!(", scale=({}, {}, {})", num(s.scale[0]), num(s.scale[1]), num(s.scale[2])));
+		}
+		line.push(')');
+		return Some(line);
+	}
 	let mut line = format!("{name} = sculpt({}, at=({}, {}, {})", quote(&s.recipe), num(t.at[0]), num(t.at[1]), num(t.at[2]));
 	if t.turn != 0.0 {
 		line.push_str(&format!(", turn={}", num(t.turn)));

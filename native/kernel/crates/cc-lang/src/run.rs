@@ -630,7 +630,7 @@ impl Ctx<'_> {
 		for p in parts {
 			let Some(t) = p.thing() else { return Err(self.err(format!("a group holds boxes, not {}", describe(p)))) };
 			if shapes::holds_sculpt(t) {
-				return Err(self.err("a sculpt is a whole thing: a group does not take it; add its parts to its recipe"));
+				return Err(self.err("a sculpt is a whole thing: a group or a list does not hold it; give each sculpt or copy its own name (name = sculpt(source, at=...)), or add parts to its recipe"));
 			}
 			blocks.extend(world_blocks(t));
 		}
