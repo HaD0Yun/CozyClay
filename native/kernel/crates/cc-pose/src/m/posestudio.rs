@@ -1135,10 +1135,11 @@ mod check {
 	/// The window: an event past its edge reaches no element.
 	const WINDOW: [f64; 2] = [1600.0, 1000.0];
 	/// The chrome over the canvas (a press there reaches a panel, not the canvas): the left column's right edge,
-	/// the right column's left edge, the dock's top. Bounded by the recorded presses (x 168 met the rig part panel,
-	/// 245 the canvas; 1318 the canvas, 1321 a panel; y 686 the canvas, 701 the dock) and centred on the visible
-	/// centre (769, 357): (218 + 1320) / 2 = 769.
-	const CHROME: [f64; 3] = [218.0, 1320.0, 700.0];
+	/// the right column's left edge, the dock's top. Bounded by the recorded presses
+	/// (x 168 met the rig part panel, 199 the canvas; 1318 the canvas, 1321 to 1363 a panel; y 686 the canvas, 701
+	/// the dock). The panels are sized by their content, so these edges are the corpus's, not the page's rule: one
+	/// press at x 1331 reached the canvas (review-pose-handles.md).
+	const CHROME: [f64; 3] = [190.0, 1320.0, 700.0];
 	const VISIBLE_CENTER: [f64; 2] = [769.0, 357.0];
 	/// The poser camera's near and far (App.jsx: near 0.1, far WORLD.cameraFar of the room scale).
 	const NEAR: f64 = 0.1;
@@ -1334,6 +1335,8 @@ mod check {
 		calls: usize,
 		ms: f64,
 		earlier: usize,
+		donated: usize,
+		keyed: usize,
 		causes: BTreeMap<String, Vec<String>>,
 	}
 
@@ -1358,10 +1361,10 @@ mod check {
 		files.sort();
 		let mut tally = Tally::default();
 		let mut by_kind: BTreeMap<String, (usize, usize)> = BTreeMap::new();
-		for path in files {
-			let text = std::fs::read_to_string(&path).unwrap();
-			let s = json::parse(&text).unwrap();
-			let id = path.file_name().unwrap().to_string_lossy().to_string();
+		let sessions: Vec<(String, Value)> = files.iter().map(|path| (path.file_name().unwrap().to_string_lossy().to_string(), json::parse(&std::fs::read_to_string(path).unwrap()).unwrap())).collect();
+		let project = |id: &str| id.split('.').next().unwrap_or("").to_string();
+		for (id, s) in &sessions {
+			let id = id.clone();
 			let steps = s.get("steps").and_then(Value::as_arr).unwrap();
 			for i in 1..steps.len() {
 				let st = &steps[i];
@@ -1380,11 +1383,45 @@ mod check {
 				let frame_of = |k: usize| steps[k].get("state").and_then(|s| s.get("editor")).and_then(|e| e.get("frame")).and_then(Value::as_f64);
 				let posed = (0..i).rev().find(|&k| frame_of(k) == Some(frame)).unwrap_or(i - 1);
 				let before = steps[i - 1].get("state").unwrap_or(&Value::Null);
-				let (Ok((scene0, view, focus0, prev_frame)), Some(state)) = (scene_of(steps[posed].get("state").unwrap_or(&Value::Null), before), st.get("state")) else {
+				let mut posed_state = steps[posed].get("state").unwrap_or(&Value::Null);
+				// else a state of the same project (any of its sessions) that stands on the drag's frame with the
+				// document the drag starts from, the same active character and no gesture under way (not a drag's
+				// own state, whose bones hold the drag): the pose is the document's at that frame
+				let mut donated = 0;
+				if frame_of(posed) != Some(frame) {
+					let active = before.get("editor").and_then(|e| e.get("active")).and_then(Value::as_str);
+					let donor = |doc: Option<String>| {
+						sessions.iter().filter(|(o, _)| project(o) == project(&id)).flat_map(|(_, o)| o.get("steps").and_then(Value::as_arr).unwrap().iter()).find(|x| {
+							let k = x.get("kind").and_then(Value::as_str).unwrap_or("");
+							let st = x.get("state");
+							!k.starts_with("drag")
+								&& st.and_then(|s| s.get("editor")).and_then(|e| e.get("frame")).and_then(Value::as_f64) == Some(frame)
+								&& st.and_then(|s| s.get("editor")).and_then(|e| e.get("active")).and_then(Value::as_str) == active
+								&& st.and_then(|s| s.get("bones")).is_some()
+								&& st.and_then(|s| s.get("doc")).map(Value::to_json) == doc
+						})
+					};
+					if let Some(d) = donor(before.get("doc").map(Value::to_json)).and_then(|d| d.get("state")) {
+						posed_state = d;
+						donated = 1;
+					} else if let Some(d) = donor(steps[0].get("state").and_then(|s| s.get("doc")).map(Value::to_json)).and_then(|d| d.get("state")) {
+						// the key bar's keys sit on other frames and hold the take's own pose there (K keys the pose as
+						// it stands): taken as leaving the take's pose between them unchanged, the session's first
+						// document's pose on the drag's frame. Checked by the result: the start quaternions must
+						// agree to 1e-5
+						posed_state = d;
+						donated = 2;
+					}
+				}
+				let (Ok((scene0, view, focus0, prev_frame)), Some(state)) = (scene_of(posed_state, before), st.get("state")) else {
 					tally.causes.entry("state not readable".into()).or_default().push(where_);
 					continue;
 				};
-				if posed != i - 1 && prev_frame == frame {
+				if donated == 1 {
+					tally.donated += 1;
+				} else if donated == 2 {
+					tally.keyed += 1;
+				} else if posed != i - 1 && prev_frame == frame {
 					tally.earlier += 1;
 				}
 				let other_frame = prev_frame != frame;
@@ -1400,8 +1437,9 @@ mod check {
 					let ty = e.get("type").and_then(Value::as_str).unwrap_or("");
 					let num = |k: &str| e.get(k).and_then(Value::as_f64).unwrap_or(0.0);
 					let p = Pointer { x: num("x"), y: num("y"), button: if e.get("button").and_then(Value::as_str) == Some("left") { 0 } else { -1 }, alt: (num("modifiers") as u32) & 1 != 0 };
-					// past the window's edge an event reaches nothing; a press must land on the canvas
-					if p.x < 0.0 || p.y < 0.0 || p.x >= WINDOW[0] || p.y >= WINDOW[1] {
+					// past the window's edge a press reaches nothing; while a button is held from a press inside it, the
+					// page keeps receiving the moves and the release (the handles listen on the window), so those go on
+					if (p.x < 0.0 || p.y < 0.0 || p.x >= WINDOW[0] || p.y >= WINDOW[1]) && buttons == 0 {
 						continue;
 					}
 					let on_canvas = p.x >= CANVAS.left && p.y >= CANVAS.top && p.x < CANVAS.left + CANVAS.width && p.y < CANVAS.top + CANVAS.height && p.x >= CHROME[0] && p.x < CHROME[1] && p.y < CHROME[2];
@@ -1507,6 +1545,8 @@ mod check {
 		}
 		println!("pose-handles drag steps: {} checked, {} the same, {} differ; {} recorded handle calls; port time {:.1} ms", tally.steps, tally.same, tally.steps - tally.same, tally.calls, tally.ms);
 		println!("  start pose from an earlier step on the drag's frame: {}", tally.earlier);
+		println!("  start pose from another state of the project on the drag's frame with the same document: {}", tally.donated);
+		println!("  start pose from the project's state on the drag's frame before the session's keys: {}", tally.keyed);
 		for (k, (n, s)) in &by_kind {
 			println!("  {k}: {s} of {n} the same");
 		}
