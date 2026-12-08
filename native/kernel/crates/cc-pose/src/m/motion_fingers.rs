@@ -84,15 +84,14 @@ fn world_quat(rig: &Rig, i: usize) -> Q {
 
 /// findBone (motion/find-bone.js, lane pose-ik): the first bone in traverse order whose normalised name equals or
 /// ends with the normalised `name`. Written here as the JS has it (10 lines) so this lane does not wait on that one.
-fn find_bone(rig: &Rig, name: &str) -> Option<usize> {
+/// `bones`: the rig's bones in traverse order with their normalised names (`bone_names`).
+fn find_bone(bones: &[(usize, String)], name: &str) -> Option<usize> {
 	let target = cc_view::scene::rig_model::normalize_bone_name(name);
-	poses::traverse(rig, 0).into_iter().find(|&i| {
-		if rig.nodes[i].kind != NodeKind::Bone {
-			return false;
-		}
-		let norm = cc_view::scene::rig_model::normalize_bone_name(&rig.nodes[i].name);
-		norm == target || norm.ends_with(&target)
-	})
+	bones.iter().find(|(_, norm)| *norm == target || norm.ends_with(&target)).map(|(i, _)| *i)
+}
+
+fn bone_names(rig: &Rig) -> Vec<(usize, String)> {
+	poses::traverse(rig, 0).into_iter().filter(|&i| rig.nodes[i].kind == NodeKind::Bone).map(|i| (i, cc_view::scene::rig_model::normalize_bone_name(&rig.nodes[i].name))).collect()
 }
 
 fn bind_of(rig: &Rig, bone: usize) -> Option<(V3, Q)> {
@@ -135,8 +134,9 @@ fn hinge_axis(rig: &Rig, cache: &mut HingeCache, bone: usize, child: usize, norm
 pub fn resolve_fingers_rig(rig: &mut Rig, fk_joints: &mut Vec<FingerTrack>, cache: &mut HingeCache) -> Vec<Finger> {
 	let mut fingers: Vec<Finger> = Vec::new();
 	poses::update_all(rig);
+	let names = bone_names(rig);
 	for side in ["Left", "Right"] {
-		let bone = |name: &str| find_bone(rig, &format!("mixamorig{side}{name}"));
+		let bone = |name: &str| find_bone(&names, &format!("mixamorig{side}{name}"));
 		let (Some(hand), Some(index1), Some(pinky1), Some(middle1)) = (bone("Hand"), bone("HandIndex1"), bone("HandPinky1"), bone("HandMiddle1")) else { continue };
 		let normal = palm_normal(rig, hand, index1, pinky1, middle1, bone("HandThumb2"));
 		for name in FINGER_NAMES {

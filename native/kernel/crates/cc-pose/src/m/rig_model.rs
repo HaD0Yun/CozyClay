@@ -350,4 +350,67 @@ mod tests {
 		let rig = build_rig_model_rig("y-bot-tpose", None).unwrap();
 		assert_eq!(rig.nodes[1].name, "mixamorigHips");
 	}
+
+	/// The lane's functions timed on the inputs notes bench.mjs gives the JS originals (run with --ignored).
+	#[test]
+	#[ignore]
+	fn timing_against_the_js() {
+		use super::super::{motion3_compiler_skeleton as sk, motion_fingers as f, motion_placement_keys as pk};
+		fn time(label: &str, n: usize, mut run: impl FnMut(usize)) {
+			for i in 0..n.min(3) {
+				run(i);
+			}
+			let t0 = std::time::Instant::now();
+			for i in 0..n {
+				run(i);
+			}
+			println!("{label}\t{n}\t{:.2} us", t0.elapsed().as_secs_f64() * 1e6 / n as f64);
+		}
+		let t0 = std::time::Instant::now();
+		let _ = build_rig_model_rig("x-bot-tpose", None).unwrap();
+		println!("buildRigModel (first: the look built too)\t1\t{:.2} us", t0.elapsed().as_secs_f64() * 1e6);
+		time("buildRigModel", 20, |_| {
+			build_rig_model_rig("x-bot-tpose", None).unwrap();
+		});
+		let x_bot = sk::tval_of_json(&cc_doc::json::parse(cc_view::scene::rig_model::X_BOT_JSON).unwrap());
+		time("createSkeleton", 200, |_| {
+			sk::create_skeleton_typed(&x_bot);
+		});
+		let skel = sk::create_skeleton_typed(&x_bot);
+		let quats: Vec<Option<[f64; 4]>> = cc_view::scene::rig_model::rig_data("x-bot-tpose").unwrap().local_quat.iter().map(|q| Some(*q)).collect();
+		time("fk", 1000, |_| {
+			sk::fk_typed(&skel, &quats, [0.0, 1.04, 0.015]);
+		});
+		let mut rig = build_rig_model_rig("x-bot-tpose", None).unwrap();
+		poses::prime_bind_pose_rig(&mut rig);
+		let pose = poses::pose_bones_of_json(cc_doc::json::parse(r#"{"lArm":[1.5632,0.1164,-0.2889],"rArm":[1.5632,-0.1164,0.2889],"lForeArm":[-0.0076,0.0003,-0.0874],"rForeArm":[-0.0076,-0.0003,0.0874]}"#).as_ref().unwrap());
+		time("applyPose", 1000, |_| {
+			poses::apply_pose_rig(&mut rig, Some(&pose));
+		});
+		let mut rigs: Vec<Rig> = (0..203)
+			.map(|_| {
+				let mut r = build_rig_model_rig("x-bot-tpose", None).unwrap();
+				poses::prime_bind_pose_rig(&mut r);
+				r
+			})
+			.collect();
+		let mut fingers = Vec::new();
+		time("resolveFingers (cold)", 200, |i| {
+			fingers = f::resolve_fingers_rig(&mut rigs[i], &mut Vec::new(), &mut f::HingeCache::default());
+		});
+		let index = fingers.iter().find(|x| x.id == "leftIndex").unwrap().clone();
+		let r = &rigs[199];
+		time("fingerCurl", 10000, |_| {
+			f::finger_curl_rig(r, &index);
+		});
+		let keys = cc_doc::json::Value::Arr((0..40).map(|i| cc_doc::json::parse(&format!(r#"{{"frame":{},"tracks":{{"placement":{{"p":{{"x":{i},"y":{},"z":{}}}}}}}}}"#, 40 - i, i * 10, -i)).unwrap()).collect());
+		time("placementRows", 10000, |_| {
+			pk::placement_rows_json(&keys);
+		});
+		let rows = pk::placement_rows_json(&keys);
+		time("samplePlacement", 100000, |i| {
+			pk::sample_placement_typed(&rows, (i % 400) as f64 / 10.0);
+		});
+	}
 }
+

@@ -231,12 +231,14 @@ pub fn apply_pose_rig(rig: &mut Rig, pose: Option<&PoseBones>) -> (usize, usize)
 	}
 	let binds = bind_of(rig).clone();
 	let mut matches: Vec<Vec<usize>> = vec![Vec::new(); POSE_BONES.len()];
+	let targets: Vec<String> = POSE_BONES.iter().map(|(_, bone)| normalize(bone)).collect();
 	for i in traverse(rig, ROOT) {
 		if !is_bone(rig, i) {
 			continue;
 		}
-		for (k, (_, bone)) in POSE_BONES.iter().enumerate() {
-			if bone_matches(&rig.nodes[i].name, bone) {
+		let norm = normalize(&rig.nodes[i].name);
+		for (k, target) in targets.iter().enumerate() {
+			if norm == *target || norm.ends_with(target.as_str()) || target.ends_with(norm.as_str()) {
 				matches[k].push(i);
 			}
 		}
