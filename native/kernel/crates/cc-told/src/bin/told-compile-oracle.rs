@@ -1,7 +1,7 @@
 //! The told oracle of the writer's motion tool, Rust side: runs cc-told's CompileTool over recorded call sequences and
 //! writes the files tools/oracle/told/oracle-compile.mjs writes for the JS tool (out/seq/<k>.json, out/img/*.png,
 //! out/index.json), so compare.mjs holds the two to each other call by call.
-//!   told-compile-oracle <sequences.jsonl | pairs.jsonl> <out dir> [--shard i/n] [--only <substring>] [--images] [--threads N]
+//!   told-compile-oracle <sequences.jsonl | pairs.jsonl> <out dir> [--shard i/n] [--only <substring>] [--images] [--threads N] [--ks k,k,...] [--keep]
 use cc_motion::js::{self, JsVal};
 use cc_told::pi::compile_tool::CompileTool;
 use cc_told::pi::instances::jsx::*;
@@ -75,6 +75,9 @@ fn run_seq(sq: &Seq, out: &Path, scratch: &Path, images: bool) -> JsVal {
 				continue;
 			}
 		};
+		if std::env::var("TOLD_TIMES").is_ok() {
+			eprintln!("times {name} {ci} {}", ["buildMs", "measureMs", "drawMs", "tellMs", "encodeMs", "ms"].iter().map(|k| format!("{k}={}", text(&get(&r, k)))).collect::<Vec<_>>().join(" "));
+		}
 		let mut o: Vec<(String, JsVal)> = Vec::new();
 		for (k, v) in entries(&r) {
 			if !TIMED.contains(&k.as_str()) {
@@ -124,6 +127,7 @@ fn main() {
 	let only = opt("--only", false);
 	let images = opt("--images", true).is_some();
 	let keep = opt("--keep", true);
+	let ks: Option<Vec<usize>> = opt("--ks", false).map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect());
 	let shard: Vec<usize> = opt("--shard", false).unwrap_or("0/1".into()).split('/').map(|x| x.parse().unwrap_or(0)).collect();
 	let threads: usize = opt("--threads", false).and_then(|x| x.parse().ok()).unwrap_or_else(|| std::thread::available_parallelism().map(|x| x.get()).unwrap_or(1));
 	let (Some(input), Some(out)) = (args.first().cloned(), args.get(1).cloned()) else {
@@ -144,7 +148,7 @@ fn main() {
 	let text_in = std::fs::read_to_string(&input).unwrap_or_else(|e| panic!("{input}: {e}"));
 	let mut seqs: Vec<Seq> = Vec::new();
 	for (k, line) in text_in.split('\n').filter(|l| !l.is_empty()).enumerate() {
-		if k % shard[1].max(1) != shard[0] {
+		if k % shard[1].max(1) != shard[0] || ks.as_ref().is_some_and(|l| !l.contains(&k)) {
 			continue;
 		}
 		let r = js::parse(line).unwrap_or(JsVal::Undef);

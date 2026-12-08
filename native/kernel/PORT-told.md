@@ -183,3 +183,45 @@ time), `encodePng` and `stackSheets` (over 6 MB): the whole oracle checks them (
 async functions (install.js, motion-run.mjs runMotion, human-kernel-*.mjs) have no trace: the answer oracle checks them.
 Before the lanes start every stub is `todo!`: 0 of 1,568 samples pass (`cargo test -p cc-told --test traces`
 reports each module "not ported").
+
+## Lane told-compile: the writer's motion tool (written by that lane)
+
+What is ported (crate `cc-told`): every module of the lane's scope (`src/pi/*.rs` but `mod.rs`, `src/lowvis/jumps.rs`,
+`src/studio/figure.rs`, `src/studio/parts.rs`), and `src/bin/told-compile-oracle.rs`, which writes oracle-compile.mjs's
+files (`seq/<k>.json`, `img/*.png` with `--images`, `index.json`; `--threads N` runs sequences side by side, `--ks`
+picks records, `--keep` keeps the tool's own scratch folder, `TOLD_TIMES=1` prints each call's timings). The motion tool
+is `pi::compile_tool::CompileTool` (`new(options)`, `call(args)`, `prepare()`, `set_shapes(next)`); `create_compile_tool`
+keeps the stub's signature and answers the JS object's method names (a JS value cannot hold the tool's state).
+`pi/jsx.rs` (declared from `pi/instances.rs`, the module lists being the map's) holds what the modules share to read
+JS values as the JS does: a stable sort with a JS comparator, String sorting, strict equality, JSON text.
+
+Read from the JS tree at build time, as the JS reads it at run time: `src/lowvis/engine-simple/engine.js` (the ON USE
+paragraphs, manualPart), `src/lowvis/looks/drawn-solids.js` (the looks' solids, inside and body rows),
+`src/motion-v4/render/font.js` (the label font) and, for where an engine refusal is thrown, the `new Error` templates of
+ten `src/lowvis/engine-simple/*.js` files (offender.rs `where_of`). A copy of the tree must keep these paths.
+
+Ported as it is (lane told-compile):
+- The JS answer names the JS file and line an engine error was thrown at (`engine error: <words> (src/lowvis/...:<line>)`,
+  read off the JS stack). The port has no JS stack: a refusal is matched to the `new Error` template of the engine
+  source it reads as (the one with the most literal text), and gets that file and line; a JS TypeError (no template)
+  gets none, and its words are cc-motion's own (PORT-MOTION.md), so such an answer differs.
+- The offender search stops at 3 s of wall time or 60 builds (offender.mjs): on the same input a faster or slower build
+  can try more or fewer actions, and the line differs.
+- The first answer line and the clip file's `stats.buildMs` hold the build's wall time; `drawSheet` gives its own `ms`.
+- The PNG of a sheet is written with stored (uncompressed) deflate blocks (no deflate crate is permitted): the bytes
+  differ from Node's level 3 stream, the decoded pixels are the same.
+- `checkLines` and the compile's spikes compare told rows by identity in the JS (`before.includes(t)`,
+  `checks2.hushed.includes(t)`); the port compares by value (two told rows of equal value are treated alike).
+- `bodies.mjs` writes `cut` on the build's ride entries (`r.cut ??= heldFrom(...)`); the port writes it too (on the
+  answer's own copy of aux), so a later ride row of the same aux reads it as the JS does.
+- Rule 1 and 2 items, kept: compile-tool `MOVERS` (carry, hold, release, place) and `NO_ASSIST`; manual parts told on
+  use (manual-parts, prompt manualPart); the per-kind told rows of measure (walk, reach, hold, load, lift, inside, gap,
+  body, balance, low, palm, jump, ride, seat, cut, release); the figure's box parts (pi/figure.rs FIGURE_PARTS: a visor,
+  a nose, toe caps and knuckles); prompt's `BODY_SCALE` limits (0.2 to 3, copied from src/studio-elements.js).
+
+Interface needs (lane told-compile):
+- render.rs draws a clip's lines with told-answer's `studio::line_objects::line_boxes`; while that is a stub (it panics)
+  it computes the same boxes itself (`render.rs line_boxes`, the JS of line-objects.js lineBoxes). After the join the
+  stub answers and the local copy is not reached; the last lanes remove it.
+- A kernel method for the writer's tool calls (one CompileTool per writer session): the host sends each call's args
+  and gets the record and its PNGs (`CompileTool::images`).
