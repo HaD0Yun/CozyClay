@@ -18,6 +18,7 @@ pub mod path;
 pub mod person;
 pub mod set;
 pub mod shot;
+pub mod travel;
 
 pub use body::not_measured;
 pub use set::Set;
@@ -224,6 +225,7 @@ pub fn facts(doc: &Document, options: &MeasureOptions) -> KernelResult<Vec<Fact>
 	out.extend(person_facts(doc)?);
 	out.extend(object_facts(doc)?);
 	out.extend(shot_facts(doc, options)?);
+	out.extend(travel::travel_facts(doc));
 	let last = doc.frame_count().max(1) - 1;
 	for u in not_measured(doc) {
 		out.push(Fact { kind: FactKind::NotMeasured, subject: u.id, frames: (0, last), text: u.reason, data: Value::obj(vec![("what", Value::str(u.what))]) });

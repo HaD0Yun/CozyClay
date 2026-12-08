@@ -17,6 +17,7 @@ pub mod math;
 pub mod model;
 pub mod ops;
 pub mod probe;
+pub mod route;
 pub mod snapshot;
 pub mod store;
 

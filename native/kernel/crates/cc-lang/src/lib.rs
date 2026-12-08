@@ -13,6 +13,7 @@ use cc_doc::{Document, ErrorCode, KernelError, KernelResult, Value};
 
 pub mod follow;
 pub mod human;
+pub mod moving;
 pub mod parse;
 pub mod run;
 pub mod value;
