@@ -229,8 +229,12 @@ pub fn place_target(p: &Prop, c: &mut Char, i: f64, to: &mut JsVal, b: &Body, k:
 	};
 	let use_turn = !c.tilt.as_ref().is_some_and(truthy) && c.u.is_some();
 	let cc = c.clone();
+	// the JS's turn solves with c.U's hands, whose palms hold the holds' slots (the same objects as c.palms): what such a
+	// solve writes on a slot (palmTurn's C, holdTurn's samples) stays there; the port keeps the latest U and gives its
+	// slots back to c after (hand_hold::keep_slot)
+	let cur = std::cell::RefCell::new(cc.u.clone().unwrap_or_default());
 	let mut turn_fn = |w: V3| -> Res<Q> {
-		let mut u = cc.u.clone().unwrap_or_default();
+		let mut u = cur.borrow().clone();
 		u.assist = Some(cc.pose.as_ref().and_then(|p| p.assist.clone()).unwrap_or(JsVal::Undef));
 		u.frames = Some(max(1.0, end - f));
 		if let Some(hs) = u.hands.as_mut() {
@@ -246,12 +250,35 @@ pub fn place_target(p: &Prop, c: &mut Char, i: f64, to: &mut JsVal, b: &Body, k:
 			}
 		}
 		let pose = super::size::solve_sized(&then, &mut u, k)?;
+		{
+			let mut c2 = cur.borrow_mut();
+			if let (Some(hs), Some(back)) = (c2.hands.as_mut(), u.hands.as_ref()) {
+				for (h, b) in hs.iter_mut().zip(back.iter()) {
+					if h.palm.is_some() {
+						h.palm = b.palm.clone();
+					}
+				}
+			}
+		}
 		Ok(js_q(pose.get("quat").get(&HAND[iu].to_string())))
 	};
 	let start = to.get("found").arr().map(|_| js_v3(to.get("found")));
 	let at = js_v3(to.get("at"));
 	let mut mem = to.clone();
 	let t = place_hand(p, &cc, iu, at, None, None, if use_turn { Some(&mut turn_fn) } else { None }, start, Some(&mut mem))?;
+	if use_turn {
+		let u = cur.into_inner();
+		for h in 0..2 {
+			super::hand_hold::keep_slot(c, &u, h);
+		}
+		if let (Some(hs), Some(back)) = (c.u.as_mut().and_then(|x| x.hands.as_mut()), u.hands.as_ref()) {
+			for (h, b) in hs.iter_mut().zip(back.iter()) {
+				if h.palm.is_some() {
+					h.palm = b.palm.clone();
+				}
+			}
+		}
+	}
 	if let Some(sl) = mem.get("slope").arr() {
 		obj_set(to, "slope", JsVal::array(sl.to_vec()));
 	}

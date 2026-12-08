@@ -182,6 +182,9 @@ struct W<'d> {
 	hollow: Vec<String>,
 	/// per prop (by its index in props): the static props over 0.3 m (fly's walls)
 	walls: Vec<usize>,
+	/// place.js keeps its memo (found, slope, kind, sent) on a place key's target object, which every caller of
+	/// handTarget shares in the JS; the port's callers hold copies, so the memo is kept here by character, hand and target
+	place_mem: RefCell<std::collections::HashMap<String, Vec<(String, JsVal)>>>,
 }
 
 /// `inside(p, x, z)`: the floor point is within the prop's box seen from above.
@@ -258,7 +261,17 @@ fn hand_target(w: &W, c: &mut Char, i: usize, to: &mut JsVal, f: f64) -> Res<V3>
 	if truthy(to.get("placing")) {
 		let pid = to.get("prop").clone();
 		let p = prop_of(&pid)?.clone();
-		if crate::m::place::place_target(&p, c, i as f64, to, &b, k, f)? {
+		const MEMO: [&str; 4] = ["found", "slope", "kind", "sent"];
+		let key = format!("{}/{}/{}", c.id.as_deref().unwrap_or(""), i, crate::js::to_json(&jsv::obj(vec![("at", to.get("at").clone()), ("prop", pid.clone()), ("end", to.get("end").clone())])).to_json());
+		if let Some(m) = w.place_mem.borrow().get(&key) {
+			for (k, v) in m {
+				jsv::set(to, k, v.clone());
+			}
+		}
+		let r = crate::m::place::place_target(&p, c, i as f64, to, &b, k, f)?;
+		let kept: Vec<(String, JsVal)> = MEMO.iter().filter(|k| !matches!(to.get(k), JsVal::Undef)).map(|k| (k.to_string(), to.get(k).clone())).collect();
+		w.place_mem.borrow_mut().insert(key, kept);
+		if r {
 			return Ok(v3(to.get("sent")));
 		}
 	}
@@ -1193,7 +1206,7 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 		aux.raised = Some(raised);
 	}
 	let walls: Vec<usize> = props.0.iter().enumerate().filter(|(_, (_, o))| o.moves != Some(true) && num3(o.c)[1] + size_of(o)[1] / 2.0 > 0.3).map(|(k, _)| k).collect();
-	let mut w = W { def, spec: spec.clone(), ff, props, lines, by_id, aux, hollow, walls };
+	let mut w = W { def, spec: spec.clone(), ff, props, lines, by_id, aux, hollow, walls, place_mem: RefCell::new(Default::default()) };
 	let nchar = ids.len();
 
 	for fi in 0..fcount {
@@ -1213,6 +1226,9 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 			let mut e = jsv::at(c.events.as_ref().unwrap(), ei);
 			let pid = jsv::text(e.get("prop"));
 			let Some(pk) = w.props.0.iter().position(|(k, _)| *k == pid) else {
+				if truthy(e.get("wait")) {
+					crate::m::take::settle_hold(&mut e, &mut c, f, None)?; // take.js refuses a hold of no prop
+				}
 				return Err(Thrown::Other("Cannot read properties of undefined (reading 'holder')".into()));
 			};
 			let mut p = w.props.0[pk].1.clone();
@@ -1421,6 +1437,18 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 				let solved = crate::m::balance::balance_solve(&mut c, f, &mut u, &ctx)?;
 				c.solved = Some(Pose::from_js(&solved));
 				c.solved_f = Some(f);
+				// load.js's c.held.row is aux.load[c.id][f] itself, which balance.js adds to
+				if let Some(held) = c.held.as_ref().filter(|h| jsv::num(h.get("f")) == f && matches!(h.get("row"), JsVal::Arr(_))) {
+					let row = held.get("row").clone();
+					let cid = c.id.clone().unwrap_or_default();
+					if let Some(load) = w.aux.load.as_mut() {
+						let mut rows = load.get(&cid).clone();
+						if matches!(rows, JsVal::Arr(_)) && fi < jsv::len(&rows) {
+							jsv::set_at(&mut rows, fi, row);
+							jsv::set(load, &cid, rows);
+						}
+					}
+				}
 				c.u = Some(u.clone());
 				for i in 0..2 {
 					crate::m::hand_hold::keep_slot(&mut c, &u, i);
