@@ -29,23 +29,109 @@ pub fn placement_track_key_typed(p: Placement) -> TrackKey {
 }
 
 /// `placementRows(ikKeys)`: the placement keys of the motion store's JSON IK keys ([{ frame, tracks }]), in frame
-/// order (a stable sort, as Array.prototype.sort).
+/// order (Array.prototype.sort with `a.frame - b.frame`).
 pub fn placement_rows_json(ik_keys: &Value) -> Vec<PlacementRow> {
-	let mut rows: Vec<PlacementRow> = ik_keys
+	placement_rows_raw(ik_keys).iter().map(|r| PlacementRow { frame: to_number(r[0].as_ref()), at: Placement { x: to_number(r[1].as_ref()), z: to_number(r[2].as_ref()), rot: to_number(r[3].as_ref()) } }).collect()
+}
+
+/// The rows as the JS writes them: frame, x, z, rot as the key holds them (None: undefined).
+fn placement_rows_raw(ik_keys: &Value) -> Vec<[Option<Value>; 4]> {
+	let mut rows: Vec<[Option<Value>; 4]> = ik_keys
 		.as_arr()
 		.unwrap_or(&[])
 		.iter()
 		.filter_map(|row| {
 			let p = row.get("tracks")?.get(PLACEMENT_TRACK)?.get("p")?;
-			if p.is_null() || p.as_bool() == Some(false) {
+			if !truthy(p) {
 				return None;
 			}
-			let n = |k: &str| p.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
-			Some(PlacementRow { frame: row.get("frame").and_then(Value::as_f64).unwrap_or(f64::NAN), at: Placement { x: n("x"), z: n("z"), rot: n("y") } })
+			Some([row.get("frame").cloned(), p.get("x").cloned(), p.get("z").cloned(), p.get("y").cloned()])
 		})
 		.collect();
-	rows.sort_by(|a, b| (a.frame - b.frame).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
+	js_sort(&mut rows, |a, b| to_number(a[0].as_ref()) - to_number(b[0].as_ref()));
 	rows
+}
+
+/// JS truthiness of a JSON value.
+fn truthy(v: &Value) -> bool {
+	match v {
+		Value::Null => false,
+		Value::Bool(b) => *b,
+		Value::Num(n) => *n != 0.0 && !n.is_nan(),
+		Value::Str(s) => !s.is_empty(),
+		_ => true,
+	}
+}
+
+/// JS ToNumber of a JSON value (None: undefined).
+fn to_number(v: Option<&Value>) -> f64 {
+	match v {
+		None => f64::NAN,
+		Some(Value::Null) => 0.0,
+		Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+		Some(Value::Num(n)) => *n,
+		Some(Value::Str(s)) => {
+			let s = s.trim();
+			let radix = |p: &str, r: u32| s.strip_prefix(p).or_else(|| s.strip_prefix(&p.to_uppercase())).map(|d| u64::from_str_radix(d, r).map(|x| x as f64).unwrap_or(f64::NAN));
+			if s.is_empty() {
+				0.0
+			} else if let Some(n) = radix("0x", 16).or_else(|| radix("0o", 8)).or_else(|| radix("0b", 2)) {
+				n
+			} else {
+				match s.trim_start_matches(['+', '-']) {
+					"Infinity" => if s.starts_with('-') { f64::NEG_INFINITY } else { f64::INFINITY },
+					d if !d.is_empty() && d.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-')) => s.parse().unwrap_or(f64::NAN),
+					_ => f64::NAN,
+				}
+			}
+		}
+		Some(_) => f64::NAN,
+	}
+}
+
+/// Array.prototype.sort as V8 runs it on fewer than 64 elements (one run: the leading run, reversed when strictly
+/// descending, then a binary insertion sort), with the comparator's NaN read as 0. A comparator that orders
+/// consistently gives the stable sort at any length; one that does not (frames that are not numbers) gives V8's order
+/// below 64 rows. It never panics.
+fn js_sort<T>(a: &mut [T], cmp: impl Fn(&T, &T) -> f64) {
+	let n = a.len();
+	if n < 2 {
+		return;
+	}
+	let order = |x: &T, y: &T| {
+		let v = cmp(x, y);
+		if v.is_nan() {
+			0.0
+		} else {
+			v
+		}
+	};
+	// CountAndMakeRun
+	let mut run = 2;
+	let descending = order(&a[1], &a[0]) < 0.0;
+	while run < n {
+		let o = order(&a[run], &a[run - 1]);
+		if (descending && o >= 0.0) || (!descending && o < 0.0) {
+			break;
+		}
+		run += 1;
+	}
+	if descending {
+		a[..run].reverse();
+	}
+	// BinaryInsertionSort
+	for start in run..n {
+		let (mut left, mut right) = (0, start);
+		while left < right {
+			let mid = left + ((right - left) >> 1);
+			if order(&a[start], &a[mid]) < 0.0 {
+				right = mid;
+			} else {
+				left = mid + 1;
+			}
+		}
+		a[left..=start].rotate_right(1);
+	}
 }
 
 /// JS `((deg % 360) + 540) % 360 - 180`.
@@ -73,8 +159,12 @@ pub fn sample_placement_typed(rows: &[PlacementRow], frame: f64) -> Option<Place
 
 // ---- JS values ----
 
-fn row_tval(r: &PlacementRow) -> TVal {
-	TVal::Obj(vec![("frame".into(), TVal::Num(r.frame)), ("x".into(), TVal::Num(r.at.x)), ("z".into(), TVal::Num(r.at.z)), ("rot".into(), TVal::Num(r.at.rot))])
+fn row_tval(r: &[Option<Value>; 4]) -> TVal {
+	let raw = |v: &Option<Value>| v.as_ref().map(tval_of_json).unwrap_or(TVal::Undef);
+	TVal::Obj(vec![("frame".into(), raw(&r[0])), ("x".into(), raw(&r[1])), ("z".into(), raw(&r[2])), ("rot".into(), raw(&r[3]))])
+}
+fn tval_of_json(v: &Value) -> TVal {
+	super::motion3_compiler_skeleton::tval_of_json(v)
 }
 fn placement_tval(p: Placement) -> TVal {
 	TVal::Obj(vec![("x".into(), TVal::Num(p.x)), ("z".into(), TVal::Num(p.z)), ("rot".into(), TVal::Num(p.rot))])
@@ -95,7 +185,7 @@ fn json_of(v: &TVal) -> Value {
 /// `placementRows` (motion/placement-keys.js).
 pub fn placement_rows(ik_keys: &TVal) -> TVal {
 	let keys = if matches!(ik_keys, TVal::Undef) { Value::Arr(Vec::new()) } else { json_of(ik_keys) };
-	TVal::Arr(placement_rows_json(&keys).iter().map(row_tval).collect())
+	TVal::Arr(placement_rows_raw(&keys).iter().map(row_tval).collect())
 }
 
 /// `samplePlacement` (motion/placement-keys.js).

@@ -287,8 +287,11 @@ mod tests {
 		let doc = json::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
 		let bins = trace::Bins(doc.get("bins").and_then(Value::as_obj).unwrap_or(&[]).iter().cloned().collect());
 		let started = std::time::Instant::now();
-		let built = build_rig_model_rig("x-bot-tpose", None).unwrap();
+		let x_bot = build_rig_model_rig("x-bot-tpose", None).unwrap();
 		let took = started.elapsed();
+		let y_bot = build_rig_model_rig("y-bot-tpose", None).unwrap();
+		// the model of a traced rig: the one whose hips stand where the traced rig's do (a rig value names no model)
+		let hips = |r: &Rig| r.nodes.iter().find(|n| n.name == "mixamorigHips").map(|n| n.position);
 		let mesh = |rig: &Rig, name: &str| rig.nodes.iter().find(|n| n.name == name).and_then(|n| n.mesh.clone());
 		let (mut rigs, mut same, mut numbers, mut bits) = (0, 0, 0usize, 0usize);
 		let mut differ: Vec<String> = Vec::new();
@@ -297,9 +300,10 @@ mod tests {
 			let TVal::Arr(args) = trace::decode(s.get("args").unwrap(), &bins) else { panic!() };
 			let Some(traced) = trace::rig_of(&args[0]) else { continue };
 			rigs += 1;
+			let built = if hips(&traced).is_some() && hips(&traced) == hips(&y_bot) { &y_bot } else { &x_bot };
 			let mut first: Option<String> = None;
 			for name in ["Figure_Surface", "Figure_Joints"] {
-				let (Some(want), Some(got)) = (mesh(&traced, name), mesh(&built, name)) else {
+				let (Some(want), Some(got)) = (mesh(&traced, name), mesh(built, name)) else {
 					first.get_or_insert(format!("{name}: missing"));
 					continue;
 				};
@@ -322,7 +326,7 @@ mod tests {
 				}
 				// the skeleton: bone names in order, the inverses of the bind
 				let names = |r: &Rig, m: &MeshData| m.bones.iter().map(|b| r.nodes[*b].name.clone()).collect::<Vec<_>>();
-				if names(&traced, &want) != names(&built, &got) {
+				if names(&traced, &want) != names(built, &got) {
 					first.get_or_insert(format!("{name}: skeleton bones differ"));
 				}
 				for (k, (a, b)) in want.bone_inverses.iter().zip(&got.bone_inverses).enumerate() {

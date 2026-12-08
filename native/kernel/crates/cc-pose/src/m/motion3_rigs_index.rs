@@ -146,7 +146,12 @@ pub fn skeleton_for(model: &str) -> TVal {
 }
 
 /// The trace adapters: each runs one function on a recorded call (src/trace.rs).
-pub const ADAPTERS: &[(&str, trace::Adapter)] = &[("skeletonFor", |c: &mut Call| -> Res<TVal> { Ok(skeleton_for(trace::string(c.arg(0)))) })];
+pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
+	("skeletonFor", |c: &mut Call| -> Res<TVal> { Ok(skeleton_for(trace::string(c.arg(0)))) }),
+	("sizedRig", |c: &mut Call| -> Res<TVal> {
+		Ok(sized_rig_typed(trace::string(c.arg(0)), trace::num(c.arg(1))).map(|(id, rig)| TVal::Obj(vec![("id".to_string(), TVal::Str(id)), ("rig".to_string(), rig)])).unwrap_or(TVal::Null))
+	}),
+];
 
 #[cfg(test)]
 mod tests {

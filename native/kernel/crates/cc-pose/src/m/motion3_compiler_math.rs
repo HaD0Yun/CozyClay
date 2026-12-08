@@ -311,6 +311,11 @@ pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 	("len", |c: &mut Call| -> Res<TVal> { Ok(trace::to_tval(len(c.arg(0)))) }),
 	("clamp", |c: &mut Call| -> Res<TVal> { Ok(trace::to_tval(clamp(trace::num(c.arg(0)), trace::num(c.arg(1)), trace::num(c.arg(2))))) }),
 	("apply", |c: &mut Call| -> Res<TVal> { Ok(apply(c.arg(0), c.arg(1))) }),
+	("dist", |c: &mut Call| -> Res<TVal> { Ok(dist(c.arg(0), c.arg(1))) }),
+	("I3", |_: &mut Call| -> Res<TVal> { Ok(i3()) }),
+	("T", |c: &mut Call| -> Res<TVal> { Ok(t(c.arg(0))) }),
+	("align", |c: &mut Call| -> Res<TVal> { Ok(align(c.arg(0), c.arg(1), c.arg(2), c.arg(3))) }),
+	("angle", |c: &mut Call| -> Res<TVal> { Ok(angle(c.arg(0), c.arg(1))) }),
 ];
 
 #[cfg(test)]

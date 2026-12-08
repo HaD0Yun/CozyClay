@@ -440,6 +440,26 @@ impl Traced {
 		for id in &order {
 			add(*id, None, &found, &mut rig, &mut ids, &mut originals);
 		}
+		// a node whose parent is not in the value (a joint record's bone, a finger's bones) still moves under that
+		// parent in three.js: the parent is held as a node of its own, at its world (the node's recorded world times the
+		// inverse of its recorded local), which nothing here changes
+		for i in 0..rig.nodes.len() {
+			if rig.nodes[i].parent.is_some() {
+				continue;
+			}
+			let n = &rig.nodes[i];
+			let parent_world = t::mul(&rig.world[i], &t::invert(&t::compose(n.position, n.quaternion, n.scale)));
+			if !parent_world.iter().all(|x| x.is_finite()) {
+				continue;
+			}
+			let k = rig.nodes.len();
+			rig.nodes.push(RigNode { name: String::new(), kind: NodeKind::Group, parent: None, children: vec![i], position: [0.0; 3], quaternion: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3], visible: true, mesh: None });
+			rig.world.push(parent_world);
+			rig.nodes[i].parent = Some(k);
+			// an id no value carries: the rewrite never writes it
+			ids.push(i64::MIN + k as i64);
+			originals.push(Arc::new(trace::Node { id: i64::MIN + k as i64, children: Vec::new(), user_data: TVal::Undef, ..(*originals[i]).clone() }));
+		}
 		let mut traced = Traced { rig, ids, originals, bind_was: false };
 		if let Some(root) = traced.originals.first() {
 			if let TVal::Map(entries) = root.user_data.get("poseBind") {
@@ -643,6 +663,8 @@ pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 		on_root(c, |rig| apply_hips_offset_rig(rig, y));
 		Ok(TVal::Undef)
 	}),
+	("capturePose", |c: &mut Call| -> Res<TVal> { Ok(capture_pose(c.arg(0))) }),
+	("captureHipsOffset", |c: &mut Call| -> Res<TVal> { Ok(capture_hips_offset(c.arg(0))) }),
 ];
 
 #[cfg(test)]

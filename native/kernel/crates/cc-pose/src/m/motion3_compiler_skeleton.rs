@@ -5,7 +5,7 @@
 //! Typed: `Skeleton` (createSkeleton), `State` (a world state { P, R }). The adapters turn the JS values of the
 //! traces into these and back (`Skeleton::from_tval`, `Skeleton::to_tval`).
 use super::motion3_compiler_math::r3::{self, M3, V};
-use super::motion3_compiler_math::{m3_of, m3_tval, q_of, v_of, v_tval};
+use super::motion3_compiler_math::{m3_of, m3_tval, q_of, q_tval, v_of, v_tval};
 use crate::trace::{self, Call, Res, TVal};
 use cc_doc::json::Value;
 
@@ -440,6 +440,17 @@ pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 	("rigScale", |c: &mut Call| -> Res<TVal> { Ok(trace::to_tval(rig_scale(c.arg(0), trace::string(c.arg(1))))) }),
 	("soleHeel", |c: &mut Call| -> Res<TVal> { Ok(sole_heel(c.arg(0))) }),
 	("bonePoint", |c: &mut Call| -> Res<TVal> { Ok(bone_point(c.arg(0), trace::num(c.arg(1)), c.arg(2))) }),
+	("restState", |c: &mut Call| -> Res<TVal> { Ok(state_tval(&rest_state(&Skeleton::from_tval(c.arg(0))))) }),
+	("toLocal", |c: &mut Call| -> Res<TVal> {
+		let (q, hips) = to_local(&Skeleton::from_tval(c.arg(0)), &state_of(c.arg(1)));
+		Ok(TVal::Obj(vec![("quats".to_string(), TVal::Arr(q.into_iter().map(q_tval).collect())), ("hips".to_string(), v_tval(hips))]))
+	}),
+	("rotateSubtree", |c: &mut Call| -> Res<TVal> {
+		let mut s = state_of(c.arg(1));
+		rotate_subtree(&Skeleton::from_tval(c.arg(0)), &mut s, trace::num(c.arg(2)) as usize, v_of(c.arg(3)), &m3_of(c.arg(4)));
+		c.args[1] = state_tval(&s);
+		Ok(TVal::Undef)
+	}),
 ];
 
 #[cfg(test)]

@@ -499,7 +499,36 @@ pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 	}),
 	("fingerCurl", |c: &mut Call| -> Res<TVal> { Ok(trace::to_tval(finger_curl(c.arg(0)))) }),
 	("fingersOf", |c: &mut Call| -> Res<TVal> { Ok(fingers_of(c.arg(0))) }),
+	("fingerTip", |c: &mut Call| -> Res<TVal> {
+		// the tip is written into `out` when one is given
+		let tip = finger_tip(c.arg(0), c.arg(1));
+		if matches!(c.arg(1), TVal::V3(_)) {
+			c.args[1] = tip.clone();
+		}
+		Ok(tip)
+	}),
+	("solveFingerCurl", |c: &mut Call| -> Res<TVal> {
+		let amount = trace::num(c.arg(1));
+		on_finger(c, |rig, f| solve_finger_curl_rig(rig, f, amount));
+		Ok(TVal::Undef)
+	}),
+	("solveFingerReach", |c: &mut Call| -> Res<TVal> {
+		let target = trace::v3(c.arg(1));
+		// iterations = 20 when undefined
+		let n = if matches!(c.arg(2), TVal::Undef) { 20 } else { trace::num(c.arg(2)) as usize };
+		on_finger(c, |rig, f| solve_finger_reach_rig(rig, f, target, n));
+		Ok(TVal::Undef)
+	}),
 ];
+
+/// Runs `f` on the finger of argument 0 and writes the changed bones back into the call's arguments.
+fn on_finger(c: &mut Call, f: impl FnOnce(&mut Rig, &Finger)) {
+	let mut tr = Traced::of(&[c.arg(0)]);
+	if let Some(finger) = finger_of(&tr, c.arg(0)) {
+		f(&mut tr.rig, &finger);
+		c.args = c.args.iter().map(|a| tr.rewrite(a)).collect();
+	}
+}
 
 #[cfg(test)]
 mod tests {

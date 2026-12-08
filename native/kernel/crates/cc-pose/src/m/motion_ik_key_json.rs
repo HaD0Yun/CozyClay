@@ -183,8 +183,12 @@ pub fn ik_track_key_from_json(key: &TVal) -> TVal {
 	TVal::Obj(out)
 }
 
-/// The trace adapters: none (no run reached this module).
-pub const ADAPTERS: &[(&str, trace::Adapter)] = &[];
+/// The trace adapters: each runs one function on a recorded call (src/trace.rs). No recorded run reached this module;
+/// the generated corpus does.
+pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
+	("ikKeyJson", |c: &mut trace::Call| -> trace::Res<TVal> { Ok(ik_key_json(c.arg(0))) }),
+	("ikTrackKeyFromJson", |c: &mut trace::Call| -> trace::Res<TVal> { Ok(ik_track_key_from_json(c.arg(0))) }),
+];
 
 #[cfg(test)]
 mod tests {
