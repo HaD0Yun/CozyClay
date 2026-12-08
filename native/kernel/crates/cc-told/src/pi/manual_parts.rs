@@ -7,15 +7,77 @@
 use cc_motion::js::JsVal;
 use cc_motion::trace::{Adapter, Call};
 use cc_motion::types::Res;
+use crate::pi::instances::jsx::*;
+use crate::pi::prompt::manual_part;
+
+const PARTS: [&str; 5] = ["line", "launch", "mass", "tilt", "body"];
+const TILT: [&str; 3] = ["tilt", "about", "shift"];
+fn plain(v: &JsVal) -> bool {
+	matches!(v, JsVal::Obj(_))
+}
+/// partsUsed({ scene, spec, bodies, feature }).
+pub fn parts_used_r(scene: &JsVal, spec: &JsVal, bodies: &JsVal, feature: &JsVal) -> Vec<String> {
+	let props = match get(scene, "props") {
+		JsVal::Arr(a) => a.to_vec(),
+		_ => vec![],
+	};
+	let characters = match get(scene, "characters") {
+		JsVal::Arr(a) => a.to_vec(),
+		_ => vec![],
+	};
+	let prop_ids: Vec<JsVal> = props.iter().map(|p| get(p, "id")).collect();
+	let mut used: Vec<&str> = Vec::new();
+	if props.iter().any(|p| matches!(p, JsVal::Obj(_) | JsVal::Arr(_)) && !get(p, "line").is_nullish()) {
+		used.push("line");
+	}
+	if props.iter().any(|p| plain(p) && get(p, "mass") != JsVal::Undef) {
+		used.push("mass");
+	}
+	if truthy(&get(feature, "body")) && (characters.iter().any(|c| plain(c) && (get(c, "scale") != JsVal::Undef || get(c, "tint") != JsVal::Undef)) || entries(&or(bodies, obj(vec![]))).iter().any(|(_, b)| !same(&or(&get(b, "scale"), n(1.0)), &n(1.0)) || truthy(&get(b, "tint")))) {
+		used.push("body");
+	}
+	let sp = if plain(spec) { spec.clone() } else { obj(vec![]) };
+	for (key, acts) in entries(&sp) {
+		let JsVal::Arr(list) = acts else { continue };
+		if key == "demo" {
+			continue;
+		}
+		for a in list.iter() {
+			if !matches!(a, JsVal::Arr(_)) {
+				continue;
+			}
+			if same(&jsv::at(a, 1), &s("launch")) && !includes(&prop_ids, &s(key.clone())) {
+				used.push("launch");
+			}
+			let o = jsv::at(a, 2);
+			if truthy(&get(feature, "tilt")) && same(&jsv::at(a, 1), &s("pose")) && plain(&o) && TILT.iter().any(|k| jsv::has(&o, k)) {
+				used.push("tilt");
+			}
+		}
+	}
+	PARTS.iter().filter(|p| used.contains(p)).map(|p| p.to_string()).collect()
+}
+/// partLines(names, variant, off).
+pub fn part_lines_r(names: &[String], variant: &JsVal, off: &JsVal) -> Res<Vec<String>> {
+	let mut out = Vec::new();
+	for name in names {
+		let t = manual_part(&s(name.clone()), variant, off)?;
+		if truthy(&t) {
+			out.push(format!("detail of {name} (said once): {}", text(&t)));
+		}
+	}
+	Ok(out)
+}
 
 /// `partsUsed({ scene = null, spec = null, bodies = {}, feature = {} })`.
 pub fn parts_used(arg0: &JsVal) -> Res<JsVal> {
-	todo!("pi/manual-parts.partsUsed")
+	let d = |k: &str, v: JsVal| { let x = get(arg0, k); if x == JsVal::Undef { v } else { x } };
+	Ok(strs(&parts_used_r(&d("scene", JsVal::Null), &d("spec", JsVal::Null), &d("bodies", obj(vec![])), &d("feature", obj(vec![])))))
 }
 
 /// `partLines(names, variant, off)`.
 pub fn part_lines(names: &JsVal, variant: &JsVal, off: &JsVal) -> Res<JsVal> {
-	todo!("pi/manual-parts.partLines")
+	Ok(strs(&part_lines_r(&items(names).iter().map(text).collect::<Vec<_>>(), variant, off)?))
 }
 
 /// The trace adapters of this module: (exported JS name, run on a sample).
