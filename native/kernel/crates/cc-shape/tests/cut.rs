@@ -10,10 +10,13 @@ use cc_shape::oracle::Tv;
 use support::{diff, diff_geometry, diff_solid, each_case, expanded_part, expanded_parts, traced_parts};
 
 #[test]
-#[ignore = "shapes-cut: remove when csg.rs and solid/ are ported"]
 fn solid_steps() {
+	// every set is run and summed before the first difference fails the test
+	let mut failed = Vec::new();
 	for set in ["csg", "objects", "calls"] {
-		each_case(set, true, |_, case, out| {
+		// per set: solid parts, parts that pass, parts with the JS's vertex and triangle counts, time in the kernel
+		let (mut solids, mut pass, mut same_counts, mut time) = (0usize, 0usize, 0usize, std::time::Duration::ZERO);
+		let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| each_case(set, true, |_, case, out| {
 			let parts = expanded_parts(case);
 			for row in traced_parts(case) {
 				let Some(solid) = row.get("solid") else { continue };
@@ -28,19 +31,32 @@ fn solid_steps() {
 					t.get("geometry").and_then(Tv::geometry).ok_or_else(|| t.at(&["geometry", "threw"]).and_then(Tv::str).unwrap_or("no geometry").to_string())
 				};
 				let mut warn = Vec::new();
+				let started = std::time::Instant::now();
 				let mine = cc_shape::csg::cut_sculpt_geometry(input, &part, &parts, &build, &mut warn);
+				time += started.elapsed();
+				let before = out.len();
 				diff(solid.get("warnings").unwrap(), &Tv::Arr(warn.into_iter().map(Tv::Str).collect()), &format!("/{id}/warnings"), out, 8);
 				let js = solid.get("output").and_then(Tv::geometry).unwrap();
 				diff_solid(&js, &mine, &format!("/{id}/output"), out);
+				solids += 1;
+				pass += (out.len() == before) as usize;
+				let counts = |g: &Geometry| (g.attribute("position").map_or(0, |a| a.count()), g.index.as_ref().map_or(0, |i| i.len() / 3));
+				same_counts += (counts(&js) == counts(&mine)) as usize;
 			}
-		});
+		})));
+		if run.is_err() {
+			failed.push(set);
+		}
+		eprintln!("{set}: solid parts {solids}, pass {pass}, same vertex and triangle counts {same_counts}, kernel time {:.2} s", time.as_secs_f64());
 	}
+	assert!(failed.is_empty(), "sets with differences: {failed:?}");
 }
 
 #[test]
-#[ignore = "shapes-cut: remove when geometry_loft_convex.rs, three_loft.rs and three_convex.rs are ported"]
 fn loft_and_convex() {
 	for set in ["objects", "calls", "csg"] {
+		// per set: loft and convex parts checked
+		let (mut lofts, mut convexes) = (0usize, 0usize);
 		each_case(set, true, |_, case, out| {
 			for row in traced_parts(case) {
 				let Some(js) = row.get("raw").and_then(Tv::geometry) else { continue };
@@ -54,13 +70,18 @@ fn loft_and_convex() {
 							rings: traced.get("rings").unwrap().arr().unwrap().iter().map(p3).collect(),
 							at: traced.get("at").unwrap().nums().unwrap().into_iter().map(|a| a as usize).collect(),
 						};
+						lofts += 1;
 						cc_shape::geometry_loft_convex::loft_geometry_with(&part, &rings)
 					}
-					Some("convex") => cc_shape::geometry_loft_convex::convex_geometry_with(&part, &p3(row.at(&["points", "convexPoints", "ok"]).unwrap())),
+					Some("convex") => {
+						convexes += 1;
+						cc_shape::geometry_loft_convex::convex_geometry_with(&part, &p3(row.at(&["points", "convexPoints", "ok"]).unwrap()))
+					}
 					_ => continue,
 				};
 				diff_geometry(&js, &mine, &format!("/{id}/raw"), out);
 			}
 		});
+		eprintln!("{set}: loft parts {lofts}, convex parts {convexes}");
 	}
 }
