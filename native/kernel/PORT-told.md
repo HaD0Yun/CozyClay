@@ -189,7 +189,14 @@ reports each module "not ported").
 - cc-shape: the answer lane draws its own stand-in soups (three.js box and sphere primitives, ported in
   `agent/human_kernel_install.rs`) and takes every other object's triangle soup and drawn parts through the `Drawn`
   seam. The runner fills `Drawn` from the JS record (`OracleDrawn`); the last lanes give it cc-shape. `studio/tops.rs`
-  and `studio/first_hit.rs` stay stubs until then (the drawn parts come in whole).
+  (objectParts, objectTops) and `studio/first_hit.rs` (firstHit, with the three.js 0.187 math and Mesh.raycast it
+  reads) are ported over an object's three.js tree as a plain value (the node form is in `tops.rs`'s head); cc-shape
+  hands that tree (meshes with their positions, index, draw range, groups, material sides, local transforms, names
+  and sculpt part ids). Checked against generated traces (sculpt recipes of the objects corpus and three.js
+  primitives, random places, turns, scales, options and node flags): 476 of 476 samples, and 182 of 182 on trees up
+  to 1.5 M floats. The whole answer oracle does not reach them yet: its drawn parts come in whole through `Drawn`.
+  withTops and firstHit answer functions and have no trace: a host calls `object_tops` / `object_parts` per row and
+  `FirstHit` per mesh set.
 - told-compile: figure, parts, missing-line and scene-shape calls go through `jsx::other_lane`: the told-compile
   function first, its trace answer next, and the local copy in `studio/told_compile_local.rs` last. That file goes
   once told-compile lands.
