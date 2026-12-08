@@ -28,9 +28,15 @@ const GRID_COLORS: [&str; 4] = ["#3d4046", "#4c5058", "#b3454f", "#3f6bb0"];
 const GRID_COLORS_LIGHT: [&str; 4] = ["#c1c4ca", "#a4a9b2", "#b3454f", "#3f6bb0"];
 const SKY_ROWS: usize = 128;
 
-/// The program names the stage set's own shaders are registered under (frame::Material::Program).
+/// The program names the stage set's own shaders are registered under (frame::Material::Program), drawn by the
+/// program slots 0 and 1 of `graph::programs`.
 pub const DECK_PROGRAM: &str = "room.jsx makeDeckMaterial";
 pub const GRID_PROGRAM: &str = "grid-floor.jsx GridFloor";
+/// A lit material with a preset's pattern (material-look.js `addPattern`, onBeforeCompile "cozyclay-look-1"), drawn
+/// by program slot 2: the material's own numbers by their three names, `physical` (MeshPhysicalMaterial), and the
+/// pattern's uniforms by their JS names (`lookMap` the tile as a texture of the list, `lookTile`, `lookExtent`,
+/// `lookGrain`, `lookAmount`, `lookMask`). [`pattern_material`] writes it, `graph::programs` reads it.
+pub const PATTERN_PROGRAM: &str = "material-look.js addPattern";
 
 /// The deck's grid lines (room.jsx onBeforeCompile), the WGSL a lit program adds before three's opaque tail: the
 /// outgoing light darkened by the minor (1 m, 1 px) and major (TILE_M, 1.6 px) lines. `grid_xz` is the world x/z.
@@ -143,34 +149,180 @@ pub fn stage_set_for(stage: &Value, grid: bool, light_theme: bool, floor: bool) 
 	let item = |mesh: u32, material: u32, transform: [f32; 16], receive: bool, layer: Layer| Item { mesh: MeshId(mesh), transform, materials: vec![MaterialId(material)], pick: PickId(0), pick_sub: 0, visible: true, cast_shadow: false, receive_shadow: receive, outline: false, render_order: 0, layer };
 	let light = light_deck(stage, light_theme);
 	if grid {
-		let colors = if light { GRID_COLORS_LIGHT } else { GRID_COLORS };
 		f.meshes.push(plane_geometry(STAGE_SIZE));
-		let c = |i: usize| Param::Vec3(f3(three_color(colors[i]).unwrap()));
-		f.materials.push(Material::Program { base: base(true, false, false, None), program: GRID_PROGRAM.into(), uniforms: vec![("minorColor".into(), c(0)), ("majorColor".into(), c(1)), ("axisXColor".into(), c(2)), ("axisZColor".into(), c(3)), ("fadeDistance".into(), Param::Float(120.0))] });
+		f.materials.push(grid_material(light));
 		f.items.push(item(0, 0, m32(floor_matrix(0.001)), false, Layer::ViewOnly));
 	} else if floor {
-		let d = deck(light);
 		f.meshes.push(plane_geometry(STAGE_SIZE));
-		f.materials.push(Material::Program {
-			base: base(false, true, true, Some((1.0, 1.0))),
-			program: DECK_PROGRAM.into(),
-			uniforms: vec![
-				("color".into(), Param::Vec3(f3(d.color))),
-				("roughness".into(), Param::Float(1.0)),
-				("metalness".into(), Param::Float(0.0)),
-				("specularIntensity".into(), Param::Float(0.0)),
-				("emissive".into(), Param::Vec3(f3(d.emissive))),
-				("emissiveIntensity".into(), Param::Float(d.emissive_intensity as f32)),
-				("gridInk".into(), Param::Vec2([d.ink.0 as f32, d.ink.1 as f32])),
-				("tileM".into(), Param::Float(TILE_M as f32)),
-				// userData the surface look reads (stage-finish-surface.js): the deck's own fill gain, the stock lamp falloff
-				("surfaceFill".into(), Param::Float(1.0)),
-				("surfaceLampStock".into(), Param::Bool(true)),
-			],
-		});
+		f.materials.push(deck_material(light));
 		f.items.push(item(0, 0, m32(floor_matrix(0.0)), true, Layer::Both));
 	}
 	f
+}
+
+/// makeDeckMaterial(light) as the deck program's material (slot 0 of `graph::programs` draws it).
+pub fn deck_material(light: bool) -> Material {
+	let d = deck(light);
+	Material::Program {
+		base: base(false, true, true, Some((1.0, 1.0))),
+		program: DECK_PROGRAM.into(),
+		uniforms: vec![
+			("color".into(), Param::Vec3(f3(d.color))),
+			("roughness".into(), Param::Float(1.0)),
+			("metalness".into(), Param::Float(0.0)),
+			("specularIntensity".into(), Param::Float(0.0)),
+			("emissive".into(), Param::Vec3(f3(d.emissive))),
+			("emissiveIntensity".into(), Param::Float(d.emissive_intensity as f32)),
+			("gridInk".into(), Param::Vec2([d.ink.0 as f32, d.ink.1 as f32])),
+			("tileM".into(), Param::Float(TILE_M as f32)),
+			// userData the surface look reads (stage-finish-surface.js): the deck's own fill gain, the stock lamp falloff
+			("surfaceFill".into(), Param::Float(1.0)),
+			("surfaceLampStock".into(), Param::Bool(true)),
+		],
+	}
+}
+
+/// GridFloor's material (slot 1 of `graph::programs` draws it): transparent, no depth write, no fog.
+pub fn grid_material(light: bool) -> Material {
+	let colors = if light { GRID_COLORS_LIGHT } else { GRID_COLORS };
+	let c = |i: usize| Param::Vec3(f3(three_color(colors[i]).unwrap()));
+	Material::Program { base: base(true, false, false, None), program: GRID_PROGRAM.into(), uniforms: vec![("minorColor".into(), c(0)), ("majorColor".into(), c(1)), ("axisXColor".into(), c(2)), ("axisZColor".into(), c(3)), ("fadeDistance".into(), Param::Float(120.0))] }
+}
+
+/// A lit material (`Standard` or `Physical`) with a preset's pattern as the pattern program's material: its numbers
+/// by their three names and the pattern's uniforms (`addPattern`), the tile `map` a texture of the list. Any other
+/// material is not patterned by the JS (lookMaterial mints only these two kinds): `None`.
+pub fn pattern_material(lit: &Material, p: &crate::material_look::PatternUniforms, map: crate::frame::TextureId) -> Option<Material> {
+	let v3 = |c: [f32; 3]| Param::Vec3(c);
+	let fl = |x: f32| Param::Float(x);
+	let tex = |t: &Option<crate::frame::TextureId>| t.map(Param::Texture);
+	let mut u: Vec<(String, Param)> = vec![];
+	let mut put = |k: &str, v: Param| u.push((k.into(), v));
+	let base = match lit {
+		Material::Standard { base, color, roughness, metalness, emissive, emissive_intensity, flat_shading, map, normal_map, roughness_map, env_map_intensity } => {
+			put("physical", Param::Bool(false));
+			put("color", v3(*color));
+			put("roughness", fl(*roughness));
+			put("metalness", fl(*metalness));
+			put("emissive", v3(*emissive));
+			put("emissiveIntensity", fl(*emissive_intensity));
+			put("flatShading", Param::Bool(*flat_shading));
+			put("envMapIntensity", fl(*env_map_intensity));
+			for (k, t) in [("map", map), ("normalMap", normal_map), ("roughnessMap", roughness_map)] {
+				if let Some(t) = tex(t) {
+					put(k, t);
+				}
+			}
+			base
+		}
+		Material::Physical { base, color, roughness, metalness, emissive, emissive_intensity, flat_shading, map, clearcoat, clearcoat_roughness, transmission, thickness, ior, sheen, sheen_color } => {
+			put("physical", Param::Bool(true));
+			put("color", v3(*color));
+			put("roughness", fl(*roughness));
+			put("metalness", fl(*metalness));
+			put("emissive", v3(*emissive));
+			put("emissiveIntensity", fl(*emissive_intensity));
+			put("flatShading", Param::Bool(*flat_shading));
+			if let Some(t) = tex(map) {
+				put("map", t);
+			}
+			put("clearcoat", fl(*clearcoat));
+			put("clearcoatRoughness", fl(*clearcoat_roughness));
+			put("transmission", fl(*transmission));
+			put("thickness", fl(*thickness));
+			put("ior", fl(*ior));
+			put("sheen", fl(*sheen));
+			put("sheenColor", v3(*sheen_color));
+			base
+		}
+		_ => return None,
+	};
+	let e = p.extent.map(|x| x as f32);
+	put("lookMap", Param::Texture(map));
+	put("lookTile", fl(p.tile as f32));
+	put("lookExtent", v3(e));
+	put("lookGrain", fl(p.grain as f32));
+	put("lookAmount", Param::Vec4(p.amount.map(|x| x as f32)));
+	put("lookMask", v3(p.mask.map(|x| x as f32)));
+	Some(Material::Program { base: base.clone(), program: PATTERN_PROGRAM.into(), uniforms: u })
+}
+
+/// The pattern tile of `name` in `list` (added once; `material-look.js patternTexture` shares one tile per pattern):
+/// its id, or `None` for a name material-textures.js does not draw.
+pub fn pattern_texture_in(list: &mut crate::frame::DrawList, made: &mut Vec<(&'static str, crate::frame::TextureId)>, name: &'static str) -> Option<crate::frame::TextureId> {
+	if let Some((_, id)) = made.iter().find(|(n, _)| *n == name) {
+		return Some(*id);
+	}
+	let t = crate::material_look::pattern_texture(name)?;
+	list.textures.push(t);
+	let id = crate::frame::TextureId(list.textures.len() as u32 - 1);
+	made.push((name, id));
+	Some(id)
+}
+
+/// The stage set's programs and the patterns put on a recorded draw (a capture's dump as `from_trace::draw_list`
+/// reads it): three draws the deck and a patterned material through their `onBeforeCompile` changes, which the record
+/// keeps only as the material's `programKey` ("deck-grid-light" / "deck-grid-dark", "cozyclay-look-1"); the
+/// converter reads them as plain lit materials. Here the deck's material becomes [`deck_material`] of the key's theme,
+/// and a patterned material keeps its recorded numbers and takes its preset's pattern (`lookMaterial` of the sculpt
+/// part or the primitive the node draws, from the capture's document `doc`). Answers how many materials changed
+/// (deck, pattern).
+pub fn bind_capture(cap: &crate::trace::Capture, doc: Option<&Value>, list: &mut crate::frame::DrawList, extra: &crate::from_trace::Extra) -> (u32, u32) {
+	use crate::material_look::{look_mat, primitive_size, LookInput, LOOK_RENDERERS};
+	use crate::trace::Owner;
+	let Some(dump) = cap.dump.as_ref() else { return (0, 0) };
+	let objects = doc.and_then(crate::trace::active_scene).and_then(|s| s.get("objects")).and_then(Value::as_arr).unwrap_or(&[]);
+	let mut swapped: Vec<(MaterialId, MaterialId)> = vec![];
+	let mut made: Vec<(&'static str, crate::frame::TextureId)> = vec![];
+	let (mut decks, mut patterns) = (0, 0);
+	for i in 0..list.items.len() {
+		let Some(node) = extra.item_nodes.get(i).and_then(|id| dump.nodes.iter().find(|n| n.id == *id)) else { continue };
+		for j in 0..list.items[i].materials.len() {
+			let old = list.items[i].materials[j];
+			if let Some((_, new)) = swapped.iter().find(|(o, _)| *o == old) {
+				list.items[i].materials[j] = *new;
+				continue;
+			}
+			let Some(rec) = node.materials.get(j).and_then(|u| cap.material(u)) else { continue };
+			let key = rec.rec.raw.get("programKey").and_then(Value::as_str).unwrap_or("");
+			let made_material = if key == "deck-grid-light" || key == "deck-grid-dark" {
+				decks += 1;
+				Some(deck_material(key == "deck-grid-light"))
+			} else if key == "cozyclay-look-1" {
+				let Owner::Object(id) = &node.owner else { continue };
+				let Some(object) = objects.iter().find(|o| o.get("id").and_then(Value::as_str) == Some(id.as_str())) else { continue };
+				let renderer = object.get("renderer").and_then(Value::as_str).unwrap_or("");
+				let look = if renderer == "sculpt" {
+					let Some(part_id) = node.rec.get("userData").and_then(|u| u.get("sculptPart")).and_then(Value::as_str) else { continue };
+					let parts = object.path(&["recipe", "parts"]).and_then(Value::as_arr).unwrap_or(&[]);
+					let Some(part) = parts.iter().find(|p| p.get("id").and_then(Value::as_str) == Some(part_id)) else { continue };
+					LookInput::from(part)
+				} else if LOOK_RENDERERS.contains(&renderer) {
+					let mut l = LookInput::from(object);
+					l.size = primitive_size(renderer);
+					l
+				} else {
+					continue;
+				};
+				let Some(p) = look_mat(&look, None).pattern else { continue };
+				let Some(map) = pattern_texture_in(list, &mut made, p.pattern) else { continue };
+				let m = pattern_material(&list.materials[old.0 as usize], &p, map);
+				if m.is_some() {
+					patterns += 1;
+				}
+				m
+			} else {
+				None
+			};
+			if let Some(m) = made_material {
+				list.materials.push(m);
+				let new = MaterialId(list.materials.len() as u32 - 1);
+				swapped.push((old, new));
+				list.items[i].materials[j] = new;
+			}
+		}
+	}
+	(decks, patterns)
 }
 
 /// What the sky shows behind the set.

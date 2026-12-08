@@ -6,7 +6,7 @@
 //! isEffectivelyHidden) and the take's object tracks (motion3/object-tracks.js).
 //!
 //! Not ported here, and listed: a sculpt part's mesh (the shape group's; each part is drawn over a stand-in geometry,
-//! sculpt_parts.rs), imported meshes (MESH_KIND), the effects' particles (EffectsLayer, the picture group's), the
+//! cc-shape's expandSculptParts), imported meshes (MESH_KIND), the effects' particles (EffectsLayer, the picture group's), the
 //! pose-mode fade, materials (primitive-look.js and auto-flat.js are the picture group's: a Material::Program with the
 //! JS parameters stands in).
 
@@ -96,7 +96,7 @@ fn primitive(graph: &mut Graph, parent: usize, kind: &str, object: &Value) {
 
 /// JS `Sculpt` (useSharedSculpt over buildSculptGroup): one item per drawn part, named by its placed id, at its
 /// object-frame matrix (decomposed, as the JS sets position, quaternion and scale). The part's mesh is the shape
-/// group's (an empty geometry stands in, sculpt_parts.rs); the material is the picture group's (lookMaterial, or
+/// group's (an empty geometry stands in, filled by cc-viewport from cc-shape); the material is the picture group's (lookMaterial, or
 /// autoFlat under auto-colour). A part drawn through light (a preset whose physical transmission is above 0: glass)
 /// casts no shadow.
 fn sculpt(graph: &mut Graph, parent: usize, object: &Value) {
@@ -109,7 +109,23 @@ fn sculpt(graph: &mut Graph, parent: usize, object: &Value) {
 	});
 	let recipe = object.get("recipe").unwrap_or(&Value::Null);
 	let group = graph.add(parent, Node::group());
-	for d in super::sculpt_parts::drawn_parts(recipe) {
+	// buildSculptGroup's parts (cc-shape): expandSculptParts, then known shapes only, and no cutter drawn
+	let expanded = cc_shape::recipe::expand_sculpt_parts(recipe);
+	let truthy = |v: Option<&Value>| match v {
+		None | Some(Value::Null) => false,
+		Some(Value::Bool(b)) => *b,
+		Some(Value::Num(n)) => *n != 0.0 && !n.is_nan(),
+		Some(Value::Str(s)) => !s.is_empty(),
+		Some(_) => true,
+	};
+	for part in expanded.iter().filter(|p| {
+		let shape = match p.get("shape") {
+			Some(Value::Str(s)) => s.as_str(),
+			_ => return false,
+		};
+		(cc_shape::part_geometry::has_builder(shape) || shape == "scatter") && !truthy(p.get("op"))
+	}) {
+		let d = Drawn { part, id: part.get("id").and_then(Value::as_str).unwrap_or("").to_string(), matrix: cc_shape::recipe::part_matrix(part) };
 		let preset = d.part.get("material").and_then(Value::as_str).filter(|m| MATERIAL_LOOKS.contains(m)).unwrap_or("clay");
 		let mat = match auto {
 			Some(c) => Mat::new("MeshStandardMaterial", "src/auto-flat.js#autoFlat", vec![("color", c.clone())]),
@@ -120,7 +136,7 @@ fn sculpt(graph: &mut Graph, parent: usize, object: &Value) {
 			}
 		};
 		let cast = !(auto.is_none() && preset == "glass");
-		let scatter = super::sculpt_parts::is_scatter(d.part);
+		let scatter = d.part.get("shape").and_then(Value::as_str) == Some("scatter");
 		let gid = graph.geometry(g::Geometry::pending("shape"));
 		let mut mesh = Node::item(if scatter { "InstancedMesh" } else { "Mesh" }, gid, vec![mat]).shadows(cast, true);
 		let (p, q, sc) = t::decompose(&d.matrix);
@@ -134,6 +150,13 @@ fn sculpt(graph: &mut Graph, parent: usize, object: &Value) {
 		}
 		graph.add(group, mesh);
 	}
+}
+
+/// One part of buildSculptGroup: the expanded part (cc-shape), its placed id and object-frame matrix.
+struct Drawn<'a> {
+	part: &'a Value,
+	id: String,
+	matrix: [f64; 16],
 }
 
 /// material-presets.js MATERIAL_LOOKS: its names, and those with `physical` fields (MeshPhysicalMaterial).

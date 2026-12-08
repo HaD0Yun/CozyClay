@@ -106,6 +106,7 @@ pub fn draw_at(doc: &Value, frame: u32, cams: &ViewCams, _setup: &Setup, show: &
 		layer: f::Layer::ViewOnly,
 		ext: Default::default(),
 	};
+	stage_look(&mut list, stage, show);
 	let mut info = Vec::new();
 	let mut lights = Vec::new();
 	let mut light_owners = Vec::new();
@@ -236,6 +237,58 @@ pub fn draw_at(doc: &Value, frame: u32, cams: &ViewCams, _setup: &Setup, show: &
 		lights,
 		background: Value::str(background),
 		fog: Value::obj(vec![("color", Value::str(fog_color)), ("near", Value::Num(near)), ("far", Value::Num(far)), ("density", Value::Null)]),
+	}
+}
+
+/// StageAtmosphere's look of the list (lane bind-stage; `cc_gpu::stage_set::atmosphere`, stage-sky.jsx): the sky a
+/// perspective camera sees (a flat colour, the gradient sky as an equirectangular texture, or a built-in HDR map as
+/// the backdrop), its intensity, the exposure, the environment's intensity and turn, and a built-in HDR map as the
+/// environment's float source (the look's own environment map, `environmentSpec`, is bind-surface's to make). The
+/// draw's summary keeps the flat colour (what the page's scene record reads).
+fn stage_look(list: &mut f::DrawList, stage: &Value, show: &EditorShow) {
+	use cc_gpu::stage_set::{atmosphere, gradient_texture, Backdrop};
+	let a = atmosphere(stage, show.light_theme, show.grid);
+	let perspective = matches!(list.camera.projection, f::Projection::Perspective { .. });
+	// a built-in map is drawn once a thread (stage-hdr-map.js caches it the same way)
+	thread_local! {
+		static MAPS: std::cell::RefCell<Vec<(String, std::rc::Rc<cc_gpu::hdr::HdrMap>)>> = const { std::cell::RefCell::new(Vec::new()) };
+	}
+	let hdr = |id: &str| -> Option<std::rc::Rc<cc_gpu::hdr::HdrMap>> {
+		MAPS.with(|c| {
+			if let Some((_, m)) = c.borrow().iter().find(|(k, _)| k == id) {
+				return Some(m.clone());
+			}
+			let m = std::rc::Rc::new(cc_gpu::hdr::builtin_map(id).ok()?.0);
+			c.borrow_mut().push((id.to_string(), m.clone()));
+			Some(m)
+		})
+	};
+	match (&a.background, perspective) {
+		(Backdrop::Gradient(_), true) => {
+			let look = cc_gpu::lights::stage_look(stage.get("lighting"), stage.get("keyLight"), show.light_theme, show.grid);
+			let sky = look.get("sky").and_then(Value::as_str).unwrap_or("#232428").to_string();
+			let top = look.get("skyTop").and_then(Value::as_str).unwrap_or(&sky).to_string();
+			list.textures.push(gradient_texture(&sky, &top));
+			list.look.background = f::Background::Texture { texture: f::TextureId(list.textures.len() as u32 - 1), equirect: true };
+		}
+		(Backdrop::Hdr(id), true) => {
+			if let Some(m) = hdr(id) {
+				list.textures.push(cc_gpu::hdr::map_rgba8_texture(&m));
+				list.look.background = f::Background::Texture { texture: f::TextureId(list.textures.len() as u32 - 1), equirect: true };
+			}
+		}
+		(Backdrop::Color(c), true) => list.look.background = f::Background::Color([c[0] as f32, c[1] as f32, c[2] as f32]),
+		(_, false) => list.look.background = f::Background::Color(a.flat.map(|x| x as f32)),
+	}
+	list.look.exposure = a.exposure as f32;
+	list.look.environment_intensity = a.environment_intensity as f32;
+	list.ext.background_intensity = Some(a.background_intensity as f32);
+	list.ext.background_rotation = Some([0.0, a.rotation_y as f32, 0.0]);
+	list.ext.environment_rotation = Some([0.0, a.rotation_y as f32, 0.0]);
+	if let Some(id) = a.environment.as_ref().and_then(Value::as_str) {
+		if let Some(m) = hdr(id) {
+			list.ext.environment_source = Some(cc_gpu::hdr::map_float_texture(&m));
+		}
 	}
 }
 
