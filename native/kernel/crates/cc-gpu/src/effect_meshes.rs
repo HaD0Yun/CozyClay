@@ -2,25 +2,444 @@
 //!
 //! Lane `picture-finish` (PORT-PICTURE.md). The JS original is the specification:
 //! - `src/effects/effect-meshes.js 251 (createEffectMeshes, puffAtlas, the particle and ribbon shaders)`
-//! - `src/effects/EffectsLayer.jsx 123`
+//! - `src/effects/EffectsLayer.jsx 123` (the scene the meshes are updated from: `page_scene`; the editor's marker is
+//!   viewport furniture, the view group's)
 //!
-//! Measured by: the effect nodes of the dumps (instanced attributes iPos, iParams, iColor, iStreak, rA0..rColor).
-//! Map stub: the signatures are the map's guess; the lane may retype a function only it calls (its check follows).
-#![allow(unused_variables, dead_code)]
-
+//! Measured by: the effect nodes of the dumps (instanced attributes iPos, iParams, iColor, iStreak, rA0..rColor), the
+//! puff atlas texels and the global opacity of their materials.
+//!
+//! The draw list has no instanced mesh yet (PORT-PICTURE.md "Interface needs"): each of the two meshes is one item
+//! of a `Material::Program` ("effects/particles", "effects/ribbons") whose uniforms carry the instance count and the
+//! per-instance attributes by their JS names as `Param::Floats` (each `capacity` long, as the JS buffers are).
+use crate::effects::{self, Drawn, EffectScene, Take, EFFECT_PARTICLE_CAP, EFFECT_SEGMENT_CAP};
 use crate::fragment::Fragment;
+use crate::frame::{Blend, Filter, Item, Layer, Material, MaterialBase, MaterialId, Mesh, MeshId, Param, PickId, Side, Texture, TextureId, Topology, Wrap};
+use cc_doc::json::Value;
+use cc_doc::math;
+
+/// How much of what is behind an emissive (fire, sparks) particle it hides.
+pub const EMISSIVE_COVER: f64 = 0.85;
+
+/// The per-instance attributes of the particle mesh and their widths (`instancedQuads` layout).
+pub const PARTICLE_LAYOUT: [(&str, usize); 4] = [("iPos", 3), ("iParams", 4), ("iColor", 4), ("iStreak", 4)];
+/// The per-instance attributes of the ribbon mesh and their widths.
+pub const RIBBON_LAYOUT: [(&str, usize); 6] = [("rA0", 3), ("rB0", 3), ("rA1", 3), ("rB1", 3), ("rAlpha", 2), ("rColor", 4)];
+
+/// `puffAtlas()`: a 2 x 2 atlas of soft puffs (cell 0 a clean round falloff, cells 1-3 seeded wisps), 128 x 128 RGBA8,
+/// rows in the JS buffer's order (row 0 first: `flipY` false, so row 0 is texture row 0, uv y 0).
+pub fn puff_atlas() -> Vec<u8> {
+	let (size, cell) = (128usize, 64usize);
+	let mut data = vec![0u8; size * size * 4];
+	let hash = |x: f64, y: f64, v: f64| {
+		let h = math::sin(x * 127.1 + y * 311.7 + v * 74.7) * 43758.5453;
+		h - math::floor(h)
+	};
+	let noise = |x: f64, y: f64, v: f64| {
+		let (ix, iy) = (math::floor(x), math::floor(y));
+		let (fx, fy) = (x - ix, y - iy);
+		let (sx, sy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
+		let top = hash(ix, iy, v) + (hash(ix + 1.0, iy, v) - hash(ix, iy, v)) * sx;
+		let bottom = hash(ix, iy + 1.0, v) + (hash(ix + 1.0, iy + 1.0, v) - hash(ix, iy + 1.0, v)) * sx;
+		top + (bottom - top) * sy
+	};
+	for v in 0..4usize {
+		let vf = v as f64;
+		for y in 0..cell {
+			for x in 0..cell {
+				let nx = (x as f64 + 0.5) / cell as f64 * 2.0 - 1.0;
+				let ny = (y as f64 + 0.5) / cell as f64 * 2.0 - 1.0;
+				let r = math::hypot(nx, ny);
+				let mut a = (-r * r * 4.2).exp() * (1.0 - 1f64.min(0f64.max((r - 0.82) / 0.18)));
+				if v > 0 {
+					let fbm = 0.55 * noise(nx * 3.0 + 5.0, ny * 3.0, vf) + 0.3 * noise(nx * 6.0, ny * 6.0 + 3.0, vf) + 0.15 * noise(nx * 12.0 + 1.0, ny * 12.0, vf);
+					a *= 1f64.min(0f64.max(1.6 * fbm - 0.25));
+				}
+				let i = (((v >> 1) * cell + y) * size + (v & 1) * cell + x) * 4;
+				let byte = math::round(255.0 * 1f64.min(a)) as u8;
+				data[i..i + 4].fill(byte);
+			}
+		}
+	}
+	data
+}
+
+/// The instance buffers the JS `update` writes for what `effects::evaluate` drew (each the capacity long, zeros
+/// past the count), and the two counts.
+pub struct Instances {
+	pub particles: Vec<(&'static str, Vec<f32>)>,
+	pub ribbons: Vec<(&'static str, Vec<f32>)>,
+	pub particle_count: usize,
+	pub ribbon_count: usize,
+}
+
+/// `update(scene, frame, opacity)`'s writes: particles and segments in the order drawn, each mesh up to its cap.
+pub fn instances(drawn: &[Drawn]) -> Instances {
+	let mut p: Vec<(&'static str, Vec<f32>)> = PARTICLE_LAYOUT.iter().map(|(k, w)| (*k, vec![0f32; EFFECT_PARTICLE_CAP * w])).collect();
+	let mut r: Vec<(&'static str, Vec<f32>)> = RIBBON_LAYOUT.iter().map(|(k, w)| (*k, vec![0f32; EFFECT_SEGMENT_CAP * w])).collect();
+	let (mut n, mut m) = (0usize, 0usize);
+	let set = |buf: &mut Vec<f32>, at: usize, vals: &[f64]| {
+		for (i, v) in vals.iter().enumerate() {
+			buf[at + i] = *v as f32;
+		}
+	};
+	for d in drawn {
+		match d {
+			Drawn::Particle { x, y, z, size, angle, variant, additive, r: cr, g, b, alpha, sx, sy, sz, .. } => {
+				if n >= EFFECT_PARTICLE_CAP {
+					continue;
+				}
+				let add = if *additive { 1.0 } else { 0.0 };
+				set(&mut p[0].1, n * 3, &[*x, *y, *z]);
+				set(&mut p[1].1, n * 4, &[*size, *angle, *variant, 1.0 - add]);
+				set(&mut p[2].1, n * 4, &[*cr, *g, *b, *alpha]);
+				set(&mut p[3].1, n * 4, &[*sx, *sy, *sz, add]);
+				n += 1;
+			}
+			Drawn::Segment { a0, b0, a1, b1, alpha0, alpha1, color, additive } => {
+				if m >= EFFECT_SEGMENT_CAP {
+					continue;
+				}
+				set(&mut r[0].1, m * 3, a0);
+				set(&mut r[1].1, m * 3, b0);
+				set(&mut r[2].1, m * 3, a1);
+				set(&mut r[3].1, m * 3, b1);
+				set(&mut r[4].1, m * 2, &[*alpha0, *alpha1]);
+				set(&mut r[5].1, m * 4, &[color[0], color[1], color[2], if *additive { 1.0 } else { 0.0 }]);
+				m += 1;
+			}
+		}
+	}
+	Instances { particles: p, ribbons: r, particle_count: n, ribbon_count: m }
+}
+
+/// three's `PlaneGeometry(1, 1)`.
+fn plane() -> Mesh {
+	Mesh {
+		positions: vec![[-0.5, 0.5, 0.0], [0.5, 0.5, 0.0], [-0.5, -0.5, 0.0], [0.5, -0.5, 0.0]],
+		normals: vec![[0.0, 0.0, 1.0]; 4],
+		uvs: vec![[0.0, 1.0], [1.0, 1.0], [0.0, 0.0], [1.0, 0.0]],
+		colors: vec![],
+		indices: vec![0, 2, 1, 2, 3, 1],
+		topology: Some(Topology::Triangles),
+		groups: vec![],
+	}
+}
+
+/// `effectMaterial`: premultiplied custom blending (One, OneMinusSrcAlpha), lit, fogged, transparent, no depth
+/// write, both sides.
+fn effect_base() -> MaterialBase {
+	MaterialBase { opacity: 1.0, transparent: true, side: Side::Double, blend: Blend::Normal, depth_test: true, depth_write: false, alpha_test: 0.0, vertex_colors: false, polygon_offset: None, tone_mapped: true, fog: true }
+}
 
 /// The two instanced meshes for what `effects::evaluate` drew, with their materials (Program "effects/particles",
 /// "effects/ribbons") and the puff atlas texture.
-pub fn effect_meshes(drawn: &[crate::effects::Drawn], opacity: f64) -> Fragment {
-	let _ = (drawn, opacity);
-	unimplemented!("picture-finish: effect_meshes::effect_meshes")
+pub fn effect_meshes(drawn: &[Drawn], opacity: f64) -> Fragment {
+	let inst = instances(drawn);
+	let atlas = puff_atlas();
+	// frame::Texture lists rows top to bottom: the JS buffer's last row first (its row 0 is uv y 0, the bottom)
+	let rgba: Vec<u8> = atlas.chunks_exact(128 * 4).rev().flatten().copied().collect();
+	let texture = Texture { width: 128, height: 128, rgba, srgb: false, wrap: [Wrap::Clamp, Wrap::Clamp], filter: Filter::Mipmap, repeat: [1.0, 1.0], offset: [0.0, 0.0], rotation: 0.0 };
+	let common = |count: usize| -> Vec<(String, Param)> {
+		vec![
+			("count".into(), Param::Int(count as i32)),
+			("globalOpacity".into(), Param::Float(opacity as f32)),
+			("passDepth".into(), Param::Float(0.0)),
+			("passNear".into(), Param::Float(0.1)),
+			("passFar".into(), Param::Float(40.0)),
+			("passCurve".into(), Param::Float(0.0)),
+		]
+	};
+	let mut pu = common(inst.particle_count);
+	pu.push(("map".into(), Param::Texture(TextureId(0))));
+	pu.extend(inst.particles.into_iter().map(|(k, v)| (k.to_string(), Param::Floats(v))));
+	let mut ru = common(inst.ribbon_count);
+	ru.extend(inst.ribbons.into_iter().map(|(k, v)| (k.to_string(), Param::Floats(v))));
+	let item = |mesh: u32, material: u32| Item {
+		mesh: MeshId(mesh),
+		transform: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+		materials: vec![MaterialId(material)],
+		pick: PickId(0),
+		pick_sub: 0,
+		visible: true,
+		cast_shadow: false,
+		receive_shadow: false,
+		// userData.noInk: the editor's ink prepass outlines geometry; a puff of smoke is none
+		outline: false,
+		render_order: 5,
+		layer: Layer::Both,
+	};
+	Fragment {
+		meshes: vec![plane(), plane()],
+		textures: vec![texture],
+		materials: vec![
+			Material::Program { base: effect_base(), program: "effects/particles".into(), uniforms: pu },
+			Material::Program { base: effect_base(), program: "effects/ribbons".into(), uniforms: ru },
+		],
+		items: vec![item(0, 0), item(1, 1)],
+		lights: vec![],
+	}
 }
 
-pub const WGSL: &str = "";
+/// EffectsLayer's scene for a document: the effect records of its AUTHORED objects, the lookup, the
+/// authored-hidden ids and the Studio's take (`{ frameCount, fps, objectTracks }`).
+pub fn page_scene(objects: &[Value], take: Take) -> (Vec<&Value>, EffectScene<'_>) {
+	let (records, hidden) = effects::effect_scene_of(objects);
+	(records, EffectScene { lookup: EffectScene::lookup_of(objects), take, hidden: Some(hidden), live: None })
+}
 
-/// The module against the JS original's records (tests/traces.rs runs it). Map stub: reports every case as not
-/// ported until the lane writes it.
+/// The particle and ribbon programs (effect-meshes.js PARTICLE_VERTEX / PARTICLE_FRAGMENT, RIBBON_VERTEX /
+/// RIBBON_FRAGMENT and the shared SHADE and FRAGMENT_HEAD), WGSL. The lights, the tone curve, the output encoding,
+/// the fog and the depth pass's ramp are three's chunks in the JS: here they are functions the renderer's shader
+/// prelude supplies (`cc_ambient_irradiance`, `cc_hemisphere_irradiance(n)`, the `cc_dir_*`, `cc_point_*`, `cc_spot_*`
+/// light accessors, `cc_distance_attenuation`, `cc_spot_attenuation`, `cc_tone_and_encode`, `cc_fog_factor`,
+/// `cc_fog_color`, `cc_depth_ramp`), declared at the head of `device.rs` when the draw loop lands (PORT-PICTURE.md
+/// "Interface needs").
+pub const WGSL: &str = r#"
+struct EffectCamera { view: mat4x4<f32>, projection: mat4x4<f32> };
+struct EffectParams { globalOpacity: f32, passDepth: f32, passNear: f32, passFar: f32, passCurve: f32 };
+@group(2) @binding(0) var<uniform> effectCamera: EffectCamera;
+@group(2) @binding(1) var<uniform> effectParams: EffectParams;
+@group(2) @binding(2) var effectMap: texture_2d<f32>;
+@group(2) @binding(3) var effectSampler: sampler;
+
+const RECIPROCAL_PI: f32 = 0.3183098861837907;
+const PI: f32 = 3.141592653589793;
+const EMISSIVE_COVER: f32 = 0.85;
+
+fn effectLight(base: vec3<f32>, viewPos: vec3<f32>) -> vec3<f32> {
+	let n = vec3<f32>(0.0, 0.0, 1.0);
+	var irradiance = cc_ambient_irradiance();
+	irradiance += cc_hemisphere_irradiance(n);
+	for (var i = 0u; i < cc_dir_count(); i++) {
+		irradiance += cc_dir_color(i) * (0.55 + 0.45 * dot(n, cc_dir_direction(i)));
+	}
+	for (var i = 0u; i < cc_point_count(); i++) {
+		let toLight = cc_point_position(i) - viewPos; let d = length(toLight);
+		irradiance += cc_point_color(i) * cc_distance_attenuation(d, cc_point_distance(i), cc_point_decay(i)) * (0.55 + 0.45 * dot(n, toLight / max(d, 1e-4)));
+	}
+	for (var i = 0u; i < cc_spot_count(); i++) {
+		let toLight = cc_spot_position(i) - viewPos; let d = length(toLight); let l = toLight / max(d, 1e-4);
+		let cone = cc_spot_attenuation(cc_spot_cone_cos(i), cc_spot_penumbra_cos(i), dot(l, cc_spot_direction(i)));
+		irradiance += cc_spot_color(i) * cone * cc_distance_attenuation(d, cc_spot_distance(i), cc_spot_decay(i)) * (0.55 + 0.45 * dot(n, l));
+	}
+	return base * irradiance * RECIPROCAL_PI;
+}
+
+// Tone map and encode like every stage material, then fog (additive light fades into it instead), then premultiply.
+fn effectOut(color: vec3<f32>, alpha: f32, additive: f32, fogDepth: f32) -> vec4<f32> {
+	var rgb = cc_tone_and_encode(color);
+	let fogF = cc_fog_factor(fogDepth);
+	if (additive > 0.5) { rgb = rgb * (1.0 - fogF); } else { rgb = mix(rgb, cc_fog_color(), fogF); }
+	return vec4<f32>(rgb * alpha, select(alpha, alpha * EMISSIVE_COVER, additive > 0.5));
+}
+
+// The depth pass's value for a fragment at this view position (the pass's own ramp), premultiplied.
+fn effectDepth(viewPos: vec3<f32>, alpha: f32) -> vec4<f32> {
+	return vec4<f32>(vec3<f32>(cc_depth_ramp(-viewPos.z, effectParams.passNear, effectParams.passFar, effectParams.passCurve)) * alpha, alpha);
+}
+
+struct ParticleOut {
+	@builtin(position) position: vec4<f32>,
+	@location(0) uv: vec2<f32>,
+	@location(1) color: vec4<f32>,
+	@location(2) lit: f32,
+	@location(3) add: f32,
+	@location(4) viewPos: vec3<f32>,
+};
+
+// GLSL mod(): x - y * floor(x / y)
+fn glslMod(x: f32, y: f32) -> f32 { return x - y * floor(x / y); }
+
+@vertex fn particleVertex(@location(0) position: vec3<f32>, @location(1) uv: vec2<f32>,
+	@location(2) iPos: vec3<f32>, @location(3) iParams: vec4<f32>, @location(4) iColor: vec4<f32>, @location(5) iStreak: vec4<f32>) -> ParticleOut {
+	let center = effectCamera.view * vec4<f32>(iPos, 1.0);
+	let streak = (effectCamera.view * vec4<f32>(iStreak.xyz, 0.0)).xyz;
+	let size = iParams.x; let len = length(streak.xy);
+	var offset: vec2<f32>;
+	if (len > size * 0.25) {
+		let along = streak.xy / len;
+		offset = along * position.y * (size + len) + vec2<f32>(-along.y, along.x) * position.x * size;
+	} else {
+		let c = cos(iParams.y); let s = sin(iParams.y);
+		offset = size * vec2<f32>(c * position.x - s * position.y, s * position.x + c * position.y);
+	}
+	let mvPosition = center + vec4<f32>(offset, 0.0, 0.0);
+	var out: ParticleOut;
+	out.position = effectCamera.projection * mvPosition;
+	out.uv = (uv + vec2<f32>(glslMod(iParams.z, 2.0), floor(iParams.z / 2.0))) * 0.5;
+	out.color = iColor; out.lit = iParams.w; out.add = iStreak.w; out.viewPos = mvPosition.xyz;
+	return out;
+}
+
+@fragment fn particleFragment(in: ParticleOut) -> @location(0) vec4<f32> {
+	// the atlas's texture row 0 is the JS buffer's row 0 (uv y 0)
+	let alpha = in.color.a * textureSample(effectMap, effectSampler, in.uv).r * effectParams.globalOpacity;
+	if (alpha < 0.002) { discard; }
+	if (effectParams.passDepth > 0.5) { return effectDepth(in.viewPos, alpha); }
+	let base = select(in.color.rgb, effectLight(in.color.rgb, in.viewPos), in.lit > 0.5);
+	return effectOut(base, alpha, in.add, -in.viewPos.z);
+}
+
+struct RibbonOut {
+	@builtin(position) position: vec4<f32>,
+	@location(0) alpha: f32,
+	@location(1) across: f32,
+	@location(2) color: vec3<f32>,
+	@location(3) add: f32,
+	@location(4) viewPos: vec3<f32>,
+};
+
+@vertex fn ribbonVertex(@location(0) position: vec3<f32>,
+	@location(2) rA0: vec3<f32>, @location(3) rB0: vec3<f32>, @location(4) rA1: vec3<f32>, @location(5) rB1: vec3<f32>, @location(6) rAlpha: vec2<f32>, @location(7) rColor: vec4<f32>) -> RibbonOut {
+	let along = position.x + 0.5; let across = position.y + 0.5;
+	let world = mix(mix(rA0, rB0, across), mix(rA1, rB1, across), along);
+	let mvPosition = effectCamera.view * vec4<f32>(world, 1.0);
+	var out: RibbonOut;
+	out.position = effectCamera.projection * mvPosition;
+	out.alpha = mix(rAlpha.x, rAlpha.y, along); out.across = across; out.color = rColor.rgb; out.add = rColor.a; out.viewPos = mvPosition.xyz;
+	return out;
+}
+
+@fragment fn ribbonFragment(in: RibbonOut) -> @location(0) vec4<f32> {
+	let alpha = in.alpha * pow(sin(PI * in.across), 0.6) * effectParams.globalOpacity;
+	if (alpha < 0.002) { discard; }
+	if (effectParams.passDepth > 0.5) { return effectDepth(in.viewPos, alpha); }
+	let base = select(effectLight(in.color, in.viewPos), in.color, in.add > 0.5);
+	return effectOut(base, alpha, in.add, -in.viewPos.z);
+}
+"#;
+
+// ---------- the check ----------
+
+/// `objectTracksOf(motion, characters)` (src/motion3/object-tracks.js) for a saved document: every cast row's
+/// installed take (`motionTake.spec.raw`, src/motion-v4/track/codec.js) in the scene's cast order, its object tracks by
+/// id, a later row's track of the same id replacing an earlier one. The check's stand-in for the take the Studio
+/// decodes (the body group decodes takes in the kernel, `cc_body`); a take that does not read is left out.
+pub fn object_tracks_of(doc: &Value) -> Vec<(String, effects::ObjectTrack)> {
+	let mut tracks: Vec<(String, effects::ObjectTrack)> = Vec::new();
+	let scene = crate::trace::active_scene(doc);
+	let cast = scene.and_then(|s| s.path(&["stage", "characters"]).or_else(|| s.get("characters"))).and_then(Value::as_arr).unwrap_or(&[]);
+	let floats = |v: Option<&Value>| -> Option<Vec<f64>> {
+		let b = crate::cases::b64_decode(v?.as_str()?)?;
+		Some(b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]) as f64).collect())
+	};
+	for c in cast {
+		let Some(raw) = c.path(&["motionTake", "spec", "raw"]) else { continue };
+		let Some(frames) = raw.get("frames").and_then(Value::as_f64) else { continue };
+		let Some(objects) = raw.get("objects").and_then(Value::as_obj) else { continue };
+		for (id, t) in objects {
+			let vis = t.get("vis").and_then(Value::as_str).and_then(crate::cases::b64_decode).map(|b| b.iter().map(|x| *x as f64).collect());
+			let track = effects::ObjectTrack { frame_count: frames, pos: floats(t.get("pos")), quat: floats(t.get("quat")), vis, lvl: None, hold: None, world: None };
+			match tracks.iter_mut().find(|(k, _)| k == id) {
+				Some(slot) => slot.1 = track,
+				None => tracks.push((id.clone(), track)),
+			}
+		}
+	}
+	tracks
+}
+
+/// The module against the JS original's records (tests/traces.rs runs it): every dump's two effect nodes (geometry
+/// with `iPos` / `rA0`) against what the port writes for that document at the capture's frame through EffectsLayer's
+/// scene (the Studio's take: the plan's frame count, 24 fps, no object track), by count, by the instance attributes
+/// up to the count (1e-5), by the global opacity, and the puff atlas texels exactly.
 pub fn check(inputs: &crate::cases::Inputs) -> Vec<crate::measure::CaseResult> {
-	vec![crate::measure::CaseResult::differs(format!("effect_meshes ({} captures)", inputs.captures().len()), "not ported")]
+	use crate::measure::{first_num_diff, CaseResult};
+	let mut out = Vec::new();
+	let plan = std::fs::read_to_string(inputs.corpus().join("plan.json")).ok().and_then(|t| cc_doc::json::parse(&t).ok());
+	let frame_count = |doc: &str| -> f64 {
+		plan.as_ref().and_then(|p| p.get("docs")).and_then(Value::as_arr).and_then(|d| d.iter().find(|x| x.get("id").and_then(Value::as_str) == Some(doc))).and_then(|x| x.get("frameCount")).and_then(Value::as_f64).unwrap_or(f64::NAN)
+	};
+	let atlas = puff_atlas();
+	let mut docs: Vec<(String, Option<Vec<Value>>)> = Vec::new();
+	let mut doc_tracks: Vec<(String, Vec<(String, effects::ObjectTrack)>)> = Vec::new();
+	for (doc, name) in inputs.captures() {
+		let case = format!("{doc}/{name}");
+		let Ok(cap) = inputs.capture(&doc, &name) else {
+			out.push(CaseResult::differs(case, "capture unreadable"));
+			continue;
+		};
+		let Some(dump) = &cap.dump else { continue };
+		let nodes: Vec<&crate::trace::Node> = dump.nodes.iter().filter(|n| n.geometry.as_deref().and_then(|g| cap.geometry(g)).is_some_and(|g| g.attribute("iPos").is_some() || g.attribute("rA0").is_some())).collect();
+		if !docs.iter().any(|(d, _)| *d == doc) {
+			let parsed = cap.document(inputs.corpus()).ok();
+			docs.push((doc.clone(), parsed.as_ref().map(|d| effects::scene_objects(d).0)));
+			doc_tracks.push((doc.clone(), parsed.as_ref().map(object_tracks_of).unwrap_or_default()));
+		}
+		let objects = docs.iter().find(|(d, _)| *d == doc).and_then(|(_, o)| o.as_ref());
+		let Some(objects) = objects else {
+			out.push(CaseResult::differs(case, "document unreadable"));
+			continue;
+		};
+		let any = objects.iter().any(|o| o.get("renderer").and_then(Value::as_str) == Some(effects::EFFECT_KIND));
+		if !any {
+			if !nodes.is_empty() {
+				out.push(CaseResult::differs(case, "effect meshes drawn for a document without an effect"));
+			}
+			continue;
+		}
+		// The dump is of the capture's first scene call. When the page drew a pass of its own first (a viewport
+		// prepass with an override material, after a switch of looks), the effect meshes are hidden in it and their
+		// instance buffers are not recorded: that capture holds no effect data of its frame, and is not a case.
+		if nodes.is_empty() && cap.calls.first().is_some_and(|c| c.override_kind.is_some()) {
+			continue;
+		}
+		if nodes.len() != 2 {
+			out.push(CaseResult::differs(case, format!("{} effect meshes in the dump", nodes.len())));
+			continue;
+		}
+		let take = Take { frame_count: frame_count(&doc), fps: 24.0, tracks: Some(doc_tracks.iter().find(|(d, _)| *d == doc).map(|(_, t)| t.clone()).unwrap_or_default()) };
+		let (records, scene) = page_scene(objects, take);
+		let (_, drawn) = effects::evaluate_effects(&records, &scene, cap.frame as f64, None);
+		let inst = instances(&drawn);
+		let mut differs: Option<String> = None;
+		for node in &nodes {
+			let geo = cap.geometry(node.geometry.as_deref().unwrap()).unwrap();
+			let particles = geo.attribute("iPos").is_some();
+			let (layout, bufs, count) = if particles { (&PARTICLE_LAYOUT[..], &inst.particles, inst.particle_count) } else { (&RIBBON_LAYOUT[..], &inst.ribbons, inst.ribbon_count) };
+			let theirs_count = node.rec.num("count").unwrap_or(-1.0);
+			if theirs_count != count as f64 {
+				differs = Some(format!("{} count {count} vs {theirs_count}", if particles { "particles" } else { "ribbons" }));
+				break;
+			}
+			for ((key, width), (_, ours)) in layout.iter().zip(bufs.iter()) {
+				let Some(attr) = geo.attribute(key) else {
+					differs = Some(format!("{key} missing"));
+					break;
+				};
+				let Ok(vals) = attr.data.values(&cap.run) else {
+					differs = Some(format!("{key} blob unreadable"));
+					break;
+				};
+				let n = count * width;
+				let ours: Vec<f64> = ours[..n].iter().map(|v| *v as f64).collect();
+				if let Some(d) = first_num_diff(&ours, vals.get(..n).unwrap_or(&[])) {
+					differs = Some(format!("{key} {d}"));
+					break;
+				}
+			}
+			if differs.is_some() {
+				break;
+			}
+			let material = node.materials.first().and_then(|m| cap.material(m));
+			let opacity = material.and_then(|m| m.uniform("globalOpacity")).and_then(Value::as_f64);
+			if opacity != Some(1.0) {
+				differs = Some(format!("globalOpacity {opacity:?}"));
+				break;
+			}
+			if particles {
+				let tex = material.and_then(|m| m.uniform("map")).and_then(|u| u.get("texture")).map(crate::trace::TextureRec::from);
+				let bytes = tex.and_then(|t| t.texels()).and_then(|(_, _, b)| b.bytes(&cap.run).ok());
+				if bytes.as_deref() != Some(&atlas[..]) {
+					differs = Some("puff atlas texels".into());
+					break;
+				}
+			}
+		}
+		out.push(match differs {
+			None => CaseResult::same(case),
+			Some(d) => CaseResult::differs(case, d),
+		});
+	}
+	out
 }
