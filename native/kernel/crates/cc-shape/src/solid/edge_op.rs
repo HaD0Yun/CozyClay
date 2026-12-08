@@ -855,17 +855,9 @@ pub fn dedupe_edges(mesh: &mut ManifoldImpl) {
             break;
         }
         for &dup in &duplicates {
-            // Deliberate divergence, fixing a C++ bug: C++ `DedupeEdges`
-            // repairs every entry collected at the top of the pass, but an
-            // earlier repair can leave a later entry no longer duplicated, and
-            // dedupe_edge on that stale entry relabels the orbit to a copy of
-            // another vertex's position, moving corners and losing solid. The
-            // outer loop collects again, so skipping loses nothing. Evidence,
-            // moved pins and the manifold-sharp twin (`EdgeOp.Dedupe.cs`):
-            // `edge_op_tests::test_dedupe_edges_never_moves_a_triangle_corner`.
-            if !is_still_duplicated(mesh, dup) {
-                continue;
-            }
+            // Parity: every entry collected at the top of the pass is repaired, as the library version the JS
+            // runs does (edge_op.cpp DedupeEdges); the port this was taken from skips entries an earlier
+            // repair left no longer duplicated.
             dedupe_edge(mesh, dup);
         }
     }

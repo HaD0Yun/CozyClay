@@ -330,7 +330,11 @@ pub fn boolean_result_with_token_and_stage(
 
     // Check for valid (overflow) result
     if !bool3.valid {
-        return ManifoldImpl::new();
+        // Parity: the library answers an overflowing boolean with status ResultTooLarge
+        // (boolean_result.cpp Result).
+        let mut out = ManifoldImpl::new();
+        out.status = crate::solid::types::Error::ResultTooLarge;
+        return out;
     }
 
     let invert_q = op == OpType::Subtract;

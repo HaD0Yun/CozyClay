@@ -59,7 +59,8 @@ const FLAG_PAR_THRESHOLD: usize = 100_001;
 /// collapse edges at epsilon three times in
 /// `compose_tolerance::compose_with_a_part_finer_than_the_combined_epsilon_does_not_panic`.
 pub fn collapse_short_edges(mesh: &mut ManifoldImpl, first_new_vert: i32) {
-    while collapse_short_edges_once(mesh, first_new_vert) {}
+    // Parity: one pass, as the library version the JS runs (edge_op.cpp CollapseShortEdges).
+    collapse_short_edges_once(mesh, first_new_vert);
 }
 
 /// One pass of [`collapse_short_edges`]; true when it collapsed an edge.

@@ -520,7 +520,11 @@ pub fn boolean_with_token_and_stage(
         return cancelled_impl();
     };
     if !bool3.valid {
-        return ManifoldImpl::new();
+        // Parity: the library answers an overflowing boolean with status ResultTooLarge
+        // (boolean_result.cpp Result).
+        let mut out = ManifoldImpl::new();
+        out.status = Error::ResultTooLarge;
+        return out;
     }
 
     crate::solid::boolean_result::boolean_result_with_token_and_stage(

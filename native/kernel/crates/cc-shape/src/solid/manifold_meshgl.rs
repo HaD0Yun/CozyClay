@@ -350,30 +350,14 @@ impl Manifold {
         // A Manifold created from input mesh is never an original
         imp.mesh_relation.original_id = -1;
 
-        // C++ pipeline: DedupePropVerts, SetNormalsAndCoplanar,
-        // RemoveDegenerates, RemoveUnreferencedVerts, SortGeometry
-        // Note: CleanupTopology omitted — it would fix opposite-face meshes but
-        // conflicts with is_manifold check ordering.
-        imp.dedupe_prop_verts();
+        // Parity: the library version the JS runs imports in this order (impl.h, Impl(const MeshGLP&)):
+        // CalculateBBox, SetEpsilon, CleanupTopology, DedupePropVerts, SetNormalsAndCoplanar, RemoveDegenerates,
+        // RemoveUnreferencedVerts, SortGeometry. The port this was taken from left CleanupTopology out and ran
+        // DedupePropVerts first.
         imp.calculate_bbox();
-        // The mesh's tolerance raises epsilon and tolerance alike, and a
-        // single-precision mesh's tolerance is floored at an f32 step of its
-        // scale: its positions are only that exact, so differences below it
-        // are rounding, not shape.
-        //
-        // Output change (manifold-sharp must mirror it in its `MeshGL`
-        // import): the f32 floor is new. Without it a Boolean on f32 input
-        // treated the input as exact to 1e-12 of its scale and kept edges far
-        // shorter than an f32 step, needles whose corners coincide when the
-        // result is exported as a `MeshGL`. Evidence:
-        // `edge_op::tests::test_single_precision_import_tolerance_is_an_f32_step`
-        // and `test_union_leaves_no_edge_shorter_than_tolerance` (MatterCAD's
-        // thread-and-core union exported two such triangles; now none).
-        // Expected values that moved: Thingi10K #1147177, imported as single
-        // precision, reads 3202 verts, 6420 tris, genus 5 instead of 3206,
-        // 6424, genus 4 (`thingi_1147177_import_counts`). A `MeshGL64` import
-        // is unchanged.
         imp.set_epsilon(mesh.tolerance.to_f64(), P::IS_SINGLE);
+        crate::solid::edge_op::cleanup_topology(&mut imp);
+        imp.dedupe_prop_verts();
         // Supplied references keep their own coplanar groups (the flood fill
         // still sets the face normals).
         let kept: Vec<i32> = if keep_coplanar {
