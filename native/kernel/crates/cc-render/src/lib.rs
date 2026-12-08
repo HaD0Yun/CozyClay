@@ -733,7 +733,9 @@ fn draw_range<T: Send>(p: &Prepared, view: &View, from: u32, to: u32, width: u32
 					break;
 				}
 			}
-			let answer = draw_frame(p, &RenderRequest { view: view.clone(), frame, width, height }, &mut target, &mut pixels, channels).and_then(|_| take(frame, &pixels));
+			// a frame whose drawing panics fails like any other, so no thread is left waiting for it
+			let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draw_frame(p, &RenderRequest { view: view.clone(), frame, width, height }, &mut target, &mut pixels, channels).and_then(|_| take(frame, &pixels))))
+				.unwrap_or_else(|_| Err(KernelError::new(ErrorCode::Io, "a drawing thread stopped")));
 			if answer.is_err() {
 				failed.fetch_min(frame, Ordering::SeqCst);
 				if let Some((done, wake, _)) = ahead {
