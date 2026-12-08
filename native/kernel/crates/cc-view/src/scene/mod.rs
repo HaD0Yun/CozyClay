@@ -38,6 +38,7 @@ pub mod stable_items;
 pub mod stage_attach_frames;
 pub mod stage_characters;
 pub mod world_scale;
+pub mod js;
 
 /// What the oracle records of one drawn item beside the draw list (page.js DRAW): `Mesh`, `LineSegments`, `Line`,
 /// `Points`, `Sprite`, `InstancedMesh` or `SkinnedMesh`; the three.js name; the layers mask; the owner marks of its
@@ -82,5 +83,6 @@ pub fn summary(draw: &SceneDraw) -> Value {
 /// `objectSize(record)` of scene-objects.js: `{ width, height, depth, ... }` as the JS returns it. Port this first:
 /// screen-camera (framing, orbit pivot) and screen-handles (gizmo origin) call it.
 pub fn object_size(record: &Value) -> Value {
-	todo!("screen-scene: scene-objects.js objectSize")
+	let size = js::object_size(record);
+	Value::obj(vec![("width", Value::Num(size[0])), ("height", Value::Num(size[1])), ("depth", Value::Num(size[2]))])
 }
