@@ -90,6 +90,8 @@ pub fn character_views(characters: &[Value], frame: f64) -> Vec<View> {
 pub struct PosedRig {
 	pub rig: super::rig_model::RigModel,
 	pub worlds: Vec<M4>,
+	/// The character's group (the rig's parent) in the world.
+	pub group_world: M4,
 }
 
 /// RiggedCharacter's model posed at `frame` (the take's frame, or the pose), placed by its group in `carrier`.
@@ -117,22 +119,23 @@ pub fn posed_rig(view: &View, frame: f64, carrier: &M4) -> Option<PosedRig> {
 	}
 	let group = t::compose(view.position, t::q_from_euler([0.0, (view.rot * math::PI) / 180.0, 0.0], t::Order::Xyz), [1.0; 3]);
 	let model = t::compose([0.0; 3], [0.0, 0.0, 0.0, 1.0], [0.01 * view.scale; 3]);
-	let model_world = t::mul(&t::mul(carrier, &group), &model);
+	let group_world = t::mul(carrier, &group);
+	let model_world = t::mul(&group_world, &model);
 	let worlds = rig.worlds(&model_world);
-	Some(PosedRig { rig, worlds })
+	Some(PosedRig { rig, worlds, group_world })
+}
+
+/// The rigs of the cast posed at `frame` (the App's playback effects run before the frame is drawn).
+pub fn pose_cast(views: &[View], frame: f64) -> Vec<Option<PosedRig>> {
+	// The scene root, the characters' group and the carrier are identity: the bones' worlds start at the scene.
+	let carrier = t::mul(&t::mul(&t::IDENTITY, &t::IDENTITY), &t::IDENTITY);
+	views.iter().map(|view| if view.model != "proxy-figure" && super::rig_model::rig_data(&view.model).is_some() { posed_rig(view, frame, &carrier) } else { None }).collect()
 }
 
 /// The cast's part of the Canvas: one LowvisSkin per rig character (scene root), then the characters' group.
-pub fn add_cast(graph: &mut Graph, views: &[View], frame: f64) {
+pub fn add_cast(graph: &mut Graph, views: &[View], posed: &[Option<PosedRig>]) {
 	let root = Graph::ROOT;
-	// The scene root and the characters' group and carrier are identity: the bones' worlds start at the scene.
-	let carrier = t::mul(&t::mul(&t::IDENTITY, &t::IDENTITY), &t::IDENTITY);
-	let mut posed: Vec<Option<PosedRig>> = Vec::new();
-	for view in views {
-		let rigged = view.model != "proxy-figure" && super::rig_model::rig_data(&view.model).is_some();
-		posed.push(if rigged { posed_rig(view, frame, &carrier) } else { None });
-	}
-	for (view, p) in views.iter().zip(&posed) {
+	for (view, p) in views.iter().zip(posed) {
 		if view.model == "x-bot-tpose" {
 			if let Some(p) = p {
 				lowvis_skin(graph, root, &p.rig, &p.worlds, view.scale, Some(&view.pick_id));
@@ -140,7 +143,7 @@ pub fn add_cast(graph: &mut Graph, views: &[View], frame: f64) {
 		}
 	}
 	let group = graph.add(root, Node::group());
-	for (view, p) in views.iter().zip(&posed) {
+	for (view, p) in views.iter().zip(posed) {
 		let carrier = graph.add(group, Node::group());
 		if p.is_some() {
 			// RiggedCharacter: the group and the model, whose meshes the skin hides; bones draw nothing

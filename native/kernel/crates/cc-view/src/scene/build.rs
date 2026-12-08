@@ -28,10 +28,15 @@ pub fn graph_at(doc: &Value, frame: u32, show: &EditorShow) -> Graph {
 	} else if stage.get("floor").and_then(Value::as_bool).unwrap_or(true) {
 		super::room::room(&mut graph, floor_light);
 	}
-	super::props::set_props(&mut graph, scene, frame as f64, show);
 	let characters = stage.get("characters").and_then(Value::as_arr).unwrap_or(&[]);
 	let views = super::stage_characters::character_views(characters, frame as f64);
-	super::stage_characters::add_cast(&mut graph, &views, frame as f64);
+	let posed = super::stage_characters::pose_cast(&views, frame as f64);
+	let attach_frame = |character: &str, bone: Option<&str>| -> Option<t::M4> {
+		let i = views.iter().position(|v| v.pick_id == character)?;
+		super::stage_attach_frames::attach_frame_matrix(posed[i].as_ref()?, bone)
+	};
+	super::props::set_props(&mut graph, scene, frame as f64, show, &attach_frame);
+	super::stage_characters::add_cast(&mut graph, &views, &posed);
 	graph
 }
 

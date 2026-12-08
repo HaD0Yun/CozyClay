@@ -234,7 +234,7 @@ pub fn cast_tracks(characters: &[Value]) -> Vec<(String, Track)> {
 }
 
 /// JS `SetProps` with the App's stageSceneObjects, at `frame`.
-pub fn set_props(graph: &mut Graph, scene: &Value, frame: f64, show: &EditorShow) {
+pub fn set_props(graph: &mut Graph, scene: &Value, frame: f64, show: &EditorShow, attach_frame: &dyn Fn(&str, Option<&str>) -> Option<t::M4>) {
 	let authored = scene.get("objects").and_then(Value::as_arr).unwrap_or(&[]);
 	let characters = scene.get("stage").and_then(|s| s.get("characters")).and_then(Value::as_arr).unwrap_or(&[]);
 	let frame_count = scene.get("shotDocument").and_then(|d| finite(d.get("frameCount"))).unwrap_or(0.0);
@@ -262,7 +262,30 @@ pub fn set_props(graph: &mut Graph, scene: &Value, frame: f64, show: &EditorShow
 			group.quaternion = q;
 			group.scale = s;
 		} else if attach || object.get("path").map_or(false, |p| !p.is_null()) {
-			todo!("screen-scene: props.jsx SceneObject place() of an attached or routed record");
+			// the authored numbers: while attached, the prop's local transform in the attach frame
+			let pos = [num_or(object.get("x"), f64::NAN), num_or(object.get("y"), 0.0), num_or(object.get("z"), f64::NAN)];
+			let euler = [num_or(object.get("rotX"), 0.0) * DEG, num_or(object.get("rot"), f64::NAN) * DEG, num_or(object.get("rotZ"), 0.0) * DEG];
+			let scale = [num_or(object.get("scaleX"), 1.0), num_or(object.get("scaleY"), 1.0), num_or(object.get("scaleZ"), 1.0)];
+			if object.get("path").map_or(false, |p| !p.is_null()) {
+				todo!("screen-scene: props.jsx SceneObject place() of a routed record (object-path.js)");
+			}
+			let a = object.get("attach").unwrap();
+			let rig_frame = a.get("characterId").and_then(Value::as_str).and_then(|c| attach_frame(c, a.get("bone").and_then(Value::as_str)));
+			let quat = t::q_from_euler(euler, t::Order::Xyz);
+			match rig_frame {
+				Some(frame_m) => {
+					let world = t::mul(&frame_m, &t::compose(pos, quat, scale));
+					let (p, q, s) = t::decompose(&world);
+					group.position = p;
+					group.quaternion = q;
+					group.scale = s;
+				}
+				None => {
+					group.position = pos;
+					group.quaternion = quat;
+					group.scale = scale;
+				}
+			}
 		}
 		let gid = graph.add(set, group);
 		match renderer(object) {
