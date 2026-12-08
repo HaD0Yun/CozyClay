@@ -55,6 +55,7 @@ fn scene_draws_against_the_js() {
 	let (mut lights_same, mut atmo_same) = (0, 0);
 	let mut shown = 0;
 	let started = std::time::Instant::now();
+	let mut draw_time = 0.0f64;
 	for name in &names {
 		let out = read_json(&std::path::Path::new(&js).join(name));
 		let start = out.get("start").unwrap();
@@ -78,7 +79,9 @@ fn scene_draws_against_the_js() {
 			let view = ViewCams { editor: parse_cam(cams.get("editor").unwrap()).unwrap(), shot: parse_cam(cams.get("shot").unwrap()).unwrap(), look_through_shot: state.get("lookThroughShot").and_then(Value::as_bool).unwrap_or(false) };
 			let show = EditorShow { selection: state.get("selection").and_then(Value::as_arr).unwrap_or(&[]).iter().filter_map(|s| s.as_str().map(str::to_string)).collect(), ..Default::default() };
 			let frame = js_draw.get("frame").and_then(Value::as_f64).unwrap_or(0.0) as u32;
+			let t0 = std::time::Instant::now();
 			let got = std::panic::catch_unwind(|| summary(&draw_at(&doc, frame, &view, &setup, &show)));
+			draw_time += t0.elapsed().as_secs_f64();
 			let Ok(got) = got else {
 				if shown < 20 {
 					println!("  {name} frame {frame}: panicked");
@@ -143,7 +146,8 @@ fn scene_draws_against_the_js() {
 			}
 		}
 	}
-	println!("scene part: {draws_same} of {draws} draws the same on this lane's items; lights {lights_same}, background and fog {atmo_same}; {:.1} s", started.elapsed().as_secs_f64());
+	println!("scene part: {draws_same} of {draws} draws the same on this lane's items; lights {lights_same}, background and fog {atmo_same}; {:.1} s (draw_at + summary {:.3} s, {:.2} ms a draw)", started.elapsed().as_secs_f64(), draw_time, draw_time * 1000.0 / draws.max(1) as f64);
+	println!("SCENE-DRAW-PARITY {draws_same}/{draws}");
 	for (c, (n, s)) in &cat {
 		println!("  {c}: {s} of {n} items the same");
 	}
