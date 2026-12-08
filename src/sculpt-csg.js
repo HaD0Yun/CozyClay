@@ -189,83 +189,93 @@ function splitAtSeams(vertProperties, numProp, triVerts) {
 function drawable(mesh, layout, sizes) {
 	const { numProp, vertProperties, triVerts, runIndex, runFlags } = mesh;
 	const normalAt = layout.indexOf("normal") < 0 ? -1 : sizes.slice(0, layout.indexOf("normal")).reduce((a, b) => a + b, 0);
-	const flipped = new Uint8Array(triVerts.length / 3);
+	const verts = vertProperties.length / numProp, tris = triVerts.length / 3;
+	const flipped = new Uint8Array(tris);
 	if (normalAt >= 0 && runFlags) {
 		for (let run = 0; run < runFlags.length; run += 1) if (runFlags[run] & 1) flipped.fill(1, runIndex[run] / 3, runIndex[run + 1] / 3);
 	}
 	// A vertex used by turned and unturned faces is split, so each side keeps its own normal.
-	const remap = new Map(), index = [], rows = [];
-	for (let t = 0; t < flipped.length; t += 1) {
+	const remap = new Int32Array(2 * verts).fill(-1), rows = new Int32Array(2 * verts), index = new Uint32Array(triVerts.length);
+	let used = 0;
+	for (let t = 0; t < tris; t += 1) {
 		for (let k = 0; k < 3; k += 1) {
-			const vert = triVerts[3 * t + k], key = flipped[t] ? -1 - vert : vert;
-			let at = remap.get(key);
-			if (at === undefined) {
-				at = rows.length;
-				remap.set(key, at);
-				rows.push(key);
+			const key = triVerts[3 * t + k] + (flipped[t] ? verts : 0);
+			if (remap[key] < 0) {
+				remap[key] = used;
+				rows[used++] = key;
 			}
-			index.push(at);
+			index[3 * t + k] = remap[key];
 		}
 	}
 	const geometry = new THREE.BufferGeometry();
 	let offset = 0;
 	layout.forEach((name, slot) => {
-		const size = sizes[slot], array = new Float32Array(rows.length * size);
-		rows.forEach((key, row) => {
-			const vert = key < 0 ? -1 - key : key, turn = key < 0 && offset === normalAt ? -1 : 1;
+		const size = sizes[slot], array = new Float32Array(used * size);
+		for (let row = 0; row < used; row += 1) {
+			const key = rows[row], vert = key % verts, turn = key >= verts && offset === normalAt ? -1 : 1;
 			for (let k = 0; k < size; k += 1) array[row * size + k] = turn * vertProperties[vert * numProp + offset + k];
-		});
+		}
 		geometry.setAttribute(name, new THREE.BufferAttribute(array, size));
 		offset += size;
 	});
-	geometry.setIndex(index);
+	geometry.setIndex(new THREE.BufferAttribute(index, 1));
 	return geometry;
-}
-
-/** `geometry` joined, cut or clipped by `tool` (already in the same frame), as a new geometry. Throws when the boolean fails. */
-function evaluate(geometry, tool, op) {
-	if (tool.hasAttribute("position")) lendColours(geometry, tool);
-	const layout = CARRIED.filter((name) => geometry.hasAttribute(name) && geometry.getAttribute(name).itemSize === tool.getAttribute(name)?.itemSize);
-	if (layout[0] !== "position") throw new Error("it has no points");
-	const sizes = layout.map((name) => geometry.getAttribute(name).itemSize);
-	return scoped((keep) => {
-		const a = solid(geometry, layout, keep), b = solid(tool, layout, keep);
-		const result = keep(a[OPERATIONS[op]](b));
-		if (result.status() !== "NoError") throw new Error(`the kernel answered ${result.status()}`);
-		if (result.isEmpty()) throw new Error("it leaves nothing");
-		const out = drawable(result.getMesh(), layout, sizes);
-		if (!out.getAttribute("position").array.every(Number.isFinite)) {
-			out.dispose();
-			throw new Error("it yields non-finite points");
-		}
-		if (!out.hasAttribute("normal")) out.computeVertexNormals();
-		return out;
-	});
 }
 
 /**
  * `geometry` (built for `part`, in its own frame) joined, cut or clipped by
  * every part with an `op` whose parent is `part`, in recipe order. `parts` is
- * expandSculptParts' list and `build(tool)` makes a tool's geometry. Whatever
- * the booleans replace is disposed here; the geometry returned belongs to the
- * caller.
+ * expandSculptParts' list and `build(tool)` makes a tool's geometry. The part
+ * stays a solid in the kernel from the first step to the last and comes back
+ * as a geometry once; a step that fails is skipped and the next one starts
+ * from the solid before it. Whatever the booleans replace is disposed here;
+ * the geometry returned belongs to the caller.
  */
 export function cutSculptGeometry(geometry, part, parts, build) {
-	let cut = geometry;
-	let parentInverse = null;
-	for (const cutter of parts) {
-		if (!cutter.op || cutter.parent !== part.id) continue;
-		parentInverse ??= new THREE.Matrix4().fromArray(part.matrix).invert();
-		const tool = build(cutter).applyMatrix4(new THREE.Matrix4().fromArray(cutter.matrix).premultiply(parentInverse));
-		try {
-			const next = evaluate(cut, tool, cutter.op);
-			cut.dispose();
-			cut = next;
-		} catch (error) {
-			console.warn(`sculpt: skipped ${cutter.op} "${cutter.id}" on "${part.id}" (${error.message}); the part is drawn without that ${cutter.op === "union" ? "join" : "cut"}`);
-		} finally {
-			tool.dispose();
-		}
+	const steps = parts.filter((step) => step.op && step.parent === part.id);
+	if (!steps.length) return geometry;
+	const parentInverse = new THREE.Matrix4().fromArray(part.matrix).invert();
+	const tools = steps.map((step) => build(step).applyMatrix4(new THREE.Matrix4().fromArray(step.matrix).premultiply(parentInverse)));
+	const skip = (step, reason) => console.warn(`sculpt: skipped ${step.op} "${step.id}" on "${part.id}" (${reason}); the part is drawn without that ${step.op === "union" ? "join" : "cut"}`);
+	try {
+		const drawn = tools.filter((tool) => tool.hasAttribute("position"));
+		for (const tool of drawn) lendColours(geometry, tool);
+		// the properties every solid of this part has at the same size, so every vertex carries the same ones
+		const layout = CARRIED.filter((name) => geometry.getAttribute(name) && drawn.every((tool) => tool.getAttribute(name)?.itemSize === geometry.getAttribute(name).itemSize));
+		const sizes = layout.map((name) => geometry.getAttribute(name).itemSize);
+		const result = scoped((keep) => {
+			let current;
+			try {
+				current = solid(geometry, layout, keep);
+			} catch (error) {
+				for (const step of steps) skip(step, error.message);
+				return null;
+			}
+			const applied = [];
+			steps.forEach((step, i) => {
+				try {
+					if (!tools[i].hasAttribute("position")) throw new Error("it has no points");
+					const next = keep(current[OPERATIONS[step.op]](solid(tools[i], layout, keep)));
+					if (next.status() !== "NoError") throw new Error(`the kernel answered ${next.status()}`);
+					if (next.isEmpty()) throw new Error("it leaves nothing");
+					current = next;
+					applied.push(step);
+				} catch (error) {
+					skip(step, error.message);
+				}
+			});
+			if (!applied.length) return null;
+			const out = drawable(current.getMesh(), layout, sizes);
+			if (out.getAttribute("position").array.every(Number.isFinite)) return out;
+			out.dispose();
+			for (const step of applied) skip(step, "it yields non-finite points");
+			return null;
+		});
+		if (!result) return geometry;
+		if (!result.hasAttribute("normal")) result.computeVertexNormals();
+		geometry.dispose();
+		return result;
+	} finally {
+		for (const tool of tools) tool.dispose();
 	}
-	return cut;
 }
