@@ -1,0 +1,121 @@
+//! The Studio's pictures for the kernel (PORT-BIND.md, lane bind-video): a document at a frame through cc-view's draw
+//! list (cc-viewport picture.rs) drawn by cc-gpu's pass graph on a headless device (Metal on macOS, Vulkan on Linux),
+//! read back as RGBA rows top first. The device opens at the first picture asked, once per process. A machine with no
+//! GPU adapter, or only a software one, is refused with the cause: nothing falls back to drawing on the CPU.
+use cc_doc::{Document, ErrorCode, KernelError, KernelResult, Value};
+use cc_gpu::device::GpuRenderer;
+use cc_gpu::frame::{Output, Renderer, Target};
+use cc_kernel::{PictureAsk, PictureView, Pictures};
+use cc_viewport::picture::{picture_draw, Picture, Refused, View};
+
+/// The word a frames answer's `renderer` carries when these pictures drew the frames: only this file writes it.
+pub const SIGN: &str = "kernel-picture-cc-gpu";
+
+thread_local! {
+	/// The thread's device, opened once and kept for the thread's life (or why it could not be). cc-gpu keeps
+	/// pipelines per device in thread-local caches keyed by `wgpu::Device`, whose equality compares ids that a later
+	/// device can reuse: a second device on the same thread would meet the first one's pipelines.
+	static DEVICE: std::cell::RefCell<Option<Result<GpuRenderer, String>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` on the thread's renderer, opening it on first use. Refused: no adapter, no device, or an adapter that
+/// is the CPU.
+pub fn with_renderer<T>(f: impl FnOnce(&mut GpuRenderer) -> KernelResult<T>) -> KernelResult<T> {
+	DEVICE.with(|d| {
+		let mut d = d.borrow_mut();
+		if d.is_none() {
+			cc_viewport::list::bind();
+			*d = Some(match cc_gpu::Gpu::headless() {
+				Ok(gpu) if gpu.adapter.get_info().device_type == wgpu::DeviceType::Cpu => Err(format!("the only GPU adapter is a software one ({}): the pictures are drawn on a GPU, not on the CPU", gpu.adapter.get_info().name)),
+				Ok(gpu) => Ok(GpuRenderer::new(gpu)),
+				Err(e) => Err(e),
+			});
+		}
+		match d.as_mut().unwrap() {
+			Ok(r) => f(r),
+			Err(why) => Err(KernelError::new(ErrorCode::Unsupported, format!("no picture: {why}"))),
+		}
+	})
+}
+
+/// The GPU pictures: what the frames drawn so far skipped and took.
+#[derive(Default)]
+pub struct GpuPictures {
+	/// programs the renderer drew around, by name, summed over the frames drawn
+	skipped: Vec<(String, u32)>,
+	frames: u64,
+	draw_ms: f64,
+}
+
+impl GpuPictures {
+	pub fn new() -> GpuPictures {
+		GpuPictures::default()
+	}
+
+	/// One frame of `doc` (the project document's JSON) for `picture`: RGBA rows top first.
+	pub fn draw_one(&mut self, doc: &Value, picture: &Picture) -> KernelResult<Vec<u8>> {
+		let (list, _report) = picture_draw(doc, picture).map_err(|e| match e {
+			Refused::NotFound(m) => KernelError::new(ErrorCode::NotFound, m),
+			Refused::Invalid(m) => KernelError::new(ErrorCode::InvalidArgument, m),
+		})?;
+		let target = Target { width: picture.width, height: picture.height };
+		let t = std::time::Instant::now();
+		let (pixels, skipped) = with_renderer(|r| {
+			let pixels = r.render(&list, target, Output::Color).map_err(|e| KernelError::new(ErrorCode::Io, format!("frame {}: the GPU did not draw it: {}", picture.frame, e.0)))?;
+			Ok((pixels, r.skipped.clone()))
+		})?;
+		self.draw_ms += t.elapsed().as_secs_f64() * 1000.0;
+		self.frames += 1;
+		for (k, n) in skipped {
+			match self.skipped.iter_mut().find(|(s, _)| *s == k) {
+				Some(e) => e.1 += n,
+				None => self.skipped.push((k, n)),
+			}
+		}
+		Ok(pixels.rgba)
+	}
+}
+
+/// The view of the picture chain a kernel view names.
+pub fn view_of(view: &PictureView) -> View {
+	match view {
+		PictureView::Shot(id) => View::Shot(Some(id.clone())),
+		PictureView::ShotAtFrame => View::Shot(None),
+		PictureView::Timeline => View::Timeline,
+	}
+}
+
+impl Pictures for GpuPictures {
+	fn draw(&mut self, doc: &Document, ask: &PictureAsk, take: &mut dyn FnMut(u32, &[u8]) -> KernelResult<()>) -> KernelResult<()> {
+		let view = view_of(&ask.view);
+		for frame in ask.from..=ask.to {
+			let rgba = self.draw_one(&doc.root, &Picture { frame, view: view.clone(), width: ask.width, height: ask.height, toon: ask.toon })?;
+			take(frame, &rgba)?;
+		}
+		Ok(())
+	}
+
+	fn info(&self) -> Value {
+		let mut out = vec![("sign", Value::str(SIGN))];
+		DEVICE.with(|d| match &*d.borrow() {
+			Some(Ok(r)) => {
+				let i = r.gpu.info();
+				out.push(("backend", Value::str(i.backend)));
+				out.push(("adapter", Value::str(i.name)));
+				out.push(("driver", Value::str(i.driver)));
+				out.push(("deviceType", Value::str(format!("{:?}", r.gpu.adapter.get_info().device_type))));
+			}
+			Some(Err(why)) => out.push(("refused", Value::str(why.clone()))),
+			None => out.push(("device", Value::str("not opened yet"))),
+		});
+		out.push(("frames", Value::num(self.frames as f64)));
+		out.push(("drawMs", Value::num((self.draw_ms * 10.0).round() / 10.0)));
+		out.push(("skipped", Value::Obj(self.skipped.iter().map(|(k, n)| (k.clone(), Value::num(*n as f64))).collect())));
+		Value::obj(out)
+	}
+}
+
+/// Installs the GPU pictures into this thread's kernel (the binary does at start; its tests do the same).
+pub fn install() {
+	cc_kernel::set_pictures(Some(Box::new(GpuPictures::new())));
+}

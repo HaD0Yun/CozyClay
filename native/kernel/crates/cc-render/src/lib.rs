@@ -4,10 +4,14 @@
 //! colours, a ground plane with a 1 m grid and one fixed shade per face direction so depth reads. A per-sample
 //! depth buffer, 2 x 2 samples per pixel. Integer and IEEE arithmetic only (cc_doc::math for anything else), so the
 //! pixels are the same natively and in WASM.
+//!
+//! What it draws now: the kernel's diagrams, the plan from above and the contact sheet of the agent's `render sheet`
+//! (PORT-BIND.md). The Studio's picture through a shot camera, its frames and its video are drawn by cc-gpu from the
+//! document (crate cc-viewport, picture.rs), not here.
 
 use cc_doc::math;
 use cc_doc::model::{Document, Form};
-use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
+use cc_doc::{ErrorCode, KernelError, KernelResult};
 use cc_measure::body::{PartSolid, World};
 use cc_measure::camera::{self, Projector};
 use cc_measure::geom::{self, SolidBox, V3};
@@ -38,12 +42,7 @@ pub enum View {
 	Plan,
 	/// A camera given in the request.
 	Free(Camera),
-	/// The whole timeline as the Studio's export records it (scope "timeline", src/domains/shots.js:404-406): each
-	/// frame a shot owns through that shot's camera; a frame no shot owns through the camera of the last shot that
-	/// ended before it, held at its last frame, else of the first shot at its first frame. The Studio draws such a
-	/// frame through the camera its page held when the export started, which no document holds. `NotFound` when the
-	/// scene has no shot. `timeline_frames` gives the frame count the Studio records.
-	Timeline,
+
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -98,8 +97,8 @@ struct Drawn {
 }
 
 /// What a picture of a document reads once for any number of frames: the set and, in a human project, the bodies
-/// with their decoded takes and the objects those takes move (cc_measure::body::World). Read-only, so the threads
-/// of `render_frames_threaded` share one.
+/// with their decoded takes and the objects those takes move (cc_measure::body::World). Read-only; the tiles of a
+/// sheet share one.
 pub struct Prepared<'a> {
 	doc: &'a Document,
 	set: Set,
@@ -502,39 +501,7 @@ fn camera_of(doc: &Document, view: &View, frame: u32) -> KernelResult<Option<Cam
 		}
 		View::Free(c) => Ok(Some(*c)),
 		View::Plan => Ok(None),
-		View::Timeline => {
-			let shots = doc.shots();
-			let at = frame as f64;
-			if let Some(shot) = camera::shot_at_frame(&shots, at) {
-				return camera::camera_of_shot(doc, shot, at).map(Some);
-			}
-			// a frame between or after shots holds the camera of the last shot before it; one before every shot the
-			// first shot's opening camera
-			let before = shots.iter().filter(|s| s.end_frame < at).max_by(|a, b| a.end_frame.partial_cmp(&b.end_frame).unwrap_or(std::cmp::Ordering::Equal));
-			let first = shots.iter().min_by(|a, b| a.start_frame.partial_cmp(&b.start_frame).unwrap_or(std::cmp::Ordering::Equal));
-			match (before, first) {
-				(Some(shot), _) => camera::camera_of_shot(doc, shot, shot.end_frame).map(Some),
-				(None, Some(shot)) => camera::camera_of_shot(doc, shot, shot.start_frame).map(Some),
-				(None, None) => Err(KernelError::new(ErrorCode::NotFound, "the scene has no shot: the whole timeline has no camera to be drawn through (view plan draws it from the top)")),
-			}
-		}
 	}
-}
-
-/// How many frames the Studio's export of the whole timeline records (src/domains/shots.js:406,
-/// src/App.jsx:2933 currentRecordFrameCount, src/timeline-extent.js:11): the longest saved take of the cast when
-/// any row holds one, else the timeline's length; never ending before a shot's last frame.
-pub fn timeline_frames(doc: &Document) -> u32 {
-	let takes = doc
-		.characters()
-		.iter()
-		.filter(|c| c.has_take)
-		.filter_map(|c| doc.character_value(&c.id).and_then(|r| r.path(&["motionTake", "spec", "frames"])).and_then(Value::as_finite))
-		.filter(|f| *f > 0.0)
-		.fold(0.0f64, f64::max);
-	let extent = if takes > 0.0 { takes } else { doc.frame_count() as f64 };
-	let shot_end = doc.shots().iter().map(|s| s.end_frame + 1.0).fold(0.0f64, f64::max);
-	math::round(extent.max(shot_end)).max(1.0) as u32
 }
 
 /// The plan's centre and metres per pixel: the set's and the cast's boxes at the frame with a 10 % margin.
@@ -690,165 +657,6 @@ pub fn render_sheet(doc: &Document, view: &View, frames: &[u32], width: u32, hei
 		}
 	}
 	Ok(Image { width, height, rgba })
-}
-
-/// Frames `from..=to` of a view as PNG files `<dir>/frame-000000.png` (the frame number, six digits), written
-/// one by one; answers the file paths in frame order. At 24 fps for an outside encoder. Native only:
-/// `ErrorCode::Unsupported` in WASM.
-pub fn render_frames(doc: &Document, view: &View, from: u32, to: u32, width: u32, height: u32, dir: &str) -> KernelResult<Vec<String>> {
-	render_frames_threaded(doc, view, from, to, width, height, dir, 1)
-}
-
-/// The threads a request of `threads` uses for `frames` frames: 0 is one per core the machine reports (1 when it
-/// reports none), never more than the frames.
-pub fn thread_count(threads: u32, frames: u32) -> u32 {
-	let wanted = if threads == 0 { std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(1) } else { threads };
-	wanted.clamp(1, frames.max(1))
-}
-
-/// The checks a range of frames passes before anything is drawn.
-fn check_range(from: u32, to: u32, width: u32, height: u32, what: &str) -> KernelResult<()> {
-	if cfg!(target_arch = "wasm32") {
-		return Err(KernelError::new(ErrorCode::Unsupported, format!("{what}: the native kernel only")));
-	}
-	if to < from {
-		return Err(invalid("\"to\" is before \"from\""));
-	}
-	if to - from >= 28800 {
-		return Err(invalid("at most 28800 frames"));
-	}
-	check_size(width, height)
-}
-
-/// Draws frames `from..=to` on `workers` threads, each thread with its own buffer, and hands each finished frame's
-/// pixels (`channels` bytes a pixel, as `draw_frame`) to `take` on the thread that drew it. Each thread takes the
-/// next frame not taken yet, and not one `ahead` frames or more past the first frame `done` (shared with `take`'s
-/// caller) has not reached; a failure stops the others from taking more, and every frame before the failing one
-/// that was taken is still drawn and taken. Answers what `take` answered per frame, in frame order; on an error the
-/// first failing frame's error.
-#[allow(clippy::too_many_arguments)]
-fn draw_range<T: Send>(p: &Prepared, view: &View, from: u32, to: u32, width: u32, height: u32, channels: usize, workers: u32, ahead: Option<(&std::sync::Mutex<u32>, &std::sync::Condvar, u32)>, take: &(dyn Fn(u32, &[u8]) -> KernelResult<T> + Sync)) -> KernelResult<Vec<T>> {
-	use std::sync::atomic::{AtomicU32, Ordering};
-	let next = AtomicU32::new(from);
-	// the first frame that failed, u32::MAX while none has
-	let failed = AtomicU32::new(u32::MAX);
-	let work = || {
-		let mut mine = Vec::new();
-		let (mut target, mut pixels) = (Target::new(), Vec::new());
-		while failed.load(Ordering::SeqCst) == u32::MAX {
-			let frame = next.fetch_add(1, Ordering::Relaxed);
-			if frame > to || frame < from {
-				break;
-			}
-			if let Some((done, wake, window)) = ahead {
-				let mut reached = done.lock().unwrap_or_else(|e| e.into_inner());
-				while frame >= reached.saturating_add(window) && frame < failed.load(Ordering::SeqCst) {
-					reached = wake.wait(reached).unwrap_or_else(|e| e.into_inner());
-				}
-				if frame > failed.load(Ordering::SeqCst) {
-					break;
-				}
-			}
-			// a frame whose drawing panics fails like any other, so no thread is left waiting for it
-			let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draw_frame(p, &RenderRequest { view: view.clone(), frame, width, height }, &mut target, &mut pixels, channels).and_then(|_| take(frame, &pixels))))
-				.unwrap_or_else(|_| Err(KernelError::new(ErrorCode::Io, "a drawing thread stopped")));
-			if answer.is_err() {
-				failed.fetch_min(frame, Ordering::SeqCst);
-				if let Some((done, wake, _)) = ahead {
-					// wake the threads waiting for frames to be taken, so they see the failure
-					let _held = done.lock().unwrap_or_else(|e| e.into_inner());
-					wake.notify_all();
-				}
-			}
-			mine.push((frame, answer));
-		}
-		mine
-	};
-	let mut done: Vec<(u32, KernelResult<T>)> = if workers == 1 {
-		work()
-	} else {
-		std::thread::scope(|scope| {
-			let handles: Vec<_> = (0..workers).map(|_| scope.spawn(work)).collect();
-			handles.into_iter().flat_map(|h| h.join().unwrap_or_else(|_| vec![(u32::MAX, Err(KernelError::new(ErrorCode::Io, "a drawing thread stopped")))])).collect()
-		})
-	};
-	done.sort_by_key(|(frame, _)| *frame);
-	done.into_iter().map(|(_, answer)| answer).collect()
-}
-
-/// `render_frames` on `threads` worker threads (0: one per core the machine reports; 1: the frames one by one, as
-/// `render_frames`). Every frame's bytes are the ones `render_frames` writes, whatever the count: a frame is drawn
-/// whole by one thread from one read-only `Prepared`. The files are answered in frame order. On an error the
-/// first failing frame's error is answered; frames other threads finished may be on disk. Native only
-/// (CONTRACT-HUMAN.md 6.1).
-#[allow(clippy::too_many_arguments)]
-pub fn render_frames_threaded(doc: &Document, view: &View, from: u32, to: u32, width: u32, height: u32, dir: &str, threads: u32) -> KernelResult<Vec<String>> {
-	check_range(from, to, width, height, "frames writes files")?;
-	std::fs::create_dir_all(dir).map_err(|e| KernelError::new(ErrorCode::Io, format!("cannot make {dir}: {e}")))?;
-	let prepared = Prepared::of(doc)?;
-	let write = |frame: u32, rgba: &[u8]| -> KernelResult<String> {
-		let path = format!("{}/frame-{frame:06}.png", dir.trim_end_matches('/'));
-		std::fs::write(&path, png::encode(width, height, rgba)).map_err(|e| KernelError::new(ErrorCode::Io, format!("cannot write {path}: {e}")))?;
-		Ok(path)
-	};
-	draw_range(&prepared, view, from, to, width, height, 4, thread_count(threads, to - from + 1), None, &write)
-}
-
-/// Frames `from..=to` of a view as raw video into `sink`, in frame order: each frame `width x height` pixels, rows
-/// top to bottom, 3 bytes a pixel (red, green, blue), the same pixels `render_frames` writes as PNG without their
-/// alpha (always 255). For an outside encoder reading `-f rawvideo -pix_fmt rgb24`. Drawn on `threads` threads as
-/// `render_frames_threaded` while the calling thread writes; a drawing thread waits rather than draw more than two
-/// frames a thread ahead of the frame `sink` takes next, so memory stays bounded however long the range. Answers
-/// the frame count written. On an error the first failing frame's error, or `Io` when `sink` refuses bytes; the
-/// frames before it were written. Native only.
-#[allow(clippy::too_many_arguments)]
-pub fn render_video(doc: &Document, view: &View, from: u32, to: u32, width: u32, height: u32, threads: u32, sink: &mut dyn std::io::Write) -> KernelResult<u32> {
-	use std::sync::{mpsc, Condvar, Mutex};
-	check_range(from, to, width, height, "video writes to an encoder")?;
-	let prepared = Prepared::of(doc)?;
-	let workers = thread_count(threads, to - from + 1);
-	// the next frame the sink takes, which the drawing threads wait on
-	let reached = Mutex::new(from);
-	let wake = Condvar::new();
-	let window = workers.saturating_mul(2);
-	let (send, receive) = mpsc::channel::<(u32, Vec<u8>)>();
-	let gone = || KernelError::new(ErrorCode::Io, "the encoder took no more frames");
-	let (drawn, refused) = std::thread::scope(|scope| {
-		let (prepared, reached, wake) = (&prepared, &reached, &wake);
-		let drawer = scope.spawn(move || {
-			let take = |frame: u32, rgb: &[u8]| send.send((frame, rgb.to_vec())).map_err(|_| gone());
-			draw_range(prepared, view, from, to, width, height, 3, workers, Some((reached, wake, window)), &take)
-		});
-		// frames finished before their turn wait here; a sink that refuses bytes stops the drawing (the channel closes)
-		let mut early = std::collections::BTreeMap::new();
-		let mut turn = from;
-		let mut refused = None;
-		for (frame, rgb) in receive.iter() {
-			early.insert(frame, rgb);
-			while let Some(rgb) = early.remove(&turn) {
-				if let Err(e) = sink.write_all(&rgb) {
-					refused = Some(KernelError::new(ErrorCode::Io, format!("the encoder took no more frames: {e}")));
-					break;
-				}
-				turn += 1;
-			}
-			// once the sink refuses, no thread waits for it: each draws its frame and finds the channel closed
-			*reached.lock().unwrap_or_else(|e| e.into_inner()) = if refused.is_some() { u32::MAX } else { turn };
-			wake.notify_all();
-			if refused.is_some() {
-				break;
-			}
-		}
-		drop(receive);
-		let drawn = drawer.join().unwrap_or_else(|_| Err(KernelError::new(ErrorCode::Io, "a drawing thread stopped")));
-		(drawn, refused)
-	});
-	if let Some(e) = refused {
-		return Err(e);
-	}
-	let written = drawn?.len() as u32;
-	sink.flush().map_err(|e| KernelError::new(ErrorCode::Io, format!("the encoder took no more frames: {e}")))?;
-	Ok(written)
 }
 
 /// The PNG bytes of an image (8-bit RGBA, no interlace). The same image gives the same bytes on every machine.

@@ -4,6 +4,9 @@
 //! block moved by a take). Then the frames of the whole timeline through the protocol and through the binary: how
 //! many there are, the same bytes on any number of threads, and what a request without the new fields still does.
 //!
+//! The frames through a shot camera are the Studio's picture drawn on the GPU (src/pictures.rs, installed as cozykernel
+//! installs it); a kernel without those pictures refuses them and still draws the plan.
+//!
 //! The three frame counts are the ones the Studio's own export (export.shotVideo, scope timeline) recorded when it
 //! opened these three documents: 216, 192 and 300.
 
@@ -29,6 +32,8 @@ fn scratch(name: &str) -> String {
 
 /// A session "s" holding the turn: `head` is the timeline line, `shots` the shot lines.
 fn turn(head: &str, shots: &[&str]) -> Kernel {
+	// the pictures cozykernel draws with (the GPU), on this test's thread
+	cc_cli::pictures::install();
 	let mut k = Kernel::new();
 	result(&call(&mut k, "new", json::parse(r#"{"form":"human"}"#).unwrap()));
 	let script = format!("{head}\ncrate = box(0.4, 0.4, 0.4, at=(1, 0, 0.9))\nana = person(at=(0, 0), face=90)\nm1 = motion(\"two people and a block\", frames=192)\n{}", shots.join("\n"));
@@ -165,4 +170,81 @@ fn the_binary_draws_a_project_file_s_timeline_on_every_core() {
 	assert!(String::from_utf8_lossy(&none.stdout).contains("the scene has no shot"), "{}", String::from_utf8_lossy(&none.stdout));
 	assert!(run(&["frames", &bare, "--dir", &old, "--view", "plan", "--from", "0", "--to", "23", "--threads", "0", "--width", "64", "--height", "36"]).status.success());
 	let _ = std::fs::remove_dir_all(&work);
+}
+
+/// A fixture file's text.
+fn read(dir: &str, file: &str) -> String {
+	let path = format!("{}/../../{dir}/{file}", env!("CARGO_MANIFEST_DIR"));
+	std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+#[test]
+fn the_fixtures_record_the_timeline_the_studio_records() {
+	// a box project records the timeline's length; a human project with takes the longest take (never before a
+	// shot's end)
+	for name in ["01-sit-walk", "02-lie", "03-multi-shot", "04-stacked-nested", "05-overlap-gap"] {
+		assert_eq!(cc_kernel::timeline_frames(&Document::parse(&read("fixtures", &format!("{name}.cclayproject"))).unwrap()), 360, "{name}");
+	}
+	for (name, frames) in [("h01-stand", 96), ("h02-walk", 168), ("h03-sit", 216), ("h04-two", 192), ("h05-imported", 120)] {
+		assert_eq!(cc_kernel::timeline_frames(&Document::parse(&read("fixtures-human", &format!("{name}.cclayproject"))).unwrap()), frames, "{name}");
+	}
+}
+
+#[test]
+fn the_timeline_s_length_follows_the_takes_and_the_shots() {
+	// src/timeline-extent.js: the longest take when a row holds one, else the timeline's own length; never ending
+	// before a shot's last frame. h03-sit: one take of 216 frames, frameCount 216, no shot.
+	let with = |frame_count: f64, shot: Option<(f64, f64)>, take: bool| {
+		let mut root = cc_doc::json::parse(&read("fixtures-human", "h03-sit.cclayproject")).unwrap();
+		let scene = &mut root.get_mut("scenes").unwrap().get_mut("scenes").unwrap().as_arr_mut().unwrap()[0];
+		if !take {
+			for row in scene.get_mut("stage").unwrap().get_mut("characters").unwrap().as_arr_mut().unwrap() {
+				row.set("motionTake", Value::Null);
+			}
+		}
+		let shots = scene.get_mut("shotDocument").unwrap();
+		shots.set("frameCount", Value::num(frame_count));
+		if let Some((start, end)) = shot {
+			// a shot record as the multi-shot fixture holds one, moved to the wanted frames
+			let mut record = cc_doc::json::parse(&read("fixtures", "03-multi-shot.cclayproject")).unwrap().path(&["scenes", "scenes"]).unwrap().as_arr().unwrap()[0].path(&["shotDocument", "shots"]).unwrap().as_arr().unwrap()[0].clone();
+			record.set("startFrame", Value::num(start));
+			record.set("endFrame", Value::num(end));
+			for key in record.get_mut("cameraKeys").unwrap().as_arr_mut().unwrap() {
+				key.set("frame", Value::num(start));
+			}
+			shots.set("shots", Value::Arr(vec![record]));
+		}
+		cc_kernel::timeline_frames(&Document::from_value(root).unwrap())
+	};
+	assert_eq!(with(216.0, None, true), 216);
+	// a timeline longer than its longest take is recorded to the take's end
+	assert_eq!(with(480.0, None, true), 216);
+	// unless a shot ends later: then to that shot's last frame
+	assert_eq!(with(480.0, Some((0.0, 299.0)), true), 300);
+	assert_eq!(with(480.0, Some((0.0, 99.0)), true), 216);
+	// no take: the timeline's own length, and again never before a shot's end
+	assert_eq!(with(480.0, None, false), 480);
+	assert_eq!(with(240.0, Some((0.0, 99.0)), false), 240);
+}
+
+
+#[test]
+fn a_kernel_without_the_gpu_pictures_refuses_them_and_still_draws_the_plan() {
+	// the WASM module and the kernel's own tests hold no GPU pictures: a shot's picture is refused with the reason
+	cc_kernel::set_pictures(None);
+	let mut k = Kernel::new();
+	result(&call(&mut k, "open", Value::obj(vec![("path", Value::str(format!("{}/../../fixtures/03-multi-shot.cclayproject", env!("CARGO_MANIFEST_DIR"))))])));
+	let shot = call(&mut k, "render", json::parse(r#"{"frame":10,"width":64,"height":36}"#).unwrap());
+	assert_eq!(shot.path(&["error", "code"]).and_then(Value::as_str), Some("UNSUPPORTED"), "{}", shot.to_json());
+	assert!(shot.path(&["error", "message"]).and_then(Value::as_str).unwrap().contains("cozykernel"), "{}", shot.to_json());
+	let plan = call(&mut k, "render", json::parse(r#"{"view":"plan","width":64,"height":36}"#).unwrap());
+	assert!(result(&plan).get("png").is_some());
+	// with them, the same request is the GPU's picture, and the frames answer says what drew them
+	cc_cli::pictures::install();
+	let drawn = call(&mut k, "render", json::parse(r#"{"frame":10,"width":64,"height":36}"#).unwrap());
+	assert!(result(&drawn).get("png").is_some());
+	let dir = scratch("sign");
+	let answer = frames(&mut k, &format!(r#"{{"from":10,"to":11,"width":64,"height":36,"dir":"{dir}"}}"#));
+	assert_eq!(result(&answer).path(&["renderer", "sign"]).and_then(Value::as_str), Some(cc_cli::pictures::SIGN));
+	let _ = std::fs::remove_dir_all(&dir);
 }
