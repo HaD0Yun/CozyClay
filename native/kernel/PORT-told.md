@@ -232,3 +232,31 @@ gives. Measured over the recorded corpus and two generated sets (every other var
 bodies, shapes): every remaining difference comes from cc-motion (aux last bits, the clip it builds, its error words and
 its TypeErrors with no JS throw site) or from the offender search's wall-time limit; with that limit lifted on both sides
 the offender answers are the same.
+
+## Interface needs (told-answer lane)
+
+- cc-shape: the answer lane draws its own stand-in soups (three.js box and sphere primitives, ported in
+  `agent/human_kernel_install.rs`) and takes every other object's triangle soup and drawn parts through the `Drawn`
+  seam. The runner fills `Drawn` from the JS record (`OracleDrawn`); the last lanes give it cc-shape. `studio/tops.rs`
+  (objectParts, objectTops) and `studio/first_hit.rs` (firstHit, with the three.js 0.187 math and Mesh.raycast it
+  reads) are ported over an object's three.js tree as a plain value (the node form is in `tops.rs`'s head); cc-shape
+  hands that tree (meshes with their positions, index, draw range, groups, material sides, local transforms, names
+  and sculpt part ids). Checked against generated traces (sculpt recipes of the objects corpus and three.js
+  primitives, random places, turns, scales, options and node flags): 476 of 476 samples, and 182 of 182 on trees up
+  to 1.5 M floats. The whole answer oracle does not reach them yet: its drawn parts come in whole through `Drawn`.
+  withTops and firstHit answer functions and have no trace: a host calls `object_tops` / `object_parts` per row and
+  `FirstHit` per mesh set.
+- told-compile: figure, parts, missing-line and scene-shape calls go through `jsx::other_lane`: the told-compile
+  function first, its trace answer next, and the local copy in `studio/told_compile_local.rs` last. That file goes
+  once told-compile lands.
+- Writer: a writer reports each compile in its `compiled` list; `final.clip` is the parsed clip. The runner's replay
+  writer rebuilds the clip with cc-motion (`m::engine::build_clip`), so a cc-motion last-bit clip difference shows as
+  a differing `motionTake` track.
+- Kernel wiring: `fulfil` answered by cc-told (`agent::human_kernel_motion::fulfil_asks_v` over the `Kernel` trait,
+  which today speaks the `cozykernel serve` JSON-line protocol), so `bin/agent/human-kernel-motion.mjs` can call the
+  kernel per step instead of handing `told` and `ops`.
+- Number text: `cc_doc` number formatting rounds a last-digit tie up, where JS `Number#toString` picks the even
+  digit; `jsx::js_num` does the JS rule. A shared formatter should take it.
+- Gaps: contact gaps emulate three-mesh-bvh 0.9.16 (MIT) build and shapecast order, because the JS reads a triangle's
+  normal by its tree slot (a JS bug kept as it is); a kernel-side gap query must keep this order or the bug's fix must
+  land in both.
