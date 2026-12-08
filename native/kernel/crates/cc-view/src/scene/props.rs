@@ -1,12 +1,292 @@
 //! Port of `src/props.jsx` (465 lines at 251d40bb), lane screen-scene: the scene objects as the stage draws them.
+//! SetProps holds one SceneObject per shown record: a group at the record's place (or where its travel puts it this
+//! frame: object-travel.js), marked `sceneObjectId`, holding the record's content (a primitive, an Empty's marker, a
+//! light, an effect's marker, a text card, a cutout card) and, when selected, the selection cage. With the App's
+//! side of it: `stageSceneObjects` (App.jsx 1917-1946: object-travel.js sceneObjectsAt, then object-hidden.js
+//! isEffectivelyHidden) and the take's object tracks (motion3/object-tracks.js).
+//!
+//! Not ported here, and listed: a sculpt's clay parts (useSharedSculpt: the shape group's meshes; the group and its
+//! selection cage are drawn), imported meshes (MESH_KIND), solid text (TextGeometry over the bundled typeface; flat
+//! text is drawn), the effects' particles (EffectsLayer, the picture group's), a carried prop's attach frame
+//! (stage-attach-frames.js, 1 record in the corpus), the pose-mode fade, materials (primitive-look.js and
+//! auto-flat.js are the picture group's: a Material::Program with the JS parameters stands in).
 
-use super::three_object::{Graph, Node};
+use super::character_playback::Take;
+use super::js::{finite, nullish, num_or};
+use super::object_travel::{object_tracks_of, scene_object_travel_matrix_at, track_shown, Track, Tracks};
+use super::scene_lights::{scene_light, GIZMO_MASK};
+use super::three_geometry::{self as g, box_geometry, edges_geometry};
+use super::three_object::{self as t, Graph, Mat, Node};
 use super::EditorShow;
 use cc_doc::json::Value;
+use cc_doc::math;
 
-/// JS component `SetProps`: one group holding a SceneObject per shown record (capPracticalLights), then the
-/// EffectsLayer.
+const DEG: f64 = math::PI / 180.0;
+/// scene-objects.js EMPTY_MARKER_SIZE.
+pub const EMPTY_MARKER_SIZE: f64 = 0.3;
+
+fn renderer(o: &Value) -> &str {
+	o.get("renderer").and_then(Value::as_str).unwrap_or("")
+}
+fn id_of(o: &Value) -> &str {
+	o.get("id").and_then(Value::as_str).unwrap_or("")
+}
+
+/// object-hidden.js `isEffectivelyHidden(entity, objects, characters)`.
+pub fn is_effectively_hidden(entity: &Value, objects: &[Value], characters: &[Value]) -> bool {
+	let character_hidden = |id: &str| characters.iter().any(|c| c.get("id").and_then(Value::as_str) == Some(id) && c.get("hidden").and_then(Value::as_bool) == Some(true));
+	let mut seen: Vec<String> = Vec::new();
+	let mut current = Some(entity);
+	while let Some(cur) = current {
+		let mut cur = cur;
+		if let Some(id) = cur.get("id").and_then(Value::as_str) {
+			if seen.iter().any(|s| s == id) {
+				break;
+			}
+			seen.push(id.to_string());
+			if let Some(stored) = objects.iter().find(|o| id_of(o) == id) {
+				cur = stored;
+			}
+		}
+		if cur.get("hidden").and_then(Value::as_bool) == Some(true) {
+			return true;
+		}
+		if let Some(cid) = cur.get("attach").and_then(|a| a.get("characterId")).and_then(Value::as_str) {
+			if character_hidden(cid) {
+				return true;
+			}
+		}
+		let Some(pid) = cur.get("parent").and_then(Value::as_str) else { break };
+		current = objects.iter().find(|o| id_of(o) == pid);
+	}
+	false
+}
+
+fn clay(color: &Value, side: &str) -> Mat {
+	Mat::new("MeshStandardMaterial", "src/props.jsx#Primitive", vec![("color", color.clone()), ("roughness", Value::Num(0.82)), ("side", Value::str(side))])
+}
+
+/// The look a primitive takes (primitive-look.js usePrimitiveLook): a surface preset when the record names a
+/// material or finish and auto colour is off. Only whether it transmits (glass casts no shadow) changes the draw.
+fn look_transmits(object: &Value) -> bool {
+	let active = nullish(object.get("autoColor")).is_none() && (nullish(object.get("material")).is_some() || nullish(object.get("finish")).is_some());
+	active && object.get("material").and_then(Value::as_str) == Some("glass")
+}
+
+/// JS `Primitive`: each kind built with its base on the local floor.
+fn primitive(graph: &mut Graph, parent: usize, kind: &str, object: &Value) {
+	let side = if kind == "plane" { "double" } else { "front" };
+	let cast = !look_transmits(object);
+	let color = object.get("autoColor").filter(|v| !v.is_null()).or(object.get("color")).cloned().unwrap_or(Value::Null);
+	let mat = clay(&color, side);
+	let (geometry, position, rotation, shadows) = match kind {
+		"sphere" => (g::sphere_geometry(0.5, 28, 18), [0.0, 0.5, 0.0], None, (cast, true)),
+		"cylinder" => (g::cylinder_geometry(0.5, 0.5, 1.0, 26, "CylinderGeometry"), [0.0, 0.5, 0.0], None, (cast, true)),
+		"cone" => (g::cone_geometry(0.5, 1.0, 26), [0.0, 0.5, 0.0], None, (cast, true)),
+		"plane" => (g::plane_geometry(2.0, 2.0), [0.0, 0.004, 0.0], Some([-math::PI / 2.0, 0.0, 0.0]), (false, true)),
+		"capsule" => todo!("screen-scene: props.jsx Primitive capsule (CapsuleGeometry; 0 in the corpus)"),
+		_ => (box_geometry(1.0, 1.0, 1.0), [0.0, 0.5, 0.0], None, (cast, true)),
+	};
+	let gid = graph.geometry(geometry);
+	let mut mesh = Node::item("Mesh", gid, vec![mat]).at(position).shadows(shadows.0, shadows.1);
+	if let Some(r) = rotation {
+		mesh = mesh.rot(r);
+	}
+	graph.add(parent, mesh);
+}
+
+/// JS `EmptyMarker`: three coloured axes and an invisible pick volume, on GIZMO_LAYER.
+fn empty_marker(graph: &mut Graph, parent: usize) {
+	let half = EMPTY_MARKER_SIZE / 2.0;
+	let group = graph.add(parent, Node::group().mark("emptyMarker", Value::Bool(true)));
+	let mut positions = Vec::new();
+	let mut colors: Vec<[f32; 3]> = Vec::new();
+	for (to, color) in [([1.0, 0.0, 0.0], 0xe5594f), ([0.0, 1.0, 0.0], 0x5fb95f), ([0.0, 0.0, 1.0], 0x4f86e5)] {
+		let to: [f64; 3] = to;
+		positions.extend_from_slice(&[-to[0] * half, -to[1] * half, -to[2] * half, to[0] * half, to[1] * half, to[2] * half]);
+		let c = t::color_hex(color);
+		let c = [c[0] as f32, c[1] as f32, c[2] as f32];
+		colors.push(c);
+		colors.push(c);
+	}
+	let mut geo = g::buffer_geometry(&positions, None);
+	geo.color = colors;
+	let gid = graph.geometry(geo);
+	let mut line = Node::item("LineSegments", gid, vec![Mat::new("LineBasicMaterial", "src/props.jsx#EmptyMarker", vec![("vertexColors", Value::Bool(true)), ("depthTest", Value::Bool(false)), ("depthWrite", Value::Bool(false)), ("transparent", Value::Bool(true)), ("opacity", Value::Num(0.95))])]);
+	line.layers = GIZMO_MASK;
+	line.render_order = 997;
+	graph.add(group, line);
+	let pick = graph.geometry(g::sphere_geometry(half * 1.25, 12, 8));
+	let mut volume = Node::item("Mesh", pick, vec![Mat::new("MeshBasicMaterial", "src/props.jsx#EmptyMarker", vec![])]).mark("emptyPick", Value::Bool(true));
+	volume.layers = GIZMO_MASK;
+	volume.visible = false;
+	graph.add(group, volume);
+}
+
+/// effects/EffectsLayer.jsx `EffectMarker` (the editor marker of an emitter; its particles are the picture group's).
+fn effect_marker(graph: &mut Graph, parent: usize, object: &Value) {
+	let effect = object.get("effect");
+	let trail = effect.and_then(|e| e.get("preset")).and_then(Value::as_str) == Some("trail");
+	let half = if trail { 0.05f64.max(effect.and_then(|e| nullish(e.get("width"))).map_or(0.5, super::js::to_number) / 2.0) } else { 0.06 };
+	let d = 0.05;
+	let mut pts: Vec<[f64; 3]> = vec![[d, 0.0, 0.0], [0.0, d, 0.0], [0.0, d, 0.0], [-d, 0.0, 0.0], [-d, 0.0, 0.0], [0.0, -d, 0.0], [0.0, -d, 0.0], [d, 0.0, 0.0], [0.0, 0.0, d], [0.0, d, 0.0], [0.0, d, 0.0], [0.0, 0.0, -d], [0.0, 0.0, -d], [0.0, -d, 0.0], [0.0, -d, 0.0], [0.0, 0.0, d]];
+	if trail {
+		pts.extend_from_slice(&[[0.0, -half, 0.0], [0.0, half, 0.0], [-0.03, -half, 0.0], [0.03, -half, 0.0], [-0.03, half, 0.0], [0.03, half, 0.0]]);
+	} else {
+		pts.extend_from_slice(&[[0.0, d, 0.0], [0.0, 0.16, 0.0], [0.0, 0.16, 0.0], [0.025, 0.12, 0.0], [0.0, 0.16, 0.0], [-0.025, 0.12, 0.0]]);
+	}
+	let flat: Vec<f64> = pts.iter().flatten().copied().collect();
+	let group = graph.add(parent, Node::group().mark("effectMarker", Value::Bool(true)));
+	let gid = graph.geometry(g::buffer_geometry(&flat, None));
+	let mut line = Node::item("LineSegments", gid, vec![Mat::new("LineBasicMaterial", "src/effects/EffectsLayer.jsx#EffectMarker", vec![("color", Value::str("#7fd4f0")), ("depthTest", Value::Bool(false)), ("depthWrite", Value::Bool(false)), ("transparent", Value::Bool(true)), ("opacity", Value::Num(0.95))])]);
+	line.layers = GIZMO_MASK;
+	line.render_order = 997;
+	graph.add(group, line);
+	let pick = graph.geometry(g::sphere_geometry(0.08, 12, 8));
+	let mut volume = Node::item("Mesh", pick, vec![Mat::new("MeshBasicMaterial", "src/effects/EffectsLayer.jsx#EffectMarker", vec![])]).mark("emptyPick", Value::Bool(true));
+	volume.layers = GIZMO_MASK;
+	volume.visible = false;
+	graph.add(group, volume);
+}
+
+/// text/text-record.js: the typeface's advances and the layout of a text record.
+mod text {
+	use cc_doc::json::Value;
+	const ASCII_ADVANCE: [f64; 95] = [375.0, 307.0, 454.0, 1117.0, 800.0, 1213.0, 1007.0, 289.0, 486.0, 486.0, 828.0, 828.0, 303.0, 525.0, 303.0, 828.0, 828.0, 828.0, 828.0, 828.0, 828.0, 828.0, 828.0, 828.0, 828.0, 828.0, 304.0, 306.0, 828.0, 828.0, 828.0, 785.0, 1374.0, 1069.0, 938.0, 1043.0, 968.0, 824.0, 778.0, 1057.0, 953.0, 365.0, 760.0, 996.0, 763.0, 1135.0, 949.0, 1094.0, 838.0, 1096.0, 947.0, 915.0, 894.0, 926.0, 997.0, 1399.0, 999.0, 931.0, 906.0, 444.0, 532.0, 446.0, 828.0, 828.0, 288.0, 786.0, 822.0, 828.0, 836.0, 808.0, 525.0, 839.0, 782.0, 326.0, 361.0, 771.0, 363.0, 1174.0, 782.0, 871.0, 824.0, 833.0, 513.0, 775.0, 511.0, 782.0, 828.0, 1150.0, 826.0, 828.0, 753.0, 599.0, 240.0, 597.0, 949.0];
+	const RESOLUTION: f64 = 1000.0;
+	const ASCENT: f64 = 1090.0;
+	const DESCENT: f64 = 333.0;
+	const LINE_PITCH: f64 = 1.5;
+	fn is_wide(code: u32) -> bool {
+		(0x1100..=0x11ff).contains(&code) || (0x2e80..=0xa4cf).contains(&code) || (0xac00..=0xd7af).contains(&code) || (0xf900..=0xfaff).contains(&code) || (0xff00..=0xffef).contains(&code)
+	}
+	fn advance(c: char) -> f64 {
+		let code = c as u32;
+		if (32..=126).contains(&code) {
+			return ASCII_ADVANCE[(code - 32) as usize] / RESOLUTION;
+		}
+		if is_wide(code) {
+			1.25
+		} else {
+			0.8
+		}
+	}
+	/// textIsSolid: extruded letters (a depth, every character printable ASCII).
+	pub fn is_solid(text: &Value) -> bool {
+		let depth = text.get("depth").and_then(Value::as_f64).unwrap_or(0.0);
+		let value = text.get("value").and_then(Value::as_str).unwrap_or("");
+		depth > 0.0 && value.chars().all(|c| c == '\n' || (32..=126).contains(&(c as u32)))
+	}
+	/// textLayout: (width, height).
+	pub fn layout(text: &Value) -> (f64, f64) {
+		let size = text.get("size").and_then(Value::as_f64).unwrap_or(0.3);
+		let value = text.get("value").and_then(Value::as_str).unwrap_or("Text");
+		let lines: Vec<&str> = value.split('\n').collect();
+		let widths: Vec<f64> = lines.iter().map(|l| l.chars().fold(0.0, |s, c| s + advance(c)) * size).collect();
+		let width = widths.iter().copied().fold(size * 0.2, f64::max);
+		let height = (lines.len() as f64 - 1.0) * LINE_PITCH * size + ((ASCENT + DESCENT) / RESOLUTION) * size;
+		(width, height)
+	}
+}
+
+/// text/text-object.jsx `TextObject`: the flat card (solid letters are not ported).
+fn text_object(graph: &mut Graph, parent: usize, object: &Value) {
+	let text = object.get("text").unwrap_or(&Value::Null);
+	if text::is_solid(text) {
+		todo!("screen-scene: text/text-object.jsx SolidText (TextGeometry over the bundled typeface)");
+	}
+	let (width, height) = text::layout(text);
+	let gid = graph.geometry(g::plane_geometry(width, height));
+	let color = object.get("autoColor").filter(|v| !v.is_null()).or(object.get("color")).cloned().unwrap_or(Value::Null);
+	let mat = Mat::new("MeshStandardMaterial", "src/text/text-object.jsx#FlatText", vec![("color", color), ("roughness", Value::Num(0.82)), ("metalness", Value::Num(0.0)), ("alphaTest", Value::Num(0.15))]);
+	graph.add(parent, Node::item("Mesh", gid, vec![mat]).at([0.0, height / 2.0, 0.0]).shadows(true, true));
+}
+
+/// JS `Cutout`: the picture card (its texture is the page's asset cache; null until it loads).
+fn cutout(graph: &mut Graph, parent: usize, object: &Value) {
+	let width = object.get("footprint").and_then(|f| nullish(f.get("width"))).map_or(1.0, super::js::to_number);
+	let height = num_or(object.get("height"), 1.0);
+	let gid = graph.geometry(g::plane_geometry(width, height));
+	let mat = Mat::new("MeshStandardMaterial", "src/props.jsx#Cutout", vec![("color", Value::str("#c2c6c8")), ("roughness", Value::Num(0.92)), ("metalness", Value::Num(0.0))]);
+	graph.add(parent, Node::item("Mesh", gid, vec![mat]).at([0.0, height / 2.0, 0.0]).shadows(true, true).mark("cutoutTexture", Value::Null));
+}
+
+/// JS `SelectionBox`: the record's box as edges, on GIZMO_LAYER.
+fn selection_box(graph: &mut Graph, parent: usize, object: &Value) {
+	let r = renderer(object);
+	let empty = r == "empty" || r == "light" || r == "effect";
+	let height = if empty { EMPTY_MARKER_SIZE } else { num_or(object.get("height"), 1.0).max(0.08) };
+	let fp = object.get("footprint");
+	let width = if empty { EMPTY_MARKER_SIZE } else { fp.and_then(|f| nullish(f.get("width"))).map_or(1.0, super::js::to_number) };
+	let depth = if empty { EMPTY_MARKER_SIZE } else { fp.and_then(|f| nullish(f.get("depth"))).map_or(1.0, super::js::to_number) };
+	let gid = graph.geometry(edges_geometry(&box_geometry(width * 1.04, height * 1.04, depth * 1.04), 1.0));
+	let mut line = Node::item("LineSegments", gid, vec![Mat::new("LineBasicMaterial", "src/props.jsx#SelectionBox", vec![("color", Value::str("#e7b557")), ("transparent", Value::Bool(true)), ("opacity", Value::Num(0.95)), ("depthTest", Value::Bool(false)), ("depthWrite", Value::Bool(false))])]).at([0.0, if empty { 0.0 } else { height / 2.0 }, 0.0]);
+	line.layers = GIZMO_MASK;
+	line.render_order = 998;
+	graph.add(parent, line);
+}
+
+/// The take's tracks of the cast (motion3/object-tracks.js over the installed takes).
+pub fn cast_tracks(characters: &[Value]) -> Vec<(String, Track)> {
+	let takes: Vec<Take> = characters.iter().filter_map(|c| c.get("motionTake").filter(|m| !m.is_null()).and_then(super::character_playback::compile_take_source)).collect();
+	let refs: Vec<&Take> = takes.iter().collect();
+	object_tracks_of(&refs)
+}
+
+/// JS `SetProps` with the App's stageSceneObjects, at `frame`.
 pub fn set_props(graph: &mut Graph, scene: &Value, frame: f64, show: &EditorShow) {
-	let _ = (scene, frame, show);
-	graph.add(Graph::ROOT, Node::group());
+	let authored = scene.get("objects").and_then(Value::as_arr).unwrap_or(&[]);
+	let characters = scene.get("stage").and_then(|s| s.get("characters")).and_then(Value::as_arr).unwrap_or(&[]);
+	let frame_count = scene.get("shotDocument").and_then(|d| finite(d.get("frameCount"))).unwrap_or(0.0);
+	let tracks_owned = cast_tracks(characters);
+	let tracks = Tracks(&tracks_owned);
+	let selected = show.selection.iter().find_map(|s| s.strip_prefix("object:")).map(str::to_string);
+	let set = graph.add(Graph::ROOT, Node::group());
+	for object in authored {
+		if is_effectively_hidden(object, authored, characters) {
+			continue;
+		}
+		let id = id_of(object);
+		// the React props: the record as sceneObjectsAt has it this frame
+		let mut group = Node::group().mark("sceneObjectId", Value::str(id));
+		group.position = [num_or(object.get("x"), f64::NAN), num_or(object.get("y"), 0.0), num_or(object.get("z"), f64::NAN)];
+		group.quaternion = t::q_from_euler([num_or(object.get("rotX"), 0.0) * DEG, num_or(object.get("rot"), f64::NAN) * DEG, num_or(object.get("rotZ"), 0.0) * DEG], t::Order::Xyz);
+		group.scale = [num_or(object.get("scaleX"), 1.0), num_or(object.get("scaleY"), 1.0), num_or(object.get("scaleZ"), 1.0)];
+		// place(): the travel this frame, the take's visibility
+		let attach = object.get("attach").map_or(false, |a| !a.is_null());
+		let travelled = if attach { None } else { scene_object_travel_matrix_at(authored, id, frame, &tracks, frame_count) };
+		group.visible = track_shown(id, frame, &tracks, Some(authored));
+		if group.visible && travelled.is_some() {
+			let (p, q, s) = t::decompose(&travelled.unwrap());
+			group.position = p;
+			group.quaternion = q;
+			group.scale = s;
+		} else if attach || object.get("path").map_or(false, |p| !p.is_null()) {
+			todo!("screen-scene: props.jsx SceneObject place() of an attached or routed record");
+		}
+		let gid = graph.add(set, group);
+		match renderer(object) {
+			"empty" => empty_marker(graph, gid),
+			"light" => {
+				let world = graph.world(gid);
+				let aim = object.get("light").and_then(|l| nullish(l.get("aim"))).and_then(|a| {
+					if a.get("id").is_some() {
+						todo!("screen-scene: scene-light-place.js aim at a record or a character")
+					}
+					Some([num_or(a.get("x"), f64::NAN), num_or(a.get("y"), f64::NAN), num_or(a.get("z"), f64::NAN)])
+				});
+				scene_light(graph, gid, object, &world, aim)
+			}
+			"effect" => effect_marker(graph, gid, object),
+			"cutout" => cutout(graph, gid, object),
+			"mesh" => todo!("screen-scene: imported mesh (ImportedMesh; no reader, interface need 6)"),
+			"sculpt" => {}
+			"text" => text_object(graph, gid, object),
+			k @ ("cube" | "sphere" | "capsule" | "cylinder" | "cone" | "plane") => primitive(graph, gid, k, object),
+			_ => {}
+		}
+		if selected.as_deref() == Some(id) {
+			selection_box(graph, gid, object);
+		}
+	}
 }

@@ -7,6 +7,26 @@
 
 use cc_doc::json::Value;
 
+/// What `objectTransformAt` answers: the route's point, its heading (when the record faces its travel) and lean.
+#[derive(Debug, Clone, Copy)]
+pub struct At {
+	pub x: f64,
+	pub y: f64,
+	pub z: f64,
+	pub rot: Option<f64>,
+	pub bank: f64,
+	pub pitch: f64,
+}
+
+/// JS `objectTransformAt(object, frame, take)` (take: the timeline's frame count).
+pub fn object_transform_at(object: &Value, frame: f64, frame_count: f64) -> Option<At> {
+	if object.get("path").map_or(true, Value::is_null) {
+		return None;
+	}
+	let _ = (frame, frame_count);
+	todo!("screen-scene: src/object-path.js objectTransformAt (routes)")
+}
+
 /// JS `createObjectPath`.
 pub fn create_object_path(_args: &[Value]) -> Value {
 	todo!("screen-scene: src/object-path.js createObjectPath")
@@ -67,10 +87,7 @@ pub fn path_progress_at(_args: &[Value]) -> Value {
 	todo!("screen-scene: src/object-path.js pathProgressAt")
 }
 
-/// JS `objectTransformAt`.
-pub fn object_transform_at(_args: &[Value]) -> Value {
-	todo!("screen-scene: src/object-path.js objectTransformAt")
-}
+
 
 /// JS `strokeToPathPoints`.
 pub fn stroke_to_path_points(_args: &[Value]) -> Value {

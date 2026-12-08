@@ -20,6 +20,9 @@ fn category(item: &Value, doc: &Value) -> Option<String> {
 	if let Some(id) = owner.get("sceneObjectId").and_then(Value::as_str) {
 		let objects = scene.get("objects").and_then(Value::as_arr).unwrap_or(&[]);
 		let renderer = objects.iter().find(|o| o.get("id").and_then(Value::as_str) == Some(id)).and_then(|o| o.get("renderer")).and_then(Value::as_str).unwrap_or("?");
+		if renderer == "sculpt" && item.get("layers").and_then(Value::as_f64) == Some(32.0) {
+			return Some("object:sculpt-cage".into());
+		}
 		return Some(format!("object:{renderer}"));
 	}
 	if let Some(id) = owner.get("characterPick").and_then(Value::as_str) {
@@ -27,7 +30,8 @@ fn category(item: &Value, doc: &Value) -> Option<String> {
 		let model = chars.iter().find(|c| c.get("id").and_then(Value::as_str) == Some(id)).and_then(|c| c.get("model")).and_then(Value::as_str).unwrap_or("?");
 		return Some(format!("cast:{model}"));
 	}
-	if owner.as_obj().map_or(false, |o| o.is_empty()) && item.get("layers").and_then(Value::as_f64) == Some(1.0) {
+	// the effects' particles (EffectsLayer, an InstancedMesh with no owner) are the picture group's
+	if owner.as_obj().map_or(false, |o| o.is_empty()) && item.get("layers").and_then(Value::as_f64) == Some(1.0) && item.get("kind").and_then(Value::as_str) != Some("InstancedMesh") {
 		return Some(format!("floor:{}", item.get("kind").and_then(Value::as_str).unwrap_or("")));
 	}
 	None
