@@ -170,6 +170,10 @@ dependencies = [
 [[package]]
 name = "cc-shape"
 version = "0.1.0"
+dependencies = [
+ "cc-doc",
+ "libm",
+]
 
 [[package]]
 name = "cc-told"

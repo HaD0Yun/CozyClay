@@ -7,3 +7,11 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Recipes are JSON values with their key order (cc-doc's loss-free JSON and JS number text).
+cc-doc = { workspace = true }
+# sin, cos, atan2, pow with the same bits natively and in WASM.
+libm = { workspace = true }
+
+[[bin]]
+name = "shape-oracle"
+path = "src/bin/shape-oracle.rs"
