@@ -212,3 +212,38 @@ fn a_shot_s_picture_is_told_for_the_shots_an_eval_made_changed_or_framed_again()
 	let asked = eval(&mut k, "facts(placed)");
 	assert!(result(&asked).get("queries").and_then(Value::as_arr).unwrap().len() >= 1, "{}", text(&asked));
 }
+
+#[test]
+fn a_shot_s_view_facts_of_set_pieces_it_is_not_about_are_left_out_and_counted() {
+	if !built() {
+		println!("own measurement: cc-measure is not built in this tree; what an answer leaves out is not compared");
+		return;
+	}
+	let mut k = new_kernel();
+	// a person in a doorway's sight line, a crate hiding her, a far piece the shot is not about
+	let first = eval(&mut k, "wall = [box(2, 2.4, 0.15, at=(-1.5, 0)), box(2, 2.4, 0.15, at=(1.5, 0))]\nana = person(stand, at=(0, 3), face=180)\ncrate = box(1.2, 1.4, 0.4, at=(0, 2.2))\nfar = box(0.5, 0.5, 0.5, at=(-1.2, 5))\ns1 = shot(0, 24, subjects=[ana], eye=(0, 1.5, -3), look=(0, 1.2, 3), lens=35)");
+	check_observation(&mut k, &first);
+	assert!(result(&first).get("viewsLeftOut").is_none(), "a step that adds every thing leaves nothing out: {}", text(&first));
+	let view_of = |obs: &Value, id: &str| result(obs).get("facts").and_then(Value::as_arr).unwrap().iter().any(|f| f.get("kind").and_then(Value::as_str) == Some("view") && (f.get("of").and_then(Value::as_str) == Some(id) || f.get("things").and_then(Value::as_arr).is_some_and(|t| t.iter().any(|x| x.as_str() == Some(id)))));
+	let id = |k: &mut Kernel, name: &str| Document::from_value(doc(k)).unwrap().kernel_block().names.iter().find(|b| b.name == name).unwrap().id.clone();
+	let (wall, crate_id, far, ana) = (id(&mut k, "wall"), id(&mut k, "crate"), id(&mut k, "far"), id(&mut k, "ana"));
+	assert!(view_of(&first, &far), "{}", text(&first));
+	// the shot again with another lens: the person, what hides her and the doorway are told; the far piece is counted
+	let again = eval(&mut k, "s1 = shot(0, 24, subjects=[ana], eye=(0, 1.5, -3), look=(0, 1.2, 3), lens=50)");
+	check_observation(&mut k, &again);
+	for kept in [&ana, &crate_id, &wall] {
+		assert!(view_of(&again, kept), "{kept} is told: {}", text(&again));
+	}
+	assert!(!view_of(&again, &far), "{}", text(&again));
+	let s1 = id(&mut k, "s1");
+	assert_eq!(result(&again).get("viewsLeftOut").unwrap().to_json(), format!(r#"[{{"shot":"{s1}","name":"s1","things":1}}]"#));
+	assert!(text(&again).contains("view notes left out: s1 1 thing ("), "{}", text(&again));
+	// inspect of the shot gives every view fact
+	let all = result(&call(&mut k, "inspect", r#"{"name":"s1"}"#)).get("facts").and_then(Value::as_arr).unwrap().to_vec();
+	assert!(all.iter().any(|f| f.get("of").and_then(Value::as_str) == Some(far.as_str()) || f.get("things").and_then(Value::as_arr).is_some_and(|t| t.iter().any(|x| x.as_str() == Some(far.as_str())))), "inspect gives the far piece");
+	// a step that changes the piece and the shot tells it
+	let moved = eval(&mut k, "far = box(0.5, 0.5, 0.5, at=(-1.4, 5))\ns1 = shot(0, 24, subjects=[ana], eye=(0, 1.5, -3), look=(0, 1.2, 3), lens=40)");
+	check_observation(&mut k, &moved);
+	let far = id(&mut k, "far");
+	assert!(view_of(&moved, &far), "{}", text(&moved));
+}

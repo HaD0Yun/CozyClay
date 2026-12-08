@@ -819,3 +819,37 @@ Added by the lane's review, outside the ui lane's write scope (cc-measure, secti
   972 boxes with a top at exactly 0.9 m the base's page, whose vertex heights are 32-bit, rests a sitting figure on
   486, the kernel on 972). `tools/corpus.mjs` mirrors it; on its 600 documents the kernel's rest heights equal the
   port's in 7200 of 7200 (7190 before) and the drawn page's in 7055 (7053 before).
+
+## 20 Which view facts an answer tells (round 3, view lane)
+
+An `eval` or `fulfil` answer tells the `view` facts (section 9) of a shot only for the things the shot is about.
+`measure`, `inspect { facts: true }` and `inspect { name: <shot> }` are unchanged: they give every view fact.
+
+A thing's `view` facts in shot S are told (when they are new, as section 8 says) when the thing is, by one measure
+over the document and S's sampled frames (`cc-kernel` `observe.rs` `kept_things`; no name, kind or size decides):
+
+- a person (any cast row) or a subject of S;
+- a record this step added or changed (the script's `+` and `~` names; for `fulfil`, the cast rows whose take it set
+  and the objects its records added or changed);
+- named in the `by` of a person's or subject's in-frame `view` fact of S, or of a `hidden` fact of S (it hides one);
+- listed in an S `view` fact `the camera is inside`;
+- the `objectId` of a fact about a person (what it overlaps, sits on, has a hand or foot on);
+- around the camera or on its sight line (`cc_measure::shot::sight_things`): at a sampled frame of S, the world box of
+  all its parts holds the camera's eye, or meets the segment from the eye to the middle of a shown person or rig
+  figure or of an object subject of S. A gap between its parts counts as part of it (a doorway, a room's walls).
+
+Any other thing's facts are left out of the answer. An in-frame run of such a thing is not told. A list of things out
+of the frame (`not in frame`, `behind the camera`) keeps its kept things in its order and is told under the whole
+list's identity (section 8), so it stands as long as the measured list does; a list with no kept thing is not told.
+A left-out fact is not counted as told: a later answer tells it when its thing is kept then.
+
+When something is left out the answer adds the field `viewsLeftOut: [ { "shot", "name"?, "things": n } ]` (after
+`facts`) and one text line after the fact lines:
+`view notes left out: s1 9 things, s2 1 thing (unchanged by this step, no person or subject, hiding none, named in no
+person's notes, neither around the camera nor on its sight line to one); inspect(s1) gives them all`. `n` counts the
+distinct things of that shot whose view facts this answer left out. Nothing else in an answer changes; `standing` and
+`gone` count what was told, so after an answer that left facts out they count fewer.
+
+Measured on the recorded kernel-arm sessions of rounds 024 and 024b (180 answers replayed at their recorded state):
+every answer equal but for the view facts and the new line; view text 543,210 to 393,850 bytes, answer text 772,910 to
+645,703 bytes (later evals 334,798 to 233,512); a step that adds the whole scene keeps everything (every thing is changed by it).

@@ -177,7 +177,8 @@ fn take_frames(doc: &Document, id: &str) -> Option<f64> {
 /// What `fulfil` answers (CONTRACT-HUMAN.md 4.5): the head line `motion m1 installed: <n> frames on ana, bo |
 /// <counts>` (n: the longest take the answer set, read from the document) or `motion m1 not installed: <text>`,
 /// then the facts not told before, then the host's report and its Missing line word for word.
-pub fn observe_motion(doc: &Document, ask: &cc_lang::human::MotionAsk, took: &[String], reframed: &cc_lang::human::Reframed, measure: &dyn Measure, told: &[String]) -> KernelResult<(Value, Vec<String>)> {
+/// `wrote`: the objects the install's records added or changed (the things the bodies handle).
+pub fn observe_motion(doc: &Document, ask: &cc_lang::human::MotionAsk, took: &[String], wrote: &[String], reframed: &cc_lang::human::Reframed, measure: &dyn Measure, told: &[String]) -> KernelResult<(Value, Vec<String>)> {
 	let result = ask.result.clone().unwrap_or(Value::Null);
 	let (things, boxes, people, shots) = counts(doc);
 	let takes = doc.characters().iter().filter(|c| c.has_take).count();
@@ -207,7 +208,8 @@ pub fn observe_motion(doc: &Document, ask: &cc_lang::human::MotionAsk, took: &[S
 	notes.extend(reframed.notes.iter().cloned());
 	let outcome = EvalOutcome { reframed: reframed.shots.clone(), notes, ..EvalOutcome::default() };
 	// an installed motion changes what every shot shows of its bodies: each shot's picture is told where it is new
-	let (mut value, next) = observe_with(doc, &outcome, measure, told, Some(head), tail, ask.status == cc_lang::human::AskStatus::Installed)?;
+	let touched: Vec<String> = took.iter().chain(wrote.iter()).cloned().collect();
+	let (mut value, next) = observe_with(doc, &outcome, measure, told, Some(head), tail, ask.status == cc_lang::human::AskStatus::Installed, &touched)?;
 	if let Value::Obj(fields) = &mut value {
 		fields.insert(0, ("ask".to_string(), ask.to_value()));
 	}
@@ -216,12 +218,13 @@ pub fn observe_motion(doc: &Document, ask: &cc_lang::human::MotionAsk, took: &[S
 
 /// The observation of an applied eval and the fact identities it leaves told. `told`: what was told before.
 pub fn observe(doc: &Document, outcome: &EvalOutcome, measure: &dyn Measure, told: &[String]) -> KernelResult<(Value, Vec<String>)> {
-	observe_with(doc, outcome, measure, told, None, Vec::new(), false)
+	observe_with(doc, outcome, measure, told, None, Vec::new(), false, &[])
 }
 
 /// `every_picture`: the facts of a shot's picture as a whole are told for every shot (where not told before), not
-/// only for the shots the outcome names.
-fn observe_with(doc: &Document, outcome: &EvalOutcome, measure: &dyn Measure, told: &[String], head_line: Option<String>, tail: Vec<String>, every_picture: bool) -> KernelResult<(Value, Vec<String>)> {
+/// only for the shots the outcome names. `touched`: record ids the step changed besides the names the outcome lists.
+#[allow(clippy::too_many_arguments)]
+fn observe_with(doc: &Document, outcome: &EvalOutcome, measure: &dyn Measure, told: &[String], head_line: Option<String>, tail: Vec<String>, every_picture: bool, touched: &[String]) -> KernelResult<(Value, Vec<String>)> {
 	let human = doc.form() == Form::Human;
 	let measured = measure.facts(doc, &MeasureOptions::default());
 	let names_of = |list: &[String]| Value::Arr(list.iter().map(|n| Value::str(n.clone())).collect());
@@ -252,6 +255,7 @@ fn observe_with(doc: &Document, outcome: &EvalOutcome, measure: &dyn Measure, to
 		lines.extend(pending_line(doc, &written));
 	}
 	let mut notes: Vec<String> = outcome.notes.clone();
+	let mut views_left: Vec<(String, usize)> = Vec::new();
 	let (facts_value, standing, gone, next_told) = match &measured {
 		Ok(all) => {
 			// the shots this eval made or framed again tell their size; a person never tells "clear"
@@ -261,17 +265,23 @@ fn observe_with(doc: &Document, outcome: &EvalOutcome, measure: &dyn Measure, to
 			let now_ids: Vec<String> = current.iter().map(|f| f.identity()).collect();
 			let tellable = |f: &&&Fact| !of_the_picture(f) || every_picture || focus.contains(&f.subject);
 			let fresh: Vec<&Fact> = current.iter().filter(tellable).filter(|f| !told.contains(&f.identity())).copied().collect();
+			let mut changed_ids: Vec<String> = outcome.added.iter().chain(outcome.changed.iter()).filter_map(|n| block.names.iter().find(|b| &b.name == n).map(|b| b.id.clone())).collect();
+			changed_ids.extend(touched.iter().cloned());
+			let (fresh, left) = choose_views(doc, all, fresh, &changed_ids);
 			let standing = told.iter().filter(|t| now_ids.contains(t)).count();
 			let gone = told.iter().filter(|t| !now_ids.contains(t)).count();
 			let mut next: Vec<String> = told.iter().filter(|t| now_ids.contains(t)).cloned().collect();
-			for f in &fresh {
-				let id = f.identity();
-				if !next.contains(&id) {
-					next.push(id);
+			for (_, id) in &fresh {
+				if !next.contains(id) {
+					next.push(id.clone());
 				}
 			}
-			lines.extend(fresh.iter().map(|f| fact_line(doc, f)));
-			(Value::Arr(fresh.iter().map(|f| fact_value(doc, f)).collect()), standing, gone, next)
+			lines.extend(fresh.iter().map(|(f, _)| fact_line(doc, f)));
+			if !left.is_empty() {
+				lines.push(left_out_line(doc, &left));
+				views_left = left;
+			}
+			(Value::Arr(fresh.iter().map(|(f, _)| fact_value(doc, f)).collect()), standing, gone, next)
 		}
 		Err(e) => {
 			let note = format!("facts not measured: {}", e.message);
@@ -300,6 +310,16 @@ fn observe_with(doc: &Document, outcome: &EvalOutcome, measure: &dyn Measure, to
 		fields.push(("asks", Value::Arr(outcome.asks.clone())));
 	}
 	fields.push(("facts", facts_value));
+	if !views_left.is_empty() {
+		fields.push(("viewsLeftOut", Value::Arr(views_left.iter().map(|(shot, n)| {
+			let mut row = vec![("shot", Value::str(shot.clone()))];
+			if let Some(name) = name_of(doc, shot) {
+				row.push(("name", Value::str(name)));
+			}
+			row.push(("things", Value::num(*n as f64)));
+			Value::obj(row)
+		}).collect())));
+	}
 	if measured.is_ok() {
 		fields.push(("standing", Value::num(standing as f64)));
 		fields.push(("gone", Value::num(gone as f64)));
@@ -308,4 +328,100 @@ fn observe_with(doc: &Document, outcome: &EvalOutcome, measure: &dyn Measure, to
 	fields.push(("notMeasured", unmeasured));
 	fields.push(("text", Value::str(lines.join("\n"))));
 	Ok((Value::obj(fields), next_told))
+}
+
+// ---- Which `view` facts an answer tells (CONTRACT.md 8, "Which view facts an answer tells")
+
+/// The things whose `view` facts a shot's answer tells: every person; the shot's subjects; what the step changed;
+/// what a person's or subject's `view` or `hidden` fact of the shot names as hiding it; what holds the camera
+/// (`the camera is inside`); what a person's own facts name (`objectId`: what it overlaps, sits on, holds); and
+/// what the camera is in or looks through toward a person or subject (cc_measure::shot::sight_things). One measure
+/// over the document and the shot's frames: no name, kind or size decides.
+fn kept_things(doc: &Document, all: &[Fact], shot: &cc_doc::model::ShotRecord, changed: &[String], set: &cc_measure::Set) -> Vec<String> {
+	let people: Vec<String> = doc.characters().into_iter().map(|c| c.id).collect();
+	let mut keep: Vec<String> = people.iter().chain(shot.subject_ids.iter()).chain(changed.iter()).cloned().collect();
+	let central = |id: &str| people.iter().any(|p| p == id) || shot.subject_ids.iter().any(|s| s == id);
+	let ids_in = |v: Option<&Value>| v.and_then(Value::as_arr).unwrap_or(&[]).iter().filter_map(|b| b.get("id").or(Some(b)).and_then(Value::as_str).map(str::to_string)).collect::<Vec<String>>();
+	for f in all {
+		if f.subject == shot.id {
+			match f.kind {
+				FactKind::View if f.data.get("inFrame").and_then(Value::as_bool) == Some(true) => {
+					if f.data.get("of").and_then(Value::as_str).is_some_and(central) {
+						keep.extend(ids_in(f.data.get("by")));
+					}
+				}
+				FactKind::View if f.data.get("where").and_then(Value::as_str) == Some("around") => keep.extend(ids_in(f.data.get("things"))),
+				FactKind::Hidden => keep.extend(ids_in(f.data.get("by"))),
+				_ => {}
+			}
+		} else if people.iter().any(|p| *p == f.subject) {
+			if let Some(id) = f.data.get("objectId").and_then(Value::as_str) {
+				keep.push(id.to_string());
+			}
+		}
+	}
+	keep.extend(cc_measure::shot::sight_things(doc, set, shot, &[]));
+	keep
+}
+
+/// The facts an answer tells out of `fresh`, each with the identity it is told under, and per shot how many things
+/// its `view` facts were left out for. Only `view` facts are chosen: one about a thing outside `kept_things` is left
+/// out, a list of things out of the frame keeps its kept things (told under the whole list's identity, so it stands
+/// as long as the list does). `inspect` of the shot and `measure` give every one.
+fn choose_views(doc: &Document, all: &[Fact], fresh: Vec<&Fact>, changed: &[String]) -> (Vec<(Fact, String)>, Vec<(String, usize)>) {
+	if !fresh.iter().any(|f| f.kind == FactKind::View) {
+		return (fresh.into_iter().map(|f| (f.clone(), f.identity())).collect(), Vec::new());
+	}
+	let set = cc_measure::Set::of(doc);
+	let shots = doc.shots();
+	let mut kept: Vec<(String, Vec<String>)> = Vec::new();
+	let mut left: Vec<(String, Vec<String>)> = Vec::new();
+	let mut out = Vec::new();
+	for f in fresh {
+		if f.kind != FactKind::View {
+			out.push((f.clone(), f.identity()));
+			continue;
+		}
+		if !kept.iter().any(|(s, _)| *s == f.subject) {
+			let things = shots.iter().find(|s| s.id == f.subject).map(|s| kept_things(doc, all, s, changed, &set)).unwrap_or_default();
+			kept.push((f.subject.clone(), things));
+		}
+		let keep = &kept.iter().find(|(s, _)| *s == f.subject).unwrap().1;
+		let mut drop = |id: &str| match left.iter_mut().find(|(s, _)| *s == f.subject) {
+			Some((_, ids)) => {
+				if !ids.iter().any(|i| i == id) {
+					ids.push(id.to_string())
+				}
+			}
+			None => left.push((f.subject.clone(), vec![id.to_string()])),
+		};
+		if let Some(of) = f.data.get("of").and_then(Value::as_str) {
+			if keep.iter().any(|k| k == of) {
+				out.push((f.clone(), f.identity()));
+			} else {
+				drop(of);
+			}
+			continue;
+		}
+		let things: Vec<String> = f.data.get("things").and_then(Value::as_arr).unwrap_or(&[]).iter().filter_map(Value::as_str).map(str::to_string).collect();
+		let (mine, others): (Vec<String>, Vec<String>) = things.into_iter().partition(|id| keep.iter().any(|k| k == id));
+		for id in &others {
+			drop(id);
+		}
+		if others.is_empty() {
+			out.push((f.clone(), f.identity()));
+		} else if !mine.is_empty() {
+			let place = f.data.get("where").and_then(Value::as_str).unwrap_or("outside");
+			out.push((cc_measure::shot::out_of_frame_fact(doc, &f.subject, f.frames, place, &mine), f.identity()));
+		}
+	}
+	(out, left.into_iter().map(|(s, ids)| (s, ids.len())).collect())
+}
+
+/// `view notes left out: s1 9 things, s2 4 things (...); inspect(s1) gives them all`: the count of things per shot
+/// whose view facts this answer leaves out, why, and where all of them are (rule 7).
+fn left_out_line(doc: &Document, left: &[(String, usize)]) -> String {
+	let shot = |id: &str| name_of(doc, id).unwrap_or_else(|| id.to_string());
+	let each: Vec<String> = left.iter().map(|(s, n)| format!("{} {}", shot(s), plural(*n, "thing", "things"))).collect();
+	format!("view notes left out: {} (unchanged by this step, no person or subject, hiding none, named in no person's notes, neither around the camera nor on its sight line to one); inspect({}) gives them all", each.join(", "), shot(&left[0].0))
 }
