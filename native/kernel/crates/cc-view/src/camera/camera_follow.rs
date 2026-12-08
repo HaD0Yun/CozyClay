@@ -1,8 +1,8 @@
 //! Port of `src/camera-follow.js` (576 lines at 251d40bb), lane screen-camera. The JS is the specification
 //! (PORT-screen.md): same inputs, same outputs; a behaviour that looks wrong is ported as it is and listed.
 //!
-//! The follow and rail cameras derived offline from the subject's per-frame trajectory: the rail (centripetal
-//! Catmull-Rom through simplified control points), the dolly grip (springs on a fixed step) and the operator's aim.
+//! The follow and rail cameras derived offline from the subject's per-frame trajectory: the rail (a centripetal
+//! cubic spline through simplified control points), the dolly grip (springs on a fixed step) and the operator's aim.
 //! Not ported: `followFramingFromCamera` and `prepareRailBend` (editing helpers the panels and the rail handles call).
 
 use super::camera_follow_bounds::{framed_aim, steer_budget, steer_lead};
@@ -250,7 +250,7 @@ pub fn crane_height_at(crane: Option<&[(f64, f64)]>, progress: f64) -> f64 {
 	}
 }
 
-/// JS `simplifyStroke(points, epsilon)` (Ramer-Douglas-Peucker over ground points).
+/// JS `simplifyStroke(points, epsilon)` (the farthest-point line simplification over ground points).
 pub fn simplify_stroke(points: &[(f64, f64)], epsilon: f64) -> Vec<(f64, f64)> {
 	if points.len() <= 2 {
 		return points.to_vec();
@@ -303,7 +303,7 @@ fn or(a: f64, b: f64) -> f64 {
 	}
 }
 
-fn catmull_rom_point(p: [(f64, f64); 4], t: [f64; 4], at: f64) -> (f64, f64) {
+fn centripetal_point(p: [(f64, f64); 4], t: [f64; 4], at: f64) -> (f64, f64) {
 	let lerp2 = |a: (f64, f64), b: (f64, f64), ta: f64, tb: f64| {
 		let w = if tb - ta < 1e-9 { 0.0 } else { (at - ta) / (tb - ta) };
 		(a.0 + (b.0 - a.0) * w, a.1 + (b.1 - a.1) * w)
@@ -338,7 +338,7 @@ pub fn build_rail(control: &[(f64, f64)], spacing: f64) -> Option<Rail> {
 		let mut s = 1.0;
 		while s <= steps {
 			let t = t1 + ((t2 - t1) * s) / steps;
-			pts.push(catmull_rom_point([p0, p1, p2, p3], [t0, t1, t2, t3], t));
+			pts.push(centripetal_point([p0, p1, p2, p3], [t0, t1, t2, t3], t));
 			s += 1.0;
 		}
 	}

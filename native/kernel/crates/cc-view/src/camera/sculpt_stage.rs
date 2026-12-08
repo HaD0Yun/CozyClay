@@ -1,6 +1,6 @@
 //! Port of `src/sculpt-stage.jsx` (258 lines at 251d40bb), lane screen-camera: the sculpt turntable's lens over the
 //! visible part of the main pane (`fitVisiblePane`) and where the camera is put when the target changes. The JS is
-//! the specification (PORT-screen.md). Not ported: the orbit itself (drei's OrbitControls with damping and the
+//! the specification (PORT-screen.md). Not ported: the orbit itself (the orbit controls component with damping and the
 //! busy auto-spin), the click pick of a part (sculpt-pick.js, screen-handles), the layer tagging, the clay lump and
 //! the part flash (the draw's: screen-scene and the picture group); `sculptFraming` is sculpt-mode.js (the shape
 //! group's) and comes in as `position` and `target`.
