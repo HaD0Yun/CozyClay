@@ -155,3 +155,39 @@ pub fn add_cast(graph: &mut Graph, views: &[View], posed: &[Option<PosedRig>]) {
 		}
 	}
 }
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::oracle::{diff, read_json};
+	use crate::scene::three_object::Draws;
+
+	/// Seeded raw takes played and drawn in the cube look against the JS (tools/take-ref.mjs in the lane notes):
+	/// the screen corpus's documents carry their tracks stripped, so take playback is checked here.
+	#[test]
+	fn takes_as_the_js() {
+		let Ok(path) = std::env::var("CC_VIEW_TAKE_REF") else { return };
+		let cases = read_json(std::path::Path::new(&path));
+		let (mut n, mut same) = (0, 0);
+		for c in cases.as_arr().unwrap() {
+			let entry = c.get("entry").unwrap().clone();
+			for d in c.get("draws").and_then(Value::as_arr).unwrap() {
+				let frame = d.get("frame").and_then(Value::as_f64).unwrap();
+				let views = character_views(std::slice::from_ref(&entry), frame);
+				assert!(views[0].clip.is_some(), "the take decodes");
+				let posed = pose_cast(&views, frame);
+				let mut graph = Graph::new();
+				let p = posed[0].as_ref().unwrap();
+				lowvis_skin(&mut graph, Graph::ROOT, &p.rig, &p.worlds, views[0].scale, Some("x"));
+				let items: Vec<Value> = graph.traverse().into_iter().filter(|&id| matches!(graph.nodes[id].draws, Draws::Item { .. }) && graph.shown(id)).map(|id| Value::Arr(graph.world(id).iter().map(|v| Value::Num(*v)).collect())).collect();
+				n += 1;
+				match diff(d.get("items").unwrap(), &Value::Arr(items), "items", 1e-5) {
+					None => same += 1,
+					Some(e) => println!("{} frame {frame}: {e:?}", entry.get("id").and_then(Value::as_str).unwrap()),
+				}
+			}
+		}
+		println!("takes: {same} of {n} posed draws the same");
+		assert_eq!(same, n);
+	}
+}
