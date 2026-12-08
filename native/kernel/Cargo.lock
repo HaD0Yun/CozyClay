@@ -161,6 +161,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc-pose"
+version = "0.1.0"
+dependencies = [
+ "cc-doc",
+ "cc-view",
+]
+
+[[package]]
 name = "cc-render"
 version = "0.1.0"
 dependencies = [
