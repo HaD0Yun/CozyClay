@@ -51,6 +51,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc-motion"
+version = "0.1.0"
+dependencies = [
+ "cc-doc",
+ "libm",
+]
+
+[[package]]
 name = "cc-render"
 version = "0.1.0"
 dependencies = [
