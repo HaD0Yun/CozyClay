@@ -172,10 +172,10 @@ impl Handles {
 		History { past: self.past.len() as u32, future: self.future.len() as u32, settled: self.objects_open.is_none() }
 	}
 
-	/// `objectPathOwnerId`: the selected object's route owner (route-owner.js); routes are not ported (no route in
-	/// the corpus), so a record with a path answers None too.
-	pub fn object_path_owner_id(&self, _doc: &Value) -> Option<String> {
-		None
+	/// `objectPathOwnerId`: the record whose route the selection stands for (route-owner.js `routeOwnerFor`).
+	pub fn object_path_owner_id(&self, doc: &Value) -> Option<String> {
+		let rows = edits::objects(doc);
+		route_owner::route_owner_for(rows, self.selected_object_id()).and_then(|i| edits::id_of(&rows[i]).map(str::to_string))
 	}
 
 	fn owner(&mut self, owner: Owner) -> &mut OwnerHistory {
@@ -293,6 +293,10 @@ impl Handles {
 			// the gizmo's last-dragged highlight belongs to the selection it was made in (activeScopeRef)
 			self.active_handle = None;
 			self.hovered = None;
+		}
+		if self.selected_object_id() != id.strip_prefix("object:") {
+			// App.jsx: a point index belongs to one object's route
+			self.path_point_index = None;
 		}
 		self.selected = id.to_string();
 		if let Some(char_id) = id.strip_prefix("character:") {

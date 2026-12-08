@@ -161,6 +161,9 @@ impl Handles {
 			self.active_handle = None;
 			self.hovered = None;
 		}
+		if self.selected_object_id() != id.strip_prefix("object:") {
+			self.path_point_index = None;
+		}
 		self.selected = id.to_string();
 	}
 	pub fn ids_held_pub(&mut self, doc: &Value) -> Vec<String> {
