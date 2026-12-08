@@ -9,7 +9,6 @@ use cc_shape::oracle::Tv;
 use support::{diff, diff_geometry, diff_solid, each_case, expanded_part, expanded_parts, traced_parts};
 
 #[test]
-#[ignore = "shapes-surface: remove when detail.rs is ported"]
 fn detail() {
 	for set in ["objects", "calls", "csg"] {
 		each_case(set, true, |_, case, out| {
@@ -24,7 +23,6 @@ fn detail() {
 }
 
 #[test]
-#[ignore = "shapes-surface: remove when colours.rs, scatter.rs and scatter_items.rs are ported"]
 fn colours_and_scatter() {
 	for set in ["objects", "calls", "csg"] {
 		each_case(set, true, |_, case, out| {
@@ -61,7 +59,6 @@ fn colours_and_scatter() {
 }
 
 #[test]
-#[ignore = "shapes-surface: remove when thumb.rs is ported"]
 fn thumb_camera() {
 	for set in ["objects", "calls", "csg"] {
 		each_case(set, false, |_, case, out| {
@@ -79,7 +76,6 @@ fn thumb_camera() {
 }
 
 #[test]
-#[ignore = "shapes-surface: remove when group.rs, colours.rs, scatter.rs and the three math are ported"]
 fn group_from_traced_steps() {
 	for set in ["objects", "calls", "csg"] {
 		each_case(set, true, |_, case, out| {
@@ -106,7 +102,13 @@ fn group_from_traced_steps() {
 				}
 			};
 			let transmission = |p: &cc_shape::Json| if p.get("material").and_then(cc_shape::Json::as_str) == Some("glass") { 1.0 } else { 0.0 };
-			let steps = cc_shape::group::GroupSteps { part_geometry: &part_geometry, cut: &cut, transmission: &transmission };
+			// the repeat copies (lane shapes-recipe) from the trace
+			let repeat_copies = |p: &cc_shape::Json| -> Vec<cc_shape::buffer::Mat4> {
+				let id = p.get("id").and_then(cc_shape::Json::as_str).unwrap();
+				let copies = row(id).and_then(|r| r.at(&["repeatCopies", "ok"])).and_then(Tv::arr).unwrap_or(&[]);
+				copies.iter().map(|m| { let v = m.nums().unwrap(); let mut out = [0.0; 16]; out.copy_from_slice(&v[..16]); out }).collect()
+			};
+			let steps = cc_shape::group::GroupSteps { part_geometry: &part_geometry, cut: &cut, transmission: &transmission, repeat_copies: &repeat_copies };
 			let mut warn = Vec::new();
 			let mine = cc_shape::group::build_sculpt_group_with(&parts, &steps, &mut warn);
 			if mine.len() != js_group.len() {
@@ -121,6 +123,17 @@ fn group_from_traced_steps() {
 				diff(js.get("quaternion").unwrap(), &v(&m.quaternion), &format!("{path}/quaternion"), out, 8);
 				diff(js.get("scale").unwrap(), &v(&m.scale), &format!("{path}/scale"), out, 8);
 				diff(js.get("castShadow").unwrap(), &Tv::Bool(m.cast_shadow), &format!("{path}/castShadow"), out, 8);
+				diff(js.get("receiveShadow").unwrap(), &Tv::Bool(m.receive_shadow), &format!("{path}/receiveShadow"), out, 8);
+				diff(js.get("kind").unwrap(), &Tv::Str(if m.instanced { "instanced" } else { "mesh" }.into()), &format!("{path}/kind"), out, 8);
+				diff(js.get("vertexColors").unwrap(), &Tv::Arr(vec![Tv::Bool(m.vertex_colors)]), &format!("{path}/vertexColors"), out, 8);
+				diff(js.get("solidSteps").unwrap(), &Tv::Arr(m.solid_steps.iter().cloned().map(Tv::Str).collect()), &format!("{path}/solidSteps"), out, 8);
+				if let (Some(ji), Some(mi)) = (js.get("instances"), &m.instances) {
+					let b = Tv::Obj(vec![("min".into(), v(&mi.bounding_box.min)), ("max".into(), v(&mi.bounding_box.max))]);
+					let mine = Tv::Obj(vec![("count".into(), Tv::Num(mi.count as f64)), ("matrix".into(), Tv::F32(mi.matrix.clone())), ("color".into(), mi.color.clone().map(Tv::F32).unwrap_or(Tv::Null)), ("boundingBox".into(), b)]);
+					diff(ji, &mine, &format!("{path}/instances"), out, 8);
+				} else if js.get("instances").is_some() != m.instances.is_some() {
+					out.push(format!("{path}/instances: js {} rust {}", js.get("instances").is_some(), m.instances.is_some()));
+				}
 				let js_geometry = js.get("geometry").and_then(Tv::geometry).unwrap();
 				if m.solid_steps.is_empty() { diff_geometry(&js_geometry, &m.geometry, &format!("{path}/geometry"), out) } else { diff_solid(&js_geometry, &m.geometry, &format!("{path}/geometry"), out) }
 			}
