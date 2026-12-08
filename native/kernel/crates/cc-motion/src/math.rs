@@ -2,13 +2,14 @@
 //! engine leans on. Every lane takes its arithmetic from here (and its sine and the like from `cc_doc::math`, the
 //! workspace's one path, through the wrappers below), so a port gives the JS's doubles:
 //!   - `+ - * /` and `sqrt` are exact IEEE operations in both, and every function here keeps the JS's order of them;
+//!   - `sin cos tan asin acos atan atan2 exp log` are the JS engine's own algorithms: the same bits;
 //!   - `hypot` is the JS engine's Math.hypot (scaled by the largest term, compensated sum): the same bits;
-//!   - `sin cos tan asin acos atan atan2 exp log pow` come from `libm` (a port of the classic C math routines, as the JS engine's are): the same
-//!     bits nearly always, in rare cases one unit in the last place apart;
+//!   - `pow` (and `**`) is correctly rounded; the JS engine takes it from the platform's C library, which differs
+//!     between machines and from the correctly rounded value in about one case in a thousand;
 //!   - `min max round sign trunc` and `%` are the JS ones (NaN, -0 and halves as JS has them).
-//! Where a last-bit difference can grow: a comparison against a threshold that a value sits on (a branch then
-//! differs), and long feedback loops (a line's steps, a launched prop's bounces). The oracle's 1e-5 holds as long
-//! as no such branch flips; a pair where one does is listed by the comparer, not hidden.
+//! Where a last-bit difference of `pow` can grow: a comparison against a threshold that a value sits on (a branch
+//! then differs), and long feedback loops (a line's steps, a launched prop's bounces). The oracle's 1e-5 holds as
+//! long as no such branch flips; a pair where one does is listed by the comparer, not hidden.
 use cc_doc::math as m;
 
 pub type V3 = [f64; 3];
@@ -36,18 +37,17 @@ pub fn atan(x: f64) -> f64 {
 pub fn atan2(y: f64, x: f64) -> f64 {
 	m::atan2(y, x)
 }
-// cc_doc::math has no asin, acos, exp or log: these are the same crate's (libm, the workspace's math dependency).
 pub fn asin(x: f64) -> f64 {
-	libm::asin(x)
+	m::asin(x)
 }
 pub fn acos(x: f64) -> f64 {
-	libm::acos(x)
+	m::acos(x)
 }
 pub fn exp(x: f64) -> f64 {
-	libm::exp(x)
+	m::exp(x)
 }
 pub fn ln(x: f64) -> f64 {
-	libm::log(x)
+	m::log(x)
 }
 /// `x ** y` and Math.pow.
 pub fn pow(x: f64, y: f64) -> f64 {
@@ -63,38 +63,9 @@ pub fn ceil(x: f64) -> f64 {
 	m::ceil(x)
 }
 
-/// Math.hypot as the JS engine computes it: NaN or infinity first, then the terms scaled by the
-/// largest and summed with compensation.
+/// Math.hypot as the JS engine computes it (`cc_doc::math::hypot_of`).
 pub fn hypot(v: &[f64]) -> f64 {
-	let mut max = 0.0f64;
-	let mut one_nan = false;
-	for &x in v {
-		let a = x.abs();
-		if x.is_nan() {
-			one_nan = true;
-		} else if a > max {
-			max = a;
-		}
-	}
-	if max == f64::INFINITY {
-		return f64::INFINITY;
-	}
-	if one_nan {
-		return f64::NAN;
-	}
-	if max == 0.0 {
-		return 0.0;
-	}
-	let mut sum = 0.0f64;
-	let mut compensation = 0.0f64;
-	for &x in v {
-		let n = x.abs() / max;
-		let summand = n * n - compensation;
-		let preliminary = sum + summand;
-		compensation = (preliminary - sum) - summand;
-		sum = preliminary;
-	}
-	sqrt(sum) * max
+	m::hypot_of(v)
 }
 pub fn hypot2(a: f64, b: f64) -> f64 {
 	hypot(&[a, b])
