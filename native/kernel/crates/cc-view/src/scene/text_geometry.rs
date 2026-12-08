@@ -358,7 +358,7 @@ pub fn text_geometry(text: &str, size: f64, depth: f64, curve_segments: u32) -> 
 		let add_vertex = |out: &mut Vec<f64>, index: usize| out.extend_from_slice(&placeholder[index * 3..index * 3 + 3]);
 		// lids
 		let start = vertices_array.len() / 3;
-		let mut f3 = |va: &mut Vec<f64>, uv: &mut Vec<f64>, a: usize, b: usize, c: usize| {
+		let f3 = |va: &mut Vec<f64>, uv: &mut Vec<f64>, a: usize, b: usize, c: usize| {
 			for k in [a, b, c] {
 				add_vertex(va, k);
 			}
@@ -377,7 +377,7 @@ pub fn text_geometry(text: &str, size: f64, depth: f64, curve_segments: u32) -> 
 		groups.push((start as u32, count as u32, 0));
 		// side walls
 		let start = vertices_array.len() / 3;
-		let mut sidewalls = |va: &mut Vec<f64>, uv: &mut Vec<f64>, ring_len: usize, layeroffset: usize| {
+		let sidewalls = |va: &mut Vec<f64>, uv: &mut Vec<f64>, ring_len: usize, layeroffset: usize| {
 			let mut i = ring_len as i64;
 			loop {
 				i -= 1;
