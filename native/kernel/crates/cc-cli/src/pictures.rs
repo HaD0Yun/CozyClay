@@ -9,7 +9,9 @@ use cc_doc::{Document, ErrorCode, KernelError, KernelResult, Value};
 use cc_gpu::device::GpuRenderer;
 use cc_gpu::frame::{Output, Renderer, Target};
 use cc_kernel::{PictureAsk, PictureView, Pictures};
-use cc_viewport::picture::{picture_draw, Picture, Refused, View};
+// the exported frame's list: the picture chain's with the lettering of its text cards (export.rs)
+use cc_viewport::export::export_list;
+use cc_viewport::picture::{Picture, Refused, View};
 
 /// The word a frames answer's `renderer` carries when these pictures drew the frames: only this file writes it.
 pub const SIGN: &str = "kernel-picture-cc-gpu";
@@ -57,7 +59,7 @@ impl GpuPictures {
 
 	/// One frame of `doc` (the project document's JSON) for `picture`: RGBA rows top first.
 	pub fn draw_one(&mut self, doc: &Value, picture: &Picture) -> KernelResult<Vec<u8>> {
-		let (list, _report) = picture_draw(doc, picture).map_err(|e| match e {
+		let (list, _report, _lettered) = export_list(doc, picture).map_err(|e| match e {
 			Refused::NotFound(m) => KernelError::new(ErrorCode::NotFound, m),
 			Refused::Invalid(m) => KernelError::new(ErrorCode::InvalidArgument, m),
 		})?;

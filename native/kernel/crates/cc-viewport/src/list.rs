@@ -419,7 +419,18 @@ fn material(m: &Material, kind: &str, info: &cc_view::scene::ItemInfo, part: Opt
 		},
 		"MeshBasicMaterial" => Material::Basic { base, color, map: None },
 		"LineBasicMaterial" => Material::Line { base, color, width: ufloat(uniforms, "linewidth", 1.0) },
-		"SpriteMaterial" => Material::Sprite { base, color, map: None, size_attenuation: ubool(uniforms, "sizeAttenuation", true) },
+		"SpriteMaterial" => {
+			// a glow halo (object-glow.js makeHalo) carries the halo map (glow.rs `halo_texture`), made once a list
+			let map = (program == "src/object-glow.js#makeHalo").then(|| {
+				patterns.iter().find(|(n, _)| *n == "halo").map(|(_, id)| *id).unwrap_or_else(|| {
+					textures.push(cc_gpu::glow::halo_texture());
+					let id = TextureId(textures.len() as u32 - 1);
+					patterns.push(("halo", id));
+					id
+				})
+			});
+			Material::Sprite { base, color, map, size_attenuation: ubool(uniforms, "sizeAttenuation", true) }
+		}
 		_ => {
 			count(&mut report.kinds, format!("program {program}"));
 			return Material::Program { base, program: program.clone(), uniforms: uniforms.clone() };

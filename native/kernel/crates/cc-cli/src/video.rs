@@ -22,7 +22,9 @@ use cc_doc::{ErrorCode, KernelError, Value};
 use cc_gpu::capture::RawSink;
 use cc_gpu::frame::{DrawList, FrameSource, GpuError, Renderer, Target};
 use cc_kernel::Kernel;
-use cc_viewport::picture::{picture_draw, Picture, Refused, View};
+// the exported frame's list: the picture chain's with the lettering of its text cards (export.rs)
+use cc_viewport::export::export_list;
+use cc_viewport::picture::{Picture, Refused, View};
 
 use super::{open_file, toon_value, usage, Flags};
 
@@ -62,7 +64,7 @@ struct Lists<'a> {
 
 impl FrameSource for Lists<'_> {
 	fn frame(&mut self, frame: u32) -> Result<DrawList, GpuError> {
-		picture_draw(self.doc, &Picture { frame, view: self.view.clone(), width: self.width, height: self.height, toon: self.toon }).map(|(list, _)| list).map_err(|e| {
+		export_list(self.doc, &Picture { frame, view: self.view.clone(), width: self.width, height: self.height, toon: self.toon }).map(|(list, _, _)| list).map_err(|e| {
 			let error = match e {
 				Refused::NotFound(m) => KernelError::new(ErrorCode::NotFound, m),
 				Refused::Invalid(m) => KernelError::new(ErrorCode::InvalidArgument, m),

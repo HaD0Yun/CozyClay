@@ -151,6 +151,12 @@ pub fn picture_draw(doc: &Value, picture: &Picture) -> Result<(DrawList, Report)
 		item.layer = if info.layers & mask != 0 { Layer::Both } else { Layer::ViewOnly };
 	}
 	list.layer = Layer::PictureOnly;
+	// the effects' particles and ribbons (EffectsLayer, the picture group's; cc-view draws only their editor markers):
+	// crate cc-gpu's effect meshes of the document's emitters at the frame, in the Studio's take (the shot document's
+	// length, 24 fps, the cast's object tracks)
+	let objects = scene.get("objects").and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
+	let take = cc_gpu::effects::Take { frame_count: setup.frame_count as f64, fps: 24.0, tracks: Some(cc_gpu::effect_meshes::object_tracks_of(doc)) };
+	cc_gpu::effect_meshes::add_to(&mut list, cc_gpu::effect_meshes::document_effects(&objects, take, picture.frame as f64, 1.0, None));
 	// the canvas's tone curve: the Studio's Canvas keeps react-three-fiber's default, ACES Filmic (129 of 129 recorded
 	// captures drawn without the finish: three's constant 4); with the finish on, its pass draws in the look's own curve
 	list.look.tone_mapping = cc_gpu::frame::ToneMapping::AcesFilmic;
