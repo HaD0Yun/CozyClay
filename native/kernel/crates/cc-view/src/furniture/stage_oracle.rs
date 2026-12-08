@@ -312,3 +312,13 @@ fn stage_replay() {
 	std::fs::write(&out, report.to_json_pretty(1)).unwrap();
 	println!("stage-replay: {same_cases}/{cases} cases, {same_steps}/{steps} steps");
 }
+
+/// The lane's sign through the page entry: `view.furniture` counts the ghost's items on a recorded show.
+#[test]
+#[ignore]
+fn stage_sign() {
+	let Ok(show) = std::env::var("CC_STAGE_SHOW") else { return };
+	let j = read_json(std::path::Path::new(&show));
+	let mut s = Studio::seeded(&parse_setup(j.get("setup").unwrap()), &parse_state(j.get("state").unwrap(), None));
+	println!("{}", crate::page::entry::call(&mut s, "view.furniture", &Value::Null).unwrap().to_json());
+}
