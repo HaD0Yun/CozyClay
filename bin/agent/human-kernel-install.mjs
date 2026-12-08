@@ -31,12 +31,14 @@ async function studio() {
 	loaded ??= Promise.all([...[
 		"src/scene-objects.js", "src/scenes.js", "src/scene-form.js", "src/object-made.js", "src/motion3/rigs/index.js", "src/motion-v4/track/codec.js",
 		"src/motion-v4/track/literal.js", "src/domains/motion/take-source.js", "src/lowvis/studio/figure.js", "src/sculpt-geometry.js", "src/lowvis/studio/tops.js",
-	].map(fromSource), threeJs()]).then(([objects, scenes, form, made, rigs, codec, literal, take, figure, geometry, tops, three]) => ({
+		"src/lowvis/studio/gaps.js",
+	].map(fromSource), threeJs()]).then(([objects, scenes, form, made, rigs, codec, literal, take, figure, geometry, tops, gaps, three]) => ({
 		createSculptObject: objects.createSculptObject, createSceneObject: objects.createSceneObject, updateSceneObject: objects.updateSceneObject,
 		setSceneObjectAttach: objects.setSceneObjectAttach, setSceneObjectParent: objects.setSceneObjectParent, removeSceneObject: objects.removeSceneObject,
 		createCharacterEntry: scenes.createCharacterEntry, lookForForm: form.lookForForm, madeArgs: made.madeArgs, skeletonFor: rigs.skeletonFor,
 		decodeRawTrack: codec.decodeRawTrack, placedTake: literal.placedTake, takeSource: take.takeSource, normalizeTakeSource: take.normalizeTakeSource,
 		bodyScale: figure.bodyScale, buildSculptGroup: geometry.buildSculptGroup, objectParts: tops.objectParts, Group: three.Group, material: new three.MeshBasicMaterial(),
+		contactGaps: gaps.contactGaps, Mesh: three.Mesh, SphereGeometry: three.SphereGeometry, BoxGeometry: three.BoxGeometry,
 	}));
 	return loaded;
 }
@@ -68,13 +70,39 @@ export function drawnParts(row, { buildSculptGroup, objectParts, Group, material
 }
 
 /**
- * kernelEditor({ document, ask, figure }) -> { invoke(action, args), describe(args), ops(), state }
+ * What the Studio draws of the objects, as the groups the page's contact_gaps query reads (src/lowvis/studio/gaps.js):
+ * one group per shown object, tagged with its id and scaled as the object is (gaps.js measures in the object's own
+ * frame, its base pivot and turn left out, so the group's place and turn do not matter), holding the meshes the Studio
+ * builds of it: a sculpt's recipe (buildSculptGroup), and a sphere or a cube, the two primitives a motion's install
+ * adds as stand-ins (src/lowvis/studio/install.js addStandIn), as src/props.jsx Primitive draws them (a 0.5 m sphere
+ * of 28 x 18 segments, a 1 m box, both lifted 0.5 m onto the base pivot). An object of another renderer draws no mesh
+ * here, so the query answers it not drawn.
+ */
+export function drawnGroups(objects, S) {
+	const root = new S.Group();
+	for (const row of objects ?? []) {
+		if (!row?.id || row.hidden) continue;
+		const group = new S.Group();
+		group.userData.sceneObjectId = row.id;
+		group.scale.set(row.scaleX ?? 1, row.scaleY ?? 1, row.scaleZ ?? 1);
+		const mesh = row.renderer === "sphere" ? new S.Mesh(new S.SphereGeometry(0.5, 28, 18), S.material) : row.renderer === "cube" ? new S.Mesh(new S.BoxGeometry(1, 1, 1), S.material) : null;
+		if (mesh) { mesh.position.set(0, 0.5, 0); group.add(mesh); }
+		else if (row.renderer === "sculpt" && Array.isArray(row.recipe?.parts) && row.recipe.parts.length) try { group.add(S.buildSculptGroup(row.recipe, { materialFor: () => S.material })); } catch { /* not built: answered not drawn */ }
+		root.add(group);
+	}
+	return root;
+}
+
+/**
+ * kernelEditor({ document, ask, figure }) -> { invoke(action, args), describe(args), contactGaps(args), ops(), state }
  * document: the kernel's document as `doc` answers it; ask: the stored ask ({ id, who }); figure: the look name the
  * Studio would answer in describe (figure.js). describe(args) answers what the page's describe command answers, as far
  * as studioScene and keptTakes read it, from the scene as the actions have left it (people the ask does not name are
  * left out of the characters the writer may animate). invoke runs one editor action on that scene and answers its
  * receipt ({ affectedIds, authored: true }); a refusal throws { code, message }. ops() is the patch that turns the
  * kernel's scene into this one, with a `timeline` op when the longest take is longer than the timeline.
+ * contactGaps(args) answers the page's contact_gaps query (gaps.js) on the scene as the actions have left it, measured
+ * on drawnGroups: how far the places a motion's bodies meet each object are from its drawn look (motion-fit.mjs installFit).
  */
 export async function kernelEditor({ document, ask, figure }) {
 	const S = await studio();
@@ -200,5 +228,8 @@ export async function kernelEditor({ document, ask, figure }) {
 		return out;
 	}
 
-	return { invoke, describe, ops, state };
+	/** The page's contact_gaps query on the scene as it is now (gaps.js contactGaps over drawnGroups). */
+	const contactGaps = (args = {}) => S.contactGaps(() => drawnGroups(state.objects, S))(args);
+
+	return { invoke, describe, contactGaps, ops, state };
 }

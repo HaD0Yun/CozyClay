@@ -452,3 +452,43 @@ fn the_same_request_again_asks_nothing_new_and_says_how_the_motion_stands() {
 	check_observation(&mut k, &held);
 	assert!(text(&held).lines().any(|l| l == "m1 (motion-k2): installed, 96 frames; the same request again asks nothing new"), "{}", text(&held));
 }
+
+// --- the motion tool's told fields (CONTRACT-HUMAN.md 13) ---
+
+#[test]
+fn a_motion_answer_tells_the_hosts_told_fields_line_by_line_after_the_report() {
+	let mut k = human_kernel();
+	eval(&mut k, SCENE);
+	let mut params = installed(&fixture_take(), "Made: ana raises the right hand.");
+	let told = json::parse(r#"{"clipSeconds":4,"used":"The motion uses these objects as boxes: table","contacts":["table (sculpt-1), where bodies meet it: ana right hand at [0.1, 0.75, 0] f40-60","floor (sculpt-2), where bodies meet it: ana left foot at [0, 0, 0] f0-20"],"bodies":[{"id":"character-k1","scale":1,"tint":null}],"facts":{"compile":2,"actions":{"ana (character-k1)":"0-95 walk, reach"},"rows":["rows: one","and 3 more"]},"two":"first\nsecond","empty":[],"none":null,"switched":[]}"#).unwrap();
+	if let Value::Obj(fields) = &mut params {
+		let result = fields.iter_mut().find(|(k, _)| k == "result").map(|(_, v)| v).unwrap();
+		result.set("told", told);
+	}
+	let answer = fulfil(&mut k, params);
+	let t = result(&answer).get("text").and_then(Value::as_str).unwrap().to_string();
+	let lines: Vec<&str> = t.lines().collect();
+	let at = lines.iter().position(|l| *l == "Made: ana raises the right hand.").expect(&t);
+	let want = [
+		"Missing: none",
+		"clipSeconds: 4",
+		"used: The motion uses these objects as boxes: table",
+		"contacts: table (sculpt-1), where bodies meet it: ana right hand at [0.1, 0.75, 0] f40-60",
+		"contacts: floor (sculpt-2), where bodies meet it: ana left foot at [0, 0, 0] f0-20",
+		r#"bodies: {"id":"character-k1","scale":1,"tint":null}"#,
+		"facts compile: 2",
+		"facts actions ana (character-k1): 0-95 walk, reach",
+		"facts rows: rows: one",
+		"facts rows: and 3 more",
+		"two: first",
+		"two: second",
+	];
+	assert_eq!(&lines[at + 1..at + 1 + want.len()], &want[..], "{t}");
+	// an empty list, an empty object and a null give no line
+	assert!(!t.lines().any(|l| l.starts_with("empty") || l.starts_with("none") || l.starts_with("switched")), "{t}");
+	// the answer's ask carries them (the host's step log reads them there)
+	assert_eq!(result(&answer).get("ask").and_then(|a| a.path(&["result", "told", "clipSeconds"])).and_then(Value::as_f64), Some(4.0));
+	// the told fields stay with the ask's result in the document
+	let asks = result(&call(&mut k, "asks", "{}")).get("asks").and_then(Value::as_arr).unwrap().to_vec();
+	assert_eq!(asks[0].path(&["result", "told", "facts", "compile"]).and_then(Value::as_f64), Some(2.0));
+}

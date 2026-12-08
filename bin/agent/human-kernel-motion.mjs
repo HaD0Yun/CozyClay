@@ -8,8 +8,19 @@
 // its own on any motion (root rules 1, 2): how long the clip is, and which id of the scene each person's script name is.
 // One sentence of the base's request is left out: what the Studio agent does after the writer (afterNote), which this
 // path does not do.
+// What the agent is told of a motion is what the Studio agent's motion tool tells on the page path of a plain turn
+// (motion-door.mjs: the answer of motion_result, and the facts of the writer's last compile, motion-facts.mjs), less
+// what the kernel's own head line and report already say: the answer is built by that tool's own code over this run,
+// the install's contacts and gaps measured as the page measures them (motion-fit.mjs installFit, the page's
+// contact_gaps answered on the meshes the Studio builds: human-kernel-install.mjs contactGaps), and handed to the
+// kernel as the result's `told`, which its fulfil answer tells line by line (CONTRACT-HUMAN.md 13). No fact is made
+// here: each is a field the page path computes, and `people` binds the ids those fields name people by to the script's
+// names this path's agent knows (peopleOf).
 import { readFileSync } from "node:fs";
 import { kernelEditor } from "./human-kernel-install.mjs";
+import { createMotionDoor } from "./motion-door.mjs";
+import { factsAnswer, factsOf } from "./motion-facts.mjs";
+import { installFit } from "./motion-fit.mjs";
 import { motionOff } from "./motion-engine.mjs";
 import { requestOf } from "./motion-request.mjs";
 import { runMotion } from "./motion-run.mjs";
@@ -76,6 +87,27 @@ function resultOf(done) {
 	return out;
 }
 
+/** The fields of the page's motion answer the kernel's fulfil answer says in its own words: its head line (installed or
+ *  not and why; of an installed motion the frames and the people), the report with its Missing line; and what is no
+ *  fact of this path: ok, and undo (the page's receipt ids; here one `tx undo` takes the motion back). */
+export const KERNEL_SAYS = new Set(["ok", "report", "missing", "installed", "notInstalled", "undo"]), KERNEL_SAYS_INSTALLED = new Set(["frames", "characters"]);
+/** The page's answer (motion-door.mjs motion_result, with facts) less what the kernel says: the result's `told`, or null when nothing is left. */
+export function toldOf(answer) {
+	const says = key => KERNEL_SAYS.has(key) || (answer?.installed === true && KERNEL_SAYS_INSTALLED.has(key));
+	const told = Object.fromEntries(Object.entries(answer ?? {}).filter(([key, value]) => !says(key) && value !== undefined && value !== null));
+	return Object.keys(told).length ? told : null;
+}
+
+/** Which script name each person the writer animated is, by the ids the told fields name them with: { <script name>:
+ *  "<writer's id> (<Studio id>)" }, the form factsOf names a body in (motion-facts.mjs). The page's agent knows the
+ *  Studio ids; this path's agent knows the script's names (the kernel block's names), and the kernel's own lines use
+ *  those. ids: the writer's ids of the characters ({ <writer's id>: <Studio id> }, studioScene ids.characters). */
+export function peopleOf(document, ids) {
+	const bound = new Map((activeScene(document)?.stage?.kernel?.names ?? []).filter(n => n?.kind === "person" && typeof n.id === "string").map(n => [n.id, n.name]));
+	const out = Object.fromEntries(Object.entries(ids ?? {}).filter(([, studioId]) => bound.has(studioId)).map(([writerId, studioId]) => [bound.get(studioId), `${writerId} (${studioId})`]));
+	return Object.keys(out).length ? out : null;
+}
+
 const reason = error => `${error?.code ? `${error.code}: ` : ""}${error?.message ?? "the motion was not made"}`;
 
 /**
@@ -99,14 +131,38 @@ export async function fulfilAsks({ kernel, session, words, figure, env = process
 		for (const ask of asks) {
 			const t0 = Date.now(), { document } = await kernel.call("doc", session, {});
 			const editor = await kernelEditor({ document, ask, figure });
-			const hub = { command: async (name, args) => { if (name !== "describe") throw Object.assign(new Error(`${name} is not answered from the kernel's document`), { code: "UNSUPPORTED" }); return editor.describe(args); } };
+			const hub = { command: async (name, args) => {
+				if (name === "describe") return editor.describe(args);
+				if (name === "contact_gaps") return editor.contactGaps(args);
+				throw Object.assign(new Error(`${name} is not answered from the kernel's document`), { code: "UNSUPPORTED" });
+			} };
 			// the install action the editor refused, if any: the reason an install that stopped is answered with
 			let refusal = null;
 			const invoke = async (action, args) => { try { return await editor.invoke(action, args); } catch (error) { refusal = { action, error }; throw error; } };
 			const note = noteOf(ask, { timeline: activeScene(document)?.shotDocument?.frameCount ?? 360, names: peopleNames(document, editor.describe({}), told.studioScene, env) });
-			let done = null, failed = null;
+			let done = null, failed = null, page = null;
+			// the facts of the writer's last compile, as a plain turn's draft reads them (motion-draft.mjs onCompiled: the
+			// compile's clip, its spec, the rows its tool told, the Studio ids of the writer's characters)
+			const key = memoryKey ?? session, seen = { ids: {}, facts: null };
+			const runScene = args => told.runScene({ ...args, onCompiled: compiled => {
+				try { args?.onCompiled?.(compiled); } catch { /* as the harness: a failing listener never fails the run */ }
+				if (compiled?.placed) return;
+				try { seen.facts = { n: compiled.n, facts: factsOf({ clip: told.readClip(compiled.clip), spec: structuredClone(compiled.spec ?? null), told: compiled.told ?? [], ids: seen.ids }) }; } catch { /* no facts of it */ }
+			} });
+			// the page's motion tool over this run: its answer is answerOf(done), with the install's contacts and gaps (installFit)
+			const door = createMotionDoor({
+				run: async ({ onCompile, onBodies }) => {
+					done = await runMotion({ words, note, memoryKey: key, hub, workspaceHandle: null, invoke, signal, env, writer, deps: { ...told, runScene }, onCompile, onBodies, onScene: ids => { seen.ids = ids?.characters ?? {}; } });
+					return done.installed ? { ...done, ...await installFit(key, hub) } : done;
+				},
+				mark: async () => null, rollback: async () => null, background: false,
+			});
 			try {
-				done = await runMotion({ words, note, memoryKey: memoryKey ?? session, hub, workspaceHandle: null, invoke, signal, env, writer, deps: told });
+				const answer = await door.handler({ request: note || ask.words || "." }, { signal });
+				page = toldOf({ ...answer, ...factsAnswer({ facts: seen.facts }, done) });
+				// first, which script name each person the told fields name by its ids is (peopleOf)
+				const people = page ? peopleOf(document, seen.ids) : null;
+				if (people) page = { people, ...page };
 			} catch (error) {
 				if (error?.code === "aborted") throw error;
 				failed = error;
@@ -116,8 +172,8 @@ export async function fulfilAsks({ kernel, session, words, figure, env = process
 			// sentence for it names the Studio and a later call that installs the kept motion, neither of which this path has.
 			const why = done?.notInstalled ?? (failed?.code === "studio" && refusal ? `the motion was made, but its install was refused at ${refusal.action}: ${reason(refusal.error)}` : reason(failed));
 			const result = done?.installed
-				? { ...resultOf(done), installed: true }
-				: { ...(done ? resultOf(done) : {}), installed: false, notInstalled: why };
+				? { ...resultOf(done), installed: true, ...(page ? { told: page } : {}) }
+				: { ...(done ? resultOf(done) : {}), installed: false, notInstalled: why, ...(page && done ? { told: page } : {}) };
 			let answer;
 			try { answer = await kernel.call("fulfil", session, { ask: ask.id, ...(done?.installed ? { ops: editor.ops() } : {}), result }); }
 			catch (error) {
