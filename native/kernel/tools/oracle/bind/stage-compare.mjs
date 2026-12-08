@@ -80,7 +80,16 @@ export function jsKinds(items) {
 }
 
 const KINDS = ["shotGhost", "craneMarks", "routeHandles", "railHandles", "planBoard"];
-const strip = (it) => { const { ...rest } = it; return rest; };
+// A drei <Text> (troika) lays its glyphs out with the font file: the port draws its lettering from the bundled typeface
+// (PORT-BIND policy: a browser's fonts), so the laid-out box is left out of the comparison and counted apart.
+const troika = (it) => (it.geometry?.attributes ?? []).includes("aTroikaGlyphBounds");
+let textItems = 0;
+// A material whose depthTest the JS holds as the number 0 is one React reset when the JSX stopped passing the prop (a
+// selected footprint's material reused unselected): the JSX declares none there, so the port keeps the default (true);
+// counted apart (listed: a JS behaviour the port does not keep).
+let resetDepthTest = 0;
+const unreset = (it, js) => (it.materials?.some((m) => m?.depthTest === 0) ? (js && resetDepthTest++, { ...it, materials: it.materials.map((m) => (m?.depthTest === 0 ? { ...m, depthTest: true } : m)) }) : it);
+const strip = (raw, js = false) => { const it = unreset(raw, js); return troika(it) ? (js && textItems++, { ...it, geometry: { ...it.geometry, box: null } }) : it; };
 const count = {}, kindsOfDiff = {}, ex = [];
 for (const k of KINDS) count[k] = { shows: 0, same: 0, different: 0, jsOnly: 0, rustOnly: 0, items: 0 };
 let shows = 0, rustMs = 0;
@@ -92,7 +101,7 @@ for (const doc of readdirSync(corpus).filter((d) => /^[0-9a-f]{16}$/.test(d)).so
 		shows++; rustMs += rs.ms ?? 0;
 		const jk = jsKinds(js.draw.items);
 		for (const k of KINDS) {
-			const a = jk[k].map((i) => strip(js.draw.items[i])), b = (rs[k] ?? []).map(strip);
+			const a = jk[k].map((i) => strip(js.draw.items[i], true)), b = (rs[k] ?? []).map((it) => strip(it));
 			if (!a.length && !b.length) continue;
 			const c = count[k]; c.shows++; c.items += a.length;
 			if (!b.length) { c.jsOnly++; c.different++; (kindsOfDiff[`${k}: not drawn`] ??= 0); kindsOfDiff[`${k}: not drawn`]++; continue; }
@@ -106,6 +115,6 @@ for (const doc of readdirSync(corpus).filter((d) => /^[0-9a-f]{16}$/.test(d)).so
 		}
 	}
 }
-const report = { shows, rustMs: Math.round(rustMs), count, kindsOfDiff, examples: ex };
-console.log(JSON.stringify({ shows, rustMs: report.rustMs, count, kindsOfDiff }, null, 1));
+const report = { shows, rustMs: Math.round(rustMs), textItemsBoxLeftOut: textItems, depthTestResetItems: resetDepthTest, count, kindsOfDiff, examples: ex };
+console.log(JSON.stringify({ shows, rustMs: report.rustMs, textItemsBoxLeftOut: textItems, depthTestResetItems: resetDepthTest, count, kindsOfDiff }, null, 1));
 if (reportFile) writeFileSync(reportFile, JSON.stringify(report, null, 1));

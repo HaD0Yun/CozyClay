@@ -23,11 +23,12 @@ pub const GIZMO_MASK: u32 = 1 << 5;
 pub struct Stage {
 	pub g: Graph,
 	lines: Vec<(usize, Vec<[f32; 3]>)>,
+	texts: Vec<(usize, TextSpec)>,
 }
 
 impl Stage {
 	pub fn new() -> Stage {
-		Stage { g: Graph::new(), lines: Vec::new() }
+		Stage { g: Graph::new(), lines: Vec::new(), texts: Vec::new() }
 	}
 
 	pub fn add(&mut self, parent: usize, node: Node) -> usize {
@@ -66,6 +67,9 @@ impl Stage {
 	/// page.js `geo(g)` of a geometry (a Line2's summary: the LineSegmentsGeometry instance quad, its box over the
 	/// segment ends).
 	fn summary(&self, gid: usize) -> Value {
+		if self.text_of(gid).is_some() {
+			return text_summary();
+		}
 		let Some(points) = self.line_points(gid) else { return self.g.geometries[gid].summary() };
 		let n = Value::Num;
 		let mut min = [f64::INFINITY; 3];
@@ -101,6 +105,26 @@ impl Stage {
 				continue;
 			}
 			let world = self.g.world(id);
+			let record = Value::obj(vec![
+				("kind", Value::str(*kind)),
+				("name", Value::str(node.name.clone())),
+				("layers", Value::Num(node.layers as f64)),
+				("owner", self.g.owner(id, &OWNER_KEYS)),
+				("world", Value::Arr(world.iter().map(|v| Value::Num(*v)).collect())),
+				("geometry", self.summary(*geometry)),
+				("materials", Value::Arr(materials.iter().map(material_record).collect())),
+				("castShadow", Value::Bool(node.cast_shadow)),
+				("receiveShadow", Value::Bool(node.receive_shadow)),
+				("renderOrder", Value::Num(node.render_order as f64)),
+				("instances", Value::Null),
+			]);
+			records.push(record);
+			if let Some(text) = self.text_of(*geometry) {
+				// lettering at the text's place, its em in pixels at the furniture's working distance (the lettering pass's)
+				let c = colour_of(text.color);
+				fur.overlays.push(f::Overlay::Text { space: f::Space::World, at: [world[12] as f32, world[13] as f32, world[14] as f32], text: text.text.clone(), size_px: (text.font_size * TEXT_PX_PER_M) as f32, color: [c[0] as f32, c[1] as f32, c[2] as f32, 1.0], pick: f::PickId(0) });
+				continue;
+			}
 			let line = self.line_points(*geometry);
 			let mesh = match mesh_of[*geometry] {
 				Some(m) => m,
@@ -151,19 +175,6 @@ impl Stage {
 				render_order: node.render_order,
 				layer: f::Layer::ViewOnly,
 			});
-			records.push(Value::obj(vec![
-				("kind", Value::str(*kind)),
-				("name", Value::str(node.name.clone())),
-				("layers", Value::Num(node.layers as f64)),
-				("owner", self.g.owner(id, &OWNER_KEYS)),
-				("world", Value::Arr(world.iter().map(|v| Value::Num(*v)).collect())),
-				("geometry", self.summary(*geometry)),
-				("materials", Value::Arr(materials.iter().map(material_record).collect())),
-				("castShadow", Value::Bool(node.cast_shadow)),
-				("receiveShadow", Value::Bool(node.receive_shadow)),
-				("renderOrder", Value::Num(node.render_order as f64)),
-				("instances", Value::Null),
-			]));
 		}
 		(fur, records)
 	}
@@ -242,7 +253,7 @@ fn material_record(m: &Mat) -> Value {
 		("depthWrite", Value::Bool(flag(m, "depthWrite", true))),
 		("vertexColors", Value::Bool(false)),
 		("map", Value::Bool(false)),
-		("wireframe", Value::Bool(false)),
+		("wireframe", Value::Bool(flag(m, "wireframe", false))),
 		("roughness", if standard { Value::Num(num(m, "roughness", 1.0)) } else { Value::Null }),
 		("metalness", if standard { Value::Num(num(m, "metalness", 0.0)) } else { Value::Null }),
 		("linewidth", if line { Value::Num(num(m, "linewidth", 1.0)) } else { Value::Null }),
@@ -342,4 +353,122 @@ pub fn order(node: Node, o: i32) -> Node {
 /// A node with a whole local matrix.
 pub fn with_matrix(node: Node, m: M4) -> Node {
 	Node { matrix: Some(m), ..node }
+}
+
+/// `new CircleGeometry(radius, segments, thetaStart)` (whole turn from `theta_start`).
+pub fn circle_from(radius: f64, segments: u32, theta_start: f64) -> Geometry {
+	let segments = segments.max(3);
+	let (mut vertices, mut normals, mut uvs, mut indices) = (vec![0.0, 0.0, 0.0], vec![0.0, 0.0, 1.0], vec![0.5, 0.5], Vec::new());
+	for s in 0..=segments {
+		let segment = theta_start + s as f64 / segments as f64 * (math::PI * 2.0);
+		let (x, y) = (radius * math::cos(segment), radius * math::sin(segment));
+		vertices.extend_from_slice(&[x, y, 0.0]);
+		normals.extend_from_slice(&[0.0, 0.0, 1.0]);
+		uvs.push((x / radius + 1.0) / 2.0);
+		uvs.push((y / radius + 1.0) / 2.0);
+	}
+	for i in 1..=segments {
+		indices.extend_from_slice(&[i, i + 1, 0]);
+	}
+	built("CircleGeometry", &vertices, &normals, &uvs, indices)
+}
+
+/// `new RingGeometry(inner, outer, thetaSegments, phiSegments, thetaStart)`.
+pub fn ring_from(inner: f64, outer: f64, theta_segments: u32, phi_segments: u32, theta_start: f64) -> Geometry {
+	let ts = theta_segments.max(3);
+	let ps = phi_segments.max(1);
+	let (mut vertices, mut normals, mut uvs, mut indices) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+	let mut radius = inner;
+	let step = (outer - inner) / ps as f64;
+	for _ in 0..=ps {
+		for i in 0..=ts {
+			let segment = theta_start + i as f64 / ts as f64 * (math::PI * 2.0);
+			let (x, y) = (radius * math::cos(segment), radius * math::sin(segment));
+			vertices.extend_from_slice(&[x, y, 0.0]);
+			normals.extend_from_slice(&[0.0, 0.0, 1.0]);
+			uvs.push((x / outer + 1.0) / 2.0);
+			uvs.push((y / outer + 1.0) / 2.0);
+		}
+		radius += step;
+	}
+	for j in 0..ps {
+		let level = j * (ts + 1);
+		for i in 0..ts {
+			let s = i + level;
+			let (a, b2, c, d) = (s, s + ts + 1, s + ts + 2, s + 1);
+			indices.extend_from_slice(&[a, b2, d, b2, c, d]);
+		}
+	}
+	built("RingGeometry", &vertices, &normals, &uvs, indices)
+}
+
+fn built(kind: &'static str, vertices: &[f64], normals: &[f64], uvs: &[f64], indices: Vec<u32>) -> Geometry {
+	let mut g = tg::buffer_geometry(vertices, Some(normals));
+	g.kind = kind;
+	g.uv = uvs.chunks(2).map(|c| [c[0] as f32, c[1] as f32]).collect();
+	g.index = Some(indices);
+	g
+}
+
+/// A drei `<Text>` (troika): its glyph layout is the font's (the browser's font file and troika's typesetter), so its
+/// summary keeps everything but the laid-out box (`box: null`, listed: fonts); drawn as lettering at its place.
+#[derive(Debug, Clone)]
+pub struct TextSpec {
+	pub text: String,
+	pub font_size: f64,
+	pub color: &'static str,
+	/// `outlineWidth > 0`: troika draws an outline pass first (a second material).
+	pub outline: bool,
+}
+
+impl Stage {
+	pub fn text(&mut self, spec: TextSpec) -> Node {
+		let gid = self.g.geometry(Geometry { kind: "InstancedBufferGeometry", ..Default::default() });
+		self.texts.push((gid, spec.clone()));
+		let main = mat("MeshBasicMaterial", vec![("transparent", b(true)), ("side", n(2.0)), ("color", s("#ffffff")), ("textColor", s(spec.color))]);
+		let mats = if spec.outline { vec![mat("MeshBasicMaterial", vec![("transparent", b(true)), ("side", n(2.0)), ("depthWrite", b(false)), ("textColor", s("#0e0d10"))]), main] } else { vec![main] };
+		Node::item("Mesh", gid, mats)
+	}
+
+	pub fn text_of(&self, gid: usize) -> Option<&TextSpec> {
+		self.texts.iter().find(|(g, _)| *g == gid).map(|(_, t)| t)
+	}
+}
+
+/// page.js `geo(g)` of a troika text geometry, box left out (the font's).
+pub fn text_summary() -> Value {
+	let n = Value::Num;
+	Value::obj(vec![
+		("type", Value::str("InstancedBufferGeometry")),
+		("vertices", n(4.0)),
+		("indices", n(6.0)),
+		("groups", n(2.0)),
+		("drawRange", Value::Arr(vec![n(0.0), n(-1.0)])),
+		("box", Value::Null),
+		("sum", Value::Arr(vec![n(2.0), n(2.0), n(0.0)])),
+		("attributes", Value::Arr(["aTroikaGlyphBounds", "aTroikaGlyphIndex", "normal", "position", "uv"].iter().map(|s| Value::str(*s)).collect())),
+	])
+}
+
+/// The yaw of a camera quaternion (Euler YXZ's y): the `look.yaw` the rigs keep beside the camera.
+pub fn yaw_of(q: [f64; 4]) -> f64 {
+	let [x, y, z, w] = q;
+	let m13 = 2.0 * (x * z + w * y);
+	let m33 = 1.0 - 2.0 * (x * x + y * y);
+	let m23 = 2.0 * (y * z - w * x);
+	let m31 = 2.0 * (x * z - w * y);
+	let m11 = 1.0 - 2.0 * (y * y + z * z);
+	if m23.clamp(-1.0, 1.0).abs() < 0.9999999 {
+		math::atan2(m13, m33)
+	} else {
+		math::atan2(-m31, m11)
+	}
+}
+
+/// Pixels per metre of a furniture text's em when drawn as lettering (the troika mesh scales with the view; the
+/// lettering overlay has one size): the plan board's at its default extent (12.4 m half height over a 664 px pane).
+pub const TEXT_PX_PER_M: f64 = 664.0 / 24.8;
+
+fn colour_of(style: &str) -> t::Rgb {
+	t::color_style(style).unwrap_or([1.0; 3])
 }
