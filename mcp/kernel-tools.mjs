@@ -26,6 +26,8 @@ export function surfaceOf(argv, env) {
 	return asked;
 }
 
+const INSPECT_DESCRIPTION = "Without changing anything: without name, the context (the clip's frames, fps and aspect, and the scene as script: every declared name as last written, with its id); with name, that one's measured facts.";
+
 const ANNOTATIONS = {
 	eval: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
 	inspect: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -48,14 +50,16 @@ export async function createKernelToolHandlers({ env = process.env } = {}) {
 	let started = null, root = null;
 	const kernelNow = () => {
 		started ??= (async () => {
-			root = mkdtempSync(join(tmpdir(), "cozyclay-mcp-kernel-"));
+			// one folder for the server's life: a kernel started again opens the session from its journal there
+			root ??= mkdtempSync(join(tmpdir(), "cozyclay-mcp-kernel-"));
 			const kernel = startKernel({ root, env });
 			await kernel.call("open", session, {});
 			return kernel;
 		})();
 		return started;
 	};
-	// the kernel is started by the first call that needs it; a kernel that ended is started again on a fresh session
+	// the kernel is started by the first call that needs it; a kernel that ended is started again on the same session,
+	// which continues from its journal (CONTRACT.md, open with a journal that holds lines)
 	const kernel = { call: async (method, name, params) => {
 		let k = await kernelNow();
 		if (!k.alive()) { started = null; k = await kernelNow(); }
@@ -66,7 +70,8 @@ export async function createKernelToolHandlers({ env = process.env } = {}) {
 	const handlers = tools.map(tool => ({
 		name: tool.name,
 		title: tool.label,
-		description: tool.description,
+		// a client here has no context block, so inspect without a name answers it; its description says so
+		description: tool.name === "inspect" ? INSPECT_DESCRIPTION : tool.description,
 		inputSchema: z.fromJSONSchema(JSON.parse(JSON.stringify(tool.parameters))).shape,
 		annotations: ANNOTATIONS[tool.name],
 		live: false,
