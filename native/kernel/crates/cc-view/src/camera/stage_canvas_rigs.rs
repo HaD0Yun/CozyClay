@@ -1,48 +1,33 @@
 //! Port of `src/stage-canvas-rigs.jsx` (375 lines at 251d40bb), lane screen-camera. The JS is the specification
 //! (PORT-screen.md): same inputs, same outputs; a behaviour that looks wrong is ported as it is and listed.
 //!
-//! Stubs: every export of the JS module, over JS values until the lane types it. A lane may retype a function only
-//! its own lane calls; the lane entry points in `mod.rs` keep their signatures.
-#![allow(dead_code, unused_imports)]
+//! Where each component's camera work lives: ShotRig's preset seed, MoveRig, FollowCamRig and ShotLookApplier in
+//! `shot_camera.rs`; CameraGlide's end in `framing.rs` (`glide_end`); EditorCamSeed here. RenderLoopController and
+//! ViewportLayoutInvalidator only ask R3F for another frame (`invalidate`, the frame loop); they move no camera and
+//! are the session's frame schedule (screen-page).
 
+use super::editor_view_frame::frame_editor_view;
+use super::framing::body_scale;
+use super::three_math::{clamp, Vector3};
+use super::EditorEye;
 use cc_doc::json::Value;
 
-/// JS component `ShotRig`: what it adds to the draw, the handlers it installs and the state it keeps, as props in, effects out.
-pub fn shot_rig(_props: &Value) -> Value {
-	todo!("screen-camera: src/stage-canvas-rigs.jsx ShotRig")
+/// stage-startup-defaults.js `editorFrameForSubject(subject)`: the editor's first view of a character (target,
+/// position); `scale` is the subject's scale as given (EditorCamSeed passes `bodyScale`).
+pub fn editor_frame_for_subject(subject: Option<(&Value, f64)>) -> (Vector3, Vector3) {
+	let scale = subject.map(|s| s.1).filter(|s| s.is_finite() && *s > 0.0).unwrap_or(1.0);
+	let distance = clamp(3.5 / scale, 2.8, 4.8);
+	// `subject?.x ?? 0`: a missing or null field is 0
+	let coord = |k: &str| subject.and_then(|s| s.0.get(k)).and_then(Value::as_f64).unwrap_or(0.0);
+	let (x, z) = (coord("x"), coord("z"));
+	let target = Vector3::new(x, 1.05, z);
+	(target, Vector3::new(x + distance * 0.62, target.y + distance * 0.34, z + distance * 0.78))
 }
 
-/// JS component `MoveRig`: what it adds to the draw, the handlers it installs and the state it keeps, as props in, effects out.
-pub fn move_rig(_props: &Value) -> Value {
-	todo!("screen-camera: src/stage-canvas-rigs.jsx MoveRig")
+/// JS component `EditorCamSeed`: once, on the Studio's first effect, the editor eye on the active character
+/// (`subject`, App's `activeChar`; none: the stage centre) as large as it stands (`bodyScale`).
+pub fn editor_cam_seed(eye: &mut EditorEye, subject: Option<&Value>) {
+	let (target, position) = editor_frame_for_subject(subject.map(|s| (s, body_scale(s))));
+	frame_editor_view(eye, position, target);
 }
 
-/// JS component `FollowCamRig`: what it adds to the draw, the handlers it installs and the state it keeps, as props in, effects out.
-pub fn follow_cam_rig(_props: &Value) -> Value {
-	todo!("screen-camera: src/stage-canvas-rigs.jsx FollowCamRig")
-}
-
-/// JS component `ShotLookApplier`: what it adds to the draw, the handlers it installs and the state it keeps, as props in, effects out.
-pub fn shot_look_applier(_props: &Value) -> Value {
-	todo!("screen-camera: src/stage-canvas-rigs.jsx ShotLookApplier")
-}
-
-/// JS component `CameraGlide`: what it adds to the draw, the handlers it installs and the state it keeps, as props in, effects out.
-pub fn camera_glide(_props: &Value) -> Value {
-	todo!("screen-camera: src/stage-canvas-rigs.jsx CameraGlide")
-}
-
-/// JS component `EditorCamSeed`: what it adds to the draw, the handlers it installs and the state it keeps, as props in, effects out.
-pub fn editor_cam_seed(_props: &Value) -> Value {
-	todo!("screen-camera: src/stage-canvas-rigs.jsx EditorCamSeed")
-}
-
-/// JS component `RenderLoopController`: what it adds to the draw, the handlers it installs and the state it keeps, as props in, effects out.
-pub fn render_loop_controller(_props: &Value) -> Value {
-	todo!("screen-camera: src/stage-canvas-rigs.jsx RenderLoopController")
-}
-
-/// JS component `ViewportLayoutInvalidator`: what it adds to the draw, the handlers it installs and the state it keeps, as props in, effects out.
-pub fn viewport_layout_invalidator(_props: &Value) -> Value {
-	todo!("screen-camera: src/stage-canvas-rigs.jsx ViewportLayoutInvalidator")
-}

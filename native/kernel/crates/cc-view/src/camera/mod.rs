@@ -146,11 +146,16 @@ pub fn pane_camera(cam: &CamState, setup: &Setup, inset: bool) -> CamState {
 	dualview::pane_projection(cam, setup, shot, cam.aspect.unwrap_or(dualview::SHOT_ASPECT), None)
 }
 
-/// The camera frame overlay over the editor view (dualview's shot frame), as draw-list overlays.
+/// The camera frame overlay over the editor view (dualview's shot frame), as draw-list overlays: in look-through the
+/// shot camera fills the main pane and the page clears the whole canvas first, so the bars are the drawing buffer
+/// less the picture (`fitAspect(main pane, shot aspect)`). Otherwise the main pane draws the editor camera without
+/// bars (the shot preview card's bars need the card's rect, which `Setup` does not carry). The dark theme's colour.
 pub fn frame_overlay(setup: &Setup, shot: &CamState) -> Vec<cc_gpu::frame::Overlay> {
-	// the shot camera fills the main pane only when looking through it; the bars are the pane outside its frame
 	if !setup.look_through_shot {
 		return Vec::new();
 	}
-	dualview::letterbox_bars(setup.main_pane, shot.aspect.unwrap_or(dualview::SHOT_ASPECT), setup.dpr, false)
+	// dualview's rects are from the stage's top left; the canvas fills the stage
+	let m = setup.main_pane;
+	let pane = [m[0] - setup.canvas[0], m[1] - setup.canvas[1], m[2], m[3]];
+	dualview::letterbox_bars(pane, None, shot.aspect.unwrap_or(dualview::SHOT_ASPECT), setup.canvas[3], setup.buffer, setup.dpr, false)
 }

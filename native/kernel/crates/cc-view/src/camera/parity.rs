@@ -1,7 +1,8 @@
 //! Parity of the pure camera modules with their JS originals, run in Node on generated inputs (no browser): the
 //! follow and rail cameras (camera-follow.js with dolly-spring, camera-follow-bounds, monotone-cubic and the speed
 //! envelope), the shots' tracks (camera-direction.js with camera-block, rail schedule, rail head, hold body), and
-//! the editor navigation with the WASD walk of a fly (controls.jsx listeners and useFrame at fixed `delta`s). Each test runs the matching script
+//! the editor navigation with the WASD walk of a fly (controls.jsx listeners and useFrame at fixed `delta`s), and the
+//! editor's first view of a subject (EditorCamSeed). Each test runs the matching script
 //! in `parity/` with the repository's `src/` and compares by the oracle's rule (1e-5 relative). Without `node` on
 //! the PATH, or without the repository's node_modules for the scripts that load three.js, a test says so and checks
 //! nothing.
@@ -401,4 +402,31 @@ fn times_beside_the_js() {
 	for (name, ms) in rust {
 		println!("time {name}: js {:.3} ms, rust {ms:.3} ms (median of 20)", n(out.get("ms").unwrap(), name));
 	}
+}
+
+/// EditorCamSeed against stage-canvas-rigs.jsx's JS (parity/seed.mjs): the first editor view of a subject.
+#[test]
+fn editor_seed_matches_the_js() {
+	use super::stage_canvas_rigs::editor_cam_seed;
+	use super::EditorEye;
+	use crate::types::CamState;
+	let Some(out) = run_node("seed.mjs") else {
+		return;
+	};
+	let (mut total, mut same) = (0, 0);
+	for case in out.get("cases").and_then(Value::as_arr).unwrap() {
+		total += 1;
+		let cam = CamState { kind: "PerspectiveCamera".into(), position: [0.0; 3], quaternion: [0.0, 0.0, 0.0, 1.0], up: [0.0, 1.0, 0.0], world: [0.0; 16], projection: [0.0; 16], fov: Some(50.0), aspect: Some(16.0 / 9.0), near: 0.05, far: 500.0, zoom: 1.0, ortho: None, view_offset: None };
+		let mut eye = EditorEye::from_cam(&cam);
+		let subject = case.get("subject").filter(|s| !matches!(s, Value::Null));
+		editor_cam_seed(&mut eye, subject);
+		let num = |v: &[f64]| Value::Arr(v.iter().map(|x| Value::Num(*x)).collect());
+		let got = Value::obj(vec![("subject", case.get("subject").cloned().unwrap_or(Value::Null)), ("position", num(&eye.cam.position)), ("quaternion", num(&eye.cam.quaternion)), ("yaw", Value::Num(eye.yaw)), ("pitch", Value::Num(eye.pitch))]);
+		match diff(case, &got, "seed", 1e-5) {
+			None => same += 1,
+			Some((p, a, b)) => eprintln!("seed {total}: {p}: js {a} | rust {b}"),
+		}
+	}
+	eprintln!("editor seed: {same} of {total} the same");
+	assert_eq!(same, total);
 }

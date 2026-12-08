@@ -106,31 +106,55 @@ pub fn pane_projection(cam: &CamState, setup: &Setup, shot: bool, shot_aspect: f
 	c
 }
 
-/// The letterbox bars around the shot frame in a pane, in target pixels: the pane cleared to the letterbox colour
-/// and the picture drawn in `fitAspect(pane, aspect)`, so the bars are the pane minus that rect (none when it fills).
-pub fn letterbox_bars(pane: [f64; 4], aspect: f64, dpr: f64, light: bool) -> Vec<Overlay> {
+/// three.js `setScissor` / `setViewport` of a rect in CSS pixels (x, y from the bottom): each number times the pixel
+/// ratio, rounded (`Vector4.round`).
+fn gl_rect(x: f64, y: f64, w: f64, h: f64, dpr: f64) -> [f64; 4] {
+	[math::round(x * dpr), math::round(y * dpr), math::round(w * dpr), math::round(h * dpr)]
+}
+
+/// The letterbox bars DualRender leaves around the shot picture, in target pixels (top left, +y down): `clear` is
+/// what `gl.clear` paints in the letterbox colour (the pane's scissor; `None` is the whole drawing buffer, as
+/// look-through clears it with the scissor off) and the picture is drawn into `fitAspect(pane, aspect)`. Rects are
+/// CSS pixels from the stage's top left; `buffer` is the drawing buffer (device pixels) and `stage_h` the canvas'
+/// CSS height (R3F `size.height`, which `draw` flips y with). A pane narrower than 2 px draws nothing.
+pub fn letterbox_bars(pane: [f64; 4], clear: Option<[f64; 4]>, aspect: f64, stage_h: f64, buffer: [f64; 2], dpr: f64, light: bool) -> Vec<Overlay> {
 	let p = rect(pane);
-	if p.w < 2.0 || p.h < 2.0 {
+	if p.w < 2.0 {
 		return Vec::new();
 	}
 	let img = fit_aspect(p, aspect);
+	// gl rects (x, y from the bottom, w, h) to target pixels x0, y0, x1, y1 from the top
+	let top_down = |g: [f64; 4]| [g[0], buffer[1] - (g[1] + g[3]), g[0] + g[2], buffer[1] - g[1]];
+	let c = match clear {
+		Some(r) => top_down(gl_rect(r[0], stage_h - (r[1] + r[3]), r[2], r[3], dpr)),
+		None => [0.0, 0.0, buffer[0], buffer[1]],
+	};
+	let i = top_down(gl_rect(img.x, stage_h - (img.y + img.h), img.w, img.h, dpr));
 	let rgb = if light { letterbox_light() } else { letterbox() };
 	let color = [rgb[0], rgb[1], rgb[2], 1.0];
 	let quad = |x0: f64, y0: f64, x1: f64, y1: f64| Overlay::Fill {
 		space: Space::Screen,
-		points: vec![[(x0 * dpr) as f32, (y0 * dpr) as f32, 0.0], [(x1 * dpr) as f32, (y0 * dpr) as f32, 0.0], [(x1 * dpr) as f32, (y1 * dpr) as f32, 0.0], [(x0 * dpr) as f32, (y1 * dpr) as f32, 0.0]],
+		points: vec![[x0 as f32, y0 as f32, 0.0], [x1 as f32, y0 as f32, 0.0], [x1 as f32, y1 as f32, 0.0], [x0 as f32, y1 as f32, 0.0]],
 		color,
 		depth_test: false,
 		pick: PickId(0),
 	};
+	// the cleared area less the picture: full-width bands above and below it, then the sides between them
+	let (iy0, iy1) = (i[1].max(c[1]).min(c[3]), i[3].min(c[3]).max(c[1]));
 	let mut bars = Vec::new();
-	if img.y > p.y {
-		bars.push(quad(p.x, p.y, p.x + p.w, img.y));
-		bars.push(quad(p.x, img.y + img.h, p.x + p.w, p.y + p.h));
+	if iy0 > c[1] {
+		bars.push(quad(c[0], c[1], c[2], iy0));
 	}
-	if img.x > p.x {
-		bars.push(quad(p.x, p.y, img.x, p.y + p.h));
-		bars.push(quad(img.x + img.w, p.y, p.x + p.w, p.y + p.h));
+	if c[3] > iy1 {
+		bars.push(quad(c[0], iy1, c[2], c[3]));
+	}
+	if iy1 > iy0 {
+		if i[0] > c[0] {
+			bars.push(quad(c[0], iy0, i[0].min(c[2]), iy1));
+		}
+		if c[2] > i[2] {
+			bars.push(quad(i[2].max(c[0]), iy0, c[2], iy1));
+		}
 	}
 	bars
 }
@@ -138,4 +162,39 @@ pub fn letterbox_bars(pane: [f64; 4], aspect: f64, dpr: f64, light: bool) -> Vec
 /// A perspective camera's projection from its own fov, aspect and view offset (`updateProjectionMatrix`).
 pub fn projection_of(cam: &CamState) -> Option<[f64; 16]> {
 	Some(perspective_projection(cam.fov?, cam.aspect?, cam.near, cam.far, cam.zoom, cam.view_offset).e)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn rects(bars: &[Overlay]) -> Vec<[f32; 4]> {
+		bars.iter()
+			.map(|b| match b {
+				Overlay::Fill { points, .. } => [points[0][0], points[0][1], points[2][0], points[2][1]],
+				_ => panic!("a bar is a fill"),
+			})
+			.collect()
+	}
+
+	// The numbers below follow DualRender's draw by hand: fitAspect, then three.js rounding the scissor and the
+	// viewport (CSS pixels times the pixel ratio, `Math.round`), y flipped against the CSS height.
+	#[test]
+	fn look_through_bars_are_the_buffer_less_the_picture() {
+		// 1600 x 913 at 16:9: the picture is 1600 x 900 at y 6.5; its gl y 6.5 rounds to 7
+		let bars = letterbox_bars([0.0, 0.0, 1600.0, 913.0], None, 16.0 / 9.0, 913.0, [1600.0, 913.0], 1.0, false);
+		assert_eq!(rects(&bars), vec![[0.0, 0.0, 1600.0, 6.0], [0.0, 906.0, 1600.0, 913.0]]);
+		// a square picture in a wide pane right of a 200 px column, pixel ratio 2: x = 200 + (1400 - 900) / 2 = 450
+		let bars = letterbox_bars([200.0, 0.0, 1400.0, 900.0], None, 1.0, 900.0, [3200.0, 1800.0], 2.0, false);
+		assert_eq!(rects(&bars), vec![[0.0, 0.0, 900.0, 1800.0], [2700.0, 0.0, 3200.0, 1800.0]]);
+		// a pane narrower than 2 px draws nothing
+		assert!(letterbox_bars([0.0, 0.0, 1.5, 900.0], None, 1.0, 900.0, [2.0, 900.0], 1.0, false).is_empty());
+	}
+
+	#[test]
+	fn a_scissored_clear_keeps_the_bars_inside_the_pane() {
+		let bars = letterbox_bars([100.0, 50.0, 400.0, 400.0], Some([100.0, 50.0, 400.0, 400.0]), 16.0 / 9.0, 600.0, [800.0, 600.0], 1.0, true);
+		// picture 400 x 225 at y 137.5: gl y = 600 - 362.5 = 237.5 rounds to 238, so it spans 137..362
+		assert_eq!(rects(&bars), vec![[100.0, 50.0, 500.0, 137.0], [100.0, 362.0, 500.0, 450.0]]);
+	}
 }
