@@ -8,10 +8,18 @@
 // is the one the eval left, and nothing a model reads says a motion exists before the kernel's answer says it was
 // installed (root rule 7).
 import { createBoxKernelTools } from "./box-kernel-tools.mjs";
-import { HUMAN_KERNEL_SPEC } from "./box-script-spec.mjs";
+import { HUMAN_KERNEL_SHAPES_SPEC as HUMAN_KERNEL_SPEC } from "./box-script-spec.mjs";
 import { fulfilAsks } from "./human-kernel-motion.mjs";
+import { BUILD_GUIDE, isSculptNeed, prepareSculpt, sculptVocabulary } from "./human-kernel-shapes.mjs";
 
 const activeScene = doc => { const all = doc?.scenes?.scenes ?? []; return all.find(s => s.id === doc?.scenes?.activeSceneId) ?? all[0] ?? null; };
+// the record of a name a script bound to a whole recipe (sculpt / edits), or null
+const SCULPT_MARK = "\u0001sculpt";
+function sculptRecord(doc, name) {
+	const scene = activeScene(doc), bound = (scene?.stage?.kernel?.names ?? []).find(n => n.name === name);
+	if (!(bound?.value?.blocks?.length === 1 && bound.value.blocks[0].shape === SCULPT_MARK)) return null;
+	return (scene?.objects ?? []).find(o => o.id === bound.id && o.recipe) ?? null;
+}
 const refusal = error => `${error.code && error.code !== "SCRIPT" ? `${error.code}: ` : ""}${error.message}`;
 
 let recipeFunctions = null;
@@ -25,6 +33,8 @@ export async function prepareRecipes(needs) {
 	const { keep, stand } = await recipeFunctions;
 	const out = {};
 	for (const need of needs) {
+		// a whole recipe (sculpt / edits): the Studio's object tool's own steps (human-kernel-shapes.mjs)
+		if (isSculptNeed(need)) { out[need.name] = await prepareSculpt(need); continue; }
 		const r = keep(need.recipe);
 		if (!r.ok) {
 			const others = (r.skipped ?? []).filter(item => item.error !== r.error).slice(0, 6).map(item => item.error).join(" | ");
@@ -45,7 +55,24 @@ export async function prepareRecipes(needs) {
  * run's step log); onRun: each motion run (human-kernel-motion.mjs). deps: runMotion's (tests).
  */
 export function createHumanKernelTools({ kernel, session, words = () => null, figure, env = process.env, writer = null, changed = null, onEval = null, onAnswer = null, onRun = null, deps = null }) {
-	const [box, inspect, tx, render] = createBoxKernelTools({ kernel, session, changed, form: "human" });
+	const [box, kernelInspect, tx, render] = createBoxKernelTools({ kernel, session, changed, form: "human" });
+	// inspect("sculpt"): the Studio's description of its sculpt tool and the build guide, as the Studio's agent reads
+	// them with inspect_studio { scope: "actions", ids: ["object.sculpt"] } (human-kernel-shapes.mjs)
+	const inspect = {
+		...kernelInspect,
+		description: `${kernelInspect.description} With name "sculpt": the shapes of sculpt() recipes, repeat, a worked example and the build guide.`,
+		execute: async (id, args, ...rest) => {
+			if (args?.name === "sculpt") { const text = await sculptVocabulary(); return { content: [{ type: "text", text }], details: { text } }; }
+			const result = await kernelInspect.execute(id, args, ...rest);
+			// a sculpt is one box in the script: its line names the parts the record holds, not "1 part"
+			const record = args?.name ? sculptRecord(await call("doc", {}).then(r => r.document), args.name) : null;
+			if (!record) return result;
+			const fix = text => text.replace(new RegExp(`^(${args.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: x .*), 1 part$`, "m"), `$1, ${record.recipe.parts.length} recipe parts (the box the Studio stores: footprint ${record.footprint.width} × ${record.footprint.depth} m, ${record.height} m tall, times scale ${[record.scaleX, record.scaleY, record.scaleZ].join("×")})`);
+			return { ...result, content: result.content.map(c => (c.type === "text" ? { ...c, text: fix(c.text) } : c)), details: { ...result.details, text: fix(result.details.text) } };
+		},
+	};
+	// the build guide comes once, with the answer of the first eval that writes a whole recipe (studio-guides.mjs)
+	let guideGiven = false;
 	const call = (method, params) => kernel.call(method, session, params);
 	const answer = (text, png = null, details = {}) => ({ content: [{ type: "text", text }, ...(png ? [{ type: "image", mimeType: "image/png", data: png }] : [])], details: { text, ...details } });
 	const told = (method, value, ms) => { try { onAnswer?.({ method, answer: value, ms }); } catch { /* advisory */ } };
@@ -62,9 +89,10 @@ export function createHumanKernelTools({ kernel, session, words = () => null, fi
 				if (error.code === "KERNEL_GONE" || error.code === "CAPABILITY_MISSING") throw error;
 				return answer(`error: ${refusal(error)}. Nothing ran.`, null, { ok: false, rolledBack: false, stage: "kernel", kernel: { revision: before } });
 			};
-			let observation;
+			let observation, sculpted = false;
 			try {
 				const { recipes: needs } = await call("prepare", { script: code });
+				sculpted = needs.some(isSculptNeed);
 				const recipes = needs.length ? await prepareRecipes(needs) : null;
 				observation = await call("eval", { script: code, ...(recipes ? { recipes } : {}) });
 			} catch (error) { return failed(error); }
@@ -87,7 +115,9 @@ export function createHumanKernelTools({ kernel, session, words = () => null, fi
 			const last = motions.at(-1)?.answer ?? observation;
 			// each of the kernel's answers lists what it does not measure; a line the answer of a later motion tells again is told once, there
 			const said = [observation.text, ...motions.map(m => m.answer.text)].filter(Boolean).join("\n").split("\n");
-			const text = [...said.filter((line, i) => !(line.startsWith("not measured: ") && said.includes(line, i + 1))), stopped, pic?.text].filter(Boolean).join("\n");
+			const guide = sculpted && !guideGiven ? `Guide (build): ${BUILD_GUIDE}` : null;
+			if (guide) guideGiven = true;
+			const text = [...said.filter((line, i) => !(line.startsWith("not measured: ") && said.includes(line, i + 1))), stopped, pic?.text, guide].filter(Boolean).join("\n");
 			return answer(text, pic?.png, { ok: true, kernel: { revision: last.revision, counts: last.counts ?? observation.counts }, motions: motions.map(m => ({ ask: m.ask.id, status: m.answer.ask?.status ?? null })), ...(stopped ? { motionsStopped: stopped } : {}) });
 		},
 	};

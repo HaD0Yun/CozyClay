@@ -45,7 +45,8 @@ pub fn scene_as_script(doc: &Document) -> String {
 			push(format!("{}  # {} {state}", binding.source, binding.id), &mut lines);
 			continue;
 		}
-		push(format!("{}  # {}{}", binding.source, binding.id, if edited { " # edited outside the script" } else { "" }), &mut lines);
+		let source = crate::run::shapes::source_line(&binding.name, &binding.value).unwrap_or_else(|| binding.source.clone());
+		push(format!("{}  # {}{}", source, binding.id, if edited { " # edited outside the script" } else { "" }), &mut lines);
 	}
 	let known: Vec<&str> = block.names.iter().map(|b| b.id.as_str()).collect();
 	let place = |row: &Value| format!(" at ({}, {})", fmt_number(round2(row.get("x").and_then(Value::as_f64).unwrap_or(0.0))), fmt_number(round2(row.get("z").and_then(Value::as_f64).unwrap_or(0.0))));

@@ -718,3 +718,48 @@ Changed by the review (sections 2.3, 2.4, 5 hold the new text):
 - `cc_measure::person_bounds` and `placement_at` refuse a row that is no box person with
   `<id> is a <model> character: only a box person's place and box are read from its row` (round 1's sentence said
   "only box people are placed by the kernel in this round", which a human project makes untrue).
+
+## 13 Whole recipes: `sculpt` and `edits` (objects lane)
+
+The page path writes objects with the Studio's sculpt tool (`object.sculpt`: a recipe of parts of any shape,
+roundness, cutters, mirror, repeat, scatter, colours and materials; `object.sculpt { id, edits }`; `object.duplicate`).
+Parts written one by one (3.2) cannot carry a parent, a repeat, a detail, a gradient or loft sections, and a group
+moves its parts' middle to its spot, so a recipe the page path writes is not stored the same. A human project gains
+two general words (`cc_lang::run::shapes::WORDS`; in a box project they are no words):
+
+```
+chair = sculpt(recipe, at=(x, z) | (x, y, z), turn=deg, scale=s | (sx, sy, sz))
+c2 = sculpt(chair, at=, turn=, scale=)          a copy: at and turn default to the source's; scale multiplies its scale
+chair = chair | edits(edits)                    part by part, by part id
+```
+
+`recipe` is a text holding the recipe as the Studio's tool takes it: `{ "version": 1, "parts": [...] }` or the parts
+list alone, JSON or the same written as a JavaScript object literal. `edits` is a text holding
+`[{ "set": partId, ... } | { "add": part } | { "remove": partId }]`. The kernel reads neither.
+
+- Shape-size ask: `prepare` (3.2) lists such a thing with `recipe: { "sculpt": text, "edits": [text], "key": text }`.
+  The host (`bin/agent/human-kernel-shapes.mjs`) answers with the Studio's own functions as `object.sculpt` runs
+  them: `normalizeSculptRecipeKeeping`, then `patchSculptRecipeKeeping` for each edits, `sculptStandingBox`,
+  `expandSculptParts` and `sculptBuildReport`: `{ key, recipe, footprint, height, skipped?, said }` or
+  `{ key, error }`. `said` is the tool's summary without its name and id (`Sculpted: <n> parts, <w> × <d> m, <h> m
+  tall.` or `Patched <ids>: ...`, then `Box check: ...`); the eval's notes carry it as `<name>: <said>`. No size is
+  made in the kernel or in the host: every number is the Studio's.
+- The record is `createSculptObject`'s for that recipe and placement: x, y, z and rot as given (clamped to the
+  Studio's limits with a note, not rounded to the centimetre), `scaleX/Y/Z` the thing's scale (0.01..100 each, the
+  Studio's object limits), recipe, footprint and height the host's. A name declared again keeps its record id.
+- In the script the thing is one box: the answered footprint and height times its scale, its underside's middle on
+  the record's origin, as the kernel measures it (2.4). `on`, `at`, `move`, `turn`, `facts`, `gap` read that box.
+  During `prepare` the host has not answered, so the box is 1 m; only `eval` writes. `group` refuses a sculpt and
+  `color` refuses one (its colours are its parts'), each at its line.
+- `inspect` writes the line `name = sculpt('<recipe as written>', at=(x, y, z), turn=, scale=) | edits('...')...`
+  however many statements made it, so the listing and a later turn's context hold the whole recipe.
+- The agent's tools (`bin/agent/human-kernel-tools.mjs`): `inspect("sculpt")` answers the Studio's description of
+  `object.sculpt` (read from `src/commands/objects.js` as text, not imported: the sidecar stays off the page's
+  renderer) and the build guide (`studio-guides.mjs GUIDES.build`), each changed only where a tool name or a way of
+  calling differs; the first eval of a run that writes a sculpt ends with the build guide once. The sentences on a
+  close-up picture are cut: the kernel arm draws none (rule 7). The instruction (`box-script-spec.mjs`
+  `HUMAN_KERNEL_SHAPES_SPEC`) adds the `sculpt` line and two sentences of the Studio's prompt taken from its text at
+  run time (ground cover; ground and big surfaces).
+- Not on the kernel arm: the close-up picture of the page's tool, the page's turn review after edits, the copy colour
+  of `object.duplicate`, a sculpt's tilt (rotX, rotZ), a parent link between records, glow, opacity, catalogue
+  primitives and text objects.

@@ -225,5 +225,5 @@ pub struct Prepared {
 /// that have other parts than plain boxes, rig people, `timeline` and `motion` (CONTRACT-HUMAN.md 3). A thing
 /// that needs a recipe none was prepared for is `UNSUPPORTED` at its line.
 pub fn eval_prepared(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn SceneProbe, prepared: &[Prepared]) -> KernelResult<EvalOutcome> {
-	crate::records::eval(doc, source, options, probe, Some(prepared))
+	crate::run::shapes::with_answers(prepared, || crate::records::eval(doc, source, options, probe, Some(prepared)))
 }

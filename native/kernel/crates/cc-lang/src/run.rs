@@ -11,6 +11,9 @@ use cc_doc::Value;
 use crate::parse::{parse, Loop, Node, Param, Res, ScriptError, StmtKind};
 use crate::value::*;
 
+#[path = "shapes.rs"]
+pub mod shapes;
+
 /// A map that keeps insertion order the way a JS `Map` does: setting a key that exists keeps its place.
 #[derive(Clone, Debug)]
 pub struct OrderedMap<T> {
@@ -94,7 +97,7 @@ pub fn is_builtin(name: &str) -> bool {
 }
 /// A built-in of a box project's script, or of a human project's (which adds `crate::human::HUMAN_WORDS`).
 pub fn is_word_of(name: &str, human: bool) -> bool {
-	is_builtin(name) || (human && crate::human::HUMAN_WORDS.contains(&name))
+	is_builtin(name) || (human && (crate::human::HUMAN_WORDS.contains(&name) || shapes::WORDS.contains(&name)))
 }
 
 const COLORS: [(&str, &str); 19] = [
@@ -578,7 +581,7 @@ impl Ctx<'_> {
 			None => format!("{} cannot be called", describe(&f)),
 		};
 		if self.human {
-			return Err(self.err(format!("{head}: the script's functions are box, part, group, person, shot, key, at, move, turn, on, color, timeline, motion, del, facts, gap and your own defs")));
+			return Err(self.err(format!("{head}: the script's functions are box, part, group, person, shot, key, at, move, turn, on, color, timeline, motion, sculpt, edits, del, facts, gap and your own defs")));
 		}
 		Err(self.err(format!("{head}: the script's functions are box, group, person, pin, shot, key, at, move, turn, on, color, del, facts, gap and your own defs")))
 	}
@@ -626,6 +629,9 @@ impl Ctx<'_> {
 		let mut blocks = Vec::new();
 		for p in parts {
 			let Some(t) = p.thing() else { return Err(self.err(format!("a group holds boxes, not {}", describe(p)))) };
+			if shapes::holds_sculpt(t) {
+				return Err(self.err("a sculpt is a whole thing: a group does not take it; add its parts to its recipe"));
+			}
 			blocks.extend(world_blocks(t));
 		}
 		if blocks.is_empty() {
@@ -829,6 +835,7 @@ impl Ctx<'_> {
 				Ok(rec(Rec::Thing(Thing { at, turn, blocks: vec![Block::plain(w, h, d, color)] })))
 			}
 			"part" => self.part(pos, named),
+			"sculpt" | "edits" => self.shape_word(name, pos, named),
 			"timeline" => {
 				self.allowed(&named, &["frames", "seconds"], "timeline")?;
 				let (frames, seconds) = (ng(&named, "frames").or(pos_at(&pos, 0)), ng(&named, "seconds"));
@@ -955,6 +962,9 @@ impl Ctx<'_> {
 					return Ok(rec(Rec::Person(Person { color: c, ..p.clone() })));
 				}
 				let thing = self.thing_arg(&t, "color()")?;
+				if shapes::holds_sculpt(&thing) {
+					return Err(self.err("a sculpt's colours are its parts' colours: give them in its recipe or with edits()"));
+				}
 				let c = self.color_of(&pos_at(&pos, 1))?;
 				Ok(rec(Rec::Thing(Thing { blocks: thing.blocks.iter().map(|k| Block { color: c.clone(), ..k.clone() }).collect(), ..thing })))
 			}

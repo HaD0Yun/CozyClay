@@ -72,3 +72,18 @@ Body motion
 	["Build each thing as one or a few boxes at its real size. Reply in the user's language, briefly: what you made, and anything the notes still show or the box form cannot show.", "Build each thing at its real size. Reply in the user's language, briefly: what you made, and anything the notes or a motion's Missing line still show."],
 ];
 export const HUMAN_KERNEL_SPEC = edited(BOX_KERNEL_SPEC, HUMAN_EDITS, "human");
+
+// Objects (CONTRACT-HUMAN.md 13): the human project's instruction with sculpt(), which writes a whole recipe as the
+// Studio's sculpt tool takes and stores it, and the page path's own sentences on what to build, taken from the
+// Studio's prompt at run time (root rule 2: no advice of the kernel's own; studio-prompt.mjs).
+import { STUDIO_SYSTEM_PROMPT } from "./studio-prompt.mjs";
+const pageSentence = (from, through) => {
+	const start = STUDIO_SYSTEM_PROMPT.indexOf(from), end = start < 0 ? -1 : STUDIO_SYSTEM_PROMPT.indexOf(through, start);
+	if (start < 0 || end < 0) throw new Error(`box-script-spec: the Studio's prompt no longer has ${JSON.stringify(start < 0 ? from : through)}`);
+	return STUDIO_SYSTEM_PROMPT.slice(start, end + through.length);
+};
+const SHAPES_EDITS = [
+	["\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;", `\n  sculpt(recipe, at=(x, z) or (x, y, z), turn=deg, scale=s)   one thing from a whole recipe: a text holding { "parts": [...] } as the Studio's sculpt tool takes it, with every shape, roundness, cutters (op), mirror, repeat, scatter, colours and materials; at is the recipe's origin (its floor y = 0). The eval answers its parts, its size as the Studio stores it and the box check. sculpt(name, at=, turn=, scale=) places a copy of another (scale multiplies its size); name | edits('[{ "set": "partId", ... }, { "add": {...} }, { "remove": "partId" }]') patches it part by part. A sculpt stands alone: no group takes it. Read inspect("sculpt") once: it has the shapes, repeat, a worked example and the build guide.\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;`],
+	["Build each thing at its real size.", `${pageSentence("Skip ground cover", "unless asked.")} ${pageSentence("Ground and big surfaces:", "keep patterns for small props.")}\n\nBuild each thing at its real size.`],
+];
+export const HUMAN_KERNEL_SHAPES_SPEC = edited(HUMAN_KERNEL_SPEC, SHAPES_EDITS, "shapes");
