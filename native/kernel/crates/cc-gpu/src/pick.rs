@@ -101,6 +101,11 @@ fn hit_triangle(o: [f64; 3], d: [f64; 3], a: [f64; 3], b: [f64; 3], c: [f64; 3],
 /// The nearest pickable surface under pixel (`x`, `y`): items with a pick id, their triangles in world space.
 pub fn pick_list(list: &DrawList, target: Target, x: u32, y: u32) -> Option<Pick> {
 	let (o, d) = ray(&list.camera, target, x, y);
+	pick_ray(list, o, d)
+}
+
+/// The nearest pickable surface along the ray from `o` in unit direction `d`.
+pub fn pick_ray(list: &DrawList, o: [f64; 3], d: [f64; 3]) -> Option<Pick> {
 	let mut best: Option<(f64, &Item)> = None;
 	for item in &list.items {
 		if !item.visible || item.pick.0 == 0 || !(item.layer == Layer::Both || item.layer == list.layer) {
@@ -155,8 +160,8 @@ pub fn pick(_renderer: &mut GpuRenderer, list: &DrawList, target: Target, x: u32
 	Ok(pick_list(list, target, x, y))
 }
 
-/// The module check: on the dumps, a ray through the projected centre of each picked object's first triangle hits
-/// that object or one in front of it (nearer than the triangle), never nothing.
+/// The module check: on the dumps, a ray from the camera through the centre of each picked object's first triangle,
+/// when that triangle faces the camera and is in view, hits a surface (that one or one in front of it), never nothing.
 pub fn check(inputs: &crate::cases::Inputs) -> Vec<CaseResult> {
 	let mut out = vec![];
 	for (doc, name) in inputs.captures().into_iter().step_by(23) {
@@ -175,12 +180,23 @@ pub fn check(inputs: &crate::cases::Inputs) -> Vec<CaseResult> {
 			}
 			let i = |k: usize| if mesh.indices.is_empty() { k } else { mesh.indices[k] as usize };
 			let w = m64(&item.transform);
-			let c: Vec<f64> = (0..3)
-				.map(|axis| (0..3).map(|k| {
-					let p = mesh.positions[i(k)];
-					w[axis] * p[0] as f64 + w[4 + axis] * p[1] as f64 + w[8 + axis] * p[2] as f64 + w[12 + axis]
-				}).sum::<f64>() / 3.0)
-				.collect();
+			let wp = |k: usize| {
+				let p = mesh.positions[i(k)];
+				[0, 1, 2].map(|axis| w[axis] * p[0] as f64 + w[4 + axis] * p[1] as f64 + w[8 + axis] * p[2] as f64 + w[12 + axis])
+			};
+			let (a, b, cc) = (wp(0), wp(1), wp(2));
+			let c = [(a[0] + b[0] + cc[0]) / 3.0, (a[1] + b[1] + cc[1]) / 3.0, (a[2] + b[2] + cc[2]) / 3.0];
+			// only a triangle that faces the camera (or a double-sided one) must be hit through its centre
+			let e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+			let e2 = [cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]];
+			let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+			let cam = [list.camera.world[12] as f64, list.camera.world[13] as f64, list.camera.world[14] as f64];
+			let to_cam = [cam[0] - c[0], cam[1] - c[1], cam[2] - c[2]];
+			let facing = (n[0] * to_cam[0] + n[1] * to_cam[1] + n[2] * to_cam[2]) * if order::determinant(&w) < 0.0 { -1.0 } else { 1.0 };
+			let double = item.materials.first().and_then(|m| list.materials.get(m.0 as usize)).is_some_and(|m| matches!(m, Material::Standard { base, .. } | Material::Physical { base, .. } | Material::Basic { base, .. } if base.side == Side::Double));
+			if facing <= 0.0 && !double {
+				continue;
+			}
 			let clip: Vec<f64> = (0..4).map(|r| ps[r] * c[0] + ps[4 + r] * c[1] + ps[8 + r] * c[2] + ps[12 + r]).collect();
 			if clip[3] <= 0.0 {
 				continue;
@@ -191,8 +207,12 @@ pub fn check(inputs: &crate::cases::Inputs) -> Vec<CaseResult> {
 			}
 			let px = (((nx + 1.0) / 2.0) * target.width as f64) as u32;
 			let py = (((1.0 - ny) / 2.0) * target.height as f64) as u32;
+			// the pixel's centre must lie in the triangle's own projection: test the hit at the centroid's own ray
+			let _ = (px, py);
 			tried += 1;
-			if pick_list(&list, target, px.min(target.width - 1), py.min(target.height - 1)).is_none() {
+			let dir = [c[0] - cam[0], c[1] - cam[1], c[2] - cam[2]];
+			let l = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
+			if pick_ray(&list, cam, [dir[0] / l, dir[1] / l, dir[2] / l]).is_none() {
 				bad = Some(format!("nothing under ({px}, {py})"));
 				break;
 			}

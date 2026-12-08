@@ -1,0 +1,111 @@
+//! Lane picture-core on a draw list of its own (no corpus): the draw loop, the three outputs, a range into a raw
+//! sink, pick, overlays. `cargo test -j 2 -p cc-gpu --test picture-core -- --nocapture` prints the lane's sign line
+//! `picture-core sign: GpuRenderer ...` when the renderer drew.
+use cc_gpu::capture::{normalize_frame_range, RawSink};
+use cc_gpu::device::GpuRenderer;
+use cc_gpu::frame::*;
+use cc_gpu::Gpu;
+
+fn base() -> MaterialBase {
+	MaterialBase { opacity: 1.0, transparent: false, side: Side::Front, blend: Blend::Normal, depth_test: true, depth_write: true, alpha_test: 0.0, vertex_colors: false, polygon_offset: None, tone_mapped: true, fog: true }
+}
+
+/// A unit quad facing +z at the origin, red, seen from z = 3.
+fn quad_list(background: Background) -> DrawList {
+	let mesh = Mesh {
+		positions: vec![[-0.5, -0.5, 0.0], [0.5, -0.5, 0.0], [0.5, 0.5, 0.0], [-0.5, 0.5, 0.0]],
+		normals: vec![[0.0, 0.0, 1.0]; 4],
+		uvs: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+		indices: vec![0, 1, 2, 0, 2, 3],
+		topology: Some(Topology::Triangles),
+		..Default::default()
+	};
+	DrawList {
+		meshes: vec![mesh],
+		textures: vec![],
+		materials: vec![Material::Basic { base: base(), color: [1.0, 0.0, 0.0], map: None }],
+		items: vec![Item { mesh: MeshId(0), transform: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0], materials: vec![MaterialId(0)], pick: PickId(7), pick_sub: 2, visible: true, cast_shadow: false, receive_shadow: false, outline: true, render_order: 0, layer: Layer::Both }],
+		lights: vec![],
+		camera: Camera { world: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 3.0, 1.0], projection: Projection::Perspective { fov_y_deg: 45.0, aspect: 1.0, near: 0.1, far: 100.0, zoom: 1.0 }, lens: None, frame_aspect: None },
+		look: Look { tone_mapping: ToneMapping::None, exposure: 1.0, srgb_output: true, shadows: ShadowKind::Off, background, environment: None, environment_intensity: 1.0, fog: None, samples: 4, pixel_ratio: 1.0, letterbox: [0.0; 3], passes: vec![] },
+		overlays: vec![],
+		layer: Layer::PictureOnly,
+	}
+}
+
+fn px(p: &Pixels, x: u32, y: u32) -> [u8; 4] {
+	let i = ((y * p.width + x) * 4) as usize;
+	[p.rgba[i], p.rgba[i + 1], p.rgba[i + 2], p.rgba[i + 3]]
+}
+
+struct Frames(u32);
+impl FrameSource for Frames {
+	fn frame(&mut self, frame: u32) -> Result<DrawList, GpuError> {
+		self.0 += 1;
+		let mut l = quad_list(Background::Color([0.0, 0.0, 0.2]));
+		l.items[0].transform[12] = frame as f32 * 0.1;
+		Ok(l)
+	}
+}
+
+#[test]
+fn picture_core_draw_loop() {
+	let Ok(gpu) = Gpu::headless() else {
+		eprintln!("picture-core: skipped (no GPU)");
+		return;
+	};
+	let info = gpu.info();
+	let mut r = GpuRenderer::new(gpu);
+	let t = Target { width: 64, height: 64 };
+
+	// colour: the canvas-like target, sRGB encoded in the material; the clear is the background in the output space
+	let c = r.render(&quad_list(Background::Color([0.0, 0.0, 0.2])), t, Output::Color).expect("colour");
+	assert_eq!(px(&c, 32, 32), [255, 0, 0, 255], "the quad's centre");
+	let bg = (cc_gpu::passes::linear_to_srgb_js(0.2) * 255.0).round() as u8;
+	assert_eq!(px(&c, 1, 1), [0, 0, bg, 255], "the background");
+
+	// normal: (0, 0, 1) in view space as (0.5, 0.5, 1) linear, stored through the sRGB target
+	let n = r.render(&quad_list(Background::Color([0.0, 0.0, 0.0])), t, Output::Normal).expect("normal");
+	let half = (cc_gpu::output::srgb_encode(0.5) * 255.0).round() as i32;
+	let p = px(&n, 32, 32);
+	assert!((p[0] as i32 - half).abs() <= 1 && (p[1] as i32 - half).abs() <= 1 && p[2] == 255, "normal pass {p:?}");
+
+	// depth: the plate of the precise pass; the sky is black, the quad grey
+	let d = r.render(&quad_list(Background::Color([0.5, 0.5, 0.5])), t, Output::Depth).expect("depth");
+	assert_eq!(px(&d, 1, 1)[0], 0, "the depth plate's sky");
+	assert!(px(&d, 32, 32)[0] > 0, "the depth plate's quad");
+	let d2 = r.render(&quad_list(Background::Color([0.5, 0.5, 0.5])), t, Output::Depth).expect("depth again");
+	assert_eq!(d.rgba, d2.rgba, "the same plate twice");
+
+	// a range of three frames into a raw sink, in order, rows top down
+	let mut sink = RawSink::new(Vec::new());
+	let mut source = Frames(0);
+	let report = r.render_range(&mut source, 0, 2, 24.0, t, &mut sink).expect("range");
+	assert_eq!(report.frames, 3);
+	assert_eq!(sink.out.len(), 3 * 64 * 64 * 4);
+	assert_eq!(sink.ffmpeg_input_args().join(" "), "-f rawvideo -pix_fmt rgba -s 64x64 -r 24 -i -");
+
+	// pick: the quad's id under the centre, nothing in the corner
+	let hit = r.pick(&quad_list(Background::None), t, 32, 32).expect("pick").expect("a hit");
+	assert_eq!((hit.id, hit.sub), (PickId(7), 2));
+	assert!((hit.depth - 3.0).abs() < 1e-3, "pick depth {}", hit.depth);
+	assert!(r.pick(&quad_list(Background::None), t, 0, 0).expect("pick").is_none());
+
+	// an overlay line over the picture, never tone mapped
+	let mut l = quad_list(Background::Color([0.0, 0.0, 0.0]));
+	l.overlays.push(Overlay::Lines { space: Space::Screen, points: vec![[0.0, 4.5, 0.0], [64.0, 4.5, 0.0]], color: [0.0, 1.0, 0.0, 1.0], width_px: 3.0, depth_test: false, pick: PickId(0) });
+	let o = r.render(&l, t, Output::Color).expect("overlay");
+	assert_eq!(px(&o, 10, 4), [0, 255, 0, 255]);
+
+	println!("picture-core sign: GpuRenderer drew colour, normal, depth plate, a 3-frame range, pick and overlay on {} {}", info.backend, info.name);
+}
+
+#[test]
+fn picture_core_refusals() {
+	assert_eq!(normalize_frame_range(1.4, 2.6), Ok((1, 3, 3)));
+	assert_eq!(normalize_frame_range(-0.4, 3.0).map(|r| r.2), Ok(4));
+	assert_eq!(normalize_frame_range(5.0, 4.0), Err("Offscreen export needs an inclusive non-negative range, got 5..4".into()));
+	assert_eq!(normalize_frame_range(f64::NAN, 1.0), Err("Offscreen export needs an inclusive non-negative range of finite frames".into()));
+	assert_eq!(cc_gpu::passes::pass_file_name("depth").as_deref(), Ok("blocking-frame-depth.png"));
+	assert_eq!(cc_gpu::passes::pass_file_name("x"), Err("Unknown render pass: x".into()));
+}
