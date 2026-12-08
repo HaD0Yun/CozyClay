@@ -260,3 +260,54 @@ the offender answers are the same.
 - Gaps: contact gaps emulate three-mesh-bvh 0.9.16 (MIT) build and shapecast order, because the JS reads a triangle's
   normal by its tree slot (a JS bug kept as it is); a kernel-side gap query must keep this order or the bug's fix must
   land in both.
+
+## Bound in the kernel (lane told, round 5)
+
+The kernel answers what this group ports; the host keeps only the motion writer's model session.
+
+```
+ host (Node)                                   kernel (cozykernel serve, crate cc-kernel src/told.rs)
+ eval -> fulfilAsks ---- answer {words, ...} -> fulfil_asks_v (cc-told) over the session itself
+                    <--- writer {ask, args} ----   (stops where the writer would run: WRITER_PENDING)
+ runScene (model) -- compile.call {args} ------>  CompileTool (cc-told) -> cc_motion build, checks, told, sheets
+                  <-- answer, state ------------
+                    ---- answer {writer: {ask, name, result}} -> same steps again, writer = the record,
+                                                    install, fit, gaps/parts on cc-shape meshes (ShapeDrawn),
+                                                    facts, the session's own fulfil
+                    <--- answered [{ask, answer}] -
+```
+
+- `Drawn` is answered by crate cc-shape (`told.rs` `ShapeDrawn`): `buildSculptGroup` in its flat mode, the group
+  read as tops.js reads it (parts) and as gaps.js partsOf reads it (soups, float32, the three.js matrix order).
+- `fulfil_asks_v` passes `memoryKey` as the JS does (`key`, the session's name when none is given; before, a missing
+  key reached runMotion as none, which no oracle run met). `run_motion_v` takes the first step's run name
+  (`motion_run::name_next`). `CompileTool::state` gives the host the JS tool's `state` fields.
+- Removed with the binding: `bin/agent/human-kernel-install.mjs`; in `human-kernel-motion.mjs` the JS answer path
+  (runMotion, the door, the install editor, toldOf, peopleOf, noteOf, afterNote, writerDeps) and the switch
+  `COZYCLAY_KERNEL_MOTION` with the JS engine fallback (`useKernelMotion`); the host's JS recipe path
+  (`prepareSculpt`, `readRecipeText`, `refusedText`, the JS branch of `prepareRecipes`) and `COZYCLAY_JS_SHAPES`.
+  `src/lowvis/pi/harness.mjs` takes `compileTool` and loads the JS tool only without it.
+- Still JS and still imported (the Studio page's motion tool, not the kernel arm): `bin/agent/motion-door.mjs`
+  (agent-routes.mjs), `motion-run.mjs` (motion-door, lowvis-turn, motion-refit), `motion-fit.mjs`, `motion-facts.mjs`,
+  `motion-request.mjs`, `motion-engine.mjs`; `src/lowvis/pi/compile-tool.mjs` (harness.mjs without a tool,
+  motion-refit.mjs); `src/lowvis/studio/install.js`, `gaps.js`, `tops.js` (src/App.jsx, motion-run.mjs). The writer's
+  system prompt (`pi/prompt.mjs`) is still made in the host and loads engine-simple constants (no build).
+- Oracles on the bound kernel: `crates/cc-kernel/src/bin/told-answer-kernel.rs` (the answer oracle's files, with
+  ShapeDrawn, in process or `--via-kernel`) and `told-compile-kernel.rs` (each sequence through `compile.*` and in
+  process, call by call). `tools/oracle/told/oracle-answer.mjs` runs the removed JS with `--tree` at commit 7ce50923.
+
+Changed, not equal (THE POLICY of the round; each text stays true):
+- A half of a UTF-16 pair in a recipe answer (a `\u` escape of one, a text cut inside a pair, a JSON error quoting one)
+  is U+FFFD; a quoted half the JS writes as the six characters `\udXXX` is U+FFFD too, so a text cut at 900 units runs
+  5 units further. Measure: the answer is well-formed Unicode; every other character the same.
+- A JS TypeError's refusal names no JS file and line (the kernel has no JS stack): `engine error: Cannot read
+  properties of undefined (reading 'body')` without `(src/lowvis/engine-simple/engine.js:270)`.
+
+Measured on the bound kernel (2026-12-09; detail outside the repository):
+
+| measure | result |
+|---|---|
+| answer, 281 pairs plain / --set, through `answer` | 281 / 281 and 281 / 281 the same as the JS; --set in process with ShapeDrawn: 281 / 281 with parts and gaps |
+| writer's tool, pairs 1,788 / sequences 1,658, against the JS of the Mac | 1,787 / 1,788 and 1,575 / 1,658; every difference is cc-motion's or the JS runtime's (TypeError location 27, offender time limit 24, moveInside 20, clip bytes 7 + 1, null read 2, TypeError words 2, rope sag 1) |
+| writer's tool through `compile.*` against in process | pairs 1,788 / 1,788; sequences 8,267 / 8,343 calls, the rest the offender time limit under load |
+| recipe needs 28,658 | none left to the host; 28,108 byte for byte, 550 the U+FFFD change only |
