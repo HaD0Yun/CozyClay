@@ -1,52 +1,52 @@
 //! engine-simple/walk-top.js (19 lines), ported one to one. The JS is the specification: for the same input the
 //! same output (numbers within 1e-5, words exact); a behaviour that looks wrong is ported as it is and listed in
 //! native/kernel/PORT-MOTION.md. Checked by `cargo test -p cc-motion walk_top` against the module's traces
-//! (each adapter below runs its function on a trace sample). Written as stubs by tools/oracle/stubs.mjs.
-#![allow(unused_variables, unused_mut, unused_imports, clippy::all)]
+//! (each adapter below runs its function on a trace sample).
+#![allow(clippy::all)]
 use crate::js::JsVal;
 use crate::math::*;
-use crate::state::*;
-use crate::js::{FromJs, ToJs};
-use crate::trace::{Adapter, Call, Callback};
+use crate::trace::{Adapter, Call};
 use crate::types::*;
+
+use super::gait::jv;
 
 // ---- the module's exported values, as the JS has them at load ----
 pub const WALK_STRIDE: f64 = 0.75;
 pub const WALK_TOP: f64 = 1.625;
+const WALK_RATE: f64 = 130.0;
 
-/// `turnOnSpot(s, L, Nt)`. Traces: 16 calls reaching 1 of the 1 blocks the corpus reaches (1 in all).
+/// `turnOnSpot(s, L, Nt)`: s { kind, N }.
 pub fn turn_on_spot(s: &JsVal, l: f64, nt: f64) -> Res<bool> {
-	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
-	crate::trace::answer("walk-top.turnOnSpot").unwrap_or_else(|| todo!("walk-top.turnOnSpot"))
+	Ok(turn_on_spot_t(s.get("kind").str() == Some("push"), jv::num(s.get("N")), l, nt))
+}
+/// `turnOnSpot` on its two read fields: push (kind === "push") and N.
+pub fn turn_on_spot_t(push: bool, n: f64, l: f64, nt: f64) -> bool {
+	push || n - nt >= walk_frames(l)
 }
 
-/// `walkFrames(L)`. No trace: called only inside its module (checked through its callers' traces) or by no corpus pair.
-pub fn walk_frames(l: &JsVal) -> Res<()> {
-	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
-	crate::trace::answer("walk-top.walkFrames").unwrap_or_else(|| todo!("walk-top.walkFrames"))
+/// `walkFrames(L)`.
+pub fn walk_frames(l: f64) -> f64 {
+	ceil(l * 24.0 / WALK_TOP + 12.0)
 }
 
-/// `walkStep(v, max)`. Traces: 16 calls reaching 1 of the 1 blocks the corpus reaches (1 in all).
-pub fn walk_step(v: f64, max: f64) -> Res<f64> {
-	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
-	crate::trace::answer("walk-top.walkStep").unwrap_or_else(|| todo!("walk-top.walkStep"))
+/// `walkStep(v, max)`.
+pub fn walk_step(v: f64, most: f64) -> Res<f64> {
+	Ok(clamp(v * 60.0 / clamp(63.7 + 32.2 * v, 80.0, WALK_RATE), 0.25, most))
 }
 
 /// The trace adapters of this module: (exported JS name, run on a sample).
 pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	vec![
-	("turnOnSpot", |call: &mut Call| {
-	let mut s: JsVal = call.arg(0);
-	let mut l: f64 = call.arg(1);
-	let mut nt: f64 = call.arg(2);
-	let result_ = turn_on_spot(&s, l, nt);
-	call.done(result_)
-	}),
-	("walkStep", |call: &mut Call| {
-	let mut v: f64 = call.arg(0);
-	let mut max: f64 = call.arg(1);
-	let result_ = walk_step(v, max);
-	call.done(result_)
-	}),
+		("turnOnSpot", |call: &mut Call| {
+			let s: JsVal = call.arg(0);
+			let l: f64 = call.arg(1);
+			let nt: f64 = call.arg(2);
+			call.done(turn_on_spot(&s, l, nt))
+		}),
+		("walkStep", |call: &mut Call| {
+			let v: f64 = call.arg(0);
+			let most: f64 = call.arg(1);
+			call.done(walk_step(v, most))
+		}),
 	]
 }
