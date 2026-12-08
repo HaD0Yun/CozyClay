@@ -1,9 +1,13 @@
 //! Furniture slot `shot_inset` (furniture/mod.rs). Owner: lane bind-furniture-stage (PORT-BIND.md).
 //!
-//! The JS original: dualview.jsx 499 (the shot camera's inset pane and its letterbox). To bind: the meshes and overlays it draws for the session's state, the same as the
-//! JS draws them (the screen corpus and the bind corpus of PORT-BIND.md record its nodes, with owner marks), its pick
-//! proxies answered by the handles' pickers. Answers nothing until bound.
+//! The JS original: dualview.jsx's inset of the shot camera.
 use super::{Ctx, Furniture};
+use crate::page::session::Studio;
+use cc_doc::json::Value;
+
+pub fn record(_studio: &Studio) -> Value {
+	Value::Null
+}
 
 pub fn draw(_ctx: &Ctx) -> Furniture {
 	Furniture::default()
