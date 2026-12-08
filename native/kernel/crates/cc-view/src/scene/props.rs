@@ -242,6 +242,7 @@ pub fn set_props(graph: &mut Graph, scene: &Value, frame: f64, show: &EditorShow
 	let tracks = Tracks(&tracks_owned);
 	let selected = show.selection.iter().find_map(|s| s.strip_prefix("object:")).map(str::to_string);
 	let set = graph.add(Graph::ROOT, Node::group());
+	let mut placed: Vec<(&Value, usize)> = Vec::new();
 	for object in authored {
 		if is_effectively_hidden(object, authored, characters) {
 			continue;
@@ -296,17 +297,34 @@ pub fn set_props(graph: &mut Graph, scene: &Value, frame: f64, show: &EditorShow
 			}
 		}
 		let gid = graph.add(set, group);
+		placed.push((object, gid));
+	}
+	// a light aims once every record stands where this frame puts it (SetProps syncRef)
+	let worlds: Vec<(String, t::M4)> = placed.iter().map(|(o, gid)| (id_of(o).to_string(), graph.world(*gid))).collect();
+	for (object, gid) in placed {
+		let (object, gid): (&Value, usize) = (object, gid);
+		let id = id_of(object);
 		match renderer(object) {
 			"empty" => empty_marker(graph, gid),
 			"light" => {
 				let world = graph.world(gid);
-				let aim = object.get("light").and_then(|l| nullish(l.get("aim"))).and_then(|a| {
-					if a.get("id").is_some() {
-						todo!("screen-scene: scene-light-place.js aim at a record or a character")
+				// scene-light-place.js aimPoint over aimAtFor: a point, a record's middle (its pivot raised half its
+				// authored height, as placed now), or a cast member's hips (attachFrameMatrix with no bone)
+				let aim = object.get("light").and_then(|l| nullish(l.get("aim"))).and_then(|a| match a.get("id") {
+					None => Some([num_or(a.get("x"), f64::NAN), num_or(a.get("y"), f64::NAN), num_or(a.get("z"), f64::NAN)]),
+					Some(target) => {
+						let tid = target.as_str().unwrap_or("");
+						if let Some((_, w)) = worlds.iter().find(|(k, _)| k == tid) {
+							let height = authored.iter().find(|o| id_of(o) == tid).map_or(0.0, |o| num_or(o.get("height"), 0.0));
+							return Some(t::apply_m4([0.0, height / 2.0, 0.0], w));
+						}
+						if !characters.iter().any(|c| c.get("id").and_then(Value::as_str) == Some(tid)) {
+							return None;
+						}
+						attach_frame(tid, None).map(|m| [m[12], m[13], m[14]])
 					}
-					Some([num_or(a.get("x"), f64::NAN), num_or(a.get("y"), f64::NAN), num_or(a.get("z"), f64::NAN)])
 				});
-				scene_light(graph, gid, object, &world, aim)
+				scene_light(graph, gid, object, &world, aim, frame)
 			}
 			"effect" => effect_marker(graph, gid, object),
 			"cutout" => cutout(graph, gid, object),

@@ -3,8 +3,8 @@
 //! marker (bulb rings and rays, a spot's cone or a directional light's rays, an invisible pick volume), all on
 //! GIZMO_LAYER but the light.
 //!
-//! Not ported: flicker (object-look.js flickerAt over its noise; 0 lights flicker in the corpus: a flickering light
-//! here keeps gain 1, listed), a take's level track (`lvl`; placedTake writes none), glow (object-glow.js).
+//! With object-look.js `flickerAt` (the seeded value noise). Not ported: a take's level track (`lvl`; placedTake
+//! writes none), glow (object-glow.js).
 
 use super::three_geometry::{buffer_geometry, sphere_geometry};
 use super::three_object::{self as t, Draws, Graph, LightNode, Mat, Node, V3};
@@ -68,7 +68,7 @@ fn line_mat(color: &Value, opacity: f64) -> Mat {
 
 /// `aim`: where the light points this frame, as a world point, or None for the record's own -Y (scene-light-place.js
 /// aimPoint; an aim at a record or a character is resolved by the caller, None when not on stage).
-pub fn scene_light(graph: &mut Graph, group: usize, object: &Value, group_world: &t::M4, aim: Option<V3>) {
+pub fn scene_light(graph: &mut Graph, group: usize, object: &Value, group_world: &t::M4, aim: Option<V3>, frame: f64) {
 	let light = object.get("light").unwrap_or(&Value::Null);
 	let kind = light.get("type").and_then(Value::as_str).unwrap_or("point");
 	let shadow = light.get("shadow").and_then(Value::as_bool).unwrap_or(false);
@@ -78,7 +78,8 @@ pub fn scene_light(graph: &mut Graph, group: usize, object: &Value, group_world:
 	if object.get("lightCapped").and_then(Value::as_bool) != Some(true) {
 		let directional = kind == "directional";
 		let num = |k: &str| super::js::to_number(light.get(k).unwrap_or(&Value::Null));
-		let gain = 1.0;
+		// placeObjectLook: level (1: placedTake writes no level track) x flicker
+		let gain = flicker_at(object.get("id").and_then(Value::as_str).unwrap_or(""), frame, light.get("flicker"), 24.0);
 		let mut node = LightNode {
 			kind: match kind {
 				"spot" => "SpotLight",
@@ -151,4 +152,106 @@ pub fn scene_light(graph: &mut Graph, group: usize, object: &Value, group_world:
 	volume.visible = false;
 	volume.layers = GIZMO_MASK;
 	graph.add(marker, volume);
+}
+
+fn seed_of(id: &str) -> u32 {
+	let mut hash: u32 = 0x811c9dc5;
+	for c in id.chars() {
+		hash ^= c as u32;
+		hash = hash.wrapping_mul(0x01000193);
+	}
+	hash
+}
+fn lattice(seed: u32, cell: f64) -> f64 {
+	let cell = (cell as i64) as u32;
+	let mut h = (seed ^ cell.wrapping_mul(0x27d4eb2d)).wrapping_mul(0x165667b1);
+	h = (h ^ (h >> 15)).wrapping_mul(0x85ebca6b);
+	h = (h ^ (h >> 13)).wrapping_mul(0xc2b2ae35);
+	(h ^ (h >> 16)) as f64 / 0x7fffffff as f64 - 1.0
+}
+fn noise(seed: u32, t: f64) -> f64 {
+	let cell = math::floor(t);
+	let f = t - cell;
+	let s = f * f * (3.0 - 2.0 * f);
+	lattice(seed, cell) * (1.0 - s) + lattice(seed, cell + 1.0) * s
+}
+/// object-look.js `flickerAt(id, frame, amount, fps)`.
+pub fn flicker_at(id: &str, frame: f64, amount: Option<&Value>, fps: f64) -> f64 {
+	let n = match amount {
+		Some(Value::Num(_)) | Some(Value::Str(_)) => super::js::to_number(amount.unwrap()),
+		_ => f64::NAN,
+	};
+	let depth = if n.is_finite() { n.max(0.0).min(1.0) } else { 0.0 };
+	if !(depth > 0.0) {
+		return 1.0;
+	}
+	let seed = seed_of(id);
+	let t = (if frame.is_nan() { 0.0 } else { frame }) / (if fps > 0.0 { fps } else { 24.0 });
+	let n = 0.55 * noise(seed, t * 7.0) + 0.3 * noise(seed ^ 0x9e3779b9, t * 15.0) + 0.15 * noise(seed ^ 0x7f4a7c15, t * 31.0);
+	(1.0 + depth * 0.65 * n).max(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::oracle::{diff, read_json};
+
+	/// Seeded light records against the JS placeObjectLook (tools/light-ref.mjs in the lane notes), when given.
+	#[test]
+	fn lights_as_the_js() {
+		let Ok(path) = std::env::var("CC_VIEW_LIGHT_REF") else { return };
+		let cases = read_json(std::path::Path::new(&path));
+		let (mut n, mut same) = (0, 0);
+		for c in cases.as_arr().unwrap() {
+			let object = c.get("object").unwrap();
+			let frame = c.get("frame").and_then(Value::as_f64).unwrap();
+			let mut graph = Graph::new();
+			let num = |k: &str| object.get(k).and_then(Value::as_f64).unwrap();
+			let group = graph.add(Graph::ROOT, Node::group().at([num("x"), num("y"), num("z")]).rot([num("rotX") * DEG, num("rot") * DEG, num("rotZ") * DEG]));
+			let world = graph.world(group);
+			let aim = object.get("light").and_then(|l| l.get("aim")).filter(|a| !a.is_null()).map(|a| [a.get("x").and_then(Value::as_f64).unwrap(), a.get("y").and_then(Value::as_f64).unwrap(), a.get("z").and_then(Value::as_f64).unwrap()]);
+			scene_light(&mut graph, group, object, &world, aim, frame);
+			let mut light = Value::Null;
+			let mut cone = Value::Null;
+			for id in graph.traverse() {
+				let node = &graph.nodes[id];
+				if let Draws::Light(l) = &node.draws {
+					let o = |x: Option<f64>| x.map_or(Value::Null, Value::Num);
+					light = Value::obj(vec![
+						("type", Value::str(l.kind)),
+						("color", Value::str(t::hex_string(l.color))),
+						("intensity", Value::Num(l.intensity)),
+						("distance", o(l.distance)),
+						("angle", o(l.angle)),
+						("penumbra", o(l.penumbra)),
+						("decay", o(l.decay)),
+						("target", l.target.map_or(Value::Null, |m| Value::Arr(vec![Value::Num(m[12]), Value::Num(m[13]), Value::Num(m[14])]))),
+					]);
+				}
+				if node.user.iter().any(|(k, _)| k == "lightCone") {
+					cone = Value::Arr(node.quaternion.iter().map(|v| Value::Num(*v)).collect());
+				}
+			}
+			// three.js defaults the JS reports for what a kind does not set
+			let mut want = c.get("light").cloned().unwrap();
+			let kind = object.get("light").and_then(|l| l.get("type")).and_then(Value::as_str).unwrap();
+			if kind == "directional" {
+				want.set("distance", Value::Null);
+				want.set("decay", Value::Null);
+			}
+			if kind == "point" {
+				want.set("angle", Value::Null);
+				want.set("penumbra", Value::Null);
+			}
+			n += 1;
+			let got = Value::obj(vec![("light", light), ("cone", cone)]);
+			let want = Value::obj(vec![("light", want), ("cone", c.get("cone").cloned().unwrap())]);
+			match diff(&want, &got, object.get("id").and_then(Value::as_str).unwrap(), 1e-5) {
+				None => same += 1,
+				Some(d) => println!("{d:?}"),
+			}
+		}
+		println!("lights: {same} of {n} the same");
+		assert_eq!(same, n);
+	}
 }
