@@ -5,11 +5,10 @@
 //! side of it: `stageSceneObjects` (App.jsx 1917-1946: object-travel.js sceneObjectsAt, then object-hidden.js
 //! isEffectivelyHidden) and the take's object tracks (motion3/object-tracks.js).
 //!
-//! Not ported here, and listed: a sculpt's clay parts (useSharedSculpt: the shape group's meshes; the group and its
-//! selection cage are drawn), imported meshes (MESH_KIND), solid text (TextGeometry over the bundled typeface; flat
-//! text is drawn), the effects' particles (EffectsLayer, the picture group's), a carried prop's attach frame
-//! (stage-attach-frames.js, 1 record in the corpus), the pose-mode fade, materials (primitive-look.js and
-//! auto-flat.js are the picture group's: a Material::Program with the JS parameters stands in).
+//! Not ported here, and listed: a sculpt part's mesh (the shape group's; each part is drawn over a stand-in geometry,
+//! sculpt_parts.rs), imported meshes (MESH_KIND), the effects' particles (EffectsLayer, the picture group's), the
+//! pose-mode fade, materials (primitive-look.js and auto-flat.js are the picture group's: a Material::Program with the
+//! JS parameters stands in).
 
 use super::character_playback::Take;
 use super::js::{finite, nullish, num_or};
@@ -94,6 +93,52 @@ fn primitive(graph: &mut Graph, parent: usize, kind: &str, object: &Value) {
 	}
 	graph.add(parent, mesh);
 }
+
+/// JS `Sculpt` (useSharedSculpt over buildSculptGroup): one item per drawn part, named by its placed id, at its
+/// object-frame matrix (decomposed, as the JS sets position, quaternion and scale). The part's mesh is the shape
+/// group's (an empty geometry stands in, sculpt_parts.rs); the material is the picture group's (lookMaterial, or
+/// autoFlat under auto-colour). A part drawn through light (a preset whose physical transmission is above 0: glass)
+/// casts no shadow.
+fn sculpt(graph: &mut Graph, parent: usize, object: &Value) {
+	let auto = object.get("autoColor").filter(|v| match v {
+		Value::Null => false,
+		Value::Bool(b) => *b,
+		Value::Str(s) => !s.is_empty(),
+		Value::Num(n) => *n != 0.0 && !n.is_nan(),
+		_ => true,
+	});
+	let recipe = object.get("recipe").unwrap_or(&Value::Null);
+	let group = graph.add(parent, Node::group());
+	for d in super::sculpt_parts::drawn_parts(recipe) {
+		let preset = d.part.get("material").and_then(Value::as_str).filter(|m| MATERIAL_LOOKS.contains(m)).unwrap_or("clay");
+		let mat = match auto {
+			Some(c) => Mat::new("MeshStandardMaterial", "src/auto-flat.js#autoFlat", vec![("color", c.clone())]),
+			None => {
+				let kind = if PHYSICAL_LOOKS.contains(&preset) { "MeshPhysicalMaterial" } else { "MeshStandardMaterial" };
+				let field = |k: &str| d.part.get(k).cloned().unwrap_or(Value::Null);
+				Mat::new(kind, "src/material-look.js#lookMaterial", vec![("material", Value::str(preset)), ("finish", field("finish")), ("color", field("color")), ("size", field("size"))])
+			}
+		};
+		let cast = !(auto.is_none() && preset == "glass");
+		let scatter = super::sculpt_parts::is_scatter(d.part);
+		let gid = graph.geometry(g::Geometry::pending("shape"));
+		let mut mesh = Node::item(if scatter { "InstancedMesh" } else { "Mesh" }, gid, vec![mat]).shadows(cast, true);
+		let (p, q, sc) = t::decompose(&d.matrix);
+		mesh.position = p;
+		mesh.quaternion = q;
+		mesh.scale = sc;
+		mesh.name = d.id.clone();
+		mesh.user.push(("sculptPart".into(), Value::str(d.id.clone())));
+		if scatter {
+			mesh.user.push(("instances".into(), d.part.get("count").cloned().unwrap_or(Value::Null)));
+		}
+		graph.add(group, mesh);
+	}
+}
+
+/// material-presets.js MATERIAL_LOOKS: its names, and those with `physical` fields (MeshPhysicalMaterial).
+const MATERIAL_LOOKS: [&str; 14] = ["clay", "wood", "straw", "stone", "brick", "concrete", "metal", "glass", "ceramic", "plastic", "rubber", "fabric", "paper", "foliage"];
+const PHYSICAL_LOOKS: [&str; 4] = ["glass", "ceramic", "fabric", "foliage"];
 
 /// JS `EmptyMarker`: three coloured axes and an invisible pick volume, on GIZMO_LAYER.
 fn empty_marker(graph: &mut Graph, parent: usize) {
@@ -199,7 +244,7 @@ mod text {
 	}
 }
 
-/// text/text-object.jsx `TextObject`: the flat card (solid letters are not ported).
+/// text/text-object.jsx `TextObject`: the flat card, or solid letters (TextGeometry over the bundled typeface).
 fn text_object(graph: &mut Graph, parent: usize, object: &Value) {
 	let text = object.get("text").unwrap_or(&Value::Null);
 	let (width, height, rows) = text::layout(text);
@@ -348,11 +393,13 @@ pub fn set_props(graph: &mut Graph, scene: &Value, frame: f64, show: &EditorShow
 			"effect" => effect_marker(graph, gid, object),
 			"cutout" => cutout(graph, gid, object),
 			"mesh" => todo!("screen-scene: imported mesh (ImportedMesh; no reader, interface need 6)"),
-			"sculpt" => {}
+			"sculpt" => sculpt(graph, gid, object),
 			"text" => text_object(graph, gid, object),
 			k @ ("cube" | "sphere" | "capsule" | "cylinder" | "cone" | "plane") => primitive(graph, gid, k, object),
 			_ => {}
 		}
+		// placeObjectLook's glow (the light's half is placed with the light above)
+		super::object_glow::place_object_glow(graph, gid, object, frame);
 		if selected.as_deref() == Some(id) {
 			selection_box(graph, gid, object);
 		}

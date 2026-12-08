@@ -4,7 +4,7 @@
 //! GIZMO_LAYER but the light.
 //!
 //! With object-look.js `flickerAt` (the seeded value noise). Not ported: a take's level track (`lvl`; placedTake
-//! writes none), glow (object-glow.js).
+//! writes none). A glow is object_glow.rs.
 
 use super::three_geometry::{buffer_geometry, sphere_geometry};
 use super::three_object::{self as t, Draws, Graph, LightNode, Mat, Node, V3};

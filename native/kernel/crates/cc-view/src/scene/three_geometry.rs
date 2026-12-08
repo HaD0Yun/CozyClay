@@ -22,6 +22,8 @@ pub struct Geometry {
 	pub groups: Vec<(u32, u32, u32)>,
 	/// drawRange start and count (None: Infinity).
 	pub draw_range: (u32, Option<u32>),
+	/// Another group's mesh that is not built here (Some("shape"): a sculpt part): no vertices, summary null.
+	pub pending: Option<&'static str>,
 }
 
 fn f32s(v: &[f64]) -> Vec<[f32; 3]> {
@@ -35,6 +37,11 @@ fn v3(p: [f32; 3]) -> V3 {
 }
 
 impl Geometry {
+	/// A stand-in for another group's mesh (`group` names it): drawn as nothing, its summary null.
+	pub fn pending(group: &'static str) -> Geometry {
+		Geometry { pending: Some(group), ..Default::default() }
+	}
+
 	fn built(kind: &'static str, vertices: &[f64], normals: &[f64], uvs: &[f64], index: Option<Vec<u32>>, groups: Vec<(u32, u32, u32)>) -> Geometry {
 		Geometry { kind, position: f32s(vertices), normal: f32s(normals), uv: f32s2(uvs), index, groups, ..Default::default() }
 	}
@@ -62,6 +69,9 @@ impl Geometry {
 
 	/// page.js `geo(g)`: type, counts, groups, drawRange, local box, position sum, attribute names.
 	pub fn summary(&self) -> Value {
+		if self.pending.is_some() {
+			return Value::Null;
+		}
 		let (mut sx, mut sy, mut sz) = (0.0f64, 0.0f64, 0.0f64);
 		let mut min = [f64::INFINITY; 3];
 		let mut max = [f64::NEG_INFINITY; 3];

@@ -1,8 +1,8 @@
 //! The lane's own measure (PORT-screen.md part `draw`, restricted to what this lane draws): every draw the JS page
 //! recorded (start draws and frame steps) against `draw_at` + `summary` of the same document, frame and cameras.
 //! Compared: the items this lane draws (owner `sceneObjectId` or `characterPick`, or a layer-1 item with no owner:
-//! the floor), in traverse order, item by item by the pass line's rule; the lights; background and fog. Items of a
-//! sculpt record are counted apart (their meshes are the shape group's). The other lanes' items (key-light puck,
+//! the floor), in traverse order, item by item by the pass line's rule; the lights; background and fog. A sculpt
+//! part's item is compared without its geometry summary (its mesh is the shape group's). The other lanes' items (key-light puck,
 //! gizmos, editor handles, plan board, camera marks) are not this lane's and are left out on both sides.
 //!
 //!   CC_VIEW_ORACLE=<corpus>/js-a cargo test -j 2 -p cc-view --lib scene::oracle_scene -- --nocapture
@@ -37,9 +37,14 @@ fn category(item: &Value, doc: &Value) -> Option<String> {
 	None
 }
 
-fn strip(item: &Value) -> Value {
+/// Materials are the picture group's; a sculpt part's geometry is the shape group's mesh (compared once cc-shape
+/// lands), so a sculpt part is compared on kind, name, layers, owner, world, shadows, render order and instances.
+fn strip(item: &Value, category: &str) -> Value {
 	let mut i = item.clone();
 	i.remove("materials");
+	if category == "object:sculpt" {
+		i.remove("geometry");
+	}
 	i
 }
 
@@ -54,6 +59,7 @@ fn scene_draws_against_the_js() {
 	let mut cat: BTreeMap<String, (usize, usize)> = BTreeMap::new();
 	let (mut lights_same, mut atmo_same) = (0, 0);
 	let mut shown = 0;
+	let mut order_diff = 0;
 	let started = std::time::Instant::now();
 	let mut draw_time = 0.0f64;
 	for name in &names {
@@ -109,8 +115,18 @@ fn scene_draws_against_the_js() {
 					shown += 1;
 				}
 			}
-			let want: Vec<(String, Value)> = js_draw.get("items").and_then(Value::as_arr).unwrap().iter().filter_map(|i| category(i, &doc).map(|c| (c, strip(i)))).filter(|(c, _)| c != "object:sculpt").collect();
-			let mine: Vec<(String, Value)> = got.get("items").and_then(Value::as_arr).unwrap().iter().filter_map(|i| category(i, &doc).map(|c| (c, strip(i)))).collect();
+			let want: Vec<(String, Value)> = js_draw.get("items").and_then(Value::as_arr).unwrap().iter().filter_map(|i| category(i, &doc).map(|c| (c.clone(), strip(i, &c)))).collect();
+			let mine: Vec<(String, Value)> = got.get("items").and_then(Value::as_arr).unwrap().iter().filter_map(|i| category(i, &doc).map(|c| (c.clone(), strip(i, &c)))).collect();
+			// traverse order of the lane's items, across categories: the same sequence of categories on both sides
+			let seq = |v: &Vec<(String, Value)>| v.iter().map(|(c, _)| c.clone()).collect::<Vec<_>>();
+			if seq(&want) != seq(&mine) {
+				same = false;
+				order_diff += 1;
+				if shown < 40 {
+					println!("  {name} frame {frame}: the lane's items in another order");
+					shown += 1;
+				}
+			}
 			// align by category runs: compare item k of a category with item k of the same category
 			let mut by_cat: BTreeMap<String, (Vec<Value>, Vec<Value>)> = BTreeMap::new();
 			for (c, i) in want {
@@ -147,6 +163,7 @@ fn scene_draws_against_the_js() {
 		}
 	}
 	println!("scene part: {draws_same} of {draws} draws the same on this lane's items; lights {lights_same}, background and fog {atmo_same}; {:.1} s (draw_at + summary {:.3} s, {:.2} ms a draw)", started.elapsed().as_secs_f64(), draw_time, draw_time * 1000.0 / draws.max(1) as f64);
+	println!("lane items in another traverse order: {order_diff} draws");
 	println!("SCENE-DRAW-PARITY {draws_same}/{draws}");
 	for (c, (n, s)) in &cat {
 		println!("  {c}: {s} of {n} items the same");

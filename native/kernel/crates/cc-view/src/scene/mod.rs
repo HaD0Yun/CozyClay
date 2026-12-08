@@ -33,6 +33,7 @@ pub mod scene_light_place;
 pub mod scene_lights;
 pub mod scene_objects;
 pub mod sculpt_part_outline;
+pub mod sculpt_parts;
 pub mod skin;
 pub mod stable_items;
 pub mod stage_attach_frames;

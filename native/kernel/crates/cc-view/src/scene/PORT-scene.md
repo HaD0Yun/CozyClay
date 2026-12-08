@@ -23,7 +23,9 @@ it under PORT-screen.md's "Ported as it is" and "Interface needs".
 
 | check | inputs | same |
 |---|---|---|
-| this lane's items of every recorded draw (`oracle_scene.rs`) | 368 draws, 16,706 items | 368 of 368 draws; every item; lights 368; background and fog 368 |
+| this lane's items of every recorded draw (`oracle_scene.rs`), in traverse order | 368 draws, 32,610 items (15,904 of them sculpt parts) | 368 of 368 draws; every item; lights 368; background and fog 368. A sculpt part is compared without its geometry summary (the shape group's mesh) |
+| a sculpt's part list (`sculpt_parts.rs`, expandSculptParts and buildSculptGroup's filter), seeded parents, mirrors, cutters, unknown shapes | 390 recipes, 1,670 drawn parts | 390 (1e-9) |
+| glow (`object_glow.rs`), seeded glow fields, sizes, scales, flicker | 300 | 300 (1e-9) |
 | the cube look against three.js itself (`looks.rs`) | 54 pieces | 54, bit for bit (positions and indices) |
 | take playback (`stage_characters.rs`), seeded raw tracks | 48 posed draws | 48 |
 | routes (`object_path.rs`), seeded records | 300 routes x 6 frames | 300 |
@@ -45,11 +47,19 @@ it under PORT-screen.md's "Ported as it is" and "Interface needs".
 
 ## Not ported (and why)
 
-- A sculpt's clay parts (shared-sculpt.js and src/sculpt*: the shape group); its group and selection cage are drawn.
+- A sculpt part's mesh (sculpt-geometry.js builders, cutters, repeats, detail: the shape group). Each part is drawn as
+  an item with its name, owner, world and shadows over an empty stand-in geometry (`Geometry::pending("shape")`,
+  summary null); `sculpt_parts.rs` (expandSculptParts' list and matrices) is replaced by cc-shape's at the join.
+- Not the same: a glow's halo joins the record's group when the glow is first placed (object-glow.js), so it stands after the
+  selection cage when the record was selected first. The draw is made from the record at one frame, with no history:
+  the halo stands before the cage.
+- A mirrored sculpt subtree holding a shape the JS does not know throws in the JS (SCULPT_SHAPE_SPECS lookup); the
+  port mirrors it without throwing.
 - Imported meshes and characters (no reader: interface need 6); part colours (off in the page); the IK layer
   (motion/ik.js, PORT-screen.md: no); a take source with no `raw` (motion3 compile); a held track's `hold` channel.
 - Materials beyond their type and JS parameters (the picture group's): coplanar-depth.js ranks, primitive-look.js,
-  auto-flat.js, object-glow.js, object-colors.js. The effects' particles (EffectsLayer, picture group).
+  auto-flat.js, object-colors.js. A glow's emissive colour and intensity ride on the lit materials' parameters; its
+  halo is a Sprite (the billboard is the picture group's). The effects' particles (EffectsLayer, picture group).
 - sculpt-part-outline.jsx (sculpt mode's turntable layer), stable-items.js, character-rig.js, the remaining
   scene-objects.js record makers (create*, normalize*, serialize, load: they normalize through the shape group's
   sculpt-recipe.js and other groups' record modules).
