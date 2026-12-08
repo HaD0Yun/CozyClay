@@ -1252,26 +1252,60 @@ pub struct Text {
 	pub align: String,
 }
 
-/// JS `Number(v)` for the values a record holds.
-fn js_number(v: Option<&Value>) -> f64 {
+/// JS `Number(v)` for the values a record holds (an array through its string: one element is that element, none is 0).
+pub fn js_number(v: Option<&Value>) -> f64 {
 	match v {
 		None => f64::NAN,
 		Some(Value::Null) => 0.0,
 		Some(Value::Num(n)) => *n,
 		Some(Value::Bool(b)) => f64::from(*b as u8),
-		Some(Value::Str(s)) => {
-			let t = s.trim();
-			if t.is_empty() {
-				0.0
-			} else {
-				t.parse().unwrap_or(f64::NAN)
-			}
-		}
+		Some(Value::Str(s)) => string_to_number(s),
+		Some(Value::Arr(a)) => match a.as_slice() {
+			[] => 0.0,
+			[Value::Bool(_)] | [Value::Obj(_)] => f64::NAN,
+			[x] => js_number(Some(x)),
+			_ => f64::NAN,
+		},
 		Some(_) => f64::NAN,
 	}
 }
+/// JS StringToNumber: white space trimmed; empty is 0; `0x`, `0o`, `0b` integers; a decimal literal with an optional
+/// sign, or `Infinity`; anything else NaN.
+fn string_to_number(s: &str) -> f64 {
+	let t = js_trim(s);
+	if t.is_empty() {
+		return 0.0;
+	}
+	for (prefix, radix) in [("0x", 16), ("0X", 16), ("0o", 8), ("0O", 8), ("0b", 2), ("0B", 2)] {
+		if let Some(d) = t.strip_prefix(prefix) {
+			if d.is_empty() || !d.chars().all(|c| c.is_digit(radix)) {
+				return f64::NAN;
+			}
+			return d.chars().fold(0.0, |a, c| a * radix as f64 + c.to_digit(radix).unwrap() as f64);
+		}
+	}
+	let body = t.strip_prefix(['+', '-']).unwrap_or(t);
+	if body == "Infinity" {
+		return if t.starts_with('-') { f64::NEG_INFINITY } else { f64::INFINITY };
+	}
+	// digits, at most one point, at least one digit, then an optional exponent with digits
+	let (mant, exp) = match body.find(['e', 'E']) {
+		Some(i) => (&body[..i], Some(&body[i + 1..])),
+		None => (body, None),
+	};
+	let mant_ok = mant.chars().filter(|&c| c == '.').count() <= 1 && mant.chars().all(|c| c.is_ascii_digit() || c == '.') && mant.chars().any(|c| c.is_ascii_digit());
+	let exp_ok = exp.is_none_or(|e| {
+		let e = e.strip_prefix(['+', '-']).unwrap_or(e);
+		!e.is_empty() && e.chars().all(|c| c.is_ascii_digit())
+	});
+	if !mant_ok || !exp_ok {
+		return f64::NAN;
+	}
+	t.parse().unwrap_or(f64::NAN)
+}
+/// JS `String.prototype.trim`: WhiteSpace (with U+FEFF) and LineTerminator; U+0085 is not one.
 fn js_trim(s: &str) -> &str {
-	s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+	s.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
 }
 
 /// `normalizeText(value)`

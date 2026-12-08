@@ -82,6 +82,28 @@ pub fn rig_clay(tint: Rgb) -> (Rgb, Rgb) {
 	(body, color_mul(body, 0.62))
 }
 
+/// `placeProxyFigure(node, placement, fallbackY)`: the export's per-frame write of a box person's node from a sampled
+/// placement `{ x, y, z, rot, posture }`: (the node's position, its quaternion (Euler 0, proxyYaw(rot), 0), the posture
+/// the figure is posed to, the y used). A y that is not a finite number takes `fallback_y`; x and z are taken as they are
+/// and become numbers where the matrix is written (JS ToNumber: a missing one is NaN, null 0). A rot that is not a finite
+/// number is 0.
+pub fn place_proxy_figure(placement: &Value, fallback_y: f64) -> (V3, crate::looks::Q, String, f64) {
+	let num = |k: &str| match placement.get(k) {
+		Some(Value::Num(n)) => Some(*n),
+		_ => None,
+	};
+	let y = num("y").filter(|v| v.is_finite()).unwrap_or(fallback_y);
+	let yaw = proxy_yaw(num("rot").unwrap_or(f64::NAN));
+	// pose(posture = "stand"): an undefined posture is "stand"; any other value goes to boxPersonBox as it is
+	let posture = match placement.get("posture") {
+		None => "stand".to_string(),
+		Some(Value::Str(p)) => p.clone(),
+		Some(_) => String::new(),
+	};
+	let pos = [crate::text::js_number(placement.get("x")), y, crate::text::js_number(placement.get("z"))];
+	(pos, crate::looks::q_from_euler_xyz(0.0, yaw, 0.0), posture, y)
+}
+
 /// A box person (`model: proxy-figure`) at its placement (the matrix of the group ProxyFigure mounts: position,
 /// rotation [0, proxyYaw(rot), 0], scale), in its posture and tint.
 pub fn proxy_figure(character: &Value, placement: &crate::frame::Mat4) -> Fragment {
