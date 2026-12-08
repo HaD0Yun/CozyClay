@@ -249,16 +249,19 @@ fn stage_look(list: &mut f::DrawList, stage: &Value, show: &EditorShow) {
 	use cc_gpu::stage_set::{atmosphere, gradient_texture, Backdrop};
 	let a = atmosphere(stage, show.light_theme, show.grid);
 	let perspective = matches!(list.camera.projection, f::Projection::Perspective { .. });
-	// a built-in map is drawn once a thread (stage-hdr-map.js caches it the same way)
+	// a built-in map is drawn and converted once a thread (stage-hdr-map.js caches it the same way): the backdrop as
+	// an RGBA8 texture, the environment's floats
+	type Maps = (cc_gpu::frame::Texture, cc_gpu::frame::FloatTexture);
 	thread_local! {
-		static MAPS: std::cell::RefCell<Vec<(String, std::rc::Rc<cc_gpu::hdr::HdrMap>)>> = const { std::cell::RefCell::new(Vec::new()) };
+		static MAPS: std::cell::RefCell<Vec<(String, std::rc::Rc<Maps>)>> = const { std::cell::RefCell::new(Vec::new()) };
 	}
-	let hdr = |id: &str| -> Option<std::rc::Rc<cc_gpu::hdr::HdrMap>> {
+	let hdr = |id: &str| -> Option<std::rc::Rc<Maps>> {
 		MAPS.with(|c| {
 			if let Some((_, m)) = c.borrow().iter().find(|(k, _)| k == id) {
 				return Some(m.clone());
 			}
-			let m = std::rc::Rc::new(cc_gpu::hdr::builtin_map(id).ok()?.0);
+			let map = cc_gpu::hdr::builtin_map(id).ok()?.0;
+			let m = std::rc::Rc::new((cc_gpu::hdr::map_rgba8_texture(&map), cc_gpu::hdr::map_float_texture(&map)));
 			c.borrow_mut().push((id.to_string(), m.clone()));
 			Some(m)
 		})
@@ -273,12 +276,16 @@ fn stage_look(list: &mut f::DrawList, stage: &Value, show: &EditorShow) {
 		}
 		(Backdrop::Hdr(id), true) => {
 			if let Some(m) = hdr(id) {
-				list.textures.push(cc_gpu::hdr::map_rgba8_texture(&m));
+				list.textures.push(m.0.clone());
 				list.look.background = f::Background::Texture { texture: f::TextureId(list.textures.len() as u32 - 1), equirect: true };
 			}
 		}
 		(Backdrop::Color(c), true) => list.look.background = f::Background::Color([c[0] as f32, c[1] as f32, c[2] as f32]),
 		(_, false) => list.look.background = f::Background::Color(a.flat.map(|x| x as f32)),
+	}
+	// `scene.fog = new THREE.Fog(flat, near, far)`: the flat colour is the backdrop's horizon when an HDR map is the sky
+	if let Some(f::Fog::Linear { color, .. }) = &mut list.look.fog {
+		*color = a.flat.map(|x| x as f32);
 	}
 	list.look.exposure = a.exposure as f32;
 	list.look.environment_intensity = a.environment_intensity as f32;
@@ -287,7 +294,7 @@ fn stage_look(list: &mut f::DrawList, stage: &Value, show: &EditorShow) {
 	list.ext.environment_rotation = Some([0.0, a.rotation_y as f32, 0.0]);
 	if let Some(id) = a.environment.as_ref().and_then(Value::as_str) {
 		if let Some(m) = hdr(id) {
-			list.ext.environment_source = Some(cc_gpu::hdr::map_float_texture(&m));
+			list.ext.environment_source = Some(m.1.clone());
 		}
 	}
 }

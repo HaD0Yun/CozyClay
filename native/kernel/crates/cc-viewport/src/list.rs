@@ -12,7 +12,8 @@
 //! and 1); a sculpt part whose preset has a pattern takes the pattern program (`stage_set::pattern_material`, slot 2)
 //! with its tile (material-textures.js) added to the list once per pattern; a scatter part's instances each become an
 //! item with the instance's colour (three's `instanceColor`, which multiplies the material's colour, white for a
-//! tinted part: sculpt-colours.js applySculptColours), and a gradient part draws its vertex colours.
+//! tinted part: sculpt-colours.js applySculptColours), and a gradient part draws its vertex colours; under auto colour
+//! (autoFlat) a part takes neither, as buildSculptGroup with materialFor skips applySculptColours.
 use cc_doc::json::Value;
 use cc_gpu::frame::*;
 use cc_view::scene::SceneDraw;
@@ -266,6 +267,14 @@ pub fn gpu_list(draw: &SceneDraw, scene: &Value) -> (DrawList, Report) {
 				}
 			} else {
 				count(&mut report.sculpt_missing, "no owner object");
+			}
+		}
+		// applySculptColours runs only when buildSculptGroup is given no materialFor (sculpt-geometry.js 155): under
+		// auto colour (autoFlat) the part keeps no gradient and no instance tint
+		if !item.materials.iter().all(|m| matches!(&src.materials[m.0 as usize], Material::Program { program, .. } if program == "src/material-look.js#lookMaterial")) {
+			vertex_colors = false;
+			if let Some(i) = instances.as_mut() {
+				i.2 = None;
 			}
 		}
 		let mut mats = Vec::with_capacity(item.materials.len());
