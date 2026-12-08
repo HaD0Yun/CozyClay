@@ -1,0 +1,344 @@
+# Porting pose and IK editing to Rust: cc-pose (group pose)
+
+The Studio's pose and IK editing moves into `crates/cc-pose`: the IK solver and its keys (`src/motion/ik*.js`, range
+pins, fingers, the contact and collision fixes a drag runs), the motion domain's edits a project saves
+(`src/domains/motion.js` and its parts, the motion commands), the logic of the pose handles (`posestudio.jsx`,
+`pose-gizmo.js`, finger handles, key ghosts), the key bar's hand-overs, and the parts of the old solver `src/motion3`
+that these reach. A pose or IK edit becomes a kernel transaction; the document a project saves is the one the JS
+saves. The React panels (the pose library panel, the key bar, the range pin panel, the timeline) stay as they are.
+
+This is a PARITY PORT (PORT-FULL.md): the JS of this tree (`7ce50923`) is the specification and the measure is a
+comparison with it over a corpus, reported as counts. The owner allows changes and deletions in this round (the
+policy of `024e`): where exact sameness is blocked by something incidental (last float bits, the browser's frame
+timing, a value the JS draws at random, an API that cannot exist outside three.js) a lane may change the behaviour to
+the Rust one, provided it is no worse by a general measure it states, every text a model reads stays true, and the
+change is listed under "Changed" in its handoff. Where the JS has code made for one object, one motion or one scene,
+the port keeps it and names it with its rule number (rules 1, 2).
+
+## What pose editing reaches (measured, not read)
+
+The JS was run, not read: this tree's Studio in an owned headless Chrome, served by its own dev server with a trace
+wrapper on every exported function of every `src` module (`tools/oracle/pose/vite.trace.config.mjs`,
+`trace-hook.js`). Each wrapper counts its calls by their traced caller (a dynamic call graph) and, for the group's
+modules, records a few calls with their inputs and outputs. V8's precise coverage (call counts per function, inner
+functions too) runs beside it. The runs load 64 saved projects, play them, and take every pose and IK edit the
+editor has (the corpus below). `reach.mjs` then sorts every module of the static graph and every module of
+`src/motion3`:
+
+- reached from pose: an exported function called by a pose group function, or by a `src/motion3` function reached
+  that way (the closure over the caller edges; it does not go on through another owner's functions, so a generic
+  dispatcher such as the command bus's `actingAs` does not hand pose editing every command it runs);
+- reached otherwise: called during the runs only from outside the group (other Studio features);
+- loaded only: the module ran its top level, no function of it was called;
+- not loaded: the module never ran.
+
+| modules / lines | all | reached from pose | reached otherwise | loaded only | not loaded |
+|---|---|---|---|---|---|
+| the group's own (static graph) | 41 / 7,962 | 33 / 7,434 | 3 / 205 | 5 / 323 | 0 / 0 |
+| `src/motion3` | 210 / 23,095 | 10 / 889 | 27 / 2,466 | 162 / 18,815 | 11 / 925 |
+
+`src/motion3` reached from pose, by module and function (the rest of each module is not reached):
+
+| module | lines | functions reached from pose |
+|---|---|---|
+| `motion3/bricks/authored-keys.js` | 38 | authoredChannels authoredFrames authoredSpec |
+| `motion3/bricks/forward.js` | 86 | frameChannels roundChannels |
+| `motion3/bricks/reverse.js` | 55 | somaPose |
+| `motion3/bricks/soma.js` | 45 | toCozyPoint toSomaPoint toSomaRot somaFK |
+| `motion3/compiler/math.js` | 72 | add sub scale dot cross len norm clamp mul apply ry axisRot matFromQuat |
+| `motion3/compiler/skeleton.js` | 128 | createSkeleton |
+| `motion3/qa/checks.js` | 193 | allowance |
+| `motion3/rigs/index.js` | 55 | skeletonFor |
+| `motion3/take-baked.js` | 62 | normalizeBaked applyBaked |
+| `motion3/take-edit.js` | 155 | takeEditDuration takeEditLayout timelineToSource isIdentityEdit normalizeTakeEdit renderTakeEdit |
+
+The group's own modules the runs did not call (the oracle presses no button that reaches them): `motion/far-box.js` (farFromBox), `motion/fingertip-pick.js` (pickFingertip, claimFingertip), `motion/ik-key-json.js` (ikKeyJson, ikTrackKeyFromJson), `motion/physics-surface.js` (createSurfaceSampler), `poser/ui/rig-bridge.js` (poserSupports, createRigBridge, sameSignature). React components count by V8 coverage (`finger-handles.jsx`, `fix-original-ghost.jsx`, `pose-overlays.jsx` ran).
+
+Static graph (`callgraph.mjs`, the imports from the group's entry modules, following the group's own modules and
+`src/motion3`): the group's modules 7,962 lines, `src/motion3` 19,199 of its 23,095 lines, other owners' modules they import 4,311 + 626 (panels and viewport), `motion-v4` 93, Auto Pose 670 (measured at `7ce50923`).
+
+So of the old solver only what a timing edit, merged fixes, the skeleton table and its math, a drag's limb allowance
+and the key bar's hand-over need is reached (a take's playback goes through `character-playback.js`, which cc-view
+has ported); the rest of `src/motion3` is kept alive by other importers
+(the old motion tool `commands/motion3*.js`, `motion-v4/`, `studio-motion-visual.js`, ...), not by pose editing
+(deletion list below).
+
+## The oracle
+
+Files: `native/kernel/tools/oracle/pose/` (Node 24, no dependency; Chrome). Ports on the Mac: vite 5680, CDP 5681 to
+5687, the dev server's live-hub port 5689 (nothing serves it).
+
+| command | what |
+|---|---|
+| `node extract.mjs --from <runs> --out <corpus> [--count 64]` | the projects: every saved `project.json` (paths with `requests`, `req-` or a rows folder skipped unread), prose masked as the picture corpus masks it (plus `subject` and the take's writer notes `spec.lowvis`), identical documents once, a spread of `--count` chosen over what pose editing reads (rig model, take or none, saved pose, IK edits, pins, timing edits, fixes, cast size, take length, attachments, form) |
+| `POSE_TRACE=1 COZYCLAY_LIVE_PORT=5689 node node_modules/vite/bin/vite.js --config native/kernel/tools/oracle/pose/vite.trace.config.mjs --port 5680 --strictPort --host 127.0.0.1` (repo root) | the page with the trace wrappers |
+| `caffeinate -dims node oracle.mjs <corpus>/projects <run> [--cdp 5681] [--shard i/n] [--phase edit\|keys\|fixoff] [--resume] [--no-dumps]` | records a run: per project a session (below), its V8 coverage and the trace dumps (gzip); a failed session gets a fresh Chrome |
+| `caffeinate -dims node oracle.mjs <corpus>/projects <run b> --replay <run a> [--phase ...]` | the same sessions again: the same scrubs, the same concrete CDP events and the same actions with the same arguments |
+| `node compare.mjs sessions <run a> <run b> [--report f]` | session by session, step by step, by the rule below |
+| `node select.mjs <run> <traces> [--keep 16] [--merge]` | the module traces: per sampled function up to 16 calls spread over the projects and phases, the first distinct inputs of each |
+| `node compare.mjs traces <traces a> <traces b>` | samples matched by their inputs: the same inputs must give the same outputs |
+| `node compare-raw.mjs <traces a> <run b> [--no-subs]` | the same against a run's dumps without selecting them (no files written) |
+| `node reach.mjs <repo> <run> <out.json> --text <out.txt>`, `node deletions.mjs <repo> <reach.json> <out.json> --text <out.txt>` | what was reached; the motion3 deletion list with what keeps each module alive |
+| `node callgraph.mjs <repo>`, `node lanes.mjs <repo> <port-list.json>`, `node stubs.mjs <repo> <traces> <port-list.json> crates/cc-pose [--force]` | the static graph; the lane table (the one source of the table below); the stub files |
+
+A session (`sessions/<id>.json`) is: `setup` (frame count, cast, rigs, the active character) and `steps`, each
+`{ step, kind, args?, events?, receipt?, state }`. Kinds: `load`; `scrub` (to the ends and the quarters of the take);
+`play` (one second of playback, then put on the frame it ended on); `enter` and `leave` (keys 2 and 1); `drag` (a
+press on an exposed IK control to focus it, a drag of one of its picks, the ring, an axis tip or the control itself,
+by a seeded length and angle, and a press to let the focus go: at frame 0, the last frame and the middle, two each);
+`action` (through the Studio's own action path, `window.__cozyclay.runStudioAction`: `ik.applyPose` with the row's
+saved pose or the library default at the first and last frame; `motion.rangePin.apply` with a limb pin at the start
+of the take, a body pin at its end, an object pin in the middle, and a pin past the end; `motion.rangePin.remove`;
+`ik.moveKey` onto an occupied and onto its own frame; `ik.removeKey`; `motion.cut`, `motion.setSegmentSpeed`,
+`motion.trim`); `undo`, `redo` (Cmd+Z, Cmd+Shift+Z). The Fix mode off session (`<id>.fixoff.json`, `--phase fixoff`):
+Fix mode off (the Studio starts with it on, so a drag over a take makes a fix island), a drag that previews a
+whole-take range and Apply range, a second drag dropped by undo, Fix mode on again. The key bar session (`<id>.keys.json`, `--phase keys`): K at
+the first, middle and last frame, a drag and K between them, Breakdown, Ghosts on and off, Shift+K, Fill (MotionBricks
+is a model and is not run: this dev server has no model route, so the action refuses after the hand-over,
+`motion/pose-fill.js` poseKeysSpec, has run), undo, redo. A `state` is: the cast rows as the project file saves them
+(`pose`, `ikEdits`, the take's timing `edit` and merged fixes `baked`), the editor (camera, Pose mode, focus, frame,
+handle positions, range pins and residuals, undo history), and every bone's world matrix of every cast rig.
+
+Gestures are drawn from a seeded generator (the project id), resolved against the page as it stands, and written as
+the concrete events sent, so a replay and the port send the same ones. Every press waits until the view's camera has
+held still for five frames; every action waits for the frames that show it.
+
+"The same": numbers within `|a - b| <= 1e-5 * max(1, |a|, |b|)`, NaN only with NaN, infinities exactly; strings,
+booleans and null exactly; objects the same set of keys (key order free), arrays the same length item by item
+(PORT-FULL.md pass lines 1, 2, 6). Ids the JS draws at random (`fix-` and six base-36 characters,
+`domains/motion/fix-islands.js` newId; a take's `crypto.randomUUID` resource id) are compared by the order they
+first appear in.
+
+### The JS against itself (measured 2026-12-09, macOS arm64, Chrome 158)
+
+Run A recorded, run B replayed it (`--replay`), the same page, the same machine.
+
+| what | pairs | same | differ, with cause |
+|---|---|---|---|
+| sessions, step by step (64 edit, 64 key bar, 64 Fix mode off) | 192 | 190 | 2: a hips drag whose captured start pose differs between the runs (start quaternion by 3e-11, start position by up to 3 mm; `049e9eea29d933f2` and `b3122cdbb7343569`, step 11). Not traced further; the port is held to it as the floor |
+| module traces: run B's samples whose inputs equal a selected sample of run A, results and arguments after (`compare-raw.mjs --no-subs`; B's load, play, edit and key bar dumps) | 30,810 matched (of 85,343 B samples, 216 functions) | 30,804 | 6: `motion3/qa/com.js` balanceAt and `motion3/qa/ground.js` groundSole, physics overlay functions that read the live rig beyond their arguments (not ported here) |
+| the same with the recorded sub-calls | 30,810 | 30,609 | 201 in 13 functions: how many traced calls a sample makes changes with a cache warm on one run and cold on the other (`motion/ik.js` measureContactRadii, `motion/fix-collisions.js` buildCollisionCapsules, `motion3/rigs/index.js` skeletonFor, ...) |
+
+So a recorded result is a function of its recorded inputs; a session is a function of its events but for a hips drag's
+start pose in 2 of 192 sessions.
+
+## The corpus
+
+`<corpus>` (outside the repository; the lane briefs name the folder): `projects/` (64 masked projects), `projects.json` and
+`census.json` (features over all 1,285 distinct documents and over the chosen), `js-a/` (the recorded run: 192
+sessions, their V8 coverage, the first line of every trace dump in `heads/`), `js-b/` (its replay), `traces/` (the
+module traces of run A, 220 functions, 2,466 samples: what the lanes check against), `reach.json` and `reach.txt`,
+`deletions.json` and `deletions.txt`, `static-graph.json`. The raw dumps are not kept (about 3 GB a run); a lane that
+needs a function traced again reruns the oracle and `select.mjs`.
+
+What the saved projects hold (census of 1,381 `project.json`, 1,380 readable, 2,120 cast rows): 301 rows with a saved
+pose, 1,985 with a take (every one a `cozyclay.take.v3` with a raw track), 0 with IK edits, 0 with range pins, 0 takes
+with a timing edit and 0 with merged fixes. So every IK key, pin, residual, timing edit and fix in the corpus comes from
+the generated edits; the loading of saved ones is checked through the sessions' undo, redo and the document each step
+saves.
+
+## The crate
+
+`crates/cc-pose` (workspace member; depends on `cc-doc` and `cc-view`).
+
+| path | what | written by |
+|---|---|---|
+| `src/types.rs` | the shared types (below) | map, read only for lanes |
+| `src/trace.rs` | the trace format's decoder (`TVal`, `decode`), the rule (`same`), the check (`check_module`), the answers of other lanes' stubs (`answer`), adapter conversions, `rig_of` (a traced three.js rig as a `Rig`) | map, read only |
+| `src/m/mod.rs`, `tests/traces.rs`, `tests/harness.rs` | the module list, one trace test per module, the harness on itself | map (generated by `stubs.mjs`), read only |
+| `src/m/<module>.rs` | one JS module: a typed stub (`todo!`) per exported function, its adapter (`ADAPTERS`) | the module's lane |
+
+Check a module: `CC_POSE_TRACES=<corpus>/traces cargo test --release -j 2 -p cc-pose --test traces -- --exact <rust module name>`
+prints `<module>: F traced functions, P of N samples pass (S not ported)` and passes when all N pass. The harness on
+itself: `cargo test --release -j 2 -p cc-pose --test harness -- --nocapture` (measured: 220 functions, 2,466 samples decode
+and equal themselves; 1,206 of 1,206 results moved past the tolerance are caught).
+
+Rules for a lane:
+- Write only the files of its scope. Retype a stub and its adapter freely; keep the signature of a function another
+  lane calls (list below). A field missing from `types.rs` goes into the lane's own module and is named in its
+  handoff.
+- A JS function that changes its arguments in place (a three.js rig, an IK state) is checked on the arguments as the
+  call left them (`after`): its Rust takes `&mut` and the adapter writes the changed value back into `call.args`.
+- A callee of another lane that is still a stub answers, inside a trace check, with the result the JS call recorded
+  (`trace::answer("motion/ik.js#solveIk")`, in order). Only the result: a sample that needs a callee's change to its
+  arguments passes once that callee is ported. Such samples are the only cross-lane wait. How many calls a sample
+  made depends on the page's caches (a cache warm on one run and cold on another, measured below): a port that keeps
+  the same first-call caches makes the same calls; `answer` hands out what was recorded, in order, and nothing more.
+- three.js math through `cc_view::scene::three_object` (three.js r187's order of operations); add there only through
+  the join. Transcendentals through `cc_doc::math` (the workspace's `libm`).
+- No new dependency. Cargo with `-j 2`, one target directory per worktree.
+- A function the runs did not reach is ported from reading when the Studio can still call it (a panel button, a menu,
+  a key the oracle did not press) and listed in the handoff with how it is checked (a unit test from the JS read);
+  when nothing in the tree calls it, it is not ported and goes to the deletion list.
+
+## The pass line
+
+1. Each lane: every module of its scope passes its traces (the command above), and the sessions of its edits pass
+   through the port once pose-bind has bound them.
+2. The whole (pose-bind): the port replays every recorded session (`js-a/sessions`, the same concrete events and
+   actions) on the kernel and writes the same session files; `compare.mjs sessions js-a <port run>` gives `missing 0`
+   and every session the same, except steps whose first difference is traced (module traces of the function where it
+   starts) to a last-bit difference of a transcendental function, each shown with its cause and counted next to the
+   floor (the JS against itself above). The document each step saves is the JS's (rule 1 and 2 of the pass line).
+3. How it looks (the handles, the ghosts, the pinned limbs) is judged by the owner (rule 0): pose-bind puts frames of the
+   port beside the JS page's in the round's sheets folder (`sheets/pose/`, named in the lane brief).
+
+## Shared types (`src/types.rs`)
+
+`V3`, `Q`, `M4`, `IDENTITY` and `Take` are cc-view's (three.js math; a saved raw take decoded and placed). `Rig` is
+the rig as the Studio holds it (rig-model.js buildRigModel: the root group in centimetres, the bones of the rig JSON,
+the two skinned meshes `Figure_Surface` and `Figure_Joints` cut from the look; nodes in traverse order, world
+matrices, `pose_bind` = userData.poseBind of poses.js primeBindPose). cc-view's `RigModel` holds the bones only and
+draws no skin; the IK measures (contact radii and heights, the collision capsules, the physics surface) read the
+skin, so `Rig` carries it (`MeshData`). `TrackKey` (a key of one track: chain or joint quaternions, a target or hips
+position, the raw rotations under a delta key, chain positions, keepTranslations, correctionRange, blend, pin, fix),
+`IkKeys` (frame to track to key, insertion order), `RangePin` and `PinTarget`, `Chain` and `FkJoint` and `IkRig`
+(resolveIkRig's answer), `IkState`, `MotionLayer` (a character's motion layer as the domain keeps it and a project
+saves it).
+
+## Lanes
+
+| node | title | scope (write only these) | JS modules (lines) | depends on |
+|---|---|---|---|---|
+| pose-ik | IK solver core: chains, solves, keys and their evaluation, fix weights | `crates/cc-pose/src/m/{motion_ik,motion_find_bone,motion_fix_weight,motion_fix_keys}.rs` | motion/ik.js 1,277, motion/find-bone.js 13, motion/fix-weight.js 92, motion/fix-keys.js 89 = 1,471 | none |
+| pose-rig | Rig side: the rig's skin, bind pose and pose library, fingers, the skeleton table and its math, key JSON | `crates/cc-pose/src/m/{rig_model,poses,motion_fingers,motion_ik_key_json,motion_placement_keys,motion3_rigs_index,motion3_compiler_skeleton,motion3_compiler_math}.rs` | rig-model.js 160, poses.js 315, motion/fingers.js 169, motion/ik-key-json.js 45, motion/placement-keys.js 26, motion3/rigs/index.js 55, motion3/compiler/skeleton.js 128, motion3/compiler/math.js 72 = 970 | none |
+| pose-collide | Body collision: capsules, blockers, contact projection | `crates/cc-pose/src/m/{motion_fix_collisions,motion_far_box,motion_collision_blockers,motion_contact_project}.rs` | motion/fix-collisions.js 849, motion/far-box.js 17, motion/collision-blockers.js 290, motion/contact-project.js 143 = 1,299 | none |
+| pose-drag | Drags and range pins: drag clamp and bake, pin bake, physics review keys | `crates/cc-pose/src/m/{motion_ik_drag,motion3_qa_checks,motion_range_pin,range_pin_object_transform,motion_physics_review}.rs` | motion/ik-drag.js 278, motion3/qa/checks.js 193, motion/range-pin.js 299, range-pin-object-transform.js 19, motion/physics-review.js 118 = 907 | none |
+| pose-take | Takes and keyed poses: timing edits, merged fixes, saved take source, intent codec, fix islands, key bar hand-over | `crates/cc-pose/src/m/{motion3_take_edit,motion3_take_baked,commands_motion_timing,domains_motion_take_source,domains_motion_motion_intent_codec,domains_motion_motion_range_pin_rules,domains_motion_fix_islands,motion_pose_fill,motion3_bricks_authored_keys,motion3_bricks_forward,motion3_bricks_reverse,motion3_bricks_soma,motion_pose_breakdown,motion_pose_key_door}.rs` | motion3/take-edit.js 155, motion3/take-baked.js 62, commands/motion-timing.js 59, domains/motion/take-source.js 62, domains/motion/motion-intent-codec.js 64, domains/motion/motion-range-pin-rules.js 28, domains/motion/fix-islands.js 166, motion/pose-fill.js 49, motion3/bricks/authored-keys.js 38, motion3/bricks/forward.js 86, motion3/bricks/reverse.js 55, motion3/bricks/soma.js 45, motion/pose-breakdown.js 54, motion/pose-key-door.js 32 = 955 | none |
+| pose-domain | The motion domain: a character's motion layer, its edits as transactions, the IK editing controller, the motion commands | `crates/cc-pose/src/m/{domains_motion,domains_motion_pose_keys,commands_motion}.rs` | domains/motion.js 969, domains/motion/pose-keys.js 47, commands/motion.js 96 = 1,112 | none |
+| pose-handles | Pose and IK handles: FK swing handles, IK handles and their compound manipulator, range pin marker | `crates/cc-pose/src/m/{posestudio}.rs` | posestudio.jsx 1,364 = 1,364 | none |
+| pose-ghosts | Handle helpers (gizmo rings, picks, exposure), ghosts, finger handles, pose entry and fade, Auto Pose hand-over | `crates/cc-pose/src/m/{pose_gizmo,motion_ik_pick,motion_ik_exposure,motion_fingertip_pick,pose_key_ghosts,fix_original_ghost,finger_handles,pose_overlays,pose_entry,pose_fade,ik_camera,poser_ui_rig_bridge}.rs` | pose-gizmo.js 96, motion/ik-pick.js 24, motion/ik-exposure.js 48, motion/fingertip-pick.js 21, pose-key-ghosts.jsx 86, fix-original-ghost.jsx 60, finger-handles.jsx 128, pose-overlays.jsx 17, pose-entry.js 67, pose-fade.js 88, ik-camera.js 3, poser/ui/rig-bridge.js 124 = 762 | none |
+| pose-bind | Bind cc-pose into the kernel (pose and IK edits as transactions, the saved document as the JS saves it) and into the viewport's handles; delete the JS it replaces | `crates/cc-pose/src/{lib.rs,bind.rs,bind/**}`, `crates/cc-pose/tests/sessions.rs`, `crates/cc-kernel/src/pose.rs` (+ its `mod` line and the `pose` method's dispatch line in `crates/cc-kernel/src/lib.rs`), `crates/cc-viewport/src/pose.rs` (+ its `mod` line), the `cc-pose` dependency lines of `crates/cc-kernel/Cargo.toml` and `crates/cc-viewport/Cargo.toml`, `src/kernel/pose-kernel.js` (new), the lines of `src/App.jsx`, `src/domains/*.js`, `src/shell/PoseKeyBar.jsx` and `src/range-pin-panel.jsx` that import, mount or call the deleted modules, the deletions below, `native/kernel/tools/oracle/pose/replay-port.mjs`, a new section at the end of `PORT-pose.md` and `CONTRACT.md` | the bindings (below) | pose-ik, pose-rig, pose-collide, pose-drag, pose-take, pose-domain, pose-handles, pose-ghosts |
+
+The measure of each lane (traces at `<corpus>/traces`, sessions at `<corpus>/js-a/sessions`; the counts are the
+traced functions and samples of its scope; every stub answers "not ported" today, 0 of 2,466 samples pass):
+
+| node | traces | beside the traces |
+|---|---|---|
+| pose-ik | 36 functions, 537 samples | - |
+| pose-rig | 34 functions, 428 samples | the skin: the two skinned meshes the port builds (position, skinIndex, skinWeight, index; counts exact, numbers by the rule) against the ones every traced rig carries (`trace::rig_of` on `motion/ik.js/resolveIkRig.json` args[0]); `motion/ik-key-json.js` (not reached: the auto-key drag end with Fix mode off) from reading, with unit tests from the JS |
+| pose-collide | 6 functions, 96 samples | `motion/far-box.js` farFromBox (not reached) through its callers once they reach it, else unit tests from the JS |
+| pose-drag | 16 functions, 256 samples (of `motion3/qa/checks.js` only `allowance` is reached and ported) | the range pin steps of the sessions (`motion.rangePin.apply` receipts and residuals) once pose-bind replays them |
+| pose-take | 49 functions, 617 samples | the key bar sessions' `fill` steps: poseKeysSpec's spec (traced) |
+| pose-domain | 3 functions, 18 samples | the sessions' steps that only edit the document (`ik.moveKey`, `ik.removeKey`, `motion.rangePin.remove`, `motion.cut`, `motion.setSegmentSpeed`, `motion.trim`, their undo and redo): the cast rows each step saves (`state.doc`), with the solver's answers taken from the recorded state where a step needs them |
+| pose-handles | 1 function, 1 sample (the components are not traced) | the drag steps of the sessions: from a step's events, the view's camera and the handles and bones of the step before, the same solver calls in the same order (`state.solves`: function, kind, track, numbers by the rule) and the same focus |
+| pose-ghosts | 17 functions, 204 samples | the key bar sessions' ghost counts and frames (`state.ghosts`); `poser/ui/rig-bridge.js` (Auto Pose needs its model, absent from a dev tree): unit tests from the JS run in Node on the poser's own test cases (`test/poser`) |
+| pose-bind | all of the above | the whole: every recorded session replayed on the kernel, `compare.mjs sessions <corpus>/js-a <port run>`: missing 0, every session the same but the floor's two, each other difference shown with its cause; frames for the owner in the sheets folder |
+
+Calls across lanes (keep these signatures):
+- pose-ik gives: motion/find-bone.js findBone; motion/ik.js IK_TRACKS MID_TRACKS applyBodyContact bindWorldPosition clampIkTargetToFloor createIkState findBone hasBindPose ikBakeKeyframe ikControlIsExposed ikEvaluate ikKeyframes ikPlantFeet ikRemoveKeyframe ikSeedTargets ikSolvePlantedFeet ikTouch measureContactRadii resolveIkRig restWorldPosition solveEffectorSwing solveHipsTranslate solveHipsTranslateToFloor solveIk solveMidJoint solveSwingAngle; motion/fix-weight.js holdBones islandsOf partOf; motion/fix-keys.js KEY_EASE convertBandKeys isFixKey isRestKey.
+- pose-rig gives: poses.js DEFAULT_POSE POSE_BONES applyHipsOffset applyPose normalizeBoneName primeBindPose restoreBindPositions; motion/fingers.js fingerTip fingersOf resolveFingers restFingers solveFingerGesture; motion3/compiler/math.js T add angle apply axisRot clamp cross dist dot len matFromQuat mul norm ry scale sub; motion3/rigs/index.js skeletonFor; motion/placement-keys.js PLACEMENT_TRACK placementRows placementTrackKey samplePlacement; motion/ik-key-json.js ikKeyJson ikTrackKeyFromJson.
+- pose-collide gives: motion/fix-collisions.js buildCollisionCapsules; motion/collision-blockers.js blockerCharacterId characterBlockers; motion/contact-project.js createContactProjector.
+- pose-drag gives: motion/range-pin.js applyRangePin captureRangePinTarget normalizeRangePin rangePinTargetWorld rangePinTracks removeRangePinKeys; motion/ik-drag.js bakeIkDragKey bakeIkDragRange chainsChangedBy clampDragTarget ikDragRecord ikDragTouch solveDragTarget; motion/physics-review.js copyPhysicsKeys; range-pin-object-transform.js rangePinObjectMatrixAt.
+- pose-take gives: domains/motion/motion-range-pin-rules.js ensureRangePinState overlappingRangePin rangePinConflictFrames rangePinOverlapMessage sameRangePinPreview; domains/motion/fix-islands.js bakeFixIsland; domains/motion/take-source.js compileTakeSource normalizeTakeSource renderTakeEdit takeSource; motion3/take-baked.js applyBaked; domains/motion/motion-intent-codec.js cloneRangePin decodeMotionKeys decodeRangePinResiduals decodeRangePins emptyMotionLayer encodeMotionKeys encodeRangePinResiduals encodeRangePins sameMotionIntent; commands/motion-timing.js registerTiming timingDeclarations; motion/pose-key-door.js usePoseGhosts.
+- pose-ghosts gives: ik-camera.js chooseIkEntryPose; motion/ik-pick.js pickIkHit; motion/ik-exposure.js blockerDistanceTo exposureProbe; pose-gizmo.js ROTATION_AXES backFaceFade bindQuaternionOf handleColor ringAngle rotationFromBindDeg rotationReadout.
+
+In short: the drag lane, the domain and the handles call into the IK core and the rig side; the IK core calls the
+rig side (bones, fingers, poses); the domain calls every lane; the ghosts and the handles read the rig side. The
+whole graph: `tools/oracle/pose/callgraph.mjs` (static), `reach.json` (the caller edges the runs measured).
+
+The waits: none for the eight porting lanes (their modules are checked on their own traces, other lanes' callees
+answered from the recording); pose-bind waits for all eight.
+
+## Not ported, and why
+
+| what | lines | why |
+|---|---|---|
+| `src/motion3` but the modules in the lane table | 22,206 | nothing in pose editing, loading or playing reaches it (measured, above); other features keep it (deletion list) |
+| the compile of a take saved without a raw track (`domains/motion/take-source.js` compileTakeSource's `compileSpec` branch: `motion3/pipeline.js` and what it imports) | part of the above | 0 of 1,985 saved takes; the kernel already counts such a take as not read (CONTRACT-HUMAN.md 2.2) |
+| Fill's compile, QA and install (`commands/motion3-fill.js` and the `motion.compile` path it ends in) | part of the above | Fill hands the keyed poses to MotionBricks, a model; this round runs no model. Its hand-over (`motion/pose-fill.js` poseKeysSpec and what it runs: `motion3/bricks/authored-keys.js`, `forward.js`, `reverse.js`, `soma.js`) is ported (pose-take); `motion.fill`'s own steps before its model request (`motion3/poses.js` expandPoses, `bricks/fill-src.js` isFillKey) go with this decision. **Owner decision**: whether Fill's answer is compiled by the kernel's motion engine (cc-motion) or Fill goes (rule 3) |
+| Auto Pose (`src/poser/*.js`, `poser/ui/*` but `rig-bridge.js`, `native/pose-rs` as Auto Pose uses it) | about 2,900 | a model that runs in the page; it stays. Its hand-over to the solver, `poser/ui/rig-bridge.js` (reading the rig's pose, writing solved bones, the tracks a release keys), is ported (pose-ghosts) |
+| the React panels: `PoseStudioPanel` and `PoseTileGrid` (in `posestudio.jsx`), `shell/PoseKeyBar.jsx`, `range-pin-panel.jsx`, `motion/timeline.jsx`, `motion/take-segments.jsx`, `motion/TimelineFixIslands.jsx` | - | panels stay; what their buttons run is ported where it is this group's |
+| `pose-thumbs.js` (the pose library's tile pictures) | 141 | a picture: a three.js render of the rig in a pose; it goes with the picture group's thumbnails |
+| `motion-v4/track/literal.js` compileRawSource and placedTake, `character-playback.js` | 164 | cc-view has them (screen-scene, `scene/character_playback.rs`); cc-pose uses cc-view's |
+| imported rigs (`character-rig.js` imported paths, `motion3/rigs/retarget.js`, `adapt*.js`, `read-skeleton.js`) | about 700 | 0 imported characters in the corpus; screen-scene left them out too |
+| `motion/center-of-mass.js`, `motion/physics-support.js`, `motion/physics-surface.js`, the rest of `motion/physics-review.js` (all but copyPhysicsKeys), `motion/ground.js`, `motion/sample-motions.js`, `motion/rig-snapshot.js`, `motion/waypoints.js` | about 530 | not pose editing: the agent's motion facts, the sample motions panel, the export rig snapshot and the root path (other groups) |
+| `made-pose.js` | 67 | made cards (scene records), not body poses |
+
+## Deletion list
+
+When pose-bind has bound cc-pose (the kernel answers every pose and IK edit, the page's Pose mode draws from cc-view
+and cc-gpu), it deletes in the same change the JS cc-pose replaces and its switch, except a file that code not yet
+ported still imports; then it lists who. Today, by file:
+
+1. The group's modules nothing outside the group imports: delete with the binding: `commands/motion-timing.js`, `domains/motion/motion-range-pin-rules.js`, `domains/motion/pose-keys.js`, `finger-handles.jsx`, `ik-camera.js`, `motion/contact-project.js`, `motion/far-box.js`, `motion/find-bone.js`, `motion/fingertip-pick.js`, `motion/ik-drag.js`, `motion/ik-exposure.js`, `motion/ik-key-json.js`, `motion/ik-pick.js`, `motion/range-pin.js`, `motion3/bricks/authored-keys.js`, `motion3/take-baked.js`, `range-pin-object-transform.js`.
+2. The group's modules others still import (who must change first; a panel keeps its file only for what it shows):
+
+| module | still imported by |
+|---|---|
+| `commands/motion.js` | `commands/index.js` |
+| `domains/motion.js` | `App.jsx` |
+| `domains/motion/fix-islands.js` | `motion/TimelineFixIslands.jsx`, `shell/FixTools.jsx` |
+| `domains/motion/motion-intent-codec.js` | `fix-send.js` |
+| `domains/motion/take-source.js` | `commands/elements/take-read.js`, `document-mirrors.js`, `scenes.js` |
+| `fix-original-ghost.jsx` | `App.jsx` |
+| `motion/collision-blockers.js` | `studio-agent-motion.js` |
+| `motion/fingers.js` | `panels/FingerPanel.jsx`, `shell/pose-controls.js` |
+| `motion/fix-collisions.js` | `studio-agent-motion.js` |
+| `motion/fix-keys.js` | `motion/TimelineFixIslands.jsx` |
+| `motion/fix-weight.js` | `fix-send.js`, `motion/TimelineFixIslands.jsx`, `shell/FixTools.jsx` |
+| `motion/ik.js` | `App.jsx`, `domains/cast.js`, `domains/scenes.js`, `fix-send.js`, `motion/center-of-mass.js`, `motion/physics-support.js`, `motion/physics-surface.js`, `studio-agent-motion.js` |
+| `motion/physics-review.js` | `domains/cast.js`, `studio-agent-motion.js`, `studio-app-binding.js` |
+| `motion/placement-keys.js` | `domains/cast-placement.js`, `root-path.js` |
+| `motion/pose-breakdown.js` | `shell/PoseKeyBar.jsx` |
+| `motion/pose-fill.js` | `shell/PoseKeyBar.jsx` |
+| `motion/pose-key-door.js` | `motion/timeline.jsx`, `shell/PoseKeyBar.jsx` |
+| `pose-entry.js` | `App.jsx` |
+| `pose-fade.js` | `App.jsx`, `props.jsx`, `render-passes.js` |
+| `pose-gizmo.js` | `poser/ui/PoserHandles.jsx`, `poser/ui/poser-marks.jsx` |
+| `pose-key-ghosts.jsx` | `App.jsx` |
+| `pose-overlays.jsx` | `App.jsx` |
+| `poser/ui/rig-bridge.js` | `poser/ui/PoserHandles.jsx`, `poser/ui/poser-controller.js` |
+| `poses.js` | `../mcp/tool-handlers.mjs`, `../mcp/verify-live.mjs`, `App.jsx`, `annotate-hits.js`, `commands/shared.js`, `context-chip-actions.js`, `domains/cast.js`, `fix-send.js`, `imported-rig-root.js`, `lowvis/studio/skin-pose.js`, `motion3/playback.js`, `panels/PosePanel.jsx`, `panels/SubjectsPanel.jsx`, `pose-thumbs.js`, `prompt-cast.js`, `shell/pose-controls.js`, `stage-attach-frames.js`, `stage-characters.jsx`, `stage-startup-defaults.js` |
+| `posestudio.jsx` | `App.jsx`, `panels/PosePanel.jsx`, `shell/DetailsSlot.jsx` |
+| `rig-model.js` | `../tools/motion3/extract-body.mjs`, `../tools/motion3/extract-rig.mjs`, `pose-thumbs.js`, `stage-characters.jsx` |
+
+   `posestudio.jsx` holds two panels (`PoseStudioPanel`, `PoseTileGrid`): they move to a panel file of their own and the rest goes. `domains/motion.js` `useMotion` is the IK editing controller the page mounts in App.jsx; with cc-pose it becomes the page adapter's calls to the kernel (`src/kernel/pose-kernel.js`).
+3. The `src/motion3` modules the group reaches (`motion3/bricks/authored-keys.js`, `motion3/bricks/forward.js`, `motion3/bricks/reverse.js`, `motion3/bricks/soma.js`, `motion3/compiler/math.js`, `motion3/compiler/skeleton.js`, `motion3/qa/checks.js`, `motion3/rigs/index.js`, `motion3/take-baked.js`, `motion3/take-edit.js`): the group's use goes; `motion3/bricks/forward.js` stays for 5 other importers, `motion3/bricks/reverse.js` stays for 2 other importers, `motion3/bricks/soma.js` stays for 7 other importers, `motion3/compiler/math.js` stays for 127 other importers, `motion3/compiler/skeleton.js` stays for 35 other importers, `motion3/qa/checks.js` stays for 24 other importers, `motion3/rigs/index.js` stays for 25 other importers, `motion3/take-edit.js` stays for 2 other importers; `motion3/bricks/authored-keys.js`, `motion3/take-baked.js` go.
+4. The rest of `src/motion3` (200 modules, 22,206 lines) is not reached by pose editing, loading or playing, and every module of it is kept by an importer outside the group (59 importers: the old motion tool `commands/motion3*.js`, `motion-v4/`, `lowvis/engine-m3/engine.js`, `studio-motion-visual.js`, `physics-overlay*`, `view-ghosts*`, `camera-direction.js`, `commands/shot-held.js`, the MotionBricks service and tools `mcp/motionbricks/`, `tools/motionbricks/`, the agent's `bin/agent/v4/`, and others; `deletions.json` lists each module with what keeps it). Deleting it is the work of the lanes that replace those importers. Two of the group's own modules keep large parts of it today and stop doing so when they go: `domains/motion/take-source.js` (through `motion3/pipeline.js`, for a take saved without a raw track: 18,534 lines) and `motion/ik-drag.js` (through `motion3/qa/checks.js`'s imports: 13,726 lines).
+5. Switches: pose editing has none of its own today (Pose mode shows the three.js viewport under `COZYCLAY_KERNEL_VIEW=1`); pose-bind binds Pose mode under that switch and deletes the three.js Pose mode path with the files above.
+
+## Owner decisions this map does not take
+
+- Fingers: the Studio has finger handles and finger gestures (`finger-handles.jsx`, `motion/fingers.js`,
+  `motion/fingertip-pick.js`); the owner ruled fingers out of previs earlier (a video model draws the hands, 2026-11-17). A parity port keeps them (pose-rig, pose-ghosts); removing them is a rule 3 change the owner can ask for.
+- Fill (MotionBricks): its hand-over is ported; what compiles its answer on the kernel is open (Not ported, above).
+- The Fill refusal on a Studio without its model server says `MotionBricks fill needs the local dev server (npm run
+  dev)`; on the kernel that sentence would not be true in its second half. pose-bind keeps the words while the page
+  serves the Studio and lists them.
+
+## Ported as it is (JS behaviours the port keeps)
+
+- A range pin past the take (`motion.rangePin.apply`, endFrame after the last frame): normalizeRangePin throws code
+  `OUT_OF_RANGE`, which the receipt check does not accept, so the action answers `INVALID_RECEIPT` with the
+  validator's words (`$.code: "OUT_OF_RANGE" is not one of: ...`). Measured in every session's `pin-bad` step.
+- `ik.moveKey` onto an occupied frame refuses with `Cannot move IK key <from> to occupied frame <to>.`; onto its own
+  frame it answers ok and changes nothing.
+- Texts are chosen by the page's locale through `ko(english, korean, chinese)`; the port keeps all three and picks the
+  same way (the oracle's page runs in English).
+- Caches that are filled on a rig's first call and read after (motion/ik.js contactRadiusCache, contactHeightCache,
+  restDeltaCache; fingers.js hingeCache; fix-collisions.js restOverlapCache): a later change of the rig does not reach
+  them. The port keeps the same first-call caches per rig.
+- Undo and redo step the motion domain's own history (document-store.js); a drag is one gesture transaction
+  (`run.begin`, `run.update`, `run.commit` on pointer up, `run.cancel` on Escape).
+
+Changed (the owner's policy; each is no worse by the measure named):
+- Fix ids (`fix-` and six base-36 characters, Math.random): the port draws its own ids. Measure: ids compared by first
+  appearance (compare.mjs canonicalIds); a fix id's only use is to name its fix within the project.
+- A take's resource id (crypto.randomUUID): the same.
+
+## Interface needs
+
+1. A pose session method in the kernel (`crates/cc-kernel`): `{ "method": "pose", "params": { "action": <bus action
+   id>, "args": {...} } }` answering the JS's receipt, one transaction per action, and the gesture form
+   (`begin`, `update`, `commit`, `cancel`) a drag uses; pose-bind writes it and its CONTRACT.md section.
+2. cc-pose depends on cc-view (three.js math, the rig JSON bones, the raw take). So cc-view cannot import cc-pose: the
+   page's Pose mode handles are routed by `crates/cc-viewport` (which holds cc-view's session) to cc-pose, and the
+   handles cc-pose draws go into cc-gpu's draw list as `cc_gpu::frame::Overlay` items with pick ids (no change of
+   `frame.rs` needed: a handle is a mesh or line overlay with a pick id).
+3. The rig's skin (rig-model.js cuts the look's parts into the two skinned meshes): the look's parts come from
+   `src/lowvis/looks` (cc-gpu's `look_*.rs` draw the same parts; pose-rig reads the same data and names where it took
+   it from).
+4. A three.js `Raycaster` against skinned meshes (ik-exposure.js blockerDistanceTo, ik-pick.js) for the control
+   exposure and the picks: cc-view's `handles/raycast.rs` covers plain meshes; skinned vertex positions come from the
+   rig (`MeshData`, three.js `getVertexPosition`).

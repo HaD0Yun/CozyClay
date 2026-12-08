@@ -19,6 +19,8 @@ members = [
 	"crates/cc-told",
 	# PORT-page.md: the viewport drawn by the kernel in the page (last lane "page").
 	"crates/cc-viewport",
+	# PORT-pose.md: pose and IK editing (group pose).
+	"crates/cc-pose",
 ]
 
 [workspace.package]
@@ -46,6 +48,7 @@ cc-view = { path = "crates/cc-view" }
 cc-told = { path = "crates/cc-told" }
 # PORT-BIND.md lane bind-video: cozykernel draws the Studio's pictures through the viewport crate
 cc-viewport = { path = "crates/cc-viewport" }
+cc-pose = { path = "crates/cc-pose" }
 
 [profile.release]
 opt-level = 3
