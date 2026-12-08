@@ -48,7 +48,7 @@ mkdirSync(OUT, { recursive: true });
 // ---- the page's server
 const TYPES = { ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".json": "application/json", ".html": "text/html" };
 const opened = new Map();
-const vendorMap = opt.vendor ? `<script type="importmap">${JSON.stringify({ imports: { mediabunny: "/vendor/mediabunny/dist/modules/src/index.js" } })}</script>` : "";
+const vendorMap = opt.vendor ? `<script type="importmap">${JSON.stringify({ imports: { mediabunny: "/vendor/mediabunny/dist/bundles/mediabunny.mjs" } })}</script>` : "";
 const PAGE = `<!doctype html><meta charset="utf-8"><title>export</title>${vendorMap}<body></body>`;
 const inside = (root, path) => { const p = normalize(join(root, decodeURIComponent(path))); return p.startsWith(root) ? p : null; };
 const server = createServer((req, res) => {
