@@ -15,15 +15,19 @@ fn points3(t: &Tv) -> Vec<[f64; 3]> {
 }
 
 #[test]
-#[ignore = "shapes-solids: remove when part_geometry.rs, geometry_shapes.rs and the three generators are ported"]
 fn raw_geometry() {
+	let started = std::time::Instant::now();
+	let mut tally: std::collections::BTreeMap<String, (usize, usize)> = Default::default();
+	let mut failures = Vec::new();
+	let mut building = std::time::Duration::ZERO;
 	for set in ["objects", "calls", "csg"] {
-		each_case(set, true, |_, case, out| {
+		let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| each_case(set, true, |_, case, out| {
 			for row in traced_parts(case) {
 				let Some(js) = row.get("raw").and_then(Tv::geometry) else { continue };
 				let id = row.get("id").and_then(Tv::str).unwrap();
 				let part = expanded_part(case, id).unwrap();
 				let shape = part.get("shape").and_then(cc_shape::Json::as_str).unwrap();
+				let built = std::time::Instant::now();
 				let mine = match shape {
 					// lathe and tube: the points come from the trace (lane shapes-recipe's functions)
 					"lathe" => { let rows = points2(row.at(&["points", "latheRows", "ok"]).unwrap()); geometry_shapes::lathe_geometry_with(&part, &|_| rows.clone()) }
@@ -36,8 +40,24 @@ fn raw_geometry() {
 					"loft" | "convex" => continue,
 					_ => cc_shape::part_geometry::build_raw(&part).expect("a builder"),
 				};
-				diff_geometry(&js, &mine, &format!("/{id}/raw"), out);
+				building += built.elapsed();
+				let mut part_out = Vec::new();
+				diff_geometry(&js, &mine, &format!("/{id}/raw"), &mut part_out);
+				let entry = tally.entry(format!("{set} {shape}")).or_default();
+				if part_out.is_empty() { entry.0 += 1 } else { entry.1 += 1 }
+				out.extend(part_out);
 			}
-		});
+		})));
+		if let Err(e) = run {
+			failures.push(e);
+		}
+	}
+	// The sign of this lane: one line per set and shape kind, printed only when the ported builders ran.
+	for (key, (same, differ)) in &tally {
+		eprintln!("solids-raw {key}: same {same} differ {differ}");
+	}
+	eprintln!("solids-raw time {:.2} s (building the geometry {:.3} s)", started.elapsed().as_secs_f64(), building.as_secs_f64());
+	if let Some(e) = failures.into_iter().next() {
+		std::panic::resume_unwind(e);
 	}
 }
