@@ -308,6 +308,15 @@ Measured on the bound kernel (2026-12-09; detail outside the repository):
 | measure | result |
 |---|---|
 | answer, 281 pairs plain / --set, through `answer` | 281 / 281 and 281 / 281 the same as the JS; --set in process with ShapeDrawn: 281 / 281 with parts and gaps |
-| writer's tool, pairs 1,788 / sequences 1,658, against the JS of the Mac | 1,787 / 1,788 and 1,575 / 1,658; every difference is cc-motion's or the JS runtime's (TypeError location 27, offender time limit 24, moveInside 20, clip bytes 7 + 1, null read 2, TypeError words 2, rope sag 1) |
+| writer's tool, pairs 1,788 / sequences 1,658, against the JS of the Mac (review: box run, 7 + 4 threads) | 1,787 / 1,788 and 1,584 / 1,658; the 74: the offender search's 3 s wall-time limit 39 (machine and load dependent on both sides), a TypeError's JS file:line left out 31 (9 of them also the offender limit), a null hip read through air.js keyed 1, clip bytes only 2, rope sag 1 |
 | writer's tool through `compile.*` against in process | pairs 1,788 / 1,788; sequences 8,267 / 8,343 calls, the rest the offender time limit under load |
 | recipe needs 28,658 | none left to the host; 28,108 byte for byte, 550 the U+FFFD change only |
+
+cc-motion, ported where the JS throws first (review of lane told; each the JS's own words, without its file:line):
+- `mass.moveInside` reads `inward` only when the point is less than the margin inside, as the JS: a NaN point answers
+  [0, 0] (the build then fails "non-finite value" as in the JS) in place of the earlier `mass.moveInside: no edge`.
+- A pose's `tilt: null` throws reading `o.tilt[0]`; an array field's key of value null (`hip: null`) throws in mixV;
+  a foot target with no `at` throws in qRotate; a prop event of a prop the scene lacks names the field the JS reads
+  first (`grips`, or `holder` for a place, `setting 'grips'` for a carry from every hand).
+- Left: `hip: null` read first through air.js `keyed` (the lowering of the hips): the Rust callback cannot carry a
+  throw, so the build ends on "non-finite value" where the JS throws (1 sequence).

@@ -179,14 +179,19 @@ pub fn move_inside(p: &[f64], pts: &[[f64; 2]], margin: f64) -> Res<Vec<f64>> {
 		}
 	}
 	if inside {
-		let inw = inward.ok_or_else(|| Thrown::Other("mass.moveInside: no edge".into()))?;
-		return Ok(if depth >= margin { vec![0.0, 0.0] } else { vec![inw[0] * (margin - depth), inw[1] * (margin - depth)] });
+		// the JS reads `inward` only when the point is less than `margin` inside: with every edge's side NaN (no edge
+		// ever deeper than Infinity) it answers [0, 0] for a finite margin, and throws reading inward[0] otherwise
+		if depth >= margin {
+			return Ok(vec![0.0, 0.0]);
+		}
+		let inw = inward.ok_or_else(|| Thrown::Other("Cannot read properties of null (reading '0')".into()))?;
+		return Ok(vec![inw[0] * (margin - depth), inw[1] * (margin - depth)]);
 	}
 	if nd < 1e-12 {
 		return Ok(vec![0.0, 0.0]);
 	}
 	let k = if n < 3 { 1.0 } else { (nd + margin) / nd };
-	let near = near.ok_or_else(|| Thrown::Other("TypeError: Cannot read properties of null (mass.moveInside)".into()))?;
+	let near = near.ok_or_else(|| Thrown::Other("Cannot read properties of null (reading '0')".into()))?;
 	Ok(vec![(near[0] - p0) * k, (near[1] - p1) * k])
 }
 

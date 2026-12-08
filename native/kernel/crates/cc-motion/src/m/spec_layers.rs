@@ -1120,6 +1120,10 @@ pub fn build_upper_with(id: &String, acts: &JsVal, props: &Obj<Prop>, lines: &Js
 				};
 				if *o.get("tilt") != JsVal::Undef {
 					let tl = o.get("tilt");
+					// o.tilt[0] of a null tilt throws in the JS
+					if *tl == JsVal::Null {
+						return jsv::fail("Cannot read properties of null (reading '0')");
+					}
 					let ang = |i: usize| { let v = jsv::get(tl, &i.to_string()); jsv::n(rad(if v.is_nullish() { 0.0 } else { jsv::num(&v) })) };
 					let mut to = vec![ang(0), ang(1)];
 					to.extend(if shift.is_nullish() { vec![jsv::n(0.0), jsv::n(0.0), jsv::n(0.0)] } else { spread_list(shift)? });

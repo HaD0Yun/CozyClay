@@ -384,6 +384,11 @@ fn scalar(c: &mut Char, name: &str, f: f64, zero: &JsVal) -> Res<JsVal> {
 	let from = k.from.clone().unwrap_or(JsVal::Undef);
 	let to = k.to.clone().unwrap_or(JsVal::Undef);
 	let arr = is_arr(zero);
+	// mixV(from, to) reads to[0] first: a key written with a null value (`{ "hip": null }`; a nullish `to` is read
+	// as None here, and only a null is ever pushed for these keys) throws in the JS
+	if arr && k.to.is_none() && matches!(&from, JsVal::Arr(_) | JsVal::Typed(..)) && !jsv::items(&from).is_empty() {
+		return Err(Thrown::Other("Cannot read properties of null (reading '0')".into()));
+	}
 	let v = if arr { mix_any(&from, &to, w) } else { jsv::n(mix(jsv::num(&from), jsv::num(&to), w)) };
 	let r = if !truthy(&on) {
 		v
@@ -785,7 +790,12 @@ fn upper(w: &mut W, c: &mut Char, f: f64, first: bool) -> Res<Upper> {
 			} else if truthy(t.get("world")) {
 				crate::m::hand_touch::to_body(&tilt(c), v3(t.get("world")))?
 			} else {
-				add([bpp[0], air_dy, bpp[2]], q_rotate(q_y(byaw_), v3(t.get("at"))))
+				// qRotate(q, t.at) reads t.at[0]: a target with no `at` (a foot key written as a bare list) throws in the JS
+				let at = t.get("at");
+				if at.is_nullish() {
+					return Err(Thrown::Other(format!("Cannot read properties of {} (reading '0')", if *at == JsVal::Null { "null" } else { "undefined" })));
+				}
+				add([bpp[0], air_dy, bpp[2]], q_rotate(q_y(byaw_), v3(at)))
 			};
 			Ok((a, q_mul(q_y(byaw_), q_x(jsv::num(t.get("pitch"))))))
 		};
@@ -1229,7 +1239,16 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 				if truthy(e.get("wait")) {
 					crate::m::take::settle_hold(&mut e, &mut c, f, None)?; // take.js refuses a hold of no prop
 				}
-				return Err(Thrown::Other("Cannot read properties of undefined (reading 'holder')".into()));
+				// what the JS reads first of the missing prop: placed's p.holder (a place), else shareEvent's p.grips (a
+				// carry that takes it from every hand sets p.grips in free)
+				let words = if e.get("holder").is_nullish() {
+					if truthy(e.get("at")) { "Cannot read properties of undefined (reading 'holder')" } else { "Cannot read properties of undefined (reading 'grips')" }
+				} else if *e.get("hand") == JsVal::Undef && !truthy(e.get("share")) {
+					"Cannot set properties of undefined (setting 'grips')"
+				} else {
+					"Cannot read properties of undefined (reading 'grips')"
+				};
+				return Err(Thrown::Other(words.into()));
 			};
 			let mut p = w.props.0[pk].1.clone();
 			let put_e = |c: &mut Char, e: &JsVal| {
