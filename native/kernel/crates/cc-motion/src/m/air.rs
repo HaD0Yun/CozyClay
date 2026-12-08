@@ -670,6 +670,31 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 			}
 			call.done(r)
 		}),
+		("keyedCall", |call: &mut Call| {
+			// not traced in the corpus: the functions shiftOf and lowerOf return, called over a sequence of frames
+			// (keys, "shift" or "lower", [[f, b]...]); differential inputs only
+			let keys: JsVal = call.arg(0);
+			let which: JsVal = call.arg(1);
+			let calls: JsVal = call.arg(2);
+			let f = if which.str() == Some("shift") { shift_fn(&keys) } else { lower_fn(&keys) };
+			let r = match f {
+				None => JsVal::Null,
+				Some(mut f) => jv::arr(
+					jv::list(&calls)
+						.iter()
+						.map(|c| {
+							let (a, b) = (jv::at(c, 0), jv::at(c, 1));
+							if b.is_nullish() {
+								f(&[a])
+							} else {
+								f(&[a, b])
+							}
+						})
+						.collect(),
+				),
+			};
+			call.done(Ok(r))
+		}),
 		("lowerOf", |call: &mut Call| {
 			let keys: JsVal = call.arg(0);
 			call.done(lower_of(&keys))
