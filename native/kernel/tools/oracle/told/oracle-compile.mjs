@@ -4,7 +4,7 @@
 // be held to it call by call (compare.mjs).
 //
 //   node oracle-compile.mjs <sequences.jsonl | pairs.jsonl> <out dir> [--tree <dir>] [--shard i/n] [--only <substring>]
-//                           [--images] [--trace <dir> [--trace-every N] [--pool N]]
+//                           [--images] [--trace <dir> [--trace-every N] [--pool N] [--traced-only]]
 //
 // Input lines: extract.mjs sequences { id, variant, off, body, calls: [{ scene?, spec?, edit?, look?, report?, missing?,
 // install? }] }, or motion oracle pairs { id, variant, off, def, spec } (one call: the def as the scene, with the block
@@ -18,7 +18,9 @@
 // out/img/ with --images. A call that throws in JS: { threw: message, name }. out/index.json: { k, id, calls, statuses }.
 // The answer's text holds one wall time, the build's ms in its first line ("build 12.3 ms"): compare.mjs masks it; the
 // clip file's sha256 is taken with its stats.buildMs written as 0.
-// --trace <dir>: module traces of the told modules (trace-told.mjs), pools in <dir>/pool.
+// --trace <dir>: module traces of the told modules (trace-told.mjs), pools in <dir>/pool, of every --trace-every'th
+// sequence (--traced-only: only those are run). A traced run's outputs are not the oracle's: a trace replays recorded
+// calls, which may change a module's state; the oracle's outputs come from a run without --trace.
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,9 +30,9 @@ import { encode } from "../js-value.mjs";
 import { decodePng } from "./png.mjs";
 
 const argv = process.argv.slice(2), opt = (n, flag = false) => { const i = argv.indexOf(n); if (i < 0) return null; const v = flag ? true : argv[i + 1]; argv.splice(i, flag ? 1 : 2); return v; };
-const tree = resolve(opt("--tree") ?? join(import.meta.dirname, "../../../../..")), only = opt("--only"), images = opt("--images", true), traceDir = opt("--trace"), traceEvery = Number(opt("--trace-every") ?? 1), tracePool = Number(opt("--pool") ?? 16), shard = (opt("--shard") ?? "0/1").split("/").map(Number);
+const tree = resolve(opt("--tree") ?? join(import.meta.dirname, "../../../../..")), only = opt("--only"), images = opt("--images", true), traceDir = opt("--trace"), traceEvery = Number(opt("--trace-every") ?? 1), tracedOnly = opt("--traced-only", true), tracePool = Number(opt("--pool") ?? 16), shard = (opt("--shard") ?? "0/1").split("/").map(Number);
 const [inFile, outDir] = argv;
-if (!inFile || !outDir) { console.error("usage: node oracle-compile.mjs <sequences.jsonl> <out dir> [--tree <dir>] [--shard i/n] [--only s] [--images] [--trace <dir> [--trace-every N] [--pool N]]"); process.exit(2); }
+if (!inFile || !outDir) { console.error("usage: node oracle-compile.mjs <sequences.jsonl> <out dir> [--tree <dir>] [--shard i/n] [--only s] [--images] [--trace <dir> [--trace-every N] [--pool N] [--traced-only]]"); process.exit(2); }
 delete process.env.LOWVIS_BALANCE_ASSIST; delete process.env.COZYCLAY_FIGURE; delete process.env.COZYCLAY_MOTION_ENGINE;
 const scratch = mkdtempSync(join(tmpdir(), "told-compile-"));
 process.env.COZYCLAY_CONFIG_DIR = scratch;
@@ -50,7 +52,7 @@ const TIMED = new Set(["buildMs", "renderMs", "measureMs", "drawMs", "tellMs", "
 const index = [], t0 = performance.now();
 for (let k = 0; k < seqs.length; k++) {
 	const s = seqs[k];
-	if ((only && !s.id.includes(only)) || k % shard[1] !== shard[0]) continue;
+	if ((only && !s.id.includes(only)) || k % shard[1] !== shard[0] || (tracedOnly && k % traceEvery !== 0)) continue;
 	const name = String(k).padStart(5, "0"), dir = join(scratch, name);
 	if (k % traceEvery === 0) trace?.pairStart(k, 0);
 	const tool = createCompileTool({ name: `seq-${name}`, outDir: dir, clipFile: join(dir, "clip.json"), variant: s.variant, off: s.off, bodies: {}, figure: s.figure, shapes: null });

@@ -1,4 +1,5 @@
-// The told modules' traces, taken with the motion oracle's tracer (../trace.mjs: pools of recorded calls, each slimmed
+// motion-fit.mjs is not traced: it keeps state between calls (its Maps of boxes, bodies and touches by key), which a
+// replay would change. The told modules' traces, taken with the motion oracle's tracer (../trace.mjs: pools of recorded calls, each slimmed
 // to the inputs it read and replayed alone before it is kept) while oracle-compile.mjs or oracle-answer.mjs runs the
 // JS original. Which modules: MODULES below, by folder of the tree. An async export is not wrapped (a promise is no
 // value a trace can hold): those are checked by the oracles' whole outputs. Module keys: "<folder>/<file stem>".
@@ -19,7 +20,7 @@ export const MODULES = [
 	"pi/shapes.mjs", "pi/span.mjs", "pi/told.mjs", "pi/walk-told.mjs",
 	"studio/attach.js", "studio/carried.js", "studio/contacts.js", "studio/figure.js", "studio/install.js", "studio/line-objects.js",
 	"studio/parts.js", "studio/scene-pick.js", "studio/scene.js", "studio/take.js",
-	"agent/motion-facts.mjs", "agent/motion-fit.mjs", "agent/motion-props.mjs", "agent/motion-sides.mjs", "agent/motion-request.mjs", "agent/motion-left.mjs", "agent/motion-since.mjs", "agent/motion-leftovers.mjs", "agent/motion-kept.mjs", "agent/motion-engine.mjs", "lowvis/jumps.js",
+	"agent/motion-facts.mjs", "agent/motion-props.mjs", "agent/motion-sides.mjs", "agent/motion-request.mjs", "agent/motion-left.mjs", "agent/motion-since.mjs", "agent/motion-leftovers.mjs", "agent/motion-kept.mjs", "agent/motion-engine.mjs", "lowvis/jumps.js",
 ];
 export const keyOf = m => m.replace(/\.m?js$/, "");
 

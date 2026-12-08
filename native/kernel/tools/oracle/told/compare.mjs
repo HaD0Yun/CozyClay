@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Compares two told oracle outputs (oracle-compile.mjs or oracle-answer.mjs, or a port's runner writing the same
 // files) record by record.
-//   node compare.mjs <out a> <out b> [--tol 1e-5] [--report <file.json>] [--show N]
+//   node compare.mjs <out a> <out b> [--tol 1e-5] [--report <file.json>] [--show N] [--subset]
+// (--subset: a is a part of b's records, as a second run over a shard; b's other records are not counted missing)
 // The same (PORT-told.md "The pass line"):
 //   - text a model reads (every string: an answer's text, told lines, errors, refusals) the same characters; the one
 //     wall time in a compile answer's first line ("build 12.3 ms") is masked first (both sides);
@@ -18,6 +19,7 @@ import { join } from "node:path";
 import { decodePng } from "./png.mjs";
 
 const argv = process.argv.slice(2), opt = n => { const i = argv.indexOf(n); if (i < 0) return null; const v = argv[i + 1]; argv.splice(i, 2); return v; };
+const subset = argv.includes("--subset"); if (subset) argv.splice(argv.indexOf("--subset"), 1);
 const tol = Number(opt("--tol") ?? 1e-5), reportFile = opt("--report"), show = Number(opt("--show") ?? 20);
 const [A, B] = argv;
 if (!A || !B) { console.error("usage: node compare.mjs <out a> <out b> [--tol 1e-5] [--report <file.json>] [--show N]"); process.exit(2); }
@@ -81,7 +83,7 @@ for (const r of ia) {
 	report.imageNear += near;
 	if (out.length) { report.differ++; report.records.push({ k: r.k, id: r.id, diffs: out }); } else report.same++;
 }
-report.missing += [...ib.keys()].filter(k => !ia.some(r => r.k === k)).length;
+if (!subset) report.missing += [...ib.keys()].filter(k => !ia.some(r => r.k === k)).length; // --subset: a holds part of b's records
 if (reportFile) writeFileSync(reportFile, JSON.stringify(report, null, 1));
 console.log(`${mode} ${ia.length}: same ${report.same}, different ${report.differ}, missing ${report.missing} (tol ${tol}; images same by the picture measure, not by pixels: ${report.imageNear})`);
 for (const p of report.records.slice(0, show)) console.log(`${p.k} ${p.id}: ${p.missing ? "missing in b" : p.diffs.map(d => `${d.path} a=${JSON.stringify(d.a)?.slice(0, 100)} b=${JSON.stringify(d.b)?.slice(0, 100)}`).join(" | ")}`);

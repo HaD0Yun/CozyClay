@@ -61,6 +61,12 @@ The import lines of every module are kept with the map's working notes (outside 
 | `node oracle-answer.mjs <facts pairs.json> <out> --bin <cozykernel> [--set] [--shard i/n] [--trace ...]` | the JS answer of the kernel arm (fulfilAsks) per pair: the writer's request and scene, the fulfil ops and result, the kernel's answer text, the drawn parts and the contact gaps with the meshes they measured (`out/meshes/<sha256>.json`) |
 | `node join.mjs <out> <shard out>...` | joins shard outputs |
 | `node select.mjs <traces> <pool dir>... [--most 16]` | module traces from the pools: `<traces>/<folder>/<module>/<function>.json` (cc_motion::trace's form), round robin over the records |
+
+Traces are taken by the motion oracle's tracer (`../trace.mjs`: each pooled call slimmed to what it read and replayed
+alone before it is kept) in runs of their own (`--trace --trace-every N --traced-only`). A traced run's outputs are not
+the oracle's: a replay may change a module's state (measured: on the answer corpus, 25 of the 94 traced pairs answered
+other contacts and gaps lines, all through motion-fit.mjs's Maps), so motion-fit.mjs is not traced and every oracle
+output below comes from a run without `--trace`.
 | `node compare.mjs <out a> <out b> [--report f]` | record by record, "the same" below; exit 0 when all are the same |
 | `node stubs.mjs crates/cc-told [--force]` | writes the module stubs, their trace adapters and `tests/traces.rs` (a module file that exists is kept) |
 
@@ -143,3 +149,37 @@ Commands (from `native/kernel`, `T` the traces folder select.mjs wrote):
   `fulfil` answered by cc-told (today the JS hands `told` and `ops`); `bin/agent/human-kernel-motion.mjs` then calls the
   kernel for each step (a harness patch goes to the notes of the lane that needs it).
 - frame.rs: none (this group draws no frame; the contact sheets have their own rasterizer in render.mjs, ported as it is).
+
+## Measured (2026-12-08, JS of this tree, commit 42fbf925)
+
+Corpora (outside the repository; request texts and writer prose never read or kept):
+
+| corpus | from | size |
+|---|---|---|
+| compile sequences | every recorded writer run's motion tool calls (`extract.mjs`): 2,326 logs, 189 runs from a kept motion left out, 476 duplicates, 3 with no call | 1,658 sequences, 8,343 calls (scene 3,527, spec 3,339, edit 7,132, look 5,514, report 663 arguments) |
+| compile pairs | the motion map's 1,788 (def, spec) pairs, one first compile each | 1,788 calls |
+| answer pairs | the 024c facts corpus, 281 (scene, spec) pairs, plain and `--set` | 2 x 281 asks |
+
+JS outputs (oracle-compile.mjs on the box, Linux x86_64, Node 24.22.1; oracle-answer.mjs on the Mac, arm64, Node 24.22.3):
+
+| output | records | what is in it |
+|---|---|---|
+| compile sequences | 1,658 sequences | 8,343 answers: 7,719 ok, 623 rejected, 1 placed; 21,458 contact sheet PNGs |
+| compile pairs | 1,788 | 1,783 ok, 5 rejected (the 5 engine refusals of PORT-MOTION.md) |
+| answer plain | 281 | 281 installed with told fields, 4,894 install ops, 262 contact gap queries, 2,781 mesh files |
+| answer --set | 281 | 281 installed, 4,894 ops, 262 gap queries, drawn parts of 1,068 objects, 3,691 mesh files |
+
+Self-proof, the same JS run twice on the same machine, compare.mjs: answer plain 281 of 281 the same and answer
+`--set` 281 of 281 (and byte-equal files, `diff -r`: 0); compile pairs 298 of 298 (a second run of shards 0 and 6 of
+12); compile sequences 56 of 56 (a second run of every 30th sequence, with pictures: every image the same pixels); and
+8 of 8 sequences (25 calls) on the Mac. The second compile runs are a part of the corpus, not all of it: a whole
+sequence run took 50 min on six box cores.
+
+Traces (select.mjs, at most 16 samples a function): 1,568 samples of 98 of 110 exported sync functions.
+told-compile: 68 of 74 functions, 1,088 samples; not traced: `pi/edit applyEdit`, `pi/offender compile` and
+`offender` (their replay alone does not give the recorded result), `pi/render drawSheet` (its result holds its wall
+time), `encodePng` and `stackSheets` (over 6 MB): the whole oracle checks them (answers, images). told-answer: 30 of 36,
+480 samples; not traced: `agent/motion-fit` (module state, above) and `studio/contacts auxOf` (no call in the corpus);
+async functions (install.js, motion-run.mjs runMotion, human-kernel-*.mjs) have no trace: the answer oracle checks them.
+Before the lanes start every stub is `todo!`: 0 of 1,568 samples pass (`cargo test -p cc-told --test traces`
+reports each module "not ported").

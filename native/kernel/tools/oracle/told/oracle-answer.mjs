@@ -3,7 +3,7 @@
 // fulfilAsks): the JS original over recorded (scene, spec) pairs, no model and no browser, recording what the JS
 // computes and hands to the kernel, so a port (crate cc-told) can be held to it pair by pair (compare.mjs).
 //
-//   node oracle-answer.mjs <facts pairs.json> <out dir> --bin <cozykernel> [--tree <dir>] [--set] [--shard i/n] [--only s] [--trace <dir> [--trace-every N] [--pool N]]
+//   node oracle-answer.mjs <facts pairs.json> <out dir> --bin <cozykernel> [--tree <dir>] [--set] [--shard i/n] [--only s] [--trace <dir> [--trace-every N] [--pool N] [--traced-only]]
 //
 // Per pair, as the 024c facts measure does it (facts-diff.mjs, kernel side): a human document on the kernel (one person
 // per writer character at its place and heading, the clip's length as the timeline, one motion ask for all; --set: also
@@ -18,6 +18,9 @@
 //     answer, and the drawn triangle soups it measured: out/meshes/<sha256>.json { id, soups: [[x, y, z, ...], ...] },
 //     each soup the corners of one mesh's triangles in the object's own frame, as gaps.js partsOf makes them) }
 //   or { id, error }. The run's wall times and stamps are written as "#" (WALL below); compare.mjs compares the rest.
+// --trace: module traces (as oracle-compile.mjs); a traced run's outputs are not the oracle's (a trace replays recorded
+// calls, and motion-fit.mjs keeps state between calls: measured, traced pairs answer differently), so the outputs come
+// from a run without --trace.
 // The parts and the meshes come from the shape maker (src/sculpt-geometry.js buildSculptGroup on three.js): a port of
 // the told group reads them from these files until it has its own (cc-shape).
 import { createHash } from "node:crypto";
@@ -29,9 +32,9 @@ import { pathToFileURL } from "node:url";
 import { encode } from "../js-value.mjs";
 
 const argv = process.argv.slice(2), opt = (n, flag = false) => { const i = argv.indexOf(n); if (i < 0) return null; const v = flag ? true : argv[i + 1]; argv.splice(i, flag ? 1 : 2); return v; };
-const tree = resolve(opt("--tree") ?? join(import.meta.dirname, "../../../../..")), BIN = opt("--bin"), SET = opt("--set", true), only = opt("--only"), traceDir = opt("--trace"), traceEvery = Number(opt("--trace-every") ?? 1), tracePool = Number(opt("--pool") ?? 16), shard = (opt("--shard") ?? "0/1").split("/").map(Number);
+const tree = resolve(opt("--tree") ?? join(import.meta.dirname, "../../../../..")), BIN = opt("--bin"), SET = opt("--set", true), only = opt("--only"), traceDir = opt("--trace"), traceEvery = Number(opt("--trace-every") ?? 1), tracedOnly = opt("--traced-only", true), tracePool = Number(opt("--pool") ?? 16), shard = (opt("--shard") ?? "0/1").split("/").map(Number);
 const [pairsFile, outDir] = argv;
-if (!pairsFile || !outDir || !BIN) { console.error("usage: node oracle-answer.mjs <pairs.json> <out dir> --bin <cozykernel> [--tree <dir>] [--set] [--shard i/n] [--only s] [--trace <dir> [--trace-every N] [--pool N]]"); process.exit(2); }
+if (!pairsFile || !outDir || !BIN) { console.error("usage: node oracle-answer.mjs <pairs.json> <out dir> --bin <cozykernel> [--tree <dir>] [--set] [--shard i/n] [--only s] [--trace <dir> [--trace-every N] [--pool N] [--traced-only]]"); process.exit(2); }
 const scratch = mkdtempSync(join(tmpdir(), "told-answer-"));
 Object.assign(process.env, { COZYCLAY_FIGURE: "cube", COZYCLAY_KERNEL_BIN: resolve(BIN), COZYCLAY_MOTION_ENGINE: "lowvis", COZYCLAY_CONFIG_DIR: scratch });
 for (const k of ["COZYCLAY_KERNEL_MOTION", "LOWVIS_BALANCE_ASSIST", "COZYCLAY_MOTION_OFF"]) delete process.env[k];
@@ -157,7 +160,7 @@ mkdirSync(join(outDir, "pairs"), { recursive: true }); mkdirSync(join(outDir, "m
 const index = [], t0 = performance.now();
 for (let k = 0; k < pairs.length; k++) {
 	const pair = pairs[k];
-	if ((only && !pair.id.includes(only)) || k % shard[1] !== shard[0]) continue;
+	if ((only && !pair.id.includes(only)) || k % shard[1] !== shard[0] || (tracedOnly && k % traceEvery !== 0)) continue;
 	const name = String(k).padStart(5, "0"), dir = join(scratch, name), session = `s${k}`;
 	const rec = { id: pair.id, writer: [], fulfil: [], observation: [], parts: {}, gaps: [] };
 	REC.current = rec;
