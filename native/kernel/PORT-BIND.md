@@ -244,3 +244,21 @@ Wiring left to the join (files the lane does not own):
   `cameraPresetFraming` finds what `Object.prototype` gives. Left (listed): a frame written as text is read as its
   number where the JS concatenates (13 of 41,921; 0 in the recorded documents) and the sign of a yaw at exactly ±pi
   (3 of 41,921: the shared math's last bit). Through the page a non-finite number in an answer arrives as null (JSON).
+
+## Lane bind-panels: what it bound and what the join does
+
+- `view.commit` (`crates/cc-view/src/page/slots/commits.rs`) takes the page's document after every settled store edit
+  as transactions of the session's own store (scene-kernel.js `syncNow`, `followStep`, `adopt`; kernel_doc
+  `scene_ops` and `apply_delta` as ported), carries the fields the ops do not reach (scene fields other than objects,
+  stage and shot document; shot document fields other than shots and the length; the stage's kernel block; whatever
+  the patch still leaves different from the page's scene), adopts on a refusal of the ops' reading too, takes the
+  page's hierarchy selection, and keeps the owners' history depths as the page does. Answers `{ state, how, ops,
+  revision, reason? }`.
+- `src/kernel/bind/panels.js` sends it: `install(ctx)` listens to `appContext.onDocumentSettled` (commit, undo, redo;
+  a load stays view-shadow.js's `view.doc`) and to the tree's `aria-selected`.
+- For the join (files of bind-input and the map): view-shadow.js calls `installAll({ call: (m, p) =>
+  Promise.resolve(kernel.view(m, { view, ...p })), view, appContext })` once the session is open (index.js says so;
+  nothing calls it on this tree); surface.rs `view.close` calls `slots::commits::forget(view)`; the page module
+  (`src/kernel/viewport/`) is rebuilt with this lane's commits.rs.
+- Not done here: the ghosts and overlays (view ghosts, draft ghost, physics overlay) are not drawn by the session; see
+  the lane's fix-bind-panels-diff.md.
