@@ -266,6 +266,67 @@ fn get_distance_attenuation(s: CozySurface, light_distance: f32, cutoff_distance
 	return cozy_distance_falloff(s, distance_falloff, light_distance, cutoff_distance, decay_exponent);
 }
 
+
+// material-look.js: the pattern's uniforms in the material params (material_look.rs `pattern_params`): p14 lookExtent
+// and lookTile, p15 lookGrain and lookAmount.xyz, p13.z lookAmount.w, lookMask in p10.z, p10.w, p13.w; lookMap t5
+fn look_amount() -> vec4<f32> { return vec4(material.p[15].y, material.p[15].z, material.p[15].w, material.p[13].z); }
+fn look_mask() -> vec3<f32> { return vec3(material.p[10].z, material.p[10].w, material.p[13].w); }
+struct LookFrame { pos: vec3<f32>, w: vec3<f32> }
+fn look_pattern(v: VsOut) -> LookFrame {
+	let model = object.model;
+	let c0 = model[0].xyz;
+	let c1 = model[1].xyz;
+	let c2 = model[2].xyz;
+	let size = max(vec3(length(c0), length(c1), length(c2)), vec3(1e-6));
+	let extent = material.p[14].xyz;
+	let tile = max(material.p[14].w, 1e-6);
+	let grain = material.p[15].x;
+	let ext = extent * size;
+	let up = vec3(c0.y, c1.y, c2.y) / size;
+	var axis = 1;
+	if (grain > 1.5) {
+		var score = abs(up);
+		let thin = min(ext.x, min(ext.y, ext.z));
+		let mid = ext.x + ext.y + ext.z - thin - max(ext.x, max(ext.y, ext.z));
+		if (thin < 0.35 * mid) { score -= 2.0 * vec3<f32>(ext == vec3(thin)); }
+		axis = select(select(2, 1, score.y >= score.z), 0, score.x >= score.y && score.x >= score.z);
+	} else if (grain > 0.5) {
+		axis = select(select(2, 1, ext.y >= ext.z), 0, ext.x >= ext.y && ext.x >= ext.z);
+	}
+	// transformed: the object-space position (model^-1 of the world position)
+	let transformed = look_inverse_apply(c0, c1, c2, v.world_position - model[3].xyz);
+	// objectNormal's direction: transpose(model_view 3 x 3) * view normal
+	let mv = object.model_view;
+	let object_normal = vec3(dot(mv[0].xyz, v.view_normal), dot(mv[1].xyz, v.view_normal), dot(mv[2].xyz, v.view_normal));
+	var p = transformed * size / tile;
+	var n = object_normal / size;
+	if (axis == 0) { p = p.yxz; n = n.yxz; } else if (axis == 2) { p = p.xzy; n = n.xzy; }
+	var up_axis = up.y;
+	if (axis == 0) { up_axis = up.x; } else if (axis == 2) { up_axis = up.z; }
+	if (grain > 1.5 && up_axis < 0.0) { p.y = -p.y; n.y = -n.y; }
+	var w = pow(abs(normalize(n)), vec3(4.0));
+	w /= w.x + w.y + w.z;
+	return LookFrame(p, w);
+}
+// (columns a, b, c)^-1 * x by the adjugate: the rows of the inverse are the cross products over the determinant
+fn look_inverse_apply(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>, x: vec3<f32>) -> vec3<f32> {
+	let r0 = cross(b, c);
+	let r1 = cross(c, a);
+	let r2 = cross(a, b);
+	let det = dot(a, r0);
+	return vec3(dot(r0, x), dot(r1, x), dot(r2, x)) / det;
+}
+fn look_triplanar(q: vec3<f32>, w: vec3<f32>) -> vec4<f32> {
+	return textureSampleLevel(t5, s5, q.zy, 0.0) * w.x + textureSampleLevel(t5, s5, q.xz, 0.0) * w.y + textureSampleLevel(t5, s5, q.xy, 0.0) * w.z;
+}
+fn look_perturb(sx: vec3<f32>, sy: vec3<f32>, n: vec3<f32>, dh: vec2<f32>, face: f32) -> vec3<f32> {
+	let r1 = cross(sy, n);
+	let r2 = cross(n, sx);
+	let det = dot(sx, r1) * face;
+	if (abs(det) < 1e-14) { return n; }
+	return normalize(abs(det) * n - sign(det) * (dh.x * r1 + dh.y * r2));
+}
+
 fn lit_fragment(v: VsOut, front: bool) -> vec4<f32> {
 	clearcoat_specular_direct = vec3(0.0);
 	clearcoat_specular_indirect = vec3(0.0);
@@ -283,6 +344,21 @@ fn lit_fragment(v: VsOut, front: bool) -> vec4<f32> {
 	// MeshPhysicalMaterial defines IOR and USE_SPECULAR; with ior 1.5 and the default specular it gives the same
 	// 0.04 as MeshStandardMaterial, so a material without its own ior takes Standard's branch
 	let physical = p5.x != 1.5;
+	// material-look.js (onBeforeCompile "cozyclay-look-1"): the pattern's frame. VERTEX_BODY runs here on the
+	// interpolated world position (affine, so the same as three's interpolated vLookPos) and on the object normal's
+	// direction recovered from the view normal (normal_matrix^-1 = transpose of model_view's 3 x 3)
+	let pat = look_pattern(v);
+	let look_dx = dpdx(pat.pos);
+	let look_dy = dpdy(pat.pos);
+	let look_on = material.p[14].w > 0.0;
+	var look_tex = vec4(0.5, 0.5, 0.5, 0.0);
+	var look_dh = vec2(0.0);
+	if (look_on) {
+		look_tex = look_triplanar(pat.pos, pat.w);
+		look_dh = material.p[15].z * (vec2(look_triplanar(pat.pos + look_dx, pat.w).g, look_triplanar(pat.pos + look_dy, pat.w).g) - look_tex.g);
+	}
+	let view_pos_dx = dpdx(-v.view_position);
+	let view_pos_dy = dpdy(-v.view_position);
 	// the derivatives first (uniform control flow): flat normal, geometry roughness
 	let fdx = dpdx(v.view_position);
 	let fdy = dpdy(v.view_position);
@@ -295,6 +371,10 @@ fn lit_fragment(v: VsOut, front: bool) -> vec4<f32> {
 		if (p5.w > 1.5) { normal *= face_direction; }
 	}
 	let non_perturbed_normal = normal;
+	// FRAGMENT_NORMAL (after normal_fragment_maps): the pattern's relief by the surface gradient
+	if (look_on && !s.plain) {
+		normal = look_perturb(view_pos_dx, view_pos_dy, normal, look_dh, face_direction);
+	}
 	let dxy = max(abs(dpdx(non_perturbed_normal)), abs(dpdy(non_perturbed_normal)));
 	let geometry_roughness = max(max(dxy.x, dxy.y), dxy.z);
 	var map_texel = vec4(1.0);
@@ -305,8 +385,18 @@ fn lit_fragment(v: VsOut, front: bool) -> vec4<f32> {
 	var diffuse_color = vec4(p0.rgb, p0.a);
 	diffuse_color *= map_texel;
 	if (p10.y > 0.5) { diffuse_color = vec4(diffuse_color.rgb * v.color.rgb, diffuse_color.a); }
+	// FRAGMENT_COLOR (not under COZY_PLAIN)
+	if (look_on && !s.plain) {
+		let amount = look_amount();
+		diffuse_color = vec4(diffuse_color.rgb * max(0.0, 1.0 + (look_tex.r - 0.5) * 2.0 * amount.x), diffuse_color.a);
+		diffuse_color = vec4(mix(diffuse_color.rgb, look_mask(), look_tex.a * amount.w), diffuse_color.a);
+	}
 	if (p2.w > 0.0 && diffuse_color.a < p2.w) { discard; }
 	var roughness_factor = p2.x * rough_texel.g;
+	// FRAGMENT_ROUGHNESS
+	if (look_on && !s.plain) {
+		roughness_factor = clamp(roughness_factor + (look_tex.b - 0.5) * 2.0 * look_amount().z, 0.03, 1.0);
+	}
 	let metalness_factor = p2.y;
 	let total_emissive_radiance = p1.rgb * p1.w;
 

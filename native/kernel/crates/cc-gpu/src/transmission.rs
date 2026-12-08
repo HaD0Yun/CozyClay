@@ -9,7 +9,8 @@
 //! Measured by: pictures of documents with glass.
 //!
 //! The transmission pass (the opaque and back faces drawn first into a mip-mapped half-float target) is the device's;
-//! until it draws one, the lit program reads that target as `t5` / `s5` (a white texel), and every capture with a
+//! until it draws one, the lit program reads that target as `t4` / `s4` (a white texel; the alpha map's slot, which no material of the
+//! page uses), and every capture with a
 //! see-through material in the stock draw is listed by [`check`]. Under the toon and plain looks glass is a plain
 //! pane (surface_look.rs), which needs no transmission pass. No attenuation (attenuationDistance is infinite in every
 //! material the page makes) and no dispersion.
@@ -39,13 +40,13 @@ fn tr_bicubic(uv0: vec2<f32>, texel_size: vec4<f32>, lod: f32) -> vec4<f32> {
 	let p1 = (vec2(iuv.x + h1x, iuv.y + h0y) - 0.5) * texel_size.xy;
 	let p2 = (vec2(iuv.x + h0x, iuv.y + h1y) - 0.5) * texel_size.xy;
 	let p3 = (vec2(iuv.x + h1x, iuv.y + h1y) - 0.5) * texel_size.xy;
-	return tr_g0(fuv.y) * (g0x * textureSampleLevel(t5, s5, p0, lod) + g1x * textureSampleLevel(t5, s5, p1, lod)) +
-		tr_g1(fuv.y) * (g0x * textureSampleLevel(t5, s5, p2, lod) + g1x * textureSampleLevel(t5, s5, p3, lod));
+	return tr_g0(fuv.y) * (g0x * textureSampleLevel(t4, s4, p0, lod) + g1x * textureSampleLevel(t4, s4, p1, lod)) +
+		tr_g1(fuv.y) * (g0x * textureSampleLevel(t4, s4, p2, lod) + g1x * textureSampleLevel(t4, s4, p3, lod));
 }
 fn tr_texture_bicubic(uv: vec2<f32>, lod: f32) -> vec4<f32> {
-	let levels = i32(textureNumLevels(t5));
-	let f_lod_size = vec2<f32>(textureDimensions(t5, min(i32(lod), levels - 1)));
-	let c_lod_size = vec2<f32>(textureDimensions(t5, min(i32(lod + 1.0), levels - 1)));
+	let levels = i32(textureNumLevels(t4));
+	let f_lod_size = vec2<f32>(textureDimensions(t4, min(i32(lod), levels - 1)));
+	let c_lod_size = vec2<f32>(textureDimensions(t4, min(i32(lod + 1.0), levels - 1)));
 	let f_sample = tr_bicubic(uv, vec4(1.0 / f_lod_size, f_lod_size), floor(lod));
 	let c_sample = tr_bicubic(uv, vec4(1.0 / c_lod_size, c_lod_size), ceil(lod));
 	return mix(f_sample, c_sample, fract(lod));
@@ -57,7 +58,7 @@ fn tr_volume_ray(n: vec3<f32>, v: vec3<f32>, thickness: f32, ior: f32) -> vec3<f
 	return normalize(refraction_vector) * thickness * model_scale;
 }
 fn tr_apply_ior_to_roughness(roughness: f32, ior: f32) -> f32 { return roughness * clamp(ior * 2.0 - 2.0, 0.0, 1.0); }
-// transmission_fragment: pos = vWorldPosition, v toward the camera, n in world space; the target's size is t5's
+// transmission_fragment: pos = vWorldPosition, v toward the camera, n in world space; the target's size is t4's
 fn transmission_mix(vs: VsOut, normal: vec3<f32>, m: PhysicalMaterial, transmission: f32, thickness: f32) -> vec4<f32> {
 	let pos = vs.world_position;
 	let v = normalize(frame.camera_position.xyz - pos);
@@ -68,7 +69,7 @@ fn transmission_mix(vs: VsOut, normal: vec3<f32>, m: PhysicalMaterial, transmiss
 	var coords = ndc.xy / ndc.w;
 	coords += 1.0;
 	coords /= 2.0;
-	let size = vec2<f32>(textureDimensions(t5, 0));
+	let size = vec2<f32>(textureDimensions(t4, 0));
 	let lod = log2(size.x) * tr_apply_ior_to_roughness(m.roughness, m.ior);
 	let transmitted_light = tr_texture_bicubic(coords, lod);
 	// volumeAttenuation with an infinite attenuation distance: 1

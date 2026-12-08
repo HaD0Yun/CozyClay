@@ -354,6 +354,117 @@ pub fn from_equirect(width: u32, height: u32, rgba: &[f32]) -> CubeUv {
 	CubeUv { width, height, rgba, size, levels }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// src/stage-environment.js 93: the look's own environment map, the PMREM's input (stage-sky.jsx environmentMap).
+// No lane of PORT-PICTURE.md names this file; it is ported here, beside the filter it feeds, as it is.
+
+/// stage-environment.js ENV_WIDTH, ENV_HEIGHT.
+pub const ENV_WIDTH: u32 = 128;
+pub const ENV_HEIGHT: u32 = 64;
+const SUN_SHARE: f64 = 0.8;
+const SUN_SPREAD: f64 = 0.085;
+const HORIZON_BAND: f64 = 8.0;
+
+fn env_to_linear(c: f64) -> f64 {
+	if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+}
+/// `linearRgb(hex)`.
+pub fn linear_rgb(hex: &str) -> [f64; 3] {
+	let byte = |i: usize| hex.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok()).map(|b| b as f64).unwrap_or(f64::NAN);
+	[1, 3, 5].map(|i| env_to_linear(byte(i) / 255.0))
+}
+fn luminance(c: [f64; 3]) -> f64 {
+	0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+fn mix3(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
+	[0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t)
+}
+fn scale3(a: [f64; 3], k: f64) -> [f64; 3] {
+	a.map(|v| v * k)
+}
+/// `Number(value.toFixed(5))`.
+fn round5(a: [f64; 3]) -> [f64; 3] {
+	a.map(|v| format!("{v:.5}").parse().unwrap_or(v))
+}
+fn sky_blend(elevation: f64) -> f64 {
+	if elevation <= 0.0 { 0.0 } else { 1.0 - (1.0 - (elevation / 60.0).min(1.0)).powi(2) }
+}
+
+/// `environmentSpec`'s answer: what the map is made of (linear RGB).
+#[derive(Debug, Clone, PartialEq)]
+pub struct EnvSpec {
+	pub horizon: [f64; 3],
+	pub zenith: [f64; 3],
+	pub ground: [f64; 3],
+	pub sun_direction: [f64; 3],
+	pub sun_color: [f64; 3],
+}
+
+/// `environmentSpec(lighting, keyLight, sky)`: `lighting` and `keyLight` normalized (stage-lighting.js), `sky` the
+/// horizon colour the look resolved; None when envLight is 0.
+pub fn environment_spec(lighting: &cc_doc::json::Value, key: &cc_doc::json::Value, sky: &str) -> Option<EnvSpec> {
+	use cc_doc::json::Value;
+	let n = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
+	let st = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(String::from);
+	if !(n(lighting, "envLight") > 0.0) {
+		return None;
+	}
+	let horizon = linear_rgb(sky);
+	let zenith = linear_rgb(&st(lighting, "skyTop").unwrap_or_else(|| sky.to_string()));
+	let sky_light = linear_rgb(&st(lighting, "hemiSky").unwrap_or_default());
+	let (mut weighted, mut weights) = (0.0, 0.0);
+	for step in 0..90 {
+		let elevation = step as f64 + 0.5;
+		let cos = (elevation * std::f64::consts::PI / 180.0).cos();
+		weighted += luminance(mix3(horizon, zenith, sky_blend(elevation))) * cos;
+		weights += cos;
+	}
+	let mean = weighted / weights;
+	let target = luminance(sky_light);
+	let (low, high) = if mean > 1e-6 { (scale3(horizon, target / mean), scale3(zenith, target / mean)) } else { (sky_light, sky_light) };
+	let (kx, ky, kz) = (n(key, "x"), n(key, "y"), n(key, "z"));
+	let h = (kx * kx + ky * ky + kz * kz).sqrt();
+	let length = if h != 0.0 && !h.is_nan() { h } else { 1.0 };
+	let key_color = linear_rgb(&st(key, "color").unwrap_or_else(|| "#ffffff".into()));
+	let l = luminance(key_color);
+	let key_luma = if l != 0.0 && !l.is_nan() { l } else { 1.0 };
+	let share = SUN_SHARE * (1.0 - 0.6 * n(lighting, "shadowSoftness"));
+	Some(EnvSpec {
+		horizon: round5(low),
+		zenith: round5(high),
+		ground: round5(linear_rgb(&st(lighting, "hemiGround").unwrap_or_default())),
+		sun_direction: round5([kx / length, ky / length, kz / length]),
+		sun_color: round5(scale3(key_color, (share * target) / (2.0 * SUN_SPREAD) / key_luma)),
+	})
+}
+
+/// `environmentRadiance(spec, [x, y, z])`.
+pub fn environment_radiance(spec: &EnvSpec, d: [f64; 3]) -> [f64; 3] {
+	let elevation = d[1].clamp(-1.0, 1.0).asin() * 180.0 / std::f64::consts::PI;
+	let sky_at = mix3(spec.horizon, spec.zenith, sky_blend(elevation));
+	let base = if elevation >= 0.0 { sky_at } else { mix3(spec.horizon, spec.ground, (-elevation / HORIZON_BAND).min(1.0)) };
+	let s = spec.sun_direction;
+	let cos = d[0] * s[0] + d[1] * s[1] + d[2] * s[2];
+	let glow = ((cos - 1.0) / SUN_SPREAD).exp();
+	[0, 1, 2].map(|i| base[i] + spec.sun_color[i] * glow)
+}
+
+/// `environmentPixels(spec, width, height)`: RGBA floats (Float32Array), rows from straight down to straight up.
+pub fn environment_pixels(spec: &EnvSpec, width: u32, height: u32) -> Vec<f32> {
+	let mut data = vec![0f32; (width * height * 4) as usize];
+	for row in 0..height {
+		let elevation = ((row as f64 + 0.5) / height as f64 - 0.5) * std::f64::consts::PI;
+		let (cos_el, y) = (elevation.cos(), elevation.sin());
+		for column in 0..width {
+			let azimuth = ((column as f64 + 0.5) / width as f64 - 0.5) * 2.0 * std::f64::consts::PI;
+			let r = environment_radiance(spec, [azimuth.cos() * cos_el, y, azimuth.sin() * cos_el]);
+			let i = ((row * width + column) * 4) as usize;
+			data[i..i + 4].copy_from_slice(&[r[0] as f32, r[1] as f32, r[2] as f32, 1.0]);
+		}
+	}
+	data
+}
+
 /// The module against the JS original's records (tests/traces.rs runs it). The dumps keep scene.environment as a
 /// record without texels (three's render target texture), so what can be compared is the texture three made: every
 /// environment record against the PMREM target's settings (a cube of half floats, linear colour, mip-mapped linear

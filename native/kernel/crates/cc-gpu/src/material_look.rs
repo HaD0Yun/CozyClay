@@ -367,6 +367,27 @@ pub fn look_material(look: &Value) -> (Material, Vec<Texture>) {
 	(material_of(&m), textures)
 }
 
+/// The pattern's uniforms where the lit program reads them (lit.rs): `(slot, lane, value)` of the material params,
+/// p14 lookExtent and lookTile, p15 lookGrain and lookAmount.xyz, p13.z lookAmount.w, lookMask in p10.z, p10.w,
+/// p13.w; the tile (`pattern_texture`) is t5. `lit_draw` (device.rs) does not put them there yet
+/// (port/picture-surface.md, "Interface needs").
+pub fn pattern_params(p: &PatternUniforms) -> Vec<(usize, usize, f32)> {
+	vec![
+		(14, 0, p.extent[0] as f32),
+		(14, 1, p.extent[1] as f32),
+		(14, 2, p.extent[2] as f32),
+		(14, 3, p.tile as f32),
+		(15, 0, p.grain as f32),
+		(15, 1, p.amount[0] as f32),
+		(15, 2, p.amount[1] as f32),
+		(15, 3, p.amount[2] as f32),
+		(13, 2, p.amount[3] as f32),
+		(10, 2, p.mask[0] as f32),
+		(10, 3, p.mask[1] as f32),
+		(13, 3, p.mask[2] as f32),
+	]
+}
+
 /// `depthRankProps(rank)`: the polygon offset (factor, units) of a coplanar depth rank.
 pub fn depth_rank(rank: u32) -> Option<(f32, f32)> {
 	(rank > 0).then(|| (-(rank as f32), -(rank as f32)))
