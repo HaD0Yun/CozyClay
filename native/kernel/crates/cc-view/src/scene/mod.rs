@@ -39,6 +39,10 @@ pub mod stage_attach_frames;
 pub mod stage_characters;
 pub mod world_scale;
 pub mod js;
+pub mod three_object;
+pub mod three_geometry;
+pub mod convex_hull;
+pub mod looks;
 
 /// What the oracle records of one drawn item beside the draw list (page.js DRAW): `Mesh`, `LineSegments`, `Line`,
 /// `Points`, `Sprite`, `InstancedMesh` or `SkinnedMesh`; the three.js name; the layers mask; the owner marks of its
