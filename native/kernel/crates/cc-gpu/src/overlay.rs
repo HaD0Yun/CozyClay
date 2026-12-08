@@ -11,23 +11,36 @@
 use crate::frame::*;
 use crate::order::{self, m64};
 
-/// The overlay primitives as triangles in target pixels (x right, y down), with their colours: each line a quad of its
-/// width, each point a square of its size, each fill a fan. Text and images give no triangles.
-pub fn tessellate(overlays: &[Overlay], camera: &Camera, width: u32, height: u32) -> Vec<([[f32; 2]; 3], Rgba)> {
-	let ps = order::mul(&order::projection_matrix(&camera.projection), &order::invert(&m64(&camera.world)));
-	let to_px = |space: Space, p: Vec3| -> Option<[f32; 2]> {
-		match space {
-			Space::Screen => Some([p[0], p[1]]),
-			Space::World => {
-				let (x, y, z) = (p[0] as f64, p[1] as f64, p[2] as f64);
-				let c: Vec<f64> = (0..4).map(|r| ps[r] * x + ps[4 + r] * y + ps[8 + r] * z + ps[12 + r]).collect();
-				if c[3] <= 0.0 {
-					return None;
-				}
-				Some([(((c[0] / c[3] + 1.0) / 2.0) * width as f64) as f32, (((1.0 - c[1] / c[3]) / 2.0) * height as f64) as f32])
+/// A point of an overlay in target pixels (x right, y down): a screen point as it is, a world point projected by the
+/// camera (`None` behind it).
+pub fn to_pixels(camera: &Camera, width: u32, height: u32, space: Space, p: Vec3) -> Option<[f32; 2]> {
+	project(&view_projection(camera), width, height, space, p)
+}
+
+fn view_projection(camera: &Camera) -> Vec<f64> {
+	order::mul(&order::projection_matrix(&camera.projection), &order::invert(&m64(&camera.world))).to_vec()
+}
+
+fn project(ps: &[f64], width: u32, height: u32, space: Space, p: Vec3) -> Option<[f32; 2]> {
+	match space {
+		Space::Screen => Some([p[0], p[1]]),
+		Space::World => {
+			let (x, y, z) = (p[0] as f64, p[1] as f64, p[2] as f64);
+			let c: Vec<f64> = (0..4).map(|r| ps[r] * x + ps[4 + r] * y + ps[8 + r] * z + ps[12 + r]).collect();
+			if c[3] <= 0.0 {
+				return None;
 			}
+			Some([(((c[0] / c[3] + 1.0) / 2.0) * width as f64) as f32, (((1.0 - c[1] / c[3]) / 2.0) * height as f64) as f32])
 		}
-	};
+	}
+}
+
+/// The overlay primitives as triangles in target pixels (x right, y down), with their colours: each line a quad of its
+/// width, each point a square of its size, each fill a fan. Text and images give no triangles (`graph/overlays.rs`
+/// lays them on as pictures).
+pub fn tessellate(overlays: &[Overlay], camera: &Camera, width: u32, height: u32) -> Vec<([[f32; 2]; 3], Rgba)> {
+	let ps = view_projection(camera);
+	let to_px = |space: Space, p: Vec3| project(&ps, width, height, space, p);
 	let mut out = vec![];
 	for o in overlays {
 		match o {

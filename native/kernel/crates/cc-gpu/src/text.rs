@@ -1437,7 +1437,9 @@ pub fn flat_texture_size(t: &Text, width: f64, height: f64) -> (u32, u32, f64) {
 }
 
 /// Flat lettering drawn from the bundled typeface's outlines (the page draws it with the browser's text engine and the
-/// system's fonts: not ported, see the head of the file): white on clear, RGBA8, rows top down.
+/// system's fonts: not ported, see the head of the file): white on clear, RGBA8, rows top down. Each pixel's alpha is
+/// the share of it the letters cover (`coverage`), as a canvas's antialiased fill gives it; its colour is white
+/// wherever any of it is covered (the canvas's unpremultiplied read-back) and clear elsewhere.
 pub fn flat_lettering(t: &Text, rows: &[Row], w: u32, h: u32, ppm: f64) -> Vec<u8> {
 	let mut px = (t.size * ppm) / CAP_PER_EM;
 	let em_width = |s: &str| s.chars().fold(0.0, |a, c| a + advance(c)) * 1.0;
@@ -1458,45 +1460,105 @@ pub fn flat_lettering(t: &Text, rows: &[Row], w: u32, h: u32, ppm: f64) -> Vec<u
 			_ => x0 - rw / 2.0,
 		};
 		let base = h as f64 - r.baseline * ppm;
-		let mut pen = 0.0;
-		for c in r.text.chars() {
-			let mut buf = [0u8; 4];
-			if let Some((adv, path)) = create_path(c.encode_utf8(&mut buf), px / RESOLUTION, 0.0, 0.0, typeface()) {
-				for sp in &path.sub_paths {
-					let pts = sp.points(6);
-					for i in 0..pts.len() {
-						let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
-						let map = |p: V2| [start + pen + p[0], base - p[1]];
-						edges.push((map(a), map(b)));
-					}
+		glyph_edges(&r.text, px, start, base, &mut edges);
+	}
+	alpha_rgba(&coverage(&edges, w, h), [255, 255, 255])
+}
+
+/// The outline edges of `text` set in the bundled typeface at `px` pixels to the em, its pen starting at `x` on the
+/// baseline `baseline` (canvas pixels, y down), appended to `edges`; answers the advance.
+pub fn glyph_edges(text: &str, px: f64, x: f64, baseline: f64, edges: &mut Vec<(V2, V2)>) -> f64 {
+	let mut pen = 0.0;
+	for c in text.chars() {
+		let mut buf = [0u8; 4];
+		if let Some((adv, path)) = create_path(c.encode_utf8(&mut buf), px / RESOLUTION, 0.0, 0.0, typeface()) {
+			for sp in &path.sub_paths {
+				let pts = sp.points(6);
+				for i in 0..pts.len() {
+					let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+					let map = |p: V2| [x + pen + p[0], baseline - p[1]];
+					edges.push((map(a), map(b)));
 				}
-				pen += adv;
+			}
+			pen += adv;
+		}
+	}
+	pen
+}
+
+/// The ascent and descent of the bundled typeface, per em.
+pub fn em_box() -> (f64, f64) {
+	(ASCENT / RESOLUTION, DESCENT / RESOLUTION)
+}
+
+/// Sub-rows per pixel row of `coverage`.
+const COVER_ROWS: usize = 5;
+
+/// The share of each pixel of a `w` x `h` raster (rows top down) the closed polygons of `edges` cover by the non-zero
+/// rule: `COVER_ROWS` sample rows per pixel row, each span's cover exact along the row.
+pub fn coverage(edges: &[(V2, V2)], w: u32, h: u32) -> Vec<f32> {
+	let mut cover = vec![0f32; (w * h) as usize];
+	let step = 1.0 / COVER_ROWS as f64;
+	let mut xs: Vec<(f64, i32)> = Vec::new();
+	for y in 0..h {
+		let row = &mut cover[(y * w) as usize..((y + 1) * w) as usize];
+		for k in 0..COVER_ROWS {
+			let sy = y as f64 + (k as f64 + 0.5) * step;
+			xs.clear();
+			xs.extend(edges.iter().filter(|(a, b)| (a[1] > sy) != (b[1] > sy)).map(|(a, b)| (a[0] + (sy - a[1]) * (b[0] - a[0]) / (b[1] - a[1]), if b[1] > a[1] { 1 } else { -1 })));
+			xs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+			let mut wind = 0;
+			for i in 0..xs.len() {
+				wind += xs[i].1;
+				if wind == 0 || i + 1 >= xs.len() {
+					continue;
+				}
+				let (l, r) = (xs[i].0.max(0.0), xs[i + 1].0.min(w as f64));
+				if r <= l {
+					continue;
+				}
+				let (first, last) = (l.floor() as usize, (r.ceil() as usize).min(w as usize));
+				for (x, c) in row.iter_mut().enumerate().take(last).skip(first) {
+					let part = (r.min(x as f64 + 1.0) - l.max(x as f64)).clamp(0.0, 1.0);
+					*c += (part * step) as f32;
+				}
 			}
 		}
 	}
-	let mut rgba = vec![0u8; (w * h * 4) as usize];
-	for y in 0..h {
-		let sy = y as f64 + 0.5;
-		let mut xs: Vec<(f64, i32)> = edges
-			.iter()
-			.filter(|(a, b)| (a[1] > sy) != (b[1] > sy))
-			.map(|(a, b)| (a[0] + (sy - a[1]) * (b[0] - a[0]) / (b[1] - a[1]), if b[1] > a[1] { 1 } else { -1 }))
-			.collect();
-		xs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-		let mut wind = 0;
-		for k in 0..xs.len() {
-			wind += xs[k].1;
-			if wind != 0 && k + 1 < xs.len() {
-				let from = (xs[k].0 - 0.5).ceil().max(0.0) as u32;
-				let to = ((xs[k + 1].0 - 0.5).floor().min(w as f64 - 1.0)) as i64;
-				for x in from as i64..=to {
-					let i = ((y * w + x as u32) * 4) as usize;
-					rgba[i..i + 4].copy_from_slice(&[255, 255, 255, 255]);
-				}
-			}
+	cover
+}
+
+/// A coverage raster as RGBA8 in `rgb`: alpha the cover, colour wherever any is covered, clear elsewhere.
+pub fn alpha_rgba(cover: &[f32], rgb: [u8; 3]) -> Vec<u8> {
+	let mut rgba = vec![0u8; cover.len() * 4];
+	for (i, c) in cover.iter().enumerate() {
+		let a = (c.clamp(0.0, 1.0) * 255.0).round() as u8;
+		if a > 0 {
+			rgba[i * 4..i * 4 + 4].copy_from_slice(&[rgb[0], rgb[1], rgb[2], a]);
 		}
 	}
 	rgba
+}
+
+/// Two lettering textures by their glyphs: each pixel inked where its alpha passes the card's alpha test (0.15, what
+/// the drawn card shows), and the F1 of ours against the page's inked pixels (1 when both are blank).
+pub fn glyph_f1(page: &[u8], ours: &[u8]) -> f64 {
+	let inked = |b: &[u8], i: usize| b[i * 4 + 3] as f64 / 255.0 >= 0.15;
+	let n = page.len().min(ours.len()) / 4;
+	let (mut tp, mut fp, mut fneg) = (0usize, 0usize, 0usize);
+	for i in 0..n {
+		match (inked(page, i), inked(ours, i)) {
+			(true, true) => tp += 1,
+			(false, true) => fp += 1,
+			(true, false) => fneg += 1,
+			_ => {}
+		}
+	}
+	if tp + fp + fneg == 0 {
+		1.0
+	} else {
+		2.0 * tp as f64 / (2 * tp + fp + fneg) as f64
+	}
 }
 
 /// The meshes of a text record, local to the object: (geometry, local position) per mesh, the material, and for flat
@@ -1663,8 +1725,15 @@ pub fn check(inputs: &crate::cases::Inputs) -> Vec<crate::measure::CaseResult> {
 									let (_, _, ppm) = flat_texture_size(&t, layout(&t).0, layout(&t).1);
 									let ours = flat_lettering(&t, &rows, *w, *h, ppm);
 									let js = tex.as_ref().and_then(|t| t.texels()).and_then(|(_, _, b)| b.bytes(&cap.run).ok());
-									let pm = js.and_then(|j| crate::measure::picture(&j, &ours));
-									let measured = pm.map(|p| format!(" (lettering from the typeface against the page's canvas: {:.1} % of pixels within 8, mean {:.2}, pass {})", p.le8 * 100.0, p.mean, p.pass())).unwrap_or_default();
+									let pm = js.as_ref().and_then(|j| crate::measure::picture(j, &ours));
+									let f1 = js.as_ref().map(|j| glyph_f1(j, &ours));
+									// CC_LETTERING_DUMP=<dir>: both textures as PNG, for the sheets
+									if let (Some(dir), Some(j)) = (std::env::var_os("CC_LETTERING_DUMP"), js.as_ref()) {
+										let stem = std::path::Path::new(&dir).join(label.replace(['/', ' '], "_"));
+										let _ = std::fs::write(stem.with_extension("page.png"), crate::png::encode_rgba(*w, *h, j));
+										let _ = std::fs::write(stem.with_extension("ours.png"), crate::png::encode_rgba(*w, *h, &ours));
+									}
+									let measured = pm.map(|p| format!(" (lettering from the typeface against the page's canvas: {:.1} % of pixels within 8, mean {:.2}, pass {}, glyph F1 {:.3})", p.le8 * 100.0, p.mean, p.pass(), f1.unwrap_or(f64::NAN))).unwrap_or_default();
 									Some(format!("card, material and texture size the same; the lettering is the browser's text engine with the system's fonts (PORT-PICTURE.md Not ported), drawn here from the bundled typeface{measured}"))
 								}
 							} else {

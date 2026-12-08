@@ -95,8 +95,9 @@ function abortError() {
 
 /**
  * Address and encode every frame in an inclusive range. `capture(frame, passKind)` must
- * synchronously apply that absolute frame and return the bottom-up RGBA bytes read
- * back from the offscreen WebGL render target. No playback or animation clock is used.
+ * apply that absolute frame and return (or resolve to) the bottom-up RGBA bytes read
+ * back from the offscreen render target (WebGL's, or the kernel's WebGPU target through
+ * src/kernel/bind/export.js). No playback or animation clock is used.
  */
 export async function exportOffscreenVideo({
 	startFrame,
@@ -168,7 +169,8 @@ export async function exportOffscreenVideo({
 			if (signal?.aborted) throw abortError();
 			const frame = range.startFrame + index;
 			failureCode = "render_failed";
-			const pixels = capture(frame, passKind);
+			// a capture may answer at once (WebGL's read-back) or later (the kernel's WebGPU read-back is asynchronous)
+			const pixels = await abortable(capture(frame, passKind), signal);
 			if (!(pixels instanceof Uint8Array) || pixels.byteLength !== topDown.byteLength) {
 				throw new Error(`frame ${frame} capture returned ${pixels?.byteLength ?? 0} bytes, expected ${topDown.byteLength}`);
 			}
