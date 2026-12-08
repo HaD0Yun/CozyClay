@@ -33,7 +33,10 @@ pub mod shot_frame;
 pub mod shot_lens;
 pub mod stage_canvas_rigs;
 pub mod three_math;
+pub mod monotone_cubic;
+pub mod speed_envelope;
 mod oracle_check;
+mod parity;
 pub mod use_rail_recording;
 pub mod viewport_visible_rect;
 
