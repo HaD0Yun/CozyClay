@@ -9,9 +9,9 @@ use cc_doc::math;
 
 /// The rig every look is drawn over (figure.js LOOK_RIG).
 pub const LOOK_RIG: &str = "x-bot-tpose";
-/// The launch look's body as a share of the rig's own (figure.js `lookBody()`): the measure launches the Studio with
-/// COZYCLAY_FIGURE=cube, whose body is 0.943.
-/// JOIN NOTE: the page lane passes the launch look; this is the measure's.
+/// The launch look's body as a share of the rig's own (figure.js `lookBody()`): BODY.cube, the body of DEFAULT_LOOK
+/// (a launch with no COZYCLAY_FIGURE, as the measure's). Any other look's body is 1 (BODY has only cube).
+/// JOIN NOTE: a launch that names another look (or "block") is the page lane's to pass in; this is the default's.
 pub const LOOK_BODY: f64 = 0.943;
 
 /// figure.js `bodyScale(character)`.

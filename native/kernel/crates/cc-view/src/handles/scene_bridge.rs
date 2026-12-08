@@ -30,3 +30,9 @@ pub fn clip_of(entry: &Value, handed: &[(String, Value)]) -> Option<Value> {
 	let id = entry.get("id").and_then(Value::as_str)?;
 	handed.iter().find(|(c, _)| c == id).map(|(_, v)| v.clone())
 }
+
+/// object-path.js `translateObjectPath(path, delta)`: the normalized route moved bodily, or null.
+pub fn translate_object_path(path: &Value, delta: [f64; 3]) -> Value {
+	let d = Value::obj(vec![("x", Value::Num(delta[0])), ("y", Value::Num(delta[1])), ("z", Value::Num(delta[2]))]);
+	crate::scene::object_path::translate_object_path(&[path.clone(), d])
+}

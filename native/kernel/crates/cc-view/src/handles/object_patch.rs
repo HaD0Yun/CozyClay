@@ -40,6 +40,18 @@ pub fn to_fixed(x: f64, digits: usize) -> f64 {
 	if !x.is_finite() || x.abs() >= 1e21 {
 		return x;
 	}
+	let v: f64 = to_fixed_text(x.abs(), digits).parse().unwrap();
+	if x < 0.0 {
+		-v
+	} else {
+		v
+	}
+}
+
+/// `x.toFixed(digits)` as the string JS gives, for a finite `x` below 1e21 in size (a negative `x` keeps its sign,
+/// "-0.00" included).
+pub fn to_fixed_text(x: f64, digits: usize) -> String {
+	let sign = if x < 0.0 { "-" } else { "" };
 	// the exact decimal expansion of a double ends within 1074 places
 	let exact = format!("{:.1100}", x.abs());
 	let dot = exact.find('.').unwrap();
@@ -64,13 +76,11 @@ pub fn to_fixed(x: f64, digits: usize) -> f64 {
 		}
 	}
 	let split = kept.len() - digits;
-	let text = format!("{}.{}", std::str::from_utf8(&kept[..split]).unwrap(), std::str::from_utf8(&kept[split..]).unwrap());
-	let v: f64 = text.parse().unwrap();
-	if x < 0.0 {
-		-v
-	} else {
-		v
+	let int_text = std::str::from_utf8(&kept[..split]).unwrap();
+	if digits == 0 {
+		return format!("{sign}{int_text}");
 	}
+	format!("{sign}{int_text}.{}", std::str::from_utf8(&kept[split..]).unwrap())
 }
 
 /// `snapTo(value, step)`: `Number((step > 0 ? Math.round(value / step) * step : value).toFixed(4))`.

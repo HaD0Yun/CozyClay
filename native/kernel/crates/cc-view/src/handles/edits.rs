@@ -233,7 +233,7 @@ fn with(row: &Value, update: &[(String, Value)]) -> Value {
 
 /// The route of a moved record, moved too (object-path.js `translateObjectPath`, screen-scene's port).
 fn translate_path(path: &Value, delta: V3) -> Value {
-	crate::scene::object_path::translate_object_path(&[path.clone(), Value::obj(vec![("x", Value::Num(delta[0])), ("y", Value::Num(delta[1])), ("z", Value::Num(delta[2]))])])
+	super::scene_bridge::translate_object_path(path, delta)
 }
 
 const CUTOUT_HEIGHT_MIN: f64 = 0.05;
