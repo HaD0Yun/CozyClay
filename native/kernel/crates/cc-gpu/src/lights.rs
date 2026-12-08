@@ -887,12 +887,13 @@ pub fn practical_shadows(objects: &[Value]) -> (Vec<Value>, Vec<Value>, Vec<Valu
 }
 
 /// `capPracticalLights(objects)`: the records as the stage draws them.
-pub fn cap_practical_lights(objects: &[Value]) -> Vec<Value> {
+/// The same records (borrowed, as the JS answers the same array) when none is capped.
+pub fn cap_practical_lights(objects: &[Value]) -> std::borrow::Cow<'_, [Value]> {
 	let (_, capped, unlit) = practical_shadows(objects);
 	if capped.is_empty() && unlit.is_empty() {
-		return objects.to_vec();
+		return std::borrow::Cow::Borrowed(objects);
 	}
-	objects
+	std::borrow::Cow::Owned(objects
 		.iter()
 		.map(|o| {
 			let id = id_of(o);
@@ -909,7 +910,7 @@ pub fn cap_practical_lights(objects: &[Value]) -> Vec<Value> {
 				None => o.clone(),
 			}
 		})
-		.collect()
+		.collect())
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -978,16 +979,14 @@ pub fn is_effectively_hidden(entity: &Value, objects: &[Value]) -> bool {
 	if !matches!(entity, Value::Obj(_)) {
 		return false;
 	}
-	let mut by_id: Vec<(&str, &Value)> = vec![];
+	// a Map of the records by id, the last of an id winning (as the JS's Map.set)
+	let mut by_id: std::collections::HashMap<&str, &Value> = std::collections::HashMap::with_capacity(objects.len());
 	for o in objects {
 		if let Some(id) = o.get("id").and_then(Value::as_str) {
-			match by_id.iter_mut().find(|(k, _)| *k == id) {
-				Some(slot) => slot.1 = o,
-				None => by_id.push((id, o)),
-			}
+			by_id.insert(id, o);
 		}
 	}
-	let find = |id: &str| by_id.iter().find(|(k, _)| *k == id).map(|(_, v)| *v);
+	let find = |id: &str| by_id.get(id).copied();
 	let mut seen: Vec<String> = vec![];
 	let mut current = Some(entity);
 	while let Some(c) = current.filter(|c| matches!(c, Value::Obj(_))) {
@@ -1290,7 +1289,7 @@ fn check_object_look(inputs: &crate::cases::Inputs, out: &mut Vec<CaseResult>) {
 			"capPracticalLights" => {
 				k_cap += 1;
 				match objects_for(a[0].unwrap_or(&Value::Null), k_cap - 1) {
-					Some(objs) => Ok(Value::Arr(cap_practical_lights(&objs))),
+					Some(objs) => Ok(Value::Arr(cap_practical_lights(&objs).into_owned())),
 					None => Err("the plan's document does not hold these ids".into()),
 				}
 			}
@@ -1412,7 +1411,7 @@ pub fn drawn_records_of(doc: &Value) -> Vec<Value> {
 		})
 		.collect();
 	let shown: Vec<Value> = normalized.iter().filter(|o| !is_effectively_hidden(o, &normalized)).cloned().collect();
-	cap_practical_lights(&shown)
+	cap_practical_lights(&shown).into_owned()
 }
 
 /// Every dumped light against the port: the stage's five from the document's stage, the practical lights from their

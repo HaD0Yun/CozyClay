@@ -144,3 +144,65 @@ fn lit_fragment(v: VsOut, front: bool) -> vec4<f32> {
 	assert_eq!(&px.rgba[at..at + 4], &[255, 255, 255, 255]);
 	println!("picture-light sign: shadow lookup compiled and drew on {} {}", info.backend, info.name);
 }
+
+/// Times of the port on the module-case inputs, the same calls `024d/notes-picture-light/tools/js-times.mjs` makes of
+/// the JS (CC_LIGHT_TIMES=1 with the corpus; run with --release for the numbers).
+#[test]
+fn times() {
+	let (Some(inputs), Ok(_)) = (Inputs::from_env(), std::env::var("CC_LIGHT_TIMES")) else { return };
+	use cc_doc::json::Value;
+	use cc_gpu::lights::*;
+	let time = |label: &str, reps: u32, f: &mut dyn FnMut()| {
+		f();
+		let t = std::time::Instant::now();
+		for _ in 0..reps {
+			f();
+		}
+		println!("{{\"label\":\"{label}\",\"ms\":{}}}", t.elapsed().as_secs_f64() * 1e3 / reps as f64);
+	};
+	let sl = inputs.module_cases("stage-lighting").unwrap();
+	let looks: Vec<Value> = sl.iter().filter(|c| c.fn_name == "stageLook").map(|c| c.args.as_arr().unwrap()[0].clone()).collect();
+	time("stageLook x800", 20, &mut || {
+		for a in &looks {
+			std::hint::black_box(stage_look(arg(a.get("lighting")), arg(a.get("keyLight")), a.get("theme").and_then(Value::as_str) == Some("light"), a.get("grid").and_then(Value::as_bool) == Some(true)));
+		}
+	});
+	let ol = inputs.module_cases("object-look").unwrap();
+	let fl: Vec<(String, f64, Option<Value>)> = ol.iter().filter(|c| c.fn_name == "flickerAt").map(|c| {
+		let a = c.args.as_arr().unwrap();
+		(a[0].as_str().unwrap_or("").to_string(), a[1].as_f64().unwrap_or(0.0), arg(a.get(2)).cloned())
+	}).collect();
+	time("flickerAt x1075", 50, &mut || {
+		for (id, f, amt) in &fl {
+			std::hint::black_box(flicker_at(id, *f, amt.as_ref(), 24.0));
+		}
+	});
+	let plan = cc_doc::json::parse(&std::fs::read_to_string(inputs.corpus.join("plan.json")).unwrap()).unwrap();
+	let objects: Vec<Vec<Value>> = plan.get("docs").and_then(Value::as_arr).unwrap().iter().map(|d| {
+		let id = d.get("id").and_then(Value::as_str).unwrap();
+		let doc = cc_doc::json::parse(&std::fs::read_to_string(inputs.corpus.join("docs").join(format!("{id}.json"))).unwrap()).unwrap();
+		cc_gpu::trace::active_scene(&doc).and_then(|s| s.get("objects")).and_then(Value::as_arr).map(|a| a.to_vec()).unwrap_or_default()
+	}).collect();
+	time("blockedLights x200 docs", 20, &mut || {
+		for o in &objects {
+			std::hint::black_box(blocked_lights(o));
+		}
+	});
+	time("capPracticalLights x200 docs", 20, &mut || {
+		for o in &objects {
+			std::hint::black_box(cap_practical_lights(o));
+		}
+	});
+	for id in cc_gpu::hdr::HDR_BUILTIN_IDS {
+		time(&format!("builtinEnvironmentPixels {id} 1024x512"), 3, &mut || {
+			std::hint::black_box(cc_gpu::hdr::builtin_pixels(id, 1024, 512).unwrap());
+		});
+	}
+	// the key's shadow fit of every dump (loading excluded)
+	let caps: Vec<_> = inputs.captures().into_iter().filter_map(|(d, n)| inputs.capture(&d, &n).ok()).collect();
+	time("fitKeyShadow x924 dumps", 3, &mut || {
+		for c in &caps {
+			std::hint::black_box(cc_gpu::shadow_fit::fit_dump(c, c.dump.as_ref().unwrap()));
+		}
+	});
+}

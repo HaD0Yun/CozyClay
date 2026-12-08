@@ -11,7 +11,7 @@
 //! rotations, stageCapture and the exposure of every dump.
 use crate::fragment::Fragment;
 use crate::frame::{Blend, Filter, Item, Layer, Material, MaterialBase, MaterialId, Mesh, MeshId, Param, PickId, Side, Texture, Topology, Wrap};
-use crate::lights::{close_to, normalize_lighting_opt, stage_background, stage_look, three_color};
+use crate::lights::{close_to, normalize_lighting_opt, stage_look, three_color};
 use crate::measure::{same_num, CaseResult};
 use cc_doc::json::Value;
 
@@ -486,6 +486,5 @@ pub fn check(inputs: &crate::cases::Inputs) -> Vec<CaseResult> {
 		let a = atmosphere(&stage, light, false);
 		out.push(CaseResult { case: format!("{doc}/{name} sky and haze"), differs: check_atmosphere(&cap, dump, &a) });
 	}
-	let _ = stage_background;
 	out
 }
