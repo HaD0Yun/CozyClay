@@ -262,3 +262,15 @@ Wiring left to the join (files the lane does not own):
   (`src/kernel/viewport/`) is rebuilt with this lane's commits.rs.
 - Not done here: the ghosts and overlays (view ghosts, draft ghost, physics overlay) are not drawn by the session; see
   the lane's fix-bind-panels-diff.md.
+
+## The join: what it bound and removed
+
+- The page modules `src/kernel/cc-kernel.wasm` and `src/kernel/viewport/` are built from the joined crates (cargo 1.96,
+  wasm-bindgen 0.2.130). The kernel module now links the pose crate and through it the GPU layer, whose generated
+  imports get throwing stubs (kernel-wasm.js; the determinism test's runner the same).
+- `src/kernel/bind/camera.js` no longer answers from the JS modules when the viewport module does not load: each call
+  throws the load's reason. cuts.js and shot-lens.js keep their other importers (lane bind-camera's list).
+- The picture chain draws the document's effects (`effect_meshes::document_effects` in `picture.rs`), a glow halo
+  sprite carries the halo map (`list.rs`), and cozykernel's stills and video take `export::export_list` (the lettering
+  of text cards). Stills of the picture corpus against the JS (box, Vulkan, 690 frames): pass 47 before and after,
+  mean of means 30.30 to 29.42, 151 frames closer, 15 farther by at most 0.34.

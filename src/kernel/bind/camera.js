@@ -10,8 +10,6 @@
 // the page still comes from one counter (an id the kernel makes and one the page makes never meet).
 import { loadViewWasm } from "../view-wasm.js";
 import { createStableItemId } from "../../stable-items.js";
-import * as cutsJs from "../../cuts.js";
-import * as lensJs from "../../shot-lens.js";
 
 const SESSION = "camera-modules";
 // A camera the viewport session is opened with; these calls never read it.
@@ -33,9 +31,7 @@ export function useCameraKernel(module) {
 try {
 	useCameraKernel(await loadViewWasm());
 } catch (error) {
-	// TRANSITION (listed in the lane's handoff): the committed viewport module predates view.camera until the page
-	// module is rebuilt (bind-input / the join); until then the calls below answer from the JS modules. The join deletes
-	// this fallback with the rebuild.
+	// no JS answers in its place: every call below throws this reason
 	reason = `the kernel's camera modules did not load: ${error?.message ?? error}`;
 }
 
@@ -82,15 +78,18 @@ function idsFor(op, args) {
 
 /** One camera-module call by its JS name; a JS throw comes back as an Error with the JS's words. */
 export function cameraCall(op, ...args) {
+	if (!kernel) throw new Error(reason ?? "the kernel's camera modules are not loaded");
 	while (args.length && args[args.length - 1] === undefined) args.pop();
 	calls++;
 	return kernel.view("view.camera", { view: SESSION, op, args, ids: idsFor(op, args), stamp: Date.now().toString(36) }).value;
 }
 
-const JS = { ...cutsJs, ...lensJs };
-/** The call `op` answered by the kernel (the JS module while the kernel is not loaded); `keep` shares the answer with an argument. */
+/** The call `op` answered by the kernel; `keep` shares the answer with an argument. */
 function bound(op, keep = (args, out) => share(args[0], out)) {
-	return (...args) => (kernel ? keep(args, cameraCall(op, ...args)) : JS[op](...args));
+	return (...args) => {
+		if (!kernel) throw new Error(reason ?? "the kernel's camera modules are not loaded");
+		return keep(args, cameraCall(op, ...args));
+	};
 }
 const plain = (args, out) => out;
 
