@@ -86,8 +86,8 @@ pub fn subscribe_pose_ghosts(listener: Listener) -> impl Fn() {
 }
 
 /// `usePoseGhosts()`: the current value (the page re-reads it when a subscribed listener hears a change).
-pub fn use_pose_ghosts() -> bool {
-	pose_ghosts_on()
+pub fn use_pose_ghosts() -> TVal {
+	TVal::Bool(pose_ghosts_on())
 }
 
 /// A traced React pointer event as a lane press. The trace writes a DOM node as its kind only, so the target is the
@@ -108,14 +108,16 @@ pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 		let _keep = register_pose_keyer(Rc::new(|_| {}));
 		let mut press = press_of(c.arg(0));
 		ik_lane_press(&mut press, trace::num(c.arg(1)));
-		if press.default_prevented {
-			if let Some(TVal::Inst(_, fields)) = c.args.get_mut(0) {
-				for (k, v) in fields.iter_mut() {
-					match k.as_str() {
-						"defaultPrevented" => *v = TVal::Bool(true),
-						"isDefaultPrevented" | "isPropagationStopped" if press.propagation_stopped || k == "isDefaultPrevented" => *v = TVal::Fn("functionThatReturnsTrue".into()),
-						_ => {}
-					}
+		if let Some(TVal::Inst(_, fields)) = c.args.get_mut(0) {
+			for (k, v) in fields.iter_mut() {
+				match k.as_str() {
+					"defaultPrevented" if press.default_prevented => *v = TVal::Bool(true),
+					"isDefaultPrevented" if press.default_prevented => *v = TVal::Fn("functionThatReturnsTrue".into()),
+					"isPropagationStopped" if press.propagation_stopped => *v = TVal::Fn("functionThatReturnsTrue".into()),
+					// the event's window carries the editor's state, which the keyer (the key bar's keying, another
+					// module) changes: not this module's to answer, so left out of the comparison
+					"view" => *v = TVal::Cut,
+					_ => {}
 				}
 			}
 		}

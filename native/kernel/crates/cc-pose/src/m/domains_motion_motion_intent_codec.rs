@@ -13,10 +13,10 @@ pub fn same_motion_intent(a: &TVal, b: &TVal) -> bool {
 }
 
 /// `emptyMotionLayer(id)`.
-pub fn empty_motion_layer(id: &TVal) -> TVal {
+pub fn empty_motion_layer(id: &str) -> TVal {
 	let empty = || TVal::Arr(Vec::new());
 	js::obj(vec![
-		("id", id.clone()),
+		("id", TVal::Str(id.into())),
 		("take", TVal::Null),
 		("fullTake", TVal::Null),
 		("ikKeys", empty()),
@@ -128,8 +128,13 @@ fn sort_by_frame(mut rows: Vec<(TVal, TVal)>) -> Vec<(TVal, TVal)> {
 }
 
 /// `encodeMotionKeys(keys)`: frame -> (track -> key) as the saved rows [{ frame, tracks: { track: key } }], frames in
-/// order.
-pub fn encode_motion_keys(keys: &TVal) -> Res<TVal> {
+/// order (undefined where the JS throws: a key whose quaternions are not a list).
+pub fn encode_motion_keys(keys: &TVal) -> TVal {
+	try_encode_motion_keys(keys).unwrap_or(TVal::Undef)
+}
+
+/// `encodeMotionKeys(keys)`, its throw kept.
+pub fn try_encode_motion_keys(keys: &TVal) -> Res<TVal> {
 	let mut rows = Vec::new();
 	for (frame, tracks) in sort_by_frame(entries(keys)) {
 		let mut out_tracks = Vec::new();
@@ -205,8 +210,13 @@ pub fn decode_motion_keys(rows: &TVal) -> TVal {
 	}))
 }
 
-/// `cloneRangePin(pin)`: the pin with its own copy of the target.
-pub fn clone_range_pin(pin: &TVal) -> Res<TVal> {
+/// `cloneRangePin(pin)`: the pin with its own copy of the target (undefined where the JS throws: no target).
+pub fn clone_range_pin(pin: &TVal) -> TVal {
+	try_clone_range_pin(pin).unwrap_or(TVal::Undef)
+}
+
+/// `cloneRangePin(pin)`, its throw kept.
+pub fn try_clone_range_pin(pin: &TVal) -> Res<TVal> {
 	let target = pin.get("target");
 	if target.is_nullish() {
 		return Err(js::type_error("Cannot read properties of undefined (reading 'space')"));
@@ -262,14 +272,20 @@ fn entries_of(v: &TVal) -> Vec<TVal> {
 	}
 }
 
-/// `encodeRangePins(pins)`.
-pub fn encode_range_pins(pins: &TVal) -> Res<TVal> {
-	list_of(pins).iter().filter(|p| readable_pin(p)).map(clone_range_pin).collect::<Res<Vec<_>>>().map(TVal::Arr)
+/// `encodeRangePins(pins)` (the pins the Studio can read, each cloned).
+pub fn encode_range_pins(pins: &TVal) -> TVal {
+	try_encode_range_pins(pins).unwrap_or(TVal::Undef)
+}
+fn try_encode_range_pins(pins: &TVal) -> Res<TVal> {
+	list_of(pins).iter().filter(|p| readable_pin(p)).map(try_clone_range_pin).collect::<Res<Vec<_>>>().map(TVal::Arr)
 }
 
 /// `decodeRangePins(rows)`: id -> pin.
-pub fn decode_range_pins(rows: &TVal) -> Res<TVal> {
-	let pins = list_of(rows).iter().filter(|p| readable_pin(p)).map(|p| Ok((p.get("id").clone(), clone_range_pin(p)?))).collect::<Res<Vec<_>>>()?;
+pub fn decode_range_pins(rows: &TVal) -> TVal {
+	try_decode_range_pins(rows).unwrap_or(TVal::Undef)
+}
+fn try_decode_range_pins(rows: &TVal) -> Res<TVal> {
+	let pins = list_of(rows).iter().filter(|p| readable_pin(p)).map(|p| Ok((p.get("id").clone(), try_clone_range_pin(p)?))).collect::<Res<Vec<_>>>()?;
 	Ok(new_map(pins))
 }
 
@@ -290,12 +306,12 @@ pub fn decode_range_pin_residuals(rows: &TVal) -> TVal {
 /// The trace adapters: each runs one function on a recorded call (src/trace.rs).
 pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 	("sameMotionIntent", |c: &mut Call| -> Res<TVal> { Ok(trace::to_tval(same_motion_intent(c.arg(0), c.arg(1)))) }),
-	("emptyMotionLayer", |c: &mut Call| -> Res<TVal> { Ok(empty_motion_layer(c.arg(0))) }),
-	("encodeMotionKeys", |c: &mut Call| -> Res<TVal> { encode_motion_keys(c.arg(0)) }),
+	("emptyMotionLayer", |c: &mut Call| -> Res<TVal> { Ok(empty_motion_layer(trace::string(c.arg(0)))) }),
+	("encodeMotionKeys", |c: &mut Call| -> Res<TVal> { try_encode_motion_keys(c.arg(0)) }),
 	("decodeMotionKeys", |c: &mut Call| -> Res<TVal> { Ok(decode_motion_keys(c.arg(0))) }),
-	("cloneRangePin", |c: &mut Call| -> Res<TVal> { clone_range_pin(c.arg(0)) }),
-	("encodeRangePins", |c: &mut Call| -> Res<TVal> { encode_range_pins(c.arg(0)) }),
-	("decodeRangePins", |c: &mut Call| -> Res<TVal> { decode_range_pins(c.arg(0)) }),
+	("cloneRangePin", |c: &mut Call| -> Res<TVal> { try_clone_range_pin(c.arg(0)) }),
+	("encodeRangePins", |c: &mut Call| -> Res<TVal> { try_encode_range_pins(c.arg(0)) }),
+	("decodeRangePins", |c: &mut Call| -> Res<TVal> { try_decode_range_pins(c.arg(0)) }),
 	("encodeRangePinResiduals", |c: &mut Call| -> Res<TVal> { Ok(encode_range_pin_residuals(c.arg(0))) }),
 	("decodeRangePinResiduals", |c: &mut Call| -> Res<TVal> { Ok(decode_range_pin_residuals(c.arg(0))) }),
 ];

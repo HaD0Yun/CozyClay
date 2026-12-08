@@ -29,9 +29,19 @@ fn size_of(v: &TVal) -> Option<TVal> {
 	(!v.get("spec").get("raw").truthy() && js::finite(scale) && !own_size(scale.num())).then(|| scale.clone())
 }
 
-/// `takeSource(take, sceneObjects)` with the scene `motionScene(sceneObjects)` made: the JSON source of an installed
-/// take v3 (Null for any other motion).
-pub fn take_source(take: &TVal, motion_scene: &TVal) -> TVal {
+/// `takeSource(take, sceneObjects)`: the JSON source of an installed take v3 (Null for any other motion). Its
+/// `motionScene(sceneObjects)` (motion3/scene.js) is not ported: the recorded answer under a trace check, else the
+/// stub's refusal; the kernel calls `take_source_with_scene` with the scene it made.
+pub fn take_source(take: &TVal, scene_objects: &TVal) -> TVal {
+	if take.get("schema") != &TVal::Str(TAKE_SCHEMA.into()) || !js::plain(take.get("spec")) {
+		return TVal::Null;
+	}
+	let scene = trace::answer("motion3/scene.js#motionScene").unwrap_or_else(|| todo!("motion3/scene.js motionScene (not ported; scene objects {})", js::arr(scene_objects).len()));
+	take_source_with_scene(take, &scene)
+}
+
+/// `takeSource` with the scene `motionScene(sceneObjects)` made.
+pub fn take_source_with_scene(take: &TVal, motion_scene: &TVal) -> TVal {
 	if take.get("schema") != &TVal::Str(TAKE_SCHEMA.into()) || !js::plain(take.get("spec")) {
 		return TVal::Null;
 	}
@@ -122,11 +132,16 @@ pub fn saved_take_source(descriptor: &TVal) -> TVal {
 	out
 }
 
-/// `compileTakeSource(source)` for a source whose spec carries `raw` (motion-v4/track/literal.js compileRawSource,
-/// through cc-view's port): the installed take with `frames`. Some(Null) where the JS answers null or throws (an
-/// unknown rig, a track that does not decode); None for a source without a raw track (the compileSpec branch, not
-/// ported).
-pub fn compile_take_source(source: &TVal) -> Option<TVal> {
+/// `compileTakeSource(source)`: the installed take with `frames`, Null where it cannot be compiled here (see
+/// `compile_raw_take_source`; a source without a raw track is not compiled: the compileSpec branch is not ported).
+pub fn compile_take_source(source: &TVal) -> TVal {
+	compile_raw_take_source(source).unwrap_or(TVal::Null)
+}
+
+/// compileTakeSource for a source whose spec carries `raw` (motion-v4/track/literal.js compileRawSource, through
+/// cc-view's port). Some(Null) where the JS answers null or throws (an unknown rig, a track that does not decode); None
+/// for a source without a raw track (the compileSpec branch, not ported).
+pub fn compile_raw_take_source(source: &TVal) -> Option<TVal> {
 	let spec = source.get("spec");
 	if !spec.get("raw").truthy() {
 		return None;
@@ -180,7 +195,7 @@ pub fn compile_take_source(source: &TVal) -> Option<TVal> {
 pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 	("normalizeTakeSource", |c: &mut Call| -> Res<TVal> { Ok(normalize_take_source(c.arg(0))) }),
 	("compileTakeSource", |c: &mut Call| -> Res<TVal> {
-		let out = compile_take_source(c.arg(0));
+		let out = compile_raw_take_source(c.arg(0));
 		c.not_ported = out.is_none();
 		Ok(out.unwrap_or(TVal::Null))
 	}),

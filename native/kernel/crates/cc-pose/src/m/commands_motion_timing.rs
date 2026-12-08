@@ -160,9 +160,14 @@ pub fn run_timing(ports: &mut dyn TimingPorts, action: &str, args: &TVal) -> Res
 	]))
 }
 
-/// `registerTiming(registry, ports, available)`: each declaration handed to `register` (the action's run is
-/// `run_timing` with its id).
-pub fn register_timing(register: &mut dyn FnMut(TVal)) {
+/// `registerTiming(registry, ports, available)` in its traced form: a JS registry is not callable here; the kernel
+/// registers with `register_timing_with`. Undefined, as the JS answers.
+pub fn register_timing(_registry: &TVal, _ports: &TVal, _available: &TVal) -> TVal {
+	TVal::Undef
+}
+
+/// `registerTiming`: each declaration handed to `register` (the action's run is `run_timing` with its id).
+pub fn register_timing_with(register: &mut dyn FnMut(TVal)) {
 	for declaration in timing_declarations() {
 		register(declaration);
 	}
@@ -171,8 +176,8 @@ pub fn register_timing(register: &mut dyn FnMut(TVal)) {
 /// The trace adapters: each runs one function on a recorded call (src/trace.rs).
 pub const ADAPTERS: &[(&str, trace::Adapter)] = &[("registerTiming", |_c: &mut Call| -> Res<TVal> {
 	let mut count = 0;
-	register_timing(&mut |_| count += 1);
-	Ok(TVal::Undef)
+	register_timing_with(&mut |_| count += 1);
+	Ok(register_timing(_c.arg(0), _c.arg(1), _c.arg(2)))
 })];
 
 #[cfg(test)]

@@ -42,8 +42,15 @@ fn map_get<'a>(map: &'a TVal, key: &TVal) -> Option<&'a TVal> {
 	}
 }
 
-/// `ensureRangePinState(state)`: `pins` and `pinResiduals` made Maps when they are not; the same state back.
-pub fn ensure_range_pin_state(state: &mut TVal) {
+/// `ensureRangePinState(state)`: the state with `pins` and `pinResiduals` made Maps when they are not.
+pub fn ensure_range_pin_state(state: &TVal) -> TVal {
+	let mut out = state.clone();
+	ensure_range_pin_state_in(&mut out);
+	out
+}
+
+/// `ensureRangePinState(state)` in place.
+pub fn ensure_range_pin_state_in(state: &mut TVal) {
 	if !state.truthy() {
 		return;
 	}
@@ -57,7 +64,10 @@ pub fn ensure_range_pin_state(state: &mut TVal) {
 
 /// `rangePinConflictFrames(draft, state)`: the frames inside the draft's range where one of its tracks holds a key of
 /// another pin or none.
-pub fn range_pin_conflict_frames(draft: &TVal, state: &TVal) -> Vec<f64> {
+pub fn range_pin_conflict_frames(draft: &TVal, state: &TVal) -> TVal {
+	TVal::Arr(conflict_frames(draft, state).into_iter().map(TVal::Num).collect())
+}
+fn conflict_frames(draft: &TVal, state: &TVal) -> Vec<f64> {
 	let (start, end) = (draft.get("startFrame"), draft.get("endFrame"));
 	if !js::is_int(start) || !js::is_int(end) || end.num() < start.num() {
 		return Vec::new();
@@ -75,9 +85,14 @@ pub fn range_pin_conflict_frames(draft: &TVal, state: &TVal) -> Vec<f64> {
 	conflicts
 }
 
-/// `overlappingRangePin(draft, state)`: another pin on one of the draft's tracks whose range meets the draft's.
-pub fn overlapping_range_pin(draft: &TVal, state: &mut TVal) -> Option<TVal> {
-	ensure_range_pin_state(state);
+/// `overlappingRangePin(draft, state)`: another pin on one of the draft's tracks whose range meets the draft's
+/// (undefined without one).
+pub fn overlapping_range_pin(draft: &TVal, state: &TVal) -> TVal {
+	let mut state = state.clone();
+	ensure_range_pin_state_in(&mut state);
+	overlapping(draft, &state).unwrap_or(TVal::Undef)
+}
+fn overlapping(draft: &TVal, state: &TVal) -> Option<TVal> {
 	let pins: Vec<TVal> = match state.get("pins") {
 		TVal::Map(e) => e.iter().map(|(_, p)| p.clone()).collect(),
 		_ => Vec::new(),
@@ -101,12 +116,15 @@ fn same_values(a: &TVal, b: &TVal) -> bool {
 
 /// `sameRangePinPreview(a, b)`: two Pin previews show the same thing (the panel re-previews after every frame commit,
 /// and an unchanged one must not re-render). The JS compares the draft by identity; here by value.
-pub fn same_range_pin_preview(a: &TVal, b: &TVal) -> bool {
-	a.truthy() && b.truthy() && a.get("draft") == b.get("draft") && a.get("track") == b.get("track") && a.get("overlapError") == b.get("overlapError") && same_values(a.get("target"), b.get("target")) && same_values(a.get("conflictFrames"), b.get("conflictFrames"))
+pub fn same_range_pin_preview(a: &TVal, b: &TVal) -> TVal {
+	TVal::Bool(a.truthy() && b.truthy() && a.get("draft") == b.get("draft") && a.get("track") == b.get("track") && a.get("overlapError") == b.get("overlapError") && same_values(a.get("target"), b.get("target")) && same_values(a.get("conflictFrames"), b.get("conflictFrames")))
 }
 
 /// `rangePinOverlapMessage(pin)`: the refusal text an overlapping pin gives ("" without one).
-pub fn range_pin_overlap_message(pin: &TVal) -> String {
+pub fn range_pin_overlap_message(pin: &TVal) -> TVal {
+	TVal::Str(overlap_message(pin))
+}
+fn overlap_message(pin: &TVal) -> String {
 	if !pin.truthy() {
 		return String::new();
 	}
@@ -121,7 +139,7 @@ pub fn range_pin_overlap_message(pin: &TVal) -> String {
 /// The trace adapters: each runs one function on a recorded call (src/trace.rs).
 pub const ADAPTERS: &[(&str, trace::Adapter)] = &[("ensureRangePinState", |c: &mut Call| -> Res<TVal> {
 	if let Some(state) = c.args.get_mut(0) {
-		ensure_range_pin_state(state);
+		ensure_range_pin_state_in(state);
 	}
 	Ok(c.arg(0).clone())
 })];

@@ -235,28 +235,52 @@ pub fn take_edit_layout(edit: &TVal) -> TVal {
 	)
 }
 
+/// A segment where it sits: source start, source end, timeline start, timeline end, timeline frames (takeEditLayout's
+/// numbers).
+#[derive(Clone, Copy)]
+struct Placed {
+	ss: f64,
+	se: f64,
+	ts: f64,
+	te: f64,
+	tf: f64,
+}
+fn placed(edit: &TVal) -> Vec<Placed> {
+	let mut cursor = 0.0;
+	js::arr(edit)
+		.iter()
+		.map(|seg| {
+			let tf = timeline_frames(seg);
+			let p = Placed { ss: f(seg, "sourceStart"), se: f(seg, "sourceEnd"), ts: cursor, te: cursor + tf - 1.0, tf };
+			cursor += tf;
+			p
+		})
+		.collect()
+}
+fn to_source(layout: &[Placed], frame: f64) -> Option<f64> {
+	let last = layout.last()?;
+	let at = (if frame.is_finite() { frame } else { 0.0 }).min(last.te).max(0.0);
+	let seg = layout.iter().find(|item| at <= item.te).unwrap_or(last);
+	if seg.tf <= 1.0 {
+		return Some(seg.ss);
+	}
+	Some(seg.ss + ((at - seg.ts) / (seg.tf - 1.0)) * (seg.se - seg.ss))
+}
+
 /// `timelineToSource(edit, frame)`: the (fractional) source frame a timeline frame shows. None where the JS throws
 /// (an empty edit).
 pub fn timeline_to_source(edit: &TVal, frame: f64) -> Option<f64> {
-	let layout = take_edit_layout(edit);
-	let layout = js::arr(&layout);
-	let last = layout.last()?;
-	let at = (if frame.is_finite() { frame } else { 0.0 }).min(f(last, "timelineEnd")).max(0.0);
-	let seg = layout.iter().find(|item| at <= f(item, "timelineEnd")).unwrap_or(last);
-	if f(seg, "timelineFrames") <= 1.0 {
-		return Some(f(seg, "sourceStart"));
-	}
-	Some(f(seg, "sourceStart") + ((at - f(seg, "timelineStart")) / (f(seg, "timelineFrames") - 1.0)) * (f(seg, "sourceEnd") - f(seg, "sourceStart")))
+	to_source(&placed(edit), frame)
 }
 
 /// `sourceToTimeline(edit, source)`: the timeline frame that shows a source frame; None when no segment covers it.
 pub fn source_to_timeline(edit: &TVal, source: f64) -> Option<f64> {
-	let layout = take_edit_layout(edit);
-	let seg = js::arr(&layout).iter().find(|item| source >= f(item, "sourceStart") && source <= f(item, "sourceEnd"))?;
-	if f(seg, "sourceEnd") == f(seg, "sourceStart") {
-		return Some(f(seg, "timelineStart"));
+	let layout = placed(edit);
+	let seg = layout.iter().find(|item| source >= item.ss && source <= item.se)?;
+	if seg.se == seg.ss {
+		return Some(seg.ts);
 	}
-	Some(math::round(f(seg, "timelineStart") + ((source - f(seg, "sourceStart")) / (f(seg, "sourceEnd") - f(seg, "sourceStart"))) * (f(seg, "timelineFrames") - 1.0)))
+	Some(math::round(seg.ts + ((source - seg.ss) / (seg.se - seg.ss)) * (seg.tf - 1.0)))
 }
 
 /// `remapFrameKeys(keys, previous, next)`: encoded frame keys ([{ frame, ... }]) through an edit change; the earlier
@@ -454,9 +478,10 @@ pub fn render_take_edit(take: &TVal) -> TVal {
 	let d = take_edit_duration(&edit) as usize;
 	let b = js::arr(take.get("bones")).len();
 	let fc = frames_of;
+	let layout = placed(&edit);
 	let at: Vec<(usize, usize, f64, usize)> = (0..d)
 		.map(|fr| {
-			let s = timeline_to_source(&edit, fr as f64).unwrap_or(0.0);
+			let s = to_source(&layout, fr as f64).unwrap_or(0.0);
 			let i0 = (fc - 1.0).min(math::floor(s));
 			(i0 as usize, (fc - 1.0).min(i0 + 1.0) as usize, s - i0, (fc - 1.0).min(math::round(s)) as usize)
 		})
@@ -541,3 +566,113 @@ pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 	("takeEditDuration", |c: &mut Call| -> Res<TVal> { Ok(trace::to_tval(take_edit_duration(c.arg(0)))) }),
 	("isIdentityEdit", |c: &mut Call| -> Res<TVal> { Ok(trace::to_tval(is_identity_edit(c.arg(0), trace::num(c.arg(1))))) }),
 ];
+
+/// The paths no recorded run reached (every traced take had no edit and no merged fix): renderTakeEdit on an edit,
+/// sourcePatch and applyBaked on a patch, against the JS's answers on generated cases:
+///   CC_POSE_TAKE_CASES=<cases.json> cargo test -j 2 -p cc-pose --lib generated_edit_cases -- --nocapture
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::m::motion3_take_baked::{apply_baked, source_patch};
+	use cc_doc::json::{self, Value};
+
+	fn tval(v: &Value) -> TVal {
+		match v {
+			Value::Obj(_) if v.get("$typed").is_some() => {
+				let kind = v.get("$typed").and_then(Value::as_str).unwrap_or("").to_string();
+				TVal::Typed(kind, Rc::new(v.get("v").and_then(Value::as_arr).unwrap_or(&[]).iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()))
+			}
+			Value::Obj(f) => TVal::Obj(f.iter().map(|(k, x)| (k.clone(), tval(x))).collect()),
+			Value::Arr(a) => TVal::Arr(a.iter().map(tval).collect()),
+			other => js::from_value(other),
+		}
+	}
+
+	#[test]
+	fn generated_edit_cases() {
+		let Some(path) = std::env::var_os("CC_POSE_TAKE_CASES") else { return };
+		let cases = json::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+		let (mut same, mut differ) = (0, Vec::new());
+		for (i, c) in cases.as_arr().unwrap().iter().enumerate() {
+			let take = tval(c.get("take").unwrap());
+			let edit = take.get("edit").clone();
+			let frame = c.get("frame").and_then(Value::as_f64).unwrap();
+			let frames = take.get("frameCount").num();
+			let patch = tval(c.get("patch").unwrap());
+			let keys = tval(c.get("keys").unwrap());
+			let want = |k: &str| tval(c.get(k).unwrap().get("ret").unwrap_or(&Value::Null));
+			let got: Vec<(&str, TVal)> = vec![
+				("layout", take_edit_layout(&edit)),
+				("toSource", timeline_to_source(&edit, frame).map(TVal::Num).unwrap_or(TVal::Null)),
+				("toTimeline", source_to_timeline(&edit, cc_doc::math::floor(frame)).map(TVal::Num).unwrap_or(TVal::Null)),
+				("remap", remap_frame_keys(&keys, &create_take_edit(frames).unwrap(), &edit).unwrap()),
+				("speedFor", TVal::Num(segment_speed_for_frames(edit.at(0), c.get("speedFrames").and_then(Value::as_f64).unwrap()))),
+				("render", render_take_edit(&take)),
+				("sourcePatch", source_patch(&patch, &edit, frames)),
+				("baked", {
+					let mut t = take.clone();
+					js::set(&mut t, "baked", TVal::Arr(vec![source_patch(&patch, &edit, frames)]));
+					apply_baked(&t)
+				}),
+			];
+			for (k, v) in got {
+				match crate::trace::same(&want(k), &v) {
+					None => same += 1,
+					Some((p, w)) => differ.push(format!("case {i} {k} {p}: {w}")),
+				}
+			}
+		}
+		println!("generated edit cases: {same} same, {} differ", differ.len());
+		for d in differ.iter().take(10) {
+			println!("  {d}");
+		}
+		assert!(differ.is_empty());
+	}
+	/// The port's time on the inputs tools/time-js.mjs times the JS on (lane notes): the generated edit cases and the
+	/// traced authoredChannels inputs.
+	#[test]
+	fn timing() {
+		let (Some(cases), Some(traces)) = (std::env::var_os("CC_POSE_TAKE_CASES"), std::env::var_os("CC_POSE_TRACES")) else { return };
+		let cases = json::parse(&std::fs::read_to_string(cases).unwrap()).unwrap();
+		let cases: Vec<(TVal, TVal)> = cases.as_arr().unwrap().iter().map(|c| (tval(c.get("take").unwrap()), tval(c.get("patch").unwrap()))).collect();
+		let file = std::path::Path::new(&traces).join("motion3/bricks/authored-keys.js/authoredChannels.json");
+		let doc = json::parse(&std::fs::read_to_string(file).unwrap()).unwrap();
+		let bins = crate::trace::Bins(doc.get("bins").and_then(Value::as_obj).unwrap_or(&[]).iter().cloned().collect());
+		let inputs: Vec<(TVal, (Vec<[f64; 3]>, Vec<[[f64; 3]; 3]>))> = doc
+			.get("samples")
+			.and_then(Value::as_arr)
+			.unwrap()
+			.iter()
+			.map(|s| {
+				let args = crate::trace::decode(s.get("args").unwrap(), &bins);
+				(args.at(0).clone(), crate::m::motion3_bricks_reverse::state_of(args.at(1)))
+			})
+			.collect();
+		let time = |label: &str, reps: usize, f: &dyn Fn()| {
+			for _ in 0..3 {
+				f();
+			}
+			let t0 = std::time::Instant::now();
+			for _ in 0..reps {
+				f();
+			}
+			println!("{label}: {:.3} ms per pass", t0.elapsed().as_secs_f64() * 1e3 / reps as f64);
+		};
+		time("edit cases (300 renderTakeEdit + sourcePatch + applyBaked)", 20, &|| {
+			for (take, patch) in &cases {
+				std::hint::black_box(render_take_edit(take));
+				let p = source_patch(patch, take.get("edit"), take.get("frameCount").num());
+				let mut t = take.clone();
+				js::set(&mut t, "baked", TVal::Arr(vec![p]));
+				std::hint::black_box(apply_baked(&t));
+			}
+		});
+		time(&format!("authoredChannels ({} traced inputs)", inputs.len()), 200, &|| {
+			for (sk, (p, r)) in &inputs {
+				let index = crate::m::motion3_bricks_reverse::index_of(sk);
+				std::hint::black_box(crate::m::motion3_bricks_authored_keys::authored_channels(&index, p, r));
+			}
+		});
+	}
+}
+

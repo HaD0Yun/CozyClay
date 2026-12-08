@@ -104,19 +104,19 @@ pub fn frame_channels(p: &[V]) -> Channels {
 /// starting near `from`.
 pub fn unwrap_series(frames: &mut [Channels], from: Option<&Channels>) {
 	for k in ["yaw", "fyaw_l", "fyaw_r"] {
-		let get = |c: &Channels| c.iter().find(|(n, _)| n == k).and_then(|(_, v)| if let Ch::Num(x) = v { Some(*x) } else { None });
-		let mut prev = from.and_then(get);
+		// JS values: None is undefined; a frame without the channel reads undefined, and `undefined += n` writes NaN
+		let num = |c: &Channels| c.iter().find(|(n, _)| n == k).map(|(_, v)| if let Ch::Num(x) = v { *x } else { f64::NAN });
+		let mut prev = from.and_then(num);
 		for ch in frames.iter_mut() {
-			if let Some(e) = ch.iter_mut().find(|(n, _)| n == k) {
-				if let Ch::Num(x) = &mut e.1 {
-					if let Some(p) = prev {
-						*x += 360.0 * math::round((p - *x) / 360.0);
-					}
-					prev = Some(*x);
+			if let Some(p) = prev {
+				let cur = num(ch).unwrap_or(f64::NAN);
+				let next = cur + 360.0 * math::round((p - cur) / 360.0);
+				match ch.iter_mut().find(|(n, _)| n == k) {
+					Some(e) => e.1 = Ch::Num(next),
+					None => ch.push((k.to_string(), Ch::Num(next))),
 				}
-			} else {
-				prev = None;
 			}
+			prev = num(ch);
 		}
 	}
 }
