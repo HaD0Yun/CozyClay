@@ -1,24 +1,20 @@
-//! Port of `src/gizmo-claim.js` (51 lines at 251d40bb), lane screen-handles. The JS is the specification
-//! (PORT-screen.md): same inputs, same outputs; a behaviour that looks wrong is ported as it is and listed.
-//!
-//! Stubs: every export of the JS module, over JS values until the lane types it. A lane may retype a function only
-//! its own lane calls; the lane entry points in `mod.rs` keep their signatures.
-#![allow(dead_code, unused_imports)]
+//! Port of `src/gizmo-claim.js` (51 lines at 251d40bb), lane screen-handles: which GIZMO_LAYER surfaces own the press
+//! under them. A surface that handles its own press carries one of the claim marks; everything else on the layer is
+//! furniture. The JS is the specification (PORT-screen.md).
 
-use cc_doc::json::Value;
+/// `HANDLE_PROXY_FLAG`: ObjectGizmo's own pick proxies.
+pub const HANDLE_PROXY_FLAG: &str = "gizmoHandleProxy";
 
-/// JS `isPressClaimer`.
-pub fn is_press_claimer(_args: &[Value]) -> Value {
-	todo!("screen-handles: src/gizmo-claim.js isPressClaimer")
+/// `CLAIM_KEYS`: marks whose owner handles the press itself (`shotCameraPick` is deliberately absent).
+pub const CLAIM_KEYS: [&str; 9] = [HANDLE_PROXY_FLAG, "keyLightPick", "pathAxis", "pathIndex", "pathRing", "pathLine", "craneAxis", "craneIndex", "craneRing"];
+
+/// `isPressClaimer(object3d)`: whether a hit surface, or an ancestor, carries a claim mark. `marks` are the marks of
+/// the surface and its ancestors.
+pub fn is_press_claimer(marks: &[&str]) -> bool {
+	marks.iter().any(|m| CLAIM_KEYS.contains(m))
 }
 
-/// JS `claimsPress`.
-pub fn claims_press(_args: &[Value]) -> Value {
-	todo!("screen-handles: src/gizmo-claim.js claimsPress")
-}
-
-/// JS `HANDLE_PROXY_FLAG` (a value; typed when ported).
-#[allow(non_snake_case)]
-pub fn handle_proxy_flag() -> Value {
-	todo!("screen-handles: src/gizmo-claim.js HANDLE_PROXY_FLAG")
+/// `claimsPress(hits)`: whether any hit lands on a press-claimer (`hits` given as each hit's marks).
+pub fn claims_press<'a>(hits: impl IntoIterator<Item = &'a [&'a str]>) -> bool {
+	hits.into_iter().any(is_press_claimer)
 }
