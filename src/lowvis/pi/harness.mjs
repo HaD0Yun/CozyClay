@@ -21,7 +21,6 @@ import { cliproxyBase, cliproxyLiveModel, cliproxyProvider } from "../../../bin/
 import { proxyListed } from "../../../bin/agent/motion-writer.mjs";
 import { auditCalls } from "./audit.mjs";
 import { VARIANTS, features, sectionsOf, systemPrompt } from "./prompt.mjs";
-import { createCompileTool } from "./compile-tool.mjs";
 import { fieldsOf } from "./placed.mjs";
 import { partLines, partsUsed } from "./manual-parts.mjs";
 import { countsOf } from "./run-counts.mjs";
@@ -157,7 +156,8 @@ export async function runScene({ name, request, model: modelId = DEFAULT_MODEL, 
 	record.modelEntry = entry;
 	const strict = !writer && model.api === "anthropic-messages"; // the request's effort is checked (file header)
 
-	const motion = await (compileTool ?? createCompileTool)({ name, outDir, variant, off, bodies, figure, kept, shapes, partsSaid: started }), t0 = performance.now(), now = () => performance.now() - t0;
+	// the JS tool is loaded only when no other is given (the kernel arm gives the kernel's: no JS build path is loaded)
+	const motion = await (compileTool ?? (await import("./compile-tool.mjs")).createCompileTool)({ name, outDir, variant, off, bodies, figure, kept, shapes, partsSaid: started }), t0 = performance.now(), now = () => performance.now() - t0;
 	const modelCalls = [], shots = [], transcript = [], byToolCall = new Map(), asked = { ok: 0, failed: 0, unchanged: 0, error: null, ms: 0 }; // asked: the reshape calls and their time (unchanged: answered null, no read)
 	let open = null, firstCompileMs = null, sceneSentMs = null, placedMs = null, reported = null, blocked = 0, agent = null;
 	const sentScenes = new Set(), pictured = new Set(); // the motion calls whose scene was handed over (onSceneSent); whose result went out with pictures (wireForCache)
