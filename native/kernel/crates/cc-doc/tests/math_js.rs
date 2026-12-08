@@ -1,8 +1,8 @@
 //! `cc_doc::math` against the JS engine's Math, bit for bit.
 //!
-//! The pinned rows below are the JS engine's own results (`Math.sin` and the rest, recorded by Node 24 on arm64
-//! macOS): mostly arguments where a plain port of the classic C routines is one unit in the last place apart from
-//! the JS engine, plus large arguments, zeros, infinities and NaN. Each must come out with the same bits.
+//! The pinned rows below are the JS engine's own results (`Math.sin` and the rest, recorded by its arm64 build on
+//! the development machine): mostly arguments where a plain port of the classic C routines is one unit in the last
+//! place apart from the JS engine, plus large arguments, zeros, infinities and NaN. Each must come out with the same bits.
 //!
 //! The whole recorded set: `CC_MATH_ROWS=<file>[:<file>...] cargo test -p cc-doc --test math_js -- --nocapture`,
 //! files of rows (fn, a, b, JS result) as little-endian float64 quadruples; fn 0 sin, 1 cos, 2 tan, 3 atan, 4 asin,
@@ -381,6 +381,34 @@ fn pow_is_correctly_rounded_where_the_js_is_not() {
 		let (x, y) = (f64::from_bits(x), f64::from_bits(y));
 		assert_eq!(m::pow(x, y).to_bits(), cr, "pow({x}, {y})");
 		assert_ne!(cr, js);
+	}
+}
+
+/// Exact results halfway between two doubles round to the even one: odd a with a^3 of 54 bits, x = a^2 to the
+/// power 1.5, and the same on the subnormal grid (c 2^-215 to the 5th is c^5 2^-1075). The integers are exact in
+/// u128 and `as f64` rounds them to the nearest, ties to even.
+#[test]
+fn pow_halfway_results_round_to_even() {
+	let mut checked = 0;
+	for a in (208_065u64..262_143).step_by(2) {
+		let v = a as u128 * a as u128 * a as u128;
+		if v < 1 << 53 || v >= 1 << 54 {
+			continue;
+		}
+		assert_eq!(m::pow(a as f64, 3.0).to_bits(), (v as f64).to_bits(), "pow({a}, 3)");
+		assert_eq!(m::pow((a * a) as f64, 1.5).to_bits(), (v as f64).to_bits(), "pow({a}^2, 1.5)");
+		assert_eq!(m::pow(-(a as f64) * 0.5, 3.0).to_bits(), (-(v as f64) * 0.125).to_bits(), "pow(-{a}/2, 3)");
+		checked += 1;
+	}
+	assert!(checked > 20_000);
+	for c in (3u64..1_600).step_by(2) {
+		let v = c as u128 * c as u128 * c as u128 * c as u128 * c as u128;
+		if v >= 1 << 53 {
+			break;
+		}
+		let x = c as f64 * 2f64.powi(-215);
+		let want = (v as f64 * 0.5).round_ties_even() * f64::from_bits(1);
+		assert_eq!(m::pow(x, 5.0).to_bits(), want.to_bits(), "pow({c} 2^-215, 5)");
 	}
 }
 

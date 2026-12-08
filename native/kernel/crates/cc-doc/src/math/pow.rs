@@ -3,8 +3,9 @@
 //! The JS engine takes its power function from the platform's C library, so the JS's own result differs between
 //! machines (and is not correctly rounded on any of them in a few cases in a thousand). No one algorithm can give
 //! every platform's bits; this one gives the correctly rounded result, the platform-free best: x^y = exp(y ln x)
-//! carried in double-double arithmetic (about 95 bits), then rounded once. Only a result whose exact value lies
-//! within about 2^-95 of a halfway point between two doubles could round the other way.
+//! carried in double-double arithmetic (about 95 bits), then rounded once. A result whose exact value is a halfway
+//! point between two doubles (x^3 of 54 bits, for one) is recognised in integer arithmetic and rounds to the even
+//! one; only an inexact value within about 2^-95 of a halfway point could still round the other way.
 //! The special cases (zeros, infinities, NaN, negative bases) are the ECMAScript ones.
 
 /// A value as an unevaluated sum hi + lo, |lo| <= ulp(hi) / 2.
@@ -335,29 +336,134 @@ fn exp_dd(w: Dd) -> (i32, Dd) {
 	(k.div_euclid(64), mul(dd(EXP2J[k.rem_euclid(64) as usize]), acc))
 }
 
-/// 2^k (e.hi + e.lo), rounded once (also where the result is subnormal).
-fn scale(k: i32, e: Dd) -> f64 {
+/// A point halfway between two neighbouring results, `odd * 2^exp`, that the approximation lies too close to for
+/// its error to decide the rounding.
+type Halfway = Option<(u64, i32)>;
+
+/// Distance under which an approximation (relative error about 2^-95) cannot tell which side of a halfway point
+/// the exact value lies on, in units of the result's last place.
+const NEAR: f64 = 1.0 / (1u64 << 35) as f64;
+
+/// 2^k (e.hi + e.lo), rounded once (also where the result is subnormal), and the halfway point it lies close to.
+fn scale(k: i32, e: Dd) -> (f64, Halfway) {
 	let e = fast_two_sum(e.hi, e.lo); // e.hi is now the rounded sum
 	let top = k + ((e.hi.to_bits() >> 52) & 0x7ff) as i32 - 1023; // exponent of the result
 	if top > 1023 {
-		return f64::INFINITY;
+		return (f64::INFINITY, None);
 	}
 	if top >= -1022 {
-		return libm::scalbn(e.hi, k); // normal: exact
+		// normal: exact. e.hi = mant 2^ex with mant in [2^52, 2^53); a last place is 2^ex
+		let bits = e.hi.to_bits();
+		let mant = (bits & 0x000f_ffff_ffff_ffff) | 0x0010_0000_0000_0000;
+		let ex = ((bits >> 52) & 0x7ff) as i32 - 1075;
+		let place = libm::scalbn(1.0, ex);
+		let up = e.lo - 0.5 * place;
+		let below = if mant == 1 << 52 { 0.25 } else { 0.5 };
+		let down = e.lo + below * place;
+		let halfway = if up.abs() < NEAR * place {
+			Some((2 * mant + 1, ex - 1 + k))
+		} else if down.abs() < NEAR * place {
+			if mant == 1 << 52 {
+				Some((4 * mant - 1, ex - 2 + k))
+			} else {
+				Some((2 * mant - 1, ex - 1 + k))
+			}
+		} else {
+			None
+		};
+		return (libm::scalbn(e.hi, k), halfway);
 	}
 	if top < -1076 {
-		return 0.0;
+		return (0.0, None);
 	}
 	// subnormal: round 2^(k + 1074) e to an integer once, ties to even
 	let v = Dd { hi: libm::scalbn(e.hi, k + 1074), lo: libm::scalbn(e.lo, k + 1074) };
 	let mut n = v.hi.round_ties_even();
 	let d = (v.hi - n) + v.lo;
+	let halfway = if (d - 0.5).abs() < NEAR {
+		Some((2 * n as u64 + 1, -1075))
+	} else if (d + 0.5).abs() < NEAR && n >= 1.0 {
+		Some((2 * n as u64 - 1, -1075))
+	} else {
+		None
+	};
 	if d > 0.5 || (d == 0.5 && (n * 0.5).fract() != 0.0) {
 		n += 1.0;
 	} else if d < -0.5 || (d == -0.5 && (n * 0.5).fract() != 0.0) {
 		n -= 1.0;
 	}
-	n * f64::from_bits(1) // n 2^-1074, exact
+	(n * f64::from_bits(1), halfway) // n 2^-1074, exact
+}
+
+/// Whether x^y (x > 0 finite, y finite) is exactly `odd * 2^exp`. Only y = n / 2^j with n > 0 and j <= 5 can give
+/// a halfway point (x must then be a 2^j-th power with an odd part over 1); then x^y = M exactly when
+/// x^n = M^(2^j), compared in integers.
+fn is_exactly(x: f64, y: f64, odd: u64, exp: i32) -> bool {
+	if !(y > 0.0) {
+		return false;
+	}
+	let mut j = 0;
+	let mut n = y;
+	while n.trunc() != n {
+		if j == 5 {
+			return false;
+		}
+		n *= 2.0;
+		j += 1;
+	}
+	// x = xo 2^xe with xo odd
+	let bits = x.to_bits();
+	let (mut xo, mut xe) = if bits >> 52 == 0 { (bits, -1074) } else { ((bits & 0x000f_ffff_ffff_ffff) | 0x0010_0000_0000_0000, ((bits >> 52) as i32) - 1075) };
+	let tz = xo.trailing_zeros();
+	xo >>= tz;
+	xe += tz as i32;
+	if xo == 1 {
+		return false; // x^y is a power of two, never halfway
+	}
+	// odd^(2^j) has at most 64 * 2^5 bits; xo^n is longer once n log2(xo) passes that
+	let xbits = 64 - xo.leading_zeros();
+	if n * (xbits - 1) as f64 > 2100.0 {
+		return false;
+	}
+	let n = n as u64;
+	if (exp as i64) << j != xe as i64 * n as i64 {
+		return false;
+	}
+	let mut m = vec![odd];
+	for _ in 0..j {
+		m = big_mul(&m, &m);
+	}
+	big_pow(xo, n) == m
+}
+fn big_mul(a: &[u64], b: &[u64]) -> Vec<u64> {
+	let mut out = vec![0u64; a.len() + b.len()];
+	for (i, &x) in a.iter().enumerate() {
+		let mut carry = 0u128;
+		for (k, &y) in b.iter().enumerate() {
+			let t = out[i + k] as u128 + x as u128 * y as u128 + carry;
+			out[i + k] = t as u64;
+			carry = t >> 64;
+		}
+		out[i + b.len()] = carry as u64;
+	}
+	while out.len() > 1 && *out.last().unwrap() == 0 {
+		out.pop();
+	}
+	out
+}
+fn big_pow(x: u64, mut n: u64) -> Vec<u64> {
+	let mut acc = vec![1u64];
+	let mut base = vec![x];
+	while n > 0 {
+		if n & 1 == 1 {
+			acc = big_mul(&acc, &base);
+		}
+		n >>= 1;
+		if n > 0 {
+			base = big_mul(&base, &base);
+		}
+	}
+	acc
 }
 
 fn is_odd_integer(y: f64) -> bool {
@@ -415,7 +521,14 @@ pub fn pow(x: f64, y: f64) -> f64 {
 		0.0
 	} else {
 		let (k, e) = exp_dd(w);
-		scale(k, e)
+		match scale(k, e) {
+			// the exact value is a halfway point: ties to even (the neighbour whose last bit is 0)
+			(_, Some((odd, exp))) if is_exactly(ax, y, odd, exp) => {
+				let even = if (odd >> 1) & 1 == 0 { odd >> 1 } else { (odd >> 1) + 1 };
+				libm::scalbn(even as f64, exp + 1)
+			}
+			(r, _) => r,
+		}
 	};
 	if negative {
 		-r

@@ -226,3 +226,12 @@ a value whose last bit differs. All 38 are of that one cause, shown by substitut
 are the same, every one. So the port itself carries no other difference on them. The JS engine itself parts on 21 of
 the 1,788 pairs between two machines (20 of them among the 32). The module may not import the host's Math (section 15
 of CONTRACT.md: no imports), and a port of the JS engine's own routines is not open to it, so these stay.
+
+## The math path, since the math lane (supersedes the `libm` lines above)
+
+`sin cos tan asin acos atan atan2 exp log` in `cc_doc::math` (`crates/cc-doc/src/math/elementary.rs`) are the JS
+engine's own routines with its fused multiply-adds: the same bits on every recorded and generated row
+(`tests/math_js.rs` in cc-doc and cc-motion). `pow` (`math/pow.rs`) is correctly rounded, exact halfway results
+included; the JS engine takes pow from the platform's C library, so it differs from it where that library is not
+correctly rounded. `hypot` is the JS engine's Math.hypot for every crate. cc-motion takes all of them from
+`cc_doc::math`; the whole-engine oracle gives 1,788 of 1,788 and 224 of 224 pairs the same.

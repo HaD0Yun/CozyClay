@@ -1,11 +1,11 @@
 //! The kernel's arithmetic. Every crate takes its transcendental functions from here and never from `f64`'s
 //! methods: those call the platform's C library natively and another routine in WASM, and their last bit differs.
-//! `sin cos tan asin acos atan atan2 exp log` are the JS engine's own algorithms (`fdlibm`), bit for bit; `pow` is
+//! `sin cos tan asin acos atan atan2 exp log` are the JS engine's own algorithms (`elementary`), bit for bit; `pow` is
 //! correctly rounded (`pow`), `hypot` is the JS engine's Math.hypot. All are pure Rust, so a script gives the same
 //! document on every machine and in the page.
 //! `+ - * /` and `sqrt` are exact IEEE operations everywhere and may be used directly.
 
-mod fdlibm;
+mod elementary;
 mod pow;
 
 pub const PI: f64 = core::f64::consts::PI;
@@ -17,7 +17,7 @@ pub fn rad(deg: f64) -> f64 {
 pub fn deg(rad: f64) -> f64 {
 	rad * 180.0 / PI
 }
-pub use fdlibm::{acos, asin, atan, atan2, cos, exp, log, sin, tan};
+pub use elementary::{acos, asin, atan, atan2, cos, exp, log, sin, tan};
 pub use pow::pow;
 pub fn sqrt(x: f64) -> f64 {
 	libm::sqrt(x)

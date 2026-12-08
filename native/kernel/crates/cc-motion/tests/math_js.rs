@@ -1,7 +1,7 @@
 //! The motion engine's math wrappers give the JS engine's bits.
 //!
 //! The pinned rows are calls the JS engine made while building the recorded motion corpus (its arguments and its
-//! results, recorded on arm64 macOS by Node 24), chosen where a plain port of the classic C routines is one unit in
+//! results, recorded by its arm64 build on the development machine), chosen where a plain port of the classic C routines is one unit in
 //! the last place apart: such a unit flipped a branch in 38 recorded clips before the engine had these algorithms.
 
 use cc_motion::math as mm;
