@@ -12,3 +12,4 @@ path = "src/main.rs"
 [dependencies]
 cc-doc = { workspace = true }
 cc-kernel = { workspace = true }
+cc-render = { workspace = true }
