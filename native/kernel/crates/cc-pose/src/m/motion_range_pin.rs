@@ -272,10 +272,10 @@ fn ik_solve_hips_translate_to_floor(joint: &mut TVal, delta: V3, start: V3, floo
 // ---- range-pin.js ----
 
 const RANGE_PIN_TRACKS: [&str; 4] = ["leftHand", "rightHand", "leftFoot", "rightFoot"];
-const LEGS: [&str; 2] = ["leftFoot", "rightFoot"];
-const REACH_MARGIN: f64 = 0.005;
-const BODY_STEP: f64 = 0.01;
-const BODY_VERTICAL: f64 = 0.1;
+pub(crate) const LEGS: [&str; 2] = ["leftFoot", "rightFoot"];
+pub(crate) const REACH_MARGIN: f64 = 0.005;
+pub(crate) const BODY_STEP: f64 = 0.01;
+pub(crate) const BODY_VERTICAL: f64 = 0.1;
 /// Same bounds character.setIkKey accepts for a key's blend and pin id.
 const BLEND_MAX: f64 = 240.0;
 const ID_MAX: usize = 64;
@@ -447,7 +447,7 @@ pub fn capture_range_pin_target(chains: &mut TVal, fk_joints: &mut TVal, track: 
 }
 
 /// Pull every key tagged `pin_id` out of the layer: [(frame, track, key)].
-fn take_pin_keys(ik_state: &mut TVal, pin_id: &TVal) -> Vec<(TVal, TVal, TVal)> {
+pub(crate) fn take_pin_keys(ik_state: &mut TVal, pin_id: &TVal) -> Vec<(TVal, TVal, TVal)> {
 	let mut taken = Vec::new();
 	let Some(TVal::Map(frames)) = obj_get_mut(ik_state, "keys") else { return taken };
 	let mut i = 0;
@@ -474,7 +474,7 @@ fn take_pin_keys(ik_state: &mut TVal, pin_id: &TVal) -> Vec<(TVal, TVal, TVal)> 
 	taken
 }
 
-fn put_pin_keys(ik_state: &mut TVal, taken: Vec<(TVal, TVal, TVal)>) {
+pub(crate) fn put_pin_keys(ik_state: &mut TVal, taken: Vec<(TVal, TVal, TVal)>) {
 	let Some(keys) = obj_get_mut(ik_state, "keys") else { return };
 	for (frame, track, key) in taken {
 		let TVal::Map(frames) = keys else { return };
@@ -492,9 +492,9 @@ pub fn remove_range_pin_keys(ik_state: &mut TVal, pin_id: &str) -> f64 {
 	take_pin_keys(ik_state, &TVal::Str(pin_id.into())).len() as f64
 }
 
-struct Ball {
-	center: V3,
-	radius: f64,
+pub(crate) struct Ball {
+	pub(crate) center: V3,
+	pub(crate) radius: f64,
 }
 
 fn reach_ball(chain: &TVal, target: V3, margin: f64) -> Ball {
@@ -504,7 +504,7 @@ fn reach_ball(chain: &TVal, target: V3, margin: f64) -> Ball {
 }
 
 /// Weighted projection onto a reach sphere in world-offset space: moving Y costs 16x as much as X/Z.
-fn project_reach(offset: &mut V3, ball: &Ball) {
+pub(crate) fn project_reach(offset: &mut V3, ball: &Ball) {
 	let delta = sub(*offset, ball.center);
 	if length(delta) <= ball.radius {
 		return;
@@ -524,7 +524,7 @@ fn project_reach(offset: &mut V3, ball: &Ball) {
 
 /// Vector3.clampLength(min, max): divideScalar(length || 1), a multiply by the reciprocal, then
 /// multiplyScalar(clamp(length, min, max)).
-fn clamp_length(v: V3, min: f64, max: f64) -> V3 {
+pub(crate) fn clamp_length(v: V3, min: f64, max: f64) -> V3 {
 	let l = length(v);
 	let r = 1.0 / if l == 0.0 || l.is_nan() { 1.0 } else { l };
 	let s = js_max(min, js_min(max, l));

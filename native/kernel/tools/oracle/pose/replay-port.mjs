@@ -84,7 +84,6 @@ for (const file of files) {
 		} else if (s.kind === "undo" || s.kind === "redo") {
 			await call("tx", { action: s.kind }, session);
 		}
-		if (s.error !== undefined && out.receipt === undefined) out.error = s.error;
 		const root = await read();
 		if (!setup) setup = setupOf(root, rec.setup);
 		out.state = { doc: docOf(root) };

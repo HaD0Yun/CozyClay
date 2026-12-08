@@ -4,9 +4,12 @@
 //! values; here those values are handles (`{ "$rig": id, ... }`) to the live rig, so a call that poses the rig is
 //! seen by the next call, as three.js objects are shared in the page.
 //!
-//! Not here yet (each refuses through the lane that waits for it): the drag's solves and clamps, range pin capture
-//! and baking, the finger gestures. The rig's root stands at the identity (the stage placement is not applied), so
-//! world-space reads (handles, pins, contacts) are not bound either.
+//! The rig stands where the Studio's stage group puts it at the playhead (App.jsx characterViews: the placement, the
+//! yaw, the model's centimetre scale times the body scale), so world-space reads (pins, contacts) are the page's.
+//! Range pin capture and baking (motion/range-pin.js captureRangePinTarget, applyRangePin) run here on the live rig.
+//!
+//! Not here yet (each refuses through the lane that waits for it): the drag's solves and clamps, the finger
+//! gestures.
 use crate::m::domains_motion::js;
 use crate::m::{motion_fingers, motion_ik, poses, rig_model};
 use crate::trace::TVal;
@@ -21,6 +24,8 @@ struct Live {
 	fingers: Vec<motion_fingers::Finger>,
 	contact: motion_ik::ContactCache,
 	hinge: motion_fingers::HingeCache,
+	/// motion/ik.js chainClipPositions: ikEvaluate writes it, ikBakeKeyframe reads it (new chains, a new table).
+	clip: motion_ik::ClipPositions,
 }
 
 thread_local! {
@@ -54,14 +59,28 @@ fn with_live<T>(id: &str, f: impl FnOnce(&mut Live) -> T) -> Option<T> {
 	RIGS.with(|r| r.borrow_mut().iter_mut().find(|l| l.id == id).map(f))
 }
 
-/// The rig of character `id` of `model`: built on first use (None for a model without a rig, as the Studio has none
-/// for a capsule figure).
-pub fn rig(id: &str, model: &str) -> Option<TVal> {
+/// App.jsx characterViews and RiggedCharacter: the character's group (its placement at `frame`, the yaw in degrees)
+/// times the model's scale (centimetres, times figure.js bodyScale), the rig root's parent in the world.
+fn stage_matrix(row: &TVal, frame: f64) -> M4 {
+	use cc_view::scene::three_object as t;
+	let entry = js::to_json(row);
+	let p = cc_view::scene::root_path::placement_at(&entry, frame);
+	let y = p.y.filter(|y| y.is_finite()).unwrap_or_else(|| cc_view::scene::js::num_or(entry.get("y"), 0.0));
+	let group = t::compose([p.x, y, p.z], t::q_from_euler([0.0, (p.rot * cc_doc::math::PI) / 180.0, 0.0], t::Order::Xyz), [1.0; 3]);
+	let model = t::compose([0.0; 3], [0.0, 0.0, 0.0, 1.0], [0.01 * cc_view::scene::stage_characters::body_scale(&entry); 3]);
+	t::mul(&group, &model)
+}
+
+/// The rig of cast row `row`: built on first use and placed on the stage at `frame` (None for a model without a rig,
+/// as the Studio has none for a capsule figure).
+pub fn rig(id: &str, row: &TVal, frame: f64) -> Option<TVal> {
 	let exists = RIGS.with(|r| r.borrow().iter().any(|l| l.id == id));
 	if !exists {
-		let mut rig = rig_model::build_rig_model_rig(model, None).ok()?;
+		let mut rig = rig_model::build_rig_model_rig(row.get("model").str(), None).ok()?;
+		rig.parent_world = stage_matrix(row, frame);
+		poses::update_all(&mut rig);
 		poses::prime_bind_pose_rig(&mut rig);
-		let live = Live { id: id.to_string(), rig, ik: None, fingers: Vec::new(), contact: motion_ik::ContactCache::default(), hinge: motion_fingers::HingeCache::default() };
+		let live = Live { id: id.to_string(), rig, ik: None, fingers: Vec::new(), contact: motion_ik::ContactCache::default(), hinge: motion_fingers::HingeCache::default(), clip: motion_ik::ClipPositions::default() };
 		RIGS.with(|r| r.borrow_mut().push(live));
 	}
 	Some(handle(id))
@@ -89,6 +108,7 @@ pub fn resolve(rig: &TVal) -> TVal {
 		});
 		l.fingers = fingers;
 		l.ik = ik;
+		l.clip = motion_ik::ClipPositions::default();
 		let Some(ik) = &l.ik else { return TVal::Null };
 		let measures = |m: &[(String, f64)]| TVal::Obj(m.iter().map(|(k, v)| (k.clone(), TVal::Num(*v))).collect());
 		let entry = |track: &str| js::obj(vec![(KEY, js::s(&id)), ("track", track_of(track))]);
@@ -196,7 +216,7 @@ pub fn ik_bake_keyframe(chains: &TVal, state: &mut TVal, frame: f64, fk_joints: 
 	let mut s = motion_ik::ik_state_of(state);
 	let done = with_live(&id, |l| {
 		let (c, f) = picked(l, chains, fk_joints);
-		motion_ik::ik_bake_keyframe(&l.rig, &c, &mut s, frame, &f, None, None, None, &motion_ik::ClipPositions::default());
+		motion_ik::ik_bake_keyframe(&l.rig, &c, &mut s, frame, &f, None, None, None, &l.clip);
 	});
 	if done.is_some() {
 		write_state(state, &s);
@@ -221,6 +241,282 @@ pub fn ik_evaluate(chains: &TVal, state: &TVal, frame: f64, fk_joints: &TVal, bl
 	let original = state.get("fixView").str() == "original";
 	with_live(&id, |l| {
 		let (c, f) = picked(l, chains, fk_joints);
-		motion_ik::ik_evaluate(&mut l.rig, &c, &s, frame, &f, blend, original, &mut motion_ik::ClipPositions::default());
+		motion_ik::ik_evaluate(&mut l.rig, &c, &s, frame, &f, blend, original, &mut l.clip);
 	});
+}
+
+/// App.jsx poseMemberAtFrame(rig, clip, ikState, frame, blendFrames): the clip's frame (sampleAt's motion frame), then
+/// the layer when it belongs to this rig and has keys.
+pub fn pose_member_at_frame(id: &str, clip: Option<&TVal>, state: Option<&TVal>, frame: f64, blend: Option<f64>) {
+	if !RIGS.with(|r| r.borrow().iter().any(|l| l.id == id)) {
+		return;
+	}
+	if let Some(clip) = clip {
+		// sampleAt({ frameCount: clip.frames, motion: clip }, null, frame).motionFrame
+		let frames = clip.get("frames");
+		let max_frame = match frames {
+			TVal::Num(n) if n.is_finite() => (cc_doc::math::round(*n) - 1.0).max(0.0),
+			_ => 0.0,
+		};
+		let sampled = (if frame.is_finite() { frame } else { 0.0 }).max(0.0).min(max_frame);
+		let rounded = cc_doc::math::round(sampled);
+		let motion_frame = match frames {
+			TVal::Num(n) if n.is_finite() && *n > 0.0 => rounded.max(0.0).min(n - 1.0),
+			_ => rounded,
+		};
+		play_take_frame(id, clip, motion_frame);
+	}
+	let Some(state) = state else { return };
+	if js::map_entries(state.get("keys")).is_empty() || !state.get("chains").truthy() || (state.get("rig").str() != id && id_of(state.get("rig")).as_deref() != Some(id)) {
+		return;
+	}
+	ik_evaluate(state.get("chains"), state, frame, state.get("fkJoints"), if clip.is_some() { blend.unwrap_or(0.0) } else { 0.0 });
+}
+
+type Pr<T> = crate::m::domains_motion::PResult<T>;
+
+fn thrown(t: crate::trace::Thrown) -> crate::m::domains_motion::ProtocolError {
+	crate::m::domains_motion::ProtocolError::new(t.code.as_deref().unwrap_or(&t.name), t.message)
+}
+
+/// holdRig(rig): every node's position, quaternion and scale, put back with a world update.
+fn hold(id: &str) -> Option<Vec<(V3, Q, V3)>> {
+	with_live(id, |l| l.rig.nodes.iter().map(|n| (n.position, n.quaternion, n.scale)).collect())
+}
+fn restore(id: &str, held: Option<Vec<(V3, Q, V3)>>) {
+	let Some(held) = held else { return };
+	with_live(id, |l| {
+		for (n, (p, q, s)) in l.rig.nodes.iter_mut().zip(held) {
+			n.position = p;
+			n.quaternion = q;
+			n.scale = s;
+		}
+		poses::update_all(&mut l.rig);
+	});
+}
+
+/// The rig id, chains and FK joints of a resolveIkRig answer, and the chain of `track` (chainFor: UNKNOWN_TRACK).
+fn resolved_parts(resolved: &TVal, track: &TVal) -> Pr<(String, Vec<Chain>, Vec<FkJoint>, Chain)> {
+	let unknown = || thrown(crate::m::motion_range_pin::pin_error("UNKNOWN_TRACK", format!("The rig has no \"{}\" chain.", crate::m::motion_range_pin::js_string(track))));
+	let id = id_of(resolved.get("chains")).ok_or_else(unknown)?;
+	let (chains, fk) = with_live(&id, |l| l.ik.as_ref().map(|ik| (ik.chains.clone(), ik.fk_joints.clone()))).flatten().ok_or_else(unknown)?;
+	let chain = match track {
+		TVal::Str(t) => chains.iter().find(|c| c.track == *t).cloned(),
+		_ => None,
+	}
+	.ok_or_else(unknown)?;
+	Ok((id, chains, fk, chain))
+}
+
+fn effector(id: &str, chain: &Chain) -> V3 {
+	with_live(id, |l| motion_ik::world_position(&mut l.rig, chain.bones[2])).unwrap_or([f64::NAN; 3])
+}
+
+/// range-pin.js captureRangePinTarget on the live rig: the effector of `track` at `frame` as `apply_frame` poses it,
+/// the rig left as it was found.
+pub fn capture_range_pin_target(chains: &TVal, track: &str, frame: f64, apply_frame: &mut dyn FnMut(f64), space: &str, object_id: Option<&str>, mut object_world_matrix: Option<crate::m::domains_motion::ObjectMatrix>) -> Pr<TVal> {
+	use crate::m::motion_range_pin as rp;
+	let resolved = js::obj(vec![("chains", chains.clone())]);
+	let (id, _, _, chain) = resolved_parts(&resolved, &js::s(track))?;
+	let held = hold(&id);
+	apply_frame(frame);
+	let world = effector(&id, &chain);
+	restore(&id, held);
+	let arr = |v: V3| TVal::Arr(v.iter().map(|x| TVal::Num(*x)).collect());
+	if space == "world" {
+		return Ok(js::obj(vec![("space", js::s("world")), ("position", arr(world))]));
+	}
+	if space != "object" {
+		return Err(thrown(rp::pin_error("BAD_TARGET", format!("Unknown target space \"{space}\"."))));
+	}
+	let object = object_id.map(js::s).unwrap_or(TVal::Null);
+	let m = match object_world_matrix.as_mut().and_then(|f| f(object.str(), frame)) {
+		Some(m) if m.iter().all(|x| x.is_finite()) => m,
+		_ => {
+			let at = crate::m::motion_range_pin::js_string(&TVal::Num(frame));
+			return Err(thrown(rp::pin_error("OBJECT_UNAVAILABLE", format!("No world transform for object \"{}\" at frame {at}.", rp::js_string(&object)))));
+		}
+	};
+	let local = cc_view::scene::three_object::apply_m4(world, &cc_view::scene::three_object::invert(&m));
+	Ok(js::obj(vec![("space", js::s("object")), ("objectId", object), ("local", arr(local))]))
+}
+
+/// range-pin.js bodyOffsets on the live rig: the hips offsets of a body pin over its range, or None when the limb
+/// reaches every frame without help.
+fn body_offsets(id: &str, chains: &[Chain], chain: &Chain, joint: &FkJoint, pin: &TVal, apply_layer: &mut dyn FnMut(f64), owm: &mut Option<crate::m::domains_motion::ObjectMatrix>) -> Pr<Option<Vec<V3>>> {
+	use crate::m::motion_range_pin::{self as rp, distance, js_max, js_min, project_reach, Ball, BODY_STEP, BODY_VERTICAL, LEGS, REACH_MARGIN};
+	use cc_view::scene::three_object::{length, sub};
+	let reach_ball = |l: &mut Live, c: &Chain, target: V3, margin: f64| {
+		let root = motion_ik::world_position(&mut l.rig, c.bones[0]);
+		let mid = motion_ik::world_position(&mut l.rig, c.bones[1]);
+		let end = motion_ik::world_position(&mut l.rig, c.bones[2]);
+		Ball { center: sub(target, root), radius: js_max(1e-6, distance(root, mid) + distance(mid, end) - margin) }
+	};
+	let mut samples: Vec<(Vec<Ball>, V3)> = Vec::new();
+	let mut needs_assist = false;
+	let mut min_y = -BODY_VERTICAL;
+	let (start, end) = (pin.get("startFrame").num(), pin.get("endFrame").num());
+	let track = chain.track.clone();
+	let hips_height = chain.contact_heights.iter().find(|(k, _)| k == "Hips").map(|(_, v)| *v).unwrap_or(0.01);
+	let mut frame = start;
+	while frame <= end {
+		let target = rp::range_pin_target_world(pin, frame, owm).map_err(thrown)?;
+		apply_layer(frame);
+		let (balls, y) = with_live(id, |l| {
+			let limb = reach_ball(l, chain, target, REACH_MARGIN);
+			let mut balls = vec![limb];
+			for leg_id in LEGS {
+				if leg_id == track {
+					continue; // the pinned foot goes to its target, not its old plant
+				}
+				let Some(leg) = chains.iter().find(|c| c.track == leg_id) else { continue };
+				let plant = motion_ik::world_position(&mut l.rig, leg.bones[2]);
+				balls.push(reach_ball(l, leg, plant, 1e-5));
+			}
+			(balls, motion_ik::world_position(&mut l.rig, joint.bone)[1])
+		})
+		.unwrap_or((Vec::new(), f64::NAN));
+		if let Some(limb) = balls.first() {
+			needs_assist = needs_assist || length(limb.center) > limb.radius;
+		}
+		min_y = js_max(min_y, hips_height - y);
+		samples.push((balls, [0.0; 3]));
+		frame += 1.0;
+	}
+	if !needs_assist {
+		return Ok(None);
+	}
+	let max_y = js_max(min_y, BODY_VERTICAL);
+	let clamp_y = |o: &mut V3| o[1] = js_max(min_y, js_min(max_y, o[1]));
+	let origin = Ball { center: [0.0; 3], radius: BODY_STEP };
+	for _pass in 0..256 {
+		let mut change: f64 = 0.0;
+		for (balls, offset) in samples.iter_mut() {
+			let before = *offset;
+			for ball in balls.iter() {
+				project_reach(offset, ball);
+			}
+			clamp_y(offset);
+			change = js_max(change, distance(before, *offset));
+		}
+		for i in (1..samples.len()).rev() {
+			let (a, b) = (samples[i - 1].1, samples[i].1);
+			let delta = sub(b, a);
+			let mut limited = delta;
+			project_reach(&mut limited, &origin);
+			let correction = [(delta[0] - limited[0]) * 0.5, (delta[1] - limited[1]) * 0.5, (delta[2] - limited[2]) * 0.5];
+			samples[i - 1].1 = [a[0] + correction[0], a[1] + correction[1], a[2] + correction[2]];
+			samples[i].1 = [b[0] - correction[0], b[1] - correction[1], b[2] - correction[2]];
+			change = js_max(change, length(correction));
+		}
+		if change < 1e-7 {
+			break;
+		}
+	}
+	for i in 0..samples.len() {
+		let mut offset = samples[i].1;
+		clamp_y(&mut offset);
+		if i > 0 {
+			let prev = samples[i - 1].1;
+			let delta = rp::clamp_length(sub(offset, prev), 0.0, BODY_STEP);
+			offset = [prev[0] + delta[0], prev[1] + delta[1], prev[2] + delta[2]];
+		}
+		samples[i].1 = offset;
+	}
+	Ok(Some(samples.into_iter().map(|(_, o)| o).collect()))
+}
+
+/// range-pin.js applyRangePin on the live rig: `pin` solved over the existing motion, its keys answered (not written):
+/// { entries: Map(frame -> Map(track -> key)), residuals }. This pin's own keys are held out of `state` while the
+/// layer is posed; the rig and the layer are left as they were found.
+pub fn apply_range_pin(resolved: &TVal, state: &mut TVal, pin: &TVal, object_world_matrix: crate::m::domains_motion::ObjectMatrix, apply_raw: &mut dyn FnMut(f64), apply_layer: &mut dyn FnMut(f64)) -> Pr<TVal> {
+	use crate::m::motion_range_pin::{self as rp, distance, js_max, LEGS};
+	let (id, chains, fk, chain) = resolved_parts(resolved, pin.get("track"))?;
+	let own = rp::take_pin_keys(state, pin.get("id"));
+	let held = hold(&id);
+	let mut owm = Some(object_world_matrix);
+	let exact = motion_ik::SolveOpts { exact_hinge: true, ..motion_ik::SolveOpts::default() };
+	let out = (|| -> Pr<TVal> {
+		let body = pin.get("reach") == &js::s("body");
+		let joint = fk.iter().find(|j| j.track == "hips").cloned();
+		if body && joint.is_none() {
+			return Err(thrown(rp::pin_error("UNKNOWN_TRACK", "Body reach needs a hips joint.")));
+		}
+		let offsets = match (&joint, body) {
+			(Some(joint), true) => body_offsets(&id, &chains, &chain, joint, pin, apply_layer, &mut owm)?,
+			_ => None,
+		};
+		let ids: Vec<String> = if offsets.is_some() { js::arr(&rp::range_pin_tracks(pin)).iter().map(|t| t.str().to_string()).collect() } else { vec![chain.track.clone()] };
+		let mut entries: Vec<(TVal, TVal)> = Vec::new();
+		let mut residuals: Vec<TVal> = Vec::new();
+		let (start, end) = (pin.get("startFrame").num(), pin.get("endFrame").num());
+		let mut frame = start;
+		while frame <= end {
+			let target = rp::range_pin_target_world(pin, frame, &mut owm).map_err(thrown)?;
+			apply_raw(frame);
+			let (base_quats, base_positions) = with_live(&id, |l| {
+				let quats: motion_ik::BaseQuats = ids.iter().filter_map(|t| chains.iter().find(|c| c.track == *t)).map(|c| (c.track.clone(), c.bones.iter().map(|&b| Some(l.rig.nodes[b].quaternion)).collect())).collect();
+				let positions: Option<motion_ik::BasePositions> = match (&offsets, &joint) {
+					(Some(_), Some(j)) => Some(vec![("hips".to_string(), l.rig.nodes[j.bone].position)]),
+					_ => None,
+				};
+				(quats, positions)
+			})
+			.unwrap_or_default();
+			apply_layer(frame);
+			let step = with_live(&id, |l| {
+				let mut plants: Vec<(&str, V3)> = Vec::new();
+				if let (Some(offsets), Some(joint)) = (&offsets, &joint) {
+					for leg in LEGS {
+						let at = chains.iter().find(|c| c.track == leg).map(|c| motion_ik::world_position(&mut l.rig, c.bones[2])).unwrap_or([f64::NAN; 3]);
+						plants.push((leg, at));
+					}
+					let start_pos = l.rig.nodes[joint.bone].position;
+					motion_ik::solve_hips_translate_to_floor(&mut l.rig, joint, offsets[(frame - start) as usize], start_pos, 0.0, Some(&chain.contact_heights), Some(&chain.contact_radii));
+					for (leg, plant) in &plants {
+						if let Some(c) = chains.iter().find(|c| c.track == *leg) {
+							motion_ik::solve_ik(&mut l.rig, c, *plant, exact);
+						}
+					}
+				}
+				motion_ik::solve_ik(&mut l.rig, &chain, target, exact);
+				let at = motion_ik::world_position(&mut l.rig, chain.bones[2]);
+				let mut residual = vec![("frame", js::n(frame)), ("errorM", js::n(distance(at, target)))];
+				if body {
+					// a pinned foot intentionally leaves its old clip position; only supporting feet count
+					let mut feet: f64 = 0.0;
+					for (leg, plant) in plants.iter().filter(|(leg, _)| *leg != chain.track) {
+						let at = chains.iter().find(|c| c.track == *leg).map(|c| motion_ik::world_position(&mut l.rig, c.bones[2])).unwrap_or([f64::NAN; 3]);
+						feet = js_max(feet, distance(at, *plant));
+					}
+					residual.push(("feetErrorM", js::n(feet)));
+				}
+				let mut scratch = IkState::default();
+				motion_ik::ik_bake_keyframe(&l.rig, &chains, &mut scratch, frame, &fk, Some(&ids), base_positions.as_ref(), Some(&base_quats), &l.clip);
+				let entry = scratch.keys.iter().find(|(f, _)| *f == frame).map(|(_, e)| e.clone());
+				(js::obj(residual), entry)
+			});
+			let Some((residual, entry)) = step else { return Err(crate::m::domains_motion::ProtocolError::new("TARGET_NOT_READY", "Load a take and rig for this character first.")) };
+			residuals.push(residual);
+			let entry = entry.ok_or_else(|| thrown(rp::throw("TypeError", None, "Cannot read properties of undefined (reading 'values')")))?;
+			let keys = entry
+				.iter()
+				.map(|(track, key)| {
+					let mut k = motion_ik::track_key_tval(key);
+					rp::obj_set(&mut k, "blend", pin.get("blend").clone());
+					rp::obj_set(&mut k, "pin", pin.get("id").clone());
+					(js::s(track), k)
+				})
+				.collect();
+			match entries.iter_mut().find(|(f, _)| *f == TVal::Num(frame)) {
+				Some(slot) => slot.1 = TVal::Map(keys),
+				None => entries.push((TVal::Num(frame), TVal::Map(keys))),
+			}
+			frame += 1.0;
+		}
+		Ok(js::obj(vec![("entries", TVal::Map(entries)), ("residuals", TVal::Arr(residuals))]))
+	})();
+	restore(&id, held);
+	rp::put_pin_keys(state, own);
+	out
 }

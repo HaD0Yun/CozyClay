@@ -162,13 +162,15 @@ impl Lanes for BoundLanes {
 		CrateLanes.remove_range_pin_keys(state, pin_id)
 	}
 	fn range_pin_target_world(&self, pin: &TVal, frame: f64, object_world_matrix: Option<ObjectMatrix>) -> V3 {
-		CrateLanes.range_pin_target_world(pin, frame, object_world_matrix)
+		// the JS throws out of the caller when an object has no world transform
+		let mut owm = object_world_matrix;
+		crate::m::motion_range_pin::range_pin_target_world(pin, frame, &mut owm).unwrap_or_else(|t| panic!("{}", t.message))
 	}
 	fn capture_range_pin_target(&self, chains: &TVal, track: &str, frame: f64, apply_frame: &mut dyn FnMut(f64), space: &str, object_id: Option<&str>, object_world_matrix: Option<ObjectMatrix>) -> PResult<TVal> {
-		CrateLanes.capture_range_pin_target(chains, track, frame, apply_frame, space, object_id, object_world_matrix)
+		super::rigs::capture_range_pin_target(chains, track, frame, apply_frame, space, object_id, object_world_matrix)
 	}
 	fn apply_range_pin(&self, resolved: &TVal, state: &mut TVal, pin: &TVal, object_world_matrix: ObjectMatrix, apply_raw: &mut dyn FnMut(f64), apply_layer: &mut dyn FnMut(f64)) -> PResult<TVal> {
-		CrateLanes.apply_range_pin(resolved, state, pin, object_world_matrix, apply_raw, apply_layer)
+		super::rigs::apply_range_pin(resolved, state, pin, object_world_matrix, apply_raw, apply_layer)
 	}
 	fn range_pin_object_matrix_at(&self, object: &TVal, frame: f64, frame_count: f64, fps: f64) -> M4 {
 		CrateLanes.range_pin_object_matrix_at(object, frame, frame_count, fps)

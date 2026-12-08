@@ -113,6 +113,8 @@ fn sessions() {
 	let dir = corpus.join("js-a").join("sessions");
 	let mut files: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
 	files.sort();
+	// CC_POSE_EXAMPLES: how many differences to print for each action (default 3)
+	let examples: usize = std::env::var("CC_POSE_EXAMPLES").ok().and_then(|v| v.parse().ok()).unwrap_or(3);
 	std::panic::set_hook(Box::new(|_| {}));
 	// by action id: (steps, receipt and document the same, first difference examples)
 	let mut by: Vec<(String, usize, usize, Vec<String>)> = Vec::new();
@@ -148,6 +150,10 @@ fn sessions() {
 			nanos += start.elapsed().as_nanos();
 			timed += 1;
 			let got_doc = doc_of(out.root.as_ref().unwrap_or(&root));
+			// CC_POSE_DUMP=<dir>: every action's saved cast rows, as <session file>.<step>.json
+			if let Some(dump) = std::env::var_os("CC_POSE_DUMP") {
+				let _ = std::fs::write(PathBuf::from(dump).join(format!("{name}.{i}.json")), got_doc.to_json());
+			}
 			let want_receipt = step.get("receipt").cloned().unwrap_or(Value::Null);
 			let d = differ(&want_receipt, &out.receipt).map(|(p, w)| format!("receipt {p}: {w}")).or_else(|| differ(want_doc, &got_doc).map(|(p, w)| format!("doc {p}: {w}")));
 			let e = match by.iter_mut().find(|(k, ..)| *k == action) {
@@ -161,7 +167,7 @@ fn sessions() {
 			match d {
 				None => e.2 += 1,
 				Some(why) => {
-					if e.3.len() < 3 {
+					if e.3.len() < examples {
 						e.3.push(format!("{name} step {i}: {}", why.chars().take(240).collect::<String>()));
 					}
 				}

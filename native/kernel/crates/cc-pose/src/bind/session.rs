@@ -7,9 +7,9 @@
 //! document following the take (cast.js syncTimeline). The caller (cc-kernel) commits the new document as one
 //! transaction, so undo and redo step it like every kernel edit.
 //!
-//! The rigs are the rig host's (`super::rigs`): built from the document for each action and posed as the page poses
-//! them. A lane call the rig host does not run yet (a drag's solve, a range pin's capture and bake) waits, and the
-//! action is refused with `NOT_BOUND` (PORT-pose.md, pose-bind), never answered as if it had run.
+//! The rigs are the rig host's (`super::rigs`): built from the document for each action, placed on the stage at the
+//! playhead and posed as the page poses them. A lane call the rig host does not run yet (a drag's solve and clamp)
+//! waits, and the action is refused with `NOT_BOUND` (PORT-pose.md, pose-bind), never answered as if it had run.
 use crate::m::domains_motion::{js, Motion, MotionHost, PResult, ProtocolError};
 use crate::trace::TVal;
 use cc_doc::json::Value;
@@ -144,7 +144,7 @@ impl MotionHost for DocHost {
 	}
 	fn rig(&self, id: &str) -> Option<TVal> {
 		let row = js::arr(&self.rows).iter().find(|r| r.get("id").str() == id).cloned()?;
-		super::rigs::rig(id, row.get("model").str())
+		super::rigs::rig(id, &row, self.frame)
 	}
 	fn rig_ids(&self) -> Vec<String> {
 		js::arr(&self.rows).iter().map(|r| r.get("id").str().to_string()).filter(|id| self.rig(id).is_some()).collect()
@@ -152,6 +152,10 @@ impl MotionHost for DocHost {
 	/// app-stage.jsx REST_BONES (stage-startup-defaults.js): every POSE_BONES id at [0, 0, 0].
 	fn rest_bones(&self) -> TVal {
 		TVal::Obj(crate::m::poses::POSE_BONES.iter().map(|(id, _)| (id.to_string(), TVal::Arr(vec![TVal::Num(0.0); 3]))).collect())
+	}
+	/// App.jsx poseMemberAtFrame(rig, clip, ikState, frame, blendFrames).
+	fn pose_member_at_frame(&mut self, rig_id: &str, motion: Option<&TVal>, state: Option<&TVal>, frame: f64, blend: Option<f64>) {
+		super::rigs::pose_member_at_frame(rig_id, motion, state, frame, blend);
 	}
 	/// character-playback.js playTakeFrame(rig, take, frame).
 	fn play_take_frame(&mut self, rig_id: &str, take: &TVal, frame: f64) {
@@ -282,6 +286,27 @@ fn refused(code: &str, message: &str) -> Value {
 	Value::obj(vec![("ok", Value::Bool(false)), ("code", Value::str(code)), ("message", Value::str(message)), ("output", Value::Null)])
 }
 
+/// studio-error-codes.js STUDIO_ERROR_CODES: the codes a receipt or failure may carry.
+const STUDIO_ERROR_CODES: [&str; 35] = [
+	"INVALID_ARGUMENT", "INVALID_CONTEXT", "INVALID_IDENTITY", "INVALID_TURN_ID", "INVALID_SESSION_ID", "INVALID_RECEIPT", "INVALID_RANGE", "INVALID_REQUEST",
+	"UNKNOWN_TOOL", "DUPLICATE_NAME", "CONTEXT_LIMIT", "CONTEXT_TOO_LARGE", "AMBIGUOUS_TARGET", "AMBIGUOUS_BASIS", "TARGET_NOT_READY", "TARGET_BUSY",
+	"STALE_TARGET", "STALE_SCENE", "STALE_ENVIRONMENT", "STALE_CURSOR", "CAPABILITY_MISSING", "LIVE_HUB_UNAVAILABLE", "AUTH_REQUIRED", "RATE_LIMITED", "BACKEND_UNAVAILABLE",
+	"VERIFICATION_FAILED", "CANCELLED", "UNCERTAIN_APPLY", "UNDO_CONFLICT", "CONFIRMATION_REQUIRED", "TIMEOUT", "UNDO_EXPIRED", "INTERNAL_ERROR", "SCOPE_DENIED", "SCOPE_BUSY",
+];
+
+/// command-bus.js refusal: validateReceipt's failure schema allows only STUDIO_ERROR_CODES, so a refusal with any
+/// other code (a range pin's OUT_OF_RANGE) is itself refused, and the caller gets that error
+/// (studio-schema-errors.js enumRefusal at `$.code`: the value previewed, the list cut after 24).
+fn receipt_code_refusal(code: &str) -> Option<Value> {
+	if STUDIO_ERROR_CODES.contains(&code) {
+		return None;
+	}
+	let text = Value::str(code).to_json();
+	let preview = if text.chars().count() > 40 { format!("{}...", text.chars().take(37).collect::<String>()) } else { text };
+	let list = format!("{}, ... ({} in all)", STUDIO_ERROR_CODES[..24].join(", "), STUDIO_ERROR_CODES.len());
+	Some(Value::obj(vec![("ok", Value::Bool(false)), ("code", Value::str("INVALID_RECEIPT")), ("message", Value::str(&format!("$.code: {preview} is not one of: {list}.")))]))
+}
+
 /// document-mirrors.js ikEditsOf(row).
 fn ik_edits_of(row: &TVal) -> TVal {
 	let keys = row.get("ikKeys");
@@ -314,7 +339,10 @@ pub fn run(root: &Value, action: &str, args: &Value, opts: &RunOptions) -> Outco
 	};
 	let after = m.domain.read();
 	let timeline = TIMELINE.with(|t| t.borrow_mut().take()).unwrap_or(Timeline { frame_count: 0.0, shots: TVal::Null, frames: Vec::new(), changed: false });
-	let receipt_value = js::to_json(&receipt.to_tval());
+	let receipt_value = match receipt.code.as_deref().filter(|_| !receipt.ok).and_then(receipt_code_refusal) {
+		Some(refusal) => refusal,
+		None => js::to_json(&receipt.to_tval()),
+	};
 	if !receipt.ok || (Arc::ptr_eq(&before, &after) && !timeline.changed) {
 		return Outcome { receipt: receipt_value, root: None, changed: Vec::new() };
 	}

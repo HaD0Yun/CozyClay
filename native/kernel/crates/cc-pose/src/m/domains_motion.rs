@@ -1600,12 +1600,14 @@ impl MotionDomain {
 			};
 			let motion_v: &TVal = &motion;
 			let mut apply_raw = |at: f64| unsafe { (*host_ptr).pose_member_at_frame(&rig_id, Some(motion_v), None, at, None) };
-			let state_ptr: *const TVal = &state;
+			// applyRangePin holds this pin's keys out of the state it is given, and applyLayer evaluates that same
+			// state (the JS passes one object to both)
+			let mut working = state.clone();
+			let state_ptr: *const TVal = &working;
 			let mut apply_layer = |at: f64| unsafe {
 				(*host_ptr).pose_member_at_frame(&rig_id, Some(motion_v), None, at, None);
 				lanes.ik_evaluate(resolved.get("chains"), &*state_ptr, at, resolved.get("fkJoints"), 6.0);
 			};
-			let mut working = state.clone();
 			let r = lanes.apply_range_pin(&resolved, &mut working, &pin, &mut object_world_matrix, &mut apply_raw, &mut apply_layer);
 			r
 		};

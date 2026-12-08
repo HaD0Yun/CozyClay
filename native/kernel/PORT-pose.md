@@ -369,15 +369,14 @@ Measures (corpus `024e/corpus/pose`):
 | measure | inputs | same | differ, cause |
 |---|---|---|---|
 | module traces (`--test traces`), the group's 51 modules | 2,157 samples (2,466 with the functions of other groups the corpus also traced) | 2,098 | 2 fingers.js hinge cache (pose-rig), 3 pose-key-door (pose-take), 16 applyRangePin and 6 clampDragTarget: these were "waiting" on stubs; with the IK core bound they run, and their page callbacks (applyRaw, applyLayer, the drag's open) are stand-ins in the adapters, so the module trace cannot judge them; 32 ik-drag samples not ported (pose-drag) |
-| recorded actions, each from the state the step before saved (`--test sessions`) | 565 actions of 150 sessions (42 sessions of 14 projects not opened: the kernel reads shot document version 8 only, these are version 7) | 384 | 181 `motion.rangePin.apply`: refused `NOT_BOUND` (capture and bake of a range pin need the rig's world placement and the page callbacks; not bound) |
-| - by action | ik.applyPose 100/100, motion.rangePin.remove 46/46, ik.moveKey 92/92, ik.removeKey 46/46, motion.cut 46/46, motion.trim 46/46, motion.rangePin.apply 8/189 | | |
+| recorded actions, each from the state the step before saved (`--test sessions`) | 565 actions of 150 sessions (42 sessions of 14 projects not opened: the kernel reads shot document version 8 only, these are version 7) | 549 (384 before the review) | 16 `motion.rangePin.apply` of 6 sessions (see "pose-bind review") |
+| - by action | ik.applyPose 100/100, motion.rangePin.remove 46/46, ik.moveKey 92/92, ik.removeKey 46/46, motion.cut 46/46, motion.trim 46/46, motion.rangePin.apply 173/189 (8/189 before the review) | | |
 | whole sessions through the kernel (`replay-port.mjs`, `compare.mjs sessions js-a <port>`) | 192 | 0 | missing 0; 150 differ at their first step: the port writes no editor state (camera, Pose mode, handles, history) and no bones; 42 cannot be opened (above) |
-| the same, cast rows and receipts only (`--skip editor --skip bones --skip solves --skip ghosts --skip status`) | 192 | 23 | 42 not opened; first difference at a step the kernel does not run: 43 drags, 46 key bar K, 34 Fix mode off range applies (no IK edits written), 1 drag after which the JS's take carries a timing edit (`7e034c3494f0faf8.fixoff` step 2, one segment at speed 1.9; not traced further); 3 at a `motion.rangePin.apply` refused `NOT_BOUND` |
+| the same, cast rows and receipts only (`--skip editor --skip bones --skip solves --skip ghosts --skip status`) | 192 | 26 (23 before the review) | 42 not opened; first difference at a step the kernel does not run: 43 drags, 46 key bar K, 34 Fix mode off range applies (no IK edits written), 1 drag after which the JS's take carries a timing edit (`7e034c3494f0faf8.fixoff` step 2, one segment at speed 1.9; not traced further) |
 
 Not bound (what stands between this and the pass line): the Pose mode viewport (cc-viewport `pose.rs`: pointer
 routing to cc-pose's handles, the handles and ghosts as `Overlay` items) and so no port frames for the owner's
-sheets; the drag's solves and clamps through the rig host; range pin capture and bake; the rig root's stage placement
-(world-space reads); the key bar's K, Breakdown, ghosts and Fill hand-over through the kernel; the editor state and
+sheets; the drag's solves and clamps through the rig host; the key bar's K, Breakdown, ghosts and Fill hand-over through the kernel; the editor state and
 bones a session records; the page adapter `src/kernel/pose-kernel.js` (the page's WASM kernel is built for wasm32,
 which neither the box nor this round's Mac could build).
 
@@ -387,3 +386,27 @@ run on the JS; App.jsx still mounts `useMotion`, `pose-key-ghosts.jsx`, `pose-ov
 
 Owner decisions left as they are: fingers (ported, bound in resolveIkRig and restFingers), Fill / MotionBricks (its
 refusal words kept while the page serves the Studio).
+
+## pose-bind review (2026-12-09, box: Linux x86_64, cargo 1.96, release)
+
+Ported in the review, on the rig host (`src/bind/rigs.rs`, `src/bind/session.rs`):
+
+- The rig's stage placement: App.jsx characterViews and RiggedCharacter (the placement at the playhead, the yaw, the
+  model's centimetre scale times figure.js bodyScale) as the rig root's parent, so world-space reads are the page's.
+- App.jsx poseMemberAtFrame (the clip at sampleAt's motion frame, then the rig's own layer): the motion domain's
+  applyRaw / applyLayer callbacks. Before, the host's default did nothing.
+- range-pin.js captureRangePinTarget, applyRangePin and bodyOffsets on the live rig with pose-ik's typed solves. This
+  is a second port of those three functions: the value-form port (`m/motion_range_pin.rs`, which the module traces
+  measure) cannot share nodes between a chain and the hips joint, so a hips move does not reach the legs there. The
+  math helpers are the value-form module's (made `pub(crate)`, no other change).
+- motion/ik.js chainClipPositions: one table per live rig, written by ikEvaluate and read by ikBakeKeyframe (before,
+  each call had its own empty table).
+- domains/motion.js bakeRangePin: applyLayer evaluates the state applyRangePin holds this pin's keys out of (the JS
+  passes one object to both; the port evaluated the state with the pin's own keys still in it).
+- command-bus.js refusal through validateReceipt: a refusal code outside studio-error-codes.js STUDIO_ERROR_CODES
+  answers `INVALID_RECEIPT` with studio-schema-errors.js enumRefusal's words (60 recorded `OUT_OF_RANGE` pins).
+
+Measured after the review: module traces 2,098 the same (unchanged); recorded actions 549 of 565 (rangePin.apply 173
+of 189); whole sessions 0 of 192, cast rows and receipts 26 of 192 (floor 190); `NOT_BOUND` answers 0 of 565 actions;
+cc-pose lib tests 73 of 73. The remaining 16 actions, their cause and every other limit:
+`024e/review-pose-bind.md`.
