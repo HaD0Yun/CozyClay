@@ -192,7 +192,7 @@ fn face_of(p: &Prop, x: V3, s: f64) -> Res<V3> {
 }
 
 /// `holdPalms(c, U, props, shapes, f, last, tilt)`: sets U.hands[i].palm for each hand of c that holds a prop on frame f,
-/// and U.ramp. U is c.U (c.u keeps the changes too). shapes: prop id -> its scene shape; last(): the pose c ended the
+/// and U.ramp. In the engine U is c.U: the caller keeps c.u = U after it (the port has no shared objects). shapes: prop id -> its scene shape; last(): the pose c ended the
 /// frame before.
 pub fn hold_palms(c: &mut Char, u: &mut Upper, props: &Obj<Prop>, shapes: &JsVal, f: f64, last: &mut Callback, tilt: &JsVal) -> Res<()> {
 	if c.palms.as_ref().is_none_or(|p| p.is_nullish()) {
@@ -285,9 +285,6 @@ pub fn hold_palms(c: &mut Char, u: &mut Upper, props: &Obj<Prop>, shapes: &JsVal
 		let fk = jsv::n(f);
 		u.ramp = Some(jsv::arr(jsv::items(&r).iter().map(|m| map_get(m, &fk).filter(|v| !v.is_nullish()).unwrap_or(JsVal::Null)).collect()));
 	}
-	if c.u.is_some() {
-		c.u = Some(u.clone());
-	}
 	Ok(())
 }
 
@@ -354,7 +351,11 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	let mut f: f64 = call.arg(4);
 	let mut last = call.callback(5);
 	let mut tilt: JsVal = call.arg(6);
+	let alias = call.args.first().map(|a| a.get("U") == &call.args.get(1).cloned().unwrap_or_default()).unwrap_or(false);
 	let result_ = hold_palms(&mut c, &mut u, &props, &shapes, f, &mut last, &tilt);
+	if alias {
+		c.u = Some(u.clone());
+	}
 	call.put(0, &c);
 	call.put(1, &u);
 	call.done(result_)

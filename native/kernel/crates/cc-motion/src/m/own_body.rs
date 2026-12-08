@@ -82,7 +82,7 @@ fn mix_any(a: &JsVal, b: &JsVal, w: f64) -> JsVal {
 }
 
 /// `aimOf(c, f, U, t)`: the aim of frame f on the hand that last took a prop in one hand. U: c's upper layer (a JS
-/// value: c.U, whose changes are made in c.u too); t: the frame loop's helpers (fns "active", "ended", "prog").
+/// value; in the engine the U being built for this frame, not c.U); t: the frame loop's helpers (fns "active", "ended", "prog").
 pub fn aim_of(c: &mut Char, f: f64, u: &mut JsVal, t: &mut Fns) -> Res<()> {
 	let body = c.body.clone().unwrap_or_default();
 	let b = body.get(f as usize).cloned().unwrap_or_default();
@@ -131,9 +131,6 @@ pub fn aim_of(c: &mut Char, f: f64, u: &mut JsVal, t: &mut Fns) -> Res<()> {
 		if let Some(l) = keys.get_mut("aim") {
 			l[i] = ka;
 		}
-	}
-	if c.u.is_some() {
-		c.u = Some(Upper::from_js(u));
 	}
 	Ok(())
 }
