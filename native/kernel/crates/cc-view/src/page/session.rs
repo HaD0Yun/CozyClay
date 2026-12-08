@@ -313,7 +313,18 @@ impl Studio {
 		let mut eye = EditorEye::from_cam(&perspective_at([3.6, 2.7, 5.4], 55.0, aspect));
 		camera::stage_canvas_rigs::editor_cam_seed(&mut eye, subject);
 		visible_offset(&mut eye.cam, setup, &start.chrome);
-		let shot = camera::shot_camera::seed_shot_camera(scene);
+		// ShotRig seeds once per (preset, nonce), at its mount: the page mounts on the empty start stage
+		// (scenes.js DEFAULT_SCENE_STAGE, no characters, so App's `framingSubject` is the origin) before a project is
+		// read, and loading the project changes neither preset nor nonce. The JS page then reads the seed's rotation
+		// (the shared look) at App.jsx's prop position `<PerspectiveCamera position={[0.97, 1.62, 2.39]}>`, not the
+		// seed's position (recorded in every JS run of the screen corpus), until a shot's rig moves the camera.
+		let mut at_mount = scene.clone();
+		if let Some(stage) = at_mount.get_mut("stage") {
+			stage.set("characters", Value::Arr(Vec::new()));
+		}
+		let mut shot = camera::shot_camera::seed_shot_camera(&at_mount);
+		shot.position = [0.97, 1.62, 2.39];
+		update_world(&mut shot);
 		let state = ViewState {
 			editor: Some(eye.cam.clone()),
 			active: Some(if s.look_through_shot { shot.clone() } else { eye.cam.clone() }),

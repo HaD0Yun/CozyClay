@@ -38,3 +38,8 @@ Deletions: none in this change. `controls.jsx`, `gizmo-claim.js`, `floor-raycast
 still imported by the mount the page keeps with the switch off (and by `editor-view-frame.js`, `planview.jsx`,
 `stage-canvas-rigs.jsx`, `domains/shots.js`, `object-gizmo.jsx`, `context-chip-tools.jsx`, `annotate-hits.js`,
 `main.jsx`): the join deletes them with the mount and the switch.
+
+Review repair: `Studio::fresh` seeds the shot camera as the JS page leaves it before any shot's rig moves it: ShotRig's
+seed on the empty start stage (the subject at the origin, as at mount before a project is read) for the rotation, at
+App.jsx's prop position [0.97, 1.62, 2.39]. Before it, the seed used the project's first character, which differed
+from every recorded JS run in the one shotless case of the screen corpus.
