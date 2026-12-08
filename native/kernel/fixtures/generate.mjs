@@ -172,7 +172,11 @@ function build(source, { form = "box", name, extraCharacters = [] } = {}) {
 const RIG_CHARACTER = { id: "char-rig", model: "x-bot-tpose", x: -1.5, z: 2, rot: 135, look: null, subject: "a courier in a yellow raincoat",
 	pose: { id: "edited:char-rig", label: "Edited pose", prompt: "in the exact body pose shown in the blocking frame", bones: { mixamorigSpine: [0.05, 0, 0, 0.9987], mixamorigLeftArm: [0.3, 0.1, -0.2, 0.927] }, rootY: -0.02 },
 	layer: { waypoints: [{ id: "waypoint-rig-1", frame: 48, x: -0.5, z: 3, heading: null }] },
-	ikEdits: { keys: [{ frame: 12, tracks: { leftHand: { p: [0.4, 1.1, 0.3] } } }], pins: [{ id: "pin-1", joint: "leftHand", from: 12, to: 40 }], pinResiduals: [["pin-1", 0.004]] } };
+	// IK edits in the shapes the Studio writes them: a key row as encodeMotionKeys writes it, a range pin as
+	// normalizeRangePin returns it (src/motion/range-pin.js) and its residuals as [pin id, [{ frame, errorM }]]
+	ikEdits: { keys: [{ frame: 12, tracks: { leftHand: { p: { x: 0.4, y: 1.1, z: 0.3 }, pin: "pin-1" } } }],
+		pins: [{ id: "pin-1", track: "leftHand", startFrame: 12, endFrame: 40, blend: 6, target: { space: "world", position: [0.4, 1.1, 0.3] } }],
+		pinResiduals: [["pin-1", [{ frame: 12, errorM: 0.004 }]]] } };
 
 const OPTIONS = { "06-human-carried": { extraCharacters: [RIG_CHARACTER] }, "07-empty": { form: "box" } };
 const names = readdirSync(join(here, "scripts")).filter(f => f.endsWith(".script")).map(f => f.slice(0, -7)).sort();

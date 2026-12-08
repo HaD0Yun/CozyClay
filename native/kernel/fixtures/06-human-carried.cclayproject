@@ -238,11 +238,12 @@
                     "frame": 12,
                     "tracks": {
                       "leftHand": {
-                        "p": [
-                          0.4,
-                          1.1,
-                          0.3
-                        ]
+                        "p": {
+                          "x": 0.4,
+                          "y": 1.1,
+                          "z": 0.3
+                        },
+                        "pin": "pin-1"
                       }
                     }
                   }
@@ -250,15 +251,29 @@
                 "pins": [
                   {
                     "id": "pin-1",
-                    "joint": "leftHand",
-                    "from": 12,
-                    "to": 40
+                    "track": "leftHand",
+                    "startFrame": 12,
+                    "endFrame": 40,
+                    "blend": 6,
+                    "target": {
+                      "space": "world",
+                      "position": [
+                        0.4,
+                        1.1,
+                        0.3
+                      ]
+                    }
                   }
                 ],
                 "pinResiduals": [
                   [
                     "pin-1",
-                    0.004
+                    [
+                      {
+                        "frame": 12,
+                        "errorM": 0.004
+                      }
+                    ]
                   ]
                 ]
               },
