@@ -172,3 +172,26 @@ pub fn screen_rotate_patch(start: &Value, view_axis: V3, delta_deg: f64, snap: f
 		("rotZ".into(), wrap_angle(snap_to(back[2] / deg, 0.0))),
 	])
 }
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// Values node 24 gives for `Number(x.toFixed(4))` (ties go away from zero; a tie needs an exact binary value).
+	#[test]
+	fn to_fixed_is_javascript_to_fixed() {
+		assert_eq!(to_fixed(0.03125, 4), 0.0313);
+		assert_eq!(to_fixed(-0.03125, 4), -0.0313);
+		assert_eq!(to_fixed(1.00005, 4), 1.0001);
+		assert_eq!(to_fixed(2.5e-5, 4), 0.0);
+		assert_eq!(to_fixed(0.15 + 0.15, 4), 0.3);
+		assert_eq!(snap_to(1.234567, 0.05), 1.25);
+	}
+
+	#[test]
+	fn wrap_angle_folds_into_the_envelope() {
+		assert_eq!(wrap_angle(180.0), -180.0);
+		assert_eq!(wrap_angle(-190.0), 170.0);
+		assert_eq!(wrap_angle(540.0), -180.0);
+	}
+}
