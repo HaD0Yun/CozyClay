@@ -117,7 +117,7 @@ import { subscribeToSceneDocuments, subscribeToScenePlayback } from "./workflow/
 import {
 	decodeMask,
 } from "./matte.js";
-import { createMatteEditor } from "./matte-editor.js"; import { characterName, promptDescription } from "./character-name.js"; import { promptSubjects } from "./prompt-cast.js";
+import { hostStagePicturesBusy, useHostStagePictures } from "./host-stage-pictures.js"; import { hostStageVideoBusy, useHostStageVideo } from "./host-stage-video.js"; import { createMatteEditor } from "./matte-editor.js"; import { characterName, promptDescription } from "./character-name.js"; import { promptSubjects } from "./prompt-cast.js";
 import {
 	SCENES_VERSION,
 	activeSceneIndex,
@@ -224,7 +224,7 @@ import {
 } from "./shot-guides.js";
 import { shotCaptureMeta } from "./shot-meta.js";
 import { buildShotPrompt } from "./shot-prompt.js";
-import { keyframePackEntries, keyframePackName } from "./keyframe-pack.js"; import { openAiReferenceDialog } from "./ai-reference-export.js"; import AiReferenceDialog from "./ai-reference-dialog.jsx";
+import { keyframePackEntries, keyframePackName } from "./keyframe-pack.js"; import { aiReferenceHostPrompt, openAiReferenceDialog } from "./ai-reference-export.js"; import { createBlurmoveDecorator } from "./blurmove-ref.js"; import AiReferenceDialog from "./ai-reference-dialog.jsx";
 import { buildZip } from "./zip-store.js";
 import { composeStoryboard } from "./storyboard.js";
 import { passFileName, renderPass } from "./render-passes.js";
@@ -3011,6 +3011,23 @@ export default function App() {
 		return result;
 	}
 
+	// A host app's video (src/host-stage-video.js): the frames of the video export ("plain") or of the AI video reference
+	// at its own size ("reference"), off screen and quiet (no export panel, no zip, no download, no telemetry). It holds
+	// recRef as an export does, so no other export or picture starts meanwhile.
+	async function renderHostVideo({ as, startFrame, endFrame, width, height }) {
+		if (recRef.current) throw Object.assign(new Error("An export is already running"), { hostStageBusy: true });
+		const reference = as === "reference";
+		const job = { request: exportRequest(reference ? "ai_reference" : "video", null, { external: true, download: false, output: reference ? null : { width, height } }), controller: new AbortController(), capture: null, cancellable: false, attempt: null };
+		recRef.current = job;
+		try {
+			const output = job.request.context.output;
+			job.capture = captureRef.current.createExportCapture(output);
+			const decorate = reference ? createBlurmoveDecorator({ ...output, segmentStarts: job.request.context.shots.map((entry) => entry.startFrame) }) : exportReviewDecoration;
+			const made = await exportOffscreenVideo({ startFrame, endFrame, fps: TIMELINE_FPS, width: output.width, height: output.height, capture: (frame) => withExportFrame(frame), decorate, signal: job.controller.signal });
+			return reference ? { ...made, ...aiReferenceHostPrompt(aiReferenceApp(), job, { startFrame, endFrame }) } : made;
+		} finally { try { job.capture?.dispose(); } finally { if (recRef.current === job) recRef.current = null; } }
+	}
+
 	function stopShotRecording() {
 		const job = recRef.current;
 		if (!job?.cancellable) return;
@@ -4177,6 +4194,13 @@ export default function App() {
 		// sculpt turntable is the Stage's scene seen in isolation.
 		studioView: { mode: sculptMode ? "scene" : workflowMode, frame: tlFrame, playing: tlPlaying, lookThrough: lookThroughShot, grid: gridView, autoColor },
 	});
+	// What a host app's request for pictures draws from (src/host-stage-pictures.js): the export's own frame path.
+	// What the AI video reference reads (src/ai-reference-export.js), for the Export menu and a host's reference video.
+	const aiReferenceApp = () => ({ shots, shotOutput, recRef, setToast, ko, tlFps, executeExportRequest, exportRequest, runShotExport, updateExportStatus, exportBoundary, saveExport, setAiReferenceAsk, characters, shotFramingAtFrame, cameraSubjectsAt, filmback, sceneCast: cameraSubjects.cast, captureShotFramePng });
+	const hostFocalAt = (frame) => fovToFocalMm(((shotFramingAtFrame(shotAtFrame(shots, frame), frame)?.fovDeg ?? fovDeg) * Math.PI) / 180, filmback.sensorId, filmback.aspectRatio);
+	useHostStagePictures(() => ({ ready: Boolean(captureRef.current && shotCamRef.current), busy: Boolean(recRef.current) || hostStageVideoBusy(), project: projectHandleRef.current?.hostToken ?? null, shots, fps: tlFps, frame: tlFrame, size: shotOutput, renderFrame: (frame) => withExportFrame(frame), renderView: () => captureRef.current?.render() ?? null, focalAt: hostFocalAt }));
+	// ...and its request for a video (src/host-stage-video.js): the range the video export records over the whole timeline.
+	useHostStageVideo(() => ({ ready: Boolean(captureRef.current && shotCamRef.current), busy: Boolean(recRef.current) || hostStagePicturesBusy(), project: projectHandleRef.current?.hostToken ?? null, shots, fps: TIMELINE_FPS, lastFrame: currentRecordFrameCount() - 1, size: shotOutput, focalAt: hostFocalAt, renderVideo: renderHostVideo }));
 	appContext.updatePorts({
 		read: readStudioState, revision: sceneRevisionRef, bounds: studioBounds, commit: commitStudioDraft,
 		operate: operateStudio, undo: () => stepStudioHistory(false), redo: () => stepStudioHistory(true),
@@ -4337,7 +4361,7 @@ export default function App() {
 		setProjectStartupOpen, setProjectBrowserOpen, runStudioAction,
 		projectManifest, projectSaveState, recState, exportMenuTriggerRef, exportMenuOpen,
 		exportShotIdRef, setExportMenuOpen, exportPhaseLabel,
-		resultOpen, shots, exportKeyframePacks, exportAiReference: () => openAiReferenceDialog({ shots, shotOutput, recRef, setToast, ko, tlFps, executeExportRequest, exportRequest, runShotExport, updateExportStatus, exportBoundary, saveExport, setAiReferenceAsk, characters, shotFramingAtFrame, cameraSubjectsAt, filmback, sceneCast: cameraSubjects.cast, captureShotFramePng }),
+		resultOpen, shots, exportKeyframePacks, exportAiReference: () => openAiReferenceDialog(aiReferenceApp()),
 		hasCameraKeys, motion, exportRenderPasses, exportDepthVideo, exportStoryboard,
 		downloadOtioCutList, projectStatus, liveWorkspaceHandle, selectedHierarchyId, selectHierarchy,
 		aimEditorAtKeyLight, characters, ikFrames, ikMode,
