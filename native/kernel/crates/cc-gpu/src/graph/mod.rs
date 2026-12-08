@@ -123,7 +123,12 @@ pub fn draw<'a>(r: &mut GpuRenderer, list: &'a DrawList, target: Target) -> Resu
 		return Err(GpuError(format!("a target of {} x {}", target.width, target.height)));
 	}
 	let mut f = Frame { list, target, res: Resources::default(), scene: None, normal: None, prepass_depth: None, marks: None, out: None, log: vec![] };
+	let off = passes_off();
 	for (name, pass) in PASSES {
+		if name != "scene" && off.iter().any(|o| o == name) {
+			f.log.push((name, "off (CC_GPU_PASSES_OFF)".into()));
+			continue;
+		}
 		let before = f.log.len();
 		pass(r, &mut f)?;
 		if f.log.len() == before {
@@ -131,6 +136,19 @@ pub fn draw<'a>(r: &mut GpuRenderer, list: &'a DrawList, target: Target) -> Resu
 		}
 	}
 	Ok(f)
+}
+
+/// Passes a measure turns off by name (`CC_GPU_PASSES_OFF=toon,effects`, natively only): the same list drawn with a
+/// pass on and off shows what that pass changes (PORT-BIND.md, pass line 3). The scene pass cannot be turned off.
+fn passes_off() -> Vec<String> {
+	#[cfg(not(target_arch = "wasm32"))]
+	{
+		std::env::var("CC_GPU_PASSES_OFF").map(|v| v.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default()
+	}
+	#[cfg(target_arch = "wasm32")]
+	{
+		Vec::new()
+	}
 }
 
 /// The picture of `list` as a texture (RGBA8 unorm, GL rows), for a caller that reads it back itself (the page).

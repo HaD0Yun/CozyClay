@@ -109,9 +109,9 @@ edit presses, playback while playing, thumbnails (sculpt, made, project), panel 
    every case that differs listed with its cause. Pictures by PORT-FULL.md line 4 and video by line 5, beside the
    floor; interaction by line 6.
 3. A picture lane also renders the frames its pass changes with the pass on and off (the same list) and reports, per
-   frame, the mean difference to the JS both ways: no frame may move away from the JS beyond the floor. Before the
-   device lanes are merged a frame cannot pass whole, so this is the device lanes' working measure; the whole count
-   is the video lane's.
+   frame, the mean difference to the JS both ways: no frame may move away from the JS beyond the floor
+   (`CC_GPU_PASSES_OFF=<pass>,...` turns passes off natively, graph/mod.rs). Before the device lanes are merged a
+   frame cannot pass whole, so this is the device lanes' working measure; the whole count is the video lane's.
 4. Side by side sheets for the owner (JS left, Rust right, same frames) in `<sheets>/<node>/` (rule 0). Nothing is
    tuned to pass one scene (rules 1, 2).
 5. Deletions done (or their importers listed), and the change list of behaviours taken from Rust (policy above).
