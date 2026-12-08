@@ -244,7 +244,7 @@ pub fn resolve_parts_js(spec: &JsVal, def: &Def) -> Res<JsVal> {
 					}
 				}
 			}
-			if vb == "hold" && *o.get("at") != JsVal::Undef {
+			if vb == "hold" && jsv::get(&o, "at") != JsVal::Undef {
 				let one = |v: &JsVal| -> Res<JsVal> {
 					if !has_part(v) {
 						return Ok(v.clone());
@@ -253,7 +253,7 @@ pub fn resolve_parts_js(spec: &JsVal, def: &Def) -> Res<JsVal> {
 					let to = jsv::merge(&jsv::obj(vec![("on", o.get("prop").clone())]), v);
 					Ok(place_of(&to, &props, &where_, &JsVal::object(Vec::new()), &JsVal::Null)?.get("at").clone())
 				};
-				let at = o.get("at");
+				let at = &jsv::get(&o, "at");
 				let value = if has_part(at) {
 					one(at)?
 				} else if !jsv::is_arr(at) && jsv::truthy(at) && jsv::is_obj(at) {

@@ -130,8 +130,14 @@ pub mod jsv {
 		}
 	}
 
-	/// `o[k]` (an array or typed array by index; a string's length; else undefined).
+	/// `o[k]` (an array or typed array by index; a string's length; else undefined). The methods of a string or an array
+	/// that share a name with a word the engine reads (at, with, shift) are functions there, as in the JS.
 	pub fn get(v: &JsVal, k: &str) -> JsVal {
+		match (v, k) {
+			(JsVal::Str(_), "at") | (JsVal::Arr(_), "at" | "with" | "shift") | (JsVal::Typed(..), "at" | "with") => return JsVal::Fn(k.to_string(), None),
+			(JsVal::Str(t), "length") => return JsVal::Num(t.encode_utf16().count() as f64),
+			_ => {}
+		}
 		match v {
 			JsVal::Typed(_, xs) => k.parse::<usize>().ok().and_then(|i| xs.get(i)).map(|x| JsVal::Num(*x)).unwrap_or(if k == "length" { JsVal::Num(xs.len() as f64) } else { JsVal::Undef }),
 			JsVal::Arr(a) if k == "length" => JsVal::Num(a.len() as f64),
@@ -785,7 +791,7 @@ pub fn build_body_with(c: &Char, acts: &JsVal, ff: f64, ctx: &JsVal, fns: &mut F
 				let l = 1.0 - jsv::num(st.get("knelt").get("lead"));
 				jsv::set(&mut first_t, "lead", jsv::n(l));
 			}
-			let mut pre = JsVal::Null;
+			let mut pre;
 			let mut legs = first_t.clone();
 			let notes = RefCell::new(Vec::new());
 			let mut k = 1.0;
@@ -993,7 +999,7 @@ pub fn build_upper_with(id: &String, acts: &JsVal, props: &Obj<Prop>, lines: &Js
 			return jsv::fail("Cannot read properties of null");
 		}
 		let vb = verb.str().unwrap_or("");
-		let at_undef = *o.get("at") == JsVal::Undef;
+		let at_undef = jsv::get(&o, "at") == JsVal::Undef;
 		let over = if o.get("over").is_nullish() { jsv::n(if vb == "hold" && at_undef { 0.0 } else { 12.0 }) } else { o.get("over").clone() };
 		let ease = if o.get("ease").is_nullish() { jsv::s("inout") } else { o.get("ease").clone() };
 		let mut k = jsv::obj(vec![("f", f.clone()), ("over", over), ("ease", ease), ("fast", o.get("fast").clone())]);
@@ -1017,7 +1023,7 @@ pub fn build_upper_with(id: &String, acts: &JsVal, props: &Obj<Prop>, lines: &Js
 			"carry" => {
 				let p = props.get(&jsv::text(o.get("prop"))).cloned().unwrap_or_default();
 				let half = crate::m::prop_frame::across(&p)? / 2.0 + crate::m::prop_frame::PAD * s;
-				let at = o.get("at");
+				let at = &jsv::get(&o, "at");
 				let side = |sg: f64| if jsv::truthy(at) { let v = jsv::vec3(at); jsv::v3([v[0] + sg * half, v[1], v[2]]) } else { jsv::s("keep") };
 				push(&mut keys, "L", jsv::spread(&k, vec![("pair", JsVal::Bool(true)), ("to", side(1.0))]));
 				push(&mut keys, "R", jsv::spread(&k, vec![("pair", JsVal::Bool(true)), ("to", side(-1.0))]));
@@ -1035,9 +1041,9 @@ pub fn build_upper_with(id: &String, acts: &JsVal, props: &Obj<Prop>, lines: &Js
 			"place" => {
 				let e = fnum + jsv::num(k.get("over"));
 				for side in ["L", "R"] {
-					push(&mut keys, side, jsv::spread(&k, vec![("pair", JsVal::Bool(true)), ("to", jsv::obj(vec![("at", o.get("at").clone()), ("prop", o.get("prop").clone()), ("placing", JsVal::Bool(true)), ("end", jsv::n(e))]))]));
+					push(&mut keys, side, jsv::spread(&k, vec![("pair", JsVal::Bool(true)), ("to", jsv::obj(vec![("at", jsv::get(&o, "at")), ("prop", o.get("prop").clone()), ("placing", JsVal::Bool(true)), ("end", jsv::n(e))]))]));
 				}
-				jsv::push(&mut events, jsv::obj(vec![("f", jsv::n(e)), ("prop", o.get("prop").clone()), ("holder", JsVal::Null), ("at", o.get("at").clone())]));
+				jsv::push(&mut events, jsv::obj(vec![("f", jsv::n(e)), ("prop", o.get("prop").clone()), ("holder", JsVal::Null), ("at", jsv::get(&o, "at"))]));
 			}
 			"pose" => {
 				jsv::set(&mut k, "act", jsv::n(n as f64));
@@ -1072,7 +1078,7 @@ pub fn build_upper_with(id: &String, acts: &JsVal, props: &Obj<Prop>, lines: &Js
 					} else if !tv.get("on").is_nullish() {
 						jsv::obj(vec![("place", jsv::obj(vec![("on", tv.get("on").clone()), ("at", tv.get("at").clone())])), ("pitch", pitch())])
 					} else {
-						jsv::obj(vec![("at", if jsv::is_arr(tv) { tv.clone() } else { tv.get("at").clone() }), ("world", tv.get("world").clone()), ("pitch", pitch())])
+						jsv::obj(vec![("at", if jsv::is_arr(tv) { tv.clone() } else { jsv::get(tv, "at") }), ("world", tv.get("world").clone()), ("pitch", pitch())])
 					};
 					push(&mut keys, side, jsv::spread(&k, vec![("to", to)]));
 				}
@@ -1091,13 +1097,13 @@ pub fn build_upper_with(id: &String, acts: &JsVal, props: &Obj<Prop>, lines: &Js
 						push(&mut keys, w, jsv::spread(&k, vec![("to", o.get(w).clone())]));
 					}
 				}
-				let shift = o.get("shift");
+				let shift = &jsv::get(&o, "shift");
 				let about = o.get("about");
 				let spread_list = |v: &JsVal| -> Res<Vec<JsVal>> {
 					match v {
 						JsVal::Arr(_) | JsVal::Typed(..) => Ok(jsv::items(v)),
 						JsVal::Str(t) => Ok(t.chars().map(|ch| jsv::s(&ch.to_string())).collect()),
-						_ => jsv::fail("o.shift is not iterable"),
+						JsVal::Fn(..) | JsVal::Obj(_) | JsVal::Num(_) | JsVal::Bool(_) | JsVal::Null | JsVal::Undef | JsVal::Map(_) | JsVal::Set(_) | JsVal::Sym(_) => jsv::fail("o.shift is not iterable"),
 					}
 				};
 				if *o.get("tilt") != JsVal::Undef {
@@ -1177,14 +1183,14 @@ fn hold_keys(id: &str, f: &JsVal, k: &JsVal, o: &JsVal, keys: &mut JsVal, events
 	let ov = jsv::num(k.get("over"));
 	let wover = { let w = max(0.0, ceil(ov)); if w.is_nan() || w == 0.0 { 0.0 } else { w } };
 	let point = |v: &JsVal| jsv::is_arr(v) && jsv::len(v) == 3 && jsv::items(v).iter().all(jsv::finite);
-	let oat = o.get("at");
+	let oat = &jsv::get(o, "at");
 	for &i in &hands {
 		at[i] = if *oat == JsVal::Undef { JsVal::Null } else if jsv::is_arr(oat) && hands.len() == 1 { oat.clone() } else if oat.is_nullish() { JsVal::Undef } else { jsv::get(oat, name[i]) };
 		if *oat != JsVal::Undef && !point(&at[i]) {
 			return jsv::refuse(format!("engine-simple: {id} hold at frame {}: at wants [x, y, z] for one hand or {{L: [x, y, z], R: [x, y, z]}} for the hands named, got {}", jsv::text(f), jsv::stringify(oat)));
 		}
 	}
-	let with = o.get("with");
+	let with = &jsv::get(o, "with");
 	let word = |i: usize| if !matches!(with, JsVal::Null) && jsv::is_obj(with) { jsv::get(with, name[i]) } else { with.clone() };
 	let meets: Vec<JsVal> = (0..2).map(|i| { let w = word(i); if w.is_nullish() { jsv::s("palm") } else { w } }).collect();
 	let points = crate::m::touch::POINTS;
@@ -1311,4 +1317,180 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	call.done(result_)
 	}),
 	]
+}
+
+/// The motion-spec modules on inputs of their own against the JS engine's answers to them (a JSONL file of { fn, args,
+/// out | threw, after? }, made by running the JS modules): run with CC_MOTION_SPEC_CASES=<file>; without it the test
+/// has nothing to read and passes.
+#[cfg(test)]
+mod own_cases {
+	use super::jsv::{self, Fns};
+	use crate::js::{self, FromJs, JsVal, ToJs};
+	use crate::m;
+	use crate::state::*;
+	use crate::types::*;
+
+	fn arg(a: &[JsVal], i: usize) -> JsVal {
+		a.get(i).cloned().unwrap_or(JsVal::Undef)
+	}
+	fn opt_num(v: &JsVal, d: f64) -> f64 {
+		if *v == JsVal::Undef {
+			d
+		} else {
+			jsv::num(v)
+		}
+	}
+
+	/// The port on one case: its result, and the arguments as it left them where the JS changes them.
+	fn run(f: &str, a: &[JsVal], line: &JsVal) -> Option<(Res<JsVal>, Vec<(usize, JsVal)>)> {
+		let mut changed = Vec::new();
+		let r: Res<JsVal> = match f {
+			"floor-place.resolveFloor" => m::floor_place::resolve_floor_js(&arg(a, 0), &Def::from_js(&arg(a, 1))),
+			"parts.resolveParts" => m::parts::resolve_parts_js(&arg(a, 0), &Def::from_js(&arg(a, 1))),
+			"spec-layers.expandRepeats" => super::expand_repeats_js(&arg(a, 0), jsv::num(&arg(a, 1))),
+			"spec-layers.bodyCarriers" => super::body_carriers(&Spec::from_js(&arg(a, 0)), &Def::from_js(&arg(a, 1))),
+			"spec-layers.buildUpper" => super::build_upper_with(&jsv::text(&arg(a, 0)), &arg(a, 1), &FromJs::from_js(&arg(a, 2)), &JsVal::map(vec![]), opt_num(&arg(a, 3), 1.0)),
+			"spec-layers.legWords" => super::leg_words(&jsv::text(&arg(a, 0)), &arg(a, 1)).map(|_| JsVal::Null),
+			"prop-keys.eased" => {
+				let k = PropKey::from_js(&arg(a, 0));
+				m::prop_keys::eased(&k, jsv::num(&arg(a, 1)), k.f.unwrap_or(f64::NAN)).map(jsv::n)
+			}
+			"prop-keys.propKeys" => m::prop_keys::prop_keys(&arg(a, 0)),
+			"prop-keys.shownAt" => m::prop_keys::shown_at(&Prop::from_js(&arg(a, 0)), jsv::num(&arg(a, 1))).map(jsv::n),
+			"prop-keys.keyPose" => {
+				let (mut p, mut k) = (Prop::from_js(&arg(a, 0)), PropKey::from_js(&arg(a, 1)));
+				let r = m::prop_keys::key_pose(&mut p, &mut k, jsv::num(&arg(a, 2)));
+				changed.push((0, p.to_js()));
+				changed.push((1, k.to_js()));
+				r
+			}
+			"touch.distTo" => m::touch::dist_to(&arg(a, 0), jsv::vec3(&arg(a, 1))).map(jsv::n),
+			"touch.nearestOn" => m::touch::nearest_on(&arg(a, 0), jsv::vec3(&arg(a, 1))).map(jsv::v3),
+			"touch.inwardAt" => m::touch::inward_at(&arg(a, 0), jsv::vec3(&arg(a, 1))).map(jsv::v3),
+			"touch.towardOn" => m::touch::toward_on(&arg(a, 0), jsv::vec3(&arg(a, 1)), jsv::vec3(&arg(a, 2))).map(jsv::v3),
+			"touch.touchNow" => m::touch::touch_now(&arg(a, 0), &arg(a, 1), jsv::vec3(&arg(a, 2))),
+			"touch.pointOf" => m::touch::point_of(jsv::num(&arg(a, 0)), &arg(a, 1).str().unwrap_or("").to_string()),
+			"touch.meetPoint" => {
+				let kind = if arg(a, 2) == JsVal::Undef { "wrist".to_string() } else { jsv::text(&arg(a, 2)) };
+				m::touch::meet_point(&Pose::from_js(&arg(a, 0)), jsv::num(&arg(a, 1)), &kind, opt_num(&arg(a, 3), 1.0)).map(jsv::v3)
+			}
+			"touch.propShapes" => m::touch::prop_shapes(&Prop::from_js(&arg(a, 0)), jsv::num(&arg(a, 1)), jsv::truthy(&arg(a, 2))),
+			"touch.partShape" => m::touch::part_shape_js(&arg(a, 0), jsv::num(&arg(a, 1)), &arg(a, 2), jsv::num(&arg(a, 3)), jsv::num(&arg(a, 4))),
+			"flow.flowAdd" => m::flow::flow_add_js(&arg(a, 0), &arg(a, 1), jsv::num(&arg(a, 2)), jsv::num(&arg(a, 3)), opt_num(&arg(a, 4), 0.0)),
+			"flow.joinKeys" => {
+				let mut keys = arg(a, 0);
+				let r = m::flow::join_keys(&mut keys, &FromJs::from_js(&arg(a, 1)));
+				changed.push((0, keys));
+				r
+			}
+			"flow.startScalar" => {
+				let mut list = arg(a, 0);
+				let r = m::flow::start_scalar_js(&mut list, jsv::num(&arg(a, 1)) as usize, jsv::num(&arg(a, 2)), &arg(a, 3), &arg(a, 4), &arg(a, 5), opt_num(&arg(a, 6), 1.0)).map(|_| JsVal::Null);
+				changed.push((0, list));
+				r
+			}
+			"held-swing.travelSpans" => m::held_swing::travel_spans(&arg(a, 0), jsv::num(&arg(a, 1))),
+			"parts.spanAt" => m::parts::span_at(&arg(a, 0), jsv::num(&arg(a, 1)), jsv::num(&arg(a, 2))).map(|x| x.to_js()),
+			"parts.topUnder" => m::parts::top_under(&arg(a, 0), jsv::num(&arg(a, 1)), jsv::num(&arg(a, 2)), &arg(a, 3)).map(|x| x.to_js()),
+			"parts.partOf" => m::parts::part_of_js(&arg(a, 0), &arg(a, 1), &arg(a, 2), &jsv::text(&arg(a, 3))),
+			"parts.partBoxes" => m::parts::part_boxes_js(arg(a, 0).get("parts")),
+			"body-parts.bodyPartOf" => m::body_parts::body_part_of_js(&arg(a, 0), &arg(a, 1), &jsv::text(&arg(a, 2)), &jsv::text(&arg(a, 3))),
+			"reach.reachEntry" => {
+				let more = if arg(a, 4) == JsVal::Undef { JsVal::object(vec![]) } else { arg(a, 4) };
+				m::reach::reach_entry_js(&Char::from_js(&arg(a, 0)), jsv::num(&arg(a, 1)), &arg(a, 2), &arg(a, 3), &more)
+			}
+			"checks.checkClip" => m::checks::check_clip(&arg(a, 0), &Aux::from_js(&arg(a, 1))),
+			"line-told.lineLines" => m::line_told::line_lines(&arg(a, 0), &Aux::from_js(&arg(a, 1))).map(|v| v.to_js()),
+			"carry.carryState" => {
+				let data = line.get("carrier").clone();
+				let (places, at) = (data.get("places").clone(), data.get("at").clone());
+				let mut fns = Fns::new().with("scene", Box::new(move |x: &[JsVal]| places.get(&jsv::text(&x[0])).clone())).with("at", Box::new(move |x: &[JsVal]| at.get(&jsv::text(&x[0])).clone()));
+				m::carry::carry_state(&arg(a, 0), &mut fns, "", &arg(a, 1), &arg(a, 2), jsv::num(&arg(a, 3)), &arg(a, 4))
+			}
+			"hand-hold.markHolds" => {
+				let mut holds = arg(a, 0);
+				let r = m::hand_hold::mark_holds(&mut holds, &arg(a, 1), &arg(a, 2), jsv::num(&arg(a, 3)), jsv::num(&arg(a, 4))).map(|_| JsVal::Null);
+				changed.push((0, holds));
+				r
+			}
+			"hand-hold.rampHand" => m::hand_hold::ramp_hand(jsv::quat(&arg(a, 0)), jsv::quat(&arg(a, 1)), &arg(a, 2)).map(jsv::q4),
+			"hand-hold.turnsOf" => m::hand_hold::turns_of(&Char::from_js(&arg(a, 0))),
+			"own-body.ownPoint" => m::own_body::own_point(&Char::from_js(&arg(a, 0)), &arg(a, 1), jsv::num(&arg(a, 2))).map(jsv::v3),
+			_ => return None,
+		};
+		Some((r, changed))
+	}
+
+	#[test]
+	fn own_inputs() {
+		let Ok(path) = std::env::var("CC_MOTION_SPEC_CASES") else { return };
+		let text = std::fs::read_to_string(&path).expect("cases file");
+		let mut tally: Vec<(String, usize, usize, Vec<String>)> = Vec::new();
+		for raw in text.lines() {
+			let v = cc_doc::json::parse(raw).expect("case parses");
+			let line = js::from_json(&v, &|_, _, _| Vec::new());
+			let f = jsv::text(line.get("fn"));
+			let args = jsv::items(line.get("args"));
+			let raw_carrier = v.get("carrier").map(|c| js::from_json(c, &|_, _, _| Vec::new()));
+			let line_for_run = match raw_carrier {
+				Some(c) => jsv::spread(&line, vec![("carrier", c)]),
+				None => line.clone(),
+			};
+			let Some((got, changed)) = run(&f, &args, &line_for_run) else { continue };
+			let verdict: Result<(), String> = if f == "spec-layers.legWords" {
+				let want = line.get("legs").clone();
+				match (&got, &want) {
+					(Ok(_), JsVal::Null) => Ok(()),
+					(Err(Thrown::Refusal(m)), JsVal::Str(w)) if m == w => Ok(()),
+					_ => Err(format!("JS {} / port {:?}", js::short(&want), got)),
+				}
+			} else if let Some(t) = v.get("threw") {
+				let msg = t.get("message").and_then(|m| m.as_str()).unwrap_or("");
+				match &got {
+					Ok(x) => Err(format!("JS threw {msg:?}, the port gave {}", js::short(x))),
+					Err(Thrown::Refusal(m)) if msg.starts_with("engine-simple:") && m != msg => Err(format!("refusal words: JS {msg:?} port {m:?}")),
+					Err(Thrown::Other(m)) if msg.starts_with("engine-simple:") => Err(format!("JS refused {msg:?}, the port failed {m:?}")),
+					Err(_) => Ok(()),
+				}
+			} else {
+				let want = if jsv::truthy(line.get("undef")) { JsVal::Null } else { line.get("out").clone() };
+				match &got {
+					Err(e) => Err(format!("the port threw {e:?}")),
+					Ok(x) => js::same(&want, x, 1e-5).map_err(|(p, w)| format!("result{p}: {w}")).and_then(|_| {
+						for (i, after) in &changed {
+							let mine = after.clone(); // the port's whole value (a field the JS replaced is replaced)
+							let theirs = jsv::at(line.get("after"), *i);
+							js::same(&theirs, &mine, 1e-5).map_err(|(p, w)| format!("args/{i}{p}: {w}"))?;
+						}
+						Ok(())
+					}),
+				}
+			};
+			let e = match tally.iter_mut().find(|t| t.0 == f) {
+				Some(e) => e,
+				None => {
+					tally.push((f.clone(), 0, 0, Vec::new()));
+					tally.last_mut().unwrap()
+				}
+			};
+			e.1 += 1;
+			match verdict {
+				Ok(()) => e.2 += 1,
+				Err(w) => {
+					if e.3.len() < 3 {
+						e.3.push(w)
+					}
+				}
+			}
+		}
+		let mut differ = 0;
+		for (f, n, same, why) in &tally {
+			println!("{f}: {same} of {n} the same as the JS");
+			for w in why {
+				println!("    {w}");
+			}
+			differ += n - same;
+		}
+		assert_eq!(differ, 0, "{differ} cases differ from the JS");
+	}
 }
