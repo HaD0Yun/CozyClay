@@ -248,7 +248,7 @@ fn trace_case(recipe: &Json, parts: &[Json], next: Option<&Json>) -> Tv {
 				));
 			}
 		}
-		if !truthy(part.get("op")) && builds(part) && part.get("gradient").is_some() {
+		if !truthy(part.get("op")) && builds(part) && truthy(part.get("gradient")) {
 			if let Ok(mut g) = part_geometry(part) {
 				crate::colours::apply_gradient_colours(&mut g, part);
 				row.push(("colours", Tv::F32(g.attribute("color").map(|a| a.array.clone()).unwrap_or_default())));

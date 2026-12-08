@@ -114,6 +114,18 @@ pub fn build_sculpt_group_with(parts: &[Json], steps: &GroupSteps, warn: &mut Ve
 
 /// `buildSculptGroup(recipe)`: `Err` with the message where the JS throws.
 pub fn try_build_sculpt_group_with(all: &[Json], steps: &GroupSteps, warn: &mut Vec<String>) -> Result<Vec<GroupMesh>, String> {
+	build(all, steps, warn, true)
+}
+
+/// `buildSculptGroup(recipe, { materialFor })`, a flat display mode: the gradients and scatter tints are skipped
+/// (`applySculptColours` is not called), so no `color` attribute and no instance colours; `vertexColors` is the
+/// caller's material's, false for the materials both callers give (`MeshStandardMaterial` in `src/shared-sculpt.js`,
+/// `MeshBasicMaterial` in `src/solid-shape.js`). `steps.transmission` is then the caller's material's transmission.
+pub fn try_build_sculpt_group_flat_with(all: &[Json], steps: &GroupSteps, warn: &mut Vec<String>) -> Result<Vec<GroupMesh>, String> {
+	build(all, steps, warn, false)
+}
+
+fn build(all: &[Json], steps: &GroupSteps, warn: &mut Vec<String>, colours: bool) -> Result<Vec<GroupMesh>, String> {
 	let shape = |p: &Json| p.get("shape").and_then(Json::as_str).unwrap_or("").to_string();
 	let is_shape = |p: &Json| matches!(p.get("shape"), Some(Json::Str(_)));
 	// A shape with no builder is skipped, cutters included, so the rest of the sculpt draws.
@@ -140,15 +152,15 @@ pub fn try_build_sculpt_group_with(all: &[Json], steps: &GroupSteps, warn: &mut 
 		if shape(part) == "scatter" {
 			// A scatter draws its own InstancedMesh and is never cut; its items take the per-item tint.
 			let s = crate::scatter::scatter_mesh(part);
-			let color = instance_colours(&s.matrices, s.count, part);
-			vertex_colors = s.geometry.has_attribute("color");
+			let color = colours.then(|| instance_colours(&s.matrices, s.count, part));
+			vertex_colors = colours && s.geometry.has_attribute("color");
 			instanced = true;
-			instances = Some(Instances { count: s.count, matrix: s.matrices, color: Some(color), bounding_box: s.bounding_box });
+			instances = Some(Instances { count: s.count, matrix: s.matrices, color, bounding_box: s.bounding_box });
 			geometry = s.geometry;
 		} else {
 			let built = (steps.part_geometry)(part)?;
 			geometry = (steps.cut)(built, part, &parts, warn);
-			vertex_colors = apply_gradient_colours(&mut geometry, part);
+			vertex_colors = colours && apply_gradient_colours(&mut geometry, part);
 			instanced = false;
 			instances = None;
 		}

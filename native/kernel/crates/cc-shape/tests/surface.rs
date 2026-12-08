@@ -147,6 +147,68 @@ fn group_from_traced_steps() {
 	}
 }
 
+/// `buildSculptGroup(recipe, { materialFor })`, the flat display mode, against the JS's digests of it
+/// ($CC_SHAPE_FLAT/<set>/<id>.json, written by the reviewer's `flat.mjs` for every traced case): no gradient
+/// colours and no instance tints, vertexColors off, castShadow from the given material (no transmission). The part
+/// geometry, solid answers and repeat copies come from the trace as in `group_from_traced_steps`.
+#[test]
+fn group_flat_from_traced_steps() {
+	let Ok(flat) = std::env::var("CC_SHAPE_FLAT") else {
+		eprintln!("CC_SHAPE_FLAT is not set: the flat display mode is not checked");
+		return;
+	};
+	for set in ["objects", "calls", "csg"] {
+		each_case(set, true, |id, case, out| {
+			let Ok(text) = std::fs::read_to_string(format!("{flat}/{set}/{id}.json")) else { return };
+			let js = Tv::from_value(&cc_doc::json::parse(&text).expect("flat json"));
+			let Some(js_meshes) = js.get("meshes").and_then(Tv::arr) else { return };
+			let parts = expanded_parts(case);
+			let traced = traced_parts(case);
+			let row = |id: &str| traced.iter().find(|r| r.get("id").and_then(Tv::str) == Some(id));
+			let part_geometry = |p: &cc_shape::Json| -> Result<Geometry, String> {
+				let r = row(p.get("id").and_then(cc_shape::Json::as_str).unwrap()).ok_or("not traced")?;
+				r.get("detailed").or(r.get("raw")).and_then(Tv::geometry).ok_or_else(|| "no geometry".to_string())
+			};
+			let cut = |g: Geometry, p: &cc_shape::Json, _: &[cc_shape::Json], _: &mut Vec<String>| -> Geometry {
+				match row(p.get("id").and_then(cc_shape::Json::as_str).unwrap()).and_then(|r| r.get("solid")) {
+					Some(s) => s.get("output").and_then(Tv::geometry).unwrap(),
+					None => g,
+				}
+			};
+			let transmission = |_: &cc_shape::Json| 0.0;
+			let repeat_copies = |p: &cc_shape::Json| -> Vec<cc_shape::buffer::Mat4> {
+				let copies = row(p.get("id").and_then(cc_shape::Json::as_str).unwrap()).and_then(|r| r.at(&["repeatCopies", "ok"])).and_then(Tv::arr).unwrap_or(&[]);
+				copies.iter().map(|m| { let v = m.nums().unwrap(); let mut o = [0.0; 16]; o.copy_from_slice(&v[..16]); o }).collect()
+			};
+			let steps = cc_shape::group::GroupSteps { part_geometry: &part_geometry, cut: &cut, transmission: &transmission, repeat_copies: &repeat_copies };
+			let mine = cc_shape::group::try_build_sculpt_group_flat_with(&parts, &steps, &mut Vec::new()).expect("flat group");
+			if mine.len() != js_meshes.len() {
+				out.push(format!("/flat: js {} meshes rust {}", js_meshes.len(), mine.len()));
+				return;
+			}
+			for (j, m) in js_meshes.iter().zip(&mine) {
+				let path = format!("/flat/{}", m.name);
+				diff(j.get("name").unwrap(), &Tv::Str(m.name.clone()), &path, out, 8);
+				diff(j.get("kind").unwrap(), &Tv::Str(if m.instanced { "instanced" } else { "mesh" }.into()), &format!("{path}/kind"), out, 8);
+				diff(j.get("castShadow").unwrap(), &Tv::Bool(m.cast_shadow), &format!("{path}/castShadow"), out, 8);
+				diff(j.get("vertexColors").unwrap(), &Tv::Bool(m.vertex_colors), &format!("{path}/vertexColors"), out, 8);
+				let tint = m.instances.as_ref().and_then(|i| i.color.as_ref()).map(|_| Tv::Str("set".into())).unwrap_or(Tv::Null);
+				diff(j.get("instanceColor").unwrap(), &tint, &format!("{path}/instanceColor"), out, 8);
+				let Some(Tv::Obj(attributes)) = j.at(&["geometry", "digest", "attributes"]) else { continue };
+				let js_names: Vec<&String> = attributes.iter().map(|(k, _)| k).collect();
+				let rs_names: Vec<&String> = m.geometry.attributes.iter().map(|(k, _)| k).collect();
+				if js_names != rs_names {
+					out.push(format!("{path}/attributes: js {js_names:?} rust {rs_names:?}"));
+					continue;
+				}
+				for (name, a) in &m.geometry.attributes {
+					diff_digest(j.at(&["geometry", "digest", "attributes", name, "digest"]).unwrap(), &a.array, a.size, &format!("{path}/{name}"), out);
+				}
+			}
+		});
+	}
+}
+
 /// `mesh.mjs` `arrayDigest(array, size)`: count and per component min, max, sum, sum of squares (float64 sums).
 fn digest(array: &[f32], size: usize) -> (usize, Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
 	let n = size.max(1);

@@ -3,6 +3,7 @@
 
 use crate::buffer::{Attribute, Geometry};
 use crate::noise::{is_mirror_copy, part_seed, SeededRandom};
+use crate::group::truthy;
 use crate::scatter::{clamp, part_id, part_size, seed_of};
 use crate::three_color::{color_from_hex, Color};
 use crate::Json;
@@ -43,7 +44,7 @@ fn colour_of(value: Option<&Json>) -> Color {
 /// `applySculptColours(mesh, part)` on a plain mesh: the `color` attribute a gradient adds (nothing without one).
 /// Returns whether the material turns `vertexColors` on (false: the function returned before touching it).
 pub fn apply_gradient_colours(geometry: &mut Geometry, part: &Json) -> bool {
-	let Some(gradient) = part.get("gradient") else { return false };
+	let Some(gradient) = part.get("gradient").filter(|g| truthy(Some(g))) else { return false };
 	let base = colour_of(part.get("color"));
 	let end = colour_of(gradient.get("color"));
 	let Some(position) = geometry.attribute("position") else { return geometry.has_attribute("color") };
@@ -63,7 +64,7 @@ pub fn apply_gradient_colours(geometry: &mut Geometry, part: &Json) -> bool {
 /// `applySculptColours(mesh, part)` on a scatter: one linear RGB per instance, from the instance matrices.
 pub fn instance_colours(matrices: &[f32], count: usize, part: &Json) -> Vec<f32> {
 	let base = colour_of(part.get("color"));
-	let end = part.get("gradient").map(|g| colour_of(g.get("color")));
+	let end = part.get("gradient").filter(|g| truthy(Some(g))).map(|g| colour_of(g.get("color")));
 	let mut random = SeededRandom::new(part_seed(part_id(part), &seed_of(part.get("seed")), 1.0) as f64);
 	let mut out = vec![1f32; count * 3];
 	for i in 0..count {
