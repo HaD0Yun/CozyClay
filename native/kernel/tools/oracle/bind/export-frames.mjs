@@ -84,10 +84,11 @@ const CHROME = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Conten
 const FLAGS = (process.env.CHROME_FLAGS || (process.platform === "darwin" ? "--use-angle=metal --enable-gpu --ignore-gpu-blocklist --force-device-scale-factor=1 --disable-features=CalculateNativeWinOcclusion" : "--enable-gpu --ignore-gpu-blocklist --enable-unsafe-webgpu --enable-features=Vulkan --use-angle=vulkan --password-store=basic")).split(/\s+/).filter(Boolean);
 const profile = mkdtempSync(join(tmpdir(), "export-frames-"));
 const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${CDP}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-renderer-backgrounding", "--disable-background-timer-throttling", ...FLAGS, "about:blank"], { stdio: "ignore" });
-const stop = () => { try { chrome.kill(); } catch {} server.close(); setTimeout(() => rmSync(profile, { recursive: true, force: true }), 500); };
+const gone = new Promise((ok) => chrome.once("exit", ok));
+const stop = async () => { try { chrome.kill("SIGKILL"); } catch {} server.close(); await gone; rmSync(profile, { recursive: true, force: true }); };
 let target = null;
 for (let i = 0; i < 100 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find((t) => t.type === "page"); } catch { await new Promise((r) => setTimeout(r, 200)); } }
-if (!target) { stop(); throw new Error("no Chrome on the CDP port"); }
+if (!target) { await stop(); throw new Error("no Chrome on the CDP port"); }
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error("CDP connect failed")); });
 let next = 1; const pending = new Map();
@@ -157,6 +158,6 @@ if (opt.video) {
 }
 writeFileSync(join(OUT, "run.json"), JSON.stringify(run, null, "\t"));
 ws.close();
-stop();
+await stop();
 console.log(JSON.stringify({ docs: docs.length, drawn, failed, ms: run.ms, device, out: OUT, video: run.video ?? null }));
 process.exit(failed ? 1 : 0);
