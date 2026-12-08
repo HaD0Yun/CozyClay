@@ -24,12 +24,16 @@ pub mod dolly_spring;
 pub mod dualview;
 pub mod editor_view_frame;
 pub mod fly_speed;
+pub mod framing;
 pub mod rail_aim_feel;
 pub mod sculpt_stage;
 pub mod shot;
+pub mod shot_camera;
 pub mod shot_frame;
 pub mod shot_lens;
 pub mod stage_canvas_rigs;
+pub mod three_math;
+mod oracle_check;
 pub mod use_rail_recording;
 pub mod viewport_visible_rect;
 
@@ -48,15 +52,20 @@ pub struct EditorEye {
 	pub yaw: f64,
 	pub pitch: f64,
 	pub speed: f64,
-	/// The held gesture, as FlyControls keeps it; the lane gives it its own type.
-	pub gesture: Option<Value>,
+	/// The held gesture, as FlyControls keeps it.
+	pub gesture: Option<controls::Gesture>,
 	pub keys: Vec<String>,
+	/// The canvas cursor FlyControls sets during a hold ("crosshair", "grabbing", "move"; "" after).
+	pub cursor: String,
+	/// App's `flyingRef` (FlyControls `onFlyStateChange`): true while a right-drag flies.
+	pub flying: bool,
 }
 
 impl EditorEye {
 	/// The eye a recorded camera shows (yaw and pitch read back from its YXZ rotation, as `useFrame` set them).
 	pub fn from_cam(cam: &CamState) -> EditorEye {
-		todo!("screen-camera: yaw/pitch from the camera's YXZ Euler")
+		let (yaw, pitch) = controls::look_of(cam);
+		EditorEye { cam: cam.clone(), yaw, pitch, speed: 1.0, gesture: None, keys: Vec::new(), cursor: String::new(), flying: false }
 	}
 }
 
@@ -67,31 +76,53 @@ pub struct CameraCtx<'a> {
 	pub pivot: Option<[f64; 3]>,
 }
 
+/// App.jsx's `getPivot` for FlyControls: the selected object's centre `{ x, y + height / 2, z }` by `objectSize`
+/// (screen-scene's `scene::object_size`); None when the id is not an object of the active scene.
+pub fn pivot_of(doc: &Value, object_id: &str) -> Option<[f64; 3]> {
+	let object = doc.path(&["scene", "objects"]).and_then(Value::as_arr)?.iter().find(|o| o.get("id").and_then(Value::as_str) == Some(object_id))?;
+	let size = crate::scene::object_size(object);
+	let height = size.get("height").and_then(Value::as_f64).unwrap_or(f64::NAN);
+	let num = |k: &str| object.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
+	let y = object.get("y").and_then(Value::as_f64).unwrap_or(0.0);
+	Some([num("x"), y + height / 2.0, num("z")])
+}
+
 /// FlyControls' canvas and window listeners for one input (pointerdown/move/up, wheel, contextmenu, keydown/up,
 /// Escape in the capture phase). `controls.jsx`.
 pub fn pointer(eye: &mut EditorEye, input: &Input, ctx: &CameraCtx) -> Claim {
-	todo!("screen-camera: controls.jsx FlyControls listeners")
+	controls::fly_controls_input(eye, input, ctx)
 }
 
 /// One drawn frame of `useFrame` (camera rotation from yaw/pitch; WASD walking during a fly, `dt` seconds).
 pub fn tick(eye: &mut EditorEye, dt: f64) {
-	todo!("screen-camera: controls.jsx useFrame")
+	controls::fly_controls_frame(eye, true, dt)
 }
 
 /// Where a framing move (`frameWorldTarget`, `frameAll`, `frameSelection` of App.jsx through CameraGlide) leaves the
 /// editor camera once its glide has ended. `what`: `{ target, distance }`, `"all"` or a hierarchy id.
 pub fn frame_to(eye: &mut EditorEye, doc: &Value, what: &Value, setup: &Setup) {
-	todo!("screen-camera: App.jsx frameWorldTarget/frameAll/frameSelection + CameraGlide end state")
+	framing::frame_to(eye, doc, what)
 }
 
 /// The shot camera at `frame` as the viewport's shot camera shows it (ShotRig, MoveRig, FollowCamRig).
 pub fn shot_camera_at(doc: &Value, frame: u32, setup: &Setup) -> CamState {
-	todo!("screen-camera: stage-canvas-rigs.jsx + camera-move/follow/rail at a frame")
+	shot_camera_from(&shot_camera::seed_shot_camera(doc), doc, frame)
+}
+
+/// The shot camera at `frame` from the shot camera the page holds (`prev`): MoveRig follows the playhead into a shot
+/// with keys; a gap or a shot without keys leaves `prev` as it is. `doc` is the active scene.
+pub fn shot_camera_from(prev: &CamState, doc: &Value, frame: u32) -> CamState {
+	shot_camera::shot_camera_follow(prev, &shot_camera::ShotScene::of(doc), frame as f64)
+}
+
+/// `sampleStateAt(frame)` with the shot camera the page holds (a gap answers that camera, `readStudioCamera`).
+pub fn export_camera_with(shot: &CamState, doc: &Value, frame: u32) -> Value {
+	shot_camera::export_camera_from(shot, doc, &shot_camera::ShotScene::of(doc), frame as f64)
 }
 
 /// `sampleStateAt(frame)`: `{ camera, filmback }` as the oracle records it (the export camera of a frame).
 pub fn export_camera_at(doc: &Value, frame: u32) -> Value {
-	todo!("screen-camera: App.jsx sampleStudioStateAt")
+	export_camera_with(&shot_camera_from(&shot_camera::seed_shot_camera(doc), doc, frame), doc, frame)
 }
 
 /// The pane a camera draws in and its projection there (dualview: aspect lock, view offset of the visible rect).

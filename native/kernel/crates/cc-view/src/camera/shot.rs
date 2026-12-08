@@ -6,25 +6,40 @@
 #![allow(dead_code, unused_imports)]
 
 use cc_doc::json::Value;
+use cc_doc::math;
 
-/// JS `shotAspectRatio`.
-pub fn shot_aspect_ratio(_args: &[Value]) -> Value {
-	todo!("screen-camera: src/shot.js shotAspectRatio")
+/// JS `shotAspectRatio(value)`: the delivered frame's width over height for a preset label.
+pub fn shot_aspect_ratio(value: Option<&str>) -> f64 {
+	match value {
+		Some("16:9") => 16.0 / 9.0,
+		Some("2.39:1") => 2.39,
+		Some("9:16") => 9.0 / 16.0,
+		Some("1:1") => 1.0,
+		Some("4:3") => 4.0 / 3.0,
+		Some("12:7") => 12.0 / 7.0,
+		Some("fal 480P") => 832.0 / 480.0,
+		_ => DEFAULT_ASPECT_RATIO,
+	}
 }
 
-/// JS `usedSensorHeightMm`.
-pub fn used_sensor_height_mm(_args: &[Value]) -> Value {
-	todo!("screen-camera: src/shot.js usedSensorHeightMm")
+/// JS `usedSensorHeightMm(sensorId, aspectRatio)`: the vertical gate (mm) the output aspect leaves on the sensor.
+pub fn used_sensor_height_mm(sensor_id: Option<&str>, aspect_ratio: Option<f64>) -> f64 {
+	let sensor = sensor_format(sensor_id.unwrap_or(DEFAULT_SENSOR_FORMAT)).unwrap_or_else(|| sensor_format(DEFAULT_SENSOR_FORMAT).unwrap());
+	let aspect = match aspect_ratio {
+		Some(a) if a.is_finite() && a > 0.0 => a,
+		_ => DEFAULT_ASPECT_RATIO,
+	};
+	sensor.height_mm.min(sensor.width_mm / aspect)
 }
 
-/// JS `fovToFocalMm`.
-pub fn fov_to_focal_mm(_args: &[Value]) -> Value {
-	todo!("screen-camera: src/shot.js fovToFocalMm")
+/// JS `fovToFocalMm(fovRad, sensorId, aspectRatio)`.
+pub fn fov_to_focal_mm(fov_rad: f64, sensor_id: Option<&str>, aspect_ratio: Option<f64>) -> f64 {
+	used_sensor_height_mm(sensor_id, aspect_ratio) / (2.0 * math::tan(fov_rad / 2.0))
 }
 
-/// JS `focalMmToFov`.
-pub fn focal_mm_to_fov(_args: &[Value]) -> Value {
-	todo!("screen-camera: src/shot.js focalMmToFov")
+/// JS `focalMmToFov(mm, sensorId, aspectRatio)` (radians).
+pub fn focal_mm_to_fov(mm: f64, sensor_id: Option<&str>, aspect_ratio: Option<f64>) -> f64 {
+	2.0 * math::atan(used_sensor_height_mm(sensor_id, aspect_ratio) / (2.0 * mm))
 }
 
 /// JS `nearestPrime`.
@@ -53,23 +68,32 @@ pub const SUBJECT_HEIGHT_M: f64 = 1.8;
 /// JS `FRAMING_PIVOT_Y`.
 pub const FRAMING_PIVOT_Y: f64 = 1.3;
 
-/// JS `SENSOR_FORMATS` (a value; typed when ported).
-#[allow(non_snake_case)]
-pub fn sensor_formats() -> Value {
-	todo!("screen-camera: src/shot.js SENSOR_FORMATS")
+/// One entry of JS `SENSOR_FORMATS`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SensorFormat {
+	pub id: &'static str,
+	pub label: &'static str,
+	pub width_mm: f64,
+	pub height_mm: f64,
 }
 
-/// JS `DEFAULT_SENSOR_FORMAT` (a value; typed when ported).
-#[allow(non_snake_case)]
-pub fn default_sensor_format() -> Value {
-	todo!("screen-camera: src/shot.js DEFAULT_SENSOR_FORMAT")
+/// JS `SENSOR_FORMATS[id]` (`Object.hasOwn`), None for an unknown id.
+pub fn sensor_format(id: &str) -> Option<SensorFormat> {
+	let s = |id, label, width_mm, height_mm| Some(SensorFormat { id, label, width_mm, height_mm });
+	match id {
+		"super16" => s("super16", "Super 16", 12.52, 7.41),
+		"super35" => s("super35", "Super 35", 24.89, 18.66),
+		"fullFrame" => s("fullFrame", "Full Frame", 36.0, 24.0),
+		"65mm" => s("65mm", "65mm", 52.63, 23.01),
+		_ => None,
+	}
 }
 
-/// JS `DEFAULT_ASPECT_RATIO` (a value; typed when ported).
-#[allow(non_snake_case)]
-pub fn default_aspect_ratio() -> Value {
-	todo!("screen-camera: src/shot.js DEFAULT_ASPECT_RATIO")
-}
+/// JS `DEFAULT_SENSOR_FORMAT`.
+pub const DEFAULT_SENSOR_FORMAT: &str = "fullFrame";
+
+/// JS `DEFAULT_ASPECT_RATIO`.
+pub const DEFAULT_ASPECT_RATIO: f64 = 16.0 / 9.0;
 
 /// JS `SHOT_ASPECT_RATIOS` (a value; typed when ported).
 #[allow(non_snake_case)]
