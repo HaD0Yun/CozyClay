@@ -6,8 +6,8 @@
 //!
 //! Where the answer would need what this build cannot give, the need is left to the host and the reason is named
 //! (`Made::Host`), so the host makes that one with the JS functions and counts it: a JSON text the JS engine refuses
-//! (the answer quotes the engine's own parse error words), a text cut inside a UTF-16 pair, and a build report whose
-//! room is below zero.
+//! (the answer quotes the engine's own parse error words), a text with a `\u` escape of half a UTF-16 pair (a Rust
+//! text cannot hold it), and an answer that cuts a text inside a UTF-16 pair.
 
 use cc_doc::Value;
 use cc_shape::recipe::{expand_sculpt_parts, sculpt_standing_box};
@@ -25,11 +25,20 @@ pub enum Made {
 /// Why a need is left to the host: one word per kind, as the run result counts them.
 pub const HOST_JSON_WORDS: &str = "json-error-words";
 pub const HOST_CUT_PAIR: &str = "text-cut-in-a-pair";
-pub const HOST_REPORT_ROOM: &str = "report-room-below-zero";
+pub const HOST_HALF_PAIR_ESCAPE: &str = "text-holds-half-a-pair";
 
 /// One need of `prepare` (`{ name, line, recipe }`): a whole recipe (`recipe.sculpt` is a text) as prepareSculpt
 /// makes it, else the parts the script wrote as prepareRecipes makes them.
 pub fn make(need: &Value) -> Made {
+	match make_answer(need) {
+		// a text cut inside a UTF-16 pair (a report, a quoted value) holds half a character in the JS answer; a Rust
+		// text holds U+FFFD there instead, so an answer with U+FFFD anywhere is left to the host
+		Made::Answer(answer) if answer.to_json().contains('\u{FFFD}') => Made::Host(HOST_CUT_PAIR),
+		made => made,
+	}
+}
+
+fn make_answer(need: &Value) -> Made {
 	let recipe = need.get("recipe").unwrap_or(&Value::Null);
 	if matches!(recipe.get("sculpt"), Some(Value::Str(_))) {
 		return prepare_sculpt(recipe);
@@ -121,10 +130,8 @@ fn prepare_sculpt(need: &Value) -> Made {
 		None => "Sculpted".to_string(),
 	};
 	let head = format!("{lead}: {} parts, {width} \u{d7} {depth} m, {height} m tall.{left}", num(parts as f64));
-	let room = 239 - head.encode_utf16().count() as i64;
-	if room < 0 {
-		return Made::Host(HOST_REPORT_ROOM);
-	}
+	// `report(recipe, 239 - head.length)`: a room below zero gives what a room of 0 gives ("…": no text fits)
+	let room = (239 - head.encode_utf16().count() as i64).max(0);
 	let report = sculpt_build_report(&recipe, Some(room as usize));
 	let read_line = if reads.is_empty() { String::new() } else { format!(" Read: {}", reads.iter().map(join_item).collect::<Vec<_>>().join("; ")) };
 	let said = format!("{head} {report}{read_line}");
@@ -239,8 +246,10 @@ fn word_char(c: char) -> bool {
 /// readRecipeText(text): JSON, or the same written as a JavaScript object literal (names without quotes, a comma
 /// before a closing bracket). A text that is still not JSON is the host's: its answer quotes the JS engine's words.
 fn read_recipe_text(text: &str) -> Result<Value, &'static str> {
-	if let Ok(v) = cc_doc::json::parse(text) {
-		return Ok(v);
+	match cc_doc::json::parse(text) {
+		Ok(v) => return Ok(v),
+		Err(e) if e.message.contains("half of a surrogate pair") => return Err(HOST_HALF_PAIR_ESCAPE),
+		Err(_) => {}
 	}
 	let t: Vec<char> = text.chars().collect();
 	let mut out = String::new();
@@ -304,7 +313,7 @@ fn read_recipe_text(text: &str) -> Result<Value, &'static str> {
 		out.push(c);
 		i += 1;
 	}
-	cc_doc::json::parse(&out).map_err(|_| HOST_JSON_WORDS)
+	cc_doc::json::parse(&out).map_err(|e| if e.message.contains("half of a surrogate pair") { HOST_HALF_PAIR_ESCAPE } else { HOST_JSON_WORDS })
 }
 
 #[cfg(test)]

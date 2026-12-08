@@ -804,8 +804,11 @@ list alone, JSON or the same written as a JavaScript object literal, on one line
   of the functions section 3.2 and section 13 name: `prepareRecipes`, `prepareSculpt`, `readRecipeText`,
   `refusedText`; the same object key for key and the same text byte for byte), or `host`, the reason the kernel
   leaves that need to the host: `json-error-words` (a recipe or edits text that is not JSON even as an object literal:
-  the answer quotes the JS engine's own parse error), `text-cut-in-a-pair` (a refusal list cut at 900 UTF-16 units
-  inside a pair), `report-room-below-zero` (a head longer than 239 units). Without `make` the answer is as before.
+  the answer quotes the JS engine's own parse error), `text-holds-half-a-pair` (a `\u` escape of half a UTF-16
+  pair, which a Rust text cannot hold), `text-cut-in-a-pair` (an answer whose text the JS cuts inside a UTF-16 pair:
+  the refusal list at 900 units, the build report at its room, a quoted value; the kernel leaves every answer holding
+  U+FFFD to the host). A head longer than 239 units gives the report a room of 0, as the JS's negative room does.
+  Without `make` the answer is as before.
 - `make { needs: [{ name, recipe }] }` (no session): the same answers for needs given outright, `{ made: [answer |
   { host }] }`, for a host's replay and an oracle.
 - The host (`bin/agent/human-kernel-tools.mjs`) sends `make: true` unless `COZYCLAY_JS_SHAPES=1`, passes `made` to the
