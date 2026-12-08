@@ -109,3 +109,36 @@ fn picture_core_refusals() {
 	assert_eq!(cc_gpu::passes::pass_file_name("depth").as_deref(), Ok("blocking-frame-depth.png"));
 	assert_eq!(cc_gpu::passes::pass_file_name("x"), Err("Unknown render pass: x".into()));
 }
+
+/// With `CC_PICTURE_CORPUS` and `CC_PICTURE_JS` set: every pass capture of the JS run converted and drawn, the time of
+/// each step per frame (load, convert, draw and read back, the depth plate inside the draw), no file written.
+#[test]
+fn picture_core_pass_times() {
+	let Some(inputs) = cc_gpu::cases::Inputs::from_env() else {
+		eprintln!("picture-core times: skipped (CC_PICTURE_CORPUS and CC_PICTURE_JS are not both set)");
+		return;
+	};
+	let Ok(gpu) = Gpu::headless() else { return };
+	let mut r = GpuRenderer::new(gpu);
+	let (mut load, mut convert, mut depth, mut normal) = (vec![], vec![], vec![], vec![]);
+	for (doc, name) in inputs.captures().into_iter().filter(|(_, n)| n.starts_with("pass-")) {
+		let t = std::time::Instant::now();
+		let cap = inputs.capture(&doc, &name).expect("capture");
+		load.push(t.elapsed().as_secs_f64() * 1e3);
+		let t = std::time::Instant::now();
+		let (list, _) = cc_gpu::from_trace::draw_list(&cap).expect("list");
+		convert.push(t.elapsed().as_secs_f64() * 1e3);
+		let target = Target { width: 1920, height: 1080 };
+		let t = std::time::Instant::now();
+		let out = if name.starts_with("pass-depth") { Output::Depth } else { Output::Normal };
+		r.render(&list, target, out).expect("render");
+		let ms = t.elapsed().as_secs_f64() * 1e3;
+		if out == Output::Depth { depth.push(ms) } else { normal.push(ms) }
+	}
+	let med = |v: &mut Vec<f64>| {
+		v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+		if v.is_empty() { 0.0 } else { v[v.len() / 2] }
+	};
+	let (nd, nn) = (depth.len(), normal.len());
+	println!("picture-core times: {} pass captures; median ms: load {:.1}, convert {:.1}, depth draw + plate {:.1} ({nd}), normal draw {:.1} ({nn})", nd + nn, med(&mut load), med(&mut convert), med(&mut depth), med(&mut normal));
+}
