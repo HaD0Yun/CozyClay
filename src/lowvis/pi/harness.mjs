@@ -121,6 +121,8 @@ async function resolveModel(id, env) {
  * it or the kept motion has are told after the request, once (prompt.parts, record.parts with at "request"); the others in
  * the answer to the first call that has them (at: that call's n). reshape() may answer null: the Studio told no change
  * since its last answer, the shapes stay (reshape.unchanged).
+ * compileTool(options): the motion tool the model calls, in place of compile-tool.mjs createCompileTool (the kernel's own,
+ * bin/agent/human-kernel-motion.mjs kernelCompileTool: its call, prepare and setShapes answer promises).
  * onCall(entry): after each motion call, its entry of calls.shots (n, status, ...), as the record keeps it.
  * The report (variant with words): the call that carries it carries missing and install too; the record keeps report,
  * missing and install from that call (fields.via "report call", fields.given; install false keeps the clip out,
@@ -128,7 +130,7 @@ async function resolveModel(id, env) {
  * read from the text's own Missing and Install lines where it has them (placed.mjs fieldsOf), else null. Other
  * variants: missing is read from the text's Missing line, as before. counts: run-counts.mjs.
  */
-export async function runScene({ name, request, model: modelId = DEFAULT_MODEL, effort = DEFAULT_EFFORT, keepImages = "latest", variant = "base", off = [], images = [], bodies = {}, kept = null, shapes = null, reshape = null, safety = SAFETY, env = process.env, outDir = runFiles(name, { env, prune: true }).outDir, log = () => {}, onCompiled = () => {}, onSceneSent = () => {}, onCall = () => {}, signal = null, inbox = null, writer = null, studio = null }) {
+export async function runScene({ name, request, model: modelId = DEFAULT_MODEL, effort = DEFAULT_EFFORT, keepImages = "latest", variant = "base", off = [], images = [], bodies = {}, kept = null, shapes = null, reshape = null, safety = SAFETY, env = process.env, outDir = runFiles(name, { env, prune: true }).outDir, log = () => {}, onCompiled = () => {}, onSceneSent = () => {}, onCall = () => {}, signal = null, inbox = null, writer = null, studio = null, compileTool = null }) {
 	const secrets = [env.CLIPROXY_API_KEY, env.CLIPROXY_BASE_URL, ...(writer?.secrets ?? [])].filter(s => typeof s === "string" && s.length > 3);
 	const scrub = text => secrets.reduce((t, s) => t.split(s).join("<redacted>"), String(text));
 	if (!VARIANTS.includes(variant)) throw new Error(`variant: want one of ${VARIANTS.join(", ")}, got ${variant}`);
@@ -155,7 +157,7 @@ export async function runScene({ name, request, model: modelId = DEFAULT_MODEL, 
 	record.modelEntry = entry;
 	const strict = !writer && model.api === "anthropic-messages"; // the request's effort is checked (file header)
 
-	const motion = createCompileTool({ name, outDir, variant, off, bodies, figure, kept, shapes, partsSaid: started }), t0 = performance.now(), now = () => performance.now() - t0;
+	const motion = await (compileTool ?? createCompileTool)({ name, outDir, variant, off, bodies, figure, kept, shapes, partsSaid: started }), t0 = performance.now(), now = () => performance.now() - t0;
 	const modelCalls = [], shots = [], transcript = [], byToolCall = new Map(), asked = { ok: 0, failed: 0, unchanged: 0, error: null, ms: 0 }; // asked: the reshape calls and their time (unchanged: answered null, no read)
 	let open = null, firstCompileMs = null, sceneSentMs = null, placedMs = null, reported = null, blocked = 0, agent = null;
 	const sentScenes = new Set(), pictured = new Set(); // the motion calls whose scene was handed over (onSceneSent); whose result went out with pictures (wireForCache)
@@ -185,11 +187,11 @@ export async function runScene({ name, request, model: modelId = DEFAULT_MODEL, 
 		execute: async (toolCallId, params) => {
 			const asking = now();
 			reported = null; // a call after one whose report was taken: the run went on (the calls of one message end it only when each carries a taken report), so that report is no longer the run's
-			if (reshape) try { const now = await reshape(); if (now === null) asked.unchanged++; else { motion.setShapes(now); asked.ok++; } } catch (error) { asked.failed++; asked.error = scrub(error?.message ?? error); } // the Studio did not answer: the last shapes stay
+			if (reshape) try { const now = await reshape(); if (now === null) asked.unchanged++; else { await motion.setShapes(now); asked.ok++; } } catch (error) { asked.failed++; asked.error = scrub(error?.message ?? error); } // the Studio did not answer: the last shapes stay
 			const started = now(), reshapeMs = reshape ? round(started - asking) : undefined;
 			asked.ms += reshapeMs ?? 0;
 			let r;
-			try { r = motion.call(params ?? {}); } catch (error) { r = { n: motion.state.calls, status: "rejected", error: `harness error: ${error?.message ?? error}`, text: `harness error (not yours): ${error?.message ?? error}`, images: [], files: [], scene: motion.state.scene, spec: motion.state.spec, shown: null, harnessError: true }; }
+			try { r = await motion.call(params ?? {}); } catch (error) { r = { n: motion.state.calls, status: "rejected", error: `harness error: ${error?.message ?? error}`, text: `harness error (not yours): ${error?.message ?? error}`, images: [], files: [], scene: motion.state.scene, spec: motion.state.spec, shown: null, harnessError: true }; }
 			const entry = { n: r.n, toolCallId, status: r.status, error: r.error ? scrub(r.error) : undefined, atMs: round(started), ms: round(now() - started), reshapeMs, buildMs: r.buildMs, ...(r.reused ? { reused: r.reused } : {}), renderMs: r.renderMs, ...(r.status === "ok" ? { measureMs: r.measureMs, drawMs: r.drawMs, tellMs: r.tellMs, encodeMs: r.encodeMs, hushed: r.hushed, ...(r.baseline ? { baseline: r.baseline } : {}) } : {}), ...(r.parts?.length ? { parts: r.parts } : {}), images: r.images.length, files: r.files, sent: Object.keys(params ?? {}), edit: r.edit, kept: r.kept, lookAsked: params?.look != null, scene: r.scene, spec: r.spec, shown: r.shown, harnessError: r.harnessError, shapes: shapedIds(motion.state.shapes), ...(r.status === "ok" ? { rows: { told: (r.told ?? []).filter(t => !t.quiet).length, quiet: (r.told ?? []).filter(t => t.quiet).length, unlisted: r.unlisted ?? 0 }, unchanged: r.unchanged ?? null, ...(r.sinceKept ? { sinceKept: r.sinceKept } : {}) } : {}), text: scrub(r.text) };
 			shots.push(entry); byToolCall.set(toolCallId, entry);
 			if (r.status === "ok") firstCompileMs ??= round(now());
@@ -233,7 +235,7 @@ export async function runScene({ name, request, model: modelId = DEFAULT_MODEL, 
 	agent.subscribe(event => {
 		// the kept motion's baseline (compile-tool.mjs prepare), compiled once the answer to the first model call has begun:
 		// the request has left and the model writes meanwhile (before that, the compile would hold the request back)
-		if (event.type === "message_start" && event.message?.role === "assistant" && open?.n === 1) setImmediate(() => { try { motion.prepare(); } catch { /* compiled at the first call that changes it, as before */ } });
+		if (event.type === "message_start" && event.message?.role === "assistant" && open?.n === 1) setImmediate(async () => { try { await motion.prepare(); } catch { /* compiled at the first call that changes it, as before */ } });
 		if (event.type === "message_update" && /^toolcall_(delta|end)$/.test(event.assistantMessageEvent?.type ?? "")) sceneOut(event.message?.content?.[event.assistantMessageEvent.contentIndex], event.assistantMessageEvent.type === "toolcall_end");
 		if (event.type === "message_end" && event.message.role === "assistant") {
 			const msg = event.message, u = msg.usage ?? {}, text = msg.content.filter(c => c.type === "text").map(c => c.text).join("\n").trim();
@@ -261,6 +263,7 @@ export async function runScene({ name, request, model: modelId = DEFAULT_MODEL, 
 	signal?.addEventListener("abort", stop, { once: true });
 	try { if (!signal?.aborted) await (images.length ? agent.prompt(prompted, images.map(i => ({ type: "image", data: i.data, mimeType: i.mimeType }))) : agent.prompt(prompted)); } catch (error) { fail(error?.message ?? error); } finally { clearTimeout(timer); signal?.removeEventListener("abort", stop); inbox?.close(); }
 
+	await motion.close?.();
 	const wallMs = round(now()), sum = k => modelCalls.reduce((n, c) => n + (c[k] ?? 0), 0), contexts = modelCalls.map(c => c.context ?? 0).filter(Boolean);
 	const last = transcript.at(-1), finished = reported || (last && modelCalls.at(-1)?.stopReason === "stop"), finalText = reported?.text ?? (finished ? last.text : null);
 	const calls = shots.map((s, i) => ({ ...s, n: s.n ?? `after ${shots[i - 1]?.n ?? 0}` }));

@@ -27,6 +27,11 @@ const FPS: f64 = 24.0;
 pub const KERNEL_SAYS: [&str; 6] = ["ok", "report", "missing", "installed", "notInstalled", "undo"];
 pub const KERNEL_SAYS_INSTALLED: [&str; 2] = ["frames", "characters"];
 
+/// The words a Writer answers with when its model session has not run yet: an ask whose writer is pending ends the
+/// loop there, unanswered (no fulfil), and fulfil_asks_v gives this error with the asks answered before it. A kernel
+/// that answers an ask in two steps (the host runs the writer between them) reads it as "run the writer".
+pub const WRITER_PENDING: &str = "\u{0}the motion writer has not run yet";
+
 /// The kernel a human project's asks are answered on (the `cozykernel serve` protocol: method, session, params).
 pub trait Kernel {
 	fn call(&mut self, method: &str, session: &str, params: &JsVal) -> Result<JsVal, JsErr>;
@@ -229,7 +234,8 @@ pub fn fulfil_asks_v<'d>(kernel: &mut dyn Kernel, session: &str, words: &JsVal, 
 					let told: Vec<JsVal> = if compiled.get("told").is_nullish() { vec![] } else { arr(compiled.get("told")).to_vec() };
 					seen_facts = o(vec![("n", compiled.get("n").clone()), ("facts", facts_of_v(compiled.get("clip"), &spec, &told, &ids_cell.borrow()))]);
 				};
-				run_with_ids(words, &note_v, memory_key, &mut editor, &mut cutw, env, &mut ctx, &ids_cell, &mut on_compiled)
+				// runMotion({ memoryKey: key }): the session's name when the caller gives no key (fulfilAsks `key`)
+				run_with_ids(words, &note_v, Some(&key), &mut editor, &mut cutw, env, &mut ctx, &ids_cell, &mut on_compiled)
 			};
 			match run {
 				Ok(d) => {
@@ -245,6 +251,9 @@ pub fn fulfil_asks_v<'d>(kernel: &mut dyn Kernel, session: &str, words: &JsVal, 
 					done = Some(d);
 				}
 				Err(e) => failed = Some(e),
+			}
+			if failed.as_ref().is_some_and(|e| e.message == WRITER_PENDING) {
+				return Err(failed.unwrap());
 			}
 			let installed = done.as_ref().is_some_and(|d| truthy(d.get("installed")));
 			let why = match done.as_ref().map(|d| d.get("notInstalled").clone()).filter(|v| !v.is_nullish()) {

@@ -30,6 +30,14 @@ const KEPT: &str = "The compiled motion is kept: motion_result with install: tru
 thread_local! {
 	/// "<Studio scene id> <memoryKey>" -> the name of the run whose motion this conversation installed last there.
 	static LAST: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
+	/// The run name the next runMotion takes in place of a new one (`name_next`).
+	static NEXT_NAME: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+/// The name the next run_motion_v on this thread is given, in place of the `agent-<stamp>-<hex>` it makes: a kernel that
+/// answers an ask in two steps (its writer run by the host between them) gives the second step the first step's name,
+/// so the writer's run, its files and the answer name one run.
+pub fn name_next(name: Option<String>) {
+	NEXT_NAME.with(|x| *x.borrow_mut() = name);
 }
 fn cast_id(figure: &JsVal, index: usize) -> String {
 	let id = if figure.get("id").is_nullish() { ns(index as f64) } else { js_string(figure.get("id")) };
@@ -107,7 +115,7 @@ pub struct RunCtx {
 /// scene to installed takes. The writer (the model session the host runs) reports its compiles in its answer's
 /// `compiled` ([{ n, scene, spec, clip, told, placed? }], the harness's onCompiled calls) and its final clip as the clip itself.
 pub fn run_motion_v(words: &JsVal, note: &JsVal, memory_key: Option<&str>, hub: &mut dyn Hub, writer: &mut dyn Writer, env: &JsVal, ctx: &mut RunCtx, on_compiled: &mut dyn FnMut(&JsVal)) -> Result<JsVal, JsErr> {
-	let name = format!("agent-{}-{}", stamp(), hex4());
+	let name = NEXT_NAME.with(|x| x.borrow_mut().take()).unwrap_or_else(|| format!("agent-{}-{}", stamp(), hex4()));
 	let key = memory_key.map(String::from).unwrap_or_else(|| name.clone());
 	let off = motion_off_of(env)?;
 	let has_off = |k: &str| off.iter().any(|x| x == k);

@@ -28,9 +28,9 @@
 // (project-video.cclayproject); the agent's document and session stay without it. <out> must hold no kernel/ of an
 // earlier run. The agent's session log is written where the Studio writes it (<config>/agent-sessions,
 // COZYCLAY_CONFIG_DIR), in the same form.
-// In a human project the kernel makes the script's recipes itself (crate cc-shape; COZYCLAY_JS_SHAPES=1: the host makes
-// them with the Studio's JS functions, as before); result.made counts who made the shapes and the motion answers: the
-// kernel, or the host's JS by kind (a case the kernel leaves to the host, the switch, the writer that runs in the host).
+// In a human project the kernel makes the script's recipes itself (crate cc-shape) and answers each motion ask (crate
+// cc-told; only the writer's model session runs in the host); result.made counts who made the shapes and the motion
+// answers: the kernel, or the host's JS by kind (none is left to it).
 // Exit codes: 0 the turn(s) ended with a reply and a video, 1 something failed (result.json says what), 2 bad arguments,
 // 3 the named model (or, in a human project, the motion writer's model) is not offered (nothing else is tried).
 import { spawnSync } from "node:child_process";
@@ -223,9 +223,10 @@ export async function runHeadless({ text, then = [], model, effort = "medium", o
 					log(`[kernel-shapes] ${tally.kernel} recipe(s) made by the kernel (cc-shape), ${Object.values(tally.js).reduce((a, b) => a + b, 0)} by the JS functions${Object.keys(tally.js).length ? ` (${Object.entries(tally.js).map(([k, n]) => `${k} ${n}`).join(", ")})` : ""}`);
 				},
 				onRun: run => {
-					// the motion's answer (the writer's run, the install and its told fields) is made by the JS of the host:
-					// the writer is a model session between the kernel's ask and its answer (native/kernel/PORT-told.md)
-					const answers = result.made.motion_answers; answers.js["writer-in-host"] = (answers.js["writer-in-host"] ?? 0) + 1;
+					// the motion's answer (the writer's request and scene, the install and its told fields) is made by the kernel
+					// (`answer`, crate cc-told); only the writer's model session runs in the host (human-kernel-motion.mjs)
+					const answers = result.made.motion_answers;
+					if (run.by === "kernel") answers.kernel++; else answers.js[run.by ?? "host"] = (answers.js[run.by ?? "host"] ?? 0) + 1;
 					const row = { at: Date.now(), ask: run.ask.id, name: run.name, installed: run.installed, ms: run.ms, ...(run.error ? { error: run.error } : {}) }; result.motions.push(row); appendFileSync(join(OUT, "motion-runs.jsonl"), `${JSON.stringify(row)}\n`); log(`motion ${run.ask.id}: ${run.installed ? "installed" : "not installed"} after ${Math.round(run.ms / 1000)} s${run.error ? ` (${run.error})` : ""}`); } })
 			: createBoxKernelTools({ kernel, session, onEval });
 		const [{ createAgentRunner }, { createSessionStore }] = await Promise.all([import("./agent-runner.mjs"), import("./session-store.mjs")]);

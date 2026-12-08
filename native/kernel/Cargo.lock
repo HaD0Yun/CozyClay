@@ -135,6 +135,7 @@ dependencies = [
  "cc-motion",
  "cc-render",
  "cc-shape",
+ "cc-told",
 ]
 
 [[package]]

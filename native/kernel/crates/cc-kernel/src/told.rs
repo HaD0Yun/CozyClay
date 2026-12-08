@@ -1,0 +1,436 @@
+//! What a motion ask is answered with, inside the kernel (crate cc-told, the port of the motion tool's answer text, and
+//! crate cc-motion, the motion engine; native/kernel/PORT-told.md): the motion writer's tool (`compile.*`, one tool per
+//! writer session, its answers the writer reads) and the answer of a human project's motion ask (`answer`: the writer's
+//! scene and request, the install, the fit, the contact gaps on the meshes the shape maker builds, the facts, and the
+//! kernel's own `fulfil`). The host keeps only the writer's model session: it runs the session with the request this
+//! file gives it, its tool calls answered by `compile.call`, and hands its record back.
+//!
+//!   compile.open { options }        -> { tool, clipFile, outDir, state }   createCompileTool(options) of the JS tool
+//!   compile.call { tool, args }     -> { answer, state }                   one call of the tool (its answer, images
+//!                                                                           as { data, mimeType })
+//!   compile.prepare { tool }        -> { state }                           the kept motion's baseline, ahead
+//!   compile.shapes { tool, shapes } -> { state }                           setShapes(shapes)
+//!   compile.close { tool }          -> { closed }
+//!   (a tool that throws answers { thrown: <its words> })
+//!   answer { words, figure, env?, memoryKey?, writer? } (on a session)
+//!       -> { answered: [{ ask, answer, run }], writer?: { ask, name, args }, error? }
+//!     The motion asks the session holds as asked, oldest first, as the JS fulfilAsks answered them: each answered with
+//!     the kernel's `fulfil`. An ask whose writer has not run ends the call with `writer`: the arguments the host runs
+//!     the writer's session with (pi/harness.mjs runScene). The host then calls `answer` again with `writer { ask, name,
+//!     result }` (result: what runScene answered; a clip named by its file is read here), and that ask is answered
+//!     (its steps before the writer are made again on the same document, and give the same request). `error`: what
+//!     stopped the asks after the answered ones (they stay asked). `withFulfil: true` adds to each answered row the
+//!     `fulfil` the kernel wrote (ask, ops, result), for a measure.
+//!
+//! Values cross as cc-motion's JS values (`cc_motion::js`), written in the forms of native/kernel/tools/oracle/
+//! js-value.mjs where JSON has no word for them.
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
+
+use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
+use cc_motion::js::{self, JsVal};
+use cc_motion::types::Thrown;
+use cc_shape::group::{try_build_sculpt_group_flat_with, GroupMesh, GroupSteps};
+use cc_told::agent::human_kernel_motion::{fulfil_asks_v, Kernel as AskKernel, WRITER_PENDING};
+use cc_told::agent::motion_run::name_next;
+use cc_told::pi::compile_tool::CompileTool;
+use cc_told::studio::first_hit::{apply_m4, compose, decompose, invert, mul, IDENTITY, M4};
+use cc_told::studio::scene::jsx::{truthy, JsErr};
+use cc_told::types::{Drawn, Writer};
+
+use crate::Session;
+
+fn invalid(message: &str, path: &str) -> KernelError {
+	KernelError::new(ErrorCode::InvalidArgument, message).at_path(path)
+}
+/// A JSON value as a JS value.
+pub fn to_js(v: &Value) -> JsVal {
+	js::from_json(v, &|_, _, _| Vec::new())
+}
+/// A JS value as JSON (js-value.mjs forms where JSON has no word).
+pub fn to_value(v: &JsVal) -> Value {
+	js::to_json(v)
+}
+fn thrown_text(t: Thrown) -> String {
+	match t {
+		Thrown::Refusal(m) | Thrown::Other(m) => m,
+	}
+}
+fn panic_text(p: Box<dyn std::any::Any + Send>) -> String {
+	p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|x| x.to_string())).unwrap_or_else(|| "a panic".into())
+}
+
+// ---- the writer's motion tool ----
+
+/// The writer sessions' tools by name.
+#[derive(Default)]
+pub struct Tools {
+	tools: BTreeMap<String, CompileTool>,
+	next: u64,
+}
+
+/// A tool that threw: answered `{ thrown }` with its words (the JS tool's throw, which the host's harness tells as its
+/// own error), not as a kernel error.
+fn tool_error(message: String) -> Value {
+	Value::obj(vec![("thrown", Value::str(message))])
+}
+
+impl Tools {
+	pub fn handle(&mut self, method: &str, params: &Value) -> KernelResult<Value> {
+		if method == "compile.open" {
+			let options = params.get("options").filter(|v| matches!(v, Value::Obj(_))).ok_or_else(|| invalid("\"options\" are the tool's options (name, outDir, variant, off, bodies, figure, kept, shapes, partsSaid)", "$.params.options"))?;
+			let opts = to_js(options);
+			let tool = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| CompileTool::new(&opts))) {
+				Ok(Ok(t)) => t,
+				Ok(Err(e)) => return Ok(tool_error(thrown_text(e))),
+				Err(p) => return Ok(tool_error(panic_text(p))),
+			};
+			self.next += 1;
+			let name = match params.get("tool").and_then(Value::as_str) {
+				Some(n) => n.to_string(),
+				None => format!("tool-{}", self.next),
+			};
+			let out = Value::obj(vec![("tool", Value::str(name.clone())), ("clipFile", Value::str(tool.clip_file.to_string_lossy().to_string())), ("outDir", Value::str(tool.out_dir.to_string_lossy().to_string())), ("state", to_value(&tool.state()))]);
+			self.tools.insert(name, tool);
+			return Ok(out);
+		}
+		let name = params.get("tool").and_then(Value::as_str).ok_or_else(|| invalid("\"tool\" names the tool compile.open made", "$.params.tool"))?.to_string();
+		if method == "compile.close" {
+			return self.tools.remove(&name).map(|_| Value::obj(vec![("closed", Value::str(name.clone()))])).ok_or_else(|| KernelError::new(ErrorCode::NotFound, format!("no tool {name}")));
+		}
+		let tool = self.tools.get_mut(&name).ok_or_else(|| KernelError::new(ErrorCode::NotFound, format!("no tool {name}")))?;
+		match method {
+			"compile.call" => {
+				let args = to_js(params.get("args").unwrap_or(&Value::Obj(vec![])));
+				let answer = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tool.call(&args))) {
+					Ok(Ok(r)) => r,
+					Ok(Err(e)) => return Ok(tool_error(thrown_text(e))),
+					Err(p) => return Ok(tool_error(panic_text(p))),
+				};
+				Ok(Value::obj(vec![("answer", to_value(&answer)), ("state", to_value(&tool.state()))]))
+			}
+			"compile.prepare" => {
+				match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tool.prepare())) {
+					Ok(Ok(())) => {}
+					Ok(Err(e)) => return Ok(tool_error(thrown_text(e))),
+					Err(p) => return Ok(tool_error(panic_text(p))),
+				}
+				Ok(Value::obj(vec![("state", to_value(&tool.state()))]))
+			}
+			"compile.shapes" => {
+				tool.set_shapes(&to_js(params.get("shapes").unwrap_or(&Value::Null)));
+				Ok(Value::obj(vec![("state", to_value(&tool.state()))]))
+			}
+			_ => Err(invalid(&format!("unknown method {method}"), "$.method")),
+		}
+	}
+}
+
+// ---- what the Studio draws of an object: the shape maker's meshes ----
+
+/// The material the install's measures give a sculpt (a plain material: nothing transmits light).
+fn no_transmission(_: &Value) -> f64 {
+	0.0
+}
+
+thread_local! {
+	/// The sculpt groups built, by recipe text (the install measures the same objects at every describe).
+	static GROUPS: RefCell<HashMap<String, Option<std::rc::Rc<Vec<GroupMesh>>>>> = RefCell::new(HashMap::new());
+	/// The drawn parts measured, by recipe and scale (human-kernel-install.mjs `measured`).
+	static PARTS: RefCell<HashMap<String, Option<JsVal>>> = RefCell::new(HashMap::new());
+}
+
+/// buildSculptGroup(recipe, { materialFor }) of the install's measures (a flat material), or None where it throws.
+fn sculpt_group(recipe: &JsVal) -> Option<std::rc::Rc<Vec<GroupMesh>>> {
+	let recipe = to_value(recipe);
+	let key = recipe.to_json();
+	if let Some(g) = GROUPS.with(|c| c.borrow().get(&key).cloned()) {
+		return g;
+	}
+	let parts = cc_shape::recipe::expand_sculpt_parts(&recipe);
+	let steps = GroupSteps::crate_steps(&no_transmission);
+	let mut warn = Vec::new();
+	let built = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| try_build_sculpt_group_flat_with(&parts, &steps, &mut warn))) {
+		Ok(Ok(meshes)) => Some(std::rc::Rc::new(meshes)),
+		_ => None,
+	};
+	GROUPS.with(|c| {
+		let mut c = c.borrow_mut();
+		if c.len() >= 512 {
+			c.clear();
+		}
+		c.insert(key, built.clone());
+	});
+	built
+}
+
+fn scale_of(row: &JsVal) -> [f64; 3] {
+	let k = |name: &str| row.get(name).num().unwrap_or(1.0);
+	[k("scaleX"), k("scaleY"), k("scaleZ")]
+}
+fn nums(v: &[f64]) -> JsVal {
+	JsVal::array(v.iter().map(|x| JsVal::Num(*x)).collect())
+}
+fn obj(fields: Vec<(&str, JsVal)>) -> JsVal {
+	JsVal::object(fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+}
+
+/// One mesh of the group as tops.js reads it (studio/tops.rs node form).
+fn mesh_node(m: &GroupMesh) -> JsVal {
+	let g = &m.geometry;
+	let position = g.attribute("position").map(|a| nums(&a.array.iter().map(|x| *x as f64).collect::<Vec<_>>())).unwrap_or(JsVal::Null);
+	let index = g.index.as_ref().map(|i| nums(&i.iter().map(|x| *x as f64).collect::<Vec<_>>())).unwrap_or(JsVal::Null);
+	let groups = JsVal::array(g.groups.iter().map(|gr| obj(vec![("start", JsVal::Num(gr.start as f64)), ("count", JsVal::Num(gr.count as f64)), ("materialIndex", JsVal::Num(gr.material_index as f64))])).collect());
+	let range = obj(vec![("start", JsVal::Num(g.draw_range.0 as f64)), ("count", g.draw_range.1.map(|c| JsVal::Num(c as f64)).unwrap_or(JsVal::Null))]);
+	obj(vec![
+		("isMesh", JsVal::Bool(true)),
+		("isInstancedMesh", JsVal::Bool(m.instanced)),
+		("visible", JsVal::Bool(true)),
+		("layers", JsVal::Num(1.0)),
+		("position", nums(&m.position)),
+		("quaternion", nums(&m.quaternion)),
+		("scale", nums(&m.scale)),
+		("name", JsVal::Str(m.name.clone())),
+		("sculptPart", JsVal::Str(m.name.clone())),
+		("children", JsVal::array(vec![])),
+		("geometry", obj(vec![("position", position), ("index", index), ("drawRange", range), ("groups", groups), ("boundingBox", JsVal::Null), ("boundingSphere", JsVal::Null)])),
+		("material", JsVal::Num(0.0)),
+	])
+}
+/// The object's group as tops.js reads it: the root scaled as the object is, holding the sculpt group.
+fn object_tree(meshes: &[GroupMesh], scale: [f64; 3]) -> JsVal {
+	let group = obj(vec![("visible", JsVal::Bool(true)), ("position", nums(&[0.0; 3])), ("quaternion", nums(&[0.0, 0.0, 0.0, 1.0])), ("scale", nums(&[1.0; 3])), ("children", JsVal::array(meshes.iter().map(mesh_node).collect()))]);
+	obj(vec![("visible", JsVal::Bool(true)), ("position", nums(&[0.0; 3])), ("quaternion", nums(&[0.0, 0.0, 0.0, 1.0])), ("scale", nums(&scale)), ("children", JsVal::array(vec![group]))])
+}
+
+/// The Drawn seam of crate cc-told answered by the shape maker (crate cc-shape): the meshes the Studio builds of a
+/// sculpt's recipe, as bin/agent/human-kernel-install.mjs built them with the Studio's three.js functions.
+pub struct ShapeDrawn;
+
+impl Drawn for ShapeDrawn {
+	/// drawnParts(row): tops.js objectParts over the group of the row's recipe under its scale.
+	fn parts(&self, row: &JsVal) -> Option<JsVal> {
+		let recipe = row.get("recipe");
+		let scale = scale_of(row);
+		let key = format!("{}{:?}", to_value(recipe).to_json(), scale);
+		if let Some(p) = PARTS.with(|c| c.borrow().get(&key).cloned()) {
+			return p;
+		}
+		let parts = sculpt_group(recipe).and_then(|meshes| {
+			let tree = object_tree(&meshes, scale);
+			match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cc_told::studio::tops::object_parts(&tree, &JsVal::Undef))) {
+				Ok(Ok(p)) if p.arr().is_some_and(|l| !l.is_empty()) => Some(p),
+				_ => None,
+			}
+		});
+		PARTS.with(|c| {
+			let mut c = c.borrow_mut();
+			if c.len() >= 512 {
+				c.clear();
+			}
+			c.insert(key, parts.clone());
+		});
+		parts
+	}
+	/// gaps.js partsOf over drawnGroups: each drawn mesh of a shown sculpt (and each instance of an instanced one), its
+	/// triangles in the object's own frame (its place and turn left out, its scale kept), as float32.
+	fn soups(&self, objects: &JsVal) -> Vec<(String, Vec<Vec<f32>>)> {
+		let mut out = Vec::new();
+		for row in objects.arr().unwrap_or(&[]) {
+			let Some(id) = row.get("id").str().filter(|x| !x.is_empty()) else { continue };
+			if row.get("renderer").str() != Some("sculpt") || truthy(row.get("hidden")) {
+				continue;
+			}
+			if !row.get("recipe").get("parts").arr().is_some_and(|l| !l.is_empty()) {
+				continue;
+			}
+			let Some(meshes) = sculpt_group(row.get("recipe")) else { continue };
+			// updateWorldMatrix of the object's group inside drawnGroups' root (both composed as three.js composes)
+			let outer = compose([0.0; 3], [0.0, 0.0, 0.0, 1.0], [1.0; 3]);
+			let world = mul(&outer, &compose([0.0; 3], [0.0, 0.0, 0.0, 1.0], scale_of(row)));
+			let (place, turn, _) = decompose(&world);
+			let to_own = invert(&compose(place, turn, [1.0, 1.0, 1.0]));
+			let sculpt = mul(&world, &compose([0.0; 3], [0.0, 0.0, 0.0, 1.0], [1.0; 3]));
+			let mut soups = Vec::new();
+			for m in meshes.iter() {
+				let Some(pos) = m.geometry.attribute("position") else { continue };
+				let mesh_world = mul(&sculpt, &compose(m.position, m.quaternion, m.scale));
+				let base = mul(&to_own, &mesh_world);
+				let tri: Vec<[f64; 3]> = match &m.geometry.index {
+					Some(index) => index.iter().map(|&i| { let k = i as usize * pos.size; [pos.array[k] as f64, pos.array[k + 1] as f64, pos.array[k + 2] as f64] }).collect(),
+					None => pos.array.chunks_exact(pos.size).map(|c| [c[0] as f64, c[1] as f64, c[2] as f64]).collect(),
+				};
+				let mut one = |mm: &M4| {
+					let mut soup = Vec::with_capacity(tri.len() * 3);
+					for p in &tri {
+						let q = apply_m4(*p, mm);
+						soup.extend([q[0] as f32, q[1] as f32, q[2] as f32]);
+					}
+					soups.push(soup);
+				};
+				match (&m.instances, m.instanced) {
+					(Some(inst), true) => {
+						for k in 0..inst.count {
+							let mut im = IDENTITY;
+							for (j, v) in inst.matrix[k * 16..k * 16 + 16].iter().enumerate() {
+								im[j] = *v as f64;
+							}
+							one(&mul(&base, &im));
+						}
+					}
+					_ => one(&base),
+				}
+			}
+			out.push((id.to_string(), soups));
+		}
+		out
+	}
+}
+
+// ---- the answer of a motion ask ----
+
+/// The cc-told Kernel over the session in hand: asks, doc and fulfil answered by the session itself. Records each
+/// fulfil's result (whether it installed, the run's name, why not).
+struct Here<'a> {
+	session: &'a mut Session,
+	results: Vec<JsVal>,
+}
+impl AskKernel for Here<'_> {
+	fn call(&mut self, method: &str, _session: &str, params: &JsVal) -> Result<JsVal, JsErr> {
+		let value = to_value(params);
+		match self.session.call(method, &value) {
+			Ok(v) => {
+				if method == "fulfil" {
+					self.results.push(params.clone());
+				}
+				Ok(to_js(&v))
+			}
+			Err(e) => Err(JsErr { code: Some(e.code.as_str().to_string()), message: e.message.clone() }),
+		}
+	}
+}
+
+/// The writer of one ask: the record the host's session answered, or, when none was handed, the arguments it is to
+/// run with (the ask then ends with WRITER_PENDING).
+struct HostWriter {
+	result: Option<JsVal>,
+	asked: Option<JsVal>,
+}
+/// A clip named by its file (the tool's clip file) read as the JS readClip reads it.
+fn clip_at(v: &JsVal) -> Result<JsVal, Thrown> {
+	match v.str() {
+		Some(path) => {
+			let text = std::fs::read_to_string(path).map_err(|e| Thrown::Other(format!("cannot read the clip {path}: {e}")))?;
+			js::parse(&text).map_err(Thrown::Other)
+		}
+		None => Ok(v.clone()),
+	}
+}
+fn set(v: &mut JsVal, key: &str, value: JsVal) {
+	if let JsVal::Obj(fields) = v {
+		let mut list: Vec<(String, JsVal)> = fields.iter().map(|(k, x)| (k.clone(), x.clone())).collect();
+		match list.iter_mut().find(|(k, _)| k == key) {
+			Some(e) => e.1 = value,
+			None => list.push((key.to_string(), value)),
+		}
+		*v = JsVal::object(list);
+	}
+}
+impl Writer for HostWriter {
+	fn run(&mut self, args: &JsVal) -> cc_motion::types::Res<JsVal> {
+		let Some(mut r) = self.result.take() else {
+			self.asked = Some(args.clone());
+			return Err(Thrown::Other(WRITER_PENDING.to_string()));
+		};
+		if let Some(m) = r.get("error").get("message").str() {
+			return Err(Thrown::Other(m.to_string()));
+		}
+		let fin = r.get("final").clone();
+		if matches!(fin, JsVal::Obj(_)) {
+			let mut f = fin.clone();
+			set(&mut f, "clip", clip_at(fin.get("clip"))?);
+			set(&mut r, "final", f);
+		}
+		if let Some(list) = r.get("compiled").arr() {
+			let mut out = Vec::with_capacity(list.len());
+			for c in list {
+				let mut c2 = c.clone();
+				if c.get("clip").str().is_some() && !truthy(c.get("placed")) {
+					set(&mut c2, "clip", clip_at(c.get("clip"))?);
+				}
+				out.push(c2);
+			}
+			set(&mut r, "compiled", JsVal::array(out));
+		}
+		Ok(r)
+	}
+}
+
+/// `answer { words, figure, env?, memoryKey?, writer? }` on `session` (named `name`).
+pub fn answer(session: &mut Session, name: &str, params: &Value) -> KernelResult<Value> {
+	let words = to_js(params.get("words").unwrap_or(&Value::Null));
+	let figure = to_js(params.get("figure").unwrap_or(&Value::Null));
+	let env = match params.get("env") {
+		None | Some(Value::Null) => JsVal::object(vec![]),
+		Some(v @ Value::Obj(_)) => to_js(v),
+		Some(_) => return Err(invalid("\"env\" is an object of the environment's COZYCLAY_ and LOWVIS_ switches", "$.params.env")),
+	};
+	let with_fulfil = params.get("withFulfil").and_then(Value::as_bool) == Some(true);
+	let memory_key = params.get("memoryKey").and_then(Value::as_str).map(String::from);
+	let waiting: Vec<String> = match session.call("asks", &Value::obj(vec![("status", Value::str("asked"))]))?.get("asks") {
+		Some(Value::Arr(list)) => list.iter().filter_map(|a| a.get("id").and_then(Value::as_str).map(String::from)).collect(),
+		_ => vec![],
+	};
+	let mut writer = HostWriter { result: None, asked: None };
+	match params.get("writer") {
+		None | Some(Value::Null) => {}
+		Some(w) => {
+			let ask = w.get("ask").and_then(Value::as_str).ok_or_else(|| invalid("\"writer.ask\" names the ask the writer ran for", "$.params.writer.ask"))?;
+			if waiting.first().map(String::as_str) != Some(ask) {
+				return Err(invalid(&format!("the writer ran for {ask}, but the oldest ask waiting is {}", waiting.first().map(String::as_str).unwrap_or("none")), "$.params.writer.ask"));
+			}
+			let result = w.get("result").filter(|v| matches!(v, Value::Obj(_))).ok_or_else(|| invalid("\"writer.result\" is what the writer's session answered", "$.params.writer.result"))?;
+			writer.result = Some(to_js(result));
+			name_next(w.get("name").and_then(Value::as_str).map(String::from));
+		}
+	}
+	let mut here = Here { session, results: Vec::new() };
+	let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| fulfil_asks_v(&mut here, name, &words, &figure, &env, &mut writer, memory_key.as_deref(), &ShapeDrawn, &|_| {})));
+	name_next(None);
+	let (answered, stop) = match run {
+		Ok(Ok(list)) => (list, None),
+		Ok(Err((e, list))) => (list, Some(e)),
+		Err(p) => (vec![], Some(JsErr::coded("INTERNAL", panic_text(p)))),
+	};
+	let rows: Vec<Value> = answered
+		.iter()
+		.enumerate()
+		.map(|(i, (ask, ans))| {
+			let sent = here.results.get(i).cloned().unwrap_or(JsVal::Null);
+			let r = sent.get("result").clone();
+			let mut run = vec![("installed", Value::Bool(r.get("installed").bool() == Some(true)))];
+			if let Some(n) = r.get("name").str() {
+				run.push(("name", Value::str(n)));
+			}
+			if let Some(t) = r.get("notInstalled").str() {
+				run.push(("notInstalled", Value::str(t)));
+			}
+			let mut row = vec![("ask", to_value(ask)), ("answer", to_value(ans)), ("run", Value::obj(run))];
+			if with_fulfil {
+				row.push(("fulfil", to_value(&sent)));
+			}
+			Value::obj(row)
+		})
+		.collect();
+	let mut out = vec![("answered", Value::Arr(rows))];
+	match stop {
+		Some(e) if e.message == WRITER_PENDING => {
+			let ask = waiting.get(answered.len()).cloned().unwrap_or_default();
+			let args = writer.asked.unwrap_or(JsVal::Null);
+			out.push(("writer", Value::obj(vec![("ask", Value::str(ask)), ("name", to_value(args.get("name"))), ("args", to_value(&args))])));
+		}
+		Some(e) => out.push(("error", Value::obj(vec![("code", e.code.map(Value::str).unwrap_or(Value::Null)), ("message", Value::str(e.message))]))),
+		None => {}
+	}
+	Ok(Value::obj(out))
+}

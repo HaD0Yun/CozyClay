@@ -2,12 +2,13 @@
 //! Studio's recipe functions in `bin/agent/human-kernel-tools.mjs` (`prepareRecipes`) and
 //! `bin/agent/human-kernel-shapes.mjs` (`prepareSculpt`, `readRecipeText`, `refusedText`), made here with crate
 //! cc-shape, the port of those functions. The JS is the specification: the same answer object, key for key, and the
-//! same text byte for byte.
+//! same text byte for byte, with one change (native/kernel/PORT-told.md, lane told): a half of a UTF-16 pair, which a JS
+//! string can hold and a Rust text cannot (a `\u` escape of one in the recipe text, a text cut inside a pair, a JSON
+//! error quoting one), is written U+FFFD. A text the JS engine does not read as JSON is answered with the engine's own
+//! words (json_words.rs).
 //!
-//! Where the answer would need what this build cannot give, the need is left to the host and the reason is named
-//! (`Made::Host`), so the host makes that one with the JS functions and counts it: a JSON text the JS engine refuses
-//! (the answer quotes the engine's own parse error words), a text with a `\u` escape of half a UTF-16 pair (a Rust
-//! text cannot hold it), and an answer that cuts a text inside a UTF-16 pair.
+//! A text the JS engine reads as JSON that the kernel's JSON reader does not (none measured) is answered with the
+//! kernel reader's own words. No need is left to the host.
 
 use cc_doc::Value;
 use cc_shape::recipe::{expand_sculpt_parts, sculpt_standing_box};
@@ -16,29 +17,10 @@ use cc_shape::recipe_read::{js_to_string, num};
 use cc_shape::report::sculpt_build_report;
 use cc_shape::shape_examples::sculpt_refusal_example;
 
-/// The kernel's answer to one need, or the reason it is left to the host.
-pub enum Made {
-	Answer(Value),
-	Host(&'static str),
-}
-
-/// Why a need is left to the host: one word per kind, as the run result counts them.
-pub const HOST_JSON_WORDS: &str = "json-error-words";
-pub const HOST_CUT_PAIR: &str = "text-cut-in-a-pair";
-pub const HOST_HALF_PAIR_ESCAPE: &str = "text-holds-half-a-pair";
 
 /// One need of `prepare` (`{ name, line, recipe }`): a whole recipe (`recipe.sculpt` is a text) as prepareSculpt
 /// makes it, else the parts the script wrote as prepareRecipes makes them.
-pub fn make(need: &Value) -> Made {
-	match make_answer(need) {
-		// a text cut inside a UTF-16 pair (a report, a quoted value) holds half a character in the JS answer; a Rust
-		// text holds U+FFFD there instead, so an answer with U+FFFD anywhere is left to the host
-		Made::Answer(answer) if answer.to_json().contains('\u{FFFD}') => Made::Host(HOST_CUT_PAIR),
-		made => made,
-	}
-}
-
-fn make_answer(need: &Value) -> Made {
+pub fn make(need: &Value) -> Value {
 	let recipe = need.get("recipe").unwrap_or(&Value::Null);
 	if matches!(recipe.get("sculpt"), Some(Value::Str(_))) {
 		return prepare_sculpt(recipe);
@@ -47,7 +29,7 @@ fn make_answer(need: &Value) -> Made {
 	if !truthy(r.get("ok")) {
 		let others = others_of(&r);
 		let tail = if others.is_empty() { String::new() } else { format!("{}{}", if truthy(r.get("allRefused")) { " Every part was refused; the others: " } else { " Also refused: " }, others) };
-		return Made::Answer(Value::obj(vec![("error", Value::str(format!("Recipe refused at {}{}", js_to_string(r.get("error")), tail)))]));
+		return Value::obj(vec![("error", Value::str(format!("Recipe refused at {}{}", js_to_string(r.get("error")), tail)))]);
 	}
 	let kept = r.get("recipe").cloned().unwrap_or(Value::Null);
 	let mut fields = vec![("recipe", kept.clone())];
@@ -56,11 +38,11 @@ fn make_answer(need: &Value) -> Made {
 	if !skipped.is_empty() {
 		fields.push(("skipped", skipped_rows(&skipped)));
 	}
-	Made::Answer(Value::obj(fields))
+	Value::obj(fields)
 }
 
 /// prepareSculpt(need): `{ key, recipe, footprint, height, said, skipped? }` or `{ key, error }`.
-fn prepare_sculpt(need: &Value) -> Made {
+fn prepare_sculpt(need: &Value) -> Value {
 	let key = need.get("key").cloned();
 	let with_key = |fields: Vec<(&'static str, Value)>| -> Value {
 		let mut out = Vec::new();
@@ -73,15 +55,12 @@ fn prepare_sculpt(need: &Value) -> Made {
 	let text = need.get("sculpt").and_then(Value::as_str).unwrap_or("");
 	let read = match read_recipe_text(text) {
 		Ok(v) => v,
-		Err(kind) => return Made::Host(kind),
+		Err(Unread::Words(error)) => return with_key(vec![("error", Value::str(format!("sculpt's recipe: {error}")))]),
 	};
 	let input = if let Value::Arr(_) = read { Value::obj(vec![("version", Value::num(1.0)), ("parts", read)]) } else { read };
 	let mut r = normalize_sculpt_recipe_keeping(&input);
 	if !truthy(r.get("ok")) {
-		return match refused_text(&r, "part") {
-			Ok(error) => Made::Answer(with_key(vec![("error", Value::str(error))])),
-			Err(kind) => Made::Host(kind),
-		};
+		return with_key(vec![("error", Value::str(refused_text(&r, "part")))]);
 	}
 	let mut skipped = list(r.get("skipped"));
 	let mut reads: Vec<Value> = list(r.get("read"));
@@ -90,18 +69,15 @@ fn prepare_sculpt(need: &Value) -> Made {
 		let text = js_to_string(Some(edit));
 		let value = match read_recipe_text(&text) {
 			Ok(v) => v,
-			Err(kind) => return Made::Host(kind),
-		};
+			Err(Unread::Words(error)) => return with_key(vec![("error", Value::str(format!("edits: {error}")))]),
+			};
 		let items = match &value {
 			Value::Arr(items) if !items.is_empty() => items.clone(),
-			_ => return Made::Answer(with_key(vec![("error", Value::str("edits is a list of 1 to 48 edits [{ set: partId, ...fields } | { add: part } | { remove: partId }]"))])),
+			_ => return with_key(vec![("error", Value::str("edits is a list of 1 to 48 edits [{ set: partId, ...fields } | { add: part } | { remove: partId }]"))]),
 		};
 		let p = patch_sculpt_recipe_keeping(r.get("recipe").unwrap_or(&Value::Null), &Value::Arr(items));
 		if !truthy(p.get("ok")) {
-			return match refused_text(&p, "edit") {
-				Ok(error) => Made::Answer(with_key(vec![("error", Value::str(error))])),
-				Err(kind) => Made::Host(kind),
-			};
+			return with_key(vec![("error", Value::str(refused_text(&p, "edit")))]);
 		}
 		skipped = list(p.get("skipped"));
 		reads.extend(list(p.get("read")));
@@ -141,23 +117,23 @@ fn prepare_sculpt(need: &Value) -> Made {
 	if !skipped.is_empty() {
 		fields.push(("skipped", skipped_rows(&skipped)));
 	}
-	Made::Answer(with_key(fields))
+	with_key(fields)
 }
 
 /// refusedText(r, what, example): the head names one refusal, the rest follow (object-sculpt.js).
-fn refused_text(r: &Value, what: &str) -> Result<String, &'static str> {
+fn refused_text(r: &Value, what: &str) -> String {
 	let others = others_of(r);
 	let more = if others.is_empty() {
 		String::new()
 	} else {
 		let whole = if truthy(r.get("allRefused")) { format!(" Every {what} was refused; the others: {others}") } else { format!(" Also refused: {others}") };
-		utf16_slice(&whole, 900)?
+		utf16_slice(&whole, 900)
 	};
 	let example = sculpt_refusal_example(match r.get("example") {
 		Some(Value::Str(s)) => Some(s.as_str()),
 		_ => None,
 	});
-	Ok(format!("Recipe refused at {}{}{}", js_to_string(r.get("error")), example, more))
+	format!("Recipe refused at {}{}{}", js_to_string(r.get("error")), example, more)
 }
 
 /// `(r.skipped ?? []).filter(item => item.error !== r.error).slice(0, 6).map(item => item.error).join(" | ")`.
@@ -219,17 +195,17 @@ fn join_item_opt(v: Option<&Value>) -> String {
 	}
 }
 
-/// `text.slice(0, n)` in UTF-16 units; a cut inside a pair would leave half a character, which a Rust text cannot hold.
-fn utf16_slice(text: &str, n: usize) -> Result<String, &'static str> {
+/// `text.slice(0, n)` in UTF-16 units; a cut inside a pair leaves half a character in the JS, U+FFFD here.
+fn utf16_slice(text: &str, n: usize) -> String {
 	let mut units = 0;
 	for (at, c) in text.char_indices() {
 		let w = c.len_utf16();
 		if units + w > n {
-			return if units == n { Ok(text[..at].to_string()) } else { Err(HOST_CUT_PAIR) };
+			return if units == n { text[..at].to_string() } else { format!("{}\u{FFFD}", &text[..at]) };
 		}
 		units += w;
 	}
-	Ok(text.to_string())
+	text.to_string()
 }
 
 /// JavaScript's `\s`.
@@ -243,14 +219,42 @@ fn word_char(c: char) -> bool {
 	c.is_ascii_alphanumeric() || c == '_' || c == '$'
 }
 
-/// readRecipeText(text): JSON, or the same written as a JavaScript object literal (names without quotes, a comma
-/// before a closing bracket). A text that is still not JSON is the host's: its answer quotes the JS engine's words.
-fn read_recipe_text(text: &str) -> Result<Value, &'static str> {
-	match cc_doc::json::parse(text) {
-		Ok(v) => return Ok(v),
-		Err(e) if e.message.contains("half of a surrogate pair") => return Err(HOST_HALF_PAIR_ESCAPE),
-		Err(_) => {}
+/// Why a recipe text was not read: the words the answer quotes.
+enum Unread {
+	Words(String),
+}
+
+/// JSON.parse(text) as the JS engine reads it: its verdict and words (json_words.rs), the value from the kernel's
+/// reader (a lone half of a UTF-16 pair read as U+FFFD; a key given twice holds its last value at its first place).
+fn js_parse(text: &str) -> Result<Value, String> {
+	crate::json_words::js_json_check(text)?;
+	cc_doc::json::parse(&crate::json_words::lone_halves_replaced(text)).map(last_key_wins).map_err(|e| format!("the kernel does not read it as JSON: {}", e.message))
+}
+fn last_key_wins(v: Value) -> Value {
+	match v {
+		Value::Arr(items) => Value::Arr(items.into_iter().map(last_key_wins).collect()),
+		Value::Obj(fields) => {
+			let mut out: Vec<(String, Value)> = Vec::with_capacity(fields.len());
+			for (k, x) in fields {
+				let x = last_key_wins(x);
+				match out.iter_mut().find(|(o, _)| *o == k) {
+					Some(e) => e.1 = x,
+					None => out.push((k, x)),
+				}
+			}
+			Value::Obj(out)
+		}
+		v => v,
 	}
+}
+
+/// readRecipeText(text): JSON, or the same written as a JavaScript object literal (names without quotes, a comma
+/// before a closing bracket). A text that is still not JSON is answered with the JS engine's words on the text as given.
+fn read_recipe_text(text: &str) -> Result<Value, Unread> {
+	let first = match js_parse(text) {
+		Ok(v) => return Ok(v),
+		Err(words) => words,
+	};
 	let t: Vec<char> = text.chars().collect();
 	let mut out = String::new();
 	let mut i = 0;
@@ -272,7 +276,7 @@ fn read_recipe_text(text: &str) -> Result<Value, &'static str> {
 				j += 1;
 			}
 			if j >= t.len() {
-				return Err(HOST_JSON_WORDS);
+				return Err(Unread::Words(format!("a text in it is not closed ({first})")));
 			}
 			if c == '"' {
 				out.push('"');
@@ -313,7 +317,7 @@ fn read_recipe_text(text: &str) -> Result<Value, &'static str> {
 		out.push(c);
 		i += 1;
 	}
-	cc_doc::json::parse(&out).map_err(|e| if e.message.contains("half of a surrogate pair") { HOST_HALF_PAIR_ESCAPE } else { HOST_JSON_WORDS })
+	js_parse(&out).map_err(|_| Unread::Words(format!("it is not JSON ({first})")))
 }
 
 #[cfg(test)]
@@ -324,14 +328,14 @@ mod tests {
 	fn literal_text_reads_as_json() {
 		let v = read_recipe_text("{parts: [{id: 'a', shape: \"box\",},],}").ok().unwrap();
 		assert_eq!(v.to_json(), r#"{"parts":[{"id":"a","shape":"box"}]}"#);
-		assert!(read_recipe_text("{parts: [").is_err());
-		assert!(read_recipe_text("{a: 'open").is_err());
+		assert!(matches!(read_recipe_text("{parts: ["), Err(Unread::Words(w)) if w == "it is not JSON (Expected property name or '}' in JSON at position 1 (line 1 column 2))"));
+		assert!(matches!(read_recipe_text("{a: 'open"), Err(Unread::Words(w)) if w.starts_with("a text in it is not closed (")));
 	}
 
 	#[test]
 	fn utf16_cut() {
-		assert_eq!(utf16_slice("ab", 1).ok().unwrap(), "a");
-		assert!(utf16_slice("a\u{1F600}", 2).is_err());
-		assert_eq!(utf16_slice("a\u{1F600}", 3).ok().unwrap(), "a\u{1F600}");
+		assert_eq!(utf16_slice("ab", 1), "a");
+		assert_eq!(utf16_slice("a\u{1F600}", 2), "a\u{FFFD}");
+		assert_eq!(utf16_slice("a\u{1F600}", 3), "a\u{1F600}");
 	}
 }

@@ -2,6 +2,9 @@
 // The told oracle of what a human project's motion ask is answered with on the kernel arm (bin/agent/human-kernel-motion.mjs
 // fulfilAsks): the JS original over recorded (scene, spec) pairs, no model and no browser, recording what the JS
 // computes and hands to the kernel, so a port (crate cc-told) can be held to it pair by pair (compare.mjs).
+// That JS original (fulfilAsks with runMotion, and bin/agent/human-kernel-install.mjs) left this tree when the kernel
+// bound crate cc-told (PORT-told.md, "Bound in the kernel"): run this with --tree <a checkout of commit 7ce50923>; the
+// port's side on the bound kernel is native/kernel/crates/cc-kernel/src/bin/told-answer-kernel.rs.
 //
 //   node oracle-answer.mjs <facts pairs.json> <out dir> --bin <cozykernel> [--tree <dir>] [--set] [--shard i/n] [--only s] [--trace <dir> [--trace-every N] [--pool N] [--traced-only]]
 //

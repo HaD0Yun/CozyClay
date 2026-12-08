@@ -813,3 +813,29 @@ list alone, JSON or the same written as a JavaScript object literal, on one line
   { host }] }`, for a host's replay and an oracle.
 - The host (`bin/agent/human-kernel-tools.mjs`) sends `make: true` unless `COZYCLAY_JS_SHAPES=1`, passes `made` to the
   eval as it is, makes the rest with the JS functions, and counts both (`onShapes`, the headless result's `made`).
+
+## 15 The kernel answers the motion asks and the writer's tool (told lane, round 5)
+
+Supersedes, for the kernel arm, section 4.5's host-made answer (the host's `told` and `ops`), section 13's (facts lane)
+JS fields and section 14's `host` reasons and `COZYCLAY_JS_SHAPES` switch. Code: `crates/cc-kernel/src/told.rs`,
+`json_words.rs`, `shapes.rs`; host: `bin/agent/human-kernel-motion.mjs`.
+
+- `answer { words, figure, env?, memoryKey?, writer?, withFulfil? }` (on a session) -> `{ answered: [{ ask, answer,
+  run: { installed, name?, notInstalled? }, fulfil? }], writer?: { ask, name, args }, error? }`. The asks the session
+  holds as `asked`, oldest first, answered by crate cc-told (the port of the JS fulfilAsks: the writer's scene and
+  request, the install on a copy of the scene, the fit, the contact gaps and drawn parts on the meshes crate cc-shape
+  builds, the facts) with the session's own `fulfil`. An ask whose writer has not run ends the call with `writer`: the
+  arguments of the writer's session (runScene's). The host runs the session and calls `answer` again with `writer: {
+  ask, name, result }` (result: the session's record; `final.clip` and `compiled[].clip` as the clip or its file);
+  the steps before the writer are made again on the same document and give the same request, and `name` keeps the
+  run's name. `env`: the host's `COZYCLAY_*` and `LOWVIS_*` switches. `memoryKey` defaults to the session's name (as
+  the JS's `key`). `error`: what stopped the asks after the answered ones; those stay asked.
+- `compile.open { options, tool? } -> { tool, clipFile, outDir, state }`, `compile.call { tool, args } -> { answer,
+  state }`, `compile.prepare { tool }`, `compile.shapes { tool, shapes }`, `compile.close { tool }` (no session): the
+  motion writer's tool (crate cc-told `CompileTool`, the port of `src/lowvis/pi/compile-tool.mjs`; motions built by
+  crate cc-motion, a refusal answered with the engine's own words). `answer`'s images are `{ data, mimeType }`; the
+  tool writes its clip file and pictures where `options` say. A tool that throws answers `{ thrown }`.
+- `prepare { make: true }` and `make` answer every need (no `host` field any more): a text the JS engine does not read
+  as JSON is answered with that engine's words (`json_words.rs`); a half of a UTF-16 pair (a `\u` escape of one, a
+  text cut inside a pair, a quoted half) is written U+FFFD (the change PORT-told.md lists). The host sends `make:
+  true` always; `COZYCLAY_JS_SHAPES` is gone.

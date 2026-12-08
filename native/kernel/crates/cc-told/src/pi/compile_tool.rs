@@ -404,6 +404,30 @@ impl CompileTool {
 		}
 		Ok(())
 	}
+	/// The fields of the JS tool's `state` its host reads after a call (pi/harness.mjs runScene): calls, compiles, scene,
+	/// spec, shapes, parts ([{ name, at }]) and last ({ n, scene, spec, rows, frames, buildMs } of the last compile, or
+	/// null).
+	pub fn state(&self) -> JsVal {
+		let last = match &self.last {
+			Some(l) => {
+				let frames = match &l.m.built {
+					Compiled::Ok { parsed, .. } => get(parsed, "frameCount"),
+					_ => JsVal::Null,
+				};
+				obj(vec![("n", n(l.n)), ("scene", l.m.ready.def.clone()), ("spec", l.spec.clone()), ("rows", arr(l.m.rows.clone())), ("frames", frames), ("buildMs", n(l.build_ms))])
+			}
+			None => JsVal::Null,
+		};
+		obj(vec![
+			("calls", n(self.calls)),
+			("compiles", n(self.compiles)),
+			("scene", self.scene.clone()),
+			("spec", self.spec.clone()),
+			("shapes", self.shapes.clone()),
+			("parts", arr(self.parts.iter().map(|(name, at)| obj(vec![("name", s(name.clone())), ("at", n(*at))])).collect())),
+			("last", last),
+		])
+	}
 	/// setShapes(next).
 	pub fn set_shapes(&mut self, next: &JsVal) {
 		if plain(next) {

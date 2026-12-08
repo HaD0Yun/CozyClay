@@ -1,16 +1,16 @@
 // The four tools of a human project's agent on the native scene kernel (CONTRACT-HUMAN.md): inspect, tx and render are
 // the box project's (box-kernel-tools.mjs); eval adds what a human project's script needs of the host. Before the eval,
-// the parts of shapes other than a plain box are made into the Studio's recipes by the Studio's own functions (`prepare`,
-// CONTRACT-HUMAN.md 3.2); after it, each motion ask not made yet (the script's, and any an earlier step left waiting) is
-// made by the motion writer and the lowvis engine and answered to the kernel (human-kernel-motion.mjs), so the eval's
-// answer ends with each motion's answer: installed or not, the writer's report with its Missing line and the facts the
-// kernel measured of the bodies. The eval waits for its motions (section 10.1 settled here): the scene the writer reads
-// is the one the eval left, and nothing a model reads says a motion exists before the kernel's answer says it was
-// installed (root rule 7).
+// the parts of shapes other than a plain box are made into the Studio's recipes by the kernel's shape maker (`prepare
+// { make: true }`, CONTRACT-HUMAN.md 3.2); after it, each motion ask not made yet (the script's, and any an earlier step
+// left waiting) is answered by the kernel, the motion writer's session run here between its two steps
+// (human-kernel-motion.mjs), so the eval's answer ends with each motion's answer: installed or not, the writer's report
+// with its Missing line and the facts the kernel measured of the bodies. The eval waits for its motions (section 10.1
+// settled here): the scene the writer reads is the one the eval left, and nothing a model reads says a motion exists
+// before the kernel's answer says it was installed (root rule 7).
 import { createBoxKernelTools } from "./box-kernel-tools.mjs";
 import { HUMAN_KERNEL_SHAPES_SPEC as HUMAN_KERNEL_SPEC } from "./box-script-spec.mjs";
 import { fulfilAsks } from "./human-kernel-motion.mjs";
-import { BUILD_GUIDE, isSculptNeed, prepareSculpt, sculptVocabulary } from "./human-kernel-shapes.mjs";
+import { BUILD_GUIDE, isSculptNeed, sculptVocabulary } from "./human-kernel-shapes.mjs";
 
 const activeScene = doc => { const all = doc?.scenes?.scenes ?? []; return all.find(s => s.id === doc?.scenes?.activeSceneId) ?? all[0] ?? null; };
 // the record of a name a script bound to a whole recipe (sculpt / edits), or null
@@ -22,34 +22,17 @@ function sculptRecord(doc, name) {
 }
 const refusal = error => `${error.code && error.code !== "SCRIPT" ? `${error.code}: ` : ""}${error.message}`;
 
-let recipeFunctions = null;
-/** The JS shape switch (COZYCLAY_JS_SHAPES=1): the host makes every recipe with the Studio's JS functions, as before
- *  the kernel made them; off (the default), the kernel makes them with its own shape maker (crate cc-shape). */
-export const jsShapesOn = env => env?.COZYCLAY_JS_SHAPES === "1";
 /**
- * The answer for each recipe the kernel's `prepare` names. A need the kernel made itself (`made`, asked with
- * `prepare { make: true }`) is its answer as it is. Every other need is made here with the Studio's own functions:
- * normalizeSculptRecipeKeeping (src/sculpt-recipe-partial.js) and sculptStandingBox (src/sculpt-recipe.js), as
- * object.sculpt runs them (src/commands/object-sculpt.js): { recipe, footprint, height, skipped } or { error } with the
- * Studio's sentence. tally ({ kernel, js: { <kind>: n } }), when given, counts who made each need: a need the kernel
- * left to the host counts under the kernel's reason (`host`), one it was not asked to make under "switch".
+ * The answer for each recipe the kernel's `prepare { make: true }` names: the kernel's own (`made`, crate cc-shape, the
+ * port of the Studio's recipe functions), as it is. tally ({ kernel, js }), when given, counts them (js stays {}: the
+ * host makes none).
  */
-export async function prepareRecipes(needs, tally = null) {
+export function prepareRecipes(needs, tally = null) {
 	const out = {};
 	for (const need of needs) {
-		if (need.made) { out[need.name] = need.made; if (tally) tally.kernel++; continue; }
-		if (tally) { const kind = need.host ?? "switch"; tally.js[kind] = (tally.js[kind] ?? 0) + 1; }
-		recipeFunctions ??= Promise.all([import("../../src/sculpt-recipe-partial.js"), import("../../src/sculpt-recipe.js")]).then(([partial, whole]) => ({ keep: partial.normalizeSculptRecipeKeeping, stand: whole.sculptStandingBox }));
-		const { keep, stand } = await recipeFunctions;
-		// a whole recipe (sculpt / edits): the Studio's object tool's own steps (human-kernel-shapes.mjs)
-		if (isSculptNeed(need)) { out[need.name] = await prepareSculpt(need); continue; }
-		const r = keep(need.recipe);
-		if (!r.ok) {
-			const others = (r.skipped ?? []).filter(item => item.error !== r.error).slice(0, 6).map(item => item.error).join(" | ");
-			out[need.name] = { error: `Recipe refused at ${r.error}${others ? `${r.allRefused ? " Every part was refused; the others: " : " Also refused: "}${others}` : ""}` };
-			continue;
-		}
-		out[need.name] = { recipe: r.recipe, ...stand(r.recipe), ...(r.skipped?.length ? { skipped: r.skipped.map(item => ({ id: item.id ?? null, error: item.error })) } : {}) };
+		if (!need.made) throw Object.assign(new Error(`the kernel made no answer for the recipe of ${need.name}`), { code: "KERNEL" });
+		out[need.name] = need.made;
+		if (tally) tally.kernel++;
 	}
 	return out;
 }
@@ -61,10 +44,9 @@ export async function prepareRecipes(needs, tally = null) {
  * writer: the motion writer's route (motion-writer.mjs writerRoute), null for the environment's. onEval as in
  * box-kernel-tools.mjs; onAnswer({ method, answer, ms }): each JSON answer of the kernel's eval and fulfil calls (the
  * run's step log); onRun: each motion run (human-kernel-motion.mjs); onShapes({ kernel, js }): after each eval that
- * needed recipes, who made them (prepareRecipes' tally). env: COZYCLAY_JS_SHAPES (jsShapesOn). deps: runMotion's (tests).
+ * needed recipes, who made them (prepareRecipes' tally). deps: { runScene } in place of the writer's session (tests).
  */
 export function createHumanKernelTools({ kernel, session, words = () => null, figure, env = process.env, writer = null, changed = null, onEval = null, onAnswer = null, onRun = null, onShapes = null, deps = null }) {
-	const jsShapes = jsShapesOn(env);
 	const [box, kernelInspect, tx, render] = createBoxKernelTools({ kernel, session, changed, form: "human" });
 	// inspect("sculpt"): the Studio's description of its sculpt tool and the build guide, as the Studio's agent reads
 	// them with inspect_studio { scope: "actions", ids: ["object.sculpt"] } (human-kernel-shapes.mjs)
@@ -105,10 +87,10 @@ export function createHumanKernelTools({ kernel, session, words = () => null, fi
 			};
 			let observation, sculpted = false;
 			try {
-				const { recipes: needs } = await call("prepare", { script: code, ...(jsShapes ? {} : { make: true }) });
+				const { recipes: needs } = await call("prepare", { script: code, make: true });
 				sculpted = needs.some(isSculptNeed);
 				const tally = { kernel: 0, js: {} };
-				const recipes = needs.length ? await prepareRecipes(needs, tally) : null;
+				const recipes = needs.length ? prepareRecipes(needs, tally) : null;
 				if (needs.length) { try { onShapes?.(tally); } catch { /* advisory */ } }
 				observation = await call("eval", { script: code, ...(recipes ? { recipes } : {}) });
 			} catch (error) { return failed(error); }

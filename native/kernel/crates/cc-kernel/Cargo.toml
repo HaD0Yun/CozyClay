@@ -13,6 +13,8 @@ cc-render = { workspace = true }
 cc-motion = { workspace = true }
 # the object shape maker: the kernel makes a script's recipes itself (prepare { make })
 cc-shape = { workspace = true }
+# the motion answer text: the writer's tool and the answer of a motion ask (told.rs)
+cc-told = { workspace = true }
 
 # The kernel with the tests' measurement double, built for wasm32 by the determinism test.
 [[example]]

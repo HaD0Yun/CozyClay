@@ -15,9 +15,11 @@ use cc_doc::{Document, ErrorCode, KernelError, KernelResult, Store, Value};
 use cc_measure::{Fact, FactKind, MeasureOptions};
 
 pub mod base64;
+mod json_words;
 pub mod motion;
 mod observe;
 pub mod shapes;
+pub mod told;
 
 /// Where a session's facts come from: cc-measure in the kernel, a double in tests.
 pub trait Measure {
@@ -340,8 +342,7 @@ impl Session {
 		let script = params.get("script").and_then(Value::as_str).ok_or_else(|| invalid("\"script\" is the scene script text", "$.params.script"))?;
 		let doc = self.store.doc();
 		let needs = if doc.form() == Form::Human { cc_lang::human::needs_of(script, &cc_lang::declarations_of(doc))? } else { Vec::new() };
-		// `make: true`: each need also carries the kernel's own answer (`made`, cc-shape), or the reason it is left to
-		// the host (`host`), so the host sends the eval the kernel's answers and makes only the rest
+		// `make: true`: each need also carries the kernel's own answer (`made`, cc-shape), which the host sends the eval
 		let make = params.get("make").and_then(Value::as_bool).unwrap_or(false);
 		ok(Value::obj(vec![(
 			"recipes",
@@ -352,10 +353,8 @@ impl Session {
 						let mut row = vec![("name", Value::str(n.name)), ("line", Value::num(n.line as f64))];
 						let made = make.then(|| shapes::make(&Value::obj(vec![("recipe", n.recipe.clone())])));
 						row.push(("recipe", n.recipe));
-						match made {
-							Some(shapes::Made::Answer(answer)) => row.push(("made", answer)),
-							Some(shapes::Made::Host(kind)) => row.push(("host", Value::str(kind))),
-							None => {}
+						if let Some(answer) = made {
+							row.push(("made", answer));
 						}
 						Value::obj(row)
 					})
@@ -508,6 +507,8 @@ pub type MeasureFactory = fn() -> (Box<dyn Measure>, Box<dyn SceneProbe>);
 pub struct Kernel {
 	sessions: BTreeMap<String, Session>,
 	factory: Option<MeasureFactory>,
+	/// The motion writers' tools (told.rs `compile.*`).
+	tools: told::Tools,
 }
 
 impl Kernel {
@@ -587,11 +588,19 @@ impl Kernel {
 				ok(summary)
 			}
 			"motion" => motion::build(params),
-			// `make { needs: [{ name, recipe }] }` -> `{ made: [answer | { host: kind }] }`: prepare's `make` for needs
+			// the motion writer's tool, one per writer session (told.rs)
+			"compile.open" | "compile.call" | "compile.prepare" | "compile.shapes" | "compile.close" => self.tools.handle(method, params),
+			// the motion asks of a session answered by the kernel (told.rs)
+			"answer" => {
+				let name = name.ok_or_else(|| invalid("\"session\" names the session", "$.session"))?;
+				let session = self.sessions.get_mut(name).ok_or_else(|| KernelError::new(ErrorCode::NotFound, format!("no session {name}")))?;
+				told::answer(session, name, params)
+			}
+			// `make { needs: [{ name, recipe }] }` -> `{ made: [answer] }`: prepare's `make` for needs
 			// given outright (the host's replay and the oracle compare it with the JS functions)
 			"make" => {
 				let needs = params.get("needs").and_then(Value::as_arr).ok_or_else(|| invalid("\"needs\" is a list of { name, recipe }", "$.params.needs"))?;
-				ok(Value::obj(vec![("made", Value::Arr(needs.iter().map(|n| match shapes::make(n) { shapes::Made::Answer(a) => a, shapes::Made::Host(kind) => Value::obj(vec![("host", Value::str(kind))]) }).collect()))]))
+				ok(Value::obj(vec![("made", Value::Arr(needs.iter().map(shapes::make).collect()))]))
 			}
 			"close" => {
 				let name = name.ok_or_else(|| invalid("\"session\" names the session", "$.session"))?;
