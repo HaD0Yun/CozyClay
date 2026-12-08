@@ -136,6 +136,7 @@ dependencies = [
  "cc-lang",
  "cc-measure",
  "cc-motion",
+ "cc-pose",
  "cc-render",
  "cc-shape",
  "cc-told",

@@ -3,7 +3,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 const [wasmPath, requestsPath, outPath, handle = "det_handle"] = process.argv.slice(2);
-const { instance } = await WebAssembly.instantiate(readFileSync(wasmPath), {});
+// The kernel links the GPU layer (through the pose crate), whose generated imports no kernel method calls: each gets a
+// throwing stub, as the page's loader gives them (src/kernel/kernel-wasm.js).
+const module = await WebAssembly.compile(readFileSync(wasmPath)), imports = {};
+for (const { module: from, name, kind } of WebAssembly.Module.imports(module)) {
+	if (kind !== "function") throw new Error(`the kernel asks for a ${kind} import (${from}.${name})`);
+	(imports[from] ??= {})[name] = () => { throw new Error(`the kernel called ${from}.${name}`); };
+}
+const instance = await WebAssembly.instantiate(module, imports);
 const { memory, det_alloc } = instance.exports, det_handle = instance.exports[handle];
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 const out = [];
