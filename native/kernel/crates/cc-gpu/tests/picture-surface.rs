@@ -244,3 +244,19 @@ fn lit_program_draws_three_ambient_diffuse() {
 	assert!((got - want).abs() <= 1, "centre {got}, want {want}");
 	assert!(r.skipped.is_empty(), "{:?}", r.skipped);
 }
+
+/// The module checks' case labels summed: how many materials and halos stand behind the cases (with the corpus).
+#[test]
+fn module_check_counts() {
+	let Some(inputs) = cc_gpu::cases::Inputs::from_env() else { return };
+	let num_in = |label: &str, open: &str| -> u64 {
+		label.rfind(open).and_then(|i| label[i + open.len()..].split(|c: char| !c.is_ascii_digit()).next()).and_then(|n| n.parse().ok()).unwrap_or(0)
+	};
+	let looks = cc_gpu::material_look::check(&inputs);
+	let dumped: u64 = looks.iter().filter(|r| r.case.contains("object materials (")).map(|r| num_in(&r.case, " of ")).sum();
+	let surface = cc_gpu::surface_look::check(&inputs);
+	let lit: u64 = surface.iter().map(|r| num_in(&r.case, "(")).sum();
+	let glow = cc_gpu::glow::check(&inputs);
+	let glow_mats: u64 = glow.iter().map(|r| num_in(&r.case, ", ")).sum();
+	println!("picture-surface counts: dumped object materials {dumped} in {} documents; lit materials under the surface look {lit} in {} captures; glow halos {} with {glow_mats} lit materials", looks.iter().filter(|r| r.case.contains("object materials (")).count(), surface.len(), glow.len());
+}
