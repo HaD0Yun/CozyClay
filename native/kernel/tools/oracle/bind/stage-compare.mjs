@@ -17,6 +17,7 @@
 //                 LineGeometry item; lines drawn without a depth test (the measure tool's, mounted before the ghost) are
 //                 not the rail's
 //   planBoard     every item on PLAN_LAYER alone (layers mask 4)
+// and the inset (shot_inset.rs): the inset pane, whether it is drawn and with which camera, against the setup's.
 // A show counts for a kind when either side draws it; it is the same when both lists are the same.
 //
 //   node stage-compare.mjs <corpus furniture dir> <rust out dir> [--report file.json] [--examples 3]
@@ -93,6 +94,7 @@ const strip = (raw, js = false) => { const it = unreset(raw, js); return troika(
 const count = {}, kindsOfDiff = {}, ex = [];
 for (const k of KINDS) count[k] = { shows: 0, same: 0, different: 0, jsOnly: 0, rustOnly: 0, items: 0 };
 let shows = 0, rustMs = 0;
+const inset = { lookThrough: { shows: 0, same: 0, different: 0 }, other: { shows: 0, same: 0, different: 0 } };
 for (const doc of readdirSync(corpus).filter((d) => /^[0-9a-f]{16}$/.test(d)).sort()) {
 	for (const f of readdirSync(join(corpus, doc)).filter((f) => f.endsWith(".json") && f !== "done.json").sort()) {
 		const js = JSON.parse(readFileSync(join(corpus, doc, f), "utf8"));
@@ -100,6 +102,12 @@ for (const doc of readdirSync(corpus).filter((d) => /^[0-9a-f]{16}$/.test(d)).so
 		const rs = existsSync(rf) ? JSON.parse(readFileSync(rf, "utf8")) : {};
 		shows++; rustMs += rs.ms ?? 0;
 		const jk = jsKinds(js.draw.items);
+		{
+			const p = js.setup.insetPane ?? [0, 0, 0, 0], shown = p[2] >= 2 && p[3] >= 2;
+			const d = diff({ insetPane: p, shown, camera: shown ? "plan" : "none" }, rs.inset ?? null);
+			const c = js.show === "look-through" ? inset.lookThrough : inset.other;
+			c.shows++; if (d) c.different++; else c.same++;
+		}
 		for (const k of KINDS) {
 			const a = jk[k].map((i) => strip(js.draw.items[i], true)), b = (rs[k] ?? []).map((it) => strip(it));
 			if (!a.length && !b.length) continue;
@@ -115,6 +123,6 @@ for (const doc of readdirSync(corpus).filter((d) => /^[0-9a-f]{16}$/.test(d)).so
 		}
 	}
 }
-const report = { shows, rustMs: Math.round(rustMs), textItemsBoxLeftOut: textItems, depthTestResetItems: resetDepthTest, count, kindsOfDiff, examples: ex };
-console.log(JSON.stringify({ shows, rustMs: report.rustMs, textItemsBoxLeftOut: textItems, depthTestResetItems: resetDepthTest, count, kindsOfDiff }, null, 1));
+const report = { shows, rustMs: Math.round(rustMs), textItemsBoxLeftOut: textItems, depthTestResetItems: resetDepthTest, count, inset, kindsOfDiff, examples: ex };
+console.log(JSON.stringify({ shows, rustMs: report.rustMs, textItemsBoxLeftOut: textItems, depthTestResetItems: resetDepthTest, count, inset, kindsOfDiff }, null, 1));
 if (reportFile) writeFileSync(reportFile, JSON.stringify(report, null, 1));
