@@ -68,3 +68,51 @@ fn prepass_and_finish_against_the_records() {
 	println!("bind-finish: {cases} traced captures; prepass normals pass {normal_pass}, depth pass {depth_pass}; finish on the port's prepass pass {finish_pass} ({finish_same} byte for byte); prepass {:.1} ms a frame with read-back", prepass_ms / cases.max(1) as f64);
 	assert!(cases > 0, "no traced capture");
 }
+
+/// The contact occlusion (stage-occlusion.js) on the off captures: each capture's beauty list (from_trace) with the
+/// pass a list carries for its document's ao (`occlusion_pass::pass`, as cc-view's finish_look puts it on with the
+/// look off) through the whole graph. Counts the captures where the JS ran the pass and where the port runs it, and
+/// with `CC_BIND_FINISH_OUT=<dir>` writes `<dir>/<doc>/<name>.png` for tools/oracle/picture/compare.mjs (the same
+/// captures through picture-oracle, which adds no pass, are the frames without it).
+#[test]
+fn occlusion_on_the_off_captures() {
+	let Some(inputs) = cc_gpu::cases::Inputs::from_env() else {
+		eprintln!("bind-finish occlusion: skipped (CC_PICTURE_CORPUS and CC_PICTURE_JS are not both set)");
+		return;
+	};
+	let out = std::env::var("CC_BIND_FINISH_OUT").ok().map(std::path::PathBuf::from);
+	let gpu = cc_gpu::Gpu::headless().expect("a GPU device");
+	let mut r = GpuRenderer::new(gpu);
+	let (mut cases, mut js_ran, mut port_runs, mut agree, mut drawn) = (0, 0, 0, 0, 0);
+	for (doc, name) in inputs.captures() {
+		if !name.starts_with("off-") {
+			continue;
+		}
+		let cap = inputs.capture(&doc, &name).expect("capture");
+		let document = cap.document(inputs.corpus()).expect("document");
+		let stage = cc_gpu::trace::active_scene(&document).and_then(|s| s.get("stage"));
+		let ao = cc_gpu::lights::normalize_lighting_opt(stage.and_then(|s| s.get("lighting"))).get("ao").and_then(cc_doc::json::Value::as_f64).unwrap_or(0.0);
+		let ran = cap.calls.iter().any(|c| !c.is_scene && c.material.as_ref().is_some_and(|m| m.uniform("strength").is_some()));
+		let Ok((mut list, _)) = cc_gpu::from_trace::draw_list(&cap) else { continue };
+		cases += 1;
+		list.look.passes.extend(cc_gpu::graph::occlusion_pass::pass(ao));
+		let target = cap.dump.as_ref().and_then(|d| d.target.as_ref()).map(|t| cc_gpu::frame::Target { width: t.num("width").unwrap_or(1920.0) as u32, height: t.num("height").unwrap_or(1080.0) as u32 }).unwrap_or(cc_gpu::frame::Target { width: 1920, height: 1080 });
+		let (tex, log) = cc_gpu::graph::color_texture(&mut r, &list, target).expect("drawn");
+		let runs = log.iter().any(|(n, l)| *n == "occlusion" && l.starts_with("strength"));
+		js_ran += ran as u32;
+		port_runs += runs as u32;
+		agree += (ran == runs) as u32;
+		if let Some(dir) = &out {
+			let mut rgba = read_texture(&r.gpu, &tex, target.width, target.height, 4);
+			cc_gpu::measure::flip_rows(&mut rgba, target.width, target.height);
+			let mut pixels = cc_gpu::frame::Pixels { width: target.width, height: target.height, rgba };
+			cc_gpu::graph::overlays::compose(&mut pixels, &list);
+			std::fs::create_dir_all(dir.join(&doc)).unwrap();
+			std::fs::write(dir.join(&doc).join(format!("{name}.png")), cc_gpu::png::encode_rgba(pixels.width, pixels.height, &pixels.rgba)).unwrap();
+			drawn += 1;
+		}
+		println!("bind-finish occlusion {doc}/{name}: ao {ao}; JS ran {ran}, port runs {runs}");
+	}
+	println!("bind-finish occlusion: {cases} off captures; the JS ran the pass in {js_ran}, the port in {port_runs}, the same decision in {agree}; {drawn} written");
+	assert!(cases > 0, "no off capture");
+}

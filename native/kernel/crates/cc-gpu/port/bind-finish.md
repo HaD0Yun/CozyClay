@@ -13,15 +13,17 @@ list.look.passes = [stage-finish.js {look, tone, exposure, beauty, outlines}]   
   prepass    normal prepass (MeshNormalMaterial, 4 samples, resolved) + depth (sample 0, R32Float)   Frame.normal / prepass_depth
   marks      own lines in white over the solid set's depth (viewport lists)                         Frame.marks
   toon       finish::finish_textures: the quad on GPU textures, no read-back                         Frame.out (RGBA8, sRGB bytes)
-  occlusion  not bound (see below)
-  composite  editor layers (Layer::ViewOnly) over the finished picture with the prepass depth (viewport lists)
+  occlusion  stage-occlusion.js {strength}: depth prepass (half size past 960 px), occlusion, blur, multiply   scene colour or Frame.out
+  composite  editor layers (Layer::ViewOnly) over the finished picture with the beauty set's depth (viewport lists)
 ```
 
 - `finish::finish_pass` (CPU buffers, the module check) now uploads and calls `finish::finish_textures` (the same quad);
   the FullScreenQuad uv triangle and GL row order are kept; the pipeline is made once per device.
-- `cc-view scene/finish_look.rs`: `passes_for(form, toon_on)` answers stage-finish-view.jsx's choice through
-  `composite::look_for`; `passes(stage, show)` (what `build.rs` calls) answers the setting's default for a human project
-  (toon), because neither the stage nor `EditorShow` holds the project's form or the view setting.
+- `cc-view scene/finish_look.rs`: `passes_for(stage, form, toon_on)` answers stage-finish-view.jsx's choice through
+  `composite::look_for`, and with the look off the contact occlusion when normalizeLighting's `ao` > 0
+  (`occlusion_pass::pass`, as stage-sky.jsx installs it); `passes(stage, show)` (what `build.rs` calls) answers the
+  setting's default for a human project (toon), because neither the stage nor `EditorShow` holds the project's form or
+  the view setting.
 - Two kinds of list: a traced beauty draw (from_trace: params `tone`, `exposure` only) is the finish's beauty already;
   a viewport list (`beauty: false`, `outlines: false`) keeps the stage's tone and own lines, so the graph draws the
   beauty itself (tone and exposure of the look, own lines and editor layers out) and runs the effects slot again on it.
@@ -32,6 +34,7 @@ list.look.passes = [stage-finish.js {look, tone, exposure, beauty, outlines}]   
 cd native/kernel; P=<picture corpus>; N=<notes>
 CC_PICTURE_CORPUS=$P CC_PICTURE_JS=$P/js-mac-b cargo test -j 2 -p cc-gpu --test traces -- --exact finish|composite|occlusion --nocapture
 CC_PICTURE_CORPUS=$P CC_PICTURE_JS=$P/js-mac-b cargo test -j 2 --release -p cc-gpu --test bind-finish -- --nocapture --test-threads 1
+  (CC_BIND_FINISH_OUT=<dir>: the off captures with their occlusion pass written for compare.mjs --only 'off-')
 cargo run -j 2 --release -p cc-gpu --example picture-oracle -- $P/js-mac-b $N/on toon-     (and plain-; the filter is a substring)
 CC_GPU_PASSES_OFF=prepass,marks,toon,occlusion,composite  (the same, into $N/off)
 node tools/oracle/picture/compare.mjs $P/js-mac-b $N/on --only 'toon-|plain-' --out $N/on.json
@@ -51,14 +54,17 @@ cargo run -j 2 --release -p cc-viewport --example viewport-picture -- <copy of t
 | per frame, on vs off (plain 33) | - | equal (mean of means 4.063 both) |
 | viewport, 24 sheet frames, default look | 0/24, median mean 52.1, edge F1 0.820 | 0/24, median mean 49.3, edge F1 0.833 |
 | 87 screen cases (camera, selection, doc) | 87/87 each | 87/87 each |
+| occlusion: off captures where the pass runs, JS vs port | 78 of 96 (JS) | not drawn; with the lane's list pass: 78, same decision 96/96 |
+| occlusion: off frames, pass on vs off, mean d to JS (84 of 96 same size) | - | closer 20, further 47, same 17; median +0.11, 2 further than 0.5; mean of means 19.21 -> 19.12 |
 
 ## Changes taken from Rust (policy) and stand-ins
 
 1. The beauty is the device's RGBA8 canvas-like colour, not a half-float target: display values quantised to 8 bits
    before the quad (frame.rs has no half-float scene target). Plain frames come out byte-equal to the scene.
 2. The prepass depth is sample 0 of the 4-sample depth as R32Float (the JS reads an UnsignedInt depth texture
-   resolved by the browser): 3 of 50 traced captures differ beyond 1e-6 on 2-33 % of pixels; the finish over them still
-   passes.
+   resolved by the browser): 3 of 50 traced captures differ beyond 1e-6 on 2-33 % of pixels, every differing pixel on
+   one side (ours nearer in two, farther in one) by at most 3.2e-5, no surface missing or added: depth precision, not
+   coverage. The finish over them still passes.
 3. `cozyGlass` (frame.rs cannot carry userData): a physical material with transmission 0, transparent, not writing
    depth, at `GLASS_PANE_OPACITY` is read as the glass pane stage-finish-surface.js leaves (949 nodes in the corpus,
    every one of them so).
@@ -67,14 +73,17 @@ cargo run -j 2 --release -p cc-viewport --example viewport-picture -- <copy of t
 5. A traced list's own lines are drawn in the prepass: they are the lines the finish's walk did not see (hand lines
    that come on during the draw: 4,571 drawn in the JS prepass, all of them in the beauty too); the lines the walk
    hid are not in a traced list, so a traced frame has no marks (498 of 561 toon captures had marks in the JS).
-6. The composite lays the editor layers on premultiplied with the prepass depth (not the beauty's), and an editor item
-   that wrote no depth is always shown.
+6. The composite lays the editor layers on premultiplied over the depth of the beauty set drawn again at one sample
+   (the device's multisampled scene depth is not bindable; a sprite's quad is not in it), the furniture drawn at one
+   sample (the canvas draws it multisampled), and an editor item that wrote no depth is always shown.
+7. The occlusion's prepass depth is Depth32Float (the JS's UnsignedInt depth texture), and its multiply lands on the
+   resolved 8-bit scene colour (the JS multiplies the 4-sample half-float target before its resolve).
 
 ## Not bound
 
 | what | why |
 |---|---|
-| occlusion (stage-occlusion.js) over the off look | no list carries the stage's ao (from_trace and cc-view add no pass), and no measure reaches it (the viewport's default is toon; the off captures' lists have no pass): not drawn, `occlusion_pass::PROGRAM` names the pass a list would carry |
+| the occlusion pass on traced lists | from_trace adds no `stage-occlusion.js` pass to an off capture's list, so picture-oracle draws the off frames without it; the lane test adds it from the document's ao |
 | marks of a traced list | from_trace keeps only shown nodes (item 5) |
 | the form and the view setting in `build.rs` | bind-stage's file: it should call `finish_look::passes_for(doc.form, setting)` |
 | `Item::outline` in cc-view lists | build.rs sets false for every item; the lane's pass says `outlines: false` until it is `!noInk` |

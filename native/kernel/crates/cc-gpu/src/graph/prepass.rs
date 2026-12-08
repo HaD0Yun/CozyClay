@@ -74,6 +74,8 @@ pub enum Kind {
 	Normal,
 	/// MeshBasicMaterial with colorWrite false, double sided, polygon offset (1, 1): depth only.
 	DepthOnly,
+	/// MeshBasicMaterial with colorWrite false, double sided, no offset: depth only (stage-occlusion.js's prepass).
+	Depth,
 	/// LineBasicMaterial white, depth test, no depth write (marks).
 	WhiteLines,
 }
@@ -150,7 +152,7 @@ impl<'a> Solid<'a> {
 					// no blending (the normal material's NoBlending; the white lines are opaque)
 					let (entry, write) = match kind {
 						Kind::Normal => ("fs_normal", wgpu::ColorWrites::ALL),
-						Kind::DepthOnly => ("fs_white", wgpu::ColorWrites::empty()),
+						Kind::DepthOnly | Kind::Depth => ("fs_white", wgpu::ColorWrites::empty()),
 						Kind::WhiteLines => ("fs_white", wgpu::ColorWrites::ALL),
 					};
 					let targets = format.map(|f| [Some(wgpu::ColorTargetState { format: f, blend: None, write_mask: write })]);
@@ -190,7 +192,7 @@ impl<'a> Solid<'a> {
 		let color_attachment = color.as_ref().map(|(v, resolve, load, _)| wgpu::RenderPassColorAttachment { view: v, depth_slice: None, resolve_target: *resolve, ops: wgpu::Operations { load: *load, store: wgpu::StoreOp::Store } });
 		let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
 			label: Some("finish solid"),
-			color_attachments: &[color_attachment],
+			color_attachments: if color_attachment.is_some() { std::slice::from_ref(&color_attachment) } else { &[] },
 			depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: depth, depth_ops: Some(wgpu::Operations { load: depth_load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
 			timestamp_writes: None,
 			occlusion_query_set: None,

@@ -7,8 +7,11 @@
 //!
 //! The furniture is drawn alone by the device's scene draw (one sample, transparent clear) and laid on `Frame.out`
 //! premultiplied (src One, dst OneMinusSrcAlpha: what normal blending onto the finished picture gives for one
-//! layer), where its depth is in front of the prepass depth or it wrote none (drawn without a depth test).
-use super::prepass::editor_layer;
+//! layer), where its depth is in front of the depth of the finish's beauty draw (`drawn.depthTexture`) or it wrote
+//! none (drawn without a depth test). The device's multisampled scene depth is not bindable, so the beauty's depth is
+//! drawn again here, one sample: every item the beauty draws (not the editor's, not an own line) whose material
+//! writes depth, positions only (a sprite's camera-facing quad is not drawn: [`Solid`] has no sprite program).
+use super::prepass::{editor_layer, is_own_line, target, Kind, Solid};
 use super::Frame;
 use crate::device::GpuRenderer;
 use crate::finish;
@@ -17,7 +20,7 @@ use crate::frame::*;
 const WGSL: &str = r#"
 @group(0) @binding(0) var furniture: texture_2d<f32>;
 @group(0) @binding(1) var furniture_depth: texture_depth_2d;
-@group(0) @binding(2) var set_depth: texture_2d<f32>;
+@group(0) @binding(2) var set_depth: texture_depth_2d;
 struct QuadOut { @builtin(position) position: vec4<f32> };
 @vertex fn vs(@builtin(vertex_index) i: u32) -> QuadOut {
 	var p = array<vec2<f32>, 3>(vec2(-1.0, -3.0), vec2(-1.0, 1.0), vec2(3.0, 1.0));
@@ -30,7 +33,7 @@ struct QuadOut { @builtin(position) position: vec4<f32> };
 	let c = textureLoad(furniture, at, 0);
 	if (c.a <= 0.0) { discard; }
 	let d = textureLoad(furniture_depth, at, 0);
-	let s = textureLoad(set_depth, at, 0).x;
+	let s = textureLoad(set_depth, at, 0);
 	if (d < 1.0 && d > s) { discard; }
 	return c;
 }
@@ -41,7 +44,20 @@ pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 	if pl.beauty_drawn || !f.list.items.iter().any(|it| it.visible && editor_layer(it)) {
 		return Ok(());
 	}
-	let (Some(out), Some(set_depth)) = (f.out.as_ref(), f.prepass_depth.as_ref()) else { return Ok(()) };
+	let Some(out) = f.out.as_ref() else { return Ok(()) };
+	let list = f.list;
+	let writes_depth = |it: &Item| it.materials.iter().any(|m| match list.materials.get(m.0 as usize) {
+		Some(Material::Sprite { .. }) | None => false,
+		Some(Material::Standard { base, .. } | Material::Physical { base, .. } | Material::Basic { base, .. } | Material::Normal { base, .. } | Material::Matcap { base, .. } | Material::Line { base, .. } | Material::Program { base, .. }) => base.depth_write,
+	});
+	let set = Solid::of(list, |_, it| !editor_layer(it) && !is_own_line(list, it) && writes_depth(it));
+	let set_depth = target(&r.gpu, "finish beauty depth", f.target, 1, wgpu::TextureFormat::Depth32Float, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING);
+	{
+		let mut enc = r.gpu.device.create_command_encoder(&Default::default());
+		set.draw(&r.gpu, &mut enc, Kind::Depth, None, &set_depth.create_view(&Default::default()), wgpu::LoadOp::Clear(1.0), 1);
+		r.gpu.queue.submit([enc.finish()]);
+	}
+	let set_depth = &set_depth;
 	let mut furniture = f.list.clone();
 	for it in furniture.items.iter_mut() {
 		if !editor_layer(it) {
