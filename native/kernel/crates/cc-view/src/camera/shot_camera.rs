@@ -64,21 +64,22 @@ impl ShotScene {
 	/// take moves them: a take's root, a route's carry and a placement key are screen-scene's and cc-motion's), no
 	/// follow or rail track.
 	pub fn of(scene: &Value) -> ShotScene {
-		ShotScene::with_placement(scene, &|c, _| c.clone())
+		ShotScene::with_placement(scene, &Placed::as_stored)
 	}
 
 	/// The envelope with the cast placed at each frame by `place(character, frame)` (camera-direction.js
 	/// `createShotSubjectSampler`: root-path.js `placementAt` and the parent carry, screen-scene's): the anchor
 	/// track, the follow subject track and the rail aims read the placed rows.
-	pub fn with_placement(scene: &Value, place: &dyn Fn(&Value, f64) -> Value) -> ShotScene {
+	pub fn with_placement(scene: &Value, place: &dyn Fn(&Value, f64) -> Placed) -> ShotScene {
+		let subjects = static_anchor_track(scene, place);
 		let sd = scene.get("shotDocument").unwrap_or(&Value::Null);
 		let anchor = active_character(scene).map(|c| (c.get("x").and_then(Value::as_f64).unwrap_or(f64::NAN), c.get("z").and_then(Value::as_f64).unwrap_or(f64::NAN)));
 		ShotScene {
 			frame_count: sd.get("frameCount").and_then(Value::as_f64),
 			shots: sd.get("shots").and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default(),
 			anchor,
-			anchor_track: Some(static_anchor_track(scene, place).iter().map(|p| p.map(|p| (p[0], p[2]))).collect()),
-			camera_track: Some(static_camera_track(scene, place)),
+			anchor_track: Some(subjects.iter().map(|p| p.map(|p| (p[0], p[2]))).collect()),
+			camera_track: Some(static_camera_track(scene, &subjects, place)),
 			fov_deg: None,
 			filmback: filmback_of(scene),
 		}
@@ -89,14 +90,12 @@ impl ShotScene {
 /// cast where the document places it: the subject track and the rail aims from placed positions, no posed bodies
 /// (a take v3's joints are motion3's), the timeline at 24 fps (TIMELINE_FPS) and the scene lens 45 degrees (the
 /// shots domain's default `fovDeg`, which the document does not store).
-pub fn static_camera_track(scene: &Value, place: &dyn Fn(&Value, f64) -> Value) -> Vec<Option<Framing>> {
+pub fn static_camera_track(scene: &Value, track: &[Option<[f64; 3]>], place: &dyn Fn(&Value, f64) -> Placed) -> Vec<Option<Framing>> {
 	let shots = scene.path(&["shotDocument", "shots"]).and_then(Value::as_arr).unwrap_or(&[]);
 	if shots.iter().all(|s| s.path(&["camera", "mode"]).and_then(Value::as_str).is_none_or(|m| m == "keys")) {
 		// every shot keys its camera: buildShotCameraTracks answers nothing but empty frames
-		let n = static_anchor_track(scene, place).len();
-		return vec![None; n];
+		return vec![None; track.len()];
 	}
-	let track = static_anchor_track(scene, place);
 	let characters = scene.path(&["stage", "characters"]).and_then(Value::as_arr).unwrap_or(&[]);
 	let objects = scene.get("objects").and_then(Value::as_arr).unwrap_or(&[]);
 	let active = characters.first().and_then(|c| c.get("id")).and_then(Value::as_str);
@@ -104,21 +103,21 @@ pub fn static_camera_track(scene: &Value, place: &dyn Fn(&Value, f64) -> Value) 
 		// subjectsCenter(state.at(shot, shot.startFrame)).rot: the first named subject's facing where it is placed
 		let start = shot.get("startFrame").and_then(Value::as_f64).unwrap_or(0.0);
 		let subjects = super::framing::shot_subjects(Some(shot), characters, active, objects);
-		subjects.first().map(|c| place(c, start)).and_then(|c| c.get("rot").and_then(Value::as_f64)).unwrap_or(0.0)
+		subjects.first().map_or(0.0, |c| place(c, start).rot)
 	};
 	let aim_at = |id: &str, frame: f64| -> Option<[f64; 3]> {
 		let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64);
 		if let Some(row) = characters.iter().find(|c| c.get("id").and_then(Value::as_str) == Some(id)) {
 			let placed = place(row, frame);
-			let c = &placed;
-			let scale = super::framing::body_scale(c);
-			return Some([num(c, "x").unwrap_or(f64::NAN), num(c, "y").unwrap_or(0.0) + 0.75 * super::shot::SUBJECT_HEIGHT_M * scale, num(c, "z").unwrap_or(f64::NAN)]);
+			let scale = super::framing::body_scale(row);
+			// castAimPoint: the placed x and z, the row's own y (`character.y ?? 0`) plus the chest
+			return Some([placed.x, Placed::as_stored(row, frame).y + 0.75 * super::shot::SUBJECT_HEIGHT_M * scale, placed.z]);
 		}
 		let o = objects.iter().find(|o| o.get("id").and_then(Value::as_str) == Some(id))?;
 		Some([num(o, "x").unwrap_or(f64::NAN), num(o, "y").unwrap_or(f64::NAN) + (num(o, "height").unwrap_or(0.0) * num(o, "scaleY").unwrap_or(1.0)) / 2.0, num(o, "z").unwrap_or(f64::NAN)])
 	};
 	let inputs = super::camera_direction::TrackInputs {
-		subject_track: &track,
+		subject_track: track,
 		fps: 24.0,
 		yaw_deg_of: &yaw_deg_of,
 		aim_at: &aim_at,
@@ -360,23 +359,47 @@ pub fn point_on_track(track: &[Option<(f64, f64)>], frame: f64) -> Option<(f64, 
 
 /// `shotSubjectTrack(cast)` with every subject where the document places it: per frame the middle of the frame's
 /// shot's named visible cast (shot-subjects.js `shotSubjects`, `subjectsCenter`), None where there is none.
-pub fn static_anchor_track(scene: &Value, place: &dyn Fn(&Value, f64) -> Value) -> Vec<Option<[f64; 3]>> {
+pub fn static_anchor_track(scene: &Value, place: &dyn Fn(&Value, f64) -> Placed) -> Vec<Option<[f64; 3]>> {
 	let sd = scene.get("shotDocument").unwrap_or(&Value::Null);
 	let shots = sd.get("shots").and_then(Value::as_arr).unwrap_or(&[]);
 	let frame_count = sd.get("frameCount").and_then(Value::as_f64).unwrap_or(1.0).max(1.0) as usize;
 	let characters = scene.path(&["stage", "characters"]).and_then(Value::as_arr).unwrap_or(&[]);
 	let objects = scene.get("objects").and_then(Value::as_arr).unwrap_or(&[]);
 	let active = characters.first().and_then(|c| c.get("id")).and_then(Value::as_str);
+	// the named visible cast depends on the frame only through its shot: found once per shot (and once for gaps)
+	let mut named: std::collections::HashMap<i64, Vec<&Value>> = std::collections::HashMap::new();
 	(0..frame_count)
 		.map(|frame| {
-			let shot = shot_at_frame(shots, frame as f64);
-			let subjects: Vec<Value> = super::framing::shot_subjects(shot, characters, active, objects).into_iter().map(|c| place(c, frame as f64)).collect();
+			let index = super::cuts::shot_index_at_frame(shots, frame as f64);
+			let cast = named.entry(index).or_insert_with(|| super::framing::shot_subjects(shots.get(index.max(0) as usize).filter(|_| index >= 0), characters, active, objects));
+			let subjects: Vec<Placed> = cast.iter().map(|c| place(c, frame as f64)).collect();
 			if subjects.is_empty() {
 				return None;
 			}
+			// subjectsCenter: `entry[axis] ?? 0` summed in order, over the count
 			let n = subjects.len() as f64;
-			let mean = |k: &str| subjects.iter().fold(0.0, |sum, e| sum + e.get(k).and_then(Value::as_f64).unwrap_or(0.0)) / n;
-			Some([mean("x"), mean("y"), mean("z")])
+			let mean = |a: fn(&Placed) -> f64| subjects.iter().fold(0.0, |sum, e| sum + a(e)) / n;
+			Some([mean(|e| e.x), mean(|e| e.y), mean(|e| e.z)])
 		})
 		.collect()
+}
+
+/// Where a cast row stands at a frame (what the camera reads of a placed row): x, y, z (`?? 0` read as 0) and rot.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Placed {
+	pub x: f64,
+	pub y: f64,
+	pub z: f64,
+	pub rot: f64,
+}
+
+impl Placed {
+	/// The row where the document places it (no take, route, placement key or carry moves it).
+	pub fn as_stored(row: &Value, _frame: f64) -> Placed {
+		let n = |k: &str| match row.get(k) {
+			None | Some(Value::Null) => 0.0,
+			Some(v) => v.as_f64().unwrap_or(f64::NAN),
+		};
+		Placed { x: n("x"), y: n("y"), z: n("z"), rot: n("rot") }
+	}
 }
