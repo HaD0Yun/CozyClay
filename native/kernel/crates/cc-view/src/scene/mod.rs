@@ -33,11 +33,22 @@ pub mod scene_light_place;
 pub mod scene_lights;
 pub mod scene_objects;
 pub mod sculpt_part_outline;
+pub mod sculpt_parts;
 pub mod skin;
 pub mod stable_items;
 pub mod stage_attach_frames;
 pub mod stage_characters;
 pub mod world_scale;
+pub mod js;
+pub mod three_object;
+pub mod three_geometry;
+pub mod convex_hull;
+pub mod looks;
+pub mod earcut;
+pub mod text_geometry;
+pub mod build;
+#[cfg(test)]
+mod oracle_scene;
 
 /// What the oracle records of one drawn item beside the draw list (page.js DRAW): `Mesh`, `LineSegments`, `Line`,
 /// `Points`, `Sprite`, `InstancedMesh` or `SkinnedMesh`; the three.js name; the layers mask; the owner marks of its
@@ -50,6 +61,16 @@ pub struct ItemInfo {
 	pub owner: Value,
 	/// three.js material type names, one per material (`MeshStandardMaterial`, ...).
 	pub material_types: Vec<String>,
+	/// matrixWorld in f64, as three.js keeps it (the draw list's transform is its f32 copy).
+	pub world: [f64; 16],
+	/// page.js `geo(g)` of the item's geometry.
+	pub geometry: Value,
+	/// `instances` of an InstancedMesh (its count), else None.
+	pub instances: Option<u32>,
+	/// Which part of the App's Canvas draws it, in mount order: `floor`, `props`, `skin`, `cast`. The other lanes'
+	/// parts go between them as App.jsx mounts them: the key-light puck before `floor`; the ghosts, gizmos,
+	/// editor handles, plan board and camera marks after `cast` (session.rs joins them).
+	pub part: &'static str,
 }
 
 /// A draw: the list and, item by item (same order as `list.items`), what the oracle reads; lights' owners likewise.
@@ -58,29 +79,43 @@ pub struct SceneDraw {
 	pub list: DrawList,
 	pub info: Vec<ItemInfo>,
 	pub light_owners: Vec<Value>,
+	/// page.js's light entries (type, colour, intensity, world, target, ...), in traverse order.
+	pub lights: Vec<Value>,
+	/// The scene's background (hex) and fog (`{ color, near, far, density }`), as page.js reads them.
+	pub background: Value,
+	pub fog: Value,
 }
 
-/// What the editor shows that is not in the document: selection, the gizmo tool, which views are on.
-#[derive(Debug, Clone, Default)]
+/// What the editor shows that is not in the document: selection, the gizmo tool, which views are on, the UI theme.
+#[derive(Debug, Clone)]
 pub struct EditorShow {
 	pub selection: Vec<String>,
 	pub gizmo_mode: String,
 	pub grid: bool,
 	pub preview: bool,
+	/// The UI theme is light (the oracle's page and the Studio's default reading of the system theme there).
+	pub light_theme: bool,
+}
+
+impl Default for EditorShow {
+	fn default() -> EditorShow {
+		EditorShow { selection: Vec::new(), gizmo_mode: String::new(), grid: false, preview: false, light_theme: true }
+	}
 }
 
 /// The document at `frame` as drawn through `cams` (scene order as three.js traverses it).
 pub fn draw_at(doc: &Value, frame: u32, cams: &ViewCams, setup: &Setup, show: &EditorShow) -> SceneDraw {
-	todo!("screen-scene: the Canvas children of App.jsx at a frame")
+	build::draw_at(doc, frame, cams, setup, show)
 }
 
 /// The oracle's draw shape without cameras (`items`, `lights`, `background`, `fog`): page.js DRAW.
 pub fn summary(draw: &SceneDraw) -> Value {
-	todo!("screen-scene: page.js DRAW over the draw list")
+	build::summary(draw)
 }
 
 /// `objectSize(record)` of scene-objects.js: `{ width, height, depth, ... }` as the JS returns it. Port this first:
 /// screen-camera (framing, orbit pivot) and screen-handles (gizmo origin) call it.
 pub fn object_size(record: &Value) -> Value {
-	todo!("screen-scene: scene-objects.js objectSize")
+	let size = js::object_size(record);
+	Value::obj(vec![("width", Value::Num(size[0])), ("height", Value::Num(size[1])), ("depth", Value::Num(size[2]))])
 }
