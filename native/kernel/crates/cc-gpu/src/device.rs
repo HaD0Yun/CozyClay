@@ -502,6 +502,11 @@ impl GpuRenderer {
 				}
 			}
 		}
+		// a colour picture without its lit surfaces is not the document's picture: refused with the cause; a program
+		// the device does not have (an effect's own) is drawn around and named in `skipped`
+		if let Some((name, n)) = self.skipped.iter().find(|(name, _)| name.starts_with("lit (")) {
+			return Err(GpuError(format!("{n} draws need {name}")));
+		}
 		if draws.iter().any(|(_, d)| d.program == Program::Lit) {
 			self.module(Program::Lit)?;
 		}

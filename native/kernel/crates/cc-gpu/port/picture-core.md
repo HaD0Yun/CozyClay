@@ -31,7 +31,7 @@ gizmo layer).
 | pass frames (`pass-*`, picture pass line) | 222 of 234: normal 117 of 117, depth 105 of 117; median mean d 0.055 |
 | floor (the JS page, Mac against the box, same frames) | 234 of 234, median mean d 0.027, smallest share within 8 0.998 |
 | lane test on the box (cargo 1.96, Vulkan, RTX 3070) | builds, 4 of 4 tests pass |
-| plain and other frames | not measured: their materials are lit (picture-surface, picture-light) and the plain look is a finish (picture-finish) |
+| the other 690 captures | not drawn, refused with the cause: 594 (toon and plain) carry the finish look as a screen pass (`stage-finish.js`, picture-finish's `finish_pass`), 96 (off) need the lit program (picture-surface's `lit::WGSL`) |
 
 The 12 frames that differ: 9 depth frames of 4 documents with effect meshes (`userData.ownDepth`: their own
 ShaderMaterial draws its distance in the depth plate; that program is picture-finish's `effect_meshes::WGSL`, so the

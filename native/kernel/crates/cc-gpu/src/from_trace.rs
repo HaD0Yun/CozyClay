@@ -596,6 +596,18 @@ pub fn draw_list(capture: &Capture) -> Result<(DrawList, Extra), String> {
 		textures: HashMap::new(),
 	};
 	conv.list.look.background = background_of(&mut conv, &dump.scene);
+	// the finish look (stage-capture.jsx: only without an override material) as the list's screen pass; its whole
+	// setting stays in Extra::finish_look for picture-finish
+	if let (Some(f), None) = (&conv.extra.finish_look, &conv.extra.override_kind) {
+		let mut params = vec![];
+		if let Some(t) = f.get("tone").and_then(Value::as_f64) {
+			params.push(("tone".to_string(), Param::Int(t as i32)));
+		}
+		if let Some(e) = f.get("exposure").and_then(Value::as_f64) {
+			params.push(("exposure".to_string(), Param::Float(e as f32)));
+		}
+		conv.list.look.passes.push(Pass { program: "stage-finish.js".into(), params });
+	}
 	if conv.extra.background_intensity != 1.0 || conv.extra.background_blurriness != 0.0 {
 		conv.extra.note("background intensity or blurriness other than 1, 0");
 	}
