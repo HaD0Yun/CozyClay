@@ -119,7 +119,7 @@ fn thing(source: Source, at: [f64; 3], turn: f64) -> Thing {
 	let (w, d, h) = answered(&source.key()).unwrap_or((1.0, 1.0, 1.0));
 	let mut block = Block::plain(w * source.scale[0], h * source.scale[1], d * source.scale[2], None);
 	block.part = Some(Box::new(PartOf { shape: MARK.to_string(), rot: None, round: None, keys: source.keys() }));
-	Thing { at, turn, blocks: vec![block] }
+	Thing::still(at, turn, vec![block])
 }
 
 /// The scale a record of this thing stores, when it is a sculpt.
