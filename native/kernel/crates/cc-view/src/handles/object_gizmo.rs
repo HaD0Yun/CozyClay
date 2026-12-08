@@ -424,3 +424,50 @@ pub fn apply_drag(g: &Gizmo, drag: &mut Drag, cam: &CamState, pane: &Rect, x: f6
 		}
 	}
 }
+
+/// object-travel.js `wrapDegrees`.
+fn wrap_degrees(value: f64) -> f64 {
+	let wrapped = (((value + 180.0) % 360.0) + 360.0) % 360.0 - 180.0;
+	if wrapped == -180.0 {
+		180.0
+	} else {
+		wrapped
+	}
+}
+
+/// App.jsx `gizmoSceneObject`: the selected record as it is DRAWN at `frame` (object-travel.js `sceneObjectsAt`
+/// over the take's object tracks: a routed or take-carried record, or one under a travelling parent, stands where
+/// its travel matrix puts it, its yaw or XYZ turn read back by `recordAt`). The gizmo stands on it; drags still
+/// read the authored record. An attached prop and an unmoved record are returned as they are.
+/// JOIN NOTE (bind-input, handles/mod.rs `primary_gizmo`): hand the primary gizmo this record so the pickers stand
+/// where the gizmo is drawn (furniture/gizmo.rs draws on it).
+pub fn drawn_record(doc: &Value, frame: u32, object: &Value) -> Value {
+	use crate::scene::object_travel::{scene_object_travel_matrix_at, Tracks};
+	use crate::scene::three_object as t;
+	let scene = doc.get("scene").unwrap_or(&Value::Null);
+	let authored = scene.get("objects").and_then(Value::as_arr).unwrap_or(&[]);
+	let characters = scene.path(&["stage", "characters"]).and_then(Value::as_arr).unwrap_or(&[]);
+	let frame_count = scene.path(&["shotDocument", "frameCount"]).and_then(Value::as_f64).filter(|f| f.is_finite()).unwrap_or(0.0);
+	let Some(id) = object.get("id").and_then(Value::as_str) else { return object.clone() };
+	if object.get("attach").map_or(false, |a| !a.is_null()) {
+		return object.clone();
+	}
+	let owned = crate::scene::props::cast_tracks(characters);
+	let Some(m) = scene_object_travel_matrix_at(authored, id, frame as f64, &Tracks(&owned), frame_count) else { return object.clone() };
+	let (p, q, _) = t::decompose(&m);
+	let mut next = object.clone();
+	next.set("x", Value::Num(p[0]));
+	next.set("y", Value::Num(p[1]));
+	next.set("z", Value::Num(p[2]));
+	let zero = |k: &str| object.get(k).and_then(Value::as_f64).unwrap_or(0.0) == 0.0;
+	let deg = math::PI / 180.0;
+	if zero("rotX") && zero("rotZ") && q[0].abs() < 1e-9 && q[2].abs() < 1e-9 {
+		next.set("rot", Value::Num(wrap_degrees((2.0 * math::atan2(q[1], q[3])) / deg)));
+	} else {
+		let e = super::three::euler_xyz_from_quat(q);
+		next.set("rotX", Value::Num(e[0] / deg));
+		next.set("rot", Value::Num(e[1] / deg));
+		next.set("rotZ", Value::Num(e[2] / deg));
+	}
+	next
+}
