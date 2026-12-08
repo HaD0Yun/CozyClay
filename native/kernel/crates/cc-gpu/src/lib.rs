@@ -7,6 +7,62 @@
 
 pub mod frame;
 
+// Group picture (PORT-PICTURE.md). The map's files, read only for lanes: the JS original's records, the measures,
+// the cases a check reads, a producer's fragment, PNG writing.
+pub mod cases;
+pub mod fragment;
+pub mod measure;
+pub mod png;
+pub mod trace;
+// lane picture-core
+pub mod from_trace;
+pub mod device;
+pub mod order;
+pub mod unlit;
+pub mod output;
+pub mod background;
+pub mod passes;
+pub mod capture;
+pub mod overlay;
+pub mod pick;
+// lane picture-surface
+pub mod lit;
+pub mod env_light;
+pub mod pmrem;
+pub mod transmission;
+pub mod surface_look;
+pub mod material_look;
+pub mod glow;
+// lane picture-light
+pub mod lights;
+pub mod shadow;
+pub mod shadow_fit;
+pub mod stage_set;
+pub mod hdr;
+// lane picture-finish
+pub mod finish;
+pub mod occlusion;
+pub mod composite;
+pub mod effects;
+pub mod effect_meshes;
+// lane picture-figure
+pub mod looks;
+pub mod look_parts;
+pub mod look_solids;
+pub mod look_block;
+pub mod look_box;
+pub mod look_cube;
+pub mod look_capsule;
+pub mod look_mannequin;
+pub mod look_loft;
+pub mod look_slab;
+pub mod look_stick;
+pub mod skin_pose;
+pub mod rig;
+pub mod part_colours;
+pub mod characters;
+pub mod text;
+
 use std::future::Future;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
