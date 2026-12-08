@@ -8,12 +8,13 @@ import { loadViewWasm } from "./view-wasm.js";
 import { frameEvent, viewEvent } from "./view-events.js";
 
 const DOM_EVENTS = ["pointerdown", "pointermove", "pointerup", "wheel", "keydown", "keyup"];
+let installs = 0;
 
 /**
  * Installs the session's listeners and its QA hook. `frameNow()` reads the page's playhead. Answers the uninstall.
  * The session opens when `open(setup, state)` is called (the hook; the page or a tool reads both from the page).
  */
-export async function installKernelView({ frameNow = () => globalThis.__cozyclay?.tlFrame ?? 0, view = "main", target = globalThis } = {}) {
+export async function installKernelView({ frameNow = () => globalThis.__cozyclay?.tlFrame ?? 0, view = `main-${++installs}`, target = globalThis } = {}) {
 	const kernel = await loadViewWasm();
 	let opened = false, frame = null, last = null, inputs = 0, failed = null, moves = [];
 	const send = events => {

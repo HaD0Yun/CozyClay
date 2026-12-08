@@ -9,17 +9,21 @@ import { createSceneKernel } from "./scene-kernel.js";
 import { pageAdapter } from "./page-adapter.js";
 import { createHubLink, setKernelFollower } from "./kernel-link.js";
 import { sceneDifferences, activeScene } from "./kernel-doc.js";
+import { normalizeSceneForm } from "../scene-form.js";
 
 let started = 0;
 
 export async function startHumanKernel(appContext) {
+	// the open project's form as its store holds it now: a box project that opens into this page (the form changes in
+	// the same store edit the load makes, before App's effect stops this start) is the box kernel's, never this bridge's
+	const human = () => normalizeSceneForm(appContext.storeDomain("scenes")?.metadata?.().form) !== "box";
 	const kernel = await loadKernelWasm();
 	const page = pageAdapter(appContext);
 	const link = createHubLink();
 	// one session per start: a page that starts again (React's development replay, another project) never shares one
 	const bridge = createSceneKernel({ page, kernel, link, session: `page-human-${++started}` });
-	await bridge.own();
-	const stopSettled = appContext.onDocumentSettled(kind => bridge.settled(kind));
+	if (human()) await bridge.own();
+	const stopSettled = appContext.onDocumentSettled(kind => { if (human()) bridge.settled(kind); });
 	setKernelFollower(bridge, { form: "human", sceneId: page.read().key });
 	const hook = globalThis.__cozyclayKernel = {
 		bridge,

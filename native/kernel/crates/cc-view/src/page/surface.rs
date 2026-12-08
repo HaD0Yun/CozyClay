@@ -6,8 +6,8 @@
 //! - `view.open`   { view, setup, state }: a session from the page around the viewport (oracle `setup`) and what it
 //!                 shows now (oracle `state`, with `doc` `{ activeSceneId, scene }`); answers { view, state }.
 //! - `view.input`  { view, events: [oracle case events], settle = true }: the events in the order the page got
-//!                 them; answers { state, moves } (moves: the editor camera after each in-drag move, as the oracle
-//!                 reads them).
+//!                 them (one call per event or many); answers { state, moves } (moves: the editor camera after each
+//!                 move while a button is held, as the oracle reads them).
 //! - `view.doc`    { view, doc }: the page's stores changed outside the viewport (a panel, the agent, an undo the
 //!                 kernel bridge showed): the session takes the document as it is now; answers { state }.
 //! - `view.state`  { view }: answers { state }.
@@ -63,14 +63,13 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 			let settle = params.get("settle").and_then(Value::as_bool).unwrap_or(true);
 			with(&name, |s| {
 				let mut moves = Vec::new();
-				let mut pressed = false;
 				for input in &events {
 					s.input(input);
 					if let Input::Mouse { kind, .. } = input {
 						match kind {
-							MouseKind::Pressed => pressed = true,
-							MouseKind::Released => pressed = false,
-							MouseKind::Moved if pressed => {
+							MouseKind::Pressed => s.pressed = true,
+							MouseKind::Released => s.pressed = false,
+							MouseKind::Moved if s.pressed => {
 								s.settle();
 								moves.push(oracle::cam_value(&Some(s.eye.cam.clone())));
 							}

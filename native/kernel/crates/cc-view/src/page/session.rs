@@ -34,6 +34,8 @@ pub struct Studio {
 	pub playing: bool,
 	/// The canvas's `style.cursor`: the last listener's write.
 	pub cursor: String,
+	/// A mouse button is held (between a press and its release): the surface reads the in-drag moves by it.
+	pub pressed: bool,
 	/// Replay only: what the JS picker answered for this step's press (see `HandleCtx::recorded_pick`).
 	pub recorded_pick: Option<Option<String>>,
 }
@@ -56,6 +58,7 @@ impl Studio {
 			look_through_shot: s.look_through_shot,
 			playing: s.playing,
 			cursor: s.cursor.clone(),
+			pressed: false,
 			recorded_pick: None,
 		}
 	}
