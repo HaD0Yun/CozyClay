@@ -64,6 +64,27 @@ fn sha256(data: &[u8]) -> String {
 	h.iter().map(|x| format!("{x:08x}")).collect()
 }
 
+/// js-value.mjs encode's refs: an object met again in the same tree is written {"$":"ref","to":<path where first met>}.
+/// The JS shares one array for a look solid's triangles across every frame that reads it (contacts.js probesOf,
+/// motion-fit.mjs gapLines); the port's values share the same storage there (an Arc), and only there in a gaps query.
+fn with_refs(v: &JsVal, path: &str, seen: &mut HashMap<usize, String>) -> JsVal {
+	let ptr = match v {
+		JsVal::Arr(x) => Some(std::sync::Arc::as_ptr(&x.0) as *const u8 as usize),
+		JsVal::Obj(x) => Some(std::sync::Arc::as_ptr(&x.0) as *const u8 as usize),
+		_ => None,
+	};
+	let Some(p) = ptr else { return v.clone() };
+	if let Some(to) = seen.get(&p) {
+		return o(vec![("$", s("ref")), ("to", s(to.clone()))]);
+	}
+	seen.insert(p, path.to_string());
+	match v {
+		JsVal::Arr(x) => a(x.iter().enumerate().map(|(i, y)| with_refs(y, &format!("{path}/{i}"), seen)).collect()),
+		JsVal::Obj(x) => JsVal::object(x.iter().filter(|(_, y)| !matches!(y, JsVal::Undef)).map(|(k, y)| (k.clone(), with_refs(y, &format!("{path}/{k}"), seen))).collect()),
+		_ => v.clone(),
+	}
+}
+
 /// `cozykernel serve` as a child process: one JSON line per request, in order.
 struct KernelProc {
 	child: Child,
@@ -192,7 +213,7 @@ impl Writer for Replay {
 		let mut js_c = js_clip.clone();
 		del(&mut js_c, "demo");
 		del(&mut js_c, "stats");
-		if let Err((path, what)) = js::same(&js_c, &clip_c, 1e-5) {
+		if let Err((path, what)) = js::same(&js_c, &clip_c, 0.0) {
 			self.clip_diffs.borrow_mut().push(format!("{} {path} {what}", self.k));
 		}
 		let _ = clip_c.to_js();
@@ -315,7 +336,8 @@ fn main() {
 					}
 					meshes.set(id, s(file));
 				}
-				r2.borrow_mut().gaps.push(o(vec![("args", args.clone()), ("answer", answer.clone()), ("meshes", meshes.done())]));
+				let args = with_refs(args, "", &mut HashMap::new());
+				r2.borrow_mut().gaps.push(o(vec![("args", args), ("answer", answer.clone()), ("meshes", meshes.done())]));
 			}));
 		};
 		let run = (|| -> Result<Vec<(JsVal, JsVal)>, JsErr> {

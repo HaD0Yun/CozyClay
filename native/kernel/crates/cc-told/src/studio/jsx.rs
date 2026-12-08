@@ -202,7 +202,7 @@ pub fn js_string(v: &JsVal) -> String {
 		JsVal::Undef => "undefined".into(),
 		JsVal::Null => "null".into(),
 		JsVal::Bool(t) => t.to_string(),
-		JsVal::Num(x) => cc_motion::math::num_str(*x),
+		JsVal::Num(x) => ns(*x),
 		JsVal::Str(t) => t.clone(),
 		JsVal::Arr(x) => x.iter().map(|i| if i.is_nullish() { String::new() } else { js_string(i) }).collect::<Vec<_>>().join(","),
 		_ => "[object Object]".into(),
@@ -211,9 +211,62 @@ pub fn js_string(v: &JsVal) -> String {
 pub fn str_of(v: &JsVal) -> Option<&str> {
 	v.str()
 }
-/// A number as a template literal writes it.
+/// A number as a template literal writes it (String(x)).
 pub fn ns(x: f64) -> String {
-	cc_motion::math::num_str(x)
+	if x.is_finite() { js_num(x) } else { cc_motion::math::num_str(x) }
+}
+/// ECMAScript Number::toString of a finite number: cc_doc::json::fmt_number, except where two shortest digit strings
+/// that read back are as near (an exact tie: an f32 value written as a double), where the spec takes the even one
+/// (fmt_number takes the one the shortest search meets; measured: 0.0011835098266601562, 0.09000015258789062).
+pub fn js_num(x: f64) -> String {
+	let text = cc_doc::json::fmt_number(x);
+	if !x.is_finite() || x == 0.0 {
+		return text;
+	}
+	// the shortest count of digits that reads back (Rust's shortest search), then the nearest such digits, ties to even
+	let short = format!("{:e}", x.abs());
+	let (m, _) = short.split_once('e').unwrap_or((&short, "0"));
+	let count = m.chars().filter(|c| c.is_ascii_digit()).count().max(1);
+	let even = format!("{:.*e}", count - 1, x.abs());
+	if even.parse::<f64>().ok() != Some(x.abs()) || even == short {
+		return text;
+	}
+	let (m, e) = even.split_once('e').unwrap_or((&even, "0"));
+	let digits: String = m.chars().filter(|c| *c != '.').collect();
+	let digits = digits.trim_end_matches('0').to_string();
+	let digits = if digits.is_empty() { "0".to_string() } else { digits };
+	let nn: i32 = e.parse::<i32>().unwrap_or(0) + 1;
+	let k = digits.len() as i32;
+	let mut out = String::new();
+	if x < 0.0 {
+		out.push('-');
+	}
+	if k <= nn && nn <= 21 {
+		out.push_str(&digits);
+		for _ in 0..(nn - k) {
+			out.push('0');
+		}
+	} else if 0 < nn && nn <= 21 {
+		out.push_str(&digits[..nn as usize]);
+		out.push('.');
+		out.push_str(&digits[nn as usize..]);
+	} else if -6 < nn && nn <= 0 {
+		out.push_str("0.");
+		for _ in 0..(-nn) {
+			out.push('0');
+		}
+		out.push_str(&digits);
+	} else {
+		out.push_str(&digits[..1]);
+		if k > 1 {
+			out.push('.');
+			out.push_str(&digits[1..]);
+		}
+		out.push('e');
+		out.push(if nn - 1 < 0 { '-' } else { '+' });
+		out.push_str(&(nn - 1).abs().to_string());
+	}
+	out
 }
 /// `Math.round`.
 pub fn round(x: f64) -> f64 {
@@ -257,7 +310,7 @@ fn write(out: &mut String, v: &JsVal) {
 		JsVal::Undef | JsVal::Fn(..) | JsVal::Sym(_) => out.push_str("null"),
 		JsVal::Null => out.push_str("null"),
 		JsVal::Bool(t) => out.push_str(if *t { "true" } else { "false" }),
-		JsVal::Num(x) => out.push_str(&cc_doc::json::fmt_number(*x)),
+		JsVal::Num(x) => out.push_str(&if x.is_finite() { js_num(*x) } else { "null".to_string() }),
 		JsVal::Str(t) => out.push_str(&cc_doc::json::Value::str(t.clone()).to_json()),
 		JsVal::Arr(x) => {
 			out.push('[');
@@ -293,7 +346,7 @@ fn write(out: &mut String, v: &JsVal) {
 					out.push(',');
 				}
 				out.push_str(&format!("\"{i}\":"));
-				out.push_str(&cc_doc::json::fmt_number(*item));
+				out.push_str(&if item.is_finite() { js_num(*item) } else { "null".to_string() });
 			}
 			out.push('}');
 		}
