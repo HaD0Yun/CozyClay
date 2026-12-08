@@ -178,6 +178,10 @@ version = "0.1.0"
 [[package]]
 name = "cc-view"
 version = "0.1.0"
+dependencies = [
+ "cc-doc",
+ "cc-gpu",
+]
 
 [[package]]
 name = "cc-wasm"
