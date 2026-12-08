@@ -14,7 +14,8 @@
 // the install's contacts and gaps measured as the page measures them (motion-fit.mjs installFit, the page's
 // contact_gaps answered on the meshes the Studio builds: human-kernel-install.mjs contactGaps), and handed to the
 // kernel as the result's `told`, which its fulfil answer tells line by line (CONTRACT-HUMAN.md 13). No fact is made
-// here: each is a field the page path computes.
+// here: each is a field the page path computes, and `people` binds the ids those fields name people by to the script's
+// names this path's agent knows (peopleOf).
 import { readFileSync } from "node:fs";
 import { kernelEditor } from "./human-kernel-install.mjs";
 import { createMotionDoor } from "./motion-door.mjs";
@@ -97,6 +98,16 @@ export function toldOf(answer) {
 	return Object.keys(told).length ? told : null;
 }
 
+/** Which script name each person the writer animated is, by the ids the told fields name them with: { <script name>:
+ *  "<writer's id> (<Studio id>)" }, the form factsOf names a body in (motion-facts.mjs). The page's agent knows the
+ *  Studio ids; this path's agent knows the script's names (the kernel block's names), and the kernel's own lines use
+ *  those. ids: the writer's ids of the characters ({ <writer's id>: <Studio id> }, studioScene ids.characters). */
+export function peopleOf(document, ids) {
+	const bound = new Map((activeScene(document)?.stage?.kernel?.names ?? []).filter(n => n?.kind === "person" && typeof n.id === "string").map(n => [n.id, n.name]));
+	const out = Object.fromEntries(Object.entries(ids ?? {}).filter(([, studioId]) => bound.has(studioId)).map(([writerId, studioId]) => [bound.get(studioId), `${writerId} (${studioId})`]));
+	return Object.keys(out).length ? out : null;
+}
+
 const reason = error => `${error?.code ? `${error.code}: ` : ""}${error?.message ?? "the motion was not made"}`;
 
 /**
@@ -149,6 +160,9 @@ export async function fulfilAsks({ kernel, session, words, figure, env = process
 			try {
 				const answer = await door.handler({ request: note || ask.words || "." }, { signal });
 				page = toldOf({ ...answer, ...factsAnswer({ facts: seen.facts }, done) });
+				// first, which script name each person the told fields name by its ids is (peopleOf)
+				const people = page ? peopleOf(document, seen.ids) : null;
+				if (people) page = { people, ...page };
 			} catch (error) {
 				if (error?.code === "aborted") throw error;
 				failed = error;

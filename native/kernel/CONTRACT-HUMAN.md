@@ -743,3 +743,7 @@ plain turn (`bin/agent/motion-door.mjs` motion_result, with the facts of the wri
 4. Not told, as the path has none of it: a draft (`draft`, `standIns`, `propsSet`, `factsSince`, which say what
    changed since a draft the agent was told), and `motionFit` (the eval waits for the writer, so no other call
    changes the scene meanwhile).
+5. The page's agent knows the Studio ids the fields name people by; this path's agent knows the script's names. So
+   `told` begins with `people`: `{ <script name>: "<writer's id> (<Studio id>)" }` for each person the writer
+   animated that the kernel block names (`human-kernel-motion.mjs` `peopleOf`, the form `factsOf` names a body in),
+   told as `people ana: character_k1 (character-k1)`. It is the kernel's own binding of names to rows, no motion fact.
