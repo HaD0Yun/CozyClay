@@ -52,7 +52,6 @@ fn normalize_and_refusals() {
 }
 
 #[test]
-#[ignore = "shapes-recipe: remove when recipe.rs (expand, bounds, standing box) and report.rs are ported"]
 fn expand_box_report() {
 	for set in ["objects", "calls", "csg"] {
 		each_case(set, false, |_, case, out| {
