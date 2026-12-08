@@ -173,3 +173,23 @@ over JS values (`cc_doc::json::Value`) that the lane retypes as it ports (a func
 - 3: nothing is removed this round; the JS stays behind the switch until the owner decides.
 - 7: the oracle's numbers are measured; what the corpus does not reach is named above as not measured.
 - 10: the three.js viewport stays the default; with the switch off nothing changes.
+
+## screen-page: the session, the surface and the switch (lane notes)
+
+- Session (`src/page/session.rs`): the DOM order (window capture press first, then the canvas, then the App's keys),
+  the orbit pivot from the selection the page rendered last, the shot camera the page holds (MoveRig and FollowCamRig
+  at the playhead, the cast placed by root-path.js `placementAt`), the canvas cursor as the last listener's write.
+- Replay (`src/page/replay.rs`): in the whole modes the start draws scrub the session itself (first, middle, last
+  frame, back to 0) as oracle.mjs `draws` does; `WholePicks` is a lane reading (the JS picker's answers for pick
+  steps), not the pass line. `src/page/check.rs` sorts a run's differences by gesture and path.
+- Surface (`src/page/surface.rs`): `view.open`, `view.input`, `view.doc`, `view.state`, `view.draw`, `view.close` over
+  the oracle's JSON shapes. cc-wasm routes them (patch in the lane's notes); the module then links the GPU layer's
+  generated imports, which the page stubs (`src/kernel/view-wasm.js` `stubImports`; kernel-wasm.js needs the same).
+- The switch `COZYCLAY_KERNEL_VIEW=1` (vite define, App.jsx effects: patches in the lane's notes): human projects on
+  the scene kernel bridge (`src/kernel/human-kernel.js`), the viewport's Rust session beside the three.js viewport
+  taking the page's DOM events (`src/kernel/view-shadow.js`, `view-events.js`; hook `window.__cozyclayKernelView`).
+  The canvas is still drawn by three.js: the picture group's renderer is not in this tree.
+- Tools: `tools/oracle/screen/page-switch/wasm-replay.mjs` (the cases through the WASM build in Node) and
+  `replay-switch.mjs` (the cases on the switched page, the three.js viewport and the kernel session read after every
+  step). Not ported, stays JS: scene-kernel.js, page-adapter.js, kernel-link.js, box-kernel.js, document-mirrors.js
+  (page glue over the stores, storage and hub).
