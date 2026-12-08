@@ -20,3 +20,4 @@ pub mod session;
 pub mod surface;
 pub mod view_ghosts;
 pub mod view_ghosts_draw;
+pub mod check;
