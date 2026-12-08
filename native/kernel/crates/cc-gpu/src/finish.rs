@@ -329,38 +329,74 @@ fn texture(gpu: &Gpu, label: &str, format: wgpu::TextureFormat, width: u32, heig
 	tex
 }
 
-/// The frame pass on the GPU: `color` (the beauty, half float RGBA, widened), `normal` (the prepass, RGBA8), `depth`
-/// (the prepass depth, 0..1), `marks` (RGBA8, or none: no own lines in the frame) of `width` x `height`, rows bottom
-/// up as read back; answers RGBA8 (sRGB-encoded, as the output target stores it), rows in the same order.
+/// The frame pass on the GPU from CPU buffers (the module check feeds the JS's recorded read-backs): `color` (the
+/// beauty, half float RGBA, widened), `normal` (the prepass, RGBA8), `depth` (the prepass depth, 0..1), `marks`
+/// (RGBA8, or none: no own lines in the frame) of `width` x `height`, rows bottom up as read back; answers RGBA8
+/// (sRGB-encoded, as the output target stores it), rows in the same order. The same quad as [`finish_textures`].
 #[allow(clippy::too_many_arguments)]
 pub fn finish_pass(gpu: &crate::Gpu, look: &FinishLook, width: u32, height: u32, near: f32, far: f32, color: &[f32], normal: &[u8], depth: &[f32], marks: Option<&[u8]>) -> Vec<u8> {
 	let n = (width * height) as usize;
 	assert!(color.len() == n * 4 && normal.len() == n * 4 && depth.len() >= n, "finish_pass: inputs of {width} x {height}");
 	let halves: Vec<u8> = color.iter().flat_map(|c| f32_to_half(*c).to_le_bytes()).collect();
 	let depth_bytes: Vec<u8> = depth[..n].iter().flat_map(|d| d.to_le_bytes()).collect();
-	let empty;
-	let marks_bytes = match marks {
-		Some(m) => m,
-		None => {
-			empty = vec![0u8; 4];
-			&empty
-		}
-	};
-	let (mw, mh) = if marks.is_some() { (width, height) } else { (1, 1) };
 	let t_color = texture(gpu, "finish color", wgpu::TextureFormat::Rgba16Float, width, height, &halves, 8);
 	let t_normal = texture(gpu, "finish normal", wgpu::TextureFormat::Rgba8Unorm, width, height, normal, 4);
 	let t_depth = texture(gpu, "finish depth", wgpu::TextureFormat::R32Float, width, height, &depth_bytes, 4);
-	let t_marks = texture(gpu, "finish marks", wgpu::TextureFormat::Rgba8Unorm, mw, mh, marks_bytes, 4);
-	let out = gpu.device.create_texture(&wgpu::TextureDescriptor {
+	let t_marks = marks.map(|m| texture(gpu, "finish marks", wgpu::TextureFormat::Rgba8Unorm, width, height, m, 4));
+	let out = output_texture(gpu, width, height);
+	let view = |t: &wgpu::Texture| t.create_view(&Default::default());
+	let marks_view = t_marks.as_ref().map(view);
+	let inputs = FinishInputs { color: &view(&t_color), normal: &view(&t_normal), depth: &view(&t_depth), marks: marks_view.as_ref() };
+	let mut enc = gpu.device.create_command_encoder(&Default::default());
+	finish_textures(gpu, &mut enc, look, width, height, near, far, &inputs, &output_view(&out));
+	gpu.queue.submit([enc.finish()]);
+	gpu.read_rgba(&out, width, height)
+}
+
+/// The GPU textures the finish quad reads (rows in GL's order, as every target of the device): the beauty (display
+/// values, filterable: half float or RGBA8), the prepass normals (RGBA8, alpha 0 where nothing was drawn), the
+/// prepass depth (R32Float, 0..1 as GL's window depth) and the marks (RGBA8, filterable; none: no own lines).
+pub struct FinishInputs<'a> {
+	pub color: &'a wgpu::TextureView,
+	pub normal: &'a wgpu::TextureView,
+	pub depth: &'a wgpu::TextureView,
+	pub marks: Option<&'a wgpu::TextureView>,
+}
+
+/// The finish's output target: RGBA8 holding sRGB-encoded bytes (stage-finish.js's output is an sRGB target that
+/// encodes on write), rows in GL's order. The quad draws through an sRGB view ([`output_view`]); the texture itself is
+/// plain RGBA8, as the pass graph's `Frame::out` is, so a later pass and the read-back see the stored bytes.
+pub fn output_texture(gpu: &Gpu, width: u32, height: u32) -> wgpu::Texture {
+	gpu.device.create_texture(&wgpu::TextureDescriptor {
 		label: Some("finish output"),
 		size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
 		mip_level_count: 1,
 		sample_count: 1,
 		dimension: wgpu::TextureDimension::D2,
-		format: wgpu::TextureFormat::Rgba8UnormSrgb,
-		usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-		view_formats: &[],
-	});
+		format: wgpu::TextureFormat::Rgba8Unorm,
+		usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::TEXTURE_BINDING,
+		view_formats: &[wgpu::TextureFormat::Rgba8UnormSrgb],
+	})
+}
+
+/// The sRGB view of an [`output_texture`] the quad draws into (the hardware encodes on write).
+pub fn output_view(out: &wgpu::Texture) -> wgpu::TextureView {
+	out.create_view(&wgpu::TextureViewDescriptor { format: Some(wgpu::TextureFormat::Rgba8UnormSrgb), ..Default::default() })
+}
+
+/// The frame pass on GPU textures, recorded into `enc` (createFinish render's last step: the quad with the finish
+/// shader into the output target), no read-back: the pass graph's `toon` slot and [`finish_pass`] both call it. The
+/// uniforms are the ones `render` sets (`uniforms` gives them in f64 for the check).
+#[allow(clippy::too_many_arguments)]
+pub fn finish_textures(gpu: &Gpu, enc: &mut wgpu::CommandEncoder, look: &FinishLook, width: u32, height: u32, near: f32, far: f32, inputs: &FinishInputs, out: &wgpu::TextureView) {
+	let empty_marks;
+	let marks = match inputs.marks {
+		Some(m) => m,
+		None => {
+			empty_marks = texture(gpu, "finish no marks", wgpu::TextureFormat::Rgba8Unorm, 1, 1, &[0u8; 4], 4).create_view(&Default::default());
+			&empty_marks
+		}
+	};
 	let line_width = look.line_width * (height as f32 / 1080.0);
 	let u: [f32; 16] = [
 		1.0 / width as f32,
@@ -374,7 +410,7 @@ pub fn finish_pass(gpu: &crate::Gpu, look: &FinishLook, width: u32, height: u32,
 		line_width,
 		look.crease,
 		look.saturation,
-		if marks.is_some() { 1.0 } else { 0.0 },
+		if inputs.marks.is_some() { 1.0 } else { 0.0 },
 		look.own,
 		width as f32,
 		height as f32,
@@ -383,6 +419,40 @@ pub fn finish_pass(gpu: &crate::Gpu, look: &FinishLook, width: u32, height: u32,
 	let ubuf = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: Some("finish uniforms"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
 	gpu.queue.write_buffer(&ubuf, 0, &u.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>());
 	let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor { label: Some("finish linear"), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
+	let pipe = pipeline(gpu);
+	let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+		label: Some("finish"),
+		layout: &pipe.get_bind_group_layout(0),
+		entries: &[
+			wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(inputs.color) },
+			wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(inputs.normal) },
+			wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(inputs.depth) },
+			wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(marks) },
+			wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&sampler) },
+			wgpu::BindGroupEntry { binding: 5, resource: ubuf.as_entire_binding() },
+		],
+	});
+	let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+		label: Some("finish"),
+		color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: out, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
+		depth_stencil_attachment: None,
+		timestamp_writes: None,
+		occlusion_query_set: None,
+		multiview_mask: None,
+	});
+	pass.set_pipeline(&pipe);
+	pass.set_bind_group(0, &bind, &[]);
+	pass.draw(0..3, 0..1);
+}
+
+/// The finish pipeline, made once per device (createFinish makes its material once per renderer).
+fn pipeline(gpu: &Gpu) -> wgpu::RenderPipeline {
+	thread_local! {
+		static CACHE: std::cell::RefCell<Vec<(wgpu::Device, wgpu::RenderPipeline)>> = const { std::cell::RefCell::new(Vec::new()) };
+	}
+	if let Some(p) = CACHE.with(|c| c.borrow().iter().find(|(d, _)| *d == gpu.device).map(|(_, p)| p.clone())) {
+		return p;
+	}
 	let module = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("finish"), source: wgpu::ShaderSource::Wgsl(WGSL.into()) });
 	let pipe = gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
 		label: Some("finish"),
@@ -395,36 +465,58 @@ pub fn finish_pass(gpu: &crate::Gpu, look: &FinishLook, width: u32, height: u32,
 		multiview_mask: None,
 		cache: None,
 	});
-	let views = [&t_color, &t_normal, &t_depth, &t_marks].map(|t| t.create_view(&Default::default()));
-	let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-		label: Some("finish"),
-		layout: &pipe.get_bind_group_layout(0),
-		entries: &[
-			wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&views[0]) },
-			wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&views[1]) },
-			wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&views[2]) },
-			wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&views[3]) },
-			wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&sampler) },
-			wgpu::BindGroupEntry { binding: 5, resource: ubuf.as_entire_binding() },
+	CACHE.with(|c| c.borrow_mut().push((gpu.device.clone(), pipe.clone())));
+	pipe
+}
+
+/// The finish a draw list's look asks for: its `stage-finish.js` screen pass (`Look::passes`) read back to a
+/// FINISH_LOOKS entry. Params: `look` (the entry's index: 0 toon, 1 plain) or, without it, `tone` (three's constant:
+/// the entry with that tone; the picture group's trace lists carry only `tone` and `exposure`), `beauty` (false: the
+/// scene pass drew the stage's own tone and exposure with the own lines in it, so the finish draws its beauty itself,
+/// as `render` does; absent or true: the scene pass is the finish's beauty already, as a traced beauty draw is) and
+/// `outlines` (false: the list's items carry no `Item::outline`, every surface is lined; absent or true: an item with
+/// `outline` false is `noInk` and left out of the line prepass).
+#[derive(Debug, Clone)]
+pub struct PassLook {
+	pub name: &'static str,
+	pub look: FinishLook,
+	pub beauty_drawn: bool,
+	pub outlines: bool,
+}
+
+pub const PASS_PROGRAM: &str = "stage-finish.js";
+
+pub fn pass_look(passes: &[crate::frame::Pass]) -> Option<PassLook> {
+	use crate::frame::Param;
+	let pass = passes.iter().find(|p| p.program == PASS_PROGRAM)?;
+	let param = |k: &str| pass.params.iter().find(|(n, _)| n == k).map(|(_, v)| v);
+	let looks = finish_looks();
+	let entry = match (param("look"), param("tone")) {
+		(Some(Param::Int(i)), _) => looks.get(*i as usize)?,
+		(_, Some(Param::Int(t))) => looks.iter().find(|d| tone_constant(d.tone) == *t as f64)?,
+		_ => return None,
+	};
+	let flag = |k: &str| !matches!(param(k), Some(Param::Bool(false)));
+	Some(PassLook { name: entry.name, look: finish_look(entry.name)?, beauty_drawn: flag("beauty"), outlines: flag("outlines") })
+}
+
+/// The screen pass a viewport or picture list carries for the look `name` (stage-finish-view.jsx's choice, cc-view
+/// scene/finish_look.rs): the entry, its tone and exposure, and that the graph draws the beauty and lines every
+/// surface itself (see [`PassLook`]).
+pub fn stage_pass(name: &str) -> Option<crate::frame::Pass> {
+	use crate::frame::Param;
+	let i = finish_looks().iter().position(|d| d.name == name)?;
+	let d = &finish_looks()[i];
+	Some(crate::frame::Pass {
+		program: PASS_PROGRAM.into(),
+		params: vec![
+			("look".into(), Param::Int(i as i32)),
+			("tone".into(), Param::Int(tone_constant(d.tone) as i32)),
+			("exposure".into(), Param::Float(d.exposure as f32)),
+			("beauty".into(), Param::Bool(false)),
+			("outlines".into(), Param::Bool(false)),
 		],
-	});
-	let view = out.create_view(&Default::default());
-	let mut enc = gpu.device.create_command_encoder(&Default::default());
-	{
-		let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-			label: Some("finish"),
-			color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
-			depth_stencil_attachment: None,
-			timestamp_writes: None,
-			occlusion_query_set: None,
-			multiview_mask: None,
-		});
-		pass.set_pipeline(&pipe);
-		pass.set_bind_group(0, &bind, &[]);
-		pass.draw(0..3, 0..1);
-	}
-	gpu.queue.submit([enc.finish()]);
-	gpu.read_rgba(&out, width, height)
+	})
 }
 
 // ---------- the check ----------
