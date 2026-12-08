@@ -300,7 +300,8 @@ const opResults = array(object({ index: integer(), status: choices(STUDIO_VARIAN
 const authoredReceipt = { ...receiptBase, authored: literal(true), undo };
 // A run_action receipt names the registered action and what it did.
 // boxFacts: the facts of each capsule figure the action named or changed (studio-app-binding.js), apart from the summary.
-const actionFields = { action: id, summary: text(240), boxFacts: array(boxFact, 24), boxFactsLeftOut: integer(1) };
+// summary: 240 for every action; object.sculpt adds its surface check (at most 279 more) after its 240 (commands/object-sculpt.js).
+const actionFields = { action: id, summary: text(520), boxFacts: array(boxFact, 24), boxFactsLeftOut: integer(1) };
 const receiptVariants = {
 	// A mutation inside an agent turn answers "completed" (the turn owns its undo entry); a patch
 	// among them still reports each op, so ops ride here too.

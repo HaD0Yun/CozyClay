@@ -7,7 +7,7 @@ import { expandSculptParts, normalizeSculptRecipe, sculptBounds } from '../sculp
 import { normalizeSculptRecipeKeeping, patchSculptRecipeKeeping } from '../sculpt-recipe-partial.js';
 import { sculptRefusalPath } from '../sculpt-refusal-path.js';
 import { sculptRefusalExample } from '../sculpt-shape-examples.js';
-import { sculptBuildReport } from '../sculpt-report.js';
+import { sculptBuildReport, sculptSurfaceReport } from '../sculpt-report.js';
 import { StudioProtocolError } from '../studio-agent-protocol.js';
 import { madeArgs, madeFields } from '../object-made.js';
 
@@ -99,7 +99,9 @@ export function sculptMethod({ owned, objectOf, changed }) {
 		const patched = changedParts && `${changedParts.slice(0, 4).join(', ')}${changedParts.length > 4 ? ` +${changedParts.length - 4}` : ''}`;
 		const core = `${args.id === undefined ? 'Sculpted' : converted ? 'Sculpted in place' : patched ? `Patched ${patched} on` : 'Re-sculpted'} ${String(sculpted.name).slice(0, 40)} (${objectId}): ${parts} parts, ${size}.`;
 		const head = `${core.slice(0, 200 - fits.length)}${fits}${kept}${left}`.slice(0, 200);
-		return { affectedIds: [objectId, ...changed(before).filter(row => row !== objectId)], summary: `${head} ${sculptBuildReport(sculpted.recipe, 239 - head.length)}`.slice(0, 240),
+		// The surface check (see-through parts, plates) follows the 240 characters above whole, only where it applies.
+		const surface = sculptSurfaceReport(sculpted.recipe);
+		return { affectedIds: [objectId, ...changed(before).filter(row => row !== objectId)], summary: `${`${head} ${sculptBuildReport(sculpted.recipe, 239 - head.length)}`.slice(0, 240)}${surface && ` ${surface}`}`,
 			...(refused.skipped.length || refused.read ? { warnings: [...leftOutWarnings(refused.skipped), ...readWarnings(refused.read)] } : {}) };
 	};
 }
