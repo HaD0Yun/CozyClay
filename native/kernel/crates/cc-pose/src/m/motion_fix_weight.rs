@@ -214,7 +214,8 @@ pub fn restore_bones(rig: &mut Rig, root: usize, saved: &[(usize, V3, Q)]) {
 	crate::m::motion_ik::update_matrix_world(rig, root);
 }
 
-fn island_tval(i: &Island) -> TVal {
+/// An island as the JS value islandsOf answers.
+pub fn island_tval(i: &Island) -> TVal {
 	TVal::Obj(vec![
 		("id".into(), i.id.clone()),
 		("takeId".into(), i.take_id.clone()),

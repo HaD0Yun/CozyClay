@@ -224,12 +224,26 @@ pub const CONTACT_RADIUS_MAX: f64 = 0.25;
 pub const CONTACT_RADIUS_FALLBACK: f64 = 0.01;
 pub const CONTACT_HEIGHT_MAX: f64 = 0.25;
 
-fn contact_joint_for(normalized: Option<&str>) -> Option<&'static str> {
+/// CONTACT_TARGETS: each joint's normalised Mixamo name, once.
+fn contact_targets() -> Vec<(&'static str, String)> {
+	CONTACT_JOINTS.iter().map(|name| (*name, normalize_bone_name(&format!("mixamorig{name}")))).collect()
+}
+
+fn contact_joint_for(targets: &[(&'static str, String)], normalized: Option<&str>) -> Option<&'static str> {
 	let n = normalized.filter(|n| !n.is_empty())?;
-	CONTACT_JOINTS.iter().copied().find(|name| {
-		let target = normalize_bone_name(&format!("mixamorig{name}"));
-		n == target || n.ends_with(&target) || target.ends_with(n)
-	})
+	targets.iter().find(|(_, target)| n == target || n.ends_with(target.as_str()) || target.ends_with(n)).map(|(name, _)| *name)
+}
+
+/// Each skeleton bone's contact joint (CONTACT_JOINTS slot), resolved once per mesh: the per-vertex loops only look
+/// it up (the JS resolves it per vertex from the same names; the answer depends on the bone alone).
+fn joint_slots(rig: &Rig, mesh: &MeshData, targets: &[(&'static str, String)]) -> Vec<Option<usize>> {
+	mesh.bones
+		.iter()
+		.map(|&b| {
+			let name = normalize_bone_name(&rig.nodes[b].name);
+			contact_joint_for(targets, Some(&name)).and_then(|j| CONTACT_JOINTS.iter().position(|n| *n == j))
+		})
+		.collect()
 }
 
 /// Contact measures by joint name, in CONTACT_JOINTS order.
@@ -269,6 +283,17 @@ fn point_segment_distance(point: V3, start: V3, end: V3) -> f64 {
 	}
 	let t = jmax(0.0, jmin(1.0, t3::dot(t3::sub(point, start), segment) / length_sq));
 	distance(point, t3::add_scaled(start, segment, t))
+}
+
+/// `shareContactMeasurements`: copy one rig's measured radii and heights onto another rig that shares its bind pose
+/// (a skeleton clone), where that rig has none yet.
+pub fn share_contact_measurements(from: &ContactCache, to: &mut ContactCache) {
+	if to.radii.is_none() {
+		to.radii = from.radii.clone();
+	}
+	if to.heights.is_none() {
+		to.heights = from.heights.clone();
+	}
 }
 
 /// `hasBindPose`: the rig carries a bind snapshot (userData.poseBind) worth reading.
@@ -449,10 +474,12 @@ pub fn measure_contact_radii(rig: &mut Rig) -> Measures {
 		};
 		segments.push((name, start, end));
 	}
+	let targets = contact_targets();
+	let seg_of: Vec<Option<(V3, V3)>> = CONTACT_JOINTS.iter().map(|j| segments.iter().find(|(n, _, _)| n == j).map(|&(_, s, e)| (s, e))).collect();
 	let mut per_mesh: Vec<Vec<Vec<f64>>> = Vec::new();
 	for m in skinned_meshes(rig) {
 		let mesh = rig.nodes[m].mesh.clone().unwrap();
-		let names: Vec<String> = mesh.bones.iter().map(|&b| normalize_bone_name(&rig.nodes[b].name)).collect();
+		let slots = joint_slots(rig, &mesh, &targets);
 		let bind_inverse = t3::invert(&mesh.bind_matrix.unwrap_or(IDENTITY));
 		let mut distances: Vec<Vec<f64>> = vec![Vec::new(); CONTACT_JOINTS.len()];
 		for index in 0..mesh.skin_index.len() / 4 {
@@ -460,10 +487,9 @@ pub fn measure_contact_radii(rig: &mut Rig) -> Measures {
 			if w <= 0.4 {
 				continue;
 			}
-			let Some(name) = contact_joint_for(usize::try_from(dom).ok().and_then(|d| names.get(d)).map(String::as_str)) else { continue };
-			let Some(&(_, s, e)) = segments.iter().find(|(n, _, _)| *n == name) else { continue };
+			let Some(slot) = usize::try_from(dom).ok().and_then(|d| slots.get(d).copied().flatten()) else { continue };
+			let Some((s, e)) = seg_of[slot] else { continue };
 			let vertex = vertex_world(rig, m, &mesh, index, bind_pose, &bind_inverse);
-			let slot = CONTACT_JOINTS.iter().position(|n| *n == name).unwrap();
 			distances[slot].push(point_segment_distance(vertex, s, e));
 		}
 		per_mesh.push(distances);
@@ -497,21 +523,21 @@ pub fn measure_contact_heights(rig: &mut Rig) -> Measures {
 			points.push((name, p));
 		}
 	}
+	let targets = contact_targets();
+	let point_of: Vec<Option<V3>> = CONTACT_JOINTS.iter().map(|j| points.iter().find(|(n, _)| n == j).map(|&(_, p)| p)).collect();
 	let mut drops = vec![0.0; CONTACT_JOINTS.len()];
 	for m in skinned_meshes(rig) {
 		let mesh = rig.nodes[m].mesh.clone().unwrap();
-		let names: Vec<String> = mesh.bones.iter().map(|&b| normalize_bone_name(&rig.nodes[b].name)).collect();
+		let slots = joint_slots(rig, &mesh, &targets);
 		let bind_inverse = t3::invert(&mesh.bind_matrix.unwrap_or(IDENTITY));
 		for index in 0..mesh.skin_index.len() / 4 {
 			let (dom, w) = dominant(&mesh, index);
-			let name_of = usize::try_from(dom).ok().and_then(|d| names.get(d)).filter(|n| !n.is_empty());
-			if w <= 0.4 || name_of.is_none() {
+			if w <= 0.4 {
 				continue;
 			}
-			let Some(name) = contact_joint_for(name_of.map(String::as_str)) else { continue };
-			let Some(&(_, point)) = points.iter().find(|(n, _)| *n == name) else { continue };
+			let Some(slot) = usize::try_from(dom).ok().and_then(|d| slots.get(d).copied().flatten()) else { continue };
+			let Some(point) = point_of[slot] else { continue };
 			let vertex = vertex_world(rig, m, &mesh, index, bind_pose, &bind_inverse);
-			let slot = CONTACT_JOINTS.iter().position(|n| *n == name).unwrap();
 			drops[slot] = jmax(drops[slot], point[1] - vertex[1]);
 		}
 	}
@@ -2076,3 +2102,346 @@ pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 	("ikEvaluate", a_evaluate),
 	("correctionWeight", |c: &mut Call| -> Res<TVal> { Ok(TVal::Num(correction_weight(&ik_keys_of(c.arg(0)), trace::string(c.arg(1)), jnum(c.arg(2)), jnum(c.arg(3))))) }),
 ];
+
+/// The generated differential (beside the traces, which reach ikEvaluate, the fix weights and applyBodyContact only on
+/// trivial paths): `CC_POSE_IK_GEN=<file> cargo test --release -j 2 -p cc-pose --lib gen_eval -- --nocapture`. The
+/// file holds generated rigs, keys and poses with the JS original's answers (written by a Node run of motion/ik.js).
+#[cfg(test)]
+mod gen_eval {
+	use super::*;
+	use cc_doc::json;
+
+	fn nums(v: Option<&Value>) -> Vec<f64> {
+		v.and_then(Value::as_arr).unwrap_or(&[]).iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()
+	}
+	fn v3(v: &Value) -> Option<V3> {
+		let n = nums(Some(v));
+		(n.len() == 3).then(|| [n[0], n[1], n[2]])
+	}
+	fn q4(v: &Value) -> Option<Q> {
+		let n = nums(Some(v));
+		(n.len() == 4).then(|| [n[0], n[1], n[2], n[3]])
+	}
+	fn list<T>(v: Option<&Value>, f: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
+		v.and_then(Value::as_arr).map(|a| a.iter().filter_map(&f).collect())
+	}
+
+	fn rig_of(v: &Value) -> Rig {
+		let nodes_v = v.get("nodes").and_then(Value::as_arr).unwrap();
+		let mut nodes: Vec<RigNode> = nodes_v
+			.iter()
+			.map(|n| RigNode {
+				name: n.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
+				kind: match n.get("type").and_then(Value::as_str) {
+					Some("Bone") => NodeKind::Bone,
+					Some("SkinnedMesh") => NodeKind::SkinnedMesh,
+					_ => NodeKind::Group,
+				},
+				parent: n.get("parent").and_then(Value::as_f64).map(|p| p as usize),
+				children: Vec::new(),
+				position: v3(n.get("p").unwrap()).unwrap(),
+				quaternion: q4(n.get("q").unwrap()).unwrap(),
+				scale: v3(n.get("s").unwrap()).unwrap(),
+				visible: true,
+				mesh: None,
+			})
+			.collect();
+		for i in 0..nodes.len() {
+			if let Some(p) = nodes[i].parent {
+				nodes[p].children.push(i);
+			}
+		}
+		let m = v.get("mesh").unwrap();
+		let f32s = |k: &str| nums(m.get(k)).into_iter().map(|x| x as f32).collect();
+		let m16 = |x: &Value| -> M4 { nums(Some(x)).try_into().unwrap() };
+		let node = m.get("node").and_then(Value::as_f64).unwrap() as usize;
+		nodes[node].mesh = Some(MeshData {
+			position: f32s("position"),
+			skin_index: f32s("skinIndex"),
+			skin_weight: f32s("skinWeight"),
+			index: Vec::new(),
+			bind_matrix: Some(m16(m.get("bindMatrix").unwrap())),
+			bones: nums(m.get("bones")).into_iter().map(|b| b as usize).collect(),
+			bone_inverses: m.get("inverses").and_then(Value::as_arr).unwrap().iter().map(m16).collect(),
+		});
+		let pose_bind = v.get("poseBind").and_then(Value::as_arr).unwrap().iter().map(|e| {
+			let e = e.as_arr().unwrap();
+			(e[0].as_f64().unwrap() as usize, v3(&e[1]).unwrap(), q4(&e[2]).unwrap())
+		});
+		let n = nodes.len();
+		Rig { model: String::new(), nodes, parent_world: IDENTITY, world: vec![IDENTITY; n], pose_bind: Some(pose_bind.collect()) }
+	}
+
+	fn set_locals(rig: &mut Rig, l: &Value) {
+		for (i, x) in l.as_arr().unwrap().iter().enumerate() {
+			let x = nums(Some(x));
+			rig.nodes[i].position = [x[0], x[1], x[2]];
+			rig.nodes[i].quaternion = [x[3], x[4], x[5], x[6]];
+		}
+		update_matrix_world(rig, 0);
+	}
+
+	/// The first local (position, quaternion) that differs from the JS's, by the oracle's rule.
+	fn locals_differ(rig: &Rig, l: &Value) -> Option<String> {
+		for (i, x) in l.as_arr().unwrap().iter().enumerate() {
+			let x = nums(Some(x));
+			let n = &rig.nodes[i];
+			let mine = [n.position[0], n.position[1], n.position[2], n.quaternion[0], n.quaternion[1], n.quaternion[2], n.quaternion[3]];
+			if let Some(k) = (0..7).find(|&k| !trace::near(mine[k], x[k])) {
+				return Some(format!("{} [{k}] {} != {}", n.name, mine[k], x[k]));
+			}
+		}
+		None
+	}
+
+	fn key_of(v: &Value) -> TrackKey {
+		let range = v.get("correctionRange");
+		TrackKey {
+			q: list(v.get("q"), q4),
+			p: v.get("p").and_then(v3),
+			base_q: list(v.get("baseQ"), q4),
+			base_pos: v.get("basePos").and_then(v3),
+			chain_p: list(v.get("chainP"), v3),
+			keep_translations: v.get("keepTranslations").and_then(Value::as_bool).unwrap_or(false),
+			correction_range: range.filter(|r| !r.is_null()).map(|r| (vnum(r.get("start")), vnum(r.get("end")))),
+			blend: v.get("blend").and_then(Value::as_f64),
+			pin: None,
+			fix: v.get("fix").filter(|f| vtruthy(Some(f))).cloned(),
+		}
+	}
+
+	fn same_key(mine: &TrackKey, js: &Value) -> bool {
+		let qs = |a: &Option<Vec<Q>>, b: Option<Vec<Q>>| match (a, b) {
+			(None, None) => true,
+			(Some(a), Some(b)) => a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| (0..4).all(|k| trace::near(x[k], y[k]))),
+			_ => false,
+		};
+		let vs = |a: &Option<V3>, b: Option<V3>| match (a, b) {
+			(None, None) => true,
+			(Some(a), Some(b)) => (0..3).all(|k| trace::near(a[k], b[k])),
+			_ => false,
+		};
+		let cps = |a: &Option<Vec<V3>>, b: Option<Vec<V3>>| match (a, b) {
+			(None, None) => true,
+			(Some(a), Some(b)) => a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| (0..3).all(|k| trace::near(x[k], y[k]))),
+			_ => false,
+		};
+		qs(&mine.q, list(js.get("q"), q4))
+			&& vs(&mine.p, js.get("p").and_then(v3))
+			&& cps(&mine.chain_p, list(js.get("chainP"), v3))
+			&& mine.keep_translations == js.get("keepTranslations").and_then(Value::as_bool).unwrap_or(false)
+			&& vs(&mine.base_pos, js.get("basePos").and_then(v3))
+			&& qs(&mine.base_q, list(js.get("baseQ"), q4))
+	}
+
+	fn tval(v: &Value) -> TVal {
+		match v {
+			Value::Null => TVal::Null,
+			Value::Bool(b) => TVal::Bool(*b),
+			Value::Num(n) => TVal::Num(*n),
+			Value::Str(s) => TVal::Str(s.clone()),
+			Value::Arr(a) => TVal::Arr(a.iter().map(tval).collect()),
+			Value::Obj(f) => TVal::Obj(f.iter().map(|(k, x)| (k.clone(), tval(x))).collect()),
+		}
+	}
+
+	/// shareContactMeasurements, from reading (no run reached it): a clone's cache takes what it lacks, keeps what it has.
+	#[test]
+	fn share_contact_measurements_fills_only_what_is_missing() {
+		let from = ContactCache { radii: Some(vec![("Hips".into(), 0.1)]), heights: Some(vec![("Hips".into(), 0.02)]) };
+		let mut empty = ContactCache::default();
+		share_contact_measurements(&from, &mut empty);
+		assert_eq!(empty.radii, from.radii);
+		assert_eq!(empty.heights, from.heights);
+		let mut own = ContactCache { radii: Some(vec![("Hips".into(), 0.3)]), heights: None };
+		share_contact_measurements(&from, &mut own);
+		assert_eq!(own.radii, Some(vec![("Hips".into(), 0.3)]));
+		assert_eq!(own.heights, from.heights);
+	}
+
+	/// The stored-row functions (islandsOf, convertBandKeys, partKeysOf, partKeyFrames) on the generated keys as rows.
+	#[test]
+	fn gen_rows() {
+		use crate::m::motion_fix_keys::{convert_band_keys, part_keys_of};
+		use crate::m::motion_fix_weight::{island_tval, islands_of, part_key_frames};
+		let Some(file) = std::env::var_os("CC_POSE_IK_GEN") else { return };
+		let doc = json::parse(&std::fs::read_to_string(file).unwrap()).unwrap();
+		let (mut n, mut same, mut differ) = (0, 0, Vec::new());
+		for (ci, case) in doc.get("cases").and_then(Value::as_arr).unwrap().iter().enumerate() {
+			let rows = tval(case.get("rows").unwrap());
+			let out = case.get("rowsOut").unwrap();
+			let islands = |count: f64| TVal::Arr(islands_of(&rows, count).iter().map(island_tval).collect());
+			let converted = convert_band_keys(&rows, 40.0);
+			let parts = TVal::Arr(part_keys_of(&converted).into_iter().map(|(p, dots)| TVal::Arr(vec![TVal::Str(p), TVal::Arr(dots.into_iter().map(|d| TVal::Obj(vec![("frame".into(), d.frame), ("rest".into(), TVal::Bool(d.rest)), ("tracks".into(), TVal::Arr(d.tracks.into_iter().map(TVal::Str).collect()))])).collect())])).collect());
+			let frames = TVal::Arr(part_key_frames(&rows).into_iter().map(|(p, f)| TVal::Arr(vec![TVal::Str(p), TVal::Arr(f.into_iter().map(TVal::Num).collect())])).collect());
+			for (what, mine) in [("islands", islands(40.0)), ("islandsInf", islands(f64::INFINITY)), ("converted", converted.clone()), ("partKeys", parts), ("partFrames", frames)] {
+				n += 1;
+				match trace::same(&tval(out.get(what).unwrap()), &mine) {
+					None => same += 1,
+					Some(d) => differ.push(format!("case {ci} {what}: {d:?}")),
+				}
+			}
+		}
+		println!("gen_rows: {same} of {n} the same");
+		for d in differ.iter().take(10) {
+			println!("  differ: {d}");
+		}
+		assert!(differ.is_empty());
+	}
+
+	#[test]
+	fn gen_eval() {
+		let Some(file) = std::env::var_os("CC_POSE_IK_GEN") else {
+			eprintln!("CC_POSE_IK_GEN is not set: no generated cases to check");
+			return;
+		};
+		let doc = json::parse(&std::fs::read_to_string(file).unwrap()).unwrap();
+		let cases = doc.get("cases").and_then(Value::as_arr).unwrap();
+		let (mut evals, mut eval_same, mut weights, mut weight_same, mut bakes, mut bake_same, mut contacts, mut contact_same) = (0, 0, 0, 0, 0, 0, 0, 0);
+		let mut changed_evals = 0;
+		let mut differ: Vec<String> = Vec::new();
+		for (ci, case) in cases.iter().enumerate() {
+			let mut rig = rig_of(case.get("rig").unwrap());
+			let start = case.get("start").unwrap();
+			set_locals(&mut rig, start);
+			let ik = resolve_ik_rig_with(&mut rig, &mut ContactCache::default(), |_, _| Value::Null).expect("rig resolves");
+			let tracks: Vec<String> = case.get("tracks").and_then(Value::as_arr).unwrap().iter().map(|t| t.as_str().unwrap().to_string()).collect();
+			let keys: IkKeys = case
+				.get("spec")
+				.and_then(Value::as_arr)
+				.unwrap()
+				.iter()
+				.map(|e| {
+					let e = e.as_arr().unwrap();
+					(e[0].as_f64().unwrap(), e[1].as_arr().unwrap().iter().map(|t| {
+						let t = t.as_arr().unwrap();
+						(t[0].as_str().unwrap().to_string(), key_of(&t[1]))
+					}).collect())
+				})
+				.collect();
+			let original = case.get("fixView").and_then(Value::as_str) == Some("original");
+			for ev in case.get("evals").and_then(Value::as_arr).unwrap() {
+				set_locals(&mut rig, start);
+				let mut state = IkState { keys: keys.clone(), tracked: tracks.clone(), ..IkState::default() };
+				let frame = vnum(ev.get("frame"));
+				let bw = vnum(ev.get("blendWindow"));
+				let mut clip = ClipPositions::default();
+				let before: Vec<Q> = rig.nodes.iter().map(|n| n.quaternion).collect();
+				ik_evaluate(&mut rig, &ik.chains, &state, frame, &ik.fk_joints, bw, original, &mut clip);
+				if rig.nodes.iter().zip(&before).any(|(n, q)| n.quaternion != *q) {
+					changed_evals += 1;
+				}
+				evals += 1;
+				match locals_differ(&rig, ev.get("locals").unwrap()) {
+					None => eval_same += 1,
+					Some(d) => differ.push(format!("case {ci} evaluate frame {frame} window {bw}: {d}")),
+				}
+				for w in ev.get("weights").and_then(Value::as_arr).unwrap() {
+					let w = w.as_arr().unwrap();
+					let t = w[0].as_str().unwrap();
+					weights += 1;
+					let fwj = w[1].as_f64();
+					let mine = (fix_weight(&state.keys, t, frame, original), fix_held(&state.keys, t, frame), correction_weight(&state.keys, t, frame, if bw > 0.0 { bw } else { 6.0 }));
+					let ok = match (mine.0, fwj) {
+						(None, None) => true,
+						(Some(a), Some(b)) => trace::near(a, b),
+						_ => false,
+					} && Some(mine.1) == w[2].as_bool()
+						&& trace::near(mine.2, w[3].as_f64().unwrap_or(f64::NAN));
+					if ok {
+						weight_same += 1;
+					} else {
+						differ.push(format!("case {ci} weights {t} frame {frame}: {mine:?} != {:?}", w));
+					}
+				}
+				let bake = ev.get("bake").unwrap();
+				let bf = vnum(bake.get("frame"));
+				let only: Option<Vec<String>> = bake.get("only").and_then(Value::as_arr).map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect());
+				let bp: Option<BasePositions> = bake.get("basePositions").filter(|v| !v.is_null()).map(|v| v.as_obj().unwrap().iter().map(|(k, x)| (k.clone(), v3(x).unwrap())).collect());
+				let bq: Option<BaseQuats> = bake.get("baseQuats").and_then(Value::as_arr).map(|a| {
+					a.iter()
+						.map(|e| {
+							let e = e.as_arr().unwrap();
+							(e[0].as_str().unwrap().to_string(), e[1].as_arr().unwrap().iter().map(q4).collect())
+						})
+						.collect()
+				});
+				ik_bake_keyframe(&rig, &ik.chains, &mut state, bf, &ik.fk_joints, only.as_deref(), bp.as_ref(), bq.as_ref(), &clip);
+				bakes += 1;
+				let js = bake.get("baked").and_then(Value::as_arr).unwrap();
+				let mine: Vec<(String, TrackKey)> = state.keys.iter().find(|(f, _)| *f == bf).map(|(_, e)| e.clone()).unwrap_or_default();
+				let ok = mine.len() == js.len()
+					&& mine.iter().zip(js).all(|((t, k), j)| {
+						let j = j.as_arr().unwrap();
+						j[0].as_str() == Some(t.as_str()) && same_key(k, &j[1])
+					});
+				if ok {
+					bake_same += 1;
+				} else {
+					differ.push(format!("case {ci} bake frame {bf}: {} keys, the JS {}", mine.len(), js.len()));
+				}
+			}
+			let contact = case.get("contact").unwrap();
+			set_locals(&mut rig, contact.get("start").unwrap());
+			let changed = apply_body_contact(&mut rig, &ik.chains, vnum(contact.get("floorY")), contact.get("skipFeet").and_then(Value::as_bool).unwrap_or(false));
+			contacts += 1;
+			match (changed == contact.get("changed").and_then(Value::as_bool).unwrap(), locals_differ(&rig, contact.get("locals").unwrap())) {
+				(true, None) => contact_same += 1,
+				(c, d) => differ.push(format!("case {ci} contact: changed agrees {c}, {d:?}")),
+			}
+		}
+		// timing: the same calls on the same inputs as the JS run's timing pass (contact measures cached per rig, as
+		// the JS's WeakMaps are after the first call)
+		let now = std::time::Instant::now;
+		let mut t_resolve = [0.0f64; 2];
+		let (mut t_eval, mut t_weights, mut t_bake, mut t_contact) = (0.0, 0.0, 0.0, 0.0);
+		let mut caches: Vec<ContactCache> = vec![ContactCache::default(); cases.len()];
+		for r in 0..10 {
+			for (ci, case) in cases.iter().enumerate() {
+				let mut rig = rig_of(case.get("rig").unwrap());
+				let start = case.get("start").unwrap();
+				set_locals(&mut rig, start);
+				let t = now();
+				let ik = resolve_ik_rig_with(&mut rig, &mut caches[ci], |_, _| Value::Null).unwrap();
+				t_resolve[(r > 0) as usize] += t.elapsed().as_secs_f64() * 1e3;
+				if r == 0 {
+					continue;
+				}
+				let tracks: Vec<String> = case.get("tracks").and_then(Value::as_arr).unwrap().iter().map(|t| t.as_str().unwrap().to_string()).collect();
+				let keys: IkKeys = case.get("spec").and_then(Value::as_arr).unwrap().iter().map(|e| {
+					let e = e.as_arr().unwrap();
+					(e[0].as_f64().unwrap(), e[1].as_arr().unwrap().iter().map(|t| { let t = t.as_arr().unwrap(); (t[0].as_str().unwrap().to_string(), key_of(&t[1])) }).collect())
+				}).collect();
+				let original = case.get("fixView").and_then(Value::as_str) == Some("original");
+				for ev in case.get("evals").and_then(Value::as_arr).unwrap() {
+					set_locals(&mut rig, start);
+					let mut state = IkState { keys: keys.clone(), tracked: tracks.clone(), ..IkState::default() };
+					let (frame, bw) = (vnum(ev.get("frame")), vnum(ev.get("blendWindow")));
+					let mut clip = ClipPositions::default();
+					let t = now();
+					ik_evaluate(&mut rig, &ik.chains, &state, frame, &ik.fk_joints, bw, original, &mut clip);
+					t_eval += t.elapsed().as_secs_f64() * 1e3;
+					let t = now();
+					for tr in &tracks {
+						std::hint::black_box((fix_weight(&state.keys, tr, frame, original), fix_held(&state.keys, tr, frame), correction_weight(&state.keys, tr, frame, if bw > 0.0 { bw } else { 6.0 })));
+					}
+					t_weights += t.elapsed().as_secs_f64() * 1e3;
+					let t = now();
+					ik_bake_keyframe(&rig, &ik.chains, &mut state, frame, &ik.fk_joints, None, None, None, &clip);
+					t_bake += t.elapsed().as_secs_f64() * 1e3;
+				}
+				let contact = case.get("contact").unwrap();
+				set_locals(&mut rig, contact.get("start").unwrap());
+				let t = now();
+				apply_body_contact(&mut rig, &ik.chains, vnum(contact.get("floorY")), contact.get("skipFeet").and_then(Value::as_bool).unwrap_or(false));
+				t_contact += t.elapsed().as_secs_f64() * 1e3;
+			}
+		}
+		println!("rust times ms {{\"resolveCold\":{:.2},\"resolveWarm\":{:.2},\"evaluate\":{t_eval:.2},\"weights\":{t_weights:.2},\"bake\":{t_bake:.2},\"contact\":{t_contact:.2}}} passes after the first 9", t_resolve[0], t_resolve[1]);
+		println!("gen_eval: ikEvaluate {eval_same} of {evals} the same ({changed_evals} move a bone); weights {weight_same} of {weights}; ikBakeKeyframe after evaluate {bake_same} of {bakes}; applyBodyContact {contact_same} of {contacts}");
+		for d in differ.iter().take(20) {
+			println!("  differ: {d}");
+		}
+		assert!(differ.is_empty());
+	}
+}
