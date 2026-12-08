@@ -8,3 +8,5 @@ publish.workspace = true
 
 [dependencies]
 wgpu = { workspace = true }
+# the JSON reader of the oracle's records and of documents (crates/cc-doc)
+cc-doc = { workspace = true }
