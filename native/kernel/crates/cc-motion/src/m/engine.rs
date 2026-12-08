@@ -1425,6 +1425,7 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 				for i in 0..2 {
 					crate::m::hand_hold::keep_slot(&mut c, &u, i);
 				}
+				if std::env::var("CC_DBG85").is_ok() && f == 85.0 { eprintln!("DBG85 pass {pass} u.s15 {} palms {}", crate::js::to_json(&u.hands.as_ref().unwrap()[1].palm.clone().unwrap_or_default().get("slot").get("samples").get("15").clone()).to_json(), crate::js::to_json(&jsv::at(c.palms.as_ref().unwrap_or(&JsVal::Undef), 1).get("samples").get("15").clone()).to_json()); }
 				crate::m::hand_touch::meet_points(&mut c, &u)?;
 				c.pose_now = Some(tilted(&tilt(&c), c.solved.as_ref().unwrap()));
 				let cid = c.id.clone().unwrap_or_default();
@@ -1670,6 +1671,19 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 			}
 		}
 	}
+	// aux.rides: the JS's entries are the objects on the ride keys (ride.js writes over, began, off, rel on them as the
+	// frames go); the port's keys hold them, so the aux's list is read from the keys in the order ridesOf made it
+	if w.aux.rides.is_some() {
+		let mut rides = Vec::new();
+		for (_, p) in w.props.0.iter() {
+			for k in p.keys.as_deref().unwrap_or(&[]) {
+				if k.verb.as_deref() == Some("ride") {
+					rides.push(k.entry.clone().unwrap_or(JsVal::Undef));
+				}
+			}
+		}
+		w.aux.rides = Some(rides);
+	}
 	let notes = crate::m::notes::NOTES.iter().map(|s| s.to_string()).collect::<Vec<String>>();
 	let notes = if w.aux.mass.is_some() { crate::m::load::mass_notes(&notes)? } else { notes };
 	clip.notes.extend(crate::m::hand_touch::touch_notes(&notes, &w.aux)?);
@@ -1722,16 +1736,16 @@ fn debug_dump(c: &Char, f: f64, pass: usize, u: &Upper) {
 	let Ok(path) = std::env::var("CC_MOTION_DUMP") else { return };
 	fn r(v: &JsVal, key: &str) -> JsVal {
 		match v {
-			JsVal::Num(x) => JsVal::Num((x * 1e6).round() / 1e6),
+			JsVal::Num(x) => JsVal::Num(if std::env::var("CC_MOTION_DUMP_EXACT").is_ok() { *x } else { (x * 1e6).round() / 1e6 }),
 			JsVal::Arr(a) => JsVal::array(a.iter().map(|x| r(x, "")).collect()),
 			JsVal::Typed(_, a) => JsVal::array(a.iter().map(|x| JsVal::Num((x * 1e6).round() / 1e6)).collect()),
-			JsVal::Obj(o) => JsVal::object(o.iter().filter(|(k, x)| k != "tk" && !matches!(x, JsVal::Undef)).map(|(k, x)| (k.clone(), r(x, k))).collect()),
+			JsVal::Obj(o) => JsVal::object(o.iter().filter(|(k, x)| k != "tk" && k != "reach" && !matches!(x, JsVal::Undef)).map(|(k, x)| (k.clone(), r(x, k))).collect()),
 			o => o.clone(),
 		}
 	}
-	let b = c.body_now.clone().unwrap_or_default();
-	let bj = jsv::obj(vec![("p", b.p.clone().unwrap_or(JsVal::Undef)), ("yaw", b.yaw.map(JsVal::Num).unwrap_or(JsVal::Undef)), ("feet", jsv::arr(b.feet.clone().unwrap_or_default().iter().map(|ft| jsv::obj(vec![("a", ft.a.clone().unwrap_or(JsVal::Undef)), ("planted", ft.planted.map(JsVal::Bool).unwrap_or(JsVal::Undef))])).collect()))]);
-	let line = r(&jsv::obj(vec![("c", jsv::s(c.id.as_deref().unwrap_or(""))), ("f", jsv::n(f)), ("pass", jsv::n(pass as f64)), ("U", u.to_js()), ("B", bj)]), "");
+	let bj = c.body_now.clone().unwrap_or_default().to_js();
+	let pj = c.pose.as_ref().map(|p| jsv::obj(vec![("lead", p.lead.to_js()), ("assist", p.assist.clone().unwrap_or(JsVal::Undef))])).unwrap_or(JsVal::Undef);
+	let line = r(&jsv::obj(vec![("c", jsv::s(c.id.as_deref().unwrap_or(""))), ("f", jsv::n(f)), ("pass", jsv::n(pass as f64)), ("U", u.to_js()), ("B", bj), ("pose", pj), ("lbal", cmore(c, "lbal").clone()), ("held", c.held.clone().unwrap_or(JsVal::Null))]), "");
 	use std::io::Write;
 	if let Ok(mut fh) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
 		let _ = writeln!(fh, "{}", crate::js::to_json(&line).to_json());

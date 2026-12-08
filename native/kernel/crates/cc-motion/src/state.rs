@@ -21,7 +21,7 @@ pub struct Char {
 	/// `bal` (seen: bool)
 	pub bal: Option<bool>,
 	/// `body` (seen: Body)
-	pub body: Option<Vec<Body>>,
+	pub body: Option<crate::js::Shared<Vec<Body>>>,
 	/// `bodyNow` (seen: Body)
 	pub body_now: Option<Body>,
 	/// `cur` (seen: obj)
@@ -324,10 +324,10 @@ pub struct Key {
 	pub kept_up: Option<bool>,
 	/// `lift` (seen: null obj)
 	pub lift: Option<JsVal>,
-	/// `m0` (seen: nums v3)
-	pub m0: Option<Vec<f64>>,
-	/// `m1` (seen: nums v3)
-	pub m1: Option<Vec<f64>>,
+	/// `m0` (seen: nums v3; a number on a scalar field's key)
+	pub m0: Option<JsVal>,
+	/// `m1` (seen: nums v3; a number on a scalar field's key)
+	pub m1: Option<JsVal>,
 	/// `mj` (seen: num)
 	pub mj: Option<f64>,
 	/// `near` (seen: obj)

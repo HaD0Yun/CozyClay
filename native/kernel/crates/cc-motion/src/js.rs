@@ -520,3 +520,18 @@ impl<T: ToJs> ToJs for crate::types::Obj<T> {
 		JsVal::object(self.0.iter().map(|(k, x)| (k.clone(), x.to_js())).collect())
 	}
 }
+impl<T: FromJs + Clone> FromJs for Shared<T> {
+	fn from_js(v: &JsVal) -> Self {
+		Shared(Arc::new(T::from_js(v)))
+	}
+}
+impl<T: ToJs + Clone> ToJs for Shared<T> {
+	fn to_js(&self) -> JsVal {
+		self.0.to_js()
+	}
+}
+impl<T: Default + Clone> Default for Shared<T> {
+	fn default() -> Self {
+		Shared(Arc::new(T::default()))
+	}
+}

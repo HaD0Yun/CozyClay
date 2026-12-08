@@ -447,7 +447,7 @@ pub fn lift_off(c: &mut Char, k: &mut Key, f: f64, h: &mut HandU, u: &Upper, ext
 
 /// Whether character c's body layer steps on frame f.
 fn moving(c: &Char, f: f64) -> bool {
-	let body = c.body.as_deref().unwrap_or(&[]);
+	let body: &[Body] = c.body.as_ref().map(|b| b.as_slice()).unwrap_or(&[]);
 	let at = |i: f64| -> Option<&Body> { if i >= 0.0 { body.get(i as usize).filter(|b| b.p.is_some()) } else { None } };
 	let sig = |b: &Body| -> Vec<f64> {
 		let p = body_p(b);
@@ -492,7 +492,7 @@ fn travelling(c: &Char, f: f64) -> bool {
 	if !inside {
 		return false;
 	}
-	let body = c.body.as_deref().unwrap_or(&[]);
+	let body: &[Body] = c.body.as_ref().map(|b| b.as_slice()).unwrap_or(&[]);
 	let (b, a) = (body.get(f as usize).map(body_p).unwrap_or([f64::NAN; 3]), body.get(f as usize - 1).map(body_p).unwrap_or([f64::NAN; 3]));
 	hypot2(b[0] - a[0], b[2] - a[2]) > 1e-5 * c.s.unwrap_or(f64::NAN)
 }
