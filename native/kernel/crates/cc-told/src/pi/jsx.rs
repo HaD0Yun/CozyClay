@@ -342,3 +342,28 @@ pub fn tf(v: &JsVal, d: usize) -> Res<String> {
 		_ => throw("toFixed is not a function".into()),
 	}
 }
+
+/// A clip body's joint place on a frame (clip pos, 17 joints a frame).
+pub fn joint_at(c: &JsVal, f: usize, j: usize) -> [f64; 3] {
+	let p = c.get("pos");
+	let i = (f * 17 + j) * 3;
+	[at_n(p, i), at_n(p, i + 1), at_n(p, i + 2)]
+}
+/// A clip body's joint turn on a frame.
+pub fn joint_rot(c: &JsVal, f: usize, j: usize) -> [f64; 4] {
+	let q = c.get("quat");
+	let i = (f * 17 + j) * 4;
+	[at_n(q, i), at_n(q, i + 1), at_n(q, i + 2), at_n(q, i + 3)]
+}
+/// A tip of the rig from its joint, in the joint's rest frame (TIPS[name] - REST[INDEX[name]]).
+pub fn tip_of(name: &str) -> [f64; 3] {
+	let r = cc_motion::rig::rig();
+	let t = r.tip(name);
+	let j = r.index(name).unwrap_or(0);
+	[t[0] - r.rest[j][0], t[1] - r.rest[j][1], t[2] - r.rest[j][2]]
+}
+/// The frame count of a clip as a loop bound.
+pub fn frames_of(clip: &JsVal) -> (f64, usize) {
+	let ff = num(clip.get("frameCount"));
+	(ff, if ff > 0.0 { ff as usize } else { 0 })
+}
