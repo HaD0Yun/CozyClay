@@ -1,0 +1,145 @@
+# Porting the motion answer to Rust: cc-told
+
+The told group of PORT-FULL.md ports what a motion ask is answered with: the writer's motion tool (every compile's
+answer text, rows, pictures and clip file) and what is told after a motion (the writer's scene and request made from
+the document, the install into the document, the fit, contacts and gaps on the drawn meshes, the facts, and the result
+handed to the kernel's `fulfil`). The motion engine itself is cc-motion's (PORT-MOTION.md), and so are the engine's
+own checks and told lines (`engine-simple/checks.js`, `air-told.js`, `legs-told.js`, `line-told.js`:
+`cc_motion::m::{checks, air_told, legs_told, line_told}`); this crate calls them. When both lanes are in, a motion
+ask is answered by the kernel with no JS engine code: the host keeps only the writer's model session.
+
+This is a parity port: the JS of this tree is the specification. Nothing is improved; a behaviour that looks wrong is
+ported as it is and listed under "Ported as it is".
+
+## Call graph
+
+```
+ host (JS, kept)                         kernel (Rust, this crate)
+ ----------------                        ---------------------------------------------------------------
+ fulfilAsks loop  ---- ask, doc ---->   agent/human_kernel_motion  (note, people, toldOf, resultOf)
+                                          |-- agent/human_kernel_install  editor: describe, invoke, ops, contactGaps
+                                          |     |-- records/*  (Studio record functions an install reaches)
+                                          |     |-- studio/tops, first_hit   drawn parts      <-- cc-shape meshes [Drawn]
+                                          |     `-- studio/gaps              contact gaps     <-- cc-shape meshes [Drawn]
+                                          |-- agent/motion_run   (runMotion: scene, request, install, report)
+                                          |     |-- studio/scene, scene_pick, line_objects   the writer's scene
+                                          |     |-- agent/motion_request, motion_left, motion_since, motion_kept, motion_leftovers
+                                          |     |-- studio/install, take, attach              the install
+                                          |     `-- agent/motion_props, motion_engine
+                                          |-- agent/motion_fit, motion_sides, studio/contacts, carried   fit, contacts, sides
+                                          |-- agent/motion_facts, motion_door (answerOf)                  facts, answer
+ writer model session <-- request ---    `-- [Writer] --------------------------------------------.
+   (pi/harness.mjs, kept)                                                                          |
+   each tool call  ---- args ------->   pi/compile_tool  (one compile's answer)                   |
+                                          |-- cc_motion buildClip, checks, air/legs/line told     |
+                                          |-- pi/measure -> walk_told reach_why bodies inside gaps held_rows load_rows low_rows palm_rows, lowvis/jumps
+                                          |-- pi/told, span, answer_parts, hush, balance, edit, placed, offender, scene_problems, manual_parts, shapes, prompt (features, manual parts)
+                                          |-- pi/render, outline, figure     contact sheets (its own CPU rasterizer, PNG)
+                                          `-- studio/figure, parts            look body, prop parts
+```
+
+The import lines of every module are kept with the map's working notes (outside the repository); the crate's files follow the JS folders: `src/pi`, `src/lowvis`, `src/studio`, `src/agent`, `src/records`.
+
+## Not ported, and why
+
+| JS | why |
+|---|---|
+| `src/lowvis/pi/harness.mjs` (runScene), `pi/wire.mjs`, `pi/audit.mjs`, `pi/run-counts.mjs`, `bin/agent/motion-writer.mjs` | the writer's model session: model calls, streaming, message cache shaping and the run record's counts. The host keeps the model's driver; the kernel answers each tool call (`Writer` in `src/types.rs`). |
+| `pi/prompt.mjs` systemPrompt, specFormat, sectionsOf | the writer's system prompt (its manual), sent once by the host; not a tool answer. The prompt helpers the answers read (features, OFF, manualPart, seenFrames, BODY_SCALE) are ported. |
+| `bin/agent/motion-door.mjs` except answerOf, `motion-job.mjs`, `motion-events.mjs`, `motion-telemetry.mjs`, `motion-tasks.mjs`, `motion-design.mjs`, `motion-draft.mjs`, `motion-refit.mjs`, `motion-files.mjs` | the page's tool plumbing: background jobs, turns, drafts, events, run folders on disk. The kernel arm runs a plain turn with no draft (human-kernel-motion.mjs). |
+| `src/lowvis/studio/clip-load.js`, `skin.jsx`, `skin-pose.js` | the page's drawing of a clip on three.js: the view group (cc-view). |
+| `human-kernel-motion.mjs` kernelMotionOn, useKernelMotion, writerDeps | the switch that sends buildClip to cc-motion from JS; with this crate the build is the kernel's own. |
+| `src/lowvis/studio/figure.js` workerName, lookClash, launchValue; `tops.js` drawn | the launch environment and the page's frame clock. |
+| the Studio record files (`src/scene-objects.js` 1,281 lines and others) beyond the 14 exports an install reaches | not reached by a motion's install. |
+
+## The oracle (tools/oracle/told, Node 24, no dependency outside the tree)
+
+| command | what |
+|---|---|
+| `node extract.mjs <recorded-runs dir> <sequences.jsonl>` | the motion tool's call sequences of the recorded writer runs (scene, spec, edit, look in order; a report, missing or install only as present), variant, off, body. No request text, no writer prose. |
+| `node oracle-compile.mjs <sequences.jsonl \| pairs.jsonl> <out> [--images] [--shard i/n] [--trace <dir> --trace-every N --pool N]` | the JS motion tool over every call: `out/seq/<k>.json` (each call's answer less its timings and paths), `out/img/*.png`, `out/index.json` |
+| `node oracle-answer.mjs <facts pairs.json> <out> --bin <cozykernel> [--set] [--shard i/n] [--trace ...]` | the JS answer of the kernel arm (fulfilAsks) per pair: the writer's request and scene, the fulfil ops and result, the kernel's answer text, the drawn parts and the contact gaps with the meshes they measured (`out/meshes/<sha256>.json`) |
+| `node join.mjs <out> <shard out>...` | joins shard outputs |
+| `node select.mjs <traces> <pool dir>... [--most 16]` | module traces from the pools: `<traces>/<folder>/<module>/<function>.json` (cc_motion::trace's form), round robin over the records |
+| `node compare.mjs <out a> <out b> [--report f]` | record by record, "the same" below; exit 0 when all are the same |
+| `node stubs.mjs crates/cc-told [--force]` | writes the module stubs, their trace adapters and `tests/traces.rs` (a module file that exists is kept) |
+
+"The same" (compare.mjs): text a model reads (an answer's text, told lines, errors, refusals, the request and scene
+text, the kernel's answer text) the same characters, after one mask: the build's wall time in a compile answer's first
+line (`build 12.3 ms`); numbers within `1e-5 * max(1, |a|, |b|)`, NaN only with NaN; booleans, null, key sets and
+array lengths exactly; images the same count and size and the same decoded pixels, or within the picture measure of
+PORT-FULL.md 4 (counted apart); the clip file the same sha256 with its `stats.buildMs` written as 0. The answer
+oracle writes its run's wall time (`tookSeconds`) and stamps (`YYYYMMDD-HHMMSS-xxxx` in run names) as `#`.
+
+Corpora and oracle outputs live outside the repository (their folders are named in the lane briefs): see "Measured" at
+the end.
+
+## Crate layout and who writes what
+
+| path | what | written by |
+|---|---|---|
+| `src/lib.rs`, `src/*/mod.rs`, `src/types.rs`, `tests/traces.rs`, `Cargo.toml` | modules, shared types (`Drawn`, `Writer`), the trace test | map, read only for the lanes |
+| `src/<folder>/<module>.rs` | one JS module: typed stubs (`todo!`, JS values in, `Res<JsVal>` out), its trace adapters | the module's lane |
+| `src/bin/told-compile-oracle.rs` | the Rust runner writing oracle-compile.mjs's files | told-compile |
+| `src/bin/told-answer-oracle.rs` | the Rust runner writing oracle-answer.mjs's files | told-answer |
+| `tests/<lane>_*.rs` | a lane's own tests | that lane |
+
+Shared types: `cc_motion::js::JsVal` (JS values, key order kept), `cc_motion::types::{Res, Thrown}`,
+`cc_motion::trace::{Call, Adapter, check_module, answer}`, and `src/types.rs`. Rules for a lane: write only its scope;
+keep the signature of a function the other lane calls (below); a function only its own modules call may be retyped
+(its adapter follows); transcendental math only through `cc_motion::math`; no new dependency (a need goes into
+"Interface needs"). A stub of the other lane answers inside a trace check with what the JS call recorded
+(`cc_motion::trace::answer("<module key>.<fn>")`), so neither lane waits for the other module by module.
+
+Calls across lanes (keep these signatures): told-compile gives `studio/figure` figureOf lookBody bodyScale
+standingHeight scaleOf takeScaleOf carriedOver scaleRoom; `studio/parts` mergeParts propParts atCentre;
+`pi/shapes` sceneShapes withShapes shapedIds; `pi/placed` hasMissingLine fieldsOf; `pi/prompt` features OFF;
+`pi/compile_tool` createCompileTool (the tool the writer calls). told-answer gives `studio/line_objects` lineBoxes
+lineSegments studioLines (render.mjs draws lines with them); `studio/scene` studioScene (prompt.mjs reads it).
+
+## Lanes
+
+| node | title | scope (write only these) | JS (lines) | measure | depends on |
+|---|---|---|---|---|---|
+| told-compile | The writer's motion tool: compile answer, told rows, contact sheets | `native/kernel/crates/cc-told/src/pi/*.rs` except `mod.rs`, `src/lowvis/jumps.rs`, `src/studio/figure.rs`, `src/studio/parts.rs`, `src/bin/told-compile-oracle.rs`, `tests/told_compile_*.rs` | pi: compile-tool 261, measure 302, told 153, span 85, answer-parts 35, scene-problems 52, manual-parts 35, hush 46, balance 195, low-rows 60, inside 264, edit 75, shapes 44, placed 40, offender 53, bodies 258, gaps 91, walk-told 69, reach-why 65, held-rows 86, load-rows 56, palm-rows 26, instances 37, prompt 187 (less the system prompt), render 271, outline 39, figure 51; lowvis/jumps 57; studio/figure 91, studio/parts 77 = 3,161 | traces, then the whole: `node oracle-compile.mjs` JS vs `told-compile-oracle` on the sequences and the pairs, `compare.mjs` | none |
+| told-answer | What a motion ask is answered with: scene, request, install, fit, gaps, facts, fulfil | `native/kernel/crates/cc-told/src/studio/*.rs` except `mod.rs`, `figure.rs`, `parts.rs`; `src/agent/*.rs` except `mod.rs`; `src/records/*.rs` except `mod.rs`; `src/bin/told-answer-oracle.rs`, `tests/told_answer_*.rs` | studio: scene 228, scene-pick 37, line-objects 53, take 57, attach 98, install 287, contacts 262, carried 42, gaps 137, tops 130, first-hit 126; agent: motion-fit 271, motion-sides 57, motion-facts 83, motion-props 72, motion-request 45, motion-left 17, motion-since 55, motion-leftovers 66, motion-kept 72, motion-engine 40, motion-run 308, human-kernel-install 235, human-kernel-motion 281 (less the engine switch), motion-door answerOf (1 of 302); records: the 14 reached exports (about 400 of 2,254 lines) = about 3,500 | traces, then the whole: `node oracle-answer.mjs` (plain and --set) JS vs `told-answer-oracle`, `compare.mjs`; meshes and parts read from the oracle's files ([Drawn]) until cc-shape | none (its whole run calls told-compile's tool only through the recorded writer: the oracle records the compile it replays) |
+
+Commands (from `native/kernel`, `T` the traces folder select.mjs wrote):
+- a module: `CC_TOLD_TRACES=$T cargo test -j 2 -p cc-told --test traces -- --exact <folder>_<module>` prints
+  `<key>: F traced functions, N of N samples pass`;
+- the whole (lane): run its Rust oracle into a fresh out dir and
+  `node tools/oracle/told/compare.mjs <JS out> <Rust out> --report <file>` on the same machine as the JS out.
+
+## The pass line
+
+1. Each lane: every module of its scope passes its traces (functions not traced are checked by the whole).
+2. Each lane: its whole oracle against the JS one on the full corpus, `missing 0`, and every record the same by the
+   rule above, except records whose first difference is traced back to a cc-motion difference (a clip that differs:
+   PORT-MOTION.md's 32 of 1,788 last-bit pairs) or, for images, a pixel difference within the picture measure; each
+   such record is listed with its cause. The floor beside it: the same JS on the Mac and on the box (to be measured
+   by the lanes on their machines: `compare.mjs` of two JS outs).
+3. Text a model reads: byte for byte (the build's wall time masked).
+
+## Ported as it is (found at the map)
+
+- The compile answer's first line holds the build's wall time (`build 275.6 ms`), and the clip file `stats.buildMs`:
+  the port writes its own time there; the comparer masks it.
+- `pi/render.mjs drawSheet` returns its own wall time (`ms`); the sheet's pixels and PNG are the output.
+- The PNG of a sheet is deflated by Node's zlib at level 3: the port's PNG bytes may differ (no deflate crate is
+  permitted yet); the pixels are compared.
+- The run name `agent-<stamp>-<4 hex>` and `tookSeconds` are wall clock and random.
+- Rule 1 and 2 items in the JS, kept: compile-tool.mjs `MOVERS` (carry, hold, release, place: the verbs that set
+  `moves`), `NO_ASSIST` (a fixed sentence), manual parts told on use (manual-parts.mjs, prompt.mjs manualPart: the
+  manual's detail per verb), the per-kind told rows of measure.mjs (walk, reach, hold, load, lift, inside, balance).
+
+## Interface needs
+
+- cc-shape: per scene object row, the triangle soups the Studio draws (buildSculptGroup; a sphere 0.5 m of 28 x 18
+  segments and a 1 m box for stand-ins are three.js primitives the answer lane makes itself) and the drawn parts
+  (tops.js objectParts runs on them here). `src/types.rs` `Drawn` is the seam; the last lanes give it cc-shape.
+- PNG deflate: `miniz_oxide` (MIT OR Zlib OR Apache-2.0) would give compressed PNGs; until it is added the port may
+  write stored (uncompressed) deflate blocks, which decode to the same pixels.
+- Kernel wiring (last lanes): a kernel method for the writer's tool calls (one compile tool per writer session), and
+  `fulfil` answered by cc-told (today the JS hands `told` and `ops`); `bin/agent/human-kernel-motion.mjs` then calls the
+  kernel for each step (a harness patch goes to the notes of the lane that needs it).
+- frame.rs: none (this group draws no frame; the contact sheets have their own rasterizer in render.mjs, ported as it is).
