@@ -323,7 +323,8 @@ pub fn draw_of(m: &Material, list: &DrawList, lit_ready: bool) -> Result<DrawOf,
 					p[0] = [f("uNear", 0.1), f("uRange", 40.0), f("uCurve", 0.0), f("uCover", 1.0)];
 					Ok(DrawOf::new(Program::DepthRamp, base.clone(), p, [None; 6]))
 				}
-				other => Err(other.to_string()),
+				// a page program a lane registered in a slot of graph/programs.rs (PORT-BIND.md), else drawn around by name
+				other => crate::graph::programs::draw_of(other, base, uniforms, list).unwrap_or_else(|| Err(other.to_string())),
 			}
 		}
 		Material::Standard { .. } | Material::Physical { .. } => {

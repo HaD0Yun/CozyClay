@@ -137,6 +137,7 @@ fn lit_fragment(v: VsOut, front: bool) -> vec4<f32> {
 		look: Look { tone_mapping: ToneMapping::None, exposure: 1.0, srgb_output: false, shadows: ShadowKind::Pcf, background: Background::Color([0.0; 3]), environment: None, environment_intensity: 1.0, fog: None, samples: 1, pixel_ratio: 1.0, letterbox: [0.0; 3], passes: vec![] },
 		overlays: vec![],
 		layer: Layer::PictureOnly,
+		ext: Default::default(),
 	};
 	let px = r.render(&list, Target { width: 16, height: 16 }, Output::Color).expect("lit program with the shadow lookup");
 	let at = (8 * 16 + 8) * 4;

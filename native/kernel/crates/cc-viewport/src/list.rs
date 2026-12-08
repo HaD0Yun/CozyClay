@@ -187,7 +187,7 @@ fn mul(a: &Mat4, b: &[f32]) -> Mat4 {
 pub fn gpu_list(draw: &SceneDraw, scene: &Value) -> (DrawList, Report) {
 	let src = &draw.list;
 	let mut report = Report::default();
-	let mut list = DrawList { meshes: src.meshes.clone(), textures: src.textures.clone(), materials: Vec::with_capacity(src.materials.len()), items: Vec::with_capacity(src.items.len()), lights: src.lights.clone(), camera: src.camera.clone(), look: src.look.clone(), overlays: src.overlays.clone(), layer: src.layer };
+	let mut list = DrawList { meshes: src.meshes.clone(), textures: src.textures.clone(), materials: Vec::with_capacity(src.materials.len()), items: Vec::with_capacity(src.items.len()), lights: src.lights.clone(), camera: src.camera.clone(), look: src.look.clone(), overlays: src.overlays.clone(), layer: src.layer, ext: src.ext.clone() };
 	// the stage rig's shadows: cc-view hands each light with `shadow: None`; the picture group's stage lights
 	// (`cc_gpu::lights::stage_lights`, stage-lighting.js and room.jsx StageLights) carry the shadow each casting light
 	// has. Taken light by light where the kinds line up, the numbers staying cc-view's.

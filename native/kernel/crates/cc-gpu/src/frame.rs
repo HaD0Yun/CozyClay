@@ -486,6 +486,66 @@ pub struct DrawList {
 	/// Which layer this draw is for: [`Layer::ViewOnly`] for the viewport, [`Layer::PictureOnly`] for the final
 	/// picture and video; items of [`Layer::Both`] are always drawn.
 	pub layer: Layer,
+	/// What the list carries beyond the fields above (PORT-BIND.md, "Interface needs" of PORT-PICTURE.md): empty by
+	/// default, so a producer that sets none draws as before.
+	pub ext: Extras,
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Extras (PORT-BIND.md): one field per interface need, each filled by the lane named on it
+
+/// A float texture (RGBA, linear, rows top first): an HDR picture or an environment's equirect source.
+#[derive(Debug, Clone, Default)]
+pub struct FloatTexture {
+	pub width: u32,
+	pub height: u32,
+	pub rgba: Vec<f32>,
+}
+
+/// Per-instance data of one item (three.js `InstancedMesh` and instanced attributes): the item is drawn `count`
+/// times; `matrices` (one per instance, column-major) when the instances move, and named attributes by their JS
+/// names (`iPos`, `iParams`, `iColor`, `instanceColor`, ...), `size` floats an instance.
+#[derive(Debug, Clone, Default)]
+pub struct Instances {
+	/// Index into `DrawList::items`.
+	pub item: usize,
+	pub count: u32,
+	pub matrices: Vec<Mat4>,
+	pub attributes: Vec<(String, u32, Vec<f32>)>,
+}
+
+/// A light's shadow settings `Shadow` has no field for (three.js `LightShadow.intensity`, `blurSamples`).
+#[derive(Debug, Clone, Copy)]
+pub struct LightShadowExtra {
+	/// Index into `DrawList::lights`.
+	pub light: usize,
+	pub intensity: f32,
+	pub blur_samples: u32,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Extras {
+	/// lane bind-surface: the environment's source as floats (three.js `scene.environment` before PMREM), when the
+	/// stage gives one; `Look::environment` stays the RGBA8 form.
+	pub environment_source: Option<FloatTexture>,
+	/// lane bind-stage: three.js `backgroundIntensity`, `backgroundBlurriness`, background and environment rotation
+	/// (Euler XYZ, radians), and the clear colour and alpha when they differ from the background.
+	pub background_intensity: Option<f32>,
+	pub background_blurriness: Option<f32>,
+	pub background_rotation: Option<Vec3>,
+	pub environment_rotation: Option<Vec3>,
+	pub clear: Option<Rgba>,
+	/// lanes bind-stage (scatter colours) and bind-effects (effect meshes): instanced items.
+	pub instances: Vec<Instances>,
+	/// lane bind-effects: a sprite's centre (three.js `Sprite.center`), by item index.
+	pub sprite_centers: Vec<(usize, Vec2)>,
+	/// lane bind-shadow: shadow intensity and blur samples, by light index.
+	pub light_shadows: Vec<LightShadowExtra>,
+	/// lane bind-stage: items three.js does not frustum-cull (`frustumCulled = false`), by item index.
+	pub not_culled: Vec<usize>,
+	/// lanes bind-video and bind-playback: the camera's view offset (three.js `setViewOffset`: full width, full
+	/// height, x, y, width, height).
+	pub view_offset: Option<[f64; 6]>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------

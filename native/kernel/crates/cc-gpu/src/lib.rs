@@ -62,6 +62,8 @@ pub mod rig;
 pub mod part_colours;
 pub mod characters;
 pub mod text;
+// PORT-BIND.md: the pass graph every colour picture goes through, a slot file per pass
+pub mod graph;
 
 use std::future::Future;
 use std::pin::pin;

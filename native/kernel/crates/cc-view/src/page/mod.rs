@@ -21,4 +21,7 @@ pub mod surface;
 pub mod view_ghosts;
 pub mod view_ghosts_draw;
 pub mod check;
+// PORT-BIND.md: the page's event entry points and their slots
+pub mod entry;
+pub mod slots;
 pub mod parity;

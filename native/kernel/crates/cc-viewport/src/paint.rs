@@ -45,6 +45,9 @@ pub struct Frame {
 pub fn session_list(s: &Studio) -> (DrawList, Report, Frame) {
 	let draw = session_draw(s);
 	let (mut list, report) = gpu_list(&draw, s.doc.get("scene").unwrap_or(&Value::Null));
+	// the editor furniture (cc-view furniture/, PORT-BIND.md): each kind's meshes and overlays after the document's
+	let furniture = cc_view::furniture::all(&cc_view::furniture::Ctx { studio: s, draw: &draw });
+	cc_view::furniture::merge(&mut list, furniture);
 	let shown = target_of(&s.setup);
 	let cam = if s.look_through_shot { s.shot_camera() } else { s.eye.cam.clone() };
 	let mut frame = Frame { drawn: shown, x: 0, y: 0, shown };
@@ -79,9 +82,7 @@ pub fn finish(list: &DrawList, frame: Frame, mut rgba: Vec<u8>) -> Pixels {
 	let t = frame.drawn;
 	cc_gpu::measure::flip_rows(&mut rgba, t.width, t.height);
 	let mut pixels = Pixels { width: t.width, height: t.height, rgba };
-	if !list.overlays.is_empty() {
-		cc_gpu::overlay::composite(&mut pixels, &list.overlays, &list.camera);
-	}
+	cc_gpu::graph::overlays::compose(&mut pixels, list);
 	cut(pixels, frame)
 }
 

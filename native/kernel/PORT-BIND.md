@@ -1,0 +1,189 @@
+# Binding the ported parts: the picture into a real video, the viewport into the Studio page
+
+The four port rounds left the parts of the kernel side by side: the document, the motion engine, the shape maker, the
+picture's calculations and a GPU device (cc-gpu), the viewport's logic (cc-view), the motion answer text (cc-told).
+This file binds them into two chains and cuts the binding into lanes that run at once. **Binding is the pass line of
+every lane**: a lane is done when its part is drawn or driven in the real chain and checked against the JS original.
+
+The JS original stays the reference; each measure is a comparison with it over a corpus, reported as counts. Where
+exact sameness is blocked by something incidental (the last bits of a float, a browser's fonts, a library's internal
+order, an interface that cannot exist outside three.js), a lane may take the Rust behaviour, provided it is no worse
+by a general measure the lane states, every text a model reads stays true, and the change is listed in the lane's
+handoff. When a lane's part passes and is bound, the lane deletes the JS it replaces and that part's switch in the
+same change, unless code not yet ported still imports it: then the lane lists who (table "Deletion list").
+
+## The two chains
+
+```
+VIDEO (kernel arm: no browser, no JS engine, shape, told or picture code)
+  project document at frame f
+    -> cc-view scene::draw_at (export camera of f, Layer::PictureOnly, no furniture)      cc-viewport picture.rs
+    -> bound (cc-viewport list.rs): looks (cc-gpu material_look, looks, skin_pose), sculpt
+       meshes (cc-shape), lights and shadows (cc-gpu lights), stage set, effects, text cards
+    -> Look::passes from the stage's finish (cc-view scene/finish_look.rs)
+    -> cc-gpu pass graph (graph/mod.rs):
+         shadow_maps -> environment -> scene -> effects -> prepass -> marks -> toon
+         -> occlusion -> composite -> read back -> overlays (none in a picture)
+    -> RGBA frames in order (Renderer::render_range, capture.rs RawSink)
+    -> ffmpeg rawvideo pipe (cozykernel video) -> the kernel arm's video
+
+PAGE (Studio, COZYCLAY_KERNEL_VIEW=1 until the join removes the switch)
+  DOM pointer, wheel, key, resize, pointer lock        page clock / panels / export menu
+    -> src/kernel/view-canvas.js, view-events.js         -> src/kernel/bind/*.js slots
+    -> cc-viewport web.rs call (view.* JSON)
+    -> cc-view page/entry.rs:  view.event -> slots/input.rs     (camera, picking, handles,
+                                                                edits as kernel transactions)
+                               view.tick  -> slots/playback.rs
+                               view.mode  -> slots/navigation.rs (editor, look-through, plan, poser)
+                               view.camera-> slots/camera_modules.rs
+                               view.commit-> slots/commits.rs
+    -> session draw (cc-viewport paint.rs session_list)
+         + furniture (cc-view furniture/: gizmo and pick proxies, key-light puck, sculpt part gizmo,
+           held-object edit, measurement, plan board, shot ghost, shot inset, crane marks, route
+           and rail handles), merged after the document's items, Layer::ViewOnly
+    -> cc-gpu pass graph on the browser's WebGPU device (start_gpu, paint)
+    -> read back, overlays laid on (graph/overlays.rs) -> the kernel canvas
+  three.js not mounted; the React panels unchanged; export and thumbnails through the same renderer
+```
+
+Pose and IK editing (finish line C) is cut by its own map (the pose plan), not here. The motion answer text (cc-told)
+and the transcendental functions of cc-motion are their own nodes.
+
+## Slots (committed by the map; each lane writes only its own)
+
+| slot | file | owner | today |
+|---|---|---|---|
+| pass `shadow_maps` | `crates/cc-gpu/src/graph/shadow_maps.rs` | bind-shadow | nothing: the lit programs read a 1 x 1 cleared layer |
+| pass `environment` | `crates/cc-gpu/src/graph/environment.rs` | bind-surface | nothing: a white 1 x 1 environment |
+| pass `scene` | `crates/cc-gpu/src/graph/mod.rs` -> `device.rs draw_scene` | map (device.rs: bind-surface) | the device's colour draw, its colour and depth now stored for later passes |
+| pass `effects` | `crates/cc-gpu/src/graph/effects.rs` | bind-effects | nothing: effect programs drawn around, named in `skipped` |
+| passes `prepass`, `marks`, `toon`, `occlusion`, `composite` | `crates/cc-gpu/src/graph/{prepass,marks,toon,occlusion_pass,composite_pass}.rs` | bind-finish | `toon` refuses a list with screen passes (as before); the rest nothing |
+| after read-back `overlays` | `crates/cc-gpu/src/graph/overlays.rs` | bind-export | `overlay::composite` (lines, points, fills) |
+| lettering | `crates/cc-gpu/src/graph/lettering.rs` | bind-export | no card |
+| program slots 0..2 (deck grid, grid floor, pattern) | `crates/cc-gpu/src/graph/programs.rs` | bind-stage | no slot claims a program |
+| program slots 3, 4 (glow halo, effect programs) | `crates/cc-gpu/src/graph/effect_programs.rs` (programs.rs calls it) | bind-effects | as above |
+| list extras | `crates/cc-gpu/src/frame.rs Extras` (`DrawList::ext`), one field per need, owner named on each | map (fields fixed) | empty |
+| finish look of a list | `crates/cc-view/src/scene/finish_look.rs` | bind-finish | no pass |
+| furniture kinds | `crates/cc-view/src/furniture/{gizmo,key_light_puck,sculpt_part_gizmo,held_object,measurement}.rs` | bind-furniture-edit | nothing |
+| furniture kinds | `crates/cc-view/src/furniture/{plan_board,shot_ghost,shot_inset,crane_marks,route_handles,rail_handles}.rs` | bind-furniture-stage | nothing |
+| entry `view.event` | `crates/cc-view/src/page/slots/input.rs` | bind-input | oracle-shaped events into `Studio::input` |
+| entry `view.tick`, `view.mode` | `crates/cc-view/src/page/slots/{playback,navigation}.rs` | bind-playback | refused, naming the lane |
+| entry `view.camera` | `crates/cc-view/src/page/slots/camera_modules.rs` | bind-camera | refused |
+| entry `view.commit` | `crates/cc-view/src/page/slots/commits.rs` | bind-panels | refused |
+| the picture chain | `crates/cc-viewport/src/picture.rs` | bind-video | refused |
+| the page's export entry | `crates/cc-viewport/src/export.rs` | bind-export | empty |
+| page bind slots | `src/kernel/bind/{playback,camera,export,panels}.js` (`index.js` is the map's) | the lane of the same name | install nothing |
+
+Shared, the map's: `graph/mod.rs` (pass order, `Frame`, `Resources`, `SceneTargets`), `furniture/mod.rs` (`Kind`,
+`Furniture`, `merge`), `page/entry.rs`, `page/slots/mod.rs`, `src/kernel/bind/index.js`, `frame.rs`. A lane that needs
+one of them changed writes the need into its notes; the join changes them once. A lane adds new files freely inside
+its scope (a new pass needs a row in `PASSES`: the join adds it).
+
+Proof of the empty graph (measured 2026-12-09 on this tree): `cargo run -j 2 -p cc-gpu --example graph-frame` on the
+Mac (Metal, Apple M4 Pro) runs all nine passes on an empty list (background only) and on a list with one unlit quad
+and reads both back as drawn (corner blue, centre blue / red). `cargo build -j 2 --target wasm32-unknown-unknown -p
+cc-viewport -p cc-gpu -p cc-view --lib` builds. The bound session still replays the 87 screen cases the same as the
+JS (camera, selection, doc: 87 of 87 each, `cc-viewport --example session-replay`). The committed page module
+(`src/kernel/viewport/`) is not rebuilt here: the stubs change no answer; bind-input rebuilds it.
+Not caused here and left as it is: `cargo test -p cc-gpu --test picture-core picture_core_lit_interface` fails on
+this tree because its test lit source lacks `by_inverse_view`, which env_light.rs calls (the test predates it).
+
+## Corpora and references
+
+| name | what | made by |
+|---|---|---|
+| `<picture corpus>` | 200 documents, the JS reference run `js-mac-b` (924 captures: 690 frames at 1920 x 1080 of the toon, plain and off looks, 234 depth and normal passes, recorded draws, pass read-backs of 50 traced documents), the floor `js-box` (912 of 924 pass) | picture group, round 4 |
+| `<screen corpus>` | 87 projects, 87 recorded pointer and key sequences (1,392 steps), the JS answers `js-a` | screen group, round 4 |
+| `<bind corpus>/furniture` | the JS viewport of 47 documents chosen by feature (routes 3, held objects 6, rail shots 8, crane 8, light objects 22, effects 12, text 6, camera moves 6, waypoints 2): 363 shows (rest 47, a selected object 81, the measure tool with two presses 47, look-through 47, the playhead at 25, 50 and 75 % 141), each `{ setup, state, draw }` and the main pane as PNG. Furniture seen in the draws (shows): gizmo pick proxies 308, key-light puck 316, shot camera ghost 316, crane marks 43, route handles 4, light marks 173, empty marks 150 | `tools/oracle/bind/furniture.mjs` (this map) |
+| `<bind corpus>/camera` | cuts.js, camera-move.js and shot-lens.js called on the shots of 284 scenes of both corpora: 36,581 calls, 0 errors (`camera-modules-count.json` per function) | `tools/oracle/bind/camera-modules.mjs` (this map) |
+
+Not recorded yet (a lane records them first, with the same tools, on its own ports): the plan board (railDraw,
+pathDraw, waypoints mode), the sculpt part gizmo (sculpt mode), presses on route, rail and crane rings, held-object
+edit presses, playback while playing, thumbnails (sculpt, made, project), panel commits after load.
+
+## The pass line of a bind lane
+
+1. Its part is drawn or driven in the real chain: the video chain (`cozykernel`) or the page (switch on, three.js not
+   mounted where the lane's part runs), not only in a lane test.
+2. Its measure against the JS (below, per lane) as counts, beside the base's counts on the same inputs (rule 10), and
+   every case that differs listed with its cause. Pictures by PORT-FULL.md line 4 and video by line 5, beside the
+   floor; interaction by line 6.
+3. A picture lane also renders the frames its pass changes with the pass on and off (the same list) and reports, per
+   frame, the mean difference to the JS both ways: no frame may move away from the JS beyond the floor. Before the
+   device lanes are merged a frame cannot pass whole, so this is the device lanes' working measure; the whole count
+   is the video lane's.
+4. Side by side sheets for the owner (JS left, Rust right, same frames) in `<sheets>/<node>/` (rule 0). Nothing is
+   tuned to pass one scene (rules 1, 2).
+5. Deletions done (or their importers listed), and the change list of behaviours taken from Rust (policy above).
+
+## Lanes
+
+| node | title | scope (writes only) | depends on |
+|---|---|---|---|
+| bind-shadow | Shadow maps in the device | `crates/cc-gpu/src/graph/shadow_maps.rs`, `crates/cc-gpu/src/{shadow,shadow_fit,lights}.rs`, `crates/cc-gpu/tests/bind-shadow.rs`, `crates/cc-gpu/port/bind-shadow.md` | - |
+| bind-surface | Environment light, materials and transparency in the device | `crates/cc-gpu/src/graph/environment.rs`, `crates/cc-gpu/src/{device,lit,env_light,pmrem,transmission,surface_look,material_look,unlit,order}.rs`, `crates/cc-shape/src/run.rs` (`preset_transmission` only), `crates/cc-gpu/tests/bind-surface.rs`, `crates/cc-gpu/port/bind-surface.md` | - |
+| bind-stage | Stage set: deck grid, grid floor, patterns, sky and background, scatter colours, the viewport's stage list | `crates/cc-gpu/src/graph/programs.rs` (slots 0..2 and the table), `crates/cc-gpu/src/{stage_set,hdr,background}.rs`, `crates/cc-view/src/scene/{build,room,grid_floor,sculpt_parts,object_colors,part_colours,coplanar_depth}.rs`, `crates/cc-viewport/src/list.rs`, `crates/cc-gpu/tests/bind-stage.rs`, `crates/cc-gpu/port/bind-stage.md` | - |
+| bind-effects | Effects, particles and glow in the device | `crates/cc-gpu/src/graph/{effects,effect_programs}.rs`, `crates/cc-gpu/src/{effects,effect_meshes,glow,passes}.rs`, `crates/cc-view/src/scene/object_glow.rs`, `crates/cc-gpu/tests/bind-effects.rs`, `crates/cc-gpu/port/bind-effects.md` | - |
+| bind-finish | Toon finish, outline, occlusion and composite on the GPU | `crates/cc-gpu/src/graph/{prepass,marks,toon,occlusion_pass,composite_pass}.rs`, `crates/cc-gpu/src/{finish,occlusion,composite,output}.rs`, `crates/cc-view/src/scene/finish_look.rs`, `crates/cc-gpu/tests/bind-finish.rs`, `crates/cc-gpu/port/bind-finish.md` | - |
+| bind-video | Document to colour frames to ffmpeg: the kernel arm's video | `crates/cc-viewport/src/picture.rs`, `crates/cc-viewport/examples/picture-*.rs`, `crates/cc-cli/**`, `crates/cc-kernel/src/lib.rs` (render, frames, video methods), `crates/cc-render/**` (deletion), `Cargo.toml`/`Cargo.lock` (cc-cli's dependencies), `tools/oracle/bind/video*.mjs`, the harness | bind-shadow, bind-surface, bind-stage, bind-effects, bind-finish |
+| bind-input | The page on the kernel: events, the kernel canvas, three.js not mounted | `crates/cc-view/src/page/slots/input.rs`, `crates/cc-view/src/page/{session,surface}.rs`, `crates/cc-view/src/handles/{mod,keys,edits,raycast,line2_raycast_guard}.rs`, `crates/cc-viewport/src/{web,paint}.rs`, `src/kernel/view-*.js`, `src/kernel/viewport/**`, `src/App.jsx`, `src/app-stage.jsx`, `src/main.jsx`, `src/controls.jsx`, `src/dualview.jsx`, `src/gizmo-claim.js`, `src/floor-raycast.js`, `src/line2-raycast-guard.js`, `src/gl-context-recovery.jsx`, `src/gl-recovery-machine.js`, `src/stage-scene-probe.jsx`, `vite.config.js`, `tools/oracle/bind/input*.mjs` | - |
+| bind-furniture-edit | Editor furniture on objects: gizmos and pick proxies, key-light puck, sculpt part gizmo, held-object edit, measurement | `crates/cc-view/src/furniture/{gizmo,key_light_puck,sculpt_part_gizmo,held_object,measurement}.rs` and new files `furniture/edit_*.rs`, `crates/cc-view/src/handles/{object_gizmo,object_gizmo_parts,stage_gizmo,sculpt_part_gizmo,sculpt_pick,held_object_edit,viewport_measurement,viewport_tools,gizmo_claim,three}.rs`, `crates/cc-view/src/scene/sculpt_part_outline.rs`, `tools/oracle/bind/edit*.mjs`, the JS files of its deletion row | - |
+| bind-furniture-stage | Editor furniture of the stage: plan board, shot ghost and inset, crane marks, route and rail handles | `crates/cc-view/src/furniture/{plan_board,shot_ghost,shot_inset,crane_marks,route_handles,rail_handles}.rs` and new files `furniture/stage_*.rs`, `crates/cc-view/src/handles/{planview,plan_cast_ring,crane_turn_rings,rail_dot_drag,route_owner,stage_editor_gizmos,scene_bridge}.rs`, `tools/oracle/bind/stage*.mjs`, the JS files of its deletion row | - |
+| bind-playback | Playback, look-through, plan and poser camera navigation | `crates/cc-view/src/page/slots/{playback,navigation}.rs`, `crates/cc-view/src/handles/plan_navigation.rs`, `crates/cc-view/src/camera/{mod,controls,dualview,editor_view_frame,fly_speed,dolly_spring,stage_canvas_rigs,viewport_visible_rect}.rs`, `crates/cc-view/src/scene/character_playback.rs`, `src/kernel/bind/playback.js`, `tools/oracle/bind/playback*.mjs`, the JS files of its deletion row | - |
+| bind-camera | The camera modules: cuts editors, lens, slates, presets, framing capture, travel, rail recording, sculpt-stage orbit, pointer lock | `crates/cc-view/src/page/slots/camera_modules.rs`, `crates/cc-view/src/camera/{cuts,shot_lens,camera_move,camera_travel,use_rail_recording,sculpt_stage,shot,shot_frame,camera_block}.rs`, `src/kernel/bind/camera.js`, `src/domains/shots.js`, `src/commands/shot*.js`, `tools/oracle/bind/camera*.mjs`, the JS files of its deletion row | - |
+| bind-export | Final picture, video and thumbnails from the page through the kernel's renderer; lettering | `crates/cc-gpu/src/graph/{overlays,lettering}.rs`, `crates/cc-gpu/src/{text,capture,overlay}.rs`, `crates/cc-viewport/src/export.rs`, `src/kernel/bind/export.js`, `src/offscreen-export.js`, `src/stage-capture.jsx`, `src/render-passes.js`, `src/depth-plate.js`, `src/sculpt-thumb.js`, `src/made-thumb.js`, `src/project-thumbs.js`, `src/text/text-object.jsx`, `src/auto-flat.js`, `tools/oracle/bind/export*.mjs` | bind-video |
+| bind-panels | Panel commits after load as kernel transactions; ghosts and overlays the panels drive | `crates/cc-view/src/page/slots/commits.rs`, `crates/cc-view/src/page/{kernel_doc,kernel_link,page_adapter,scene_kernel,document_mirrors,ghost_set,view_ghosts,view_ghosts_draw,draft_ghost,draft_ghost_draw,physics_overlay,physics_overlay_draw}.rs`, `src/kernel/bind/panels.js`, `src/kernel/{kernel-doc,kernel-link,page-adapter,scene-kernel,human-kernel,box-kernel}.js`, `tools/oracle/bind/panels*.mjs`, the JS files of its deletion row | - |
+
+A path in two rows is a mistake of this file: the first row in the table owns it. `src/App.jsx`, `src/dualview.jsx`
+and `src/app-stage.jsx` are bind-input's alone: another lane that needs a line there writes it into its notes for
+bind-input or for the join.
+
+## Deletion list
+
+"Mount" below means the three.js scene the page still mounts (`App.jsx`'s canvas, `app-stage.jsx`, `props.jsx`,
+`room.jsx`, `dualview.jsx`, `stage-characters.jsx`): while it mounts, its imports stay. bind-input stops mounting it
+under the switch; the join deletes the mount, the switch `COZYCLAY_KERNEL_VIEW` (`vite.config.js`, `App.jsx`,
+`src/kernel/view-*.js`) and every file below marked "join" once all page lanes pass. A lane deletes a file in its own
+change when no importer outside its row is left (tests of the deleted module go with it or are ported).
+
+| lane | JS (and switches) it replaces | importers today besides its own row | who deletes |
+|---|---|---|---|
+| bind-shadow | `soft-shadows.js`, `stage-shadow-fit.js` | `room.jsx` (mount) | join |
+| bind-shadow | `light-blockers.js` | `commands/objects.js`, `studio-made-assets.js` (the agent's tools read its numbers) | kept: model-facing facts |
+| bind-surface | `stage-finish-surface.js`, `stage-sky.jsx` | `stage-finish.js`, `stage-finish-view.jsx` (bind-finish rows), `room.jsx` (mount) | join |
+| bind-surface | `material-look.js`, `primitive-look.js` | `sculpt-geometry.js` (page sculpt meshes), `props.jsx` (mount) | join |
+| bind-surface | `material-presets.js`, `stage-environment.js`, `stage-hdr*.js` | agent and project code (`object-look.js`, `sculpt-report.js`, `project.js`, `stage-lighting.js`, `effects/simulate.js`, HDR panel) | kept: they hold the document's vocabulary |
+| bind-surface | cc-shape `run::preset_transmission` (a material named in code, rules 1, 2) | - | bind-surface |
+| bind-stage | `room.jsx`, `grid-floor.jsx` | `App.jsx` (mount) | join |
+| bind-stage | `material-textures.js` | `material-look.js` (bind-surface row, join) | join |
+| bind-stage | cc-view `scene/sculpt_parts.rs` (a second copy of expandSculptParts, a leftover of round 4) | `scene/build.rs` | bind-stage (read cc-shape's) |
+| bind-effects | `effects/EffectsLayer.jsx`, `effects/effect-meshes.js`, `effects/emitter.js`, `effects/attach-history.js`, `object-glow.js` | `props.jsx`, `App.jsx`, `scene-light-place.js` (mount) | join |
+| bind-effects | `effects/simulate.js`, `effects/state.js` | `studio-app-binding.js`, motion tests | kept until the motion side reads cc-gpu effects |
+| bind-finish | `stage-finish.js`, `stage-finish-view.jsx`, `stage-occlusion.js` | `stage-capture.jsx` (bind-export), `App.jsx`, `dualview.jsx`, `stage-sky.jsx` (mount) | join |
+| bind-video | crate `cc-render` (the CPU box renderer) for `render --view shot|timeline`, `frames`, `video` | `cc-kernel` (the `render` method's plan and sheet views, which the agent's tools show the model), `cc-cli` | bind-video deletes the shot, timeline and video drawing; the plan and sheet diagrams stay until a lane ports them (listed) |
+| bind-video | the measuring harness's `studio` video way (the Studio draws the video) | the old arm's runs (the reference video) | kept as the reference way, stated in the harness |
+| bind-input | `controls.jsx`, `gizmo-claim.js`, `floor-raycast.js`, `line2-raycast-guard.js`, `gl-context-recovery.jsx`, `gl-recovery-machine.js`, `stage-scene-probe.jsx`; the switch `COZYCLAY_KERNEL_VIEW` | `domains/shots.js`, `editor-view-frame.js`, `planview.jsx`, `stage-canvas-rigs.jsx`, `object-gizmo.jsx`, `annotate-hits.js`, `context-chip-tools.jsx`, `main.jsx` | join (the mount and the switch) |
+| bind-furniture-edit | `object-gizmo.jsx`, `object-gizmo-parts.js`, `stage-gizmo.js`, `sculpt-part-gizmo.jsx`, `sculpt-part-outline.jsx`, `held-object-edit.jsx`, `viewport-measurement.jsx` | `App.jsx` (mount), `sculpt-stage.jsx` (bind-camera row) | join |
+| bind-furniture-edit | `sculpt-pick.js` | `use-sculpt-mode.js` (sculpt mode panel) | kept until sculpt mode calls the kernel |
+| bind-furniture-stage | `planview.jsx`, `plan-cast-ring.jsx`, `crane-turn-rings.jsx`, `rail-dot-drag.js`, `stage-editor-gizmos.jsx` | `App.jsx`, `app-stage.jsx` (mount) | join (`plan-cast-ring.jsx`, `rail-dot-drag.js`: no importer, the lane deletes them) |
+| bind-furniture-stage | `route-owner.js` | `object-travel.js` (motion of objects) | kept |
+| bind-playback | `plan-navigation.js`, `stage-canvas-rigs.jsx`, `editor-view-frame.js`, `fly-speed.js` | `App.jsx`, `planview.jsx`, `app-stage.jsx` (mount), `shell/FlySpeedPill.jsx` | join |
+| bind-playback | `character-playback.js`, `dolly-spring.js` | motion domain, ghosts, imported characters, `camera-follow.js` | kept until those call the kernel |
+| bind-camera | `use-rail-recording.jsx`, `sculpt-stage.jsx`, `camera-performance.js` | `App.jsx` (mount) | join |
+| bind-camera | `cuts.js`, `shot-lens.js`, `camera-move.js`, `camera-travel.js` | panels, commands and agent code (`domains/shots.js`, `commands/shot*.js`, `shot-authoring.js`, `studio-agent-commands.js`, `sample-at.js`, ...) | bind-camera moves the callers it owns (`domains/shots.js`, `commands/shot*.js`) to `view.camera`; the rest is listed, kept |
+| bind-export | `offscreen-export.js`, `stage-capture.jsx`, `render-passes.js`, `depth-plate.js`, `sculpt-thumb.js`, `made-thumb.js`, `text/text-object.jsx` | `App.jsx`, `app-stage.jsx`, `props.jsx` (mount), `sculpt-shelf.js`, `made-autosave.js`, `effects/effect-meshes.js` | join, except the thumbnail callers the lane moves |
+| bind-export | `mp4-muxer.js` (WebCodecs in the page) | `offscreen-export.js` | kept: the page's encoder (ffmpeg cannot run there) |
+| bind-panels | `document-mirrors.js`, `view-ghosts.jsx`, `draft-ghost.jsx`, `physics-overlay.js`, `physics-overlay.jsx` | `App.jsx` (mount) | join |
+| bind-panels | `ghost-set.js`, `draft-ghost.js`, `src/kernel/kernel-doc.js`, `src/kernel/page-adapter.js` | `studio-motion-visual.js`, `shell/GhostsMenuGroup.jsx`, `workflow/AgentProgressCard.jsx`, `box-kernel.js`, `human-kernel.js` | kept until those call the kernel |
+
+## Rules (RULES.md) this plan touches
+
+- 0: every picture lane writes sheets for the owner; numbers are not the judgement.
+- 1, 2: the slots are kinds of the page (passes, furniture, entry points), not objects, motions or scenes; nothing is
+  tuned to a scene. Per-case JS met on the way is ported as it is and named by rule number in the lane's handoff
+  (known: LIGHTING_RECIPES rules 2, 3; FINISH_LOOKS rule 0; effect presets rule 2; CUBE_SHAPE rules 1, 2; camera
+  presets `mocapLocomotion`, `mocapInteraction` of camera-move.js rule 2).
+- 3: the deletion list above; the join removes the mount and the switch.
+- 7: the camera modules give text a model reads (`moveSequencePhrase`, slates): byte for byte, or listed and true.
+  The kernel's pictures the agent sees change when cc-render's views move to cc-gpu: listed by bind-video.
+- 10: every lane reports its counts beside the base's on the same inputs; the 87 screen cases stay 87 of 87.
