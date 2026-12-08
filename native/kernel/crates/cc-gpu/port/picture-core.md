@@ -27,19 +27,27 @@ gizmo layer).
 
 | measure | result |
 |---|---|
-| module checks (`tests/traces.rs`) | from_trace 924 of 924, passes 41 of 41 (render-passes.js), capture 7 of 7 (offscreen-export.js), output 9 of 9, unlit 8 of 8, background 188 of 188, device 132 of 132, overlay 85 of 85, pick 41 of 41, order 912 of 924 (below) |
-| pass frames (`pass-*`, picture pass line) | 222 of 234: normal 117 of 117, depth 105 of 117; median mean d 0.055 |
-| floor (the JS page, Mac against the box, same frames) | 234 of 234, median mean d 0.027, smallest share within 8 0.998 |
-| lane test on the box (cargo 1.96, Vulkan, RTX 3070) | builds, 4 of 4 tests pass |
+| module checks against JS outputs (`tests/traces.rs`) | passes 41 of 41 (render-passes.js calls), capture 7 of 7 (offscreen-export.js calls), from_trace 924 of 924 (items and vertex counts against the dumps' drawn nodes), order 912 of 924 (projection against the dumps' matrix, below), device 132 of 132 (view matrix against the dumps' `matrixWorldInverse`), background 188 of 188 (the dumps' background carried) |
+| self checks, no JS output compared | output 9 of 9 (tone curves and sRGB against hand values of the GLSL formulas), unlit 8 of 8 (programs compile, fat-line quad shape), overlay 85 of 85 (the capture camera's layers exclude the gizmo layer; one line tessellates), pick 41 of 41 (a ray through a camera-facing triangle's centre hits something). The pictures measure these paths only as far as the pass frames draw them |
+| pass frames (`pass-*`, picture pass line) | 225 of 234: normal 117 of 117, depth 108 of 117; median mean d 0.006 (drawn in GL's row order, below) |
+| pass frames of a wider corpus (`024d/corpus/picture-core-wide`: the 159 documents planned without passes, one frame each) | 313 of 318: normal 159 of 159, depth 154 of 159; median mean d 0.006 |
+| floor (the JS page, Mac against the box, same frames) | 234 of 234, median mean d 0.027, smallest share within 8 0.998; wider corpus 316 of 316 (2 box frames missing), median mean d 0.028 |
+| on the box (cargo 1.96, Vulkan, RTX 3070) | builds, lane test 4 of 4; pass frames drawn there against the JS page on the box: 225 of 234 (the same 9 effect frames) |
 | the other 690 captures | not drawn, refused with the cause: 594 (toon and plain) carry the finish look as a screen pass (`stage-finish.js`, picture-finish's `finish_pass`), 96 (off) need the lit program (picture-surface's `lit::WGSL`) |
 
-The 12 frames that differ: 9 depth frames of 4 documents with effect meshes (`userData.ownDepth`: their own
-ShaderMaterial draws its distance in the depth plate; that program is picture-finish's `effect_meshes::WGSL`, so the
-device skips it and names it in `GpuRenderer::skipped`); 3 depth frames of one document (`a2ca7b4098b62c22`, a glass
-house) where single pixels at the seams of near-coplanar panes and beams fall to the other surface, and the plate's
-relief (a threshold on neighbouring distances) turns those single pixels into steps of up to 118 greys (share within 8:
-0.987). The normal passes of the same frames pass. The order check's 12: every `off-f0` capture whose first scene draw
-is the viewport's occlusion draw (1438 x 892, a camera view offset), not the capture's; frame.rs has no view offset.
+The 14 pass frames that differ (9 of the corpus, 5 of the wider one) are all depth frames of documents with effect
+meshes (`userData.ownDepth`: their own ShaderMaterial draws its distance in the depth plate; that program is
+picture-finish's `effect_meshes::WGSL`, so the device skips it and names it in `GpuRenderer::skipped`).
+
+Drawn top row first (wgpu's own clip y), 3 depth frames of a glass house (`a2ca7b4098b62c22`) and 7 normal frames of
+wire meshes of the wider corpus fell below the line, and the median mean d was 0.055: edges and geometry thinner than
+a pixel took other samples than WebGL's, which draws bottom row first. The device now draws in GL's row order
+(device.rs head) and those 10 pass. The JS on two machines agrees on the same frames (floor), so the row order, not
+the GPU, made the difference.
+
+The order check's 12: every `off-f0` capture whose first scene draw is the viewport's occlusion draw (1438 x 892, a
+camera view offset), not the capture's; frame.rs has no view offset. The record holds no camera of the capture's own
+draw for these, so a later draw of them from the record would show the viewport's view.
 
 ## Ported as it is
 

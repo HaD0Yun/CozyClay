@@ -62,6 +62,14 @@
 //! `(1) view_normal` (vNormal, normalised in the vertex stage, mirrored for BackSide), `(2) uv`, `(3) color`,
 //! `(4) world_position`, `(5) view_depth` (vFogDepth = -mvPosition.z). `@builtin(front_facing)` in the fragment.
 //!
+//! Row order: every target holds its rows as WebGL does (row 0 the bottom row): `gl_to_wgpu_z` mirrors the clip y
+//! and the front face is reversed to match, so `@builtin(position).y` in a fragment is GL's `gl_FragCoord.y`
+//! (counted from the bottom), `dpdy` runs up the screen as GLSL's `dFdy`, and a target sampled later has v = 0 at
+//! row 0 as in GL. Drawing in this order makes the pixels and the multisample coverage of edges and of geometry
+//! thinner than a pixel WebGL's (measured: drawn top row first, 7 of 159 normal passes of thin wire meshes fell
+//! below the pass line). `render` flips the read-back to top-down `Pixels`; the depth plate is made from it in GL
+//! order as the page does.
+//!
 //! Targets (stage-capture.jsx): `Output::Color` draws into the canvas-like target (RGBA8 unorm, tone mapped and
 //! encoded in the material, three's `isXRRenderTarget`), `Output::Normal` into the plain sRGB target (RGBA8 sRGB,
 //! linear out of the material, encoded by the store), `Output::Depth` into the precise half-float target and the
@@ -135,8 +143,10 @@ struct VsOut {
 	@location(4) world_position: vec3<f32>,
 	@location(5) view_depth: f32,
 }
-// three's projection gives z in -w..w (WebGL); WebGPU keeps 0..w
-fn gl_to_wgpu_z(c: vec4<f32>) -> vec4<f32> { return vec4(c.x, c.y, (c.z + c.w) * 0.5, c.w); }
+// three's projection gives z in -w..w (WebGL); WebGPU keeps 0..w. y is mirrored so the target holds its rows in
+// GL's order (row 0 the bottom row, as WebGL draws): the pixels a triangle covers and its multisample coverage are
+// then WebGL's (drawn top row first, thin geometry and edges fall on other samples)
+fn gl_to_wgpu_z(c: vec4<f32>) -> vec4<f32> { return vec4(c.x, -c.y, (c.z + c.w) * 0.5, c.w); }
 // beginnormal, defaultnormal (FLIP_SIDED for BackSide), normal_vertex, begin, project, worldpos, fog_vertex
 fn vertex_standard(v: VertexIn, flip_sided: bool) -> VsOut {
 	var o: VsOut;
@@ -415,7 +425,8 @@ impl GpuRenderer {
 				primitive: wgpu::PrimitiveState {
 					topology,
 					strip_index_format: (key.topology == 2).then_some(wgpu::IndexFormat::Uint32),
-					front_face: if key.front_cw { wgpu::FrontFace::Cw } else { wgpu::FrontFace::Ccw },
+					// the clip y is mirrored (GL's row order), so three's counter-clockwise front is clockwise here
+					front_face: if key.front_cw { wgpu::FrontFace::Ccw } else { wgpu::FrontFace::Cw },
 					cull_mode: match key.cull {
 						1 => Some(wgpu::Face::Back),
 						2 => Some(wgpu::Face::Front),
@@ -441,8 +452,8 @@ impl GpuRenderer {
 		Ok(&self.pipelines[&key])
 	}
 
-	/// Draws `list` into a target of `format` with `samples`, in `mode`, and reads the resolved target back (rows top
-	/// down, `bytes_per_pixel` 4 or 8).
+	/// Draws `list` into a target of `format` with `samples`, in `mode`, and reads the resolved target back (rows in
+	/// GL's order, bottom up, as `readRenderTargetPixels`; `bytes_per_pixel` 4 or 8).
 	fn draw(&mut self, list: &DrawList, target: Target, mode: Mode) -> Result<Vec<u8>, GpuError> {
 		self.skipped.clear();
 		// render-passes.js: in the depth pass a see-through mesh draws its distance as a veil at its cover
@@ -1131,7 +1142,8 @@ impl Renderer for GpuRenderer {
 				if !list.look.passes.is_empty() {
 					return Err(GpuError(format!("the look's screen passes ({}) are picture-finish's (finish::finish_pass), not landed", list.look.passes.iter().map(|p| p.program.as_str()).collect::<Vec<_>>().join(", "))));
 				}
-				let rgba = self.draw(list, target, Mode::Color)?;
+				let mut rgba = self.draw(list, target, Mode::Color)?;
+				crate::measure::flip_rows(&mut rgba, target.width, target.height);
 				let mut pixels = Pixels { width: target.width, height: target.height, rgba };
 				if !list.overlays.is_empty() {
 					crate::overlay::composite(&mut pixels, &list.overlays, &list.camera);
@@ -1139,7 +1151,8 @@ impl Renderer for GpuRenderer {
 				Ok(pixels)
 			}
 			Output::Normal => {
-				let rgba = self.draw(list, target, Mode::Normal)?;
+				let mut rgba = self.draw(list, target, Mode::Normal)?;
+				crate::measure::flip_rows(&mut rgba, target.width, target.height);
 				Ok(Pixels { width: target.width, height: target.height, rgba })
 			}
 			Output::Depth => {
@@ -1150,8 +1163,7 @@ impl Renderer for GpuRenderer {
 				};
 				let ramp = crate::passes::depth_ramp(Some(near), None, "ratio");
 				let bytes = self.draw(list, target, Mode::Depth(ramp))?;
-				let mut half: Vec<u16> = bytes.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
-				flip_rows_u16(&mut half, target.width, target.height);
+				let half: Vec<u16> = bytes.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
 				let mut plate = crate::passes::depth_still(target.width, target.height, &half);
 				crate::measure::flip_rows(&mut plate, target.width, target.height);
 				Ok(Pixels { width: target.width, height: target.height, rgba: plate })
@@ -1177,14 +1189,6 @@ impl Renderer for GpuRenderer {
 
 	fn pick(&mut self, list: &DrawList, target: Target, x: u32, y: u32) -> Result<Option<Pick>, GpuError> {
 		crate::pick::pick(self, list, target, x, y)
-	}
-}
-
-fn flip_rows_u16(v: &mut [u16], width: u32, height: u32) {
-	let stride = width as usize * 4;
-	for y in 0..height as usize / 2 {
-		let (top, rest) = v.split_at_mut((height as usize - 1 - y) * stride);
-		top[y * stride..(y + 1) * stride].swap_with_slice(&mut rest[..stride]);
 	}
 }
 

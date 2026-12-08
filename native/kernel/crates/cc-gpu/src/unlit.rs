@@ -39,8 +39,8 @@ pub const NORMAL: &str = r#"
 	let p = material.p[0];
 	var n: vec3<f32>;
 	if (p.y > 0.5) {
-		// GLSL's dFdy runs up the screen, WGSL's dpdy down
-		n = normalize(cross(dpdx(v.view_position), -dpdy(v.view_position)));
+		// the target's rows are in GL's order (device.rs), so dpdy runs up the screen as GLSL's dFdy
+		n = normalize(cross(dpdx(v.view_position), dpdy(v.view_position)));
 	} else {
 		n = normalize(v.view_normal);
 		if (p.z > 0.5 && !front) { n = -n; }

@@ -36,7 +36,8 @@ pub fn clear_of(background: &Background, clear_color: [f32; 3], clear_alpha: f32
 pub const PLANE: &str = r#"
 @vertex fn vs_main(v: VertexIn) -> VsOut {
 	var o: VsOut;
-	o.clip = vec4(v.position.xy, 1.0, 1.0);
+	// GL's row order (device.rs: the clip y mirrored)
+	o.clip = vec4(v.position.x, -v.position.y, 1.0, 1.0);
 	o.uv = uv_transform(v.uv, 1);
 	o.view_position = vec3(0.0);
 	o.view_normal = vec3(0.0, 0.0, 1.0);
