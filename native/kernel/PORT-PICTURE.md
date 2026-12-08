@@ -68,7 +68,23 @@ node tools/oracle/picture/compare.mjs <corpus>/js-mac-a <corpus>/js-mac-b --scen
 
 The corpus, the JS runs and the notes are outside the repository; each lane's brief names the folders (`<corpus>`,
 `<notes>`, `<sheets>` below).
-{{CORPUS}}
+Corpus (measured 2026-12-08): 1,381 saved project files read, 1 unreadable, 49 without a scene, 1,287 distinct after
+masking; 136 features, all in the 200 chosen. Figure looks: cube 176 documents, block, box, capsule, stick, man,
+woman, slab, slab-core 3 each. Finish: toon 189, plain 11 (box projects); off (stock draw) for 33. Traced (pass
+read-backs of the middle frame): 50 documents; depth and normal passes: 40. Two documents are refused by the runner
+(`plan.json` `refused`): partial saves with no app, kind or stage fields, for which the page keeps the cast and
+timeline it held before, so their picture is not theirs. The reference run `js-mac-b` (Mac, Apple M4 Pro through
+ANGLE Metal, three.js r187): 198 documents, 924 captures (690 frames at 1920 x 1080, 234 passes), 441,300 recorded
+nodes of which 200,058 drawn; `tests/records.rs` reads every one with 0 problems. Module cases: 16 modules, 12,448
+calls (`module-cases/`).
+
+Proof of the oracle on itself (`js-mac-a` against `js-mac-b`, two runs on the Mac): 924 of 924 frames pass, 902 of
+them byte for byte, the rest within mean 0.007. Recorded draws: 474 of 924 the same after renaming; the others
+differ only in what follows the page's history and not the frame: the finish quad's input texture read at the call
+(per-pixel half-float noise, 288), the glyph buffers of the page's text labels (built asynchronously, order varies),
+a few helper geometries and poses of the data passes (drawn after a scrub of the playhead), and the first off-look
+frame after switching looks (the occlusion pass warms up with more calls; its picture still passes). Module cases:
+two runs byte for byte the same.
 
 ### "The same" for pictures
 
@@ -80,7 +96,15 @@ edge maps of luma, threshold 64 of 255, an edge met within one pixel). Numbers i
 `|a - b| <= 1e-5 * max(1, |a|, |b|)` (`src/measure.rs`). The pass line is not the judgement: each lane writes side by
 side sheets and the owner judges the looks (rule 0); nothing is tuned to pass on one scene.
 
-{{FLOOR}}
+### The floor: the same JS page on two machines
+
+`js-mac-b` (Mac) against `js-box` (box: RTX 3070 through ANGLE OpenGL ES, Linux), same tree, same documents:
+**912 of 924 captures pass** the pass line; mean of d per frame: median 0.24, 90th percentile 0.52, largest 3.23;
+smallest share within 8: 0.947; edge agreement at 480 wide: median 0.9999, smallest 0.968. The 12 that differ
+(`013f07d7b0707482` toon x3, `950c304389517443` toon x3, `b0b9ff2d4220ce28` toon x3, `bef0850d3cc57de8` off x2,
+`fede41c7a88ec6c0` toon x1) are thin geometry under a pixel wide (fence wire, mesh lines: which samples a sliver
+covers differs by GPU) and the stock draw's soft shadows (per-pixel noise of the shadow lookup). A port is held to the
+pass line on the machine it runs on, and a frame of these 12 that differs is reported with this floor beside it.
 
 ## Crate layout (`crates/cc-gpu`)
 

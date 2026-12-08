@@ -69,10 +69,15 @@ function firstDiff(a, b, path = "") {
 	for (const k of ka) { const d = firstDiff(a[k], b[k], `${path}.${k}`); if (d) return d; }
 	return null;
 }
-// three's object, material and texture ids count up through the page's life: a run that opened another document
+// three's object, material and texture ids (and the version counters of materials and textures) count up through the page's life: a run that opened another document
 // first numbers the same scene differently. They are compared as the order they give, not as numbers.
 function relabelIds(s) {
-	const go = (x, key) => { if (Array.isArray(x)) return x.map((y) => go(y, key)); if (x && typeof x === "object") { const o = {}; for (const k of Object.keys(x)) o[k] = ["id", "parent", "targetId", "bones"].includes(k) ? "#" : go(x[k], k); return o; } return x; };
+	// also the ids that lead a later pass's node rows ([id, shown, layers]) and key the shadow matrices (in draw order)
+	const go = (x, key) => {
+		if (Array.isArray(x)) return key === "nodes" ? x.map((y) => (Array.isArray(y) ? ["#", ...y.slice(1)] : go(y, key))) : x.map((y) => go(y, key));
+		if (x && typeof x === "object") { if (key === "shadows") return Object.values(x).map((y) => go(y)); const o = {}; for (const k of Object.keys(x)) o[k] = ["id", "parent", "targetId", "bones", "version"].includes(k) ? "#" : go(x[k], k); return o; }
+		return x;
+	};
 	return go(s);
 }
 
@@ -87,7 +92,12 @@ for (const rel of walk(A, ".png").sort()) {
 		const sa = join(A, rel.replace(/\.png$/, ".scene.json")), sb = join(B, rel.replace(/\.png$/, ".scene.json"));
 		if (existsSync(sa) && existsSync(sb)) {
 			const ja = relabelIds(renameUuids(JSON.parse(readFileSync(sa, "utf8")))), jb = relabelIds(renameUuids(JSON.parse(readFileSync(sb, "utf8"))));
-			for (const j of [ja, jb]) for (const c of j.calls ?? []) { delete c.read; delete c.readDepth; } // read-backs: raw pass pixels, not part of the draw
+			for (const j of [ja, jb]) {
+				for (const c of j.calls ?? []) { delete c.read; delete c.readDepth; } // read-backs: raw pass pixels, not part of the draw
+				// needsUpdate flags say whether three redraws a shadow map at this call, which follows what the page drew
+				// before (the viewport between captures), not the frame
+				for (const d of j.dumps ?? []) { if (d.renderer?.shadowMap) delete d.renderer.shadowMap.needsUpdate; for (const n of d.nodes ?? []) if (n.light?.shadow) delete n.light.shadow.needsUpdate; }
+			}
 			r.scene = firstDiff(ja, jb) ?? "same";
 		}
 	}

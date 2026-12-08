@@ -134,6 +134,10 @@ async function drawDoc(S, d) {
 	await until("the document to settle", async () => { const now = (await S.ev(counts)) + "|" + (await S.ev(sceneSignature)); if (now !== last) { last = now; since = Date.now(); return false; } return Date.now() - since > (JSON.parse(now.split("|")[0]).cast === cast ? 3000 : 10_000); }, 180_000, 500);
 	rec.page = JSON.parse(last.split("|")[0]); rec.signature = last.split("|")[1]; rec.open_ms = Date.now() - t0;
 	if (rec.page.cast !== cast) rec.castDiffers = `the file holds ${cast} cast rows, the page ${rec.page.cast}`;
+	// a file the page does not take whole (a partial save with no app, kind or stage: the page keeps the earlier
+	// document's cast and timeline) is refused, so no reference picture shows another document
+	const fileFrames = Math.max(1, Math.round(scene.shotDocument?.frameCount ?? 360));
+	if (rec.page.frameCount !== fileFrames && rec.page.cast !== cast) throw new Error(`the page did not take the document: ${rec.castDiffers}, timeline ${rec.page.frameCount} frames against the file's ${fileFrames}`);
 	const tmp = mkdtempSync(join(tmpdir(), "picture-oracle-frames-"));
 	try {
 		const finishes = [d.finish, ...(d.off && d.finish === "toon" ? ["off"] : [])];
