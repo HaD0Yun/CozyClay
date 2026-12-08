@@ -588,7 +588,7 @@ pub fn pick(ctx: &HandleCtx, x: f64, y: f64) -> Option<String> {
 	if let Some(recorded) = &ctx.recorded_pick {
 		return recorded.clone();
 	}
-	// JOIN NOTE: pickObject over `ctx.draw` (raycast.rs over the draw's meshes, the first mesh hit, the gizmo-layer
-	// ghost pass) once screen-scene's draw carries mesh positions and owner marks
-	None
+	let draw = ctx.draw?;
+	let ndc = object_gizmo::to_ndc(&ctx.setup.main_pane, x, y)?;
+	raycast::pick_object(&three::Eye::of(ctx.view).ray(ndc), draw)
 }

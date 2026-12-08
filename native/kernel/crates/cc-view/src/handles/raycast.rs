@@ -26,7 +26,11 @@ fn f32r(v: f64) -> f64 {
 
 impl Geometry {
 	fn new(raw: Vec<f64>, index: Vec<usize>) -> Geometry {
-		let positions: Vec<V3> = raw.chunks(3).map(|c| [f32r(c[0]), f32r(c[1]), f32r(c[2])]).collect();
+		Geometry::new_exact(raw.chunks(3).map(|c| [f32r(c[0]), f32r(c[1]), f32r(c[2])]).collect(), index)
+	}
+
+	/// Positions as given (already the stored precision).
+	pub fn new_exact(positions: Vec<V3>, index: Vec<usize>) -> Geometry {
 		let mut min = [f64::INFINITY; 3];
 		let mut max = [f64::NEG_INFINITY; 3];
 		for p in &positions {
@@ -261,4 +265,104 @@ pub fn intersect(ray: &Ray, meshes: &[Mesh], layers: u32) -> Vec<Hit> {
 	}
 	out.sort_by(|a, b| a.distance.partial_cmp(&b.distance).unwrap_or(std::cmp::Ordering::Equal));
 	out
+}
+
+// ---------------------------------------------------------------- object-gizmo.jsx pickObject over the scene's draw
+
+use crate::scene::SceneDraw;
+use cc_doc::json::Value;
+use cc_gpu::frame::{Material, Side as GpuSide, Topology};
+
+fn material_side(m: &Material) -> GpuSide {
+	match m {
+		Material::Standard { base, .. }
+		| Material::Physical { base, .. }
+		| Material::Basic { base, .. }
+		| Material::Normal { base, .. }
+		| Material::Matcap { base, .. }
+		| Material::Line { base, .. }
+		| Material::Sprite { base, .. }
+		| Material::Program { base, .. } => base.side,
+	}
+}
+
+/// One mesh item of the draw under a ray (the first material's side; a three.js Mesh with one material).
+fn raycast_item(ray: &Ray, draw: &SceneDraw, i: usize, out: &mut Vec<Hit>) {
+	let item = &draw.list.items[i];
+	let Some(mesh) = draw.list.meshes.get(item.mesh.0 as usize) else { return };
+	if !matches!(mesh.topology, None | Some(Topology::Triangles)) {
+		return;
+	}
+	let world: M4 = item.transform.map(|v| v as f64);
+	let positions: Vec<V3> = mesh.positions.iter().map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+	let index: Vec<usize> = if mesh.indices.is_empty() { (0..positions.len()).collect() } else { mesh.indices.iter().map(|i| *i as usize).collect() };
+	let side = item.materials.first().and_then(|m| draw.list.materials.get(m.0 as usize)).map_or(GpuSide::Front, material_side);
+	let geometry = Geometry::new_exact(positions, index);
+	let m = Mesh { geometry: std::rc::Rc::new(geometry), world, layers: u32::MAX, side: if side == GpuSide::Double { Side::Double } else { Side::Front }, key: String::new() };
+	let before = out.len();
+	if side == GpuSide::Back {
+		// BackSide: the triangle wound the other way, culled
+		let mut flipped = (*m.geometry).clone();
+		for t in flipped.index.chunks_mut(3) {
+			t.swap(0, 2);
+		}
+		let m = Mesh { geometry: std::rc::Rc::new(flipped), ..m };
+		raycast_mesh(ray, &m, i, out);
+	} else {
+		raycast_mesh(ray, &m, i, out);
+	}
+	let _ = before;
+}
+
+fn is_mesh(kind: &str) -> bool {
+	matches!(kind, "Mesh" | "SkinnedMesh" | "InstancedMesh")
+}
+
+/// `pickObject()`: the nearest mesh on layer 0 and the gizmo layer's ghosts (an Empty's marker, the camera ghost, the
+/// sun), as the id the selection takes (`<object id>`, `char:<pick>`, `__shotcam__`, `__keylight__`) or None.
+pub fn pick_object(ray: &Ray, draw: &SceneDraw) -> Option<String> {
+	let mut hits = Vec::new();
+	for (i, info) in draw.info.iter().enumerate() {
+		if info.layers & 1 != 0 && is_mesh(&info.kind) {
+			raycast_item(ray, draw, i, &mut hits);
+		}
+	}
+	hits.sort_by(|a, b| a.distance.partial_cmp(&b.distance).unwrap_or(std::cmp::Ordering::Equal));
+	let hit = hits.first().cloned();
+	let mut ghosts = Vec::new();
+	for (i, info) in draw.info.iter().enumerate() {
+		if info.layers & (1 << 5) != 0 && is_mesh(&info.kind) {
+			raycast_item(ray, draw, i, &mut ghosts);
+		}
+	}
+	ghosts.sort_by(|a, b| a.distance.partial_cmp(&b.distance).unwrap_or(std::cmp::Ordering::Equal));
+	let mut ghost: Option<(String, bool, f64)> = None;
+	for g in &ghosts {
+		let owner = &draw.info[g.mesh].owner;
+		if owner.get("emptyPick").is_some() {
+			if let Some(id) = owner.get("sceneObjectId").and_then(Value::as_str) {
+				ghost = Some((id.to_string(), true, g.distance));
+				break;
+			}
+		}
+		if owner.get("shotCameraPick").is_some() {
+			ghost = Some(("__shotcam__".into(), false, g.distance));
+			break;
+		}
+		if owner.get("keyLightPick").is_some() {
+			ghost = Some(("__keylight__".into(), false, g.distance));
+			break;
+		}
+	}
+	if let Some((id, empty, distance)) = ghost {
+		if empty || hit.as_ref().map_or(true, |h| distance < h.distance) {
+			return Some(id);
+		}
+	}
+	let hit = hit?;
+	let owner = &draw.info[hit.mesh].owner;
+	if let Some(id) = owner.get("sceneObjectId").and_then(Value::as_str) {
+		return Some(id.to_string());
+	}
+	owner.get("characterPick").and_then(Value::as_str).map(|c| format!("char:{c}"))
 }

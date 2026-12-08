@@ -32,13 +32,23 @@ fn run_step(h: &mut Handles, doc: &mut Value, setup: &Setup, before: &ViewState,
 	let mut foreign = None;
 	let pick = recorded_pick(gesture);
 	let mut frame = before.frame;
+	let with_draw = std::env::var("HANDLES_DRAW").is_ok() && pick.is_none();
 	for input in inputs {
 		if let Input::Frame(f) = input {
 			frame = *f;
 			continue;
 		}
+		// the scene lane's draw for a press the record does not answer (HANDLES_DRAW)
+		let draw = if with_draw && matches!(input, Input::Mouse { kind: MouseKind::Pressed, .. }) {
+			let shot = before.shot.clone().unwrap_or_else(|| view_before.clone());
+			let cams = ViewCams { editor: before.editor.clone().unwrap(), shot, look_through_shot: before.look_through_shot };
+			let show = crate::scene::EditorShow { selection: h.selection(), gizmo_mode: h.mode.clone(), ..Default::default() };
+			catch_unwind(AssertUnwindSafe(|| crate::scene::draw_at(doc, frame, &cams, setup, &show))).ok()
+		} else {
+			None
+		};
 		let r = catch_unwind(AssertUnwindSafe(|| {
-			let mut ctx = HandleCtx { setup, doc, view: &view_before, draw: None, frame, frame_count: setup.frame_count, recorded_pick: pick.clone() };
+			let mut ctx = HandleCtx { setup, doc, view: &view_before, draw: draw.as_ref(), frame, frame_count: setup.frame_count, recorded_pick: pick.clone() };
 			match input {
 				Input::Mouse { .. } => {
 					pointer(h, input, &mut ctx);
