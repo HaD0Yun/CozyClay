@@ -8,7 +8,7 @@ use crate::matrix::{apply_matrix, compose_matrix, identity, multiply};
 use crate::noise::SCULPT_MIRROR_SUFFIX;
 use crate::part_fields::SCULPT_PART_FIELDS;
 use crate::recipe_read::{
-	forgive_sculpt_part, is_integer, js_keys, js_rem, js_to_string, max_of, min_of, nums, num, read_hex_color, read_vector, stringify, tidy, truthy, vec3,
+	forgive_sculpt_part, js_keys, js_rem, js_to_string, max_of, min_of, nums, num, read_hex_color, read_vector, stringify, tidy, truthy, vec3,
 	RecipeError,
 };
 use crate::repeat::{check_sculpt_repeats, repeat_copies, repeat_count};
@@ -512,9 +512,4 @@ pub fn sculpt_standing_box(recipe: &Json) -> Json {
 		),
 		("height", Json::Num(tidy(js_max(MIN_HEIGHT, max[1])))),
 	])
-}
-
-#[allow(dead_code)]
-fn is_int(v: Option<&Json>) -> bool {
-	is_integer(v).is_some()
 }
