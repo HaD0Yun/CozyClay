@@ -61,3 +61,26 @@ fn raw_geometry() {
 		std::panic::resume_unwind(e);
 	}
 }
+
+/// The ear cutter on generated polygons the traced parts do not reach (more than 80 points, several holes, snapped
+/// coordinates), against the answers of the JS original in `$CC_SHAPE_EARCUT` (a JSON list of
+/// `{ data, holes, triangles }`): the same triangle list, index for index.
+#[test]
+fn earcut_generated() {
+	let Ok(file) = std::env::var("CC_SHAPE_EARCUT") else {
+		eprintln!("CC_SHAPE_EARCUT is not set: no ear cutting cases checked");
+		return;
+	};
+	let text = std::fs::read_to_string(file).expect("earcut cases");
+	let cases = cc_doc::json::parse(&text).expect("earcut json");
+	let nums = |v: &cc_shape::Json| v.as_arr().unwrap().iter().map(|x| x.as_f64().unwrap()).collect::<Vec<f64>>();
+	let (mut same, mut differ) = (0, Vec::new());
+	for (k, case) in cases.as_arr().unwrap().iter().enumerate() {
+		let data = nums(case.get("data").unwrap());
+		let holes: Vec<usize> = nums(case.get("holes").unwrap()).into_iter().map(|h| h as usize).collect();
+		let js: Vec<usize> = nums(case.get("triangles").unwrap()).into_iter().map(|t| t as usize).collect();
+		if cc_shape::earcut::earcut(&data, &holes, 2) == js { same += 1 } else { differ.push(k) }
+	}
+	eprintln!("solids-earcut generated: same {same} differ {}", differ.len());
+	assert!(differ.is_empty(), "differ: {differ:?}");
+}
