@@ -1878,8 +1878,9 @@ impl Motion {
 		let Some(entry) = self.registry.get(id).cloned() else {
 			return Receipt::refused(&ProtocolError::new("UNKNOWN_TOOL", format!("Unknown action {id}.")));
 		};
+		// the registry refuses an unavailable action with its reason (studio-actions.js: TARGET_NOT_READY)
 		if let Err(e) = (entry.available)(self) {
-			return Receipt::refused(&e);
+			return Receipt::refused(&ProtocolError::new("TARGET_NOT_READY", e.message));
 		}
 		let before = self.domain.native.revision;
 		let session = match self.domain.begin_action(None) {
@@ -1952,8 +1953,8 @@ impl Motion {
 		self.domain.gesture = Some(Gesture { rigs, id: None, tx: None });
 	}
 
-	/// edit(id, args): outside a gesture a plain action; inside one, the gesture's transaction (run.begin on its first
-	/// update, run.update after: the action again from where the gesture began).
+	/// edit(id, args): outside a gesture a plain action; inside one, the gesture's transaction (run.begin opens it on the
+	/// first edit; each edit is a run.update: the action runs again inside the same open transaction, as the bus does).
 	pub fn edit(&mut self, id: &str, args: &TVal) -> PResult<Receipt> {
 		if self.domain.gesture.is_none() {
 			return self.run(id, args);
@@ -1970,9 +1971,6 @@ impl Motion {
 			let g = self.domain.gesture.as_mut().unwrap();
 			g.id = Some(id.to_string());
 			g.tx = Some(session);
-		} else {
-			let tx = self.domain.gesture.as_ref().unwrap().tx.unwrap();
-			self.domain.rollback_action(tx, None)?;
 		}
 		let tx = self.domain.gesture.as_ref().unwrap().tx.unwrap();
 		self.domain.native.enter(tx)?;
@@ -2019,7 +2017,7 @@ impl Motion {
 				let (host, lanes) = (&mut d.host, &d.lanes);
 				match &take {
 					Some(t) => {
-						let mut raw = |_rig: &TVal, at: f64| host.play_take_frame(id, t, at);
+						let mut raw = |_rig: &TVal, _at: f64| host.play_take_frame(id, t, at); // the JS keys the drag frame, not the callback's
 						lanes.bake_ik_drag_key(resolved.get("chains"), resolved.get("fkJoints"), at, ids, Some(&mut raw))
 					}
 					None => lanes.bake_ik_drag_key(resolved.get("chains"), resolved.get("fkJoints"), at, ids, None),

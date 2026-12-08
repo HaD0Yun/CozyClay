@@ -296,7 +296,7 @@ pub fn register(registry: &mut Registry, lanes: &dyn Lanes, studio_action: &dyn 
 		let available: Available = Arc::new(|m: &Motion| {
 			let state = m.domain.host.read_studio_state();
 			if js::arr(state.get("characters")).is_empty() {
-				return fail("UNAVAILABLE", "There are no characters in this scene.");
+				return fail("TARGET_NOT_READY", "There are no characters in this scene.");
 			}
 			Ok(())
 		});
