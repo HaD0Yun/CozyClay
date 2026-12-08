@@ -556,7 +556,8 @@ pub fn props(studio: &Studio) -> BoardProps {
 	let shot = studio.shot_camera();
 	let active = raw_chars.first();
 	let path_start = active.map_or((0.0, 0.0), |a| (num(a, "x"), num(a, "z")));
-	let has_motion = active.is_some_and(|a| !matches!(a.get("motionTake"), None | Some(Value::Null)));
+	// `motion`: the active character's take as the motion layer compiles it (none when it does not compile)
+	let has_motion = active.and_then(|a| a.get("motionTake")).filter(|m| !m.is_null()).and_then(crate::scene::character_playback::compile_take_source).is_some();
 	let shots = scene.path(&["shotDocument", "shots"]).and_then(Value::as_arr).unwrap_or(&[]);
 	let follow_or_rail = shots.iter().any(|s| matches!(s.path(&["camera", "mode"]).and_then(Value::as_str), Some("follow") | Some("rail")));
 	let subject_track = (has_motion && follow_or_rail).then(|| {
