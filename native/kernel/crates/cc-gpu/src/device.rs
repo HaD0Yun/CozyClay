@@ -179,6 +179,8 @@ struct LightInfo {
 	ambient: vec4<f32>,
 	// x environment intensity, y has environment, z cube-UV map height
 	environment: vec4<f32>,
+	// three's envMapRotation of the scene's environment: makeRotationFromEuler(environmentRotation) transposed
+	env_rotation: mat3x3<f32>,
 }
 struct LightRec {
 	// x kind (1 hemisphere, 2 directional, 3 point, 4 spot), y shadow index or -1 (as f32), z, w free
@@ -284,6 +286,10 @@ pub struct GpuRenderer {
 	pub skipped: Vec<(String, u32)>,
 	/// the lit program's own WGSL in place of `lit::WGSL` (a lane testing its lit shader against this interface)
 	pub lit_source: Option<String>,
+	/// the last environment prefiltered (graph/environment.rs): its source's hash, the atlas and its face size
+	env_cache: Option<(u64, wgpu::TextureView, wgpu::Sampler, u32)>,
+	/// the mip chain program of the transmission target
+	mip_blit: Option<(wgpu::RenderPipeline, wgpu::BindGroupLayout, wgpu::Sampler)>,
 }
 
 struct Layouts {
@@ -305,6 +311,8 @@ pub struct Draw {
 	params: [[f32; 4]; 16],
 	textures: [Option<TextureId>; 6],
 	cube: Option<usize>,
+	/// t4 is the transmission target (a lit draw with transmission, three's transmissionSamplerMap)
+	transmission_map: bool,
 }
 
 /// How a list is drawn: which output, so which override and target.
@@ -313,11 +321,14 @@ enum Mode {
 	Color,
 	Normal,
 	Depth(crate::passes::DepthRamp),
+	/// three's renderTransmissionPass: the opaque list (and, with `back_faces`, the back faces of the transmissive
+	/// double-sided list) into a mip-mapped half-float target, no tone mapping, linear output
+	Transmission { back_faces: bool },
 }
 
 impl GpuRenderer {
 	pub fn new(gpu: Gpu) -> GpuRenderer {
-		GpuRenderer { gpu, layouts: None, modules: HashMap::new(), pipelines: HashMap::new(), skipped: vec![], lit_source: None }
+		GpuRenderer { gpu, layouts: None, modules: HashMap::new(), pipelines: HashMap::new(), skipped: vec![], lit_source: None, env_cache: None, mip_blit: None }
 	}
 
 	fn layouts(&mut self) -> &Layouts {
@@ -507,6 +518,126 @@ impl GpuRenderer {
 	}
 
 	fn draw_scene_mode(&mut self, list: &DrawList, target: Target, mode: Mode, res: Option<&crate::graph::Resources>) -> Result<crate::graph::SceneTargets, GpuError> {
+		// stage-finish-surface.js applySurfaceLook: the finish's surface layer on every lit material of the colour draw
+		let surface = match mode {
+			Mode::Color | Mode::Transmission { .. } => surface_of_list(list),
+			_ => None,
+		};
+		let panes;
+		let list = match surface.as_ref().and_then(|s| glass_panes(list, s)) {
+			Some(l) => {
+				panes = l;
+				&panes
+			}
+			None => list,
+		};
+		// WebGLRenderer.renderScene: renderTransmissionPass before the scene when the transmissive list is not empty
+		let mut transmission: Option<wgpu::Texture> = None;
+		if mode == Mode::Color && !order::lists(list, list.layer).transmissive.is_empty() {
+			let first = self.draw_pass(list, target, Mode::Transmission { back_faces: false }, res, surface.as_ref(), None)?;
+			self.make_mips(&first.color);
+			let lists = order::lists(list, list.layer);
+			let double = lists.transmissive.iter().any(|e| material_base(&list.materials[e.material]).side == Side::Double);
+			let t = if double {
+				let second = self.draw_pass(list, target, Mode::Transmission { back_faces: true }, res, surface.as_ref(), Some(&first.color))?;
+				self.make_mips(&second.color);
+				second.color
+			} else {
+				first.color
+			};
+			transmission = Some(t);
+		}
+		self.draw_pass(list, target, mode, res, surface.as_ref(), transmission.as_ref())
+	}
+
+	/// The prefiltered environment of `source` (graph/environment.rs): three's PMREMGenerator.fromEquirectangular on
+	/// the CPU (pmrem.rs), the atlas uploaded as half floats; the last one is kept, so the same source is
+	/// prefiltered once. Answers the graph's `EnvRes` and whether it was made now.
+	pub fn environment(&mut self, source: &FloatTexture, intensity: f32) -> (crate::graph::EnvRes, bool) {
+		let key = {
+			let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ ((source.width as u64) << 32 | source.height as u64);
+			for x in &source.rgba {
+				h = (h ^ x.to_bits() as u64).wrapping_mul(0x0100_0000_01b3);
+			}
+			h
+		};
+		let mut made = false;
+		if self.env_cache.as_ref().is_none_or(|c| c.0 != key) {
+			let rows = crate::pmrem::equirect_rows_up(source);
+			let atlas = crate::pmrem::from_equirect(source.width, source.height, &rows);
+			let bytes: Vec<u8> = atlas.rgba.iter().flat_map(|x| crate::hdr::to_half(*x as f64).to_le_bytes()).collect();
+			let d = &self.gpu.device;
+			let tex = d.create_texture_with_data(
+				&self.gpu.queue,
+				&wgpu::TextureDescriptor { label: Some("environment"), size: wgpu::Extent3d { width: atlas.width, height: atlas.height, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba16Float, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] },
+				wgpu::util::TextureDataOrder::LayerMajor,
+				&bytes,
+			);
+			let sampler = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
+			self.env_cache = Some((key, tex.create_view(&Default::default()), sampler, atlas.size));
+			made = true;
+		}
+		let (_, view, sampler, size) = self.env_cache.as_ref().unwrap();
+		(crate::graph::EnvRes { map: view.clone(), sampler: sampler.clone(), info: [intensity, 1.0, *size as f32, 0.0] }, made)
+	}
+
+	/// textures.updateRenderTargetMipmap: each level of `tex` from the one before (a 2 x 2 box, as generateMipmap).
+	fn make_mips(&mut self, tex: &wgpu::Texture) {
+		let levels = tex.mip_level_count();
+		if levels < 2 {
+			return;
+		}
+		if self.mip_blit.is_none() {
+			let d = &self.gpu.device;
+			let layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+				label: Some("mip"),
+				entries: &[
+					wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+					wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+				],
+			});
+			let module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("mip"), source: wgpu::ShaderSource::Wgsl(MIP_WGSL.into()) });
+			let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("mip"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
+			let pipeline = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+				label: Some("mip"),
+				layout: Some(&pl),
+				vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_main"), compilation_options: Default::default(), buffers: &[] },
+				fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs_main"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: tex.format(), blend: None, write_mask: wgpu::ColorWrites::ALL })] }),
+				primitive: Default::default(),
+				depth_stencil: None,
+				multisample: Default::default(),
+				multiview_mask: None,
+				cache: None,
+			});
+			let sampler = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
+			self.mip_blit = Some((pipeline, layout, sampler));
+		}
+		let (pipeline, layout, sampler) = self.mip_blit.as_ref().unwrap();
+		let d = &self.gpu.device;
+		let mut enc = d.create_command_encoder(&Default::default());
+		for level in 1..levels {
+			let view = |l: u32| tex.create_view(&wgpu::TextureViewDescriptor { base_mip_level: l, mip_level_count: Some(1), ..Default::default() });
+			let (src, dst) = (view(level - 1), view(level));
+			let bg = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("mip"), layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&src) }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(sampler) }] });
+			let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+				label: Some("mip"),
+				color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &dst, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store } })],
+				depth_stencil_attachment: None,
+				timestamp_writes: None,
+				occlusion_query_set: None,
+				multiview_mask: None,
+			});
+			pass.set_pipeline(pipeline);
+			pass.set_bind_group(0, &bg, &[]);
+			pass.draw(0..3, 0..1);
+		}
+		self.gpu.queue.submit([enc.finish()]);
+	}
+
+	/// One draw of the list into a fresh target: the scene pass's body. `surface`: the finish's surface layer of the
+	/// lit draws; `transmission`: the transmission target the lit draws with transmission read (t4).
+	#[allow(clippy::too_many_arguments)]
+	fn draw_pass(&mut self, list: &DrawList, target: Target, mode: Mode, res: Option<&crate::graph::Resources>, surface: Option<&cc_doc::json::Value>, transmission: Option<&wgpu::Texture>) -> Result<crate::graph::SceneTargets, GpuError> {
 		self.skipped.clear();
 		// render-passes.js: in the depth pass a see-through mesh draws its distance as a veil at its cover
 		let veiled;
@@ -524,9 +655,10 @@ impl GpuRenderer {
 		let (fmt, canvas) = match mode {
 			Mode::Color => (0u8, true),
 			Mode::Normal => (1u8, false),
-			Mode::Depth(_) => (2u8, false),
+			Mode::Depth(_) | Mode::Transmission { .. } => (2u8, false),
 		};
-		let samples = if list.look.samples >= 4 { 4 } else { 1 };
+		// the transmission target: samples Math.max( 4, capabilities.samples )
+		let samples = if list.look.samples >= 4 || matches!(mode, Mode::Transmission { .. }) { 4 } else { 1 };
 		let lists = order::lists(list, list.layer);
 		// what each entry draws with (the override of a pass, or the material's own)
 		let mut draws: Vec<(Entry, Draw)> = vec![];
@@ -552,10 +684,38 @@ impl GpuRenderer {
 			}
 		}
 		let lit_ready = self.lit_source.is_some() || !crate::lit::WGSL.is_empty();
-		for e in lists.opaque.iter().chain(&lists.transmissive).chain(&lists.transparent) {
+		let surface_params = surface.map(|s| crate::surface_look::SurfaceSet { defines: crate::surface_look::surface_defines(Some(s), Default::default()), ..Default::default() }.params());
+		// the entries of this draw: every list, or the transmission pass's (the opaque list, then the transmissive
+		// double-sided list's back faces)
+		let back_faces: Vec<Entry> = match mode {
+			Mode::Transmission { back_faces: true } => lists.transmissive.iter().filter(|e| material_base(&list.materials[e.material]).side == Side::Double).copied().collect(),
+			_ => vec![],
+		};
+		let entries: Vec<(Entry, bool)> = match mode {
+			Mode::Transmission { .. } => lists.opaque.iter().map(|e| (*e, false)).chain(back_faces.iter().map(|e| (*e, true))).collect(),
+			_ => lists.opaque.iter().chain(&lists.transmissive).chain(&lists.transparent).map(|e| (*e, false)).collect(),
+		};
+		for (e, back) in entries {
 			let m = &list.materials[e.material];
 			match draw_of(m, mode, list, lit_ready) {
-				Ok(d) => draws.push((*e, d)),
+				Ok(mut d) => {
+					if d.program.is_lit() {
+						// applySurfaceLook leaves the editor's own layers (poser, gizmo) alone: furniture is ViewOnly
+						if let Some(sp) = surface_params.filter(|_| list.items[e.item].layer != Layer::ViewOnly) {
+							d.params[11] = sp[0];
+							d.params[12] = sp[1];
+							d.params[13][0] = sp[2][0];
+						}
+						if back {
+							// material.side = BackSide for the transmission pass's back faces; they read what the
+							// opaque pass drew
+							d.base.side = Side::Back;
+							d.params[5][3] = 1.0;
+						}
+						d.transmission_map = transmission.is_some() && d.params[4][2] > 0.0;
+					}
+					draws.push((e, d))
+				}
 				Err(name) => {
 					if let Some(s) = self.skipped.iter_mut().find(|s| s.0 == name) {
 						s.1 += 1;
@@ -647,10 +807,13 @@ impl GpuRenderer {
 			entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &object_buf, offset: 0, size: wgpu::BufferSize::new(OBJECT_SLOT) }) }],
 		});
 		// one material bind group per distinct texture set
-		let mut material_groups: HashMap<([Option<TextureId>; 6], Option<usize>), wgpu::BindGroup> = HashMap::new();
+		let mut material_groups: HashMap<([Option<TextureId>; 6], Option<usize>, bool), wgpu::BindGroup> = HashMap::new();
 		let all: Vec<&Draw> = draws.iter().map(|(_, d)| d).chain(bg_entry.iter()).collect();
+		// three's transmission target: LinearMipmapLinear, clamped
+		let transmission_view = transmission.map(|t| t.create_view(&Default::default()));
+		let transmission_sampler = transmission.map(|_| device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, mipmap_filter: wgpu::MipmapFilterMode::Linear, ..Default::default() }));
 		for d in &all {
-			let key = (d.textures, d.cube);
+			let key = (d.textures, d.cube, d.transmission_map);
 			if material_groups.contains_key(&key) {
 				continue;
 			}
@@ -658,7 +821,10 @@ impl GpuRenderer {
 			for (i, t) in d.textures.iter().enumerate() {
 				let (v, s) = match t.and_then(|t| views.get(t.0 as usize)).and_then(|x| x.as_ref()) {
 					Some((v, s)) => (v, s),
-					None => (&layouts.white, &layouts.sampler),
+					None => match (&transmission_view, &transmission_sampler) {
+						(Some(v), Some(s)) if i == 4 && d.transmission_map => (v, s),
+						_ => (&layouts.white, &layouts.sampler),
+					},
 				};
 				entries.push(wgpu::BindGroupEntry { binding: 1 + i as u32 * 2, resource: wgpu::BindingResource::TextureView(v) });
 				entries.push(wgpu::BindGroupEntry { binding: 2 + i as u32 * 2, resource: wgpu::BindingResource::Sampler(s) });
@@ -682,16 +848,28 @@ impl GpuRenderer {
 		for k in keys.iter().chain(bg_key.iter()) {
 			self.pipeline(*k)?;
 		}
+		// a transparent double-sided draw runs twice (back faces, then front faces): both culls' pipelines
+		for ((_, d), k) in draws.iter().zip(&keys) {
+			if two_pass(d, k) {
+				self.pipeline(PipeKey { cull: 1, ..*k })?;
+				self.pipeline(PipeKey { cull: 2, ..*k })?;
+			}
+		}
 		// two passes of a transparent double-sided material (three's renderObject): back faces then front faces
 		let device = &self.gpu.device;
 		let format = format_of(fmt);
-		let make = |samples: u32, format: wgpu::TextureFormat, usage: wgpu::TextureUsages| {
-			device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: target.width, height: target.height, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: samples, dimension: wgpu::TextureDimension::D2, format, usage, view_formats: &[] })
+		let make = |samples: u32, format: wgpu::TextureFormat, usage: wgpu::TextureUsages, mips: u32| {
+			device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: target.width, height: target.height, depth_or_array_layers: 1 }, mip_level_count: mips, sample_count: samples, dimension: wgpu::TextureDimension::D2, format, usage, view_formats: &[] })
 		};
-		let resolve = make(1, format, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::TEXTURE_BINDING);
-		let msaa = (samples > 1).then(|| make(samples, format, wgpu::TextureUsages::RENDER_ATTACHMENT));
-		let depth = make(samples, DEPTH_FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT | if samples == 1 { wgpu::TextureUsages::TEXTURE_BINDING } else { wgpu::TextureUsages::empty() });
-		let resolve_view = resolve.create_view(&Default::default());
+		// the transmission target: generateMipmaps (every level down to 1 x 1)
+		let mips = match mode {
+			Mode::Transmission { .. } => 32 - target.width.max(target.height).leading_zeros(),
+			_ => 1,
+		};
+		let resolve = make(1, format, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::TEXTURE_BINDING, mips);
+		let msaa = (samples > 1).then(|| make(samples, format, wgpu::TextureUsages::RENDER_ATTACHMENT, 1));
+		let depth = make(samples, DEPTH_FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT | if samples == 1 { wgpu::TextureUsages::TEXTURE_BINDING } else { wgpu::TextureUsages::empty() }, 1);
+		let resolve_view = resolve.create_view(&wgpu::TextureViewDescriptor { base_mip_level: 0, mip_level_count: Some(1), ..Default::default() });
 		let msaa_view = msaa.as_ref().map(|t| t.create_view(&Default::default()));
 		let depth_view = depth.create_view(&Default::default());
 		let clear = clear_value(&background, list, canvas, &mode);
@@ -715,7 +893,7 @@ impl GpuRenderer {
 				let slot = draws.len() as u32;
 				pass.set_pipeline(&self.pipelines[k]);
 				pass.set_bind_group(1, &object_bg, &[slot * OBJECT_SLOT as u32]);
-				pass.set_bind_group(2, &material_groups[&(d.textures, d.cube)], &[slot * MATERIAL_SLOT as u32]);
+				pass.set_bind_group(2, &material_groups[&(d.textures, d.cube, d.transmission_map)], &[slot * MATERIAL_SLOT as u32]);
 				pass.set_vertex_buffer(0, vb.slice(..));
 				if let Some(ib) = ib {
 					pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
@@ -733,7 +911,7 @@ impl GpuRenderer {
 					continue;
 				}
 				pass.set_bind_group(1, &object_bg, &[i as u32 * OBJECT_SLOT as u32]);
-				pass.set_bind_group(2, &material_groups[&(d.textures, d.cube)], &[i as u32 * MATERIAL_SLOT as u32]);
+				pass.set_bind_group(2, &material_groups[&(d.textures, d.cube, d.transmission_map)], &[i as u32 * MATERIAL_SLOT as u32]);
 				if d.program.is_lit() {
 					pass.set_bind_group(3, lights_bg.as_ref(), &[]);
 				}
@@ -747,7 +925,7 @@ impl GpuRenderer {
 						pass.draw(start..end, 0..1);
 					}
 				};
-				if d.base.transparent && d.base.side == Side::Double && k.topology == 0 && !forced_single_pass(d) {
+				if two_pass(d, k) {
 					run(&PipeKey { cull: if k.front_cw { 1 } else { 2 }, ..*k });
 					run(&PipeKey { cull: if k.front_cw { 2 } else { 1 }, ..*k });
 				} else {
@@ -764,6 +942,79 @@ impl GpuRenderer {
 fn forced_single_pass(d: &Draw) -> bool {
 	d.program == Program::DepthRamp
 }
+
+/// three's renderObject draws a transparent double-sided mesh twice (back faces, then front faces).
+fn two_pass(d: &Draw, k: &PipeKey) -> bool {
+	d.base.transparent && d.base.side == Side::Double && k.topology == 0 && !forced_single_pass(d)
+}
+
+/// The state every material kind shares.
+fn material_base(m: &Material) -> &MaterialBase {
+	match m {
+		Material::Standard { base, .. } | Material::Physical { base, .. } | Material::Basic { base, .. } | Material::Normal { base, .. } | Material::Matcap { base, .. } | Material::Line { base, .. } | Material::Sprite { base, .. } | Material::Program { base, .. } => base,
+	}
+}
+
+/// The finish's surface layer of a list (stage-finish-surface.js reads `FINISH_LOOKS[look].surface`): the look's
+/// screen pass `stage-finish.js` names it by its params `surface.plain` (Bool) or `surface.bands.level`, `.fill`,
+/// `.pool`, `.poolAt`, `.poolSoft`, `.reach` (Float), as the JSON `surface_look::surface_defines` reads. None: the
+/// look is off (the stock surfaces).
+pub fn surface_of_list(list: &DrawList) -> Option<cc_doc::json::Value> {
+	use cc_doc::json::Value;
+	let pass = list.look.passes.iter().find(|p| p.program == "stage-finish.js")?;
+	let mut bands = vec![];
+	let mut plain = false;
+	for (k, v) in &pass.params {
+		match (k.strip_prefix("surface."), v) {
+			(Some("plain"), Param::Bool(b)) => plain = *b,
+			(Some(name), Param::Float(x)) if name.starts_with("bands.") => bands.push((name["bands.".len()..].to_string(), Value::Num(*x as f64))),
+			_ => {}
+		}
+	}
+	if plain {
+		return Some(Value::Obj(vec![("plain".into(), Value::Bool(true))]));
+	}
+	(!bands.is_empty()).then(|| Value::Obj(vec![("bands".into(), Value::Obj(bands))]))
+}
+
+/// applySurfaceLook's glass: under the bands or the plain look a see-through pane (transmission > 0) is a plain pane,
+/// transmission 0, transparent, GLASS_PANE_OPACITY, no depth write; an object with its own opacity keeps it
+/// (pose-fade.js sets it back after the look). The list with those materials, or None when it has no pane.
+fn glass_panes(list: &DrawList, surface: &cc_doc::json::Value) -> Option<DrawList> {
+	let on = surface.get("plain").is_some() || surface.get("bands").is_some();
+	if !on || !list.materials.iter().any(|m| matches!(m, Material::Physical { transmission, .. } if *transmission > 0.0)) {
+		return None;
+	}
+	let mut out = list.clone();
+	for m in out.materials.iter_mut() {
+		if let Material::Physical { base, transmission, .. } = m {
+			if *transmission > 0.0 {
+				*transmission = 0.0;
+				base.transparent = true;
+				if base.opacity >= 1.0 {
+					base.opacity = crate::material_look::GLASS_PANE_OPACITY as f32;
+				}
+				base.depth_write = false;
+			}
+		}
+	}
+	Some(out)
+}
+
+/// The mip chain's program: a full-screen triangle reading the level above at the texel corners (a 2 x 2 box).
+const MIP_WGSL: &str = r#"
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var smp: sampler;
+struct O { @builtin(position) p: vec4<f32>, @location(0) uv: vec2<f32> }
+@vertex fn vs_main(@builtin(vertex_index) i: u32) -> O {
+	let c = vec2(f32((i << 1u) & 2u), f32(i & 2u));
+	var o: O;
+	o.p = vec4(c * 2.0 - 1.0, 0.0, 1.0);
+	o.uv = vec2(c.x, 1.0 - c.y);
+	return o;
+}
+@fragment fn fs_main(o: O) -> @location(0) vec4<f32> { return textureSampleLevel(src, smp, o.uv, 0.0); }
+"#;
 
 /// The pipelines a transparent double-sided draw needs exist because `pipe_key` with either cull is made on demand.
 fn pipe_key(d: &Draw, mesh: &Mesh, world: &order::M, format: u8, samples: u32) -> PipeKey {
@@ -823,10 +1074,12 @@ fn draw_range(mesh: &Mesh, group: Option<usize>, n: u32) -> (u32, u32) {
 fn clear_value(background: &Background, list: &DrawList, canvas: bool, mode: &Mode) -> wgpu::Color {
 	let enc = |c: f32| if canvas && list.look.srgb_output { crate::passes::linear_to_srgb_js(c as f64) } else { c as f64 };
 	match background {
-		Background::Color(c) => {
-			let _ = mode;
-			wgpu::Color { r: enc(c[0]), g: enc(c[1]), b: enc(c[2]), a: 1.0 }
-		}
+		Background::Color(c) => wgpu::Color { r: enc(c[0]), g: enc(c[1]), b: enc(c[2]), a: 1.0 },
+		// renderTransmissionPass: the renderer's clear colour, white at half alpha when its alpha is under 1
+		_ if matches!(mode, Mode::Transmission { .. }) => match list.ext.clear {
+			Some(c) if c[3] >= 1.0 => wgpu::Color { r: c[0] as f64, g: c[1] as f64, b: c[2] as f64, a: 1.0 },
+			_ => wgpu::Color { r: 1.0, g: 1.0, b: 1.0, a: 0.5 },
+		},
 		_ => wgpu::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 },
 	}
 }
@@ -843,13 +1096,13 @@ fn draw_of(m: &Material, mode: Mode, list: &DrawList, lit_ready: bool) -> Result
 		Mode::Depth(ramp) if allow => {
 			let mut params = empty();
 			params[0] = [ramp.near, ramp.range, ramp.curve, ramp.cover];
-			Ok(Draw { program: Program::DepthRamp, base: pass_base(), params, textures: [None; 6], cube: None })
+			Ok(Draw { program: Program::DepthRamp, base: pass_base(), params, textures: [None; 6], cube: None, transmission_map: false })
 		}
 		Mode::Normal if allow => {
 			let mut params = empty();
 			// MeshNormalMaterial: opacity 1, front side, not flat
 			params[0] = [1.0, 0.0, 0.0, 0.0];
-			Ok(Draw { program: Program::Normal, base: pass_base(), params, textures: [None; 6], cube: None })
+			Ok(Draw { program: Program::Normal, base: pass_base(), params, textures: [None; 6], cube: None, transmission_map: false })
 		}
 		_ => crate::unlit::draw_of(m, list, lit_ready),
 	}
@@ -904,7 +1157,7 @@ pub fn surface_cover(m: &Material) -> f64 {
 
 impl Draw {
 	pub(crate) fn new(program: Program, base: MaterialBase, params: [[f32; 4]; 16], textures: [Option<TextureId>; 6]) -> Draw {
-		Draw { program, base, params, textures, cube: None }
+		Draw { program, base, params, textures, cube: None, transmission_map: false }
 	}
 	pub(crate) fn with_cube(mut self, cube: usize) -> Draw {
 		self.cube = Some(cube);
@@ -952,7 +1205,9 @@ pub(crate) fn lit_draw(m: &Material, list: &DrawList) -> Draw {
 		_ => unreachable!("lit_draw of an unlit material"),
 	};
 	p[10] = [base.fog as u8 as f32, base.vertex_colors as u8 as f32, 0.0, 0.0];
-	Draw { program: Program::Lit, base: base.clone(), params: p, textures, cube: None }
+	// OPAQUE (WebGLPrograms: not transparent, normal blending): alpha 1 (lit.rs reads p13.y)
+	p[13][1] = (!base.transparent && base.blend == Blend::Normal) as u8 as f32;
+	Draw { program: Program::Lit, base: base.clone(), params: p, textures, cube: None, transmission_map: false }
 }
 
 /// Interleaved vertex stride: position 3, normal 3, uv 2, colour 4 (floats).
@@ -1024,8 +1279,8 @@ fn frame_uniform(list: &DrawList, view: &order::M, proj: &order::M, target: Targ
 	let tm = if canvas { crate::output::tone_mapping_number(list.look.tone_mapping) } else { 0 };
 	let srgb = (canvas && list.look.srgb_output) as u32;
 	let (kind, near, far, density, color) = match (mode, list.look.fog) {
-		(Mode::Color, Some(Fog::Linear { color, near, far })) => (1u32, near, far, 0.0, color),
-		(Mode::Color, Some(Fog::Exp2 { color, density })) => (2u32, 0.0, 0.0, density, color),
+		(Mode::Color | Mode::Transmission { .. }, Some(Fog::Linear { color, near, far })) => (1u32, near, far, 0.0, color),
+		(Mode::Color | Mode::Transmission { .. }, Some(Fog::Exp2 { color, density })) => (2u32, 0.0, 0.0, density, color),
 		_ => (0u32, 0.0, 0.0, 0.0, [0.0; 3]),
 	};
 	// fogColor in the unlit uniform colour space: sRGB on the canvas-like target
@@ -1098,6 +1353,13 @@ pub fn light_records(list: &DrawList, view: &order::M) -> (Vec<u8>, Vec<u8>) {
 	for x in [ambient[0], ambient[1], ambient[2], 0.0, list.look.environment_intensity, list.look.environment.is_some() as u8 as f32, 0.0, 0.0] {
 		info.extend_from_slice(&x.to_le_bytes());
 	}
+	// envMapRotation (WebGLMaterials: makeRotationFromEuler(scene.environmentRotation) transposed; the PMREM is a
+	// render target's cube, so no flip), as three columns
+	for col in env_rotation(list.ext.environment_rotation.unwrap_or([0.0; 3])) {
+		for x in [col[0], col[1], col[2], 0.0] {
+			info.extend_from_slice(&x.to_le_bytes());
+		}
+	}
 	let mut data = Vec::with_capacity(recs.len().max(1) * 80);
 	for (_, r) in &recs {
 		for v in r {
@@ -1110,6 +1372,17 @@ pub fn light_records(list: &DrawList, view: &order::M) -> (Vec<u8>, Vec<u8>) {
 		data.resize(80, 0);
 	}
 	(info, data)
+}
+
+/// `Matrix4.makeRotationFromEuler(euler)` (order XYZ), its 3 x 3 transposed, as columns.
+pub fn env_rotation(e: [f32; 3]) -> [[f32; 3]; 3] {
+	let (x, y, z) = (e[0] as f64, e[1] as f64, e[2] as f64);
+	let (a, b, c, d, ee, f) = (x.cos(), x.sin(), y.cos(), y.sin(), z.cos(), z.sin());
+	let (ae, af, be, bf) = (a * ee, a * f, b * ee, b * f);
+	// three's te (column-major): te[0] c*e, te[4] -c*f, te[8] d; te[1] af+be*d, te[5] ae-bf*d, te[9] -b*c;
+	// te[2] bf-ae*d, te[6] be+af*d, te[10] a*c. Row r of te is column r of the transpose.
+	let rows = [[c * ee, -c * f, d], [af + be * d, ae - bf * d, -b * c], [bf - ae * d, be + af * d, a * c]];
+	rows.map(|r| r.map(|v| v as f32))
 }
 
 fn lights_group(device: &wgpu::Device, queue: &wgpu::Queue, layouts: &Layouts, list: &DrawList, view: &order::M, res: Option<&crate::graph::Resources>) -> wgpu::BindGroup {
