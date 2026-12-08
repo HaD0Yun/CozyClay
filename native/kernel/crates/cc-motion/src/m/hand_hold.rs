@@ -121,6 +121,33 @@ pub fn log_slot(key: &str, slot: &JsVal) {
 	})
 }
 
+/// After the solve of a frame has turned hand i (`palm_turn` writes the slot's C and left, `hold_turn` its samples on
+/// `U.hands[i].palm.slot`): the slot given back to every place the JS shares it, c.palms[i], its c.palmLog entry and
+/// RUN.log under its key (`{c.id}/{i}/{f0}`, as holdPalms made it). Without this the next frame's holdPalms starts
+/// from a slot with no C (the hand's own turn is worked out again) and planHolds finds no samples.
+pub fn keep_slot(c: &mut Char, u: &Upper, i: usize) {
+	let Some(slot) = u.hands.as_ref().and_then(|h| h.get(i)).and_then(|h| h.palm.as_ref()).map(|p| p.get("slot").clone()) else {
+		return;
+	};
+	if !jsv::truthy(&slot) {
+		return;
+	}
+	let (f0, prop) = (slot.get("f0").clone(), slot.get("prop").clone());
+	if let Some(palms) = c.palms.as_mut() {
+		let was = jsv::at(palms, i);
+		if jsv::truthy(&was) && jsv::same(was.get("f0"), &f0) && jsv::same(was.get("prop"), &prop) {
+			jsv::set_at(palms, i, slot.clone());
+		}
+	}
+	if let Some(JsVal::Arr(log)) = c.palm_log.as_mut() {
+		if let Some(e) = log.iter_mut().rev().find(|e| jsv::num(e.get("hand")) == i as f64 && jsv::same(e.get("slot").get("f0"), &f0) && jsv::same(e.get("prop"), &prop)) {
+			jsv::set(e, "slot", slot.clone());
+		}
+	}
+	let key = format!("{}/{i}/{}", c.id.clone().unwrap_or_default(), num_str(jsv::num(&f0)));
+	log_slot(&key, &slot);
+}
+
 /// `holdRamps(c)`: after the frames of c, the build that has the holds' chosen turns keeps the ramps they need.
 pub fn hold_ramps(c: &Char) -> Res<()> {
 	if !RUN.with(|r| jsv::truthy(&r.borrow().made)) {
@@ -406,4 +433,28 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	call.done(result_)
 	}),
 	]
+}
+
+#[cfg(test)]
+mod keep_slot_test {
+	use super::*;
+
+	/// A slot the solve turned (C, left, a sample) reaches c.palms, c.palmLog and RUN.log, as the one JS object does.
+	#[test]
+	fn keep_slot_shares_the_slot() {
+		let old = jsv::obj(vec![("prop", jsv::s("p")), ("n", jsv::v3([0.0, 1.0, 0.0])), ("C", JsVal::Null), ("f0", jsv::n(3.0)), ("last", jsv::n(4.0)), ("samples", jsv::arr(vec![]))]);
+		let mut c = Char { id: Some("a".into()), palms: Some(jsv::arr(vec![old.clone(), JsVal::Null])), palm_log: Some(jsv::arr(vec![jsv::obj(vec![("hand", jsv::n(0.0)), ("from", jsv::n(3.0)), ("prop", jsv::s("p")), ("slot", old.clone())])])), ..Default::default() };
+		set_run(&jsv::obj(vec![("log", JsVal::map(vec![(jsv::s("a/0/3"), jsv::obj(vec![("slot", old.clone()), ("j", jsv::n(HAND[0] as f64))]))]))]));
+		// palm_turn's write of C and left (its palmFor is another lane's), then hold_turn's sample
+		let turned = jsv::spread(&old, vec![("C", jsv::q4([0.0, 0.0, 0.6, 0.8])), ("left", jsv::n(12.0))]);
+		let mut palm = jsv::obj(vec![("n", jsv::v3([0.0, 1.0, 0.0])), ("f", jsv::n(4.0)), ("slot", turned)]);
+		hold_turn([0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0], &mut palm).unwrap();
+		let slot = palm.get("slot").clone();
+		assert_ne!(slot, old);
+		let u = Upper { hands: Some(vec![HandU { palm: Some(palm.clone()), ..Default::default() }]), ..Default::default() };
+		keep_slot(&mut c, &u, 0);
+		assert_eq!(jsv::at(c.palms.as_ref().unwrap(), 0), slot);
+		assert_eq!(jsv::at(c.palm_log.as_ref().unwrap(), 0).get("slot").clone(), slot);
+		assert_eq!(map_get(&run_state().log, &jsv::s("a/0/3")).unwrap().get("slot").clone(), slot);
+	}
 }
