@@ -7,10 +7,10 @@
 //! document following the take (cast.js syncTimeline). The caller (cc-kernel) commits the new document as one
 //! transaction, so undo and redo step it like every kernel edit.
 //!
-//! The rigs are not here: an action that poses a rig (ik.applyPose, motion.rangePin.apply, a drag) reaches a lane
-//! call that waits for the rig host and is refused with `NOT_BOUND` (PORT-pose.md, pose-bind), never answered as if
-//! it had run.
-use crate::m::domains_motion::{js, CrateLanes, Motion, MotionHost, PResult, ProtocolError};
+//! The rigs are the rig host's (`super::rigs`): built from the document for each action and posed as the page poses
+//! them. A lane call the rig host does not run yet (a drag's solve, a range pin's capture and bake) waits, and the
+//! action is refused with `NOT_BOUND` (PORT-pose.md, pose-bind), never answered as if it had run.
+use crate::m::domains_motion::{js, Motion, MotionHost, PResult, ProtocolError};
 use crate::trace::TVal;
 use cc_doc::json::Value;
 use std::cell::RefCell;
@@ -142,11 +142,20 @@ impl MotionHost for DocHost {
 	fn tl_fps(&self) -> f64 {
 		self.fps
 	}
-	fn rig(&self, _id: &str) -> Option<TVal> {
-		None
+	fn rig(&self, id: &str) -> Option<TVal> {
+		let row = js::arr(&self.rows).iter().find(|r| r.get("id").str() == id).cloned()?;
+		super::rigs::rig(id, row.get("model").str())
 	}
 	fn rig_ids(&self) -> Vec<String> {
-		Vec::new()
+		js::arr(&self.rows).iter().map(|r| r.get("id").str().to_string()).filter(|id| self.rig(id).is_some()).collect()
+	}
+	/// app-stage.jsx REST_BONES (stage-startup-defaults.js): every POSE_BONES id at [0, 0, 0].
+	fn rest_bones(&self) -> TVal {
+		TVal::Obj(crate::m::poses::POSE_BONES.iter().map(|(id, _)| (id.to_string(), TVal::Arr(vec![TVal::Num(0.0); 3]))).collect())
+	}
+	/// character-playback.js playTakeFrame(rig, take, frame).
+	fn play_take_frame(&mut self, rig_id: &str, take: &TVal, frame: f64) {
+		super::rigs::play_take_frame(rig_id, take, frame);
 	}
 	fn cast_rows(&self) -> TVal {
 		self.rows.clone()
@@ -239,6 +248,7 @@ fn decls() -> Vec<Value> {
 
 /// The motion domain and its commands over the cast of `root`'s active scene (useMotion as App.jsx mounts it).
 fn motion_of(root: &Value, opts: &RunOptions) -> Result<Motion, ProtocolError> {
+	super::rigs::clear();
 	let scene = scene(root).ok_or_else(|| ProtocolError::new("TARGET_NOT_READY", "The project has no scene."))?;
 	let characters = scene.get("stage").and_then(|s| s.get("characters")).cloned().unwrap_or(Value::Arr(Vec::new()));
 	let rows = js::from_json(&characters);
@@ -260,7 +270,7 @@ fn motion_of(root: &Value, opts: &RunOptions) -> Result<Motion, ProtocolError> {
 		loaded: None,
 		decls: decls(),
 	};
-	let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Motion::new(Box::new(host), Box::new(CrateLanes))));
+	let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Motion::new(Box::new(host), Box::new(super::lanes::BoundLanes))));
 	built.map_err(|p| ProtocolError::new("NOT_BOUND", panic_text(&p)))
 }
 

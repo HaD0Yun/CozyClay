@@ -3,3 +3,5 @@
 pub mod tv;
 pub mod timing;
 pub mod session;
+pub mod lanes;
+pub mod rigs;
