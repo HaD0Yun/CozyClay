@@ -77,13 +77,22 @@ fn picture_core_draw_loop() {
 	let d2 = r.render(&quad_list(Background::Color([0.5, 0.5, 0.5])), t, Output::Depth).expect("depth again");
 	assert_eq!(d.rgba, d2.rgba, "the same plate twice");
 
+	// a see-through quad is a veil in the depth plate: its grey mixed with the sky's by its cover
+	let mut glass = quad_list(Background::Color([0.5, 0.5, 0.5]));
+	if let Material::Basic { base, .. } = &mut glass.materials[0] {
+		base.transparent = true;
+		base.opacity = 0.5;
+	}
+	let g = r.render(&glass, t, Output::Depth).expect("veiled depth");
+	assert!(px(&g, 32, 32)[0] > 0 && px(&g, 32, 32)[0] < px(&d, 32, 32)[0], "veil {:?} under solid {:?}", px(&g, 32, 32), px(&d, 32, 32));
+
 	// a range of three frames into a raw sink, in order, rows top down
 	let mut sink = RawSink::new(Vec::new());
 	let mut source = Frames(0);
 	let report = r.render_range(&mut source, 0, 2, 24.0, t, &mut sink).expect("range");
 	assert_eq!(report.frames, 3);
 	assert_eq!(sink.out.len(), 3 * 64 * 64 * 4);
-	assert_eq!(sink.ffmpeg_input_args().join(" "), "-f rawvideo -pix_fmt rgba -s 64x64 -r 24 -i -");
+	assert_eq!(sink.encoder_input_args().join(" "), "-f rawvideo -pix_fmt rgba -s 64x64 -r 24 -i -");
 
 	// pick: the quad's id under the centre, nothing in the corner
 	let hit = r.pick(&quad_list(Background::None), t, 32, 32).expect("pick").expect("a hit");

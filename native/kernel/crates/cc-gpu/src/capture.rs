@@ -2,7 +2,7 @@
 //!
 //! Lane `picture-core` (PORT-PICTURE.md). The JS original is the specification:
 //! - `src/offscreen-export.js 245` (normalizeFrameRange, flipRows, frame order; the mp4 muxing and the WebCodecs
-//!   encoder are not ported: frames go raw to ffmpeg, an outside program)
+//!   encoder are not ported: frames go raw to an outside encoder)
 //! - `src/stage-capture.jsx 272` (CaptureRig: camera clone, gizmo layer off, aspect, the capture fog push, which target
 //!   a draw goes into)
 //!
@@ -86,7 +86,7 @@ pub fn flip_rows(source: &[u8], width: u32, height: u32) -> Vec<u8> {
 	out
 }
 
-/// A sink that writes raw RGBA frames, rows top down, in frame order, to a writer (a file, or ffmpeg's stdin:
+/// A sink that writes raw RGBA frames, rows top down, in frame order, to a writer (a file, or an outside encoder's standard input:
 /// `-f rawvideo -pix_fmt rgba -s <w>x<h> -r <fps> -i -`).
 pub struct RawSink<W: std::io::Write> {
 	pub out: W,
@@ -101,8 +101,8 @@ impl<W: std::io::Write> RawSink<W> {
 	pub fn new(out: W) -> RawSink<W> {
 		RawSink { out, width: 0, height: 0, fps: 0.0, frames: 0, written: 0 }
 	}
-	/// The ffmpeg arguments that read this sink's bytes.
-	pub fn ffmpeg_input_args(&self) -> Vec<String> {
+	/// The encoder input arguments that read this sink's bytes (raw video, RGBA, size, rate, standard input).
+	pub fn encoder_input_args(&self) -> Vec<String> {
 		["-f", "rawvideo", "-pix_fmt", "rgba", "-s"].iter().map(|s| s.to_string()).chain([format!("{}x{}", self.width, self.height), "-r".into(), format!("{}", self.fps), "-i".into(), "-".into()]).collect()
 	}
 }

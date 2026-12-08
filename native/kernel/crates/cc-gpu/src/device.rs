@@ -445,6 +445,18 @@ impl GpuRenderer {
 	/// down, `bytes_per_pixel` 4 or 8).
 	fn draw(&mut self, list: &DrawList, target: Target, mode: Mode) -> Result<Vec<u8>, GpuError> {
 		self.skipped.clear();
+		// render-passes.js: in the depth pass a see-through mesh draws its distance as a veil at its cover
+		let veiled;
+		let list = match mode {
+			Mode::Depth(ramp) => match veil_list(list, ramp) {
+				Some(v) => {
+					veiled = v;
+					&veiled
+				}
+				None => list,
+			},
+			_ => list,
+		};
 		self.layouts();
 		let (fmt, canvas) = match mode {
 			Mode::Color => (0u8, true),
@@ -756,19 +768,9 @@ fn draw_of(m: &Material, mode: Mode, list: &DrawList, lit_ready: bool) -> Result
 	let empty = || [[0f32; 4]; 16];
 	match mode {
 		Mode::Depth(ramp) if allow => {
-			// render-passes.js: a see-through surface draws its distance as a veil at its cover
-			let cover = surface_cover(m);
 			let mut params = empty();
-			let mut base = pass_base();
-			if cover < 1.0 {
-				let c = crate::passes::veil_cover(cover) as f32;
-				params[0] = [ramp.near, ramp.range, ramp.curve, c];
-				base.transparent = true;
-				base.depth_write = false;
-			} else {
-				params[0] = [ramp.near, ramp.range, ramp.curve, ramp.cover];
-			}
-			Ok(Draw { program: Program::DepthRamp, base, params, textures: [None; 6], cube: None })
+			params[0] = [ramp.near, ramp.range, ramp.curve, ramp.cover];
+			Ok(Draw { program: Program::DepthRamp, base: pass_base(), params, textures: [None; 6], cube: None })
 		}
 		Mode::Normal if allow => {
 			let mut params = empty();
@@ -778,6 +780,38 @@ fn draw_of(m: &Material, mode: Mode, list: &DrawList, lit_ready: bool) -> Result
 		}
 		_ => crate::unlit::draw_of(m, list, lit_ready),
 	}
+}
+
+/// `renderPass`'s veils: every mesh (triangles) whose `surfaceCover` (the most solid of its materials) is under 1 gets one
+/// material, the pass material at that cover (rounded to hundredths), transparent, no depth write, `allowOverride`
+/// false; the whole mesh is drawn with it (one material: no groups). None when no mesh is see-through (a dump of the
+/// page's depth pass is veiled already).
+fn veil_list(list: &DrawList, ramp: crate::passes::DepthRamp) -> Option<DrawList> {
+	let cover_of = |it: &Item| it.materials.iter().filter_map(|m| list.materials.get(m.0 as usize)).map(surface_cover).fold(None, |a: Option<f64>, c| Some(a.map_or(c, |a| a.max(c))));
+	let needs = list.items.iter().any(|it| list.meshes.get(it.mesh.0 as usize).is_some_and(|m| m.topology.unwrap_or(Topology::Triangles) == Topology::Triangles) && cover_of(it).is_some_and(|c| c < 1.0));
+	if !needs {
+		return None;
+	}
+	let mut out = list.clone();
+	let mut made: Vec<(u64, MaterialId)> = vec![];
+	for it in out.items.iter_mut() {
+		let tri = list.meshes.get(it.mesh.0 as usize).is_some_and(|m| m.topology.unwrap_or(Topology::Triangles) == Topology::Triangles);
+		let Some(cover) = cover_of(it).filter(|c| tri && *c < 1.0) else { continue };
+		let c = crate::passes::veil_cover(cover);
+		let id = match made.iter().find(|(k, _)| *k == c.to_bits()) {
+			Some((_, id)) => *id,
+			None => {
+				let base = MaterialBase { transparent: true, depth_write: false, fog: false, ..pass_base() };
+				let uniforms = vec![("uCurve".into(), Param::Float(ramp.curve)), ("uCover".into(), Param::Float(c as f32)), ("uNear".into(), Param::Float(ramp.near)), ("uRange".into(), Param::Float(ramp.range)), ("allowOverride".into(), Param::Bool(false))];
+				out.materials.push(Material::Program { base, program: "render-passes.js depth".into(), uniforms });
+				let id = MaterialId(out.materials.len() as u32 - 1);
+				made.push((c.to_bits(), id));
+				id
+			}
+		};
+		it.materials = vec![id];
+	}
+	Some(out)
 }
 
 /// The override material's state: three's material defaults (front side, normal blending, opaque, depth test and
