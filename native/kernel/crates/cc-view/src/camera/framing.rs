@@ -147,6 +147,11 @@ pub fn whole_scene_frame(scene: &Value) -> (Vector3, f64) {
 /// What a framing move frames (`frame_to`'s `what`): `"all"` (Home: `frameAll`), a hierarchy id (F: `object:<id>`
 /// through `frameSelection`, `light`, `character:<id>`), or `{ target: { x, y, z }, reach }` (`frameWorldTarget`).
 pub fn frame_to(eye: &mut EditorEye, doc: &Value, what: &Value) {
+	frame_to_with(eye, doc, what, &crate::scene::object_size)
+}
+
+/// `frame_to` with the object sizes from `size_of` (scene-objects.js `objectSize`).
+pub fn frame_to_with(eye: &mut EditorEye, doc: &Value, what: &Value, size_of: &dyn Fn(&Value) -> Value) {
 	let scene = doc.get("scene").unwrap_or(&Value::Null);
 	if let Some(t) = what.get("target") {
 		let target = Vector3::new(num(t, "x"), num(t, "y"), num(t, "z"));
@@ -162,7 +167,7 @@ pub fn frame_to(eye: &mut EditorEye, doc: &Value, what: &Value) {
 		// domains/objects.js frameSelection: the object's middle, reach its largest side (at least 0.5)
 		let objects = scene.get("objects").and_then(Value::as_arr).unwrap_or(&[]);
 		let Some(object) = objects.iter().find(|o| o.get("id").and_then(Value::as_str) == Some(object_id)) else { return };
-		let size = crate::scene::object_size(object);
+		let size = size_of(object);
 		let (w, h, d) = (num(&size, "width"), num(&size, "height"), num(&size, "depth"));
 		let target = Vector3::new(num(object, "x"), num_or(object, "y", 0.0) + h / 2.0, num(object, "z"));
 		return frame_world_target(eye, target, js_max(js_max(js_max(w, h), d), 0.5));

@@ -25,12 +25,35 @@ struct Run {
 	moves: Vec<CamState>,
 }
 
-fn draw_cams(eye: &CamState, held: &CamState, doc: &Value, frame: u32) -> Value {
+/// The shot envelope of a recorded document, with the JS placements as the cast's when CC_VIEW_PLACEMENTS has them.
+fn shot_scene(scene: &Value, placed: Option<&Value>) -> shot_camera::ShotScene {
+	match placed {
+		None => shot_camera::ShotScene::of(scene),
+		Some(table) => shot_camera::ShotScene::with_placement(scene, &|row, frame| {
+			let id = row.get("id").and_then(Value::as_str).unwrap_or("");
+			match table.get(id).and_then(Value::as_arr) {
+				Some(frames) if !frames.is_empty() => {
+					let p = &frames[(frame.max(0.0) as usize).min(frames.len() - 1)];
+					let at = |k: usize| p.as_arr().and_then(|a| a.get(k)).and_then(Value::as_f64).unwrap_or(f64::NAN);
+					shot_camera::Placed { x: at(0), y: at(1), z: at(2), rot: at(3) }
+				}
+				_ => shot_camera::Placed::as_stored(row, frame),
+			}
+		}),
+	}
+}
+
+fn shot_from(held: &CamState, doc: &Value, frame: u32, placed: Option<&Value>) -> CamState {
 	let scene = doc.get("scene").unwrap_or(&Value::Null);
-	let shot = shot_camera_from(held, scene, frame);
+	shot_camera::shot_camera_follow(held, &shot_scene(scene, placed), frame as f64)
+}
+
+fn draw_cams(eye: &CamState, held: &CamState, doc: &Value, frame: u32, placed: Option<&Value>) -> Value {
+	let scene = doc.get("scene").unwrap_or(&Value::Null);
+	let shot = shot_from(held, doc, frame, placed);
 	Value::obj(vec![
 		("cameras", Value::obj(vec![("editor", oracle::cam_value(&Some(eye.clone()))), ("active", oracle::cam_value(&Some(eye.clone()))), ("shot", oracle::cam_value(&Some(shot.clone())))])),
-		("exportCamera", export_camera_with(&shot, scene, frame)),
+		("exportCamera", shot_camera::export_camera_from(&shot, scene, &shot_scene(scene, placed), frame as f64)),
 	])
 }
 
@@ -42,6 +65,11 @@ fn camera_oracle() {
 	};
 	std::panic::set_hook(Box::new(|_| {}));
 	let only = std::env::var("CC_VIEW_ONLY").unwrap_or_default();
+	// CC_VIEW_SIZES: the JS objectSize of the selected objects (parity/sizes.mjs), standing in for screen-scene's
+	let sizes = std::env::var("CC_VIEW_SIZES").ok().map(|f| oracle::read_json(std::path::Path::new(&f)));
+	// CC_VIEW_PLACEMENTS: the JS placements of walking casts (parity/placements.mjs), standing in for screen-scene's
+	let placements = std::env::var("CC_VIEW_PLACEMENTS").ok().map(|f| oracle::read_json(std::path::Path::new(&f)));
+	let placed_at = |case: &str, i: usize| placements.as_ref().and_then(|t| t.get(&format!("{case}|{i}")));
 	let mut names: Vec<String> = std::fs::read_dir(&cases)
 		.unwrap()
 		.filter_map(|e| e.ok()?.file_name().into_string().ok())
@@ -108,8 +136,8 @@ fn camera_oracle() {
 			n_draws += 1;
 			let frame = d.get("frame").and_then(Value::as_f64).unwrap_or(0.0) as u32;
 			let got = quiet(|| {
-				let v = draw_cams(start.editor.as_ref().unwrap(), &held, &start.doc, frame);
-				(v, shot_camera_from(&held, start.doc.get("scene").unwrap_or(&Value::Null), frame))
+				let v = draw_cams(start.editor.as_ref().unwrap(), &held, &start.doc, frame, placed_at(&case.id, 0));
+				(v, shot_from(&held, &start.doc, frame, placed_at(&case.id, 0)))
 			})
 			.map(|(v, next)| {
 				held = next;
@@ -136,13 +164,20 @@ fn camera_oracle() {
 			let got = quiet(|| {
 				let mut run = Run { eye: EditorEye::from_cam(before.editor.as_ref().unwrap()), shot: before.shot.clone(), frame: before.frame, moves: Vec::new() };
 				let selected = before.selection.iter().find_map(|s| s.strip_prefix("object:").map(str::to_string));
-				let pivot = || selected.as_ref().map(|id| pivot_of(&before.doc, id));
+				let size_of = |object: &Value| -> Value {
+					let id = object.get("id").and_then(Value::as_str).unwrap_or("");
+					match &sizes {
+						Some(table) => table.get(&format!("{}|{id}|{i}", case.id)).cloned().expect("a size for every selected object"),
+						None => crate::scene::object_size(object),
+					}
+				};
+				let pivot = || selected.as_ref().map(|id| pivot_with(&before.doc, id, &size_of));
 				let mut pressed = false;
 				for input in inputs {
 					match input {
 						Input::Frame(f) => {
 							run.frame = *f;
-							run.shot = Some(shot_camera_from(run.shot.as_ref().unwrap(), before.doc.get("scene").unwrap_or(&Value::Null), *f));
+							run.shot = Some(shot_from(run.shot.as_ref().unwrap(), &before.doc, *f, placed_at(&case.id, i)));
 						}
 						Input::Mouse { kind: mk, .. } => {
 							let wants = match (mk, input) {
@@ -176,7 +211,7 @@ fn camera_oracle() {
 								frame_to(&mut run.eye, &before.doc, &Value::str("all"), &case.setup);
 							} else if code == "KeyF" && plain {
 								if let Some(sel) = before.selection.first() {
-									frame_to(&mut run.eye, &before.doc, &Value::str(sel.clone()), &case.setup);
+									framing::frame_to_with(&mut run.eye, &before.doc, &Value::str(sel.clone()), &size_of);
 								}
 							}
 						}
@@ -191,14 +226,14 @@ fn camera_oracle() {
 				// (the edit itself is screen-handles'; the JS document after the step stands in for it)
 				let after = &states[i + 1].doc;
 				if after != &before.doc {
-					run.shot = Some(shot_camera_from(run.shot.as_ref().unwrap(), after.get("scene").unwrap_or(&Value::Null), run.frame));
+					run.shot = Some(shot_from(run.shot.as_ref().unwrap(), after, run.frame, placed_at(&case.id, i + 1)));
 				}
 				let mut state = before.clone();
 				state.editor = Some(run.eye.cam.clone());
 				state.active = Some(run.eye.cam.clone());
 				state.shot = run.shot.clone();
 				state.frame = run.frame;
-				let draw = js_step.get("draw").map(|_| draw_cams(&run.eye.cam, run.shot.as_ref().unwrap(), &before.doc, run.frame));
+				let draw = js_step.get("draw").map(|_| draw_cams(&run.eye.cam, run.shot.as_ref().unwrap(), &before.doc, run.frame, placed_at(&case.id, i)));
 				(oracle::state_value(&state), run.moves, draw)
 			});
 			let d = match got {

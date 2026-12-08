@@ -358,3 +358,47 @@ fn shot_math_matches_the_js() {
 	println!("shot math parity: {same} of {total} cases the same");
 	assert_eq!(same, total);
 }
+
+/// Times of the port beside the JS original's on the same inputs (parity/time.mjs). Run in release:
+/// `cargo test -j 2 --release -p cc-view --lib times_beside_the_js -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn times_beside_the_js() {
+	use super::camera_move::{camera_move_at, CameraKey, Filmback, MoveAnchor};
+	let Some(out) = run_node("time.mjs") else { return };
+	let subject = ground(out.get("subject").unwrap());
+	let control: Vec<(f64, f64)> = out.get("control").and_then(Value::as_arr).unwrap().iter().map(|p| (n(p, "x"), n(p, "z"))).collect();
+	let keys: Vec<CameraKey> = out.get("keys").and_then(Value::as_arr).unwrap().iter().map(CameraKey::from_value).collect();
+	let p = FollowParams::default();
+	let rail = build_rail(&control, 0.05).unwrap();
+	let median = |f: &dyn Fn()| {
+		for _ in 0..3 {
+			f();
+		}
+		let mut times: Vec<f64> = (0..20)
+			.map(|_| {
+				let t = std::time::Instant::now();
+				f();
+				t.elapsed().as_secs_f64() * 1000.0
+			})
+			.collect();
+		times.sort_by(|a, b| a.partial_cmp(b).unwrap());
+		times[10]
+	};
+	let fb = Filmback::default();
+	let rust = [
+		("follow", median(&|| drop(std::hint::black_box(build_follow_track(&subject, 24.0, &p))))),
+		("rail", median(&|| drop(std::hint::black_box(build_rail_follow_track(&subject, 24.0, &rail, &p))))),
+		(
+			"moves",
+			median(&|| {
+				for f in 0..20000 {
+					std::hint::black_box(camera_move_at(&keys, &MoveAnchor::Point(0.0, 0.0), f as f64 / 10.0, &fb));
+				}
+			}),
+		),
+	];
+	for (name, ms) in rust {
+		println!("time {name}: js {:.3} ms, rust {ms:.3} ms (median of 20)", n(out.get("ms").unwrap(), name));
+	}
+}

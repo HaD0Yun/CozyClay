@@ -82,8 +82,13 @@ pub struct CameraCtx<'a> {
 /// App.jsx's `getPivot` for FlyControls: the selected object's centre `{ x, y + height / 2, z }` by `objectSize`
 /// (screen-scene's `scene::object_size`); None when the id is not an object of the active scene.
 pub fn pivot_of(doc: &Value, object_id: &str) -> Option<[f64; 3]> {
+	pivot_with(doc, object_id, &crate::scene::object_size)
+}
+
+/// `pivot_of` with the object sizes from `size_of`.
+pub fn pivot_with(doc: &Value, object_id: &str, size_of: &dyn Fn(&Value) -> Value) -> Option<[f64; 3]> {
 	let object = doc.path(&["scene", "objects"]).and_then(Value::as_arr)?.iter().find(|o| o.get("id").and_then(Value::as_str) == Some(object_id))?;
-	let size = crate::scene::object_size(object);
+	let size = size_of(object);
 	let height = size.get("height").and_then(Value::as_f64).unwrap_or(f64::NAN);
 	let num = |k: &str| object.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
 	let y = object.get("y").and_then(Value::as_f64).unwrap_or(0.0);
