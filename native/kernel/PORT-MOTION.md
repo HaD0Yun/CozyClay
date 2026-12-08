@@ -215,3 +215,14 @@ terrain (26 lines) -> parts
 touch (199 lines) -> arm-turn body-parts math 
 walk-top (18 lines) -> math 
 ```
+
+## The joined engine against the JS one
+
+On the map's whole corpus (1,788 pairs, and 224 with the balance assist) the joined engine gives the JS engine's
+clip, aux, checks and told lines within 1e-5 on 1,756 and 218 pairs; the other 32 and 6 part where a branch turns on
+a value whose last bit differs. All 38 are of that one cause, shown by substitution: when `crate::math` answers every
+`Math.sin cos tan atan asin acos exp log atan2 pow` call with the value the JS engine gave for the same arguments
+(recorded on the same machine) and `x ** y` with the platform's `pow` (the JS engine's on that machine), the 38 pairs
+are the same, every one. So the port itself carries no other difference on them. The JS engine itself parts on 21 of
+the 1,788 pairs between two machines (20 of them among the 32). The module may not import the host's Math (section 15
+of CONTRACT.md: no imports), and a port of the JS engine's own routines is not open to it, so these stay.

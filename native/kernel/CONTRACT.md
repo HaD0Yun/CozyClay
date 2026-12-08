@@ -819,3 +819,19 @@ Added by the lane's review, outside the ui lane's write scope (cc-measure, secti
   972 boxes with a top at exactly 0.9 m the base's page, whose vertex heights are 32-bit, rests a sitting figure on
   486, the kernel on 972). `tools/corpus.mjs` mirrors it; on its 600 documents the kernel's rest heights equal the
   port's in 7200 of 7200 (7190 before) and the drawn page's in 7055 (7053 before).
+
+## 20 The motion method (cc-motion on both surfaces)
+
+`motion { scene, spec, demo?, balance? }` needs no session and keeps no state: one build of the motion engine,
+crate cc-motion (the port of `src/lowvis/engine-simple`, PORT-MOTION.md), as `buildClip(spec, scene)` makes it.
+`scene` is buildClip's def (frames, characters, props), `spec` the motion spec, `demo` the clip's name (left out:
+the spec's own `demo`, as the JS clip has it, and none where the spec has none), `balance` the balance assist on
+or off for this build (left out: `LOWVIS_BALANCE_ASSIST=1` of the native process's environment; the WASM module
+has none, so off). Answer: `{ clip, aux }` in the value forms of `tools/oracle/js-value.mjs` (typed arrays as
+`{"$": "f32", "v": [...]}`, NaN, infinities, -0 as `{"$": ...}`), or `{ thrown: "refusal" | "other", message }`
+where the JS engine throws: a refusal carries the engine's own words (`engine-simple: ...`), "other" a failure the
+JS engine would answer with its own error (a host builds such a spec with the JS engine). Fields of the wrong kind
+are INVALID_ARGUMENT with their path. The native binary and the WASM module answer alike. Where the answer can
+differ from the JS engine: `sin cos tan asin acos atan atan2 exp log pow` come from `libm`, whose last bit differs
+from the JS engine's on 0.1 to 10 percent of calls (measured on one machine; `x ** 3` the most); where a branch turns on such a value the clips part (PORT-MOTION.md).
+`crates/cc-kernel/tests/motion.rs`.

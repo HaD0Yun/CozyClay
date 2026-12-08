@@ -49,7 +49,15 @@ pub fn build(def: &cc_doc::Value, spec: &cc_doc::Value, demo: Option<&str>, bala
 	BALANCE.with(|b| b.set(was));
 	let thrown = |kind: &str, message: String| Value::obj(vec![("thrown", Value::str(kind)), ("message", Value::str(message))]);
 	match built {
-		Ok(Ok(b)) => Value::obj(vec![("clip", js::to_json(&b.clip.to_js())), ("aux", js::to_json(&b.aux.to_js()))]),
+		Ok(Ok(b)) => {
+			// clip.demo is the spec's demo as it is (createClip({ demo: spec.demo })): left out where the spec has none
+			let mut clip = b.clip.to_js();
+			if let js::JsVal::Obj(fields) = &mut clip {
+				let demo = spec_js.get("demo").clone();
+				fields.iter_mut().filter(|(k, _)| k == "demo").for_each(|(_, x)| *x = demo.clone());
+			}
+			Value::obj(vec![("clip", js::to_json(&clip)), ("aux", js::to_json(&b.aux.to_js()))])
+		}
 		Ok(Err(types::Thrown::Refusal(m))) => thrown("refusal", m),
 		Ok(Err(types::Thrown::Other(m))) => thrown("other", m),
 		Err(p) => thrown("other", format!("panicked: {}", p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default())),
