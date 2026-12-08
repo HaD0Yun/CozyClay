@@ -346,7 +346,9 @@ pub fn check(inputs: &crate::cases::Inputs) -> Vec<CaseResult> {
 				crate::trace::Owner::Object(id) => records.iter().find(|o| o.get("id").and_then(Value::as_str) == Some(id.as_str())).and_then(|o| {
 					let aim = o.path(&["light", "aim", "id"]).and_then(Value::as_str);
 					let aimed = aim.and_then(|a| crate::lights::aim_target_of(dump, &records, a));
-					object_light_rec(o, &node.matrix_world, cap.frame as f64, 1.0, fps, aimed)
+					// the record's group world matrix (the light sits at its origin)
+					let group = node.parent.and_then(|p| dump.nodes.iter().find(|n| n.id == p))?;
+					object_light_rec(o, &group.matrix_world, cap.frame as f64, 1.0, fps, aimed)
 				}),
 				_ => None,
 			};
@@ -355,23 +357,12 @@ pub fn check(inputs: &crate::cases::Inputs) -> Vec<CaseResult> {
 				continue;
 			};
 			// a light under a hidden group (a take's visibility) is not in the draw: three draws no map for it and its
-			// shadow camera keeps what it held (the dump's camera; view and matrix as never drawn)
-			let cam = if node.shown {
-				shadow_camera(&rec)
-			} else {
-				let c = node.light.as_ref().and_then(|l| l.raw.path(&["shadow", "camera"]).cloned()).unwrap_or(Value::Null);
-				let g = |k: &str| c.get(k).and_then(Value::as_f64).unwrap_or(0.0);
-				let projection = if c.get("type").and_then(Value::as_str) == Some("OrthographicCamera") { ortho_projection(g("left"), g("right"), g("top"), g("bottom"), g("near"), g("far")) } else { perspective_projection(g("fov"), g("aspect"), g("near"), g("far")) };
-				// never drawn (identity), or drawn at an earlier frame from where it stands now (its last face's camera)
-				let drawn = shadow_camera(&rec);
-				let js_view = crate::trace::nums(after.get("view"));
-				let earlier = first_num_diff(&drawn.view, &js_view).is_none();
-				if earlier {
-					ShadowCam { projection, view: drawn.view, matrix: drawn.matrix, faces: vec![] }
-				} else {
-					ShadowCam { projection, view: IDENTITY, matrix: IDENTITY, faces: vec![] }
-				}
-			};
+			// shadow camera keeps whatever an earlier draw left (page history, not the document): nothing to port, so
+			// not counted (port/picture-light.md)
+			if !node.shown {
+				continue;
+			}
+			let cam = shadow_camera(&rec);
 			let mut why = None;
 			for (k, mine) in [("projection", cam.projection), ("view", cam.view), ("matrix", cam.matrix)] {
 				if let Some(d) = first_num_diff(&mine, &crate::trace::nums(after.get(k))) {

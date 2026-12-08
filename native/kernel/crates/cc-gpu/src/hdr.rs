@@ -337,13 +337,16 @@ pub fn fit_map(map: &HdrMap, top_down: bool, max_width: u32) -> HdrMap {
 	let w = width / factor;
 	let h = 1usize.max(height / factor);
 	let mut out = vec![0f64; w * h * 4];
-	let source_row = |row: usize| if top_down { height - 1 - row } else { row };
+	// a row index as JS computes it: past either end when the map is shorter than the factor (h is at least 1)
+	let source_row = |row: usize| if top_down { height as isize - 1 - row as isize } else { row as isize };
 	if factor == 1 {
 		for row in 0..h {
-			let s = source_row(row) * width * 4;
+			let s = source_row(row) as usize * width * 4;
 			for i in 0..width * 4 {
-				// a Uint16Array keeps the low 16 bits of what is set into it
-				out[row * width * 4 + i] = (crate::lights::to_int32(map.data[s + i]) as u16) as f64;
+				// a Uint16Array keeps the low 16 bits of what is set into it; `subarray` stops at the data's end (a
+				// decoded file can hold fewer texels than its header says), the rest of `out` stays 0
+				let Some(&x) = map.data.get(s + i) else { break };
+				out[row * width * 4 + i] = (crate::lights::to_int32(x) as u16) as f64;
 			}
 		}
 		return HdrMap { width: w as u32, height: h as u32, data: out, half: true };
@@ -353,9 +356,11 @@ pub fn fit_map(map: &HdrMap, top_down: bool, max_width: u32) -> HdrMap {
 		for column in 0..w {
 			let mut sum = [0f64; 4];
 			for dy in 0..factor {
-				let base = (source_row(row * factor + dy) * width + column * factor) * 4;
+				let base = (source_row(row * factor + dy) * width as isize + (column * factor) as isize) * 4;
 				for i in 0..factor * 4 {
-					sum[i & 3] += from_half(map.data[base + i]);
+					// a read past the Uint16Array is undefined, which fromHalfFloat takes as 0 (`undefined >> 10`)
+					let at = base + i as isize;
+					sum[i & 3] += from_half(if at >= 0 { map.data.get(at as usize).copied().unwrap_or(0.0) } else { 0.0 });
 				}
 			}
 			for c in 0..4 {
@@ -531,15 +536,25 @@ pub fn hdr_loader_parse(bytes: &[u8]) -> Result<(u32, u32, Vec<u16>), String> {
 		}
 		data
 	};
-	let n = rgbe.len() / 4;
-	let mut out = vec![0u16; n * 4];
-	for j in 0..n {
-		let e = rgbe[j * 4 + 3] as f64;
-		let scale = 2f64.powf(e - 128.0) / 255.0;
-		for c in 0..3 {
-			out[j * 4 + c] = to_half((rgbe[j * 4 + c] as f64 * scale).min(65504.0));
+	// numElements = length / 4 is fractional for a flat buffer whose length is not a multiple of 4: the half array
+	// then holds exactly `length` elements and the last, partial texel reads undefined bytes (NaN); writes past the
+	// array's end are dropped
+	let len = rgbe.len();
+	let mut out = vec![0u16; len];
+	let byte = |i: usize| rgbe.get(i).map(|&b| b as f64).unwrap_or(f64::NAN);
+	for j in 0..len.div_ceil(4) {
+		let scale = 2f64.powf(byte(j * 4 + 3) - 128.0) / 255.0;
+		for c in 0..4 {
+			if j * 4 + c >= len {
+				break;
+			}
+			out[j * 4 + c] = if c == 3 {
+				to_half(1.0)
+			} else {
+				let v = byte(j * 4 + c) * scale;
+				to_half(if v.is_nan() { f64::NAN } else { v.min(65504.0) })
+			};
 		}
-		out[j * 4 + 3] = to_half(1.0);
 	}
 	Ok((w, h, out))
 }
@@ -583,6 +598,14 @@ fn same_typed(mine: &(String, Vec<u8>), js: &Value) -> Option<String> {
 	}
 }
 
+/// A map handed to a module case: `{ width, height, data: Uint16Array, topDown }`.
+fn map_arg(v: &Value) -> Option<(HdrMap, bool)> {
+	let (_, b) = crate::cases::typed_bytes(v.get("data")?)?;
+	let data = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]]) as f64).collect();
+	let top_down = v.get("topDown").and_then(Value::as_bool).unwrap_or(false);
+	Some((HdrMap { width: v.get("width").and_then(num_of)? as u32, height: v.get("height").and_then(num_of)? as u32, data, half: true }, top_down))
+}
+
 fn f32_bytes(v: &[f32]) -> (String, Vec<u8>) {
 	("Float32Array".into(), v.iter().flat_map(|x| x.to_le_bytes()).collect())
 }
@@ -615,6 +638,47 @@ pub fn check(inputs: &crate::cases::Inputs) -> Vec<CaseResult> {
 						Err(e) => (!o.is_null()).then_some(e),
 					}
 				}
+				"halfMapFromFloats" => {
+					let (w, h) = (a.first().and_then(num_of).unwrap_or(0.0) as u32, a.get(1).and_then(num_of).unwrap_or(0.0) as u32);
+					match a.get(2).and_then(crate::cases::typed_bytes) {
+						Some((_, b)) => {
+							let floats: Vec<f32> = b.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
+							same_typed(&u16_bytes(&half_map_from_floats(w, h, &floats).data), o.get("data").unwrap_or(&Value::Null))
+						}
+						None => Some("no floats in the case".into()),
+					}
+				}
+				"fitMap" | "mapHorizon" | "mapBrightest" if a.first().map(|v| v.get("data").is_some()).unwrap_or(false) => match map_arg(a.first().unwrap()) {
+					Some((map, top_down)) => match c.fn_name.as_str() {
+						"fitMap" => {
+							let max = a.get(1).and_then(num_of).unwrap_or(2048.0) as u32;
+							let m = fit_map(&map, top_down, max);
+							same_value(&Value::Num(m.width as f64), o.get("width").unwrap_or(&Value::Null), "width")
+								.or_else(|| same_value(&Value::Num(m.height as f64), o.get("height").unwrap_or(&Value::Null), "height"))
+								.or_else(|| same_typed(&u16_bytes(&m.data), o.get("data").unwrap_or(&Value::Null)))
+						}
+						"mapHorizon" => same_value(&Value::Arr(map_horizon(&map).iter().map(|x| Value::Num(*x)).collect()), &o, "out"),
+						_ => same_value(&Value::Arr(map_brightest(&map).iter().map(|x| Value::Num(*x)).collect()), &o, "out"),
+					},
+					None => Some("no map in the case".into()),
+				},
+				"sniffHdrType" => match a.first().and_then(crate::cases::typed_bytes) {
+					Some((_, b)) => same_value(&sniff_hdr_type(&b).map(|t| Value::Str(t.into())).unwrap_or(Value::Null), &o, "out"),
+					None => Some("no bytes in the case".into()),
+				},
+				"decodeRadiance" => match a.first().and_then(crate::cases::typed_bytes) {
+					Some((_, b)) => match (decode_radiance_map(&b), &c.threw) {
+						(Ok((m, horizon, brightest)), None) => same_value(&Value::Num(m.width as f64), o.get("width").unwrap_or(&Value::Null), "width")
+							.or_else(|| same_value(&Value::Num(m.height as f64), o.get("height").unwrap_or(&Value::Null), "height"))
+							.or_else(|| same_typed(&u16_bytes(&m.data), o.get("data").unwrap_or(&Value::Null)))
+							.or_else(|| same_value(&Value::Arr(horizon.iter().map(|x| Value::Num(*x)).collect()), o.get("horizon").unwrap_or(&Value::Null), "horizon"))
+							.or_else(|| same_value(&Value::Arr(brightest.iter().map(|x| Value::Num(*x)).collect()), o.get("brightest").unwrap_or(&Value::Null), "brightest")),
+						(Err(e), Some(t)) => (e != *t).then(|| format!("threw {e:?} vs {t:?}")),
+						(Ok(_), Some(t)) => Some(format!("decoded where the JS threw {t:?}")),
+						(Err(e), None) => Some(format!("threw {e:?} where the JS decoded")),
+					},
+					None => Some("no bytes in the case".into()),
+				},
 				"analyzedMap" | "fitMap" => match builtin_pixels(id, BUILTIN_WIDTH, BUILTIN_HEIGHT) {
 					// the module case hands the Float32Array of the built-in as `data`, not its halves
 					Ok(px) => {

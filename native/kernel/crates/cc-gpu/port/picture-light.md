@@ -29,9 +29,10 @@ half of `stage-finish-surface.js` (aimFillLight).
 |---|---|---|
 | `lights` | 12,801 of 12,801 | module cases: stage-lighting 1,434, object-look 5,779, light-blockers 200; every dumped light (4,620 stage, 768 practical): type, colour, intensity, ground colour, position, target, distance, decay, angle, penumbra, castShadow, the key's userData and map size, the practical lights' shadow settings and cameras |
 | `shadow_fit` | 924 of 924 | the key's shadow projection, view and matrix after every dump's draw, fitted from the dump's camera and casters |
-| `shadow` | 2,616 of 2,616 | every other light's shadow projection, view and matrix after the draw (fill and rim, practical point, spot, directional) |
+| `shadow` | 2,604 of 2,604 | every other shown light's shadow projection, view and matrix after the draw (fill and rim, practical point, spot, directional); the 12 lights under a hidden group are not counted (below) |
 | `stage_set` | 1,614 of 1,614 | per capture the deck node (vertices, matrix, flags, material numbers and userData), and for the 690 frame captures the background (colour, gradient bytes, HDR halves), fog colour and range, stageCapture, backgroundIntensity, environmentIntensity, both rotations, environment present, exposure |
 | `hdr` | 64 of 64 | module cases stage-hdr 49, stage-hdr-builtins 6, stage-hdr-image 6; and the page path of each built-in (drawn, halved, analysed) against the catalogue's `brightest` (3) |
+| widened corpus (`lights`, `hdr`) | 34,593 of 34,593; 913 of 913 | generated stages, records and files run through the JS original (500 documents: every lighting and key field in range, at and past its ends, of the wrong type; up to 30 records with lights, glows, parents, hidden flags and lights placed inside casters; flickerAt over ids, frames, amounts and fps; Radiance files flat and run-length, wider than 2,048, broken; half maps fitted, flipped, analysed). Two port errors found and fixed: fitMap of a map shorter than its factor read past the data (a panic; JS reads 0), and a flat Radiance buffer whose length is not a multiple of 4 has a fractional texel count in three (the half array keeps every byte, the last texel reads NaN) |
 | frames | 0 of 690 drawn by this lane | 594 toon and plain frames wait for picture-finish's `finish_pass`, 96 off frames for picture-surface's `lit::WGSL`; the 234 pass frames are picture-core's (225 pass, unchanged). Sheets: `024d/sheets/picture-light` (24, port side grey) |
 
 Page state the document does not hold is read from the dump, as an input: the UI theme (lights: the background or fog
@@ -60,7 +61,8 @@ held before a draw when no caster can cast into the view. The checks state where
   surface look reads it as "light every face alike").
 - A spot that casts takes its cone and distance in the draw (SpotLightShadow.updateMatrices): its camera before the
   first draw is the stock one (fov 50, far 40), which a record taken before the draw holds.
-- A practical light under a hidden group still exists and keeps the shadow camera of its last draw.
+- A practical light under a hidden group still exists and keeps the shadow camera of its last draw (page history:
+  not ported and not counted by `shadow`; 12 lights in the corpus).
 
 ## Not ported, or not measured
 
@@ -69,7 +71,7 @@ held before a draw when no caster can cast into the view. The checks state where
 | drawing the shadow maps in the device | `device.rs` (picture-core) binds a 1 x 1 cleared map; drawing each casting light's map (`shadow::shadow_pass_position`, three's shadow side: the material's side inverted, double stays double) and binding `shadow::shadow_records` is the join's (interface need below). The lookups compile and draw in a lit program (`tests/picture-light.rs`) |
 | VSM moments map and its blur | every dump draws with PCFShadowMap (renderer shadowMap type 1); `get_shadow_vsm` is the lookup only |
 | the cube compare of point shadows | the device has a 2D depth array: six layers per point light, the face and its uv picked as a cube sampler does; bilinear taps at a face's edge do not cross to the next face |
-| stage-hdr-library.js, the asset store, EXR and picture decoding | page storage (IndexedDB) and three's EXRLoader / the browser's image decoder; no recorded document holds an HDR file (only built-ins), so a port could not be measured (rule 7). Radiance files are decoded (`decode_radiance`), not measured against the JS (no file in the corpus) |
+| stage-hdr-library.js, the asset store, EXR and picture decoding | page storage (IndexedDB) and three's EXRLoader / the browser's image decoder; no recorded document holds an HDR file (only built-ins), so a port could not be measured (rule 7). Radiance files are decoded (`decode_radiance`) and measured on generated files only (widened corpus) |
 | `hdrIdForBytes`, `hdrFileProblem`, `declaredHdrSize`, `normalizeHdrAsset` | the import path of a file (SHA-256 needs a crate PORT-FULL.md does not name) |
 | the light markers (bulb, cone, rays) and `emptyPick` | viewport furniture on the gizmo layer (view group) |
 | the grid floor in the corpus | no capture draws the grid view; `stage_set_for(.., grid = true)` is built, not measured |

@@ -1265,7 +1265,8 @@ fn check_object_look(inputs: &crate::cases::Inputs, out: &mut Vec<CaseResult>) {
 				let renderer = a[1].and_then(|e| e.get("renderer")).and_then(Value::as_str);
 				Ok(object_look_fields(a[0].unwrap_or(&Value::Null), renderer))
 			}
-			"normalizeObjectLight" => Ok(normalize_object_light(a[0], None)),
+			// typeHint defaults to "point" when the case gives none
+			"normalizeObjectLight" => Ok(normalize_object_light(a[0], a[1].map(|h| h.as_str().unwrap_or("")))),
 			"normalizeObjectGlow" => Ok(normalize_object_glow(a[0])),
 			"flickerAt" => {
 				let id = match a[0] {
@@ -1273,7 +1274,9 @@ fn check_object_look(inputs: &crate::cases::Inputs, out: &mut Vec<CaseResult>) {
 					Some(v) => v.to_json(),
 					None => "undefined".into(),
 				};
-				Ok(n(flicker_at(&id, js_number(a[1]), a[2], 24.0)))
+				// fps defaults to 24 when the case gives none (flickerAt(id, frame, amount, fps = 24))
+				let fps = if a[3].is_some() { js_number(a[3]) } else { 24.0 };
+				Ok(n(flicker_at(&id, js_number(a[1]), a[2], fps)))
 			}
 			"lightLibraryEntry" => Ok(light_library_entry(a[0].and_then(Value::as_str).unwrap_or(""))),
 			"practicalShadows" => {
@@ -1462,8 +1465,10 @@ fn check_dumped(inputs: &crate::cases::Inputs, out: &mut Vec<CaseResult>) {
 					let record = records.iter().find(|o| o.get("id").and_then(Value::as_str) == Some(id.as_str()));
 					let parent = node.parent.and_then(|p| dump.nodes.iter().find(|n| n.id == p));
 					match (record, parent) {
-						(Some(o), Some(_)) => {
-							let world = node.matrix_world;
+						(Some(o), Some(group)) => {
+							// placeSceneLight reads the record's group (the light sits at its origin, makeLight): the
+							// group's world matrix is the input, the light's own is what is compared
+							let world = group.matrix_world;
 							let aim_id = o.path(&["light", "aim", "id"]).and_then(Value::as_str);
 							let aimed = aim_id.and_then(|a| aim_target_of(dump, &records, a));
 							match object_light_rec(o, &world, cap.frame as f64, 1.0, fps, aimed) {
