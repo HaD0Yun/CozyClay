@@ -248,3 +248,29 @@ fn a_kernel_without_the_gpu_pictures_refuses_them_and_still_draws_the_plan() {
 	assert_eq!(result(&answer).path(&["renderer", "sign"]).and_then(Value::as_str), Some(cc_cli::pictures::SIGN));
 	let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// stage-finish-surface.js applySurfaceLook (aimFillLight): the stage rig's fill and rim lights have no direction
+/// under the toon look's bands (the target on the light) and aim at the origin with the look off, as three's default
+/// target; the key aims at the origin either way. The JS's own recorded draws (picture corpus, 690 captures) hold
+/// these targets; with the fill aimed at itself under the look off the walls drew 3 to 7 levels darker.
+#[test]
+fn the_fill_lights_aim_as_the_look_sets_them() {
+	use cc_gpu::frame::Light;
+	use cc_viewport::picture::{picture_draw, Picture, View};
+	let mut k = turn(GAP.0, &GAP.1);
+	let doc = result(&call(&mut k, "doc", Value::Null)).get("document").unwrap().clone();
+	cc_viewport::list::bind();
+	let directional = |toon: bool| -> Vec<([f32; 3], [f32; 3], bool)> {
+		let (list, _) = picture_draw(&doc, &Picture { frame: 10, view: View::Timeline, width: 64, height: 36, toon }).unwrap();
+		list.lights.iter().filter_map(|l| if let Light::Directional { position, target, shadow, .. } = l { Some((*position, *target, shadow.is_some())) } else { None }).collect()
+	};
+	for (toon, fill_on_itself) in [(true, true), (false, false)] {
+		let lights = directional(toon);
+		let at = |p: [f32; 3]| lights.iter().find(|(q, _, _)| *q == p).unwrap_or_else(|| panic!("no light at {p:?} (toon {toon})")).1;
+		for fill in [[-6.0, 4.0, -4.0], [2.0, 3.0, 9.0]] {
+			assert_eq!(at(fill), if fill_on_itself { fill } else { [0.0; 3] }, "fill at {fill:?}, toon {toon}");
+		}
+		let key = lights.iter().find(|l| l.2).expect("the key casts");
+		assert_eq!(key.1, [0.0; 3], "the key, toon {toon}");
+	}
+}

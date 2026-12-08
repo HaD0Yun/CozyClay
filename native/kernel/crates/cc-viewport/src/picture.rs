@@ -167,11 +167,14 @@ pub fn picture_draw(doc: &Value, picture: &Picture) -> Result<(DrawList, Report)
 	list.look.passes = cc_view::scene::finish_look::passes_for(&stage, form, picture.toon);
 	// the look's surface layer (stage-finish-surface.js reads FINISH_LOOKS[look].surface; the device reads it from the
 	// finish pass, device.rs `surface_of_list`), which `finish::stage_pass` does not carry
-	if let Some(look) = cc_gpu::composite::look_for(form, picture.toon).and_then(cc_gpu::finish::finish_look) {
+	let look = cc_gpu::composite::look_for(form, picture.toon).and_then(cc_gpu::finish::finish_look);
+	if let Some(look) = &look {
 		for pass in list.look.passes.iter_mut().filter(|p| p.program == "stage-finish.js") {
 			pass.params.extend(surface_params(&look.surface));
 		}
 	}
+	let bands = look.as_ref().is_some_and(|l| matches!(l.surface, cc_gpu::finish::Surface::Bands { .. }));
+	aim_fill_lights(&mut list, &draw, &stage, bands);
 	Ok((list, report))
 }
 
@@ -186,6 +189,30 @@ pub fn surface_params(surface: &cc_gpu::finish::Surface) -> Vec<(String, cc_gpu:
 	match surface {
 		cc_gpu::finish::Surface::Plain => vec![("surface.plain".into(), Param::Bool(true))],
 		cc_gpu::finish::Surface::Bands { level, fill, pool, pool_at, pool_soft, reach } => [("level", level), ("fill", fill), ("pool", pool), ("poolAt", pool_at), ("poolSoft", pool_soft), ("reach", reach)].into_iter().map(|(k, v)| (format!("surface.bands.{k}"), Param::Float(*v as f32))).collect(),
+	}
+}
+
+/// stage-finish-surface.js `applySurfaceLook`'s lights (`aimFillLight`): the stage rig's fill and rim (room.jsx
+/// `userData-fillLight`) have no direction under a look with bands (the target on the light itself, as cc-view's room
+/// hands them) and their own aim, three's default target at the origin, under any other look and with the look off.
+/// The rig's lights come first in the list, without owner marks, in `stage_light_recs`'s order (list.rs reads them
+/// the same way for their shadows).
+pub fn aim_fill_lights(list: &mut DrawList, draw: &cc_view::scene::SceneDraw, stage: &Value, bands: bool) {
+	use cc_gpu::frame::Light;
+	let mut recs = cc_gpu::lights::stage_light_recs(stage, false, false);
+	for (i, light) in list.lights.iter_mut().enumerate() {
+		if !draw.light_owners.get(i).is_some_and(|o| o.is_null() || o.as_obj().is_some_and(|f| f.is_empty())) {
+			break;
+		}
+		let Some(rec) = recs.get_mut(i) else { break };
+		if rec.role != "fill" {
+			continue;
+		}
+		if let Light::Directional { position, target, .. } = light {
+			rec.position = position.map(f64::from);
+			cc_gpu::lights::aim_fill_light(rec, bands);
+			*target = rec.target.unwrap_or([0.0; 3]).map(|x| x as f32);
+		}
 	}
 }
 
