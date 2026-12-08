@@ -10,7 +10,9 @@
 //! follow/rail track (`cameraTrack`, use-shot-camera-tracks.js) are inputs a caller passes in `ShotScene`; without
 //! them a multi-key move rides the subjects' placed positions and a rail/follow shot answers no camera.
 
+use super::camera_block::create_camera_block;
 use super::camera_move::{camera_move_at, CameraKey, Filmback, Framing, MoveAnchor};
+use super::camera_rail_schedule::{is_rail_usable, rail_camera_owner, resolve_rail_schedule, RailOwner, RailSchedule};
 use super::controls::{forward_from, look_of, update_world};
 use super::cuts::shot_at_frame;
 use super::shot::{fov_to_focal_mm, sensor_format, shot_aspect_ratio, DEFAULT_SENSOR_FORMAT};
@@ -62,18 +64,74 @@ impl ShotScene {
 	/// take moves them: a take's root, a route's carry and a placement key are screen-scene's and cc-motion's), no
 	/// follow or rail track.
 	pub fn of(scene: &Value) -> ShotScene {
+		ShotScene::with_placement(scene, &|c, _| c.clone())
+	}
+
+	/// The envelope with the cast placed at each frame by `place(character, frame)` (camera-direction.js
+	/// `createShotSubjectSampler`: root-path.js `placementAt` and the parent carry, screen-scene's): the anchor
+	/// track, the follow subject track and the rail aims read the placed rows.
+	pub fn with_placement(scene: &Value, place: &dyn Fn(&Value, f64) -> Value) -> ShotScene {
 		let sd = scene.get("shotDocument").unwrap_or(&Value::Null);
 		let anchor = active_character(scene).map(|c| (c.get("x").and_then(Value::as_f64).unwrap_or(f64::NAN), c.get("z").and_then(Value::as_f64).unwrap_or(f64::NAN)));
 		ShotScene {
 			frame_count: sd.get("frameCount").and_then(Value::as_f64),
 			shots: sd.get("shots").and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default(),
 			anchor,
-			anchor_track: Some(static_anchor_track(scene)),
-			camera_track: None,
+			anchor_track: Some(static_anchor_track(scene, place).iter().map(|p| p.map(|p| (p[0], p[2]))).collect()),
+			camera_track: Some(static_camera_track(scene, place)),
 			fov_deg: None,
 			filmback: filmback_of(scene),
 		}
 	}
+}
+
+/// App.jsx `followTrack` (use-shot-camera-tracks.js `useShotCameraTracks` over `buildShotCameraTracks`) with the
+/// cast where the document places it: the subject track and the rail aims from placed positions, no posed bodies
+/// (a take v3's joints are motion3's), the timeline at 24 fps (TIMELINE_FPS) and the scene lens 45 degrees (the
+/// shots domain's default `fovDeg`, which the document does not store).
+pub fn static_camera_track(scene: &Value, place: &dyn Fn(&Value, f64) -> Value) -> Vec<Option<Framing>> {
+	let shots = scene.path(&["shotDocument", "shots"]).and_then(Value::as_arr).unwrap_or(&[]);
+	if shots.iter().all(|s| s.path(&["camera", "mode"]).and_then(Value::as_str).is_none_or(|m| m == "keys")) {
+		// every shot keys its camera: buildShotCameraTracks answers nothing but empty frames
+		let n = static_anchor_track(scene, place).len();
+		return vec![None; n];
+	}
+	let track = static_anchor_track(scene, place);
+	let characters = scene.path(&["stage", "characters"]).and_then(Value::as_arr).unwrap_or(&[]);
+	let objects = scene.get("objects").and_then(Value::as_arr).unwrap_or(&[]);
+	let active = characters.first().and_then(|c| c.get("id")).and_then(Value::as_str);
+	let yaw_deg_of = |shot: &Value| -> f64 {
+		// subjectsCenter(state.at(shot, shot.startFrame)).rot: the first named subject's facing where it is placed
+		let start = shot.get("startFrame").and_then(Value::as_f64).unwrap_or(0.0);
+		let subjects = super::framing::shot_subjects(Some(shot), characters, active, objects);
+		subjects.first().map(|c| place(c, start)).and_then(|c| c.get("rot").and_then(Value::as_f64)).unwrap_or(0.0)
+	};
+	let aim_at = |id: &str, frame: f64| -> Option<[f64; 3]> {
+		let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64);
+		if let Some(row) = characters.iter().find(|c| c.get("id").and_then(Value::as_str) == Some(id)) {
+			let placed = place(row, frame);
+			let c = &placed;
+			let scale = super::framing::body_scale(c);
+			return Some([num(c, "x").unwrap_or(f64::NAN), num(c, "y").unwrap_or(0.0) + 0.75 * super::shot::SUBJECT_HEIGHT_M * scale, num(c, "z").unwrap_or(f64::NAN)]);
+		}
+		let o = objects.iter().find(|o| o.get("id").and_then(Value::as_str) == Some(id))?;
+		Some([num(o, "x").unwrap_or(f64::NAN), num(o, "y").unwrap_or(f64::NAN) + (num(o, "height").unwrap_or(0.0) * num(o, "scaleY").unwrap_or(1.0)) / 2.0, num(o, "z").unwrap_or(f64::NAN)])
+	};
+	let inputs = super::camera_direction::TrackInputs {
+		subject_track: &track,
+		fps: 24.0,
+		yaw_deg_of: &yaw_deg_of,
+		aim_at: &aim_at,
+		filmback: filmback_of(scene),
+		body_at: &|_| None,
+		fov_deg: 45.0,
+	};
+	super::camera_direction::build_shot_camera_tracks(shots, &inputs)
+		.into_iter()
+		.map(|s| {
+			s.map(|s| Framing { pos: s.pos, yaw: s.yaw, pitch: s.pitch, fov_deg: s.fov_deg.unwrap_or(f64::NAN), roll_deg: s.roll_deg, focal_mm: None, sensor_id: None })
+		})
+		.collect()
 }
 
 /// `sharedCamera(camera, scene)`.
@@ -125,17 +183,48 @@ pub fn sample_camera_at(scene: &ShotScene, shot: Option<&Value>, frame: f64, key
 		};
 		shared_camera(camera_move_at(&keys, &anchor, sampled, &scene.filmback).as_ref(), scene)
 	};
+	let on_track = || {
+		let track = scene.camera_track.as_ref()?;
+		if track.is_empty() {
+			return None;
+		}
+		let index = math::round(sampled).min(track.len() as f64 - 1.0).max(0.0) as usize;
+		shared_camera(track[index].as_ref(), scene)
+	};
 	match mode {
 		"keys" => keyed(),
-		// rail and follow: the precomputed track (rail key ownership and the aim take need camera-rail-schedule.js)
-		_ => {
-			let track = scene.camera_track.as_ref()?;
-			if track.is_empty() {
-				return None;
+		"rail" => {
+			// `const { aimTake, ...instruction } = shot.camera`: the block is made without the aim take
+			let mut instruction = shot.get("camera").cloned().unwrap_or(Value::Null);
+			let aim_take = instruction.remove("aimTake");
+			let block = create_camera_block(&instruction);
+			let start = shot.get("startFrame").and_then(Value::as_f64).filter(|f| f.is_finite()).unwrap_or(0.0);
+			let frame_count = match shot.get("endFrame").and_then(Value::as_f64).filter(|f| f.is_finite()) {
+				Some(end) => 0f64.max(math::round(end - start) + 1.0),
+				None => max_frame + 1.0,
+			};
+			let rail_value = shot.path(&["camera", "cameraRail"]).cloned().unwrap_or(Value::Null);
+			let schedule = resolve_rail_schedule(&block.rail_follow, if block.camera_rail.is_some() { &rail_value } else { &Value::Null }, frame_count);
+			let owner = rail_camera_owner(true, block.camera_rail.is_some() && is_rail_usable(&rail_value), schedule, sampled - start);
+			let mut camera = if owner == RailOwner::Keys { keyed() } else { on_track() };
+			// aimTake?.samples?.[Math.round(sampledFrame - startFrame) - aimTake.startFrame]
+			let aim = aim_take.as_ref().and_then(|t| {
+				let samples = t.get("samples")?.as_arr()?;
+				let index = math::round(sampled - start) - t.get("startFrame")?.as_f64()?;
+				if index < 0.0 || index.fract() != 0.0 {
+					return None;
+				}
+				let s = samples.get(index as usize)?;
+				Some((s.get("yaw").and_then(Value::as_f64).unwrap_or(f64::NAN), s.get("pitch").and_then(Value::as_f64).unwrap_or(f64::NAN)))
+			});
+			let retained = schedule == RailSchedule::TooShort && block.rail_follow.get("mode").and_then(Value::as_str) != Some("off");
+			if let (Some(c), true, Some((yaw, pitch))) = (camera.as_mut(), owner == RailOwner::Rail || retained, aim) {
+				c.yaw = yaw;
+				c.pitch = pitch;
 			}
-			let index = math::round(sampled).max(0.0).min(track.len() as f64 - 1.0) as usize;
-			shared_camera(track[index].as_ref(), scene)
+			camera
 		}
+		_ => on_track(),
 	}
 }
 
@@ -161,11 +250,20 @@ pub fn apply_sample(prev: &CamState, f: &SharedCamera) -> CamState {
 /// MoveRig in follow mode at `frame` from the shot camera `prev`: `following` holds while any shot has camera keys
 /// (and no follow camera is active); the frame's shot, sampled as keys, poses the camera; a gap leaves it.
 pub fn shot_camera_follow(prev: &CamState, scene: &ShotScene, frame: f64) -> CamState {
+	let shot = shot_at_frame(&scene.shots, frame);
+	// FollowCamRig: the frame's shot follows or rides a rail and the track has a sample there (followCameraActive)
+	let mode = shot.and_then(|s| s.path(&["camera", "mode"])).and_then(Value::as_str).filter(|m| matches!(*m, "keys" | "follow" | "rail")).unwrap_or("keys");
+	let tracked = scene.camera_track.as_ref().and_then(|t| t.get(frame.max(0.0) as usize)).is_some_and(Option::is_some);
+	if mode != "keys" && tracked {
+		return match sample_camera_at(scene, shot, frame, false) {
+			Some(f) => apply_sample(prev, &f),
+			None => prev.clone(),
+		};
+	}
 	let has_keys = scene.shots.iter().any(|s| s.get("cameraKeys").and_then(Value::as_arr).is_some_and(|k| !k.is_empty()));
 	if !has_keys {
 		return prev.clone();
 	}
-	let shot = shot_at_frame(&scene.shots, frame);
 	match sample_camera_at(scene, shot, frame, true) {
 		Some(f) => apply_sample(prev, &f),
 		None => prev.clone(),
@@ -262,7 +360,7 @@ pub fn point_on_track(track: &[Option<(f64, f64)>], frame: f64) -> Option<(f64, 
 
 /// `shotSubjectTrack(cast)` with every subject where the document places it: per frame the middle of the frame's
 /// shot's named visible cast (shot-subjects.js `shotSubjects`, `subjectsCenter`), None where there is none.
-pub fn static_anchor_track(scene: &Value) -> Vec<Option<(f64, f64)>> {
+pub fn static_anchor_track(scene: &Value, place: &dyn Fn(&Value, f64) -> Value) -> Vec<Option<[f64; 3]>> {
 	let sd = scene.get("shotDocument").unwrap_or(&Value::Null);
 	let shots = sd.get("shots").and_then(Value::as_arr).unwrap_or(&[]);
 	let frame_count = sd.get("frameCount").and_then(Value::as_f64).unwrap_or(1.0).max(1.0) as usize;
@@ -272,13 +370,13 @@ pub fn static_anchor_track(scene: &Value) -> Vec<Option<(f64, f64)>> {
 	(0..frame_count)
 		.map(|frame| {
 			let shot = shot_at_frame(shots, frame as f64);
-			let subjects = super::framing::shot_subjects(shot, characters, active, objects);
+			let subjects: Vec<Value> = super::framing::shot_subjects(shot, characters, active, objects).into_iter().map(|c| place(c, frame as f64)).collect();
 			if subjects.is_empty() {
 				return None;
 			}
 			let n = subjects.len() as f64;
 			let mean = |k: &str| subjects.iter().fold(0.0, |sum, e| sum + e.get(k).and_then(Value::as_f64).unwrap_or(0.0)) / n;
-			Some((mean("x"), mean("z")))
+			Some([mean("x"), mean("y"), mean("z")])
 		})
 		.collect()
 }

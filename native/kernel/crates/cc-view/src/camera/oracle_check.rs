@@ -187,6 +187,12 @@ fn camera_oracle() {
 					}
 				}
 				tick(&mut run.eye, 0.0);
+				// a document edit re-arms MoveRig and FollowCamRig: they pose the shot camera again at the playhead
+				// (the edit itself is screen-handles'; the JS document after the step stands in for it)
+				let after = &states[i + 1].doc;
+				if after != &before.doc {
+					run.shot = Some(shot_camera_from(run.shot.as_ref().unwrap(), after.get("scene").unwrap_or(&Value::Null), run.frame));
+				}
 				let mut state = before.clone();
 				state.editor = Some(run.eye.cam.clone());
 				state.active = Some(run.eye.cam.clone());
