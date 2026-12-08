@@ -30,3 +30,64 @@ fn to_fixed_is_javascript_to_fixed() {
 	assert_eq!(looks::to_fixed(-1e-7, 5), "-0.00000");
 	assert_eq!(looks::to_fixed(1.23456789, 4), "1.2346");
 }
+
+/// The owner's sheets of what this lane draws as a picture: flat lettering, the page's canvas (left) beside the port's
+/// lettering from the bundled typeface (right), one PNG per text object and frame, into `CC_FIGURE_SHEETS`.
+#[test]
+fn lettering_sheets() {
+	let (Some(inputs), Some(out)) = (Inputs::from_env(), std::env::var_os("CC_FIGURE_SHEETS")) else {
+		eprintln!("skipped (CC_PICTURE_CORPUS, CC_PICTURE_JS and CC_FIGURE_SHEETS are not all set)");
+		return;
+	};
+	let out = std::path::PathBuf::from(out);
+	std::fs::create_dir_all(&out).unwrap();
+	let mut written = 0;
+	for (doc, name) in inputs.captures() {
+		if !name.starts_with("toon-") && !name.starts_with("plain-") && !name.starts_with("off-") {
+			continue;
+		}
+		let cap = inputs.capture(&doc, &name).unwrap();
+		let Some(dump) = &cap.dump else { continue };
+		let Ok(d) = cap.document(inputs.corpus()) else { continue };
+		let Some(scene) = cc_gpu::trace::active_scene(&d) else { continue };
+		for o in scene.get("objects").and_then(|v| v.as_arr()).unwrap_or(&[]) {
+			if o.get("renderer").and_then(|v| v.as_str()) != Some("text") {
+				continue;
+			}
+			let id = o.get("id").and_then(|v| v.as_str()).unwrap_or("");
+			let t = cc_gpu::text::stored_text(o);
+			if cc_gpu::text::text_is_solid(&t) {
+				continue;
+			}
+			let node = dump.nodes.iter().find(|n| n.kind == "Mesh" && n.owner == cc_gpu::trace::Owner::Object(id.to_string()));
+			let Some(tex) = node.and_then(|n| n.materials.first()).and_then(|u| cap.material(u)).and_then(|m| m.texture("map")) else { continue };
+			let Some((w, h, blob)) = tex.texels() else { continue };
+			let js = blob.bytes(&cap.run).unwrap();
+			let (width, height, rows) = cc_gpu::text::layout(&t);
+			let (_, _, ppm) = cc_gpu::text::flat_texture_size(&t, width, height);
+			let ours = cc_gpu::text::flat_lettering(&t, &rows, w, h, ppm);
+			// side by side on a mid grey, so white lettering on clear shows
+			let (sw, sh) = (w * 2 + 8, h);
+			let mut sheet = vec![0u8; (sw * sh * 4) as usize];
+			for px in sheet.chunks_mut(4) {
+				px.copy_from_slice(&[96, 96, 96, 255]);
+			}
+			for (k, img) in [(0u32, &js), (w + 8, &ours)] {
+				for y in 0..h {
+					for x in 0..w {
+						let s = ((y * w + x) * 4) as usize;
+						let a = img[s + 3] as u32;
+						let d = (((y * sw) + x + k) * 4) as usize;
+						for c in 0..3 {
+							sheet[d + c] = ((img[s + c] as u32 * a + 96 * (255 - a)) / 255) as u8;
+						}
+					}
+				}
+			}
+			let file = out.join(format!("{doc}-{name}-{id}.png"));
+			std::fs::write(&file, cc_gpu::png::encode_rgba(sw, sh, &sheet)).unwrap();
+			written += 1;
+		}
+	}
+	eprintln!("lettering sheets: {written}");
+}

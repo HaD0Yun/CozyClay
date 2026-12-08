@@ -840,27 +840,811 @@ pub fn shape_geometry(shape: &Shape, curve_segments: usize) -> Geometry {
 	g
 }
 
+
 // ------------------------------------------------------------------------------------------------------------------
-// text-record.js and text-object.jsx (filled in below)
+// FontLoader.js (Font.generateShapes) and ShapePath.toShapes
 
-#[allow(dead_code)]
-fn _unused(_: V3, _: &Value) -> Option<Value> {
-	json::parse("null").ok()
+const TYPEFACE: &str = include_str!("../../../../../src/text/fonts/helvetiker-bold.typeface.json");
+
+/// The bundled typeface, parsed once.
+pub fn typeface() -> &'static Value {
+	static FONT: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+	FONT.get_or_init(|| json::parse(TYPEFACE).expect("typeface parses"))
 }
 
-/// `textLayout(text)`: the measured box (width, height) and lines.
+/// A `ShapePath`: its sub paths (each a `Path` from a moveTo).
+#[derive(Debug, Clone, Default)]
+pub struct ShapePath {
+	pub sub_paths: Vec<Shape>,
+}
+
+fn point_in_polygon(p: V2, polygon: &[V2]) -> bool {
+	let mut inside = false;
+	let n = polygon.len();
+	let mut j = n.wrapping_sub(1);
+	for i in 0..n {
+		let (a, b) = (polygon[i], polygon[j]);
+		if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0] {
+			inside = !inside;
+		}
+		j = i;
+	}
+	inside
+}
+
+fn interior_point(polygon: &[V2], min: V2, max: V2) -> V2 {
+	let mut point = [(min[0] + max[0]) * 0.5, (min[1] + max[1]) * 0.5];
+	if point_in_polygon(point, polygon) {
+		return point;
+	}
+	let y = point[1];
+	let mut intercepts = vec![];
+	let n = polygon.len();
+	for i in 0..n {
+		let (a, b) = (polygon[i], polygon[(i + 1) % n]);
+		if (a[1] > y) != (b[1] > y) {
+			intercepts.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]));
+		}
+	}
+	if intercepts.len() > 1 {
+		intercepts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+		point[0] = (intercepts[0] + intercepts[1]) / 2.0;
+	}
+	point
+}
+
+impl ShapePath {
+	/// `toShapes()` (fill rule nonzero).
+	pub fn to_shapes(&self) -> Vec<Shape> {
+		struct Entry {
+			sub: usize,
+			points: Vec<V2>,
+			min: V2,
+			max: V2,
+			interior: V2,
+			abs_area: f64,
+			winding: i64,
+			container: Option<usize>,
+			exclude: bool,
+			outer: Option<bool>,
+		}
+		let inside = |w: i64| w != 0;
+		let mut entries: Vec<Entry> = vec![];
+		for (k, sp) in self.sub_paths.iter().enumerate() {
+			let points = sp.points(12);
+			if points.len() < 3 {
+				continue;
+			}
+			let a = area(&points);
+			if a == 0.0 {
+				continue;
+			}
+			let mut min = [f64::INFINITY; 2];
+			let mut max = [f64::NEG_INFINITY; 2];
+			for p in &points {
+				min = [min[0].min(p[0]), min[1].min(p[1])];
+				max = [max[0].max(p[0]), max[1].max(p[1])];
+			}
+			let interior = interior_point(&points, min, max);
+			entries.push(Entry { sub: k, points, min, max, interior, abs_area: a.abs(), winding: if a < 0.0 { -1 } else { 1 }, container: None, exclude: false, outer: None });
+		}
+		entries.sort_by(|a, b| b.abs_area.partial_cmp(&a.abs_area).unwrap_or(std::cmp::Ordering::Equal));
+		for i in 0..entries.len() {
+			let mut container_winding = 0;
+			for j in (0..i).rev() {
+				let c = &entries[j];
+				let e = &entries[i];
+				let contains = c.min[0] <= e.min[0] && e.max[0] <= c.max[0] && c.min[1] <= e.min[1] && e.max[1] <= c.max[1];
+				if !contains || !point_in_polygon(e.interior, &c.points) {
+					continue;
+				}
+				let container = if c.exclude { c.container } else { Some(j) };
+				container_winding = c.winding;
+				entries[i].container = container;
+				entries[i].winding += container_winding;
+				break;
+			}
+			if inside(entries[i].winding) == inside(container_winding) {
+				entries[i].exclude = true;
+			}
+		}
+		for i in 0..entries.len() {
+			if entries[i].exclude {
+				continue;
+			}
+			let outer = match entries[i].container {
+				None => true,
+				Some(c) => entries[c].outer == Some(false),
+			};
+			entries[i].outer = Some(outer);
+		}
+		let mut shapes: Vec<Shape> = vec![];
+		let mut shape_of: Vec<Option<usize>> = vec![None; entries.len()];
+		for (i, e) in entries.iter().enumerate() {
+			if e.exclude || e.outer != Some(true) {
+				continue;
+			}
+			shapes.push(Shape { curves: self.sub_paths[e.sub].curves.clone(), current: [0.0; 2], holes: vec![] });
+			shape_of[i] = Some(shapes.len() - 1);
+		}
+		for e in entries.iter() {
+			if e.exclude || e.outer != Some(false) {
+				continue;
+			}
+			let Some(s) = e.container.and_then(|c| shape_of[c]) else { continue };
+			shapes[s].holes.push(Shape { curves: self.sub_paths[e.sub].curves.clone(), current: [0.0; 2], holes: vec![] });
+		}
+		shapes
+	}
+}
+
+/// `createPath(char, scale, offsetX, offsetY, data)`: the glyph's outline and its advance.
+fn create_path(ch: &str, scale_: f64, offset_x: f64, offset_y: f64, data: &Value) -> Option<(f64, ShapePath)> {
+	let glyph = data.path(&["glyphs", ch]).or_else(|| data.path(&["glyphs", "?"]))?;
+	let mut path = ShapePath::default();
+	if let Some(o) = glyph.get("o").and_then(Value::as_str).filter(|o| !o.is_empty()) {
+		let outline: Vec<&str> = o.split(' ').collect();
+		let num = |s: &str| -> f64 { s.trim().parse::<f64>().unwrap_or(if s.trim().is_empty() { 0.0 } else { f64::NAN }) };
+		let mut i = 0;
+		while i < outline.len() {
+			let action = outline[i];
+			i += 1;
+			let mut take = || {
+				let v = outline.get(i).map(|s| num(s)).unwrap_or(f64::NAN);
+				i += 1;
+				v
+			};
+			match action {
+				"m" => {
+					let x = take() * scale_ + offset_x;
+					let y = take() * scale_ + offset_y;
+					let mut p = Shape::new();
+					p.move_to(x, y);
+					path.sub_paths.push(p);
+				}
+				"l" => {
+					let x = take() * scale_ + offset_x;
+					let y = take() * scale_ + offset_y;
+					if let Some(p) = path.sub_paths.last_mut() {
+						p.line_to(x, y);
+					}
+				}
+				"q" => {
+					let cpx = take() * scale_ + offset_x;
+					let cpy = take() * scale_ + offset_y;
+					let cpx1 = take() * scale_ + offset_x;
+					let cpy1 = take() * scale_ + offset_y;
+					if let Some(p) = path.sub_paths.last_mut() {
+						p.quadratic_curve_to(cpx1, cpy1, cpx, cpy);
+					}
+				}
+				"b" => {
+					let cpx = take() * scale_ + offset_x;
+					let cpy = take() * scale_ + offset_y;
+					let cpx1 = take() * scale_ + offset_x;
+					let cpy1 = take() * scale_ + offset_y;
+					let cpx2 = take() * scale_ + offset_x;
+					let cpy2 = take() * scale_ + offset_y;
+					if let Some(p) = path.sub_paths.last_mut() {
+						p.bezier_curve_to(cpx1, cpy1, cpx2, cpy2, cpx, cpy);
+					}
+				}
+				_ => {}
+			}
+		}
+	}
+	Some((glyph.get("ha").and_then(Value::as_f64).unwrap_or(0.0) * scale_, path))
+}
+
+/// `Font.generateShapes(text, size)` (left to right) of the bundled typeface.
+pub fn generate_shapes(text: &str, size: f64) -> Vec<Shape> {
+	let data = typeface();
+	let resolution = data.get("resolution").and_then(Value::as_f64).unwrap_or(1000.0);
+	let scale_ = size / resolution;
+	let bb = |k: &str| data.path(&["boundingBox", k]).and_then(Value::as_f64).unwrap_or(0.0);
+	let line_height = (bb("yMax") - bb("yMin") + data.get("underlineThickness").and_then(Value::as_f64).unwrap_or(0.0)) * scale_;
+	let (mut offset_x, mut offset_y) = (0.0, 0.0);
+	let mut shapes = vec![];
+	for ch in text.chars() {
+		if ch == '\n' {
+			offset_x = 0.0;
+			offset_y -= line_height;
+			continue;
+		}
+		let mut buf = [0u8; 4];
+		if let Some((advance, path)) = create_path(ch.encode_utf8(&mut buf), scale_, offset_x, offset_y, data) {
+			offset_x += advance;
+			shapes.extend(path.to_shapes());
+		}
+	}
+	shapes
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// ExtrudeGeometry (no bevel, no path) and TextGeometry
+
+fn merge_overlapping_points(points: &mut Vec<V2>) {
+	let threshold_sq = 1e-10 * 1e-10;
+	if points.is_empty() {
+		return;
+	}
+	let mut prev = points[0];
+	let mut i = 1usize;
+	while i <= points.len() {
+		let current_index = i % points.len();
+		let current = points[current_index];
+		let (dx, dy) = (current[0] - prev[0], current[1] - prev[1]);
+		let dist_sq = dx * dx + dy * dy;
+		let s = current[0].abs().max(current[1].abs()).max(prev[0].abs()).max(prev[1].abs());
+		if dist_sq <= threshold_sq * s * s {
+			points.remove(current_index);
+			// i-- then the loop's i++
+			continue;
+		}
+		prev = current;
+		i += 1;
+	}
+}
+
+/// `new ExtrudeGeometry(shapes, { depth, curveSegments, bevelEnabled: false })` (one step).
+pub fn extrude_geometry(shapes: &[Shape], depth: f64, curve_segments: usize) -> Geometry {
+	let steps = 1usize;
+	let mut vertices_array: Vec<f64> = vec![];
+	let mut uv_array: Vec<f64> = vec![];
+	let mut groups = vec![];
+	for shape in shapes {
+		let mut placeholder: Vec<f64> = vec![];
+		let (mut verts, mut holes) = shape.extract_points(curve_segments);
+		if !is_clock_wise(&verts) {
+			verts.reverse();
+			for h in holes.iter_mut() {
+				if is_clock_wise(h) {
+					h.reverse();
+				}
+			}
+		}
+		merge_overlapping_points(&mut verts);
+		for h in holes.iter_mut() {
+			merge_overlapping_points(h);
+		}
+		let mut contour = verts;
+		let mut vertices: Vec<V2> = contour.clone();
+		for h in &holes {
+			vertices.extend_from_slice(h);
+		}
+		let vlen = vertices.len();
+		let faces = triangulate_shape(&mut contour, &mut holes);
+		if holes.is_empty() {
+			// `vertices` is `contour` itself in the JS when there is no hole
+			vertices = contour.clone();
+		}
+		let flen = faces.len();
+		let mut v = |x: f64, y: f64, z: f64| placeholder.extend_from_slice(&[x, y, z]);
+		for i in 0..vlen {
+			let p = vertices.get(i).copied().unwrap_or([f64::NAN; 2]);
+			v(p[0], p[1], 0.0);
+		}
+		for s in 1..=steps {
+			for i in 0..vlen {
+				let p = vertices.get(i).copied().unwrap_or([f64::NAN; 2]);
+				v(p[0], p[1], depth / steps as f64 * s as f64);
+			}
+		}
+		let add_vertex = |va: &mut Vec<f64>, index: usize| va.extend_from_slice(&placeholder[index * 3..index * 3 + 3]);
+		// lids
+		let start = vertices_array.len() / 3;
+		let f3 = |va: &mut Vec<f64>, uva: &mut Vec<f64>, a: usize, b: usize, c: usize| {
+			add_vertex(va, a);
+			add_vertex(va, b);
+			add_vertex(va, c);
+			let n = va.len() / 3;
+			for k in [n - 3, n - 2, n - 1] {
+				uva.push(va[k * 3]);
+				uva.push(va[k * 3 + 1]);
+			}
+		};
+		for f in &faces {
+			f3(&mut vertices_array, &mut uv_array, f[2], f[1], f[0]);
+		}
+		for f in &faces {
+			f3(&mut vertices_array, &mut uv_array, f[0] + vlen * steps, f[1] + vlen * steps, f[2] + vlen * steps);
+		}
+		let _ = flen;
+		groups.push((start as u32, (vertices_array.len() / 3 - start) as u32, 0u32));
+		// side walls
+		let start = vertices_array.len() / 3;
+		let f4 = |va: &mut Vec<f64>, uva: &mut Vec<f64>, a: usize, b: usize, c: usize, d: usize| {
+			add_vertex(va, a);
+			add_vertex(va, b);
+			add_vertex(va, d);
+			add_vertex(va, b);
+			add_vertex(va, c);
+			add_vertex(va, d);
+			let n = va.len() / 3;
+			let p = |k: usize| [va[k * 3], va[k * 3 + 1], va[k * 3 + 2]];
+			let (pa, pb, pc, pd) = (p(n - 6), p(n - 3), p(n - 2), p(n - 1));
+			let uvs = if (pa[1] - pb[1]).abs() < (pa[0] - pb[0]).abs() {
+				[[pa[0], 1.0 - pa[2]], [pb[0], 1.0 - pb[2]], [pc[0], 1.0 - pc[2]], [pd[0], 1.0 - pd[2]]]
+			} else {
+				[[pa[1], 1.0 - pa[2]], [pb[1], 1.0 - pb[2]], [pc[1], 1.0 - pc[2]], [pd[1], 1.0 - pd[2]]]
+			};
+			for k in [0, 1, 3, 1, 2, 3] {
+				uva.push(uvs[k][0]);
+				uva.push(uvs[k][1]);
+			}
+		};
+		let mut sidewalls = |c: &Vec<V2>, layer_offset: usize| {
+			let mut i = c.len() as i64;
+			loop {
+				i -= 1;
+				if i < 0 {
+					break;
+				}
+				let j = i as usize;
+				let k = if i - 1 < 0 { c.len() - 1 } else { (i - 1) as usize };
+				for s in 0..steps {
+					let (slen1, slen2) = (vlen * s, vlen * (s + 1));
+					f4(&mut vertices_array, &mut uv_array, layer_offset + j + slen1, layer_offset + k + slen1, layer_offset + k + slen2, layer_offset + j + slen2);
+				}
+			}
+		};
+		let mut layer_offset = 0;
+		sidewalls(&contour, layer_offset);
+		layer_offset += contour.len();
+		for h in &holes {
+			sidewalls(h, layer_offset);
+			layer_offset += h.len();
+		}
+		groups.push((start as u32, (vertices_array.len() / 3 - start) as u32, 1u32));
+	}
+	let mut g = Geometry::new("ExtrudeGeometry", &vertices_array, None, Some(&uv_array));
+	g.groups = groups;
+	g.compute_vertex_normals();
+	g
+}
+
+/// `new TextGeometry(text, { font, size, depth, curveSegments, bevelEnabled: false })`
+pub fn text_geometry(text: &str, size: f64, depth: f64, curve_segments: usize) -> Geometry {
+	let mut g = extrude_geometry(&generate_shapes(text, size), depth, curve_segments);
+	g.kind = "TextGeometry";
+	g
+}
+
+/// `PlaneGeometry(width, height)` (one segment).
+pub fn plane_geometry(width: f64, height: f64) -> Geometry {
+	let (wh, hh) = (width / 2.0, height / 2.0);
+	let (mut vertices, mut normals, mut uvs) = (vec![], vec![], vec![]);
+	for iy in 0..2 {
+		let y = iy as f64 * height - hh;
+		for ix in 0..2 {
+			let x = ix as f64 * width - wh;
+			vertices.extend_from_slice(&[x, -y, 0.0]);
+			normals.extend_from_slice(&[0.0, 0.0, 1.0]);
+			uvs.push(ix as f64);
+			uvs.push(1.0 - iy as f64);
+		}
+	}
+	let mut g = Geometry::new("PlaneGeometry", &vertices, Some(&normals), Some(&uvs));
+	g.index = Some(vec![0, 2, 1, 2, 3, 1]);
+	g
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// text-record.js
+
+const ASCII_ADVANCE: [f64; 95] = [
+	375.0, 307.0, 454.0, 1117.0, 800.0, 1213.0, 1007.0, 289.0, 486.0, 486.0, 828.0, 828.0, 303.0, 525.0, 303.0, 828.0, 828.0, 828.0, 828.0, 828.0, 828.0, 828.0, 828.0, 828.0, 828.0, 828.0, 304.0, 306.0, 828.0, 828.0, 828.0, 785.0, 1374.0, 1069.0, 938.0, 1043.0, 968.0, 824.0, 778.0, 1057.0, 953.0, 365.0, 760.0, 996.0, 763.0, 1135.0, 949.0, 1094.0, 838.0, 1096.0, 947.0, 915.0, 894.0, 926.0, 997.0, 1399.0, 999.0, 931.0, 906.0, 444.0, 532.0, 446.0, 828.0, 828.0, 288.0, 786.0, 822.0, 828.0, 836.0, 808.0, 525.0, 839.0, 782.0, 326.0, 361.0, 771.0, 363.0, 1174.0, 782.0, 871.0, 824.0, 833.0, 513.0, 775.0, 511.0, 782.0, 828.0, 1150.0, 826.0, 828.0, 753.0, 599.0, 240.0, 597.0, 949.0,
+];
+const RESOLUTION: f64 = 1000.0;
+const ASCENT: f64 = 1090.0;
+const DESCENT: f64 = 333.0;
+const LINE_PITCH: f64 = 1.5;
+const WIDE_ADVANCE: f64 = 1.25;
+const OTHER_ADVANCE: f64 = 0.8;
+pub const TEXT_FLAT_DEPTH: f64 = 0.005;
+
+/// The stored text: value, size (capital height, m), depth, align.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Text {
+	pub value: String,
+	pub size: f64,
+	pub depth: f64,
+	pub align: String,
+}
+
+/// JS `Number(v)` for the values a record holds.
+fn js_number(v: Option<&Value>) -> f64 {
+	match v {
+		None => f64::NAN,
+		Some(Value::Null) => 0.0,
+		Some(Value::Num(n)) => *n,
+		Some(Value::Bool(b)) => f64::from(*b as u8),
+		Some(Value::Str(s)) => {
+			let t = s.trim();
+			if t.is_empty() {
+				0.0
+			} else {
+				t.parse().unwrap_or(f64::NAN)
+			}
+		}
+		Some(_) => f64::NAN,
+	}
+}
+fn js_trim(s: &str) -> &str {
+	s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+}
+
+/// `normalizeText(value)`
+pub fn normalize_text(value: &Value) -> Text {
+	let given = if matches!(value, Value::Obj(_)) { Some(value) } else { None };
+	let lines: Vec<String> = match given.and_then(|g| g.get("value")).and_then(Value::as_str) {
+		Some(v) => v.replace("\r\n", "\n").replace('\r', "\n").split('\n').take(8).map(String::from).collect(),
+		None => vec![],
+	};
+	let words: String = lines.join("\n").chars().take(200).collect();
+	let clamp = |min: f64, max: f64, v: Option<&Value>, fallback: f64| {
+		let n = js_number(v);
+		if n.is_finite() {
+			max.min(min.max(n))
+		} else {
+			fallback
+		}
+	};
+	let align = given.and_then(|g| g.get("align")).and_then(Value::as_str).filter(|a| ["left", "center", "right"].contains(a)).unwrap_or("center");
+	Text {
+		value: if js_trim(&words).is_empty() { "Text".into() } else { words },
+		size: clamp(0.02, 10.0, given.and_then(|g| g.get("size")), 0.3),
+		depth: clamp(0.0, 2.0, given.and_then(|g| g.get("depth")), 0.0),
+		align: align.into(),
+	}
+}
+
+fn is_wide(code: u32) -> bool {
+	(0x1100..=0x11ff).contains(&code) || (0x2e80..=0xa4cf).contains(&code) || (0xac00..=0xd7af).contains(&code) || (0xf900..=0xfaff).contains(&code) || (0xff00..=0xffef).contains(&code)
+}
+fn advance(c: char) -> f64 {
+	let code = c as u32;
+	if (32..=126).contains(&code) {
+		return ASCII_ADVANCE[(code - 32) as usize] / RESOLUTION;
+	}
+	if is_wide(code) {
+		WIDE_ADVANCE
+	} else {
+		OTHER_ADVANCE
+	}
+}
+
+/// `textIsSolid(text)`
+pub fn text_is_solid(t: &Text) -> bool {
+	t.depth > 0.0 && t.value.chars().all(|c| c == '\n' || (32..=126).contains(&(c as u32)))
+}
+
+/// One row of textLayout.
+#[derive(Debug, Clone)]
+pub struct Row {
+	pub text: String,
+	pub width: f64,
+	pub x: f64,
+	pub baseline: f64,
+}
+
+/// `textLayout(text)`: (width, height, rows).
+pub fn layout(t: &Text) -> (f64, f64, Vec<Row>) {
+	let lines: Vec<&str> = t.value.split('\n').collect();
+	let widths: Vec<f64> = lines.iter().map(|l| l.chars().fold(0.0, |s, c| s + advance(c)) * t.size).collect();
+	let width = widths.iter().copied().fold(t.size * 0.2, f64::max);
+	let descent = (DESCENT / RESOLUTION) * t.size;
+	let n = lines.len();
+	let height = (n - 1) as f64 * LINE_PITCH * t.size + ((ASCENT + DESCENT) / RESOLUTION) * t.size;
+	let rows = lines
+		.iter()
+		.enumerate()
+		.map(|(i, l)| Row {
+			text: l.to_string(),
+			width: widths[i],
+			x: match t.align.as_str() {
+				"left" => -width / 2.0,
+				"right" => width / 2.0 - widths[i],
+				_ => -widths[i] / 2.0,
+			},
+			baseline: descent + (n - 1 - i) as f64 * LINE_PITCH * t.size,
+		})
+		.collect();
+	(width, height, rows)
+}
+
+/// `textLayout(text)`: the measured box (width, height) and lines, as the JS answers it.
 pub fn text_layout(text: &Value) -> Value {
-	let _ = text;
-	Value::Null
+	let t = Text {
+		value: text.get("value").and_then(Value::as_str).unwrap_or("").into(),
+		size: text.get("size").and_then(Value::as_f64).unwrap_or(f64::NAN),
+		depth: text.get("depth").and_then(Value::as_f64).unwrap_or(0.0),
+		align: text.get("align").and_then(Value::as_str).unwrap_or("").into(),
+	};
+	let (width, height, rows) = layout(&t);
+	Value::obj(vec![
+		("width", Value::num(width)),
+		("height", Value::num(height)),
+		("rows", Value::Arr(rows.into_iter().map(|r| Value::obj(vec![("text", Value::str(r.text)), ("width", Value::num(r.width)), ("x", Value::num(r.x)), ("baseline", Value::num(r.baseline))])).collect())),
+	])
 }
 
-/// A text record as drawn: the card with its lettering, or the solid letters.
+// ------------------------------------------------------------------------------------------------------------------
+// text-object.jsx
+
+const CAP_PER_EM: f64 = 0.72;
+const CAP_PIXELS: f64 = 160.0;
+const MAX_SIDE: f64 = 2048.0;
+
+/// The record's text as TextObject reads it (`object.text`, stored normalized).
+pub fn stored_text(object: &Value) -> Text {
+	normalize_text(object.get("text").unwrap_or(&Value::Null))
+}
+
+/// `materialProps(object)` with `autoFlat` (src/auto-flat.js).
+pub fn material(object: &Value) -> crate::looks::Mat {
+	use crate::looks::{color_style, Mat};
+	match object.get("autoColor").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+		Some(hex) => {
+			let c = color_style(hex).unwrap_or([1.0; 3]);
+			Mat { emissive: c, emissive_intensity: 0.4, ..Mat::standard(c, 1.0, 0.0) }
+		}
+		None => {
+			let c = object.get("color").and_then(Value::as_str).and_then(color_style).unwrap_or([1.0; 3]);
+			Mat::standard(c, 0.82, 0.0)
+		}
+	}
+}
+
+/// flatTexture's canvas size: (width, height, pixels per metre).
+pub fn flat_texture_size(t: &Text, width: f64, height: f64) -> (u32, u32, f64) {
+	let ppm = (CAP_PIXELS / t.size).min(MAX_SIDE / width.max(height));
+	(2f64.max(m::ceil(width * ppm)) as u32, 2f64.max(m::ceil(height * ppm)) as u32, ppm)
+}
+
+/// Flat lettering drawn from the bundled typeface's outlines (the page draws it with the browser's text engine and the
+/// system's fonts: not ported, see the head of the file): white on clear, RGBA8, rows top down.
+pub fn flat_lettering(t: &Text, rows: &[Row], w: u32, h: u32, ppm: f64) -> Vec<u8> {
+	let mut px = (t.size * ppm) / CAP_PER_EM;
+	let em_width = |s: &str| s.chars().fold(0.0, |a, c| a + advance(c)) * 1.0;
+	let widest = rows.iter().map(|r| em_width(&r.text) * px).fold(1.0, f64::max);
+	px *= 1f64.min(w as f64 / widest);
+	let x0 = match t.align.as_str() {
+		"left" => 0.0,
+		"right" => w as f64,
+		_ => w as f64 / 2.0,
+	};
+	// polygons in canvas pixels
+	let mut edges: Vec<(V2, V2)> = vec![];
+	for r in rows {
+		let rw = em_width(&r.text) * px;
+		let start = match t.align.as_str() {
+			"left" => x0,
+			"right" => x0 - rw,
+			_ => x0 - rw / 2.0,
+		};
+		let base = h as f64 - r.baseline * ppm;
+		let mut pen = 0.0;
+		for c in r.text.chars() {
+			let mut buf = [0u8; 4];
+			if let Some((adv, path)) = create_path(c.encode_utf8(&mut buf), px / RESOLUTION, 0.0, 0.0, typeface()) {
+				for sp in &path.sub_paths {
+					let pts = sp.points(6);
+					for i in 0..pts.len() {
+						let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+						let map = |p: V2| [start + pen + p[0], base - p[1]];
+						edges.push((map(a), map(b)));
+					}
+				}
+				pen += adv;
+			}
+		}
+	}
+	let mut rgba = vec![0u8; (w * h * 4) as usize];
+	for y in 0..h {
+		let sy = y as f64 + 0.5;
+		let mut xs: Vec<(f64, i32)> = edges
+			.iter()
+			.filter(|(a, b)| (a[1] > sy) != (b[1] > sy))
+			.map(|(a, b)| (a[0] + (sy - a[1]) * (b[0] - a[0]) / (b[1] - a[1]), if b[1] > a[1] { 1 } else { -1 }))
+			.collect();
+		xs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+		let mut wind = 0;
+		for k in 0..xs.len() {
+			wind += xs[k].1;
+			if wind != 0 && k + 1 < xs.len() {
+				let from = (xs[k].0 - 0.5).ceil().max(0.0) as u32;
+				let to = ((xs[k + 1].0 - 0.5).floor().min(w as f64 - 1.0)) as i64;
+				for x in from as i64..=to {
+					let i = ((y * w + x as u32) * 4) as usize;
+					rgba[i..i + 4].copy_from_slice(&[255, 255, 255, 255]);
+				}
+			}
+		}
+	}
+	rgba
+}
+
+/// The meshes of a text record, local to the object: (geometry, local position) per mesh, the material, and for flat
+/// lettering its texture (width, height, RGBA).
+pub struct TextMeshes {
+	pub meshes: Vec<(Geometry, V3)>,
+	pub material: crate::looks::Mat,
+	pub flat: Option<(u32, u32, Vec<u8>)>,
+}
+
+/// `TextObject`: solid letters (one extruded line per row with words) or flat lettering on a card.
+pub fn text_meshes(object: &Value, draw_lettering: bool) -> TextMeshes {
+	let t = stored_text(object);
+	let (width, height, rows) = layout(&t);
+	let material = material(object);
+	if text_is_solid(&t) {
+		let meshes = rows
+			.iter()
+			.filter(|r| !js_trim(&r.text).is_empty())
+			.map(|r| {
+				let mut g = text_geometry(&r.text, t.size, t.depth, 6);
+				g.translate(r.x, r.baseline, -t.depth / 2.0);
+				(g, [0.0; 3])
+			})
+			.collect();
+		return TextMeshes { meshes, material, flat: None };
+	}
+	let (w, h, ppm) = flat_texture_size(&t, width, height);
+	let pixels = if draw_lettering { flat_lettering(&t, &rows, w, h, ppm) } else { vec![] };
+	TextMeshes { meshes: vec![(plane_geometry(width, height), [0.0, height / 2.0, 0.0])], material: crate::looks::Mat { side: 2, ..material }, flat: Some((w, h, pixels)) }
+}
+
+/// A text record as drawn, in the object's own frame: the card with its lettering, or the solid letters.
 pub fn text_object(object: &Value) -> Fragment {
-	let _ = object;
-	Fragment::default()
+	use crate::frame::{Filter, Item, Layer, MaterialId, MeshId, PickId, Texture, TextureId, Topology, Wrap};
+	let tm = text_meshes(object, true);
+	let mut f = Fragment::default();
+	let mut mat = tm.material.to_frame();
+	if let (Some((w, h, rgba)), crate::frame::Material::Standard { base, map, .. }) = (&tm.flat, &mut mat) {
+		f.textures.push(Texture { width: *w, height: *h, rgba: rgba.clone(), srgb: true, wrap: [Wrap::Clamp, Wrap::Clamp], filter: Filter::Linear, repeat: [1.0, 1.0], offset: [0.0, 0.0], rotation: 0.0 });
+		*map = Some(TextureId(0));
+		base.alpha_test = 0.15;
+	}
+	f.materials.push(mat);
+	for (g, p) in tm.meshes {
+		let tri = |v: &Vec<f32>| v.chunks(3).map(|c| [c[0], c[1], c[2]]).collect::<Vec<_>>();
+		f.meshes.push(crate::frame::Mesh {
+			positions: tri(&g.position),
+			normals: g.normal.as_ref().map(tri).unwrap_or_default(),
+			uvs: g.uv.as_ref().map(|v| v.chunks(2).map(|c| [c[0], c[1]]).collect()).unwrap_or_default(),
+			colors: vec![],
+			indices: g.index.clone().unwrap_or_default(),
+			topology: Some(Topology::Triangles),
+			groups: g.groups.clone(),
+		});
+		let mut transform = [1.0f32, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+		transform[12] = p[0] as f32;
+		transform[13] = p[1] as f32;
+		transform[14] = p[2] as f32;
+		f.items.push(Item { mesh: MeshId(f.meshes.len() as u32 - 1), transform, materials: vec![MaterialId(0)], pick: PickId(0), pick_sub: 0, visible: true, cast_shadow: true, receive_shadow: true, outline: false, render_order: 0, layer: Layer::Both });
+	}
+	f
 }
 
-/// The module against the JS original's records.
+fn same_attr(cap: &crate::trace::Capture, geo: &crate::trace::GeometryRec, name: &str, ours: Option<&Vec<f32>>) -> Option<String> {
+	match (geo.attribute(name), ours) {
+		(None, None) => None,
+		(Some(a), Some(o)) => {
+			let js = a.data.values(&cap.run).ok()?;
+			let mine: Vec<f64> = o.iter().map(|&x| x as f64).collect();
+			crate::measure::first_num_diff(&js, &mine).map(|d| format!("{name} {d}"))
+		}
+		(a, o) => Some(format!("{name}: {} vs {}", a.is_some(), o.is_some())),
+	}
+}
+
+/// The module against the JS original's records: every text object of every dump. Solid letters: each row's mesh
+/// (positions, normals, uvs, groups, its place under the object) and its material. Flat lettering: the card (plane,
+/// place, material, texture size); the lettering itself is the browser's (not ported), so such a case is reported as
+/// differing with that cause even when the card is the same.
 pub fn check(inputs: &crate::cases::Inputs) -> Vec<crate::measure::CaseResult> {
-	vec![crate::measure::CaseResult::differs(format!("text ({} captures)", inputs.captures().len()), "not ported")]
+	use crate::looks::{decompose, m_invert, m_mul};
+	use crate::measure::{same_num, CaseResult};
+	crate::rig::each_capture(inputs, &|cap| {
+		let Some(dump) = &cap.dump else { return vec![] };
+		let Ok(doc) = cap.document(inputs.corpus()) else { return vec![] };
+		let Some(scene) = crate::trace::active_scene(&doc) else { return vec![] };
+		let ids = crate::rig::by_id(dump);
+		let mut res = vec![];
+		for o in scene.get("objects").and_then(Value::as_arr).unwrap_or(&[]) {
+			if o.get("renderer").and_then(Value::as_str) != Some("text") || o.get("hidden").and_then(Value::as_bool) == Some(true) {
+				continue;
+			}
+			let id = o.get("id").and_then(Value::as_str).unwrap_or("");
+			let label = format!("{}/{} {id}", cap.doc, cap.name);
+			let nodes: Vec<&crate::trace::Node> = dump.nodes.iter().filter(|n| n.kind == "Mesh" && n.owner == crate::trace::Owner::Object(id.to_string())).collect();
+			let tm = text_meshes(o, false);
+			let mut why = None;
+			if nodes.len() != tm.meshes.len() {
+				why = Some(format!("{} meshes vs {}", nodes.len(), tm.meshes.len()));
+			}
+			for (n, (g, p)) in nodes.iter().zip(&tm.meshes) {
+				if why.is_some() {
+					break;
+				}
+				let parent = n.parent.and_then(|q| ids.get(&q)).map(|&q| dump.nodes[q].matrix_world).unwrap_or(crate::looks::IDENTITY);
+				let (lp, lq, ls) = decompose(&m_mul(&m_invert(&parent), &n.matrix_world));
+				if !((0..3).all(|k| (lp[k] - p[k]).abs() <= 1e-5 * 1f64.max(p[k].abs())) && (0..3).all(|k| lq[k].abs() < 1e-6) && ls.iter().all(|s| same_num(*s, 1.0))) {
+					why = Some(format!("place under the object {lp:?} vs {p:?}"));
+					break;
+				}
+				let Some(geo) = n.geometry.as_ref().and_then(|u| cap.geometry(u)) else {
+					why = Some("no geometry".into());
+					break;
+				};
+				why = same_attr(cap, geo, "position", Some(&g.position)).or_else(|| same_attr(cap, geo, "normal", g.normal.as_ref())).or_else(|| same_attr(cap, geo, "uv", g.uv.as_ref()));
+				if why.is_none() {
+					let js_groups: Vec<(u32, u32, u32)> = geo.groups.clone();
+					if js_groups != g.groups {
+						why = Some(format!("groups {} vs {}", js_groups.len(), g.groups.len()));
+					}
+				}
+				if why.is_none() {
+					let js_index: Option<Vec<f64>> = geo.index.as_ref().and_then(|b| b.values(&cap.run).ok());
+					let my_index: Option<Vec<f64>> = g.index.as_ref().map(|i| i.iter().map(|&x| x as f64).collect());
+					if js_index != my_index {
+						why = Some("index".into());
+					}
+				}
+				if why.is_none() {
+					let mat = n.materials.first().and_then(|u| cap.material(u));
+					let mm = &tm.material;
+					why = match mat {
+						None => Some("no material".into()),
+						Some(mr) => {
+							let col = mr.color("color").unwrap_or([f64::NAN; 3]);
+							let em = mr.color("emissive").unwrap_or([f64::NAN; 3]);
+							// a glowing object's emissive is object-glow.js's (picture-surface lane), set over the text's own
+							let glowing = o.get("glow").is_some_and(|g| !g.is_null());
+							let mut nums = vec![("roughness", mm.roughness), ("metalness", mm.metalness), ("side", mm.side as f64)];
+							if !glowing {
+								nums.push(("emissiveIntensity", mm.emissive_intensity));
+							}
+							if mr.kind != "MeshStandardMaterial" {
+								Some(format!("material {}", mr.kind))
+							} else if !(0..3).all(|k| same_num(col[k], mm.color[k])) {
+								Some(format!("colour {col:?} vs {:?}", mm.color))
+							} else if !glowing && !(0..3).all(|k| same_num(em[k], mm.emissive[k])) {
+								Some(format!("emissive {em:?} vs {:?}", mm.emissive))
+							} else if let Some((k, v)) = nums.iter().find(|(k, v)| !same_num(mr.num(k).unwrap_or(f64::NAN), *v)) {
+								Some(format!("{k} {:?} vs {v}", mr.num(k)))
+							} else if let Some((w, h, _)) = &tm.flat {
+								let tex = mr.texture("map");
+								let size = tex.as_ref().and_then(|t| Some((t.rec.raw.path(&["image", "width"])?.as_f64()?, t.rec.raw.path(&["image", "height"])?.as_f64()?)));
+								if size != Some((*w as f64, *h as f64)) {
+									Some(format!("texture size {size:?} vs {w} x {h}"))
+								} else if mr.num("alphaTest").is_some_and(|a| !same_num(a, 0.15)) || mr.bool("alphaToCoverage") != Some(true) {
+									// alphaTest is a getter the recorder does not write; it is compared where present
+									Some("alphaTest / alphaToCoverage".into())
+								} else {
+									// the lettering against the page's canvas, by the picture measure, for the record
+									let t = stored_text(o);
+									let (_, _, rows) = layout(&t);
+									let (_, _, ppm) = flat_texture_size(&t, layout(&t).0, layout(&t).1);
+									let ours = flat_lettering(&t, &rows, *w, *h, ppm);
+									let js = tex.as_ref().and_then(|t| t.texels()).and_then(|(_, _, b)| b.bytes(&cap.run).ok());
+									let pm = js.and_then(|j| crate::measure::picture(&j, &ours));
+									let measured = pm.map(|p| format!(" (lettering from the typeface against the page's canvas: {:.1} % of pixels within 8, mean {:.2}, pass {})", p.le8 * 100.0, p.mean, p.pass())).unwrap_or_default();
+									Some(format!("card, material and texture size the same; the lettering is the browser's text engine with the system's fonts (PORT-PICTURE.md Not ported), drawn here from the bundled typeface{measured}"))
+								}
+							} else {
+								None
+							}
+						}
+					};
+				}
+			}
+			res.push(match why {
+				None => CaseResult::same(label),
+				Some(w) => CaseResult::differs(label, w),
+			});
+		}
+		res
+	})
 }
