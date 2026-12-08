@@ -216,7 +216,7 @@ export async function fulfilAsks({ kernel, session, words, figure, env = process
 	try {
 		const told = asks.length ? await writerDeps(deps, env) : null;
 		for (const ask of asks) {
-			const t0 = Date.now(), { document } = await kernel.call("doc", session, {});
+			const t0 = Date.now(), { document } = await kernel.call("doc", session, {}), built0 = { ...(globalThis[KEY]?.count ?? {}) };
 			const editor = await kernelEditor({ document, ask, figure });
 			const hub = { command: async (name, args) => {
 				if (name === "describe") return editor.describe(args);
@@ -254,7 +254,10 @@ export async function fulfilAsks({ kernel, session, words, figure, env = process
 				if (error?.code === "aborted") throw error;
 				failed = error;
 			}
-			try { onRun({ ask, ms: Date.now() - t0, installed: Boolean(done?.installed), name: done?.name ?? null, error: failed ? String(failed.message ?? failed) : null }); } catch { /* a failing view never fails the run */ }
+			// builds: this ask's motion builds by the kernel's engine and by the JS engine, with the switch on (useKernelMotion)
+			const built = globalThis[KEY]?.count, builds = built ? { kernel: built.kernel - (built0.kernel ?? 0), js: built.js - (built0.js ?? 0) } : null;
+			if (builds) console.log(`[kernel-motion] ${ask.id}: ${builds.kernel} builds by cc-motion, ${builds.js} by the JS engine`);
+			try { onRun({ ask, ms: Date.now() - t0, installed: Boolean(done?.installed), name: done?.name ?? null, error: failed ? String(failed.message ?? failed) : null, ...(builds ? { builds } : {}) }); } catch { /* a failing view never fails the run */ }
 			// a motion made whose install an editor action refused: said with that action and its reason. runMotion's own
 			// sentence for it names the Studio and a later call that installs the kept motion, neither of which this path has.
 			const why = done?.notInstalled ?? (failed?.code === "studio" && refusal ? `the motion was made, but its install was refused at ${refusal.action}: ${reason(refusal.error)}` : reason(failed));

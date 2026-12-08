@@ -1432,7 +1432,6 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 					body_now.roll_chest = Some(body_now.roll_chest.unwrap_or(0.0) + r);
 				}
 				c.body_now = Some(body_now);
-				debug_dump(&c, f, pass, &u);
 				let ctx = jsv::obj(vec![("spec", w.spec.clone()), ("props", w.props.to_js()), ("F", jsv::n(ff)), ("pass", jsv::n(pass as f64))]);
 				let solved = crate::m::balance::balance_solve(&mut c, f, &mut u, &ctx)?;
 				c.solved = Some(Pose::from_js(&solved));
@@ -1758,23 +1757,3 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	vec![]
 }
 
-/// DEBUG (join): with CC_MOTION_DUMP=<file>, each U before the solve as a JSON line.
-fn debug_dump(c: &Char, f: f64, pass: usize, u: &Upper) {
-	let Ok(path) = std::env::var("CC_MOTION_DUMP") else { return };
-	fn r(v: &JsVal, key: &str) -> JsVal {
-		match v {
-			JsVal::Num(x) => JsVal::Num(if std::env::var("CC_MOTION_DUMP_EXACT").is_ok() { *x } else { (x * 1e6).round() / 1e6 }),
-			JsVal::Arr(a) => JsVal::array(a.iter().map(|x| r(x, "")).collect()),
-			JsVal::Typed(_, a) => JsVal::array(a.iter().map(|x| JsVal::Num((x * 1e6).round() / 1e6)).collect()),
-			JsVal::Obj(o) => JsVal::object(o.iter().filter(|(k, x)| k != "tk" && k != "reach" && !matches!(x, JsVal::Undef)).map(|(k, x)| (k.clone(), r(x, k))).collect()),
-			o => o.clone(),
-		}
-	}
-	let bj = c.body_now.clone().unwrap_or_default().to_js();
-	let pj = c.pose.as_ref().map(|p| jsv::obj(vec![("lead", p.lead.to_js()), ("assist", p.assist.clone().unwrap_or(JsVal::Undef))])).unwrap_or(JsVal::Undef);
-	let line = r(&jsv::obj(vec![("c", jsv::s(c.id.as_deref().unwrap_or(""))), ("f", jsv::n(f)), ("pass", jsv::n(pass as f64)), ("U", u.to_js()), ("B", bj), ("pose", pj), ("lbal", cmore(c, "lbal").clone()), ("held", c.held.clone().unwrap_or(JsVal::Null))]), "");
-	use std::io::Write;
-	if let Ok(mut fh) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-		let _ = writeln!(fh, "{}", crate::js::to_json(&line).to_json());
-	}
-}
