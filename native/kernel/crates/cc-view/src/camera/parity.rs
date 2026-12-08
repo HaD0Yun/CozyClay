@@ -119,3 +119,69 @@ fn follow_and_rail_tracks_match_the_js() {
 	println!("follow parity: {same} of {total} cases the same");
 	assert_eq!(same, total);
 }
+
+#[test]
+fn shot_camera_tracks_match_the_js() {
+	use super::camera_direction::{build_shot_camera_tracks, TrackInputs};
+	use super::camera_move::Filmback;
+	let Some(out) = run_node("direction.mjs") else {
+		eprintln!("parity: node not found, nothing checked");
+		return;
+	};
+	let (mut total, mut same) = (0, 0);
+	for case in out.get("cases").and_then(Value::as_arr).unwrap() {
+		total += 1;
+		let shots = case.get("shots").and_then(Value::as_arr).unwrap();
+		let track: Vec<Option<[f64; 3]>> = case.get("subjectTrack").and_then(Value::as_arr).unwrap().iter().map(|p| (!p.is_null()).then(|| [n(p, "x"), n(p, "y"), n(p, "z")])).collect();
+		let fb = case.get("filmback").unwrap();
+		let with_bodies = case.get("withBodies").and_then(Value::as_bool).unwrap();
+		let aim_at = |id: &str, frame: f64| -> Option<[f64; 3]> {
+			let l = id.len() as f64;
+			(id != "gone").then(|| [l * 0.7 + 0.01 * frame, 1.1 + l * 0.1, -l + 0.02 * frame])
+		};
+		let body_at = |frame: f64| -> Option<Vec<[f64; 3]>> {
+			let p = (*track.get(frame as usize)?)?;
+			with_bodies.then(|| vec![[p[0] - 0.3, 0.0, p[2] - 0.3], [p[0] + 0.3, 0.0, p[2] + 0.3], [p[0] - 0.2, 1.7, p[2] + 0.2], [p[0] + 0.25, 1.5, p[2] - 0.1]])
+		};
+		let inputs = TrackInputs {
+			subject_track: &track,
+			fps: 24.0,
+			yaw_deg_of: &|_| 30.0,
+			aim_at: &aim_at,
+			filmback: Filmback { sensor_id: fb.get("sensorId").and_then(Value::as_str).map(str::to_string), aspect_ratio: fb.get("aspectRatio").and_then(Value::as_f64) },
+			body_at: &body_at,
+			fov_deg: 40.0,
+		};
+		let got = build_shot_camera_tracks(shots, &inputs);
+		let got_value = Value::Arr(
+			got.iter()
+				.map(|s| match s {
+					None => Value::Null,
+					Some(s) => {
+						let mut f = vec![
+							("pos", Value::obj(vec![("x", Value::Num(s.pos.x)), ("y", Value::Num(s.pos.y)), ("z", Value::Num(s.pos.z))])),
+							("yaw", Value::Num(s.yaw)),
+							("pitch", Value::Num(s.pitch)),
+						];
+						if let Some(x) = s.s {
+							f.push(("s", Value::Num(x)));
+						}
+						if let Some(x) = s.fov_deg {
+							f.push(("fovDeg", Value::Num(x)));
+						}
+						if let Some(x) = s.roll_deg {
+							f.push(("rollDeg", Value::Num(x)));
+						}
+						Value::obj(f)
+					}
+				})
+				.collect(),
+		);
+		match diff(case.get("out").unwrap(), &got_value, "track", 1e-5) {
+			None => same += 1,
+			Some(d) => println!("  case {} ({}): {d:?}", total - 1, shots[0].path(&["camera", "mode"]).and_then(Value::as_str).unwrap_or("")),
+		}
+	}
+	println!("shot track parity: {same} of {total} cases the same");
+	assert_eq!(same, total);
+}
