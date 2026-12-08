@@ -68,6 +68,37 @@ assert.ok(maxStep < 12, `the blur leaves no edges (largest step between neighbou
 assert.ok(Math.abs(mean(blurred) - mean(frame)) < 6, `the blur keeps the brightness (${mean(blurred).toFixed(1)} vs ${mean(frame).toFixed(1)})`);
 assert.equal(blurred[3], 255);
 
+// Pure black and pure white stay untouched (edge taper avoids lifting blacks or clipping highlights).
+const solid = (value) => {
+	const buf = new Uint8ClampedArray(W * H * 4);
+	for (let i = 0; i < buf.length; i += 4) buf[i] = buf[i + 1] = buf[i + 2] = value, buf[i + 3] = 255;
+	return buf;
+};
+const blackOut = blurRgba(solid(0), W, H, 8, BLURMOVE.blurSigma);
+const whiteOut = blurRgba(solid(255), W, H, 8, BLURMOVE.blurSigma);
+assert.ok(blackOut.every((v, idx) => (idx % 4 === 3 ? v === 255 : v === 0)), "pure black stays zero");
+assert.ok(whiteOut.every((v) => v === 255), "pure white stays 255");
+
+// Subtle 4x4 ordered dither breaks 8-bit banding on shallow gradients while keeping the mean intact.
+const grad = new Uint8ClampedArray(W * H * 4);
+for (let y = 0; y < H; y += 1) {
+	for (let x = 0; x < W; x += 1) {
+		const i = (y * W + x) * 4;
+		const v = 120 + Math.floor((x / W) * 16);
+		grad[i] = grad[i + 1] = grad[i + 2] = v;
+		grad[i + 3] = 255;
+	}
+}
+const gradBlur = blurRgba(grad, W, H, 8, BLURMOVE.blurSigma);
+assert.ok(Math.abs(mean(gradBlur) - mean(grad)) < 1, "ordered dither keeps shallow gradient mean brightness");
+let ditheringPairs = 0;
+for (let y = 0; y < H - 1; y += 1) {
+	for (let x = 0; x < W; x += 1) {
+		if (gradBlur[(y * W + x) * 4] !== gradBlur[((y + 1) * W + x) * 4]) ditheringPairs += 1;
+	}
+}
+assert.ok(ditheringPairs > 0, "ordered dither disperses quantization steps across rows");
+
 // Decorator: mosaic on cycle starts, blur otherwise; same size out; deterministic.
 const decorate = createBlurmoveDecorator({ width: W, height: H, segmentStarts: [0, 6] });
 const at0 = Uint8ClampedArray.from(decorate(0, frame));
