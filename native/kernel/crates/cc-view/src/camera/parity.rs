@@ -274,3 +274,87 @@ fn fly_walk_matches_the_js() {
 	println!("fly parity: {same} of {total} scenarios the same");
 	assert_eq!(same, total);
 }
+
+#[test]
+fn shot_math_matches_the_js() {
+	use super::camera_move::{camera_move_at, CameraKey, Filmback, Framing, MoveAnchor};
+	use super::rail_aim_feel::{aim_radians_per_pixel, read_rail_aim_feel, smooth_aim};
+	use super::shot::{derive_shot, slate_line};
+	let Some(out) = run_node("shot.mjs") else {
+		eprintln!("parity: node not found, nothing checked");
+		return;
+	};
+	let framing_value = |f: &Option<Framing>| match f {
+		None => Value::Null,
+		Some(f) => {
+			let mut v = vec![
+				("pos", Value::obj(vec![("x", Value::Num(f.pos.x)), ("y", Value::Num(f.pos.y)), ("z", Value::Num(f.pos.z))])),
+				("yaw", Value::Num(f.yaw)),
+				("pitch", Value::Num(f.pitch)),
+				("fovDeg", Value::Num(f.fov_deg)),
+			];
+			if let Some(r) = f.roll_deg {
+				v.push(("rollDeg", Value::Num(r)));
+			}
+			Value::obj(v)
+		}
+	};
+	let filmback = |v: &Value| Filmback { sensor_id: v.get("sensorId").and_then(Value::as_str).map(str::to_string), aspect_ratio: v.get("aspectRatio").and_then(Value::as_f64) };
+	let (mut total, mut same) = (0, 0);
+	for m in out.get("moves").and_then(Value::as_arr).unwrap() {
+		total += 1;
+		let keys: Vec<CameraKey> = m.get("keys").and_then(Value::as_arr).unwrap().iter().map(CameraKey::from_value).collect();
+		let fb = filmback(m.get("filmback").unwrap());
+		let anchor_at = |f: f64| (cc_doc::math::sin(f / 30.0) * 2.0, f / 50.0);
+		let anchor = if m.get("fixed").and_then(Value::as_bool).unwrap() { MoveAnchor::Point(1.0, -2.0) } else { MoveAnchor::At(&anchor_at) };
+		let got = Value::Arr(m.get("frames").and_then(Value::as_arr).unwrap().iter().map(|f| framing_value(&camera_move_at(&keys, &anchor, f.as_f64().unwrap(), &fb))).collect());
+		match diff(m.get("out").unwrap(), &got, "move", 1e-5) {
+			None => same += 1,
+			Some(d) => println!("  move {}: {d:?}", total - 1),
+		}
+	}
+	for d in out.get("derived").and_then(Value::as_arr).unwrap() {
+		total += 1;
+		let c = d.get("cam").unwrap();
+		let s = d.get("subject").unwrap();
+		let fb = filmback(d.get("filmback").unwrap());
+		let r = derive_shot([n(c, "x"), n(c, "y"), n(c, "z")], (n(s, "x"), n(s, "z"), n(s, "rot")), n(d, "fovRad"), n(d, "height"), fb.sensor_id.as_deref(), fb.aspect_ratio);
+		let got = Value::obj(vec![
+			("sizeLabel", Value::str(r.size_label.clone())),
+			("sizeContext", Value::str(r.size_context.clone())),
+			("levelLabel", Value::str(r.level_label.clone())),
+			("levelPhrase", Value::str(r.level_phrase.clone())),
+			("viewShort", Value::str(r.view_short.clone())),
+			("viewPhrase", Value::str(r.view_phrase.clone())),
+			("focalMm", Value::Num(r.focal_mm)),
+			("exactFocalMm", Value::Num(r.exact_focal_mm)),
+			("sensorId", Value::str(r.sensor_id.clone())),
+			("usedSensorHeightMm", Value::Num(r.used_sensor_height_mm)),
+			("distance", Value::Num(r.distance)),
+			("screenFraction", Value::Num(r.screen_fraction)),
+			("elevationDeg", Value::Num(r.elevation_deg)),
+		]);
+		match diff(d.get("out").unwrap(), &got, "derived", 1e-5).or_else(|| diff(d.get("slate").unwrap(), &Value::str(slate_line(&r)), "slate", 0.0)) {
+			None => same += 1,
+			Some(x) => println!("  derived {}: {x:?}", total - 1),
+		}
+	}
+	for a in out.get("aims").and_then(Value::as_arr).unwrap() {
+		total += 1;
+		let (sens, smooth) = read_rail_aim_feel(a.get("stored").unwrap());
+		let (sh, tg) = (a.get("shown").unwrap(), a.get("target").unwrap());
+		let (y, p) = smooth_aim((n(sh, "yaw"), n(sh, "pitch")), (n(tg, "yaw"), n(tg, "pitch")), n(a, "seconds"), smooth);
+		let got = Value::obj(vec![
+			("feel", Value::obj(vec![("sensitivity", Value::Num(sens)), ("smoothing", Value::Num(smooth))])),
+			("perPixel", Value::Num(aim_radians_per_pixel(sens))),
+			("smoothed", Value::obj(vec![("yaw", Value::Num(y)), ("pitch", Value::Num(p))])),
+		]);
+		let want = Value::obj(vec![("feel", a.get("feel").cloned().unwrap()), ("perPixel", a.get("perPixel").cloned().unwrap()), ("smoothed", a.get("smoothed").cloned().unwrap())]);
+		match diff(&want, &got, "aim", 1e-5) {
+			None => same += 1,
+			Some(x) => println!("  aim {}: {x:?}", total - 1),
+		}
+	}
+	println!("shot math parity: {same} of {total} cases the same");
+	assert_eq!(same, total);
+}
