@@ -260,7 +260,13 @@ pub fn begin_drag(g: &Gizmo, entry: Entry, cam: &CamState, pane: &Rect, x: f64, 
 		start_height: 0.0,
 		start: live.clone(),
 		token,
-		key: handle_key(&entry),
+		// JS `setActiveHandle(handleKey({ axis, plane, corner }))` with beginDrag's own `plane`: the drag's
+		// THREE.Plane (built by every kind), not the PLANES entry, so a plane square or the centre knob keys as
+		// "plane:undefined" and never turns yellow (ported as it is: measured on edit-gizmo.mjs's press shows).
+		key: match entry {
+			Entry::Corner(_) => handle_key(&entry),
+			_ => axis.clone().unwrap_or_else(|| "plane:undefined".into()),
+		},
 	};
 	match kind {
 		"rotate" => {

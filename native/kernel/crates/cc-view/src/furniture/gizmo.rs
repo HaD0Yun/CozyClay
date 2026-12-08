@@ -7,8 +7,10 @@
 //! Which instance stands, its object and tool are the handles' (`Handles::character_gizmo`, `primary_gizmo`); the
 //! highlight is the handles' `active_handle` / `hovered`. The JS is the specification; nothing is added.
 //!
-//! Not drawn: `HeldTrail` (held-object-edit.jsx): the handles hand every gizmo `held: None` (the held-object edit is
-//! not ported in the handles), so the trail the JS draws for a held object is absent (listed in the lane's handoff).
+//! The primary gizmo stands on the selected record as drawn at the frame (`drawn_record`) and on a take-drawn
+//! object's pose (`held_of`); the handles' pickers still read the authored record until handles/mod.rs hands them
+//! the same (a join note there). `HeldTrail`, which the JS mounts inside this gizmo, is its own kind
+//! (furniture/held_object.rs).
 #[path = "edit_build.rs"]
 pub mod edit_build;
 #[path = "edit_compare.rs"]

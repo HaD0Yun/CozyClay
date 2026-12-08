@@ -105,6 +105,74 @@ fn compare(js: &[Value], rust: &Built, c: &mut Count, label: &str) {
 	}
 }
 
+/// The gizmo shows of tools/oracle/bind/edit-gizmo.mjs (each tool, a handle hovered, a handle pressed): the session
+/// seeded with the show's `before` state (else its `state`), its pointer inputs replayed through `Studio::input`,
+/// then the gizmo items compared as above.
+///
+///   CC_EDIT_GIZMO=<edit-gizmo out> cargo test -j 2 -p cc-view --lib edit_gizmo_compare -- --nocapture
+#[test]
+fn edit_gizmo_compare() {
+	let Ok(dir) = std::env::var("CC_EDIT_GIZMO") else {
+		eprintln!("edit_gizmo_compare: CC_EDIT_GIZMO not set, nothing checked");
+		return;
+	};
+	run_gizmo(std::path::Path::new(&dir));
+}
+
+/// The widened gizmo measure over an edit-gizmo.mjs folder, counted per kind of show (`move`, `rotate-hover`, ...).
+pub fn run_gizmo(dir: &std::path::Path) {
+	use crate::types::{Button, Input, MouseKind};
+	let mut docs: Vec<_> = std::fs::read_dir(dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.join("done.json").exists()).collect();
+	docs.sort();
+	let mut counts: BTreeMap<String, Count> = BTreeMap::new();
+	let mut shows = 0;
+	for doc in &docs {
+		let mut files: Vec<_> = std::fs::read_dir(doc).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x == "json") && !p.ends_with("done.json")).collect();
+		files.sort();
+		for file in files {
+			let show = read_json(&file);
+			let setup = parse_setup(show.get("setup").unwrap());
+			let seed = show.get("before").filter(|b| !b.is_null()).or(show.get("state")).unwrap();
+			let state = parse_state(seed, None);
+			let mut studio = Studio::seeded(&setup, &state);
+			if std::env::var("CC_EDIT_DEBUG").is_ok() {
+				// how far the handles' own points (the pickers' gizmo) stand from the JS page's, in pixels
+				let rust = studio.state().handles;
+				let js = seed.get("handles").and_then(Value::as_arr).unwrap_or(&[]);
+				let far = js.iter().filter_map(|h| {
+					let axis = h.get("axis").and_then(Value::as_str)?;
+					let r = rust.iter().find(|r| r.axis == axis)?;
+					Some((r.x - h.get("x")?.as_f64()?).abs().max((r.y - h.get("y")?.as_f64()?).abs()))
+				}).fold(0.0f64, f64::max);
+				println!("  handles-off {:.2} px {}", far, file.display());
+			}
+			for i in show.get("inputs").and_then(Value::as_arr).unwrap_or(&[]) {
+				let (x, y) = (i.get("x").and_then(Value::as_f64).unwrap_or(0.0), i.get("y").and_then(Value::as_f64).unwrap_or(0.0));
+				let (kind, button, buttons) = match i.get("type").and_then(Value::as_str) {
+					Some("mousePressed") => (MouseKind::Pressed, Button::Left, 1),
+					Some("mouseReleased") => (MouseKind::Released, Button::Left, 0),
+					_ => (MouseKind::Moved, Button::None, 0),
+				};
+				studio.input(&Input::Mouse { kind, x, y, button, buttons, click_count: if kind == MouseKind::Moved { 0 } else { 1 }, modifiers: 0 });
+			}
+			studio.settle();
+			let name = show.get("show").and_then(Value::as_str).unwrap_or("").split(':').next().unwrap_or("").to_string();
+			let items = show.path(&["draw", "items"]).and_then(Value::as_arr).unwrap_or(&[]);
+			let label = format!("{}/{}", doc.file_name().unwrap().to_string_lossy(), file.file_name().unwrap().to_string_lossy());
+			shows += 1;
+			let g = super::build_gizmos(&studio);
+			compare(&items.iter().filter(|i| is_gizmo(i)).cloned().collect::<Vec<_>>(), &g, counts.entry(name).or_default(), &label);
+		}
+	}
+	println!("edit_gizmo_compare: {shows} shows");
+	for (name, c) in &counts {
+		println!("{name}: {} of {} shows the same ({} drawn); differ by {:?}", c.same, c.shows, c.drawn, c.causes);
+		for f in &c.first {
+			println!("  {f}");
+		}
+	}
+}
+
 #[test]
 fn edit_compare() {
 	let Ok(dir) = std::env::var("CC_EDIT_FURNITURE") else {
