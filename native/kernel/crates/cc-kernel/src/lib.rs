@@ -17,6 +17,7 @@ use cc_measure::{Fact, FactKind, MeasureOptions};
 pub mod base64;
 pub mod motion;
 mod observe;
+pub mod shapes;
 
 /// Where a session's facts come from: cc-measure in the kernel, a double in tests.
 pub trait Measure {
@@ -339,7 +340,28 @@ impl Session {
 		let script = params.get("script").and_then(Value::as_str).ok_or_else(|| invalid("\"script\" is the scene script text", "$.params.script"))?;
 		let doc = self.store.doc();
 		let needs = if doc.form() == Form::Human { cc_lang::human::needs_of(script, &cc_lang::declarations_of(doc))? } else { Vec::new() };
-		ok(Value::obj(vec![("recipes", Value::Arr(needs.into_iter().map(|n| Value::obj(vec![("name", Value::str(n.name)), ("line", Value::num(n.line as f64)), ("recipe", n.recipe)])).collect()))]))
+		// `make: true`: each need also carries the kernel's own answer (`made`, cc-shape), or the reason it is left to
+		// the host (`host`), so the host sends the eval the kernel's answers and makes only the rest
+		let make = params.get("make").and_then(Value::as_bool).unwrap_or(false);
+		ok(Value::obj(vec![(
+			"recipes",
+			Value::Arr(
+				needs
+					.into_iter()
+					.map(|n| {
+						let mut row = vec![("name", Value::str(n.name)), ("line", Value::num(n.line as f64))];
+						let made = make.then(|| shapes::make(&Value::obj(vec![("recipe", n.recipe.clone())])));
+						row.push(("recipe", n.recipe));
+						match made {
+							Some(shapes::Made::Answer(answer)) => row.push(("made", answer)),
+							Some(shapes::Made::Host(kind)) => row.push(("host", Value::str(kind))),
+							None => {}
+						}
+						Value::obj(row)
+					})
+					.collect(),
+			),
+		)]))
 	}
 
 	/// `asks { status? }` -> `{ asks: [...] }`: the motion asks of the active scene, in the order they were written.
@@ -565,6 +587,12 @@ impl Kernel {
 				ok(summary)
 			}
 			"motion" => motion::build(params),
+			// `make { needs: [{ name, recipe }] }` -> `{ made: [answer | { host: kind }] }`: prepare's `make` for needs
+			// given outright (the host's replay and the oracle compare it with the JS functions)
+			"make" => {
+				let needs = params.get("needs").and_then(Value::as_arr).ok_or_else(|| invalid("\"needs\" is a list of { name, recipe }", "$.params.needs"))?;
+				ok(Value::obj(vec![("made", Value::Arr(needs.iter().map(|n| match shapes::make(n) { shapes::Made::Answer(a) => a, shapes::Made::Host(kind) => Value::obj(vec![("host", Value::str(kind))]) }).collect()))]))
+			}
 			"close" => {
 				let name = name.ok_or_else(|| invalid("\"session\" names the session", "$.session"))?;
 				self.sessions.remove(name).map(|_| Value::obj(vec![("closed", Value::str(name))])).ok_or_else(|| KernelError::new(ErrorCode::NotFound, format!("no session {name}")))
