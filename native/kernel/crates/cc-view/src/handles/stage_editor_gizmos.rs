@@ -561,3 +561,44 @@ pub fn crane_move(drag: &CraneDrag, ctx: &CraneCtx, x: f64, y: f64) -> Option<Cr
 		}
 	}
 }
+
+/// A crane mark CraneHandles `onDouble` adds: its `t`, its height on the curve, the turn the marks give there
+/// (`railTurnAt`, None when no mark turns) and its index once the marks are sorted by `t`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CraneAdd {
+	pub t: f64,
+	pub height: f64,
+	pub turn: Option<(f64, f64)>,
+	pub index: usize,
+}
+
+/// CraneHandles `onDouble`: the mark a double-click near a rail point adds, None when the click is not the handles'
+/// (farther than 14 px from every rail point, eight marks already, or within 0.03 of a mark). `turns` are the marks'
+/// `(t, yawDeg, pitchDeg)` as stored (0 where absent).
+pub fn crane_double(ctx: &CraneCtx, turns: &[(f64, f64, f64)], x: f64, y: f64) -> Option<CraneAdd> {
+	let height_at = |t: f64| crate::camera::camera_follow::crane_height_at(Some(ctx.marks), t);
+	let mut best: Option<(f64, f64)> = None;
+	for (i, p) in ctx.rail.points.iter().enumerate() {
+		let t = ctx.rail.cum_len[i] / ctx.rail.length;
+		let Some(screen) = pane_project(ctx.view, &ctx.pane, [p.0, height_at(t), p.1]) else { continue };
+		let d = math::hypot(screen.0 - x, screen.1 - y);
+		if best.map_or(true, |b| d < b.0) {
+			best = Some((d, t));
+		}
+	}
+	let (d, t) = best?;
+	if d > 14.0 || ctx.marks.len() >= 8 || ctx.marks.iter().any(|m| (m.0 - t).abs() < 0.03) {
+		return None;
+	}
+	let turn = crate::camera::camera_rail_head::rail_turn_at(turns, t);
+	// `[...points, added].sort((a, b) => a.t - b.t)`: a stable sort, the new mark after any of equal `t`
+	let index = ctx.marks.iter().filter(|m| m.0 <= t).count();
+	Some(CraneAdd { t, height: height_at(t), turn, index })
+}
+
+/// CraneHandles `onKey` (Delete or Backspace): the index of the selected interior mark to remove, None when no
+/// interior mark is selected (the key then goes on).
+pub fn crane_delete(ctx: &CraneCtx) -> Option<usize> {
+	let index = ctx.selected?;
+	(index > 0 && index < ctx.marks.len().saturating_sub(1)).then_some(index)
+}

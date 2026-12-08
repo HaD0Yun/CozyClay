@@ -99,9 +99,24 @@ fn apply_route(s: &mut Studio, owner: &str, next: Value) -> bool {
 	changed
 }
 
+/// The active shot's crane mark rows as stored.
+fn crane_rows(s: &Studio) -> Vec<Value> {
+	let shots: Vec<Value> = s.scene().path(&["shotDocument", "shots"]).and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
+	let idx = crate::camera::cuts::shot_index_at_frame(&shots, s.frame as f64);
+	if idx < 0 {
+		return Vec::new();
+	}
+	shots[idx as usize].path(&["camera", "craneHeight", "points"]).and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default()
+}
+
 /// `shot.setCamera` on the active shot, as far as the crane patch reaches: the marks' `t` and `height` (and the
-/// turns they keep), or the rail's points. (The shot store's own normalization is bind-camera's.)
+/// turns they keep), the rail's points, or whole mark rows (a mark added or removed). (The shot store's own
+/// normalization is bind-camera's.)
 fn apply_crane(s: &mut Studio, patch: &sg::CranePatch) {
+	apply_crane_with(s, Some(patch), None)
+}
+
+fn apply_crane_with(s: &mut Studio, patch: Option<&sg::CranePatch>, rows: Option<Vec<Value>>) {
 	let scene = s.scene().clone();
 	let shots: Vec<Value> = scene.path(&["shotDocument", "shots"]).and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
 	let idx = crate::camera::cuts::shot_index_at_frame(&shots, s.frame as f64);
@@ -110,7 +125,10 @@ fn apply_crane(s: &mut Studio, patch: &sg::CranePatch) {
 	}
 	let mut shot = shots[idx as usize].clone();
 	let mut camera = shot.get("camera").cloned().unwrap_or(Value::Null);
-	match patch {
+	if let Some(rows) = rows {
+		camera.set("craneHeight", Value::obj(vec![("points", Value::Arr(rows))]));
+	}
+	if let Some(patch) = patch { match patch {
 		sg::CranePatch::Points(points) => {
 			let old = camera.path(&["craneHeight", "points"]).and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
 			let rows = points
@@ -126,7 +144,7 @@ fn apply_crane(s: &mut Studio, patch: &sg::CranePatch) {
 			camera.set("craneHeight", Value::obj(vec![("points", Value::Arr(rows))]));
 		}
 		sg::CranePatch::Rail(points) => camera.set("cameraRail", Value::Arr(points.iter().map(|c| Value::obj(vec![("x", Value::Num(c.x)), ("z", Value::Num(c.z))])).collect())),
-	}
+	} }
 	shot.set("camera", camera);
 	let mut all = shots;
 	all[idx as usize] = shot;
@@ -224,6 +242,7 @@ fn replay_case(case: &Value) -> Vec<Option<(String, String, String)>> {
 					}
 				}
 				held = None;
+				let mut doubled = false;
 				// the dblclick a second release brings (ObjectPathHandles onDouble, capture on the canvas)
 				if *click_count == 2 && route_on {
 					let path = sc.route.clone().unwrap();
@@ -237,6 +256,28 @@ fn replay_case(case: &Value) -> Vec<Option<(String, String, String)>> {
 							s.handles.future.clear();
 						}
 						s.handles.path_point_index = Some(index as u32);
+						doubled = true;
+					}
+				}
+				// CraneHandles onDouble (capture on the canvas, mounted after the route handles; the route's
+				// stopImmediatePropagation keeps it from a double the route took)
+				if *click_count == 2 && !doubled && !base && !sc.look_through {
+					if let (Some(rail), Some(m)) = (sc.rail.as_ref(), marks.as_ref()) {
+						let rows = crane_rows(&s);
+						let num = |r: &Value, k: &str| r.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+						let turns: Vec<(f64, f64, f64)> = rows.iter().map(|r| (num(r, "t"), num(r, "yawDeg"), num(r, "pitchDeg"))).collect();
+						let ctx = sg::CraneCtx { rail, marks: m, controls: controls.as_deref(), selected: crane_selected, mode: &sc.mode, view: &view, pane };
+						if let Some(add) = sg::crane_double(&ctx, &turns, *x, *y) {
+							let mut row = vec![("t", Value::Num(add.t)), ("height", Value::Num(add.height))];
+							if let Some((yaw, pitch)) = add.turn {
+								row.push(("yawDeg", Value::Num(yaw)));
+								row.push(("pitchDeg", Value::Num(pitch)));
+							}
+							let mut next = rows;
+							next.insert(add.index, Value::obj(row));
+							apply_crane_with(&mut s, None, Some(next));
+							crane_selected = Some(add.index);
+						}
 					}
 				}
 			}
@@ -253,6 +294,21 @@ fn replay_case(case: &Value) -> Vec<Option<(String, String, String)>> {
 						s.handles.future.clear();
 					}
 					s.handles.path_point_index = None;
+				}
+			}
+			// CraneHandles onKey (on the window, after the route handles' capture listener). A mark it removes ends the
+			// key: the page then deletes no selected object (measured: the same press and Delete without a crane mark
+			// selected deletes it). Likely cause, read from the code: the change re-renders App within the dispatch,
+			// and App's keydown listener (an effect without deps, re-added on every render) is removed and not called.
+			Input::Key { kind: KeyKind::Down, key, .. } if (key == "Delete" || key == "Backspace") && !base && !sc.look_through && sc.rail.is_some() && marks.is_some() => {
+				let (rail, m) = (sc.rail.as_ref().unwrap(), marks.as_ref().unwrap());
+				let ctx = sg::CraneCtx { rail, marks: m, controls: controls.as_deref(), selected: crane_selected, mode: &sc.mode, view: &view, pane };
+				if let Some(index) = sg::crane_delete(&ctx) {
+					let mut rows = crane_rows(&s);
+					rows.remove(index);
+					apply_crane_with(&mut s, None, Some(rows));
+					crane_selected = None;
+					taken = true;
 				}
 			}
 			_ => {}

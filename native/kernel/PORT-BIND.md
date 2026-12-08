@@ -199,8 +199,9 @@ Measure: `tools/oracle/bind/stage-compare.mjs` (draws), `stage-record.mjs` (pres
 
 Wiring left to the join (files the lane does not own):
 - handles/mod.rs `pointer` and `key`: call `stage_editor_gizmos::route_down/route_move/route_double/route_delete` and
-  `crane_down/crane_move` before the canvas camera, in the DOM order the lane's replay uses (furniture/stage_oracle.rs
-  `replay_case`); `Handles` gains `crane_selected_index`; `dot_claims` asks the route and crane marks too.
+  `crane_down/crane_move/crane_double/crane_delete` before the canvas camera, in the DOM order the lane's replay uses
+  (furniture/stage_oracle.rs `replay_case`); `Handles` gains `crane_selected_index`; `dot_claims` asks the route and
+  crane marks too. A crane Delete that removes a mark ends the key (the page then deletes no selected object).
 - The crane patch goes through the shot store's `shot.setCamera` (bind-camera); the replay writes the fields directly.
 - paint.rs: draw `plan_board::stages` when the session shows the plan pane (bind-playback's `view.mode`), and the
   inset (`shot_inset::inset`) as a second draw of the same graph laid as `Overlay::Image`.
