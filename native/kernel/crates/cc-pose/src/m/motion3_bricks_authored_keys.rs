@@ -38,7 +38,7 @@ pub fn authored_frames(keyed: &[f64]) -> Vec<f64> {
 			out.push(*k);
 		}
 	}
-	out.sort_by(|a, b| (a - b).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
+	js::sort_by(&mut out, |a, b| a - b);
 	let mut i = 1;
 	while i < out.len() {
 		if out[i] - out[i - 1] <= FILL_GAP_MAX {

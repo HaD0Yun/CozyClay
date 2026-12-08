@@ -52,6 +52,75 @@ pub mod js {
 	pub fn copy(o: &TVal) -> TVal {
 		spread(o, &TVal::Undef)
 	}
+	/// `list.sort((a, b) => diff(a, b))` as the JS engine sorts a list shorter than 64 (one run counted, a descending
+	/// run reversed, then binary insertion; a longer list is sorted the same way, where the engine would merge runs):
+	/// stable, and a NaN difference reads as "not less", so an inconsistent comparator leaves the engine's order
+	/// instead of a panic.
+	pub fn sort_by<T>(list: &mut Vec<T>, diff: impl Fn(&T, &T) -> f64) {
+		let n = list.len();
+		if n < 2 {
+			return;
+		}
+		let mut run = 2;
+		let descending = diff(&list[1], &list[0]) < 0.0;
+		while run < n {
+			let order = diff(&list[run], &list[run - 1]);
+			if (descending && order >= 0.0) || (!descending && order < 0.0) {
+				break;
+			}
+			run += 1;
+		}
+		if descending {
+			list[..run].reverse();
+		}
+		for i in run..n {
+			let (mut lo, mut hi) = (0, i);
+			while lo < hi {
+				let mid = lo + ((hi - lo) >> 1);
+				if diff(&list[i], &list[mid]) < 0.0 {
+					hi = mid;
+				} else {
+					lo = mid + 1;
+				}
+			}
+			let item = list.remove(i);
+			list.insert(lo, item);
+		}
+	}
+	/// `Number(v)` (what `a - b` reads of each side): a string as its number text ("" and blanks 0), true 1, false
+	/// and null 0, a one-item list as its item, everything else NaN.
+	pub fn to_number(v: &TVal) -> f64 {
+		match v {
+			TVal::Num(n) => *n,
+			TVal::Bool(b) => f64::from(u8::from(*b)),
+			TVal::Null => 0.0,
+			TVal::Str(s) => {
+				let t = s.trim();
+				let (sign, body) = match t.strip_prefix('-') {
+					Some(r) => (-1.0, r),
+					None => (1.0, t.strip_prefix('+').unwrap_or(t)),
+				};
+				if t.is_empty() {
+					0.0
+				} else if body == "Infinity" {
+					sign * f64::INFINITY
+				} else if let Some(radix) = [("0x", 16), ("0X", 16), ("0o", 8), ("0O", 8), ("0b", 2), ("0B", 2)].iter().find(|(p, _)| t.starts_with(p)) {
+					u64::from_str_radix(&t[2..], radix.1).map(|n| n as f64).unwrap_or(f64::NAN)
+				} else if body.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-')) {
+					t.parse::<f64>().unwrap_or(f64::NAN)
+				} else {
+					f64::NAN
+				}
+			}
+			TVal::Arr(a) if a.is_empty() => 0.0,
+			TVal::Arr(a) if a.len() == 1 => match &a[0] {
+				TVal::Null | TVal::Undef => 0.0,
+				x @ (TVal::Num(_) | TVal::Str(_) | TVal::Arr(_)) => to_number(x),
+				_ => f64::NAN,
+			},
+			_ => f64::NAN,
+		}
+	}
 	/// `Number.isInteger(v)`.
 	pub fn is_int(v: &TVal) -> bool {
 		matches!(v, TVal::Num(n) if n.is_finite() && n.fract() == 0.0)
@@ -167,6 +236,22 @@ pub mod js {
 			Value::Str(s) => TVal::Str(s.clone()),
 			Value::Arr(a) => TVal::Arr(a.iter().map(from_value).collect()),
 			Value::Obj(f) => TVal::Obj(f.iter().map(|(k, x)| (k.clone(), from_value(x))).collect()),
+		}
+	}
+	/// A generated case's JSON as a JS value: `{ $num: "NaN" }` and the infinities as numbers, `{ $undef: 1 }` as
+	/// undefined (how the review's case generators write what JSON cannot).
+	#[cfg(test)]
+	pub fn from_case(v: &Value) -> TVal {
+		match v {
+			Value::Obj(_) if v.get("$num").is_some() => TVal::Num(match v.get("$num").and_then(Value::as_str) {
+				Some("Infinity") => f64::INFINITY,
+				Some("-Infinity") => f64::NEG_INFINITY,
+				_ => f64::NAN,
+			}),
+			Value::Obj(_) if v.get("$undef").is_some() => TVal::Undef,
+			Value::Obj(f) => TVal::Obj(f.iter().map(|(k, x)| (k.clone(), from_case(x))).collect()),
+			Value::Arr(a) => TVal::Arr(a.iter().map(from_case).collect()),
+			other => from_value(other),
 		}
 	}
 	/// A thrown `Error(message)`.
@@ -287,17 +372,7 @@ pub fn source_to_timeline(edit: &TVal, source: f64) -> Option<f64> {
 /// old frame wins a shared new frame, and keys whose source frames were cut away drop out.
 pub fn remap_frame_keys(keys: &TVal, previous: &TVal, next: &TVal) -> Res<TVal> {
 	let mut sorted: Vec<&TVal> = js::arr(keys).iter().collect();
-	// Array.prototype.sort with (a, b) => a.frame - b.frame: stable; a NaN difference counts as equal
-	sorted.sort_by(|a, b| {
-		let d = f(a, "frame") - f(b, "frame");
-		if d < 0.0 {
-			std::cmp::Ordering::Less
-		} else if d > 0.0 {
-			std::cmp::Ordering::Greater
-		} else {
-			std::cmp::Ordering::Equal
-		}
-	});
+	js::sort_by(&mut sorted, |a, b| js::to_number(a.get("frame")) - js::to_number(b.get("frame")));
 	let mut out: Vec<(f64, TVal)> = Vec::new();
 	for key in sorted {
 		let source = timeline_to_source(previous, f(key, "frame")).ok_or_else(|| js::type_error("Cannot read properties of undefined (reading 'timelineEnd')"))?;
@@ -440,11 +515,13 @@ pub fn normalize_take_edit(value: &TVal, frames: f64) -> TVal {
 }
 
 /// nlerp into a Float32Array (each written value rounded to f32 and read back as written).
+/// A read past the source array's end is undefined in the JS (NaN in the sum), as `lerp` reads.
 fn nlerp(out: &mut [f64], o: usize, a: &[f64], ia: usize, b: &[f64], ib: usize, t: f64) {
-	let sign = if a[ia] * b[ib] + a[ia + 1] * b[ib + 1] + a[ia + 2] * b[ib + 2] + a[ia + 3] * b[ib + 3] < 0.0 { -1.0 } else { 1.0 };
+	let (a, b) = (|k: usize| a.get(ia + k).copied().unwrap_or(f64::NAN), |k: usize| b.get(ib + k).copied().unwrap_or(f64::NAN));
+	let sign = if a(0) * b(0) + a(1) * b(1) + a(2) * b(2) + a(3) * b(3) < 0.0 { -1.0 } else { 1.0 };
 	let mut n = 0.0;
 	for k in 0..4 {
-		out[o + k] = (a[ia + k] * (1.0 - t) + b[ib + k] * sign * t) as f32 as f64;
+		out[o + k] = (a(k) * (1.0 - t) + b(k) * sign * t) as f32 as f64;
 		n += out[o + k] * out[o + k];
 	}
 	let n = math::sqrt(n);
@@ -624,6 +701,53 @@ mod tests {
 		}
 		println!("generated edit cases: {same} same, {} differ", differ.len());
 		for d in differ.iter().take(10) {
+			println!("  {d}");
+		}
+		assert!(differ.is_empty());
+	}
+	/// Every edit operation on random edits with arguments at and past the ends of their ranges, against the JS's
+	/// answers (made by the review's edit-ops.mjs):
+	///   CC_POSE_TAKE_OPS=<edit-ops.json> cargo test -j 2 -p cc-pose --lib widened_edit_ops -- --nocapture
+	#[test]
+	fn widened_edit_ops() {
+		let Some(path) = std::env::var_os("CC_POSE_TAKE_OPS") else { return };
+		let val = js::from_case;
+		let cases = json::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+		let (mut same, mut differ) = (0, Vec::new());
+		for (i, c) in cases.as_arr().unwrap().iter().enumerate() {
+			let g = |k: &str| val(c.get(k).unwrap());
+			let (a, b, seg, keys, id) = (g("a"), g("b"), g("seg"), g("keys"), g("id"));
+			let (frames, sp, fr, sf) = (g("F").num(), g("sp").num(), g("fr").num(), g("sf").num());
+			let toward = if fr.is_finite() { cc_doc::math::floor(fr) } else { fr };
+			let got: Vec<(&str, Res<TVal>)> = vec![
+				("speed", set_segment_speed(&a, &id, sp)),
+				("speedFor", Ok(TVal::Num(segment_speed_for_frames(&seg, sf)))),
+				("split", Ok(split_take_edit(&a, fr).unwrap_or_else(|| a.clone()))),
+				("trim", trim_take_edit(&a, &g("ts"), &g("te"))),
+				("toSource", timeline_to_source(&a, fr).map(TVal::Num).ok_or_else(|| engine("reading 'timelineEnd'"))),
+				("toTimeline", Ok(source_to_timeline(&a, toward).map(TVal::Num).unwrap_or(TVal::Null))),
+				("remap", remap_frame_keys(&keys, &a, &b)),
+				("remove", Ok(remove_segment(&a, &id).unwrap_or_else(|| a.clone()))),
+				("duration", Ok(TVal::Num(take_edit_duration(&a)))),
+				("identity", Ok(TVal::Bool(is_identity_edit(&a, frames)))),
+				("normalize", Ok(normalize_take_edit(&a, frames))),
+			];
+			for (k, v) in got {
+				let want = c.get(k).unwrap();
+				let ok = match (want.get("thrown").and_then(Value::as_str), &v) {
+					(Some(m), Err(e)) => e.message == m,
+					(None, Ok(v)) => crate::trace::same(&val(want.get("ret").unwrap_or(&Value::Null)), v).is_none(),
+					_ => false,
+				};
+				if ok {
+					same += 1;
+				} else {
+					differ.push(format!("case {i} {k}: want {want:?} got {v:?}"));
+				}
+			}
+		}
+		println!("widened edit ops: {same} same, {} differ", differ.len());
+		for d in differ.iter().take(12) {
 			println!("  {d}");
 		}
 		assert!(differ.is_empty());

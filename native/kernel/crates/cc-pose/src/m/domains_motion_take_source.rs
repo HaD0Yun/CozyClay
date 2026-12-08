@@ -86,7 +86,7 @@ pub fn normalize_take_source(value: &TVal) -> TVal {
 	let people_ok = js::plain(people)
 		&& match people {
 			TVal::Obj(f) => f.iter().all(|(_, p)| {
-				js::plain(p) && matches!(p.get("names"), TVal::Arr(_)) && matches!(p.get("P"), TVal::Arr(_)) && (js::arr(p.get("P")).len() as f64) == p.get("frames").num() * js::arr(p.get("names")).len() as f64
+				js::plain(p) && matches!(p.get("names"), TVal::Arr(_)) && matches!(p.get("P"), TVal::Arr(_)) && (js::arr(p.get("P")).len() as f64) == p.get("frames").num() * js::arr(p.get("names")).len() as f64 * 3.0
 			}),
 			_ => true,
 		};
@@ -121,7 +121,12 @@ pub fn saved_take_source(descriptor: &TVal) -> TVal {
 	if !source.truthy() {
 		return TVal::Null;
 	}
-	let mut out = js::copy(source);
+	// `{ ...source }`: a string spreads its characters and an array its items by index (a saved source is an object)
+	let mut out = match source {
+		TVal::Str(text) => TVal::Obj(text.encode_utf16().enumerate().map(|(i, u)| (i.to_string(), TVal::Str(String::from_utf16_lossy(&[u])))).collect()),
+		TVal::Arr(items) => TVal::Obj(items.iter().enumerate().map(|(i, x)| (i.to_string(), x.clone())).collect()),
+		_ => js::copy(source),
+	};
 	js::set(&mut out, "takeId", descriptor.get("studioTakeId").clone());
 	if descriptor.get("edit").truthy() {
 		js::set(&mut out, "edit", descriptor.get("edit").clone());
@@ -201,3 +206,41 @@ pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 	}),
 	("savedTakeSource", |c: &mut Call| -> Res<TVal> { Ok(saved_take_source(c.arg(0))) }),
 ];
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use cc_doc::json;
+
+	/// normalizeTakeSource, savedTakeSource and takeSource (with motionScene's answer) on a valid source and
+	/// descriptor mutated field by field, against the JS's answers (made by the review's source-cases.mjs):
+	///   CC_POSE_SOURCE_CASES=<source-cases.json> cargo test -j 2 -p cc-pose --lib source_cases -- --nocapture
+	#[test]
+	fn source_cases() {
+		let Some(path) = std::env::var_os("CC_POSE_SOURCE_CASES") else { return };
+		let cases = json::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+		let (mut same, mut differ) = (0, Vec::new());
+		for (i, c) in cases.as_arr().unwrap().iter().enumerate() {
+			let g = |k: &str| js::from_case(c.get(k).unwrap());
+			let mut got = vec![("normalize", normalize_take_source(&g("v"))), ("saved", saved_take_source(&g("descriptor")))];
+			if g("source").get("thrown").is_nullish() {
+				got.push(("source", take_source_with_scene(&g("take"), &g("scene"))));
+			}
+			for (k, v) in got {
+				let want = g(k);
+				if !want.get("thrown").is_nullish() {
+					differ.push(format!("case {i} {k}: the JS threw"));
+				} else if let Some(d) = crate::trace::same(want.get("ret"), &v) {
+					differ.push(format!("case {i} {k}: {d:?}"));
+				} else {
+					same += 1;
+				}
+			}
+		}
+		println!("source cases: {same} same, {} differ", differ.len());
+		for d in differ.iter().take(10) {
+			println!("  {d}");
+		}
+		assert!(differ.is_empty());
+	}
+}

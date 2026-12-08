@@ -27,9 +27,21 @@ fn is_fix_key(key: Option<&TVal>) -> bool {
 fn is_rest_key(key: Option<&TVal>) -> bool {
 	key.is_some_and(|k| k.get("fix").get("kf").truthy() && k.get("fix").get("rest").truthy())
 }
-/// fix-weight.js `partOf(track)` (lane pose-ik): the recorded answer under a trace check.
+/// fix-weight.js `partOf(track)` (lane pose-ik, a stub on this branch): the recorded answer under a trace check, else
+/// this small copy of its one line (the join routes it to the pose-ik port).
 fn part_of(track: &str) -> TVal {
-	trace::answer("motion/fix-weight.js#partOf").unwrap_or_else(|| super::motion_fix_weight::part_of(track))
+	trace::answer("motion/fix-weight.js#partOf").unwrap_or_else(|| {
+		let part = match track {
+			"neck" | "head" => "head",
+			"hips" | "spine" | "chest" => "torso",
+			"leftFoot" | "leftKnee" => "leftLeg",
+			"rightFoot" | "rightKnee" => "rightLeg",
+			t if t.starts_with("left") => "leftArm",
+			t if t.starts_with("right") => "rightArm",
+			_ => "other",
+		};
+		TVal::Str(part.into())
+	})
 }
 
 thread_local! {
@@ -141,7 +153,7 @@ fn drop_at(keys: &mut TVal, frame: f64, track: &str) {
 /// `framesOf(keys, track)`: the frames `track` has a key on, in order.
 fn frames_of(keys: &TVal, track: &str) -> Vec<f64> {
 	let mut out: Vec<f64> = map_entries(keys).iter().filter(|(_, e)| map_get(e, &TVal::Str(track.into())).is_some()).map(|(f, _)| f.num()).collect();
-	out.sort_by(|a, b| (a - b).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
+	js::sort_by(&mut out, |a, b| a - b);
 	out
 }
 /// `partTracks(keys, part, at)`: the fix-keyed tracks of `part` (every one when `at` is None, else those keyed there).
@@ -492,3 +504,79 @@ fn recorded_bake(a: &TVal) -> Res<TVal> {
 
 /// The trace adapters: each runs one function on a recorded call (src/trace.rs).
 pub const ADAPTERS: &[(&str, trace::Adapter)] = &[("bakeFixIsland", |c: &mut Call| -> Res<TVal> { recorded_bake(&c.arg(0).clone()) })];
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::m::domains_motion_motion_intent_codec::decode_motion_keys;
+	use cc_doc::json::{self, Value};
+
+	/// The edits on saved rows, as the JS owner hands them: decoded keys in, the set keys encoded out.
+	struct Rows {
+		rows: TVal,
+		frames: Option<f64>,
+		sets: Vec<TVal>,
+	}
+	impl FixHost for Rows {
+		fn fix_mode_on(&mut self) -> bool {
+			true
+		}
+		fn active_character(&mut self) -> TVal {
+			TVal::Str("c1".into())
+		}
+		fn bake_ik_drag_key(&mut self, _: f64, _: &TVal) -> TVal {
+			TVal::Null
+		}
+		fn layer(&mut self, _: &TVal) -> TVal {
+			js::obj(vec![("ikKeys", self.rows.clone())])
+		}
+		fn keys(&mut self, _: &TVal) -> TVal {
+			decode_motion_keys(&self.rows)
+		}
+		fn motion_frames(&mut self, _: &TVal) -> Option<f64> {
+			self.frames
+		}
+		fn set_keys(&mut self, _: &TVal, keys: TVal, _: &TVal) -> Res<()> {
+			self.sets.push(try_encode_motion_keys(&keys)?);
+			Ok(())
+		}
+		fn notify(&mut self, _: String) {}
+	}
+
+	/// moveFixKey (move and copy), removeFixKey and addRestKey on random saved rows, against the JS's answers and the
+	/// rows it sets, fix ids by first appearance (made by the review's fix-edits.mjs):
+	///   CC_POSE_FIX_EDITS=<fix-edits.json> cargo test -j 2 -p cc-pose --lib fix_edits -- --nocapture
+	#[test]
+	fn fix_edits() {
+		let Some(path) = std::env::var_os("CC_POSE_FIX_EDITS") else { return };
+		let cases = json::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+		let (mut same, mut differ) = (0, Vec::new());
+		for (i, c) in cases.as_arr().unwrap().iter().enumerate() {
+			let g = |k: &str| js::from_case(c.get(k).unwrap());
+			let mut host = Rows { rows: g("ikKeys"), frames: c.get("frames").and_then(Value::as_f64), sets: Vec::new() };
+			let (part, from, to) = (g("part"), g("from").num(), g("to").num());
+			let got = match g("op").str() {
+				"move" => move_fix_key(&mut host, &TVal::Str("c1".into()), &part, from, to, false),
+				"copy" => move_fix_key(&mut host, &TVal::Str("c1".into()), &part, from, to, true),
+				"remove" => remove_fix_key(&mut host, &TVal::Str("c1".into()), &part, from),
+				_ => add_rest_key(&mut host, &TVal::Str("c1".into()), &part, to),
+			};
+			let want = g("ret");
+			let ok_ret = match (&got, want.get("ret")) {
+				(Ok(b), TVal::Bool(w)) => b == w,
+				_ => false,
+			};
+			let want_sets = TVal::Arr(js::arr(&g("sets")).iter().map(canonical_ids).collect());
+			let got_sets = TVal::Arr(host.sets.iter().map(canonical_ids).collect());
+			match (ok_ret, crate::trace::same(&want_sets, &got_sets)) {
+				(true, None) => same += 1,
+				(r, d) => differ.push(format!("case {i} {}: answer same {r}, rows {d:?}", g("op").str())),
+			}
+		}
+		println!("fix edits: {same} same, {} differ", differ.len());
+		for d in differ.iter().take(10) {
+			println!("  {d}");
+		}
+		assert!(differ.is_empty());
+	}
+}

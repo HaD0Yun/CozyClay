@@ -49,10 +49,10 @@ fn key_vector(p: &TVal) -> TVal {
 fn key_quaternion(q: &TVal) -> TVal {
 	js::obj(vec![("x", comp(q, "x")), ("y", comp(q, "y")), ("z", comp(q, "z")), ("w", comp(q, "w"))])
 }
-/// `[...iterable].map(read)`; an engine error where the value is not iterable.
+/// `list.map(read)` of a key's list: an engine error where it is not a list, or an item is null or undefined (`p.x`).
 fn map_list(list: &TVal, read: fn(&TVal) -> TVal) -> Res<TVal> {
 	match list {
-		TVal::Arr(a) | TVal::Set(a) => Ok(TVal::Arr(a.iter().map(read).collect())),
+		TVal::Arr(a) => a.iter().map(|item| if item.is_nullish() { Err(js::type_error("Cannot read properties of null (reading 'x')")) } else { Ok(read(item)) }).collect::<Res<Vec<_>>>().map(TVal::Arr),
 		_ => Err(js::type_error("key.q.map is not a function")),
 	}
 }
@@ -120,10 +120,7 @@ fn optional_fields(key: &TVal, out: &mut TVal, base_q: Option<TVal>, base_pos: O
 }
 
 fn sort_by_frame(mut rows: Vec<(TVal, TVal)>) -> Vec<(TVal, TVal)> {
-	rows.sort_by(|(a, _), (b, _)| {
-		let d = a.num() - b.num();
-		d.partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal)
-	});
+	js::sort_by(&mut rows, |(a, _), (b, _)| js::to_number(a) - js::to_number(b));
 	rows
 }
 
@@ -189,13 +186,23 @@ fn all(list: &TVal, read: fn(&TVal) -> Option<TVal>) -> Option<TVal> {
 
 /// `decodeMotionKeys(rows)`: the saved rows as frame -> (track -> key) with THREE values; rows and keys the Studio
 /// cannot read are left out.
+/// (An empty Map where the JS throws: saved rows that are neither a list nor null; `try_decode_motion_keys` keeps the
+/// throw.)
 pub fn decode_motion_keys(rows: &TVal) -> TVal {
+	try_decode_motion_keys(rows).unwrap_or(TVal::Map(Vec::new()))
+}
+
+/// `decodeMotionKeys(rows)`, its throw kept (`(rows ?? []).filter` of a value that is not a list).
+pub fn try_decode_motion_keys(rows: &TVal) -> Res<TVal> {
+	if !matches!(rows, TVal::Arr(_) | TVal::Undef | TVal::Null) {
+		return Err(js::type_error("(rows ?? []).filter is not a function"));
+	}
 	let readable = |row: &TVal| js::object(row) && js::finite(row.get("frame")) && js::object(row.get("tracks"));
 	let list: &[TVal] = match rows {
 		TVal::Arr(a) => a,
 		_ => &[],
 	};
-	new_map(list.iter().filter(|r| readable(r)).map(|row| {
+	Ok(new_map(list.iter().filter(|r| readable(r)).map(|row| {
 		let tracks = new_map(object_entries(row.get("tracks")).into_iter().filter(|(_, key)| js::object(key)).map(|(track, key)| {
 			let q = if key.get("q").truthy() { all(key.get("q"), read_q).unwrap_or(TVal::Null) } else { TVal::Null };
 			let p = if key.get("p").truthy() { read_p(key.get("p")).unwrap_or(TVal::Null) } else { TVal::Null };
@@ -207,7 +214,7 @@ pub fn decode_motion_keys(rows: &TVal) -> TVal {
 			(TVal::Str(track), k)
 		}));
 		(row.get("frame").clone(), tracks)
-	}))
+	})))
 }
 
 /// `cloneRangePin(pin)`: the pin with its own copy of the target (undefined where the JS throws: no target).
@@ -308,10 +315,83 @@ pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 	("sameMotionIntent", |c: &mut Call| -> Res<TVal> { Ok(trace::to_tval(same_motion_intent(c.arg(0), c.arg(1)))) }),
 	("emptyMotionLayer", |c: &mut Call| -> Res<TVal> { Ok(empty_motion_layer(trace::string(c.arg(0)))) }),
 	("encodeMotionKeys", |c: &mut Call| -> Res<TVal> { try_encode_motion_keys(c.arg(0)) }),
-	("decodeMotionKeys", |c: &mut Call| -> Res<TVal> { Ok(decode_motion_keys(c.arg(0))) }),
+	("decodeMotionKeys", |c: &mut Call| -> Res<TVal> { try_decode_motion_keys(c.arg(0)) }),
 	("cloneRangePin", |c: &mut Call| -> Res<TVal> { try_clone_range_pin(c.arg(0)) }),
 	("encodeRangePins", |c: &mut Call| -> Res<TVal> { try_encode_range_pins(c.arg(0)) }),
 	("decodeRangePins", |c: &mut Call| -> Res<TVal> { try_decode_range_pins(c.arg(0)) }),
 	("encodeRangePinResiduals", |c: &mut Call| -> Res<TVal> { Ok(encode_range_pin_residuals(c.arg(0))) }),
 	("decodeRangePinResiduals", |c: &mut Call| -> Res<TVal> { Ok(decode_range_pin_residuals(c.arg(0))) }),
 ];
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use cc_doc::json;
+
+	/// A decoded Map as [[key, value]] pairs, THREE values as plain { x, y, z(, w) } (how codec-cases.mjs writes them).
+	fn flat(v: &TVal) -> TVal {
+		match v {
+			TVal::Map(e) => TVal::Arr(e.iter().map(|(k, x)| TVal::Arr(vec![k.clone(), flat(x)])).collect()),
+			TVal::Quat(_) | TVal::V4(_) => key_quaternion(v),
+			TVal::V3(_) => key_vector(v),
+			TVal::Arr(a) => TVal::Arr(a.iter().map(flat).collect()),
+			TVal::Obj(f) => TVal::Obj(f.iter().map(|(k, x)| (k.clone(), flat(x))).collect()),
+			other => other.clone(),
+		}
+	}
+
+	/// decode and encode of saved key rows, range pins and residuals with every optional field and with fields the
+	/// Studio cannot read, against the JS's answers (made by the review's codec-cases.mjs):
+	///   CC_POSE_CODEC_CASES=<codec-cases.json> cargo test -j 2 -p cc-pose --lib codec_cases -- --nocapture
+	#[test]
+	fn codec_cases() {
+		let Some(path) = std::env::var_os("CC_POSE_CODEC_CASES") else { return };
+		let cases = json::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+		let (mut same, mut differ) = (0, Vec::new());
+		let mut kinds: Vec<(String, usize)> = Vec::new();
+		for (i, c) in cases.as_arr().unwrap().iter().enumerate() {
+			let g = |k: &str| js::from_case(c.get(k).unwrap());
+			let (rows, pins, residuals) = (g("rows"), g("pins"), g("residuals"));
+			let decoded = decode_motion_keys(&rows);
+			let input: Vec<(TVal, TVal)> = js::arr(&rows)
+				.iter()
+				.filter(|r| r.truthy() && js::object(r) && r.get("tracks").truthy() && js::object(r.get("tracks")))
+				.map(|r| (r.get("frame").clone(), new_map(object_entries(r.get("tracks")).into_iter().filter(|(_, k)| k.truthy() && js::object(k)).map(|(t, k)| (TVal::Str(t), k)))))
+				.collect();
+			let got: Vec<(&str, Res<TVal>)> = vec![
+				("decoded", try_decode_motion_keys(&rows).map(|d| flat(&d))),
+				("again", try_encode_motion_keys(&decoded)),
+				("encodedRows", try_encode_motion_keys(&new_map(input))),
+				("pinsOut", try_encode_range_pins(&pins)),
+				("pinsIn", try_decode_range_pins(&pins).map(|m| flat(&m))),
+				("resOut", Ok(encode_range_pin_residuals(&residuals))),
+				("resIn", Ok(flat(&decode_range_pin_residuals(&residuals)))),
+			];
+			for (k, v) in got {
+				let want = g(k);
+				if want.is_nullish() {
+					continue;
+				}
+				let ok = match (&v, want.get("thrown").is_nullish()) {
+					(Err(_), false) => true,
+					(Ok(v), true) => crate::trace::same(want.get("ret"), v).is_none(),
+					_ => false,
+				};
+				if ok {
+					same += 1;
+				} else {
+					match kinds.iter_mut().find(|(n, _)| n == k) {
+						Some(e) => e.1 += 1,
+						None => kinds.push((k.to_string(), 1)),
+					}
+					differ.push(format!("case {i} {k}: want {:?} got {v:?}", want));
+				}
+			}
+		}
+		println!("codec cases: {same} same, {} differ {kinds:?}", differ.len());
+		for d in differ.iter().take(8) {
+			println!("  {}", d.chars().take(400).collect::<String>());
+		}
+		assert!(differ.is_empty());
+	}
+}

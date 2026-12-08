@@ -188,4 +188,70 @@ mod tests {
 		let all = super::timing_declarations();
 		println!("DECLARATIONS {}", super::js::to_value(&crate::trace::TVal::Arr(all)).to_json());
 	}
+
+	/// The actions' run on generated takes, edits, IK keys and arguments, against the JS's receipts, refusals, writes
+	/// and synced shots (made by the review's timing-runs.mjs):
+	///   CC_POSE_TIMING_RUNS=<timing-runs.json> cargo test -j 2 -p cc-pose --lib timing_runs -- --nocapture
+	#[test]
+	fn timing_runs() {
+		use super::*;
+		use cc_doc::json::{self, Value};
+		let Some(path) = std::env::var_os("CC_POSE_TIMING_RUNS") else { return };
+		let val = js::from_case;
+		struct Mock {
+			layer: TVal,
+			full: TVal,
+			probe: TVal,
+			calls: Vec<TVal>,
+		}
+		impl TimingPorts for Mock {
+			fn character_of(&mut self, id: &TVal) -> Res<()> {
+				if id == &TVal::Str("c1".into()) {
+					Ok(())
+				} else {
+					Err(fail("STALE_TARGET", format!("Character {} is not in this scene.", js::text(id))))
+				}
+			}
+			fn layer(&mut self, _: &TVal) -> TVal {
+				self.layer.clone()
+			}
+			fn full_motion(&mut self, _: &TVal) -> TVal {
+				self.full.clone()
+			}
+			fn write_layer(&mut self, id: &TVal, take: TVal, ik_keys: TVal) {
+				self.calls.push(TVal::Arr(vec![TVal::Str("write".into()), id.clone(), take, ik_keys]));
+			}
+			fn sync_timeline(&mut self, old_end: f64, new_end: f64) {
+				self.calls.push(TVal::Arr(vec![TVal::Str("sync".into()), shots_following_take(&self.probe, old_end, new_end)]));
+			}
+		}
+		let doc = json::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+		let probe = val(doc.get("probe").unwrap());
+		let (mut same, mut differ) = (0, Vec::new());
+		for (i, c) in doc.get("cases").and_then(Value::as_arr).unwrap().iter().enumerate() {
+			let g = |k: &str| val(c.get(k).unwrap());
+			let mut mock = Mock { layer: js::obj(vec![("take", g("take")), ("ikKeys", g("ikKeys"))]), full: g("full"), probe: probe.clone(), calls: Vec::new() };
+			let got = run_timing(&mut mock, g("action").str(), &g("args"));
+			let want = g("result");
+			let ok_result = match (&got, want.get("thrown")) {
+				(Err(e), TVal::Obj(_)) => {
+					let t = want.get("thrown");
+					e.name == t.get("name").str() && e.message == t.get("message").str() && e.code.as_deref() == if t.get("code").is_nullish() { None } else { Some(t.get("code").str()) }
+				}
+				(Ok(r), TVal::Undef) => crate::trace::same(want.get("ret"), r).is_none(),
+				_ => false,
+			};
+			let ok_calls = crate::trace::same(&g("calls"), &TVal::Arr(mock.calls.clone())).map(|d| format!("{d:?}"));
+			if ok_result && ok_calls.is_none() {
+				same += 1;
+			} else {
+				differ.push(format!("case {i} {}: result ok {ok_result}, calls {ok_calls:?}, got {got:?}", g("action").str()));
+			}
+		}
+		println!("timing runs: {same} same, {} differ", differ.len());
+		for d in differ.iter().take(10) {
+			println!("  {d}");
+		}
+		assert!(differ.is_empty());
+	}
 }

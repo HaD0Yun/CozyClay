@@ -120,7 +120,7 @@ pub fn pose_keys_spec(host: &mut dyn PoseFillHost, entry: &TVal, ik_keys: &TVal,
 	let last = frames.last().copied().unwrap_or(f64::NAN);
 	let spec = authored_spec(frame_count.max(last + 1.0), &keys, AUTHORED_LABEL);
 	let mut sorted = keyed;
-	sorted.sort_by(|a, b| (a.num() - b.num()).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
+	js::sort_by(&mut sorted, |a, b| js::to_number(a) - js::to_number(b));
 	Ok(js::obj(vec![("spec", spec), ("frames", TVal::Arr(frames.into_iter().map(TVal::Num).collect())), ("keyed", TVal::Arr(sorted))]))
 }
 

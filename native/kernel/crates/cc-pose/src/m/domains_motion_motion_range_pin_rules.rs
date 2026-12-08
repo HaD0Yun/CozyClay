@@ -101,7 +101,14 @@ fn overlapping(draft: &TVal, state: &TVal) -> Option<TVal> {
 		pin.get("id") != draft.get("id") && {
 			let mine = range_pin_tracks(pin);
 			mine.iter().any(|t| range_pin_tracks(draft).contains(t))
-		} && pin.get("startFrame").num().max(draft.get("startFrame").num()) <= pin.get("endFrame").num().min(draft.get("endFrame").num())
+		} && {
+			// Math.max / Math.min: a NaN (a frame not set) gives NaN, which meets nothing
+			let (a, b) = (pin.get("startFrame").num(), draft.get("startFrame").num());
+			let (c, d) = (pin.get("endFrame").num(), draft.get("endFrame").num());
+			let start = if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) };
+			let end = if c.is_nan() || d.is_nan() { f64::NAN } else { c.min(d) };
+			start <= end
+		}
 	})
 }
 
