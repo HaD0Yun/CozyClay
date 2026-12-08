@@ -134,6 +134,8 @@ fn main() {
 					if let Ok((ml, _)) = &mine {
 						for (who, l) in [("mine", ml), ("js", &jl)] {
 							println!("{who} look {:?} exposure {} fog {:?} env {}", l.look.tone_mapping, l.look.exposure, l.look.fog, l.look.environment_intensity);
+							let shown: Vec<_> = l.items.iter().filter(|i| i.visible && i.layer != Layer::ViewOnly).collect();
+							println!("{who} items {} cast {} receive {} instances {}", shown.len(), shown.iter().filter(|i| i.cast_shadow).count(), shown.iter().filter(|i| i.receive_shadow).count(), l.ext.instances.len());
 							for li in &l.lights {
 								println!("  {who} {:?}", light_key(li));
 							}

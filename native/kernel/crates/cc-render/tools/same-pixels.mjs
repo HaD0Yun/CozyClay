@@ -1,6 +1,7 @@
 // The measure lane's own native-against-WASM check, wider than tools/same-surfaces.mjs: for every document of a
-// corpus (crates/cc-measure/tools/corpus.mjs), `measure` and `render` of the plan, of each shot at its first, middle
-// and last frame, and a sheet, through `cozykernel serve` and through the WASM module. Run from native/kernel after
+// corpus (crates/cc-measure/tools/corpus.mjs), `measure` and `render` of the plan and of a sheet of each shot, through
+// `cozykernel serve` and through the WASM module. A picture through a shot camera is drawn by the native binary on
+// its GPU (crates/cc-cli/src/pictures.rs) and refused by the WASM module, so it is not compared here. Run from native/kernel after
 // both release builds:
 //   node crates/cc-render/tools/same-pixels.mjs <corpus dir> [documents=60]
 import { readFileSync, readdirSync } from "node:fs";
@@ -17,7 +18,6 @@ for (const name of names) {
 	const session = name;
 	calls.push({ method: "open", session, params: { document } }, { method: "measure", session, params: { frames: [5, 77] } }, { method: "render", session, params: { view: "plan", width: 160, height: 90 } });
 	for (const shot of document.scenes.scenes[0].shotDocument?.shots ?? []) {
-		for (const frame of [shot.startFrame, Math.round((shot.startFrame + shot.endFrame) / 2), shot.endFrame]) calls.push({ method: "render", session, params: { shot: shot.id, frame, width: 192, height: 108 } });
 		calls.push({ method: "render", session, params: { view: "sheet", shot: shot.id, frames: [shot.startFrame, shot.endFrame], width: 256, height: 96 } });
 	}
 	calls.push({ method: "close", session });

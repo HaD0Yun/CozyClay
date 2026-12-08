@@ -813,3 +813,25 @@ list alone, JSON or the same written as a JavaScript object literal, on one line
   { host }] }`, for a host's replay and an oracle.
 - The host (`bin/agent/human-kernel-tools.mjs`) sends `make: true` unless `COZYCLAY_JS_SHAPES=1`, passes `made` to the
   eval as it is, makes the rest with the JS functions, and counts both (`onShapes`, the headless result's `made`).
+
+## 15 The Studio's pictures are drawn on the GPU (lane bind-video, PORT-BIND.md)
+
+- `render` through a shot camera (`shot`, the shot that owns `frame`, `view: "timeline"`), `frames` of those views
+  and `cozykernel video` draw the Studio's picture: the document at the frame through cc-view's draw list with the
+  export camera of the frame, bound by cc-viewport (looks, sculpt meshes from cc-shape, lights and shadows, the
+  stage set, effects), with the finish look of the project's form, drawn by cc-gpu's pass graph on the machine's GPU
+  (Metal on macOS, Vulkan on Linux), the code in `crates/cc-viewport/src/picture.rs` and `crates/cc-cli/src/pictures.rs`.
+  They used to be cc-render's boxes. The plan (`view: "plan"`) and the sheet (`view: "sheet"`) stay the kernel's
+  diagrams (cc-render), as before.
+- A new field `toon` (default true): the Studio's view setting "Toon look"; false draws the stock picture (with the
+  stage's contact occlusion where its `ao` > 0). A box project draws its plain look either way. cozykernel's flag
+  `--toon on|off`.
+- Only the native binary draws them: the kernel built without its pictures (the WASM module built from this tree, the
+  kernel's own tests) answers `UNSUPPORTED` with that reason (the committed `src/kernel/cc-kernel.wasm` predates this
+  section; no page code asks it for a picture). A machine whose only adapter is missing or a software one answers
+  `UNSUPPORTED` with the cause: nothing is drawn on the CPU in its place.
+- `frames` answers `{ files, renderer }`: `renderer` says what drew them (`sign` "kernel-picture-cc-gpu", backend,
+  adapter, driver, frames, milliseconds, the programs drawn around). `cozykernel video` answers the same `renderer`
+  and pipes `rawvideo rgba`. With `COZYKERNEL_PICTURES_LOG=<file>` each range drawn appends that record as one line.
+- What the agent sees: the `render` tool's shot picture (`render { shot, frame }`) is now the Studio's picture of the
+  shot, not boxes; its plan and sheet are unchanged.

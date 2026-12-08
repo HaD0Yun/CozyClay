@@ -2,6 +2,9 @@
 //! list (cc-viewport picture.rs) drawn by cc-gpu's pass graph on a headless device (Metal on macOS, Vulkan on Linux),
 //! read back as RGBA rows top first. The device opens at the first picture asked, once per process. A machine with no
 //! GPU adapter, or only a software one, is refused with the cause: nothing falls back to drawing on the CPU.
+//!
+//! With COZYKERNEL_PICTURES_LOG=<file> each range drawn appends one JSON line to that file: what drew it (`info`) and
+//! the frames, so a run that talks to cozykernel through other code (the measuring harness) can record the renderer.
 use cc_doc::{Document, ErrorCode, KernelError, KernelResult, Value};
 use cc_gpu::device::GpuRenderer;
 use cc_gpu::frame::{Output, Renderer, Target};
@@ -88,11 +91,15 @@ pub fn view_of(view: &PictureView) -> View {
 impl Pictures for GpuPictures {
 	fn draw(&mut self, doc: &Document, ask: &PictureAsk, take: &mut dyn FnMut(u32, &[u8]) -> KernelResult<()>) -> KernelResult<()> {
 		let view = view_of(&ask.view);
-		for frame in ask.from..=ask.to {
-			let rgba = self.draw_one(&doc.root, &Picture { frame, view: view.clone(), width: ask.width, height: ask.height, toon: ask.toon })?;
-			take(frame, &rgba)?;
-		}
-		Ok(())
+		let drawn = (|| {
+			for frame in ask.from..=ask.to {
+				let rgba = self.draw_one(&doc.root, &Picture { frame, view: view.clone(), width: ask.width, height: ask.height, toon: ask.toon })?;
+				take(frame, &rgba)?;
+			}
+			Ok(())
+		})();
+		log(&self.info(), ask, &drawn);
+		drawn
 	}
 
 	fn info(&self) -> Value {
@@ -118,4 +125,22 @@ impl Pictures for GpuPictures {
 /// Installs the GPU pictures into this thread's kernel (the binary does at start; its tests do the same).
 pub fn install() {
 	cc_kernel::set_pictures(Some(Box::new(GpuPictures::new())));
+}
+
+/// One line into COZYKERNEL_PICTURES_LOG (when set): the renderer, the range asked and how it ended.
+pub fn log(info: &Value, ask: &PictureAsk, drawn: &KernelResult<()>) {
+	let Some(path) = std::env::var_os("COZYKERNEL_PICTURES_LOG") else { return };
+	let line = Value::obj(vec![
+		("renderer", info.clone()),
+		("from", Value::num(ask.from as f64)),
+		("to", Value::num(ask.to as f64)),
+		("width", Value::num(ask.width as f64)),
+		("height", Value::num(ask.height as f64)),
+		("toon", Value::Bool(ask.toon)),
+		("error", drawn.as_ref().err().map_or(Value::Null, |e| e.to_value())),
+	]);
+	use std::io::Write;
+	if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+		let _ = writeln!(f, "{}", line.to_json());
+	}
 }

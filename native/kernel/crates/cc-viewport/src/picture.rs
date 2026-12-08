@@ -144,6 +144,7 @@ pub fn picture_draw(doc: &Value, picture: &Picture) -> Result<(DrawList, Report)
 	let show = EditorShow::default();
 	let draw = cc_view::scene::draw_at(&vdoc, picture.frame, &cams, &setup, &show);
 	let (mut list, report) = gpu_list(&draw, scene);
+	object_light_shadows(&mut list, &draw, scene, picture.frame);
 	// the capture camera's layers: an item is in the picture when it is on a layer the camera draws
 	let mask = cc_gpu::capture::capture_layers(SHOT_CAMERA_LAYERS);
 	for (item, info) in list.items.iter_mut().zip(&draw.info) {
@@ -162,11 +163,54 @@ pub fn picture_draw(doc: &Value, picture: &Picture) -> Result<(DrawList, Report)
 		*f = far as f32;
 	}
 	// the finish look: stage-finish-view.jsx's choice for the project's form and the view setting
-	list.look.passes = cc_view::scene::finish_look::passes_for(&stage, doc.get("form").and_then(Value::as_str), picture.toon);
+	let form = doc.get("form").and_then(Value::as_str);
+	list.look.passes = cc_view::scene::finish_look::passes_for(&stage, form, picture.toon);
+	// the look's surface layer (stage-finish-surface.js reads FINISH_LOOKS[look].surface; the device reads it from the
+	// finish pass, device.rs `surface_of_list`), which `finish::stage_pass` does not carry
+	if let Some(look) = cc_gpu::composite::look_for(form, picture.toon).and_then(cc_gpu::finish::finish_look) {
+		for pass in list.look.passes.iter_mut().filter(|p| p.program == "stage-finish.js") {
+			pass.params.extend(surface_params(&look.surface));
+		}
+	}
 	Ok((list, report))
 }
 
 /// The draw list of `doc` for `picture`.
 pub fn picture_list(doc: &Value, picture: &Picture) -> Result<DrawList, String> {
 	picture_draw(doc, picture).map(|(list, _)| list).map_err(|e| e.message().to_string())
+}
+
+/// A finish look's surface layer as the finish pass's params (`surface.plain`, `surface.bands.<key>` with the JS keys).
+pub fn surface_params(surface: &cc_gpu::finish::Surface) -> Vec<(String, cc_gpu::frame::Param)> {
+	use cc_gpu::frame::Param;
+	match surface {
+		cc_gpu::finish::Surface::Plain => vec![("surface.plain".into(), Param::Bool(true))],
+		cc_gpu::finish::Surface::Bands { level, fill, pool, pool_at, pool_soft, reach } => [("level", level), ("fill", fill), ("pool", pool), ("poolAt", pool_at), ("poolSoft", pool_soft), ("reach", reach)].into_iter().map(|(k, v)| (format!("surface.bands.{k}"), Param::Float(*v as f32))).collect(),
+	}
+}
+
+/// The shadows of the light objects (scene-lights.jsx makeLight, scene-light-place.js placeSceneLight): cc-view hands
+/// each light with `shadow: None` and list.rs gives the stage rig's its shadow; a light object that casts (within the
+/// page's cap, lights.js practicalShadows) gets the shadow `cc_gpu::lights::object_light` makes for its record at
+/// the light's world place.
+pub fn object_light_shadows(list: &mut DrawList, draw: &cc_view::scene::SceneDraw, scene: &Value, frame: u32) {
+	use cc_gpu::frame::Light;
+	let objects = scene.get("objects").and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
+	let (casting, _, _) = cc_gpu::lights::practical_shadows(&objects);
+	for (i, light) in list.lights.iter_mut().enumerate() {
+		let Some(owner) = draw.light_owners.get(i) else { continue };
+		let Some(id) = owner.get("sceneObjectId").and_then(Value::as_str) else { continue };
+		let Some(object) = objects.iter().find(|o| o.get("id").and_then(Value::as_str) == Some(id)) else { continue };
+		let Some(world) = draw.lights.get(i).and_then(|l| l.get("world")).and_then(Value::as_arr).filter(|w| w.len() == 16) else { continue };
+		let world: [f32; 16] = std::array::from_fn(|k| world[k].as_f64().unwrap_or(0.0) as f32);
+		let allowed = casting.iter().any(|c| c.as_str() == Some(id));
+		let made = cc_gpu::lights::object_light(object, &world, frame, allowed);
+		let shadow = match &made {
+			Some(Light::Directional { shadow, .. } | Light::Point { shadow, .. } | Light::Spot { shadow, .. }) => shadow.clone(),
+			_ => None,
+		};
+		if let Light::Directional { shadow: s, .. } | Light::Point { shadow: s, .. } | Light::Spot { shadow: s, .. } = light {
+			*s = shadow;
+		}
+	}
 }

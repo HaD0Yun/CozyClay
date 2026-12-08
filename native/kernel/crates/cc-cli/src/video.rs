@@ -149,6 +149,8 @@ pub fn video_file(flags: &Flags) -> i32 {
 		}
 		text
 	});
+	// the frames the GPU drew and its milliseconds (render_range's report)
+	let mut timing = (0u32, 0f64);
 	let drawn: Result<u32, KernelError> = {
 		let Some(pipe) = ffmpeg.stdin.take() else { return refused("IO", "ffmpeg took no input") };
 		let mut pipe = std::io::BufWriter::with_capacity(1 << 20, pipe);
@@ -166,11 +168,17 @@ pub fn video_file(flags: &Flags) -> i32 {
 			let mut lists = Lists { doc: &doc.root, view: view.clone(), width, height, toon, refusal: None };
 			let mut sink = RawSink::new(&mut pipe);
 			let range = cc_cli::pictures::with_renderer(|r| r.render_range(&mut lists, from, to, fps as f32, Target { width, height }, &mut sink).map_err(|e| KernelError::new(ErrorCode::Io, e.0)));
-			match (range, lists.refusal) {
-				(Ok(report), _) => Ok(report.frames),
+			let drawn = match (range, lists.refusal) {
+				(Ok(report), _) => {
+					timing = (report.frames, report.draw_ms);
+					Ok(report.frames)
+				}
 				(Err(_), Some(first)) => Err(first),
 				(Err(e), None) => Err(e),
-			}
+			};
+			let ask = cc_kernel::PictureAsk { view: match &view { View::Timeline => cc_kernel::PictureView::Timeline, View::Shot(Some(id)) => cc_kernel::PictureView::Shot(id.clone()), _ => cc_kernel::PictureView::ShotAtFrame }, from, to, width, height, toon };
+			cc_cli::pictures::log(&cc_kernel::Pictures::info(&pictures), &ask, &drawn.as_ref().map(|_| ()).map_err(Clone::clone));
+			drawn
 		};
 		drop(pipe);
 		drawn
@@ -189,7 +197,14 @@ pub fn video_file(flags: &Flags) -> i32 {
 		}
 		Ok(frames) => match status {
 			Ok(s) if s.success() => {
-				let renderer = if view == View::Plan { Value::str("cc-render plan") } else { cc_kernel::Pictures::info(&pictures) };
+				let renderer = if view == View::Plan {
+					Value::str("cc-render plan")
+				} else {
+					let mut info = cc_kernel::Pictures::info(&pictures);
+					info.set("frames", Value::num(timing.0 as f64));
+					info.set("drawMs", Value::num((timing.1 * 10.0).round() / 10.0));
+					info
+				};
 				println!(
 					"{}",
 					Value::obj(vec![
