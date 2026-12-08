@@ -13,9 +13,9 @@
  * A solid kernel answers closed, consistently wound shells. Each geometry is
  * welded by position (the seams three.js leaves along a sphere's or a
  * cylinder's edge are not holes), and its normal, uv and colour ride along as
- * vertex properties. A geometry that is still not closed after the weld (an
- * open lathe, a ribbon) cannot be a solid. That boolean, like one that leaves
- * nothing or yields non-finite points, is skipped with a warning: the part is
+ * vertex properties. A geometry that is still not closed after the weld
+ * cannot be a solid. That boolean, like one that leaves nothing or yields
+ * non-finite points, is skipped with a warning: the part is
  * drawn as it was before that step instead of vanishing or breaking the build,
  * and the same recipe always skips the same step.
  *
@@ -26,9 +26,12 @@
 import * as THREE from "three";
 import Module from "manifold-3d";
 
-const kernel = await Module();
-kernel.setup();
-const { Manifold, Mesh } = kernel;
+/** The kernel's classes, or `failed` (the reason) when its .wasm could not load: every boolean is then skipped with that reason and
+ * the parts are drawn uncut, instead of the whole page failing to start. */
+const { Manifold, Mesh, failed } = await Module().then((kernel) => {
+	kernel.setup();
+	return kernel;
+}, (error) => ({ failed: `the solid kernel did not load: ${error?.message ?? error}` }));
 
 const OPERATIONS = { union: "add", subtract: "subtract", intersect: "intersect" };
 /** Carried through a boolean when both sides have them at the same item size,
@@ -234,9 +237,13 @@ function drawable(mesh, layout, sizes) {
 export function cutSculptGeometry(geometry, part, parts, build) {
 	const steps = parts.filter((step) => step.op && step.parent === part.id);
 	if (!steps.length) return geometry;
+	const skip = (step, reason) => console.warn(`sculpt: skipped ${step.op} "${step.id}" on "${part.id}" (${reason}); the part is drawn without that ${step.op === "union" ? "join" : "cut"}`);
+	if (failed) {
+		for (const step of steps) skip(step, failed);
+		return geometry;
+	}
 	const parentInverse = new THREE.Matrix4().fromArray(part.matrix).invert();
 	const tools = steps.map((step) => build(step).applyMatrix4(new THREE.Matrix4().fromArray(step.matrix).premultiply(parentInverse)));
-	const skip = (step, reason) => console.warn(`sculpt: skipped ${step.op} "${step.id}" on "${part.id}" (${reason}); the part is drawn without that ${step.op === "union" ? "join" : "cut"}`);
 	try {
 		const drawn = tools.filter((tool) => tool.hasAttribute("position"));
 		for (const tool of drawn) lendColours(geometry, tool);

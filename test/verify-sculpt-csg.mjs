@@ -365,6 +365,32 @@ await check("the kernel's memory stays flat over many booleans, failed ones incl
 	assert.ok(grown < 32 * 1024 * 1024, `grew ${grown} bytes`);
 });
 
+await check("a kernel that cannot load skips every boolean with that reason and draws the parts uncut", async () => {
+	const { execFileSync } = await import("node:child_process");
+	// a fresh process whose kernel module rejects, as a page whose .wasm is blocked would see it
+	const hooks = `export async function resolve(specifier, context, next) {
+		if (specifier === "manifold-3d") return { shortCircuit: true, url: "data:text/javascript,export default () => Promise.reject(new Error('no wasm'))" };
+		return next(specifier, context);
+	}`;
+	const register = `import { register } from "node:module"; register(${JSON.stringify(`data:text/javascript,${encodeURIComponent(hooks)}`)});`;
+	const script = `
+		const { normalizeSculptRecipe, expandSculptParts } = await import(${JSON.stringify(new URL("../src/sculpt-recipe.js", import.meta.url).href)});
+		const { sculptPartGeometry } = await import(${JSON.stringify(new URL("../src/sculpt-geometry.js", import.meta.url).href)});
+		const { cutSculptGeometry } = await import(${JSON.stringify(new URL("../src/sculpt-csg.js", import.meta.url).href)});
+		const parts = expandSculptParts(normalizeSculptRecipe({ version: 1, parts: [{ id: "wall", shape: "box", size: [2, 2, 0.2], position: [0, 1, 0] },
+			{ id: "hole", shape: "box", parent: "wall", op: "subtract", size: [0.5, 0.5, 1] }, { id: "wing", shape: "box", parent: "wall", op: "union", size: [1, 1, 1], position: [1, 0, 0] }] }).recipe);
+		const warnings = []; console.warn = (...args) => warnings.push(args.join(" "));
+		const plain = sculptPartGeometry(parts[0]), count = plain.getAttribute("position").count;
+		const out = cutSculptGeometry(plain, parts[0], parts, sculptPartGeometry);
+		console.log(JSON.stringify({ same: out === plain, count: out.getAttribute("position").count === count, warnings }));`;
+	const answer = JSON.parse(execFileSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(register)}`, "--input-type=module", "-e", script], { encoding: "utf8" }).trim().split("\n").pop());
+	assert.equal(answer.same, true);
+	assert.equal(answer.count, true);
+	assert.equal(answer.warnings.length, 2);
+	for (const warning of answer.warnings) assert.match(warning, /the solid kernel did not load: no wasm/);
+	assert.match(answer.warnings[1], /drawn without that join/);
+});
+
 if (failures) {
 	console.log(`\n${failures} check(s) failed`);
 	process.exit(1);
