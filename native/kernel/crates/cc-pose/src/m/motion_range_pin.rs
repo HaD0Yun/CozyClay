@@ -9,7 +9,6 @@
 //! the other lane's function, or, while it is still a stub inside a trace check, the result the JS call recorded.
 //!
 //! This file also holds the small helpers the lane's other modules share (trace values as JS objects and Maps).
-use crate::m::motion_ik;
 use crate::trace::{self, Call, Res, Thrown, TVal};
 use crate::types::*;
 use crate::m::motion_physics_review::js_number;
@@ -243,31 +242,31 @@ fn exact_hinge() -> TVal {
 /// motion/ik.js solveIk(chain, target, { exactHinge: true }) (pose-ik).
 pub(crate) fn ik_solve_ik_exact(chain: &mut TVal, target: V3) {
 	let opts = exact_hinge();
-	callee_mut("motion/ik.js#solveIk", || { let _ = motion_ik::solve_ik(chain, target, &opts); });
+	callee_mut("motion/ik.js#solveIk", || { let _ = crate::bind::tv::solve_ik(chain, target, &opts); });
 }
 /// motion/ik.js solveMidJoint (pose-ik).
 pub(crate) fn ik_solve_mid_joint(chain: &mut TVal, target: V3) {
-	callee_mut("motion/ik.js#solveMidJoint", || { let _ = motion_ik::solve_mid_joint(chain, target); });
+	callee_mut("motion/ik.js#solveMidJoint", || { let _ = crate::bind::tv::solve_mid_joint(chain, target); });
 }
 /// motion/ik.js createIkState (pose-ik).
 pub(crate) fn ik_create_ik_state() -> TVal {
-	callee("motion/ik.js#createIkState", motion_ik::create_ik_state, |v| v)
+	callee("motion/ik.js#createIkState", crate::bind::tv::create_ik_state, |v| v)
 }
 /// motion/ik.js ikBakeKeyframe (pose-ik): bakes into `state`.
 pub(crate) fn ik_bake_keyframe(chains: &mut TVal, state: &mut TVal, frame: f64, fk_joints: &TVal, only: &TVal, base_positions: &TVal, base_quats: &TVal) {
-	callee_mut("motion/ik.js#ikBakeKeyframe", || { let _ = motion_ik::ik_bake_keyframe(chains, state, frame, fk_joints, only, base_positions, base_quats); });
+	callee_mut("motion/ik.js#ikBakeKeyframe", || { let _ = crate::bind::tv::ik_bake_keyframe(chains, state, frame, fk_joints, only, base_positions, base_quats); });
 }
 /// motion/ik.js ikTouch (pose-ik).
 pub(crate) fn ik_touch(state: &mut TVal, id: &str) {
-	callee_mut("motion/ik.js#ikTouch", || { let _ = motion_ik::ik_touch(state, id); });
+	callee_mut("motion/ik.js#ikTouch", || { let _ = crate::bind::tv::ik_touch(state, id); });
 }
 /// motion/ik.js clampIkTargetToFloor (pose-ik).
 pub(crate) fn ik_clamp_target_to_floor(track: &str, target: V3, floor_y: f64, heights: &TVal) -> V3 {
-	callee("motion/ik.js#clampIkTargetToFloor", || motion_ik::clamp_ik_target_to_floor(track, target, floor_y, heights), |v| trace::v3(&v))
+	callee("motion/ik.js#clampIkTargetToFloor", || crate::bind::tv::clamp_ik_target_to_floor(track, target, floor_y, heights), |v| trace::v3(&v))
 }
 /// motion/ik.js solveHipsTranslateToFloor (pose-ik).
 fn ik_solve_hips_translate_to_floor(joint: &mut TVal, delta: V3, start: V3, floor_y: f64, heights: &TVal, radii: &TVal) {
-	callee_mut("motion/ik.js#solveHipsTranslateToFloor", || { let _ = motion_ik::solve_hips_translate_to_floor(joint, delta, start, floor_y, heights, radii); });
+	callee_mut("motion/ik.js#solveHipsTranslateToFloor", || { let _ = crate::bind::tv::solve_hips_translate_to_floor(joint, delta, start, floor_y, heights, radii); });
 }
 
 // ---- range-pin.js ----

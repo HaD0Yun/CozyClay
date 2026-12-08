@@ -13,6 +13,8 @@ cc-render = { workspace = true }
 cc-motion = { workspace = true }
 # the object shape maker: the kernel makes a script's recipes itself (prepare { make })
 cc-shape = { workspace = true }
+# pose and IK editing: the pose method runs cc-pose on the session's document
+cc-pose = { workspace = true }
 
 # The kernel with the tests' measurement double, built for wasm32 by the determinism test.
 [[example]]
