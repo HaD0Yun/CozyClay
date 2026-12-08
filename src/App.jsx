@@ -329,6 +329,11 @@ const CHARACTER_SCALE_BOUNDS = elementByPath("character.scale");
 const AGENT_RECEIPT_HIGHLIGHT_MS = 2000;
 // The shot camera may aim straight up or down; the YXZ order keeps it from flipping there.
 const CAMERA_PITCH_LIMIT = Math.PI / 2;
+// The page switch COZYCLAY_KERNEL_VIEW=1 (vite.config.js, read at the dev server's start): the viewport is the kernel's
+// (src/kernel/view-shadow.js) and three.js is not mounted.
+const KERNEL_VIEW = import.meta.env.VITE_COZYCLAY_KERNEL_VIEW === "1";
+/** The three.js canvas's container box (react-three-fiber's), which the kernel's viewport canvas fills instead. */
+const KERNEL_HOST_STYLE = { position: "relative", width: "100%", height: "100%", overflow: "hidden", pointerEvents: "auto" };
 
 /**
  * Pose ONE cast member's rig at an absolute timeline frame: its own clip first,
@@ -661,6 +666,8 @@ export default function App() {
 	}
 	const stageRef = useRef();
 	const mainPaneRef = useRef();
+	// the page switch: where the kernel's viewport canvas goes, and what it calls back (selection, layout)
+	const kernelHostRef = useRef(null), kernelSelectRef = useRef(null), kernelLayoutRef = useRef({}), kernelPickedRef = useRef(null);
 	const insetPaneRef = useRef();
 	// The shot preview pane: the recording camera's framed output, rendered
 	// like an exported frame (no editing chrome) while the editor camera owns
@@ -1367,6 +1374,7 @@ export default function App() {
 
 	 
 
+	kernelSelectRef.current = (id) => { kernelPickedRef.current = id ?? ""; selectHierarchy(id ?? ""); };
 	function selectHierarchy(id) {
 		// A selection switch is the user starting something else: settle any open
 		// drag so its applied travel becomes one committed entry first (plan §6.3).
@@ -1735,7 +1743,9 @@ export default function App() {
 		return () => window.removeEventListener(PWA_UPDATE_EVENT, onUpdate);
 	}, []);
 	const glRecovery = useGlRecovery();
-	const webGlAvailable = useWebGlAvailable();
+	// The kernel viewport draws with WebGPU: no WebGL probe (it would open a GL context). KERNEL_VIEW never changes in a page.
+	// eslint-disable-next-line react-hooks/rules-of-hooks
+	const webGlAvailable = KERNEL_VIEW ? true : useWebGlAvailable();
 
 
 
@@ -2410,11 +2420,11 @@ export default function App() {
 	}, [projectForm, appContext]);
 	// The page switch COZYCLAY_KERNEL_VIEW=1 (vite.config.js, read at the dev server's start): every project kind runs on
 	// the scene kernel in the page (a human project through src/kernel/human-kernel.js, the same bridge as a box one),
-	// and the viewport's Rust session (src/kernel/view-shadow.js) takes the same gestures beside the three.js viewport
-	// and draws the main pane with the kernel's renderer on WebGPU (src/kernel/view-canvas.js, crate cc-viewport).
-	// With the switch off neither module is imported and nothing changes.
+	// and the viewport is the Rust session (src/kernel/view-shadow.js): three.js is not mounted, the session's canvas
+	// takes the pointer where the three.js canvas stood and is drawn by the kernel's renderer on WebGPU
+	// (src/kernel/view-canvas.js, crate cc-viewport). With the switch off neither module is imported and nothing changes.
 	useEffect(() => {
-		if (import.meta.env.VITE_COZYCLAY_KERNEL_VIEW !== "1" || projectForm === "box") return undefined;
+		if (!KERNEL_VIEW || projectForm === "box") return undefined;
 		let stop = null, gone = false;
 		const timer = setTimeout(() => import("./kernel/human-kernel.js").then(module => module.startHumanKernel(appContext)).then(started => {
 			if (gone) started(); else { stop = started; appContext.sceneKernel = globalThis.__cozyclayKernel?.bridge ?? null; }
@@ -2422,13 +2432,27 @@ export default function App() {
 		return () => { gone = true; clearTimeout(timer); appContext.sceneKernel = null; stop?.(); };
 	}, [projectForm, appContext]);
 	useEffect(() => {
-		if (import.meta.env.VITE_COZYCLAY_KERNEL_VIEW !== "1") return undefined;
+		if (!KERNEL_VIEW) return undefined;
 		let stop = null, gone = false;
 		// StrictMode replays effects in development: the delay lets the replay's cleanup cancel the first pass (as the box kernel's start)
-		const timer = setTimeout(() => import("./kernel/view-shadow.js").then(module => module.installKernelView({ appContext })).then(started => { if (gone) started(); else stop = started; },
+		const timer = setTimeout(() => import("./kernel/view-shadow.js").then(module => module.installKernelView({
+			appContext, host: kernelHostRef.current,
+			select: (id) => kernelSelectRef.current?.(id),
+			layout: () => kernelLayoutRef.current,
+		})).then(started => { if (gone) started(); else stop = started; },
 			error => console.warn("The viewport's kernel session did not start.", error)), 0);
 		return () => { gone = true; clearTimeout(timer); stop?.(); };
 	}, [appContext]);
+	kernelLayoutRef.current = { planZoom: workspaceLayout.planZoom };
+	// the page switch: a selection the page made (the hierarchy panel, an inspector) reaches the kernel's viewport
+	// session; one the session made itself (a pick, through kernelSelectRef) is not sent back
+	useEffect(() => {
+		if (!KERNEL_VIEW) return;
+		const id = selectedHierarchyId ?? "";
+		if (id === kernelPickedRef.current) return;
+		kernelPickedRef.current = null;
+		globalThis.__cozyclayKernelView?.select(id || null);
+	}, [selectedHierarchyId]);
 	liveQueries.describe = withTops(liveQueries.describe, () => mcpCaptureRef.current?.scene); // describe { tops: true }: the flat heights of each solid object (tops.js)
 	liveQueries.contact_gaps = contactGaps(() => mcpCaptureRef.current?.scene); // how far points are from what the stage draws of an object (gaps.js)
 
@@ -3629,6 +3653,10 @@ export default function App() {
 			preview,
 			pathDraw,
 		};
+		// the page switch: no three.js camera exists; the viewport's cameras are the kernel session's (view-shadow.js)
+		if (KERNEL_VIEW) for (const [name, key] of [["editorCam", "editor"], ["activeCam", "active"], ["shotCam", "shot"], ["planCam", "plan"]]) {
+			Object.defineProperty(window.__cozyclay, name, { get: () => globalThis.__cozyclayKernelView?.camera(key) ?? null, enumerable: true, configurable: true });
+		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [activeRig, motion, tlFrame, tlFrameCount, ikMode, ikChains, ikFocus, ikTick, activeChar, shot, moveSequence, rangePins, rangePinResiduals, committedIkEdits, waypoints, lookThroughShot, selectedSceneObject, sceneObjects, rigs, characters, pathPointIndex, preview, posing, playMode, pathDraw, pendingIkEdit, ikEditTool]);
 	// QA hook (plan §6.5): exposes history depth and the present === objects
@@ -4477,6 +4505,10 @@ export default function App() {
 						    PCFSoftShadowMap, which three r185 deprecated — it already falls
 						    back to PCFShadowMap at runtime, minus one console.warn per
 						    frame burst. Same pixels, silent console. */}
+						{KERNEL_VIEW ? (
+							// the page switch: three.js is not mounted; the kernel's viewport canvas goes here (src/kernel/view-shadow.js)
+							<div ref={kernelHostRef} data-kernel-view-host="" style={KERNEL_HOST_STYLE} />
+						) : (
 						<Canvas
 							shadows="percentage"
 							frameloop={renderActive ? "always" : "demand"}
@@ -4976,6 +5008,7 @@ export default function App() {
 								shotOptics={activeShot?.optics ?? null}
 							/>
 						</Canvas>
+						)}
 
 						{!webGlAvailable && (
 							<div className="gl-lost-overlay" role="alert" data-testid="webgl-unavailable">
