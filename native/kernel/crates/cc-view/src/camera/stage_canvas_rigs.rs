@@ -31,3 +31,127 @@ pub fn editor_cam_seed(eye: &mut EditorEye, subject: Option<&Value>) {
 	frame_editor_view(eye, position, target);
 }
 
+
+/// camera-direction.js `CHEST`, `HIPS_TO_CHEST`.
+const CHEST: f64 = 0.75;
+const HIPS_TO_CHEST: f64 = 0.35;
+const DEG: f64 = cc_doc::math::PI / 180.0;
+
+/// What the shot rigs read of the cast (use-shot-camera-tracks.js `buildSubjectState`'s `cast`): the characters,
+/// the objects, the timeline, and the take each character plays (`clipOf`: the active character's `motion`, the
+/// others' `sessionMotion`, both installed from the document's `motionTake`).
+pub struct Cast<'a> {
+	pub characters: &'a [Value],
+	pub objects: &'a [Value],
+	pub frame_count: f64,
+	pub takes: Vec<Option<crate::scene::character_playback::Take>>,
+}
+
+impl<'a> Cast<'a> {
+	pub fn of(scene: &'a Value) -> Cast<'a> {
+		let characters = scene.path(&["stage", "characters"]).and_then(Value::as_arr).unwrap_or(&[]);
+		let objects = scene.get("objects").and_then(Value::as_arr).unwrap_or(&[]);
+		let frame_count = scene.path(&["shotDocument", "frameCount"]).and_then(Value::as_f64).unwrap_or(1.0);
+		let takes = characters.iter().map(|c| c.get("motionTake").filter(|m| !m.is_null()).and_then(crate::scene::character_playback::compile_take_source)).collect();
+		Cast { characters, objects, frame_count, takes }
+	}
+
+	fn take_of(&self, id: &str) -> Option<(&'a Value, Option<&crate::scene::character_playback::Take>)> {
+		let i = self.characters.iter().position(|c| c.get("id").and_then(Value::as_str) == Some(id))?;
+		Some((&self.characters[i], self.takes[i].as_ref()))
+	}
+}
+
+fn num0(row: &Value, key: &str) -> f64 {
+	match row.get(key) {
+		None | Some(Value::Null) => 0.0,
+		Some(v) => v.as_f64().unwrap_or(f64::NAN),
+	}
+}
+
+/// camera-direction.js `castAimPoint(id, frame, cast)`: a character's chest where its take v3 hips (or its placement)
+/// put it, an object's middle where its route (or placement) puts it.
+pub fn cast_aim_point(id: &str, frame: f64, cast: &Cast) -> Option<[f64; 3]> {
+	if let Some((character, take)) = cast.take_of(id) {
+		let scale = body_scale(character);
+		let yaw = num0(character, "rot") * DEG;
+		let cx = character.get("x").and_then(Value::as_f64).unwrap_or(f64::NAN);
+		let cz = character.get("z").and_then(Value::as_f64).unwrap_or(f64::NAN);
+		if let Some(take) = take.filter(|t| !t.hips.is_empty()) {
+			// motion3/take.js takeHips: the frame rounded and clamped
+			let f = 0f64.max((take.frame_count as f64 - 1.0).min(cc_doc::math::round(frame)));
+			let f = if f.is_nan() { 0 } else { f as usize } * 3;
+			let (x, y, z) = (take.hips[f] as f64, take.hips[f + 1] as f64, take.hips[f + 2] as f64);
+			let (c, s) = (cc_doc::math::cos(yaw), cc_doc::math::sin(yaw));
+			return Some([cx + (x * c + z * s) * scale, num0(character, "y") + (y + HIPS_TO_CHEST) * scale, cz + (-x * s + z * c) * scale]);
+		}
+		let at = crate::scene::root_path::placement_at(character, frame);
+		return Some([at.x, num0(character, "y") + CHEST * crate::camera::shot::SUBJECT_HEIGHT_M * scale, at.z]);
+	}
+	let object = cast.objects.iter().find(|o| o.get("id").and_then(Value::as_str) == Some(id))?;
+	let height = object.get("height").and_then(Value::as_f64).unwrap_or(0.0) * object.get("scaleY").and_then(Value::as_f64).unwrap_or(1.0);
+	match crate::scene::object_path::object_transform_at(object, frame, cast.frame_count) {
+		Some(at) => Some([at.x, at.y + height / 2.0, at.z]),
+		None => Some([object.get("x").and_then(Value::as_f64).unwrap_or(f64::NAN), object.get("y").and_then(Value::as_f64).unwrap_or(f64::NAN) + height / 2.0, object.get("z").and_then(Value::as_f64).unwrap_or(f64::NAN)]),
+	}
+}
+
+/// camera-direction.js `createShotSubjectSampler(cast)` for one named subject: `{ ...entry, ...placed, ...carried }`,
+/// so x and z are the aim point's carried by the parent (object-travel.js `carriedPointAt`, no take tracks), y the
+/// row's `y ?? 0` carried, rot the placement's.
+pub fn subject_at(row: &Value, frame: f64, cast: &Cast) -> super::shot_camera::Placed {
+	let id = row.get("id").and_then(Value::as_str).unwrap_or("");
+	let placed = crate::scene::root_path::placement_at(row, frame);
+	let point = cast_aim_point(id, frame, cast).unwrap_or([placed.x, 0.0, placed.z]);
+	let mut at = [point[0], num0(row, "y"), point[2]];
+	if let Some(parent) = row.get("parent").and_then(Value::as_str) {
+		let none = crate::scene::object_travel::Tracks(&[]);
+		if let Some(m) = crate::scene::object_travel::scene_object_carry_matrix_at(cast.objects, parent, frame, &none, cast.frame_count) {
+			at = crate::scene::three_object::apply_m4(at, &m);
+		}
+	}
+	super::shot_camera::Placed { x: at[0], y: at[1], z: at[2], rot: placed.rot }
+}
+
+/// The shot rigs' envelope at playback (App.jsx `playbackScene`: `cameraAnchorTrack` from `useShotSubjects`, the
+/// follow and rail samples from `useShotCameraTracks`): the cast where its takes, placements, routes and carries put
+/// it at each frame. MoveRig and FollowCamRig sample it at the playhead. Not ported: `bodyAt` (castBodyPoints, the
+/// take v3 joints by forward kinematics, which live in the motion engine): a follow or aimless rail camera holds the
+/// subject's aim point, not its whole body.
+pub fn playback_shot_scene(scene: &Value) -> super::shot_camera::ShotScene {
+	use super::camera_move::Framing;
+	use super::shot_camera::{active_character, filmback_of, static_anchor_track, ShotScene};
+	let cast = Cast::of(scene);
+	let place = |row: &Value, frame: f64| subject_at(row, frame, &cast);
+	let track = static_anchor_track(scene, &place);
+	let sd = scene.get("shotDocument").unwrap_or(&Value::Null);
+	let shots = sd.get("shots").and_then(Value::as_arr).unwrap_or(&[]);
+	let camera_track = if shots.iter().all(|s| s.path(&["camera", "mode"]).and_then(Value::as_str).is_none_or(|m| m == "keys")) {
+		// every shot keys its camera: buildShotCameraTracks answers nothing but empty frames
+		vec![None; track.len()]
+	} else {
+		let active = cast.characters.first().and_then(|c| c.get("id")).and_then(Value::as_str);
+		let yaw_deg_of = |shot: &Value| -> f64 {
+			// subjectsCenter(state.at(shot, shot.startFrame)).rot
+			let start = shot.get("startFrame").and_then(Value::as_f64).unwrap_or(0.0);
+			let subjects = super::framing::shot_subjects(Some(shot), cast.characters, active, cast.objects);
+			subjects.first().map_or(0.0, |c| place(c, start).rot)
+		};
+		let aim_at = |id: &str, frame: f64| cast_aim_point(id, frame, &cast);
+		let inputs = super::camera_direction::TrackInputs { subject_track: &track, fps: 24.0, yaw_deg_of: &yaw_deg_of, aim_at: &aim_at, filmback: filmback_of(scene), body_at: &|_| None, fov_deg: 45.0 };
+		super::camera_direction::build_shot_camera_tracks(shots, &inputs)
+			.into_iter()
+			.map(|s| s.map(|s| Framing { pos: s.pos, yaw: s.yaw, pitch: s.pitch, fov_deg: s.fov_deg.unwrap_or(f64::NAN), roll_deg: s.roll_deg, focal_mm: None, sensor_id: None }))
+			.collect()
+	};
+	let anchor = active_character(scene).map(|c| (c.get("x").and_then(Value::as_f64).unwrap_or(f64::NAN), c.get("z").and_then(Value::as_f64).unwrap_or(f64::NAN)));
+	ShotScene {
+		frame_count: sd.get("frameCount").and_then(Value::as_f64),
+		shots: shots.to_vec(),
+		anchor,
+		anchor_track: Some(track.iter().map(|p| p.map(|p| (p[0], p[2]))).collect()),
+		camera_track: Some(camera_track),
+		fov_deg: None,
+		filmback: filmback_of(scene),
+	}
+}

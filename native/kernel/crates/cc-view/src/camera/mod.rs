@@ -124,14 +124,15 @@ pub fn shot_camera_at(doc: &Value, frame: u32, setup: &Setup) -> CamState {
 }
 
 /// The shot camera at `frame` from the shot camera the page holds (`prev`): MoveRig follows the playhead into a shot
-/// with keys; a gap or a shot without keys leaves `prev` as it is. `doc` is the active scene.
+/// with keys; a gap or a shot without keys leaves `prev` as it is. `doc` is the active scene; the cast stands where
+/// its takes, placements, routes and carries put it (`stage_canvas_rigs::playback_shot_scene`).
 pub fn shot_camera_from(prev: &CamState, doc: &Value, frame: u32) -> CamState {
-	shot_camera::shot_camera_follow(prev, &shot_camera::ShotScene::of(doc), frame as f64)
+	shot_camera::shot_camera_follow(prev, &stage_canvas_rigs::playback_shot_scene(doc), frame as f64)
 }
 
 /// `sampleStateAt(frame)` with the shot camera the page holds (a gap answers that camera, `readStudioCamera`).
 pub fn export_camera_with(shot: &CamState, doc: &Value, frame: u32) -> Value {
-	shot_camera::export_camera_from(shot, doc, &shot_camera::ShotScene::of(doc), frame as f64)
+	shot_camera::export_camera_from(shot, doc, &stage_canvas_rigs::playback_shot_scene(doc), frame as f64)
 }
 
 /// `sampleStateAt(frame)`: `{ camera, filmback }` as the oracle records it (the export camera of a frame).
