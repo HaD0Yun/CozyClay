@@ -7,7 +7,7 @@ import { motionScene } from "../motion3/scene.js";
 import { skeletonAt } from "../motion3/rigs/posted.js";
 import { fitHeld, heldIssues, placedOut } from "../motion3/shot-framing.js";
 import { travelSpan } from "../camera-travel.js";
-import { shotAtFrame } from "../cuts.js";
+import { shotAtFrame } from "../kernel/bind/camera.js";
 import { sampleContactSheetFrames } from "../studio-contact-sheet.js";
 import { FRAMING_ANGLES, FRAMING_FRACTIONS, FRAMING_LEVELS } from "../studio-agent-commands.js";
 import { focalMmToFov } from "../shot.js";

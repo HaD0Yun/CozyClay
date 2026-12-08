@@ -187,3 +187,28 @@ change when no importer outside its row is left (tests of the deleted module go 
 - 7: the camera modules give text a model reads (`moveSequencePhrase`, slates): byte for byte, or listed and true.
   The kernel's pictures the agent sees change when cc-render's views move to cc-gpu: listed by bind-video.
 - 10: every lane reports its counts beside the base's on the same inputs; the 87 screen cases stay 87 of 87.
+
+## Lane bind-camera: what is bound (2026-12-09)
+
+- `view.camera` (`crates/cc-view/src/page/slots/camera_modules.rs`): `{ op, args, stamp? }` -> `{ value }`, ops by the JS
+  name: cuts.js (15 functions), shot-lens.js `shotWithLens`, camera-move.js (`cameraPresetFraming`, `captureFraming`,
+  `classifyMove`, `moveSlate`, `cameraMoveAt`, `interpolateFraming`, `moveSequenceSlate`, `moveSequencePhrase`,
+  `shortestArc`, `easeInOut`), camera-block.js `createCameraBlock`, `updateCameraBlock`. Over the document's JSON values,
+  key for key; generated ids `<collection>-<stamp>-<n>` with the caller's clock as the stamp.
+- Measure 1 (`<bind corpus>/camera`, 36,581 calls over 284 scenes): 36,581 same natively (`cargo test -p cc-view --lib
+  camera_modules_corpus` with `CC_CAMERA_MODULES=<jsonl>`) and 36,581 same through the page's chain
+  (`tools/oracle/bind/camera-replay.mjs <jsonl> <viewport dir>`: src/kernel/bind/camera.js -> WASM `view.camera`); key
+  order the same in all 36,581. Base: 0 (the slot refused every op). The 87 screen cases stay 87 of 87 (camera,
+  selection, doc).
+- The page: `src/kernel/bind/camera.js` loads the viewport module at import and answers `shotIndexAtFrame`,
+  `shotAtFrame`, the cuts editors and `shotWithLens` for `domains/shots.js`, `commands/shot.js`,
+  `commands/shot-travel.js`, `commands/shot-held.js`; untouched parts of an answer come back as the caller's own objects.
+- Needs of the join: (1) rebuild the page module `src/kernel/viewport/` (the committed one has no `view.camera`; until
+  then camera.js answers from the JS modules and says why in `cameraKernelState()`), then delete that fallback in
+  camera.js; (2) `view.camera` needs no session: surface.rs could route it without `view.open` (camera.js opens a
+  session `camera-modules` for it today).
+- Not bound: camera-travel.js (needs motion3 sightline; cc-view does not depend on cc-measure, which has one),
+  use-rail-recording.jsx, camera-performance.js, sculpt-stage.jsx orbit, the pointer lock of controls.jsx: their
+  recordings (measure 2) were not made. cuts.js, shot-lens.js, camera-move.js, camera-travel.js stay: imported by
+  bus-task-scopes.js, camera-direction.js, camera-readout.js, domains/scenes.js, motion/playback-frame-store.js,
+  plan-diagram.js, shot-authoring.js, studio-agent-commands.js, sample-at.js, ai-reference-export.js and others.
