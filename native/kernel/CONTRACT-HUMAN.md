@@ -797,3 +797,16 @@ list alone, JSON or the same written as a JavaScript object literal, on one line
 - Not on the kernel arm: the close-up picture of the page's tool, the page's turn review after edits, the copy colour
   of `object.duplicate`, a sculpt's tilt (rotX, rotZ), a parent link between records, glow, opacity, catalogue
   primitives and text objects.
+
+## 14 The kernel makes the recipes (host lane, round 4)
+
+- `prepare { script, make: true }`: each need also carries `made`, the kernel's own answer (crate cc-shape, the port
+  of the functions section 3.2 and section 13 name: `prepareRecipes`, `prepareSculpt`, `readRecipeText`,
+  `refusedText`; the same object key for key and the same text byte for byte), or `host`, the reason the kernel
+  leaves that need to the host: `json-error-words` (a recipe or edits text that is not JSON even as an object literal:
+  the answer quotes the JS engine's own parse error), `text-cut-in-a-pair` (a refusal list cut at 900 UTF-16 units
+  inside a pair), `report-room-below-zero` (a head longer than 239 units). Without `make` the answer is as before.
+- `make { needs: [{ name, recipe }] }` (no session): the same answers for needs given outright, `{ made: [answer |
+  { host }] }`, for a host's replay and an oracle.
+- The host (`bin/agent/human-kernel-tools.mjs`) sends `make: true` unless `COZYCLAY_JS_SHAPES=1`, passes `made` to the
+  eval as it is, makes the rest with the JS functions, and counts both (`onShapes`, the headless result's `made`).
