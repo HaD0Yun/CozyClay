@@ -404,13 +404,15 @@ fn plate_of(part: &Json) -> Option<Plate> {
 		let sign = if n[1] < 0.0 { -1.0 } else { 1.0 };
 		let up = n.map(|value| (value / length) * sign);
 		let tilt = js_round(libm::acos(js_min(1.0, up[1])) * DEG);
-		let k = js_rem(js_rem(js_round((libm::atan2(up[0], up[2]) * DEG) / 45.0), 8.0) + 8.0, 8.0) as usize;
+		let k = js_rem(js_rem(js_round((libm::atan2(up[0], up[2]) * DEG) / 45.0), 8.0) + 8.0, 8.0);
+		// HEADINGS[k] of the JS: a NaN index (a NaN normal) reads `undefined`
+		let heading = |i: f64| if i.is_nan() { "undefined" } else { HEADINGS[i as usize] };
 		let text = if tilt == 0.0 {
 			"0° up".to_string()
 		} else if tilt == 90.0 {
-			format!("90° {}/{}", HEADINGS[k % 4], HEADINGS[(k % 4) + 4])
+			format!("90° {}/{}", heading(js_rem(k, 4.0)), heading(js_rem(k, 4.0) + 4.0))
 		} else {
-			format!("{}° {}", num(tilt), HEADINGS[k])
+			format!("{}° {}", num(tilt), heading(k))
 		};
 		if !said.contains(&text) {
 			said.push(text);

@@ -6,6 +6,11 @@ use cc_shape::oracle::Tv;
 use cc_shape::{recipe, recipe_partial, refusal_path, report, shape_examples};
 use support::{diff, each_case, expanded_parts, traced_parts};
 
+/// The case sets to check: `CC_SHAPE_SETS` (comma separated), else the corpus's three.
+fn sets() -> Vec<String> {
+	std::env::var("CC_SHAPE_SETS").unwrap_or_else(|_| "objects,calls,csg".into()).split(',').map(str::to_string).collect()
+}
+
 fn tv(v: &cc_shape::Json) -> Tv {
 	Tv::from_value(v)
 }
@@ -13,7 +18,7 @@ fn tv(v: &cc_shape::Json) -> Tv {
 #[test]
 fn normalize_and_refusals() {
 	// The input recipe of a case is read from the cases file beside the oracle output (cases-<set>.jsonl).
-	for set in ["objects", "calls", "csg"] {
+	for set in &sets() {
 		let Some(dir) = cc_shape::oracle::oracle_dir(set) else { return eprintln!("CC_SHAPE_ORACLE is not set") };
 		let cases_file = dir.parent().unwrap().parent().unwrap().join(format!("cases-{set}.jsonl"));
 		let text = std::fs::read_to_string(&cases_file).expect("cases file beside the oracle folder");
@@ -53,7 +58,7 @@ fn normalize_and_refusals() {
 
 #[test]
 fn expand_box_report() {
-	for set in ["objects", "calls", "csg"] {
+	for set in &sets() {
 		each_case(set, false, |_, case, out| {
 			let Some(recipe_out) = case.get("keeping").or(case.get("patchKeeping")).and_then(|r| r.get("recipe")).map(Tv::to_value) else { return };
 			let expanded: Vec<Tv> = recipe::expand_sculpt_parts(&recipe_out).iter().map(tv).collect();
@@ -69,7 +74,7 @@ fn expand_box_report() {
 
 #[test]
 fn points_and_copies() {
-	for set in ["objects", "calls", "csg"] {
+	for set in &sets() {
 		each_case(set, true, |_, case, out| {
 			let parts = expanded_parts(case);
 			for row in traced_parts(case) {
@@ -117,7 +122,7 @@ fn points_and_copies() {
 
 #[test]
 fn views_and_reference() {
-	for set in ["objects", "calls", "csg"] {
+	for set in &sets() {
 		each_case(set, true, |_, case, out| {
 			let Some(recipe_out) = case.get("keeping").or(case.get("patchKeeping")).and_then(|r| r.get("recipe")).map(Tv::to_value) else { return };
 			for view in case.at(&["trace", "views"]).and_then(Tv::arr).unwrap_or(&[]) {
@@ -272,7 +277,7 @@ fn base64(text: &str) -> Vec<u8> {
 fn timing() {
 	use cc_shape::Json;
 	let Some(dir) = std::env::var_os("CC_SHAPE_CASES") else { return eprintln!("CC_SHAPE_CASES is not set") };
-	for set in ["objects", "calls", "csg"] {
+	for set in &sets() {
 		let text = std::fs::read_to_string(std::path::Path::new(&dir).join(format!("cases-{set}.jsonl"))).unwrap();
 		let cases: Vec<Json> = text.lines().filter(|l| !l.is_empty()).map(|l| cc_doc::json::parse(l).unwrap()).collect();
 		let started = std::time::Instant::now();
