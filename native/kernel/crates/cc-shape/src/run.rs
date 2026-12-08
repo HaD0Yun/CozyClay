@@ -265,11 +265,11 @@ fn trace_case(recipe: &Json, parts: &[Json], next: Option<&Json>) -> Tv {
 		if let Ok(polygons) = catching(|| Ok(crate::compare::sculpt_view_polygons(next, 0.0, 0.0))) {
 			let (width, height, data) = silhouette_picture(&polygons);
 			let picture = crate::compare::Picture { width, height, data: &data };
-			let json_attempt = |f: &dyn Fn() -> Json| attempt(|| Ok(f()), |v: Json| json(&v));
-			let mask = json_attempt(&|| crate::compare::reference_mask(&picture, 40.0, 256));
+			let json_attempt = |f: &dyn Fn() -> Result<Json, String>| attempt(f, |v: Json| json(&v));
+			let mask = json_attempt(&|| crate::compare::reference_mask(&picture, 40.0, 256).map(|m| m.to_json()));
 			let outline = json_attempt(&|| crate::compare::measure_reference_outline(&picture, 12));
-			let compare = json_attempt(&|| crate::compare::compare_sculpt_to_reference(recipe, &picture, 0.0, 0.0));
-			let best = json_attempt(&|| crate::compare::best_view_for_reference(recipe, &picture, &[-45.0, -30.0, -15.0, 0.0, 15.0, 30.0, 45.0], 0.0));
+			let compare = json_attempt(&|| crate::compare::compare_sculpt_to_reference(recipe, &picture, 0.0, 0.0).map(|c| c.to_json()));
+			let best = json_attempt(&|| crate::compare::best_view_for_reference(recipe, &picture, &[-45.0, -30.0, -15.0, 0.0, 15.0, 30.0, 45.0], 0.0).map(|c| c.map(|c| c.to_json()).unwrap_or(Json::Null)));
 			trace.push((
 				"reference",
 				obj(vec![
@@ -286,16 +286,15 @@ fn trace_case(recipe: &Json, parts: &[Json], next: Option<&Json>) -> Tv {
 }
 
 /// `sculptViewPolygons` as the oracle writes it. The JS answers one `{ id, polygon, hole }` per sample group; the
-/// map's Rust signature (lane shapes-recipe) gives the polygons only, written here as `{ polygon }` rows until the
-/// join gives the ids and holes.
-fn view_polygons(polygons: &[Vec<[f64; 2]>]) -> Tv {
-	Tv::Arr(polygons.iter().map(|p| obj(vec![("polygon", Tv::Arr(p.iter().map(|q| nums(q)).collect()))])).collect())
+/// lane shapes-recipe gives the same rows (`ViewPolygon::to_json`).
+fn view_polygons(polygons: &[crate::compare::ViewPolygon]) -> Tv {
+	Tv::Arr(polygons.iter().map(|p| json(&p.to_json())).collect())
 }
 
 /// The oracle's `silhouettePicture(polygons)`, 96 x 96 RGBA. Ported as it runs: the oracle hands it
 /// `sculptViewPolygons`' rows (`{ id, polygon, hole }` objects) where it reads point arrays, so no pixel falls inside
 /// and the picture is the light ground (alpha 255), or all 245 when there are no rows.
-fn silhouette_picture(polygons: &[Vec<[f64; 2]>]) -> (usize, usize, Vec<u8>) {
+fn silhouette_picture(polygons: &[crate::compare::ViewPolygon]) -> (usize, usize, Vec<u8>) {
 	let (width, height) = (96, 96);
 	let mut data = vec![245u8; width * height * 4];
 	if polygons.is_empty() {
