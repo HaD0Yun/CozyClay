@@ -15,18 +15,22 @@
 //!       the document after the eval.
 //!   cozykernel measure <project file> [--frames a,b,...]
 //!   cozykernel render <project file> --out <png> [--view plan|shot|sheet|timeline] [--shot s] [--frame n]
-//!       [--frames a,b,...] [--width w] [--height h]
+//!       [--frames a,b,...] [--width w] [--height h] [--toon on|off]
+//!       a picture through a shot camera (shot, timeline) is the Studio's picture drawn on the GPU (src/pictures.rs:
+//!       the document through cc-view's draw list and cc-gpu's pass graph); --toon off is the Studio's toon look
+//!       switched off (a box project draws its plain look either way); plan and sheet are the kernel's diagrams.
 //!       --view timeline: the frame as the whole timeline's video shows it (the camera of the shot that owns the
 //!       frame, else of the shot before it, held).
 //!   cozykernel frames <project file> --dir <dir> [--from a --to b] [--view plan|shot|timeline] [--shot s]
-//!       [--width w] [--height h] [--threads n]
+//!       [--width w] [--height h] [--threads n] [--toon on|off]
 //!       without --view and --shot each frame is drawn through the shot that owns it (a frame no shot owns is an
 //!       error); --view timeline draws the frames the Studio's export of the whole timeline records, from 0 to the
 //!       last of them when --from and --to are left out, a frame no shot owns through the shot before it, held
-//!       (the Studio draws such a frame through its page's camera; CONTRACT-HUMAN.md 6.1, 10b). --threads: 1 (the
-//!       default) draws the frames one by one, 0 on one thread per core; the bytes are the same.
+//!       (the Studio draws such a frame through its page's camera; CONTRACT-HUMAN.md 6.1, 10b). The GPU draws the frames in
+//!       order; --threads: 1 (the default) writes the PNG files one by one, 0 on one thread per core; the bytes are the
+//!       same.
 //!   cozykernel video <project file> --out <mp4> [--from a --to b] [--view plan|shot|timeline] [--shot s]
-//!       [--width w] [--height h] [--threads n] [--fps n]
+//!       [--width w] [--height h] [--threads n] [--fps n] [--toon on|off]
 //!       the frames the frames command draws, handed to ffmpeg as raw video through a pipe (src/video.rs).
 //!
 //! Exit codes: 0 done, 1 the kernel answered an error, 2 the command line was not understood.
@@ -38,7 +42,7 @@ use cc_kernel::Kernel;
 
 mod video;
 
-const USAGE: &str = "usage: cozykernel serve [--root <dir>] | call <request json> | roundtrip <file> | summary <file> | version\n       cozykernel eval <script file> [--doc <file>] [--out <file>] [--strict]\n       cozykernel measure <file> [--frames a,b]\n       cozykernel render <file> --out <png> [--view plan|shot|sheet|timeline] [--shot s] [--frame n] [--frames a,b] [--width w] [--height h]\n       cozykernel frames <file> --dir <dir> [--from a --to b] [--view plan|shot|timeline] [--shot s] [--width w] [--height h] [--threads n]\n       cozykernel video <file> --out <mp4> [--from a --to b] [--view plan|shot|timeline] [--shot s] [--width w] [--height h] [--threads n] [--fps n]";
+const USAGE: &str = "usage: cozykernel serve [--root <dir>] | call <request json> | roundtrip <file> | summary <file> | version\n       cozykernel eval <script file> [--doc <file>] [--out <file>] [--strict]\n       cozykernel measure <file> [--frames a,b]\n       cozykernel render <file> --out <png> [--view plan|shot|sheet|timeline] [--shot s] [--frame n] [--frames a,b] [--width w] [--height h] [--toon on|off]\n       cozykernel frames <file> --dir <dir> [--from a --to b] [--view plan|shot|timeline] [--shot s] [--width w] [--height h] [--threads n] [--toon on|off]\n       cozykernel video <file> --out <mp4> [--from a --to b] [--view plan|shot|timeline] [--shot s] [--width w] [--height h] [--threads n] [--fps n] [--toon on|off]";
 
 fn usage() -> i32 {
 	eprintln!("{USAGE}");
@@ -285,10 +289,22 @@ fn picture_params(flags: &Flags, out: &mut Vec<(&'static str, Value)>) {
 	if let Some(list) = flags.get("frames") {
 		out.push(("frames", list_of(list)));
 	}
+	if let Some(toon) = flags.get("toon") {
+		out.push(("toon", toon_value(toon)));
+	}
+}
+
+/// `--toon on|off` as the request's `toon` (any other word goes as text: the kernel names it).
+pub(crate) fn toon_value(text: &str) -> Value {
+	match text {
+		"on" => Value::Bool(true),
+		"off" => Value::Bool(false),
+		_ => Value::str(text),
+	}
 }
 
 fn render_file(flags: &Flags) -> i32 {
-	if flags.positional.len() != 2 || !flags.only(&["out", "view", "shot", "frame", "frames", "width", "height"]) {
+	if flags.positional.len() != 2 || !flags.only(&["out", "view", "shot", "frame", "frames", "width", "height", "toon"]) {
 		return usage();
 	}
 	let Some(out) = flags.get("out") else { return usage() };
@@ -319,7 +335,7 @@ fn render_file(flags: &Flags) -> i32 {
 }
 
 fn frames_file(flags: &Flags) -> i32 {
-	if flags.positional.len() != 2 || !flags.only(&["dir", "view", "shot", "from", "to", "width", "height", "threads"]) {
+	if flags.positional.len() != 2 || !flags.only(&["dir", "view", "shot", "from", "to", "width", "height", "threads", "toon"]) {
 		return usage();
 	}
 	let Some(dir) = flags.get("dir") else { return usage() };
@@ -416,5 +432,7 @@ mod tests {
 
 fn main() {
 	let args: Vec<String> = std::env::args().skip(1).collect();
+	// the Studio's pictures through a shot camera are drawn on this machine's GPU (src/pictures.rs)
+	cc_cli::pictures::install();
 	std::process::exit(run(&args));
 }

@@ -44,6 +44,8 @@ cc-gpu = { path = "crates/cc-gpu" }
 cc-shape = { path = "crates/cc-shape" }
 cc-view = { path = "crates/cc-view" }
 cc-told = { path = "crates/cc-told" }
+# PORT-BIND.md lane bind-video: cozykernel draws the Studio's pictures through the viewport crate
+cc-viewport = { path = "crates/cc-viewport" }
 
 [profile.release]
 opt-level = 3

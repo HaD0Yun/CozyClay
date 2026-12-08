@@ -440,20 +440,34 @@ impl Session {
 		ok(Value::obj(vec![("revision", Value::num(self.store.revision() as f64)), ("facts", Value::Arr(facts.iter().filter(|f| f.kind != FactKind::NotMeasured).map(|f| observe::fact_value(doc, f)).collect())), ("notMeasured", self.not_measured())]))
 	}
 
-	/// `render { view?, shot?, frame?, frames?, width, height }` -> `{ width, height, png }` (base64). Core lane
-	/// reads the request; cc-render draws.
+	/// `render { view?, shot?, frame?, frames?, width, height, toon? }` -> `{ width, height, png }` (base64). The plan
+	/// and the sheet are the kernel's diagrams (cc-render); a picture through a shot camera (`shot`, `timeline`, or the
+	/// shot that owns the frame) is the Studio's picture, drawn by the pictures the binary installed
+	/// (`set_pictures`: cozykernel draws them with cc-gpu); a build without them refuses it.
 	fn render(&mut self, params: &Value) -> KernelResult<Value> {
 		let doc = self.store.doc();
 		let (width, height) = (dimension(params, "width", 640)?, dimension(params, "height", 360)?);
-		let view = self.view_of(params)?;
-		let image = match params.get("view").and_then(Value::as_str) {
-			Some("sheet") => cc_render::render_sheet(doc, &view, &frame_list(params, "frames")?, width, height)?,
-			_ => cc_render::render(doc, &cc_render::RenderRequest { view, frame: frame_number(params, "frame")?.unwrap_or(0), width, height })?,
+		let image = match (params.get("view").and_then(Value::as_str), self.view_of(params)?) {
+			(Some("sheet"), Seen::Picture(view)) => cc_render::render_sheet(doc, &diagram_view(&view), &frame_list(params, "frames")?, width, height)?,
+			(_, Seen::Plan) => cc_render::render(doc, &cc_render::RenderRequest { view: cc_render::View::Plan, frame: frame_number(params, "frame")?.unwrap_or(0), width, height })?,
+			(_, Seen::Picture(view)) => {
+				let frame = frame_number(params, "frame")?.unwrap_or(0);
+				let ask = PictureAsk { view, from: frame, to: frame, width, height, toon: toon_of(params)? };
+				let mut one = None;
+				draw_pictures(doc, &ask, &mut |_, rgba| {
+					one = Some(rgba.to_vec());
+					Ok(())
+				})?;
+				cc_render::Image { width, height, rgba: one.ok_or_else(|| KernelError::new(ErrorCode::Io, "the picture was not drawn"))? }
+			}
 		};
 		ok(Value::obj(vec![("width", Value::num(image.width as f64)), ("height", Value::num(image.height as f64)), ("png", Value::str(base64::encode(&cc_render::encode_png(&image))))]))
 	}
 
-	/// `frames { shot?, view?, from, to, width, height, dir }` -> `{ files: [...] }`. Native only.
+	/// `frames { shot?, view?, from, to, width, height, dir, threads?, toon? }` -> `{ files: [...], renderer? }`.
+	/// Native only. The plan is drawn by cc-render; a shot camera's frames by the installed pictures, in frame order,
+	/// each written as a PNG file (on `threads` threads: the files are the same bytes on any number); `renderer` names
+	/// what drew them.
 	fn frames(&mut self, params: &Value) -> KernelResult<Value> {
 		let doc = self.store.doc();
 		let (width, height) = (dimension(params, "width", 640)?, dimension(params, "height", 360)?);
@@ -466,29 +480,86 @@ impl Session {
 		};
 		let to = match frame_number(params, "to")? {
 			Some(n) => n,
-			None if whole => cc_render::timeline_frames(doc).saturating_sub(1),
+			None if whole => timeline_frames(doc).saturating_sub(1),
 			None => return Err(invalid("\"to\" is the last frame", "$.params.to")),
 		};
 		let dir = params.get("dir").and_then(Value::as_str).ok_or_else(|| invalid("\"dir\" is the folder the files go to", "$.params.dir"))?;
-		// "threads" (CONTRACT-HUMAN.md 6.1): absent or 1 draws the frames one by one; 0 is one thread per core
+		// "threads" (CONTRACT-HUMAN.md 6.1): absent or 1 writes the files one by one; 0 is one thread per core
 		let threads = match params.get("threads") {
 			None | Some(Value::Null) => 1,
 			Some(value) => value.as_finite().filter(|n| *n >= 0.0 && *n <= 256.0 && n.fract() == 0.0).map(|n| n as u32).ok_or_else(|| invalid("\"threads\" is a whole number from 0 (one per core) to 256", "$.params.threads"))?,
 		};
-		let view = self.view_of(params)?;
-		let files = if threads == 1 { cc_render::render_frames(doc, &view, from, to, width, height, dir)? } else { cc_render::render_frames_threaded(doc, &view, from, to, width, height, dir, threads)? };
-		ok(Value::obj(vec![("files", Value::Arr(files.into_iter().map(Value::Str).collect()))]))
+		native_only()?;
+		check_range(from, to)?;
+		let seen = self.view_of(params)?;
+		std::fs::create_dir_all(dir).map_err(|e| KernelError::new(ErrorCode::Io, format!("cannot make {dir}: {e}")))?;
+		let dir = dir.trim_end_matches('/');
+		let toon = toon_of(params)?;
+		let file = |frame: u32| format!("{dir}/frame-{frame:06}.png");
+		let write = |frame: u32, image: &cc_render::Image| -> KernelResult<String> {
+			let path = file(frame);
+			std::fs::write(&path, cc_render::encode_png(image)).map_err(|e| KernelError::new(ErrorCode::Io, format!("cannot write {path}: {e}")))?;
+			Ok(path)
+		};
+		let files = match seen {
+			Seen::Plan => {
+				let mut files = Vec::new();
+				for frame in from..=to {
+					let image = cc_render::render(doc, &cc_render::RenderRequest { view: cc_render::View::Plan, frame, width, height })?;
+					files.push(write(frame, &image)?);
+				}
+				return ok(Value::obj(vec![("files", Value::Arr(files.into_iter().map(Value::Str).collect()))]));
+			}
+			Seen::Picture(view) => {
+				let ask = PictureAsk { view, from, to, width, height, toon };
+				let workers = thread_count(threads, to - from + 1);
+				if workers == 1 {
+					let mut files = Vec::new();
+					draw_pictures(doc, &ask, &mut |frame, rgba| {
+						files.push(write(frame, &cc_render::Image { width, height, rgba: rgba.to_vec() })?);
+						Ok(())
+					})?;
+					files
+				} else {
+					// the frames come from the device in order; the PNG files are written by `workers` threads
+					let (send, receive) = std::sync::mpsc::sync_channel::<(u32, Vec<u8>)>(workers as usize * 2);
+					let receive = std::sync::Mutex::new(receive);
+					let failed: std::sync::Mutex<Option<KernelError>> = std::sync::Mutex::new(None);
+					std::thread::scope(|scope| {
+						for _ in 0..workers {
+							scope.spawn(|| loop {
+								let next = receive.lock().map(|r| r.recv());
+								let Ok(Ok((frame, rgba))) = next else { break };
+								if let Err(e) = write(frame, &cc_render::Image { width, height, rgba }) {
+									failed.lock().unwrap().get_or_insert(e);
+								}
+							});
+						}
+						let drawn = draw_pictures(doc, &ask, &mut |frame, rgba| send.send((frame, rgba.to_vec())).map_err(|_| KernelError::new(ErrorCode::Io, "the file writers stopped")));
+						drop(send);
+						if let Err(e) = drawn {
+							failed.lock().unwrap().get_or_insert(e);
+						}
+					});
+					if let Some(e) = failed.into_inner().unwrap() {
+						return Err(e);
+					}
+					(from..=to).map(file).collect()
+				}
+			}
+		};
+		ok(Value::obj(vec![("files", Value::Arr(files.into_iter().map(Value::Str).collect())), ("renderer", pictures_info())]))
 	}
 
-	/// The view a render request names: `view: "plan"`, else the shot `shot` names (a script name or a record
-	/// id), else the shot that owns the frame.
-	fn view_of(&self, params: &Value) -> KernelResult<cc_render::View> {
+	/// What a render request looks through: `view: "plan"` the plan, else the shot `shot` names (a script name or a
+	/// record id), the whole timeline, or the shot that owns the frame.
+	fn view_of(&self, params: &Value) -> KernelResult<Seen> {
 		match (params.get("view").and_then(Value::as_str), params.get("shot").and_then(Value::as_str)) {
-			(Some("plan"), _) => Ok(cc_render::View::Plan),
+			(Some("plan"), _) => Ok(Seen::Plan),
 			// the whole timeline as the Studio's export records it (CONTRACT-HUMAN.md 6.1); draw lane
-			(Some("timeline"), _) => Ok(cc_render::View::Timeline),
-			(None | Some("shot") | Some("sheet"), Some(shot)) => Ok(cc_render::View::Shot(self.record_id(shot))),
-			(None | Some("shot") | Some("sheet"), None) => Ok(cc_render::View::ShotAtFrame),
+			(Some("timeline"), _) => Ok(Seen::Picture(PictureView::Timeline)),
+			(None | Some("shot") | Some("sheet"), Some(shot)) => Ok(Seen::Picture(PictureView::Shot(self.record_id(shot)))),
+			(None | Some("shot") | Some("sheet"), None) => Ok(Seen::Picture(PictureView::ShotAtFrame)),
 			_ => Err(invalid("\"view\" is plan, shot, sheet or timeline", "$.params.view")),
 		}
 	}
@@ -497,6 +568,125 @@ impl Session {
 	pub fn record_id(&self, word: &str) -> String {
 		self.store.doc().kernel_block().names.into_iter().find(|n| n.name == word).map(|n| n.id).unwrap_or_else(|| word.to_string())
 	}
+}
+
+/// What a picture of the Studio looks through (CONTRACT-HUMAN.md 6.1): a shot by record id, the shot that owns each
+/// frame, or the whole timeline (a frame no shot owns through the camera held from the shot before it).
+#[derive(Clone, Debug, PartialEq)]
+pub enum PictureView {
+	Shot(String),
+	ShotAtFrame,
+	Timeline,
+}
+
+/// Colour pictures of frames `from..=to` through `view`, `width x height` pixels; `toon`: the Studio's view setting
+/// "Toon look" (a box project draws its plain look either way).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PictureAsk {
+	pub view: PictureView,
+	pub from: u32,
+	pub to: u32,
+	pub width: u32,
+	pub height: u32,
+	pub toon: bool,
+}
+
+/// What a request's view is: the plan (a diagram cc-render draws) or a picture through a shot camera.
+enum Seen {
+	Plan,
+	Picture(PictureView),
+}
+
+/// The pictures of the Studio a binary draws (cozykernel: the document through cc-view's draw list and cc-gpu's pass
+/// graph, crate cc-viewport). The kernel itself holds no GPU code, so its WASM module and its tests draw none.
+pub trait Pictures {
+	/// Draws the frames `ask` names and hands each one's RGBA bytes (rows top first, 4 bytes a pixel) to `take`, in
+	/// frame order. A frame it cannot draw ends the range with the error.
+	fn draw(&mut self, doc: &Document, ask: &PictureAsk, take: &mut dyn FnMut(u32, &[u8]) -> KernelResult<()>) -> KernelResult<()>;
+	/// What draws: `{ sign, backend, adapter, driver }` once a device is open, else what is known.
+	fn info(&self) -> Value;
+}
+
+thread_local! {
+	static PICTURES: std::cell::RefCell<Option<Box<dyn Pictures>>> = std::cell::RefCell::new(None);
+}
+
+/// Gives this thread's kernel its pictures (or takes them away). cozykernel installs its GPU pictures at start.
+pub fn set_pictures(pictures: Option<Box<dyn Pictures>>) {
+	PICTURES.with(|p| *p.borrow_mut() = pictures);
+}
+
+/// Draws `ask` through the installed pictures; `Unsupported` with the reason when this build has none.
+pub fn draw_pictures(doc: &Document, ask: &PictureAsk, take: &mut dyn FnMut(u32, &[u8]) -> KernelResult<()>) -> KernelResult<()> {
+	check_range(ask.from, ask.to)?;
+	PICTURES.with(|p| match p.borrow_mut().as_mut() {
+		Some(pictures) => pictures.draw(doc, ask, take),
+		None => Err(KernelError::new(ErrorCode::Unsupported, "this build of the kernel draws no pictures through a shot camera: the native binary cozykernel draws them on its GPU (the plan and the sheet are drawn here)")),
+	})
+}
+
+/// What the installed pictures say they are (null when none).
+pub fn pictures_info() -> Value {
+	PICTURES.with(|p| p.borrow().as_ref().map_or(Value::Null, |p| p.info()))
+}
+
+/// The cc-render view of a sheet's tiles (the kernel's diagram: boxes through the shot cameras).
+fn diagram_view(view: &PictureView) -> cc_render::View {
+	match view {
+		PictureView::Shot(id) => cc_render::View::Shot(id.clone()),
+		PictureView::ShotAtFrame | PictureView::Timeline => cc_render::View::ShotAtFrame,
+	}
+}
+
+/// `toon`: true (the Studio's default) unless the request says false.
+fn toon_of(params: &Value) -> KernelResult<bool> {
+	match params.get("toon") {
+		None | Some(Value::Null) => Ok(true),
+		Some(Value::Bool(b)) => Ok(*b),
+		Some(_) => Err(invalid("\"toon\" is true or false (the Studio's toon look; a box project draws its plain look)", "$.params.toon")),
+	}
+}
+
+/// `frames` writes files: the native kernel only.
+fn native_only() -> KernelResult<()> {
+	if cfg!(target_arch = "wasm32") {
+		return Err(KernelError::new(ErrorCode::Unsupported, "frames: the native kernel only"));
+	}
+	Ok(())
+}
+
+/// The checks a range of frames passes before anything is drawn.
+fn check_range(from: u32, to: u32) -> KernelResult<()> {
+	if to < from {
+		return Err(invalid("\"to\" is before \"from\"", "$.params.to"));
+	}
+	if to - from >= 28800 {
+		return Err(invalid("at most 28800 frames", "$.params.to"));
+	}
+	Ok(())
+}
+
+/// The threads a request of `threads` uses for `frames` frames: 0 is one per core the machine reports (1 when it
+/// reports none), never more than the frames.
+pub fn thread_count(threads: u32, frames: u32) -> u32 {
+	let wanted = if threads == 0 { std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(1) } else { threads };
+	wanted.clamp(1, frames.max(1))
+}
+
+/// How many frames the Studio's export of the whole timeline records (src/domains/shots.js:406,
+/// src/App.jsx:2933 currentRecordFrameCount, src/timeline-extent.js:11): the longest saved take of the cast when
+/// any row holds one, else the timeline's length; never ending before a shot's last frame.
+pub fn timeline_frames(doc: &Document) -> u32 {
+	let takes = doc
+		.characters()
+		.iter()
+		.filter(|c| c.has_take)
+		.filter_map(|c| doc.character_value(&c.id).and_then(|r| r.path(&["motionTake", "spec", "frames"])).and_then(Value::as_finite))
+		.filter(|f| *f > 0.0)
+		.fold(0.0f64, f64::max);
+	let extent = if takes > 0.0 { takes } else { doc.frame_count() as f64 };
+	let shot_end = doc.shots().iter().map(|s| s.end_frame + 1.0).fold(0.0f64, f64::max);
+	cc_doc::math::round(extent.max(shot_end)).max(1.0) as u32
 }
 
 /// Makes the measurement a new session uses (the kernel's own unless a caller set another).

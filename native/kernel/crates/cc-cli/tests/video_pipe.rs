@@ -1,4 +1,4 @@
-//! `cozykernel video`: frames handed to ffmpeg as raw video through a pipe. The mp4 holds every frame asked, and it
+//! `cozykernel video`: frames drawn on the GPU (the Studio's picture, src/pictures.rs) handed to ffmpeg as raw video through a pipe. The mp4 holds every frame asked, and it
 //! decodes to the same pictures as the mp4 ffmpeg makes from the `frames` command's PNG files with the same
 //! encoder settings. Refusals answer before ffmpeg starts or remove what it began. Skipped (and said) where ffmpeg
 //! does not run.
@@ -50,7 +50,9 @@ fn the_pipe_gives_the_video_the_png_frames_give() {
 	let (code, answer) = video(&[&fixture("03-multi-shot"), "--out", pipe.to_str().unwrap(), "--view", "timeline", "--from", "40", "--to", "87", "--width", "160", "--height", "90", "--threads", "3"]);
 	assert_eq!(code, 0, "{}", answer.to_json());
 	assert_eq!(answer.get("frames").and_then(Value::as_finite), Some(48.0));
-	assert_eq!(answer.get("pipe").and_then(Value::as_str), Some("rawvideo rgb24"));
+	assert_eq!(answer.get("pipe").and_then(Value::as_str), Some("rawvideo rgba"));
+	// drawn by the GPU pictures (src/pictures.rs), not by a CPU stand-in
+	assert_eq!(answer.path(&["renderer", "sign"]).and_then(Value::as_str), Some(cc_cli::pictures::SIGN), "{}", answer.to_json());
 	let encoder = answer.get("encoder").and_then(Value::as_str).unwrap().to_string();
 	let frames = dir.join("frames");
 	let drawn = Command::new(BIN).args(["frames", &fixture("03-multi-shot"), "--dir", frames.to_str().unwrap(), "--view", "timeline", "--from", "40", "--to", "87", "--width", "160", "--height", "90"]).output().unwrap();

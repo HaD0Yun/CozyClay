@@ -106,8 +106,11 @@ name = "cc-cli"
 version = "0.1.0"
 dependencies = [
  "cc-doc",
+ "cc-gpu",
  "cc-kernel",
  "cc-render",
+ "cc-viewport",
+ "wgpu",
 ]
 
 [[package]]
