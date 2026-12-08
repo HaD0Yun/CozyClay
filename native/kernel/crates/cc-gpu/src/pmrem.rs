@@ -4,7 +4,7 @@
 //! - `node_modules/three/src/extras/PMREMGenerator.js 770 (fromEquirectangular; the mipmapped cube, the GGX and
 //!   integration filters)`
 //!
-//! Measured by: the environment texture of the dumps (scene.environment).
+//! Measured by: the environment records of the dumps (scene.environment: the target's settings) and three's own PMREM.
 //!
 //! three r187 makes a cube render target of half floats whose mip levels hold GGX-filtered radiance (level 0 a mirror,
 //! the last level roughness 1), not the older cube-UV strip. The port runs the same steps on the CPU: the
@@ -12,7 +12,11 @@
 //! the GPU's mipmap generation), then each PMREM level by the GGX VNDF material (256 Hammersley samples, the source
 //! mip matched to each sample's solid angle) or, for the three roughest levels, the integration material (every
 //! texel of the 16 x 16 source mip weighted by the GGX lobe). Every target stores half floats, so values are rounded
-//! to half after each step as the GPU stores them.
+//! to half after each step as the GPU stores them. The source cube is read as WebGL 2 reads a cube map: bilinear
+//! across the faces' edges (seamless filtering), linear between mip levels.
+//!
+//! Measured against three's own PMREM (tests/picture-surface.rs `pmrem_against_three`, the oracle's
+//! `pmrem.jsonl`: stage-sky.jsx's environment map made in a headless Chrome, every level of every face read back).
 //!
 //! The result is laid out as one picture (`CubeUv`): level `l` (face size `size >> l`) below the levels before it,
 //! its six faces in a 3 x 2 grid (+x, -x, +y in the first row, -y, +z, -z in the second), face texel (s, t) the
@@ -87,6 +91,19 @@ pub fn face_direction(face: usize, u: f32, v: f32) -> V3 {
 	})
 }
 
+/// [`face_direction`] for a (u, v) past the face's edge (not normalized; only its axis matters to `face_uv`).
+fn face_direction_unclamped(face: usize, u: f32, v: f32) -> V3 {
+	let (sc, tc) = (2.0 * u - 1.0, 2.0 * v - 1.0);
+	match face {
+		0 => [1.0, -tc, -sc],
+		1 => [-1.0, -tc, sc],
+		2 => [sc, 1.0, tc],
+		3 => [sc, -1.0, -tc],
+		4 => [sc, -tc, 1.0],
+		_ => [-sc, -tc, -1.0],
+	}
+}
+
 fn face_uv(d: V3) -> (usize, f32, f32) {
 	let a = [d[0].abs(), d[1].abs(), d[2].abs()];
 	let (face, sc, tc, ma) = if a[0] >= a[1] && a[0] >= a[2] {
@@ -111,22 +128,46 @@ impl Cube {
 	fn new(size: u32, levels: u32) -> Cube {
 		Cube { size, levels: (0..levels).map(|l| std::array::from_fn(|_| vec![[0.0; 3]; ((size >> l) * (size >> l)) as usize])).collect() }
 	}
-	/// Bilinear within a face (clamped to the face, as the atlas reads it).
+	/// Bilinear with seamless cube filtering (WebGL 2 always filters a cube map across its faces): a tap that falls
+	/// off the face is read from the face next to it; a tap off a corner, where no fourth texel exists, is the mean
+	/// of the three texels around that corner.
 	fn bilinear(&self, level: usize, d: V3) -> V3 {
 		let s = (self.size >> level) as f32;
+		let n = s as i32;
 		let (face, u, v) = face_uv(d);
-		let px = (u * s - 0.5).clamp(0.0, s - 1.0);
-		let py = (v * s - 0.5).clamp(0.0, s - 1.0);
-		let (x0, y0) = (px.floor() as usize, py.floor() as usize);
-		let (x1, y1) = ((x0 + 1).min(s as usize - 1), (y0 + 1).min(s as usize - 1));
+		let px = u * s - 0.5;
+		let py = v * s - 0.5;
+		let (x0, y0) = (px.floor() as i32, py.floor() as i32);
 		let (fx, fy) = (px - x0 as f32, py - y0 as f32);
-		let t = &self.levels[level][face];
-		let w = s as usize;
-		let at = |x: usize, y: usize| t[y * w + x];
+		let tap = |x: i32, y: i32| -> Option<V3> {
+			let (xin, yin) = ((0..n).contains(&x), (0..n).contains(&y));
+			if xin && yin {
+				return Some(self.levels[level][face][(y * n + x) as usize]);
+			}
+			if !xin && !yin {
+				return None;
+			}
+			// the tap's centre as a direction, over the edge onto the next face
+			let dir = face_direction_unclamped(face, (x as f32 + 0.5) / s, (y as f32 + 0.5) / s);
+			let (f2, u2, v2) = face_uv(dir);
+			let (x2, y2) = (((u2 * s).floor() as i32).clamp(0, n - 1), ((v2 * s).floor() as i32).clamp(0, n - 1));
+			Some(self.levels[level][f2][(y2 * n + x2) as usize])
+		};
+		let mut t = [tap(x0, y0), tap(x0 + 1, y0), tap(x0, y0 + 1), tap(x0 + 1, y0 + 1)];
+		if let Some(miss) = t.iter().position(Option::is_none) {
+			let mut m = [0f32; 3];
+			for o in t.iter().flatten() {
+				for k in 0..3 {
+					m[k] += o[k] / 3.0;
+				}
+			}
+			t[miss] = Some(m);
+		}
+		let t = t.map(Option::unwrap);
 		let mut out = [0.0; 3];
 		for c in 0..3 {
-			let top = at(x0, y0)[c] * (1.0 - fx) + at(x1, y0)[c] * fx;
-			let bottom = at(x0, y1)[c] * (1.0 - fx) + at(x1, y1)[c] * fx;
+			let top = t[0][c] * (1.0 - fx) + t[1][c] * fx;
+			let bottom = t[2][c] * (1.0 - fx) + t[3][c] * fx;
 			out[c] = top * (1.0 - fy) + bottom * fy;
 		}
 		out
@@ -469,8 +510,9 @@ pub fn environment_pixels(spec: &EnvSpec, width: u32, height: u32) -> Vec<f32> {
 /// record without texels (three's render target texture), so what can be compared is the texture three made: every
 /// environment record against the PMREM target's settings (a cube of half floats, linear colour, mip-mapped linear
 /// filtering, no mipmap generation, a render target texture). The values themselves have no JS reference in the
-/// corpus; two properties of the filter are checked on the port alone and named as such (a constant map stays
-/// constant at every level; level 0 of a map is the map).
+/// corpus (they are measured against three's own PMREM by tests/picture-surface.rs `pmrem_against_three`); one
+/// property of the filter is checked on the port alone and named as such (a constant map stays constant at every
+/// level).
 pub fn check(inputs: &crate::cases::Inputs) -> Vec<crate::measure::CaseResult> {
 	use crate::measure::CaseResult;
 	use cc_doc::json::Value;

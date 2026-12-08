@@ -139,7 +139,7 @@ fn beauty_frames() {
 }
 
 /// The PMREM's last level of the document's own environment map as WGSL constants, with the irradiance functions
-/// that read it (the same face lookup and bilinear filter as env_light.rs), or None when the look's map cannot be
+/// that read it (the same face lookup and seamless bilinear filter as env_light.rs), or None when the look's map cannot be
 /// made here (an HDR map, a theme sky).
 fn baked_environment(cap: &cc_gpu::trace::Capture, inputs: &cc_gpu::cases::Inputs) -> Option<String> {
 	use cc_doc::json::Value;
@@ -168,19 +168,19 @@ fn baked_environment(cap: &cc_gpu::trace::Capture, inputs: &cc_gpu::cases::Input
 	Some(format!(
 		r#"
 const ENV_LAST = array<vec3<f32>, {n}>({list});
+fn env_last_texel(t: vec4<i32>) -> vec3<f32> {{ return ENV_LAST[t.x * {ls} * {ls} + t.z * {ls} + t.y]; }}
 fn env_last(d: vec3<f32>) -> vec3<f32> {{
-	let s = {ls}.0;
+	let n = {ls};
 	let f = env_face_uv(d);
-	let p = clamp(f.xy * s - 0.5, vec2(0.0), vec2(s - 1.0));
-	let i0 = vec2<i32>(floor(p));
-	let i1 = min(i0 + vec2(1), vec2(i32(s) - 1));
-	let t = p - floor(p);
-	let base = i32(f.z) * {ls} * {ls};
-	let a = ENV_LAST[base + i0.y * {ls} + i0.x];
-	let b = ENV_LAST[base + i0.y * {ls} + i1.x];
-	let c = ENV_LAST[base + i1.y * {ls} + i0.x];
-	let d2 = ENV_LAST[base + i1.y * {ls} + i1.x];
-	return mix(mix(a, b, t.x), mix(c, d2, t.x), t.y);
+	let face = i32(f.z);
+	let p = f.xy * f32(n) - 0.5;
+	let i = vec2<i32>(floor(p));
+	let t00 = env_tap(face, i.x, i.y, n);
+	let t10 = env_tap(face, i.x + 1, i.y, n);
+	let t01 = env_tap(face, i.x, i.y + 1, n);
+	let t11 = env_tap(face, i.x + 1, i.y + 1, n);
+	let on = vec4(f32(t00.w), f32(t10.w), f32(t01.w), f32(t11.w));
+	return env_mix(env_last_texel(t00), env_last_texel(t10), env_last_texel(t01), env_last_texel(t11), on, p - floor(p));
 }}
 fn getIBLIrradiance_baked(normal: vec3<f32>) -> vec3<f32> {{ return PI * env_last(by_inverse_view(normal)) * light_info.environment.x; }}
 // the radiance reads the last level too: under a flat look it is multiplied by a specular of 0
@@ -259,4 +259,195 @@ fn module_check_counts() {
 	let glow = cc_gpu::glow::check(&inputs);
 	let glow_mats: u64 = glow.iter().map(|r| num_in(&r.case, ", ")).sum();
 	println!("picture-surface counts: dumped object materials {dumped} in {} documents; lit materials under the surface look {lit} in {} captures; glow halos {} with {glow_mats} lit materials", looks.iter().filter(|r| r.case.contains("object materials (")).count(), surface.len(), glow.len());
+}
+
+/// The PMREM against three's own (stage-sky.jsx environmentMap in a headless Chrome: environmentPixels, half floats,
+/// PMREMGenerator.fromEquirectangular, every level of every face read back). Runs with CC_SURFACE_PMREM, the oracle's
+/// `pmrem.jsonl` (else skipped). Per environment: environmentPixels within 1e-5 (the JS ran in node), then every
+/// texel of every level against three's; a texel is the same when every channel is within two half-float rounding
+/// steps (2^-9 relative: the GPU and the port each round to half after every pass) or 1e-4. Prints one line a level and environment and `picture-surface pmrem: ...`.
+#[test]
+fn pmrem_against_three() {
+	use cc_doc::json::{self, Value};
+	let Some(path) = std::env::var_os("CC_SURFACE_PMREM") else {
+		eprintln!("pmrem_against_three: skipped (CC_SURFACE_PMREM is not set)");
+		return;
+	};
+	let text = std::fs::read_to_string(&path).expect("pmrem.jsonl");
+	let floats = |v: &Value| -> Vec<f32> { cc_gpu::cases::b64_decode(v.as_str().unwrap()).unwrap().chunks(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect() };
+	let v3 = |v: Option<&Value>| -> [f64; 3] {
+		let a = v.and_then(Value::as_arr).unwrap();
+		[0, 1, 2].map(|i| a[i].as_f64().unwrap())
+	};
+	let (mut envs, mut pixels_same, mut texels, mut same_texels) = (0u32, 0u32, 0u64, 0u64);
+	let mut worst_level = vec![0f64; 8];
+	let mut share_level = vec![(0u64, 0u64); 8];
+	for line in text.lines().filter(|l| !l.is_empty()) {
+		let r = json::parse(line).expect("a line");
+		let s = r.get("spec").unwrap();
+		let spec = pmrem::EnvSpec { horizon: v3(s.get("horizon")), zenith: v3(s.get("zenith")), ground: v3(s.get("ground")), sun_direction: v3(s.path(&["sun", "direction"])), sun_color: v3(s.path(&["sun", "color"])) };
+		envs += 1;
+		let js_px = floats(r.get("pixels").unwrap());
+		let px = pmrem::environment_pixels(&spec, pmrem::ENV_WIDTH, pmrem::ENV_HEIGHT);
+		let px_bad = js_px.iter().zip(&px).filter(|(a, b)| (**a as f64 - **b as f64).abs() > 1e-5 * (1f64).max(a.abs() as f64)).count();
+		if px_bad == 0 && js_px.len() == px.len() {
+			pixels_same += 1;
+		}
+		let port = pmrem::from_equirect(pmrem::ENV_WIDTH, pmrem::ENV_HEIGHT, &js_px);
+		let size = r.get("size").and_then(Value::as_f64).unwrap() as u32;
+		assert_eq!((port.size, port.levels), (size, r.get("faces").and_then(Value::as_arr).unwrap().len() as u32));
+		for (l, faces) in r.get("faces").and_then(Value::as_arr).unwrap().iter().enumerate() {
+			let js = floats(faces);
+			let ls = size >> l;
+			let (mut n_same, mut worst, mut mean) = (0u64, 0f64, 0f64);
+			for face in 0..6u32 {
+				for y in 0..ls {
+					for x in 0..ls {
+						let i = (((face * ls * ls) + y * ls + x) * 3) as usize;
+						let t = port.texel(l as u32, face, x, y);
+						let mut ok = true;
+						for k in 0..3 {
+							let (a, b) = (js[i + k] as f64, t[k] as f64);
+							let d = (a - b).abs();
+							let rel = d / a.abs().max(1e-3);
+							worst = worst.max(rel);
+							mean += rel;
+							if d > 1e-4 && d > 2f64.powi(-9) * a.abs().max(b.abs()) {
+								ok = false;
+							}
+						}
+						n_same += ok as u64;
+					}
+				}
+			}
+			let n = 6 * (ls as u64) * (ls as u64);
+			texels += n;
+			same_texels += n_same;
+			worst_level[l] = worst_level[l].max(worst);
+			share_level[l].0 += n_same;
+			share_level[l].1 += n;
+			println!("env {envs} level {l} ({ls}): {n_same} of {n} texels the same, largest relative difference {worst:.2e}, mean {:.2e} (environmentPixels {})", mean / (3 * n) as f64, if px_bad == 0 { "same" } else { "differs" });
+		}
+	}
+	for (l, (s, n)) in share_level.iter().enumerate().filter(|(_, (_, n))| *n > 0) {
+		println!("level {l}: {s} of {n} texels the same, largest relative difference {:.2e}", worst_level[l]);
+	}
+	println!("picture-surface pmrem: {envs} environments, environmentPixels {pixels_same} of {envs} the same, PMREM texels {same_texels} of {texels} the same");
+}
+
+/// env_light.rs's atlas reader on the GPU against three's PMREM: the PMREM of the oracle's first environment (made
+/// by the port, `pmrem::from_equirect`) is uploaded as the atlas, and `env_sample` at the centre of every texel of
+/// every level, at that level's lod, must give three's texel there (the same tolerance as `pmrem_against_three`).
+/// This checks the atlas's layout and the faces' orientation end to end. Runs with CC_SURFACE_PMREM (else skipped).
+#[test]
+fn env_light_reads_three_pmrem() {
+	use cc_doc::json::{self, Value};
+	use wgpu::util::DeviceExt;
+	let Some(path) = std::env::var_os("CC_SURFACE_PMREM") else {
+		eprintln!("env_light_reads_three_pmrem: skipped (CC_SURFACE_PMREM is not set)");
+		return;
+	};
+	let text = std::fs::read_to_string(&path).expect("pmrem.jsonl");
+	let r = json::parse(text.lines().next().unwrap()).unwrap();
+	let floats = |v: &Value| -> Vec<f32> { cc_gpu::cases::b64_decode(v.as_str().unwrap()).unwrap().chunks(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect() };
+	let px = floats(r.get("pixels").unwrap());
+	let atlas = pmrem::from_equirect(pmrem::ENV_WIDTH, pmrem::ENV_HEIGHT, &px);
+	let faces: Vec<Vec<f32>> = r.get("faces").and_then(Value::as_arr).unwrap().iter().map(floats).collect();
+	// one query a texel: direction and lod
+	let mut queries: Vec<f32> = vec![];
+	let mut want: Vec<[f32; 3]> = vec![];
+	for (l, js) in faces.iter().enumerate() {
+		let ls = atlas.size >> l;
+		for face in 0..6u32 {
+			for y in 0..ls {
+				for x in 0..ls {
+					let d = pmrem::face_direction(face as usize, (x as f32 + 0.5) / ls as f32, (y as f32 + 0.5) / ls as f32);
+					queries.extend_from_slice(&[d[0], d[1], d[2], l as f32]);
+					let i = (((face * ls * ls) + y * ls + x) * 3) as usize;
+					want.push([js[i], js[i + 1], js[i + 2]]);
+				}
+			}
+		}
+	}
+	let gpu = cc_gpu::Gpu::headless().expect("a device");
+	let source = format!(
+		r#"
+struct LightInfo {{ environment: vec4<f32> }}
+@group(0) @binding(0) var<uniform> light_info: LightInfo;
+@group(0) @binding(1) var env_map: texture_2d<f32>;
+@group(0) @binding(2) var env_sampler: sampler;
+@group(0) @binding(3) var<storage, read> queries: array<vec4<f32>>;
+@group(0) @binding(4) var<storage, read_write> answers: array<vec4<f32>>;
+struct Frame {{ view: mat4x4<f32> }}
+var<private> frame: Frame;
+struct CozySurface {{ bands: bool }}
+const PI: f32 = 3.141592653589793;
+fn pow4(x: f32) -> f32 {{ let x2 = x * x; return x2 * x2; }}
+fn by_inverse_view(d: vec3<f32>) -> vec3<f32> {{ return d; }}
+{}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {{
+	if (id.x >= arrayLength(&queries)) {{ return; }}
+	let q = queries[id.x];
+	answers[id.x] = vec4(env_sample(q.xyz, q.w), 1.0);
+}}
+"#,
+		cc_gpu::env_light::WGSL
+	);
+	let module = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("env_light probe"), source: wgpu::ShaderSource::Wgsl(source.into()) });
+	let tex = gpu.device.create_texture_with_data(
+		&gpu.queue,
+		&wgpu::TextureDescriptor { label: Some("atlas"), size: wgpu::Extent3d { width: atlas.width, height: atlas.height, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba32Float, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] },
+		wgpu::util::TextureDataOrder::LayerMajor,
+		&atlas.rgba.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>(),
+	);
+	let view = tex.create_view(&Default::default());
+	let sampler = gpu.device.create_sampler(&Default::default());
+	let info: Vec<u8> = [1.0f32, 1.0, atlas.size as f32, 0.0].iter().flat_map(|v| v.to_le_bytes()).collect();
+	let info = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: &info, usage: wgpu::BufferUsages::UNIFORM });
+	let qb = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: &queries.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>(), usage: wgpu::BufferUsages::STORAGE });
+	let size = (want.len() * 16) as u64;
+	let ab = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+	let rb = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+	let pipeline = gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: None, layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
+	let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+		label: None,
+		layout: &pipeline.get_bind_group_layout(0),
+		entries: &[
+			wgpu::BindGroupEntry { binding: 0, resource: info.as_entire_binding() },
+			wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) },
+			wgpu::BindGroupEntry { binding: 3, resource: qb.as_entire_binding() },
+			wgpu::BindGroupEntry { binding: 4, resource: ab.as_entire_binding() },
+		],
+	});
+	let _ = &sampler;
+	let mut enc = gpu.device.create_command_encoder(&Default::default());
+	{
+		let mut pass = enc.begin_compute_pass(&Default::default());
+		pass.set_pipeline(&pipeline);
+		pass.set_bind_group(0, &group, &[]);
+		pass.dispatch_workgroups((want.len() as u32).div_ceil(64), 1, 1);
+	}
+	enc.copy_buffer_to_buffer(&ab, 0, &rb, 0, size);
+	gpu.queue.submit([enc.finish()]);
+	let slice = rb.slice(..);
+	slice.map_async(wgpu::MapMode::Read, |_| {});
+	gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).expect("poll");
+	let got: Vec<f32> = slice.get_mapped_range().expect("mapped").chunks(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+	let mut same = 0usize;
+	let mut worst = 0f64;
+	for (i, w) in want.iter().enumerate() {
+		let mut ok = true;
+		for k in 0..3 {
+			let (a, b) = (w[k] as f64, got[i * 4 + k] as f64);
+			let d = (a - b).abs();
+			worst = worst.max(d / a.abs().max(1e-3));
+			if d > 1e-4 && d > 2f64.powi(-9) * a.abs().max(b.abs()) {
+				ok = false;
+			}
+		}
+		same += ok as usize;
+	}
+	println!("picture-surface env_light: {same} of {} texel centres give three's texel, largest relative difference {worst:.2e}", want.len());
+	assert!(same * 100 >= want.len() * 99, "the atlas reader does not give three's texels: {same} of {}", want.len());
 }

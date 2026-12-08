@@ -15,11 +15,11 @@ is ported beside it).
 | `src/material_look.rs` | MATERIAL_LOOKS, FINISH_ROUGHNESS, `look_tint`, `object_material_fields`, `look_mat` (every number `lookMaterial` sets, `LookMat`), `look_material` (frame material and the pattern tile), `pattern_pixels` (the ten patterns, bytes as the JS), `pattern_params` (where the lit program reads the pattern), `depth_rank`, `primitive_size` |
 | `src/surface_look.rs` | `surface_defines`, `surface_of` (defines, stamp, the glass pane's state), `SurfaceSet::params` (the lit program's p11..p13), `WGSL` (the patched chunk pieces: light step, lamp pool, hemisphere steps) |
 | `src/lit.rs` | `WGSL`: three's physical model (Standard; Physical's ior, clearcoat, sheen), the light loops in three's order, the indirect light, the material pattern (`onBeforeCompile` "cozyclay-look-1"), the DFG table filtered by hand; `SHADOW_HOOK` and a stand-in while picture-light's shadow::WGSL lacks it |
-| `src/env_light.rs` | `WGSL`: `getIBLIrradiance`, `getIBLRadiance`, `roughnessToMip`, the bands' three flat environment values, over the PMREM atlas |
-| `src/pmrem.rs` | `from_equirect` (fromEquirectangular on the CPU: source cube with four sub-samples, mip chain, GGX levels, integration levels, half-float stores), `CubeUv` (atlas), `environment_spec` / `environment_pixels` (stage-environment.js) |
+| `src/env_light.rs` | `WGSL`: `getIBLIrradiance`, `getIBLRadiance`, `roughnessToMip`, the bands' three flat environment values, over the PMREM atlas (read texel by texel and filtered as WebGL 2 filters a cube: seamless across faces, linear between levels) |
+| `src/pmrem.rs` | `from_equirect` (fromEquirectangular on the CPU: source cube with four sub-samples, mip chain, GGX levels, integration levels, half-float stores, the source read with seamless cube filtering), `CubeUv` (atlas), `environment_spec` / `environment_pixels` (stage-environment.js) |
 | `src/transmission.rs` | `WGSL`: getIBLVolumeRefraction and the transmission mix (reads the transmission target as t4) |
 | `src/glow.rs` | `halo_pixels`, `glow_plan` (emissive, halo place, scale, visibility, colour), `object_glow` (the halo as a fragment in the record's group frame) |
-| `tests/picture-surface.rs` | the PMREM on a constant map, the lit program against three's ambient diffuse on a list of its own (sign line `picture-surface lit:`), the beauty measure on the corpus (`picture-surface beauty:`), the check counts |
+| `tests/picture-surface.rs` | the PMREM on a constant map, the PMREM against three's own (`picture-surface pmrem:`), the atlas reader on the GPU against three's texels (`picture-surface env_light:`), the lit program against three's ambient diffuse on a list of its own (sign line `picture-surface lit:`), the beauty measure on the corpus (`picture-surface beauty:`), the check counts |
 
 ## Measures (2026-12-08, Mac, Metal, Apple M4 Pro; corpus `024d/corpus/picture`, JS run `js-mac-b`)
 
@@ -28,7 +28,9 @@ is ported beside it).
 | material_look (module cases material-look 400, material-presets 4,222, material-textures 10; the dumped materials of the objects' meshes: 11,792 materials in 197 documents) | 4,829 of 4,829 cases the same; the ten pattern tiles byte for byte |
 | surface_look (every lit material of a mesh off the editor layers, 62,715 in 924 captures: surface defines, stamp, glass pane state) | 924 of 924 |
 | glow (634 halos with 942 lit materials: emissive, intensity, no shadow, halo place and scale, visibility, colour, material state, texture bytes) | 634 of 634 (the gain read from the materials, see the check) |
-| pmrem (688 environment records against the PMREM target's settings; the port alone on a constant map) | 688 of 688; the values have no JS reference in the corpus |
+| pmrem (688 environment records against the PMREM target's settings; the port alone on a constant map) | 688 of 688 |
+| pmrem against three's own PMREM (review, `pmrem_against_three`; oracle `024d/corpus/review-picture-surface/pmrem.jsonl`: 20 environments, 16 spread over the 53 distinct ones `stageLook` answered in the module cases and 4 generated ends, made by stage-sky.jsx's steps in a headless Chrome on the Mac, every level of every face read back; same = every channel within two half-float steps, 2^-9 relative, or 1e-4) | environmentPixels 20 of 20 within 1e-5; texels 10,453,013 of 10,483,200 (99.71 %); by level: 0 99.91 %, 1 99.39 %, 2 97.75 %, 3 to 5 100 %; largest relative difference 7.4e-3 (level 0), 1.05e-2 (1), 1.5e-2 (2). Before the review's seamless filter: 9,762,218 (93.1 %), level 2 up to 1.67e-1 |
+| env_light's atlas reader on the GPU (`env_light_reads_three_pmrem`: `env_sample` at every texel centre of every level of the first environment, the port's PMREM uploaded) | 523,998 of 524,160 give three's texel (the rest are the PMREM's own differences); the atlas layout and face orientation are three's |
 | lit (the composed program compiles; 690 captures convert their lit materials to lit draws) | 691 of 691 |
 | env_light, transmission (listing checks) | 175 first-frame captures with an environment, 54 stock-draw captures with a see-through material: listed as not drawn with their cause |
 | off frames (`off-*`, 96) by the picture pass line | 0 pass; 12 are the viewport's dump (size 1438 x 892, picture-core's note); 84 measured: median mean d 18.6, median share within 8 0.31. Floor (Mac against box, same frames): 94 of 96 pass, median mean d 0.21 |
@@ -60,7 +62,9 @@ side by side sheets show the figures, props and toon bands the same outside shad
 - three's MeshPhysicalMaterial with ior 1.5 and the default specular equals MeshStandardMaterial's 0.04; the program
   takes Standard's branch for it.
 - r187's PMREM: a mipmapped cube (not the cube-UV strip of earlier releases), rough levels integrated over a 16 x 16
-  mip.
+  mip. WebGL 2 filters every cube map seamlessly (a tap past a face's edge reads the next face); the port does the
+  same in the PMREM's source reads and in the atlas reader. A tap past a corner takes the mean of the three texels
+  there (the hardware's choice is not specified; the measure above shows no class of differences at corners).
 
 ## Not ported, or not measured
 
@@ -72,6 +76,7 @@ side by side sheets show the figures, props and toon bands the same outside shad
 | the shadow chunk's patch (cut at the middle, no per-pixel noise, kernel 1..2 texels) | inside the shadow lookup, picture-light's; the lit program passes `bands` to it |
 | the environment drawn in the oracle frames | the device binds a white texel at group 3 binding 5 (interface need) |
 | the image light of the stock draw in the beauty measure | the radiance needs every PMREM level; only the last one is baked by the test |
+| the PMREM's last 0.29 % of texels (levels 0 to 2, at most 1.5 % apart) | the GPU's own filtering precision (bilinear and mip weights in fixed point); emulating 8-bit weights was tried and made it no closer |
 
 ## Interface needs (for the last lanes; frame.rs and device.rs are not changed here)
 
