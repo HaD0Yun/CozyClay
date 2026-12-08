@@ -304,13 +304,49 @@ mod tests {
 				out.push(TVal::Obj(vec![("target".into(), TVal::V3(r.target)), ("contact".into(), TVal::Bool(r.contact)), ("depth".into(), TVal::Num(r.depth))]));
 			}
 			Ok(TVal::Arr(out))
-		})];
+		}), ("projectEdges", project_edges)];
 		let r = trace::check_module(std::path::Path::new(&dir), "motion/contact-project.js", adapters);
-		println!("projectCases: {} of {} samples pass; project 12800 calls: {:.1} ms", r.pass, r.samples, PROJECT_NS.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1e6);
+		println!("projectCases and projectEdges: {} of {} samples pass; project 12800 calls: {:.1} ms", r.pass, r.samples, PROJECT_NS.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1e6);
 		for d in r.differ.iter().take(10) {
 			println!("  differ: {d}");
 		}
 		assert_eq!(r.pass, r.samples);
+	}
+
+	/// projectEdges: the ends of the option ranges and odd inputs (passes 0, maxSteps 1, margin 0, negative allows, a
+	/// tie, a NaN radius, a capped sweep, no lastGood, a sweep start away from lastGood); the lane's project-edges.mjs
+	/// writes the cases. Checked by project_as_the_js.
+	fn project_edges(c: &mut Call) -> Res<TVal> {
+		let blockers: Vec<ContactCapsule> = match c.arg(0) {
+			TVal::Arr(list) => list.iter().map(ContactCapsule::from_tval).collect(),
+			_ => Vec::new(),
+		};
+		let shoulder = trace::v3(c.arg(1));
+		let mut probe = |at: V3| vec![
+			ContactCapsule { id: "leftForeArm".into(), a: shoulder, b: at, radius: 0.045 },
+			ContactCapsule { id: "leftHand".into(), a: at, b: [at[0] + -0.08, at[1] + 0.0, at[2] + 0.0], radius: 0.04 },
+		];
+		let TVal::Arr(cases) = c.arg(2).clone() else { return Ok(TVal::Null) };
+		let mut out = Vec::new();
+		for case in &cases {
+			let allow = match case.get("allow") {
+				TVal::Num(n) => Allow::Depth(*n),
+				TVal::Str(s) if s == "neg" => Allow::Lookup(Box::new(|_p: &str, _b: &str| Some(-0.05))),
+				_ => Allow::Lookup(Box::new(|_p: &str, b: &str| if b.ends_with("torso") { Some(0.03) } else { None })),
+			};
+			let mut projector = ContactProjector::new(blockers.clone(), allow, case.get("margin").num(), case.get("passes").num(), case.get("maxSteps").num());
+			let last = match case.get("lastGood") {
+				TVal::V3(v) => Some(*v),
+				_ => None,
+			};
+			let from = match case.get("fromAt") {
+				TVal::V3(v) => Some((*v, probe(*v))),
+				_ => None,
+			};
+			let r = projector.project(trace::v3(case.get("target")), &mut probe, last, from);
+			out.push(TVal::Obj(vec![("target".into(), TVal::V3(r.target)), ("contact".into(), TVal::Bool(r.contact)), ("depth".into(), TVal::Num(r.depth))]));
+		}
+		Ok(TVal::Arr(out))
 	}
 
 	#[test]

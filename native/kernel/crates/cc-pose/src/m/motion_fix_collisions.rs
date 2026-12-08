@@ -395,7 +395,8 @@ fn radius_of(radii: &TVal, joint: Option<&str>) -> f64 {
 		TVal::Undef | TVal::Null => RADIUS_FALLBACK,
 		TVal::Num(n) => *n,
 		TVal::Bool(b) => *b as i32 as f64,
-		TVal::Str(s) => s.trim().parse().unwrap_or(f64::NAN),
+		// Math.max's ToNumber ("" and " " are 0, "0x10" is 16)
+		TVal::Str(s) => cc_view::scene::js::to_number(&cc_doc::json::Value::Str(s.clone())),
 		_ => f64::NAN,
 	};
 	jmax(RADIUS_FALLBACK, x)
@@ -1009,8 +1010,13 @@ pub fn detect_penetrations(capsules: Option<&CollisionCapsules>, options: &Detec
 			out.push(Penetration { a: capsule.clone(), b: blocker.clone(), depth, normal, point_a: pa, point_b: pb });
 		}
 	}
-	// Array.prototype.sort is stable; a comparator of NaN counts as equal
-	out.sort_by(|x, y| y.depth.partial_cmp(&x.depth).unwrap_or(std::cmp::Ordering::Equal));
+	// deepest first, stable (Array.prototype.sort with `y.depth - x.depth`). Changed (listed): a NaN depth (only
+	// from a radius that is not a number) goes last; the JS's comparator answers NaN for it, and the order the
+	// engine's sort then leaves, real depths included, is its own.
+	out.sort_by(|x, y| match (x.depth.is_nan(), y.depth.is_nan()) {
+		(false, false) => y.depth.partial_cmp(&x.depth).unwrap_or(std::cmp::Ordering::Equal),
+		(a, b) => a.cmp(&b),
+	});
 	out
 }
 
@@ -1090,13 +1096,73 @@ mod tests {
 				));
 			}
 			Ok(TVal::Obj(vec![("allowances".into(), allowances), ("cases".into(), TVal::Arr(cases))]))
-		})];
+		}), ("rigVariants", rig_variants)];
 		let r = trace::check_module(std::path::Path::new(&dir), "motion/fix-collisions.js", adapters);
-		println!("collisionReport: {} of {} samples pass; detect_penetrations 6400 calls: {:.1} ms", r.pass, r.samples, DETECT_NS.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1e6);
+		println!("collisionReport and rigVariants: {} of {} samples pass; detect_penetrations 6400 calls: {:.1} ms", r.pass, r.samples, DETECT_NS.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1e6);
 		for d in r.differ.iter().take(10) {
 			println!("  differ: {d}");
 		}
 		assert_eq!(r.pass, r.samples);
+	}
+
+	/// rigVariants: supportsCollisionCleanup, buildCollisionCapsules (twice on one rig: warm, or with an equal radii copy) and
+	/// detectPenetrations against the JS original on the recorded rigs with bones taken away, no bind snapshot or no
+	/// radii, and blockers placed on the limbs (the lane's rig-variants.mjs writes the cases with the JS's callee
+	/// answers). Checked by collision_report_as_the_js.
+	fn rig_variants(c: &mut Call) -> Res<TVal> {
+		let rig = c.arg(0).clone();
+		let radii = c.arg(1).clone();
+		let blockers: Vec<Blocker> = match c.arg(3) {
+			TVal::Arr(b) => b.iter().filter_map(Blocker::from_tval).collect(),
+			_ => Vec::new(),
+		};
+		let supports = supports_collision_cleanup(&rig);
+		let report = |caps: Option<CollisionCapsules>| -> TVal {
+			let Some(caps) = caps else { return TVal::Null };
+			let list = caps
+				.list
+				.iter()
+				.map(|k| {
+					let bones = k.bones.iter().map(|i| TVal::Str(caps.nodes[*i].name.clone())).collect();
+					TVal::Arr(vec![TVal::Str(k.def.id.clone()), TVal::Arr(bones), TVal::V3(k.a), TVal::V3(k.b), TVal::Num(k.radius)])
+				})
+				.collect();
+			let allowances = match &caps.pair_allowances {
+				Some(a) => TVal::Arr(a.iter().map(|(k, v)| TVal::Arr(vec![TVal::Str(k.clone()), TVal::Num(*v)])).collect()),
+				None => TVal::Null,
+			};
+			let options = [
+				DetectOptions::default(),
+				DetectOptions { pair_allowances: Some(None), slack_factor: 0.1, ..Default::default() },
+				DetectOptions { blockers: blockers.clone(), ..Default::default() },
+				DetectOptions { blockers: blockers.clone(), offset: 0.03, slack_factor: 0.4, ..Default::default() },
+			];
+			let pens = options
+				.iter()
+				.map(|o| {
+					TVal::Arr(
+						detect_penetrations(Some(&caps), o)
+							.iter()
+							.map(|p| {
+								TVal::Obj(vec![
+									("a".into(), TVal::Str(p.a.def.id.clone())),
+									("b".into(), TVal::Str(p.b.def.id.clone())),
+									("depth".into(), TVal::Num(p.depth)),
+									("normal".into(), TVal::V3(p.normal)),
+									("pointA".into(), TVal::V3(p.point_a)),
+									("pointB".into(), TVal::V3(p.point_b)),
+								])
+							})
+							.collect(),
+					)
+				})
+				.collect();
+			TVal::Obj(vec![("caps".into(), TVal::Arr(list)), ("allowances".into(), allowances), ("pens".into(), TVal::Arr(pens))])
+		};
+		let first = report(collision_capsules(&rig, &radii));
+		// "copy": an equal radii object (the JS misses its identity cache; this port's cache matches by value)
+		let second = report(collision_capsules(&rig, &radii));
+		Ok(TVal::Obj(vec![("supports".into(), TVal::Bool(supports)), ("first".into(), first), ("second".into(), second)]))
 	}
 
 	#[test]

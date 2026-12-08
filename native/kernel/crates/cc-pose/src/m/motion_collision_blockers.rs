@@ -148,6 +148,8 @@ fn rig_entries(rigs: &TVal) -> Vec<(String, &TVal)> {
 	match rigs {
 		TVal::Map(e) => e.iter().filter_map(|(k, v)| key(k).map(|k| (k, v))).collect(),
 		TVal::Obj(f) => f.iter().map(|(k, v)| (k.clone(), v)).collect(),
+		// Object.entries of an array: its indices as keys
+		TVal::Arr(a) => a.iter().enumerate().map(|(i, v)| (i.to_string(), v)).collect(),
 		_ => Vec::new(),
 	}
 }
@@ -189,6 +191,8 @@ fn character_id_set(character_ids: &TVal) -> Option<Vec<String>> {
 /// One character's capsules as characterBlockers reads them: (capsule id, is a finger, a, b, radius). Inside a
 /// trace check buildCollisionCapsules answers from the recording (its own samples check the port).
 fn capsules_of(rig: &TVal, radii: &TVal) -> Option<Vec<(String, bool, V3, V3, f64)>> {
+	#[cfg(test)]
+	tests::RADII_SEEN.with(|r| r.borrow_mut().push(radii.clone()));
 	if let Some(rec) = trace::answer("motion/fix-collisions.js#buildCollisionCapsules") {
 		let TVal::Map(entries) = rec else { return None };
 		return Some(
@@ -370,11 +374,11 @@ mod tests {
 			Ok(tval_of(&blocker_summary(&list)))
 		})];
 		let r = trace::check_module(std::path::Path::new(&dir), "motion/collision-blockers.js", adapters);
-		println!("sceneObjectCases: {} of {} samples pass", r.pass, r.samples);
+		println!("sceneObjectCases: {} of {} samples pass ({} not checked here)", r.pass, r.samples, r.not_ported);
 		for d in r.differ.iter().take(10) {
 			println!("  differ: {d}");
 		}
-		assert_eq!(r.pass, r.samples);
+		assert_eq!(r.pass + r.not_ported, r.samples);
 	}
 
 	fn tval_of(v: &Value) -> TVal {
@@ -386,6 +390,78 @@ mod tests {
 			Value::Arr(a) => TVal::Arr(a.iter().map(tval_of).collect()),
 			Value::Obj(f) => TVal::Obj(f.iter().map(|(k, x)| (k.clone(), tval_of(x))).collect()),
 		}
+	}
+
+	thread_local! {
+		/// The radii each buildCollisionCapsules call of characterBlockers was given (the JS records them too).
+		pub(super) static RADII_SEEN: std::cell::RefCell<Vec<TVal>> = std::cell::RefCell::new(Vec::new());
+	}
+
+	fn summary(list: &[Blocker]) -> TVal {
+		tval_of(&blocker_summary(list))
+	}
+
+	/// characterEdges, sceneEdges, blockersWhole: the option shapes and records the runs never passed (the lane's
+	/// blocker-edges.mjs writes the cases). `CC_POSE_COLLIDE_REF=<corpus/pose-collide/traces>`
+	#[test]
+	fn blocker_edges_as_the_js() {
+		let Some(dir) = std::env::var_os("CC_POSE_COLLIDE_REF") else { return };
+		let adapters: &[(&str, trace::Adapter)] = &[
+			("characterEdges", |c: &mut Call| -> Res<TVal> {
+				RADII_SEEN.with(|r| r.borrow_mut().clear());
+				let active = match c.arg(1) {
+					TVal::Str(s) => Some(s.clone()),
+					_ => None,
+				};
+				let list = character_blocker_list(c.arg(0), active.as_deref(), c.arg(2).get("radii"), c.arg(2).get("characterIds"));
+				let radii = RADII_SEEN.with(|r| r.borrow().iter().map(|x| if x.is_nullish() { TVal::Null } else { x.clone() }).collect());
+				Ok(TVal::Obj(vec![("blockers".into(), summary(&list)), ("radii".into(), TVal::Arr(radii))]))
+			}),
+			("sceneEdges", |c: &mut Call| -> Res<TVal> {
+				let arr = |v: &TVal| match value_of(v) {
+					Value::Arr(a) => a,
+					_ => Vec::new(),
+				};
+				let (objects, library, characters) = (arr(c.arg(0)), arr(c.arg(1)), arr(c.arg(2)));
+				let skip_ids = match c.arg(3) {
+					TVal::Arr(a) | TVal::Set(a) => Some(a.iter().map(|x| x.str().to_string()).collect()),
+					_ => None,
+				};
+				let frame = match c.arg(4) {
+					TVal::Num(n) => Some(*n),
+					_ => None,
+				};
+				let frame_count = match c.arg(5).get("frameCount") {
+					TVal::Num(n) => Some(*n),
+					_ => None,
+				};
+				let list = scene_object_blockers(&objects, &SceneBlockerOptions { library: Some(&library), frame, frame_count, skip_ids, characters });
+				Ok(summary(&list))
+			}),
+			("blockersWhole", |c: &mut Call| -> Res<TVal> {
+				let o = c.arg(0).clone();
+				let arr = |v: &TVal| match value_of(v) {
+					Value::Arr(a) => a,
+					_ => Vec::new(),
+				};
+				let (objects, library) = (arr(o.get("sceneObjects")), arr(o.get("library")));
+				let active = match o.get("activeId") {
+					TVal::Str(s) => Some(s.clone()),
+					_ => None,
+				};
+				let list = collision_blockers(o.get("rigs"), active.as_deref(), o.get("characterIds"), &objects, Some(&library));
+				Ok(summary(&list))
+			}),
+		];
+		let r = trace::check_module(std::path::Path::new(&dir), "motion/collision-blockers.js", adapters);
+		println!("characterEdges, sceneEdges, blockersWhole: {} of {} samples pass ({} not checked here)", r.pass, r.samples, r.not_ported);
+		for d in r.differ.iter().take(20) {
+			println!("  differ: {d}");
+		}
+		// the one known difference: a path sampled at a frame with a take whose fps is not 24 (cc-view's
+		// object_transform_at samples at 24 fps; no caller passes `frame`)
+		assert!(r.differ.iter().all(|d| d.contains("fps 30")), "a difference other than the fps limit");
+		assert!(r.pass + r.not_ported + r.differ.len() == r.samples);
 	}
 
 	#[test]
