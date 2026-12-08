@@ -2444,4 +2444,254 @@ mod gen_eval {
 		}
 		assert!(differ.is_empty());
 	}
+
+	/// A generated rig with any number of skinned meshes and an optional bind snapshot (gen-solve.mjs).
+	fn rig_of_meshes(v: &Value) -> Rig {
+		let nodes_v = v.get("nodes").and_then(Value::as_arr).unwrap();
+		let mut nodes: Vec<RigNode> = nodes_v
+			.iter()
+			.map(|n| RigNode {
+				name: n.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
+				kind: match n.get("type").and_then(Value::as_str) {
+					Some("Bone") => NodeKind::Bone,
+					Some("SkinnedMesh") => NodeKind::SkinnedMesh,
+					_ => NodeKind::Group,
+				},
+				parent: n.get("parent").and_then(Value::as_f64).map(|p| p as usize),
+				children: Vec::new(),
+				position: v3(n.get("p").unwrap()).unwrap(),
+				quaternion: q4(n.get("q").unwrap()).unwrap(),
+				scale: v3(n.get("s").unwrap()).unwrap(),
+				visible: true,
+				mesh: None,
+			})
+			.collect();
+		for i in 0..nodes.len() {
+			if let Some(p) = nodes[i].parent {
+				nodes[p].children.push(i);
+			}
+		}
+		for m in v.get("meshes").and_then(Value::as_arr).unwrap() {
+			let f32s = |k: &str| nums(m.get(k)).into_iter().map(|x| x as f32).collect();
+			let m16 = |x: &Value| -> M4 { nums(Some(x)).try_into().unwrap() };
+			let node = m.get("node").and_then(Value::as_f64).unwrap() as usize;
+			nodes[node].mesh = Some(MeshData {
+				position: f32s("position"),
+				skin_index: f32s("skinIndex"),
+				skin_weight: f32s("skinWeight"),
+				index: Vec::new(),
+				bind_matrix: Some(m16(m.get("bindMatrix").unwrap())),
+				bones: nums(m.get("bones")).into_iter().map(|b| b as usize).collect(),
+				bone_inverses: m.get("inverses").and_then(Value::as_arr).unwrap().iter().map(m16).collect(),
+			});
+		}
+		let pose_bind = v.get("poseBind").and_then(Value::as_arr).map(|a| {
+			a.iter()
+				.map(|e| {
+					let e = e.as_arr().unwrap();
+					(e[0].as_f64().unwrap() as usize, v3(&e[1]).unwrap(), q4(&e[2]).unwrap())
+				})
+				.collect()
+		});
+		let n = nodes.len();
+		Rig { model: String::new(), nodes, parent_world: IDENTITY, world: vec![IDENTITY; n], pose_bind }
+	}
+
+	/// A JS number written as String(x) ("NaN", "Infinity", "-Infinity" included).
+	fn js_num(v: Option<&Value>) -> f64 {
+		match v.and_then(Value::as_str) {
+			Some("NaN") => f64::NAN,
+			Some("Infinity") => f64::INFINITY,
+			Some("-Infinity") => f64::NEG_INFINITY,
+			Some(s) => s.parse().unwrap(),
+			None => vnum(v),
+		}
+	}
+	fn v3s(v: Option<&Value>) -> V3 {
+		let a = v.and_then(Value::as_arr).unwrap();
+		[js_num(a.first()), js_num(a.get(1)), js_num(a.get(2))]
+	}
+	fn measures_json(v: Option<&Value>) -> Option<Measures> {
+		v.and_then(Value::as_obj).map(|o| o.iter().map(|(k, x)| (k.clone(), x.as_f64().unwrap_or(f64::NAN))).collect())
+	}
+	fn near3(a: V3, b: V3) -> bool {
+		(0..3).all(|k| trace::near(a[k], b[k]))
+	}
+	fn same_measures(a: &[(String, f64)], b: &Option<Measures>) -> bool {
+		b.as_ref().is_some_and(|b| a.len() == b.len() && a.iter().zip(b).all(|((ka, va), (kb, vb))| ka == kb && trace::near(*va, *vb)))
+	}
+
+	/// The solver calls on generated rigs against the JS (CC_POSE_IK_SOLVE=<gen-solve.json>, tools/gen-solve.mjs).
+	#[test]
+	fn gen_solve() {
+		let Some(file) = std::env::var_os("CC_POSE_IK_SOLVE") else { return };
+		let doc = json::parse(&std::fs::read_to_string(file).unwrap()).unwrap();
+		let mut counts: Vec<(String, usize, usize)> = Vec::new();
+		let mut differ: Vec<String> = Vec::new();
+		let mut tally = |what: &str, ok: bool, why: String, differ: &mut Vec<String>| {
+			match counts.iter_mut().find(|(k, _, _)| k == what) {
+				Some(c) => {
+					c.1 += 1;
+					c.2 += ok as usize;
+				}
+				None => counts.push((what.to_string(), 1, ok as usize)),
+			}
+			if !ok {
+				differ.push(why);
+			}
+		};
+		for (ci, case) in doc.get("cases").and_then(Value::as_arr).unwrap().iter().enumerate() {
+			let mut rig = rig_of_meshes(case.get("rig").unwrap());
+			set_locals(&mut rig, case.get("start").unwrap());
+			let ik = resolve_ik_rig_with(&mut rig, &mut ContactCache::default(), |_, _| Value::Null);
+			let js = case.get("resolved").filter(|v| !v.is_null());
+			let (ik, js) = match (ik, js) {
+				(None, None) => {
+					tally("resolveIkRig", true, String::new(), &mut differ);
+					continue;
+				}
+				(Some(ik), Some(js)) => (ik, js),
+				(a, b) => {
+					tally("resolveIkRig", false, format!("case {ci} resolve: rust {} js {}", a.is_some(), b.is_some()), &mut differ);
+					continue;
+				}
+			};
+			let jc = js.get("chains").and_then(Value::as_arr).unwrap();
+			let chains_ok = ik.chains.len() == jc.len()
+				&& ik.chains.iter().zip(jc).all(|(c, j)| {
+					Some(c.track.as_str()) == j.get("id").and_then(Value::as_str)
+						&& nums(j.get("bones")).iter().zip(c.bones).all(|(a, b)| *a as usize == b)
+						&& nums(j.get("lengths")).iter().zip(c.lengths).all(|(a, b)| trace::near(*a, b))
+						&& near3(c.pole_local, v3(j.get("pole").unwrap()).unwrap())
+						&& list(j.get("bindPositions"), v3).unwrap().iter().zip(c.bind_positions).all(|(a, b)| near3(*a, b))
+				});
+			let jf = js.get("fk").and_then(Value::as_arr).unwrap();
+			let fk_ok = ik.fk_joints.len() == jf.len()
+				&& ik.fk_joints.iter().zip(jf).all(|(f, j)| {
+					Some(f.track.as_str()) == j.get("id").and_then(Value::as_str)
+						&& j.get("bone").and_then(Value::as_f64) == Some(f.bone as f64)
+						&& j.get("child").and_then(Value::as_f64) == f.child.map(|c| c as f64)
+						&& near3(f.bind_pos, v3(j.get("bindPos").unwrap()).unwrap())
+				});
+			let radii_ok = same_measures(&ik.contact_radii, &measures_json(js.get("radii")));
+			let heights_ok = same_measures(&ik.contact_heights, &measures_json(js.get("heights")));
+			tally("resolveIkRig", chains_ok && fk_ok && radii_ok && heights_ok, format!("case {ci} resolve: chains {chains_ok} fk {fk_ok} radii {radii_ok} heights {heights_ok} ({:?})", case.get("variant")), &mut differ);
+			let chain = |id: &str| ik.chains.iter().find(|c| c.track == id).unwrap();
+			let joint = |id: &str| ik.fk_joints.iter().find(|c| c.track == id).unwrap();
+			for (oi, op) in case.get("ops").and_then(Value::as_arr).unwrap().iter().enumerate() {
+				let f = op.get("fn").and_then(Value::as_str).unwrap();
+				let id = op.get("id").and_then(Value::as_str).unwrap_or("");
+				if let Some(b) = op.get("before") {
+					set_locals(&mut rig, b);
+				}
+				let after_ok = |rig: &Rig, key: &str| op.get(key).map(|l| locals_differ(rig, l)).unwrap_or(None);
+				let (ok, why) = match f {
+					"bindRest" => {
+						let n = rig.nodes.len();
+						let mut bad = None;
+						for i in 0..n {
+							let b = bind_world_position(&mut rig, i);
+							let r = rest_world_position(&mut rig, i);
+							let jb = v3(&op.get("bind").and_then(Value::as_arr).unwrap()[i]).unwrap();
+							let jr = v3(&op.get("rest").and_then(Value::as_arr).unwrap()[i]).unwrap();
+							if bad.is_none() && !(near3(b, jb) && near3(r, jr)) {
+								bad = Some(format!("node {i} bind {b:?}/{jb:?} rest {r:?}/{jr:?}"));
+							}
+						}
+						let hb = has_bind_pose(&rig) == op.get("hasBind").and_then(Value::as_bool).unwrap();
+						(bad.is_none() && hb, format!("{bad:?} hasBind {hb}"))
+					}
+					"solveIk" => {
+						let o = op.get("opts").filter(|v| !v.is_null());
+						let mut opts = SolveOpts::default();
+						if let Some(o) = o {
+							let me = o.get("maxExtension").filter(|v| !v.is_null());
+							opts.max_extension = me.map(|v| js_num(Some(v)));
+							if let Some(s) = o.get("softening").and_then(Value::as_f64) {
+								opts.softening = s;
+							}
+							opts.exact_hinge = o.get("exactHinge").and_then(Value::as_bool).unwrap_or(false);
+						}
+						solve_ik(&mut rig, chain(id), v3(op.get("target").unwrap()).unwrap(), opts);
+						let d = after_ok(&rig, "after");
+						(d.is_none(), format!("{id} {opts:?}: {d:?}"))
+					}
+					"solveMidJoint" => {
+						let ret = solve_mid_joint(&mut rig, chain(id), v3(op.get("target").unwrap()).unwrap());
+						let d = after_ok(&rig, "after");
+						let r = near3(ret, v3(op.get("ret").unwrap()).unwrap());
+						(d.is_none() && r, format!("{id} ret {r}: {d:?}"))
+					}
+					"solveSwingAngle" | "solveEffectorSwing" => {
+						let axis = v3(op.get("axis").unwrap()).unwrap();
+						let angle = js_num(op.get("angle"));
+						let sq = q4(op.get("startQuat").unwrap()).unwrap();
+						let spq = q4(op.get("startParentQuat").unwrap()).unwrap();
+						if f == "solveSwingAngle" {
+							solve_swing_angle(&mut rig, joint(id), axis, angle, sq, spq);
+						} else {
+							solve_effector_swing(&mut rig, chain(id), axis, angle, sq, spq);
+						}
+						let d = after_ok(&rig, "after");
+						(d.is_none(), format!("{id} angle {angle}: {d:?}"))
+					}
+					"solveHipsTranslate" | "solveHipsTranslateToFloor" => {
+						let delta = v3(op.get("delta").unwrap()).unwrap();
+						let start = v3(op.get("startLocal").unwrap()).unwrap();
+						if f == "solveHipsTranslate" {
+							solve_hips_translate(&mut rig, joint("hips"), delta, start);
+						} else {
+							let h = measures_json(op.get("heights"));
+							let r = measures_json(op.get("radii"));
+							solve_hips_translate_to_floor(&mut rig, joint("hips"), delta, start, vnum(op.get("floorY")), h.as_deref(), r.as_deref());
+						}
+						let d = after_ok(&rig, "after");
+						(d.is_none(), format!("{d:?}"))
+					}
+					"clamp" => {
+						let h = measures_json(op.get("heights"));
+						let ret = clamp_ik_target_to_floor(op.get("trackId").and_then(Value::as_str).unwrap(), v3s(op.get("target")), vnum(op.get("floorY")), h.as_deref());
+						let js = v3s(op.get("ret"));
+						((0..3).all(|k| trace::near(ret[k], js[k]) || (ret[k].is_nan() && js[k].is_nan())), format!("{ret:?} != {js:?}"))
+					}
+					"plant" => {
+						let mut state = IkState::default();
+						let max_y = op.get("maxY").and_then(Value::as_f64).unwrap_or(0.35);
+						ik_plant_feet(&mut rig, &ik.chains, &mut state, max_y);
+						let jp: Vec<(String, V3)> = op.get("plants").and_then(Value::as_arr).unwrap().iter().map(|e| { let e = e.as_arr().unwrap(); (e[0].as_str().unwrap().to_string(), v3(&e[1]).unwrap()) }).collect();
+						let plants_ok = state.plants.len() == jp.len() && state.plants.iter().zip(&jp).all(|((a, x), (b, y))| a == b && near3(*x, *y));
+						let hips = joint("hips");
+						// the hips move between the plant and the solve is solveHipsTranslate (checked on its own): take the
+						// hips local position the JS left
+						let mid = op.get("mid").and_then(Value::as_arr).unwrap();
+						let m = nums(Some(&mid[hips.bone]));
+						rig.nodes[hips.bone].position = [m[0], m[1], m[2]];
+						update_matrix_world(&mut rig, hips.bone);
+						let mid_d = locals_differ(&rig, op.get("mid").unwrap());
+						ik_solve_planted_feet(&mut rig, &ik.chains, &state);
+						ik_seed_targets(&mut rig, &ik.chains, &mut state);
+						let d = after_ok(&rig, "after");
+						let jt: Vec<(String, V3)> = op.get("targets").and_then(Value::as_arr).unwrap().iter().map(|e| { let e = e.as_arr().unwrap(); (e[0].as_str().unwrap().to_string(), v3(&e[1]).unwrap()) }).collect();
+						let targets_ok = state.targets.len() == jt.len() && state.targets.iter().zip(&jt).all(|((a, x), (b, y))| a == b && near3(*x, *y));
+						(plants_ok && mid_d.is_none() && d.is_none() && targets_ok, format!("plants {plants_ok} mid {mid_d:?} after {d:?} targets {targets_ok}"))
+					}
+					"contact" => {
+						let changed = apply_body_contact(&mut rig, &ik.chains, vnum(op.get("floorY")), op.get("skipFeet").and_then(Value::as_bool).unwrap());
+						let d = after_ok(&rig, "after");
+						let c = Some(changed) == op.get("changed").and_then(Value::as_bool);
+						(c && d.is_none(), format!("changed agrees {c}: {d:?}"))
+					}
+					other => (false, format!("unknown op {other}")),
+				};
+				tally(f, ok, format!("case {ci} op {oi} {f}: {why}"), &mut differ);
+			}
+		}
+		for (what, n, same) in &counts {
+			println!("gen_solve: {what} {same} of {n} the same");
+		}
+		for d in differ.iter().take(20) {
+			println!("  differ: {d}");
+		}
+		assert!(differ.is_empty());
+	}
 }
