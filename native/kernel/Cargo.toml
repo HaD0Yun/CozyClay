@@ -12,6 +12,11 @@ members = [
 	"crates/cc-cli",
 	"crates/cc-wasm",
 	"crates/cc-motion",
+	# PORT-FULL.md groups below (shape, picture, view, told).
+	"crates/cc-gpu",
+	"crates/cc-shape",
+	"crates/cc-view",
+	"crates/cc-told",
 ]
 
 [workspace.package]
@@ -31,6 +36,12 @@ cc-render = { path = "crates/cc-render" }
 cc-kernel = { path = "crates/cc-kernel" }
 # The motion engine the kernel answers a motion build with (crates/cc-motion).
 cc-motion = { path = "crates/cc-motion" }
+# PORT-FULL.md: the GPU layer (MIT OR Apache-2.0), native Metal and Vulkan, WebGPU in the page.
+wgpu = { version = "=30.0.2", default-features = false, features = ["std", "parking_lot", "metal", "vulkan", "wgsl", "webgpu"] }
+cc-gpu = { path = "crates/cc-gpu" }
+cc-shape = { path = "crates/cc-shape" }
+cc-view = { path = "crates/cc-view" }
+cc-told = { path = "crates/cc-told" }
 
 [profile.release]
 opt-level = 3

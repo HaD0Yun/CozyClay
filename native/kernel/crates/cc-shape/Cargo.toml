@@ -1,0 +1,9 @@
+[package]
+name = "cc-shape"
+description = "The object shape maker (src/sculpt*) ported one to one: a recipe becomes a mesh, its report and its refusals. See PORT-FULL.md."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]

@@ -1,0 +1,9 @@
+[package]
+name = "cc-told"
+description = "The motion tool answer text ported one to one: checks, told modules, the pi and studio tool answers. See PORT-FULL.md."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]

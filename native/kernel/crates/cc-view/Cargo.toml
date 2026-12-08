@@ -1,0 +1,9 @@
+[package]
+name = "cc-view"
+description = "The Studio viewport ported one to one: a document at a frame becomes a cc-gpu draw list; orbit, selection, gizmos and drags. See PORT-FULL.md."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
