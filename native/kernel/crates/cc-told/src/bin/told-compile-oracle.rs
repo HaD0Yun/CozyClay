@@ -86,6 +86,11 @@ fn run_seq(sq: &Seq, out: &Path, scratch: &Path, images: bool) -> JsVal {
 			}
 		}
 		let after = std::fs::read(&clip_file).ok();
+		if std::env::var("TOLD_KEEP_CLIPS").is_ok() {
+			if let Some(a) = &after {
+				let _ = std::fs::write(dir.join(format!("clip-{ci}.json")), a);
+			}
+		}
 		let clip = match (&before, &after) {
 			(_, Some(a)) if before.as_ref() != Some(a) => {
 				let t = timeless(a);
