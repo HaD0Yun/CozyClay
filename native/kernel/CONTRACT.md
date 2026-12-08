@@ -845,8 +845,10 @@ A left-out fact is not counted as told: a later answer tells it when its thing i
 
 When something is left out the answer adds the field `viewsLeftOut: [ { "shot", "name"?, "things": n } ]` (after
 `facts`) and one text line after the fact lines:
-`view notes left out: s1 9 things, s2 1 thing (unchanged by this step, no person or subject, hiding none, named in no
-person's notes, neither around the camera nor on its sight line to one); inspect(s1) gives them all`. `n` counts the
+`view notes left out: s1 9 things, s2 1 thing (unchanged by this step, no person or subject, hiding no person or
+subject, named in no person's notes, neither around the camera nor on its sight line to a person or subject);
+inspect(s1) and inspect(s2) give them all` (each shot named, as `inspect` of a shot gives that shot's facts only; one
+shot: `inspect(s1) gives them all`). A left-out thing may still hide another left-out thing. `n` counts the
 distinct things of that shot whose view facts this answer left out. Nothing else in an answer changes; `standing` and
 `gone` count what was told, so after an answer that left facts out they count fewer.
 

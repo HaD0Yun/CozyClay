@@ -247,3 +247,19 @@ fn a_shot_s_view_facts_of_set_pieces_it_is_not_about_are_left_out_and_counted() 
 	let far = id(&mut k, "far");
 	assert!(view_of(&moved, &far), "{}", text(&moved));
 }
+
+#[test]
+fn the_left_out_line_names_an_inspect_for_every_shot_it_counts() {
+	if !built() {
+		println!("own measurement: cc-measure is not built in this tree; what an answer leaves out is not compared");
+		return;
+	}
+	let mut k = new_kernel();
+	let first = eval(&mut k, "ana = person(stand, at=(0, 3), face=180)\nfar = box(0.5, 0.5, 0.5, at=(-1.2, 5))\nnear = box(0.5, 0.5, 0.5, at=(1.2, 4))\ns1 = shot(0, 24, subjects=[ana], eye=(0, 1.5, -3), look=(0, 1.2, 3), lens=35)\ns2 = shot(24, 48, subjects=[ana], eye=(0.5, 1.5, -3), look=(0, 1.2, 3), lens=35)");
+	check_observation(&mut k, &first);
+	let again = eval(&mut k, "s1 = shot(0, 24, subjects=[ana], eye=(0, 1.5, -3), look=(0, 1.2, 3), lens=50)\ns2 = shot(24, 48, subjects=[ana], eye=(0.5, 1.5, -3), look=(0, 1.2, 3), lens=50)");
+	check_observation(&mut k, &again);
+	let rows = result(&again).get("viewsLeftOut").and_then(Value::as_arr).map(|a| a.len()).unwrap_or(0);
+	assert_eq!(rows, 2, "{}", text(&again));
+	assert!(text(&again).contains("; inspect(s1) and inspect(s2) give them all"), "{}", text(&again));
+}

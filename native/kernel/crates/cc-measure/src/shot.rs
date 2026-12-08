@@ -1057,7 +1057,7 @@ pub fn visible_people(doc: &Document) -> Vec<CharacterRecord> {
 	doc.characters().into_iter().filter(|c| c.is_box_person() && !c.hidden).collect()
 }
 
-// ---- Which things a shot's camera is in or looks through (the eval answer's choice of `view` facts, CONTRACT.md 8)
+// ---- Which things a shot's camera is in or looks through (the eval answer's choice of `view` facts, CONTRACT.md 20)
 
 /// The lowest and highest corner of boxes, none for no box.
 fn bounds_of_solids<'s>(solids: impl Iterator<Item = &'s SolidBox>) -> Option<(V3, V3)> {
@@ -1100,7 +1100,7 @@ fn segment_meets(a: V3, b: V3, lo: V3, hi: V3) -> bool {
 /// sight line from the camera to the middle of a shown person or of a subject of the shot, at any of the shot's
 /// sampled frames: what the camera is inside (a room around it) or looks through (a doorway, the gap between two
 /// shelves, a car's window). Record ids in document order. Bounds are the world box of all the thing's parts at that
-/// frame, so a gap between its parts counts as part of it. A shot whose camera cannot be sampled has none.
+/// frame, so a gap between its parts counts as part of it. A frame whose camera cannot be sampled adds none.
 pub fn sight_things(doc: &Document, set: &Set, shot: &ShotRecord, extra: &[u32]) -> Vec<String> {
 	let world = if doc.form() == cc_doc::model::Form::Human { crate::body::World::of(doc).ok() } else { None };
 	let mut hit = vec![false; set.objects.len()];
@@ -1110,7 +1110,7 @@ pub fn sight_things(doc: &Document, set: &Set, shot: &ShotRecord, extra: &[u32])
 			None => (None, Vec::new()),
 		};
 		let set = moved.as_ref().unwrap_or(set);
-		let Ok(cam) = camera::camera_of_shot(doc, shot, frame as f64) else { return Vec::new() };
+		let Ok(cam) = camera::camera_of_shot(doc, shot, frame as f64) else { continue };
 		let eye: V3 = cam.position;
 		// the middle of each shown person and rig figure, and of each subject that is an object
 		let mut targets: Vec<V3> = Vec::new();

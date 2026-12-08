@@ -330,7 +330,7 @@ fn observe_with(doc: &Document, outcome: &EvalOutcome, measure: &dyn Measure, to
 	Ok((Value::obj(fields), next_told))
 }
 
-// ---- Which `view` facts an answer tells (CONTRACT.md 8, "Which view facts an answer tells")
+// ---- Which `view` facts an answer tells (CONTRACT.md 20)
 
 /// The things whose `view` facts a shot's answer tells: every person; the shot's subjects; what the step changed;
 /// what a person's or subject's `view` or `hidden` fact of the shot names as hiding it; what holds the camera
@@ -418,10 +418,16 @@ fn choose_views(doc: &Document, all: &[Fact], fresh: Vec<&Fact>, changed: &[Stri
 	(out, left.into_iter().map(|(s, ids)| (s, ids.len())).collect())
 }
 
-/// `view notes left out: s1 9 things, s2 4 things (...); inspect(s1) gives them all`: the count of things per shot
-/// whose view facts this answer leaves out, why, and where all of them are (rule 7).
+/// `view notes left out: s1 9 things, s2 4 things (...); inspect(s1) and inspect(s2) give them all`: the count of
+/// things per shot whose view facts this answer leaves out, why, and where all of them are (rule 7). Each shot is
+/// named in an `inspect`, as `inspect` of one shot gives that shot's facts only.
 fn left_out_line(doc: &Document, left: &[(String, usize)]) -> String {
 	let shot = |id: &str| name_of(doc, id).unwrap_or_else(|| id.to_string());
 	let each: Vec<String> = left.iter().map(|(s, n)| format!("{} {}", shot(s), plural(*n, "thing", "things"))).collect();
-	format!("view notes left out: {} (unchanged by this step, no person or subject, hiding none, named in no person's notes, neither around the camera nor on its sight line to one); inspect({}) gives them all", each.join(", "), shot(&left[0].0))
+	let asks: Vec<String> = left.iter().map(|(s, _)| format!("inspect({})", shot(s))).collect();
+	let (asks, verb) = match asks.split_last() {
+		Some((last, rest)) if !rest.is_empty() => (format!("{} and {last}", rest.join(", ")), "give"),
+		_ => (asks.join(""), "gives"),
+	};
+	format!("view notes left out: {} (unchanged by this step, no person or subject, hiding no person or subject, named in no person's notes, neither around the camera nor on its sight line to a person or subject); {asks} {verb} them all", each.join(", "))
 }

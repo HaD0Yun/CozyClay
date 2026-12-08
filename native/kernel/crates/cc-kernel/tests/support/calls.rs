@@ -107,6 +107,7 @@ pub fn check_observation(k: &mut Kernel, obs: &Value) {
 		let who = row.get("name").or_else(|| row.get("shot")).and_then(Value::as_str).unwrap();
 		let n = row.get("things").and_then(Value::as_f64).unwrap();
 		assert!(n >= 1.0 && left_lines[0].contains(&format!("{who} {n} thing")), "{t}");
+		assert!(left_lines[0].contains(&format!("inspect({who})")), "each shot with things left out is named in an inspect: {t}");
 	}
 	let fact_lines = lines.len() - 1 - r.get("notes").and_then(Value::as_arr).unwrap().len() - r.get("queries").and_then(Value::as_arr).unwrap().len() - r.get("notMeasured").and_then(Value::as_arr).unwrap().len() - usize::from(!earlier.is_empty()) - asks.len() - pending - left_lines.len();
 	assert_eq!(fact_lines, facts.len(), "one text line per new fact: {t}");
