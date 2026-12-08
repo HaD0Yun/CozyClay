@@ -31,8 +31,25 @@ fn distance(a: V3, b: V3) -> f64 {
 	(dx * dx + dy * dy + dz * dz).sqrt()
 }
 
+/// The ear cutter's triangles for a cap, `None` where it throws. `three_extrude::triangulate_shape` answers a bare
+/// list in the map's stub and a `Result` in lane shapes-solids; both are taken, so the lanes join without an edit.
+trait CapFaces {
+	fn faces(self) -> Option<Vec<[usize; 3]>>;
+}
+impl CapFaces for Vec<[usize; 3]> {
+	fn faces(self) -> Option<Vec<[usize; 3]>> {
+		Some(self)
+	}
+}
+impl CapFaces for Result<Vec<[usize; 3]>, String> {
+	fn faces(self) -> Option<Vec<[usize; 3]>> {
+		self.ok()
+	}
+}
+
 /// `new LoftGeometry(sections, { capStart: true, capEnd: true })` (closed sections); `None` where the JS refuses
-/// (fewer than two sections, or sections of different point counts: it prints an error and builds nothing).
+/// (fewer than two sections, or sections of different point counts: it prints an error and builds nothing), and
+/// where a cap's ear cutting throws (the JS's constructor throws).
 pub fn loft_geometry(sections: &[Vec<[f64; 3]>]) -> Option<Geometry> {
 	let (closed, cap_start, cap_end) = (true, true, true);
 	let rows = sections.len();
@@ -80,6 +97,7 @@ pub fn loft_geometry(sections: &[Vec<[f64; 3]>]) -> Option<Geometry> {
 			indices.extend_from_slice(&[a as u32, b as u32, d as u32, b as u32, c as u32, d as u32]);
 		}
 	}
+	let mut cap_threw = false;
 	let mut generate_cap = |section_index: usize| {
 		let section = &sections[section_index];
 		// the centroid of the section and the normal of its plane by Newell's method
@@ -130,7 +148,11 @@ pub fn loft_geometry(sections: &[Vec<[f64; 3]>]) -> Option<Geometry> {
 			contour.reverse();
 			points.reverse();
 		}
-		let faces = crate::three_extrude::triangulate_shape(&contour, &[]);
+		// where the ear cutter throws, the JS's constructor throws: no geometry here
+		let Some(faces) = CapFaces::faces(crate::three_extrude::triangulate_shape(&contour, &[])) else {
+			cap_threw = true;
+			return;
+		};
 		// the bounding box of the contour for uv generation
 		let (mut min, mut max) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
 		for c in contour.iter().take(columns) {
@@ -155,6 +177,9 @@ pub fn loft_geometry(sections: &[Vec<[f64; 3]>]) -> Option<Geometry> {
 	}
 	if cap_end {
 		generate_cap(rows - 1);
+	}
+	if cap_threw {
+		return None;
 	}
 	let mut geometry = Geometry::new();
 	geometry.index = Some(indices);

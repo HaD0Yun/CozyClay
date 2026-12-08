@@ -247,8 +247,9 @@ pub(super) fn create_properties(
                             }
                         }
                     }
+                    // Parity: `la::dot(uvw, oldProps)`, a sum folded from +0.
                     let mut val =
-                        uvw.x * old_props[0] + uvw.y * old_props[1] + uvw.z * old_props[2];
+                        0.0 + uvw.x * old_props[0] + uvw.y * old_props[1] + uvw.z * old_props[2];
                     if negate_normals && p < 3 {
                         val = -val;
                     }

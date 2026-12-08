@@ -205,80 +205,29 @@ impl Boolean3 {
 // compose_meshes — concatenate disjoint meshes (C++ CsgLeafNode::Compose)
 // ---------------------------------------------------------------------------
 
-fn extract_tri_vert(mesh: &ManifoldImpl) -> Vec<IVec3> {
-    (0..mesh.num_tri())
-        .map(|tri| {
-            IVec3::new(
-                mesh.halfedge[3 * tri].start_vert,
-                mesh.halfedge[3 * tri + 1].start_vert,
-                mesh.halfedge[3 * tri + 2].start_vert,
-            )
-        })
-        .collect()
-}
-
-fn extract_tri_prop(mesh: &ManifoldImpl) -> Vec<IVec3> {
-    (0..mesh.num_tri())
-        .map(|tri| {
-            IVec3::new(
-                mesh.halfedge[3 * tri].prop_vert,
-                mesh.halfedge[3 * tri + 1].prop_vert,
-                mesh.halfedge[3 * tri + 2].prop_vert,
-            )
-        })
-        .collect()
-}
-
-fn property_row(mesh: &ManifoldImpl, row: usize, width: usize) -> Vec<f64> {
-    if mesh.num_prop == 0 {
-        vec![0.0; width]
+/// C++ `std::max(a, b)`: `b` when `a < b`, else `a` (a NaN `b` loses, a NaN `a` stays).
+fn cpp_max(a: f64, b: f64) -> f64 {
+    if a < b {
+        b
     } else {
-        let mut out = vec![0.0; width];
-        let src = &mesh.properties[row * mesh.num_prop..(row + 1) * mesh.num_prop];
-        out[..src.len()].copy_from_slice(src);
-        out
+        a
     }
 }
 
-/// Concatenate multiple disjoint meshes into one. This is a genuine utility
-/// used by both boolean operations and CSG compose. It does NOT perform any
-/// boolean intersection — the meshes must be non-overlapping for correct results.
-/// Behind `Manifold::compose`, the exact engine's disjoint-union fast path (and
-/// so every disjoint step of the pairwise `batch_boolean` fold) and
-/// `csg_tree::batch_union`.
+/// Concatenate disjoint meshes into one, as C++ `CsgLeafNode::Compose`
+/// (csg_tree.cpp) does for the library's disjoint union: the halfedges, vertex
+/// and face normals, tangents and properties are copied with their indices
+/// offset, the epsilon and tolerance are the inputs' largest before the
+/// clean-up, and the result goes through `RemoveDegenerates`, `SortGeometry`
+/// and `IncrementMeshIDs`. The face normals stay the copied ones.
 ///
-/// Where it differs from C++ `CsgLeafNode::Compose` (csg_tree.cpp:245-268,
-/// :415), deliberately, for utility over parity: the C++ sets the combined
-/// epsilon and tolerance to the nodes' largest *before* `RemoveDegenerates`,
-/// so one node's coarse epsilon collapses every other node's short edges, and
-/// it swaps degenerates across the composed mesh. Here the clean-up runs at
-/// the combined box's automatic `kPrecision * scale`, without the
-/// `swap_degenerates` stage, and the inputs' largest epsilon and tolerance
-/// are raised onto the result only after the final
-/// `set_normals_and_coplanar`, as metadata for what comes next; the coplanar
-/// grouping, computed at the tolerance, is therefore what it is without the
-/// carry. A part finer than the combined automatic epsilon is still
-/// collapsed. The reported epsilon and tolerance are the max of the inputs'
-/// (never below the automatic values). The inputs are materialized impls, so
-/// each epsilon already carries its transform, scaled by the spectral norm as
-/// `Impl::Transform` scales it, the value an overlapping boolean of the same
-/// input sees. C++ Compose instead works from a leaf's pending transform,
-/// `epsilon * max(1, newScale / oldScale)`, which agrees for uniform scale-ups
-/// and translations but keeps the untransformed epsilon under a scale-down and
-/// inflates it by the bounding-box growth under a rotation; there this port
-/// matches the C++'s overlapping boolean, not its Compose.
+/// Parity: the taken-in port rebuilt the halfedges from triangles, cleaned up
+/// at the combined box's own epsilon without the swap stage and recomputed the
+/// face normals afterwards; the library the JS runs does not.
 ///
-/// Pinned by `manifold::tests::compose_tolerance`: all four entry points
-/// (`Manifold::compose`, the exact disjoint union, `batch_boolean(Add)`, a CSG
-/// `op_n(Add)`) keep a fine `sphere(0.01, 128)`'s 8192 triangles and MeshGL64
-/// bits beside a cube imported at tolerance 1e-3 while reporting 1e-3, follow
-/// the overlapping-boolean rule for set, imported, transformed and lazily
-/// scaled tolerances, and a part finer than the combined epsilon does not
-/// panic. `manifold::tests::compose` pins one run per input copy. manifold-sharp
-/// must mirror all of it in `Boolean3.Functions.cs` `ComposeMeshes`: per-input
-/// mesh-ID renumbering, concatenated face normals before the clean-up, no
-/// swap stage, and epsilon and tolerance raised to the inputs' max after
-/// `SetNormalsAndCoplanar`.
+/// Mesh IDs: C++ shifts node `i`'s IDs by `i * meshIDCounter` before
+/// `IncrementMeshIDs` hands out fresh IDs in sorted order; renumbering each
+/// input's IDs to 1, 2, 3, ... in that same order gives the same ranks.
 pub fn compose_meshes(meshes: &[ManifoldImpl]) -> ManifoldImpl {
     if meshes.is_empty() {
         return ManifoldImpl::new();
@@ -286,61 +235,87 @@ pub fn compose_meshes(meshes: &[ManifoldImpl]) -> ManifoldImpl {
     if meshes.len() == 1 {
         return meshes[0].clone();
     }
-
-    let num_prop = meshes.iter().map(|m| m.num_prop).max().unwrap_or(0);
-    let mut vert_pos = Vec::new();
-    let mut properties = Vec::new();
-    let mut tri_vert = Vec::new();
-    let mut tri_prop = Vec::new();
-    let mut vert_offset = 0i32;
-    let mut prop_offset = 0i32;
-
+    let mut epsilon = -1.0f64;
+    let mut tolerance = -1.0f64;
+    let mut bbox = BBox::new();
+    let (mut num_vert, mut num_edge, mut num_tri, mut num_prop_vert) = (0usize, 0usize, 0usize, 0usize);
+    let mut vert_indices = Vec::with_capacity(meshes.len());
+    let mut edge_indices = Vec::with_capacity(meshes.len());
+    let mut tri_indices = Vec::with_capacity(meshes.len());
+    let mut prop_vert_indices = Vec::with_capacity(meshes.len());
+    let mut num_prop_out = 0usize;
     for mesh in meshes {
-        vert_pos.extend_from_slice(&mesh.vert_pos);
-
-        let old_tri_vert = extract_tri_vert(mesh);
-        let old_tri_prop = extract_tri_prop(mesh);
-        tri_vert.extend(
-            old_tri_vert
-                .into_iter()
-                .map(|t| IVec3::new(t.x + vert_offset, t.y + vert_offset, t.z + vert_offset)),
-        );
-        tri_prop.extend(
-            old_tri_prop
-                .into_iter()
-                .map(|t| IVec3::new(t.x + prop_offset, t.y + prop_offset, t.z + prop_offset)),
-        );
-
-        if num_prop > 0 {
-            let prop_rows = mesh.num_prop_vert();
-            for row in 0..prop_rows {
-                properties.extend(property_row(mesh, row, num_prop));
-            }
-            prop_offset += prop_rows as i32;
-        } else {
-            prop_offset += mesh.num_prop_vert() as i32;
+        if mesh.status != Error::NoError {
+            let mut out = ManifoldImpl::new();
+            out.status = mesh.status;
+            return out;
         }
-        vert_offset += mesh.num_vert() as i32;
+        // The inputs are materialized (identity transform): new scale = old scale.
+        let scale = mesh.bbox.scale();
+        let mut node_epsilon = mesh.epsilon;
+        node_epsilon *= cpp_max(1.0, scale / scale);
+        node_epsilon = cpp_max(node_epsilon, crate::solid::types::K_PRECISION * scale);
+        if !node_epsilon.is_finite() {
+            node_epsilon = -1.0;
+        }
+        epsilon = cpp_max(epsilon, node_epsilon);
+        tolerance = cpp_max(tolerance, mesh.tolerance);
+        bbox = bbox.union_box(&mesh.bbox);
+
+        vert_indices.push(num_vert);
+        edge_indices.push(num_edge * 2);
+        tri_indices.push(num_tri);
+        prop_vert_indices.push(num_prop_vert);
+        num_vert += mesh.num_vert();
+        num_edge += mesh.num_edge();
+        num_tri += mesh.num_tri();
+        num_prop_out = num_prop_out.max(mesh.num_prop);
+        num_prop_vert += if mesh.num_prop == 0 { 1 } else { mesh.properties.len() / mesh.num_prop };
     }
 
-    // Concatenate tri_refs and merge mesh_id_transforms from all input meshes.
-    // Each mesh's coplanar_id is a triangle-local group index, so offset by tri_offset.
-    let mut all_tri_refs: Vec<TriRef> = Vec::new();
+    let mut out = ManifoldImpl::new();
+    out.epsilon = epsilon;
+    out.tolerance = tolerance;
+    out.bbox = bbox;
+    out.vert_pos = Vec::with_capacity(num_vert);
+    out.vert_normal = Vec::with_capacity(num_vert);
+    out.halfedge = Vec::with_capacity(2 * num_edge);
+    out.face_normal = Vec::with_capacity(num_tri);
+    out.halfedge_tangent = vec![crate::solid::linalg::Vec4::new(0.0, 0.0, 0.0, 0.0); 2 * num_edge];
+    if num_prop_out > 0 {
+        out.num_prop = num_prop_out;
+        out.properties = vec![0.0; num_prop_out * num_prop_vert];
+    }
+
+    let mut tri_refs: Vec<TriRef> = Vec::with_capacity(num_tri);
     let mut merged_transforms = std::collections::BTreeMap::new();
-    let mut tri_offset = 0i32;
-    // Each input keeps its own mesh IDs, even when two inputs are instanced
-    // copies of one mesh (same IDs, different transforms). C++ Compose shifts
-    // node i's meshIDs by i * meshIDCounter (csg_tree.cpp:289, 388, 400) and
-    // IncrementMeshIDs (csg_tree.cpp:417) then hands out fresh IDs in sorted
-    // order — node by node, ascending within a node. Renumbering to local IDs
-    // 1, 2, 3, ... in that same order gives increment_mesh_ids the same ranks
-    // without the C++ int overflow, and without depending on the absolute IDs,
-    // which vary with scheduling when booleans run in parallel. Merging the
-    // raw IDs instead would fuse two copies into one MeshGL run carrying only
-    // the last copy's run_transform.
     let mut next_local = 1i32;
-    for mesh in meshes {
-        let mesh_tri_count = mesh.num_tri() as i32;
+    for (i, mesh) in meshes.iter().enumerate() {
+        let tangent_at = edge_indices[i];
+        out.halfedge_tangent[tangent_at..tangent_at + mesh.halfedge_tangent.len()]
+            .copy_from_slice(&mesh.halfedge_tangent);
+        let (next_vert, next_edge, next_prop) =
+            (vert_indices[i] as i32, edge_indices[i] as i32, prop_vert_indices[i] as i32);
+        let has_prop = mesh.num_prop > 0;
+        for h in &mesh.halfedge {
+            out.halfedge.push(Halfedge {
+                start_vert: h.start_vert + next_vert,
+                end_vert: h.end_vert + next_vert,
+                paired_halfedge: h.paired_halfedge + next_edge,
+                prop_vert: if has_prop { h.prop_vert + next_prop } else { next_prop },
+            });
+        }
+        if has_prop {
+            let num_prop = mesh.num_prop;
+            for (row, chunk) in mesh.properties.chunks(num_prop).enumerate() {
+                let at = num_prop_out * (prop_vert_indices[i] + row);
+                out.properties[at..at + chunk.len()].copy_from_slice(chunk);
+            }
+        }
+        out.vert_pos.extend_from_slice(&mesh.vert_pos);
+        out.vert_normal.extend_from_slice(&mesh.vert_normal);
+        out.face_normal.extend_from_slice(&mesh.face_normal);
+
         let mut local = std::collections::HashMap::new();
         for (id, rel) in &mesh.mesh_relation.mesh_id_transform {
             local.insert(*id, next_local);
@@ -348,92 +323,20 @@ pub fn compose_meshes(meshes: &[ManifoldImpl]) -> ManifoldImpl {
             next_local += 1;
         }
         for tri_ref in &mesh.mesh_relation.tri_ref {
-            all_tri_refs.push(TriRef {
-                mesh_id: local
-                    .get(&tri_ref.mesh_id)
-                    .copied()
-                    .unwrap_or(tri_ref.mesh_id),
-                original_id: tri_ref.original_id,
-                face_id: tri_ref.face_id,
-                coplanar_id: tri_ref.coplanar_id + tri_offset,
+            tri_refs.push(TriRef {
+                mesh_id: local.get(&tri_ref.mesh_id).copied().unwrap_or(tri_ref.mesh_id),
+                ..*tri_ref
             });
         }
-        tri_offset += mesh_tri_count;
     }
-
-    let mut out = ManifoldImpl::new();
-    out.vert_pos = vert_pos;
-    out.num_prop = num_prop;
-    out.properties = properties;
-    out.create_halfedges(&tri_prop, &tri_vert);
-    // Preserve tri_refs and transforms from input meshes instead of
-    // calling initialize_original(), which would lose mesh transform data.
-    out.mesh_relation.tri_ref = all_tri_refs;
+    out.mesh_relation.tri_ref = tri_refs;
     out.mesh_relation.mesh_id_transform = merged_transforms;
     out.mesh_relation.original_id = -1;
-    out.calculate_bbox();
-    // The clean-up below runs at the combined box's automatic epsilon and
-    // tolerance; the inputs' own larger values are applied only afterwards,
-    // as metadata (see the end of this function).
-    out.set_epsilon(-1.0, false);
-    // The inputs' face normals, in the concatenated triangle order, as C++
-    // Compose copies faceNormal_: collapse_edge projects through them, and
-    // without them the first collapse that is not trivially short indexed an
-    // empty array (a `sphere(1e-5, 128)` composed with a cube at x = 1e6,
-    // whose box makes the automatic epsilon 1e-6, collapses through them).
-    out.face_normal = concat_face_normals(meshes);
-    // required to remove parts that are smaller than the tolerance (matches
-    // C++). remove_degenerates minus its swap_degenerates stage: the swap
-    // never ran here before the face normals were carried (it returns early
-    // without them), so leaving it out keeps every composed mesh as it was,
-    // and keeps compose from swapping a robust result's antiparallel
-    // coplanar triangles (why the robust engine skips it: robust::assemble).
-    crate::solid::edge_op::cleanup_topology(&mut out);
-    crate::solid::edge_op::collapse_short_edges(&mut out, 0);
-    crate::solid::face_op::calculate_vert_normals(&mut out);
+
+    // required to remove parts that are smaller than the tolerance
+    crate::solid::edge_op::remove_degenerates(&mut out, 0);
     out.sort_geometry();
     out.increment_mesh_ids();
-    out.set_normals_and_coplanar();
-    // The inputs' largest epsilon and tolerance (C++ Compose,
-    // csg_tree.cpp:245-268; boolean_result for an overlapping union), raised
-    // onto the result only now: one part's coarser tolerance is for what
-    // comes next to use (simplify, later booleans, export), not a licence to
-    // collapse the other parts here (see this function's doc comment). The
-    // inputs are materialized impls, so each epsilon already reflects its
-    // transform.
-    out.epsilon = meshes.iter().map(|m| m.epsilon).fold(out.epsilon, f64::max);
-    out.tolerance = meshes
-        .iter()
-        .map(|m| m.tolerance)
-        .fold(out.tolerance, f64::max);
-    out
-}
-
-/// Every input's face normals, concatenated in `compose_meshes`' triangle
-/// order. An input without a full set (a freshly built impl) gets each of
-/// its triangles' geometric normals instead — (0, 0, 1) for a removed or
-/// degenerate one — so the result always has one normal per triangle.
-fn concat_face_normals(meshes: &[ManifoldImpl]) -> Vec<Vec3> {
-    let mut out = Vec::with_capacity(meshes.iter().map(|m| m.num_tri()).sum());
-    for mesh in meshes {
-        if mesh.face_normal.len() == mesh.num_tri() {
-            out.extend_from_slice(&mesh.face_normal);
-            continue;
-        }
-        // Removed and degenerate triangles get (0, 0, 1), as
-        // set_normals_and_coplanar assigns them.
-        let up = Vec3::new(0.0, 0.0, 1.0);
-        for t in extract_tri_vert(mesh) {
-            if t.x < 0 || t.y < 0 || t.z < 0 {
-                out.push(up);
-                continue;
-            }
-            let p = |v: i32| mesh.vert_pos[v as usize];
-            let n =
-                crate::solid::linalg::normalize(crate::solid::linalg::cross(p(t.y) - p(t.x), p(t.z) - p(t.x)));
-            out.push(if n.x.is_nan() { up } else { n });
-        }
-    }
     out
 }
 

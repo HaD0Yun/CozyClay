@@ -1642,15 +1642,16 @@ pub fn cross(a: Vec3, b: Vec3) -> Vec3 {
 /// Dot product
 #[inline]
 pub fn dot2(a: Vec2, b: Vec2) -> f64 {
-    a.x * b.x + a.y * b.y
+    // Parity: the library's `sum` folds from +0, so an all-negative-zero sum is +0.
+    0.0 + a.x * b.x + a.y * b.y
 }
 #[inline]
 pub fn dot(a: Vec3, b: Vec3) -> f64 {
-    a.x * b.x + a.y * b.y + a.z * b.z
+    0.0 + a.x * b.x + a.y * b.y + a.z * b.z
 }
 #[inline]
 pub fn dot4(a: Vec4, b: Vec4) -> f64 {
-    a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w
+    0.0 + a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w
 }
 
 #[inline]
@@ -1931,11 +1932,11 @@ pub fn maxelem4(a: Vec4) -> f64 {
 
 #[inline]
 pub fn sum3(a: Vec3) -> f64 {
-    a.x + a.y + a.z
+    0.0 + a.x + a.y + a.z
 }
 #[inline]
 pub fn sum4(a: Vec4) -> f64 {
-    a.x + a.y + a.z + a.w
+    0.0 + a.x + a.y + a.z + a.w
 }
 
 /// Index of minimum element (argmin)

@@ -30,22 +30,3 @@ pub mod progress;
 pub mod sort;
 pub mod timing;
 pub mod types;
-
-/// A mesh as the kernel takes and gives it: `num_prop` floats per vertex (position first), triangles, and per run
-/// of triangles whether it comes from the back of a source (a subtracted tool).
-#[derive(Clone, Debug, Default)]
-pub struct SolidMesh {
-	pub num_prop: usize,
-	pub vert_properties: Vec<f32>,
-	pub tri_verts: Vec<u32>,
-	pub run_index: Vec<u32>,
-	pub run_flags: Vec<u8>,
-}
-
-/// The three operations.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Op {
-	Add,
-	Subtract,
-	Intersect,
-}

@@ -183,7 +183,14 @@ impl EarClip {
     /// Apply `f` to each vert `loop_verts` would return, without collecting
     /// them, as C++ `Loop` does. Returns `false` if the ring is degenerate,
     /// after `f` has already seen the verts before the degenerate one.
-    fn for_each_loop_vert(&self, first: usize, mut f: impl FnMut(usize)) -> bool {
+    fn for_each_loop_vert(&self, first: usize, f: impl FnMut(usize)) -> bool {
+        self.loop_end(first, f).is_some()
+    }
+
+    /// C++ `Loop` itself: applies `f` like `for_each_loop_vert` and returns
+    /// the vert the walk ends on (the un-clipped first vert), or `None` if the
+    /// ring is degenerate.
+    fn loop_end(&self, first: usize, mut f: impl FnMut(usize)) -> Option<usize> {
         let mut v = first;
         let mut cur_first = first;
         loop {
@@ -192,13 +199,13 @@ impl EarClip {
                 if !self.clipped(cur_first) {
                     v = cur_first;
                     if self.polygon[v].right == self.polygon[v].left {
-                        return false;
+                        return None;
                     }
                     f(v);
                 }
             } else {
                 if self.polygon[v].right == self.polygon[v].left {
-                    return false;
+                    return None;
                 }
                 f(v);
             }
@@ -207,7 +214,7 @@ impl EarClip {
                 break;
             }
         }
-        true
+        Some(v)
     }
 
     // -----------------------------------------------------------------------
@@ -383,9 +390,12 @@ impl EarClip {
     fn vert_cost(&self, v: usize, other: usize, open_side: Vec2) -> f64 {
         let left = self.polygon[v].left;
         let right = self.polygon[v].right;
+        // Parity: both signed distances are measured from the ear vert `v` (the library's `SignedDist` is a
+        // method of the ear), the second along the left vert's direction; measuring it from `left` gives the
+        // same line but other low bits, which reorders equal-looking ears.
         let cost = self
             .vert_signed_dist(v, other, self.polygon[v].right_dir)
-            .min(self.vert_signed_dist(left, other, self.polygon[left].right_dir));
+            .min(self.vert_signed_dist(v, other, self.polygon[left].right_dir));
         let open_cost =
             determinant2x2(open_side, self.polygon[other].pos - self.polygon[right].pos);
         cost.min(open_cost)
@@ -670,7 +680,10 @@ impl EarClip {
         let mut num_tri: i32 = -2;
 
         // Queue all verts and count
-        let verts = match self.loop_verts(start) {
+        let mut verts = Vec::new();
+        // Parity: the backup vert used while the queue is empty starts as the
+        // vert C++ `Loop` returns (the walk's first vert), not the last one.
+        let mut last_v = match self.loop_end(start, |v| verts.push(v)) {
             None => return,
             Some(v) => v,
         };
@@ -679,8 +692,6 @@ impl EarClip {
             self.process_ear(v, &collider);
             num_tri += 1;
         }
-
-        let mut last_v = *verts.last().unwrap();
 
         while num_tri > 0 {
             // Pop the cheapest valid ear

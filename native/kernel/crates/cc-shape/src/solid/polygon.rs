@@ -53,7 +53,8 @@ fn safe_normalize_2d(v: Vec2) -> Vec2 {
 
 #[inline]
 fn dot2d(a: Vec2, b: Vec2) -> f64 {
-    a.x * b.x + a.y * b.y
+    // the library's `la::dot`: a sum folded from +0
+    0.0 + a.x * b.x + a.y * b.y
 }
 
 // ---------------------------------------------------------------------------
