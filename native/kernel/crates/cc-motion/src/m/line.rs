@@ -412,7 +412,7 @@ fn name_of(a: &JsVal) -> String {
 	let to = a.get("to");
 	if a.get("kind").str() == Some("hold") {
 		let h = js_n(a.get("hand"));
-		return format!("{}'s {} hand", js_str(a.get("who")), if h == 0.0 { "L" } else if h == 1.0 { "R" } else { "undefined" });
+		return format!("{}'s {} hand", js_str(a.get("who")), if h == 0.0 { HANDS[0] } else if h == 1.0 { HANDS[1] } else { "undefined" });
 	}
 	if truthy(to.get("world")) {
 		let w: Vec<String> = to.get("world").arr().unwrap_or(&[]).iter().map(|v| num_str(to_fixed(js_n(v), 2).parse::<f64>().unwrap_or(f64::NAN))).collect();
@@ -734,6 +734,11 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	call.args[5] = events;
 	call.done(result_)
 	}),
+	("lineProblems", |call: &mut Call| {
+	let p: JsVal = call.arg(0);
+	let w: String = call.arg(1);
+	call.done(Ok(line_problems(&p, &w)))
+	}),
 	("linesOut", |call: &mut Call| {
 	let props = props_in(&call.args[0]);
 	let lines = lines_in(&call.args[0]);
@@ -756,9 +761,18 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	let hollow = hollow_in(ctx.get("hollow"));
 	let lctx = LineCtx { by_id: &by_id, frames: js_n(ctx.get("F")), hollow: &hollow };
 	let result_ = solve_lines(&props, &mut lines, f, &lctx);
+	let lj = lines_js(&lines);
 	if let JsVal::Obj(fields) = &mut call.args[0] {
 		if let Some(slot) = fields.iter_mut().find(|(k, _)| k == super::line_point::LINES_KEY) {
-			slot.1 = lines_js(&lines);
+			slot.1 = lj.clone();
+		}
+	}
+	// ctx.props is the props argument again
+	if let Some(JsVal::Obj(cf)) = call.args.get_mut(2) {
+		if let Some((_, JsVal::Obj(fields))) = cf.iter_mut().find(|(k, _)| k == "props") {
+			if let Some(slot) = fields.iter_mut().find(|(k, _)| k == super::line_point::LINES_KEY) {
+				slot.1 = lj;
+			}
 		}
 	}
 	call.done(result_)

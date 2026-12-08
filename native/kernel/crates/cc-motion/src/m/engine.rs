@@ -13,6 +13,13 @@ use crate::types::*;
 /// `buildClip(written, def)`: the whole build, { clip, aux } (carry.js carriedBuild, hand-hold.js planHolds and
 /// line-memo.js keepSteps around buildOnce, as the JS nests them). The balance assist is on when the environment has
 /// LOWVIS_BALANCE_ASSIST=1, as balance.js reads it. Checked by the whole-engine oracle (PORT-MOTION.md), not by traces.
+///
+/// Not ported yet (the whole-engine oracle needs all four lanes): buildOnce hands closures to the other lanes'
+/// functions, and their contracts in this tree take those as JS values (`carry::carried_build(.., build: &JsVal, ..)
+/// -> Res<()>`, `hand_hold::plan_holds(build: &JsVal)`, the ground / note / walked / raised / legs callbacks inside
+/// `size::build_body_sized`'s ctx), which a Rust closure cannot be passed as; the join settles those contracts first.
+/// The pieces this lane owns are ported and checked by their traces: line_memo::keep_steps, line::split_lines /
+/// make_lines / solve_lines / lines_out, ride, share, take, place, hand_touch, prop_frame.
 pub fn build_clip(written: &Spec, def: &Def) -> Res<Built> {
 	todo!("engine.buildClip")
 }
