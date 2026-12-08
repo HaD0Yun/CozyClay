@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Sculpt cutters: a part with `op` is not drawn; it subtracts from or clips
-// its parent's geometry (windows, doors, hollow bowls, half-domes). Bad data
+// Sculpt cutters: a part with `op` is not drawn on its own; it subtracts from,
+// clips or joins its parent's geometry (windows, doors, hollow bowls,
+// half-domes, one solid from two parts). Bad data
 // is refused with its path, the cut lands in the parent's own frame, the
 // standing box never grows, and a failed boolean keeps the uncut part.
 import assert from "node:assert/strict";
@@ -63,8 +64,8 @@ await check("op is read, kept by a second normalize, and the cutter still counts
 });
 
 await check("bad op values and cutters without a parent are refused at the op", () => {
-	refused([wall(), windowCut({ op: "union" })], "parts[window].op", /must be "subtract" or "intersect", got "union"/);
-	refused([wall(), windowCut({ op: true })], "parts[window].op", /must be "subtract" or "intersect"/);
+	refused([wall(), windowCut({ op: "merge" })], "parts[window].op", /must be "subtract", "intersect" or "union", got "merge"/);
+	refused([wall(), windowCut({ op: true })], "parts[window].op", /must be "subtract", "intersect" or "union"/);
 	refused([wall(), windowCut({ op: null })], "parts[window].op", /got null/);
 	refused([wall({ op: "subtract" })], "parts[wall].op", /a cutter needs a parent/);
 });
@@ -211,7 +212,7 @@ await check("a boolean that throws (degenerate cutter) keeps the geometry from b
 	};
 	const [cut, warnings] = quietly(() => cutSculptGeometry(sculptPartGeometry(parts[0]), parts[0], parts, make));
 	assert.equal(warnings.length, 1);
-	assert.match(warnings[0], /skipped subtract "broken" on "wall"/);
+	assert.match(warnings[0], /skipped subtract "broken" on "wall" \(it has no points\)/);
 	const mesh = new THREE.Mesh(cut, new THREE.MeshBasicMaterial());
 	assert.equal(hitsThrough(mesh, 0.5, 0.3), 0, "the cuts before it stay");
 	assert.equal(hitsThrough(mesh, 0, -0.5), 0);
@@ -262,9 +263,106 @@ await check("vertex colours on the parent survive a cut; the cut faces take thei
 	assert.ok(Array.from(colour.array).every((value) => value >= 0 && value <= 1));
 });
 
-await check("no BVH deprecation noise from a cut", () => {
+await check("no warning from a cut that works", () => {
 	const { warnings } = build([wall(), windowCut({ mirror: true })]);
 	assert.deepEqual(warnings, []);
+});
+
+/* ------------------------------------------------------------ solids ---- */
+
+/** Every edge of the mesh, welded by position, walked as often one way as the other. */
+function closed(geometry) {
+	const position = geometry.getAttribute("position"), key = (i) => [0, 1, 2].map((k) => position.getComponent(i, k).toFixed(6)).join();
+	const edges = new Map();
+	for (let t = 0; t < geometry.index.count; t += 3) {
+		const corners = [0, 1, 2].map((k) => key(geometry.index.getX(t + k)));
+		for (let k = 0; k < 3; k += 1) {
+			const a = corners[k], b = corners[(k + 1) % 3];
+			if (a === b) continue;
+			const edge = a < b ? `${a}|${b}` : `${b}|${a}`;
+			edges.set(edge, (edges.get(edge) ?? 0) + (a < b ? 1 : -1));
+		}
+	}
+	return [...edges.values()].every((walk) => walk === 0);
+}
+
+await check("a cut answers a closed surface: windows, a pinch, a cutter through an edge", () => {
+	const cases = [
+		[wall(), windowCut({ mirror: true })],
+		[wall(), windowCut({ size: [0.5, 0.5, 0.2] })],
+		[{ id: "cube", shape: "box", size: [1, 1, 1], roundness: 0, position: [0, 0.5, 0] },
+			{ id: "a", shape: "box", size: [0.5, 1.2, 0.5], roundness: 0, parent: "cube", position: [0.25, 0, 0.25], op: "subtract" },
+			{ id: "b", shape: "box", size: [0.5, 1.2, 0.5], roundness: 0, parent: "cube", position: [-0.25, 0, -0.25], op: "subtract" }],
+		[{ id: "cube", shape: "box", size: [1, 1, 1], roundness: 0, position: [0, 0.5, 0] },
+			{ id: "a", shape: "box", size: [0.4, 1.2, 0.4], roundness: 0, parent: "cube", position: [0.5, 0, 0.5], rotation: [0, 45, 0], op: "subtract" }],
+	];
+	for (const parts of cases) {
+		const { mesh, warnings } = build(parts);
+		assert.deepEqual(warnings, []);
+		assert.ok(closed(mesh(parts[0].id).geometry), parts.map((part) => part.id).join());
+	}
+});
+
+await check("an extrude whose cap corners lie on another edge (two holes in a row) still cuts", () => {
+	const { mesh, warnings } = build([
+		{ id: "plate", shape: "extrude", size: [1, 1, 0.2], position: [0, 0.5, 0], outline: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]],
+			holes: [[[-0.4, -0.1], [-0.1, -0.1], [-0.1, 0.2], [-0.4, 0.2]], [[0.1, -0.1], [0.4, -0.1], [0.4, 0.2], [0.1, 0.2]]] },
+		{ id: "notch", shape: "box", size: [0.3, 0.3, 0.4], roundness: 0, parent: "plate", position: [0.5, 0.5, 0], op: "subtract" },
+	]);
+	assert.deepEqual(warnings, []);
+	assert.ok(closed(mesh("plate").geometry));
+	assert.equal(hitsThrough(mesh("plate"), 0.45, 0.45), 0, "the notch is open");
+	assert.equal(hitsThrough(mesh("plate"), -0.25, 0.05), 0, "a hole is open");
+	assert.ok(hitsThrough(mesh("plate"), 0, -0.3) > 0);
+});
+
+await check("union joins a part into its parent: one mesh, the box widens, a later cutter cuts through both", () => {
+	const parts = [
+		{ id: "body", shape: "box", size: [1, 1, 1], roundness: 0, position: [0, 0.5, 0], color: "#336699" },
+		{ id: "wing", shape: "box", size: [1, 0.2, 0.2], roundness: 0, parent: "body", position: [1, 0, 0], color: "#ff0000", op: "union" },
+		{ id: "bore", shape: "cylinder", size: [0.1, 3, 0.1], parent: "body", position: [0.8, 0, 0], rotation: [90, 0, 0], op: "subtract" },
+	];
+	const recipe = accepted(parts);
+	assert.deepEqual(recipe.parts.map((part) => part.op), [undefined, "union", "subtract"]);
+	assert.deepEqual(sculptStandingBox(recipe), { footprint: { width: 3, depth: 1 }, height: 1 });
+	assert.deepEqual(sculptViewPolygons(recipe).map((row) => row.id), ["body", "wing"]);
+	const { group, mesh, warnings } = build(parts);
+	assert.deepEqual(warnings, []);
+	assert.deepEqual(group.children.map((child) => child.name), ["body"]);
+	const geometry = mesh("body").geometry;
+	assert.ok(closed(geometry));
+	const box = new THREE.Box3().setFromObject(mesh("body"));
+	assert.ok(Math.abs(box.max.x - 1.5) < 1e-4 && Math.abs(box.min.x + 0.5) < 1e-4, JSON.stringify(box));
+	assert.ok(hitsThrough(mesh("body"), 1.2, 0) > 0, "the wing is solid");
+	assert.equal(hitsThrough(mesh("body"), 0.8, 0), 0, "the bore runs through the body and the wing");
+	const { group: alone } = build(parts.slice(0, 2));
+	assert.ok(hitsThrough(alone.getObjectByName("body"), 0.8, 0) > 0);
+});
+
+await check("union in the build report and the surface check: a joined part counts as solid in its parent's look", async () => {
+	const { sculptBuildReport, sculptSurfaceReport } = await import("../src/sculpt-report.js");
+	const recipe = accepted([
+		{ id: "tank", shape: "box", size: [1, 1, 1], roundness: 0, position: [0, 0.5, 0], material: "glass" },
+		{ id: "spout", shape: "box", size: [0.4, 0.2, 0.2], roundness: 0, parent: "tank", position: [0.65, 0, 0], op: "union" },
+	]);
+	assert.match(sculptBuildReport(recipe), /Spans x -0.5..0.85, y 0..1, z -0.5..0.5 m\.$/);
+	assert.match(sculptSurfaceReport(recipe), /^Surface check: see-through parts tank, spout;/);
+});
+
+await check("the kernel's memory stays flat over many booleans, failed ones included", () => {
+	const parts = expandSculptParts(accepted([
+		{ id: "ball", shape: "blob", size: [1, 1, 1], roundness: 0.2, position: [0, 0.5, 0] },
+		{ id: "bite", shape: "blob", size: [0.6, 0.6, 0.6], roundness: 0.2, parent: "ball", position: [0.4, 0.3, 0], op: "subtract" },
+		{ id: "bump", shape: "box", size: [0.3, 0.3, 0.3], roundness: 0, parent: "ball", position: [-0.6, 0, 0], op: "union" },
+		{ id: "miss", shape: "box", size: [0.3, 0.3, 0.3], roundness: 0, parent: "ball", position: [5, 0, 0], op: "intersect" },
+	]));
+	const round = () => quietly(() => cutSculptGeometry(sculptPartGeometry(parts[0]), parts[0], parts, sculptPartGeometry))[0].dispose();
+	for (let i = 0; i < 20; i += 1) round();
+	const before = process.memoryUsage().external;
+	for (let i = 0; i < 300; i += 1) round();
+	const grown = process.memoryUsage().external - before;
+	// each boolean holds about 0.5 MB of kernel objects: 900 left alive would hold hundreds of MB
+	assert.ok(grown < 32 * 1024 * 1024, `grew ${grown} bytes`);
 });
 
 if (failures) {

@@ -19,6 +19,7 @@ import { expandSculptParts, patchSculptRecipe } from "./sculpt-recipe.js";
 import { SCULPT_SHAPE_SPECS } from "./sculpt-shapes.js";
 import { repeatCopies } from "./sculpt-repeat.js";
 import { applyMatrix, multiply } from "./sculpt-matrix.js";
+import { cutsAway } from "./sculpt-cutters.js";
 
 const COMPARE_SIZE = 256;
 
@@ -126,10 +127,10 @@ function convexHull(points) {
 	return lower.slice(0, -1).concat(upper.slice(0, -1));
 }
 
-/** Projected convex outline of every drawn part, in view metres. Frames keep their hole. A cutter (op) adds no area and cuts no hole: the reference mask fills enclosed holes anyway, and an intersect's parent keeps its uncut outline. */
+/** Projected convex outline of every drawn part, in view metres. Frames keep their hole. A subtract or intersect cutter adds no area and cuts no hole: the reference mask fills enclosed holes anyway, and an intersect's parent keeps its uncut outline. A union part adds its own outline. */
 export function sculptViewPolygons(recipe, { yaw = 0, elevation = 0 } = {}) {
 	// A repeated part outlines every copy (sculpt-repeat.js).
-	return expandSculptParts(recipe).filter((part) => !part.op).flatMap((part) => repeatCopies(part).map((copy) => [part, multiply(part.matrix, copy)])).map(([part, matrix]) => {
+	return expandSculptParts(recipe).filter((part) => !cutsAway(part)).flatMap((part) => repeatCopies(part).map((copy) => [part, multiply(part.matrix, copy)])).map(([part, matrix]) => {
 		const project = (point) => viewProject(applyMatrix(matrix, point), yaw, elevation);
 		const spec = SCULPT_SHAPE_SPECS[part.shape];
 		// See-through only where the front and back openings overlap; the front

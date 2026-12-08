@@ -81,6 +81,7 @@
     "globals": "^17.13.0",
     "jpeg-js": "0.4.4",
     "knip": "^6.41.0",
+    "manifold-3d": "3.5.5",
     "mediabunny": "^1.55.2",
     "onnxruntime-web": "1.30.0",
     "posthog-js": "^1.418.12",
@@ -90,7 +91,6 @@
     "react-icons": "^5.7.0",
     "reactflow": "^11.11.4",
     "three": "^0.187.0",
-    "three-bvh-csg": "^0.0.18",
     "three-mesh-bvh": "^0.9.16",
     "three-stdlib": "^2.36.1",
     "vite": "^8.2.0"

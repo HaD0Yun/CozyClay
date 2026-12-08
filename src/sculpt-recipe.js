@@ -18,7 +18,7 @@
 import { RecipeError, byPosition, forgiveSculptPart, readHexColor, readVector, tidy } from "./sculpt-recipe-read.js";
 import { SCULPT_SHAPES, SCULPT_SHAPE_KEYS, SCULPT_SHAPE_SPECS } from "./sculpt-shapes.js";
 import { SCULPT_PART_FIELDS } from "./sculpt-part-fields.js";
-import { checkSculptCutters } from "./sculpt-cutters.js";
+import { checkSculptCutters, cutsAway } from "./sculpt-cutters.js";
 import { checkSculptRepeats, repeatCopies, repeatCount } from "./sculpt-repeat.js";
 import { IDENTITY, applyMatrix, composeMatrix, multiply } from "./sculpt-matrix.js";
 
@@ -299,9 +299,9 @@ export function drawnPartBox(part) {
 	return { min, max };
 }
 
-/** A cutter (op) is not drawn and only takes from its parent, so it never widens the box. */
+/** A subtract or intersect cutter only takes from its parent, so it never widens the box; a union part does. */
 export function sculptBounds(recipe) {
-	const boxes = expandSculptParts(recipe).filter((drawn) => !drawn.op).map(drawnPartBox);
+	const boxes = expandSculptParts(recipe).filter((drawn) => !cutsAway(drawn)).map(drawnPartBox);
 	const min = [0, 1, 2].map((axis) => Math.min(...boxes.map((box) => box.min[axis])));
 	const max = [0, 1, 2].map((axis) => Math.max(...boxes.map((box) => box.max[axis])));
 	return { min: min.map(tidy), max: max.map(tidy) };

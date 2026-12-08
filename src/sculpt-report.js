@@ -8,7 +8,9 @@
  *             for round shapes so a blob does not swallow what pokes out of it
  *   below     the part reaches more than GAP under the floor (y = 0)
  *
- * Cutters (op) are not drawn, so they are neither tested nor containers.
+ * Subtract and intersect cutters only take away, so they are neither tested
+ * nor containers; a union part adds its solid and is tested like a drawn part,
+ * in its parent's look.
  * Pure: no three.js.
  */
 import { drawnPartBox, expandSculptParts, SCULPT_MIRROR_SUFFIX } from "./sculpt-recipe.js";
@@ -16,8 +18,19 @@ import { applyMatrix, invertRigid, multiply } from "./sculpt-matrix.js";
 import { repeatCopies } from "./sculpt-repeat.js";
 import { SCULPT_SHAPE_SPECS } from "./sculpt-shapes.js";
 import { MATERIAL_LOOKS } from "./material-presets.js";
+import { cutsAway } from "./sculpt-cutters.js";
 
 const GAP = 0.01;
+
+/** The parts that hold volume: drawn parts and union parts, a union part in its parent's look (its faces wear it). */
+function solids(parts) {
+	const byId = new Map(parts.map((part) => [part.id, part]));
+	return parts.filter((part) => !cutsAway(part)).map((part) => {
+		if (part.op !== "union") return part;
+		const parent = byId.get(part.parent);
+		return { ...part, material: parent?.material, finish: parent?.finish };
+	});
+}
 /** Centimetres are enough to spot a gross error, and keep the line short. */
 const cm = (value) => Math.round(value * 100) / 100 || 0;
 const MAX_IDS = 5;
@@ -56,7 +69,7 @@ function list(ids) {
 
 /** One short line on the recipe's gross errors, flags first, at most `limit` characters (a receipt summary holds 240 in all). */
 export function sculptBuildReport(recipe, limit = MAX_LENGTH) {
-	const drawn = expandSculptParts(recipe).filter((part) => !part.op);
+	const drawn = solids(expandSculptParts(recipe));
 	const boxes = drawn.map(drawnPartBox);
 	const min = [0, 1, 2].map((axis) => cm(Math.min(...boxes.map((box) => box.min[axis]))));
 	const max = [0, 1, 2].map((axis) => cm(Math.max(...boxes.map((box) => box.max[axis]))));
@@ -132,7 +145,8 @@ function solid(part, matrix) {
 /** { share per view, the see-through ids seen alone ranked by cells } on a GRID x GRID sampling of each view. */
 function sightLines(drawn, cutters) {
 	const bodies = drawn.filter((part) => part.shape !== "scatter").map((part) => {
-		const cuts = cutters.filter((cutter) => cutter.parent === part.id).map((cutter) => ({ op: cutter.op, span: solid(cutter, cutter.matrix) }));
+		// a union part is cut by the cutters its parent takes after it, as the parent's mesh is
+		const cuts = cutters.filter((cutter) => (part.op === "union" ? cutter.parent === part.parent && cutter.at > part.at : cutter.parent === part.id)).map((cutter) => ({ op: cutter.op, span: solid(cutter, cutter.matrix) }));
 		const copies = repeatCopies(part).map((copy) => solid(part, multiply(part.matrix, copy)));
 		// a cutter with a hole of its own meets a line in up to two pieces: every piece cuts
 		const cut = (left, { op, span }, o, d) => (op === "intersect" ? span(o, d).flatMap((piece) => within(left, piece)) : span(o, d).reduce(minus, left));
@@ -196,12 +210,12 @@ const FITS = [[MAX_SEE, 2, MAX_PLATES], [MAX_SEE, 2, 3], [2, 2, 3], [2, 1, 2], [
 
 /** The surface check (see the comment above), at most `limit` characters; "" when the recipe has neither. */
 export function sculptSurfaceReport(recipe, limit = SURFACE_LENGTH) {
-	const parts = expandSculptParts(recipe), drawn = parts.filter((part) => !part.op);
+	const parts = expandSculptParts(recipe).map((part, at) => ({ ...part, at })), drawn = solids(parts);
 	const clear = drawn.filter(seeThrough).map((part) => part.id);
 	const thin = drawn.map(plateOf).filter(Boolean), sources = new Set(thin.map((row) => row.id));
 	const plates = thin.filter((row) => !(row.id.endsWith(SCULPT_MIRROR_SUFFIX) && sources.has(row.id.slice(0, -SCULPT_MIRROR_SUFFIX.length)))).sort((a, b) => b.area - a.area);
 	if (!clear.length && !plates.length) return "";
-	const sight = clear.length ? sightLines(drawn, parts.filter((part) => part.op)) : null;
+	const sight = clear.length ? sightLines(drawn, parts.filter(cutsAway)) : null;
 	const see = (count, via) => (sight ? `see-through parts ${named(clear, count)}; outline seen through them only (boxes): ${sight.shares.map(([name, share]) => `${name} ${percent(share)}`).join(", ")}${sight.via.length ? `, via ${named(sight.via, via)}` : ""}.` : "");
 	const plate = (count) => {
 		if (!plates.length) return "";
