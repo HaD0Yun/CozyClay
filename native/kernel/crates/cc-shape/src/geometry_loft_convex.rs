@@ -115,8 +115,8 @@ fn box_uvs(geometry: &mut Geometry, size: &[f64]) {
 }
 
 /// `loftGeometry(part)` with `loftRings(part)` given. Where three.js builds nothing (fewer than two rings) the JS
-/// throws reading the normals of the empty geometry; here the answer is an empty geometry (listed in
-/// PORT-shapes.md).
+/// throws reading the normals of the empty geometry; here the answer is an empty geometry (a known
+/// difference).
 pub fn loft_geometry_with(part: &Json, rings: &LoftRings) -> Geometry {
 	let sections = &rings.rings;
 	let Some(mut geometry) = crate::three_loft::loft_geometry(sections) else { return Geometry::new() };

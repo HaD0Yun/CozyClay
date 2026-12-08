@@ -414,7 +414,7 @@ fn drawable(mesh: &MeshGL, layout: &[&str], sizes: &[usize]) -> Geometry {
 /// fails is skipped and the next one starts from the solid before it.
 ///
 /// A `build` that errs is where the JS's `build(step)` throws out of the whole function (and the object's build);
-/// this signature cannot throw, so the part comes back uncut with no warning (listed in PORT-shapes.md).
+/// this signature cannot throw, so the part comes back uncut with no warning (a known difference).
 pub fn cut_sculpt_geometry(geometry: Geometry, part: &Json, parts: &[Json], build: &dyn Fn(&Json) -> Result<Geometry, String>, warn: &mut Vec<String>) -> Geometry {
 	let id = part.get("id");
 	let truthy = |v: Option<&Json>| match v {
