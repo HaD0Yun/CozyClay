@@ -73,6 +73,10 @@ export function createHumanKernelTools({ kernel, session, words = () => null, fi
 	};
 	// the build guide comes once, with the answer of the first eval that writes a whole recipe (studio-guides.mjs)
 	let guideGiven = false;
+	// a thing the kernel reads by its bounding box is said so at every eval while it stands; told once in a run, its
+	// line comes again only when it changes (its size or id), so a set of many sculpts does not repeat it each eval
+	const boundsTold = new Set();
+	const BOUNDS_LINE = /^not measured: object \S+: the kernel measures and draws it as its bounding box /;
 	const call = (method, params) => kernel.call(method, session, params);
 	const answer = (text, png = null, details = {}) => ({ content: [{ type: "text", text }, ...(png ? [{ type: "image", mimeType: "image/png", data: png }] : [])], details: { text, ...details } });
 	const told = (method, value, ms) => { try { onAnswer?.({ method, answer: value, ms }); } catch { /* advisory */ } };
@@ -117,7 +121,9 @@ export function createHumanKernelTools({ kernel, session, words = () => null, fi
 			const said = [observation.text, ...motions.map(m => m.answer.text)].filter(Boolean).join("\n").split("\n");
 			const guide = sculpted && !guideGiven ? `Guide (build): ${BUILD_GUIDE}` : null;
 			if (guide) guideGiven = true;
-			const text = [...said.filter((line, i) => !(line.startsWith("not measured: ") && said.includes(line, i + 1))), stopped, pic?.text, guide].filter(Boolean).join("\n");
+			const kept = said.filter((line, i) => !(line.startsWith("not measured: ") && said.includes(line, i + 1))).filter(line => !(BOUNDS_LINE.test(line) && boundsTold.has(line)));
+			for (const line of kept) if (BOUNDS_LINE.test(line)) boundsTold.add(line);
+			const text = [...kept, stopped, pic?.text, guide].filter(Boolean).join("\n");
 			return answer(text, pic?.png, { ok: true, kernel: { revision: last.revision, counts: last.counts ?? observation.counts }, motions: motions.map(m => ({ ask: m.ask.id, status: m.answer.ask?.status ?? null })), ...(stopped ? { motionsStopped: stopped } : {}) });
 		},
 	};
