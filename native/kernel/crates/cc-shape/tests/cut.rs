@@ -53,9 +53,10 @@ fn solid_steps() {
 }
 
 #[test]
-#[ignore = "shapes-cut: remove when geometry_loft_convex.rs, three_loft.rs and three_convex.rs are ported"]
 fn loft_and_convex() {
 	for set in ["objects", "calls", "csg"] {
+		// per set: loft and convex parts checked
+		let (mut lofts, mut convexes) = (0usize, 0usize);
 		each_case(set, true, |_, case, out| {
 			for row in traced_parts(case) {
 				let Some(js) = row.get("raw").and_then(Tv::geometry) else { continue };
@@ -69,13 +70,18 @@ fn loft_and_convex() {
 							rings: traced.get("rings").unwrap().arr().unwrap().iter().map(p3).collect(),
 							at: traced.get("at").unwrap().nums().unwrap().into_iter().map(|a| a as usize).collect(),
 						};
+						lofts += 1;
 						cc_shape::geometry_loft_convex::loft_geometry_with(&part, &rings)
 					}
-					Some("convex") => cc_shape::geometry_loft_convex::convex_geometry_with(&part, &p3(row.at(&["points", "convexPoints", "ok"]).unwrap())),
+					Some("convex") => {
+						convexes += 1;
+						cc_shape::geometry_loft_convex::convex_geometry_with(&part, &p3(row.at(&["points", "convexPoints", "ok"]).unwrap()))
+					}
 					_ => continue,
 				};
 				diff_geometry(&js, &mine, &format!("/{id}/raw"), out);
 			}
 		});
+		eprintln!("{set}: loft parts {lofts}, convex parts {convexes}");
 	}
 }
