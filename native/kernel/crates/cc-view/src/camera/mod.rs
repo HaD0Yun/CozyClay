@@ -2,6 +2,12 @@
 //! frame (ShotRig, MoveRig, FollowCamRig, rails, the export camera `sampleStateAt`), panes and the camera frame
 //! overlay (dualview), the plan's orthographic camera and the sculpt turntable. The entry points below keep their
 //! signatures: the session (screen-page) and screen-handles call them.
+//!
+//! Beside them, for the session: `shot_camera_from` and `export_camera_with` (the shot camera the page holds, as
+//! MoveRig and FollowCamRig leave it: a gap keeps it; call it on a frame step and after any document edit),
+//! `pivot_of` (App.jsx `getPivot`) and `framing::frame_to_with`. `three_math` is the screen group's three.js math.
+//! `oracle_check` (the lane's reading of the screen oracle over these functions alone) and `parity` (the pure modules
+//! against their JS originals in Node) are tests.
 #![allow(dead_code, unused_imports, unused_variables)]
 
 use crate::types::{CamState, Input, Setup};

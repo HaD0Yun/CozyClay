@@ -11,11 +11,20 @@ use super::EditorEye;
 use cc_doc::json::Value;
 use cc_doc::math;
 
-/// figure.js `bodyScale(character)` for the page launched with the cube look (`COZYCLAY_FIGURE=cube`, the oracle's
-/// page): a character of the look rig `x-bot-tpose` stands at 0.943 of the rig's body; any other model at 1.
+/// figure.js `lookBody()` of the launched look: the cube look (DEFAULT_LOOK, what a launch naming no figure draws,
+/// and the oracle's page) is 0.943 of the rig's body; the block look 1.
+pub const LAUNCHED_LOOK_BODY: f64 = 0.943;
+
+/// figure.js `bodyScale(character)`: the row's scale times the launched look's body for a character of the look rig
+/// `x-bot-tpose` (per-model code in the JS, ported as it is: rules 1, 2), times 1 for any other model.
 pub fn body_scale(character: &Value) -> f64 {
+	body_scale_in(character, LAUNCHED_LOOK_BODY)
+}
+
+/// `bodyScale(character, look)` with the look's body given.
+pub fn body_scale_in(character: &Value, look_body: f64) -> f64 {
 	let scale = character.get("scale").and_then(Value::as_f64).filter(|s| s.is_finite()).unwrap_or(1.0);
-	scale * if character.get("model").and_then(Value::as_str) == Some("x-bot-tpose") { 0.943 } else { 1.0 }
+	scale * if character.get("model").and_then(Value::as_str) == Some("x-bot-tpose") { look_body } else { 1.0 }
 }
 
 /// object-hidden.js `isEffectivelyHidden(entity, objects, characters)`.
