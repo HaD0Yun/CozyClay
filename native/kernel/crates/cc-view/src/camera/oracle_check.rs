@@ -52,6 +52,7 @@ fn camera_oracle() {
 	let mut by_kind: BTreeMap<String, (u32, u32)> = BTreeMap::new();
 	let mut causes: BTreeMap<String, u32> = BTreeMap::new();
 	let mut shown = 0;
+	let (mut n_panes, mut panes_same, mut panes_shown) = (0, 0, 0);
 	let t0 = std::time::Instant::now();
 	for name in &names {
 		let js_file = std::path::Path::new(&js).join(name);
@@ -68,6 +69,22 @@ fn camera_oracle() {
 			states.push(oracle::parse_state(s.get("state").unwrap(), before.as_ref()));
 		}
 		n_cases += 1;
+		// pane_camera: the editor and plan cameras of every recorded state, as DualRender leaves them in their panes
+		for st in &states {
+			for (cam, inset) in [(&st.editor, false), (&st.plan, true)] {
+				let Some(cam) = cam else { continue };
+				n_panes += 1;
+				let got = pane_camera(cam, &case.setup, inset);
+				match diff(&oracle::cam_value(&Some(cam.clone())), &oracle::cam_value(&Some(got)), "pane", 1e-5) {
+					None => panes_same += 1,
+					Some(d) if panes_shown < 3 => {
+						panes_shown += 1;
+						println!("  {} pane: {d:?}", case.id);
+					}
+					_ => {}
+				}
+			}
+		}
 		let mut same_case = true;
 		let mut note = |what: &str, kind: &str, d: Option<(String, String, String)>, same_case: &mut bool| {
 			let e = by_kind.entry(kind.to_string()).or_default();
@@ -78,18 +95,26 @@ fn camera_oracle() {
 					*same_case = false;
 					let cause = if a == "ported" { b.clone() } else { format!("{kind}: {}", path.split('[').next().unwrap_or("")) };
 					*causes.entry(cause).or_default() += 1;
-					if shown < 40 {
+					if shown < 40 && !b.contains("objectSize") {
 						shown += 1;
 						println!("  {} {what}: {path}: js {a} | rust {b}", case.id);
 					}
 				}
 			}
 		};
-		// the start draws
+		// the start draws, in the order the oracle scrubbed to them (the shot camera a gap leaves is the last one posed)
+		let mut held = start.shot.clone().unwrap();
 		for d in out.get("draws").and_then(Value::as_arr).unwrap_or(&[]) {
 			n_draws += 1;
 			let frame = d.get("frame").and_then(Value::as_f64).unwrap_or(0.0) as u32;
-			let got = quiet(|| draw_cams(start.editor.as_ref().unwrap(), start.shot.as_ref().unwrap(), &start.doc, frame));
+			let got = quiet(|| {
+				let v = draw_cams(start.editor.as_ref().unwrap(), &held, &start.doc, frame);
+				(v, shot_camera_from(&held, start.doc.get("scene").unwrap_or(&Value::Null), frame))
+			})
+			.map(|(v, next)| {
+				held = next;
+				v
+			});
 			let r = match got {
 				Ok(v) => diff(&draw_part(d, "camera"), &draw_part(&v, "camera"), "draw", 1e-5),
 				Err(why) => Some(("draw".into(), "ported".into(), why)),
@@ -192,6 +217,7 @@ fn camera_oracle() {
 		}
 	}
 	println!("camera (lane reading): {cases_same} of {n_cases} cases the same, {steps_same} of {n_steps} steps the same, {draws_same} of {n_draws} start draws the same, {:.2} s", t0.elapsed().as_secs_f64());
+	println!("  pane cameras (editor, plan of every state): {panes_same} of {n_panes} the same");
 	for (k, (n, s)) in &by_kind {
 		println!("  {k}: {s} of {n}");
 	}

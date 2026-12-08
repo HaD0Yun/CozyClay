@@ -127,10 +127,16 @@ pub fn export_camera_at(doc: &Value, frame: u32) -> Value {
 
 /// The pane a camera draws in and its projection there (dualview: aspect lock, view offset of the visible rect).
 pub fn pane_camera(cam: &CamState, setup: &Setup, inset: bool) -> CamState {
-	todo!("screen-camera: dualview.jsx + viewport-visible-rect.js")
+	// the inset holds the plan (orthographic) or, in pose mode, the shot camera at the output aspect
+	let shot = inset && cam.kind == "PerspectiveCamera";
+	dualview::pane_projection(cam, setup, shot, cam.aspect.unwrap_or(dualview::SHOT_ASPECT), None)
 }
 
 /// The camera frame overlay over the editor view (dualview's shot frame), as draw-list overlays.
 pub fn frame_overlay(setup: &Setup, shot: &CamState) -> Vec<cc_gpu::frame::Overlay> {
-	todo!("screen-camera: dualview.jsx shot frame")
+	// the shot camera fills the main pane only when looking through it; the bars are the pane outside its frame
+	if !setup.look_through_shot {
+		return Vec::new();
+	}
+	dualview::letterbox_bars(setup.main_pane, shot.aspect.unwrap_or(dualview::SHOT_ASPECT), setup.dpr, false)
 }
