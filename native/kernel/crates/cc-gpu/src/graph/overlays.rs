@@ -1,6 +1,6 @@
 //! Slot `overlays` of the pass graph (after the read-back). Owner: lane bind-export (PORT-BIND.md).
 //!
-//! Lays the list's overlays (`frame::Overlay`) on the read-back picture, in list order: lines, points and fills
+//! Lays the list's overlays (`frame::Overlay`) on the read-back picture: first every line, point and fill
 //! (`overlay::composite`, the editor furniture's handles), then text and images as pictures blended by their alpha.
 //! A text is the furniture's DOM label in the JS (drei `Html`, centred on its point): its lettering
 //! (`lettering::flat_card`) is centred on `at`. An image (a second picture, the shot inset) is placed by its top left

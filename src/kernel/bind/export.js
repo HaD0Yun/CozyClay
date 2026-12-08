@@ -4,7 +4,8 @@
 // list the kernel's video draws: picture.rs, with the text cards' lettering) on the page's WebGPU device, and read it
 // back. offscreen-export.js stays the page's encoder (WebCodecs and the MP4 muxer): it takes the frames in order.
 // installs `globalThis.__cozyclayKernelExport` (and `appContext.kernelExport`) for the export menu and the QA hooks;
-// App.jsx's export routes there under the page switch (the join's line: App.jsx is bind-input's).
+// App.jsx's export menu does not call it yet: routing it there under the page switch is the join's line (App.jsx is
+// bind-input's). The sculpt and made card pictures (export.rs thumb_list) have no page entry point yet.
 /** The word an exported frame's record carries (export.rs `SIGN`). */
 export const SIGN = "kernel-export-cc-gpu";
 

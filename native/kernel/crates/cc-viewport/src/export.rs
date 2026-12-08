@@ -7,6 +7,9 @@
 //! pass graph on the page's WebGPU device and read back with the browser's asynchronous map (as `web.rs` paints the
 //! viewport). WebCodecs and the MP4 muxer stay the page's sink (`src/kernel/bind/export.js` hands the frames to
 //! `exportOffscreenVideo`): an encoder cannot run in the module.
+//!
+//! The sculpt and made card pictures (`sculpt-thumb.js`, `made-thumb.js`) are `thumb_list` / `sculpt_thumb_list`:
+//! drawn natively and measured against the page's (`thumbs_check`); the page has no entry point for them yet.
 use crate::list::Report;
 use crate::picture::{export_camera, picture_draw, view_doc, Picture, Refused, View};
 use cc_doc::json::Value;
@@ -59,6 +62,192 @@ pub fn export_list(doc: &Value, picture: &Picture) -> Result<(DrawList, Report, 
 		lettered = cc_gpu::graph::lettering::letter_cards(&mut list, &objects, &owner);
 	}
 	Ok((list, report, lettered))
+}
+
+/// The side of a sculpt or made card's picture (sculpt-thumb.js `SCULPT_THUMB_SIZE`, made-thumb.js `SIZE`).
+pub const THUMB_SIZE: u32 = 256;
+
+/// Where a card picture's camera stands (sculpt-thumb.js `sculptThumbCamera`): the box's centre seen from the front
+/// three-quarter (yaw 35, elevation 15 degrees, field of view 30), its bounding sphere fitted with a margin of 1.08.
+/// `None` (nothing drawn) is the JS's empty box: a point at the origin.
+pub struct ThumbCamera {
+	pub position: [f64; 3],
+	pub target: [f64; 3],
+	pub fov: f64,
+	pub near: f64,
+	pub far: f64,
+}
+
+pub fn thumb_camera(bounds: Option<([f64; 3], [f64; 3])>) -> ThumbCamera {
+	let (yaw, elevation, fov) = (35f64, 15f64, 30f64);
+	let (min, max) = bounds.unwrap_or(([0.0; 3], [0.0; 3]));
+	let target = [0, 1, 2].map(|a| (min[a] + max[a]) / 2.0);
+	let radius = ((max[0] - min[0]).hypot(max[1] - min[1]).hypot(max[2] - min[2]) / 2.0).max(0.05);
+	let distance = (radius / (fov.to_radians() / 2.0).sin()) * 1.08;
+	let (y, e) = (yaw.to_radians(), elevation.to_radians());
+	let position = [target[0] + distance * y.sin() * e.cos(), target[1] + distance * e.sin(), target[2] + distance * y.cos() * e.cos()];
+	ThumbCamera { position, target, fov, near: (distance - radius * 2.0).max(0.01), far: distance + radius * 2.0 }
+}
+
+/// three.js `camera.lookAt(target)` from `position` (up +y) as the camera's world matrix, column-major.
+fn look_at(position: [f64; 3], target: [f64; 3]) -> [f32; 16] {
+	let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+	let cross = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+	let norm = |a: [f64; 3]| {
+		let l = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+		if l > 0.0 { [a[0] / l, a[1] / l, a[2] / l] } else { a }
+	};
+	let up = [0.0, 1.0, 0.0];
+	let mut z = sub(position, target);
+	if z == [0.0; 3] {
+		z[2] = 1.0;
+	}
+	z = norm(z);
+	let mut x = cross(up, z);
+	if x == [0.0; 3] {
+		// up and z parallel: three nudges z
+		z[2] += if up[2].abs() == 1.0 { 0.0001 } else { 0.0 };
+		z[0] += if up[2].abs() == 1.0 { 0.0 } else { 0.0001 };
+		z = norm(z);
+		x = cross(up, z);
+	}
+	x = norm(x);
+	let y = cross(z, x);
+	let m = [x[0], x[1], x[2], 0.0, y[0], y[1], y[2], 0.0, z[0], z[1], z[2], 0.0, position[0], position[1], position[2], 1.0];
+	m.map(|v| v as f32)
+}
+
+/// The box of the drawn items (`visible`, on the camera's scene layer): every vertex through its world matrix when
+/// `precise` (three's `Box3.expandByObject(node, true)`, made-thumb.js), else the corners of each geometry's own box
+/// (`Box3.setFromObject(group)`, sculpt-thumb.js); an instanced item by each instance's matrix.
+fn drawn_box(list: &DrawList, precise: bool) -> Option<([f64; 3], [f64; 3])> {
+	let mut min = [f64::INFINITY; 3];
+	let mut max = [f64::NEG_INFINITY; 3];
+	let mut grow = |p: [f64; 3]| {
+		for a in 0..3 {
+			min[a] = min[a].min(p[a]);
+			max[a] = max[a].max(p[a]);
+		}
+	};
+	let apply = |m: &[f32; 16], p: [f32; 3]| -> [f64; 3] {
+		let (x, y, z) = (p[0] as f64, p[1] as f64, p[2] as f64);
+		let w = m.map(|v| v as f64);
+		[w[0] * x + w[4] * y + w[8] * z + w[12], w[1] * x + w[5] * y + w[9] * z + w[13], w[2] * x + w[6] * y + w[10] * z + w[14]]
+	};
+	let mul = |a: &[f32; 16], b: &[f32; 16]| -> [f32; 16] { std::array::from_fn(|i| (0..4).map(|k| a[(k * 4) + (i % 4)] * b[(i / 4) * 4 + k]).sum()) };
+	for (index, item) in list.items.iter().enumerate() {
+		if !item.visible {
+			continue;
+		}
+		let Some(mesh) = list.meshes.get(item.mesh.0 as usize) else { continue };
+		if mesh.positions.is_empty() {
+			continue;
+		}
+		let instanced: Vec<[f32; 16]> = list.ext.instances.iter().filter(|i| i.item == index && !i.matrices.is_empty()).flat_map(|i| i.matrices.iter().map(|m| mul(&item.transform, m))).collect();
+		if precise && instanced.is_empty() {
+			for p in &mesh.positions {
+				grow(apply(&item.transform, *p));
+			}
+			continue;
+		}
+		let mut lo = [f32::INFINITY; 3];
+		let mut hi = [f32::NEG_INFINITY; 3];
+		for p in &mesh.positions {
+			for a in 0..3 {
+				lo[a] = lo[a].min(p[a]);
+				hi[a] = hi[a].max(p[a]);
+			}
+		}
+		let worlds = if instanced.is_empty() { vec![item.transform] } else { instanced };
+		for w in &worlds {
+			for c in 0..8 {
+				grow(apply(w, [if c & 1 == 0 { lo[0] } else { hi[0] }, if c & 2 == 0 { lo[1] } else { hi[1] }, if c & 4 == 0 { lo[2] } else { hi[2] }]));
+			}
+		}
+	}
+	(min[0] <= max[0]).then_some((min, max))
+}
+
+/// The draw list of a card picture (made-thumb.js `renderNow`; sculpt-thumb.js draws a recipe as one record of it):
+/// `records` (scene objects) drawn by the scene's own object components at frame 0, nothing of the stage (no floor,
+/// room, stage lights, environment or fog) and no editor furniture (only the scene layer a fresh camera sees); the
+/// card's two lights (hemisphere 0xfff6ea over 0x5a5048 at 1.6, a white key at 2.2 from (2, 4, 3)) beside the
+/// records' own lights, without shadows; the camera of `thumb_camera` fitted to the drawn box (`precise`: see
+/// `drawn_box`); no tone curve, sRGB out, cleared transparent, 4 samples (the canvas's antialias).
+pub fn thumb_list(records: &[Value], precise: bool) -> DrawList {
+	let scene = Value::obj(vec![("id", Value::str("thumb")), ("objects", Value::Arr(records.to_vec()))]);
+	let vdoc = Value::obj(vec![("activeSceneId", Value::str("thumb")), ("scene", scene.clone())]);
+	let size = THUMB_SIZE as f64;
+	let setup = Setup { window: [size, size], dpr: 1.0, canvas: [0.0, 0.0, size, size], buffer: [size, size], main_pane: [0.0, 0.0, size, size], inset_pane: [0.0; 4], look_through_shot: true, frame_count: 360 };
+	let seed = cc_view::camera::shot_camera::seed_shot_camera(&scene);
+	let cams = ViewCams { editor: seed.clone(), shot: seed, look_through_shot: true };
+	let draw = cc_view::scene::draw_at(&vdoc, 0, &cams, &setup, &EditorShow::default());
+	let (mut list, _) = crate::list::gpu_list(&draw, &scene);
+	// the records' items on layer 0 (a fresh camera's): the stage's and the furniture's are not drawn
+	for item in list.items.iter_mut() {
+		let info = (item.pick.0 as usize).checked_sub(1).and_then(|i| draw.info.get(i));
+		let keep = info.is_some_and(|i| i.layers & 1 != 0 && i.owner.get("sceneObjectId").and_then(Value::as_str).is_some());
+		item.visible &= keep;
+		item.layer = cc_gpu::frame::Layer::Both;
+	}
+	list.layer = cc_gpu::frame::Layer::PictureOnly;
+	let lin = |hex: u32| [16, 8, 0].map(|s| cc_gpu::lights::srgb_to_linear(((hex >> s) & 0xff) as f64 / 255.0) as f32);
+	let mut lights = vec![
+		cc_gpu::frame::Light::Hemisphere { sky: lin(0xfff6ea), ground: lin(0x5a5048), intensity: 1.6, up: [0.0, 1.0, 0.0] },
+		cc_gpu::frame::Light::Directional { color: [1.0; 3], intensity: 2.2, position: [2.0, 4.0, 3.0], target: [0.0; 3], shadow: None },
+	];
+	for (light, owner) in list.lights.iter().zip(&draw.light_owners) {
+		if owner.get("sceneObjectId").and_then(Value::as_str).is_some() {
+			let mut l = light.clone();
+			if let cc_gpu::frame::Light::Directional { shadow, .. } | cc_gpu::frame::Light::Point { shadow, .. } | cc_gpu::frame::Light::Spot { shadow, .. } = &mut l {
+				*shadow = None;
+			}
+			lights.push(l);
+		}
+	}
+	list.lights = lights;
+	list.ext.light_shadows.clear();
+	list.ext.clear = None;
+	list.ext.background_intensity = None;
+	list.ext.background_blurriness = None;
+	list.ext.environment_source = None;
+	list.overlays.clear();
+	let fit = thumb_camera(drawn_box(&list, precise));
+	list.camera = cc_gpu::frame::Camera { world: look_at(fit.position, fit.target), projection: cc_gpu::frame::Projection::Perspective { fov_y_deg: fit.fov as f32, aspect: 1.0, near: fit.near as f32, far: fit.far as f32, zoom: 1.0 }, lens: None, frame_aspect: None };
+	let look = &mut list.look;
+	look.tone_mapping = cc_gpu::frame::ToneMapping::None;
+	look.exposure = 1.0;
+	look.srgb_output = true;
+	look.shadows = cc_gpu::frame::ShadowKind::Off;
+	look.background = cc_gpu::frame::Background::None;
+	look.environment = None;
+	look.fog = None;
+	look.samples = 4;
+	look.pixel_ratio = 1.0;
+	look.passes.clear();
+	list
+}
+
+/// The sculpt card's picture of `recipe` (sculpt-thumb.js): the recipe as one record at the origin in its own clay
+/// (the grey box colour tints nothing, shared-sculpt.js `tintSculpt`), boxed by its parts' own boxes.
+pub fn sculpt_thumb_list(recipe: &Value) -> DrawList {
+	let record = Value::obj(vec![
+		("id", Value::str("sculpt-thumb")),
+		("name", Value::str("sculpt")),
+		("renderer", Value::str("sculpt")),
+		("recipe", recipe.clone()),
+		("color", Value::str("#c2c6c8")),
+		("x", Value::Num(0.0)),
+		("y", Value::Num(0.0)),
+		("z", Value::Num(0.0)),
+		("rot", Value::Num(0.0)),
+		("rotX", Value::Num(0.0)),
+		("rotZ", Value::Num(0.0)),
+		("scaleX", Value::Num(1.0)),
+		("scaleY", Value::Num(1.0)),
+		("scaleZ", Value::Num(1.0)),
+	]);
+	thumb_list(&[record], false)
 }
 
 /// `normalizeFrameRange` of the export (cc-gpu capture.rs, the JS words when refused) as `{ startFrame, endFrame,
@@ -259,6 +448,55 @@ mod tests {
 	fn a_range_is_the_js_range() {
 		assert_eq!(frame_range(2.4, 5.6).unwrap().to_json(), r#"{"startFrame":2,"endFrame":6,"frameCount":5}"#);
 		assert_eq!(frame_range(3.0, 1.0).unwrap_err(), "Offscreen export needs an inclusive non-negative range, got 3..1");
+	}
+
+	#[test]
+	fn a_thumb_camera_is_the_js_fit() {
+		// sculptThumbCamera({ min: [-1, 0, -1], max: [1, 2, 1] }) in the page
+		let c = thumb_camera(Some(([-1.0, 0.0, -1.0], [1.0, 2.0, 1.0])));
+		let radius = 3f64.sqrt();
+		let distance = radius / 15f64.to_radians().sin() * 1.08;
+		assert!((c.position[1] - (1.0 + distance * 15f64.to_radians().sin())).abs() < 1e-9);
+		assert!((c.near - (distance - 2.0 * radius)).abs() < 1e-9 && (c.far - (distance + 2.0 * radius)).abs() < 1e-9);
+		assert_eq!(thumb_camera(None).target, [0.0; 3]);
+		// the camera looks down its -z at the target
+		let w = look_at(c.position, c.target);
+		let dir = [c.target[0] - c.position[0], c.target[1] - c.position[1], c.target[2] - c.position[2]];
+		let l = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
+		for a in 0..3 {
+			assert!((-(w[8 + a] as f64) - dir[a] / l).abs() < 1e-6);
+		}
+	}
+
+	/// The card pictures of a recorded corpus (tools/oracle/bind/export-thumbs.mjs `thumbs.json`), drawn on this
+	/// machine's GPU as PNG beside the JS's: CC_THUMBS=<dir of thumbs.json> CC_THUMBS_OUT=<dir>, then
+	/// tools/oracle/picture/compare.mjs <dir>/sculpt <out>/sculpt (and made).
+	#[test]
+	#[ignore]
+	fn thumbs_check() {
+		let (Some(dir), Some(out)) = (std::env::var_os("CC_THUMBS"), std::env::var_os("CC_THUMBS_OUT")) else { return };
+		let (dir, out) = (std::path::PathBuf::from(dir), std::path::PathBuf::from(out));
+		let corpus = cc_doc::json::parse(&std::fs::read_to_string(dir.join("thumbs.json")).unwrap()).unwrap();
+		crate::list::bind();
+		let mut renderer = cc_gpu::device::GpuRenderer::new(cc_gpu::Gpu::headless().unwrap());
+		let target = cc_gpu::frame::Target { width: THUMB_SIZE, height: THUMB_SIZE };
+		let mut ms = Vec::new();
+		for kind in ["sculpt", "made"] {
+			std::fs::create_dir_all(out.join(kind)).unwrap();
+			for row in corpus.get(kind).and_then(Value::as_arr).unwrap_or(&[]) {
+				let name = row.get("name").and_then(Value::as_str).unwrap();
+				let t = std::time::Instant::now();
+				let list = match kind {
+					"sculpt" => sculpt_thumb_list(row.get("recipeJson").unwrap()),
+					_ => thumb_list(row.get("records").and_then(Value::as_arr).unwrap(), true),
+				};
+				let px = cc_gpu::frame::Renderer::render(&mut renderer, &list, target, cc_gpu::frame::Output::Color).unwrap();
+				ms.push(t.elapsed().as_secs_f64() * 1000.0);
+				std::fs::write(out.join(kind).join(format!("{name}.png")), cc_gpu::png::encode_rgba(px.width, px.height, &px.rgba)).unwrap();
+			}
+		}
+		ms.sort_by(f64::total_cmp);
+		eprintln!("thumbs {} drawn, median {:.1} ms", ms.len(), ms.get(ms.len() / 2).copied().unwrap_or(0.0));
 	}
 
 	#[test]
