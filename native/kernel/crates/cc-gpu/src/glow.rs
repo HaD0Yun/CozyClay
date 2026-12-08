@@ -39,6 +39,15 @@ pub fn halo_pixels() -> Vec<u8> {
 	data
 }
 
+/// `haloTexture()` as a list texture (frame rows top first; the JS buffer's row 0 is uv y 0, so its last row comes
+/// first), linear filtering: the map a halo sprite of the video's list carries (cc-view's halo material names no
+/// texture; the list maker puts this one on a `SpriteMaterial` of `src/object-glow.js#makeHalo`).
+pub fn halo_texture() -> Texture {
+	let mut rgba = halo_pixels();
+	crate::measure::flip_rows(&mut rgba, HALO_SIZE as u32, HALO_SIZE as u32);
+	Texture { width: HALO_SIZE as u32, height: HALO_SIZE as u32, rgba, srgb: false, wrap: [Wrap::Clamp, Wrap::Clamp], filter: Filter::Linear, repeat: [1.0, 1.0], offset: [0.0, 0.0], rotation: 0.0 }
+}
+
 /// What `placeObjectGlow(group, object, gain)` sets for one frame.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GlowPlan {
@@ -93,9 +102,7 @@ pub fn glow_plan(object: &Value, gain: f64, scale: [f64; 3]) -> Option<GlowPlan>
 /// frame (one sprite item; empty when the record has no glow).
 pub fn object_glow(object: &Value, gain: f64) -> Fragment {
 	let Some(plan) = glow_plan(object, gain, group_scale(object)) else { return Fragment::default() };
-	let mut rgba = halo_pixels();
-	crate::measure::flip_rows(&mut rgba, HALO_SIZE as u32, HALO_SIZE as u32);
-	let texture = Texture { width: HALO_SIZE as u32, height: HALO_SIZE as u32, rgba, srgb: false, wrap: [Wrap::Clamp, Wrap::Clamp], filter: Filter::Linear, repeat: [1.0, 1.0], offset: [0.0, 0.0], rotation: 0.0 };
+	let texture = halo_texture();
 	let base = MaterialBase { opacity: 1.0, transparent: true, side: Side::Front, blend: Blend::Additive, depth_test: true, depth_write: false, alpha_test: 0.0, vertex_colors: false, polygon_offset: None, tone_mapped: true, fog: false };
 	let c = plan.halo_color;
 	let material = Material::Sprite { base, color: [c[0] as f32, c[1] as f32, c[2] as f32], map: Some(TextureId(0)), size_attenuation: true };
