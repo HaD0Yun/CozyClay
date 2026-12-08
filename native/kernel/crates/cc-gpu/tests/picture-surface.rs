@@ -229,6 +229,7 @@ fn lit_program_draws_three_ambient_diffuse() {
 		look: Look { tone_mapping: ToneMapping::None, exposure: 1.0, srgb_output: true, shadows: ShadowKind::Off, background: Background::Color([0.0; 3]), environment: None, environment_intensity: 1.0, fog: None, samples: 4, pixel_ratio: 1.0, letterbox: [0.0; 3], passes: vec![] },
 		overlays: vec![],
 		layer: Layer::PictureOnly,
+		ext: Default::default(),
 	};
 	let c = r.render(&list, Target { width: 32, height: 32 }, Output::Color).expect("the lit program draws");
 	// DFGLUTData.js, the last texel (roughness 1, N.V 1): 0x3586, 0x049f

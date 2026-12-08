@@ -4,6 +4,10 @@
 //! (examples/viewport-picture.rs, the same code path). See PORT-page.md.
 pub mod list;
 pub mod paint;
+// PORT-BIND.md: a document at a frame as the final picture's draw list (lane bind-video)
+pub mod picture;
+// PORT-BIND.md: the page's export, stills and thumbnails through the same renderer (lane bind-export)
+pub mod export;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 

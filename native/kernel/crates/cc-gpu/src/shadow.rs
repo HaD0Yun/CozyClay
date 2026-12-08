@@ -24,11 +24,13 @@ use crate::order::{mul, M};
 use crate::shadow_fit::{invert, ortho_projection, shadow_matrix};
 use cc_doc::json::Value;
 
-/// WGSL of the shadow lookup the lit shader calls and of the shadow pass's vertex stage. Written against the group 3
-/// of `device::LIGHTS_PRELUDE`: `shadow_maps` (a depth array, one layer per 2D map, six per point light in the face
-/// order of WebGLShadowMap `_cubeDirections`), `shadow_sampler` (LessEqual comparison, linear: three's hardware PCF),
-/// `shadows[i]` (`ShadowRec`: matrix; bias, normal bias, radius, map size; intensity, blur samples, near, far).
-/// `frag` is the fragment's `@builtin(position).xy` (GL's gl_FragCoord.xy, device.rs row order).
+/// WGSL of the shadow lookup the lit shader calls (`cozy_light_shadow`, lit.rs SHADOW_HOOK). Written against the group
+/// 3 of `device::LIGHTS_PRELUDE`: `shadow_maps` (a depth array; each shadow's map a tile of its own layers, a point
+/// light's six faces six tiles in the face order of WebGLShadowMap `_cubeDirections`: `shadow_atlas`),
+/// `shadow_sampler` (LessEqual comparison, linear: three's hardware PCF), `shadows[i]` (`ShadowRec`: matrix; bias,
+/// normal bias, radius, map size; intensity, first layer (the field `blur samples` of the prelude: VSM is not drawn,
+/// port/bind-shadow.md), near, far). The `layer` / `si` argument of the lookups is the shadow index. `frag` is the
+/// fragment's GL gl_FragCoord.xy (device.rs row order).
 pub const WGSL: &str = r#"
 const SHADOW_PI2: f32 = 6.283185307179586;
 const SOFT_SHADOW_TAPS: i32 = 16;
@@ -52,12 +54,29 @@ fn vogel_disk_sample(sample_index: i32, samples_count: i32, phi: f32) -> vec2<f3
 	let theta = f32(sample_index) * golden_angle + phi;
 	return vec2(cos(theta), sin(theta)) * r;
 }
-fn shadow_tap(layer: i32, uv: vec2<f32>, z: f32) -> f32 {
-	return textureSampleCompareLevel(shadow_maps, shadow_sampler, uv, layer, z);
+// Where a shadow's map lies in the array (graph/shadow_maps.rs lays them out): the array's layers are as wide as the
+// widest map of the draw; a map of `size` texels takes a tile of a layer, a light's faces (one, or six for a point
+// light) the tiles of its own layers from `first`, row by row. `face` and the map's uv in, the array's uv and layer out;
+// the uv is held half a texel inside the tile, as three's clamp to edge holds a tap at the map's border texel.
+fn shadow_atlas(i: i32, face: i32, uv: vec2<f32>) -> vec3<f32> {
+	let s = shadows[i];
+	let full = f32(textureDimensions(shadow_maps).x);
+	let size = clamp(s.params.w, 1.0, full);
+	let per_row = max(1, i32(floor(full / size)));
+	let per_layer = per_row * per_row;
+	let layer = clamp(i32(s.params2.y) + face / per_layer, 0, i32(textureNumLayers(shadow_maps)) - 1);
+	let tile = face % per_layer;
+	let at = vec2<f32>(f32(tile % per_row), f32(tile / per_row));
+	let held = clamp(uv, vec2(0.5 / size), vec2(1.0 - 0.5 / size));
+	return vec3((at + held) * (size / full), f32(layer));
+}
+fn shadow_tap(i: i32, uv: vec2<f32>, z: f32) -> f32 {
+	let a = shadow_atlas(i, 0, uv);
+	return textureSampleCompareLevel(shadow_maps, shadow_sampler, a.xy, i32(a.z), z);
 }
 
 // getShadow (PCF) with the soft-shadows patch and the toon look's cut (bands)
-fn get_shadow(layer: i32, map_size: vec2<f32>, intensity: f32, bias: f32, radius_in: f32, coord_in: vec4<f32>, frag: vec2<f32>, bands: bool) -> f32 {
+fn get_shadow(si: i32, map_size: vec2<f32>, intensity: f32, bias: f32, radius_in: f32, coord_in: vec4<f32>, frag: vec2<f32>, bands: bool) -> f32 {
 	var shadow = 1.0;
 	var c = coord_in.xyz / coord_in.w;
 	c.z = c.z + bias;
@@ -70,15 +89,15 @@ fn get_shadow(layer: i32, map_size: vec2<f32>, intensity: f32, bias: f32, radius
 		var phi = 0.0;
 		if (!bands) { phi = interleaved_gradient_noise(frag) * SHADOW_PI2; }
 		if (shadow_radius <= 1.0) {
-			shadow = (shadow_tap(layer, c.xy + vogel_disk_sample(0, 5, phi) * radius, c.z)
-				+ shadow_tap(layer, c.xy + vogel_disk_sample(1, 5, phi) * radius, c.z)
-				+ shadow_tap(layer, c.xy + vogel_disk_sample(2, 5, phi) * radius, c.z)
-				+ shadow_tap(layer, c.xy + vogel_disk_sample(3, 5, phi) * radius, c.z)
-				+ shadow_tap(layer, c.xy + vogel_disk_sample(4, 5, phi) * radius, c.z)) * 0.2;
+			shadow = (shadow_tap(si, c.xy + vogel_disk_sample(0, 5, phi) * radius, c.z)
+				+ shadow_tap(si, c.xy + vogel_disk_sample(1, 5, phi) * radius, c.z)
+				+ shadow_tap(si, c.xy + vogel_disk_sample(2, 5, phi) * radius, c.z)
+				+ shadow_tap(si, c.xy + vogel_disk_sample(3, 5, phi) * radius, c.z)
+				+ shadow_tap(si, c.xy + vogel_disk_sample(4, 5, phi) * radius, c.z)) * 0.2;
 		} else {
 			shadow = 0.0;
 			for (var i = 0; i < SOFT_SHADOW_TAPS; i = i + 1) {
-				shadow = shadow + shadow_tap(layer, c.xy + vogel_disk_sample(i, SOFT_SHADOW_TAPS, phi) * radius, c.z);
+				shadow = shadow + shadow_tap(si, c.xy + vogel_disk_sample(i, SOFT_SHADOW_TAPS, phi) * radius, c.z);
 			}
 			shadow = shadow / f32(SOFT_SHADOW_TAPS);
 		}
@@ -88,14 +107,15 @@ fn get_shadow(layer: i32, map_size: vec2<f32>, intensity: f32, bias: f32, radius
 }
 
 // getShadow (basic): one comparison at the texel, no filter (step(z, depth))
-fn get_shadow_basic(layer: i32, intensity: f32, bias: f32, coord_in: vec4<f32>, bands: bool) -> f32 {
+fn get_shadow_basic(si: i32, intensity: f32, bias: f32, coord_in: vec4<f32>, bands: bool) -> f32 {
 	var shadow = 1.0;
 	var c = coord_in.xyz / coord_in.w;
 	c.z = c.z + bias;
 	if (c.x >= 0.0 && c.x <= 1.0 && c.y >= 0.0 && c.y <= 1.0 && c.z <= 1.0) {
+		let a = shadow_atlas(si, 0, c.xy);
 		let size = vec2<f32>(textureDimensions(shadow_maps));
-		let texel = vec2<i32>(clamp(c.xy * size, vec2(0.0), size - 1.0));
-		let depth = textureLoad(shadow_maps, texel, layer, 0);
+		let texel = vec2<i32>(clamp(a.xy * size, vec2(0.0), size - 1.0));
+		let depth = textureLoad(shadow_maps, texel, i32(a.z), 0);
 		shadow = step(c.z, depth);
 	}
 	if (bands) { shadow = smoothstep(0.42, 0.58, shadow); }
@@ -140,13 +160,14 @@ fn cube_face_uv(d: vec3<f32>) -> vec3<f32> {
 	}
 	return vec3(uv * 0.5 + 0.5, face);
 }
-fn point_tap(layer: i32, d: vec3<f32>, z: f32) -> f32 {
+fn point_tap(i: i32, d: vec3<f32>, z: f32) -> f32 {
 	let f = cube_face_uv(d);
-	return textureSampleCompareLevel(shadow_maps, shadow_sampler, f.xy, layer + i32(f.z), z);
+	let a = shadow_atlas(i, i32(f.z), f.xy);
+	return textureSampleCompareLevel(shadow_maps, shadow_sampler, a.xy, i32(a.z), z);
 }
 
 // getPointShadow (PCF): five Vogel taps around the direction, each compared at the depth its face stores
-fn get_point_shadow(layer: i32, map_size: vec2<f32>, intensity: f32, bias: f32, shadow_radius: f32, coord: vec4<f32>, near: f32, far: f32, frag: vec2<f32>, bands: bool) -> f32 {
+fn get_point_shadow(si: i32, map_size: vec2<f32>, intensity: f32, bias: f32, shadow_radius: f32, coord: vec4<f32>, near: f32, far: f32, frag: vec2<f32>, bands: bool) -> f32 {
 	var shadow = 1.0;
 	let light_to_position = coord.xyz;
 	let bd3d = normalize(light_to_position);
@@ -171,7 +192,7 @@ fn get_point_shadow(layer: i32, map_size: vec2<f32>, intensity: f32, bias: f32, 
 			let direction = bd3d + (tangent * offset.x + bitangent * offset.y) * texel_size;
 			let abs_direction = abs(direction);
 			let dp = depth_a + depth_b / max(max(abs_direction.x, abs_direction.y), abs_direction.z);
-			shadow = shadow + point_tap(layer, direction, dp);
+			shadow = shadow + point_tap(si, direction, dp);
 		}
 		shadow = shadow * 0.2;
 	}
@@ -179,12 +200,59 @@ fn get_point_shadow(layer: i32, map_size: vec2<f32>, intensity: f32, bias: f32, 
 	return mix(1.0, shadow, intensity);
 }
 
-// the shadow pass: the caster's world position through the shadow camera (shadow_view_projection), into the map
-struct ShadowPass { view_projection: mat4x4<f32> }
-fn shadow_pass_position(view_projection: mat4x4<f32>, model: mat4x4<f32>, position: vec3<f32>) -> vec4<f32> {
-	let clip = view_projection * model * vec4(position, 1.0);
-	// three's NDC z (-1..1) to the depth range 0..1, rows in GL order as the device draws (device.rs)
-	return vec4(clip.x, -clip.y, (clip.z + clip.w) * 0.5, clip.w);
+// The lit program's shadow of light `shadow_index` (lit.rs SHADOW_HOOK): three's lights_fragment_begin,
+// `directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow(...) : 1.0` with the PCF filter (the
+// page's shadowMap.type; PCFSoftShadowMap falls back to it in r187), the shadow coordinate of shadowmap_vertex.
+// receiveShadow: an object the device marks with `object.flags.y` = 1 takes no shadow (device.rs writes 0 today:
+// every surface receives, port/bind-shadow.md). gl_FragCoord.xy (the noise's rotation) is the pixel centre the
+// world position projects to.
+fn cozy_light_shadow(shadow_index: i32, kind: u32, world_position: vec3<f32>, world_normal: vec3<f32>, bands: bool) -> f32 {
+	if (object.flags.y == 1u) { return 1.0; }
+	let s = shadows[shadow_index];
+	// no map drawn for this shadow (the look's shadows off, or the pass off): three compiles no lookup (USE_SHADOWMAP
+	// unset). The device's stand-in record is zero; read as "no map" here, not through NaN compares a fast-math
+	// compiler may fold.
+	if (s.params.w <= 0.0) { return 1.0; }
+	let clip = frame.projection * frame.view * vec4(world_position, 1.0);
+	let frag = floor((clip.xy / clip.w * 0.5 + 0.5) * frame.viewport.xy) + 0.5;
+	let coord = shadow_coord(shadow_index, world_position, world_normal);
+	if (kind == 3u) {
+		return get_point_shadow(shadow_index, vec2(s.params.w), s.params2.x, s.params.x, s.params.z, coord, s.params2.z, s.params2.w, frag, bands);
+	}
+	return get_shadow(shadow_index, vec2(s.params.w), s.params2.x, s.params.x, s.params.z, coord, frag, bands);
+}
+"#;
+
+/// WGSL of the shadow pass (graph/shadow_maps.rs): three's MeshDepthMaterial (and MeshDistanceMaterial with a cube
+/// depth texture: only the depth is kept) through one shadow camera face: the caster's position by its model-view
+/// (shadow camera view times matrixWorld, made in f64 as JS) and the camera's projection into the map, NDC z -1..1 to
+/// the depth range 0..1 and rows in GL's order as the device draws (device.rs "Row order"); a map with alphaTest
+/// discards (alphatest_fragment on map_fragment, the depth material's own opacity 1).
+pub const DEPTH_WGSL: &str = r#"
+struct DepthDraw {
+	model_view: mat4x4<f32>,
+	projection: mat4x4<f32>,
+	uv0: vec4<f32>,
+	uv1: vec4<f32>,
+	uv2: vec4<f32>,
+	// x alphaTest, y has a map
+	p: vec4<f32>,
+}
+@group(0) @binding(0) var<uniform> draw: DepthDraw;
+@group(1) @binding(0) var map: texture_2d<f32>;
+@group(1) @binding(1) var map_sampler: sampler;
+struct DepthOut { @builtin(position) clip: vec4<f32>, @location(0) uv: vec2<f32> }
+@vertex fn vs_depth(@location(0) position: vec3<f32>, @location(1) uv: vec2<f32>) -> DepthOut {
+	var o: DepthOut;
+	let clip = draw.projection * (draw.model_view * vec4(position, 1.0));
+	o.clip = vec4(clip.x, -clip.y, (clip.z + clip.w) * 0.5, clip.w);
+	o.uv = (mat3x3<f32>(draw.uv0.xyz, draw.uv1.xyz, draw.uv2.xyz) * vec3(uv, 1.0)).xy;
+	return o;
+}
+@fragment fn fs_depth(v: DepthOut) {
+	if (draw.p.y > 0.5 && draw.p.x > 0.0) {
+		if (textureSample(map, map_sampler, v.uv).a < draw.p.x) { discard; }
+	}
 }
 "#;
 
@@ -294,21 +362,239 @@ pub fn shadow_camera(r: &LightRec) -> ShadowCam {
 	}
 }
 
-/// The `ShadowRec`s of `device::LIGHTS_PRELUDE` for the casting lights, in three's order (the order
-/// `device::light_records` numbers them): matrix, (bias, normal bias, radius, map size), (intensity 1, blur samples 8,
-/// near, far). The key's camera comes from its fit.
-pub fn shadow_records(casting: &[(ShadowCam, crate::lights::ShadowRec)]) -> Vec<u8> {
+/// The `ShadowRec`s of `device::LIGHTS_PRELUDE` for the casting lights of a draw, in three's order (the order
+/// `device::light_records` numbers them): matrix, (bias, normal bias, radius, map size), (intensity, first layer of the
+/// map in the array, near, far). The key's camera and settings come from its fit.
+pub fn shadow_records(casting: &[Casting]) -> Vec<u8> {
 	let mut out = Vec::with_capacity(casting.len().max(1) * 96);
-	for (cam, s) in casting {
-		for x in cam.matrix {
+	for c in casting {
+		for x in c.cam.matrix {
 			out.extend_from_slice(&(x as f32).to_le_bytes());
 		}
-		for x in [s.bias, s.normal_bias, s.radius, s.map_size, 1.0, 8.0, s.near, s.far] {
+		let s = &c.rec;
+		for x in [s.bias, s.normal_bias, s.radius, s.map_size, c.intensity, c.first_layer as f64, s.near, s.far] {
 			out.extend_from_slice(&(x as f32).to_le_bytes());
 		}
 	}
 	if out.is_empty() {
 		out.resize(96, 0);
+	}
+	out
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The casting lights of a draw list (WebGLShadowMap.render's loop over the shadow-casting lights)
+
+/// One casting light of a draw: its shadow camera (the faces it draws), its settings as the lookup reads them, where
+/// its map lies in the array (`shadow_atlas`).
+#[derive(Debug, Clone)]
+pub struct Casting {
+	/// Index into `DrawList::lights`.
+	pub light: usize,
+	/// 2 directional, 3 point, 4 spot (the kinds of `LightRec.kind` in `LIGHTS_PRELUDE`)
+	pub kind: u32,
+	pub cam: ShadowCam,
+	/// map size, bias, normal bias, radius, near, far after the draw's updateMatrices (the key's fit)
+	pub rec: crate::lights::ShadowRec,
+	/// `LightShadow.intensity` (1 unless the list's `ext.light_shadows` names it)
+	pub intensity: f64,
+	/// The first layer of its tiles.
+	pub first_layer: u32,
+	/// The faces it draws, each a view-projection pair (view = the face camera's matrixWorldInverse).
+	pub faces: Vec<(M, M)>,
+	/// Whether this is the stage key, fitted to the set (stage-shadow-fit.js followSet).
+	pub fitted: bool,
+}
+
+/// The array the casting lights' maps lie in: its width (the widest map) and layer count.
+pub fn atlas_layout(casting: &mut [Casting]) -> (u32, u32) {
+	let full = casting.iter().map(|c| c.rec.map_size as u32).max().unwrap_or(1).max(1);
+	let mut next = 0u32;
+	for c in casting.iter_mut() {
+		let size = (c.rec.map_size as u32).clamp(1, full);
+		let per_row = (full / size).max(1);
+		let faces = c.faces.len().max(1) as u32;
+		c.first_layer = next;
+		next += faces.div_ceil(per_row * per_row);
+	}
+	(full, next.max(1))
+}
+
+/// Where face `face` of a casting light's map lies: layer and the tile's texel origin and size.
+pub fn tile_of(c: &Casting, full: u32, face: u32) -> (u32, u32, u32, u32) {
+	let size = (c.rec.map_size as u32).clamp(1, full);
+	let per_row = (full / size).max(1);
+	let per_layer = per_row * per_row;
+	let tile = face % per_layer;
+	(c.first_layer + face / per_layer, (tile % per_row) * size, (tile / per_row) * size, size)
+}
+
+/// The light record `shadow_camera` reads, from a list's light (positions are the list's f32 numbers).
+fn rec_of(light: &crate::frame::Light) -> Option<LightRec> {
+	use crate::frame::Light;
+	let f = |v: [f32; 3]| v.map(|x| x as f64);
+	let sh = |s: &crate::frame::Shadow| crate::lights::ShadowRec {
+		map_size: s.map_size as f64,
+		bias: s.bias as f64,
+		normal_bias: s.normal_bias as f64,
+		radius: s.radius as f64,
+		ortho: Some(s.ortho.map(|x| x as f64)),
+		near: s.near as f64,
+		far: s.far as f64,
+		fov: None,
+	};
+	let mut r = LightRec { kind: "", color: [1.0; 3], intensity: 1.0, ground: None, position: [0.0; 3], target: None, distance: None, decay: None, angle: None, penumbra: None, cast_shadow: true, shadow: None, role: "", object: None };
+	match light {
+		Light::Directional { position, target, shadow: Some(s), .. } => {
+			r.kind = "DirectionalLight";
+			r.position = f(*position);
+			r.target = Some(f(*target));
+			r.shadow = Some(sh(s));
+		}
+		Light::Point { position, distance, shadow: Some(s), .. } => {
+			r.kind = "PointLight";
+			r.position = f(*position);
+			r.distance = Some(*distance as f64);
+			r.shadow = Some(sh(s));
+		}
+		Light::Spot { position, target, distance, angle, shadow: Some(s), .. } => {
+			r.kind = "SpotLight";
+			r.position = f(*position);
+			r.target = Some(f(*target));
+			r.distance = Some(*distance as f64);
+			r.angle = Some(*angle as f64);
+			// SpotLightShadow.updateMatrices: fov from the cone (focus 1), aspect of the map (square), far from the
+			// light's distance or the camera's
+			let mut s = sh(s);
+			s.fov = Some(180.0 / std::f64::consts::PI * 2.0 * *angle as f64 * 1.0);
+			if *distance != 0.0 {
+				s.far = *distance as f64;
+			}
+			r.shadow = Some(s);
+		}
+		_ => return None,
+	}
+	Some(r)
+}
+
+/// The key's box sizes are the ladder of stage-shadow-fit.js: a box of one of them was left by a fit (its radius and
+/// normal bias are the fit's); any other is the stock box a key has before its first draw (its radius and normal bias
+/// are still the look's, the userData).
+fn fitted_width(width: f64) -> Option<f64> {
+	[14.0, 16.0, 20.0, 24.0, 28.0, 32.0, 40.0, 48.0, 60.0].iter().map(|h| 2.0 * h).find(|w| (w - width).abs() <= 1e-3 * w)
+}
+
+/// The draw's camera and shadow casters as stage-shadow-fit.js reads them, from a draw list: a mesh item that casts
+/// (shown, on the list's layer) is a caster with its geometry's bounding sphere in the world (an instanced item: the
+/// union of its instances'). A skinned figure in a list is already posed (no bones): its posed mesh's sphere.
+pub fn list_fit_inputs(list: &crate::frame::DrawList) -> (crate::shadow_fit::FitCamera, Vec<crate::shadow_fit::Caster>) {
+	use crate::frame::{Layer, Projection, Topology};
+	use crate::order::m64;
+	use crate::shadow_fit::{sphere_apply, sphere_of, Caster, FitCamera};
+	let world = m64(&list.camera.world);
+	let (perspective, far) = match list.camera.projection {
+		Projection::Perspective { far, .. } => (true, far as f64),
+		Projection::Orthographic { far, .. } => (false, far as f64),
+	};
+	let camera = FitCamera { perspective, world, world_inverse: invert(&world), projection: crate::order::projection_matrix(&list.camera.projection), far, layers: 1 };
+	let mut spheres: Vec<Option<Option<([f64; 3], f64)>>> = vec![None; list.meshes.len()];
+	let mut casters = vec![];
+	for (i, item) in list.items.iter().enumerate() {
+		if !item.visible || !item.cast_shadow || !(item.layer == Layer::Both || item.layer == list.layer) {
+			continue;
+		}
+		let Some(mesh) = list.meshes.get(item.mesh.0 as usize) else { continue };
+		if mesh.topology.unwrap_or(Topology::Triangles) != Topology::Triangles || is_sprite(list, item) {
+			continue;
+		}
+		let local = *spheres[item.mesh.0 as usize].get_or_insert_with(|| {
+			let p: Vec<f64> = mesh.positions.iter().flat_map(|v| v.map(|x| x as f64)).collect();
+			sphere_of(&p)
+		});
+		let Some(local) = local else { continue };
+		let model = m64(&item.transform);
+		let sphere = match list.ext.instances.iter().find(|x| x.item == i && !x.matrices.is_empty()) {
+			Some(inst) => {
+				let mut s: Option<([f64; 3], f64)> = None;
+				for m in inst.matrices.iter().take(inst.count as usize) {
+					s = Some(crate::shadow_fit::sphere_union(s, sphere_apply(local, &m64(m))));
+				}
+				match s {
+					Some(s) => sphere_apply(s, &model),
+					None => continue,
+				}
+			}
+			None => sphere_apply(local, &model),
+		};
+		if sphere.1.is_finite() {
+			casters.push(Caster { centre: sphere.0, radius: sphere.1, layers: 1 });
+		}
+	}
+	(camera, casters)
+}
+
+/// A sprite is not a mesh to three's shadow pass.
+pub fn is_sprite(list: &crate::frame::DrawList, item: &crate::frame::Item) -> bool {
+	item.materials.iter().any(|m| matches!(list.materials.get(m.0 as usize), Some(crate::frame::Material::Sprite { .. })))
+}
+
+/// WebGLShadowMap.render's casting lights of a draw list, in the order `device::light_records` numbers their shadows
+/// (the casting lights in list order), each with its shadow camera after the draw's updateMatrices: the stage key (the
+/// first casting directional light: the Room's lights come before every record's in a list) fitted to the set by
+/// stage-shadow-fit.js, every other one by three's own (shadow_camera). The list's `Shadow` of the key holds what the
+/// shadow held before this draw (the box kept when no caster can cast into the view, and the radius and normal bias
+/// the fit scales). Lights past the device's limits are the producer's (lights.rs caps).
+pub fn casting_lights(list: &crate::frame::DrawList) -> Vec<Casting> {
+	use crate::frame::Light;
+	let mut out = vec![];
+	let mut key_seen = false;
+	for (i, l) in list.lights.iter().enumerate() {
+		let Some(mut rec) = rec_of(l) else { continue };
+		let kind = match l {
+			Light::Directional { .. } => 2,
+			Light::Point { .. } => 3,
+			_ => 4,
+		};
+		let intensity = list.ext.light_shadows.iter().find(|x| x.light == i).map(|x| x.intensity as f64).unwrap_or(1.0);
+		let fitted = kind == 2 && !key_seen;
+		key_seen |= kind == 2;
+		let mut s = rec.shadow.clone().unwrap();
+		let cam = if fitted {
+			let (camera, casters) = list_fit_inputs(list);
+			let o = s.ortho.unwrap();
+			let scale = fitted_width(o[1] - o[0]).map(|w| (w / crate::shadow_fit::SHADOW_MAP_SIZE) / (28.0 / crate::shadow_fit::SHADOW_MAP_SIZE));
+			let (user_radius, user_normal_bias) = match scale {
+				Some(k) => (s.radius * k, s.normal_bias / 1f64.max(k)),
+				None => (s.radius, s.normal_bias),
+			};
+			let fit = crate::shadow_fit::fit_key_shadow(rec.position, rec.target.unwrap_or([0.0; 3]), &camera, &casters, Some(user_radius), Some(user_normal_bias), [o[0], o[1], o[2], o[3], s.near, s.far], [s.radius, s.normal_bias, s.bias]);
+			s.ortho = Some([fit.left, fit.right, fit.top, fit.bottom]);
+			s.near = fit.near;
+			s.far = fit.far;
+			s.radius = fit.radius;
+			s.normal_bias = fit.normal_bias;
+			s.bias = fit.bias;
+			s.map_size = crate::shadow_fit::SHADOW_MAP_SIZE;
+			ShadowCam { projection: fit.projection, view: fit.view, matrix: fit.matrix, faces: vec![] }
+		} else {
+			rec.shadow = Some(s.clone());
+			shadow_camera(&rec)
+		};
+		if kind == 3 {
+			s.far = rec.distance.filter(|d| *d != 0.0).unwrap_or(s.far);
+		}
+		let faces = if kind == 3 {
+			let p = rec.position;
+			(0..6)
+				.map(|f| {
+					let t = [p[0] + CUBE_DIRECTIONS[f][0], p[1] + CUBE_DIRECTIONS[f][1], p[2] + CUBE_DIRECTIONS[f][2]];
+					(look_at_up(p, t, CUBE_UPS[f]).1, cam.projection)
+				})
+				.collect()
+		} else {
+			vec![(cam.view, cam.projection)]
+		};
+		out.push(Casting { light: i, kind, cam, rec: s, intensity, first_layer: 0, faces, fitted });
 	}
 	out
 }

@@ -227,3 +227,10 @@ impl Studio {
 		out
 	}
 }
+
+/// The document's draw the viewport shows now (editor camera, or the shot camera when looking through it): what the
+/// furniture slots read (PORT-BIND.md).
+pub fn view_draw(s: &Studio) -> SceneDraw {
+	let cams = ViewCams { editor: s.eye.cam.clone(), shot: s.shot_camera(), look_through_shot: s.look_through_shot };
+	scene::draw_at(&s.doc, s.frame, &cams, &s.setup, &s.show())
+}

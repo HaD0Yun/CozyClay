@@ -240,6 +240,20 @@ pub enum Program {
 	BackgroundCube,
 	/// MeshStandardMaterial / MeshPhysicalMaterial (lit::WGSL)
 	Lit,
+	/// A page program registered in a slot of `graph::programs` (PORT-BIND.md): its WGSL and whether it reads the
+	/// lights (group 3) come from the slot.
+	Slot(u16),
+}
+
+impl Program {
+	/// Draws with the lit pipeline layout (group 3: lights, shadow maps, environment).
+	pub fn is_lit(self) -> bool {
+		match self {
+			Program::Lit => true,
+			Program::Slot(i) => crate::graph::programs::is_lit(i),
+			_ => false,
+		}
+	}
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -380,6 +394,16 @@ impl GpuRenderer {
 					}
 					format!("{}{}{}{}{}{}{}", LIGHTS_PRELUDE, crate::shadow::WGSL, crate::env_light::WGSL, crate::transmission::WGSL, crate::surface_look::WGSL, lit, LIT_MAIN)
 				}
+				// a slot's body defines vs_main and fs_main; a lit slot also sees the lit program's functions
+				Program::Slot(i) => {
+					let body = crate::graph::programs::wgsl(i).ok_or_else(|| GpuError(format!("program slot {i} has no WGSL")))?;
+					if crate::graph::programs::is_lit(i) {
+						let lit = self.lit_source.clone().unwrap_or_else(|| crate::lit::WGSL.to_string());
+						format!("{}{}{}{}{}{}{}", LIGHTS_PRELUDE, crate::shadow::WGSL, crate::env_light::WGSL, crate::transmission::WGSL, crate::surface_look::WGSL, lit, body)
+					} else {
+						body.to_string()
+					}
+				}
 			};
 			let src = format!("{PRELUDE}{}{body}", crate::output::WGSL);
 			let m = self.gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(&format!("{program:?}")), source: wgpu::ShaderSource::Wgsl(src.into()) });
@@ -419,7 +443,7 @@ impl GpuRenderer {
 			let attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Float32x4];
 			let p = self.gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
 				label: Some(&format!("{:?}", key.program)),
-				layout: Some(if key.program == Program::Lit { &layouts.lit_pipeline } else { &layouts.pipeline }),
+				layout: Some(if key.program.is_lit() { &layouts.lit_pipeline } else { &layouts.pipeline }),
 				vertex: wgpu::VertexState { module, entry_point: Some("vs_main"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout { array_stride: VERTEX_STRIDE, step_mode: wgpu::VertexStepMode::Vertex, attributes: &attrs })] },
 				fragment: Some(wgpu::FragmentState { module, entry_point: Some("fs_main"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: wgpu::ColorWrites::ALL })] }),
 				primitive: wgpu::PrimitiveState {
@@ -466,14 +490,23 @@ impl GpuRenderer {
 		if target.width == 0 || target.height == 0 {
 			return Err(GpuError(format!("a target of {} x {}", target.width, target.height)));
 		}
-		if !list.look.passes.is_empty() {
-			return Err(GpuError(format!("the look's screen passes ({}) are picture-finish's (finish::finish_pass), not landed", list.look.passes.iter().map(|p| p.program.as_str()).collect::<Vec<_>>().join(", "))));
-		}
-		Ok(self.draw_target(list, target, Mode::Color)?.0)
+		Ok(crate::graph::color_texture(self, list, target)?.0)
 	}
 
 	/// `draw` up to the resolved target (and its bytes per pixel), before the read-back.
 	fn draw_target(&mut self, list: &DrawList, target: Target, mode: Mode) -> Result<(wgpu::Texture, u32), GpuError> {
+		let s = self.draw_scene_mode(list, target, mode, None)?;
+		let bpp = if s.format == wgpu::TextureFormat::Rgba16Float { 8 } else { 4 };
+		Ok((s.color, bpp))
+	}
+
+	/// The scene pass of the pass graph (graph/mod.rs): the colour draw of `list` with the graph's resources (shadow
+	/// maps, environment), its targets kept for the passes after it (multisampled colour and depth stored).
+	pub fn draw_scene(&mut self, list: &DrawList, target: Target, res: &crate::graph::Resources) -> Result<crate::graph::SceneTargets, GpuError> {
+		self.draw_scene_mode(list, target, Mode::Color, Some(res))
+	}
+
+	fn draw_scene_mode(&mut self, list: &DrawList, target: Target, mode: Mode, res: Option<&crate::graph::Resources>) -> Result<crate::graph::SceneTargets, GpuError> {
 		self.skipped.clear();
 		// render-passes.js: in the depth pass a see-through mesh draws its distance as a veil at its cover
 		let veiled;
@@ -539,6 +572,11 @@ impl GpuRenderer {
 		}
 		if draws.iter().any(|(_, d)| d.program == Program::Lit) {
 			self.module(Program::Lit)?;
+		}
+		for (_, d) in &draws {
+			if let Program::Slot(_) = d.program {
+				self.module(d.program)?;
+			}
 		}
 		let device = &self.gpu.device;
 		let queue = &self.gpu.queue;
@@ -632,7 +670,7 @@ impl GpuRenderer {
 		}
 		// group 3 of the lit programs: the lights in view space, shadow maps and the environment (picture-light and
 		// picture-surface fill the maps; until then a 1 x 1 depth layer and a white environment)
-		let lights_bg = draws.iter().any(|(_, d)| d.program == Program::Lit).then(|| lights_group(device, queue, layouts, list, &view));
+		let lights_bg = draws.iter().any(|(_, d)| d.program.is_lit()).then(|| lights_group(device, queue, layouts, list, &view, res));
 		// pipelines
 		let mut keys: Vec<PipeKey> = vec![];
 		for (e, d) in &draws {
@@ -650,9 +688,9 @@ impl GpuRenderer {
 		let make = |samples: u32, format: wgpu::TextureFormat, usage: wgpu::TextureUsages| {
 			device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: target.width, height: target.height, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: samples, dimension: wgpu::TextureDimension::D2, format, usage, view_formats: &[] })
 		};
-		let resolve = make(1, format, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC);
+		let resolve = make(1, format, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::TEXTURE_BINDING);
 		let msaa = (samples > 1).then(|| make(samples, format, wgpu::TextureUsages::RENDER_ATTACHMENT));
-		let depth = make(samples, DEPTH_FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT);
+		let depth = make(samples, DEPTH_FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT | if samples == 1 { wgpu::TextureUsages::TEXTURE_BINDING } else { wgpu::TextureUsages::empty() });
 		let resolve_view = resolve.create_view(&Default::default());
 		let msaa_view = msaa.as_ref().map(|t| t.create_view(&Default::default()));
 		let depth_view = depth.create_view(&Default::default());
@@ -666,7 +704,8 @@ impl GpuRenderer {
 			let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
 				label: Some("scene"),
 				color_attachments: &[Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(clear), store: wgpu::StoreOp::Store } })],
-				depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &depth_view, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }), stencil_ops: None }),
+				// stored: a later pass of the graph (effects) draws into the same colour and depth
+				depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &depth_view, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }), stencil_ops: None }),
 				timestamp_writes: None,
 				occlusion_query_set: None,
 				multiview_mask: None,
@@ -695,7 +734,7 @@ impl GpuRenderer {
 				}
 				pass.set_bind_group(1, &object_bg, &[i as u32 * OBJECT_SLOT as u32]);
 				pass.set_bind_group(2, &material_groups[&(d.textures, d.cube)], &[i as u32 * MATERIAL_SLOT as u32]);
-				if d.program == Program::Lit {
+				if d.program.is_lit() {
 					pass.set_bind_group(3, lights_bg.as_ref(), &[]);
 				}
 				pass.set_vertex_buffer(0, vb.slice(..));
@@ -717,8 +756,7 @@ impl GpuRenderer {
 			}
 		}
 		self.gpu.queue.submit([enc.finish()]);
-		let bpp = if fmt == 2 { 8 } else { 4 };
-		Ok((resolve, bpp))
+		Ok(crate::graph::SceneTargets { color: resolve, msaa, depth, samples, format })
 	}
 }
 
@@ -1074,8 +1112,17 @@ pub fn light_records(list: &DrawList, view: &order::M) -> (Vec<u8>, Vec<u8>) {
 	(info, data)
 }
 
-fn lights_group(device: &wgpu::Device, queue: &wgpu::Queue, layouts: &Layouts, list: &DrawList, view: &order::M) -> wgpu::BindGroup {
-	let (info, data) = light_records(list, view);
+fn lights_group(device: &wgpu::Device, queue: &wgpu::Queue, layouts: &Layouts, list: &DrawList, view: &order::M, res: Option<&crate::graph::Resources>) -> wgpu::BindGroup {
+	let (mut info, data) = light_records(list, view);
+	// the graph's environment slot (graph/environment.rs) names the map's settings: LightInfo.environment
+	if let Some(env) = res.and_then(|r| r.env.as_ref()) {
+		for (k, x) in env.info.iter().enumerate() {
+			info[48 + k * 4..52 + k * 4].copy_from_slice(&x.to_le_bytes());
+		}
+	}
+	if let Some(sh) = res.and_then(|r| r.shadow.as_ref()) {
+		return lights_group_with(device, layouts, &info, &data, &sh.records, &sh.maps, &sh.sampler, res.and_then(|r| r.env.as_ref()));
+	}
 	let info_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("light info"), contents: &info, usage: wgpu::BufferUsages::UNIFORM });
 	let lights_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("lights"), contents: &data, usage: wgpu::BufferUsages::STORAGE });
 	let shadows_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("shadows"), contents: &[0u8; 96], usage: wgpu::BufferUsages::STORAGE });
@@ -1098,8 +1145,30 @@ fn lights_group(device: &wgpu::Device, queue: &wgpu::Queue, layouts: &Layouts, l
 			wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&depth_view) },
 			wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&compare) },
 			wgpu::BindGroupEntry { binding: 4, resource: shadows_buf.as_entire_binding() },
-			wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&layouts.white) },
-			wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::Sampler(&layouts.sampler) },
+			wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(res.and_then(|r| r.env.as_ref()).map_or(&layouts.white, |e| &e.map)) },
+			wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::Sampler(res.and_then(|r| r.env.as_ref()).map_or(&layouts.sampler, |e| &e.sampler)) },
+		],
+	})
+}
+
+/// Group 3 with the graph's shadow maps (graph/shadow_maps.rs) and, when given, its environment.
+#[allow(clippy::too_many_arguments)]
+fn lights_group_with(device: &wgpu::Device, layouts: &Layouts, info: &[u8], data: &[u8], shadows: &[u8], maps: &wgpu::TextureView, compare: &wgpu::Sampler, env: Option<&crate::graph::EnvRes>) -> wgpu::BindGroup {
+	let info_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("light info"), contents: info, usage: wgpu::BufferUsages::UNIFORM });
+	let lights_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("lights"), contents: data, usage: wgpu::BufferUsages::STORAGE });
+	let shadows = if shadows.is_empty() { &[0u8; 96][..] } else { shadows };
+	let shadows_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("shadows"), contents: shadows, usage: wgpu::BufferUsages::STORAGE });
+	device.create_bind_group(&wgpu::BindGroupDescriptor {
+		label: Some("lights"),
+		layout: &layouts.lights,
+		entries: &[
+			wgpu::BindGroupEntry { binding: 0, resource: info_buf.as_entire_binding() },
+			wgpu::BindGroupEntry { binding: 1, resource: lights_buf.as_entire_binding() },
+			wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(maps) },
+			wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(compare) },
+			wgpu::BindGroupEntry { binding: 4, resource: shadows_buf.as_entire_binding() },
+			wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(env.map_or(&layouts.white, |e| &e.map)) },
+			wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::Sampler(env.map_or(&layouts.sampler, |e| &e.sampler)) },
 		],
 	})
 }
@@ -1157,18 +1226,7 @@ impl Renderer for GpuRenderer {
 			return Err(GpuError(format!("a target of {} x {}", target.width, target.height)));
 		}
 		match output {
-			Output::Color => {
-				if !list.look.passes.is_empty() {
-					return Err(GpuError(format!("the look's screen passes ({}) are picture-finish's (finish::finish_pass), not landed", list.look.passes.iter().map(|p| p.program.as_str()).collect::<Vec<_>>().join(", "))));
-				}
-				let mut rgba = self.draw(list, target, Mode::Color)?;
-				crate::measure::flip_rows(&mut rgba, target.width, target.height);
-				let mut pixels = Pixels { width: target.width, height: target.height, rgba };
-				if !list.overlays.is_empty() {
-					crate::overlay::composite(&mut pixels, &list.overlays, &list.camera);
-				}
-				Ok(pixels)
-			}
+			Output::Color => crate::graph::render_color(self, list, target),
 			Output::Normal => {
 				let mut rgba = self.draw(list, target, Mode::Normal)?;
 				crate::measure::flip_rows(&mut rgba, target.width, target.height);

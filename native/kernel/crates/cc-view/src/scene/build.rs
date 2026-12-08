@@ -100,10 +100,11 @@ pub fn draw_at(doc: &Value, frame: u32, cams: &ViewCams, _setup: &Setup, show: &
 			samples: 4,
 			pixel_ratio: 1.0,
 			letterbox: [0.0; 3],
-			passes: Vec::new(),
+			passes: super::finish_look::passes(stage, show),
 		},
 		overlays: Vec::new(),
 		layer: f::Layer::ViewOnly,
+		ext: Default::default(),
 	};
 	let mut info = Vec::new();
 	let mut lights = Vec::new();

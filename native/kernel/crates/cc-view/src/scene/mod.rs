@@ -47,6 +47,8 @@ pub mod looks;
 pub mod earcut;
 pub mod text_geometry;
 pub mod build;
+// PORT-BIND.md: the finish look of the list (lane bind-finish)
+pub mod finish_look;
 #[cfg(test)]
 mod oracle_scene;
 

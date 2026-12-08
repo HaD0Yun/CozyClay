@@ -30,6 +30,7 @@ fn quad_list(background: Background) -> DrawList {
 		look: Look { tone_mapping: ToneMapping::None, exposure: 1.0, srgb_output: true, shadows: ShadowKind::Off, background, environment: None, environment_intensity: 1.0, fog: None, samples: 4, pixel_ratio: 1.0, letterbox: [0.0; 3], passes: vec![] },
 		overlays: vec![],
 		layer: Layer::PictureOnly,
+		ext: Default::default(),
 	}
 }
 

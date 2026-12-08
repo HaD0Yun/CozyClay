@@ -108,6 +108,8 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 			})
 		}
 		"view.close" => Ok(Value::obj(vec![("closed", Value::Bool(VIEWS.with(|views| views.borrow_mut().remove(&name).is_some())))])),
+		// PORT-BIND.md: the page's entry points, each answered by its slot
+		m if crate::page::entry::METHODS.contains(&m) => with(&name, |s| crate::page::entry::call(s, m, params))?,
 		_ => Err(format!("\"{method}\" is not a viewport method")),
 	}
 }

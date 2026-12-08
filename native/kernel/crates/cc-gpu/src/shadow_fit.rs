@@ -362,7 +362,7 @@ pub fn sphere_apply(s: ([f64; 3], f64), m: &M) -> ([f64; 3], f64) {
 }
 
 /// `Sphere.union` (three's `expandByPoint` on both ends).
-fn sphere_union(a: Option<([f64; 3], f64)>, b: ([f64; 3], f64)) -> ([f64; 3], f64) {
+pub fn sphere_union(a: Option<([f64; 3], f64)>, b: ([f64; 3], f64)) -> ([f64; 3], f64) {
 	let Some(mut a) = a else { return b };
 	if a.1 < 0.0 {
 		return b;

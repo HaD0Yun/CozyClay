@@ -575,6 +575,7 @@ pub fn draw_list(capture: &Capture) -> Result<(DrawList, Extra), String> {
 		},
 		overlays: vec![],
 		layer: Layer::PictureOnly,
+		ext: Default::default(),
 	};
 	let cc = nums(r.get("clearColor"));
 	let mut conv = Converter {
