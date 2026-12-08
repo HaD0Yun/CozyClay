@@ -19,6 +19,7 @@ pub fn graph_at(doc: &Value, frame: u32, show: &EditorShow) -> Graph {
 	let stage = scene.get("stage").unwrap_or(&Value::Null);
 	let mut graph = Graph::new();
 	super::room::stage_lights(&mut graph, stage, show.light_theme, show.grid);
+	graph.mark_part("lights");
 	let lighting = stage.get("lighting");
 	let sky = lighting.and_then(|l| l.get("sky")).map_or(true, Value::is_null);
 	let hdr_back = lighting.map_or(false, |l| l.get("hdr").map_or(false, |h| !h.is_null()) && l.get("hdrBackground").and_then(Value::as_bool).unwrap_or(true));
@@ -28,6 +29,7 @@ pub fn graph_at(doc: &Value, frame: u32, show: &EditorShow) -> Graph {
 	} else if stage.get("floor").and_then(Value::as_bool).unwrap_or(true) {
 		super::room::room(&mut graph, floor_light);
 	}
+	graph.mark_part("floor");
 	let characters = stage.get("characters").and_then(Value::as_arr).unwrap_or(&[]);
 	let views = super::stage_characters::character_views(characters, frame as f64);
 	let posed = super::stage_characters::pose_cast(&views, frame as f64);
@@ -36,7 +38,14 @@ pub fn graph_at(doc: &Value, frame: u32, show: &EditorShow) -> Graph {
 		super::stage_attach_frames::attach_frame_matrix(posed[i].as_ref()?, bone)
 	};
 	super::props::set_props(&mut graph, scene, frame as f64, show, &attach_frame);
+	graph.mark_part("props");
 	super::stage_characters::add_cast(&mut graph, &views, &posed);
+	// add_cast adds the skins first, then the characters' group as the last root child
+	let last = *graph.nodes[Graph::ROOT].children.last().unwrap();
+	graph.mark_part("skin");
+	if let Some(slot) = graph.parts.iter_mut().find(|(n, _)| *n == last) {
+		slot.1 = "cast";
+	}
 	graph
 }
 
@@ -214,6 +223,7 @@ pub fn draw_at(doc: &Value, frame: u32, cams: &ViewCams, _setup: &Setup, show: &
 					world,
 					geometry: g.summary(),
 					instances: None,
+					part: graph.part_of(id),
 				});
 			}
 		}

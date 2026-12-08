@@ -640,3 +640,62 @@ pub fn convex_geometry(points: &[V3]) -> Geometry {
 	}
 	Geometry { kind: "BufferGeometry", position: f32s(&vertices), normal: f32s(&normals), ..Default::default() }
 }
+
+/// CapsuleGeometry(radius, height, capSegments, radialSegments, 1).
+pub fn capsule_geometry(radius: f64, height: f64, cap_segments: u32, radial_segments: u32) -> Geometry {
+	let height = height.max(0.0);
+	let cap = cap_segments.max(1);
+	let radial = radial_segments.max(3);
+	let hs = 1u32;
+	let (mut indices, mut vertices, mut normals, mut uvs) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+	let half_height = height / 2.0;
+	let cap_arc_length = (math::PI / 2.0) * radius;
+	let cylinder_part_length = height;
+	let total_arc_length = 2.0 * cap_arc_length + cylinder_part_length;
+	let num_vertical = cap * 2 + hs;
+	let per_row = radial + 1;
+	for iy in 0..=num_vertical {
+		let (profile_y, profile_radius, normal_y, arc);
+		if iy <= cap {
+			let sp = iy as f64 / cap as f64;
+			let angle = (sp * math::PI) / 2.0;
+			profile_y = -half_height - radius * math::cos(angle);
+			profile_radius = radius * math::sin(angle);
+			normal_y = -radius * math::cos(angle);
+			arc = sp * cap_arc_length;
+		} else if iy <= cap + hs {
+			let sp = (iy - cap) as f64 / hs as f64;
+			profile_y = -half_height + sp * height;
+			profile_radius = radius;
+			normal_y = 0.0;
+			arc = cap_arc_length + sp * cylinder_part_length;
+		} else {
+			let sp = (iy - cap - hs) as f64 / cap as f64;
+			let angle = (sp * math::PI) / 2.0;
+			profile_y = half_height + radius * math::sin(angle);
+			profile_radius = radius * math::cos(angle);
+			normal_y = radius * math::sin(angle);
+			arc = cap_arc_length + cylinder_part_length + sp * cap_arc_length;
+		}
+		let v = (arc / total_arc_length).min(1.0).max(0.0);
+		let u_offset = if iy == 0 { 0.5 / radial as f64 } else if iy == num_vertical { -0.5 / radial as f64 } else { 0.0 };
+		for ix in 0..=radial {
+			let u = ix as f64 / radial as f64;
+			let theta = u * math::PI * 2.0;
+			let (s, c) = (math::sin(theta), math::cos(theta));
+			vertices.extend_from_slice(&[-profile_radius * c, profile_y, profile_radius * s]);
+			let n = t::normalize([-profile_radius * c, normal_y, profile_radius * s]);
+			normals.extend_from_slice(&n);
+			uvs.push(u + u_offset);
+			uvs.push(v);
+		}
+		if iy > 0 {
+			let prev = (iy - 1) * per_row;
+			for ix in 0..radial {
+				let (i1, i2, i3, i4) = (prev + ix, prev + ix + 1, iy * per_row + ix, iy * per_row + ix + 1);
+				indices.extend_from_slice(&[i1, i2, i3, i2, i4, i3]);
+			}
+		}
+	}
+	Geometry::built("CapsuleGeometry", &vertices, &normals, &uvs, Some(indices), Vec::new())
+}

@@ -340,6 +340,7 @@ mod tests {
 			("plane", g::plane_geometry(2.0, 2.0)),
 			("circle", g::circle_geometry(0.3, 32)),
 			("ring", g::ring_geometry(0.3, 0.4, 40, 1)),
+			("capsule", g::capsule_geometry(0.35, 0.7, 6, 18)),
 		] {
 			if let Some(d) = diff(r.get(k).unwrap(), &gm.summary(), k, 1e-5) {
 				println!("{d:?}");

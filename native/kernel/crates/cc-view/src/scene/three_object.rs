@@ -435,11 +435,13 @@ impl Node {
 pub struct Graph {
 	pub nodes: Vec<Node>,
 	pub geometries: Vec<crate::scene::three_geometry::Geometry>,
+	/// Which part of the App's Canvas each child of the scene root is (`lights`, `floor`, `props`, `skin`, `cast`).
+	pub parts: Vec<(usize, &'static str)>,
 }
 
 impl Graph {
 	pub fn new() -> Graph {
-		Graph { nodes: vec![Node::group()], geometries: Vec::new() }
+		Graph { nodes: vec![Node::group()], geometries: Vec::new(), parts: Vec::new() }
 	}
 	pub const ROOT: usize = 0;
 	pub fn add(&mut self, parent: usize, mut node: Node) -> usize {
@@ -547,4 +549,24 @@ pub fn invert(te: &M4) -> M4 {
 		(n24 * t2 - n14 * t4 - n34 * t1) * d,
 		(n13 * t4 - n23 * t2 + n33 * t1) * d,
 	]
+}
+
+impl Graph {
+	/// Names the scene root's children added since the last call as `part`.
+	pub fn mark_part(&mut self, part: &'static str) {
+		let known: Vec<usize> = self.parts.iter().map(|(n, _)| *n).collect();
+		let fresh: Vec<usize> = self.nodes[Graph::ROOT].children.iter().copied().filter(|c| !known.contains(c)).collect();
+		self.parts.extend(fresh.into_iter().map(|c| (c, part)));
+	}
+	/// The part of the Canvas a node is drawn by.
+	pub fn part_of(&self, id: usize) -> &'static str {
+		let mut at = id;
+		while let Some(p) = self.nodes[at].parent {
+			if p == Graph::ROOT {
+				break;
+			}
+			at = p;
+		}
+		self.parts.iter().find(|(n, _)| *n == at).map_or("", |(_, p)| p)
+	}
 }

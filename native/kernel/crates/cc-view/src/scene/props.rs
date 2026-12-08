@@ -84,7 +84,7 @@ fn primitive(graph: &mut Graph, parent: usize, kind: &str, object: &Value) {
 		"cylinder" => (g::cylinder_geometry(0.5, 0.5, 1.0, 26, "CylinderGeometry"), [0.0, 0.5, 0.0], None, (cast, true)),
 		"cone" => (g::cone_geometry(0.5, 1.0, 26), [0.0, 0.5, 0.0], None, (cast, true)),
 		"plane" => (g::plane_geometry(2.0, 2.0), [0.0, 0.004, 0.0], Some([-math::PI / 2.0, 0.0, 0.0]), (false, true)),
-		"capsule" => todo!("screen-scene: props.jsx Primitive capsule (CapsuleGeometry; 0 in the corpus)"),
+		"capsule" => (g::capsule_geometry(0.35, 0.7, 6, 18), [0.0, 0.7, 0.0], None, (cast, true)),
 		_ => (box_geometry(1.0, 1.0, 1.0), [0.0, 0.5, 0.0], None, (cast, true)),
 	};
 	let gid = graph.geometry(geometry);

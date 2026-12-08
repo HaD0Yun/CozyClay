@@ -66,6 +66,10 @@ pub struct ItemInfo {
 	pub geometry: Value,
 	/// `instances` of an InstancedMesh (its count), else None.
 	pub instances: Option<u32>,
+	/// Which part of the App's Canvas draws it, in mount order: `floor`, `props`, `skin`, `cast`. The other lanes'
+	/// parts go between them as App.jsx mounts them: the key-light puck before `floor`; the ghosts, gizmos,
+	/// editor handles, plan board and camera marks after `cast` (session.rs joins them).
+	pub part: &'static str,
 }
 
 /// A draw: the list and, item by item (same order as `list.items`), what the oracle reads; lights' owners likewise.
