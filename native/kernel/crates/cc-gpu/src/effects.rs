@@ -657,7 +657,7 @@ fn travel_matrix_at(scene: &EffectScene, id: &str, frame: f64) -> Option<route::
 }
 
 /// three's Matrix4.invert (a zero determinant gives the zero matrix).
-fn invert(m: &route::M4) -> route::M4 {
+pub(crate) fn invert(m: &route::M4) -> route::M4 {
 	let [n11, n21, n31, n41, n12, n22, n32, n42, n13, n23, n33, n43, n14, n24, n34, n44] = *m;
 	let t11 = n23 * n34 * n42 - n24 * n33 * n42 + n24 * n32 * n43 - n22 * n34 * n43 - n23 * n32 * n44 + n22 * n33 * n44;
 	let t12 = n14 * n33 * n42 - n13 * n34 * n42 - n14 * n32 * n43 + n12 * n34 * n43 + n13 * n32 * n44 - n12 * n33 * n44;
