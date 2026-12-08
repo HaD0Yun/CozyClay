@@ -235,7 +235,7 @@ impl Session {
 				Ok(all) => Value::Arr(all.iter().filter(|f| f.subject == binding.id && f.kind != FactKind::NotMeasured).map(|f| observe::fact_value(doc, f)).collect()),
 				Err(e) => Value::obj(vec![("notMeasured", Value::str(e.message))]),
 			};
-			let mut out = vec![("name", Value::str(name)), ("kind", Value::str(binding.kind.clone())), ("id", Value::str(binding.id.clone())), ("source", Value::str(binding.source.clone()))];
+			let mut out = vec![("name", Value::str(name)), ("kind", Value::str(binding.kind.clone())), ("id", Value::str(binding.id.clone())), ("source", Value::str(cc_lang::run::shapes::source_line(&binding.name, &binding.value).unwrap_or_else(|| binding.source.clone())))];
 			if edited {
 				out.push(("edited", Value::Bool(true)));
 			}

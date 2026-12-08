@@ -354,6 +354,9 @@ pub(crate) fn needs_recipe(t: &Thing) -> bool {
 /// (`prepare`, CONTRACT-HUMAN.md 3.2): parts `b1`, `b2`, ... with `shape`, `size`, `position` (the part's middle),
 /// `rotation`, `color`, `roundness` (a box's, or the one `round=` gave) and the shape's keys, each number to 0.001.
 pub(crate) fn written_recipe(t: &Thing) -> Value {
+	if let Some(need) = crate::run::shapes::need(t) {
+		return need;
+	}
 	let parts = t
 		.blocks
 		.iter()
@@ -450,6 +453,10 @@ fn prepared_recipe(name: &str, line: u32, prepared: Option<&[crate::human::Prepa
 	let recipe = answer.get("recipe").filter(|r| r.get("parts").and_then(Value::as_arr).is_some_and(|p| !p.is_empty() && p.len() <= MAX_PARTS)).cloned().ok_or_else(|| shape("\"recipe\" is { version, parts: [1 to 48 parts] }"))?;
 	let footprint = answer.get("footprint").filter(|f| f.get("width").and_then(Value::as_finite).is_some() && f.get("depth").and_then(Value::as_finite).is_some()).cloned().ok_or_else(|| shape("\"footprint\" is { width, depth }"))?;
 	let height = answer.get("height").and_then(Value::as_finite).ok_or_else(|| shape("\"height\" is a number"))?;
+	// what the Studio's tool answers of a whole recipe (CONTRACT-HUMAN.md 13): its parts, size and box check
+	if let Some(said) = answer.get("said").and_then(Value::as_str) {
+		notes.notes.push(format!("{name}: {said}"));
+	}
 	// parts the Studio's recipe functions left out are said (rule 7), as the Studio's receipt says them
 	for item in answer.get("skipped").and_then(Value::as_arr).unwrap_or(&[]) {
 		let id = item.get("id").and_then(Value::as_str).unwrap_or("?");
@@ -468,15 +475,24 @@ fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, lin
 		let (width, depth, height) = standing_box(&parts);
 		(Value::obj(vec![("version", n(1.0)), ("parts", Value::Arr(parts))]), Value::obj(vec![("width", n(width)), ("depth", n(depth))]), height)
 	};
-	let x = notes.clamp(line, name, "x", round2(t.at[0]), -OBJECT_LIMIT, OBJECT_LIMIT)?;
-	let y = notes.clamp(line, name, "y", round2(t.at[1]), 0.0, OBJECT_LIMIT)?;
-	let z = notes.clamp(line, name, "z", round2(t.at[2]), -OBJECT_LIMIT, OBJECT_LIMIT)?;
-	let rot = wrap_angle(round2(t.turn));
+	// a whole recipe is placed as the Studio's tool places it: as given, not to the centimetre (CONTRACT-HUMAN.md 13)
+	let scale = crate::run::shapes::scale_of(t);
+	let r2 = |v: f64| if scale.is_some() { v } else { round2(v) };
+	let x = notes.clamp(line, name, "x", r2(t.at[0]), -OBJECT_LIMIT, OBJECT_LIMIT)?;
+	let y = notes.clamp(line, name, "y", r2(t.at[1]), 0.0, OBJECT_LIMIT)?;
+	let z = notes.clamp(line, name, "z", r2(t.at[2]), -OBJECT_LIMIT, OBJECT_LIMIT)?;
+	let rot = wrap_angle(r2(t.turn));
+	let [sx, sy, sz] = scale.unwrap_or([1.0; 3]);
 	let objects = objects_mut(doc)?;
 	if let Some(id) = &live {
 		if let Some(row) = objects.iter_mut().find(|r| r.get("id").and_then(Value::as_str) == Some(id)) {
 			for (k, v) in [("name", s(name)), ("x", n(x)), ("y", n(y)), ("z", n(z)), ("rot", n(rot)), ("recipe", recipe), ("footprint", footprint), ("height", n(height))] {
 				row.set(k, v);
+			}
+			if scale.is_some() {
+				for (k, v) in [("scaleX", sx), ("scaleY", sy), ("scaleZ", sz)] {
+					row.set(k, n(v));
+				}
 			}
 			block.bind(name, "thing", id);
 			return Ok(false);
@@ -493,9 +509,9 @@ fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, lin
 		("rot", n(rot)),
 		("rotX", n(0.0)),
 		("rotZ", n(0.0)),
-		("scaleX", n(1.0)),
-		("scaleY", n(1.0)),
-		("scaleZ", n(1.0)),
+		("scaleX", n(sx)),
+		("scaleY", n(sy)),
+		("scaleZ", n(sz)),
 		("path", Value::Null),
 		("color", s(SCULPT_DEFAULT_COLOR)),
 		("parent", Value::Null),

@@ -84,3 +84,32 @@ export const MOVING_HUMAN_LINES = `${PIN_LINE}  a | with(b)   thing a goes with 
 const BOX_KERNEL_MOVING = edited(BOX_KERNEL_SPEC, [[READ_LINE, READ_LINE + MOVING_BOX_LINES]], "moving");
 const HUMAN_KERNEL_MOVING = edited(HUMAN_KERNEL_SPEC, [[READ_LINE, READ_LINE + MOVING_HUMAN_LINES]], "moving");
 export { BOX_KERNEL_MOVING as BOX_KERNEL_SPEC, HUMAN_KERNEL_MOVING as HUMAN_KERNEL_SPEC };
+
+// Objects (CONTRACT-HUMAN.md 13): the human project's instruction with sculpt(), which writes a whole recipe as the
+// Studio's sculpt tool takes and stores it, and the page path's own sentences on what to build, taken from the
+// Studio's prompt at run time (root rule 2: no advice of the kernel's own; studio-prompt.mjs).
+import { STUDIO_SYSTEM_PROMPT } from "./studio-prompt.mjs";
+const pageSentence = (from, through) => {
+	const start = STUDIO_SYSTEM_PROMPT.indexOf(from), end = start < 0 ? -1 : STUDIO_SYSTEM_PROMPT.indexOf(through, start);
+	if (start < 0 || end < 0) throw new Error(`box-script-spec: the Studio's prompt no longer has ${JSON.stringify(start < 0 ? from : through)}`);
+	return STUDIO_SYSTEM_PROMPT.slice(start, end + through.length);
+};
+// a page sentence with the page's tool names changed to the kernel's: [from, to] each found once, or this throws
+const named = (text, swaps) => swaps.reduce((out, [from, to]) => {
+	if (!out.includes(from)) throw new Error(`box-script-spec: the Studio's sentence no longer has ${JSON.stringify(from)}`);
+	return out.replace(from, to);
+}, text);
+// the page's sentences on what a thing is built of, after its sentence on text objects (the kernel arm has none): its
+// catalogue primitives are the kernel's box() and part()
+const PAGE_OBJECT_SENTENCES = [
+	named(pageSentence("Making a thing a viewer looks at", "never stack catalogue primitives for it."), [["catalogue primitives", "box() or part()"]]),
+	named(pageSentence("Primitives are for ground", "blocking."), [["Primitives are", "box() is"]]),
+	pageSentence("Skip ground cover", "unless asked."),
+	pageSentence("Do not leave two parts with exactly coplanar", "read as z-fighting."),
+	pageSentence("Ground and big surfaces:", "keep patterns for small props."),
+].join(" ");
+const SHAPES_EDITS = [
+	["\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;", `\n  sculpt(recipe, at=(x, z) or (x, y, z), turn=deg, scale=s)   one thing from a whole recipe: a text on one line holding { "parts": [...] } as the Studio's sculpt tool takes it, with every shape, roundness, cutters (op), mirror, repeat, scatter, colours and materials; at is the recipe's origin (its floor y = 0). The eval answers its parts, its size as the Studio stores it and the box check. c = sculpt(name, at=, turn=, scale=) places a copy of another under its own name (scale multiplies its size); name | edits('[{ "set": "partId", ... }, { "add": {...} }, { "remove": "partId" }]') patches it part by part. A sculpt stands alone: no group or list holds it. Read inspect("sculpt") once: it has the shapes, repeat, a worked example and the build guide.\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;`],
+	["Build each thing at its real size.", `${PAGE_OBJECT_SENTENCES}\n\nBuild each thing at its real size.`],
+];
+export const HUMAN_KERNEL_SHAPES_SPEC = edited(HUMAN_KERNEL_MOVING, SHAPES_EDITS, "shapes");
