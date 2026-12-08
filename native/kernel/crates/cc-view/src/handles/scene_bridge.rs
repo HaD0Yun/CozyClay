@@ -35,7 +35,19 @@ pub fn clip_of(entry: &Value, _handed: &[(String, Value)]) -> Option<Value> {
 /// returns: points, marks, timing or null, speed, faceTravel, loop, extend), or null.
 pub fn translate_object_path(path: &Value, delta: [f64; 3]) -> Value {
 	use crate::scene::object_path as op;
-	let Some(p) = op::translate_object_path(path, delta[0], delta[1], delta[2]) else { return Value::Null };
+	match op::translate_object_path(path, delta[0], delta[1], delta[2]) {
+		Some(p) => path_value(&p),
+		None => Value::Null,
+	}
+}
+
+/// object-path.js `createObjectPath(value)` as the record stores it (null when it refuses the value).
+pub fn create_object_path(value: &Value) -> Value {
+	crate::scene::object_path::create_object_path(value).map_or(Value::Null, |p| path_value(&p))
+}
+
+/// A normalized route as its record.
+pub fn path_value(p: &crate::scene::object_path::ObjectPath) -> Value {
 	let num = Value::Num;
 	let points = Value::Arr(p.points.iter().map(|q| Value::obj(vec![("x", num(q.x)), ("y", num(q.y)), ("z", num(q.z))])).collect());
 	let marks = Value::Arr(p.marks.iter().map(|m| Value::obj(vec![("t", num(m.t)), ("bank", num(m.bank)), ("pitch", num(m.pitch))])).collect());
