@@ -21,7 +21,7 @@ const { readProjectDocument } = await import(`${root}src/project.js`);
 const { readSceneDocument } = await import(`${root}src/scenes.js`);
 const { sceneObjectsAt, carriedPointAt, sceneObjectCarryMatrixAt } = await import(`${root}src/object-travel.js`);
 const { placementAt } = await import(`${root}src/root-path.js`);
-const { objectTransformAt } = await import(`${root}src/object-path.js`);
+const { objectTransformAt, createObjectPath } = await import(`${root}src/object-path.js`);
 
 const args = process.argv.slice(2);
 const binary = args[0];
@@ -50,7 +50,7 @@ const call = (method, session, params = {}) => new Promise((resolve) => {
 const r2 = (v) => Math.round(v * 100) / 100;
 const fmt = (v) => String(r2(v));
 const cases = [];
-const add = (name, form, scripts, expect, movers, asked = []) => cases.push({ name, form, scripts: Array.isArray(scripts) ? scripts : [scripts], expect, movers, asked });
+const add = (name, form, scripts, expect, movers, asked = [], page = null) => cases.push({ name, form, scripts: Array.isArray(scripts) ? scripts : [scripts], expect, movers, asked, page });
 const BOX = (name, at, extra = "") => `${name} = box(1.2, 0.8, 2, at=${at}, color="#d23c32")${extra}`;
 
 // one move from frame 0, both ends of the frames, the room and the speeds
@@ -147,6 +147,18 @@ add("route changed", "box", [BOX("c", "(0, 0)", " | pin(48, (3, 0))"), BOX("c", 
 // shots framed from a rider (the framing reads the person where its own numbers put it at the shot's start)
 add("shot of a rider", "box", [CARRIERS.moving, RIDERS.stand, "s = shot(0, 120, subjects=[ana], size=wide)"].join("\n"), "ok", ["cart", "ana"]);
 
+// routes a page writes (the Studio's own route editor): lean marks, a loop, an extension, a speed curve, and a thing
+// grouped under a routed one by the page; the kernel reads them as the Studio plays them
+const PAGE_ROUTES = {
+	lean: { points: [{ x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 3 }, { x: 8, y: 1, z: 0 }], marks: [{ t: 0.3, bank: 25, pitch: -10 }, { t: 0.7, bank: -40, pitch: 15 }] },
+	loop: { points: [{ x: 0, y: 0, z: 0 }, { x: 5, y: 0, z: 0 }, { x: 5, y: 0, z: 5 }], loop: true, speed: 2 },
+	extend: { points: [{ x: 0, y: 0, z: 0 }, { x: 3, y: 0, z: 1 }], extend: true, speed: 1.5 },
+	curve: { points: [{ x: 0, y: 0, z: 0 }, { x: 6, y: 2, z: 0 }], timing: { cuts: [{ t: 0.4, d: 0.2 }], envelopes: [[0.2, 1, 2, 1], [3, 1, 0.5]] }, faceTravel: false },
+};
+for (const [pn, path] of Object.entries(PAGE_ROUTES)) {
+	add(`page route ${pn}`, "box", [BOX("c", "(0, 0)"), `load = box(0.4, 0.4, 0.4, color="#3f9d4a") | on(c)`].join("\n"), "ok", ["c", "load"], [], { path });
+}
+
 // ---------- the Studio's reading ----------
 function studioScene(document) {
 	const read = readProjectDocument(JSON.stringify(document));
@@ -215,6 +227,13 @@ for (const c of cases) {
 		continue;
 	}
 	if (!answer.ok) { totals.wrong += 1; failures.push(`${c.name}: refused: ${answer.error?.message}`); await call("close", name); continue; }
+	if (c.page) {
+		// the page's own edit: the route on c, and load grouped under c
+		const d = (await call("doc", name)).result.document;
+		const sc = d.scenes.scenes[0], ids = new Map(sc.stage.kernel.names.map((n) => [n.name, n.id]));
+		const patched = await call("patch", name, { ops: [{ op: "set", in: "objects", id: ids.get("c"), fields: { path: c.page.path } }, { op: "set", in: "objects", id: ids.get("load"), fields: { parent: ids.get("c") } }] });
+		if (!patched.ok) { totals.wrong += 1; failures.push(`${c.name}: patch refused: ${patched.error?.message}`); await call("close", name); continue; }
+	}
 	totals.ran += 1;
 	const notes = answer.result.notes ?? [];
 	const { document } = (await call("doc", name)).result;
@@ -227,6 +246,8 @@ for (const c of cases) {
 		for (const o of kernelScene.objects) {
 			const s = scene.objects.find((x) => x.id === o.id);
 			if (!s || JSON.stringify(s.path ?? null) !== JSON.stringify(o.path ?? null) || (s.parent ?? null) !== (o.parent ?? null)) loadOk = false;
+			// a route the kernel wrote is already in the form the Studio's normalizer gives it
+			if (!c.page && o.path && JSON.stringify(createObjectPath(o.path)) !== JSON.stringify(o.path)) loadOk = false;
 		}
 		for (const ch of kernelScene.stage.characters) if ((scene.stage.characters.find((x) => x.id === ch.id)?.parent ?? null) !== (ch.parent ?? null)) loadOk = false;
 	}
