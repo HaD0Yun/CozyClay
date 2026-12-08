@@ -63,7 +63,7 @@ How the dump checks read the page's state that is not this lane's:
 
 - In a toon or plain frame the open-hand (or fist) edge lines of the block and cube looks are drawn in the colour
   pass: the finish hides the set's lines, then followBones' setPose, run inside the same render, sets the hand shapes'
-  visibility again. Seen in 777 dumped characters.
+  visibility again (seen in the toon dumps of the block and cube looks).
 - ExtrudeGeometry: with no hole the contour and the vertex list are one array, so triangulateShape's removal of a
   repeated end point would shorten the list after its length was taken (guarded in practice by mergeOverlappingPoints).
 - `normalizeText`: a `size` of null clamps to the minimum (JS `Number(null)` is 0), not the default.
