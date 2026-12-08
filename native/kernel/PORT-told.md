@@ -225,3 +225,10 @@ Interface needs (lane told-compile):
   stub answers and the local copy is not reached; the last lanes remove it.
 - A kernel method for the writer's tool calls (one CompileTool per writer session): the host sends each call's args
   and gets the record and its PNGs (`CompileTool::images`).
+
+Review (lane told-compile): the runner also reads a record's `kept`, `bodies` and `shapes` (the tool's options of those
+names), so generated records reach the kept motion, Studio bodies and Studio drawn shapes, which the recorded corpus never
+gives. Measured over the recorded corpus and two generated sets (every other variant, each switchable flag off, kept,
+bodies, shapes): every remaining difference comes from cc-motion (aux last bits, the clip it builds, its error words and
+its TypeErrors with no JS throw site) or from the offender search's wall-time limit; with that limit lifted on both sides
+the offender answers are the same.

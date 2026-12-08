@@ -2,6 +2,8 @@
 //! writes the files tools/oracle/told/oracle-compile.mjs writes for the JS tool (out/seq/<k>.json, out/img/*.png,
 //! out/index.json), so compare.mjs holds the two to each other call by call.
 //!   told-compile-oracle <sequences.jsonl | pairs.jsonl> <out dir> [--shard i/n] [--only <substring>] [--images] [--threads N] [--ks k,k,...] [--keep]
+//! A record may also carry `kept`, `bodies` and `shapes` (the tool's options of those names; a recorded sequence has none,
+//! which runs it with no kept motion, bodies {} and shapes null, as oracle-compile.mjs does).
 use cc_motion::js::{self, JsVal};
 use cc_told::pi::compile_tool::CompileTool;
 use cc_told::pi::instances::jsx::*;
@@ -36,12 +38,16 @@ struct Seq {
 	off: JsVal,
 	figure: JsVal,
 	calls: Vec<JsVal>,
+	/// optional record fields kept, bodies and shapes (a generated record's; a recorded one has none: none, {}, null)
+	kept: JsVal,
+	bodies: JsVal,
+	shapes: JsVal,
 }
 fn run_seq(sq: &Seq, out: &Path, scratch: &Path, images: bool) -> JsVal {
 	let name = format!("{:05}", sq.k);
 	let dir = scratch.join(&name);
 	let clip_file = dir.join("clip.json");
-	let opts = obj(vec![("name", s(format!("seq-{name}"))), ("outDir", s(dir.to_string_lossy().to_string())), ("clipFile", s(clip_file.to_string_lossy().to_string())), ("variant", sq.variant.clone()), ("off", sq.off.clone()), ("bodies", obj(vec![])), ("figure", sq.figure.clone()), ("shapes", JsVal::Null)]);
+	let opts = obj(vec![("name", s(format!("seq-{name}"))), ("outDir", s(dir.to_string_lossy().to_string())), ("clipFile", s(clip_file.to_string_lossy().to_string())), ("variant", sq.variant.clone()), ("off", sq.off.clone()), ("bodies", sq.bodies.clone()), ("figure", sq.figure.clone()), ("kept", sq.kept.clone()), ("shapes", sq.shapes.clone())]);
 	let mut answers: Vec<JsVal> = Vec::new();
 	let mut statuses: Vec<JsVal> = Vec::new();
 	let tool = std::panic::catch_unwind(|| CompileTool::new(&opts));
@@ -157,10 +163,11 @@ fn main() {
 			continue;
 		}
 		let r = js::parse(line).unwrap_or(JsVal::Undef);
+		let (kept, bodies, shapes) = (or(&get(&r, "kept"), JsVal::Null), or(&get(&r, "bodies"), obj(vec![])), or(&get(&r, "shapes"), JsVal::Null));
 		let sq = if !get(&r, "def").is_nullish() && get(&r, "def") != JsVal::Undef {
-			Seq { k, id: format!("pair:{}", text(&get(&r, "id"))), variant: or(&get(&r, "variant"), s("base")), off: or(&get(&r, "off"), arr(vec![])), figure: JsVal::Null, calls: vec![obj(vec![("scene", get(&r, "def")), ("spec", get(&r, "spec"))])] }
+			Seq { k, id: format!("pair:{}", text(&get(&r, "id"))), variant: or(&get(&r, "variant"), s("base")), off: or(&get(&r, "off"), arr(vec![])), figure: JsVal::Null, calls: vec![obj(vec![("scene", get(&r, "def")), ("spec", get(&r, "spec"))])], kept, bodies, shapes }
 		} else {
-			Seq { k, id: text(&get(&r, "id")), variant: get(&r, "variant"), off: get(&r, "off"), figure: figure_of(&get(&r, "body")), calls: items(&get(&r, "calls")) }
+			Seq { k, id: text(&get(&r, "id")), variant: get(&r, "variant"), off: get(&r, "off"), figure: figure_of(&get(&r, "body")), calls: items(&get(&r, "calls")), kept, bodies, shapes }
 		};
 		if only.as_ref().is_some_and(|o| !sq.id.contains(o.as_str())) {
 			continue;
