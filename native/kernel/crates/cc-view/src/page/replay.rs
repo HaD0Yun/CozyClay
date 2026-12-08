@@ -5,6 +5,9 @@
 //!   part before the others exist. A press the JS page's picker answered is answered the same (`recorded_pick`)
 //!   until the scene lane draws.
 //! - `Whole`: the case runs from its start state through every step on the Rust session alone.
+//! - `WholePicks` (a lane reading, not the pass line): `Whole`, with the JS picker's answer for the press and hover of
+//!   a pick step, so differences that come only from meshes the draw does not hold yet (sculpts: the shape group's)
+//!   are told apart from the rest.
 //!
 //! Parts (compare.mjs `--part`): camera, selection, doc, draw, materials, all. A step whose Rust code is not ported
 //! yet (a `todo!`) counts as different, with the panic's words as its cause.
@@ -20,6 +23,7 @@ use std::path::Path;
 pub enum Mode {
 	Step,
 	Whole,
+	WholePicks,
 }
 
 #[derive(Debug, Default)]
@@ -64,36 +68,57 @@ pub fn run_case(case_file: &Path, js_file: &Path, part: &str, mode: Mode, report
 	let fail = |report: &mut Report, step: i64, d: (String, String, String)| {
 		report.differ.push((case.id.clone(), step, d.0, d.1, d.2));
 	};
-	// the start draws: the document at the first, middle and last frame
-	if matches!(part, "draw" | "materials" | "camera" | "all") {
-		for js_draw in js.get("draws").and_then(Value::as_arr).unwrap_or(&[]) {
-			let frame = js_draw.get("frame").and_then(Value::as_f64).unwrap_or(0.0) as u32;
-			let got = quiet(|| {
-				let mut s = Studio::seeded(&case.setup, &start);
-				s.frame = frame;
-				s.draw()
-			});
-			let d = match got {
-				Ok(rust) => diff(&draw_part(js_draw, part), &draw_part(&rust, part), "draw", 1e-5),
-				Err(why) => Some(("draw".into(), "ported".into(), why)),
-			};
-			if let Some(d) = d {
-				same_case = false;
-				fail(report, -1, d);
-				break;
+	// The start draws: the document at the first, middle and last frame, the timeline put on each in turn and then
+	// back on frame 0 (oracle.mjs `draws`). Step mode draws each from the start state; the whole modes run the same
+	// scrubs on the one session the steps then continue (the shot camera a gap keeps is the one the last scrub left).
+	let mut whole: Option<Studio> = None;
+	if mode != Mode::Step {
+		whole = quiet(|| Studio::seeded(&case.setup, &start)).ok();
+	}
+	let mut drawn_same = true;
+	for js_draw in js.get("draws").and_then(Value::as_arr).unwrap_or(&[]) {
+		let frame = js_draw.get("frame").and_then(Value::as_f64).unwrap_or(0.0) as u32;
+		let held = whole.take();
+		let (setup, from) = (&case.setup, &start);
+		let got = quiet(move || {
+			let mut s = held.unwrap_or_else(|| Studio::seeded(setup, from));
+			s.input(&Input::Frame(frame));
+			s.settle();
+			let d = s.draw();
+			(s, d)
+		});
+		let d = match got {
+			Ok((s, rust)) => {
+				if mode != Mode::Step {
+					whole = Some(s);
+				}
+				if matches!(part, "draw" | "materials" | "camera" | "all") && drawn_same {
+					diff(&draw_part(js_draw, part), &draw_part(&rust, part), "draw", 1e-5)
+				} else {
+					None
+				}
 			}
+			Err(why) => Some(("draw".into(), "ported".into(), why)),
+		};
+		if let Some(d) = d {
+			same_case = false;
+			drawn_same = false;
+			fail(report, -1, d);
 		}
 	}
-	let mut whole: Option<Studio> = None;
+	if let Some(s) = whole.as_mut() {
+		s.input(&Input::Frame(0));
+		s.settle();
+	}
 	for (i, inputs) in case.inputs.iter().enumerate() {
 		report.steps += 1;
 		let js_step = &steps[i];
 		let got = quiet(|| {
 			let mut s = match (mode, whole.take()) {
-				(Mode::Whole, Some(s)) => s,
+				(Mode::Whole | Mode::WholePicks, Some(s)) => s,
 				_ => Studio::seeded(&case.setup, &states[i]),
 			};
-			if mode == Mode::Step {
+			if mode != Mode::Whole {
 				s.recorded_pick = recorded_pick(&case.gestures[i]);
 			}
 			let mut moves = Vec::new();
@@ -120,8 +145,9 @@ pub fn run_case(case_file: &Path, js_file: &Path, part: &str, mode: Mode, report
 		});
 		let d = match got {
 			Err(why) => Some(("step".into(), "ported".into(), why)),
-			Ok((s, state, moves, draw)) => {
-				if mode == Mode::Whole {
+			Ok((mut s, state, moves, draw)) => {
+				if mode != Mode::Step {
+					s.recorded_pick = None;
 					whole = Some(s);
 				}
 				let js_state = oracle::state_value(&states[i + 1]);
@@ -138,7 +164,7 @@ pub fn run_case(case_file: &Path, js_file: &Path, part: &str, mode: Mode, report
 			Some(d) => {
 				same_case = false;
 				fail(report, i as i64, d);
-				if mode == Mode::Whole {
+				if mode != Mode::Step {
 					break;
 				}
 			}

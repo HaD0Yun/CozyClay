@@ -1,13 +1,8 @@
-//! Port of `src/kernel/page-adapter.js` (63 lines at 251d40bb), lane screen-page. The JS is the specification
-//! (PORT-screen.md): same inputs, same outputs; a behaviour that looks wrong is ported as it is and listed.
+//! `src/kernel/page-adapter.js` (63 lines at 251d40bb), lane screen-page: NOT ported to Rust, by design of this lane.
 //!
-//! Stubs: every export of the JS module, over JS values until the lane types it. A lane may retype a function only
-//! its own lane calls; the lane entry points in `mod.rs` keep their signatures.
-#![allow(dead_code, unused_imports)]
-
-use cc_doc::json::Value;
-
-/// JS `pageAdapter`.
-pub fn page_adapter(_args: &[Value]) -> Value {
-	todo!("screen-page: src/kernel/page-adapter.js pageAdapter")
-}
+//! What the scene kernel bridge needs of the Studio page over its document stores (read, apply as one composed store edit, composing, notify, carry).
+//! It is page glue: everything it does is over the page's React stores, the browser's storage, timers and the live
+//! hub, none of which exists on the Rust side; the kernel it talks to is already Rust (cc-kernel through cc-wasm). The
+//! lane extends it in JS instead: `src/kernel/human-kernel.js` starts the same bridge for human projects under the
+//! page switch COZYCLAY_KERNEL_VIEW=1 (PORT-screen.md, screen-page). Its pure document functions (kernel-doc.js) are
+//! ported in `kernel_doc.rs`.
