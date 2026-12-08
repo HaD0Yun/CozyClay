@@ -8,7 +8,8 @@
 //!   page's stores settled (src/kernel/bind/panels.js: kind commit | undo | redo, the page's document)
 //!     -> ops = kernel_doc::scene_ops(page scene, session scene)            by record and field (kernel-doc.js sceneOps)
 //!     -> undo / redo: the session's history takes the same step when it gives the page's scene (`followStep`)
-//!     -> else one transaction of the session's store: cc_doc::ops::apply(ops) (the kernel's patch check)
+//!     -> else one transaction of the session's store: the ops read and applied (the kernel's patch check),
+//!          the carried fields, and what still differs from the page's scene taken from it
 //!          refused by the check (INVALID_ARGUMENT): the page's scene as one transaction (`adopt`)
 //!     -> delta since the revision before -> kernel_doc::apply_delta onto the session's document
 //!        (the active scene read once, before the changes, as ported)
@@ -18,7 +19,8 @@
 //! What the bridge's ops do not carry and the page's stores hold all the same is carried in the same transaction
 //! (the bridge leaves these to the page, `MIRRORED` and `page.carry`): scene fields other than objects, stage and shot
 //! document; shot document fields other than shots and the timeline length (the waypoints the Studio mirrors); the
-//! stage's kernel block. So the session's document is the page's after every commit (PORT-FULL.md line 6), which the
+//! stage's kernel block; and any field the patch writes in its own form (a record's null it does not keep) is set as
+//! the page holds it, in the same transaction. So the session's document is the page's after every commit (PORT-FULL.md line 6), which the
 //! viewport draws.
 //!
 //! Params: `{ view, doc: { activeSceneId, scene }, kind?: "commit" | "undo" | "redo" }`. Answers `{ state, how, ops,
@@ -75,6 +77,11 @@ fn scene_of(doc: &Value) -> Option<&Value> {
 /// Both absent, or both present with the same JSON text.
 fn same(a: Option<&Value>, b: Option<&Value>) -> bool {
 	a.map(Value::to_json) == b.map(Value::to_json)
+}
+
+/// The same scene by value (key order not compared, numbers exactly).
+fn alike(a: Option<&Value>, b: &Value) -> bool {
+	a.is_some_and(|a| oracle::diff(a, b, "", 0.0).is_none())
 }
 
 /// Fields of `page` the ops do not carry and `kernel` holds otherwise: `(path, value or None for gone)`.
@@ -232,7 +239,8 @@ fn apply(s: &mut Studio, name: &str, page: &Value, page_scene: &Value, kind: &st
 		let session_scene = scene_of(&s.doc).cloned().unwrap_or(Value::Null);
 		let before = log.store.revision();
 		let (mut ops_v, mut carry) = plan(&page_scene, &session_scene);
-		if ops_v.is_empty() && carry.is_empty() {
+		let mut differs = !alike(Some(&session_scene), &page_scene);
+		if ops_v.is_empty() && carry.is_empty() && !differs {
 			return Ok(("none", 0, before, None));
 		}
 		let mut how = "patch";
@@ -243,17 +251,25 @@ fn apply(s: &mut Studio, name: &str, page: &Value, page_scene: &Value, kind: &st
 			// what the step leaves different (the mirrored fields) goes in as a patch of its own
 			let stepped = log.store.doc().scene().cloned().unwrap_or(Value::Null);
 			(ops_v, carry) = plan(&page_scene, &stepped);
+			differs = !alike(Some(&stepped), &page_scene);
 			count = 0;
 		}
-		if !ops_v.is_empty() || !carry.is_empty() {
-			let ops = Op::list_from_value(&Value::Arr(ops_v.clone())).map_err(err_text)?;
+		if !ops_v.is_empty() || !carry.is_empty() || differs {
+			let listed = Value::Arr(ops_v.clone());
 			let patched = log.store.transact("page", |doc| {
+				// the ops are read and checked as the kernel's patch reads them: a refusal of either is the check's
+				let ops = Op::list_from_value(&listed)?;
 				ops::apply(doc, &ops)?;
 				carry_into(doc, &carry);
+				// what the ops and the carried fields still leave different from the page's scene (a record field the
+				// patch writes in its own form, such as a null it does not keep) is the page's, in the same transaction
+				if !alike(doc.scene(), &page_scene) {
+					replace_scene(doc, &page_scene)?;
+				}
 				Ok(())
 			});
 			match patched {
-				Ok(()) => count += ops.len(),
+				Ok(()) => count += ops_v.len(),
 				// the Studio's stores took the edit and the kernel's patch check refuses it (a timeline made shorter than
 				// a pin's frame): the session keeps the page's edit, its whole scene as one step (`adopt`)
 				Err(e) if e.code == ErrorCode::InvalidArgument => {
@@ -384,7 +400,11 @@ mod tests {
 					base_same += 1;
 				}
 				let t = std::time::Instant::now();
-				let answer = crate::page::surface::call("view.commit", &Value::obj(vec![("view", Value::str(view.clone())), ("doc", js.get("doc").cloned().unwrap()), ("kind", Value::str(kind)), ("selection", js.get("selection").cloned().unwrap_or(Value::Null))]));
+				let params = Value::obj(vec![("view", Value::str(view.clone())), ("doc", js.get("doc").cloned().unwrap()), ("kind", Value::str(kind)), ("selection", js.get("selection").cloned().unwrap_or(Value::Null))]);
+				let answer = match std::panic::catch_unwind(|| crate::page::surface::call("view.commit", &params)) {
+					Ok(a) => a,
+					Err(_) => Err("panic".to_string()),
+				};
 				commit_ns += t.elapsed().as_nanos();
 				steps += 1;
 				let answer = match answer {
@@ -397,6 +417,16 @@ mod tests {
 				};
 				*hows.entry(answer.get("how").and_then(Value::as_str).unwrap_or("").to_string()).or_default() += 1;
 				let st = answer.get("state").unwrap();
+				// a generated record (tools/oracle/bind/panels-gen.mjs) carries the document alone: the rest not measured
+				if js.get("history").is_none() {
+					if diff(st.get("doc").unwrap(), js.get("doc").unwrap(), 1e-5).is_empty() {
+						doc_same += 1;
+					} else {
+						*kinds.entry(format!("doc {change}")).or_default() += 1;
+						rows.push(format!("{id} {change} ({}): {}", answer.get("how").and_then(Value::as_str).unwrap_or(""), diff(st.get("doc").unwrap(), js.get("doc").unwrap(), 1e-5).join(" | ")));
+					}
+					continue;
+				}
 				if diff(st.get("history").unwrap_or(&Value::Null), js.get("history").unwrap_or(&Value::Null), 1e-5).is_empty() {
 					hist_same += 1;
 				} else {

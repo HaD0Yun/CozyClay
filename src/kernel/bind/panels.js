@@ -7,13 +7,21 @@
 // commit, as the scene kernel bridge tells several settled steps at once (scene-kernel.js schedule).
 import { readDoc } from "../view-page.js";
 
-/** The hierarchy ids the page shows selected (the screen oracle's `selection`). */
-export const pageSelection = () => [...(globalThis.document?.querySelectorAll("[role=treeitem][aria-selected=true]") ?? [])].map(e => e.dataset.nodeId).sort();
+/**
+ * The hierarchy ids the page shows selected (the screen oracle's `selection`); null when the page shows no hierarchy
+ * tree (the selection is then not read from the page and the session keeps its own).
+ */
+export const pageSelection = () => {
+	const tree = globalThis.document?.querySelector?.("[role=tree]");
+	if (!tree) return null;
+	return [...tree.querySelectorAll("[role=treeitem][aria-selected=true]")].map(e => e.dataset.nodeId).sort();
+};
 
 /** One commit of what the page holds now; answers the session's answer ({ state, how, ops, revision, reason? }). */
 export async function commitNow(ctx, kind = "commit") {
 	const doc = await readDoc();
-	return ctx.call("view.commit", { doc, kind, selection: pageSelection() });
+	const selection = pageSelection();
+	return ctx.call("view.commit", selection ? { doc, kind, selection } : { doc, kind });
 }
 
 /** ctx = { call(method, params) -> Promise, view, appContext, repaint? } (index.js). Answers the uninstall. */

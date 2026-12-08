@@ -193,7 +193,8 @@ change when no importer outside its row is left (tests of the deleted module go 
 - `view.commit` (`crates/cc-view/src/page/slots/commits.rs`) takes the page's document after every settled store edit
   as transactions of the session's own store (scene-kernel.js `syncNow`, `followStep`, `adopt`; kernel_doc
   `scene_ops` and `apply_delta` as ported), carries the fields the ops do not reach (scene fields other than objects,
-  stage and shot document; shot document fields other than shots and the length; the stage's kernel block), takes the
+  stage and shot document; shot document fields other than shots and the length; the stage's kernel block; whatever
+  the patch still leaves different from the page's scene), adopts on a refusal of the ops' reading too, takes the
   page's hierarchy selection, and keeps the owners' history depths as the page does. Answers `{ state, how, ops,
   revision, reason? }`.
 - `src/kernel/bind/panels.js` sends it: `install(ctx)` listens to `appContext.onDocumentSettled` (commit, undo, redo;
