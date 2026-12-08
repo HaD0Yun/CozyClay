@@ -599,12 +599,11 @@ impl Lanes for CrateLanes {
 		use super::motion3_take_baked as t;
 		via("motion3/take-baked.js#applyBaked", || t::apply_baked(take), |v| v)
 	}
-	fn register_timing(&self, _registry: &mut crate::m::commands_motion::Registry) {
-		use super::commands_motion_timing as t;
-		via("commands/motion-timing.js#registerTiming", || { t::register_timing(&TVal::Undef, &TVal::Undef, &TVal::Undef); }, |_| ())
+	fn register_timing(&self, registry: &mut crate::m::commands_motion::Registry) {
+		crate::bind::timing::register(registry)
 	}
 	fn timing_declarations(&self) -> Vec<cc_doc::json::Value> {
-		waits!("commands/motion-timing.js timingDeclarations (pose-take)")
+		crate::bind::timing::declarations()
 	}
 	fn ensure_range_pin_state(&self, state: &mut TVal) {
 		let next = super::domains_motion_motion_range_pin_rules::ensure_range_pin_state(state);
@@ -632,67 +631,73 @@ impl Lanes for CrateLanes {
 		via("motion/fix-keys.js#convertBandKeys", || f::convert_band_keys(rows, last), |v| v)
 	}
 	fn create_ik_state(&self) -> TVal {
-		use super::motion_ik as i;
-		via("motion/ik.js#createIkState", i::create_ik_state, |v| v)
+		crate::bind::tv::create_ik_state()
 	}
 	fn resolve_ik_rig(&self, rig: &TVal) -> TVal {
-		use super::motion_ik as i;
-		via("motion/ik.js#resolveIkRig", || i::resolve_ik_rig(rig), |v| v)
+		crate::bind::tv::resolve_ik_rig(rig)
 	}
 	fn ik_touch(&self, state: &mut TVal, track: &str) {
-		let _ = super::motion_ik::ik_touch(state, track);
+		crate::bind::tv::ik_touch(state, track)
 	}
 	fn ik_keyframes(&self, state: &TVal) -> Vec<f64> {
-		js::arr(&super::motion_ik::ik_keyframes(state)).iter().map(TVal::num).collect()
+		crate::bind::tv::ik_keyframes(state)
 	}
 	fn ik_remove_keyframe(&self, state: &mut TVal, frame: f64) {
-		let _ = super::motion_ik::ik_remove_keyframe(state, frame);
+		crate::bind::tv::ik_remove_keyframe(state, frame)
 	}
 	fn ik_seed_targets(&self, chains: &TVal, state: &mut TVal) {
-		let _ = super::motion_ik::ik_seed_targets(chains, state);
+		crate::bind::tv::ik_seed_targets(chains, state)
 	}
 	fn ik_bake_keyframe(&self, chains: &TVal, state: &mut TVal, frame: f64, fk_joints: &TVal) {
-		let _ = super::motion_ik::ik_bake_keyframe(chains, state, frame, fk_joints, &TVal::Undef, &TVal::Undef, &TVal::Undef);
+		crate::bind::tv::ik_bake_keyframe(chains, state, frame, fk_joints, &TVal::Undef, &TVal::Undef, &TVal::Undef)
 	}
-	fn ik_evaluate(&self, chains: &TVal, state: &TVal, frame: f64, fk_joints: &TVal, blend: f64) {
-		let _ = super::motion_ik::ik_evaluate(chains, state, frame, fk_joints, blend);
+	// The calls below change a rig's bones in place. A `TVal` rig is a value: the change cannot reach the caller's
+	// rig, so they wait for the rig host (PORT-pose.md, pose-bind) instead of answering as if they had posed it.
+	fn ik_evaluate(&self, _chains: &TVal, _state: &TVal, _frame: f64, _fk_joints: &TVal, _blend: f64) {
+		waits!("motion/ik.js ikEvaluate on a host rig (pose-bind)")
 	}
-	fn ik_plant_feet(&self, chains: &TVal, state: &mut TVal) {
-		let _ = super::motion_ik::ik_plant_feet(chains, state, &TVal::Undef);
+	fn ik_plant_feet(&self, _chains: &TVal, _state: &mut TVal) {
+		waits!("motion/ik.js ikPlantFeet on a host rig (pose-bind)")
 	}
-	fn ik_solve_planted_feet(&self, chains: &TVal, state: &mut TVal) {
-		let _ = super::motion_ik::ik_solve_planted_feet(chains, state);
+	fn ik_solve_planted_feet(&self, _chains: &TVal, _state: &mut TVal) {
+		waits!("motion/ik.js ikSolvePlantedFeet on a host rig (pose-bind)")
 	}
-	fn apply_body_contact(&self, chains: &TVal, fk_joints: &TVal, floor_y: f64, skip_feet: bool) -> bool {
-		super::motion_ik::apply_body_contact(chains, fk_joints, floor_y, &js::obj(vec![("skipFeet", TVal::Bool(skip_feet))]))
+	fn apply_body_contact(&self, _chains: &TVal, _fk_joints: &TVal, _floor_y: f64, _skip_feet: bool) -> bool {
+		waits!("motion/ik.js applyBodyContact on a host rig (pose-bind)")
 	}
-	fn solve_effector_swing(&self, chain: &TVal, axis: V3, angle: f64, start_quat: Q, start_parent_quat: Q) {
-		let _ = super::motion_ik::solve_effector_swing(chain, axis, angle, start_quat, start_parent_quat);
+	fn solve_effector_swing(&self, _chain: &TVal, _axis: V3, _angle: f64, _start_quat: Q, _start_parent_quat: Q) {
+		waits!("motion/ik.js solveEffectorSwing on a host rig (pose-bind)")
 	}
-	fn solve_swing_angle(&self, joint: &TVal, axis: V3, angle: f64, start_quat: Q, start_parent_quat: Q) {
-		let _ = super::motion_ik::solve_swing_angle(joint, axis, angle, start_quat, start_parent_quat);
+	fn solve_swing_angle(&self, _joint: &TVal, _axis: V3, _angle: f64, _start_quat: Q, _start_parent_quat: Q) {
+		waits!("motion/ik.js solveSwingAngle on a host rig (pose-bind)")
 	}
-	fn solve_hips_translate(&self, joint: &TVal, world_delta: V3, start_local_pos: V3) {
-		let _ = super::motion_ik::solve_hips_translate(joint, world_delta, start_local_pos);
+	fn solve_hips_translate(&self, _joint: &TVal, _world_delta: V3, _start_local_pos: V3) {
+		waits!("motion/ik.js solveHipsTranslate on a host rig (pose-bind)")
 	}
-	fn solve_hips_translate_to_floor(&self, joint: &TVal, world_delta: V3, start_local_pos: V3, floor_y: f64, contact_heights: &TVal, contact_radii: &TVal) {
-		let _ = super::motion_ik::solve_hips_translate_to_floor(joint, world_delta, start_local_pos, floor_y, contact_heights, contact_radii);
+	fn solve_hips_translate_to_floor(&self, _joint: &TVal, _world_delta: V3, _start_local_pos: V3, _floor_y: f64, _contact_heights: &TVal, _contact_radii: &TVal) {
+		waits!("motion/ik.js solveHipsTranslateToFloor on a host rig (pose-bind)")
 	}
 	fn mid_track_chain(&self, track: &str) -> Option<String> {
 		// motion/ik.js MID_TRACKS (pose-ik exports the table; its chain names are these)
 		[("leftElbow", "leftHand"), ("rightElbow", "rightHand"), ("leftKnee", "leftFoot"), ("rightKnee", "rightFoot")].iter().find(|(m, _)| *m == track).map(|(_, c)| c.to_string())
 	}
 	fn ik_drag_record(&self, current: &TVal, frame: f64) -> TVal {
-		super::motion_ik_drag::ik_drag_record(current, frame)
+		use super::motion_ik_drag as d;
+		d::ik_drag_record(d::DragRecord::from_tval(current), frame).to_tval()
 	}
 	fn ik_drag_touch(&self, state: &mut TVal, record: &mut TVal, id: &str) {
-		let _ = super::motion_ik_drag::ik_drag_touch(state, record, id);
+		use super::motion_ik_drag as d;
+		let mut r = d::DragRecord::from_tval(record);
+		d::ik_drag_touch(state, r.as_mut(), id);
+		if let Some(r) = r {
+			*record = r.to_tval();
+		}
 	}
-	fn clamp_drag_target(&self, args: &TVal) -> V3 {
-		super::motion_ik_drag::clamp_drag_target(args)
+	fn clamp_drag_target(&self, _args: &TVal) -> V3 {
+		waits!("motion/ik-drag.js clampDragTarget on a host rig (pose-bind)")
 	}
-	fn solve_drag_target(&self, kind: &str, chain: &TVal, target: V3) {
-		let _ = super::motion_ik_drag::solve_drag_target(kind, chain, target);
+	fn solve_drag_target(&self, _kind: &str, _chain: &TVal, _target: V3) {
+		waits!("motion/ik-drag.js solveDragTarget on a host rig (pose-bind)")
 	}
 	fn chains_changed_by(&self, _chains: &TVal, _write: &mut dyn FnMut()) -> Vec<String> {
 		waits!("motion/ik-drag.js chainsChangedBy (pose-drag)")
@@ -707,14 +712,13 @@ impl Lanes for CrateLanes {
 		super::motion_physics_review::copy_physics_keys(keys)
 	}
 	fn normalize_range_pin(&self, spec: &TVal, clip_frames: f64) -> PResult<TVal> {
-		Ok(super::motion_range_pin::normalize_range_pin(spec, &js::obj(vec![("clipFrames", js::n(clip_frames))])))
+		super::motion_range_pin::normalize_range_pin(spec, &js::obj(vec![("clipFrames", js::n(clip_frames))])).map_err(|t| ProtocolError::new(t.code.as_deref().unwrap_or(&t.name), t.message))
 	}
 	fn range_pin_tracks(&self, pin: &TVal) -> Vec<String> {
 		js::arr(&super::motion_range_pin::range_pin_tracks(pin)).iter().map(|t| t.str().to_string()).collect()
 	}
 	fn remove_range_pin_keys(&self, state: &mut TVal, pin_id: &str) -> f64 {
-		use super::motion_range_pin as r;
-		via("motion/range-pin.js#removeRangePinKeys", || r::remove_range_pin_keys(state, pin_id), |v| v.num())
+		super::motion_range_pin::remove_range_pin_keys(state, pin_id)
 	}
 	fn range_pin_target_world(&self, _pin: &TVal, _frame: f64, _object_world_matrix: Option<ObjectMatrix>) -> V3 {
 		waits!("motion/range-pin.js rangePinTargetWorld (pose-drag)")
@@ -726,7 +730,8 @@ impl Lanes for CrateLanes {
 		waits!("motion/range-pin.js applyRangePin (pose-drag)")
 	}
 	fn range_pin_object_matrix_at(&self, object: &TVal, frame: f64, frame_count: f64, fps: f64) -> M4 {
-		super::range_pin_object_transform::range_pin_object_matrix_at(object, frame, &js::obj(vec![("frameCount", js::n(frame_count)), ("fps", js::n(fps))]), IDENTITY)
+		let mut out = IDENTITY;
+		super::range_pin_object_transform::range_pin_object_matrix_at(object, frame, &js::obj(vec![("frameCount", js::n(frame_count)), ("fps", js::n(fps))]), &mut out)
 	}
 	fn ik_key_json(&self, entry: &TVal) -> TVal {
 		super::motion_ik_key_json::ik_key_json(entry)
@@ -742,10 +747,10 @@ impl Lanes for CrateLanes {
 		super::motion_placement_keys::placement_track_key(placement)
 	}
 	fn default_pose(&self) -> TVal {
-		waits!("poses.js DEFAULT_POSE (pose-rig)")
+		js::from_json(&super::poses::default_pose())
 	}
 	fn pose_bone_ids(&self) -> Vec<String> {
-		waits!("poses.js POSE_BONES (pose-rig)")
+		super::poses::POSE_BONES.iter().map(|(id, _)| id.to_string()).collect()
 	}
 	fn restore_bind_positions(&self, rig: &TVal) {
 		let _ = super::poses::restore_bind_positions(rig);
@@ -1595,12 +1600,14 @@ impl MotionDomain {
 			};
 			let motion_v: &TVal = &motion;
 			let mut apply_raw = |at: f64| unsafe { (*host_ptr).pose_member_at_frame(&rig_id, Some(motion_v), None, at, None) };
-			let state_ptr: *const TVal = &state;
+			// applyRangePin holds this pin's keys out of the state it is given, and applyLayer evaluates that same
+			// state (the JS passes one object to both)
+			let mut working = state.clone();
+			let state_ptr: *const TVal = &working;
 			let mut apply_layer = |at: f64| unsafe {
 				(*host_ptr).pose_member_at_frame(&rig_id, Some(motion_v), None, at, None);
 				lanes.ik_evaluate(resolved.get("chains"), &*state_ptr, at, resolved.get("fkJoints"), 6.0);
 			};
-			let mut working = state.clone();
 			let r = lanes.apply_range_pin(&resolved, &mut working, &pin, &mut object_world_matrix, &mut apply_raw, &mut apply_layer);
 			r
 		};

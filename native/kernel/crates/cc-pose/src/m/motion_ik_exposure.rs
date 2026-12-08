@@ -96,7 +96,7 @@ impl ExposureProbe {
 		let direction = t3::normalize(t3::sub(point, camera_pos));
 		let blocker = blocker_distance(&mut ray, camera_pos, direction, target_distance, &self.blockers, &[]);
 		let blocker = blocker.map(TVal::Num).unwrap_or(TVal::Undef);
-		super::motion_ik::ik_control_is_exposed(target_distance, &blocker, visibility_depth)
+		crate::bind::tv::ik_control_is_exposed(target_distance, &blocker, visibility_depth)
 	}
 }
 

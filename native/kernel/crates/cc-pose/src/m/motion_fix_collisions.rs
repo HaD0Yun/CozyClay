@@ -286,29 +286,29 @@ impl RigIndex {
 // ---- callees of lane pose-ik: the recording inside a trace check, their port outside one ----
 
 fn find_bone(rig: &RigIndex, name: &str) -> Option<usize> {
-	let found = trace::answer("motion/find-bone.js#findBone").unwrap_or_else(|| crate::m::motion_find_bone::find_bone(&rig.root, name));
+	let found = trace::answer("motion/find-bone.js#findBone").unwrap_or_else(|| crate::bind::tv::find_bone(&rig.root, name));
 	rig.index_of(&found)
 }
 fn has_bind_pose(rig: &RigIndex) -> bool {
 	match trace::answer("motion/ik.js#hasBindPose") {
 		Some(v) => v.truthy(),
-		None => crate::m::motion_ik::has_bind_pose(&rig.root),
+		None => crate::bind::tv::has_bind_pose(&rig.root),
 	}
 }
 fn bind_world_position(rig: &RigIndex, i: usize) -> V3 {
 	match trace::answer("motion/ik.js#bindWorldPosition") {
 		Some(v) => trace::v3(&v),
-		None => crate::m::motion_ik::bind_world_position(&rig.root, &rig.node(i), &TVal::V3([0.0; 3])),
+		None => crate::bind::tv::bind_world_position(&rig.root, &rig.node(i), &TVal::V3([0.0; 3])),
 	}
 }
 fn rest_world_position(rig: &RigIndex, i: usize) -> V3 {
 	match trace::answer("motion/ik.js#restWorldPosition") {
 		Some(v) => trace::v3(&v),
-		None => crate::m::motion_ik::rest_world_position(&rig.root, &rig.node(i), [0.0; 3]),
+		None => crate::bind::tv::rest_world_position(&rig.root, &rig.node(i), [0.0; 3]),
 	}
 }
 fn measure_contact_radii(rig: &RigIndex) -> TVal {
-	trace::answer("motion/ik.js#measureContactRadii").unwrap_or_else(|| crate::m::motion_ik::measure_contact_radii(&rig.root))
+	trace::answer("motion/ik.js#measureContactRadii").unwrap_or_else(|| crate::bind::tv::measure_contact_radii(&rig.root))
 }
 
 // ---- capsules ----

@@ -936,3 +936,34 @@ are INVALID_ARGUMENT with their path. The native binary and the WASM module answ
 differ from the JS engine: `sin cos tan asin acos atan atan2 exp log pow` come from `libm`, whose last bit differs
 from the JS engine's on 0.1 to 10 percent of calls (measured on one machine; `x ** 3` the most); where a branch turns on such a value the clips part (PORT-MOTION.md).
 `crates/cc-kernel/tests/motion.rs`.
+
+## 21 The pose method (cc-pose, pose and IK editing)
+
+`pose { action, args, active?, frame? }` (session method) runs one motion bus action of the Studio's pose and IK
+editing on the session's document, as the Studio's action path runs it (`window.__cozyclay.runStudioAction`):
+`ik.setKey`, `ik.removeKey`, `ik.clearKeys`, `ik.moveKey`, `ik.applyPose`, `motion.rangePin.apply`,
+`motion.rangePin.remove`, `motion.cut`, `motion.setSegmentSpeed`, `motion.removeSegment`, `motion.trim`,
+`motion.resetTiming`, `motion.clear`, `character.setIkKey`, `character.removeIkKey`, `character.clearIkKeys`.
+`args` are the action's arguments without its id; `active` is the Studio's selected character (default the first of
+the cast), `frame` the playhead (default 0). The motion domain (cc-pose, the port of `src/domains/motion.js` and
+`src/commands/motion*.js`) is built over the active scene's cast and each character's rig (rig-model.js, the bind pose
+primed, placed on the stage as the Studio places it at `frame`, the take played at the frame).
+
+Answer: `{ receipt, revision, changed }`. `receipt` is the JS's `{ ok, code, message, output }` (a refusal is
+`ok: false` with the Studio's code and words, not a kernel error); `changed` the ids of the cast rows the action
+changed. A changed document is one transaction labelled with the action id: the rows are written as the project file
+saves them (`ikEdits`, `motionTake` with its timing `edit` and merged fixes `baked`; document-mirrors.js), and the shot
+document follows a timing edit (cast.js syncTimeline: shots that ended with the take end with it, the length grows to
+the content). `tx undo` / `tx redo` step it like every kernel edit. An action the kernel does not run yet answers
+`ok: false, code: "NOT_BOUND"` with the part it waits for in `message` (today: the drag's solves and clamps, the
+finger gestures), never a receipt as if it had run. A refusal whose code the Studio's receipt schema does not allow
+(a range pin's `OUT_OF_RANGE`) answers as the Studio's bus answers it: `INVALID_RECEIPT`, the schema's words.
+
+Gesture form (a drag): `pose { gesture: "begin" }` opens a gesture on the current document; `pose { gesture:
+"update", action, args, ... }` runs the action on the document the gesture began from and answers its receipt (the
+document does not change yet); `pose { gesture: "commit" }` commits the last update as one transaction
+(`{ revision, committed }`; `CONFLICT` when the document changed since begin); `pose { gesture: "cancel" }` drops it.
+One open gesture per session.
+
+`crates/cc-pose/tests/sessions.rs` (the recorded actions, step by step) and `tools/oracle/pose/replay-port.mjs` (the
+recorded sessions through `cozykernel serve`) measure it against the JS (PORT-pose.md, "pose-bind").

@@ -6,3 +6,4 @@
 pub mod trace;
 pub mod types;
 pub mod m;
+pub mod bind;

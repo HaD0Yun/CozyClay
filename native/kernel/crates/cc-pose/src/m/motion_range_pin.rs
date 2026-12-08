@@ -9,7 +9,6 @@
 //! the other lane's function, or, while it is still a stub inside a trace check, the result the JS call recorded.
 //!
 //! This file also holds the small helpers the lane's other modules share (trace values as JS objects and Maps).
-use crate::m::motion_ik;
 use crate::trace::{self, Call, Res, Thrown, TVal};
 use crate::types::*;
 use crate::m::motion_physics_review::js_number;
@@ -243,40 +242,40 @@ fn exact_hinge() -> TVal {
 /// motion/ik.js solveIk(chain, target, { exactHinge: true }) (pose-ik).
 pub(crate) fn ik_solve_ik_exact(chain: &mut TVal, target: V3) {
 	let opts = exact_hinge();
-	callee_mut("motion/ik.js#solveIk", || { let _ = motion_ik::solve_ik(chain, target, &opts); });
+	callee_mut("motion/ik.js#solveIk", || { let _ = crate::bind::tv::solve_ik(chain, target, &opts); });
 }
 /// motion/ik.js solveMidJoint (pose-ik).
 pub(crate) fn ik_solve_mid_joint(chain: &mut TVal, target: V3) {
-	callee_mut("motion/ik.js#solveMidJoint", || { let _ = motion_ik::solve_mid_joint(chain, target); });
+	callee_mut("motion/ik.js#solveMidJoint", || { let _ = crate::bind::tv::solve_mid_joint(chain, target); });
 }
 /// motion/ik.js createIkState (pose-ik).
 pub(crate) fn ik_create_ik_state() -> TVal {
-	callee("motion/ik.js#createIkState", motion_ik::create_ik_state, |v| v)
+	callee("motion/ik.js#createIkState", crate::bind::tv::create_ik_state, |v| v)
 }
 /// motion/ik.js ikBakeKeyframe (pose-ik): bakes into `state`.
 pub(crate) fn ik_bake_keyframe(chains: &mut TVal, state: &mut TVal, frame: f64, fk_joints: &TVal, only: &TVal, base_positions: &TVal, base_quats: &TVal) {
-	callee_mut("motion/ik.js#ikBakeKeyframe", || { let _ = motion_ik::ik_bake_keyframe(chains, state, frame, fk_joints, only, base_positions, base_quats); });
+	callee_mut("motion/ik.js#ikBakeKeyframe", || { let _ = crate::bind::tv::ik_bake_keyframe(chains, state, frame, fk_joints, only, base_positions, base_quats); });
 }
 /// motion/ik.js ikTouch (pose-ik).
 pub(crate) fn ik_touch(state: &mut TVal, id: &str) {
-	callee_mut("motion/ik.js#ikTouch", || { let _ = motion_ik::ik_touch(state, id); });
+	callee_mut("motion/ik.js#ikTouch", || { let _ = crate::bind::tv::ik_touch(state, id); });
 }
 /// motion/ik.js clampIkTargetToFloor (pose-ik).
 pub(crate) fn ik_clamp_target_to_floor(track: &str, target: V3, floor_y: f64, heights: &TVal) -> V3 {
-	callee("motion/ik.js#clampIkTargetToFloor", || motion_ik::clamp_ik_target_to_floor(track, target, floor_y, heights), |v| trace::v3(&v))
+	callee("motion/ik.js#clampIkTargetToFloor", || crate::bind::tv::clamp_ik_target_to_floor(track, target, floor_y, heights), |v| trace::v3(&v))
 }
 /// motion/ik.js solveHipsTranslateToFloor (pose-ik).
 fn ik_solve_hips_translate_to_floor(joint: &mut TVal, delta: V3, start: V3, floor_y: f64, heights: &TVal, radii: &TVal) {
-	callee_mut("motion/ik.js#solveHipsTranslateToFloor", || { let _ = motion_ik::solve_hips_translate_to_floor(joint, delta, start, floor_y, heights, radii); });
+	callee_mut("motion/ik.js#solveHipsTranslateToFloor", || { let _ = crate::bind::tv::solve_hips_translate_to_floor(joint, delta, start, floor_y, heights, radii); });
 }
 
 // ---- range-pin.js ----
 
 const RANGE_PIN_TRACKS: [&str; 4] = ["leftHand", "rightHand", "leftFoot", "rightFoot"];
-const LEGS: [&str; 2] = ["leftFoot", "rightFoot"];
-const REACH_MARGIN: f64 = 0.005;
-const BODY_STEP: f64 = 0.01;
-const BODY_VERTICAL: f64 = 0.1;
+pub(crate) const LEGS: [&str; 2] = ["leftFoot", "rightFoot"];
+pub(crate) const REACH_MARGIN: f64 = 0.005;
+pub(crate) const BODY_STEP: f64 = 0.01;
+pub(crate) const BODY_VERTICAL: f64 = 0.1;
 /// Same bounds character.setIkKey accepts for a key's blend and pin id.
 const BLEND_MAX: f64 = 240.0;
 const ID_MAX: usize = 64;
@@ -448,7 +447,7 @@ pub fn capture_range_pin_target(chains: &mut TVal, fk_joints: &mut TVal, track: 
 }
 
 /// Pull every key tagged `pin_id` out of the layer: [(frame, track, key)].
-fn take_pin_keys(ik_state: &mut TVal, pin_id: &TVal) -> Vec<(TVal, TVal, TVal)> {
+pub(crate) fn take_pin_keys(ik_state: &mut TVal, pin_id: &TVal) -> Vec<(TVal, TVal, TVal)> {
 	let mut taken = Vec::new();
 	let Some(TVal::Map(frames)) = obj_get_mut(ik_state, "keys") else { return taken };
 	let mut i = 0;
@@ -475,7 +474,7 @@ fn take_pin_keys(ik_state: &mut TVal, pin_id: &TVal) -> Vec<(TVal, TVal, TVal)> 
 	taken
 }
 
-fn put_pin_keys(ik_state: &mut TVal, taken: Vec<(TVal, TVal, TVal)>) {
+pub(crate) fn put_pin_keys(ik_state: &mut TVal, taken: Vec<(TVal, TVal, TVal)>) {
 	let Some(keys) = obj_get_mut(ik_state, "keys") else { return };
 	for (frame, track, key) in taken {
 		let TVal::Map(frames) = keys else { return };
@@ -493,9 +492,9 @@ pub fn remove_range_pin_keys(ik_state: &mut TVal, pin_id: &str) -> f64 {
 	take_pin_keys(ik_state, &TVal::Str(pin_id.into())).len() as f64
 }
 
-struct Ball {
-	center: V3,
-	radius: f64,
+pub(crate) struct Ball {
+	pub(crate) center: V3,
+	pub(crate) radius: f64,
 }
 
 fn reach_ball(chain: &TVal, target: V3, margin: f64) -> Ball {
@@ -505,7 +504,7 @@ fn reach_ball(chain: &TVal, target: V3, margin: f64) -> Ball {
 }
 
 /// Weighted projection onto a reach sphere in world-offset space: moving Y costs 16x as much as X/Z.
-fn project_reach(offset: &mut V3, ball: &Ball) {
+pub(crate) fn project_reach(offset: &mut V3, ball: &Ball) {
 	let delta = sub(*offset, ball.center);
 	if length(delta) <= ball.radius {
 		return;
@@ -525,7 +524,7 @@ fn project_reach(offset: &mut V3, ball: &Ball) {
 
 /// Vector3.clampLength(min, max): divideScalar(length || 1), a multiply by the reciprocal, then
 /// multiplyScalar(clamp(length, min, max)).
-fn clamp_length(v: V3, min: f64, max: f64) -> V3 {
+pub(crate) fn clamp_length(v: V3, min: f64, max: f64) -> V3 {
 	let l = length(v);
 	let r = 1.0 / if l == 0.0 || l.is_nan() { 1.0 } else { l };
 	let s = js_max(min, js_min(max, l));

@@ -15,6 +15,8 @@ cc-motion = { workspace = true }
 cc-shape = { workspace = true }
 # the motion answer text: the writer's tool and the answer of a motion ask (told.rs)
 cc-told = { workspace = true }
+# pose and IK editing: the pose method runs cc-pose on the session's document
+cc-pose = { workspace = true }
 
 # The kernel with the tests' measurement double, built for wasm32 by the determinism test.
 [[example]]

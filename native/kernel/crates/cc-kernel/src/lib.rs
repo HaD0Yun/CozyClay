@@ -17,6 +17,7 @@ use cc_measure::{Fact, FactKind, MeasureOptions};
 pub mod base64;
 mod json_words;
 pub mod motion;
+pub mod pose;
 mod observe;
 pub mod shapes;
 pub mod told;
@@ -200,6 +201,7 @@ impl Session {
 			"prepare" => self.prepare(params),
 			"asks" => self.asks(params),
 			"fulfil" => self.fulfil(params),
+			"pose" => pose::call(&mut self.store, params),
 			_ => Err(KernelError::new(ErrorCode::InvalidArgument, format!("unknown method {method}")).at_path("$.method")),
 		}
 	}
