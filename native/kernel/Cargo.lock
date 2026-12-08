@@ -179,6 +179,12 @@ dependencies = [
 [[package]]
 name = "cc-told"
 version = "0.1.0"
+dependencies = [
+ "cc-body",
+ "cc-doc",
+ "cc-motion",
+ "libm",
+]
 
 [[package]]
 name = "cc-view"
