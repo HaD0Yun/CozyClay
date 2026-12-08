@@ -578,6 +578,35 @@ pub fn builtin_map(id: &str) -> Result<(HdrMap, [f64; 3], [f64; 3]), String> {
 	Ok(analyzed_map(&half_map_from_floats(BUILTIN_WIDTH, BUILTIN_HEIGHT, &px)))
 }
 
+/// A map's texels as floats for a draw list (`frame::FloatTexture`: RGBA, rows top first; the map's row 0 is v = 0,
+/// three's DataTexture with flipY false): what the page hands three as the scene's environment or backdrop.
+pub fn map_float_texture(map: &HdrMap) -> crate::frame::FloatTexture {
+	let (w, h) = (map.width as usize, map.height as usize);
+	let n = if w * h > 0 { map.data.len() / (w * h) } else { 4 };
+	let texel = |x: f64| if map.half { from_half(x) as f32 } else { x as f32 };
+	let mut rgba = Vec::with_capacity(w * h * 4);
+	for row in (0..h).rev() {
+		for x in 0..w {
+			let i = (row * w + x) * n;
+			for c in 0..4 {
+				rgba.push(if c < n { texel(map.data[i + c]) } else { 1.0 });
+			}
+			if n == 3 {
+				*rgba.last_mut().unwrap() = 1.0;
+			}
+		}
+	}
+	crate::frame::FloatTexture { width: map.width, height: map.height, rgba }
+}
+
+/// The same map as an RGBA8 texture, its floats clamped to 0..1 (as `from_trace` reads a float texture), linear,
+/// clamped and filtered linearly: the backdrop a draw list carries in `Look::background`.
+pub fn map_rgba8_texture(map: &HdrMap) -> crate::frame::Texture {
+	let f = map_float_texture(map);
+	let rgba = f.rgba.iter().map(|x| (x.clamp(0.0, 1.0) * 255.0).round() as u8).collect();
+	crate::frame::Texture { width: f.width, height: f.height, rgba, srgb: false, wrap: [crate::frame::Wrap::Clamp, crate::frame::Wrap::Clamp], filter: crate::frame::Filter::Linear, repeat: [1.0, 1.0], offset: [0.0, 0.0], rotation: 0.0 }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The check
 

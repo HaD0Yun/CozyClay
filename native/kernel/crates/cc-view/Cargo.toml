@@ -9,3 +9,5 @@ publish.workspace = true
 [dependencies]
 cc-doc = { workspace = true }
 cc-gpu = { workspace = true }
+# the shape group: expandSculptParts and its builders (props.rs reads the drawn parts, lane bind-stage)
+cc-shape = { workspace = true }

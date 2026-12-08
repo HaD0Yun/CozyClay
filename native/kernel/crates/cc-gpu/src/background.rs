@@ -88,6 +88,27 @@ pub fn cube_draw(cube: usize, tone_mapped: bool) -> DrawOf {
 	DrawOf::new(Program::BackgroundCube, background_base(Side::Double), p, [None; 6]).with_cube(cube)
 }
 
+/// The boxMesh draw of cube `cube` as WebGLBackground sets its uniforms from the list's extras (lane bind-stage):
+/// `backgroundIntensity` (`Extras::background_intensity`, 1 when absent) and `backgroundRotation` (the Euler of
+/// `Extras::background_rotation` negated; a cube made from an equirectangular map is a render target's texture, so no
+/// further flip), `makeRotationFromEuler` (XYZ) as a 3 x 3. The device calls `cube_draw` today (device.rs is
+/// bind-surface's): the join swaps that call for this one (port/bind-stage.md "Needs").
+pub fn cube_draw_for(list: &DrawList, cube: usize, tone_mapped: bool) -> DrawOf {
+	let mut p = [[0f32; 4]; 16];
+	p[0] = [list.ext.background_intensity.unwrap_or(1.0), tone_mapped as u8 as f32, 0.0, 0.0];
+	let e = list.ext.background_rotation.unwrap_or([0.0; 3]).map(|x| -(x as f64));
+	let (a, b) = (e[0].cos(), e[0].sin());
+	let (c, d) = (e[1].cos(), e[1].sin());
+	let (ee, f) = (e[2].cos(), e[2].sin());
+	// Matrix4.makeRotationFromEuler, order XYZ: columns
+	let (ae, af, be, bf) = (a * ee, a * f, b * ee, b * f);
+	let cols = [[c * ee, af + be * d, bf - ae * d], [-c * f, ae - bf * d, be + af * d], [d, -b * c, a * c]];
+	for (i, col) in cols.iter().enumerate() {
+		p[1 + i] = [col[0] as f32, col[1] as f32, col[2] as f32, 0.0];
+	}
+	DrawOf::new(Program::BackgroundCube, background_base(Side::Double), p, [None; 6]).with_cube(cube)
+}
+
 /// The planeMesh draw of a 2D texture background.
 pub fn plane_draw(id: TextureId, tex: &Texture, tone_mapped: bool) -> DrawOf {
 	let mut p = [[0f32; 4]; 16];
