@@ -30,7 +30,7 @@ pub fn fore_at(i: f64, sh: V3, q2: Q, w: V3, s: f64) -> Res<Q> {
 }
 
 /// `solve(B, U)`. Traces: 16 calls reaching 1 of the 1 blocks the corpus reaches (1 in all).
-pub fn solve(b: &Body, u: &mut Upper) -> Res<JsVal> {
+pub fn solve(b: &Body, u: &Upper) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("solve.solve").unwrap_or_else(|| todo!("solve.solve"))
 }
@@ -58,8 +58,7 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	("solve", |call: &mut Call| {
 	let mut b: Body = call.arg(0);
 	let mut u: Upper = call.arg(1);
-	let result_ = solve(&b, &mut u);
-	call.put(1, &u);
+	let result_ = solve(&b, &u);
 	call.done(result_)
 	}),
 	]

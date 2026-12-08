@@ -54,6 +54,8 @@ pub struct Char {
 	pub last: Option<JsVal>,
 	/// `last2` (seen: obj)
 	pub last2: Option<JsVal>,
+	/// `lineEvents` (seen: arr)
+	pub line_events: Option<JsVal>,
 	/// `nearBy` (seen: obj)
 	pub near_by: Option<JsVal>,
 	/// `out` (seen: obj)
@@ -94,6 +96,8 @@ pub struct Char {
 	pub swung: Option<JsVal>,
 	/// `tilt` (seen: null obj)
 	pub tilt: Option<JsVal>,
+	/// `tint` (seen: str)
+	pub tint: Option<String>,
 	/// `touchD` (seen: arr null q4s)
 	pub touch_d: Option<JsVal>,
 	/// `touches` (seen: map)
@@ -520,8 +524,6 @@ pub struct Pose {
 pub struct Gait {
 	/// `feet` (seen: arr)
 	pub feet: Option<JsVal>,
-	/// `full` (seen: bool)
-	pub full: Option<bool>,
 	/// `knelt` (seen: obj)
 	pub knelt: Option<JsVal>,
 	/// `lastB` (seen: obj)
@@ -615,6 +617,7 @@ impl FromJs for Char {
 					"keys" => s.keys = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"last" => s.last = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"last2" => s.last2 = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"lineEvents" => s.line_events = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"nearBy" => s.near_by = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"out" => s.out = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"palmLog" => s.palm_log = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
@@ -635,6 +638,7 @@ impl FromJs for Char {
 					"spun" => s.spun = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"swung" => s.swung = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"tilt" => s.tilt = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"tint" => s.tint = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"touchD" => s.touch_d = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"touches" => s.touches = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"travels" => s.travels = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
@@ -711,6 +715,9 @@ impl ToJs for Char {
 		if let Some(x) = &self.last2 {
 			f.push(("last2".into(), x.to_js()));
 		}
+		if let Some(x) = &self.line_events {
+			f.push(("lineEvents".into(), x.to_js()));
+		}
 		if let Some(x) = &self.near_by {
 			f.push(("nearBy".into(), x.to_js()));
 		}
@@ -770,6 +777,9 @@ impl ToJs for Char {
 		}
 		if let Some(x) = &self.tilt {
 			f.push(("tilt".into(), x.to_js()));
+		}
+		if let Some(x) = &self.tint {
+			f.push(("tint".into(), x.to_js()));
 		}
 		if let Some(x) = &self.touch_d {
 			f.push(("touchD".into(), x.to_js()));
@@ -1684,7 +1694,6 @@ impl FromJs for Gait {
 			for (k, x) in fields {
 				match k.as_str() {
 					"feet" => s.feet = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
-					"full" => s.full = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"knelt" => s.knelt = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"lastB" => s.last_b = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"owed" => s.owed = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
@@ -1704,9 +1713,6 @@ impl ToJs for Gait {
 		let mut f: Vec<(String, JsVal)> = Vec::new();
 		if let Some(x) = &self.feet {
 			f.push(("feet".into(), x.to_js()));
-		}
-		if let Some(x) = &self.full {
-			f.push(("full".into(), x.to_js()));
 		}
 		if let Some(x) = &self.knelt {
 			f.push(("knelt".into(), x.to_js()));

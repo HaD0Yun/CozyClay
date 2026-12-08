@@ -98,6 +98,30 @@ Per pair the oracle writes `{ id, clip, aux, checks, told: { air, legs, lines } 
 it (float32 tracks before serializing), its aux, `checks.js checkClip` and the three told modules on the clip as the
 motion tool reads it (`serializeClip`, 5 decimals, parsed again). Or `{ id, error, thrown }`.
 
+## Module traces (measured)
+
+Recorded while the JS oracle built the whole corpus (10 shards, 40 calls pooled per function and shard), each pooled
+call replayed alone in a fresh process, then chosen by branch coverage (16 a function where it has that many):
+
+| lane | exported functions | traced | samples | blocks reached by the samples / by the corpus |
+|---|---|---|---|---|
+| motion-solve | 38 | 34 | 544 | 444 / 558 |
+| motion-body | 44 | 41 | 656 | 506 / 655 |
+| motion-spec | 61 | 54 | 864 | 946 / 1,009 |
+| motion-world | 46 | 42 | 672 | 530 / 581 |
+| math (done) | 21 | 21 | 336 | 39 / 41 |
+
+All: 206 exported functions (and 4 build-level ones), 192 traced, 3,072 samples, 2,465 of the 2,844 blocks the corpus
+reaches. Not traced (14): functions called only inside their own module or by no corpus pair (air-told
+airStretches, air fly, arm-turn wristAngles, balance switchedOn, body-parts bodyLook, line isLine and lineProblems,
+load carries and dwellOf, parts checkParts nearestPart partDistance withFigure, walk-top walkFrames): they are
+checked through their callers' traces. Build-level, checked only by the whole-engine oracle: engine buildClip,
+carry carriedBuild, hand-hold planHolds, line-memo keepSteps. Calls of other modules are recorded in 408 samples;
+7 samples have that record cut (over 20,000 calls or 4 MB): those need their callees ported. A few pooled calls do
+not replay alone (solve.solve 8 of 400, size.solveSized 9, balance.balanceSolve 5, leg-reach.reachAround 23) and
+were dropped. Each sample is cut to the parts of its inputs the call read (trace.mjs), so a sample shows the fields
+a port must read. Before the lanes start, the stubs pass nothing but math: 336 of 3,072 samples.
+
 ## Ported as it is (JS behaviours a port keeps)
 
 - Clip tracks are `Float32Array`s (`setPose` stores float32): compare after the cast, as the oracle does.
