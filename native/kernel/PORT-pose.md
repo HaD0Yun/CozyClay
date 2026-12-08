@@ -342,3 +342,48 @@ Changed (the owner's policy; each is no worse by the measure named):
 4. A three.js `Raycaster` against skinned meshes (ik-exposure.js blockerDistanceTo, ik-pick.js) for the control
    exposure and the picks: cc-view's `handles/raycast.rs` covers plain meshes; skinned vertex positions come from the
    rig (`MeshData`, three.js `getVertexPosition`).
+
+## pose-bind: the binding (measured 2026-12-09, box: Linux x86_64, cargo 1.96, release)
+
+What is bound:
+
+- The eight lanes in one crate. pose-ik typed its port on `Rig`; the drag, range pin, collision, exposure and domain
+  modules call it in its JS value form. `src/bind/tv.rs` runs the typed port through that module's own trace adapters
+  (the nodes of the arguments become a `Rig`, the changed nodes and IK state are written back), so no IK code is
+  written twice. The call sites in `motion_range_pin.rs`, `motion_fix_collisions.rs`, `motion_ik_exposure.rs` and the
+  domain's `CrateLanes` now name `crate::bind::tv` (one path per call; the only edits outside this lane's scope, made
+  because the merged crate did not compile: 42 errors).
+- The timing actions on the motion registry (`src/bind/timing.rs`: `run_timing` over the domain's layer), the
+  domain's DEFAULT_POSE and POSE_BONES from the rig side.
+- The rig host (`src/bind/rigs.rs`): each character's rig built as rig-model.js builds it (bind pose primed), the
+  take played onto it at the frame (applyTakeFrame), and the domain's rig-bound lane calls run on it with the typed
+  ports: resolveIkRig with resolveFingers, restoreBindPositions, applyPose, applyHipsOffset, restFingers,
+  ikBakeKeyframe, ikSeedTargets, ikEvaluate. The domain holds rigs, chains and FK joints as handles to the live rig
+  (`src/bind/lanes.rs`, generated: one forwarding method per lane call).
+- The kernel: `pose` (CONTRACT.md 21), `src/bind/session.rs` + `crates/cc-kernel/src/pose.rs`: one action on the
+  session's document, one transaction, the gesture form.
+- `tools/oracle/pose/replay-port.mjs`: the recorded sessions through `cozykernel serve`.
+
+Measures (corpus `024e/corpus/pose`):
+
+| measure | inputs | same | differ, cause |
+|---|---|---|---|
+| module traces (`--test traces`), the group's 51 modules | 2,157 samples (2,466 with the functions of other groups the corpus also traced) | 2,098 | 2 fingers.js hinge cache (pose-rig), 3 pose-key-door (pose-take), 16 applyRangePin and 6 clampDragTarget: these were "waiting" on stubs; with the IK core bound they run, and their page callbacks (applyRaw, applyLayer, the drag's open) are stand-ins in the adapters, so the module trace cannot judge them; 32 ik-drag samples not ported (pose-drag) |
+| recorded actions, each from the state the step before saved (`--test sessions`) | 565 actions of 150 sessions (42 sessions of 14 projects not opened: the kernel reads shot document version 8 only, these are version 7) | 384 | 181 `motion.rangePin.apply`: refused `NOT_BOUND` (capture and bake of a range pin need the rig's world placement and the page callbacks; not bound) |
+| - by action | ik.applyPose 100/100, motion.rangePin.remove 46/46, ik.moveKey 92/92, ik.removeKey 46/46, motion.cut 46/46, motion.trim 46/46, motion.rangePin.apply 8/189 | | |
+| whole sessions through the kernel (`replay-port.mjs`, `compare.mjs sessions js-a <port>`) | 192 | 0 | missing 0; 150 differ at their first step: the port writes no editor state (camera, Pose mode, handles, history) and no bones; 42 cannot be opened (above) |
+| the same, cast rows and receipts only (`--skip editor --skip bones --skip solves --skip ghosts --skip status`) | 192 | 23 | 42 not opened; first difference at a step the kernel does not run: 43 drags, 46 key bar K, 34 Fix mode off range applies (no IK edits written), 1 drag's take edit (a fix island); 3 at a `motion.rangePin.apply` refused `NOT_BOUND` |
+
+Not bound (what stands between this and the pass line): the Pose mode viewport (cc-viewport `pose.rs`: pointer
+routing to cc-pose's handles, the handles and ghosts as `Overlay` items) and so no port frames for the owner's
+sheets; the drag's solves and clamps through the rig host; range pin capture and bake; the rig root's stage placement
+(world-space reads); the key bar's K, Breakdown, ghosts and Fill hand-over through the kernel; the editor state and
+bones a session records; the page adapter `src/kernel/pose-kernel.js` (the page's WASM kernel is built for wasm32,
+which neither the box nor this round's Mac could build).
+
+Deleted: nothing. The deletion list above holds while the page's Pose mode, its panels and the agent's motion tools
+run on the JS; App.jsx still mounts `useMotion`, `pose-key-ghosts.jsx`, `pose-overlays.jsx`,
+`fix-original-ghost.jsx`, and the 17 modules of list item 1 are reached through them.
+
+Owner decisions left as they are: fingers (ported, bound in resolveIkRig and restFingers), Fill / MotionBricks (its
+refusal words kept while the page serves the Studio).
