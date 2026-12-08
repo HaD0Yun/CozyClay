@@ -138,6 +138,92 @@ fn group_from_traced_steps() {
 				if m.solid_steps.is_empty() { diff_geometry(&js_geometry, &m.geometry, &format!("{path}/geometry"), out) } else { diff_solid(&js_geometry, &m.geometry, &format!("{path}/geometry"), out) }
 			}
 			diff(case.get("warnings").unwrap(), &Tv::Arr(warn.into_iter().map(Tv::Str).collect()), "/warnings", out, 8);
+			// the thumbnail's box (Box3.setFromObject of the group)
+			let b = cc_shape::group::group_box(&mine);
+			let v = |a: &[f64]| Tv::Arr(a.iter().map(|&x| Tv::Num(x)).collect());
+			let mine_box = if b.is_empty() { Tv::Null } else { Tv::Obj(vec![("min".into(), v(&b.min)), ("max".into(), v(&b.max))]) };
+			diff(case.at(&["thumb", "box"]).unwrap(), &mine_box, "/thumb/box", out, 8);
+		});
+	}
+}
+
+/// `mesh.mjs` `arrayDigest(array, size)`: count and per component min, max, sum, sum of squares (float64 sums).
+fn digest(array: &[f32], size: usize) -> (usize, Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
+	let n = size.max(1);
+	let (mut min, mut max, mut sum, mut sumsq) = (vec![f64::INFINITY; n], vec![f64::NEG_INFINITY; n], vec![0.0; n], vec![0.0; n]);
+	for (i, &v) in array.iter().enumerate() {
+		let (k, v) = (i % n, v as f64);
+		if v < min[k] {
+			min[k] = v;
+		}
+		if v > max[k] {
+			max[k] = v;
+		}
+		sum[k] += v;
+		sumsq[k] += v * v;
+	}
+	(if size == 0 { array.len() } else { array.len() / size }, min, max, sum, sumsq)
+}
+
+/// `compare.mjs` `diffDigest`: a JS digest against the Rust array's.
+fn diff_digest(js: &Tv, rs: &[f32], size: usize, path: &str, out: &mut Vec<String>) {
+	let (count, min, max, sum, sumsq) = digest(rs, size);
+	if js.get("count").and_then(Tv::num) != Some(count as f64) {
+		out.push(format!("{path}/count: js {:?} rust {count}", js.get("count")));
+		return;
+	}
+	let (jmin, jmax) = (js.get("min").unwrap().nums().unwrap(), js.get("max").unwrap().nums().unwrap());
+	let largest = jmin.iter().chain(&jmax).fold(0f64, |m, v| m.max(v.abs()));
+	let near = |a: f64, b: f64, scale: f64| a == b || (a - b).abs() <= support::TOL * scale.max(a.abs()).max(b.abs());
+	for (name, j, r, scale) in [("min", &jmin, &min, 1.0), ("max", &jmax, &max, 1.0), ("sum", &js.get("sum").unwrap().nums().unwrap(), &sum, count as f64 * largest), ("sumsq", &js.get("sumsq").unwrap().nums().unwrap(), &sumsq, count as f64 * largest * largest)] {
+		for (i, (a, b)) in j.iter().zip(r.iter()).enumerate() {
+			if !near(*a, *b, scale.max(1.0)) {
+				out.push(format!("{path}/{name}/{i}: js {a} rust {b}"));
+			}
+		}
+	}
+}
+
+/// Every scatter mesh of every case (traced or not: untraced ones against the JS digests): the instance matrices,
+/// colours and fitted box, the item geometry and vertexColors. Needs only the expanded part.
+#[test]
+fn scatter_every_case() {
+	for set in ["objects", "calls", "csg"] {
+		each_case(set, false, |_, case, out| {
+			let Some(group) = case.get("group").and_then(Tv::arr) else { return };
+			for mesh in group.iter().filter(|m| m.get("kind").and_then(Tv::str) == Some("instanced")) {
+				let name = mesh.get("name").and_then(Tv::str).unwrap();
+				let part = expanded_part(case, name).unwrap();
+				let s = cc_shape::scatter::scatter_mesh(&part);
+				let color = cc_shape::colours::instance_colours(&s.matrices, s.count, &part);
+				let ji = mesh.get("instances").unwrap();
+				let path = format!("/group/{name}/instances");
+				for (key, mine, size) in [("matrix", &s.matrices, 16), ("color", &color, 3)] {
+					match ji.get(key).unwrap() {
+						Tv::F32(a) => diff(&Tv::F32(a.clone()), &Tv::F32(mine.clone()), &format!("{path}/{key}"), out, 8),
+						other => diff_digest(other.get("digest").unwrap(), mine, size, &format!("{path}/{key}"), out),
+					}
+				}
+				let v = |a: &[f64]| Tv::Arr(a.iter().map(|&x| Tv::Num(x)).collect());
+				diff(ji.get("boundingBox").unwrap(), &Tv::Obj(vec![("min".into(), v(&s.bounding_box.min)), ("max".into(), v(&s.bounding_box.max))]), &format!("{path}/boundingBox"), out, 8);
+				diff(ji.get("count").unwrap(), &Tv::Num(s.count as f64), &format!("{path}/count"), out, 8);
+				diff(mesh.get("vertexColors").unwrap(), &Tv::Arr(vec![Tv::Bool(s.geometry.has_attribute("color"))]), &format!("/group/{name}/vertexColors"), out, 8);
+				let geometry = mesh.get("geometry").unwrap();
+				if part.get("repeat").is_none() {
+					match geometry.geometry() {
+						Some(js) => support::diff_geometry(&js, &s.geometry, &format!("/group/{name}/geometry"), out),
+						None => {
+							for (attr, a) in &s.geometry.attributes {
+								let Some(d) = geometry.at(&["digest", "attributes", attr, "digest"]) else {
+									out.push(format!("/group/{name}/geometry/{attr}: not in js"));
+									continue;
+								};
+								diff_digest(d, &a.array, a.size, &format!("/group/{name}/geometry/{attr}"), out);
+							}
+						}
+					}
+				}
+			}
 		});
 	}
 }
