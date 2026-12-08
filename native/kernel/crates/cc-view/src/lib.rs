@@ -1,3 +1,13 @@
-//! The Studio viewport ported one to one: a document at a frame becomes a cc-gpu draw list; orbit, selection, gizmos and drags. See PORT-FULL.md.
+//! The Studio viewport ported one to one: a document at a frame becomes a cc-gpu draw list; orbit, selection, gizmos
+//! and drags. The JS original is the specification (PORT-FULL.md, PORT-screen.md).
 //!
-//! Empty at the map: the group named for this crate in PORT-FULL.md fills it.
+//! `types` and `oracle` are the map's; each lane writes only its own folder: `camera` (screen-camera), `scene`
+//! (screen-scene), `handles` (screen-handles), `page` (screen-page).
+
+pub mod oracle;
+pub mod types;
+
+pub mod camera;
+pub mod handles;
+pub mod page;
+pub mod scene;
