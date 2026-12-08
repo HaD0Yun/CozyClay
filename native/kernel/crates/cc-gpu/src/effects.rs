@@ -1196,7 +1196,7 @@ pub fn effect_state_in(records: &[&Value], scene: &EffectScene, object_id: &str,
 // ---------- the check ----------
 
 /// The active scene's objects and frame count of a corpus document.
-pub(crate) fn scene_objects(doc: &Value) -> (Vec<Value>, f64) {
+pub fn scene_objects(doc: &Value) -> (Vec<Value>, f64) {
 	let scene = crate::trace::active_scene(doc);
 	let objects = scene.and_then(|s| s.get("objects")).and_then(Value::as_arr).map(|a| a.to_vec()).unwrap_or_default();
 	let fc = scene.and_then(|s| s.path(&["shotDocument", "frameCount"])).and_then(Value::as_f64).unwrap_or(360.0);

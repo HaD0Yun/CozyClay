@@ -6,14 +6,18 @@
 //!   viewport furniture, the view group's)
 //!
 //! Measured by: the effect nodes of the dumps (instanced attributes iPos, iParams, iColor, iStreak, rA0..rColor), the
-//! puff atlas texels and the global opacity of their materials.
+//! puff atlas texels and the global opacity of their materials; drawn (lane bind-effects, tests/bind-effects.rs): the
+//! frames of the documents with effects against the JS run, the pass on and off.
 //!
-//! The draw list has no instanced mesh yet (PORT-PICTURE.md "Interface needs"): each of the two meshes is one item
-//! of a `Material::Program` ("effects/particles", "effects/ribbons") whose uniforms carry the instance count and the
-//! per-instance attributes by their JS names as `Param::Floats` (each `capacity` long, as the JS buffers are).
+//! How an effect mesh rides in a draw list (graph/effect_programs.rs): one item whose mesh is [`quads`] (`count`
+//! zero-sized quads, never culled), its material the program "effects/particles" or "effects/ribbons" with the
+//! uniforms `count`, `globalOpacity`, `passDepth`, `passNear`, `passFar`, `passCurve`, `map` (the puff atlas) and
+//! `instances` (the per-instance attributes as a [`data_texture`]). The graph's effects pass draws it in the colour
+//! picture; the device draws its own distance in a depth pass.
 use crate::effects::{self, Drawn, EffectScene, Take, EFFECT_PARTICLE_CAP, EFFECT_SEGMENT_CAP};
 use crate::fragment::Fragment;
 use crate::frame::{Blend, Filter, Item, Layer, Material, MaterialBase, MaterialId, Mesh, MeshId, Param, PickId, Side, Texture, TextureId, Topology, Wrap};
+use crate::graph::effect_programs::{PARTICLES, RIBBONS};
 use cc_doc::json::Value;
 use cc_doc::math;
 
@@ -112,48 +116,128 @@ pub fn instances(drawn: &[Drawn]) -> Instances {
 	Instances { particles: p, ribbons: r, particle_count: n, ribbon_count: m }
 }
 
-/// three's `PlaneGeometry(1, 1)`.
-fn plane() -> Mesh {
-	Mesh {
-		positions: vec![[-0.5, 0.5, 0.0], [0.5, 0.5, 0.0], [-0.5, -0.5, 0.0], [0.5, -0.5, 0.0]],
-		normals: vec![[0.0, 0.0, 1.0]; 4],
-		uvs: vec![[0.0, 1.0], [1.0, 1.0], [0.0, 0.0], [1.0, 0.0]],
-		colors: vec![],
-		indices: vec![0, 2, 1, 2, 3, 1],
-		topology: Some(Topology::Triangles),
-		groups: vec![],
+/// The data texture of `count` instances whose attributes are `bufs` (in `layout` order, each `width` floats an
+/// instance, as `instances` writes them): each instance's attributes one after another, [`STRIDE`] floats an instance,
+/// [`PER_ROW`] instances a row, each float's four little-end bytes one texel (R the lowest), rows top first; the
+/// effect program reads them back bit for bit (graph/effect_programs.rs).
+///
+/// [`STRIDE`]: crate::graph::effect_programs::STRIDE
+/// [`PER_ROW`]: crate::graph::effect_programs::PER_ROW
+pub fn data_texture(layout: &[(&str, usize)], bufs: &[Vec<f32>], count: usize) -> Texture {
+	use crate::graph::effect_programs::{PER_ROW, STRIDE};
+	let (stride, per_row) = (STRIDE as usize, PER_ROW as usize);
+	let width = stride * per_row;
+	let height = count.div_ceil(per_row).max(1);
+	let mut rgba = vec![0u8; width * height * 4];
+	for i in 0..count {
+		let mut k = 0;
+		for ((_, w), buf) in layout.iter().zip(bufs) {
+			for j in 0..*w {
+				let v = buf.get(i * w + j).copied().unwrap_or(0.0);
+				let at = ((i / per_row) * width + (i % per_row) * stride + k) * 4;
+				rgba[at..at + 4].copy_from_slice(&v.to_le_bytes());
+				k += 1;
+			}
+		}
 	}
+	Texture { width: width as u32, height: height as u32, rgba, srgb: false, wrap: [Wrap::Clamp, Wrap::Clamp], filter: Filter::Nearest, repeat: [1.0, 1.0], offset: [0.0, 0.0], rotation: 0.0 }
+}
+
+/// Half the side of the box the two unindexed points of [`quads`] span: the mesh's bounding sphere is centred on the
+/// origin (three's sphere of an InstancedMesh whose instance matrices are zero) and covers any view, so the item is
+/// never culled (the JS sets `frustumCulled = false`).
+const ANCHOR: f32 = 1.0e6;
+
+/// `count` quads of PlaneGeometry(1, 1)'s indices (`4i + [0, 2, 1, 2, 3, 1]`) whose corners all sit at the origin:
+/// the effect program places them from `vertex_index` and the data texture; any other program draws nothing.
+pub fn quads(count: usize) -> Mesh {
+	if count == 0 {
+		return Mesh { topology: Some(Topology::Triangles), ..Default::default() };
+	}
+	let mut positions = vec![[0.0f32; 3]; count * 4];
+	positions.push([-ANCHOR; 3]);
+	positions.push([ANCHOR; 3]);
+	let indices = (0..count as u32).flat_map(|i| [0, 2, 1, 2, 3, 1].map(|k| 4 * i + k)).collect();
+	Mesh { positions, indices, topology: Some(Topology::Triangles), ..Default::default() }
+}
+
+/// The puff atlas as a list texture (frame::Texture lists rows top to bottom: the JS buffer's last row first, so the
+/// GPU's row 0 is the JS buffer's row 0, uv y 0).
+pub fn atlas_texture() -> Texture {
+	let rgba: Vec<u8> = puff_atlas().chunks_exact(128 * 4).rev().flatten().copied().collect();
+	Texture { width: 128, height: 128, rgba, srgb: false, wrap: [Wrap::Clamp, Wrap::Clamp], filter: Filter::Mipmap, repeat: [1.0, 1.0], offset: [0.0, 0.0], rotation: 0.0 }
+}
+
+/// The puff atlas and its mipmaps (`generateMipmaps`: each level the mean of 2 x 2 texels of the one before, rounded),
+/// rows in the JS buffer's order, level 0 first.
+pub fn atlas_mips() -> Vec<(u32, Vec<u8>)> {
+	let mut levels = vec![(128u32, puff_atlas())];
+	while levels.last().unwrap().0 > 1 {
+		let (size, data) = levels.last().unwrap();
+		let (s, half) = (*size as usize, (*size / 2) as usize);
+		let mut next = vec![0u8; half * half * 4];
+		for y in 0..half {
+			for x in 0..half {
+				for c in 0..4 {
+					let at = |xx: usize, yy: usize| data[(yy * s + xx) * 4 + c] as u32;
+					let sum = at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1);
+					next[(y * half + x) * 4 + c] = ((sum + 2) / 4) as u8;
+				}
+			}
+		}
+		levels.push((half as u32, next));
+	}
+	levels
 }
 
 /// `effectMaterial`: premultiplied custom blending (One, OneMinusSrcAlpha), lit, fogged, transparent, no depth
-/// write, both sides.
+/// write, both sides. `Blend::Normal` stands for the custom blending: the effects pass blends premultiplied itself.
 fn effect_base() -> MaterialBase {
 	MaterialBase { opacity: 1.0, transparent: true, side: Side::Double, blend: Blend::Normal, depth_test: true, depth_write: false, alpha_test: 0.0, vertex_colors: false, polygon_offset: None, tone_mapped: true, fog: true }
 }
 
+/// The uniforms of an effect material: `globalOpacity`, the depth pass's own distance (render-passes.js `ownDepth`:
+/// `passDepth`, `passNear`, `passFar`, `passCurve`, and `allowOverride` false while it is on), the instance count, the
+/// atlas (`map`, particles) and the data texture (`instances`).
+fn effect_uniforms(count: usize, opacity: f64, own_depth: Option<crate::passes::DepthRamp>, map: Option<TextureId>, data: TextureId) -> Vec<(String, Param)> {
+	let mut u = vec![("count".into(), Param::Int(count as i32)), ("globalOpacity".into(), Param::Float(opacity as f32))];
+	match own_depth {
+		Some(r) => u.extend([("passDepth".into(), Param::Float(1.0)), ("passNear".into(), Param::Float(r.near)), ("passFar".into(), Param::Float(r.range)), ("passCurve".into(), Param::Float(r.curve)), ("allowOverride".into(), Param::Bool(false))]),
+		None => u.extend([("passDepth".into(), Param::Float(0.0)), ("passNear".into(), Param::Float(0.1)), ("passFar".into(), Param::Float(40.0)), ("passCurve".into(), Param::Float(0.0))]),
+	}
+	if let Some(m) = map {
+		u.push(("map".into(), Param::Texture(m)));
+	}
+	u.push(("instances".into(), Param::Texture(data)));
+	u
+}
+
+/// The sides an effect material is drawn with: three draws a transparent double-sided material in two passes, back
+/// faces then front faces. In the colour picture the effects pass does that itself; in a depth pass (`own`) the
+/// device draws the item, and its two-pass path for a transparent double-sided material has no pipelines yet
+/// (device.rs looks up the culled keys it never made: port/bind-effects.md), so the material is given as two, a
+/// back-side and a front-side copy, drawn in that order (same item order, same sort keys).
+fn sides(base: &MaterialBase, own: bool) -> Vec<MaterialBase> {
+	if own && base.side == Side::Double {
+		vec![MaterialBase { side: Side::Back, ..base.clone() }, MaterialBase { side: Side::Front, ..base.clone() }]
+	} else {
+		vec![base.clone()]
+	}
+}
+
 /// The two instanced meshes for what `effects::evaluate` drew, with their materials (Program "effects/particles",
-/// "effects/ribbons") and the puff atlas texture.
+/// "effects/ribbons"), the puff atlas and the two data textures, for the colour picture.
 pub fn effect_meshes(drawn: &[Drawn], opacity: f64) -> Fragment {
+	effect_meshes_with(drawn, opacity, None)
+}
+
+/// [`effect_meshes`] for a pass: with `own_depth` (the depth pass's ramp) the materials draw their own distance
+/// (render-passes.js `ownDepth(ramp)`), else the colour.
+pub fn effect_meshes_with(drawn: &[Drawn], opacity: f64, own_depth: Option<crate::passes::DepthRamp>) -> Fragment {
 	let inst = instances(drawn);
-	let atlas = puff_atlas();
-	// frame::Texture lists rows top to bottom: the JS buffer's last row first (its row 0 is uv y 0, the bottom)
-	let rgba: Vec<u8> = atlas.chunks_exact(128 * 4).rev().flatten().copied().collect();
-	let texture = Texture { width: 128, height: 128, rgba, srgb: false, wrap: [Wrap::Clamp, Wrap::Clamp], filter: Filter::Mipmap, repeat: [1.0, 1.0], offset: [0.0, 0.0], rotation: 0.0 };
-	let common = |count: usize| -> Vec<(String, Param)> {
-		vec![
-			("count".into(), Param::Int(count as i32)),
-			("globalOpacity".into(), Param::Float(opacity as f32)),
-			("passDepth".into(), Param::Float(0.0)),
-			("passNear".into(), Param::Float(0.1)),
-			("passFar".into(), Param::Float(40.0)),
-			("passCurve".into(), Param::Float(0.0)),
-		]
-	};
-	let mut pu = common(inst.particle_count);
-	pu.push(("map".into(), Param::Texture(TextureId(0))));
-	pu.extend(inst.particles.into_iter().map(|(k, v)| (k.to_string(), Param::Floats(v))));
-	let mut ru = common(inst.ribbon_count);
-	ru.extend(inst.ribbons.into_iter().map(|(k, v)| (k.to_string(), Param::Floats(v))));
+	let pbufs: Vec<Vec<f32>> = inst.particles.into_iter().map(|(_, v)| v).collect();
+	let rbufs: Vec<Vec<f32>> = inst.ribbons.into_iter().map(|(_, v)| v).collect();
+	let textures = vec![atlas_texture(), data_texture(&PARTICLE_LAYOUT, &pbufs, inst.particle_count), data_texture(&RIBBON_LAYOUT, &rbufs, inst.ribbon_count)];
 	let item = |mesh: u32, material: u32| Item {
 		mesh: MeshId(mesh),
 		transform: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
@@ -168,16 +252,131 @@ pub fn effect_meshes(drawn: &[Drawn], opacity: f64) -> Fragment {
 		render_order: 5,
 		layer: Layer::Both,
 	};
-	Fragment {
-		meshes: vec![plane(), plane()],
-		textures: vec![texture],
-		materials: vec![
-			Material::Program { base: effect_base(), program: "effects/particles".into(), uniforms: pu },
-			Material::Program { base: effect_base(), program: "effects/ribbons".into(), uniforms: ru },
-		],
-		items: vec![item(0, 0), item(1, 1)],
-		lights: vec![],
+	let mut f = Fragment { meshes: vec![quads(inst.particle_count), quads(inst.ribbon_count)], textures, ..Default::default() };
+	let kinds = [(PARTICLES, inst.particle_count, Some(TextureId(0)), TextureId(1)), (RIBBONS, inst.ribbon_count, None, TextureId(2))];
+	for (mesh, (program, count, map, data)) in kinds.into_iter().enumerate() {
+		for base in sides(&effect_base(), own_depth.is_some()) {
+			f.materials.push(Material::Program { base, program: program.into(), uniforms: effect_uniforms(count, opacity, own_depth, map, data) });
+			f.items.push(item(mesh as u32, f.materials.len() as u32 - 1));
+		}
 	}
+	f
+}
+
+/// The effects of a document's AUTHORED objects at `frame` under the Studio's take, as [`effect_meshes_with`] draws
+/// them (EffectsLayer: `effectSceneOf(objects)` and `meshes.update(scene, frame, opacity)`). Empty when the document
+/// has no effect record (EffectsLayer then mounts no meshes).
+pub fn document_effects(objects: &[Value], take: Take, frame: f64, opacity: f64, own_depth: Option<crate::passes::DepthRamp>) -> Fragment {
+	let (records, scene) = page_scene(objects, take);
+	if records.is_empty() {
+		return Fragment::default();
+	}
+	let (_, drawn) = effects::evaluate_effects(&records, &scene, frame, None);
+	effect_meshes_with(&drawn, opacity, own_depth)
+}
+
+/// A capture's list (from_trace) with its effect meshes bound: from_trace draws an InstancedMesh as one item per
+/// instance (zero matrices) and drops the per-instance attributes; here each effect node's items become one item of
+/// [`quads`] with its own material (Program "effects/particles" or "effects/ribbons", the dump's base and uniforms:
+/// `globalOpacity`, and in a depth pass `passDepth` and the ramp it drew its own distance with), the puff atlas and
+/// the node's instance attributes as a data texture. Returns how many nodes it bound.
+pub fn bind_trace(cap: &crate::trace::Capture, list: &mut crate::frame::DrawList, extra: &mut crate::from_trace::Extra) -> usize {
+	let Some(dump) = &cap.dump else { return 0 };
+	let mut atlas: Option<TextureId> = None;
+	let mut bound = 0;
+	for node in &dump.nodes {
+		let Some(geo) = node.geometry.as_deref().and_then(|g| cap.geometry(g)) else { continue };
+		let particles = geo.attribute("iPos").is_some();
+		if !particles && geo.attribute("rA0").is_none() {
+			continue;
+		}
+		let at: Vec<usize> = extra.item_nodes.iter().enumerate().filter(|(_, n)| **n == node.id).map(|(i, _)| i).collect();
+		let Some(&first) = at.first() else { continue };
+		let layout: &[(&str, usize)] = if particles { &PARTICLE_LAYOUT } else { &RIBBON_LAYOUT };
+		let count = node.rec.num("count").unwrap_or(0.0).max(0.0) as usize;
+		let bufs: Vec<Vec<f32>> = layout.iter().map(|(k, _)| geo.attribute(k).and_then(|a| a.data.values(&cap.run).ok()).unwrap_or_default().into_iter().map(|v| v as f32).collect()).collect();
+		let old = list.items[first].materials.first().and_then(|m| list.materials.get(m.0 as usize)).cloned();
+		let (base, theirs) = match old {
+			Some(Material::Program { base, uniforms, .. }) => (base, uniforms),
+			_ => (effect_base(), vec![]),
+		};
+		let f = |k: &str, d: f32| crate::graph::effect_programs::ufloat(&theirs, k, d);
+		let own = (f("passDepth", 0.0) > 0.5).then(|| crate::passes::DepthRamp { near: f("passNear", 0.1), range: f("passFar", 40.0), curve: f("passCurve", 0.0), cover: 1.0 });
+		let map = if particles {
+			Some(*atlas.get_or_insert_with(|| {
+				list.textures.push(atlas_texture());
+				TextureId(list.textures.len() as u32 - 1)
+			}))
+		} else {
+			None
+		};
+		list.textures.push(data_texture(layout, &bufs, count));
+		let data = TextureId(list.textures.len() as u32 - 1);
+		let mut uniforms = effect_uniforms(count, f("globalOpacity", 1.0) as f64, own, map, data);
+		if own.is_none() && theirs.iter().any(|(k, v)| k == "allowOverride" && matches!(v, Param::Bool(false))) {
+			uniforms.push(("allowOverride".into(), Param::Bool(false)));
+		}
+		list.meshes.push(quads(count));
+		let mesh = MeshId(list.meshes.len() as u32 - 1);
+		let mut items = vec![];
+		for b in sides(&base, own.is_some()) {
+			list.materials.push(Material::Program { base: b, program: if particles { PARTICLES } else { RIBBONS }.into(), uniforms: uniforms.clone() });
+			let mut item = list.items[first].clone();
+			item.mesh = mesh;
+			item.materials = vec![MaterialId(list.materials.len() as u32 - 1)];
+			item.transform = node.matrix_world.map(|x| x as f32);
+			items.push(item);
+		}
+		for &i in at.iter().rev() {
+			list.items.remove(i);
+			extra.item_nodes.remove(i);
+		}
+		for (k, item) in items.into_iter().enumerate() {
+			list.items.insert(first + k, item);
+			extra.item_nodes.insert(first + k, node.id);
+		}
+		bound += 1;
+	}
+	bound
+}
+
+/// Adds a fragment (`effect_meshes`, `glow::object_glow`) to a list: its meshes, textures and materials appended, the
+/// items' and the program uniforms' ids renumbered, every item drawn in both layers as given.
+pub fn add_to(list: &mut crate::frame::DrawList, f: Fragment) {
+	let (m0, t0, a0) = (list.meshes.len() as u32, list.textures.len() as u32, list.materials.len() as u32);
+	list.meshes.extend(f.meshes);
+	list.textures.extend(f.textures);
+	for mut m in f.materials {
+		let shift = |t: &mut Option<TextureId>| {
+			if let Some(id) = t {
+				*id = TextureId(id.0 + t0);
+			}
+		};
+		match &mut m {
+			Material::Standard { map, normal_map, roughness_map, .. } => {
+				shift(map);
+				shift(normal_map);
+				shift(roughness_map);
+			}
+			Material::Physical { map, .. } | Material::Basic { map, .. } | Material::Sprite { map, .. } => shift(map),
+			Material::Matcap { matcap, .. } => shift(matcap),
+			Material::Program { uniforms, .. } => {
+				for (_, p) in uniforms.iter_mut() {
+					if let Param::Texture(id) = p {
+						*id = TextureId(id.0 + t0);
+					}
+				}
+			}
+			Material::Normal { .. } | Material::Line { .. } => {}
+		}
+		list.materials.push(m);
+	}
+	for mut it in f.items {
+		it.mesh = MeshId(it.mesh.0 + m0);
+		it.materials = it.materials.iter().map(|m| MaterialId(m.0 + a0)).collect();
+		list.items.push(it);
+	}
+	list.lights.extend(f.lights);
 }
 
 /// EffectsLayer's scene for a document: the effect records of its AUTHORED objects, the lookup, the
@@ -187,13 +386,9 @@ pub fn page_scene(objects: &[Value], take: Take) -> (Vec<&Value>, EffectScene<'_
 	(records, EffectScene { lookup: EffectScene::lookup_of(objects), take, hidden: Some(hidden), live: None })
 }
 
-/// The particle and ribbon programs (effect-meshes.js PARTICLE_VERTEX / PARTICLE_FRAGMENT, RIBBON_VERTEX /
-/// RIBBON_FRAGMENT and the shared SHADE and FRAGMENT_HEAD), WGSL. The lights, the tone curve, the output encoding,
-/// the fog and the depth pass's ramp are three's chunks in the JS: here they are functions the renderer's shader
-/// prelude supplies (`cc_ambient_irradiance`, `cc_hemisphere_irradiance(n)`, the `cc_dir_*`, `cc_point_*`, `cc_spot_*`
-/// light accessors, `cc_distance_attenuation`, `cc_spot_attenuation`, `cc_tone_and_encode`, `cc_fog_factor`,
-/// `cc_fog_color`, `cc_depth_ramp`), declared at the head of `device.rs` when the draw loop lands (PORT-PICTURE.md
-/// "Interface needs").
+/// Round 4's first form of the particle and ribbon programs against a stand-in prelude, kept only because
+/// tests/picture-finish.rs (`wgsl_compiles`, not this lane's file) compiles it; the drawn programs are
+/// graph/effect_programs.rs `EFFECT_WGSL`. The join removes both (port/bind-effects.md).
 pub const WGSL: &str = r#"
 struct EffectCamera { view: mat4x4<f32>, projection: mat4x4<f32> };
 struct EffectParams { globalOpacity: f32, passDepth: f32, passNear: f32, passFar: f32, passCurve: f32 };
