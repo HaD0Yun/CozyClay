@@ -1,32 +1,188 @@
-//! Port of `src/domains/motion/take-source.js` (62 lines at 7ce50923), lane pose-take. Stubs written by tools/oracle/pose/stubs.mjs:
-//! retype freely (and the adapter with it), except a function another lane calls (PORT-pose.md, calls across lanes).
-#![allow(unused_variables, unused_imports, clippy::all)]
+//! Port of `src/domains/motion/take-source.js` (62 lines at 7ce50923), lane pose-take: what a saved take v3 is (the
+//! motion spec, the character placement and the scene as the compiler saw it, never the baked arrays), a saved source
+//! checked, the source a scene saves for a motion layer's take, and the compile of a source back into the installed
+//! take.
+//!
+//! Not ported: compileTakeSource's `compileSpec` branch (a take saved without a raw track: motion3/pipeline.js; 0 of
+//! 1,985 saved takes, PORT-pose.md "Not ported"): `compile_take_source` answers None for it. takeSource's
+//! `motionScene(sceneObjects)` (motion3/scene.js, not reached by any run) is the caller's: `take_source` takes the
+//! scene it made.
+pub use super::motion3_take_edit::render_take_edit;
+use super::motion3_take_baked::normalize_baked;
+use super::motion3_take_edit::{js, normalize_take_edit};
 use crate::trace::{self, Call, Res, TVal};
-use crate::types::*;
+use std::sync::Arc as Rc;
 
-/// `takeSource` (domains/motion/take-source.js). Not traced: no run reached it.
-pub fn take_source(take: &TVal, scene_objects: &TVal) -> TVal {
-	todo!("domains/motion/take-source.js takeSource")
+const TAKE_SCHEMA: &str = "cozyclay.take.v3";
+const SPEC_SCHEMA: &str = "cozyclay.motion-spec.v1";
+
+fn finite3(v: &TVal) -> bool {
+	matches!(v, TVal::Arr(a) if a.len() == 3 && a.iter().all(js::finite))
+}
+/// rigs/posted.js `ownSize(size)`.
+fn own_size(size: f64) -> bool {
+	!(size > 0.0) || (size - 1.0).abs() <= 1e-6
+}
+/// `sizeOf({ scale, spec })`: { scale } of a source whose compiled take was made for another size than its rig's own.
+fn size_of(v: &TVal) -> Option<TVal> {
+	let scale = v.get("scale");
+	(!v.get("spec").get("raw").truthy() && js::finite(scale) && !own_size(scale.num())).then(|| scale.clone())
 }
 
-/// `normalizeTakeSource` (domains/motion/take-source.js). Traced: 16 samples.
+/// `takeSource(take, sceneObjects)` with the scene `motionScene(sceneObjects)` made: the JSON source of an installed
+/// take v3 (Null for any other motion).
+pub fn take_source(take: &TVal, motion_scene: &TVal) -> TVal {
+	if take.get("schema") != &TVal::Str(TAKE_SCHEMA.into()) || !js::plain(take.get("spec")) {
+		return TVal::Null;
+	}
+	let mut out = js::obj(vec![("schema", TVal::Str(TAKE_SCHEMA.into())), ("rig", take.get("rig").clone()), ("spec", take.get("spec").clone())]);
+	if let Some(s) = size_of(take) {
+		js::set(&mut out, "scale", s);
+	}
+	let placement = take.get("placement");
+	let position = if placement.get("position").is_nullish() { TVal::Arr(vec![TVal::Num(0.0); 3]) } else { placement.get("position").clone() };
+	let yaw = if placement.get("yaw").is_nullish() { TVal::Num(0.0) } else { placement.get("yaw").clone() };
+	js::set(&mut out, "placement", js::obj(vec![("position", position), ("yaw", yaw)]));
+	let mut scene = js::copy(motion_scene);
+	if js::plain(take.get("people")) {
+		js::set(&mut scene, "people", take.get("people").clone());
+	}
+	js::set(&mut out, "scene", scene);
+	out
+}
+
+/// `normalizeTakeSource(value)`: a saved source (with the Studio take id it carried), checked; Null when it is not one.
 pub fn normalize_take_source(value: &TVal) -> TVal {
-	todo!("domains/motion/take-source.js normalizeTakeSource")
+	let str_is = |v: &TVal, s: &str| v == &TVal::Str(s.into());
+	if !js::plain(value) || !str_is(value.get("schema"), TAKE_SCHEMA) || !js::is_str(value.get("rig")) {
+		return TVal::Null;
+	}
+	let spec = value.get("spec");
+	if !js::plain(spec) || !str_is(spec.get("schema"), SPEC_SCHEMA) || !js::finite(spec.get("frames")) {
+		return TVal::Null;
+	}
+	let placement = value.get("placement");
+	if !js::plain(placement) || !finite3(placement.get("position")) || !js::finite(placement.get("yaw")) {
+		return TVal::Null;
+	}
+	let scene = value.get("scene");
+	let objects = if js::plain(scene.get("objects")) { scene.get("objects").clone() } else { TVal::Obj(Vec::new()) };
+	let mut out_scene = js::obj(vec![("objects", objects)]);
+	if js::plain(scene.get("others")) {
+		js::set(&mut out_scene, "others", scene.get("others").clone());
+	}
+	// the joints a person anchor named when it was compiled (people.js keptPeople)
+	let people = scene.get("people");
+	let people_ok = js::plain(people)
+		&& match people {
+			TVal::Obj(f) => f.iter().all(|(_, p)| {
+				js::plain(p) && matches!(p.get("names"), TVal::Arr(_)) && matches!(p.get("P"), TVal::Arr(_)) && (js::arr(p.get("P")).len() as f64) == p.get("frames").num() * js::arr(p.get("names")).len() as f64
+			}),
+			_ => true,
+		};
+	if people_ok {
+		js::set(&mut out_scene, "people", people.clone());
+	}
+	let mut out = js::obj(vec![("schema", TVal::Str(TAKE_SCHEMA.into())), ("rig", value.get("rig").clone()), ("spec", spec.clone())]);
+	if let Some(s) = size_of(value) {
+		js::set(&mut out, "scale", s);
+	}
+	js::set(&mut out, "placement", js::obj(vec![("position", placement.get("position").clone()), ("yaw", placement.get("yaw").clone())]));
+	js::set(&mut out, "scene", out_scene);
+	if matches!(value.get("takeId"), TVal::Str(s) if !s.is_empty()) {
+		js::set(&mut out, "takeId", value.get("takeId").clone());
+	}
+	let edit = normalize_take_edit(value.get("edit"), spec.get("frames").num());
+	if edit.truthy() {
+		js::set(&mut out, "edit", edit);
+	}
+	// hand fixes merged into the take (take-baked.js)
+	let baked = normalize_baked(value.get("baked"));
+	if baked.truthy() {
+		js::set(&mut out, "baked", baked);
+	}
+	out
 }
 
-/// `compileTakeSource` (domains/motion/take-source.js). Traced: 16 samples.
-pub fn compile_take_source(source: &TVal) -> TVal {
-	todo!("domains/motion/take-source.js compileTakeSource")
-}
-
-/// `savedTakeSource` (domains/motion/take-source.js). Traced: 16 samples.
+/// `savedTakeSource(descriptor)`: what a scene saves for a motion layer's take descriptor: its source, take id and
+/// timing edit, or Null.
 pub fn saved_take_source(descriptor: &TVal) -> TVal {
-	todo!("domains/motion/take-source.js savedTakeSource")
+	let source = descriptor.get("source");
+	if !source.truthy() {
+		return TVal::Null;
+	}
+	let mut out = js::copy(source);
+	js::set(&mut out, "takeId", descriptor.get("studioTakeId").clone());
+	if descriptor.get("edit").truthy() {
+		js::set(&mut out, "edit", descriptor.get("edit").clone());
+	}
+	if descriptor.get("baked").truthy() {
+		js::set(&mut out, "baked", descriptor.get("baked").clone());
+	}
+	out
+}
+
+/// `compileTakeSource(source)` for a source whose spec carries `raw` (motion-v4/track/literal.js compileRawSource,
+/// through cc-view's port): the installed take with `frames`. Some(Null) where the JS answers null or throws (an
+/// unknown rig, a track that does not decode); None for a source without a raw track (the compileSpec branch, not
+/// ported).
+pub fn compile_take_source(source: &TVal) -> Option<TVal> {
+	let spec = source.get("spec");
+	if !spec.get("raw").truthy() {
+		return None;
+	}
+	let Some(take) = cc_view::scene::character_playback::compile_take_source(&js::to_value(source)) else { return Some(TVal::Null) };
+	let f32a = |v: &[f32]| TVal::Typed("Float32Array".into(), Rc::new(v.iter().map(|x| *x as f64).collect()));
+	let u8a = |v: Vec<f64>| TVal::Typed("Uint8Array".into(), Rc::new(v));
+	let n = take.frame_count;
+	let objects = TVal::Obj(
+		take.objects
+			.iter()
+			.map(|(id, t)| {
+				let mut o = TVal::Obj(Vec::new());
+				if let Some(pos) = &t.pos {
+					js::set(&mut o, "pos", f32a(pos));
+					js::set(&mut o, "quat", f32a(t.quat.as_deref().unwrap_or(&[])));
+					js::set(&mut o, "world", u8a(vec![1.0; n]));
+				}
+				if let Some(vis) = &t.vis {
+					js::set(&mut o, "vis", u8a(vis.iter().map(|x| *x as f64).collect()));
+				}
+				(id.clone(), o)
+			})
+			.collect(),
+	);
+	let placement = source.get("placement");
+	let at = placement.get("position");
+	let coord = |k: usize| if at.at(k).is_nullish() { TVal::Num(0.0) } else { at.at(k).clone() };
+	let yaw = if placement.get("yaw").is_nullish() { TVal::Num(0.0) } else { placement.get("yaw").clone() };
+	let mut out = js::obj(vec![
+		("schema", TVal::Str(TAKE_SCHEMA.into())),
+		("fps", TVal::Num(24.0)),
+		("frameCount", TVal::Num(n as f64)),
+		("rig", TVal::Str(take.rig.clone())),
+		("bones", TVal::Arr(take.bones.iter().map(|b| TVal::Str(b.clone())).collect())),
+		("rot", f32a(&take.rot)),
+		("hips", f32a(&take.hips)),
+		("objects", objects),
+		("placement", js::obj(vec![("position", TVal::Arr(vec![coord(0), coord(1), coord(2)])), ("yaw", yaw)])),
+	]);
+	if let Some(s) = take.scale.filter(|s| *s != 1.0) {
+		js::set(&mut out, "scale", TVal::Num(s));
+	}
+	js::set(&mut out, "spec", spec.clone());
+	js::set(&mut out, "prompt", if spec.get("label").is_nullish() { TVal::Str(String::new()) } else { spec.get("label").clone() });
+	js::set(&mut out, "frames", TVal::Num(n as f64));
+	Some(out)
 }
 
 /// The trace adapters: each runs one function on a recorded call (src/trace.rs).
 pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 	("normalizeTakeSource", |c: &mut Call| -> Res<TVal> { Ok(normalize_take_source(c.arg(0))) }),
-	("compileTakeSource", |c: &mut Call| -> Res<TVal> { Ok(compile_take_source(c.arg(0))) }),
+	("compileTakeSource", |c: &mut Call| -> Res<TVal> {
+		let out = compile_take_source(c.arg(0));
+		c.not_ported = out.is_none();
+		Ok(out.unwrap_or(TVal::Null))
+	}),
 	("savedTakeSource", |c: &mut Call| -> Res<TVal> { Ok(saved_take_source(c.arg(0))) }),
 ];
