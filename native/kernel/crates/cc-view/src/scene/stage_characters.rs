@@ -1,20 +1,154 @@
-//! Port of `src/stage-characters.jsx` (144 lines at 251d40bb), lane screen-scene. The JS is the specification
-//! (PORT-screen.md): same inputs, same outputs; a behaviour that looks wrong is ported as it is and listed.
+//! Port of `src/stage-characters.jsx` (144 lines at 251d40bb), lane screen-scene, with the cast's part of the
+//! App.jsx Canvas: `characterViews` (App.jsx 2518), the LowvisSkin primitives (App.jsx 4568) and the characters'
+//! group of ObjectCarrier > PlaybackCharacter > Character (App.jsx 4569-4597), and the rig posing the App's effects
+//! do at the playhead (poseMemberAtFrame: a take's frame, or the pose of a character without a take).
+//! The body scale is figure.js `bodyScale`: the scale times the look's body (cube: 0.943) for a rig character.
 //!
-//! Stubs: every export of the JS module, over JS values until the lane types it. A lane may retype a function only
-//! its own lane calls; the lane entry points in `mod.rs` keep their signatures.
-#![allow(dead_code, unused_imports)]
+//! Not ported: imported characters (ImportedCharacter, no reader, PORT-screen.md interface need 6), part colours
+//! (partColoursEnabled is off in the oracle's page), the IK correction layer (motion/ik.js; every row of the corpus
+//! has `ikEdits: null`).
 
+use super::character_playback::{apply_take_frame, compile_take_source, Take};
+use super::proxy_figure;
+use super::rig_model::{build_rig_model, default_pose, POSE_BONES};
+use super::root_path::placement_at;
+use super::skin::lowvis_skin;
+use super::three_object::{self as t, Graph, Node, M4};
 use cc_doc::json::Value;
+use cc_doc::math;
 
-/// JS `Character` (a value; typed when ported).
-#[allow(non_snake_case)]
-pub fn character() -> Value {
-	todo!("screen-scene: src/stage-characters.jsx Character")
+/// figure.js `lookBody` of the cube look the page draws in.
+pub const CUBE_BODY: f64 = 0.943;
+
+/// One cast member as the App draws it.
+pub struct View {
+	pub index: usize,
+	pub entry: Value,
+	pub clip: Option<Take>,
+	pub model: String,
+	pub position: [f64; 3],
+	pub rot: f64,
+	pub posture: Value,
+	pub pose: Option<Value>,
+	pub scale: f64,
+	pub tint: Value,
+	pub pick_id: String,
+	pub parent: Value,
 }
 
-/// JS `PlaybackCharacter` (a value; typed when ported).
-#[allow(non_snake_case)]
-pub fn playbackcharacter() -> Value {
-	todo!("screen-scene: src/stage-characters.jsx PlaybackCharacter")
+/// figure.js `bodyScale(character)` in the cube look.
+pub fn body_scale(entry: &Value) -> f64 {
+	let s = super::js::finite(entry.get("scale")).unwrap_or(1.0);
+	s * if entry.get("model").and_then(Value::as_str) == Some("x-bot-tpose") { CUBE_BODY } else { 1.0 }
+}
+
+/// stage-startup-defaults.js `defaultCharacterTint(entry, index)`.
+pub fn default_character_tint(entry: &Value, index: usize) -> String {
+	const BOX_PERSON: [&str; 6] = ["#c4161c", "#1f4fb4", "#e0b21a", "#2e8b57", "#7b3fa6", "#e07020"];
+	const CAST: [&str; 4] = ["#8fa8c2", "#a9bf98", "#c79aa6", "#c9b7a4"];
+	let model = entry.get("model").and_then(Value::as_str);
+	if model == Some("proxy-figure") {
+		return BOX_PERSON[index % BOX_PERSON.len()].to_string();
+	}
+	if model == Some("x-bot-tpose") && index > 0 {
+		return CAST[(index - 1) % CAST.len()].to_string();
+	}
+	"#ffffff".to_string()
+}
+
+/// App.jsx `characterViews` at `frame`: the shown cast members with their clip, place and pose.
+pub fn character_views(characters: &[Value], frame: f64) -> Vec<View> {
+	let mut out = Vec::new();
+	for (index, entry) in characters.iter().enumerate() {
+		if entry.get("hidden").and_then(Value::as_bool) == Some(true) {
+			continue;
+		}
+		let clip = entry.get("motionTake").filter(|m| !m.is_null()).and_then(compile_take_source);
+		// takeRoot: sampleAt of a take v3 has no root channel (sample-at.js rootAt needs motion.rootPos): null
+		let placement = placement_at(entry, frame);
+		let y = placement.y.filter(|y| y.is_finite()).unwrap_or_else(|| super::js::num_or(entry.get("y"), 0.0));
+		let pose = if clip.is_some() { None } else { Some(if placement.pose.is_null() { default_pose() } else { placement.pose.clone() }) };
+		out.push(View {
+			index,
+			model: entry.get("model").and_then(Value::as_str).unwrap_or("").to_string(),
+			position: [placement.x, y, placement.z],
+			rot: placement.rot,
+			posture: placement.posture.clone(),
+			pose,
+			scale: body_scale(entry),
+			tint: entry.get("tint").filter(|v| !v.is_null()).cloned().unwrap_or_else(|| Value::str(default_character_tint(entry, index))),
+			pick_id: entry.get("id").and_then(Value::as_str).unwrap_or("").to_string(),
+			parent: entry.get("parent").cloned().unwrap_or(Value::Null),
+			clip,
+			entry: entry.clone(),
+		});
+	}
+	out
+}
+
+/// A posed rig character: its bones' world matrices under the character's group.
+pub struct PosedRig {
+	pub rig: super::rig_model::RigModel,
+	pub worlds: Vec<M4>,
+}
+
+/// RiggedCharacter's model posed at `frame` (the take's frame, or the pose), placed by its group in `carrier`.
+pub fn posed_rig(view: &View, frame: f64, carrier: &M4) -> Option<PosedRig> {
+	let mut rig = build_rig_model(&view.model)?;
+	if let Some(clip) = &view.clip {
+		// sample-at.js: motionFrame of the clip at this frame
+		let max_frame = (math::round(clip.frame_count as f64) - 1.0).max(0.0);
+		let sampled = frame.max(0.0).min(max_frame);
+		let motion_frame = math::round(sampled).max(0.0).min(clip.frame_count as f64 - 1.0);
+		apply_take_frame(&mut rig, clip, motion_frame);
+	} else if let Some(pose) = &view.pose {
+		// RiggedCharacter: applyPose(model, { ...REST_BONES, ...pose.bones }), applyHipsOffset(model, pose.rootY ?? 0)
+		let mut bones: Vec<(String, Value)> = POSE_BONES.iter().map(|(id, _)| (id.to_string(), Value::Arr(vec![Value::Num(0.0); 3]))).collect();
+		if let Some(Value::Obj(given)) = pose.get("bones") {
+			for (k, v) in given {
+				match bones.iter_mut().find(|(id, _)| id == k) {
+					Some(slot) => slot.1 = v.clone(),
+					None => bones.push((k.clone(), v.clone())),
+				}
+			}
+		}
+		rig.apply_pose(&Value::Obj(bones));
+		rig.apply_hips_offset(super::js::nullish(pose.get("rootY")).map_or(0.0, super::js::to_number));
+	}
+	let group = t::compose(view.position, t::q_from_euler([0.0, (view.rot * math::PI) / 180.0, 0.0], t::Order::Xyz), [1.0; 3]);
+	let model = t::compose([0.0; 3], [0.0, 0.0, 0.0, 1.0], [0.01 * view.scale; 3]);
+	let model_world = t::mul(&t::mul(carrier, &group), &model);
+	let worlds = rig.worlds(&model_world);
+	Some(PosedRig { rig, worlds })
+}
+
+/// The cast's part of the Canvas: one LowvisSkin per rig character (scene root), then the characters' group.
+pub fn add_cast(graph: &mut Graph, views: &[View], frame: f64) {
+	let root = Graph::ROOT;
+	// The scene root and the characters' group and carrier are identity: the bones' worlds start at the scene.
+	let carrier = t::mul(&t::mul(&t::IDENTITY, &t::IDENTITY), &t::IDENTITY);
+	let mut posed: Vec<Option<PosedRig>> = Vec::new();
+	for view in views {
+		let rigged = view.model != "proxy-figure" && super::rig_model::rig_data(&view.model).is_some();
+		posed.push(if rigged { posed_rig(view, frame, &carrier) } else { None });
+	}
+	for (view, p) in views.iter().zip(&posed) {
+		if view.model == "x-bot-tpose" {
+			if let Some(p) = p {
+				lowvis_skin(graph, root, &p.rig, &p.worlds, view.scale, Some(&view.pick_id));
+			}
+		}
+	}
+	let group = graph.add(root, Node::group());
+	for (view, p) in views.iter().zip(&posed) {
+		let carrier = graph.add(group, Node::group());
+		if p.is_some() {
+			// RiggedCharacter: the group and the model, whose meshes the skin hides; bones draw nothing
+			let mut g = Node::group().at(view.position).rot([0.0, (view.rot * math::PI) / 180.0, 0.0]);
+			g.user.push(("characterPick".into(), Value::str(view.pick_id.clone())));
+			graph.add(carrier, g);
+		} else {
+			proxy_figure::proxy_figure(graph, carrier, view);
+		}
+	}
 }

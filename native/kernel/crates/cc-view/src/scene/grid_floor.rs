@@ -8,6 +8,6 @@
 use cc_doc::json::Value;
 
 /// JS component `GridFloor`: what it adds to the draw, the handlers it installs and the state it keeps, as props in, effects out.
-pub fn grid_floor(_props: &Value) -> Value {
+pub fn grid_floor(_graph: &mut super::three_object::Graph, _light: bool) {
 	todo!("screen-scene: src/grid-floor.jsx GridFloor")
 }
