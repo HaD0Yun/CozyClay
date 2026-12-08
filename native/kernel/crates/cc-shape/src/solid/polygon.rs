@@ -271,6 +271,12 @@ pub fn triangulate_idx_halfedges(
     epsilon: f64,
     allow_convex: bool,
 ) -> HalfedgeTriangulation {
+    // Parity: contours with fewer than 3 verts have no area and are left out before anything else, as the
+    // library version the JS runs does (polygon.cpp TriangulateIdxHalfedges).
+    if polys.iter().any(|p| p.len() < 3) {
+        let filtered: PolygonsIdx = polys.iter().filter(|p| p.len() >= 3).cloned().collect();
+        return triangulate_idx_halfedges(&filtered, epsilon, allow_convex);
+    }
     let triangles = triangulate_idx(polys, epsilon, allow_convex);
 
     let mut result = HalfedgeTriangulation {
