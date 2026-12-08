@@ -115,6 +115,32 @@ const EFFECT_PRESETS: [Preset; 9] = [
 
 const SEED_MAX: f64 = 2147483647.0;
 
+/// `Math.min(a, b)`: NaN when either is NaN, and -0 below +0.
+pub(crate) fn js_min(a: f64, b: f64) -> f64 {
+	if a.is_nan() || b.is_nan() {
+		f64::NAN
+	} else if a == b {
+		if a.is_sign_negative() { a } else { b }
+	} else if a < b {
+		a
+	} else {
+		b
+	}
+}
+
+/// `Math.max(a, b)`: NaN when either is NaN, and +0 above -0.
+pub(crate) fn js_max(a: f64, b: f64) -> f64 {
+	if a.is_nan() || b.is_nan() {
+		f64::NAN
+	} else if a == b {
+		if a.is_sign_negative() { b } else { a }
+	} else if a > b {
+		a
+	} else {
+		b
+	}
+}
+
 /// `Number(value)` for what a record holds (a number, a numeric string, a boolean, null), NaN otherwise.
 fn number_of(v: Option<&Value>) -> f64 {
 	match v {
@@ -128,24 +154,54 @@ fn number_of(v: Option<&Value>) -> f64 {
 				0.0
 			}
 		}
-		Some(Value::Str(s)) => {
-			let t = s.trim();
-			if t.is_empty() {
-				0.0
-			} else {
-				t.parse::<f64>().unwrap_or(f64::NAN)
-			}
-		}
-		Some(Value::Arr(a)) if a.is_empty() => 0.0,
-		Some(Value::Arr(a)) if a.len() == 1 => number_of(a.first()),
+		Some(Value::Str(s)) => string_to_number(s),
+		Some(Value::Arr(a)) => array_to_number(a),
 		Some(_) => f64::NAN,
 	}
+}
+
+/// `Number(array)`: the number of its text (`String(array)`, the items joined by commas, null as nothing).
+fn array_to_number(a: &[Value]) -> f64 {
+	match a {
+		[] => 0.0,
+		[Value::Num(n)] => *n,
+		[Value::Str(s)] => string_to_number(s),
+		[Value::Null] => 0.0,
+		[Value::Arr(inner)] => array_to_number(inner),
+		_ => f64::NAN,
+	}
+}
+
+/// JS StringToNumber: white space trimmed, empty is 0, `Infinity` with an optional sign, `0x` / `0o` / `0b`
+/// integers, else a decimal literal (no `inf`, `nan` or digit separators), NaN otherwise.
+fn string_to_number(s: &str) -> f64 {
+	let t = s.trim();
+	if t.is_empty() {
+		return 0.0;
+	}
+	match t {
+		"Infinity" | "+Infinity" => return f64::INFINITY,
+		"-Infinity" => return f64::NEG_INFINITY,
+		_ => {}
+	}
+	for (prefix, radix) in [("0x", 16), ("0X", 16), ("0o", 8), ("0O", 8), ("0b", 2), ("0B", 2)] {
+		if let Some(digits) = t.strip_prefix(prefix) {
+			if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
+				return f64::NAN;
+			}
+			return digits.chars().fold(0.0, |n, c| n * radix as f64 + c.to_digit(radix).unwrap() as f64);
+		}
+	}
+	if !t.chars().all(|c| c.is_ascii_digit() || matches!(c, '+' | '-' | '.' | 'e' | 'E')) || !t.chars().any(|c| c.is_ascii_digit()) {
+		return f64::NAN;
+	}
+	t.parse::<f64>().unwrap_or(f64::NAN)
 }
 
 fn clamp_to(range: (f64, f64), value: Option<&Value>, fallback: f64) -> f64 {
 	let n = number_of(value);
 	if n.is_finite() {
-		range.1.min(range.0.max(n))
+		js_min(range.1, js_max(range.0, n))
 	} else {
 		fallback
 	}
@@ -193,7 +249,7 @@ pub fn normalize_effect(value: Option<&Value>) -> Effect {
 		area: vec_of("area", (0.0, 100.0), base.area),
 		color: normalize_object_color(get("color")).unwrap_or_else(|| base.color.into()),
 		additive: get("additive").and_then(Value::as_bool).unwrap_or(base.additive),
-		seed: if seed.is_finite() { SEED_MAX.min(0f64.max(math::round(seed))) } else { 1.0 },
+		seed: if seed.is_finite() { js_min(SEED_MAX, js_max(0.0, math::round(seed))) } else { 1.0 },
 	}
 }
 
@@ -386,8 +442,9 @@ impl Default for Take {
 }
 
 impl Take {
+	/// `objectTracks.get(id)`: a Map made of entries keeps the last entry of an id.
 	fn track(&self, id: &str) -> Option<&ObjectTrack> {
-		self.tracks.as_ref()?.iter().find(|(k, _)| k == id).map(|(_, t)| t)
+		self.tracks.as_ref()?.iter().rev().find(|(k, _)| k == id).map(|(_, t)| t)
 	}
 	fn route_take(&self) -> route::Take {
 		let finite = |x: f64, d: f64| if x.is_finite() { x } else { d };
@@ -410,11 +467,7 @@ impl<'a> EffectScene<'a> {
 	pub fn lookup_of(objects: &'a [Value]) -> Vec<(String, &'a Value)> {
 		let mut out: Vec<(String, &'a Value)> = Vec::new();
 		for o in objects {
-			let key = match o.get("id") {
-				Some(Value::Str(s)) => s.clone(),
-				Some(v) => format!("\u{0}{}", v.to_json()),
-				None => "\u{0}undefined".into(),
-			};
+			let key = id_of(o);
 			if let Some(slot) = out.iter_mut().find(|(k, _)| *k == key) {
 				slot.1 = o;
 			} else {
@@ -439,8 +492,13 @@ fn is_effect(v: &Value) -> bool {
 	v.get("renderer").and_then(Value::as_str) == Some(EFFECT_KIND)
 }
 
+/// A record's id as a Map key: a string id as it is, any other value marked apart from every string.
 fn id_of(v: &Value) -> String {
-	v.get("id").and_then(Value::as_str).unwrap_or("").to_string()
+	match v.get("id") {
+		Some(Value::Str(s)) => s.clone(),
+		Some(v) => format!("\u{0}{}", v.to_json()),
+		None => "\u{0}undefined".into(),
+	}
 }
 
 fn str_field<'v>(v: &'v Value, key: &str) -> Option<&'v str> {
@@ -467,7 +525,7 @@ pub fn is_effectively_hidden(entity: &Value, objects: &[Value]) -> bool {
 	let mut current = Some(entity);
 	while let Some(cur) = current.filter(|c| matches!(c, Value::Obj(_))) {
 		let mut cur = cur;
-		if let Some(id) = str_field(cur, "id") {
+		if let Some(id) = str_field(cur, "id").filter(|id| !id.is_empty()) {
 			if seen.iter().any(|s| s == id) {
 				break;
 			}
@@ -486,16 +544,26 @@ pub fn is_effectively_hidden(entity: &Value, objects: &[Value]) -> bool {
 	false
 }
 
-fn track_frame(track: &ObjectTrack, frame: f64) -> usize {
+/// `trackFrame`: `Math.max(0, Math.min(frameCount - 1, Math.round(frame) || 0))`; None where the JS index is NaN (a
+/// track without a frame count), which reads every array as undefined.
+fn track_frame(track: &ObjectTrack, frame: f64) -> Option<usize> {
 	let r = math::round(frame);
 	let r = if r.is_nan() { 0.0 } else { r };
-	0f64.max((track.frame_count - 1.0).min(r)).max(0.0) as usize
+	if track.frame_count.is_nan() {
+		return None;
+	}
+	Some(js_max(0.0, js_min(track.frame_count - 1.0, r)) as usize)
+}
+
+/// `array[trackFrame(..) * width + i]` of a track array: None for undefined.
+fn track_at(a: &[f64], at: Option<usize>, width: usize, i: usize) -> Option<f64> {
+	a.get(at? * width + i).copied()
 }
 
 fn vis_at(id: &str, frame: f64, take: &Take) -> Option<bool> {
 	let track = take.track(id)?;
 	let vis = track.vis.as_ref()?;
-	Some(vis.get(track_frame(track, frame)).copied() == Some(1.0))
+	Some(track_at(vis, track_frame(track, frame), 1, 0) == Some(1.0))
 }
 
 /// `trackShown(id, frame, take, objects)` (object-travel.js).
@@ -526,11 +594,11 @@ fn track_shown(scene: &EffectScene, id: &str, frame: f64) -> bool {
 /// `trackLevel(id, frame, take)`: the take's lvl track (0 dark, 1 as authored, up to 4), else 1.
 fn track_level(id: &str, frame: f64, take: &Take) -> f64 {
 	let value = match take.track(id) {
-		Some(track) if track.lvl.is_some() => track.lvl.as_ref().unwrap().get(track_frame(track, frame)).copied().unwrap_or(f64::NAN),
+		Some(track) if track.lvl.is_some() => track_at(track.lvl.as_ref().unwrap(), track_frame(track, frame), 1, 0).unwrap_or(f64::NAN),
 		_ => 1.0,
 	};
 	if value.is_finite() {
-		4f64.min(0f64.max(value))
+		js_min(4.0, js_max(0.0, value))
 	} else {
 		1.0
 	}
@@ -539,7 +607,7 @@ fn track_level(id: &str, frame: f64, take: &Take) -> f64 {
 fn held(id: &str, frame: f64, take: &Take) -> bool {
 	let Some(track) = take.track(id) else { return false };
 	let at = track_frame(track, frame);
-	track.hold.as_ref().and_then(|h| h.get(at)) == Some(&1.0) || track.world.as_ref().and_then(|w| w.get(at)) == Some(&1.0)
+	track.hold.as_ref().and_then(|h| track_at(h, at, 1, 0)) == Some(1.0) || track.world.as_ref().and_then(|w| track_at(w, at, 1, 0)) == Some(1.0)
 }
 
 fn num_or(r: &Value, key: &str, d: f64) -> f64 {
@@ -590,9 +658,9 @@ fn track_matrix(r: &Value, frame: f64, take: &Take) -> Option<route::M4> {
 	let pos = track.pos.as_ref()?;
 	let quat = track.quat.as_ref();
 	let f = track_frame(track, frame);
-	let at = |a: &Vec<f64>, i: usize| a.get(i).copied().unwrap_or(f64::NAN);
-	let q = quat.map(|q| [at(q, f * 4), at(q, f * 4 + 1), at(q, f * 4 + 2), at(q, f * 4 + 3)]).unwrap_or([f64::NAN; 4]);
-	Some(compose_quat([at(pos, f * 3), at(pos, f * 3 + 1), at(pos, f * 3 + 2)], q, scale_of(r)))
+	let at = |a: &Vec<f64>, w: usize, i: usize| track_at(a, f, w, i).unwrap_or(f64::NAN);
+	let q = quat.map(|q| [at(q, 4, 0), at(q, 4, 1), at(q, 4, 2), at(q, 4, 3)]).unwrap_or([f64::NAN; 4]);
+	Some(compose_quat([at(pos, 3, 0), at(pos, 3, 1), at(pos, 3, 2)], q, scale_of(r)))
 }
 
 /// `ownTravelMatrix`: the record's compiled track or route sample as a matrix, or none.
@@ -656,35 +724,43 @@ fn travel_matrix_at(scene: &EffectScene, id: &str, frame: f64) -> Option<route::
 	Some(route::mul(&motion, &own.unwrap_or_else(|| authored_matrix(object))))
 }
 
-/// three's Matrix4.invert (a zero determinant gives the zero matrix).
+/// three's Matrix4.invert (r187: the gl-matrix form; a zero determinant gives the zero matrix).
 pub(crate) fn invert(m: &route::M4) -> route::M4 {
 	let [n11, n21, n31, n41, n12, n22, n32, n42, n13, n23, n33, n43, n14, n24, n34, n44] = *m;
-	let t11 = n23 * n34 * n42 - n24 * n33 * n42 + n24 * n32 * n43 - n22 * n34 * n43 - n23 * n32 * n44 + n22 * n33 * n44;
-	let t12 = n14 * n33 * n42 - n13 * n34 * n42 - n14 * n32 * n43 + n12 * n34 * n43 + n13 * n32 * n44 - n12 * n33 * n44;
-	let t13 = n13 * n24 * n42 - n14 * n23 * n42 + n14 * n22 * n43 - n12 * n24 * n43 - n13 * n22 * n44 + n12 * n23 * n44;
-	let t14 = n14 * n23 * n32 - n13 * n24 * n32 - n14 * n22 * n33 + n12 * n24 * n33 + n13 * n22 * n34 - n12 * n23 * n34;
-	let det = n11 * t11 + n21 * t12 + n31 * t13 + n41 * t14;
+	let t1 = n11 * n22 - n21 * n12;
+	let t2 = n11 * n32 - n31 * n12;
+	let t3 = n11 * n42 - n41 * n12;
+	let t4 = n21 * n32 - n31 * n22;
+	let t5 = n21 * n42 - n41 * n22;
+	let t6 = n31 * n42 - n41 * n32;
+	let t7 = n13 * n24 - n23 * n14;
+	let t8 = n13 * n34 - n33 * n14;
+	let t9 = n13 * n44 - n43 * n14;
+	let t10 = n23 * n34 - n33 * n24;
+	let t11 = n23 * n44 - n43 * n24;
+	let t12 = n33 * n44 - n43 * n34;
+	let det = t1 * t12 - t2 * t11 + t3 * t10 + t4 * t9 - t5 * t8 + t6 * t7;
 	if det == 0.0 {
 		return [0.0; 16];
 	}
 	let d = 1.0 / det;
 	[
-		t11 * d,
-		(n24 * n33 * n41 - n23 * n34 * n41 - n24 * n31 * n43 + n21 * n34 * n43 + n23 * n31 * n44 - n21 * n33 * n44) * d,
-		(n22 * n34 * n41 - n24 * n32 * n41 + n24 * n31 * n42 - n21 * n34 * n42 - n22 * n31 * n44 + n21 * n32 * n44) * d,
-		(n23 * n32 * n41 - n22 * n33 * n41 - n23 * n31 * n42 + n21 * n33 * n42 + n22 * n31 * n43 - n21 * n32 * n43) * d,
-		t12 * d,
-		(n13 * n34 * n41 - n14 * n33 * n41 + n14 * n31 * n43 - n11 * n34 * n43 - n13 * n31 * n44 + n11 * n33 * n44) * d,
-		(n14 * n32 * n41 - n12 * n34 * n41 - n14 * n31 * n42 + n11 * n34 * n42 + n12 * n31 * n44 - n11 * n32 * n44) * d,
-		(n12 * n33 * n41 - n13 * n32 * n41 + n13 * n31 * n42 - n11 * n33 * n42 - n12 * n31 * n43 + n11 * n32 * n43) * d,
-		t13 * d,
-		(n14 * n23 * n41 - n13 * n24 * n41 - n14 * n21 * n43 + n11 * n24 * n43 + n13 * n21 * n44 - n11 * n23 * n44) * d,
-		(n12 * n24 * n41 - n14 * n22 * n41 + n14 * n21 * n42 - n11 * n24 * n42 - n12 * n21 * n44 + n11 * n22 * n44) * d,
-		(n13 * n22 * n41 - n12 * n23 * n41 - n13 * n21 * n42 + n11 * n23 * n42 + n12 * n21 * n43 - n11 * n22 * n43) * d,
-		t14 * d,
-		(n13 * n24 * n31 - n14 * n23 * n31 + n14 * n21 * n33 - n11 * n24 * n33 - n13 * n21 * n34 + n11 * n23 * n34) * d,
-		(n14 * n22 * n31 - n12 * n24 * n31 - n14 * n21 * n32 + n11 * n24 * n32 + n12 * n21 * n34 - n11 * n22 * n34) * d,
-		(n12 * n23 * n31 - n13 * n22 * n31 + n13 * n21 * n32 - n11 * n23 * n32 - n12 * n21 * n33 + n11 * n22 * n33) * d,
+		(n22 * t12 - n32 * t11 + n42 * t10) * d,
+		(n31 * t11 - n21 * t12 - n41 * t10) * d,
+		(n24 * t6 - n34 * t5 + n44 * t4) * d,
+		(n33 * t5 - n23 * t6 - n43 * t4) * d,
+		(n32 * t9 - n12 * t12 - n42 * t8) * d,
+		(n11 * t12 - n31 * t9 + n41 * t8) * d,
+		(n34 * t3 - n14 * t6 - n44 * t2) * d,
+		(n13 * t6 - n33 * t3 + n43 * t2) * d,
+		(n12 * t11 - n22 * t9 + n42 * t7) * d,
+		(n21 * t9 - n11 * t11 - n41 * t7) * d,
+		(n14 * t5 - n24 * t3 + n44 * t1) * d,
+		(n23 * t3 - n13 * t5 - n43 * t1) * d,
+		(n22 * t8 - n12 * t10 - n32 * t7) * d,
+		(n11 * t10 - n21 * t8 + n31 * t7) * d,
+		(n24 * t2 - n14 * t4 - n34 * t1) * d,
+		(n13 * t4 - n23 * t2 + n33 * t1) * d,
 	]
 }
 
@@ -709,25 +785,24 @@ fn quat_from_rotation(m: &[[f64; 3]; 3]) -> [f64; 4] {
 	}
 }
 
-/// three's Matrix4.decompose: position and quaternion (scale taken out, a negative determinant flips x).
+/// three's Matrix4.decompose (r187): position and quaternion (scale taken out, a negative affine determinant flips
+/// x; a zero one gives the identity turn).
 fn decompose(m: &route::M4) -> ([f64; 3], [f64; 4]) {
+	let p = [m[12], m[13], m[14]];
+	let det = m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2]) + m[8] * (m[1] * m[6] - m[5] * m[2]);
+	if det == 0.0 {
+		return (p, [0.0, 0.0, 0.0, 1.0]);
+	}
 	let len = |a: f64, b: f64, c: f64| (a * a + b * b + c * c).sqrt();
 	let mut sx = len(m[0], m[1], m[2]);
 	let sy = len(m[4], m[5], m[6]);
 	let sz = len(m[8], m[9], m[10]);
-	let det = {
-		let [n11, n21, n31, n41, n12, n22, n32, n42, n13, n23, n33, n43, n14, n24, n34, n44] = *m;
-		n41 * (n14 * n23 * n32 - n13 * n24 * n32 - n14 * n22 * n33 + n12 * n24 * n33 + n13 * n22 * n34 - n12 * n23 * n34)
-			+ n42 * (n11 * n23 * n34 - n11 * n24 * n33 + n14 * n21 * n33 - n13 * n21 * n34 + n13 * n24 * n31 - n14 * n23 * n31)
-			+ n43 * (n11 * n24 * n32 - n11 * n22 * n34 - n14 * n21 * n32 + n12 * n21 * n34 + n14 * n22 * n31 - n12 * n24 * n31)
-			+ n44 * (-n13 * n22 * n31 - n11 * n23 * n32 + n11 * n22 * n33 + n13 * n21 * n32 - n12 * n21 * n33 + n12 * n23 * n31)
-	};
 	if det < 0.0 {
 		sx = -sx;
 	}
 	let (ix, iy, iz) = (1.0 / sx, 1.0 / sy, 1.0 / sz);
 	let r = [[m[0] * ix, m[4] * iy, m[8] * iz], [m[1] * ix, m[5] * iy, m[9] * iz], [m[2] * ix, m[6] * iy, m[10] * iz]];
-	([m[12], m[13], m[14]], quat_from_rotation(&r))
+	(p, quat_from_rotation(&r))
 }
 
 /// three's Quaternion.setFromEuler for order "XYZ", radians.
@@ -788,7 +863,8 @@ impl<'s, 'a> Emitter<'s, 'a> {
 		let effect = effect_of(record);
 		let id = id_of(record);
 		// effect.seed ^ hashText(record.id): ToInt32 of each
-		let seed = mix32(to_u32(effect.seed) ^ hash_text(&id));
+		// hashText of a non-string id walks no characters (its length is undefined)
+		let seed = mix32(to_u32(effect.seed) ^ hash_text(record.get("id").and_then(Value::as_str).unwrap_or("")));
 		let hidden = scene.hidden.as_ref().is_some_and(|h| h.contains(&id));
 		let look = look_of(&effect.preset);
 		let fall = effect.gravity / look.drag - effect.wind.y;
@@ -797,7 +873,7 @@ impl<'s, 'a> Emitter<'s, 'a> {
 		Emitter { trail: effect.preset == "trail", rgb: linear_rgb(&effect.color), id, record, scene, seed, look, fall_life, phase, poses: Default::default(), hidden, effect }
 	}
 	fn pose(&self, s: f64) -> Pose {
-		let at = 0f64.max(s);
+		let at = js_max(0.0, s);
 		if let Some((_, p)) = self.poses.borrow().iter().find(|(k, _)| *k == at) {
 			return *p;
 		}
@@ -807,7 +883,7 @@ impl<'s, 'a> Emitter<'s, 'a> {
 	}
 	/// Emission strength at frame s: 0 hidden, else the take level (1 without a track).
 	fn level(&self, s: f64) -> f64 {
-		let at = 0f64.max(s);
+		let at = js_max(0.0, s);
 		if self.hidden || !track_shown(self.scene, &self.id, at) {
 			0.0
 		} else {
@@ -822,7 +898,7 @@ fn split_at(em: &Emitter, s: f64, per_frame: f64) -> f64 {
 	}
 	let (a, b) = (em.pose(s).p, em.pose(s - 1.0).p);
 	let need = math::hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / (0.5 * em.effect.size);
-	8f64.min(1f64.max(need / per_frame))
+	js_min(8.0, js_max(1.0, need / per_frame))
 }
 
 /// Every particle alive at `frame`, oldest birth first: visit(s, k, u, age, life, split).
@@ -837,7 +913,7 @@ fn for_each_live(em: &Emitter, frame: f64, fps: f64, mut visit: impl FnMut(f64, 
 			let count = math::floor(per_frame * split + rnd(seed, s, -1.0, 0.0));
 			let mut k = 0.0;
 			while k < count {
-				let life = em.fall_life.min(effect.life * (1.0 + look.life_var * (2.0 * rnd(seed, s, k, 1.0) - 1.0)));
+				let life = js_min(em.fall_life, effect.life * (1.0 + look.life_var * (2.0 * rnd(seed, s, k, 1.0) - 1.0)));
 				let u = rnd(seed, s, k, 2.0);
 				let age = (frame - s + u) / fps;
 				if age >= 0.0 && age <= life {
@@ -866,7 +942,7 @@ fn particle_at(em: &Emitter, s: f64, k: f64, u: f64, age: f64, life: f64, split:
 	let by = pose.p[1] + (before[1] - pose.p[1]) * u + oy;
 	let bz = pose.p[2] + (before[2] - pose.p[2]) * u + oz;
 	let cos_t = 1.0 - r(6.0) * (1.0 - math::cos((effect.spread * math::PI) / 2.0));
-	let sin_t = (0f64.max(1.0 - cos_t * cos_t)).sqrt();
+	let sin_t = js_max(0.0, 1.0 - cos_t * cos_t).sqrt();
 	let phi = 2.0 * math::PI * r(7.0);
 	let (mut dx, mut dy, mut dz) = (sin_t * math::cos(phi), cos_t, sin_t * math::sin(phi));
 	if !look.volume {
@@ -896,7 +972,7 @@ fn particle_at(em: &Emitter, s: f64, k: f64, u: f64, age: f64, life: f64, split:
 		return None;
 	}
 	let mut size = effect.size * (1.0 + look.size_var * (2.0 * r(13.0) - 1.0)) * (1.0 + (effect.grow - 1.0) * math::pow(a, look.grow_pow));
-	let mut alpha = (effect.opacity / split) * (if look.fade_in > 0.0 { smooth(a / look.fade_in) } else { 1.0 }) * math::pow(0f64.max(1.0 - a), look.fade_out);
+	let mut alpha = (effect.opacity / split) * (if look.fade_in > 0.0 { smooth(a / look.fade_in) } else { 1.0 }) * math::pow(js_max(0.0, 1.0 - a), look.fade_out);
 	if look.twinkle != 0.0 {
 		alpha *= 1.0 - look.twinkle * (0.5 + 0.5 * math::sin(3.0 * age + 2.0 * math::PI * r(17.0)));
 	}
@@ -958,7 +1034,7 @@ fn for_each_segment(em: &Emitter, frame: f64, fps: f64, cap: usize, mut visit: i
 	let first = math::floor(frame - span);
 	let mut edges: Vec<(f64, [f64; 3], [f64; 3])> = Vec::new();
 	let mut edge = |s: f64| -> ([f64; 3], [f64; 3]) {
-		let at = last.min(s);
+		let at = js_min(last, s);
 		if let Some(e) = edges.iter().find(|e| e.0 == at) {
 			return (e.1, e.2);
 		}
@@ -968,18 +1044,18 @@ fn for_each_segment(em: &Emitter, frame: f64, fps: f64, cap: usize, mut visit: i
 		edges.push((at, e.0, e.1));
 		e
 	};
-	let alpha_at = |s: f64, t: f64, level: f64| effect.opacity * level * math::pow(0f64.max(1.0 - (frame - s - t) / span), 1.5);
+	let alpha_at = |s: f64, t: f64, level: f64| effect.opacity * level * math::pow(js_max(0.0, 1.0 - (frame - s - t) / span), 1.5);
 	let (mut drawn, mut clamped) = (0usize, 0.0);
 	let mut s = first;
 	while s < last {
-		let level = em.level(s).min(em.level(s + 1.0));
+		let level = js_min(em.level(s), em.level(s + 1.0));
 		let (e0, e1) = (edge(s), edge(s + 1.0));
-		let mv = dist(e0.0, e1.0).max(dist(e0.1, e1.1));
+		let mv = js_max(dist(e0.0, e1.0), dist(e0.1, e1.1));
 		if !(level > 0.0) || mv < TRAIL_STILL_M {
 			s += 1.0;
 			continue;
 		}
-		let fast = 1f64.min((mv * fps) / TRAIL_FULL_SPEED);
+		let fast = js_min(1.0, (mv * fps) / TRAIL_FULL_SPEED);
 		let (before, after) = (edge(s - 1.0), edge(s + 2.0));
 		for j in 0..TRAIL_SUBSTEPS {
 			let t0 = j as f64 / TRAIL_SUBSTEPS as f64;
@@ -1043,12 +1119,12 @@ pub fn evaluate_effects(records: &[&Value], scene: &EffectScene, frame: f64, onl
 			continue;
 		}
 		let grow = |st: &mut Stats, x: f64, y: f64, z: f64, pad: f64| {
-			st.min[0] = st.min[0].min(x - pad);
-			st.min[1] = st.min[1].min(y - pad);
-			st.min[2] = st.min[2].min(z - pad);
-			st.max[0] = st.max[0].max(x + pad);
-			st.max[1] = st.max[1].max(y + pad);
-			st.max[2] = st.max[2].max(z + pad);
+			st.min[0] = js_min(st.min[0], x - pad);
+			st.min[1] = js_min(st.min[1], y - pad);
+			st.min[2] = js_min(st.min[2], z - pad);
+			st.max[0] = js_max(st.max[0], x + pad);
+			st.max[1] = js_max(st.max[1], y + pad);
+			st.max[2] = js_max(st.max[2], z + pad);
 		};
 		if em.trail {
 			st.clamped = for_each_segment(em, frame, fps, trail_cap, |sg| {
@@ -1101,7 +1177,7 @@ pub fn effect_state_in(records: &[&Value], scene: &EffectScene, object_id: &str,
 		return None;
 	}
 	let f = number_of(Some(&Value::Num(frame)));
-	let at = 0f64.max(math::round(if f.is_nan() { 0.0 } else { f }));
+	let at = js_max(0.0, math::round(if f.is_nan() { 0.0 } else { f }));
 	let (stats, _) = evaluate_effects(records, scene, at, Some(object_id));
 	let st = stats.into_iter().find(|(k, _)| k == object_id)?.1;
 	let mm = |v: f64| {
@@ -1294,6 +1370,130 @@ pub fn check(inputs: &crate::cases::Inputs) -> Vec<crate::measure::CaseResult> {
 				}
 			}
 		}
+	}
+	out
+}
+
+/// Generated scenes through the JS original (`effects-gen.jsonl`: every preset, stored and raw records, range ends,
+/// routed and parented emitters, take tracks, hidden sets, `only`, caps): `evaluateEffects` stats, the drawn
+/// particles (every `stride`-th, as recorded) and segments, and `effectStateIn` of the first emitter, numbers by the
+/// pass line. A case whose JS threw is no case (the port does not throw). An attached emitter's live world matrix is
+/// the generator's stand-in: three's makeRotationY(frame x 0.05) placed at (1, 1.5, -1).
+pub fn check_generated(path: &std::path::Path) -> Vec<crate::measure::CaseResult> {
+	use crate::measure::CaseResult;
+	let text = match std::fs::read_to_string(path) {
+		Ok(t) => t,
+		Err(e) => return vec![CaseResult::differs("effects-gen", e.to_string())],
+	};
+	let live = |_: &str, frame: f64| -> Option<route::M4> {
+		let (c, s) = (math::cos(frame * 0.05), math::sin(frame * 0.05));
+		Some([c, 0.0, -s, 0.0, 0.0, 1.0, 0.0, 0.0, s, 0.0, c, 0.0, 1.0, 1.5, -1.0, 1.0])
+	};
+	let floats = |v: Option<&Value>| v.and_then(Value::as_arr).map(|a| a.iter().map(|x| js_num(x).unwrap_or(f64::NAN)).collect::<Vec<f64>>());
+	let mut out = Vec::new();
+	for (i, line) in text.lines().enumerate() {
+		let name = format!("effects-gen#{i}");
+		let Ok(c) = cc_doc::json::parse(line) else {
+			out.push(CaseResult::differs(name, "line unreadable"));
+			continue;
+		};
+		let Some(o) = c.get("out").filter(|o| !o.is_null()) else { continue };
+		let objects: Vec<Value> = c.get("objects").and_then(Value::as_arr).map(|a| a.to_vec()).unwrap_or_default();
+		let t = c.get("take");
+		let tracks = t.and_then(|t| t.get("tracks")).and_then(Value::as_arr).map(|a| {
+			a.iter()
+				.filter_map(|e| {
+					let e = e.as_arr()?;
+					let id = e.first()?.as_str()?.to_string();
+					let tr = e.get(1)?;
+					let track = ObjectTrack { frame_count: tr.get("frameCount").and_then(js_num).unwrap_or(f64::NAN), pos: floats(tr.get("pos")), quat: floats(tr.get("quat")), vis: floats(tr.get("vis")), lvl: floats(tr.get("lvl")), hold: floats(tr.get("hold")), world: floats(tr.get("world")) };
+					Some((id, track))
+				})
+				.collect::<Vec<_>>()
+		});
+		let take = Take { frame_count: t.and_then(|t| t.get("frameCount")).and_then(js_num).unwrap_or(f64::NAN), fps: t.and_then(|t| t.get("fps")).and_then(js_num).unwrap_or(f64::NAN), tracks };
+		let hidden = c.get("hidden").and_then(Value::as_arr).map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect());
+		let scene = EffectScene { lookup: EffectScene::lookup_of(&objects), take, hidden, live: Some(&live) };
+		let frame = c.get("frame").and_then(js_num).unwrap_or(f64::NAN);
+		let only = c.get("only").and_then(Value::as_str);
+		let records: Vec<&Value> = objects.iter().collect();
+		let (stats, drawn) = evaluate_effects(&records, &scene, frame, only);
+		let theirs = o.get("stats").and_then(Value::as_arr).unwrap_or(&[]);
+		let mut diff = if theirs.len() != stats.len() { Some(format!("stats: {} emitters vs {}", stats.len(), theirs.len())) } else { None };
+		for ((id, st), e) in stats.iter().zip(theirs) {
+			if diff.is_some() {
+				break;
+			}
+			let e = e.as_arr().unwrap_or(&[]);
+			if e.first().and_then(Value::as_str) != Some(id.as_str()) {
+				diff = Some(format!("stats id {id}"));
+				break;
+			}
+			let Some(v) = e.get(1) else { break };
+			diff = cmp_num("alive", st.alive, v.get("alive"))
+				.or_else(|| cmp_num("clamped", st.clamped, v.get("clamped")))
+				.or_else(|| cmp_nums("emitter", &st.emitter, v.get("emitter")))
+				.or_else(|| cmp_nums("min", &st.min, v.get("min")))
+				.or_else(|| cmp_nums("max", &st.max, v.get("max")))
+				.map(|d| format!("{id}: {d}"));
+		}
+		let ours_p: Vec<&Drawn> = drawn.iter().filter(|d| matches!(d, Drawn::Particle { .. })).collect();
+		let ours_s: Vec<&Drawn> = drawn.iter().filter(|d| matches!(d, Drawn::Segment { .. })).collect();
+		let count = o.get("particleCount").and_then(js_num).unwrap_or(-1.0);
+		let stride = o.get("stride").and_then(js_num).unwrap_or(1.0).max(1.0) as usize;
+		let particles = o.get("particles").and_then(Value::as_arr).unwrap_or(&[]);
+		let segments = o.get("segments").and_then(Value::as_arr).unwrap_or(&[]);
+		if diff.is_none() && (ours_p.len() as f64 != count || ours_s.len() != segments.len()) {
+			diff = Some(format!("drawn: {} particles, {} segments vs {count}, {}", ours_p.len(), ours_s.len(), segments.len()));
+		}
+		if diff.is_none() {
+			for (j, (d, t)) in ours_p.iter().step_by(stride).zip(particles).enumerate() {
+				let Drawn::Particle { s, k, u, bx, by, bz, x, y, z, size, angle, variant, additive, r, g, b, alpha, sx, sy, sz } = d else { continue };
+				let ours = [*s, *k, *u, *bx, *by, *bz, *x, *y, *z, *size, *alpha, *angle, *variant, *r, *g, *b, *sx, *sy, *sz];
+				let keys = ["s", "k", "u", "bx", "by", "bz", "x", "y", "z", "size", "alpha", "angle", "variant", "r", "g", "b", "sx", "sy", "sz"];
+				diff = keys.iter().zip(ours).find_map(|(key, v)| cmp_num(key, v, t.get(key))).map(|d| format!("particle {}: {d}", j * stride));
+				if diff.is_none() && t.get("additive").map(truthy) != Some(*additive) {
+					diff = Some(format!("particle {}: additive", j * stride));
+				}
+				if diff.is_some() {
+					break;
+				}
+			}
+		}
+		if diff.is_none() {
+			for (j, (d, t)) in ours_s.iter().zip(segments).enumerate() {
+				let Drawn::Segment { a0, b0, a1, b1, alpha0, alpha1, .. } = d else { continue };
+				diff = cmp_nums("a0", a0, t.get("a0"))
+					.or_else(|| cmp_nums("b0", b0, t.get("b0")))
+					.or_else(|| cmp_nums("a1", a1, t.get("a1")))
+					.or_else(|| cmp_nums("b1", b1, t.get("b1")))
+					.or_else(|| cmp_num("alpha0", *alpha0, t.get("alpha0")))
+					.or_else(|| cmp_num("alpha1", *alpha1, t.get("alpha1")))
+					.map(|d| format!("segment {j}: {d}"));
+				if diff.is_some() {
+					break;
+				}
+			}
+		}
+		if diff.is_none() {
+			if let Some(st) = c.get("state").filter(|s| !s.is_null()) {
+				let id = st.get("id").and_then(Value::as_str).unwrap_or("");
+				let theirs = st.get("out").cloned().unwrap_or(Value::Null);
+				let ours = effect_state_in(&records, &scene, id, frame).unwrap_or(Value::Null);
+				let flat = |v: &Value| -> Vec<f64> {
+					let mut n = vec![v.get("frame").and_then(js_num).unwrap_or(f64::NAN), v.get("alive").and_then(js_num).unwrap_or(f64::NAN), v.get("clamped").and_then(js_num).unwrap_or(0.0)];
+					for p in [&["emitter"][..], &["bounds", "min"], &["bounds", "max"]] {
+						n.extend(v.path(p).and_then(Value::as_arr).unwrap_or(&[]).iter().map(|x| js_num(x).unwrap_or(f64::NAN)));
+					}
+					n
+				};
+				diff = crate::measure::first_num_diff(&flat(&ours), &flat(&theirs)).map(|d| format!("effectStateIn {d}"));
+			}
+		}
+		out.push(match diff {
+			None => CaseResult::same(name),
+			Some(d) => CaseResult::differs(name, d),
+		});
 	}
 	out
 }

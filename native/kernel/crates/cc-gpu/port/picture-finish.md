@@ -10,7 +10,13 @@ The JS original is the specification (PORT-PICTURE.md): `src/stage-finish.js`, `
 cd native/kernel
 CC_PICTURE_CORPUS=$C CC_PICTURE_JS=$C/js-mac-b cargo test -j 2 -p cc-gpu --test traces -- --exact <finish|composite|effects|effect_meshes|occlusion> --nocapture
 CC_PICTURE_CORPUS=$C CC_PICTURE_JS=$C/js-mac-b cargo test -j 2 --release -p cc-gpu --test picture-finish -- --nocapture --test-threads 1
+CC_EFFECTS_GEN=<effects-gen.jsonl> cargo test -j 2 --release -p cc-gpu --test picture-finish -- effects_generated --nocapture
 ```
+
+`effects-gen.jsonl` holds generated scenes run through the JS original's `evaluateEffects` and `effectStateIn` (every
+preset, stored and raw records with odd field values, range ends, routed and parented emitters, take tracks with
+pos, quat, vis, lvl, hold and world, hidden sets, `only`, many emitters for the caps, fractional and negative
+frames); the generator is kept outside the repository with the corpus.
 
 The second lists every differing case with the time of each check; `CC_FINISH_SHEETS=<dir>` writes each finish frame
 beside its reference (reference left, port right, rows top down).
@@ -21,13 +27,18 @@ beside its reference (reference left, port right, rows top down).
 | composite | `scene.finishLook` of every dump against `look_for(document form, setting)` as data, exactly | 924 | 924 |
 | effects | module cases effects-simulate (stats, every particle and segment, 1e-5) and effects-state (records, lookup, hidden) | 217 | 217 |
 | effect_meshes | every dump's two effect nodes: instance count, iPos, iParams, iColor, iStreak, rA0, rB0, rA1, rB1, rAlpha, rColor up to the count (1e-5), globalOpacity, the puff atlas texels exactly | 148 | 148 |
+| effects, generated | stats, every recorded particle (each `stride`-th of a frame's), every segment and `effectStateIn` of generated scenes (1e-5); a case whose JS threw is no case | 718 + 728 | 715 + 727 |
 | occlusion | off captures: whether the pass runs after the beauty draw, its four target sizes and every uniform it sets (1e-5); toon and plain captures: the pass never runs | 678 | 678 |
 
-Finish frames (Mac, Apple M4 Pro, Metal; the reference ran on the same machine through ANGLE Metal): 5 of 50 byte for
-byte, 8 more within 8 of 255 everywhere, 37 with a few pixels over 8 (the largest share 0.042 % of a frame, largest
-mean 0.082 of 255). Where those pixels lie was not traced pixel by pixel; the expected cause is a threshold in the
-line kernel (`step` of the nearer-side owner, `smoothstep` edges) flipping on values that differ in the last bits
-between the two shader compilers.
+Finish frames (Mac, Apple M4 Pro, Metal; the reference ran on the same machine through ANGLE Metal): 49 of 50 byte
+for byte, one with pixels 1 of 255 apart. The full screen passes (finish, composite, occlusion) take `vUv` as the JS
+does, interpolated from FullScreenQuad's triangle and uv, not from the fragment's position: the two differ in the
+last bits, which moved the line kernel's half-pixel taps and flipped the nearer-side owner `step` on single pixels.
+
+The generated effects differ in 4 of 1,446 cases, one kind: a looping route at speed 0 at its last frame, where the
+travel's `u` lands on 1 in the JS and on 0.9999999999999999 in the port (cc-doc's route curve length differs from
+the JS's in the last bit, 14.300507098867897 vs 14.3005070988679), so the emitter stands at the route's start in one
+and at its end in the other.
 
 Not cases: two off captures whose dump is a viewport prepass drawn before the capture (the effect meshes are hidden
 in it and their buffers not recorded), and twelve off captures whose first call is such a pass (occlusion): they hold
@@ -63,6 +74,13 @@ no record of their own frame's effects or pass.
 4. EffectsLayer builds a new take object on every render, so its redraw cache never hits; not ported (no cache).
 5. The module cases call `evaluateEffects` with a take that has no frameCount: a routed emitter then stands at its
    frame-0 place at every frame (the page passes the timeline's frameCount).
+6. `Math.min` and `Math.max` give NaN when either side is NaN (`js_min`, `js_max`): an emitter whose pose is NaN (a
+   take track without a frame count) splits its births by NaN and emits nothing, and its bounds read NaN.
+7. A take track without a frame count reads every array at index NaN: its vis hides the record, its lvl reads 1, its
+   hold and world read no hold, its pos and quat give a NaN place.
+8. A record whose effect has a preset is read raw (1.): when such a record lacks `wind`, `area` or `color` the JS
+   throws inside `evaluateEffects` (82 + 72 of the generated scenes); the port cannot throw and reads NaN there. A
+   stored record is normalized, so the page never holds one.
 
 ## Code made for one case (named by rule)
 

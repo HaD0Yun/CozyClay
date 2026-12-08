@@ -163,7 +163,8 @@ pub fn hidden_in_prepass(is_mesh: bool, is_line: bool, cutout: bool, no_ink: boo
 }
 
 /// `ownLines`: line geometry is a line the object already has, drawn in the look's ink (out of the colour draw and
-/// the prepass, into the mark pass) when it is visible on a layer the camera shows other than the editor's.
+/// the prepass, into the mark pass). The colour draw hides only the visible ones on a layer the camera shows other
+/// than the editor's: that layer test is the caller's.
 pub fn own_line(is_line: bool) -> bool {
 	is_line
 }
@@ -218,9 +219,16 @@ struct Finish {
 @group(0) @binding(4) var linearClamp: sampler;
 @group(0) @binding(5) var<uniform> u: Finish;
 
-@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-	var p = array<vec2<f32>, 3>(vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
-	return vec4<f32>(p[i], 0.0, 1.0);
+// FullScreenQuad's triangle and its uv (three: positions (-1, 3), (-1, -1), (3, -1), uv (0, 2), (0, 0), (2, 0)),
+// with y mirrored so the first row of the target is GL's bottom row: vUv is the interpolated uv, as the JS's is.
+struct QuadOut { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f32> };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> QuadOut {
+	var p = array<vec2<f32>, 3>(vec2(-1.0, -3.0), vec2(-1.0, 1.0), vec2(3.0, 1.0));
+	var t = array<vec2<f32>, 3>(vec2(0.0, 2.0), vec2(0.0, 0.0), vec2(2.0, 0.0));
+	var out: QuadOut;
+	out.position = vec4<f32>(p[i], 0.0, 1.0);
+	out.uv = t[i];
+	return out;
 }
 
 // a nearest lookup with clamp to edge (the prepass targets are NearestFilter, ClampToEdgeWrapping)
@@ -260,8 +268,8 @@ fn ink(vUv: vec2<f32>, x: vec2<f32>, y: vec2<f32>) -> f32 {
 	return smoothstep(0.1, 0.5, m);
 }
 
-@fragment fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
-	let vUv = frag.xy / vec2<f32>(u.width, u.height);
+@fragment fn fs(q: QuadOut) -> @location(0) vec4<f32> {
+	let vUv = q.uv;
 	var color = textureSampleLevel(tColor, linearClamp, vUv, 0.0).rgb;
 	let x = vec2<f32>(u.texel.x * u.lineWidth, 0.0); let y = vec2<f32>(0.0, u.texel.y * u.lineWidth);
 	let centerZ = depthAt(vUv);

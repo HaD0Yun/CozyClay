@@ -137,3 +137,19 @@ fn effects_time() {
 	}
 	println!("effects_time: {} cases, {:.2} ms per pass", cases.len(), t.elapsed().as_secs_f64() * 1000.0 / 5.0);
 }
+
+/// Generated effect scenes against the JS original (`CC_EFFECTS_GEN=<effects-gen.jsonl>`, written by the review's
+/// generator through simulate.js and state.js).
+#[test]
+fn effects_generated() {
+	let Some(path) = std::env::var_os("CC_EFFECTS_GEN") else {
+		eprintln!("effects_generated: skipped (CC_EFFECTS_GEN is not set)");
+		return;
+	};
+	let results = cc_gpu::effects::check_generated(std::path::Path::new(&path));
+	let differ: Vec<_> = results.iter().filter(|r| r.differs.is_some()).collect();
+	println!("effects_generated: {} of {} cases the same", results.len() - differ.len(), results.len());
+	for r in &differ {
+		println!("  {}: {}", r.case, r.differs.as_deref().unwrap_or(""));
+	}
+}

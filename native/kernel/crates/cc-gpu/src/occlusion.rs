@@ -23,17 +23,25 @@ pub const CACHED_SIZES: usize = 4;
 /// screen triangle) and three fragment entries: `occlusionPass` into the raw target (RGBA8, nearest),
 /// `blurPass` into the smooth target (RGBA8, linear), `compositePass` over the frame with blending
 /// src Zero, dst SrcColor (colour) and src Zero, dst One (alpha). Rows bottom up as GL: `position.xy` is
-/// `gl_FragCoord.xy`. The depth texture is the prepass's (UnsignedInt depth, nearest, clamp to edge).
+/// `gl_FragCoord.xy` (the targets' first row is GL's bottom row); vUv is interpolated over the viewport, as the JS's. The depth texture is the prepass's (UnsignedInt depth, nearest, clamp to edge).
 pub const WGSL: &str = r#"
-struct Occlusion { projection: mat4x4<f32>, inverseProjection: mat4x4<f32>, size: vec2<f32>, fog: vec2<f32>, clip: vec2<f32>, outSize: vec2<f32>, strength: f32, pad: f32 };
+struct Occlusion { projection: mat4x4<f32>, inverseProjection: mat4x4<f32>, size: vec2<f32>, fog: vec2<f32>, clip: vec2<f32>, strength: f32, pad: f32 };
 @group(0) @binding(0) var tDepth: texture_depth_2d;
 @group(0) @binding(1) var tOcclusion: texture_2d<f32>;
 @group(0) @binding(2) var linearClamp: sampler;
 @group(0) @binding(3) var<uniform> u: Occlusion;
 
-@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-	var p = array<vec2<f32>, 3>(vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
-	return vec4<f32>(p[i], 0.0, 1.0);
+// FullScreenQuad's triangle and its uv (three: positions (-1, 3), (-1, -1), (3, -1), uv (0, 2), (0, 0), (2, 0)),
+// with y mirrored so the first row of the target is GL's bottom row: vUv is the interpolated uv over the viewport, as
+// the JS's is.
+struct QuadOut { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f32> };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> QuadOut {
+	var p = array<vec2<f32>, 3>(vec2(-1.0, -3.0), vec2(-1.0, 1.0), vec2(3.0, 1.0));
+	var t = array<vec2<f32>, 3>(vec2(0.0, 2.0), vec2(0.0, 0.0), vec2(2.0, 0.0));
+	var out: QuadOut;
+	out.position = vec4<f32>(p[i], 0.0, 1.0);
+	out.uv = t[i];
+	return out;
 }
 fn depthAt(uv: vec2<f32>) -> f32 {
 	let size = vec2<f32>(textureDimensions(tDepth));
@@ -45,8 +53,8 @@ fn viewAtDepth(uv: vec2<f32>, depth: f32) -> vec3<f32> {
 }
 fn viewAt(uv: vec2<f32>) -> vec3<f32> { return viewAtDepth(uv, depthAt(uv)); }
 
-@fragment fn occlusionPass(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
-	let vUv = frag.xy / u.size;
+@fragment fn occlusionPass(q: QuadOut) -> @location(0) vec4<f32> {
+	let vUv = q.uv; let frag = q.position;
 	let depth = depthAt(vUv);
 	if (depth >= 1.0) { return vec4<f32>(1.0); }
 	let p = viewAtDepth(vUv, depth);
@@ -75,8 +83,8 @@ fn viewAt(uv: vec2<f32>) -> vec3<f32> { return viewAtDepth(uv, depthAt(uv)); }
 
 // three's perspectiveDepthToViewZ (packing chunk)
 fn viewZ(uv: vec2<f32>) -> f32 { let d = depthAt(uv); return (u.clip.x * u.clip.y) / ((u.clip.y - u.clip.x) * d - u.clip.y); }
-@fragment fn blurPass(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
-	let vUv = frag.xy / u.size;
+@fragment fn blurPass(q: QuadOut) -> @location(0) vec4<f32> {
+	let vUv = q.uv;
 	let z = viewZ(vUv); var total = 0.0; var weights = 0.0;
 	for (var x = -2; x <= 2; x++) { for (var y = -2; y <= 2; y++) {
 		let uv = vUv + vec2<f32>(f32(x), f32(y)) / u.size;
@@ -87,9 +95,9 @@ fn viewZ(uv: vec2<f32>) -> f32 { let d = depthAt(uv); return (u.clip.x * u.clip.
 	return vec4<f32>(vec3<f32>(total / max(weights, 1e-4)), 1.0);
 }
 
-@fragment fn compositePass(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
-	// drawn over the frame at its own size (outSize), reading the half-size smooth target filtered
-	let vUv = frag.xy / u.outSize;
+@fragment fn compositePass(q: QuadOut) -> @location(0) vec4<f32> {
+	// drawn over the frame in the pane's own viewport, reading the half-size smooth target filtered
+	let vUv = q.uv;
 	return vec4<f32>(vec3<f32>(mix(1.0, textureSampleLevel(tOcclusion, linearClamp, vUv, 0.0).r, u.strength)), 1.0);
 }
 "#;
@@ -97,7 +105,7 @@ fn viewZ(uv: vec2<f32>) -> f32 { let d = depthAt(uv); return (u.clip.x * u.clip.
 /// The pass's strength from the stage look's `ao` (`settings.strength`, used as `Math.min(1, strength)`); the pass is
 /// installed while ao > 0.
 pub fn occlusion_amount(ao: f64) -> f64 {
-	1f64.min(ao)
+	crate::effects::js_min(1.0, ao)
 }
 
 /// What the prepass leaves out (`leftOut`): `beautyOnly`, picture cards, sprites, points, lines, and a mesh with any
@@ -127,8 +135,8 @@ pub fn after_render(strength: f64, override_material: bool, perspective: bool, v
 		return None;
 	}
 	let half = if viewport[0] > 960.0 { 0.5 } else { 1.0 };
-	let width = 1f64.max(cc_doc::math::round(viewport[0] * half)) as u32;
-	let height = 1f64.max(cc_doc::math::round(viewport[1] * half)) as u32;
+	let width = crate::effects::js_max(1.0, cc_doc::math::round(viewport[0] * half)) as u32;
+	let height = crate::effects::js_max(1.0, cc_doc::math::round(viewport[1] * half)) as u32;
 	Some(OcclusionRun { width, height, projection: *projection, inverse_projection: crate::effects::invert(projection), fog: fog.unwrap_or([1e5, 2e5]), clip: [near, far], strength: occlusion_amount(strength) })
 }
 
@@ -191,7 +199,8 @@ pub fn check(inputs: &crate::cases::Inputs) -> Vec<crate::measure::CaseResult> {
 		let viewport = [target.num("width").unwrap_or(0.0), target.num("height").unwrap_or(0.0)];
 		let cam = &dump.camera;
 		let projection = crate::trace::m4(cam.get("projectionMatrix"));
-		let fog = dump.scene.get("fog").filter(|f| !f.is_null()).map(|f| [f.get("near").and_then(Value::as_f64).unwrap_or(f64::NAN), f.get("far").and_then(Value::as_f64).unwrap_or(f64::NAN)]);
+		// `fog?.near ?? 1e5`, `fog?.far ?? 2e5`
+		let fog = dump.scene.get("fog").filter(|f| !f.is_null()).map(|f| [f.get("near").and_then(Value::as_f64).unwrap_or(1e5), f.get("far").and_then(Value::as_f64).unwrap_or(2e5)]);
 		let perspective = cam.str("type") == Some("PerspectiveCamera");
 		let ours = after_render(ao, false, perspective, viewport, &projection, cam.num("near").unwrap_or(f64::NAN), cam.num("far").unwrap_or(f64::NAN), fog);
 		// the calls of the pass right after the beauty draw: prepass (scene, MeshBasicMaterial), occlusion, blur, composite

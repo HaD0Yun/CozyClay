@@ -27,13 +27,21 @@ pub const WGSL: &str = r#"
 @group(0) @binding(1) var tDepth: texture_depth_2d;
 @group(0) @binding(2) var linearClamp: sampler;
 struct CompositeOut { @location(0) color: vec4<f32>, @builtin(frag_depth) depth: f32 };
-@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-	var p = array<vec2<f32>, 3>(vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
-	return vec4<f32>(p[i], 0.0, 1.0);
+// FullScreenQuad's triangle and its uv (three: positions (-1, 3), (-1, -1), (3, -1), uv (0, 2), (0, 0), (2, 0)),
+// with y mirrored so the first row of the target is GL's bottom row: vUv is the interpolated uv over the viewport, as
+// the JS's is.
+struct QuadOut { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f32> };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> QuadOut {
+	var p = array<vec2<f32>, 3>(vec2(-1.0, -3.0), vec2(-1.0, 1.0), vec2(3.0, 1.0));
+	var t = array<vec2<f32>, 3>(vec2(0.0, 2.0), vec2(0.0, 0.0), vec2(2.0, 0.0));
+	var out: QuadOut;
+	out.position = vec4<f32>(p[i], 0.0, 1.0);
+	out.uv = t[i];
+	return out;
 }
-@fragment fn fs(@builtin(position) frag: vec4<f32>) -> CompositeOut {
+@fragment fn fs(q: QuadOut) -> CompositeOut {
 	let size = vec2<f32>(textureDimensions(tColor));
-	let uv = frag.xy / size;
+	let uv = q.uv;
 	var out: CompositeOut;
 	out.color = textureSampleLevel(tColor, linearClamp, uv, 0.0);
 	out.depth = textureLoad(tDepth, clamp(vec2<i32>(floor(uv * size)), vec2<i32>(0), vec2<i32>(size) - 1), 0);
