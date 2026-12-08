@@ -1,41 +1,38 @@
-// The viewport canvas drawn by the kernel (page switch COZYCLAY_KERNEL_VIEW=1): a canvas laid over the main pane of
-// the three.js canvas, showing the Rust session's picture (cc-viewport: cc-view's draw, cc-gpu on WebGPU). It takes no
-// pointer events: the page's DOM events still reach the window and the canvas listeners, and the session takes them
-// first (view-shadow.js). The three.js canvas keeps running under it (its pickers, the shot inset, pose editing).
-
-/** The main pane's rectangle in CSS pixels (`__cozyclay.mainPane`), or the engine canvas's when there is none. */
-function paneRect() {
-	const pane = globalThis.__cozyclay?.mainPane ?? document.querySelector("canvas[data-engine]");
-	const r = pane?.getBoundingClientRect?.();
-	return r && r.width > 0 && r.height > 0 ? r : null;
-}
+// The viewport canvas drawn by the kernel (page switch COZYCLAY_KERNEL_VIEW=1): the page's one viewport canvas, in
+// the stage where the three.js canvas stood (App.jsx's host element), the same size (the stage's box, its drawing
+// buffer that box times the device pixel ratio, as the three.js canvas had it), marked `data-engine` as that canvas
+// was, so the page's hooks and tools find it the same way. It takes the pointer (view-shadow.js listens on it). It
+// shows the Rust session's picture (cc-viewport: cc-view's draw, cc-gpu on WebGPU) in the main pane's rectangle.
 
 /**
- * A painter for the session `view` of `kernel` (view-wasm.js): `request()` asks for a paint (one at a time, the last
- * request wins), `paintNow()` paints and answers the paint's record, `remove()` takes the canvas away.
+ * A painter for the session `view` of `kernel` (view-wasm.js) in `host`: `request()` asks for a paint (one at a
+ * time, the last request wins), `paintNow()` paints and answers the paint's record, `fit()` sizes the drawing buffer
+ * to the canvas box (answers whether it changed), `remove()` takes the canvas away.
  */
-export function kernelCanvas({ kernel, view }) {
-	const engine = document.querySelector("canvas[data-engine]");
+export function kernelCanvas({ kernel, view, host }) {
 	const canvas = document.createElement("canvas");
+	canvas.dataset.engine = "cc-viewport";
 	canvas.dataset.kernelView = "1";
-	Object.assign(canvas.style, { position: "fixed", pointerEvents: "none", left: "0px", top: "0px", width: "0px", height: "0px" });
-	// right after the engine canvas: above it, under every overlay the page puts after it
-	if (engine?.parentNode) engine.parentNode.insertBefore(canvas, engine.nextSibling);
-	else document.body.appendChild(canvas);
+	// the three.js canvas's own box (react-three-fiber: a block that fills its container)
+	Object.assign(canvas.style, { display: "block", width: "100%", height: "100%", touchAction: "none" });
+	host.appendChild(canvas);
 	const context = canvas.getContext("2d");
 	let painting = null, wanted = false, last = null, failed = null, paints = 0;
-	const place = () => {
-		const r = paneRect();
-		if (!r) return;
-		Object.assign(canvas.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px` });
-	};
+	function fit() {
+		const b = canvas.getBoundingClientRect(), dpr = globalThis.devicePixelRatio || 1;
+		const w = Math.max(1, Math.round(b.width * dpr)), h = Math.max(1, Math.round(b.height * dpr));
+		if (canvas.width === w && canvas.height === h) return false;
+		canvas.width = w; canvas.height = h;
+		return true;
+	}
+	fit();
 	async function paintNow() {
-		place();
 		try {
 			const p = await kernel.paint(view);
-			if (canvas.width !== p.width) canvas.width = p.width;
-			if (canvas.height !== p.height) canvas.height = p.height;
-			context.putImageData(new ImageData(new Uint8ClampedArray(p.rgba.buffer, p.rgba.byteOffset, p.rgba.byteLength), p.width, p.height), 0, 0);
+			// the picture is the main pane's: put where that pane lies on the canvas
+			const pane = globalThis.__cozyclay?.mainPane?.getBoundingClientRect?.(), box = canvas.getBoundingClientRect(), dpr = globalThis.devicePixelRatio || 1;
+			const dx = pane ? Math.round((pane.x - box.x) * dpr) : 0, dy = pane ? Math.round((pane.y - box.y) * dpr) : 0;
+			context.putImageData(new ImageData(new Uint8ClampedArray(p.rgba.buffer, p.rgba.byteOffset, p.rgba.byteLength), p.width, p.height), dx, dy);
 			const { rgba, ...record } = p;
 			last = record; failed = null; paints += 1;
 		} catch (error) {
@@ -52,12 +49,11 @@ export function kernelCanvas({ kernel, view }) {
 		})();
 		return painting;
 	}
-	addEventListener("resize", request);
 	return {
-		canvas, request, paintNow,
+		canvas, request, paintNow, fit,
 		/** Resolves when no paint is in flight. */
 		idle: () => painting ?? Promise.resolve(),
 		info: () => ({ last, failed, paints }),
-		remove() { removeEventListener("resize", request); canvas.remove(); },
+		remove() { canvas.remove(); },
 	};
 }

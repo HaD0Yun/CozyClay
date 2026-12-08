@@ -11,6 +11,9 @@
 //! follows the playhead into a shot with keys; a gap keeps it), the plan camera, the frame, look-through and playback.
 #![allow(dead_code, unused_imports, unused_variables)]
 
+use crate::camera::controls::{set_rotation, update_world};
+use crate::camera::three_math::{orthographic_projection, perspective_projection};
+use crate::camera::viewport_visible_rect::{update_visible_view_offset, visible_view_offset, Chrome, DomRect};
 use crate::camera::{self, CameraCtx, Claim, EditorEye};
 use crate::handles::{self, HandleCtx, Handles};
 use crate::oracle;
@@ -225,6 +228,126 @@ impl Studio {
 		out.set("cameras", Value::obj(vec![("editor", oracle::cam_value(&Some(self.eye.cam.clone()))), ("active", oracle::cam_value(&Some(active))), ("shot", oracle::cam_value(&Some(shot.clone())))]));
 		out.set("exportCamera", camera::shot_camera::export_camera_from(&shot, self.scene(), &self.shot_scene(), self.frame as f64));
 		out
+	}
+}
+
+/// What the page gives at open when no three.js viewport made the cameras (bind-input, PORT-BIND.md): the chrome
+/// around the canvas (viewport-visible-rect.js reads `.studio-left-column`, `.studio-right-column`, `.topbar`,
+/// `.studio-dock-slot`), the plan's zoom (`workspaceLayout.planZoom`) and the active character (cast.js `activeChar`).
+#[derive(Debug, Clone, Default)]
+pub struct PageStart {
+	pub chrome: Chrome,
+	pub plan_zoom: Option<f64>,
+	pub active_character: Option<String>,
+}
+
+/// The cameras' first pose, as the mounted scene gave them (App.jsx's `<PerspectiveCamera>` and `<OrthographicCamera>`
+/// props, then the components that moved them before the first frame was read).
+fn perspective_at(position: [f64; 3], fov: f64, aspect: f64) -> CamState {
+	let far = crate::scene::world_scale::WORLD.camera_far;
+	let mut cam = CamState {
+		kind: "PerspectiveCamera".into(),
+		position,
+		quaternion: [0.0, 0.0, 0.0, 1.0],
+		up: [0.0, 1.0, 0.0],
+		world: [0.0; 16],
+		projection: perspective_projection(fov, aspect, 0.1, far, 1.0, None).e,
+		fov: Some(fov),
+		aspect: Some(aspect),
+		near: 0.1,
+		far,
+		zoom: 1.0,
+		ortho: None,
+		view_offset: None,
+	};
+	update_world(&mut cam);
+	cam
+}
+
+/// The plan camera: App.jsx `<OrthographicCamera near 0.1 far 80 position [0, 24, 0] rotation [-PI / 2, 0, 0]>`, then
+/// dualview's `applyPlanView(planCam, { x: 0, z: 0, zoom: planZoom }, planPane.w / planPane.h)` (the plan pane is the
+/// inset; a hidden inset is 0 x 0, so its aspect is NaN, as the JS leaves it).
+fn plan_camera(setup: &Setup, plan_zoom: f64) -> CamState {
+	use crate::handles::plan_navigation::{apply_plan_view, PlanView};
+	let world_position = crate::scene::world_scale::WORLD.position;
+	let aspect = setup.inset_pane[2] / setup.inset_pane[3];
+	let f = apply_plan_view(&PlanView { x: 0.0, z: 0.0, zoom: plan_zoom }, aspect, world_position);
+	let mut cam = CamState {
+		kind: "OrthographicCamera".into(),
+		position: [f.x, 24.0, f.z],
+		quaternion: [0.0, 0.0, 0.0, 1.0],
+		up: [0.0, 1.0, 0.0],
+		world: [0.0; 16],
+		projection: orthographic_projection([f.left, f.right, f.top, f.bottom], 0.1, 80.0, 1.0, None).e,
+		fov: None,
+		aspect: None,
+		near: 0.1,
+		far: 80.0,
+		zoom: 1.0,
+		ortho: Some([f.left, f.right, f.top, f.bottom]),
+		view_offset: None,
+	};
+	set_rotation(&mut cam, -cc_doc::math::PI / 2.0, 0.0, 0.0);
+	cam
+}
+
+/// dualview.jsx `updateVisibleViewOffsets` for the editor camera: the view offset that centres the picture in the part
+/// of the canvas no chrome covers, at the main pane's aspect.
+pub fn visible_offset(cam: &mut CamState, setup: &Setup, chrome: &Chrome) {
+	let aspect = setup.main_pane[2] / setup.main_pane[3];
+	let offset = visible_view_offset(Some(DomRect::from_rect(setup.canvas)), chrome, aspect);
+	update_visible_view_offset(cam, offset, aspect);
+}
+
+impl Studio {
+	/// The session on a page whose three.js viewport is not mounted: the cameras made here as the mounted scene made
+	/// them (the editor at App.jsx's props, then `EditorCamSeed` on the active character, then the visible view
+	/// offset; the shot camera at ShotRig's preset seed, which the first settle follows into the playhead's shot; the
+	/// plan camera), the rest of `s` (selection, history, frame, document) as the page holds it.
+	pub fn fresh(setup: &Setup, s: &ViewState, start: &PageStart) -> Studio {
+		let scene = s.doc.get("scene").unwrap_or(&Value::Null);
+		let rows = scene.path(&["stage", "characters"]).and_then(Value::as_arr).unwrap_or(&[]);
+		// cast.js: `characters.find(entry => entry.id === activeCharacterId) ?? characters[0]`
+		let subject = start.active_character.as_deref().and_then(|id| rows.iter().find(|r| r.get("id").and_then(Value::as_str) == Some(id))).or(rows.first());
+		let aspect = setup.main_pane[2] / setup.main_pane[3];
+		let mut eye = EditorEye::from_cam(&perspective_at([3.6, 2.7, 5.4], 55.0, aspect));
+		camera::stage_canvas_rigs::editor_cam_seed(&mut eye, subject);
+		visible_offset(&mut eye.cam, setup, &start.chrome);
+		let shot = camera::shot_camera::seed_shot_camera(scene);
+		let state = ViewState {
+			editor: Some(eye.cam.clone()),
+			active: Some(if s.look_through_shot { shot.clone() } else { eye.cam.clone() }),
+			shot: Some(shot),
+			plan: Some(plan_camera(setup, start.plan_zoom.unwrap_or(1.0))),
+			active_is: if s.look_through_shot { "shot" } else { "editor" }.to_string(),
+			..s.clone()
+		};
+		let mut studio = Studio::seeded(setup, &state);
+		studio.eye.yaw = eye.yaw;
+		studio.eye.pitch = eye.pitch;
+		// the frames drawn before the page is read: MoveRig and FollowCamRig move the shot camera to the playhead
+		studio.settle();
+		studio
+	}
+
+	/// The page's layout changed (a window resize, a pane or panel resized): the session's rectangles and the editor
+	/// camera's visible view offset, as DualRender sets them on the next frame.
+	pub fn resize(&mut self, setup: Setup, chrome: &Chrome) {
+		self.setup = setup;
+		visible_offset(&mut self.eye.cam, &self.setup, chrome);
+	}
+
+	/// FlyControls `endGesture()` with no pointer (window `blur`, the pointer lock lost): the held navigation ends,
+	/// its keys are dropped and the cursor cleared.
+	pub fn blur(&mut self) {
+		if self.eye.gesture.is_none() {
+			return;
+		}
+		self.eye.gesture = None;
+		self.eye.keys.clear();
+		self.eye.cursor = String::new();
+		self.eye.flying = false;
+		self.cursor = String::new();
 	}
 }
 

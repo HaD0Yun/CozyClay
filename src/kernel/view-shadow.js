@@ -1,46 +1,88 @@
-// The Studio viewport's session in Rust (cc-view, through WASM) beside the three.js viewport, under the page switch
-// COZYCLAY_KERNEL_VIEW=1. It is opened from what the page shows (the viewport's setup and state, in the screen
-// oracle's shapes), takes every pointer, wheel and key event the window gets in the capture phase, before the page's
-// own listeners, and the playhead's moves, and answers its own state and draw (window.__cozyclayKernelView), so the two
-// viewports can be compared on the same gestures. The session's picture is drawn by the kernel's renderer (cc-gpu on
-// WebGPU) into a canvas over the main pane (view-canvas.js), repainted after every change it takes. The session opens
-// by itself once the page's project is up (view-page.js), or when a tool calls `open`. Pose and IK editing, the shot
-// inset and the pickers the page's own panels use stay on three.js.
+// The Studio viewport on the kernel (page switch COZYCLAY_KERNEL_VIEW=1): three.js is not mounted; the viewport is the
+// Rust session (cc-view through WASM, crate cc-viewport) drawn by the kernel's renderer (cc-gpu on WebGPU) into the
+// page's one viewport canvas (view-canvas.js), which takes the pointer. The session opens by itself once the page's
+// project is up (view-page.js; it makes the cameras as the mounted scene made them), takes the canvas's pointer and
+// wheel events, the window's keys and focus, the playhead and the layout (view-events.js, cc-view
+// page/slots/input.rs), and answers its state: the canvas cursor, the selection the hierarchy panel shows (App's
+// `select`), the edits its gestures make (shown in the page's stores as one composed edit, page-adapter.js, which the
+// scene kernel's bridge takes as a patch), the QA hooks the screen tools read (the cameras of window.__cozyclay,
+// __gizmoHandles, __characterGizmoHandles, __objectPick) and window.__cozyclayKernelView. The page's bind slots
+// (./bind/index.js installAll) are installed once the session is open.
 import { loadViewWasm } from "./view-wasm.js";
-import { frameEvent, viewEvent } from "./view-events.js";
+import { frameEvent, resizeEvent, selectEvent, viewEvent } from "./view-events.js";
 import { kernelCanvas } from "./view-canvas.js";
-import { pageReady, readDoc, readSetup, readState } from "./view-page.js";
+import { pageReady, readChrome, readDoc, readSetup, readStart, readState } from "./view-page.js";
+import { pageAdapter } from "./page-adapter.js";
+import { installAll } from "./bind/index.js";
 
-const DOM_EVENTS = ["pointerdown", "pointermove", "pointerup", "wheel", "keydown", "keyup"];
 let installs = 0;
 
+/** The scene graph a reader of `editorCam.parent` walks: none is mounted, so it holds nothing. */
+const NO_SCENE = Object.freeze({ isScene: true, background: null, fog: null, children: [], updateMatrixWorld() {}, traverse() {} });
+
+/** A camera of the session's state (the oracle's camera shape) as the fields a three.js camera reader takes. */
+function cameraOf(c) {
+	if (!c) return null;
+	const v = c.viewOffset;
+	return {
+		isCamera: true, type: c.type, parent: NO_SCENE,
+		position: { toArray: () => c.position.slice() }, quaternion: { toArray: () => c.quaternion.slice() }, up: { toArray: () => c.up.slice() },
+		matrixWorld: { elements: c.world.map(n => n ?? NaN) }, projectionMatrix: { elements: c.projection.map(n => n ?? NaN) },
+		fov: c.fov ?? undefined, aspect: c.aspect ?? undefined, near: c.near, far: c.far, zoom: c.zoom,
+		left: c.left ?? undefined, right: c.right ?? undefined, top: c.top ?? undefined, bottom: c.bottom ?? undefined,
+		view: v ? { enabled: true, ...v } : null,
+	};
+}
+
 /**
- * Installs the session's listeners and its QA hook. `frameNow()` reads the page's playhead. Answers the uninstall.
- * The session opens when `open(setup, state)` is called (the hook; the page or a tool reads both from the page).
+ * Installs the kernel viewport in `host` (App.jsx's element where the three.js canvas stood). `frameNow()` reads the
+ * page's playhead; `select(id)` shows a hierarchy selection in the page (App's `selectHierarchy`; null: none);
+ * `layout()` answers `{ planZoom }`. Answers the uninstall.
  */
-export async function installKernelView({ frameNow = () => globalThis.__cozyclay?.tlFrame ?? 0, view = `main-${++installs}`, target = globalThis, appContext = null } = {}) {
+export async function installKernelView({ host, appContext = null, frameNow = () => globalThis.__cozyclay?.tlFrame ?? 0, select = null, layout = () => ({}), view = `main-${++installs}` } = {}) {
 	const kernel = await loadViewWasm();
+	const painter = kernelCanvas({ kernel, view, host });
+	const canvas = painter.canvas;
 	let opened = false, frame = null, last = null, inputs = 0, failed = null, moves = [], told = false, autoOpening = false;
-	// the kernel's renderer on the browser's WebGPU device, and its canvas over the main pane
-	let gpu = null, gpuFailed = null, painter = null;
-	if (globalThis.document && globalThis.navigator?.gpu) {
-		try { gpu = await kernel.startGpu(); painter = kernelCanvas({ kernel, view }); }
-		catch (error) { gpuFailed = String(error?.message ?? error); console.warn("kernel view: the WebGPU device did not start; the three.js canvas stays in view", error); }
+	let gpu = null, gpuFailed = null, unbind = null, laidOut = null, shims = null, pressDoc = null, held = false, at = null;
+	if (globalThis.navigator?.gpu) {
+		try { gpu = await kernel.startGpu(); }
+		catch (error) { gpuFailed = String(error?.message ?? error); console.warn("kernel view: the WebGPU device did not start; the viewport is not drawn", error); }
 	} else gpuFailed = "this page has no WebGPU (navigator.gpu)";
-	const repaint = () => { if (opened && painter) void painter.request(); };
-	const send = events => {
-		if (!opened || !events.length) return;
-		try { last = kernel.view("view.input", { view, events }); inputs += events.length; moves.push(...last.moves); repaint(); }
-		catch (error) { failed = String(error?.message ?? error); console.warn("kernel view: an input did not reach the session", error); }
-	};
-	// opens on the page by itself once its project is up, unless a tool opened it first
-	const autoOpen = async () => {
-		if (opened || told || autoOpening || !globalThis.document || !pageReady()) return;
-		autoOpening = true;
-		try { const state = await readState(); if (!told) hook.open(readSetup(), state, { auto: true }); }
-		catch (error) { failed = String(error?.message ?? error); }
-		finally { autoOpening = false; }
-	};
+	const repaint = () => { if (opened && gpu) void painter.request(); };
+	const page = appContext ? pageAdapter(appContext) : null;
+	const text = value => JSON.stringify(value ?? null);
+
+	/** What the session answered: the canvas cursor, the selection and edits shown in the page, the pointer lock. */
+	function answered(state, { released = false } = {}) {
+		const before = last;
+		last = state;
+		shims = null;
+		canvas.style.cursor = state.cursor ?? "";
+		if (select && before && text(before.selection) !== text(state.selection)) {
+			try { select(state.selection[0] ?? null); } catch (error) { failed = String(error?.message ?? error); }
+		}
+		// a gesture's edit, shown in the page's stores as one entry when the gesture ends
+		if (released && page && pressDoc !== null && pressDoc !== text(state.doc)) {
+			try { page.apply(state.doc.scene); } catch (error) { failed = String(error?.message ?? error); console.warn("kernel view: the page did not take the viewport's edit", error); }
+		}
+		if (released) pressDoc = null;
+		repaint();
+	}
+	function send(events, how = {}) {
+		if (!opened || !events.length) return null;
+		try {
+			const answer = kernel.view("view.event", { view, events });
+			inputs += events.length;
+			moves.push(...answer.moves);
+			answered(answer.state, how);
+			return answer;
+		} catch (error) {
+			failed = String(error?.message ?? error);
+			console.warn("kernel view: an input did not reach the session", error);
+			return null;
+		}
+	}
 	// the playhead first: an event is made at the frame the page shows
 	const playhead = () => {
 		const now = frameNow();
@@ -48,30 +90,120 @@ export async function installKernelView({ frameNow = () => globalThis.__cozyclay
 		frame = now;
 		return [frameEvent(now)];
 	};
-	const listener = event => {
-		const shaped = viewEvent(event);
-		send([...playhead(), ...(shaped ? [shaped] : [])]);
+	// the layout: the session's rectangles follow the page's (a window or a pane resized)
+	const layoutNow = () => ({ setup: readSetup(), chrome: readChrome() });
+	const relayout = () => {
+		if (!opened) return [];
+		painter.fit();
+		const now = layoutNow(), key = text(now);
+		if (key === laidOut) return [];
+		laidOut = key;
+		return [resizeEvent(now.setup, now.chrome)];
 	};
-	for (const type of DOM_EVENTS) target.addEventListener?.(type, listener, { capture: true, passive: true });
-	let raf = 0;
+
+	// FlyControls asks for the pointer lock during a held navigation: the cursor stands still and the moves come as
+	// movementX/Y, added to where the pointer was
+	const locked = () => document.pointerLockElement === canvas;
+	const lock = navigating => {
+		if (navigating && !held) {
+			held = true;
+			try { const r = canvas.requestPointerLock?.(); r?.catch?.(() => {}); } catch { /* refused: the moves keep their positions */ }
+		} else if (!navigating && held) {
+			held = false;
+			if (locked()) document.exitPointerLock();
+		}
+	};
+	const onPointer = event => {
+		if (!opened) return;
+		if (event.type === "pointermove" && locked() && at) at = { x: at.x + (event.movementX || 0), y: at.y + (event.movementY || 0) };
+		else at = { x: event.clientX, y: event.clientY };
+		const shaped = viewEvent(event, at);
+		if (!shaped) return;
+		if (event.type === "pointerdown") {
+			pressDoc ??= text(last?.doc);
+			try { canvas.setPointerCapture(event.pointerId); } catch { /* the pointer is gone */ }
+		}
+		const answer = send([...playhead(), ...relayout(), shaped], { released: event.type === "pointerup" });
+		if (answer) lock(Boolean(answer.navigating));
+		if (event.type === "pointerup" && canvas.hasPointerCapture?.(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+	};
+	const onWheel = event => {
+		if (!opened) return;
+		event.preventDefault();
+		send([...playhead(), ...relayout(), viewEvent(event)]);
+	};
+	const onKey = event => {
+		const shaped = viewEvent(event);
+		if (!shaped) return;
+		const before = text(last?.doc);
+		send([...playhead(), shaped]);
+		// a key's edit (Delete, Ctrl+D, undo): App's own key handler runs after this capture listener and may make the
+		// same edit in the stores; once it has, the stores are shown the session's document (only what still differs)
+		if (page && last && text(last.doc) !== before) setTimeout(() => {
+			try { page.apply(last.doc.scene); } catch (error) { failed = String(error?.message ?? error); }
+		}, 0);
+	};
+	const onBlur = () => { send([{ type: "blur" }]); lock(false); };
+	const onLockChange = () => { if (!locked() && held) { held = false; send([{ type: "blur" }]); } else if (locked() && !held) document.exitPointerLock(); };
+	const onContextMenu = event => event.preventDefault();
+	for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) canvas.addEventListener(type, onPointer);
+	canvas.addEventListener("wheel", onWheel, { passive: false });
+	canvas.addEventListener("contextmenu", onContextMenu);
+	globalThis.addEventListener("keydown", onKey, { capture: true });
+	globalThis.addEventListener("keyup", onKey, { capture: true });
+	globalThis.addEventListener("blur", onBlur);
+	document.addEventListener("pointerlockchange", onLockChange);
+
+	// opens on the page by itself once its project is up, unless a tool opened it first
+	const autoOpen = async () => {
+		if (opened || told || autoOpening || !pageReady()) return;
+		autoOpening = true;
+		try { const state = await readState(); if (!told && !opened) hook.open(readSetup(), state, { auto: true }); }
+		catch (error) { failed = String(error?.message ?? error); }
+		finally { autoOpening = false; }
+	};
 	// a document the page loaded (another project, a file opened): the session takes the document as the page holds
-	// it now. Commits, undo and redo are left to the session: the viewport's own gestures and keys make them, and the
-	// session made the same edit itself (a panel's commit is not taken yet: PORT-page.md, not done)
+	// it now (a panel's commit after load is the panels' slot, view.commit)
 	let reading = null;
 	const stopSettled = appContext?.onDocumentSettled?.(kind => {
-		if (kind !== "load" || !opened || !globalThis.document || !pageReady()) return;
+		if (kind !== "load" || !opened || !pageReady()) return;
 		reading = (reading ?? Promise.resolve()).then(() => readDoc()).then(doc => { hook.doc(doc); }, error => { failed = String(error?.message ?? error); }).finally(() => { reading = null; });
 	}) ?? null;
-	const tick = () => { void autoOpen(); send(playhead()); raf = globalThis.requestAnimationFrame?.(tick) ?? 0; };
+	let raf = 0;
+	const tick = () => { void autoOpen(); send([...playhead(), ...relayout()]); raf = globalThis.requestAnimationFrame?.(tick) ?? 0; };
 	raf = globalThis.requestAnimationFrame?.(tick) ?? 0;
+	const resized = () => send(relayout());
+	globalThis.addEventListener("resize", resized);
+
+	const cameras = () => {
+		if (!last) return null;
+		if (!shims) {
+			const c = last.cameras, editor = cameraOf(c.editor), shot = cameraOf(c.shot);
+			shims = { editor, shot, plan: cameraOf(c.plan), active: last.activeIs === "shot" ? shot : last.activeIs === "editor" ? editor : cameraOf(c.active) };
+		}
+		return shims;
+	};
+	const handlesOf = key => () => (last?.[key] ?? []).map(h => ({ ...h }));
+	globalThis.__gizmoHandles = handlesOf("handles");
+	globalThis.__characterGizmoHandles = handlesOf("charHandles");
+	globalThis.__objectPick = (x, y) => (opened ? kernel.view("view.pick", { view, x, y }) : null);
+
 	const hook = globalThis.__cozyclayKernelView = {
-		/** Opens (or opens again) the session on what the page shows now. */
+		/** Opens (or opens again) the session on what the page shows now; a state without cameras: the session makes them. */
 		open(setup, state, { auto = false } = {}) {
 			if (!auto) told = true;
-			const answer = kernel.view("view.open", { view, setup, state });
-			opened = true; frame = state?.frame ?? frameNow(); last = { state: answer.state, moves: [] }; failed = null; moves = [];
-			repaint();
+			const answer = kernel.view("view.open", { view, setup, state, ...readStart(layout()) });
+			opened = true; frame = state?.frame ?? frameNow(); failed = null; moves = []; laidOut = text(layoutNow());
+			answered(answer.state);
+			unbind ??= installAll({ view, appContext, call: async (method, params = {}) => kernel.view(method, { view, ...params }) });
 			return answer.state;
+		},
+		/** A camera of the session (`editor`, `active`, `shot`, `plan`), as window.__cozyclay hands it out. */
+		camera: name => cameras()?.[name] ?? null,
+		/** The hierarchy panel selected `id`: the session selects it too (nothing when it holds that selection). */
+		select(id) {
+			if (!opened || text(last?.selection) === text(id ? [id] : [])) return;
+			send([selectEvent(id)]);
 		},
 		/** The session's state now (the oracle's state shape). */
 		state: () => (opened ? kernel.view("view.state", { view }).state : null),
@@ -80,20 +212,29 @@ export async function installKernelView({ frameNow = () => globalThis.__cozyclay
 		/** The draw at the playhead (the oracle's draw shape). */
 		draw: () => (opened ? kernel.view("view.draw", { view }) : null),
 		/** The page's stores changed outside the viewport: the session takes the document as it is now. */
-		doc: doc => { if (!opened) return null; const state = kernel.view("view.doc", { view, doc }).state; repaint(); return state; },
+		doc: doc => { if (!opened) return null; const state = kernel.view("view.doc", { view, doc }).state; answered(state); return state; },
 		/** Paints the session now with the kernel's renderer; answers the paint's record (sign, size, report) or the failure. */
-		paint: async () => (painter && opened ? painter.paintNow() : { last: null, failed: gpuFailed ?? "the session is not open", paints: 0 }),
+		paint: async () => (gpu && opened ? painter.paintNow() : { last: null, failed: gpuFailed ?? "the session is not open", paints: 0 }),
 		/** Resolves when no paint is in flight. */
-		painted: () => painter?.idle() ?? Promise.resolve(),
-		info: () => ({ opened, inputs, frame, failed, gpu, gpuFailed, canvas: painter?.info() ?? null }),
+		painted: () => painter.idle(),
+		info: () => ({ opened, inputs, frame, failed, gpu, gpuFailed, canvas: painter.info(), mounted: "kernel" }),
 		kernel,
 	};
 	return () => {
-		for (const type of DOM_EVENTS) target.removeEventListener?.(type, listener, { capture: true });
+		for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) canvas.removeEventListener(type, onPointer);
+		canvas.removeEventListener("wheel", onWheel);
+		canvas.removeEventListener("contextmenu", onContextMenu);
+		globalThis.removeEventListener("keydown", onKey, { capture: true });
+		globalThis.removeEventListener("keyup", onKey, { capture: true });
+		globalThis.removeEventListener("blur", onBlur);
+		globalThis.removeEventListener("resize", resized);
+		document.removeEventListener("pointerlockchange", onLockChange);
 		if (raf) globalThis.cancelAnimationFrame?.(raf);
-		painter?.remove();
+		unbind?.();
+		painter.remove();
 		stopSettled?.();
 		try { if (opened) kernel.view("view.close", { view }); } catch { /* the module went with the page */ }
+		for (const name of ["__gizmoHandles", "__characterGizmoHandles", "__objectPick"]) delete globalThis[name];
 		if (globalThis.__cozyclayKernelView === hook) delete globalThis.__cozyclayKernelView;
 	};
 }

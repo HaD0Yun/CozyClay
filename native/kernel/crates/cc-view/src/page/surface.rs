@@ -4,7 +4,9 @@
 //!
 //! Methods (params; the answer):
 //! - `view.open`   { view, setup, state }: a session from the page around the viewport (oracle `setup`) and what it
-//!                 shows now (oracle `state`, with `doc` `{ activeSceneId, scene }`); answers { view, state }.
+//!                 shows now (oracle `state`, with `doc` `{ activeSceneId, scene }`); answers { view, state }. A state
+//!                 without cameras (three.js not mounted) opens a session that makes them (`Studio::fresh`), with
+//!                 `chrome`, `planZoom` and `activeCharacter` from the page (`slots/input.rs page_start`).
 //! - `view.input`  { view, events: [oracle case events], settle = true }: the events in the order the page got
 //!                 them (one call per event or many); answers { state, moves } (moves: the editor camera after each
 //!                 move while a button is held, as the oracle reads them).
@@ -12,6 +14,7 @@
 //!                 kernel bridge showed): the session takes the document as it is now; answers { state }.
 //! - `view.state`  { view }: answers { state }.
 //! - `view.draw`   { view, frame? }: the draw at the playhead (or `frame`, which moves it) in the oracle's draw shape.
+//! - `view.pick`   { view, x, y }: `__objectPick(x, y)`, the hierarchy id under a window pixel (null: none).
 //! - `view.close`  { view }.
 //! Errors are `Err(text)`: the WASM layer answers them as INVALID_ARGUMENT.
 #![allow(dead_code)]
@@ -28,7 +31,7 @@ thread_local! {
 }
 
 /// The methods this surface answers (a WASM router sends these here).
-pub const METHODS: [&str; 6] = ["view.open", "view.input", "view.doc", "view.state", "view.draw", "view.close"];
+pub const METHODS: [&str; 7] = ["view.open", "view.input", "view.doc", "view.state", "view.draw", "view.pick", "view.close"];
 
 fn name_of(params: &Value) -> String {
 	params.get("view").and_then(Value::as_str).unwrap_or("main").to_string()
@@ -54,11 +57,13 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 		"view.open" => {
 			let setup = oracle::parse_setup(params.get("setup").ok_or("view.open needs \"setup\"")?);
 			let raw = params.get("state").ok_or("view.open needs \"state\"")?;
-			if raw.path(&["cameras", "editor"]).map_or(true, Value::is_null) {
-				return Err("view.open: the state has no editor camera".into());
-			}
 			let start = oracle::parse_state(raw, None);
-			let studio = Studio::seeded(&setup, &start);
+			// no editor camera: the page has no three.js viewport, the session makes the cameras (bind-input)
+			let studio = if raw.path(&["cameras", "editor"]).map_or(true, Value::is_null) {
+				Studio::fresh(&setup, &start, &crate::page::slots::input::page_start(params))
+			} else {
+				Studio::seeded(&setup, &start)
+			};
 			let state = state_of(&studio);
 			VIEWS.with(|views| views.borrow_mut().insert(name.clone(), studio));
 			Ok(Value::obj(vec![("view", Value::str(name)), ("state", state)]))
@@ -106,6 +111,10 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 				}
 				s.draw()
 			})
+		}
+		"view.pick" => {
+			let (x, y) = (params.get("x").and_then(Value::as_f64).unwrap_or(f64::NAN), params.get("y").and_then(Value::as_f64).unwrap_or(f64::NAN));
+			with(&name, |s| crate::page::slots::input::pick(s, x, y).map_or(Value::Null, Value::str))
 		}
 		"view.close" => Ok(Value::obj(vec![("closed", Value::Bool(VIEWS.with(|views| views.borrow_mut().remove(&name).is_some())))])),
 		// PORT-BIND.md: the page's entry points, each answered by its slot
