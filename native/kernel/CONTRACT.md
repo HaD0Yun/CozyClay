@@ -877,6 +877,11 @@ plays; nothing new in the document.
   tracks are not read by `cc_doc::route` (cc-body reads them).
 - The instruction (`bin/agent/box-script-spec.mjs`, last section): BOX_KERNEL_SPEC and HUMAN_KERNEL_SPEC gain two lines
   after the `read:` line (the human one offers with() for things only); the page path's BOX_SCRIPT_SPEC does not.
+- Repaired in review: in a human project a thing read by its bounding box that has a route or goes with a routed
+  thing is drawn and told, so its not-measured reason now says "drawn there as its bounding box ... and told in a
+  travel fact" (it said "not measured, not drawn"); `cc_doc::route::travel_placed` is the one test both read.
+  `del(b)` while a name that stays goes with b is refused at the del line (it was refused at line 0).
 - Proof: `node native/kernel/fixtures-moving/measure.mjs <cozykernel>` (generated scripts: every word alone and with
   the words it meets, values at both ends; the Studio's loader, `sceneObjectsAt`, `placementAt` + `carriedPointAt`
-  and cc-render frames against copies placed by the Studio); `cargo test -p cc-kernel --test moving`.
+  the distance a fact states summed over the Studio's frames, the turns in the notes, what the not-measured list says
+  of each mover, and cc-render frames against copies placed by the Studio); `cargo test -p cc-kernel --test moving`.

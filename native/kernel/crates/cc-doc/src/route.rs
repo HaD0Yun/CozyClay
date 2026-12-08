@@ -7,7 +7,7 @@
 
 use crate::json::Value;
 use crate::math;
-use crate::model::Document;
+use crate::model::{Document, ObjectRecord, SCULPT_RENDERER};
 
 /// Most points of a route (src/object-path.js MAX_PATH_POINTS).
 pub const MAX_POINTS: usize = 64;
@@ -35,6 +35,15 @@ fn clamp(v: f64, lo: f64, hi: f64) -> f64 {
 }
 fn finite(v: Option<&Value>, fallback: f64) -> f64 {
 	v.and_then(Value::as_finite).unwrap_or(fallback)
+}
+
+/// An object the kernel places per frame by its route (cc-measure travel, cc-render): a sculpt of plain boxes, or in
+/// a human project one read by its bounding box, that has a route or a group parent and rides no character. What
+/// the not-measured list says of it and what is drawn and told read this one test.
+pub fn travel_placed(o: &ObjectRecord, human: bool) -> bool {
+	let plain = !o.parts.is_empty() && o.parts.iter().all(|p| p.plain_box);
+	let bounded = human && o.footprint.is_some_and(|(w, d)| w > 0.0 && d > 0.0) && o.height.is_some_and(|h| h > 0.0);
+	o.renderer == SCULPT_RENDERER && !o.attached && (o.routed || o.parent.is_some()) && (plain || bounded)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

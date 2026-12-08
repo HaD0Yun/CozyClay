@@ -20,9 +20,7 @@ use crate::{path, Fact, FactKind};
 /// An object this module places per frame: a sculpt of plain boxes (or, in a human project, one read by its
 /// bounding box) that has a route or a group parent and rides no character.
 pub fn placed(o: &ObjectRecord, human: bool) -> bool {
-	let plain = !o.parts.is_empty() && o.parts.iter().all(|p| p.plain_box);
-	let bounded = human && o.footprint.is_some_and(|(w, d)| w > 0.0 && d > 0.0) && o.height.is_some_and(|h| h > 0.0);
-	o.renderer == "sculpt" && !o.attached && (o.routed || o.parent.is_some()) && (plain || bounded)
+	route::travel_placed(o, human)
 }
 
 fn rot3(m: &M4) -> M3 {

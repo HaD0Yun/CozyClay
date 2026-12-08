@@ -147,6 +147,17 @@ add("route changed", "box", [BOX("c", "(0, 0)", " | pin(48, (3, 0))"), BOX("c", 
 // shots framed from a rider (the framing reads the person where its own numbers put it at the shot's start)
 add("shot of a rider", "box", [CARRIERS.moving, RIDERS.stand, "s = shot(0, 120, subjects=[ana], size=wide)"].join("\n"), "ok", ["cart", "ana"]);
 
+// a carrier turned before it moves and keeping that turn, a carrier routed again in a later eval with its rider
+// untouched, a person riding a thing that rides another, and a carrier deleted under its rider
+add("stand with a turned kept cart", "box", [BOX("cart", "(1, 2)", " | turn(30) | pin(60, (4, 0), face=keep) | pin(200, (4, 9))"), RIDERS.stand].join("\n"), "ok", ["cart", "ana"], [["cart", 60, [4, 0, 0]], ["cart", 200, [4, 0, 9]]]);
+add("thing with a turned kept cart", "box", [BOX("cart", "(1, 2)", " | turn(30) | pin(60, (4, 0), face=keep) | pin(200, (4, 9))"), RIDERS["thing off centre"]].join("\n"), "ok", ["cart", "load"]);
+add("carrier routed again", "box", [[CARRIERS.moving, RIDERS.thing, RIDERS.sit.replace("sit", "sit")].join("\n"), BOX("cart", "(0, 0)", " | pin(150, (-6, 4)) | pin(300, (2, 12))")], "ok", ["cart", "load", "ana"], [["cart", 150, [-6, 0, 4]], ["cart", 300, [2, 0, 12]]]);
+add("person rides a thing that rides a cart", "box", [CARRIERS.moving, RIDERS.thing, `ana = person(stand, at=(0.1, 0.1), color="#7d4bc0") | with(load)`].join("\n"), "ok", ["cart", "load", "ana"]);
+add("carrier deleted under its rider", "box", [[CARRIERS.moving, RIDERS.thing].join("\n"), "del(cart)"], "refused", []);
+// a human project's thing whose parts are not plain boxes (read by its bounding box) on a route, and a thing on it
+add("human bounded route", "human", ["timeline(240)", BOX("c", "(0, 0)", " | pin(100, (6, 0)) | pin(200, (6, 5))"), "bo = person(at=(3, 4))"].join("\n"), "ok", ["c"], [["c", 100, [6, 0, 0]], ["c", 200, [6, 0, 5]]], { set: { c: { bounded: true } } });
+add("human thing with a bounded cart", "human", ["timeline(240)", CARRIERS.moving, RIDERS.thing].join("\n"), "ok", ["cart", "load"], [], { set: { cart: { bounded: true } } });
+
 // routes a page writes (the Studio's own route editor): lean marks, a loop, an extension, a speed curve, and a thing
 // grouped under a routed one by the page; the kernel reads them as the Studio plays them
 const PAGE_ROUTES = {
@@ -205,7 +216,7 @@ function decodePng(b64) {
 const differing = (a, b) => { let n = 0; for (let i = 0; i < a.rgba.length; i += 4) if (Math.abs(a.rgba[i] - b.rgba[i]) > 8 || Math.abs(a.rgba[i + 1] - b.rgba[i + 1]) > 8 || Math.abs(a.rgba[i + 2] - b.rgba[i + 2]) > 8) n += 1; return n; };
 
 // ---------- run ----------
-const totals = { cases: 0, okExpected: 0, refusedExpected: 0, ran: 0, refusedAsExpected: 0, wrong: 0, load: [0, 0], asked: [0, 0], facts: [0, 0], notes: [0, 0], render: [0, 0], shows: [0, 0], maxPixels: 0 };
+const totals = { cases: 0, okExpected: 0, refusedExpected: 0, ran: 0, refusedAsExpected: 0, wrong: 0, load: [0, 0], asked: [0, 0], facts: [0, 0], distance: [0, 0], said: [0, 0], notes: [0, 0], turns: [0, 0], render: [0, 0], shows: [0, 0], maxPixels: 0 };
 const failures = [];
 const filterName = flag("--only");
 let session = 0;
@@ -228,10 +239,19 @@ for (const c of cases) {
 	}
 	if (!answer.ok) { totals.wrong += 1; failures.push(`${c.name}: refused: ${answer.error?.message}`); await call("close", name); continue; }
 	if (c.page) {
-		// the page's own edit: the route on c, and load grouped under c
+		// the page's own edit: the route on c, and load grouped under c; or a thing made of parts that are not plain
+		// boxes (a human project reads it by its bounding box: the Studio's answer gives footprint and height)
 		const d = (await call("doc", name)).result.document;
 		const sc = d.scenes.scenes[0], ids = new Map(sc.stage.kernel.names.map((n) => [n.name, n.id]));
-		const patched = await call("patch", name, { ops: [{ op: "set", in: "objects", id: ids.get("c"), fields: { path: c.page.path } }, { op: "set", in: "objects", id: ids.get("load"), fields: { parent: ids.get("c") } }] });
+		const unboxed = (id) => {
+			const o = sc.objects.find((x) => x.id === id);
+			const p = o.recipe.parts[0];
+			return { recipe: { ...o.recipe, parts: o.recipe.parts.map((q) => ({ ...q, shape: "cylinder" })) }, footprint: { width: p.size[0], depth: p.size[2] }, height: p.size[1] };
+		};
+		const ops = c.page.set
+			? Object.entries(c.page.set).map(([n]) => ({ op: "set", in: "objects", id: ids.get(n), fields: unboxed(ids.get(n)) }))
+			: [{ op: "set", in: "objects", id: ids.get("c"), fields: { path: c.page.path } }, { op: "set", in: "objects", id: ids.get("load"), fields: { parent: ids.get("c") } }];
+		const patched = await call("patch", name, { ops });
 		if (!patched.ok) { totals.wrong += 1; failures.push(`${c.name}: patch refused: ${patched.error?.message}`); await call("close", name); continue; }
 	}
 	totals.ran += 1;
@@ -267,12 +287,33 @@ for (const c of cases) {
 		if (off > NEAR) failures.push(`${c.name}: ${m} at f${frame} is (${fmt(at.x)}, ${fmt(at.y)}, ${fmt(at.z)}), asked (${want.join(", ")})`);
 	}
 	// facts
-	const facts = (await call("measure", name)).result.facts.filter((f) => f.kind === "travel");
+	const measured = (await call("measure", name)).result;
+	const facts = measured.facts.filter((f) => f.kind === "travel");
+	// what the not-measured list says of each mover is true: it is drawn and told (rule 7)
+	for (const m of c.movers) {
+		const said = (measured.notMeasured ?? []).find((u) => u.id === names.get(m));
+		const ok = !said || !/not drawn|not measured/.test(said.reason);
+		totals.said[ok ? 0 : 1] += 1;
+		if (!ok) failures.push(`${c.name}: ${m} is said "${said.reason}"`);
+	}
+	// the distance a fact states, summed over whole frames of the Studio's placement
+	for (const f of facts.filter((f) => !f.rides && f.distanceM !== undefined)) {
+		const last = Math.max(...f.keys.map((k) => k.frame));
+		let total = 0, prev = null;
+		for (let i = 0; i <= Math.ceil(last); i += 1) {
+			const at = objectAt(scene, f.subject, Math.min(i, last));
+			if (prev) total += Math.hypot(at.x - prev.x, at.y - prev.y, at.z - prev.z);
+			prev = at;
+		}
+		const ok = Math.abs(total - f.distanceM) <= 0.011;
+		totals.distance[ok ? 0 : 1] += 1;
+		if (!ok) failures.push(`${c.name}: fact ${f.subject} says ${f.distanceM} m travelled; the Studio's frames sum ${fmt(total)} m`);
+	}
 	for (const f of facts) {
 		for (const key of f.keys) {
 			const isRider = !!f.rides;
 			const at = isRider ? riderAt(scene, f.subject, key.frame) : objectAt(scene, f.subject, key.frame);
-			let ok = Math.abs(at.x - key.x) <= NEAR && Math.abs(at.z - key.z) <= NEAR && (isRider || Math.abs(at.y - key.y) <= NEAR);
+			let ok = Math.abs(at.x - key.x) <= NEAR && Math.abs(at.z - key.z) <= NEAR && Math.abs((at.y ?? 0) - key.y) <= NEAR;
 			if (!isRider && key.turn !== undefined) ok &&= Math.abs(((at.rot - key.turn) % 360 + 540) % 360 - 180) <= TURN;
 			totals.facts[ok ? 0 : 1] += 1;
 			if (!ok) failures.push(`${c.name}: fact ${f.subject} f${key.frame} says (${key.x}, ${key.y}, ${key.z}) turn ${key.turn}; the Studio places it (${fmt(at.x)}, ${fmt(at.y ?? 0)}, ${fmt(at.z)}) turn ${fmt(at.rot ?? 0)}`);
@@ -286,13 +327,19 @@ for (const c of cases) {
 		const isRider = kernelScene.stage.characters.some((x) => x.id === id);
 		const body = line.includes("goes with") && !line.includes("route ") ? line : line.split("; goes with")[0];
 		const own = / on \S+ as \S+ is declared/.test(body.split(":").slice(0, 2).join(":"));
-		for (const match of body.matchAll(/f(?:0-f)?([\d.]+) \((-?[\d.]+), (-?[\d.]+)(?:, (-?[\d.]+))?\)/g)) {
+		for (const match of body.matchAll(/f(?:0-f)?([\d.]+) \((-?[\d.]+), (-?[\d.]+)(?:, (-?[\d.]+))?\)(?: turn (-?[\d.]+))?/g)) {
 			const frame = Number(match[1]);
-			const nums = match.slice(2).filter((v) => v !== undefined).map(Number);
+			const nums = match.slice(2, 5).filter((v) => v !== undefined).map(Number);
 			const at = isRider ? riderAt(scene, id, frame) : own ? objectTransformAt(scene.objects.find((o) => o.id === id), frame, take(scene)) : objectAt(scene, id, frame);
 			const ok = isRider ? Math.abs(at.x - nums[0]) <= NEAR && Math.abs(at.z - nums[1]) <= NEAR : Math.abs(at.x - nums[0]) <= NEAR && Math.abs(at.y - nums[1]) <= NEAR && Math.abs(at.z - nums[2]) <= NEAR;
 			totals.notes[ok ? 0 : 1] += 1;
 			if (!ok) failures.push(`${c.name}: note "${line}" at f${frame}: the Studio places it (${fmt(at.x)}, ${fmt(at.y ?? 0)}, ${fmt(at.z)})`);
+			if (match[5] !== undefined) {
+				// a told turn is rounded to the degree
+				const turnOk = Math.abs(((at.rot - Number(match[5])) % 360 + 540) % 360 - 180) <= TURN + 0.5;
+				totals.turns[turnOk ? 0 : 1] += 1;
+				if (!turnOk) failures.push(`${c.name}: note "${line}" at f${frame}: turn ${match[5]}, the Studio turns it ${fmt(at.rot)}`);
+			}
 		}
 		if (line.includes("; goes with")) {
 			const tail = line.split("; goes with")[1];

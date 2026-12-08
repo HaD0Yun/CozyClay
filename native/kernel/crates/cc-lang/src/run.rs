@@ -1158,6 +1158,7 @@ impl Ctx<'_> {
 				Ok(rec(Rec::Shot(Shot { keys, ..s })))
 			}
 			"del" => {
+				self.del_leaves_no_rider(&pos)?;
 				for v in &pos {
 					let name = self.decl_name(v)?;
 					if !self.run.decls.has(&name) {

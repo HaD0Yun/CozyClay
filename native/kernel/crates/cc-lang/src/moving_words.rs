@@ -121,6 +121,27 @@ impl Ctx<'_> {
 	}
 }
 
+impl Ctx<'_> {
+	/// `del(b)` while a name that stays goes with b: refused at the del line, since that name would go with nothing.
+	pub(super) fn del_leaves_no_rider(&self, pos: &[V]) -> Res<()> {
+		let mut gone = Vec::new();
+		for v in pos {
+			gone.push(self.decl_name(v)?);
+		}
+		for (name, d) in &self.run.decls.items {
+			let with = match &*d.value {
+				Rec::Thing(t) => t.with.clone(),
+				Rec::Person(p) => p.with.clone(),
+				_ => None,
+			};
+			if let Some(carrier) = with.filter(|c| gone.contains(c) && !gone.contains(name)) {
+				return Err(self.err(format!("del({carrier}): {name} goes with {carrier}; del({name}) too, or declare {name} again without with({carrier}) before this line")));
+			}
+		}
+		Ok(())
+	}
+}
+
 /// Whether a thing carries words of this file (a route or a carrier): a group may not take it in, since a group is
 /// made of boxes and would drop them.
 pub(super) fn moving(t: &Thing) -> bool {

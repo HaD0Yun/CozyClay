@@ -122,6 +122,11 @@ pub fn route_of(asked: &Asked, keep_turn: bool, frame_count: u32) -> Result<Valu
 	}
 }
 
+/// Why a name cannot go with a carrier that has no record (it was deleted after the name was declared with it).
+fn gone(name: &str, carrier: &str) -> String {
+	format!("goes with {carrier}, which has no record in the scene: del({name}) too, or declare {name} again without with({carrier})")
+}
+
 fn object_row_mut<'a>(doc: &'a mut Document, id: &str) -> Option<&'a mut Value> {
 	doc.scene_mut()?.get_mut("objects")?.as_arr_mut()?.iter_mut().find(|r| r.get("id").and_then(Value::as_str) == Some(id))
 }
@@ -176,7 +181,7 @@ pub fn apply(doc: &mut Document, ids: &[(String, String)], run: &Run, before: &S
 					}
 				}
 				let parent = match &t.with {
-					Some(carrier) => Value::str(id_of(carrier).ok_or_else(|| fail(line_of(name), name, format!("{carrier} has no record in the scene")))?),
+					Some(carrier) => Value::str(id_of(carrier).ok_or_else(|| fail(line_of(name), name, gone(name, carrier)))?),
 					None => Value::Null,
 				};
 				if row.get("parent") != Some(&parent) && (t.with.is_some() || owned) {
@@ -194,7 +199,7 @@ pub fn apply(doc: &mut Document, ids: &[(String, String)], run: &Run, before: &S
 				}
 				let Some(id) = id_of(name) else { continue };
 				let parent = match &p.with {
-					Some(carrier) => Value::str(id_of(carrier).ok_or_else(|| fail(line_of(name), name, format!("{carrier} has no record in the scene")))?),
+					Some(carrier) => Value::str(id_of(carrier).ok_or_else(|| fail(line_of(name), name, gone(name, carrier)))?),
 					None => Value::Null,
 				};
 				if doc.character_value(&id).and_then(|r| r.get("parent")) != Some(&parent) {

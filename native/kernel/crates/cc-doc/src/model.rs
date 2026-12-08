@@ -552,8 +552,9 @@ impl Document {
 			if !o.interpreted() {
 				let reason = if o.renderer != SCULPT_RENDERER {
 					format!("renderer {}: carried; not measured, not drawn", o.renderer)
-				} else if (o.routed || o.parent.is_some()) && !o.attached && !o.parts.is_empty() && o.parts.iter().all(|p| p.plain_box) {
-					"placed per frame by its route or the route of the object it goes with: drawn there and told in a travel fact; no other fact reads it".to_string()
+				} else if crate::route::travel_placed(&o, self.form() == Form::Human) {
+					let drawn = if o.parts.iter().all(|p| p.plain_box) { "drawn there" } else { "drawn there as its bounding box (its parts are not plain boxes)" };
+					format!("placed per frame by its route or the route of the object it goes with: {drawn} and told in a travel fact; no other fact reads it")
 				} else if o.routed || o.attached || o.parent.is_some() {
 					"placed per frame (route, carrier or parent): carried; not measured, not drawn".to_string()
 				} else {
