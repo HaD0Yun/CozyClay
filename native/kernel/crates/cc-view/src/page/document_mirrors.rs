@@ -6,3 +6,6 @@
 //! lane extends it in JS instead: `src/kernel/human-kernel.js` starts the same bridge for human projects under the
 //! page switch COZYCLAY_KERNEL_VIEW=1 (PORT-screen.md, screen-page). Its pure document functions (kernel-doc.js) are
 //! ported in `kernel_doc.rs`.
+//!
+//! Lane bind-panels: what the mirrors put in the document the viewport session reads (the stage's kernel block, the
+//! shot document's waypoints) reaches the session with every commit (`slots/commits.rs`, the carried fields).

@@ -187,3 +187,20 @@ change when no importer outside its row is left (tests of the deleted module go 
 - 7: the camera modules give text a model reads (`moveSequencePhrase`, slates): byte for byte, or listed and true.
   The kernel's pictures the agent sees change when cc-render's views move to cc-gpu: listed by bind-video.
 - 10: every lane reports its counts beside the base's on the same inputs; the 87 screen cases stay 87 of 87.
+
+## Lane bind-panels: what it bound and what the join does
+
+- `view.commit` (`crates/cc-view/src/page/slots/commits.rs`) takes the page's document after every settled store edit
+  as transactions of the session's own store (scene-kernel.js `syncNow`, `followStep`, `adopt`; kernel_doc
+  `scene_ops` and `apply_delta` as ported), carries the fields the ops do not reach (scene fields other than objects,
+  stage and shot document; shot document fields other than shots and the length; the stage's kernel block), takes the
+  page's hierarchy selection, and keeps the owners' history depths as the page does. Answers `{ state, how, ops,
+  revision, reason? }`.
+- `src/kernel/bind/panels.js` sends it: `install(ctx)` listens to `appContext.onDocumentSettled` (commit, undo, redo;
+  a load stays view-shadow.js's `view.doc`) and to the tree's `aria-selected`.
+- For the join (files of bind-input and the map): view-shadow.js calls `installAll({ call: (m, p) =>
+  Promise.resolve(kernel.view(m, { view, ...p })), view, appContext })` once the session is open (index.js says so;
+  nothing calls it on this tree); surface.rs `view.close` calls `slots::commits::forget(view)`; the page module
+  (`src/kernel/viewport/`) is rebuilt with this lane's commits.rs.
+- Not done here: the ghosts and overlays (view ghosts, draft ghost, physics overlay) are not drawn by the session; see
+  the lane's fix-bind-panels-diff.md.
