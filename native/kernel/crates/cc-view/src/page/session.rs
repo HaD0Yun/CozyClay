@@ -34,7 +34,7 @@ impl Studio {
 			eye: EditorEye::from_cam(s.editor.as_ref().expect("a recorded state has an editor camera")),
 			shot: s.shot.clone(),
 			plan: s.plan.clone(),
-			handles: Handles::from_state(&s.selection, s.history),
+			handles: Handles::from_view_state(s),
 			frame: s.frame,
 			look_through_shot: s.look_through_shot,
 			playing: s.playing,
@@ -102,12 +102,12 @@ impl Studio {
 			look_through_shot: self.look_through_shot,
 			frame: self.frame,
 			playing: self.playing,
-			selection: vec![self.handles.selected.clone()],
+			selection: self.handles.selection(),
 			handles,
 			char_handles,
 			path_point_index: self.handles.path_point_index,
 			object_path_owner_id: None,
-			history: Some(History { past: self.handles.past.len() as u32, future: self.handles.future.len() as u32, settled: true }),
+			history: Some(self.handles.history()),
 			cursor: self.handles.cursor.clone(),
 			doc: self.doc.clone(),
 		}
@@ -118,7 +118,7 @@ impl Studio {
 	pub fn draw(&self) -> Value {
 		let shot = camera::shot_camera_at(self.doc.get("scene").unwrap_or(&Value::Null), self.frame, &self.setup);
 		let cams = ViewCams { editor: self.eye.cam.clone(), shot: shot.clone(), look_through_shot: self.look_through_shot };
-		let show = EditorShow { selection: vec![self.handles.selected.clone()], gizmo_mode: self.handles.mode.clone(), ..Default::default() };
+		let show = EditorShow { selection: self.handles.selection(), gizmo_mode: self.handles.mode.clone(), ..Default::default() };
 		let d = scene::draw_at(&self.doc, self.frame, &cams, &self.setup, &show);
 		let mut out = scene::summary(&d);
 		out.set("frame", Value::Num(self.frame as f64));
