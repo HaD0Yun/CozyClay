@@ -10,7 +10,7 @@ use crate::js::{FromJs, ToJs};
 use crate::trace::{Adapter, Call, Callback};
 use crate::types::*;
 
-/// `terrainOf(props)`. Traces: 16 calls reaching 5 of the 16 blocks the corpus reaches (22 in all).
+/// `terrainOf(props)`. Traces: 16 calls reaching 5 of the 23 blocks the corpus reaches (26 in all).
 pub fn terrain_of(props: &Obj<Prop>) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("terrain.terrainOf").unwrap_or_else(|| todo!("terrain.terrainOf"))
@@ -21,8 +21,8 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	vec![
 	("terrainOf", |call: &mut Call| {
 	let mut props: Obj<Prop> = call.arg(0);
-	let out = terrain_of(&props);
-	call.done(out)
+	let result_ = terrain_of(&props);
+	call.done(result_)
 	}),
 	]
 }

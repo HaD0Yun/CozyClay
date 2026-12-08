@@ -11,7 +11,8 @@
 // given (an argument, or a function field of an argument up to six objects deep): those calls' arguments and results
 // in order, so a replay can answer them without the caller (the "calls" list; {"$":"fn","slot":k} marks function k),
 // and the result of every call of an exported engine function made while it ran, in order (the "subs" list:
-// { fn: "<module>.<name>", out }, cut off past MAX_SUBCALLS or MAX_SUB_BYTES, then null): a port of the recorded
+// { fn: "<module>.<name>", out }; math.js's calls are left out, it is the shared math; cut off past MAX_SUBCALLS or
+// MAX_SUB_BYTES, then null): a port of the recorded
 // function whose callee in another module is not ported yet takes that callee's result from there (cc-motion
 // trace.rs answer), so a lane checks its modules without waiting for the others. A sub's result only: a callee that
 // changes its arguments in place is answered without those changes.
@@ -27,7 +28,7 @@ import { decode, encode } from "./js-value.mjs";
 export const ORCHESTRATORS = new Set(["engine.buildClip", "carry.carriedBuild", "hand-hold.planHolds", "line-memo.keepSteps"]);
 const MAX_BYTES = 6e6;
 const S = { on: false, paused: 0, pair: -1, frames: 0, pool: 300, fns: new Map(), seed: 12345, depth: 0, active: [] };
-const MAX_SUBCALLS = 4000, MAX_SUB_BYTES = 3e6;
+const MAX_SUBCALLS = 20000, MAX_SUB_BYTES = 4e6;
 const rand = () => { S.seed = (Math.imul(S.seed, 1103515245) + 12345) >>> 0; return S.seed / 4294967296; };
 
 export function install({ engineDir, pool }) {
@@ -52,7 +53,7 @@ export function __call(mod, name, R, args) {
 	let s = S.fns.get(key);
 	if (!s) S.fns.set(key, (s = { mod, name, calls: 0, pairs: new Set(), at: -1, n: 0, seen: 0, pool: [], big: 0, orchestrator: ORCHESTRATORS.has(key) }));
 	s.calls++;
-	if (S.active.length && !S.paused) return under(s, key, fn, R, args);
+	if (S.active.length && !S.paused && mod !== "math") return under(s, key, fn, R, args); // math.js is the shared math: never a stub, never answered
 	if (!S.on || S.paused || s.orchestrator) return fn(...args);
 	return sampled(s, fn, R, args);
 }

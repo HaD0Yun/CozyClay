@@ -15,26 +15,26 @@ use crate::types::*;
 pub const FOOTED: [&str; 6] = ["idle", "walk", "run", "push", "turn", "stand"];
 pub const STEP_MOST: f64 = 0.49;
 
-/// `levelAt(terrain, p, level, skip)`. No trace: called only inside its module (checked through its callers' traces) or by no corpus pair.
-pub fn level_at(terrain: &JsVal, p: &Prop, level: &JsVal, skip: &JsVal) -> Res<()> {
+/// `levelAt(terrain, p, level, skip)`. Traces: 16 calls reaching 3 of the 3 blocks the corpus reaches (3 in all).
+pub fn level_at(terrain: &mut Callback, p: &Vec<f64>, level: f64, skip: &JsVal) -> Res<f64> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("step-up.levelAt").unwrap_or_else(|| todo!("step-up.levelAt"))
 }
 
-/// `levelNow(out, mode, terrain, lift, skip)`. Traces: 4 calls reaching 1 of the 1 blocks the corpus reaches (2 in all).
-pub fn level_now(out: &JsVal, mode: &Vec<f64>, terrain: &mut Callback, lift: &JsVal, skip: &JsVal) -> Res<f64> {
+/// `levelNow(out, mode, terrain, lift, skip)`. Traces: 16 calls reaching 3 of the 3 blocks the corpus reaches (3 in all).
+pub fn level_now(out: &JsVal, mode: &Vec<f64>, terrain: &mut Callback, lift: &JsVal, skip: &Vec<String>) -> Res<f64> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("step-up.levelNow").unwrap_or_else(|| todo!("step-up.levelNow"))
 }
 
-/// `seatAhead(list, F, props)`. Traces: 10 calls reaching 15 of the 15 blocks the corpus reaches (15 in all).
+/// `seatAhead(list, F, props)`. Traces: 16 calls reaching 16 of the 16 blocks the corpus reaches (16 in all).
 pub fn seat_ahead(list: &JsVal, f: f64, props: &Obj<Prop>) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("step-up.seatAhead").unwrap_or_else(|| todo!("step-up.seatAhead"))
 }
 
-/// `standOnTops(out, mode, terrain, lift, skip, drawn)`. Traces: 16 calls reaching 4 of the 4 blocks the corpus reaches (27 in all).
-pub fn stand_on_tops(out: &JsVal, mode: &Vec<f64>, terrain: &JsVal, lift: &JsVal, skip: &JsVal, drawn: &JsVal) -> Res<Vec<f64>> {
+/// `standOnTops(out, mode, terrain, lift, skip, drawn)`. Traces: 16 calls reaching 155 of the 192 blocks the corpus reaches (193 in all).
+pub fn stand_on_tops(out: &mut JsVal, mode: &Vec<f64>, terrain: &JsVal, lift: &JsVal, skip: &Vec<String>, drawn: &JsVal) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("step-up.standOnTops").unwrap_or_else(|| todo!("step-up.standOnTops"))
 }
@@ -42,31 +42,40 @@ pub fn stand_on_tops(out: &JsVal, mode: &Vec<f64>, terrain: &JsVal, lift: &JsVal
 /// The trace adapters of this module: (exported JS name, run on a sample).
 pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	vec![
+	("levelAt", |call: &mut Call| {
+	let mut terrain = call.callback(0);
+	let mut p: Vec<f64> = call.arg(1);
+	let mut level: f64 = call.arg(2);
+	let mut skip: JsVal = call.arg(3);
+	let result_ = level_at(&mut terrain, &p, level, &skip);
+	call.done(result_)
+	}),
 	("levelNow", |call: &mut Call| {
 	let mut out: JsVal = call.arg(0);
 	let mut mode: Vec<f64> = call.arg(1);
 	let mut terrain = call.callback(2);
 	let mut lift: JsVal = call.arg(3);
-	let mut skip: JsVal = call.arg(4);
-	let out = level_now(&out, &mode, &mut terrain, &lift, &skip);
-	call.done(out)
+	let mut skip: Vec<String> = call.arg(4);
+	let result_ = level_now(&out, &mode, &mut terrain, &lift, &skip);
+	call.done(result_)
 	}),
 	("seatAhead", |call: &mut Call| {
 	let mut list: JsVal = call.arg(0);
 	let mut f: f64 = call.arg(1);
 	let mut props: Obj<Prop> = call.arg(2);
-	let out = seat_ahead(&list, f, &props);
-	call.done(out)
+	let result_ = seat_ahead(&list, f, &props);
+	call.done(result_)
 	}),
 	("standOnTops", |call: &mut Call| {
 	let mut out: JsVal = call.arg(0);
 	let mut mode: Vec<f64> = call.arg(1);
 	let mut terrain: JsVal = call.arg(2);
 	let mut lift: JsVal = call.arg(3);
-	let mut skip: JsVal = call.arg(4);
+	let mut skip: Vec<String> = call.arg(4);
 	let mut drawn: JsVal = call.arg(5);
-	let out = stand_on_tops(&out, &mode, &terrain, &lift, &skip, &drawn);
-	call.done(out)
+	let result_ = stand_on_tops(&mut out, &mode, &terrain, &lift, &skip, &drawn);
+	call.put(0, &out);
+	call.done(result_)
 	}),
 	]
 }

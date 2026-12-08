@@ -10,7 +10,7 @@ use crate::js::{FromJs, ToJs};
 use crate::trace::{Adapter, Call, Callback};
 use crate::types::*;
 
-/// `kneePole(qP, hip, ankle, pole, prev, floor)`. Traces: 16 calls reaching 14 of the 14 blocks the corpus reaches (25 in all).
+/// `kneePole(qP, hip, ankle, pole, prev, floor)`. Traces: 16 calls reaching 14 of the 35 blocks the corpus reaches (39 in all).
 pub fn knee_pole(q_p: Q, hip: V3, ankle: V3, pole: V3, prev: &JsVal, floor: f64) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("knee.kneePole").unwrap_or_else(|| todo!("knee.kneePole"))
@@ -26,8 +26,8 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	let mut pole: V3 = call.arg(3);
 	let mut prev: JsVal = call.arg(4);
 	let mut floor: f64 = call.arg(5);
-	let out = knee_pole(q_p, hip, ankle, pole, &prev, floor);
-	call.done(out)
+	let result_ = knee_pole(q_p, hip, ankle, pole, &prev, floor);
+	call.done(result_)
 	}),
 	]
 }

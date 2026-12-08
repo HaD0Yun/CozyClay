@@ -16,14 +16,14 @@ pub fn body_look(name: &JsVal) -> Res<()> {
 	crate::trace::answer("body-parts.bodyLook").unwrap_or_else(|| todo!("body-parts.bodyLook"))
 }
 
-/// `bodyPartOf(look, name, who, where)`. No trace: called only inside its module (checked through its callers' traces) or by no corpus pair.
-pub fn body_part_of(look: &JsVal, name: &JsVal, who: &JsVal, where_: &JsVal) -> Res<()> {
+/// `bodyPartOf(look, name, who, where)`. Traces: 16 calls reaching 2 of the 2 blocks the corpus reaches (4 in all).
+pub fn body_part_of(look: &String, name: &String, who: &String, where_: &String) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("body-parts.bodyPartOf").unwrap_or_else(|| todo!("body-parts.bodyPartOf"))
 }
 
-/// `bodyParts(name)`. Traces: 7 calls reaching 2 of the 11 blocks the corpus reaches (11 in all).
-pub fn body_parts(name: &JsVal) -> Res<JsVal> {
+/// `bodyParts(name)`. Traces: 16 calls reaching 2 of the 11 blocks the corpus reaches (11 in all).
+pub fn body_parts(name: &String) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("body-parts.bodyParts").unwrap_or_else(|| todo!("body-parts.bodyParts"))
 }
@@ -31,10 +31,18 @@ pub fn body_parts(name: &JsVal) -> Res<JsVal> {
 /// The trace adapters of this module: (exported JS name, run on a sample).
 pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	vec![
+	("bodyPartOf", |call: &mut Call| {
+	let mut look: String = call.arg(0);
+	let mut name: String = call.arg(1);
+	let mut who: String = call.arg(2);
+	let mut where_: String = call.arg(3);
+	let result_ = body_part_of(&look, &name, &who, &where_);
+	call.done(result_)
+	}),
 	("bodyParts", |call: &mut Call| {
-	let mut name: JsVal = call.arg(0);
-	let out = body_parts(&name);
-	call.done(out)
+	let mut name: String = call.arg(0);
+	let result_ = body_parts(&name);
+	call.done(result_)
 	}),
 	]
 }

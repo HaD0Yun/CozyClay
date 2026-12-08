@@ -10,25 +10,25 @@ use crate::js::{FromJs, ToJs};
 use crate::trace::{Adapter, Call, Callback};
 use crate::types::*;
 
-/// `eased(k, f, from)`. No trace: called only inside its module (checked through its callers' traces) or by no corpus pair.
-pub fn eased(k: &PropKey, f: &JsVal, from: &JsVal) -> Res<()> {
+/// `eased(k, f, from)`. Traces: 16 calls reaching 4 of the 4 blocks the corpus reaches (5 in all).
+pub fn eased(k: &PropKey, f: f64, from: f64) -> Res<f64> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("prop-keys.eased").unwrap_or_else(|| todo!("prop-keys.eased"))
 }
 
-/// `keyPose(p, k, f)`. Traces: 16 calls reaching 4 of the 7 blocks the corpus reaches (7 in all).
+/// `keyPose(p, k, f)`. Traces: 16 calls reaching 7 of the 7 blocks the corpus reaches (7 in all).
 pub fn key_pose(p: &mut Prop, k: &PropKey, f: f64) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("prop-keys.keyPose").unwrap_or_else(|| todo!("prop-keys.keyPose"))
 }
 
-/// `propKeys(acts)`. Traces: 16 calls reaching 5 of the 5 blocks the corpus reaches (7 in all).
+/// `propKeys(acts)`. Traces: 16 calls reaching 7 of the 7 blocks the corpus reaches (7 in all).
 pub fn prop_keys(acts: &JsVal) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("prop-keys.propKeys").unwrap_or_else(|| todo!("prop-keys.propKeys"))
 }
 
-/// `shownAt(p, f)`. Traces: 16 calls reaching 1 of the 1 blocks the corpus reaches (4 in all).
+/// `shownAt(p, f)`. Traces: 16 calls reaching 5 of the 5 blocks the corpus reaches (5 in all).
 pub fn shown_at(p: &Prop, f: f64) -> Res<f64> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("prop-keys.shownAt").unwrap_or_else(|| todo!("prop-keys.shownAt"))
@@ -37,24 +37,31 @@ pub fn shown_at(p: &Prop, f: f64) -> Res<f64> {
 /// The trace adapters of this module: (exported JS name, run on a sample).
 pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	vec![
+	("eased", |call: &mut Call| {
+	let mut k: PropKey = call.arg(0);
+	let mut f: f64 = call.arg(1);
+	let mut from: f64 = call.arg(2);
+	let result_ = eased(&k, f, from);
+	call.done(result_)
+	}),
 	("keyPose", |call: &mut Call| {
 	let mut p: Prop = call.arg(0);
 	let mut k: PropKey = call.arg(1);
 	let mut f: f64 = call.arg(2);
-	let out = key_pose(&mut p, &k, f);
+	let result_ = key_pose(&mut p, &k, f);
 	call.put(0, &p);
-	call.done(out)
+	call.done(result_)
 	}),
 	("propKeys", |call: &mut Call| {
 	let mut acts: JsVal = call.arg(0);
-	let out = prop_keys(&acts);
-	call.done(out)
+	let result_ = prop_keys(&acts);
+	call.done(result_)
 	}),
 	("shownAt", |call: &mut Call| {
 	let mut p: Prop = call.arg(0);
 	let mut f: f64 = call.arg(1);
-	let out = shown_at(&p, f);
-	call.done(out)
+	let result_ = shown_at(&p, f);
+	call.done(result_)
 	}),
 	]
 }

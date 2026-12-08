@@ -10,7 +10,7 @@ use crate::js::{FromJs, ToJs};
 use crate::trace::{Adapter, Call, Callback};
 use crate::types::*;
 
-/// `resolveFloor(spec, def)`. Traces: 14 calls reaching 5 of the 5 blocks the corpus reaches (14 in all).
+/// `resolveFloor(spec, def)`. Traces: 16 calls reaching 5 of the 5 blocks the corpus reaches (14 in all).
 pub fn resolve_floor(spec: &Spec, def: &Def) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("floor-place.resolveFloor").unwrap_or_else(|| todo!("floor-place.resolveFloor"))
@@ -22,8 +22,8 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	("resolveFloor", |call: &mut Call| {
 	let mut spec: Spec = call.arg(0);
 	let mut def: Def = call.arg(1);
-	let out = resolve_floor(&spec, &def);
-	call.done(out)
+	let result_ = resolve_floor(&spec, &def);
+	call.done(result_)
 	}),
 	]
 }

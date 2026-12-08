@@ -10,26 +10,26 @@ use crate::js::{FromJs, ToJs};
 use crate::trace::{Adapter, Call, Callback};
 use crate::types::*;
 
-/// `endSplit(lands, gait, longest, G, u, H, hip, tol)`. Traces: 3 calls reaching 16 of the 16 blocks the corpus reaches (25 in all).
+/// `endSplit(lands, gait, longest, G, u, H, hip, tol)`. Traces: 16 calls reaching 33 of the 33 blocks the corpus reaches (36 in all).
 pub fn end_split(lands: &JsVal, gait: &String, longest: f64, g: &JsVal, u: &Vec<f64>, h: &JsVal, hip: &Vec<f64>, tol: &JsVal) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("pace.endSplit").unwrap_or_else(|| todo!("pace.endSplit"))
 }
 
-/// `fitCount(L, steps, { sf, stepFrames, room, G, gait, how, longest, end })`. Traces: 4 calls reaching 20 of the 20 blocks the corpus reaches (24 in all).
-pub fn fit_count(a0: f64, a1: f64, a2: &JsVal, a3: &JsVal, a4: &JsVal, a5: &JsVal, a6: &JsVal, a7: &JsVal, a8: &JsVal, a9: &JsVal) -> Res<JsVal> {
+/// `fitCount(L, steps, { sf, stepFrames, room, G, gait, how = {}, longest, end })`. Traces: 16 calls reaching 28 of the 28 blocks the corpus reaches (28 in all).
+pub fn fit_count(l: f64, steps: f64, opts2: &JsVal) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("pace.fitCount").unwrap_or_else(|| todo!("pace.fitCount"))
 }
 
-/// `pace(Tm, stepT, { ease, burst }, G)`. Traces: 16 calls reaching 7 of the 10 blocks the corpus reaches (10 in all).
-pub fn pace(a0: f64, a1: f64, a2: &JsVal, a3: &JsVal, a4: &JsVal) -> Res<JsVal> {
+/// `pace(Tm, stepT, { ease, burst }, G)`. Traces: 16 calls reaching 7 of the 11 blocks the corpus reaches (11 in all).
+pub fn pace(tm: f64, step_t: f64, opts2: &JsVal, g: &JsVal) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("pace.pace").unwrap_or_else(|| todo!("pace.pace"))
 }
 
-/// `warp(N, d, vin, vout, pulse)`. Traces: 16 calls reaching 11 of the 11 blocks the corpus reaches (13 in all).
-pub fn warp(n: f64, d: f64, vin: f64, vout: f64, pulse: &mut Callback) -> Res<Vec<f64>> {
+/// `warp(N, d, vin, vout, pulse, ta)`. Traces: 16 calls reaching 13 of the 13 blocks the corpus reaches (14 in all).
+pub fn warp(n: f64, d: f64, vin: f64, vout: Option<f64>, pulse: &mut Callback, ta: &JsVal) -> Res<Vec<f64>> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("pace.warp").unwrap_or_else(|| todo!("pace.warp"))
 }
@@ -46,40 +46,33 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	let mut h: JsVal = call.arg(5);
 	let mut hip: Vec<f64> = call.arg(6);
 	let mut tol: JsVal = call.arg(7);
-	let out = end_split(&lands, &gait, longest, &g, &u, &h, &hip, &tol);
-	call.done(out)
+	let result_ = end_split(&lands, &gait, longest, &g, &u, &h, &hip, &tol);
+	call.done(result_)
 	}),
 	("fitCount", |call: &mut Call| {
-	let mut a0: f64 = call.arg(0);
-	let mut a1: f64 = call.arg(1);
-	let mut a2: JsVal = call.arg(2);
-	let mut a3: JsVal = call.arg(3);
-	let mut a4: JsVal = call.arg(4);
-	let mut a5: JsVal = call.arg(5);
-	let mut a6: JsVal = call.arg(6);
-	let mut a7: JsVal = call.arg(7);
-	let mut a8: JsVal = call.arg(8);
-	let mut a9: JsVal = call.arg(9);
-	let out = fit_count(a0, a1, &a2, &a3, &a4, &a5, &a6, &a7, &a8, &a9);
-	call.done(out)
+	let mut l: f64 = call.arg(0);
+	let mut steps: f64 = call.arg(1);
+	let mut opts2: JsVal = call.arg(2);
+	let result_ = fit_count(l, steps, &opts2);
+	call.done(result_)
 	}),
 	("pace", |call: &mut Call| {
-	let mut a0: f64 = call.arg(0);
-	let mut a1: f64 = call.arg(1);
-	let mut a2: JsVal = call.arg(2);
-	let mut a3: JsVal = call.arg(3);
-	let mut a4: JsVal = call.arg(4);
-	let out = pace(a0, a1, &a2, &a3, &a4);
-	call.done(out)
+	let mut tm: f64 = call.arg(0);
+	let mut step_t: f64 = call.arg(1);
+	let mut opts2: JsVal = call.arg(2);
+	let mut g: JsVal = call.arg(3);
+	let result_ = pace(tm, step_t, &opts2, &g);
+	call.done(result_)
 	}),
 	("warp", |call: &mut Call| {
 	let mut n: f64 = call.arg(0);
 	let mut d: f64 = call.arg(1);
 	let mut vin: f64 = call.arg(2);
-	let mut vout: f64 = call.arg(3);
+	let mut vout: Option<f64> = call.arg(3);
 	let mut pulse = call.callback(4);
-	let out = warp(n, d, vin, vout, &mut pulse);
-	call.done(out)
+	let mut ta: JsVal = call.arg(5);
+	let result_ = warp(n, d, vin, vout, &mut pulse, &ta);
+	call.done(result_)
 	}),
 	]
 }

@@ -14,8 +14,8 @@ use crate::types::*;
 /// The JS value as JSON (an object or list of objects): parse it, or type it, in this module's port.
 pub const AIR_JSON: &str = r#"{"off":0.03,"rise":0.1,"jolt":1,"most":1.2}"#;
 
-/// `airLines(clip, aux)`. Traces: 7 calls reaching 1 of the 1 blocks the corpus reaches (3 in all).
-pub fn air_lines(clip: &JsVal, aux: &Aux) -> Res<Vec<f64>> {
+/// `airLines(clip, aux)`. Traces: 16 calls reaching 11 of the 12 blocks the corpus reaches (14 in all).
+pub fn air_lines(clip: &JsVal, aux: &Aux) -> Res<Vec<String>> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("air-told.airLines").unwrap_or_else(|| todo!("air-told.airLines"))
 }
@@ -32,8 +32,8 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	("airLines", |call: &mut Call| {
 	let mut clip: JsVal = call.arg(0);
 	let mut aux: Aux = call.arg(1);
-	let out = air_lines(&clip, &aux);
-	call.done(out)
+	let result_ = air_lines(&clip, &aux);
+	call.done(result_)
 	}),
 	]
 }

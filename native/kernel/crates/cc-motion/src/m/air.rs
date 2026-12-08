@@ -19,26 +19,26 @@ pub fn fly(out: &JsVal, flights: &JsVal, s: &JsVal, lower: &JsVal) -> Res<()> {
 	crate::trace::answer("air.fly").unwrap_or_else(|| todo!("air.fly"))
 }
 
-/// `launch(st, n, o, { out, before, s, f0, lo, was, up, wait, lift, lower })`. No trace: called only inside its module (checked through its callers' traces) or by no corpus pair.
-pub fn launch(a0: &JsVal, a1: &JsVal, a2: &JsVal, a3: &JsVal, a4: &JsVal, a5: &JsVal, a6: &JsVal, a7: &JsVal, a8: &JsVal, a9: &JsVal, a10: &JsVal, a11: &JsVal, a12: &JsVal) -> Res<()> {
+/// `launch(st, n, o, { out, before, s, f0, lo, was, up = 0, wait = 0, lift, lower })`. Traces: 16 calls reaching 37 of the 37 blocks the corpus reaches (43 in all).
+pub fn launch(st: &Gait, n: f64, o: &JsVal, opts3: &JsVal) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("air.launch").unwrap_or_else(|| todo!("air.launch"))
 }
 
-/// `lowerOf(keys)`. Traces: 16 calls reaching 2 of the 2 blocks the corpus reaches (3 in all).
+/// `lowerOf(keys)`. Traces: 16 calls reaching 2 of the 3 blocks the corpus reaches (4 in all).
 pub fn lower_of(keys: &JsVal) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("air.lowerOf").unwrap_or_else(|| todo!("air.lowerOf"))
 }
 
-/// `raised(B, d, sign)`. No trace: called only inside its module (checked through its callers' traces) or by no corpus pair.
-pub fn raised(b: &Body, d: &JsVal, sign: &JsVal) -> Res<()> {
+/// `raised(B, d, sign)`. Traces: 16 calls reaching 5 of the 5 blocks the corpus reaches (5 in all).
+pub fn raised(b: &Body, d: V3, sign: f64) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("air.raised").unwrap_or_else(|| todo!("air.raised"))
 }
 
-/// `shiftOf(keys)`. Traces: 16 calls reaching 1 of the 1 blocks the corpus reaches (3 in all).
-pub fn shift_of(keys: &Vec<f64>) -> Res<JsVal> {
+/// `shiftOf(keys)`. Traces: 16 calls reaching 2 of the 3 blocks the corpus reaches (3 in all).
+pub fn shift_of(keys: &JsVal) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("air.shiftOf").unwrap_or_else(|| todo!("air.shiftOf"))
 }
@@ -46,15 +46,30 @@ pub fn shift_of(keys: &Vec<f64>) -> Res<JsVal> {
 /// The trace adapters of this module: (exported JS name, run on a sample).
 pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	vec![
+	("launch", |call: &mut Call| {
+	let mut st: Gait = call.arg(0);
+	let mut n: f64 = call.arg(1);
+	let mut o: JsVal = call.arg(2);
+	let mut opts3: JsVal = call.arg(3);
+	let result_ = launch(&st, n, &o, &opts3);
+	call.done(result_)
+	}),
 	("lowerOf", |call: &mut Call| {
 	let mut keys: JsVal = call.arg(0);
-	let out = lower_of(&keys);
-	call.done(out)
+	let result_ = lower_of(&keys);
+	call.done(result_)
+	}),
+	("raised", |call: &mut Call| {
+	let mut b: Body = call.arg(0);
+	let mut d: V3 = call.arg(1);
+	let mut sign: f64 = call.arg(2);
+	let result_ = raised(&b, d, sign);
+	call.done(result_)
 	}),
 	("shiftOf", |call: &mut Call| {
-	let mut keys: Vec<f64> = call.arg(0);
-	let out = shift_of(&keys);
-	call.done(out)
+	let mut keys: JsVal = call.arg(0);
+	let result_ = shift_of(&keys);
+	call.done(result_)
 	}),
 	]
 }

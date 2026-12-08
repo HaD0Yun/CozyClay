@@ -10,8 +10,8 @@ use crate::js::{FromJs, ToJs};
 use crate::trace::{Adapter, Call, Callback};
 use crate::types::*;
 
-/// `flowAdd(m0, m1, u, T, mj)`. Traces: 16 calls reaching 13 of the 13 blocks the corpus reaches (14 in all).
-pub fn flow_add(m0: V3, m1: V3, u: f64, t: f64, mj: f64) -> Res<Option<V3>> {
+/// `flowAdd(m0, m1, u, T, mj)`. Traces: 16 calls reaching 14 of the 14 blocks the corpus reaches (14 in all).
+pub fn flow_add(m0: f64, m1: &JsVal, u: f64, t: f64, mj: f64) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("flow.flowAdd").unwrap_or_else(|| todo!("flow.flowAdd"))
 }
@@ -22,20 +22,20 @@ pub fn hands_moved(c: &mut Char) -> Res<()> {
 	crate::trace::answer("flow.handsMoved").unwrap_or_else(|| todo!("flow.handsMoved"))
 }
 
-/// `joinKeys(keys, marks)`. Traces: 16 calls reaching 31 of the 31 blocks the corpus reaches (35 in all).
+/// `joinKeys(keys, marks)`. Traces: 16 calls reaching 37 of the 37 blocks the corpus reaches (38 in all).
 pub fn join_keys(keys: &mut JsVal, marks: &Vec<f64>) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("flow.joinKeys").unwrap_or_else(|| todo!("flow.joinKeys"))
 }
 
-/// `startHand(list, k, prev, vel, cap, at, here, rest)`. Traces: 16 calls reaching 26 of the 26 blocks the corpus reaches (34 in all).
-pub fn start_hand(list: &mut JsVal, k: &Key, prev: &JsVal, vel: V3, cap: f64, at: &mut Callback, here: V3, rest: V3) -> Res<()> {
+/// `startHand(list, k, prev, vel, cap, at, here, rest)`. Traces: 16 calls reaching 39 of the 39 blocks the corpus reaches (40 in all).
+pub fn start_hand(list: &mut JsVal, k: &Key, prev: &JsVal, vel: V3, cap: f64, at: &mut Callback, here: &mut V3, rest: V3) -> Res<()> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("flow.startHand").unwrap_or_else(|| todo!("flow.startHand"))
 }
 
-/// `startScalar(list, k, f, last, before, zero, mj)`. Traces: 16 calls reaching 6 of the 6 blocks the corpus reaches (13 in all).
-pub fn start_scalar(list: &mut JsVal, k: &Key, f: f64, last: &JsVal, before: &JsVal, zero: &JsVal, mj: f64) -> Res<()> {
+/// `startScalar(list, k, f, last, before, zero, mj)`. Traces: 16 calls reaching 15 of the 15 blocks the corpus reaches (15 in all).
+pub fn start_scalar(list: &mut JsVal, k: &Key, f: f64, last: f64, before: f64, zero: &JsVal, mj: f64) -> Res<()> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("flow.startScalar").unwrap_or_else(|| todo!("flow.startScalar"))
 }
@@ -44,26 +44,26 @@ pub fn start_scalar(list: &mut JsVal, k: &Key, f: f64, last: &JsVal, before: &Js
 pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	vec![
 	("flowAdd", |call: &mut Call| {
-	let mut m0: V3 = call.arg(0);
-	let mut m1: V3 = call.arg(1);
+	let mut m0: f64 = call.arg(0);
+	let mut m1: JsVal = call.arg(1);
 	let mut u: f64 = call.arg(2);
 	let mut t: f64 = call.arg(3);
 	let mut mj: f64 = call.arg(4);
-	let out = flow_add(m0, m1, u, t, mj);
-	call.done(out)
+	let result_ = flow_add(m0, &m1, u, t, mj);
+	call.done(result_)
 	}),
 	("handsMoved", |call: &mut Call| {
 	let mut c: Char = call.arg(0);
-	let out = hands_moved(&mut c);
+	let result_ = hands_moved(&mut c);
 	call.put(0, &c);
-	call.done(out)
+	call.done(result_)
 	}),
 	("joinKeys", |call: &mut Call| {
 	let mut keys: JsVal = call.arg(0);
 	let mut marks: Vec<f64> = call.arg(1);
-	let out = join_keys(&mut keys, &marks);
+	let result_ = join_keys(&mut keys, &marks);
 	call.put(0, &keys);
-	call.done(out)
+	call.done(result_)
 	}),
 	("startHand", |call: &mut Call| {
 	let mut list: JsVal = call.arg(0);
@@ -74,21 +74,22 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	let mut at = call.callback(5);
 	let mut here: V3 = call.arg(6);
 	let mut rest: V3 = call.arg(7);
-	let out = start_hand(&mut list, &k, &prev, vel, cap, &mut at, here, rest);
+	let result_ = start_hand(&mut list, &k, &prev, vel, cap, &mut at, &mut here, rest);
 	call.put(0, &list);
-	call.done(out)
+	call.put(6, &here);
+	call.done(result_)
 	}),
 	("startScalar", |call: &mut Call| {
 	let mut list: JsVal = call.arg(0);
 	let mut k: Key = call.arg(1);
 	let mut f: f64 = call.arg(2);
-	let mut last: JsVal = call.arg(3);
-	let mut before: JsVal = call.arg(4);
+	let mut last: f64 = call.arg(3);
+	let mut before: f64 = call.arg(4);
 	let mut zero: JsVal = call.arg(5);
 	let mut mj: f64 = call.arg(6);
-	let out = start_scalar(&mut list, &k, f, &last, &before, &zero, mj);
+	let result_ = start_scalar(&mut list, &k, f, last, before, &zero, mj);
 	call.put(0, &list);
-	call.done(out)
+	call.done(result_)
 	}),
 	]
 }

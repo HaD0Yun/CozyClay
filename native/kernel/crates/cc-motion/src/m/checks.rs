@@ -10,7 +10,7 @@ use crate::js::{FromJs, ToJs};
 use crate::trace::{Adapter, Call, Callback};
 use crate::types::*;
 
-/// `checkClip(clip, aux)`. Traces: 7 calls reaching 81 of the 81 blocks the corpus reaches (91 in all).
+/// `checkClip(clip, aux)`. Traces: 16 calls reaching 106 of the 109 blocks the corpus reaches (111 in all).
 pub fn check_clip(clip: &JsVal, aux: &Aux) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("checks.checkClip").unwrap_or_else(|| todo!("checks.checkClip"))
@@ -22,8 +22,8 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	("checkClip", |call: &mut Call| {
 	let mut clip: JsVal = call.arg(0);
 	let mut aux: Aux = call.arg(1);
-	let out = check_clip(&clip, &aux);
-	call.done(out)
+	let result_ = check_clip(&clip, &aux);
+	call.done(result_)
 	}),
 	]
 }

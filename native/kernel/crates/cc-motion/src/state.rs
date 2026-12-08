@@ -34,7 +34,7 @@ pub struct Char {
 	pub feet_prev: Option<Vec<Foot>>,
 	/// `gripHand` (seen: num)
 	pub grip_hand: Option<f64>,
-	/// `gripTurn` (seen: arr)
+	/// `gripTurn` (seen: arr q4s)
 	pub grip_turn: Option<JsVal>,
 	/// `handAt` (seen: v3s)
 	pub hand_at: Option<Vec<V3>>,
@@ -42,6 +42,8 @@ pub struct Char {
 	pub hand_vel: Option<Option<Vec<V3>>>,
 	/// `heading` (seen: num)
 	pub heading: Option<f64>,
+	/// `held` (seen: obj)
+	pub held: Option<JsVal>,
 	/// `id` (seen: str)
 	pub id: Option<String>,
 	/// `joined` (seen: arr)
@@ -52,6 +54,8 @@ pub struct Char {
 	pub last: Option<JsVal>,
 	/// `last2` (seen: obj)
 	pub last2: Option<JsVal>,
+	/// `nearBy` (seen: obj)
+	pub near_by: Option<JsVal>,
 	/// `out` (seen: obj)
 	pub out: Option<JsVal>,
 	/// `palmLog` (seen: arr)
@@ -72,6 +76,8 @@ pub struct Char {
 	pub rest_next: Option<Vec<bool>>,
 	/// `s` (seen: num)
 	pub s: Option<f64>,
+	/// `scale` (seen: num)
+	pub scale: Option<f64>,
 	/// `snap` (seen: obj)
 	pub snap: Option<JsVal>,
 	/// `snapF` (seen: num)
@@ -80,16 +86,16 @@ pub struct Char {
 	pub solved: Option<Pose>,
 	/// `solvedF` (seen: num)
 	pub solved_f: Option<f64>,
-	/// `spot` (seen: arr null)
+	/// `spot` (seen: arr null v3s)
 	pub spot: Option<JsVal>,
 	/// `spun` (seen: num)
 	pub spun: Option<f64>,
 	/// `swung` (seen: arr)
 	pub swung: Option<JsVal>,
-	/// `tilt` (seen: null)
+	/// `tilt` (seen: null obj)
 	pub tilt: Option<JsVal>,
-	/// `touchD` (seen: null q4s)
-	pub touch_d: Option<Option<Vec<Q>>>,
+	/// `touchD` (seen: arr null q4s)
+	pub touch_d: Option<JsVal>,
 	/// `touches` (seen: map)
 	pub touches: Option<JsVal>,
 	/// `travels` (seen: arr empty)
@@ -105,6 +111,8 @@ pub struct Char {
 /// A body frame (`B`, solve.js): the Hips place, the pelvis turn, the heading, the feet and the rest hands, and the marks the body layer puts on it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Body {
+	/// `air` (seen: obj)
+	pub air: Option<JsVal>,
 	/// `feet` (seen: Foot)
 	pub feet: Option<Vec<Foot>>,
 	/// `hands` (seen: v3s)
@@ -134,14 +142,24 @@ pub struct Body {
 /// A foot of a body frame (`B.feet[i]`): the ankle place, its turn, planted, the floor under it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Foot {
-	/// `a` (seen: v3)
-	pub a: Option<V3>,
+	/// `a` (seen: arr v3)
+	pub a: Option<JsVal>,
+	/// `done` (seen: bool)
+	pub done: Option<bool>,
 	/// `floor` (seen: num)
 	pub floor: Option<f64>,
+	/// `key` (seen: num)
+	pub key: Option<f64>,
 	/// `planted` (seen: bool)
 	pub planted: Option<bool>,
 	/// `q` (seen: q4)
 	pub q: Option<Q>,
+	/// `self` (seen: obj)
+	pub self_: Option<JsVal>,
+	/// `to` (seen: v3)
+	pub to: Option<V3>,
+	/// `w` (seen: num)
+	pub w: Option<f64>,
 	/// Fields not listed above, as the JS holds them.
 	pub more: Vec<(String, JsVal)>,
 }
@@ -157,6 +175,8 @@ pub struct Upper {
 	pub bow: Option<f64>,
 	/// `feet` (seen: FootU)
 	pub feet: Option<Vec<Option<FootU>>>,
+	/// `frames` (seen: num)
+	pub frames: Option<f64>,
 	/// `hands` (seen: HandU)
 	pub hands: Option<Vec<HandU>>,
 	/// `hip` (seen: v3)
@@ -167,12 +187,16 @@ pub struct Upper {
 	pub knee: Option<JsVal>,
 	/// `lean` (seen: num)
 	pub lean: Option<f64>,
+	/// `load` (seen: obj)
+	pub load: Option<JsVal>,
 	/// `look` (seen: nums)
 	pub look: Option<Vec<f64>>,
 	/// `noAssist` (seen: bool)
 	pub no_assist: Option<bool>,
 	/// `ramp` (seen: arr)
 	pub ramp: Option<JsVal>,
+	/// `roll` (seen: num)
+	pub roll: Option<f64>,
 	/// `twist` (seen: num)
 	pub twist: Option<f64>,
 	/// Fields not listed above, as the JS holds them.
@@ -192,27 +216,41 @@ pub struct HandU {
 	pub by: Option<f64>,
 	/// `done` (seen: bool)
 	pub done: Option<bool>,
+	/// `elbow` (seen: obj)
+	pub elbow: Option<JsVal>,
+	/// `flow` (seen: v3)
+	pub flow: Option<V3>,
 	/// `from` (seen: null v3)
 	pub from: Option<Option<V3>>,
 	/// `fromAt` (seen: v3)
 	pub from_at: Option<V3>,
 	/// `key` (seen: num)
 	pub key: Option<f64>,
+	/// `lift` (seen: obj)
+	pub lift: Option<JsVal>,
 	/// `line` (seen: bool)
 	pub line: Option<bool>,
+	/// `own` (seen: null v3)
+	pub own: Option<Option<V3>>,
+	/// `ownKey` (seen: num)
+	pub own_key: Option<f64>,
+	/// `ownPoint` (seen: str)
+	pub own_point: Option<String>,
 	/// `palm` (seen: obj)
 	pub palm: Option<JsVal>,
 	/// `prev` (seen: v3)
 	pub prev: Option<V3>,
 	/// `prop` (seen: str)
 	pub prop: Option<String>,
+	/// `self` (seen: obj)
+	pub self_: Option<JsVal>,
 	/// `tk` (seen: obj)
 	pub tk: Option<JsVal>,
 	/// `to` (seen: null v3)
 	pub to: Option<Option<V3>>,
 	/// `took` (seen: num)
 	pub took: Option<f64>,
-	/// `tookWhy` (seen: obj)
+	/// `tookWhy` (seen: null obj)
 	pub took_why: Option<JsVal>,
 	/// `touch` (seen: obj)
 	pub touch: Option<JsVal>,
@@ -227,6 +265,24 @@ pub struct HandU {
 /// A keyed foot of `U` (`U.feet[i]`, null for a foot the body layer keeps).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FootU {
+	/// `a` (seen: v3)
+	pub a: Option<V3>,
+	/// `done` (seen: bool)
+	pub done: Option<bool>,
+	/// `floor` (seen: num)
+	pub floor: Option<f64>,
+	/// `key` (seen: num)
+	pub key: Option<f64>,
+	/// `planted` (seen: bool)
+	pub planted: Option<bool>,
+	/// `q` (seen: q4)
+	pub q: Option<Q>,
+	/// `self` (seen: obj)
+	pub self_: Option<JsVal>,
+	/// `to` (seen: v3)
+	pub to: Option<V3>,
+	/// `w` (seen: num)
+	pub w: Option<f64>,
 	/// Fields not listed above, as the JS holds them.
 	pub more: Vec<(String, JsVal)>,
 }
@@ -234,6 +290,8 @@ pub struct FootU {
 /// A key of a character's layer (`c.keys.<field>[i]`): its frame, target, blend and what the engine works out for it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Key {
+	/// `about` (seen: str v3)
+	pub about: Option<JsVal>,
 	/// `act` (seen: num)
 	pub act: Option<f64>,
 	/// `auto` (seen: bool)
@@ -248,7 +306,7 @@ pub struct Key {
 	pub f: Option<f64>,
 	/// `fast` (seen: bool)
 	pub fast: Option<bool>,
-	/// `from` (seen: null num nums v3)
+	/// `from` (seen: null num nums obj str v3)
 	pub from: Option<JsVal>,
 	/// `fromAt` (seen: v3)
 	pub from_at: Option<V3>,
@@ -260,14 +318,18 @@ pub struct Key {
 	pub gripped: Option<f64>,
 	/// `keptUp` (seen: bool)
 	pub kept_up: Option<bool>,
-	/// `lift` (seen: null)
+	/// `lift` (seen: null obj)
 	pub lift: Option<JsVal>,
-	/// `m0` (seen: v3)
-	pub m0: Option<V3>,
-	/// `m1` (seen: v3)
-	pub m1: Option<V3>,
+	/// `m0` (seen: nums v3)
+	pub m0: Option<Vec<f64>>,
+	/// `m1` (seen: nums v3)
+	pub m1: Option<Vec<f64>>,
 	/// `mj` (seen: num)
 	pub mj: Option<f64>,
+	/// `near` (seen: obj)
+	pub near: Option<JsVal>,
+	/// `nod` (seen: num)
+	pub nod: Option<f64>,
 	/// `over` (seen: num)
 	pub over: Option<f64>,
 	/// `pair` (seen: bool)
@@ -278,11 +340,9 @@ pub struct Key {
 	pub prop: Option<String>,
 	/// `said` (seen: num)
 	pub said: Option<f64>,
-	/// `shake` (seen: num)
-	pub shake: Option<f64>,
 	/// `swung` (seen: num)
 	pub swung: Option<f64>,
-	/// `to` (seen: num obj str v3)
+	/// `to` (seen: num nums obj str v3)
 	pub to: Option<JsVal>,
 	/// `touch` (seen: null obj)
 	pub touch: Option<JsVal>,
@@ -307,13 +367,13 @@ pub struct Prop {
 	pub drove_at: Option<f64>,
 	/// `end` (seen: obj)
 	pub end: Option<JsVal>,
-	/// `fly` (seen: null)
-	pub fly: Option<JsVal>,
 	/// `gq` (seen: null q4)
 	pub gq: Option<Option<Q>>,
 	/// `grip` (seen: v3)
 	pub grip: Option<V3>,
-	/// `grips` (seen: null)
+	/// `gripTurn` (seen: q4)
+	pub grip_turn: Option<Q>,
+	/// `grips` (seen: arr null)
 	pub grips: Option<JsVal>,
 	/// `h1` (seen: v3)
 	pub h1: Option<V3>,
@@ -335,16 +395,20 @@ pub struct Prop {
 	pub moves: Option<bool>,
 	/// `off` (seen: v3)
 	pub off: Option<V3>,
-	/// `parts` (seen: null)
+	/// `parts` (seen: arr null)
 	pub parts: Option<JsVal>,
 	/// `point` (seen: str)
 	pub point: Option<String>,
 	/// `q` (seen: q4)
 	pub q: Option<Q>,
-	/// `ride` (seen: null)
+	/// `rel` (seen: obj)
+	pub rel: Option<JsVal>,
+	/// `ride` (seen: null obj ref)
 	pub ride: Option<JsVal>,
-	/// `set` (seen: null)
-	pub set: Option<JsVal>,
+	/// `rideAt` (seen: num)
+	pub ride_at: Option<f64>,
+	/// `set` (seen: null str)
+	pub set: Option<Option<String>>,
 	/// `shownKeys` (seen: PropKey)
 	pub shown_keys: Option<Vec<PropKey>>,
 	/// `size` (seen: arr v3)
@@ -370,16 +434,32 @@ pub struct Prop {
 /// A key of a prop's own layer (`p.keys[i]`, prop-keys.js and ride.js): tip, move, launch, ride, hide, show.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PropKey {
+	/// `at` (seen: v3)
+	pub at: Option<V3>,
 	/// `axis` (seen: v3)
 	pub axis: Option<V3>,
+	/// `bounce` (seen: num)
+	pub bounce: Option<f64>,
 	/// `c0` (seen: v3)
 	pub c0: Option<V3>,
 	/// `deg` (seen: num)
 	pub deg: Option<f64>,
 	/// `ease` (seen: str)
 	pub ease: Option<String>,
+	/// `entry` (seen: obj)
+	pub entry: Option<JsVal>,
 	/// `f` (seen: num)
 	pub f: Option<f64>,
+	/// `friction` (seen: num)
+	pub friction: Option<f64>,
+	/// `joint` (seen: str)
+	pub joint: Option<String>,
+	/// `of` (seen: str)
+	pub of: Option<String>,
+	/// `off` (seen: num)
+	pub off: Option<f64>,
+	/// `on` (seen: str)
+	pub on: Option<String>,
 	/// `over` (seen: num)
 	pub over: Option<f64>,
 	/// `pivot` (seen: v3)
@@ -388,6 +468,8 @@ pub struct PropKey {
 	pub q0: Option<Q>,
 	/// `to` (seen: v3)
 	pub to: Option<V3>,
+	/// `vel` (seen: v3)
+	pub vel: Option<V3>,
 	/// `verb` (seen: str)
 	pub verb: Option<String>,
 	/// Fields not listed above, as the JS holds them.
@@ -421,12 +503,12 @@ pub struct Pose {
 	pub points: Option<JsVal>,
 	/// `pos` (seen: arr v3s)
 	pub pos: Option<JsVal>,
-	/// `quat` (seen: arr)
+	/// `quat` (seen: arr q4s)
 	pub quat: Option<JsVal>,
-	/// `slow` (seen: nums)
-	pub slow: Option<Vec<f64>>,
-	/// `touchD` (seen: q4s)
-	pub touch_d: Option<Vec<Q>>,
+	/// `slow` (seen: arr nums)
+	pub slow: Option<JsVal>,
+	/// `touchD` (seen: arr q4s)
+	pub touch_d: Option<JsVal>,
 	/// `touched` (seen: arr)
 	pub touched: Option<JsVal>,
 	/// Fields not listed above, as the JS holds them.
@@ -444,6 +526,8 @@ pub struct Gait {
 	pub knelt: Option<JsVal>,
 	/// `lastB` (seen: obj)
 	pub last_b: Option<JsVal>,
+	/// `owed` (seen: nums)
+	pub owed: Option<Vec<f64>>,
 	/// `p` (seen: nums)
 	pub p: Option<Vec<f64>>,
 	/// `seat` (seen: obj)
@@ -470,6 +554,34 @@ pub struct Wrist {
 /// A line (`l`, line.js): its points, speeds and fastenings.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Line {
+	/// `L` (seen: num)
+	pub l: Option<f64>,
+	/// `N` (seen: num)
+	pub n: Option<f64>,
+	/// `R` (seen: num)
+	pub r: Option<f64>,
+	/// `along` (seen: nums)
+	pub along: Option<Vec<f64>>,
+	/// `anchors` (seen: empty)
+	pub anchors: Option<Vec<f64>>,
+	/// `events` (seen: empty)
+	pub events: Option<Vec<f64>>,
+	/// `id` (seen: str)
+	pub id: Option<String>,
+	/// `keys` (seen: arr)
+	pub keys: Option<JsVal>,
+	/// `out` (seen: null)
+	pub out: Option<JsVal>,
+	/// `seg` (seen: num)
+	pub seg: Option<f64>,
+	/// `shownKeys` (seen: empty)
+	pub shown_keys: Option<Vec<f64>>,
+	/// `told` (seen: obj)
+	pub told: Option<JsVal>,
+	/// `v` (seen: f64)
+	pub v: Option<JsVal>,
+	/// `x` (seen: f64)
+	pub x: Option<JsVal>,
 	/// Fields not listed above, as the JS holds them.
 	pub more: Vec<(String, JsVal)>,
 }
@@ -497,11 +609,13 @@ impl FromJs for Char {
 					"handAt" => s.hand_at = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"handVel" => s.hand_vel = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"heading" => s.heading = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"held" => s.held = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"id" => s.id = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"joined" => s.joined = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"keys" => s.keys = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"last" => s.last = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"last2" => s.last2 = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"nearBy" => s.near_by = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"out" => s.out = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"palmLog" => s.palm_log = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"palmed" => s.palmed = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
@@ -512,6 +626,7 @@ impl FromJs for Char {
 					"rest" => s.rest = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"restNext" => s.rest_next = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"s" => s.s = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"scale" => s.scale = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"snap" => s.snap = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"snapF" => s.snap_f = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"solved" => s.solved = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
@@ -578,6 +693,9 @@ impl ToJs for Char {
 		if let Some(x) = &self.heading {
 			f.push(("heading".into(), x.to_js()));
 		}
+		if let Some(x) = &self.held {
+			f.push(("held".into(), x.to_js()));
+		}
 		if let Some(x) = &self.id {
 			f.push(("id".into(), x.to_js()));
 		}
@@ -592,6 +710,9 @@ impl ToJs for Char {
 		}
 		if let Some(x) = &self.last2 {
 			f.push(("last2".into(), x.to_js()));
+		}
+		if let Some(x) = &self.near_by {
+			f.push(("nearBy".into(), x.to_js()));
 		}
 		if let Some(x) = &self.out {
 			f.push(("out".into(), x.to_js()));
@@ -622,6 +743,9 @@ impl ToJs for Char {
 		}
 		if let Some(x) = &self.s {
 			f.push(("s".into(), x.to_js()));
+		}
+		if let Some(x) = &self.scale {
+			f.push(("scale".into(), x.to_js()));
 		}
 		if let Some(x) = &self.snap {
 			f.push(("snap".into(), x.to_js()));
@@ -663,7 +787,7 @@ impl ToJs for Char {
 			f.push(("world".into(), x.to_js()));
 		}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 
@@ -673,6 +797,7 @@ impl FromJs for Body {
 		if let JsVal::Obj(fields) = v {
 			for (k, x) in fields {
 				match k.as_str() {
+					"air" => s.air = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"feet" => s.feet = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"hands" => s.hands = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"lean" => s.lean = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
@@ -695,6 +820,9 @@ impl ToJs for Body {
 	fn to_js(&self) -> JsVal {
 		#[allow(unused_mut)]
 		let mut f: Vec<(String, JsVal)> = Vec::new();
+		if let Some(x) = &self.air {
+			f.push(("air".into(), x.to_js()));
+		}
 		if let Some(x) = &self.feet {
 			f.push(("feet".into(), x.to_js()));
 		}
@@ -729,7 +857,7 @@ impl ToJs for Body {
 			f.push(("yaw".into(), x.to_js()));
 		}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 
@@ -740,9 +868,14 @@ impl FromJs for Foot {
 			for (k, x) in fields {
 				match k.as_str() {
 					"a" => s.a = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"done" => s.done = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"floor" => s.floor = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"key" => s.key = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"planted" => s.planted = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"q" => s.q = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"self" => s.self_ = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"to" => s.to = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"w" => s.w = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					_ => s.more.push((k.clone(), x.clone())),
 				}
 			}
@@ -757,8 +890,14 @@ impl ToJs for Foot {
 		if let Some(x) = &self.a {
 			f.push(("a".into(), x.to_js()));
 		}
+		if let Some(x) = &self.done {
+			f.push(("done".into(), x.to_js()));
+		}
 		if let Some(x) = &self.floor {
 			f.push(("floor".into(), x.to_js()));
+		}
+		if let Some(x) = &self.key {
+			f.push(("key".into(), x.to_js()));
 		}
 		if let Some(x) = &self.planted {
 			f.push(("planted".into(), x.to_js()));
@@ -766,8 +905,17 @@ impl ToJs for Foot {
 		if let Some(x) = &self.q {
 			f.push(("q".into(), x.to_js()));
 		}
+		if let Some(x) = &self.self_ {
+			f.push(("self".into(), x.to_js()));
+		}
+		if let Some(x) = &self.to {
+			f.push(("to".into(), x.to_js()));
+		}
+		if let Some(x) = &self.w {
+			f.push(("w".into(), x.to_js()));
+		}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 
@@ -781,14 +929,17 @@ impl FromJs for Upper {
 					"assist" => s.assist = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"bow" => s.bow = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"feet" => s.feet = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"frames" => s.frames = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"hands" => s.hands = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"hip" => s.hip = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"hipTurn" => s.hip_turn = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"knee" => s.knee = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"lean" => s.lean = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"load" => s.load = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"look" => s.look = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"noAssist" => s.no_assist = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"ramp" => s.ramp = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"roll" => s.roll = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"twist" => s.twist = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					_ => s.more.push((k.clone(), x.clone())),
 				}
@@ -813,6 +964,9 @@ impl ToJs for Upper {
 		if let Some(x) = &self.feet {
 			f.push(("feet".into(), x.to_js()));
 		}
+		if let Some(x) = &self.frames {
+			f.push(("frames".into(), x.to_js()));
+		}
 		if let Some(x) = &self.hands {
 			f.push(("hands".into(), x.to_js()));
 		}
@@ -828,6 +982,9 @@ impl ToJs for Upper {
 		if let Some(x) = &self.lean {
 			f.push(("lean".into(), x.to_js()));
 		}
+		if let Some(x) = &self.load {
+			f.push(("load".into(), x.to_js()));
+		}
 		if let Some(x) = &self.look {
 			f.push(("look".into(), x.to_js()));
 		}
@@ -837,11 +994,14 @@ impl ToJs for Upper {
 		if let Some(x) = &self.ramp {
 			f.push(("ramp".into(), x.to_js()));
 		}
+		if let Some(x) = &self.roll {
+			f.push(("roll".into(), x.to_js()));
+		}
 		if let Some(x) = &self.twist {
 			f.push(("twist".into(), x.to_js()));
 		}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 
@@ -856,13 +1016,20 @@ impl FromJs for HandU {
 					"axes" => s.axes = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"by" => s.by = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"done" => s.done = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"elbow" => s.elbow = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"flow" => s.flow = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"from" => s.from = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"fromAt" => s.from_at = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"key" => s.key = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"lift" => s.lift = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"line" => s.line = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"own" => s.own = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"ownKey" => s.own_key = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"ownPoint" => s.own_point = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"palm" => s.palm = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"prev" => s.prev = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"prop" => s.prop = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"self" => s.self_ = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"tk" => s.tk = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"to" => s.to = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"took" => s.took = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
@@ -896,6 +1063,12 @@ impl ToJs for HandU {
 		if let Some(x) = &self.done {
 			f.push(("done".into(), x.to_js()));
 		}
+		if let Some(x) = &self.elbow {
+			f.push(("elbow".into(), x.to_js()));
+		}
+		if let Some(x) = &self.flow {
+			f.push(("flow".into(), x.to_js()));
+		}
 		if let Some(x) = &self.from {
 			f.push(("from".into(), x.to_js()));
 		}
@@ -905,8 +1078,20 @@ impl ToJs for HandU {
 		if let Some(x) = &self.key {
 			f.push(("key".into(), x.to_js()));
 		}
+		if let Some(x) = &self.lift {
+			f.push(("lift".into(), x.to_js()));
+		}
 		if let Some(x) = &self.line {
 			f.push(("line".into(), x.to_js()));
+		}
+		if let Some(x) = &self.own {
+			f.push(("own".into(), x.to_js()));
+		}
+		if let Some(x) = &self.own_key {
+			f.push(("ownKey".into(), x.to_js()));
+		}
+		if let Some(x) = &self.own_point {
+			f.push(("ownPoint".into(), x.to_js()));
 		}
 		if let Some(x) = &self.palm {
 			f.push(("palm".into(), x.to_js()));
@@ -916,6 +1101,9 @@ impl ToJs for HandU {
 		}
 		if let Some(x) = &self.prop {
 			f.push(("prop".into(), x.to_js()));
+		}
+		if let Some(x) = &self.self_ {
+			f.push(("self".into(), x.to_js()));
 		}
 		if let Some(x) = &self.tk {
 			f.push(("tk".into(), x.to_js()));
@@ -939,7 +1127,7 @@ impl ToJs for HandU {
 			f.push(("w".into(), x.to_js()));
 		}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 
@@ -949,7 +1137,15 @@ impl FromJs for FootU {
 		if let JsVal::Obj(fields) = v {
 			for (k, x) in fields {
 				match k.as_str() {
-
+					"a" => s.a = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"done" => s.done = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"floor" => s.floor = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"key" => s.key = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"planted" => s.planted = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"q" => s.q = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"self" => s.self_ = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"to" => s.to = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"w" => s.w = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					_ => s.more.push((k.clone(), x.clone())),
 				}
 			}
@@ -961,9 +1157,35 @@ impl ToJs for FootU {
 	fn to_js(&self) -> JsVal {
 		#[allow(unused_mut)]
 		let mut f: Vec<(String, JsVal)> = Vec::new();
-
+		if let Some(x) = &self.a {
+			f.push(("a".into(), x.to_js()));
+		}
+		if let Some(x) = &self.done {
+			f.push(("done".into(), x.to_js()));
+		}
+		if let Some(x) = &self.floor {
+			f.push(("floor".into(), x.to_js()));
+		}
+		if let Some(x) = &self.key {
+			f.push(("key".into(), x.to_js()));
+		}
+		if let Some(x) = &self.planted {
+			f.push(("planted".into(), x.to_js()));
+		}
+		if let Some(x) = &self.q {
+			f.push(("q".into(), x.to_js()));
+		}
+		if let Some(x) = &self.self_ {
+			f.push(("self".into(), x.to_js()));
+		}
+		if let Some(x) = &self.to {
+			f.push(("to".into(), x.to_js()));
+		}
+		if let Some(x) = &self.w {
+			f.push(("w".into(), x.to_js()));
+		}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 
@@ -973,6 +1195,7 @@ impl FromJs for Key {
 		if let JsVal::Obj(fields) = v {
 			for (k, x) in fields {
 				match k.as_str() {
+					"about" => s.about = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"act" => s.act = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"auto" => s.auto = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"by" => s.by = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
@@ -990,12 +1213,13 @@ impl FromJs for Key {
 					"m0" => s.m0 = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"m1" => s.m1 = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"mj" => s.mj = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"near" => s.near = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"nod" => s.nod = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"over" => s.over = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"pair" => s.pair = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"place" => s.place = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"prop" => s.prop = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"said" => s.said = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
-					"shake" => s.shake = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"swung" => s.swung = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"to" => s.to = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"touch" => s.touch = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
@@ -1010,6 +1234,9 @@ impl ToJs for Key {
 	fn to_js(&self) -> JsVal {
 		#[allow(unused_mut)]
 		let mut f: Vec<(String, JsVal)> = Vec::new();
+		if let Some(x) = &self.about {
+			f.push(("about".into(), x.to_js()));
+		}
 		if let Some(x) = &self.act {
 			f.push(("act".into(), x.to_js()));
 		}
@@ -1061,6 +1288,12 @@ impl ToJs for Key {
 		if let Some(x) = &self.mj {
 			f.push(("mj".into(), x.to_js()));
 		}
+		if let Some(x) = &self.near {
+			f.push(("near".into(), x.to_js()));
+		}
+		if let Some(x) = &self.nod {
+			f.push(("nod".into(), x.to_js()));
+		}
 		if let Some(x) = &self.over {
 			f.push(("over".into(), x.to_js()));
 		}
@@ -1076,9 +1309,6 @@ impl ToJs for Key {
 		if let Some(x) = &self.said {
 			f.push(("said".into(), x.to_js()));
 		}
-		if let Some(x) = &self.shake {
-			f.push(("shake".into(), x.to_js()));
-		}
 		if let Some(x) = &self.swung {
 			f.push(("swung".into(), x.to_js()));
 		}
@@ -1089,7 +1319,7 @@ impl ToJs for Key {
 			f.push(("touch".into(), x.to_js()));
 		}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 
@@ -1106,9 +1336,9 @@ impl FromJs for Prop {
 					"drove" => s.drove = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"droveAt" => s.drove_at = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"end" => s.end = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
-					"fly" => s.fly = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"gq" => s.gq = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"grip" => s.grip = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"gripTurn" => s.grip_turn = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"grips" => s.grips = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"h1" => s.h1 = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"h2" => s.h2 = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
@@ -1123,7 +1353,9 @@ impl FromJs for Prop {
 					"parts" => s.parts = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"point" => s.point = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"q" => s.q = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"rel" => s.rel = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"ride" => s.ride = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"rideAt" => s.ride_at = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"set" => s.set = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"shownKeys" => s.shown_keys = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"size" => s.size = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
@@ -1166,14 +1398,14 @@ impl ToJs for Prop {
 		if let Some(x) = &self.end {
 			f.push(("end".into(), x.to_js()));
 		}
-		if let Some(x) = &self.fly {
-			f.push(("fly".into(), x.to_js()));
-		}
 		if let Some(x) = &self.gq {
 			f.push(("gq".into(), x.to_js()));
 		}
 		if let Some(x) = &self.grip {
 			f.push(("grip".into(), x.to_js()));
+		}
+		if let Some(x) = &self.grip_turn {
+			f.push(("gripTurn".into(), x.to_js()));
 		}
 		if let Some(x) = &self.grips {
 			f.push(("grips".into(), x.to_js()));
@@ -1217,8 +1449,14 @@ impl ToJs for Prop {
 		if let Some(x) = &self.q {
 			f.push(("q".into(), x.to_js()));
 		}
+		if let Some(x) = &self.rel {
+			f.push(("rel".into(), x.to_js()));
+		}
 		if let Some(x) = &self.ride {
 			f.push(("ride".into(), x.to_js()));
+		}
+		if let Some(x) = &self.ride_at {
+			f.push(("rideAt".into(), x.to_js()));
 		}
 		if let Some(x) = &self.set {
 			f.push(("set".into(), x.to_js()));
@@ -1251,7 +1489,7 @@ impl ToJs for Prop {
 			f.push(("yawOff".into(), x.to_js()));
 		}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 
@@ -1261,15 +1499,24 @@ impl FromJs for PropKey {
 		if let JsVal::Obj(fields) = v {
 			for (k, x) in fields {
 				match k.as_str() {
+					"at" => s.at = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"axis" => s.axis = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"bounce" => s.bounce = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"c0" => s.c0 = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"deg" => s.deg = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"ease" => s.ease = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"entry" => s.entry = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"f" => s.f = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"friction" => s.friction = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"joint" => s.joint = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"of" => s.of = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"off" => s.off = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"on" => s.on = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"over" => s.over = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"pivot" => s.pivot = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"q0" => s.q0 = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"to" => s.to = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"vel" => s.vel = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"verb" => s.verb = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					_ => s.more.push((k.clone(), x.clone())),
 				}
@@ -1282,8 +1529,14 @@ impl ToJs for PropKey {
 	fn to_js(&self) -> JsVal {
 		#[allow(unused_mut)]
 		let mut f: Vec<(String, JsVal)> = Vec::new();
+		if let Some(x) = &self.at {
+			f.push(("at".into(), x.to_js()));
+		}
 		if let Some(x) = &self.axis {
 			f.push(("axis".into(), x.to_js()));
+		}
+		if let Some(x) = &self.bounce {
+			f.push(("bounce".into(), x.to_js()));
 		}
 		if let Some(x) = &self.c0 {
 			f.push(("c0".into(), x.to_js()));
@@ -1294,8 +1547,26 @@ impl ToJs for PropKey {
 		if let Some(x) = &self.ease {
 			f.push(("ease".into(), x.to_js()));
 		}
+		if let Some(x) = &self.entry {
+			f.push(("entry".into(), x.to_js()));
+		}
 		if let Some(x) = &self.f {
 			f.push(("f".into(), x.to_js()));
+		}
+		if let Some(x) = &self.friction {
+			f.push(("friction".into(), x.to_js()));
+		}
+		if let Some(x) = &self.joint {
+			f.push(("joint".into(), x.to_js()));
+		}
+		if let Some(x) = &self.of {
+			f.push(("of".into(), x.to_js()));
+		}
+		if let Some(x) = &self.off {
+			f.push(("off".into(), x.to_js()));
+		}
+		if let Some(x) = &self.on {
+			f.push(("on".into(), x.to_js()));
 		}
 		if let Some(x) = &self.over {
 			f.push(("over".into(), x.to_js()));
@@ -1309,11 +1580,14 @@ impl ToJs for PropKey {
 		if let Some(x) = &self.to {
 			f.push(("to".into(), x.to_js()));
 		}
+		if let Some(x) = &self.vel {
+			f.push(("vel".into(), x.to_js()));
+		}
 		if let Some(x) = &self.verb {
 			f.push(("verb".into(), x.to_js()));
 		}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 
@@ -1399,7 +1673,7 @@ impl ToJs for Pose {
 			f.push(("touched".into(), x.to_js()));
 		}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 
@@ -1413,6 +1687,7 @@ impl FromJs for Gait {
 					"full" => s.full = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"knelt" => s.knelt = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"lastB" => s.last_b = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"owed" => s.owed = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"p" => s.p = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"seat" => s.seat = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"yaw" => s.yaw = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
@@ -1439,6 +1714,9 @@ impl ToJs for Gait {
 		if let Some(x) = &self.last_b {
 			f.push(("lastB".into(), x.to_js()));
 		}
+		if let Some(x) = &self.owed {
+			f.push(("owed".into(), x.to_js()));
+		}
 		if let Some(x) = &self.p {
 			f.push(("p".into(), x.to_js()));
 		}
@@ -1449,7 +1727,7 @@ impl ToJs for Gait {
 			f.push(("yaw".into(), x.to_js()));
 		}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 
@@ -1483,7 +1761,7 @@ impl ToJs for Wrist {
 			f.push(("n".into(), x.to_js()));
 		}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 
@@ -1493,7 +1771,20 @@ impl FromJs for Line {
 		if let JsVal::Obj(fields) = v {
 			for (k, x) in fields {
 				match k.as_str() {
-
+					"L" => s.l = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"N" => s.n = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"R" => s.r = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"along" => s.along = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"anchors" => s.anchors = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"events" => s.events = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"id" => s.id = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"keys" => s.keys = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"out" => s.out = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"seg" => s.seg = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"shownKeys" => s.shown_keys = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"told" => s.told = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"v" => s.v = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"x" => s.x = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					_ => s.more.push((k.clone(), x.clone())),
 				}
 			}
@@ -1505,8 +1796,49 @@ impl ToJs for Line {
 	fn to_js(&self) -> JsVal {
 		#[allow(unused_mut)]
 		let mut f: Vec<(String, JsVal)> = Vec::new();
-
+		if let Some(x) = &self.l {
+			f.push(("L".into(), x.to_js()));
+		}
+		if let Some(x) = &self.n {
+			f.push(("N".into(), x.to_js()));
+		}
+		if let Some(x) = &self.r {
+			f.push(("R".into(), x.to_js()));
+		}
+		if let Some(x) = &self.along {
+			f.push(("along".into(), x.to_js()));
+		}
+		if let Some(x) = &self.anchors {
+			f.push(("anchors".into(), x.to_js()));
+		}
+		if let Some(x) = &self.events {
+			f.push(("events".into(), x.to_js()));
+		}
+		if let Some(x) = &self.id {
+			f.push(("id".into(), x.to_js()));
+		}
+		if let Some(x) = &self.keys {
+			f.push(("keys".into(), x.to_js()));
+		}
+		if let Some(x) = &self.out {
+			f.push(("out".into(), x.to_js()));
+		}
+		if let Some(x) = &self.seg {
+			f.push(("seg".into(), x.to_js()));
+		}
+		if let Some(x) = &self.shown_keys {
+			f.push(("shownKeys".into(), x.to_js()));
+		}
+		if let Some(x) = &self.told {
+			f.push(("told".into(), x.to_js()));
+		}
+		if let Some(x) = &self.v {
+			f.push(("v".into(), x.to_js()));
+		}
+		if let Some(x) = &self.x {
+			f.push(("x".into(), x.to_js()));
+		}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }

@@ -10,13 +10,13 @@ use crate::js::{FromJs, ToJs};
 use crate::trace::{Adapter, Call, Callback};
 use crate::types::*;
 
-/// `holdPalms(c, U, props, shapes, f, last, tilt)`. Traces: 16 calls reaching 15 of the 24 blocks the corpus reaches (30 in all).
+/// `holdPalms(c, U, props, shapes, f, last, tilt)`. Traces: 16 calls reaching 28 of the 31 blocks the corpus reaches (34 in all).
 pub fn hold_palms(c: &mut Char, u: &Upper, props: &Obj<Prop>, shapes: &JsVal, f: f64, last: &mut Callback, tilt: &JsVal) -> Res<()> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("hand-hold.holdPalms").unwrap_or_else(|| todo!("hand-hold.holdPalms"))
 }
 
-/// `holdRamps(c)`. Traces: 12 calls reaching 5 of the 5 blocks the corpus reaches (5 in all).
+/// `holdRamps(c)`. Traces: 16 calls reaching 5 of the 5 blocks the corpus reaches (5 in all).
 pub fn hold_ramps(c: &Char) -> Res<()> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("hand-hold.holdRamps").unwrap_or_else(|| todo!("hand-hold.holdRamps"))
@@ -28,7 +28,7 @@ pub fn hold_turn(hand: Q, fore: Q, palm: &mut JsVal) -> Res<bool> {
 	crate::trace::answer("hand-hold.holdTurn").unwrap_or_else(|| todo!("hand-hold.holdTurn"))
 }
 
-/// `markHolds(holds, props, lines, f, F)`. Traces: 16 calls reaching 10 of the 10 blocks the corpus reaches (13 in all).
+/// `markHolds(holds, props, lines, f, F)`. Traces: 16 calls reaching 15 of the 20 blocks the corpus reaches (21 in all).
 pub fn mark_holds(holds: &mut JsVal, props: &JsVal, lines: &JsVal, f: f64, f_: f64) -> Res<()> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("hand-hold.markHolds").unwrap_or_else(|| todo!("hand-hold.markHolds"))
@@ -52,7 +52,7 @@ pub fn ramp_hand(hand: Q, fore: Q, ramp: &JsVal) -> Res<Q> {
 	crate::trace::answer("hand-hold.rampHand").unwrap_or_else(|| todo!("hand-hold.rampHand"))
 }
 
-/// `turnsOf(c)`. Traces: 12 calls reaching 2 of the 2 blocks the corpus reaches (4 in all).
+/// `turnsOf(c)`. Traces: 16 calls reaching 2 of the 2 blocks the corpus reaches (4 in all).
 pub fn turns_of(c: &Char) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("hand-hold.turnsOf").unwrap_or_else(|| todo!("hand-hold.turnsOf"))
@@ -69,22 +69,22 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	let mut f: f64 = call.arg(4);
 	let mut last = call.callback(5);
 	let mut tilt: JsVal = call.arg(6);
-	let out = hold_palms(&mut c, &u, &props, &shapes, f, &mut last, &tilt);
+	let result_ = hold_palms(&mut c, &u, &props, &shapes, f, &mut last, &tilt);
 	call.put(0, &c);
-	call.done(out)
+	call.done(result_)
 	}),
 	("holdRamps", |call: &mut Call| {
 	let mut c: Char = call.arg(0);
-	let out = hold_ramps(&c);
-	call.done(out)
+	let result_ = hold_ramps(&c);
+	call.done(result_)
 	}),
 	("holdTurn", |call: &mut Call| {
 	let mut hand: Q = call.arg(0);
 	let mut fore: Q = call.arg(1);
 	let mut palm: JsVal = call.arg(2);
-	let out = hold_turn(hand, fore, &mut palm);
+	let result_ = hold_turn(hand, fore, &mut palm);
 	call.put(2, &palm);
-	call.done(out)
+	call.done(result_)
 	}),
 	("markHolds", |call: &mut Call| {
 	let mut holds: JsVal = call.arg(0);
@@ -92,30 +92,30 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	let mut lines: JsVal = call.arg(2);
 	let mut f: f64 = call.arg(3);
 	let mut f_: f64 = call.arg(4);
-	let out = mark_holds(&mut holds, &props, &lines, f, f_);
+	let result_ = mark_holds(&mut holds, &props, &lines, f, f_);
 	call.put(0, &holds);
-	call.done(out)
+	call.done(result_)
 	}),
 	("palmTurn", |call: &mut Call| {
 	let mut q: Q = call.arg(0);
 	let mut palm: JsVal = call.arg(1);
 	let mut j: f64 = call.arg(2);
 	let mut fore: Q = call.arg(3);
-	let out = palm_turn(q, &mut palm, j, fore);
+	let result_ = palm_turn(q, &mut palm, j, fore);
 	call.put(1, &palm);
-	call.done(out)
+	call.done(result_)
 	}),
 	("rampHand", |call: &mut Call| {
 	let mut hand: Q = call.arg(0);
 	let mut fore: Q = call.arg(1);
 	let mut ramp: JsVal = call.arg(2);
-	let out = ramp_hand(hand, fore, &ramp);
-	call.done(out)
+	let result_ = ramp_hand(hand, fore, &ramp);
+	call.done(result_)
 	}),
 	("turnsOf", |call: &mut Call| {
 	let mut c: Char = call.arg(0);
-	let out = turns_of(&c);
-	call.done(out)
+	let result_ = turns_of(&c);
+	call.done(result_)
 	}),
 	]
 }

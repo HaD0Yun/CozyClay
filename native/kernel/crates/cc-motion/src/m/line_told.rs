@@ -10,8 +10,8 @@ use crate::js::{FromJs, ToJs};
 use crate::trace::{Adapter, Call, Callback};
 use crate::types::*;
 
-/// `lineLines(clip, aux)`. Traces: 7 calls reaching 1 of the 1 blocks the corpus reaches (3 in all).
-pub fn line_lines(clip: &JsVal, aux: &Aux) -> Res<Vec<f64>> {
+/// `lineLines(clip, aux)`. Traces: 16 calls reaching 20 of the 24 blocks the corpus reaches (24 in all).
+pub fn line_lines(clip: &JsVal, aux: &Aux) -> Res<Vec<String>> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("line-told.lineLines").unwrap_or_else(|| todo!("line-told.lineLines"))
 }
@@ -22,8 +22,8 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	("lineLines", |call: &mut Call| {
 	let mut clip: JsVal = call.arg(0);
 	let mut aux: Aux = call.arg(1);
-	let out = line_lines(&clip, &aux);
-	call.done(out)
+	let result_ = line_lines(&clip, &aux);
+	call.done(result_)
 	}),
 	]
 }

@@ -38,7 +38,9 @@ for (const f of files) { const m = f.slice(0, -3); NS[m] = await import(`${engin
 for (const ns of Object.values(NS)) for (const v of Object.values(ns)) if (typeof v === "symbol") setSymbols({ [v.description]: v });
 // the module that declares each exported function, and its parameter names
 const declares = (m, n) => new RegExp(`(^|\\n)export (async )?function ${n}\\(|(^|\\n)export const ${n} =|(^|\\n)export const [^\\n]*\\b${n} = `).test(SRC[m]);
-const paramsOf = (m, n) => { const r = new RegExp(`export (?:async )?function ${n}\\(([^)]*)\\)|export const ${n} = (?:\\(([^)]*)\\)|([A-Za-z_$][\\w$]*)) =>`).exec(SRC[m]); return r ? (r[1] ?? r[2] ?? r[3] ?? "").split(",").map(s => s.trim().replace(/\s*=.*$/, "").replace(/^\.\.\./, "...")).filter(Boolean) : null; };
+// a function's parameter names (top-level commas; a destructured one as written, "{ a, b }"; a default left out)
+const split = text => { const out = []; let depth = 0, cur = ""; for (const ch of text) { if ("([{".includes(ch)) depth++; if (")]}".includes(ch)) depth--; if (ch === "," && depth === 0) { out.push(cur); cur = ""; } else cur += ch; } if (cur.trim()) out.push(cur); return out.map(p => p.trim()).filter(Boolean).map(p => (p.startsWith("{") ? p.replace(/\s+/g, " ") : p.replace(/\s*=.*$/s, ""))); };
+const paramsOf = (m, n) => { const r = new RegExp(`export (?:async )?function ${n}\\(|export const ${n} = (?:\\(|([A-Za-z_$][\\w$]*) =>)`).exec(SRC[m]); if (!r) return null; if (r[1]) return [r[1]]; let depth = 1, i = r.index + r[0].length, start = i; for (; i < SRC[m].length && depth; i++) { if (SRC[m][i] === "(") depth++; if (SRC[m][i] === ")") depth--; } return split(SRC[m].slice(start, i - 1)); };
 
 // the corpus's block counts: one coverage file per process (shards), each url -> its functions
 const corpusFiles = readdirSync(covDir).filter(f => f.endsWith(".json")).map(f => new Map(JSON.parse(readFileSync(join(covDir, f), "utf8")).result.filter(r => r.url.startsWith(engineUrl)).map(r => [r.url.split("?")[0], r.functions])));

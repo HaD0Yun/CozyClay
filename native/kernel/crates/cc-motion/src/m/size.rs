@@ -10,19 +10,19 @@ use crate::js::{FromJs, ToJs};
 use crate::trace::{Adapter, Call, Callback};
 use crate::types::*;
 
-/// `arcSized(a, b, w, sh, s)`. No trace: called only inside its module (checked through its callers' traces) or by no corpus pair.
-pub fn arc_sized(a: &JsVal, b: &JsVal, w: &JsVal, sh: &JsVal, s: &JsVal) -> Res<()> {
+/// `arcSized(a, b, w, sh, s)`. Traces: 16 calls reaching 3 of the 3 blocks the corpus reaches (3 in all).
+pub fn arc_sized(a: V3, b: V3, w: f64, sh: V3, s: f64) -> Res<V3> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("size.arcSized").unwrap_or_else(|| todo!("size.arcSized"))
 }
 
-/// `buildBodySized(c, acts, F, ctx, s)`. Traces: 16 calls reaching 1 of the 1 blocks the corpus reaches (22 in all).
+/// `buildBodySized(c, acts, F, ctx, s)`. Traces: 16 calls reaching 39 of the 40 blocks the corpus reaches (42 in all).
 pub fn build_body_sized(c: &Char, acts: &JsVal, f: f64, ctx: &JsVal, s: f64) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("size.buildBodySized").unwrap_or_else(|| todo!("size.buildBodySized"))
 }
 
-/// `solveSized(B, U, s)`. Traces: 16 calls reaching 1 of the 1 blocks the corpus reaches (17 in all).
+/// `solveSized(B, U, s)`. Traces: 16 calls reaching 31 of the 31 blocks the corpus reaches (31 in all).
 pub fn solve_sized(b: &Body, u: &mut Upper, s: f64) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("size.solveSized").unwrap_or_else(|| todo!("size.solveSized"))
@@ -31,22 +31,31 @@ pub fn solve_sized(b: &Body, u: &mut Upper, s: f64) -> Res<JsVal> {
 /// The trace adapters of this module: (exported JS name, run on a sample).
 pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	vec![
+	("arcSized", |call: &mut Call| {
+	let mut a: V3 = call.arg(0);
+	let mut b: V3 = call.arg(1);
+	let mut w: f64 = call.arg(2);
+	let mut sh: V3 = call.arg(3);
+	let mut s: f64 = call.arg(4);
+	let result_ = arc_sized(a, b, w, sh, s);
+	call.done(result_)
+	}),
 	("buildBodySized", |call: &mut Call| {
 	let mut c: Char = call.arg(0);
 	let mut acts: JsVal = call.arg(1);
 	let mut f: f64 = call.arg(2);
 	let mut ctx: JsVal = call.arg(3);
 	let mut s: f64 = call.arg(4);
-	let out = build_body_sized(&c, &acts, f, &ctx, s);
-	call.done(out)
+	let result_ = build_body_sized(&c, &acts, f, &ctx, s);
+	call.done(result_)
 	}),
 	("solveSized", |call: &mut Call| {
 	let mut b: Body = call.arg(0);
 	let mut u: Upper = call.arg(1);
 	let mut s: f64 = call.arg(2);
-	let out = solve_sized(&b, &mut u, s);
+	let result_ = solve_sized(&b, &mut u, s);
 	call.put(1, &u);
-	call.done(out)
+	call.done(result_)
 	}),
 	]
 }

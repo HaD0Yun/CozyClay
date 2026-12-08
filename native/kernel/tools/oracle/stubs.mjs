@@ -122,7 +122,8 @@ for (const [m, list] of fns) for (const t of list) {
 
 // ---- Rust types from forms ----
 const RUST_KEYWORDS = new Set(["as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while", "async", "await", "dyn", "abstract", "become", "box", "do", "final", "macro", "override", "priv", "typeof", "unsized", "virtual", "yield", "try", "gen"]);
-const snake = n => { const s = n.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/([A-Z])([A-Z][a-z])/g, "$1_$2").toLowerCase().replace(/[^a-z0-9_]/g, "_"); const t = /^[0-9]/.test(s) ? `_${s}` : s; return RUST_KEYWORDS.has(t) ? `r#${t}` : t; };
+const NO_RAW = new Set(["self", "Self", "super", "crate"]); // keywords a raw identifier cannot be: a trailing _
+const snake = n => { const s = n.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/([A-Z])([A-Z][a-z])/g, "$1_$2").toLowerCase().replace(/[^a-z0-9_]/g, "_"); const t = /^[0-9]/.test(s) ? `_${s}` : s; return NO_RAW.has(t) ? `${t}_` : RUST_KEYWORDS.has(t) ? `r#${t}` : t; };
 const used = new Map(); // field rust names per struct: keep them distinct (B and b both give "b")
 function typeOf(forms) {
 	const f = new Set([...forms].filter(x => x !== "undef" && x !== "null")), nullable = forms.has("null");
@@ -201,7 +202,7 @@ impl ToJs for ${kind} {
 		let mut f: Vec<(String, JsVal)> = Vec::new();
 ${rows.map(r => `\t\tif let Some(x) = &self.${r.r} {\n\t\t\tf.push((${JSON.stringify(r.f)}.into(), x.to_js()));\n\t\t}`).join("\n")}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 `);
@@ -268,9 +269,9 @@ use crate::types::*;
 	if (consts.length) body.push(`// ---- the module's exported values, as the JS has them at load ----\n${consts.map(([n, v]) => constRs(n, v)).join("\n")}\n`);
 	const adapters = [];
 	for (const t of list) {
-		const key = `${m}.${t.name}`, params = (t.params ?? []).filter(p => !p.startsWith("{") && !p.endsWith("}") && !p.startsWith("...")), af = argForms.get(key) ?? [], mut = mutated.get(key) ?? new Set();
-		const destructured = (t.params ?? []).some(p => p.startsWith("{") || p.endsWith("}") || p.startsWith("..."));
-		const sig = (destructured ? (t.params ?? []).map((p, i) => ({ name: `a${i}`, js: p, ...paramType(m, "", af[i] ?? new Set(), mut.has(i)) })) : params.map((p, i) => ({ name: ((b) => (RUST_KEYWORDS.has(b) ? `${b}_` : b))(snake(p).replace(/^r#/, "")), js: p, ...paramType(m, p, af[i] ?? new Set(), mut.has(i)) })));
+		const key = `${m}.${t.name}`, params = t.params ?? [], af = argForms.get(key) ?? [], mut = mutated.get(key) ?? new Set();
+		// a destructured parameter ({ a, b = 1 }) is one argument, an object of words: named opts<i>
+		const sig = params.map((p, i) => p.startsWith("{") || p.startsWith("[") ? { name: `opts${i}`, js: p, ...paramType(m, "", af[i] ?? new Set(), mut.has(i)) } : p.startsWith("...") ? { name: snake(p.slice(3)).replace(/^r#/, ""), js: p, t: "Vec<JsVal>", by: "&", conv: "Vec<JsVal>" } : { name: ((b) => (RUST_KEYWORDS.has(b) ? `${b}_` : b))(snake(p).replace(/^r#/, "")), js: p, ...paramType(m, p, af[i] ?? new Set(), mut.has(i)) });
 		// distinct Rust names
 		const seen = new Set(); for (const s of sig) { while (seen.has(s.name)) s.name += "_"; seen.add(s.name); }
 		if (SPECIAL[key]) { body.push(SPECIAL[key]); continue; }
@@ -281,7 +282,7 @@ use crate::types::*;
 		const lets = sig.map((s, i) => s.conv === "fn" ? `\tlet mut ${s.name} = call.callback(${i});` : `\tlet mut ${s.name}: ${s.t} = call.arg(${i});`);
 		const pass = sig.map(s => (s.conv === "fn" ? `&mut ${s.name}` : `${s.by}${s.name}`)).join(", ");
 		const back = sig.map((s, i) => (s.by === "&mut " && s.conv !== "fn" ? `\tcall.put(${i}, &${s.name});` : null)).filter(Boolean);
-		adapters.push(`\t(${JSON.stringify(t.name)}, |call: &mut Call| {\n${lets.join("\n")}\n\tlet out = ${fname}(${pass});\n${back.join("\n")}${back.length ? "\n" : ""}\tcall.done(out)\n\t}),`);
+		adapters.push(`\t(${JSON.stringify(t.name)}, |call: &mut Call| {\n${lets.join("\n")}\n\tlet result_ = ${fname}(${pass});\n${back.join("\n")}${back.length ? "\n" : ""}\tcall.done(result_)\n\t}),`);
 	}
 	body.push(`/// The trace adapters of this module: (exported JS name, run on a sample).\npub fn adapters() -> Vec<(&'static str, Adapter)> {\n\tvec![\n${adapters.join("\n")}\n\t]\n}\n`);
 	writeFileSync(file, body.join("\n")); wrote++;
@@ -298,6 +299,10 @@ use cc_motion::trace::{check_module, Adapter};
 fn check(module: &str, adapters: Vec<(&'static str, Adapter)>) {
 	let r = check_module(module, adapters).unwrap_or_else(|e| panic!("{e}"));
 	let ok = r.not_ported.is_empty() && r.no_adapter.is_empty() && r.failures.is_empty();
+	if r.functions == 0 {
+		println!("{module}: no traced function (its values and functions are checked through its callers' traces, engine.js by the whole-engine oracle)");
+		return;
+	}
 	println!("{module}: {} traced functions, {} of {} samples pass", r.functions, r.passed, r.samples);
 	if !ok {
 		panic!("{module}: {} of {} samples pass; not ported: [{}]; no adapter: [{}]; failures:\\n{}", r.passed, r.samples, r.not_ported.join(", "), r.no_adapter.join(", "), r.failures.join("\\n"));

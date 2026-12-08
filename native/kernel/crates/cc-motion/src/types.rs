@@ -365,7 +365,7 @@ impl ToJs for ClipCharacter {
 		if let Some(t) = &self.touches {
 			push(&mut f, "touches", t.clone());
 		}
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 impl ToJs for ClipProp {
@@ -384,7 +384,7 @@ impl ToJs for ClipProp {
 		if let Some(s) = &self.shown {
 			push(&mut f, "shown", s.iter().map(|x| *x as f64).collect::<Vec<f64>>().to_js());
 		}
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 impl ToJs for ClipLine {
@@ -399,7 +399,7 @@ impl ToJs for ClipLine {
 		if let Some(s) = &self.shown {
 			push(&mut f, "shown", s.iter().map(|x| *x as f64).collect::<Vec<f64>>().to_js());
 		}
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 impl ToJs for Clip {
@@ -418,13 +418,13 @@ impl ToJs for Clip {
 		if let Some(l) = &self.lines {
 			push(&mut f, "lines", l.to_js());
 		}
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 impl ToJs for Aux {
 	fn to_js(&self) -> JsVal {
 		let mut f = Vec::new();
-		let pairs = |o: &Obj<Vec<[bool; 2]>>| JsVal::Obj(o.0.iter().map(|(k, v)| (k.clone(), JsVal::Arr(v.iter().map(|p| JsVal::Arr(vec![JsVal::Bool(p[0]), JsVal::Bool(p[1])])).collect()))).collect());
+		let pairs = |o: &Obj<Vec<[bool; 2]>>| JsVal::object(o.0.iter().map(|(k, v)| (k.clone(), JsVal::array(v.iter().map(|p| JsVal::array(vec![JsVal::Bool(p[0]), JsVal::Bool(p[1])])).collect()))).collect());
 		push(&mut f, "contacts", pairs(&self.contacts));
 		push(&mut f, "holders", self.holders.to_js());
 		push(&mut f, "placed", self.placed.to_js());
@@ -437,7 +437,7 @@ impl ToJs for Aux {
 		push(&mut f, "keyStarts", self.key_starts.to_js());
 		push(&mut f, "reach", self.reach.to_js());
 		push(&mut f, "assist", self.assist.to_js());
-		push(&mut f, "aimed", JsVal::Obj(self.aimed.0.iter().map(|(k, v)| (k.clone(), JsVal::Arr(v.iter().map(|p| JsVal::Arr(vec![JsVal::Num(p[0]), JsVal::Num(p[1])])).collect()))).collect()));
+		push(&mut f, "aimed", JsVal::object(self.aimed.0.iter().map(|(k, v)| (k.clone(), JsVal::array(v.iter().map(|p| JsVal::array(vec![JsVal::Num(p[0]), JsVal::Num(p[1])])).collect()))).collect()));
 		push(&mut f, "repeat", self.repeat.clone());
 		push(&mut f, "seats", self.seats.to_js());
 		push(&mut f, "walks", self.walks.to_js());
@@ -457,7 +457,7 @@ impl ToJs for Aux {
 		some("lines", self.lines.clone());
 		some("lineSolids", self.line_solids.clone());
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 
@@ -498,7 +498,7 @@ impl FromJs for Aux {
 }
 impl ToJs for DefCharacter {
 	fn to_js(&self) -> JsVal {
-		let mut f = vec![("id".to_string(), self.id.to_js()), ("at".into(), JsVal::Arr(vec![JsVal::Num(self.at[0]), JsVal::Num(self.at[1])])), ("heading".into(), self.heading.to_js())];
+		let mut f = vec![("id".to_string(), self.id.to_js()), ("at".into(), JsVal::array(vec![JsVal::Num(self.at[0]), JsVal::Num(self.at[1])])), ("heading".into(), self.heading.to_js())];
 		if let Some(s) = self.scale {
 			f.push(("scale".into(), s.to_js()));
 		}
@@ -506,7 +506,7 @@ impl ToJs for DefCharacter {
 			f.push(("tint".into(), t.to_js()));
 		}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 impl ToJs for DefProp {
@@ -528,7 +528,7 @@ impl ToJs for DefProp {
 		some("line", self.line.clone());
 		some("kind", self.kind.as_ref().map(|x| x.to_js()));
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 impl ToJs for Def {
@@ -544,7 +544,7 @@ impl ToJs for Def {
 			f.push(("assist".into(), x.to_js()));
 		}
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }
 impl ToJs for Action {
@@ -554,7 +554,7 @@ impl ToJs for Action {
 			a.push(self.o.clone());
 		}
 		a.extend(self.rest.iter().cloned());
-		JsVal::Arr(a)
+		JsVal::array(a)
 	}
 }
 impl ToJs for Spec {
@@ -565,6 +565,6 @@ impl ToJs for Spec {
 		}
 		f.extend(self.tracks.0.iter().map(|(k, v)| (k.clone(), v.to_js())));
 		f.extend(self.more.iter().cloned());
-		JsVal::Obj(f)
+		JsVal::object(f)
 	}
 }

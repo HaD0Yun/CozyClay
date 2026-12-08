@@ -23,13 +23,13 @@ pub fn curve(c: &JsVal, ph: f64) -> Res<f64> {
 	crate::trace::answer("gait-data.curve").unwrap_or_else(|| todo!("gait-data.curve"))
 }
 
-/// `runAt(v, walk, run, base)`. Traces: 8 calls reaching 1 of the 1 blocks the corpus reaches (1 in all).
+/// `runAt(v, walk, run, base)`. Traces: 16 calls reaching 1 of the 1 blocks the corpus reaches (1 in all).
 pub fn run_at(v: f64, walk: &JsVal, run: &JsVal, base: f64) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("gait-data.runAt").unwrap_or_else(|| todo!("gait-data.runAt"))
 }
 
-/// `runCurve(n, v, ph)`. Traces: 13 calls reaching 6 of the 7 blocks the corpus reaches (7 in all).
+/// `runCurve(n, v, ph)`. Traces: 16 calls reaching 6 of the 7 blocks the corpus reaches (7 in all).
 pub fn run_curve(n: &String, v: f64, ph: f64) -> Res<f64> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("gait-data.runCurve").unwrap_or_else(|| todo!("gait-data.runCurve"))
@@ -41,23 +41,23 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	("curve", |call: &mut Call| {
 	let mut c: JsVal = call.arg(0);
 	let mut ph: f64 = call.arg(1);
-	let out = curve(&c, ph);
-	call.done(out)
+	let result_ = curve(&c, ph);
+	call.done(result_)
 	}),
 	("runAt", |call: &mut Call| {
 	let mut v: f64 = call.arg(0);
 	let mut walk: JsVal = call.arg(1);
 	let mut run: JsVal = call.arg(2);
 	let mut base: f64 = call.arg(3);
-	let out = run_at(v, &walk, &run, base);
-	call.done(out)
+	let result_ = run_at(v, &walk, &run, base);
+	call.done(result_)
 	}),
 	("runCurve", |call: &mut Call| {
 	let mut n: String = call.arg(0);
 	let mut v: f64 = call.arg(1);
 	let mut ph: f64 = call.arg(2);
-	let out = run_curve(&n, v, ph);
-	call.done(out)
+	let result_ = run_curve(&n, v, ph);
+	call.done(result_)
 	}),
 	]
 }

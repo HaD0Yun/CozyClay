@@ -8,7 +8,44 @@
 //! A ref is resolved to a copy of what it names: Rust compares by value, so two names of one JS object become two
 //! equal values.
 
+use std::sync::Arc;
+
 use cc_doc::json::{self, Value};
+
+/// A shared container: cloning a value shares it (the JS's objects are shared by reference: a trace names one object
+/// from many places, and a copy per place would not fit in memory); a write copies it first where it is shared.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shared<T: Clone>(pub Arc<T>);
+impl<T: Clone> std::ops::Deref for Shared<T> {
+	type Target = T;
+	fn deref(&self) -> &T {
+		&self.0
+	}
+}
+impl<T: Clone> std::ops::DerefMut for Shared<T> {
+	fn deref_mut(&mut self) -> &mut T {
+		Arc::make_mut(&mut self.0)
+	}
+}
+impl<'a, T: Clone> IntoIterator for &'a Shared<Vec<T>> {
+	type Item = &'a T;
+	type IntoIter = std::slice::Iter<'a, T>;
+	fn into_iter(self) -> Self::IntoIter {
+		self.0.iter()
+	}
+}
+impl<'a, T: Clone> IntoIterator for &'a mut Shared<Vec<T>> {
+	type Item = &'a mut T;
+	type IntoIter = std::slice::IterMut<'a, T>;
+	fn into_iter(self) -> Self::IntoIter {
+		Arc::make_mut(&mut self.0).iter_mut()
+	}
+}
+impl<T: Clone> From<T> for Shared<T> {
+	fn from(v: T) -> Self {
+		Shared(Arc::new(v))
+	}
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum JsVal {
@@ -17,13 +54,13 @@ pub enum JsVal {
 	Bool(bool),
 	Num(f64),
 	Str(String),
-	Arr(Vec<JsVal>),
+	Arr(Shared<Vec<JsVal>>),
 	/// An object: its keys in the order the JS object holds them.
-	Obj(Vec<(String, JsVal)>),
+	Obj(Shared<Vec<(String, JsVal)>>),
 	/// A typed array: its kind ("f32", "u8" ...) and values (a float32's exact double).
 	Typed(String, Vec<f64>),
-	Map(Vec<(JsVal, JsVal)>),
-	Set(Vec<JsVal>),
+	Map(Shared<Vec<(JsVal, JsVal)>>),
+	Set(Shared<Vec<JsVal>>),
 	/// A function given to the call: its name and slot (the recorded calls of it in the sample).
 	Fn(String, Option<usize>),
 	Sym(String),
@@ -36,6 +73,18 @@ impl Default for JsVal {
 }
 
 impl JsVal {
+	pub fn array(v: Vec<JsVal>) -> JsVal {
+		JsVal::Arr(v.into())
+	}
+	pub fn object(v: Vec<(String, JsVal)>) -> JsVal {
+		JsVal::Obj(v.into())
+	}
+	pub fn map(v: Vec<(JsVal, JsVal)>) -> JsVal {
+		JsVal::Map(v.into())
+	}
+	pub fn set(v: Vec<JsVal>) -> JsVal {
+		JsVal::Set(v.into())
+	}
 	pub fn num(&self) -> Option<f64> {
 		match self {
 			JsVal::Num(n) => Some(*n),
@@ -88,10 +137,10 @@ impl JsVal {
 		}
 	}
 	pub fn from_v3(v: [f64; 3]) -> JsVal {
-		JsVal::Arr(v.iter().map(|x| JsVal::Num(*x)).collect())
+		JsVal::array(v.iter().map(|x| JsVal::Num(*x)).collect())
 	}
 	pub fn from_q4(q: [f64; 4]) -> JsVal {
-		JsVal::Arr(q.iter().map(|x| JsVal::Num(*x)).collect())
+		JsVal::array(q.iter().map(|x| JsVal::Num(*x)).collect())
 	}
 	/// The node at a trace path ("" this value, then "/key" or "/index" steps), as js-value.mjs paths name it.
 	pub fn at(&self, path: &str) -> Option<&JsVal> {
@@ -151,7 +200,7 @@ fn read(v: &Value, bin: &dyn Fn(&str, usize, usize) -> Vec<f64>) -> JsVal {
 		Value::Bool(b) => JsVal::Bool(*b),
 		Value::Num(n) => JsVal::Num(*n),
 		Value::Str(s) => JsVal::Str(s.clone()),
-		Value::Arr(items) => JsVal::Arr(items.iter().map(|x| read(x, bin)).collect()),
+		Value::Arr(items) => JsVal::array(items.iter().map(|x| read(x, bin)).collect()),
 		Value::Obj(fields) => {
 			if let Some(Value::Str(tag)) = v.get("$") {
 				let tag = tag.as_str();
@@ -175,24 +224,24 @@ fn read(v: &Value, bin: &dyn Fn(&str, usize, usize) -> Vec<f64>) -> JsVal {
 				match tag {
 					"map" => {
 						let items = v.get("v").and_then(|x| x.as_arr()).unwrap_or(&[]);
-						return JsVal::Map(items.iter().filter_map(|kv| kv.as_arr().filter(|p| p.len() == 2).map(|p| (read(&p[0], bin), read(&p[1], bin)))).collect());
+						return JsVal::map(items.iter().filter_map(|kv| kv.as_arr().filter(|p| p.len() == 2).map(|p| (read(&p[0], bin), read(&p[1], bin)))).collect());
 					}
-					"set" => return JsVal::Set(v.get("v").and_then(|x| x.as_arr()).unwrap_or(&[]).iter().map(|x| read(x, bin)).collect()),
+					"set" => return JsVal::set(v.get("v").and_then(|x| x.as_arr()).unwrap_or(&[]).iter().map(|x| read(x, bin)).collect()),
 					"fn" => return JsVal::Fn(v.get("n").and_then(|x| x.as_str()).unwrap_or("").to_string(), v.get("slot").and_then(|x| x.as_f64()).map(|x| x as usize)),
 					"sym" => return JsVal::Sym(v.get("n").and_then(|x| x.as_str()).unwrap_or("").to_string()),
 					"ref" => {
 						if let Some(p) = v.get("to").and_then(|x| x.as_str()) {
-							return JsVal::Obj(vec![("$ref".into(), JsVal::Str(p.into()))]);
+							return JsVal::object(vec![("$ref".into(), JsVal::Str(p.into()))]);
 						}
 						if let Some(p) = v.get("in").and_then(|x| x.as_str()) {
-							return JsVal::Obj(vec![("$in".into(), JsVal::Str(p.into()))]);
+							return JsVal::object(vec![("$in".into(), JsVal::Str(p.into()))]);
 						}
 					}
 					"big" | "?" => return JsVal::Undef,
 					_ => {}
 				}
 			}
-			JsVal::Obj(fields.iter().map(|(k, x)| (k.clone(), read(x, bin))).collect())
+			JsVal::object(fields.iter().map(|(k, x)| (k.clone(), read(x, bin))).collect())
 		}
 	}
 }
@@ -214,21 +263,38 @@ fn ref_of(v: &JsVal) -> Option<(bool, &str)> {
 }
 
 fn resolve(v: &mut JsVal, root: &JsVal, inputs: Option<&JsVal>, depth: usize) {
+	let mut done = std::collections::HashMap::new();
+	resolve_in(v, root, inputs, depth, &mut done);
+}
+
+/// Replaces each ref by a copy of what it names, that copy resolved once per path (`done`: a path named many times,
+/// as the JS's shared objects are, is resolved once).
+fn resolve_in(v: &mut JsVal, root: &JsVal, inputs: Option<&JsVal>, depth: usize, done: &mut std::collections::HashMap<(bool, String), JsVal>) {
 	if depth > 64 {
 		return; // a ref cycle: left as it is
 	}
 	if let Some((inp, p)) = ref_of(v) {
+		let key = (inp, p.to_string());
+		if let Some(r) = done.get(&key) {
+			*v = r.clone();
+			return;
+		}
 		let target = if inp { inputs.and_then(|t| t.at(p)) } else { root.at(p) };
-		*v = target.cloned().unwrap_or(JsVal::Undef);
-		resolve(v, root, inputs, depth + 1);
+		let mut r = target.cloned().unwrap_or(JsVal::Undef);
+		if !inp {
+			// the inputs are resolved already (a shared copy, no refs inside): only this tree's own targets are
+			resolve_in(&mut r, root, inputs, depth + 1, done);
+		}
+		done.insert(key, r.clone());
+		*v = r;
 		return;
 	}
 	match v {
-		JsVal::Arr(items) | JsVal::Set(items) => items.iter_mut().for_each(|x| resolve(x, root, inputs, depth + 1)),
-		JsVal::Obj(fields) => fields.iter_mut().for_each(|(_, x)| resolve(x, root, inputs, depth + 1)),
+		JsVal::Arr(items) | JsVal::Set(items) => items.iter_mut().for_each(|x| resolve_in(x, root, inputs, depth + 1, done)),
+		JsVal::Obj(fields) => fields.iter_mut().for_each(|(_, x)| resolve_in(x, root, inputs, depth + 1, done)),
 		JsVal::Map(items) => items.iter_mut().for_each(|(k, x)| {
-			resolve(k, root, inputs, depth + 1);
-			resolve(x, root, inputs, depth + 1)
+			resolve_in(k, root, inputs, depth + 1, done);
+			resolve_in(x, root, inputs, depth + 1, done)
 		}),
 		_ => {}
 	}
@@ -421,7 +487,7 @@ impl<T: FromJs> FromJs for Vec<T> {
 }
 impl<T: ToJs> ToJs for Vec<T> {
 	fn to_js(&self) -> JsVal {
-		JsVal::Arr(self.iter().map(|x| x.to_js()).collect())
+		JsVal::array(self.iter().map(|x| x.to_js()).collect())
 	}
 }
 impl<T: FromJs> FromJs for Option<T> {
@@ -451,6 +517,6 @@ impl<T: FromJs> FromJs for crate::types::Obj<T> {
 }
 impl<T: ToJs> ToJs for crate::types::Obj<T> {
 	fn to_js(&self) -> JsVal {
-		JsVal::Obj(self.0.iter().map(|(k, x)| (k.clone(), x.to_js())).collect())
+		JsVal::object(self.0.iter().map(|(k, x)| (k.clone(), x.to_js())).collect())
 	}
 }

@@ -10,9 +10,15 @@ improved or simplified; a behaviour that looks wrong is ported as it is and adde
 1. Each lane: every module of its scope passes its traces,
    `cd native/kernel && CC_MOTION_TRACES=<traces> cargo test -j 2 -p cc-motion --test traces -- --exact <module>`
    prints `<module>: F traced functions, N of N samples pass` and the test passes.
-2. The whole engine (the join, once the four lanes are in): the Rust oracle output equals the JS oracle output on
-   the whole corpus, `compare.mjs` prints `same <all>, different 0, missing 0` and exits 0, with the balance assist
-   off (`corpus.jsonl`) and on (`corpus-balance.jsonl`, `--balance` on both sides).
+2. The whole engine (the join, once the four lanes are in): the Rust oracle output against the JS oracle output of
+   the same machine on the whole corpus (1,788 pairs), with the balance assist off (`corpus.jsonl`) and on
+   (`corpus-balance.jsonl`, 224 pairs, `--balance` on both sides): `missing 0`, and every pair the same except pairs
+   whose first difference is traced back (with the module traces of the function where it starts) to a last-bit
+   difference of a transcendental function that then flips a branch. Measured floor: the same JS engine run on two
+   machines (macOS arm64, Node 24.22.3; Linux x86_64, Node 24.22.1) differs on 21 of the 1,788 pairs (1.2 %) by this
+   rule: 9 in clip tracks (one a whole quaternion flipping sign), 3 in line points, 9 in aux reach and assist rows;
+   each machine gives the same bytes on two runs. So a port that differs on some pairs is not yet wrong; a pair is
+   accepted only with its cause shown, and the count is reported next to that floor.
 
 "The same" (compare.mjs, and trace.rs for one function): numbers within 1e-5 (`|a - b| <= 1e-5 * max(1, |a|, |b|)`),
 NaN only with NaN, infinities exactly; strings, booleans and null exactly; objects the same set of keys (an undefined

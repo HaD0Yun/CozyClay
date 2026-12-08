@@ -6,6 +6,10 @@ use cc_motion::trace::{check_module, Adapter};
 fn check(module: &str, adapters: Vec<(&'static str, Adapter)>) {
 	let r = check_module(module, adapters).unwrap_or_else(|e| panic!("{e}"));
 	let ok = r.not_ported.is_empty() && r.no_adapter.is_empty() && r.failures.is_empty();
+	if r.functions == 0 {
+		println!("{module}: no traced function (its values and functions are checked through its callers' traces, engine.js by the whole-engine oracle)");
+		return;
+	}
 	println!("{module}: {} traced functions, {} of {} samples pass", r.functions, r.passed, r.samples);
 	if !ok {
 		panic!("{module}: {} of {} samples pass; not ported: [{}]; no adapter: [{}]; failures:\n{}", r.passed, r.samples, r.not_ported.join(", "), r.no_adapter.join(", "), r.failures.join("\n"));

@@ -96,7 +96,7 @@ impl Call {
 fn merge(into: &mut JsVal, from: JsVal) {
 	match (into, from) {
 		(JsVal::Obj(a), JsVal::Obj(b)) => {
-			for (k, v) in b {
+			for (k, v) in b.to_vec() {
 				match a.iter_mut().find(|(x, _)| *x == k) {
 					Some((_, slot)) => merge(slot, v),
 					None => a.push((k, v)),
@@ -200,7 +200,7 @@ fn check_sample(adapter: Adapter, s: &cc_doc::json::Value) -> Result<(), String>
 		Ok(v) => v,
 		Err(e) => return Err(format!("the port threw {e:?}")),
 	};
-	let full = JsVal::Obj(vec![("args".into(), JsVal::Arr(call.args.clone())), ("out".into(), out.clone())]);
+	let full = JsVal::object(vec![("args".into(), JsVal::array(call.args.clone())), ("out".into(), out.clone())]);
 	// what the recording's refs name: the inputs as the call left them (the inputs with the recorded writes made)
 	let mut after = inputs.clone();
 	for w in s.get("writes").and_then(|x| x.as_arr()).unwrap_or(&[]) {
@@ -243,7 +243,7 @@ fn set_path(root: &mut JsVal, path: &str, value: JsVal) {
 			}
 			JsVal::Obj(fields) => {
 				if !fields.iter().any(|(f, _)| f == k) {
-					fields.push((k.to_string(), JsVal::Obj(Vec::new())));
+					fields.push((k.to_string(), JsVal::object(Vec::new())));
 				}
 				&mut fields.iter_mut().find(|(f, _)| f == k).unwrap().1
 			}

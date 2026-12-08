@@ -17,8 +17,8 @@ pub const MAX_STEP: f64 = 0.12;
 pub const SOLE: V3 = [0.0, -0.08729483932050527, 0.0];
 pub const TOE: V3 = [-9.952709621730005e-8, -0.08729352632990911, 0.19988693606101998];
 
-/// `arc(a, b, w, sh)`. No trace: called only inside its module (checked through its callers' traces) or by no corpus pair.
-pub fn arc(a: &JsVal, b: &JsVal, w: &JsVal, sh: &JsVal) -> Res<()> {
+/// `arc(a, b, w, sh)`. Traces: 16 calls reaching 3 of the 3 blocks the corpus reaches (3 in all).
+pub fn arc(a: V3, b: V3, w: f64, sh: V3) -> Res<V3> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("solve.arc").unwrap_or_else(|| todo!("solve.arc"))
 }
@@ -38,21 +38,29 @@ pub fn solve(b: &Body, u: &mut Upper) -> Res<JsVal> {
 /// The trace adapters of this module: (exported JS name, run on a sample).
 pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	vec![
+	("arc", |call: &mut Call| {
+	let mut a: V3 = call.arg(0);
+	let mut b: V3 = call.arg(1);
+	let mut w: f64 = call.arg(2);
+	let mut sh: V3 = call.arg(3);
+	let result_ = arc(a, b, w, sh);
+	call.done(result_)
+	}),
 	("foreAt", |call: &mut Call| {
 	let mut i: f64 = call.arg(0);
 	let mut sh: V3 = call.arg(1);
 	let mut q2: Q = call.arg(2);
 	let mut w: V3 = call.arg(3);
 	let mut s: f64 = call.arg(4);
-	let out = fore_at(i, sh, q2, w, s);
-	call.done(out)
+	let result_ = fore_at(i, sh, q2, w, s);
+	call.done(result_)
 	}),
 	("solve", |call: &mut Call| {
 	let mut b: Body = call.arg(0);
 	let mut u: Upper = call.arg(1);
-	let out = solve(&b, &mut u);
+	let result_ = solve(&b, &mut u);
 	call.put(1, &u);
-	call.done(out)
+	call.done(result_)
 	}),
 	]
 }

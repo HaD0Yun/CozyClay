@@ -13,20 +13,20 @@ use crate::types::*;
 // ---- the module's exported values, as the JS has them at load ----
 pub const RUN: f64 = 4.0;
 
-/// `hypot3(a, b, c)`. No trace: called only inside its module (checked through its callers' traces) or by no corpus pair.
-pub fn hypot3(a: &JsVal, b: &JsVal, c: &Char) -> Res<()> {
+/// `hypot3(a, b, c)`. Traces: 16 calls reaching 4 of the 4 blocks the corpus reaches (7 in all).
+pub fn hypot3(a: f64, b: f64, c: f64) -> Res<f64> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("line-push.hypot3").unwrap_or_else(|| todo!("line-push.hypot3"))
 }
 
-/// `nearOf(l, solids, lim, out)`. No trace: called only inside its module (checked through its callers' traces) or by no corpus pair.
-pub fn near_of(l: &Line, solids: &JsVal, lim: &JsVal, out: &JsVal) -> Res<()> {
+/// `nearOf(l, solids, lim, out)`. Traces: 16 calls reaching 22 of the 22 blocks the corpus reaches (22 in all).
+pub fn near_of(l: &Line, solids: &JsVal, lim: &Vec<f64>, out: &mut JsVal) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("line-push.nearOf").unwrap_or_else(|| todo!("line-push.nearOf"))
 }
 
-/// `pushOut(l, i, solids, rr, cand, box)`. No trace: called only inside its module (checked through its callers' traces) or by no corpus pair.
-pub fn push_out(l: &Line, i: &JsVal, solids: &JsVal, rr: &JsVal, cand: &JsVal, box_: &JsVal) -> Res<()> {
+/// `pushOut(l, i, solids, rr, cand, box)`. Traces: 16 calls reaching 16 of the 18 blocks the corpus reaches (18 in all).
+pub fn push_out(l: &mut Line, i: f64, solids: &JsVal, rr: &JsVal, cand: &JsVal, box_: &Vec<f64>) -> Res<bool> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("line-push.pushOut").unwrap_or_else(|| todo!("line-push.pushOut"))
 }
@@ -34,6 +34,32 @@ pub fn push_out(l: &Line, i: &JsVal, solids: &JsVal, rr: &JsVal, cand: &JsVal, b
 /// The trace adapters of this module: (exported JS name, run on a sample).
 pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	vec![
-
+	("hypot3", |call: &mut Call| {
+	let mut a: f64 = call.arg(0);
+	let mut b: f64 = call.arg(1);
+	let mut c: f64 = call.arg(2);
+	let result_ = hypot3(a, b, c);
+	call.done(result_)
+	}),
+	("nearOf", |call: &mut Call| {
+	let mut l: Line = call.arg(0);
+	let mut solids: JsVal = call.arg(1);
+	let mut lim: Vec<f64> = call.arg(2);
+	let mut out: JsVal = call.arg(3);
+	let result_ = near_of(&l, &solids, &lim, &mut out);
+	call.put(3, &out);
+	call.done(result_)
+	}),
+	("pushOut", |call: &mut Call| {
+	let mut l: Line = call.arg(0);
+	let mut i: f64 = call.arg(1);
+	let mut solids: JsVal = call.arg(2);
+	let mut rr: JsVal = call.arg(3);
+	let mut cand: JsVal = call.arg(4);
+	let mut box_: Vec<f64> = call.arg(5);
+	let result_ = push_out(&mut l, i, &solids, &rr, &cand, &box_);
+	call.put(0, &l);
+	call.done(result_)
+	}),
 	]
 }

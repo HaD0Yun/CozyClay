@@ -11,19 +11,19 @@ use crate::types::{Built, Clip, Def, Spec, Thrown};
 /// clip.js serializeClip then JSON.parse: tracks rounded to 5 decimals (`Math.round(v * 1e5) / 1e5` of the float32),
 /// a scale of 1 left out, typed arrays as plain arrays; JSON writes -0 as 0 and a value that is not finite as null.
 pub fn parsed_clip(clip: &Clip) -> JsVal {
-	let r = |v: &[f32]| JsVal::Arr(v.iter().map(|x| json_num(round(*x as f64 * 1e5) / 1e5)).collect());
-	let nums = |v: &[u8]| JsVal::Arr(v.iter().map(|x| JsVal::Num(*x as f64)).collect());
+	let r = |v: &[f32]| JsVal::array(v.iter().map(|x| json_num(round(*x as f64 * 1e5) / 1e5)).collect());
+	let nums = |v: &[u8]| JsVal::array(v.iter().map(|x| JsVal::Num(*x as f64)).collect());
 	let mut f: Vec<(String, JsVal)> = Vec::new();
 	let full = clip.to_js();
 	for (k, v) in match &full {
-		JsVal::Obj(x) => x.clone(),
+		JsVal::Obj(x) => x.to_vec(),
 		_ => Vec::new(),
 	} {
 		if !["characters", "props", "lines"].contains(&k.as_str()) {
 			f.push((k, plain(&v)));
 		}
 	}
-	f.push(("characters".into(), JsVal::Arr(clip.characters.iter().map(|c| {
+	f.push(("characters".into(), JsVal::array(clip.characters.iter().map(|c| {
 		let mut o = vec![("id".to_string(), c.id.to_js())];
 		if let Some(s) = c.scale.filter(|s| *s != 1.0) {
 			o.push(("scale".into(), json_num(s)));
@@ -42,9 +42,9 @@ pub fn parsed_clip(clip: &Clip) -> JsVal {
 		if let Some(t) = &c.touches {
 			o.push(("touches".into(), plain(t)));
 		}
-		JsVal::Obj(o)
+		JsVal::object(o)
 	}).collect())));
-	f.push(("props".into(), JsVal::Arr(clip.props.iter().map(|p| {
+	f.push(("props".into(), JsVal::array(clip.props.iter().map(|p| {
 		let mut o = vec![("id".to_string(), p.id.to_js()), ("size".into(), plain(&p.size.to_js()))];
 		if let Some(s) = &p.shape {
 			o.push(("shape".into(), s.to_js()));
@@ -57,18 +57,18 @@ pub fn parsed_clip(clip: &Clip) -> JsVal {
 		if let Some(s) = &p.shown {
 			o.push(("shown".into(), nums(s)));
 		}
-		JsVal::Obj(o)
+		JsVal::object(o)
 	}).collect())));
 	if let Some(lines) = &clip.lines {
-		f.push(("lines".into(), JsVal::Arr(lines.iter().map(|l| {
+		f.push(("lines".into(), JsVal::array(lines.iter().map(|l| {
 			let mut o = vec![("id".to_string(), l.id.to_js()), ("length".into(), json_num(l.length)), ("thick".into(), json_num(l.thick)), ("segments".into(), JsVal::Num(l.segments as f64)), ("points".into(), r(&l.points)), ("by".into(), l.by.to_js())];
 			if let Some(s) = &l.shown {
 				o.push(("shown".into(), nums(s)));
 			}
-			JsVal::Obj(o)
+			JsVal::object(o)
 		}).collect())));
 	}
-	JsVal::Obj(f)
+	JsVal::object(f)
 }
 
 /// A number as JSON.parse(JSON.stringify(x)) gives it back.
@@ -85,10 +85,10 @@ fn json_num(x: f64) -> JsVal {
 fn plain(v: &JsVal) -> JsVal {
 	match v {
 		JsVal::Num(x) => json_num(*x),
-		JsVal::Arr(a) => JsVal::Arr(a.iter().map(|x| if *x == JsVal::Undef { JsVal::Null } else { plain(x) }).collect()),
-		JsVal::Typed(_, values) => JsVal::Obj(values.iter().enumerate().map(|(i, x)| (i.to_string(), json_num(*x))).collect()),
-		JsVal::Obj(f) => JsVal::Obj(f.iter().filter(|(_, x)| !matches!(x, JsVal::Undef | JsVal::Fn(..))).map(|(k, x)| (k.clone(), plain(x))).collect()),
-		JsVal::Map(_) | JsVal::Set(_) => JsVal::Obj(Vec::new()),
+		JsVal::Arr(a) => JsVal::array(a.iter().map(|x| if *x == JsVal::Undef { JsVal::Null } else { plain(x) }).collect()),
+		JsVal::Typed(_, values) => JsVal::object(values.iter().enumerate().map(|(i, x)| (i.to_string(), json_num(*x))).collect()),
+		JsVal::Obj(f) => JsVal::object(f.iter().filter(|(_, x)| !matches!(x, JsVal::Undef | JsVal::Fn(..))).map(|(k, x)| (k.clone(), plain(x))).collect()),
+		JsVal::Map(_) | JsVal::Set(_) => JsVal::object(Vec::new()),
 		other => other.clone(),
 	}
 }
@@ -104,8 +104,8 @@ pub fn run_pair(id: &str, def: &JsVal, spec: &JsVal) -> JsVal {
 	let record = |r: Result<JsVal, Thrown>| -> JsVal {
 		match r {
 			Ok(v) => v,
-			Err(Thrown::Refusal(m)) => JsVal::Obj(vec![("id".into(), JsVal::Str(id.into())), ("error".into(), JsVal::Str(m)), ("thrown".into(), JsVal::Str("Error".into()))]),
-			Err(Thrown::Other(m)) => JsVal::Obj(vec![("id".into(), JsVal::Str(id.into())), ("error".into(), JsVal::Str(m)), ("thrown".into(), JsVal::Str("Rust".into()))]),
+			Err(Thrown::Refusal(m)) => JsVal::object(vec![("id".into(), JsVal::Str(id.into())), ("error".into(), JsVal::Str(m)), ("thrown".into(), JsVal::Str("Error".into()))]),
+			Err(Thrown::Other(m)) => JsVal::object(vec![("id".into(), JsVal::Str(id.into())), ("error".into(), JsVal::Str(m)), ("thrown".into(), JsVal::Str("Rust".into()))]),
 		}
 	};
 	let built: Built = match built {
@@ -119,12 +119,12 @@ pub fn run_pair(id: &str, def: &JsVal, spec: &JsVal) -> JsVal {
 		let air = crate::m::air_told::air_lines(&parsed, &built.aux)?;
 		let legs = crate::m::legs_told::leg_lines(&parsed, &built.aux)?;
 		let lines = crate::m::line_told::line_lines(&parsed, &built.aux)?;
-		Ok(JsVal::Obj(vec![
+		Ok(JsVal::object(vec![
 			("id".into(), JsVal::Str(id.into())),
 			("clip".into(), built.clip.to_js()),
 			("aux".into(), built.aux.to_js()),
 			("checks".into(), checks.to_js()),
-			("told".into(), JsVal::Obj(vec![("air".into(), air.to_js()), ("legs".into(), legs.to_js()), ("lines".into(), lines.to_js())])),
+			("told".into(), JsVal::object(vec![("air".into(), air.to_js()), ("legs".into(), legs.to_js()), ("lines".into(), lines.to_js())])),
 		]))
 	});
 	match after {

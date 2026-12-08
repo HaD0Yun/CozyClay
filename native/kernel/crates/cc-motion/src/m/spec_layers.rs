@@ -14,25 +14,25 @@ use crate::types::*;
 /// A Set in the JS (membership is what it is read for).
 pub const BODY: [&str; 10] = ["idle", "walk", "run", "push", "turn", "sit", "stand", "kneel", "lie", "launch"];
 
-/// `bodyCarriers(spec, def)`. Traces: 7 calls reaching 7 of the 7 blocks the corpus reaches (9 in all).
+/// `bodyCarriers(spec, def)`. Traces: 16 calls reaching 8 of the 8 blocks the corpus reaches (9 in all).
 pub fn body_carriers(spec: &Spec, def: &Def) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("spec-layers.bodyCarriers").unwrap_or_else(|| todo!("spec-layers.bodyCarriers"))
 }
 
-/// `buildBody(c, acts, F, ctx)`. Traces: 16 calls reaching 75 of the 75 blocks the corpus reaches (135 in all).
+/// `buildBody(c, acts, F, ctx)`. Traces: 16 calls reaching 182 of the 196 blocks the corpus reaches (201 in all).
 pub fn build_body(c: &Char, acts: &JsVal, f: f64, ctx: &JsVal) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("spec-layers.buildBody").unwrap_or_else(|| todo!("spec-layers.buildBody"))
 }
 
-/// `buildUpper(id, acts, props, s)`. Traces: 16 calls reaching 48 of the 48 blocks the corpus reaches (64 in all).
+/// `buildUpper(id, acts, props, s)`. Traces: 16 calls reaching 89 of the 89 blocks the corpus reaches (91 in all).
 pub fn build_upper(id: &String, acts: &JsVal, props: &Obj<Prop>, s: f64) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("spec-layers.buildUpper").unwrap_or_else(|| todo!("spec-layers.buildUpper"))
 }
 
-/// `expandRepeats(spec, frames)`. Traces: 14 calls reaching 4 of the 4 blocks the corpus reaches (8 in all).
+/// `expandRepeats(spec, frames)`. Traces: 16 calls reaching 16 of the 16 blocks the corpus reaches (17 in all).
 pub fn expand_repeats(spec: &Spec, frames: f64) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("spec-layers.expandRepeats").unwrap_or_else(|| todo!("spec-layers.expandRepeats"))
@@ -44,30 +44,30 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	("bodyCarriers", |call: &mut Call| {
 	let mut spec: Spec = call.arg(0);
 	let mut def: Def = call.arg(1);
-	let out = body_carriers(&spec, &def);
-	call.done(out)
+	let result_ = body_carriers(&spec, &def);
+	call.done(result_)
 	}),
 	("buildBody", |call: &mut Call| {
 	let mut c: Char = call.arg(0);
 	let mut acts: JsVal = call.arg(1);
 	let mut f: f64 = call.arg(2);
 	let mut ctx: JsVal = call.arg(3);
-	let out = build_body(&c, &acts, f, &ctx);
-	call.done(out)
+	let result_ = build_body(&c, &acts, f, &ctx);
+	call.done(result_)
 	}),
 	("buildUpper", |call: &mut Call| {
 	let mut id: String = call.arg(0);
 	let mut acts: JsVal = call.arg(1);
 	let mut props: Obj<Prop> = call.arg(2);
 	let mut s: f64 = call.arg(3);
-	let out = build_upper(&id, &acts, &props, s);
-	call.done(out)
+	let result_ = build_upper(&id, &acts, &props, s);
+	call.done(result_)
 	}),
 	("expandRepeats", |call: &mut Call| {
 	let mut spec: Spec = call.arg(0);
 	let mut frames: f64 = call.arg(1);
-	let out = expand_repeats(&spec, frames);
-	call.done(out)
+	let result_ = expand_repeats(&spec, frames);
+	call.done(result_)
 	}),
 	]
 }

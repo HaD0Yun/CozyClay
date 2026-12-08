@@ -10,7 +10,7 @@ use crate::js::{FromJs, ToJs};
 use crate::trace::{Adapter, Call, Callback};
 use crate::types::*;
 
-/// `balanceSolve(c, f, U, ctx)`. Traces: 16 calls reaching 2 of the 2 blocks the corpus reaches (42 in all).
+/// `balanceSolve(c, f, U, ctx)`. Traces: 16 calls reaching 4 of the 72 blocks the corpus reaches (81 in all).
 pub fn balance_solve(c: &mut Char, f: f64, u: &Upper, ctx: &JsVal) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("balance.balanceSolve").unwrap_or_else(|| todo!("balance.balanceSolve"))
@@ -30,9 +30,9 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	let mut f: f64 = call.arg(1);
 	let mut u: Upper = call.arg(2);
 	let mut ctx: JsVal = call.arg(3);
-	let out = balance_solve(&mut c, f, &u, &ctx);
+	let result_ = balance_solve(&mut c, f, &u, &ctx);
 	call.put(0, &c);
-	call.done(out)
+	call.done(result_)
 	}),
 	]
 }

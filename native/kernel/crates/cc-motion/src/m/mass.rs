@@ -26,7 +26,7 @@ pub fn corners_of(p: &Pose, i: f64, s: f64) -> Res<Vec<V3>> {
 	crate::trace::answer("mass.cornersOf").unwrap_or_else(|| todo!("mass.cornersOf"))
 }
 
-/// `moveInside(p, pts, margin)`. Traces: 16 calls reaching 10 of the 10 blocks the corpus reaches (16 in all).
+/// `moveInside(p, pts, margin)`. Traces: 16 calls reaching 13 of the 16 blocks the corpus reaches (19 in all).
 pub fn move_inside(p: &Vec<f64>, pts: &JsVal, margin: f64) -> Res<Vec<f64>> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("mass.moveInside").unwrap_or_else(|| todo!("mass.moveInside"))
@@ -38,22 +38,22 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	("centreOf", |call: &mut Call| {
 	let mut pose: Pose = call.arg(0);
 	let mut s: f64 = call.arg(1);
-	let out = centre_of(&pose, s);
-	call.done(out)
+	let result_ = centre_of(&pose, s);
+	call.done(result_)
 	}),
 	("cornersOf", |call: &mut Call| {
 	let mut p: Pose = call.arg(0);
 	let mut i: f64 = call.arg(1);
 	let mut s: f64 = call.arg(2);
-	let out = corners_of(&p, i, s);
-	call.done(out)
+	let result_ = corners_of(&p, i, s);
+	call.done(result_)
 	}),
 	("moveInside", |call: &mut Call| {
 	let mut p: Vec<f64> = call.arg(0);
 	let mut pts: JsVal = call.arg(1);
 	let mut margin: f64 = call.arg(2);
-	let out = move_inside(&p, &pts, margin);
-	call.done(out)
+	let result_ = move_inside(&p, &pts, margin);
+	call.done(result_)
 	}),
 	]
 }

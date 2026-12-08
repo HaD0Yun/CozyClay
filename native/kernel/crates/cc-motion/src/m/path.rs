@@ -10,7 +10,7 @@ use crate::js::{FromJs, ToJs};
 use crate::trace::{Adapter, Call, Callback};
 use crate::types::*;
 
-/// `buildPath(pts, dirs)`. Traces: 16 calls reaching 5 of the 9 blocks the corpus reaches (10 in all).
+/// `buildPath(pts, dirs)`. Traces: 16 calls reaching 5 of the 11 blocks the corpus reaches (11 in all).
 pub fn build_path(pts: &JsVal, dirs: &JsVal) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("path.buildPath").unwrap_or_else(|| todo!("path.buildPath"))
@@ -22,8 +22,8 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	("buildPath", |call: &mut Call| {
 	let mut pts: JsVal = call.arg(0);
 	let mut dirs: JsVal = call.arg(1);
-	let out = build_path(&pts, &dirs);
-	call.done(out)
+	let result_ = build_path(&pts, &dirs);
+	call.done(result_)
 	}),
 	]
 }

@@ -10,14 +10,14 @@ use crate::js::{FromJs, ToJs};
 use crate::trace::{Adapter, Call, Callback};
 use crate::types::*;
 
-/// `placeTarget(p, c, i, to, B, k, f)`. Traces: 10 calls reaching 6 of the 7 blocks the corpus reaches (10 in all).
+/// `placeTarget(p, c, i, to, B, k, f)`. Traces: 16 calls reaching 14 of the 14 blocks the corpus reaches (15 in all).
 pub fn place_target(p: &Prop, c: &mut Char, i: f64, to: &JsVal, b: &Body, k: f64, f: f64) -> Res<bool> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("place.placeTarget").unwrap_or_else(|| todo!("place.placeTarget"))
 }
 
-/// `placeWhy(p, c, at)`. Traces: 3 calls reaching 2 of the 2 blocks the corpus reaches (4 in all).
-pub fn place_why(p: &Prop, c: &Char, at: V3) -> Res<Vec<f64>> {
+/// `placeWhy(p, c, at)`. Traces: 16 calls reaching 5 of the 5 blocks the corpus reaches (6 in all).
+pub fn place_why(p: &Prop, c: &Char, at: V3) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("place.placeWhy").unwrap_or_else(|| todo!("place.placeWhy"))
 }
@@ -33,16 +33,16 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	let mut b: Body = call.arg(4);
 	let mut k: f64 = call.arg(5);
 	let mut f: f64 = call.arg(6);
-	let out = place_target(&p, &mut c, i, &to, &b, k, f);
+	let result_ = place_target(&p, &mut c, i, &to, &b, k, f);
 	call.put(1, &c);
-	call.done(out)
+	call.done(result_)
 	}),
 	("placeWhy", |call: &mut Call| {
 	let mut p: Prop = call.arg(0);
 	let mut c: Char = call.arg(1);
 	let mut at: V3 = call.arg(2);
-	let out = place_why(&p, &c, at);
-	call.done(out)
+	let result_ = place_why(&p, &c, at);
+	call.done(result_)
 	}),
 	]
 }

@@ -10,7 +10,7 @@ use crate::js::{FromJs, ToJs};
 use crate::trace::{Adapter, Call, Callback};
 use crate::types::*;
 
-/// `palmFor(n, j, F)`. Traces: 7 calls reaching 1 of the 1 blocks the corpus reaches (2 in all).
+/// `palmFor(n, j, F)`. Traces: 16 calls reaching 3 of the 4 blocks the corpus reaches (4 in all).
 pub fn palm_for(n: V3, j: f64, f: &JsVal) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("arm-turn.palmFor").unwrap_or_else(|| todo!("arm-turn.palmFor"))
@@ -22,13 +22,13 @@ pub fn past_range(d: Q, j: f64) -> Res<JsVal> {
 	crate::trace::answer("arm-turn.pastRange").unwrap_or_else(|| todo!("arm-turn.pastRange"))
 }
 
-/// `planTurn(samples, m, j, F)`. Traces: 7 calls reaching 14 of the 14 blocks the corpus reaches (14 in all).
+/// `planTurn(samples, m, j, F)`. Traces: 16 calls reaching 14 of the 14 blocks the corpus reaches (14 in all).
 pub fn plan_turn(samples: &JsVal, m: V3, j: f64, f: &JsVal) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("arm-turn.planTurn").unwrap_or_else(|| todo!("arm-turn.planTurn"))
 }
 
-/// `withinRange(D, j)`. Traces: 16 calls reaching 3 of the 3 blocks the corpus reaches (4 in all).
+/// `withinRange(D, j)`. Traces: 16 calls reaching 5 of the 5 blocks the corpus reaches (5 in all).
 pub fn within_range(d: Q, j: f64) -> Res<Q> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("arm-turn.withinRange").unwrap_or_else(|| todo!("arm-turn.withinRange"))
@@ -47,28 +47,28 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	let mut n: V3 = call.arg(0);
 	let mut j: f64 = call.arg(1);
 	let mut f: JsVal = call.arg(2);
-	let out = palm_for(n, j, &f);
-	call.done(out)
+	let result_ = palm_for(n, j, &f);
+	call.done(result_)
 	}),
 	("pastRange", |call: &mut Call| {
 	let mut d: Q = call.arg(0);
 	let mut j: f64 = call.arg(1);
-	let out = past_range(d, j);
-	call.done(out)
+	let result_ = past_range(d, j);
+	call.done(result_)
 	}),
 	("planTurn", |call: &mut Call| {
 	let mut samples: JsVal = call.arg(0);
 	let mut m: V3 = call.arg(1);
 	let mut j: f64 = call.arg(2);
 	let mut f: JsVal = call.arg(3);
-	let out = plan_turn(&samples, m, j, &f);
-	call.done(out)
+	let result_ = plan_turn(&samples, m, j, &f);
+	call.done(result_)
 	}),
 	("withinRange", |call: &mut Call| {
 	let mut d: Q = call.arg(0);
 	let mut j: f64 = call.arg(1);
-	let out = within_range(d, j);
-	call.done(out)
+	let result_ = within_range(d, j);
+	call.done(result_)
 	}),
 	]
 }

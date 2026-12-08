@@ -10,7 +10,7 @@ use crate::js::{FromJs, ToJs};
 use crate::trace::{Adapter, Call, Callback};
 use crate::types::*;
 
-/// `rampPlan(out, palmed, s)`. Traces: 5 calls reaching 22 of the 22 blocks the corpus reaches (26 in all).
+/// `rampPlan(out, palmed, s)`. Traces: 16 calls reaching 32 of the 32 blocks the corpus reaches (32 in all).
 pub fn ramp_plan(out: &JsVal, palmed: &JsVal, s: f64) -> Res<JsVal> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("hand-ramp.rampPlan").unwrap_or_else(|| todo!("hand-ramp.rampPlan"))
@@ -23,8 +23,8 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	let mut out: JsVal = call.arg(0);
 	let mut palmed: JsVal = call.arg(1);
 	let mut s: f64 = call.arg(2);
-	let out = ramp_plan(&out, &palmed, s);
-	call.done(out)
+	let result_ = ramp_plan(&out, &palmed, s);
+	call.done(result_)
 	}),
 	]
 }

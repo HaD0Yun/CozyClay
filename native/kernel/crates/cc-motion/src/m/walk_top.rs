@@ -14,7 +14,7 @@ use crate::types::*;
 pub const WALK_STRIDE: f64 = 0.75;
 pub const WALK_TOP: f64 = 1.625;
 
-/// `turnOnSpot(s, L, Nt)`. Traces: 2 calls reaching 1 of the 1 blocks the corpus reaches (1 in all).
+/// `turnOnSpot(s, L, Nt)`. Traces: 16 calls reaching 1 of the 1 blocks the corpus reaches (1 in all).
 pub fn turn_on_spot(s: &JsVal, l: f64, nt: f64) -> Res<bool> {
 	// stub: in a trace check of another module, the recorded result (trace.rs answer); the port replaces this body
 	crate::trace::answer("walk-top.turnOnSpot").unwrap_or_else(|| todo!("walk-top.turnOnSpot"))
@@ -39,14 +39,14 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	let mut s: JsVal = call.arg(0);
 	let mut l: f64 = call.arg(1);
 	let mut nt: f64 = call.arg(2);
-	let out = turn_on_spot(&s, l, nt);
-	call.done(out)
+	let result_ = turn_on_spot(&s, l, nt);
+	call.done(result_)
 	}),
 	("walkStep", |call: &mut Call| {
 	let mut v: f64 = call.arg(0);
 	let mut max: f64 = call.arg(1);
-	let out = walk_step(v, max);
-	call.done(out)
+	let result_ = walk_step(v, max);
+	call.done(result_)
 	}),
 	]
 }
