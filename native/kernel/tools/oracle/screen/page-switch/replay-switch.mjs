@@ -70,6 +70,8 @@ for (const name of files) {
 		await open(cdp, studioUrl, join(projectsDir, name));
 		await still(cdp);
 		const kase = JSON.parse(readFileSync(join(casesDir, `${id}.json`), "utf8"));
+		// the session's module loads beside the page (view-shadow.js): wait for its hook, at most 30 s
+		for (let t = Date.now(); !(await cdp.evaluate("Boolean(window.__cozyclayKernelView)")); await sleep(200)) if (Date.now() - t > 30000) throw new Error("no kernel view on the page (switch off?)");
 		const setup = await cdp.evaluate(SETUP);
 		const start = await cdp.evaluate(STATE);
 		const kstart = await cdp.evaluate(KERNEL(`k.open(${JSON.stringify(setup)}, ${JSON.stringify(start)})`));
