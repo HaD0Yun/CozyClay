@@ -104,6 +104,20 @@ pub fn find_bone_in(rig: &Rig, name: &str) -> Option<usize> {
 	})
 }
 
+/// `Object3D.updateWorldMatrix(true, false)` of rig node `i`: its ancestors' world matrices and its own recomputed
+/// from their locals (the rig root's from `parent_world`).
+fn update_world_up(rig: &mut Rig, i: usize) {
+	let parent = match rig.nodes[i].parent {
+		Some(p) => {
+			update_world_up(rig, p);
+			rig.world[p]
+		}
+		None => rig.parent_world,
+	};
+	let n = &rig.nodes[i];
+	rig.world[i] = t::mul(&parent, &t::compose(n.position, n.quaternion, n.scale));
+}
+
 /// A bone as written by Auto Pose: its name and three.js parent-relative local quaternion and position.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WrittenBone {
@@ -190,13 +204,17 @@ impl RigBridge {
 		let s = self.facts.s;
 		t::apply_m4([a[0] / s, a[1] / s, a[2] / s], &rig.world[0])
 	}
-	/// `jointWorld(j)`: the world position of a joint's bone head (the rig's world matrices as of the last refresh).
-	pub fn joint_world(&self, rig: &Rig, j: usize) -> Option<V3> {
-		let w = rig.world[self.joint_bone(j)?];
+	/// `jointWorld(j)`: the world position of a joint's bone head. `getWorldPosition` first brings the bone's and its
+	/// ancestors' world matrices up to date from their locals (`updateWorldMatrix(true, false)`), so the read is fresh
+	/// even when the locals changed since the last refresh, and those world matrices stay updated for later reads.
+	pub fn joint_world(&self, rig: &mut Rig, j: usize) -> Option<V3> {
+		let b = self.joint_bone(j)?;
+		update_world_up(rig, b);
+		let w = rig.world[b];
 		Some([w[12], w[13], w[14]])
 	}
 	/// `jointPoser(j)`.
-	pub fn joint_poser(&self, rig: &Rig, j: usize) -> Option<V3> {
+	pub fn joint_poser(&self, rig: &mut Rig, j: usize) -> Option<V3> {
 		self.joint_world(rig, j).map(|w| self.to_poser(w))
 	}
 	/// `turnAt(j)`: a joint's global rotation relative to its rest, in the poser frame: `R (B E_jᵀ) Rᵀ`.
@@ -413,8 +431,8 @@ mod tests {
 			bridge.write(&mut rig, &list);
 			let sig = bridge.signature(&rig).unwrap();
 			let n_joints = bridge.facts.bone_of.len();
-			let joint_world: Vec<Option<V3>> = (0..n_joints).map(|j| bridge.joint_world(&rig, j)).collect();
-			let joint_poser: Vec<Option<V3>> = (0..n_joints).map(|j| bridge.joint_poser(&rig, j)).collect();
+			let joint_world: Vec<Option<V3>> = (0..n_joints).map(|j| bridge.joint_world(&mut rig, j)).collect();
+			let joint_poser: Vec<Option<V3>> = (0..n_joints).map(|j| bridge.joint_poser(&mut rig, j)).collect();
 			let turn_at: Vec<Option<M3>> = (0..n_joints).map(|j| bridge.turn_at(&rig, j)).collect();
 			let points = [[0.0, 1.0, 0.0], [0.3, 1.2, 0.4], [-1.0, 0.2, 2.0]];
 			let to_poser: Vec<V3> = points.iter().map(|p| bridge.to_poser(*p)).collect();
@@ -442,6 +460,38 @@ mod tests {
 			opt("toPoser", to_poser.into_iter().map(|a| Some(a.to_vec())).collect(), &mut check);
 			opt("toWorld", to_world.into_iter().map(|a| Some(a.to_vec())).collect(), &mut check);
 			opt("axisToPoser", axis_to_poser.into_iter().map(|a| Some(a.to_vec())).collect(), &mut check);
+			// locals changed without a refresh: turnAt reads the world matrices as they stand, jointWorld updates the chain
+			if let Some(stale) = run.get("stale") {
+				for w in stale.get("set").and_then(Value::as_arr).unwrap() {
+					let name = w.get("name").and_then(Value::as_str).unwrap();
+					let b = rig.nodes.iter().position(|n| n.kind == NodeKind::Bone && n.name == name).expect("stale bone");
+					let q = f64s(w.get("quaternion").unwrap());
+					let p = f64s(w.get("position").unwrap());
+					rig.nodes[b].quaternion = [q[0], q[1], q[2], q[3]];
+					rig.nodes[b].position = [p[0], p[1], p[2]];
+				}
+				let label = format!("{label} stale");
+				let turns = |rig: &Rig| (0..n_joints).map(|j| bridge.turn_at(rig, j).map(|a| a.to_vec())).collect::<Vec<_>>();
+				let before = turns(&rig);
+				let world: Vec<Option<Vec<f64>>> = (0..n_joints).map(|j| bridge.joint_world(&mut rig, j).map(|a| a.to_vec())).collect();
+				let after = turns(&rig);
+				let to_poser: Vec<Option<Vec<f64>>> = points.iter().map(|p| Some(bridge.to_poser(*p).to_vec())).collect();
+				let mut sub = |key: &str, got: Vec<Option<Vec<f64>>>| {
+					for (j, (want, got)) in stale.get(key).and_then(Value::as_arr).unwrap().iter().zip(got).enumerate() {
+						let ok = match (want, got) {
+							(Value::Null, None) => true,
+							(w, Some(g)) if !w.is_null() => close(&g, &f64s(w)),
+							_ => false,
+						};
+						check(format!("{label}: {key}[{j}]"), ok);
+					}
+				};
+				sub("turnBefore", before);
+				sub("jointWorld", world);
+				sub("turnAfter", after);
+				sub("toPoser", to_poser);
+				check(format!("{label}: signature"), close(&bridge.signature(&rig).unwrap(), &f64s(stale.get("signature").unwrap())));
+			}
 			let want_held = run.get("heldLocals").and_then(Value::as_arr).unwrap();
 			check(format!("{label}: heldLocals count"), want_held.len() == held.len());
 			for (w, (j, m)) in want_held.iter().zip(&held) {

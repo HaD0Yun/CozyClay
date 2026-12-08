@@ -283,6 +283,53 @@ mod tests {
 		assert_eq!(blocker_distance(&mut r, [0.0, 0.0, -5.0], [0.0, 0.0, 1.0], 10.0, &[quad(0.0, 1)], &[]), None);
 	}
 
+	/// Generated scenes through the JS blockerDistanceTo in Node (notes: exposure-gen.mjs): boxes and spheres, front
+	/// or double sided, on layer 0 or 5, skin-proxy clouds, cameras inside and outside.
+	/// CC_POSE_EXPOSURE_GEN=<exposure-gen.json> cargo test --release -j 2 -p cc-pose --lib exposure_generated -- --nocapture
+	#[test]
+	fn exposure_generated() {
+		use cc_doc::json::{self, Value};
+		let Some(path) = std::env::var_os("CC_POSE_EXPOSURE_GEN") else { return };
+		let doc = json::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+		let f = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
+		let arr = |v: Option<&Value>| v.and_then(Value::as_arr).unwrap().iter().map(f).collect::<Vec<f64>>();
+		let v3 = |a: Vec<f64>| [a[0], a[1], a[2]];
+		let rows = doc.as_arr().unwrap();
+		let (mut same, mut hits) = (0, 0);
+		let mut differ = Vec::new();
+		for r in rows {
+			let blockers: Vec<Blocker> = r.get("blockers").and_then(Value::as_arr).unwrap().iter().map(|b| {
+				let p = arr(b.get("position"));
+				let world: Vec<f64> = arr(b.get("world"));
+				Blocker {
+					geometry: Rc::new(Geometry::new_exact(p.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(), arr(b.get("index")).into_iter().map(|x| x as usize).collect())),
+					world: world.try_into().unwrap(),
+					layers: f(b.get("layers").unwrap()) as u32,
+					side: if b.get("double").and_then(Value::as_bool).unwrap() { Side::Double } else { Side::Front },
+				}
+			}).collect();
+			let proxies: Vec<SkinProxy> = r.get("proxies").and_then(Value::as_arr).unwrap().iter().map(|p| SkinProxy {
+				radius: f(p.get("radius").unwrap()),
+				points: p.get("points").and_then(Value::as_arr).unwrap().iter().map(|q| v3(arr(Some(q)))).collect(),
+			}).collect();
+			let mut ray = Raycaster::default();
+			let got = blocker_distance(&mut ray, v3(arr(r.get("camera"))), v3(arr(r.get("direction"))), f(r.get("targetDistance").unwrap()), &blockers, &proxies);
+			let want = r.get("distance").and_then(Value::as_f64);
+			hits += want.is_some() as usize;
+			let ok = match (got, want) {
+				(None, None) => true,
+				(Some(g), Some(w)) => (g - w).abs() <= 1e-12 * w.abs().max(1.0),
+				_ => false,
+			} && ray.near == f(r.get("near").unwrap()) && ray.far == f(r.get("far").unwrap());
+			if ok { same += 1 } else if differ.len() < 20 { differ.push(format!("{got:?} != {want:?}")) }
+		}
+		println!("exposure generated: {} scenes ({hits} with a blocker in front), {same} the same", rows.len());
+		for d in &differ {
+			println!("  differ: {d}");
+		}
+		assert_eq!(same, rows.len());
+	}
+
 	#[test]
 	fn a_skin_sphere_blocks_at_its_surface() {
 		let mut r = Raycaster::default();

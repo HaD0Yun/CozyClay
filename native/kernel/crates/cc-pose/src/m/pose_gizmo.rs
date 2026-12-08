@@ -348,6 +348,79 @@ mod tests {
 		assert_eq!(js_to_fixed(12.0, 1), "12.0");
 	}
 
+	/// Generated inputs through the JS pose-gizmo.js in Node (notes: gizmo-gen.mjs): readouts (toFixed ties, ends),
+	/// bind-relative turns (near the gimbal too), ring angles (degenerate arms too), handle colours.
+	/// CC_POSE_GIZMO_GEN=<gizmo-gen.json> cargo test --release -j 2 -p cc-pose --lib gizmo_generated -- --nocapture
+	#[test]
+	fn gizmo_generated() {
+		use cc_doc::json::{self, Value};
+		let Some(path) = std::env::var_os("CC_POSE_GIZMO_GEN") else { return };
+		let doc = json::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+		let rows = |k: &str| doc.get(k).and_then(Value::as_arr).unwrap().iter().map(|r| r.as_arr().unwrap().to_vec()).collect::<Vec<_>>();
+		let f = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
+		let arr = |v: &Value| v.as_arr().unwrap().iter().map(f).collect::<Vec<f64>>();
+		let tv = |v: &Value| -> TVal {
+			match v {
+				Value::Null => TVal::Null,
+				Value::Obj(fields) => TVal::Obj(fields.iter().map(|(k, x)| (k.clone(), match x {
+					Value::Str(s) => TVal::Str(s.clone()),
+					x => TVal::Num(f(x)),
+				})).collect()),
+				_ => TVal::Undef,
+			}
+		};
+		let mut differ: Vec<String> = Vec::new();
+		let (mut n, mut same) = (0, 0);
+		for r in rows("readout") {
+			let got = rotation_readout(&tv(&r[0]), &tv(&r[1]));
+			let want = &r[2];
+			let delta_ok = match (got.get("delta"), want.get("delta")) {
+				(TVal::Null, Some(Value::Null)) => true,
+				(d, Some(w)) => d.get("value").str() == w.get("value").and_then(Value::as_str).unwrap_or("?") && d.get("axis").str() == w.get("axis").and_then(Value::as_str).unwrap_or("?"),
+				_ => false,
+			};
+			let axes_ok = match (got.get("axes"), want.get("axes").and_then(Value::as_arr)) {
+				(TVal::Arr(g), Some(w)) => g.len() == w.len() && g.iter().zip(w).all(|(g, w)| g.get("value").str() == w.get("value").and_then(Value::as_str).unwrap_or("?") && g.get("active") == &TVal::Bool(w.get("active").and_then(Value::as_bool).unwrap_or(false))),
+				_ => false,
+			};
+			n += 1;
+			if delta_ok && axes_ok { same += 1 } else if differ.len() < 20 { differ.push(format!("readout {:?} {:?}: {:?}", r[0], r[1], got)) }
+		}
+		for r in rows("bind") {
+			let bind = (!r[0].is_null()).then(|| { let a = arr(&r[0]); [a[0], a[1], a[2], a[3]] });
+			let c = arr(&r[1]);
+			let got = rotation_from_bind(bind, [c[0], c[1], c[2], c[3]]);
+			let want = [f(r[2].get("x").unwrap()), f(r[2].get("y").unwrap()), f(r[2].get("z").unwrap())];
+			n += 1;
+			if got == want { same += 1 } else if differ.len() < 20 { differ.push(format!("bind {:?}: {got:?} != {want:?}", r[1])) }
+		}
+		let v3 = |v: &Value| { let a = arr(v); [a[0], a[1], a[2]] };
+		// ringAngle ends in atan2, whose last bit the workspace's libm and the JS engine round differently on some
+		// inputs: a one-ulp difference is counted apart (the readout rounds to 0.1 degree)
+		let mut ulp = 0;
+		for r in rows("ring") {
+			let got = ring_angle(v3(&r[0]), v3(&r[1]), v3(&r[2]), v3(&r[3]));
+			let want = f(&r[4]);
+			n += 1;
+			if got == want {
+				same += 1
+			} else if (got.to_bits() as i64 - want.to_bits() as i64).abs() == 1 {
+				ulp += 1
+			} else if differ.len() < 20 {
+				differ.push(format!("ring: {got} != {want}"))
+			}
+		}
+		for r in rows("color") {
+			n += 1;
+			if handle_color(r[0].as_str().unwrap()).str() == r[1].as_str().unwrap() { same += 1 } else { differ.push(format!("color {:?}", r[0])) }
+		}
+		println!("gizmo generated: {n} inputs, {same} the same, {ulp} ring angles one ulp apart (atan2's last bit)");
+		for d in &differ {
+			println!("  differ: {d}");
+		}
+		assert_eq!(n, same + ulp);
+	}
+
 	#[test]
 	fn handle_colours_follow_the_side_and_limb() {
 		assert_eq!(handle_color("leftHand"), TVal::Str("#3d8bff".into()));

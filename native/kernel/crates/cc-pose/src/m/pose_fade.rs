@@ -14,7 +14,8 @@ pub const POSE_FADE_STORAGE_KEY: &str = "cozyclay.poseObjectOpacity";
 /// JS `Number(text)` of a stored string: trimmed; empty is 0; decimal, `Infinity`, or `0x`/`0o`/`0b` integers;
 /// anything else NaN.
 pub fn js_number(text: &str) -> f64 {
-	let s = text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+	// StrWhiteSpaceChar: Unicode White_Space but U+0085, plus U+FEFF
+	let s = text.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}');
 	if s.is_empty() {
 		return 0.0;
 	}
@@ -43,7 +44,12 @@ pub fn read_fade_opacity(stored: Option<&str>) -> f64 {
 	if !value.is_finite() {
 		POSE_FADE_DEFAULT
 	} else {
-		value.max(0.0).min(1.0)
+		// Math.min(1, Math.max(0, value)): -0 reads as 0
+		if value <= 0.0 {
+			0.0
+		} else {
+			value.min(1.0)
+		}
 	}
 }
 
@@ -238,7 +244,31 @@ mod tests {
 	}
 
 	#[test]
+	fn stored_texts_from_the_js() {
+		// CC_POSE_FADE_STRINGS=<fade-strings.json> (rows [text, readPoseFadeOpacity] written by the JS in Node)
+		use cc_doc::json;
+		let Some(path) = std::env::var_os("CC_POSE_FADE_STRINGS") else { return };
+		let doc = json::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+		let rows = doc.as_arr().unwrap();
+		let mut differ = Vec::new();
+		for row in rows {
+			let row = row.as_arr().unwrap();
+			let got = read_fade_opacity(row[0].as_str());
+			let want = row[1].as_f64().unwrap();
+			if got.to_bits() != want.to_bits() {
+				differ.push(format!("{:?}: {got} != {want}", row[0].as_str()));
+			}
+		}
+		println!("stored fade texts: {} rows, {} the same", rows.len(), rows.len() - differ.len());
+		for d in differ.iter().take(20) {
+			println!("  differ: {d}");
+		}
+		assert!(differ.is_empty());
+	}
+
+	#[test]
 	fn stored_levels_read_as_the_js_reads_them() {
+		assert_eq!(read_fade_opacity(Some("\u{85}0.4")), 0.2);
 		assert_eq!(read_fade_opacity(None), 0.2);
 		assert_eq!(read_fade_opacity(Some("0.5")), 0.5);
 		assert_eq!(read_fade_opacity(Some("")), 0.0);

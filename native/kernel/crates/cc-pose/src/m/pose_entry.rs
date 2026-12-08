@@ -71,9 +71,11 @@ pub enum PoseEntryPlan {
 }
 
 impl PoseEntryPlan {
+	/// `plan.selectId`, None where the JS reads `selectId == null` (no select plan, or one whose id is null or
+	/// undefined: a cast entry with no id).
 	pub fn select_id(&self) -> Option<&TVal> {
 		match self {
-			PoseEntryPlan::Select(id) => Some(id),
+			PoseEntryPlan::Select(id) if !id.is_nullish() => Some(id),
 			_ => None,
 		}
 	}
@@ -207,10 +209,12 @@ impl PoseEntry {
 				self.pending = true;
 				EntryRequest::Add(m)
 			}
-			PoseEntryPlan::Select(id) => {
+			PoseEntryPlan::Select(id) if !id.is_nullish() => {
 				self.pending = true;
 				EntryRequest::Select(id.clone())
 			}
+			// `selectId == null`: pointAt(plan.point) with no point, not handled
+			PoseEntryPlan::Select(_) => EntryRequest::Point(None),
 			PoseEntryPlan::Refuse { point, .. } => EntryRequest::Point(point_target(point)),
 			PoseEntryPlan::Add(_) => EntryRequest::Point(None),
 		}
@@ -357,5 +361,11 @@ mod tests {
 		assert_eq!(entry.request(&plan, true), EntryRequest::Select(TVal::Str("a".into())));
 		assert!(entry.render(&PoseEntryPlan::Enter, None));
 		assert!(!entry.render(&PoseEntryPlan::Enter, None));
+		// a select plan for an entry with no id reads as `selectId == null`: not handled, nothing pending
+		let none = PoseEntryPlan::Select(TVal::Undef);
+		assert!(!PoseEntry::handled(&none, true));
+		assert!(PoseEntry::blocked(&none, Some("loading"), true));
+		assert_eq!(entry.request(&none, true), EntryRequest::Point(None));
+		assert!(!entry.render(&none, None));
 	}
 }

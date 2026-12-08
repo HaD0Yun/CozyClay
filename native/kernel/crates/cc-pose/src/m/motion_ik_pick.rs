@@ -63,8 +63,15 @@ pub fn pick_ik_hit(hits: &TVal, picks: &TVal, handles: &TVal) -> TVal {
 		TVal::Arr(h) => h
 			.iter()
 			.map(|hit| {
-				let object = node_id(hit.get("object"));
-				pick_list.iter().position(|p| object.is_some() && node_id(p.get("mesh")) == object)
+				// `p.mesh === hit.object`: the same node, or both left out (undefined === undefined)
+				let object = hit.get("object");
+				pick_list.iter().position(|p| {
+					let mesh = p.get("mesh");
+					match (node_id(object), node_id(mesh)) {
+						(Some(a), Some(b)) => a == b,
+						_ => matches!((object, mesh), (TVal::Undef, TVal::Undef)),
+					}
+				})
 			})
 			.collect(),
 		_ => Vec::new(),
@@ -92,5 +99,9 @@ mod tests {
 		assert_eq!(pick_ik_hit_of(&[Some(0), Some(1)], &picks), Some(1));
 		assert_eq!(pick_ik_hit_of(&[None, Some(0)], &picks), Some(0));
 		assert_eq!(pick_ik_hit_of(&[None], &picks), None);
+		// `p.mesh === hit.object` with both left out matches (undefined === undefined)
+		let pick = TVal::Obj(vec![("track".into(), TVal::Obj(vec![("id".into(), TVal::Str("a".into()))]))]);
+		let hits = TVal::Arr(vec![TVal::Obj(vec![("distance".into(), TVal::Num(1.0))])]);
+		assert_eq!(pick_ik_hit(&hits, &TVal::Arr(vec![pick.clone()]), &TVal::Obj(Vec::new())), pick);
 	}
 }
