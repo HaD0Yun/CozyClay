@@ -11,6 +11,7 @@ members = [
 	"crates/cc-kernel",
 	"crates/cc-cli",
 	"crates/cc-wasm",
+	"crates/cc-motion",
 ]
 
 [workspace.package]
