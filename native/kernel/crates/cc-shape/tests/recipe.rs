@@ -11,7 +11,6 @@ fn tv(v: &cc_shape::Json) -> Tv {
 }
 
 #[test]
-#[ignore = "shapes-recipe: remove when recipe.rs, recipe_partial.rs, refusal_path.rs and shape_examples.rs are ported"]
 fn normalize_and_refusals() {
 	// The input recipe of a case is read from the cases file beside the oracle output (cases-<set>.jsonl).
 	for set in ["objects", "calls", "csg"] {
@@ -23,7 +22,8 @@ fn normalize_and_refusals() {
 			(v.get("id").and_then(Tv::str).unwrap().to_string(), v)
 		}).collect();
 		each_case(set, false, |id, case, out| {
-			let c = &inputs[id];
+			// the oracle's `scatter-items` row (shard 0) has no input recipe
+			let Some(c) = inputs.get(id) else { return };
 			let recipe_in = c.at(&["input", "recipe"]).map(Tv::to_value).unwrap_or(cc_shape::Json::Null);
 			let result = match c.at(&["input", "edits"]) {
 				Some(edits) => {
@@ -69,7 +69,6 @@ fn expand_box_report() {
 }
 
 #[test]
-#[ignore = "shapes-recipe: remove when shapes_curved.rs, loft_rings.rs, shapes_loft_convex.rs, shapes.rs (samples) and repeat.rs are ported"]
 fn points_and_copies() {
 	for set in ["objects", "calls", "csg"] {
 		each_case(set, true, |_, case, out| {
