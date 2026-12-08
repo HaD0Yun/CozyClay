@@ -88,13 +88,16 @@ pub struct State {
 	pub human: bool,
 }
 
+#[path = "moving_words.rs"]
+mod moving_words;
+
 const BUILTINS: [&str; 19] = ["box", "group", "at", "move", "turn", "on", "color", "colour", "person", "pin", "shot", "key", "del", "facts", "gap", "range", "len", "min", "max"];
 pub fn is_builtin(name: &str) -> bool {
 	BUILTINS.contains(&name)
 }
 /// A built-in of a box project's script, or of a human project's (which adds `crate::human::HUMAN_WORDS`).
 pub fn is_word_of(name: &str, human: bool) -> bool {
-	is_builtin(name) || (human && crate::human::HUMAN_WORDS.contains(&name))
+	is_builtin(name) || (human && crate::human::HUMAN_WORDS.contains(&name)) || moving_words::MOVING_WORDS.contains(&name)
 }
 
 const COLORS: [(&str, &str); 19] = [
@@ -631,10 +634,10 @@ impl Ctx<'_> {
 		if blocks.is_empty() {
 			return Err(self.err("a group needs at least one box"));
 		}
-		let probe = Thing { at: [0.0; 3], turn: 0.0, blocks };
+		let probe = Thing::still([0.0; 3], 0.0, blocks);
 		let b = thing_bounds(&probe);
 		let at = [(b.minx + b.maxx) / 2.0, b.miny, (b.minz + b.maxz) / 2.0];
-		Ok(Thing { at, turn: 0.0, blocks: probe.blocks.into_iter().map(|k| Block { x: k.x - at[0], y: k.y - at[1], z: k.z - at[2], ..k }).collect() })
+		Ok(Thing::still(at, 0.0, probe.blocks.into_iter().map(|k| Block { x: k.x - at[0], y: k.y - at[1], z: k.z - at[2], ..k }).collect()))
 	}
 
 	fn thing_arg(&self, v: &V, what: &str) -> Res<Thing> {
@@ -792,7 +795,7 @@ impl Ctx<'_> {
 		if shape != "box" || rot.is_some() || round.is_some() || !keys.is_empty() {
 			block.part = Some(Box::new(PartOf { shape, rot, round, keys }));
 		}
-		Ok(rec(Rec::Thing(Thing { at, turn, blocks: vec![block] })))
+		Ok(rec(Rec::Thing(Thing::still(at, turn, vec![block]))))
 	}
 
 	fn builtin(&mut self, name: &str, pos: Vec<V>, named: Named) -> Res<V> {
@@ -826,8 +829,9 @@ impl Ctx<'_> {
 				let turn = ng(&named, "turn");
 				let turn = if turn.is_undef() { 0.0 } else { self.num(&turn, "turn")? };
 				let color = self.color_of(&ng(&named, "color").or(ng(&named, "colour")))?;
-				Ok(rec(Rec::Thing(Thing { at, turn, blocks: vec![Block::plain(w, h, d, color)] })))
+				Ok(rec(Rec::Thing(Thing::still(at, turn, vec![Block::plain(w, h, d, color)]))))
 			}
+			"with" => self.with_word(pos, named),
 			"part" => self.part(pos, named),
 			"timeline" => {
 				self.allowed(&named, &["frames", "seconds"], "timeline")?;
@@ -888,6 +892,9 @@ impl Ctx<'_> {
 					V::List(l) => l.to_vec(),
 					other => vec![other],
 				}).collect();
+				if flat.iter().any(|v| v.thing().is_some_and(moving_words::moving)) {
+					return Err(self.err("a group is made of boxes and does not keep a member's pins or with(): group first, then pin or with the group"));
+				}
 				let mut g = rec(Rec::Thing(self.group_of(&flat)?));
 				let at = ng(&named, "at");
 				if !at.is_undef() {
@@ -896,7 +903,7 @@ impl Ctx<'_> {
 				let turn = ng(&named, "turn");
 				if !turn.is_undef() {
 					let deg = self.num(&turn, "turn")?;
-					let t = g.thing().cloned().unwrap_or(Thing { at: [0.0; 3], turn: 0.0, blocks: vec![] });
+					let t = g.thing().cloned().unwrap_or(Thing::still([0.0; 3], 0.0, vec![]));
 					g = rec(Rec::Thing(Thing { turn: t.turn + deg, ..t }));
 				}
 				Ok(g)
@@ -940,7 +947,7 @@ impl Ctx<'_> {
 					None => self.thing_arg(&base, "on()'s base")?,
 				};
 				let at = ng(&named, "at");
-				let placed = if at.is_undef() { t } else { self.place_at(&rec(Rec::Thing(t)), &at)?.thing().cloned().unwrap_or(Thing { at: [0.0; 3], turn: 0.0, blocks: vec![] }) };
+				let placed = if at.is_undef() { t } else { self.place_at(&rec(Rec::Thing(t)), &at)?.thing().cloned().unwrap_or(Thing::still([0.0; 3], 0.0, vec![])) };
 				let lowest = thing_bounds(&Thing { at: [placed.at[0], 0.0, placed.at[2]], ..placed.clone() }).miny;
 				let gap = ng(&named, "gap");
 				let gap = if gap.is_undef() { 0.0 } else { self.num(&gap, "gap")? };
@@ -987,13 +994,17 @@ impl Ctx<'_> {
 				if self.human && p != "stand" {
 					return Err(self.rig_refusal(None));
 				}
-				Ok(rec(Rec::Person(Person { posture: p, at: [x, z], face, color, scale, pins: vec![], rig: self.human })))
+				Ok(rec(Rec::Person(Person { posture: p, at: [x, z], face, color, scale, pins: vec![], rig: self.human, with: None })))
 			}
 			"pin" => {
 				self.allowed(&named, &["face", "y", "posture", "at", "frame"], "pin")?;
 				let who = pos_at(&pos, 0);
 				if who.person().map(|p| p.rig).unwrap_or(false) {
 					return Err(self.rig_refusal(self.name_of_value(&who)));
+				}
+				if let Some(thing) = who.thing() {
+					self.allowed(&named, &["face", "at", "frame"], "a thing's pin")?;
+					return self.pin_thing(thing, &pos, &named);
 				}
 				let Some(who) = who.person().cloned() else { return Err(self.err(format!("pin() goes on a person (person(...) | pin(frame, ...)), not {}", describe(&who)))) };
 				let mut frame = ng(&named, "frame");
@@ -1147,6 +1158,7 @@ impl Ctx<'_> {
 				Ok(rec(Rec::Shot(Shot { keys, ..s })))
 			}
 			"del" => {
+				self.del_leaves_no_rider(&pos)?;
 				for v in &pos {
 					let name = self.decl_name(v)?;
 					if !self.run.decls.has(&name) {

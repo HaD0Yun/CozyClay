@@ -545,13 +545,16 @@ impl Document {
 			} else if c.has_placement_keys {
 				out.push(Uninterpreted { what: "character".into(), id: c.id, reason: "placement keys: carried; the root path is measured without them".into() });
 			} else if c.parent.is_some() {
-				out.push(Uninterpreted { what: "character".into(), id: c.id, reason: "grouped under an object: measured where its own numbers put it, without the object's travel".into() });
+				out.push(Uninterpreted { what: "character".into(), id: c.id, reason: "rides an object (its parent): drawn, and told in a travel fact, where the object's travel carries it; its other facts are measured where its own numbers put it, without that travel".into() });
 			}
 		}
 		for o in self.objects() {
 			if !o.interpreted() {
 				let reason = if o.renderer != SCULPT_RENDERER {
 					format!("renderer {}: carried; not measured, not drawn", o.renderer)
+				} else if crate::route::travel_placed(&o, self.form() == Form::Human) {
+					let drawn = if o.parts.iter().all(|p| p.plain_box) { "drawn there" } else { "drawn there as its bounding box (its parts are not plain boxes)" };
+					format!("placed per frame by its route or the route of the object it goes with: {drawn} and told in a travel fact; no other fact reads it")
 				} else if o.routed || o.attached || o.parent.is_some() {
 					"placed per frame (route, carrier or parent): carried; not measured, not drawn".to_string()
 				} else {

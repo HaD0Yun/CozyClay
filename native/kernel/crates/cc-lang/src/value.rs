@@ -57,6 +57,28 @@ pub struct Thing {
 	pub at: [f64; 3],
 	pub turn: f64,
 	pub blocks: Vec<Block>,
+	/// Places at frames (`pin` on a thing): its travel route over time (crate::moving). Empty: it stands still.
+	pub pins: Vec<ThingPin>,
+	/// `pin(..., face=keep)`: the thing keeps its own turn along its route instead of facing its way of travel.
+	pub keep_turn: bool,
+	/// `with(b)`: the name of the thing it goes with over the whole timeline.
+	pub with: Option<String>,
+}
+
+impl Thing {
+	/// A thing that stands still and goes with nothing.
+	pub fn still(at: [f64; 3], turn: f64, blocks: Vec<Block>) -> Thing {
+		Thing { at, turn, blocks, pins: Vec::new(), keep_turn: false, with: None }
+	}
+}
+
+/// A thing's place at a frame (`pin` on a thing), metres; y is the height of its underside.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThingPin {
+	pub frame: f64,
+	pub x: f64,
+	pub y: f64,
+	pub z: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -79,6 +101,8 @@ pub struct Person {
 	pub pins: Vec<Pin>,
 	/// A person of a human project: a rig figure row, whose posture and travel are its motion (CONTRACT-HUMAN.md 3.1).
 	pub rig: bool,
+	/// `with(b)`: the name of the thing the person goes with (rides) over the whole timeline.
+	pub with: Option<String>,
 }
 
 /// Body motion asked in words (`motion("...", who=[...], frames=n)`, CONTRACT-HUMAN.md 3.4): no record, an ask.
@@ -430,15 +454,20 @@ fn xyz(p: [f64; 3]) -> Value {
 /// The JSON form of a declared value, fields in the order the JavaScript writes them.
 pub fn rec_to_value(r: &Rec) -> Value {
 	match r {
-		Rec::Thing(t) => Value::obj(vec![
-			("kind", Value::str("thing")),
-			("at", xyz(t.at)),
-			("turn", n(t.turn)),
-			(
-				"blocks",
-				Value::Arr(t.blocks.iter().map(block_to_value).collect()),
-			),
-		]),
+		Rec::Thing(t) => {
+			let mut f = vec![("kind", Value::str("thing")), ("at", xyz(t.at)), ("turn", n(t.turn)), ("blocks", Value::Arr(t.blocks.iter().map(block_to_value).collect()))];
+			// the words of things that move are written only when said, so a still thing's value is round 1's
+			if !t.pins.is_empty() {
+				f.push(("pins", Value::Arr(t.pins.iter().map(|p| Value::obj(vec![("frame", n(p.frame)), ("x", n(p.x)), ("y", n(p.y)), ("z", n(p.z))])).collect())));
+			}
+			if t.keep_turn {
+				f.push(("face", Value::str("keep")));
+			}
+			if let Some(w) = &t.with {
+				f.push(("with", Value::str(w.clone())));
+			}
+			Value::obj(f)
+		}
 		Rec::Person(p) if p.rig => Value::obj(vec![
 			("kind", Value::str("person")),
 			("figure", Value::str("rig")),
@@ -446,7 +475,8 @@ pub fn rec_to_value(r: &Rec) -> Value {
 			("face", n(p.face)),
 			("color", opt_str(&p.color)),
 			("scale", p.scale.map(n).unwrap_or(Value::Null)),
-		]),
+		])
+		.with_field("with", p.with.as_ref().map(|w| Value::str(w.clone()))),
 		Rec::Motion(m) => Value::obj(vec![
 			("kind", Value::str("motion")),
 			("words", Value::str(m.words.clone())),
@@ -481,7 +511,8 @@ pub fn rec_to_value(r: &Rec) -> Value {
 						.collect(),
 				),
 			),
-		]),
+		])
+		.with_field("with", p.with.as_ref().map(|w| Value::str(w.clone()))),
 		Rec::Shot(s) => {
 			let cam = |c: &Cam| {
 				let mut f = Vec::new();
@@ -578,6 +609,9 @@ pub fn rec_from_value(v: &Value) -> Option<Rec> {
 			at: xyz_of(v.get("at")),
 			turn: num_of(v.get("turn")),
 			blocks: v.get("blocks").and_then(Value::as_arr).unwrap_or(&[]).iter().map(block_of).collect(),
+			pins: v.get("pins").and_then(Value::as_arr).unwrap_or(&[]).iter().map(|p| ThingPin { frame: num_of(p.get("frame")), x: num_of(p.get("x")), y: num_of(p.get("y")), z: num_of(p.get("z")) }).collect(),
+			keep_turn: v.get("face").and_then(Value::as_str) == Some("keep"),
+			with: str_of(v.get("with")),
 		})),
 		"motion" => Some(Rec::Motion(Motion {
 			words: str_of(v.get("words")).unwrap_or_default(),
@@ -586,7 +620,7 @@ pub fn rec_from_value(v: &Value) -> Option<Rec> {
 		})),
 		"person" if v.get("figure").and_then(Value::as_str) == Some("rig") => {
 			let at = v.get("at").unwrap_or(&Value::Null);
-			Some(Rec::Person(Person { posture: "stand".into(), at: [num_of(at.get("x")), num_of(at.get("z"))], face: num_of(v.get("face")), color: str_of(v.get("color")), scale: v.get("scale").and_then(Value::as_f64), pins: vec![], rig: true }))
+			Some(Rec::Person(Person { posture: "stand".into(), at: [num_of(at.get("x")), num_of(at.get("z"))], face: num_of(v.get("face")), color: str_of(v.get("color")), scale: v.get("scale").and_then(Value::as_f64), pins: vec![], rig: true, with: str_of(v.get("with")) }))
 		}
 		"person" => {
 			let at = v.get("at").unwrap_or(&Value::Null);
@@ -604,6 +638,7 @@ pub fn rec_from_value(v: &Value) -> Option<Rec> {
 					.map(|p| Pin { frame: num_of(p.get("frame")), x: num_of(p.get("x")), z: num_of(p.get("z")), posture: str_of(p.get("posture")), face: p.get("face").and_then(Value::as_f64), y: p.get("y").and_then(Value::as_f64) })
 					.collect(),
 				rig: false,
+				with: str_of(v.get("with")),
 			}))
 		}
 		"shot" => Some(Rec::Shot(Shot {
@@ -757,4 +792,17 @@ pub fn js_math_min(values: &[f64]) -> f64 {
 }
 pub fn js_math_max(values: &[f64]) -> f64 {
 	values.iter().fold(f64::NEG_INFINITY, |a, b| js_max(a, *b))
+}
+
+/// A JSON object with one more field at its end when there is a value for it.
+trait WithField {
+	fn with_field(self, key: &str, value: Option<Value>) -> Value;
+}
+impl WithField for Value {
+	fn with_field(mut self, key: &str, value: Option<Value>) -> Value {
+		if let Some(v) = value {
+			self.set(key, v);
+		}
+		self
+	}
 }

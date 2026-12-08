@@ -127,6 +127,7 @@ fn scene_at(p: &Prepared, frame: u32) -> Vec<Drawn> {
 			out.push(Drawn { owner: c.id.clone(), solid, color: c.tint.as_deref().and_then(parse_color).unwrap_or(GREY), person: true });
 		}
 	}
+	travel_drawn(p.doc, frame, &mut out);
 	if let Some(world) = &p.world {
 		for b in figure::boxes_of(p.doc, &world.bodies, frame) {
 			let part = cc_body::PartBox { name: b.part.clone(), joint: 0, centre: b.centre, quat: b.quat, half: b.half };
@@ -136,6 +137,21 @@ fn scene_at(p: &Prepared, frame: u32) -> Vec<Drawn> {
 		}
 	}
 	out
+}
+
+/// Things that move over time (cc_measure::travel, CONTRACT.md 20): each object on a route, or going with one, drawn
+/// where it is at this frame, and each person riding one carried there with the boxes drawn for it.
+fn travel_drawn(doc: &Document, frame: u32, out: &mut Vec<Drawn>) {
+	for b in cc_measure::travel::boxes_at(doc, frame as f64) {
+		out.push(Drawn { owner: b.id.clone(), solid: b.solid, color: b.color, person: false });
+	}
+	for (id, carry) in cc_measure::travel::riders_at(doc, frame as f64) {
+		for d in out.iter_mut().filter(|d| d.owner == id) {
+			if let Some(solid) = cc_measure::travel::carried_solid(&d.solid, &carry) {
+				d.solid = solid;
+			}
+		}
+	}
 }
 
 /// How samples map to rays: a perspective camera or a view straight down.

@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { kernelBinary, startKernel } from "../../bin/agent/kernel-process.mjs";
 import { createBoxKernelTools, boxKernelContext, deltaFeed, spreadFrames } from "../../bin/agent/box-kernel-tools.mjs";
-import { BOX_KERNEL_SPEC, BOX_SCRIPT_SPEC } from "../../bin/agent/box-script-spec.mjs";
+import { BOX_KERNEL_SPEC, BOX_SCRIPT_SPEC, MOVING_BOX_LINES } from "../../bin/agent/box-script-spec.mjs";
 
 const missing = [kernelBinary() ? null : "the native kernel is not built (npm run build:kernel)", ...["ffmpeg", "ffprobe"].map(tool => (spawnSync(tool, ["-version"]).status === 0 ? null : `${tool} is not installed`))].filter(Boolean);
 const textOf = r => r.content.filter(c => c.type === "text").map(c => c.text).join("\n");
@@ -24,7 +24,7 @@ const imageOf = r => r.content.find(c => c.type === "image");
 	assert.match(BOX_KERNEL_SPEC, /tx\(checkpoint \| rollback \| undo \| redo \| branch \| switch \| list, name=\)/);
 	assert.match(BOX_KERNEL_SPEC, /render\(view=plan \| shot \| sheet, shot=, frame=, frames=\[\.\.\.\]\)/);
 	const words = t => t.split(/\s+/).length;
-	assert.ok(words(BOX_KERNEL_SPEC) - words(BOX_SCRIPT_SPEC) < 80, "a few sentences, no manual");
+	assert.ok(words(BOX_KERNEL_SPEC) - words(BOX_SCRIPT_SPEC) - words(MOVING_BOX_LINES) < 80, "a few sentences, no manual");
 	assert.equal(BOX_KERNEL_SPEC.split("\n\n")[0], BOX_SCRIPT_SPEC.split("\n\n")[0], "what a box project is stays word for word");
 	console.log("PASS the kernel spec differs from the base spec only in the sentences about over=, the notes, tx and render");
 }
