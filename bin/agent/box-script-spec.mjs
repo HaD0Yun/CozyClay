@@ -47,7 +47,7 @@ const edited = (base, edits, what) => edits.reduce((text, [from, to]) => {
 	if (!text.includes(from)) throw new Error(`box-script-spec: the ${what} edit does not find ${JSON.stringify(from)}`);
 	return text.replace(from, to);
 }, base);
-export const BOX_KERNEL_SPEC = edited(BOX_SCRIPT_SPEC, KERNEL_EDITS, "kernel");
+const BOX_KERNEL_SPEC = edited(BOX_SCRIPT_SPEC, KERNEL_EDITS, "kernel");
 
 // The instruction of a human project's agent on the kernel (human-kernel-tools.mjs): the box kernel's text where the
 // language is the same, and in place of the box people what the kernel's human project has (CONTRACT-HUMAN.md 3): rig
@@ -71,4 +71,16 @@ Body motion
 		"answers what changed (+added ~changed -removed) and each motion it asked, then only the notes measured since the last answer: for each person with a take, its hips' place and facing at key frames, how far it travels, a body part under the floor, a body part inside a thing and how deep, where its hands, feet or seat meet a thing; people a shot cuts, hides or has behind the camera, what each shot shows of each person and named thing, parts of a thing that touch nothing, hide in another or go below the floor; what is not measured, and why."],
 	["Build each thing as one or a few boxes at its real size. Reply in the user's language, briefly: what you made, and anything the notes still show or the box form cannot show.", "Build each thing at its real size. Reply in the user's language, briefly: what you made, and anything the notes or a motion's Missing line still show."],
 ];
-export const HUMAN_KERNEL_SPEC = edited(BOX_KERNEL_SPEC, HUMAN_EDITS, "human");
+const HUMAN_KERNEL_SPEC = edited(BOX_KERNEL_SPEC, HUMAN_EDITS, "human");
+
+// Things that move over time, on the native scene kernel (CONTRACT.md 20): any thing may be given places at frames,
+// and a thing (in a box project also a person) may go with any thing. General words only (root rules 1, 5); the eval
+// tells where the scene then holds each of them at its frames (rule 6). A rig figure's ride is body motion, so a
+// human project offers with() for things only. The box script of the page path does not have these words.
+const READ_LINE = "  read: t.x t.z (spot) t.y (bottom) t.top t.w t.h t.d t.minx t.maxx t.minz t.maxz\n";
+const PIN_LINE = "  | pin(frame, (x, z) or (x, y, z) or a thing, face=travel | keep)   where a thing is at a frame: it runs a smooth curve through its places, each at its frame; pin(frame) before its first move makes it wait; it stays at its last place; it cannot stop between two moves. It faces its way of travel unless face=keep\n";
+export const MOVING_BOX_LINES = `${PIN_LINE}  a | with(b)   thing or person a goes with thing b over the whole clip, fixed to b where it stands by b as b is declared (a person's pins too)\n`;
+export const MOVING_HUMAN_LINES = `${PIN_LINE}  a | with(b)   thing a goes with thing b over the whole clip, fixed to b where it stands by b as b is declared\n`;
+const BOX_KERNEL_MOVING = edited(BOX_KERNEL_SPEC, [[READ_LINE, READ_LINE + MOVING_BOX_LINES]], "moving");
+const HUMAN_KERNEL_MOVING = edited(HUMAN_KERNEL_SPEC, [[READ_LINE, READ_LINE + MOVING_HUMAN_LINES]], "moving");
+export { BOX_KERNEL_MOVING as BOX_KERNEL_SPEC, HUMAN_KERNEL_MOVING as HUMAN_KERNEL_SPEC };

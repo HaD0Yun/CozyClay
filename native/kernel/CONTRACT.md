@@ -819,3 +819,64 @@ Added by the lane's review, outside the ui lane's write scope (cc-measure, secti
   972 boxes with a top at exactly 0.9 m the base's page, whose vertex heights are 32-bit, rests a sitting figure on
   486, the kernel on 972). `tools/corpus.mjs` mirrors it; on its 600 documents the kernel's rest heights equal the
   port's in 7200 of 7200 (7190 before) and the drawn page's in 7055 (7053 before).
+
+## 20 Things that move over time (lang lane, Stage 1)
+
+Words, general only (root rules 1, 5): any thing may be given places at frames, and a thing (in a box project also a
+person) may go with any thing. No word names a kind of thing or a kind of path. Stored in the fields the Studio already
+plays; nothing new in the document.
+
+| word | declared value (6.2, written only when said) | document field the Studio plays |
+| --- | --- | --- |
+| `t \| pin(frame, (x, z) or (x, y, z) or a thing or a person, face=travel \| keep)` | thing `pins: [{ frame, x, y, z }]`, `face: "keep"` | the object's `path` (`src/object-path.js` createObjectPath form) |
+| `a \| with(b)`, b a declared thing | thing or person `with: "b"` | the object's or the cast row's `parent` = b's id (`src/object-travel.js`, `src/props.jsx` ObjectCarrier) |
+
+- `pin` on a thing (the base refused it: the one corpus script that tried is counted as a meant difference): (x, z)
+  keeps the height before, (x, y, z) sets the underside's height, a thing or a person gives its spot on the floor plan
+  (height kept); no place holds the place before; `pin(0, place)` moves the thing's own spot. Places are kept to 0.01 m.
+- The route (`cc_lang::moving::route_of`): points = the spot then each new place; `speed` = route length x 24 / the last
+  place's frame (so the travel window ends there); `timing.cuts` = for each place between the first and the last
+  `{ t: frame / last frame, d: arc length to that place / route length }` with flat envelopes (each segment at its own
+  steady speed); a wait before the first move is one more cut at the wait's end with `d` = 1e-6 (the thing has gone a
+  millionth of the route by then); `faceTravel` = not face=keep; `marks` [], `loop` and `extend` false. After the last
+  place it stays (the window has ended). The value is written exactly as createObjectPath returns it, so the Studio's
+  loader keeps it byte for byte.
+- Refused at the name's line, never dropped (rule 7): a stop between two moves (a route has one travel window; the
+  sentence says to declare a second thing), a place outside x, z +-240 or a height outside 0..60, a pin past the
+  timeline's last frame, more than 64 places, an average speed (counted from frame 0) outside 0.01..50 m/s, two
+  places closer than a millionth of the route in time or distance, face= anything but travel or keep, a group made of
+  a thing that has pins or with() (group first, then pin), with() of an unnamed thing, of itself, of a person, a loop
+  of with(), and with() on a rig figure of a human project (cc-body does not read a parented rig, CONTRACT-HUMAN.md
+  2.3, so it would be neither measured nor drawn; the sentence says to ask the ride with motion()).
+- A thing that has pins and goes with another: its route is in the other thing's frame as that thing is declared
+  (the Studio composes the carrier's motion with the route); the note says "route on b as b is declared".
+- A person that goes with a thing: its row's `x`, `z`, `rot` and pins are where it stands by the thing as the thing is
+  declared; the Studio moves it by the thing's travel (carry = where the thing is drawn against where it was authored).
+  A sitting or lying rider rests at frame 0 on what the static set carries (a routed thing is not in it, so the
+  floor); a later pin may give its height with `y=`.
+- What the eval tells (rule 6), one note per moving name the eval touched, read back from the written records with
+  `cc_doc::route`: `c: route 14.3 m: f0-f24 (0, 0, 0) turn 90 -> f72 (6, 0, 0) turn 45 -> f120 (6, 0, 8) turn 0; still
+  after f120, faces its way of travel` (a held place more than 5 mm from the asked one adds `(asked (x, y, z))`);
+  `load: goes with cart (sculpt-k1) over the whole timeline: its spot f0 (...) -> f24 (...) -> ...`;
+  `ana: rides cart (sculpt-k1) over the whole timeline, its pins on cart as cart is declared: its spot f0 (x, z) -> ...`.
+- Facts (cc-measure `travel`, kind `travel`): for each placed object that moves (`on its route` or `goes with <id>`)
+  and each rider of a moving object (`rides <id>`): its origin (the middle of its underside) or its spot at the frames
+  its routes are pinned at (0, each cut, the arrival), with its turn, and the distance travelled; `keys: [{ frame, x,
+  y, z, turn? }]`. Support, overlap and shot facts still measure the set without these objects, and `notMeasured`
+  says so with a new reason (`cc_doc::model` uninterpreted): "placed per frame by its route or the route of the object
+  it goes with: drawn there and told in a travel fact; no other fact reads it", and for a rider "rides an object (its
+  parent): drawn, and told in a travel fact, where the object's travel carries it; its other facts are measured where
+  its own numbers put it, without that travel". An object on a character's bone (`attach`) keeps the old reason.
+- Drawn (cc-render `scene_at`, one added call): each object with a route or a group parent, made of plain boxes (in a
+  human project also one read by its bounding box), where `cc_doc::route::Placer::world_at` puts it at the frame
+  (`src/object-travel.js` sceneObjectTravelMatrixAt without take tracks); each rider's drawn boxes carried rigidly.
+- Not in the document, so no word (said, not invented): a span of time for with() (`parent` and `attach` last the
+  whole timeline); a stop between two moves; leaning (`marks`), `loop`, `extend`, a speed curve other than one steady
+  speed per leg; an object on a body part (`attach { characterId, bone }`: a box person has no bones, and a rig
+  figure's bones are the motion writer's, which already puts what a body holds on it). A compiled take's object
+  tracks are not read by `cc_doc::route` (cc-body reads them).
+- The instruction (`bin/agent/box-script-spec.mjs`, last section): BOX_KERNEL_SPEC and HUMAN_KERNEL_SPEC gain two lines
+  after the `read:` line (the human one offers with() for things only); the page path's BOX_SCRIPT_SPEC does not.
+- Proof: `node native/kernel/fixtures-moving/measure.mjs <cozykernel>` (generated scripts: every word alone and with
+  the words it meets, values at both ends; the Studio's loader, `sceneObjectsAt`, `placementAt` + `carriedPointAt`
+  and cc-render frames against copies placed by the Studio); `cargo test -p cc-kernel --test moving`.

@@ -5,6 +5,7 @@
 //!   before the first move is a cut at that frame a millionth of the route along. `faceTravel` is face=travel.
 //! - `with(b)` becomes `parent` = b's record id, on an object (src/object-travel.js: carried by b's travel) or on a
 //!   cast row (src/object-travel.js carriedPointAt, src/props.jsx ObjectCarrier: the person rides b).
+//!
 //! Then each moving name is told what the document now holds at its frames, read back from the written records
 //! (rule 6), and anything the document cannot hold is refused at the line, never dropped (rule 7).
 
@@ -258,13 +259,14 @@ fn tell(doc: &Document, run: &Run, name: &str, id_of: &dyn Fn(&str) -> Option<St
 					steps.push(format!("{when} {}{turn}{}", place3(held), if off > TOLD { format!(" (asked {})", place3(want)) } else { String::new() }));
 				}
 				let arrive = route::arrival_frame(&r, &c, take).unwrap_or(0.0);
-				parts.push(format!("route {} m: {}; still after {}{}", fmt_number(r2(c.length)), steps.join(" -> "), frame_text(arrive), if r.face_travel { ", faces its way of travel" } else { ", keeps its own turn" }));
+				// a route of a thing that goes with another is in the frame of that thing as it is declared
+				let on = t.with.as_ref().map(|w| format!(" on {w} as {w} is declared")).unwrap_or_default();
+				parts.push(format!("route{on} {} m: {}; still after {}{}", fmt_number(r2(c.length)), steps.join(" -> "), frame_text(arrive), if r.face_travel { ", faces its way of travel" } else { ", keeps its own turn" }));
 			} else if !t.pins.is_empty() {
 				parts.push("its pins never leave its spot: it stands still (no route)".to_string());
 			}
 			if let Some(carrier) = &t.with {
-				let cid = id_of(carrier).unwrap_or_default();
-				let frames = route::carried_key_frames(doc, &cid);
+				let frames = route::carried_key_frames(doc, &id);
 				if frames.is_empty() {
 					parts.push(format!("goes with {} over the whole timeline; {carrier} does not move", label(carrier)));
 				} else {

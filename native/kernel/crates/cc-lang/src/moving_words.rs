@@ -103,6 +103,11 @@ impl Ctx<'_> {
 			return Err(self.err("with() names a thing declared before it by its name; this thing has no name yet"));
 		};
 		if let Some(p) = who.person() {
+			if p.rig {
+				// the kernel's body reader does not read a rig figure grouped under an object (CONTRACT-HUMAN.md 2.3):
+				// it would be neither measured nor drawn, so the ride is asked as body motion instead (rule 7)
+				return Err(self.err(format!("a rig figure that rides {name} is body motion: ask with motion(\"...\"); the kernel does not read or draw a rig figure that goes with a thing")));
+			}
 			return Ok(rec(Rec::Person(Person { with: Some(name), ..p.clone() })));
 		}
 		if who.thing().is_some() {
