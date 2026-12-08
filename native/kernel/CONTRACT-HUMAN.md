@@ -718,3 +718,28 @@ Changed by the review (sections 2.3, 2.4, 5 hold the new text):
 - `cc_measure::person_bounds` and `placement_at` refuse a row that is no box person with
   `<id> is a <model> character: only a box person's place and box are read from its row` (round 1's sentence said
   "only box people are placed by the kernel in this round", which a human project makes untrue).
+
+## 13 What the facts lane added and settled: the motion tool's told fields
+
+The agent of a human project is told of a motion what the Studio agent's motion tool tells on the page path of a
+plain turn (`bin/agent/motion-door.mjs` motion_result, with the facts of the writer's last compile,
+`bin/agent/motion-facts.mjs`), no fact made by the kernel arm itself (rules 2, 6, 7).
+
+1. The host builds that answer with the tool's own code over the run (`createMotionDoor`, `answerOf`), the install's
+   `contacts`, `sides` and `gaps` from `bin/agent/motion-fit.mjs` `installFit`. The page's `contact_gaps` query is
+   answered in Node by `src/lowvis/studio/gaps.js` `contactGaps` over the meshes the Studio builds of each object
+   (`human-kernel-install.mjs` `drawnGroups`: a sculpt's recipe by `buildSculptGroup` under the object's scale; a
+   sphere or cube stand-in as `src/props.jsx` Primitive draws it). An object of another renderer draws no mesh there and
+   its gap line says it is not drawn. The facts (`facts`: compile, frames, seconds, actions, bodies, rows) are
+   `factsOf` of the writer's last compile, as a plain turn's draft reads them.
+2. `fulfil { result: { ..., "told": { <field>: value, ... } } }`: that answer less what the kernel's own words say
+   (`ok`, `report`, `missing`, `installed`, `notInstalled`, `undo`, and of an installed motion `frames` and
+   `characters`, which its head line says). It is kept with the ask's result in the document.
+3. The fulfil answer's text tells `told` after the report and its Missing line, field by field in the host's order,
+   no word added (`observe.rs` `told_lines`): a nested field is named by its path joined with spaces (`facts actions
+   ana (character-k1): 0-95 walk`); a text gives one line per line of it, `path: text`; a number or a true / false
+   `path: value` as JSON writes it; a list one line per item (a text item as text, another item as its JSON); an
+   empty list or object and a null give no line.
+4. Not told, as the path has none of it: a draft (`draft`, `standIns`, `propsSet`, `factsSince`, which say what
+   changed since a draft the agent was told), and `motionFit` (the eval waits for the writer, so no other call
+   changes the scene meanwhile).

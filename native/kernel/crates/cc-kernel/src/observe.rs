@@ -199,6 +199,10 @@ pub fn observe_motion(doc: &Document, ask: &cc_lang::human::MotionAsk, took: &[S
 		Some(Value::Arr(items)) => tail.extend(items.iter().filter_map(Value::as_str).map(str::to_string)),
 		_ => {}
 	}
+	// what the host's motion tool tells of the motion beside the report (CONTRACT-HUMAN.md 13), line by line
+	if let Some(told) = result.get("told") {
+		told_lines("", told, &mut tail);
+	}
 	// the shots framed again on the installed bodies are a change the answer names (`changed.reframed`, one line)
 	let mut notes = Vec::new();
 	if !reframed.shots.is_empty() {
@@ -212,6 +216,33 @@ pub fn observe_motion(doc: &Document, ask: &cc_lang::human::MotionAsk, took: &[S
 		fields.insert(0, ("ask".to_string(), ask.to_value()));
 	}
 	Ok((value, next))
+}
+
+/// The lines of a motion result's `told` (CONTRACT-HUMAN.md 13), the host's fields as they are, no word added: a field
+/// of a field is named by both names, `facts actions ana`; a text is one line per line of it, `path: text`; a number
+/// or a true / false is `path: value` (numbers as JSON writes them); a list gives one line per item, a text item as
+/// a text, any other item as its JSON; an empty list or object and a null give no line.
+pub fn told_lines(path: &str, value: &Value, out: &mut Vec<String>) {
+	let named = |text: &str| if path.is_empty() { text.to_string() } else { format!("{path}: {text}") };
+	match value {
+		Value::Null => {}
+		Value::Str(text) => out.extend(text.split('\n').map(named)),
+		Value::Num(_) | Value::Bool(_) => out.push(named(&value.to_json())),
+		Value::Arr(items) => {
+			for item in items {
+				match item {
+					Value::Str(_) | Value::Num(_) | Value::Bool(_) | Value::Null => told_lines(path, item, out),
+					_ => out.push(named(&item.to_json())),
+				}
+			}
+		}
+		Value::Obj(fields) => {
+			for (key, field) in fields {
+				let at = if path.is_empty() { key.clone() } else { format!("{path} {key}") };
+				told_lines(&at, field, out);
+			}
+		}
+	}
 }
 
 /// The observation of an applied eval and the fact identities it leaves told. `told`: what was told before.
