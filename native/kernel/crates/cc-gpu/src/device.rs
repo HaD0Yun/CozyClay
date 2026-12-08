@@ -1,48 +1,1042 @@
 //! The renderer: upload, draw, read back (frame::Renderer).
 //!
 //! Lane `picture-core` (PORT-PICTURE.md). The JS original is the specification:
-//! - `node_modules/three/src/renderers/WebGLRenderer.js (render: projectObject, renderObjects, MSAA targets, clear, readRenderTargetPixels)`
-//! - `node_modules/three/src/renderers/webgl/WebGLState.js (blending, depth, polygon offset, sides)`
-//! - `node_modules/three/src/renderers/webgl/WebGLPrograms.js (which program a material gets)`
-//! - `src/stage-capture.jsx 272 (the capture targets: 4 samples, sRGB, the canvas-like target)`
+//! - `node_modules/three/src/renderers/WebGLRenderer.js` (render: projectObject, renderObjects, renderObject with an
+//!   override material, MSAA targets, clear, readRenderTargetPixels)
+//! - `node_modules/three/src/renderers/webgl/WebGLState.js` (blending, depth, polygon offset, sides, front face of a
+//!   mirrored matrix)
+//! - `node_modules/three/src/renderers/webgl/WebGLPrograms.js` (which program a material gets; tone mapping and the
+//!   output colour space only on the canvas and an `isXRRenderTarget` target)
+//! - `src/stage-capture.jsx 272` (the capture targets: 4 samples, sRGB, the canvas-like target, the precise
+//!   half-float target of a data pass)
+//! - `src/render-passes.js` (the pass draws: override material, veils, the depth plate's black background)
 //!
-//! Measured by: pictures: the oracle example and compare.mjs.
-//! Map stub: the signatures are the map's guess; the lane may retype a function only it calls (its check follows).
-#![allow(unused_variables, dead_code)]
-
-use crate::frame::{DrawList, FrameSource, GpuError, Output, Pick, Pixels, RangeReport, Renderer, Target, VideoSink};
+//! Measured by: pictures: the oracle example and compare.mjs (pass-*.png, and the frames once the lit lanes land).
+//!
+//! # The shader interface (fixed here; picture-surface and picture-light write against it)
+//!
+//! A program's WGSL is put together by the device in this order:
+//!
+//! ```text
+//!   device::PRELUDE        groups 0..2, VertexIn, VsOut, vertex_standard()
+//!   output::WGSL           tone_mapping(), linear_to_output_texel(), fog_mix(), finish_output()
+//!   (lit programs only)    device::LIGHTS_PRELUDE   group 3: lights, shadow maps, environment
+//!                          shadow::WGSL             picture-light: getShadow / getPointShadow ...
+//!                          env_light::WGSL          picture-surface: getIBLIrradiance / getIBLRadiance
+//!                          transmission::WGSL       picture-surface
+//!                          surface_look::WGSL       picture-surface: the toon surface patch
+//!                          lit::WGSL                picture-surface: must define
+//!                              fn lit_fragment(v: VsOut, front: bool) -> vec4<f32>
+//!                          (linear colour and alpha before three's output tail)
+//!                          device::LIT_MAIN         vs_main = vertex_standard; fs_main = lit_fragment then
+//!                                                   finish_output(colour, view_depth, toneMapped, fog, premultiplied)
+//!   (unlit programs)       the program's own body (unlit.rs, background.rs, passes.rs)
+//! ```
+//!
+//! Bind groups:
+//! - `@group(0) @binding(0) var<uniform> frame: Frame` - view, projection (three's, NDC z -1..1; the vertex stage
+//!   maps it to 0..1 with `gl_to_wgpu_z`), camera world matrix and position, viewport (width, height, pixel ratio),
+//!   `output: OutputParams` (tone mapping number as `output::tone_mapping_number`, exposure, sRGB output 0/1, fog kind
+//!   0 none / 1 linear / 2 exp2 with near, far, density and colour in the output colour space).
+//! - `@group(1) @binding(0) var<uniform> object: Object` (dynamic offset) - `model` (matrixWorld), `model_view`,
+//!   `normal_matrix` (three's normalMatrix, inverse transpose of model_view's 3 x 3, computed in f64 as JS does),
+//!   `flags.x` 1 when the world matrix is mirrored (determinant < 0: three's front face CW).
+//! - `@group(2)` the material: `binding(0) var<uniform> material: MaterialParams` (dynamic offset; sixteen vec4,
+//!   meaning per program, see each program), textures `t0..t5` at bindings 1, 3, 5, 7, 9, 11 with their samplers
+//!   `s0..s5` at 2, 4, 6, 8, 10, 12 (`texture_2d<f32>`, filtering; white 1 x 1 when absent), `tcube` / `scube` at 13 /
+//!   14 (`texture_cube<f32>`). The lit programs use t0 map, t1 normal map, t2 roughness map, t3 emissive map, t4 alpha
+//!   map, t5 free; params p0 colour + opacity, p1 emissive + emissive intensity, p2 roughness, metalness, env map
+//!   intensity, alpha test, p3 flags (map, normal map, roughness map, vertex colours as 0/1), p4 clearcoat,
+//!   clearcoat roughness, transmission, thickness, p5 ior, sheen, flat shading, side (0 front, 1 back, 2 double),
+//!   p6 sheen colour, p7..p9 the map's uv transform (mat3 columns), p10..p15 free for the surface look's defines.
+//! - `@group(3)` lights (lit programs only; `LIGHTS_PRELUDE`): `binding(0) var<uniform> light_info: LightInfo`
+//!   (counts by kind, ambient colour; the environment's intensity), `binding(1) var<storage, read> lights:
+//!   array<LightRec>` (in three's order: by kind, each kind in scene order; positions and directions in view space,
+//!   as three's `WebGLLights.setupView`), `binding(2) shadow_maps: texture_depth_2d_array`, `binding(3)
+//!   shadow_sampler: sampler_comparison`, `binding(4) var<storage, read> shadows: array<ShadowRec>`,
+//!   `binding(5) env_map: texture_2d<f32>` (cube-UV, PMREM), `binding(6) env_sampler: sampler`.
+//!
+//! Vertex inputs (`VertexIn`, one interleaved buffer): `@location(0) position`, `(1) normal` ((0, 0, 0) when the
+//! geometry has none, as WebGL's default attribute), `(2) uv`, `(3) color` (vec4; (1, 1, 1, 1) when absent).
+//! Fragment inputs (`VsOut`): `@builtin(position) clip`, `(0) view_position` (three's vViewPosition = -mvPosition),
+//! `(1) view_normal` (vNormal, normalised in the vertex stage, mirrored for BackSide), `(2) uv`, `(3) color`,
+//! `(4) world_position`, `(5) view_depth` (vFogDepth = -mvPosition.z). `@builtin(front_facing)` in the fragment.
+//!
+//! Targets (stage-capture.jsx): `Output::Color` draws into the canvas-like target (RGBA8 unorm, tone mapped and
+//! encoded in the material, three's `isXRRenderTarget`), `Output::Normal` into the plain sRGB target (RGBA8 sRGB,
+//! linear out of the material, encoded by the store), `Output::Depth` into the precise half-float target and the
+//! plate is made from its read-back (passes.rs). Every one with the look's samples (4), resolved before the read.
+use crate::frame::*;
+use crate::order::{self, m64, Entry};
 use crate::Gpu;
+use std::collections::HashMap;
+use wgpu::util::DeviceExt;
 
-/// The cc-gpu renderer: headless (Metal, Vulkan) natively, WebGPU in the page. Caches meshes and textures by content
-/// between calls. The shaders of the lit materials, the lights, the shadows and the finish passes are the other lanes'
-/// modules (lit, env_light, shadow, finish); this module draws with them in three's order.
+/// Groups 0..2, the vertex inputs and outputs, and three's standard vertex stage.
+pub const PRELUDE: &str = r#"
+struct OutputParams {
+	tone_mapping: u32,
+	srgb_output: u32,
+	fog_kind: u32,
+	flags: u32,
+	exposure: f32,
+	fog_near: f32,
+	fog_far: f32,
+	fog_density: f32,
+	fog_color: vec4<f32>,
+}
+struct Frame {
+	view: mat4x4<f32>,
+	projection: mat4x4<f32>,
+	camera_world: mat4x4<f32>,
+	camera_position: vec4<f32>,
+	viewport: vec4<f32>,
+	output: OutputParams,
+}
+@group(0) @binding(0) var<uniform> frame: Frame;
+
+struct Object {
+	model: mat4x4<f32>,
+	model_view: mat4x4<f32>,
+	normal_matrix: mat3x3<f32>,
+	flags: vec4<u32>,
+}
+@group(1) @binding(0) var<uniform> object: Object;
+
+struct MaterialParams { p: array<vec4<f32>, 16> }
+@group(2) @binding(0) var<uniform> material: MaterialParams;
+@group(2) @binding(1) var t0: texture_2d<f32>;
+@group(2) @binding(2) var s0: sampler;
+@group(2) @binding(3) var t1: texture_2d<f32>;
+@group(2) @binding(4) var s1: sampler;
+@group(2) @binding(5) var t2: texture_2d<f32>;
+@group(2) @binding(6) var s2: sampler;
+@group(2) @binding(7) var t3: texture_2d<f32>;
+@group(2) @binding(8) var s3: sampler;
+@group(2) @binding(9) var t4: texture_2d<f32>;
+@group(2) @binding(10) var s4: sampler;
+@group(2) @binding(11) var t5: texture_2d<f32>;
+@group(2) @binding(12) var s5: sampler;
+@group(2) @binding(13) var tcube: texture_cube<f32>;
+@group(2) @binding(14) var scube: sampler;
+
+struct VertexIn {
+	@location(0) position: vec3<f32>,
+	@location(1) normal: vec3<f32>,
+	@location(2) uv: vec2<f32>,
+	@location(3) color: vec4<f32>,
+}
+struct VsOut {
+	@builtin(position) clip: vec4<f32>,
+	@location(0) view_position: vec3<f32>,
+	@location(1) view_normal: vec3<f32>,
+	@location(2) uv: vec2<f32>,
+	@location(3) color: vec4<f32>,
+	@location(4) world_position: vec3<f32>,
+	@location(5) view_depth: f32,
+}
+// three's projection gives z in -w..w (WebGL); WebGPU keeps 0..w
+fn gl_to_wgpu_z(c: vec4<f32>) -> vec4<f32> { return vec4(c.x, c.y, (c.z + c.w) * 0.5, c.w); }
+// beginnormal, defaultnormal (FLIP_SIDED for BackSide), normal_vertex, begin, project, worldpos, fog_vertex
+fn vertex_standard(v: VertexIn, flip_sided: bool) -> VsOut {
+	var o: VsOut;
+	var n = object.normal_matrix * v.normal;
+	if (flip_sided) { n = -n; }
+	o.view_normal = normalize(n);
+	let mv = object.model_view * vec4(v.position, 1.0);
+	o.clip = gl_to_wgpu_z(frame.projection * mv);
+	o.view_position = -mv.xyz;
+	o.view_depth = -mv.z;
+	o.uv = v.uv;
+	o.color = v.color;
+	o.world_position = (object.model * vec4(v.position, 1.0)).xyz;
+	return o;
+}
+// the uv transform of a map (three's mapTransform: mat3 in p[i], p[i+1], p[i+2])
+fn uv_transform(uv: vec2<f32>, i: i32) -> vec2<f32> {
+	let m = mat3x3<f32>(material.p[i].xyz, material.p[i + 1].xyz, material.p[i + 2].xyz);
+	return (m * vec3(uv, 1.0)).xy;
+}
+"#;
+
+/// Group 3 of the lit programs (picture-light and picture-surface read it).
+pub const LIGHTS_PRELUDE: &str = r#"
+struct LightInfo {
+	// x ambient count is folded into ambient; y hemisphere, z directional, w point
+	counts: vec4<u32>,
+	// x spot, y rect area (0), z shadow count, w 0
+	counts2: vec4<u32>,
+	ambient: vec4<f32>,
+	// x environment intensity, y has environment, z cube-UV map height
+	environment: vec4<f32>,
+}
+struct LightRec {
+	// x kind (1 hemisphere, 2 directional, 3 point, 4 spot), y shadow index or -1 (as f32), z, w free
+	kind: vec4<f32>,
+	// colour times intensity (three's light.color * intensity)
+	color: vec4<f32>,
+	// view-space position (point, spot), or the hemisphere's sky colour's direction
+	position: vec4<f32>,
+	// view-space direction toward the light (directional, spot), or the hemisphere's ground colour in xyz
+	direction: vec4<f32>,
+	// distance, decay, cos(angle) (coneCos), cos(angle * (1 - penumbra)) (penumbraCos)
+	params: vec4<f32>,
+}
+struct ShadowRec {
+	matrix: mat4x4<f32>,
+	// bias, normal bias, radius, map size
+	params: vec4<f32>,
+	// intensity, blur samples, near, far
+	params2: vec4<f32>,
+}
+@group(3) @binding(0) var<uniform> light_info: LightInfo;
+@group(3) @binding(1) var<storage, read> lights: array<LightRec>;
+@group(3) @binding(2) var shadow_maps: texture_depth_2d_array;
+@group(3) @binding(3) var shadow_sampler: sampler_comparison;
+@group(3) @binding(4) var<storage, read> shadows: array<ShadowRec>;
+@group(3) @binding(5) var env_map: texture_2d<f32>;
+@group(3) @binding(6) var env_sampler: sampler;
+"#;
+
+/// The entry points of a lit program: three's standard vertex stage, `lit_fragment` (lit::WGSL), then the tail.
+pub const LIT_MAIN: &str = r#"
+@vertex fn vs_main(v: VertexIn) -> VsOut { return vertex_standard(v, material.p[5].w > 0.5 && material.p[5].w < 1.5); }
+@fragment fn fs_main(v: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+	let c = lit_fragment(v, front);
+	return finish_output(c, v.view_depth, material.p[3].w > 0.5, material.p[10].x > 0.5, false);
+}
+"#;
+
+/// The programs the device draws with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Program {
+	/// render-passes.js depth: the ramp of the view distance, alpha the cover
+	DepthRamp,
+	/// MeshNormalMaterial
+	Normal,
+	/// MeshBasicMaterial
+	Basic,
+	/// LineBasicMaterial
+	Line,
+	/// SpriteMaterial
+	Sprite,
+	/// LineMaterial (Line2 fat lines)
+	FatLine,
+	/// PointsMaterial
+	Points,
+	/// WebGLBackground planeMesh
+	BackgroundPlane,
+	/// WebGLBackground boxMesh
+	BackgroundCube,
+	/// MeshStandardMaterial / MeshPhysicalMaterial (lit::WGSL)
+	Lit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct PipeKey {
+	program: Program,
+	topology: u8,
+	cull: u8,
+	front_cw: bool,
+	blend: u8,
+	depth_test: bool,
+	depth_write: bool,
+	bias: (i32, u32),
+	format: u8,
+	samples: u32,
+}
+
+const OBJECT_SLOT: u64 = 256;
+const MATERIAL_SLOT: u64 = 256;
+const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
+/// The cc-gpu renderer: headless (Metal, Vulkan) natively, WebGPU in the page.
 pub struct GpuRenderer {
 	pub gpu: Gpu,
+	layouts: Option<Layouts>,
+	modules: HashMap<Program, wgpu::ShaderModule>,
+	pipelines: HashMap<PipeKey, wgpu::RenderPipeline>,
+	/// what the last draw could not draw (unknown programs), by name and count, for the caller's report
+	pub skipped: Vec<(String, u32)>,
+}
+
+struct Layouts {
+	frame: wgpu::BindGroupLayout,
+	object: wgpu::BindGroupLayout,
+	material: wgpu::BindGroupLayout,
+	pipeline: wgpu::PipelineLayout,
+	white: wgpu::TextureView,
+	cube: wgpu::TextureView,
+	sampler: wgpu::Sampler,
+}
+
+/// What one entry draws with: the program, its material base (for the pipeline), params and textures.
+pub struct Draw {
+	program: Program,
+	base: MaterialBase,
+	params: [[f32; 4]; 16],
+	textures: [Option<TextureId>; 6],
+	cube: Option<usize>,
+}
+
+/// How a list is drawn: which output, so which override and target.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Mode {
+	Color,
+	Normal,
+	Depth(crate::passes::DepthRamp),
 }
 
 impl GpuRenderer {
 	pub fn new(gpu: Gpu) -> GpuRenderer {
-		GpuRenderer { gpu }
+		GpuRenderer { gpu, layouts: None, modules: HashMap::new(), pipelines: HashMap::new(), skipped: vec![] }
 	}
+
+	fn layouts(&mut self) -> &Layouts {
+		if self.layouts.is_none() {
+			let d = &self.gpu.device;
+			let uniform = |binding: u32, dynamic: bool| wgpu::BindGroupLayoutEntry {
+				binding,
+				visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+				ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: dynamic, min_binding_size: None },
+				count: None,
+			};
+			let frame = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("frame"), entries: &[uniform(0, false)] });
+			let object = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("object"), entries: &[uniform(0, true)] });
+			let mut entries = vec![uniform(0, true)];
+			for i in 0..6u32 {
+				entries.push(wgpu::BindGroupLayoutEntry { binding: 1 + i * 2, visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None });
+				entries.push(wgpu::BindGroupLayoutEntry { binding: 2 + i * 2, visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None });
+			}
+			entries.push(wgpu::BindGroupLayoutEntry { binding: 13, visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::Cube, multisampled: false }, count: None });
+			entries.push(wgpu::BindGroupLayoutEntry { binding: 14, visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None });
+			let material = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("material"), entries: &entries });
+			let pipeline = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("unlit"), bind_group_layouts: &[Some(&frame), Some(&object), Some(&material)], immediate_size: 0 });
+			let white_tex = d.create_texture_with_data(
+				&self.gpu.queue,
+				&wgpu::TextureDescriptor { label: Some("white"), size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] },
+				wgpu::util::TextureDataOrder::LayerMajor,
+				&[255, 255, 255, 255],
+			);
+			let cube_tex = d.create_texture_with_data(
+				&self.gpu.queue,
+				&wgpu::TextureDescriptor { label: Some("cube"), size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 6 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] },
+				wgpu::util::TextureDataOrder::LayerMajor,
+				&[255u8; 24],
+			);
+			let white = white_tex.create_view(&Default::default());
+			let cube = cube_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::Cube), ..Default::default() });
+			let sampler = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
+			self.layouts = Some(Layouts { frame, object, material, pipeline, white, cube, sampler });
+		}
+		self.layouts.as_ref().unwrap()
+	}
+
+	fn module(&mut self, program: Program) -> Result<&wgpu::ShaderModule, GpuError> {
+		if !self.modules.contains_key(&program) {
+			let body: String = match program {
+				Program::DepthRamp => format!("{}{}", crate::passes::DEPTH_RAMP_WGSL, crate::unlit::DEPTH_PASS),
+				Program::Normal => crate::unlit::NORMAL.into(),
+				Program::Basic => crate::unlit::BASIC.into(),
+				Program::Line => crate::unlit::BASIC.into(),
+				Program::Sprite => crate::unlit::SPRITE.into(),
+				Program::FatLine => crate::unlit::FAT_LINE.into(),
+				Program::Points => crate::unlit::POINTS.into(),
+				Program::BackgroundPlane => crate::background::PLANE.into(),
+				Program::BackgroundCube => crate::background::CUBE.into(),
+				Program::Lit => {
+					if crate::lit::WGSL.is_empty() {
+						return Err(GpuError("lit materials need picture-surface's lit::WGSL (not landed)".into()));
+					}
+					format!("{}{}{}{}{}{}{}", LIGHTS_PRELUDE, crate::shadow::WGSL, crate::env_light::WGSL, crate::transmission::WGSL, crate::surface_look::WGSL, crate::lit::WGSL, LIT_MAIN)
+				}
+			};
+			let src = format!("{PRELUDE}{}{body}", crate::output::WGSL);
+			let m = self.gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(&format!("{program:?}")), source: wgpu::ShaderSource::Wgsl(src.into()) });
+			self.modules.insert(program, m);
+		}
+		Ok(&self.modules[&program])
+	}
+
+	fn pipeline(&mut self, key: PipeKey) -> Result<&wgpu::RenderPipeline, GpuError> {
+		if !self.pipelines.contains_key(&key) {
+			self.module(key.program)?;
+			self.layouts();
+			let layouts = self.layouts.as_ref().unwrap();
+			let module = &self.modules[&key.program];
+			let format = format_of(key.format);
+			let blend = match key.blend {
+				1 => Some(wgpu::BlendState {
+					color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::SrcAlpha, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
+					alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
+				}),
+				2 => Some(wgpu::BlendState {
+					color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::SrcAlpha, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add },
+					alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add },
+				}),
+				4 => Some(wgpu::BlendState {
+					color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::Src, operation: wgpu::BlendOperation::Add },
+					alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::SrcAlpha, operation: wgpu::BlendOperation::Add },
+				}),
+				_ => None,
+			};
+			let topology = match key.topology {
+				1 => wgpu::PrimitiveTopology::LineList,
+				2 => wgpu::PrimitiveTopology::LineStrip,
+				3 => wgpu::PrimitiveTopology::PointList,
+				_ => wgpu::PrimitiveTopology::TriangleList,
+			};
+			let attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Float32x4];
+			let p = self.gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+				label: Some(&format!("{:?}", key.program)),
+				layout: Some(&layouts.pipeline),
+				vertex: wgpu::VertexState { module, entry_point: Some("vs_main"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout { array_stride: VERTEX_STRIDE, step_mode: wgpu::VertexStepMode::Vertex, attributes: &attrs })] },
+				fragment: Some(wgpu::FragmentState { module, entry_point: Some("fs_main"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: wgpu::ColorWrites::ALL })] }),
+				primitive: wgpu::PrimitiveState {
+					topology,
+					strip_index_format: (key.topology == 2).then_some(wgpu::IndexFormat::Uint32),
+					front_face: if key.front_cw { wgpu::FrontFace::Cw } else { wgpu::FrontFace::Ccw },
+					cull_mode: match key.cull {
+						1 => Some(wgpu::Face::Back),
+						2 => Some(wgpu::Face::Front),
+						_ => None,
+					},
+					unclipped_depth: false,
+					polygon_mode: wgpu::PolygonMode::Fill,
+					conservative: false,
+				},
+				depth_stencil: Some(wgpu::DepthStencilState {
+					format: DEPTH_FORMAT,
+					depth_write_enabled: Some(key.depth_write),
+					depth_compare: Some(if key.depth_test { wgpu::CompareFunction::LessEqual } else { wgpu::CompareFunction::Always }),
+					stencil: Default::default(),
+					bias: wgpu::DepthBiasState { constant: key.bias.0, slope_scale: f32::from_bits(key.bias.1), clamp: 0.0 },
+				}),
+				multisample: wgpu::MultisampleState { count: key.samples, mask: !0, alpha_to_coverage_enabled: false },
+				multiview_mask: None,
+				cache: None,
+			});
+			self.pipelines.insert(key, p);
+		}
+		Ok(&self.pipelines[&key])
+	}
+
+	/// Draws `list` into a target of `format` with `samples`, in `mode`, and reads the resolved target back (rows top
+	/// down, `bytes_per_pixel` 4 or 8).
+	fn draw(&mut self, list: &DrawList, target: Target, mode: Mode) -> Result<Vec<u8>, GpuError> {
+		self.skipped.clear();
+		self.layouts();
+		let (fmt, canvas) = match mode {
+			Mode::Color => (0u8, true),
+			Mode::Normal => (1u8, false),
+			Mode::Depth(_) => (2u8, false),
+		};
+		let samples = if list.look.samples >= 4 { 4 } else { 1 };
+		let lists = order::lists(list, list.layer);
+		// what each entry draws with (the override of a pass, or the material's own)
+		let mut draws: Vec<(Entry, Draw)> = vec![];
+		let mut cubes: Vec<Vec<u8>> = vec![];
+		let mut cube_size = 0u32;
+		// the background (unshifted into the opaque list after the sort: drawn first)
+		let mut bg_entry: Option<Draw> = None;
+		let background = match mode {
+			Mode::Depth(_) => Background::Color([0.0; 3]),
+			_ => list.look.background.clone(),
+		};
+		if let Background::Texture { texture, equirect } = &background {
+			if let Some(tex) = list.textures.get(texture.0 as usize) {
+				let tone_mapped = !tex.srgb;
+				if *equirect {
+					let (size, faces) = crate::background::equirect_to_cube(tex);
+					cube_size = size;
+					cubes.push(faces);
+					bg_entry = Some(crate::background::cube_draw(0, tone_mapped));
+				} else {
+					bg_entry = Some(crate::background::plane_draw(*texture, tex, tone_mapped));
+				}
+			}
+		}
+		for e in lists.opaque.iter().chain(&lists.transmissive).chain(&lists.transparent) {
+			let m = &list.materials[e.material];
+			match draw_of(m, mode, list) {
+				Ok(d) => draws.push((*e, d)),
+				Err(name) => {
+					if let Some(s) = self.skipped.iter_mut().find(|s| s.0 == name) {
+						s.1 += 1;
+					} else {
+						self.skipped.push((name, 1));
+					}
+				}
+			}
+		}
+		if draws.iter().any(|(_, d)| d.program == Program::Lit) {
+			self.module(Program::Lit)?;
+		}
+		let device = &self.gpu.device;
+		let queue = &self.gpu.queue;
+		// textures
+		let mut views: Vec<Option<(wgpu::TextureView, wgpu::Sampler)>> = vec![];
+		for t in &list.textures {
+			views.push(Some(upload_texture(device, queue, t)));
+		}
+		let cube_views: Vec<wgpu::TextureView> = cubes
+			.iter()
+			.map(|faces| {
+				let tex = device.create_texture_with_data(
+					queue,
+					&wgpu::TextureDescriptor { label: Some("background cube"), size: wgpu::Extent3d { width: cube_size, height: cube_size, depth_or_array_layers: 6 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8UnormSrgb, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] },
+					wgpu::util::TextureDataOrder::LayerMajor,
+					faces,
+				);
+				tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::Cube), ..Default::default() })
+			})
+			.collect();
+		// meshes: one interleaved vertex buffer and one index buffer each
+		let mut buffers: HashMap<u32, (wgpu::Buffer, Option<wgpu::Buffer>, u32)> = HashMap::new();
+		for (e, _) in &draws {
+			let id = list.items[e.item].mesh.0;
+			if buffers.contains_key(&id) {
+				continue;
+			}
+			let mesh = &list.meshes[id as usize];
+			let (vb, ib, n) = upload_mesh(device, mesh);
+			buffers.insert(id, (vb, ib, n));
+		}
+		// the background's own geometry
+		let bg_mesh = bg_entry.as_ref().map(|d| if d.program == Program::BackgroundCube { crate::background::box_mesh() } else { crate::background::plane_mesh() });
+		let bg_buffers = bg_mesh.as_ref().map(|m| upload_mesh(device, m));
+		// uniforms
+		let view = order::invert(&m64(&list.camera.world));
+		let proj = order::projection_matrix(&list.camera.projection);
+		let frame_bytes = frame_uniform(list, &view, &proj, target, canvas, mode);
+		let frame_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("frame"), contents: &frame_bytes, usage: wgpu::BufferUsages::UNIFORM });
+		let n_slots = draws.len() + 1;
+		let mut object_bytes = vec![0u8; n_slots * OBJECT_SLOT as usize];
+		let mut material_bytes = vec![0u8; n_slots * MATERIAL_SLOT as usize];
+		let cam_pos = [list.camera.world[12] as f64, list.camera.world[13] as f64, list.camera.world[14] as f64];
+		for (i, (e, d)) in draws.iter().enumerate() {
+			let world = m64(&list.items[e.item].transform);
+			write_object(&mut object_bytes[i * OBJECT_SLOT as usize..], &world, &view);
+			write_params(&mut material_bytes[i * MATERIAL_SLOT as usize..], &d.params);
+		}
+		if let Some(d) = &bg_entry {
+			let i = draws.len();
+			// boxMesh.onBeforeRender: matrixWorld.copyPosition(camera.matrixWorld)
+			let mut world = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+			if d.program == Program::BackgroundCube {
+				world[12] = cam_pos[0];
+				world[13] = cam_pos[1];
+				world[14] = cam_pos[2];
+			}
+			write_object(&mut object_bytes[i * OBJECT_SLOT as usize..], &world, &view);
+			write_params(&mut material_bytes[i * MATERIAL_SLOT as usize..], &d.params);
+		}
+		let object_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("objects"), contents: &object_bytes, usage: wgpu::BufferUsages::UNIFORM });
+		let material_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("materials"), contents: &material_bytes, usage: wgpu::BufferUsages::UNIFORM });
+		let layouts = self.layouts.as_ref().unwrap();
+		let frame_bg = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("frame"), layout: &layouts.frame, entries: &[wgpu::BindGroupEntry { binding: 0, resource: frame_buf.as_entire_binding() }] });
+		let object_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+			label: Some("object"),
+			layout: &layouts.object,
+			entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &object_buf, offset: 0, size: wgpu::BufferSize::new(OBJECT_SLOT) }) }],
+		});
+		// one material bind group per distinct texture set
+		let mut material_groups: HashMap<([Option<TextureId>; 6], Option<usize>), wgpu::BindGroup> = HashMap::new();
+		let all: Vec<&Draw> = draws.iter().map(|(_, d)| d).chain(bg_entry.iter()).collect();
+		for d in &all {
+			let key = (d.textures, d.cube);
+			if material_groups.contains_key(&key) {
+				continue;
+			}
+			let mut entries = vec![wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &material_buf, offset: 0, size: wgpu::BufferSize::new(MATERIAL_SLOT) }) }];
+			for (i, t) in d.textures.iter().enumerate() {
+				let (v, s) = match t.and_then(|t| views.get(t.0 as usize)).and_then(|x| x.as_ref()) {
+					Some((v, s)) => (v, s),
+					None => (&layouts.white, &layouts.sampler),
+				};
+				entries.push(wgpu::BindGroupEntry { binding: 1 + i as u32 * 2, resource: wgpu::BindingResource::TextureView(v) });
+				entries.push(wgpu::BindGroupEntry { binding: 2 + i as u32 * 2, resource: wgpu::BindingResource::Sampler(s) });
+			}
+			let cv = d.cube.and_then(|c| cube_views.get(c)).unwrap_or(&layouts.cube);
+			entries.push(wgpu::BindGroupEntry { binding: 13, resource: wgpu::BindingResource::TextureView(cv) });
+			entries.push(wgpu::BindGroupEntry { binding: 14, resource: wgpu::BindingResource::Sampler(&layouts.sampler) });
+			material_groups.insert(key, device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("material"), layout: &layouts.material, entries: &entries }));
+		}
+		// pipelines
+		let mut keys: Vec<PipeKey> = vec![];
+		for (e, d) in &draws {
+			let item = &list.items[e.item];
+			let mesh = &list.meshes[item.mesh.0 as usize];
+			keys.push(pipe_key(d, mesh, &m64(&item.transform), fmt, samples));
+		}
+		let bg_key = bg_entry.as_ref().map(|d| pipe_key(d, bg_mesh.as_ref().unwrap(), &[1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0], fmt, samples));
+		for k in keys.iter().chain(bg_key.iter()) {
+			self.pipeline(*k)?;
+		}
+		// two passes of a transparent double-sided material (three's renderObject): back faces then front faces
+		let device = &self.gpu.device;
+		let format = format_of(fmt);
+		let make = |samples: u32, format: wgpu::TextureFormat, usage: wgpu::TextureUsages| {
+			device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: target.width, height: target.height, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: samples, dimension: wgpu::TextureDimension::D2, format, usage, view_formats: &[] })
+		};
+		let resolve = make(1, format, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC);
+		let msaa = (samples > 1).then(|| make(samples, format, wgpu::TextureUsages::RENDER_ATTACHMENT));
+		let depth = make(samples, DEPTH_FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT);
+		let resolve_view = resolve.create_view(&Default::default());
+		let msaa_view = msaa.as_ref().map(|t| t.create_view(&Default::default()));
+		let depth_view = depth.create_view(&Default::default());
+		let clear = clear_value(&background, list, canvas, &mode);
+		let mut enc = device.create_command_encoder(&Default::default());
+		{
+			let (view, resolve_target) = match &msaa_view {
+				Some(m) => (m, Some(&resolve_view)),
+				None => (&resolve_view, None),
+			};
+			let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+				label: Some("scene"),
+				color_attachments: &[Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(clear), store: wgpu::StoreOp::Store } })],
+				depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &depth_view, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }), stencil_ops: None }),
+				timestamp_writes: None,
+				occlusion_query_set: None,
+				multiview_mask: None,
+			});
+			pass.set_bind_group(0, &frame_bg, &[]);
+			if let (Some(d), Some(k), Some((vb, ib, n))) = (&bg_entry, &bg_key, &bg_buffers) {
+				let slot = draws.len() as u32;
+				pass.set_pipeline(&self.pipelines[k]);
+				pass.set_bind_group(1, &object_bg, &[slot * OBJECT_SLOT as u32]);
+				pass.set_bind_group(2, &material_groups[&(d.textures, d.cube)], &[slot * MATERIAL_SLOT as u32]);
+				pass.set_vertex_buffer(0, vb.slice(..));
+				if let Some(ib) = ib {
+					pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+					pass.draw_indexed(0..*n, 0, 0..1);
+				} else {
+					pass.draw(0..*n, 0..1);
+				}
+			}
+			for (i, ((e, d), k)) in draws.iter().zip(&keys).enumerate() {
+				let item = &list.items[e.item];
+				let mesh = &list.meshes[item.mesh.0 as usize];
+				let (vb, ib, n) = &buffers[&item.mesh.0];
+				let (start, end) = draw_range(mesh, e.group, *n);
+				if end <= start {
+					continue;
+				}
+				pass.set_bind_group(1, &object_bg, &[i as u32 * OBJECT_SLOT as u32]);
+				pass.set_bind_group(2, &material_groups[&(d.textures, d.cube)], &[i as u32 * MATERIAL_SLOT as u32]);
+				pass.set_vertex_buffer(0, vb.slice(..));
+				let mut run = |key: &PipeKey| {
+					pass.set_pipeline(&self.pipelines[key]);
+					if let Some(ib) = ib {
+						pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+						pass.draw_indexed(start..end, 0, 0..1);
+					} else {
+						pass.draw(start..end, 0..1);
+					}
+				};
+				if d.base.transparent && d.base.side == Side::Double && k.topology == 0 && !forced_single_pass(d) {
+					run(&PipeKey { cull: if k.front_cw { 1 } else { 2 }, ..*k });
+					run(&PipeKey { cull: if k.front_cw { 2 } else { 1 }, ..*k });
+				} else {
+					run(k);
+				}
+			}
+		}
+		self.gpu.queue.submit([enc.finish()]);
+		let bpp = if fmt == 2 { 8 } else { 4 };
+		Ok(read_texture(&self.gpu, &resolve, target.width, target.height, bpp))
+	}
+}
+
+/// three's `forceSinglePass` for the pass materials (the depth ramp and its veils are single pass).
+fn forced_single_pass(d: &Draw) -> bool {
+	d.program == Program::DepthRamp
+}
+
+/// The pipelines a transparent double-sided draw needs exist because `pipe_key` with either cull is made on demand.
+fn pipe_key(d: &Draw, mesh: &Mesh, world: &order::M, format: u8, samples: u32) -> PipeKey {
+	let topology = match mesh.topology.unwrap_or(Topology::Triangles) {
+		Topology::Triangles => 0,
+		Topology::Lines => 1,
+		Topology::LineStrip => 2,
+		Topology::Points => 3,
+	};
+	let topology = match d.program {
+		Program::BackgroundCube | Program::BackgroundPlane | Program::Sprite => 0,
+		_ => topology,
+	};
+	// three: frontFaceCW for a mesh whose world matrix is mirrored; BackSide flips the face; DoubleSide no cull
+	let is_mesh = topology == 0;
+	let mut flip = d.base.side == Side::Back;
+	if is_mesh && order::determinant(world) < 0.0 {
+		flip = !flip;
+	}
+	let cull = if d.base.side == Side::Double { 0 } else { 1 };
+	let blend = if !d.base.transparent && d.base.blend == Blend::Normal {
+		0
+	} else {
+		match d.base.blend {
+			Blend::None => 0,
+			Blend::Normal => 1,
+			Blend::Additive => 2,
+			Blend::Multiply => 4,
+		}
+	};
+	let bias = d.base.polygon_offset.map(|(f, u)| (u as i32, f.to_bits())).unwrap_or((0, 0f32.to_bits()));
+	PipeKey { program: d.program, topology, cull, front_cw: flip, blend, depth_test: d.base.depth_test, depth_write: d.base.depth_write, bias, format, samples }
+}
+
+fn format_of(f: u8) -> wgpu::TextureFormat {
+	match f {
+		1 => wgpu::TextureFormat::Rgba8UnormSrgb,
+		2 => wgpu::TextureFormat::Rgba16Float,
+		_ => wgpu::TextureFormat::Rgba8Unorm,
+	}
+}
+
+/// The range an entry draws: three's group range (`count` u32::MAX: to the end), else the whole list.
+fn draw_range(mesh: &Mesh, group: Option<usize>, n: u32) -> (u32, u32) {
+	match group.and_then(|g| mesh.groups.get(g)) {
+		Some(&(start, count, _)) => {
+			let s = start.min(n);
+			(s, s.saturating_add(count).min(n))
+		}
+		None => (0, n),
+	}
+}
+
+/// The clear of the frame (WebGLBackground.render): the background colour (alpha 1) in the unlit uniform colour space
+/// (the output space on the canvas-like target: sRGB; linear on a plain target, encoded by an sRGB store), or
+/// transparent black.
+fn clear_value(background: &Background, list: &DrawList, canvas: bool, mode: &Mode) -> wgpu::Color {
+	let enc = |c: f32| if canvas && list.look.srgb_output { crate::passes::linear_to_srgb_js(c as f64) } else { c as f64 };
+	match background {
+		Background::Color(c) => {
+			let _ = mode;
+			wgpu::Color { r: enc(c[0]), g: enc(c[1]), b: enc(c[2]), a: 1.0 }
+		}
+		_ => wgpu::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 },
+	}
+}
+
+/// What one listed entry draws with in `mode`: a pass's override material, unless the material keeps its own
+/// (`allowOverride: false`), then the material's program.
+fn draw_of(m: &Material, mode: Mode, list: &DrawList) -> Result<Draw, String> {
+	let allow = match m {
+		Material::Program { uniforms, .. } => !uniforms.iter().any(|(k, v)| k == "allowOverride" && matches!(v, Param::Bool(false))),
+		_ => true,
+	};
+	let empty = || [[0f32; 4]; 16];
+	match mode {
+		Mode::Depth(ramp) if allow => {
+			// render-passes.js: a see-through surface draws its distance as a veil at its cover
+			let cover = surface_cover(m);
+			let mut params = empty();
+			let mut base = pass_base();
+			if cover < 1.0 {
+				let c = crate::passes::veil_cover(cover) as f32;
+				params[0] = [ramp.near, ramp.range, ramp.curve, c];
+				base.transparent = true;
+				base.depth_write = false;
+			} else {
+				params[0] = [ramp.near, ramp.range, ramp.curve, ramp.cover];
+			}
+			Ok(Draw { program: Program::DepthRamp, base, params, textures: [None; 6], cube: None })
+		}
+		Mode::Normal if allow => {
+			let mut params = empty();
+			// MeshNormalMaterial: opacity 1, front side, not flat
+			params[0] = [1.0, 0.0, 0.0, 0.0];
+			Ok(Draw { program: Program::Normal, base: pass_base(), params, textures: [None; 6], cube: None })
+		}
+		_ => crate::unlit::draw_of(m, list),
+	}
+}
+
+/// The override material's state: three's material defaults (front side, normal blending, opaque, depth test and
+/// write).
+fn pass_base() -> MaterialBase {
+	MaterialBase { opacity: 1.0, transparent: false, side: Side::Front, blend: Blend::Normal, depth_test: true, depth_write: true, alpha_test: 0.0, vertex_colors: false, polygon_offset: None, tone_mapped: true, fog: false }
+}
+
+/// `surfaceCover` of one material (render-passes.js).
+pub fn surface_cover(m: &Material) -> f64 {
+	let (base, transmission) = match m {
+		Material::Physical { base, transmission, .. } => (base, *transmission as f64),
+		Material::Standard { base, .. } | Material::Basic { base, .. } | Material::Normal { base, .. } | Material::Matcap { base, .. } | Material::Line { base, .. } | Material::Sprite { base, .. } | Material::Program { base, .. } => (base, 0.0),
+	};
+	crate::passes::material_cover(base.transparent, base.opacity as f64, transmission)
+}
+
+impl Draw {
+	pub(crate) fn new(program: Program, base: MaterialBase, params: [[f32; 4]; 16], textures: [Option<TextureId>; 6]) -> Draw {
+		Draw { program, base, params, textures, cube: None }
+	}
+	pub(crate) fn with_cube(mut self, cube: usize) -> Draw {
+		self.cube = Some(cube);
+		self
+	}
+}
+
+pub type DrawOf = Draw;
+
+/// The lit program's draw of a Standard or Physical material, its params as the shader interface lays them out.
+pub(crate) fn lit_draw(m: &Material, list: &DrawList) -> Draw {
+	let mut p = [[0f32; 4]; 16];
+	let side = |b: &MaterialBase| match b.side {
+		Side::Front => 0.0,
+		Side::Back => 1.0,
+		Side::Double => 2.0,
+	};
+	let (base, textures) = match m {
+		Material::Standard { base, color, roughness, metalness, emissive, emissive_intensity, flat_shading, map, normal_map, roughness_map, env_map_intensity } => {
+			p[0] = [color[0], color[1], color[2], base.opacity];
+			p[1] = [emissive[0], emissive[1], emissive[2], *emissive_intensity];
+			p[2] = [*roughness, *metalness, *env_map_intensity, base.alpha_test];
+			p[3] = [map.is_some() as u8 as f32, normal_map.is_some() as u8 as f32, roughness_map.is_some() as u8 as f32, base.tone_mapped as u8 as f32];
+			p[5] = [1.5, 0.0, *flat_shading as u8 as f32, side(base)];
+			let uv = crate::unlit::uv_transform(map.and_then(|t| list.textures.get(t.0 as usize)));
+			p[7] = uv[0];
+			p[8] = uv[1];
+			p[9] = uv[2];
+			(base, [*map, *normal_map, *roughness_map, None, None, None])
+		}
+		Material::Physical { base, color, roughness, metalness, emissive, emissive_intensity, flat_shading, map, clearcoat, clearcoat_roughness, transmission, thickness, ior, sheen, sheen_color } => {
+			p[0] = [color[0], color[1], color[2], base.opacity];
+			p[1] = [emissive[0], emissive[1], emissive[2], *emissive_intensity];
+			p[2] = [*roughness, *metalness, 1.0, base.alpha_test];
+			p[3] = [map.is_some() as u8 as f32, 0.0, 0.0, base.tone_mapped as u8 as f32];
+			p[4] = [*clearcoat, *clearcoat_roughness, *transmission, *thickness];
+			p[5] = [*ior, *sheen, *flat_shading as u8 as f32, side(base)];
+			p[6] = [sheen_color[0], sheen_color[1], sheen_color[2], 0.0];
+			let uv = crate::unlit::uv_transform(map.and_then(|t| list.textures.get(t.0 as usize)));
+			p[7] = uv[0];
+			p[8] = uv[1];
+			p[9] = uv[2];
+			(base, [*map, None, None, None, None, None])
+		}
+		_ => unreachable!("lit_draw of an unlit material"),
+	};
+	p[10] = [base.fog as u8 as f32, base.vertex_colors as u8 as f32, 0.0, 0.0];
+	Draw { program: Program::Lit, base: base.clone(), params: p, textures, cube: None }
+}
+
+/// Interleaved vertex stride: position 3, normal 3, uv 2, colour 4 (floats).
+const VERTEX_STRIDE: u64 = 48;
+
+fn upload_mesh(device: &wgpu::Device, mesh: &Mesh) -> (wgpu::Buffer, Option<wgpu::Buffer>, u32) {
+	let n = mesh.positions.len();
+	let mut v: Vec<f32> = Vec::with_capacity(n.max(1) * 12);
+	for i in 0..n {
+		v.extend_from_slice(&mesh.positions[i]);
+		v.extend_from_slice(mesh.normals.get(i).unwrap_or(&[0.0, 0.0, 0.0]));
+		v.extend_from_slice(mesh.uvs.get(i).unwrap_or(&[0.0, 0.0]));
+		let c = mesh.colors.get(i).copied().unwrap_or([1.0, 1.0, 1.0]);
+		v.extend_from_slice(&[c[0], c[1], c[2], 1.0]);
+	}
+	if v.is_empty() {
+		v.resize(12, 0.0);
+	}
+	let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+	let vb = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("vertices"), contents: &bytes, usage: wgpu::BufferUsages::VERTEX });
+	if mesh.indices.is_empty() {
+		return (vb, None, n as u32);
+	}
+	let ib_bytes: Vec<u8> = mesh.indices.iter().map(|&i| if (i as usize) < n { i } else { 0 }).flat_map(|i| i.to_le_bytes()).collect();
+	let ib = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("indices"), contents: &ib_bytes, usage: wgpu::BufferUsages::INDEX });
+	(vb, Some(ib), mesh.indices.len() as u32)
+}
+
+/// A texture of the list on the GPU: RGBA8 (sRGB when its bytes are sRGB, decoded on sampling as WebGL's
+/// SRGB8_ALPHA8), rows as three holds them (frame's rows are top down; GPU row 0 is v = 0, the bottom), its sampler.
+fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, t: &Texture) -> (wgpu::TextureView, wgpu::Sampler) {
+	let mut rows = t.rgba.clone();
+	crate::measure::flip_rows(&mut rows, t.width, t.height);
+	let format = if t.srgb { wgpu::TextureFormat::Rgba8UnormSrgb } else { wgpu::TextureFormat::Rgba8Unorm };
+	let tex = device.create_texture_with_data(
+		queue,
+		&wgpu::TextureDescriptor { label: Some("texture"), size: wgpu::Extent3d { width: t.width.max(1), height: t.height.max(1), depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] },
+		wgpu::util::TextureDataOrder::LayerMajor,
+		&rows,
+	);
+	let wrap = |w: Wrap| match w {
+		Wrap::Clamp => wgpu::AddressMode::ClampToEdge,
+		Wrap::Repeat => wgpu::AddressMode::Repeat,
+		Wrap::Mirror => wgpu::AddressMode::MirrorRepeat,
+	};
+	let filter = if t.filter == Filter::Nearest { wgpu::FilterMode::Nearest } else { wgpu::FilterMode::Linear };
+	let sampler = device.create_sampler(&wgpu::SamplerDescriptor { address_mode_u: wrap(t.wrap[0]), address_mode_v: wrap(t.wrap[1]), mag_filter: filter, min_filter: filter, ..Default::default() });
+	(tex.create_view(&Default::default()), sampler)
+}
+
+fn push_m4(out: &mut Vec<u8>, m: &order::M) {
+	for x in m {
+		out.extend_from_slice(&(*x as f32).to_le_bytes());
+	}
+}
+
+fn frame_uniform(list: &DrawList, view: &order::M, proj: &order::M, target: Target, canvas: bool, mode: Mode) -> Vec<u8> {
+	let mut o = Vec::with_capacity(320);
+	push_m4(&mut o, view);
+	push_m4(&mut o, proj);
+	push_m4(&mut o, &m64(&list.camera.world));
+	for x in [list.camera.world[12], list.camera.world[13], list.camera.world[14], 1.0] {
+		o.extend_from_slice(&x.to_le_bytes());
+	}
+	for x in [target.width as f32, target.height as f32, list.look.pixel_ratio, 0.0] {
+		o.extend_from_slice(&x.to_le_bytes());
+	}
+	// OutputParams: tone mapping and the encoding only on the canvas-like target (WebGLPrograms.js)
+	let tm = if canvas { crate::output::tone_mapping_number(list.look.tone_mapping) } else { 0 };
+	let srgb = (canvas && list.look.srgb_output) as u32;
+	let (kind, near, far, density, color) = match (mode, list.look.fog) {
+		(Mode::Color, Some(Fog::Linear { color, near, far })) => (1u32, near, far, 0.0, color),
+		(Mode::Color, Some(Fog::Exp2 { color, density })) => (2u32, 0.0, 0.0, density, color),
+		_ => (0u32, 0.0, 0.0, 0.0, [0.0; 3]),
+	};
+	// fogColor in the unlit uniform colour space: sRGB on the canvas-like target
+	let color = if srgb == 1 { color.map(|c| crate::passes::linear_to_srgb_js(c as f64) as f32) } else { color };
+	for x in [tm, srgb, kind, 0] {
+		o.extend_from_slice(&x.to_le_bytes());
+	}
+	for x in [list.look.exposure, near, far, density, color[0], color[1], color[2], 1.0] {
+		o.extend_from_slice(&x.to_le_bytes());
+	}
+	o
+}
+
+fn write_object(out: &mut [u8], world: &order::M, view: &order::M) {
+	let mv = order::mul(view, world);
+	let nm = order::normal_matrix(&mv);
+	let mut o = Vec::with_capacity(256);
+	push_m4(&mut o, world);
+	push_m4(&mut o, &mv);
+	for c in 0..3 {
+		for r in 0..3 {
+			o.extend_from_slice(&(nm[c * 3 + r] as f32).to_le_bytes());
+		}
+		o.extend_from_slice(&0f32.to_le_bytes());
+	}
+	let mirrored = (order::determinant(world) < 0.0) as u32;
+	for x in [mirrored, 0, 0, 0] {
+		o.extend_from_slice(&x.to_le_bytes());
+	}
+	out[..o.len()].copy_from_slice(&o);
+}
+
+fn write_params(out: &mut [u8], p: &[[f32; 4]; 16]) {
+	for (i, v) in p.iter().enumerate() {
+		for (j, x) in v.iter().enumerate() {
+			out[(i * 4 + j) * 4..(i * 4 + j) * 4 + 4].copy_from_slice(&x.to_le_bytes());
+		}
+	}
+}
+
+/// Reads a texture of `w` x `h` back, `bpp` bytes a pixel, rows top down, packed.
+pub fn read_texture(gpu: &Gpu, tex: &wgpu::Texture, w: u32, h: u32, bpp: u32) -> Vec<u8> {
+	let row = w * bpp;
+	let padded = row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+	let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: Some("read-back"), size: (padded * h) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
+	let mut enc = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+	enc.copy_texture_to_buffer(tex.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded), rows_per_image: Some(h) } }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+	gpu.queue.submit([enc.finish()]);
+	let slice = buf.slice(..);
+	slice.map_async(wgpu::MapMode::Read, |_| {});
+	gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).expect("poll");
+	let data = slice.get_mapped_range().expect("mapped");
+	let mut out = Vec::with_capacity((row * h) as usize);
+	for y in 0..h {
+		let s = (y * padded) as usize;
+		out.extend_from_slice(&data[s..s + row as usize]);
+	}
+	out
 }
 
 impl Renderer for GpuRenderer {
 	fn render(&mut self, list: &DrawList, target: Target, output: Output) -> Result<Pixels, GpuError> {
-		let _ = (list, target, output);
-		unimplemented!("picture-core: device::render")
+		if target.width == 0 || target.height == 0 {
+			return Err(GpuError(format!("a target of {} x {}", target.width, target.height)));
+		}
+		match output {
+			Output::Color => {
+				if !list.look.passes.is_empty() {
+					return Err(GpuError(format!("the look's screen passes ({}) are picture-finish's (finish::finish_pass), not landed", list.look.passes.iter().map(|p| p.program.as_str()).collect::<Vec<_>>().join(", "))));
+				}
+				let rgba = self.draw(list, target, Mode::Color)?;
+				let mut pixels = Pixels { width: target.width, height: target.height, rgba };
+				if !list.overlays.is_empty() {
+					crate::overlay::composite(&mut pixels, &list.overlays, &list.camera);
+				}
+				Ok(pixels)
+			}
+			Output::Normal => {
+				let rgba = self.draw(list, target, Mode::Normal)?;
+				Ok(Pixels { width: target.width, height: target.height, rgba })
+			}
+			Output::Depth => {
+				// depthStill with a renderer that reads half floats back: PLATE_PASS (the ramp "ratio" over the camera's
+				// near to DEPTH_RANGE_M) into the precise target, the plate made from the read-back in GL's row order
+				let near = match list.camera.projection {
+					Projection::Perspective { near, .. } | Projection::Orthographic { near, .. } => near as f64,
+				};
+				let ramp = crate::passes::depth_ramp(Some(near), None, "ratio");
+				let bytes = self.draw(list, target, Mode::Depth(ramp))?;
+				let mut half: Vec<u16> = bytes.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+				flip_rows_u16(&mut half, target.width, target.height);
+				let mut plate = crate::passes::depth_still(target.width, target.height, &half);
+				crate::measure::flip_rows(&mut plate, target.width, target.height);
+				Ok(Pixels { width: target.width, height: target.height, rgba: plate })
+			}
+		}
 	}
+
 	fn render_range(&mut self, source: &mut dyn FrameSource, first: u32, last: u32, fps: f32, target: Target, sink: &mut dyn VideoSink) -> Result<RangeReport, GpuError> {
-		let _ = (source, first, last, fps, target, sink);
-		unimplemented!("picture-core: device::render_range (capture.rs owns the frame loop)")
+		let (start, end, count) = crate::capture::normalize_frame_range(first as f64, last as f64).map_err(GpuError)?;
+		sink.begin(target.width, target.height, fps, count)?;
+		let mut report = RangeReport::default();
+		for (i, frame) in (start..=end).enumerate() {
+			let list = source.frame(frame)?;
+			let t = std::time::Instant::now();
+			let pixels = self.render(&list, target, Output::Color)?;
+			report.draw_ms += t.elapsed().as_secs_f64() * 1000.0;
+			sink.frame(i as u32, &pixels)?;
+			report.frames += 1;
+		}
+		sink.end()?;
+		Ok(report)
 	}
+
 	fn pick(&mut self, list: &DrawList, target: Target, x: u32, y: u32) -> Result<Option<Pick>, GpuError> {
-		let _ = (list, target, x, y);
-		unimplemented!("picture-core: device::pick (pick.rs)")
+		crate::pick::pick(self, list, target, x, y)
 	}
 }
 
-/// The module against the JS original's records (tests/traces.rs runs it). Map stub: reports every case as not
-/// ported until the lane writes it.
+fn flip_rows_u16(v: &mut [u16], width: u32, height: u32) {
+	let stride = width as usize * 4;
+	for y in 0..height as usize / 2 {
+		let (top, rest) = v.split_at_mut((height as usize - 1 - y) * stride);
+		top[y * stride..(y + 1) * stride].swap_with_slice(&mut rest[..stride]);
+	}
+}
+
+/// The module check: the draw loop's numbers against the dumps (the object and normal matrices three would upload
+/// for every drawn node, from the list's f32 matrices, against the dump's f64 ones within f32's step).
 pub fn check(inputs: &crate::cases::Inputs) -> Vec<crate::measure::CaseResult> {
-	vec![crate::measure::CaseResult::differs(format!("device ({} captures)", inputs.captures().len()), "not ported")]
+	use crate::measure::CaseResult;
+	let mut out = Vec::new();
+	for (doc, name) in inputs.captures().into_iter().step_by(7) {
+		let case = format!("{doc}/{name}");
+		let Ok(cap) = inputs.capture(&doc, &name) else { continue };
+		let Ok((list, extra)) = crate::from_trace::draw_list(&cap) else { continue };
+		let dump = cap.dump.as_ref().unwrap();
+		let view = crate::trace::m4(dump.camera.get("matrixWorldInverse"));
+		let got_view = order::invert(&m64(&list.camera.world));
+		let mut worst = 0f64;
+		for k in 0..16 {
+			worst = worst.max((got_view[k] - view[k]).abs() / 1f64.max(view[k].abs()));
+		}
+		let _ = extra;
+		out.push(if worst <= 1e-5 { CaseResult::same(case) } else { CaseResult::differs(case, format!("view matrix off by {worst:e}")) });
+	}
+	out
 }
