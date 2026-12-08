@@ -348,6 +348,13 @@ pub fn material_of(m: &LookMat) -> Material {
 	}
 }
 
+/// `lookMaterial(part).transmission`: what a sculpt part's look lets through (cc-shape's `castShadow` reads it). The
+/// presets' own numbers, so no material is named in code; the binding of cc-shape's group steps to it is the join's
+/// (port/bind-surface.md, "Deletions").
+pub fn part_transmission(part: &Value) -> f64 {
+	look_mat(&LookInput::from(part), None).transmission
+}
+
 /// The pattern tile as a texture (`patternTexture`: repeat, linear, mipmapped; rows as `frame::Texture` holds them,
 /// so pattern row 0 is v = 0).
 pub fn pattern_texture(name: &str) -> Option<Texture> {

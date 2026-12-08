@@ -506,6 +506,86 @@ pub fn environment_pixels(spec: &EnvSpec, width: u32, height: u32) -> Vec<f32> {
 	data
 }
 
+/// The stage's environment as the scene pass takes it (lane bind-surface): stage-sky.jsx `StageAtmosphere`'s
+/// `scene.environment` source before the PMREM, `scene.environmentIntensity` and `scene.environmentRotation`.
+#[derive(Debug, Clone)]
+pub struct StageEnvironment {
+	/// The equirectangular source (`frame::FloatTexture`: linear RGBA, rows top first).
+	pub source: crate::frame::FloatTexture,
+	pub intensity: f32,
+	/// Euler XYZ, radians (stage-sky.jsx: `(0, hdrRotation, 0)`).
+	pub rotation: [f32; 3],
+}
+
+/// `StageAtmosphere({ lighting, keyLight, theme, grid })`'s environment for a stage (`scene.stage`: `lighting`,
+/// `keyLight`): a built-in HDR map (stage-hdr-map.js, drawn here) is the light when the look names one; a map of
+/// the project's files is not here, so, as the page does until a file loads, the look's own sky lights
+/// (stage-environment.js). None when the look has no environment (envLight 0 and no HDR map). What a producer of
+/// draw lists (the viewport's and the picture's list, the oracle's) puts into `Extras::environment_source`,
+/// `Look::environment_intensity` and `Extras::environment_rotation`.
+pub fn stage_environment(stage: &cc_doc::json::Value, light_theme: bool, grid: bool) -> Option<StageEnvironment> {
+	use cc_doc::json::Value;
+	let look = crate::lights::stage_look(stage.get("lighting"), stage.get("keyLight"), light_theme, grid);
+	let num = |v: Option<&Value>| v.and_then(Value::as_f64);
+	if let Some(hdr) = look.get("hdr").filter(|h| !h.is_null()) {
+		if let Some(id) = hdr.get("id").and_then(Value::as_str).filter(|id| crate::hdr::is_builtin_hdr_id(id)) {
+			if let Ok((map, _, _)) = crate::hdr::builtin_map(id) {
+				// the map's rows run up from straight down (a DataTexture); FloatTexture holds them top first
+				let (w, h) = (map.width as usize, map.height as usize);
+				let mut rgba = vec![0f32; w * h * 4];
+				for y in 0..h {
+					for i in 0..w * 4 {
+						let v = map.data[y * w * 4 + i];
+						rgba[(h - 1 - y) * w * 4 + i] = if map.half { crate::hdr::from_half(v) as f32 } else { v as f32 };
+					}
+				}
+				let turn = num(hdr.get("rotation")).unwrap_or(0.0) * std::f64::consts::PI / 180.0;
+				return Some(StageEnvironment {
+					source: crate::frame::FloatTexture { width: map.width, height: map.height, rgba },
+					intensity: num(hdr.get("envIntensity")).unwrap_or(0.0) as f32,
+					rotation: [0.0, turn as f32, 0.0],
+				});
+			}
+		}
+	}
+	let spec = look.get("env").filter(|e| !e.is_null())?;
+	let v3 = |v: Option<&Value>| -> [f64; 3] {
+		let a = v.and_then(Value::as_arr).map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect::<Vec<_>>()).unwrap_or_default();
+		[0, 1, 2].map(|i| a.get(i).copied().unwrap_or(f64::NAN))
+	};
+	let spec = EnvSpec {
+		horizon: v3(spec.get("horizon")),
+		zenith: v3(spec.get("zenith")),
+		ground: v3(spec.get("ground")),
+		sun_direction: v3(spec.path(&["sun", "direction"])),
+		sun_color: v3(spec.path(&["sun", "color"])),
+	};
+	let px = environment_pixels(&spec, ENV_WIDTH, ENV_HEIGHT);
+	let row = (ENV_WIDTH * 4) as usize;
+	let mut rgba = vec![0f32; px.len()];
+	for y in 0..ENV_HEIGHT as usize {
+		let to = ENV_HEIGHT as usize - 1 - y;
+		rgba[to * row..to * row + row].copy_from_slice(&px[y * row..y * row + row]);
+	}
+	// stage-sky.jsx: hdrLight and hdrTurn are null and 0 until a map has loaded: the look's own intensity, no turn
+	Some(StageEnvironment { source: crate::frame::FloatTexture { width: ENV_WIDTH, height: ENV_HEIGHT, rgba }, intensity: num(look.get("envIntensity")).unwrap_or(0.0) as f32, rotation: [0.0; 3] })
+}
+
+/// The equirectangular source of `FloatTexture` (rows top first) in the order `from_equirect` reads (rows up from
+/// straight down, as three's DataTexture holds them).
+pub fn equirect_rows_up(t: &crate::frame::FloatTexture) -> Vec<f32> {
+	let row = (t.width * 4) as usize;
+	let h = t.height as usize;
+	let mut out = vec![0f32; row * h];
+	for y in 0..h {
+		let from = h - 1 - y;
+		if let Some(src) = t.rgba.get(from * row..from * row + row) {
+			out[y * row..y * row + row].copy_from_slice(src);
+		}
+	}
+	out
+}
+
 /// The module against the JS original's records (tests/traces.rs runs it). The dumps keep scene.environment as a
 /// record without texels (three's render target texture), so what can be compared is the texture three made: every
 /// environment record against the PMREM target's settings (a cube of half floats, linear colour, mip-mapped linear

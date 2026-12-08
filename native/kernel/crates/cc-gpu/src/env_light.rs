@@ -15,7 +15,9 @@
 //! faces' edges (seamless), linear between levels.
 //! `light_info.environment`: x the scene's environmentIntensity (three's envMapIntensity of a material without its
 //! own map), y 1 when the scene has an environment, z the face size of level 0 (0: none uploaded, no image light).
-//! The environment rotation (scene.environmentRotation) has no slot yet: identity (port/picture-surface.md).
+//! `light_info.env_rotation`: three's envMapRotation (scene.environmentRotation, device.rs `env_rotation`), applied to
+//! the world direction before the lookup as envmap_physical_pars_fragment does.
+//! Bound (lane bind-surface): the graph's `environment` pass (graph/environment.rs) uploads the atlas and names it.
 
 /// WGSL of `getIBLIrradiance` / `getIBLRadiance` over the PMREM atlas, and the bands' environment light.
 pub const WGSL: &str = r#"
@@ -112,13 +114,13 @@ fn roughnessToMip(roughness: f32) -> f32 {
 	return env_max_lod() * r * (2.0 - r);
 }
 fn getIBLIrradiance(normal: vec3<f32>) -> vec3<f32> {
-	let world_normal = by_inverse_view(normal);
+	let world_normal = light_info.env_rotation * by_inverse_view(normal);
 	return PI * env_sample(world_normal, env_max_lod()) * light_info.environment.x;
 }
 fn getIBLRadiance(view_dir: vec3<f32>, normal: vec3<f32>, roughness: f32) -> vec3<f32> {
 	var reflect_vec = reflect(-view_dir, normal);
 	reflect_vec = normalize(mix(reflect_vec, normal, pow4(roughness)));
-	reflect_vec = by_inverse_view(reflect_vec);
+	reflect_vec = light_info.env_rotation * by_inverse_view(reflect_vec);
 	return env_sample(reflect_vec, roughnessToMip(roughness)) * light_info.environment.x;
 }
 // IBL_BANDS: the hemisphere's three flat values read from the map (up, sideways toward the face's heading, down)
@@ -132,10 +134,14 @@ fn cozy_ibl_irradiance(s: CozySurface, geometry_normal: vec3<f32>) -> vec3<f32> 
 }
 "#;
 
-/// The module against the JS original's records (tests/traces.rs runs it). The environment light is measured on the
-/// pictures; here: the documents whose dumps light with an environment, and whether the draw list can hand it over
-/// (frame.rs has no cube texture, so every such capture is listed as not drawn with its environment).
+/// The module against the JS original's records (tests/traces.rs runs it). The dumps keep scene.environment as a
+/// record without texels, so what is compared is what the scene pass is handed: for every first frame (not a pass
+/// capture), the environment `pmrem::stage_environment` makes from the document's stage (dark theme, no grid view, as
+/// the oracle's page) against the dump's: present or not, `environmentIntensity`, `environmentRotation`. A capture
+/// with an environment is the same when its source is made and both numbers agree; one without, when none is made.
 pub fn check(inputs: &crate::cases::Inputs) -> Vec<crate::measure::CaseResult> {
+	use crate::measure::{same_num, CaseResult};
+	use cc_doc::json::Value;
 	let mut out = vec![];
 	for (doc, name) in inputs.captures() {
 		if !name.ends_with("-f0") || name.starts_with("pass-") {
@@ -143,10 +149,34 @@ pub fn check(inputs: &crate::cases::Inputs) -> Vec<crate::measure::CaseResult> {
 		}
 		let Ok(cap) = inputs.capture(&doc, &name) else { continue };
 		let Some(dump) = cap.dump.as_ref() else { continue };
-		if dump.scene.get("environment").is_none_or(|e| e.is_null()) {
+		let case = format!("{doc}/{name}");
+		let js_env = dump.scene.get("environment").is_some_and(|e| !e.is_null());
+		let Ok(document) = cap.document(inputs.corpus()) else {
+			out.push(CaseResult::differs(case, "no document"));
 			continue;
-		}
-		out.push(crate::measure::CaseResult::differs(format!("{doc}/{name}"), "scene.environment: the dump holds no texels and frame.rs no cube texture; drawn without image light"));
+		};
+		let stage = crate::trace::active_scene(&document).and_then(|s| s.get("stage")).cloned().unwrap_or(Value::Null);
+		let mine = crate::pmrem::stage_environment(&stage, false, false);
+		let differs = match (&mine, js_env) {
+			(None, false) => None,
+			(None, true) => Some("the JS has an environment, the stage gives none".to_string()),
+			(Some(_), false) => Some("the stage gives an environment, the JS has none".to_string()),
+			(Some(m), true) => {
+				let js_i = dump.scene.num("environmentIntensity").unwrap_or(1.0);
+				let js_r: Vec<f64> = dump.scene.get("environmentRotation").and_then(|r| r.get("euler")).and_then(Value::as_arr).map(|a| a.iter().take(3).map(|x| x.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default();
+				if !same_num(m.intensity as f64, js_i) && (m.intensity as f64 - js_i).abs() > 1e-6 * js_i.abs().max(1.0) {
+					Some(format!("environmentIntensity {} vs {js_i}", m.intensity))
+				} else if js_r.iter().zip(m.rotation).any(|(j, r)| (*j - r as f64).abs() > 1e-6) {
+					Some(format!("environmentRotation {:?} vs {js_r:?}", m.rotation))
+				} else {
+					None
+				}
+			}
+		};
+		out.push(match differs {
+			None => CaseResult::same(format!("{case} ({})", if js_env { "environment" } else { "none" })),
+			Some(d) => CaseResult::differs(case, d),
+		});
 	}
 	out
 }

@@ -8,10 +8,11 @@
 //!
 //! Measured by: pictures of documents with glass.
 //!
-//! The transmission pass (the opaque and back faces drawn first into a mip-mapped half-float target) is the device's;
-//! until it draws one, the lit program reads that target as `t4` / `s4` (a white texel; the alpha map's slot, which no material of the
-//! page uses), and every capture with a
-//! see-through material in the stock draw is listed by [`check`]. Under the toon and plain looks glass is a plain
+//! The transmission pass (the opaque and back faces drawn first into a mip-mapped half-float target) is the device's
+//! (device.rs `draw_scene_mode`, lane bind-surface: renderTransmissionPass with its mip chain); the lit program reads
+//! that target as `t4` / `s4` (the alpha map's slot, which no material of the page uses). The dumps keep no
+//! transmission value, so the oracle's lists carry none and every capture with a see-through material in the stock
+//! draw is listed by [`check`]; the pass is measured on a list of its own (tests/bind-surface.rs). Under the toon and plain looks glass is a plain
 //! pane (surface_look.rs), which needs no transmission pass. No attenuation (attenuationDistance is infinite in every
 //! material the page makes) and no dispersion.
 
@@ -96,7 +97,7 @@ pub fn check(inputs: &crate::cases::Inputs) -> Vec<crate::measure::CaseResult> {
 		if glass == 0 {
 			continue;
 		}
-		out.push(crate::measure::CaseResult::differs(format!("{doc}/{name} ({glass} see-through materials)"), "no transmission pass in the device, and no transmission value in the dump"));
+		out.push(crate::measure::CaseResult::differs(format!("{doc}/{name} ({glass} see-through materials)"), "the dump keeps no transmission value (three's accessor), so the oracle's list draws the pane without it"));
 	}
 	out
 }

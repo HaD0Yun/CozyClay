@@ -415,6 +415,8 @@ fn lit_fragment(v: VsOut, front: bool) -> vec4<f32> {
 		m.specular_color = min(vec3(pow2((m.ior - 1.0) / (m.ior + 1.0))), vec3(1.0)) * 1.0;
 		m.specular_color_blended = mix(m.specular_color, diffuse_color.rgb, metalness_factor);
 	} else {
+		// IOR is defined for every MeshPhysicalMaterial (transmission reads it); 1.5 here (lit_draw's Standard too)
+		m.ior = p5.x;
 		m.specular_color = vec3(0.04);
 		m.specular_color_blended = mix(m.specular_color, diffuse_color.rgb, metalness_factor);
 		m.specular_f90 = 1.0;
