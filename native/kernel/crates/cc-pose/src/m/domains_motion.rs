@@ -349,17 +349,38 @@ pub trait MotionHost {
 	fn attach_frame(&self, _character_id: &str, _bone: Option<&str>) -> Option<M4> {
 		None
 	}
-	/// character-kind.js refuseRigOnly(character, feature).
-	fn refuse_rig_only(&self, _character: &TVal, _feature: &str) -> PResult<()> {
-		Ok(())
-	}
+	/// character-kind.js refuseRigOnly(character, feature): TARGET_NOT_READY for a capsule figure or an imported
+	/// character (the rig registry knows which models are imported), with the English words and the locale's `ui`.
+	fn refuse_rig_only(&self, character: &TVal, feature: &str) -> PResult<()>;
 	/// scenes.js isProxyFigure(entry).
-	fn is_proxy_figure(&self, _entry: &TVal) -> bool {
-		false
+	fn is_proxy_figure(&self, entry: &TVal) -> bool {
+		matches!(entry.get("model"), TVal::Str(m) if m == "proxy-figure")
 	}
-	/// character-name.js characterName(character).
+	/// character-name.js CHARACTER_MODEL_LABELS[model]: the body's label in the page's language and launch look
+	/// (None: the model has no label).
+	fn model_label(&self, model: &str) -> Option<String>;
+	/// character-name.js characterName(character): its subject, else "<model label> <id suffix>".
 	fn character_name(&self, character: &TVal) -> String {
-		character.get("id").str().to_string()
+		if let TVal::Str(s) = character.get("subject") {
+			if !s.trim().is_empty() {
+				return s.trim().to_string();
+			}
+		}
+		let id = match character.get("id") {
+			TVal::Str(s) => s.as_str(),
+			_ => "",
+		};
+		let model = match character.get("model") {
+			TVal::Str(m) => self.model_label(m),
+			_ => None,
+		};
+		let label = model.unwrap_or_else(|| match character.get("rigImport").get("name") {
+			v if v.is_nullish() => "Character".to_string(),
+			v => js_text(v),
+		});
+		// char-3 -> "3", character-mf2k-4 -> "mf2k-4"; any other id is kept whole
+		let short = id.strip_prefix("char-").or_else(|| id.strip_prefix("character-")).unwrap_or(id);
+		format!("{label} {short}").trim().to_string()
 	}
 	/// `shared.castMemberOf(id)` (refuses a character not in the scene).
 	fn cast_member_of(&self, id: &str) -> PResult<TVal> {
@@ -2992,7 +3013,40 @@ struct TraceHost {
 	loaded: Option<String>,
 }
 
+/// refuseRigOnly where no model is imported (the traced and tested casts): a capsule figure's refusal
+/// (character-kind.js kindRefusal, English).
+fn refuse_capsule(character: &TVal, feature: &str) -> PResult<()> {
+	if !matches!(character.get("model"), TVal::Str(m) if m == "proxy-figure") {
+		return Ok(());
+	}
+	let label = match feature {
+		"rig" => "the rig",
+		"ik" => "IK",
+		"pose" => "Pose mode",
+		"motion" => "Compiled motion",
+		"take" => "Loading a take",
+		other => other,
+	};
+	fail("TARGET_NOT_READY", format!("Capsule figures have no rig - {label} works on rigged characters only."))
+}
+
+/// CHARACTER_MODEL_LABELS of an English page in the cube look (the JS in Node launches in it).
+fn english_cube_label(model: &str) -> Option<String> {
+	match model {
+		"y-bot-tpose" => Some("Y Bot (old)".to_string()),
+		"x-bot-tpose" => Some("Cube figure".to_string()),
+		"proxy-figure" => Some("Capsule figure".to_string()),
+		_ => None,
+	}
+}
+
 impl MotionHost for TraceHost {
+	fn model_label(&self, model: &str) -> Option<String> {
+		english_cube_label(model)
+	}
+	fn refuse_rig_only(&self, character: &TVal, feature: &str) -> PResult<()> {
+		refuse_capsule(character, feature)
+	}
 	fn current_frame(&self) -> f64 {
 		0.0
 	}
@@ -3064,7 +3118,8 @@ mod sessions {
 	use std::path::PathBuf;
 	use std::time::Instant;
 
-	const DOC_ONLY: &[&str] = &["ik.moveKey", "ik.removeKey", "motion.rangePin.remove", "motion.cut", "motion.setSegmentSpeed", "motion.trim"];
+	// the measure's six, and the other actions that only edit the document (the review's generated sessions reach them)
+	const DOC_ONLY: &[&str] = &["ik.moveKey", "ik.removeKey", "motion.rangePin.remove", "motion.cut", "motion.setSegmentSpeed", "motion.trim", "ik.clearKeys", "motion.clear", "motion.removeSegment", "motion.resetTiming", "ik.setKey", "character.setIkKey"];
 
 	/// The test's page: the recorded cast and studio state of the step before, the IK states project() keeps.
 	struct TestHost {
@@ -3079,6 +3134,12 @@ mod sessions {
 	}
 
 	impl MotionHost for TestHost {
+		fn model_label(&self, model: &str) -> Option<String> {
+			english_cube_label(model)
+		}
+		fn refuse_rig_only(&self, character: &TVal, feature: &str) -> PResult<()> {
+			refuse_capsule(character, feature)
+		}
 		fn current_frame(&self) -> f64 {
 			0.0
 		}
@@ -3426,7 +3487,8 @@ mod sessions {
 			eprintln!("CC_POSE_TRACES is not set: no sessions to check");
 			return;
 		};
-		let dir = corpus.join("js-a").join("sessions");
+		// CC_POSE_SESSIONS: another folder of sessions in the same format (the generated ones of the review)
+		let dir = std::env::var_os("CC_POSE_SESSIONS").map(PathBuf::from).unwrap_or_else(|| corpus.join("js-a").join("sessions"));
 		let decls_file = PathBuf::from(std::env::var("CC_POSE_DECLARATIONS").unwrap_or_else(|_| corpus.parent().unwrap().join("pose-domain").join("declarations.json").to_string_lossy().to_string()));
 		let decls = std::fs::read_to_string(&decls_file).ok().and_then(|t| json::parse(&t).ok());
 		let all: Vec<Value> = decls.as_ref().and_then(|d| d.get("declarations")).and_then(Value::as_arr).map(|a| a.to_vec()).unwrap_or_default();
@@ -3518,8 +3580,9 @@ mod sessions {
 				return None;
 			}
 			let q = [v.get("x").num(), v.get("y").num(), v.get("z").num(), v.get("w").num()];
+			// THREE.Quaternion.normalize: times the reciprocal of the length (a saved key read again moves in its last bits)
 			let l = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
-			Some(TVal::Quat(if l == 0.0 { [0.0, 0.0, 0.0, 1.0] } else { [q[0] / l, q[1] / l, q[2] / l, q[3] / l] }))
+			Some(TVal::Quat(if l == 0.0 { [0.0, 0.0, 0.0, 1.0] } else { let r = 1.0 / l; [q[0] * r, q[1] * r, q[2] * r, q[3] * r] }))
 		}
 		fn vec3(v: &TVal) -> Option<TVal> {
 			finite(v, &["x", "y", "z"]).then(|| TVal::V3([v.get("x").num(), v.get("y").num(), v.get("z").num()]))
@@ -3817,10 +3880,16 @@ mod sessions {
 								TVal::Arr(js::arr(&previous).iter().map(|s| if s.get("id") == args.get("segmentId") { js::with(s, vec![("speed", js::n(sp))]) } else { s.clone() }).collect())
 							}
 							"motion.trim" => trim(&previous, args.get("start"), args.get("end")).or_else(|e| fail("INVALID_RANGE", e))?,
+							"motion.removeSegment" => {
+								known()?;
+								if js::arr(&previous).len() < 2 { return fail("INVALID_ARGUMENT", "Use motion.clear to remove the last segment."); }
+								TVal::Arr(js::arr(&previous).iter().filter(|s| s.get("id") != args.get("segmentId")).cloned().collect())
+							}
 							_ => create_take_edit(frames),
 						};
-						let changed = js::stringify(&edit) != js::stringify(&previous) || edit != previous;
-						if changed {
+						// `edit !== previous`: every edit function answers a new array (a cut that changes nothing was
+						// refused above), so a speed set to the one it had still writes and remaps keys past the end
+						{
 							let mut take = row.get("take").clone();
 							js::remove(&mut take, "edit");
 							if !is_identity(&edit, frames) { js::set(&mut take, "edit", edit.clone()); }
