@@ -12,7 +12,7 @@
 use crate::js::{JsVal, ToJs};
 use crate::m::leg_reach::reach_together;
 use crate::m::solve::{arc_of, jx, solve_x, Bx, Hand, Ux};
-use crate::m::spec_layers::{build_body, BODY};
+use crate::m::spec_layers::BODY;
 use crate::math::*;
 use crate::state::*;
 use crate::trace::{Adapter, Call};
@@ -135,10 +135,59 @@ pub fn scale_lower(x: f64, k: f64) -> f64 {
 
 /// buildBody (spec-layers.js) for a character of scale s: the frames of its body layer, in world metres.
 pub fn build_body_sized(c: &Char, acts: &JsVal, f: f64, ctx: &JsVal, s: f64) -> Res<JsVal> {
+	build_body_sized_with(c, acts, f, ctx, &mut crate::m::spec_layers::jsv::Fns::new(), s)
+}
+
+/// buildBodySized with ctx's functions as callbacks by name (spec_layers::build_body_with): ground, note, walked,
+/// raised, legs, lift, lower, carrier.scene, carrier.at; each wrapped as the JS wraps it for a body of scale s.
+pub fn build_body_sized_with(c: &Char, acts: &JsVal, f: f64, ctx: &JsVal, fns: &mut crate::m::spec_layers::jsv::Fns, s: f64) -> Res<JsVal> {
+	use crate::m::spec_layers::jsv::Fns;
+	use std::cell::RefCell;
 	if s == 1.0 {
-		let mut frames = build_body(c, acts, f, ctx)?;
+		let mut frames = crate::m::spec_layers::build_body_with(c, acts, f, ctx, fns)?;
 		return reach_together(&mut frames);
 	}
+	fn arg(a: &[JsVal], i: usize) -> JsVal {
+		a.get(i).cloned().unwrap_or(JsVal::Undef)
+	}
+	let outer = RefCell::new(fns);
+	let k0 = 1.0 / s;
+	let mut inner = Fns::new();
+	let has = |n: &str| outer.borrow().has(n);
+	if has("ground") {
+		inner = inner.with("ground", Box::new(|a: &[JsVal]| {
+			let g = outer.borrow_mut().maybe("ground", &[jx::n(jx::num(&arg(a, 0)) * s), jx::n(jx::num(&arg(a, 1)) * s)]);
+			jx::n(jx::num(&g) * k0)
+		}));
+	}
+	if has("note") {
+		inner = inner.with("note", Box::new(|a: &[JsVal]| outer.borrow_mut().maybe("note", &[scale_note(&arg(a, 0), s)])));
+	}
+	if has("walked") {
+		inner = inner.with("walked", Box::new(|a: &[JsVal]| outer.borrow_mut().maybe("walked", &[scale_walked(&arg(a, 0), s)])));
+	}
+	if has("raised") {
+		inner = inner.with("raised", Box::new(|a: &[JsVal]| outer.borrow_mut().maybe("raised", &[scale_raised(&arg(a, 0), s)])));
+	}
+	if has("legs") {
+		inner = inner.with("legs", Box::new(|a: &[JsVal]| outer.borrow_mut().maybe("legs", &[scale_legs(&arg(a, 0), s)])));
+	}
+	if has("lift") {
+		inner = inner.with("lift", Box::new(|a: &[JsVal]| by(&outer.borrow_mut().maybe("lift", a), k0)));
+	}
+	if has("lower") {
+		inner = inner.with("lower", Box::new(|a: &[JsVal]| jx::n(jx::num(&outer.borrow_mut().maybe("lower", a)) * k0)));
+	}
+	let o = &outer;
+	for name in ["carrier.scene", "carrier.at"] {
+		if has(name) {
+			inner = inner.with(name, Box::new(move |a: &[JsVal]| scale_carrier_pose(&o.borrow_mut().maybe(name, a), k0)));
+		}
+	}
+	build_body_sized_rest(c, acts, f, ctx, &mut inner, s)
+}
+
+fn build_body_sized_rest(c: &Char, acts: &JsVal, f: f64, ctx: &JsVal, inner: &mut crate::m::spec_layers::jsv::Fns, s: f64) -> Res<JsVal> {
 	let k = 1.0 / s;
 	let props = match ctx.get("props") {
 		JsVal::Obj(fields) => JsVal::object(
@@ -185,7 +234,7 @@ pub fn build_body_sized(c: &Char, acts: &JsVal, f: f64, ctx: &JsVal, s: f64) -> 
 	]);
 	let mut c2 = c.clone();
 	c2.at = c.at.as_ref().map(|a| a.iter().map(|x| x * k).collect());
-	let mut frames = build_body(&c2, &unit, f, &ctx2)?;
+	let mut frames = crate::m::spec_layers::build_body_with(&c2, &unit, f, &ctx2, inner)?;
 	let frames = reach_together(&mut frames)?;
 	Ok(JsVal::array(jx::items(&frames).iter().map(|b| sized_b(b, s)).collect()))
 }

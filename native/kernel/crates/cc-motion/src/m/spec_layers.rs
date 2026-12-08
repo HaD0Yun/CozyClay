@@ -667,20 +667,21 @@ pub fn build_body_with(c: &Char, acts: &JsVal, ff: f64, ctx: &JsVal, fns: &mut F
 	};
 	let (mut frame, mut rest) = (JsVal::Null, JsVal::Null);
 	let mut flights: Vec<JsVal> = Vec::new();
-	let lower_fn = ctx.get("lower").clone();
-	let lift = ctx.get("lift").clone();
 	let mut stands: Vec<JsVal> = Vec::new();
 	let props_js = ctx.get("props").clone();
 	let props: Obj<Prop> = FromJs::from_js(&props_js);
-	let terrain = if has_carrier { JsVal::Bool(false) } else { crate::m::terrain::terrain_of(&props)? };
-	let has_terrain = jsv::truthy(&terrain);
+	// terrainOf's function (None: null; none for a body on a prop that moves)
+	let mut terrain_cb: Option<Box<crate::trace::Callback<'static>>> = if has_carrier { None } else { crate::m::terrain::terrain_fn(&props) };
+	let has_terrain = terrain_cb.is_some();
 	let list_js = jsv::arr(list.clone());
 	let skip = if has_terrain { crate::m::step_up::seat_ahead(&list_js, ff, &props)? } else { jsv::arr(vec![]) };
-	let skip_s: Vec<String> = FromJs::from_js(&skip);
 	let mut footed: Vec<JsVal> = Vec::new();
-	let footed_nums = |footed: &Vec<JsVal>| footed.iter().map(|x| if x.is_nullish() { f64::NAN } else { jsv::num(x) }).collect::<Vec<f64>>();
 	let cell = RefCell::new(fns);
-	let mut terrain_fn = |_: &[JsVal]| JsVal::Undef; // terrainOf's function: the step-up port calls its own (motion-body)
+	let has_lift = cell.borrow().has("lift");
+	let has_lower = cell.borrow().has("lower");
+	// ctx.lift and `lower = ctx.lower && (f => (f < F ? ctx.lower(f) : 0))` as the callbacks the modules take
+	let lift_call = |args: &[JsVal]| cell.borrow_mut().maybe("lift", args);
+	let lower_call = |args: &[JsVal]| if jsv::num(&args.first().cloned().unwrap_or(JsVal::Undef)) < ff { cell.borrow_mut().maybe("lower", args) } else { jsv::n(0.0) };
 	let mut i = 0;
 	while i < list.len() {
 		let a = list[i].clone();
@@ -697,7 +698,9 @@ pub fn build_body_with(c: &Char, acts: &JsVal, ff: f64, ctx: &JsVal, fns: &mut F
 		let on_feet = !jsv::truthy(st.get("seat")) && !jsv::truthy(st.get("knelt")) && !all_up && crate::m::step_up::FOOTED.contains(&verb.as_str());
 		let i0 = i;
 		let level = if has_terrain && (!on_feet || jsv::truthy(prop.get("parts"))) {
-			crate::m::step_up::level_now(&jsv::arr(out.clone()), &footed_nums(&footed), &mut terrain_fn, &lift, &skip_s)?
+			let mut lf = lift_call;
+			let mut lift: Option<&mut crate::trace::Callback> = if has_lift { Some(&mut lf) } else { None };
+			crate::m::step_up::level_now_with(&jsv::arr(out.clone()), &jsv::arr(footed.clone()), terrain_cb.as_mut().unwrap(), &mut lift, &skip)?
 		} else {
 			0.0
 		};
@@ -741,7 +744,6 @@ pub fn build_body_with(c: &Char, acts: &JsVal, ff: f64, ctx: &JsVal, fns: &mut F
 			let up = if jsv::truthy(from.get("parts")) && from != prop { top_on(&from, st.get("p"))? } else { 0.0 };
 			let hd = o.get("heading");
 			let lo_o = jsv::spread(&o, vec![("heading", if hd.is_nullish() { JsVal::Null } else { jsv::n(rad(jsv::num(hd))) })]);
-			let lower = if jsv::truthy(&lower_fn) { lower_fn.clone() } else { lower_fn.clone() };
 			let leave = |st: &JsVal, more: f64| -> Res<JsVal> {
 				let before = if moved { jsv::at(&crate::m::gait::hold(&gait_of(st), 1.0)?, 0) } else { JsVal::Null };
 				let opts = jsv::obj(vec![
@@ -753,15 +755,16 @@ pub fn build_body_with(c: &Char, acts: &JsVal, ff: f64, ctx: &JsVal, fns: &mut F
 					("was", flights.last().cloned().unwrap_or(JsVal::Undef)),
 					("up", jsv::n(up + more)),
 					("wait", jsv::n(if af == lo { 1.0 } else { 0.0 })),
-					("lift", lift.clone()),
-					("lower", lower.clone()),
 				]);
-				crate::m::air::launch(&gait_of(st), n_frames, &lo_o, &opts)
+				let (mut lf, mut wf) = (lift_call, lower_call);
+				let mut lift: Option<&mut crate::trace::Callback> = if has_lift { Some(&mut lf) } else { None };
+				let mut lower: Option<&mut crate::trace::Callback> = if has_lower { Some(&mut wf) } else { None };
+				crate::m::air::launch_with(&gait_of(st).to_js(), n_frames, &lo_o, &crate::m::air::LaunchAt::from_js(&opts), &mut lift, &mut lower)
 			};
 			r = leave(&st, 0.0)?;
 			let drop = if has_terrain {
 				let p = jsv::f64s(r.get("st").get("p"));
-				level - crate::m::step_up::level_at(&mut terrain_fn, &p, level, &jsv::at(&skip, af as usize))?
+				level - crate::m::step_up::level_at(terrain_cb.as_mut().unwrap(), &p, level, &jsv::at(&skip, af as usize))?
 			} else {
 				0.0
 			};
@@ -905,7 +908,12 @@ pub fn build_body_with(c: &Char, acts: &JsVal, ff: f64, ctx: &JsVal, fns: &mut F
 	}
 	let mut out_js = jsv::arr(out);
 	let drawn = if !stands.is_empty() { crate::m::parts::stand_on_parts(&mut out_js, &jsv::arr(stands))? } else { JsVal::Null };
-	let raised = crate::m::step_up::stand_on_tops(&mut out_js, &footed_nums(&footed), &terrain, &lift, &skip_s, &drawn)?;
+	let raised = {
+		let mut lf = lift_call;
+		let mut lift: Option<&mut crate::trace::Callback> = if has_lift { Some(&mut lf) } else { None };
+		let terrain: Option<&mut crate::trace::Callback> = terrain_cb.as_mut().map(|t| &mut **t as &mut crate::trace::Callback);
+		crate::m::step_up::stand_on_tops_with(&mut out_js, &jsv::arr(footed.clone()), terrain, &mut lift, &skip, &drawn)?
+	};
 	for e in jsv::items(&raised) {
 		cell.borrow_mut().maybe("raised", &[e]);
 	}
@@ -963,8 +971,12 @@ pub fn build_body_with(c: &Char, acts: &JsVal, ff: f64, ctx: &JsVal, fns: &mut F
 		Ok(())
 	};
 	lifted(&mut world, &held, 1.0)?;
-	let world_js = jsv::arr(world);
-	crate::m::air::fly(&world_js, &jsv::arr(flights.clone()), &jsv::n(c.scale.unwrap_or(1.0)), &lower_fn)?;
+	let mut world_js = jsv::arr(world);
+	{
+		let mut wf = lower_call;
+		let mut lower: Option<&mut crate::trace::Callback> = if has_lower { Some(&mut wf) } else { None };
+		crate::m::air::fly(&mut world_js, &mut jsv::arr(flights.clone()), c.scale.unwrap_or(1.0), &mut lower)?;
+	}
 	let mut world = jsv::items(&world_js);
 	lifted(&mut world, &shift, -1.0)?;
 	Ok(jsv::arr(world))
