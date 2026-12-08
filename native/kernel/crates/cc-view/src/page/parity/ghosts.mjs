@@ -80,6 +80,7 @@ for (let i = 0; i < N; i++) {
 	const doc = { name: "p", scenes: { activeSceneId: pick(["s1", "zz", undefined]), scenes: [kernel] } };
 	const changes = Array.from({ length: Math.floor(rand() * 4) }, () => pick([
 		{ in: "project", fields: { name: pick(["n", null]) } },
+		{ in: "project", fields: { scenes: pick([null, { activeSceneId: "s2", scenes: [{ id: "s2", objects: [record("o1")] }] }]) } },
 		{ in: "stage", fields: { light: pick([3, null]) } },
 		{ in: "shotDocument", fields: { frameCount: pick([90, null]) } },
 		{ in: pick(["objects", "characters", "shots"]), order: ["o3", "o1", "c2", "h2", "zz"] },

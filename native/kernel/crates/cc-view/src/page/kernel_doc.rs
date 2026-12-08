@@ -22,18 +22,16 @@ pub fn active_scene(doc: &Value) -> Option<&Value> {
 	}).or(scenes.first())
 }
 
-fn active_scene_mut(doc: &mut Value) -> Option<&mut Value> {
-	let active = doc.path(&["scenes", "activeSceneId"]).cloned();
-	let scenes = doc.get_mut("scenes")?.get_mut("scenes")?.as_arr_mut()?;
-	let at = scenes.iter().position(|s| match (s.get("id"), active.as_ref()) {
+/// Where `active_scene` finds the scene in `doc.scenes.scenes`.
+fn active_scene_index(doc: &Value) -> Option<usize> {
+	let scenes = doc.path(&["scenes", "scenes"]).and_then(Value::as_arr)?;
+	let active = doc.path(&["scenes", "activeSceneId"]);
+	let at = scenes.iter().position(|s| match (s.get("id"), active) {
 		(Some(a), Some(b)) => a == b,
 		(None, None) => true,
 		_ => false,
 	});
-	match at {
-		Some(i) => scenes.get_mut(i),
-		None => scenes.first_mut(),
-	}
+	at.or(if scenes.is_empty() { None } else { Some(0) })
 }
 
 /// `a ?? b` over an optional JSON field.
@@ -260,10 +258,19 @@ pub fn apply_delta(doc: &Value, delta: &Value, revision: Option<f64>) -> Result<
 		}
 	}
 	let mut next = doc.clone();
+	// the JS reads the active scene once, before the changes: a project change that replaces or removes `scenes` leaves
+	// that scene object out of `next`, and the later scene changes edit it there (they do not reach the result)
+	let start = active_scene_index(&next);
+	let mut detached: Option<Value> = None;
 	for change in delta.get("changes").and_then(Value::as_arr).unwrap_or(&[]) {
 		let inn = change.get("in").and_then(Value::as_str).unwrap_or("");
 		if inn == "project" {
 			for (key, value) in change.get("fields").and_then(Value::as_obj).unwrap_or(&[]) {
+				if key == "scenes" && detached.is_none() {
+					if let Some(i) = start {
+						detached = next.path(&["scenes", "scenes"]).and_then(Value::as_arr).and_then(|rows| rows.get(i)).cloned();
+					}
+				}
 				if value.is_null() {
 					next.remove(key);
 				} else {
@@ -272,7 +279,11 @@ pub fn apply_delta(doc: &Value, delta: &Value, revision: Option<f64>) -> Result<
 			}
 			continue;
 		}
-		let Some(scene) = active_scene_mut(&mut next) else { return Err("Cannot read properties of null".into()) };
+		let scene = match (detached.as_mut(), start) {
+			(Some(d), _) => d,
+			(None, Some(i)) => next.get_mut("scenes").and_then(|s| s.get_mut("scenes")).and_then(Value::as_arr_mut).and_then(|rows| rows.get_mut(i)).unwrap(),
+			(None, None) => return Err("Cannot read properties of null".into()),
+		};
 		if inn == "stage" {
 			if defined(scene.get("stage")).is_none() {
 				scene.set("stage", Value::obj::<&str>(vec![]));

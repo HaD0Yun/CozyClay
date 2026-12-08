@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The recorded cases replayed on the Studio page served with the page switch on (COZYCLAY_KERNEL_VIEW=1): the same
-// concrete events as oracle.mjs replay, into a fresh headless Chrome per project, read twice after every step: what
+// concrete events as oracle.mjs replay, into a fresh headless browser per project, read twice after every step: what
 // the three.js viewport shows (page.js STATE, as oracle.mjs writes it) and what the viewport's Rust session shows
 // (window.__cozyclayKernelView, src/kernel/view-shadow.js), which took the same events through the page's own DOM
 // listeners. The session is opened on the page's setup and start state once the project has settled. For a human
