@@ -28,6 +28,9 @@
 // (project-video.cclayproject); the agent's document and session stay without it. <out> must hold no kernel/ of an
 // earlier run. The agent's session log is written where the Studio writes it (<config>/agent-sessions,
 // COZYCLAY_CONFIG_DIR), in the same form.
+// In a human project the kernel makes the script's recipes itself (crate cc-shape; COZYCLAY_JS_SHAPES=1: the host makes
+// them with the Studio's JS functions, as before); result.made counts who made the shapes and the motion answers: the
+// kernel, or the host's JS by kind (a case the kernel leaves to the host, the switch, the writer that runs in the host).
 // Exit codes: 0 the turn(s) ended with a reply and a video, 1 something failed (result.json says what), 2 bad arguments,
 // 3 the named model (or, in a human project, the motion writer's model) is not offered (nothing else is tried).
 import { spawnSync } from "node:child_process";
