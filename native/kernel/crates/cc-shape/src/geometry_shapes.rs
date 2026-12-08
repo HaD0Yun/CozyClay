@@ -474,7 +474,10 @@ pub fn extrude_geometry(part: &Json) -> Geometry {
 		}
 	}
 	let flat: Vec<(usize, usize)> = loops.iter().enumerate().flat_map(|(l, lp)| (0..lp.len()).map(move |i| (l, i))).collect();
+	// Every hole keeps at least three points (the recipe refuses fewer and this path merges none), so the ear
+	// cutter's throw on an empty hole is not reached here.
 	let faces: Vec<[usize; 3]> = crate::three_extrude::triangulate_shape(&loops[0], &loops[1..])
+		.expect("extrude: a hole with points")
 		.into_iter()
 		.map(|face| {
 			let [a, b, c] = face.map(|k| loops[flat[k].0][flat[k].1]);

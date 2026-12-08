@@ -21,19 +21,23 @@ struct Arena {
 	n: Vec<Node>,
 }
 
-/// `earcut(data, holeIndices, dim)`: triangle vertex indices.
-pub fn earcut(data: &[f64], hole_indices: &[usize], dim: usize) -> Vec<usize> {
+/// The JS's `TypeError` where it reads `list.next` of an empty hole (`linkedList` gives `undefined`).
+pub const EMPTY_HOLE: &str = "Cannot read properties of undefined (reading 'next')";
+
+/// `earcut(data, holeIndices, dim)`: triangle vertex indices; `Err` with the JS's message where the JS throws (a
+/// hole with no points).
+pub fn earcut(data: &[f64], hole_indices: &[usize], dim: usize) -> Result<Vec<usize>, String> {
 	let has_holes = !hole_indices.is_empty();
 	let outer_len = if has_holes { hole_indices[0] * dim } else { data.len() };
 	let mut a = Arena { n: Vec::new() };
 	let mut outer_node = a.linked_list(data, 0, outer_len, dim, true);
 	let mut triangles = Vec::new();
 	if outer_node == NIL || a.n[outer_node].next == a.n[outer_node].prev {
-		return triangles;
+		return Ok(triangles);
 	}
 	let (mut min_x, mut min_y, mut inv_size) = (0.0, 0.0, 0.0);
 	if has_holes {
-		outer_node = a.eliminate_holes(data, hole_indices, outer_node, dim);
+		outer_node = a.eliminate_holes(data, hole_indices, outer_node, dim)?;
 	}
 	if data.len() > 80 * dim {
 		min_x = data[0];
@@ -62,7 +66,7 @@ pub fn earcut(data: &[f64], hole_indices: &[usize], dim: usize) -> Vec<usize> {
 		inv_size = if inv_size != 0.0 { 32767.0 / inv_size } else { 0.0 };
 	}
 	a.earcut_linked(outer_node, &mut triangles, dim, min_x, min_y, inv_size, 0);
-	triangles
+	Ok(triangles)
 }
 
 /// `Math.max(a, b)`: NaN wins.
@@ -333,15 +337,18 @@ impl Arena {
 		}
 	}
 
-	fn eliminate_holes(&mut self, data: &[f64], hole_indices: &[usize], outer_node: usize, dim: usize) -> usize {
+	fn eliminate_holes(&mut self, data: &[f64], hole_indices: &[usize], outer_node: usize, dim: usize) -> Result<usize, String> {
 		let mut queue = Vec::new();
 		let len = hole_indices.len();
 		for i in 0..len {
 			let start = hole_indices[i] * dim;
 			let end = if i < len - 1 { hole_indices[i + 1] * dim } else { data.len() };
 			let list = self.linked_list(data, start, end, dim, false);
-			// The JS reads `list.next` of what may be undefined (an empty hole) and throws; the calls here never
-			// hand an empty hole (holes keep at least three points).
+			// The JS reads `list.next` of an empty hole's `undefined` and throws (a frame whose border is half its
+			// smaller side: ExtrudeGeometry merges the hole's four equal points away).
+			if list == NIL {
+				return Err(EMPTY_HOLE.to_string());
+			}
 			if list == self.n[list].next {
 				self.n[list].steiner = true;
 			}
@@ -362,7 +369,7 @@ impl Arena {
 		for &h in &queue {
 			outer_node = self.eliminate_hole(h, outer_node);
 		}
-		outer_node
+		Ok(outer_node)
 	}
 
 	fn compare_xy_slope(&self, a: usize, b: usize) -> f64 {

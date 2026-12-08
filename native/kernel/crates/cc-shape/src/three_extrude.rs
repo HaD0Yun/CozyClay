@@ -86,7 +86,8 @@ pub(crate) fn remove_dup_end_pts(points: &mut Vec<[f64; 2]>) {
 /// `ShapeUtils.triangulateShape(contour, holes)`: triangles as index triples over the contour then the holes.
 /// The JS drops a closing duplicate from the arrays it is handed (in place); this works on copies, and a caller
 /// that reads its arrays after the call applies `remove_dup_end_pts` itself.
-pub fn triangulate_shape(contour: &[[f64; 2]], holes: &[Vec<[f64; 2]>]) -> Vec<[usize; 3]> {
+/// `Err` with the JS's message where the ear cutter throws.
+pub fn triangulate_shape(contour: &[[f64; 2]], holes: &[Vec<[f64; 2]>]) -> Result<Vec<[usize; 3]>, String> {
 	let mut vertices: Vec<f64> = Vec::new();
 	let mut hole_indices: Vec<usize> = Vec::new();
 	let mut contour = contour.to_vec();
@@ -108,8 +109,8 @@ pub fn triangulate_shape(contour: &[[f64; 2]], holes: &[Vec<[f64; 2]>]) -> Vec<[
 			vertices.push(p[1]);
 		}
 	}
-	let triangles = crate::earcut::earcut(&vertices, &hole_indices, 2);
-	triangles.chunks(3).filter(|t| t.len() == 3).map(|t| [t[0], t[1], t[2]]).collect()
+	let triangles = crate::earcut::earcut(&vertices, &hole_indices, 2)?;
+	Ok(triangles.chunks(3).filter(|t| t.len() == 3).map(|t| [t[0], t[1], t[2]]).collect())
 }
 
 fn js_max(a: f64, b: f64) -> f64 {
@@ -147,8 +148,9 @@ fn merge_overlapping_points(points: &mut Vec<[f64; 2]>) {
 }
 
 /// `new ExtrudeGeometry(shape, { depth, bevelEnabled: false, steps })`: non-indexed, position and uv from the
-/// world UV generator, then `computeVertexNormals()`; group 0 the lids, group 1 the side walls.
-pub fn extrude_geometry(shape: &Shape, depth: f64, steps: usize) -> Geometry {
+/// world UV generator, then `computeVertexNormals()`; group 0 the lids, group 1 the side walls. `Err` with the
+/// JS's message where the JS throws.
+pub fn extrude_geometry(shape: &Shape, depth: f64, steps: usize) -> Result<Geometry, String> {
 	let mut vertices_array: Vec<f64> = Vec::new();
 	let mut uv_array: Vec<f64> = Vec::new();
 	let mut groups = Vec::new();
@@ -175,7 +177,7 @@ pub fn extrude_geometry(shape: &Shape, depth: f64, steps: usize) -> Geometry {
 	}
 	let vlen = vertices.len();
 	// (the bevel vectors the JS computes here are read only with a bevel)
-	let faces = triangulate_shape(&contour, &holes);
+	let faces = triangulate_shape(&contour, &holes)?;
 	remove_dup_end_pts(&mut contour);
 	for h in holes.iter_mut() {
 		remove_dup_end_pts(h);
@@ -268,5 +270,5 @@ pub fn extrude_geometry(shape: &Shape, depth: f64, steps: usize) -> Geometry {
 	g.set_attribute("position", f32_attribute(&vertices_array, 3));
 	g.set_attribute("uv", f32_attribute(&uv_array, 2));
 	g.compute_vertex_normals();
-	g
+	Ok(g)
 }

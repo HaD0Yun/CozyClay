@@ -23,10 +23,26 @@ fn raw_geometry() {
 	for set in ["objects", "calls", "csg"] {
 		let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| each_case(set, true, |_, case, out| {
 			for row in traced_parts(case) {
-				let Some(js) = row.get("raw").and_then(Tv::geometry) else { continue };
+				let Some(raw) = row.get("raw") else { continue };
 				let id = row.get("id").and_then(Tv::str).unwrap();
 				let part = expanded_part(case, id).unwrap();
 				let shape = part.get("shape").and_then(cc_shape::Json::as_str).unwrap();
+				let Some(js) = raw.geometry() else {
+					// The JS threw: the Rust answers the same message as an error.
+					let Some(threw) = raw.get("threw").and_then(Tv::str) else { continue };
+					if matches!(shape, "lathe" | "tube" | "loft" | "convex") {
+						continue;
+					}
+					let entry = tally.entry(format!("{set} {shape} (JS threw)")).or_default();
+					match cc_shape::part_geometry::build_raw(&part) {
+						Err(text) if text == threw => entry.0 += 1,
+						other => {
+							entry.1 += 1;
+							out.push(format!("/{id}/raw: the JS threw {threw:?}, the Rust gave {}", match other { Ok(_) => "a geometry".to_string(), Err(t) => format!("{t:?}") }));
+						}
+					}
+					continue;
+				};
 				let built = std::time::Instant::now();
 				let mine = match shape {
 					// lathe and tube: the points come from the trace (lane shapes-recipe's functions)
@@ -38,7 +54,14 @@ fn raw_geometry() {
 					}
 					// loft and convex are lane shapes-cut's
 					"loft" | "convex" => continue,
-					_ => cc_shape::part_geometry::build_raw(&part).expect("a builder"),
+					_ => match cc_shape::part_geometry::build_raw(&part) {
+						Ok(g) => g,
+						Err(text) => {
+							tally.entry(format!("{set} {shape}")).or_default().1 += 1;
+							out.push(format!("/{id}/raw: the JS built a geometry, the Rust gave {text:?}"));
+							continue;
+						}
+					},
 				};
 				building += built.elapsed();
 				let mut part_out = Vec::new();
@@ -79,7 +102,7 @@ fn earcut_generated() {
 		let data = nums(case.get("data").unwrap());
 		let holes: Vec<usize> = nums(case.get("holes").unwrap()).into_iter().map(|h| h as usize).collect();
 		let js: Vec<usize> = nums(case.get("triangles").unwrap()).into_iter().map(|t| t as usize).collect();
-		if cc_shape::earcut::earcut(&data, &holes, 2) == js { same += 1 } else { differ.push(k) }
+		if cc_shape::earcut::earcut(&data, &holes, 2) == Ok(js) { same += 1 } else { differ.push(k) }
 	}
 	eprintln!("solids-earcut generated: same {same} differ {}", differ.len());
 	assert!(differ.is_empty(), "differ: {differ:?}");

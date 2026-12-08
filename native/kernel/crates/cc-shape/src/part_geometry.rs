@@ -97,8 +97,9 @@ fn torus_part_geometry(part: &Json) -> Geometry {
 	geometry
 }
 
-/// A rectangular ring in the x/y plane, `border` metres wide, size z deep.
-fn frame_geometry(part: &Json) -> Geometry {
+/// A rectangular ring in the x/y plane, `border` metres wide, size z deep. `Err` with the JS's message where
+/// ExtrudeGeometry throws (a border of half the smaller side, after the recipe rounds it, closes the hole to a point).
+fn frame_geometry(part: &Json) -> Result<Geometry, String> {
 	let [w, h, d] = size(part);
 	let border = num(part, "border");
 	let (outer_x, outer_y) = (w / 2.0, h / 2.0);
@@ -107,9 +108,9 @@ fn frame_geometry(part: &Json) -> Geometry {
 		outline: vec![[-outer_x, -outer_y], [outer_x, -outer_y], [outer_x, outer_y], [-outer_x, outer_y]],
 		holes: vec![vec![[-inner_x, -inner_y], [-inner_x, inner_y], [inner_x, inner_y], [inner_x, -inner_y]]],
 	};
-	let mut geometry = extrude_geometry(&shape, d, 1);
+	let mut geometry = extrude_geometry(&shape, d, 1)?;
 	geometry.translate(0.0, 0.0, -d / 2.0);
-	geometry
+	Ok(geometry)
 }
 
 /// The shape's geometry before detail (`BUILDERS[part.shape](part)`). Lathe, tube, loft and convex take their
@@ -122,7 +123,7 @@ pub fn build_raw(part: &Json) -> Result<Geometry, String> {
 		Some("box") => Ok(box_part_geometry(part)),
 		Some("cylinder") => Ok(cylinder_part_geometry(part)),
 		Some("torus") => Ok(torus_part_geometry(part)),
-		Some("frame") => Ok(frame_geometry(part)),
+		Some("frame") => frame_geometry(part),
 		Some("lathe") => Ok(geometry_shapes::lathe_geometry_with(part, &|steps| crate::shapes_curved::lathe_rows(part, steps))),
 		Some("tube") => Ok(geometry_shapes::tube_geometry_with(part, &|steps| crate::shapes_curved::tube_centre(part, steps), &|centre| crate::shapes_curved::tube_radii(part, centre))),
 		Some("extrude") => Ok(geometry_shapes::extrude_geometry(part)),
