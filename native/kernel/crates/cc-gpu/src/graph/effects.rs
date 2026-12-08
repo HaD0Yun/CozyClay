@@ -188,6 +188,9 @@ fn meshes(list: &DrawList) -> Vec<Mesh<'_>> {
 pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 	let list = f.list;
 	let Some(scene) = f.scene.as_ref() else { return Ok(()) };
+	// every effect material the device left to this pass is drawn here (one of no instances as nothing, as the JS's
+	// count 0); one without its instance data keeps its own name in `skipped`
+	r.skipped.retain(|(name, _)| !name.ends_with(effect_programs::EFFECTS_PASS));
 	let todo = meshes(list);
 	if todo.is_empty() {
 		return Ok(());
@@ -301,7 +304,6 @@ pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 		queue.submit([enc.finish()]);
 		Ok(())
 	})?;
-	r.skipped.retain(|(name, _)| !(name.starts_with(PARTICLES) || name.starts_with(RIBBONS)));
 	f.log.push(("effects", format!("effects pass drew {particles} particles and {quads} ribbon quads")));
 	Ok(())
 }

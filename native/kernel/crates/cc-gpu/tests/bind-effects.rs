@@ -82,6 +82,12 @@ fn frames() {
 			if std::env::var("CC_EFFECTS_NO_FINISH").is_ok() {
 				list.look.passes.clear();
 			}
+			// CC_EFFECTS_NO_HALO: the glow halos (additive sprites, object-glow.js makeHalo) left out, to measure what
+			// they change against the JS (the pixels on and off differ)
+			if std::env::var("CC_EFFECTS_NO_HALO").is_ok() {
+				let halo: Vec<bool> = list.materials.iter().map(|m| matches!(m, Material::Sprite { base, .. } if base.blend == Blend::Additive)).collect();
+				list.items.retain(|it| !it.materials.iter().any(|m| halo.get(m.0 as usize).copied().unwrap_or(false)));
+			}
 			let target = target_of(&cap);
 			let (pixels, note) = match cap.pass.as_deref() {
 				Some("depth") => {
@@ -99,7 +105,8 @@ fn frames() {
 			if bound > 0 {
 				effect_frames += 1;
 			}
-			Ok(format!("{bound} effect nodes bound; {note}; {} transparent items three draws after an effect mesh", after_effects(&list)))
+			let skipped = if r.skipped.is_empty() { String::new() } else { format!("; skipped {:?}", r.skipped) };
+			Ok(format!("{bound} effect nodes bound; {note}; {} transparent items three draws after an effect mesh{skipped}", after_effects(&list)))
 		})();
 		match result {
 			Ok(note) => {

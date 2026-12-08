@@ -34,6 +34,9 @@ pub const PER_ROW: u32 = 16;
 /// The program names an effect mesh's material carries (`effect_meshes`).
 pub const PARTICLES: &str = "effects/particles";
 pub const RIBBONS: &str = "effects/ribbons";
+/// The tail of the name the device gives an effect material it leaves to the effects pass (`GpuRenderer::skipped`);
+/// the pass takes exactly these names off.
+pub const EFFECTS_PASS: &str = "(the effects pass)";
 
 /// The body after the device's prelude (and, in the device, the lit programs' functions; in the effects pass
 /// `device::LIGHTS_PRELUDE` only). `depth_ramp` is render-passes.js DEPTH_RAMP (passes.rs) put before it.
@@ -280,10 +283,10 @@ pub fn draw_of(name: &str, base: &MaterialBase, uniforms: &[(String, Param)], li
 	if effects_off() {
 		return Some(Err(format!("{name} (effects off)")));
 	}
-	if ufloat(uniforms, "passDepth", 0.0) <= 0.5 {
-		return Some(Err(format!("{name} (the effects pass)")));
-	}
 	let Some(data) = utexture(uniforms, "instances") else { return Some(Err(format!("{name} without its instance data"))) };
+	if ufloat(uniforms, "passDepth", 0.0) <= 0.5 {
+		return Some(Err(format!("{name} {EFFECTS_PASS}")));
+	}
 	let p = params(name, base, uniforms, 0.0);
 	Some(Ok(DrawOf::new(Program::Slot(4), base.clone(), p, [utexture(uniforms, "map"), Some(data), None, None, None, None])))
 }

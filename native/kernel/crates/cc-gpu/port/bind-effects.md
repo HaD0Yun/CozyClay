@@ -103,3 +103,14 @@ by the toon slot (bind-finish) as before.
 | `effects/simulate.js`, `effects/state.js` | kept (studio-app-binding.js, motion tests) |
 
 No switch belongs to this part: the effects are drawn when the list has them.
+
+## Review
+
+- `GpuRenderer::skipped`: the device names an effect material without instance data by that reason; the effects
+  pass takes off exactly the names left to it (`effect_programs::EFFECTS_PASS`), also when every effect mesh is
+  empty. Frames unchanged (57 of 57 byte-equal); no capture of the 31 effect documents reports a skipped name.
+- Measured with bind-finish's toon slot laid over (box, against js-box): 48 of 150 pass (39 with the pass off);
+  92 frames nearer the JS, 4 farther by at most 0.003 mean d.
+- Glow halos (43 documents, 216 captures; `CC_EFFECTS_NO_HALO` in tests/bind-effects.rs): the pixels the halos
+  change are nearer the JS in 71, farther in 16 (the additive halo over a background that already differs), the
+  same in 122.
