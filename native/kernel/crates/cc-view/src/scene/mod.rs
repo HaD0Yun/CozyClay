@@ -43,6 +43,8 @@ pub mod three_object;
 pub mod three_geometry;
 pub mod convex_hull;
 pub mod looks;
+pub mod earcut;
+pub mod text_geometry;
 pub mod build;
 #[cfg(test)]
 mod oracle_scene;

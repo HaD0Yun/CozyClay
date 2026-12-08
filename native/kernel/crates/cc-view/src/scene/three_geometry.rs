@@ -604,26 +604,18 @@ fn area(contour: &[[f64; 2]]) -> f64 {
 	a * 0.5
 }
 
-/// ShapeGeometry(shape, curveSegments). The contour is triangulated by ear clipping over the outline (the JS uses
-/// earcut: the same triangle count and the same covered area for the convex outlines the draw makes, not the same
-/// triangle order; listed in the handoff).
+/// ShapeGeometry(shape, curveSegments): the outline (clockwise), its duplicate end point dropped
+/// (ShapeUtils.triangulateShape), triangulated by earcut.
 pub fn shape_geometry(shape: &Shape, curve_segments: u32) -> Geometry {
 	let mut contour = shape.points(curve_segments);
-	if area(&contour) < 0.0 {
-		// clockwise: kept as it is
-	} else {
+	if !(area(&contour) < 0.0) {
 		contour.reverse();
 	}
-	// ShapeUtils.triangulateShape: removeDupEndPts on the contour (in place)
 	if contour.len() > 2 && contour[contour.len() - 1] == contour[0] {
 		contour.pop();
 	}
-	let n = contour.len() as u32;
-	let mut indices = Vec::new();
-	// earcut gives the triangles of the outline; a fan over a convex outline covers it the same
-	for i in 1..n.saturating_sub(1) {
-		indices.extend_from_slice(&[0, i, i + 1]);
-	}
+	let flat: Vec<f64> = contour.iter().flat_map(|p| [p[0], p[1]]).collect();
+	let indices = super::earcut::earcut(&flat, &[]);
 	let mut vertices = Vec::new();
 	let mut normals = Vec::new();
 	let mut uvs = Vec::new();

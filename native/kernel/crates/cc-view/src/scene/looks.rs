@@ -322,6 +322,14 @@ mod tests {
 				println!("{d:?}");
 				differ += 1;
 			}
+			// vertex by vertex and index by index: the same triangles in the same order
+			let idx = Value::Arr(got.geometry.index.as_ref().map(|ix| ix.iter().map(|&v| Value::Num(v as f64)).collect()).unwrap_or_default());
+			let want_idx = w.get("index").cloned().filter(|v| !v.is_null()).unwrap_or(Value::Arr(vec![]));
+			let pos = Value::Arr(got.geometry.position.iter().flat_map(|p| p.iter().map(|v| Value::Num(*v as f64))).collect());
+			if let Some(d) = diff(&want_idx, &idx, &format!("cube[{i}].index"), 0.0).or_else(|| diff(w.get("positions").unwrap(), &pos, &format!("cube[{i}].positions"), 0.0)) {
+				println!("{d:?}");
+				differ += 1;
+			}
 		}
 		for (k, gm) in [
 			("box", g::box_geometry(0.2095, 0.224, 0.2023).translate(0.0, 1.6, 0.01)),

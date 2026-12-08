@@ -177,27 +177,46 @@ mod text {
 		let value = text.get("value").and_then(Value::as_str).unwrap_or("");
 		depth > 0.0 && value.chars().all(|c| c == '\n' || (32..=126).contains(&(c as u32)))
 	}
-	/// textLayout: (width, height).
-	pub fn layout(text: &Value) -> (f64, f64) {
+	/// textLayout: (width, height, rows as (text, x, baseline)).
+	pub fn layout(text: &Value) -> (f64, f64, Vec<(String, f64, f64)>) {
 		let size = text.get("size").and_then(Value::as_f64).unwrap_or(0.3);
 		let value = text.get("value").and_then(Value::as_str).unwrap_or("Text");
 		let lines: Vec<&str> = value.split('\n').collect();
 		let widths: Vec<f64> = lines.iter().map(|l| l.chars().fold(0.0, |s, c| s + advance(c)) * size).collect();
 		let width = widths.iter().copied().fold(size * 0.2, f64::max);
 		let height = (lines.len() as f64 - 1.0) * LINE_PITCH * size + ((ASCENT + DESCENT) / RESOLUTION) * size;
-		(width, height)
+		let align = text.get("align").and_then(Value::as_str).unwrap_or("center");
+		let descent = (DESCENT / RESOLUTION) * size;
+		let rows = lines
+			.iter()
+			.enumerate()
+			.map(|(i, line)| {
+				let x = if align == "left" { -width / 2.0 } else if align == "right" { width / 2.0 - widths[i] } else { -widths[i] / 2.0 };
+				(line.to_string(), x, descent + (lines.len() as f64 - 1.0 - i as f64) * LINE_PITCH * size)
+			})
+			.collect();
+		(width, height, rows)
 	}
 }
 
 /// text/text-object.jsx `TextObject`: the flat card (solid letters are not ported).
 fn text_object(graph: &mut Graph, parent: usize, object: &Value) {
 	let text = object.get("text").unwrap_or(&Value::Null);
-	if text::is_solid(text) {
-		todo!("screen-scene: text/text-object.jsx SolidText (TextGeometry over the bundled typeface)");
-	}
-	let (width, height) = text::layout(text);
-	let gid = graph.geometry(g::plane_geometry(width, height));
+	let (width, height, rows) = text::layout(text);
 	let color = object.get("autoColor").filter(|v| !v.is_null()).or(object.get("color")).cloned().unwrap_or(Value::Null);
+	if text::is_solid(text) {
+		// SolidText: one extruded line per row with text, moved onto its left edge and baseline, centred in depth
+		let size = text.get("size").and_then(Value::as_f64).unwrap_or(0.3);
+		let depth = text.get("depth").and_then(Value::as_f64).unwrap_or(0.0);
+		for (row, x, baseline) in rows.iter().filter(|(r, _, _)| !r.trim().is_empty()) {
+			let geometry = super::text_geometry::text_geometry(row, size, depth, 6).translate(*x, *baseline, -depth / 2.0);
+			let gid = graph.geometry(geometry);
+			let mat = Mat::new("MeshStandardMaterial", "src/text/text-object.jsx#SolidText", vec![("color", color.clone()), ("roughness", Value::Num(0.82)), ("metalness", Value::Num(0.0))]);
+			graph.add(parent, Node::item("Mesh", gid, vec![mat]).shadows(true, true));
+		}
+		return;
+	}
+	let gid = graph.geometry(g::plane_geometry(width, height));
 	let mat = Mat::new("MeshStandardMaterial", "src/text/text-object.jsx#FlatText", vec![("color", color), ("roughness", Value::Num(0.82)), ("metalness", Value::Num(0.0)), ("alphaTest", Value::Num(0.15))]);
 	graph.add(parent, Node::item("Mesh", gid, vec![mat]).at([0.0, height / 2.0, 0.0]).shadows(true, true));
 }
