@@ -99,7 +99,17 @@ pub fn check_observation(k: &mut Kernel, obs: &Value) {
 	let pending = lines.iter().filter(|l| l.starts_with("motion asks not made yet: ")).count();
 	let waiting = cc_lang::human::asks_of(&d).unwrap().iter().filter(|a| a.status == cc_lang::human::AskStatus::Asked && !asks.iter().any(|w| w.get("id").and_then(Value::as_str) == Some(&a.id))).count();
 	assert_eq!(pending, usize::from(waiting > 0), "{t}");
-	let fact_lines = lines.len() - 1 - r.get("notes").and_then(Value::as_arr).unwrap().len() - r.get("queries").and_then(Value::as_arr).unwrap().len() - r.get("notMeasured").and_then(Value::as_arr).unwrap().len() - usize::from(!earlier.is_empty()) - asks.len() - pending;
+	// the view facts left out: one line, which says each shot's count as the JSON field holds it
+	let left = r.get("viewsLeftOut").and_then(Value::as_arr).map(|a| a.to_vec()).unwrap_or_default();
+	let left_lines: Vec<&&str> = lines.iter().filter(|l| l.starts_with("view notes left out: ")).collect();
+	assert_eq!(left_lines.len(), usize::from(!left.is_empty()), "{t}");
+	for row in &left {
+		let who = row.get("name").or_else(|| row.get("shot")).and_then(Value::as_str).unwrap();
+		let n = row.get("things").and_then(Value::as_f64).unwrap();
+		assert!(n >= 1.0 && left_lines[0].contains(&format!("{who} {n} thing")), "{t}");
+		assert!(left_lines[0].contains(&format!("inspect({who})")), "each shot with things left out is named in an inspect: {t}");
+	}
+	let fact_lines = lines.len() - 1 - r.get("notes").and_then(Value::as_arr).unwrap().len() - r.get("queries").and_then(Value::as_arr).unwrap().len() - r.get("notMeasured").and_then(Value::as_arr).unwrap().len() - usize::from(!earlier.is_empty()) - asks.len() - pending - left_lines.len();
 	assert_eq!(fact_lines, facts.len(), "one text line per new fact: {t}");
 }
 

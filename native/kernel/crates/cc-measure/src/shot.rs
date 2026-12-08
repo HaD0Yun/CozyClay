@@ -1057,6 +1057,105 @@ pub fn visible_people(doc: &Document) -> Vec<CharacterRecord> {
 	doc.characters().into_iter().filter(|c| c.is_box_person() && !c.hidden).collect()
 }
 
+// ---- Which things a shot's camera is in or looks through (the eval answer's choice of `view` facts, CONTRACT.md 20)
+
+/// The lowest and highest corner of boxes, none for no box.
+fn bounds_of_solids<'s>(solids: impl Iterator<Item = &'s SolidBox>) -> Option<(V3, V3)> {
+	let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+	for s in solids {
+		let (a, b) = s.aabb();
+		for k in 0..3 {
+			lo[k] = lo[k].min(a[k]);
+			hi[k] = hi[k].max(b[k]);
+		}
+	}
+	lo[0].is_finite().then_some((lo, hi))
+}
+
+/// Whether the segment from `a` to `b` meets the axis-aligned box [lo, hi] (its ends included).
+fn segment_meets(a: V3, b: V3, lo: V3, hi: V3) -> bool {
+	let (mut t0, mut t1) = (0.0f64, 1.0f64);
+	for k in 0..3 {
+		let d = b[k] - a[k];
+		if d.abs() < 1e-12 {
+			if a[k] < lo[k] || a[k] > hi[k] {
+				return false;
+			}
+			continue;
+		}
+		let (mut u, mut v) = ((lo[k] - a[k]) / d, (hi[k] - a[k]) / d);
+		if u > v {
+			std::mem::swap(&mut u, &mut v);
+		}
+		t0 = t0.max(u);
+		t1 = t1.min(v);
+		if t0 > t1 {
+			return false;
+		}
+	}
+	true
+}
+
+/// The things of `view` (every named object, as `seen_at` takes them) whose bounds hold the camera, or meet the
+/// sight line from the camera to the middle of a shown person or of a subject of the shot, at any of the shot's
+/// sampled frames: what the camera is inside (a room around it) or looks through (a doorway, the gap between two
+/// shelves, a car's window). Record ids in document order. Bounds are the world box of all the thing's parts at that
+/// frame, so a gap between its parts counts as part of it. A frame whose camera cannot be sampled adds none.
+pub fn sight_things(doc: &Document, set: &Set, shot: &ShotRecord, extra: &[u32]) -> Vec<String> {
+	let world = if doc.form() == cc_doc::model::Form::Human { crate::body::World::of(doc).ok() } else { None };
+	let mut hit = vec![false; set.objects.len()];
+	for frame in sampled_frames(shot, extra) {
+		let (moved, figures) = match &world {
+			Some(w) => (Some(w.set_at(frame)), w.figures_at(frame)),
+			None => (None, Vec::new()),
+		};
+		let set = moved.as_ref().unwrap_or(set);
+		let Ok(cam) = camera::camera_of_shot(doc, shot, frame as f64) else { continue };
+		let eye: V3 = cam.position;
+		// the middle of each shown person and rig figure, and of each subject that is an object
+		let mut targets: Vec<V3> = Vec::new();
+		let middle = |(lo, hi): (V3, V3)| [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0];
+		for c in doc.characters().iter().filter(|c| !c.hidden) {
+			if c.is_box_person() {
+				if let Some(s) = path::person_solid(&path::root_path(c, frame as f64), path::scale_of(c)) {
+					targets.extend(bounds_of_solids(std::iter::once(&s)).map(middle));
+				}
+			} else if let Some((_, solids)) = figures.iter().find(|(id, _)| *id == c.id) {
+				targets.extend(bounds_of_solids(solids.iter()).map(middle));
+			}
+		}
+		for id in &shot.subject_ids {
+			if let Some(index) = set.objects.iter().position(|o| o.id == *id) {
+				targets.extend(bounds_of_solids(set.boxes.iter().filter(|b| b.object == index).map(|b| &b.solid)).map(middle));
+			}
+		}
+		for (index, o) in set.objects.iter().enumerate() {
+			if hit[index] || o.name.is_empty() || o.name == o.id {
+				continue;
+			}
+			let Some((lo, hi)) = bounds_of_solids(set.boxes.iter().filter(|b| b.object == index).map(|b| &b.solid)) else { continue };
+			let holds = (0..3).all(|k| eye[k] >= lo[k] && eye[k] <= hi[k]);
+			hit[index] = holds || targets.iter().any(|t| segment_meets(eye, *t, lo, hi));
+		}
+	}
+	set.objects.iter().zip(hit).filter(|(_, h)| *h).map(|(o, _)| o.id.clone()).collect()
+}
+
+/// A `view` fact listing out-of-frame things of a shot (as `shot_facts` writes it) for the things `ids` alone, in
+/// the order given: `not in frame: door, lamp` with the fields `inFrame: false`, `where`, `things`.
+pub fn out_of_frame_fact(doc: &Document, shot_id: &str, frames: (u32, u32), place: &str, ids: &[String]) -> Fact {
+	let set = Set::of(doc);
+	let words = Words::new(doc, &set);
+	let lead = match place {
+		"behind" => "behind the camera",
+		"around" => "the camera is inside",
+		_ => "not in frame",
+	};
+	let names: Vec<String> = ids.iter().map(|id| words.thing(id)).collect();
+	let data = Value::obj(vec![("inFrame", Value::Bool(false)), ("where", Value::str(place)), ("things", Value::Arr(ids.iter().map(|id| Value::str(id.clone())).collect()))]);
+	Fact { kind: FactKind::View, subject: shot_id.to_string(), frames, text: format!("{lead}: {}", names.join(", ")), data }
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;

@@ -388,7 +388,9 @@ impl Session {
 			ask.result = Some(result.clone());
 			ask.took = took.iter().map(|id| (id.clone(), cc_lang::human::take_id(doc, id))).collect();
 			cc_lang::human::set_asks(doc, &asks)?;
-			observe::observe_motion(doc, &asks[at], &took, &reframed, measure.as_ref(), told)
+			// the objects the install's records added or changed: the things the bodies handle
+			let wrote: Vec<String> = doc.objects().into_iter().filter(|o| was.object_value(&o.id) != doc.object_value(&o.id)).map(|o| o.id).collect();
+			observe::observe_motion(doc, &asks[at], &took, &wrote, &reframed, measure.as_ref(), told)
 		})?;
 		let mut observation = observation;
 		observation.set("revision", Value::num(self.store.revision() as f64));
