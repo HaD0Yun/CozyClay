@@ -158,24 +158,71 @@ fn fade_items(list: &mut DrawList, owners: &[Value], fade: &[String]) -> usize {
 	let mut faded = 0;
 	for i in 0..list.items.len() {
 		let owned = owner_of(owners, list.items[i].pick.0).and_then(|o| o.get("sceneObjectId")).and_then(Value::as_str).is_some_and(|id| fade.iter().any(|f| f == id));
-		if !owned {
+		if !owned || !is_mesh(list, i) {
 			continue;
 		}
 		let mut made = Vec::with_capacity(list.items[i].materials.len());
-		for id in &list.items[i].materials {
-			let Some(m) = list.materials.get(id.0 as usize) else { continue };
-			let mut see = m.clone();
-			let base = base_mut(&mut see);
-			base.transparent = true;
-			base.opacity *= FADE_OPACITY;
-			base.depth_write = false;
-			list.materials.push(see);
-			made.push(cc_gpu::frame::MaterialId((list.materials.len() - 1) as u32));
+		for k in 0..list.items[i].materials.len() {
+			let was = list.items[i].materials[k];
+			if (was.0 as usize) < list.materials.len() {
+				made.push(push_faded(list, was));
+			}
 		}
 		list.items[i].materials = made;
 		faded += 1;
 	}
 	faded
+}
+
+/// three's `node.isMesh` of a drawn item (a Mesh, SkinnedMesh or InstancedMesh: triangles, no sprite material), which
+/// capture-fade.js `withFaded` and pose-fade.js `applyPoseFade` ask before they touch a node's materials: a line,
+/// points or a sprite (object-glow.js's halo) keeps its own.
+pub fn is_mesh(list: &DrawList, item: usize) -> bool {
+	let it = &list.items[item];
+	let triangles = list.meshes.get(it.mesh.0 as usize).is_none_or(|m| matches!(m.topology, None | Some(Topology::Triangles)));
+	triangles && !it.materials.iter().any(|id| matches!(list.materials.get(id.0 as usize), Some(Material::Sprite { .. })))
+}
+
+/// capture-fade.js `withFaded`'s `see(m)`: `m.clone()`, transparent, `FADE_OPACITY` of its opacity, no depth write.
+/// three's `Material.clone()` does not copy `onBeforeCompile` (lookMaterial's pattern: the pattern program's material
+/// keeps its lit numbers alone, `lookTile` 0 and no `lookMap`), and `MeshStandardMaterial.copy` resets `defines` (the
+/// finish's surface look). Answers the copy and whether it is such a lit material (for `Extras::stock_look`).
+pub fn faded_copy(m: &Material) -> (Material, bool) {
+	let mut see = m.clone();
+	let lit = stock_copy(&mut see);
+	let base = base_mut(&mut see);
+	base.transparent = true;
+	base.opacity *= FADE_OPACITY;
+	base.depth_write = false;
+	(see, lit)
+}
+
+/// [`faded_copy`] of the list's material `was`, added to the list: a lit copy is marked `Extras::stock_look`, and it
+/// keeps the studio room reflection its source had on a bare stage (`Extras::reflect_when_bare`): material-look.js
+/// sets `envMap` in the material's own `onBeforeRender`, which the clone does not carry, but the clone copies the
+/// `envMap` and `envMapIntensity` the source was last drawn with (the Studio has drawn it before a capture).
+pub fn push_faded(list: &mut DrawList, was: cc_gpu::frame::MaterialId) -> cc_gpu::frame::MaterialId {
+	let (see, lit) = faded_copy(&list.materials[was.0 as usize]);
+	list.materials.push(see);
+	let id = cc_gpu::frame::MaterialId((list.materials.len() - 1) as u32);
+	if lit {
+		list.ext.stock_look.push(id);
+	}
+	if let Some(&(_, k)) = list.ext.reflect_when_bare.iter().find(|(m, _)| *m == was) {
+		list.ext.reflect_when_bare.push((id, k));
+	}
+	id
+}
+
+fn stock_copy(m: &mut Material) -> bool {
+	match m {
+		Material::Standard { .. } | Material::Physical { .. } => true,
+		Material::Program { program, uniforms, .. } if program == cc_gpu::stage_set::PATTERN_PROGRAM => {
+			uniforms.retain(|(k, _)| !matches!(k.as_str(), "lookMap" | "lookTile" | "lookExtent" | "lookGrain" | "lookAmount" | "lookMask"));
+			true
+		}
+		_ => false,
+	}
 }
 
 /// The draw list of a still and what the binding did: the export's list through the still's camera, its faded bodies

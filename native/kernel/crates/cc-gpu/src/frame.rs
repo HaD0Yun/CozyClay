@@ -549,6 +549,10 @@ pub struct Extras {
 	/// lane dev-surface: material-look.js `reflectWhenBare(env)`, by material: the strength (the preset's `env`) at
 	/// which the material reflects the studio room (`pmrem::room_environment`) while the scene has no environment.
 	pub reflect_when_bare: Vec<(MaterialId, f32)>,
+	/// lane device-rest: materials drawn as three's `Material.clone()` leaves a lit material (capture-fade.js
+	/// `withFaded`): `MeshStandardMaterial.copy` resets `defines`, so the finish's surface look (stage-finish-surface.js
+	/// defines) is not on them, and the copy has no `onBeforeCompile`, so no pattern.
+	pub stock_look: Vec<MaterialId>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------

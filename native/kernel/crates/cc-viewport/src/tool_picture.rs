@@ -19,7 +19,7 @@
 //!   other record's drawn node, its `ownerOf` naming any figure's node "character": studio-closeup.js `within`).
 use crate::picture::{export_camera, View};
 use cc_doc::json::Value;
-use cc_gpu::frame::{DrawList, Material, Projection};
+use cc_gpu::frame::{DrawList, Projection};
 use cc_view::camera::controls::update_world;
 use cc_view::camera::three_math::{orthographic_projection, perspective_projection};
 use cc_view::scene::{EditorShow, SceneDraw};
@@ -40,8 +40,6 @@ pub struct Given {
 	pub only: Option<Vec<String>>,
 }
 
-/// capture-fade.js `FADE_OPACITY`.
-pub const FADE_OPACITY: f32 = 0.18;
 /// The Studio's plan camera height and planes (App.jsx `<OrthographicCamera near 0.1 far 80 position [0, 24, 0]>`).
 const PLAN_HEIGHT: f64 = 24.0;
 const PLAN_NEAR: f64 = 0.1;
@@ -151,12 +149,6 @@ pub fn projection_of(cam: &CamState) -> Option<Projection> {
 	Some(Projection::Orthographic { left: b[0] as f32, right: b[1] as f32, top: b[2] as f32, bottom: b[3] as f32, near: cam.near as f32, far: cam.far as f32, zoom: cam.zoom as f32 })
 }
 
-fn base_mut(m: &mut Material) -> &mut cc_gpu::frame::MaterialBase {
-	match m {
-		Material::Standard { base, .. } | Material::Physical { base, .. } | Material::Basic { base, .. } | Material::Normal { base, .. } | Material::Matcap { base, .. } | Material::Line { base, .. } | Material::Sprite { base, .. } | Material::Program { base, .. } => base,
-	}
-}
-
 /// `fade` and `only` of a given camera over the picture's list: an item's record by its pick (cc-view numbers an
 /// item's pick from 1 in draw order; the binding keeps it on every item it makes from one). `fade` matches scene
 /// object ids only (`withFaded`); `only` keeps an object's nodes by its id and a figure's nodes only when it lists the
@@ -177,7 +169,7 @@ pub fn stage(list: &mut DrawList, draw: &SceneDraw, given: &Given) {
 		}
 		// capture-fade.js `withFaded`: only the groups tagged with a scene object's id
 		let Some(id) = object else { continue };
-		if !given.fade.iter().any(|f| f == id) {
+		if !given.fade.iter().any(|f| f == id) || !crate::capture::is_mesh(list, i) {
 			continue;
 		}
 		for k in 0..list.items[i].materials.len() {
@@ -185,13 +177,7 @@ pub fn stage(list: &mut DrawList, draw: &SceneDraw, given: &Given) {
 			let made = match faded.iter().find(|(from, _)| *from == was) {
 				Some((_, to)) => *to,
 				None => {
-					let mut m = list.materials[was as usize].clone();
-					let base = base_mut(&mut m);
-					base.transparent = true;
-					base.opacity *= FADE_OPACITY;
-					base.depth_write = false;
-					list.materials.push(m);
-					let to = (list.materials.len() - 1) as u32;
+					let to = crate::capture::push_faded(list, cc_gpu::frame::MaterialId(was)).0;
 					faded.push((was, to));
 					to
 				}
