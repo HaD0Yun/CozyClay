@@ -15,7 +15,6 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(fileURLToPath(new URL("../../../../..", import.meta.url)));
 const cuts = await import(resolve(ROOT, "src/cuts.js"));
 const move = await import(resolve(ROOT, "src/camera-move.js"));
-const lens = await import(resolve(ROOT, "src/shot-lens.js"));
 const block = await import(resolve(ROOT, "src/camera-block.js"));
 const [outDir, perArg, seedArg] = process.argv.slice(2);
 if (!outDir) { console.error("usage: node camera-widen.mjs <out dir> [<calls per function>] [<seed>]"); process.exit(2); }
@@ -159,7 +158,6 @@ for (let i = 0; i < PER; i++) {
 		const sorted = keys.filter((k) => k.framing && Number.isFinite(k.frame)).sort((a, b) => a.frame - b.frame);
 		call("camera-move.js", "cameraMoveAt", move.cameraMoveAt, [sorted, anchor(), sorted.length && chance(0.8) ? between(sorted[0].frame - 2, sorted.at(-1).frame + 2) : frame(fc), filmback()]);
 	}
-	if (target || chance(0.1)) call("shot-lens.js", "shotWithLens", lens.shotWithLens, [target, chance(0.5) && keys?.length ? pick(keys).frame : frame(fc), pick([30, 42.5, NaN, undefined]), pick([50, undefined, -1, 0])]);
 	call("camera-move.js", "cameraPresetFraming", move.cameraPresetFraming, [pick(["mocapLocomotion", "mocapInteraction", "nope", "toString", undefined]), chance(0.2) ? undefined : subject(), filmback()]);
 	const cap = framing(); if (!cap.pos) cap.pos = { x: 1, y: 2, z: 3, w: 4 };
 	call("camera-move.js", "captureFraming", move.captureFraming, [chance(0.3) ? { ...cap, rollDeg: pick([0, 5, NaN, undefined, -0]) } : cap]);
