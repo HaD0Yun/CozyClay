@@ -1,7 +1,13 @@
 //! Sculpt mode's turntable picture natively, by the same code path the page's module runs (sm_picture.rs over
 //! list.rs, cc-gpu's draw loop; only the read-back differs).
 //!
-//!   cargo run --release -p cc-viewport --example sm-picture -- <dump.json> <out.png> [light|dark] [<part id>]
+//!   cargo run --release -p cc-viewport --example sm-picture -- <dump.json> <out.png> [light|dark] [<part id>|lump|flash]
+//!
+//! `SM_MOUNT_RADIUS=<r>` gives the framing radius of the render that mounted the stage (what the page's hook sends as
+//! `mountRadius`; the key's shadow box is sized from it).
+//!
+//! `lump`: a run working with no sculpt yet (no target, busy) at 1 s of the clock; `flash`: every part glowing at the
+//! middle of an edit's flash (700 ms after it landed).
 //!
 //! `dump.json` holds what the page had in Sculpt mode: `{ setup, state, chrome, stage }` (`setup`: view-page.js
 //! readSetup(), `state`: the session's `view.state`, `chrome`: readChrome() with the canvas's rect, `stage`:
@@ -31,12 +37,27 @@ fn main() {
 		params.retain(|(k, _)| *k != "light");
 		params.push(("light", Value::Bool(theme == "light")));
 	}
-	if let Some(part) = args.get(3) {
-		params.retain(|(k, _)| *k != "selected");
-		params.push(("selected", Value::obj(vec![("partId", Value::str(part.clone())), ("mirrored", Value::Bool(false))])));
+	match args.get(3).map(String::as_str) {
+		None => {}
+		Some("lump") => {
+			params.retain(|(k, _)| !matches!(*k, "target" | "busy" | "now"));
+			params.extend([("target", Value::Null), ("busy", Value::Bool(true)), ("now", Value::Num(1000.0))]);
+		}
+		Some("flash") => params.push(("changedParts", Value::obj(vec![("nonce", Value::Num(1.0)), ("ids", Value::str("all"))]))),
+		Some(part) => {
+			params.retain(|(k, _)| *k != "selected");
+			params.push(("selected", Value::obj(vec![("partId", Value::str(part)), ("mirrored", Value::Bool(false))])));
+		}
 	}
 	cc_view::page::surface::call("view.open", &Value::obj(vec![("view", Value::str("native")), ("setup", dump.get("setup").cloned().expect("setup")), ("state", dump.get("state").cloned().expect("state"))])).expect("view.open");
+	// SM_MOUNT_RADIUS: the framing radius of the render that mounted the stage (the page's hook sends it)
+	if let Some(r) = std::env::var("SM_MOUNT_RADIUS").ok().and_then(|v| v.parse::<f64>().ok()) {
+		params.push(("mountRadius", Value::Num(r)));
+	}
 	let opened = cc_viewport::sm_picture::call("sculptPicture.open", &Value::obj(params)).expect("open");
+	if args.get(3).map(String::as_str) == Some("flash") {
+		cc_viewport::sm_picture::call("sculptPicture.sync", &Value::obj(vec![("view", Value::str("native")), ("now", Value::Num(700.0))])).expect("sync");
+	}
 	let (list, report, frame) = cc_view::page::surface::with_view("native", |s| cc_viewport::sm_picture::stage_list("native", s)).expect("session").expect("stage");
 	let gpu = cc_gpu::Gpu::headless().expect("a GPU device");
 	let mut renderer = GpuRenderer::new(gpu);

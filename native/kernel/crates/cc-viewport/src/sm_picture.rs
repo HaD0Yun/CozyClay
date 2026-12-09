@@ -73,6 +73,10 @@ fn take(o: &mut Open, p: &Value) {
 	if let Some(v) = p.get("selected") {
 		st.selected = v.get("partId").and_then(Value::as_str).map(|id| SculptPart { part_id: id.to_string(), mirrored: v.get("mirrored").and_then(Value::as_bool).unwrap_or(false) });
 	}
+	// the framing of the render that mounted the stage (the first frame's), once per open
+	if let (None, Some(v)) = (st.first_radius, p.get("mountRadius").and_then(Value::as_f64)) {
+		st.first_radius = Some(v);
+	}
 	if let Some(v) = p.get("selectColor").and_then(Value::as_str) {
 		st.select_css = v.to_string();
 	}
@@ -100,6 +104,7 @@ fn state(o: &Open) -> Value {
 		("selected", st.selected.as_ref().map(|s| Value::obj(vec![("partId", Value::str(s.part_id.clone())), ("mirrored", Value::Bool(s.mirrored))])).unwrap_or(Value::Null)),
 		("light", Value::Bool(st.light)),
 		("framing", Value::obj(vec![("target", Value::Arr(st.framing.target.iter().map(|v| Value::Num(*v)).collect())), ("floorY", Value::Num(st.framing.floor_y)), ("radius", Value::Num(st.framing.radius))])),
+		("shadowHalf", Value::Num(sp::shadow_half(st))),
 		("selectColor", Value::str(st.select_css.clone())),
 		("busy", Value::Bool(st.busy)),
 		("flashing", Value::Bool(st.flash.is_some())),
@@ -120,7 +125,7 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 	match method {
 		"sculptPicture.open" => {
 			cc_view::page::surface::with_view(&name, |_| ())?;
-			let mut o = Open { stage: Stage { target: None, light: false, busy: false, framing: Framing::default(), selected: None, select_css: String::new(), flash: None, now: 0.0 }, chrome: Chrome::default(), canvas: None, last: Value::Null, nonce: None, paints: 0 };
+			let mut o = Open { stage: Stage { target: None, light: false, busy: false, framing: Framing::default(), selected: None, select_css: String::new(), flash: None, now: 0.0, first_radius: None }, chrome: Chrome::default(), canvas: None, last: Value::Null, nonce: None, paints: 0 };
 			take(&mut o, params);
 			let out = state(&o);
 			STAGES.with(|p| {
@@ -167,6 +172,7 @@ pub fn stage_list(name: &str, s: &Studio) -> Option<(DrawList, Report, Frame)> {
 }
 
 fn picture(st: &mut Stage, canvas: Option<[f64; 4]>, chrome: &Chrome, s: &Studio) -> (DrawList, Report, Frame) {
+	st.first_radius.get_or_insert(st.framing.radius);
 	// the session's draw (paint.rs session_draw) through the editor slot's camera as DualRender leaves it
 	let editor = sp::main_pane_camera(&s.eye.cam, &s.setup, canvas, chrome);
 	let cams = ViewCams { editor: editor.clone(), shot: s.shot_camera(), look_through_shot: s.look_through_shot };

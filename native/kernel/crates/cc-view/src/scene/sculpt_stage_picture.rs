@@ -7,8 +7,9 @@
 //!   out of the main pane (three.js tests a light's layers against the camera's too). The scene's background, fog
 //!   and environment are the scene's, not a node's, and stay.
 //! - The turntable furniture on SCULPT_LAYER: a hemisphere light (#ffffff / #3a3c42, 0.9), a key light (1.6) aimed
-//!   at the framing's target from (+2.5, floor + 5, +3.5) casting a 1024 shadow over the floor's square, a floor disc
-//!   (radius max(0.9, 1.1 x the framing's radius), 96 segments, standard, roughness 0.95) and its rim ring (0.985 ..
+//!   at the framing's target from (+2.5, floor + 5, +3.5) casting a 1024 shadow over the floor's square of the
+//!   stage's first frame (`shadow_half`), a floor disc (radius max(0.9, 1.1 x the framing's radius), 96 segments,
+//!   standard, roughness 0.95) and its rim ring (0.985 ..
 //!   1 of it, basic), both in the UI theme's tones and without ink (`noInk`), and the clay lump (an icosahedron of
 //!   0.32, detail 5, #c99a6e, roughness 0.9) kneading while a run works with no sculpt yet.
 //! - The flash: the parts an edit touched glow warm (emissive sin(age / 1400 ms x pi) x 0.55 x (1, 0.62, 0.25)) and
@@ -91,11 +92,23 @@ pub struct Stage {
 	pub flash: Option<Flash>,
 	/// The page's clock now (ms).
 	pub now: f64,
+	/// The framing radius of the first frame the stage drew (None until then): the key's shadow box keeps the floor
+	/// radius of that frame (see [`shadow_half`]).
+	pub first_radius: Option<f64>,
 }
 
 /// `Math.max(0.9, framing.radius * 1.1)`.
 pub fn floor_radius(f: &Framing) -> f64 {
 	0.9f64.max(f.radius * 1.1)
+}
+
+/// The half size of the key's square shadow box. three.js computes a shadow camera's projection when it makes the
+/// shadow map (WebGLShadowMap.render: `shadow.map === null` ... `shadow.camera.updateProjectionMatrix()`), at the first
+/// frame the key draws, and the component's later `shadow-camera-*` props set the bounds without recomputing it; so
+/// the box keeps the floor radius of the stage's first frame (the empty turntable's when the target arrives a render
+/// later, as App's Sculpt target does) while the stage stays mounted.
+pub fn shadow_half(stage: &Stage) -> f64 {
+	floor_radius(&Framing { radius: stage.first_radius.unwrap_or(stage.framing.radius), ..stage.framing })
 }
 
 /// The outline's colour: `--select` when it is `#rrggbb`, else OUTLINE_COLOR.
@@ -226,8 +239,13 @@ pub fn furniture(list: &mut DrawList, stage: &Stage) {
 	let position = [(f.target[0] + 2.5) as f32, (f.floor_y + 5.0) as f32, (f.target[2] + 3.5) as f32];
 	let aim = [f.target[0] as f32, f.target[1] as f32, f.target[2] as f32];
 	// three.js DirectionalLightShadow: camera near 0.5, far 500, bias 0, normalBias 0, radius 1; the JS's map size and
-	// square
-	let shadow = Shadow { map_size: 1024, bias: 0.0, normal_bias: 0.0, radius: 1.0, ortho: [-r as f32, r as f32, r as f32, -r as f32], near: 0.5, far: 500.0 };
+	// the square of the first frame (shadow_half)
+	let h = shadow_half(stage) as f32;
+	let shadow = Shadow { map_size: 1024, bias: 0.0, normal_bias: 0.0, radius: 1.0, ortho: [-h, h, h, -h], near: 0.5, far: 500.0 };
+	// cc-gpu fits the first casting directional light of a list to the set as the Room's key (stage-shadow-fit.js
+	// followSet, shadow.rs casting_lights); the turntable has no Room key and three.js keeps this key's own box, so
+	// that slot is held by a light that adds nothing (intensity 0, no colour) and the key keeps its box
+	list.lights.push(Light::Directional { color: [0.0; 3], intensity: 0.0, position, target: aim, shadow: Some(shadow.clone()) });
 	list.lights.push(Light::Directional { color: [1.0, 1.0, 1.0], intensity: 1.6, position, target: aim, shadow: Some(shadow) });
 	let flat = t::q_from_euler([-math::PI / 2.0, 0.0, 0.0], t::Order::Xyz);
 	let at = |dy: f64| f32m(&t::compose([f.target[0], f.floor_y + dy, f.target[2]], flat, [1.0, 1.0, 1.0]));

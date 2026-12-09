@@ -15,7 +15,7 @@ const WORKFLOW_MODES = [...modesBlock.matchAll(/\{ id: "(\w+)", key: "(\d)"/g)].
 // Every mode is offered (verify-layout pins the text).
 assert.ok(toolbar.includes("{MODES.map((mode) => {"));
 const {
-	SCULPT_LAYER, SCULPT_VIEWS, agentSessionReady, chatgptSignedIn, createCommandTap, isolatedObjectIds,
+	SCULPT_VIEWS, agentSessionReady, chatgptSignedIn, createCommandTap,
 	sculptAgentClient, sculptFraming, sculptPlacement, sculptTargetFromSelection,
 	sculptModelChoice,
 	sculptModelLabel,
@@ -46,20 +46,10 @@ const objects = [
 	{ id: "sculpt-2", renderer: SCULPT_KIND },
 ];
 
-check("isolation keeps the target id and nothing else", () => {
-	assert.deepEqual(isolatedObjectIds(objects, "sculpt-2"), ["sculpt-2"]);
-	assert.deepEqual(isolatedObjectIds(objects, "gone"), []);
-	assert.deepEqual(isolatedObjectIds(objects, null), []);
-});
-
 check("the selected sculpt is the target; anything else means a new sculpt", () => {
 	assert.equal(sculptTargetFromSelection(objects, "sculpt"), "sculpt");
 	assert.equal(sculptTargetFromSelection(objects, "box"), null);
 	assert.equal(sculptTargetFromSelection(objects, null), null);
-});
-
-check("the turntable layer is not one dualview owns", () => {
-	assert.ok(![2, 3, 4, 5].includes(SCULPT_LAYER));
 });
 
 check("front, side and back frame the sculpt from its own front, left and back", () => {

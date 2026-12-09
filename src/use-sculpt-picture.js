@@ -30,8 +30,14 @@ export function useSculptPicture({ sculptMode, target, view, busy, selected = nu
 	const selectedKey = selected ? `${selected.partId} ${Boolean(selected.mirrored)}` : "";
 	// sculpt-part-outline.jsx reads the colour when the selected ids change
 	useEffect(() => { select.current = selectColor(); }, [selectedKey]);
+	// the framing radius of the render that mounted the stage: three.js sized the key's shadow box at its first frame
+	// (cc-view sculpt_stage_picture.rs shadow_half)
+	const mount = useRef(null);
+	if (!sculptMode) mount.current = null;
+	else if (mount.current === null) mount.current = framed.radius;
 	const props = useRef(null);
 	props.current = {
+		mountRadius: mount.current,
 		target: target?.id ?? null, light, busy: Boolean(busy), framing: { target: framed.target, floorY: framed.floorY, radius: framed.radius },
 		selected: selected ? { partId: selected.partId, mirrored: Boolean(selected.mirrored) } : null,
 		changedParts: changedParts?.nonce ? { nonce: changedParts.nonce, ids: changedParts.ids ?? null } : null,
