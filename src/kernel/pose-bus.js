@@ -26,7 +26,12 @@ export function runPoseBus(appContext, id, args) {
 	const answer = kernel.action(id, args, { quiet: true });
 	const receipt = answer?.receipt;
 	if (!receipt) throw new StudioProtocolError("TARGET_NOT_READY", NOT_RUNNING);
-	if (receipt.ok === false) throw new StudioProtocolError(receipt.code, receipt.message ?? "");
+	if (receipt.ok === false) {
+		// the kernel answers a refusal whose code is outside the bus's codes as the bus's own INVALID_RECEIPT
+		// (command-bus.js validateReceipt); thrown with its own code, the page's bus meets the same check
+		const outside = receipt.code === "INVALID_RECEIPT" && /^\$\.code: "([^"]+)" is not one of/.exec(receipt.message ?? "");
+		throw new StudioProtocolError(outside ? outside[1] : receipt.code, receipt.message ?? "");
+	}
 	if (id !== "motion.rangePin.apply") return undefined;
 	const bridge = appContext.sceneKernel ?? globalThis.__cozyclayKernel?.bridge ?? null;
 	const row = (activeScene(bridge?.document())?.stage?.characters ?? []).find(entry => entry.id === args.characterId);
