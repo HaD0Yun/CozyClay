@@ -6,7 +6,7 @@ try {
 	f.motion.load([{ id: 'actor-a', take: seedMotion() }]);
 	const pin = { id: 'pin-qa', track: 'leftFoot', startFrame: 5, endFrame: 5, blend: 6, reach: 'limb', target: { space: 'world', position: [0, 0, 0] } };
 	const apply = (value) => { const receipt = f.run('motion.rangePin.apply', { characterId: 'actor-a', pin: value }); assert.equal(receipt.ok, true, JSON.stringify(receipt)); assert.equal(receipt.undo.entries, 1); return receipt; };
-	assert.throws(() => f.motion.setRangePinState('actor-a', { keys: new Map(), pins: new Map(), pinResiduals: new Map() }), /requires a bus run/);
+	assert.throws(() => f.motion.writeLayer('actor-a', { ikPins: [pin] }), /requires a bus run/);
 	apply(pin);
 	const residuals = structuredClone(f.scope.ikStateRef.current.pinResiduals.get(pin.id));
 	const app = f.scope.appContext;

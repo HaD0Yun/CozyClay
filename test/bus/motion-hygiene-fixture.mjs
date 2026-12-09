@@ -22,15 +22,10 @@ export function motionHygieneDomain(ports) {
   let rows = [{ id: 'actor', take: { frames: 48, fps: 24, prompt: '', edit }, ikKeys: [] }];
   const write = next => { rows = next; ports.writeMotion(next); };
   const patch = update => write(rows.map(row => ({ ...row, ...update })));
-  const corrected = () => patch({ ikKeys: [{ frame: 8, tracks: { hips: { p: { x: 0, y: 0.02, z: 0 } } } }] });
   return {
     read: () => rows, write, motionFor: () => rows[0].take, fullMotionFor: () => ({ frames: 48 }),
     layer: id => rows.find(row => row.id === id), writeLayer: (id, update) => write(rows.map(row => (row.id === id ? { ...row, ...update } : row))),
     clear: () => patch({ take: null, ikKeys: [] }),
-    keyPose: corrected,
-    moveKey: corrected,
-    bakeRangePin: (_id, pin) => patch({ ikPins: [pin], ikKeys: [{ frame: pin.startFrame, tracks: { [pin.track]: { p: { x: 0, y: 0, z: 0 }, pin: pin.id } } }] }),
-    removePin: () => patch({ ikPins: [], ikKeys: [] }),
     requestLineEdit: () => ports.queueMotion('line'), requestTrailRegeneration: () => ports.queueMotion('trail'),
   };
 }

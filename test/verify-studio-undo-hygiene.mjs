@@ -236,7 +236,7 @@ function commandFixture({ frame = 8 } = {}) {
 		duplicateSelectedSceneObject: id => { state.objects = [...state.objects, { ...state.objects.find(row => row.id === id), id: 'object-2' }]; },
 		addCharacterWaypoint: (id, position, frame) => ({ waypoint: { frame: frame ?? 12, ...position }, index: 0, warnings: [] }),
 		moveCharacterWaypoint: (id, frame, position) => ({ waypoint: { frame, ...position }, warnings: [] }),
-		clearCharacterWaypoints: () => 1, clearCharacterIkKeys: () => 1,
+		clearCharacterWaypoints: () => 1,
 		fetchImportSource: async () => "data:image/png;base64,AAAA",
 		importAsset: async () => ({ objectId: "object-2", assetId: "img-1" }),
 		saveProject: async () => ({ saved: true, name: "Heist", fileName: "Heist.cclayproject" }),

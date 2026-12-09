@@ -603,3 +603,37 @@ Review measure (`024g/notes-del-pose/tools/review-check.mjs`: del-check with one
 delete), the 64 projects, the JS page (`14984c54`) against this page: 828 steps, 828 the same, 0 page errors. Before the
 two edits went back to the bus, the same check gave the key delete's undo and the pose's undo different on 088f2923
 and 2cb5fdc9 (the kernel kept the edit).
+
+## md-bus (round 024h): the motion bus's pose commands on the page's kernel (2026-12-10, box: Linux x86_64)
+
+The agent's pose and IK commands, registered by `src/commands/motion.js` (ik.applyPose, motion.rangePin.apply and
+motion.rangePin.remove, ik.moveKey, ik.setKey / ik.removeKey / ik.clearKeys and character.setIkKey / removeIkKey /
+clearIkKeys), now edit on the page's scene kernel. Before this, they ran on the JS motion domain.
+
+- The commands check their arguments in JS as before. The edit is `ports.poseBus(id, args)`.
+- `src/kernel/pose-bus.js` (new) `runPoseBus`:
+  - The edit is the kernel's `pose` method in its action form (bind/session.rs `run`, the port measured 733 / 733
+    above), called through `pose-kernel.js` `action(id, args, { quiet: true })`.
+  - showLayers shows the edit in the motion store inside the bus's own action. So the edit is one page undo entry.
+  - A kernel refusal is thrown with the kernel's code and message. A code outside the bus's codes is thrown with its own
+    code, so the page's bus meets the same validateReceipt check as before.
+  - A capsule figure is refused first with the page's words (character-kind.js refuseRigOnly), as the domain did.
+  - motion.rangePin.apply answers `{ residuals }` read from the kernel's saved document.
+- `pose-kernel.js`: `run` and `action` take `{ quiet }`. With it, a refusal is not toasted, because the bus answers it.
+- App.jsx gives the action port `poseBus`, in place of setCharacterIkKey, removeCharacterIkKey and clearCharacterIkKeys.
+
+No Rust change. The Full-Body lane's key delete and a pose picked over a take go through these commands, so they reach
+the kernel too.
+
+Deleted from `src/domains/motion.js`:
+- keyPose, setKey, moveKey, removePin and setRangePinState;
+- useMotion's IK-key core: ikStateFor, editCharacterIkKeys, setCharacterIkKey, removeCharacterIkKey and
+  clearCharacterIkKeys;
+- the imports only these used.
+
+`bakeRangePin` keeps only the object pins' rebuild (a projection).
+
+The motion domain is still imported by App.jsx (useMotion: the motion store, the playback projection, the timeline's
++ key bake, the object pins' rebuild).
+
+Not measured against the JS page in this round.
