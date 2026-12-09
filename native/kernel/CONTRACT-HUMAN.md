@@ -968,7 +968,7 @@ stage(preset=, keep=[...], keyLight=(x, y, z), intensity=, warmth=, color=, sky=
 ## 19 The shot camera of a frame no shot owns (lane dv-camera)
 
 Supersedes the camera sentence of `View::Timeline` in section 10b: a frame no shot owns, and a shot whose sample
-answers no camera (a rail or follow shot without a track there), are drawn through the shot camera of the page opened
+answers no camera (a shot without camera keys, or a rail or follow shot without a track there), are drawn through the shot camera of the page opened
 on the document (cc-view `shot_camera::opened_page_camera`: MoveRig, or the follow rig, at the opening playhead,
 frame 0, from ShotRig's seed; with no shot at all the seed itself). This is the camera the Studio's export leaves
 there (App.jsx `applyExportFrame`: `sampleAt(..).camera ?? context?.framing`, else the live shot camera untouched;
