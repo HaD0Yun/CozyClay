@@ -300,3 +300,8 @@ Wiring left to the join (files the lane does not own):
 - Not ported: the sculpt-stage orbit (OrbitControls, autoRotate, the grab that stops it) and the navigation pointer lock
   of controls.jsx (request at press, one retry on move, release on end, lock change ending a hold); view-shadow.js
   keeps its own lock. use-rail-recording.jsx and sculpt-stage.jsx stay mounted by App.jsx (three.js `useFrame`).
+- Review: widened takes (`tools/oracle/bind/camera-page-widen-takes.mjs <count> <seed>`, `CC_JS_ROOT` a base
+  checkout): generated `cameraPerformanceKeys` (long takes past the 600-key retime, bad ranges and fps),
+  `framingFromCamera` (null and non-finite), the walk recorder step by step (start twice, stop and cancel out of order,
+  clock going back) and the rail take (no or negative smoothing, fps 0 and missing, repeated, skipped and backward
+  frames): 6,000 of 6,000 same per seed through the page (seeds 3, 5; 1,500 of each function).
