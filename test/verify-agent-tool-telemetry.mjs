@@ -187,7 +187,7 @@ const sidecarFor = turn => createTurnTelemetry(frame => turn.frame(JSON.parse(JS
 	const { turn, of } = browserTurn();
 	let taken = { dispatched: 3, ok: 1, failed: 1, stopped: 1 };
 	const value = { sessionId: "facts", turnId: HOST_TURN, main: { tally: () => { const t = taken; taken = { dispatched: 0, ok: 0, failed: 0, stopped: 0 }; return t; } } };
-	const sidecar = createTurnTelemetry(frame => turn.frame(JSON.parse(JSON.stringify(frame))), HOST_TURN, { value, env: { COZYCLAY_MOTION_ENGINE: "old" } });
+	const sidecar = createTurnTelemetry(frame => turn.frame(JSON.parse(JSON.stringify(frame))), HOST_TURN, { value });
 	sidecar.toolStarted("scene_write", "arrange_objects").executed("failed");
 	turn.tool({ type: "tool.start", callId: "c1" }); turn.tool({ type: "tool.done", callId: "c1", ok: false, error: "TARGET_BUSY: private" });
 	turn.tool({ type: "tool.start", callId: "c2" }); turn.tool({ type: "tool.done", callId: "c2", ok: true, result: {} });
@@ -196,7 +196,7 @@ const sidecarFor = turn => createTurnTelemetry(frame => turn.frame(JSON.parse(JS
 	const [end] = of("agent:turn_succeeded");
 	assert.deepEqual(end.props, {
 		turn_id: turn.turnId, duration_bucket: "lt1s", authored: false, refused_bucket: "1-2", tool_failed: "1",
-		engine: "old", tokens_in: "10k-100k", tokens_out: "lt1k", tokens_cache_read: "gte1m", cost_cents: "10-100", provider: "anthropic", model_family: "claude_opus",
+		engine: "lowvis", tokens_in: "10k-100k", tokens_out: "lt1k", tokens_cache_read: "gte1m", cost_cents: "10-100", provider: "anthropic", model_family: "claude_opus",
 		tasks_dispatched: "3", tasks_ok: "1", tasks_failed: "1", tasks_stopped: "1",
 	});
 	assert.deepEqual(sanitizeProps("agent:turn_succeeded", end.props), end.props, "every key passes the allowlist");

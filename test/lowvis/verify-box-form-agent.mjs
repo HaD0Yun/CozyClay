@@ -77,12 +77,11 @@ const refusedWith = fn => assert.throws(fn, error => error?.code === "INVALID_AR
 // --- the prompt and the agent's view ---
 {
 	for (const motion of [true, false]) for (const background of [true, false]) {
-		const text = await studioSystemPrompt({ engine: "lowvis", motion, background });
+		const text = await studioSystemPrompt({ motion, background });
 		assert.equal(text.split(BOX_FORM_PARAGRAPH).length, 2, "the box form paragraph once");
 		assert.doesNotMatch(text.replace(BOX_FORM_PARAGRAPH, ""), /capsule|proxy|hybrid|cast style|castStyle/i, "capsule figures are named only in the box form paragraph");
 	}
 	assert.equal(STUDIO_SYSTEM_PROMPT.includes("Box form"), false, "the old prompt has none");
-	assert.equal((await studioSystemPrompt({ engine: "old" })).includes(BOX_FORM_PARAGRAPH), false);
 	assert.match(BOX_FORM_PARAGRAPH, /scene\.form "box" marks a box project \(absent: a human project\)/);
 	assert.match(BOX_FORM_PARAGRAPH, /model: \\"proxy-figure\\"|model: "proxy-figure"/);
 	assert.match(BOX_FORM_PARAGRAPH, /no body motion and no motion tool/);

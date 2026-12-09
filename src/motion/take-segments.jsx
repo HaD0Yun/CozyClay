@@ -5,7 +5,7 @@
 import { useRef, useState } from "react";
 import { ko } from "../locale.js";
 import { frameFromClientX } from "./timeline-coordinates.js";
-import { createTakeEdit, segmentSpeedForFrames, takeEditLayout, TRIM_MIN_FRAMES } from "../motion3/take-edit.js";
+import { createTakeEdit, segmentSpeedForFrames, takeEditLayout, TRIM_MIN_FRAMES } from "../domains/motion/take-edit.js";
 
 /** The motion prop the Sequencer draws: frames, label and timing segments of the active
  * character's take, with the timing commands bound to that character. */

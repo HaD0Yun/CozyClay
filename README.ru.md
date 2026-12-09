@@ -118,7 +118,7 @@ npm test
 | Читать | О чём |
 | --- | --- |
 | [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | Установка, запуск и подключение, написано для ИИ-агентов |
-| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | Старый движок движения (MCP, `cclay live`, `COZYCLAY_MOTION_ENGINE=old`): спецификации движения, компиляция и QA |
+| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | Старый движок движения (MCP, `cclay live`): спецификации движения, компиляция и QA |
 | [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`, провайдеры моделей, сессии |
 | [`mcp/README.md`](mcp/README.md) | Инструменты MCP и живой протокол |
 | [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | Каждый элемент управления и где он находится |

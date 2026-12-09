@@ -70,7 +70,7 @@ On `UNCERTAIN_APPLY`, inspect before retrying — do not repeat the edit blindly
 
 - **Agent panel** body motion uses the Studio `motion` tool (writer model + deterministic engine). Needs a model sign-in. Can take minutes.
 - **MCP / `cclay live`** still use the older compile path: write a motion spec, `motion.compile` via `studio_run`, read QA. Guide: `docs/motion3-agent-guide.md`. Capsule figures refuse it.
-- Env switches (process that starts Studio): `COZYCLAY_MOTION_ENGINE=old`, `COZYCLAY_FIGURE=block`, `COZYCLAY_MOTION_OFF`, etc. — see `INSTALL_FOR_AGENTS.md`.
+- Env switches (process that starts Studio): `COZYCLAY_FIGURE=block`, `COZYCLAY_MOTION_OFF`, etc. — see `INSTALL_FOR_AGENTS.md`.
 
 ## Troubleshooting
 

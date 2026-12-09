@@ -6,8 +6,18 @@
 // body resting on a seat keeps them above it and a body standing in a table puts them inside it.
 import { objectSize } from './object-size.js';
 import { solidOf } from './solid-shape.js';
-import { mul, rx, ry, rz } from './motion3/compiler/math.js';
 import { sceneObjectsAt } from './object-travel.js';
+
+// Row-major 3x3 rotations about x, y and z by degrees and their product, as motion3/compiler/math.js has them.
+const rad = d => d * Math.PI / 180;
+function mul(A, B) {
+	const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+	for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i][j] = A[i][0] * B[0][j] + A[i][1] * B[1][j] + A[i][2] * B[2][j];
+	return C;
+}
+function rx(d) { const t = rad(d), c = Math.cos(t), s = Math.sin(t); return [[1, 0, 0], [0, c, -s], [0, s, c]]; }
+function ry(d) { const t = rad(d), c = Math.cos(t), s = Math.sin(t); return [[c, 0, s], [0, 1, 0], [-s, 0, c]]; }
+function rz(d) { const t = rad(d), c = Math.cos(t), s = Math.sin(t); return [[c, -s, 0], [s, c, 0], [0, 0, 1]]; }
 
 /** Deeper than this (m) is inside; less is touching: a foot set on a step, a cup on a table top, a counter set into a 2 cm
  * floor slab (seen in agent sets). An estimate: a couple of centimetres do not show in a picture. */

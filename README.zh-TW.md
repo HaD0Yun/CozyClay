@@ -118,7 +118,7 @@ npm test
 | 閱讀 | 內容 |
 | --- | --- |
 | [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | 為 AI 代理撰寫的安裝、執行和連線說明 |
-| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | 舊動作引擎(MCP、`cclay live`、`COZYCLAY_MOTION_ENGINE=old`)的動作規格、編譯與 QA |
+| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | 舊動作引擎(MCP、`cclay live`)的動作規格、編譯與 QA |
 | [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`、模型提供者、工作階段 |
 | [`mcp/README.md`](mcp/README.md) | MCP 工具與即時協定 |
 | [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | 每個控制項及其位置 |

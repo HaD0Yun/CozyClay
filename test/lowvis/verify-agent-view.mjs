@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // What the Studio agent sees of the editor's actions (bin/agent/agent-view.mjs): under the lowvis engine the hidden
 // actions leave both action indexes and the actions read, run_action refuses them, root paths are refused for a rig
-// character and allowed for a capsule figure; under the old engine nothing changes; the unfiltered tools still run.
+// character and allowed for a capsule figure; the unfiltered tools still run.
 import assert from "node:assert/strict";
 import { commandDeclarations } from "../../src/commands/index.js";
 import { HIDDEN_ACTIONS } from "../../bin/agent/motion-engine.mjs";
@@ -84,20 +84,6 @@ const refused = (promise, pattern) => assert.rejects(promise, error => error.cod
 		return true;
 	});
 	assert.match(JSON.stringify(decl["character.add"].input), /proxy-figure/);
-	const old = { context: { scene: { castStyle: "hybrid" } } };
-	turnAgentView({ env: { COZYCLAY_MOTION_ENGINE: "old" }, value: old, current: {} });
-	assert.equal(old.context.scene.castStyle, "hybrid", "the old engine keeps the cast style");
 	console.log("PASS lowvis: the agent cannot add or make a capsule figure; the actions read and the context have no capsule fields");
 }
 
-// old engine: nothing filtered
-{
-	const { value, current, ran, tools } = setup({ COZYCLAY_MOTION_ENGINE: "old" });
-	assert.equal(value.context.actionIndex.length, INDEX.length);
-	assert.equal(current.actionIndex.length, INDEX.length);
-	assert.equal((await tools.inspect_studio.handler({ scope: "actions" })).actions.length, INDEX.length);
-	await tools.run_action.handler({ action: "motion.compile", args: {} });
-	await tools.run_action.handler({ action: "character.addWaypoint", args: { characterId: "rig-1" } });
-	assert.deepEqual(ran, ["motion.compile", "character.addWaypoint"]);
-	console.log("PASS old engine: nothing is filtered");
-}

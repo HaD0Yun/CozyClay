@@ -118,7 +118,7 @@ Die Beitragsregeln stehen in [`AGENTS.md`](AGENTS.md). Pull Requests gehen gegen
 | Lesen | Wofür |
 | --- | --- |
 | [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | Installieren, starten und verbinden, für KI-Agenten geschrieben |
-| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | Die alte Bewegungs-Engine (MCP, `cclay live`, `COZYCLAY_MOTION_ENGINE=old`): Bewegungsspezifikationen, Kompilierung und QA |
+| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | Die alte Bewegungs-Engine (MCP, `cclay live`): Bewegungsspezifikationen, Kompilierung und QA |
 | [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`, Modellanbieter, Sitzungen |
 | [`mcp/README.md`](mcp/README.md) | MCP-Werkzeuge und das Live-Protokoll |
 | [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | Jedes Bedienelement und wo es sitzt |

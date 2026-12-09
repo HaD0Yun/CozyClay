@@ -118,7 +118,7 @@ npm test
 | 読む | 内容 |
 | --- | --- |
 | [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | AI エージェント向けに書いた、インストール・起動・接続の手順 |
-| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | 旧モーションエンジン(MCP、`cclay live`、`COZYCLAY_MOTION_ENGINE=old`)のモーション仕様、コンパイル、QA |
+| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | 旧モーションエンジン(MCP、`cclay live`)のモーション仕様、コンパイル、QA |
 | [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`、モデルプロバイダ、セッション |
 | [`mcp/README.md`](mcp/README.md) | MCP ツールとライブプロトコル |
 | [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | すべてのコントロールとその場所 |

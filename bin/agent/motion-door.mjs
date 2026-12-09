@@ -5,7 +5,6 @@
 // turn's own model). In a plain turn the motion is written while the agent goes on, and its
 // result reaches the agent before the turn can end (createMotionDoor background). A motion of a plain turn outlives a
 // stopped or failed turn (motion-job.mjs): the next turn of the conversation collects it and installs it then.
-import { motionEngine } from "./motion-engine.mjs";
 import { writerRoute } from "./motion-writer.mjs";
 import { runMotion } from "./motion-run.mjs";
 import { refitMotion } from "./motion-refit.mjs";
@@ -277,7 +276,7 @@ export async function turnMotionDoor({ value, env = process.env, models = null, 
 	else if (!value.task && !value.hidden) pictures.delete(key);
 	if (!value.task && !value.hidden) cutWith(jobs, turns, key, value);
 	// a box project (src/scene-form.js) has no body motion
-	if (value.main || motionEngine(env) !== "lowvis" || value.context?.scene?.form === "box") return null;
+	if (value.main || value.context?.scene?.form === "box") return null;
 	const writer = await writerRoute({ env, models, picked: value.model, conversation: key });
 	if (!writer) return null;
 	// events, tell: the motion's end and the user's steers (motion-events.mjs)

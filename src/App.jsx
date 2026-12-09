@@ -129,7 +129,7 @@ import ResultModal from "./result-modal.jsx";
 
 import { PWA_UPDATE_EVENT } from "./pwa.js";
 import { objectTransformAt } from "./object-path.js";
-import { carriedPointAt, sceneObjectsAt } from "./object-travel.js"; import { objectTracksOf } from "./motion3/object-tracks.js";
+import { carriedPointAt, sceneObjectsAt } from "./object-travel.js"; import { objectTracksOf } from "./domains/motion/object-tracks.js";
 import { routeOwnerFor } from "./route-owner.js";
 import {
 	exportFailureCode,

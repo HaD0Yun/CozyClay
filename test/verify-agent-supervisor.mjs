@@ -340,7 +340,6 @@ let authoredTypes;
 // autofix switch only marks the note.
 {
 	process.env.COZYCLAY_SUPERVISOR_AUTOFIX = "blocker";
-	process.env.COZYCLAY_MOTION_ENGINE = "old"; // the index here holds character.setPose, which the lowvis engine hides (agent-view.mjs; next block)
 	const fix = { action: "object.update", args: { id: "chair", position: { x: -1.4, y: 0, z: 0 } } };
 	const reply = { ...VERDICT, issues: [{ ...VERDICT.issues[0], kind: "spatial", fix }, { ...VERDICT.issues[1], fix: { action: "chair.teleport", args: { id: "chair" } } }] };
 	const f = await fixture({ supervisorReply: `Verdict:\n${JSON.stringify(reply)}`, actionIndex: ACTION_INDEX });
@@ -359,13 +358,12 @@ let authoredTypes;
 	assert.deepEqual(note.autofix, { eligible: true, severity: "blocker" }, "a blocker fix under COZYCLAY_SUPERVISOR_AUTOFIX=blocker is marked eligible");
 	assert.equal(f.modelCalls.filter(call => !call.supervisor).length, 2, "the sidecar starts no turn of its own");
 	const schemaRead = f.commands.find(command => command.name === "inspect_studio" && command.args.scope === "actions");
-	assert.deepEqual(schemaRead.args.ids, ["character.setPose", "shot.frame", "object.update"], "only the pre-selected actions the index declares are read");
+	assert.deepEqual(schemaRead.args.ids, ["shot.frame", "object.update"], "only the pre-selected actions the index declares are read (character.setPose is hidden from the agent, agent-view.mjs)");
 	const digest = f.modelCalls.find(call => call.supervisor).context.messages.find(message => message.role === "user").content.find(part => part.type === "text").text;
 	assert.ok(digest.includes("\nACTIONS: ") && digest.includes("\nACTION SCHEMAS: "), "the digest carries ACTIONS and ACTION SCHEMAS");
-	for (const id of ["character.setPose", "shot.frame", "object.update", "scene.rename"]) assert.ok(digest.includes(id), `the digest lists ${id}`);
-	assert.ok(digest.includes("\"required\":[\"characterId\",\"posture\"]"), "the digest carries the pre-selected schemas");
+	for (const id of ["shot.frame", "object.update", "scene.rename"]) assert.ok(digest.includes(id), `the digest lists ${id}`);
+	assert.ok(digest.includes("\"required\":[\"shotId\"]"), "the digest carries the pre-selected schemas");
 	delete process.env.COZYCLAY_SUPERVISOR_AUTOFIX;
-	delete process.env.COZYCLAY_MOTION_ENGINE;
 	await f.close();
 	console.log("PASS a verdict's valid fix lands on the note, an unknown one is dropped, and autofix only marks the note");
 }

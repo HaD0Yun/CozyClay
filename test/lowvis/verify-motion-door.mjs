@@ -82,7 +82,6 @@ const call = async (tool, args) => {
 		await call(later, { request: "now jump", images: true });
 		assert.deepEqual(seen, [[{ data: "QUJD", mimeType: "image/png" }], [{ data: "QUJD", mimeType: "image/png" }], []], "a task reads its main session's pictures; a later turn without pictures passes none");
 		assert.equal(await turn({ main: {} }), null, "the coordinator gets no motion tool");
-		assert.equal(await turnMotionDoor({ value: { sessionId: "x", context: { host: {} } }, env: { ...env, COZYCLAY_MOTION_ENGINE: "old" } }), null, "nor the old engine");
 	} finally { proxy.close(); }
 	console.log("PASS turnMotionDoor: pictures of an earlier turn are not passed after a turn without pictures");
 }

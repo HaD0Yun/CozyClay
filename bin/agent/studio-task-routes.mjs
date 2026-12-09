@@ -15,7 +15,6 @@ import { randomUUID } from "node:crypto";
 import { createTaskBoard, taskHeader, TASK_LIMITS } from "./studio-tasks.mjs";
 import { createMainTools, doneClaimCorrection } from "./main-agent.mjs";
 import { MAIN_SYSTEM_PROMPT, mainSystemPrompt } from "./main-prompt.mjs";
-import { motionEngine } from "./motion-engine.mjs";
 import { motionHeader, motionMainPrompt, motionScope, motionSubject } from "./motion-tasks.mjs";
 import { LOST_STUDIO } from "./studio-turn-transaction.mjs";
 import { settledEdits } from "./studio-review.mjs"; import { mainInbox } from "./main-events.mjs";
@@ -64,7 +63,7 @@ export function createStudioTaskRoutes({ enabled, handleStudioTurn, events = nul
 			if (event.type === "task.paused" && main.host && main.board.get(event.taskId)?.host !== main.host) queueMicrotask(() => main.board.reconnect(main.host.sceneId));
 			if (TERMINAL.has(event.type)) eventTurnSoon(main);
 		};
-		main.board = createTaskBoard({ limits, run: (task, options) => runTask(main, task, options), emit: main.notify, createOnly: motionEngine() === "lowvis" });
+		main.board = createTaskBoard({ limits, run: (task, options) => runTask(main, task, options), emit: main.notify, createOnly: true });
 		mains.set(sessionId, main);
 		return main;
 	}
@@ -117,9 +116,9 @@ export function createStudioTaskRoutes({ enabled, handleStudioTurn, events = nul
 		if (userText !== EVENT_TURN_TEXT) main.words = userText; // the hidden event turn is no user message
 		// hidden: the main agent reporting on its own is no user message (a panel that reattaches to it shows no prompt)
 		return handleStudioTurn(req, res, { ...value, ...(userText === EVENT_TURN_TEXT ? { hidden: true } : {}), main: {
-			systemPrompt: motion ? motionMainPrompt(MAIN_SYSTEM_PROMPT) : mainSystemPrompt({ engine: motionEngine() }), // lowvis: motion is an ordinary task with the motion tool (main-prompt.mjs)
+			systemPrompt: motion ? motionMainPrompt(MAIN_SYSTEM_PROMPT) : mainSystemPrompt(), // motion is an ordinary task with the motion tool (main-prompt.mjs)
 			// The live host, not this turn's: a reload mid-turn moves the Studio to a new handle (POST .../reconnect).
-			tools: ({ studio, hub, admission }) => createMainTools({ board: main.board, studio, hub, admission, workspaceHandle: value.context.host.workspaceHandle, liveHandle: () => main.host?.workspaceHandle, motion, createOnly: !motion && motionEngine() === "lowvis", designs: main.designs }),
+			tools: ({ studio, hub, admission }) => createMainTools({ board: main.board, studio, hub, admission, workspaceHandle: value.context.host.workspaceHandle, liveHandle: () => main.host?.workspaceHandle, motion, createOnly: !motion, designs: main.designs }),
 			contextText: () => main.inbox.context(main.board, eventTurn),
 			heard: options => main.inbox.heard(eventTurn, options), // at a step of this turn: the events since, once one is an end (main-events.mjs)
 			check: reply => (guard.tell() ? "" : doneClaimCorrection(reply, main.board.board(), userText, { kept: !eventTurn?.preempted })),
@@ -221,7 +220,7 @@ export function createStudioTaskRoutes({ enabled, handleStudioTurn, events = nul
 			else if (frame.type === "receipt" && /^task\.(cancel|finish)$/.test(frame.receipt?.action ?? "")) { out.ended = frame.receipt.action; if (engine && out.ended === "task.finish" && !out.receipts.length && frame.receipt.affectedIds?.length) out.receipts.push({ receiptId: frame.receipt.receiptId, action: "motion.v4.install", affectedIds: frame.receipt.affectedIds.slice(0, 6) }); } // the engine's tools carry no receipts: what it changed is in the task's own
 		};
 		try {
-			await handleStudioTurn(ownerRequest(owner), fakeResponse(), { surface: "studio", sessionId, turnId, text: (engine ? motionHeader : taskHeader)(task, { deps, resume, lowvis: motionEngine() === "lowvis" }), context: withTaskActions(context), model: engine ?? main.model, effort: engine ? undefined : main.effort, observe,
+			await handleStudioTurn(ownerRequest(owner), fakeResponse(), { surface: "studio", sessionId, turnId, text: (engine ? motionHeader : taskHeader)(task, { deps, resume, lowvis: true }), context: withTaskActions(context), model: engine ?? main.model, effort: engine ? undefined : main.effort, observe,
 				task: { taskId: task.taskId, scope: task.scope, reads: task.reads, title: task.title, parentId: main.sessionId, words: task.words ?? null, ...(engine ? { motion: { characterId: task.motion.characterId } } : {}), get lost() { return out.lost; }, get keep() { return Boolean(task.stopReason) && !task.cancelled; }, live: () => main.board.running().map(t => t.taskId).slice(0, 64) } }, "/agent/turn");
 		} catch (error) {
 			if (LOST_STUDIO.has(error?.code)) return { status: "lost", sceneId: context.host.sceneId };

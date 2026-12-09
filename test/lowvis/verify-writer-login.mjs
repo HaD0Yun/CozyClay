@@ -12,7 +12,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-for (const name of ["CLIPROXY_BASE_URL", "CLIPROXY_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "MINIMAX_API_KEY", "MINIMAX_CN_API_KEY", "COZYCLAY_MOTION_MODEL", "COZYCLAY_MOTION_EFFORT", "COZYCLAY_MOTION_ENGINE"]) delete process.env[name];
+for (const name of ["CLIPROXY_BASE_URL", "CLIPROXY_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "MINIMAX_API_KEY", "MINIMAX_CN_API_KEY", "COZYCLAY_MOTION_MODEL", "COZYCLAY_MOTION_EFFORT"]) delete process.env[name];
 process.env.COZYCLAY_CONFIG_DIR = mkdtempSync(join(tmpdir(), "writer-login-config-"));
 const { createModels } = await import("../../bin/agent/providers.mjs");
 const { writerRoute } = await import("../../bin/agent/motion-writer.mjs");
@@ -93,7 +93,7 @@ try {
 		assert.equal(await writerRoute({ env: {}, models, picked: "cliproxy/claude-fable-5-1" }), null);
 		assert.equal(await writerRoute({ env: {}, models, picked: null }), null, "nor ChatGPT's default model without its sign-in");
 		assert.equal(await doorOf({ model: "cliproxy/claude-fable-5-1" }, {}, models, recording([])), null);
-		assert.ok((await studioSystemPrompt({ engine: "lowvis", motion: false })).endsWith(NO_MOTION_PARAGRAPH));
+		assert.ok((await studioSystemPrompt({ motion: false })).endsWith(NO_MOTION_PARAGRAPH));
 		assert.match(NO_MOTION_PARAGRAPH, /sign in to a model provider in the model picker/);
 		console.log("PASS no sign-in: no motion tool; the prompt tells the user to sign in");
 	}

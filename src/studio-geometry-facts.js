@@ -6,7 +6,7 @@ import { entityWorldBounds } from './studio-agent-commands.js';
 import { isEffectivelyHidden } from './scene-objects.js';
 import { shotAtFrame } from './cuts.js';
 import { contactBody } from './solid-contact.js';
-import { entry, hiddenBy, HIDDEN_SHARE } from './motion3/sightline.js';
+import { entry, hiddenBy, HIDDEN_SHARE } from './sightline.js';
 import { PerspectiveCamera, Vector3, withSessionCamera } from './kernel/facts-kernel.js';
 import { focalMmToFov } from './shot.js';
 import { shotSubjects } from './shot-subjects.js';

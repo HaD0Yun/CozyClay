@@ -10,11 +10,8 @@ import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import * as runnerModule from "../bin/agent/agent-runner.mjs";
 import { encodeStudioContext, studioActionIndex } from "../src/studio-agent-context.js";
 import { createFakeModel } from "./fixtures/fake-model.mjs";
-import { motionReference } from "../bin/agent/studio-motion-reference.mjs";
-import { STUDIO_SYSTEM_PROMPT } from "../bin/agent/studio-prompt.mjs";
+import { studioSystemPrompt } from "../bin/agent/studio-motion-reference.mjs";
 import { contextFixture } from "./verify-studio-agent-protocol.mjs";
-
-process.env.COZYCLAY_MOTION_ENGINE = "old"; // the system prompt it measures carries the old engine's motion reference
 
 const actionIndex = studioActionIndex([
 	{ id: "shot.split", label: "Split shot" },
@@ -71,9 +68,9 @@ assert.ok(systemPrompt.includes("<actions>"), "the system prompt carries the act
 const actions = JSON.parse(/\n<actions>\n(.*)\n<\/actions>$/s.exec(systemPrompt)[1]);
 assert.deepEqual(actions, actionIndex.map(({ timeoutMs: _timeoutMs, ...row }) => row), "the actions block is the context's actionIndex without the sidecar's timeoutMs");
 for (const { id } of actionIndex) assert.ok(systemPrompt.includes(id), `the system prompt names ${id}`);
-// The motion reference sits after the rules and before the actions, and the prompt prefix is the same bytes on every request.
-const reference = await motionReference();
-assert.ok(systemPrompt.startsWith(`${STUDIO_SYSTEM_PROMPT}\n\n${reference}\n<actions>\n`), "rules, then the motion reference, then the actions");
+// The rules come before the actions, and the prompt prefix is the same bytes on every request.
+const rules = await studioSystemPrompt({ motion: false, background: false });
+assert.ok(systemPrompt.startsWith(`${rules}\n<actions>\n`), "the rules, then the actions");
 assert.ok(fake.calls.every((call) => getCurrentSystemPrompt(call.messages) === systemPrompt), "every request of the session carries the same system prompt");
 const inspectResults = request.messages.filter((message) => message.role === "toolResult" && message.toolName === "inspect_studio");
 assert.equal(inspectResults.length, 3, "all three inspect_studio results are in the request");
