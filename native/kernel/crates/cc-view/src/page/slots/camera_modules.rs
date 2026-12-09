@@ -44,14 +44,15 @@ pub const OPS: [&str; 28] = [
 	"updateCameraBlock",
 ];
 
-pub fn call(_s: &mut Studio, params: &Value) -> Result<Value, String> {
+pub fn call(s: &mut Studio, params: &Value) -> Result<Value, String> {
 	let op = params.get("op").and_then(Value::as_str).ok_or("view.camera needs \"op\"")?;
 	let args = params.get("args").and_then(Value::as_arr).unwrap_or(&[]);
 	if let Some(stamp) = params.get("stamp").and_then(Value::as_str) {
 		cuts::set_id_stamp(stamp);
 	}
 	cuts::set_given_ids(params.get("ids"));
-	let value = answer(op, args);
+	// lane page-modes: the camera modes on the session (camera/page_modes.rs)
+	let value = crate::camera::page_modes::answer(s, op.rsplit('.').next().unwrap_or(op), args).unwrap_or_else(|| answer(op, args));
 	cuts::set_given_ids(None);
 	Ok(Value::obj(vec![("value", value?)]))
 }

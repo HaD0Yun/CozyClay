@@ -41,6 +41,9 @@ pub struct Studio {
 	pub pressed: bool,
 	/// Replay only: what the JS picker answered for this step's press (see `HandleCtx::recorded_pick`).
 	pub recorded_pick: Option<Option<String>>,
+	/// App.jsx's `isInterrupted()` for the shot rigs (lane page-modes): a camera take holds the shot camera, so the
+	/// drawn frames leave it where the take put it (camera/page_modes.rs).
+	pub interrupted: bool,
 }
 
 impl Studio {
@@ -63,6 +66,7 @@ impl Studio {
 			cursor: s.cursor.clone(),
 			pressed: false,
 			recorded_pick: None,
+			interrupted: false,
 		}
 	}
 
@@ -213,7 +217,9 @@ impl Studio {
 	/// and FollowCamRig on the shot camera at the playhead, again after a document edit) and glides that end.
 	pub fn settle(&mut self) {
 		camera::tick(&mut self.eye, 0.0);
-		self.shot = Some(self.shot_follow());
+		if !self.interrupted {
+			self.shot = Some(self.shot_follow());
+		}
 	}
 
 	pub fn state(&self) -> ViewState {
