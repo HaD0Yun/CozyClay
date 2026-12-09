@@ -128,6 +128,10 @@ impl MotionHost for DocHost {
 	fn notify(&mut self, text: &str) {
 		super::rest::notify(text);
 	}
+	/// `shared.attachFrameRef.current(characterId, bone)`: the frame a carried object rides, on the live rig.
+	fn attach_frame(&self, character_id: &str, bone: Option<&str>) -> Option<crate::types::M4> {
+		super::rigs::attach_frame(character_id, bone)
+	}
 	/// character-kind.js refuseRigOnly where no model is imported: a capsule figure's refusal (English).
 	fn refuse_rig_only(&self, character: &TVal, feature: &str) -> PResult<()> {
 		if !matches!(character.get("model"), TVal::Str(m) if m == "proxy-figure") {

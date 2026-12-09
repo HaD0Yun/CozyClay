@@ -462,14 +462,15 @@ export function useMotion(appContext) {
 	// The range pin panel runs on the kernel's Pose mode (src/kernel/pose-kernel.js): the target captured on the
 	// kernel's rig, the pin applied or deleted as one kernel transaction, the preview read from the kernel.
 	// Outside Pose mode (refused for a capsule figure) the panels are not shown and their calls do nothing.
+	// Without the page's scene kernel (none, or not open yet just after a project opens) the edit is refused and told.
 	function posing() {
 		const kernel = kernelPose();
-		if (kernel?.open()) return kernel;
-		if (!kernel) appContext.notify(ko("The scene kernel is not running in this page.", "이 페이지에서 장면 커널이 실행되고 있지 않아요.", "此页面中场景内核未运行。"));
+		if (kernel?.open() && kernel.ready()) return kernel;
+		if (!kernel || kernel.open()) appContext.notify(ko("The scene kernel is not running in this page.", "이 페이지에서 장면 커널이 실행되고 있지 않아요.", "此页面中场景内核未运行。"));
 		return null;
 	}
 	function previewRangePinDraft(draft) {
-		if (!kernelPose()?.open()) return;
+		if (!kernelPose()?.open() || !kernelPose().ready()) return;
 		const next = kernelPose().previewRangePin(draft);
 		// The Pin panel calls this after every frame commit: a new but equal
 		// preview kept a React update pending behind each scrub commit and chained
@@ -713,10 +714,9 @@ export function useMotion(appContext) {
 	function ikSolve(kind, trackId, targetWorld, input = null) {
 		if (kind === "finger") {
 			if (!kernelPose()?.open()) return;
-			// a bend is the finger's whole pose: a slider's last value stands for its moves; a fingertip reach is kept in order
-			const solve = typeof targetWorld?.curl === "number" ? { kind, track: trackId, curl: targetWorld.curl } : { kind, track: trackId, target: [targetWorld.x, targetWorld.y, targetWorld.z] };
-			const list = kernelFingersRef.current, at = "curl" in solve ? list.findIndex(entry => entry.track === trackId && "curl" in entry) : -1;
-			if (at >= 0) list[at] = solve; else list.push(solve);
+			// every move of the slider, in order: a curl moves the finger from the shape it has (fingers.js solveFingerCurl),
+			// so the moves are not one bend to the last value
+			kernelFingersRef.current.push(typeof targetWorld?.curl === "number" ? { kind, track: trackId, curl: targetWorld.curl } : { kind, track: trackId, target: [targetWorld.x, targetWorld.y, targetWorld.z] });
 			return;
 		}
 		if ((ikDragRef.current && ikDragRef.current.characterId !== appContext.shared.activeChar.id) || (input?.rig && input.rig !== appContext.shared.activeRig)) return;
@@ -818,10 +818,10 @@ export function useMotion(appContext) {
 	// Drag end: retain the solved pose as a preview. Apply creates keys at both
 	// boundaries of the selected timeline motion segment.
 	function ikDragEnd() {
-		if (kernelFingersRef.current.length && kernelPose()?.open()) {
+		if (kernelFingersRef.current.length) {
 			const solves = kernelFingersRef.current;
 			kernelFingersRef.current = [];
-			kernelPose().fingers(solves);
+			posing()?.fingers(solves);
 			return;
 		}
 		appContext.shared.ikBodyDragRef.current = false;
@@ -885,9 +885,15 @@ export function useMotion(appContext) {
 	}
 	// A key dragged along the timeline: the kernel checks and moves it (pose-kernel.js moveKey, one gesture per drag).
 	function ikMoveKeyframe(from, to) {
-		if (kernelPose()) return kernelPose().moveKey(from, to);
+		if (kernelPose()?.ready()) return kernelPose().moveKey(from, to);
 		appContext.notify(ko("The scene kernel is not running in this page.", "이 페이지에서 장면 커널이 실행되고 있지 않아요.", "此页面中场景内核未运行。"));
 		return false;
+	}
+
+	/** Auto Pose's answer (`[{ name, quaternion, position }]`, the bones it solved) written and keyed by the kernel's
+	 * Pose mode as one drag of every track Auto Pose keys (poser-controller.js write, then ikDragEnd). */
+	function ikPoserWrite(bones) {
+		return posing()?.poser(bones) ?? null;
 	}
 
 	/** With IK mode on over a loaded take, a pose pick is a CORRECTION, not a
@@ -896,12 +902,6 @@ export function useMotion(appContext) {
 	 * key blends back into the clip outside its window exactly like a dragged
 	 * key would. Returns false when there is nothing to key against so the
 	 * caller can fall through to the plain pose-apply path. */
-	/** Auto Pose's answer (`[{ name, quaternion, position }]`, the bones it solved) written and keyed by the kernel's
-	 * Pose mode as one drag of every track Auto Pose keys (poser-controller.js write, then ikDragEnd). */
-	function ikPoserWrite(bones) {
-		return posing()?.poser(bones) ?? null;
-	}
-
 	function ikApplyPoseAsKey(pose) {
 		if (!appContext.shared.activeRig || !motion) return false;
 		if (appContext.storeDomain('motion')) { appContext.storeDomain('motion').run('ik.applyPose', { characterId: appContext.shared.activeChar.id, frame: appContext.shared.tlFrame, pose }); return true; }

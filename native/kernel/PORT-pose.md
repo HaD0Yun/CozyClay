@@ -522,3 +522,33 @@ and why: `domains/motion.js` itself (the page's motion store, playback projectio
 test builds the pins `applyRangePin` is tested on; the bus path's bakeRangePin still runs applyRangePin), `src/motion3`
 (65 importers outside it, 53 under `src`; the motion domain is one of them), `COZYCLAY_MOTION_ENGINE=old` (read by
 `bin/agent/motion-engine.mjs`, `bin/cozyclay.mjs`, `src/lowvis/studio/figure.js`, cc-told).
+
+## pose-rest review (2026-12-09, Mac arm64, cargo -j 2, release)
+
+Repairs:
+
+- `src/kernel/pose-kernel.js`: a timeline key drag now commits when the pointer comes up. The window listened for
+  `pointerup` in the bubble phase, and the timeline's key handlers stop that event, so a real drag (CDP mouse events
+  through the timeline) left the move open until the next click anywhere. `pointerup` and `pointercancel` are now
+  capture listeners; the window's `blur` stays a bubble listener.
+- `bind/session.rs` DocHost `attach_frame` and `bind/rigs.rs` `attach_frame` (port of stage-attach-frames.js
+  attachFrameMatrix on the live rig): a range pin whose target object is carried by a character (`attach`) is captured
+  and baked in the carrier bone's frame, as the JS's `shared.attachFrameRef`. Before, the kernel took the object's
+  local numbers as world numbers (range pin Apply on an attached object: target off by metres). The bus path
+  (`motion.rangePin.apply`) uses the same host and is unchanged on the recorded actions (733 of 733).
+- `src/domains/motion.js`: each move of the finger slider goes to the kernel in order (a curl moves the finger from
+  the shape it has, fingers.js solveFingerCurl, so the last value does not stand for the moves); an edit before the
+  page's scene kernel opens is refused and told (`poseKernel.ready()`), not thrown.
+
+Measure (`024g/notes-pose-rest/review/rest-check3.mjs`, the 64 projects, JS page `22cbeb65` against this page):
+the lane's 9 steps plus finger slider and open preset, a range pin over the whole take, the panel's overlap and
+conflict refusals and their previews, an object-target pin, key moves onto a key, from an empty frame and to both
+ends, deletes, keys from K, and one real pointer drag of a timeline key with its undo. 1,777 steps, 1,603 the same;
+with Pose mode open (60 projects) 1,587 of 1,677. Every difference is one of four causes (`024g/review-pose-rest.md`).
+The real key drag differs on 60 of 60 by design (below). Recorded actions 733 / 733, drag steps 566 / 584, cc-pose
+lib 77 pass.
+
+Changed behaviour (policy): a timeline key drag moves the key to the frame under the pointer when the pointer comes
+up, as one undo step. The JS moved the key at each pointer move; its marker was redrawn under the pointer, the drag
+lost the pointer and the key stopped short of the pointer (60 of 60 projects: the kernel's move is 1.2 to 3.5 times
+the JS's). The marker does not move until release.

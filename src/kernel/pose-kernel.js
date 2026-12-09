@@ -34,13 +34,17 @@ export function installPoseKernel({ appContext, kernel, view, doc = null, repain
 	// a text the kernel tells is [en, ko, zh]: the page's language picks one, as the JS's ko() at the notify (a null zh:
 	// the page's own table, as ko() without a Chinese text)
 	const say = (texts) => notify(Array.isArray(texts) ? ko(texts[0], texts[1], texts[2] ?? undefined) : String(texts ?? ""));
-	// a key moved along the timeline waits for the pointer to come up, as the JS's gesture transaction did
+	// a key dragged along the timeline is one kernel gesture, committed when the pointer comes up (the marker stays put
+	// until then, so the timeline keeps the pointer for the whole drag)
 	let held = false, moving = null; // moving: { origin, to, active } while a key drag is open
 	const press = () => { held = true; };
 	const lift = event => { held = false; if (moving) controls.moveKeyEnd(event?.type === "pointercancel"); };
 	const escape = event => { if (event.key === "Escape" && moving) controls.moveKeyEnd(true); };
+	// the pointer in the capture phase: the timeline's key handlers stop it before the window's bubble phase (the
+	// window's own blur stays a bubble listener: in the capture phase every field's blur would reach it)
 	globalThis.window?.addEventListener?.("pointerdown", press, true);
-	for (const name of ["pointerup", "pointercancel", "blur"]) globalThis.window?.addEventListener?.(name, lift);
+	for (const name of ["pointerup", "pointercancel"]) globalThis.window?.addEventListener?.(name, lift, true);
+	globalThis.window?.addEventListener?.("blur", lift);
 	globalThis.window?.addEventListener?.("keydown", escape);
 
 	/** The kernel scene's characters' IK edits and take edits in the page's motion store, as one page edit. */
@@ -129,6 +133,8 @@ export function installPoseKernel({ appContext, kernel, view, doc = null, repain
 		},
 		/** Pose mode is open in the viewport. */
 		open: () => Boolean(mode),
+		/** The page's scene kernel is running (it opens after the project; an edit before then is refused). */
+		ready: () => Boolean(bridge()),
 		/** The viewport module's Pose mode state (focus, controls on screen, targets). */
 		state: () => last,
 		/** A drag the handles finished: its solves, with the chain targets the handles held, run on the kernel. */
@@ -180,7 +186,7 @@ export function installPoseKernel({ appContext, kernel, view, doc = null, repain
 			const { active, frame } = at();
 			return run({ drag: { solves: [], after: [{ breakdown: weight }] }, active, frame });
 		},
-		/** The finger panel's bends (`{ kind: "finger", track, curl }`, a slider's last value per finger), as one drag. */
+		/** The finger panel's bends (`{ kind: "finger", track, curl }`, every move of a slider in order), as one drag. */
 		fingers(solves) {
 			return solves?.length ? controls.finishDrag(solves) : null;
 		},
@@ -256,7 +262,8 @@ export function installPoseKernel({ appContext, kernel, view, doc = null, repain
 	return () => {
 		stopSettled?.();
 		globalThis.window?.removeEventListener?.("pointerdown", press, true);
-		for (const name of ["pointerup", "pointercancel", "blur"]) globalThis.window?.removeEventListener?.(name, lift);
+		for (const name of ["pointerup", "pointercancel"]) globalThis.window?.removeEventListener?.(name, lift, true);
+		globalThis.window?.removeEventListener?.("blur", lift);
 		globalThis.window?.removeEventListener?.("keydown", escape);
 		if (mode) try { kernel.view("pose.close", { view }); } catch { /* the module went with the page */ }
 		mode = null;
