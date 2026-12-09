@@ -1,5 +1,5 @@
 // The frame an object is placed in by arrange_objects space "parent": its parent, or the bone it rides.
-import { Euler, Quaternion, Vector3 } from "three";
+import { Euler, Quaternion, Vector3 } from "./kernel/facts-kernel.js";
 import { StudioProtocolError } from "./studio-agent-protocol.js";
 
 const DEG = Math.PI / 180;

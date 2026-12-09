@@ -10,7 +10,7 @@
 //   Hero#char-a OUT_OF_FRAME
 //   Chair#cube-4 LEFT_OF Hero#char-a               in the picture, as the camera sees it
 //   Chair#cube-4 NEAR Hero#char-a 0.35m            the gap between their boxes, under NEAR_M
-import { Vector3 } from "three";
+import { Vector3, withSessionCamera } from "./kernel/facts-kernel.js";
 import { entityWorldBounds, projectSubject } from "./studio-agent-commands.js";
 import { occlusionOf } from "./studio-geometry-facts.js";
 import { isEffectivelyHidden, isEmptyObject } from "./scene-objects.js";
@@ -37,6 +37,7 @@ function landing(box, camera, fov, aspect) {
 
 /** Every id the Studio camera as it stands sees any of at the playhead (the same measure as IN_FRAME, no bound), or null without a camera. */
 export function inViewIds(state, ports) {
+	state = withSessionCamera(state); // the kernel view mounts no shot camera: the session's (src/kernel/facts-kernel.js)
 	const sensor = state.filmback?.sensorId, aspect = state.filmback?.aspectRatio;
 	if (!state.camera || !SENSOR_FORMATS[sensor] || !(aspect > 0)) return null;
 	const fov = focalMmToFov(state.camera.focalMm, sensor, aspect), seen = new Set();
@@ -53,6 +54,7 @@ export function inViewIds(state, ports) {
  * characters: [{ id, bounds }], entityIds (what a check can target), camera: { position, lookAt, focalMm, inFrame, outOfFrame } | null, truncated? }, most telling rows first.
  */
 export function studioRelations(state, ports) {
+	state = withSessionCamera(state); // the kernel view mounts no shot camera: the session's (src/kernel/facts-kernel.js)
 	const solid = o => !isEmptyObject(o) && !isEffectivelyHidden(o, state.objects, state.characters);
 	const row = (entity, kind) => { const box = entityWorldBounds(entity, state, ports); return box ? { id: entity.id, label: `${kind === "character" ? characterName(entity) : entity.name || kind}#${entity.id}`, box, entity, kind } : null; };
 	const characters = state.characters.filter(c => !isEffectivelyHidden(c, state.objects, state.characters)).map(c => row(c, "character")).filter(Boolean);

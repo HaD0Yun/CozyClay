@@ -4,7 +4,7 @@
 // where it is the same arithmetic the renderer does: a light reaches a point when the point is nearer than where its
 // light ends (its range, or the nearer end the frame's finish gives a lamp) and inside its cone and, for a light that
 // casts a shadow, nothing that casts a shadow stands between them inside its shadow map.
-import { Raycaster, Vector3 } from "three";
+import { Raycaster, Vector3 } from "./kernel/facts-kernel.js";
 import { bodyPoints } from "./studio-geometry-facts.js";
 
 /** Light rows per subject in an answer; the rest are counted in `moreLights`. */

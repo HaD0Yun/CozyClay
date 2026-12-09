@@ -1,6 +1,6 @@
 // Studio composites prepare private domain drafts; the App owns publication,
 // history, gesture fences and semantic revision/telemetry. No UI callbacks here.
-import { Euler, Vector3, PerspectiveCamera } from 'three';
+import { Euler, Vector3, PerspectiveCamera, withSessionCamera } from './kernel/facts-kernel.js';
 import { createSceneObject, updateSceneObject, removeSceneObject, setSceneObjectParent, descendantsOf, isEffectivelyHidden, supportHeightForObject, OBJECT_MENU_ENTRIES } from './scene-objects.js';
 import { createCharacterEntry, NEW_CHARACTER_MODEL } from './scenes.js'; import { characterName } from './character-name.js';
 import { createShot, shotAtFrame } from './cuts.js';
@@ -216,6 +216,7 @@ function transformPatch(op, isObject) {
   return patch;
 }
 export function arrangement(command, before, ports) {
+  before = withSessionCamera(before); // the kernel view mounts no shot camera: the session's (src/kernel/facts-kernel.js)
   const isObject = command.name === 'arrange_objects', key = isObject ? 'objects' : 'characters';
   let rows = before[key];
   const relations = [], warnings = [], clamps = [], liftedIds = new Set(), createdByName = new Map();
@@ -349,6 +350,7 @@ function sightChecks(subjects, boxes, cameraPosition, state, ports) {
 /** Framing evidence for entity ids through the current shot camera at the
  * current frame: the same subject-bounds projection and sight line frame_shot reports. */
 export function framingChecks(ids, state, ports) {
+  state = withSessionCamera(state); // the kernel view mounts no shot camera: the session's (src/kernel/facts-kernel.js)
   if (!state.camera || !SENSOR_FORMATS[state.filmback?.sensorId] || !(state.filmback.aspectRatio > 0)) throw new StudioProtocolError('TARGET_NOT_READY', 'The shot camera is not mounted yet (the editor is still loading); wait a moment and send the same frame_shot again.', { transient: true });
   const subjects = ids.map(id => entityById(state, id)), boxes = subjects.map(entity => geometry(entity, state, ports)), fov = focalMmToFov(state.camera.focalMm, state.filmback.sensorId, state.filmback.aspectRatio);
   // Cut by the frame edge: a posed body's bones (its box's corners stand off the body) with the outline of any drawn radius round them
@@ -384,6 +386,7 @@ export function sampledFramingResult(args, scene, ports, frameCount, measured, r
   catch (error) { if (!(error instanceof StudioProtocolError)) throw error; return { reason: error.message }; }
 }
 export function frameDraft(command, state, ports) {
+  state = withSessionCamera(state); // the kernel view mounts no shot camera: the session's (src/kernel/facts-kernel.js)
   if (state.frameCount <= 0) fail('TARGET_NOT_READY', 'A nonempty timeline is required; installing a take with motion.compile grows it to cover the take.');
   const subjects = command.args.subjectIds.map(id => frameSubject(id, state, SENSOR_FORMATS)), subject = subjectsCenter(subjects), boxes = subjects.map(entry => geometry(entry, state, ports));
   const points = boxes.flat(), bounds = aabb(points), height = bounds.y.max - bounds.y.min;
