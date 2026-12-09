@@ -6,7 +6,6 @@
 //! `Overlay::Text`: lettering is bind-export's). Its press and drag are the handles' (stage_editor_gizmos.rs). The
 //! JS is the specification.
 use super::gizmo::edit_build::{build, fat_line, mat, resolution_of, segment_geometry, Built, Extras, GIZMO_MASK};
-use super::{Ctx, Furniture};
 use crate::handles::object_patch::to_fixed_text;
 use crate::page::session::Studio;
 use crate::scene::three_geometry::{cylinder_geometry, sphere_geometry};
@@ -14,10 +13,6 @@ use crate::scene::three_object::{self as t, Graph, Node};
 use cc_doc::json::Value;
 use cc_doc::math;
 use cc_gpu::frame as f;
-
-pub fn draw(ctx: &Ctx) -> Furniture {
-	build_puck(ctx.studio).furniture()
-}
 
 /// `sunColor`: the dim brown lerped toward the sun's colour by its own dial, through `getStyle()` (sRGB bytes).
 fn sun_color(intensity: f64, selected: bool) -> String {

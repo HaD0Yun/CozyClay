@@ -17,7 +17,7 @@ pub mod edit_build;
 pub mod edit_compare;
 
 use self::edit_build::{build, mat, resolution_of, torus_geometry, Built, Extras, GIZMO_MASK};
-use super::{Ctx, Furniture};
+use super::Furniture;
 use crate::handles::object_gizmo::{root_scale, Gizmo};
 use crate::handles::object_gizmo_parts::*;
 use crate::handles::three::Eye;
@@ -37,10 +37,6 @@ fn plane_color(id: &str) -> &'static str {
 		"xy" => "#3d8bff",
 		_ => "#ff5340",
 	}
-}
-
-pub fn draw(ctx: &Ctx) -> Furniture {
-	build_gizmos(ctx.studio).furniture()
 }
 
 /// The camera a gizmo instance reads (`camRef`: the shot camera when looking through it, else the editor's).

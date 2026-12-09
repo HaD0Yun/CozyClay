@@ -9,7 +9,6 @@
 use super::route_handles::{axis_arrows, gizmo_scale};
 use super::shot_ghost::stage_ctx::StageCtx;
 use super::shot_ghost::stage_graph::*;
-use super::{Ctx, Furniture};
 use crate::page::session::Studio;
 use crate::camera::camera_follow::{rail_point, Rail};
 use crate::scene::three_geometry as tg;
@@ -90,28 +89,4 @@ pub fn stages(studio: &Studio) -> Vec<Stage> {
 		turn_rings(sc.rail.as_ref(), crane.as_deref(), sc.crane_selected_index, sc.mode == "rotate" && on, None, None),
 		crane_handles(sc.rail.as_ref(), crane.as_deref(), sc.crane_selected_index, on, &sc.mode, studio.eye.cam.position),
 	]
-}
-
-pub fn draw(ctx: &Ctx) -> Furniture {
-	join(stages(ctx.studio).iter().map(|s| s.finish().0).collect())
-}
-
-/// Several components' furniture as one (meshes and materials renumbered).
-pub fn join(parts: Vec<Furniture>) -> Furniture {
-	let mut out = Furniture::default();
-	for p in parts {
-		let (m0, a0, t0) = (out.fragment.meshes.len() as u32, out.fragment.materials.len() as u32, out.fragment.textures.len() as u32);
-		let _ = t0;
-		out.fragment.meshes.extend(p.fragment.meshes);
-		out.fragment.materials.extend(p.fragment.materials);
-		out.fragment.textures.extend(p.fragment.textures);
-		for mut it in p.fragment.items {
-			it.mesh = cc_gpu::frame::MeshId(it.mesh.0 + m0);
-			it.materials = it.materials.iter().map(|m| cc_gpu::frame::MaterialId(m.0 + a0)).collect();
-			out.fragment.items.push(it);
-		}
-		out.fragment.lights.extend(p.fragment.lights);
-		out.overlays.extend(p.overlays);
-	}
-	out
 }

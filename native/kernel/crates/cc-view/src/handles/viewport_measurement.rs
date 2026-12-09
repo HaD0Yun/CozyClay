@@ -4,17 +4,14 @@
 //! one; Escape clears the points and turns the tool off. Turning the tool on clears the points. The JS is the
 //! specification; its drawing is furniture/measurement.rs.
 //!
-//! Where the state lives: the JS keeps the tool toggles in a module (one per page) and the points in the component.
-//! The session (`page::session::Studio`, lane bind-input's) has no field for them yet, so they are kept here per
-//! thread, one viewport per page as the JS has (JOIN NOTE: move [`Measure`] into `Studio` and call [`on_press`] /
-//! [`on_key`] from `Studio::input` before the handles' listeners, as the window capture listener runs after the
-//! gizmo's).
+//! Where the state lives: the JS keeps the tool toggles in a module (one per page) and the points in the component;
+//! the session keeps both in its handles (`Handles::measure`), and `handles::pointer_with` / `key_with` call
+//! [`on_press`] (window capture, after the gizmos') and [`on_key`].
 use super::raycast::{intersect, Geometry, Mesh, Side};
 use super::three::{Eye, Plane};
 use super::viewport_tools::ViewportTools;
 use crate::scene::SceneDraw;
 use crate::types::{CamState, Rect};
-use std::cell::RefCell;
 
 pub type V3 = [f64; 3];
 
@@ -23,20 +20,6 @@ pub type V3 = [f64; 3];
 pub struct Measure {
 	pub tools: ViewportTools,
 	pub points: Vec<V3>,
-}
-
-thread_local! {
-	static MEASURE: RefCell<Measure> = RefCell::new(Measure::default());
-}
-
-/// The page's measure state now.
-pub fn current() -> Measure {
-	MEASURE.with(|m| m.borrow().clone())
-}
-
-/// Replaces the page's measure state (the session, or a check that seeds a show).
-pub fn set_current(m: Measure) {
-	MEASURE.with(|c| *c.borrow_mut() = m);
 }
 
 /// `setViewportTool(name, value)`; the measure tool turning on clears the points (the effect's `setPoints([])`).

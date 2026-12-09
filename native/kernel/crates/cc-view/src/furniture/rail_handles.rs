@@ -5,10 +5,9 @@
 //! waypoints mode's path from the active character through the waypoints, a ring and a number per waypoint), both on
 //! GIZMO_LAYER. App.jsx mounts the rail with `!preview && railCurve` and the path with `waypointMode && !preview`.
 //! A free drag of a crane dot bends the rail (rail-dot-drag.js): handles/rail_dot_drag.rs.
-use super::crane_marks::{join, CraneMark};
+use super::crane_marks::CraneMark;
 use super::shot_ghost::stage_ctx::StageCtx;
 use super::shot_ghost::stage_graph::*;
-use super::{Ctx, Furniture};
 use crate::page::session::Studio;
 use crate::camera::camera_follow::{crane_height_at, Rail};
 use crate::scene::three_geometry as tg;
@@ -73,6 +72,3 @@ pub fn stages(studio: &Studio) -> Vec<Stage> {
 	out
 }
 
-pub fn draw(ctx: &Ctx) -> Furniture {
-	join(stages(ctx.studio).iter().map(|s| s.finish().0).collect())
-}

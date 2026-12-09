@@ -23,7 +23,7 @@ pub struct StageCtx {
 	/// `routeOwner?.path` of the selected object.
 	pub route: Option<Value>,
 	pub path_point_index: Option<u32>,
-	/// `craneSelectedIndex` (the shots domain's; a session does not keep it yet: null).
+	/// `craneSelectedIndex` (the shots domain's, which the session keeps in its handles).
 	pub crane_selected_index: Option<usize>,
 	/// `gizmoMode`.
 	pub mode: String,
@@ -50,7 +50,7 @@ impl StageCtx {
 			rail,
 			route,
 			path_point_index: s.handles.path_point_index,
-			crane_selected_index: None,
+			crane_selected_index: s.handles.crane_selected_index(&s.doc, s.frame),
 			mode: if s.handles.mode.is_empty() { "move".into() } else { s.handles.mode.clone() },
 			preview: false,
 			look_through: s.look_through_shot,

@@ -315,3 +315,35 @@ Wiring left to the join (files the lane does not own):
 - Stills of the picture corpus against the JS (box, Vulkan, 690 frames, stored documents, each drawn under the look
   its reference was launched with): pass 47 to 52, mean of means 29.42 to 28.87, 233 frames closer, 8 farther (all of
   the camera rotation class, by at most 1.53).
+
+## Lane page-session: the furniture, the stage marks and the ruler in the session (2026-12-09)
+
+- `furniture::mounted` (furniture/mod.rs) answers what the session's viewport mounts, in App.jsx's order, each piece
+  with the oracle's records of its items: the key-light sun before the document's parts; after them the character's
+  pick-only gizmo, the plan board, the held-object trail, the primary gizmo, the rail preview, the route handles, the
+  crane rings and marks, the ruler, the shot camera's ghost. `Studio::draw` (`view.draw`) lays the records where the
+  scene's traverse meets them; `session::pick_draw` adds the pieces to the draw the pickers cast
+  (`furniture::add_to_draw`: the sun, the ghost and the gizmos' proxies are hit as in the JS); `furniture::all` (paint.rs)
+  is every piece but the plan board (PLAN_LAYER: only the inset's plan camera draws it).
+- handles/mod.rs: `Handles::primary_gizmo_at(doc, frame)` (the drawn record and the held pose, for the pickers, the drags
+  and the draw); `pointer_with` / `key_with` / `stage_key_capture` take the session's `StageInput` and run the route and
+  crane handlers in the DOM's order (press: the gizmos and the ruler on the window's capture phase, then CraneHandles on
+  the canvas's capture phase, the sun, ObjectPathHandles; release with a second click: the route's dblclick, else the
+  crane's; Delete: the route's capture listener before the camera, the crane's after it); `dotClaims` and `claimsPress`
+  ask the route and crane marks; `Handles` holds the selected crane mark (`crane_selected`, read through
+  `crane_selected_index(doc, frame)`: App.jsx releases it when the focus leaves the camera and when the active shot or
+  its crane changes), the stage drag, the character gizmo's own hover and the ruler (`measure`). `Studio::set_viewport_tool` sets the tools (the page side is a patch, below).
+- `Studio::shot_scene` reads the cast through `stage_canvas_rigs::playback_shot_scene` (bind-playback's
+  `session-shot-scene.patch`, applied).
+- Measures (`tools/oracle/bind/session-compare.mjs`; examples `page-list`, `stage-replay`, `session-replay`):
+  screen 87 cases: furniture in `view.draw` same 87 of 87 cases, 368 of 368 draws (base: none drawn); camera,
+  selection, doc 87 / 87 / 87; cursor 1,392 of 1,392 steps (base 1,391). Furniture corpus, 363 shows in `view.draw`:
+  363 of 363 (the measure show's two presses given to `Studio::input`); edit-gizmo corpus, 523 shows: 523 of 523.
+  Route and crane presses through `Studio::input` alone: 8 of 8 and 31 of 31 cases (base 0 of 8, 0 of 31).
+- Left for the page lanes (patches in the lane's notes): `view.event` type `tool` (slots/input.rs) and view-shadow.js
+  sending the viewport tools' changes (nothing in the page turns the measure tool on today); `slots/input.rs pick` could
+  use `session::pick_draw` (`view.pick` does not cast the furniture). Not drawn by the session: the view ghosts, the
+  draft ghost and the physics overlay (motion3's rig, skin and physics numbers), the inset's second draw, the sculpt
+  part gizmo (no sculpt mode in the session), the waypoint path preview (the timeline's waypoint toggle).
+- Removed with the wiring: each slot's own `draw` (the session reads `furniture::mounted`), `crane_marks::join`, the
+  empty `furniture/sculpt_part_gizmo.rs` slot and the `SculptPartGizmo` and `ShotInset` kinds (nothing drew them).

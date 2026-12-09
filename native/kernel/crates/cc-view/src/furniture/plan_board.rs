@@ -15,7 +15,6 @@
 use super::route_handles::{as_path, route_points};
 use super::shot_ghost::stage_ctx::StageCtx;
 use super::shot_ghost::stage_graph::*;
-use super::{Ctx, Furniture};
 use crate::page::session::Studio;
 use crate::scene::js;
 use crate::scene::object_path as op;
@@ -554,7 +553,8 @@ pub fn props(studio: &Studio) -> BoardProps {
 	let tracks = crate::scene::object_travel::Tracks(&tracks_owned);
 	let objects: Vec<Value> = objects_at(&objects_raw, frame, frame_count, &tracks).into_iter().filter(|o| !crate::scene::props::is_effectively_hidden(o, &objects_raw, &raw_chars)).collect();
 	let shot = studio.shot_camera();
-	let active = raw_chars.first();
+	// cast.js `activeChar`: the character the motion layer has loaded, else the first
+	let active = studio.handles.active_character.as_deref().and_then(|id| raw_chars.iter().find(|r| r.get("id").and_then(Value::as_str) == Some(id))).or(raw_chars.first());
 	let path_start = active.map_or((0.0, 0.0), |a| (num(a, "x"), num(a, "z")));
 	// `motion`: the active character's take as the motion layer compiles it (none when it does not compile)
 	let has_motion = active.and_then(|a| a.get("motionTake")).filter(|m| !m.is_null()).and_then(crate::scene::character_playback::compile_take_source).is_some();
@@ -592,7 +592,3 @@ pub fn stages(studio: &Studio) -> Vec<Stage> {
 	vec![board(&props(studio), &BoardPointer::default())]
 }
 
-/// Nothing until the session shows the plan pane (only the plan camera draws PLAN_LAYER).
-pub fn draw(_ctx: &Ctx) -> Furniture {
-	Furniture::default()
-}
