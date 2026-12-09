@@ -24,7 +24,6 @@ if (opt.direct !== false) env.COZYCLAY_MOTION_DIRECT = "on";
 if (opt.figure) env.COZYCLAY_FIGURE = opt.figure;
 
 const switches = () => [
-	`  COZYCLAY_MOTION_ENGINE=${env.COZYCLAY_MOTION_ENGINE ?? ""}  (old: the old motion engine; anything else: lowvis)`,
 	`  COZYCLAY_MOTION_DIRECT=${env.COZYCLAY_MOTION_DIRECT ?? ""}  (on: the direct key "Opus 5.5 (lowvis motion)" is in the model picker)`,
 	`  COZYCLAY_MOTION_OFF=${env.COZYCLAY_MOTION_OFF ?? ""}  (engine steps switched off, of pace, turn, tops, body)`,
 	`  COZYCLAY_FIGURE=${env.COZYCLAY_FIGURE ?? ""}  (a look of src/lowvis/looks for the rig characters, e.g. block; empty: the cube look)`,

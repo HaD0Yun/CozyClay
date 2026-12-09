@@ -12,9 +12,7 @@ import { placementAt } from "./root-path.js";
 import { sampleAt } from "./sample-at.js";
 import { bodyScale } from "./lowvis/studio/figure.js";
 import { DEFAULT_ASPECT_RATIO, SUBJECT_HEIGHT_M, focalMmToFov } from "./shot.js";
-import { takeHips } from "./motion3/take.js";
-import { skeletonFor } from "./motion3/rigs/index.js";
-import { fk } from "./motion3/compiler/skeleton.js";
+import { skeletonFor, fkPoints } from "./kernel/rig-kernel.js";
 import { holdBody } from "./camera-hold-body.js";
 import { shotSubjects, subjectsCenter } from "./shot-subjects.js";
 import { applyRailHead, railTurnAt } from "./camera-rail-head.js";
@@ -22,6 +20,11 @@ import { sameData } from "./same-json.js";
 import { carriedPointAt, sceneObjectCarryMatrixAt } from "./object-travel.js";
 
 const DEG = Math.PI / 180;
+/** where a take v3 puts the hips at frame f (its nearest frame, clamped): [x, y, z] in the character's placement frame */
+const takeHips = (take, f) => {
+	const ff = Math.max(0, Math.min(take.frameCount - 1, Math.round(f))) * 3;
+	return [take.hips[ff], take.hips[ff + 1], take.hips[ff + 2]];
+};
 /** where a character's aim sits on its body: chest height, as a share of its stature, or above a take's hips */
 const CHEST = 0.75, HIPS_TO_CHEST = 0.35;
 
@@ -146,7 +149,7 @@ export function castAimPoint(id, frame, { characters = [], objects = [], shots =
 	const character = characters.find((entry) => entry.id === id);
 	if (character) {
 		const clip = clipOf(character), scale = bodyScale(character), yaw = (character.rot ?? 0) * DEG;
-		// A take v3 moves the hips in the character's placement frame (motion3/take.js), not its root.
+		// A take v3 moves the hips in the character's placement frame, not its root.
 		if (clip?.hips) {
 			const [x, y, z] = takeHips(clip, frame);
 			return { x: character.x + (x * Math.cos(yaw) + z * Math.sin(yaw)) * scale, y: (character.y ?? 0) + (y + HIPS_TO_CHEST) * scale, z: character.z + (-x * Math.sin(yaw) + z * Math.cos(yaw)) * scale };
@@ -169,7 +172,7 @@ export function castBodyPoints(id, frame, { characters = [], clipOf = () => null
 	const B = clip.bones.length, f = Math.max(0, Math.min(clip.frameCount - 1, Math.round(frame)));
 	const quats = Array.from({ length: B }, (_, b) => Array.from(clip.rot.subarray((f * B + b) * 4, (f * B + b) * 4 + 4)));
 	const scale = bodyScale(character), yaw = (character.rot ?? 0) * DEG, c = Math.cos(yaw), s = Math.sin(yaw);
-	return fk(sk, quats, takeHips(clip, f)).P.filter(Boolean).map(([x, y, z]) => [character.x + (x * c + z * s) * scale, (character.y ?? 0) + y * scale, character.z + (-x * s + z * c) * scale]);
+	return fkPoints(sk, quats, takeHips(clip, f)).P.filter(Boolean).map(([x, y, z]) => [character.x + (x * c + z * s) * scale, (character.y ?? 0) + y * scale, character.z + (-x * s + z * c) * scale]);
 }
 
 /** The follow subject's path, where its take v3 moves its body rather than its root (a follow or

@@ -22,6 +22,8 @@ pub mod tool_picture;
 // The ghosts' skin and the page's launch look (lane page-overlays)
 pub mod overlays;
 pub mod physics_view;
+// The rig skeletons, forward kinematics and baked take patches the page's plain modules read (lane old-engine)
+pub mod rig;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 

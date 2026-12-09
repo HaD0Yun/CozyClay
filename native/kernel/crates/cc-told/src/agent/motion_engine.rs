@@ -39,11 +39,6 @@ pub fn motion_off(env: &JsVal) -> Res<JsVal> {
 	let env = if env.is_nullish() { local::process_env() } else { env.clone() };
 	motion_off_of(&env).map(|v| strs(&v)).map_err(Into::into)
 }
-/// `motionEngine(env = process.env)`.
-pub fn motion_engine(env: &JsVal) -> Res<JsVal> {
-	let env = if env.is_nullish() { local::process_env() } else { env.clone() };
-	Ok(s(if local::old_motion_engine(&env) { "old" } else { "lowvis" }))
-}
 /// `motionWriter(env = process.env)`.
 pub fn motion_writer(env: &JsVal) -> Res<JsVal> {
 	let env = if env.is_nullish() { local::process_env() } else { env.clone() };
@@ -62,11 +57,6 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 		("motionOff", |call: &mut Call| {
 			let env: JsVal = call.arg(0);
 			let result_ = motion_off(&env);
-			call.done(result_)
-		}),
-		("motionEngine", |call: &mut Call| {
-			let env: JsVal = call.arg(0);
-			let result_ = motion_engine(&env);
 			call.done(result_)
 		}),
 		("motionWriter", |call: &mut Call| {

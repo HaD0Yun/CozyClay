@@ -147,7 +147,6 @@ fn main() {
 	};
 	std::env::remove_var("LOWVIS_BALANCE_ASSIST");
 	std::env::remove_var("COZYCLAY_FIGURE");
-	std::env::remove_var("COZYCLAY_MOTION_ENGINE");
 	std::panic::set_hook(Box::new(|_| {}));
 	let out = PathBuf::from(out);
 	let scratch = std::env::temp_dir().join(format!("told-compile-rs-{}", std::process::id()));

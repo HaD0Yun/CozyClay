@@ -37,10 +37,10 @@ fn launch_look(value: &JsVal) -> JsVal {
 		s(name)
 	}
 }
-/// The process environment as the JS reads globalThis.process.env (the two names it reads).
+/// The process environment as the JS reads globalThis.process.env (the one name it reads).
 fn process_env() -> JsVal {
 	let mut f = Vec::new();
-	for k in ["COZYCLAY_FIGURE", "COZYCLAY_MOTION_ENGINE"] {
+	for k in ["COZYCLAY_FIGURE"] {
 		if let Ok(v) = std::env::var(k) {
 			f.push((k, s(v)));
 		}
@@ -53,13 +53,7 @@ fn launch_value(env: &JsVal) -> JsVal {
 		JsVal::Str(t) => trim(&t).to_string(),
 		_ => String::new(),
 	};
-	if !named.is_empty() {
-		s(named)
-	} else if same(&get(env, "COZYCLAY_MOTION_ENGINE"), &s("old")) {
-		s("block")
-	} else {
-		s("")
-	}
+	s(named)
 }
 /// LAUNCHED: the look of this process's environment (a node process: no page, no worker).
 pub fn launched() -> JsVal {
@@ -133,11 +127,6 @@ pub fn carried_over(row: &JsVal, stored: &JsVal, look: &JsVal) -> Res<JsVal> {
 	Ok(spread(row, vec![("scale", n(sc * from / to))]))
 }
 
-/// `oldMotionEngine(env)`.
-pub fn old_motion_engine(env: &JsVal) -> Res<JsVal> {
-	Ok(b(same(&get(env, "COZYCLAY_MOTION_ENGINE"), &s("old"))))
-}
-
 /// `figureOf(env = globalThis.process?.env)`.
 pub fn figure_of(env: &JsVal) -> Res<JsVal> {
 	let env = if *env == JsVal::Undef { process_env() } else { env.clone() };
@@ -198,11 +187,6 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 			let stored: JsVal = call.arg(1);
 			let look: JsVal = call.arg(2);
 			let result_ = carried_over(&row, &stored, &look);
-			call.done(result_)
-		}),
-		("oldMotionEngine", |call: &mut Call| {
-			let env: JsVal = call.arg(0);
-			let result_ = old_motion_engine(&env);
 			call.done(result_)
 		}),
 		("figureOf", |call: &mut Call| {
