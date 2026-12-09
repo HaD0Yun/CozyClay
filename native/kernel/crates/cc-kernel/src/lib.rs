@@ -607,7 +607,7 @@ impl Session {
 }
 
 /// What a picture of the Studio looks through (CONTRACT-HUMAN.md 6.1): a shot by record id, the shot that owns each
-/// frame, the whole timeline (a frame no shot owns through the camera held from the shot before it), the plan from
+/// frame, the whole timeline (a frame no shot owns through the shot camera of the page opened on the document), the plan from
 /// above, or a camera the caller gives.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PictureView {

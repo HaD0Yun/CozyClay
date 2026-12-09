@@ -964,3 +964,15 @@ stage(preset=, keep=[...], keyLight=(x, y, z), intensity=, warmth=, color=, sky=
   so a scene word would be behaviour the page does not have); text objects; kits; imported files; rail and follow
   cameras; a key's ease; a person's hidden, model, subject and identity picture; grasp sockets; a shot caption and
   target model; the location picture; `collisionPolicy: avoid`.
+
+## 19 The shot camera of a frame no shot owns (lane dv-camera)
+
+Supersedes the camera sentence of `View::Timeline` in section 10b: a frame no shot owns, and a shot whose sample
+answers no camera (a shot without camera keys, or a rail or follow shot without a track there), are drawn through the shot camera of the page opened
+on the document (cc-view `shot_camera::opened_page_camera`: MoveRig, or the follow rig, at the opening playhead,
+frame 0, from ShotRig's seed; with no shot at all the seed itself). This is the camera the Studio's export leaves
+there (App.jsx `applyExportFrame`: `sampleAt(..).camera ?? context?.framing`, else the live shot camera untouched;
+the live camera of a page just opened stands where MoveRig put it at playhead 0). Measured: the export camera of the
+picture corpus 594 of 594 captures the same as the JS's drawn camera (was 593; the one was a frame past the last
+shot). A Studio whose playhead the user moved before exporting holds that frame's camera instead; no document stores
+a playhead, so the kernel takes the opened page's.

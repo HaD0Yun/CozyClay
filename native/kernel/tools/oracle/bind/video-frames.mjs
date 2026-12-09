@@ -11,7 +11,7 @@
 // opens the file and asks
 // `frames { from: f, to: f, view: "shot", width: 1920, height: 1080, toon }` for every planned frame of every finish
 // the JS drew (`<finish>` of the plan, and `off`, the Studio's toon look switched off, where the plan asks for it).
-// A frame no shot owns is drawn through the timeline view (the camera held from the shot before), and said so.
+// A frame no shot owns is drawn through the timeline view (the shot camera of the page opened on the document), and said so.
 // Writes <out>/<doc>/<finish>-f<frame>.png and <out>/run.json (per frame: ms, view, error). Exit 0 when every frame
 // was drawn, 1 when some were not.
 import { spawn } from "node:child_process";
