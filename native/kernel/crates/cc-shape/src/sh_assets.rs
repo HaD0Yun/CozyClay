@@ -800,6 +800,9 @@ pub fn parse_obj(text: &str) -> Model {
 		model.nodes.push(Node { parent: Some(0), ..node });
 		model.nodes[0].children.push(id);
 	};
+	// OBJLoader's material cache over the whole file, by `name_smooth_vertexColors`: the first object to make a
+	// material decides its class (a line object's material reused by a mesh after it stays a line material)
+	let mut made: Vec<(String, Material)> = Vec::new();
 	if has_primitives {
 		for o in &objects {
 			if o.vertices.is_empty() {
@@ -825,10 +828,18 @@ pub fn parse_obj(text: &str) -> Model {
 			let materials: Vec<Material> = o
 				.materials
 				.iter()
-				.map(|m| match kind {
-					Kind::LineSegments => Material { kind: "LineBasicMaterial", name: m.name.clone(), metalness: 0.0, ..Material::gltf_default() },
-					Kind::Points => Material { kind: "PointsMaterial", name: m.name.clone(), metalness: 0.0, ..Material::gltf_default() },
-					_ => Material::phong(&m.name, !m.smooth),
+				.map(|m| {
+					let hash = format!("{}_{}_false", m.name, m.smooth);
+					if let Some((_, made)) = made.iter().find(|(h, _)| *h == hash) {
+						return made.clone();
+					}
+					let fresh = match kind {
+						Kind::LineSegments => Material { kind: "LineBasicMaterial", name: m.name.clone(), metalness: 0.0, flat_shading: !m.smooth, ..Material::gltf_default() },
+						Kind::Points => Material { kind: "PointsMaterial", name: m.name.clone(), metalness: 0.0, flat_shading: !m.smooth, ..Material::gltf_default() },
+						_ => Material::phong(&m.name, !m.smooth),
+					};
+					made.push((hash, fresh.clone()));
+					fresh
 				})
 				.collect();
 			if materials.len() > 1 {
