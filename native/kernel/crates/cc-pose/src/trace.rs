@@ -118,7 +118,7 @@ impl TVal {
 /// The binary table of a traces file: typed arrays (base64 of their bytes) and long strings.
 pub struct Bins(pub HashMap<String, Value>);
 
-fn b64(text: &str) -> Vec<u8> {
+pub fn b64(text: &str) -> Vec<u8> {
 	let val = |c: u8| -> u32 {
 		match c {
 			b'A'..=b'Z' => (c - b'A') as u32,

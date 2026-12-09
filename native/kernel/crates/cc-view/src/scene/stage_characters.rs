@@ -2,7 +2,8 @@
 //! App.jsx Canvas: `characterViews` (App.jsx 2518), the LowvisSkin primitives (App.jsx 4568) and the characters'
 //! group of ObjectCarrier > PlaybackCharacter > Character (App.jsx 4569-4597), and the rig posing the App's effects
 //! do at the playhead (poseMemberAtFrame: a take's frame, or the pose of a character without a take).
-//! The body scale is figure.js `bodyScale`: the scale times the look's body (cube: 0.943) for a rig character.
+//! The body scale is figure.js `bodyScale`: the scale times the launched look's body (cube: 0.943) for a rig
+//! character (figure.rs).
 //!
 //! Not ported: imported characters (ImportedCharacter, no reader, PORT-screen.md interface need 6), part colours
 //! (partColoursEnabled is off in the oracle's page), the IK correction layer (motion/ik.js; every row of the corpus
@@ -12,13 +13,10 @@ use super::character_playback::{apply_take_frame, compile_take_source, Take};
 use super::proxy_figure;
 use super::rig_model::{build_rig_model, default_pose, POSE_BONES};
 use super::root_path::placement_at;
-use super::skin::lowvis_skin;
+use super::skin::{lowvis_skin, lowvis_skin_look};
 use super::three_object::{self as t, Graph, Node, M4};
 use cc_doc::json::Value;
 use cc_doc::math;
-
-/// figure.js `lookBody` of the cube look the page draws in.
-pub const CUBE_BODY: f64 = 0.943;
 
 /// One cast member as the App draws it.
 pub struct View {
@@ -36,10 +34,16 @@ pub struct View {
 	pub parent: Value,
 }
 
-/// figure.js `bodyScale(character)` in the cube look.
+/// figure.js `bodyScale(character)` in the launched look (figure.rs).
 pub fn body_scale(entry: &Value) -> f64 {
-	let s = super::js::finite(entry.get("scale")).unwrap_or(1.0);
-	s * if entry.get("model").and_then(Value::as_str) == Some("x-bot-tpose") { CUBE_BODY } else { 1.0 }
+	super::figure::body_scale(entry)
+}
+
+/// stage-startup-defaults.js `defaultCharacterColour(entry, index)`: one of CAST_COLOURS for a block figure after
+/// the first, else none.
+pub fn default_character_colour(entry: &Value, index: usize) -> Option<String> {
+	const CAST: [&str; 4] = ["#8fa8c2", "#a9bf98", "#c79aa6", "#c9b7a4"];
+	(entry.get("model").and_then(Value::as_str) == Some("x-bot-tpose") && index > 0).then(|| CAST[(index - 1) % CAST.len()].to_string())
 }
 
 /// stage-startup-defaults.js `defaultCharacterTint(entry, index)`.
@@ -138,7 +142,10 @@ pub fn add_cast(graph: &mut Graph, views: &[View], posed: &[Option<PosedRig>]) {
 	for (view, p) in views.iter().zip(posed) {
 		if view.model == "x-bot-tpose" {
 			if let Some(p) = p {
-				lowvis_skin(graph, root, &p.rig, &p.worlds, view.scale, Some(&view.pick_id));
+				// App.jsx: tint={view.tint} colour={view.colour}, look SLAB_LOOK for a box person, else FIGURE ?? "block"
+				let look = super::figure::drawn_look(&view.entry);
+				let colour = view.entry.get("tint").filter(|v| !v.is_null()).and_then(Value::as_str).map(String::from).or_else(|| default_character_colour(&view.entry, view.index));
+				lowvis_skin_look(graph, root, &p.rig, &p.worlds, view.scale, Some(&view.pick_id), &look, view.tint.as_str(), colour.as_deref());
 			}
 		}
 	}

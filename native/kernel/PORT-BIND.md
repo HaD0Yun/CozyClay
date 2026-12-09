@@ -274,3 +274,18 @@ Wiring left to the join (files the lane does not own):
   sprite carries the halo map (`list.rs`), and cozykernel's stills and video take `export::export_list` (the lettering
   of text cards). Stills of the picture corpus against the JS (box, Vulkan, 690 frames): pass 47 before and after,
   mean of means 30.30 to 29.42, 151 frames closer, 15 farther by at most 0.34.
+
+## Figure looks in the list and the rig skin (lane view-looks)
+
+- `crates/cc-view/src/scene/figure.rs`: figure.js (launchValue, launchLook, LAUNCHED, BODY, lookBody, bodyScale) and
+  scene-form.js isSlab. A process reads `COZYCLAY_FIGURE` / `COZYCLAY_MOTION_ENGINE` from its environment; a host
+  without one (the page's module) hands them over with `figure::set_launch_value` (not yet called by the page).
+- `scene/skin.rs` `lowvis_skin_look`: skin.jsx's `(LOOKS[look] ?? LOOKS.block)({ tint, colour })` for every look; the
+  cube look by cc-view's own port, the others by cc-gpu `skin_pose::posed_look`, taken node for node into the graph.
+  `stage_characters.rs` hands each X Bot its look (SLAB_LOOK for a box person, else the launched look), tint and
+  colour (defaultCharacterColour), and the body scale of the launched look.
+- cc-pose `m/rig_model.rs`: buildRigModel's skin for every look (`figure::look_meshes` walks the posed look as
+  drawnParts does); no look is refused; the default look is the launched one.
+- Not bound: a Y Bot's own skinned mesh is not drawn by cc-view (no corpus frame has one); the camera's
+  `framing::LAUNCHED_LOOK_BODY` and `stage_gizmo::body_scale` keep the cube body; the document's figureBody is not
+  carried over on open (scenes.js createSceneStage: the page does it before it hands a document over).

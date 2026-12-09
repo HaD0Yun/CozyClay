@@ -34,6 +34,8 @@ pub mod scene_lights;
 pub mod scene_objects;
 pub mod sculpt_part_outline;
 pub mod skin;
+// the launch look and the body it stands for (figure.js)
+pub mod figure;
 pub mod stable_items;
 pub mod stage_attach_frames;
 pub mod stage_characters;
