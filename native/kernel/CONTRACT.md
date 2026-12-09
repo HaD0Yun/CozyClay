@@ -1010,10 +1010,13 @@ above), and no recorded action answers `NOT_BOUND` (PORT-pose.md, "pose-rest").
 useMotion's effect after the active character's take or the active character changed) on the session's document:
 the active character's range pins on an object that is gone lose their keys and get an empty residual list; every
 other object pin is baked again on the object as it stands now (its transform, path and carrier at each frame), into
-the live IK state only. It edits nothing: no transaction, `changed` is empty, the revision stays. The receipt is
+the live IK state only. The pins run in the layer's order and each bake starts again from the saved layer, whose
+state replaces the live one (the Studio's order): a pin on a gone object that comes before a pin that is baked gets its
+saved keys and residuals back. It edits nothing: no transaction, `changed` is empty, the revision stays. The receipt is
 `{ ok: true, output: { live } }` with the live IK state it left, in the saved form of motion-intent-codec.js:
 `{ keys: [{ frame, tracks }], pins: [...], pinResiduals: [...], tracked: [track ids], reset }`. `reset` is true when a
 pin was baked: the Studio's bake assigns the whole range pin state (createIkState's empty chains, targets and plants
 included) to the live state, and the page does the same before it takes the fields. A refusal (no scene, the port
-stopped) is `{ ok: false, code, message }`. The pose pick over a take is no new form: it is the action `ik.applyPose`
-at the playhead (section 23).
+stopped) is `{ ok: false, code, message }`; the page then keeps its live state, as the Studio's bake skipped a pin
+that failed. The pose pick over a take is no new form: the page runs it as the motion bus command `ik.applyPose` at the
+playhead, so one undo reverts it.

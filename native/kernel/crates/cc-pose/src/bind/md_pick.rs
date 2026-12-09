@@ -1,10 +1,11 @@
 //! The object range pins' rebuild on the kernel (md-pick): domains/motion.js useMotion's effect that runs after the
 //! active character's take or the active character changed. Pins on an object that is gone lose their keys; every
 //! other object pin is baked again on the object as it stands now, into the live IK state only (the projection: no
-//! edit, no undo entry). The kernel runs the motion domain's port of that effect (`Controller::rebuild_object_pins`)
-//! on the page's document and answers the live IK state it left, in the saved form (motion-intent-codec.js), for the
-//! page's live state (src/kernel/pose-pick.js). The page's other half, the pose pick over a take, needs no new kernel
-//! code: it is the motion action `ik.applyPose` the `pose` method already runs.
+//! edit, no undo entry). Each bake starts from the saved layer and replaces the live state, so a pin on a gone object
+//! that comes before a baked pin gets its saved keys back, as in the Studio. The kernel runs the motion domain's port
+//! of that effect (`Controller::rebuild_object_pins`) on the page's document and answers the live IK state it left,
+//! in the saved form (motion-intent-codec.js), for the page's live state (src/kernel/pose-pick.js). The pose pick over
+//! a take needs no new kernel code: the page runs it as the motion bus command `ik.applyPose`.
 use super::session::{motion_of, Outcome, RunOptions};
 use crate::m::domains_motion::{js, Motion, ProtocolError};
 use crate::m::domains_motion_motion_intent_codec as codec;
