@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { cameraPerformanceKeys, framingFromCamera } from "../src/camera-performance.js";
+import { cameraPerformanceKeys, framingFromCamera } from "../src/kernel/bind/camera.js";
 import { applyCameraOptics, focusDistance, repairOptics } from "../src/camera-optics.js";
 import { emptyReview, repairReview, reviewAtFrame, timecodeAt } from "../src/shot-review.js";
 import { reviewSlate } from "../src/review-burn-in.js";

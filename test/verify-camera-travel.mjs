@@ -7,7 +7,7 @@
 // Synthetic bodies: a column of joints 1.7 m tall; the camera track is the one playback builds (camera-direction.js).
 import assert from "node:assert/strict";
 import { Vector3 } from "three";
-import { planTravel, travelChecks, travelTrack } from "../src/camera-travel.js";
+import { planTravel, travelChecks, travelTrack } from "../src/kernel/bind/camera.js";
 import { defaultRailRange } from "../src/camera-rail-schedule.js";
 import { buildRail } from "../src/camera-follow.js";
 import { projectSubject } from "../src/studio-agent-commands.js";

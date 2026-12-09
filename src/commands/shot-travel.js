@@ -4,10 +4,9 @@
 // measures the camera track the Studio plays (camera-direction.js), frame by frame, and names what the rail replaced.
 import { buildRail } from "../camera-follow.js";
 import { castAimPoint } from "../camera-direction.js";
-import { planTravel, travelChecks, travelTrack } from "../camera-travel.js";
 import { createCameraBlock, updateCameraBlock } from "../camera-block.js";
 import { railFollowForNewGeometry } from "../camera-rail-schedule.js";
-import { shotAtFrame } from "../kernel/bind/camera.js";
+import { planTravel, shotAtFrame, travelChecks, travelTrack } from "../kernel/bind/camera.js";
 import { FRAMING_ANGLES, FRAMING_FRACTIONS, FRAMING_LEVELS } from "../studio-agent-commands.js";
 import { focalMmToFov } from "../shot.js";
 import { solidsOf } from "../solid-shape.js";

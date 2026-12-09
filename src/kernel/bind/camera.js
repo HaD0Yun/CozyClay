@@ -113,6 +113,110 @@ export const removeCameraKey = bound("removeCameraKey");
 // shot-lens.js
 export const shotWithLens = bound("shotWithLens");
 
+// camera-travel.js, camera-performance.js and the rail take of use-rail-recording.jsx (lane page-camera:
+// cc-view camera/page_ops.rs). The JS's callbacks go as data: a compile `out` as its joints and boxes per frame,
+// `opts.aimAt` as a table, and a body's own solid (solid-shape.js) answered here when the kernel asks for a sight line
+// through its box (`$needs`), then the call is made again with those answers.
+
+/** A compile's out as the kernel reads it: `{ f0, frames: [P...], boxes: [{ id: box }...] }` (box: pos, R, half, ignore, carried). */
+function compileOf(out) {
+	const f0 = out?.f0 ?? 0, frames = (out?.frames ?? []).map(frame => frame?.s?.P ?? []);
+	const boxes = frames.map((_, k) => {
+		const at = out?.ctx?.objectsAt?.(f0 + k) ?? {};
+		return Object.fromEntries(Object.entries(at).map(([id, box]) => [id, box && { pos: box.pos, R: box.R, half: box.half, ...(box.ignore ? { ignore: true } : {}), ...(box.carried ? { carried: true } : {}) }]));
+	});
+	return { f0, frames, boxes };
+}
+
+/** `op` over a compile with solids: the kernel's `$needs` answered by `solids[id].hits(box, eye, p)` until it has them all. */
+function withSolids(op, out, solids, makeArgs) {
+	const ids = Object.keys(solids ?? {}), hits = [];
+	for (let round = 0; round < 64; round++) {
+		const answer = cameraCall(op, ...makeArgs({ ids, hits }));
+		if (!answer || !Array.isArray(answer.$needs)) return answer;
+		for (const [id, frame, eye, p] of answer.$needs) hits.push([id, frame, eye, p, Boolean(solids[id].hits(out?.ctx?.objectsAt?.(frame)?.[id], eye, p))]);
+	}
+	throw new Error(`${op}: the kernel kept asking for sight lines through solids`);
+}
+
+/** camera-travel.js `travelSpan(out, frames)`. */
+export const travelSpan = (out, frames) => cameraCall("travelSpan", compileOf(out), frames);
+
+/** camera-travel.js `planTravel(out, frames, opts)`. */
+export function planTravel(out, frames, opts) {
+	const { aimAt, solids, ...rest } = opts ?? {};
+	const compile = compileOf(out), aims = aimAt ? Object.fromEntries(frames.map(frame => [frame, aimAt(frame) ?? null])) : undefined;
+	return withSolids("planTravel", out, solids, given => [compile, frames, { ...rest, ...(aims ? { aims } : {}), solids: given }]);
+}
+
+/** camera-travel.js `travelTrack({ shot, frameCount, fps, aimAt, filmback, fovDeg })`: aimAt asked for the shot's first subject and its rail's cast on every frame of the timeline and the shot. */
+export function travelTrack({ shot, frameCount, fps, aimAt, filmback, fovDeg }) {
+	const ids = [...new Set([shot?.subjectIds?.[0], ...(shot?.camera?.aim?.ids ?? [])].map(id => `${id}`))], table = {};
+	const last = Math.max(frameCount, (shot?.endFrame ?? 0) + 1);
+	for (const id of ids) for (let f = 0; f < last; f++) table[`${id}|${f}`] = aimAt(id === "undefined" ? undefined : id, f) ?? null;
+	return cameraCall("travelTrack", { shot, frameCount, fps, aimAt: table, filmback, fovDeg });
+}
+
+/** camera-travel.js `travelChecks(out, cams, { aspect, solids })`. */
+export function travelChecks(out, cams, { aspect, solids } = {}) {
+	const compile = compileOf(out);
+	return withSolids("travelChecks", out, solids, given => [compile, cams, { aspect, solids: given }]);
+}
+
+// camera-performance.js
+export const framingFromCamera = (camera, look) => cameraCall("framingFromCamera", camera && { position: camera.position && { x: camera.position.x, y: camera.position.y, z: camera.position.z }, fov: camera.fov }, look && { yaw: look.yaw, pitch: look.pitch });
+export const cameraPerformanceKeys = (samples, range) => cameraCall("cameraPerformanceKeys", samples, range);
+let performances = 0;
+/** camera-performance.js `createCameraPerformance`: the samples kept by the kernel, the animation frame and the clock the page's. */
+export function createCameraPerformance({ now = () => performance.now() / 1000, sample, onFrame } = {}) {
+	const id = `performance-${++performances}`, call = (c, extra = {}) => cameraCall("cameraPerformance", { id, call: c, ...extra });
+	let raf = 0;
+	const tick = () => {
+		if (!call("active")) return;
+		const framing = sample?.();
+		if (framing) {
+			const point = call("tick", { now: now(), framing });
+			if (point) onFrame?.(point);
+		}
+		raf = requestAnimationFrame(tick);
+	};
+	return {
+		start(range) {
+			if (call("active")) return false;
+			const first = sample?.();
+			if (!first) return false;
+			call("start", { range, now: now(), framing: first });
+			raf = requestAnimationFrame(tick);
+			return true;
+		},
+		stop() {
+			if (!call("active")) return [];
+			cancelAnimationFrame(raf);
+			const last = sample?.();
+			return call("stop", { now: now(), framing: last ?? null });
+		},
+		cancel() { cancelAnimationFrame(raf); call("cancel"); },
+		get active() { return Boolean(call("active")); },
+	};
+}
+
+let takes = 0;
+/** use-rail-recording.jsx's take: the target turned by the locked mouse, the shown angle filtered on production time, the samples kept. */
+export function createRailTake({ initial, perPixel, smoothing, start, end }) {
+	const id = `rail-take-${++takes}`, call = (c, extra = {}) => cameraCall("railTake", { id, call: c, ...extra });
+	call("start", { initial: { yaw: initial.yaw, pitch: initial.pitch }, perPixel, smoothing, start, end });
+	return {
+		/** The locked mousemove: `movementX`, `movementY`. */
+		move: (dx, dy) => call("move", { dx, dy }),
+		/** One drawn frame at the shot-local frame: `{ shown: { yaw, pitch } | null, done: null | "saved" | "discarded", samples? }`. */
+		tick: (local, fps) => call("tick", { local, fps }),
+		/** The samples kept so far (`{ yaw, pitch }` per offset from the take's start). */
+		samples: () => call("samples"),
+		/** Frees the take (each take is ended by its owner, saved or not). */
+		end: () => call("end"),
+	};
+}
+
 /** Nothing per viewport: the calls above answer from the module's load. */
 export function install() {
 	return null;

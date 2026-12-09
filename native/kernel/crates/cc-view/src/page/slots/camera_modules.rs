@@ -107,7 +107,8 @@ pub fn answer(op: &str, args: &[Value]) -> Result<Value, String> {
 		"easeInOut" => num(camera_move::ease_in_out(cuts::js_num(a(0)))),
 		"createCameraBlock" => camera_block::create_camera_block_value(a(0)),
 		"updateCameraBlock" => camera_block::update_camera_block_value(a(0), a(1).unwrap_or(&Value::Null)),
-		_ => return Err(format!("view.camera: \"{op}\" is not a camera module function")),
+		// lane page-camera: camera-travel.js, camera-performance.js, the rail take (camera/page_ops.rs)
+		_ => return crate::camera::page_ops::answer(op, args).unwrap_or_else(|| Err(format!("view.camera: \"{op}\" is not a camera module function"))),
 	})
 }
 

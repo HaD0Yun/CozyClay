@@ -2,11 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useFrame } from "@react-three/fiber";
 import { activeAt, resolveRailSchedule } from "./camera-rail-schedule.js";
 import { sampleAt } from "./sample-at.js";
-import { createCameraPerformance, framingFromCamera } from "./camera-performance.js";
+import { createCameraPerformance, createRailTake, framingFromCamera } from "./kernel/bind/camera.js";
 import { ko } from "./locale.js";
-import { aimRadiansPerPixel, readRailAimFeel, smoothAim } from "./rail-aim-feel.js";
-
-const PITCH_LIMIT = 85 * Math.PI / 180;
+import { aimRadiansPerPixel, readRailAimFeel } from "./rail-aim-feel.js";
 
 /** One pointer-locked rail performance. Nothing is authored until its last
  * frame has actually been applied; Escape, blur or a paused take discards
@@ -21,6 +19,7 @@ function useRailRecording(options) {
 		const take = session.current;
 		if (!take) return;
 		session.current = null;
+		take.rail.end();
 		setActive(false);
 		handlers.current.setPlaying(false);
 		handlers.current.previewEndRef.current = null;
@@ -33,9 +32,8 @@ function useRailRecording(options) {
 		const move = event => {
 			const take = session.current;
 			if (!take?.running || document.pointerLockElement !== take.canvas) return;
-			// The mouse moves the target; what the camera shows (and the take keeps) follows it through the filter in tick().
-			take.target.yaw -= event.movementX * take.perPixel;
-			take.target.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, take.target.pitch - event.movementY * take.perPixel));
+			// The mouse moves the target (the kernel's take); what the camera shows (and the take keeps) follows it through the filter in tick().
+			take.rail.move(event.movementX, event.movementY);
 		};
 		const locked = () => {
 			const take = session.current;
@@ -75,6 +73,7 @@ function useRailRecording(options) {
 		return () => {
 			const take = session.current;
 			session.current = null;
+			take?.rail.end();
 			if (take) window.__cozyclayCameraGesture = false;
 			if (take && document.pointerLockElement === take.canvas) document.exitPointerLock();
 			document.removeEventListener("mousemove", move);
@@ -109,9 +108,8 @@ function useRailRecording(options) {
 		current.manualRef.current = false;
 		current.setMovePlaying(false);
 		const feel = readRailAimFeel();
-		const take = { shot: cleanShot, scene: current.scene, canvas, running: false, perPixel: aimRadiansPerPixel(feel), smoothing: feel.smoothing,
-			start: schedule.startFrame, end: schedule.endFrame, samples: [], yaw: initial.yaw, pitch: initial.pitch,
-			target: { yaw: initial.yaw, pitch: initial.pitch }, filtered: null };
+		const rail = createRailTake({ initial, perPixel: aimRadiansPerPixel(feel), smoothing: feel.smoothing, start: schedule.startFrame, end: schedule.endFrame });
+		const take = { shot: cleanShot, scene: current.scene, canvas, running: false, rail, start: schedule.startFrame, end: schedule.endFrame, samples: [] };
 		session.current = take;
 		setActive(true);
 		window.__cozyclayCameraGesture = true;
@@ -139,27 +137,18 @@ function useRailRecording(options) {
 		const camera = current.camRef.current;
 		const sample = sampleAt(take.scene, take.shot, frame).camera;
 		if (!camera || !sample) return;
-		// The filter steps on production time (the frames the playhead advanced), not on render ticks;
-		// the camera shows the filtered angle, so the take keeps exactly what was seen.
-		const offset = local - take.start;
-		const seconds = take.filtered !== null ? (offset - take.filtered) / Math.max(1, current.fps ?? 24) : 0;
-		({ yaw: take.yaw, pitch: take.pitch } = smoothAim(take, take.target, seconds, take.smoothing));
-		take.filtered = offset;
+		// The kernel's take: the filter steps on production time (the frames the playhead advanced), not on render
+		// ticks; the camera shows the filtered angle, so the take keeps exactly what was seen, a skipped production
+		// frame on the straight line between the last shown angle and this one (#1455).
+		const step = take.rail.tick(local, current.fps);
+		if (!step?.shown) { finish(); return; }
+		const { yaw, pitch } = step.shown;
 		camera.position.set(sample.pos.x, sample.pos.y, sample.pos.z);
-		current.look.current = { yaw: take.yaw, pitch: take.pitch, roll: (sample.rollDeg ?? 0) * Math.PI / 180 };
+		current.look.current = { yaw, pitch, roll: (sample.rollDeg ?? 0) * Math.PI / 180 };
 		camera.rotation.order = "YXZ";
-		camera.rotation.set(take.pitch, take.yaw, current.look.current.roll);
+		camera.rotation.set(pitch, yaw, current.look.current.roll);
 		if (camera.fov !== sample.fovDeg) { camera.fov = sample.fovDeg; camera.updateProjectionMatrix(); }
-		// Slow renders can skip production frames. A skipped frame takes its place on the straight line between the
-		// last shown angle and this one: the hand kept turning through it, and a copy of the last angle played back
-		// as a stop and then a double step (#1455). With nothing shown before it, it holds this angle.
-		const now = { yaw: take.yaw, pitch: take.pitch }, from = take.samples.length - 1, last = take.samples[from] ?? now;
-		for (let at = from + 1; at < offset; at += 1) {
-			const k = (at - from) / (offset - from);
-			take.samples[at] = { yaw: last.yaw + (now.yaw - last.yaw) * k, pitch: last.pitch + (now.pitch - last.pitch) * k };
-		}
-		take.samples[offset] = now;
-		if (local === take.end) finish(true);
+		if (step.done === "saved") { take.samples = step.samples; finish(true); }
 	}
 	return { active, start, cancel: () => finish(), tick };
 }
