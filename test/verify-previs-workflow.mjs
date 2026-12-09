@@ -5,7 +5,7 @@ import { cameraPerformanceKeys, framingFromCamera } from "../src/kernel/bind/cam
 import { applyCameraOptics, focusDistance, repairOptics } from "../src/camera-optics.js";
 import { emptyReview, repairReview, reviewAtFrame, timecodeAt } from "../src/shot-review.js";
 import { reviewSlate } from "../src/review-burn-in.js";
-import { applyBreakdownPose, breakdownNeighbors, breakdownPlacement, restoreLocalRig, snapshotLocalRig } from "../src/motion/pose-breakdown.js";
+import { breakdownNeighbors } from "../src/motion/pose-breakdown.js";
 
 const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
 camera.position.set(1, 2, 3);
@@ -50,16 +50,5 @@ assert.equal(reviewSlate({ shot: { name: "CU" }, frame: 61, focalMm: 50, project
 
 assert.deepEqual(breakdownNeighbors([0, 12, 24], 18), { before: 12, after: 24, weight: 0.5 });
 assert.equal(breakdownNeighbors([0, 24], 24), null);
-assert.deepEqual(breakdownPlacement({ x: 0, z: 0, rot: 0 }, { x: 2, z: 4, rot: 90 }, 0.25), { x: 0.5, z: 1, rot: 22.5 });
-const rig = new THREE.Group(), bone = new THREE.Bone(); bone.name = "Hips"; rig.add(bone);
-bone.position.set(0, 1, 0);
-const before = snapshotLocalRig(rig);
-bone.position.set(0, 3, 0); bone.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
-const after = snapshotLocalRig(rig);
-applyBreakdownPose(rig, before, after, 0.5);
-assert.equal(bone.position.y, 2);
-assert.equal(Math.round(bone.quaternion.angleTo(after.get("Hips").quaternion) * 1000) > 0, true);
-restoreLocalRig(rig, before);
-assert.equal(bone.position.y, 1);
 
 console.log("PASS previs camera, optics, review, burn-in and breakdown contracts");

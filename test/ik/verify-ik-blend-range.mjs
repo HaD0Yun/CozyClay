@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { correctionWeight, createIkState, ikEvaluate } from "../../src/motion/ik.js";
-import { ikKeyJson, ikTrackKeyFromJson } from "../../src/motion/ik-key-json.js";
+import { encodeMotionKeys, decodeMotionKeys } from "../../src/domains/motion/motion-intent-codec.js";
+// a key entry in the JSON form character.setIkKey takes and the motion store saves, and back (the page's codec)
+const ikKeyJson = (entry) => encodeMotionKeys(new Map([[0, entry]]))[0].tracks;
+const ikTrackKeyFromJson = (key) => decodeMotionKeys([{ frame: 0, tracks: { key } }]).get(0).get("key");
 import { copyPhysicsKeys } from "../../src/motion/physics-review.js";
 import { studioActionDeclaration } from "../../src/studio-actions.js";
 import { validateStudioSchema } from "../../src/studio-agent-protocol.js";

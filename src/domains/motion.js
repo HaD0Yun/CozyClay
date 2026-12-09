@@ -1,10 +1,7 @@
 import { useState, useEffect, useSyncExternalStore, useRef, useMemo } from "react";
 import { createDocumentStore } from '../document-store.js';
 import { useChangedState, useDocumentDomain } from '../store/use-document-store.js';
-import {
-	hierarchyIdForIkFocus,
-	REST_BONES,
-} from "../app-stage.jsx";
+import { REST_BONES } from "../app-stage.jsx";
 import { copyPhysicsKeys } from "../motion/physics-review.js";
 import {
 	createIkState,
@@ -12,34 +9,23 @@ import {
 	ikKeyframes,
 	ikRemoveKeyframe,
 	ikSeedTargets,
-	MID_TRACKS,
-	solveEffectorSwing,
-	ikPlantFeet,
-	solveHipsTranslateToFloor,
-	solveHipsTranslate,
-	solveSwingAngle,
-	ikSolvePlantedFeet,
-	applyBodyContact,
 	ikBakeKeyframe,
 	ikEvaluate,
 	resolveIkRig,
 } from "../motion/ik.js";
 import * as THREE from "three";
 import { StudioProtocolError } from "../studio-agent-protocol.js";
-import { playTakeFrame as applyTakeFrame } from "../character-playback.js"; import { registerCastRigs } from "../character-rig.js";
+import { registerCastRigs } from "../character-rig.js";
 import { advancePlayback, installPlaybackApplier } from "./playback.js";
 import { ko } from "../locale.js";
 import { isProxyFigure } from "../scenes.js";
 import { refuseRigOnly } from "../character-kind.js";
 import { restoreBindPositions, applyPose, applyHipsOffset } from "../poses.js";
-import { bakeIkDragKey, bakeIkDragRange, chainsChangedBy, clampDragTarget, ikDragRecord, ikDragTouch, solveDragTarget } from "../motion/ik-drag.js";
 import { restFingers } from "../motion/fingers.js";
-import { ikKeyJson, ikTrackKeyFromJson } from "../motion/ik-key-json.js";
-import { chooseIkEntryPose } from "../ik-camera.js";
 import { applyRangePin, normalizeRangePin, rangePinTracks, removeRangePinKeys } from "../motion/range-pin.js";
 import { rangePinObjectMatrixAt } from "../range-pin-object-transform.js";
 import { PLACEMENT_TRACK, placementRows } from "../motion/placement-keys.js"; import { createPoseKeys } from "./motion/pose-keys.js";
-import { ensureRangePinState, sameRangePinPreview } from "./motion/motion-range-pin-rules.js"; import { bakeFixIsland } from "./motion/fix-islands.js";
+import { ensureRangePinState, sameRangePinPreview } from "./motion/motion-range-pin-rules.js";
 
 import { takeSource, normalizeTakeSource, compileTakeSource, renderTakeEdit } from "./motion/take-source.js"; import { applyBaked } from "../motion3/take-baked.js"; import { convertBandKeys } from "../motion/fix-keys.js";
 import { characterName } from "../character-name.js";
@@ -121,7 +107,7 @@ export function createMotionDomain(appContext, characters) {
 		appContext.shared.bufferRef.current = { ...appContext.shared.bufferRef.current, motion: visibleMotion(id), ik: appContext.shared.ikStateRef.current };
 		domain.onProject?.(); viewRevision++;
 	}
-	const poseKeys = createPoseKeys({ appContext, rigFor, visibleMotion: id => visibleMotion(id), editKeys: (id, mutate) => editKeys(id, mutate), run: (id, args) => run(id, args) });
+	const poseKeys = createPoseKeys({ appContext, rigFor, visibleMotion: id => visibleMotion(id), editKeys: (id, mutate) => editKeys(id, mutate) });
 	const unsubscribe = documentStore.subscribe(project);
 	function write(update) {
 		return documentStore.write('motion', before => {
@@ -232,20 +218,10 @@ export function createMotionDomain(appContext, characters) {
 		writeLayer(id, { take: null, fullTake: null, ikKeys: [], ikPins: [], ikPinResiduals: [], committedIkEdits: [] });
 		synchronizeTimeline();
 	}
-	// `preimage` is the rig before a drag: by drag end the rig already shows the drag, so the
-	// image the action records for Undo would otherwise be the dragged pose.
-	function bakeCurrentKey(id, at, dragIds = null, preimage = null) { const before = read(), receipt = bakeKey(id, at, dragIds); if (receipt?.ok && read() !== before && preimage) rigImages.get(before)?.set(id, preimage); return receipt; }
-	function bakeKey(id, at, dragIds) {
+	// The timeline's IK key button: the tracked parts as the rig shows them at `at`, keyed through the bus.
+	function bakeCurrentKey(id, at) {
 		const rig = rigFor(id), resolved = rig && resolveIkRig(rig);
 		if (!resolved) return null;
-		const take = motionFor(id);
-		if (dragIds) {
-			const keyed = bakeIkDragKey(resolved.chains, resolved.fkJoints, at, dragIds, take
-				? (rawRig) => applyTakeFrame(rawRig, take, at)
-				: null);
-			if (keyed && take) for (const key of keyed.values()) key.blend = 6;
-			return keyed ? run('ik.setKey', { characterId: id, frame: at, tracks: ikKeyJson(keyed) }) : null;
-		}
 		// The loaded character's tracks are on the live slot, as in ikStateFor.
 		const scratch = { ...createIkState(), tracked: new Set((id === appContext.shared.loadedLayerCharRef.current ? appContext.shared.ikStateRef.current : appContext.shared.ikStatesRef.current.get(id))?.tracked) };
 		ikBakeKeyframe(resolved.chains, scratch, at, resolved.fkJoints);
@@ -324,35 +300,23 @@ export function useMotion(appContext) {
 	useSyncExternalStore(domain.documentStore.subscribe, domain.viewRevision, domain.viewRevision);
 	useEffect(() => {
 		domain.switchLayer(appContext.shared.activeChar.id);
-		const start = () => { if (ikDragRef.current?.characterId === null) ikDragRef.current = null; domain.beginGesture(); }; window.addEventListener('pointerdown', start, true);
+		const start = () => domain.beginGesture(); window.addEventListener('pointerdown', start, true);
 		return () => { window.removeEventListener('pointerdown', start, true); domain.finishGesture(true); };
 	}, [domain, appContext.shared.activeChar.id]);
-	// IK posing for the active character: dragging a wrist/ankle handle FOCUSES that
-	// joint and solves its chain backward (two-bone analytic IK) on top of
-	// the current pose; joints never dragged stay purely on the FK pose.
-	// Keys land on the Full-Body lane as sparse per-chain world targets and
-	// evaluate as the playhead moves. State lives in a ref — it changes
-	// every drag tick and must not re-render the scene; ikTick re-renders
-	// only the timeline markers.
+	// IK posing for the active character runs on the kernel's Pose mode (src/kernel/pose-kernel.js): the handle drags,
+	// Apply range, the finger panel's bends, Auto Pose's write, the range pin panel, the timeline's key moves and
+	// deletes and a pose keyed over a take. The chains resolved here pose the page's rig at the playhead; ikTick
+	// re-renders the timeline markers.
 	const [ikMode, setIkMode] = useState(false);
-	// A drag records only the tracks it actually writes. The record is kept
-	// outside React renders so pointer moves stay cheap and the drag-end bake
-	// can create a delta key over the raw clip.
-	const ikDragRef = useRef(null);
-	const ikPreDragRef = useRef(null);
-	const pendingIkEditRef = useRef(null);
-	const ikCameraMemoryRef = useRef(new Map());
-	// The kernel's Pose mode (src/kernel/pose-kernel.js) runs the finger panel's bends, Auto Pose's write, the range pin
-	// panel and the timeline's key moves; a finger slider's bends wait here for its release, as one drag.
+	// a drag's solves wait here for its end (a finger slider's release), as one kernel drag
 	const kernelPose = () => appContext.poseKernel ?? null;
-	const kernelFingersRef = useRef([]);
+	const kernelSolvesRef = useRef([]);
 
 	const [ikChains, setIkChains] = useState(null);
 
 	const [ikFkJoints, setIkFkJoints] = useState(null);
 
 	const [ikFocus, setIkFocus] = useState(null);
-	const [pendingIkEdit, setPendingIkEdit] = useState(null);
 
 	// Foot snap (ground plant): while ON, body (hips) drags keep the feet at
 	// the positions captured when the drag started — the knees bend instead
@@ -387,77 +351,9 @@ export function useMotion(appContext) {
 	const rangePins = useMemo(() => encodeRangePins(pinLayer.ikPins), [pinLayer.ikPins]);
 	const rangePinResiduals = useMemo(() => decodeRangePinResiduals(pinLayer.ikPinResiduals), [pinLayer.ikPinResiduals]);
 
-	function focusIkHandle(focus) {
-		setIkFocus(focus);
-		const hierarchyId = hierarchyIdForIkFocus(focus, appContext.shared.rowIdForCharIndex(appContext.shared.activeCharIndex));
-		if (hierarchyId) {
-			appContext.shared.setSelectedHierarchyId(hierarchyId);
-		}
-	}
-
-	// An IK correction applies across the whole installed take.
-	function selectedIkRange() {
-		const count = Math.max(1, motion?.frames ?? appContext.shared.tlFrameCount ?? 1);
-		return { startFrame: 0, endFrame: count - 1 };
-	}
-
-	function setPendingIkEditValue(value) {
-		pendingIkEditRef.current = value;
-		setPendingIkEdit(value);
-	}
-
-	function restorePendingIkState(pending) {
-		// A replaced take or another authored edit owns the newer state.
-		if (domain.layer(pending.characterId) !== pending.sourceLayer) return false;
-		const state = pending.state;
-		state.keys = copyPhysicsKeys(pending.beforeKeys);
-		state.tracked = new Set(pending.beforeTracked);
-		state.targets = new Map([...pending.beforeTargets].map(([id, target]) => [id, target.clone()]));
-		state.plants = new Map([...pending.beforePlants].map(([id, target]) => [id, target.clone()]));
-		if (pending.rig) {
-			if (pending.beforeFrame === appContext.shared.tlFrame) appContext.shared.restoreExportRig(pending.beforeRig);
-			else appContext.shared.poseMemberAtFrame(pending.rig, pending.motion, state, appContext.shared.tlFrame, IK_CORRECTION_BLEND_FRAMES);
-			if (state.chains) ikSeedTargets(state.chains, state);
-		}
-		return true;
-	}
-
-	// true when the preview was backed out; a preview an authored edit made stale is dropped without restoring anything
-	function cancelPendingIkEdit() {
-		const pending = pendingIkEditRef.current;
-		if (!pending) return false;
-		const restored = restorePendingIkState(pending);
-		setPendingIkEditValue(null);
-		ikDragRef.current = ikPreDragRef.current = null;
-		setIkTick((value) => value + 1);
-		return restored;
-	}
-
-	function applyPendingIkEdit() {
-		const pending = pendingIkEditRef.current;
-		if (!pending) return false;
-		if (domain.layer(pending.characterId) !== pending.sourceLayer) {
-			cancelPendingIkEdit();
-			return false;
-		}
-		const session = domain.beginAction(new Map([[pending.characterId, pending.beforeRig]]));
-		try {
-			session.run(() => domain.setKeys(pending.characterId, pending.candidate.keys));
-			session.commit();
-		} catch (error) {
-			session.cancel();
-			throw error;
-		}
-		setPendingIkEditValue(null);
-		ikDragRef.current = ikPreDragRef.current = null;
-		if (pending.rig) appContext.shared.poseMemberAtFrame(pending.rig, pending.motion, pending.state, appContext.shared.tlFrame, IK_CORRECTION_BLEND_FRAMES);
-		setIkTick((value) => value + 1);
-		// Applied on a selection switch: name the character (its Outliner label) the edit landed on.
-		const owner = pending.characterId !== appContext.shared.activeChar.id && appContext.shared.characters.findIndex(entry => entry.id === pending.characterId) + 1;
-		appContext.notify(owner ? ko(`Applied Character ${owner}'s IK edit`, `인물 ${owner}의 IK 보정을 적용했어요`, `已应用角色 ${owner} 的 IK 修正`)
-			: ko(`Applied IK correction across frames ${pending.startFrame}–${pending.endFrame}`, `IK 보정을 ${pending.startFrame}–${pending.endFrame}프레임에 적용했어요`, `已在第 ${pending.startFrame}–${pending.endFrame} 帧应用 IK 修正`));
-		return true;
-	}
+	// A Fix mode off drag waits in the kernel's preview until Apply range (pose-kernel.js pending / applyPending)
+	const cancelPendingIkEdit = () => kernelPose()?.cancelPending() ?? false;
+	const applyPendingIkEdit = () => kernelPose()?.applyPending() ?? false;
 
 	// The range pin panel runs on the kernel's Pose mode (src/kernel/pose-kernel.js): the target captured on the
 	// kernel's rig, the pin applied or deleted as one kernel transaction, the preview read from the kernel.
@@ -496,15 +392,6 @@ export function useMotion(appContext) {
 		return copyPhysicsKeys(ikState?.keys ?? new Map());
 	}
 
-	function editIkKeys(mutate) {
-		const before = snapshotIkKeys(appContext.shared.ikStateRef.current);
-		const result = mutate();
-		const owned = appContext.storeDomain('motion');
-		if (owned) owned.setKeys(appContext.shared.loadedLayerCharRef.current, appContext.shared.ikStateRef.current.keys);
-		else appContext.shared.markSemanticEdit("pose", before, appContext.shared.ikStateRef.current.keys);
-		return result;
-	}
-
 	/* One IK-key core for every cast member, shared by the Key button, a pose
 	 * drag's bake, the Full-Body lane's delete and run_action. The loaded
 	 * layer's keys live on the live IK state, every other character's on its
@@ -533,8 +420,9 @@ export function useMotion(appContext) {
 		editCharacterIkKeys(characterId, (state) => {
 			let entry = state.keys.get(frame);
 			if (!entry) state.keys.set(frame, (entry = new Map()));
-			for (const [track, key] of Object.entries(tracks)) {
-				entry.set(track, ikTrackKeyFromJson(key));
+			// the key's JSON form read as the motion store reads a saved key (motion-intent-codec.js)
+			for (const [track, key] of decodeMotionKeys([{ frame, tracks }]).get(frame)) {
+				entry.set(track, key);
 				ikTouch(state, track);
 			}
 		});
@@ -566,14 +454,6 @@ export function useMotion(appContext) {
 
 	// Loaded motion: decoded arrays plus the world anchor captured at load.
 	const motion = domain.visibleMotion(appContext.shared.activeChar.id);
-	useEffect(() => {
-		if (ikDragRef.current && ikDragRef.current.characterId !== appContext.shared.activeChar.id) abortIkDrag(true);
-		const pending = pendingIkEditRef.current, id = pending?.characterId, other = id !== appContext.shared.activeChar.id;
-		const current = pending && pending.rig === appContext.shared.rigs[id] && pending.motion === domain.visibleMotion(id) && pending.sourceLayer === domain.layer(id) && ikMode && ikEditTool !== "pin";
-		// Selecting another character applies a still-current preview, as leaving Pose mode does.
-		if (current && other) applyPendingIkEdit();
-		else if (pending && (!current || other || pending.rig !== appContext.shared.activeRig || pending.motion !== motion)) cancelPendingIkEdit();
-	}, [appContext.shared.activeChar.id, appContext.shared.activeRig, motion, pinLayer, ikMode, ikEditTool]);
 	const rangePinRebuildRef = useRef(null);
 	const rangePinSourceStamp = JSON.stringify([pinLayer.take, appContext.shared.activeChar.id]);
 	// Object-bound pins follow edited prop transforms and paths, as in the
@@ -607,23 +487,11 @@ export function useMotion(appContext) {
 		appContext.shared.setTlFrame((f) => Math.max(0, Math.min(f + delta, appContext.shared.frameCountRef.current - 1)));
 	}
 
+	// a preview still open is the kernel's: closing its Pose mode applies it (pose-kernel.js mode)
 	function leaveIkMode() {
-		cancelPendingIkEdit();
-		const poserCam = appContext.shared.poserCamRef?.current;
-		if (ikMode && poserCam && appContext.shared.activeChar?.id) {
-			const look = appContext.shared.poserLook?.current ?? {};
-			ikCameraMemoryRef.current.set(appContext.shared.activeChar.id, {
-				position: poserCam.position.clone(),
-				quaternion: poserCam.quaternion.clone(),
-				yaw: look.yaw ?? poserCam.rotation.y,
-				pitch: look.pitch ?? poserCam.rotation.x,
-			});
-		}
 		setIkMode(false);
 		setIkFocus(null);
 	}
-
-	
 
 	/** Drop the ACTIVE character's take and its IK corrections. One Ctrl+Z
 	 * entry brings both back; nothing to clear records nothing, so the shortcut
@@ -673,24 +541,6 @@ export function useMotion(appContext) {
 			// pose at this frame right after ikMode flips, so re-seating on
 			// frame changes is handled there.)
 			if (ikChains) ikSeedTargets(ikChains, appContext.shared.ikStateRef.current);
-			// The main view switches to the poser camera: start it exactly on
-			// the shot camera's pose so nothing jumps, then navigation moves
-			// the POSER only — the shot camera (inset) stays frozen.
-			const shotCam = appContext.shared.shotCamRef.current;
-			const editorCam = appContext.shared.editorCamRef?.current;
-			const poserCam = appContext.shared.poserCamRef.current;
-			const pose = chooseIkEntryPose({
-				rememberedPose: ikCameraMemoryRef.current.get(appContext.shared.activeChar.id) ?? null,
-				editorPose: editorCam ? { position: editorCam.position, quaternion: editorCam.quaternion, yaw: appContext.shared.editorLook?.current?.yaw, pitch: appContext.shared.editorLook?.current?.pitch } : null,
-				shotPose: shotCam ? { position: shotCam.position, quaternion: shotCam.quaternion, yaw: shotCam.rotation.y, pitch: shotCam.rotation.x } : null,
-				lookThroughShot: appContext.shared.lookThroughShot,
-			});
-			if (pose && poserCam) {
-				poserCam.position.copy(pose.position);
-				poserCam.quaternion.copy(pose.quaternion);
-				poserCam.rotation.order = "YXZ";
-				appContext.shared.poserLook.current = { yaw: pose.yaw ?? poserCam.rotation.y, pitch: pose.pitch ?? poserCam.rotation.x };
-			}
 			setIkMode(true);
 			appContext.notify(motion
 				? ko("Pose mode — preview the correction, then apply it to the selected motion block", "포즈 모드 — 보정을 미리 본 뒤 선택한 모션 구간에 적용하세요")
@@ -703,185 +553,49 @@ export function useMotion(appContext) {
 		// their current (FK) pose. A correction still in preview is applied, as
 		// Apply range would: leaving the mode (the Stage tab, a mode key) is not
 		// a Cancel, and dropping it threw away what the user just posed.
-		if (!applyPendingIkEdit()) appContext.notify(ko("Pose mode off — keyed poses keep playing", "포즈 모드 꺼짐 — 키로 찍은 포즈는 계속 재생됩니다"));
+		appContext.notify(ko("Pose mode off — keyed poses keep playing", "포즈 모드 꺼짐 — 키로 찍은 포즈는 계속 재생됩니다"));
 		leaveIkMode();
 	}
 
-	// Drag solve, routed by handle kind: chain targets solve the two-bone
-	// chain toward the target; mid joints reposition the elbow/knee with both
-	// ends pinned (the handle snaps to the clamped position); FK joints swing
-	// toward the pointer. The solved pose stays a preview until Apply.
+	// A handle solve (`kind`, `trackId`, the drag layer's target: a point, a finger's `{ curl }`, a swing's
+	// `{ axis, angle, startQuat, startParentQuat }` or a body move's `{ worldDelta, startLocalPos }`) waits for the drag's
+	// end, which hands the solves to the kernel's Pose mode as one drag (pose-kernel.js finishDrag; bind/session.rs
+	// Solve). Outside Pose mode nothing is solved.
 	function ikSolve(kind, trackId, targetWorld, input = null) {
-		if (kind === "finger") {
-			if (!kernelPose()?.open()) return;
-			// every move of the slider, in order: a curl moves the finger from the shape it has (fingers.js solveFingerCurl),
-			// so the moves are not one bend to the last value
-			kernelFingersRef.current.push(typeof targetWorld?.curl === "number" ? { kind, track: trackId, curl: targetWorld.curl } : { kind, track: trackId, target: [targetWorld.x, targetWorld.y, targetWorld.z] });
-			return;
-		}
-		if ((ikDragRef.current && ikDragRef.current.characterId !== appContext.shared.activeChar.id) || (input?.rig && input.rig !== appContext.shared.activeRig)) return;
-		const state = appContext.shared.ikStateRef.current;
-		const ikChains = state.chains;
-		const ikFkJoints = state.fkJoints;
-		if (!ikDragRef.current) {
-			const pending = pendingIkEditRef.current;
-			ikPreDragRef.current = pending ?? {
-				characterId: appContext.shared.activeChar.id,
-				beforeFrame: appContext.shared.tlFrame,
-				sourceLayer: domain.layer(appContext.shared.activeChar.id),
-				state, rig: appContext.shared.activeRig, motion,
-				beforeRig: appContext.shared.snapshotExportRig(appContext.shared.activeRig),
-				beforeKeys: snapshotIkKeys(state),
-				beforeTracked: new Set(state.tracked),
-				beforeTargets: new Map([...state.targets].map(([id, target]) => [id, target.clone()])),
-				beforePlants: new Map([...state.plants].map(([id, target]) => [id, target.clone()])),
-			};
-			ikDragRef.current = { frame: appContext.shared.tlFrame, ids: new Set(pending?.ids ?? []) };
-		}
-		ikDragRef.current = Object.assign(ikDragRecord(ikDragRef.current, appContext.shared.tlFrame), { characterId: appContext.shared.activeChar.id });
-		const touch = (id) => ikDragTouch(appContext.shared.ikStateRef.current, ikDragRef.current, id), activeId = appContext.shared.activeChar.id;
-		const clamp = () => clampDragTarget({ kind, trackId, targetWorld, bodyContact, chains: ikChains, record: ikDragRef.current, bypass: input?.bypass, open: () => ({ rigs: appContext.shared.rigs, activeId, cast: appContext.shared.characters, allow: domain.layer(activeId).take?.source?.spec?.checks?.allow, notify: appContext.notify }) });
-		if (kind === "chain") {
-			const chain = appContext.shared.ikStateRef.current.chains?.get(trackId);
-			if (!chain) return;
-			touch(trackId);
-			const clampedTarget = clamp();
-			appContext.shared.ikStateRef.current.targets.set(trackId, clampedTarget.clone());
-			solveDragTarget(kind, chain, clampedTarget);
-			return;
-		}
-		if (kind === "mid") {
-			// Mid tracks reference their parent chain through MID_TRACKS.
-			const midDef = MID_TRACKS.find((t) => t.id === trackId), chain = midDef ? appContext.shared.ikStateRef.current.chains?.get(midDef.chain) : null;
-			if (!chain) return;
-			touch(chain.track.id);
-			solveDragTarget(kind, chain, clamp());
-			return;
-		}
-		// Effector swing: the rotation ring on a focused hand/foot. Rotates
-		// only the end bone — the solved limb position is untouched — and the
-		// bake on drag end now stores b2's quaternion with the chain's.
-		if (kind === "swing") {
-			const chain = appContext.shared.ikStateRef.current.chains?.get(trackId);
-			if (!chain || !targetWorld?.axis) return;
-			touch(trackId);
-			solveEffectorSwing(chain, targetWorld.axis, targetWorld.angle, targetWorld.startQuat, targetWorld.startParentQuat);
-			return;
-		}
-		// Body root (hips): arrow drags translate ({ worldDelta, startLocalPos
-		// }), the centre sphere swings ({ axis, angle, startQuat, ... }). With
-		// foot snap ON the feet stay at the positions captured when the drag
-		// started — the legs re-solve after every hips transform so the knees
-		// bend instead of the feet sinking through the floor.
-		if (kind === "body") {
-			const joint = ikFkJoints?.get(trackId);
-			if (!joint) return;
-			touch(trackId);
-			if (footSnap && !appContext.shared.ikBodyDragRef.current && ikChains) {
-				// Capture the plant points once, BEFORE the first hips move.
-				ikPlantFeet(ikChains, appContext.shared.ikStateRef.current);
-				appContext.shared.ikBodyDragRef.current = true;
-			}
-			if (targetWorld?.worldDelta && targetWorld?.startLocalPos) {
-				if (bodyContact) solveHipsTranslateToFloor(joint, targetWorld.worldDelta, targetWorld.startLocalPos, 0, ikChains?.get("leftHand")?.contactHeights, ikChains?.get("leftHand")?.contactRadii);
-				else solveHipsTranslate(joint, targetWorld.worldDelta, targetWorld.startLocalPos);
-			} else if (targetWorld?.axis) solveSwingAngle(joint, targetWorld.axis, targetWorld.angle, targetWorld.startQuat, targetWorld.startParentQuat);
-			if (footSnap && ikChains) {
-				ikSolvePlantedFeet(ikChains, appContext.shared.ikStateRef.current);
-				// the planted re-solve wrote the leg bones — key them too
-				touch("leftFoot");
-				touch("rightFoot");
-			}
-			if (bodyContact && ikChains) {
-				for (const id of chainsChangedBy(ikChains, () => applyBodyContact(ikChains, ikFkJoints, 0, { skipFeet: footSnap }))) touch(id);
-			}
-			return;
-		}
-		// FK swing: targetWorld is the trackball payload { axis, angle,
-		// startQuat, startParentQuat } from the drag layer.
-		const joint = ikFkJoints?.get(trackId);
-		if (!joint || !targetWorld?.axis) return;
-		touch(trackId);
-		solveSwingAngle(joint, targetWorld.axis, targetWorld.angle, targetWorld.startQuat, targetWorld.startParentQuat);
+		if (!kernelPose()?.open() || !targetWorld) return;
+		const list = (v, n) => [v.x, v.y, v.z, v.w].slice(0, n);
+		const solve = { kind, track: trackId, ...(input?.bypass ? { bypass: true } : {}) };
+		// every move of a finger slider, in order: a curl moves the finger from the shape it has (fingers.js
+		// solveFingerCurl), so the moves are not one bend to the last value
+		if (typeof targetWorld.curl === "number") solve.curl = targetWorld.curl;
+		else if (targetWorld.axis) Object.assign(solve, { axis: list(targetWorld.axis, 3), angle: targetWorld.angle, startQuat: list(targetWorld.startQuat, 4), startParentQuat: list(targetWorld.startParentQuat, 4) });
+		else if (targetWorld.worldDelta) Object.assign(solve, { worldDelta: list(targetWorld.worldDelta, 3), startLocalPos: list(targetWorld.startLocalPos, 3) });
+		else solve.target = list(targetWorld, 3);
+		kernelSolvesRef.current.push(solve);
 	}
 
-	// A drag belongs to the character it started on. Switching away mid-drag
-	// restores that rig and leaves an inert record (no owner) so the rest of
-	// the stroke cannot pose the newly selected character.
-	function abortIkDrag(inert = false) {
-		if (ikPreDragRef.current?.beforeRig) appContext.shared.restoreExportRig(ikPreDragRef.current.beforeRig);
-		ikDragRef.current = inert ? { characterId: null, frame: null, ids: new Set() } : null;
-		ikPreDragRef.current = null;
-		appContext.shared.ikBodyDragRef.current = false;
-	}
-
-	// Drag end: retain the solved pose as a preview. Apply creates keys at both
-	// boundaries of the selected timeline motion segment.
+	// Drag end: the drag's solves as one kernel drag (a take: a preview until Apply range with Fix mode off).
 	function ikDragEnd() {
-		if (kernelFingersRef.current.length) {
-			const solves = kernelFingersRef.current;
-			kernelFingersRef.current = [];
-			posing()?.fingers(solves);
-			return;
-		}
-		appContext.shared.ikBodyDragRef.current = false;
-		const drag = ikDragRef.current, pre = ikPreDragRef.current;
-		if (drag && drag.characterId !== appContext.shared.activeChar.id) return abortIkDrag();
-		ikDragRef.current = null;
-		if (!motion) {
-			keyIkPoseAtPlayhead(null, pre?.characterId === appContext.shared.activeChar.id ? pre.beforeRig : null);
-			ikPreDragRef.current = null;
-			setIkTick((n) => n + 1);
-			return;
-		}
-		if (!drag?.ids?.size || bakeFixIsland({ appContext, owner: domain, motion, drag, preimage: pre?.beforeRig })) return void (ikPreDragRef.current = null);
-		const state = appContext.shared.ikStateRef.current;
-		const raw = (rawRig, at) => appContext.shared.poseMemberAtFrame(rawRig, motion, null, at);
-		const keyed = bakeIkDragKey(state.chains, state.fkJoints, drag.frame, drag.ids, raw);
-		if (!keyed) return void (ikPreDragRef.current = null);
-		const before = ikPreDragRef.current;
-		const range = pendingIkEditRef.current ?? selectedIkRange(drag.frame);
-		const next = copyPhysicsKeys(before.beforeKeys);
-		const boundaries = bakeIkDragRange(state.chains, state.fkJoints, keyed, range.startFrame, range.endFrame, drag.ids, raw);
-		for (const [at, entry] of boundaries) {
-			if (!entry) continue;
-			let frameEntry = next.get(at);
-			if (!frameEntry) next.set(at, (frameEntry = new Map()));
-			for (const [track, key] of entry) frameEntry.set(track, { ...key, blend: IK_CORRECTION_BLEND_FRAMES });
-		}
-		setPendingIkEditValue({
-			...before,
-			frame: drag.frame,
-			startFrame: range.startFrame,
-			endFrame: range.endFrame,
-			ids: [...drag.ids],
-			candidate: { ...state, keys: next, tracked: new Set([...state.tracked, ...drag.ids]) },
-		});
-		if (autoKey) applyPendingIkEdit();
+		if (!kernelSolvesRef.current.length) return;
+		const solves = kernelSolvesRef.current;
+		kernelSolvesRef.current = [];
+		posing()?.finishDrag(solves);
 	}
 
-	/** Bake the current tracked rotations at the playhead into a scratch layer
-	 * and set them as a key through the shared registry. A bake only writes
-	 * TRACKED parts: with nothing dragged yet there is no key, nothing is
-	 * dispatched and Ctrl+Z never goes dead. */
-	function keyIkPoseAtPlayhead(dragIds = null, preimage = null) {
-		if (appContext.storeDomain('motion')) return appContext.storeDomain('motion').bakeCurrentKey(appContext.shared.activeChar.id, appContext.shared.tlFrame, dragIds, preimage);
-		const scratch = { ...createIkState(), tracked: new Set(appContext.shared.ikStateRef.current.tracked) };
-		ikBakeKeyframe(ikChains, scratch, appContext.shared.tlFrame, ikFkJoints);
-		const baked = scratch.keys.get(appContext.shared.tlFrame);
-		return baked ? appContext.shared.runStudioAction("character.setIkKey", { characterId: appContext.shared.activeChar.id, frame: appContext.shared.tlFrame, tracks: ikKeyJson(baked) }) : null;
-	}
-
-	// Manual key: bake the current tracked rotations at the playhead.
+	/** Manual key: the current tracked rotations at the playhead baked into a key through the shared registry. A bake
+	 * only writes TRACKED parts: with nothing dragged yet there is no key, nothing is dispatched and Ctrl+Z never goes
+	 * dead. */
 	function ikAddKeyframe() {
 		if (!ikChains) return;
-		if (!keyIkPoseAtPlayhead()) return;
+		if (!domain.bakeCurrentKey(appContext.shared.activeChar.id, appContext.shared.tlFrame)) return;
 		appContext.notify(ko(`Full-body IK key at frame ${appContext.shared.tlFrame}`, `${appContext.shared.tlFrame}프레임에 전신 IK 키를 추가했어요`, `已在第 ${appContext.shared.tlFrame} 帧添加全身 IK 关键帧`));
 	}
 
+	// The Full-Body lane's key delete: the kernel runs character.removeIkKey (pose-kernel.js action).
 	function ikDeleteKeyframe(frame) {
 		if (!appContext.shared.ikStateRef.current.keys.has(frame)) return;
-		appContext.shared.runStudioAction("character.removeIkKey", { characterId: appContext.shared.activeChar.id, frame });
+		if (!kernelPose()?.ready()) return void appContext.notify(ko("The scene kernel is not running in this page.", "이 페이지에서 장면 커널이 실행되고 있지 않아요.", "此页面中场景内核未运行。"));
+		kernelPose().action("character.removeIkKey", { characterId: appContext.shared.activeChar.id, frame });
 	}
 	// A key dragged along the timeline: the kernel checks and moves it (pose-kernel.js moveKey, one gesture per drag).
 	function ikMoveKeyframe(from, to) {
@@ -896,38 +610,14 @@ export function useMotion(appContext) {
 		return posing()?.poser(bones) ?? null;
 	}
 
-	/** With IK mode on over a loaded take, a pose pick is a CORRECTION, not a
-	 * replacement: write the saved pose onto the rig and bake every IK part
-	 * into a full-body key at the current frame. The take survives, and the
-	 * key blends back into the clip outside its window exactly like a dragged
-	 * key would. Returns false when there is nothing to key against so the
-	 * caller can fall through to the plain pose-apply path. */
+	/** With IK mode on over a loaded take, a pose pick is a CORRECTION, not a replacement: the kernel runs ik.applyPose
+	 * (the saved pose written on the rig and every IK part baked into a full-body key at the current frame). The take
+	 * survives, and the key blends back into the clip outside its window exactly like a dragged key would. Returns
+	 * false when there is nothing to key against so the caller can fall through to the plain pose-apply path. */
 	function ikApplyPoseAsKey(pose) {
 		if (!appContext.shared.activeRig || !motion) return false;
-		if (appContext.storeDomain('motion')) { appContext.storeDomain('motion').run('ik.applyPose', { characterId: appContext.shared.activeChar.id, frame: appContext.shared.tlFrame, pose }); return true; }
-		if (!ikChains) return false;
-		// The clip's positional skinning left per-bone translations the FK pose
-		// math never produced. The bake below stores every FK joint's position
-		// (p) as-is, so posing rotations over those clip translations would key
-		// a torn-apart body — bind translations first, ALWAYS.
-		restoreBindPositions(appContext.shared.activeRig);
-		// Reset-then-pose, the same shape the Character effect applies: unlisted
-		// joints return to rest instead of keeping stale limbs from the clip.
-		restFingers(ikFkJoints); applyPose(appContext.shared.activeRig, { ...REST_BONES, ...pose.bones });
-		// The hips' measured height rides into the bake: the hips FK joint keys
-		// its local position (p), so a crouched pose keys a crouched body.
-		applyHipsOffset(appContext.shared.activeRig, pose.rootY ?? 0);
-		// The pose authors the whole body, so every part is tracked — an
-		// untracked chain would silently keep the clip's limb.
-		for (const id of ikChains.keys()) ikTouch(appContext.shared.ikStateRef.current, id);
-		if (ikFkJoints) for (const id of ikFkJoints.keys()) ikTouch(appContext.shared.ikStateRef.current, id);
-		editIkKeys(() => ikBakeKeyframe(ikChains, appContext.shared.ikStateRef.current, appContext.shared.tlFrame, ikFkJoints));
-		// Handles re-seat on the posed effectors, ready to drag into a refinement.
-		ikSeedTargets(ikChains, appContext.shared.ikStateRef.current);
-		setIkTick((n) => n + 1);
-		appContext.notify(ko(`Pose keyed as a full-body IK correction at frame ${appContext.shared.tlFrame} — the take stays`,
-			`${appContext.shared.tlFrame}프레임에 포즈를 전신 IK 보정 키로 추가했어요 — 모션은 그대로예요`,
-			`已在第 ${appContext.shared.tlFrame} 帧将姿势添加为全身 IK 修正关键帧 — 动作保持不变`));
+		if (!kernelPose()?.ready()) { appContext.notify(ko("The scene kernel is not running in this page.", "이 페이지에서 장면 커널이 실행되고 있지 않아요.", "此页面中场景内核未运行。")); return true; }
+		kernelPose().action("ik.applyPose", { characterId: appContext.shared.activeChar.id, frame: appContext.shared.tlFrame, pose });
 		return true;
 	}
 
@@ -937,8 +627,8 @@ export function useMotion(appContext) {
 		...domain,
 		ikMode, ikChains, setIkChains, ikFkJoints, setIkFkJoints, ikFocus, setIkFocus, footSnap, setFootSnap,
 		bodyContact, setBodyContact, autoKey, setAutoKey, IK_CORRECTION_BLEND_FRAMES,
-		ikTick, setIkTick, committedIkEdits, setCommittedIkEdits, ikEditTool, setIkEditTool, focusIkHandle, snapshotIkKeys,
-		pendingIkEdit, applyPendingIkEdit, cancelPendingIkEdit,
+		ikTick, setIkTick, committedIkEdits, setCommittedIkEdits, ikEditTool, setIkEditTool, snapshotIkKeys,
+		pendingIkEdit: null, applyPendingIkEdit, cancelPendingIkEdit,
 		rangePinApplySpec: (pin) => {
 			domain.run('motion.rangePin.apply', { characterId: appContext.shared.activeChar.id, pin });
 			return { residuals: decodeRangePinResiduals(domain.layer(appContext.shared.activeChar.id).ikPinResiduals).get(pin.id) };

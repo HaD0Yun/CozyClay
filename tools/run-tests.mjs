@@ -29,7 +29,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/motion/verify-timeline-coordinates.mjs",
 	"test/verify-tokens.mjs", "test/verify-lens-scrub.mjs",
 	"test/demo/verify-api-routes.mjs",
-	"test/ik/verify-collision-capsules.mjs", "test/ik/verify-contact-project.mjs",
+	"test/ik/verify-collision-capsules.mjs",
 	"test/ik/verify-ground.mjs",
 	"test/ik/verify-physics-review.mjs",
 	"test/ik/verify-physics-support.mjs",
@@ -37,15 +37,13 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/ik/verify-ik.mjs", "test/ik/verify-ik-lie-down.mjs",
 	"test/ik/verify-knee-side.mjs",
 	"test/ik/translation-step.mjs",
-	"test/ik/verify-ik-drag-delta.mjs",
 	"test/ik/verify-ik-blend-range.mjs",
 	"test/ik/verify-ik-rest-key.mjs",
-	"test/ik/verify-ik-drag-reach.mjs",
 	"test/ik/verify-range-pin.mjs",
 	"test/ik/verify-range-pin-ui.mjs",
 	"test/ik/verify-range-pin-object-transform.mjs",
 	"test/verify-ik-camera-performance.mjs",
-	"test/verify-ik-entry-camera.mjs", "test/verify-viewport-visible-rect.mjs", "test/verify-project-open-file.mjs", "test/verify-project-open-off-schema-object.mjs", "test/verify-project-save-picker-deadline.mjs", "test/verify-host-project-files.mjs", "test/verify-host-agent-brief.mjs", "test/verify-host-stage-pictures.mjs", "test/verify-host-stage-video.mjs",
+	"test/verify-viewport-visible-rect.mjs", "test/verify-project-open-file.mjs", "test/verify-project-open-off-schema-object.mjs", "test/verify-project-save-picker-deadline.mjs", "test/verify-host-project-files.mjs", "test/verify-host-agent-brief.mjs", "test/verify-host-stage-pictures.mjs", "test/verify-host-stage-video.mjs",
 	"test/process/verify-lifecycle.mjs", "test/process/verify-qa-browser-startup.mjs", "test/verify-qa-programs.mjs",
 	"test/process/verify-mcp-package-isolation.mjs",
 	"test/process/verify-package-telemetry.mjs",
@@ -210,7 +208,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 const BROWSER_FILES = [
 	"test/qa-imported-character-browser.mjs", "test/verify-install-browser.mjs", "test/qa-shell-narrow-browser.mjs",
 	"test/qa-proxy-entry-browser.mjs", "test/qa-update-depth-browser.mjs", "test/qa-scrub-update-depth-browser.mjs", "test/qa-translate-guard-browser.mjs",
-	"test/qa-previs-start-browser.mjs", "test/qa-shortcut-friction-browser.mjs", "test/qa-ik-contact-browser.mjs", "test/qa-recent-work-browser.mjs", "test/qa-studio-polish-browser.mjs", "test/qa-annotate-browser.mjs", "test/qa-pose-keys-browser.mjs", "test/qa-poser-browser.mjs", "test/qa-fix-islands-browser.mjs", "test/qa-lie-down-browser.mjs",
+	"test/qa-previs-start-browser.mjs", "test/qa-shortcut-friction-browser.mjs", "test/qa-recent-work-browser.mjs", "test/qa-studio-polish-browser.mjs", "test/qa-annotate-browser.mjs", "test/qa-pose-keys-browser.mjs", "test/qa-poser-browser.mjs", "test/qa-fix-islands-browser.mjs", "test/qa-lie-down-browser.mjs",
 	"test/qa-sculpt-shelf-browser.mjs",
 	"test/qa-playback-guide-browser.mjs",
 	"test/qa-proxy-figure-browser.mjs", "test/qa-click-friction-browser.mjs", "test/qa-update-notice-browser.mjs", "test/qa-export-menu-browser.mjs",
@@ -257,7 +255,7 @@ const EXTRA_INVENTORY = ["test/ik/translation-step.mjs", "test/qa-scenes-v5-migr
 
 EXTRA_INVENTORY.push("test/qa-proxy-figure-browser.mjs", "test/qa-click-friction-browser.mjs", "test/qa-update-notice-browser.mjs", "test/qa-shell-narrow-browser.mjs");
 EXTRA_INVENTORY.push("test/qa-proxy-entry-browser.mjs", "test/qa-export-menu-browser.mjs", "test/qa-update-depth-browser.mjs", "test/qa-scrub-update-depth-browser.mjs", "test/qa-translate-guard-browser.mjs");
-EXTRA_INVENTORY.push("test/qa-previs-start-browser.mjs", "test/qa-shortcut-friction-browser.mjs", "test/qa-ik-contact-browser.mjs", "test/qa-camera-record-browser.mjs");
+EXTRA_INVENTORY.push("test/qa-previs-start-browser.mjs", "test/qa-shortcut-friction-browser.mjs", "test/qa-camera-record-browser.mjs");
 EXTRA_INVENTORY.push("test/qa-sculpt-parts-browser.mjs", "test/qa-sculpt-shelf-browser.mjs");
 EXTRA_INVENTORY.push("test/qa-playback-guide-browser.mjs", "test/qa-recent-work-browser.mjs", "test/qa-studio-polish-browser.mjs", "test/qa-annotate-browser.mjs", "test/qa-pose-keys-browser.mjs", "test/qa-fix-islands-browser.mjs", "test/qa-lie-down-browser.mjs", "test/qa-imported-character-browser.mjs", "test/qa-poser-browser.mjs");
 

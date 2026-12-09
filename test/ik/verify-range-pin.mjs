@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { createHash } from "node:crypto";
-import { resolveIkRig, createIkState, ikEvaluate, ikTouch, solveIk, correctionWeight } from "../../src/motion/ik.js";
-import { bakeIkDragKey } from "../../src/motion/ik-drag.js";
-import { ikKeyJson, ikTrackKeyFromJson } from "../../src/motion/ik-key-json.js";
+import { resolveIkRig, createIkState, ikEvaluate, ikTouch, solveIk, correctionWeight, ikBakeKeyframe } from "../../src/motion/ik.js";
+import { encodeMotionKeys, decodeMotionKeys } from "../../src/domains/motion/motion-intent-codec.js";
+// a key entry in the JSON form character.setIkKey takes and the motion store saves, and back (the page's codec)
+const ikKeyJson = (entry) => encodeMotionKeys(new Map([[0, entry]]))[0].tracks;
+const ikTrackKeyFromJson = (key) => decodeMotionKeys([{ frame: 0, tracks: { key } }]).get(0).get("key");
 import { objectTransformAt } from "../../src/object-path.js";
 import { studioActionDeclaration } from "../../src/studio-actions.js";
 import { validateStudioSchema } from "../../src/studio-agent-protocol.js";
@@ -262,12 +264,14 @@ const pinned = (() => {
 /* --- (4) apply -> remove -> apply == apply; unrelated keys survive --------- */
 {
 	const take = buildTake();
-	// An unrelated delta key on the LEFT hand at the same frames.
+	// An unrelated key on the LEFT hand at the same frames.
 	for (let f = 21; f <= 29; f += 1) {
 		take.viewAt(f);
 		const chain = take.chains.get("leftHand");
 		solveIk(chain, handAt(take, "leftHand").add(new THREE.Vector3(0, 0.06, 0.03)));
-		take.setEntries(new Map([[f, bakeIkDragKey(take.chains, take.fkJoints, f, ["leftHand"], () => take.poseClip(f))]]));
+		const scratch = createIkState();
+		ikBakeKeyframe(take.chains, scratch, f, take.fkJoints, ["leftHand"]);
+		take.setEntries(new Map([[f, scratch.keys.get(f)]]));
 	}
 	const leftKeys = new Map([...take.state.keys].map(([f, entry]) => [f, entry.get("leftHand")]));
 	const target = captureRangePinTarget({ chains: take.chains, track: "rightHand", frame: 21, applyFrame: take.viewAt });

@@ -1,17 +1,14 @@
-// Fix keys on an installed take, for the motion owner (domains/motion.js) and the timeline's part rows
-// (motion/TimelineFixIslands.jsx): a pose drag at a frame (Fix mode on) keys only the parts it moved, as fix keys
-// (motion/fix-keys.js: pose keys and rest keys, played as plain keyframes over the take). The first key on a track gets a
-// rest key KEY_EASE frames each side, so one drag is one correction that eases in and out; after that every edit is one
-// key: move it, copy it (the pose holds between the two), remove it. Merge writes a part's keys into the take itself and
+// Fix keys on an installed take, for the timeline's part rows (motion/TimelineFixIslands.jsx): a pose drag at a frame
+// (Fix mode on) keys only the parts it moved, as fix keys (motion/fix-keys.js: pose keys and rest keys, played as plain
+// keyframes over the take); the kernel's Pose mode makes that key (src/kernel/pose-kernel.js). The first key on a track
+// gets a rest key KEY_EASE frames each side, so one drag is one correction that eases in and out; after that every edit
+// is one key: move it, copy it (the pose holds between the two), remove it. Merge writes a part's keys into the take itself and
 // clears its row, so the next layer of keys starts from that motion. Each edit here is one undo entry of the motion owner.
-import { bakeIkDragKey } from "../../motion/ik-drag.js";
 import { holdBones, partOf } from "../../motion/fix-weight.js";
 import { controlBones, isTakeV3 } from "../../motion3/playback.js";
 import { sourcePatch } from "../../motion3/take-baked.js";
 import { KEY_EASE, isFixKey, isRestKey } from "../../motion/fix-keys.js";
-import { fixModeOn } from "../../motion/fix-door.js";
 import { decodeMotionKeys, encodeMotionKeys } from "./motion-intent-codec.js";
-import { ko } from "../../locale.js";
 
 /** One undo entry: mutate(keys) edits the decoded IK keys; `preimage` is the rig before the edit, for Undo to show. */
 function editKeys(owner, characterId, mutate, preimage = null) {
@@ -37,34 +34,6 @@ function dropEmptyTracks(keys, tracks) {
 		const frames = framesOf(keys, track);
 		if (frames.length && frames.every((frame) => isRestKey(keys.get(frame).get(track)))) for (const frame of frames) dropAt(keys, frame, track);
 	}
-}
-
-/** Pose drag end over a take (motion.js ikDragEnd): returns true when Fix mode took the drag. */
-export function bakeFixIsland({ appContext, owner, motion, drag, preimage = null }) {
-	if (!motion || !fixModeOn()) return false;
-	const state = appContext.shared.ikStateRef.current, characterId = appContext.shared.activeChar.id, at = drag.frame;
-	const keyed = bakeIkDragKey(state.chains, state.fkJoints, at, drag.ids, (rig, f) => appContext.shared.poseMemberAtFrame(rig, motion, null, f));
-	if (!keyed?.size) return true;
-	const layer = owner.layer(characterId), last = Math.max(0, (motion.frames ?? 1) - 1), takeId = layer.take?.studioTakeId ?? layer.take?.resourceId ?? null;
-	const fresh = { id: newId(), takeId, kf: true };
-	editKeys(owner, characterId, (keys) => {
-		for (const [track, key] of keyed) {
-			const frames = framesOf(keys, track).filter((frame) => frame !== at);
-			// a track that already holds other kinds of keys keeps them: the drag adds one more of those
-			if (frames.some((frame) => !isFixKey(keys.get(frame).get(track)))) { setAt(keys, at, track, key); continue; }
-			const had = keys.get(at)?.get(track), fix = isFixKey(had) ? { id: had.fix.id, takeId, kf: true } : { ...fresh };
-			setAt(keys, at, track, { ...key, fix });
-			// A side with no key yet, or whose neighbour is a far rest key, gets its own rest key: the new pose eases in
-			// (and out) over KEY_EASE frames instead of across the whole gap. A neighbouring pose key is left to interpolate.
-			const rest = (frame) => { if (frame >= 0 && frame <= last && frame !== at && !keys.get(frame)?.has(track)) setAt(keys, frame, track, restKey(fix)); };
-			const prev = frames.filter((frame) => frame < at).at(-1), next = frames.find((frame) => frame > at);
-			if (prev === undefined) { if (at > 0) rest(Math.max(0, at - KEY_EASE)); } else if (isRestKey(keys.get(prev).get(track)) && prev < at - KEY_EASE) rest(at - KEY_EASE);
-			if (next === undefined) { if (at < last) rest(Math.min(last, at + KEY_EASE)); } else if (isRestKey(keys.get(next).get(track)) && next > at + KEY_EASE) rest(at + KEY_EASE);
-		}
-	}, preimage);
-	// short: the toast sits over the timeline, and the dots it announces are right under it
-	appContext.notify?.(ko(`Key at frame ${at}`, `${at}프레임에 키`, `第 ${at} 帧关键帧`));
-	return true;
 }
 
 /** Drag a part's dot from `from` toward `to` (or copy it there, `copy`): every fix key the part has at `from` moves.

@@ -4,8 +4,8 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { AppContext } from "../app-context.js";
 import { ko } from "../locale.js";
-import { placementOf, poseKeysSpec } from "../motion/pose-fill.js";
-import { applyBreakdownPose, breakdownNeighbors, breakdownPlacement, restoreLocalRig, snapshotLocalRig } from "../motion/pose-breakdown.js";
+import { poseKeysSpec } from "../motion/pose-fill.js";
+import { breakdownNeighbors } from "../motion/pose-breakdown.js";
 import { useStudioShell } from "./studio-shell-context.js";
 import { registerPoseKeyer, setPoseGhosts, usePoseGhosts } from "../motion/pose-key-door.js";
 
@@ -14,7 +14,7 @@ export default function PoseKeyBar({ frame, frameCount, poseMode, keyedFrames = 
 	// the field shows the timeline's length unless the user is typing a new one (null: not editing)
 	const [typed, setDraft] = useState(null), [busy, setBusy] = useState(false), [status, setStatus] = useState("");
 	const [breakdownWeight, setBreakdownWeight] = useState(0.5);
-	const { autoKey, setAutoKey, activeRig, setTlFrame } = useStudioShell();
+	const { autoKey, setAutoKey, setTlFrame } = useStudioShell();
 	const ghosts = usePoseGhosts();
 	const draft = typed ?? String(frameCount);
 	const say = text => { setStatus(text); app?.notify?.(text); };
@@ -28,53 +28,31 @@ export default function PoseKeyBar({ frame, frameCount, poseMode, keyedFrames = 
 		if (!Number.isFinite(value) || value === frameCount) return;
 		run("shot.setTimeline", { frameCount: Math.max(24, Math.min(28800, value)) }).catch(error => say(error.message));
 	};
-	// The pose on screen, keyed at `at` (the playhead, or the frame pressed on the Body lane).
-	// the page switch: Pose mode's edits are the kernel's (src/kernel/pose-kernel.js)
-	const kernelPose = () => app?.poseKernel ?? null;
+	// The pose on screen, keyed at `at` (the playhead, or the frame pressed on the Body lane): Pose mode's edits are the
+	// kernel's (src/kernel/pose-kernel.js); without the page's kernel the press is refused and told.
+	const kernelPose = () => {
+		if (app?.poseKernel?.ready()) return app.poseKernel;
+		throw new Error(ko("The scene kernel is not running in this page.", "이 페이지에서 장면 커널이 실행되고 있지 않아요.", "此页面中场景内核未运行。"));
+	};
 	const key = (at = frame) => {
 		try {
-			if (kernelPose()) { kernelPose().key(at); say(ko(`Pose and placement keyed at frame ${at}`, `${at}프레임에 포즈와 위치를 키로 저장했어요`, `已在第 ${at} 帧为姿势和位置设置关键帧`)); return true; }
-			const id = characterId(), keys = motion().layer(id).ikKeys;
-			motion().keyAll(id, at, placementOf(entry(), keys, at));
+			kernelPose().key(at);
 			say(ko(`Pose and placement keyed at frame ${at}`, `${at}프레임에 포즈와 위치를 키로 저장했어요`, `已在第 ${at} 帧为姿势和位置设置关键帧`));
 			return true;
 		} catch (error) { say(error.message); return false; }
 	};
 	const unkey = () => {
 		if (!keyedFrames.includes(frame)) return;
-		if (kernelPose()) {
-			try {
-				const answer = kernelPose().action("ik.removeKey", { characterId: characterId(), frame });
-				if (answer?.receipt?.ok === false) throw new Error(answer.receipt.message ?? "ik.removeKey failed");
-				say(ko(`Key at frame ${frame} removed`, `${frame}프레임 키를 지웠어요`, `已删除第 ${frame} 帧的关键帧`));
-			} catch (error) { say(error.message); }
-			return;
-		}
-		run("ik.removeKey", { characterId: characterId(), frame }).then(() => say(ko(`Key at frame ${frame} removed`, `${frame}프레임 키를 지웠어요`, `已删除第 ${frame} 帧的关键帧`)), error => say(error.message));
+		try {
+			const answer = kernelPose().action("ik.removeKey", { characterId: characterId(), frame });
+			if (answer?.receipt?.ok === false) throw new Error(answer.receipt.message ?? "ik.removeKey failed");
+			say(ko(`Key at frame ${frame} removed`, `${frame}프레임 키를 지웠어요`, `已删除第 ${frame} 帧的关键帧`));
+		} catch (error) { say(error.message); }
 	};
 	const breakdown = () => {
-		const neighbors = breakdownNeighbors(keyedFrames, frame), owner = motion();
-		if (!neighbors) return;
-		if (kernelPose()) {
-			try { kernelPose().breakdown(breakdownWeight); say(ko(`Breakdown keyed at frame ${frame}`, `${frame}프레임에 브레이크다운 키를 저장했어요`, `已在第 ${frame} 帧设置中间姿势关键帧`)); }
-			catch (error) { say(error.message); }
-			return;
-		}
-		try {
-			const id = characterId(), rig = activeRig;
-			if (!rig) throw new Error(ko("The character rig is not loaded.", "인물 리그가 로드되지 않았어요.", "角色的骨骼尚未加载。"));
-			const keys = owner.layer(id).ikKeys, current = snapshotLocalRig(rig);
-			owner.poseRigAt(id, neighbors.before);
-			const before = snapshotLocalRig(rig);
-			owner.poseRigAt(id, neighbors.after);
-			const after = snapshotLocalRig(rig);
-			owner.poseRigAt(id, frame);
-			restoreLocalRig(rig, current);
-			applyBreakdownPose(rig, before, after, breakdownWeight);
-			const at = breakdownPlacement(placementOf(entry(), keys, neighbors.before), placementOf(entry(), keys, neighbors.after), breakdownWeight);
-			owner.keyAll(id, frame, at);
-			say(ko(`Breakdown keyed at frame ${frame}`, `${frame}프레임에 브레이크다운 키를 저장했어요`, `已在第 ${frame} 帧设置中间姿势关键帧`));
-		} catch (error) { owner.project?.(); say(error.message); }
+		if (!breakdownNeighbors(keyedFrames, frame)) return;
+		try { kernelPose().breakdown(breakdownWeight); say(ko(`Breakdown keyed at frame ${frame}`, `${frame}프레임에 브레이크다운 키를 저장했어요`, `已在第 ${frame} 帧设置中间姿势关键帧`)); }
+		catch (error) { say(error.message); }
 	};
 	const fill = async () => {
 		setBusy(true); setStatus(ko("Generating the transition with MotionBricks…", "MotionBricks로 전환 생성 중…"));
