@@ -53,11 +53,11 @@ pub fn scene_as_script(doc: &Document) -> String {
 		}
 		// a written line (an effect, a light, a sculpt) carries the thing's set(...) as its declaration merged it
 		let source = match crate::run::look_words::source_line(&binding.name, &binding.value) {
-			Some(line) => format!("{line}{}", crate::run::look_words::set_tail(&binding.value)),
+			Some(line) => format!("{line}{}{}", crate::run::look_words::set_tail(&binding.value), crate::run::span_word::shown_tail(&binding.value)),
 			None => match crate::run::shapes::source_line_after(&binding.name, &binding.value, &sculpts) {
 				Some(line) => {
 					sculpts.push((binding.name.clone(), binding.value.clone()));
-					format!("{line}{}", crate::run::look_words::set_tail(&binding.value))
+					format!("{line}{}{}", crate::run::look_words::set_tail(&binding.value), crate::run::span_word::shown_tail(&binding.value))
 				}
 				None => binding.source.clone(),
 			},

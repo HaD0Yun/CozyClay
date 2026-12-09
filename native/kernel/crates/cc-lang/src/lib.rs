@@ -18,6 +18,7 @@ pub mod look_record;
 pub mod moving;
 pub mod parse;
 pub mod run;
+pub mod span_record;
 pub mod stage_record;
 pub mod value;
 mod records;

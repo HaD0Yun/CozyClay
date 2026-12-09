@@ -149,4 +149,12 @@ Stage
 People
 `],
 ];
-export const HUMAN_KERNEL_SHAPES_SPEC = edited(HUMAN_KERNEL_EFFECTS, LOOK_EDITS, "looks");
+const HUMAN_KERNEL_LOOKS = edited(HUMAN_KERNEL_EFFECTS, LOOK_EDITS, "looks");
+
+// The frames a thing is shown on (lane lang): shown(), which writes what the Studio keeps of it, a vis track in a
+// person's installed take (src/lowvis/studio/install.js, the clip prop's shown frames), so it needs a person with a
+// take; the eval says whose take holds it (rule 7). Syntax and ranges only, no advice (root rules 1, 2).
+const SHOWN_EDITS = [
+	["Set the whole thing: a group or list does not keep a member's set.\n", "Set the whole thing: a group or list does not keep a member's set.\n  t | shown(from, to)   the frames a thing (an effect or a light too) is shown on, both included, whole frames from 0; hidden on the others; more shown() add more spans. The Studio keeps this in a person's installed take, so it is stored only when a person has a motion: the eval says whose take holds it, and a motion installed on that person later replaces the take until the next eval writes it again. An effect emits only while shown; what it emitted before fades as usual. Show the whole thing: a group or list does not keep a member's shown.\n"],
+];
+export const HUMAN_KERNEL_SHAPES_SPEC = edited(HUMAN_KERNEL_LOOKS, SHOWN_EDITS, "shown");

@@ -265,5 +265,8 @@ pub fn set_tail(value: &Value) -> String {
 			_ => continue,
 		});
 	}
+	if args.is_empty() {
+		return String::new();
+	}
 	format!(" | set({})", args.join(", "))
 }
