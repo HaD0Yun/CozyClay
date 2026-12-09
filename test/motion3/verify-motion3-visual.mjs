@@ -105,35 +105,36 @@ const ports = {
 const run = (args, s = state()) => {
 	const images = new Map(), result = { receiptId: null, visualRefs: [] };
 	rendered.length = 0; encoded.length = 0;
-	studioVisual({ visual: "none", ...args }, { s, receipt: null, result, images, ports });
-	return { images, ref: result.visualRefs[0] };
+	// a contact sheet answers a promise (its tiles are the kernel's stills); the other visuals answer at once
+	const shown = studioVisual({ visual: "none", ...args }, { s, receipt: null, result, images, ports }), answer = () => ({ images, ref: result.visualRefs[0] });
+	return shown?.then ? shown.then(answer) : answer();
 };
-const evenRun = run({ visual: "contact_sheet", targets: [CHARACTER.id], range: "whole_clip" });
+const evenRun = await run({ visual: "contact_sheet", targets: [CHARACTER.id], range: "whole_clip" });
 const evenFrames = sampleContactSheetFrames("whole_clip", 48);
 expect("even (default): the same frames, layout and image record as before", json(evenRun.ref.frames) === json(evenFrames) && evenRun.ref.layout === CONTACT_SHEET_LAYOUT && !("picks" in evenRun.ref)
 	&& json(Object.keys(evenRun.images.get(evenRun.ref.imageId))) === json(["dataUrl", "width", "height", "frames", "layout", "revision", "receiptId"]) && json(rendered) === json(evenFrames), json(evenRun.ref));
-const beatRun = run({ visual: "contact_sheet", frames: "beats", targets: [CHARACTER.id], range: "whole_clip" });
+const beatRun = await run({ visual: "contact_sheet", frames: "beats", targets: [CHARACTER.id], range: "whole_clip" });
 expect("beats: the installed take's spec is compiled again; its grab and release are picked", beatRun.ref.picks.some(p => p.f === 20 && p.why === "grab cylinder") && beatRun.ref.picks.some(p => p.f === 40 && p.why === "release cylinder")
 	&& beatRun.ref.frames.length <= 6 && json(rendered) === json(beatRun.ref.frames), json(beatRun.ref));
-const noTake = run({ visual: "contact_sheet", frames: "beats", targets: [CHARACTER.id], range: "whole_clip" }, state(null));
+const noTake = await run({ visual: "contact_sheet", frames: "beats", targets: [CHARACTER.id], range: "whole_clip" }, state(null));
 expect("beats without a take: the even frames", json(noTake.ref.frames) === json(evenFrames) && noTake.ref.picks.every(p => p.why === "even"), json(noTake.ref));
-const traceRun = run({ visual: "trace", targets: [CHARACTER.id] });
+const traceRun = await run({ visual: "trace", targets: [CHARACTER.id] });
 expect("trace: visualRefs[0] = { imageId, kind, range, series } without the raw values", traceRun.ref.kind === "trace" && json(traceRun.ref.range) === "[0,47]" && traceRun.ref.series.length === 4
 	&& traceRun.ref.series.every(s => !("values" in s) && "minAt" in s && "maxAt" in s), json(traceRun.ref));
 expect("trace: one PNG through the encodePng port, kept for resolve_studio_image", encoded.length === 1 && encoded[0].length === encoded[0].width * encoded[0].height * 4 && traceRun.images.get(traceRun.ref.imageId)?.kind === "trace", json(encoded));
 let refused = "";
 try { run({ visual: "trace", targets: [CHARACTER.id] }, state(null)); } catch (error) { refused = `${error.code}: ${error.message}`; }
 expect("trace without a take is TARGET_NOT_READY", refused.startsWith("TARGET_NOT_READY"), refused);
-const frameRun = run({ visual: "frame", targets: [CHARACTER.id] });
+const frameRun = await run({ visual: "frame", targets: [CHARACTER.id] });
 expect("frame: the capture port, unchanged", frameRun.ref && Object.keys(frameRun.ref).length === 1 && frameRun.images.get(frameRun.ref.imageId)?.revision === 7);
 
 // ---- explicit frames ----------------------------------------------------------------------
-const chosen = run({ visual: "contact_sheet", frames: [40, 5, 20], targets: [CHARACTER.id], range: "whole_clip" });
+const chosen = await run({ visual: "contact_sheet", frames: [40, 5, 20], targets: [CHARACTER.id], range: "whole_clip" });
 expect("frames [f, ...]: those frames, ascending, rendered in order, 3x2 like even", json(chosen.ref.frames) === "[5,20,40]" && json(rendered) === "[5,20,40]" && chosen.ref.layout === CONTACT_SHEET_LAYOUT && !("picks" in chosen.ref), json(chosen.ref));
-const eight = run({ visual: "contact_sheet", frames: [0, 6, 12, 18, 24, 30, 36, 42], targets: [CHARACTER.id] });
+const eight = await run({ visual: "contact_sheet", frames: [0, 6, 12, 18, 24, 30, 36, 42], targets: [CHARACTER.id] });
 expect("frames: 7-8 frames tile 4x2", eight.ref.layout === "4x2 row-major" && eight.ref.frames.length === 8 && encoded[0].width === 32 && encoded[0].height === 8, json({ ref: eight.ref, encoded }));
 // a frame past the range is drawn at its nearest end and the ref says so (lenient.js), instead of a refused call
-const pastEnd = run({ visual: "contact_sheet", frames: [10, 60, 70], targets: [CHARACTER.id], range: { startFrame: 0, endFrameExclusive: 48 } });
+const pastEnd = await run({ visual: "contact_sheet", frames: [10, 60, 70], targets: [CHARACTER.id], range: { startFrame: 0, endFrameExclusive: 48 } });
 expect("frames outside the range are drawn at its end, named in ref.adjusted", json(pastEnd.ref.frames) === "[10,47]" && pastEnd.ref.adjusted === "frames 60, 70 lie outside 0..47: drawn at 47", json(pastEnd.ref));
 
 // ---- views of its own on a cup pick-up ----------------------------------------------------
@@ -174,7 +175,7 @@ expect("views: the quaternion is the camera the projection uses (three.js agrees
 const cupState = () => ({ ...state({ schema: "cozyclay.take.v3", rig: sk.model, spec: cupSpec }), frameCount: 100 });
 const views = [], tiles = [];
 ports.renderFrameBuffer = (frame, view) => { rendered.push(frame); views.push(view); const data = new Uint8Array(view.output.width * view.output.height * 4).fill(40); tiles.push(data); return { data, width: view.output.width, height: view.output.height }; };
-const viewRun = run({ visual: "contact_sheet", frames: [10, 30, 34, 50, 70, 90], views: ["front", "side"], focus, trail: `object:${CUP.group}`, targets: [CHARACTER.id] }, cupState());
+const viewRun = await run({ visual: "contact_sheet", frames: [10, 30, 34, 50, 70, 90], views: ["front", "side"], focus, trail: `object:${CUP.group}`, targets: [CHARACTER.id] }, cupState());
 expect("views: a row per view, a column per frame, one render per cell", viewRun.ref.layout === "6x2 row-major, a row per view" && json(rendered) === json([10, 30, 34, 50, 70, 90, 10, 30, 34, 50, 70, 90]), json(viewRun.ref));
 expect("views: every cell is a square of 266 px, so the sheet is 1596x532 (within 1600x900)", views.every(v => v.output.width === 266 && v.output.height === 266 && v.fovDeg >= 12 && v.fovDeg <= 35 && v.quaternion.length === 4) && encoded[0].width === 1596 && encoded[0].height === 532, json(encoded));
 expect("views: visualRefs name the views, the focus and the trail colour; front and side add nothing", json(viewRun.ref.views.map(v => v.name)) === '["front","side"]' && !("addedView" in viewRun.ref) && viewRun.ref.views.every(v => v.eye.length === 3 && v.target.length === 3)
@@ -182,7 +183,7 @@ expect("views: visualRefs name the views, the focus and the trail colour; front 
 const painted = data => { let n = 0; for (let i = 0; i < data.length; i += 4) if (data[i] === 209 && data[i + 1] === 73 && data[i + 2] === 91) n++; return n; };
 expect("views: the trail is painted on every tile (solid dots up to the tile's frame)", tiles.every(t => painted(t) > 20) && painted(tiles[5]) > painted(tiles[0]), json(tiles.map(painted)));
 // One view hides depth along its own line: top alone gets side, a row each (it was a 3x2 grid of top).
-const topRun = run({ visual: "contact_sheet", views: ["top"], targets: [CHARACTER.id] }, cupState());
+const topRun = await run({ visual: "contact_sheet", views: ["top"], targets: [CHARACTER.id] }, cupState());
 expect("views: top alone also renders side, a row per view over 6 even frames, at most 1600x900", topRun.ref.layout === "6x2 row-major, a row per view" && json(topRun.ref.views.map(v => v.name)) === '["top","side"]'
 	&& topRun.ref.addedView?.view === "side" && topRun.ref.focus === "character" && encoded[0].width === 1596 && encoded[0].height === 532, json({ ref: topRun.ref, encoded }));
 
@@ -197,7 +198,7 @@ expect("depthViews: front and three-quarter get side; front, side or top alone g
 expect("depthViews: two views 60+ degrees apart are kept as asked", added(["front", "side"]) === '["front","side"] -' && added(["front", "top"]) === '["front","top"] -' && added(["three-quarter", "top"]) === '["three-quarter","top"] -' && added(["side", "top"]) === '["side","top"] -');
 expect("depthViews: the reason names the asked views, their angle and the added view", /^front and three-quarter look along nearly one line \(45 degrees apart\), .*; side looks across it$/.test(depthViews(["front", "three-quarter"]).added.reason), depthViews(["front", "three-quarter"]).added.reason);
 views.length = 0; rendered.length = 0;
-const guitarLike = run({ visual: "contact_sheet", frames: [10, 30, 34, 50, 70, 90], views: ["front", "three-quarter"], focus, targets: [CHARACTER.id] }, cupState());
+const guitarLike = await run({ visual: "contact_sheet", frames: [10, 30, 34, 50, 70, 90], views: ["front", "three-quarter"], focus, targets: [CHARACTER.id] }, cupState());
 expect("views: front and three-quarter render a third row, side, and say why in visualRefs[0].addedView", guitarLike.ref.layout === "6x3 row-major, a row per view" && rendered.length === 18
 	&& json(guitarLike.ref.views.map(v => v.name)) === '["front","three-quarter","side"]' && guitarLike.ref.addedView.view === "side" && /45 degrees apart/.test(guitarLike.ref.addedView.reason), json(guitarLike.ref));
 expect("views: the three rows stay within 1600x900 (266 px tiles, 1596x798)", views.every(v => v.output.width === 266) && encoded[0].width === 1596 && encoded[0].height === 798, json(encoded));

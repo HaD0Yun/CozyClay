@@ -26,3 +26,6 @@ pub mod physics_view;
 pub mod web;
 
 pub use paint::SIGN;
+
+// verify_result's contact sheets and views on the kernel (lane r-visual)
+pub mod r_visual;
