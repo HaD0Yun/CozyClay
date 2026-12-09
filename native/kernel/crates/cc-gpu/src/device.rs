@@ -697,6 +697,9 @@ impl GpuRenderer {
 		};
 		self.layouts();
 		let (fmt, canvas) = match mode {
+			// stage-finish.js draws the scene under a finish look into its `drawn` target, HalfFloatType: the colour
+			// (and the effects blended over it) kept at half-float precision for the finish to read; else the canvas
+			Mode::Color if list.look.passes.iter().any(|p| p.program == "stage-finish.js") => (2u8, true),
 			Mode::Color => (0u8, true),
 			Mode::Normal => (1u8, false),
 			Mode::Depth(_) | Mode::Transmission { .. } => (2u8, false),

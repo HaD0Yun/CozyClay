@@ -211,6 +211,10 @@ pub fn push_faded(list: &mut DrawList, was: cc_gpu::frame::MaterialId) -> cc_gpu
 	if let Some(&(_, k)) = list.ext.reflect_when_bare.iter().find(|(m, _)| *m == was) {
 		list.ext.reflect_when_bare.push((id, k));
 	}
+	// the copy is drawn on the same mesh, whose castShadow is the mesh's (props.jsx Primitive)
+	if list.ext.cast_with_pane.contains(&was) {
+		list.ext.cast_with_pane.push(id);
+	}
 	id
 }
 

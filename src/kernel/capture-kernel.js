@@ -5,7 +5,7 @@
 // (`sessionShotCamera`), a framing record (`framingCamera`), or a verify view's own eye. Every picture comes back as the
 // rig answered it: RGBA bytes (RGBA half floats for the depth ramp "ratio"), rows bottom first.
 // QA hook: `globalThis.__cozyclayKernelCapture` (`counts`: draws and probes by pass, `last`: the last record).
-import { loadExport, pageDocument } from "./bind/export.js";
+import { loadExport, pageDocument, sendOverlays } from "./bind/export.js";
 
 /** The word a capture's record carries (capture.rs `SIGN`). */
 export const SIGN = "kernel-capture-cc-gpu";
@@ -38,6 +38,7 @@ export async function openCapture(document = null) {
 	return {
 		async draw(request) {
 			live();
+			sendOverlays(module);
 			let bytes = await module.capture_draw(handle, JSON.stringify(request));
 			let record = JSON.parse(module.capture_last());
 			// a colour picture is opaque wherever it is drawn: one with no opaque pixel is a draw of a device the browser

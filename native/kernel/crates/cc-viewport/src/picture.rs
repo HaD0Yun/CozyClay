@@ -65,10 +65,27 @@ impl Refused {
 	}
 }
 
-/// `{ activeSceneId, scene }` of a project document (cc-view's document), the active scene as kernel-doc.js reads it.
+/// `{ activeSceneId, scene }` of a project document (cc-view's document), the active scene as kernel-doc.js reads it,
+/// each record's transform as the Studio holds it once it has opened the file (`transform_limits`).
 pub fn view_doc(doc: &Value) -> Value {
-	let scene = cc_view::page::kernel_doc::active_scene(doc).cloned().unwrap_or(Value::Null);
+	let mut scene = cc_view::page::kernel_doc::active_scene(doc).cloned().unwrap_or(Value::Null);
+	if let Some(objects) = scene.get_mut("objects").and_then(Value::as_arr_mut) {
+		objects.iter_mut().for_each(transform_limits);
+	}
 	Value::obj(vec![("activeSceneId", doc.path(&["scenes", "activeSceneId"]).cloned().unwrap_or(Value::Null)), ("scene", scene)])
+}
+
+/// scene-objects.js `normalizeSceneObject`'s transform (the page runs it on every record of a file it opens):
+/// `TRANSFORM_LIMITS` on each numeric channel the record has: x and z within the room, y from the floor up (0 .. the
+/// room; a carried record's numbers are local to its bone, and the Studio clamps them all the same), the turns
+/// wrapped to [-180, 180), the scales within 0.01 .. the room's. A record already in its limits is unchanged.
+fn transform_limits(object: &mut Value) {
+	for key in cc_view::handles::object_patch::TRANSFORM_KEYS {
+		let Some(v) = object.get(key).and_then(Value::as_f64).filter(|v| v.is_finite()) else { continue };
+		if let Some(limited) = cc_view::handles::object_patch::transform_limit(key, v).filter(|l| *l != v) {
+			object.set(key, Value::Num(limited));
+		}
+	}
 }
 
 fn num(v: &Value, key: &str) -> Option<f64> {

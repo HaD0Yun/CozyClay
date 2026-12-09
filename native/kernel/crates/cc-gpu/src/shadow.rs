@@ -499,8 +499,9 @@ pub fn list_fit_inputs(list: &crate::frame::DrawList) -> (crate::shadow_fit::Fit
 	let camera = FitCamera { perspective, world, world_inverse: invert(&world), projection: crate::order::projection_matrix(&list.camera.projection), far, layers: 1 };
 	let mut spheres: Vec<Option<Option<([f64; 3], f64)>>> = vec![None; list.meshes.len()];
 	let mut casters = vec![];
+	let panes = panes_cast(list);
 	for (i, item) in list.items.iter().enumerate() {
-		if !item.visible || !item.cast_shadow || !(item.layer == Layer::Both || item.layer == list.layer) {
+		if !item.visible || !casts(list, item, panes) || !(item.layer == Layer::Both || item.layer == list.layer) {
 			continue;
 		}
 		let Some(mesh) = list.meshes.get(item.mesh.0 as usize) else { continue };
@@ -531,6 +532,18 @@ pub fn list_fit_inputs(list: &crate::frame::DrawList) -> (crate::shadow_fit::Fit
 		}
 	}
 	(camera, casters)
+}
+
+/// Whether the finish's surface look makes see-through panes of the list (`device::surface_of_list`: the bands or the
+/// plain look), so that an item of `Extras::cast_with_pane` casts; false when the list has no such item.
+pub fn panes_cast(list: &crate::frame::DrawList) -> bool {
+	!list.ext.cast_with_pane.is_empty() && crate::device::surface_of_list(list).is_some_and(|s| s.get("plain").is_some() || s.get("bands").is_some())
+}
+
+/// Whether `item` casts in three's shadow pass: its own `castShadow`, or, while the surface look makes panes
+/// (`panes`, [`panes_cast`]), a primitive whose cast follows its look's transmission (`Extras::cast_with_pane`).
+pub fn casts(list: &crate::frame::DrawList, item: &crate::frame::Item, panes: bool) -> bool {
+	item.cast_shadow || (panes && item.materials.iter().any(|m| list.ext.cast_with_pane.contains(m)))
 }
 
 /// A sprite is not a mesh to three's shadow pass.

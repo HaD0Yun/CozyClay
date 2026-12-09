@@ -553,6 +553,11 @@ pub struct Extras {
 	/// `withFaded`): `MeshStandardMaterial.copy` resets `defines`, so the finish's surface look (stage-finish-surface.js
 	/// defines) is not on them, and the copy has no `onBeforeCompile`, so no pattern.
 	pub stock_look: Vec<MaterialId>,
+	/// lane dv-other: props.jsx `Primitive`'s `castShadow={!(look.transmission > 0)}`, by material: an item drawn with
+	/// one of these casts no shadow while the look transmits, and casts once the finish's surface look has made it a
+	/// plain pane (stage-finish-surface.js `applySurfaceLook` sets the look's transmission to 0; the primitive's next
+	/// render reads it). `shadow::casts` reads it.
+	pub cast_with_pane: Vec<MaterialId>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
