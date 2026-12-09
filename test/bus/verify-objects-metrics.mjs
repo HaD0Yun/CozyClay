@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const baseline = JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url)));
-const owned = ['hierarchy-panel.jsx', 'object-gizmo.jsx', 'panels/ObjectTransformPanel.jsx', 'panels/PropsPanel.jsx'];
+const owned = ['hierarchy-panel.jsx', 'panels/ObjectTransformPanel.jsx', 'panels/PropsPanel.jsx'];
 assert.deepEqual(Object.keys(baseline.writers).filter(key => key.startsWith('domains/objects.js::') || key.startsWith('panels/ObjectTransformPanel.jsx::')), []);
 const sites = owned.reduce((total, path) => total + [...readFileSync(new URL(`../../src/${path}`, import.meta.url), 'utf8').matchAll(/on[A-Z][A-Za-z]+[\s\S]{0,240}?\brun\s*\(/g)].length, 0);
 assert.ok(sites >= 20, `actual owned JSX handler sites: ${sites}; before: 0`);

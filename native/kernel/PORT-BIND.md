@@ -461,3 +461,7 @@ Kept, with who needs them: `shot-lens.js` (oracle tools `bind/camera-*.mjs` only
 (`viewport-three-mount.js` and the stage, light, finish, room, sky and capture files it mounts) for `capture_frame`,
 `capture_framing_png`, the render passes, the keyframe pack, `renderFrameBuffer` and `contact_gaps`, which have no
 kernel replacement in the page yet; and every file `App.jsx` still calls at run time.
+
+Review: `stage-gizmo.js` also lost `characterGizmoView` (only `test/verify-root-path.mjs` called it; the page draws the
+character gizmo from cc-view `handles/stage_gizmo.rs`), with that test's gizmo section; `test/bus/verify-objects-metrics.mjs`
+no longer reads the deleted `object-gizmo.jsx` (it held 0 of the 22 handler sites it counts).
