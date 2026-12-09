@@ -7,7 +7,7 @@
 use super::gizmo::edit_build::{build, fat_line, mat, resolution_of, Built, Extras, GIZMO_MASK};
 use super::{Ctx, Furniture};
 use crate::handles::object_patch::to_fixed_text;
-use crate::handles::viewport_measurement::{current, Measure};
+use crate::handles::viewport_measurement::Measure;
 use crate::scene::three_geometry::sphere_geometry;
 use crate::scene::three_object::{Graph, Node};
 use crate::types::Setup;
@@ -16,7 +16,7 @@ use cc_doc::math;
 use cc_gpu::frame as f;
 
 pub fn draw(ctx: &Ctx) -> Furniture {
-	build_measure(&current(), &ctx.studio.setup).furniture()
+	build_measure(&ctx.studio.handles.measure, &ctx.studio.setup).furniture()
 }
 
 fn layered(mut n: Node) -> Node {

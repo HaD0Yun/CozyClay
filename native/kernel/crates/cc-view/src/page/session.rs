@@ -250,7 +250,7 @@ impl Studio {
 		let mut out = scene::summary(&d);
 		// the furniture App.jsx mounts, where the scene's traverse meets it (the sun before the floor, the rest after
 		// the cast), as the oracle reads every drawn node of the scene
-		let mounted = crate::furniture::mounted(&crate::furniture::Ctx { studio: self, draw: &view_draw(self) });
+		let mounted = crate::furniture::mounted(&crate::furniture::Ctx { studio: self, draw: &d });
 		if let Some(Value::Arr(items)) = out.get("items").cloned() {
 			let records = |ps: &[crate::furniture::Piece]| ps.iter().flat_map(|p| p.records.iter().cloned()).collect::<Vec<_>>();
 			let mut all = records(&mounted.before);

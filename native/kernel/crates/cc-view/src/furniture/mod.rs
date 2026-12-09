@@ -4,9 +4,12 @@
 //! owned by one bind lane; each answers the meshes it adds to the viewport's draw (a `Fragment`, drawn by the scene
 //! pass with depth as the JS draws them) and the overlays it lays on the picture (`frame::Overlay`, with pick ids).
 //!
-//! The JS original is the specification for each kind (the file named in its slot). A slot that is not bound answers
-//! nothing. cc-viewport (paint.rs) merges every slot's answer into the viewport's list in [`KINDS`] order, after the
-//! document's items; the final picture and video (`Layer::PictureOnly`) carry no furniture (stage-capture.jsx).
+//! The JS original is the specification for each kind (the file named in its slot). [`mounted`] answers the
+//! components the session's viewport mounts, in App.jsx's order, each with the oracle's records of its items: the
+//! session's draw (`Studio::draw`, `view.draw`) lays them where the scene's traverse meets them, the pickers cast them
+//! ([`add_to_draw`]), and cc-viewport (paint.rs) merges [`all`] of them but the plan board into the viewport's list
+//! after the document's items; the final picture and video (`Layer::PictureOnly`) carry no furniture
+//! (stage-capture.jsx).
 use crate::page::session::Studio;
 use crate::scene::SceneDraw;
 use cc_doc::json::Value;
@@ -25,7 +28,7 @@ pub mod sculpt_part_gizmo;
 pub mod shot_ghost;
 pub mod shot_inset;
 
-/// The furniture kinds, in the order they are merged (and drawn among themselves).
+/// The furniture kinds (each slot file's).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
 	/// object-gizmo.jsx, object-gizmo-parts.js, stage-editor-gizmos.jsx (object and character gizmos, their pick
@@ -52,8 +55,6 @@ pub enum Kind {
 	/// CameraRailScenePreview, ShotPathPreview, rail-dot-drag.js. Lane bind-furniture-stage.
 	RailHandles,
 }
-
-pub const KINDS: [Kind; 11] = [Kind::Gizmo, Kind::KeyLightPuck, Kind::SculptPartGizmo, Kind::HeldObject, Kind::Measurement, Kind::PlanBoard, Kind::ShotGhost, Kind::ShotInset, Kind::CraneMarks, Kind::RouteHandles, Kind::RailHandles];
 
 /// What one kind adds to the viewport's picture.
 #[derive(Debug, Clone, Default)]
