@@ -25,9 +25,6 @@ const STANDS = { block: 1.7385, box: 1.8104, capsule: 1.8111, stick: 1.8046, man
 const DEFAULT_LOOK = "cube";
 /** The look a launch value names, or null for the block look: nothing (unset or empty) is DEFAULT_LOOK. */
 const launchLook = value => { const name = typeof value === "string" ? value.trim() : ""; return !name ? DEFAULT_LOOK : name === "block" ? null : name; };
-/** Whether an environment turns the old motion engine on (COZYCLAY_MOTION_ENGINE=old). Neither the page nor the look
- *  reads it: it stays only for its last reader, bin/agent/motion-engine.mjs motionEngine, and goes with that reader. */
-export const oldMotionEngine = env => env?.COZYCLAY_MOTION_ENGINE === "old";
 /** The launch value of an environment: its COZYCLAY_FIGURE (trimmed), "" when it names none. */
 export const launchValue = (env = globalThis.process?.env) => (typeof env?.COZYCLAY_FIGURE === "string" ? env.COZYCLAY_FIGURE.trim() : "");
 /** The look of a launch environment (launchValue): what the sidecar draws and builds bodies in. */
