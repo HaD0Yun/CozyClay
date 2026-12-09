@@ -899,3 +899,13 @@ e = effect(kind, at=(x, z) | (x, y, z) | thing, turn=deg | (rx, ry, rz), rate=, 
 - The instruction (`box-script-spec.mjs`, last section) adds the `effect` line with the fields named as the Studio's
   own declaration names them (studio-elements.js `object.effect`, at run time) and says what the plan and the pictures
   draw of a thing that is not all boxes.
+- Every other row that said "not drawn" now says what the pictures draw, read from its record (`cc_measure::drawn`):
+  a hidden record (it, an object above it, or a figure carrying it: `isEffectivelyHidden` with the cast) says no picture
+  draws it; an empty says no picture draws it, or only its glow's halo; a light says the pictures light the scene with
+  it (and draw its glow's halo); any other object, a routed or carried one and a part that is not a plain box say the
+  plan does not draw it and the pictures draw it (its parts) where it is at each frame, while it is shown. A figure the
+  kernel does not read says the plan does not draw it and the pictures draw its figure (hidden: no picture); an
+  imported rig keeps "not drawn" (cc-view does not draw its mesh). A shot with no camera key says the pictures draw it
+  through the shot camera's preset framing. The empty and the light keep the JS's own branch (props.jsx).
+- A name declared as an effect and then as another thing (or the other way) gets a new record; the old one goes, as
+  for a name whose kind changed.

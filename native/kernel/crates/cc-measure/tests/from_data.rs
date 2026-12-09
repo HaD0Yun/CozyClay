@@ -79,7 +79,7 @@ fn a_shot_without_a_camera_key_is_named_as_not_measured() {
 	assert!(!facts.iter().any(|f| f.subject == shot_id && f.kind != FactKind::NotMeasured));
 	let said: Vec<_> = facts.iter().filter(|f| f.subject == shot_id && f.kind == FactKind::NotMeasured).collect();
 	assert_eq!(said.len(), 1);
-	assert_eq!(said[0].text, "no camera key: its camera is not sampled, its framing not measured, and it cannot be drawn");
+	assert_eq!(said[0].text, "no camera key: its camera is not sampled and its framing not measured; shot pictures, sheets and videos (cozykernel, on the GPU) draw it through the shot camera's preset framing (medium, around the active figure), which no key moves");
 	assert!(doc.uninterpreted().iter().any(|u| u.what == "shot" && u.id == shot_id));
 	assert_eq!(cc_measure::camera_at(&doc, &shot_id, 0.0).unwrap_err().code, cc_doc::ErrorCode::NotFound);
 }

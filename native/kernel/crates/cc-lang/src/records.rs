@@ -468,7 +468,18 @@ fn prepared_recipe(name: &str, line: u32, prepared: Option<&[crate::human::Prepa
 
 #[allow(clippy::too_many_arguments)]
 fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, line: u32, live: Option<String>, notes: &mut Notes, prepared: Option<&[crate::human::Prepared]>) -> KernelResult<bool> {
-	if let Some(effect) = crate::run::effects::source_of(t) {
+	let effect = crate::run::effects::source_of(t);
+	// a name that was an effect and is now another thing, or the other way: its old record goes and a new one is
+	// made, as for a name whose kind changed (an effect's row and a sculpt's row hold different fields)
+	let was_effect = |doc: &Document, id: &str| doc.scene().and_then(|s| s.get("objects")).and_then(Value::as_arr).and_then(|l| l.iter().find(|r| r.get("id").and_then(Value::as_str) == Some(id))).is_some_and(|r| r.get("renderer").and_then(Value::as_str) == Some(crate::effect_record::EFFECT_KIND));
+	let live = match live {
+		Some(id) if was_effect(doc, &id) != effect.is_some() => {
+			remove_bound(doc, block, "thing", &id)?;
+			None
+		}
+		other => other,
+	};
+	if let Some(effect) = effect {
 		return write_effect(doc, block, name, t, &effect, line, live, notes);
 	}
 	let (recipe, footprint, height) = if needs_recipe(t) {

@@ -132,3 +132,20 @@ fn the_preset_table_is_cc_gpu_s() {
 		assert!(line.contains(&format!("additive: {}", p.get("additive").and_then(Value::as_bool).unwrap())), "{kind}.additive");
 	}
 }
+
+#[test]
+fn a_name_that_turns_from_a_thing_to_an_effect_gets_a_new_record() {
+	// an effect's row and a sculpt's row hold different fields: a name declared as the other kind is made again
+	let mut doc = Document::new_project(Form::Human);
+	run(&mut doc, "e = box(0.2, 0.2, 0.2, at=(1, 0))").unwrap();
+	assert_eq!(run(&mut doc, "e = effect(fire, at=(1, 0.2, 0))").unwrap().added, vec!["e"]);
+	let rows = doc.scene().unwrap().get("objects").unwrap().as_arr().unwrap().clone();
+	assert_eq!(rows.len(), 1);
+	assert_eq!(rows[0].get("renderer").and_then(Value::as_str), Some("effect"));
+	assert!(rows[0].get("recipe").is_none());
+	assert_eq!(run(&mut doc, "e = box(0.2, 0.2, 0.2, at=(1, 0))").unwrap().added, vec!["e"]);
+	let rows = doc.scene().unwrap().get("objects").unwrap().as_arr().unwrap().clone();
+	assert_eq!(rows.len(), 1);
+	assert_eq!(rows[0].get("renderer").and_then(Value::as_str), Some("sculpt"));
+	assert!(rows[0].get("effect").is_none());
+}

@@ -108,7 +108,9 @@ dependencies = [
  "cc-doc",
  "cc-gpu",
  "cc-kernel",
+ "cc-measure",
  "cc-render",
+ "cc-view",
  "cc-viewport",
  "wgpu",
 ]
