@@ -47,3 +47,22 @@ node math-widen.mjs <tree> 20000                                              # 
 ```
 
 The tools are kept with the lane's notes (not in the repository): they read saved projects, which carry no request text.
+
+Measured 2026-12-09 on the Mac (headless Chrome, Metal), 87 saved projects (33 box, 54 human), two frames each (the
+opening frame and the middle of the timeline): 174 pairs, ten answers each (entity bounds, relations, in-view ids,
+shot geometry, placement, framing, lighting, box person facts, tops and parts, contact gaps), against the three.js
+page of the base (switch off):
+
+| page | same of 1,740 | bit-equal |
+|---|---|---|
+| this lane, switch off | 1,740 | 1,740 |
+| base, switch on | 305 | 305 |
+| this lane, switch on | 509 | 459 |
+
+Switch on, by form: box projects 396 of 660 (bounds, relations, in-view, geometry, placement and framing 66 of 66
+each; lighting, box person facts, tops and gaps 0 of 66: no drawn scene); human projects 113 of 1,080 (a rig
+character's bounds are null, above). The session's shot camera against the mounted one: position bit-equal on 174 of
+174 pairs, focal length on 173, lookAt on 99 (the rest within 4.5e-16 relative: the view direction is turned from the
+camera's quaternion, the page turns it from its yaw and pitch). `facts-kernel.js` against three.js r187 on generated
+inputs (`math-widen.mjs`): 350,000 of 350,000 bit-equal, ray casts on boxes, spheres, cylinders, an instanced and a
+skinned mesh included (2,934 rays with a hit).
