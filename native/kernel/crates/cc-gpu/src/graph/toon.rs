@@ -57,7 +57,38 @@ pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 	let mut enc = gpu.device.create_command_encoder(&Default::default());
 	finish::finish_textures(gpu, &mut enc, &pl.look, w, h, near, far, &inputs, &finish::output_view(&out));
 	gpu.queue.submit([enc.finish()]);
+	dump(r, f, &out, near, far);
 	f.out = Some(out);
 	f.log.push(("toon", format!("finish {}{}", pl.name, if f.marks.is_some() { " with marks" } else { "" })));
 	Ok(())
+}
+
+/// A measure's look at the finish's inputs and output in the real chain (natively, `CC_FINISH_DUMP=<dir>`): the beauty,
+/// the normals, the marks and the finished picture as RGBA8, the prepass depth as f32, all in GL rows, written over
+/// `<dir>/last-*` on every toon pass (the caller moves them after each picture), and `last.json` with the size and
+/// the camera's planes. Nothing is written without the variable.
+fn dump(r: &GpuRenderer, f: &Frame, out: &wgpu::Texture, near: f32, far: f32) {
+	#[cfg(not(target_arch = "wasm32"))]
+	{
+		let Some(dir) = std::env::var_os("CC_FINISH_DUMP").map(std::path::PathBuf::from) else { return };
+		let (w, h) = (f.target.width, f.target.height);
+		let _ = std::fs::create_dir_all(&dir);
+		let put = |name: &str, t: Option<&wgpu::Texture>| {
+			if let Some(t) = t {
+				let _ = std::fs::write(dir.join(format!("last-{name}")), crate::device::read_texture(&r.gpu, t, w, h, t.format().block_copy_size(None).unwrap_or(4)));
+			} else {
+				let _ = std::fs::remove_file(dir.join(format!("last-{name}")));
+			}
+		};
+		put("beauty.rgba", f.scene.as_ref().map(|s| &s.color));
+		put("normal.rgba", f.normal.as_ref());
+		put("depth.r32", f.prepass_depth.as_ref());
+		put("marks.rgba", f.marks.as_ref());
+		put("out.rgba", Some(out));
+		let _ = std::fs::write(dir.join("last.json"), format!("{{\"width\":{w},\"height\":{h},\"near\":{near},\"far\":{far},\"beauty\":\"{:?}\"}}", f.scene.as_ref().map(|s| s.format)));
+	}
+	#[cfg(target_arch = "wasm32")]
+	{
+		let _ = (r, f, out, near, far);
+	}
 }
