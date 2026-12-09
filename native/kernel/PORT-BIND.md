@@ -597,3 +597,35 @@ Not ported: the turntable's picture (the sculpt alone, its floor disc and ring, 
 flash and outline: the main pane draws the whole scene from the turntable camera), the part pick and the part gizmo,
 touch orbit, look-through navigation outside a walked take (the session's FlyControls still fly the editor eye then,
 and the session's fly frames have no delta), the framing commit a look-through fly makes in the JS.
+
+## Join of round 024g (lane flip): the lanes met, what still holds three.js in the page
+
+- Merged on `22cbeb65`: dev-toon, dev-off, plan-picture, page-capture, page-measure, page-overlays, page-modes,
+  pose-rest, lang-span. Where two lanes added at the same place, both parts are kept: the end sections of this file,
+  `CONTRACT.md` and `CONTRACT-HUMAN.md`; `cc-viewport/src/lib.rs` (`tool_picture`, `overlays`, `physics_view`);
+  `cc-view/src/page/session.rs` `Studio` (`overlays` and `interrupted`); `src/kernel/view-shadow.js` (`launchValues`
+  and `navLock`, `name` and the camera modes). The generated page module (`src/kernel/viewport/`) and
+  `src/kernel/cc-kernel.wasm` are rebuilt from the joined crates (cargo 1.96, wasm-bindgen 0.2.130).
+- The off-look lane's producer patch (`cc-viewport` `list.rs`, `export.rs`: a record's preset, its tint, its opacity,
+  the bare-stage reflections, the card pictures' minted looks) is applied. The toon lane's producer patch is not: it
+  ported the same four JS behaviours (shared-sculpt.js tintSculpt, pose-fade.js applyPoseFade, primitive-look.js
+  usePrimitiveLook, the sculpt clone's lost pattern) at the same place, and the two cannot both run (a record would be
+  tinted and faded twice). The off-look lane's is the larger port (it adds reflectWhenBare and the card pictures).
+  Measured on the joined tree (box, Vulkan): 600 of 690 stills pass (toon 484, off 83, plain 33), mean of means 0.974,
+  every still's mean equal to the off-look lane's review run, 0 base passes lost.
+- The page with the kernel view and no switch (Mac, headless Chrome, WebGPU): 87 of 87 corpus projects open, pick and
+  orbit 87, playback 87, move 67 and Pose mode 54 (the 20 and 33 others fail the same way on the base page: the
+  scripted press misses handles drawn off screen, box projects show no Pose tab), page errors 0. Pose edit on 8 pose
+  projects: drag 7, K 8, Apply range 7, the saved document after the fixed drag equal to the base page's JS
+  `ikPreviewApply` 8 of 8. Export video 7 of 7 by `kernel-export-cc-gpu`. Captures on 13 projects against the base
+  page's three.js rig: stills pass 13 of 13 for every still kind, v4_render 8 of 13 (page-capture's faded cell).
+- The hidden three.js picture rig stays, and only for these paths, measured by failing the rig module's request on
+  the same 13 projects: verify_result's lighting check ("The shot frame could not be rendered: The shot renderer is
+  not ready"), the closeup, the contact sheet, and Pose mode's image (the panel shows no frame). Their callers read
+  the picture synchronously (`studio-lighting-check.js`, `studio-closeup.js`, `studio-motion-visual.js`,
+  `panels/PoseImagePanel.jsx`) and the lighting check and closeup read the drawn three.js scene; the kernel's picture
+  is asynchronous. Without the rig every other capture is the same image, byte for byte (117 of 117).
+- three.js is still loaded: 82 files under `src` that the page imports statically import three (21,439 lines), with or
+  without the rig; at open the page fetches 20 pre-bundled three chunks and 90 src modules importing three. Count of
+  `src` files importing three: 93 before the round, 89 after (render-passes.js, first-hit.js, tops.js, gaps.js).
+  `024g/delete-list.json` lists each remaining file, who imports it, how the page reaches it and its delete lane.

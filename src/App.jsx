@@ -2382,8 +2382,9 @@ export default function App() {
 		return () => { gone = true; clearTimeout(timer); stop?.(); };
 	}, [appContext]);
 	kernelLayoutRef.current = { planZoom: workspaceLayout.planZoom };
-	// The three.js picture rig (src/viewport-three-mount.js), loaded after the first render: the captures, render passes
-	// and drawn-shape measures the kernel does not do in the page yet draw from it (captureRef, mcpCaptureRef, the rigs).
+	// The three.js picture rig (src/viewport-three-mount.js), loaded after the first render. Only the synchronous
+	// renderFrameBuffer callers draw from it (captureRef): verify_result's lighting check, closeup and contact sheets, and
+	// Pose mode's image (capturePoseImage). Every other capture, pass, export and measure is the kernel's.
 	const [threeRig, setThreeRig] = useState(null);
 	useEffect(() => {
 		let gone = false;
@@ -4472,9 +4473,10 @@ export default function App() {
 					<div className="stage" id="stage" ref={stageRef} data-render-loop={renderActive ? "always" : "demand"}>
 						{/* The viewport: the kernel's canvas (src/kernel/view-shadow.js) drawn by its renderer. */}
 						<div ref={kernelHostRef} data-kernel-view-host="" style={KERNEL_HOST_STYLE} />
-						{/* The three.js picture rig: the stage off screen, with no editor furniture and no pointer, for the stills,
-						    captures, render passes and measures the kernel does not do in the page yet. The kernel's session
-						    moves the shot camera; the rig's copy follows it before each capture (syncShotCameraFromKernel). */}
+						{/* The three.js picture rig: the stage off screen, with no editor furniture and no pointer, for the
+						    synchronous renderFrameBuffer callers (lighting check, closeup, contact sheets) and Pose mode's image.
+						    The kernel's session moves the shot camera; the rig's copy follows it before each capture
+						    (syncShotCameraFromKernel). */}
 						{threeRig && (
 							<div data-three-picture-rig="" aria-hidden="true" style={PICTURE_RIG_STYLE}>
 								<threeRig.Canvas
