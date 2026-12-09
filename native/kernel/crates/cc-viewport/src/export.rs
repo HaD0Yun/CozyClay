@@ -314,6 +314,17 @@ pub mod page {
 		Ok(answer.to_json())
 	}
 
+	/// Lets go of the export's WebGPU device (destroyed, with every texture and buffer still on it); the next
+	/// `export_start` opens a new one. The documents opened for export stay open. The page calls it when the device
+	/// draws nothing any more (a device the browser lost, as after running out of GPU memory).
+	#[wasm_bindgen]
+	pub fn export_reset() {
+		if let Some(renderer) = RENDERER.with(|r| r.borrow_mut().take()) {
+			renderer.gpu.device.destroy();
+		}
+		DEVICE.with(|d| *d.borrow_mut() = Value::Null);
+	}
+
 	/// Holds a project document (JSON text, as the project file writes it) for export; answers its handle.
 	#[wasm_bindgen]
 	pub fn export_open(document: &str) -> Result<u32, JsValue> {
@@ -422,6 +433,10 @@ pub mod page {
 			}
 		}
 		buf.unmap();
+		// the browser frees a GPU object when it is destroyed or collected, not when wgpu drops it (its WebGPU backend
+		// does nothing on drop): a video's frames would each hold their memory until the page's collector runs
+		buf.destroy();
+		texture.destroy();
 		// the texture's rows are GL's (bottom first); an exported picture carries no overlay (the gizmo layer is off)
 		if !gl_rows {
 			cc_gpu::measure::flip_rows(&mut rgba, width, height);

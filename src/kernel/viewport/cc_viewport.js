@@ -187,6 +187,15 @@ export function export_range(start, end) {
 }
 
 /**
+ * Lets go of the export's WebGPU device (destroyed, with every texture and buffer still on it); the next
+ * `export_start` opens a new one. The documents opened for export stay open. The page calls it when the device
+ * draws nothing any more (a device the browser lost, as after running out of GPU memory).
+ */
+export function export_reset() {
+    wasm.export_reset();
+}
+
+/**
  * Opens the export's WebGPU device (once); answers what it is (JSON text).
  * @returns {Promise<string>}
  */
@@ -391,6 +400,9 @@ function __wbg_get_imports() {
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
         },
         __wbg_destroy_6e289142e39fe18b: function(arg0) {
+            arg0.destroy();
+        },
+        __wbg_destroy_7a2b29c47a7b3ab4: function(arg0) {
             arg0.destroy();
         },
         __wbg_destroy_ac003021c8b3c54b: function(arg0) {
@@ -1109,12 +1121,12 @@ function __wbg_get_imports() {
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 506, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_19);
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_20);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 506, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_20);
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_21);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0) {
@@ -1168,15 +1180,15 @@ function wasm_bindgen__convert__closures_____invoke__h00e9940813639e95(arg0, arg
     }
 }
 
-function wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_19(arg0, arg1, arg2) {
-    const ret = wasm.wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_19(arg0, arg1, arg2);
+function wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_20(arg0, arg1, arg2) {
+    const ret = wasm.wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_20(arg0, arg1, arg2);
     if (ret[1]) {
         throw takeFromExternrefTable0(ret[0]);
     }
 }
 
-function wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_20(arg0, arg1, arg2) {
-    const ret = wasm.wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_20(arg0, arg1, arg2);
+function wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_21(arg0, arg1, arg2) {
+    const ret = wasm.wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_21(arg0, arg1, arg2);
     if (ret[1]) {
         throw takeFromExternrefTable0(ret[0]);
     }

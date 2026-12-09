@@ -40,10 +40,13 @@ export async function openCapture(document = null) {
 			live();
 			let bytes = await module.capture_draw(handle, JSON.stringify(request));
 			let record = JSON.parse(module.capture_last());
-			// a colour picture is opaque wherever it is drawn: one with no opaque pixel is a draw the device lost (seen on
-			// Vulkan after a depth pass and a video), drawn once more, and refused when it is empty again
+			// a colour picture is opaque wherever it is drawn: one with no opaque pixel is a draw of a device the browser
+			// lost (seen on Vulkan after a video export ran it out of memory); the device is opened anew, the picture drawn
+			// once more, and refused when it is empty again
 			if (record.pass === "color" && emptyPicture(bytes)) {
 				counts.redrawn = (counts.redrawn ?? 0) + 1;
+				module.export_reset();
+				await module.export_start();
 				bytes = await module.capture_draw(handle, JSON.stringify(request));
 				record = JSON.parse(module.capture_last());
 				if (emptyPicture(bytes)) throw new Error("The kernel's renderer drew an empty frame");
