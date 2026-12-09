@@ -490,3 +490,8 @@ Measure (`tools/oracle/bind/overlays-record.mjs` on a three.js tree, `overlays-l
 `src/motion3/physics-trail.js` (only a test imported them; its setting section kept). Kept: `ghost-set.js`
 (`studio-motion-visual.js` renderWithGhosts, the contact sheet's ghosts on the hidden picture rig), `view-ghosts.js`,
 `draft-ghost.js`, `physics-overlay-settings.js` (the settings the page and the commands keep; the slot reads them).
+
+Review of lane page-overlays: `physics-trail.js` (springTips, tipTrails) is ported in cc-viewport `physics_view.rs`, so a
+spring object's trail is drawn. The example `physics-all` writes the physics view's numbers (comAt, supportAt,
+tipTrails, airArcs) of every character take of a folder of documents at every frame, for a comparison with the JS
+original on the same documents.

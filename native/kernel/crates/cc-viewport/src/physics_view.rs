@@ -15,9 +15,10 @@
 //! The skeleton, forward kinematics and the 3x3 math are cc-pose's ports of motion3 (`motion3_compiler_skeleton`,
 //! `motion3_rigs_index`, `motion3_compiler_math::r3`). Transcendentals through `cc_doc::math`.
 //!
+//! - `physics-trail.js` springTips, tipTrails (TRAIL_FRAMES), with `object-pose.js` partsOf and `free-motion.js` corners.
+//!
 //! Not ported (counted where met): `expandUse` of a spec that `use`s skills (the motion3 skill library): such a take's
-//! spec is read as stored, as takeOut's own fallback does when expandUse throws; a spring object's trail
-//! (`springTips` needs object-pose.js partsOf and free-motion.js corners): a spec with a spring object draws no trail.
+//! spec is read as stored, as takeOut's own fallback does when expandUse throws.
 //! Per-model data of the JS (the two shipped body fits) is ported as it is (rules 1, 2).
 use cc_doc::json::{self, Value};
 use cc_doc::math as m;
@@ -181,6 +182,9 @@ pub struct Out {
 	pub fps: f64,
 	/// objectsAt(f) per frame (built on first use in the JS; all frames here).
 	pub boxes: Vec<Vec<MBox>>,
+	/// The motion scene's bodies (`ctx.scene.objects`) and its groups (`groupsOf(scene)`).
+	pub scene: Vec<(String, MBox)>,
+	pub groups: Vec<(String, (V, M3))>,
 	idx: Idx,
 }
 
@@ -237,7 +241,7 @@ pub fn take_out(take: &Take, source: &Value, objects: &[Value], fps: f64) -> Opt
 	let boxes = (0..take.frame_count).map(|f| obstacles_at(take, &spec, &scene, &groups, f)).collect();
 	let names = sk.index.clone();
 	let hips = sk.idx("Hips")?;
-	Some(Out { sk, frames, spec, fps, boxes, idx: Idx { hips, names } })
+	Some(Out { sk, frames, spec, fps, boxes, scene, groups, idx: Idx { hips, names } })
 }
 
 // ---- qa/geometry.js ----
@@ -885,8 +889,56 @@ pub struct PhysicsView {
 	pub limit: f64,
 	pub balance: Vec<Frame>,
 	pub arcs: Vec<AirArc>,
-	/// The spec has spring objects (their trails are not ported).
-	pub springs: usize,
+	/// physics-trail.js `springTips(view)`: each spring object the take tracks, with its tip in its own frame.
+	pub tips: Vec<(String, V)>,
+	/// The take the trails read their tracks from (`view.take`).
+	take: Take,
+}
+
+/// physics-trail.js `TRAIL_FRAMES`: how many frames back a trail reaches (the playhead's frame included).
+pub const TRAIL_FRAMES: usize = 24;
+
+/// free-motion.js `corners(box)`: base pivot, x and z about the centre, y from the base up.
+fn corners(b: &MBox) -> Vec<V> {
+	let half = b.half.unwrap_or([f64::NAN; 3]);
+	let mut out = Vec::with_capacity(8);
+	for x in [-1.0, 1.0] {
+		for y in [0.0, 2.0] {
+			for z in [-1.0, 1.0] {
+				out.push(r3::add(b.pos, r3::apply(&b.r, [x * half[0], y * half[1], z * half[2]])));
+			}
+		}
+	}
+	out
+}
+
+/// physics-trail.js `springTips(view)`: per spec object with a truthy `spring`, a rest pose (a body or a group) and a
+/// tracked position, the corner of its parts' boxes (object-pose.js partsOf: itself and every body under it) farthest
+/// from its anchor, in its own frame.
+fn spring_tips(take: &Take, out: &Out) -> Vec<(String, V)> {
+	let mut list = Vec::new();
+	let Some(entries) = out.spec.get("objects").and_then(Value::as_obj) else { return list };
+	for (id, o) in entries {
+		if !o.get("spring").is_some_and(cc_view::page::view_ghosts::truthy) {
+			continue;
+		}
+		let rest = out.scene.iter().find(|(k, _)| k == id).map(|(_, b)| (b.pos, b.r)).or_else(|| out.groups.iter().find(|(k, _)| k == id).map(|(_, g)| *g));
+		let tracked = take.objects.iter().find(|(k, _)| k == id).is_some_and(|(_, t)| t.pos.is_some());
+		let Some(rest) = rest.filter(|_| tracked) else { continue };
+		let mut local: Option<V> = None;
+		for (_, part) in out.scene.iter().filter(|(k, b)| k == id || b.ancestors.iter().any(|a| a == id)) {
+			for c in corners(part) {
+				let q = r3::apply(&r3::t(&rest.1), r3::sub(c, rest.0));
+				if local.map_or(true, |l| r3::len(q) > r3::len(l) + 1e-9) {
+					local = Some(q);
+				}
+			}
+		}
+		if let Some(local) = local {
+			list.push((id.clone(), local));
+		}
+	}
+	list
 }
 
 /// physicsView of a compiled take and its source over the authored records.
@@ -910,8 +962,8 @@ pub fn physics_view(take: &Take, source: &Value, objects: &[Value], fps: f64) ->
 		let float = (a..=b).all(|f| floats.contains(&f));
 		arcs.push(AirArc { a, b, float, path, fit, worst: arc.delta[arc.worst - a] });
 	}
-	let springs = out.spec.get("objects").and_then(Value::as_obj).map_or(0, |o| o.iter().filter(|(_, e)| e.get("spring").is_some_and(cc_view::page::view_ghosts::truthy)).count());
-	Some(PhysicsView { out, limit, balance, arcs, springs })
+	let tips = spring_tips(take, &out);
+	Some(PhysicsView { out, limit, balance, arcs, tips, take: take.clone() })
 }
 
 impl PhysicsView {
@@ -944,11 +996,25 @@ impl PhysicsView {
 		convex_hull(&b.feet).into_iter().map(|i| [b.feet[i][0], b.ground[i], b.feet[i][1]]).collect()
 	}
 
+	/// physics-trail.js `tipTrails(view, frame)`: each spring object's tip from TRAIL_FRAMES - 1 frames before `frame`
+	/// up to it, oldest first.
+	pub fn tip_trails(&self, frame: f64) -> Vec<(String, Vec<V>)> {
+		let last = self.view_frame(frame);
+		self.tips
+			.iter()
+			.map(|(id, local)| {
+				let points = (last.saturating_sub(TRAIL_FRAMES - 1)..=last).filter_map(|f| track_pose(&self.take, id, f)).map(|(pos, r)| r3::add(pos, r3::apply(&r, *local))).collect();
+				(id.clone(), points)
+			})
+			.collect()
+	}
+
 	/// The overlay's numbers at `frame` (cc-view physics_overlay.rs `OverlayFrame`) and what `PhysicsOverlay.update`
 	/// answers (`overlay.last`, the QA hook) for the parts `settings` asks.
 	pub fn frame(&self, frame: f64, settings: cc_view::page::physics_overlay::OverlaySettings) -> (OverlayFrame, Value) {
 		let (f, p, ground, state, margin) = self.com_at(frame);
 		let support = if settings.support { self.support_at(frame) } else { Vec::new() };
+		let trails = if settings.trail { self.tip_trails(frame) } else { Vec::new() };
 		let arcs: Vec<(Vec<[f64; 3]>, Vec<[f64; 3]>)> = self.arcs.iter().map(|a| (a.path.clone(), a.fit.clone())).collect();
 		let n = Value::Num;
 		let v3 = |p: &V| Value::Arr(p.iter().map(|x| n(*x)).collect());
@@ -958,8 +1024,8 @@ impl PhysicsView {
 			("com", com),
 			("support", Value::Arr(support.iter().map(v3).collect())),
 			("arcs", Value::Arr(if settings.arc { self.arcs.iter().map(|a| Value::obj(vec![("a", n(a.a as f64)), ("b", n(a.b as f64)), ("float", Value::Bool(a.float)), ("worst", n(a.worst))])).collect() } else { Vec::new() })),
-			("trails", Value::Arr(Vec::new())),
+			("trails", Value::Arr(trails.iter().map(|(id, points)| Value::obj(vec![("id", Value::str(id.clone())), ("points", n(points.len() as f64))])).collect())),
 		]);
-		(OverlayFrame { com_frame: f as f64, com_p: p, com_ground: ground, com_state: state.to_string(), support, arcs, trails: Vec::new() }, last)
+		(OverlayFrame { com_frame: f as f64, com_p: p, com_ground: ground, com_state: state.to_string(), support, arcs, trails: trails.into_iter().map(|(_, points)| points).collect() }, last)
 	}
 }
