@@ -11,6 +11,7 @@
 use cc_doc::probe::SceneProbe;
 use cc_doc::{Document, ErrorCode, KernelError, KernelResult, Value};
 
+pub mod effect_record;
 pub mod follow;
 pub mod human;
 pub mod moving;

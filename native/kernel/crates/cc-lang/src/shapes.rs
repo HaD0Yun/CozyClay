@@ -203,6 +203,9 @@ pub fn source_line(name: &str, value: &Value) -> Option<String> {
 /// `name = sculpt(earlier, at=, turn=, scale=)`, which makes the same thing, so a listing of many copies does not hold
 /// the recipe once per copy. Otherwise as `source_line`.
 pub fn source_line_after(name: &str, value: &Value, earlier: &[(String, Value)]) -> Option<String> {
+	if let Some(line) = super::effects::source_line(name, value) {
+		return Some(line);
+	}
 	let t = match crate::value::rec_from_value(value)? {
 		Rec::Thing(t) => t,
 		_ => return None,

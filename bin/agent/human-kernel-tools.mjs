@@ -68,7 +68,7 @@ export function createHumanKernelTools({ kernel, session, words = () => null, fi
 	// a thing the kernel reads by its bounding box is said so at every eval while it stands; told once in a run, its
 	// line comes again only when it changes (its size or id), so a set of many sculpts does not repeat it each eval
 	const boundsTold = new Set();
-	const BOUNDS_LINE = /^not measured: object \S+: the kernel measures and draws it as its bounding box /;
+	const BOUNDS_LINE = /^not measured: object \S+: (the kernel measures it as its bounding box |an effect \()/;
 	const call = (method, params) => kernel.call(method, session, params);
 	const answer = (text, png = null, details = {}) => ({ content: [{ type: "text", text }, ...(png ? [{ type: "image", mimeType: "image/png", data: png }] : [])], details: { text, ...details } });
 	const told = (method, value, ms) => { try { onAnswer?.({ method, answer: value, ms }); } catch { /* advisory */ } };

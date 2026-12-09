@@ -112,4 +112,22 @@ const SHAPES_EDITS = [
 	["\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;", `\n  sculpt(recipe, at=(x, z) or (x, y, z), turn=deg, scale=s)   one thing from a whole recipe: a text on one line holding { "parts": [...] } as the Studio's sculpt tool takes it, with every shape, roundness, cutters (op), mirror, repeat, scatter, colours and materials; at is the recipe's origin (its floor y = 0). The eval answers its parts, its size as the Studio stores it and the box check. c = sculpt(name, at=, turn=, scale=) places a copy of another under its own name (scale multiplies its size); name | edits('[{ "set": "partId", ... }, { "add": {...} }, { "remove": "partId" }]') patches it part by part. A sculpt stands alone: no group or list holds it. Read inspect("sculpt") once: it has the shapes, repeat, a worked example and the build guide.\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;`],
 	["Build each thing at its real size.", `${PAGE_OBJECT_SENTENCES}\n\nBuild each thing at its real size.`],
 ];
-export const HUMAN_KERNEL_SHAPES_SPEC = edited(HUMAN_KERNEL_MOVING, SHAPES_EDITS, "shapes");
+const HUMAN_KERNEL_SHAPES = edited(HUMAN_KERNEL_MOVING, SHAPES_EDITS, "shapes");
+
+// Effects (lane lang-effect): the human project's instruction with effect(), which writes the effect record the Studio's
+// effect tools store (object.add kind "effect", object.set effect), its fields named as the Studio's own declaration
+// names them, taken at run time (studio-elements.js object.effect; root rule 2: no advice of the kernel's own). What a
+// picture draws is what the kernel draws (rule 7): the plan is a diagram of what it measures; shot pictures, sheets and
+// videos are the Studio's pictures drawn on the GPU, sculpt parts and effects included.
+import { elementByPath } from "../../src/studio-elements.js";
+const EFFECT_NOTE = elementByPath("object.effect").note;
+const effectFields = (() => {
+	const start = EFFECT_NOTE.indexOf("{ preset:"), end = start < 0 ? -1 : EFFECT_NOTE.indexOf(" }", start);
+	if (start < 0 || end < 0) throw new Error("box-script-spec: the Studio's object.effect note no longer lists its fields as { preset: ... }");
+	return named(EFFECT_NOTE.slice(start + 2, end), [["preset: ", "kind "], ["wind {x,y,z}", "wind (x, y, z)"], ["area {x,y,z}", "area (x, y, z)"], ["(rotX 90 aims +Z)", "(turn=(90, 0, 0) aims +Z)"]]);
+})();
+const EFFECT_EDITS = [
+	[" The kernel measures and draws a thing that is not all boxes as its bounding box.", " The kernel measures a thing that is not all boxes by its bounding box; the plan draws that box, shot pictures, sheets and videos its parts."],
+	["\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;", `\n  e = effect(kind, at=(x, z) or (x, y, z) or a thing, turn=deg or (rx, ry, rz), key=value ...)   an effect as the Studio's effect tools store it, a thing of no size: ${effectFields}. kind loads its defaults and the keys override them, each in its range (a value outside is refused); the record stores the merged numbers. Shot pictures, sheets and videos draw it where it is at each frame (pin, with); the plan does not draw it; no fact measures it.\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;`],
+];
+export const HUMAN_KERNEL_SHAPES_SPEC = edited(HUMAN_KERNEL_SHAPES, EFFECT_EDITS, "effects");

@@ -12,6 +12,7 @@ use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
 
 pub mod body;
 pub mod camera;
+pub mod drawn;
 pub mod geom;
 pub mod parts;
 pub mod path;

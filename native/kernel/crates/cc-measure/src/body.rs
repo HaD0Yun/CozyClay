@@ -938,6 +938,11 @@ pub fn body_bounds(doc: &Document, character_id: &str, frame: f64) -> KernelResu
 /// and a shape read by its bounding box are measured (the shape is listed once, saying so), a figure with no take
 /// is said to be a box, any other row says why it is not read. A box project's list is round 1's.
 pub fn not_measured(doc: &Document) -> Vec<Uninterpreted> {
+	// what the pictures draw of each row, said as they draw it now (crate::drawn)
+	crate::drawn::told(doc, read_rows(doc))
+}
+
+fn read_rows(doc: &Document) -> Vec<Uninterpreted> {
 	let all = doc.uninterpreted();
 	if doc.form() != Form::Human {
 		return all;
@@ -973,7 +978,7 @@ pub fn not_measured(doc: &Document) -> Vec<Uninterpreted> {
 			if let Some(o) = set.objects.iter().find(|o| o.id == u.id) {
 				let (w, d) = o.footprint.unwrap_or((0.0, 0.0));
 				let h = o.height.unwrap_or(0.0);
-				out.push(Uninterpreted { what: u.what, id: u.id, reason: format!("the kernel measures and draws it as its bounding box {} x {} x {} m: its parts are not plain boxes", num(r2(w * o.scale_x)), num(r2(h * o.scale_y)), num(r2(d * o.scale_z))) });
+				out.push(Uninterpreted { what: u.what, id: u.id, reason: format!("the kernel measures it as its bounding box {} x {} x {} m (its parts are not plain boxes); the plan draws that box; shot pictures, sheets and videos (cozykernel, on the GPU) draw its parts", num(r2(w * o.scale_x)), num(r2(h * o.scale_y)), num(r2(d * o.scale_z))) });
 				continue;
 			}
 		}

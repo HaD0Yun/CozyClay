@@ -626,9 +626,11 @@ pub fn coverage(doc: &Document, camera: &Camera, frame: u32, width: u32, height:
 	Ok((ids, t.owner.iter().map(|o| if *o == NOTHING { None } else { Some(index_of[*o as usize]) }).collect()))
 }
 
-/// Several frames of one view as tiles of one picture, left to right then top to bottom, each tile with its
-/// frame number drawn in a corner: what the agent's `render sheet` shows. `frames` holds 1 to 8 frames.
-pub fn render_sheet(doc: &Document, view: &View, frames: &[u32], width: u32, height: u32) -> KernelResult<Image> {
+/// Several frames as tiles of one picture, left to right then top to bottom, each tile with its frame number drawn in
+/// a corner: what the agent's `render sheet` shows. `frames` holds 1 to 8 frames; `tile(frame, width, height)` gives
+/// a tile's RGBA bytes (the kernel draws them as the Studio's pictures through the shot cameras, on the GPU: the
+/// sheet shows what a shot picture shows, sculpt parts and effects included).
+pub fn sheet(frames: &[u32], width: u32, height: u32, tile: &mut dyn FnMut(u32, u32, u32) -> KernelResult<Vec<u8>>) -> KernelResult<Image> {
 	check_size(width, height)?;
 	if frames.is_empty() || frames.len() > 8 {
 		return Err(invalid("a sheet shows 1 to 8 frames"));
@@ -643,11 +645,12 @@ pub fn render_sheet(doc: &Document, view: &View, frames: &[u32], width: u32, hei
 	for px in rgba.chunks_mut(4) {
 		px.copy_from_slice(&[SURROUND[0], SURROUND[1], SURROUND[2], 255]);
 	}
-	let prepared = Prepared::of(doc)?;
-	let mut target = Target::new();
 	for (i, frame) in frames.iter().enumerate() {
-		let mut tile = Image { width: tw, height: th, rgba: Vec::new() };
-		draw_frame(&prepared, &RenderRequest { view: view.clone(), frame: *frame, width: tw, height: th }, &mut target, &mut tile.rgba, 4)?;
+		let bytes = tile(*frame, tw, th)?;
+		if bytes.len() != (tw * th * 4) as usize {
+			return Err(KernelError::new(ErrorCode::Io, format!("a sheet tile of frame {frame} came back {} bytes, not {tw} x {th} x 4", bytes.len())));
+		}
+		let mut tile = Image { width: tw, height: th, rgba: bytes };
 		font::label(&mut tile, &format!("{frame}"));
 		let (ox, oy) = ((i as u32 % cols) * tw, (i as u32 / cols) * th);
 		for y in 0..th {
