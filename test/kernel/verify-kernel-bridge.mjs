@@ -8,6 +8,9 @@
 //  4. the channel in event frames (kernel-link.js form B), a script here playing the sidecar's side of it
 //  5. the journals' room in the browser's storage: other scenes' journals go first, the page's own keys come first
 //  6. the probe: what the kernel leaves out is answered by the drawn probe, never told as measured
+//  7. the storage's room never cuts the live history short: with no room, and with room for the document but not the
+//     whole journal, every edit stays a step of the kernel's history; the storage keeps a journal that starts at the
+//     document now, and a reload continues from it
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadKernelWasm, kernelResult } from "../../src/kernel/kernel-wasm.js";
@@ -283,5 +286,68 @@ const owner = (session, { stale = () => false } = {}) => {
 	assert.deepEqual(activeScene(seen).stage.characters.map(c => c.model), scene.stage.characters.map(() => "proxy-figure"));
 	pass("probe: only box persons are sent to be measured");
 	delete globalThis.__cozyclayBoxPerson;
+}
+// ---- 7. the live history and the storage's room ----
+{
+	const roomOf = room => { const storage = makeStorage(); storage.setItem("cozyclay.scenes.v5", "x".repeat(Math.ceil((STORAGE_ROOM - room) / 2) - "cozyclay.scenes.v5".length)); return storage; };
+	// no room at all (a project whose own save takes half the storage): nothing is kept, the history lives on
+	{
+		const storage = roomOf(0);
+		assert.equal(journalRoom(storage), 0);
+		let bridge;
+		const page = makePage(fixture("01-sit-walk"), { settle: kind => bridge.settled(kind) });
+		bridge = createSceneKernel({ page, kernel, storage, session: "b7a" });
+		await bridge.own();
+		for (let i = 1; i <= 4; i++) { page.edit(s => { s.objects[0].x = i; }); await flush(); }
+		assert.equal(bridge.list().undo, 4, "no room: four edits are four steps of the kernel's history");
+		assert.equal(bridge.journalKept(), "none");
+		assert.equal(storage.getItem(JOURNAL_KEY_PREFIX + page.scene.id), null);
+		page.undo(); await flush();
+		assert.deepEqual([bridge.list().undo, bridge.list().redo], [3, 1], "no room: the page's undo is the kernel's own undo");
+		page.redo(); await flush();
+		assert.deepEqual([bridge.list().undo, bridge.list().redo], [4, 0], "no room: the page's redo is the kernel's own redo");
+		equal(page, bridge, "no room: four edits, undo and redo are steps of one history while the page is open");
+		// the page has no step left: the kernel's history answers
+		page.past = []; page.future = [];
+		assert.equal(bridge.leads(page.entry()), true);
+		assert.equal((await bridge.undo()).status, "undone");
+		assert.equal(activeScene(bridge.document()).objects[0].x, 3, "the kernel's own undo steps back one edit");
+		// a patch the kernel's check refuses (a pin two frames after the last), with the journal let go: the kernel
+		// takes the page's document whole and its history starts again there
+		page.edit(s => { const c = s.stage.characters[0]; c.layer.waypoints.push({ ...c.layer.waypoints.at(-1), id: "waypoint-page-7", frame: 118 }); }); await flush();
+		assert.equal(bridge.adopted().length, 1);
+		equal(page, bridge, "no room: a refused patch is taken whole");
+		bridge.close();
+	}
+	// room for the document, not for the whole journal: the storage keeps a journal that starts at the document now
+	{
+		const size = JSON.stringify(fixture("01-sit-walk")).length;
+		const storage = roomOf(Math.round(size * 2.5));
+		let bridge;
+		const page = makePage(fixture("01-sit-walk"), { settle: kind => bridge.settled(kind) });
+		bridge = createSceneKernel({ page, kernel, storage, session: "b7b" });
+		await bridge.own();
+		assert.equal(bridge.journalKept(), "whole");
+		let edits = 0;
+		while (bridge.journalKept() === "whole" && edits < 200) { edits++; page.edit(s => { s.objects[0].recipe.parts[0].size[0] = 0.1 + edits / 100; s.objects[0].name = "edited ".repeat(40) + edits; }); await flush(); }
+		assert.equal(bridge.journalKept(), "now", `after ${edits} edits the whole journal passed the room`);
+		for (let i = 0; i < 3; i++) { edits++; page.edit(s => { s.objects[0].x = edits; }); await flush(); }
+		assert.equal(bridge.list().undo, edits, `${edits} edits, ${edits} steps: the live history did not start again`);
+		const stored = storage.getItem(JOURNAL_KEY_PREFIX + page.scene.id);
+		assert.ok(stored && stored.length <= journalRoom(storage), "the kept journal fits the room");
+		pass(`room for the document only: ${edits} edits stay ${edits} steps; the storage keeps ${stored.length} characters in a room of ${journalRoom(storage)}`);
+		page.undo(); await flush();
+		equal(page, bridge, "room for the document only: the page's undo is followed");
+		page.redo(); await flush();
+		// a reload continues from the document as it was when the journal was last kept
+		let again;
+		const reloaded = makePage(fixture("01-sit-walk"), { settle: kind => again.settled(kind) });
+		reloaded.scene = clone(page.scene);
+		again = createSceneKernel({ page: reloaded, kernel, storage, session: "b7c" });
+		await again.own();
+		equal(reloaded, again, "a reload opens the kept journal on the same document");
+		assert.equal(again.list().undo, 0, "the kept journal starts at the document: no steps back past it");
+		bridge.close(); again.close();
+	}
 }
 console.log(`${passed} checks passed`);

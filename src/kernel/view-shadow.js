@@ -196,9 +196,14 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		if (posing?.open() && shaped.type === "rawKeyDown" && shaped.code === "Escape") posePointer(shaped);
 		const before = text(last?.doc);
 		send([...playhead(), shaped]);
-		// a key's edit (Delete, Ctrl+D, undo): App's own key handler runs after this capture listener and may make the
-		// same edit in the stores; once it has, the stores are shown the session's document (only what still differs)
-		if (page && last && text(last.doc) !== before) setTimeout(() => {
+		// Ctrl/Cmd+Z and Shift: the page's own history steps (App's key handler, domains/scene-undo.js), as on the JS
+		// viewport; it holds entries the session's model of it does not (a Pose mode edit, a key), so the session's own
+		// step is not shown in the stores; the page's step reaches the session as a settled commit (bind/panels.js).
+		// A gizmo drag still held is the exception: the session settles it first, as object-gizmo.jsx did.
+		const history = shaped.type === "rawKeyDown" && shaped.code === "KeyZ" && (shaped.modifiers & 6) !== 0 && pressDoc === null;
+		// a key's edit (Delete, Ctrl+D): App's own key handler runs after this capture listener and may make the same
+		// edit in the stores; once it has, the stores are shown the session's document (only what still differs)
+		if (page && last && !history && text(last.doc) !== before) setTimeout(() => {
 			try { page.apply(last.doc.scene); } catch (error) { failed = String(error?.message ?? error); }
 		}, 0);
 	};

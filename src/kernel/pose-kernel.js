@@ -66,11 +66,21 @@ export function installPoseKernel({ appContext, kernel, view, doc = null, repain
 			}
 			return shown;
 		});
-		appContext.recordAction("motion", () => motion.publish(next));
-		// a timing edit moves the timeline and the shots that follow the take
+		// a timing edit moves the timeline and the shots that follow the take: the layers and the shots are one page
+		// edit, as the kernel's edit is one transaction, so one undo takes both back
 		const shotDocument = scene?.shotDocument, shot = appContext.storeDomain("shot");
-		if (shot && shotDocument && (!same(shot.read(), shotDocument.shots) || shot.state().frameCount !== shotDocument.frameCount)) {
-			appContext.recordAction("shot", () => shot.writeState(state => ({ ...state, shots: shotDocument.shots ?? [], frameCount: shotDocument.frameCount ?? state.frameCount })));
+		const shots = Boolean(shot && shotDocument && (!same(shot.read(), shotDocument.shots) || shot.state().frameCount !== shotDocument.frameCount));
+		const session = appContext.beginAction("motion");
+		try {
+			if (shots) session.touch("shot");
+			session.run(() => {
+				motion.publish(next);
+				if (shots) shot.writeState(state => ({ ...state, shots: shotDocument.shots ?? [], frameCount: shotDocument.frameCount ?? state.frameCount }));
+			});
+			session.commit();
+		} catch (error) {
+			session.cancel();
+			throw error;
 		}
 	}
 
