@@ -172,3 +172,19 @@ environment. Not counted shadow by shadow. The six-tile seam (above) stays.
 - alphaToCoverage casters (three's depth alphaTest 0.5): `frame::MaterialBase` has no field (the map's shared file);
   3 materials in 1 document.
 - Basic and VSM lookups, VSM blur: as above (no shadow type in the record; the corpus is all PCF).
+
+### Review (2026-12-09)
+
+Measured again on the box (Vulkan RTX 3070, 690 stills against `js-box`): this tree as committed gives 47 pass, mean
+of means 29.4197, all 690 frames the same as the base (the change is a WGSL comment and a gated test); with the
+device change applied, 63 pass, 29.2377, 99 closer / 202 farther / 389 the same, no pass lost, toon 10 -> 26. The
+device change is the JS's rule as ported in `surface_look::surface_of` (a material's own `surfaceFill` /
+`surfaceLampStock` under the bands), read from any page program's uniforms: no per-object code. Deck colour samples
+show where the 202 farther frames come from: on day stages the deck under the device change equals the JS's to the
+unit (`0adace8226da5a11` f59: 235,237,241 both), on the night stages the JS deck is bluish (80,85,100) where the port
+is grey (62,60,60 with the change, 69,67,68 without): a hue the shadow and the fill do not make (environment / sky,
+not this lane's). `pass_draws_shadows` on Vulkan: passes on this tree; with `CC_BIND_SHADOW_RECEIVE=1` it fails here
+(1,535 of 1,535 pixels shadowed) and passes with the device change (0).
+
+Three r187 samples point shadows from a `samplerCubeShadow` (seamless across faces); the port's six tiles stay until
+the group-3 binding (device.rs) becomes a cube array: the seam band above stays a known difference.
