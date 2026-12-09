@@ -290,6 +290,8 @@ pub struct GpuRenderer {
 	env_cache: Option<(u64, wgpu::TextureView, wgpu::Sampler, u32)>,
 	/// the mip chain program of the transmission target
 	mip_blit: Option<(wgpu::RenderPipeline, wgpu::BindGroupLayout, wgpu::Sampler)>,
+	/// the studio room's atlas (`room_environment`), made on first use
+	room_cache: Option<(wgpu::TextureView, wgpu::Sampler, u32)>,
 }
 
 struct Layouts {
@@ -328,7 +330,7 @@ enum Mode {
 
 impl GpuRenderer {
 	pub fn new(gpu: Gpu) -> GpuRenderer {
-		GpuRenderer { gpu, layouts: None, modules: HashMap::new(), pipelines: HashMap::new(), skipped: vec![], lit_source: None, env_cache: None, mip_blit: None }
+		GpuRenderer { gpu, layouts: None, modules: HashMap::new(), pipelines: HashMap::new(), skipped: vec![], lit_source: None, env_cache: None, mip_blit: None, room_cache: None }
 	}
 
 	fn layouts(&mut self) -> &Layouts {
@@ -581,6 +583,28 @@ impl GpuRenderer {
 		(crate::graph::EnvRes { map: view.clone(), sampler: sampler.clone(), info: [intensity, 1.0, *size as f32, 0.0] }, made)
 	}
 
+	/// The studio room's PMREM (`pmrem::room_environment`, material-look.js `studioReflections`), uploaded once per
+	/// renderer as three keeps it per renderer. Answers the graph's `EnvRes` (w 1: per-material strength) and whether
+	/// it was uploaded now.
+	pub fn room_environment(&mut self) -> (crate::graph::EnvRes, bool) {
+		let made = self.room_cache.is_none();
+		if made {
+			let atlas = crate::pmrem::room_environment();
+			let bytes: Vec<u8> = atlas.rgba.iter().flat_map(|x| crate::hdr::to_half(*x as f64).to_le_bytes()).collect();
+			let d = &self.gpu.device;
+			let tex = d.create_texture_with_data(
+				&self.gpu.queue,
+				&wgpu::TextureDescriptor { label: Some("studio room"), size: wgpu::Extent3d { width: atlas.width, height: atlas.height, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba16Float, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] },
+				wgpu::util::TextureDataOrder::LayerMajor,
+				&bytes,
+			);
+			let sampler = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
+			self.room_cache = Some((tex.create_view(&Default::default()), sampler, atlas.size));
+		}
+		let (view, sampler, size) = self.room_cache.as_ref().unwrap();
+		(crate::graph::EnvRes { map: view.clone(), sampler: sampler.clone(), info: [1.0, 1.0, *size as f32, 1.0] }, made)
+	}
+
 	/// textures.updateRenderTargetMipmap: each level of `tex` from the one before (a 2 x 2 box, as generateMipmap).
 	fn make_mips(&mut self, tex: &wgpu::Texture) {
 		let levels = tex.mip_level_count();
@@ -684,6 +708,7 @@ impl GpuRenderer {
 			}
 		}
 		let lit_ready = self.lit_source.is_some() || !crate::lit::WGSL.is_empty();
+		let room = res.and_then(|r| r.env.as_ref()).is_some_and(|env| env.info[3] > 0.5);
 		let surface_params = surface.map(|s| crate::surface_look::SurfaceSet { defines: crate::surface_look::surface_defines(Some(s), Default::default()), ..Default::default() }.params());
 		// the entries of this draw: every list, or the transmission pass's (the opaque list, then the transmissive
 		// double-sided list's back faces)
@@ -713,6 +738,17 @@ impl GpuRenderer {
 							d.params[5][3] = 1.0;
 						}
 						d.transmission_map = transmission.is_some() && d.params[4][2] > 0.0;
+						// lookMaterial's sheenRoughness (material-presets.js: fabric, foliage), which frame.rs's Physical
+						// does not carry: the producer puts it on the pattern program as the uniform `sheenRoughness`;
+						// without it, MeshPhysicalMaterial's default (1), as a plain Physical draws (`lit_draw`)
+						if let Material::Program { .. } = m {
+							d.params[6][3] = sheen_roughness_of(m).unwrap_or(1.0);
+						}
+						// reflectWhenBare: under the studio room each material reflects at its own strength (p2.z), the
+						// others not at all (their envMap stays null)
+						if room {
+							d.params[2][2] = list.ext.reflect_when_bare.iter().find(|(id, _)| id.0 as usize == e.material).map_or(0.0, |(_, k)| *k);
+						}
 					}
 					draws.push((e, d))
 				}
@@ -741,7 +777,7 @@ impl GpuRenderer {
 		let device = &self.gpu.device;
 		let queue = &self.gpu.queue;
 		// textures
-		let mut views: Vec<Option<(wgpu::TextureView, wgpu::Sampler)>> = vec![];
+		let mut views: Vec<Option<(wgpu::TextureView, wgpu::Sampler, Option<wgpu::Sampler>)>> = vec![];
 		for t in &list.textures {
 			views.push(Some(upload_texture(device, queue, t)));
 		}
@@ -820,7 +856,9 @@ impl GpuRenderer {
 			let mut entries = vec![wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &material_buf, offset: 0, size: wgpu::BufferSize::new(MATERIAL_SLOT) }) }];
 			for (i, t) in d.textures.iter().enumerate() {
 				let (v, s) = match t.and_then(|t| views.get(t.0 as usize)).and_then(|x| x.as_ref()) {
-					Some((v, s)) => (v, s),
+					// the pattern's tile (t5 of the lit program) samples with its anisotropy
+					Some((v, _, Some(a))) if i == 5 && d.program == Program::Lit => (v, a),
+					Some((v, s, _)) => (v, s),
 					None => match (&transmission_view, &transmission_sampler) {
 						(Some(v), Some(s)) if i == 4 && d.transmission_map => (v, s),
 						_ => (&layouts.white, &layouts.sampler),
@@ -1195,7 +1233,8 @@ pub(crate) fn lit_draw(m: &Material, list: &DrawList) -> Draw {
 			p[3] = [map.is_some() as u8 as f32, 0.0, 0.0, base.tone_mapped as u8 as f32];
 			p[4] = [*clearcoat, *clearcoat_roughness, *transmission, *thickness];
 			p[5] = [*ior, *sheen, *flat_shading as u8 as f32, side(base)];
-			p[6] = [sheen_color[0], sheen_color[1], sheen_color[2], 0.0];
+			// sheenRoughness: three's default (1) unless the producer gives the material's own (`sheen_roughness_of`)
+			p[6] = [sheen_color[0], sheen_color[1], sheen_color[2], 1.0];
 			let uv = crate::unlit::uv_transform(map.and_then(|t| list.textures.get(t.0 as usize)));
 			p[7] = uv[0];
 			p[8] = uv[1];
@@ -1236,17 +1275,33 @@ fn upload_mesh(device: &wgpu::Device, mesh: &Mesh) -> (wgpu::Buffer, Option<wgpu
 	(vb, Some(ib), mesh.indices.len() as u32)
 }
 
+/// A lit page program's own `sheenRoughness` uniform (MeshPhysicalMaterial.sheenRoughness of a lookMaterial).
+fn sheen_roughness_of(m: &Material) -> Option<f32> {
+	let Material::Program { uniforms, .. } = m else { return None };
+	uniforms.iter().find(|(k, _)| k == "sheenRoughness").and_then(|(_, v)| match v {
+		Param::Float(x) => Some(*x),
+		_ => None,
+	})
+}
+
 /// A texture of the list on the GPU: RGBA8 (sRGB when its bytes are sRGB, decoded on sampling as WebGL's
-/// SRGB8_ALPHA8), rows as three holds them (frame's rows are top down; GPU row 0 is v = 0, the bottom), its sampler.
-fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, t: &Texture) -> (wgpu::TextureView, wgpu::Sampler) {
+/// SRGB8_ALPHA8), rows as three holds them (frame's rows are top down; GPU row 0 is v = 0, the bottom), its sampler,
+/// and for a mip-mapped texture a second sampler with three's `anisotropy` 8 (material-look.js `patternTexture`, the
+/// one texture the lit program samples in t5).
+/// `Filter::Mipmap` is three's `LinearMipmapLinearFilter` with `generateMipmaps`: the levels down to 1 x 1, each a
+/// 2 x 2 box of the one above (WebGL's generateMipmap; [`mip_chain`]).
+fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, t: &Texture) -> (wgpu::TextureView, wgpu::Sampler, Option<wgpu::Sampler>) {
 	let mut rows = t.rgba.clone();
 	crate::measure::flip_rows(&mut rows, t.width, t.height);
 	let format = if t.srgb { wgpu::TextureFormat::Rgba8UnormSrgb } else { wgpu::TextureFormat::Rgba8Unorm };
+	let (w, h) = (t.width.max(1), t.height.max(1));
+	let mipmap = t.filter == Filter::Mipmap && rows.len() == (w * h * 4) as usize;
+	let (levels, data) = if mipmap { mip_chain(&rows, w, h, t.srgb) } else { (1, rows) };
 	let tex = device.create_texture_with_data(
 		queue,
-		&wgpu::TextureDescriptor { label: Some("texture"), size: wgpu::Extent3d { width: t.width.max(1), height: t.height.max(1), depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] },
+		&wgpu::TextureDescriptor { label: Some("texture"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: levels, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] },
 		wgpu::util::TextureDataOrder::LayerMajor,
-		&rows,
+		&data,
 	);
 	let wrap = |w: Wrap| match w {
 		Wrap::Clamp => wgpu::AddressMode::ClampToEdge,
@@ -1254,8 +1309,54 @@ fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, t: &Texture) -> (w
 		Wrap::Mirror => wgpu::AddressMode::MirrorRepeat,
 	};
 	let filter = if t.filter == Filter::Nearest { wgpu::FilterMode::Nearest } else { wgpu::FilterMode::Linear };
-	let sampler = device.create_sampler(&wgpu::SamplerDescriptor { address_mode_u: wrap(t.wrap[0]), address_mode_v: wrap(t.wrap[1]), mag_filter: filter, min_filter: filter, ..Default::default() });
-	(tex.create_view(&Default::default()), sampler)
+	let mipmap_filter = if mipmap { wgpu::MipmapFilterMode::Linear } else { wgpu::MipmapFilterMode::Nearest };
+	let desc = wgpu::SamplerDescriptor { address_mode_u: wrap(t.wrap[0]), address_mode_v: wrap(t.wrap[1]), mag_filter: filter, min_filter: filter, mipmap_filter, ..Default::default() };
+	let sampler = device.create_sampler(&desc);
+	let aniso = mipmap.then(|| device.create_sampler(&wgpu::SamplerDescriptor { anisotropy_clamp: 8, ..desc.clone() }));
+	(tex.create_view(&Default::default()), sampler, aniso)
+}
+
+/// The levels of a mip-mapped texture, level 0 first, as one buffer: each level a 2 x 2 box of the one above (a
+/// lone row or column where a side is already 1), rounded to the nearest byte; sRGB bytes averaged as linear light
+/// (generateMipmap on an SRGB8_ALPHA8 texture filters decoded values).
+pub fn mip_chain(rgba: &[u8], width: u32, height: u32, srgb: bool) -> (u32, Vec<u8>) {
+	let to_lin = |b: u8| {
+		let c = b as f64 / 255.0;
+		if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+	};
+	let to_byte = |x: f64, colour: bool| {
+		let c = if colour && srgb { if x <= 0.0031308 { x * 12.92 } else { 1.055 * x.powf(1.0 / 2.4) - 0.055 } } else { x };
+		(c.clamp(0.0, 1.0) * 255.0).round() as u8
+	};
+	let mut out = rgba.to_vec();
+	let mut level: Vec<f64> = rgba.iter().enumerate().map(|(i, &b)| if srgb && i % 4 != 3 { to_lin(b) } else { b as f64 / 255.0 }).collect();
+	let (mut w, mut h, mut levels) = (width as usize, height as usize, 1u32);
+	while w > 1 || h > 1 {
+		let (nw, nh) = ((w / 2).max(1), (h / 2).max(1));
+		let mut next = vec![0.0; nw * nh * 4];
+		for y in 0..nh {
+			for x in 0..nw {
+				let xs: &[usize] = if w > 1 { &[2 * x, 2 * x + 1] } else { &[0] };
+				let ys: &[usize] = if h > 1 { &[2 * y, 2 * y + 1] } else { &[0] };
+				let n = (xs.len() * ys.len()) as f64;
+				for c in 0..4 {
+					let mut sum = 0.0;
+					for &yy in ys {
+						for &xx in xs {
+							sum += level[(yy * w + xx) * 4 + c];
+						}
+					}
+					next[(y * nw + x) * 4 + c] = sum / n;
+				}
+			}
+		}
+		out.extend(next.iter().enumerate().map(|(i, &x)| to_byte(x, i % 4 != 3)));
+		level = next;
+		w = nw;
+		h = nh;
+		levels += 1;
+	}
+	(levels, out)
 }
 
 fn push_m4(out: &mut Vec<u8>, m: &order::M) {
@@ -1391,6 +1492,14 @@ fn lights_group(device: &wgpu::Device, queue: &wgpu::Queue, layouts: &Layouts, l
 	if let Some(env) = res.and_then(|r| r.env.as_ref()) {
 		for (k, x) in env.info.iter().enumerate() {
 			info[48 + k * 4..52 + k * 4].copy_from_slice(&x.to_le_bytes());
+		}
+		// the studio room is a material's own envMap: its envMapRotation (identity), not the scene's
+		if env.info[3] > 0.5 {
+			for (c, col) in [[1f32, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].iter().enumerate() {
+				for (k, x) in col.iter().chain([0.0f32].iter()).enumerate() {
+					info[64 + c * 16 + k * 4..68 + c * 16 + k * 4].copy_from_slice(&x.to_le_bytes());
+				}
+			}
 		}
 	}
 	if let Some(sh) = res.and_then(|r| r.shadow.as_ref()) {

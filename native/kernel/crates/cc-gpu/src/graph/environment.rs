@@ -6,13 +6,26 @@
 //! cube-UV atlas, uploaded as half floats (filterable) where `env_light::WGSL` reads it, into `f.res.env` with
 //! `LightInfo.environment` (the scene's environmentIntensity, present, the face size of level 0). The atlas of the
 //! last source is kept by the renderer (`GpuRenderer::environment`), so a video's frames prefilter once.
-//! No source: nothing (the lit programs see no environment, as three without `scene.environment`).
+//! No source: nothing (the lit programs see no environment, as three without `scene.environment`), unless some
+//! material reflects the studio room while the scene is bare (material-look.js `reflectWhenBare`,
+//! `Extras::reflect_when_bare`): then the room's PMREM (`pmrem::room_environment`) with `LightInfo.environment.w` 1,
+//! which tells the lit program to weigh the image light by each material's own strength (p2.z) and to read it
+//! unrotated (a material's own envMapRotation is the identity).
 use super::Frame;
 use crate::device::GpuRenderer;
 use crate::frame::{FloatTexture, GpuError};
 
 pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
-	let Some(source) = source_of(f.list) else { return Ok(()) };
+	let Some(source) = source_of(f.list) else {
+		// material-look.js reflectWhenBare: no scene environment, so the looks that reflect (`Extras::reflect_when_bare`)
+		// take the studio room (fromScene of RoomEnvironment), each at its own strength
+		if !f.list.ext.reflect_when_bare.is_empty() {
+			let (env, made) = r.room_environment();
+			f.log.push(("environment", format!("studio room, atlas face {} ({})", env.info[2], if made { "prefiltered" } else { "kept" })));
+			f.res.env = Some(env);
+		}
+		return Ok(());
+	};
 	let (env, made) = r.environment(&source, f.list.look.environment_intensity);
 	f.log.push(("environment", format!("{} x {} source, atlas face {} ({})", source.width, source.height, env.info[2], if made { "prefiltered" } else { "kept" })));
 	f.res.env = Some(env);
