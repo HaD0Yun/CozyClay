@@ -14,8 +14,14 @@ export const MCP_CAPTURE_W = 640;
 export const MCP_CAPTURE_H = 360;
 
 const counts = { draws: 0, probes: 0, byPass: {}, last: null };
-const api = { SIGN, get counts() { return { draws: counts.draws, probes: counts.probes, byPass: { ...counts.byPass } }; }, get last() { return counts.last; } };
+const api = { SIGN, get counts() { return { draws: counts.draws, probes: counts.probes, redrawn: counts.redrawn ?? 0, byPass: { ...counts.byPass } }; }, get last() { return counts.last; } };
 globalThis.__cozyclayKernelCapture = api;
+
+/** Whether RGBA bytes hold no pixel with any opacity. */
+function emptyPicture(bytes) {
+	for (let i = 3; i < bytes.length; i += 4) if (bytes[i]) return false;
+	return true;
+}
 
 const asText = (document) => (typeof document === "string" ? document : JSON.stringify(document));
 
@@ -32,8 +38,16 @@ export async function openCapture(document = null) {
 	return {
 		async draw(request) {
 			live();
-			const bytes = await module.capture_draw(handle, JSON.stringify(request));
-			const record = JSON.parse(module.capture_last());
+			let bytes = await module.capture_draw(handle, JSON.stringify(request));
+			let record = JSON.parse(module.capture_last());
+			// a colour picture is opaque wherever it is drawn: one with no opaque pixel is a draw the device lost (seen on
+			// Vulkan after a depth pass and a video), drawn once more, and refused when it is empty again
+			if (record.pass === "color" && emptyPicture(bytes)) {
+				counts.redrawn = (counts.redrawn ?? 0) + 1;
+				bytes = await module.capture_draw(handle, JSON.stringify(request));
+				record = JSON.parse(module.capture_last());
+				if (emptyPicture(bytes)) throw new Error("The kernel's renderer drew an empty frame");
+			}
 			counts.draws += 1;
 			counts.byPass[record.pass] = (counts.byPass[record.pass] ?? 0) + 1;
 			counts.last = record;
