@@ -603,3 +603,25 @@ Review measure (`024g/notes-del-pose/tools/review-check.mjs`: del-check with one
 delete), the 64 projects, the JS page (`14984c54`) against this page: 828 steps, 828 the same, 0 page errors. Before the
 two edits went back to the bus, the same check gave the key delete's undo and the pose's undo different on 088f2923
 and 2cb5fdc9 (the kernel kept the edit).
+
+## md-timeline (round 024h): the Full-Body lane's + key and key delete on the kernel (2026-12-10, Linux x86_64, cargo 1.96)
+
+- cc-pose `bind/md_timeline.rs` (`TimelineKey`): two presses in the `pose` method's drag form, `{ addKey: true }`
+  (useMotion `ikAddKeyframe`: the tracked parts as the rig shows them at the playhead, keyed by `ik.setKey`; the toast
+  "Full-body IK key at frame N"; nothing tracked: no key) and `{ deleteKey: frame }` (`ikDeleteKeyframe`:
+  `character.removeIkKey` on the active character; nothing without a key there). They run the controller's
+  `ik_add_keyframe` / `ik_delete_keyframe`, ported in 024f and reached by no page control until now. The + key opens
+  Pose mode in the editor (timeline.jsx shows it only with `ikMode`); the delete does not. Hooked as
+  `bind/rest.rs Control::Timeline`; the drag error text in `bind/session.rs` names the two forms.
+- Page: `src/kernel/pose-kernel-timeline.js` (`timelineKeys`) puts `addKey()` and `deleteKey(frame)` on
+  `appContext.poseKernel`; each is one `run` of `pose-kernel.js` (one kernel transaction, shown in the motion store as
+  one page edit, the kernel's told texts toasted). `src/domains/motion.js` `ikAddKeyframe` / `ikDeleteKeyframe` call
+  them; without the page's kernel the delete is refused and told, as the key move is.
+- Deleted: the motion domain's `bakeCurrentKey` (the JS bake of the tracked parts on the picture rig and its `ik.setKey`
+  bus run). `test/bus/verify-motion-fingers.mjs` makes its keyed finger with the same bake and `character.setIkKey`.
+- Page module `src/kernel/cc-kernel.wasm` rebuilt from this tree (cargo 1.96, a light release profile without LTO;
+  the integrator rebuilds it with the committed profile).
+- Undo: one Cmd+Z reverts each edit only together with the undo lane (024h `port-024h2-undo`, `cfe61511`: the
+  page's history answers undo, the kernel history is kept whole, a pose edit is one composed page entry). On this tree
+  alone, Cmd+Z after either edit leaves it in place on some documents (the viewport session's own history step and the
+  journal restart, both that lane's causes). Not measured against the JS page in this round.
