@@ -552,3 +552,41 @@ Changed behaviour (policy): a timeline key drag moves the key to the frame under
 up, as one undo step. The JS moved the key at each pointer move; its marker was redrawn under the pointer, the drag
 lost the pointer and the key stopped short of the pointer (60 of 60 projects: the kernel's move is 1.2 to 3.5 times
 the JS's). The marker does not move until release.
+
+## del-pose (round 024g): the page's last JS pose edits on the kernel, the JS drag path deleted (2026-12-09, Mac arm64)
+
+No Rust and no page module changed: every edit below goes through controls `src/kernel/pose-kernel.js` already had.
+
+- `src/domains/motion.js` useMotion: `ikSolve` queues each handle solve in the kernel's solve form (bind/session.rs
+  `Solve`: a point, a finger curl, a swing or a body move) and `ikDragEnd` hands them to `finishDrag` as one drag (the
+  finger panel's path, now every kind; its one other caller is App's QA seam `ikPreviewApply`). The JS solve on the
+  page's three.js rig, its pre-drag record, the JS Fix-mode island bake, the JS preview (`pendingIkEdit` and its
+  restore / apply / cancel) and the poser-camera entry (`poserCamRef` is never mounted) are deleted.
+  `applyPendingIkEdit` / `cancelPendingIkEdit` are the kernel's `applyPending` / `cancelPending`.
+- The Full-Body lane's key delete (`ikDeleteKeyframe`) runs `character.removeIkKey` and a pose picked in Pose mode
+  over a take (`ikApplyPoseAsKey`) runs `ik.applyPose`, both as kernel actions (`poseKernel.action`); without the
+  page's kernel they are refused and told.
+- `src/shell/PoseKeyBar.jsx`: K, Shift+K and Breakdown run on the kernel only; the JS fallbacks are deleted (the bar's
+  Pose-mode buttons exist only while the kernel's Pose mode is open; without the kernel the press is refused and told).
+- Deleted files (no importer left): `motion/ik-drag.js`, `motion/contact-project.js`, `motion/ik-key-json.js`,
+  `ik-camera.js`; functions: `fix-islands.js` bakeFixIsland, `pose-keys.js` keyAll, `pose-breakdown.js`
+  snapshotLocalRig / restoreLocalRig / applyBreakdownPose / breakdownPlacement. Their tests went with them
+  (`ik/verify-ik-drag-delta`, `ik/verify-ik-drag-reach`, `ik/verify-contact-project`, `qa-ik-contact-browser`,
+  `verify-ik-entry-camera`, `bus/verify-motion-multichar`, `bus/verify-motion-ui-physics`: the last two drove the JS
+  drag and preview of useMotion). `ik/verify-range-pin` and `ik/verify-ik-blend-range` read keys through the page's
+  codec (`motion-intent-codec.js`) instead of `ik-key-json.js`.
+
+Measure (`024g/notes-del-pose/tools/del-check.mjs`): the 64 projects of `024e/corpus/pose/projects`, the JS page (tree
+`14984c54`) against this page, the same calls: the QA drag seam, the timeline's + key, two key deletes, a pose keyed
+over the take, one undo, the key bar's K, Breakdown and Shift+K, Pose mode off. 700 steps, 689 the same; of the 11
+others, 10 on the two large documents whose kernel history restarts after every edit (scene-kernel.js keepJournal:
+one Cmd+Z after a kernel edit steps another page entry; pose-rest named it) and 1 toast captured at a fixed time. 024f's
+page check (8 projects): Pose mode 8, drag 7, K 8, Apply range 7, saved document equal to the JS page's 8 / 8 (the same
+project as before has no handle under the scripted point). Playback (`check-app.mjs`, 7 projects) follows 7 / 7.
+
+Still JS and why: `domains/motion.js` itself (the page's motion store, the playback projection on the three.js picture
+rig, the agent's motion bus commands of `commands/motion.js`), the timeline's + key (`bakeCurrentKey`: the tracked
+parts baked from the picture rig; cc-pose's `ik_add_keyframe` is ported but no page control reaches it), the object
+range pins' rebuild (`bakeRangePin` on the picture rig), `motion/ik.js` (the picture rig's evaluate and resolve; the
+drag solvers it still holds, solveMidJoint, solveSwingAngle, solveEffectorSwing, ikPlantFeet, ikSolvePlantedFeet,
+applyBodyContact, clampIkTargetToFloor and MID_TRACKS, now have tests as their only callers).
