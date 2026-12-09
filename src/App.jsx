@@ -199,6 +199,7 @@ import { captureMcpFrame as captureKernelFrame, framingCamera, openCapture, rows
 import { drawPoseImage } from "./kernel/r-pose.js";
 import { pageDocument } from "./kernel/bind/export.js";
 import { renderCloseupFrame } from "./kernel/r-close.js";
+import { renderVisualTile } from "./kernel/r-visual.js";
 // the shot camera's near plane (the depth ramp starts there)
 const SHOT_CAMERA_NEAR = 0.1;
 import { DEPTH_SOFTEN_PX, PLATE_PASS, createDepthSoftener, depthRangeOverFrames, depthStill, surveyedDepthPlate } from "./depth-plate.js";
@@ -4166,6 +4167,13 @@ export default function App() {
 		// answered as a promise: the page's document at that frame, the request's while an export is in flight.
 		renderFrameBuffer: (frame, view = null, inspect = null) => {
 			if (view?.within) return captureDocument().then((document) => renderCloseupFrame(frame, view, { toon: toonLook, document }));
+			// A contact-sheet tile (studio-motion-visual.js: no inspect, no within) is the kernel's (src/kernel/r-visual.js),
+			// answered as a promise: the export's frame at the shot output, or a view's own camera at view.output.
+			if (!inspect && !view?.within) {
+				const size = view?.output ?? shotOutput;
+				const request = view ? { frame, camera: { position: view.eye, quaternion: view.quaternion, fov: view.fovDeg, near: view.near ?? SHOT_CAMERA_NEAR, far: view.far ?? WORLD.cameraFar }, width: size.width, height: size.height, toon: toonLook, fade: view.fade ?? [] } : exportFrameRequest(frame, size);
+				return captureDocument().then((document) => renderVisualTile(request, { ghosts: view?.ghosts ?? null, document }));
+			}
 			const output = view?.output ?? shotOutput;
 			const data = withExportFrame(frame, (view || inspect) && ((plate) => {
 				const drawn = view ? captureRef.current.renderView(view) : plate;

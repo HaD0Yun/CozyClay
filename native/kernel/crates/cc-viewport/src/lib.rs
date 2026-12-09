@@ -31,3 +31,5 @@ pub use paint::SIGN;
 pub mod r_light;
 // verify_result's closeup drawn by the kernel: its stand-in, its drawn box (lane r-close, PORT-r-close.md)
 pub mod r_close;
+// verify_result's contact sheets and views on the kernel (lane r-visual)
+pub mod r_visual;
