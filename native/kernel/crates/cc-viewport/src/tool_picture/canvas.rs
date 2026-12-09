@@ -272,6 +272,8 @@ impl Canvas {
 				rows[r - cy0].push(i);
 			}
 		}
+		// each channel's result over each 8-bit value under a whole pixel of `paint`
+		let whole: [[u8; 256]; 3] = std::array::from_fn(|k| std::array::from_fn(|d| (paint.rgb[k] * paint.alpha + d as f64 * (1.0 - paint.alpha)).round().clamp(0.0, 255.0) as u8));
 		for y in cy0..cy1 {
 			let near = &rows[y - cy0];
 			if near.is_empty() {
@@ -323,11 +325,19 @@ impl Canvas {
 			}
 			full[span] = 0.0;
 			for (i, c) in row.iter().enumerate() {
-				let a = c.clamp(0.0, 1.0) * paint.alpha;
-				if a <= 0.0 {
+				let c = c.clamp(0.0, 1.0);
+				if c <= 0.0 || paint.alpha <= 0.0 {
 					continue;
 				}
 				let at = ((y * self.width as usize) + cx0 + i) * 4;
+				if c >= 1.0 {
+					// a whole pixel: the same sum, looked up
+					for k in 0..3 {
+						self.rgba[at + k] = whole[k][self.rgba[at + k] as usize];
+					}
+					continue;
+				}
+				let a = c * paint.alpha;
 				for k in 0..3 {
 					let d = self.rgba[at + k] as f64;
 					self.rgba[at + k] = (paint.rgb[k] * a + d * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
