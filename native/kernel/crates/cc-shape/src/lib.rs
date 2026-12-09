@@ -70,3 +70,6 @@ pub mod geometry_loft_convex;
 pub mod solid;
 pub mod three_convex;
 pub mod three_loft;
+
+// sh-assets: imported model files (glTF binary, OBJ) as the Studio loads and stands them
+pub mod sh_assets;
