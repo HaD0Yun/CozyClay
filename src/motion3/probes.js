@@ -13,7 +13,7 @@
 // the take is cut to it. Both fixes leave a note in ctx.notes (lenient.js; output.adjusted).
 import { PROBE_FIELDS } from "./schema/fields.js";
 import { checkRef, refPoint, refDistance } from "./refs.js";
-import { resolveBone } from "./bones.js";
+import { resolveBone } from "../kernel/motion-v3.js";
 import { didYouMean, fmt } from "./compiler/vocab.js";
 import { clampProbe, fitEvery } from "./lenient.js";
 

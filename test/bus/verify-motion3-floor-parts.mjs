@@ -13,8 +13,8 @@ import { compileSpec } from "../../src/motion3/pipeline.js";
 import { runCompileJob } from "../../src/motion3/compile-job.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { autoSpec } from "../../src/motion3/auto-spec.js";
-import { applyPatch } from "../../src/motion3/json-patch.js";
+import { autoSpec } from "../../src/kernel/motion-v3.js";
+import { applyPatch } from "../../src/kernel/motion-v3.js";
 import { floorDepths } from "../../src/motion3/qa/floor.js";
 import { fingerCapsules } from "../../src/motion3/qa/geometry.js";
 

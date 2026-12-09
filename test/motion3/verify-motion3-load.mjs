@@ -6,7 +6,7 @@ import { compileSpec } from "../../src/motion3/pipeline.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { bakeTake } from "../../src/motion3/take.js";
-import { applyPatch } from "../../src/motion3/json-patch.js";
+import { applyPatch } from "../../src/kernel/motion-v3.js";
 import { signedDistance } from "../../src/motion3/shapes.js";
 import { takeHash } from "./fixtures/take-hash.mjs";
 import { BALL_SCENE, BALL, ballPickupSpec, MODEL } from "./fixtures/ball-pickup.mjs";

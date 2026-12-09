@@ -9,7 +9,7 @@
 //   - another anchor weight of that hand is above 0 at the frame (it ramps between two keys
 //     across the goal), so the hand goes part of the way to that anchor: key it 0 there;
 //   - the arm is at full reach (the wrist target is clamped or missed): move the body (bodyMove).
-import { resolveBone } from "../bones.js";
+import { resolveBone } from "../../kernel/motion-v3.js";
 import { inHandAt } from "../object-pose.js";
 import { refPoint } from "../refs.js";
 import { scale, norm, sub, len } from "../compiler/math.js";

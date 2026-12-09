@@ -27,7 +27,7 @@ import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { solePoints } from "../../src/motion3/qa/geometry.js";
 import { specIdOf } from "../../src/motion3/spec-store.js";
-import { applyPatch } from "../../src/motion3/json-patch.js";
+import { applyPatch } from "../../src/kernel/motion-v3.js";
 import * as G from "../motion3/fixtures/ground-sessions.mjs";
 
 let failures = 0;

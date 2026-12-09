@@ -4,7 +4,7 @@
 // says what each motion action takes and answers without repeating the prompt.
 import assert from "node:assert/strict";
 import { STUDIO_SYSTEM_PROMPT as prompt } from "../../bin/agent/studio-prompt.mjs";
-import { MOTION_ACTION_HELP as HELP } from "../../src/motion3/docs.js";
+import { MOTION_ACTION_HELP as HELP } from "../../src/kernel/motion-v3.js";
 import { declarations } from "../../src/commands/motion3.js";
 import { DESCRIBE_TOPICS } from "../../src/motion3/schema/fields.js";
 

@@ -6,7 +6,7 @@
 // Clean means 0 blocking problems (qa/blocking.js, #1114): a take with only warnings is clean, and one take beats another
 // on its blocking groups (fewer, then fewer frame issues), so a take with warnings stays over one that blocks.
 import { specIdOf } from "../motion3/spec-store.js";
-import { installVerdict } from "../motion3/install-verdict.js";
+import { installVerdict } from "../kernel/motion-v3.js";
 import { blockingCount, blockingOf } from "../motion3/qa/blocking.js";
 
 /**

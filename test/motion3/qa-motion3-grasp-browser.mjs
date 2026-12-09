@@ -12,7 +12,7 @@ import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { objectPoseAt } from "../../src/motion3/object-pose.js";
 import { graspChecks } from "../../src/motion3/qa/grasp-checks.js";
 import { grabGap } from "../../src/motion3/qa/object-checks.js";
-import { applyPatch } from "../../src/motion3/json-patch.js";
+import { applyPatch } from "../../src/kernel/motion-v3.js";
 import { ballPickupSpec } from "./fixtures/ball-pickup.mjs";
 
 const port = Number(process.env.CDP_PORT || 9222), out = process.env.QA_OUT || "/tmp/cozyclay3-grasp";

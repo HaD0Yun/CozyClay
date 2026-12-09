@@ -11,7 +11,7 @@
 // depthViews adds a view when the asked ones would hide depth (see APART below).
 import { refPoint } from "./refs.js";
 import { objectBoxesAt, partsOf } from "./object-pose.js";
-import { resolveBone } from "./bones.js";
+import { resolveBone } from "../kernel/motion-v3.js";
 import { add, sub, scale, dot, cross, norm, apply, quatFromMat } from "./compiler/math.js";
 
 // FOV is the widest lens; a deep subject (a body seen from above) moves the camera back until

@@ -8,7 +8,7 @@ import { compileSpec } from '../../src/motion3/pipeline.js';
 import { skeletonFor } from '../../src/motion3/rigs/index.js';
 import { motionScene } from '../../src/motion3/scene.js';
 import { tuneCandidates } from '../../src/motion3/repair-tune.js';
-import { applyPatch } from '../../src/motion3/json-patch.js';
+import { applyPatch } from '../../src/kernel/motion-v3.js';
 
 const sk = skeletonFor('y-bot-tpose');
 const fx = JSON.parse(readFileSync(new URL('../fixtures/wrist-limit/vending-can.json', import.meta.url), 'utf8'));

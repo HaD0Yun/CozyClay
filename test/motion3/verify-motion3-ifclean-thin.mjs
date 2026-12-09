@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { motionScene } from "../../src/motion3/scene.js";
 import { runCompileJob } from "../../src/motion3/compile-job.js";
-import { installVerdict } from "../../src/motion3/install-verdict.js";
+import { installVerdict } from "../../src/kernel/motion-v3.js";
 
 let failures = 0;
 const expect = (name, ok, detail = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : ` — ${detail}`}`); if (!ok) failures += 1; };

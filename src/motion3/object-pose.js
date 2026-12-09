@@ -31,7 +31,7 @@ import { followPose } from "./follow.js";
 import { groupsOf } from "./scene.js";
 import { solveFrame } from "./compiler/compile.js";
 import { channelsAt } from "./compiler/channels.js";
-import { resolveBone } from "./bones.js";
+import { resolveBone } from "../kernel/motion-v3.js";
 import { isFree, freePoseAt, freeSwungAt, beforeGrab, afterRelease, releaseFall, fallsAfter, corners, topOf, under, TOUCH } from "./free-motion.js";
 import { add } from "./compiler/math.js";
 import { springRest, springStep, swingOf, swungPose, springLength, springOpts } from "./compiler/spring.js";

@@ -9,7 +9,7 @@
 import { compileSpec } from "../../src/motion3/pipeline.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { applyPatch } from "../../src/motion3/json-patch.js";
+import { applyPatch } from "../../src/kernel/motion-v3.js";
 import { repairSpec } from "../../src/motion3/repair.js";
 import { bakeTake } from "../../src/motion3/take.js";
 import { ballisticArc, arcFrames, MAX_FIX } from "../../src/motion3/qa/ballistic.js";

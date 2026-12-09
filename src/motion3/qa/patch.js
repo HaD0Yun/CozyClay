@@ -18,7 +18,7 @@
 // at f by the delta's x and z: a standIdle args.at, a walkTo's length (firstStep with 2 steps,
 // else step; its to when steps follow from it), or the run of the agent's root keys around f.
 // g.patch is set only when the patch applies to userSpec and changes it.
-import { applyPatch } from "../json-patch.js";
+import { applyPatch } from "../../kernel/motion-v3.js";
 
 const NEAR = 2;
 const round4 = v => (Array.isArray(v) ? v.map(round4) : typeof v === "number" ? Math.round(v * 1e4) / 1e4 : v);

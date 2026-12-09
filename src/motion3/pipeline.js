@@ -43,7 +43,7 @@ import { relaxSpec } from "./lenient.js";
 import { observeAsked } from "./qa/asked.js";
 import { prepareSpec } from "./correct.js";
 import { compareQa, noWorse } from "./qa/verdict.js";
-import { autoSpec } from "./auto-spec.js";
+import { autoSpec } from "../kernel/motion-v3.js";
 
 const ms = t => Math.round(performance.now() - t);
 

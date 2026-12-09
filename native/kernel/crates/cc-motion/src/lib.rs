@@ -16,6 +16,9 @@ pub mod types;
 
 pub mod m;
 
+/// The motion3 engine (src/motion3), ported module by module.
+pub mod v3;
+
 use std::cell::Cell;
 
 thread_local! {

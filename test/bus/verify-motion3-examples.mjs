@@ -6,7 +6,7 @@
 import { describe, DESCRIBE_BUDGET } from "../../src/motion3/describe.js";
 import { DESCRIBE_TOPICS } from "../../src/motion3/schema/fields.js";
 import { MOTION_OUTPUT_BUDGET } from "../../src/motion3/report.js";
-import { MOTION_ACTION_HELP } from "../../src/motion3/docs.js";
+import { MOTION_ACTION_HELP } from "../../src/kernel/motion-v3.js";
 import { compileSpec } from "../../src/motion3/pipeline.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";

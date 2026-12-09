@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { compileSpec } from "../../src/motion3/pipeline.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { applyPatch } from "../../src/motion3/json-patch.js";
+import { applyPatch } from "../../src/kernel/motion-v3.js";
 import { airRuns, floatChecks } from "../../src/motion3/qa/style.js";
 import { floorDepths, floorParts } from "../../src/motion3/qa/floor.js";
 import { m3 } from "../../src/motion3/qa/fmt.js";

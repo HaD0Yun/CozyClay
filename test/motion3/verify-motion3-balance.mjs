@@ -9,7 +9,7 @@ import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { bakeTake } from "../../src/motion3/take.js";
 import { centerOfMass, bodyCentre, supportMargin, balanceAt, offsetWords, SEGMENT_FRACTIONS } from "../../src/motion3/qa/com.js";
 import { takeHash } from "./fixtures/take-hash.mjs";
-import { applyPatch } from "../../src/motion3/json-patch.js";
+import { applyPatch } from "../../src/kernel/motion-v3.js";
 import { attachPatches } from "../../src/motion3/qa/patch.js";
 
 let failures = 0;

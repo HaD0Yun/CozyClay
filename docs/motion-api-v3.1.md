@@ -5,7 +5,7 @@ This file is the contract for the motion API v3.1 lanes. The stub modules repeat
 The wave-0 PR (W0) wires every hot file once. After W0 these files are frozen for the lanes:
 
 - `src/commands/motion3.js`, `src/motion3/pipeline.js`, `src/motion3/qa/index.js`
-- `src/motion3/refs.js`, `src/motion3/json-patch.js`, `src/motion3/report.js`, `src/motion3/qa/severity.js`
+- `src/motion3/refs.js`, `native/kernel/crates/cc-motion/src/v3/json_patch.rs`, `src/motion3/report.js`, `src/motion3/qa/severity.js`
 - `src/motion3/compiler/validate-common.js`, `tools/run-tests.mjs`, this file
 
 ## Ownership
