@@ -551,7 +551,7 @@ class Ray {
  * (s) hands it over, and the hits are sorted nearest first. Its ray is the origin and the unit direction. */
 export class Raycaster {
 	constructor(origin, direction, near = 0, far = Infinity) {
-		this.ray = new Ray(origin ? new Vector3(origin.x, origin.y, origin.z) : new Vector3(), direction ? new Vector3(direction.x, direction.y, direction.z) : new Vector3(0, 0, -1));
+		this.ray = new Ray(origin, direction);
 		this.near = near;
 		this.far = far;
 		this.camera = null;

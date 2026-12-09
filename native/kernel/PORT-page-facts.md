@@ -66,3 +66,18 @@ character's bounds are null, above). The session's shot camera against the mount
 camera's quaternion, the page turns it from its yaw and pitch). `facts-kernel.js` against three.js r187 on generated
 inputs (`math-widen.mjs`): 350,000 of 350,000 bit-equal, ray casts on boxes, spheres, cylinders, an instanced and a
 skinned mesh included (2,934 rays with a hit).
+
+## Review
+
+Measured again on the same 87 projects with the kernel view on: 509 of 1,740 the same as the base page (459
+bit-equal), per answer as above; 87 of 87 projects took the session's shot camera. With it off, 1,740 of 1,740
+bit-equal. One change: the Raycaster hands
+`origin` and `direction` to its ray by reference, as three.js r187 does (the lane had copied them; no module passes
+them, so no answer changes). The arithmetic was also compared at the ends of its ranges (gimbal lock in every Euler
+order, singular and zero-scale matrices, lookAt with the target on the eye or straight above or below it, zero
+vectors, points on the camera's eye, quaternions with negative w): 72,000 of 72,000 bit-equal. `Euler`'s reading of a
+rotation matrix is ported for order XYZ only, the one order these modules read; another order throws.
+
+Before the kernel view becomes the default, three answers must be bound or their readers told "not measured": on the
+kernel view `tops: []` reads "no flat top", contact gaps `drawn: false` reads "not drawn now", and a box person's
+`restHeight` 0 reads "rests on the floor", while the kernel draws the objects.
