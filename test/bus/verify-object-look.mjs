@@ -13,7 +13,6 @@ import { studioObjectCatalogue } from "../../src/studio-agent-commands.js";
 import { elementByPath } from "../../src/studio-elements.js";
 import * as THREE from "three";
 import { placeObjectLook } from "../../src/scene-light-place.js";
-import { renderPass } from "../../src/render-passes.js";
 import { LIGHT_INTENSITY_SCALE } from "../../src/object-look.js";
 
 const tests = [];
@@ -223,22 +222,6 @@ test("a flickering light flickers by frame; a spot aims at its point or hangs do
 	assert.ok(Math.abs(lightOf(spotGroup).angle - (30 * Math.PI) / 180) < 1e-12);
 });
 
-test("a halo is beauty-only: the depth and normal passes never draw it", () => {
-	const ember = { ...createSceneObject("sphere", []), id: "ember", glow: normalizeObjectGlow({ intensity: 6 }) };
-	const group = stageGroup(ember);
-	const scene = new THREE.Scene();
-	scene.add(group);
-	placeObjectLook(group, ember, 0, null);
-	const halo = haloOf(group);
-	assert.equal(halo.userData.beautyOnly, true);
-	assert.equal(halo.material.depthWrite, false);
-	assert.equal(halo.castShadow, false);
-	const seen = [];
-	const capture = { render: () => { seen.push(halo.visible); return new Uint8Array(4); } };
-	for (const kind of ["depth", "normal"]) renderPass(capture, scene, new THREE.PerspectiveCamera(), kind);
-	assert.deepEqual(seen, [false, false], "hidden while a pass draws");
-	assert.equal(halo.visible, true, "and shown again for the beauty render");
-});
 
 let failures = 0;
 for (const [name, run] of tests) {

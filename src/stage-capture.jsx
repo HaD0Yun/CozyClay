@@ -6,18 +6,10 @@ import { withFaded } from "./capture-fade.js";
 import { WORLD } from "./world-scale.js";
 import { createFinish } from "./stage-finish.js";
 
-/** QA hook: how often a capture asked the three.js picture rig to draw, by kind (`globalThis.__cozyclayRigCalls`). The
- * page's stills and captures are the kernel's (src/kernel/capture-kernel.js); a call here is a path still on the rig. */
-function rigCall(kind) {
-	const calls = (globalThis.__cozyclayRigCalls ??= {});
-	calls[kind] = (calls[kind] ?? 0) + 1;
-}
-
 export const CAPTURE_W = 1920;
 export const CAPTURE_H = 1080;
 export const MCP_CAPTURE_W = 640;
 export const MCP_CAPTURE_H = 360;
-export const MCP_CAPTURE_SAMPLE_STEP = 32;
 // How far the deck runs in an EXPORTED frame. The viewport fades it out at
 // 18..54 m to keep the working view clean; a blocking frame needs the far edge
 // to survive, so the falloff starts later and ends further away, letting the
@@ -31,6 +23,12 @@ export const CAPTURE_FOG_FAR = WORLD.horizon.far;
 
 /** Offscreen aspect-aware read-back, always from the shot camera. */
 export function CaptureRig({ apiRef, camRef, width = CAPTURE_W, height = CAPTURE_H }) {
+	// QA hook: how often a capture asked this three.js picture rig to draw, by kind (`globalThis.__cozyclayRigCalls`). The
+	// page's stills and captures are the kernel's (src/kernel/capture-kernel.js); a call here is a path still on the rig.
+	const rigCall = (kind) => {
+		const calls = (globalThis.__cozyclayRigCalls ??= {});
+		calls[kind] = (calls[kind] ?? 0) + 1;
+	};
 	const { gl, scene } = useThree();
 	useEffect(() => {
 		// The frame pass of the finish, shared by every capture of this rig; the look is the Studio's
@@ -171,111 +169,4 @@ export function CaptureRig({ apiRef, camRef, width = CAPTURE_W, height = CAPTURE
 		};
 	}, [gl, scene, camRef, apiRef, width, height]);
 	return null;
-}
-
-export async function captureMcpFrame({ capture, camera, characters, activeCharacterId, objects, rigs, readAuthoredState, partColours = null }) {
-	if (!capture || !camera) throw new Error("No renderable shot camera is available for capture_frame.");
-	const authoredStateBefore = JSON.stringify(readAuthoredState());
-	const buffer = capture.render();
-	if (!buffer) throw new Error("No renderable shot camera is available for capture_frame.");
-	let nonBlackPixels = 0;
-	for (let offset = 0; offset < buffer.length; offset += 4) {
-		if (buffer[offset] > 5 || buffer[offset + 1] > 5 || buffer[offset + 2] > 5) nonBlackPixels += 1;
-	}
-	if (nonBlackPixels === 0) throw new Error("capture_frame rejected a black rendered frame.");
-	camera.updateMatrixWorld();
-	const raycaster = new THREE.Raycaster();
-	const roots = [];
-	capture.scene.traverse((node) => {
-		const id = node.userData?.sceneObjectId;
-		if (typeof id === "string" && objects.some((object) => object.id === id)) roots.push({ id, root: node });
-	});
-	const assertions = characters.map((character) => {
-		const rig = rigs[character.id];
-		if (!rig || character.hidden) return { id: character.id, renderable: false, behindCameraPlane: null, fartherAlongCameraForward: null, distanceToFloor: null, occludedBy: null, visiblePixelCount: 0 };
-		rig.updateWorldMatrix(true, true);
-		const bounds = new THREE.Box3().setFromObject(rig);
-		const center = bounds.getCenter(new THREE.Vector3());
-		const cameraSpace = camera.worldToLocal(center.clone());
-		const behindCameraPlane = cameraSpace.z >= 0;
-		const distanceToFloor = Math.max(0, bounds.min.y);
-		if (behindCameraPlane || bounds.isEmpty()) {
-			return { id: character.id, renderable: true, behindCameraPlane, fartherAlongCameraForward: -cameraSpace.z, distanceToFloor, occludedBy: null, visiblePixelCount: 0 };
-		}
-		const corners = [
-			new THREE.Vector3(bounds.min.x, bounds.min.y, bounds.min.z), new THREE.Vector3(bounds.min.x, bounds.min.y, bounds.max.z),
-			new THREE.Vector3(bounds.min.x, bounds.max.y, bounds.min.z), new THREE.Vector3(bounds.min.x, bounds.max.y, bounds.max.z),
-			new THREE.Vector3(bounds.max.x, bounds.min.y, bounds.min.z), new THREE.Vector3(bounds.max.x, bounds.min.y, bounds.max.z),
-			new THREE.Vector3(bounds.max.x, bounds.max.y, bounds.min.z), new THREE.Vector3(bounds.max.x, bounds.max.y, bounds.max.z),
-		].map((corner) => corner.project(camera));
-		const minX = Math.max(0, Math.floor(((Math.min(...corners.map((corner) => corner.x)) + 1) * 0.5) * MCP_CAPTURE_W));
-		const maxX = Math.min(MCP_CAPTURE_W - 1, Math.ceil(((Math.max(...corners.map((corner) => corner.x)) + 1) * 0.5) * MCP_CAPTURE_W));
-		const minY = Math.max(0, Math.floor(((1 - Math.max(...corners.map((corner) => corner.y))) * 0.5) * MCP_CAPTURE_H));
-		const maxY = Math.min(MCP_CAPTURE_H - 1, Math.ceil(((1 - Math.min(...corners.map((corner) => corner.y))) * 0.5) * MCP_CAPTURE_H));
-		const occluders = new Map();
-		let visiblePixelCount = 0;
-		for (let y = minY; y <= maxY; y += MCP_CAPTURE_SAMPLE_STEP) {
-			for (let x = minX; x <= maxX; x += MCP_CAPTURE_SAMPLE_STEP) {
-				raycaster.setFromCamera({ x: (x / MCP_CAPTURE_W) * 2 - 1, y: 1 - (y / MCP_CAPTURE_H) * 2 }, camera);
-				const characterHit = raycaster.intersectObject(rig, true)[0];
-				if (!characterHit) continue;
-				const objectHit = raycaster.intersectObjects(roots.map((entry) => entry.root), true)[0];
-				const pixels = MCP_CAPTURE_SAMPLE_STEP * MCP_CAPTURE_SAMPLE_STEP;
-				if (!objectHit || objectHit.distance >= characterHit.distance - 1e-4) {
-					visiblePixelCount += pixels;
-					continue;
-				}
-				const occluder = roots.find((entry) => {
-					let node = objectHit.object;
-					while (node) {
-						if (node === entry.root) return true;
-						node = node.parent;
-					}
-					return false;
-				});
-				if (occluder) occluders.set(occluder.id, (occluders.get(occluder.id) ?? 0) + pixels);
-			}
-		}
-		const occludedBy = [...occluders.entries()].sort((left, right) => right[1] - left[1])[0]?.[0] ?? null;
-		return { id: character.id, renderable: true, behindCameraPlane, fartherAlongCameraForward: -cameraSpace.z, distanceToFloor, occludedBy, visiblePixelCount };
-	});
-	const active = assertions.find((entry) => entry.id === activeCharacterId) ?? assertions[0];
-	const authoredStateAfter = JSON.stringify(readAuthoredState());
-	const canvas = document.createElement("canvas");
-	canvas.width = MCP_CAPTURE_W;
-	canvas.height = MCP_CAPTURE_H;
-	const context = canvas.getContext("2d");
-	if (!context) throw new Error("capture_frame could not encode the rendered image.");
-	const image = context.createImageData(MCP_CAPTURE_W, MCP_CAPTURE_H);
-	for (let row = 0; row < MCP_CAPTURE_H; row += 1) {
-		image.data.set(buffer.subarray((MCP_CAPTURE_H - 1 - row) * MCP_CAPTURE_W * 4, (MCP_CAPTURE_H - row) * MCP_CAPTURE_W * 4), row * MCP_CAPTURE_W * 4);
-	}
-	context.putImageData(image, 0, 0);
-	const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-	if (!blob) throw new Error("capture_frame could not compress the rendered image.");
-	const bytes = new Uint8Array(await blob.arrayBuffer());
-	let binary = "";
-	for (const byte of bytes) binary += String.fromCharCode(byte);
-	return {
-		width: MCP_CAPTURE_W,
-		height: MCP_CAPTURE_H,
-		mimeType: "image/png",
-		encoding: "base64",
-		byteSize: bytes.length,
-		data: btoa(binary),
-		partColours,
-		authoredStateBefore,
-		authoredStateAfter,
-		assertions: {
-			renderable: true,
-			blackFrame: false,
-			nonBlackPixels,
-			behindCameraPlane: active?.behindCameraPlane ?? null,
-			fartherAlongCameraForward: active?.fartherAlongCameraForward ?? null,
-			distanceToFloor: active?.distanceToFloor ?? null,
-			occludedBy: active?.occludedBy ?? null,
-			visiblePixelCount: active?.visiblePixelCount ?? 0,
-			characters: assertions,
-		},
-	};
 }
