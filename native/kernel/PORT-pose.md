@@ -563,9 +563,11 @@ No Rust and no page module changed: every edit below goes through controls `src/
   page's three.js rig, its pre-drag record, the JS Fix-mode island bake, the JS preview (`pendingIkEdit` and its
   restore / apply / cancel) and the poser-camera entry (`poserCamRef` is never mounted) are deleted.
   `applyPendingIkEdit` / `cancelPendingIkEdit` are the kernel's `applyPending` / `cancelPending`.
-- The Full-Body lane's key delete (`ikDeleteKeyframe`) runs `character.removeIkKey` and a pose picked in Pose mode
-  over a take (`ikApplyPoseAsKey`) runs `ik.applyPose`, both as kernel actions (`poseKernel.action`); without the
-  page's kernel they are refused and told.
+- The Full-Body lane's key delete (`ikDeleteKeyframe`) and a pose picked in Pose mode over a take (`ikApplyPoseAsKey`)
+  stay on the motion domain's bus commands (`character.removeIkKey`, `ik.applyPose`), as on the base: as kernel
+  actions, one Cmd+Z after them left the edit in place on the two large documents of the corpus (below), which the
+  base undoes. `ikApplyPoseAsKey`'s JS bake without the motion store (test fixtures only) is deleted; without the store
+  it answers false and the caller applies the pose plainly.
 - `src/shell/PoseKeyBar.jsx`: K, Shift+K and Breakdown run on the kernel only; the JS fallbacks are deleted (the bar's
   Pose-mode buttons exist only while the kernel's Pose mode is open; without the kernel the press is refused and told).
 - Deleted files (no importer left): `motion/ik-drag.js`, `motion/contact-project.js`, `motion/ik-key-json.js`,
@@ -587,6 +589,17 @@ project as before has no handle under the scripted point). Playback (`check-app.
 Still JS and why: `domains/motion.js` itself (the page's motion store, the playback projection on the three.js picture
 rig, the agent's motion bus commands of `commands/motion.js`), the timeline's + key (`bakeCurrentKey`: the tracked
 parts baked from the picture rig; cc-pose's `ik_add_keyframe` is ported but no page control reaches it), the object
-range pins' rebuild (`bakeRangePin` on the picture rig), `motion/ik.js` (the picture rig's evaluate and resolve; the
-drag solvers it still holds, solveMidJoint, solveSwingAngle, solveEffectorSwing, ikPlantFeet, ikSolvePlantedFeet,
-applyBodyContact, clampIkTargetToFloor and MID_TRACKS, now have tests as their only callers).
+range pins' rebuild (`bakeRangePin` on the picture rig), `motion/ik.js` (the picture rig's evaluate and resolve, and
+`solveHipsTranslateToFloor` for `range-pin.js`).
+
+Review of del-pose: the JS drag solvers of `motion/ik.js` that only tests still called (solveMidJoint, solveSwingAngle,
+solveEffectorSwing, ikPlantFeet, ikSolvePlantedFeet, applyBodyContact, clampIkTargetToFloor, MID_TRACKS; cc-pose's
+`motion_ik_drag.rs` is the drag the page runs) are deleted with their checks in `ik/verify-ik`, `ik/verify-ik-lie-down`
+and `ik/translation-step`; the checks of what stays (bake, evaluate, hips translate, the hips-to-floor rest on a
+shoulder) set the pose they need directly. `tools/oracle/pose/trace-hook.js` still names them: it traces a JS
+reference tree.
+
+Review measure (`024g/notes-del-pose/tools/review-check.mjs`: del-check with one undo and one redo after the key
+delete), the 64 projects, the JS page (`14984c54`) against this page: 828 steps, 828 the same, 0 page errors. Before the
+two edits went back to the bus, the same check gave the key delete's undo and the pose's undo different on 088f2923
+and 2cb5fdc9 (the kernel kept the edit).

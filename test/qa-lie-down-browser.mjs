@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Browser QA for lying down in Pose mode (posestudio.jsx rotateTrack; motion/ik.js ikPlantFeet, solveHipsTranslateToFloor):
+// Browser QA for lying down in Pose mode (the kernel Pose mode drag: native/kernel/crates/cc-pose):
 // the Root/Hips control shows rotation rings beside its move arrows; a ring drag turns the whole body level, feet with it
 // (the Z ring onto the side, the X ring onto the back); the Y arrow then lowers it to the floor with Foot snap and Body
 // contact on: the feet come down instead of folding the legs, and the body rests on the floor (on its side, the shoulder).

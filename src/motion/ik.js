@@ -359,16 +359,6 @@ export const IK_TRACKS = [
 	{ id: "rightFoot", label: "Right Foot", kind: "leg", side: "Right", visibilityDepth: 0.14 },
 ];
 
-/** Mid-joint position handles: dragging repositions the elbow/knee with
- * BOTH ends pinned (shoulder+wrist / hip+ankle) — the classic mid-chain
- * handle. `chain` links to the IK chain whose bones it edits. */
-export const MID_TRACKS = [
-	{ id: "leftElbow", label: "Left Elbow", chain: "leftHand", visibilityDepth: 0.12 },
-	{ id: "rightElbow", label: "Right Elbow", chain: "rightHand", visibilityDepth: 0.12 },
-	{ id: "leftKnee", label: "Left Knee", chain: "leftFoot", visibilityDepth: 0.12 },
-	{ id: "rightKnee", label: "Right Knee", chain: "rightFoot", visibilityDepth: 0.12 },
-];
-
 /** FK swing handles: dragging swings the part toward the pointer (rotation
  * only, around the joint itself). `child` gives the bone that defines the
  * swing direction; null means use the bone's own +Y (Mixamo head). Colours
@@ -636,35 +626,6 @@ function aimChain(bones, points) {
 	}
 }
 
-/**
- * Mid-joint drag: reposition the elbow/knee directly. The mid joint sits on
- * the sphere of radius l0 around the pinned root, so the dragged point is
- * clamped radially onto it; the forearm/shin KEEPS ITS CURRENT WORLD
- * DIRECTION and the effector follows (Cascadeur's grab-the-point model:
- * dragging a mid point bends the limb and the end comes along). This always
- * works — crucially on a STRAIGHT chain too, where both-ends-pinned
- * models (and Maya's pole plane) have zero elbow freedom and read as
- * "the elbow doesn't move". Segment lengths are preserved exactly.
- */
-
-/** Clamp a dragged IK position to the floor marker for its effector or
- * mid-joint. Kept pure so the editor and deterministic tests share the rule. */
-export function clampIkTargetToFloor(trackId, targetWorld, floorY = 0, contactHeights = null) {
-	if (!targetWorld || !Number.isFinite(targetWorld.y)) return targetWorld;
-	const key = trackId?.endsWith("Hand")
-		? trackId.replace(/^(left|right)/, (_, side) => side[0].toUpperCase() + side.slice(1))
-		: trackId?.endsWith("Foot")
-			? trackId.replace(/^(left|right)/, (_, side) => side[0].toUpperCase() + side.slice(1))
-			: trackId?.endsWith("Elbow")
-			? `${trackId.startsWith("left") ? "Left" : "Right"}ForeArm`
-			: trackId?.endsWith("Knee")
-				? `${trackId.startsWith("left") ? "Left" : "Right"}Leg`
-				: null;
-	const height = contactHeights?.[key];
-	if (!Number.isFinite(height)) return targetWorld;
-	return targetWorld.clone().setY(Math.max(targetWorld.y, floorY + height));
-}
-
 /** Translate hips to an absolute drag target and keep the torso's supports on the safe side of the floor: the pelvis by
  * its measured extent below it, the shoulders and hip joints by their measured radius (contactRadii: a body lying on its
  * side rests on a shoulder). Applied in world Y after the parent-space translation, so it also works on yawed rigs. */
@@ -680,64 +641,6 @@ export function solveHipsTranslateToFloor(joint, worldDelta, startLocalPos, floo
 		.divideScalar(parent.getWorldScale(new THREE.Vector3()).x || 1);
 	root.position.add(localLift);
 	root.updateMatrixWorld(true);
-}
-
-export function solveMidJoint(chain, midTargetWorld) {
-	const { bones } = chain;
-	const [b0, b1, b2] = bones;
-	const p0 = b0.getWorldPosition(new THREE.Vector3());
-	const p1cur = b1.getWorldPosition(new THREE.Vector3());
-	const p2cur = b2.getWorldPosition(new THREE.Vector3());
-	// Mid joint at the drag point, clamped to the root sphere (|p0→p1| = l0).
-	const dir = midTargetWorld.clone().sub(p0);
-	if (dir.lengthSq() < 1e-12) dir.copy(p1cur).sub(p0);
-	dir.normalize();
-	const p1 = p0.clone().addScaledVector(dir, p0.distanceTo(p1cur));
-	// Forearm keeps its current world direction; the wrist/ankle follows.
-	const foreDir = p2cur.clone().sub(p1cur);
-	if (foreDir.lengthSq() < 1e-12) foreDir.copy(dir);
-	foreDir.normalize();
-	const p2 = p1.clone().addScaledVector(foreDir, p1cur.distanceTo(p2cur));
-	aimChain(bones, [p0, p1, p2]);
-	return p1; // the clamped position the caller should snap the handle to
-}
-
-/**
- * FK swing drag as a TRACKBALL rotation (three.js TransformControls rotate
- * model): the drag layer supplies a world rotation axis (drag direction ×
- * the joint→camera eye) and an angle (offset · tangent × speed/camDist),
- * and the rotation applies ABSOLUTELY from the drag-start orientation, so
- * repeated pointer moves never compound. Sensitivity is normalised by the
- * camera distance, so every joint responds identically in screen space —
- * the fix for the old aim-at-pointer model, whose sensitivity swung with
- * each joint's child-bone length (hips lurching 1.6 m on a small drag).
- */
-export function solveSwingAngle(joint, axisWorld, angleRad, startQuat, startParentQuat) {
-	const { bone } = joint;
-	if (!Number.isFinite(angleRad) || Math.abs(angleRad) < 1e-9) return;
-	if (joint.track.id !== "hips" && joint.bindPos) bone.position.copy(joint.bindPos);
-	const qDelta = new THREE.Quaternion().setFromAxisAngle(axisWorld.clone().normalize(), angleRad);
-	const qWorldStart = startParentQuat.clone().multiply(startQuat);
-	const qParentInv = startParentQuat.clone().invert();
-	bone.quaternion.copy(qParentInv.multiply(qDelta).multiply(qWorldStart));
-	bone.updateMatrixWorld(true);
-}
-
-/**
- * Effector swing: rotate a chain's end bone (the hand/foot) around its own
- * centre — the IK solve positions the wrist/ankle, this orients it. Same
- * absolute-from-drag-start trackball math as solveSwingAngle, but nothing
- * else moves: b0/b1 keep their solved pose, so the limb stays put while the
- * hand or foot tilts, twists and turns.
- */
-export function solveEffectorSwing(chain, axisWorld, angleRad, startQuat, startParentQuat) {
-	if (!Number.isFinite(angleRad) || Math.abs(angleRad) < 1e-9) return;
-	const bone = chain.bones[2];
-	const qDelta = new THREE.Quaternion().setFromAxisAngle(axisWorld.clone().normalize(), angleRad);
-	const qWorldStart = startParentQuat.clone().multiply(startQuat);
-	const qParentInv = startParentQuat.clone().invert();
-	bone.quaternion.copy(qParentInv.multiply(qDelta).multiply(qWorldStart));
-	bone.updateMatrixWorld(true);
 }
 
 /**
@@ -883,92 +786,6 @@ export function ikBakeKeyframe(rig, ikState, frame, fkJoints, onlyIds = null, ba
 /** Drop the whole key at `frame`. */
 export function ikRemoveKeyframe(ikState, frame) {
 	ikState.keys.delete(frame);
-}
-
-/** The two leg chains that get planted. */
-const LEG_IDS = ["leftFoot", "rightFoot"];
-
-/** Capture the ankle world positions as plant points, once, when a body (hips) drag starts and BEFORE the hips move: the
- * feet stay there for the drag (Cascadeur's ankle controllers / UE's foot-pin, over the two-bone solver). Only a foot under
- * the body plants: on the floor (ankle at most maxY up, a step included) or half a leg below its hip (a box, a table). A
- * foot level with the hips, as on a body turned to lie down, follows the hips instead of folding the leg. */
-export function ikPlantFeet(chains, ikState, maxY = 0.35) {
-	const pos = new THREE.Vector3();
-	for (const id of LEG_IDS) {
-		const chain = chains.get(id);
-		if (!chain) continue;
-		const [hip, knee] = [0, 1].map((i) => chain.bones[i].getWorldPosition(new THREE.Vector3())), leg = hip.distanceTo(knee) + knee.distanceTo(chain.bones[2].getWorldPosition(pos));
-		if (pos.y <= maxY || hip.y - pos.y >= leg / 2) ikState.plants.set(id, pos.clone()); else ikState.plants.delete(id);
-	}
-}
-
-/** Re-solve each planted leg chain so its ankle returns to its plant point.
- * Runs after every hips transform while the body drag is active: the hips
- * move, the feet stay, the knees bend. Legs that cannot reach their plant
- * stretch toward it and the foot comes off — the natural reach limit. */
-export function ikSolvePlantedFeet(chains, ikState) {
-	for (const id of LEG_IDS) {
-		const plant = ikState.plants.get(id);
-		const chain = chains.get(id);
-		if (!plant || !chain) continue;
-		solveIk(chain, plant);
-	}
-}
-
-function liftChainContact(chain, marker, markerName, floorY, heights) {
-	if (!chain || !marker) return false;
-	const markerPos = new THREE.Vector3();
-	const effector = new THREE.Vector3();
-	const height = heights[markerName] ?? CONTACT_RADIUS_FALLBACK;
-	if (!Number.isFinite(height)) return false;
-	let changed = false;
-	for (let pass = 0; pass < 3; pass += 1) {
-		marker.getWorldPosition(markerPos);
-		const penetration = floorY + height - markerPos.y;
-		if (penetration <= 1e-7) break;
-		chain.bones[2].getWorldPosition(effector);
-		effector.y += penetration;
-		solveIk(chain, effector);
-		changed = true;
-	}
-	return changed;
-}
-
-/** Apply the live chain portion of Body contact during a hips drag. Feet are
- * omitted when requested because the separate planted-foot solve owns them. */
-export function applyBodyContact(chains, fkJoints, floorY = 0, { skipFeet = false } = {}) {
-	if (!chains || !fkJoints) return false;
-	const chain = [...chains.values()][0];
-	const rig = chain?.rig;
-	if (!rig) return false;
-	const heights = chain.contactHeights ?? measureContactHeights(rig);
-	let changed = false;
-	const contacts = skipFeet
-		? [["leftHand", "LeftHand"], ["rightHand", "RightHand"]]
-		: [["leftHand", "LeftHand"], ["rightHand", "RightHand"], ["leftFoot", "LeftFoot"], ["rightFoot", "RightFoot"]];
-	for (const [id, name] of contacts) {
-		const marker = chains.get(id)?.bones[2];
-		if (marker && liftChainContact(chains.get(id), marker, name, floorY, heights)) changed = true;
-	}
-	const mids = skipFeet
-		? [["leftHand", "LeftForeArm"], ["rightHand", "RightForeArm"]]
-		: [["leftHand", "LeftForeArm"], ["rightHand", "RightForeArm"], ["leftFoot", "LeftLeg"], ["rightFoot", "RightLeg"]];
-	for (const [id, name] of mids) {
-		const chainForMid = chains.get(id);
-		const current = chainForMid?.bones[1];
-		if (!current) continue;
-		const pos = current.getWorldPosition(new THREE.Vector3());
-		const height = heights[name] ?? CONTACT_RADIUS_FALLBACK;
-		if (pos.y < floorY + height - 1e-7) {
-			solveMidJoint(chainForMid, pos.clone().setY(floorY + height));
-			changed = true;
-		}
-	}
-	for (const [id, name] of contacts) {
-		const marker = chains.get(id)?.bones[2];
-		if (marker && liftChainContact(chains.get(id), marker, name, floorY, heights)) changed = true;
-	}
-	return changed;
 }
 
 /** Frames with an authored key, sorted — the timeline markers. */

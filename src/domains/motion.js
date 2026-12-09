@@ -304,9 +304,9 @@ export function useMotion(appContext) {
 		return () => { window.removeEventListener('pointerdown', start, true); domain.finishGesture(true); };
 	}, [domain, appContext.shared.activeChar.id]);
 	// IK posing for the active character runs on the kernel's Pose mode (src/kernel/pose-kernel.js): the handle drags,
-	// Apply range, the finger panel's bends, Auto Pose's write, the range pin panel, the timeline's key moves and
-	// deletes and a pose keyed over a take. The chains resolved here pose the page's rig at the playhead; ikTick
-	// re-renders the timeline markers.
+	// Apply range, the finger panel's bends, Auto Pose's write, the range pin panel and the timeline's key moves. The
+	// timeline's + key and key delete and a pose keyed over a take run on this motion domain's bus commands. The chains
+	// resolved here pose the page's rig at the playhead; ikTick re-renders the timeline markers.
 	const [ikMode, setIkMode] = useState(false);
 	// a drag's solves wait here for its end (a finger slider's release), as one kernel drag
 	const kernelPose = () => appContext.poseKernel ?? null;
@@ -591,11 +591,9 @@ export function useMotion(appContext) {
 		appContext.notify(ko(`Full-body IK key at frame ${appContext.shared.tlFrame}`, `${appContext.shared.tlFrame}프레임에 전신 IK 키를 추가했어요`, `已在第 ${appContext.shared.tlFrame} 帧添加全身 IK 关键帧`));
 	}
 
-	// The Full-Body lane's key delete: the kernel runs character.removeIkKey (pose-kernel.js action).
 	function ikDeleteKeyframe(frame) {
 		if (!appContext.shared.ikStateRef.current.keys.has(frame)) return;
-		if (!kernelPose()?.ready()) return void appContext.notify(ko("The scene kernel is not running in this page.", "이 페이지에서 장면 커널이 실행되고 있지 않아요.", "此页面中场景内核未运行。"));
-		kernelPose().action("character.removeIkKey", { characterId: appContext.shared.activeChar.id, frame });
+		appContext.shared.runStudioAction("character.removeIkKey", { characterId: appContext.shared.activeChar.id, frame });
 	}
 	// A key dragged along the timeline: the kernel checks and moves it (pose-kernel.js moveKey, one gesture per drag).
 	function ikMoveKeyframe(from, to) {
@@ -610,14 +608,13 @@ export function useMotion(appContext) {
 		return posing()?.poser(bones) ?? null;
 	}
 
-	/** With IK mode on over a loaded take, a pose pick is a CORRECTION, not a replacement: the kernel runs ik.applyPose
-	 * (the saved pose written on the rig and every IK part baked into a full-body key at the current frame). The take
-	 * survives, and the key blends back into the clip outside its window exactly like a dragged key would. Returns
-	 * false when there is nothing to key against so the caller can fall through to the plain pose-apply path. */
+	/** With IK mode on over a loaded take, a pose pick is a CORRECTION, not a replacement: ik.applyPose writes the saved
+	 * pose on the rig and bakes every IK part into a full-body key at the current frame. The take survives, and the key
+	 * blends back into the clip outside its window exactly like a dragged key would. Returns false when there is nothing
+	 * to key against so the caller can fall through to the plain pose-apply path. */
 	function ikApplyPoseAsKey(pose) {
-		if (!appContext.shared.activeRig || !motion) return false;
-		if (!kernelPose()?.ready()) { appContext.notify(ko("The scene kernel is not running in this page.", "이 페이지에서 장면 커널이 실행되고 있지 않아요.", "此页面中场景内核未运行。")); return true; }
-		kernelPose().action("ik.applyPose", { characterId: appContext.shared.activeChar.id, frame: appContext.shared.tlFrame, pose });
+		if (!appContext.shared.activeRig || !motion || !appContext.storeDomain('motion')) return false;
+		appContext.storeDomain('motion').run('ik.applyPose', { characterId: appContext.shared.activeChar.id, frame: appContext.shared.tlFrame, pose });
 		return true;
 	}
 

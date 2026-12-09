@@ -3,7 +3,7 @@ import * as THREE from "three";
 
 // Override only the module under test to measure origin/main without writing
 // to that checkout. The same fixture and thresholds run on both revisions.
-const { createIkState, ikBakeKeyframe, ikEvaluate, solveIk, solveMidJoint } = await import(
+const { createIkState, ikBakeKeyframe, ikEvaluate, solveIk } = await import(
 	process.env.IK_TRANSLATION_TEST_MODULE ?? "../../src/motion/ik.js"
 );
 const KEY_FRAME = 20;
@@ -144,13 +144,7 @@ for (const [name, options] of [
 	const positions = take.bones.map((bone) => bone.position.clone());
 	ikEvaluate(take.chains, take.state, KEY_FRAME - 1, null, BLEND);
 	take.bones.forEach((bone, i) => assert.ok(bone.position.equals(positions[i])));
-	const mid = take.bones[1].getWorldPosition(v());
-	const length = take.bones[0].getWorldPosition(v()).distanceTo(mid);
-	const clamped = solveMidJoint(take.chain, mid.clone().add(new THREE.Vector3(0, 0.02, 0)));
-	assert.ok(take.bones[1].getWorldPosition(v()).distanceTo(clamped) < 1e-9);
-	assert.ok(Math.abs(take.bones[0].getWorldPosition(v()).distanceTo(clamped) - length) < 1e-9);
-	take.bones.forEach((bone, i) => assert.ok(bone.position.equals(positions[i])));
-	console.log("PASS animated clip translations and mid-joint segment lengths stay intact");
+	console.log("PASS animated clip translations stay intact");
 }
 
 // Re-keying a legacy/explicit-position layer must retain the live pose, even

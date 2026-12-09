@@ -1,9 +1,7 @@
-// Lying down in Pose mode: the hips' rotation rings turn the whole body (feet with it, solveSwingAngle on the hips),
-// and a body drag plants only the feet under the body (ikPlantFeet). A foot level with the hips, as on a body turned
-// to lie down, follows the hips down to the floor instead of folding the leg; a foot on the floor or on a table stays.
-// Lowered with Body contact, a body on its side rests on its shoulder (solveHipsTranslateToFloor's contactRadii).
+// A body turned on its side and lowered to the floor (solveHipsTranslateToFloor, used by range-pin.js): with the
+// measured contactRadii it rests on its shoulder instead of sinking through the floor.
 import * as THREE from "three";
-import { resolveIkRig, createIkState, solveSwingAngle, solveHipsTranslate, solveHipsTranslateToFloor, ikPlantFeet, ikSolvePlantedFeet } from "../../src/motion/ik.js";
+import { resolveIkRig, createIkState, solveHipsTranslateToFloor } from "../../src/motion/ik.js";
 
 let failures = 0;
 const check = (name, cond, detail = "") => { if (cond) console.log(`PASS ${name}`); else { failures += 1; console.log(`FAIL ${name}${detail ? " — " + detail : ""}`); } };
@@ -48,44 +46,13 @@ function makeRig() {
 
 const v = () => new THREE.Vector3();
 const fresh = () => { const rig = makeRig(); const { chains, fkJoints } = resolveIkRig(rig); const ik = createIkState(); ik.chains = chains; return { chains, hips: fkJoints.get("hips"), ik }; };
-const ankle = (chains, id) => chains.get(id).bones[2].getWorldPosition(v());
-const turn = (hips, deg) => solveSwingAngle(hips, new THREE.Vector3(1, 0, 0), deg * Math.PI / 180, hips.bone.quaternion.clone(), hips.bone.parent.getWorldQuaternion(new THREE.Quaternion()));
-
-{
-	const { chains, hips, ik } = fresh();
-	ikPlantFeet(chains, ik);
-	check("standing: both feet on the floor plant", ik.plants.has("leftFoot") && ik.plants.has("rightFoot"));
-	turn(hips, -90);
-	const turned = ankle(chains, "leftFoot"), hipY = hips.bone.getWorldPosition(v()).y;
-	check("the hips ring turns the whole body: the feet come up level with the hips", Math.abs(turned.y - hipY) < 0.02, `ankle ${turned.y.toFixed(3)} hips ${hipY.toFixed(3)}`);
-	ikPlantFeet(chains, ik);
-	check("turned to lie: no foot plants (and the earlier plants are dropped)", ik.plants.size === 0, JSON.stringify([...ik.plants.keys()]));
-	const start = hips.bone.position.clone(), legBefore = chains.get("leftFoot").bones[1].quaternion.clone();
-	solveHipsTranslate(hips, new THREE.Vector3(0, -0.85, 0), start);
-	ikSolvePlantedFeet(chains, ik);
-	const lying = ankle(chains, "leftFoot");
-	check("lowered to the floor: the feet come down with the hips", lying.y < 0.2 && Math.abs(lying.y - hips.bone.getWorldPosition(v()).y) < 0.02, `ankle ${lying.y.toFixed(3)}`);
-	check("and the legs stay straight (no folded knee)", chains.get("leftFoot").bones[1].quaternion.angleTo(legBefore) < 1e-9);
-}
-{
-	const { chains, hips, ik } = fresh();
-	solveHipsTranslate(hips, new THREE.Vector3(0, 0.8, 0), hips.bone.position.clone());
-	ikPlantFeet(chains, ik);
-	check("standing on a table (ankles 0.9 m up, half a leg under the hips): both feet plant", ik.plants.size === 2, `ankle ${ankle(chains, "leftFoot").y.toFixed(3)}`);
-}
-{
-	const { chains, hips, ik } = fresh();
-	ikPlantFeet(chains, ik);
-	solveHipsTranslate(hips, new THREE.Vector3(0, -0.4, 0), hips.bone.position.clone());
-	ikSolvePlantedFeet(chains, ik);
-	ik.plants.clear();
-	ikPlantFeet(chains, ik); // the next drag starts from the squat
-	check("squatting (hips lowered, feet on the floor): both feet still plant", ik.plants.size === 2 && Math.abs(ik.plants.get("leftFoot").y - 0.1) < 1e-3, JSON.stringify([...ik.plants.values()].map((p) => p.y.toFixed(3))));
-}
 {
 	const { chains, hips } = fresh();
 	const shoulder = () => { let hit = null; hips.bone.traverse((n) => { if (!hit && n.name.endsWith("LeftArm")) hit = n; }); return hit.getWorldPosition(v()).y; };
-	solveSwingAngle(hips, new THREE.Vector3(0, 0, 1), -Math.PI / 2, hips.bone.quaternion.clone(), hips.bone.parent.getWorldQuaternion(new THREE.Quaternion()));
+	// the hips turned -90° about world Z, in their parent's frame
+	const parent = hips.bone.parent.getWorldQuaternion(new THREE.Quaternion());
+	hips.bone.quaternion.premultiply(parent).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2)).premultiply(parent.clone().invert());
+	hips.bone.updateMatrixWorld(true);
 	const start = hips.bone.position.clone();
 	solveHipsTranslateToFloor(hips, new THREE.Vector3(0, -1.2, 0), start, 0, { Hips: 0.1 });
 	const sunk = shoulder();

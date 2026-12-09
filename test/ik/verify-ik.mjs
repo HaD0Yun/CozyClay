@@ -9,20 +9,12 @@ import {
 	ikKeyframes,
 	ikEvaluate,
 	solveIk,
-	solveMidJoint,
-	solveSwingAngle,
-	solveEffectorSwing,
 	solveHipsTranslate,
 	solveHipsTranslateToFloor,
-	ikPlantFeet,
-	ikSolvePlantedFeet,
-	applyBodyContact,
-	clampIkTargetToFloor,
 	measureContactRadii,
 	bindWorldPosition,
 	restWorldPosition,
 	IK_TRACKS,
-	MID_TRACKS,
 	FK_TRACKS,
 } from "../../src/motion/ik.js";
 import { primeBindPose, applyPose, POSE_BONES, DEFAULT_POSE } from "../../src/poses.js";
@@ -41,7 +33,7 @@ function check(name, cond, detail = "") {
 
 check(
 	"every IK control declares an occlusion allowance",
-	[...IK_TRACKS, ...MID_TRACKS, ...FK_TRACKS].every(
+	[...IK_TRACKS, ...FK_TRACKS].every(
 		(track) => Number.isFinite(track.visibilityDepth) && track.visibilityDepth > 0
 	),
 );
@@ -280,32 +272,6 @@ rig.updateMatrixWorld(true);
 ikRemoveKeyframe(ik, 10);
 check("removeKeyframe drops the frame", JSON.stringify(ikKeyframes(ik)) === JSON.stringify([30]));
 
-/* --- mid-joint drag: elbow moves freely even on a STRAIGHT chain --------- */
-// THE fix: a straight chain has zero elbow freedom in both-ends-pinned
-// models; the sphere-clamp reposition works regardless.
-arm.bones[0].quaternion.identity();
-arm.bones[1].quaternion.identity();
-rig.updateMatrixWorld(true);
-const elbowStart = arm.bones[1].getWorldPosition(v());
-const foreDirStart = arm.bones[2].getWorldPosition(v()).sub(elbowStart).normalize();
-const midTarget = elbowStart.clone().add(new THREE.Vector3(-0.06, 0.12, -0.05));
-const clamped = solveMidJoint(arm, midTarget);
-const elbowAfter = arm.bones[1].getWorldPosition(v());
-check("mid-joint drag moves the elbow on a STRAIGHT chain (> 5 cm)", elbowAfter.distanceTo(elbowStart) > 0.05, `moved=${elbowAfter.distanceTo(elbowStart).toFixed(4)}`);
-check("mid-joint drag lands the elbow on the clamped point", elbowAfter.distanceTo(clamped) < 1e-6);
-check("clamped point sits on the root sphere (|p0→p1| = l0)", Math.abs(arm.bones[0].getWorldPosition(v()).distanceTo(elbowAfter) - 0.3) < 1e-6);
-// forearm keeps its world direction: the wrist follows, parallel to before
-const foreDirAfter = arm.bones[2].getWorldPosition(v()).sub(elbowAfter).normalize();
-check("mid-joint drag keeps the forearm direction", foreDirAfter.dot(foreDirStart) > 0.999, `dot=${foreDirAfter.dot(foreDirStart).toFixed(4)}`);
-check("mid-joint drag preserves segment lengths", Math.abs(elbowAfter.distanceTo(arm.bones[2].getWorldPosition(v())) - 0.3) < 1e-6);
-
-/* far mid drag: clamps radially, no NaN */
-const farMid = elbowStart.clone().add(new THREE.Vector3(2, 2, 2));
-const clampedFar = solveMidJoint(arm, farMid);
-const elbowFar = arm.bones[1].getWorldPosition(v());
-check("far mid-joint drag clamps, no NaN", Number.isFinite(elbowFar.x) && elbowFar.distanceTo(clampedFar) < 1e-6);
-check("far mid-joint drag keeps lengths", Math.abs(arm.bones[0].getWorldPosition(v()).distanceTo(elbowFar) - 0.3) < 1e-6);
-
 /* --- measured mesh contact radii ----------------------------------------- */
 const radiusRig = new THREE.Object3D();
 const radiusHips = new THREE.Bone();
@@ -331,32 +297,7 @@ const measured = measureContactRadii(radiusRig);
 check("mesh contact radii are measured and clamped to the sane range", measured.Hips >= 0.029 && measured.Hips <= 0.25, `hipsRadius=${measured.Hips}`);
 check("missing contact bones fall back to a small measured default", measured.LeftHand >= 0.01 && measured.LeftHand <= 0.03, `handRadius=${measured.LeftHand}`);
 
-/* --- floor-only body contact: deterministic, stateless geometric pass ---- */
-const contactRig = makeRig();
-const contactResolved = resolveIkRig(contactRig);
-const contactChains = contactResolved.chains;
-const contactFkJoints = contactResolved.fkJoints;
-const contactArm = contactChains.get("leftHand");
-const contactWrist = contactArm.bones[2].getWorldPosition(v());
-solveIk(contactArm, contactWrist.clone().setY(-0.18));
-applyBodyContact(contactChains, contactFkJoints);
-const contactHand = contactArm.bones[2].getWorldPosition(v());
-check(
-	"body contact lifts a hand below the floor to its marker radius",
-	contactHand.y >= contactResolved.contactRadii.LeftHand - 1e-5,
-	`handY=${contactHand.y.toFixed(4)}`,
-);
-
-const untouchedRig = makeRig();
-const untouchedResolved = resolveIkRig(untouchedRig);
-const untouchedHand = untouchedResolved.chains.get("leftHand").bones[2];
-const untouchedHips = untouchedResolved.fkJoints.get("hips").bone;
-const handBeforeContact = untouchedHand.getWorldPosition(v());
-const hipsBeforeContact = untouchedHips.position.clone();
-check("body contact is a zero-cost no-op above the floor", !applyBodyContact(untouchedResolved.chains, untouchedResolved.fkJoints));
-check("body contact leaves an above-floor hand untouched", untouchedHand.getWorldPosition(v()).distanceTo(handBeforeContact) < 1e-9);
-check("body contact leaves above-floor hips untouched", untouchedHips.position.distanceTo(hipsBeforeContact) < 1e-9);
-
+/* --- hips drag to the floor (range-pin.js): the pelvis keeps its contact height --- */
 const hipsRig = makeRig();
 const hipsResolved = resolveIkRig(hipsRig);
 const hipsBone = hipsResolved.fkJoints.get("hips").bone;
@@ -367,51 +308,12 @@ check(
 	hipsBone.getWorldPosition(v()).y >= hipsResolved.contactHeights.Hips - 1e-5,
 	`hipsY=${hipsBone.getWorldPosition(v()).y.toFixed(4)}`,
 );
-const dragBelowFloor = clampIkTargetToFloor("leftHand", new THREE.Vector3(1, -2, 3), 0, contactResolved.contactHeights);
-check("drag targets clamp at the measured hand floor height", dragBelowFloor.y === contactResolved.contactHeights.LeftHand);
-const holdRig = makeRig();
-const holdResolved = resolveIkRig(holdRig);
-const holdArm = holdResolved.chains.get("leftHand");
-solveIk(holdArm, holdArm.bones[2].getWorldPosition(v()).setY(-1));
-applyBodyContact(holdResolved.chains, holdResolved.fkJoints, 0, { skipFeet: true });
-check("drag-time chain hold keeps a hand above its contact height", holdArm.bones[2].getWorldPosition(v()).y >= holdResolved.contactHeights.LeftHand - 1e-5);
-
-/* --- FK swing as trackball rotation: exact angle, exact axis -------------- */
-const neck = fkJoints.get("neck");
-const headBone = fkJoints.get("head").bone;
-const neckOrigin = neck.bone.getWorldPosition(v());
-const startQuat = neck.bone.quaternion.clone();
-const startParentQuat = neck.bone.parent.getWorldQuaternion(new THREE.Quaternion());
-const axis = new THREE.Vector3(0, 0, 1); // rotate about world Z
-const angle = 0.5;
-solveSwingAngle(neck, axis, angle, startQuat, startParentQuat);
-// the applied rotation must be EXACTLY `angle` about `axis` from the start
-const appliedDelta = startParentQuat.clone().multiply(neck.bone.quaternion);
-const expectedDelta = new THREE.Quaternion().setFromAxisAngle(axis, angle).multiply(startParentQuat.clone().multiply(startQuat));
-check("FK swing applies the exact rotation from drag start", deg(appliedDelta, expectedDelta) < 0.01, `err=${deg(appliedDelta, expectedDelta).toFixed(5)}°`);
-// repeated application from the same start state does NOT compound
-solveSwingAngle(neck, axis, angle, startQuat, startParentQuat);
-check("FK swing is absolute, never compounds", deg(appliedDelta.clone().copy(startParentQuat).multiply(neck.bone.quaternion), expectedDelta) < 0.01);
-check("FK swing does not translate the joint", neck.bone.getWorldPosition(v()).distanceTo(neckOrigin) < 1e-9);
-// the head sits 0.15 m above the neck; a 0.5 rad rotation swings it ~7 cm
-const headStartPos = new THREE.Vector3(0, 1.75, 0);
-const headMovedSwing = headBone.getWorldPosition(v()).distanceTo(headStartPos);
-check("FK swing visibly moves the head", headMovedSwing > 0.05 && headMovedSwing < 0.2, `d=${headMovedSwing.toFixed(3)}`);
-
-for (const id of ["spine", "chest", "neck", "head", "leftShoulder", "rightShoulder"]) {
-	const joint = fkJoints.get(id);
-	const start = joint.bone.quaternion.clone();
-	const parentWorld = joint.bone.parent.getWorldQuaternion(new THREE.Quaternion());
-	solveSwingAngle(joint, new THREE.Vector3(0, 0, 1), 0.2, start, parentWorld);
-	check(`${id} control changes its joint rotation`, joint.bone.quaternion.angleTo(start) > 0.05);
-	joint.bone.quaternion.copy(start);
-	rig.updateMatrixWorld(true);
-}
-
 /* --- FK keys: touch fk, bake, slerp evaluate ------------------------------ */
 const ik2 = createIkState();
 ik2.chains = chains;
-solveSwingAngle(neck, axis, angle, neck.bone.quaternion.clone(), startParentQuat);
+const neck = fkJoints.get("neck");
+neck.bone.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.5);
+rig.updateMatrixWorld(true);
 const neckQ1 = neck.bone.quaternion.clone();
 ikTouch(ik2, "neck");
 ikBakeKeyframe(chains, ik2, 10, fkJoints);
@@ -468,63 +370,16 @@ ikEvaluate(chains, ik3, 20, fkJoints);
 const expectedHips = hipsKeyLow.clone().lerp(hipsKeyHigh, 0.5);
 check("hips position lerps between keys", hips.bone.position.distanceTo(expectedHips) < 1e-6, `err=${hips.bone.position.distanceTo(expectedHips).toExponential(2)}`);
 
-/* --- foot planting: hips drop, ankles stay at their plants ----------------- */
-// reset the hips and the left leg to bind
-hips.bone.position.copy(hips.bindPos);
-const lLeg = chains.get("leftFoot");
-lLeg.bones[0].quaternion.identity();
-lLeg.bones[1].quaternion.identity();
-rig.updateMatrixWorld(true);
-const ik4 = createIkState();
-ik4.chains = chains;
-const anklePlant = lLeg.bones[2].getWorldPosition(v()).clone();
-ikPlantFeet(chains, ik4);
-check("plantFeet captures both ankle positions", ik4.plants.has("leftFoot") && ik4.plants.has("rightFoot") && ik4.plants.get("leftFoot").distanceTo(anklePlant) < 1e-9);
-// drop the hips 0.3 m — the feet would normally follow through the floor
-solveHipsTranslate(hips, new THREE.Vector3(0, -0.3, 0), hips.bone.position.clone());
-const ankleDropped = lLeg.bones[2].getWorldPosition(v()).clone();
-check("without the planted solve the ankle follows the hips down", ankleDropped.y < anklePlant.y - 0.2, `dy=${(ankleDropped.y - anklePlant.y).toFixed(3)}`);
-ikSolvePlantedFeet(chains, ik4);
-const ankleSolved = lLeg.bones[2].getWorldPosition(v());
-check("planted solve returns the ankle to its plant", ankleSolved.distanceTo(anklePlant) < 1e-6, `err=${ankleSolved.distanceTo(anklePlant).toExponential(2)}`);
-// the knee must have bent to compensate (it moved off the straight line)
-const kneeAfter = lLeg.bones[1].getWorldPosition(v());
-const hipAfter = hips.bone.getWorldPosition(v());
-const lineT = kneeAfter.clone().sub(hipAfter);
-const lineLen = lineT.length();
-const toAnkle = ankleSolved.clone().sub(hipAfter).normalize();
-const toKnee = lineT.divideScalar(lineLen);
-check("the knee bent to keep the foot planted", toKnee.dot(toAnkle) < 0.999, `dot=${toKnee.dot(toAnkle).toFixed(4)}`);
-// with no plants captured, the planted solve is a no-op
-const ik5 = createIkState();
-ik5.chains = chains;
-const ankleBeforeNoop = lLeg.bones[2].getWorldPosition(v()).clone();
-solveHipsTranslate(hips, new THREE.Vector3(0, -0.1, 0), hips.bone.position.clone());
-ikSolvePlantedFeet(chains, ik5);
-check("no plants → planted solve does nothing", lLeg.bones[2].getWorldPosition(v()).distanceTo(ankleBeforeNoop) > 0.05);
-
-/* --- effector swing: hand/foot rotation editing -------------------------- */
+/* --- effector rotation: the bake stores the hand's own rotation ---------- */
 {
 	const chains2 = resolved.chains;
 	const lHand = chains2.get("leftHand");
 	const handBone = lHand.bones[2];
-	const b1Before = lHand.bones[1].quaternion.clone();
-	const startQuat = handBone.quaternion.clone();
-	const startParentQuat = handBone.parent.getWorldQuaternion(new THREE.Quaternion());
-	// 90° twist around world Z, absolute from the start orientation
-	solveEffectorSwing(lHand, new THREE.Vector3(0, 0, 1), Math.PI / 2, startQuat, startParentQuat);
-	const twisted = handBone.getWorldQuaternion(new THREE.Quaternion());
-	const expected = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2)
-		.multiply(startParentQuat.clone().multiply(startQuat));
-	check("effector swing twists the hand by the drag angle", twisted.angleTo(expected) < 1e-6, `err=${twisted.angleTo(expected).toExponential(2)}`);
-	check("effector swing leaves the forearm alone", lHand.bones[1].quaternion.angleTo(b1Before) < 1e-6);
-	check("zero-angle swing is a no-op", (() => {
-		const q = handBone.quaternion.clone();
-		solveEffectorSwing(lHand, new THREE.Vector3(1, 0, 0), 0, handBone.quaternion.clone(), startParentQuat);
-		return handBone.quaternion.angleTo(q) < 1e-6;
-	})());
+	// a 90° twist of the hand around its own Z
+	handBone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2));
+	handBone.updateMatrixWorld(true);
 
-	// the bake now stores the effector quaternion with the chain's, and the
+	// the bake stores the effector quaternion with the chain's, and the
 	// evaluation puts it back: twist, bake at frame 7, untwist, evaluate.
 	const ik6 = createIkState();
 	ik6.chains = chains2;
