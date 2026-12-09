@@ -105,7 +105,8 @@ fn any_number_of_threads_writes_the_same_frames() {
 		let picture = call(&mut k, "render", json::parse(&format!(r#"{{"view":"timeline","frame":{frame},"width":96,"height":54}}"#)).unwrap());
 		assert_eq!(result(&picture).get("png").and_then(Value::as_str).unwrap(), cc_kernel::base64::encode(&want[frame]), "f{frame}");
 	}
-	// between the shots the first shot's camera is held (it has one key, so `shot` holds the same camera there);
+	// between the shots the opened page's camera stands: the first shot's at frame 0 (it has one key, so `shot`
+	// answers the same camera there);
 	// the bodies and the block move on
 	let held = call(&mut k, "render", json::parse(r#"{"shot":"s1","frame":108,"width":96,"height":54}"#).unwrap());
 	assert_eq!(result(&held).get("png").and_then(Value::as_str).unwrap(), cc_kernel::base64::encode(&want[108]));

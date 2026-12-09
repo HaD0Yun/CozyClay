@@ -269,6 +269,17 @@ pub fn shot_camera_follow(prev: &CamState, scene: &ShotScene, frame: f64) -> Cam
 	}
 }
 
+/// The playhead of a page just opened on a document: the timeline starts at frame 0 (no document stores a playhead).
+pub const OPENED_PLAYHEAD: f64 = 0.0;
+
+/// The shot camera of a page just opened on the document: MoveRig (or the follow rig) at the opening playhead from
+/// ShotRig's seed. The export draws a frame no shot owns through this camera: applyExportFrame (App.jsx) applies
+/// `sampleAt(..).camera ?? context?.framing` and leaves the live shot camera where it stands when neither answers
+/// (a capture), or parks it on the framing taken when the export started (a recording, `captureCurrentFraming`).
+pub fn opened_page_camera(seed: &CamState, scene: &ShotScene) -> CamState {
+	shot_camera_follow(seed, scene, OPENED_PLAYHEAD)
+}
+
 /// The shot camera before any key poses it: ShotRig's preset framing (`medium`) around the framing subject, the
 /// scene lens 45 degrees, the output aspect.
 pub fn seed_shot_camera(scene: &Value) -> CamState {
