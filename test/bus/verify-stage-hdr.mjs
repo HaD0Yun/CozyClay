@@ -149,6 +149,6 @@ try {
 assert.deepEqual(hdrEnvironmentCatalogue().map(entry => entry.id), HDR_BUILTINS.map(entry => entry.id), 'without IndexedDB the catalogue is the built-ins');
 const state = { frame: 0, camera: { position: { x: 0, y: 1, z: 4 }, lookAt: { x: 0, y: 1, z: 0 }, focalMm: 35 }, filmback: { sensorId: 'super35' }, characters: [], objects: [],
   stage: { lighting: { preset: 'night', envLight: 1, ao: 0.8, hdr: 'builtin:night-street', hdrRotation: 90 } } };
-assert.deepEqual(lightingChecks([], state, { renderFrameBuffer: () => ({ width: 4, height: 4, data: new Uint8Array(64) }) }).look,
+assert.deepEqual((await lightingChecks([], state, { shotFrame: () => ({ width: 4, height: 4, data: new Uint8Array(64) }) })).look,
   { preset: 'night', envLight: 1, ao: 0.8, hdr: 'builtin:night-street', hdrLoaded: true, hdrRotation: 90, hdrIntensity: 1, hdrBackground: true });
 console.log('PASS stage.set writes the four fields (rotation wrapped); inspect_studio catalogue lists environments; verify_result look names the HDR and whether it loaded');

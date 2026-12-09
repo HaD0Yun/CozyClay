@@ -98,14 +98,14 @@ try {
   const tweak = f.run('stage.set', { lighting: { envLight: 1.5, ao: 0.4 } }, 'agent');
   assert.equal(tweak.ok, true, JSON.stringify(tweak));
   assert.deepEqual([f.stage.read().lighting.envLight, f.stage.read().lighting.ao, f.stage.read().lighting.preset], [1.5, 0.4, 'night']);
-  f.ports.renderFrameBuffer = () => ({ width: 32, height: 18, data: new Uint8Array(32 * 18 * 4).fill(40) });
+  f.ports.shotFrame = () => ({ width: 32, height: 18, data: new Uint8Array(32 * 18 * 4).fill(40) });
   const verified = await f.binding.handlers.verify_result(f.request('verify_result', { targets: ['actor-a'], checks: ['lighting'] }));
   assert.deepEqual(verified.checks.lighting.look, { preset: 'night', envLight: 1.5, ao: 0.4 }, JSON.stringify(verified.checks.lighting));
   assert.equal(f.run('stage.applyLighting', { preset: 'studio' }, 'agent').ok, true);
   assert.deepEqual([f.stage.read().lighting.envLight, f.stage.read().lighting.ao], [0, 0], 'studio switches both off');
 } finally { f.dispose(); }
 const state = { frame: 0, camera: { position: { x: 0, y: 1, z: 4 }, lookAt: { x: 0, y: 1, z: 0 }, focalMm: 35 }, filmback: { sensorId: 'super35' }, characters: [], objects: [], stage: { lighting: { preset: 'golden', envLight: 1, ao: 0.8 } } };
-assert.deepEqual(lightingChecks([], state, { renderFrameBuffer: () => ({ width: 4, height: 4, data: new Uint8Array(64) }) }).look, { preset: 'golden', envLight: 1, ao: 0.8 });
+assert.deepEqual((await lightingChecks([], state, { shotFrame: () => ({ width: 4, height: 4, data: new Uint8Array(64) }) })).look, { preset: 'golden', envLight: 1, ao: 0.8 });
 console.log('PASS stage.applyLighting / stage.set write envLight and ao; verify_result lighting answers look { preset, envLight, ao }');
 
 // The occlusion hook (loaded through Vite: it imports the layer constants from a .jsx module).

@@ -262,21 +262,21 @@ test("400 random lights and walls: reach, shadow share, why and side agree with 
 	console.log(`  ${checked} inputs, ${shadowed} with a cast shadow, ${sides.size} distinct sides`);
 });
 
-test("lightingChecks adds the facts to each subject row while a stage scene is published", () => {
+test("lightingChecks adds the facts to each subject row while a stage scene is published", async () => {
 	const scene = stage();
 	setStageScene(scene);
 	try {
 		const state = { frame: 0, camera: { position: { x: 0, y: 1.2, z: 5 }, lookAt: { x: 0, y: 1, z: 0 }, focalMm: 35 }, filmback: { sensorId: "super35" },
 			characters: [{ id: "hero", x: 0, z: 0 }], objects: [], stage: { keyLight: { x: 6, y: 9, z: 4, intensity: 0.9 } } };
-		const ports = { renderFrameBuffer: () => dark, bounds: () => bounds };
-		const checked = lightingChecks([], state, ports), subject = checked.subjects[0];
+		const ports = { shotFrame: () => dark, bounds: () => bounds };
+		const checked = await lightingChecks([], state, ports), subject = checked.subjects[0];
 		assert.deepEqual(Object.keys(subject), ["id", "meanLuma", "contrast", "around", "litToShade", "luma", "lights"]);
 		assert.deepEqual(subject.lights.map((r) => r.id), ["key"]);
 		// every pixel is 60 of 255: 16 + 219 x 60 / 255 = 67.5 on the 16..235 scale, for the body, around it and the frame
 		assert.deepEqual([subject.luma, subject.around, checked.frameLuma], [67.5, 67.5, 67.5]);
 		assert.equal(checked.underFloor, undefined, "a frame at 67.5 is over its floor and a body at 67.5 is not at black: nothing is listed");
 		// the same frame drawn black: the frame is under its floor and the body's median is at black
-		const black = lightingChecks([], state, { ...ports, renderFrameBuffer: () => ({ ...dark, data: dark.data.map((v, i) => (i % 4 === 3 ? v : 0)) }) });
+		const black = await lightingChecks([], state, { ...ports, shotFrame: () => ({ ...dark, data: dark.data.map((v, i) => (i % 4 === 3 ? v : 0)) }) });
 		assert.deepEqual(black.underFloor, { floor: { frame: 43, body: 18.6 }, frameLuma: 16, subjects: [{ id: "hero", luma: 16, around: 16 }] });
 	} finally { setStageScene(null); }
 });

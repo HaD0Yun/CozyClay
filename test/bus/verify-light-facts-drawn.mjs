@@ -196,13 +196,13 @@ test("300 random directional lights and walls: reach, shadow share, why and side
 	console.log(`  ${checked} inputs, ${shadowed} with a cast shadow, ${outside} body points outside the shadow box, ${sides.size} distinct sides`);
 });
 
-test("the facts are read while the scene stands as the frame drew it, through the camera that drew it", () => {
+test("the facts are read while the scene stands as the frame drew it, through the camera that drew it", async () => {
 	// The port poses the scene for the frame, draws, lets the check look, then puts the editor's own state back: here
 	// the editor shows the lamp parked far away, the frame has it beside the subject.
 	const scene = stage({ key: null }), lamp = addLight(scene, "lamp", "point", { x: 30, y: 1, z: 0 }, { intensity: 50, range: 0 });
 	const group = scene.children.find((node) => node.userData.sceneObjectId === "lamp");
 	const state = { frame: 0, camera: { position: { x: 0, y: 1.2, z: 5 }, lookAt: { x: 0, y: 1, z: 0 }, focalMm: 35 }, filmback: { sensorId: "super35" }, characters: [{ id: "hero", x: 0, z: 0 }], objects: [lamp], stage: {} };
-	const drawnBy = (shotCamera) => (frame, view, inspect) => {
+	const drawnBy = (shotCamera) => (frame, inspect) => {
 		group.position.set(2, 1, 0); scene.updateMatrixWorld(true);
 		inspect?.({ ...image, camera: shotCamera });
 		group.position.set(30, 1, 0); scene.updateMatrixWorld(true);
@@ -210,22 +210,22 @@ test("the facts are read while the scene stands as the frame drew it, through th
 	};
 	setStageScene(scene);
 	try {
-		const inFrame = lightingChecks([], state, { renderFrameBuffer: drawnBy(camera), bounds: () => bounds }).subjects[0].lights[0];
+		const inFrame = (await lightingChecks([], state, { shotFrame: drawnBy(camera), bounds: () => bounds })).subjects[0].lights[0];
 		assert.deepEqual([inFrame.id, inFrame.distanceM, inFrame.side], ["lamp", 2, "side-right"], "the lamp where the frame had it, 2 m to screen right");
-		const after = lightingChecks([], state, { renderFrameBuffer: () => image, bounds: () => bounds }).subjects[0].lights[0];
+		const after = (await lightingChecks([], state, { shotFrame: () => image, bounds: () => bounds })).subjects[0].lights[0];
 		assert.equal(after.distanceM, 30, "a port that does not let the check look is read right after the frame");
 		// the camera rolled half a turn about its lens axis: the frame shows the lamp on the left
 		const rolled = camera.clone();
 		rolled.rotateZ(Math.PI);
 		rolled.updateMatrixWorld(true);
-		assert.equal(lightingChecks([], state, { renderFrameBuffer: drawnBy(rolled), bounds: () => bounds }).subjects[0].lights[0].side, "side-left");
+		assert.equal((await lightingChecks([], state, { shotFrame: drawnBy(rolled), bounds: () => bounds })).subjects[0].lights[0].side, "side-left");
 		// a body the scene cannot be read through: the exposure numbers stay, the rows are left out, and the answer says why
 		const broken = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
 		broken.castShadow = true;
 		broken.raycast = () => { throw new Error("no ray through this one"); };
 		scene.add(broken);
 		addLight(scene, "caster", "point", { x: -2, y: 1, z: 0 }, { intensity: 50, shadow: true });
-		const answer = lightingChecks([], state, { renderFrameBuffer: drawnBy(camera), bounds: () => bounds });
+		const answer = await lightingChecks([], state, { shotFrame: drawnBy(camera), bounds: () => bounds });
 		assert.deepEqual([answer.lightsError, "lights" in answer.subjects[0], typeof answer.meanLuma], ["no ray through this one", false, "number"]);
 	} finally { setStageScene(null); }
 });

@@ -291,8 +291,9 @@ export function createStudioAppBinding(ports) {
 				// and sight lines per shot, the receipt's or targets' shots first (8 at most).
 				const result = { receiptId: receipt?.receiptId ?? null, revision: s.revision, evidenceRevision, stale: evidenceRevision !== s.revision, checks: measured ? { coverage: "current-scene-targets" } : receipt.checks,
 					verification: receipt?.verification ?? null, semanticStatus: "unavailable", visualRefs: [], unsupportedChecks: [], unsupportedReasons: {}, ...(args.checks.includes("framing") ? { geometry: shotGeometryFacts(scene, { first: receipt ? receipt.affectedIds : args.targets, ports: { bounds } }) } : {}) }, reasons = result.unsupportedReasons, verified = [], skipped = [], pending = [];
-				// Lighting is measured from the rendered shot frame (studio-lighting-check.js), never from a receipt.
-				if (args.checks.includes("lighting")) verifyLighting(result, args.targets ?? receipt.affectedIds, scene, measuring);
+				// Lighting is measured from the rendered shot frame (studio-lighting-check.js), never from a receipt. The frame is
+				// the kernel's, read back from the GPU: the check settles with the motion checks below and the answer waits for it.
+				if (args.checks.includes("lighting")) pending.push(verifyLighting(result, args.targets ?? receipt.affectedIds, scene, measuring));
 				for (const check of args.checks.filter(check => !["motion", "lighting"].includes(check) && measured)) {
 					if (!measured.length) { reasons[check] = "No target is an object or character in the current scene."; continue; }
 					try { result.checks[check] = check === "placement" ? placementChecks(measured, scene, { bounds, takes: s.targets }) : framingChecks(measured, scene, { bounds }); }
