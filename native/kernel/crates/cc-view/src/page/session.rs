@@ -90,7 +90,7 @@ impl Studio {
 
 	/// App.jsx FlyControls `getPivot`: the selected object's centre, read with the selection the page rendered last
 	/// (before this event's listeners ran).
-	fn pivot(&self) -> Option<[f64; 3]> {
+	pub(crate) fn pivot(&self) -> Option<[f64; 3]> {
 		let id = self.handles.selected_object_id()?;
 		camera::pivot_of(&self.doc, id)
 	}

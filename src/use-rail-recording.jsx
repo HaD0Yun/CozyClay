@@ -203,8 +203,12 @@ export function useCameraPerformance(options) {
 			divert: (event, shaped) => {
 				const answer = walkEye("input", { events: [shaped] });
 				if (answer?.moved) view.repaint?.();
-				// keys still reach the session and the App (FlyControls never kept them from the App's handler)
-				return event.type.startsWith("key") ? null : { navigating: Boolean(answer?.navigating) };
+				// keys still reach the session and the App (FlyControls never kept them from the App's handler); a press
+				// FlyControls left alone (a plain left press), and the moves and release outside its hold, reach the
+				// session's handles and gizmo as they reached the window's listeners
+				if (event.type.startsWith("key")) return null;
+				const taken = answer?.navigating || answer?.claims?.includes("taken") || event.type === "wheel";
+				return taken ? { navigating: Boolean(answer?.navigating) } : null;
 			},
 		});
 	}

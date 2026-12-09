@@ -238,11 +238,16 @@ fn walk_eye(s: &mut Studio, p: &Value) -> Result<Value, String> {
 		let mut all = all.borrow_mut();
 		match p.get("call").and_then(Value::as_str).unwrap_or("") {
 			"start" => {
-				all.insert(id, EditorEye::from_cam(&s.shot_camera()));
+				// one FlyControls in the page: the fly speed it walks with is the one the editor flies with
+				let mut eye = EditorEye::from_cam(&s.shot_camera());
+				eye.speed = s.eye.speed;
+				all.insert(id, eye);
 				return Ok(Value::Null);
 			}
 			"end" => {
-				all.remove(&id);
+				if let Some(eye) = all.remove(&id) {
+					s.eye.speed = eye.speed;
+				}
 				return Ok(Value::Null);
 			}
 			_ => {}
@@ -253,7 +258,8 @@ fn walk_eye(s: &mut Studio, p: &Value) -> Result<Value, String> {
 		if p.get("call").and_then(Value::as_str) == Some("frame") {
 			controls::fly_controls_frame(eye, true, num(p, "dt"));
 		} else {
-			let ctx = CameraCtx { setup: &s.setup, enabled: true, pivot: None };
+			// App's getPivot: the selection's centre, as the session gives it to the editor's FlyControls
+			let ctx = CameraCtx { setup: &s.setup, enabled: true, pivot: s.pivot() };
 			for e in p.get("events").and_then(Value::as_arr).unwrap_or(&[]) {
 				let c = super::pointer(eye, &crate::oracle::parse_input(e), &ctx);
 				claims.push(Value::str(if c == Claim::Taken { "taken" } else { "passed" }));
