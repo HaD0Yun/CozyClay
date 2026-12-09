@@ -1,12 +1,12 @@
-// What the Studio agent sees of the editor's actions while the lowvis engine is on: one way to move a rig character,
+// What the Studio agent sees of the editor's actions: one way to move a rig character,
 // the motion tool (motion-door.mjs). The old motion actions and the hand-fix actions (HIDDEN_ACTIONS) leave the
 // action index the model reads and the inspect_studio { scope: "actions" } answer, and run_action refuses them. The
 // root-path actions are refused for a rig character; arrange_characters, character.set and patch_elements are refused
 // when they set the pose of a rig character. People are rig figures only (drawn in the look of the launch, src/lowvis/studio/figure.js): the agent cannot add a capsule figure
 // (model proxy-figure) or change a character into one, the actions read lose the capsule fields (that model, posture,
 // castStyle) and the context loses scene.castStyle. A capsule figure the user adds in the editor stays. The tools'
-// internal.invoke is not filtered: the motion tool installs through it. Under the old engine nothing changes.
-import { HIDDEN_ACTIONS, motionEngine } from "./motion-engine.mjs";
+// internal.invoke is not filtered: the motion tool installs through it.
+import { HIDDEN_ACTIONS } from "./motion-engine.mjs";
 import { guideDesk, guideIds, readWithGuides, withGuides } from "./studio-guides.mjs";
 import { normalizeFramingArgs } from "../../src/studio-framing-words.js";
 
@@ -33,14 +33,12 @@ function blockOnly(value) {
 export const visibleActions = rows => (Array.isArray(rows) ? rows.filter(row => !HIDDEN.has(row?.id)).map(blockOnly) : rows);
 
 /**
- * turnAgentView({ env, value, current, invoke }) -> { tools(list) }: under the lowvis engine, drops HIDDEN_ACTIONS from
- * both copies of the turn's action index (value.context.actionIndex, which the model reads, and current.actionIndex,
- * the authoritative read), and tools(list) answers the model-facing Studio tools with the refusals above. Under the old
- * engine both copies stay and tools(list) is the list itself.
+ * turnAgentView({ value, current, invoke }) -> { tools(list) }: drops HIDDEN_ACTIONS from both copies of the turn's
+ * action index (value.context.actionIndex, which the model reads, and current.actionIndex, the authoritative read), and
+ * tools(list) answers the model-facing Studio tools with the refusals above.
  * invoke(name, args): the turn's unfiltered Studio tools, to read the kind of a character the turn's context does not list.
  */
-export function turnAgentView({ env = process.env, value, current, invoke }) {
-	if (motionEngine(env) !== "lowvis") return { tools: list => list };
+export function turnAgentView({ value, current, invoke }) {
 	// A box project (context scene.form "box", src/scene-form.js): people are box persons, capsule figures placed, moved
 	// along their root path and given a posture, with no body motion; the capsule fields stay in view and the motion
 	// tool is refused.

@@ -1,13 +1,13 @@
-import { specIdOf } from '../../motion3/spec-store.js';
+import { specIdOf } from '../../domains/motion/spec-id.js';
 import { savedTakeSource } from '../../domains/motion/take-source.js';
 
 // A take's source (its spec, placement and the scene boxes it was compiled against) runs to
 // ~110k characters a character, and a document read carried it in full wherever a take sits:
 // motion (as take and fullTake), the cast and stage (motionTake) and every saved scene. One read
 // of motion alone answered 460k characters, ~300k tokens a model call for the rest of the turn.
-// A read answers the take's specId instead (motion.compile { base: specId } recompiles it); a
-// character named in ids also gets its spec and placement, never the scene boxes.
-const LEFT_OUT = 'left out of this read: name this character in ids for its spec and placement, or compile { base: specId }';
+// A read answers the take's specId instead; a character named in ids also gets its spec and
+// placement, never the scene boxes.
+const LEFT_OUT = 'left out of this read: name this character in ids for its spec and placement';
 const leftOutScene = scene => `left out (the ${Object.keys(scene?.objects ?? {}).length} scene objects it was compiled against)`;
 
 // A raw take's spec (motion.v4.install) carries its whole track in base64 (~250k characters for 7 s): a read names its size.

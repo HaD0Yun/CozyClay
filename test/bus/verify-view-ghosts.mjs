@@ -48,14 +48,14 @@ test("settings: normalized, clamped, transient; looks fade with distance", () =>
 	assert.deepEqual(input.required, ["mode"]);
 });
 
-test("takeKeyFrames: the spec's keys, held-object keys and skills, ascending", () => {
+test("takeKeyFrames: the spec's keys and held-object keys, ascending; none for a spec that uses skills", () => {
 	const bat = { schema: "cozyclay.take.v3", rig: "y-bot-tpose", spec: { ...SWING_SPEC, objects: { cylinder: { ...SWING_SPEC.objects.cylinder, keys: SWING_KEYS } } } };
 	const keys = takeKeyFrames(bat);
 	assert.deepEqual(keys, [...keys].sort((a, b) => a - b));
 	for (const f of [0, 24, 47, 57, 74]) assert.ok(keys.includes(f), `key frame ${f} in ${keys}`);
 	assert.equal(takeKeyFrames(bat), keys, "cached per take");
 	const idle = { schema: "cozyclay.take.v3", rig: "y-bot-tpose", spec: { schema: "cozyclay.motion-spec.v1", fps: 24, frames: 48, use: [{ skill: "standIdle", args: { at: [0, 0], heading: 0 }, f0: 0 }] } };
-	assert.ok(takeKeyFrames(idle).length > 0, "a skill's keys count");
+	assert.deepEqual(takeKeyFrames(idle), [], "a spec that uses the old engine's skills has none (as the kernel view, cc-view view_ghosts.rs)");
 	assert.deepEqual(takeKeyFrames({ schema: "cozyclay.take.v2" }), []);
 });
 

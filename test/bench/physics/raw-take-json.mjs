@@ -2,15 +2,15 @@
 // document whose character carries a v4 raw take (motionTake.spec.raw). The raw track is in the world frame, so the
 // bone matrices are its fk and the placement plays no part. Objects follow the bench export's rules
 // (export-cozyclay.mjs): a group sits at its root pose, a body at its box centre with the set's axes (a cylinder
-// along x or z loses the turn the bench builder gave it). Lives in src/ with no import from test/: the bench branch
-// calls it.
-import { skeletonFor } from "../../motion3/rigs/index.js";
-import { fk } from "../../motion3/compiler/skeleton.js";
-import { add, apply, mul, T } from "../../motion3/compiler/math.js";
-import { groupsOf } from "../../motion3/scene.js";
-import { trackPose } from "../../motion3/physics-frames.js";
-import { decodeRawTrack } from "./codec.js";
-import { rawOut } from "./literal.js";
+// along x or z loses the turn the bench builder gave it). Moved here from src/motion-v4/track/take-json.js: only this
+// bench calls it.
+import { skeletonFor } from "../../../src/motion3/rigs/index.js";
+import { fk } from "../../../src/motion3/compiler/skeleton.js";
+import { add, apply, mul, T } from "../../../src/motion3/compiler/math.js";
+import { groupsOf } from "../../../src/motion3/scene.js";
+import { trackPose } from "../../../src/motion3/physics-frames.js";
+import { decodeRawTrack } from "../../../src/motion-v4/track/codec.js";
+import { rawOut } from "../../../src/motion-v4/track/literal.js";
 
 const I3 = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 // the turn the bench builder gives a cylinder along X (rotZ -90) or Z (rotX 90)

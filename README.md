@@ -210,7 +210,7 @@ Contribution rules are in [`AGENTS.md`](AGENTS.md). Open pull requests against `
 | [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`, model providers, sessions |
 | [`mcp/README.md`](mcp/README.md) | MCP tools and the live protocol |
 | [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | Every control and where it lives |
-| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | The old motion engine (MCP, `cclay live`, `COZYCLAY_MOTION_ENGINE=old`): motion specs, compile and QA |
+| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | The old motion engine (MCP, `cclay live`): motion specs, compile and QA |
 | [`docs/privacy.md`](docs/privacy.md) | Anonymous telemetry and how to turn it off (`cclay telemetry off`) |
 | [`AGENTS.md`](AGENTS.md) | Contribution rules |
 

@@ -14,7 +14,6 @@ import { initAnalytics } from "./analytics.js";
 import { StudioReadyMark } from "./studio-telemetry.js";
 import { listenForUnboundShortcuts } from "./shortcut-friction.js";
 import { fetchPlaygroundProject, isPlaygroundEmbed, playgroundSceneUrl, stashPlaygroundProject } from "./playground.js";
-import { preloadBodies } from "./motion3/body.js";
 import { installDomMutationGuard } from "./dom-mutation-guard.js";
 import { installLine2RaycastGuard } from "./line2-raycast-guard.js";
 
@@ -50,10 +49,6 @@ async function boot() {
 			</ErrorBoundary>
 		</StrictMode>,
 	);
-	// The motion compiler's body fits are not in the first-load bundle (motion3/body.js): fetch them once
-	// the first screen is up, so a saved take compiled on this thread does not have to wait for them.
-	const idle = globalThis.requestIdleCallback ?? (run => setTimeout(run, 200));
-	idle(() => preloadBodies().catch(error => console.warn("[cozyclay] could not preload the motion body fits", error)));
 }
 
 void boot();

@@ -365,9 +365,9 @@ export function createAgentRunner({ models: suppliedModels, sessionStore, tools 
 
 		const ensureAgent = async (input) => {
 			const { pi, models: registry } = await ensureModels();
-			// Studio: the motion engine and whether this session has the motion tool decide the prompt, once, when the Agent is made (motion-door.mjs);
+			// Studio: whether this session has the motion tool decides the prompt, once, when the Agent is made (motion-door.mjs);
 			// a session without motion_result (a task: the motion tool waits for its motion) reads the motion paragraph without the "started" answer.
-			const activePrompt = input.systemPrompt || (input.surface === "studio" ? await (await import("./studio-motion-reference.mjs")).studioSystemPrompt({ engine: (await import("./motion-engine.mjs")).motionEngine(env), motion: Boolean(input.motionTool), background: (input.tools ?? []).some(tool => tool?.name === "motion_result") }) : systemPrompt);
+			const activePrompt = input.systemPrompt || (input.surface === "studio" ? await (await import("./studio-motion-reference.mjs")).studioSystemPrompt({ motion: Boolean(input.motionTool), background: (input.tools ?? []).some(tool => tool?.name === "motion_result") }) : systemPrompt);
 			const { resolveModel, resolveEffort } = await import("./providers.mjs");
 			const requested = input.model || DEFAULT_MODEL;
 			const slash = requested.indexOf("/");

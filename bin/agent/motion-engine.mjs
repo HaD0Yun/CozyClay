@@ -1,15 +1,10 @@
-// The one place that says which motion engine the Studio agent uses, read from the environment.
-//   COZYCLAY_MOTION_ENGINE=old      the old motion engine comes back; anything else (or unset) is the lowvis engine
+// The motion engine's switches for the Studio agent, read from the environment.
 //   COZYCLAY_MOTION_DIRECT=on       the motion request goes straight to the motion writer
 //   COZYCLAY_MOTION_OFF=pace,turn   engine steps of the lowvis engine switched off by name (src/lowvis/pi/prompt.mjs OFF);
 //                                   body off: a character has no scale or tint in a motion, and one at another scale than 1 is not animated
 //   COZYCLAY_MOTION_MODEL=<id>      the motion writer's model (default claude-opus-5-5); COZYCLAY_MOTION_EFFORT its effort (default medium)
 
 import { OFF as STEPS } from "../../src/lowvis/pi/prompt.mjs";
-import { oldMotionEngine } from "../../src/lowvis/studio/figure.js";
-
-/** "old" only when COZYCLAY_MOTION_ENGINE is "old", else "lowvis" (the judgement is figure.js oldMotionEngine, which the page reads too). */
-export const motionEngine = (env = process.env) => oldMotionEngine(env) ? "old" : "lowvis";
 
 /**
  * The motion writer's model and effort: claude-opus-5-5 at medium unless COZYCLAY_MOTION_MODEL / COZYCLAY_MOTION_EFFORT
@@ -29,9 +24,8 @@ export function motionOff(env = process.env) {
 }
 
 /**
- * The editor actions the Studio agent does not see while the lowvis engine is on (agent-view.mjs): the old motion
- * engine's actions and the hand-fix actions of a rig body. Body motion is the motion tool's work (motion-door.mjs).
- * The editor, MCP and the old engine keep them.
+ * The editor actions the Studio agent does not see (agent-view.mjs): the old motion engine's actions and the hand-fix
+ * actions of a rig body. Body motion is the motion tool's work (motion-door.mjs). The editor and MCP keep them.
  */
 export const HIDDEN_ACTIONS = Object.freeze([
 	"motion.compile", "motion.describe", "motion.report", "motion.keyObject", "motion.fill", "motion.primitive", "motion.qa",

@@ -1,6 +1,6 @@
 // The Studio agent's prompt under the lowvis engine: the animation-mode prompt (studio-prompt.mjs) without its guidance
-// for the old motion engine, plus one paragraph on the motion tool (motion-door.mjs). The old prompt stays as it is,
-// so the old engine comes back byte for byte (studio-motion-reference.mjs studioSystemPrompt).
+// for the old motion engine, plus one paragraph on the motion tool (motion-door.mjs) (studio-motion-reference.mjs
+// studioSystemPrompt).
 // Each cut is named by its first and last words in the old text; a cut whose words are not found throws, so a change
 // to the old text that moves them is caught at the first lowvis turn instead of leaving old guidance in.
 

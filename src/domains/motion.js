@@ -17,7 +17,7 @@ import { PLACEMENT_TRACK, placementRows } from "../motion/placement-keys.js"; im
 import { ensureRangePinState, sameRangePinPreview } from "./motion/motion-range-pin-rules.js";
 import { kernelOpen, rebuildObjectPins } from "../kernel/pose-pick.js";
 
-import { takeSource, normalizeTakeSource, compileTakeSource, renderTakeEdit } from "./motion/take-source.js"; import { applyBaked } from "../motion3/take-baked.js"; import { convertBandKeys } from "../motion/fix-keys.js";
+import { takeSource, normalizeTakeSource, compileTakeSource, renderTakeEdit } from "./motion/take-source.js"; import { applyBaked } from "./motion/take-baked.js"; import { convertBandKeys } from "../motion/fix-keys.js";
 import { sameMotionIntent, emptyMotionLayer, encodeMotionKeys, decodeMotionKeys, encodeRangePins, decodeRangePins, decodeRangePinResiduals } from "./motion/motion-intent-codec.js";
 // Plain intent owns take identities and JSON keys. Decoded buffers and rig
 // preimages are copy-on-record runtime resources, never mutable store values.

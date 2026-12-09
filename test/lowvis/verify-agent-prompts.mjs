@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// The prompts of the Studio agent and the task coordinator under the lowvis engine carry no guidance of the old motion
-// engine (rule 2, rule 3), and the old engine's prompts stay as they are.
+// The prompts of the Studio agent and the task coordinator carry no guidance of the old motion engine (rule 2, rule 3).
 import assert from "node:assert/strict";
 import { studioSystemPrompt } from "../../bin/agent/studio-motion-reference.mjs";
 import { STUDIO_SYSTEM_PROMPT } from "../../bin/agent/studio-prompt.mjs";
@@ -12,7 +11,7 @@ const FORBIDDEN = ["motion.compile", "motion.describe", "motion.fill", "motion.p
 	"skill flip", "compile", "qa.blocking", "specId", "smokeCigarette", "spec.objects", "observations.", "motion.sample", "Key the extremes"];
 
 for (const motion of [true, false]) {
-	const text = await studioSystemPrompt({ engine: "lowvis", motion });
+	const text = await studioSystemPrompt({ motion });
 	assert.deepEqual(FORBIDDEN.filter(token => text.includes(token)), [], `lowvis Studio prompt (motion ${motion})`);
 	assert.doesNotMatch(text, /previsMode|storyboard/i);
 	assert.ok(text.endsWith(`\n\n${motion ? MOTION_TOOL_PARAGRAPH : NO_MOTION_PARAGRAPH}`));
@@ -23,11 +22,9 @@ for (const motion of [true, false]) {
 // the motion tool takes the agent's note; the user's message goes to it by itself (motion-door.mjs)
 assert.match(MOTION_TOOL_PARAGRAPH, /The user's message of this turn reaches the tool by itself, as typed; request is your own note:/);
 assert.doesNotMatch(MOTION_TOOL_PARAGRAPH, /own words/);
-const old = await studioSystemPrompt({ engine: "old" });
-assert.ok(old.startsWith(STUDIO_SYSTEM_PROMPT) && old.includes("<motion-reference>"), "the old engine keeps its prompt and reference");
-console.log("PASS the lowvis Studio prompt has none of the forbidden tokens; the old one keeps its reference");
+console.log("PASS the lowvis Studio prompt has none of the forbidden tokens");
 
-const coordinator = mainSystemPrompt({ engine: "lowvis" });
+const coordinator = mainSystemPrompt();
 for (const token of ["QA problems", "motion.compile", "design_motion", "capsule", "castStyle", "cast style"]) assert.equal(coordinator.includes(token), false, token);
 assert.ok(MAIN_SYSTEM_PROMPT.includes("Carry the project's cast style"), "the old coordinator keeps its cast style");
 assert.match(coordinator, /\n8\. Body motion of rig characters is one task that calls its motion tool/);
@@ -50,7 +47,7 @@ assert.match(MOTION_TOOL_PARAGRAPH, /Once the motion writer has built its first 
 assert.match(MOTION_TOOL_PARAGRAPH, /the motion is still being rewritten and is not installed, and the next motion_result answers the installed result/);
 assert.match(MOTION_TOOL_PARAGRAPH, /At the install a stand-in keeps the look you gave it and is set to the final motion's place and turn, unless you tilted it or attached it to a body; the result's propsSet says per object what the install changed since the draft/);
 for (const gone of ["building", "took a prop", "keeps the size you made it", "top the Studio could not measure", "waits for its result"]) assert.equal(MOTION_TOOL_PARAGRAPH.includes(gone), false, gone);
-for (const motion of [true, false]) assert.ok((await studioSystemPrompt({ engine: "lowvis", motion })).includes(" receipt. Make independent calls in the same turn. People are rig figures"), "the general sentence on calls stays for the lowvis agent");
+for (const motion of [true, false]) assert.ok((await studioSystemPrompt({ motion })).includes(" receipt. Make independent calls in the same turn. People are rig figures"), "the general sentence on calls stays for the lowvis agent");
 assert.match(MOTION_TOOL_PARAGRAPH, /Give a stand-in its look in place with object\.sculpt \{ id, recipe \}/);
 assert.match(MOTION_TOOL_PARAGRAPH, /An edit of such an object answers motionFit/);
 assert.match(MOTION_TOOL_PARAGRAPH, /do not check the body motion again with verify_result\./);
@@ -64,7 +61,7 @@ assert.doesNotMatch(MOTION_TOOL_PARAGRAPH, /once the set and the characters the 
 	assert.doesNotMatch(MOTION_TOOL_PARAGRAPH, /its answer names in used/);
 }
 {
-	const lowvis = await studioSystemPrompt({ engine: "lowvis", motion: true });
+	const lowvis = await studioSystemPrompt({ motion: true });
 	assert.match(lowvis, /\n2\. Staging first, before any camera: the motion tool places the rig characters that move and the objects their bodies use; place the rest of the cast and the set around them\./);
 	assert.match(lowvis, /verify_result checks placement and framing for targets/);
 	assert.ok(STUDIO_SYSTEM_PROMPT.includes("2. Staging first: place and face the cast") && STUDIO_SYSTEM_PROMPT.includes("verify_result checks placement, framing and motion"), "the old prompt keeps both");
@@ -88,7 +85,7 @@ assert.doesNotMatch(MOTION_TOOL_PARAGRAPH, /once the set and the characters the 
 	const { GUIDES } = await import("../../bin/agent/studio-guides.mjs");
 	const { MOTION_TASK_PARAGRAPH } = await import("../../bin/agent/studio-prompt-lowvis.mjs");
 	for (const background of [true, false]) {
-		const text = await studioSystemPrompt({ engine: "lowvis", motion: true, background });
+		const text = await studioSystemPrompt({ motion: true, background });
 		for (const [name, guide] of Object.entries(GUIDES)) for (const sentence of guide.split(/(?<=\.) /).filter(s => !s.includes("SHOT_SIZE"))) {
 			assert.equal(text.includes(sentence), false, `${name} guide sentence left in the prompt: ${sentence}`);
 			// the light guide states what the lighting check measures and its floors (2026-11-30); the old engine's prompt keeps its own words
@@ -115,5 +112,4 @@ assert.match(coordinator, / The task reads the user's message as typed; start wi
 assert.doesNotMatch(coordinator, /repeat it to the user|quoted word for word|a task builds each kind of visible prop|Primitives are for ground/);
 assert.match(coordinator, /\n12\. Scenery: in task instructions name the things and how many, never primitive kinds \(no "cylinder trunk plus cone"\), and leave out ground cover and clutter \(grass, pebbles\) unless the user asks\. A task that only makes new things needs no scope key/);
 assert.ok(MAIN_SYSTEM_PROMPT.includes("Start with the user's request quoted word for word") && MAIN_SYSTEM_PROMPT.includes("a task builds each kind of visible prop"), "the old coordinator keeps its text");
-assert.equal(mainSystemPrompt({ engine: "old" }), MAIN_SYSTEM_PROMPT);
-console.log("PASS the lowvis coordinator prompt has no QA problems, motion.compile or design_motion; the old one is unchanged");
+console.log("PASS the lowvis coordinator prompt has no QA problems, motion.compile or design_motion");

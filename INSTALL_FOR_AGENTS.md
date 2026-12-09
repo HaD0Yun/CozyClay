@@ -137,7 +137,6 @@ Switches, set in the environment of the process that starts the Studio:
 | Variable | Effect |
 | --- | --- |
 | `COZYCLAY_FIGURE=block` | Rig characters are drawn as the block figure instead of the cube figure. |
-| `COZYCLAY_MOTION_ENGINE=old` | The Agent panel uses the old engine (`motion.compile`, its prompt and motion tasks). Rig characters are then drawn as the block figure unless `COZYCLAY_FIGURE` names a look. |
 | `COZYCLAY_MOTION_MODEL`, `COZYCLAY_MOTION_EFFORT` | The motion writer's model and effort (default `claude-opus-5-5`, `medium`). |
 | `COZYCLAY_MOTION_DIRECT=on` | The model picker also lists "Opus 5.5 (lowvis motion)", which sends the request straight to the motion writer. |
 | `COZYCLAY_MOTION_OFF` | Engine steps switched off by name, comma separated: `pace`, `turn`, `tops`, `body`, `balance`, `inside`. |

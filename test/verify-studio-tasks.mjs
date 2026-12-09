@@ -32,7 +32,6 @@ import { doneClaimCorrection, mainContextText } from "../bin/agent/main-agent.mj
 
 const sessionDir = mkdtempSync(join(tmpdir(), "cozyclay-studio-tasks-"));
 process.env.COZYCLAY_AGENT_SESSIONS_DIR = sessionDir;
-process.env.COZYCLAY_MOTION_ENGINE = "old"; // the prompts it checks are the old motion engine's (main-prompt.mjs, studio-prompt.mjs)
 process.on("exit", () => rmSync(sessionDir, { recursive: true, force: true }));
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
@@ -413,7 +412,8 @@ const { objectsFixture } = await import("./bus/objects-fixture.mjs");
 const { dispatchLiveFrame } = await import("../src/live-control.js");
 const { createFakeModel } = await import("./fixtures/fake-model.mjs");
 const { createAgentHandler } = await import("../bin/agent/agent-routes.mjs");
-const { MAIN_SYSTEM_PROMPT } = await import("../bin/agent/main-prompt.mjs");
+const { MAIN_SYSTEM_PROMPT, mainSystemPrompt } = await import("../bin/agent/main-prompt.mjs");
+const COORDINATOR_PROMPT = mainSystemPrompt();
 {
 	const f = objectsFixture(), id = kind => f.store.current.objects.find(o => o.renderer === kind || o.id === kind).id;
 	const ids = { cube: id("cube"), sphere: id("sphere"), cylinder: id("cylinder") }, x = objectId => f.store.current.objects.find(o => o.id === objectId)?.x;
@@ -434,7 +434,7 @@ const { MAIN_SYSTEM_PROMPT } = await import("../bin/agent/main-prompt.mjs");
 	const toolResults = context => context.messages.filter(message => message.role === "toolResult").length;
 	let mainTurns = 0;
 	const step = async context => {
-		if (getCurrentSystemPrompt(context.messages) === MAIN_SYSTEM_PROMPT) {
+		if (getCurrentSystemPrompt(context.messages) === COORDINATOR_PROMPT) {
 			const last = context.messages.at(-1);
 			if (last.role === "user" && said({ messages: [last] }, "Task events arrived")) { mainTurns++; return fauxAssistantMessage([fauxText("두 작업이 모두 끝났어요.")]); }
 			if (last.role === "user") return fauxAssistantMessage([
@@ -516,7 +516,7 @@ async function reloadScenario({ lostWith, reloadKeeps }) {
 	const notes = [], fakeModel = createFakeModel();
 	const lastUser = context => JSON.stringify([...context.messages].reverse().find(message => message.role === "user") ?? {});
 	const step = async context => {
-		if (getCurrentSystemPrompt(context.messages) === MAIN_SYSTEM_PROMPT) {
+		if (getCurrentSystemPrompt(context.messages) === COORDINATOR_PROMPT) {
 			const last = context.messages.at(-1);
 			if (last.role === "user" && lastUser(context).includes("Move the cube")) return fauxAssistantMessage([fauxToolCall("dispatch_task", { title: "cube", instructions: `Move ${cube} to x 1, then to x 2.`, scope: [`object:${cube}`] }, { id: `m-${randomUUID()}` })]);
 			return fauxAssistantMessage([fauxText("알겠어요.")]);
@@ -613,7 +613,7 @@ async function routesFixture(step, taskLimits) {
 	};
 	return { f, commands, post, board, until, close, fakeModel, stream, sessionId };
 }
-const isMain = context => getCurrentSystemPrompt(context.messages) === MAIN_SYSTEM_PROMPT;
+const isMain = context => getCurrentSystemPrompt(context.messages) === COORDINATOR_PROMPT;
 const lastText = context => JSON.stringify(context.messages.at(-1) ?? {});
 // A model that never answers (until the run is aborted): the hang the review's out-of-scope repair caused.
 const hang = options => new Promise(resolve => { if (options?.signal?.aborted) return resolve(); options?.signal?.addEventListener("abort", resolve, { once: true }); setTimeout(resolve, 5000); });

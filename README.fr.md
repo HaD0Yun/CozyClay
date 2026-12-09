@@ -118,7 +118,7 @@ Les règles de contribution sont dans [`AGENTS.md`](AGENTS.md). Ouvrez les pull 
 | Lire | Pour |
 | --- | --- |
 | [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | Installer, lancer et connecter, écrit pour les agents IA |
-| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | L'ancien moteur de mouvement (MCP, `cclay live`, `COZYCLAY_MOTION_ENGINE=old`) : spécifications de mouvement, compilation et QA |
+| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | L'ancien moteur de mouvement (MCP, `cclay live`) : spécifications de mouvement, compilation et QA |
 | [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`, fournisseurs de modèles, sessions |
 | [`mcp/README.md`](mcp/README.md) | Outils MCP et protocole live |
 | [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | Chaque contrôle et où il se trouve |
