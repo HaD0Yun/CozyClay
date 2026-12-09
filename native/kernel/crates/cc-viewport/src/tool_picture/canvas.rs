@@ -5,7 +5,8 @@
 //! along a row, `SUB_ROWS` rows per pixel), then blended source-over in 8 bits, as an antialiased canvas does. A
 //! stroke is the union of its parts, each wound the same way: a convex polygon's outline is the ring between its
 //! outer and inner offsets with mitred corners (the canvas's default join, limit 10), a line is a rectangle with butt
-//! ends, a circle's outline the ring between two circles.
+//! ends, a circle's outline the ring between two circles. A text's outline stroke (`strokeText`, the labels' halo)
+//! is the band within half its width of the glyph sides, each pixel covered by its centre's distance (round joins).
 //!
 //! Changed from the page (THE POLICY: a browser's fonts): text is set in the bundled typeface's outlines (Helvetiker
 //! bold), not the system font's, each character on the system font's advance and capital height (`PAGE_ADVANCE`);
@@ -508,28 +509,71 @@ impl Canvas {
 		self.fill_edges(&edges, paint);
 	}
 
-	/// `strokeText` with `width`: each outline side as a line, each corner rounded.
+	/// `strokeText` with `width`: the band within `width / 2` of the outline, each pixel covered by its centre's
+	/// distance to the nearest outline side (`width / 2 + 0.5 - distance`, clamped to 0..1): round joins and ends.
 	pub fn stroke_text(&mut self, text: &str, x: f64, y: f64, align: Align, width: f64, paint: Paint) {
 		self.record("halo", vec![("v", Value::str(text)), ("x", Value::Num(x)), ("y", Value::Num(y)), ("align", Value::str(align.word())), ("lw", Value::Num(width)), ("style", style(paint))]);
 		let edges = self.glyphs(text, x, y, align);
-		let mut polys = Vec::new();
-		for (a, b) in &edges {
-			polys.extend(segment(*a, *b, width));
-			polys.push(octagon(*a, width / 2.0));
-		}
-		self.fill_polys(&polys, paint);
+		self.band(&edges, width / 2.0, paint);
 	}
-}
 
-fn octagon(c: P, r: f64) -> Vec<P> {
-	let mut out: Vec<P> = (0..8).map(|i| {
-		let a = m::PI / 4.0 * i as f64;
-		[c[0] + r * m::cos(a), c[1] + r * m::sin(a)]
-	}).collect();
-	if signed_area(&out) < 0.0 {
-		out.reverse();
+	/// Blends `paint` over the pixels within `r` of any of `edges` (see `stroke_text`).
+	fn band(&mut self, edges: &[Edge], r: f64, paint: Paint) {
+		if edges.is_empty() || paint.alpha <= 0.0 || !(r > 0.0) {
+			return;
+		}
+		let reach = r + 1.0;
+		let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+		for (a, b) in edges {
+			for p in [a, b] {
+				if !p[0].is_finite() || !p[1].is_finite() {
+					return;
+				}
+				x0 = x0.min(p[0]);
+				x1 = x1.max(p[0]);
+				y0 = y0.min(p[1]);
+				y1 = y1.max(p[1]);
+			}
+		}
+		let (w, h) = (self.width as f64, self.height as f64);
+		let (bx0, bx1) = ((x0 - reach).floor().max(0.0) as usize, (x1 + reach).ceil().min(w).max(0.0) as usize);
+		let (by0, by1) = ((y0 - reach).floor().max(0.0) as usize, (y1 + reach).ceil().min(h).max(0.0) as usize);
+		if bx1 <= bx0 || by1 <= by0 {
+			return;
+		}
+		let bw = bx1 - bx0;
+		let mut cover = vec![0f64; bw * (by1 - by0)];
+		for (a, b) in edges {
+			let (ex0, ex1) = ((a[0].min(b[0]) - reach).floor().max(bx0 as f64) as usize, (a[0].max(b[0]) + reach).ceil().min(bx1 as f64) as usize);
+			let (ey0, ey1) = ((a[1].min(b[1]) - reach).floor().max(by0 as f64) as usize, (a[1].max(b[1]) + reach).ceil().min(by1 as f64) as usize);
+			let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+			let len2 = dx * dx + dy * dy;
+			for py in ey0..ey1 {
+				for px in ex0..ex1 {
+					let (cx, cy) = (px as f64 + 0.5, py as f64 + 0.5);
+					let t = if len2 > 0.0 { (((cx - a[0]) * dx + (cy - a[1]) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+					let (qx, qy) = (a[0] + dx * t - cx, a[1] + dy * t - cy);
+					let c = (r + 0.5 - (qx * qx + qy * qy).sqrt()).clamp(0.0, 1.0);
+					let at = (py - by0) * bw + (px - bx0);
+					if c > cover[at] {
+						cover[at] = c;
+					}
+				}
+			}
+		}
+		for (i, c) in cover.iter().enumerate() {
+			let a = c * paint.alpha;
+			if a <= 0.0 {
+				continue;
+			}
+			let (px, py) = (bx0 + i % bw, by0 + i / bw);
+			let at = (py * self.width as usize + px) * 4;
+			for k in 0..3 {
+				let d = self.rgba[at + k] as f64;
+				self.rgba[at + k] = (paint.rgb[k] * a + d * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
+			}
+		}
 	}
-	out
 }
 
 #[cfg(test)]
@@ -547,6 +591,17 @@ mod tests {
 		assert_eq!(at(&c, 8, 20), 255);
 		c.fill_circle([20.0, 20.0], 5.0, paint("rgba(0, 0, 0, 0.5)"));
 		assert_eq!(at(&c, 20, 20), 128);
+	}
+
+	#[test]
+	fn a_text_halo_covers_a_band_round_the_outline() {
+		let mut c = Canvas::new(40, 20, "#ffffff");
+		c.band(&[([10.0, 10.0], [30.0, 10.0])], 1.5, paint("#000000"));
+		let at = |c: &Canvas, x: usize, y: usize| c.rgba[(y * 40 + x) * 4];
+		// the rows whose centres lie within 1.5 of the side, and half of the next row out
+		assert_eq!((at(&c, 20, 9), at(&c, 20, 10), at(&c, 20, 8), at(&c, 20, 11), at(&c, 20, 12)), (0, 0, 128, 128, 255));
+		// round ends: (31.5, 10.5) is 1.58 from the end (30, 10)
+		assert_eq!((at(&c, 30, 10), at(&c, 31, 10), at(&c, 32, 10)), (0, 148, 255));
 	}
 
 	#[test]
