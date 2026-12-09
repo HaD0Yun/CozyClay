@@ -271,7 +271,7 @@ fn decls() -> Vec<Value> {
 }
 
 /// The motion domain and its commands over the cast of `root`'s active scene (useMotion as App.jsx mounts it).
-fn motion_of(root: &Value, opts: &RunOptions) -> Result<Motion, ProtocolError> {
+pub(super) fn motion_of(root: &Value, opts: &RunOptions) -> Result<Motion, ProtocolError> {
 	super::rigs::clear();
 	super::rest::clear();
 	let scene = scene(root).ok_or_else(|| ProtocolError::new("TARGET_NOT_READY", "The project has no scene."))?;

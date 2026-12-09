@@ -9,3 +9,5 @@ pub mod rigs;
 pub mod drag;
 // the motion domain's remaining page operations: fingers, Auto Pose's write, the range pin panel, key moves (pose-rest)
 pub mod rest;
+// the object range pins' rebuild the page asks after a take change (md-pick)
+pub mod md_pick;

@@ -26,6 +26,7 @@ import { applyRangePin, normalizeRangePin, rangePinTracks, removeRangePinKeys } 
 import { rangePinObjectMatrixAt } from "../range-pin-object-transform.js";
 import { PLACEMENT_TRACK, placementRows } from "../motion/placement-keys.js"; import { createPoseKeys } from "./motion/pose-keys.js";
 import { ensureRangePinState, sameRangePinPreview } from "./motion/motion-range-pin-rules.js";
+import { keyPickedPose, kernelOpen, rebuildObjectPins } from "../kernel/pose-pick.js";
 
 import { takeSource, normalizeTakeSource, compileTakeSource, renderTakeEdit } from "./motion/take-source.js"; import { applyBaked } from "../motion3/take-baked.js"; import { convertBandKeys } from "../motion/fix-keys.js";
 import { characterName } from "../character-name.js";
@@ -146,7 +147,7 @@ export function createMotionDomain(appContext, characters) {
 		removeRangePinKeys(state, pinId); state.pins.delete(pinId); state.pinResiduals.delete(pinId);
 		setRangePinState(id, state);
 	}
-	function bakeRangePin(id, spec, replaceExisting = false, projectionOnly = false) {
+	function bakeRangePin(id, spec, replaceExisting = false) {
 		rigOnly(id, 'ik');
 		const motion = motionFor(id), rig = rigFor(id), resolved = rig && resolveIkRig(rig);
 		if (!motion || !resolved) throw new StudioProtocolError('TARGET_NOT_READY', 'Load a take and rig for this character first.');
@@ -183,9 +184,7 @@ export function createMotionDomain(appContext, characters) {
 		}
 		state.pins.set(pin.id, cloneRangePin(pin));
 		state.pinResiduals.set(pin.id, result.residuals.map(entry => ({ ...entry })));
-		// A reload refreshes only the projected bake; authored edits use the bus.
-		if (projectionOnly) Object.assign(appContext.shared.ikStatesRef.current.get(id), state);
-		else setRangePinState(id, state);
+		setRangePinState(id, state);
 		return { residuals: result.residuals };
 	}
 	function editKeys(id, mutate) {
@@ -304,8 +303,9 @@ export function useMotion(appContext) {
 		return () => { window.removeEventListener('pointerdown', start, true); domain.finishGesture(true); };
 	}, [domain, appContext.shared.activeChar.id]);
 	// IK posing for the active character runs on the kernel's Pose mode (src/kernel/pose-kernel.js): the handle drags,
-	// Apply range, the finger panel's bends, Auto Pose's write, the range pin panel and the timeline's key moves. The
-	// timeline's + key and key delete and a pose keyed over a take run on this motion domain's bus commands. The chains
+	// Apply range, the finger panel's bends, Auto Pose's write, the range pin panel and the timeline's key moves; a pose
+	// keyed over a take and the object pins' rebuild too (src/kernel/pose-pick.js). The timeline's + key and key
+	// delete run on this motion domain's bus commands. The chains
 	// resolved here pose the page's rig at the playhead; ikTick re-renders the timeline markers.
 	const [ikMode, setIkMode] = useState(false);
 	// a drag's solves wait here for its end (a finger slider's release), as one kernel drag
@@ -458,21 +458,24 @@ export function useMotion(appContext) {
 	const rangePinSourceStamp = JSON.stringify([pinLayer.take, appContext.shared.activeChar.id]);
 	// Object-bound pins follow edited prop transforms and paths, as in the
 	// source branch. Rebuilding derived keys must not create an undo entry.
+	// The kernel rebuilds them (src/kernel/pose-pick.js rebuildObjectPins: pins on a removed object lose their keys,
+	// the others bake again on the object as it stands now) and the live IK state takes what it answers. The page's
+	// scene kernel opens after the project: the rebuild waits for it.
 	useEffect(() => {
 		if (!motion || !ikChains || rangePinRebuildRef.current === rangePinSourceStamp) return;
-		const timer = setTimeout(() => {
+		let timer = null;
+		const rebuild = () => {
+			if (!kernelOpen(appContext)) { timer = setTimeout(rebuild, 150); return; }
 			rangePinRebuildRef.current = rangePinSourceStamp;
 			const state = ensureRangePinState(appContext.shared.ikStateRef.current);
-			for (const pin of [...state.pins.values()].filter(pin => pin.target.space === "object")) {
-				if (!appContext.shared.sceneObjects.some(object => object.id === pin.target.objectId)) {
-					removeRangePinKeys(state, pin.id);
-					state.pinResiduals.set(pin.id, []);
-				} else {
-					try { domain.bakeRangePin(appContext.shared.activeChar.id, pin, false, true); }
-					catch { /* A prop can be unavailable while its transform remounts. */ }
-				}
-			}
-		}, 150);
+			if (![...state.pins.values()].some(pin => pin.target.space === "object")) return;
+			const live = rebuildObjectPins(appContext);
+			if (!live) return;
+			if (live.reset) Object.assign(state, createIkState());
+			state.keys = decodeMotionKeys(live.keys); state.tracked = new Set(live.tracked);
+			state.pins = decodeRangePins(live.pins); state.pinResiduals = decodeRangePinResiduals(live.pinResiduals);
+		};
+		timer = setTimeout(rebuild, 150);
 		return () => clearTimeout(timer);
 	}, [rangePinSourceStamp, ikChains]);
 
@@ -609,12 +612,13 @@ export function useMotion(appContext) {
 	}
 
 	/** With IK mode on over a loaded take, a pose pick is a CORRECTION, not a replacement: ik.applyPose writes the saved
-	 * pose on the rig and bakes every IK part into a full-body key at the current frame. The take survives, and the key
-	 * blends back into the clip outside its window exactly like a dragged key would. Returns false when there is nothing
-	 * to key against so the caller can fall through to the plain pose-apply path. */
+	 * pose on the rig and bakes every IK part into a full-body key at the current frame, on the page's scene kernel
+	 * (src/kernel/pose-pick.js keyPickedPose). The take survives, and the key blends back into the clip outside its
+	 * window exactly like a dragged key would. Returns false when there is nothing to key against so the caller can
+	 * fall through to the plain pose-apply path. */
 	function ikApplyPoseAsKey(pose) {
 		if (!appContext.shared.activeRig || !motion || !appContext.storeDomain('motion')) return false;
-		appContext.storeDomain('motion').run('ik.applyPose', { characterId: appContext.shared.activeChar.id, frame: appContext.shared.tlFrame, pose });
+		keyPickedPose(appContext, pose);
 		return true;
 	}
 
