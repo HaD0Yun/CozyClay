@@ -102,18 +102,10 @@ impl Studio {
 		scene::draw_at(&self.doc, self.frame, &cams, &self.setup, &self.show())
 	}
 
-	/// The shot envelope with the cast where it stands at each frame (camera-direction.js `createShotSubjectSampler`:
-	/// root-path.js `placementAt`; the take's aim point and the parent carry are not ported, so x and z are the
-	/// placement's and y the row's).
+	/// The shot envelope with the cast where its takes, placements, routes and carries put it at each frame
+	/// (App.jsx `playbackScene`: camera-direction.js `createShotSubjectSampler`, `castAimPoint`, `castBodyPoints`).
 	pub fn shot_scene(&self) -> camera::shot_camera::ShotScene {
-		camera::shot_camera::ShotScene::with_placement(self.scene(), &|row, frame| {
-			let p = scene::root_path::placement_at(row, frame);
-			let y = match row.get("y") {
-				None | Some(Value::Null) => 0.0,
-				Some(v) => v.as_f64().unwrap_or(f64::NAN),
-			};
-			camera::shot_camera::Placed { x: p.x, y, z: p.z, rot: p.rot }
-		})
+		camera::stage_canvas_rigs::playback_shot_scene(self.scene())
 	}
 
 	/// The shot camera at the playhead from the one the page holds (MoveRig, FollowCamRig).

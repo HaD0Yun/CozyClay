@@ -346,7 +346,9 @@ fn material(m: &Material, kind: &str, info: &cc_view::scene::ItemInfo, part: Opt
 	if program == "src/material-look.js#lookMaterial" {
 		if let Some(part) = part {
 			let look = cc_gpu::material_look::LookInput::from(part);
-			let mut lm = cc_gpu::material_look::look_mat(&look, None);
+			// the part's coplanar depth rank (tintSculpt: the offset cc-view kept on the material)
+			let rank = ubool(uniforms, "polygonOffset", false).then(|| (ufloat(uniforms, "polygonOffsetFactor", 0.0) as f64, ufloat(uniforms, "polygonOffsetUnits", 0.0) as f64));
+			let mut lm = cc_gpu::material_look::look_mat(&look, rank);
 			if tint {
 				lm.color = [1.0; 3];
 			}

@@ -274,3 +274,22 @@ Wiring left to the join (files the lane does not own):
   sprite carries the halo map (`list.rs`), and cozykernel's stills and video take `export::export_list` (the lettering
   of text cards). Stills of the picture corpus against the JS (box, Vulkan, 690 frames): pass 47 before and after,
   mean of means 30.30 to 29.42, 151 frames closer, 15 farther by at most 0.34.
+
+## Lane view-subjects (round 024f): camera aim over moving subjects, coplanar depth, look-dependent fill lights
+
+- Bound: the picture chain (`cc-viewport` `picture::shot_scene`) and the session (`page/session.rs` `shot_scene`,
+  bind-playback's `session-shot-scene.patch`) read the shot envelope of `camera::stage_canvas_rigs::playback_shot_scene`:
+  the cast where its takes, placements, routes and carries put it (`castAimPoint`, `castBodyPoints`). Before, both read
+  placements only, so rail and follow shots over a moving cast aimed at the placement.
+- The cast the shot rigs read is carried as the page carries it on open (`stage_canvas_rigs::carried_over`, figure.js
+  `carriedOver` with scenes.js `createSceneStage`): a rig character of a stage stored without `figureBody` (or with
+  another body) gets the scale that stands it as large as before in the launched look.
+- `scene/coplanar_depth.rs` is ported (was a stub): `depth_ranks` (coplanarDepthRanks) and `conflicts`
+  (coplanarConflicts). SetProps (`scene/props.rs`) gives a ranked primitive and every part of a ranked sculpt the
+  polygon offset `-rank` (depthRankProps, tintSculpt); `cc-viewport` `list.rs` keeps it on a sculpt part's look. This
+  supersedes the line "coplanar-depth.js ranks" under "Not ported" in `crates/cc-view/src/scene/PORT-scene.md`.
+- `scene/room.rs` `stage_lights` aims the fill and rim by the finish look's bands (stage-finish-surface.js
+  `aimFillLight`): at themselves under bands, at the origin otherwise; `scene/build.rs` passes the bands of the look its
+  passes draw (the view setting's default, toon), so the viewport's list is unchanged until the session knows the form
+  and the setting; `picture.rs` still aims them for its own look (`aim_fill_lights`).
+- Measures and limits: `024f/fix-view-subjects-diff.md`.

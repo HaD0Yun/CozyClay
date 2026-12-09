@@ -37,11 +37,29 @@ const CHEST: f64 = 0.75;
 const HIPS_TO_CHEST: f64 = 0.35;
 const DEG: f64 = cc_doc::math::PI / 180.0;
 
-/// What the shot rigs read of the cast (use-shot-camera-tracks.js `buildSubjectState`'s `cast`): the characters,
-/// the objects, the timeline, and the take each character plays (`clipOf`: the active character's `motion`, the
-/// others' `sessionMotion`, both installed from the document's `motionTake`).
+/// figure.js `carriedOver(row, stored, look)` with this page's look the launched one (`LAUNCHED_LOOK_BODY`): a stored
+/// character row whose scale is of the body `stored` (the stage's `figureBody`; absent: the rig's own body, 1) as a
+/// row of the launched look. scenes.js `createSceneStage` carries every row so when the page takes a document, so the
+/// cast the shot rigs read stands as large as the Studio draws it. A character of another model, or a row of the same
+/// body, is the row itself (per-model code in the JS, ported as it is: rules 1, 2).
+pub fn carried_over(row: &Value, stored: Option<&Value>) -> Value {
+	let from = stored.and_then(Value::as_f64).filter(|s| s.is_finite() && *s > 0.0).unwrap_or(1.0);
+	let to = super::framing::LAUNCHED_LOOK_BODY;
+	if from == to || row.get("model").and_then(Value::as_str) != Some("x-bot-tpose") {
+		return row.clone();
+	}
+	let scale = row.get("scale").and_then(Value::as_f64).filter(|s| s.is_finite()).unwrap_or(1.0);
+	let mut out = row.clone();
+	out.set("scale", Value::Num(scale * from / to));
+	out
+}
+
+/// What the shot rigs read of the cast (use-shot-camera-tracks.js `buildSubjectState`'s `cast`): the characters as
+/// the page holds them (`carried_over` the stage's `figureBody`), the objects, the timeline, and the take each
+/// character plays (`clipOf`: the active character's `motion`, the others' `sessionMotion`, both installed from the
+/// document's `motionTake`).
 pub struct Cast<'a> {
-	pub characters: &'a [Value],
+	pub characters: Vec<Value>,
 	pub objects: &'a [Value],
 	pub frame_count: f64,
 	pub takes: Vec<Option<crate::scene::character_playback::Take>>,
@@ -49,14 +67,15 @@ pub struct Cast<'a> {
 
 impl<'a> Cast<'a> {
 	pub fn of(scene: &'a Value) -> Cast<'a> {
-		let characters = scene.path(&["stage", "characters"]).and_then(Value::as_arr).unwrap_or(&[]);
+		let stored = scene.path(&["stage", "figureBody"]);
+		let characters: Vec<Value> = scene.path(&["stage", "characters"]).and_then(Value::as_arr).unwrap_or(&[]).iter().map(|c| carried_over(c, stored)).collect();
 		let objects = scene.get("objects").and_then(Value::as_arr).unwrap_or(&[]);
 		let frame_count = scene.path(&["shotDocument", "frameCount"]).and_then(Value::as_f64).unwrap_or(1.0);
 		let takes = characters.iter().map(|c| c.get("motionTake").filter(|m| !m.is_null()).and_then(crate::scene::character_playback::compile_take_source)).collect();
 		Cast { characters, objects, frame_count, takes }
 	}
 
-	fn take_of(&self, id: &str) -> Option<(&'a Value, Option<&crate::scene::character_playback::Take>)> {
+	fn take_of(&self, id: &str) -> Option<(&Value, Option<&crate::scene::character_playback::Take>)> {
 		let i = self.characters.iter().position(|c| c.get("id").and_then(Value::as_str) == Some(id))?;
 		Some((&self.characters[i], self.takes[i].as_ref()))
 	}
@@ -133,7 +152,7 @@ pub fn playback_shot_scene(scene: &Value) -> super::shot_camera::ShotScene {
 		let yaw_deg_of = |shot: &Value| -> f64 {
 			// subjectsCenter(state.at(shot, shot.startFrame)).rot
 			let start = shot.get("startFrame").and_then(Value::as_f64).unwrap_or(0.0);
-			let subjects = super::framing::shot_subjects(Some(shot), cast.characters, active, cast.objects);
+			let subjects = super::framing::shot_subjects(Some(shot), &cast.characters, active, cast.objects);
 			subjects.first().map_or(0.0, |c| place(c, start).rot)
 		};
 		let aim_at = |id: &str, frame: f64| cast_aim_point(id, frame, &cast);
@@ -278,7 +297,7 @@ pub fn cast_body_points(id: &str, frame: f64, cast: &Cast) -> Option<Vec<[f64; 3
 /// take v3 body (or the shot names none).
 pub fn shot_subject_bodies(frame: f64, cast: &Cast, shots: &[Value], active: Option<&str>) -> Option<Vec<[f64; 3]>> {
 	let shot = super::cuts::shot_at_frame(shots, frame);
-	let subjects = super::framing::shot_subjects(shot, cast.characters, active, cast.objects);
+	let subjects = super::framing::shot_subjects(shot, &cast.characters, active, cast.objects);
 	if subjects.is_empty() {
 		return None;
 	}

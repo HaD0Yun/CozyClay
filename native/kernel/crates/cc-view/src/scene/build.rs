@@ -18,7 +18,9 @@ pub fn graph_at(doc: &Value, frame: u32, show: &EditorShow) -> Graph {
 	let scene = doc.get("scene").unwrap_or(&Value::Null);
 	let stage = scene.get("stage").unwrap_or(&Value::Null);
 	let mut graph = Graph::new();
-	super::room::stage_lights(&mut graph, stage, show.light_theme, show.grid);
+	// the fill and rim aim as the look the list draws (`finish_look::passes`: the view setting's default) sets them
+	let bands = cc_gpu::composite::look_for(None, super::finish_look::TOON_DEFAULT).and_then(cc_gpu::finish::finish_look).is_some_and(|l| matches!(l.surface, cc_gpu::finish::Surface::Bands { .. }));
+	super::room::stage_lights(&mut graph, stage, show.light_theme, show.grid, bands);
 	graph.mark_part("lights");
 	let lighting = stage.get("lighting");
 	let sky = lighting.and_then(|l| l.get("sky")).map_or(true, Value::is_null);

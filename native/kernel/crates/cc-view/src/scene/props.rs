@@ -72,12 +72,22 @@ fn look_transmits(object: &Value) -> bool {
 	active && object.get("material").and_then(Value::as_str) == Some("glass")
 }
 
-/// JS `Primitive`: each kind built with its base on the local floor.
-fn primitive(graph: &mut Graph, parent: usize, kind: &str, object: &Value) {
+/// primitive-look.js `depthRankProps(rank)` (and shared-sculpt.js `tintSculpt`'s offset): a ranked part's material
+/// is pulled toward the camera by a polygon offset of `-rank` (coplanar_depth.rs).
+fn with_depth_rank(mut mat: Mat, rank: u32) -> Mat {
+	if rank > 0 {
+		let r = -(rank as f64);
+		mat.params.extend([("polygonOffset".to_string(), Value::Bool(true)), ("polygonOffsetFactor".to_string(), Value::Num(r)), ("polygonOffsetUnits".to_string(), Value::Num(r))]);
+	}
+	mat
+}
+
+/// JS `Primitive`: each kind built with its base on the local floor; `depth_rank` its coplanar depth rank.
+fn primitive(graph: &mut Graph, parent: usize, kind: &str, object: &Value, depth_rank: u32) {
 	let side = if kind == "plane" { "double" } else { "front" };
 	let cast = !look_transmits(object);
 	let color = object.get("autoColor").filter(|v| !v.is_null()).or(object.get("color")).cloned().unwrap_or(Value::Null);
-	let mat = clay(&color, side);
+	let mat = with_depth_rank(clay(&color, side), depth_rank);
 	let (geometry, position, rotation, shadows) = match kind {
 		"sphere" => (g::sphere_geometry(0.5, 28, 18), [0.0, 0.5, 0.0], None, (cast, true)),
 		"cylinder" => (g::cylinder_geometry(0.5, 0.5, 1.0, 26, "CylinderGeometry"), [0.0, 0.5, 0.0], None, (cast, true)),
@@ -99,7 +109,7 @@ fn primitive(graph: &mut Graph, parent: usize, kind: &str, object: &Value) {
 /// group's (an empty geometry stands in, filled by cc-viewport from cc-shape); the material is the picture group's (lookMaterial, or
 /// autoFlat under auto-colour). A part drawn through light (a preset whose physical transmission is above 0: glass)
 /// casts no shadow.
-fn sculpt(graph: &mut Graph, parent: usize, object: &Value) {
+fn sculpt(graph: &mut Graph, parent: usize, object: &Value, depth_rank: u32) {
 	let auto = object.get("autoColor").filter(|v| match v {
 		Value::Null => false,
 		Value::Bool(b) => *b,
@@ -135,6 +145,7 @@ fn sculpt(graph: &mut Graph, parent: usize, object: &Value) {
 				Mat::new(kind, "src/material-look.js#lookMaterial", vec![("material", Value::str(preset)), ("finish", field("finish")), ("color", field("color")), ("size", field("size"))])
 			}
 		};
+		let mat = with_depth_rank(mat, depth_rank);
 		let cast = !(auto.is_none() && preset == "glass");
 		let scatter = d.part.get("shape").and_then(Value::as_str) == Some("scatter");
 		let gid = graph.geometry(g::Geometry::pending("shape"));
@@ -329,6 +340,8 @@ pub fn set_props(graph: &mut Graph, scene: &Value, frame: f64, show: &EditorShow
 	let tracks = Tracks(&tracks_owned);
 	let selected = show.selection.iter().find_map(|s| s.strip_prefix("object:")).map(str::to_string);
 	let set = graph.add(Graph::ROOT, Node::group());
+	// SetProps: the coplanar depth ranks of the authored records
+	let depth_ranks = super::coplanar_depth::depth_ranks(authored);
 	let mut placed: Vec<(&Value, usize)> = Vec::new();
 	for object in authored {
 		if is_effectively_hidden(object, authored, characters) {
@@ -416,9 +429,9 @@ pub fn set_props(graph: &mut Graph, scene: &Value, frame: f64, show: &EditorShow
 			"effect" => effect_marker(graph, gid, object),
 			"cutout" => cutout(graph, gid, object),
 			"mesh" => todo!("screen-scene: imported mesh (ImportedMesh; no reader, interface need 6)"),
-			"sculpt" => sculpt(graph, gid, object),
+			"sculpt" => sculpt(graph, gid, object, super::coplanar_depth::rank_of(&depth_ranks, object.get("id"))),
 			"text" => text_object(graph, gid, object),
-			k @ ("cube" | "sphere" | "capsule" | "cylinder" | "cone" | "plane") => primitive(graph, gid, k, object),
+			k @ ("cube" | "sphere" | "capsule" | "cylinder" | "cone" | "plane") => primitive(graph, gid, k, object, super::coplanar_depth::rank_of(&depth_ranks, object.get("id"))),
 			_ => {}
 		}
 		// placeObjectLook's glow (the light's half is placed with the light above)
