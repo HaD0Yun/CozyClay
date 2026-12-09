@@ -514,7 +514,7 @@ pub fn stage_pass(name: &str) -> Option<crate::frame::Pass> {
 			("tone".into(), Param::Int(tone_constant(d.tone) as i32)),
 			("exposure".into(), Param::Float(d.exposure as f32)),
 			("beauty".into(), Param::Bool(false)),
-			("outlines".into(), Param::Bool(false)),
+			("outlines".into(), Param::Bool(true)),
 		],
 	})
 }

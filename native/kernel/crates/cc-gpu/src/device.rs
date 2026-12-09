@@ -726,7 +726,16 @@ impl GpuRenderer {
 				Ok(mut d) => {
 					if d.program.is_lit() {
 						// applySurfaceLook leaves the editor's own layers (poser, gizmo) alone: furniture is ViewOnly
-						if let Some(sp) = surface_params.filter(|_| list.items[e.item].layer != Layer::ViewOnly) {
+						// a page program's own userData (the deck's surfaceFill, surfaceLampStock: room.jsx) as applySurfaceLook reads it
+						let own_params = match (m, surface) {
+							(Material::Program { uniforms, .. }, Some(s)) if s.get("bands").is_some() && uniforms.iter().any(|(k, _)| k == "surfaceFill" || k == "surfaceLampStock") => {
+								let fill = uniforms.iter().find(|(k, _)| k == "surfaceFill").and_then(|(_, v)| if let Param::Float(x) = v { Some(*x as f64) } else { None });
+								let stock = uniforms.iter().any(|(k, v)| k == "surfaceLampStock" && matches!(v, Param::Bool(true)));
+								Some(crate::surface_look::SurfaceSet { defines: crate::surface_look::surface_defines(Some(s), crate::surface_look::Own { surface_fill: fill, surface_lamp_stock: stock }), ..Default::default() }.params())
+							}
+							_ => None,
+						};
+						if let Some(sp) = own_params.or(surface_params).filter(|_| list.items[e.item].layer != Layer::ViewOnly) {
 							d.params[11] = sp[0];
 							d.params[12] = sp[1];
 							d.params[13][0] = sp[2][0];
@@ -818,7 +827,7 @@ impl GpuRenderer {
 		let cam_pos = [list.camera.world[12] as f64, list.camera.world[13] as f64, list.camera.world[14] as f64];
 		for (i, (e, d)) in draws.iter().enumerate() {
 			let world = m64(&list.items[e.item].transform);
-			write_object(&mut object_bytes[i * OBJECT_SLOT as usize..], &world, &view);
+			write_object(&mut object_bytes[i * OBJECT_SLOT as usize..], &world, &view, list.items[e.item].receive_shadow);
 			write_params(&mut material_bytes[i * MATERIAL_SLOT as usize..], &d.params);
 		}
 		if let Some(d) = &bg_entry {
@@ -830,7 +839,7 @@ impl GpuRenderer {
 				world[13] = cam_pos[1];
 				world[14] = cam_pos[2];
 			}
-			write_object(&mut object_bytes[i * OBJECT_SLOT as usize..], &world, &view);
+			write_object(&mut object_bytes[i * OBJECT_SLOT as usize..], &world, &view, true);
 			write_params(&mut material_bytes[i * MATERIAL_SLOT as usize..], &d.params);
 		}
 		let object_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("objects"), contents: &object_bytes, usage: wgpu::BufferUsages::UNIFORM });
@@ -1555,7 +1564,7 @@ fn lights_group_with(device: &wgpu::Device, layouts: &Layouts, info: &[u8], data
 	})
 }
 
-fn write_object(out: &mut [u8], world: &order::M, view: &order::M) {
+fn write_object(out: &mut [u8], world: &order::M, view: &order::M, receive_shadow: bool) {
 	let mv = order::mul(view, world);
 	let nm = order::normal_matrix(&mv);
 	let mut o = Vec::with_capacity(256);
@@ -1568,7 +1577,8 @@ fn write_object(out: &mut [u8], world: &order::M, view: &order::M) {
 		o.extend_from_slice(&0f32.to_le_bytes());
 	}
 	let mirrored = (order::determinant(world) < 0.0) as u32;
-	for x in [mirrored, 0, 0, 0] {
+	// flags.y: receiveShadow false (shadow::WGSL `cozy_light_shadow` reads it: three's `receiveShadow` uniform)
+	for x in [mirrored, (!receive_shadow) as u32, 0, 0] {
 		o.extend_from_slice(&x.to_le_bytes());
 	}
 	out[..o.len()].copy_from_slice(&o);

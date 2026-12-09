@@ -15,6 +15,7 @@ import { pageReady, readChrome, readDoc, readSetup, readStart, readState } from 
 import { pageAdapter } from "./page-adapter.js";
 import { installAll } from "./bind/index.js";
 import { installPoseKernel } from "./pose-kernel.js";
+import { subscribeViewportTools, viewportTools } from "../viewport-tools.js";
 
 let installs = 0;
 
@@ -200,6 +201,15 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 	raf = globalThis.requestAnimationFrame?.(tick) ?? 0;
 	const resized = () => send(relayout());
 	globalThis.addEventListener("resize", resized);
+	// the viewport tools (viewport-tools.js): the session's ruler follows the page's measure toggle
+	let tools = { ...viewportTools() };
+	const toolsChanged = () => {
+		const next = viewportTools();
+		const events = Object.keys(next).filter(name => next[name] !== tools[name]).map(name => ({ type: "tool", name, on: Boolean(next[name]) }));
+		tools = { ...next };
+		if (events.length) send(events);
+	};
+	const stopTools = subscribeViewportTools(toolsChanged);
 
 	const cameras = () => {
 		if (!last) return null;
@@ -266,6 +276,7 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		globalThis.removeEventListener("keyup", onKey, { capture: true });
 		globalThis.removeEventListener("blur", onBlur);
 		globalThis.removeEventListener("resize", resized);
+		stopTools();
 		document.removeEventListener("pointerlockchange", onLockChange);
 		if (raf) globalThis.cancelAnimationFrame?.(raf);
 		unbind?.();

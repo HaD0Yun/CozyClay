@@ -135,14 +135,15 @@ pub fn picture_draw(doc: &Value, picture: &Picture) -> Result<(DrawList, Report)
 	// nothing selected, no grid view; the light UI theme (the recorded pages': 31 of 31 studio-lit captures carry its
 	// hemisphere ground)
 	let show = EditorShow::default();
-	let draw = cc_view::scene::draw_at(&vdoc, picture.frame, &cams, &setup, &show);
-	let (mut list, report) = gpu_list(&draw, scene);
-	object_light_shadows(&mut list, &draw, scene, picture.frame);
-	// the capture camera's layers: an item is in the picture when it is on a layer the camera draws
+	let mut draw = cc_view::scene::draw_at(&vdoc, picture.frame, &cams, &setup, &show);
+	// the capture camera's layers: an item is in the picture when it is on a layer the camera draws (set on cc-view's
+	// items, one per info, before `gpu_list` turns a scatter part into one item per instance)
 	let mask = cc_gpu::capture::capture_layers(SHOT_CAMERA_LAYERS);
-	for (item, info) in list.items.iter_mut().zip(&draw.info) {
+	for (item, info) in draw.list.items.iter_mut().zip(&draw.info) {
 		item.layer = if info.layers & mask != 0 { Layer::Both } else { Layer::ViewOnly };
 	}
+	let (mut list, report) = gpu_list(&draw, scene);
+	object_light_shadows(&mut list, &draw, scene, picture.frame);
 	list.layer = Layer::PictureOnly;
 	// the effects' particles and ribbons (EffectsLayer, the picture group's; cc-view draws only their editor markers):
 	// crate cc-gpu's effect meshes of the document's emitters at the frame, in the Studio's take (the shot document's

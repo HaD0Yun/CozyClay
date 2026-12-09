@@ -41,11 +41,11 @@ pub fn set_figure_body(body: Option<f64>) {
 
 /// figure.js bodyScale of a row as the page holds it after loading: scenes.js createSceneStage carries a row stored
 /// under another look's body over to the page's look (carriedOver: scale x stored / page body), then bodyScale
-/// multiplies the page's look body back in. The page draws the cube look (cc-view CUBE_BODY).
+/// multiplies the page's look body back in: the launched look's body (cc-view figure.rs `look_body`).
 fn body_scale(entry: &cc_doc::json::Value) -> f64 {
 	use cc_doc::json::Value;
 	const LOOK_RIG: &str = "x-bot-tpose";
-	let to = cc_view::scene::stage_characters::CUBE_BODY;
+	let to = cc_view::scene::figure::look_body(cc_view::scene::figure::launched().as_deref());
 	let from = FIGURE_BODY.with(|b| b.get()).filter(|b| b.is_finite() && *b > 0.0).unwrap_or(1.0);
 	let rig = entry.get("model").and_then(Value::as_str) == Some(LOOK_RIG);
 	let scale = entry.get("scale").and_then(Value::as_f64).filter(|s| s.is_finite()).unwrap_or(1.0);

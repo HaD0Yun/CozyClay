@@ -21,5 +21,5 @@ export function setViewportTool(name, value) {
 	emit();
 }
 export function toggleViewportTool(name) { setViewportTool(name, !current[name]); }
-function subscribeViewportTools(listener) { listeners.add(listener); return () => listeners.delete(listener); }
+export function subscribeViewportTools(listener) { listeners.add(listener); return () => listeners.delete(listener); }
 export function useViewportTools() { return useSyncExternalStore(subscribeViewportTools, viewportTools, () => DEFAULTS); }

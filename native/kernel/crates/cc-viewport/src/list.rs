@@ -356,6 +356,11 @@ fn material(m: &Material, kind: &str, info: &cc_view::scene::ItemInfo, part: Opt
 			if let Material::Standard { base, .. } | Material::Physical { base, .. } = &mut out {
 				base.vertex_colors = vertex_colors;
 			}
+			// a glow on the record (object-glow.js forEachGlowMesh sets emissive and its intensity on the part's look)
+			if let (Some(Param::Vec3(c)), Material::Standard { emissive, emissive_intensity, .. } | Material::Physical { emissive, emissive_intensity, .. }) = (uniform(uniforms, "emissive"), &mut out) {
+				*emissive = *c;
+				*emissive_intensity = ufloat(uniforms, "emissiveIntensity", 1.0);
+			}
 			if let Some(p) = &lm.pattern {
 				let id = patterns.iter().find(|(n, _)| *n == p.pattern).map(|(_, id)| *id).or_else(|| {
 					let t = cc_gpu::material_look::pattern_texture(p.pattern)?;
@@ -364,8 +369,14 @@ fn material(m: &Material, kind: &str, info: &cc_view::scene::ItemInfo, part: Opt
 					patterns.push((p.pattern, id));
 					Some(id)
 				});
-				if let Some(m) = id.and_then(|id| cc_gpu::stage_set::pattern_material(&out, p, id)) {
+				if let Some(mut m) = id.and_then(|id| cc_gpu::stage_set::pattern_material(&out, p, id)) {
 					count(&mut report.kinds, "lookMaterial pattern");
+					// the preset's sheenRoughness, which frame.rs's Physical does not carry (cc-gpu device.rs reads it)
+					if let Material::Program { uniforms, .. } = &mut m {
+						if lm.sheen > 0.0 {
+							uniforms.push(("sheenRoughness".into(), cc_gpu::frame::Param::Float(lm.sheen_roughness as f32)));
+						}
+					}
 					return m;
 				}
 			}

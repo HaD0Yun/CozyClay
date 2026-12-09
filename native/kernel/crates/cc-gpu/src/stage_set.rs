@@ -304,9 +304,16 @@ pub fn bind_capture(cap: &crate::trace::Capture, doc: Option<&Value>, list: &mut
 				} else {
 					continue;
 				};
-				let Some(p) = look_mat(&look, None).pattern else { continue };
+				let lm = look_mat(&look, None);
+				let Some(p) = lm.pattern else { continue };
 				let Some(map) = pattern_texture_in(list, &mut made, p.pattern) else { continue };
-				let m = pattern_material(&list.materials[old.0 as usize], &p, map);
+				let mut m = pattern_material(&list.materials[old.0 as usize], &p, map);
+				// the preset's sheenRoughness, which frame.rs's Physical does not carry (device.rs reads it)
+				if let Some(Material::Program { uniforms, .. }) = &mut m {
+					if lm.sheen > 0.0 {
+						uniforms.push(("sheenRoughness".into(), Param::Float(lm.sheen_roughness as f32)));
+					}
+				}
 				if m.is_some() {
 					patterns += 1;
 				}

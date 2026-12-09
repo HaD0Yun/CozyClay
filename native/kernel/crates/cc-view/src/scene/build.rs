@@ -190,7 +190,8 @@ pub fn draw_at(doc: &Value, frame: u32, cams: &ViewCams, _setup: &Setup, show: &
 								opacity: m.param("opacity").and_then(Value::as_f64).unwrap_or(1.0) as f32,
 								transparent: m.param("transparent").and_then(Value::as_bool).unwrap_or(false),
 								side: f::Side::Front,
-								blend: f::Blend::Normal,
+								// three's material.blending (object-glow.js's halo: AdditiveBlending)
+								blend: if m.param("blending").and_then(Value::as_str) == Some("additive") { f::Blend::Additive } else { f::Blend::Normal },
 								depth_test: m.param("depthTest").and_then(Value::as_bool).unwrap_or(true),
 								depth_write: m.param("depthWrite").and_then(Value::as_bool).unwrap_or(true),
 								alpha_test: 0.0,
@@ -215,7 +216,9 @@ pub fn draw_at(doc: &Value, frame: u32, cams: &ViewCams, _setup: &Setup, show: &
 					visible: true,
 					cast_shadow: node.cast_shadow,
 					receive_shadow: node.receive_shadow,
-					outline: false,
+					// stage-finish.js noLine's marks: an item that takes no ink (the finish reads it when its pass says
+					// `outlines`, cc_gpu::finish::stage_pass)
+					outline: !node.user.iter().any(|(k, v)| ((k == "noInk" || k == "beautyOnly") && v.as_bool() == Some(true)) || k == "cutoutTexture"),
 					render_order: node.render_order,
 					layer: if node.layers & 1 != 0 { f::Layer::Both } else { f::Layer::ViewOnly },
 				});
@@ -298,6 +301,13 @@ fn stage_look(list: &mut f::DrawList, stage: &Value, show: &EditorShow) {
 	if let Some(id) = a.environment.as_ref().and_then(Value::as_str) {
 		if let Some(m) = hdr(id) {
 			list.ext.environment_source = Some(m.1.clone());
+		}
+	}
+	// no built-in map: the look's own environment (stage-environment.js environmentSpec, stage-sky.jsx), when it has
+	// one; its intensity and turn are the atmosphere's (set above)
+	if list.ext.environment_source.is_none() {
+		if let Some(e) = cc_gpu::pmrem::stage_environment(stage, show.light_theme, show.grid) {
+			list.ext.environment_source = Some(e.source);
 		}
 	}
 }
