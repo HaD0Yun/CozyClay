@@ -117,8 +117,8 @@ const HUMAN_KERNEL_SHAPES = edited(HUMAN_KERNEL_MOVING, SHAPES_EDITS, "shapes");
 // Effects (lane lang-effect): the human project's instruction with effect(), which writes the effect record the Studio's
 // effect tools store (object.add kind "effect", object.set effect), its fields named as the Studio's own declaration
 // names them, taken at run time (studio-elements.js object.effect; root rule 2: no advice of the kernel's own). What a
-// picture draws is what the kernel draws (rule 7): the plan, shot pictures, sheets and videos are the Studio's pictures
-// drawn on the GPU, sculpt parts and effects included (the plan from above since lane plan-picture).
+// picture draws is what the kernel draws (rule 7): shot pictures, sheets and videos are the Studio's pictures drawn on
+// the GPU, sculpt parts and effects included; the plan is the Studio's plan diagram of the records (lane plan).
 import { elementByPath } from "../../src/studio-elements.js";
 const EFFECT_NOTE = elementByPath("object.effect").note;
 const effectFields = (() => {
@@ -127,7 +127,7 @@ const effectFields = (() => {
 	return named(EFFECT_NOTE.slice(start + 2, end), [["preset: ", "kind "], ["wind {x,y,z}", "wind (x, y, z)"], ["area {x,y,z}", "area (x, y, z)"], ["(rotX 90 aims +Z)", "(turn=(90, 0, 0) aims +Z)"]]);
 })();
 const EFFECT_EDITS = [
-	[" The kernel measures and draws a thing that is not all boxes as its bounding box.", " The kernel measures a thing that is not all boxes by its bounding box; the plan, shot pictures, sheets and videos draw its parts."],
+	[" The kernel measures and draws a thing that is not all boxes as its bounding box.", " The kernel measures a thing that is not all boxes by its bounding box; shot pictures, sheets and videos draw its parts."],
 	["\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;", `\n  e = effect(kind, at=(x, z) or (x, y, z) or a thing, turn=deg or (rx, ry, rz), key=value ...)   an effect as the Studio's effect tools store it, a thing of no size: ${effectFields}. kind loads its defaults and the keys override them, each in its range (a value outside is refused); the record stores the merged numbers. The plan, shot pictures, sheets and videos draw it where it is at each frame (pin, with); no fact measures it.\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;`],
 ];
 const HUMAN_KERNEL_EFFECTS = edited(HUMAN_KERNEL_SHAPES, EFFECT_EDITS, "effects");

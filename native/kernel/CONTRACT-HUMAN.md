@@ -964,3 +964,24 @@ stage(preset=, keep=[...], keyLight=(x, y, z), intensity=, warmth=, color=, sky=
   so a scene word would be behaviour the page does not have); text objects; kits; imported files; rail and follow
   cameras; a key's ease; a person's hidden, model, subject and identity picture; grasp sockets; a shot caption and
   target model; the location picture; `collisionPolicy: avoid`.
+
+## Lane plan (round 024h): the plan is the Studio's plan diagram
+
+Supersedes "Lane plan-picture: the plan drawn by the installed pictures" for the plan (the sheet, a shot and a given
+camera are unchanged). `render { view: "plan" }`, `eval look=plan`, `frames { view: "plan" }` and
+`cozykernel video --view plan` draw the picture the Studio's agent reads as its top view: `src/plan-diagram.js`
+(`capture_plan_png`, verify_result visual "plan"), ported one to one in
+`cc-viewport/src/tool_picture/plan_diagram.rs` and drawn on the CPU by `tool_picture/canvas.rs`: the grid with its
+metre labels, each shown object's footprint (largest first, a group's members in its hue) with its name, each shown
+person as a circle with its facing and its name, every shot camera's wedge (the current shot's filled, its label
+with the side of the action line), and the current shot's action line with its length; the legend. It is drawn from
+the records of the active scene: stored places (a take does not move a footprint or a circle), the shot under the
+frame as the current shot, the frame's export camera as that shot's camera (the page's live shot camera under the
+playhead), every other shot from its first key. The framing fits every footprint, person and camera with a 1.5 m
+margin, at least 6 m deep, at most 30 m across (then centred on the cast and cameras).
+
+What it does not draw that the Studio's does: the blocked sight lines (the occluder rows, which need the page's posed
+bounds of each subject). The text is set in the bundled typeface on the page font's advances (a browser's fonts are
+not the kernel's). The notMeasured rows and the human instruction no longer say that the plan draws parts, effects or
+figures: shot pictures, sheets and videos do. A kernel without installed pictures (WASM, the kernel's tests) still
+refuses the plan with UNSUPPORTED. See PORT-BIND.md, "Lane plan (round 024h)".

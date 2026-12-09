@@ -1,10 +1,10 @@
 //! What the kernel's pictures draw of the records it does not measure, as the `notMeasured` rows say it (rule 7).
 //! Language lane `lang-effect`.
 //!
-//! Every picture the kernel draws is the Studio's picture of the document: the plan from above, a shot, each tile of a
+//! Every picture through a camera the kernel draws is the Studio's picture of the document: a shot, each tile of a
 //! sheet and a video (cozykernel, the document through cc-view's draw list on cc-gpu: a sculpt's parts as cc-shape
-//! builds them, an effect's particles as src/effects/simulate.js places them; lane plan-picture moved the plan there
-//! from a diagram of boxes). The rows of `Document::uninterpreted` (and crate cc-body's) were written when the kernel
+//! builds them, an effect's particles as src/effects/simulate.js places them). The plan is the Studio's plan diagram
+//! of the records (lane plan: footprints, names, cast circles, shot cameras), so no row names it. The rows of `Document::uninterpreted` (and crate cc-body's) were written when the kernel
 //! drew only that diagram; here each row that said "not drawn" (an effect, a sculpt, any other object, a figure, a shot
 //! with no key) says what the pictures draw.
 //! Every sentence is read from the record's own fields; no kind of effect or shape has a sentence of its own (the
@@ -15,10 +15,9 @@ use cc_doc::Value;
 
 /// The renderer of an effect record (src/effects/effect-record.js `EFFECT_KIND`).
 pub const EFFECT_RENDERER: &str = "effect";
-/// Who draws the pictures, as every sentence here names them.
-const PICTURES: &str = "the plan, shot pictures, sheets and videos (cozykernel, on the GPU)";
-/// Who draws the pictures through a shot's camera (the plan looks from above, through no shot).
-const THROUGH_SHOTS: &str = "shot pictures, sheets and videos (cozykernel, on the GPU)";
+/// Who draws the pictures, as every sentence here names them: the pictures through a camera (the plan is the
+/// Studio's plan diagram of the records, not a picture of what is drawn).
+const PICTURES: &str = "shot pictures, sheets and videos (cozykernel, on the GPU)";
 
 /// `isEffectivelyHidden(record, objects, [])` (src/object-hidden.js): the record or an object above it is hidden (as
 /// the effects' simulation reads it, effectSceneOf).
@@ -150,7 +149,7 @@ pub fn told(doc: &Document, rows: Vec<Uninterpreted>) -> Vec<Uninterpreted> {
 				}
 				// a shot no key poses: the pictures through it take the shot camera's preset framing
 				// (shot_camera.rs `seed_shot_camera`, ShotRig's `medium` around the active figure)
-				"shot" if u.reason == NO_KEY_SHOT => format!("no camera key: its camera is not sampled and its framing not measured; {THROUGH_SHOTS} draw it through the shot camera's preset framing (medium, around the active figure), which no key moves"),
+				"shot" if u.reason == NO_KEY_SHOT => format!("no camera key: its camera is not sampled and its framing not measured; {PICTURES} draw it through the shot camera's preset framing (medium, around the active figure), which no key moves"),
 				_ => return u,
 			};
 			Uninterpreted { reason, ..u }

@@ -1,8 +1,8 @@
 //! `cozykernel video`: the frames of a view handed to ffmpeg as raw video through a pipe, in frame order, with no
 //! picture file between. A view through a shot camera (a shot, the shot that owns each frame, the whole timeline) is
 //! the Studio's picture: each frame's draw list from the document (cc-viewport picture.rs) drawn by cc-gpu's pass
-//! graph (`Renderer::render_range` into a `capture::RawSink`, RGBA rows top first); the plan is the same picture from
-//! above (cc-viewport tool_picture.rs). ffmpeg is an outside program found on the PATH; the encoding is the one the box harness gives
+//! graph (`Renderer::render_range` into a `capture::RawSink`, RGBA rows top first); the plan is the Studio's plan
+//! diagram of each frame, drawn on the CPU (cc-viewport tool_picture/plan_diagram.rs). ffmpeg is an outside program found on the PATH; the encoding is the one the box harness gives
 //! numbered PNG frames: H.264 (libx264, crf 20, preset veryfast) in yuv420p, or MPEG-4 part 2 (q 3) when this ffmpeg
 //! lists no libx264 encoder.
 //!
@@ -55,8 +55,6 @@ fn encoder() -> Option<(&'static str, Vec<&'static str>)> {
 /// Each frame's draw list from the document; the first refusal kept with its kind for the answer.
 struct Lists<'a> {
 	doc: &'a Value,
-	/// the kernel's document: the plan's frame at each frame
-	kernel_doc: &'a cc_doc::Document,
 	view: View,
 	width: u32,
 	height: u32,
@@ -66,17 +64,7 @@ struct Lists<'a> {
 
 impl FrameSource for Lists<'_> {
 	fn frame(&mut self, frame: u32) -> Result<DrawList, GpuError> {
-		let view = match &self.view {
-			View::Plan(_) => match cc_kernel::plan_frame(self.kernel_doc, frame, self.width, self.height) {
-				Ok(fit) => View::Plan(Some(fit)),
-				Err(e) => {
-					let said = GpuError(e.message.clone());
-					self.refusal.get_or_insert(e);
-					return Err(said);
-				}
-			},
-			other => other.clone(),
-		};
+		let view = self.view.clone();
 		export_list(self.doc, &Picture { frame, view, width: self.width, height: self.height, toon: self.toon }).map(|(list, _, _)| list).map_err(|e| {
 			let error = match e {
 				Refused::NotFound(m) => KernelError::new(ErrorCode::NotFound, m),
@@ -112,8 +100,10 @@ pub fn video_file(flags: &Flags) -> i32 {
 	let doc = session.document();
 	// the view as the frames command reads it (cc-kernel's view_of): plan, timeline, a shot by script name or id, or
 	// the shot that owns each frame
+	// the plan: the Studio's plan diagram, drawn on the CPU (no picture chain); its frames go through `view` unused
+	let plan = flags.get("view") == Some("plan");
 	let view = match (flags.get("view"), flags.get("shot")) {
-		(Some("plan"), _) => View::Plan(None),
+		(Some("plan"), _) => View::Shot(None),
 		(Some("timeline"), _) => View::Timeline,
 		(None | Some("shot"), Some(shot)) => View::Shot(Some(session.record_id(shot))),
 		(None | Some("shot"), None) => View::Shot(None),
@@ -139,9 +129,11 @@ pub fn video_file(flags: &Flags) -> i32 {
 		return refused("INVALID_ARGUMENT", "at most 28800 frames");
 	}
 	// the device before ffmpeg: a machine without a GPU is refused before any file is begun
-	let pictures = cc_cli::pictures::GpuPictures::new();
-	if let Err(e) = cc_cli::pictures::with_renderer(|_| Ok(())) {
-		return refused(e.code.as_str(), &e.message);
+	let mut pictures = cc_cli::pictures::GpuPictures::new();
+	if !plan {
+		if let Err(e) = cc_cli::pictures::with_renderer(|_| Ok(())) {
+			return refused(e.code.as_str(), &e.message);
+		}
 	}
 	let Some((name, codec)) = encoder() else { return refused("IO", "ffmpeg did not run: it is not on the PATH") };
 	let size = format!("{width}x{height}");
@@ -167,8 +159,15 @@ pub fn video_file(flags: &Flags) -> i32 {
 	let drawn: Result<u32, KernelError> = {
 		let Some(pipe) = ffmpeg.stdin.take() else { return refused("IO", "ffmpeg took no input") };
 		let mut pipe = std::io::BufWriter::with_capacity(1 << 20, pipe);
-		let drawn = {
-			let mut lists = Lists { doc: &doc.root, kernel_doc: doc, view: view.clone(), width, height, toon, refusal: None };
+		let drawn = if plan {
+			let t = std::time::Instant::now();
+			let drawn = pictures.draw_plans(&doc.root, from, to, width, height, &mut |_, rgba| pipe.write_all(rgba).map_err(|e| KernelError::new(ErrorCode::Io, format!("the encoder stopped taking frames: {e}")))).map(|_| to - from + 1);
+			timing = (drawn.as_ref().copied().unwrap_or(0), t.elapsed().as_secs_f64() * 1000.0);
+			let ask = cc_kernel::PictureAsk { view: cc_kernel::PictureView::Plan, from, to, width, height, toon };
+			cc_cli::pictures::log(&cc_kernel::Pictures::info(&pictures), &ask, &drawn.as_ref().map(|_| ()).map_err(Clone::clone));
+			drawn
+		} else {
+			let mut lists = Lists { doc: &doc.root, view: view.clone(), width, height, toon, refusal: None };
 			let mut sink = RawSink::new(&mut pipe);
 			let range = cc_cli::pictures::with_renderer(|r| r.render_range(&mut lists, from, to, fps as f32, Target { width, height }, &mut sink).map_err(|e| KernelError::new(ErrorCode::Io, e.0)));
 			let drawn = match (range, lists.refusal) {
@@ -179,7 +178,7 @@ pub fn video_file(flags: &Flags) -> i32 {
 				(Err(_), Some(first)) => Err(first),
 				(Err(e), None) => Err(e),
 			};
-			let ask = cc_kernel::PictureAsk { view: match &view { View::Timeline => cc_kernel::PictureView::Timeline, View::Shot(Some(id)) => cc_kernel::PictureView::Shot(id.clone()), View::Plan(_) => cc_kernel::PictureView::Plan, _ => cc_kernel::PictureView::ShotAtFrame }, from, to, width, height, toon };
+			let ask = cc_kernel::PictureAsk { view: match &view { View::Timeline => cc_kernel::PictureView::Timeline, View::Shot(Some(id)) => cc_kernel::PictureView::Shot(id.clone()), _ => cc_kernel::PictureView::ShotAtFrame }, from, to, width, height, toon };
 			cc_cli::pictures::log(&cc_kernel::Pictures::info(&pictures), &ask, &drawn.as_ref().map(|_| ()).map_err(Clone::clone));
 			drawn
 		};

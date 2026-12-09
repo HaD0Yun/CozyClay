@@ -16,9 +16,6 @@ use cc_measure::{Fact, FactKind, MeasureOptions};
 
 pub mod base64;
 mod png;
-// where the plan looks: the frame the kernel's plan was fitted to (lane plan-picture)
-mod plan;
-pub use plan::plan_frame;
 // the agent's contact sheet: tiles of the installed pictures laid out with their frame numbers (lane plan-picture)
 pub mod sheet;
 pub use sheet::{encode_png, Image};
@@ -451,7 +448,8 @@ impl Session {
 
 	/// `render { view?, shot?, frame?, frames?, camera?, fade?, only?, width, height, toon? }` -> `{ width, height,
 	/// png }` (base64). Every picture is the Studio's picture of the document, drawn by the pictures the binary installed
-	/// (`set_pictures`: cozykernel draws them with cc-gpu): the plan from above, a shot (`shot`, the shot that owns the
+	/// (`set_pictures`: cozykernel draws them, with cc-gpu but for the plan, the Studio's plan diagram drawn on its CPU):
+	/// the plan, a shot (`shot`, the shot that owns the
 	/// frame), each tile of a `sheet` (laid out by sheet.rs) and a given camera (`view: "camera"`, renderFrameBuffer's
 	/// view: `camera { eye, quaternion, fovDeg, near?, far? }`, `fade` records drawn see-through, `only` the records drawn
 	/// alone). A build without them refuses it.
@@ -607,8 +605,8 @@ impl Session {
 }
 
 /// What a picture of the Studio looks through (CONTRACT-HUMAN.md 6.1): a shot by record id, the shot that owns each
-/// frame, the whole timeline (a frame no shot owns through the camera held from the shot before it), the plan from
-/// above, or a camera the caller gives.
+/// frame, the whole timeline (a frame no shot owns through the camera held from the shot before it), the plan (the
+/// Studio's plan diagram), or a camera the caller gives.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PictureView {
 	Shot(String),
@@ -667,7 +665,7 @@ pub fn draw_pictures(doc: &Document, ask: &PictureAsk, take: &mut dyn FnMut(u32,
 	check_range(ask.from, ask.to)?;
 	PICTURES.with(|p| match p.borrow_mut().as_mut() {
 		Some(pictures) => pictures.draw(doc, ask, take),
-		None => Err(KernelError::new(ErrorCode::Unsupported, "this build of the kernel draws no pictures (the plan, a shot, a sheet, a video): the native binary cozykernel draws them on its GPU")),
+		None => Err(KernelError::new(ErrorCode::Unsupported, "this build of the kernel draws no pictures (the plan, a shot, a sheet, a video): the native binary cozykernel draws them (the plan on its CPU, the others on its GPU)")),
 	})
 }
 
