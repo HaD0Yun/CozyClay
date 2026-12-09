@@ -13,7 +13,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import * as THREE from "three";
 import { buildSculptGroup } from "../../src/sculpt-geometry.js";
-import { contactGaps } from "../../src/lowvis/studio/gaps.js";
+import { contactGaps } from "./drawn-measures.mjs";
 import { auxOf, contactsOf, gapLine, gapsOf, probesOf } from "../../src/lowvis/studio/contacts.js";
 import { turnMotionDoor } from "../../bin/agent/motion-door.mjs";
 import { bodiesOf, turnFitView } from "../../bin/agent/motion-fit.mjs";

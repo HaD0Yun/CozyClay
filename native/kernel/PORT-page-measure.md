@@ -36,7 +36,8 @@ wasm-bindgen --target web --no-typescript --out-dir ../../src/kernel/viewport ta
 
 The page-facts measure (`PORT-page-facts.md`) with the picture rig refused (`--no-rig`: the page's request for
 `src/viewport-three-mount.js` fails, so nothing three.js draws exists): 87 saved projects, two frames each, ten
-answers per frame, against the three.js page of the 024f base. The counts are in the lane's handoff.
+answers per frame, against the three.js page of the tree this lane started from (the picture rig mounted). Counts
+in the Review section below.
 
 ## Not ported, and behaviour kept as the JS has it
 
@@ -46,3 +47,24 @@ answers per frame, against the three.js page of the 024f base. The counts are in
   clones the mounted rig as it stands): ported as it is.
 - `tops` and `parts` walk the group's children with no test of the group's own visibility (tops.js meshesOf): ported
   as it is.
+
+## Review
+
+Measured against the base tree's page with its three.js picture rig mounted (the JS original), numbers within
+1e-5 relative, text exact:
+
+- The page-facts measure with the rig refused on the lane's page: every answer kind this lane binds (bounds, relations,
+  inView, geometry, placement, framing, boxPerson, tops, gaps) the same on all 174 (project, frame) pairs; lighting
+  differs on all 174 (the shot frame for the lighting check is still drawn by three.js; another lane's).
+- With the rig mounted (as the page loads today) the lane's page answers all 1,740 the same as the base (rule 10).
+- A widened probe (every visible object: 64 points over its own box, 27 columns at three heights, three closed solids
+  on the first six; tops with `topsOf`; a missing object; restHeight of sit, lie and stand over a grid and at four
+  headings; rig bounds at four frames and moved, turned and scaled; a carried box on six attach bones and none):
+  1,044 of 1,044 answers the same, 134,144 point distances, 56,592 columns, 2,910 solid gaps, 39,696 rests, 1,590
+  rig bounds, 1,908 attach frames among them.
+
+The tests that drew their own three.js stage and measured it with the deleted functions now measure it with a
+test-only copy of them (`test/lowvis/drawn-measures.mjs`: objectTops, contactGaps) or, for the App binding, a
+stand-in of `measureKernel` over the fixture's rigs; the two tests of the deleted functions themselves
+(`verify-first-hit.mjs`, `verify-object-tops.mjs`) are deleted. `shareContactMeasurements` (motion/ik.js), whose only
+caller was the deleted rig clone, is deleted.

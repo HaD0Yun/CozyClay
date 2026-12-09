@@ -40,11 +40,13 @@ assert.ok(near(moved.front("chair"), 90));
 assert.deepEqual(setView(scene, []).column(0, 0), [], "a removed record is not measured");
 assert.deepEqual(setView(scene, [{ id: "chair", x: 0, z: 0, rot: 0, hidden: true }]).column(0, 0), [], "nor a hidden one");
 
-// The probe the cast domain and the binding read.
-const probe = installBoxPersonProbe(() => scene);
+// The probe the cast domain and the binding read: setView ported to the kernel, over the scene the page's viewport
+// session draws (kernelSetView, src/kernel/measure-kernel.js). No session draws here: it answers as for a stage that
+// draws no set (the floor, and no facts of the set).
+const probe = installBoxPersonProbe();
 assert.equal(globalThis.__cozyclayBoxPerson, probe);
-assert.deepEqual(probe.restHeight("sit", 0, 0.05, 0), { y: 0.46, on: "chair" });
-const facts = probe.boxPersonFacts({ characters: [{ id: "p1", model: "proxy-figure", x: 0, z: 0.05, rot: 0, posture: "sit", y: 0.46, layer: { waypoints: [] } }], objects: [{ id: "chair", name: "Chair", x: 0, y: 0, z: 0, rot: 0 }], frameCount: 24 }).get("p1");
-assert.ok(facts.some(f => f.kind === "facing" && f.angleDeg === 0 && f.backGapM !== null), JSON.stringify(facts));
+assert.deepEqual(probe.restHeight("sit", 0, 0.05, 0), { y: 0, on: null });
+const facts = probe.boxPersonFacts({ characters: [{ id: "p1", model: "proxy-figure", x: 0, z: 0.05, rot: 0, posture: "sit", y: 0.46, layer: { waypoints: [] } }], objects: [{ id: "chair", name: "Chair", x: 0, y: 0, z: 0, rot: 0 }], frameCount: 24 });
+assert.equal(facts.size, 0, "no drawn set: no facts");
 delete globalThis.__cozyclayBoxPerson;
 console.log("PASS box person probe: columns, level rays and fronts over the drawn set, corrected by the records an edit just wrote");

@@ -1,8 +1,8 @@
 // A Studio turn for the draft tests (verify-motion-draft*.mjs): the real motion door, runMotion, studioScene, installClip
 // and turnFitView, an editor made of the Studio's own object reducers (src/scene-objects.js, src/commands/object-sculpt.js),
-// flat tops measured by the Studio's own tops.js over the box meshes a record draws, and a scripted motion writer whose
-// compiles the real engine builds and which the test steps one at a time. No one-box shortcut: a record's size is what
-// the Studio computes from its parts.
+// flat tops measured as the Studio measures them (drawn-measures.mjs) over the box meshes a record draws, and a
+// scripted motion writer whose compiles the real engine builds and which the test steps one at a time. No one-box
+// shortcut: a record's size is what the Studio computes from its parts.
 import * as THREE from "three";
 import { createMotionDoor } from "../../bin/agent/motion-door.mjs";
 import { turnFitView } from "../../bin/agent/motion-fit.mjs";
@@ -12,7 +12,7 @@ import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
 import { serializeClip } from "../../src/lowvis/clip.js";
 import { addStandIn, installClip, standInOf } from "../../src/lowvis/studio/install.js";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
-import { objectTops } from "../../src/lowvis/studio/tops.js";
+import { objectTops } from "./drawn-measures.mjs";
 import * as O from "../../src/scene-objects.js";
 import { madeArgs } from "../../src/object-made.js";
 

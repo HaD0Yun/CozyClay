@@ -1,17 +1,16 @@
 #!/usr/bin/env node
-// A prop's drawn parts: what the Studio measures of a drawn object (src/lowvis/studio/tops.js objectParts, parts.js),
+// A prop's drawn parts: what the Studio measures of a drawn object (src/lowvis/studio/tops.js, measured by the kernel; parts.js),
 // what the motion tool sets on the writer's scene (src/lowvis/pi/shapes.mjs), the words that aim a hand, a foot, a hold,
 // a ride and a seat at a part (src/lowvis/engine-simple/parts.js), a body standing on the drawn tops, and the rows that
 // tell the gaps to the parts and the depth inside them (src/lowvis/pi/gaps.mjs, inside.mjs). Every scene here is made up
 // for this test; no object kind or part name has a word of its own.
 import "./block-figure.mjs"; // the block figure's numbers (figure.js: the launch names the look)
 import assert from "node:assert/strict";
-import * as THREE from "three";
 import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
 import { partBoxes, partDistance, resolveParts } from "../../src/lowvis/engine-simple/parts.js";
 import { SEAT_UP } from "../../src/lowvis/engine-simple/posture.js";
 import { MAX_PARTS, mergeParts, propParts } from "../../src/lowvis/studio/parts.js";
-import { objectParts, withTops } from "../../src/lowvis/studio/tops.js";
+import { withTops } from "../../src/lowvis/studio/tops.js";
 import { createCompileTool } from "../../src/lowvis/pi/compile-tool.mjs";
 import { sceneShapes } from "../../src/lowvis/pi/shapes.mjs";
 import { systemPrompt } from "../../src/lowvis/pi/prompt.mjs";
@@ -76,41 +75,21 @@ const cart = extra => ({ id: "cart", size: BOX, at: [0, 0.5, 0], parts: PARTS, .
 	console.log("ok propParts: a box is its own shape, a part off the box stays, no parts for a turned square box");
 }
 {
-	// what the Studio draws: a seat box and a bar (a capsule turned to lie along X), the object placed, turned and scaled
-	const group = new THREE.Group();
-	const seat = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.3)); seat.position.set(-0.2, 0.6, 0); seat.userData.sculptPart = "seat";
-	const bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.015, 0.6, 4, 8)); bar.position.set(0.6, 0.9, 0); bar.rotation.z = Math.PI / 2; bar.name = "bar";
-	const tilted = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.04)); tilted.position.set(0.5, 0.5, 0); tilted.rotation.z = 0.35;
-	group.add(seat, bar, tilted);
-	group.position.set(2, 0, 1); group.rotation.y = Math.PI / 6; group.scale.setScalar(1.5);
-	const parts = objectParts(group);
-	assert.deepEqual(parts.map(b => b.name), ["seat", "bar", "part"]);
-	near(parts[0].at, [-0.3, 0.9, 0], 1e-6, "the seat in the object's own frame, its scale applied");
-	near(parts[0].size, [0.9, 0.15, 0.45], 1e-6, "the seat's sides");
-	near(parts[1].size, [0.945, 0.045, 0.045], 1e-3, "the bar along X: told square, sides in the frame's order");
-	assert.equal(parts[1].turn, undefined);
-	near(parts[2].turn, [0, 0, 20.1], 0.05, "a strut that leans keeps its turn");
-	assert.deepEqual(objectParts(null), []);
-	// names: an empty sculpt part id falls to the mesh's name, a second "part" is part_2 and never the name another mesh has, a long name is cut
-	const named = new THREE.Group(), mesh = (name, x, part) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1)); m.position.set(x, 0.05, 0); m.name = name; if (part !== undefined) m.userData.sculptPart = part; named.add(m); };
-	mesh("", 0); mesh("part_2", 0.2); mesh("", 0.4); mesh("wing", 0.6, ""); mesh("x".repeat(60), 0.8);
-	assert.deepEqual(objectParts(named).map(b => b.name), ["part", "part_2", "part_3", "wing", "x".repeat(40)]);
-	console.log(`ok objectParts: ${JSON.stringify(parts)}`);
 	// describe { parts: true } answers after the page has drawn two more frames (an object changed just before is measured
-	// as drawn now); { tops: true } and a plain describe answer at once, as before
-	const scene = new THREE.Scene(), row = { id: "o1", renderer: "sculpt" };
-	group.userData.sceneObjectId = "o1"; scene.add(group);
-	const describe = withTops(() => ({ objects: [row] }), () => scene), frames = [], had = globalThis.requestAnimationFrame;
+	// as drawn now); { tops: true } and a plain describe answer at once. The measures are the kernel's, of the scene the
+	// page's viewport session draws (src/kernel/measure-kernel.js); here no session draws: every row answers [] as the
+	// stage answers an object it does not draw
+	const row = { id: "o1", renderer: "sculpt" };
+	const describe = withTops(() => ({ objects: [row] })), frames = [], had = globalThis.requestAnimationFrame;
 	assert.deepEqual(describe({}), { objects: [row] });
-	assert.ok(Array.isArray(describe({ tops: true }).objects[0].tops), "tops: at once");
+	assert.deepEqual(describe({ tops: true }).objects[0].tops, [], "tops: at once");
 	globalThis.requestAnimationFrame = run => { frames.push(run); return frames.length; };
 	const asked = describe({ parts: true });
 	assert.ok(asked instanceof Promise && frames.length === 1, "parts: a promise that waits for a frame");
-	group.remove(tilted); // the stage changes before it has drawn: the answer is of the stage as drawn after
 	frames.shift()(); assert.equal(frames.length, 1, "and for a second frame"); frames.shift()();
-	assert.deepEqual((await asked).objects[0].parts.map(b => b.name), ["seat", "bar"], "measured after the frames");
+	assert.deepEqual((await asked).objects[0].parts, [], "measured after the frames");
 	globalThis.requestAnimationFrame = had;
-	assert.equal((await describe({ parts: true })).objects[0].parts.length, 2, "outside a page: no frame to wait for");
+	assert.deepEqual((await describe({ parts: true })).objects[0].parts, [], "outside a page: no frame to wait for");
 	console.log("ok describe { parts }: measured after two frames of the page; tops and the plain answer at once");
 }
 

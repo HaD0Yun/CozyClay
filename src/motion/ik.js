@@ -47,18 +47,6 @@ const contactJointFor = (normalized) => {
 	return undefined;
 };
 
-/** Copy one rig's measured contact radii/heights onto another rig that shares
- * its bind pose (a skeleton clone). The measurement reads bind-pose geometry
- * only, so the numbers are identical and re-scanning every skinned vertex per
- * clone is pure waste: studioBounds clones the rig per query (#413). */
-export function shareContactMeasurements(from, to) {
-	if (!from || !to || from === to) return;
-	const radii = contactRadiusCache.get(from);
-	const heights = contactHeightCache.get(from);
-	if (radii && !contactRadiusCache.has(to)) contactRadiusCache.set(to, radii);
-	if (heights && !contactHeightCache.has(to)) contactHeightCache.set(to, heights);
-}
-
 function pointSegmentDistance(point, start, end) {
 	const segment = end.clone().sub(start);
 	const lengthSq = segment.lengthSq();
