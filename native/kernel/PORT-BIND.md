@@ -625,7 +625,9 @@ and the session's fly frames have no delta), the framing commit a look-through f
   the picture synchronously (`studio-lighting-check.js`, `studio-closeup.js`, `studio-motion-visual.js`,
   `panels/PoseImagePanel.jsx`) and the lighting check and closeup read the drawn three.js scene; the kernel's picture
   is asynchronous. Without the rig every other capture is the same image, byte for byte (117 of 117).
-- three.js is still loaded: 82 files under `src` that the page imports statically import three (21,439 lines), with or
+- three.js is still loaded: 82 files under `src` that the page imports statically import three (21,441 lines), with or
   without the rig; at open the page fetches 20 pre-bundled three chunks and 90 src modules importing three. Count of
-  `src` files importing three: 93 before the round, 89 after (render-passes.js, first-hit.js, tops.js, gaps.js).
+  `src` files importing `three` itself: 93 before the round, 89 after (render-passes.js, first-hit.js, tops.js,
+  gaps.js); counting `@react-three/*`, `three-stdlib` and `three-mesh-bvh` too: 100 before, 95 after (the same four, and
+  use-rail-recording.jsx, which no longer imports `@react-three/fiber`).
   `024g/delete-list.json` lists each remaining file, who imports it, how the page reaches it and its delete lane.
