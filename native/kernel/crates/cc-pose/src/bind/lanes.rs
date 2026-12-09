@@ -1,5 +1,5 @@
 //! The motion domain's lanes as the kernel binds them: every call goes to the cc-pose modules (`CrateLanes`) but the
-//! rig-bound ones, which run on the live rigs of the rig host (`super::rigs`). Generated from the `Lanes` trait: one
+//! rig-bound ones, which run on the live rigs of the rig host (`super::rigs`, and a drag's in `super::drag`). Generated from the `Lanes` trait: one
 //! forwarding method per lane call.
 #![allow(clippy::too_many_arguments)]
 use crate::m::domains_motion::{CrateLanes, Lanes, Motion, ObjectMatrix, PResult};
@@ -75,7 +75,7 @@ impl Lanes for BoundLanes {
 		CrateLanes.same_range_pin_preview(a, b)
 	}
 	fn bake_fix_island(&self, motion: &mut Motion, take: &Arc<TVal>, drag: &TVal, preimage: &TVal) -> bool {
-		CrateLanes.bake_fix_island(motion, take, drag, preimage)
+		super::drag::bake_fix_island(motion, take, drag, preimage)
 	}
 	fn convert_band_keys(&self, rows: &TVal, last: f64) -> TVal {
 		CrateLanes.convert_band_keys(rows, last)
@@ -105,25 +105,25 @@ impl Lanes for BoundLanes {
 		super::rigs::ik_evaluate(chains, state, frame, fk_joints, blend)
 	}
 	fn ik_plant_feet(&self, chains: &TVal, state: &mut TVal) {
-		CrateLanes.ik_plant_feet(chains, state)
+		super::drag::ik_plant_feet(chains, state)
 	}
 	fn ik_solve_planted_feet(&self, chains: &TVal, state: &mut TVal) {
-		CrateLanes.ik_solve_planted_feet(chains, state)
+		super::drag::ik_solve_planted_feet(chains, state)
 	}
 	fn apply_body_contact(&self, chains: &TVal, fk_joints: &TVal, floor_y: f64, skip_feet: bool) -> bool {
-		CrateLanes.apply_body_contact(chains, fk_joints, floor_y, skip_feet)
+		super::drag::apply_body_contact(chains, fk_joints, floor_y, skip_feet)
 	}
 	fn solve_effector_swing(&self, chain: &TVal, axis: V3, angle: f64, start_quat: Q, start_parent_quat: Q) {
-		CrateLanes.solve_effector_swing(chain, axis, angle, start_quat, start_parent_quat)
+		super::drag::solve_effector_swing(chain, axis, angle, start_quat, start_parent_quat)
 	}
 	fn solve_swing_angle(&self, joint: &TVal, axis: V3, angle: f64, start_quat: Q, start_parent_quat: Q) {
-		CrateLanes.solve_swing_angle(joint, axis, angle, start_quat, start_parent_quat)
+		super::drag::solve_swing_angle(joint, axis, angle, start_quat, start_parent_quat)
 	}
 	fn solve_hips_translate(&self, joint: &TVal, world_delta: V3, start_local_pos: V3) {
-		CrateLanes.solve_hips_translate(joint, world_delta, start_local_pos)
+		super::drag::solve_hips_translate(joint, world_delta, start_local_pos)
 	}
 	fn solve_hips_translate_to_floor(&self, joint: &TVal, world_delta: V3, start_local_pos: V3, floor_y: f64, contact_heights: &TVal, contact_radii: &TVal) {
-		CrateLanes.solve_hips_translate_to_floor(joint, world_delta, start_local_pos, floor_y, contact_heights, contact_radii)
+		super::drag::solve_hips_translate_to_floor(joint, world_delta, start_local_pos, floor_y, contact_heights, contact_radii)
 	}
 	fn mid_track_chain(&self, track: &str) -> Option<String> {
 		CrateLanes.mid_track_chain(track)
@@ -135,19 +135,19 @@ impl Lanes for BoundLanes {
 		CrateLanes.ik_drag_touch(state, record, id)
 	}
 	fn clamp_drag_target(&self, args: &TVal) -> V3 {
-		CrateLanes.clamp_drag_target(args)
+		super::drag::clamp_drag_target(args)
 	}
 	fn solve_drag_target(&self, kind: &str, chain: &TVal, target: V3) {
-		CrateLanes.solve_drag_target(kind, chain, target)
+		super::drag::solve_drag_target(kind, chain, target)
 	}
 	fn chains_changed_by(&self, chains: &TVal, write: &mut dyn FnMut()) -> Vec<String> {
-		CrateLanes.chains_changed_by(chains, write)
+		super::drag::chains_changed_by(chains, write)
 	}
 	fn bake_ik_drag_key(&self, chains: &TVal, fk_joints: &TVal, frame: f64, ids: &TVal, apply_raw: Option<&mut dyn FnMut(&TVal, f64)>) -> TVal {
-		CrateLanes.bake_ik_drag_key(chains, fk_joints, frame, ids, apply_raw)
+		super::drag::bake_ik_drag_key(chains, fk_joints, frame, ids, apply_raw)
 	}
 	fn bake_ik_drag_range(&self, chains: &TVal, fk_joints: &TVal, entry: &TVal, start: f64, end: f64, ids: &TVal, apply_raw: &mut dyn FnMut(&TVal, f64)) -> TVal {
-		CrateLanes.bake_ik_drag_range(chains, fk_joints, entry, start, end, ids, apply_raw)
+		super::drag::bake_ik_drag_range(chains, fk_joints, entry, start, end, ids, apply_raw)
 	}
 	fn copy_physics_keys(&self, keys: &TVal) -> TVal {
 		CrateLanes.copy_physics_keys(keys)

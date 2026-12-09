@@ -5,3 +5,5 @@ pub mod timing;
 pub mod session;
 pub mod lanes;
 pub mod rigs;
+// a pose drag's solves, clamp and bakes on the live rig (page-pose)
+pub mod drag;

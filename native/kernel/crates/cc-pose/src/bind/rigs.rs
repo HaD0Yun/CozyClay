@@ -8,8 +8,8 @@
 //! yaw, the model's centimetre scale times the body scale), so world-space reads (pins, contacts) are the page's.
 //! Range pin capture and baking (motion/range-pin.js captureRangePinTarget, applyRangePin) run here on the live rig.
 //!
-//! Not here yet (each refuses through the lane that waits for it): the drag's solves and clamps, the finger
-//! gestures.
+//! The drag's solves, clamp and bakes run on the live rig too (`super::drag`). Not here yet (it refuses through the
+//! lane that waits for it): the finger gestures.
 use crate::m::domains_motion::js;
 use crate::m::{motion_fingers, motion_ik, poses, rig_model};
 use crate::trace::TVal;
@@ -17,15 +17,15 @@ use crate::types::*;
 use std::cell::RefCell;
 
 /// One character's live rig and what resolveIkRig found on it.
-struct Live {
-	id: String,
-	rig: Rig,
-	ik: Option<IkRig>,
+pub(super) struct Live {
+	pub(super) id: String,
+	pub(super) rig: Rig,
+	pub(super) ik: Option<IkRig>,
 	fingers: Vec<motion_fingers::Finger>,
 	contact: motion_ik::ContactCache,
 	hinge: motion_fingers::HingeCache,
 	/// motion/ik.js chainClipPositions: ikEvaluate writes it, ikBakeKeyframe reads it (new chains, a new table).
-	clip: motion_ik::ClipPositions,
+	pub(super) clip: motion_ik::ClipPositions,
 }
 
 thread_local! {
@@ -35,6 +35,7 @@ thread_local! {
 /// Drops every live rig (a new action builds its rigs again from the document).
 pub fn clear() {
 	RIGS.with(|r| r.borrow_mut().clear());
+	super::drag::clear();
 }
 
 const KEY: &str = "$rig";
@@ -44,7 +45,7 @@ fn handle(id: &str) -> TVal {
 }
 
 /// The rig id a handle (a rig, a chain, an FK joint, or a Map of them) names.
-fn id_of(v: &TVal) -> Option<String> {
+pub(super) fn id_of(v: &TVal) -> Option<String> {
 	match v.get(KEY) {
 		TVal::Str(s) => return Some(s.clone()),
 		_ => {}
@@ -55,7 +56,12 @@ fn id_of(v: &TVal) -> Option<String> {
 	}
 }
 
-fn with_live<T>(id: &str, f: impl FnOnce(&mut Live) -> T) -> Option<T> {
+/// `f` over every live rig, in the order they were built (the order of shared.rigs).
+pub(super) fn all<T>(mut f: impl FnMut(&Live) -> T) -> Vec<T> {
+	RIGS.with(|r| r.borrow().iter().map(&mut f).collect())
+}
+
+pub(super) fn with_live<T>(id: &str, f: impl FnOnce(&mut Live) -> T) -> Option<T> {
 	RIGS.with(|r| r.borrow_mut().iter_mut().find(|l| l.id == id).map(f))
 }
 
@@ -90,6 +96,11 @@ fn track_of(id: &str) -> TVal {
 	js::obj(vec![("id", js::s(id))])
 }
 
+/// The live rig of character `id` as it stands, and what resolveIkRig found on it.
+pub fn live_rig(id: &str) -> Option<(Rig, IkRig)> {
+	with_live(id, |l| l.ik.clone().map(|ik| (l.rig.clone(), ik))).flatten()
+}
+
 /// resolveIkRig(rig): the chains, the FK joints (the finger bones' after the body's), the contact measures.
 pub fn resolve(rig: &TVal) -> TVal {
 	let Some(id) = id_of(rig) else { return TVal::Null };
@@ -121,7 +132,7 @@ pub fn resolve(rig: &TVal) -> TVal {
 }
 
 /// The chains and FK joints of a live rig that `chains` and `fk` name (a Map keyed by track), in the rig's order.
-fn picked(l: &Live, chains: &TVal, fk: &TVal) -> (Vec<Chain>, Vec<FkJoint>) {
+pub(super) fn picked(l: &Live, chains: &TVal, fk: &TVal) -> (Vec<Chain>, Vec<FkJoint>) {
 	let names = |m: &TVal| -> Vec<String> { js::map_entries(m).iter().map(|(k, _)| k.str().to_string()).collect() };
 	let (cn, fnames) = (names(chains), names(fk));
 	let Some(ik) = &l.ik else { return (Vec::new(), Vec::new()) };
@@ -179,7 +190,7 @@ pub fn play_take_frame(id: &str, take: &TVal, frame: f64) {
 }
 
 /// Writes a typed IK state into its JS value: a key unchanged keeps its value (motion_ik's patch, here for the domain).
-fn write_state(v: &mut TVal, s: &IkState) {
+pub(super) fn write_state(v: &mut TVal, s: &IkState) {
 	let old = v.get("keys").clone();
 	let old_key = |frame: f64, track: &str| -> Option<TVal> {
 		let entries = js::map_entries(&old);
@@ -280,10 +291,10 @@ fn thrown(t: crate::trace::Thrown) -> crate::m::domains_motion::ProtocolError {
 }
 
 /// holdRig(rig): every node's position, quaternion and scale, put back with a world update.
-fn hold(id: &str) -> Option<Vec<(V3, Q, V3)>> {
+pub(super) fn hold(id: &str) -> Option<Vec<(V3, Q, V3)>> {
 	with_live(id, |l| l.rig.nodes.iter().map(|n| (n.position, n.quaternion, n.scale)).collect())
 }
-fn restore(id: &str, held: Option<Vec<(V3, Q, V3)>>) {
+pub(super) fn restore(id: &str, held: Option<Vec<(V3, Q, V3)>>) {
 	let Some(held) = held else { return };
 	with_live(id, |l| {
 		for (n, (p, q, s)) in l.rig.nodes.iter_mut().zip(held) {

@@ -1,0 +1,267 @@
+//! Pose mode in the viewport (PORT-pose.md interface need 2): the IK handles of the active character routed and
+//! drawn by the kernel. cc-view's session holds the document and the camera; this file holds Pose mode beside it:
+//! cc-pose's editor (the motion domain in Pose mode on the document at the playhead, `bind::session::Editor`), the
+//! handle model (posestudio.jsx IkHandles, `m::posestudio`) over the editor's live rig, and the drag in progress.
+//!
+//! A pointer press, move and release go to the handles; each `onSolve` they make runs on the editor at once (the
+//! limb follows the pointer, the handles ride the solved bones) and is kept as the drag's solve list; the release
+//! (`onDragEnd`) hands that list to the caller, who runs it on the document's owner as one transaction (the kernel's
+//! `pose` method, gesture form) and opens Pose mode again on the document it answers. The handles are drawn as
+//! cc-gpu overlay items with pick ids (`overlays`): no change of the draw list's types.
+use cc_doc::json::Value;
+use cc_gpu::frame::{Overlay, PickId, Rgba, Space, Vec3};
+use cc_pose::bind::session::{Editor, Payload, RunOptions, Solve};
+use cc_pose::m::posestudio::{self as ps, DrawItem, HandleScene, IkHandles, Out, Pointer, Shape, View};
+use cc_pose::types::{IkRig, Rig};
+
+/// What the page asks of Pose mode: the active character, the playhead, Fix mode.
+#[derive(Clone, Debug)]
+pub struct PoseSetup {
+	pub active: Option<String>,
+	pub frame: f64,
+	pub fix_mode: bool,
+}
+
+/// A drag the handles finished: its solves, for the document's owner to run.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Finished {
+	pub track: String,
+	pub solves: Vec<Solve>,
+}
+
+/// What one pointer event did in Pose mode.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Answer {
+	/// The press was taken by a handle (the camera controls do not see it).
+	pub consumed: bool,
+	/// The focus changed to this (Some(None): released).
+	pub focus: Option<Option<String>>,
+	/// A drag ended: its solves.
+	pub finished: Option<Finished>,
+	/// The solves this event made (the drag in progress).
+	pub solves: Vec<Solve>,
+	/// A refusal of the editor (its receipt), when Pose mode could not open or a solve did not run.
+	pub refused: Option<Value>,
+}
+
+/// Pose mode on one document.
+pub struct PoseMode {
+	setup: PoseSetup,
+	root: Value,
+	editor: Option<Editor>,
+	refused: Option<Value>,
+	pub handles: IkHandles,
+	scene: HandleScene,
+	rig: Option<(Rig, IkRig)>,
+	drag: Vec<Solve>,
+}
+
+fn solve_of(kind: ps::Kind, track: &str, payload: &ps::Payload, bypass: Option<bool>) -> Solve {
+	let payload = match payload {
+		ps::Payload::Target(t) => Payload::Point(*t),
+		ps::Payload::Swing { axis, angle, start_quat, start_parent_quat } => Payload::Swing { axis: *axis, angle: *angle, start_quat: *start_quat, start_parent_quat: *start_parent_quat },
+		ps::Payload::Translate { world_delta, start_local_pos } => Payload::Translate { world_delta: *world_delta, start_local_pos: *start_local_pos },
+	};
+	Solve { kind: kind.name().to_string(), track: track.to_string(), payload, bypass: bypass.unwrap_or(false) }
+}
+
+impl PoseMode {
+	/// Pose mode on `root` (the project document) as `setup` says, the handles focused on `focus`.
+	pub fn open(root: &Value, setup: PoseSetup, focus: Option<String>) -> PoseMode {
+		let mut p = PoseMode { setup, root: root.clone(), editor: None, refused: None, handles: IkHandles::new(true, focus), scene: HandleScene::default(), rig: None, drag: Vec::new() };
+		p.reopen();
+		p
+	}
+
+	/// The editor again on the document (after an edit the owner made, or a cancelled drag).
+	fn reopen(&mut self) {
+		self.editor = None;
+		self.drag.clear();
+		let opts = RunOptions { active: self.setup.active.clone(), frame: self.setup.frame };
+		match Editor::open(&self.root, &opts, self.setup.fix_mode) {
+			Ok(e) => {
+				self.editor = Some(e);
+				self.refused = None;
+			}
+			Err(receipt) => self.refused = Some(receipt),
+		}
+		self.rescene();
+	}
+
+	/// The handles on the editor's live rig: each control on its bone, a chain's handle on the IK state's target.
+	fn rescene(&mut self) {
+		let Some(editor) = self.editor.as_mut() else {
+			self.scene = HandleScene::default();
+			self.rig = None;
+			return;
+		};
+		let Some((rig, ik, targets)) = editor.active_rig() else {
+			self.scene = HandleScene::default();
+			self.rig = None;
+			return;
+		};
+		let mut scene = HandleScene::of_rig(&rig, &ik);
+		for c in scene.controls.iter_mut() {
+			if c.kind == ps::Kind::Chain {
+				if let Some((_, t)) = targets.iter().find(|(k, _)| *k == c.id) {
+					c.joint.world_pos = *t;
+				}
+			}
+		}
+		self.scene = scene;
+		self.rig = Some((rig, ik));
+	}
+
+	/// The document changed (the owner committed an edit, the page loaded another): Pose mode on it.
+	pub fn set_document(&mut self, root: &Value, setup: PoseSetup) {
+		self.root = root.clone();
+		self.setup = setup;
+		self.reopen();
+	}
+
+	pub fn document(&self) -> &Value {
+		&self.root
+	}
+
+	pub fn setup(&self) -> &PoseSetup {
+		&self.setup
+	}
+
+	/// The editor's refusal (Pose mode could not open: no rig, a capsule figure), if any.
+	pub fn refused(&self) -> Option<&Value> {
+		self.refused.as_ref()
+	}
+
+	/// The active character's live rig as Pose mode shows it (the drag's solves on it).
+	pub fn rig(&self) -> Option<&(Rig, IkRig)> {
+		self.rig.as_ref()
+	}
+
+	pub fn scene(&self) -> &HandleScene {
+		&self.scene
+	}
+
+	fn run(&mut self, outs: Vec<Out>, answer: &mut Answer) {
+		for o in outs {
+			match o {
+				Out::Focus(f) => answer.focus = Some(f),
+				Out::Solve { kind, track, payload, bypass } => {
+					let s = solve_of(kind, &track, &payload, bypass);
+					if let Some(e) = self.editor.as_mut() {
+						if let Err(receipt) = e.solve(&s) {
+							answer.refused = Some(receipt);
+						}
+					}
+					self.drag.push(s.clone());
+					answer.solves.push(s);
+				}
+				Out::DragEnd(track) => answer.finished = Some(Finished { track, solves: std::mem::take(&mut self.drag) }),
+				Out::PartPick(_) => {}
+			}
+		}
+		self.rescene();
+	}
+
+	/// A pointer press on the canvas.
+	pub fn press(&mut self, p: Pointer, view: &View) -> Answer {
+		let mut answer = Answer::default();
+		let r = self.handles.press(p, &self.scene, view);
+		answer.consumed = r.consumed;
+		self.run(r.out, &mut answer);
+		answer
+	}
+
+	/// A pointer move (`buttons`: the buttons held).
+	pub fn pointer_move(&mut self, p: Pointer, buttons: u32, view: &View) -> Answer {
+		let mut answer = Answer::default();
+		let outs = self.handles.pointer_move(p, buttons, &self.scene, view);
+		self.run(outs, &mut answer);
+		answer
+	}
+
+	/// The pointer went up. A drag that moved hands its solves out (`finished`); the editor goes on showing them
+	/// until the owner's document comes back (`set_document`).
+	pub fn release(&mut self) -> Answer {
+		let mut answer = Answer::default();
+		let outs = self.handles.release();
+		self.run(outs, &mut answer);
+		if answer.finished.is_none() && !self.drag.is_empty() {
+			// a press that solved but never passed the click threshold: nothing to keep
+			self.reopen();
+		}
+		answer
+	}
+
+	/// Escape: the focus goes; a drag in progress is dropped (its solves were never committed).
+	pub fn escape(&mut self) -> Answer {
+		let mut answer = Answer::default();
+		let outs = self.handles.escape(false);
+		self.run(outs, &mut answer);
+		answer
+	}
+
+	/// The handles as drawn now (posestudio.jsx IkHandles' meshes): shapes with their world matrices, colours,
+	/// opacity and pick indices.
+	pub fn draw(&self, view: &View) -> Vec<DrawItem> {
+		let target = self.handles.dragging_chain().and_then(|t| self.scene.control(t)).map(|c| c.joint.world_pos);
+		self.handles.draw(&self.scene, view, target)
+	}
+
+	/// The handles as cc-gpu overlay items (no depth test; pick ids from `pick_base`; pick volumes of opacity 0 are
+	/// left out of the picture).
+	pub fn overlays(&self, view: &View, pick_base: u32) -> Vec<Overlay> {
+		let mut items = self.draw(view);
+		items.retain(|d| d.opacity > 0.0);
+		items.sort_by_key(|d| d.render_order);
+		items.iter().flat_map(|d| overlay_of(d, view, pick_base)).collect()
+	}
+}
+
+/// A handle colour (sRGB hex, MeshBasicMaterial with no tone mapping) as an overlay's linear RGBA.
+fn rgba(hex: &str, opacity: f64) -> Rgba {
+	let c = cc_gpu::effects::linear_rgb(hex);
+	[c[0] as f32, c[1] as f32, c[2] as f32, opacity as f32]
+}
+
+fn at(m: &[f64; 16], p: [f64; 3]) -> Vec3 {
+	let w = cc_view::scene::three_object::apply_m4(p, m);
+	[w[0] as f32, w[1] as f32, w[2] as f32]
+}
+
+/// A closed loop in the shape's local XY plane, as line pairs.
+fn ring_lines(m: &[f64; 16], radius: f64, segments: u32) -> Vec<Vec3> {
+	let n = segments.max(8);
+	let p = |i: u32| {
+		let a = (i as f64) * 2.0 * cc_doc::math::PI / n as f64;
+		at(m, [radius * cc_doc::math::cos(a), radius * cc_doc::math::sin(a), 0.0])
+	};
+	(0..n).flat_map(|i| [p(i), p(i + 1)]).collect()
+}
+
+/// One handle mesh as cc-gpu's overlays (which carry lines, points and filled polygons, no meshes): a sphere as a
+/// disc facing the camera, a halo ring and a rotation ring as line loops, an arrow shaft and tip as wide line
+/// segments along their axis. No depth test, as the handles' materials (depthTest false).
+fn overlay_of(d: &DrawItem, view: &View, pick_base: u32) -> Vec<Overlay> {
+	let color = rgba(d.color, d.opacity);
+	let pick = PickId(d.pick.map_or(0, |p| pick_base + p as u32));
+	match d.shape {
+		Shape::Sphere { radius, width, .. } => {
+			let facing = cc_view::scene::three_object::mul(&d.world, &cc_view::scene::three_object::compose([0.0; 3], view.eye.quaternion, [1.0; 3]));
+			let n = width.max(12);
+			let points = (0..n)
+				.map(|i| {
+					let a = (i as f64) * 2.0 * cc_doc::math::PI / n as f64;
+					at(&facing, [radius * cc_doc::math::cos(a), radius * cc_doc::math::sin(a), 0.0])
+				})
+				.collect();
+			vec![Overlay::Fill { space: Space::World, points, color, depth_test: false, pick }]
+		}
+		Shape::Ring { inner, outer, segments } => vec![Overlay::Lines { space: Space::World, points: ring_lines(&d.world, (inner + outer) / 2.0, segments), color, width_px: 2.0, depth_test: false, pick }],
+		Shape::Torus { radius, tube, tubular, .. } => vec![Overlay::Lines { space: Space::World, points: ring_lines(&d.world, radius, tubular), color, width_px: if tube > 0.006 { 3.0 } else { 1.5 }, depth_test: false, pick }],
+		Shape::Cylinder { top, bottom, height, .. } => {
+			let ends = vec![at(&d.world, [0.0, -height / 2.0, 0.0]), at(&d.world, [0.0, height / 2.0, 0.0])];
+			vec![Overlay::Lines { space: Space::World, points: ends, color, width_px: if top.max(bottom) > 0.01 { 7.0 } else { 2.5 }, depth_test: false, pick }]
+		}
+		Shape::Line { from, to, width_px } => vec![Overlay::Lines { space: Space::World, points: vec![[from[0] as f32, from[1] as f32, from[2] as f32], [to[0] as f32, to[1] as f32, to[2] as f32]], color, width_px: width_px as f32, depth_test: false, pick }],
+	}
+}

@@ -1,0 +1,292 @@
+//! The recorded Pose mode drags through the bound chain (PORT-pose.md, page-pose): Pose mode opened by the viewport
+//! (`cc_viewport::pose::PoseMode`: cc-pose's editor on the document at the playhead, the handle model on its live
+//! rig), the step's recorded pointer events through the handles, the drag's solves run on the document as the
+//! kernel's `pose` method runs them (`cc_pose::bind::session::run_drag`), and the cast rows it saves compared with
+//! the JS's by the oracle's rule (numbers within 1e-5 relative, structure exact, random ids by first appearance).
+//! A Fix mode off drag leaves its edit in preview; the session's `apply` step after it is the drag run again with
+//! Apply range.
+//!
+//!   CC_POSE_CORPUS=<corpus>/pose cargo test --release -j 2 -p cc-viewport --test pose_drags -- --nocapture
+//!
+//! The page's layout is the recording's (the canvas, its visible centre and the chrome over it, as the handle lane
+//! fitted them: cc-pose m/posestudio.rs check); the camera is the step before's.
+use cc_doc::json::{self, Value};
+use cc_pose::bind::session::{run_drag, Drag, RunOptions, Solve};
+use cc_pose::m::domains_motion::js;
+use cc_pose::m::posestudio::{Pointer, Rect, View};
+use cc_pose::trace::{self, TVal};
+use cc_viewport::pose::{PoseMode, PoseSetup};
+use std::path::PathBuf;
+use std::time::Instant;
+
+const CANVAS: Rect = Rect { left: 0.0, top: 0.0, width: 1600.0, height: 913.0 };
+const WINDOW: [f64; 2] = [1600.0, 1000.0];
+const CHROME: [f64; 3] = [190.0, 1320.0, 700.0];
+const VISIBLE_CENTER: [f64; 2] = [769.0, 357.0];
+const NEAR: f64 = 0.1;
+const FAR: f64 = 100.0;
+
+fn random_id(s: &str) -> bool {
+	if let Some(rest) = s.strip_prefix("fix-") {
+		return (1..=6).contains(&rest.len()) && rest.bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase());
+	}
+	s.len() == 36 && s.char_indices().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { c == '-' } else { c.is_ascii_digit() || ('a'..='f').contains(&c) })
+}
+
+fn canonical(v: &TVal, names: &mut Vec<String>) -> TVal {
+	match v {
+		TVal::Str(s) if random_id(s) => {
+			let i = names.iter().position(|n| n == s).unwrap_or_else(|| {
+				names.push(s.clone());
+				names.len() - 1
+			});
+			TVal::Str(format!("<random {i}>"))
+		}
+		TVal::Arr(a) => TVal::Arr(a.iter().map(|x| canonical(x, names)).collect()),
+		TVal::Obj(f) => TVal::Obj(f.iter().map(|(k, x)| (k.clone(), canonical(x, names))).collect()),
+		_ => v.clone(),
+	}
+}
+
+fn differ(a: &Value, b: &Value) -> Option<(String, String)> {
+	let (mut na, mut nb) = (Vec::new(), Vec::new());
+	trace::same(&canonical(&js::from_json(a), &mut na), &canonical(&js::from_json(b), &mut nb))
+}
+
+fn scene_mut(root: &mut Value) -> &mut Value {
+	let active = root.get("scenes").and_then(|s| s.get("activeSceneId")).and_then(Value::as_str).map(str::to_string);
+	let list = root.get_mut("scenes").unwrap().get_mut("scenes").unwrap().as_arr_mut().unwrap();
+	let at = list.iter().position(|s| active.is_some() && s.get("id").and_then(Value::as_str) == active.as_deref()).unwrap_or(0);
+	&mut list[at]
+}
+
+/// page.js DOC: the active scene's cast rows as the project file saves them.
+fn doc_of(root: &Value) -> Value {
+	let mut root = root.clone();
+	let scene = scene_mut(&mut root);
+	let chars = scene.get("stage").and_then(|s| s.get("characters")).and_then(Value::as_arr).map(|a| a.to_vec()).unwrap_or_default();
+	let or_null = |v: Option<&Value>| v.cloned().unwrap_or(Value::Null);
+	Value::Arr(
+		chars
+			.iter()
+			.map(|c| {
+				let take = c.get("motionTake");
+				Value::obj(vec![
+					("id", or_null(c.get("id"))),
+					("model", or_null(c.get("model"))),
+					("x", or_null(c.get("x"))),
+					("y", or_null(c.get("y"))),
+					("z", or_null(c.get("z"))),
+					("rot", or_null(c.get("rot"))),
+					("pose", or_null(c.get("pose"))),
+					("ikEdits", or_null(c.get("ikEdits"))),
+					("takeEdit", or_null(take.and_then(|t| t.get("edit")))),
+					("takeBaked", or_null(take.and_then(|t| t.get("baked")))),
+					("takeFrames", or_null(take.and_then(|t| t.get("spec")).and_then(|s| s.get("frames")))),
+				])
+			})
+			.collect(),
+	)
+}
+
+/// The project with the cast rows a recorded step saved and the timeline length its editor showed.
+fn with_doc(project: &Value, doc: &Value, frame_count: Option<f64>) -> Value {
+	let mut root = project.clone();
+	let scene = scene_mut(&mut root);
+	if let (Some(n), Some(shot_doc)) = (frame_count, scene.get_mut("shotDocument")) {
+		shot_doc.set("frameCount", Value::Num(n));
+	}
+	let chars = scene.get_mut("stage").and_then(|s| s.get_mut("characters")).and_then(Value::as_arr_mut).unwrap();
+	for c in chars.iter_mut() {
+		let id = c.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+		let Some(rec) = doc.as_arr().and_then(|a| a.iter().find(|r| r.get("id").and_then(Value::as_str) == Some(id.as_str()))) else { continue };
+		c.set("ikEdits", rec.get("ikEdits").cloned().unwrap_or(Value::Null));
+		c.set("pose", rec.get("pose").cloned().unwrap_or(Value::Null));
+		if let Some(Value::Obj(take)) = c.get_mut("motionTake") {
+			take.retain(|(k, _)| k != "edit" && k != "baked");
+			for (k, field) in [("edit", "takeEdit"), ("baked", "takeBaked")] {
+				match rec.get(field) {
+					None | Some(Value::Null) => {}
+					Some(v) => take.push((k.to_string(), v.clone())),
+				}
+			}
+		}
+	}
+	root
+}
+
+fn nums(v: Option<&Value>) -> Option<Vec<f64>> {
+	v?.as_arr()?.iter().map(|x| x.as_f64()).collect()
+}
+
+/// The poser camera of a recorded editor state over the recorded page's canvas.
+fn view_of(editor: &Value) -> Option<View> {
+	let cam = editor.get("camera")?;
+	let p = nums(cam.get("position"))?;
+	let q = nums(cam.get("quaternion"))?;
+	Some(View::poser([p[0], p[1], p[2]], [q[0], q[1], q[2], q[3]], cam.get("fov")?.as_f64()?, cam.get("zoom").and_then(Value::as_f64).unwrap_or(1.0), NEAR, FAR, CANVAS, VISIBLE_CENTER))
+}
+
+/// The drag's solves from the step's events through Pose mode (None: the events made no drag).
+fn solves_of(root: &Value, setup: PoseSetup, focus: Option<String>, view: &View, events: &[Value]) -> (Option<Vec<Solve>>, Option<Value>) {
+	let mut pose = PoseMode::open(root, setup, focus);
+	let refused = pose.refused().cloned();
+	let mut buttons = 0u32;
+	let mut finished = None;
+	for e in events {
+		let ty = e.get("type").and_then(Value::as_str).unwrap_or("");
+		let num = |k: &str| e.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+		let p = Pointer { x: num("x"), y: num("y"), button: if e.get("button").and_then(Value::as_str) == Some("left") { 0 } else { -1 }, alt: (num("modifiers") as u32) & 1 != 0 };
+		if (p.x < 0.0 || p.y < 0.0 || p.x >= WINDOW[0] || p.y >= WINDOW[1]) && buttons == 0 {
+			continue;
+		}
+		let on_canvas = p.x >= CANVAS.left && p.y >= CANVAS.top && p.x < CANVAS.left + CANVAS.width && p.y < CANVAS.top + CANVAS.height && p.x >= CHROME[0] && p.x < CHROME[1] && p.y < CHROME[2];
+		match ty {
+			"mousePressed" if !on_canvas => buttons = 1,
+			"mousePressed" => {
+				buttons = 1;
+				pose.press(p, view);
+			}
+			"mouseMoved" => {
+				buttons = num("buttons") as u32;
+				pose.pointer_move(p, buttons, view);
+			}
+			"mouseReleased" => {
+				buttons = 0;
+				if let Some(f) = pose.release().finished {
+					finished = Some(f.solves);
+				}
+			}
+			_ => {}
+		}
+	}
+	(finished, refused)
+}
+
+#[test]
+fn pose_drags() {
+	let Some(corpus) = std::env::var_os("CC_POSE_CORPUS").map(PathBuf::from) else {
+		eprintln!("CC_POSE_CORPUS is not set: no sessions to check");
+		return;
+	};
+	let dir = corpus.join("js-a").join("sessions");
+	let mut files: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
+	files.sort();
+	let examples: usize = std::env::var("CC_POSE_EXAMPLES").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+	let only = std::env::var("CC_POSE_ONLY").ok();
+	std::panic::set_hook(Box::new(|_| {}));
+	// by kind: (steps, the same, examples)
+	let mut by: Vec<(String, usize, usize, Vec<String>)> = Vec::new();
+	let mut causes: Vec<(String, usize)> = Vec::new();
+	let (mut nanos, mut timed) = (0u128, 0usize);
+	for f in &files {
+		let name = f.file_name().unwrap().to_string_lossy().to_string();
+		if only.as_deref().is_some_and(|o| !name.starts_with(o)) {
+			continue;
+		}
+		let id = name.split('.').next().unwrap().to_string();
+		let session = json::parse(&std::fs::read_to_string(f).unwrap()).unwrap();
+		let mut project = json::parse(&std::fs::read_to_string(corpus.join("projects").join(format!("{id}.cclayproject"))).unwrap()).unwrap();
+		cc_pose::shot_document::read_version_7(&mut project);
+		let steps = session.get("steps").and_then(Value::as_arr).unwrap();
+		let active_default = session.get("setup").and_then(|s| s.get("active")).and_then(Value::as_str).map(str::to_string);
+		let mut fix_mode = true;
+		// the Fix mode off drag in preview: its document, options and solves (the apply step runs it again)
+		let mut pending: Option<(Value, RunOptions, Vec<Solve>)> = None;
+		for i in 1..steps.len() {
+			let (prev, step) = (&steps[i - 1], &steps[i]);
+			let kind = step.get("kind").and_then(Value::as_str).unwrap_or("");
+			if kind == "fixmode" {
+				fix_mode = !fix_mode;
+				continue;
+			}
+			if kind == "undo" {
+				pending = None;
+			}
+			if kind != "drag" && kind != "drag-key" && kind != "apply" {
+				continue;
+			}
+			let (Some(prev_doc), Some(want_doc)) = (prev.get("state").and_then(|s| s.get("doc")), step.get("state").and_then(|s| s.get("doc"))) else { continue };
+			let editor = prev.get("state").and_then(|s| s.get("editor")).cloned().unwrap_or(Value::Null);
+			let opts = RunOptions { active: editor.get("active").and_then(Value::as_str).map(str::to_string).or(active_default.clone()), frame: editor.get("frame").and_then(Value::as_f64).unwrap_or(0.0) };
+			let label = format!("{}{}", if name.contains("fixoff") { "fixoff " } else if name.contains("keys") { "keys " } else { "" }, kind);
+			let got = if kind == "apply" {
+				let Some((root, o, solves)) = pending.take() else { continue };
+				let t0 = Instant::now();
+				let out = run_drag(&root, &Drag { solves, end: true, apply: true, fix_mode }, &o);
+				nanos += t0.elapsed().as_nanos();
+				timed += 1;
+				Ok(doc_of(out.root.as_ref().unwrap_or(&root)))
+			} else {
+				let root = with_doc(&project, prev_doc, editor.get("frameCount").and_then(Value::as_f64));
+				let Some(view) = view_of(&editor) else { continue };
+				let events: &[Value] = step.get("events").and_then(Value::as_arr).unwrap_or(&[]);
+				let focus = editor.get("ikFocus").and_then(Value::as_str).map(String::from);
+				let t0 = Instant::now();
+				let (solves, refused) = solves_of(&root, PoseSetup { active: opts.active.clone(), frame: opts.frame, fix_mode }, focus, &view, events);
+				match (solves, refused) {
+					(_, Some(r)) => Err(format!("Pose mode refused: {}", r.to_json().chars().take(160).collect::<String>())),
+					(None, None) => {
+						nanos += t0.elapsed().as_nanos();
+						timed += 1;
+						Ok(doc_of(&root))
+					}
+					(Some(solves), None) => {
+						let out = run_drag(&root, &Drag { solves: solves.clone(), end: true, apply: false, fix_mode }, &opts);
+						nanos += t0.elapsed().as_nanos();
+						timed += 1;
+						if !fix_mode {
+							pending = Some((root.clone(), opts.clone(), solves));
+						}
+						if out.receipt.get("ok").and_then(Value::as_bool) != Some(true) {
+							Err(format!("refused {}", out.receipt.to_json().chars().take(200).collect::<String>()))
+						} else {
+							Ok(doc_of(out.root.as_ref().unwrap_or(&root)))
+						}
+					}
+				}
+			};
+			let d = match got {
+				Err(e) => Some(e),
+				Ok(doc) => differ(want_doc, &doc).map(|(p, w)| format!("doc {p}: {w}")),
+			};
+			let e = match by.iter_mut().find(|(k, ..)| *k == label) {
+				Some(e) => e,
+				None => {
+					by.push((label.clone(), 0, 0, Vec::new()));
+					by.last_mut().unwrap()
+				}
+			};
+			e.1 += 1;
+			match d {
+				None => e.2 += 1,
+				Some(why) => {
+					let cause = why.split(':').next().unwrap_or("").chars().take(60).collect::<String>();
+					match causes.iter_mut().find(|(c, _)| *c == cause) {
+						Some(c) => c.1 += 1,
+						None => causes.push((cause, 1)),
+					}
+					if e.3.len() < examples {
+						e.3.push(format!("{name} step {i}: {}", why.chars().take(240).collect::<String>()));
+					}
+				}
+			}
+		}
+	}
+	let _ = std::panic::take_hook();
+	let (n, s): (usize, usize) = by.iter().fold((0, 0), |a, e| (a.0 + e.1, a.1 + e.2));
+	println!("pose drags: drag steps {n}, the same {s}, differ {}", n - s);
+	for (k, n, s, ex) in &by {
+		println!("  {k}: {s} of {n} the same");
+		for x in ex {
+			println!("    {x}");
+		}
+	}
+	causes.sort_by(|a, b| b.1.cmp(&a.1));
+	for (c, k) in causes.iter().take(12) {
+		println!("  cause {k}: {c}");
+	}
+	if timed > 0 {
+		println!("  time: {:.1} ms a drag over {timed} drags (Pose mode opened, the events, the kernel's drag)", nanos as f64 / 1e6 / timed as f64);
+	}
+}
