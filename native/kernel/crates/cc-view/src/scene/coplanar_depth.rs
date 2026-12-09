@@ -284,9 +284,10 @@ fn shapes_of(objects: &[Value]) -> Vec<Option<Shape>> {
 }
 
 /// JS `coplanarDepthRanks(objects)`: id -> rank for every ranked object (rank > 0), in the order a JS Map gives them
-/// (an id met twice keeps its first place and its last rank). `objects` are the authored records in creation order.
-pub fn depth_ranks(objects: &[Value]) -> Vec<(Value, u32)> {
-	let mut ranks: Vec<(Value, u32)> = Vec::new();
+/// (an id met twice keeps its first place and its last rank; a record without an id is the key `undefined`, None,
+/// apart from an id `null`). `objects` are the authored records in creation order.
+pub fn depth_ranks(objects: &[Value]) -> Vec<(Option<Value>, u32)> {
+	let mut ranks: Vec<(Option<Value>, u32)> = Vec::new();
 	if objects.len() < 2 {
 		return ranks;
 	}
@@ -320,7 +321,7 @@ pub fn depth_ranks(objects: &[Value]) -> Vec<(Value, u32)> {
 	}
 	for (index, value) in rank.into_iter().enumerate() {
 		if value > 0 {
-			let id = objects[index].get("id").cloned().unwrap_or(Value::Null);
+			let id = objects[index].get("id").cloned();
 			match ranks.iter_mut().find(|(k, _)| *k == id) {
 				Some(entry) => entry.1 = value,
 				None => ranks.push((id, value)),
@@ -330,16 +331,15 @@ pub fn depth_ranks(objects: &[Value]) -> Vec<(Value, u32)> {
 	ranks
 }
 
-/// The rank of the record `id` in `ranks` (`depthRanks.get(object.id) ?? 0`).
-pub fn rank_of(ranks: &[(Value, u32)], id: Option<&Value>) -> u32 {
-	let id = id.cloned().unwrap_or(Value::Null);
-	ranks.iter().find(|(k, _)| *k == id).map_or(0, |(_, r)| *r)
+/// The rank of the record `id` in `ranks` (`depthRanks.get(object.id) ?? 0`; None: no id, `undefined`).
+pub fn rank_of(ranks: &[(Option<Value>, u32)], id: Option<&Value>) -> u32 {
+	ranks.iter().find(|(k, _)| k.as_ref() == id).map_or(0, |(_, r)| *r)
 }
 
 /// JS `coplanarDepthRanks` over JS values: the Map as its entries, `[[id, rank], ...]`.
 pub fn coplanar_depth_ranks(args: &[Value]) -> Value {
 	let objects = args.first().and_then(Value::as_arr).unwrap_or(&[]);
-	Value::Arr(depth_ranks(objects).into_iter().map(|(id, r)| Value::Arr(vec![id, Value::Num(r as f64)])).collect())
+	Value::Arr(depth_ranks(objects).into_iter().map(|(id, r)| Value::Arr(vec![id.unwrap_or(Value::Null), Value::Num(r as f64)])).collect())
 }
 
 /// One shared plane of a conflict: `{ face, axis, at }` (axis None for tilted faces).
@@ -350,11 +350,11 @@ pub struct Plane {
 	pub at: f64,
 }
 
-/// One pair of objects with same-facing faces in one plane.
+/// One pair of objects with same-facing faces in one plane (an id None: the record has none, `undefined`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Conflict {
-	pub a: Value,
-	pub b: Value,
+	pub a: Option<Value>,
+	pub b: Option<Value>,
 	pub planes: Vec<Plane>,
 }
 
@@ -430,7 +430,7 @@ pub fn conflicts(objects: &[Value]) -> Vec<Conflict> {
 				})
 				.collect();
 			if !planes.is_empty() {
-				let id = |o: &Value| o.get("id").cloned().unwrap_or(Value::Null);
+				let id = |o: &Value| o.get("id").cloned();
 				pairs.push(Conflict { a: id(&objects[i]), b: id(&objects[j]), planes });
 			}
 		}
@@ -446,7 +446,9 @@ pub fn coplanar_conflicts(args: &[Value]) -> Value {
 			.into_iter()
 			.map(|c| {
 				let planes = c.planes.into_iter().map(|p| Value::obj(vec![("face", Value::str(p.face)), ("axis", p.axis.map_or(Value::Null, Value::str)), ("at", Value::Num(p.at))])).collect();
-				Value::obj(vec![("a", c.a), ("b", c.b), ("planes", Value::Arr(planes))])
+				// an `undefined` id is left out, as JSON leaves it out
+				let fields = [("a", c.a), ("b", c.b)].into_iter().filter_map(|(k, v)| v.map(|v| (k, v)));
+				Value::obj(fields.chain([("planes", Value::Arr(planes))]).collect())
 			})
 			.collect(),
 	)
@@ -471,10 +473,22 @@ mod tests {
 	fn a_later_part_on_the_same_top_is_pulled() {
 		let objects = parse(r#"[{"id":"a","renderer":"cube","x":0,"y":0,"z":0,"scaleY":1.05},{"id":"b","renderer":"cube","x":0.2,"y":0.05,"z":0,"scaleX":0.5,"scaleZ":0.5}]"#).unwrap();
 		let objects = objects.as_arr().unwrap();
-		assert_eq!(depth_ranks(objects), vec![(Value::str("b"), 1)]);
+		assert_eq!(depth_ranks(objects), vec![(Some(Value::str("b")), 1)]);
 		let c = conflicts(objects);
 		assert_eq!(c.len(), 1);
 		assert_eq!(c[0].planes, vec![Plane { face: "tops".into(), axis: Some("y"), at: 1.05 }]);
+	}
+
+	/// A record without an id and one with the id null are two keys of the JS Map (undefined, null).
+	#[test]
+	fn no_id_is_not_null() {
+		let objects = parse(r#"[{"id":"a","renderer":"plane","x":0,"y":0,"z":0},{"id":null,"renderer":"plane","x":0.1,"y":0,"z":0},{"renderer":"plane","x":0.2,"y":0,"z":0}]"#).unwrap();
+		let objects = objects.as_arr().unwrap();
+		let ranks = depth_ranks(objects);
+		assert_eq!(ranks, vec![(Some(Value::Null), 1), (None, 2)]);
+		assert_eq!(rank_of(&ranks, None), 2);
+		assert_eq!(rank_of(&ranks, Some(&Value::Null)), 1);
+		assert_eq!(coplanar_conflicts(std::slice::from_ref(&Value::Arr(objects.to_vec()))).as_arr().unwrap()[1].get("b"), None);
 	}
 
 	/// Bound into the scene's draw (SetProps): the later cube on the same top draws with the polygon offset of its
