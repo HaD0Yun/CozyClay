@@ -87,7 +87,7 @@ function fixture() {
 				if (index === 1) { statuses.push(next); events.emit("status", next); }
 			}];
 		},
-		shots, tlFrame: 0, tlFrameCount: 360, tlFps: 24, TIMELINE_FPS: 24,
+		shots, tlFrame: 0, tlFrameCount: 360, tlFps: 24, TIMELINE_FPS: 24, KERNEL_VIEW: false,
 		characters: [{ id: "cast", x: 2, y: 0, z: 3, rot: 30, scale: 1 }], characterViews: [], activeChar: { id: "cast" }, motion: null,
 		playbackScene: { frameCount: 360 }, shotOutput: { width: 2, height: 2 },
 		ikStateRef: { current: { keys: new Map(), tracked: new Set(), rig, chains: new Map() } },

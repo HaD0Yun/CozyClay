@@ -3,13 +3,15 @@
 // (crate cc-viewport, export.rs) draw each frame of the page's project document through the picture chain (the same
 // list the kernel's video draws: picture.rs, with the text cards' lettering) on the page's WebGPU device, and read it
 // back. offscreen-export.js stays the page's encoder (WebCodecs and the MP4 muxer): it takes the frames in order.
-// installs `globalThis.__cozyclayKernelExport` (and `appContext.kernelExport`) for the export menu and the QA hooks;
-// App.jsx's export menu does not call it yet: routing it there under the page switch is the join's line (App.jsx is
-// bind-input's). The sculpt and made card pictures (export.rs thumb_list) have no page entry point yet.
+// installs `globalThis.__cozyclayKernelExport` (and `appContext.kernelExport`) for the QA hooks; App.jsx's export menu
+// (runShotExport under the page switch) opens its documents here. The sculpt and made card pictures (thumb.rs, drawn
+// from export.rs's thumb lists) are `renderSculptThumb` / `renderMadeThumb`, which App.jsx hands to the shelves.
 /** The word an exported frame's record carries (export.rs `SIGN`). */
 export const SIGN = "kernel-export-cc-gpu";
 
 const MODULE = new URL("../viewport/cc_viewport.js", import.meta.url);
+/** What the export device drew in this page: frames drawn and the last frame's record (the QA hook's `last`). */
+const drawn = { frames: 0, last: null };
 let loading = null;
 
 /**
@@ -53,7 +55,10 @@ export async function openExport(document, { from } = {}) {
 		async frame(frame, { view = "shot", shotId = null, width = 1920, height = 1080, toon = true, glRows = false } = {}) {
 			if (!open) throw new Error("The export's document is closed");
 			const rgba = await module.export_frame(handle, frame, view, shotId, width, height, toon, glRows);
-			return { rgba, width, height, record: JSON.parse(module.export_last()) };
+			const record = JSON.parse(module.export_last());
+			drawn.last = record;
+			drawn.frames += 1;
+			return { rgba, width, height, record };
 		},
 		close() { if (open) { open = false; module.export_close(handle); } },
 	};
@@ -82,8 +87,45 @@ export async function exportVideo({ document = null, startFrame, endFrame, fps, 
 	}
 }
 
+/** The word a card picture's record carries (thumb.rs `SIGN`). */
+export const THUMB_SIGN = "kernel-thumb-cc-gpu";
+/** What the card pictures drew in this page: pictures drawn and the last one's record (the QA hook's `thumbs`). */
+const thumbs = { drawn: 0, last: null };
+let thumbQueue = Promise.resolve();
+
+/** PNG bytes as the data URL `canvas.toDataURL("image/png")` answers. */
+function pngDataUrl(bytes) {
+	let text = "";
+	for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+	return `data:image/png;base64,${btoa(text)}`;
+}
+
+/** One card picture drawn by the kernel (thumb.rs `thumb_png`), in turn as the JS renderers queue theirs. */
+function cardPicture(kind, input, what) {
+	const run = thumbQueue.then(async () => {
+		const { module } = await loadExport();
+		const bytes = await module.thumb_png(kind, JSON.stringify(input ?? null));
+		thumbs.last = JSON.parse(module.thumb_last());
+		if (!bytes.length) return null;
+		thumbs.drawn += 1;
+		return pngDataUrl(bytes);
+	});
+	thumbQueue = run.catch(() => {});
+	return run.catch((error) => {
+		console.warn(`[cozyclay] could not draw the ${what} card thumbnail`, error);
+		return null;
+	});
+}
+
+/** sculpt-thumb.js `renderSculptThumb` on the kernel: a PNG data URL of the recipe, or null when it cannot be drawn. */
+export const renderSculptThumb = (recipe) => cardPicture("sculpt", recipe, "sculpt");
+
+/** made-thumb.js `renderMadeThumb` on the kernel: a PNG data URL of the card's records, or null (no records, or not drawn). */
+export const renderMadeThumb = (records) => cardPicture("made", Array.isArray(records) ? records : [], "made");
+
 export function install(ctx) {
-	const api = { SIGN, load: loadExport, open: openExport, still: exportStill, video: exportVideo, pageDocument };
+	const api = { SIGN, load: loadExport, open: openExport, still: exportStill, video: exportVideo, pageDocument, get last() { return drawn.last; }, get frames() { return drawn.frames; },
+		renderSculptThumb, renderMadeThumb, get thumbs() { return { ...thumbs }; } };
 	globalThis.__cozyclayKernelExport = api;
 	const app = ctx?.appContext ?? null;
 	let onApp = false;

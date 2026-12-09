@@ -17,13 +17,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import {
-	Canvas,
-} from "@react-three/fiber";
-import {
-	OrthographicCamera,
-	PerspectiveCamera,
-} from "@react-three/drei";
 import * as THREE from "three";
 
 import { restorePlaybackBones, snapshotPlaybackBones } from "./motion/rig-snapshot.js";
@@ -31,7 +24,7 @@ import { playTakeFrame as applyTakeFrame } from "./character-playback.js";
 
 import { FlyControls, aimAt, forwardFrom } from "./controls.jsx";
 import { useCameraPerformance, RailRecordingRig } from "./use-rail-recording.jsx";
-import ViewportMeasurement from "./viewport-measurement.jsx"; import { ContextChipTools } from "./context-chip-tools.jsx"; import { PoseKeyGhosts } from "./pose-key-ghosts.jsx"; import { FixOriginalGhost } from "./fix-original-ghost.jsx";
+
 import ReviewOverlay from "./review-overlay.jsx";
 import "./previs.css";
 import { applyCameraOptics, focusDistance } from "./camera-optics.js";
@@ -49,7 +42,6 @@ import SculptPanel from "./panels/SculptPanel.jsx";
 import { dropAssetAt } from "./asset-drop.js";
 import { saveSculptToShelf } from "./sculpt-shelf.js"; import { startMadeAutosave } from "./made-autosave.js"; import { isMadeAssetId } from "./made-card-file.js"; import { refreshMadeShelf } from "./made-shelf.js";
 import { createAgentPort, createSculptRun } from "./sculpt-run.js";
-import { SculptTurntable } from "./sculpt-stage.jsx";
 import { measureReferenceOutline } from "./sculpt-compare.js";
 import { BLUEPRINT_LAYOUT, blueprintRunViews, buildBlueprintPrompt } from "./sculpt-blueprint.js";
 import { browserSculptImages } from "./commands/sculpt-images.js";
@@ -70,19 +62,15 @@ import { createStudioAppBinding } from "./studio-app-binding.js";
 import { AppContext, createAppContext } from "./app-context.js";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 
-import { PlanBoard } from "./planview.jsx";
 import { drawPlanDiagram } from "./plan-diagram.js"; import { planZoomLabel } from "./plan-navigation.js";
 import { placementAt } from "./root-path.js";
 import { placeProxyFigure } from "./proxy-figure-parts.js";
 import { autoColorHex, loadAutoColor } from "./auto-color.js";
 import { DualRender, GIZMO_LAYER } from "./dualview.jsx";
-import { GridFloor } from "./grid-floor.jsx";
 import { readStoredGridView, writeStoredGridView } from "./grid-view.js";
 import { FinishSetting, useToonLook } from "./stage-finish-view.jsx";
 import { useUiTheme } from "./theme.js";
 
-import { Room, StageLights, StageAtmosphere } from "./room.jsx";
-import StageSceneProbe from "./stage-scene-probe.jsx";
 import { createDocumentMirrors } from "./document-mirrors.js";
 import { buildRail, simplifyStroke } from "./camera-follow.js";
 import { useShotCameraTracks, useShotSubjects } from "./use-shot-camera-tracks.js";
@@ -156,7 +144,7 @@ import {
 	pathMetrics,
 	strokeToPathPoints,
 } from "./object-path.js";
-import { carriedPointAt, sceneObjectsAt } from "./object-travel.js"; import { objectTracksOf } from "./motion3/object-tracks.js"; import { ViewGhosts } from "./view-ghosts.jsx"; import { DraftGhost } from "./draft-ghost.jsx"; import { SculptSketch } from "./sculpt-sketch.jsx"; import { PhysicsOverlayLayer } from "./physics-overlay.jsx"; import { syncPhysicsOverlays } from "./physics-overlay.js";
+import { carriedPointAt, sceneObjectsAt } from "./object-travel.js"; import { objectTracksOf } from "./motion3/object-tracks.js"; import { syncPhysicsOverlays } from "./physics-overlay.js";
 import { routeOwnerFor } from "./route-owner.js";
 import {
 	exportFailureCode,
@@ -215,6 +203,7 @@ import {
 import { captureFraming, classifyMove, moveSequenceSlate, moveSequencePhrase } from "./camera-move.js";
 import { sampleAt } from "./sample-at.js"; import { createCameraReadout } from "./camera-readout.js";
 import { exportOffscreenVideo } from "./offscreen-export.js";
+import { loadHumanKernel, loadKernelExport, loadKernelView, loadThreeMount } from "./kernel/bind/app.js";
 import { characterRowExists, characterRowId, parseRigNodeId } from "./hierarchy-model.js";
 import { timelineContentExtent } from "./timeline-extent.js";
 import {
@@ -238,7 +227,6 @@ import {
 	shotIndexAtFrame,
 } from "./cuts.js";
 import { playbackFrame } from "./motion/playback-frame-store.js";
-import { LowvisSkin } from "./lowvis/studio/skin.jsx";
 import { isSlab, SLAB_LOOK } from "./scene-form.js";
 import { FIGURE, bodyScale, lookBody } from "./lowvis/studio/figure.js";
 import { TRACK_RIG } from "./lowvis/studio/take.js";
@@ -250,7 +238,7 @@ import { studioBusy } from "./studio-busy.js";
 import { withTops } from "./lowvis/studio/tops.js";
 import { installBoxPersonProbe } from "./box-person-probe.js"; import { kernelLinkEvent, kernelLinkHandlers, loadBoxKernel } from "./kernel/kernel-link.js";
 import { contactGaps } from "./lowvis/studio/gaps.js";
-import { CraneTurnRings } from "./crane-turn-rings.jsx"; import { railViewAt } from "./camera-rail-head.js";
+import { railViewAt } from "./camera-rail-head.js";
 import { characterGizmoObject as buildCharacterGizmoObject, characterGizmoView, followCameraActive, playbackSceneWithTrack, updateShotMetrics } from "./stage-gizmo.js";
 import {
 	CameraGlide,
@@ -332,6 +320,19 @@ const CAMERA_PITCH_LIMIT = Math.PI / 2;
 // The page switch COZYCLAY_KERNEL_VIEW=1 (vite.config.js, read at the dev server's start): the viewport is the kernel's
 // (src/kernel/view-shadow.js) and three.js is not mounted.
 const KERNEL_VIEW = import.meta.env.VITE_COZYCLAY_KERNEL_VIEW === "1";
+// The three.js stage's own components (src/viewport-three-mount.js), chosen by the page switch: with it on nothing of
+// them is fetched; with it off the module is loaded before the first render, as the static imports it replaces were.
+const {
+	Canvas, OrthographicCamera, PerspectiveCamera, ViewportMeasurement, ContextChipTools, PoseKeyGhosts, FixOriginalGhost,
+	SculptTurntable, PlanBoard, GridFloor, Room, StageLights, StageAtmosphere, StageSceneProbe, ViewGhosts, DraftGhost,
+	SculptSketch, PhysicsOverlayLayer, LowvisSkin, CraneTurnRings,
+} = KERNEL_VIEW ? {} : await loadThreeMount();
+/** The page switch: the sculpt and made card pictures are drawn by the kernel (src/kernel/bind/export.js), loaded when a
+ * card is saved; with the switch off the shelves keep their own renderers (sculpt-thumb.js, made-thumb.js). */
+const KERNEL_THUMBS = KERNEL_VIEW ? {
+	sculpt: { renderThumb: (recipe) => loadKernelExport().then((module) => module.renderSculptThumb(recipe)) },
+	made: { renderThumb: (records) => loadKernelExport().then((module) => module.renderMadeThumb(records)) },
+} : { sculpt: undefined, made: {} };
 /** The three.js canvas's container box (react-three-fiber's), which the kernel's viewport canvas fills instead. */
 const KERNEL_HOST_STYLE = { position: "relative", width: "100%", height: "100%", overflow: "hidden", pointerEvents: "auto" };
 
@@ -2036,7 +2037,7 @@ export default function App() {
 	const [{ shotDocumentRef, actorStageRef }] = useState(() => createDocumentMirrors(appContext));
 	appContext.publishScenes(scenes);
 	activeSceneIdRef.current = activeSceneId;
-	useEffect(() => startMadeAutosave({ read: () => ({ sceneId: activeSceneIdRef.current, objects: storeRef.current.objects }), onSaved: setToast }), [storeRef, setToast]); // what an agent turn made goes to the made shelf (made-autosave.js)
+	useEffect(() => startMadeAutosave({ read: () => ({ sceneId: activeSceneIdRef.current, objects: storeRef.current.objects }), onSaved: setToast, ...KERNEL_THUMBS.made }), [storeRef, setToast]); // what an agent turn made goes to the made shelf (made-autosave.js)
 	// The motion layers (IK edits ride into the saved stage with each
 	// character): a change to them is a reason to autosave.
 	const motionLayers = appContext.storeDomain("motion")?.read() ?? null;
@@ -2290,6 +2291,9 @@ export default function App() {
 		// patchable state, so every reader sees the body the save path writes.
 		stage: { shotAspect: shotAspectKey, cameraPresetId, sensorId, hasCharSheet, environmentImage, environment, style, hasEnvSheet, keyLight, lighting, floor },
 		timeline: { currentFrame: tlFrame, frameCount: tlFrameCount, fps: tlFps },
+		// the page switch's playback slot (src/kernel/bind/playback.js): the timeline's play state, Look Through and a
+		// camera preview's end reach the kernel's viewport session
+		...(KERNEL_VIEW ? { playing: tlPlaying, lookThroughShot, cameraPreviewEnd: cameraPreviewEndRef.current } : {}),
 		activeCharacterId: characters.length ? activeCharacterId : null,
 		partColours: partColoursEnabled ? PART_COLOURS : null,
 		waypoints,
@@ -2426,7 +2430,7 @@ export default function App() {
 	useEffect(() => {
 		if (!KERNEL_VIEW || projectForm === "box") return undefined;
 		let stop = null, gone = false;
-		const timer = setTimeout(() => import("./kernel/human-kernel.js").then(module => module.startHumanKernel(appContext)).then(started => {
+		const timer = setTimeout(() => loadHumanKernel().then(module => module.startHumanKernel(appContext)).then(started => {
 			if (gone) started(); else { stop = started; appContext.sceneKernel = globalThis.__cozyclayKernel?.bridge ?? null; }
 		}, error => console.warn("The scene kernel did not start; this project edits without it.", error)), 0);
 		return () => { gone = true; clearTimeout(timer); appContext.sceneKernel = null; stop?.(); };
@@ -2435,7 +2439,7 @@ export default function App() {
 		if (!KERNEL_VIEW) return undefined;
 		let stop = null, gone = false;
 		// StrictMode replays effects in development: the delay lets the replay's cleanup cancel the first pass (as the box kernel's start)
-		const timer = setTimeout(() => import("./kernel/view-shadow.js").then(module => module.installKernelView({
+		const timer = setTimeout(() => loadKernelView().then(module => module.installKernelView({
 			appContext, host: kernelHostRef.current,
 			select: (id) => kernelSelectRef.current?.(id),
 			layout: () => kernelLayoutRef.current,
@@ -2812,7 +2816,8 @@ export default function App() {
 		updateExportStatus(job, "preparing", { cancellable: request.kind !== "frame" });
 		try {
 			await exportBoundary(job);
-			if (request.context) {
+			// the page switch: no three.js capture exists; a video is drawn by the kernel (runShotExport)
+			if (request.context && !KERNEL_VIEW) {
 				if (!captureRef.current || !shotCamRef.current) throw Object.assign(new Error("The shot renderer is not ready"), { exportFailureCode: "render_failed" });
 				job.capture = captureRef.current.createExportCapture(request.context.output);
 			}
@@ -3026,6 +3031,8 @@ export default function App() {
 			{ external: true, download }));
 		job.controller.signal.throwIfAborted();
 		const output = job.request.context.output;
+		// the page switch: the frames are drawn by the kernel's renderer from the project document (src/kernel/bind/export.js)
+		if (KERNEL_VIEW) return runKernelShotExport({ startFrame, endFrame: resolvedEndFrame, download, passKind, fileName, decorate, output }, job);
 		// "log" (the default) is the plate made at full precision where the renderer can read it back; the other curves,
 		// and "log" where it cannot, are drawn straight into 8 bits.
 		const plate = passKind === "depth" && depthCurve === "log" && job.capture.precise ? await surveyedDepthPlate(output, startFrame, resolvedEndFrame, ...depthPrePass(job, startFrame, resolvedEndFrame, PLATE_PASS)) : null;
@@ -3054,6 +3061,37 @@ export default function App() {
 			return { ...result, fileName: name };
 		}
 		return result;
+	}
+
+	// The page switch COZYCLAY_KERNEL_VIEW=1: runShotExport's video with every frame drawn by the kernel's renderer (cc-gpu on
+	// WebGPU, crate cc-viewport export.rs) from the page's project document, at the frame's own shot camera ("timeline":
+	// a frame outside every shot holds the nearest shot's camera), encoded by the same offscreen encoder. Render passes
+	// (depth and the others) are not drawn by the kernel in the page: refused with the reason.
+	async function runKernelShotExport({ startFrame, endFrame, download, passKind, fileName, decorate, output }, job) {
+		if (passKind) throw Object.assign(new Error(`The kernel view does not draw the ${passKind} pass yet`), { exportFailureCode: "render_failed" });
+		const { openExport, pageDocument } = await loadKernelExport();
+		const held = await openExport(await pageDocument());
+		let result;
+		try {
+			result = await exportOffscreenVideo({
+				startFrame, endFrame, fps: TIMELINE_FPS, width: output.width, height: output.height,
+				capture: async (frame) => (await held.frame(frame, { view: "timeline", width: output.width, height: output.height, toon: toonLook, glRows: true })).rgba,
+				decorate: exportReviewDecoration, ...(decorate !== undefined ? { decorate } : {}),
+				signal: job.controller.signal,
+				onFrame: ({ index, frameCount }) => updateExportStatus(job, "encoding", { completedFrames: index + 1, frameCount, cancellable: true }),
+				onPhase: ({ phase, stage, cancellable }) => updateExportStatus(job, phase, { stage, cancellable }),
+			});
+		} finally {
+			held.close();
+		}
+		job.controller.signal.throwIfAborted();
+		if (!download) return result;
+		const slate = (moveSequence?.slate ?? "shot").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "shot";
+		const name = fileName ?? `cozyclay-${slate}.mp4`;
+		await saveExport(result.blob, name);
+		setRecordedVideoName(name);
+		setToast((isKo, ko) => ko(`${name} exported · ${result.frameCount} frames`, `${name} 내보냄 · ${result.frameCount}프레임`, `已导出 ${name} · ${result.frameCount} 帧`));
+		return { ...result, fileName: name };
 	}
 
 	// A host app's video (src/host-stage-video.js): the frames of the video export ("plain") or of the AI video reference
@@ -4372,7 +4410,7 @@ export default function App() {
 			onStart={startSculptRun}
 			onCancel={() => sculptRunRef.current?.cancel()}
 			onPlaceInScene={placeSculptInScene}
-			onSaveToShelf={() => void saveSculptToShelf(sculptTarget).then(setToast)}
+			onSaveToShelf={() => void saveSculptToShelf(sculptTarget, KERNEL_THUMBS.sculpt).then(setToast)}
 			canStart={Boolean(sculptReference) && sculptAgentStatus === "ready" && Boolean(liveWorkspaceHandle) && Boolean(sculptModelPick.model)}
 			blueprint={{
 				...sculptBlueprint,

@@ -274,3 +274,24 @@ Wiring left to the join (files the lane does not own):
   sprite carries the halo map (`list.rs`), and cozykernel's stills and video take `export::export_list` (the lettering
   of text cards). Stills of the picture corpus against the JS (box, Vulkan, 690 frames): pass 47 before and after,
   mean of means 30.30 to 29.42, 151 frames closer, 15 farther by at most 0.34.
+
+## Lane page-app: the page's switch, timeline, export menu and card pictures
+
+- `src/kernel/bind/app.js`: what App.jsx loads by the page switch (the three.js stage's components, the human
+  project's kernel, the viewport's session, the kernel's export), so App.jsx names no dynamic import itself.
+- `src/viewport-three-mount.js`: the components App.jsx draws only inside the three.js stage (the Canvas subtree:
+  Canvas, the drei cameras, room, grid, plan board, ghosts, sketch, physics overlay, skin, crane rings, measurement,
+  context chips, the sculpt turntable, the scene probe). App.jsx takes them by a top-level await when the switch is
+  off and not at all when it is on. three.js itself still loads with the switch on: App.jsx and 110 other modules
+  of its static graph import it (the lane's fix-page-app-diff.md lists them by owner).
+- App.jsx publishes `playing`, `lookThroughShot` and `cameraPreviewEnd` in its live state under the switch, which the
+  playback slot (`bind/playback.js`) sends to `view.tick` and `view.mode`: the session plays with the page's
+  timeline and shows Look Through when the page does.
+- The Export menu's video under the switch (`runKernelShotExport`): every frame drawn by `export.rs` from the page's
+  project document at the frame's own shot camera (`timeline`), encoded by `offscreen-export.js`; render passes are
+  refused with the reason. The other exports (frame, keyframe pack, AI reference, storyboard, depth) still need the
+  three.js capture.
+- `crates/cc-viewport/src/thumb.rs`: `thumb_png(kind, input)` draws `export.rs`'s `sculpt_thumb_list` or
+  `thumb_list` on its own WebGPU device and answers PNG bytes (`thumb_last()` the record, sign
+  `kernel-thumb-cc-gpu`). `bind/export.js` `renderSculptThumb` / `renderMadeThumb` make the data URL; App.jsx hands
+  them to the sculpt shelf and the made shelf under the switch.
