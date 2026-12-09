@@ -28,6 +28,9 @@ pub mod sculpt_part_gizmo;
 pub mod shot_ghost;
 pub mod shot_inset;
 
+/// The word a run prints when the session's draw carried mounted furniture (crate cc-viewport's page-list measure).
+pub const SIGN: &str = "session-furniture-mounted";
+
 /// The furniture kinds (each slot file's).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {

@@ -22,7 +22,7 @@ fn main() {
 	cc_viewport::list::bind();
 	let mut docs: Vec<_> = std::fs::read_dir(dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.join("done.json").exists()).collect();
 	docs.sort();
-	let (mut shows, mut ms) = (0, 0.0);
+	let (mut shows, mut ms, mut mounted) = (0, 0.0, 0usize);
 	for doc in &docs {
 		let od = out.join(doc.file_name().unwrap());
 		std::fs::create_dir_all(&od).unwrap();
@@ -61,10 +61,13 @@ fn main() {
 				}
 			}
 			let draw = s.draw();
+			mounted += cc_view::furniture::mounted(&cc_view::furniture::Ctx { studio: &s, draw: &cc_view::page::session::view_draw(&s) }).pieces().map(|p| p.records.len()).sum::<usize>();
 			ms += t0.elapsed().as_secs_f64() * 1e3;
 			std::fs::write(od.join(file.file_name().unwrap()), Value::obj(vec![("draw", draw), ("state", state_value(&s.state()))]).to_json()).unwrap();
 			shows += 1;
 		}
 	}
-	println!("{{\"shows\":{shows},\"ms\":{ms:.0}}}");
+	// the sign only when the session's draw carried furniture
+	let sign = if mounted > 0 { format!("\"sign\":\"{}\",", cc_view::furniture::SIGN) } else { String::new() };
+	println!("{{{sign}\"shows\":{shows},\"furnitureItems\":{mounted},\"ms\":{ms:.0}}}");
 }
