@@ -631,3 +631,15 @@ and the session's fly frames have no delta), the framing commit a look-through f
   gaps.js); counting `@react-three/*`, `three-stdlib` and `three-mesh-bvh` too: 100 before, 95 after (the same four, and
   use-rail-recording.jsx, which no longer imports `@react-three/fiber`).
   `024g/delete-list.json` lists each remaining file, who imports it, how the page reaches it and its delete lane.
+
+## Picture deletions after the join
+
+- Deleted: `stage-editor-gizmos.jsx` and `rail-dot-drag.js` (re-exported by `app-stage.jsx`, mounted by no component:
+  the kernel view draws the editor furniture, cc-view `furniture/*` and `handles/rail_dot_drag.rs`), `made-thumb.js`
+  (card pictures are drawn by `src/kernel/bind/export.js`, cc-viewport `thumb_list`), `shot-lens.js` (`shotWithLens`
+  is answered by `view.camera`, cc-view `camera/shot_lens.rs`), `lowvis/engine-m3/engine.js` and its build tool. The
+  oracle recorders no longer record made cards or `shotWithLens` from JS; the references already recorded stay.
+- The built page's code is the same in 870 of 871 kept src modules; the other differs only in a worker file's hashed name, which carries the build folder's path. Export video on
+  7 projects: the same frame counts by `kernel-export-cc-gpu`, 0 page errors.
+- Left by this deletion, not on the delete list: `lowvis/engine-m3/{author,scene}.js` and `specs/*.js` import only
+  each other.

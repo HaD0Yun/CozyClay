@@ -30,8 +30,7 @@ if (!slot.cameraKernelState().kernel) { console.error(`the kernel does not answe
 
 const cuts = await import(resolve(ROOT, "src/cuts.js"));
 const move = await import(resolve(ROOT, "src/camera-move.js"));
-const lens = await import(resolve(ROOT, "src/shot-lens.js"));
-const JS = { ...cuts, ...move, ...lens, interpolateFraming: (a, b, an, t, fb) => move.interpolateFraming(a, b, an, t, undefined, fb) };
+const JS = { ...cuts, ...move, interpolateFraming: (a, b, an, t, fb) => move.interpolateFraming(a, b, an, t, undefined, fb) };
 
 /** An id the oracle rewrites (`<kind>-#<n>`, `<kind>-<6+ of [0-9a-z]>-<digits>`): its kind, or null. */
 function idKind(token) {

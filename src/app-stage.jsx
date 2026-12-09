@@ -53,15 +53,6 @@ export {
 } from "./stage-canvas-rigs.jsx";
 
 export {
-	KeyLightPuck,
-	ShotCameraGhost,
-	CameraRailScenePreview,
-	ObjectPathHandles,
-	CraneHandles,
-	ShotPathPreview,
-} from "./stage-editor-gizmos.jsx";
-
-export {
 	MCP_CAPTURE_W,
 	MCP_CAPTURE_H,
 	CaptureRig,

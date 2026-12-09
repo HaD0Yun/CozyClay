@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(fileURLToPath(new URL("../../../../..", import.meta.url)));
 const cuts = await import(resolve(ROOT, "src/cuts.js"));
 const move = await import(resolve(ROOT, "src/camera-move.js"));
-const lens = await import(resolve(ROOT, "src/shot-lens.js"));
 const [outDir, ...dirs] = process.argv.slice(2);
 if (!outDir || !dirs.length) { console.error("usage: node camera-modules.mjs <out dir> <docs dir>..."); process.exit(2); }
 
@@ -64,9 +63,7 @@ for (const dir of dirs) for (const name of readdirSync(dir).filter((n) => /\.(js
 				if (keys.length > 1) call(id, "cuts.js", "moveCameraKey", cuts.moveCameraKey, [keys, keys[0].id, keys[1].frame]);
 				call(id, "cuts.js", "removeCameraKey", cuts.removeCameraKey, [keys, keys[keys.length - 1].id]);
 				call(id, "camera-move.js", "cameraMoveAt", move.cameraMoveAt, [keys, subject, s.startFrame + Math.floor(span / 3), filmback]);
-				call(id, "shot-lens.js", "shotWithLens", lens.shotWithLens, [s, keys[0].frame, 30, 50]);
 			}
-			call(id, "shot-lens.js", "shotWithLens", lens.shotWithLens, [s, s.startFrame + 1, 42, 35]);
 			if (keys.length > 1) {
 				const segs = [];
 				for (let i = 0; i + 1 < keys.length; i++) {

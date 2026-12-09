@@ -277,8 +277,7 @@ ok("a stroke is not capped at the old five points", STROKE_MAX_POINTS === MAX_PA
 const timelineSource = readFileSync(new URL("../src/motion/timeline.jsx", import.meta.url), "utf8");
 // The studio source spans App.jsx and app-stage.jsx (module-level extraction); pin against both.
 const appSource = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8")
-	+ readFileSync(new URL("../src/app-stage.jsx", import.meta.url), "utf8")
-	+ readFileSync(new URL("../src/stage-editor-gizmos.jsx", import.meta.url), "utf8");
+	+ readFileSync(new URL("../src/app-stage.jsx", import.meta.url), "utf8");
 
 const travelTrackSource = timelineSource.slice(
 	timelineSource.indexOf("function ObjectTravelTrack("),
@@ -299,34 +298,9 @@ ok("the prop's track folds duration into the graph header", travelTrackSource.in
 ok("prop motion did not become a separate bottom tab", !appSource.includes('bottomTab === "object"'));
 ok("the inspector still does not host the path controls", !appSource.includes('ko("Travel path", "이동 경로")'));
 
-/* --- mid-path points ------------------------------------------------------- */
+/* The three.js route and crane handles (stage-editor-gizmos.jsx, rail-dot-drag.js) were mounted by no page once the
+ * kernel view drew the editor furniture; they are deleted. */
 
-const handlesSource = appSource.slice(
-	appSource.indexOf("function ObjectPathHandles("),
-	appSource.indexOf("function CraneHandles("),
-);
-
-ok("the route takes a mark on double-click", handlesSource.includes('addEventListener("dblclick", onDouble'));
-ok(
-	"a mark lands on the travelled curve, so adding one never reshapes the route",
-	handlesSource.includes("nearestPathFraction(s.path, paneScreen, event.clientX, event.clientY)"),
-);
-ok("a mark cannot be dropped on top of another", handlesSource.includes("PATH_MARK_CLEARANCE"));
-ok("the route refuses to grow past the camera rail's mark ceiling", handlesSource.includes("fractions.length >= MAX_PATH_MARKS"));
-ok("dragging a mark bends the route with the camera rail's own preparation", handlesSource.includes("prepareRailBend(s.path.points"));
-ok("Shift slides a mark along the route, as a crane mark slides", handlesSource.includes("event.shiftKey"));
-// The camera rail's dots in the 3D view: a free drag used to ride a camera-facing vertical plane, so it changed
-// only the dot's height and the rail never moved. It now moves the dot over the floor, bending the rail under it.
-const craneSource = appSource.slice(appSource.indexOf("function CraneHandles("), appSource.indexOf("function ShotPathPreview("));
-const railDotDrag = readFileSync(new URL("../src/rail-dot-drag.js", import.meta.url), "utf8");
-ok(
-	"a free drag on a camera-rail dot moves it over the floor, bending the rail under it",
-	craneSource.includes("floorDragStart(s, index, raycaster.ray, event.shiftKey)")
-		&& craneSource.includes('drag.axis === "floor" ? world.x') && craneSource.includes('drag.axis === "floor" ? world.z')
-		&& railDotDrag.includes("prepareRailBend(s.controlPoints") && railDotDrag.includes("new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)"),
-);
-ok("a press on the route is claimed, so the object stays selected for the double-click", handlesSource.includes("userData.pathLine"));
-ok("only an interior mark can be deleted", handlesSource.includes("s.selectedIndex <= 0 || s.selectedIndex >= fractions.length - 1"));
 ok(
 	"a selected point owns Delete, so the prop survives the press",
 	appSource.includes("if (pathPointIndex != null) return;"),
