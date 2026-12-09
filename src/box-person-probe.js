@@ -1,10 +1,13 @@
 // Box previs: the Studio's view of the drawn set for src/box-person-path.js, rays over the stage's objects as the stage
-// draws them (characters and their looks are not objects). Browser only: it reads the three.js scene the stage draws.
-// installBoxPersonProbe(sceneOf) puts { restHeight, boxPersonFacts } on globalThis.__cozyclayBoxPerson, where the cast
+// draws them (characters and their looks are not objects). The page measures it with the kernel on the scene its
+// viewport session draws (kernelSetView: crate cc-measure page.rs through src/kernel/measure-kernel.js);
+// installBoxPersonProbe() puts { restHeight, boxPersonFacts } on globalThis.__cozyclayBoxPerson, where the cast
 // domain's root-path writers and the agent binding read it (the writers are also run as extracted source, so they take
-// no imports).
+// no imports). setView(scene, records) reads a three.js scene it is handed (the native tools' reference: cc-lang's and
+// cc-measure's corpus tools, the kernel fixtures); the page no longer calls it.
 import * as THREE from "./kernel/facts-kernel.js";
 import { boxPersonFacts, pinRest, restHeight } from "./box-person-path.js";
+import { measureKernel } from "./kernel/measure-kernel.js";
 
 const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0), DEG = Math.PI / 180, IDENTITY = new THREE.Matrix4();
 
@@ -95,16 +98,31 @@ export function setView(scene, records = null) {
 	return { column, along, front };
 }
 
-export function installBoxPersonProbe(sceneOf) {
+/**
+ * setView over the scene the page's viewport session draws (the kernel's port of setView above): the same column,
+ * along and front, with `records` correcting what the stage has not drawn yet. null when no session draws the stage.
+ */
+export function kernelSetView(records = null) {
+	const opened = measureKernel("measure.set", records ? { records } : {});
+	if (!opened) return null;
+	const set = opened.set;
+	return {
+		column: (x, z) => measureKernel("measure.column", { set, x, z }) ?? [],
+		along: (origin, direction, far) => measureKernel("measure.along", { set, origin: { x: origin.x, y: origin.y, z: origin.z }, direction: { x: direction.x, z: direction.z }, far }) ?? [],
+		front: id => measureKernel("measure.front", { set, id }),
+	};
+}
+
+export function installBoxPersonProbe() {
 	const probe = {
 		// a sitting or lying figure's rest over (x, z) facing heading, when it is given no height (cast.js, cast-form-look.js)
-		restHeight: (posture, x, z, heading = 0, scale = 1) => restHeight({ posture, x, z, heading, scale, set: setView(sceneOf()) }),
+		restHeight: (posture, x, z, heading = 0, scale = 1) => restHeight({ posture, x, z, heading, scale, set: kernelSetView() }),
 		// the height a new pin of a box person rests at (cast.js addCharacterWaypoint): its own y when given, else what
 		// carries its body there, facing the heading it has at the pin as root-path.js draws it (a pin without one faces the
 		// way it arrived); `before` are the pins ahead of it in frame order, `start` its own spot at frame 0
 		pinRest: args => pinRest(probe.restHeight, args),
 		// every box person's whole path against the set as authored now (studio-app-binding.js)
-		boxPersonFacts: ({ characters, objects, frameCount }) => boxPersonFacts({ characters, objects, frameCount, set: setView(sceneOf(), objects) }),
+		boxPersonFacts: ({ characters, objects, frameCount }) => boxPersonFacts({ characters, objects, frameCount, set: kernelSetView(objects) }),
 	};
 	globalThis.__cozyclayBoxPerson = probe;
 	return probe;

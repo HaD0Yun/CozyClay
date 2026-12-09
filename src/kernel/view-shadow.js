@@ -267,6 +267,8 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		painted: () => painter.idle(),
 		info: () => ({ opened, inputs, frame, failed, gpu, gpuFailed, canvas: painter.info(), mounted: "kernel" }),
 		kernel,
+		/** The session's name in the module (measure-kernel.js asks the session's measures by it). */
+		name: view,
 	};
 	return () => {
 		for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) canvas.removeEventListener(type, onPointer);

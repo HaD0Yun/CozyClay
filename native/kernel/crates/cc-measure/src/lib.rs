@@ -20,6 +20,13 @@ pub mod person;
 pub mod set;
 pub mod shot;
 pub mod travel;
+// The page's measures of what the stage draws, on the viewport session (feature "page", crate cc-viewport)
+#[cfg(feature = "page")]
+pub mod page;
+#[cfg(feature = "page")]
+pub mod page_rig;
+#[cfg(feature = "page")]
+pub mod page_scene;
 
 pub use body::not_measured;
 pub use set::Set;

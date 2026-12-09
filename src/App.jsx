@@ -59,7 +59,6 @@ import { createStudioAppActions } from "./commands/index.js";
 
 import { createStudioAppBinding } from "./studio-app-binding.js";
 import { AppContext, createAppContext } from "./app-context.js";
-import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 
 import { drawPlanDiagram } from "./plan-diagram.js"; import { planZoomLabel } from "./plan-navigation.js";
 import { placementAt } from "./root-path.js";
@@ -162,7 +161,6 @@ import {
 	ikKeyframes,
 	ikSeedTargets,
 	resolveIkRig,
-	shareContactMeasurements,
 } from "./motion/ik.js";
 
 import {
@@ -217,7 +215,7 @@ import { attachFrameAt } from "./effects/attach-history.js";
 import { clipFrame, loadLowvisClip } from "./lowvis/studio/clip-load.js";
 import { usePlaybackSubjectPosition } from "./motion/playback-subject.js";
 import { studioBusy } from "./studio-busy.js";
-import { installBoxPersonProbe } from "./box-person-probe.js"; import { kernelLinkEvent, kernelLinkHandlers, loadBoxKernel } from "./kernel/kernel-link.js";
+import { installBoxPersonProbe } from "./box-person-probe.js"; import { measureKernel } from "./kernel/measure-kernel.js"; import { kernelLinkEvent, kernelLinkHandlers, loadBoxKernel } from "./kernel/kernel-link.js";
 import { playbackSceneWithTrack } from "./stage-gizmo.js";
 import { DEFAULT_CAMERA_POSITION, DEFAULT_DURATION_S, GIZMO_HOTKEYS, OBJECT_DELETE_UNDO_MS, RIG_HIERARCHY_FOCUS, SHOT_ASPECT_PRESETS, TIMELINE_FPS, WORKSPACE_LAYOUT_KEY, attachFrameMatrix, CaptureRig, captureMcpFrame, MCP_CAPTURE_H, MCP_CAPTURE_W, PlaybackCharacter, defaultCharacterColour, defaultCharacterTint, loadSceneStartup, loadWorkspaceLayout, moveSequenceSlateKo, slateLineKo, useStageFilesDrop } from "./app-stage.jsx";
 
@@ -2340,7 +2338,7 @@ export default function App() {
 	// A box project's scene truth is the scene kernel (src/kernel/box-kernel.js, loaded only for this form): it owns the
 	// document, takes every store edit as a patch, follows the page's undo and redo, and measures the box persons from the records.
 	const projectForm = scenesDomain.sceneForm;
-	useEffect(() => { installBoxPersonProbe(() => mcpCaptureRef.current?.scene); }, []); // box previs: what a capsule figure rests on or walks through (box-person-probe.js); a box project's kernel stands in front of it
+	useEffect(() => { installBoxPersonProbe(); }, []); // box previs: what a capsule figure rests on or walks through (box-person-probe.js, on the kernel view's scene); a box project's kernel stands in front of it
 	useEffect(() => {
 		if (projectForm !== "box") return undefined;
 		let stop = null, gone = false;
@@ -2390,10 +2388,9 @@ export default function App() {
 		kernelPickedRef.current = null;
 		globalThis.__cozyclayKernelView?.select(id || null);
 	}, [selectedHierarchyId]);
-	// describe { tops, parts } and contact_gaps measure the meshes the three.js picture rig draws (tops.js, gaps.js); the
-	// kernel view does not measure drawn parts yet
-	liveQueries.describe = withTops(liveQueries.describe, () => mcpCaptureRef.current?.scene); // describe { tops: true }: the flat heights of each solid object (tops.js)
-	liveQueries.contact_gaps = contactGaps(() => mcpCaptureRef.current?.scene); // how far points are from what the stage draws of an object (gaps.js)
+	// describe { tops, parts } and contact_gaps measure the meshes the kernel view's session draws (tops.js, gaps.js)
+	liveQueries.describe = withTops(liveQueries.describe); // describe { tops: true }: the flat heights of each solid object (tops.js)
+	liveQueries.contact_gaps = contactGaps(); // how far points are from what the stage draws of an object (gaps.js)
 
 	const liveSceneName = scenes.find((entry) => entry.id === activeSceneId)?.name ?? "";
 	const liveMeta = () => ({
@@ -4090,7 +4087,8 @@ export default function App() {
 			if (entity.attach) {
 				// A carried prop's numbers are local to the frame it rides; measure it where they put it on the posed
 				// bone (the entity may be an arrange's draft, not drawn yet), else where it is drawn.
-				const rigFrame = attachFrameRef.current?.(entity.attach.characterId, entity.attach.bone ?? null, new THREE.Matrix4());
+				const mounted = measureKernel("measure.attach", { characterId: entity.attach.characterId, bone: entity.attach.bone ?? null }); // the rig as the kernel session poses it at the playhead
+				const rigFrame = mounted ? new THREE.Matrix4().fromArray(mounted) : null;
 				const world = rigFrame ? rigFrame.multiply(new THREE.Matrix4().compose(new THREE.Vector3(entity.x, entity.y ?? 0, entity.z), new THREE.Quaternion().setFromEuler(new THREE.Euler((entity.rotX ?? 0) * Math.PI / 180, (entity.rot ?? 0) * Math.PI / 180, (entity.rotZ ?? 0) * Math.PI / 180)), new THREE.Vector3(entity.scaleX, entity.scaleY, entity.scaleZ))) : sceneObjectWorldMatrix(entity);
 				if (!world) throw new StudioProtocolError("TARGET_NOT_READY", "Attached bounds require an evaluated attachment frame.");
 				const carried = new THREE.Box3(new THREE.Vector3(-entity.footprint.width / 2, 0, -entity.footprint.depth / 2), new THREE.Vector3(entity.footprint.width / 2, entity.height, entity.footprint.depth / 2));
@@ -4115,36 +4113,11 @@ export default function App() {
 			});
 			return proxyFigureBounds(original, placement);
 		}
-		// the rig is loaded by the three.js picture rig (PlaybackCharacter); until it is, the wait is a real one
-		if (!target?.rig) throw new StudioProtocolError("TARGET_NOT_READY", "Character bounds require its loaded rig.", { transient: true });
-		const rig = cloneSkeleton(target.rig), parent = new THREE.Group();
-		const originals = [], copies = [];
-		target.rig.traverse(node => originals.push(node)); rig.traverse(node => copies.push(node));
-		rig.userData.poseBind = new Map(originals.flatMap((node, index) => {
-			const bind = target.rig.userData.poseBind?.get(node);
-			return bind ? [[copies[index], structuredClone(bind)]] : [];
-		}));
-		parent.matrixAutoUpdate = false; parent.matrix.copy(target.rig.parent?.matrixWorld ?? new THREE.Matrix4()); parent.add(rig);
-		try {
-			if (target.motion) applyTakeFrame(rig, target.motion, sampleAt({ frameCount: target.motion.frames, motion: target.motion }, null, frame).motionFrame);
-			// The clone shares the source rig's bind pose, so its contact radii
-			// and heights are the same numbers: measure the source once and
-			// hand them over instead of re-scanning every vertex per query (#413).
-			resolveIkRig(target.rig);
-			shareContactMeasurements(target.rig, rig);
-			const resolved = resolveIkRig(rig);
-			if (resolved && target.ikState?.keys.size) ikEvaluate(resolved.chains, target.ikState, frame, resolved.fkJoints, target.motion ? IK_CORRECTION_BLEND_FRAMES : 0);
-			parent.updateMatrixWorld(true);
-			const transform = c => new THREE.Matrix4().compose(new THREE.Vector3(c.x, c.y ?? 0, c.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (c.rot ?? 0) * Math.PI / 180), new THREE.Vector3().setScalar(bodyScale(c)));
-			const delta = transform(entity).multiply(transform(original).invert());
-			const box = new THREE.Box3().setFromObject(rig, true).applyMatrix4(delta), points = [], index = new Map();
-			// The posed bones as world points and the [parent, child] index pairs that join them: the sight-line, contact and frame-edge checks read the body, not its box.
-			rig.traverse(node => { if (node.isBone) { const p = node.getWorldPosition(new THREE.Vector3()).applyMatrix4(delta); index.set(node, points.push({ x: p.x, y: p.y, z: p.z }) - 1); } });
-			return { min: { ...box.min }, max: { ...box.max }, points, bones: [...index].filter(([node]) => index.has(node.parent)).map(([node, i]) => [index.get(node.parent), i]) };
-		} finally {
-			const skeletons = new Set(); rig.traverse(n => { if (n.isSkinnedMesh) skeletons.add(n.skeleton); });
-			for (const skeleton of skeletons) skeleton.dispose(); parent.remove(rig);
-		}
+		// a rig character: its rig as the viewport's kernel session poses it (cc-measure page_rig.rs, measure-kernel.js);
+		// until the session draws it, the wait is a real one
+		const measured = original ? measureKernel("measure.bounds", { entity, frame, look: FIGURE ?? "block" }) : null;
+		if (!measured) throw new StudioProtocolError("TARGET_NOT_READY", "Character bounds require its loaded rig.", { transient: true });
+		return measured;
 	}
 	function operateStudio({ selection, view, shotId, modeSet = true }) {
 		const { frame } = view;
