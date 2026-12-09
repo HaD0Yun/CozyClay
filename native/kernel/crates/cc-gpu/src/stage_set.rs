@@ -193,6 +193,13 @@ pub fn grid_material(light: bool) -> Material {
 /// by their three names and the pattern's uniforms (`addPattern`), the tile `map` a texture of the list. Any other
 /// material is not patterned by the JS (lookMaterial mints only these two kinds): `None`.
 pub fn pattern_material(lit: &Material, p: &crate::material_look::PatternUniforms, map: crate::frame::TextureId) -> Option<Material> {
+	look_program(lit, Some((p, map)))
+}
+
+/// The pattern program's material for a lit material with a pattern and its tile, or with none (`pattern` None: the
+/// lit material's numbers alone, no lookMap and lookTile 0, so the lit program draws no pattern). The second form
+/// carries what frame.rs's Standard and Physical cannot (a preset's sheenRoughness, `material_look::look_draw`).
+pub fn look_program(lit: &Material, pattern: Option<(&crate::material_look::PatternUniforms, crate::frame::TextureId)>) -> Option<Material> {
 	let v3 = |c: [f32; 3]| Param::Vec3(c);
 	let fl = |x: f32| Param::Float(x);
 	let tex = |t: &Option<crate::frame::TextureId>| t.map(Param::Texture);
@@ -237,13 +244,15 @@ pub fn pattern_material(lit: &Material, p: &crate::material_look::PatternUniform
 		}
 		_ => return None,
 	};
-	let e = p.extent.map(|x| x as f32);
-	put("lookMap", Param::Texture(map));
-	put("lookTile", fl(p.tile as f32));
-	put("lookExtent", v3(e));
-	put("lookGrain", fl(p.grain as f32));
-	put("lookAmount", Param::Vec4(p.amount.map(|x| x as f32)));
-	put("lookMask", v3(p.mask.map(|x| x as f32)));
+	if let Some((p, map)) = pattern {
+		let e = p.extent.map(|x| x as f32);
+		put("lookMap", Param::Texture(map));
+		put("lookTile", fl(p.tile as f32));
+		put("lookExtent", v3(e));
+		put("lookGrain", fl(p.grain as f32));
+		put("lookAmount", Param::Vec4(p.amount.map(|x| x as f32)));
+		put("lookMask", v3(p.mask.map(|x| x as f32)));
+	}
 	Some(Material::Program { base: base.clone(), program: PATTERN_PROGRAM.into(), uniforms: u })
 }
 

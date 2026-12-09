@@ -409,6 +409,82 @@ pub fn primitive_size(kind: &str) -> Option<[f64; 3]> {
 	}
 }
 
+/// primitive-look.js `usePrimitiveLook(object, kind, side, depthRank)`'s look: the record's surface preset when it
+/// names a material or a finish (JS truthiness) and auto colour is off, else None (props.jsx then draws its own clay
+/// or auto-colour material). `side` is the one props.jsx passes (three: 0 front, 2 double for a plane).
+pub fn primitive_look(object: &Value, kind: &str, side: u8) -> Option<LookInput> {
+	let truthy = |v: Option<&Value>| match v {
+		None | Some(Value::Null) => false,
+		Some(Value::Bool(b)) => *b,
+		Some(Value::Num(n)) => *n != 0.0 && !n.is_nan(),
+		Some(Value::Str(s)) => !s.is_empty(),
+		Some(_) => true,
+	};
+	if truthy(object.get("autoColor")) || !(truthy(object.get("material")) || truthy(object.get("finish"))) {
+		return None;
+	}
+	let s = |k: &str| object.get(k).and_then(Value::as_str).map(String::from);
+	Some(LookInput { material: s("material"), finish: s("finish"), color: s("color"), size: primitive_size(kind), side: Some(side) })
+}
+
+/// shared-sculpt.js `tintSculpt(instance, autoColor ? null : color)`: the record's colour (linear) that multiplies each
+/// part material's own colour, or None when it leaves them as authored (auto colour on, no colour, or the default
+/// grey `GREY_BOX`). A style `new THREE.Color` cannot read keeps white, as three does.
+pub fn sculpt_tint(object: &Value) -> Option<[f64; 3]> {
+	let auto = match object.get("autoColor") {
+		None | Some(Value::Null) => false,
+		Some(Value::Bool(b)) => *b,
+		Some(Value::Num(n)) => *n != 0.0 && !n.is_nan(),
+		Some(Value::Str(s)) => !s.is_empty(),
+		Some(_) => true,
+	};
+	if auto {
+		return None;
+	}
+	let color = object.get("color").and_then(Value::as_str).filter(|c| !c.is_empty() && *c != GREY_BOX)?;
+	Some(color_of(color).unwrap_or([1.0; 3]))
+}
+
+/// What a draw list holds for one `lookMaterial`: the material, and the strength at which it reflects the studio
+/// room on a bare stage (`Extras::reflect_when_bare`), when it does.
+#[derive(Debug, Clone)]
+pub struct LookDraw {
+	pub material: Material,
+	pub reflect_when_bare: Option<f32>,
+}
+
+/// The draw list's material of a `lookMaterial` as the Studio draws it.
+///
+/// `minted`: the material lookMaterial returned is drawn itself (props.jsx's primitives, usePrimitiveLook). A sculpt
+/// part is not: shared-sculpt.js draws each part with `material.clone()`, and three's `Material.copy` keeps the
+/// numbers (sheen roughness too) but not `onBeforeCompile`, `customProgramCacheKey` or `onBeforeRender`, so the copy
+/// has no pattern and never reflects the room (the JS frames' dumps: 0 of 42,216 sculpt part materials carry the
+/// pattern program, 960 of 960 primitive look materials with a patterned preset do).
+///
+/// `lit`: [`material_of`] of `m` with what the producer set on the drawn material since (vertex colours, a glow's
+/// emissive). `map`: the pattern's tile in the list (`patternTexture`), for a minted material whose preset has a
+/// pattern. A material that needs what frame.rs's Standard and Physical cannot hold (the pattern, or a sheen
+/// roughness other than three's default 1) is the pattern program ([`crate::stage_set::look_program`]), with the tile
+/// or without.
+pub fn look_draw(m: &LookMat, lit: Material, minted: bool, map: Option<crate::frame::TextureId>) -> LookDraw {
+	let pattern = m.pattern.as_ref().filter(|_| minted).zip(map);
+	let material = match pattern {
+		Some((p, map)) => crate::stage_set::look_program(&lit, Some((p, map))),
+		None if m.sheen > 0.0 && m.sheen_roughness != 1.0 => crate::stage_set::look_program(&lit, None),
+		None => None,
+	}
+	.map(|mut p| {
+		if let Material::Program { uniforms, .. } = &mut p {
+			if m.sheen > 0.0 {
+				uniforms.push(("sheenRoughness".into(), crate::frame::Param::Float(m.sheen_roughness as f32)));
+			}
+		}
+		p
+	})
+	.unwrap_or(lit);
+	LookDraw { material, reflect_when_bare: m.env.filter(|_| minted).map(|e| e as f32) }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // material-textures.js
 

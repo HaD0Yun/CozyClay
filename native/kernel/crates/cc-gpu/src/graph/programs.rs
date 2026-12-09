@@ -199,9 +199,11 @@ fn grid_draw(base: &MaterialBase, uniforms: &[(String, Param)]) -> DrawOf {
 }
 
 /// Slot 2: the lit material `stage_set::pattern_material` wrote, with the pattern's uniforms where the lit program
-/// reads them (`material_look::pattern_params`) and the tile in t5.
+/// reads them (`material_look::pattern_params`) and the tile in t5. Without `lookMap` (`stage_set::look_program`
+/// with no pattern: a look material three copied, which keeps its numbers but not the pattern) the lit material
+/// alone: lookTile 0 turns the pattern code off.
 fn pattern_draw(base: &MaterialBase, uniforms: &[(String, Param)], list: &DrawList) -> Result<DrawOf, String> {
-	let map = tex(uniforms, "lookMap").ok_or_else(|| format!("{PATTERN_PROGRAM} without lookMap"))?;
+	let map = tex(uniforms, "lookMap");
 	let m = if b(uniforms, "physical", false) {
 		Material::Physical {
 			base: base.clone(),
@@ -241,9 +243,11 @@ fn pattern_draw(base: &MaterialBase, uniforms: &[(String, Param)], list: &DrawLi
 		_ => [0.0; 4],
 	};
 	let pu = crate::material_look::PatternUniforms { pattern: "", tile: f(uniforms, "lookTile", 0.0) as f64, extent: v3(uniforms, "lookExtent", [1.0; 3]).map(|x| x as f64), grain: f(uniforms, "lookGrain", 0.0) as f64, amount, mask: v3(uniforms, "lookMask", [0.0; 3]).map(|x| x as f64) };
-	for (slot, lane, value) in crate::material_look::pattern_params(&pu) {
-		p[slot][lane] = value;
+	if let Some(map) = map {
+		for (slot, lane, value) in crate::material_look::pattern_params(&pu) {
+			p[slot][lane] = value;
+		}
+		textures[5] = Some(map);
 	}
-	textures[5] = Some(map);
 	Ok(DrawOf::new(Program::Lit, base.clone(), p, textures))
 }
