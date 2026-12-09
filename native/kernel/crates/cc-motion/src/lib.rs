@@ -16,6 +16,9 @@ pub mod types;
 
 pub mod m;
 
+/// src/motion3 ported one to one, a Rust file per JS module (src/v3/<folder>/<module>.rs).
+pub mod v3;
+
 use std::cell::Cell;
 
 thread_local! {

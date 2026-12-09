@@ -9,3 +9,5 @@ publish.workspace = true
 [dependencies]
 cc-doc = { workspace = true }
 libm = { workspace = true }
+# src/v3 (src/motion3 ported): the rig skeletons, their math and the rig index are cc-pose's ports
+cc-pose = { workspace = true }
