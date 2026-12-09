@@ -15,6 +15,9 @@ const rectOf = (selector) => {
 	return r ? [r.left, r.top, r.width, r.height] : null;
 };
 
+/** The chrome dualview.jsx's updateVisibleViewOffsets reads (the main pane's camera is its editor slot in Sculpt mode). */
+const chromeOf = () => ({ leftColumn: rectOf(".studio-left-column"), rightColumn: rectOf(".studio-right-column"), topbar: rectOf(".topbar"), dock: rectOf(".studio-dock-slot") });
+
 /** `sculptMode` on: the part pick and gizmo on `target` (a sculpt object or null) with `parts` (the panel's selection, tool, commit). */
 export function useSculptParts({ sculptMode, target, parts }) {
 	const live = useRef({ parts });
@@ -37,7 +40,7 @@ export function useSculptParts({ sculptMode, target, parts }) {
 			if (!state.opened) return;
 			const canvas = state.canvas;
 			const shaped = { type: event.type, button: event.button ?? 0, clientX: event.clientX, clientY: event.clientY, pointerType: event.pointerType ?? "mouse", onCanvas: event.target === canvas };
-			const answer = call("sculptParts.event", { event: shaped, pane: rectOf(".vp-pane.vp-main") ?? [0, 0, 0, 0], shift: state.shift });
+			const answer = call("sculptParts.event", { event: shaped, pane: rectOf(".vp-pane.vp-main") ?? [0, 0, 0, 0], shift: state.shift, chrome: chromeOf() });
 			if (!answer) return;
 			const kernel = globalThis.__cozyclayKernelView;
 			// TransformControls' onPointerDown captured the pointer
@@ -71,7 +74,7 @@ export function useSculptParts({ sculptMode, target, parts }) {
 				state.opened = true;
 				attach(canvas);
 				const p = live.current.parts;
-				const answer = call("sculptParts.open", { target: open.current?.target?.id ?? null, recipe: open.current?.target?.recipe ?? null, selected: p?.selected ?? null, tool: p?.tool ?? "move" });
+				const answer = call("sculptParts.open", { target: open.current?.target?.id ?? null, recipe: open.current?.target?.recipe ?? null, selected: p?.selected ?? null, tool: p?.tool ?? "move", chrome: chromeOf() });
 				globalThis.__cozyclaySculptParts = { sign: answer?.sign ?? null, state: () => call("sculptParts.state") };
 				kernel.repaint?.();
 			}

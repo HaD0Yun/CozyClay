@@ -866,3 +866,94 @@ struct Snapshot {
 	rotation_axis: V3,
 	eye: V3,
 }
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use cc_doc::json::Value;
+
+	/// The JS original over seeded drags (notes tool controls-record.mjs): `CC_SM_PARTS_CONTROLS=<controls-js.json>`.
+	/// Prints `SM-PARTS-KERNEL CONTROLS same n of N` per kind.
+	#[test]
+	fn the_js_controls_corpus() {
+		let Ok(path) = std::env::var("CC_SM_PARTS_CONTROLS") else { return };
+		let all = cc_doc::json::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+		let nums = |v: Option<&Value>| -> Vec<f64> { v.and_then(Value::as_arr).map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default() };
+		let close = |a: &[f64], b: &[f64], tol: f64| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= tol * x.abs().max(y.abs()).max(1.0));
+		let (mut steps, mut axis_same, mut drag_same, mut events_same, mut object_same, mut object_near, mut cases_same) = (0, 0, 0, 0, 0, 0, 0);
+		let mut kinds = std::collections::BTreeMap::<String, u32>::new();
+		let started = std::time::Instant::now();
+		let cases = all.get("cases").and_then(Value::as_arr).unwrap();
+		for c in cases {
+			let cam = c.get("camera").unwrap();
+			let m16 = |v: Vec<f64>| -> M4 { let mut o = [0.0; 16]; o.copy_from_slice(&v); o };
+			let p = nums(cam.get("position"));
+			let q = nums(cam.get("quaternion"));
+			let camera = CamState { kind: "PerspectiveCamera".into(), position: [p[0], p[1], p[2]], quaternion: [q[0], q[1], q[2], q[3]], up: [0.0, 1.0, 0.0], world: m16(nums(cam.get("world"))), projection: m16(nums(cam.get("projection"))), fov: cam.get("fov").and_then(Value::as_f64), aspect: None, near: 0.05, far: 100.0, zoom: cam.get("zoom").and_then(Value::as_f64).unwrap_or(1.0), ortho: None, view_offset: None };
+			let proxy = c.get("proxy").unwrap();
+			let (pp, pq, ps) = (nums(proxy.get("position")), nums(proxy.get("quaternion")), nums(proxy.get("scale")));
+			let mut controls = TransformControls::new();
+			controls.set_mode(match c.get("mode").and_then(Value::as_str) { Some("rotate") => Mode::Rotate, Some("scale") => Mode::Scale, _ => Mode::Translate });
+			controls.attach(Proxy { parent_world: m16(nums(c.get("parent"))), position: [pp[0], pp[1], pp[2]], quaternion: [pq[0], pq[1], pq[2], pq[3]], scale: [ps[0], ps[1], ps[2]] });
+			let mut all_same = true;
+			for s in c.get("steps").and_then(Value::as_arr).unwrap() {
+				steps += 1;
+				controls.update(&camera);
+				let pointer = Pointer { x: s.get("x").and_then(Value::as_f64).unwrap(), y: s.get("y").and_then(Value::as_f64).unwrap(), button: s.get("button").and_then(Value::as_f64).unwrap() as i32 };
+				let mut events = Vec::new();
+				match s.get("type").and_then(Value::as_str).unwrap() {
+					"hover" => controls.pointer_hover(&pointer),
+					"down" => {
+						controls.pointer_hover(&pointer);
+						controls.pointer_down(&pointer, &mut events);
+					}
+					"move" => {
+						controls.pointer_hover(&pointer);
+						controls.pointer_move(&pointer, &mut events);
+					}
+					_ => controls.pointer_up(&pointer, &mut events),
+				}
+				let names: Vec<String> = events.iter().map(|e| match e {
+					Event::MouseDown => "mouseDown".to_string(),
+					Event::MouseUp => "mouseUp".to_string(),
+					Event::ObjectChange => "objectChange".to_string(),
+					Event::DraggingChanged(on) => format!("dragging {on}"),
+				}).collect();
+				// the JS dispatches dragging-changed from the setter, before mouseDown and after mouseUp
+				let js: Vec<String> = s.get("events").and_then(Value::as_arr).unwrap().iter().map(|e| e.as_str().unwrap().to_string()).collect();
+				let mut sorted_js = js.clone();
+				sorted_js.sort();
+				let mut sorted = names.clone();
+				sorted.sort();
+				let o = controls.object.unwrap();
+				let a = s.get("axis").and_then(Value::as_str);
+				let ok_axis = a == controls.axis;
+				let ok_drag = s.get("dragging").and_then(Value::as_bool) == Some(controls.dragging);
+				let ok_events = sorted == sorted_js;
+				let mine = [o.position.to_vec(), o.quaternion.to_vec(), o.scale.to_vec()].concat();
+				let theirs = [nums(s.get("position")), nums(s.get("quaternion")), nums(s.get("scale"))].concat();
+				let ok_object = close(&mine, &theirs, 1e-9);
+				let near = close(&mine, &theirs, 1e-5);
+				axis_same += ok_axis as u32;
+				drag_same += ok_drag as u32;
+				events_same += ok_events as u32;
+				object_same += ok_object as u32;
+				object_near += near as u32;
+				if !ok_axis {
+					*kinds.entry(format!("{} axis {:?} -> {:?}", c.get("mode").and_then(Value::as_str).unwrap(), a, controls.axis)).or_default() += 1;
+				}
+				if ok_axis && !near {
+					*kinds.entry(format!("{} {} object", c.get("mode").and_then(Value::as_str).unwrap(), a.unwrap_or("-"))).or_default() += 1;
+				}
+				all_same &= ok_axis && ok_drag && ok_events && ok_object;
+			}
+			cases_same += all_same as u32;
+		}
+		println!("SM-PARTS-KERNEL CONTROLS cases same {cases_same} of {}", cases.len());
+		println!("SM-PARTS-KERNEL CONTROLS steps {steps}: axis same {axis_same}, dragging same {drag_same}, events same {events_same}, proxy same {object_same} (1e-9), {object_near} (1e-5)");
+		println!("SM-PARTS-KERNEL CONTROLS rust {} ms, js {} ms", started.elapsed().as_millis(), all.get("ms").and_then(Value::as_f64).unwrap_or(0.0).round());
+		for (k, n) in kinds.iter().take(40) {
+			println!("  {k}: {n}");
+		}
+	}
+}

@@ -21,6 +21,8 @@ use cc_view::page::session::Studio;
 use cc_view::scene::three_object::{self as t, M4};
 use cc_view::sm_parts::controls::{Event, Mode, Pointer, Proxy, TransformControls};
 use cc_view::sm_parts::edit::{self, PartFrame, Preview};
+use cc_view::camera::viewport_visible_rect::{Chrome, DomRect};
+use cc_view::types::CamState;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -81,6 +83,8 @@ struct Stage {
 	preview: Option<(Vec<Preview>, String)>,
 	shift: bool,
 	drawn: Option<Rc<Target>>,
+	/// The page's chrome DualRender reads (`sculptParts.event`'s `chrome`).
+	chrome: Chrome,
 	/// Answers given (for the page's QA hook): events, picks, edits.
 	counts: [u64; 3],
 }
@@ -236,8 +240,14 @@ impl Stage {
 			preview: None,
 			shift: false,
 			drawn: None,
+			chrome: Chrome::default(),
 			counts: [0; 3],
 		}
+	}
+
+	/// The camera the main pane is drawn and picked through in the JS (cc-view sm_parts/view.rs).
+	fn camera(&self, s: &Studio) -> CamState {
+		cc_view::sm_parts::view::dual_render_camera(&s.eye.cam, &s.setup, &self.chrome)
 	}
 
 	fn target(&mut self, s: &Studio) -> Rc<Target> {
@@ -280,7 +290,7 @@ impl Stage {
 				}
 			}
 		}
-		self.controls.update(&s.eye.cam);
+		self.controls.update(&self.camera(s));
 	}
 
 	/// `editNow()`: the edit the proxy's place makes now (Shift makes a scale uniform first, on the proxy itself).
@@ -318,7 +328,7 @@ impl Stage {
 	/// sculpt-pick.js `pickSculptPart(pickRay, nodes)` with the ray through the main pane at (`x`, `y`): the nearest
 	/// hit among the target's part meshes (each instance of a scatter part on its own), as the part it names.
 	fn pick(&self, s: &Studio, target: &Target, x: f64, y: f64, pane: [f64; 4]) -> Option<SculptPart> {
-		let eye = Eye::of(&s.eye.cam);
+		let eye = Eye::of(&self.camera(s));
 		let ray = eye.ray([((x - pane[0]) / pane[2]) * 2.0 - 1.0, -((y - pane[1]) / pane[3]) * 2.0 + 1.0]);
 		let mut meshes = Vec::new();
 		let mut tags = Vec::new();
@@ -376,6 +386,8 @@ fn state(st: &Stage) -> Value {
 		("events", Value::Num(st.counts[0] as f64)),
 		("picks", Value::Num(st.counts[1] as f64)),
 		("edits", Value::Num(st.counts[2] as f64)),
+		// where the gizmo stands and its size factor's inputs, as the last render laid them out
+		("gizmo", Value::obj(vec![("worldPosition", Value::Arr(st.controls.world_position.iter().map(|v| Value::Num(*v)).collect())), ("cameraPosition", Value::Arr(st.controls.camera_position.iter().map(|v| Value::Num(*v)).collect())), ("fov", Value::Num(st.controls.camera_fov)), ("projection", st.controls.camera.as_ref().map_or(Value::Null, |e| Value::Arr(e.projection.iter().map(|v| Value::Num(*v)).collect())))])),
 	])
 }
 
@@ -393,6 +405,10 @@ fn take_props(st: &mut Stage, params: &Value) {
 	if let Some(v) = params.get("selected") {
 		st.selected = part_of(v);
 		reframe = true;
+	}
+	if let Some(c) = params.get("chrome").filter(|c| !c.is_null()) {
+		let rect = |k: &str| c.get(k).and_then(Value::as_arr).filter(|a| a.len() == 4).map(|a| DomRect::from_rect([0, 1, 2, 3].map(|i| a[i].as_f64().unwrap_or(0.0))));
+		st.chrome = Chrome { left_column: rect("leftColumn"), right_column: rect("rightColumn"), topbar: rect("topbar"), dock: rect("dock") };
 	}
 	if let Some(v) = params.get("tool") {
 		st.tool = v.as_str().unwrap_or("move").to_string();
@@ -433,6 +449,7 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 					if let Some(sh) = shift {
 						st.shift = sh;
 					}
+					take_props(st, &Value::obj(params.get("chrome").map(|c| vec![("chrome", c.clone())]).unwrap_or_default()));
 					let target = st.target(s);
 					// the render between this event and the last
 					st.render(s, &target);
