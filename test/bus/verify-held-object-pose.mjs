@@ -1,12 +1,11 @@
 #!/usr/bin/env node
-// Held-object gizmo math (src/held-object-pose.js, src/object-gizmo-parts.js): the gizmo stands
+// Held-object gizmo math (src/held-object-pose.js): the gizmo stands
 // on the pose a take draws (a bat lying in a hand, the parts of a carried group), and a drag moves
 // the track root about that centre. A bat is an upright cylinder record (base pivot, +Y its length)
 // that the take lays along world +X.
 import assert from "node:assert/strict";
 import { Quaternion, Vector3 } from "three";
 import { dragTravel, dragTurn, drawnPose, editKindAt, hingedRootPose, keyObjectArgs, movedRootPose, rootTrackPose, tipTrail, trackedMoverOf, withPreview } from "../../src/held-object-pose.js";
-import { gizmoOrigin, gizmoTurn } from "../../src/object-gizmo-parts.js";
 
 const near = (a, b, eps = 1e-5, what = "") => {
 	assert.equal(a.length, b.length, what);
@@ -63,11 +62,6 @@ near(bat.quat, lying, 1e-6, "bat rotation");
 const authored = { x: 2, y: 0, z: 2 };
 assert.ok(Math.hypot(bat.centre[0] - authored.x, bat.centre[2] - authored.z) > 1, "the drawn centre is away from the authored record");
 // The old placement (record x, y + h/2, z on the drawn record) was 0.42 m above the grip.
-near(gizmoOrigin({ x: grip[0], y: grip[1], z: grip[2], height: 1, scaleY: 0.84 }, null, new Vector3()).toArray(), [grip[0], grip[1] + 0.42, grip[2]], 1e-9, "authored placement");
-near(gizmoOrigin({ x: 9, y: 9, z: 9 }, { pose: bat }, new Vector3()).toArray(), bat.centre, 1e-9, "held placement");
-assert.equal(gizmoTurn({ pose: bat, editable: true }, "rotate"), bat.quat, "the rings face the object's own axes while a held drag edits it");
-assert.equal(gizmoTurn({ pose: bat, editable: true }, "move"), null, "move arrows stay world");
-assert.equal(gizmoTurn({ pose: bat, editable: false }, "rotate"), null, "a plain drag keeps world rings");
 
 // A part of a carried group: the group root's track moves it rigidly from where it was authored.
 const part = drawnPose(lookup, "cup-body", 2, take);

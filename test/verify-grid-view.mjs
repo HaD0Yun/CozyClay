@@ -41,16 +41,6 @@ assert.equal(readStoredGridView(null), false, "missing storage is safe");
 writeStoredGridView({ setItem() { throw new Error("quota"); } }, true); // must not throw
 assert.equal(readStoredGridView({ getItem() { throw new Error("denied"); } }), false);
 
-// --- grid mesh pins (the shader plane, src/grid-floor.jsx) -----------------
-const floor = readFileSync(new URL("../src/grid-floor.jsx", import.meta.url), "utf8");
-assert.ok(floor.includes("fwidth("), "grid lines are anti-aliased in the fragment shader");
-assert.ok(floor.includes("depthWrite: false"), "the transparent grid never writes depth");
-assert.ok(floor.includes("fog: false"), "the reference ignores scene fog; it fades itself radially");
-assert.ok(floor.includes("mesh.layers.set(layer)"), "the grid can be confined to an editor-only layer");
-assert.ok(floor.includes("receiveShadow={false}"), "a reference overlay joins no light transport");
-assert.ok(floor.includes("light ? GRID_COLORS_LIGHT : GRID_COLORS") && floor.includes("[colors]"), "switching themes rebuilds the reference grid palette");
-assert.ok(floor.includes("useEffect(() => () => material.dispose(), [material])"), "theme switches dispose the previous grid material");
-
 // --- App wiring pins -------------------------------------------------------
 const app = ["../src/App.jsx", "../src/shell/ViewportToolbar.jsx"].map(path => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
 // The floor expression and the atmosphere of the three.js mount went with the mount (the kernel view draws the grid and

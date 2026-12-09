@@ -31,7 +31,6 @@
 	"unlisted test/bus/verify-history-app.mjs#rolldown",
 	"unlisted test/bus/verify-motion-agent-loc.mjs#rolldown",
 	"unlisted test/bus/verify-native-roundtrip.mjs#rolldown",
-	"unlisted test/bus/verify-objects-gesture-undo.mjs#rolldown",
 	"unlisted test/bus/verify-objects-strict-initializer.mjs#rolldown",
 	"unlisted test/bus/verify-store-domain-routing.mjs#rolldown",
 	"unlisted test/verify-agent-panel.mjs#rolldown",
