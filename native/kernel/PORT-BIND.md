@@ -425,3 +425,22 @@ Wiring left to the join (files the lane does not own):
   host stage exports (they read the three.js capture: "The shot renderer is not ready"), `capture_frame` ("No renderable
   shot camera is available"), the lighting check, rail recording and the walk recorder, sculpt mode's turntable, view
   ghosts, the draft ghost and the physics overlay, the rig bounds a model's placement and framing checks read.
+
+### Lane flip, review: the three.js picture rig
+
+- The stills, captures, render passes and drawn-shape measures the kernel does not do in the page yet draw from a
+  three.js picture rig again: `src/viewport-three-mount.js` (loaded by `loadThreeMount` after the first render) is
+  mounted hidden in a 4 x 4 px box with no pointer input and no editor furniture: the stage atmosphere, finish, lights,
+  scene probe, room, set props, the cast (rigs and figure skins), the shot camera and the two capture rigs. The kernel's
+  session moves the shot camera; the rig's copy takes its place and lens before each capture
+  (`syncShotCameraFromKernel`). `lowvis/studio/skin.jsx` and `stage-scene-probe.jsx` are back for it.
+- Back on the default page, the same answers as the three.js page: `capture_frame`, `capture_framing_png` (playhead and
+  a named frame), `describe` with tops and parts, `contact_gaps`, the lighting check, closeups, `v4_render`, the plate,
+  the depth and normal stills, the keyframe pack and the depth video, on 23 saved projects; the storyboard, the AI
+  reference and the host stage pictures draw through the same frame path (not run one by one); the rig character
+  bounds wait for the rig again.
+- The export menu's video stays the kernel's; a retry draws the document the first attempt drew (the JS redraws the
+  request's snapshot), and a frame the kernel cannot draw fails as a render failure.
+- Kept from the flip: no switch, the kernel viewport, the kernel's video, Pose mode and card pictures. three.js is
+  loaded and one WebGL context is open (the rig); the viewport's furniture the kernel does not draw (ghosts, draft ghost,
+  physics overlay, sculpt turntable, rail recording, walk recorder) is still not drawn.

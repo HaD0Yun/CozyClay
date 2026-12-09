@@ -67,7 +67,7 @@ import { placementAt } from "./root-path.js";
 import { placeProxyFigure } from "./proxy-figure-parts.js";
 import { autoColorHex, loadAutoColor } from "./auto-color.js";
 import { readStoredGridView, writeStoredGridView } from "./grid-view.js";
-import { useToonLook } from "./stage-finish-view.jsx";
+import { FinishSetting, useToonLook } from "./stage-finish-view.jsx";
 import { useUiTheme } from "./theme.js";
 
 import { createDocumentMirrors } from "./document-mirrors.js";
@@ -170,7 +170,7 @@ import {
 	Toast,
 } from "./ui.jsx";
 import { useRenderActivity } from "./use-render-activity.js";
-import { GlRecoveryNotice, useGlRecovery } from "./gl-context-recovery.jsx";
+import { ContextLossGuard, GlRecoveryNotice, useGlRecovery } from "./gl-context-recovery.jsx";
 
 import {
 	CUSTOM_MOVE,
@@ -183,7 +183,7 @@ import {
 import { captureFraming, classifyMove, moveSequenceSlate, moveSequencePhrase } from "./camera-move.js";
 import { sampleAt } from "./sample-at.js"; import { createCameraReadout } from "./camera-readout.js";
 import { exportOffscreenVideo } from "./offscreen-export.js";
-import { loadHumanKernel, loadKernelExport, loadKernelView } from "./kernel/bind/app.js";
+import { loadHumanKernel, loadKernelExport, loadKernelView, loadThreeMount } from "./kernel/bind/app.js";
 import { characterRowExists, characterRowId, parseRigNodeId } from "./hierarchy-model.js";
 import { timelineContentExtent } from "./timeline-extent.js";
 import {
@@ -197,7 +197,12 @@ import { keyframePackEntries, keyframePackName } from "./keyframe-pack.js"; impo
 import { buildZip } from "./zip-store.js";
 import { composeStoryboard } from "./storyboard.js";
 import { passFileName, renderPass } from "./render-passes.js";
-import { depthStill } from "./depth-plate.js";
+import { DEPTH_SOFTEN_PX, PLATE_PASS, createDepthSoftener, depthRangeOverFrames, depthStill, surveyedDepthPlate } from "./depth-plate.js";
+import { ObjectCarrier, SetProps } from "./props.jsx";
+import { WORLD } from "./world-scale.js";
+import { isSlab, SLAB_LOOK } from "./scene-form.js";
+import { withTops } from "./lowvis/studio/tops.js";
+import { contactGaps } from "./lowvis/studio/gaps.js";
 
 import { serializeOtio } from "./otio.js";
 import "./shell/mode.css";
@@ -216,7 +221,7 @@ import { usePlaybackSubjectPosition } from "./motion/playback-subject.js";
 import { studioBusy } from "./studio-busy.js";
 import { installBoxPersonProbe } from "./box-person-probe.js"; import { kernelLinkEvent, kernelLinkHandlers, loadBoxKernel } from "./kernel/kernel-link.js";
 import { characterGizmoObject as buildCharacterGizmoObject, characterGizmoView, followCameraActive, playbackSceneWithTrack } from "./stage-gizmo.js";
-import { DEFAULT_CAMERA_POSITION, DEFAULT_DURATION_S, GIZMO_HOTKEYS, OBJECT_DELETE_UNDO_MS, RIG_HIERARCHY_FOCUS, SHOT_ASPECT_PRESETS, TIMELINE_FPS, WORKSPACE_LAYOUT_KEY, attachFrameMatrix, captureMcpFrame, defaultCharacterColour, defaultCharacterTint, loadSceneStartup, loadWorkspaceLayout, moveSequenceSlateKo, slateLineKo, useStageFilesDrop } from "./app-stage.jsx";
+import { DEFAULT_CAMERA_POSITION, DEFAULT_DURATION_S, GIZMO_HOTKEYS, OBJECT_DELETE_UNDO_MS, RIG_HIERARCHY_FOCUS, SHOT_ASPECT_PRESETS, TIMELINE_FPS, WORKSPACE_LAYOUT_KEY, attachFrameMatrix, CaptureRig, captureMcpFrame, MCP_CAPTURE_H, MCP_CAPTURE_W, PlaybackCharacter, defaultCharacterColour, defaultCharacterTint, loadSceneStartup, loadWorkspaceLayout, moveSequenceSlateKo, slateLineKo, useStageFilesDrop } from "./app-stage.jsx";
 
 /**
  * Composition guides stretched over whichever DOM rect currently shows the
@@ -257,7 +262,7 @@ const CHARACTER_SCALE_BOUNDS = elementByPath("character.scale");
 const AGENT_RECEIPT_HIGHLIGHT_MS = 2000;
 // The shot camera may aim straight up or down; the YXZ order keeps it from flipping there.
 const CAMERA_PITCH_LIMIT = Math.PI / 2;
-// The viewport is the kernel's (src/kernel/view-shadow.js): three.js is not mounted.
+// The viewport is the kernel's (src/kernel/view-shadow.js); three.js draws only the hidden picture rig.
 /** The sculpt and made card pictures are drawn by the kernel (src/kernel/bind/export.js), loaded when a card is saved. */
 const KERNEL_THUMBS = {
 	sculpt: { renderThumb: (recipe) => loadKernelExport().then((module) => module.renderSculptThumb(recipe)) },
@@ -265,6 +270,8 @@ const KERNEL_THUMBS = {
 };
 /** The three.js canvas's container box (react-three-fiber's), which the kernel's viewport canvas fills instead. */
 const KERNEL_HOST_STYLE = { position: "relative", width: "100%", height: "100%", overflow: "hidden", pointerEvents: "auto" };
+/** The three.js picture rig's box: never seen and never under the pointer; its captures draw into their own targets. */
+const PICTURE_RIG_STYLE = { position: "fixed", left: 0, top: 0, width: 4, height: 4, opacity: 0, overflow: "hidden", pointerEvents: "none", zIndex: -1 };
 
 /**
  * Pose ONE cast member's rig at an absolute timeline frame: its own clip first,
@@ -2303,6 +2310,7 @@ export default function App() {
 		capture_frame: async () => {
 				refuseHiddenCapture();
 				const live = appContext.live.state;
+				syncShotCameraFromKernel();
 				return captureMcpFrame({
 					partColours: live.partColours,
 					capture: mcpCaptureRef.current,
@@ -2367,9 +2375,9 @@ export default function App() {
 		return () => { gone = true; clearTimeout(timer); appContext.sceneKernel = null; stop?.(); };
 	}, [projectForm, appContext]);
 	// Every project kind runs on the scene kernel in the page (a human project through src/kernel/human-kernel.js, the
-	// same bridge as a box one), and the viewport is the Rust session (src/kernel/view-shadow.js): three.js is not
-	// mounted, the session's canvas takes the pointer and is drawn by the kernel's renderer on WebGPU
-	// (src/kernel/view-canvas.js, crate cc-viewport).
+	// same bridge as a box one), and the viewport is the Rust session (src/kernel/view-shadow.js): the session's canvas
+	// takes the pointer and is drawn by the kernel's renderer on WebGPU (src/kernel/view-canvas.js, crate cc-viewport);
+	// three.js draws only the hidden picture rig.
 	useEffect(() => {
 		if (projectForm === "box") return undefined;
 		let stop = null, gone = false;
@@ -2390,6 +2398,14 @@ export default function App() {
 		return () => { gone = true; clearTimeout(timer); stop?.(); };
 	}, [appContext]);
 	kernelLayoutRef.current = { planZoom: workspaceLayout.planZoom };
+	// The three.js picture rig (src/viewport-three-mount.js), loaded after the first render: the captures, render passes
+	// and drawn-shape measures the kernel does not do in the page yet draw from it (captureRef, mcpCaptureRef, the rigs).
+	const [threeRig, setThreeRig] = useState(null);
+	useEffect(() => {
+		let gone = false;
+		loadThreeMount().then(module => { if (!gone) setThreeRig(module); }, error => console.warn("The three.js picture rig did not load; stills and captures are refused.", error));
+		return () => { gone = true; };
+	}, []);
 	// a selection the page made (the hierarchy panel, an inspector) reaches the kernel's viewport
 	// session; one the session made itself (a pick, through kernelSelectRef) is not sent back
 	useEffect(() => {
@@ -2398,10 +2414,10 @@ export default function App() {
 		kernelPickedRef.current = null;
 		globalThis.__cozyclayKernelView?.select(id || null);
 	}, [selectedHierarchyId]);
-	// describe { tops, parts } and contact_gaps measured the drawn three.js meshes (tops.js, gaps.js), which the kernel view
-	// does not mount: describe answers its rows without tops or parts (readers count those objects as not measured), and
-	// contact_gaps says it measured nothing
-	liveQueries.contact_gaps = () => { throw new Error("contact gaps are not measured: the Studio's kernel view does not measure the drawn parts of objects yet"); };
+	// describe { tops, parts } and contact_gaps measure the meshes the three.js picture rig draws (tops.js, gaps.js); the
+	// kernel view does not measure drawn parts yet
+	liveQueries.describe = withTops(liveQueries.describe, () => mcpCaptureRef.current?.scene); // describe { tops: true }: the flat heights of each solid object (tops.js)
+	liveQueries.contact_gaps = contactGaps(() => mcpCaptureRef.current?.scene); // how far points are from what the stage draws of an object (gaps.js)
 
 	const liveSceneName = scenes.find((entry) => entry.id === activeSceneId)?.name ?? "";
 	const liveMeta = () => ({
@@ -2759,7 +2775,9 @@ export default function App() {
 		updateExportStatus(job, "preparing", { cancellable: request.kind !== "frame" });
 		try {
 			await exportBoundary(job);
-			// no three.js capture exists: a video is drawn by the kernel (runShotExport)
+			// a video is drawn by the kernel (runShotExport); the stills and render passes an export also makes are drawn by
+			// the three.js picture rig at the export's size, when it is mounted
+			if (request.context && captureRef.current) job.capture = captureRef.current.createExportCapture(request.context.output);
 			const output = await request.run(job);
 			job.controller.signal.throwIfAborted();
 			job.attempt?.succeed();
@@ -2970,23 +2988,60 @@ export default function App() {
 			{ external: true, download }));
 		job.controller.signal.throwIfAborted();
 		const output = job.request.context.output;
-		// the frames are drawn by the kernel's renderer from the project document (src/kernel/bind/export.js)
-		return runKernelShotExport({ startFrame, endFrame: resolvedEndFrame, download, passKind, fileName, decorate, output }, job);
+		// the frames are drawn by the kernel's renderer from the project document (src/kernel/bind/export.js); a render
+		// pass (depth and the others), which the kernel does not draw in the page yet, by the three.js picture rig
+		if (!passKind) return runKernelShotExport({ startFrame, endFrame: resolvedEndFrame, download, fileName, decorate, output }, job);
+		if (!job.capture || !shotCamRef.current) throw Object.assign(new Error("The shot renderer is not ready"), { exportFailureCode: "render_failed" });
+		// "log" (the default) is the plate made at full precision where the renderer can read it back; the other curves,
+		// and "log" where it cannot, are drawn straight into 8 bits.
+		const plate = passKind === "depth" && depthCurve === "log" && job.capture.precise ? await surveyedDepthPlate(output, startFrame, resolvedEndFrame, ...depthPrePass(job, startFrame, resolvedEndFrame, PLATE_PASS)) : null;
+		if (passKind === "depth" && !plate && !depthRange && resolvedEndFrame > startFrame) depthRange = await depthRangeOverFrames(startFrame, resolvedEndFrame, shotCamRef.current.near, depthCurve, ...depthPrePass(job, startFrame, resolvedEndFrame, { depthCurve }));
+		const soften = passKind === "depth" && !plate ? createDepthSoftener(output.width, output.height, DEPTH_SOFTEN_PX * output.height / 1080) : null;
+		const result = await exportOffscreenVideo({
+			startFrame, endFrame: resolvedEndFrame, fps: TIMELINE_FPS,
+			width: output.width, height: output.height,
+			capture: (frame, kind) => withExportFrame(frame, !kind ? null : plate ? () => plate.bytes(renderPass(job.capture, job.capture.scene, shotCamRef.current, kind, null, PLATE_PASS))
+				: () => renderPass(job.capture, job.capture.scene, shotCamRef.current, kind, null, { depthRange, depthCurve })),
+			decorate: soften, ...(decorate !== undefined ? { decorate } : {}),
+			passKind, signal: job.controller.signal,
+			onFrame: ({ index, frameCount }) => updateExportStatus(job, "encoding", {
+				completedFrames: index + 1, frameCount, cancellable: true,
+			}),
+			onPhase: ({ phase, stage, cancellable }) => updateExportStatus(job, phase, { stage, cancellable }),
+		});
+		job.controller.signal.throwIfAborted();
+		if (download) {
+			const slate = (moveSequence?.slate ?? "shot").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "shot";
+			// Default plate filename: const name = `cozyclay-${slate}.mp4`
+			const name = fileName ?? `cozyclay-${slate}.mp4`;
+			await saveExport(result.blob, name);
+			setRecordedVideoName(name);
+			setToast((isKo, ko) => ko(`${name} exported · ${result.frameCount} frames`, `${name} 내보냄 · ${result.frameCount}프레임`, `已导出 ${name} · ${result.frameCount} 帧`));
+			return { ...result, fileName: name };
+		}
+		return result;
 	}
 
 	// runShotExport's video with every frame drawn by the kernel's renderer (cc-gpu on
 	// WebGPU, crate cc-viewport export.rs) from the page's project document, at the frame's own shot camera ("timeline":
-	// a frame outside every shot holds the nearest shot's camera), encoded by the same offscreen encoder. Render passes
-	// (depth and the others) are not drawn by the kernel in the page: refused with the reason.
-	async function runKernelShotExport({ startFrame, endFrame, download, passKind, fileName, decorate, output }, job) {
-		if (passKind) throw Object.assign(new Error(`The kernel view does not draw the ${passKind} pass yet`), { exportFailureCode: "render_failed" });
+	// a frame outside every shot holds the nearest shot's camera), encoded by the same offscreen encoder.
+	async function runKernelShotExport({ startFrame, endFrame, download, fileName, decorate, output }, job) {
 		const { openExport, pageDocument } = await loadKernelExport();
-		const held = await openExport(await pageDocument());
+		// the request's document: a retry draws what the first attempt drew, as the request's snapshot is redrawn, not the
+		// page's edits since
+		const context = job.request.context;
+		const documentText = context?.kernelDocument ?? await pageDocument();
+		if (context) context.kernelDocument = documentText;
+		const held = await openExport(documentText);
 		let result;
 		try {
 			result = await exportOffscreenVideo({
 				startFrame, endFrame, fps: TIMELINE_FPS, width: output.width, height: output.height,
-				capture: async (frame) => (await held.frame(frame, { view: "timeline", width: output.width, height: output.height, toon: toonLook, glRows: true })).rgba,
+				// a frame the kernel cannot draw fails as a render failure, as withExportFrame's does
+				capture: async (frame) => {
+					try { return (await held.frame(frame, { view: "timeline", width: output.width, height: output.height, toon: toonLook, glRows: true })).rgba; }
+					catch (error) { throw Object.assign(new Error(error?.message || String(error), { cause: error }), { exportFailureCode: exportFailureCode(error, "render_failed") }); }
+				},
 				decorate: exportReviewDecoration, ...(decorate !== undefined ? { decorate } : {}),
 				signal: job.controller.signal,
 				onFrame: ({ index, frameCount }) => updateExportStatus(job, "encoding", { completedFrames: index + 1, frameCount, cancellable: true }),
@@ -3266,6 +3321,7 @@ export default function App() {
 	// data URLs. The rig draws through that same camera for the RGB plate, so
 	// the three images register pixel for pixel.
 	function renderPassDataUrls(kinds = ["depth", "normal"]) {
+		syncShotCameraFromKernel();
 		const capture = captureRef.current;
 		const cam = shotCamRef.current;
 		if (!capture || !cam) throw new Error(ko("The shot renderer is not ready", "샷 렌더러가 아직 준비되지 않았어요"));
@@ -3335,7 +3391,22 @@ export default function App() {
 		return element;
 	}
 
+	/** The picture rig's shot camera stands where the kernel view's shot camera stands now (lens included), and the
+	    page's look angles follow it: the kernel's session moves the shot camera, the rig only draws through it. */
+	function syncShotCameraFromKernel() {
+		const source = globalThis.__cozyclayKernelView?.camera("shot"), cam = shotCamRef.current;
+		if (!source || !cam) return;
+		cam.position.fromArray(source.position.toArray());
+		cam.quaternion.fromArray(source.quaternion.toArray());
+		const angles = new THREE.Euler().setFromQuaternion(cam.quaternion, "YXZ");
+		look.current.yaw = angles.y; look.current.pitch = angles.x; look.current.roll = angles.z;
+		if (Number.isFinite(source.fov) && source.fov !== cam.fov) cam.fov = source.fov;
+		cam.updateProjectionMatrix();
+		cam.updateMatrixWorld();
+	}
+
 	function captureCurrentFraming() {
+		syncShotCameraFromKernel();
 		const cam = shotCamRef.current;
 		const pos = cam ? cam.position : cameraPos;
 		return captureFraming({ pos: { x: pos.x, y: pos.y, z: pos.z }, yaw: look.current.yaw, pitch: look.current.pitch, fovDeg, rollDeg: ((look.current.roll ?? 0) * 180) / Math.PI });
@@ -3602,7 +3673,7 @@ export default function App() {
 			preview,
 			pathDraw,
 		};
-		// no three.js camera exists; the viewport's cameras are the kernel session's (view-shadow.js)
+		// the viewport's cameras are the kernel session's (view-shadow.js); the picture rig's shot camera only follows it
 		for (const [name, key] of [["editorCam", "editor"], ["activeCam", "active"], ["shotCam", "shot"], ["planCam", "plan"]]) {
 			Object.defineProperty(window.__cozyclay, name, { get: () => globalThis.__cozyclayKernelView?.camera(key) ?? null, enumerable: true, configurable: true });
 		}
@@ -3952,6 +4023,7 @@ export default function App() {
 			frame = captureFramingPng(framingA);
 			frameB = framingB ? captureFramingPng(framingB) : null;
 		} else {
+			syncShotCameraFromKernel();
 			const buffer = captureRef.current?.render();
 			frame = buffer ? bufferToPng(buffer) : null;
 		}
@@ -4140,8 +4212,8 @@ export default function App() {
 			});
 			return proxyFigureBounds(original, placement);
 		}
-		// the kernel view mounts no rig (three.js is not mounted), so waiting never brings one: said as missing, not as transient
-		if (!target?.rig) throw new StudioProtocolError("CAPABILITY_MISSING", "Character bounds are not measured: the Studio's kernel view does not pose a rig character's drawn body yet.");
+		// the rig is loaded by the three.js picture rig (PlaybackCharacter); until it is, the wait is a real one
+		if (!target?.rig) throw new StudioProtocolError("TARGET_NOT_READY", "Character bounds require its loaded rig.", { transient: true });
 		const rig = cloneSkeleton(target.rig), parent = new THREE.Group();
 		const originals = [], copies = [];
 		target.rig.traverse(node => originals.push(node)); rig.traverse(node => copies.push(node));
@@ -4197,7 +4269,7 @@ export default function App() {
 	// What the AI video reference reads (src/ai-reference-export.js), for the Export menu and a host's reference video.
 	const aiReferenceApp = () => ({ shots, shotOutput, recRef, setToast, ko, tlFps, executeExportRequest, exportRequest, runShotExport, updateExportStatus, exportBoundary, saveExport, setAiReferenceAsk, characters, shotFramingAtFrame, cameraSubjectsAt, filmback, sceneCast: cameraSubjects.cast, captureShotFramePng });
 	const hostFocalAt = (frame) => fovToFocalMm(((shotFramingAtFrame(shotAtFrame(shots, frame), frame)?.fovDeg ?? fovDeg) * Math.PI) / 180, filmback.sensorId, filmback.aspectRatio);
-	useHostStagePictures(() => ({ ready: Boolean(captureRef.current && shotCamRef.current), busy: Boolean(recRef.current) || hostStageVideoBusy(), project: projectHandleRef.current?.hostToken ?? null, shots, fps: tlFps, frame: tlFrame, size: shotOutput, renderFrame: (frame) => withExportFrame(frame), renderView: () => captureRef.current?.render() ?? null, focalAt: hostFocalAt }));
+	useHostStagePictures(() => ({ ready: Boolean(captureRef.current && shotCamRef.current), busy: Boolean(recRef.current) || hostStageVideoBusy(), project: projectHandleRef.current?.hostToken ?? null, shots, fps: tlFps, frame: tlFrame, size: shotOutput, renderFrame: (frame) => withExportFrame(frame), renderView: () => { syncShotCameraFromKernel(); return captureRef.current?.render() ?? null; }, focalAt: hostFocalAt }));
 	// ...and its request for a video (src/host-stage-video.js): the range the video export records over the whole timeline.
 	useHostStageVideo(() => ({ ready: Boolean(captureRef.current && shotCamRef.current), busy: Boolean(recRef.current) || hostStagePicturesBusy(), project: projectHandleRef.current?.hostToken ?? null, shots, fps: TIMELINE_FPS, lastFrame: currentRecordFrameCount() - 1, size: shotOutput, focalAt: hostFocalAt, renderVideo: renderHostVideo }));
 	appContext.updatePorts({
@@ -4447,8 +4519,81 @@ export default function App() {
 				)}
 
 					<div className="stage" id="stage" ref={stageRef} data-render-loop={renderActive ? "always" : "demand"}>
-						{/* The viewport: the kernel's canvas (src/kernel/view-shadow.js) drawn by its renderer; three.js is not mounted. */}
+						{/* The viewport: the kernel's canvas (src/kernel/view-shadow.js) drawn by its renderer. */}
 						<div ref={kernelHostRef} data-kernel-view-host="" style={KERNEL_HOST_STYLE} />
+						{/* The three.js picture rig: the stage off screen, with no editor furniture and no pointer, for the stills,
+						    captures, render passes and measures the kernel does not do in the page yet. The kernel's session
+						    moves the shot camera; the rig's copy follows it before each capture (syncShotCameraFromKernel). */}
+						{threeRig && (
+							<div data-three-picture-rig="" aria-hidden="true" style={PICTURE_RIG_STYLE}>
+								<threeRig.Canvas
+									shadows="percentage"
+									frameloop="demand"
+									dpr={1}
+									gl={{ preserveDrawingBuffer: true, antialias: true }}
+									// A restored context remounts the rig on a fresh renderer (gl-context-recovery.jsx).
+									key={glRecovery.epoch}
+									// the viewport canvas is the one marked with its engine (src/kernel/view-page.js): the rig's is not it
+									onCreated={({ gl }) => gl.domElement.removeAttribute("data-engine")}
+								>
+									<ContextLossGuard recovery={glRecovery} />
+									{/* Sky, fog and exposure of the stage look (stage-sky.jsx), for every capture. */}
+									<threeRig.StageAtmosphere lighting={lighting} keyLight={keyLight} theme={uiTheme} grid={gridView} />
+									<FinishSetting on={toonLook} onChange={setToonLook} plain={scenesDomain.metadata?.().form === "box"} />
+									<threeRig.StageLights keyLight={keyLight} lighting={lighting} neutral={gridView} light={uiTheme === "light"} />
+									<threeRig.StageSceneProbe />
+									{/* the grid view's floor is editor furniture, which no capture draws */}
+									{!gridView && floor && <threeRig.Room light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} />}
+									<SetProps
+										objects={stageSceneObjects}
+										authoredObjects={sceneObjects}
+										selectedId={selectedSceneObjectId}
+										frameRef={propFrameRef}
+										take={{ frameCount: tlFrameCount, fps: tlFps, objectTracks }}
+										attachFrameRef={attachFrameRef}
+										attachFrameAtRef={attachFrameAtRef}
+										cast={characters}
+										syncRef={propSyncRef}
+										worldRef={propWorldRef}
+										fadeOpacity={workflowMode === "pose" ? poseObjectOpacity : null}
+									/>
+									<threeRig.PerspectiveCamera ref={shotCamRef} makeDefault fov={fovDeg} near={0.1} far={WORLD.cameraFar} position={[0.97, 1.62, 2.39]} />
+									{/* Every X Bot character draws in the launch's figure look (cube unless named); its own meshes hide. Y Bots and imported rigs keep their mesh. */}
+									{characterViews.map((view) => view.model === TRACK_RIG && rigs[view.id] && <threeRig.LowvisSkin key={`${view.id}:${rigMountEpoch}`} rig={rigs[view.id]} tint={view.tint} colour={view.colour} scale={view.scale} pickId={view.pickId} {...(isSlab(view.entry) ? { look: SLAB_LOOK } : {})} />)}
+									<group>
+									{characterViews.map((view) => (
+										// Always wrapped, grouped or not: giving or taking a parent must not remount the rig the playback effects hold.
+										<ObjectCarrier
+											key={`${view.id}:${rigMountEpoch}`}
+											objectId={view.parent}
+											objectsRef={sceneObjectLookupRef}
+											frameRef={propFrameRef}
+											take={{ frameCount: tlFrameCount, fps: tlFps, objectTracks }}
+											registryRef={carrierRegistryRef}
+										>
+											<PlaybackCharacter
+												entry={view.entry}
+												clip={view.clip}
+												shots={shots}
+												url={view.url}
+												{...{ model: view.model, posture: view.posture }}
+												position={view.position}
+												rot={view.rot}
+												tint={view.tint}
+												partColoursEnabled={view.partColoursEnabled}
+												partColoursMode={view.partColoursMode}
+												pose={view.pose}
+												scale={view.scale}
+												onRig={view.onRig} pickId={view.pickId}
+											/>
+										</ObjectCarrier>
+									))}
+									</group>
+									<CaptureRig apiRef={captureRef} camRef={shotCamRef} width={shotOutput.width} height={shotOutput.height} />
+									<CaptureRig apiRef={mcpCaptureRef} camRef={shotCamRef} width={MCP_CAPTURE_W} height={MCP_CAPTURE_H} />
+								</threeRig.Canvas>
+							</div>
+						)}
 
 						{!webGlAvailable && (
 							<div className="gl-lost-overlay" role="alert" data-testid="webgl-unavailable">

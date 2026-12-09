@@ -87,7 +87,18 @@ function fixture() {
 				if (index === 1) { statuses.push(next); events.emit("status", next); }
 			}];
 		},
-		shots, tlFrame: 0, tlFrameCount: 360, tlFps: 24, TIMELINE_FPS: 24, KERNEL_VIEW: false,
+		shots, tlFrame: 0, tlFrameCount: 360, tlFps: 24, TIMELINE_FPS: 24, toonLook: true,
+		// the video's frames are drawn by the kernel (src/kernel/bind/export.js) from the page's document: this seam
+		// records the document each frame is drawn from (the shots as the page holds them when it is read), and fails
+		// where an injected render error says so
+		loadKernelExport: async () => ({
+			pageDocument: async () => JSON.stringify({ shots: deps.shots }),
+			openExport: async (document) => ({ close() {}, async frame(frame, { width, height }) {
+				captures.push({ kernel: true, frame, document: JSON.parse(document) });
+				if (deps.renderError) throw deps.renderError;
+				return { rgba: new Uint8Array(width * height * 4) };
+			} }),
+		}),
 		characters: [{ id: "cast", x: 2, y: 0, z: 3, rot: 30, scale: 1 }], characterViews: [], activeChar: { id: "cast" }, motion: null,
 		playbackScene: { frameCount: 360 }, shotOutput: { width: 2, height: 2 },
 		ikStateRef: { current: { keys: new Map(), tracked: new Set(), rig, chains: new Map() } },
@@ -151,7 +162,8 @@ function fixture() {
 			if (deps.encodeError) throw deps.encodeError;
 			options.onPhase?.({ phase: "encoding", cancellable: true });
 			for (let frame = options.startFrame; frame <= options.endFrame; frame += 1) {
-				options.capture(frame, options.passKind);
+				// the encoder waits for each capture (offscreen-export.js): the kernel's read-back answers later
+				await options.capture(frame, options.passKind);
 				options.onFrame?.({ index: frame - options.startFrame, frameCount: options.endFrame - options.startFrame + 1 });
 			}
 			options.onPhase?.({ phase: "finalizing", stage: "flush", cancellable: true });
@@ -220,6 +232,7 @@ await retry.api.exportShotVideo();
 assert.equal(retry.status.code, "unsupported_codec");
 assert.deepEqual(editor(retry), originalEditor);
 const request = retry.api.request;
+const requestedShots = structuredClone(retry.deps.shots);
 retry.deps.shots[0].startFrame = 100;
 retry.deps.shots[0].endFrame = 200;
 retry.deps.shots[0].cameraKeys[0].framing.pos.x = 99;
@@ -243,7 +256,8 @@ assert.equal(duplicate, undefined);
 retry.deps.encodeGate.resolve();
 await bounded(retried);
 assert.equal(retry.status.phase, "completed");
-assert.deepEqual(retry.captures[0], { camera: [1, 2, 4], fov: 35, scale: [0.01, 0.01, 0.01], placement: [2, 0, 3], bone: [1, 2, 3] });
+// the kernel draws the retry from the request's document, not from the shots edited since
+assert.deepEqual(retry.captures[0], { kernel: true, frame: 0, document: { shots: requestedShots } });
 assert.deepEqual(editor(retry), edited, "retry restores current editor, not the request snapshot");
 assert.equal(retry.deps.shotWrites, 0);
 assert.equal(retry.deps.undoCount, 0);
