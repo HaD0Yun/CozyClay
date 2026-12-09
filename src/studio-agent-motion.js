@@ -13,7 +13,6 @@ import { collisionBlockers, blockerSummary } from './motion/collision-blockers.j
 import { createGroundSampler } from './motion/ground.js';
 import { OBJECT_LIBRARY } from './scene-objects.js';
 import { sceneObjectsAt } from './object-travel.js';
-import { objectTracksOf } from './motion3/object-tracks.js';
 import { sampleAt } from './sample-at.js';
 import { isProxyFigure } from './scenes.js';
 import { JUMP, groupJumps } from './lowvis/jumps.js';
@@ -187,6 +186,17 @@ function receiptVerification(v) {
   return { id: v.verificationId, status: v.status, profile: PROFILE, range: v.range, evaluatedFrames: v.evaluatedFrames, physicsRevision: v.physicsRevision,
     limitations: v.limitations, surfaceMeasured: m.surfaceMeasured, maxFloorPenetrationM: m.maxFloorPenetrationM, maxContactSlipM: m.maxContactSlipM, maxContactFloatM: m.maxContactFloatM,
     unsupportedFrames: m.unsupportedFrames, supportedCollisionFrames: m.supportedCollisionFrames, continuityRegressed: m.continuityRegressed, semanticStatus: 'unavailable' };
+}
+/** Scene objects the takes animate (hinged doors and the like), for object-travel.js: id -> { frameCount, characterId,
+ * pos: Float32Array(F*3), quat: Float32Array(F*4), hold?, vis? } across the cast (characterId: whose take draws it). */
+function objectTracksOf(motionOwner, characters = []) {
+  const tracks = new Map();
+  for (const character of characters) {
+    const take = motionOwner?.motionFor?.(character.id);
+    if (take?.schema !== 'cozyclay.take.v3') continue;
+    for (const [id, track] of Object.entries(take.objects ?? {})) tracks.set(id, { frameCount: take.frameCount, characterId: character.id, ...track });
+  }
+  return tracks;
 }
 /** Object tracks the installed takes bake (this take and the other cast's), keyed by object id. */
 function installedObjectTracks(target, environment) {

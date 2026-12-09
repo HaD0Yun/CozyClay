@@ -8,10 +8,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { buildRigModel } from "../../src/rig-model.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { axisEnd } from "../../src/motion3/body.js";
-import { sub, apply, T, dot, len } from "../../src/motion3/compiler/math.js";
+import { skeletonFor } from "../../src/kernel/rig-kernel.js";
 import { skinSamples } from "./skin-samples.mjs";
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = a => Math.hypot(a[0], a[1], a[2]);
+const apply = (R, v) => [R[0][0] * v[0] + R[0][1] * v[1] + R[0][2] * v[2], R[1][0] * v[0] + R[1][1] * v[1] + R[1][2] * v[2], R[2][0] * v[0] + R[2][1] * v[1] + R[2][2] * v[2]];
+const T = R => [[R[0][0], R[1][0], R[2][0]], [R[0][1], R[1][1], R[2][1]], [R[0][2], R[1][2], R[2][2]]];
+/** The joint a limb bone's axis runs to (body.js axisEnd): a hand's middle finger base, else its first child. */
+const axisEnd = (sk, b) => (/Hand$/.test(sk.names[b]) ? sk.index[sk.names[b].replace(/Hand$/, "HandMiddle1")] : sk.children[b][0]);
 
 const model = process.argv[2] ?? "y-bot-tpose";
 const STEP = 0.015, MARGIN = 0.04, MEMBER = 0.25, MM = 1000;

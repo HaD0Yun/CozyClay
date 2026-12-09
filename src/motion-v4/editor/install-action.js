@@ -9,7 +9,7 @@
 // agentHidden: the old engine's action index and inspect leave it out, so its prompt does not change.
 // A command module in the shape src/commands/index.js loads: declarations and register(registry, ports).
 import { fail, characterOf } from "../../commands/shared.js";
-import { skeletonFor } from "../../motion3/rigs/index.js";
+import { skeletonFor } from "../../kernel/rig-kernel.js";
 import { decodeRawTrack } from "../track/codec.js";
 import { placedTake } from "../track/literal.js";
 import { characterName } from "../../character-name.js";

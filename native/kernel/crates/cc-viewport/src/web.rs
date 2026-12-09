@@ -35,6 +35,8 @@ pub fn call(request: &str) -> String {
 				crate::overlays::launch(&params)
 			} else if crate::pose::METHODS.contains(&method) {
 				crate::pose::call(method, &params)
+			} else if crate::rig::METHODS.contains(&method) {
+				crate::rig::call(method, &params)
 			} else if crate::shape::METHODS.contains(&method) {
 				crate::shape::call(method, &params)
 			} else if cc_measure::page::METHODS.contains(&method) {
@@ -51,6 +53,13 @@ pub fn call(request: &str) -> String {
 		Err(message) => Value::obj(vec![("id", id), ("ok", Value::Bool(false)), ("error", Value::obj(vec![("code", Value::str("INVALID_ARGUMENT")), ("message", Value::str(message))]))]),
 	};
 	out.to_json()
+}
+
+/// A skeleton's joint points for one pose without JSON (rig.rs `points`): the page's readers that pose a take once a
+/// frame (src/kernel/rig-kernel.js).
+#[wasm_bindgen]
+pub fn rig_points(model: &str, quats: &[f64], hips: &[f64]) -> Vec<f64> {
+	crate::rig::points(model, quats, hips)
 }
 
 /// The arrays' bytes of the last `shape.*` answer of `call` (shape.rs), handed over once.

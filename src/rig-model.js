@@ -1,4 +1,4 @@
-// The rig character's model, made here instead of read from a file: the bones of the rig JSON (src/motion3/rigs) and a
+// The rig character's model, made here instead of read from a file: the bones of the rig JSON (the kernel's rig file) and a
 // skin that is the figure the Studio draws (src/lowvis/looks). A drawn part hangs on one of the look's joints; the rig
 // has finer bones under some of them (a second spine bone, the shoulders, the toes), and what the Studio measures on
 // the skin (floor contact, the collision body) expects each of those to carry its own stretch. So a part is cut into
@@ -11,10 +11,9 @@ import * as THREE from "three";
 import { LOOKS } from "./lowvis/looks/index.js";
 import { JOINTS, SOURCE_REST_QUAT } from "./lowvis/rig17.js";
 import { FIGURE } from "./lowvis/studio/figure.js";
-import xBot from "./motion3/rigs/x-bot-tpose.json" with { type: "json" };
-import yBot from "./motion3/rigs/y-bot-tpose.json" with { type: "json" };
+import { rigFile } from "./kernel/rig-kernel.js";
 
-const RIGS = { "x-bot-tpose": xBot, "y-bot-tpose": yBot };
+const RIGS = { "x-bot-tpose": rigFile("x-bot-tpose"), "y-bot-tpose": rigFile("y-bot-tpose") };
 /** Bone names carry this prefix, as saved takes and poses name them. */
 const PREFIX = "mixamorig";
 const CM = 100;

@@ -20,7 +20,7 @@ fn env_of(env: &JsVal) -> JsVal {
 /// The process environment as the JS reads `process.env` (only the names the ported code reads).
 pub fn process_env() -> JsVal {
 	let mut ob = Ob::new();
-	for k in ["COZYCLAY_FIGURE", "COZYCLAY_MOTION_ENGINE", "COZYCLAY_MOTION_OFF", "COZYCLAY_MOTION_MODEL", "COZYCLAY_MOTION_EFFORT", "COZYCLAY_MOTION_DIRECT"] {
+	for k in ["COZYCLAY_FIGURE", "COZYCLAY_MOTION_OFF", "COZYCLAY_MOTION_MODEL", "COZYCLAY_MOTION_EFFORT", "COZYCLAY_MOTION_DIRECT"] {
 		if let Ok(v) = std::env::var(k) {
 			ob.set(k, s(v));
 		}
@@ -29,18 +29,8 @@ pub fn process_env() -> JsVal {
 }
 
 // ---- studio/figure.js ----
-pub fn old_motion_engine(env: &JsVal) -> bool {
-	env.get("COZYCLAY_MOTION_ENGINE").str() == Some("old")
-}
 fn launch_value(env: &JsVal) -> String {
-	let named = env.get("COZYCLAY_FIGURE").str().map(|t| t.trim().to_string()).unwrap_or_default();
-	if !named.is_empty() {
-		named
-	} else if old_motion_engine(env) {
-		"block".into()
-	} else {
-		String::new()
-	}
+	env.get("COZYCLAY_FIGURE").str().map(|t| t.trim().to_string()).unwrap_or_default()
 }
 fn launch_look(value: &str) -> Option<String> {
 	let name = value.trim();

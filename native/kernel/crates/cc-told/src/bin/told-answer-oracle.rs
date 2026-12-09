@@ -284,9 +284,7 @@ fn main() {
 	let only = opt("--only", false);
 	let shard: Vec<usize> = opt("--shard", false).unwrap_or("0/1".into()).split('/').map(|x| x.parse().unwrap_or(0)).collect();
 	let (pairs_file, out_dir) = (PathBuf::from(&argv[0]), PathBuf::from(&argv[1]));
-	for (k, v) in [("COZYCLAY_FIGURE", "cube"), ("COZYCLAY_MOTION_ENGINE", "lowvis")] {
-		std::env::set_var(k, v);
-	}
+	std::env::set_var("COZYCLAY_FIGURE", "cube");
 	for k in ["COZYCLAY_KERNEL_MOTION", "LOWVIS_BALANCE_ASSIST", "COZYCLAY_MOTION_OFF"] {
 		std::env::remove_var(k);
 	}

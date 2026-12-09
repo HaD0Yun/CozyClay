@@ -3,14 +3,12 @@
  * attached to that bone (object.attach). A particle is born where its emitter was at its birth frame, and a trail is
  * the emitter's path over the last second; the live rig only knows the current frame, so without this an attached
  * emitter's whole plume would ride the bone rigidly. The pose is the character's own take (the one playback writes into
- * the rig, motion3/playback.js applyTakeFrame) through forward kinematics, in the frame the rig draws its skeleton in, and
+ * the rig) through forward kinematics (the kernel's, src/kernel/rig-kernel.js), in the frame the rig draws its skeleton in, and
  * calibrated against the live bone on the current frame, so on that frame it is the live attach frame exactly.
  */
 import * as THREE from "three";
 import { attachFrameMatrix } from "../stage-attach-frames.js";
-import { skeletonFor } from "../motion3/rigs/index.js";
-import { fk } from "../motion3/compiler/skeleton.js";
-import { quatFromMat } from "../motion3/compiler/math.js";
+import { skeletonFor, fk } from "../kernel/rig-kernel.js";
 
 /** Attach bone -> the rig bone that carries it (the same pairs as src/stage-attach-frames.js MIXAMO_ATTACH_BONES). */
 const BONE_NAME = {
@@ -33,16 +31,16 @@ function boneInTake(sk, take, j, f, out) {
 	if (!index) order.set(take, (index = sk.names.map((name) => take.bones.indexOf(name))));
 	const F = take.frameCount, k = Math.max(0, Math.min(F - 1, Math.round(f) || 0)), B = take.bones.length;
 	const quats = index.map((b) => (b < 0 ? [0, 0, 0, 1] : Array.from(take.rot.subarray((k * B + b) * 4, (k * B + b) * 4 + 4))));
-	const body = fk(sk, quats, Array.from(take.hips.subarray(k * 3, k * 3 + 3)));
+	const body = fk(sk, quats, Array.from(take.hips.subarray(k * 3, k * 3 + 3)), { turns: true });
 	if (!body.P[j]) return null;
-	const q = quatFromMat(body.R[j]);
+	const q = body.Q[j];
 	return out.compose(pos.set(body.P[j][0], body.P[j][1], body.P[j][2]), quat.set(q[0], q[1], q[2], q[3]), unit);
 }
 
 /**
  * attachFrameAt({ rig, take, model, bone, frame, now, out }) -> the attach frame (world place and turn, unscaled, as
  * attachFrameMatrix gives it) of `bone` at timeline frame `frame`, while the rig stands posed at frame `now`; null for
- * the root frame (bone null), a body motion3 has no skeleton for, a character without a take of that shape, or a rig
+ * the root frame (bone null), a body no rig drives, a character without a take of that shape, or a rig
  * not on stage: the caller then uses the live frame.
  */
 export function attachFrameAt({ rig, take, model, bone, frame, now, out = new THREE.Matrix4() }) {

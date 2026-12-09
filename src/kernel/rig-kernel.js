@@ -1,0 +1,77 @@
+// A character's rig as the page's plain modules read it, answered by the kernel: the viewport module's `rig.*` methods
+// (crate cc-viewport, rig.rs, over cc-pose's ports of the rig index, the skeleton's forward kinematics and the baked
+// take patches), one synchronous JSON call each. The module is loaded when this file is first imported (the same
+// instance the viewport draws with; Node reads it from disk), so every call answers at once.
+import { loadViewWasm } from "./view-wasm.js";
+import { rig_points as rigPoints } from "./viewport/cc_viewport.js";
+
+let kernel = null;
+let reason = null;
+
+try {
+	kernel = await loadViewWasm();
+} catch (error) {
+	// no JS answers in its place: every call below throws this reason
+	reason = `the kernel's rig reads did not load: ${error?.message ?? error}`;
+}
+
+function rig(method, params) {
+	if (!kernel) throw new Error(reason ?? "the kernel's rig reads did not load");
+	return kernel.view(method, params);
+}
+
+/** The shipped rig file of `model` (x-bot-tpose.json's bones, landmarks and tips) as its JSON value, or null for any other model. */
+export const rigFile = model => rig("rig.file", { model });
+
+// skeletonFor answers one object per model until that model is registered again (callers compare skeletons by identity)
+const skeletons = new Map();
+
+/** The skeleton of a character model id ({ model, names, index, parent, ..., restWorldPos, ... }), or null for a body no rig drives. */
+export function skeletonFor(model) {
+	if (typeof model !== "string") return null;
+	if (!skeletons.has(model)) skeletons.set(model, rig("rig.skeleton", { model }));
+	return skeletons.get(model);
+}
+
+/**
+ * Makes rig JSON `rig` (x-bot-tpose.json's shape) character model `id`: skeletonFor(id) answers its skeleton from now
+ * on. A shipped id or a rig without bones and landmarks is refused (thrown, with the reason).
+ */
+export function registerRig(id, rigJson) {
+	const sk = rig("rig.register", { id, rig: rigJson });
+	skeletons.set(id, sk);
+	return sk;
+}
+
+/**
+ * Forward kinematics of skeleton `sk` (skeletonFor's): { P, R } per joint (null where none) for local `quats` and the
+ * hips at `hips`; `{ turns: true }` adds Q, each joint's R as a quaternion [x, y, z, w].
+ */
+export function fk(sk, quats, hips, { turns = false } = {}) {
+	return rig("rig.fk", { model: sk.model, quats, hips: Array.from(hips), ...(turns ? { turns: true } : {}) });
+}
+
+/**
+ * fk's P alone, for a reader that poses a take once a frame: the same points, without JSON. Every quaternion must be
+ * given (4 numbers); a joint fk sets no point for is a hole, as in fk's P.
+ */
+export function fkPoints(sk, quats, hips) {
+	if (!kernel) throw new Error(reason ?? "the kernel's rig reads did not load");
+	const flat = new Float64Array(quats.length * 4);
+	quats.forEach((q, j) => flat.set(q, j * 4));
+	const out = rigPoints(sk.model, flat, Float64Array.from(hips)), P = [];
+	for (let j = 0; j * 4 < out.length; j++) if (out[j * 4] === 1) P[j] = [out[j * 4 + 1], out[j * 4 + 2], out[j * 4 + 3]];
+	return { P };
+}
+
+/** The compiled take with its `baked` patches (merged fixes) written in: the same take object when there are none. */
+export function applyBaked(take) {
+	if (!take || !Array.isArray(take.baked) || !take.baked.length || !take.rot) return take;
+	// the arrays stay here: the kernel answers the places the patches write
+	const rot = new Float32Array(take.rot), hips = new Float32Array(take.hips);
+	const out = rig("rig.baked", { take: { bones: take.bones, frameCount: take.frameCount, baked: take.baked }, rotLength: rot.length, hipsLength: hips.length });
+	if (!out) return take;
+	for (const [i, value] of out.rot) rot[i] = value;
+	for (const [i, value] of out.hips) hips[i] = value;
+	return { ...take, rot, hips };
+}

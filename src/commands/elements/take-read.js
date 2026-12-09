@@ -1,5 +1,16 @@
-import { specIdOf } from '../../motion3/spec-store.js';
 import { savedTakeSource } from '../../domains/motion/take-source.js';
+
+/** Canonical JSON: object keys sorted at every level (arrays keep their order). */
+const canonical = v => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
+  : v && typeof v === 'object' ? `{${Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
+    : JSON.stringify(v) ?? 'null');
+
+/** A spec's id: "spec-" + the first 12 hex digits of the FNV-1a 64-bit hash of its canonical JSON (the id a compile names it by). */
+function specIdOf(spec) {
+  let h = 0xcbf29ce484222325n;
+  for (const byte of new TextEncoder().encode(canonical(spec))) h = BigInt.asUintN(64, (h ^ BigInt(byte)) * 0x100000001b3n);
+  return `spec-${h.toString(16).padStart(16, '0').slice(0, 12)}`;
+}
 
 // A take's source (its spec, placement and the scene boxes it was compiled against) runs to
 // ~110k characters a character, and a document read carried it in full wherever a take sits:
