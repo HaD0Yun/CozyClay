@@ -670,4 +670,8 @@ and the session's fly frames have no delta), the framing commit a look-through f
   kernel loads no model file). The legend has the page's "blocked sight line" row again. The JS stays:
   `src/plan-diagram.js` is still imported by App.jsx `capturePlanPng`, which draws the page's own live state.
 - Measure: `cc-cli/examples/plan-diagram.rs` writes each corpus frame's picture and its canvas calls; the lane's notes
-  hold the recorder of the Studio's own captures and the comparison.
+  hold the recorder of the Studio's own captures and the comparison. Against the three.js Studio's captures of the
+  picture corpus (200 documents x 3 frames, 597 compared): every canvas call the same (paths within 2e-4 px) on 583,
+  the legend on 597. The 14 others: 11 where a figure playing a take has other posed bounds than the page's rig (the
+  sight line ends elsewhere, or the share hidden crosses one half), 3 where the page kept the cast of the document
+  before (it drew a person the document does not have).
