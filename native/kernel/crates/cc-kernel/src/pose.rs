@@ -4,7 +4,9 @@
 //! setSegmentSpeed, removeSegment, trim, resetTiming, motion.clear, and the character.*IkKey actions) run by cc-pose
 //! on the session's document. The answer carries the JS's receipt; a changed document is one transaction labelled
 //! with the action id, so `tx undo` and `tx redo` step it like every kernel edit. A gesture (a drag) runs its updates
-//! on the document it began from and commits the last one as one transaction.
+//! on the document it began from and commits the last one as one transaction. A Pose mode drag (`drag`: the handle
+//! solves the viewport's Pose mode made, the drag's end, Apply range, the key bar's K or Breakdown after it) runs in
+//! either form in place of `action` (page-pose).
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -40,6 +42,25 @@ fn options(params: &Value) -> KernelResult<RunOptions> {
 	Ok(RunOptions { active, frame })
 }
 
+/// A Pose mode drag (`drag`: its handle solves, the drag's end, Apply range, the key bar's presses after it).
+fn drag_of(params: &Value) -> KernelResult<Option<session::Drag>> {
+	match params.get("drag") {
+		None | Some(Value::Null) => Ok(None),
+		Some(d) => session::Drag::from_value(d).map(Some).map_err(|m| invalid(&m, "$.params.drag")),
+	}
+}
+
+/// One action or drag on `root`: (label, outcome).
+fn run_one(root: &Value, params: &Value) -> KernelResult<(String, session::Outcome)> {
+	let opts = options(params)?;
+	if let Some(drag) = drag_of(params)? {
+		return Ok(("pose.drag".to_string(), session::run_drag(root, &drag, &opts)));
+	}
+	let (action, args) = action_of(params)?;
+	let out = session::run(root, &action, &args, &opts);
+	Ok((action, out))
+}
+
 fn action_of(params: &Value) -> KernelResult<(String, Value)> {
 	let action = params.get("action").and_then(Value::as_str).ok_or_else(|| invalid("\"action\" is a motion action id", "$.params.action"))?;
 	let args = params.get("args").cloned().unwrap_or_else(|| Value::Obj(Vec::new()));
@@ -68,10 +89,9 @@ pub fn call(store: &mut Store, params: &Value) -> KernelResult<Value> {
 			if params.get("gesture").is_some_and(|g| !g.is_null()) {
 				return Err(invalid("\"gesture\" is begin, update, commit or cancel", "$.params.gesture"));
 			}
-			let (action, args) = action_of(params)?;
-			let out = session::run(&store.doc().root, &action, &args, &options(params)?);
+			let (label, out) = run_one(&store.doc().root, params)?;
 			if let Some(root) = out.root {
-				commit(store, &action, root)?;
+				commit(store, &label, root)?;
 			}
 			Ok(answer(store, out.receipt, &out.changed))
 		}
@@ -81,13 +101,11 @@ pub fn call(store: &mut Store, params: &Value) -> KernelResult<Value> {
 			Ok(Value::obj(vec![("revision", Value::num(store.revision() as f64)), ("gesture", Value::str("open"))]))
 		}
 		Some("update") => {
-			let (action, args) = action_of(params)?;
-			let opts = options(params)?;
 			let base = GESTURES.with(|m| m.borrow().get(&key).map(|g| g.base.clone())).ok_or_else(|| KernelError::new(ErrorCode::NotFound, "no gesture is open: begin one first"))?;
-			let out = session::run(&base, &action, &args, &opts);
+			let (label, out) = run_one(&base, params)?;
 			GESTURES.with(|m| {
 				if let Some(g) = m.borrow_mut().get_mut(&key) {
-					g.pending = out.root.map(|r| (action.clone(), r));
+					g.pending = out.root.clone().map(|r| (label.clone(), r));
 				}
 			});
 			Ok(answer(store, out.receipt, &out.changed))
