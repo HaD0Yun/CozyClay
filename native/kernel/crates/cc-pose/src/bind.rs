@@ -9,3 +9,5 @@ pub mod rigs;
 pub mod drag;
 // the motion domain's remaining page operations: fingers, Auto Pose's write, the range pin panel, key moves (pose-rest)
 pub mod rest;
+// the Full-Body lane's + key and key delete (md-timeline)
+pub mod md_timeline;

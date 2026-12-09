@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { motionFixture } from './motion-fixture.mjs';
 import { DEFAULT_POSE } from '../../src/poses.js';
 import { fingerCurl, fingerTip, solveFingerCurl } from '../../src/motion/fingers.js';
+import { createIkState, ikBakeKeyframe } from '../../src/motion/ik.js';
+import { encodeMotionKeys } from '../../src/domains/motion/motion-intent-codec.js';
 const at = bone => bone.getWorldPosition(new THREE.Vector3());
 function setup() {
   const f = motionFixture();
@@ -37,7 +39,10 @@ test('fingers: clearing the IK keys or resetting the pose straightens a keyed fi
       const finger = f.scope.ikStateRef.current.fingers.get('leftIndex');
       solveFingerCurl(finger, 1);
       for (const id of finger.trackIds) f.scope.ikStateRef.current.tracked.add(id);
-      hook.bakeCurrentKey('actor-a', 0);
+      // the bake the timeline's + key makes (now the kernel's, cc-pose ikAddKeyframe): the tracked parts at frame 0
+      const live = f.scope.ikStateRef.current, scratch = { ...createIkState(), tracked: new Set(live.tracked) };
+      ikBakeKeyframe(live.chains, scratch, 0, live.fkJoints);
+      f.run('character.setIkKey', { characterId: 'actor-a', frame: 0, tracks: encodeMotionKeys(scratch.keys)[0].tracks });
       assert.ok(hook.layer('actor-a').ikKeys.length > 0, reset + ': keyed');
       assert.ok(fingerCurl(f.scope.ikStateRef.current.fingers.get('leftIndex')) > 0.99);
       if (reset === 'clearIkKeys') f.run('character.clearIkKeys', { characterId: 'actor-a' });

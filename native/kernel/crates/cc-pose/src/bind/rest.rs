@@ -146,10 +146,15 @@ pub enum Control {
 	RemovePin(String),
 	/// `{ moveKey: [from, to] }`: ikMoveKeyframe(from, to).
 	MoveKey(f64, f64),
+	/// `{ addKey: true }` or `{ deleteKey: frame }`: the Full-Body lane's + key and key delete (md-timeline).
+	Timeline(super::md_timeline::TimelineKey),
 }
 
 impl Control {
 	pub fn from_value(v: &Value) -> Option<Control> {
+		if let Some(t) = super::md_timeline::TimelineKey::from_value(v) {
+			return Some(Control::Timeline(t));
+		}
 		if let Some(d) = v.get("rangePin") {
 			return Some(Control::RangePin(d.clone()));
 		}
@@ -168,12 +173,16 @@ impl Control {
 			Control::RangePinPreview(d) => Value::obj(vec![("rangePinPreview", d.clone())]),
 			Control::RemovePin(id) => Value::obj(vec![("removePin", Value::str(id))]),
 			Control::MoveKey(a, b) => Value::obj(vec![("moveKey", Value::Arr(vec![Value::Num(*a), Value::Num(*b)]))]),
+			Control::Timeline(t) => t.to_value(),
 		}
 	}
 	/// Whether the control needs Pose mode open (the range pin panel lives in Pose mode; a key moves on the timeline
 	/// in any mode).
 	pub fn needs_pose_mode(&self) -> bool {
-		!matches!(self, Control::MoveKey(..))
+		match self {
+			Control::Timeline(t) => t.needs_pose_mode(),
+			_ => !matches!(self, Control::MoveKey(..)),
+		}
 	}
 	/// Runs the control on the motion domain's controller.
 	pub fn run(&self, m: &mut crate::m::domains_motion::Motion) -> crate::m::domains_motion::PResult<()> {
@@ -184,6 +193,7 @@ impl Control {
 			Control::MoveKey(from, to) => {
 				m.ik_move_keyframe(*from, *to)?;
 			}
+			Control::Timeline(t) => t.run(m)?,
 		}
 		Ok(())
 	}
