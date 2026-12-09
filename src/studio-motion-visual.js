@@ -159,7 +159,8 @@ export function studioVisual(args, { s, receipt, result, images, ports, scene })
 		const sheet = buildContactSheet(frames, ports.renderFrameBuffer, grid), hidden = shotHidden(r ?? takeCompile(args, s, receipt), frames, ports, scene);
 		return keep({ dataUrl: ports.encodePng(sheet.data, sheet), width: sheet.width, height: sheet.height, frames, layout: grid.layout }, said({ frames, layout: grid.layout, ...(picks ? { picks } : {}), ...hidden }));
 	}
-	if (args.visual === "closeup") return keep(...studioCloseup(args, { s, receipt, ports }));
+	// the closeup awaits the kernel's panes (src/kernel/r-close.js): a promise the binding waits for
+	if (args.visual === "closeup") return studioCloseup(args, { s, receipt, ports }).then(([image, ref]) => keep(image, ref));
 	if (args.visual === "trace") {
 		const r = takeCompile(args, s, receipt);
 		if (!r) throw new StudioProtocolError("TARGET_NOT_READY", "visual trace plots a character's compiled take; name a character that has one (run motion.compile first).");

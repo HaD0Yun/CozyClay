@@ -26,3 +26,6 @@ pub mod physics_view;
 pub mod web;
 
 pub use paint::SIGN;
+
+// verify_result's closeup drawn by the kernel: its stand-in, its drawn box (lane r-close, PORT-r-close.md)
+pub mod r_close;
