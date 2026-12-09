@@ -70,3 +70,6 @@ pub mod geometry_loft_convex;
 pub mod solid;
 pub mod three_convex;
 pub mod three_loft;
+
+// Imported model files (glTF binary, OBJ) as the page's loaders read them
+pub mod model_import;
