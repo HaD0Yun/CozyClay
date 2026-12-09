@@ -33,6 +33,8 @@ pub fn call(request: &str) -> String {
 			let params = req.get("params").cloned().unwrap_or(Value::Obj(Vec::new()));
 			let answer = if method == "view.launch" {
 				crate::overlays::launch(&params)
+			} else if crate::sm_picture::METHODS.contains(&method) {
+				crate::sm_picture::call(method, &params)
 			} else if crate::pose::METHODS.contains(&method) {
 				crate::pose::call(method, &params)
 			} else if crate::shape::METHODS.contains(&method) {
@@ -102,7 +104,8 @@ pub async fn paint(view: String) -> Result<Vec<u8>, JsValue> {
 		// Pose mode's posed rig in the figure, its handles over the picture (pose.rs)
 		crate::pose::bind();
 		crate::overlays::bind();
-		let (mut list, report, frame) = session_list(s);
+		// Sculpt mode's turntable picture, while it is open, in place of the session's (sm_picture.rs)
+		let (mut list, report, frame) = crate::sm_picture::stage_list(&view, s).unwrap_or_else(|| session_list(s));
 		crate::pose::decorate(&view, s, &mut list);
 		(list, report, frame)
 	})

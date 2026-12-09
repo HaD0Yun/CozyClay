@@ -24,6 +24,8 @@ pub mod overlays;
 pub mod physics_view;
 // Imported models and picture cards: their materials and pictures, the page's doors for their bytes (lane sh-assets)
 pub mod sh_assets;
+// Sculpt mode's turntable picture (lane sm-picture)
+pub mod sm_picture;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 
