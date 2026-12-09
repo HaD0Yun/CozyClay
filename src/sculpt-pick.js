@@ -1,26 +1,6 @@
-// Part picking in Sculpt mode (#740 S7). Pure: no React, no DOM. A sculpt's
-// meshes carry their part id as `userData.sculptPart` (sculpt-geometry.js); a
-// mirrored copy's id ends in SCULPT_MIRROR_SUFFIX and resolves to the part the
-// recipe actually holds, because that is the part an edit writes.
-import { SCULPT_MIRROR_SUFFIX } from "./sculpt-recipe.js";
-
-/** `{ partId, mirrored }` for a mesh's part id, or null when it has none. */
-function resolveSculptPart(name) {
-	if (typeof name !== "string" || !name) return null;
-	const mirrored = name.endsWith(SCULPT_MIRROR_SUFFIX);
-	return { partId: mirrored ? name.slice(0, -SCULPT_MIRROR_SUFFIX.length) : name, mirrored };
-}
-
-/**
- * The part nearest along the raycaster's ray among `roots` and their
- * descendants, or null on a miss. Only meshes tagged as sculpt parts count:
- * a hit on anything else (the turntable, an outline shell) is passed over.
- */
-export function pickSculptPart(raycaster, roots) {
-	const hits = raycaster.intersectObjects(roots, true);
-	const hit = hits.find((entry) => entry.object.userData?.sculptPart);
-	return hit ? resolveSculptPart(hit.object.userData.sculptPart) : null;
-}
+// Sculpt mode's part list and its Escape rule (#740 S7). Pure: no React. The pick
+// of a part under the pointer was ported to crate cc-view (handles/sculpt_pick.rs);
+// the page selects a part from this list only.
 
 /**
  * The recipe's authored parts as an indented tree, parents before children
@@ -40,11 +20,6 @@ export function sculptPartTree(recipe) {
 	};
 	visit(null, 0, false);
 	return rows;
-}
-
-/** The mesh ids a selected part draws as: the part and its mirrored copy. */
-export function sculptPartMeshIds(selected) {
-	return selected ? [selected.partId, `${selected.partId}${SCULPT_MIRROR_SUFFIX}`] : [];
 }
 
 /** An open menu or modal dialog owns Escape: the part selection waits until it has closed. */
