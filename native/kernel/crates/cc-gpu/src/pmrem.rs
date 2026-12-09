@@ -354,6 +354,11 @@ pub fn from_equirect(width: u32, height: u32, rgba: &[f32]) -> CubeUv {
 		}
 	}
 	src.make_mips();
+	prefilter(&src, size)
+}
+
+/// `_applyPMREM`: each PMREM level from the source cube and its mips, laid out as the atlas.
+fn prefilter(src: &Cube, size: u32) -> CubeUv {
 	let max_lod = size.trailing_zeros() - LOD_MIN;
 	let levels = max_lod + 1;
 	let source_lod = (size as f32 / INTEGRATION_SIZE as f32).log2();
@@ -367,7 +372,7 @@ pub fn from_equirect(width: u32, height: u32, rgba: &[f32]) -> CubeUv {
 			for y in 0..ls {
 				for x in 0..ls {
 					let n = face_direction(face, (x as f32 + 0.5) / ls as f32, (y as f32 + 0.5) / ls as f32);
-					let c = if integration { integrate(&src, n, roughness, source_lod) } else { ggx(&src, n, roughness, lod_bias) };
+					let c = if integration { integrate(src, n, roughness, source_lod) } else { ggx(src, n, roughness, lod_bias) };
 					out.levels[lod as usize][face][y * ls + x] = c.map(half);
 				}
 			}
@@ -393,6 +398,245 @@ pub fn from_equirect(width: u32, height: u32, rgba: &[f32]) -> CubeUv {
 		y0 += 2 * ls;
 	}
 	CubeUv { width, height, rgba, size, levels }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// material-look.js `studioReflections`: `new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04)`, the
+// room a metal, glass, ceramic or plastic look reflects while the scene has no environment (`reflectWhenBare`).
+// The JS original: three r187 `examples/jsm/environments/RoomEnvironment.js` (the scene), `PMREMGenerator.js`
+// (fromScene: a CubeCamera at the origin, near 0.1, far 100, into a 256 half-float cube; `_blur` with sigma 0.04
+// in two passes; the source's mips; `_applyPMREM` as `from_equirect`), and the shading of the room's materials:
+// MeshStandardMaterial (white, roughness 1, metalness 0; `RE_Direct_Physical` of lights_physical_pars_fragment with
+// one PointLight, no shadow, no ambient) and the six MeshLambertMaterial area lights (black, emissive white times
+// their intensity: the emissive alone). Rendered to a target: no tone mapping, linear, no multisampling; each texel
+// sees the scene along its centre's direction (a ray from the cube camera: the nearest front face of a box, the
+// far face of the back-sided room).
+
+/// One box of the room: BoxGeometry (unit) moved, turned about y, scaled; `light`: an area light's emissive
+/// intensity (MeshLambertMaterial), else the white standard material; `back`: BackSide.
+struct RoomBox {
+	position: [f64; 3],
+	turn: f64,
+	scale: [f64; 3],
+	light: Option<f64>,
+	back: bool,
+}
+
+fn room_boxes() -> Vec<RoomBox> {
+	// RoomEnvironment: `this.position.y = - 3.5` moves every child
+	let b = |p: [f64; 3], turn: f64, s: [f64; 3], light: Option<f64>, back: bool| RoomBox { position: [p[0], p[1] - 3.5, p[2]], turn, scale: s, light, back };
+	vec![
+		b([-0.757, 13.219, 0.717], 0.0, [31.713, 28.305, 28.591], None, true),
+		b([-10.906, 2.009, 1.846], -0.195, [2.328, 7.905, 4.651], None, false),
+		b([-5.607, -0.754, -0.758], 0.994, [1.970, 1.534, 3.955], None, false),
+		b([6.167, 0.857, 7.803], 0.561, [3.927, 6.285, 3.687], None, false),
+		b([-2.017, 0.018, 6.124], 0.333, [2.002, 4.566, 2.064], None, false),
+		b([2.291, -0.756, -2.621], -0.286, [1.546, 1.552, 1.496], None, false),
+		b([-2.193, -0.369, -5.547], 0.516, [3.875, 3.487, 2.986], None, false),
+		b([-16.116, 14.37, 8.208], 0.0, [0.1, 2.428, 2.739], Some(50.0), false),
+		b([-16.109, 18.021, -8.207], 0.0, [0.1, 2.425, 2.751], Some(50.0), false),
+		b([14.904, 12.198, -1.832], 0.0, [0.15, 4.265, 6.331], Some(17.0), false),
+		b([-0.462, 8.89, 14.520], 0.0, [4.38, 5.441, 0.088], Some(43.0), false),
+		b([3.235, 11.486, -12.541], 0.0, [2.5, 2.0, 0.1], Some(20.0), false),
+		b([0.0, 20.0, 0.0], 0.0, [1.0, 0.1, 1.0], Some(100.0), false),
+	]
+}
+
+/// RoomEnvironment's PointLight( 0xffffff, 900, 28, 2 ) at (0.418, 16.199, 0.300), moved with the scene.
+const ROOM_LIGHT: ([f64; 3], f64, f64, f64) = ([0.418, 16.199 - 3.5, 0.300], 900.0, 28.0, 2.0);
+
+/// The nearest surface along `d` from the origin within near 0.1 and far 100: (distance, world normal of the
+/// visible side, the box).
+fn room_hit(boxes: &[RoomBox], d: [f64; 3]) -> Option<(f64, [f64; 3], usize)> {
+	let mut best: Option<(f64, [f64; 3], usize)> = None;
+	for (i, b) in boxes.iter().enumerate() {
+		// into the box's frame: undo the move, the turn about y (Object3D: R_y(turn)), then the scale
+		let (c, s) = (b.turn.cos(), b.turn.sin());
+		let o = [-b.position[0], -b.position[1], -b.position[2]];
+		let inv = |v: [f64; 3]| [c * v[0] - s * v[2], v[1], s * v[0] + c * v[2]];
+		let (lo, ld) = (inv(o), inv(d));
+		let (lo, ld) = ([0, 1, 2].map(|k| lo[k] / b.scale[k]), [0, 1, 2].map(|k| ld[k] / b.scale[k]));
+		let (mut t0, mut t1, mut a0, mut a1) = (f64::NEG_INFINITY, f64::INFINITY, 0usize, 0usize);
+		let mut miss = false;
+		for k in 0..3 {
+			if ld[k].abs() < 1e-300 {
+				if lo[k].abs() > 0.5 {
+					miss = true;
+				}
+				continue;
+			}
+			let (mut ta, mut tb) = ((-0.5 - lo[k]) / ld[k], (0.5 - lo[k]) / ld[k]);
+			if ta > tb {
+				std::mem::swap(&mut ta, &mut tb);
+			}
+			if ta > t0 {
+				t0 = ta;
+				a0 = k;
+			}
+			if tb < t1 {
+				t1 = tb;
+				a1 = k;
+			}
+		}
+		if miss || t0 > t1 {
+			continue;
+		}
+		// a front-sided box shows the face it enters, the back-sided room the face it leaves
+		let (t, axis) = if b.back { (t1, a1) } else { (t0, a0) };
+		if !(0.1..=100.0).contains(&t) || best.as_ref().is_some_and(|x| x.0 <= t) {
+			continue;
+		}
+		let p = [0, 1, 2].map(|k| lo[k] + ld[k] * t);
+		let mut n = [0.0; 3];
+		n[axis] = p[axis].signum();
+		if b.back {
+			n[axis] = -n[axis];
+		}
+		// the local axis normal back to the world (the turn only: a scale keeps an axis's direction)
+		let w = [c * n[0] + s * n[2], n[1], -s * n[0] + c * n[2]];
+		best = Some((t, w, i));
+	}
+	best
+}
+
+/// The DFG table of the lit program (three's DFGLUTData, as lit.rs holds it), read from its WGSL text.
+fn dfg_table() -> Vec<[f64; 2]> {
+	let text = crate::lit::WGSL;
+	let start = text.find("const DFG_LUT").unwrap_or(0);
+	let mut out = vec![];
+	let mut rest = &text[start..];
+	while out.len() < 256 {
+		let Some(i) = rest.find("vec2<f32>(") else { break };
+		rest = &rest[i + 10..];
+		let Some(j) = rest.find(')') else { break };
+		let mut it = rest[..j].split(',').map(|x| x.trim().parse::<f64>().unwrap_or(0.0));
+		out.push([it.next().unwrap_or(0.0), it.next().unwrap_or(0.0)]);
+		rest = &rest[j..];
+	}
+	out
+}
+
+fn dfg_lut(table: &[[f64; 2]], u: f64, v: f64) -> [f64; 2] {
+	if table.len() < 256 {
+		return [1.0, 0.0];
+	}
+	let p = [(u * 16.0 - 0.5).clamp(0.0, 15.0), (v * 16.0 - 0.5).clamp(0.0, 15.0)];
+	let i0 = [p[0].floor() as usize, p[1].floor() as usize];
+	let i1 = [(i0[0] + 1).min(15), (i0[1] + 1).min(15)];
+	let f = [p[0] - p[0].floor(), p[1] - p[1].floor()];
+	let at = |x: usize, y: usize| table[y * 16 + x];
+	let mix = |a: [f64; 2], b: [f64; 2], t: f64| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+	mix(mix(at(i0[0], i0[1]), at(i1[0], i0[1]), f[0]), mix(at(i0[0], i1[1]), at(i1[0], i1[1]), f[0]), f[1])
+}
+
+/// The radiance the cube camera sees along `d` (linear).
+fn room_radiance(boxes: &[RoomBox], dfg: &[[f64; 2]], d: [f64; 3]) -> [f64; 3] {
+	let Some((t, n, i)) = room_hit(boxes, d) else { return [0.0; 3] };
+	if let Some(e) = boxes[i].light {
+		return [e; 3];
+	}
+	let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+	let norm = |v: [f64; 3]| {
+		let l = dot(v, v).sqrt();
+		v.map(|x| x / l)
+	};
+	let sat = |x: f64| x.clamp(0.0, 1.0);
+	let p = d.map(|x| x * t);
+	let view = d.map(|x| -x);
+	let (lp, intensity, cutoff, decay) = ROOM_LIGHT;
+	let lv = [lp[0] - p[0], lp[1] - p[1], lp[2] - p[2]];
+	let dist = dot(lv, lv).sqrt();
+	let l = norm(lv);
+	let mut falloff = 1.0 / dist.powf(decay).max(0.01);
+	falloff *= sat(1.0 - (dist / cutoff).powi(4)).powi(2);
+	let colour = intensity * falloff;
+	// MeshStandardMaterial white: roughness 1 (flat faces: no geometry roughness), metalness 0, F0 0.04, f90 1
+	let (roughness, f0, f90, diffuse) = (1.0f64, 0.04, 1.0, 1.0);
+	let dot_nl = sat(dot(n, l));
+	let irradiance = dot_nl * colour;
+	let alpha = roughness * roughness;
+	let h = norm([l[0] + view[0], l[1] + view[1], l[2] + view[2]]);
+	let (dot_nv, dot_nh, dot_vh) = (sat(dot(n, view)), sat(dot(n, h)), sat(dot(view, h)));
+	let schlick = |f0: f64, f90: f64, x: f64| {
+		let fresnel = (-5.55473 * x - 6.98316) * x;
+		f0 * (1.0 - fresnel.exp2()) + f90 * fresnel.exp2()
+	};
+	let f = schlick(f0, f90, dot_vh);
+	let a2 = alpha * alpha;
+	let gv = dot_nl * (a2 + (1.0 - a2) * dot_nv * dot_nv).sqrt();
+	let gl = dot_nv * (a2 + (1.0 - a2) * dot_nl * dot_nl).sqrt();
+	let v = 0.5 / (gv + gl).max(1e-6);
+	let denom = dot_nh * dot_nh * (a2 - 1.0) + 1.0;
+	let dd = std::f64::consts::FRAC_1_PI * a2 / (denom * denom);
+	let ms = dfg_lut(dfg, roughness, dot_nv);
+	let compensation = 1.0 + f0 * (1.0 / (ms[0] + ms[1]) - 1.0);
+	let specular = irradiance * f * v * dd * compensation;
+	let diffuse_out = irradiance * diffuse * std::f64::consts::FRAC_1_PI * (1.0 - f);
+	[specular + diffuse_out; 3]
+}
+
+/// `_blur`'s PMREMSphericalGaussianBlur for one output direction over `src` level 0.
+fn sphere_blur(src: &Cube, out_dir: V3, sigma: f32) -> V3 {
+	const SAMPLES: u32 = 20;
+	const GOLDEN_ANGLE: f32 = 2.399_963_2;
+	let o = normalize(out_dir);
+	let up = if o[2].abs() < 0.999 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] };
+	let tangent = normalize(cross(up, o));
+	let bitangent = cross(o, tangent);
+	let theta_max = (3.0 * sigma).min(std::f32::consts::PI);
+	let truncation = 1.0 - (-0.5 * theta_max * theta_max / (sigma * sigma)).exp();
+	let (mut acc, mut wsum) = ([0f32; 3], 0f32);
+	for i in 0..SAMPLES {
+		let stratum = (i as f32 + 0.5) / SAMPLES as f32;
+		let theta = sigma * (-2.0 * (1.0 - stratum * truncation).ln()).sqrt();
+		let phi = i as f32 * GOLDEN_ANGLE;
+		let off = [0, 1, 2].map(|k| phi.cos() * tangent[k] + phi.sin() * bitangent[k]);
+		let dir = [0, 1, 2].map(|k| theta.cos() * o[k] + theta.sin() * off[k]);
+		let w = theta.sin() / theta;
+		let t = src.bilinear(0, dir);
+		for k in 0..3 {
+			acc[k] += w * t[k];
+		}
+		wsum += w;
+	}
+	acc.map(|c| c / wsum)
+}
+
+/// `fromScene( new RoomEnvironment(), 0.04 )`: the room's PMREM (made once per process; it depends on nothing).
+pub fn room_environment() -> &'static CubeUv {
+	static ROOM: std::sync::OnceLock<CubeUv> = std::sync::OnceLock::new();
+	ROOM.get_or_init(|| {
+		let size = MIN_SIZE;
+		let s = size as usize;
+		let boxes = room_boxes();
+		let dfg = dfg_table();
+		let mut src = Cube::new(size, size.trailing_zeros() + 1);
+		for face in 0..6 {
+			for y in 0..s {
+				for x in 0..s {
+					let d = face_direction(face, (x as f32 + 0.5) / s as f32, (y as f32 + 0.5) / s as f32);
+					let c = room_radiance(&boxes, &dfg, d.map(|v| v as f64));
+					src.levels[0][face][y * s + x] = c.map(|v| half(v as f32));
+				}
+			}
+		}
+		// _blur: sigma / sqrt(2) twice, source -> PMREM level 0 -> source
+		let sigma = 0.04f32.min(std::f32::consts::PI) / std::f32::consts::SQRT_2;
+		for _ in 0..2 {
+			let mut next = src.levels[0].clone();
+			for (face, out) in next.iter_mut().enumerate() {
+				for y in 0..s {
+					for x in 0..s {
+						let d = face_direction(face, (x as f32 + 0.5) / s as f32, (y as f32 + 0.5) / s as f32);
+						out[y * s + x] = sphere_blur(&src, d, sigma).map(half);
+					}
+				}
+			}
+			src.levels[0] = next;
+		}
+		src.make_mips();
+		prefilter(&src, size)
+	})
 }
 
 // ---------------------------------------------------------------------------------------------------------------

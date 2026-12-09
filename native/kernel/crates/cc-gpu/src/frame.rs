@@ -546,6 +546,9 @@ pub struct Extras {
 	/// lanes bind-video and bind-playback: the camera's view offset (three.js `setViewOffset`: full width, full
 	/// height, x, y, width, height).
 	pub view_offset: Option<[f64; 6]>,
+	/// lane dev-surface: material-look.js `reflectWhenBare(env)`, by material: the strength (the preset's `env`) at
+	/// which the material reflects the studio room (`pmrem::room_environment`) while the scene has no environment.
+	pub reflect_when_bare: Vec<(MaterialId, f32)>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------

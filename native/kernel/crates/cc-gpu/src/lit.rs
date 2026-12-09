@@ -316,8 +316,10 @@ fn look_inverse_apply(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>, x: vec3<f32>) ->
 	let det = dot(a, r0);
 	return vec3(dot(r0, x), dot(r1, x), dot(r2, x)) / det;
 }
-fn look_triplanar(q: vec3<f32>, w: vec3<f32>) -> vec4<f32> {
-	return textureSampleLevel(t5, s5, q.zy, 0.0) * w.x + textureSampleLevel(t5, s5, q.xz, 0.0) * w.y + textureSampleLevel(t5, s5, q.xy, 0.0) * w.z;
+// texture2D's implicit derivatives, given explicitly: those of vLookPos (dx, dy; the offset lookups of the relief
+// have the same, a derivative of a derivative being 0 within a quad), so the tile's mips and anisotropy apply
+fn look_triplanar(q: vec3<f32>, w: vec3<f32>, dx: vec3<f32>, dy: vec3<f32>) -> vec4<f32> {
+	return textureSampleGrad(t5, s5, q.zy, dx.zy, dy.zy) * w.x + textureSampleGrad(t5, s5, q.xz, dx.xz, dy.xz) * w.y + textureSampleGrad(t5, s5, q.xy, dx.xy, dy.xy) * w.z;
 }
 fn look_perturb(sx: vec3<f32>, sy: vec3<f32>, n: vec3<f32>, dh: vec2<f32>, face: f32) -> vec3<f32> {
 	let r1 = cross(sy, n);
@@ -354,8 +356,8 @@ fn lit_fragment(v: VsOut, front: bool) -> vec4<f32> {
 	var look_tex = vec4(0.5, 0.5, 0.5, 0.0);
 	var look_dh = vec2(0.0);
 	if (look_on) {
-		look_tex = look_triplanar(pat.pos, pat.w);
-		look_dh = material.p[15].z * (vec2(look_triplanar(pat.pos + look_dx, pat.w).g, look_triplanar(pat.pos + look_dy, pat.w).g) - look_tex.g);
+		look_tex = look_triplanar(pat.pos, pat.w, look_dx, look_dy);
+		look_dh = material.p[15].z * (vec2(look_triplanar(pat.pos + look_dx, pat.w, look_dx, look_dy).g, look_triplanar(pat.pos + look_dy, pat.w, look_dx, look_dy).g) - look_tex.g);
 	}
 	let view_pos_dx = dpdx(-v.view_position);
 	let view_pos_dy = dpdy(-v.view_position);
@@ -523,10 +525,13 @@ fn lit_fragment(v: VsOut, front: bool) -> vec4<f32> {
 	var radiance = vec3(0.0);
 	var clearcoat_radiance = vec3(0.0);
 	if (env_present()) {
-		ibl_irradiance += cozy_ibl_irradiance(s, geometry_normal);
-		radiance += getIBLRadiance(geometry_view_dir, geometry_normal, m.roughness);
+		// the studio room (light_info.environment.w 1, material-look.js reflectWhenBare): each material's own
+		// envMapIntensity (p2.z, 0 for a material that does not reflect it); a scene environment: the scene's alone
+		let own = select(1.0, p2.z, light_info.environment.w > 0.5);
+		ibl_irradiance += cozy_ibl_irradiance(s, geometry_normal) * own;
+		radiance += getIBLRadiance(geometry_view_dir, geometry_normal, m.roughness) * own;
 		if (m.use_clearcoat) {
-			clearcoat_radiance += getIBLRadiance(geometry_view_dir, geometry_clearcoat_normal, m.clearcoat_roughness);
+			clearcoat_radiance += getIBLRadiance(geometry_view_dir, geometry_clearcoat_normal, m.clearcoat_roughness) * own;
 		}
 	}
 	re_indirect_diffuse(irradiance, geometry_normal, geometry_view_dir, m, s, &rl);
