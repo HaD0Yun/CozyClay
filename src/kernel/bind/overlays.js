@@ -13,17 +13,17 @@ import { latestDraft } from "../../agent-progress.js";
 import { launchValue } from "../../lowvis/studio/figure.js";
 
 /**
- * The launch values the page was handed (figure.js: a page served by bin/cozyclay.mjs gets window.__COZYCLAY_FIGURE__
- * and __COZYCLAY_MOTION_ENGINE__, a dev server's page the value baked in at its start) and the look `?figure=` names
- * in the page's address: `view.launch`'s params.
+ * The launch value the page was handed (figure.js: a page served by bin/cozyclay.mjs gets window.__COZYCLAY_FIGURE__,
+ * a dev server's page the value baked in at its start) and the look `?figure=` names in the page's address:
+ * `view.launch`'s params.
  */
 export function launchValues() {
 	const w = globalThis.window;
-	const handed = typeof w?.__COZYCLAY_FIGURE__ === "string" ? launchValue({ COZYCLAY_FIGURE: w.__COZYCLAY_FIGURE__, COZYCLAY_MOTION_ENGINE: w.__COZYCLAY_MOTION_ENGINE__ }) : undefined;
+	const handed = typeof w?.__COZYCLAY_FIGURE__ === "string" ? launchValue({ COZYCLAY_FIGURE: w.__COZYCLAY_FIGURE__ }) : undefined;
 	const baked = import.meta.env?.VITE_COZYCLAY_FIGURE;
 	const figure = typeof handed === "string" ? handed : typeof baked === "string" ? baked : "";
 	const page = typeof globalThis.location === "undefined" ? null : new URLSearchParams(globalThis.location.search).get("figure");
-	return { figure, motionEngine: "", page: page || null };
+	return { figure, page: page || null };
 }
 
 const numbers = a => (a == null ? a : Array.from(a));

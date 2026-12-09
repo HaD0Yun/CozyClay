@@ -7,8 +7,8 @@
 //    and as a dev server bakes it in (vite.config.js): FIGURE, lookBody() and bodyScale() equal the sidecar's; a worker
 //    the page starts (motion3-compile.js, named by workerName) reads the page's value
 // 3. every place that reads COZYCLAY_FIGURE goes through figure.js: no reader of its own anywhere in bin/ or src/
-// 4. the old motion engine (COZYCLAY_MOTION_ENGINE=old) with no look named: the block look on both sides, the figure
-//    that engine's Studio agent was made with; a look named with it is that look
+// 4. COZYCLAY_MOTION_ENGINE is not read for the look: with it set to "old" (in the sidecar's environment or handed to a
+//    page) the look is the launch's own, as without it
 // 5. lookClash: the page says the look it draws in its describe answer; another look than the launch's is told
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -58,25 +58,26 @@ const readers = [...files("bin"), ...files("src")].filter(f => !SETS.has(f)).fla
 assert.deepEqual(readers.map(l => `${l.f}:${l.k}`), [], "every reader of the launch's look goes through figure.js (figureOf, FIGURE, lookBody)");
 console.log("ok no reader of COZYCLAY_FIGURE but figure.js");
 
-// --- 4: the old motion engine ---
-for (const [env, look, body, value] of [[undefined, null, 1, "block"], ["", null, 1, "block"], ["cube", "cube", CUBE, "cube"], ["block", null, 1, "block"]]) {
-	// the launcher's page is handed the launch's two values as given; a dev server's page has launchValue baked in (the worker's name carries it)
-	const sidecar = read({ env, engine: "old" }), page = read({ env: "cube", handed: env ?? "", handedEngine: "old" }), worker = read({ env: "cube", worker: page.worker });
-	assert.deepEqual([sidecar.value, sidecar.sidecar, sidecar.sidecarBody], [value, look, body], `the old engine, launch ${JSON.stringify(env)}: the sidecar`);
-	assert.deepEqual([page.page, page.body], [look, body], `the old engine, launch ${JSON.stringify(env)}: the page handed ${JSON.stringify(env ?? "")} and the engine`);
-	assert.deepEqual([worker.page, worker.body], [look, body], `the old engine, launch ${JSON.stringify(env)}: the page's worker (${page.worker})`);
+// --- 4: the engine switch is not read for the look ---
+for (const [env, look, body] of [[undefined, "cube", CUBE], ["", "cube", CUBE], ["cube", "cube", CUBE], ["block", null, 1]]) {
+	const sidecar = read({ env, engine: "old" }), page = read({ env: "block", handed: env ?? "", handedEngine: "old" }), worker = read({ env: "block", worker: page.worker });
+	assert.deepEqual([sidecar.value, sidecar.sidecar, sidecar.sidecarBody], [env ?? "", look, body], `COZYCLAY_MOTION_ENGINE=old, launch ${JSON.stringify(env)}: the sidecar's look is the launch's own`);
+	assert.deepEqual([page.page, page.body], [look, body], `COZYCLAY_MOTION_ENGINE=old, launch ${JSON.stringify(env)}: the page handed ${JSON.stringify(env ?? "")} and the engine`);
+	assert.deepEqual([worker.page, worker.body], [look, body], `COZYCLAY_MOTION_ENGINE=old, launch ${JSON.stringify(env)}: the page's worker (${page.worker})`);
 }
 assert.equal(read({ engine: "lowvis" }).sidecar, "cube", "any other engine value: the default look");
 // the agent sidecar has no old engine: nothing in bin/ reads COZYCLAY_MOTION_ENGINE or hands it to the page
 const engineReaders = files("bin").flatMap(f => readFileSync(join(REPO, f), "utf8").split("\n").map((line, k) => ({ f, k: k + 1, line })).filter(l => /COZYCLAY_MOTION_ENGINE/.test(l.line)));
 assert.deepEqual(engineReaders.map(l => `${l.f}:${l.k}`), [], "no file of bin/ names COZYCLAY_MOTION_ENGINE");
-console.log("ok the old engine with no look named: the block look, the rig's own body, on both sides");
+const { launchValue } = await import(FIGURE);
+for (const engine of [undefined, "", "old", "OLD", "lowvis", " old"]) assert.equal(launchValue({ COZYCLAY_MOTION_ENGINE: engine }), "", `COZYCLAY_MOTION_ENGINE=${JSON.stringify(engine)}: no launch value of its own`);
+console.log("ok the engine switch is not read for the look");
 
 // --- 5: a page of another look ---
 const { lookClash } = await import(FIGURE);
 assert.equal(lookClash({ figure: "cube" }, {}), null);
 assert.equal(lookClash({ figure: "block" }, { COZYCLAY_FIGURE: "block" }), null);
-assert.equal(lookClash({ figure: "block" }, { COZYCLAY_MOTION_ENGINE: "old" }), null);
+assert.equal(lookClash({ figure: "cube" }, { COZYCLAY_MOTION_ENGINE: "old" }), null, "the engine switch names no look");
 assert.equal(lookClash({}, {}), null, "a page that says no look is not checked");
 assert.match(lookClash({ figure: "block" }, {}), /^The Studio page draws rig characters in the look "block" and this Studio was started for the look "cube": .* start the Studio with COZYCLAY_FIGURE=block\.$/);
 assert.match(lookClash({ figure: "cube" }, { COZYCLAY_FIGURE: "block" }), /in the look "cube" and this Studio was started for the look "block"/);
