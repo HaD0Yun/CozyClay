@@ -33,6 +33,8 @@ pub fn call(request: &str) -> String {
 			let params = req.get("params").cloned().unwrap_or(Value::Obj(Vec::new()));
 			let answer = if method == "view.launch" {
 				crate::overlays::launch(&params)
+			} else if crate::sm_parts::METHODS.contains(&method) {
+				crate::sm_parts::call(method, &params)
 			} else if crate::pose::METHODS.contains(&method) {
 				crate::pose::call(method, &params)
 			} else if crate::shape::METHODS.contains(&method) {
@@ -104,6 +106,8 @@ pub async fn paint(view: String) -> Result<Vec<u8>, JsValue> {
 		crate::overlays::bind();
 		let (mut list, report, frame) = session_list(s);
 		crate::pose::decorate(&view, s, &mut list);
+		// Sculpt mode's part gizmo over the picture, the dragged part where its preview has it (sm_parts.rs)
+		crate::sm_parts::decorate(&view, s, &mut list);
 		(list, report, frame)
 	})
 	.map_err(err)?;

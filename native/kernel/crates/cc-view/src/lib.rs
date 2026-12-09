@@ -13,3 +13,5 @@ pub mod page;
 pub mod scene;
 // PORT-BIND.md: the editor furniture, a slot file per kind
 pub mod furniture;
+// Sculpt mode: part pick and part gizmo (lane sm-parts)
+pub mod sm_parts;
