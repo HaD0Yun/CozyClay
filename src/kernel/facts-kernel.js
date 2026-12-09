@@ -527,18 +527,38 @@ function intersect(object, raycaster, intersects, recursive) {
 		for (let i = 0, l = children.length; i < l; i++) intersect(children[i], raycaster, intersects, true);
 	}
 }
+/** The raycaster's ray: what a drawn object's own raycast reads of it (Mesh: origin, direction; SkinnedMesh and
+ * InstancedMesh: intersectsSphere first). */
+class Ray {
+	constructor(origin = new Vector3(), direction = new Vector3(0, 0, -1)) { this.origin = origin; this.direction = direction; }
+	set(origin, direction) { this.origin.copy(origin); this.direction.copy(direction); return this; }
+	copy(ray) { this.origin.copy(ray.origin); this.direction.copy(ray.direction); return this; }
+	clone() { return new Ray().copy(this); }
+	at(t, target) { return target.copy(this.origin).addScaledVector(this.direction, t); }
+	distanceSqToPoint(point) {
+		const v = new Vector3();
+		const directionDistance = v.subVectors(point, this.origin).dot(this.direction);
+		if (directionDistance < 0) return this.origin.distanceToSquared(point);
+		v.copy(this.origin).addScaledVector(this.direction, directionDistance);
+		return v.distanceToSquared(point);
+	}
+	intersectsSphere(sphere) {
+		if (sphere.radius < 0) return false;
+		return this.distanceSqToPoint(sphere.center) <= (sphere.radius * sphere.radius);
+	}
+}
 /** A raycaster over a drawn scene's meshes: each mesh tests the ray with its own raycast, as Raycaster.intersectObject
  * (s) hands it over, and the hits are sorted nearest first. Its ray is the origin and the unit direction. */
 export class Raycaster {
 	constructor(origin, direction, near = 0, far = Infinity) {
-		this.ray = { origin: origin ? new Vector3(origin.x, origin.y, origin.z) : new Vector3(), direction: direction ? new Vector3(direction.x, direction.y, direction.z) : new Vector3(0, 0, -1) };
+		this.ray = new Ray(origin ? new Vector3(origin.x, origin.y, origin.z) : new Vector3(), direction ? new Vector3(direction.x, direction.y, direction.z) : new Vector3(0, 0, -1));
 		this.near = near;
 		this.far = far;
 		this.camera = null;
 		this.layers = new Layers();
 		this.params = { Mesh: {}, Line: { threshold: 1 }, LOD: {}, Points: { threshold: 1 }, Sprite: {} };
 	}
-	set(origin, direction) { this.ray.origin.copy(origin); this.ray.direction.copy(direction); }
+	set(origin, direction) { this.ray.set(origin, direction); }
 	intersectObject(object, recursive = true, intersects = []) {
 		intersect(object, this, intersects, recursive);
 		intersects.sort(ascSort);
