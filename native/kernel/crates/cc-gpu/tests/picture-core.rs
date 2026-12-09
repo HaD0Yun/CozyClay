@@ -111,12 +111,16 @@ fn picture_core_draw_loop() {
 }
 
 /// The shader interface for the lit lanes: a stand-in `lit_fragment` that reads group 2 (colour) and group 3 (the
-/// ambient light) compiles, binds and draws (the lit lanes put their own WGSL in `lit::WGSL`).
+/// ambient light) compiles, binds and draws. The device puts env_light, transmission and the surface look in front of
+/// every lit program, and they call the lit program's helpers (`by_inverse_view`, `PhysicalMaterial`, ...), so the
+/// stand-in goes in beside `lit::WGSL` with that program's own `lit_fragment` renamed out of the way.
 #[test]
 fn picture_core_lit_interface() {
 	let Ok(gpu) = Gpu::headless() else { return };
 	let mut r = GpuRenderer::new(gpu);
-	r.lit_source = Some("fn lit_fragment(v: VsOut, front: bool) -> vec4<f32> { let a = light_info.ambient.rgb; let n = arrayLength(&lights); let s = shadows[0].params.x; return vec4(material.p[0].rgb * a + vec3(f32(n) * 0.0 + s * 0.0), material.p[0].a); }".into());
+	assert_eq!(cc_gpu::lit::WGSL.matches("fn lit_fragment(").count(), 1, "lit::WGSL defines lit_fragment once");
+	let helpers = cc_gpu::lit::WGSL.replace("fn lit_fragment(", "fn lit_fragment_of_lit_wgsl(");
+	r.lit_source = Some(format!("{helpers}\nfn lit_fragment(v: VsOut, front: bool) -> vec4<f32> {{ let a = light_info.ambient.rgb; let n = arrayLength(&lights); let s = shadows[0].params.x; return vec4(material.p[0].rgb * a + vec3(f32(n) * 0.0 + s * 0.0), material.p[0].a); }}"));
 	let mut l = quad_list(Background::Color([0.0, 0.0, 0.0]));
 	l.materials = vec![Material::Standard { base: base(), color: [1.0, 0.5, 0.0], roughness: 1.0, metalness: 0.0, emissive: [0.0; 3], emissive_intensity: 1.0, flat_shading: false, map: None, normal_map: None, roughness_map: None, env_map_intensity: 1.0 }];
 	l.lights = vec![Light::Ambient { color: [1.0, 1.0, 1.0], intensity: 1.0 }, Light::Directional { color: [1.0; 3], intensity: 2.0, position: [0.0, 5.0, 5.0], target: [0.0; 3], shadow: None }];
