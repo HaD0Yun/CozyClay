@@ -1,9 +1,8 @@
-// A human project's start of the scene kernel under the page switch COZYCLAY_KERNEL_VIEW=1 (box-kernel.js starts it for
+// A human project's start of the scene kernel in the page (box-kernel.js starts it for
 // a box project, always). The same bridge (scene-kernel.js) over the same page adapter: the WASM kernel in this page
 // owns the human project's document, takes every settled store edit as a patch, follows the page's undo and redo and
 // keeps its journal; a sidecar session can take ownership through the hub (kernel-link.js) as for a box project. What
-// differs: no box person probe (a human project draws figures, not box persons). With the switch off, App.jsx never
-// imports this module and a human project runs as before.
+// differs: no box person probe (a human project draws figures, not box persons).
 import { loadKernelWasm } from "./kernel-wasm.js";
 import { createSceneKernel } from "./scene-kernel.js";
 import { pageAdapter } from "./page-adapter.js";

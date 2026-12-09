@@ -1,4 +1,4 @@
-// Pose mode and IK editing on the kernel (page switch COZYCLAY_KERNEL_VIEW=1; native/kernel/PORT-pose.md, page-pose).
+// Pose mode and IK editing on the kernel (native/kernel/PORT-pose.md, page-pose).
 // The motion domain's edits that the Studio's Pose mode makes (a handle drag, the key bar's K, Unkey and Breakdown,
 // Apply range with Fix mode off, the motion actions) run as the kernel's `pose` method on the page's own kernel
 // session (scene-kernel.js `edit`: one transaction of the document's owner), and the changed characters' IK edits

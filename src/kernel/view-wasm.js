@@ -1,7 +1,7 @@
 // The viewport's module in the page (native/kernel crate cc-viewport, built into ./viewport/): cc-view's session
 // methods (`view.*`, page/surface.rs) and the session drawn by the kernel's renderer (cc-gpu) on the browser's WebGPU
 // device. It is instantiated on its own beside the document kernel (kernel-wasm.js), so the viewport's session never
-// shares memory or state with the document's owner. Loaded only when the page switch COZYCLAY_KERNEL_VIEW is on
+// shares memory or state with the document's owner. Loaded by the viewport's session
 // (view-shadow.js). Node (tools) reads the module from disk; there the GPU is not started and only `view.*` answers.
 import init, { initSync, call as moduleCall, paint as modulePaint, start_gpu as moduleStartGpu, last_paint as moduleLastPaint } from "./viewport/cc_viewport.js";
 

@@ -163,11 +163,11 @@ fn the_binary_draws_a_project_file_s_timeline_on_every_core() {
 	let refused = run(&["frames", &file, "--dir", &old, "--from", "0", "--to", "215", "--width", "64", "--height", "36"]);
 	assert_eq!(refused.status.code(), Some(1));
 	assert!(String::from_utf8_lossy(&refused.stdout).contains("NOT_FOUND"));
-	// a file with no shot has no camera for its timeline, and the answer says what does draw it
+	// a file with no shot draws its timeline through the shot camera the Studio seeds (its export does the same)
 	let bare = format!("{}/../../fixtures-human/h03-sit.cclayproject", env!("CARGO_MANIFEST_DIR"));
-	let none = run(&["frames", &bare, "--dir", &old, "--view", "timeline", "--threads", "0", "--width", "64", "--height", "36"]);
-	assert_eq!(none.status.code(), Some(1));
-	assert!(String::from_utf8_lossy(&none.stdout).contains("the scene has no shot"), "{}", String::from_utf8_lossy(&none.stdout));
+	let none = run(&["frames", &bare, "--dir", &format!("{work}/bare"), "--view", "timeline", "--from", "0", "--to", "3", "--threads", "0", "--width", "64", "--height", "36"]);
+	assert!(none.status.success(), "{}", String::from_utf8_lossy(&none.stdout));
+	assert_eq!(count(&format!("{work}/bare")), 4);
 	assert!(run(&["frames", &bare, "--dir", &old, "--view", "plan", "--from", "0", "--to", "23", "--threads", "0", "--width", "64", "--height", "36"]).status.success());
 	let _ = std::fs::remove_dir_all(&work);
 }

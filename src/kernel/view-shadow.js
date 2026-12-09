@@ -1,4 +1,4 @@
-// The Studio viewport on the kernel (page switch COZYCLAY_KERNEL_VIEW=1): three.js is not mounted; the viewport is the
+// The Studio viewport on the kernel: three.js is not mounted; the viewport is the
 // Rust session (cc-view through WASM, crate cc-viewport) drawn by the kernel's renderer (cc-gpu on WebGPU) into the
 // page's one viewport canvas (view-canvas.js), which takes the pointer. The session opens by itself once the page's
 // project is up (view-page.js; it makes the cameras as the mounted scene made them), takes the canvas's pointer and

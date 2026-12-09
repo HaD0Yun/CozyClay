@@ -22,8 +22,8 @@ import * as THREE from "three";
 import { restorePlaybackBones, snapshotPlaybackBones } from "./motion/rig-snapshot.js";
 import { playTakeFrame as applyTakeFrame } from "./character-playback.js";
 
-import { FlyControls, aimAt, forwardFrom } from "./controls.jsx";
-import { useCameraPerformance, RailRecordingRig } from "./use-rail-recording.jsx";
+import { aimAt, forwardFrom } from "./controls.jsx";
+import { useCameraPerformance } from "./use-rail-recording.jsx";
 
 import ReviewOverlay from "./review-overlay.jsx";
 import "./previs.css";
@@ -52,7 +52,7 @@ import FirstSuccessGuide from "./first-success-guide.jsx";
 import { useEmbedBridge } from "./use-embed-bridge.js";
 import { useAssetShelf } from "./use-asset-shelf.js";
 import { StudioProtocolError } from "./studio-agent-protocol.js";
-import { elementByPath } from "./studio-elements.js"; import { WORLD } from "./world-scale.js";
+import { elementByPath } from "./studio-elements.js"; 
 import {
 	resolveStudioToast,
 } from "./studio-actions.js";
@@ -66,22 +66,15 @@ import { drawPlanDiagram } from "./plan-diagram.js"; import { planZoomLabel } fr
 import { placementAt } from "./root-path.js";
 import { placeProxyFigure } from "./proxy-figure-parts.js";
 import { autoColorHex, loadAutoColor } from "./auto-color.js";
-import { DualRender, GIZMO_LAYER } from "./dualview.jsx";
 import { readStoredGridView, writeStoredGridView } from "./grid-view.js";
-import { FinishSetting, useToonLook } from "./stage-finish-view.jsx";
+import { useToonLook } from "./stage-finish-view.jsx";
 import { useUiTheme } from "./theme.js";
 
 import { createDocumentMirrors } from "./document-mirrors.js";
-import { buildRail, simplifyStroke } from "./camera-follow.js";
+import { buildRail } from "./camera-follow.js";
 import { useShotCameraTracks, useShotSubjects } from "./use-shot-camera-tracks.js";
 import { subjectsCenter } from "./shot-subjects.js";
-import { ObjectCarrier, SetProps } from "./props.jsx";
-import {
-	CUTOUT_KIND,
-	isEffectivelyHidden,
-	objectSize,
-	sceneObjectIdFromHierarchy,
-} from "./scene-objects.js";
+import { CUTOUT_KIND, isEffectivelyHidden, sceneObjectIdFromHierarchy } from "./scene-objects.js";
 
 import {
 	assetGraphSignature,
@@ -126,7 +119,6 @@ import ProjectBrowser, { ProjectNameDialog } from "./project-browser.jsx";
 import { usePoseEntry } from "./pose-entry.js";
 import { noteDeleteUndone, notePanelToggled } from "./studio-telemetry.js";
 import UseCaseQuestion from "./use-case-question.jsx";
-import ObjectGizmo from "./object-gizmo.jsx";
 import { useHeldObjectEdit } from "./held-object-edit.jsx";
 
 import {
@@ -137,13 +129,7 @@ import ResultModal from "./result-modal.jsx";
 
 
 import { PWA_UPDATE_EVENT } from "./pwa.js";
-import {
-	createObjectPath,
-	insertPathMark,
-	objectTransformAt,
-	pathMetrics,
-	strokeToPathPoints,
-} from "./object-path.js";
+import { objectTransformAt } from "./object-path.js";
 import { carriedPointAt, sceneObjectsAt } from "./object-travel.js"; import { objectTracksOf } from "./motion3/object-tracks.js"; import { syncPhysicsOverlays } from "./physics-overlay.js";
 import { routeOwnerFor } from "./route-owner.js";
 import {
@@ -167,13 +153,8 @@ import {
 	applyHipsOffset,
 	applyPose,
 } from "./poses.js";
-import {
-	IkHandles,
-	PoseHandles,
-	RangePinMarker,
-	warmPoseThumbnails,
-} from "./posestudio.jsx";
-import { PoseOverlays, useFingerEdit } from "./pose-overlays.jsx";
+import { warmPoseThumbnails } from "./posestudio.jsx";
+import { useFingerEdit } from "./pose-overlays.jsx";
 import { STORYBOARD_FONT, storyboardCaption, storyboardLine } from "./shell/storyboard-caption.js";
 
 import {
@@ -189,8 +170,7 @@ import {
 	Toast,
 } from "./ui.jsx";
 import { useRenderActivity } from "./use-render-activity.js";
-import { useWebGlAvailable } from "./use-webgl-available.js";
-import { ContextLossGuard, GlRecoveryNotice, useGlRecovery } from "./gl-context-recovery.jsx";
+import { GlRecoveryNotice, useGlRecovery } from "./gl-context-recovery.jsx";
 
 import {
 	CUSTOM_MOVE,
@@ -203,7 +183,7 @@ import {
 import { captureFraming, classifyMove, moveSequenceSlate, moveSequencePhrase } from "./camera-move.js";
 import { sampleAt } from "./sample-at.js"; import { createCameraReadout } from "./camera-readout.js";
 import { exportOffscreenVideo } from "./offscreen-export.js";
-import { loadHumanKernel, loadKernelExport, loadKernelView, loadThreeMount } from "./kernel/bind/app.js";
+import { loadHumanKernel, loadKernelExport, loadKernelView } from "./kernel/bind/app.js";
 import { characterRowExists, characterRowId, parseRigNodeId } from "./hierarchy-model.js";
 import { timelineContentExtent } from "./timeline-extent.js";
 import {
@@ -217,7 +197,7 @@ import { keyframePackEntries, keyframePackName } from "./keyframe-pack.js"; impo
 import { buildZip } from "./zip-store.js";
 import { composeStoryboard } from "./storyboard.js";
 import { passFileName, renderPass } from "./render-passes.js";
-import { DEPTH_SOFTEN_PX, PLATE_PASS, createDepthSoftener, depthRangeOverFrames, depthStill, surveyedDepthPlate } from "./depth-plate.js";
+import { depthStill } from "./depth-plate.js";
 
 import { serializeOtio } from "./otio.js";
 import "./shell/mode.css";
@@ -227,7 +207,6 @@ import {
 	shotIndexAtFrame,
 } from "./cuts.js";
 import { playbackFrame } from "./motion/playback-frame-store.js";
-import { isSlab, SLAB_LOOK } from "./scene-form.js";
 import { FIGURE, bodyScale, lookBody } from "./lowvis/studio/figure.js";
 import { TRACK_RIG } from "./lowvis/studio/take.js";
 import { LOWVIS_ID, installClip } from "./lowvis/studio/install.js";
@@ -235,48 +214,9 @@ import { attachFrameAt } from "./effects/attach-history.js";
 import { clipFrame, loadLowvisClip } from "./lowvis/studio/clip-load.js";
 import { usePlaybackSubjectPosition } from "./motion/playback-subject.js";
 import { studioBusy } from "./studio-busy.js";
-import { withTops } from "./lowvis/studio/tops.js";
 import { installBoxPersonProbe } from "./box-person-probe.js"; import { kernelLinkEvent, kernelLinkHandlers, loadBoxKernel } from "./kernel/kernel-link.js";
-import { contactGaps } from "./lowvis/studio/gaps.js";
-import { railViewAt } from "./camera-rail-head.js";
-import { characterGizmoObject as buildCharacterGizmoObject, characterGizmoView, followCameraActive, playbackSceneWithTrack, updateShotMetrics } from "./stage-gizmo.js";
-import {
-	CameraGlide,
-	CameraRailScenePreview,
-	CaptureRig,
-	PlaybackCharacter,
-	CraneHandles,
-	DEFAULT_CAMERA_POSITION,
-	DEFAULT_DURATION_S,
-	EditorCamSeed,
-	FollowCamRig,
-	GIZMO_HOTKEYS,
-	KeyLightPuck,
-	MCP_CAPTURE_H,
-	MCP_CAPTURE_W,
-	
-	MoveRig,
-	OBJECT_DELETE_UNDO_MS,
-	ObjectPathHandles,
-	RIG_HIERARCHY_FOCUS,
-	RenderLoopController,
-	SHOT_ASPECT_PRESETS,
-	ShotCameraGhost,
-	ShotLookApplier,
-	ShotPathPreview,
-	ShotRig,
-	TIMELINE_FPS,
-	ViewportLayoutInvalidator,
-	WORKSPACE_LAYOUT_KEY,
-	attachFrameMatrix,
-	captureMcpFrame,
-	defaultCharacterColour, defaultCharacterTint,
-	loadSceneStartup,
-	loadWorkspaceLayout,
-	moveSequenceSlateKo,
-	slateLineKo,
-	useStageFilesDrop,
-} from "./app-stage.jsx";
+import { characterGizmoObject as buildCharacterGizmoObject, characterGizmoView, followCameraActive, playbackSceneWithTrack } from "./stage-gizmo.js";
+import { DEFAULT_CAMERA_POSITION, DEFAULT_DURATION_S, GIZMO_HOTKEYS, OBJECT_DELETE_UNDO_MS, RIG_HIERARCHY_FOCUS, SHOT_ASPECT_PRESETS, TIMELINE_FPS, WORKSPACE_LAYOUT_KEY, attachFrameMatrix, captureMcpFrame, defaultCharacterColour, defaultCharacterTint, loadSceneStartup, loadWorkspaceLayout, moveSequenceSlateKo, slateLineKo, useStageFilesDrop } from "./app-stage.jsx";
 
 /**
  * Composition guides stretched over whichever DOM rect currently shows the
@@ -317,22 +257,12 @@ const CHARACTER_SCALE_BOUNDS = elementByPath("character.scale");
 const AGENT_RECEIPT_HIGHLIGHT_MS = 2000;
 // The shot camera may aim straight up or down; the YXZ order keeps it from flipping there.
 const CAMERA_PITCH_LIMIT = Math.PI / 2;
-// The page switch COZYCLAY_KERNEL_VIEW=1 (vite.config.js, read at the dev server's start): the viewport is the kernel's
-// (src/kernel/view-shadow.js) and three.js is not mounted.
-const KERNEL_VIEW = import.meta.env.VITE_COZYCLAY_KERNEL_VIEW === "1";
-// The three.js stage's own components (src/viewport-three-mount.js), chosen by the page switch: with it on nothing of
-// them is fetched; with it off the module is loaded before the first render, as the static imports it replaces were.
-const {
-	Canvas, OrthographicCamera, PerspectiveCamera, ViewportMeasurement, ContextChipTools, PoseKeyGhosts, FixOriginalGhost,
-	SculptTurntable, PlanBoard, GridFloor, Room, StageLights, StageAtmosphere, StageSceneProbe, ViewGhosts, DraftGhost,
-	SculptSketch, PhysicsOverlayLayer, LowvisSkin, CraneTurnRings,
-} = KERNEL_VIEW ? {} : await loadThreeMount();
-/** The page switch: the sculpt and made card pictures are drawn by the kernel (src/kernel/bind/export.js), loaded when a
- * card is saved; with the switch off the shelves keep their own renderers (sculpt-thumb.js, made-thumb.js). */
-const KERNEL_THUMBS = KERNEL_VIEW ? {
+// The viewport is the kernel's (src/kernel/view-shadow.js): three.js is not mounted.
+/** The sculpt and made card pictures are drawn by the kernel (src/kernel/bind/export.js), loaded when a card is saved. */
+const KERNEL_THUMBS = {
 	sculpt: { renderThumb: (recipe) => loadKernelExport().then((module) => module.renderSculptThumb(recipe)) },
 	made: { renderThumb: (records) => loadKernelExport().then((module) => module.renderMadeThumb(records)) },
-} : { sculpt: undefined, made: {} };
+};
 /** The three.js canvas's container box (react-three-fiber's), which the kernel's viewport canvas fills instead. */
 const KERNEL_HOST_STYLE = { position: "relative", width: "100%", height: "100%", overflow: "hidden", pointerEvents: "auto" };
 
@@ -667,7 +597,7 @@ export default function App() {
 	}
 	const stageRef = useRef();
 	const mainPaneRef = useRef();
-	// the page switch: where the kernel's viewport canvas goes, and what it calls back (selection, layout)
+	// where the kernel's viewport canvas goes, and what it calls back (selection, layout)
 	const kernelHostRef = useRef(null), kernelSelectRef = useRef(null), kernelLayoutRef = useRef({}), kernelPickedRef = useRef(null);
 	const insetPaneRef = useRef();
 	// The shot preview pane: the recording camera's framed output, rendered
@@ -1116,8 +1046,8 @@ export default function App() {
 	// A capsule figure (no rig) or an imported character (no IK) gets its own reason rather than
 	// the "load a character" one, which would read as a loading problem.
 	const activeCapabilities = characterCapabilities(activeChar);
-	// the page switch: the kernel's Pose mode resolves the rig itself (src/kernel/pose-kernel.js); its refusal is its own toast
-	const poseRefusal = !activeCapabilities.pose ? capabilityRefusal(activeChar, "pose", isKo, isZh) : ikChains || KERNEL_VIEW ? null : ko("Load a character to pose it — Pose mode edits its rig with IK", "인물을 불러와야 포즈를 잡을 수 있어요 — 포즈 모드는 IK로 리그를 편집합니다", "加载角色后才能摆姿势 — 姿势模式用 IK 编辑其骨骼");
+	// the kernel's Pose mode resolves the rig itself (src/kernel/pose-kernel.js); its refusal is its own toast
+	const poseRefusal = !activeCapabilities.pose ? capabilityRefusal(activeChar, "pose", isKo, isZh) : null;
 	// #1048: one rigged character is selected and posed; otherwise Pose points at what to do next.
 	// Keep the Outliner in step so its selection effect cannot restore the
 	// capsule while the fallback waits for the selected rig's IK chains.
@@ -1152,19 +1082,17 @@ export default function App() {
 	useEffect(() => {
 		if ((workflowMode === "pose") !== ikMode) toggleIkMode();
 	}, [workflowMode]);
-	// the page switch: Pose mode, the active character and the playhead reach the kernel's Pose mode (view-shadow.js,
+	// Pose mode, the active character and the playhead reach the kernel's Pose mode (view-shadow.js,
 	// pose-kernel.js); its Fix mode off preview is the one the Rig Control panel shows
 	const [, setKernelPoseTick] = useState(0);
 	useEffect(() => {
-		if (!KERNEL_VIEW) return undefined;
 		appContext.onPoseKernel = () => setKernelPoseTick(n => n + 1);
 		return () => { appContext.onPoseKernel = null; };
 	}, [appContext]);
 	useEffect(() => {
-		if (!KERNEL_VIEW) return;
 		globalThis.__cozyclayKernelView?.pose?.({ on: Boolean(ikMode), active: activeChar?.id ?? null, frame: tlFrame });
 	}, [ikMode, activeChar?.id, tlFrame]);
-	const kernelPose = KERNEL_VIEW ? appContext.poseKernel ?? null : null;
+	const kernelPose = appContext.poseKernel ?? null;
 	const shownPendingIkEdit = kernelPose ? kernelPose.pending() : pendingIkEdit;
 	const applyShownPendingIkEdit = kernelPose ? () => kernelPose.applyPending() : applyPendingIkEdit;
 	const cancelShownPendingIkEdit = kernelPose ? () => kernelPose.cancelPending() : cancelPendingIkEdit;
@@ -1761,9 +1689,8 @@ export default function App() {
 		return () => window.removeEventListener(PWA_UPDATE_EVENT, onUpdate);
 	}, []);
 	const glRecovery = useGlRecovery();
-	// The kernel viewport draws with WebGPU: no WebGL probe (it would open a GL context). KERNEL_VIEW never changes in a page.
-	// eslint-disable-next-line react-hooks/rules-of-hooks
-	const webGlAvailable = KERNEL_VIEW ? true : useWebGlAvailable();
+	// The kernel viewport draws with WebGPU: no WebGL probe (it would open a GL context).
+	const webGlAvailable = true;
 
 
 
@@ -2308,9 +2235,9 @@ export default function App() {
 		// patchable state, so every reader sees the body the save path writes.
 		stage: { shotAspect: shotAspectKey, cameraPresetId, sensorId, hasCharSheet, environmentImage, environment, style, hasEnvSheet, keyLight, lighting, floor },
 		timeline: { currentFrame: tlFrame, frameCount: tlFrameCount, fps: tlFps },
-		// the page switch's playback slot (src/kernel/bind/playback.js): the timeline's play state, Look Through and a
-		// camera preview's end reach the kernel's viewport session
-		...(KERNEL_VIEW ? { playing: tlPlaying, lookThroughShot, cameraPreviewEnd: cameraPreviewEndRef.current } : {}),
+		// the playback slot (src/kernel/bind/playback.js): the timeline's play state, Look Through and a camera preview's
+		// end reach the kernel's viewport session
+		playing: tlPlaying, lookThroughShot, cameraPreviewEnd: cameraPreviewEndRef.current,
 		activeCharacterId: characters.length ? activeCharacterId : null,
 		partColours: partColoursEnabled ? PART_COLOURS : null,
 		waypoints,
@@ -2439,13 +2366,12 @@ export default function App() {
 		}, error => console.warn("The scene kernel did not start; this box project edits without it.", error)), 0);
 		return () => { gone = true; clearTimeout(timer); appContext.sceneKernel = null; stop?.(); };
 	}, [projectForm, appContext]);
-	// The page switch COZYCLAY_KERNEL_VIEW=1 (vite.config.js, read at the dev server's start): every project kind runs on
-	// the scene kernel in the page (a human project through src/kernel/human-kernel.js, the same bridge as a box one),
-	// and the viewport is the Rust session (src/kernel/view-shadow.js): three.js is not mounted, the session's canvas
-	// takes the pointer where the three.js canvas stood and is drawn by the kernel's renderer on WebGPU
-	// (src/kernel/view-canvas.js, crate cc-viewport). With the switch off neither module is imported and nothing changes.
+	// Every project kind runs on the scene kernel in the page (a human project through src/kernel/human-kernel.js, the
+	// same bridge as a box one), and the viewport is the Rust session (src/kernel/view-shadow.js): three.js is not
+	// mounted, the session's canvas takes the pointer and is drawn by the kernel's renderer on WebGPU
+	// (src/kernel/view-canvas.js, crate cc-viewport).
 	useEffect(() => {
-		if (!KERNEL_VIEW || projectForm === "box") return undefined;
+		if (projectForm === "box") return undefined;
 		let stop = null, gone = false;
 		const timer = setTimeout(() => loadHumanKernel().then(module => module.startHumanKernel(appContext)).then(started => {
 			if (gone) started(); else { stop = started; appContext.sceneKernel = globalThis.__cozyclayKernel?.bridge ?? null; }
@@ -2453,7 +2379,6 @@ export default function App() {
 		return () => { gone = true; clearTimeout(timer); appContext.sceneKernel = null; stop?.(); };
 	}, [projectForm, appContext]);
 	useEffect(() => {
-		if (!KERNEL_VIEW) return undefined;
 		let stop = null, gone = false;
 		// StrictMode replays effects in development: the delay lets the replay's cleanup cancel the first pass (as the box kernel's start)
 		const timer = setTimeout(() => loadKernelView().then(module => module.installKernelView({
@@ -2465,17 +2390,18 @@ export default function App() {
 		return () => { gone = true; clearTimeout(timer); stop?.(); };
 	}, [appContext]);
 	kernelLayoutRef.current = { planZoom: workspaceLayout.planZoom };
-	// the page switch: a selection the page made (the hierarchy panel, an inspector) reaches the kernel's viewport
+	// a selection the page made (the hierarchy panel, an inspector) reaches the kernel's viewport
 	// session; one the session made itself (a pick, through kernelSelectRef) is not sent back
 	useEffect(() => {
-		if (!KERNEL_VIEW) return;
 		const id = selectedHierarchyId ?? "";
 		if (id === kernelPickedRef.current) return;
 		kernelPickedRef.current = null;
 		globalThis.__cozyclayKernelView?.select(id || null);
 	}, [selectedHierarchyId]);
-	liveQueries.describe = withTops(liveQueries.describe, () => mcpCaptureRef.current?.scene); // describe { tops: true }: the flat heights of each solid object (tops.js)
-	liveQueries.contact_gaps = contactGaps(() => mcpCaptureRef.current?.scene); // how far points are from what the stage draws of an object (gaps.js)
+	// describe { tops, parts } and contact_gaps measured the drawn three.js meshes (tops.js, gaps.js), which the kernel view
+	// does not mount: describe answers its rows without tops or parts (readers count those objects as not measured), and
+	// contact_gaps says it measured nothing
+	liveQueries.contact_gaps = () => { throw new Error("contact gaps are not measured: the Studio's kernel view does not measure the drawn parts of objects yet"); };
 
 	const liveSceneName = scenes.find((entry) => entry.id === activeSceneId)?.name ?? "";
 	const liveMeta = () => ({
@@ -2833,11 +2759,7 @@ export default function App() {
 		updateExportStatus(job, "preparing", { cancellable: request.kind !== "frame" });
 		try {
 			await exportBoundary(job);
-			// the page switch: no three.js capture exists; a video is drawn by the kernel (runShotExport)
-			if (request.context && !KERNEL_VIEW) {
-				if (!captureRef.current || !shotCamRef.current) throw Object.assign(new Error("The shot renderer is not ready"), { exportFailureCode: "render_failed" });
-				job.capture = captureRef.current.createExportCapture(request.context.output);
-			}
+			// no three.js capture exists: a video is drawn by the kernel (runShotExport)
 			const output = await request.run(job);
 			job.controller.signal.throwIfAborted();
 			job.attempt?.succeed();
@@ -3048,39 +2970,11 @@ export default function App() {
 			{ external: true, download }));
 		job.controller.signal.throwIfAborted();
 		const output = job.request.context.output;
-		// the page switch: the frames are drawn by the kernel's renderer from the project document (src/kernel/bind/export.js)
-		if (KERNEL_VIEW) return runKernelShotExport({ startFrame, endFrame: resolvedEndFrame, download, passKind, fileName, decorate, output }, job);
-		// "log" (the default) is the plate made at full precision where the renderer can read it back; the other curves,
-		// and "log" where it cannot, are drawn straight into 8 bits.
-		const plate = passKind === "depth" && depthCurve === "log" && job.capture.precise ? await surveyedDepthPlate(output, startFrame, resolvedEndFrame, ...depthPrePass(job, startFrame, resolvedEndFrame, PLATE_PASS)) : null;
-		if (passKind === "depth" && !plate && !depthRange && resolvedEndFrame > startFrame) depthRange = await depthRangeOverFrames(startFrame, resolvedEndFrame, shotCamRef.current.near, depthCurve, ...depthPrePass(job, startFrame, resolvedEndFrame, { depthCurve }));
-		const soften = passKind === "depth" && !plate ? createDepthSoftener(output.width, output.height, DEPTH_SOFTEN_PX * output.height / 1080) : null;
-		const result = await exportOffscreenVideo({
-			startFrame, endFrame: resolvedEndFrame, fps: TIMELINE_FPS,
-			width: output.width, height: output.height,
-			capture: (frame, kind) => withExportFrame(frame, !kind ? null : plate ? () => plate.bytes(renderPass(job.capture, job.capture.scene, shotCamRef.current, kind, null, PLATE_PASS))
-				: () => renderPass(job.capture, job.capture.scene, shotCamRef.current, kind, null, { depthRange, depthCurve })),
-			decorate: passKind ? soften : exportReviewDecoration, ...(decorate !== undefined ? { decorate } : {}),
-			passKind, signal: job.controller.signal,
-			onFrame: ({ index, frameCount }) => updateExportStatus(job, "encoding", {
-				completedFrames: index + 1, frameCount, cancellable: true,
-			}),
-			onPhase: ({ phase, stage, cancellable }) => updateExportStatus(job, phase, { stage, cancellable }),
-		});
-		job.controller.signal.throwIfAborted();
-		if (download) {
-			const slate = (moveSequence?.slate ?? "shot").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "shot";
-			// Default plate filename: const name = `cozyclay-${slate}.mp4`
-			const name = fileName ?? `cozyclay-${slate}.mp4`;
-			await saveExport(result.blob, name);
-			setRecordedVideoName(name);
-			setToast((isKo, ko) => ko(`${name} exported · ${result.frameCount} frames`, `${name} 내보냄 · ${result.frameCount}프레임`, `已导出 ${name} · ${result.frameCount} 帧`));
-			return { ...result, fileName: name };
-		}
-		return result;
+		// the frames are drawn by the kernel's renderer from the project document (src/kernel/bind/export.js)
+		return runKernelShotExport({ startFrame, endFrame: resolvedEndFrame, download, passKind, fileName, decorate, output }, job);
 	}
 
-	// The page switch COZYCLAY_KERNEL_VIEW=1: runShotExport's video with every frame drawn by the kernel's renderer (cc-gpu on
+	// runShotExport's video with every frame drawn by the kernel's renderer (cc-gpu on
 	// WebGPU, crate cc-viewport export.rs) from the page's project document, at the frame's own shot camera ("timeline":
 	// a frame outside every shot holds the nearest shot's camera), encoded by the same offscreen encoder. Render passes
 	// (depth and the others) are not drawn by the kernel in the page: refused with the reason.
@@ -3708,8 +3602,8 @@ export default function App() {
 			preview,
 			pathDraw,
 		};
-		// the page switch: no three.js camera exists; the viewport's cameras are the kernel session's (view-shadow.js)
-		if (KERNEL_VIEW) for (const [name, key] of [["editorCam", "editor"], ["activeCam", "active"], ["shotCam", "shot"], ["planCam", "plan"]]) {
+		// no three.js camera exists; the viewport's cameras are the kernel session's (view-shadow.js)
+		for (const [name, key] of [["editorCam", "editor"], ["activeCam", "active"], ["shotCam", "shot"], ["planCam", "plan"]]) {
 			Object.defineProperty(window.__cozyclay, name, { get: () => globalThis.__cozyclayKernelView?.camera(key) ?? null, enumerable: true, configurable: true });
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -4552,518 +4446,8 @@ export default function App() {
 				)}
 
 					<div className="stage" id="stage" ref={stageRef} data-render-loop={renderActive ? "always" : "demand"}>
-						{/* Shadows were off, so every castShadow in props.jsx was inert and
-						    nothing on the open stage ever touched the floor. A contact
-						    shadow is the cue that says a subject stands ON the deck rather
-						    than floats above it — without walls it is the only one left. */}
-						{/* "percentage" = THREE.PCFShadowMap. Bare `shadows` asks fiber for
-						    PCFSoftShadowMap, which three r185 deprecated — it already falls
-						    back to PCFShadowMap at runtime, minus one console.warn per
-						    frame burst. Same pixels, silent console. */}
-						{KERNEL_VIEW ? (
-							// the page switch: three.js is not mounted; the kernel's viewport canvas goes here (src/kernel/view-shadow.js)
-							<div ref={kernelHostRef} data-kernel-view-host="" style={KERNEL_HOST_STYLE} />
-						) : (
-						<Canvas
-							shadows="percentage"
-							frameloop={renderActive ? "always" : "demand"}
-							dpr={[1, 2]}
-							// Measure the layout box, not the transformed one: stageIn's scale()
-							// at mount used to leave the buffer short of the box in every mode.
-							resize={{ offsetSize: true }}
-							gl={{ preserveDrawingBuffer: true, antialias: true }}
-							// A restored context remounts the stage on a fresh renderer (gl-context-recovery.jsx).
-							key={glRecovery.epoch}
-						>
-							<ContextLossGuard recovery={glRecovery} />
-							<RenderLoopController stageRef={stageRef} />
-							<ViewportLayoutInvalidator
-								insetX={insetPos?.x ?? null}
-								insetY={insetPos?.y ?? null}
-								insetWidth={workspaceLayout.insetWidth}
-								insetHeight={workspaceLayout.insetHeight}
-								hierarchyWidth={workspaceLayout.hierarchyWidth}
-								sidebarWidth={workspaceLayout.sidebarWidth}
-								timelineHeight={workspaceLayout.timelineHeight}
-								planZoom={workspaceLayout.planZoom}
-							/>
-							{/* Sky, fog and exposure of the stage look (stage-sky.jsx), for every pane and export. */}
-							<StageAtmosphere lighting={lighting} keyLight={keyLight} theme={uiTheme} grid={gridView} />
-							<FinishSetting on={toonLook} onChange={setToonLook} plain={scenesDomain.metadata?.().form === "box"} />
-							<StageLights keyLight={keyLight} lighting={lighting} neutral={gridView} light={uiTheme === "light"} />
-							<StageSceneProbe />
-							<KeyLightPuck
-								keyLight={keyLight}
-								selected={keyLightSelected}
-								visible={!preview && !lookThroughShot && !sculptMode}
-								paneRef={mainPaneRef}
-								camRef={editorCamRef}
-								onSelect={() => selectHierarchy("light")}
-								/* The puck has no drag-start hook: the first move of a drag
-								   opens the entry and the drag end closes that gesture. */
-								onChange={(patch) => changeKeyLight("puck", patch)}
-								onDragEnd={endGestureUndo}
-							/>
-							{gridView ? <GridFloor layer={GIZMO_LAYER} light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} /> : floor && <Room light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} />}
-							<SetProps
-								objects={stageSceneObjects}
-								authoredObjects={sceneObjects}
-								selectedId={selectedSceneObjectId}
-								frameRef={propFrameRef}
-								take={{ frameCount: tlFrameCount, fps: tlFps, objectTracks }}
-								attachFrameRef={attachFrameRef}
-								attachFrameAtRef={attachFrameAtRef}
-								cast={characters}
-								syncRef={propSyncRef}
-								worldRef={propWorldRef}
-								fadeOpacity={workflowMode === "pose" ? poseObjectOpacity : null}
-							/>
-
-							<PerspectiveCamera
-								ref={shotCamRef}
-								makeDefault={!ikMode && lookThroughShot}
-								fov={fovDeg}
-								near={0.1}
-								far={WORLD.cameraFar}
-								position={[0.97, 1.62, 2.39]}
-							/>
-							{/* the EDITOR camera: the user's working eye. Fixed lens — the
-							    shot's focal length belongs to the recording, not to the
-							    operator's own view of the set. */}
-							<PerspectiveCamera
-								ref={editorCamRef}
-								makeDefault={!ikMode && !lookThroughShot && !sculptMode}
-								fov={55}
-								near={0.1}
-								far={WORLD.cameraFar}
-								position={[3.6, 2.7, 5.4]}
-							/>
-							{/* the poser camera is the default (event/raycast) camera in
-							    IK mode so handle hit-testing matches what you see */}
-							<PerspectiveCamera
-								ref={poserCamRef}
-								makeDefault={ikMode}
-								fov={fovDeg}
-								near={0.1}
-								far={WORLD.cameraFar}
-								position={[0.97, 1.62, 2.39]}
-							/>
-							{/* a plan is a plan: orthographic, framed to the working area, so
-							    pucks stay the same size wherever they sit */}
-							<OrthographicCamera
-								ref={planCamRef}
-								near={0.1}
-								far={80}
-								position={[0, 24, 0]}
-								rotation={[-Math.PI / 2, 0, 0]}
-							/>
-							{/* Sculpt mode's own orbit camera and turntable; it owns the main
-							    pane (DualRender's editor slot) while the shot preview keeps
-							    drawing the whole scene. Unmounting restores normal rendering. */}
-							{sculptMode && (
-								<SculptTurntable
-									camRef={sculptCamRef}
-									objects={sceneObjects} parts={sculptParts}
-									target={sculptTarget}
-									size={sculptTarget ? objectSize(sculptTarget) : null}
-									view={sculptView}
-									light={uiTheme === "light"}
-									busy={["measure", "draft", "score", "refine"].includes(sculptRun?.stage)}
-									changedParts={sculptRun?.changedParts ?? null}
-								/>
-							)}
-
-							{/* Every X Bot character draws in the launch's figure look (cube unless named); its own meshes hide. Y Bots and imported rigs keep their mesh. */}
-							{characterViews.map((view) => view.model === TRACK_RIG && rigs[view.id] && <LowvisSkin key={`${view.id}:${rigMountEpoch}`} rig={rigs[view.id]} tint={view.tint} colour={view.colour} scale={view.scale} pickId={view.pickId} {...(isSlab(view.entry) ? { look: SLAB_LOOK } : {})} />)}
-							<group>
-							{characterViews.map((view) => (
-								// Always wrapped, grouped or not: giving or taking a parent
-								// must not remount the rig the playback effects hold.
-								<ObjectCarrier
-									key={`${view.id}:${rigMountEpoch}`}
-									objectId={view.parent}
-									objectsRef={sceneObjectLookupRef}
-									frameRef={propFrameRef}
-									take={{ frameCount: tlFrameCount, fps: tlFps, objectTracks }}
-									registryRef={carrierRegistryRef}
-								>
-									<PlaybackCharacter
-										entry={view.entry}
-										clip={view.clip}
-										shots={shots}
-										url={view.url}
-										{...{ model: view.model, posture: view.posture }}
-										position={view.position}
-										rot={view.rot}
-										tint={view.tint}
-										partColoursEnabled={view.partColoursEnabled}
-										partColoursMode={view.partColoursMode}
-										pose={view.pose}
-										scale={view.scale}
-										onRig={view.onRig} pickId={view.pickId}
-									/>
-								</ObjectCarrier>
-							))}
-							</group>
-							<ViewGhosts rig={rigs[activeChar.id]} take={motion} frame={tlFrame} objects={sceneObjects} propTake={{ frameCount: tlFrameCount, fps: tlFps, objectTracks }} /><PoseKeyGhosts app={appContext} rig={rigs[activeChar.id]} characterId={activeChar.id} frame={tlFrame} on={Boolean(ikMode)} hidden={lookThroughShot} /><FixOriginalGhost app={appContext} rig={rigs[activeChar.id]} characterId={activeChar.id} frame={tlFrame} on={Boolean(ikMode)} hidden={lookThroughShot} /><DraftGhost rigs={rigs} objects={sceneObjects} /><SculptSketch objects={sceneObjects} /><PhysicsOverlayLayer rig={rigs[activeChar.id]} take={motion} objects={sceneObjects} />
-
-							{/* Selection marker: XYZ tripod + ring on the picked cast
-							    member; the X/Z arrows drag it across the deck. */}
-							{gizmoView && !playMode && !posing && !ikMode && (
-								<ObjectGizmo
-									pickOnly
-									object={characterGizmoObject}
-									objects={characterGizmoObject ? [characterGizmoObject] : []}
-									mode={gizmoMode}
-									snap={snapEnabled}
-									enabled={!posing && !ikMode && !playMode && !sculptMode && !!characterGizmoObject}
-									paneRef={mainPaneRef}
-									camRef={lookThroughShot ? shotCamRef : editorCamRef}
-									shotAspect={lookThroughShot ? shotOutput.aspect : null}
-									onChange={(id, patch) => moveCharacter(activeChar.id, () => {
-										const next = {};
-										// the gizmo stands at the take's body, offset from the character's place (stage-gizmo.js)
-										if (patch.x !== undefined) next.x = THREE.MathUtils.clamp(patch.x - gizmoView.offset[0], CHARACTER_POSITION_BOUNDS.min.x, CHARACTER_POSITION_BOUNDS.max.x);
-										// Lift floors at the deck but has no ceiling — a crane
-										// shot may hoist the body as high as the move needs
-										// (the inspector's Height scrub agrees).
-										if (patch.y !== undefined) next.y = Math.max(CHARACTER_POSITION_BOUNDS.min.y, patch.y);
-										if (patch.z !== undefined) next.z = THREE.MathUtils.clamp(patch.z - gizmoView.offset[1], CHARACTER_POSITION_BOUNDS.min.z, CHARACTER_POSITION_BOUNDS.max.z);
-										// a body only yaws — the X/Z rings and the screen ring's
-										// other channels have nowhere to go on a character
-										if (patch.rotY !== undefined) next.rot = patch.rotY;
-										// one stature knob: any scale axis reads as uniform
-										const s = patch.scaleX ?? patch.scaleY ?? patch.scaleZ;
-										if (s !== undefined) next.scale = THREE.MathUtils.clamp(s, CHARACTER_SCALE_BOUNDS.min, CHARACTER_SCALE_BOUNDS.max);
-										return next;
-									})}
-								/>
-							)}
-
-							<ShotRig
-								preset={preset}
-								nonce={nonce}
-								appliedPresetRef={shotPresetAppliedRef}
-								lastPosRef={shotCameraPosRef}
-								fovDeg={fovDeg}
-								subject={framingSubject}
-								subjectsAt={(frame) => cameraSubjectsAt(shotAtFrame(shots, frame), frame)} frameRef={propFrameRef}
-								camRef={shotCamRef}
-								look={look}
-								onMetrics={(p, visible) => updateShotMetrics({ position: p, visible, playing: tlPlaying, setCameraPos, setSubjectVisible, cameraRef: shotCameraPosRef, visibleRef: subjectVisibleRef })}
-							/>
-							<MoveRig
-								playing={movePlaying}
-								// Authoring modes own the viewport: placing or dragging a root
-								// waypoint scrubs the playhead as a side effect, and follow
-								// must not turn that scrub into a camera lurch. Same for IK
-								// and pose studio, where the shot camera is deliberately frozen.
-								// Preview is the finished-output player: the move always rides
-								// the playhead there. The Follow toggle and authoring-mode gates
-								// only protect the editor view's manipulation surfaces.
-								// This shot's Camera Block owns the camera while Follow or Rail is active;
-								// editorial camera keys resume when the block returns to Keys mode.
-								following={!followCamActive && hasCameraKeys && (preview || (moveFollow && !ikMode && !waypointMode && !posing))}
-								followFrame={tlFrame}
-								frameRef={propFrameRef}
-								fps={tlFps}
-								keys={cameraKeys}
-								shots={shots}
-								scene={playbackScene}
-								camRef={shotCamRef}
-								look={look}
-								isInterrupted={() => (lookThroughShot && flyingRef.current) || manualCameraOverrideRef.current}
-								onDone={shotsDomain.finishCameraMove}
-							/>
-							<FollowCamRig
-								enabled={followCamActive && !movePlaying && !railRecording.active}
-								frame={tlFrame}
-								frameRef={propFrameRef}
-								scene={playbackScene}
-								shot={activeShot}
-								camRef={shotCamRef}
-								look={look}
-								isInterrupted={() => (lookThroughShot && flyingRef.current) || manualCameraOverrideRef.current}
-							/>
-							<RailRecordingRig recording={railRecording} />
-							{/* Camera stays live in IK mode but drives the POSER camera,
-							    never the shot camera: the handle layer only consumes
-							    pointerdowns that hit a handle, so empty-space drags orbit
-							    and the wheel dollies without wrecking the framing. */}
-							<FlyControls
-								enabled={!posing && !playMode && !sculptMode && !railRecording.active}
-								camRef={ikMode ? poserCamRef : lookThroughShot ? shotCamRef : editorCamRef}
-								look={ikMode ? poserLook : lookThroughShot ? look : editorLook}
-								getPivot={() => {
-									if (!selectedSceneObject) return null;
-									const size = objectSize(selectedSceneObject);
-									return { x: selectedSceneObject.x, y: (selectedSceneObject.y ?? 0) + size.height / 2, z: selectedSceneObject.z };
-								}}
-							onFlyStateChange={(flying) => {
-								flyingRef.current = flying;
-								if (flying) trackFeature("camera_fly");
-							}}
-								onCameraChange={lookThroughShot && !ikMode ? commitManualCameraFraming : undefined}
-								speed={flySpeed}
-								onSpeedChange={setFlySpeed}
-							/>
-							<PoseHandles
-								root={posedRig()}
-								enabled={!!posing && !playMode}
-								onChange={(before, after) => {
-									markSemanticEdit("pose", before, after);
-									setPoseTick((n) => n + 1);
-								}}
-								onCommit={commitPosedPose}
-							/>
-							<IkHandles
-								chains={ikChains}
-								fkJoints={ikFkJoints}
-								ikState={ikStateRef.current}
-								enabled={ikMode && (ikEditTool === "ik" || ikEditTool === "pin") && !posing && !playMode}
-								selectionOnly={ikEditTool === "pin"}
-								onPartPick={(track) => { setRangePinPartPick(track); setRangePinSelection(null); }}
-								focus={ikFocus}
-								onFocus={focusIkHandle}
-								onSolve={ikSolve}
-								onDragEnd={ikDragEnd}
-								focusToolsHidden={fingerEditing} exposureProbeRef={fingerExposureRef}
-							/>
-							<PoseOverlays onSolve={ikSolve} onDragEnd={ikDragEnd} fingers={handFingers} fingerEnabled={fingerEditing && ikMode && ikEditTool === "ik" && !posing && !playMode} exposureProbeRef={fingerExposureRef} rig={activeRig} model={activeChar?.model} characterId={activeChar?.id} poserEnabled={ikMode && ikEditTool === "poser" && !posing && !playMode} onNotice={setToast} />
-							<RangePinMarker
-								chains={ikChains}
-								track={rangePinPreview?.track}
-								target={rangePinPreview?.target}
-								enabled={ikMode && ikEditTool === "pin" && Boolean(rangePinPreview?.target)}
-							/>
-							{/* The landing playground's top view: camera, cast and the rail
-							    only, so a rail is drawn on a clean floor. */}
-							<PlanBoard
-								minimal={playgroundMode}
-								hostRef={planHostRef}
-								planCamRef={planCamRef}
-								planZoom={workspaceLayout.planZoom} onPlanZoom={setPlanZoom} planOpen={railDraw || pathDraw || waypointMode} cast={cameraSubjects.cast}
-								shotCamRef={shotCamRef}
-								look={look}
-								fovDeg={fovDeg}
-								characters={characters}
-								characterPlacements={characterViews}
-								onMoveCharacter={moveCharacter}
-								onCameraGestureStart={beginCameraFramingGesture}
-								pathStart={activeChar}
-								waypoints={waypoints}
-								activeWaypointId={activeWaypointId}
-								onSelectWaypoint={(id) => { const waypoint = waypoints.find((entry) => entry.id === id); if (!waypoint) throw new Error(`Unknown waypoints ID: ${id}`); setActiveWaypointId(id); setTlFrame(Math.min(waypoint.frame, tlFrameCount - 1)); setWaypointMode(true); }}
-								onMoveWaypoint={moveWaypoint}
-								// Selection switch first, then the producer begins its
-								// transaction (plan §6.4): the settle here commits any
-								// previously open drag as one entry so the fresh token
-								// issued by onObjectMoveStart cannot leak.
-								onSelectEntity={(id) => {
-									objectsDomain.settleObjects();
-									setSelectedHierarchyId(id.startsWith("object:") ? id : id === "cam" ? "camera" : charKeyToHierarchyId(id));
-								}}
-								sceneObjects={stageSceneObjects}
-								selectedSceneObjectId={selectedSceneObjectId}
-								onMoveSceneObject={changeSceneObject}
-								onObjectMoveStart={beginSceneTransaction}
-								onObjectMoveEnd={endSceneTransaction}
-								cameraRailPoints={railCurve ? railCurve.points : null}
-								railDraw={railDraw}
-								pathDraw={pathDraw}
-								objectPath={routeOwner?.path ?? null}
-								objectPathSelectedIndex={pathPointIndex}
-								onObjectPathPointSelect={setPathPointIndex}
-								onObjectPathChange={(patch) => {
-									const path = routeOwner?.path;
-									if (!path) return;
-									// Inside the gesture's own transaction (planPathTokenRef), like
-									// the 3D view. The board bends the floor route only; a point's
-									// height is the scene's business, so y rides through untouched.
-									changeSceneObject(routeOwner.id, { path: { ...path, ...patch } }, planPathTokenRef.current);
-								}}
-								onObjectPathMarkInsert={(t) => {
-									const path = routeOwner?.path;
-									if (!path) return;
-									// The new dot is born with the lean the route already has there,
-									// and it goes to the record that owns the route (the selected
-									// group may only contain it).
-									const added = insertPathMark(path, t);
-									if (!added) return;
-									const token = beginSceneTransaction({ owner: "object-path", cancel: () => {} });
-									changeSceneObject(routeOwner.id, { path: { ...path, marks: added.marks } }, token);
-									endSceneTransaction(token, { commit: true });
-									setPathPointIndex(added.index);
-									setToast(ko("Dot added — drag it to bend the route", "점을 추가했어요 — 끌어서 경로를 휘세요"));
-								}}
-								onObjectPathGestureStart={() => {
-									planPathTokenRef.current = beginSceneTransaction({ owner: "object-path", cancel: () => { planPathTokenRef.current = null; } });
-								}}
-								onObjectPathGestureEnd={(commit) => {
-									if (planPathTokenRef.current != null) endSceneTransaction(planPathTokenRef.current, { commit });
-									planPathTokenRef.current = null;
-								}}
-								subjectTrack={motion ? subjectTrack : null}
-								keyLight={keyLight}
-								onRailStroke={shotsDomain.drawCameraRail}
-								onPathStroke={(stroke) => {
-									if (!pathTarget) return;
-									// The stroke keeps its shape, as the camera rail's does; the
-									// operator adds the dots they want to hold by double-clicking
-									// the line. The route starts at the height
-									// the object stands at, so a raised body (a chassis on its
-									// wheels, a prop on a table) travels where it is instead of
-									// dropping to the floor; changing height comes later, from
-									// dragging a point in the scene.
-									const height = pathTarget.attach ? 0 : pathTarget.y ?? 0;
-									const points = strokeToPathPoints(stroke, simplifyStroke).map((point) => ({ ...point, y: height }));
-									if (points.length < 2) return;
-									const token = beginSceneTransaction({ owner: "object-path", cancel: () => {} });
-									// A new stroke is a new shape: marks belong to the old one.
-									changeSceneObject(pathTarget.id, { path: { ...(pathTarget.path ?? {}), points, marks: [] } }, token);
-									endSceneTransaction(token, { commit: true });
-									setPathPointIndex(null);
-									setPathDraw(false);
-									const metrics = pathMetrics(createObjectPath({ points }));
-									setToast(ko(`Travel path drawn — ${metrics.length.toFixed(1)} m, ${points.length} points`,
-										`이동 경로를 그렸어요 — ${metrics.length.toFixed(1)} m, 점 ${points.length}개`,
-										`已绘制移动路径 — ${metrics.length.toFixed(1)} 米，${points.length} 个点`));
-								}}
-								onCameraChange={commitManualCameraFraming}
-							/>
-							{/* Object gizmo: the shot pane's direct manipulation. Off while
-							    the plan owns the big pane (the pucks are the handles there)
-							    and while posing/IK owns the pointer. */}
-							<ObjectGizmo
-								object={cameraGizmoObject ?? lightGizmoObject ?? (selectedSceneObject && !isEffectivelyHidden(selectedSceneObject, sceneObjects, characters) ? gizmoSceneObject : null)}
-								objects={sceneObjects}
-								held={cameraGizmoObject || lightGizmoObject ? null : heldEdit.gizmo}
-								mode={lightGizmoObject ? "move" : cameraGizmoObject ? (gizmoMode === "scale" ? "move" : gizmoMode) : gizmoMode}
-								snap={snapEnabled}
-								enabled={!posing && !ikMode && !playMode && !sculptMode}
-								paneRef={mainPaneRef}
-								camRef={lookThroughShot ? shotCamRef : editorCamRef}
-								shotAspect={lookThroughShot ? shotOutput.aspect : null}
-								// The token MUST round-trip: dropping it sends every drag tick
-								// through applyAtomic, whose settle cancels the open drag after
-								// its first move (the gizmo hands its teardown as the cancel).
-								onChange={(id, patch, token) => (id === "__shotcam__" ? changeShotCameraFromGizmo(id, patch) : id === "__keylight__" ? changeKeyLightFromGizmo(id, patch) : changeSceneObject(id, patch, token))}
-								onDragStart={(...args) => (cameraGizmoObject || lightGizmoObject ? undefined : beginSceneTransaction(...args))}
-								onDragEnd={(...args) => {
-									if (lightGizmoObject) endGestureUndo();
-									else if (!cameraGizmoObject) endSceneTransaction(...args);
-								}}
-								onSelect={(id) =>
-									selectHierarchy(
-										id === "__shotcam__" ? "camera" : id === "__keylight__" ? "light" : id?.startsWith("char:") ? charKeyToHierarchyId(id) : id ? `object:${id}` : "props",
-									)
-								}
-								onGroundClick={waypointMode ? addFloorWaypoint : undefined}
-							/>
-							{!preview && railCurve && (
-								<CameraRailScenePreview
-									points={railCurve.points}
-									cumLen={railCurve.cumLen}
-									length={railCurve.length}
-									crane={activeCamera.craneHeight}
-								/>
-							)}
-							<ObjectPathHandles
-								path={routeOwner?.path ?? null}
-								selectedIndex={pathPointIndex}
-								mode={gizmoMode}
-								enabled={!preview && !lookThroughShot && !ikMode && !posing && !!routeOwner?.path}
-								paneRef={mainPaneRef}
-								camRef={editorCamRef}
-								onSelect={setPathPointIndex}
-								onChangePath={(patch) => {
-									if (!routeOwner) return;
-									// Inside the drag's own transaction, like the Top-View mark
-									// move: a plain update while the transaction is open is
-									// refused, so the dot never moved in the 3D view.
-									changeSceneObject(routeOwner.id, { path: patch === null ? null : { ...routeOwner.path, ...patch } }, pathDragTokenRef.current);
-								}}
-								onDragStart={() => {
-									pathDragTokenRef.current = beginSceneTransaction({ owner: "object-path", cancel: () => {} });
-								}}
-								onDragEnd={() => {
-									if (pathDragTokenRef.current) endSceneTransaction(pathDragTokenRef.current, { commit: true });
-									pathDragTokenRef.current = null;
-								}}
-							/>
-							{/* before CraneHandles: a press on a ring is the ring's, even over a dot */}
-							<CraneTurnRings
-								rail={railCurve}
-								crane={activeCamera.craneHeight}
-								selectedIndex={craneSelectedIndex}
-								enabled={gizmoMode === "rotate" && !preview && !lookThroughShot && !ikMode && !posing && !!railCurve && !!activeCamera.craneHeight}
-								view={railCurve && craneSelectedIndex != null ? railViewAt(followTrack, activeShot, railCurve, activeCamera.craneHeight?.points?.[craneSelectedIndex]?.t) : null}
-								paneRef={mainPaneRef}
-								camRef={editorCamRef}
-								onChangePoints={shotsDomain.changeCranePoints}
-							/>
-							<CraneHandles
-								rail={railCurve}
-								crane={activeCamera.craneHeight}
-								controlPoints={activeCamera.cameraRail}
-								selectedIndex={craneSelectedIndex}
-								mode={gizmoMode}
-								enabled={!preview && !lookThroughShot && !ikMode && !posing && !!railCurve && !!activeCamera.craneHeight}
-								paneRef={mainPaneRef}
-								camRef={editorCamRef}
-								onSelect={setCraneSelectedIndex}
-								onChangePoints={shotsDomain.changeCranePoints}
-								onChangeRail={shotsDomain.changeCraneRail}
-							/>
-							<EditorCamSeed camRef={editorCamRef} lookRef={editorLook} subject={activeChar} />
-							<CameraGlide glide={camGlide} camRef={editorCamRef} lookRef={editorLook} onDone={() => { setCamGlide(null); window.dispatchEvent(new Event("cozyclay:editor-framed")); }} />
-							<ViewportMeasurement camRef={ikMode ? poserCamRef : lookThroughShot ? shotCamRef : editorCamRef} /><ContextChipTools camRef={ikMode ? poserCamRef : lookThroughShot ? shotCamRef : editorCamRef} />
-							<ShotLookApplier camRef={shotCamRef} look={look} />
-							<ShotCameraGhost
-								camRef={shotCamRef}
-								fovDeg={fovDeg}
-								aspect={shotOutput.aspect}
-								visible={!preview && !lookThroughShot && !ikMode && !posing}
-								selected={shotCameraSelected}
-							/>
-							{waypointMode && !preview && (
-								<ShotPathPreview waypoints={waypoints} start={activeChar} activeWaypointId={activeWaypointId} />
-							)}
-							<CaptureRig
-								apiRef={captureRef}
-								camRef={shotCamRef}
-								width={shotOutput.width}
-								height={shotOutput.height}
-							/>
-							<CaptureRig apiRef={mcpCaptureRef} camRef={shotCamRef} width={MCP_CAPTURE_W} height={MCP_CAPTURE_H} />
-							
-							<DualRender
-								stageRef={stageRef}
-								mainRef={mainPaneRef}
-								insetRef={insetPaneRef}
-								shotPreviewRef={shotPreviewRef}
-								shotCamRef={shotCamRef}
-								planCamRef={planCamRef}
-								poserCamRef={poserCamRef}
-								editorCamRef={sculptMode ? sculptCamRef : editorCamRef}
-								// The studio and the landing playground hide the facing marks on
-								// screen; the Workflow embed shows the scene as exported. Captures
-								// render outside this loop and keep them everywhere.
-								editorLook={!embedMode}
-								ikMode={ikMode}
-								// Preview IS the shot player's render path: DualRender tests this branch
-								// first, so the embed and the playground rail land in the
-								// letterboxed player. Studio look-through keeps playMode false
-								// and flies the shot camera inside the editing draw instead.
-								playMode={preview}
-								lookThrough={lookThroughShot}
-								insetCollapsed={workspaceLayout.insetCollapsed || workflowMode === "motion" || workflowMode === "pose" || workflowMode === "sculpt"}
-								planZoom={workspaceLayout.planZoom}
-								shotAspect={shotOutput.aspect}
-								shotOptics={activeShot?.optics ?? null}
-							/>
-						</Canvas>
-						)}
+						{/* The viewport: the kernel's canvas (src/kernel/view-shadow.js) drawn by its renderer; three.js is not mounted. */}
+						<div ref={kernelHostRef} data-kernel-view-host="" style={KERNEL_HOST_STYLE} />
 
 						{!webGlAvailable && (
 							<div className="gl-lost-overlay" role="alert" data-testid="webgl-unavailable">

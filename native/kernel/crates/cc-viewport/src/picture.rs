@@ -73,24 +73,28 @@ fn num(v: &Value, key: &str) -> Option<f64> {
 }
 
 /// The shot and the frame of it whose camera draws `frame` through `view`.
-fn camera_source<'a>(shots: &'a [Value], view: &View, frame: u32) -> Result<(&'a Value, f64), Refused> {
+/// The shot a frame is drawn through and the frame it is sampled at; None: a timeline with no shot at all, drawn through
+/// the seeded shot camera (ShotRig's preset framing of the active character, `seed_shot_camera`), as the Studio's
+/// export draws a shotless project through its shot camera. Changed from the JS page, which keeps the seed it made
+/// before the project opened (around the startup subject): PORT-BIND.md, lane flip.
+fn camera_source<'a>(shots: &'a [Value], view: &View, frame: u32) -> Result<Option<(&'a Value, f64)>, Refused> {
 	let at = frame as f64;
 	match view {
 		View::Plan => Err(Refused::Invalid("the plan is the kernel's diagram, not a picture of the shot camera".into())),
-		View::Shot(Some(id)) => shots.iter().find(|s| s.get("id").and_then(Value::as_str) == Some(id.as_str())).map(|s| (s, at)).ok_or_else(|| Refused::NotFound(format!("no shot {id}"))),
-		View::Shot(None) => shot_at_frame(shots, at).map(|s| (s, at)).ok_or_else(|| Refused::NotFound(format!("no shot owns frame {frame}"))),
+		View::Shot(Some(id)) => shots.iter().find(|s| s.get("id").and_then(Value::as_str) == Some(id.as_str())).map(|s| Some((s, at))).ok_or_else(|| Refused::NotFound(format!("no shot {id}"))),
+		View::Shot(None) => shot_at_frame(shots, at).map(|s| Some((s, at))).ok_or_else(|| Refused::NotFound(format!("no shot owns frame {frame}"))),
 		View::Timeline => {
 			if let Some(s) = shot_at_frame(shots, at) {
-				return Ok((s, at));
+				return Ok(Some((s, at)));
 			}
 			let end = |s: &Value| num(s, "endFrame").unwrap_or(f64::NAN);
 			let start = |s: &Value| num(s, "startFrame").unwrap_or(f64::NAN);
 			let before = shots.iter().filter(|s| end(s) < at).max_by(|a, b| end(a).partial_cmp(&end(b)).unwrap_or(std::cmp::Ordering::Equal));
 			let first = shots.iter().min_by(|a, b| start(a).partial_cmp(&start(b)).unwrap_or(std::cmp::Ordering::Equal));
 			match (before, first) {
-				(Some(s), _) => Ok((s, end(s))),
-				(None, Some(s)) => Ok((s, start(s))),
-				(None, None) => Err(Refused::NotFound("the scene has no shot: the whole timeline has no camera to be drawn through (view plan draws it from the top)".into())),
+				(Some(s), _) => Ok(Some((s, end(s)))),
+				(None, Some(s)) => Ok(Some((s, start(s)))),
+				(None, None) => Ok(None),
 			}
 		}
 	}
@@ -107,12 +111,15 @@ pub fn shot_scene(scene: &Value) -> ShotScene {
 /// The capture rig's clone takes the output's aspect (`cam.aspect = width / height`, no view offset).
 pub fn export_camera(scene: &Value, view: &View, frame: u32, width: u32, height: u32) -> Result<CamState, Refused> {
 	let shots = scene.path(&["shotDocument", "shots"]).and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
-	let (shot, at) = camera_source(&shots, view, frame)?;
+	let source = camera_source(&shots, view, frame)?;
 	let shot_scene = shot_scene(scene);
 	let seed = seed_shot_camera(scene);
-	let mut cam = match sample_camera_at(&shot_scene, Some(shot), at, false) {
-		Some(sample) => apply_sample(&seed, &sample),
-		None => shot_camera_follow(&seed, &shot_scene, at),
+	let mut cam = match source {
+		Some((shot, at)) => match sample_camera_at(&shot_scene, Some(shot), at, false) {
+			Some(sample) => apply_sample(&seed, &sample),
+			None => shot_camera_follow(&seed, &shot_scene, at),
+		},
+		None => shot_camera_follow(&seed, &shot_scene, frame as f64),
 	};
 	let aspect = width as f64 / height as f64;
 	cam.aspect = Some(aspect);

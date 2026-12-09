@@ -1,4 +1,4 @@
-// The viewport canvas drawn by the kernel (page switch COZYCLAY_KERNEL_VIEW=1): the page's one viewport canvas, in
+// The viewport canvas drawn by the kernel: the page's one viewport canvas, in
 // the stage where the three.js canvas stood (App.jsx's host element), the same size (the stage's box, its drawing
 // buffer that box times the device pixel ratio, as the three.js canvas had it), marked `data-engine` as that canvas
 // was, so the page's hooks and tools find it the same way. It takes the pointer (view-shadow.js listens on it). It
