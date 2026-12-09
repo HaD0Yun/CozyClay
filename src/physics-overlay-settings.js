@@ -1,4 +1,4 @@
-// Which parts of the physics overlay (physics-overlay.js) the viewer wants: the centre of mass, the support
+// Which parts of the physics overlay (drawn by the kernel viewport: cc-view page/physics_overlay_draw.rs) the viewer wants: the centre of mass, the support
 // polygon, the air runs' arcs and the spring objects' trails. Off by default; a viewer setting like the onion
 // skin's (view-ghosts.js): never saved in the scene, never undone, gone with the session. motion.physicsOverlay
 // (commands/physics.js) and the motion controls' Physics box (physics-toggle.jsx) both set it here.

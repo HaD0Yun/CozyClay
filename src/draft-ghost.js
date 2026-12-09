@@ -3,7 +3,7 @@
 // only while that work goes on: the draft ends when its task or turn closes, and its ghost fades out then. This
 // module holds the pure choices: whether the ghost shows, at what opacity and frame (its own loop at the take's
 // rate from the moment the draft arrived, whatever the timeline does), what its label says, and the viewer's
-// on/off setting (transient like the View menu: never saved, never undone). draft-ghost.jsx draws it on
+// on/off setting (transient like the View menu: never saved, never undone). The kernel viewport draws it (cc-view page/overlays.rs) on
 // GIZMO_LAYER, so captures, contact sheets and exports never see it.
 import { useSyncExternalStore } from "react";
 import { ko } from "./locale.js";

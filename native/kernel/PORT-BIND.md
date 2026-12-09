@@ -465,3 +465,28 @@ kernel replacement in the page yet; and every file `App.jsx` still calls at run 
 Review: `stage-gizmo.js` also lost `characterGizmoView` (only `test/verify-root-path.mjs` called it; the page draws the
 character gizmo from cc-view `handles/stage_gizmo.rs`), with that test's gizmo section; `test/bus/verify-objects-metrics.mjs`
 no longer reads the deleted `object-gizmo.jsx` (it held 0 of the 22 handler sites it counts).
+
+## Lane page-overlays: the motion overlays and the figure looks in the kernel view
+
+The viewport's overlays of the active character's motion are drawn by the session (cc-view `page/overlays.rs`), as
+furniture kinds laid last in the draw (`furniture::Kind::{ViewGhosts, DraftGhost, PhysicsOverlay}`, no ray):
+
+| overlay | JS original | port |
+|---|---|---|
+| view ghosts | `view-ghosts.jsx`, `ghost-set.js` GhostSet (slots, depth twins, carried records) | `page/view_ghosts_draw.rs` (the skin: cc-pose `rig_model`, handed over by cc-viewport `overlays.rs`) |
+| draft ghost | `draft-ghost.jsx` (one slot on the draft's clock, the label over the head) | `page/overlays.rs` `draft_drawn` |
+| physics overlay | `physics-overlay.jsx`, `physics-overlay.js`, `motion3/physics-view.js`, `physics-trail.js` and the motion3 QA they call | `page/physics_overlay_draw.rs`; the numbers in cc-viewport `physics_view.rs` (over cc-pose's motion3 skeleton) |
+
+The page hands its settings over with the `view.event` type `overlays` (`page/slots/input.rs`): the bind slot
+`src/kernel/bind/overlays.js` sends the ghost setting (view-ghosts.js), the physics setting
+(physics-overlay-settings.js), the draft ghost's switch, the latest draft (agent-progress.js, its compiled take as
+numbers and draft-ghost.js `draftLabel`), the page's clock while a draft shows, and the active character. The launch
+look: view-shadow.js calls `view.launch` (cc-viewport `overlays.rs`: figure.rs `set_launch_value` and
+`set_page_figure`, the page's `?figure=`) before `view.open`. The matcap material without a texture is cc-gpu program
+slot 5 (`graph/programs.rs`).
+
+Measure (`tools/oracle/bind/overlays-record.mjs` on a three.js tree, `overlays-list` example, `overlays-compare.mjs`,
+`overlays-sheet.mjs`, `overlays-page.mjs`): see the lane's diff report. Deleted: `src/motion3/physics-view.js`,
+`src/motion3/physics-trail.js` (only a test imported them; its setting section kept). Kept: `ghost-set.js`
+(`studio-motion-visual.js` renderWithGhosts, the contact sheet's ghosts on the hidden picture rig), `view-ghosts.js`,
+`draft-ghost.js`, `physics-overlay-settings.js` (the settings the page and the commands keep; the slot reads them).

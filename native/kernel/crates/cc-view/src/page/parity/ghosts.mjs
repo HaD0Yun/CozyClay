@@ -5,7 +5,8 @@
 // from its source (their other imports reach React and motion3). Prints { cases: [...] } for page/parity.rs.
 // Usage: node ghosts.mjs <repo root> [seed] [n]
 import { pathToFileURL } from "node:url";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 
 const root = process.argv[2];
@@ -23,7 +24,9 @@ const dg = src("draft-ghost.js");
 const draft = new Function(`${between(dg, "export const DRAFT_GHOST_COLOR", "/** \"Draft 3")} return { draftGhostState };`)();
 const gs = src("ghost-set.js");
 const set = new Function(`${between(gs, "/** Ids of the records", "/**\n * What a record draws")} return { rideIds, takeTracks };`)();
-const po = src("physics-overlay.js");
+// physics-overlay.js was deleted once the kernel viewport drew the overlay (its Tubes and Dots are page/physics_overlay.rs):
+// the JS original is read from the commit before its deletion
+const po = existsSync(path.join(root, "src/physics-overlay.js")) ? src("physics-overlay.js") : execFileSync("git", ["-C", root, "show", "c840880f^:src/physics-overlay.js"], { encoding: "utf8" });
 const overlay = new Function("THREE", `${between(po, "const ORDER", "export class PhysicsOverlay")} return { Tubes, Dots, LINE, DOT };`)(THREE);
 const kdoc = await import(pathToFileURL(path.join(root, "src/kernel/kernel-doc.js")).href);
 
