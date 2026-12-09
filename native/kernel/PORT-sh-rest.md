@@ -25,7 +25,16 @@ grouped under its first object and nested two deep, since saved scenes rarely gr
 | `updateSceneObject` (6 patches x 8 objects x 3 groupings) | 10,980 | byte-identical | 10,980 same |
 
 The 119: the JS was recorded with the box's x86 build of the JS engine; `cc_doc::math` follows the engine's build
-that fuses multiply-adds (see its notes). They show in no record value.
+that fuses multiply-adds (see its notes). They show in no record value. Measured: with `Math.sin`, `cos`, `asin` and
+`atan2` answered from the kernel's values for the same arguments (117 of the 25,856 arguments differ on that
+machine), the JS and the kernel agree on all 94,121 cases.
+
+Widened at the ends of the ranges (a generator: all 3,375 triples of 15 edge angles, among them 0, -0, +-90, the XYZ
+gimbal edge at rot +-90 and just off it, +-180, 270, 360, 720, 1e-9; 40,500 turns, 118,125 screen-ring cases, 6,750
+group edits): JS with the library vs JS without, 165,375 of 165,375 byte-identical. JS vs kernel: 151,445 the same;
+the 13,930 others (13,298 in the turn's quaternion or matrix by at most 2e-15, 1 carried point by 1e-9, 631 group
+edits whose child's rot differs by at most 2e-5 degrees, 89.99999 against 90.00001, next to the gimbal edge) all go when the four functions are answered from the kernel's values for the
+same arguments (139 of 100,772 arguments differ): 165,375 of 165,375 the same.
 
 Run: `native/kernel/crates/cc-view/examples/scene_turns.rs` answers a case file; the case maker, the JS runner and
 the comparison are the lane's notes tools (`so-cases.mjs`, `so-run.mjs`, `so-compare.py`).
