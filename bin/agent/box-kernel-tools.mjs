@@ -84,7 +84,8 @@ export function createBoxKernelTools({ kernel, session, changed: tell = null, on
 		const beyond = (view === "sheet" ? picks ?? [] : Number.isInteger(frame) ? [frame] : []).filter(f => f < 0 || f > lastFrame);
 		if (beyond.length) return { text: `render: frame ${beyond.join(", ")} is outside the clip (frames 0-${lastFrame})`, png: null };
 		if (view === "plan") {
-			const r = await call("render", { view: "plan", ...(Number.isInteger(frame) ? { frame } : {}), width: 960, height: Math.round(960 / aspect) });
+			// the Studio's plan diagram at the size the Studio's capture_plan_png draws it (App.jsx capturePlanPng)
+			const r = await call("render", { view: "plan", ...(Number.isInteger(frame) ? { frame } : {}), width: 1280, height: 720 });
 			return { text: `plan (top view)${Number.isInteger(frame) ? ` at frame ${frame}` : ""}`, png: r.png };
 		}
 		const named = shot ? shots.find(s => s.id === shot || s.name === shot) : null;

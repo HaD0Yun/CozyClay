@@ -28,9 +28,6 @@ pub enum View {
 	Shot(Option<String>),
 	/// The whole timeline's video: the camera of the shot that owns each frame, held through a gap.
 	Timeline,
-	/// The plan from above (tool_picture.rs): `[centre x, centre z, half width, half height]` of the floor it shows,
-	/// or none to fit it to the drawn records.
-	Plan(Option<[f64; 4]>),
 	/// A camera the caller gives, with records drawn see-through or alone (tool_picture.rs).
 	Camera(crate::tool_picture::Given),
 }
@@ -100,7 +97,7 @@ fn num(v: &Value, key: &str) -> Option<f64> {
 fn camera_source<'a>(shots: &'a [Value], view: &View, frame: u32) -> Result<Option<(&'a Value, f64)>, Refused> {
 	let at = frame as f64;
 	match view {
-		View::Plan(_) | View::Camera(_) => Err(Refused::Invalid("the plan and a given camera are not a shot's camera".into())),
+		View::Camera(_) => Err(Refused::Invalid("a given camera is not a shot's camera".into())),
 		View::Shot(Some(id)) => shots.iter().find(|s| s.get("id").and_then(Value::as_str) == Some(id.as_str())).map(|s| Some((s, at))).ok_or_else(|| Refused::NotFound(format!("no shot {id}"))),
 		View::Shot(None) => shot_at_frame(shots, at).map(|s| Some((s, at))).ok_or_else(|| Refused::NotFound(format!("no shot owns frame {frame}"))),
 		// a frame no shot owns: the opened page's shot camera (cc-view `opened_page_camera`)
@@ -119,10 +116,8 @@ pub fn shot_scene(scene: &Value) -> ShotScene {
 /// shot camera of the page opened on the document (`applyExportFrame`: `sampleAt(..).camera ?? context?.framing`).
 /// The capture rig's clone takes the output's aspect (`cam.aspect = width / height`, no view offset).
 pub fn export_camera(scene: &Value, view: &View, frame: u32, width: u32, height: u32) -> Result<CamState, Refused> {
-	match view {
-		View::Plan(frame_of) => return crate::tool_picture::plan_camera(scene, *frame_of, frame, width, height),
-		View::Camera(given) => return crate::tool_picture::given_camera(scene, given, frame, width, height),
-		_ => {}
+	if let View::Camera(given) = view {
+		return crate::tool_picture::given_camera(scene, given, frame, width, height);
 	}
 	let shots = scene.path(&["shotDocument", "shots"]).and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
 	let source = camera_source(&shots, view, frame)?;
@@ -165,11 +160,6 @@ pub fn picture_draw_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result
 	// hemisphere ground)
 	let show = EditorShow::default();
 	let mut draw = cc_view::scene::draw_at(&vdoc, picture.frame, &cams, &setup, &show);
-	// the plan's orthographic camera (cc-view's draw writes every camera as a perspective one)
-	let ortho = crate::tool_picture::projection_of(&cams.shot);
-	if let Some(p) = ortho {
-		draw.list.camera.projection = p;
-	}
 	// the capture camera's layers: an item is in the picture when it is on a layer the camera draws (set on cc-view's
 	// items, one per info, before `gpu_list` turns a scatter part into one item per instance)
 	let mask = cc_gpu::capture::capture_layers(SHOT_CAMERA_LAYERS);
@@ -177,9 +167,6 @@ pub fn picture_draw_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result
 		item.layer = if info.layers & mask != 0 { Layer::Both } else { Layer::ViewOnly };
 	}
 	let (mut list, report) = gpu_list(&draw, scene);
-	if let Some(p) = ortho {
-		list.camera.projection = p;
-	}
 	if let View::Camera(given) = &picture.view {
 		crate::tool_picture::stage(&mut list, &draw, given);
 	}
@@ -201,10 +188,6 @@ pub fn picture_draw_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result
 	if let Some(Fog::Linear { near: n, far: f, .. }) = &mut list.look.fog {
 		*n = near as f32;
 		*f = far as f32;
-	}
-	// the plan sees the floor from 24 m: no fog (tool_picture.rs)
-	if matches!(picture.view, View::Plan(_)) {
-		list.look.fog = None;
 	}
 	// the finish look: stage-finish-view.jsx's choice for the project's form and the view setting
 	let form = doc.get("form").and_then(Value::as_str);

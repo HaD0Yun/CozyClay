@@ -643,3 +643,35 @@ and the session's fly frames have no delta), the framing commit a look-through f
   7 projects: the same frame counts by `kernel-export-cc-gpu`, 0 page errors.
 - Left by this deletion, not on the delete list: `lowvis/engine-m3/{author,scene}.js` and `specs/*.js` import only
   each other.
+
+## Lane plan (round 024h): the plan is the Studio's plan diagram
+
+- `render { view: "plan" }`, `eval look=plan`, `frames { view: "plan" }` and `cozykernel video --view plan` draw
+  `src/plan-diagram.js` (`planDiagramLayout`, `drawPlanDiagram`: the picture behind `capture_plan_png` and
+  verify_result visual "plan"), ported one to one in `cc-viewport/src/tool_picture/plan_diagram.rs` (with
+  character-name.js `characterName`, studio-geometry-facts.js `shotCamera`, `primarySubjects`, `axisSubjects`,
+  `sideOfAxis`) and painted by `tool_picture/canvas.rs`, the few 2D canvas calls it makes, on the CPU. The state is
+  capturePlanPng's built from the document: the active scene's stored objects and cast, its shots, the frame, and the
+  frame's export camera (`picture.rs export_camera`) as the live shot camera under the playhead. The installed
+  pictures draw it (`cc-cli/src/pictures.rs draw_plans`, one frame a core), so a kernel without them refuses it as
+  before; the GPU device is not opened for a plan.
+- Deleted: the top view drawn on cc-gpu (`View::Plan`, `tool_picture::plan_camera`, its footprint fit and its
+  orthographic projection in `picture.rs`), the frame it was fitted to (`cc-kernel/src/plan.rs plan_frame`) and its
+  measure (`cc-cli/examples/plan-drawn.rs`). The page module's `picture` no longer takes `{ plan }`.
+- The kernel arm asks its plan at 1280 x 720 (`bin/agent/box-kernel-tools.mjs`), the size `capture_plan_png` draws.
+- The objects are read as the page holds them once it opens the document in the one field the plan reads that the page
+  measures again: a text record's footprint (normalizeSceneObject -> text-record.js `textFields`).
+- The occluder rows (blocked sight lines) are answered with the page's `ports` as `tool_picture/plan_occlusion.rs`
+  ports them: studio-agent-commands.js `entityWorldBounds` over App.jsx `studioBounds` (a rig figure's posed rig
+  through cc-measure `page_rig`, a capsule figure's box, an object's box on its route or the bone it rides),
+  studio-geometry-facts.js `occludersOf`, solid-contact.js `contactBody`, motion3/sightline.js `entry`, and
+  solid-shape.js `solidOf(record).hits` (a sculpt's drawn parts, the see-through ones left out, and the round
+  primitives' geometries, each triangle tried as the page's ray test tries it). A loaded model hides by its box (the
+  kernel loads no model file). The legend has the page's "blocked sight line" row again. The JS stays:
+  `src/plan-diagram.js` is still imported by App.jsx `capturePlanPng`, which draws the page's own live state.
+- Measure: `cc-cli/examples/plan-diagram.rs` writes each corpus frame's picture and its canvas calls; the lane's notes
+  hold the recorder of the Studio's own captures and the comparison. Against the three.js Studio's captures of the
+  picture corpus (200 documents x 3 frames, 597 compared): every canvas call the same (paths within 2e-4 px) on 583,
+  the legend on 597. The 14 others: 11 where a figure playing a take has other posed bounds than the page's rig (the
+  sight line ends elsewhere, or the share hidden crosses one half), 3 where the page kept the cast of the document
+  before (it drew a person the document does not have).

@@ -5,7 +5,8 @@
 //! many there are, the same bytes on any number of threads, and what a request without the new fields still does.
 //!
 //! The frames through a shot camera are the Studio's picture drawn on the GPU (src/pictures.rs, installed as cozykernel
-//! installs it); a kernel without those pictures refuses them and still draws the plan.
+//! installs it), the plan the Studio's plan diagram those pictures draw on the CPU; a kernel without them refuses
+//! both.
 //!
 //! The three frame counts are the ones the Studio's own export (export.shotVideo, scope timeline) recorded when it
 //! opened these three documents: 216, 192 and 300.

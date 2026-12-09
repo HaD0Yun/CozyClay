@@ -3,6 +3,9 @@
 //! read back as RGBA rows top first. The device opens at the first picture asked, once per process. A machine with no
 //! GPU adapter, or only a software one, is refused with the cause: nothing falls back to drawing on the CPU.
 //!
+//! The plan is not drawn on the GPU: it is the Studio's plan diagram (cc-viewport tool_picture/plan_diagram.rs), drawn
+//! on the CPU from the document's records.
+//!
 //! With COZYKERNEL_PICTURES_LOG=<file> each range drawn appends one JSON line to that file: what drew it (`info`) and
 //! the frames, so a run that talks to cozykernel through other code (the measuring harness) can record the renderer.
 use cc_doc::{Document, ErrorCode, KernelError, KernelResult, Value};
@@ -15,9 +18,9 @@ use cc_viewport::picture::{Picture, Refused, View};
 
 /// The word a frames answer's `renderer` carries when these pictures drew the frames: only this file writes it.
 pub const SIGN: &str = "kernel-picture-cc-gpu";
-/// The word a COZYKERNEL_PICTURES_LOG line carries as `tool` when these pictures drew the plan from above (lane
-/// plan-picture), and when they drew through a camera the caller gave: only this file writes them.
-pub const PLAN_SIGN: &str = "kernel-plan-cc-gpu";
+/// The word a COZYKERNEL_PICTURES_LOG line carries as `tool` when these pictures drew the plan (the Studio's plan
+/// diagram, lane plan), and when they drew through a camera the caller gave: only this file writes them.
+pub const PLAN_SIGN: &str = "kernel-plan-diagram";
 pub const CAMERA_SIGN: &str = "kernel-camera-cc-gpu";
 
 thread_local! {
@@ -56,6 +59,9 @@ pub struct GpuPictures {
 	skipped: Vec<(String, u32)>,
 	frames: u64,
 	draw_ms: f64,
+	/// plan diagrams drawn (on the CPU) and their milliseconds
+	plans: u64,
+	plan_ms: f64,
 }
 
 impl GpuPictures {
@@ -85,15 +91,53 @@ impl GpuPictures {
 		}
 		Ok(pixels.rgba)
 	}
+
+	/// The plans of `doc` (the project document's JSON) at frames `from..=to`: the Studio's plan diagram, RGBA rows top
+	/// first, handed to `take` in frame order. Drawn on the CPU, one frame a core at a time (each frame alone: the same
+	/// bytes on any number of cores).
+	pub fn draw_plans(&mut self, doc: &Value, from: u32, to: u32, width: u32, height: u32, take: &mut dyn FnMut(u32, &[u8]) -> KernelResult<()>) -> KernelResult<()> {
+		let one = |frame: u32| -> KernelResult<Vec<u8>> {
+			let (canvas, _) = cc_viewport::tool_picture::plan_diagram::document_plan(doc, frame, width, height, false).map_err(|e| match e {
+				Refused::NotFound(m) => KernelError::new(ErrorCode::NotFound, m),
+				Refused::Invalid(m) => KernelError::new(ErrorCode::InvalidArgument, m),
+			})?;
+			Ok(canvas.rgba)
+		};
+		let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as u32;
+		let mut frame = from;
+		while frame <= to {
+			let last = to.min(frame.saturating_add(cores - 1));
+			let t = std::time::Instant::now();
+			let drawn: Vec<KernelResult<Vec<u8>>> = if last == frame {
+				vec![one(frame)]
+			} else {
+				std::thread::scope(|s| {
+					let jobs: Vec<_> = (frame..=last).map(|f| s.spawn(move || one(f))).collect();
+					jobs.into_iter().map(|j| j.join().unwrap_or_else(|_| Err(KernelError::new(ErrorCode::Io, "a plan drawing thread stopped")))).collect()
+				})
+			};
+			self.plan_ms += t.elapsed().as_secs_f64() * 1000.0;
+			for (f, rgba) in (frame..=last).zip(drawn) {
+				let rgba = rgba?;
+				self.plans += 1;
+				take(f, &rgba)?;
+			}
+			if last == u32::MAX {
+				break;
+			}
+			frame = last + 1;
+		}
+		Ok(())
+	}
 }
 
-/// The view of the picture chain a kernel view names at `frame` (the plan's frame is the kernel's, per frame).
-pub fn view_of(view: &PictureView, doc: &Document, frame: u32, width: u32, height: u32) -> KernelResult<View> {
+/// The view of the picture chain a kernel view names (the plan is not one: `draw_plan`).
+pub fn view_of(view: &PictureView) -> KernelResult<View> {
 	Ok(match view {
 		PictureView::Shot(id) => View::Shot(Some(id.clone())),
 		PictureView::ShotAtFrame => View::Shot(None),
 		PictureView::Timeline => View::Timeline,
-		PictureView::Plan => View::Plan(Some(cc_kernel::plan_frame(doc, frame, width, height)?)),
+		PictureView::Plan => return Err(KernelError::new(ErrorCode::InvalidArgument, "the plan is drawn by draw_plan")),
 		PictureView::Camera(c) => View::Camera(cc_viewport::tool_picture::Given { eye: c.eye, quaternion: c.quaternion, fov_deg: c.fov_deg, near: c.near, far: c.far, fade: c.fade.clone(), only: c.only.clone() }),
 	})
 }
@@ -101,8 +145,11 @@ pub fn view_of(view: &PictureView, doc: &Document, frame: u32, width: u32, heigh
 impl Pictures for GpuPictures {
 	fn draw(&mut self, doc: &Document, ask: &PictureAsk, take: &mut dyn FnMut(u32, &[u8]) -> KernelResult<()>) -> KernelResult<()> {
 		let drawn = (|| {
+			if ask.view == PictureView::Plan {
+				return self.draw_plans(&doc.root, ask.from, ask.to, ask.width, ask.height, take);
+			}
 			for frame in ask.from..=ask.to {
-				let view = view_of(&ask.view, doc, frame, ask.width, ask.height)?;
+				let view = view_of(&ask.view)?;
 				let rgba = self.draw_one(&doc.root, &Picture { frame, view, width: ask.width, height: ask.height, toon: ask.toon })?;
 				take(frame, &rgba)?;
 			}
@@ -125,6 +172,9 @@ impl Pictures for GpuPictures {
 			Some(Err(why)) => out.push(("refused", Value::str(why.clone()))),
 			None => out.push(("device", Value::str("not opened yet"))),
 		});
+		if self.plans > 0 {
+			out.push(("plans", Value::obj(vec![("tool", Value::str(PLAN_SIGN)), ("drawnOn", Value::str("CPU")), ("frames", Value::num(self.plans as f64)), ("drawMs", Value::num((self.plan_ms * 10.0).round() / 10.0))])));
+		}
 		out.push(("frames", Value::num(self.frames as f64)));
 		out.push(("drawMs", Value::num((self.draw_ms * 10.0).round() / 10.0)));
 		out.push(("skipped", Value::Obj(self.skipped.iter().map(|(k, n)| (k.clone(), Value::num(*n as f64))).collect())));
