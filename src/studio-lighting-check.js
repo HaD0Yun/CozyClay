@@ -1,7 +1,8 @@
 // verify_result checks ["lighting"]: how the shot frame is exposed, measured from
 // the pixels the export path renders (the same frame capture_frame and the
 // contact sheets show), not from the light settings. The agent reads the
-// numbers; it does not have to judge darkness from a thumbnail.
+// numbers; it does not have to judge darkness from a thumbnail. The frame and
+// the scene it was drawn from are the kernel's (src/kernel/r-light.js).
 import { PerspectiveCamera, Vector3, withSessionCamera } from "./kernel/facts-kernel.js";
 import { StudioProtocolError } from "./studio-agent-protocol.js";
 import { entityWorldBounds } from "./studio-agent-commands.js";
@@ -10,6 +11,7 @@ import { normalizeLighting } from "./stage-lighting.js";
 import { readyHdrMap } from "./stage-hdr-map.js";
 import { stageScene } from "./stage-scene-ref.js";
 import { stageLightFacts, videoLuma } from "./stage-light-facts.js";
+import { canDrawLightingFrame, drawLightingFrame } from "./kernel/r-light.js";
 
 // Rec. 709 weights on the 8-bit sRGB values: luma as a monitor shows it.
 const lumaOf = (data, i) => 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
@@ -110,12 +112,20 @@ function pixelBox(bounds, state, width, height) {
 	return clamped.x1 >= clamped.x0 && clamped.y1 >= clamped.y0 ? clamped : null;
 }
 
+/** The shot frame at `state.frame` as the export draws it, `{ data, width, height }` (rows bottom-up), after
+ * `inspect({ data, width, height, camera, scene })` has read the scene it was drawn from: `ports.shotFrame(frame,
+ * inspect)` when the ports bring one (tests), else the kernel's (src/kernel/r-light.js). */
+function shotFrame(state, ports, inspect) {
+	return typeof ports.shotFrame === "function" ? ports.shotFrame(state.frame, inspect) : drawLightingFrame(state, inspect);
+}
+
 /** The lighting check for verify_result: the shot frame at the playhead, its
  * subjects the target characters (every visible one when no target is a
- * character). Fails as TARGET_NOT_READY when nothing can be rendered. */
-export function lightingChecks(ids, state, ports) {
+ * character). Fails as TARGET_NOT_READY when nothing can be rendered. Answers a
+ * promise: the kernel's frame is read back from the GPU. */
+export async function lightingChecks(ids, state, ports) {
 	state = withSessionCamera(state); // the kernel view mounts no shot camera: the session's (src/kernel/facts-kernel.js)
-	if (typeof ports.renderFrameBuffer !== "function") throw new StudioProtocolError("CAPABILITY_MISSING", "This editor cannot render the shot frame.");
+	if (typeof ports.shotFrame !== "function" && !canDrawLightingFrame()) throw new StudioProtocolError("CAPABILITY_MISSING", "This editor cannot render the shot frame.");
 	if (!state.camera || !(state.camera.focalMm > 0)) throw new StudioProtocolError("TARGET_NOT_READY", "The shot camera must be available.");
 	const named = state.characters.filter((character) => ids.includes(character.id));
 	const characters = named.length ? named : state.characters.filter((character) => !character.hidden);
@@ -123,7 +133,7 @@ export function lightingChecks(ids, state, ports) {
 	// and level and every body's pose are that frame's even when the editor shows another one (playback, a hidden tab).
 	let image, lights;
 	const read = (drawn) => { try { lights = drawnLightFacts(characters, state, ports, drawn); } catch (error) { lights = { error: String(error?.message ?? error).slice(0, 120) }; } };
-	try { image = ports.renderFrameBuffer(state.frame, null, read); }
+	try { image = await shotFrame(state, ports, read); }
 	catch (error) { throw new StudioProtocolError("TARGET_NOT_READY", `The shot frame could not be rendered: ${error.message}`); }
 	// a port that does not inspect: read right after the frame
 	if (lights === undefined) read(image);
@@ -152,11 +162,12 @@ function drawnView(camera, width, height) {
 	return view;
 }
 
-/** The drawn lights against each shown subject (stage-light-facts.js), read from the stage scene the frame `drawn`
- * { data, width, height, camera: the shot camera as it stood for the frame, when the port hands it } was rendered
- * from; null when no stage canvas is mounted. */
+/** The drawn lights against each shown subject (stage-light-facts.js), read from the scene the frame `drawn`
+ * { data, width, height, camera: the camera the frame was drawn through, scene: the drawn scene, when the port hands
+ * them (the kernel's, src/kernel/r-light.js) } was rendered from, else from the published stage scene; null when
+ * there is neither. */
 function drawnLightFacts(characters, state, ports, drawn) {
-	const scene = stageScene();
+	const scene = drawn.scene ?? stageScene();
 	if (!scene || typeof ports.bounds !== "function") return null;
 	const boundsOf = (subject) => { try { return ports.bounds({ entity: subject, frame: state.frame, state }); } catch { return null; } };
 	const subjects = characters.filter((character) => !character.hidden).map((subject) => ({ subject, bounds: boundsOf(subject) }));
@@ -164,11 +175,17 @@ function drawnLightFacts(characters, state, ports, drawn) {
 	return stageLightFacts(scene, { subjects, keyLight: state.stage?.keyLight, view: { camera, width, height }, image: drawn, state, ports });
 }
 
-/** Puts the lighting check on a verify_result answer, or its reason in unsupportedReasons. */
-export function verifyLighting(result, ids, state, ports) {
-	try { result.checks = { ...result.checks, lighting: lightingChecks(ids, state, ports) }; }
-	catch (error) {
-		if (!(error instanceof StudioProtocolError)) throw error;
+/** Puts the lighting check on a verify_result answer, or its reason in unsupportedReasons. Answers a promise; the
+ * answer's keys keep the places they had when the check was synchronous (lighting where it was put first). */
+export async function verifyLighting(result, ids, state, ports) {
+	result.checks = { ...result.checks, lighting: undefined };
+	result.unsupportedReasons.lighting = undefined;
+	try {
+		result.checks.lighting = await lightingChecks(ids, state, ports);
+		delete result.unsupportedReasons.lighting;
+	} catch (error) {
+		delete result.checks.lighting;
+		if (!(error instanceof StudioProtocolError)) { delete result.unsupportedReasons.lighting; throw error; }
 		result.unsupportedReasons.lighting = error.message;
 	}
 }
