@@ -30,8 +30,9 @@ pub fn graph_at(doc: &Value, frame: u32, show: &EditorShow) -> Graph {
 		super::room::room(&mut graph, floor_light);
 	}
 	graph.mark_part("floor");
-	let characters = stage.get("characters").and_then(Value::as_arr).unwrap_or(&[]);
-	let views = super::stage_characters::character_views(characters, frame as f64);
+	// the cast as the page holds it after opening the stage (scenes.js createSceneStage carries each row over)
+	let characters = super::figure::opened_cast(stage);
+	let views = super::stage_characters::character_views(&characters, frame as f64);
 	let posed = super::stage_characters::pose_cast(&views, frame as f64);
 	let attach_frame = |character: &str, bone: Option<&str>| -> Option<t::M4> {
 		let i = views.iter().position(|v| v.pick_id == character)?;

@@ -286,6 +286,13 @@ Wiring left to the join (files the lane does not own):
   colour (defaultCharacterColour), and the body scale of the launched look.
 - cc-pose `m/rig_model.rs`: buildRigModel's skin for every look (`figure::look_meshes` walks the posed look as
   drawnParts does); no look is refused; the default look is the launched one.
+- `scene/build.rs` draws the cast as scenes.js `createSceneStage` opens it: each row carried over from the stage's
+  figureBody to the launched look's body (`figure::opened_cast`, figure.js `carriedOver`). A stage the page has
+  opened already holds that body, so its rows come back as they are.
 - Not bound: a Y Bot's own skinned mesh is not drawn by cc-view (no corpus frame has one); the camera's
-  `framing::LAUNCHED_LOOK_BODY` and `stage_gizmo::body_scale` keep the cube body; the document's figureBody is not
-  carried over on open (scenes.js createSceneStage: the page does it before it hands a document over).
+  `framing::LAUNCHED_LOOK_BODY` and `stage_gizmo::body_scale` keep the cube body and read the stored rows without the
+  carry-over; the page's module does not call `figure::set_launch_value` (a page launched with another look draws
+  the cube look in the kernel view, at the right size).
+- Stills of the picture corpus against the JS (box, Vulkan, 690 frames, stored documents, each drawn under the look
+  its reference was launched with): pass 47 to 52, mean of means 29.42 to 28.87, 233 frames closer, 8 farther (all of
+  the camera rotation class, by at most 1.53).

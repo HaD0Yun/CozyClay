@@ -85,6 +85,29 @@ pub fn body_scale_in(entry: &Value, look: Option<&str>) -> f64 {
 	s * if entry.get("model").and_then(Value::as_str) == Some(LOOK_RIG) { look_body(look) } else { 1.0 }
 }
 
+/// figure.js `carriedOver(row, stored, look)`: a stored character row whose scale is of the body `stored` (a stage's
+/// figureBody; 1 when not a number above 0) as a row of the look `look`: a row of the look rig gets the scale that
+/// stands it as large as before; any other row, or one of the same body, is the row itself.
+pub fn carried_over(row: &Value, stored: Option<&Value>, look: Option<&str>) -> Value {
+	let from = super::js::finite(stored).filter(|&b| b > 0.0).unwrap_or(1.0);
+	let to = look_body(look);
+	if from == to || row.get("model").and_then(Value::as_str) != Some(LOOK_RIG) {
+		return row.clone();
+	}
+	let mut out = row.clone();
+	out.set("scale", Value::Num(super::js::finite(row.get("scale")).unwrap_or(1.0) * from / to));
+	out
+}
+
+/// The stage's cast as scenes.js `createSceneStage` opens it under the launched look: each row carried over from the
+/// stage's figureBody (`carriedOver(entry, source.figureBody)`). A stage the page has opened already holds this
+/// look's body as its figureBody (or none at 1), so its rows come back as they are.
+pub fn opened_cast(stage: &Value) -> Vec<Value> {
+	let look = launched();
+	let stored = stage.get("figureBody");
+	stage.get("characters").and_then(Value::as_arr).unwrap_or(&[]).iter().map(|row| carried_over(row, stored, look.as_deref())).collect()
+}
+
 /// The look skin.jsx draws a character in: SLAB_LOOK for a box person (scene-form.js isSlab), else the page's
 /// FIGURE, or "block" for the block look (`look = FIGURE ?? "block"`).
 pub fn drawn_look(entry: &Value) -> String {
@@ -165,5 +188,19 @@ mod tests {
 		let e = cc_doc::json::parse(r#"{"model":"x-bot-tpose","scale":2}"#).unwrap();
 		assert_eq!(body_scale_in(&e, Some("cube")), 2.0 * 0.943);
 		assert_eq!(body_scale_in(&e, Some("stick")), 2.0);
+	}
+
+	#[test]
+	fn carried_over_as_figure_js() {
+		let row = cc_doc::json::parse(r#"{"model":"x-bot-tpose","scale":0.9}"#).unwrap();
+		let other = cc_doc::json::parse(r#"{"model":"proxy-figure","scale":0.9}"#).unwrap();
+		let n = |v: f64| Value::Num(v);
+		// the same body, another model: the row itself
+		assert_eq!(carried_over(&row, Some(&n(0.943)), Some("cube")).get("scale"), Some(&n(0.9)));
+		assert_eq!(carried_over(&other, None, Some("cube")).get("scale"), Some(&n(0.9)));
+		// none stored (the rig's own body) under the cube look; 0.943 stored under a look of the rig's body
+		assert_eq!(carried_over(&row, None, Some("cube")).get("scale"), Some(&n(0.9 * 1.0 / 0.943)));
+		assert_eq!(carried_over(&row, Some(&n(0.943)), Some("man")).get("scale"), Some(&n(0.9 * 0.943 / 1.0)));
+		assert_eq!(carried_over(&row, Some(&n(-1.0)), None).get("scale"), Some(&n(0.9)));
 	}
 }
