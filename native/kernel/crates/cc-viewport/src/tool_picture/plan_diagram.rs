@@ -2,15 +2,15 @@
 //! capture_plan_png): a 2D data diagram drawn from the scene's records, not a render. Lane plan (round 024h), a port
 //! one to one: `plan_diagram_layout` is `planDiagramLayout` (the world -> pixel transform and the list of
 //! primitives: grid, footprints, cast circles with facing, every shot camera's wedge, the current shot's action
-//! line), `draw_plan_diagram` is `drawPlanDiagram` (the primitives painted on a canvas, canvas.rs).
+//! line, the blocked sight lines), `draw_plan_diagram` is `drawPlanDiagram` (the primitives painted on a canvas,
+//! canvas.rs).
 //!
 //! The page hands it the editor state; the kernel hands it the same records of the document's active scene: the
 //! stored objects and cast, the shots, the frame, and the camera the frame is seen through (the shot camera at the
 //! frame, picture.rs `export_camera`, as the page's live shot camera under the playhead).
 //!
-//! Not ported: the occluder rows (`ports.bounds`: the page's posed bounds of each subject and the props' drawn solids
-//! through solid-shape.js); the kernel's plan draws no blocked sight line, and its legend has no row for one. The
-//! kernel's own sight-line check (cc-measure, boxes) agrees with the page's rows on too few frames to stand in.
+//! The occluder rows (a subject of the current shot hidden from its camera, and by what) are answered with the
+//! page's `ports` as plan_occlusion.rs ports them: the subjects' posed bounds and the props' drawn solids.
 //!
 //! The objects are read as the page holds them after opening the document in the one field the page measures again
 //! that the plan reads (`as_loaded`: a text record's footprint).
@@ -52,7 +52,7 @@ fn flat(x: f64, z: f64) -> Flat {
 
 /// JS `Number(v)` for a record's field as arithmetic reads it: undefined is NaN, null 0, a boolean 0 or 1, a text
 /// its number.
-fn js_num(v: Option<&Value>) -> f64 {
+pub(super) fn js_num(v: Option<&Value>) -> f64 {
 	match v {
 		None => f64::NAN,
 		Some(Value::Null) => 0.0,
@@ -70,13 +70,13 @@ fn js_num(v: Option<&Value>) -> f64 {
 	}
 }
 /// `v ?? fallback` read as a number.
-fn or(v: Option<&Value>, fallback: f64) -> f64 {
+pub(super) fn or(v: Option<&Value>, fallback: f64) -> f64 {
 	match v {
 		None | Some(Value::Null) => fallback,
 		some => js_num(some),
 	}
 }
-fn field(v: &Value, key: &str) -> f64 {
+pub(super) fn field(v: &Value, key: &str) -> f64 {
 	js_num(v.get(key))
 }
 /// JS `String(v)` of a label value.
@@ -90,7 +90,7 @@ fn js_string(v: Option<&Value>) -> String {
 		Some(other) => other.to_json(),
 	}
 }
-fn truthy(v: Option<&Value>) -> bool {
+pub(super) fn truthy(v: Option<&Value>) -> bool {
 	match v {
 		None | Some(Value::Null) => false,
 		Some(Value::Bool(b)) => *b,
@@ -100,7 +100,7 @@ fn truthy(v: Option<&Value>) -> bool {
 	}
 }
 /// `a === b` for the ids the diagram compares.
-fn strict_eq(a: Option<&Value>, b: Option<&Value>) -> bool {
+pub(super) fn strict_eq(a: Option<&Value>, b: Option<&Value>) -> bool {
 	match (a, b) {
 		(None, None) => true,
 		(Some(Value::Num(x)), Some(Value::Num(y))) => x == y,
@@ -133,9 +133,11 @@ pub struct State<'a> {
 	pub shots: &'a [Value],
 	/// The camera the frame is seen through: position and a point it looks at.
 	pub camera: Option<([f64; 3], [f64; 3])>,
+	/// The page's `ports` (the occluder rows); none draws no occluder row, as the JS without `ports`.
+	pub ports: Option<super::plan_occlusion::Ports<'a>>,
 }
 
-/// The options capturePlanPng passes (no `ports`).
+/// The options capturePlanPng passes (its `ports` ride on the state).
 pub struct Options {
 	pub width: u32,
 	pub height: u32,
@@ -155,6 +157,7 @@ pub enum Prim {
 	Character { id: Value, label: String, x: f64, z: f64, radius: f64, facing: Flat },
 	Camera { shot_id: Value, label: String, current: bool, position: Flat, look_at: Flat, half_fov_rad: f64, frustum: [Flat; 2], camera_side: Option<&'static str> },
 	ActionLine { shot_id: Value, subject_ids: [Value; 2], a: Flat, b: Flat, distance_m: f64, camera_side: Option<&'static str> },
+	Occluder { shot_id: Value, subject_id: Value, by_object_id: Value, corners: Vec<Flat>, from: Flat, to: Flat },
 }
 
 /// `view`: the floor rectangle the picture shows.
@@ -419,7 +422,6 @@ pub fn plan_diagram_layout(state: &State, options: &Options) -> Layout {
 					camera_side,
 				});
 			}
-			// the occluder rows need `ports` (not ported)
 		}
 		primitives.push(Prim::Camera {
 			shot_id: shot.get("id").cloned().unwrap_or(Value::Null),
@@ -432,6 +434,29 @@ pub fn plan_diagram_layout(state: &State, options: &Options) -> Layout {
 			camera_side,
 		});
 		primitives.extend(line);
+		if !current {
+			continue;
+		}
+		let Some(ports) = state.ports.as_ref() else { continue };
+		let ids: Vec<Value> = shot.get("subjectIds").and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
+		for subject in primary_subjects(&ids, state) {
+			let Some(b) = ports.entity_world_bounds(subject, state) else { continue };
+			for hit in ports.occluders(subject, position, state, &b) {
+				let blocker = state.objects.iter().find(|o| strict_eq(o.get("id"), Some(&hit.by_object_id)));
+				let corners = match blocker {
+					Some(o) if !truthy(o.get("attach")) => footprint_corners(o).to_vec(),
+					_ => Vec::new(),
+				};
+				primitives.push(Prim::Occluder {
+					shot_id: shot.get("id").cloned().unwrap_or(Value::Null),
+					subject_id: hit.subject_id,
+					by_object_id: hit.by_object_id,
+					corners,
+					from: flat(position[0], position[2]),
+					to: flat((b.min[0] + b.max[0]) / 2.0, (b.min[2] + b.max[2]) / 2.0),
+				});
+			}
+		}
 	}
 
 	// Fit everything visible plus a margin, keep the output aspect, cap the span.
@@ -521,6 +546,14 @@ impl Prim {
 				("b", flat_value(b)),
 				("distanceM", Value::Num(*distance_m)),
 				("cameraSide", side_value(*camera_side)),
+			]),
+			Prim::Occluder { shot_id, subject_id, by_object_id, corners, from, to } => Value::obj(vec![
+				("kind", Value::str("occluder")),
+				("shotId", shot_id.clone()),
+				("subjectId", subject_id.clone()),
+				("byObjectId", by_object_id.clone()),
+				("corners", Value::Arr(corners.iter().map(flat_value).collect())),
+				("segment", Value::obj(vec![("from", flat_value(from)), ("to", flat_value(to))])),
 			]),
 		}
 	}
@@ -692,11 +725,18 @@ pub fn draw_plan_diagram(state: &State, options: &Options) -> (Canvas, Layout) {
 				ctx.line([ax, ay], [bx, by], 2.0, paint("#3c7d3a"), &[8.0, 6.0]);
 				text(&mut ctx, &format!("{} m", to_fixed2(*distance_m)), (ax + bx) / 2.0, (ay + by) / 2.0 - 12.0, "#2d5f2b", Align::Center);
 			}
+			Prim::Occluder { corners, from, to, .. } => {
+				let red = paint("#e0241b");
+				if !corners.is_empty() {
+					let poly: Vec<P> = corners.iter().map(|c| px(c.x, c.z)).collect();
+					ctx.stroke_closed(&poly, 3.0, red);
+				}
+				ctx.line(px(from.x, from.z), px(to.x, to.z), 2.0, red, &[]);
+			}
 		}
 	}
-	// Legend, top-right. Changed from the page (rule 7): no "blocked sight line" row, as this plan draws no blocked
-	// sight line (the occluder rows are not ported), so its legend does not say it would show one.
-	let rows = [("character", "#6ea8e0"), ("object", "#d8c39a"), ("camera (filled: current shot)", "#d64034"), ("action line", "#3c7d3a")];
+	// Legend, top-right.
+	let rows = [("character", "#6ea8e0"), ("object", "#d8c39a"), ("camera (filled: current shot)", "#d64034"), ("action line", "#3c7d3a"), ("blocked sight line", "#e0241b")];
 	let (lx, ly) = (width - 236.0, 12.0);
 	let box_h = rows.len() as f64 * 20.0 + 12.0;
 	ctx.fill_rect(lx, ly, 224.0, box_h, paint("rgba(255, 255, 255, 0.92)"));
@@ -716,12 +756,20 @@ pub fn scene_plan(scene: &Value, frame: u32, camera: Option<([f64; 3], [f64; 3])
 	}
 	// the objects as the page holds them once it has opened the document (normalizeSceneObject)
 	let objects: Vec<Value> = list(scene.get("objects")).iter().map(as_loaded).collect();
+	let stage = scene.get("stage").cloned().unwrap_or(Value::Null);
+	// App.jsx capturePlanPng: `ports: { bounds: studioBounds }`, the rigs cut in the page's look (`FIGURE ?? "block"`)
+	let ports = super::plan_occlusion::Ports {
+		stage: &stage,
+		frame_count: scene.path(&["shotDocument", "frameCount"]).and_then(Value::as_f64).unwrap_or(360.0),
+		look: figure.filter(|f| !f.is_empty()).unwrap_or("block").to_string(),
+	};
 	let state = State {
 		frame: frame as f64,
 		objects: &objects,
 		characters: list(scene.path(&["stage", "characters"])),
 		shots: list(scene.path(&["shotDocument", "shots"])),
 		camera,
+		ports: Some(ports),
 	};
 	let aspect = cc_view::camera::shot::shot_aspect_ratio(scene.path(&["stage", "shotAspect"]).and_then(Value::as_str));
 	draw_plan_diagram(&state, &Options { width, height, current_shot_id: None, aspect, figure_label: figure_label(figure), log })

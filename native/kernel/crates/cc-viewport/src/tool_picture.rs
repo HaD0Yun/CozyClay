@@ -14,6 +14,7 @@
 //!   other record's drawn node, its `ownerOf` naming any figure's node "character": studio-closeup.js `within`).
 pub mod canvas;
 pub mod plan_diagram;
+pub mod plan_occlusion;
 
 use crate::picture::{export_camera, View};
 use cc_doc::json::Value;

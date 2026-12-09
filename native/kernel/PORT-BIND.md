@@ -661,9 +661,13 @@ and the session's fly frames have no delta), the framing commit a look-through f
 - The kernel arm asks its plan at 1280 x 720 (`bin/agent/box-kernel-tools.mjs`), the size `capture_plan_png` draws.
 - The objects are read as the page holds them once it opens the document in the one field the plan reads that the page
   measures again: a text record's footprint (normalizeSceneObject -> text-record.js `textFields`).
-- Not ported: the occluder rows (`ports.bounds`, the page's posed bounds and the props' drawn solids); the legend has
-  no "blocked sight line" row (rule 7). cc-measure's own sight-line check (boxes) is no stand-in: on the frames
-  compared it agreed with the page on whether a frame has occluder rows less often than it disagreed. The JS stays:
+- The occluder rows (blocked sight lines) are answered with the page's `ports` as `tool_picture/plan_occlusion.rs`
+  ports them: studio-agent-commands.js `entityWorldBounds` over App.jsx `studioBounds` (a rig figure's posed rig
+  through cc-measure `page_rig`, a capsule figure's box, an object's box on its route or the bone it rides),
+  studio-geometry-facts.js `occludersOf`, solid-contact.js `contactBody`, motion3/sightline.js `entry`, and
+  solid-shape.js `solidOf(record).hits` (a sculpt's drawn parts, the see-through ones left out, and the round
+  primitives' geometries, each triangle tried as the page's ray test tries it). A loaded model hides by its box (the
+  kernel loads no model file). The legend has the page's "blocked sight line" row again. The JS stays:
   `src/plan-diagram.js` is still imported by App.jsx `capturePlanPng`, which draws the page's own live state.
 - Measure: `cc-cli/examples/plan-diagram.rs` writes each corpus frame's picture and its canvas calls; the lane's notes
   hold the recorder of the Studio's own captures and the comparison.
