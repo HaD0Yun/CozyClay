@@ -9,7 +9,7 @@
 /** The word an exported frame's record carries (export.rs `SIGN`). */
 export const SIGN = "kernel-export-cc-gpu";
 
-import { launchValues } from "./overlays.js";
+import { launchValues } from "./launch.js";
 import * as viewportModule from "../viewport/cc_viewport.js";
 
 const WASM = new URL("../viewport/cc_viewport_bg.wasm", import.meta.url);

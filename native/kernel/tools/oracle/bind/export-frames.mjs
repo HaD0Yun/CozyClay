@@ -12,6 +12,9 @@
 // 1920 x 1080 through the shot view, a frame no shot owns through the timeline view, and said so.
 // --video draws that range as the page's video (export.js exportVideo: WebCodecs, MP4) and writes it to
 // <out>/video/<doc>.mp4 with its record; it needs the muxer's package (--vendor: a folder with mediabunny/).
+// Each document is drawn in the figure look the plan says its JS reference was launched with (`--look <name>`: every
+// document in that one): the page's launch value window.__COZYCLAY_FIGURE__ is set to it and handed to the module with
+// `view.launch` (src/kernel/bind/overlays.js launchValues), as a page served by a Studio started with that look.
 // Writes <out>/<doc>/<finish>-f<frame>.png and <out>/run.json. Exit 0 when every frame was drawn.
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -22,7 +25,7 @@ import { fileURLToPath } from "node:url";
 
 const opt = {};
 for (let i = 2; i < process.argv.length; i += 2) opt[process.argv[i].replace(/^--/, "")] = process.argv[i + 1];
-if (!opt.corpus || !opt.out) { console.error("usage: node export-frames.mjs --corpus <dir> --out <dir> [--module <dir>] [--port 5885] [--cdp 5886] [--only id,id] [--limit n] [--video doc:from-to] [--vendor dir]"); process.exit(2); }
+if (!opt.corpus || !opt.out) { console.error("usage: node export-frames.mjs --corpus <dir> --out <dir> [--module <dir>] [--port 5885] [--cdp 5886] [--only id,id] [--limit n] [--video doc:from-to] [--vendor dir] [--look name]"); process.exit(2); }
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TREE = resolve(join(HERE, "../../../../.."));
 const CORPUS = resolve(opt.corpus), OUT = resolve(opt.out), MODULE = resolve(opt.module ?? join(TREE, "src/kernel/viewport"));
@@ -40,6 +43,13 @@ function asOpened(text) {
 	return { doc, read };
 }
 const plan = JSON.parse(readFileSync(join(CORPUS, "plan.json"), "utf8"));
+const lookOf = (d) => opt.look ?? d?.look ?? "";
+/** Page code that makes `look` the page's launch look and hands it to the export module (`view.launch`). */
+const launchIn = (look) => `{ window.__COZYCLAY_FIGURE__ = ${JSON.stringify(look)}; window.__COZYCLAY_MOTION_ENGINE__ = "";
+		const { launchValues } = await import("/tree/src/kernel/bind/launch.js");
+		const { module } = await window.ex.loadExport(new URL("/module/cc_viewport.js", location.href));
+		const r = JSON.parse(module.call(JSON.stringify({ id: 0, method: "view.launch", params: launchValues() })));
+		if (!r?.ok) return { error: "view.launch: " + JSON.stringify(r?.error ?? r) }; }`;
 let docs = plan.docs;
 if (opt.only) { const only = new Set(opt.only.split(",")); docs = docs.filter((d) => only.has(d.id)); }
 if (opt.limit) docs = docs.slice(0, Number(opt.limit));
@@ -107,13 +117,14 @@ const run = { started: new Date().toISOString(), device, module: MODULE, docs: {
 let drawn = 0, failed = 0;
 const t0 = Date.now();
 for (const d of docs) {
-	const rec = run.docs[d.id] = { frames: {} };
+	const rec = run.docs[d.id] = { look: lookOf(d), frames: {} };
 	const { doc, read } = asOpened(readFileSync(join(CORPUS, "docs", `${d.id}.json`), "utf8"));
 	if (read) rec.shotDocumentRead = read;
 	opened.set(d.id, JSON.stringify(doc));
 	const asks = [];
 	for (const finish of [d.finish, ...(d.off && d.finish === "toon" ? ["off"] : [])]) for (const f of d.frames) asks.push({ name: `${finish}-f${f}`, frame: f, toon: finish !== "off" });
 	const out = await evaluate(`(async () => {
+		${launchIn(lookOf(d))}
 		const text = await (await fetch("/doc/${d.id}")).text();
 		const out = {};
 		let held;
@@ -148,6 +159,7 @@ if (opt.video) {
 	const { doc: json } = asOpened(readFileSync(join(CORPUS, "docs", `${doc}.json`), "utf8"));
 	opened.set(doc, JSON.stringify(json));
 	run.video = await evaluate(`(async () => {
+		${launchIn(lookOf(plan.docs.find((x) => x.id === doc)))}
 		const text = await (await fetch("/doc/${doc}")).text();
 		const t = performance.now();
 		const made = await window.ex.exportVideo({ document: text, startFrame: ${from}, endFrame: ${to}, fps: 24, width: 1920, height: 1080, view: "timeline" });
