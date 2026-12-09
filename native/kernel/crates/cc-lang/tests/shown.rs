@@ -106,3 +106,18 @@ fn refused_at_its_line_and_no_word_in_a_box_project() {
 	assert!(e.message.contains("shown is no function here"), "{}", e.message);
 	assert_eq!(to_base64(&[0, 1]), "AAE=");
 }
+
+#[test]
+fn the_take_the_studio_reads_holds_the_span_when_two_takes_track_the_thing() {
+	// objectTracksOf lets a later row's track of an id replace an earlier one's: the span goes into the later take
+	let mut doc = fixture("h04-two");
+	run(&mut doc, "lamp = light(\"point\", at=(1, 2, 1))").unwrap();
+	let moving = Value::obj(vec![("pos", Value::str(to_base64(&[0; 12]))), ("quat", Value::str(to_base64(&[0; 16])))]);
+	for row in doc.scene_mut().unwrap().get_mut("stage").unwrap().get_mut("characters").unwrap().as_arr_mut().unwrap() {
+		row.get_mut("motionTake").unwrap().get_mut("spec").unwrap().get_mut("raw").unwrap().get_mut("objects").unwrap().set("light-k1", moving.clone());
+	}
+	let out = run(&mut doc, "lamp = light(\"point\", at=(1, 2, 1)) | shown(5, 9)").unwrap();
+	assert!(vis(&doc, 0, "light-k1").is_none());
+	assert!(vis(&doc, 1, "light-k1").is_some());
+	assert!(out.notes.iter().any(|n| n.starts_with("lamp: shown on frames 5-9 of lowvis-b's take")), "{:?}", out.notes);
+}

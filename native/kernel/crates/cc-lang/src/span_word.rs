@@ -54,7 +54,7 @@ impl Ctx<'_> {
 		self.allowed(&named, &["from", "to"], "shown")?;
 		let target = pos_at(&pos, 0);
 		if target.person().is_some() {
-			return Err(self.err("shown() gives a thing the frames it is shown on; a person is shown on every frame (hide one with its motion)"));
+			return Err(self.err("shown() gives a thing the frames it is shown on; a person is shown on every frame"));
 		}
 		if pos.len() > 3 {
 			return Err(self.err("shown() takes the first and the last frame the thing is shown on: shown(from, to)"));

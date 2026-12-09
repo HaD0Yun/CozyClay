@@ -10,9 +10,10 @@
 //! (src/domains/motion/take-source.js takeSource, src/motion3/scene.js motionScene). This module writes that record,
 //! one to one, into the take that holds the thing:
 //!
-//! - the take whose track moves it (one with `pos`), else a take with a track of it, else the first person's (scene
-//!   order) whose take is a raw track; a `{ vis }` track of it in any other take is removed, so one take says when it
-//!   is shown (objectTracksOf lets a later row's track of an id replace an earlier one's);
+//! - the take whose track of it the Studio reads (the last row in scene order with a track of it: objectTracksOf lets
+//!   a later row's track of an id replace an earlier one's), else the first person's (scene order) whose take is a
+//!   raw track; a `{ vis }` track of it in any other take is removed, so one take says when it is shown (a moving
+//!   track elsewhere is kept as it is);
 //! - the track's bytes: 1 on every frame of the take inside a span, else 0; none when every frame is shown;
 //! - the take's saved scene made again from the scene's objects, as `motion.v4.install` saves it.
 //!
@@ -252,10 +253,10 @@ pub fn apply(doc: &mut Document, bound: &[(String, String)], run: &Run, state: &
 		}
 		let Some(id) = bound.iter().find(|(n, _)| n == name).map(|(_, id)| id.clone()) else { continue };
 		let rows: Vec<Value> = doc.scene().and_then(|s| s.path(&["stage", "characters"])).and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
-		let moving = rows.iter().position(|r| track_of(r, &id).is_some_and(|t| t.get("pos").is_some()));
-		let tracked = rows.iter().position(|r| track_of(r, &id).is_some());
+		// the track the Studio reads: objectTracksOf lets a later row's track of an id replace an earlier one's
+		let read = rows.iter().rposition(|r| track_of(r, &id).is_some());
 		let first = rows.iter().position(|r| raw_of(r).is_some());
-		let Some(at) = moving.or(tracked).or(first) else {
+		let Some(at) = read.or(first) else {
 			if !now.is_empty() {
 				notes.push(format!("{name}: shown({}) is not stored: the Studio keeps when a thing is shown in a person's take, and no person here has one yet; the first eval after a motion is installed writes it, and until then every picture shows {name} on every frame", spans_text(&now)));
 			}

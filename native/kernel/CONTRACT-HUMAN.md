@@ -981,10 +981,11 @@ t | shown(from, to)        t | shown(from=, to=)
   frames 0..28799, `from <= to`), hidden on the others; more `shown()` add spans. Refused at its line otherwise, on a
   person, and on a member of a group or list. The spans ride in the thing's declared value (`look.shown`), never in its
   record.
-- The record (`cc_lang::span_record`): the track of the thing in the take that holds it (the take whose track moves it,
-  else a take with a track of it, else the first person's in scene order with a raw take): `{ pos, quat, vis }` beside
-  a moving track, `{ vis }` alone otherwise, none when every frame of the take is shown; a `{ vis }` track of it in any
-  other take is removed. The take's saved `scene` is made again from the scene's objects (`motionScene`, as
+- The record (`cc_lang::span_record`): the track of the thing in the take that holds it (the take whose track of it
+  the Studio reads, the last in scene order with one, as `objectTracksOf` lets a later take's track of an id replace an
+  earlier one's; else the first person's in scene order with a raw take): `{ pos, quat, vis }` beside a moving track,
+  `{ vis }` alone otherwise, none when every frame of the take is shown; a `{ vis }` track of it in any other take is
+  removed, a moving one is kept. The take's saved `scene` is made again from the scene's objects (`motionScene`, as
   `motion.v4.install` saves it). The take keeps its `placement` and `takeId` (the page's install would write the row's
   place now and a random id).
 - Written at every eval while the script declares spans and the take does not hold them, so the take a later motion
