@@ -37,6 +37,8 @@ exposes `__cozyclayKernelView.assets()`, view-wasm.js exposes the module's doors
   `SkinnedMesh.boundingBox` is.
 - OBJ: `o` / `g` objects, fans from the first corner, negative indices, `vn` / `vt`, a flat face normal where a face
   names none, `usemtl` groups, `s off` as flat shading, lines and points objects, a file of vertices only as points.
+- Draw summary: a model item's geometry box is the loader's `geometry.boundingBox` when the file set one (accessor
+  min / max widened by morph targets), as page.js `geo` reads it (hook: build.rs `sh_assets::geometry_summary`).
 - Fit: the box is `Box3.setFromObject` (not precise), the scale `height / size.y` when both are positive, the box
   again, then `position.y -= min.y`.
 - Cards: the plane at half height, double sided, alpha test 0.15, tinted by the record's colour; grey and blank while
@@ -47,7 +49,8 @@ exposes `__cozyclayKernelView.assets()`, view-wasm.js exposes the module's doors
 - An OBJ file's `MeshPhongMaterial` is drawn as a standard material of roughness 0.25, metalness 0 (cc-gpu has no
   Phong program). Judged by the case pictures (`fix-sh-assets-diff.md`).
 - A skinned mesh is drawn with its vertices through its bones on the CPU (the bind pose the file stands in); the draw
-  summary's position sum is then of the drawn vertices, not the stored ones.
+  summary still reports the stored attribute as page.js reads it in three (box: the loader's `geometry.boundingBox`;
+  sum: the stored positions), not the skinned vertices cc-gpu draws.
 - A card's alpha-to-coverage (MSAA on the matte edge) is not drawn: cc-gpu cuts at 0.15 only.
 
 ## Not ported

@@ -27,6 +27,26 @@ pub const CUTOUT_PROGRAM: &str = "src/props.jsx#Cutout";
 /// imported-mesh.jsx MISSING_MESH and props.jsx MISSING_CUTOUT: blockout grey.
 const MISSING: &str = "#c2c6c8";
 
+/// The mark a model's item carries when its file's loader set `geometry.boundingBox` (see `geometry_summary`).
+const LOADER_BOX: &str = "loaderBoundingBox";
+/// The mark a skinned model item carries: the sum of its stored (not skinned) positions.
+const STORED_SUM: &str = "storedPositionSum";
+
+/// page.js `geo(g)` reads `g.boundingBox` when it is set and computes it only when it is not: an item of a model whose
+/// loader set it reports that box (a morphed mesh's widened box, a skinned mesh's stored one), every other item the
+/// box of its vertices as `summary` computed it. A skinned item's position sum is of its stored positions (three skins
+/// in the shader; the attribute page.js sums is the stored one).
+pub fn geometry_summary(node: &Node, mut summary: Value) -> Value {
+	for (mark, field) in [(LOADER_BOX, "box"), (STORED_SUM, "sum")] {
+		if let (Some((_, v)), Value::Obj(fields)) = (node.user.iter().find(|(k, _)| k == mark), &mut summary) {
+			if let Some(slot) = fields.iter_mut().find(|(k, _)| k == field) {
+				slot.1 = v.clone();
+			}
+		}
+	}
+	summary
+}
+
 /// What the kernel holds for an asset id.
 enum Held {
 	/// A model and, per glTF texture, the slot of its picture once the picture's texels came.
@@ -286,7 +306,25 @@ pub fn imported_mesh(graph: &mut Graph, parent: usize, object: &Value) {
 					})
 					.collect();
 				let mesh = matches!(n.kind, Kind::Mesh | Kind::SkinnedMesh);
-				Node::item(kind, gid, mats).shadows(mesh, mesh)
+				let mut item = Node::item(kind, gid, mats).shadows(mesh, mesh);
+				// the loader's `geometry.boundingBox` (glTF accessor min / max, widened by morph targets), which the
+				// draw reader reports instead of a box of the drawn vertices
+				if let Some((lo, hi)) = n.geometry.as_ref().and_then(|g| g.bounding_box) {
+					item.user.push((LOADER_BOX.into(), Value::Arr([lo, hi].concat().into_iter().map(Value::Num).collect())));
+				}
+				// a skinned mesh draws its vertices through its bones (on the CPU here, in the vertex shader in three):
+				// the reader sums the stored position attribute, as page.js does
+				if n.kind == Kind::SkinnedMesh {
+					let g = n.geometry.as_ref().unwrap();
+					let mut sum = [0.0f64; 3];
+					for p in &g.positions {
+						for k in 0..3 {
+							sum[k] += p[k] as f32 as f64;
+						}
+					}
+					item.user.push((STORED_SUM.into(), Value::Arr(sum.into_iter().map(Value::Num).collect())));
+				}
+				item
 			}
 			_ => Node::group(),
 		};

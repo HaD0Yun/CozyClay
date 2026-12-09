@@ -3658,6 +3658,8 @@ export default function App() {
 	useEffect(() => {
 		window.__cozyclayProject = {
 			export: (name = "QA Project") => collectProjectSerialized(name),
+			// the document as the file writes it, without the embedded files (a record whose file is gone still reads)
+			document: (name = "QA Project") => scenesDomain.collectProjectSnapshot(name),
 			open: async (text) => {
 				const result = readProjectDocument(text);
 				if (!result.ok) return result;
