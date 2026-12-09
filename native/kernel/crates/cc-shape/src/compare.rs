@@ -189,9 +189,9 @@ const DEG: f64 = PI / 180.0;
 /// Orthographic view from a camera at azimuth `yaw_deg` and `elevation_deg` above: [screen right, screen up].
 fn view_project([x, y, z]: [f64; 3], yaw_deg: f64, elevation_deg: f64) -> [f64; 2] {
 	let (a, e) = (yaw_deg * DEG, elevation_deg * DEG);
-	let right = x * libm::cos(a) - z * libm::sin(a);
-	let toward = x * libm::sin(a) + z * libm::cos(a);
-	[right, y * libm::cos(e) - toward * libm::sin(e)]
+	let right = x * cc_doc::math::cos(a) - z * cc_doc::math::sin(a);
+	let toward = x * cc_doc::math::sin(a) + z * cc_doc::math::cos(a);
+	[right, y * cc_doc::math::cos(e) - toward * cc_doc::math::sin(e)]
 }
 
 fn cmp_points(a: &[f64; 2], b: &[f64; 2]) -> std::cmp::Ordering {

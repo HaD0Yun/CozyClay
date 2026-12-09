@@ -156,8 +156,6 @@
 	"test/bus/verify-receipt-fit.mjs": 0.5,
 	"test/bus/verify-receipts.mjs": 0.5,
 	"test/bus/verify-refusals.mjs": 0.5,
-	"test/bus/verify-sculpt-part-commit.mjs": 17.4,
-	"test/bus/verify-sculpt-part-edit.mjs": 0.1,
 	"test/bus/verify-sculpt-pick.mjs": 0.7,
 	"test/bus/verify-sculpt-shelf.mjs": 0.5,
 	"test/bus/verify-shot-frame-export-camera.mjs": 11.3,

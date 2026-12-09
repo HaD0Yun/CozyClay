@@ -108,7 +108,7 @@ fn angle_to(a: [f64; 3], b: [f64; 3]) -> f64 {
 	}
 	let theta = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / denominator;
 	// MathUtils.clamp(theta, -1, 1) = Math.max(-1, Math.min(1, theta))
-	libm::acos(js_max(-1.0, js_min(1.0, theta)))
+	cc_doc::math::acos(js_max(-1.0, js_min(1.0, theta)))
 }
 
 fn js_min(a: f64, b: f64) -> f64 {

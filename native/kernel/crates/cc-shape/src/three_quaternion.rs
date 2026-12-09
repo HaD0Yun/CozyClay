@@ -9,8 +9,8 @@ pub type Quat = [f64; 4];
 /// `Quaternion.setFromAxisAngle(axis, angle)`.
 pub fn from_axis_angle(axis: [f64; 3], angle: f64) -> Quat {
 	let half = angle / 2.0;
-	let s = libm::sin(half);
-	[axis[0] * s, axis[1] * s, axis[2] * s, libm::cos(half)]
+	let s = cc_doc::math::sin(half);
+	[axis[0] * s, axis[1] * s, axis[2] * s, cc_doc::math::cos(half)]
 }
 
 /// `Quaternion.normalize()`.

@@ -59,7 +59,7 @@ fn crease_normals(geometry: &mut Geometry, crease: f64) {
 			faces_at.entry(key(3 * f + k)).or_default().push(f);
 		}
 	}
-	let limit = libm::cos(crease);
+	let limit = cc_doc::math::cos(crease);
 	let previous = geometry.attribute("normal").cloned();
 	let mut normals = vec![0f32; count * 3];
 	for i in 0..count {

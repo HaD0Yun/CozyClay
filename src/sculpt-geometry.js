@@ -2,127 +2,51 @@
  * Sculpt geometry: a normalized recipe (sculpt-recipe.js) becomes a three.js
  * Group of clay meshes, one per drawn part, each named by its part id.
  *
- * A blob is a superellipsoid built by remapping a UV sphere along each vertex
- * direction: |x/a|^p + |y/b|^p + |z/c|^p = 1. p = 2 is an ellipsoid and a large
- * p flattens the faces toward a rounded box, which is what a chibi head or a
- * pillow needs and what no stock primitive gives. Every shape stays inside its
- * declared size, so the record's measured box (sculptStandingBox) never lies.
+ * The meshes are made by the kernel's shape maker (native/kernel crate cc-shape, through the viewport module's
+ * `shape.group` and `shape.part`, cc-viewport src/shape.rs; the arrays come as one block of bytes, `shape_bytes`): every part's geometry, its surface detail, its solid
+ * cuts, a gradient's vertex colours, a scatter's instances and tints, and a repeat's copies. This file only turns
+ * those arrays into three.js objects with the caller's look (material-look.js), for the page's picture rig, its
+ * captures and the drawn-shape measures. Every shape stays inside its declared size, so the record's measured box
+ * (sculptStandingBox) never lies.
  */
 
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { expandSculptParts } from "./sculpt-recipe.js";
-import { BLOB_TAPER } from "./sculpt-shapes.js";
-import { cutSculptGeometry } from "./sculpt-csg.js";
-import { LOFT_CONVEX_BUILDERS } from "./sculpt-geometry-loft-convex.js";
-import { extrudeGeometry, latheGeometry, tubeGeometry } from "./sculpt-geometry-shapes.js";
-import { applySculptDetail } from "./sculpt-detail.js";
-import { applySculptColours } from "./sculpt-colours.js";
-import { scatterMesh } from "./sculpt-scatter.js";
 import { lookMaterial } from "./material-look.js";
-import { repeatCopies } from "./sculpt-repeat.js";
+import { loadViewWasm } from "./kernel/view-wasm.js";
+import { shape_bytes as shapeBytes } from "./kernel/viewport/cc_viewport.js";
 
-/** roundness 0..1 → superellipse exponent 2..8 */
-const blobExponent = (roundness) => 2 + 6 * roundness;
+/** The word a sculpt group carries (`userData.madeBy`): its meshes were made by the kernel's shape maker. */
+export const SHAPE_SIGN = "kernel-shape-cc-shape";
 
-/** The x/z scale at height fraction t (−1 bottom, +1 top). Positive taper
- * narrows the top, negative narrows the bottom; neither end grows. */
-function taperScale(taper, t, strength) {
-	if (taper > 0) return 1 - taper * strength * ((t + 1) / 2);
-	if (taper < 0) return 1 + taper * strength * ((1 - t) / 2);
-	return 1;
+// The viewport module the page loads for its kernel view; Node reads it from disk. A module that cannot load makes
+// every build throw with its reason (the page's viewport cannot draw without it either).
+const viewport = await loadViewWasm().catch((error) => ({ failed: error }));
+
+/** A `shape.*` answer and the block of bytes its arrays are in. */
+function kernelShape(method, params) {
+	if (viewport.failed) throw new Error(`the shape maker did not load: ${viewport.failed?.message ?? viewport.failed}`);
+	const response = viewport.call({ method, params });
+	if (!response?.ok) throw new Error(response?.error?.message ?? "the shape maker gave no answer");
+	return { result: response.result, bytes: shapeBytes() };
 }
 
-function blobGeometry(part) {
-	const [a, b, c] = part.size.map((value) => value / 2);
-	const p = blobExponent(part.roundness);
-	const geometry = new THREE.SphereGeometry(1, 64, 48);
-	const position = geometry.getAttribute("position");
-	const v = new THREE.Vector3();
-	for (let i = 0; i < position.count; i += 1) {
-		v.fromBufferAttribute(position, i);
-		const s = Math.abs(v.x) ** p + Math.abs(v.y) ** p + Math.abs(v.z) ** p;
-		v.multiplyScalar(s > 0 ? s ** (-1 / p) : 0);
-		const k = taperScale(part.taper, v.y, BLOB_TAPER);
-		position.setXYZ(i, v.x * a * k, v.y * b, v.z * c * k);
-	}
-	geometry.computeVertexNormals();
+/** An array of the answer (`[byte offset, count]`) as a typed array of `Type`, copied out of the block. */
+const arrayOf = (bytes, [at, count], Type) => new Type(bytes.buffer.slice(bytes.byteOffset + at, bytes.byteOffset + at + count * Type.BYTES_PER_ELEMENT));
+
+function geometryOf(data, bytes) {
+	const geometry = new THREE.BufferGeometry();
+	for (const { name, size, normalized, array } of data.attributes) geometry.setAttribute(name, new THREE.BufferAttribute(arrayOf(bytes, array, Float32Array), size, normalized));
+	if (data.index !== null) geometry.setIndex(new THREE.BufferAttribute(arrayOf(bytes, data.index, Uint32Array), 1));
+	for (const [start, count, materialIndex] of data.groups) geometry.addGroup(start, count, materialIndex);
+	geometry.setDrawRange(data.drawRange[0], data.drawRange[1] ?? Infinity);
 	return geometry;
 }
-
-function boxGeometry(part) {
-	const [w, h, d] = part.size;
-	const radius = (part.roundness * Math.min(w, h, d)) / 2;
-	if (radius <= 1e-4) return new THREE.BoxGeometry(w, h, d);
-	return new RoundedBoxGeometry(w, h, d, 4, radius);
-}
-
-/** An upright cylinder with an elliptical section (size x by size z). Taper 1
- * is a cone; −1 is a cone standing on its point. */
-function cylinderGeometry(part) {
-	const [w, h, d] = part.size;
-	const r = w / 2;
-	const top = r * Math.max(0, 1 - Math.max(0, part.taper));
-	const bottom = r * Math.max(0, 1 - Math.max(0, -part.taper));
-	const geometry = new THREE.CylinderGeometry(top, bottom, h, 40, 1);
-	geometry.scale(1, 1, d / w);
-	return geometry;
-}
-
-/** A ring in the x/y plane: size [outer x, outer y, tube diameter]. */
-function torusGeometry(part) {
-	const [w, h, d] = part.size;
-	const tube = d / 2;
-	const geometry = new THREE.TorusGeometry(w / 2 - tube, tube, 20, 64);
-	geometry.scale(1, (h - d) / (w - d), 1);
-	return geometry;
-}
-
-/** A rectangular ring in the x/y plane, `border` metres wide, size z deep. */
-function frameGeometry(part) {
-	const [w, h, d] = part.size;
-	const outerX = w / 2, outerY = h / 2;
-	const innerX = outerX - part.border, innerY = outerY - part.border;
-	const shape = new THREE.Shape();
-	shape.moveTo(-outerX, -outerY);
-	shape.lineTo(outerX, -outerY);
-	shape.lineTo(outerX, outerY);
-	shape.lineTo(-outerX, outerY);
-	shape.closePath();
-	const hole = new THREE.Path();
-	hole.moveTo(-innerX, -innerY);
-	hole.lineTo(-innerX, innerY);
-	hole.lineTo(innerX, innerY);
-	hole.lineTo(innerX, -innerY);
-	hole.closePath();
-	shape.holes.push(hole);
-	const geometry = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false, steps: 1 });
-	geometry.translate(0, 0, -d / 2);
-	return geometry;
-}
-
-const BUILDERS = { blob: blobGeometry, box: boxGeometry, cylinder: cylinderGeometry, torus: torusGeometry, frame: frameGeometry, lathe: latheGeometry, tube: tubeGeometry, extrude: extrudeGeometry, ...LOFT_CONVEX_BUILDERS };
-/** Shapes that draw their own mesh (many instances) instead of one geometry. */
-const MESH_BUILDERS = { scatter: scatterMesh };
 
 /** The part's geometry, with its surface `detail` applied. */
 export function sculptPartGeometry(part) {
-	const build = BUILDERS[part.shape];
-	if (!build) throw new Error(`unknown sculpt shape "${part.shape}"`);
-	return applySculptDetail(build(part), part);
-}
-
-/** A repeated part's copies (sculpt-repeat.js) merged into ONE geometry in the
- * part's own frame, so the part stays one mesh and one draw call. `geometry`
- * (one copy, already cut and coloured) is consumed. */
-export function repeatSculptGeometry(geometry, part) {
-	if (!part.repeat) return geometry;
-	const copies = repeatCopies(part).map((copy) => geometry.clone().applyMatrix4(new THREE.Matrix4().fromArray(copy)));
-	const merged = mergeGeometries(copies);
-	for (const copy of copies) copy.dispose();
-	geometry.dispose();
-	return merged;
+	const { result, bytes } = kernelShape("shape.part", { part });
+	return geometryOf(result.geometry, bytes);
 }
 
 /**
@@ -137,30 +61,45 @@ export function repeatSculptGeometry(geometry, part) {
 export function buildSculptGroup(recipe, { materialFor } = {}) {
 	const group = new THREE.Group();
 	group.userData.sculpt = true;
-	const matrix = new THREE.Matrix4();
-	// A shape with no builder (a newer build's recipe, or one that skipped normalizeSculptRecipe) is skipped, cutters
-	// included, so the rest of the sculpt draws instead of sculptPartGeometry throwing to the window.
-	const parts = expandSculptParts(recipe).filter((part) => {
-		if (BUILDERS[part.shape] || (!part.op && MESH_BUILDERS[part.shape])) return true;
-		console.warn(`sculpt part "${part.id}" has unknown shape "${part.shape}"; skipped`);
-		return false;
-	});
-	for (const part of parts) {
-		// A cutter (op) is never drawn: it cuts its parent's geometry instead.
-		if (part.op) continue;
+	group.userData.madeBy = SHAPE_SIGN;
+	const { result: { meshes, warnings }, bytes } = kernelShape("shape.group", { recipe, flat: Boolean(materialFor) });
+	for (const line of warnings) console.warn(line);
+	// The kernel answers the drawn parts in recipe order, each by its part id.
+	const parts = new Map();
+	for (const part of expandSculptParts(recipe)) if (!part.op && !parts.has(part.id)) parts.set(part.id, part);
+	for (const data of meshes) {
+		const part = parts.get(data.name);
 		const material = materialFor ? materialFor(part) : lookMaterial(part);
-		// A scatter draws its own InstancedMesh and is never cut; every other part is cut by its cutters.
-		const mesh = MESH_BUILDERS[part.shape]?.(part, material) ?? new THREE.Mesh(cutSculptGeometry(sculptPartGeometry(part), part, parts, sculptPartGeometry), material);
-		// Gradients and scatter tints belong to the shaded look; a flat display mode (materialFor) ignores them.
-		if (!materialFor) applySculptColours(mesh, part);
-		// Copies after colours, so a gradient runs along each copy, not across the row.
-		mesh.geometry = repeatSculptGeometry(mesh.geometry, part);
-		mesh.name = part.id;
-		mesh.userData.sculptPart = part.id;
-		matrix.fromArray(part.matrix);
-		matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);
+		const geometry = geometryOf(data.geometry, bytes);
+		let mesh;
+		if (data.instanced) {
+			const { count, matrix, color, box } = data.instances;
+			mesh = new THREE.InstancedMesh(geometry, material, count);
+			mesh.instanceMatrix.array.set(arrayOf(bytes, matrix, Float32Array));
+			mesh.instanceMatrix.needsUpdate = true;
+			if (color !== null) mesh.instanceColor = new THREE.InstancedBufferAttribute(arrayOf(bytes, color, Float32Array), 3);
+			// The fitted outline, not three's box-of-boxes (which turns each item's box and overshoots size).
+			mesh.boundingBox = new THREE.Box3(new THREE.Vector3(...box[0]), new THREE.Vector3(...box[1]));
+			mesh.boundingSphere = mesh.boundingBox.getBoundingSphere(new THREE.Sphere());
+		} else {
+			mesh = new THREE.Mesh(geometry, material);
+		}
+		// Gradients and scatter tints belong to the shaded look: the colour lives in the vertex or instance colours,
+		// so the material's own colour goes white. A flat display mode (materialFor) ignores them.
+		if (!materialFor && (part.gradient || data.instanced)) {
+			for (const each of [mesh.material].flat()) {
+				each.color?.set(0xffffff);
+				each.vertexColors = data.vertexColors;
+				each.needsUpdate = true;
+			}
+		}
+		mesh.name = data.name;
+		mesh.userData.sculptPart = data.name;
+		mesh.position.fromArray(data.position);
+		mesh.quaternion.fromArray(data.quaternion);
+		mesh.scale.fromArray(data.scale);
 		mesh.castShadow = !(material.transmission > 0);
-		mesh.receiveShadow = true;
+		mesh.receiveShadow = data.receiveShadow;
 		group.add(mesh);
 	}
 	return group;

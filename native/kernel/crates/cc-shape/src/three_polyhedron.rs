@@ -11,11 +11,11 @@ fn lerp(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
 }
 
 fn azimuth(v: [f64; 3]) -> f64 {
-	libm::atan2(v[2], -v[0])
+	cc_doc::math::atan2(v[2], -v[0])
 }
 
 fn inclination(v: [f64; 3]) -> f64 {
-	libm::atan2(-v[1], (v[0] * v[0] + v[2] * v[2]).sqrt())
+	cc_doc::math::atan2(-v[1], (v[0] * v[0] + v[2] * v[2]).sqrt())
 }
 
 fn js_max3(a: f64, b: f64, c: f64) -> f64 {

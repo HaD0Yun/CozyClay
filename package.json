@@ -81,7 +81,6 @@
     "globals": "^17.13.0",
     "jpeg-js": "0.4.4",
     "knip": "^6.41.0",
-    "manifold-3d": "3.5.5",
     "mediabunny": "^1.55.2",
     "onnxruntime-web": "1.30.0",
     "posthog-js": "^1.418.12",

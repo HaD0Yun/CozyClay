@@ -234,3 +234,28 @@ What each lane must know:
    decides (with the `THIRD_PARTY_NOTICES.md` entry an earlier join already asked for).
 7. Wiring: the kernel answers a `sculpt` prepare with cc-shape (today the host does it in JS,
    `bin/agent/human-kernel-shapes.mjs`), and the kernel's renderer draws the meshes instead of the bounding box.
+
+## Lane del-shapes: the page's sculpt meshes from cc-shape
+
+`src/sculpt-geometry.js` keeps its exports (`buildSculptGroup`, `disposeSculptGroup`, `sculptPartGeometry`) and makes
+no geometry of its own: the viewport module answers `shape.group { recipe, flat }` and `shape.part { part }`
+(`crates/cc-viewport/src/shape.rs`, dispatched by `web.rs` `call`), the arrays as one block of little-endian bytes
+(`shape_bytes`). The file turns them into three.js meshes with the caller's look (`material-look.js` or
+`materialFor`), for the page's picture rig, its captures and the drawn-shape measures. A group carries
+`userData.madeBy = "kernel-shape-cc-shape"`.
+
+Deleted (replaced): `src/sculpt-csg.js`, `sculpt-detail.js`, `sculpt-colours.js`, `sculpt-scatter.js`,
+`sculpt-scatter-items.js`, `sculpt-geometry-shapes.js`, `sculpt-geometry-loft-convex.js`, the C++ solid library
+package and the 56 packages only it pulled in; `src/sculpt-part-edit.js` (only its two tests imported it; the part
+edit is cc-view's furniture). The JS oracle (`tools/oracle/shapes/oracle.mjs`) loads the JS of the tree it is given
+(`--root`): it runs on a tree before this lane.
+
+Changed in cc-shape: its transcendental functions come from `cc_doc::math` (the workspace's one math path; `libm`
+stays for `floor`, `ceil`, `sqrt`, `fmod` and inside `solid/`); `composeMatrix`'s rotation reads "not an array" as no
+turn, as the JS does (`matrix::rotation_arg`; a recipe that is not normalized gave NaN transforms before).
+
+Measure: `buildSculptGroup` of the lane tree against the tree before it, every case of the shape corpus, the default
+look and a flat display material: 42,924 of 42,924 builds the same (every attribute's float32 bits, index values,
+groups, draw range, transforms, shadows, material colour and vertexColors, instance matrices, colours and boxes,
+console.warn lines, throws, the group's box). Index arrays are `Uint32Array` (the JS used `Uint16Array` where every
+index fits): the values are the same.

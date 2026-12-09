@@ -29,7 +29,7 @@ fn scatter_samples(part: &Json) -> Vec<Vec<[f64; 3]>> {
 		let polar = (i as f64 / 16.0) * PI;
 		for j in 0..24 {
 			let t = (j as f64 / 24.0) * 2.0 * PI;
-			points.push([libm::sin(polar) * libm::cos(t) * sx, libm::cos(polar) * sy, libm::sin(polar) * libm::sin(t) * sz]);
+			points.push([cc_doc::math::sin(polar) * cc_doc::math::cos(t) * sx, cc_doc::math::cos(polar) * sy, cc_doc::math::sin(polar) * cc_doc::math::sin(t) * sz]);
 		}
 	}
 	vec![points]

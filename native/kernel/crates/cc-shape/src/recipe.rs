@@ -407,7 +407,7 @@ pub fn expand_sculpt_parts(recipe: &Json) -> Vec<Json> {
 		row
 	}
 	fn matrix_of(parent: &Mat4, placed: &Json) -> Mat4 {
-		multiply(parent, &compose_matrix(vec3(placed.get("position")), Some(vec3(placed.get("rotation"))), 1.0))
+		multiply(parent, &compose_matrix(vec3(placed.get("position")), crate::matrix::rotation_arg(placed.get("rotation")), 1.0))
 	}
 	fn visit<'a>(part: &'a Json, parent_matrix: &Mat4, prefix: Option<&str>, reflect: bool, children: &dyn Fn(&str) -> Vec<&'a Json>, out: &mut Vec<Json>) {
 		let placed = if reflect {

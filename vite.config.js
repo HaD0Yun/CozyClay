@@ -24,9 +24,6 @@ export default defineConfig({
 	// is served from "/app/" while its public assets stay at the root. A relative
 	// base would resolve those to "/app/models/..." and 404.
 	base: "/",
-	// The solid kernel (src/sculpt-csg.js) finds its .wasm next to its own module (new URL(..., import.meta.url)).
-	// Pre-bundling it in dev would move the module away from that file; the build copies the file as an asset.
-	optimizeDeps: { exclude: ["manifold-3d"] },
 	build: {
 		rollupOptions: {
 			input: {

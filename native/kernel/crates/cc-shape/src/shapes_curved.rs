@@ -92,7 +92,7 @@ fn lathe_samples(part: &Json) -> Vec<Vec<[f64; 3]>> {
 			(0..RING)
 				.map(|j| {
 					let angle = (j as f64 / RING as f64) * 2.0 * PI;
-					[r * hx * libm::sin(angle), y, r * hz * libm::cos(angle)]
+					[r * hx * cc_doc::math::sin(angle), y, r * hz * cc_doc::math::cos(angle)]
 				})
 				.collect()
 		})

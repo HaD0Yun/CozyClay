@@ -29,12 +29,12 @@ pub fn sculpt_thumb_camera(bounds: Option<([f64; 3], [f64; 3])>, yaw: f64, eleva
 	let (min, max) = bounds.unwrap_or(([0.0; 3], [0.0; 3]));
 	let target = [0, 1, 2].map(|axis| (min[axis] + max[axis]) / 2.0);
 	let radius = js_max(&[0.05, js_hypot(&[max[0] - min[0], max[1] - min[1], max[2] - min[2]]) / 2.0]);
-	let distance = (radius / libm::sin(deg_to_rad(fov) / 2.0)) * 1.08;
+	let distance = (radius / cc_doc::math::sin(deg_to_rad(fov) / 2.0)) * 1.08;
 	let (y, e) = (deg_to_rad(yaw), deg_to_rad(elevation));
 	let position = [
-		target[0] + distance * libm::sin(y) * libm::cos(e),
-		target[1] + distance * libm::sin(e),
-		target[2] + distance * libm::cos(y) * libm::cos(e),
+		target[0] + distance * cc_doc::math::sin(y) * cc_doc::math::cos(e),
+		target[1] + distance * cc_doc::math::sin(e),
+		target[2] + distance * cc_doc::math::cos(y) * cc_doc::math::cos(e),
 	];
 	ThumbCamera { position, target, fov, near: js_max(&[0.01, distance - radius * 2.0]), far: distance + radius * 2.0 }
 }

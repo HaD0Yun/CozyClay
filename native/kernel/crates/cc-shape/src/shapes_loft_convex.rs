@@ -163,7 +163,7 @@ fn hull_depth(points: &[V3]) -> f64 {
 fn rock_points(seed: f64, facet_count: f64) -> Vec<V3> {
 	let mut random = SeededRandom::new(seed);
 	let count = libm::floor(facet_count / 2.0) as usize + 2;
-	let tilt = libm::acos(1.0 - 2.0 * random.next());
+	let tilt = cc_doc::math::acos(1.0 - 2.0 * random.next());
 	let spin = 2.0 * PI * random.next();
 	let golden = PI * (3.0 - libm::sqrt(5.0));
 	let mut raw = Vec::with_capacity(count);
@@ -174,9 +174,9 @@ fn rock_points(seed: f64, facet_count: f64) -> Vec<V3> {
 		let angle = fi * golden + (random.next() - 0.5) * golden * 0.5;
 		let ring = libm::sqrt(1.0 - y * y);
 		let radius = 0.88 + 0.12 * random.next();
-		let (x0, y0, z0) = (libm::cos(angle) * ring, y, libm::sin(angle) * ring);
-		let (y1, z1) = (y0 * libm::cos(tilt) - z0 * libm::sin(tilt), y0 * libm::sin(tilt) + z0 * libm::cos(tilt));
-		raw.push([(x0 * libm::cos(spin) + z1 * libm::sin(spin)) * radius, y1 * radius, (z1 * libm::cos(spin) - x0 * libm::sin(spin)) * radius]);
+		let (x0, y0, z0) = (cc_doc::math::cos(angle) * ring, y, cc_doc::math::sin(angle) * ring);
+		let (y1, z1) = (y0 * cc_doc::math::cos(tilt) - z0 * cc_doc::math::sin(tilt), y0 * cc_doc::math::sin(tilt) + z0 * cc_doc::math::cos(tilt));
+		raw.push([(x0 * cc_doc::math::cos(spin) + z1 * cc_doc::math::sin(spin)) * radius, y1 * radius, (z1 * cc_doc::math::cos(spin) - x0 * cc_doc::math::sin(spin)) * radius]);
 	}
 	let ranges: Vec<(f64, f64)> = (0..3).map(|k| (min_of(raw.iter().map(|p| p[k])), max_of(raw.iter().map(|p| p[k])))).collect();
 	raw.iter().map(|p| [0, 1, 2].map(|k| tidy((p[k] - (ranges[k].0 + ranges[k].1) / 2.0) / (ranges[k].1 - ranges[k].0)))).collect()

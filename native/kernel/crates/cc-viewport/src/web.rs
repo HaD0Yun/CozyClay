@@ -30,7 +30,13 @@ pub fn call(request: &str) -> String {
 			let id = req.get("id").cloned().unwrap_or(Value::Null);
 			let method = req.get("method").and_then(Value::as_str).unwrap_or("");
 			let params = req.get("params").cloned().unwrap_or(Value::Obj(Vec::new()));
-			let answer = if crate::pose::METHODS.contains(&method) { crate::pose::call(method, &params) } else { cc_view::page::surface::call(method, &params) };
+			let answer = if crate::pose::METHODS.contains(&method) {
+				crate::pose::call(method, &params)
+			} else if crate::shape::METHODS.contains(&method) {
+				crate::shape::call(method, &params)
+			} else {
+				cc_view::page::surface::call(method, &params)
+			};
 			(id, answer)
 		}
 		Err(e) => (Value::Null, Err(format!("the request is not JSON: {e:?}"))),
@@ -40,6 +46,12 @@ pub fn call(request: &str) -> String {
 		Err(message) => Value::obj(vec![("id", id), ("ok", Value::Bool(false)), ("error", Value::obj(vec![("code", Value::str("INVALID_ARGUMENT")), ("message", Value::str(message))]))]),
 	};
 	out.to_json()
+}
+
+/// The arrays' bytes of the last `shape.*` answer of `call` (shape.rs), handed over once.
+#[wasm_bindgen]
+pub fn shape_bytes() -> Vec<u8> {
+	crate::shape::take_bytes()
 }
 
 /// Opens the browser's WebGPU device for the viewport's renderer; answers what the device is (JSON text).
