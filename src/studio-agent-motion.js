@@ -13,7 +13,6 @@ import { collisionBlockers, blockerSummary } from './motion/collision-blockers.j
 import { createGroundSampler } from './motion/ground.js';
 import { OBJECT_LIBRARY } from './scene-objects.js';
 import { sceneObjectsAt } from './object-travel.js';
-import { objectTracksOf } from './motion3/object-tracks.js';
 import { sampleAt } from './sample-at.js';
 import { isProxyFigure } from './scenes.js';
 import { JUMP, groupJumps } from './lowvis/jumps.js';
@@ -188,12 +187,18 @@ function receiptVerification(v) {
     limitations: v.limitations, surfaceMeasured: m.surfaceMeasured, maxFloorPenetrationM: m.maxFloorPenetrationM, maxContactSlipM: m.maxContactSlipM, maxContactFloatM: m.maxContactFloatM,
     unsupportedFrames: m.unsupportedFrames, supportedCollisionFrames: m.supportedCollisionFrames, continuityRegressed: m.continuityRegressed, semanticStatus: 'unavailable' };
 }
-/** Object tracks the installed takes bake (this take and the other cast's), keyed by object id. */
+/** Object tracks the installed takes bake (this take and the other cast's), keyed by object id, as object-travel.js
+ * reads them: id -> { frameCount, characterId, pos, quat, hold?, vis? } of every take v3 (a later take's track of an id
+ * replaces an earlier one's). */
 function installedObjectTracks(target, environment) {
   const takes = new Map((environment.cast ?? []).map(member => [member.character?.id, member.motion]));
   takes.set(target.character.id, target.motion);
-  const characters = [...takes.keys()].filter(id => typeof id === 'string').map(id => ({ id }));
-  return objectTracksOf({ motionFor: id => takes.get(id) }, characters);
+  const tracks = new Map();
+  for (const [characterId, take] of takes) {
+    if (typeof characterId !== 'string' || take?.schema !== 'cozyclay.take.v3') continue;
+    for (const [id, track] of Object.entries(take.objects ?? {})) tracks.set(id, { frameCount: take.frameCount, characterId, ...track });
+  }
+  return tracks;
 }
 /** Motion verification of an installed take, on a private rig clone over
  * `range` (default and upper bound: the whole take). target: {character, rig,
