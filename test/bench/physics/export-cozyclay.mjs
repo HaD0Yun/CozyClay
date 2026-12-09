@@ -14,7 +14,7 @@ import { placedOut } from "../../../src/motion3/shot-framing.js";
 import { activeScene } from "../motion-track.mjs";
 import { loadSets } from "./sets.mjs";
 import { RIG, mat4, writeTake } from "./take.mjs";
-import { rawTakeJson } from "../../../src/motion-v4/track/take-json.js";
+import { rawTakeJson } from "./raw-take-json.mjs";
 
 const apply = (R, v) => [0, 1, 2].map(i => R[i][0] * v[0] + R[i][1] * v[1] + R[i][2] * v[2]);
 const I3 = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
