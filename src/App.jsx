@@ -48,6 +48,7 @@ import { browserSculptImages } from "./commands/sculpt-images.js";
 import { sculptAgentClient, sculptModelLabel } from "./sculpt-mode.js";
 import { useSculptMode } from "./use-sculpt-mode.js";
 import { useSculptTurntable } from "./use-sculpt-turntable.js";
+import { useSculptPicture } from "./use-sculpt-picture.js";
 import { useFirstSuccessPrompt } from "./use-first-success-prompt.js";
 import FirstSuccessGuide from "./first-success-guide.jsx";
 import { useEmbedBridge } from "./use-embed-bridge.js";
@@ -1158,6 +1159,8 @@ export default function App() {
 	const { sculptMode, sculptView, sculptReference, setSculptReference, sculptRun, setSculptRun, sculptRunRef, sculptAgentStatus, sculptChatgpt, sculptModels, sculptModelPick, chooseSculptModel, sculptTransport, sculptTap, sculptTarget, setSculptTargetId, requestSculptView, sculptBlueprint, setSculptBlueprint, generateSculptBlueprint, cancelSculptBlueprint, sculptParts } = useSculptMode({ workflowMode, sceneObjects, selectedSceneObjectId, appContext });
 	// Sculpt mode's turntable camera on the kernel view (sculpt-stage.jsx's SculptTurntable).
 	useSculptTurntable({ sculptMode, target: sculptTarget, view: sculptView, busy: ["measure", "draft", "score", "refine"].includes(sculptRun?.stage) });
+	// Its picture on the kernel view (sculpt-stage.jsx's turntable, sculpt-part-outline.jsx).
+	useSculptPicture({ sculptMode, target: sculptTarget, view: sculptView, busy: ["measure", "draft", "score", "refine"].includes(sculptRun?.stage), selected: sculptParts?.selected ?? null, changedParts: sculptRun?.changedParts ?? null });
 	async function chooseSculptReference(file) {
 		try {
 			// A new reference makes the old sheet a drawing of something else.

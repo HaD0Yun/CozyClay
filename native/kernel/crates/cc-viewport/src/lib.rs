@@ -22,6 +22,8 @@ pub mod tool_picture;
 // The ghosts' skin and the page's launch look (lane page-overlays)
 pub mod overlays;
 pub mod physics_view;
+// Sculpt mode's turntable picture (lane sm-picture)
+pub mod sm_picture;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 
