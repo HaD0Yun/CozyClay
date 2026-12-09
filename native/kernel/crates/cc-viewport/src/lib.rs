@@ -16,6 +16,7 @@ pub mod pose;
 pub mod shape;
 // The ghosts' skin and the page's launch look (lane page-overlays)
 pub mod overlays;
+pub mod physics_view;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 

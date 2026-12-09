@@ -84,6 +84,10 @@ fn main() {
 				drawn += d.records.len();
 				overlay.push(("draft", Value::obj(vec![("state", state.clone()), ("bones", bones(d))])));
 			}
+			if let Some((last, _, records)) = &shown.physics {
+				drawn += records.len();
+				overlay.push(("physics", Value::obj(vec![("drawn", last.clone())])));
+			}
 			ms += t0.elapsed().as_secs_f64() * 1e3;
 			let name = file.file_name().unwrap().to_string_lossy().to_string();
 			std::fs::write(od.join(&name), Value::obj(vec![("draw", draw), ("overlay", Value::obj(overlay))]).to_json()).unwrap();

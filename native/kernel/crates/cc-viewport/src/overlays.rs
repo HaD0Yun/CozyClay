@@ -14,6 +14,36 @@ use std::sync::{Arc, Mutex};
 /// Gives cc-view the ghosts' skin (once per thread).
 pub fn bind() {
 	set_skin_source(Some(skin));
+	cc_view::page::physics_overlay_draw::set_physics_source(Some(physics));
+}
+
+/// physics_view.rs over a take and the records, kept for the last few takes (physicsView caches per take in the JS).
+fn physics(take: &cc_view::scene::character_playback::Take, source: &Value, objects: &[Value], fps: f64, frame: f64, settings: cc_view::page::physics_overlay::OverlaySettings) -> Option<(cc_view::page::physics_overlay::OverlayFrame, Value)> {
+	use std::hash::{Hash, Hasher};
+	thread_local! {
+		static VIEWS: std::cell::RefCell<Vec<(u64, Option<Arc<crate::physics_view::PhysicsView>>)>> = const { std::cell::RefCell::new(Vec::new()) };
+	}
+	let mut h = std::collections::hash_map::DefaultHasher::new();
+	source.to_json().hash(&mut h);
+	Value::Arr(objects.to_vec()).to_json().hash(&mut h);
+	fps.to_bits().hash(&mut h);
+	let key = h.finish();
+	let view = VIEWS.with(|v| v.borrow().iter().find(|(k, _)| *k == key).map(|(_, view)| view.clone()));
+	let view = match view {
+		Some(v) => v,
+		None => {
+			let made = crate::physics_view::physics_view(take, source, objects, fps).map(Arc::new);
+			VIEWS.with(|v| {
+				let mut v = v.borrow_mut();
+				v.push((key, made.clone()));
+				if v.len() > 4 {
+					v.remove(0);
+				}
+			});
+			made
+		}
+	}?;
+	Some(view.frame(frame, settings))
 }
 
 fn skin(model: &str, look: &str) -> Option<Arc<Skin>> {

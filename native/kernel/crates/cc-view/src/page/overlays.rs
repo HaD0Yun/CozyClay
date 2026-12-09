@@ -132,6 +132,8 @@ fn active_take(s: &Studio) -> Option<(Subject, Take, Value)> {
 pub struct Shown {
 	pub ghosts: Option<(Vec<GhostEntry>, Drawn)>,
 	pub draft: Option<(Value, Drawn, Option<f::Overlay>)>,
+	/// The physics overlay: what it drew (`overlay.last`), its items and records.
+	pub physics: Option<(Value, cc_gpu::fragment::Fragment, Vec<Value>)>,
 }
 
 /// The carried records of `take` as a ghost set reads them from the document's draw (`syncSources`).
@@ -152,7 +154,7 @@ fn props_of(s: &Studio, draw: &crate::scene::SceneDraw, take: &Take, tracks: Vec
 
 /// ViewGhosts and DraftGhost at the session's frame, over the document's draw at that frame.
 pub fn shown(s: &Studio, draw: &crate::scene::SceneDraw) -> Shown {
-	let mut out = Shown { ghosts: None, draft: None };
+	let mut out = Shown { ghosts: None, draft: None, physics: None };
 	if s.overlays.ghosts.mode != "off" {
 		if let Some((subject, take, source)) = active_take(s) {
 			let (entries, shown) = view_ghost_slots(&s.overlays.ghosts, s.frame as f64, &take, &source, &mut Vec::<Slot>::new(), 1);
@@ -162,12 +164,29 @@ pub fn shown(s: &Studio, draw: &crate::scene::SceneDraw) -> Shown {
 			out.ghosts = Some((entries, draw_slots(&subject, &take, &shown, Some(&props))));
 		}
 	}
+	let p = s.overlays.physics;
+	if p.com || p.support || p.arc || p.trail {
+		out.physics = physics_drawn(s);
+	}
 	if s.overlays.draft_shown {
 		if let Some(draft) = s.overlays.draft.as_ref() {
 			out.draft = draft_drawn(s, draft, draw);
 		}
 	}
 	out
+}
+
+/// PhysicsOverlayLayer's frame: `physicsView(take, objects)` of the active character's take posed at the playhead,
+/// riding the character's placement (`placementOf`).
+fn physics_drawn(s: &Studio) -> Option<(Value, cc_gpu::fragment::Fragment, Vec<Value>)> {
+	let (subject, take, source) = active_take(s)?;
+	let objects: Vec<Value> = s.doc.path(&["scene", "objects"]).and_then(Value::as_arr).map(|a| a.to_vec()).unwrap_or_default();
+	let fps = source.path(&["spec", "fps"]).and_then(Value::as_f64).unwrap_or(24.0);
+	let (frame, last) = super::physics_overlay_draw::physics_of(&take, &source, &objects, fps, s.frame as f64, s.overlays.physics)?;
+	let placement = super::physics_overlay_draw::placement_of(&subject.group_world, &source);
+	let d = super::physics_overlay::overlay_update(Some(&frame), Some(placement), s.overlays.physics)?;
+	let (fragment, records) = super::physics_overlay_draw::draw(&d);
+	Some((last, fragment, records))
 }
 
 /// DraftGhost's frame (`frameDraft`): the draft's character posed from the draft's take at the draft's own clock,
@@ -263,6 +282,9 @@ pub fn pieces(s: &Studio, draw: &crate::scene::SceneDraw) -> Vec<crate::furnitur
 	let mut out = Vec::new();
 	if let Some((_, d)) = shown.ghosts {
 		out.push(Piece { kind: Kind::ViewGhosts, furniture: Furniture { fragment: d.fragment, overlays: Vec::new() }, records: d.records });
+	}
+	if let Some((_, fragment, records)) = shown.physics {
+		out.push(Piece { kind: Kind::PhysicsOverlay, furniture: Furniture { fragment, overlays: Vec::new() }, records });
 	}
 	if let Some((_, d, label)) = shown.draft {
 		out.push(Piece { kind: Kind::DraftGhost, furniture: Furniture { fragment: d.fragment, overlays: label.into_iter().collect() }, records: d.records });
