@@ -8,6 +8,8 @@ pub mod paint;
 pub mod picture;
 // PORT-BIND.md: the page's export, stills and thumbnails through the same renderer (lane bind-export)
 pub mod export;
+// PORT-BIND.md: the sculpt and made card pictures in the page (lane page-app)
+pub mod thumb;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 
