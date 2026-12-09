@@ -14,10 +14,10 @@ fn open_answers_what_the_kernel_reads_and_what_it_does_not_measure() {
 	let request = format!(r#"{{"id":"a","method":"open","session":"s1","params":{{"path":{}}}}}"#, cc_doc::Value::str(path).to_json());
 	assert_eq!(
 		kernel.handle(&request),
-		r#"{"id":"a","ok":true,"result":{"revision":1,"branch":"main","form":"box","counts":{"objects":2,"boxes":3,"people":1,"shots":1,"frames":360},"notMeasured":[{"what":"character","id":"char-rig","reason":"model x-bot-tpose: a rig character, carried; not measured; the plan does not draw it; shot pictures, sheets and videos (cozykernel, on the GPU) draw its figure"}],"session":"s1"}}"#
+		r#"{"id":"a","ok":true,"result":{"revision":1,"branch":"main","form":"box","counts":{"objects":2,"boxes":3,"people":1,"shots":1,"frames":360},"notMeasured":[{"what":"character","id":"char-rig","reason":"model x-bot-tpose: a rig character, carried; not measured; the plan, shot pictures, sheets and videos (cozykernel, on the GPU) draw its figure"}],"session":"s1"}}"#
 	);
 	assert_eq!(kernel.handle(r#"{"id":1,"method":"sessions"}"#), r#"{"id":1,"ok":true,"result":{"sessions":["s1"]}}"#);
-	assert_eq!(kernel.handle(r#"{"id":2,"method":"inspect","session":"s1","params":{"topic":"unmeasured"}}"#), r#"{"id":2,"ok":true,"result":{"notMeasured":[{"what":"character","id":"char-rig","reason":"model x-bot-tpose: a rig character, carried; not measured; the plan does not draw it; shot pictures, sheets and videos (cozykernel, on the GPU) draw its figure"}]}}"#);
+	assert_eq!(kernel.handle(r#"{"id":2,"method":"inspect","session":"s1","params":{"topic":"unmeasured"}}"#), r#"{"id":2,"ok":true,"result":{"notMeasured":[{"what":"character","id":"char-rig","reason":"model x-bot-tpose: a rig character, carried; not measured; the plan, shot pictures, sheets and videos (cozykernel, on the GPU) draw its figure"}]}}"#);
 }
 
 #[test]
@@ -80,8 +80,9 @@ fn what_the_measure_lane_still_builds_is_said_never_claimed() {
 	if sit.contains(r#""ok":false"#) {
 		assert!(sit.contains(r#""code":"NOT_BUILT""#) && sit.contains(r#""line":2"#), "{sit}");
 	}
-	for request in [r#"{"method":"measure","session":"n"}"#, r#"{"method":"render","session":"n","params":{"view":"plan","width":320,"height":180}}"#] {
-		let response = kernel.handle(request);
-		assert!(response.contains(r#""ok":true"#) || response.contains(r#""code":"NOT_BUILT""#), "{request} -> {response}");
-	}
+	let response = kernel.handle(r#"{"method":"measure","session":"n"}"#);
+	assert!(response.contains(r#""ok":true"#) || response.contains(r#""code":"NOT_BUILT""#), "measure -> {response}");
+	// the plan is a picture the binary's GPU draws: a kernel without the pictures (these tests) refuses it
+	let response = kernel.handle(r#"{"method":"render","session":"n","params":{"view":"plan","width":320,"height":180}}"#);
+	assert!(response.contains(r#""code":"UNSUPPORTED""#), "render plan -> {response}");
 }

@@ -109,7 +109,6 @@ dependencies = [
  "cc-gpu",
  "cc-kernel",
  "cc-measure",
- "cc-render",
  "cc-view",
  "cc-viewport",
  "wgpu",
@@ -134,12 +133,12 @@ dependencies = [
 name = "cc-kernel"
 version = "0.1.0"
 dependencies = [
+ "cc-body",
  "cc-doc",
  "cc-lang",
  "cc-measure",
  "cc-motion",
  "cc-pose",
- "cc-render",
  "cc-shape",
  "cc-told",
 ]
@@ -173,15 +172,6 @@ version = "0.1.0"
 dependencies = [
  "cc-doc",
  "cc-view",
-]
-
-[[package]]
-name = "cc-render"
-version = "0.1.0"
-dependencies = [
- "cc-body",
- "cc-doc",
- "cc-measure",
 ]
 
 [[package]]

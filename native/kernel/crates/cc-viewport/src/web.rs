@@ -111,6 +111,21 @@ pub async fn paint(view: String) -> Result<Vec<u8>, JsValue> {
 			Ok((tex, renderer.gpu.device.clone(), renderer.gpu.queue.clone(), renderer.skipped.clone()))
 		})
 		.map_err(err)?;
+	let rgba = read_back(&texture, &device, &queue, target).await.map_err(err)?;
+	let pixels = finish(&list, frame, rgba);
+	LAST.with(|l| *l.borrow_mut() = Painted::info(&report, &skipped, frame.shown));
+	Ok(pixels.rgba)
+}
+
+/// The last paint's record (JSON text): sign, width, height, the binding's report, programs drawn around.
+#[wasm_bindgen]
+pub fn last_paint() -> String {
+	LAST.with(|l| l.borrow().to_json())
+}
+
+/// The rows of a colour texture the renderer drew (RGBA8, GL's row order), read back with the browser's asynchronous
+/// map: `target.height` rows of `target.width * 4` bytes.
+async fn read_back(texture: &wgpu::Texture, device: &wgpu::Device, queue: &wgpu::Queue, target: Target) -> Result<Vec<u8>, String> {
 	let row = target.width * 4;
 	let padded = row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
 	let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some("viewport read-back"), size: (padded * target.height) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
@@ -130,23 +145,45 @@ pub async fn paint(view: String) -> Result<Vec<u8>, JsValue> {
 			w.wake();
 		}
 	});
-	Mapped { state }.await.map_err(|e| err(format!("the viewport's read-back failed: {e}")))?;
+	Mapped { state }.await.map_err(|e| format!("the viewport's read-back failed: {e}"))?;
 	let mut rgba = Vec::with_capacity((row * target.height) as usize);
 	{
-		let data = buf.slice(..).get_mapped_range().map_err(|e| err(format!("{e:?}")))?;
+		let data = buf.slice(..).get_mapped_range().map_err(|e| format!("{e:?}"))?;
 		for y in 0..target.height {
 			let s = (y * padded) as usize;
 			rgba.extend_from_slice(&data[s..s + row as usize]);
 		}
 	}
 	buf.unmap();
-	let pixels = finish(&list, frame, rgba);
-	LAST.with(|l| *l.borrow_mut() = Painted::info(&report, &skipped, frame.shown));
-	Ok(pixels.rgba)
+	Ok(rgba)
 }
 
-/// The last paint's record (JSON text): sign, width, height, the binding's report, programs drawn around.
+/// One picture of a project document (JSON text) with the WebGPU device, as cozykernel draws it natively (cc-cli
+/// pictures.rs): `picture` (JSON text) is `{ frame, width, height, toon?, view }` with `view` one of `{ shot: id|null }`,
+/// `"timeline"`, `{ plan: [x, z, halfWidth, halfHeight] | null }` (the plan from above; null fits it to the drawn
+/// records) and `{ camera: { eye, quaternion, fovDeg, near?, far? }, fade?: [ids], only?: [ids] }` (renderFrameBuffer's
+/// view). Answers RGBA rows top first, `width x height`. Lane plan-picture: the page's entry for the pictures its
+/// three.js rig draws today (`renderFrameBuffer`); the page does not call it yet.
 #[wasm_bindgen]
-pub fn last_paint() -> String {
-	LAST.with(|l| l.borrow().to_json())
+pub async fn picture(doc: String, picture: String) -> Result<Vec<u8>, JsValue> {
+	let err = |e: String| JsValue::from_str(&e);
+	crate::list::bind();
+	let doc = json::parse(&doc).map_err(|e| err(format!("the document is not JSON: {e:?}")))?;
+	let ask = json::parse(&picture).map_err(|e| err(format!("the picture is not JSON: {e:?}")))?;
+	let picture = crate::tool_picture::picture_of(&ask).map_err(err)?;
+	let (list, _, _) = crate::export::export_list(&doc, &picture).map_err(|e| err(e.message().to_string()))?;
+	let target = Target { width: picture.width, height: picture.height };
+	let (texture, device, queue) = RENDERER
+		.with(|r| -> Result<_, String> {
+			let mut r = r.borrow_mut();
+			let renderer = r.as_mut().ok_or("the viewport's WebGPU device is not started (start_gpu)")?;
+			let tex = renderer.color_texture(&list, target).map_err(|e| e.0)?;
+			Ok((tex, renderer.gpu.device.clone(), renderer.gpu.queue.clone()))
+		})
+		.map_err(err)?;
+	let mut rgba = read_back(&texture, &device, &queue, target).await.map_err(err)?;
+	cc_gpu::measure::flip_rows(&mut rgba, target.width, target.height);
+	let mut pixels = cc_gpu::frame::Pixels { width: target.width, height: target.height, rgba };
+	cc_gpu::graph::overlays::compose(&mut pixels, &list);
+	Ok(pixels.rgba)
 }

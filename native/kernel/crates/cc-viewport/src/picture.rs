@@ -28,8 +28,11 @@ pub enum View {
 	Shot(Option<String>),
 	/// The whole timeline's video: the camera of the shot that owns each frame, held through a gap.
 	Timeline,
-	/// The plan from above: not a picture of this chain (the kernel's diagram, cc-render).
-	Plan,
+	/// The plan from above (tool_picture.rs): `[centre x, centre z, half width, half height]` of the floor it shows,
+	/// or none to fit it to the drawn records.
+	Plan(Option<[f64; 4]>),
+	/// A camera the caller gives, with records drawn see-through or alone (tool_picture.rs).
+	Camera(crate::tool_picture::Given),
 }
 
 /// One picture: frame, view, size in pixels and the Studio's view setting "Toon look" (stage-finish-view.jsx; on
@@ -80,7 +83,7 @@ fn num(v: &Value, key: &str) -> Option<f64> {
 fn camera_source<'a>(shots: &'a [Value], view: &View, frame: u32) -> Result<Option<(&'a Value, f64)>, Refused> {
 	let at = frame as f64;
 	match view {
-		View::Plan => Err(Refused::Invalid("the plan is the kernel's diagram, not a picture of the shot camera".into())),
+		View::Plan(_) | View::Camera(_) => Err(Refused::Invalid("the plan and a given camera are not a shot's camera".into())),
 		View::Shot(Some(id)) => shots.iter().find(|s| s.get("id").and_then(Value::as_str) == Some(id.as_str())).map(|s| Some((s, at))).ok_or_else(|| Refused::NotFound(format!("no shot {id}"))),
 		View::Shot(None) => shot_at_frame(shots, at).map(|s| Some((s, at))).ok_or_else(|| Refused::NotFound(format!("no shot owns frame {frame}"))),
 		View::Timeline => {
@@ -110,6 +113,11 @@ pub fn shot_scene(scene: &Value) -> ShotScene {
 /// (ShotRig's seed); a shot the sample answers nothing for keeps the shot camera MoveRig leaves (`readStudioCamera`).
 /// The capture rig's clone takes the output's aspect (`cam.aspect = width / height`, no view offset).
 pub fn export_camera(scene: &Value, view: &View, frame: u32, width: u32, height: u32) -> Result<CamState, Refused> {
+	match view {
+		View::Plan(frame_of) => return crate::tool_picture::plan_camera(scene, *frame_of, frame, width, height),
+		View::Camera(given) => return crate::tool_picture::given_camera(scene, given, frame, width, height),
+		_ => {}
+	}
 	let shots = scene.path(&["shotDocument", "shots"]).and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
 	let source = camera_source(&shots, view, frame)?;
 	let shot_scene = shot_scene(scene);
@@ -143,6 +151,11 @@ pub fn picture_draw(doc: &Value, picture: &Picture) -> Result<(DrawList, Report)
 	// hemisphere ground)
 	let show = EditorShow::default();
 	let mut draw = cc_view::scene::draw_at(&vdoc, picture.frame, &cams, &setup, &show);
+	// the plan's orthographic camera (cc-view's draw writes every camera as a perspective one)
+	let ortho = crate::tool_picture::projection_of(&cams.shot);
+	if let Some(p) = ortho {
+		draw.list.camera.projection = p;
+	}
 	// the capture camera's layers: an item is in the picture when it is on a layer the camera draws (set on cc-view's
 	// items, one per info, before `gpu_list` turns a scatter part into one item per instance)
 	let mask = cc_gpu::capture::capture_layers(SHOT_CAMERA_LAYERS);
@@ -150,6 +163,12 @@ pub fn picture_draw(doc: &Value, picture: &Picture) -> Result<(DrawList, Report)
 		item.layer = if info.layers & mask != 0 { Layer::Both } else { Layer::ViewOnly };
 	}
 	let (mut list, report) = gpu_list(&draw, scene);
+	if let Some(p) = ortho {
+		list.camera.projection = p;
+	}
+	if let View::Camera(given) = &picture.view {
+		crate::tool_picture::stage(&mut list, &draw, given);
+	}
 	object_light_shadows(&mut list, &draw, scene, picture.frame);
 	list.layer = Layer::PictureOnly;
 	// the effects' particles and ribbons (EffectsLayer, the picture group's; cc-view draws only their editor markers):
@@ -168,6 +187,10 @@ pub fn picture_draw(doc: &Value, picture: &Picture) -> Result<(DrawList, Report)
 	if let Some(Fog::Linear { near: n, far: f, .. }) = &mut list.look.fog {
 		*n = near as f32;
 		*f = far as f32;
+	}
+	// the plan sees the floor from 24 m: no fog (tool_picture.rs)
+	if matches!(picture.view, View::Plan(_)) {
+		list.look.fog = None;
 	}
 	// the finish look: stage-finish-view.jsx's choice for the project's form and the view setting
 	let form = doc.get("form").and_then(Value::as_str);

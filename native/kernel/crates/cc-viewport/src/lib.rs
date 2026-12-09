@@ -14,6 +14,8 @@ pub mod thumb;
 pub mod pose;
 // The shape maker's meshes for the page's picture rig and measures (lane del-shapes)
 pub mod shape;
+// The agent's tool pictures: the plan from above and a given camera (lane plan-picture)
+pub mod tool_picture;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 

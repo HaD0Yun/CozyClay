@@ -229,8 +229,9 @@ fn the_timeline_s_length_follows_the_takes_and_the_shots() {
 
 
 #[test]
-fn a_kernel_without_the_gpu_pictures_refuses_them_and_still_draws_the_plan() {
-	// the WASM module and the kernel's own tests hold no GPU pictures: a shot's picture is refused with the reason
+fn a_kernel_without_the_gpu_pictures_refuses_them_the_plan_too() {
+	// the WASM module and the kernel's own tests hold no GPU pictures: a shot's picture and the plan are refused with
+	// the reason
 	cc_kernel::set_pictures(None);
 	let mut k = Kernel::new();
 	result(&call(&mut k, "open", Value::obj(vec![("path", Value::str(format!("{}/../../fixtures/03-multi-shot.cclayproject", env!("CARGO_MANIFEST_DIR"))))])));
@@ -238,11 +239,18 @@ fn a_kernel_without_the_gpu_pictures_refuses_them_and_still_draws_the_plan() {
 	assert_eq!(shot.path(&["error", "code"]).and_then(Value::as_str), Some("UNSUPPORTED"), "{}", shot.to_json());
 	assert!(shot.path(&["error", "message"]).and_then(Value::as_str).unwrap().contains("cozykernel"), "{}", shot.to_json());
 	let plan = call(&mut k, "render", json::parse(r#"{"view":"plan","width":64,"height":36}"#).unwrap());
-	assert!(result(&plan).get("png").is_some());
-	// with them, the same request is the GPU's picture, and the frames answer says what drew them
+	assert_eq!(plan.path(&["error", "code"]).and_then(Value::as_str), Some("UNSUPPORTED"), "{}", plan.to_json());
+	// with them, the same requests are the GPU's pictures, and the frames answer says what drew them
 	cc_cli::pictures::install();
 	let drawn = call(&mut k, "render", json::parse(r#"{"frame":10,"width":64,"height":36}"#).unwrap());
 	assert!(result(&drawn).get("png").is_some());
+	let plan = call(&mut k, "render", json::parse(r#"{"view":"plan","width":64,"height":36}"#).unwrap());
+	assert!(result(&plan).get("png").is_some());
+	// a given camera (renderFrameBuffer's view): the shot picture's chain through it, with a record see-through
+	let camera = call(&mut k, "render", json::parse(r#"{"view":"camera","camera":{"eye":[0,1.6,6],"quaternion":[0,0,0,1],"fovDeg":40},"fade":["nothing-of-that-id"],"frame":10,"width":64,"height":36}"#).unwrap());
+	assert!(result(&camera).get("png").is_some());
+	let bad = call(&mut k, "render", json::parse(r#"{"view":"camera","camera":{"eye":[0,1.6],"quaternion":[0,0,0,1],"fovDeg":40},"width":64,"height":36}"#).unwrap());
+	assert_eq!(bad.path(&["error", "code"]).and_then(Value::as_str), Some("INVALID_ARGUMENT"), "{}", bad.to_json());
 	let dir = scratch("sign");
 	let answer = frames(&mut k, &format!(r#"{{"from":10,"to":11,"width":64,"height":36,"dir":"{dir}"}}"#));
 	assert_eq!(result(&answer).path(&["renderer", "sign"]).and_then(Value::as_str), Some(cc_cli::pictures::SIGN));

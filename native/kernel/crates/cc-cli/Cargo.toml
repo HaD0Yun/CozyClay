@@ -16,8 +16,6 @@ path = "src/main.rs"
 [dependencies]
 cc-doc = { workspace = true }
 cc-kernel = { workspace = true }
-# the plan, the kernel's diagram, in a video of the plan view
-cc-render = { workspace = true }
 # the Studio's pictures: the document through cc-view's draw list (cc-viewport), drawn by cc-gpu (PORT-BIND.md)
 cc-gpu = { workspace = true }
 cc-viewport = { workspace = true }

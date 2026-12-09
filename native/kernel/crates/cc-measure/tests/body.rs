@@ -246,7 +246,7 @@ fn a_shape_that_is_not_a_plain_box_is_read_by_its_bounding_box_and_says_so() {
 	assert!(inside[0].text.contains("inside sculpt \"post\" (its bounding box) at f"), "{}", inside[0].text);
 	assert!(facts.iter().filter(|f| f.kind == FactKind::Contact).all(|f| f.text.contains("(its bounding box)")));
 	let list = cc_measure::not_measured(&doc);
-	assert!(list.iter().any(|u| u.id == "sculpt" && u.reason == "the kernel measures it as its bounding box 0.2 x 1.2 x 0.2 m (its parts are not plain boxes); the plan draws that box; shot pictures, sheets and videos (cozykernel, on the GPU) draw its parts"), "{list:?}");
+	assert!(list.iter().any(|u| u.id == "sculpt" && u.reason == "the kernel measures it as its bounding box 0.2 x 1.2 x 0.2 m (its parts are not plain boxes); the plan, shot pictures, sheets and videos (cozykernel, on the GPU) draw its parts"), "{list:?}");
 	// a box project keeps round 1: such an object is carried and not measured
 	assert!(cc_measure::Set::of(&doc).bounded == vec!["sculpt".to_string()]);
 }

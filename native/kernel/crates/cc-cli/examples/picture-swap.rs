@@ -139,7 +139,7 @@ fn main() {
 			continue;
 		}
 		let rgba = cc_cli::pictures::with_renderer(|r| r.render(&list, Target { width: 1920, height: 1080 }, Output::Color).map_err(|e| cc_doc::KernelError::new(cc_doc::ErrorCode::Io, e.0))).unwrap().rgba;
-		let png = cc_render::encode_png(&cc_render::Image { width: 1920, height: 1080, rgba });
+		let png = cc_kernel::encode_png(&cc_kernel::Image { width: 1920, height: 1080, rgba });
 		let dir = out.join(&v).join(id);
 		std::fs::create_dir_all(&dir).unwrap();
 		std::fs::write(dir.join(format!("{name}.png")), png).unwrap();
