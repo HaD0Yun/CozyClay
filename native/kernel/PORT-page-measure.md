@@ -53,9 +53,12 @@ in the Review section below.
 Measured against the base tree's page with its three.js picture rig mounted (the JS original), numbers within
 1e-5 relative, text exact:
 
-- The page-facts measure with the rig refused on the lane's page: every answer kind this lane binds (bounds, relations,
-  inView, geometry, placement, framing, boxPerson, tops, gaps) the same on all 174 (project, frame) pairs; lighting
-  differs on all 174 (the shot frame for the lighting check is still drawn by three.js; another lane's).
+- The page-facts measure with the rig refused on the lane's page: the kinds this lane measures (bounds, placement,
+  boxPerson, tops, gaps) the same on all 174 (project, frame) pairs. The kinds that also read the shot camera
+  (relations, inView, geometry, framing) are the same on all 174 against the page-facts reference (the camera taken
+  from the kernel session, PORT-page-facts.md); against the base with its rig mounted they differ by where that
+  camera comes from, not by a measure of this lane. Lighting differs on all 174 (the lighting check's shot frame is
+  still drawn by three.js; another lane's).
 - With the rig mounted (as the page loads today) the lane's page answers all 1,740 the same as the base (rule 10).
 - A widened probe (every visible object: 64 points over its own box, 27 columns at three heights, three closed solids
   on the first six; tops with `topsOf`; a missing object; restHeight of sit, lie and stand over a grid and at four
