@@ -7,11 +7,14 @@ import { runInNewContext } from "node:vm";
 import * as THREE from "three";
 import { activeAt, resolveRailSchedule } from "../src/camera-rail-schedule.js";
 import { sampleAt } from "../src/sample-at.js";
-import { aimRadiansPerPixel, smoothAim } from "../src/rail-aim-feel.js";
+import { aimRadiansPerPixel } from "../src/rail-aim-feel.js";
+import { createCameraPerformance, createRailTake, framingFromCamera } from "../src/kernel/bind/camera.js";
 
+// the walk recorder now lives in src/kernel/bind/camera.js, which reads the page's animation frame from this realm
+globalThis.cancelAnimationFrame ??= () => {};
+globalThis.requestAnimationFrame ??= () => 0;
 const source = readFileSync(new URL("../src/use-rail-recording.jsx", import.meta.url), "utf8")
 	.replace(/^import .*;\n/gm, "").replace(/^export /gm, "");
-const performanceSource = readFileSync(new URL("../src/camera-performance.js", import.meta.url), "utf8").replace(/^export /gm, "");
 class Surface {
 	listeners = new Map();
 	addEventListener(type, fn) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]); }
@@ -33,7 +36,7 @@ function mount(feel = RAW_FEEL) {
 		pos: { x: frame / 20, y: 2, z: 4 }, yaw: 0.2, pitch: -0.1, fovDeg: 37, rollDeg: 17,
 	})) };
 	const camera = new THREE.PerspectiveCamera();
-	const context = { document, window, activeAt, resolveRailSchedule, sampleAt, aimRadiansPerPixel, smoothAim, readRailAimFeel: () => feel,
+	const context = { document, window, activeAt, resolveRailSchedule, sampleAt, aimRadiansPerPixel, createCameraPerformance, createRailTake, framingFromCamera, readRailAimFeel: () => feel,
 		cancelAnimationFrame: () => {},
 		ko: en => en,
 		useRef: current => ({ current }), useCallback: callback => callback,
@@ -41,7 +44,7 @@ function mount(feel = RAW_FEEL) {
 		useFrame: callback => { tick = callback; },
 		useState: initial => [typeof initial === "function" ? initial() : initial, value => { active = value; }],
 	};
-	const { useCameraPerformance: Recording, RailRecordingRig } = runInNewContext(`${performanceSource}\n${source}\n({useCameraPerformance,RailRecordingRig});`, context);
+	const { useCameraPerformance: Recording, RailRecordingRig } = runInNewContext(`${source}\n({useCameraPerformance,RailRecordingRig});`, context);
 	const options = { shot, scene, frameRef, look, camRef: { current: camera }, playing,
 		stageRef: { current: { querySelector: () => canvas } }, manualRef: { current: false },
 		previewEndRef: { current: null }, fps: 24, setFrame: value => { frameRef.current = value; },

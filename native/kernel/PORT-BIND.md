@@ -274,3 +274,29 @@ Wiring left to the join (files the lane does not own):
   sprite carries the halo map (`list.rs`), and cozykernel's stills and video take `export::export_list` (the lettering
   of text cards). Stills of the picture corpus against the JS (box, Vulkan, 690 frames): pass 47 before and after,
   mean of means 30.30 to 29.42, 151 frames closer, 15 farther by at most 0.34.
+
+## Lane page-camera: travel, walked performance and the rail take on the kernel (2026-12-09)
+
+- `view.camera` answers, through `crates/cc-view/src/camera/page_ops.rs` (the one fallback arm of
+  `page/slots/camera_modules.rs`): camera-travel.js `travelSpan`, `planTravel`, `travelTrack`, `travelChecks`
+  (`camera/camera_travel.rs` over `camera/sightline.rs`, the port of motion3/sightline.js `blockersAt`);
+  camera-performance.js `framingFromCamera`, `cameraPerformanceKeys` and the recorder of `createCameraPerformance`
+  (`camera/camera_performance.rs`, op `cameraPerformance` by id); the take of use-rail-recording.jsx (target, filter on
+  production time, filled skipped frames, save at the last frame: `camera/use_rail_recording.rs`, op `railTake` by id).
+- Callbacks cross as data: a compile `out` as `{ f0, frames, boxes }`, `opts.aimAt` and travelTrack's `aimAt` as tables
+  the page fills. A body's own solid (src/solid-shape.js) stays the page's: the kernel answers `{ $needs: [[id, frame,
+  eye, p]...] }` for sight lines through such a box it has no answer for, and `src/kernel/bind/camera.js` answers them
+  with `solids[id].hits` and calls again.
+- Callers moved: `commands/shot-travel.js`, `commands/shot-held.js`, `use-rail-recording.jsx` (walk recorder and the
+  rail take). Deleted: `src/camera-travel.js`, `src/camera-performance.js` (no importer left; the recorders read them
+  from a base checkout, `CC_JS_ROOT`). The page module `src/kernel/viewport/` is rebuilt with these ops (the join
+  rebuilds it again after merging).
+- Measure: recorded corpus (`tools/oracle/bind/camera-page-record.mjs`, 184 scenes of the screen and picture corpora,
+  12,205 calls): 12,205 same natively (`CC_PAGE_CAMERA=<dir> cargo test -p cc-view --lib page_camera_corpus`) and
+  12,205 same through the page (`tools/oracle/bind/camera-page-replay.mjs <dir>`); base 0 (the slot refused the ops).
+  Widened (`camera-page-widen.mjs <dir> 40 7`, round primitives beside the walks, 244,616 solid sight lines): 358 of
+  358 natively with the JS's solid answers and through the page with the real solids; box-only sight lines would change
+  179 of them.
+- Not ported: the sculpt-stage orbit (OrbitControls, autoRotate, the grab that stops it) and the navigation pointer lock
+  of controls.jsx (request at press, one retry on move, release on end, lock change ending a hold); view-shadow.js
+  keeps its own lock. use-rail-recording.jsx and sculpt-stage.jsx stay mounted by App.jsx (three.js `useFrame`).
