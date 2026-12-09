@@ -98,3 +98,40 @@ cargo run -j 2 --release -p cc-viewport --example viewport-picture -- <copy of t
 
 `stage-finish.js`, `stage-finish-view.jsx`, `stage-occlusion.js` stay: `stage-capture.jsx` (bind-export),
 `App.jsx`, `dualview.jsx`, `stage-sky.jsx` (mount) import them; the join deletes them with the mount.
+
+## Lane dev-finish: the finish in the real chain
+
+A measure of the finish's own passes where they run for the video (the kernel's stills, cc-view's list), not on
+traced lists:
+
+```
+CC_FINISH_DUMP=<dir>   the toon pass writes its inputs and output (beauty, normal, depth, marks, out; GL rows) over
+                       <dir>/last-* on every picture (graph/toon.rs `dump`, natively only); a driver moves them per picture
+CC_PICTURE_CORPUS=<corpus> CC_PICTURE_JS=<js run> CC_FINISH_DUMPS=<dumps> \
+  cargo test -j 2 --release -p cc-gpu --test bind-finish -- real_chain --nocapture
+                       per traced toon capture: each input against the JS's read-back of the same call, the output
+                       against the JS quad, and the quad again with one input taken from the JS
+                       (CC_FINISH_SHEETS=<dir>, CC_FINISH_NORMAL_SHEETS=1: half-size sheets)
+```
+
+Measured on the box (Vulkan, against js-box, 45 traced toon captures of the 690 stills, base tree):
+
+| what | count / mean d |
+|---|---|
+| real-chain picture passes line 4 | 1 of 45 (out mean 37.3) |
+| real-chain beauty against the JS beauty | mean 36.5 (the JS's own beauty list through the device: 54.3) |
+| the quad on the JS beauty, the rest the real chain's | 25 of 45 pass, mean 1.32 |
+| the same with the JS prepass | 32 of 45 |
+| the prepass on the JS's own list against the JS prepass | at most 172 pixels off by more than 8 per capture |
+
+So nearly all of a toon frame's difference is the beauty the device draws (surface, environment, figure looks and
+camera of other lanes), not the finish's passes. What the finish's inputs still differ by, by cause:
+
+- The room's floor is in the line prepass: the JS leaves `noInk` nodes out (room.jsx's ground); cc-view lists carry
+  no `Item::outline` (build.rs sets false) so `stage_pass` says `outlines: false`. Patch for the join (build.rs,
+  finish.rs): normals mean d 32.1 -> 14.0 over the 45.
+- The other prepass differences are the camera and the figure look of the list (other lanes): the prepass drawing the
+  JS's list matches.
+- The mark target: the JS read-back of the mark pass is empty in every traced capture (39 of 39 Mac, 37 of 37 box),
+  but the untraced stills show the JS's own-line ink (turning the marks off moves 235 toon frames away and loses 2
+  passing frames): the read-backs are an artefact of the trace hook, not the Studio. The mark pass stays as it is.
