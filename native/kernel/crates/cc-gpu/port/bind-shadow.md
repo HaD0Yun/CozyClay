@@ -113,3 +113,62 @@ agent's tools). Nothing deleted in this change.
 `bind-shadow sign: shadow_maps drew <n> lights, <f> faces, <c> casters, <s> x <s> x <l> on <backend> <device>` from
 `cargo test -p cc-gpu --test bind-shadow pass_draws_shadows -- --nocapture`; in any draw, the graph's log entry
 `shadow_maps` holds the same `<n> lights, <f> faces, ...` text only when the pass drew maps.
+
+## Lane dev-shadow: ground shadows in the real chain (2026-12-09)
+
+The join's check A video showed no ground shadows under the people and the furniture where the Studio has them. Found
+in the real chain (document -> cc-viewport picture.rs -> cc-view list -> device), not in a module test:
+
+| step | what it holds for frame 96 of the check A document |
+|---|---|
+| list | the key directional light with its shadow (2048, normal bias 0.02, radius 1); 53 casting items on the picture's layer; 100 receiving items |
+| pass `shadow_maps` | `1 lights, 1 faces, 53 casters, 2048 x 2048 x 1`: the map is drawn |
+| look off (`--toon off`) | the ground shadows are drawn |
+| toon look | the shadows almost vanish on the deck |
+
+Cause: under the toon look's bands the deck takes the look's fill gain (2.2) instead of its own (room.jsx
+`makeDeckMaterial` sets `userData.surfaceFill` 1 and `surfaceLampStock`; applySurfaceLook gives such a material its
+own defines). The JS's recorded draw of the corpus says the same: the deck's defines carry `COZY_FILL` "1.0" and
+`COZY_LAMP_STOCK` while every other lit material carries "2.2". The deck is a page program
+(`stage_set::deck_material`, uniforms `surfaceFill`, `surfaceLampStock`), and device.rs applies the look's shared
+surface numbers to every lit draw (`surface_defines(.., Own::default())`): 2.2 times the sky and ground fill on the
+deck drowns the key's shadow. The shadow files are not the cause; the repair is in device.rs (not this lane's file).
+
+### Interface needs (device.rs), as a patch
+
+`024f/notes-dev-shadow/device.patch` (applies to this tree):
+
+- a page program whose uniforms carry `surfaceFill` / `surfaceLampStock` takes them as its own (`surface_look::Own`)
+  under the bands, as applySurfaceLook reads a material's userData;
+- `object.flags.y` = 1 for an item with `receive_shadow` false (three's `receiveShadow` uniform), which
+  `cozy_light_shadow` already reads.
+
+Measured with the patch (box, Vulkan RTX 3070, 690 stills of `024d/corpus/picture` against `js-box`; the base run of
+this tree reproduces the join's numbers exactly):
+
+| run | pass | mean of means | closer / farther / same (vs base) |
+|---|---|---|---|
+| base (148f70a2) | 47 | 29.420 | - |
+| deck's own fill | 63 | 29.238 | 99 / 202 / 389 |
+| and receiveShadow | 63 | 29.238 | the same 690 frames as the line above (no corpus frame has a non-receiving item under a shadow) |
+
+By finish: toon 561 frames, pass 10 -> 26, mean 32.198 -> 31.974; off 96 and plain 33 unchanged. Passes lost: none.
+Farther: 202 toon frames, median +0.22, 16 by more than 1, at most +4.45 (`028e351f29856ea2`, `1ebaad6df033491b`:
+night stages whose JS deck is bluish and lighter than the port's under either fill; the deck's hue and level beside
+the JS's own fill 1 is the environment and sky fill, not the shadow). Test: `pass_draws_shadows` with
+`CC_BIND_SHADOW_RECEIVE=1` checks receiveShadow false (passes with the patch, fails without: 1,534 of 1,534 shadowed
+pixels stay shadowed).
+
+### Point-light shadows of light objects
+
+Drawn in the real chain: the list's lights match the JS's recorded draw (bind-video: 690 of 690, shadows included).
+The 105 frames of the 31 documents with a casting point light: pass 1 -> 1, mean 24.39 -> 24.34 with the patch. Three
+of them were put beside the JS (`7dc590342128827b` toon f239, `1119ec349875d593` off f239, `287170c3ce21cf1a` toon f0):
+the point shadows are on both sides; the visible differences there are the surface pattern, the figure look and the
+environment. Not counted shadow by shadow. The six-tile seam (above) stays.
+
+### Not ported here
+
+- alphaToCoverage casters (three's depth alphaTest 0.5): `frame::MaterialBase` has no field (the map's shared file);
+  3 materials in 1 document.
+- Basic and VSM lookups, VSM blur: as above (no shadow type in the record; the corpus is all PCF).

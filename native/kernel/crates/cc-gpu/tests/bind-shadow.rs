@@ -178,4 +178,16 @@ fn pass_draws_shadows() {
 	assert!(darker > 200, "no shadow drawn ({darker} pixels darker)");
 	assert_eq!(lighter, 0, "a shadow can only darken");
 	println!("bind-shadow sign: shadow_maps drew {log} on {} {}", info.backend, info.name);
+	// receiveShadow false (three's `receiveShadow` uniform of the object): the floor takes no shadow, the maps are
+	// still drawn. The device writes the flag `object.flags.y` (port/bind-shadow.md, dev-shadow: a device.rs need until
+	// it does, so the check runs only when CC_BIND_SHADOW_RECEIVE is set)
+	if std::env::var_os("CC_BIND_SHADOW_RECEIVE").is_some() {
+		let mut deaf = oblique.clone();
+		deaf.items[0].receive_shadow = false;
+		let c = r.render(&deaf, target, Output::Color).unwrap();
+		let shadowed = c.rgba.chunks(4).zip(b.rgba.chunks(4)).filter(|(p, q)| (p[0] as i32 + p[1] as i32 + p[2] as i32) + 6 < (q[0] as i32 + q[1] as i32 + q[2] as i32)).count();
+		println!("receiveShadow false: {shadowed} pixels darker than without shadows");
+		assert!(shadowed < darker / 10, "a floor with receiveShadow false is shadowed ({shadowed} of {darker} pixels)");
+		println!("dev-shadow sign: receiveShadow false kept {darker} shadowed pixels lit");
+	}
 }

@@ -203,8 +203,8 @@ fn get_point_shadow(si: i32, map_size: vec2<f32>, intensity: f32, bias: f32, sha
 // The lit program's shadow of light `shadow_index` (lit.rs SHADOW_HOOK): three's lights_fragment_begin,
 // `directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow(...) : 1.0` with the PCF filter (the
 // page's shadowMap.type; PCFSoftShadowMap falls back to it in r187), the shadow coordinate of shadowmap_vertex.
-// receiveShadow: an object the device marks with `object.flags.y` = 1 takes no shadow (device.rs writes 0 today:
-// every surface receives, port/bind-shadow.md). gl_FragCoord.xy (the noise's rotation) is the pixel centre the
+// receiveShadow: an object the device marks with `object.flags.y` = 1 (its item's `receive_shadow` false) takes no
+// shadow; the device writes the flag with dev-shadow's device.rs change (port/bind-shadow.md). gl_FragCoord.xy (the noise's rotation) is the pixel centre the
 // world position projects to.
 fn cozy_light_shadow(shadow_index: i32, kind: u32, world_position: vec3<f32>, world_normal: vec3<f32>, bands: bool) -> f32 {
 	if (object.flags.y == 1u) { return 1.0; }
