@@ -19,7 +19,7 @@ use cc_motion::js::JsVal;
 use std::cell::RefCell;
 
 /// The methods this module answers.
-pub const METHODS: [&str; 8] = ["measure.tops", "measure.gaps", "measure.set", "measure.column", "measure.along", "measure.front", "measure.bounds", "measure.attach"];
+pub const METHODS: [&str; 11] = ["measure.tops", "measure.gaps", "measure.set", "measure.column", "measure.along", "measure.front", "measure.bounds", "measure.attach", "measure.solidModel", "measure.solidOf", "measure.solidAsk"];
 
 /// The sets opened last (a probe's answer opens one and reads it many times), the newest last.
 const KEPT: usize = 4;
@@ -131,6 +131,8 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 				crate::page_rig::attach_frame(&stage, s.frame, &character, bone.as_deref()).map_or(Value::Null, |m| Value::Arr(m.iter().map(|x| Value::Num(*x)).collect()))
 			})
 		}
+		// the solid shape of a record (page_solid.rs, src/solid-shape.js): no viewport session needed
+		m if crate::page_solid::METHODS.contains(&m) => crate::page_solid::call(m, params),
 		other => Err(format!("\"{other}\" is not a measure method")),
 	}
 }
