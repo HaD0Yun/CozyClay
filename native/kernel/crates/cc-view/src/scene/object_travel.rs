@@ -1,6 +1,6 @@
 //! Port of `src/object-travel.js` (292 lines at 251d40bb), lane screen-scene: a record's travel at a frame, from a
 //! take's object track (a hinged door, a carried cup) or its route, carried down the grouping hierarchy; and
-//! `objectTracksOf` of `src/motion3/object-tracks.js` (the tracks the installed takes hold, across the cast).
+//! `objectTracksOf` of `src/domains/motion/object-tracks.js` (the tracks the installed takes hold, across the cast).
 //!
 //! Routes (`object.path`, object-path.js objectTransformAt) are answered by object_path.rs; the corpus holds none.
 
@@ -21,7 +21,7 @@ pub struct Track {
 	pub vis: Option<Vec<u8>>,
 }
 
-/// motion3/object-tracks.js `objectTracksOf`: id -> track, a later character's take winning.
+/// domains/motion/object-tracks.js `objectTracksOf`: id -> track, a later character's take winning.
 pub fn object_tracks_of(takes: &[&Take]) -> Vec<(String, Track)> {
 	let mut out: Vec<(String, Track)> = Vec::new();
 	for take in takes {

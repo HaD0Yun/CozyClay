@@ -7,7 +7,7 @@
 // visible "exhale" drives it.
 import { compileSpec } from "../../src/motion3/pipeline.js";
 import { bakeTake } from "../../src/motion3/take.js";
-import { objectTracksOf } from "../../src/motion3/object-tracks.js";
+import { objectTracksOf } from "../../src/domains/motion/object-tracks.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { sceneObjectsAt, trackShown } from "../../src/object-travel.js";

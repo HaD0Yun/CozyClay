@@ -3,7 +3,7 @@
 //! frame: object-travel.js), marked `sceneObjectId`, holding the record's content (a primitive, an Empty's marker, a
 //! light, an effect's marker, a text card, a cutout card) and, when selected, the selection cage. With the App's
 //! side of it: `stageSceneObjects` (App.jsx 1917-1946: object-travel.js sceneObjectsAt, then object-hidden.js
-//! isEffectivelyHidden) and the take's object tracks (motion3/object-tracks.js). The cutout card and the imported model
+//! isEffectivelyHidden) and the take's object tracks (domains/motion/object-tracks.js). The cutout card and the imported model
 //! are lane sh-assets' (sh_assets.rs).
 //!
 //! Not ported here, and listed: a sculpt part's mesh (the shape group's; each part is drawn over a stand-in geometry,
@@ -316,7 +316,7 @@ fn selection_box(graph: &mut Graph, parent: usize, object: &Value) {
 	graph.add(parent, line);
 }
 
-/// The take's tracks of the cast (motion3/object-tracks.js over the installed takes).
+/// The take's tracks of the cast (domains/motion/object-tracks.js over the installed takes).
 pub fn cast_tracks(characters: &[Value]) -> Vec<(String, Track)> {
 	let takes: Vec<Take> = characters.iter().filter_map(|c| c.get("motionTake").filter(|m| !m.is_null()).and_then(super::character_playback::compile_take_source)).collect();
 	let refs: Vec<&Take> = takes.iter().collect();
