@@ -16,6 +16,7 @@ The JS original is the specification: `src/material-look.js` (`lookMaterial`, `a
 | reflectWhenBare: on a stage with no environment a minted look of a preset with `env` reflects the studio room at that strength | the dumps: a room CubeTexture on 13 of 14 look materials of one bare stage (the 14th not traced; three calls onBeforeRender only for an object it draws), on none of 35 other metals | no producer filled `Extras::reflect_when_bare` | producer `list.rs` from `look_draw`'s `reflect_when_bare` |
 | the deck's `specularIntensity: 0` (room.jsx): no specular at all (F0 0, F90 0) | the off frames' far deck was 13 to 75 levels brighter (grazing sky) | the default 0.04 and F90 1 | lit.rs (1 - p9.w), `graph/programs.rs deck_draw` |
 | sculpt-thumb.js draws `buildSculptGroup`'s own group: minted materials (pattern, room) | sculpt-thumb.js 40 | (as the scene) | producer: cc-viewport `export.rs` (`gpu_list_with`, sculpt minted) |
+| a record's own `opacity` below 1 (props.jsx `applyPoseFade(group, fade, object.opacity ?? 1)`): every mesh material of the object transparent at its opacity times it, no depth write | 11 objects in 8 of the 200 documents | drawn opaque | `material_look::object_opacity`, `fade_material`; producer: `list.rs` |
 
 ## What is where (this crate)
 
@@ -24,6 +25,7 @@ The JS original is the specification: `src/material-look.js` (`lookMaterial`, `a
 | `primitive_look(object, kind, side)` | `src/material_look.rs`: usePrimitiveLook's active test (JS truthiness of autoColor, material, finish), PRIMITIVE_SIZE, the side props.jsx passes |
 | `look_draw(lm, lit, minted, map) -> LookDraw` | `src/material_look.rs`: the draw list's material and the room strength; the pattern program with the tile (minted), or without a tile when the copy's sheen roughness is not three's default 1 |
 | `sculpt_tint(object)` | `src/material_look.rs` |
+| `object_opacity(object)`, `fade_material(material, own)` | `src/material_look.rs` (pose-fade.js with no pose fade) |
 | `look_program(lit, pattern)` | `src/stage_set.rs`: the pattern program's material with or without the pattern (`pattern_material` calls it) |
 | slot 2 without `lookMap` | `src/graph/programs.rs pattern_draw`: the lit material alone (lookTile 0 turns lit.rs's pattern code off) |
 | specularIntensity | `src/lit.rs` (both branches of lights_physical_fragment: with ior 1.5 they are the same numbers), `graph/programs.rs deck_draw` writes 1 - specularIntensity into p9.w; every other draw leaves p9.w 0 |
@@ -32,7 +34,8 @@ The JS original is the specification: `src/material-look.js` (`lookMaterial`, `a
 
 - cc-viewport `list.rs`: a primitive's look from its record (`primitive_look`, `look_mat` with the depth rank,
   `look_draw` minted, the glow's emissive), a sculpt part's look as a copy (`look_draw` not minted) times the record's
-  tint (`sculpt_tint`), `Extras::reflect_when_bare` filled from `look_draw`; `gpu_list_with(draw, scene, sculpt_minted)`.
+  tint (`sculpt_tint`), `Extras::reflect_when_bare` filled from `look_draw`, a record's own opacity on its mesh
+  materials (`fade_material`); `gpu_list_with(draw, scene, sculpt_minted)`.
 - cc-viewport `export.rs`: the sculpt card picture draws the sculpt parts minted (sculpt-thumb.js); the made card
   pictures and every other list draw copies.
 

@@ -445,6 +445,23 @@ pub fn sculpt_tint(object: &Value) -> Option<[f64; 3]> {
 	Some(color_of(color).unwrap_or([1.0; 3]))
 }
 
+/// The record's own opacity as props.jsx hands it to pose-fade.js (`applyPoseFade(group, fade, object.opacity ?? 1)`),
+/// when it fades the object (below 1); None: drawn as authored. The pictures draw no pose fade (fade 1).
+pub fn object_opacity(object: &Value) -> Option<f32> {
+	object.get("opacity").and_then(Value::as_f64).filter(|o| *o < 1.0).map(|o| o as f32)
+}
+
+/// pose-fade.js `applyPoseFade` on one mesh material of a faded object: transparent, its own opacity times `own`,
+/// no depth write.
+pub fn fade_material(m: &mut Material, own: f32) {
+	let b = match m {
+		Material::Standard { base, .. } | Material::Physical { base, .. } | Material::Basic { base, .. } | Material::Normal { base, .. } | Material::Matcap { base, .. } | Material::Line { base, .. } | Material::Sprite { base, .. } | Material::Program { base, .. } => base,
+	};
+	b.transparent = true;
+	b.opacity *= own;
+	b.depth_write = false;
+}
+
 /// What a draw list holds for one `lookMaterial`: the material, and the strength at which it reflects the studio
 /// room on a bare stage (`Extras::reflect_when_bare`), when it does.
 #[derive(Debug, Clone)]

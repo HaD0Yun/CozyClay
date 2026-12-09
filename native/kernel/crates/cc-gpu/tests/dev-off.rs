@@ -168,3 +168,20 @@ fn the_decks_specular_intensity_is_read() {
 	println!("dev-off deck specular intensity: centre at 0 {a:?}, at 1 {b:?}");
 	assert!(b[0] > a[0] + 2, "the default intensity has a highlight the deck's 0 has not: {a:?} {b:?}");
 }
+
+/// pose-fade.js applyPoseFade with the record's own opacity: below 1 the object's mesh materials turn transparent at
+/// their opacity times it, writing no depth; 1, absent or not a number: drawn as authored.
+#[test]
+fn an_objects_own_opacity_fades_its_materials() {
+	let o = |s: &str| parse(s).unwrap();
+	assert_eq!(cc_gpu::material_look::object_opacity(&o(r#"{"opacity":0.3}"#)), Some(0.3));
+	assert_eq!(cc_gpu::material_look::object_opacity(&o(r#"{"opacity":1}"#)), None);
+	assert_eq!(cc_gpu::material_look::object_opacity(&o(r#"{}"#)), None);
+	assert_eq!(cc_gpu::material_look::object_opacity(&o(r#"{"opacity":"0.3"}"#)), None);
+	let clay = look_mat(&LookInput::default(), None);
+	let mut m = material_of(&clay);
+	cc_gpu::material_look::fade_material(&mut m, 0.25);
+	let Material::Standard { base, .. } = &m else { panic!("{m:?}") };
+	assert!(base.transparent && !base.depth_write && (base.opacity - 0.25).abs() < 1e-6, "{base:?}");
+	println!("dev-off object opacity: 0.25 -> transparent {}, opacity {}, depth write {}", base.transparent, base.opacity, base.depth_write);
+}
