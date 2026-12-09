@@ -31,9 +31,11 @@ export function readChrome() {
 	return { leftColumn: at(".studio-left-column"), rightColumn: at(".studio-right-column"), topbar: at(".topbar"), dock: at(".studio-dock-slot") };
 }
 
-/** The active scene of the page's document, as the project file writes it. */
+/** The active scene of the page's document, as the project file writes it (without its embedded files: the save
+ * serializer refuses a document whose record names a file that is gone, which the page still opens and draws). */
 export async function readDoc() {
-	const text = await globalThis.__cozyclayProject.export("Oracle");
+	const hook = globalThis.__cozyclayProject;
+	const text = hook.document ? hook.document("Oracle") : await hook.export("Oracle");
 	const doc = typeof text === "string" ? JSON.parse(text) : text;
 	const scenes = doc.scenes ?? doc.scenesDocument;
 	const scene = scenes.scenes.find(s => s.id === scenes.activeSceneId) ?? scenes.scenes[0];

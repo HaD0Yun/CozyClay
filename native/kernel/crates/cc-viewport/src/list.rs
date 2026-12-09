@@ -385,6 +385,11 @@ fn material(m: &Material, kind: &str, info: &cc_view::scene::ItemInfo, part: Opt
 		count(&mut report.kinds, "as given");
 		return m.clone();
 	};
+	// lane sh-assets: an imported model's and a picture card's materials, their pictures (sh_assets.rs)
+	if let Some(out) = crate::sh_assets::material(base, program, uniforms, kind, textures, patterns) {
+		count(&mut report.kinds, format!("sh-assets {kind}"));
+		return out;
+	}
 	let mut tile = |name: &'static str, textures: &mut Vec<Texture>| {
 		patterns.iter().find(|(n, _)| *n == name).map(|(_, id)| *id).or_else(|| {
 			let t = cc_gpu::material_look::pattern_texture(name)?;

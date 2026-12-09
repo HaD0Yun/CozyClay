@@ -22,6 +22,8 @@ pub mod tool_picture;
 // The ghosts' skin and the page's launch look (lane page-overlays)
 pub mod overlays;
 pub mod physics_view;
+// Imported models and picture cards: their materials and pictures, the page's doors for their bytes (lane sh-assets)
+pub mod sh_assets;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 

@@ -50,6 +50,8 @@ pub mod text_geometry;
 pub mod build;
 // PORT-BIND.md: the finish look of the list (lane bind-finish)
 pub mod finish_look;
+// lane sh-assets: imported models and picture cards (imported-mesh.jsx, props.jsx Cutout, the asset caches)
+pub mod sh_assets;
 #[cfg(test)]
 mod oracle_scene;
 
