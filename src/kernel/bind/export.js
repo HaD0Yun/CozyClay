@@ -9,20 +9,28 @@
 /** The word an exported frame's record carries (export.rs `SIGN`). */
 export const SIGN = "kernel-export-cc-gpu";
 
-const MODULE = new URL("../viewport/cc_viewport.js", import.meta.url);
+import { launchValues } from "./launch.js";
+import * as viewportModule from "../viewport/cc_viewport.js";
+
+const WASM = new URL("../viewport/cc_viewport_bg.wasm", import.meta.url);
 /** What the export device drew in this page: frames drawn and the last frame's record (the QA hook's `last`). */
 const drawn = { frames: 0, last: null };
 let loading = null;
 
 /**
  * The viewport module with its export device started, loaded once: `{ module, device }`. The module is the one the
- * viewport loads (view-wasm.js); its export entry points keep their own WebGPU device. `from`: the module's glue.
+ * viewport loads (view-wasm.js imports the same glue, so a built page holds one instance and its launch look); its
+ * export entry points keep their own WebGPU device. `from`: another build's glue (a tool serving a module of its own).
  */
-export function loadExport(from = MODULE) {
+export function loadExport(from = null) {
 	if (loading) return loading;
 	loading = (async () => {
-		const module = await import(/* @vite-ignore */ from.href);
-		await module.default({ module_or_path: new URL("cc_viewport_bg.wasm", from) });
+		const module = from ? await import(/* @vite-ignore */ from.href) : viewportModule;
+		await module.default({ module_or_path: from ? new URL("cc_viewport_bg.wasm", from) : WASM });
+		// the launch look (figure.js), as view-shadow.js hands it to the viewport's session (the same values again when
+		// the session has opened): exports and captures draw rig characters in the look the page was launched with
+		const launched = JSON.parse(module.call(JSON.stringify({ id: 0, method: "view.launch", params: launchValues() })));
+		if (!launched?.ok) console.warn("kernel export: the launch look did not reach the module", launched?.error);
 		const device = JSON.parse(await module.export_start());
 		return { module, device };
 	})();

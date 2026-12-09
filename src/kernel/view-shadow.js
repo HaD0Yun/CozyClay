@@ -14,7 +14,7 @@ import { kernelCanvas } from "./view-canvas.js";
 import { pageReady, readChrome, readDoc, readSetup, readStart, readState } from "./view-page.js";
 import { pageAdapter } from "./page-adapter.js";
 import { installAll } from "./bind/index.js";
-import { launchValues } from "./bind/overlays.js";
+import { launchValues } from "./bind/launch.js";
 import { navLock } from "./bind/camera.js";
 import { installPoseKernel } from "./pose-kernel.js";
 import { subscribeViewportTools, viewportTools } from "../viewport-tools.js";

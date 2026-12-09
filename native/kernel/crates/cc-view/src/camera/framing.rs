@@ -11,14 +11,17 @@ use super::EditorEye;
 use cc_doc::json::Value;
 use cc_doc::math;
 
-/// figure.js `lookBody()` of the launched look: the cube look (DEFAULT_LOOK, what a launch naming no figure draws,
-/// and the oracle's page) is 0.943 of the rig's body; the block look 1.
-pub const LAUNCHED_LOOK_BODY: f64 = 0.943;
+/// figure.js `lookBody()` of the launched look (scene/figure.rs: the process's COZYCLAY_FIGURE, or what the page
+/// handed over with `view.launch`): the cube look (DEFAULT_LOOK, what a launch naming no figure draws) is 0.943 of the
+/// rig's body; every other look 1.
+pub fn launched_look_body() -> f64 {
+	crate::scene::figure::look_body(crate::scene::figure::launched().as_deref())
+}
 
 /// figure.js `bodyScale(character)`: the row's scale times the launched look's body for a character of the look rig
 /// `x-bot-tpose` (per-model code in the JS, ported as it is: rules 1, 2), times 1 for any other model.
 pub fn body_scale(character: &Value) -> f64 {
-	body_scale_in(character, LAUNCHED_LOOK_BODY)
+	body_scale_in(character, launched_look_body())
 }
 
 /// `bodyScale(character, look)` with the look's body given.
