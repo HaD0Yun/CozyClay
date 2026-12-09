@@ -270,7 +270,23 @@ pub fn draw_slots(subject: &Subject, take: &Take, slots: &[ShownSlot], props: Op
 					[q[0] as f32, q[1] as f32, q[2] as f32]
 				})
 				.collect();
-			out.fragment.meshes.push(f::Mesh { positions, topology: Some(f::Topology::Triangles), ..Default::default() });
+			// each triangle's own normal (the skin keeps none; three's matcap reads the view normal)
+			let normals: Vec<f::Vec3> = positions
+				.chunks(3)
+				.flat_map(|tri| {
+					let n = if tri.len() == 3 {
+						let (a, b, c) = (tri[0], tri[1], tri[2]);
+						let (u, v) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+						let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+						let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+						if l > 0.0 { [n[0] / l, n[1] / l, n[2] / l] } else { [0.0, 1.0, 0.0] }
+					} else {
+						[0.0, 1.0, 0.0]
+					};
+					std::iter::repeat_n(n, tri.len())
+				})
+				.collect();
+			out.fragment.meshes.push(f::Mesh { positions, normals, topology: Some(f::Topology::Triangles), ..Default::default() });
 			let id = f::MeshId((out.fragment.meshes.len() - 1) as u32);
 			let summary = skin_summary(mesh);
 			for (material, order, record) in [

@@ -52,6 +52,7 @@ const family = (path) => (path.match(/^\[\d+\]\.(\w+)/)?.[1] ?? path.replace(/\[
 
 const count = {};
 const kinds = {}, examples = [];
+const figures = { shows: 0, same: 0, items: 0, itemsSame: 0 };
 const bump = (o, k, n = 1) => { o[k] = (o[k] ?? 0) + n; };
 const note = (key, ex) => { bump(kinds, key); if (examples.filter((e) => e.key === key).length < 3) examples.push({ key, ...ex }); };
 
@@ -103,11 +104,22 @@ for (const doc of readdirSync(jsDir).filter((d) => existsSync(join(jsDir, d, "do
 			const d = diff(o.physics.drawn, r.physics?.drawn ?? null);
 			if (d) problems.push(["physics: drawn parts", { path: d.path }]);
 		}
+		// the figures: the drawn look of every rig character (owner characterPick), compared without materials (the
+		// session writes a document item's materials as their type only, session-compare.mjs)
+		const fig = (items) => items.filter((it) => !overlayKind(it) && it.owner?.characterPick !== undefined).map(({ materials, ...rest }) => rest);
+		const jsFig = fig(jsItems), rsFig = fig(rsItems);
+		figures.shows++; figures.items += jsFig.length;
+		if (jsFig.length !== rsFig.length) note("figure: item count", { doc, show: js.show, look: js.look, a: jsFig.length, b: rsFig.length });
+		else {
+			let all = true;
+			jsFig.forEach((it, i) => { const d = diff(it, rsFig[i], `[${i}]`); if (!d) figures.itemsSame++; else { all = false; bump(kinds, `figure: ${family(d.path)}`); if (examples.filter((e) => e.key === "figure").length < 3) examples.push({ key: "figure", doc, show: js.show, look: js.look, ...d }); } });
+			if (all) figures.same++;
+		}
 		if (jsRest !== rsRest) note(`${kind}: other items' count (not an overlay)`, { doc, show: js.show, a: jsRest, b: rsRest });
 		if (problems.length) { c.different++; for (const [key, ex] of problems.slice(0, 1)) note(key, { doc, show: js.show, ...ex }); for (const [key] of problems.slice(1)) bump(kinds, `${key} (after the first)`); }
 		else c.same++;
 	}
 }
-const report = { count, kinds, examples };
-console.log(JSON.stringify({ count, kinds }, null, 1));
+const report = { count, figures, kinds, examples };
+console.log(JSON.stringify({ count, figures, kinds }, null, 1));
 if (reportFile) writeFileSync(reportFile, JSON.stringify(report, null, 1));

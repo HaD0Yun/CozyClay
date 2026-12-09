@@ -14,7 +14,8 @@ fn main() {
 	let args: Vec<String> = std::env::args().skip(1).collect();
 	let (dir, out) = (std::path::Path::new(&args[0]), std::path::Path::new(&args[1]));
 	let paint = args.iter().any(|a| a == "--paint");
-	// --stubs: the page tells the session nothing of its overlays (the base, whose session had no overlay state)
+	// --stubs: the page tells the session nothing of its overlays nor its launch look (the base: no overlay state, and
+	// the page module never handed its look over)
 	let stubs = args.iter().any(|a| a == "--stubs");
 	cc_viewport::list::bind();
 	cc_viewport::overlays::bind();
@@ -33,7 +34,7 @@ fn main() {
 			let show = rec.get("show").and_then(Value::as_str).unwrap_or("").to_string();
 			// the launch look the JS page was served with (its dev server's COZYCLAY_FIGURE)
 			let look = rec.get("look").and_then(Value::as_str).unwrap_or("").to_string();
-			if look_set.as_deref() != Some(look.as_str()) {
+			if !stubs && look_set.as_deref() != Some(look.as_str()) {
 				cc_viewport::overlays::launch(&Value::obj(vec![("figure", Value::str(look.clone()))])).unwrap();
 				look_set = Some(look.clone());
 			}
@@ -93,7 +94,13 @@ fn main() {
 			std::fs::write(od.join(&name), Value::obj(vec![("draw", draw), ("overlay", Value::obj(overlay))]).to_json()).unwrap();
 			if let Some(r) = renderer.as_mut() {
 				match cc_viewport::paint::paint_native(r, &s) {
-					Ok(p) => std::fs::write(od.join(name.replace(".json", ".png")), cc_gpu::png::encode_rgba(p.pixels.width, p.pixels.height, &p.pixels.rgba)).unwrap(),
+					Ok(p) => {
+						if !p.skipped.is_empty() {
+							eprintln!("{}: drawn around {:?}", file.display(), p.skipped);
+						}
+						std::fs::write(od.join(name.replace(".json", ".png")), cc_gpu::png::encode_rgba(p.pixels.width, p.pixels.height, &p.pixels.rgba))
+							.unwrap()
+					}
 					Err(e) => eprintln!("{}: paint failed: {e}", file.display()),
 				}
 			}

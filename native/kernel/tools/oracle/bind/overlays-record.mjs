@@ -3,7 +3,10 @@
 // the draft ghost and the physics overlay of App.jsx), recorded in a headless Chrome. Run it from that tree's copy of
 // this file, with that tree's dev server on --port.
 //
-//   node overlays-record.mjs <docs dir> <out dir> [--port 5674] [--cdp 5675] [--only <doc id>] [--look <name>] [--shows a,b]
+//   node overlays-record.mjs <docs dir> <out dir> [--port 5674] [--cdp 5675] [--only <doc id>] [--look <name>] [--shows a,b] [--frame]
+//
+// --frame: before the shows, the editor camera travels to the active character as a user brings it there (its tree row
+// clicked, F, then Escape), so the pictures show the overlays (the measure's numbers do not need it).
 //
 // Each document with a take v3 on its active character is opened and, through the page's own modules and QA hooks
 // only, shown in these states (each recorded as <out>/<doc>/<show>.json { show, setup, state, draw, overlay } and the
@@ -26,6 +29,7 @@ const argv = process.argv.slice(2);
 const opt = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : fallback; };
 const [docsDir, outDir] = argv.filter((a, i) => !a.startsWith("--") && !(i > 0 && argv[i - 1].startsWith("--")));
 const port = Number(opt("--port", 5674)), cdpPort = Number(opt("--cdp", 5675)), only = opt("--only", null), look = opt("--look", null);
+const framed = argv.includes("--frame");
 const wanted = (opt("--shows", "ghosts-step,ghosts-dense,ghosts-keys,physics-a,physics-b,draft")).split(",");
 if (!docsDir || !outDir) { console.error("usage: node overlays-record.mjs <docs dir> <out dir> [--port] [--cdp] [--only] [--look] [--shows]"); process.exit(2); }
 const studioUrl = `http://127.0.0.1:${port}/app/`;
@@ -90,6 +94,18 @@ for (const d of chosen) {
 	try {
 		await open(cdp, studioUrl, d.file);
 		await cdp.evaluate(ghostsOff); await cdp.evaluate(physicsOff);
+		if (framed) {
+			const id = await cdp.evaluate("(() => { const c = window.__cozyclay; const rigs = c.rigs ?? {}; return Object.keys(rigs).find((k) => rigs[k] === c.rigA) ?? (c.characters ?? [])[0]?.id ?? null; })()");
+			const clicked = await cdp.evaluate(`(() => { const e = document.querySelector('[role=treeitem][data-node-id=' + JSON.stringify(${JSON.stringify("character:")} + ${JSON.stringify(id)}) + '] button.hierarchy-row'); if (!e) return false; e.click(); return true; })()`);
+			if (clicked) {
+				await sleep(300);
+				for (const [code, key] of [["KeyF", "f"], ["Escape", "Escape"]]) {
+					await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", code, key, windowsVirtualKeyCode: code === "KeyF" ? 70 : 27 });
+					await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", code, key, windowsVirtualKeyCode: code === "KeyF" ? 70 : 27 });
+					await sleep(code === "KeyF" ? 1500 : 300);
+				}
+			}
+		}
 		if (wanted.includes("rest")) { await at(0.5); shows.push(await record(dir, "rest")); }
 		for (const [show, settings, q] of [["ghosts-step", { mode: "step", count: 3, step: 4 }, 0.5], ["ghosts-dense", { mode: "step", count: 6, step: 1 }, 0.1], ["ghosts-keys", { mode: "keys", count: 3 }, 0.5]]) {
 			if (!wanted.includes(show)) continue;
