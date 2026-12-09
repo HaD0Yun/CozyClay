@@ -117,10 +117,25 @@ fn track_of(id: &str) -> TVal {
 	js::obj(vec![("id", js::s(id))])
 }
 
+trait Bare {
+	fn clone_bare(&self) -> RigNode;
+}
+impl Bare for RigNode {
+	/// The node without its mesh data.
+	fn clone_bare(&self) -> RigNode {
+		RigNode { name: self.name.clone(), kind: self.kind, parent: self.parent, children: self.children.clone(), position: self.position, quaternion: self.quaternion, scale: self.scale, visible: self.visible, mesh: None }
+	}
+}
+
 /// The live rig of character `id` as it stands now, what resolveIkRig found on it, and the finger tracks among its
 /// FK joints (resolveFingers'; the finger handles are FingerHandles', not IkHandles').
 pub fn live_rig(id: &str) -> Option<(Rig, IkRig, Vec<String>)> {
-	with_live(id, |l| l.ik.clone().map(|ik| (l.rig.clone(), ik, l.fingers.iter().flat_map(|f| f.track_ids.iter().cloned()).collect()))).flatten()
+	with_live(id, |l| {
+		// the bones and their worlds, without the skin (the handles read bones only)
+		let rig = Rig { model: l.rig.model.clone(), nodes: l.rig.nodes.iter().map(|n| n.clone_bare()).collect(), parent_world: l.rig.parent_world, world: l.rig.world.clone(), pose_bind: l.rig.pose_bind.clone() };
+		l.ik.clone().map(|ik| (rig, ik, l.fingers.iter().flat_map(|f| f.track_ids.iter().cloned()).collect()))
+	})
+	.flatten()
 }
 
 /// pose-breakdown.js snapshotLocalRig on the live rig: each bone's local position and quaternion by name (the

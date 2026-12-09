@@ -249,6 +249,8 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		paint: async () => (gpu && opened ? painter.paintNow() : { last: null, failed: gpuFailed ?? "the session is not open", paints: 0 }),
 		/** Pose mode (App.jsx: ikMode, the active character, the playhead): { on, active, frame }. */
 		pose: opts => posing?.mode(opts),
+		/** Pose mode's controls on the kernel (pose-kernel.js; null before the session opened). */
+		poseKernel: () => posing,
 		/** Pose mode's state in the viewport module (null: closed). */
 		poseState: () => (posing?.open() ? kernel.view("pose.state", { view }) : null),
 				/** Resolves when no paint is in flight. */
