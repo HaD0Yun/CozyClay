@@ -107,7 +107,6 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-shot-guides.mjs", "test/verify-shot-frame.mjs", "test/verify-export-aspect.mjs",
 	"test/verify-error-boundary.mjs", "test/verify-character-load-fallback.mjs",
 	"test/verify-g006-css.mjs",
-	"test/verify-gizmo-claim.mjs",
 	"test/verify-grid-view.mjs",
 	"test/verify-hierarchy.mjs",
 	"test/verify-history.mjs",
@@ -205,7 +204,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-speed-envelope.mjs",
 	"test/verify-project-resources.mjs",
 	"test/verify-workflow-resources.mjs",
-	"test/verify-resource-status.mjs", "test/verify-route-sketch.mjs", "test/verify-annotate-drawing.mjs",
+	"test/verify-resource-status.mjs", "test/verify-route-sketch.mjs",
 ];
 
 const BROWSER_FILES = [

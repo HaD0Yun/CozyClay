@@ -18,7 +18,6 @@ const app = readStudioSource()
 	+ readFileSync(new URL("../src/stage-canvas-rigs.jsx", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/document-mirrors.js", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-const planview = readFileSync(new URL("../src/planview.jsx", import.meta.url), "utf8");
 const timeline = readFileSync(new URL("../src/motion/timeline.jsx", import.meta.url), "utf8");
 const takeSegments = readFileSync(new URL("../src/motion/take-segments.jsx", import.meta.url), "utf8");
 const dualview = readFileSync(new URL("../src/dualview.jsx", import.meta.url), "utf8");
@@ -169,42 +168,7 @@ expect("timeline IK text controls size to their labels", css.includes(".tl-btn.i
 // frame 0 is owned implicitly — the request prepends Subject 1's position and
 // authored pins can never claim frame 0 or earlier.
 expect("returned playback has no CozyClay root coordinate warp", !app.includes("warpMotionRootToPath"));
-expect("Top-View root path draws from Subject 1 without a duplicate marker", planview.includes("[{ x: start.x, z: start.z }, ...waypoints]") && planview.includes("waypoints.map((w, i)"));
-expect(
-	"Top-View characters use their real meshes without covering hex pucks",
-	planview.includes("<Puck color={color} showBody={false} {...state(puckId)} />") &&
-	planview.includes("listIndex === 0 ? SUBJECT_ONE_COLOR : SUBJECT_TWO_COLOR") &&
-	planview.includes("stem: makes the handle read as attached"),
-);
-expect(
-	"Top-View uses saturated role colors and readable path widths",
-	planview.includes('const CAMERA_COLOR = "#007f9e"') &&
-	planview.includes('const SUBJECT_ONE_COLOR = "#2457d6"') &&
-	planview.includes('const RAIL_COLOR = "#7137c8"') &&
-	planview.includes("lineWidth={3}") && planview.includes("lineWidth={live ? 2.5 : 3.5}"),
-);
-expect(
-	"Top-View props recede so the camera, cast and rail read first",
-	planview.includes('const OBJECT_COLOR = "#f3f0ea"') &&
-	planview.includes("const capY = (object.y ?? 0) + height + 0.02") &&
-	planview.includes("muted={!selected}") &&
-	planview.includes("<CastRing color={color} planCamRef={planCamRef} hostRef={hostRef} mark={listIndex === 0} />"),
-);
-{
-	// the cast is a dot of a fixed screen size over everything, so a person is found over a big set's floor at any zoom
-	const castRing = readFileSync(new URL("../src/plan-cast-ring.jsx", import.meta.url), "utf8");
-	expect("Top-View draws each cast member as a fixed-size dot over the board", castRing.includes("(cam.top - cam.bottom) / cam.zoom / host.clientHeight") && castRing.includes("depthTest={false}"));
-}
-expect(
-	"Top-View shows path endpoints and direction while composing a rail",
-	planview.includes("function SubjectMovementGuide") &&
-	planview.includes("directionTriangle") &&
-	planview.includes('ko("PATH START", "경로 시작")') &&
-	planview.includes('ko("PATH END", "경로 끝")') &&
-	planview.includes("point.x.toFixed(1)") &&
-	planview.includes('ko("PLAYER STILL", "플레이어 정지")') &&
-	planview.includes("(railDraw || cameraRailPoints) && <SubjectMovementGuide"),
-);
+// The Top-View board pins (planview.jsx, plan-cast-ring.jsx) went with the three.js board (the kernel view draws it).
 // Subject Height is world lift: floored at the deck, unbounded above. The
 // control keeps its compact .cslider body — the track stays a useful 0..4
 // band — while `softMax` lets the head scrub past 4 like a NumberField axis

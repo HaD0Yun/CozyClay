@@ -69,7 +69,7 @@ assert.equal(declarations.has('restoreCast'), false, 'native cast restoration is
 const APP_FUNCTIONS = [
 	"snapshotIkKeys", "undoScene", "redoScene",
 	"updateCharacterAt", "endGestureUndo", "changeKeyLight", "resetKeyLight",
-	"changeKeyLightFromGizmo", "changeInspectorCharacter", "changeEnvironmentImage",
+	"changeInspectorCharacter", "changeEnvironmentImage",
 ];
 const ref = (current) => ({ current });
 
@@ -373,7 +373,6 @@ const cases = {
 			"foldout brightness": [(s) => s.changeKeyLight("intensity", { intensity: 3 }), (s) => s.changeKeyLight("intensity", { intensity: 3.5 })],
 			"foldout warmth": [(s) => s.changeKeyLight("warmth", { warmth: 0.1 }), (s) => s.changeKeyLight("warmth", { warmth: 0.9 })],
 			"sun puck": [(s) => s.changeKeyLight("puck", { x: 7, y: 8, z: 3 }), (s) => s.changeKeyLight("puck", { x: 9, y: 8, z: 3 })],
-			"move gizmo": [(s) => s.changeKeyLightFromGizmo("__keylight__", { x: 2, y: 5 }), (s) => s.changeKeyLightFromGizmo("__keylight__", { x: 3, y: 6 })],
 		};
 		for (const [name, ticks] of Object.entries(gestures)) {
 			const f = fixture();
@@ -394,16 +393,6 @@ const cases = {
 			f.scope.redoScene();
 			assert.deepEqual(f.scope.keyLight, after, `${name}: redo replays the gesture`);
 		}
-	},
-	"the gizmo keeps the puck's half-height offset"() {
-		const f = fixture();
-		f.scope.changeKeyLightFromGizmo("__keylight__", { x: 2, y: 5, z: -1 });
-		f.scope.endGestureUndo();
-		assert.deepEqual(
-			{ x: f.scope.keyLight.x, y: f.scope.keyLight.y, z: f.scope.keyLight.z },
-			{ x: 2, y: 5.2, z: -1 },
-			"routing the gizmo through the recorder must not change the geometry",
-		);
 	},
 	"Reset light is one entry and undoes"() {
 		const f = fixture();

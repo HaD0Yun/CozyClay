@@ -34,37 +34,6 @@ function takeBodyOffset(clip, frame, rotDeg, scale = 1) {
 	return [hx * Math.cos(a) + hz * Math.sin(a), -hx * Math.sin(a) + hz * Math.cos(a)];
 }
 
-export function characterGizmoObject(gizmoView, entry) {
-	if (!gizmoView) return null;
-	// its box is the body at scale 1 (its look's body, figure.js) and its scale the character's own: the gizmo sits at the
-	// size the body stands at, and the scale knob reads and writes the character's scale
-	const unit = entry ? bodyScale({ model: entry.model }) : 1;
-	return {
-		id: "__character__",
-		x: gizmoView.position[0],
-		y: gizmoView.position[1],
-		z: gizmoView.position[2],
-		height: 1.15 * unit,
-		footprint: { width: 0.6 * unit, depth: 0.6 * unit },
-		rotY: gizmoView.rot ?? entry?.rot ?? 0,
-		scaleX: entry?.scale ?? 1,
-		scaleY: entry?.scale ?? 1,
-		scaleZ: entry?.scale ?? 1,
-	};
-}
-
 export function playbackSceneWithTrack(base, subjectTrack, followTrack, cameraAnchorTrack) {
 	return { ...base, subjectTrack, cameraTrack: followTrack, ...(cameraAnchorTrack ? { cameraAnchorTrack } : {}) };
-}
-
-export function followCameraActive(mode, track, frame, preview, ikMode, waypointMode, posing) {
-	return mode !== "keys" && Boolean(track?.[frame]) && (preview || (!ikMode && !waypointMode && !posing));
-}
-
-export function updateShotMetrics({ position, visible, playing, setCameraPos, setSubjectVisible, cameraRef, visibleRef }) {
-	cameraRef.current = { x: position.x, y: position.y, z: position.z };
-	if (!playing) setCameraPos((prev) => Math.abs(prev.x - position.x) + Math.abs(prev.y - position.y) + Math.abs(prev.z - position.z) > 1e-4
-		? { x: position.x, y: position.y, z: position.z } : prev);
-	visibleRef.current = visible;
-	if (!playing) setSubjectVisible((prev) => (prev === visible ? prev : visible));
 }

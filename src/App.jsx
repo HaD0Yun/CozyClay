@@ -52,7 +52,6 @@ import FirstSuccessGuide from "./first-success-guide.jsx";
 import { useEmbedBridge } from "./use-embed-bridge.js";
 import { useAssetShelf } from "./use-asset-shelf.js";
 import { StudioProtocolError } from "./studio-agent-protocol.js";
-import { elementByPath } from "./studio-elements.js"; 
 import {
 	resolveStudioToast,
 } from "./studio-actions.js";
@@ -211,7 +210,6 @@ import {
 	shotAtFrame,
 	shotIndexAtFrame,
 } from "./cuts.js";
-import { playbackFrame } from "./motion/playback-frame-store.js";
 import { FIGURE, bodyScale, lookBody } from "./lowvis/studio/figure.js";
 import { TRACK_RIG } from "./lowvis/studio/take.js";
 import { LOWVIS_ID, installClip } from "./lowvis/studio/install.js";
@@ -220,7 +218,7 @@ import { clipFrame, loadLowvisClip } from "./lowvis/studio/clip-load.js";
 import { usePlaybackSubjectPosition } from "./motion/playback-subject.js";
 import { studioBusy } from "./studio-busy.js";
 import { installBoxPersonProbe } from "./box-person-probe.js"; import { kernelLinkEvent, kernelLinkHandlers, loadBoxKernel } from "./kernel/kernel-link.js";
-import { characterGizmoObject as buildCharacterGizmoObject, characterGizmoView, followCameraActive, playbackSceneWithTrack } from "./stage-gizmo.js";
+import { playbackSceneWithTrack } from "./stage-gizmo.js";
 import { DEFAULT_CAMERA_POSITION, DEFAULT_DURATION_S, GIZMO_HOTKEYS, OBJECT_DELETE_UNDO_MS, RIG_HIERARCHY_FOCUS, SHOT_ASPECT_PRESETS, TIMELINE_FPS, WORKSPACE_LAYOUT_KEY, attachFrameMatrix, CaptureRig, captureMcpFrame, MCP_CAPTURE_H, MCP_CAPTURE_W, PlaybackCharacter, defaultCharacterColour, defaultCharacterTint, loadSceneStartup, loadWorkspaceLayout, moveSequenceSlateKo, slateLineKo, useStageFilesDrop } from "./app-stage.jsx";
 
 /**
@@ -251,9 +249,6 @@ function ShotGuideOverlay({ mode, aspect, className = "" }) {
 		</div>
 	);
 }
-
-const CHARACTER_POSITION_BOUNDS = elementByPath("character.position").gizmo;
-const CHARACTER_SCALE_BOUNDS = elementByPath("character.scale");
 
 // How long an agent receipt keeps its targets lit in the hierarchy. Long
 // enough to find the row after reading the chat line, short enough that it is
@@ -428,7 +423,7 @@ export default function App() {
 		get objects() { return storeRef.current.objects; },
 	}));
 	const {
-		preset, shotAspectKey, environmentImage, cameraPresetId, sensorId, keyLight, lighting, floor, changeKeyLight,
+		preset, shotAspectKey, environmentImage, cameraPresetId, sensorId, keyLight, lighting, floor,
 		hasEnvSheet, environment, style, publishStudioStage,
 	} = stageDomain;
 	const shotsDomain = useShots(appContext.forRender({
@@ -471,11 +466,11 @@ export default function App() {
 	}));
 	const {
 		fovDeg, cameraMove, customMove, startupShotState, shots, setShots, editShots, movePlaying,
-		setMovePlaying, moveFollow, railDraw, setRailDraw, craneSelectedIndex, setCraneSelectedIndex, tlFrame,
+		setMovePlaying, railDraw, setRailDraw, craneSelectedIndex, setCraneSelectedIndex, tlFrame,
 		setTlFrame, tlFrameCount, setTlFrameCount, tlFps, activeShotIdx, activeShot, cameraKeys,
 		activeCamera, craneActive, cameraRail, activeShotDuration, hasCameraKeys, changeActiveCamera,
 		addActiveCranePoint, deleteSelectedCranePoint, syncActiveCameraFraming,
-		commitManualCameraFraming, beginCameraFramingGesture, setShotCameraRail,
+		commitManualCameraFraming, setShotCameraRail,
 		clearShotCameraRail, toggleCameraRailDraw, deleteCameraRail, previewCameraShot,
 		addCameraKeyframe, moveCameraKeyframe, removeCameraKeyframe, addTimelineShot, splitTimelineShot,
 		selectTimelineShot, duplicateTimelineShot, moveTimelineShot, setTimelineShotRange, removeTimelineShot,
@@ -502,16 +497,12 @@ export default function App() {
 	// The toon look (stage-finish-view.jsx): a viewer preference like the grid; viewport, captures and exports follow it.
 	const [toonLook, setToonLook] = useToonLook();
 
-	const [camGlide, setCamGlide] = useState(null);
+	const [, setCamGlide] = useState(null);
 	const filmback = useMemo(
 		() => ({ sensorId, aspectRatio: shotOutput.aspect }),
 		[sensorId, shotOutput.aspect],
 	);
-	const [nonce, setNonce] = useState(0);
-	// Which `preset:nonce` ShotRig last seeded the shot camera from. Held here
-	// rather than inside ShotRig because a suspending cast model remounts the
-	// Canvas children, and a remount must not re-seed over a camera move.
-	const shotPresetAppliedRef = useRef(null);
+	const [, setNonce] = useState(0);
 	// The shot camera's last position, kept outside the Canvas so a remount can
 	// put the camera back where it was. ShotRig's metrics tick keeps it fresh;
 	// the live set_camera handler writes it directly because that command can
@@ -620,7 +611,6 @@ export default function App() {
 	// double-click would toggle twice.
 	const insetToggledAtRef = useRef(0);
 	const planCamRef = useRef();
-	const planHostRef = insetPaneRef;
 
 	useEffect(() => {
 		// The landing-page playground runs a fixed, throwaway layout: whatever a
@@ -636,12 +626,8 @@ export default function App() {
 		}
 	}, [playgroundMode, workspaceLayout]);
 
-	// The Top-View's wheel zoom and pan live with the board (plan-navigation.js).
-	// The wheel's zoom is kept here with the workspace layout; a framing the
-	// view chose itself (an opening, Home) is only shown in the tag.
-	const [planZoomFit, setPlanZoomFit] = useState(null);
-	const setPlanZoom = (planZoom, kept) => { setPlanZoomFit(kept ? null : planZoom); if (kept) setWorkspaceLayout((current) => (current.planZoom === planZoom ? current : { ...current, planZoom })); };
-	const planZoomShown = planZoomFit ?? workspaceLayout.planZoom;
+	// The Top-View's zoom kept with the workspace layout, shown in the tag.
+	const planZoomShown = workspaceLayout.planZoom;
 
 	const [preferencesOpen, setPreferencesOpen] = useState(false);
 	const [flySpeed, setFlySpeed] = useState(1);
@@ -899,15 +885,15 @@ export default function App() {
 	}));
 	const {
 		characters, posing, posingClosing, studioPick, setStudioPick,
-		rigs, rigMountEpoch, setRigMountEpoch, setPoseTick,
-		updateCharacterAt, moveCharacter, removeCharacter, reportRig, spawnCharacter,
-		charKeyToHierarchyId, charIdFromHierarchyId, activeCharacterId, setActiveCharacterId, rowIdForCharIndex,
+		rigs, rigMountEpoch, setRigMountEpoch,
+		updateCharacterAt, removeCharacter, reportRig, spawnCharacter,
+		charIdFromHierarchyId, activeCharacterId, setActiveCharacterId, rowIdForCharIndex,
 		activeChar, selectActiveCharacterInHierarchy, activeCharIndex, activeRig, ghostLayers,
 		snapshotCast, hasCharSheet, setHasCharSheet,
 		waypointMode, setWaypointMode, waypoints, setWaypoints,
-		activeWaypointId, setActiveWaypointId, pendingWaypointFrame, setPendingWaypointFrame, selectablePoses, posingIndex, posingChar, posedRig, rootStart, commitPosedPose,
+		setActiveWaypointId, pendingWaypointFrame, setPendingWaypointFrame, selectablePoses, posingIndex, posingChar, rootStart,
 		queueRootWaypointFrame, castMemberOf, addCharacterWaypoint, moveCharacterWaypoint,
-		removeCharacterWaypoint, clearCharacterWaypoints, addFloorWaypoint, moveWaypoint, removeWaypoint,
+		removeCharacterWaypoint, clearCharacterWaypoints, removeWaypoint,
 		toggleWaypointMode, openStudio, closeStudio,
 		
 	} = castDomain;
@@ -1027,7 +1013,7 @@ export default function App() {
 	const {
 		ikMode, ikChains, setIkChains, ikFkJoints, setIkFkJoints, ikFocus, setIkFocus, footSnap, setFootSnap,
 		bodyContact, setBodyContact, IK_CORRECTION_BLEND_FRAMES,
-		ikTick, setIkTick, committedIkEdits, setCommittedIkEdits, ikEditTool, setIkEditTool, focusIkHandle, snapshotIkKeys,
+		ikTick, setIkTick, committedIkEdits, setCommittedIkEdits, ikEditTool, setIkEditTool, snapshotIkKeys,
 		pendingIkEdit, applyPendingIkEdit, cancelPendingIkEdit,
 		rangePins, rangePinResiduals, rangePinSelection, setRangePinSelection, rangePinPartPick, setRangePinPartPick, rangePinPreview, previewRangePinDraft, applyRangePinDraft, deleteRangePin,
 		setCharacterIkKey, removeCharacterIkKey, clearCharacterIkKeys,
@@ -1037,7 +1023,7 @@ export default function App() {
 		ikDragEnd, ikAddKeyframe, autoKey, setAutoKey,
 		ikDeleteKeyframe, ikMoveKeyframe, ikApplyPoseAsKey,
 	} = motionDomain;
-	const { handFingers, fingerEditing, setFingerEdit, exposureProbeRef: fingerExposureRef } = useFingerEdit(ikFocus, ikFkJoints);
+	const { handFingers, fingerEditing, setFingerEdit } = useFingerEdit(ikFocus, ikFkJoints);
 	const [partColoursEnabled, setPartColoursEnabled] = useState(false);
 	const [partColoursMode, setPartColoursMode] = useState("shaded");
 
@@ -1166,7 +1152,7 @@ export default function App() {
 		attachTargetLabel, attachSceneObject,
 	} = objectsDomain;
 
-	const { sculptMode, sculptCamRef, sculptView, sculptReference, setSculptReference, sculptRun, setSculptRun, sculptRunRef, sculptAgentStatus, sculptChatgpt, sculptModels, sculptModelPick, chooseSculptModel, sculptTransport, sculptTap, sculptTarget, setSculptTargetId, requestSculptView, sculptBlueprint, setSculptBlueprint, generateSculptBlueprint, cancelSculptBlueprint, sculptParts } = useSculptMode({ workflowMode, sceneObjects, selectedSceneObjectId, appContext });
+	const { sculptMode, sculptView, sculptReference, setSculptReference, sculptRun, setSculptRun, sculptRunRef, sculptAgentStatus, sculptChatgpt, sculptModels, sculptModelPick, chooseSculptModel, sculptTransport, sculptTap, sculptTarget, setSculptTargetId, requestSculptView, sculptBlueprint, setSculptBlueprint, generateSculptBlueprint, cancelSculptBlueprint, sculptParts } = useSculptMode({ workflowMode, sceneObjects, selectedSceneObjectId, appContext });
 	async function chooseSculptReference(file) {
 		try {
 			// A new reference makes the old sheet a drawing of something else.
@@ -1647,8 +1633,6 @@ export default function App() {
 	// aimed at the selected object instead of the shot camera.
 	const [pathDraw, setPathDraw] = useState(false);
 	const [pathPointIndex, setPathPointIndex] = useState(null);
-	const pathDragTokenRef = useRef(null);
-	const planPathTokenRef = useRef(null);
 	const timingTokenRef = useRef(null);
 	// The frame props follow. Live playback keeps it at the playhead; the
 	// offscreen export drives it per captured frame without re-rendering.
@@ -1880,14 +1864,6 @@ export default function App() {
 		() => sceneObjectsAt(sceneObjects, tlFrame, { frameCount: tlFrameCount, fps: tlFps, objectTracks }),
 		[sceneObjects, tlFrame, tlFrameCount, tlFps, objectTracks],
 	);
-
-	// The selection as it is DRAWN at this frame, for the transform gizmo to sit
-	// on: a routed record, the group under one, and the Empty that rides its
-	// routed descendant all stand away from their authored numbers while the
-	// playhead is off frame 0. Drags still read the authored records (the gizmo
-	// is handed those separately), so they stay delta-based on authored numbers.
-	// A take-drawn object also gets `heldEdit.gizmo`: the exact drawn centre and rotation.
-	const gizmoSceneObject = selectedSceneObject ? animatedSceneObjects.find((object) => object.id === selectedSceneObject.id) ?? selectedSceneObject : null;
 
 	// Auto color: Blender's viewport "Random" mode. A DISPLAY-ONLY marker rides
 	// each non-cutout object into the renderers; the authored `color`, the scene
@@ -2554,21 +2530,6 @@ export default function App() {
 			parent: entry.parent ?? null,
 		}];
 	}), [characters, activeChar.id, motion, shots, tlFrame, partColoursEnabled, partColoursMode]);
-	// Where the selection gizmo stands: same driving rules as the render,
-	// for the active (selected) cast member only. Gated on the HIERARCHY
-	// selection, not the sticky active layer — the layer stays on the last
-	// character so the motion tab keeps working, but a move gizmo hanging in
-	// the viewport while the camera or a prop is selected reads as a stray
-	// widget.
-	const gizmoView = characterGizmoView({
-		selected: Boolean(charIdFromHierarchyId(selectedHierarchyId)), characters, activeCharacterId,
-		activeCharacter: activeChar, motion, shots, activeId: activeChar.id, frame: tlFrame,
-	});
-	// The cast rides the SAME gizmo as scene objects — one movement grammar
-	// for everything on stage. The proxy hands ObjectGizmo the object shape
-	// it expects; `height` puts the pivot at the hips like a prop's centre.
-	const characterGizmoObject = buildCharacterGizmoObject(gizmoView, characters.find((item) => item.id === activeChar.id));
-
 	/* --------------------- per-character layer buffers ---------------------
 	 * waypoints / motion above are the EDITING BUFFER of the
 	 * active character's animation layer. On a character switch the buffer is
@@ -2596,34 +2557,8 @@ export default function App() {
 	const editorCamRef = useRef(null);
 	const editorLook = useRef({ yaw: 0, pitch: 0 });
 
-	/* The shot camera as a manipulable object in the editor view: the proxy
-	 * mirrors the live camera, gizmo patches write straight back to it and
-	 * commit manual framing — the same contract as dragging its plan puck. */
-	const shotCameraSelected = selectedHierarchyId === "camera";
-	// Bumped when the gizmo turns the camera, so the proxy below shows the new angle.
+	// Bumped when the camera turns, so the shot camera transform the panels read shows the new angle.
 	const [cameraLookTick, setCameraLookTick] = useState(0);
-	const cameraGizmoObject = useMemo(() => {
-		if (lookThroughShot || ikMode || !shotCameraSelected) return null;
-		return {
-			id: "__shotcam__",
-			x: cameraPos.x,
-			y: Math.max(0, cameraPos.y - 0.12),
-			z: cameraPos.z,
-			height: 0.24,
-			footprint: { width: 0.34, depth: 0.34 },
-			// The gizmo reads and writes the scene-object keys: rot (yaw), rotX (pitch).
-			rot: THREE.MathUtils.radToDeg(look.current.yaw),
-			// eslint-disable-next-line react-hooks/refs -- read with yaw above; cameraLookTick re-runs this memo when the gizmo turns the camera
-			rotX: THREE.MathUtils.radToDeg(look.current.pitch),
-			rotZ: 0,
-			scaleX: 1,
-			scaleY: 1,
-			scaleZ: 1,
-		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [cameraPos, cameraLookTick, lookThroughShot, ikMode, shotCameraSelected]);
-	// The gizmo's proxy stands 0.12 m under the lens; the Details Transform writes the lens height itself.
-	function changeShotCameraFromGizmo(_id, patch) { setShotCameraTransform(patch.y === undefined ? patch : { ...patch, y: patch.y + 0.12 }); }
 	function setShotCameraTransform(patch) {
 		const cam = shotCamRef.current;
 		if (!cam) return;
@@ -2638,40 +2573,13 @@ export default function App() {
 		commitManualCameraFraming();
 	}
 
-	/* The key light as a manipulable object: same proxy contract as the shot
-	 * camera — the sun puck mirrors the light, gizmo patches write straight
-	 * back to the stage's keyLight. Move only; brightness lives in the
-	 * Inspector. */
 	const keyLightSelected = selectedHierarchyId === "light";
-	const lightGizmoObject = useMemo(() => {
-		if (!keyLightSelected || ikMode) return null;
-		return {
-			id: "__keylight__",
-			x: keyLight.x,
-			y: keyLight.y - 0.2,
-			z: keyLight.z,
-			height: 0.4,
-			footprint: { width: 0.4, depth: 0.4 },
-			rotY: 0,
-			scaleX: 1,
-			scaleY: 1,
-			scaleZ: 1,
-		};
-	}, [keyLightSelected, ikMode, keyLight]);
 	/* Selecting the Light from the hierarchy must SHOW the light: the sun sits
 	 * high above the stage and the default view often does not contain it, so
 	 * the editor camera glides in place to face it (position untouched). */
 	function aimEditorAtKeyLight() {
 		if (!editorCamRef.current || lookThroughShot || ikMode) return;
 		setCamGlide({ target: { x: keyLight.x, y: keyLight.y, z: keyLight.z } });
-	}
-	function changeKeyLightFromGizmo(_id, patch) {
-		changeKeyLight("gizmo", (current) => ({
-			...current,
-			x: patch.x !== undefined ? patch.x : current.x,
-			y: patch.y !== undefined ? patch.y + 0.2 : current.y,
-			z: patch.z !== undefined ? patch.z : current.z,
-		}));
 	}
 
 	const cameraSubjects = useShotSubjects({ characters, objects: sceneObjects, shots, frameCount: tlFrameCount, fps: tlFps, activeId: activeChar.id, motion });
@@ -3762,7 +3670,6 @@ export default function App() {
 		writeKeys: (shotId, keys) => runStudioAction("shot.recordKeys", { shotId, keys }), notify: setToast,
 		onLockError: () => setToast(ko("Camera recording needs mouse capture. Allow it and try again.", "카메라 녹화에는 마우스 캡처가 필요합니다. 허용한 뒤 다시 시도하세요.", "摄影机录制需要捕获鼠标。请允许后重试。")),
 	});
-	const railRecording = cameraPerformance.rail;
 
 	// Browser acceptance seam: the exact production exporter with the download
 	// held back, returning only evidence that survives serialization.
@@ -3800,10 +3707,6 @@ export default function App() {
 			if (window.__exportOffscreen === api) delete window.__exportOffscreen;
 		};
 	});
-
-	// The follow camera owns the shot camera in the same situations key
-	// following would: never while an authoring mode holds the viewport.
-	const followCamActive = followCameraActive(activeCamera.mode, followTrack, tlPlaying ? playbackFrame() : tlFrame, preview, ikMode, waypointMode, posing);
 
 	// Implied locomotion speed per authored segment, on the timeline clock
 	// (m/s is physical, so the judge always uses tlFps). Shown in the

@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import { createObjectPath, nearestPathFraction, pathCurve, pathCurvePointBetween, pathLeanAt, pathMarkFractions, pathMarks, pathProgressAt, insertPathMark, pathMetrics, pathPointAtFraction, objectTransformAt, strokeToPathPoints, translateObjectPath, MAX_PATH_MARKS, MAX_PATH_POINTS, STROKE_MAX_POINTS } from "../src/object-path.js";
 import { simplifyStroke, craneHeightAt } from "../src/camera-follow.js";
 import { monotoneCubicAt } from "../src/monotone-cubic.js";
-import { claimsPress } from "../src/gizmo-claim.js";
 import { updateSceneObject } from "../src/scene-objects.js";
 
 let failures = 0;
@@ -326,7 +325,7 @@ ok(
 		&& craneSource.includes('drag.axis === "floor" ? world.x') && craneSource.includes('drag.axis === "floor" ? world.z')
 		&& railDotDrag.includes("prepareRailBend(s.controlPoints") && railDotDrag.includes("new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)"),
 );
-ok("a press on the route is claimed, so the object stays selected for the double-click", handlesSource.includes("userData.pathLine") && claimsPress([{ object: { userData: { pathLine: true }, parent: null } }]));
+ok("a press on the route is claimed, so the object stays selected for the double-click", handlesSource.includes("userData.pathLine"));
 ok("only an interior mark can be deleted", handlesSource.includes("s.selectedIndex <= 0 || s.selectedIndex >= fractions.length - 1"));
 ok(
 	"a selected point owns Delete, so the prop survives the press",
@@ -334,18 +333,9 @@ ok(
 );
 
 
-/* --- the same gesture on the board it was drawn on -------------------------- */
+/* The three.js board (planview.jsx) and its gestures went with the three.js mount: the kernel view's plan board draws
+ * and edits the route. */
 
-const planSource = readFileSync(new URL("../src/planview.jsx", import.meta.url), "utf8");
-
-ok("the Top-View takes a mark on double-click", planSource.includes('addEventListener("dblclick", onDouble)'));
-ok("the board draws the camera rail's own line for the route", planSource.includes("<CameraRailLine points={curve.points} color={lit ? OBJECT_PATH_LIT_COLOR : OBJECT_PATH_COLOR} />"));
-ok("route points outrank pucks when picking on the board", planSource.includes('mode: "pathPoint"'));
-ok("dragging a board point is one undo entry", planSource.includes("onObjectPathGestureStart") && planSource.includes("onObjectPathGestureEnd"));
-ok(
-	"the board bends the floor route and leaves height to the scene",
-	planSource.includes("prepareRailBend(route.points") && !planSource.includes("entry.y +"),
-);
 ok(
 	"the gestures are taught once (the first-selection toast) and by tooltip, not as a running caption",
 	!travelTrackSource.includes("선을 더블클릭하면 점 추가 · 끌면 휨") &&

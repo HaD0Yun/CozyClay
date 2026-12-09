@@ -46,7 +46,6 @@ import { readStudioSource } from "./bus/verify-domain-modules.mjs";
 const app = readStudioSource();
 const props = readFileSync(new URL("../src/props.jsx", import.meta.url), "utf8");
 const autoFlatSource = readFileSync(new URL("../src/auto-flat.js", import.meta.url), "utf8");
-const planview = readFileSync(new URL("../src/planview.jsx", import.meta.url), "utf8");
 
 expect(
 	"App maps a display-only autoColor marker, never the authored color",
@@ -72,10 +71,6 @@ expect(
 expect(
 	"auto-colored surfaces use the flat solid-view response, not the lit clay one",
 	autoFlatSource.includes("function autoFlat") && autoFlatSource.includes("emissive: hex") && autoFlatSource.includes("roughness: 1") && props.includes("autoFlat(autoColor)"),
-);
-expect(
-	"the plan board agrees with the viewport",
-	planview.includes("object.autoColor ?? OBJECT_COLOR"),
 );
 expect(
 	"the inspector shows the derived hex without swapping its data source",

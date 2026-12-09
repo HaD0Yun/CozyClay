@@ -444,3 +444,20 @@ Wiring left to the join (files the lane does not own):
 - Kept from the flip: no switch, the kernel viewport, the kernel's video, Pose mode and card pictures. three.js is
   loaded and one WebGL context is open (the rig); the viewport's furniture the kernel does not draw (ghosts, draft ghost,
   physics overlay, sculpt turntable, rail recording, walk recorder) is still not drawn.
+
+## Lane del-picture: deleting the picture lane's JS
+
+The picture rows of the delete list (92 files) were checked for who still reaches them from a non-test entry (the page
+html, `bin`, `mcp`, `tools`, `workers`, `native/kernel/tools`). Ten had only tests left as importers and are deleted:
+`annotate-drawing.js`, `annotate-hits.js`, `floor-raycast.js`, `gizmo-claim.js`, `grid-floor.jsx`,
+`object-gizmo-parts.js`, `object-gizmo.jsx`, `plan-cast-ring.jsx`, `planview.jsx`, `store/runtime-adapters.js`
+(the kernel view draws the plan board, the grid and the gizmo; cc-view `handles/`, `furniture/`, `scene/grid_floor.rs`).
+Tests only of those modules went with them (`verify-annotate-drawing`, `verify-gizmo-claim`,
+`bus/verify-objects-gesture-undo`, `bus/verify-document-store-runtime`); the source pins of the others were dropped.
+`App.jsx` lost the bindings the flip left unread (the character, camera and light gizmo proxies, the follow-camera
+flag, the rail recording alias, the plan zoom fit and others) and `stage-gizmo.js` the exports nothing imports now.
+
+Kept, with who needs them: `shot-lens.js` (oracle tools `bind/camera-*.mjs` only); the hidden three.js picture rig
+(`viewport-three-mount.js` and the stage, light, finish, room, sky and capture files it mounts) for `capture_frame`,
+`capture_framing_png`, the render passes, the keyframe pack, `renderFrameBuffer` and `contact_gaps`, which have no
+kernel replacement in the page yet; and every file `App.jsx` still calls at run time.
