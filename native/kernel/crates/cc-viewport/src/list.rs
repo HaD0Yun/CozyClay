@@ -297,7 +297,7 @@ pub fn gpu_list_with(draw: &SceneDraw, scene: &Value, sculpt_minted: bool) -> (D
 			let mut reflect = None;
 			let mut m = material(&src.materials[mid.0 as usize], &kind, info, part.as_ref(), object, sculpt_minted, tint, vertex_colors, &mut list.textures, &mut patterns, &mut report, &mut reflect);
 			// pose-fade.js applyPoseFade(group, 1, object.opacity ?? 1): the record's own opacity on its meshes
-			if let Some(own) = object.and_then(cc_gpu::material_look::object_opacity).filter(|_| matches!(info.kind.as_str(), "Mesh" | "InstancedMesh")) {
+			if let Some(own) = object.and_then(cc_gpu::material_look::object_opacity).filter(|_| matches!(info.kind.as_str(), "Mesh" | "InstancedMesh" | "SkinnedMesh" | "BatchedMesh")) {
 				cc_gpu::material_look::fade_material(&mut m, own);
 				count(&mut report.kinds, "object opacity");
 			}
