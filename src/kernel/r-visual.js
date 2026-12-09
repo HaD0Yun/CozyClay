@@ -49,14 +49,17 @@ export async function renderVisualTile(request, { ghosts = null, document = null
 	const text = document ? (typeof document === "string" ? document : JSON.stringify(document)) : await pageDocument();
 	const handle = await documentHandle(module, text);
 	const body = requestText(ghosts ? { ...request, ghosts } : request);
-	let bytes = await module.visual_draw(handle, body);
-	// a colour picture is opaque wherever it is drawn: an empty one is a draw of a lost device, drawn once more on a
-	// device opened anew (capture-kernel.js)
-	if (emptyPicture(bytes)) {
+	// the module refuses with a bare string: thrown on as an Error, so verify_result's refusal carries its words
+	const draw = () => module.visual_draw(handle, body).catch((error) => { throw error instanceof Error ? error : new Error(String(error)); });
+	let bytes = null;
+	try { bytes = await draw(); } catch { bytes = null; }
+	// a colour picture is opaque wherever it is drawn: an empty one, or a refused draw, is a draw of a device the
+	// browser lost (a shared GPU out of memory); it is drawn once more on a device opened anew (capture-kernel.js)
+	if (!bytes || emptyPicture(bytes)) {
 		counts.redrawn += 1;
 		module.export_reset();
 		await module.export_start();
-		bytes = await module.visual_draw(handle, body);
+		bytes = await draw();
 		if (emptyPicture(bytes)) throw new Error("The kernel's renderer drew an empty frame");
 	}
 	const record = JSON.parse(module.visual_last());
