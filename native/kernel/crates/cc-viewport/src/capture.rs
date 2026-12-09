@@ -557,6 +557,11 @@ pub mod page {
 			}
 		}
 		buf.unmap();
+		// the browser frees a GPU object when it is destroyed or collected, not when wgpu drops it (its WebGPU backend
+		// does nothing on drop): the read-back buffer and the picture are destroyed here, so a run of captures does not
+		// hold a frame's memory each until the page's collector runs
+		buf.destroy();
+		texture.destroy();
 		LAST.with(|l| *l.borrow_mut() = record(&still, &report, lettered, faded, bpp));
 		Ok(bytes)
 	}

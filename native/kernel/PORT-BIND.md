@@ -465,3 +465,37 @@ kernel replacement in the page yet; and every file `App.jsx` still calls at run 
 Review: `stage-gizmo.js` also lost `characterGizmoView` (only `test/verify-root-path.mjs` called it; the page draws the
 character gizmo from cc-view `handles/stage_gizmo.rs`), with that test's gizmo section; `test/bus/verify-objects-metrics.mjs`
 no longer reads the deleted `object-gizmo.jsx` (it held 0 of the 22 handler sites it counts).
+
+## Lane page-capture (round 024g): the page's stills and captures from the kernel
+
+- `crates/cc-viewport/src/capture.rs` (new): a still is the export's list (`export.rs export_list_cam`, the picture chain of
+  `picture.rs picture_draw_cam` with the cards lettered) of the page's project document at a frame, drawn through the
+  export camera of the frame (`view` "shot" / "timeline", `shotId`) or a camera the page gives (position, quaternion,
+  fov, near, far: the shot camera as the viewport's session holds it, a framing record, a verify view's eye), at the
+  output's aspect; `fade` draws scene objects see-through (capture-fade.js `withFaded`, opacity x 0.18, no depth
+  write); `pass` "normal" / "depth" (`depthCurve`, `depthRange`) draws cc-gpu's data passes (`GpuRenderer::pass_texture`,
+  new beside `color_texture`: the page reads a texture back with the browser's asynchronous map). The probe is
+  stage-capture.jsx `captureMcpFrame`'s assertions measured on that draw: each character's drawn box (items cc-view
+  marks with its `characterPick`), camera-plane and floor numbers, and a 32-pixel grid of rays (three's
+  `Ray.intersectTriangle`, the material's side) against the drawn scene objects. Entry points: `capture_draw`,
+  `capture_probe`, `capture_last` (sign `kernel-capture-cc-gpu`), on the export's device and its open documents.
+- `picture.rs` and `export.rs` are split at the camera (`picture_draw_cam`, `export_list_cam`, `draw_owners_cam`): the
+  export camera of a frame is one caller of the same draw.
+- `src/kernel/capture-kernel.js` (new): `openCapture` / `withCapture` / `captureStill`, `sessionShotCamera`,
+  `framingCamera`, `rowsToPng`, `captureMcpFrame`; QA hook `globalThis.__cozyclayKernelCapture` (draws by pass, probes,
+  redrawn). Rows come back bottom first (half floats for the curve "ratio"), as the rig read them, so the page's
+  encoders and depth-plate.js take them unchanged. A colour picture with no opaque pixel is drawn once more, then refused.
+- Moved to the kernel in App.jsx: `capture_frame`, `capture_framing_png` (playhead, named frame, hidden tab),
+  `captureShotFramePng` (keyframe pack ends, storyboard, AI reference beats, live `--frames`), the render pass stills
+  and the plate, the depth (and other pass) video with its surveyed plate, the host app's pictures and videos, the
+  Send-to-AI frames (`generate`), the embed's framing capture, the `v4_render` cells. An export draws the request's
+  document (`captureDocument`: a retry draws what the first attempt drew) through the camera `applyExportFrame` used
+  (`exportFrameRequest`: the shot that owns the frame, else the request's framing, else the shot camera now). The
+  shelves' card pictures default to the kernel's (`sculpt-shelf.js`, `made-autosave.js`).
+- Deleted: render-passes.js `renderPass` and its three.js materials (the pass is cc-gpu's `passes.rs`), stage-capture.jsx
+  `captureMcpFrame`, depth-plate.js's 8-bit still branch (the kernel reads half floats back), the export jobs' rig
+  targets (`createExportCapture` per export). render-passes.js no longer imports three.
+- Still on the rig (it stays mounted; lane flip removes it): `renderFrameBuffer` for the lighting check (its light facts
+  read the rig's scene), closeups (`within` stages the rig's scene) and the contact sheets of `studioVisual` (synchronous
+  callers in the verify path), and Pose mode's image (`capturePoseImage`, a view offset and the pose fade, read at once
+  by the pose panel). The rig's draws are counted on `globalThis.__cozyclayRigCalls`.
