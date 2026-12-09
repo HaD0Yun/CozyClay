@@ -25,18 +25,6 @@ expect(
 expect("the PiP expand enters shot-look", app.includes("onClick={enterShotLook}"));
 expect("the PiP no longer opens the player", !app.includes("onClick={enterPreview}"));
 expect(
-	"FlyControls stay enabled outside preview and aim recording and bind to the shot camera while looking through",
-	// Sculpt owns its turntable; a rail recording owns position and mouse aim.
-	app.includes("enabled={!posing && !playMode && !sculptMode && !railRecording.active}") &&
-	app.includes("camRef={ikMode ? poserCamRef : lookThroughShot ? shotCamRef : editorCamRef}") &&
-	controls.includes("right-drag") &&
-	controls.includes("WASD"),
-);
-expect(
-	"flying the shot camera commits its framing",
-	app.includes("onCameraChange={lookThroughShot && !ikMode ? commitManualCameraFraming : undefined}"),
-);
-expect(
 	"DualRender's editing branch is the look-through draw",
 	dualview.includes("Look-through") && dualview.includes("fly the recording lens"),
 );

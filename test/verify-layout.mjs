@@ -45,7 +45,6 @@ expect("collapsed inset skips its render pass", dualview.includes("insetCollapse
 expect("resize handle hides while collapsed", app.includes("{!workspaceLayout.insetCollapsed && ("));
 expect("resize grip is visible on the clay viewport", css.includes(".vp-inset-resize:before,") && css.includes("rgba(255, 252, 247, .85)"));
 const planNavigation = readFileSync(new URL("../src/plan-navigation.js", import.meta.url), "utf8");
-expect("Top-View plan zooms with the wheel over the inset", planNavigation.includes('host.addEventListener("wheel", onWheel, { passive: false })') && planNavigation.includes("Math.pow(WHEEL_RATE, -event.deltaY)") && app.includes("onPlanZoom={setPlanZoom}"));
 expect("plan zoom persists with the workspace layout", app.includes("planZoom: 1,") && app.includes("WORKSPACE_LAYOUT_KEY"));
 expect("zoom shrinks the ortho extent, not the pane", dualview.includes("planZoom = 1") && dualview.includes("applyPlanView(planCam,") && planNavigation.includes("const extent = PLAN_EXTENT / clampZoom(view.zoom)"));
 expect("demand loop wakes on mount and model commit", dualview.includes("requestAnimationFrame(() => requestAnimationFrame(invalidate))") && app.includes("const frame = requestAnimationFrame(invalidate);"));
@@ -109,8 +108,6 @@ expect(
 	"the scene draw is scissored to the image so the bars survive it",
 	dualview.includes("gl.setScissor(img.x, imgY, img.w, img.h);\n\t\t\tgl.setViewport(img.x, imgY, img.w, img.h);"),
 );
-expect("selected aspect reaches the shot renderer", app.includes("shotAspect={shotOutput.aspect}") && dualview.includes("shotAspect = SHOT_ASPECT") && dualview.includes("fitAspect(mainRect, shotAspect)"));
-expect("video and still capture use the selected output size", app.includes("width: shotOutput.width") && app.includes("width={shotOutput.width}") && app.includes("canvas.width = shotOutput.width"));
 expect("double-clicking the inset body folds it", app.includes('event.target.closest?.(".vp-inset-tag")') && app.includes("insetCollapsed: !current.insetCollapsed"));
 expect("the tag strip works like a foldout header", app.includes("if (!moved && ev.detail <= 1) {") && app.includes("insetToggledAtRef"));
 expect("one fold per gesture, even on a double-click", app.includes("if (e.detail > 1) return;") && app.includes("ev.detail <= 1"));
@@ -136,18 +133,6 @@ expect(
 expect("selection routing is derived once, not repeated per foldout", app.includes("const isCharacterSelection = selectedHierarchyId ===") && app.includes("const inspectorHasContent ="));
 expect("an unowned selection explains itself instead of showing a blank column", app.includes("data-inspector-empty") && css.includes(".inspector-empty"));
 expect("the heavy motion pipeline starts collapsed", app.includes("function Foldout({ title, hidden, defaultOpen = true, openSignal = 0, children })") && app.includes("useState(defaultOpen)"));
-expect(
-	"recording stays clean unless review burn-in is explicitly enabled",
-	app.includes("capture: (frame, kind) => withExportFrame(frame, !kind ? null :") &&
-		app.includes("const plate = applyExportFrame(frame);") &&
-		app.includes("if (!shotForFrame?.review?.burnIn) return pixels;") &&
-		// a pass (depth) is never burnt in: its only decoration is the plate's own softening
-		app.includes("decorate: passKind ? soften : exportReviewDecoration") &&
-		// #276 retains #193's preflight shot list in the immutable request.
-		// The executable export-recovery tests verify selection and retry.
-		app.includes("structuredClone({ shots: exportShots, playbackScene") &&
-		app.includes("sampleAt(context?.playbackScene ?? playbackScene, shotForFrame, frame)"),
-);
 expect(
 	"recording uses current motion content instead of a stale timeline tail",
 	app.includes("currentRecordFrameCount") &&
@@ -220,12 +205,6 @@ expect(
 	planview.includes('ko("PLAYER STILL", "플레이어 정지")') &&
 	planview.includes("(railDraw || cameraRailPoints) && <SubjectMovementGuide"),
 );
-expect(
-	"only generated ARDY motion drives the player guide",
-	app.includes("subjectTrack={motion ? subjectTrack : null}") &&
-	!app.includes("subjectTrackStart=") &&
-	!app.includes("subjectTrackEnd="),
-);
 // Subject Height is world lift: floored at the deck, unbounded above. The
 // control keeps its compact .cslider body — the track stays a useful 0..4
 // band — while `softMax` lets the head scrub past 4 like a NumberField axis
@@ -264,13 +243,6 @@ expect(
 expect(
 	"Motion mode lands on a character the gizmo can draw, or on the scene when there is none",
 	app.includes('setSelectedHierarchyId(rowIdForCharIndex(activeCharIndex) ?? "shot");'),
-);
-expect(
-	"the character gizmo no longer caps lift at 4 m",
-	elementByPath("character.position").gizmo.min.y === 0 &&
-	elementByPath("character.position").gizmo.max.y >= 4 &&
-	app.includes("next.y = Math.max(CHARACTER_POSITION_BOUNDS.min.y, patch.y)") &&
-	!app.includes("clamp(patch.y, 0, 4)"),
 );
 expect(
 	"the head scrub is floored at min with no upper clamp",

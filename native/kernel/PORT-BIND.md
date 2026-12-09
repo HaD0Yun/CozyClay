@@ -399,3 +399,29 @@ Wiring left to the join (files the lane does not own):
   `framingFromCamera` (null and non-finite), the walk recorder step by step (start twice, stop and cancel out of order,
   clock going back) and the rail take (no or negative smoothing, fps 0 and missing, repeated, skipped and backward
   frames): 6,000 of 6,000 same per seed through the page (seeds 3, 5; 1,500 of each function).
+
+## Lane flip (round 024f): the kernel view is the Studio's viewport
+
+- Merged the twelve lanes of round 024f; where they met: `cc-pose` `bind/rigs.rs` read `stage_characters::CUBE_BODY`,
+  which lane view-looks replaced by `figure::look_body` (now the launched look's body, the cube by default); the
+  notes' patches applied (dev-finish join, dev-shadow device, dev-surface producers, page-session's tool event and
+  view-shadow's measure toggle); both page modules (`src/kernel/cc-kernel.wasm`, `src/kernel/viewport/`) rebuilt once.
+- The switch `COZYCLAY_KERNEL_VIEW` is gone (`vite.config.js`, `App.jsx`, `src/kernel/*`): the page always opens the
+  kernel's viewport (`view-shadow.js`), every project kind runs on the scene kernel in the page, and the export menu's
+  video, the card pictures and Pose mode are the kernel's. The three.js mount is deleted: App.jsx's Canvas subtree,
+  `src/viewport-three-mount.js`, `loadThreeMount`, and the modules only the mount imported (`context-chip-tools.jsx`,
+  `crane-turn-rings.jsx`, `draft-ghost.jsx`, `fix-original-ghost.jsx`, `lowvis/studio/skin.jsx`, `physics-overlay.jsx`,
+  `sculpt-sketch.jsx`, `sculpt-stage.jsx`, `stage-scene-probe.jsx`, `use-webgl-available.js`,
+  `viewport-measurement.jsx`, then `pose-key-ghosts.jsx`, `sculpt-part-gizmo.jsx`, `sculpt-part-outline.jsx`).
+- Changed from the JS (policy): `picture.rs` draws a timeline with no shot through the seeded shot camera
+  (`seed_shot_camera`, ShotRig's medium preset around the active character), where it refused before; the JS page draws
+  it through the seed it made before the project opened (around the startup subject). `contact_gaps` answers "not
+  measured" (it measured the three.js meshes, which are not mounted); `describe` answers without `tops` / `parts` (its
+  readers count those objects as not measured).
+- Still loaded: three.js (`window.__THREE__` 187): App.jsx's static graph reaches 118 modules that import it (the
+  motion domain, the agent binding, app-stage.jsx, the stage furniture's helpers). Who imports each file and which
+  delete lane takes it: the lane's `delete-list.json`.
+- Not ported, shown plainly on the default page: the still, keyframe pack, AI reference, storyboard, render pass and
+  host stage exports (they read the three.js capture: "The shot renderer is not ready"), `capture_frame` ("No renderable
+  shot camera is available"), the lighting check, rail recording and the walk recorder, sculpt mode's turntable, view
+  ghosts, the draft ghost and the physics overlay, the rig bounds a model's placement and framing checks read.

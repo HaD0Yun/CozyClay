@@ -51,18 +51,12 @@ expect("the deck receives shadow", room.includes("receiveShadow"));
 expect("the key light casts one shadow", (room.match(/castShadow/g) ?? []).length === 1 && room.includes("ref={key}"));
 // The box follows the set for each draw (measured at the end of this file) rather than the whole 500 m deck.
 expect("the shadow frustum covers the blocking area, not the whole 500 m deck", room.includes("followSet(key.current)"));
-expect("the renderer actually has shadows enabled", app.includes("<Canvas") && app.includes("shadows") && app.includes("frameloop={renderActive ?"));
 expect("the subject casts its own shadow", app.includes("child.castShadow = true;"));
 
 /* --- the exported frame keeps a horizon ------------------------------------ */
 
 // Both fog bounds stay inside the shot camera's far plane (100 m in the room);
 // past it the deck is clipped mid-fade and the horizon never resolves.
-expect(
-	"the capture fog stays inside the camera far plane at every world scale",
-	Object.values(WORLD_SCALES).every(({ horizon, cameraFar }) => horizon.near < horizon.far && horizon.far < cameraFar)
-		&& app.includes("const CAPTURE_FOG_FAR = WORLD.horizon.far;") && app.includes("far={WORLD.cameraFar}"),
-);
 expect("the room keeps its 55-95 m export horizon and 100 m far plane", WORLD_SCALES.room.horizon.near === 55 && WORLD_SCALES.room.horizon.far === 95 && WORLD_SCALES.room.cameraFar === 100);
 expect(
 	"the capture pushes the fog back and restores it",

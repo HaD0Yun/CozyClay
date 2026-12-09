@@ -30,7 +30,6 @@ assert.match(app, /addEventListener\("webglcontextrestored", onRestored\)/, "the
 assert.match(app, /const onLost = \(event\) => \{\s*event\.preventDefault\(\);/, "the lost handler must call preventDefault so the browser can restore the context");
 assert.match(app, /removeEventListener\("webglcontextlost", onLost\)/, "the GL context listeners must be removed on unmount");
 assert.match(app, /<GlRecoveryNotice recovery=\{glRecovery\} \/>/, "a lost GL context must show a notice instead of a black stage");
-assert.match(app, /key=\{glRecovery\.epoch\}/, "a restored context must rebuild the stage on a fresh renderer");
 
 // Storage writes in render paths cannot throw.
 assert.match(app, /try \{\s*localStorage\.setItem\(WORKSPACE_LAYOUT_KEY/, "the layout write runs on every panel resize and must survive a full storage");

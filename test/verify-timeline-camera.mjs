@@ -44,7 +44,6 @@ expect("re-keying a frame overwrites its framing", commands.includes("shot.camer
 
 expect("the move model is per-shot N keys, not A/B", app.includes("useDocumentDomain(domain.documentStore, 'shot')") && app.includes("const cameraKeys = activeShot?.cameraKeys ?? []") && !app.includes("setMoveA") && !app.includes("setMoveB"));
 expect("interpolation samples keys segment by segment", camMove.includes("export function cameraMoveAt") && camMove.includes("interpolateFraming(a.framing, b.framing, anchor"));
-expect("playback and follow sample camera keys through the pure frame sampler", app.includes("keys={cameraKeys}") && app.includes("sampleAt(scene, sampledShot, frame).camera"));
 expect("sequence slate and phrase derive per segment", app.includes("moveSequenceSlate(segs)") && app.includes("moveSequencePhrase(segs)"));
 expect("generation exports first/last key conditioning frames", app.includes("captureFramingPng(cameraKeys[0].framing)") && app.includes("captureFramingPng(cameraKeys[cameraKeys.length - 1].framing)"));
 expect("the duration slider is gone — dots own timing", !app.includes("moveDurationS"));
@@ -66,14 +65,6 @@ expect(
 	app.includes("onClick={enterShotLook}") &&
 	app.includes('if (event.key === "Escape") exitPreview();'),
 );
-expect(
-	"look-through keeps fly controls on the shot camera outside preview and aim recording",
-	app.includes("camRef={ikMode ? poserCamRef : lookThroughShot ? shotCamRef : editorCamRef}") &&
-	app.includes("enabled={!posing && !playMode && !sculptMode && !railRecording.active}") &&
-	app.includes("onCameraChange={lookThroughShot && !ikMode ? commitManualCameraFraming : undefined}"),
-);
-expect("preview always rides the camera move", app.includes("preview || (moveFollow && !ikMode && !waypointMode && !posing)"));
-expect("the editor view keeps the authoring gates on Follow mode", app.includes("moveFollow && !ikMode && !waypointMode && !posing"));
 expect(
 	"Draw Rail row owns the distance Follow On Off toggle",
 	timeline.includes('aria-pressed={mode === "follow"}') &&
@@ -190,24 +181,6 @@ expect(
 	"height and pitch are adjacent in the camera bar",
 	heightReadoutAt > 0 && heightReadoutAt < pitchAt &&
 	(cameraEditorSource.slice(heightReadoutAt, pitchAt).match(/<label/g) ?? []).length === 1,
-);
-expect(
-	"distance, height and pitch are measured from viewport manipulation instead of typed, and a rail's speed is read from its schedule",
-	cameraEditorSource.includes('className="tl-camera-metric"') &&
-	(cameraEditorSource.match(/className="tl-camera-metric"/g) ?? []).length === 4 &&
-	cameraEditorSource.includes('data-testid="camera-rail-speed"') && !cameraEditorSource.includes("maxDollySpeed") &&
-	app.includes("followFramingFromCamera(") &&
-	app.includes("cam.position,") &&
-	app.includes("look.current.pitch,") &&
-	app.includes("onCameraChange={commitManualCameraFraming}"),
-);
-expect(
-	"manual viewport framing stays put until preview or playback",
-	app.includes("function cameraPatch(camera, manual = true)") && app.includes("shared.manualCameraOverrideRef.current = manual") &&
-	// flying only interrupts playback while look-through hands the fly
-	// controls the shot camera itself; editor-camera flights never touch it
-	(app.match(/\(lookThroughShot && flyingRef\.current\) \|\| manualCameraOverrideRef\.current/g) ?? []).length === 2 &&
-	app.includes("manualCameraOverrideRef.current = false"),
 );
 expect(
 	"the rail crane is always on, with a per-point height input",

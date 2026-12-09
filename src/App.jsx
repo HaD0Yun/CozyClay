@@ -4140,7 +4140,8 @@ export default function App() {
 			});
 			return proxyFigureBounds(original, placement);
 		}
-		if (!target?.rig) throw new StudioProtocolError("TARGET_NOT_READY", "Character bounds require its loaded rig.", { transient: true });
+		// the kernel view mounts no rig (three.js is not mounted), so waiting never brings one: said as missing, not as transient
+		if (!target?.rig) throw new StudioProtocolError("CAPABILITY_MISSING", "Character bounds are not measured: the Studio's kernel view does not pose a rig character's drawn body yet.");
 		const rig = cloneSkeleton(target.rig), parent = new THREE.Group();
 		const originals = [], copies = [];
 		target.rig.traverse(node => originals.push(node)); rig.traverse(node => copies.push(node));

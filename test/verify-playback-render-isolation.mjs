@@ -14,8 +14,6 @@ const characters = await readFile(new URL("../src/stage-characters.jsx", import.
 const rigs = await readFile(new URL("../src/stage-canvas-rigs.jsx", import.meta.url), "utf8");
 const ghosts = await readFile(new URL("../src/view-ghosts.jsx", import.meta.url), "utf8");
 
-assert.match(app, /<PlaybackCharacter/);
-assert.match(app, /entry=\{view\.entry\}/);
 assert.match(characters, /PlaybackCharacter/);
 assert.doesNotMatch(app, /followTrack\?\.\[tlFrame\]/);
 assert.match(playback, /shared\.propFrameRef\.current = frame/);

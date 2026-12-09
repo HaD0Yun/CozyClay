@@ -520,12 +520,8 @@ const cases = {
 		assert.ok(/run\("run.update", .*intensity: value/.test(lightFoldout), "the Brightness slider previews through the bus");
 		assert.ok(/run\("run.update", .*warmth: value/.test(lightFoldout), "the Warm/Cool slider previews through the bus");
 		assert.ok(/onClick=\{\(\) => run\("stage.setKeyLight"/.test(lightFoldout), "Reset light records");
-		const puck = source.slice(source.indexOf("<KeyLightPuck"), source.indexOf("<KeyLightPuck") + 900);
-		assert.ok(/onChange=\{\(patch\) => changeKeyLight\("puck", patch\)\}/.test(puck), "the sun puck records on its first move");
-		assert.ok(/onDragEnd=\{endGestureUndo\}/.test(puck), "the sun puck closes its gesture with the prop it already accepts");
-		const gizmo = source.slice(source.indexOf("<ObjectGizmo"), source.indexOf("onGroundClick={waypointMode"));
-		assert.ok(/id === "__keylight__" \? changeKeyLightFromGizmo/.test(gizmo), "the gizmo still routes the light through its own writer");
-		assert.ok(/if \(lightGizmoObject\) endGestureUndo\(\);/.test(gizmo), "the light gizmo closes its gesture on drag end");
+		// the sun puck and the object gizmo of the three.js mount went with it: the kernel view's drags are the session's
+		// (native/kernel PORT-BIND.md, lane flip)
 		const transform = readFileSync(new URL('../src/panels/CharacterTransformPanel.jsx', import.meta.url), 'utf8');
 		for (const axis of ["x", "y", "z"]) {
 			assert.ok(new RegExp(`onChange: \\(${axis}\\) => run\\('character.update'`).test(transform), `the ${axis} row records through run`);
