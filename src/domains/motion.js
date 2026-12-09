@@ -5,7 +5,6 @@ import { copyPhysicsKeys } from "../motion/physics-review.js";
 import {
 	createIkState,
 	ikSeedTargets,
-	ikBakeKeyframe,
 	ikEvaluate,
 	resolveIkRig,
 } from "../motion/ik.js";
@@ -189,16 +188,6 @@ export function createMotionDomain(appContext, characters) {
 		writeLayer(id, { take: null, fullTake: null, ikKeys: [], ikPins: [], ikPinResiduals: [], committedIkEdits: [] });
 		synchronizeTimeline();
 	}
-	// The timeline's IK key button: the tracked parts as the rig shows them at `at`, keyed through the bus.
-	function bakeCurrentKey(id, at) {
-		const rig = rigFor(id), resolved = rig && resolveIkRig(rig);
-		if (!resolved) return null;
-		// The loaded character's tracks are on the live slot, as in ikStateFor.
-		const scratch = { ...createIkState(), tracked: new Set((id === appContext.shared.loadedLayerCharRef.current ? appContext.shared.ikStateRef.current : appContext.shared.ikStatesRef.current.get(id))?.tracked) };
-		ikBakeKeyframe(resolved.chains, scratch, at, resolved.fkJoints);
-		const keyed = encodeMotionKeys(scratch.keys)[0];
-		return keyed ? run('ik.setKey', { characterId: id, frame: at, tracks: keyed.tracks }) : null;
-	}
 	function run(id, args) {
 		const result = appContext.bus.run(id, args);
 		const checked = receipt => { if (!receipt.ok) throw new StudioProtocolError(receipt.code, receipt.message); return receipt; };
@@ -229,7 +218,7 @@ export function createMotionDomain(appContext, characters) {
 	}
 	const domain = { documentStore, read, write, layer, writeLayer, motionFor, fullMotionFor, visibleMotion, snapshotTake, project,
 		setKeys, bakeRangePin, editKeys, ...poseKeys, replace, clear, run, edit, beginGesture, finishGesture, beginAction,
-		bakeCurrentKey, liveIkStates: () => appContext.shared.ikStatesRef.current,
+		liveIkStates: () => appContext.shared.ikStatesRef.current,
 		bindRender(context) { appContext = context; },
 		viewRevision: () => viewRevision, canUndo: id => documentStore.canUndo(id),
 		stepHistory: redo => { finishGesture(); return Boolean((redo ? documentStore.redo : documentStore.undo)()); },
@@ -487,18 +476,19 @@ export function useMotion(appContext) {
 		posing()?.finishDrag(solves);
 	}
 
-	/** Manual key: the current tracked rotations at the playhead baked into a key through the shared registry. A bake
-	 * only writes TRACKED parts: with nothing dragged yet there is no key, nothing is dispatched and Ctrl+Z never goes
-	 * dead. */
+	/** The Full-Body lane's + key (Pose mode): the kernel keys the tracked parts as the rig shows them at the playhead
+	 * (pose-kernel-timeline.js addKey; cc-pose ikAddKeyframe) and tells "Full-body IK key at frame N". A bake only
+	 * writes TRACKED parts: with nothing dragged yet there is no key, nothing is edited and Ctrl+Z never goes dead. */
 	function ikAddKeyframe() {
 		if (!ikChains) return;
-		if (!domain.bakeCurrentKey(appContext.shared.activeChar.id, appContext.shared.tlFrame)) return;
-		appContext.notify(ko(`Full-body IK key at frame ${appContext.shared.tlFrame}`, `${appContext.shared.tlFrame}프레임에 전신 IK 키를 추가했어요`, `已在第 ${appContext.shared.tlFrame} 帧添加全身 IK 关键帧`));
+		posing()?.addKey();
 	}
 
+	// The Full-Body lane's delete (any mode): the kernel removes the active character's key at `frame`
+	// (character.removeIkKey, one kernel transaction); nothing without a key there.
 	function ikDeleteKeyframe(frame) {
-		if (!appContext.shared.ikStateRef.current.keys.has(frame)) return;
-		appContext.shared.runStudioAction("character.removeIkKey", { characterId: appContext.shared.activeChar.id, frame });
+		if (kernelPose()?.ready()) return kernelPose().deleteKey(frame);
+		appContext.notify(ko("The scene kernel is not running in this page.", "이 페이지에서 장면 커널이 실행되고 있지 않아요.", "此页面中场景内核未运行。"));
 	}
 	// A key dragged along the timeline: the kernel checks and moves it (pose-kernel.js moveKey, one gesture per drag).
 	function ikMoveKeyframe(from, to) {

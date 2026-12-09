@@ -12,6 +12,7 @@ import { fixModeOn } from "../motion/fix-door.js";
 import { ko } from "../locale.js";
 import { activeScene } from "./kernel-doc.js";
 import { readDoc } from "./view-page.js";
+import { timelineKeys } from "./pose-kernel-timeline.js";
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -270,6 +271,8 @@ export function installPoseKernel({ appContext, kernel, view, doc = null, repain
 			const { active, frame } = at();
 			return run({ action: id, args: { id, ...args }, active, frame }, options);
 		},
+		// the Full-Body lane's + key and key delete (pose-kernel-timeline.js)
+		...timelineKeys({ run, at }),
 		subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
 	};
 	return () => {

@@ -526,7 +526,7 @@ impl Drag {
 				(_, Some(w)) => after.push(After::Breakdown(w)),
 				_ => match super::rest::Control::from_value(a) {
 					Some(c) => after.push(After::Control(c)),
-					None => return Err(format!("after[{i}] is \"key\", {{ breakdown: weight }}, {{ rangePin: draft }}, {{ rangePinPreview: draft }}, {{ removePin: id }} or {{ moveKey: [from, to] }}")),
+					None => return Err(format!("after[{i}] is \"key\", {{ breakdown: weight }}, {{ rangePin: draft }}, {{ rangePinPreview: draft }}, {{ removePin: id }}, {{ moveKey: [from, to] }}, {{ addKey: true }} or {{ deleteKey: frame }}")),
 				},
 			}
 		}
