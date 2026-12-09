@@ -49,3 +49,17 @@ this lane's write scope. Each is the JS's general rule, nothing for one object, 
 | + tintSculpt | 374 | 321 / 20 / 33 | 1.773 | 80 closer, 0 farther |
 | + usePrimitiveLook, applyPoseFade | 434 | 374 / 27 / 33 | 1.340 | 272 closer, 1 farther |
 | + the clone's lost pattern | 558 | 478 / 47 / 33 | 1.131 | 530 closer, 2 farther (max +0.25), 0 passes lost |
+
+## Review
+
+Re-measured on the box (Vulkan) from this branch's sources with the join patch applied, one whole run of the 690
+stills against the JS box run: 558 pass (toon 478, off 47, plain 33), mean of means 1.131, the same frame by frame as
+the implementer's run; against the base 0 passes lost, 3 frames farther by more than 0.001 in mean (0.04, 0.001,
+0.25; the first still passes). cc-view and cc-viewport unit tests pass with the patch.
+
+One change to the patch: tintSculpt's test for the blockout grey compared the record's colour without case, the JS
+compares the string exactly (`color !== GREY_BOX`); the patch now does too. No corpus document writes the grey in
+upper case, so the measure is unchanged.
+
+The four ports are bound only when the join applies the patch and rebuilds the page's module (the page draws through
+the same list). Nothing in the finish, prepass, marks, occlusion or composite programs changed.
