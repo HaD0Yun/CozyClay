@@ -53,6 +53,10 @@ fn drag_of(params: &Value) -> KernelResult<Option<session::Drag>> {
 /// One action or drag on `root`: (label, outcome).
 fn run_one(root: &Value, params: &Value) -> KernelResult<(String, session::Outcome)> {
 	let opts = options(params)?;
+	// the object range pins' rebuild (md-pick): edits nothing, answers the live IK state it left
+	if params.get("rebuildPins").and_then(Value::as_bool) == Some(true) {
+		return Ok(("pose.rebuildPins".to_string(), cc_pose::bind::md_pick::rebuild_pins(root, &opts)));
+	}
 	if let Some(drag) = drag_of(params)? {
 		return Ok(("pose.drag".to_string(), session::run_drag(root, &drag, &opts)));
 	}

@@ -8,20 +8,17 @@ import {
 	ikEvaluate,
 	resolveIkRig,
 } from "../motion/ik.js";
-import * as THREE from "three";
 import { StudioProtocolError } from "../studio-agent-protocol.js";
 import { registerCastRigs } from "../character-rig.js";
 import { advancePlayback, installPlaybackApplier } from "./playback.js";
 import { ko } from "../locale.js";
 import { isProxyFigure } from "../scenes.js";
-import { refuseRigOnly } from "../character-kind.js";
-import { applyRangePin, normalizeRangePin, rangePinTracks, removeRangePinKeys } from "../motion/range-pin.js";
-import { rangePinObjectMatrixAt } from "../range-pin-object-transform.js";
 import { PLACEMENT_TRACK, placementRows } from "../motion/placement-keys.js"; import { createPoseKeys } from "./motion/pose-keys.js";
 import { ensureRangePinState, sameRangePinPreview } from "./motion/motion-range-pin-rules.js";
+import { kernelOpen, rebuildObjectPins } from "../kernel/pose-pick.js";
 
 import { takeSource, normalizeTakeSource, compileTakeSource, renderTakeEdit } from "./motion/take-source.js"; import { applyBaked } from "../motion3/take-baked.js"; import { convertBandKeys } from "../motion/fix-keys.js";
-import { sameMotionIntent, emptyMotionLayer, encodeMotionKeys, decodeMotionKeys, cloneRangePin, encodeRangePins, decodeRangePins, decodeRangePinResiduals } from "./motion/motion-intent-codec.js";
+import { sameMotionIntent, emptyMotionLayer, encodeMotionKeys, decodeMotionKeys, encodeRangePins, decodeRangePins, decodeRangePinResiduals } from "./motion/motion-intent-codec.js";
 // Plain intent owns take identities and JSON keys. Decoded buffers and rig
 // preimages are copy-on-record runtime resources, never mutable store values.
 export function createMotionDomain(appContext, characters) {
@@ -67,7 +64,6 @@ export function createMotionDomain(appContext, characters) {
 	const motionFor = id => materialize(layer(id).take), fullMotionFor = id => materialize(layer(id).fullTake), visibleMotion = motionFor;
 	const frame = () => appContext.live.state?.timeline.currentFrame ?? 0, rigFor = id => appContext.shared.rigs[id];
 	// Rig-only tools refuse a capsule figure by name before looking for its rig.
-	const rigOnly = (id, feature) => refuseRigOnly(appContext.storeDomain('cast')?.read().find(row => row.id === id), feature);
 	function rigSnapshots() {
 		return new Map(Object.entries(appContext.shared.rigs).map(([id, rig]) => [id, appContext.shared.snapshotExportRig(rig)]));
 	}
@@ -126,52 +122,6 @@ export function createMotionDomain(appContext, characters) {
 		};
 	}
 	function setKeys(id, keys) { return writeLayer(id, { ikKeys: encodeMotionKeys(keys) }); }
-	function rangePinState(id) {
-		const row = layer(id), keys = decodeMotionKeys(row.ikKeys);
-		return { ...createIkState(), keys, tracked: new Set([...keys.values()].flatMap(entry => [...entry.keys()])), pins: decodeRangePins(row.ikPins), pinResiduals: decodeRangePinResiduals(row.ikPinResiduals) };
-	}
-	// The object range pins' rebuild (useMotion): an object pin baked again on the live IK state only (a projection, no
-	// edit). An authored pin is the bus's motion.rangePin.apply, on the page's scene kernel (src/kernel/pose-bus.js).
-	function bakeRangePin(id, spec, replaceExisting = false) {
-		rigOnly(id, 'ik');
-		const motion = motionFor(id), rig = rigFor(id), resolved = rig && resolveIkRig(rig);
-		if (!motion || !resolved) throw new StudioProtocolError('TARGET_NOT_READY', 'Load a take and rig for this character first.');
-		const pin = normalizeRangePin(spec, { clipFrames: motion.frames }), state = rangePinState(id);
-		const tracks = rangePinTracks(pin);
-		const overlap = [...state.pins.values()].find(other => other.id !== pin.id && rangePinTracks(other).some(track => tracks.includes(track)) && Math.max(pin.startFrame, other.startFrame) <= Math.min(pin.endFrame, other.endFrame));
-		if (overlap) throw new StudioProtocolError('INVALID_ARGUMENT', 'A required track already has an overlapping pin.');
-		for (let at = pin.startFrame; at <= pin.endFrame; at++) {
-			const entry = state.keys.get(at); if (!entry) continue;
-			for (const track of tracks) if (entry.has(track) && entry.get(track).pin !== pin.id) {
-				if (!replaceExisting) throw new StudioProtocolError('INVALID_ARGUMENT', 'Confirm Replace existing keys before applying this pin.');
-				entry.delete(track);
-			}
-			if (!entry.size) state.keys.delete(at);
-		}
-		const objectWorldMatrix = (objectId, at) => {
-			const object = appContext.shared.sceneObjects.find(entry => entry.id === objectId);
-			if (!object) return null;
-			const local = rangePinObjectMatrixAt(object, at, { frameCount: motion.frames, fps: motion.fps }, new THREE.Matrix4());
-			const parent = object.attach && appContext.shared.attachFrameRef?.current?.(object.attach.characterId, object.attach.bone ?? null, new THREE.Matrix4());
-			return parent ? parent.multiply(local) : local;
-		};
-		const applyRaw = at => appContext.shared.poseMemberAtFrame(rig, motion, null, at);
-		const savedKeys = state.keys;
-		let result;
-		try {
-			result = applyRangePin({ ...resolved, ikState: state, pin, objectWorldMatrix, applyRaw,
-				applyLayer(at) { applyRaw(at); ikEvaluate(resolved.chains, state, at, resolved.fkJoints, 6); } });
-		} finally { state.keys = savedKeys; }
-		removeRangePinKeys(state, pin.id);
-		for (const [at, entry] of result.entries) {
-			let frameEntry = state.keys.get(at); if (!frameEntry) state.keys.set(at, (frameEntry = new Map()));
-			for (const [track, key] of entry) { frameEntry.set(track, key); state.tracked.add(track); }
-		}
-		state.pins.set(pin.id, cloneRangePin(pin));
-		state.pinResiduals.set(pin.id, result.residuals.map(entry => ({ ...entry })));
-		Object.assign(appContext.shared.ikStatesRef.current.get(id), state);
-		return { residuals: result.residuals };
-	}
 	function editKeys(id, mutate) {
 		const state = { ...createIkState(), keys: decodeMotionKeys(layer(id).ikKeys) };
 		state.tracked = new Set([...state.keys.values()].flatMap(entry => [...entry.keys()]));
@@ -217,7 +167,7 @@ export function createMotionDomain(appContext, characters) {
 		return run('run.update', { txId: gesture.txId, args });
 	}
 	const domain = { documentStore, read, write, layer, writeLayer, motionFor, fullMotionFor, visibleMotion, snapshotTake, project,
-		setKeys, bakeRangePin, editKeys, ...poseKeys, replace, clear, run, edit, beginGesture, finishGesture, beginAction,
+		setKeys, editKeys, ...poseKeys, replace, clear, run, edit, beginGesture, finishGesture, beginAction,
 		liveIkStates: () => appContext.shared.ikStatesRef.current,
 		bindRender(context) { appContext = context; },
 		viewRevision: () => viewRevision, canUndo: id => documentStore.canUndo(id),
@@ -254,9 +204,10 @@ export function useMotion(appContext) {
 		return () => { window.removeEventListener('pointerdown', start, true); domain.finishGesture(true); };
 	}, [domain, appContext.shared.activeChar.id]);
 	// IK posing for the active character runs on the kernel's Pose mode (src/kernel/pose-kernel.js): the handle drags,
-	// Apply range, the finger panel's bends, Auto Pose's write, the range pin panel and the timeline's key moves. The
-	// timeline's key delete and a pose keyed over a take run the motion bus's commands, which edit on the kernel too
-	// (src/kernel/pose-bus.js); the timeline's + key bakes its tracks here and keys them through the bus. The chains
+	// Apply range, the finger panel's bends, Auto Pose's write, the range pin panel, the timeline's key moves and the
+	// object pins' rebuild (src/kernel/pose-pick.js). The timeline's key delete and a pose keyed over a take run the
+	// motion bus's commands, which edit on the kernel too (src/kernel/pose-bus.js); the timeline's + key runs on the
+	// kernel's Pose mode (src/kernel/pose-kernel-timeline.js). The chains
 	// resolved here pose the page's rig at the playhead; ikTick re-renders the timeline markers.
 	const [ikMode, setIkMode] = useState(false);
 	// a drag's solves wait here for its end (a finger slider's release), as one kernel drag
@@ -352,21 +303,24 @@ export function useMotion(appContext) {
 	const rangePinSourceStamp = JSON.stringify([pinLayer.take, appContext.shared.activeChar.id]);
 	// Object-bound pins follow edited prop transforms and paths, as in the
 	// source branch. Rebuilding derived keys must not create an undo entry.
+	// The kernel rebuilds them (src/kernel/pose-pick.js rebuildObjectPins: pins on a removed object lose their keys,
+	// the others bake again on the object as it stands now) and the live IK state takes what it answers. The page's
+	// scene kernel opens after the project: the rebuild waits for it.
 	useEffect(() => {
 		if (!motion || !ikChains || rangePinRebuildRef.current === rangePinSourceStamp) return;
-		const timer = setTimeout(() => {
+		let timer = null;
+		const rebuild = () => {
+			if (!kernelOpen(appContext)) { timer = setTimeout(rebuild, 150); return; }
 			rangePinRebuildRef.current = rangePinSourceStamp;
 			const state = ensureRangePinState(appContext.shared.ikStateRef.current);
-			for (const pin of [...state.pins.values()].filter(pin => pin.target.space === "object")) {
-				if (!appContext.shared.sceneObjects.some(object => object.id === pin.target.objectId)) {
-					removeRangePinKeys(state, pin.id);
-					state.pinResiduals.set(pin.id, []);
-				} else {
-					try { domain.bakeRangePin(appContext.shared.activeChar.id, pin, false); }
-					catch { /* A prop can be unavailable while its transform remounts. */ }
-				}
-			}
-		}, 150);
+			if (![...state.pins.values()].some(pin => pin.target.space === "object")) return;
+			const live = rebuildObjectPins(appContext);
+			if (!live) return;
+			if (live.reset) Object.assign(state, createIkState());
+			state.keys = decodeMotionKeys(live.keys); state.tracked = new Set(live.tracked);
+			state.pins = decodeRangePins(live.pins); state.pinResiduals = decodeRangePinResiduals(live.pinResiduals);
+		};
+		timer = setTimeout(rebuild, 150);
 		return () => clearTimeout(timer);
 	}, [rangePinSourceStamp, ikChains]);
 

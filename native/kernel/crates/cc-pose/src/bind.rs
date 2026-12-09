@@ -11,3 +11,5 @@ pub mod drag;
 pub mod rest;
 // the Full-Body lane's + key and key delete (md-timeline)
 pub mod md_timeline;
+// the object range pins' rebuild the page asks after a take change (md-pick)
+pub mod md_pick;
