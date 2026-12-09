@@ -474,5 +474,9 @@ Kept, with who needs them: the rest of the deletion list above (the motion domai
 and the modules App.jsx, the panels, the fix tools and the agent's motion facts import; `src/motion3` for the old
 motion tool, MCP and `motion-v4`). Unreached now but kept: the Auto Pose solver (`poser/*.js`, `poser/ui/poser-pick.js`,
 `solve-loop.js`, `solve-guard.js`, `pose-ops.js`: an owner decision above keeps Auto Pose; the kernel view draws no
-Auto Pose handles yet) and `motion3/physics-view.js`, `motion3/physics-trail.js` (their test also checks the live
-`motion.physicsOverlay` setting).
+Auto Pose handles yet) and `motion3/physics-view.js`, `motion3/physics-trail.js` (what the physics overlay draws: the
+reference for a kernel-view overlay, which `motion.physicsOverlay` still sets).
+
+After review: `motion/ik.js` `ikControlIsExposed` went too (its only page caller was `motion/ik-exposure.js`; ported as
+`m/motion_ik.rs` `ik_control_is_exposed`, its JS samples kept in the pose traces), with its three checks in
+`test/ik/verify-ik.mjs`; comments naming the deleted components were reworded.

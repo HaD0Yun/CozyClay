@@ -78,8 +78,8 @@ export const DEFAULT_POSE = {
  */
 
 /** Fallback per-root cache of every bone's rest-pose quaternion, used when the
- * caller never mounted PoseHandles (which snapshots into `userData.poseBind`
- * at pose-mode entry, before any drag can move a bone). */
+ * caller never snapshotted `userData.poseBind` at pose-mode entry, before any
+ * drag can move a bone. */
 const bindByRoot = new WeakMap();
 
 function qFromEuler(x, y, z) {
@@ -128,8 +128,8 @@ function qToEuler(q) {
 /**
  * Snapshot the true bind pose, before anything has been applied to the rig.
  *
- * This MUST run while the rig is still untouched. PoseHandles used to be the
- * only writer, and it mounts long after Character's own effect has already
+ * This MUST run while the rig is still untouched. The Pose mode handles used to be
+ * the only writer, and it mounts long after Character's own effect has already
  * applied the default pose -- so the snapshot baked the default's deltas
  * (~90 degrees on the arms) and called them "rest". Everything downstream that
  * expresses a pose as a delta -- capturePose --

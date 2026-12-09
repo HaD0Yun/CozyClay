@@ -1,4 +1,4 @@
-// What the physics overlay draws (src/physics-overlay.js), frame by frame, measured by QA's own functions on the
+// What the physics overlay draws, frame by frame, measured by QA's own functions on the
 // installed take (physics-frames.js takeOut), so the overlay's colours are QA's verdicts:
 //   comAt      the mass-weighted centre of mass (qa/com.js) and its state: "outside" when it sits farther outside
 //              the support polygon than the balance limit (checks.limits.balance, else QA_LIMITS.balance: what

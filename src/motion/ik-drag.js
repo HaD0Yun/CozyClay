@@ -15,7 +15,7 @@ import { ko } from "../locale.js";
  * drag frame (bind-translation reset + absolute slerp on the ramp).
  */
 
-/** The record for the drag in progress. IkHandles has no drag-start callback,
+/** The record for the drag in progress. The IK handles have no drag-start callback,
  * so a record opens on the first solve and closes on drag end; a record left
  * on another frame (a click-sized drag that never ended) is stale and resets. */
 export function ikDragRecord(current, frame) {

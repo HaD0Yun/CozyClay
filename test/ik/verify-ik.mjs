@@ -24,7 +24,6 @@ import {
 	IK_TRACKS,
 	MID_TRACKS,
 	FK_TRACKS,
-	ikControlIsExposed,
 } from "../../src/motion/ik.js";
 import { primeBindPose, applyPose, POSE_BONES, DEFAULT_POSE } from "../../src/poses.js";
 
@@ -51,9 +50,6 @@ check(
 	["hips", "spine", "chest", "neck", "head", "leftShoulder", "rightShoulder"]
 		.every((id) => FK_TRACKS.some((track) => track.id === id)),
 );
-check("a control before the first blocker stays exposed", ikControlIsExposed(2, 2.1, 0.1));
-check("a shallow under-skin control stays exposed", ikControlIsExposed(2, 1.85, 0.16));
-check("a far-side control is hidden", !ikControlIsExposed(2, 1.6, 0.16));
 
 /* Synthetic Mixamo-spelled rig in a T-pose: arms along ±X, legs along -Y,
  * toes forward (+Z) so the character faces +Z. Rig scaled 0.01 (cm → m). */

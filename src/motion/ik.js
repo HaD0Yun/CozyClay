@@ -384,7 +384,7 @@ export const MID_TRACKS = [
 /** FK swing handles: dragging swings the part toward the pointer (rotation
  * only, around the joint itself). `child` gives the bone that defines the
  * swing direction; null means use the bone's own +Y (Mixamo head). Colours
- * follow the FK PoseHandles coding: torso yellow, head purple, arms orange,
+ * follow the FK handle coding: torso yellow, head purple, arms orange,
  * legs blue. */
 export const FK_TRACKS = [
 	{ id: "hips", label: "Hips", bone: "mixamorigHips", child: "mixamorigSpine", color: "#ffd23d", group: "torso", visibilityDepth: 0.34 },
@@ -395,16 +395,6 @@ export const FK_TRACKS = [
 	{ id: "leftShoulder", label: "Left Shoulder", bone: "mixamorigLeftShoulder", child: "mixamorigLeftArm", color: "#ff8a3d", group: "shoulder", visibilityDepth: 0.2 },
 	{ id: "rightShoulder", label: "Right Shoulder", bone: "mixamorigRightShoulder", child: "mixamorigRightArm", color: "#ff8a3d", group: "shoulder", visibilityDepth: 0.2 },
 ];
-
-/** Whether a control centre is close enough to the first visible surface.
- * Centreline controls (torso/head) intentionally have larger allowances than
- * side-specific limbs, so front-facing body controls remain available while
- * the far shoulder/arm/leg is rejected. */
-export function ikControlIsExposed(targetDistance, blockerDistance, visibilityDepth) {
-	if (!Number.isFinite(targetDistance) || targetDistance <= 0) return false;
-	if (!Number.isFinite(blockerDistance)) return true;
-	return targetDistance - blockerDistance <= visibilityDepth;
-}
 
 /** Bone chains per handle, root → effector. Mixamo spelling; the matcher
  * accepts the `mixamorig:` prefix and prefix-less rigs. Shoulder stays out of
