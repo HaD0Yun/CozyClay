@@ -212,6 +212,38 @@ pub fn apply_look(row: &mut Value, look: &Value) {
 	}
 }
 
+/// The look a record written again gets: each of `hidden`, `opacity` and `glow` the script says now (`look`) or said
+/// at the earlier eval (`before`) is the script's (a field it no longer says goes back to the default); any other is
+/// kept as the record holds it (`old`), so a look the page gave a record stays when the script moves or reshapes it,
+/// as `object.set` changes only the fields it is given; a glow said over a glow the page gave merges over it.
+pub fn kept_look(look: &Value, before: &Value, old: &Value) -> Value {
+	let mut fields = Vec::new();
+	for key in ["hidden", "opacity", "glow"] {
+		let said = look.get(key).is_some() || before.get(key).is_some();
+		let v = if said { look.get(key).cloned() } else { old.get(key).cloned() };
+		// a glow the script says over one the page gave merges member by member, as object.set merges a glow over
+		// the record's own
+		let v = match (key, v, old.get(key)) {
+			("glow", Some(now), Some(had)) if before.get(key).is_none() && now.as_obj().is_some() && had.as_obj().is_some() => Some(crate::stage_record::merge(Some(had), &now)),
+			(_, v, _) => v,
+		};
+		if let Some(v) = v {
+			fields.push((key, v));
+		}
+	}
+	Value::obj(fields)
+}
+
+/// `apply_look` on a record written again in place: nothing changes when the script says no look now and said none
+/// before (the record keeps what it holds, as before the set word).
+pub fn apply_look_again(row: &mut Value, look: &Value, before: &Value) {
+	if look.is_null() && before.is_null() {
+		return;
+	}
+	let kept = kept_look(look, before, row);
+	apply_look(row, &kept);
+}
+
 /// What the eval tells of a record's look that the kernel's pictures do not draw (rule 7): a see-through record is
 /// stored as the page stores it, but the kernel's picture chain draws it solid (it does not read `opacity`;
 /// src/pose-fade.js `applyPoseFade` of the record's own opacity is not ported there). None when nothing is to say.

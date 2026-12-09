@@ -467,7 +467,7 @@ fn prepared_recipe(name: &str, line: u32, prepared: Option<&[crate::human::Prepa
 }
 
 #[allow(clippy::too_many_arguments)]
-fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, line: u32, live: Option<String>, notes: &mut Notes, prepared: Option<&[crate::human::Prepared]>) -> KernelResult<bool> {
+fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, before: &Value, line: u32, live: Option<String>, notes: &mut Notes, prepared: Option<&[crate::human::Prepared]>) -> KernelResult<bool> {
 	let effect = crate::run::effects::source_of(t);
 	let light = crate::run::look_words::source_of(t);
 	// a name that was an effect (or a light) and is now another thing, or the other way: its old record goes and a
@@ -487,10 +487,10 @@ fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, lin
 		other => other,
 	};
 	if let Some(effect) = effect {
-		return write_effect(doc, block, name, t, &effect, line, live, notes);
+		return write_effect(doc, block, name, t, before, &effect, line, live, notes);
 	}
 	if let Some(light) = light {
-		return write_light(doc, block, name, t, &light, line, live, notes);
+		return write_light(doc, block, name, t, before, &light, line, live, notes);
 	}
 	let (recipe, footprint, height) = if needs_recipe(t) {
 		prepared_recipe(name, line, prepared, notes)?
@@ -518,7 +518,7 @@ fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, lin
 					row.set(k, n(v));
 				}
 			}
-			crate::look_record::apply_look(row, &t.look);
+			crate::look_record::apply_look_again(row, &t.look, before);
 			block.bind(name, "thing", id);
 			return Ok(false);
 		}
@@ -557,7 +557,7 @@ fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, lin
 /// effect, rotation }` store, placed as given (clamped to the Studio's limits with a note); a name declared again keeps
 /// its record id and the fields the script does not write (a route, a group).
 #[allow(clippy::too_many_arguments)]
-fn write_effect(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, effect: &crate::run::effects::Source, line: u32, live: Option<String>, notes: &mut Notes) -> KernelResult<bool> {
+fn write_effect(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, before: &Value, effect: &crate::run::effects::Source, line: u32, live: Option<String>, notes: &mut Notes) -> KernelResult<bool> {
 	let x = notes.clamp(line, name, "x", t.at[0], -OBJECT_LIMIT, OBJECT_LIMIT)?;
 	let y = notes.clamp(line, name, "y", t.at[1], 0.0, OBJECT_LIMIT)?;
 	let z = notes.clamp(line, name, "z", t.at[2], -OBJECT_LIMIT, OBJECT_LIMIT)?;
@@ -569,7 +569,7 @@ fn write_effect(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, ef
 			for (k, v) in [("name", s(name)), ("x", n(x)), ("y", n(y)), ("z", n(z)), ("rot", n(rot)), ("rotX", n(rot_x)), ("rotZ", n(rot_z)), ("effect", stored)] {
 				row.set(k, v);
 			}
-			crate::look_record::apply_look(row, &t.look);
+			crate::look_record::apply_look_again(row, &t.look, before);
 			block.bind(name, "thing", id);
 			return Ok(false);
 		}
@@ -586,7 +586,7 @@ fn write_effect(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, ef
 /// light, rotation }` store, placed as given (clamped to the Studio's limits with a note); a name declared again keeps
 /// its record id. Its `aim` at a named thing or person is written once every record has its id (`aims_after`).
 #[allow(clippy::too_many_arguments)]
-fn write_light(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, light: &crate::run::look_words::Source, line: u32, live: Option<String>, notes: &mut Notes) -> KernelResult<bool> {
+fn write_light(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, before: &Value, light: &crate::run::look_words::Source, line: u32, live: Option<String>, notes: &mut Notes) -> KernelResult<bool> {
 	let x = notes.clamp(line, name, "x", t.at[0], -OBJECT_LIMIT, OBJECT_LIMIT)?;
 	let y = notes.clamp(line, name, "y", t.at[1], 0.0, OBJECT_LIMIT)?;
 	let z = notes.clamp(line, name, "z", t.at[2], -OBJECT_LIMIT, OBJECT_LIMIT)?;
@@ -604,6 +604,7 @@ fn write_light(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, lig
 	let objects = objects_mut(doc)?;
 	if let Some(id) = &live {
 		if let Some(old) = objects.iter_mut().find(|r| r.get("id").and_then(Value::as_str) == Some(id)) {
+			crate::look_record::apply_look(&mut row, &crate::look_record::kept_look(&t.look, before, old));
 			row.set("id", s(id));
 			for k in ["path", "parent", "attach"] {
 				row.set(k, old.get(k).cloned().unwrap_or(Value::Null));
@@ -1100,7 +1101,12 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 			let decl = run.decls.get(&name).map(|d| d.value.clone());
 			let Some(Rec::Thing(t)) = decl.as_deref().cloned() else { continue };
 			let id = live(doc, &block, &name, "thing");
-			let fresh = write_thing(doc, &mut block, &name, &t, line_of(&name), id, &mut clamp, prepared)?;
+			// the look the declaration said at the earlier eval (a field it said is the script's; crate::look_record)
+			let before = match state.decls.get(&name).map(|d| (*d.value).clone()) {
+				Some(Rec::Thing(was)) => was.look,
+				_ => Value::Null,
+			};
+			let fresh = write_thing(doc, &mut block, &name, &t, &before, line_of(&name), id, &mut clamp, prepared)?;
 			if fresh {
 				out.added.push(name);
 			} else {

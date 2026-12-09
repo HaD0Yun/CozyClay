@@ -934,8 +934,10 @@ stage(preset=, keep=[...], keyLight=(x, y, z), intensity=, warmth=, color=, sky=
 - `set` on any thing (a box, group, part, sculpt, effect or light): `hidden`, `opacity` (0.05..1, refused outside)
   and `glow` as `object.set` / `normalizeSceneObject` store them (`opacity` right after `hidden` and only below 1,
   `glow` after the record's own fields, before `effect`); sets of one declaration merge in order, a glow member by
-  member. A declaration without a set writes the record shown, solid and without glow. A group or a list refuses a
-  member that carries a set. The thing's declared value carries it as `look` (only when said).
+  member. A declaration without a set writes a new record shown, solid and without glow. A record written again keeps
+  each look field the page gave it (the outliner's hide, `object.set`) unless the script says that field now or said
+  it at the earlier eval (then the script's value, or the default when it no longer says it); a glow said over one the
+  page gave merges over it, as `object.set` does. A group or a list refuses a member that carries a set. The thing's declared value carries it as `look` (only when said).
 - `stage` (`cc_lang::run::stage_word`, record `cc_lang::stage_record`): a statement, no name. Per line, the recipe
   (`stage.applyLighting { preset, keep }`, `LIGHTING_RECIPES` ported) then the fields (`stage.set`, merged and
   normalized as `normalizeStage` / `createSceneStage`); lines run in order. Numbers outside an element's range are

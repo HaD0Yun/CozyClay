@@ -120,3 +120,40 @@ fn the_listing_writes_the_lights_looks_and_stage_again() {
 	let fields = |d: &Document| cc_lang::stage_record::STAGE_FIELDS.iter().map(|k| d.scene().unwrap().path(&["stage", k]).map(Value::to_json).unwrap_or_default()).collect::<Vec<_>>();
 	assert_eq!(fields(&fresh), fields(&doc), "{listing}");
 }
+
+/// A look the page gave a record (the outliner's hide, object.set glow or opacity) stays when the script writes the
+/// record again without saying that field, as it stayed before the set word existed; a field the script says, or said
+/// at the earlier eval, is the script's.
+#[test]
+fn a_look_the_page_gave_stays_unless_the_script_says_it() {
+	for form in [Form::Human, Form::Box] {
+		let mut doc = Document::new_project(form);
+		run(&mut doc, "t = box(0.6, 0.4, 0.5, at=(1, 0))").unwrap();
+		let objects = doc.scene_mut().unwrap().get_mut("objects").unwrap().as_arr_mut().unwrap();
+		let t = objects.iter_mut().find(|o| o.get("name").and_then(Value::as_str) == Some("t")).unwrap();
+		t.set("hidden", Value::Bool(true));
+		t.set("glow", json(r##"{"color":"#ff0000","intensity":7,"halo":2}"##));
+		run(&mut doc, "t = box(0.6, 0.4, 0.5, at=(2, 0))").unwrap();
+		let t = row(&doc, "t");
+		assert_eq!(t.get("x").and_then(Value::as_f64), Some(2.0));
+		assert_eq!(t.get("hidden").and_then(Value::as_bool), Some(true), "{form:?}");
+		assert_eq!(t.get("glow").unwrap().to_json(), r##"{"color":"#ff0000","intensity":7,"halo":2}"##);
+	}
+	let mut doc = Document::new_project(Form::Human);
+	run(&mut doc, "t = box(0.6, 0.4, 0.5) | set(opacity=0.4)").unwrap();
+	let objects = doc.scene_mut().unwrap().get_mut("objects").unwrap().as_arr_mut().unwrap();
+	objects.iter_mut().find(|o| o.get("name").and_then(Value::as_str) == Some("t")).unwrap().set("hidden", Value::Bool(true));
+	// the script now says a glow and no longer its opacity: hidden stays the page's, opacity goes, glow is written
+	run(&mut doc, "t = box(0.6, 0.4, 0.5) | set(glow=\"#00ff00\")").unwrap();
+	let t = row(&doc, "t");
+	assert_eq!(t.get("hidden").and_then(Value::as_bool), Some(true));
+	assert!(t.get("opacity").is_none());
+	assert_eq!(t.path(&["glow", "color"]).and_then(Value::as_str), Some("#00ff00"));
+	// a glow said over one the page gave merges over it, as object.set merges it
+	let mut doc = Document::new_project(Form::Human);
+	run(&mut doc, "t = box(0.6, 0.4, 0.5)").unwrap();
+	let objects = doc.scene_mut().unwrap().get_mut("objects").unwrap().as_arr_mut().unwrap();
+	objects.iter_mut().find(|o| o.get("name").and_then(Value::as_str) == Some("t")).unwrap().set("glow", json(r##"{"color":"#112233","intensity":5,"halo":1}"##));
+	run(&mut doc, "t = box(0.6, 0.4, 0.5) | set(glow=\"#00ff00\")").unwrap();
+	assert_eq!(row(&doc, "t").get("glow").unwrap().to_json(), r##"{"color":"#00ff00","intensity":5,"halo":1}"##);
+}
