@@ -14,6 +14,7 @@ import { kernelCanvas } from "./view-canvas.js";
 import { pageReady, readChrome, readDoc, readSetup, readStart, readState } from "./view-page.js";
 import { pageAdapter } from "./page-adapter.js";
 import { installAll } from "./bind/index.js";
+import { installPoseKernel } from "./pose-kernel.js";
 
 let installs = 0;
 
@@ -113,12 +114,36 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 			if (locked()) document.exitPointerLock();
 		}
 	};
+	// Pose mode's handles (crate cc-viewport pose.rs through pose-kernel.js): true when they took the event
+	let posing = null, poseHeld = false;
+	const posePointer = shaped => {
+		let answer;
+		try { answer = kernel.view("pose.event", { view, events: [shaped] }); }
+		catch (error) { failed = String(error?.message ?? error); return false; }
+		if (answer.focus !== undefined) globalThis.__cozyclayPoseFocus = answer.focus;
+		if (answer.finished) {
+			try { posing.finishDrag(answer.finished.solves, answer.pose?.targets ?? null); }
+			catch (error) { failed = String(error?.message ?? error); console.warn("kernel view: the pose edit did not reach the kernel", error); globalThis.__cozyclay?.notify?.(error.message); }
+		}
+		const taken = answer.consumed || poseHeld || answer.held;
+		poseHeld = answer.held;
+		if (answer.solves?.length || answer.focus !== undefined || answer.finished) repaint();
+		// a move the handles did not take still reaches the view (hover, the cursor)
+		return shaped.type === "mouseMoved" ? taken && answer.held : taken;
+	};
 	const onPointer = event => {
 		if (!opened) return;
 		if (event.type === "pointermove" && locked() && at) at = { x: at.x + (event.movementX || 0), y: at.y + (event.movementY || 0) };
 		else at = { x: event.clientX, y: event.clientY };
 		const shaped = viewEvent(event, at);
 		if (!shaped) return;
+		// Pose mode (pose-kernel.js): the handles take the pointer first; a press they took, and the drag it starts,
+		// do not reach the camera controls (posestudio.jsx stopImmediatePropagation)
+		if (posing?.open() && posePointer(shaped)) {
+			if (event.type === "pointerdown") { try { canvas.setPointerCapture(event.pointerId); } catch { /* the pointer is gone */ } }
+			if (event.type === "pointerup" && canvas.hasPointerCapture?.(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+			return;
+		}
 		if (event.type === "pointerdown") {
 			pressDoc ??= text(last?.doc);
 			try { canvas.setPointerCapture(event.pointerId); } catch { /* the pointer is gone */ }
@@ -135,6 +160,7 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 	const onKey = event => {
 		const shaped = viewEvent(event);
 		if (!shaped) return;
+		if (posing?.open() && shaped.type === "rawKeyDown" && shaped.code === "Escape") posePointer(shaped);
 		const before = text(last?.doc);
 		send([...playhead(), shaped]);
 		// a key's edit (Delete, Ctrl+D, undo): App's own key handler runs after this capture listener and may make the
@@ -196,6 +222,12 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 			opened = true; frame = state?.frame ?? frameNow(); failed = null; moves = []; laidOut = text(layoutNow());
 			answered(answer.state);
 			unbind ??= installAll({ view, appContext, call: async (method, params = {}) => kernel.view(method, { view, ...params }) });
+			if (appContext && !posing) {
+				const unpose = installPoseKernel({ appContext, kernel, view, doc: d => hook.doc(d), repaint });
+				posing = appContext.poseKernel;
+				const unbindRest = unbind;
+				unbind = () => { unpose(); posing = null; unbindRest?.(); };
+			}
 			return answer.state;
 		},
 		/** A camera of the session (`editor`, `active`, `shot`, `plan`), as window.__cozyclay hands it out. */
@@ -215,7 +247,11 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		doc: doc => { if (!opened) return null; const state = kernel.view("view.doc", { view, doc }).state; answered(state); return state; },
 		/** Paints the session now with the kernel's renderer; answers the paint's record (sign, size, report) or the failure. */
 		paint: async () => (gpu && opened ? painter.paintNow() : { last: null, failed: gpuFailed ?? "the session is not open", paints: 0 }),
-		/** Resolves when no paint is in flight. */
+		/** Pose mode (App.jsx: ikMode, the active character, the playhead): { on, active, frame }. */
+		pose: opts => posing?.mode(opts),
+		/** Pose mode's state in the viewport module (null: closed). */
+		poseState: () => (posing?.open() ? kernel.view("pose.state", { view }) : null),
+				/** Resolves when no paint is in flight. */
 		painted: () => painter.idle(),
 		info: () => ({ opened, inputs, frame, failed, gpu, gpuFailed, canvas: painter.info(), mounted: "kernel" }),
 		kernel,

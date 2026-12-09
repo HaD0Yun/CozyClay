@@ -703,10 +703,14 @@ impl Editor {
 	/// in preview (Fix mode off) and what the drag told the user.
 	pub fn outcome(self) -> Outcome {
 		let pending = self.m.ctl.pending_ik_edit.is_some();
+		let range = match &self.m.ctl.pending_ik_edit {
+			Some(p) => Value::obj(vec![("startFrame", Value::Num(p.start_frame)), ("endFrame", Value::Num(p.end_frame))]),
+			None => Value::Null,
+		};
 		let after = self.m.domain.read();
 		let timeline = TIMELINE.with(|t| t.borrow_mut().take()).unwrap_or(Timeline { frame_count: 0.0, shots: TVal::Null, frames: Vec::new(), changed: false });
 		let told = Value::Arr(super::drag::told().into_iter().map(|t| Value::Arr(t.into_iter().map(Value::Str).collect())).collect());
-		let receipt = Value::obj(vec![("ok", Value::Bool(true)), ("code", Value::Null), ("message", Value::Null), ("output", Value::obj(vec![("pending", Value::Bool(pending)), ("told", told)]))]);
+		let receipt = Value::obj(vec![("ok", Value::Bool(true)), ("code", Value::Null), ("message", Value::Null), ("output", Value::obj(vec![("pending", Value::Bool(pending)), ("range", range), ("told", told)]))]);
 		if Arc::ptr_eq(&self.before, &after) && !timeline.changed {
 			return Outcome { receipt, root: None, changed: Vec::new() };
 		}

@@ -1115,7 +1115,8 @@ export default function App() {
 	// A capsule figure (no rig) or an imported character (no IK) gets its own reason rather than
 	// the "load a character" one, which would read as a loading problem.
 	const activeCapabilities = characterCapabilities(activeChar);
-	const poseRefusal = !activeCapabilities.pose ? capabilityRefusal(activeChar, "pose", isKo, isZh) : ikChains ? null : ko("Load a character to pose it — Pose mode edits its rig with IK", "인물을 불러와야 포즈를 잡을 수 있어요 — 포즈 모드는 IK로 리그를 편집합니다", "加载角色后才能摆姿势 — 姿势模式用 IK 编辑其骨骼");
+	// the page switch: the kernel's Pose mode resolves the rig itself (src/kernel/pose-kernel.js); its refusal is its own toast
+	const poseRefusal = !activeCapabilities.pose ? capabilityRefusal(activeChar, "pose", isKo, isZh) : ikChains || KERNEL_VIEW ? null : ko("Load a character to pose it — Pose mode edits its rig with IK", "인물을 불러와야 포즈를 잡을 수 있어요 — 포즈 모드는 IK로 리그를 편집합니다", "加载角色后才能摆姿势 — 姿势模式用 IK 编辑其骨骼");
 	// #1048: one rigged character is selected and posed; otherwise Pose points at what to do next.
 	// Keep the Outliner in step so its selection effect cannot restore the
 	// capsule while the fallback waits for the selected rig's IK chains.
@@ -1150,6 +1151,22 @@ export default function App() {
 	useEffect(() => {
 		if ((workflowMode === "pose") !== ikMode) toggleIkMode();
 	}, [workflowMode]);
+	// the page switch: Pose mode, the active character and the playhead reach the kernel's Pose mode (view-shadow.js,
+	// pose-kernel.js); its Fix mode off preview is the one the Rig Control panel shows
+	const [, setKernelPoseTick] = useState(0);
+	useEffect(() => {
+		if (!KERNEL_VIEW) return undefined;
+		appContext.onPoseKernel = () => setKernelPoseTick(n => n + 1);
+		return () => { appContext.onPoseKernel = null; };
+	}, [appContext]);
+	useEffect(() => {
+		if (!KERNEL_VIEW) return;
+		globalThis.__cozyclayKernelView?.pose?.({ on: Boolean(ikMode), active: activeChar?.id ?? null, frame: tlFrame });
+	}, [ikMode, activeChar?.id, tlFrame]);
+	const kernelPose = KERNEL_VIEW ? appContext.poseKernel ?? null : null;
+	const shownPendingIkEdit = kernelPose ? kernelPose.pending() : pendingIkEdit;
+	const applyShownPendingIkEdit = kernelPose ? () => kernelPose.applyPending() : applyPendingIkEdit;
+	const cancelShownPendingIkEdit = kernelPose ? () => kernelPose.cancelPending() : cancelPendingIkEdit;
 	// ...and whatever else ends IK (a take starting playback, the rig going
 	// away) hands the operator back to Motion instead of a dead Pose mode.
 	useEffect(() => {
@@ -4436,7 +4453,7 @@ export default function App() {
 		setTlFrame, tlFrameCount,
 		tlFrame, isRigSelection, ikChains, ikFocus, footSnap, poseObjectOpacity, setPoseObjectOpacity, capturePoseImage,
 		ikEditTool, setIkEditTool, ikSolve, ikDragEnd, ikTick, autoKey, setAutoKey, ikMoveKeyframe, handFingers, fingerEditing, setFingerEdit,
-		pendingIkEdit, applyPendingIkEdit, cancelPendingIkEdit,
+		pendingIkEdit: shownPendingIkEdit, applyPendingIkEdit: applyShownPendingIkEdit, cancelPendingIkEdit: cancelShownPendingIkEdit,
 		rangePins, rangePinResiduals, rangePinSelection, rangePinPartPick,
 		rangePinPreview, setRangePinSelection, setRangePinPartPick, previewRangePinDraft, applyRangePinDraft,
 		deleteRangePin, hasEnvSheet, environment, style, environmentImage,
