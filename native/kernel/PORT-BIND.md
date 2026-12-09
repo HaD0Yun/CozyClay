@@ -289,8 +289,9 @@ Wiring left to the join (files the lane does not own):
   crane handlers in the DOM's order (press: the gizmos and the ruler on the window's capture phase, then CraneHandles on
   the canvas's capture phase, the sun, ObjectPathHandles; release with a second click: the route's dblclick, else the
   crane's; Delete: the route's capture listener before the camera, the crane's after it); `dotClaims` and `claimsPress`
-  ask the route and crane marks; `Handles` holds `crane_selected_index`, the stage drag, the character gizmo's own hover
-  and the ruler (`measure`). `Studio::set_viewport_tool` sets the tools (the page side is a patch, below).
+  ask the route and crane marks; `Handles` holds the selected crane mark (`crane_selected`, read through
+  `crane_selected_index(doc, frame)`: App.jsx releases it when the focus leaves the camera and when the active shot or
+  its crane changes), the stage drag, the character gizmo's own hover and the ruler (`measure`). `Studio::set_viewport_tool` sets the tools (the page side is a patch, below).
 - `Studio::shot_scene` reads the cast through `stage_canvas_rigs::playback_shot_scene` (bind-playback's
   `session-shot-scene.patch`, applied).
 - Measures (`tools/oracle/bind/session-compare.mjs`; examples `page-list`, `stage-replay`, `session-replay`):
@@ -303,3 +304,5 @@ Wiring left to the join (files the lane does not own):
   use `session::pick_draw` (`view.pick` does not cast the furniture). Not drawn by the session: the view ghosts, the
   draft ghost and the physics overlay (motion3's rig, skin and physics numbers), the inset's second draw, the sculpt
   part gizmo (no sculpt mode in the session), the waypoint path preview (the timeline's waypoint toggle).
+- Removed with the wiring: each slot's own `draw` (the session reads `furniture::mounted`), `crane_marks::join`, the
+  empty `furniture/sculpt_part_gizmo.rs` slot and the `SculptPartGizmo` and `ShotInset` kinds (nothing drew them).

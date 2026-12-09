@@ -50,7 +50,7 @@ impl StageCtx {
 			rail,
 			route,
 			path_point_index: s.handles.path_point_index,
-			crane_selected_index: s.handles.crane_selected_index,
+			crane_selected_index: s.handles.crane_selected_index(&s.doc, s.frame),
 			mode: if s.handles.mode.is_empty() { "move".into() } else { s.handles.mode.clone() },
 			preview: false,
 			look_through: s.look_through_shot,

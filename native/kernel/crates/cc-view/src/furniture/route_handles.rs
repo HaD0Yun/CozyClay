@@ -9,7 +9,6 @@
 //! pointer's: a still session has none.
 use super::shot_ghost::stage_ctx::StageCtx;
 use super::shot_ghost::stage_graph::*;
-use super::{Ctx, Furniture};
 use crate::page::session::Studio;
 use crate::scene::object_path::{self as op, ObjectPath, P3};
 use crate::scene::three_geometry as tg;
@@ -169,6 +168,3 @@ pub fn stage(studio: &Studio) -> Stage {
 	handles(sc.route.as_ref(), sc.path_point_index.map(|i| i as usize), enabled, &sc.mode, studio.eye.cam.position, &Pointer::default())
 }
 
-pub fn draw(ctx: &Ctx) -> Furniture {
-	stage(ctx.studio).finish().0
-}

@@ -9,7 +9,7 @@
 //! The stage furniture's shared parts are declared here (the map's `furniture/mod.rs` names only the slots; the join
 //! moves these declarations there): `stage_graph` (the nodes of a component as meshes and oracle records),
 //! `stage_ctx` (what the stage furniture reads of a session), `stage_oracle` (the lane's measure, tests only).
-use super::{Ctx, Furniture};
+use super::Furniture;
 use crate::page::session::Studio;
 use crate::scene::three_geometry as tg;
 use crate::scene::three_object::{Graph, Node};
@@ -83,6 +83,3 @@ pub fn props(studio: &Studio) -> GhostProps {
 	GhostProps { position: cam.position, quaternion: cam.quaternion, fov_deg: sc.fov_deg, aspect: sc.shot_aspect, visible: !studio.look_through_shot, selected: sc.shot_camera_selected }
 }
 
-pub fn draw(ctx: &Ctx) -> Furniture {
-	ghost(&props(ctx.studio)).finish().0
-}

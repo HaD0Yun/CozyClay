@@ -1,7 +1,7 @@
 //! The viewport's editor furniture (PORT-BIND.md): what the Studio draws over the document that is not the document
 //! (gizmos and their pick proxies, the key-light puck, the plan board, the shot camera's ghost and inset, crane marks,
-//! route and rail handles, the sculpt part gizmo, the held-object edit, the measurement). One slot file per kind, each
-//! owned by one bind lane; each answers the meshes it adds to the viewport's draw (a `Fragment`, drawn by the scene
+//! route and rail handles, the held-object edit, the measurement). One slot file per kind, each owned by one bind
+//! lane; each builds the meshes it adds to the viewport's draw (a `Fragment`, drawn by the scene
 //! pass with depth as the JS draws them) and the overlays it lays on the picture (`frame::Overlay`, with pick ids).
 //!
 //! The JS original is the specification for each kind (the file named in its slot). [`mounted`] answers the
@@ -24,7 +24,6 @@ pub mod measurement;
 pub mod plan_board;
 pub mod rail_handles;
 pub mod route_handles;
-pub mod sculpt_part_gizmo;
 pub mod shot_ghost;
 pub mod shot_inset;
 
@@ -39,8 +38,6 @@ pub enum Kind {
 	Gizmo,
 	/// stage-editor-gizmos.jsx key light (`keyLightPick`). Lane bind-furniture-edit.
 	KeyLightPuck,
-	/// sculpt-part-gizmo.jsx, sculpt-part-outline.jsx. Lane bind-furniture-edit.
-	SculptPartGizmo,
 	/// held-object-edit.jsx. Lane bind-furniture-edit.
 	HeldObject,
 	/// viewport-measurement.jsx. Lane bind-furniture-edit.
@@ -49,8 +46,6 @@ pub enum Kind {
 	PlanBoard,
 	/// stage-editor-gizmos.jsx ShotCameraGhost (`shotCameraPick`). Lane bind-furniture-stage.
 	ShotGhost,
-	/// dualview.jsx inset of the shot camera. Lane bind-furniture-stage.
-	ShotInset,
 	/// crane-turn-rings.jsx, CraneHandles (`craneIndex`, `craneRing`). Lane bind-furniture-stage.
 	CraneMarks,
 	/// ObjectPathHandles, route-owner.js (`pathIndex`, `pathRing`). Lane bind-furniture-stage.

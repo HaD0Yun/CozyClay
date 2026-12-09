@@ -15,7 +15,6 @@
 use super::route_handles::{as_path, route_points};
 use super::shot_ghost::stage_ctx::StageCtx;
 use super::shot_ghost::stage_graph::*;
-use super::{Ctx, Furniture};
 use crate::page::session::Studio;
 use crate::scene::js;
 use crate::scene::object_path as op;
@@ -593,7 +592,3 @@ pub fn stages(studio: &Studio) -> Vec<Stage> {
 	vec![board(&props(studio), &BoardPointer::default())]
 }
 
-/// Nothing until the session shows the plan pane (only the plan camera draws PLAN_LAYER).
-pub fn draw(_ctx: &Ctx) -> Furniture {
-	Furniture::default()
-}

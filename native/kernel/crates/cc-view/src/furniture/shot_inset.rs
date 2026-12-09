@@ -9,10 +9,9 @@
 //! the same draw list drawn again by the same pass graph with the inset's camera and layers into its own target,
 //! then laid on the main picture as an `Overlay::Image` at the inset's rectangle. This slot answers what that
 //! second draw is (`inset`): the pane, the camera, which furniture it carries. Drawing it is the page binder's
-//! (cc-viewport paint.rs, lane bind-input: a slot cannot render); until the binder draws it, `draw` adds nothing.
+//! (cc-viewport paint.rs, lane bind-input: a slot cannot render); until the binder draws it, the session draws no inset.
 use super::plan_board;
 use super::shot_ghost::stage_graph::Stage;
-use super::{Ctx, Furniture};
 use crate::page::session::Studio;
 use crate::types::CamState;
 use cc_doc::json::Value;
@@ -56,6 +55,3 @@ pub fn record(studio: &Studio) -> Value {
 	])
 }
 
-pub fn draw(_ctx: &Ctx) -> Furniture {
-	Furniture::default()
-}

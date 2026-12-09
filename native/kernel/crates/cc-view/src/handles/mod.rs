@@ -44,6 +44,35 @@ pub mod viewport_tools;
 #[cfg(test)]
 mod check;
 
+#[cfg(test)]
+mod crane_scope_check {
+	use super::*;
+
+	fn doc(crane_b: bool) -> Value {
+		let crane = r#"{"points":[{"t":0,"height":1},{"t":0.5,"height":2},{"t":1,"height":1}]}"#;
+		let b = if crane_b { crane } else { "null" };
+		cc_doc::json::parse(&format!(r#"{{"scene":{{"shotDocument":{{"shots":[{{"id":"a","startFrame":0,"endFrame":9,"camera":{{"craneHeight":{crane}}}}},{{"id":"b","startFrame":10,"endFrame":19,"camera":{{"craneHeight":{b}}}}}]}}}}}}"#)).unwrap()
+	}
+
+	// App.jsx: `if (id !== "camera") setCraneSelectedIndex(null)` in selectHierarchy, and the effect on
+	// `[activeShot?.id, craneActive]`
+	#[test]
+	fn crane_mark_selection_resets_as_the_page_does() {
+		let mut d = doc(true);
+		let mut h = Handles::default();
+		h.crane_selected = Some((1, crane_scope(&d, 3)));
+		assert_eq!(h.crane_selected_index(&d, 5), Some(1));
+		assert_eq!(h.crane_selected_index(&d, 12), None, "another shot");
+		h.select_hierarchy("camera", &mut d);
+		assert_eq!(h.crane_selected_index(&d, 5), Some(1), "the camera keeps it");
+		h.select_hierarchy("props", &mut d);
+		assert_eq!(h.crane_selected_index(&d, 5), None, "any other focus releases it");
+		let d2 = doc(false);
+		h.crane_selected = Some((1, crane_scope(&d2, 15)));
+		assert_eq!(h.crane_selected_index(&doc(true), 15), None, "the shot's crane appeared");
+	}
+}
+
 use edits::{Owner, OwnerHistory};
 use object_gizmo::{Drag, Gizmo};
 use stage_editor_gizmos::PuckDrag;
@@ -103,8 +132,9 @@ pub struct Handles {
 	pub clips: Vec<(String, Value)>,
 	/// The right button flies the camera (App.jsx `flyingRef`): keys are the camera's.
 	pub flying: bool,
-	/// The shots domain's `craneSelectedIndex`: the crane mark CraneHandles selected.
-	pub crane_selected_index: Option<usize>,
+	/// The shots domain's `craneSelectedIndex`: the crane mark CraneHandles selected, with the active shot and crane it
+	/// was selected under ([`crane_scope`]: App.jsx resets it when either changes).
+	pub crane_selected: Option<(usize, String)>,
 	/// A route or crane mark drag ObjectPathHandles or CraneHandles holds (`dragRef.current`).
 	pub stage_drag: Option<StageDrag>,
 	/// viewport-tools.js `measure` and ViewportMeasurement's `points` (one viewport per page).
@@ -307,6 +337,10 @@ impl Handles {
 			// App.jsx: a point index belongs to one object's route
 			self.path_point_index = None;
 		}
+		// moving the focus anywhere but the camera releases the crane dot too
+		if id != "camera" {
+			self.crane_selected = None;
+		}
 		self.selected = id.to_string();
 		if let Some(char_id) = id.strip_prefix("character:") {
 			if self.active_character.as_deref() != Some(char_id) {
@@ -314,6 +348,13 @@ impl Handles {
 			}
 			self.active_character = Some(char_id.to_string());
 		}
+	}
+
+	/// `craneSelectedIndex` now: the selected crane mark while the active shot and its crane are the ones it was
+	/// selected under (App.jsx's effect on `[activeShot?.id, craneActive]` sets it to null).
+	pub fn crane_selected_index(&self, doc: &Value, frame: u32) -> Option<usize> {
+		let scope = crane_scope(doc, frame);
+		self.crane_selected.as_ref().filter(|(_, s)| *s == scope).map(|(i, _)| *i)
 	}
 
 	/// The character gizmo's hovered handle while its scope (selection, tool) holds.
@@ -700,6 +741,21 @@ pub struct StageInput {
 	pub mode: String,
 	pub editor: CamState,
 	pub on: bool,
+	/// [`crane_scope`] at this input.
+	pub crane_scope: String,
+}
+
+/// What `craneSelectedIndex` belongs to: the active shot's id and whether its camera has a crane (`craneActive`).
+pub fn crane_scope(doc: &Value, frame: u32) -> String {
+	let shots = doc.path(&["scene", "shotDocument", "shots"]).and_then(Value::as_arr).unwrap_or(&[]);
+	let idx = crate::camera::cuts::shot_index_at_frame(shots, frame as f64);
+	let Some(shot) = usize::try_from(idx).ok().and_then(|i| shots.get(i)) else { return String::new() };
+	let crane = crate::camera::camera_block::create_camera_block(shot.get("camera").unwrap_or(&Value::Null)).crane_height.is_some();
+	format!("{}\u{0}{crane}", shot.get("id").map(Value::to_json).unwrap_or_default())
+}
+
+fn crane_index(st: &StageInput, h: &Handles) -> Option<usize> {
+	h.crane_selected.as_ref().filter(|(_, s)| *s == st.crane_scope).map(|(i, _)| *i)
 }
 
 /// A drag of the stage's marks.
@@ -724,7 +780,7 @@ fn crane_ctx<'a>(st: &'a StageInput, h: &Handles, pane: &[f64; 4]) -> Option<sta
 		return None;
 	}
 	let (rail, marks) = (st.rail.as_ref()?, st.marks.as_ref()?);
-	Some(stage_editor_gizmos::CraneCtx { rail, marks, controls: st.controls.as_deref(), selected: h.crane_selected_index, mode: &st.mode, view: &st.editor, pane: *pane })
+	Some(stage_editor_gizmos::CraneCtx { rail, marks, controls: st.controls.as_deref(), selected: crane_index(st, h), mode: &st.mode, view: &st.editor, pane: *pane })
 }
 
 /// `dotClaims` for the stage's marks: a route or crane dot under the pointer (`pathIndex`, `craneIndex`).
@@ -746,8 +802,8 @@ fn crane_press(st: &StageInput, h: &mut Handles, pane: &[f64; 4], x: f64, y: f64
 	if !taken {
 		return false;
 	}
-	if select.is_some() {
-		h.crane_selected_index = select;
+	if let Some(i) = select {
+		h.crane_selected = Some((i, st.crane_scope.clone()));
 	}
 	h.stage_drag = drag.map(StageDrag::Crane);
 	true
@@ -827,7 +883,7 @@ fn stage_double(st: &StageInput, h: &mut Handles, ctx: &mut HandleCtx, x: f64, y
 		let mut next = rows;
 		next.insert(add.index, Value::obj(row));
 		apply_crane(ctx.doc, ctx.frame, None, Some(next));
-		h.crane_selected_index = Some(add.index);
+		h.crane_selected = Some((add.index, st.crane_scope.clone()));
 	}
 }
 
@@ -867,7 +923,7 @@ fn crane_key(st: &StageInput, h: &mut Handles, ctx: &mut HandleCtx) -> bool {
 		rows.remove(index);
 	}
 	apply_crane(ctx.doc, ctx.frame, None, Some(rows));
-	h.crane_selected_index = None;
+	h.crane_selected = None;
 	true
 }
 

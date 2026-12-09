@@ -116,6 +116,7 @@ impl Studio {
 			mode: sc.mode,
 			editor: self.eye.cam.clone(),
 			on: !sc.preview && !sc.look_through,
+			crane_scope: handles::crane_scope(&self.doc, self.frame),
 		}
 	}
 
