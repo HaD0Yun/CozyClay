@@ -918,3 +918,49 @@ the document from above, drawn by the pictures cozykernel installs (cc-gpu), fra
 fitted to (`cc-kernel/src/plan.rs`); the sheet's layout is `cc-kernel/src/sheet.rs`. The notMeasured rows now say the
 plan draws what the other pictures draw ("the plan does not draw it" is gone). See CONTRACT.md and PORT-BIND.md,
 "Lane plan-picture".
+
+## 18 Lights, looks and the stage in the scene language (lane lang-span)
+
+The page path's agent sets, with its object and stage tools, what the kernel arm's language could not say. Of every
+tool and option of this tree's page agent (722 rows, the lane's measure), 68 rows were gaps with a document field the
+page stores; three general words close them, each field
+under the page's own name (rules 1, 5; in a box project none is a word, so a box script runs as before):
+
+```
+l = light(point | spot | directional, at=(x, z) | (x, y, z) | thing, turn=deg | (rx, ry, rz), color=, intensity=,
+          range=, angle=, softness=, shadow=, flicker=, aim=(x, y, z) | thing | person)
+t | set(hidden=, opacity=, glow=None | colour | (colour, intensity, halo))
+stage(preset=, keep=[...], keyLight=(x, y, z), intensity=, warmth=, color=, sky=, skyTop=, ambient=, hemiSky=,
+      hemiGround=, fill=, fog=, exposure=, shadowSoftness=, envLight=, ao=, hdr=, hdrRotation=, hdrIntensity=,
+      hdrBackground=, floor=, environment=, style=, hasEnvSheet=, shotAspect=, cameraPresetId=, sensorId=)
+```
+
+- `light` (`cc_lang::run::look_words`, record `cc_lang::look_record`): the row of `object.add { kind: "<type>-light",
+  name, placement }` then `object.set { light, rotation }`, key for key and in key order, except `id` (`light-k<n>`).
+  Without a height it hangs at the page's `placeY` (1.5, 3, 6 m). `aim=` a thing or a person is written `{ id }` of
+  its record once every record of the eval has one. A directional intensity above 4 is clamped as the page clamps it,
+  with a note. In the script it is a thing of no size, as an effect; a group does not hold it; `color()` refuses it.
+- `set` on any thing (a box, group, part, sculpt, effect or light): `hidden`, `opacity` (0.05..1, refused outside)
+  and `glow` as `object.set` / `normalizeSceneObject` store them (`opacity` right after `hidden` and only below 1,
+  `glow` after the record's own fields, before `effect`); sets of one declaration merge in order, a glow member by
+  member. A declaration without a set writes a new record shown, solid and without glow. A record written again keeps
+  each look field the page gave it (the outliner's hide, `object.set`) unless the script says that field now or said
+  it at the earlier eval (then the script's value, or the default when it no longer says it); a glow said over one the
+  page gave merges over it, as `object.set` does. A group or a list refuses a member that carries a set. The thing's declared value carries it as `look` (only when said).
+- `stage` (`cc_lang::run::stage_word`, record `cc_lang::stage_record`): a statement, no name. Per line, the recipe
+  (`stage.applyLighting { preset, keep }`, `LIGHTING_RECIPES` ported) then the fields (`stage.set`, merged and
+  normalized as `normalizeStage` / `createSceneStage`); lines run in order. Numbers outside an element's range are
+  refused at the line (as `patch_elements` refuses them; `stage.set` would clamp); `None` for a nullable field and an
+  empty text are taken (as `stage.set` takes them; `patch_elements` refuses them). An `hdr` id the page's normalizer
+  drops is stored as none with a note (the page's dropped path). The eval tells the stage it then holds.
+- `inspect` writes each light as `light(...)` with its options, a written line (light, effect, sculpt) with its
+  `| set(...)`, and after `timeline(...)` one `stage(...)` line of every field that differs from the default stage
+  (after its recipe); running the listing again writes the same records and stage fields.
+- What the pictures draw (rule 7): the kernel's shot pictures, sheets and videos draw lights, hidden records, glows
+  and the stage (measured by changed pixels of a shot frame); they do not read a record's `opacity`, and the eval says
+  so for each see-through record (`look_record::look_told`).
+- Not said, with the reason (inventory `gap` rows): an object shown or hidden over a span of frames (the page stores
+  it only as a switch channel of a character's take, written by the motion tools; no document field outside a take,
+  so a scene word would be behaviour the page does not have); text objects; kits; imported files; rail and follow
+  cameras; a key's ease; a person's hidden, model, subject and identity picture; grasp sockets; a shot caption and
+  target model; the location picture; `collisionPolicy: avoid`.
