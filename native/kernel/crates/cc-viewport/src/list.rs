@@ -269,6 +269,21 @@ pub fn gpu_list(draw: &SceneDraw, scene: &Value) -> (DrawList, Report) {
 				count(&mut report.sculpt_missing, "no owner object");
 			}
 		}
+		// a primitive with a surface preset (primitive-look.js usePrimitiveLook): lookMaterial over the record's own
+		// fields, as a sculpt part's over the part's
+		if part.is_none() && !item.materials.is_empty() && item.materials.iter().all(|m| matches!(&src.materials[m.0 as usize], Material::Program { program, .. } if program == "src/material-look.js#lookMaterial")) {
+			if let Some(o) = object_id.as_deref().and_then(|id| sculpts.object(id)) {
+				let renderer = o.get("renderer").and_then(Value::as_str).unwrap_or("");
+				let field = |k: &str| o.get(k).cloned().unwrap_or(Value::Null);
+				let mut fields = vec![("material".to_string(), field("material")), ("finish".to_string(), field("finish")), ("color".to_string(), field("color")), ("side".to_string(), Value::Num(if renderer == "plane" { 2.0 } else { 0.0 }))];
+				if let Some(size) = cc_gpu::material_look::primitive_size(renderer) {
+					fields.push(("size".to_string(), Value::Arr(size.iter().map(|x| Value::Num(*x)).collect())));
+				}
+				// the record's own material, not a sculpt's clone (see `material`)
+				fields.push(("primitiveLook".to_string(), Value::Bool(true)));
+				part = Some(Value::Obj(fields));
+			}
+		}
 		// applySculptColours runs only when buildSculptGroup is given no materialFor (sculpt-geometry.js 155): under
 		// auto colour (autoFlat) the part keeps no gradient and no instance tint
 		if !item.materials.iter().all(|m| matches!(&src.materials[m.0 as usize], Material::Program { program, .. } if program == "src/material-look.js#lookMaterial")) {
@@ -286,7 +301,17 @@ pub fn gpu_list(draw: &SceneDraw, scene: &Value) -> (DrawList, Report) {
 				continue;
 			}
 			let tint = vertex_colors || instances.as_ref().is_some_and(|i| i.2.is_some());
-			let m = material(&src.materials[mid.0 as usize], &kind, info, part.as_ref(), tint, vertex_colors, &mut list.textures, &mut patterns, &mut report);
+			let mut m = material(&src.materials[mid.0 as usize], &kind, info, part.as_ref(), tint, vertex_colors, &mut list.textures, &mut patterns, &mut report);
+			// pose-fade.js applyPoseFade: a record's own opacity on its meshes (cc-view marks them `objectOpacity`)
+			if let Material::Program { uniforms, .. } = &src.materials[mid.0 as usize] {
+				if let Some(Param::Float(own)) = uniform(uniforms, "objectOpacity") {
+					if let Material::Standard { base, .. } | Material::Physical { base, .. } | Material::Basic { base, .. } | Material::Normal { base, .. } | Material::Matcap { base, .. } | Material::Program { base, .. } = &mut m {
+						base.transparent = true;
+						base.opacity *= *own;
+						base.depth_write = false;
+					}
+				}
+			}
 			list.materials.push(m);
 			let id = MaterialId(list.materials.len() as u32 - 1);
 			converted.insert(key, id);
@@ -352,6 +377,12 @@ fn material(m: &Material, kind: &str, info: &cc_view::scene::ItemInfo, part: Opt
 			if tint {
 				lm.color = [1.0; 3];
 			}
+			// tintSculpt: the record's colour multiplies the part's look colour (cc-view passes it when it applies)
+			if let Some(Param::Vec3(c)) = uniform(uniforms, "sculptTint") {
+				for k in 0..3 {
+					lm.color[k] *= c[k] as f64;
+				}
+			}
 			let mut out = cc_gpu::material_look::material_of(&lm);
 			if let Material::Standard { base, .. } | Material::Physical { base, .. } = &mut out {
 				base.vertex_colors = vertex_colors;
@@ -361,7 +392,19 @@ fn material(m: &Material, kind: &str, info: &cc_view::scene::ItemInfo, part: Opt
 				*emissive = *c;
 				*emissive_intensity = ufloat(uniforms, "emissiveIntensity", 1.0);
 			}
-			if let Some(p) = &lm.pattern {
+			// shared-sculpt.js sculptInstance draws a clone of each part's material (`material.clone()`), and three's
+			// Material.copy does not carry `onBeforeCompile`: the clone a sculpt draws has lost addPattern's hook and
+			// draws no pattern. A primitive's preset (usePrimitiveLook) is drawn as made and keeps it.
+			// The pattern program stays (it carries what frame.rs's Physical cannot, the preset's sheenRoughness, which
+			// the clone keeps) with every amount of the pattern at 0.
+			let cloned = part.get("primitiveLook").is_none();
+			let pattern = lm.pattern.clone().map(|mut p| {
+				if cloned {
+					p.amount = [0.0; 4];
+				}
+				p
+			});
+			if let Some(p) = &pattern {
 				let id = patterns.iter().find(|(n, _)| *n == p.pattern).map(|(_, id)| *id).or_else(|| {
 					let t = cc_gpu::material_look::pattern_texture(p.pattern)?;
 					textures.push(t);

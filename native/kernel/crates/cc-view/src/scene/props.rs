@@ -15,7 +15,7 @@ use super::js::{finite, nullish, num_or};
 use super::object_travel::{object_tracks_of, scene_object_travel_matrix_at, track_shown, Track, Tracks};
 use super::scene_lights::{scene_light, GIZMO_MASK};
 use super::three_geometry::{self as g, box_geometry, edges_geometry};
-use super::three_object::{self as t, Graph, Mat, Node};
+use super::three_object::{self as t, Draws, Graph, Mat, Node};
 use super::EditorShow;
 use cc_doc::json::Value;
 use cc_doc::math;
@@ -65,6 +65,23 @@ fn clay(color: &Value, side: &str) -> Mat {
 	Mat::new("MeshStandardMaterial", "src/props.jsx#Primitive", vec![("color", color.clone()), ("roughness", Value::Num(0.82)), ("side", Value::str(side))])
 }
 
+/// primitive-look.js usePrimitiveLook's `active` (`!autoColor && Boolean(material || finish)`): the record's preset
+/// name ("" when it names only a finish), or None (the plain clay).
+fn primitive_look(object: &Value) -> Option<&str> {
+	let text = |k: &str| object.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
+	let auto = object.get("autoColor").is_some_and(|a| match a {
+		Value::Null => false,
+		Value::Bool(b) => *b,
+		Value::Str(s) => !s.is_empty(),
+		Value::Num(n) => *n != 0.0 && !n.is_nan(),
+		_ => true,
+	});
+	if auto || (text("material").is_none() && text("finish").is_none()) {
+		return None;
+	}
+	Some(text("material").unwrap_or(""))
+}
+
 /// The look a primitive takes (primitive-look.js usePrimitiveLook): a surface preset when the record names a
 /// material or finish and auto colour is off. Only whether it transmits (glass casts no shadow) changes the draw.
 fn look_transmits(object: &Value) -> bool {
@@ -87,7 +104,16 @@ fn primitive(graph: &mut Graph, parent: usize, kind: &str, object: &Value, depth
 	let side = if kind == "plane" { "double" } else { "front" };
 	let cast = !look_transmits(object);
 	let color = object.get("autoColor").filter(|v| !v.is_null()).or(object.get("color")).cloned().unwrap_or(Value::Null);
-	let mat = with_depth_rank(clay(&color, side), depth_rank);
+	// usePrimitiveLook: a record naming a surface preset or a finish (auto colour off) takes lookMaterial({ material,
+	// finish, color, side, size: PRIMITIVE_SIZE[kind] }); the picture group's material reads the record itself
+	let mat = match primitive_look(object) {
+		Some(preset) => {
+			let kind = if PHYSICAL_LOOKS.contains(&preset) { "MeshPhysicalMaterial" } else { "MeshStandardMaterial" };
+			Mat::new(kind, "src/material-look.js#lookMaterial", vec![("material", Value::str(preset)), ("finish", object.get("finish").cloned().unwrap_or(Value::Null)), ("color", object.get("color").cloned().unwrap_or(Value::Null)), ("side", Value::str(side))])
+		}
+		None => clay(&color, side),
+	};
+	let mat = with_depth_rank(mat, depth_rank);
 	let (geometry, position, rotation, shadows) = match kind {
 		"sphere" => (g::sphere_geometry(0.5, 28, 18), [0.0, 0.5, 0.0], None, (cast, true)),
 		"cylinder" => (g::cylinder_geometry(0.5, 0.5, 1.0, 26, "CylinderGeometry"), [0.0, 0.5, 0.0], None, (cast, true)),
@@ -142,7 +168,13 @@ fn sculpt(graph: &mut Graph, parent: usize, object: &Value, depth_rank: u32) {
 			None => {
 				let kind = if PHYSICAL_LOOKS.contains(&preset) { "MeshPhysicalMaterial" } else { "MeshStandardMaterial" };
 				let field = |k: &str| d.part.get(k).cloned().unwrap_or(Value::Null);
-				Mat::new(kind, "src/material-look.js#lookMaterial", vec![("material", Value::str(preset)), ("finish", field("finish")), ("color", field("color")), ("size", field("size"))])
+				let mut params = vec![("material", Value::str(preset)), ("finish", field("finish")), ("color", field("color")), ("size", field("size"))];
+				// shared-sculpt.js tintSculpt: the record's colour multiplies the part's own; the blockout grey (and none)
+				// leaves it as authored
+				if let Some(c) = object.get("color").and_then(Value::as_str).filter(|c| !c.is_empty() && *c != GREY_BOX) {
+					params.push(("sculptTint", Value::str(c)));
+				}
+				Mat::new(kind, "src/material-look.js#lookMaterial", params)
 			}
 		};
 		let mat = with_depth_rank(mat, depth_rank);
@@ -163,12 +195,31 @@ fn sculpt(graph: &mut Graph, parent: usize, object: &Value, depth_rank: u32) {
 	}
 }
 
+/// applyPoseFade's faded state on the meshes under `node` (three's `isMesh`: Mesh, InstancedMesh, SkinnedMesh): each
+/// material's `objectOpacity`, which the picture group's material takes as transparent, its opacity times `own`, no
+/// depth write.
+fn pose_fade(graph: &mut Graph, node: usize, own: f64) {
+	if let Draws::Item { kind, materials, .. } = &mut graph.nodes[node].draws {
+		if matches!(*kind, "Mesh" | "InstancedMesh" | "SkinnedMesh") {
+			for m in materials.iter_mut() {
+				m.params.push(("objectOpacity".into(), Value::Num(own)));
+			}
+		}
+	}
+	for child in graph.nodes[node].children.clone() {
+		pose_fade(graph, child, own);
+	}
+}
+
 /// One part of buildSculptGroup: the expanded part (cc-shape), its placed id and object-frame matrix.
 struct Drawn<'a> {
 	part: &'a Value,
 	id: String,
 	matrix: [f64; 16],
 }
+
+/// object-colors.js GREY_BOX: the blockout grey.
+const GREY_BOX: &str = "#c2c6c8";
 
 /// material-presets.js MATERIAL_LOOKS: its names, and those with `physical` fields (MeshPhysicalMaterial).
 const MATERIAL_LOOKS: [&str; 14] = ["clay", "wood", "straw", "stone", "brick", "concrete", "metal", "glass", "ceramic", "plastic", "rubber", "fabric", "paper", "foliage"];
@@ -433,6 +484,11 @@ pub fn set_props(graph: &mut Graph, scene: &Value, frame: f64, show: &EditorShow
 			"text" => text_object(graph, gid, object),
 			k @ ("cube" | "sphere" | "capsule" | "cylinder" | "cone" | "plane") => primitive(graph, gid, k, object, super::coplanar_depth::rank_of(&depth_ranks, object.get("id"))),
 			_ => {}
+		}
+		// pose-fade.js applyPoseFade(group, fade, object.opacity ?? 1): outside Pose mode's working fade (and in every
+		// image capture) the record's own opacity, on every mesh material under the record
+		if let Some(own) = object.get("opacity").and_then(Value::as_f64).filter(|o| *o < 1.0) {
+			pose_fade(graph, gid, own);
 		}
 		// placeObjectLook's glow (the light's half is placed with the light above)
 		super::object_glow::place_object_glow(graph, gid, object, frame);
