@@ -30,3 +30,6 @@ pub mod sm_picture;
 pub mod web;
 
 pub use paint::SIGN;
+
+// Sculpt mode's part pick and part gizmo (lane sm-parts)
+pub mod sm_parts;

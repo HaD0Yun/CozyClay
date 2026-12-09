@@ -50,6 +50,7 @@ import { useSculptMode } from "./use-sculpt-mode.js";
 import { useSculptTurntable } from "./use-sculpt-turntable.js";
 import { useSculptPicture } from "./use-sculpt-picture.js";
 import { useFirstSuccessPrompt } from "./use-first-success-prompt.js";
+import { useSculptParts } from "./use-sculpt-parts.js";
 import FirstSuccessGuide from "./first-success-guide.jsx";
 import { useEmbedBridge } from "./use-embed-bridge.js";
 import { useAssetShelf } from "./use-asset-shelf.js";
@@ -1171,6 +1172,8 @@ export default function App() {
 			setToast(ko(`Could not read that image: ${error.message}`, `그림을 읽지 못했어요: ${error.message}`, `无法读取该图片：${error.message}`));
 		}
 	}
+	// Sculpt mode's part pick and part gizmo on the kernel view (sculpt-stage.jsx's pick, sculpt-part-gizmo.jsx).
+	useSculptParts({ sculptMode, target: sculptTarget, parts: sculptParts });
 	function startSculptRun() {
 		if (!sculptReference) return;
 		sculptRunRef.current?.cancel();
