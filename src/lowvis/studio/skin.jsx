@@ -18,10 +18,9 @@ export function LowvisSkin({ rig, tint, colour = null, scale = 1, pickId = null,
 	useLayoutEffect(() => {
 		if (!rig) return undefined;
 		const hidden = [];
-		// underLook: a ghost of this rig (ghost-set.js) still draws the mesh
-		rig.traverse(node => { if (node.isMesh && node.visible) { node.visible = false; node.userData.underLook = true; hidden.push(node); } });
+		rig.traverse(node => { if (node.isMesh && node.visible) { node.visible = false; hidden.push(node); } });
 		invalidate();
-		return () => { for (const node of hidden) { node.visible = true; delete node.userData.underLook; } invalidate(); };
+		return () => { for (const node of hidden) { node.visible = true; } invalidate(); };
 	}, [rig, invalidate]);
 	useEffect(() => () => {
 		const materials = new Set();

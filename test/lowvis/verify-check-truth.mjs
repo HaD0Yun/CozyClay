@@ -4,8 +4,7 @@
 // - the block figure (skin-pose.js) takes its bones' pose whenever a render updates the scene's matrices, so a capture
 //   that writes a frame's bones and renders at once (check pictures, own-camera views, exports) shows that frame's pose;
 // - verify_result's views, beats and trace and frame_shot over "shot" read a raw take's own track (rawCompile), not a
-//   compile of its spec, which has no keys and drew a figure standing at the origin;
-// - a ghost of a rig the look hides draws the pose (ghost-set.js).
+//   compile of its spec, which has no keys and drew a figure standing at the origin.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
@@ -17,7 +16,6 @@ import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.
 import { placedTake, rawCompile } from "../../src/motion-v4/track/literal.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { studioVisual } from "../../src/studio-motion-visual.js";
-import { GhostSet } from "../../src/ghost-set.js";
 
 const check = (name, fn) => { fn(); console.log(`PASS ${name}`); };
 const near = (a, b, tol, what) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < tol, `${what}: ${a.map(x => x.toFixed(3))} vs ${b.map(x => x.toFixed(3))}`));
@@ -66,16 +64,4 @@ check("verify_result's trace of a raw take plots its hands, which move", () => {
 	assert.ok(hand.max - hand.min > 0.2, `the left hand rises and falls: ${JSON.stringify(hand)}`);
 });
 
-check("a ghost of a rig whose meshes a look hides draws those meshes; a mesh hidden otherwise stays hidden", () => {
-	const rig = new THREE.Group(), geometry = new THREE.BoxGeometry(), material = new THREE.MeshBasicMaterial();
-	const look = Object.assign(new THREE.Mesh(geometry, material), { name: "under", visible: false }), off = Object.assign(new THREE.Mesh(geometry, material), { name: "off", visible: false });
-	look.userData.underLook = true;
-	rig.add(look, off);
-	const set = new GhostSet({ layer: 0 });
-	set.setRig(rig);
-	const slot = set.addSlot(), byName = name => slot.rig.getObjectByName(name);
-	assert.equal(byName("under").visible, true);
-	assert.equal(byName("off").visible, false);
-	set.dispose();
-});
 console.log("verify-check-truth: all checks passed");
