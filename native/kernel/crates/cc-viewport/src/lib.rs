@@ -10,6 +10,8 @@ pub mod picture;
 pub mod export;
 // PORT-BIND.md: the sculpt and made card pictures in the page (lane page-app)
 pub mod thumb;
+// Pose mode's handles and drags over cc-pose (lane page-pose)
+pub mod pose;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 

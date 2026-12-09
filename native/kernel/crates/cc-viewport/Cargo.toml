@@ -14,6 +14,8 @@ cc-doc = { workspace = true }
 cc-gpu = { workspace = true }
 cc-view = { workspace = true }
 cc-shape = { workspace = true }
+# Pose mode: the handles and the drag's editor (lane page-pose)
+cc-pose = { workspace = true }
 wgpu = { workspace = true }
 
 # The page's module (src/kernel/viewport/): the bindings wgpu's WebGPU backend already pulls in (PORT-FULL.md).

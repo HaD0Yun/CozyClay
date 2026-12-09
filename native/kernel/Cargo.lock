@@ -217,6 +217,7 @@ version = "0.1.0"
 dependencies = [
  "cc-doc",
  "cc-gpu",
+ "cc-pose",
  "cc-shape",
  "cc-view",
  "wasm-bindgen",

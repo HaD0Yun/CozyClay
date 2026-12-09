@@ -123,7 +123,9 @@ fn sessions() {
 		let name = f.file_name().unwrap().to_string_lossy().to_string();
 		let id = name.split('.').next().unwrap().to_string();
 		let session = json::parse(&std::fs::read_to_string(f).unwrap()).unwrap();
-		let project = json::parse(&std::fs::read_to_string(corpus.join("projects").join(format!("{id}.cclayproject"))).unwrap()).unwrap();
+		let mut project = json::parse(&std::fs::read_to_string(corpus.join("projects").join(format!("{id}.cclayproject"))).unwrap()).unwrap();
+		// the kernel's open: a shot document of version 7 read as the Studio reads it (cc-kernel Session::open)
+		cc_pose::shot_document::read_version_7(&mut project);
 		if cc_doc::Document::from_value(project.clone()).is_err() {
 			not_opened += 1;
 			continue;

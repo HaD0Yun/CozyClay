@@ -10,7 +10,7 @@
 //! The rigs are the rig host's (`super::rigs`): built from the document for each action, placed on the stage at the
 //! playhead and posed as the page poses them. A lane call the rig host does not run yet (a drag's solve and clamp)
 //! waits, and the action is refused with `NOT_BOUND` (PORT-pose.md, pose-bind), never answered as if it had run.
-use crate::m::domains_motion::{js, Motion, MotionHost, PResult, ProtocolError};
+use crate::m::domains_motion::{js, DragTarget, Motion, MotionHost, PResult, ProtocolError};
 use crate::trace::TVal;
 use cc_doc::json::Value;
 use std::cell::RefCell;
@@ -102,6 +102,8 @@ struct DocHost {
 	live: Option<String>,
 	loaded: Option<String>,
 	decls: Vec<Value>,
+	/// `shared.ikBodyDragRef.current`: a body drag captured its plant points.
+	body_drag: bool,
 }
 
 /// character-name.js CHARACTER_MODEL_LABELS of an English page in the cube look.
@@ -206,6 +208,12 @@ impl MotionHost for DocHost {
 		let frames = self.tl_frame_count().unwrap_or(1.0);
 		js::obj(vec![("frameCount", js::n(frames)), ("characters", self.rows.clone()), ("activeCharacterId", self.active.as_deref().map(js::s).unwrap_or(TVal::Null))])
 	}
+	fn ik_body_drag(&self) -> bool {
+		self.body_drag
+	}
+	fn set_ik_body_drag(&mut self, on: bool) {
+		self.body_drag = on;
+	}
 	fn studio_action_declaration(&self, id: &str) -> Value {
 		self.decls.iter().find(|d| d.get("id").and_then(Value::as_str) == Some(id)).cloned().unwrap_or(Value::Null)
 	}
@@ -254,6 +262,7 @@ fn decls() -> Vec<Value> {
 fn motion_of(root: &Value, opts: &RunOptions) -> Result<Motion, ProtocolError> {
 	super::rigs::clear();
 	let scene = scene(root).ok_or_else(|| ProtocolError::new("TARGET_NOT_READY", "The project has no scene."))?;
+	super::rigs::set_figure_body(scene.get("stage").and_then(|s| s.get("figureBody")).and_then(Value::as_f64));
 	let characters = scene.get("stage").and_then(|s| s.get("characters")).cloned().unwrap_or(Value::Arr(Vec::new()));
 	let rows = js::from_json(&characters);
 	let active = opts.active.clone().or_else(|| js::arr(&rows).first().map(|r| r.get("id").str().to_string()));
@@ -273,7 +282,9 @@ fn motion_of(root: &Value, opts: &RunOptions) -> Result<Motion, ProtocolError> {
 		live: None,
 		loaded: None,
 		decls: decls(),
+		body_drag: false,
 	};
+	super::drag::set_cast(&host.rows);
 	let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Motion::new(Box::new(host), Box::new(super::lanes::BoundLanes))));
 	built.map_err(|p| ProtocolError::new("NOT_BOUND", panic_text(&p)))
 }
@@ -346,13 +357,20 @@ pub fn run(root: &Value, action: &str, args: &Value, opts: &RunOptions) -> Outco
 	if !receipt.ok || (Arc::ptr_eq(&before, &after) && !timeline.changed) {
 		return Outcome { receipt: receipt_value, root: None, changed: Vec::new() };
 	}
+	let (next, changed) = write_back(root, &before, &after, &timeline);
+	Outcome { receipt: receipt_value, root: Some(next), changed }
+}
+
+/// The document `root` with the cast rows the action changed (`before` -> `after` of the motion slice) written as
+/// the project file saves them, and the shot document following the timeline.
+fn write_back(root: &Value, before: &TVal, after: &TVal, timeline: &Timeline) -> (Value, Vec<String>) {
 	let mut next = root.clone();
 	let mut changed = Vec::new();
 	if let Some(scene) = scene_mut(&mut next) {
 		if let Some(chars) = scene.get_mut("stage").and_then(|s| s.get_mut("characters")).and_then(Value::as_arr_mut) {
 			for c in chars.iter_mut() {
 				let id = c.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-				let (Some(was), Some(row)) = (js::arr(&before).iter().find(|r| r.get("id").str() == id), js::arr(&after).iter().find(|r| r.get("id").str() == id)) else { continue };
+				let (Some(was), Some(row)) = (js::arr(before).iter().find(|r| r.get("id").str() == id), js::arr(after).iter().find(|r| r.get("id").str() == id)) else { continue };
 				if was == row {
 					continue;
 				}
@@ -369,5 +387,362 @@ pub fn run(root: &Value, action: &str, args: &Value, opts: &RunOptions) -> Outco
 			}
 		}
 	}
-	Outcome { receipt: receipt_value, root: Some(next), changed }
+	(next, changed)
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// A Pose mode drag (page-pose): the handles' onSolve calls through the motion domain, then the drag's end
+// ------------------------------------------------------------------------------------------------------------------
+
+/// What a handle drag hands the solver (posestudio.jsx onSolve's payload).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Payload {
+	/// A chain or mid handle's target point.
+	Point([f64; 3]),
+	/// A ring or trackball swing.
+	Swing { axis: [f64; 3], angle: f64, start_quat: [f64; 4], start_parent_quat: [f64; 4] },
+	/// The hips' arrow translate.
+	Translate { world_delta: [f64; 3], start_local_pos: [f64; 3] },
+}
+
+/// One onSolve(kind, trackId, payload, { bypass }) call.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Solve {
+	pub kind: String,
+	pub track: String,
+	pub payload: Payload,
+	pub bypass: bool,
+}
+
+/// A drag as the page makes it: its solves in order; `end`: the pointer went up (ikDragEnd); `apply`: then Apply
+/// range (applyPendingIkEdit, Fix mode off); `fix_mode`: fix-door.js fixModeOn().
+#[derive(Clone, Debug)]
+pub struct Drag {
+	pub solves: Vec<Solve>,
+	pub end: bool,
+	pub apply: bool,
+	pub fix_mode: bool,
+	/// The key bar's presses after the drag, in order.
+	pub after: Vec<After>,
+	/// Where the page holds the chain handles (`Editor::open_with`); empty: seeded on the effectors.
+	pub targets: Vec<(String, [f64; 3])>,
+}
+
+/// A key bar press (shell/PoseKeyBar.jsx): K (key) keys the whole body as it stands at the playhead with where the
+/// character stands; Breakdown keys the pose between the nearest keys on each side by a weight.
+#[derive(Clone, Debug, PartialEq)]
+pub enum After {
+	Key,
+	Breakdown(f64),
+}
+
+fn nums<const N: usize>(v: Option<&Value>) -> Option<[f64; N]> {
+	let a = v?.as_arr()?;
+	if a.len() != N {
+		return None;
+	}
+	let mut out = [0.0; N];
+	for (o, x) in out.iter_mut().zip(a) {
+		*o = x.as_f64()?;
+	}
+	Some(out)
+}
+
+impl Solve {
+	/// `{ kind, track, target: [x, y, z] }`, `{ kind, track, axis, angle, startQuat, startParentQuat }` or
+	/// `{ kind, track, worldDelta, startLocalPos }`, with `bypass` (Alt held).
+	pub fn from_value(v: &Value) -> Option<Solve> {
+		let kind = v.get("kind")?.as_str()?.to_string();
+		let track = v.get("track")?.as_str()?.to_string();
+		let payload = if let Some(t) = nums::<3>(v.get("target")) {
+			Payload::Point(t)
+		} else if let Some(axis) = nums::<3>(v.get("axis")) {
+			Payload::Swing { axis, angle: v.get("angle")?.as_f64()?, start_quat: nums::<4>(v.get("startQuat"))?, start_parent_quat: nums::<4>(v.get("startParentQuat"))? }
+		} else {
+			Payload::Translate { world_delta: nums::<3>(v.get("worldDelta"))?, start_local_pos: nums::<3>(v.get("startLocalPos"))? }
+		};
+		Some(Solve { kind, track, payload, bypass: v.get("bypass").and_then(Value::as_bool).unwrap_or(false) })
+	}
+	pub fn to_value(&self) -> Value {
+		let arr = |a: &[f64]| Value::Arr(a.iter().map(|x| Value::Num(*x)).collect());
+		let mut f = vec![("kind", Value::str(&self.kind)), ("track", Value::str(&self.track))];
+		match &self.payload {
+			Payload::Point(t) => f.push(("target", arr(t))),
+			Payload::Swing { axis, angle, start_quat, start_parent_quat } => {
+				f.extend([("axis", arr(axis)), ("angle", Value::Num(*angle)), ("startQuat", arr(start_quat)), ("startParentQuat", arr(start_parent_quat))]);
+			}
+			Payload::Translate { world_delta, start_local_pos } => f.extend([("worldDelta", arr(world_delta)), ("startLocalPos", arr(start_local_pos))]),
+		}
+		if self.bypass {
+			f.push(("bypass", Value::Bool(true)));
+		}
+		Value::obj(f)
+	}
+}
+
+impl Drag {
+	/// `{ solves: [...], end?, apply?, fixMode? }` (fixMode defaults to on, as the Studio starts).
+	pub fn from_value(v: &Value) -> Result<Drag, String> {
+		let list = v.get("solves").and_then(Value::as_arr).ok_or("\"solves\" is a list of handle solves")?;
+		let solves = list.iter().enumerate().map(|(i, s)| Solve::from_value(s).ok_or(format!("solves[{i}] is not a handle solve"))).collect::<Result<Vec<_>, _>>()?;
+		let flag = |k: &str, d: bool| v.get(k).and_then(Value::as_bool).unwrap_or(d);
+		let mut after = Vec::new();
+		for (i, a) in v.get("after").and_then(Value::as_arr).map(|a| a.to_vec()).unwrap_or_default().iter().enumerate() {
+			match (a.as_str(), a.get("breakdown").and_then(Value::as_f64)) {
+				(Some("key"), _) => after.push(After::Key),
+				(_, Some(w)) => after.push(After::Breakdown(w)),
+				_ => return Err(format!("after[{i}] is \"key\" or {{ breakdown: weight }}")),
+			}
+		}
+		let end = flag("end", !solves.is_empty());
+		let mut targets = Vec::new();
+		if let Some(Value::Obj(t)) = v.get("targets") {
+			for (k, p) in t {
+				targets.push((k.clone(), nums::<3>(Some(p)).ok_or(format!("targets.{k} is a point"))?));
+			}
+		}
+		Ok(Drag { solves, end, apply: flag("apply", false), fix_mode: flag("fixMode", true), after, targets })
+	}
+}
+
+/// Pose mode on the active character as the page shows it at the playhead (App.jsx: the IK rig resolved, the take's
+/// frame, the layer evaluated; toggleIkMode seeds the handles on that pose).
+fn open_pose_mode(m: &mut Motion) -> Result<(), ProtocolError> {
+	let live = m.domain.live_ik();
+	m.ctl.ik_chains = live.get("chains").clone();
+	m.ctl.ik_fk_joints = live.get("fkJoints").clone();
+	let active = m.domain.host.active_char_id().unwrap_or_default();
+	let frame = m.domain.host.tl_frame();
+	let motion = m.motion();
+	let evaluate = |m: &mut Motion, ik_mode: bool| {
+		m.domain.host.pose_member_at_frame(&active, motion.as_deref(), None, frame, None);
+		let state = m.domain.live_ik();
+		if m.ctl.ik_chains.truthy() && (ik_mode || !js::map_entries(state.get("keys")).is_empty()) {
+			let blend = if motion.is_some() { crate::m::domains_motion::IK_CORRECTION_BLEND_FRAMES } else { 0.0 };
+			m.domain.lanes.ik_evaluate(&m.ctl.ik_chains, &state, frame, &m.ctl.ik_fk_joints, blend);
+		}
+	};
+	evaluate(m, false);
+	if !m.ctl.ik_chains.truthy() {
+		return Err(ProtocolError::new("TARGET_NOT_READY", "Load a character to pose it — Pose mode edits its rig with IK"));
+	}
+	m.toggle_ik_mode()?;
+	evaluate(m, true);
+	Ok(())
+}
+
+/// Pose mode on a project document, held open across a drag: the motion domain, its controller and the live rigs
+/// (the rig host is per thread, so one editor at a time on a thread). `open` enters Pose mode on the active character
+/// at the playhead; each `solve` is one handle event (domains/motion.js ikSolve); `finish` ends the drag and answers
+/// the document as the project file saves it.
+/// The active character's live rig in Pose mode (`Editor::active_rig`).
+pub struct ActiveRig {
+	pub rig: crate::types::Rig,
+	pub ik: crate::types::IkRig,
+	pub fingers: Vec<String>,
+	pub targets: Vec<(String, [f64; 3])>,
+}
+
+pub struct Editor {
+	m: Motion,
+	root: Value,
+	before: Arc<TVal>,
+}
+
+fn caught<T>(f: impl FnOnce() -> Result<T, ProtocolError>) -> Result<T, Value> {
+	match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+		Ok(Ok(v)) => Ok(v),
+		Ok(Err(e)) => {
+			TIMELINE.with(|t| *t.borrow_mut() = None);
+			Err(refused(&e.code, &e.message))
+		}
+		Err(p) => {
+			TIMELINE.with(|t| *t.borrow_mut() = None);
+			Err(refused("NOT_BOUND", &panic_text(&p)))
+		}
+	}
+}
+
+fn target_of(p: &Payload) -> DragTarget<'static> {
+	match p {
+		Payload::Point(p) => DragTarget::Point(*p),
+		Payload::Swing { axis, angle, start_quat, start_parent_quat } => DragTarget::Swing { axis: *axis, angle: *angle, start_quat: *start_quat, start_parent_quat: *start_parent_quat },
+		Payload::Translate { world_delta, start_local_pos } => DragTarget::Translate { world_delta: *world_delta, start_local_pos: *start_local_pos },
+	}
+}
+
+impl Editor {
+	/// Pose mode on `root` at `opts` (active character, playhead) with Fix mode `fix_mode`; a refusal answers its
+	/// receipt.
+	pub fn open(root: &Value, opts: &RunOptions, fix_mode: bool) -> Result<Editor, Value> {
+		Editor::open_with(root, opts, fix_mode, &[])
+	}
+
+	/// The same, the chain handles where the page holds them (`targets`: the live IK state's targets of the Pose mode
+	/// the page has open; a target is seeded on the effector only when Pose mode opens or the playhead moves, so after
+	/// a drag a chain's handle stays where the drag clamped it).
+	pub fn open_with(root: &Value, opts: &RunOptions, fix_mode: bool, targets: &[(String, [f64; 3])]) -> Result<Editor, Value> {
+		super::drag::set_fix_mode(fix_mode);
+		let mut m = motion_of(root, opts).map_err(|e| refused(&e.code, &e.message))?;
+		let before = m.domain.read();
+		caught(|| open_pose_mode(&mut m))?;
+		if !targets.is_empty() {
+			let mut live = m.domain.live_ik();
+			if let TVal::Obj(f) = &mut live {
+				if let Some((_, map)) = f.iter_mut().find(|(k, _)| k == "targets") {
+					for (t, p) in targets {
+						if js::map_has(map, &js::s(t)) {
+							js::map_set(map, js::s(t), TVal::V3(*p));
+						}
+					}
+				}
+			}
+			m.domain.set_live_ik(live);
+		}
+		Ok(Editor { m, root: root.clone(), before })
+	}
+
+	/// One handle event: onSolve(kind, trackId, payload, { bypass }).
+	pub fn solve(&mut self, s: &Solve) -> Result<(), Value> {
+		let m = &mut self.m;
+		caught(|| {
+			m.ik_solve(&s.kind, &s.track, target_of(&s.payload), None, s.bypass);
+			Ok(())
+		})
+	}
+
+	/// The active character's live rig as it stands now: the rig, what resolveIkRig found on it, the finger tracks
+	/// among its FK joints, and the chain targets of the live IK state (where a chain handle sits).
+	pub fn active_rig(&mut self) -> Option<ActiveRig> {
+		let id = self.m.domain.host.active_char_id()?;
+		let (rig, ik, fingers) = super::rigs::live_rig(&id)?;
+		let targets = crate::m::motion_ik::ik_state_of(&self.m.domain.live_ik()).targets;
+		Some(ActiveRig { rig, ik, fingers, targets })
+	}
+
+	/// The drag's end (ikDragEnd: a fix island with Fix mode on, the pending range edit with it off) when `end`, then
+	/// Apply range when `apply`.
+	pub fn end_drag(&mut self, end: bool, apply: bool) -> Result<(), Value> {
+		let m = &mut self.m;
+		caught(|| {
+			if end {
+				m.ik_drag_end()?;
+			}
+			if apply {
+				m.apply_pending_ik_edit()?;
+			}
+			Ok(())
+		})
+	}
+
+	fn active(&self) -> String {
+		self.m.domain.host.active_char_id().unwrap_or_default()
+	}
+
+	/// PoseKeyBar.jsx key(at): `motion.keyAll(id, at, placementOf(entry, layer.ikKeys, at))` at the playhead.
+	pub fn key(&mut self) -> Result<(), Value> {
+		let (id, at) = (self.active(), self.m.domain.host.tl_frame());
+		let m = &mut self.m;
+		caught(|| {
+			let keys = m.domain.layer(&id).get("ikKeys").clone();
+			let rows = m.domain.host.cast_rows();
+			let entry = js::arr(&rows).iter().find(|r| r.get("id").str() == id).cloned().unwrap_or(TVal::Undef);
+			let placement = crate::m::motion_pose_fill::placement_of(&entry, &keys, at);
+			let r = crate::m::domains_motion_pose_keys::key_all(m, &id, at, &placement)?;
+			if !r.ok {
+				return Err(ProtocolError::new(r.code.as_deref().unwrap_or(""), r.message.clone().unwrap_or_default()));
+			}
+			Ok(())
+		})
+	}
+
+	/// PoseKeyBar.jsx breakdown(): the pose between the nearest keys on each side of the playhead (pose-breakdown.js),
+	/// keyed with the placement between theirs; nothing without a key on both sides.
+	pub fn breakdown(&mut self, weight: f64) -> Result<(), Value> {
+		use crate::m::motion_pose_breakdown::{breakdown_neighbors, breakdown_placement, slerp};
+		let (id, frame) = (self.active(), self.m.domain.host.tl_frame());
+		let m = &mut self.m;
+		caught(|| {
+			let live = m.domain.live_ik();
+			let keyed = m.domain.lanes.ik_keyframes(&live);
+			let Some((before, after, _)) = breakdown_neighbors(&keyed, frame) else { return Ok(()) };
+			if m.domain.rig_for(&id).is_none() {
+				return Err(ProtocolError::new("TARGET_NOT_READY", m.domain.host.ko("The character rig is not loaded.", "인물 리그가 로드되지 않았어요.", Some("角色的骨骼尚未加载。"))));
+			}
+			let keys = m.domain.layer(&id).get("ikKeys").clone();
+			let current = super::rigs::snapshot_local(&id);
+			crate::m::domains_motion_pose_keys::pose_rig_at(&mut m.domain, &id, before);
+			let a = super::rigs::snapshot_local(&id);
+			crate::m::domains_motion_pose_keys::pose_rig_at(&mut m.domain, &id, after);
+			let b = super::rigs::snapshot_local(&id);
+			crate::m::domains_motion_pose_keys::pose_rig_at(&mut m.domain, &id, frame);
+			super::rigs::set_local(&id, &|n| current.iter().find(|(k, ..)| k == n).map(|(_, p, q)| (*p, *q)));
+			let t = 0f64.max(1f64.min(weight));
+			super::rigs::set_local(&id, &|n| {
+				let (_, pa, qa) = a.iter().find(|(k, ..)| k == n)?;
+				let (_, pb, qb) = b.iter().find(|(k, ..)| k == n)?;
+				Some(([0, 1, 2].map(|k| pa[k] + (pb[k] - pa[k]) * t), slerp(*qa, *qb, t)))
+			});
+			let rows = m.domain.host.cast_rows();
+			let entry = js::arr(&rows).iter().find(|r| r.get("id").str() == id).cloned().unwrap_or(TVal::Undef);
+			let xzr = |f: f64| {
+				let p = crate::m::motion_pose_fill::placement_of(&entry, &keys, f);
+				[p.get("x").num(), p.get("z").num(), p.get("rot").num()]
+			};
+			let [x, z, rot] = breakdown_placement(xzr(before), xzr(after), weight);
+			let placement = js::obj(vec![("x", js::n(x)), ("z", js::n(z)), ("rot", js::n(rot))]);
+			let r = crate::m::domains_motion_pose_keys::key_all(m, &id, frame, &placement)?;
+			if !r.ok {
+				return Err(ProtocolError::new(r.code.as_deref().unwrap_or(""), r.message.clone().unwrap_or_default()));
+			}
+			Ok(())
+		})
+	}
+
+	/// The document as the project file saves it after what this editor did; the receipt says whether an edit waits
+	/// in preview (Fix mode off) and what the drag told the user.
+	pub fn outcome(self) -> Outcome {
+		let pending = self.m.ctl.pending_ik_edit.is_some();
+		let range = match &self.m.ctl.pending_ik_edit {
+			Some(p) => Value::obj(vec![("startFrame", Value::Num(p.start_frame)), ("endFrame", Value::Num(p.end_frame))]),
+			None => Value::Null,
+		};
+		let after = self.m.domain.read();
+		let timeline = TIMELINE.with(|t| t.borrow_mut().take()).unwrap_or(Timeline { frame_count: 0.0, shots: TVal::Null, frames: Vec::new(), changed: false });
+		let told = Value::Arr(super::drag::told().into_iter().map(|t| Value::Arr(t.into_iter().map(Value::Str).collect())).collect());
+		let receipt = Value::obj(vec![("ok", Value::Bool(true)), ("code", Value::Null), ("message", Value::Null), ("output", Value::obj(vec![("pending", Value::Bool(pending)), ("range", range), ("told", told)]))]);
+		if Arc::ptr_eq(&self.before, &after) && !timeline.changed {
+			return Outcome { receipt, root: None, changed: Vec::new() };
+		}
+		let (next, changed) = write_back(&self.root, &self.before, &after, &timeline);
+		Outcome { receipt, root: Some(next), changed }
+	}
+}
+
+/// Runs one Pose mode drag on the project document `root`: Pose mode opened on the active character at the
+/// playhead, every solve through the motion domain, then the drag's end and Apply range when asked (`Editor`).
+pub fn run_drag(root: &Value, drag: &Drag, opts: &RunOptions) -> Outcome {
+	let mut editor = match Editor::open_with(root, opts, drag.fix_mode, &drag.targets) {
+		Ok(e) => e,
+		Err(receipt) => return Outcome { receipt, root: None, changed: Vec::new() },
+	};
+	let refused = |receipt| Outcome { receipt, root: None, changed: Vec::new() };
+	for s in &drag.solves {
+		if let Err(receipt) = editor.solve(s) {
+			return refused(receipt);
+		}
+	}
+	if let Err(receipt) = editor.end_drag(drag.end, drag.apply) {
+		return refused(receipt);
+	}
+	for a in &drag.after {
+		let done = match a {
+			After::Key => editor.key(),
+			After::Breakdown(w) => editor.breakdown(*w),
+		};
+		if let Err(receipt) = done {
+			return refused(receipt);
+		}
+	}
+	editor.outcome()
 }

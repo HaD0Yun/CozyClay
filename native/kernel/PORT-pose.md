@@ -410,3 +410,44 @@ Measured after the review: module traces 2,098 the same (unchanged); recorded ac
 of 189); whole sessions 0 of 192, cast rows and receipts 26 of 192 (floor 190); `NOT_BOUND` answers 0 of 565 actions;
 cc-pose lib tests 73 of 73. The remaining 16 actions, their cause and every other limit:
 `024e/review-pose-bind.md`.
+
+## page-pose: Pose mode bound in the page (measured 2026-12-09, Mac arm64, cargo -j 2, release)
+
+What is bound (corpus `024e/corpus/pose`, the JS original of this tree as the reference):
+
+- The kernel opens a scene's shot document of version 7 as the Studio reads it (`cc-pose/src/shot_document.rs`,
+  called by cc-kernel's open): the 42 sessions of 14 projects not opened before now open.
+- The rig host stands a stage's rig rows as the page carries them over to its look (scenes.js createSceneStage
+  carriedOver: a stage without `figureBody` is of the rig's own body; `bind/rigs.rs` body_scale). This was the
+  unexplained cause of the 16 `motion.rangePin.apply` differences of the pose-bind review.
+- A drag's lane calls run on the live rig (`bind/drag.rs`): solveDragTarget, clampDragTarget (floor and the contact
+  projector over the other characters' capsules), chainsChangedBy, the hips and swing solves, plant feet, body
+  contact, bakeIkDragKey / bakeIkDragRange on the typed rig, Fix mode's island (pose-take's bakeFixIsland over the
+  domain). The 86 recorded ik-drag samples pose-drag left are now run through these typed ports in the chain below.
+- `bind/session.rs` Editor: Pose mode held open on a document (open at the playhead, a solve per handle event, the
+  drag's end, Apply range, the key bar's K and Breakdown); `run_drag` and the kernel's `pose` method take a `drag`
+  (`{ solves, end?, apply?, fixMode?, targets?, after?: ["key" | { breakdown }] }`) in place of `action`, in the one
+  shot and the gesture form (CONTRACT.md 21 unchanged otherwise).
+- `cc-viewport/src/pose.rs`: Pose mode in the page's viewport module (`pose.open|event|sync|state|close`): the
+  handle model (pose-handles' IkHandles) over the editor's live rig, the handles as cc-gpu overlays, the posed rig in
+  the figure (a pose-layer hook in cc-view stage_characters.rs).
+- `src/kernel/pose-kernel.js`: a finished drag, K, Unkey, Breakdown, Apply range and motion actions run as the
+  kernel's `pose` on the page's own kernel session (scene-kernel.js `edit`), the changed layers shown in the motion
+  store; view-shadow.js routes the pointer to the handles in Pose mode; App.jsx and PoseKeyBar.jsx hand over.
+
+Measures: recorded actions 733 of 733 (was 549 of 565, 42 sessions not opened); drag steps through the viewport's
+Pose mode and the kernel's drag 564 of 584; the page (kernel view on, 3 projects): Pose tab opens, a handle drag,
+K and Fix-off Apply range change the saved document through kernel transactions, and the document after one fixed
+drag equals the JS page's (3 of 3). Detail, limits and deletions: `024f/fix-page-pose-diff.md`.
+
+## page-pose review (2026-12-09, Mac arm64, cargo -j 2, release)
+
+- `tests/pose_drags.rs` (cc-viewport): a drag whose presses are all on the canvas runs at the frame the recorded step
+  ends on (a press on the page chrome before it can move the playhead away from the oracle's `args.frame`); the bone
+  check finds the recorded bones by rig name. Drag steps 566 of 584 (was 564); the kernel's start rig equals the
+  recorded one exactly on the 75 drags that have a recorded state on their frame.
+- `src/kernel/pose-kernel.js`: a text a drag tells is shown in the page's language, as the JS's `ko()` does.
+- Left: 12 chain keys at the drag's frame off by 3e-5 to 8e-4 (cause not found; targets, start rig, contact measures
+  and the JS's two runs ruled out), 5 presses on page chrome the recording has no layout for, 1 Apply range. Whole
+  sessions not re-run (replay-port.mjs writes no editor state). Deleted: nothing (the switch and the three.js mount are
+  the page lane's).

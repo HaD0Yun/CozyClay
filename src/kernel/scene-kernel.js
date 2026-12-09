@@ -332,6 +332,24 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 		differences: () => kdoc ? sceneDifferences(page.read().scene, activeScene(kdoc), { ignoreStage: [] }).filter(row => !row.path.startsWith("shotDocument.waypoints")) : [{ path: "kernel", page: "open", kernel: null }],
 		/** A Session API call on this page's session (owner mode). */
 		call: (method, params) => call(method, params),
+		/**
+		 * A kernel method that edits the document as one transaction of this page's session (owner mode; the pose
+		 * method, pose-kernel.js): the bridge takes the kernel's new document and revision, keeps the journal, and
+		 * answers the method's result. The caller shows the edit in the stores the kernel does not mirror (the motion
+		 * layers); the next settled store edit then finds the page and the kernel on the same scene.
+		 */
+		edit(method, params) {
+			if (mode !== "owner") throw Object.assign(new Error("Another session owns this project's document; edit it there."), { code: "TARGET_BUSY" });
+			const before = revision, answer = call(method, params);
+			if (answer?.revision !== undefined && answer.revision !== before) {
+				try { kdoc = applyDelta(kdoc, call("delta", { since: before }), before); }
+				catch { kdoc = call("doc").document; }
+				revision = answer.revision;
+				keepJournal();
+				changed();
+			}
+			return answer;
+		},
 		/** The measurement surface, also before a session is open (kernel-probe.js). */
 		surface: () => wasm,
 		/**

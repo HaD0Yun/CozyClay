@@ -90,6 +90,19 @@ pub fn character_views(characters: &[Value], frame: f64) -> Vec<View> {
 	out
 }
 
+/// A correction over a rig posed by its take or pose (crate cc-viewport binds cc-pose's: Pose mode's live rig): the
+/// cast row, the frame, the rig; it may set the bones' local poses.
+pub type PoseLayer = fn(&Value, f64, &mut super::rig_model::RigModel);
+
+thread_local! {
+	static POSE_LAYER: std::cell::Cell<Option<PoseLayer>> = const { std::cell::Cell::new(None) };
+}
+
+/// Gives (or takes away) the pose layer for every later posed rig on this thread.
+pub fn set_pose_layer(layer: Option<PoseLayer>) {
+	POSE_LAYER.with(|f| f.set(layer));
+}
+
 /// A posed rig character: its bones' world matrices under the character's group.
 pub struct PosedRig {
 	pub rig: super::rig_model::RigModel,
@@ -120,6 +133,9 @@ pub fn posed_rig(view: &View, frame: f64, carrier: &M4) -> Option<PosedRig> {
 		}
 		rig.apply_pose(&Value::Obj(bones));
 		rig.apply_hips_offset(super::js::nullish(pose.get("rootY")).map_or(0.0, super::js::to_number));
+	}
+	if let Some(layer) = POSE_LAYER.with(|f| f.get()) {
+		layer(&view.entry, frame, &mut rig);
 	}
 	let group = t::compose(view.position, t::q_from_euler([0.0, (view.rot * math::PI) / 180.0, 0.0], t::Order::Xyz), [1.0; 3]);
 	let model = t::compose([0.0; 3], [0.0, 0.0, 0.0, 1.0], [0.01 * view.scale; 3]);

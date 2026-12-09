@@ -8,8 +8,8 @@
 //! yaw, the model's centimetre scale times the body scale), so world-space reads (pins, contacts) are the page's.
 //! Range pin capture and baking (motion/range-pin.js captureRangePinTarget, applyRangePin) run here on the live rig.
 //!
-//! Not here yet (each refuses through the lane that waits for it): the drag's solves and clamps, the finger
-//! gestures.
+//! The drag's solves, clamp and bakes run on the live rig too (`super::drag`). Not here yet (it refuses through the
+//! lane that waits for it): the finger gestures.
 use crate::m::domains_motion::js;
 use crate::m::{motion_fingers, motion_ik, poses, rig_model};
 use crate::trace::TVal;
@@ -17,24 +17,46 @@ use crate::types::*;
 use std::cell::RefCell;
 
 /// One character's live rig and what resolveIkRig found on it.
-struct Live {
-	id: String,
-	rig: Rig,
-	ik: Option<IkRig>,
+pub(super) struct Live {
+	pub(super) id: String,
+	pub(super) rig: Rig,
+	pub(super) ik: Option<IkRig>,
 	fingers: Vec<motion_fingers::Finger>,
 	contact: motion_ik::ContactCache,
 	hinge: motion_fingers::HingeCache,
 	/// motion/ik.js chainClipPositions: ikEvaluate writes it, ikBakeKeyframe reads it (new chains, a new table).
-	clip: motion_ik::ClipPositions,
+	pub(super) clip: motion_ik::ClipPositions,
 }
 
 thread_local! {
 	static RIGS: RefCell<Vec<Live>> = const { RefCell::new(Vec::new()) };
+	/// The stage's figureBody (scenes.js): the body its rig characters' scales are of (None: the rig's own body).
+	static FIGURE_BODY: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
+}
+
+/// The stage the rigs stand on: its `figureBody` (the session sets it from the active scene).
+pub fn set_figure_body(body: Option<f64>) {
+	FIGURE_BODY.with(|b| b.set(body));
+}
+
+/// figure.js bodyScale of a row as the page holds it after loading: scenes.js createSceneStage carries a row stored
+/// under another look's body over to the page's look (carriedOver: scale x stored / page body), then bodyScale
+/// multiplies the page's look body back in. The page draws the cube look (cc-view CUBE_BODY).
+fn body_scale(entry: &cc_doc::json::Value) -> f64 {
+	use cc_doc::json::Value;
+	const LOOK_RIG: &str = "x-bot-tpose";
+	let to = cc_view::scene::stage_characters::CUBE_BODY;
+	let from = FIGURE_BODY.with(|b| b.get()).filter(|b| b.is_finite() && *b > 0.0).unwrap_or(1.0);
+	let rig = entry.get("model").and_then(Value::as_str) == Some(LOOK_RIG);
+	let scale = entry.get("scale").and_then(Value::as_f64).filter(|s| s.is_finite()).unwrap_or(1.0);
+	let carried = if from == to || !rig { scale } else { scale * from / to };
+	carried * if rig { to } else { 1.0 }
 }
 
 /// Drops every live rig (a new action builds its rigs again from the document).
 pub fn clear() {
 	RIGS.with(|r| r.borrow_mut().clear());
+	super::drag::clear();
 }
 
 const KEY: &str = "$rig";
@@ -44,7 +66,7 @@ fn handle(id: &str) -> TVal {
 }
 
 /// The rig id a handle (a rig, a chain, an FK joint, or a Map of them) names.
-fn id_of(v: &TVal) -> Option<String> {
+pub(super) fn id_of(v: &TVal) -> Option<String> {
 	match v.get(KEY) {
 		TVal::Str(s) => return Some(s.clone()),
 		_ => {}
@@ -55,7 +77,12 @@ fn id_of(v: &TVal) -> Option<String> {
 	}
 }
 
-fn with_live<T>(id: &str, f: impl FnOnce(&mut Live) -> T) -> Option<T> {
+/// `f` over every live rig, in the order they were built (the order of shared.rigs).
+pub(super) fn all<T>(mut f: impl FnMut(&Live) -> T) -> Vec<T> {
+	RIGS.with(|r| r.borrow().iter().map(&mut f).collect())
+}
+
+pub(super) fn with_live<T>(id: &str, f: impl FnOnce(&mut Live) -> T) -> Option<T> {
 	RIGS.with(|r| r.borrow_mut().iter_mut().find(|l| l.id == id).map(f))
 }
 
@@ -67,7 +94,7 @@ fn stage_matrix(row: &TVal, frame: f64) -> M4 {
 	let p = cc_view::scene::root_path::placement_at(&entry, frame);
 	let y = p.y.filter(|y| y.is_finite()).unwrap_or_else(|| cc_view::scene::js::num_or(entry.get("y"), 0.0));
 	let group = t::compose([p.x, y, p.z], t::q_from_euler([0.0, (p.rot * cc_doc::math::PI) / 180.0, 0.0], t::Order::Xyz), [1.0; 3]);
-	let model = t::compose([0.0; 3], [0.0, 0.0, 0.0, 1.0], [0.01 * cc_view::scene::stage_characters::body_scale(&entry); 3]);
+	let model = t::compose([0.0; 3], [0.0, 0.0, 0.0, 1.0], [0.01 * body_scale(&entry); 3]);
 	t::mul(&group, &model)
 }
 
@@ -88,6 +115,57 @@ pub fn rig(id: &str, row: &TVal, frame: f64) -> Option<TVal> {
 
 fn track_of(id: &str) -> TVal {
 	js::obj(vec![("id", js::s(id))])
+}
+
+trait Bare {
+	fn clone_bare(&self) -> RigNode;
+}
+impl Bare for RigNode {
+	/// The node without its mesh data.
+	fn clone_bare(&self) -> RigNode {
+		RigNode { name: self.name.clone(), kind: self.kind, parent: self.parent, children: self.children.clone(), position: self.position, quaternion: self.quaternion, scale: self.scale, visible: self.visible, mesh: None }
+	}
+}
+
+/// The live rig of character `id` as it stands now, what resolveIkRig found on it, and the finger tracks among its
+/// FK joints (resolveFingers'; the finger handles are FingerHandles', not IkHandles').
+pub fn live_rig(id: &str) -> Option<(Rig, IkRig, Vec<String>)> {
+	with_live(id, |l| {
+		// the bones and their worlds, without the skin (the handles read bones only)
+		let rig = Rig { model: l.rig.model.clone(), nodes: l.rig.nodes.iter().map(|n| n.clone_bare()).collect(), parent_world: l.rig.parent_world, world: l.rig.world.clone(), pose_bind: l.rig.pose_bind.clone() };
+		l.ik.clone().map(|ik| (rig, ik, l.fingers.iter().flat_map(|f| f.track_ids.iter().cloned()).collect()))
+	})
+	.flatten()
+}
+
+/// pose-breakdown.js snapshotLocalRig on the live rig: each bone's local position and quaternion by name (the
+/// first bone of a name, traverse order).
+pub fn snapshot_local(id: &str) -> Vec<(String, V3, Q)> {
+	with_live(id, |l| {
+		let mut out: Vec<(String, V3, Q)> = Vec::new();
+		for i in poses::traverse(&l.rig, 0) {
+			let n = &l.rig.nodes[i];
+			if n.kind == NodeKind::Bone && !out.iter().any(|(k, ..)| *k == n.name) {
+				out.push((n.name.clone(), n.position, n.quaternion));
+			}
+		}
+		out
+	})
+	.unwrap_or_default()
+}
+
+/// Every bone of the live rig whose name `pose` answers for set to that local pose, then the world matrices
+/// (restoreLocalRig, applyBreakdownPose).
+pub fn set_local(id: &str, pose: &dyn Fn(&str) -> Option<(V3, Q)>) {
+	with_live(id, |l| {
+		for n in l.rig.nodes.iter_mut().filter(|n| n.kind == NodeKind::Bone) {
+			if let Some((p, q)) = pose(&n.name) {
+				n.position = p;
+				n.quaternion = q;
+			}
+		}
+		poses::update_all(&mut l.rig);
+	});
 }
 
 /// resolveIkRig(rig): the chains, the FK joints (the finger bones' after the body's), the contact measures.
@@ -121,7 +199,7 @@ pub fn resolve(rig: &TVal) -> TVal {
 }
 
 /// The chains and FK joints of a live rig that `chains` and `fk` name (a Map keyed by track), in the rig's order.
-fn picked(l: &Live, chains: &TVal, fk: &TVal) -> (Vec<Chain>, Vec<FkJoint>) {
+pub(super) fn picked(l: &Live, chains: &TVal, fk: &TVal) -> (Vec<Chain>, Vec<FkJoint>) {
 	let names = |m: &TVal| -> Vec<String> { js::map_entries(m).iter().map(|(k, _)| k.str().to_string()).collect() };
 	let (cn, fnames) = (names(chains), names(fk));
 	let Some(ik) = &l.ik else { return (Vec::new(), Vec::new()) };
@@ -179,7 +257,7 @@ pub fn play_take_frame(id: &str, take: &TVal, frame: f64) {
 }
 
 /// Writes a typed IK state into its JS value: a key unchanged keeps its value (motion_ik's patch, here for the domain).
-fn write_state(v: &mut TVal, s: &IkState) {
+pub(super) fn write_state(v: &mut TVal, s: &IkState) {
 	let old = v.get("keys").clone();
 	let old_key = |frame: f64, track: &str| -> Option<TVal> {
 		let entries = js::map_entries(&old);
@@ -280,10 +358,10 @@ fn thrown(t: crate::trace::Thrown) -> crate::m::domains_motion::ProtocolError {
 }
 
 /// holdRig(rig): every node's position, quaternion and scale, put back with a world update.
-fn hold(id: &str) -> Option<Vec<(V3, Q, V3)>> {
+pub(super) fn hold(id: &str) -> Option<Vec<(V3, Q, V3)>> {
 	with_live(id, |l| l.rig.nodes.iter().map(|n| (n.position, n.quaternion, n.scale)).collect())
 }
-fn restore(id: &str, held: Option<Vec<(V3, Q, V3)>>) {
+pub(super) fn restore(id: &str, held: Option<Vec<(V3, Q, V3)>>) {
 	let Some(held) = held else { return };
 	with_live(id, |l| {
 		for (n, (p, q, s)) in l.rig.nodes.iter_mut().zip(held) {

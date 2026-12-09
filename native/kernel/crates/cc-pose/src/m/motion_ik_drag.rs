@@ -313,7 +313,7 @@ fn capture_raw_base(chains: &mut TVal, fk_joints: &mut TVal, ids: &[String], app
 
 /// Quaternion.angleTo: 2 acos(|clamp(dot, -1, 1)|), acos as the workspace writes it (cc-view three_math: atan2 of
 /// sqrt((1 - x)(1 + x)), exact in 1 - x near 1, where the 1e-7 test reads it).
-fn angle_to(a: Q, b: Q) -> f64 {
+pub(crate) fn angle_to(a: Q, b: Q) -> f64 {
 	let d = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]).clamp(-1.0, 1.0).abs();
 	2.0 * cc_view::camera::three_math::acos(d)
 }

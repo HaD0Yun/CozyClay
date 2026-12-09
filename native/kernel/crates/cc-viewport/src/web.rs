@@ -23,13 +23,15 @@ thread_local! {
 #[wasm_bindgen]
 pub fn call(request: &str) -> String {
 	crate::list::bind();
+	crate::pose::bind();
 	let parsed = json::parse(request);
 	let (id, answer) = match &parsed {
 		Ok(req) => {
 			let id = req.get("id").cloned().unwrap_or(Value::Null);
 			let method = req.get("method").and_then(Value::as_str).unwrap_or("");
 			let params = req.get("params").cloned().unwrap_or(Value::Obj(Vec::new()));
-			(id, cc_view::page::surface::call(method, &params))
+			let answer = if crate::pose::METHODS.contains(&method) { crate::pose::call(method, &params) } else { cc_view::page::surface::call(method, &params) };
+			(id, answer)
 		}
 		Err(e) => (Value::Null, Err(format!("the request is not JSON: {e:?}"))),
 	};
@@ -79,7 +81,14 @@ impl Future for Mapped {
 #[wasm_bindgen]
 pub async fn paint(view: String) -> Result<Vec<u8>, JsValue> {
 	let err = |e: String| JsValue::from_str(&e);
-	let (list, report, frame) = cc_view::page::surface::with_view(&view, |s| session_list(s)).map_err(err)?;
+	let (list, report, frame) = cc_view::page::surface::with_view(&view, |s| {
+		// Pose mode's posed rig in the figure, its handles over the picture (pose.rs)
+		crate::pose::bind();
+		let (mut list, report, frame) = session_list(s);
+		crate::pose::decorate(&view, s, &mut list);
+		(list, report, frame)
+	})
+	.map_err(err)?;
 	let target: Target = frame.drawn;
 	// draw (synchronous), then let go of the renderer before awaiting the map
 	let (texture, device, queue, skipped) = RENDERER
