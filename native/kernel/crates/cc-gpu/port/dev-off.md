@@ -43,3 +43,11 @@ The JS original is the specification: `src/material-look.js` (`lookMaterial`, `a
 
 None added. Ported as the JS has it (rule 2): the deck's specularIntensity 0, PRIMITIVE_SIZE, GREY_BOX as the
 "no tint" colour, the presets' env strengths (dev-surface).
+
+## Measured
+
+The picture measure of PORT-BIND.md on a Linux box (Vulkan), the 690 stills against the JS frames of the same box:
+base 332 pass, mean of the frames' mean differences 2.492; the crate's changes alone (the deck's specularIntensity is
+the only one a producer already calls) 347, 2.404; with the producers above 600, 0.974 (toon 484 / 561, off 83 / 96,
+plain 33 / 33), 475 frames closer, 1 farther (+0.26), no base pass lost. The card pictures (470, drawn natively):
+sculpt 124 -> 214 of 273, made 122 -> 160 of 197 with the producers, none farther.
