@@ -6,6 +6,8 @@
 // installs `globalThis.__cozyclayKernelExport` (and `appContext.kernelExport`) for the QA hooks; App.jsx's export menu
 // (runShotExport under the page switch) opens its documents here. The sculpt and made card pictures (thumb.rs, drawn
 // from export.rs's thumb lists) are `renderSculptThumb` / `renderMadeThumb`, which App.jsx hands to the shelves.
+import { physicsOverlaySettings } from "../../physics-overlay-settings.js";
+
 /** The word an exported frame's record carries (export.rs `SIGN`). */
 export const SIGN = "kernel-export-cc-gpu";
 
@@ -41,6 +43,15 @@ export async function pageDocument(name = "Export") {
 const asText = (document) => (typeof document === "string" ? document : JSON.stringify(document));
 
 /**
+ * Hands the module the page's overlay settings its next picture draws with (export.rs `export_overlays`): the physics
+ * overlay (physics-overlay-settings.js; it sits on the shot layer, so exports, captures and pictures of the page show
+ * it, posed for the frame they draw) and the active character it rides (cast.js activeChar).
+ */
+export function sendOverlays(module) {
+	module.export_overlays?.(JSON.stringify({ physics: { ...physicsOverlaySettings() }, active: globalThis.__cozyclay?.activeChar?.id ?? null }));
+}
+
+/**
  * A document held by the export device for a run of frames: `{ frame(frame, options), range(start, end), close() }`.
  * `frame` answers `{ rgba, width, height, record }`, rows top first (or bottom first with `glRows`, what
  * exportOffscreenVideo's capture answers); `options`: view ("shot" or "timeline"), shotId, width, height, toon.
@@ -54,6 +65,7 @@ export async function openExport(document, { from } = {}) {
 		range: (start, end) => JSON.parse(module.export_range(start, end)),
 		async frame(frame, { view = "shot", shotId = null, width = 1920, height = 1080, toon = true, glRows = false } = {}) {
 			if (!open) throw new Error("The export's document is closed");
+			sendOverlays(module);
 			const rgba = await module.export_frame(handle, frame, view, shotId, width, height, toon, glRows);
 			const record = JSON.parse(module.export_last());
 			drawn.last = record;

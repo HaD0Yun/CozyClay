@@ -192,6 +192,10 @@ pub fn stage(list: &mut DrawList, draw: &SceneDraw, given: &Given) {
 					base.depth_write = false;
 					list.materials.push(m);
 					let to = (list.materials.len() - 1) as u32;
+					// the copy is drawn on the same mesh, whose castShadow is the mesh's (props.jsx Primitive)
+					if list.ext.cast_with_pane.contains(&cc_gpu::frame::MaterialId(was)) {
+						list.ext.cast_with_pane.push(cc_gpu::frame::MaterialId(to));
+					}
 					faded.push((was, to));
 					to
 				}

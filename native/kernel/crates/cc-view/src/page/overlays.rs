@@ -98,14 +98,19 @@ pub fn take_of(v: &Value) -> Option<Take> {
 /// The cast row of `id` as the draw opens it and the character's rig, placed at `frame`; None when the row is hidden
 /// or of a model with no rig (`rigs[id]` is not mounted then).
 fn subject_of(s: &Studio, id: &str) -> Option<(Subject, crate::scene::stage_characters::View)> {
-	let stage = s.doc.path(&["scene", "stage"])?;
+	subject_at(&s.doc, s.frame as f64, id)
+}
+
+/// [`subject_of`] in a view document (`{ activeSceneId, scene }`) at `frame`.
+fn subject_at(doc: &Value, frame: f64, id: &str) -> Option<(Subject, crate::scene::stage_characters::View)> {
+	let stage = doc.path(&["scene", "stage"])?;
 	let rows = crate::scene::figure::opened_cast(stage);
-	let views = crate::scene::stage_characters::character_views(&rows, s.frame as f64);
+	let views = crate::scene::stage_characters::character_views(&rows, frame);
 	let view = views.into_iter().find(|v| v.pick_id == id)?;
 	if view.model == "proxy-figure" {
 		return None;
 	}
-	let posed = crate::scene::stage_characters::posed_rig(&view, s.frame as f64, &t::IDENTITY)?;
+	let posed = crate::scene::stage_characters::posed_rig(&view, frame, &t::IDENTITY)?;
 	let root = t::compose([0.0; 3], [0.0, 0.0, 0.0, 1.0], [0.01 * view.scale; 3]);
 	let look = crate::scene::figure::drawn_look(&Value::Null);
 	Some((Subject { id: id.to_string(), model: view.model.clone(), group_world: posed.group_world, root, look }, view))
@@ -113,8 +118,12 @@ fn subject_of(s: &Studio, id: &str) -> Option<(Subject, crate::scene::stage_char
 
 /// cast.js `activeChar`: the row the page names, else the first row.
 pub fn active_id(s: &Studio) -> Option<String> {
-	let rows = s.doc.path(&["scene", "stage", "characters"]).and_then(Value::as_arr)?;
-	let named = s.overlays.active.as_deref().or(s.handles.active_character.as_deref());
+	active_in(&s.doc, s.overlays.active.as_deref().or(s.handles.active_character.as_deref()))
+}
+
+/// cast.js `activeChar` in a view document: the row `named`, else the first row.
+pub fn active_in(doc: &Value, named: Option<&str>) -> Option<String> {
+	let rows = doc.path(&["scene", "stage", "characters"]).and_then(Value::as_arr)?;
 	named.and_then(|id| rows.iter().find(|r| r.get("id").and_then(Value::as_str) == Some(id))).or(rows.first()).and_then(|r| r.get("id")).and_then(Value::as_str).map(str::to_string)
 }
 
@@ -179,12 +188,26 @@ pub fn shown(s: &Studio, draw: &crate::scene::SceneDraw) -> Shown {
 /// PhysicsOverlayLayer's frame: `physicsView(take, objects)` of the active character's take posed at the playhead,
 /// riding the character's placement (`placementOf`).
 fn physics_drawn(s: &Studio) -> Option<(Value, cc_gpu::fragment::Fragment, Vec<Value>)> {
-	let (subject, take, source) = active_take(s)?;
-	let objects: Vec<Value> = s.doc.path(&["scene", "objects"]).and_then(Value::as_arr).map(|a| a.to_vec()).unwrap_or_default();
+	physics_at(&s.doc, active_id(s).as_deref(), s.frame as f64, s.overlays.physics)
+}
+
+/// The physics overlay of the character `active` (cast.js `activeChar`) in a view document, posed for `frame`
+/// (physics-overlay.js `syncPhysicsOverlays(frame)`: the playhead's frame in the viewport, the recorded frame in an
+/// export, a capture or a picture of the page) with the parts `settings` asks for: what it drew (`overlay.last`), its
+/// items and their records; None when no part is asked for or the character has no take motion3 can drive.
+pub fn physics_at(doc: &Value, active: Option<&str>, frame: f64, settings: OverlaySettings) -> Option<(Value, cc_gpu::fragment::Fragment, Vec<Value>)> {
+	if !(settings.com || settings.support || settings.arc || settings.trail) {
+		return None;
+	}
+	let id = active?;
+	let (subject, view) = subject_at(doc, frame, id)?;
+	let take = view.clip?;
+	let source = view.entry.get("motionTake").cloned().unwrap_or(Value::Null);
+	let objects: Vec<Value> = doc.path(&["scene", "objects"]).and_then(Value::as_arr).map(|a| a.to_vec()).unwrap_or_default();
 	let fps = source.path(&["spec", "fps"]).and_then(Value::as_f64).unwrap_or(24.0);
-	let (frame, last) = super::physics_overlay_draw::physics_of(&take, &source, &objects, fps, s.frame as f64, s.overlays.physics)?;
+	let (at, last) = super::physics_overlay_draw::physics_of(&take, &source, &objects, fps, frame, settings)?;
 	let placement = super::physics_overlay_draw::placement_of(&subject.group_world, &source);
-	let d = super::physics_overlay::overlay_update(Some(&frame), Some(placement), s.overlays.physics)?;
+	let d = super::physics_overlay::overlay_update(Some(&at), Some(placement), settings)?;
 	let (fragment, records) = super::physics_overlay_draw::draw(&d);
 	Some((last, fragment, records))
 }

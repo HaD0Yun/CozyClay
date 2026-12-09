@@ -34,6 +34,8 @@ pub struct Report {
 	pub shadows: usize,
 	/// materials by the cc-gpu kind they became; programs cc-gpu has no shader for keep their name
 	pub kinds: Vec<(String, u32)>,
+	/// items of the page's physics overlay an export, capture or picture of the page drew (export.rs)
+	pub physics_overlay: usize,
 }
 
 fn count(list: &mut Vec<(String, u32)>, key: impl Into<String>) {
@@ -55,6 +57,7 @@ impl Report {
 			("instanceColours", Value::Num(self.instance_colours as f64)),
 			("shadows", Value::Num(self.shadows as f64)),
 			("kinds", pairs(&self.kinds)),
+			("physicsOverlay", Value::Num(self.physics_overlay as f64)),
 		])
 	}
 }
@@ -307,6 +310,12 @@ pub fn gpu_list_with(draw: &SceneDraw, scene: &Value, sculpt_minted: bool) -> (D
 			if let Some(k) = reflect {
 				list.ext.reflect_when_bare.push((id, k));
 			}
+			// props.jsx Primitive `castShadow={!(look.transmission > 0)}` (not a plane, which never casts): the pane the
+			// finish's surface look makes of a transmitting look casts (cc_gpu::shadow::casts), unless the record glows
+			// (object-glow.js forEachGlowMesh turns a casting mesh's shadow off every frame)
+			if is_primitive(&src.materials[mid.0 as usize]) && info.geometry.get("type").and_then(Value::as_str) != Some("PlaneGeometry") && matches!(&list.materials[id.0 as usize], Material::Physical { transmission, .. } if *transmission > 0.0) && !object.is_some_and(glows) {
+				list.ext.cast_with_pane.push(id);
+			}
 			converted.insert(key, id);
 			mats.push(id);
 		}
@@ -333,6 +342,21 @@ pub fn gpu_list_with(draw: &SceneDraw, scene: &Value, sculpt_minted: bool) -> (D
 		report.items += 1;
 	}
 	(list, report)
+}
+
+fn is_primitive(m: &Material) -> bool {
+	matches!(m, Material::Program { program, .. } if program == "src/props.jsx#Primitive")
+}
+
+/// object-glow.js `placeObjectGlow`: the record's `glow` is truthy.
+fn glows(object: &Value) -> bool {
+	match object.get("glow") {
+		None | Some(Value::Null) => false,
+		Some(Value::Bool(b)) => *b,
+		Some(Value::Num(n)) => *n != 0.0 && !n.is_nan(),
+		Some(Value::Str(s)) => !s.is_empty(),
+		Some(_) => true,
+	}
 }
 
 /// A material times an instance's colour (three's instanceColor multiplies the diffuse colour).

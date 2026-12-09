@@ -136,7 +136,11 @@ fn frame_bytes(list: &DrawList, view: &order::M, target: Target) -> Vec<u8> {
 	for x in [list.camera.world[12], list.camera.world[13], list.camera.world[14], 1.0, target.width as f32, target.height as f32, list.look.pixel_ratio, 0.0] {
 		o.extend_from_slice(&x.to_le_bytes());
 	}
-	let tm = crate::output::tone_mapping_number(list.look.tone_mapping);
+	// stage-finish.js sets the renderer's tone mapping to the look's (`renderer.toneMapping = look.tone`) and its
+	// exposure to the stage's times the look's before it draws the scene; the effect programs tone map themselves
+	// (`#include <tonemapping_fragment>` in effectOut), so under a finish look they take its curve and exposure
+	let (tone, exposure) = finish_tone(list);
+	let tm = tone;
 	let srgb = list.look.srgb_output as u32;
 	let (kind, near, far, density, color) = match list.look.fog {
 		Some(Fog::Linear { color, near, far }) => (1u32, near, far, 0.0, color),
@@ -147,10 +151,28 @@ fn frame_bytes(list: &DrawList, view: &order::M, target: Target) -> Vec<u8> {
 	for x in [tm, srgb, kind, 0] {
 		o.extend_from_slice(&x.to_le_bytes());
 	}
-	for x in [list.look.exposure, near, far, density, color[0], color[1], color[2], 1.0] {
+	for x in [exposure, near, far, density, color[0], color[1], color[2], 1.0] {
 		o.extend_from_slice(&x.to_le_bytes());
 	}
 	o
+}
+
+/// The tone curve (three's constant, `output::tone_mapping_number`) and exposure the effect programs draw with: the
+/// list's own, or under a finish look whose pass says the list holds the stage's own tone (`beauty` false: the kernel's
+/// lists, `finish::stage_pass`) the look's tone and the list's exposure times the look's (stage-finish.js
+/// `renderer.toneMappingExposure = before.exposure * look.exposure`). A traced list holds the finish's already.
+fn finish_tone(list: &DrawList) -> (u32, f32) {
+	let own = (crate::output::tone_mapping_number(list.look.tone_mapping), list.look.exposure);
+	let Some(pass) = list.look.passes.iter().find(|p| p.program == crate::finish::PASS_PROGRAM) else { return own };
+	let param = |k: &str| pass.params.iter().find(|(n, _)| n == k).map(|(_, v)| v);
+	if !matches!(param("beauty"), Some(Param::Bool(false))) {
+		return own;
+	}
+	match (param("tone"), param("exposure")) {
+		(Some(Param::Int(t)), Some(Param::Float(e))) => (*t as u32, list.look.exposure * e),
+		(Some(Param::Int(t)), _) => (*t as u32, list.look.exposure),
+		_ => own,
+	}
 }
 
 /// An effect mesh of the list to draw in the colour picture: its item, material params, data texture and indices.

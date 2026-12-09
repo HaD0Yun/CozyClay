@@ -170,7 +170,12 @@ fn fade_items(list: &mut DrawList, owners: &[Value], fade: &[String]) -> usize {
 			base.opacity *= FADE_OPACITY;
 			base.depth_write = false;
 			list.materials.push(see);
-			made.push(cc_gpu::frame::MaterialId((list.materials.len() - 1) as u32));
+			let to = cc_gpu::frame::MaterialId((list.materials.len() - 1) as u32);
+			// the copy is drawn on the same mesh, whose castShadow is the mesh's (props.jsx Primitive)
+			if list.ext.cast_with_pane.contains(id) {
+				list.ext.cast_with_pane.push(to);
+			}
+			made.push(to);
 		}
 		list.items[i].materials = made;
 		faded += 1;
