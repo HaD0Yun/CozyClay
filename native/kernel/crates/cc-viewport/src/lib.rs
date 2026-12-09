@@ -14,6 +14,8 @@ pub mod thumb;
 pub mod pose;
 // The shape maker's meshes for the page's picture rig and measures (lane del-shapes)
 pub mod shape;
+// The ghosts' skin and the page's launch look (lane page-overlays)
+pub mod overlays;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 

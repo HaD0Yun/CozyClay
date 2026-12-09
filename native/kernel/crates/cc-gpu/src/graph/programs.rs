@@ -10,7 +10,8 @@
 //! | 2 | a material's pattern (material-look.js `addPattern` over material-textures.js, `stage_set::PATTERN_PROGRAM`): drawn by the lit program itself (its pattern code, lit.rs, the uniforms in p10, p13..p15 and the tile in t5) | bind-stage |
 //! | 3 | object glow halos (object-glow.js), in effect_programs.rs | bind-effects |
 //! | 4 | effect programs (effect-meshes.js), in effect_programs.rs | bind-effects |
-//! | 5..15 | free: a lane adds a row here and a match arm below in the change that binds it | - |
+//! | 5 | `MeshMatcapMaterial` without a matcap texture (the view ghosts' slots, ghost-set.js): three's meshmatcap fragment, `matcapColor = mix(0.2, 0.8, uv.y)` of the view normal, times the diffuse colour, unlit | page-overlays |
+//! | 6..15 | free: a lane adds a row here and a match arm below in the change that binds it | - |
 //!
 //! Slots 0..2 (lane bind-stage). The JS original is the specification:
 //! - `src/room.jsx 191` (makeDeckMaterial: a MeshPhysicalMaterial whose outgoing light is darkened by the minor and
@@ -47,6 +48,23 @@ const GRID_MAIN: &str = r#"
 }
 "#;
 
+/// Slot 5: three.js `meshmatcap.glsl` with no `matcap` map (p0: diffuse, opacity; p1.x tone mapped, p1.y fog):
+/// `viewDir = normalize(vViewPosition)`, `x = normalize(vec3(viewDir.z, 0, -viewDir.x))`, `y = cross(viewDir, x)`,
+/// `uv = vec2(dot(x, normal), dot(y, normal)) * 0.495 + 0.5`, the colour `diffuse * mix(0.2, 0.8, uv.y)`.
+pub const MATCAP_PROGRAM: &str = "MeshMatcapMaterial";
+const MATCAP_MAIN: &str = r#"
+@vertex fn vs_main(v: VertexIn) -> VsOut { return vertex_standard(v, false); }
+@fragment fn fs_main(v: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+	var n = normalize(v.view_normal);
+	let view_dir = normalize(v.view_position);
+	let x = normalize(vec3(view_dir.z, 0.0, -view_dir.x));
+	let y = cross(view_dir, x);
+	let uv = vec2(dot(x, n), dot(y, n)) * 0.495 + 0.5;
+	let c = vec4(material.p[0].rgb * mix(0.2, 0.8, uv.y), material.p[0].a);
+	return finish_output(c, v.view_depth, material.p[1].x > 0.5, material.p[1].y > 0.5, false);
+}
+"#;
+
 /// The WGSL body of slot `i` (after `device::PRELUDE` and `output::WGSL`; a lit slot also after the lit program).
 pub fn wgsl(i: u16) -> Option<&'static str> {
 	static DECK: OnceLock<String> = OnceLock::new();
@@ -57,6 +75,7 @@ pub fn wgsl(i: u16) -> Option<&'static str> {
 		// drawn as Program::Lit (draw_of below); the body is the lit program's own entry points
 		2 => Some(crate::device::LIT_MAIN),
 		3 | 4 => super::effect_programs::wgsl(i),
+		5 => Some(MATCAP_MAIN),
 		_ => None,
 	}
 }
@@ -78,6 +97,13 @@ pub fn draw_of(name: &str, base: &MaterialBase, uniforms: &[(String, Param)], li
 		DECK_PROGRAM => return Some(Ok(deck_draw(base, uniforms, list))),
 		GRID_PROGRAM => return Some(Ok(grid_draw(base, uniforms))),
 		PATTERN_PROGRAM => return Some(pattern_draw(base, uniforms, list)),
+		MATCAP_PROGRAM => {
+			let mut p = [[0f32; 4]; 16];
+			let c = v3(uniforms, "diffuse", [1.0; 3]);
+			p[0] = [c[0], c[1], c[2], f(uniforms, "opacity", base.opacity)];
+			p[1] = [base.tone_mapped as u8 as f32, base.fog as u8 as f32, 0.0, 0.0];
+			return Some(Ok(DrawOf::new(Program::Slot(5), base.clone(), p, [None; 6])));
+		}
 		_ => {}
 	}
 	super::effect_programs::draw_of(name, base, uniforms, list)

@@ -52,6 +52,20 @@ pub enum Kind {
 	RouteHandles,
 	/// CameraRailScenePreview, ShotPathPreview, rail-dot-drag.js. Lane bind-furniture-stage.
 	RailHandles,
+	/// view-ghosts.jsx over ghost-set.js (the onion skin of the active character's take). Lane page-overlays.
+	ViewGhosts,
+	/// draft-ghost.jsx (the agent's latest motion draft). Lane page-overlays.
+	DraftGhost,
+	/// physics-overlay.jsx over physics-overlay.js (centre of mass, support, air arcs, spring trails). Lane
+	/// page-overlays.
+	PhysicsOverlay,
+}
+
+impl Kind {
+	/// The overlays of the active character's motion take no ray (ghost-set.js and physics-overlay.js `noRay`).
+	pub fn takes_ray(self) -> bool {
+		!matches!(self, Kind::ViewGhosts | Kind::DraftGhost | Kind::PhysicsOverlay)
+	}
 }
 
 /// What one kind adds to the viewport's picture.
@@ -138,6 +152,8 @@ pub fn mounted(ctx: &Ctx) -> Mounted {
 	}
 	after.push(Piece::built(Kind::Measurement, measurement::build_measure(&s.handles.measure, &s.setup)));
 	after.push(Piece::staged(Kind::ShotGhost, &shot_ghost::ghost(&shot_ghost::props(s))));
+	// ViewGhosts, DraftGhost, PhysicsOverlayLayer: their groups join the scene's root when they turn on (page/overlays.rs)
+	after.extend(crate::page::overlays::pieces(s, ctx.draw));
 	Mounted { before: before.into_iter().filter(Piece::drawn).collect(), after: after.into_iter().filter(Piece::drawn).collect() }
 }
 
@@ -154,7 +170,7 @@ pub fn all(ctx: &Ctx) -> Vec<(Kind, Furniture)> {
 pub fn add_to_draw(draw: &mut SceneDraw, mounted: &Mounted) {
 	use crate::scene::ItemInfo;
 	// the plan board is on PLAN_LAYER alone, which no picker casts (its lettering has records and no mesh)
-	for p in mounted.pieces().filter(|p| p.kind != Kind::PlanBoard) {
+	for p in mounted.pieces().filter(|p| p.kind != Kind::PlanBoard && p.kind.takes_ray()) {
 		let f = &p.furniture.fragment;
 		let (m0, a0) = (draw.list.meshes.len() as u32, draw.list.materials.len() as u32);
 		draw.list.meshes.extend(f.meshes.iter().cloned());

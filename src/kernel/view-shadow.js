@@ -14,6 +14,7 @@ import { kernelCanvas } from "./view-canvas.js";
 import { pageReady, readChrome, readDoc, readSetup, readStart, readState } from "./view-page.js";
 import { pageAdapter } from "./page-adapter.js";
 import { installAll } from "./bind/index.js";
+import { launchValues } from "./bind/overlays.js";
 import { installPoseKernel } from "./pose-kernel.js";
 import { subscribeViewportTools, viewportTools } from "../viewport-tools.js";
 
@@ -228,6 +229,8 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		/** Opens (or opens again) the session on what the page shows now; a state without cameras: the session makes them. */
 		open(setup, state, { auto = false } = {}) {
 			if (!auto) told = true;
+			// the launch look first (figure.js): the session draws rig characters in it from the first frame
+			try { kernel.view("view.launch", launchValues()); } catch (error) { console.warn("kernel view: the launch look did not reach the module", error); }
 			const answer = kernel.view("view.open", { view, setup, state, ...readStart(layout()) });
 			opened = true; frame = state?.frame ?? frameNow(); failed = null; moves = []; laidOut = text(layoutNow());
 			answered(answer.state);

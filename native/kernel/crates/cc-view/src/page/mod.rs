@@ -11,6 +11,7 @@ pub mod draft_ghost_draw;
 pub mod ghost_set;
 pub mod kernel_doc;
 pub mod kernel_link;
+pub mod overlays;
 pub mod page_adapter;
 pub mod physics_overlay;
 pub mod physics_overlay_draw;

@@ -24,13 +24,16 @@ thread_local! {
 pub fn call(request: &str) -> String {
 	crate::list::bind();
 	crate::pose::bind();
+	crate::overlays::bind();
 	let parsed = json::parse(request);
 	let (id, answer) = match &parsed {
 		Ok(req) => {
 			let id = req.get("id").cloned().unwrap_or(Value::Null);
 			let method = req.get("method").and_then(Value::as_str).unwrap_or("");
 			let params = req.get("params").cloned().unwrap_or(Value::Obj(Vec::new()));
-			let answer = if crate::pose::METHODS.contains(&method) {
+			let answer = if method == "view.launch" {
+				crate::overlays::launch(&params)
+			} else if crate::pose::METHODS.contains(&method) {
 				crate::pose::call(method, &params)
 			} else if crate::shape::METHODS.contains(&method) {
 				crate::shape::call(method, &params)
@@ -96,6 +99,7 @@ pub async fn paint(view: String) -> Result<Vec<u8>, JsValue> {
 	let (list, report, frame) = cc_view::page::surface::with_view(&view, |s| {
 		// Pose mode's posed rig in the figure, its handles over the picture (pose.rs)
 		crate::pose::bind();
+		crate::overlays::bind();
 		let (mut list, report, frame) = session_list(s);
 		crate::pose::decorate(&view, s, &mut list);
 		(list, report, frame)

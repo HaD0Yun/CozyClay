@@ -13,6 +13,7 @@
 //! | `blur` | | the window lost focus, or the pointer lock went: FlyControls `endGesture()` with no pointer |
 //! | `select` | `id` | the hierarchy panel selected a row (App.jsx `selectHierarchy`) |
 //! | `tool` | `name`, `on` | viewport-tools.js `setViewportTool(name, on)` (the measure tool and the rest) |
+//! | `overlays` | `ghosts`, `physics`, `draftShown`, `draft`, `now`, `active` (each optional) | the page's ghost and physics settings, the draft ghost's switch, the latest draft and the page's clock, the active character (page/overlays.rs) |
 //!
 //! Answers `{ state, moves, navigating }`: the oracle state after the events, the editor camera after each move while a
 //! button is held (what the page's QA hook `takeMoves` gives), and whether a camera navigation is held (FlyControls
@@ -73,6 +74,7 @@ pub fn event(s: &mut Studio, params: &Value) -> Result<Value, String> {
 				let id = e.get("id").and_then(Value::as_str).ok_or("a select event needs \"id\"")?.to_string();
 				s.handles.select_hierarchy(&id, &mut s.doc);
 			}
+			"overlays" => s.overlays.apply(e),
 			"tool" => {
 				let name = e.get("name").and_then(Value::as_str).ok_or("a tool event needs \"name\"")?.to_string();
 				s.set_viewport_tool(&name, e.get("on").and_then(Value::as_bool).unwrap_or(false));

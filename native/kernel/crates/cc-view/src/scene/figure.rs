@@ -24,6 +24,25 @@ pub fn body_of(look: Option<&str>) -> Option<f64> {
 }
 
 static HANDED: RwLock<Option<(String, String)>> = RwLock::new(None);
+static PAGE: RwLock<Option<String>> = RwLock::new(None);
+
+/// The look `?figure=<look>` in the page's address names (figure.js `FIGURE`: it only draws that look, over the
+/// launched look's body); None: the launched look.
+pub fn set_page_figure(look: Option<String>) {
+	if let Ok(mut p) = PAGE.write() {
+		*p = look;
+	}
+}
+
+/// figure.js `FIGURE`: the page's `?figure=` look, else `LAUNCHED` (None: the block look).
+pub fn page_figure() -> Option<String> {
+	if let Ok(p) = PAGE.read() {
+		if let Some(look) = p.as_ref() {
+			return Some(look.clone());
+		}
+	}
+	launched()
+}
 
 /// The launch values a host that has no environment of its own hands over (`COZYCLAY_FIGURE`,
 /// `COZYCLAY_MOTION_ENGINE`); None goes back to the process environment.
@@ -114,7 +133,7 @@ pub fn drawn_look(entry: &Value) -> String {
 	if entry.get("look").and_then(Value::as_str) == Some(SLAB_LOOK) {
 		return SLAB_LOOK.to_string();
 	}
-	launched().unwrap_or_else(|| "block".to_string())
+	page_figure().unwrap_or_else(|| "block".to_string())
 }
 
 /// One drawn mesh of a look posed by `setPose` (rig-model.js drawnParts' walk over `body.object3D`): the index of its
