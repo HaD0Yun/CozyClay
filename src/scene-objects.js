@@ -17,7 +17,7 @@
  * the 3D gizmo's other two rings drive.
  */
 
-import { Euler, Quaternion } from "three";
+import { eulerXYZFromQuat, quatConjugate, quatFromAxisAngle, quatFromEulerXYZ, quatMultiply } from "./euler-xyz.js";
 import { createObjectPath, translateObjectPath } from "./object-path.js";
 import { elementByPath } from "./studio-elements.js";
 import { MESH_DEFAULT_HEIGHT, MESH_HEIGHT_MIN } from "./scene-mesh.js";
@@ -41,8 +41,7 @@ export const SCENE_STORAGE_KEY = "cozyclay.scene.v1";
 export const SCENE_QUARANTINE_KEY = "cozyclay.scene.v1.quarantine";
 export const SCENE_VERSION = 1;
 
-/** Euler convention shared with the renderer in props.jsx. */
-const EULER_ORDER = "XYZ";
+// Euler convention shared with the renderer: XYZ (euler-xyz.js).
 const DEG = Math.PI / 180;
 const OBJECT_POSITION_LIMITS = elementByPath("object.position");
 const OBJECT_ROTATION_LIMITS = elementByPath("object.rotation");
@@ -576,8 +575,7 @@ const tidy = (value) => {
 };
 export const tidyAngle = (deg) => tidy(wrapAngle(tidy(deg)));
 
-const orientationOf = (record) =>
-	new Quaternion().setFromEuler(new Euler((record.rotX ?? 0) * DEG, (record.rot ?? 0) * DEG, (record.rotZ ?? 0) * DEG, EULER_ORDER));
+const orientationOf = (record) => quatFromEulerXYZ((record.rotX ?? 0) * DEG, (record.rot ?? 0) * DEG, (record.rotZ ?? 0) * DEG);
 
 /** The Euler triple (degrees, XYZ) for an orientation that stays closest to
  * `near`. Every orientation has two XYZ triples — (x, y, z) and
@@ -587,7 +585,7 @@ const orientationOf = (record) =>
  * and the inspector read `rot` as the yaw. The nearer triple keeps a flat
  * object flat across every turn. */
 function eulerNear(quaternion, near) {
-	const e = new Euler().setFromQuaternion(quaternion, EULER_ORDER);
+	const e = eulerXYZFromQuat(quaternion);
 	const here = [near.rotX ?? 0, near.rot ?? 0, near.rotZ ?? 0];
 	const candidates = [
 		[e.x / DEG, e.y / DEG, e.z / DEG],
@@ -610,12 +608,12 @@ function eulerNear(quaternion, near) {
  * pitch or roll of what it is grouped under moves its position and leaves its
  * facing alone.
  *
- * @returns {{ quaternion: Quaternion, matrix: number[], yaw: number, from: object, to: object } | null}
+ * @returns {{ quaternion: { x: number, y: number, z: number, w: number }, matrix: number[], yaw: number, from: object, to: object } | null}
  */
 export function rigidMotionBetween(before, after) {
 	if ((before.rotX ?? 0) === (after.rotX ?? 0) && (before.rot ?? 0) === (after.rot ?? 0) && (before.rotZ ?? 0) === (after.rotZ ?? 0)) return null;
-	const quaternion = orientationOf(after).multiply(orientationOf(before).invert());
-	if (quaternion.w < 0) quaternion.set(-quaternion.x, -quaternion.y, -quaternion.z, -quaternion.w);
+	let quaternion = quatMultiply(orientationOf(after), quatConjugate(orientationOf(before)));
+	if (quaternion.w < 0) quaternion = { x: -quaternion.x, y: -quaternion.y, z: -quaternion.z, w: -quaternion.w };
 	if (quaternion.w > 1 - 1e-15) return null;
 	const { x, y, z, w } = quaternion;
 	return {
@@ -712,7 +710,7 @@ export function updateSceneObject(objects, id, patch) {
 					const bounded = TRANSFORM_LIMITS[axis](orbit[axis]);
 					if (bounded !== (object[axis] ?? 0)) update[axis] = bounded;
 				}
-				const orientation = new Quaternion().multiplyQuaternions(turn.quaternion, orientationOf(object));
+				const orientation = quatMultiply(turn.quaternion, orientationOf(object));
 				const euler = eulerNear(orientation, object);
 				for (const key of ["rotX", "rot", "rotZ"]) {
 					if (euler[key] !== (object[key] ?? 0)) update[key] = euler[key];
@@ -1177,13 +1175,11 @@ export function scalePatch(start, axis, factor, snap = SCALE_SNAP) {
 export function screenRotatePatch(start, viewAxis, deltaDeg, snap = ROTATE_SNAP) {
 	if (!Number.isFinite(deltaDeg) || !viewAxis) return null;
 	const turned = snapTo(deltaDeg, snap);
-	const orientation = new Quaternion().setFromEuler(
-		new Euler((start.rotX ?? 0) * DEG, (start.rot ?? 0) * DEG, (start.rotZ ?? 0) * DEG, EULER_ORDER),
-	);
+	const before = quatFromEulerXYZ((start.rotX ?? 0) * DEG, (start.rot ?? 0) * DEG, (start.rotZ ?? 0) * DEG);
 	// world-space delta: new = delta · old, so the object spins about the view
 	// axis no matter how it is already turned
-	orientation.premultiply(new Quaternion().setFromAxisAngle(viewAxis, turned * DEG));
-	const back = new Euler().setFromQuaternion(orientation, EULER_ORDER);
+	const orientation = quatMultiply(quatFromAxisAngle(viewAxis, turned * DEG), before);
+	const back = eulerXYZFromQuat(orientation);
 	return {
 		rotX: wrapAngle(snapTo(back.x / DEG, 0)),
 		rot: wrapAngle(snapTo(back.y / DEG, 0)),
