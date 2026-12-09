@@ -156,6 +156,11 @@ version = "0.1.0"
 dependencies = [
  "cc-body",
  "cc-doc",
+ "cc-motion",
+ "cc-pose",
+ "cc-shape",
+ "cc-told",
+ "cc-view",
 ]
 
 [[package]]
@@ -206,6 +211,7 @@ version = "0.1.0"
 dependencies = [
  "cc-doc",
  "cc-gpu",
+ "cc-measure",
  "cc-pose",
  "cc-shape",
  "cc-view",

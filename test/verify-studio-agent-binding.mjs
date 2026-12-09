@@ -18,7 +18,7 @@ import * as characterNames from '../src/character-name.js'; import { promptSubje
 import { judgeNextWaypoint } from '../src/motion/waypoints.js';
 import { createStableItemId, removeStableItem, updateStableItem } from '../src/stable-items.js';
 import { createCameraBlock, removeCameraRail, updateCameraBlock } from '../src/camera-block.js';
-import { bodyScale, lookBody } from '../src/lowvis/studio/figure.js';
+import { FIGURE, bodyScale, lookBody } from '../src/lowvis/studio/figure.js';
 import { railFollowForNewGeometry } from '../src/camera-rail-schedule.js';
 import * as objects from '../src/scene-objects.js';
 import * as ik from '../src/motion/ik.js';
@@ -29,6 +29,7 @@ import { compileTakeSource } from '../src/domains/motion/take-source.js';
 import { skeletonFor } from '../src/motion3/rigs/index.js';
 import { primeBindPose, normalizeBoneName } from '../src/poses.js';
 import { sampleAt } from '../src/sample-at.js';
+import { playTakeFrame } from '../src/character-playback.js';
 import { createShot, shotAtFrame, addShotAtFrame } from '../src/cuts.js';
 import { placementAt } from '../src/root-path.js';
 import { boxPersonFacts, pinRest, restHeight } from '../src/box-person-path.js';
@@ -115,7 +116,7 @@ function fixture(options={}) {
   cameraMove:'Static / locked-off',customMove:'',hasCharSheet:false,hasEnvSheet:false,partColoursEnabled:false,shotAspectKey:'16:9',shotOutput:{label:'16:9',width:1920,height:1080},characters:chars,
   captureFramingPng:framing=>{captures.push(framing);return `data:image/png;base64,${btoa(JSON.stringify(framing.pos))}`;},captureRef:ref(null),bufferToPng:()=>null,
   navigator:{clipboard:{writeText:async text=>{clipboard.push(text);}}}};
- const scope={THREE,cloneSkeleton,createCommandBus,studioBusy,HISTORY_LIMIT,characterRowId,...characterKind,...characterNames,isProxyFigure,placementAt,...protocol,...context,...commands,...objects,...ik,...playback,...rigSnapshot,verifyInstalledTake:studioMotion.verifyInstalledTake,copyPhysicsKeys,physicsKeyStamp,sampleAt,shotAtFrame,focalMmToFov,fovToFocalMm,objectTransformAt,aimAt,forwardFrom,
+ const scope={THREE,cloneSkeleton,FIGURE,createCommandBus,studioBusy,HISTORY_LIMIT,characterRowId,...characterKind,...characterNames,isProxyFigure,placementAt,...protocol,...context,...commands,...objects,...ik,...playback,...rigSnapshot,verifyInstalledTake:studioMotion.verifyInstalledTake,copyPhysicsKeys,physicsKeyStamp,sampleAt,shotAtFrame,focalMmToFov,fovToFocalMm,objectTransformAt,aimAt,forwardFrom,
  liveStateRef:live,sceneRevisionRef:revision,charactersRef:characterRef,loadedLayerCharRef:ref(a.id),bufferRef:buffer,ikStateRef:state,ikStatesRef:layers,storeRef:store,
  charHistoryRef:history,opClockRef:clock,lastObjectOpRef:lastObject,studioActionGroupRef:ref(null),motionFullRef:ref(new Map()),
  store:store.current,suppressObjectClockRef:suppressObjectClock,studioBindingRef:ref(null),objectDeleteUndo:null,selectedSceneObjectId:null,
@@ -142,6 +143,29 @@ function fixture(options={}) {
  scope.setMotion=value=>{noPublish('setMotion')(value);for(const done of motionSet.splice(0))done(value);};
  scope.setScenes=noPublish('setScenes');
  scope.openScene=(scene,nextScenes)=>{scope.scenesRef.current=nextScenes;live.current.scenes=nextScenes;scope.activeSceneIdRef.current=scene.id;scope.studioSceneEpochRef.current=crypto.randomUUID();};
+ // The page asks a rig character's bounds and a carried prop's frame of its viewport's kernel session (src/kernel/
+ // measure-kernel.js: measure.bounds, measure.attach); this fixture has no session, so the stand-in measures the
+ // fixture's own three.js rigs as App.jsx measured the mounted rig before the kernel did.
+ scope.measureKernel=(method,params)=>{
+  if(method==='measure.attach'){const m=carried.attachFrameMatrix(rigs[params.characterId]??null,params.bone??null,new THREE.Matrix4());return m?m.toArray():null;}
+  if(method!=='measure.bounds')return null;
+  const {entity,frame}=params,raw=actual.readStudioState();
+  const original=raw.characters.find(c=>c.id===entity.id)??raw.characters.find(c=>c.model===entity.model),target=original&&raw.targets.get(original.id);
+  if(!target?.rig)return null;
+  const rig=cloneSkeleton(target.rig),parent=new THREE.Group(),originals=[],copies=[];
+  target.rig.traverse(node=>originals.push(node));rig.traverse(node=>copies.push(node));
+  rig.userData.poseBind=new Map(originals.flatMap((node,index)=>{const bind=target.rig.userData.poseBind?.get(node);return bind?[[copies[index],structuredClone(bind)]]:[];}));
+  parent.matrixAutoUpdate=false;parent.matrix.copy(target.rig.parent?.matrixWorld??new THREE.Matrix4());parent.add(rig);
+  if(target.motion)playTakeFrame(rig,target.motion,sampleAt({frameCount:target.motion.frames,motion:target.motion},null,frame).motionFrame);
+  const resolved=ik.resolveIkRig(rig);
+  if(resolved&&target.ikState?.keys.size)ik.ikEvaluate(resolved.chains,target.ikState,frame,resolved.fkJoints,target.motion?scope.IK_CORRECTION_BLEND_FRAMES:0);
+  parent.updateMatrixWorld(true);
+  const transform=c=>new THREE.Matrix4().compose(new THREE.Vector3(c.x,c.y??0,c.z),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),(c.rot??0)*Math.PI/180),new THREE.Vector3().setScalar(bodyScale(c)));
+  const delta=transform(entity).multiply(transform(original).invert());
+  const box=new THREE.Box3().setFromObject(rig,true).applyMatrix4(delta),points=[],index=new Map();
+  rig.traverse(node=>{if(node.isBone){const p=node.getWorldPosition(new THREE.Vector3()).applyMatrix4(delta);index.set(node,points.push({x:p.x,y:p.y,z:p.z})-1);}});
+  return {min:{...box.min},max:{...box.max},points,bones:[...index].filter(([node])=>index.has(node.parent)).map(([node,i])=>[index.get(node.parent),i])};
+ };
  const names=['publishStudioShots','commitStudioShots','finishStudioHistoryGesture',"canUndoStudioReceipt",'readStudioCamera','readStudioState','publishStudioCamera','publishStudioStage','snapshotStudioDomain','publishStudioCharacters','syncStudioLayerBuffer','stepStudioHistory','undoScene','redoScene','commitStudioDraft','studioBounds','operateStudio','snapshotExportRig','restoreExportRig','poseMemberAtFrame','leaveIkMode','sceneObjectWorldMatrix','recordStudioAction','beginStudioAction','publishStudioDomain','isStudioHistoryRetained','addTimelineShot','runStudioAction',
   'choosePartColours','setInsetCollapsed','expandInset','setShotCameraRail','clearShotCameraRail','changeActiveCamera','attachSceneObject','setCharacterIkKey','removeCharacterIkKey','clearCharacterIkKeys','ikStateFor','editCharacterIkKeys','snapshotIkKeys',
   'validateWaypointAt','castMemberOf','readCharacterWaypoints','writeCharacterWaypoints','addCharacterWaypoint','moveCharacterWaypoint','removeCharacterWaypoint','clearCharacterWaypoints',

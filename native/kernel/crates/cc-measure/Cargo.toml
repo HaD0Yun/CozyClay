@@ -8,3 +8,14 @@ publish.workspace = true
 [dependencies]
 cc-doc = { workspace = true }
 cc-body = { workspace = true }
+# The page's measures of what the stage draws (src/page*.rs, feature "page"): the viewport session's scene graph
+# (cc-view), the sculpt meshes (cc-shape), the rig's skin (cc-pose) and the ported tops and gaps (cc-told). Only the
+# page's viewport module (cc-viewport) turns the feature on; every other user of the crate builds without them.
+cc-view = { workspace = true, optional = true }
+cc-shape = { workspace = true, optional = true }
+cc-pose = { workspace = true, optional = true }
+cc-told = { workspace = true, optional = true }
+cc-motion = { workspace = true, optional = true }
+
+[features]
+page = ["dep:cc-view", "dep:cc-shape", "dep:cc-pose", "dep:cc-told", "dep:cc-motion"]

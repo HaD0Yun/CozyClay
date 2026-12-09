@@ -16,6 +16,8 @@ cc-view = { workspace = true }
 cc-shape = { workspace = true }
 # Pose mode: the handles and the drag's editor (lane page-pose)
 cc-pose = { workspace = true }
+# The page's measures of what the stage draws (lane page-measure: cc-measure's page.rs)
+cc-measure = { workspace = true, features = ["page"] }
 
 # The page's module (src/kernel/viewport/): the bindings wgpu's WebGPU backend already pulls in (PORT-FULL.md). wgpu
 # itself is named only here: natively the crate draws through cc-gpu and never names a wgpu type.
