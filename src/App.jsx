@@ -3123,8 +3123,6 @@ export default function App() {
 		}
 	}
 
-	// The document an export's capture draws: the request's (a retry draws what the first attempt drew, as the request's
-	// snapshot is redrawn), else the page's now (null: src/kernel/capture-kernel.js reads it).
 	// renderFrameBuffer's own view (verify_result's cameras: eye, quaternion, fovDeg, near and far, fade, output) on the
 	// kernel: the page's document at `frame` through that camera, rows bottom first, as the rig's renderView read them.
 	async function kernelRenderFrameBuffer(frame, view) {
@@ -3134,6 +3132,8 @@ export default function App() {
 		return { data: drawn.data, width: output.width, height: output.height };
 	}
 
+	// The document an export's capture draws: the request's (a retry draws what the first attempt drew, as the request's
+	// snapshot is redrawn), else the page's now (null: src/kernel/capture-kernel.js reads it).
 	async function captureDocument(job = recRef.current) {
 		const context = job?.request?.context;
 		if (!context) return null;

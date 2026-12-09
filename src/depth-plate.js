@@ -6,9 +6,8 @@
 // greys (255 x ln(4.3 / 4) / ln(40 / 2)); shared out by metres it gets two. So the pass is read
 // back at half-float precision (PLATE_PASS: the nearness of every pixel by distance ratio, 0 sky to 1 at the lens), and
 // the greys are made here: shared out by ratio and by where the shot's surfaces stand, with each surface's own relief
-// drawn larger than the tone curve alone would draw it. A renderer that cannot read half floats back (capture.precise
-// is false) gets the greys by ratio alone over the shot's range, drawn straight into 8 bits: no share by where the
-// surfaces stand, no relief.
+// drawn larger than the tone curve alone would draw it. A depth video asked for another curve gets its greys by that
+// curve alone over the shot's range, drawn straight into 8 bits: no share by where the surfaces stand, no relief.
 import { DEPTH_RANGE_M, greyDistance } from "./render-passes.js";
 
 // How soft the edges of a depth plate are: the sigma of a gaussian in pixels of a 1080-high frame. A plate with hard
