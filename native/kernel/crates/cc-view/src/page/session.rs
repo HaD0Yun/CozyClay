@@ -96,24 +96,39 @@ impl Studio {
 		EditorShow { selection: self.handles.selection(), gizmo_mode: self.handles.mode.clone(), ..Default::default() }
 	}
 
-	/// The scene the viewport has drawn for this frame (what the pickers ray-cast).
+	/// The scene the viewport has drawn for this frame (what the pickers ray-cast): the document and the furniture.
 	fn scene_draw(&self) -> SceneDraw {
-		let cams = ViewCams { editor: self.eye.cam.clone(), shot: self.shot_camera(), look_through_shot: self.look_through_shot };
-		scene::draw_at(&self.doc, self.frame, &cams, &self.setup, &self.show())
+		pick_draw(self)
+	}
+
+	/// What ObjectPathHandles and CraneHandles read now (App.jsx's props), from the stage furniture's reading of the
+	/// session (furniture stage_ctx.rs).
+	fn stage_input(&self) -> handles::StageInput {
+		use crate::furniture::shot_ghost::stage_ctx::StageCtx;
+		use crate::handles::rail_dot_drag::Control;
+		let sc = StageCtx::of(self);
+		handles::StageInput {
+			route_owner: self.handles.object_path_owner_id(&self.doc),
+			route: sc.route,
+			marks: sc.camera.crane_height.as_ref().map(|c| c.iter().map(|m| (m.0, m.1)).collect()),
+			controls: sc.camera.camera_rail.as_ref().map(|c| c.iter().map(|p| Control { x: p.0, y: None, z: p.1 }).collect()),
+			rail: sc.rail,
+			mode: sc.mode,
+			editor: self.eye.cam.clone(),
+			on: !sc.preview && !sc.look_through,
+		}
+	}
+
+	/// viewport-tools.js `setViewportTool(name, value)` (the measure tool, the x-ray and the rest).
+	pub fn set_viewport_tool(&mut self, name: &str, value: bool) {
+		handles::viewport_measurement::set_tool(&mut self.handles.measure, name, value);
 	}
 
 	/// The shot envelope with the cast where it stands at each frame (camera-direction.js `createShotSubjectSampler`:
 	/// root-path.js `placementAt`; the take's aim point and the parent carry are not ported, so x and z are the
 	/// placement's and y the row's).
 	pub fn shot_scene(&self) -> camera::shot_camera::ShotScene {
-		camera::shot_camera::ShotScene::with_placement(self.scene(), &|row, frame| {
-			let p = scene::root_path::placement_at(row, frame);
-			let y = match row.get("y") {
-				None | Some(Value::Null) => 0.0,
-				Some(v) => v.as_f64().unwrap_or(f64::NAN),
-			};
-			camera::shot_camera::Placed { x: p.x, y, z: p.z, rot: p.rot }
-		})
+		camera::stage_canvas_rigs::playback_shot_scene(self.scene())
 	}
 
 	/// The shot camera at the playhead from the one the page holds (MoveRig, FollowCamRig).
@@ -148,10 +163,11 @@ impl Studio {
 			Input::Mouse { kind, .. } => {
 				let pivot = self.pivot();
 				let draw = if self.recorded_pick.is_some() && *kind == MouseKind::Pressed { None } else { Some(self.scene_draw()) };
+				let stage = self.stage_input();
 				self.handles.cursor = UNWRITTEN.into();
 				let taken = {
 					let mut ctx = HandleCtx { setup: &setup, doc: &mut self.doc, view: &view, draw: draw.as_ref(), frame: self.frame, frame_count: setup.frame_count, recorded_pick: self.recorded_pick.clone() };
-					handles::pointer(&mut self.handles, input, &mut ctx)
+					handles::pointer_with(&mut self.handles, input, &mut ctx, Some(&stage))
 				};
 				let c = std::mem::take(&mut self.handles.cursor);
 				self.handles.cursor = self.take_cursor(c);
@@ -165,6 +181,15 @@ impl Studio {
 				self.eye.cursor = self.take_cursor(c);
 			}
 			Input::Key { .. } => {
+				let stage = self.stage_input();
+				// ObjectPathHandles' key listener is on the window's capture phase, before the camera's
+				let claim = {
+					let mut ctx = HandleCtx { setup: &setup, doc: &mut self.doc, view: &view, draw: None, frame: self.frame, frame_count: setup.frame_count, recorded_pick: self.recorded_pick.clone() };
+					handles::stage_key_capture(&mut self.handles, input, &mut ctx, Some(&stage))
+				};
+				if claim == Claim::Taken {
+					return;
+				}
 				let cctx = CameraCtx { setup: &setup, enabled: true, pivot: None };
 				self.eye.cursor = UNWRITTEN.into();
 				let claim = camera::pointer(&mut self.eye, input, &cctx);
@@ -176,7 +201,7 @@ impl Studio {
 				self.handles.cursor = UNWRITTEN.into();
 				{
 					let mut ctx = HandleCtx { setup: &setup, doc: &mut self.doc, view: &view, draw: None, frame: self.frame, frame_count: setup.frame_count, recorded_pick: self.recorded_pick.clone() };
-					handles::key(&mut self.handles, input, &mut ctx, &mut self.eye);
+					handles::key_with(&mut self.handles, input, &mut ctx, &mut self.eye, Some(&stage));
 				}
 				let c = std::mem::take(&mut self.handles.cursor);
 				self.handles.cursor = self.take_cursor(c);
@@ -223,6 +248,16 @@ impl Studio {
 		let cams = ViewCams { editor: self.eye.cam.clone(), shot: shot.clone(), look_through_shot: self.look_through_shot };
 		let d = scene::draw_at(&self.doc, self.frame, &cams, &self.setup, &self.show());
 		let mut out = scene::summary(&d);
+		// the furniture App.jsx mounts, where the scene's traverse meets it (the sun before the floor, the rest after
+		// the cast), as the oracle reads every drawn node of the scene
+		let mounted = crate::furniture::mounted(&crate::furniture::Ctx { studio: self, draw: &view_draw(self) });
+		if let Some(Value::Arr(items)) = out.get("items").cloned() {
+			let records = |ps: &[crate::furniture::Piece]| ps.iter().flat_map(|p| p.records.iter().cloned()).collect::<Vec<_>>();
+			let mut all = records(&mounted.before);
+			all.extend(items);
+			all.extend(records(&mounted.after));
+			out.set("items", Value::Arr(all));
+		}
 		out.set("frame", Value::Num(self.frame as f64));
 		let active = if self.look_through_shot { shot.clone() } else { self.eye.cam.clone() };
 		out.set("cameras", Value::obj(vec![("editor", oracle::cam_value(&Some(self.eye.cam.clone()))), ("active", oracle::cam_value(&Some(active))), ("shot", oracle::cam_value(&Some(shot.clone())))]));
@@ -368,3 +403,13 @@ pub fn view_draw(s: &Studio) -> SceneDraw {
 	let cams = ViewCams { editor: s.eye.cam.clone(), shot: s.shot_camera(), look_through_shot: s.look_through_shot };
 	scene::draw_at(&s.doc, s.frame, &cams, &s.setup, &s.show())
 }
+
+/// What the pickers ray-cast: the document's draw and the furniture's items (the key-light sun, the camera ghost, the
+/// gizmos' pick proxies, the stage's marks), as the JS pickers cast the whole scene.
+pub fn pick_draw(s: &Studio) -> SceneDraw {
+	let mut draw = view_draw(s);
+	let mounted = crate::furniture::mounted(&crate::furniture::Ctx { studio: s, draw: &draw });
+	crate::furniture::add_to_draw(&mut draw, &mounted);
+	draw
+}
+

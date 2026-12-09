@@ -93,6 +93,9 @@ pub struct Handles {
 	pub puck_drag: Option<PuckDrag>,
 	/// The handle under the pointer (`hoveredHandle`).
 	pub hovered: Option<String>,
+	/// The character gizmo's own `hoveredHandle`, with the selection and tool it was set under (the instance's
+	/// `activeScopeRef`: another object or tool clears it).
+	pub char_hovered: Option<(String, String, String)>,
 	/// The character the motion layer has loaded (domains/cast.js `loadedLayerCharRef`), when known.
 	pub active_character: Option<String>,
 	/// The active character's compiled take (`{ frames, hips, ... }`), by character id: the motion layer's, handed in
@@ -100,6 +103,12 @@ pub struct Handles {
 	pub clips: Vec<(String, Value)>,
 	/// The right button flies the camera (App.jsx `flyingRef`): keys are the camera's.
 	pub flying: bool,
+	/// The shots domain's `craneSelectedIndex`: the crane mark CraneHandles selected.
+	pub crane_selected_index: Option<usize>,
+	/// A route or crane mark drag ObjectPathHandles or CraneHandles holds (`dragRef.current`).
+	pub stage_drag: Option<StageDrag>,
+	/// viewport-tools.js `measure` and ViewportMeasurement's `points` (one viewport per page).
+	pub measure: viewport_measurement::Measure,
 }
 
 /// What the handles read and change: the document, the camera the pane shows, the draw to pick in, the frame. Until
@@ -307,6 +316,11 @@ impl Handles {
 		}
 	}
 
+	/// The character gizmo's hovered handle while its scope (selection, tool) holds.
+	pub fn character_hovered(&self) -> Option<&str> {
+		self.char_hovered.as_ref().filter(|(_, sel, mode)| *sel == self.selected && *mode == self.mode).map(|(k, _, _)| k.as_str())
+	}
+
 	/// `selectedSceneObjectId`.
 	pub fn selected_object_id(&self) -> Option<&str> {
 		self.selected.strip_prefix("object:")
@@ -350,17 +364,39 @@ impl Handles {
 		if edits::is_effectively_hidden(&object, &objects, edits::characters(doc)) {
 			return None;
 		}
-		// JOIN NOTE: a routed record's gizmo stands on its drawn pose (`sceneObjectsAt`, screen-scene); no route here
 		Some(Gizmo { object, objects, mode: self.mode.clone(), held: None })
+	}
+
+	/// The primary gizmo as App.jsx mounts it at `frame`: a scene object's gizmo stands on the record as drawn at the
+	/// frame (`gizmoSceneObject`: a routed or carried record where its route or take puts it) and carries the take's
+	/// pose of a held object (`held={cameraGizmoObject || lightGizmoObject ? null : heldEdit.gizmo}`); the key light's
+	/// is `primary_gizmo`'s. The pickers, the drags and the draw read this one gizmo.
+	pub fn primary_gizmo_at(&self, doc: &Value, frame: u32) -> Option<Gizmo> {
+		let mut g = self.primary_gizmo(doc)?;
+		if let Some(id) = self.selected_object_id() {
+			g.object = object_gizmo::drawn_record(doc, frame, &g.object);
+			g.held = held_object_edit::held_of(doc, frame, id);
+		}
+		Some(g)
 	}
 }
 
 /// The window capture-phase listeners for one input, before the camera's (object-gizmo.jsx onDown/applyDrag/
-/// onPointerUp, onHover, the key-light sun).
+/// onPointerUp, onHover, the key-light sun), without the stage's route and crane marks.
 pub fn pointer(h: &mut Handles, input: &Input, ctx: &mut HandleCtx) -> Claim {
-	let Input::Mouse { kind, x, y, button, buttons, modifiers, .. } = input else { return Claim::Passed };
+	pointer_with(h, input, ctx, None)
+}
+
+/// Every listener a pointer input reaches before the camera's, in the DOM's order: on a press the window capture
+/// listeners (the character gizmo, the primary gizmo, the ruler: a gizmo's `stopPropagation` keeps the press from the
+/// canvas but not from the other window listeners), then the canvas's (CraneHandles in the capture phase, the key-light
+/// sun, ObjectPathHandles); on a move the drags (window capture); on a release the drags end, and a second release
+/// brings the canvas's `dblclick` (ObjectPathHandles, then CraneHandles).
+pub fn pointer_with(h: &mut Handles, input: &Input, ctx: &mut HandleCtx, stage: Option<&StageInput>) -> Claim {
+	let Input::Mouse { kind, x, y, button, buttons, modifiers, click_count } = input else { return Claim::Passed };
 	let (x, y) = (*x, *y);
 	let pane = ctx.setup.main_pane;
+	let shift = modifiers & crate::types::modifiers::SHIFT != 0;
 	match kind {
 		MouseKind::Pressed => {
 			// domains/cast.js: every press opens the cast gesture
@@ -371,10 +407,12 @@ pub fn pointer(h: &mut Handles, input: &Input, ctx: &mut HandleCtx) -> Claim {
 			if *button != Button::Left || modifiers & crate::types::modifiers::ALT != 0 {
 				return Claim::Passed;
 			}
+			// a gizmo listener stopped the press (`stopPropagation`): the canvas's listeners do not get it
 			let mut stopped = false;
 			let char_gizmo = h.character_gizmo(ctx.doc, ctx.frame);
-			let primary = h.primary_gizmo(ctx.doc);
-			let dot_claims = stage_editor_gizmos::dot_claims(ctx, x, y);
+			let primary = h.primary_gizmo_at(ctx.doc, ctx.frame);
+			// `dotClaims`: the sun, a route or a crane dot under the pointer outranks a gizmo handle
+			let dot_claims = stage_editor_gizmos::dot_claims(ctx, x, y) || stage.is_some_and(|st| stage_dot(st, h, &pane, x, y));
 			// the character gizmo (pick-only), mounted before the primary
 			if let Some((g, _, _)) = &char_gizmo {
 				if let Some(entry) = object_gizmo::pick_handle(g, ctx.view, &pane, x, y) {
@@ -405,14 +443,16 @@ pub fn pointer(h: &mut Handles, input: &Input, ctx: &mut HandleCtx) -> Claim {
 						h.active_handle = Some(drag.key.clone());
 						h.cursor = "grabbing".into();
 						h.gizmo_drag = Some((Instance::Primary, drag));
-						return Claim::Taken;
+						primary_done = true;
+						stopped = true;
 					}
 				}
 			}
 			if !primary_done {
-				// a press on a surface that owns it (the twin's handles, the sun) is not the primary's to claim
+				// a press on a surface that owns it (the twin's handles, the sun, a route or crane mark: gizmo-claim.js
+				// `claimsPress`) is not the primary's to claim
 				let twin = char_gizmo.as_ref().is_some_and(|(g, _, _)| object_gizmo::pick_handle(g, ctx.view, &pane, x, y).is_some());
-				let claimed = twin || stage_editor_gizmos::puck_hit(ctx, x, y).is_some();
+				let claimed = twin || stage_editor_gizmos::puck_hit(ctx, x, y).is_some() || stage.is_some_and(|st| stage_claims(st, h, &pane, x, y));
 				if !claimed && object_gizmo::to_ndc(&pane, x, y).is_some() {
 					let picked = pick(ctx, x, y);
 					// onSelect: "__shotcam__" -> camera, "__keylight__" -> light, "char:<id>" -> its row, else object
@@ -429,17 +469,34 @@ pub fn pointer(h: &mut Handles, input: &Input, ctx: &mut HandleCtx) -> Claim {
 						None => "props".to_string(),
 					};
 					h.select_hierarchy(&id, ctx.doc);
+					stopped = true;
+				}
+			}
+			// ViewportMeasurement's `onPick` (window capture, after the gizmos'): its `stopImmediatePropagation` ends the press
+			if let Some(draw) = ctx.draw {
+				if viewport_measurement::on_press(&mut h.measure, draw, ctx.view, &ctx.setup.canvas, x, y, true) {
 					return Claim::Taken;
 				}
 			}
 			if stopped {
 				return Claim::Taken;
 			}
-			// the canvas listeners: the key-light sun
+			// the canvas's capture listener: CraneHandles
+			if let Some(st) = stage {
+				if crane_press(st, h, &pane, x, y, shift) {
+					return Claim::Taken;
+				}
+			}
+			// the canvas listeners: the key-light sun, then ObjectPathHandles
 			if let Some(drag) = stage_editor_gizmos::puck_down(ctx, x, y) {
 				h.select_hierarchy("light", ctx.doc);
 				h.puck_drag = Some(drag);
 				return Claim::Taken;
+			}
+			if let Some(st) = stage {
+				if route_press(st, h, &pane, x, y, shift) {
+					return Claim::Taken;
+				}
 			}
 			Claim::Passed
 		}
@@ -451,10 +508,13 @@ pub fn pointer(h: &mut Handles, input: &Input, ctx: &mut HandleCtx) -> Claim {
 					edits::change_key_light(ctx.doc, &patch);
 				}
 			}
+			if let Some(st) = stage {
+				stage_move(st, h, ctx, x, y);
+			}
 			if let Some((inst, mut drag)) = h.gizmo_drag.take() {
 				let g = match inst {
 					Instance::Character => h.character_gizmo(ctx.doc, ctx.frame).map(|(g, v, id)| (g, Some((v, id)))),
-					Instance::Primary => h.primary_gizmo(ctx.doc).map(|g| (g, None)),
+					Instance::Primary => h.primary_gizmo_at(ctx.doc, ctx.frame).map(|g| (g, None)),
 				};
 				if let Some((g, view)) = g {
 					if let Some((id, patch)) = object_gizmo::apply_drag(&g, &mut drag, ctx.view, &pane, x, y, ctrl, h.snap) {
@@ -475,6 +535,10 @@ pub fn pointer(h: &mut Handles, input: &Input, ctx: &mut HandleCtx) -> Claim {
 					h.commit(Owner::Stage, ctx.doc);
 				}
 			}
+			// ObjectPathHandles `onUp`: a route drag that moved commits its transaction (`onDragEnd`)
+			if let Some(StageDrag::Route { .. }) = h.stage_drag.take() {
+				h.commit(Owner::Objects, ctx.doc);
+			}
 			h.commit(Owner::Cast, ctx.doc);
 			if let Some((inst, drag)) = h.gizmo_drag.take() {
 				h.cursor = String::new();
@@ -486,6 +550,11 @@ pub fn pointer(h: &mut Handles, input: &Input, ctx: &mut HandleCtx) -> Claim {
 			h.commit(Owner::Stage, ctx.doc);
 			if *button == Button::Right {
 				h.flying = false;
+			}
+			if *click_count == 2 {
+				if let Some(st) = stage {
+					stage_double(st, h, ctx, x, y);
+				}
 			}
 			Claim::Passed
 		}
@@ -549,11 +618,13 @@ fn on_change(h: &mut Handles, ctx: &mut HandleCtx, inst: Instance, id: &str, pat
 fn hover(h: &mut Handles, ctx: &mut HandleCtx, x: f64, y: f64) {
 	let pane = ctx.setup.main_pane;
 	if let Some((g, _, _)) = h.character_gizmo(ctx.doc, ctx.frame) {
-		if object_gizmo::pick_handle(&g, ctx.view, &pane, x, y).is_some() {
+		let picked = object_gizmo::pick_handle(&g, ctx.view, &pane, x, y);
+		h.char_hovered = picked.as_ref().map(|e| (object_gizmo_parts::handle_key(e), h.selected.clone(), h.mode.clone()));
+		if picked.is_some() {
 			h.cursor = "grab".into();
 		}
 	}
-	let grabbed = h.primary_gizmo(ctx.doc).and_then(|g| object_gizmo::pick_handle(&g, ctx.view, &pane, x, y));
+	let grabbed = h.primary_gizmo_at(ctx.doc, ctx.frame).and_then(|g| object_gizmo::pick_handle(&g, ctx.view, &pane, x, y));
 	h.hovered = grabbed.as_ref().map(object_gizmo_parts::handle_key);
 	if grabbed.is_some() {
 		h.cursor = "grab".into();
@@ -570,6 +641,20 @@ fn hover(h: &mut Handles, ctx: &mut HandleCtx, x: f64, y: f64) {
 
 /// App.jsx `onKeyDown` (lines 1555-1650) for one key input; framing keys move `eye` through screen-camera.
 pub fn key(h: &mut Handles, input: &Input, ctx: &mut HandleCtx, eye: &mut EditorEye) -> Claim {
+	key_with(h, input, ctx, eye, None)
+}
+
+/// The window's bubble-phase key listeners after the camera's, in the order they were added: CraneHandles `onKey`
+/// (a Delete that removes a mark ends the key), ViewportMeasurement `onKey` (Escape), then App.jsx `onKeyDown`.
+pub fn key_with(h: &mut Handles, input: &Input, ctx: &mut HandleCtx, eye: &mut EditorEye, stage: Option<&StageInput>) -> Claim {
+	if let Input::Key { kind: KeyKind::Down, key, .. } = input {
+		if let Some(st) = stage {
+			if (key == "Delete" || key == "Backspace") && crane_key(st, h, ctx) {
+				return Claim::Taken;
+			}
+		}
+		viewport_measurement::on_key(&mut h.measure, key);
+	}
 	keys::on_key(h, input, ctx, eye)
 }
 
@@ -581,7 +666,7 @@ pub fn on_screen(h: &Handles, ctx: &HandleCtx) -> (Vec<Handle>, Vec<Handle>) {
 		out.sort_by(|a, b| a.axis.cmp(&b.axis));
 		out
 	};
-	let primary = h.primary_gizmo(ctx.doc);
+	let primary = h.primary_gizmo_at(ctx.doc, ctx.frame);
 	let chars = h.character_gizmo(ctx.doc, ctx.frame);
 	(list(primary.as_ref()), list(chars.as_ref().map(|(g, _, _)| g)))
 }
@@ -595,4 +680,268 @@ pub fn pick(ctx: &HandleCtx, x: f64, y: f64) -> Option<String> {
 	let draw = ctx.draw?;
 	let ndc = object_gizmo::to_ndc(&ctx.setup.main_pane, x, y)?;
 	raycast::pick_object(&three::Eye::of(ctx.view).ray(ndc), draw)
+}
+
+// ---------------------------------------------------------------- the stage's route and crane marks
+
+use crate::camera::camera_follow::Rail;
+use rail_dot_drag::Control;
+
+/// What ObjectPathHandles and CraneHandles read of the page for one input (App.jsx's props): the selection's route
+/// and the record that owns it (`routeOwner`), the active shot's rail, crane marks and rail control points, the gizmo
+/// tool, the editor camera both cast from (`camRef={editorCamRef}`), and whether the editor view shows them
+/// (`!preview && !lookThroughShot && !ikMode && !posing`).
+pub struct StageInput {
+	pub route: Option<Value>,
+	pub route_owner: Option<String>,
+	pub rail: Option<Rail>,
+	pub marks: Option<Vec<(f64, f64)>>,
+	pub controls: Option<Vec<Control>>,
+	pub mode: String,
+	pub editor: CamState,
+	pub on: bool,
+}
+
+/// A drag of the stage's marks.
+#[derive(Debug, Clone)]
+pub enum StageDrag {
+	/// ObjectPathHandles: the drag, the record that owns the route, the route when the press began.
+	Route { drag: stage_editor_gizmos::RouteDrag, owner: String, path: Value },
+	Crane(stage_editor_gizmos::CraneDrag),
+}
+
+fn route_ctx<'a>(st: &'a StageInput, path: &'a Value, h: &Handles, pane: &[f64; 4]) -> stage_editor_gizmos::RouteCtx<'a> {
+	stage_editor_gizmos::RouteCtx { path, selected: h.path_point_index.map(|i| i as usize), mode: &st.mode, view: &st.editor, pane: *pane }
+}
+
+/// ObjectPathHandles is enabled: `!!routeOwner?.path` in the editor view.
+fn route_on(st: &StageInput) -> Option<&Value> {
+	st.route.as_ref().filter(|_| st.on)
+}
+
+fn crane_ctx<'a>(st: &'a StageInput, h: &Handles, pane: &[f64; 4]) -> Option<stage_editor_gizmos::CraneCtx<'a>> {
+	if !st.on {
+		return None;
+	}
+	let (rail, marks) = (st.rail.as_ref()?, st.marks.as_ref()?);
+	Some(stage_editor_gizmos::CraneCtx { rail, marks, controls: st.controls.as_deref(), selected: h.crane_selected_index, mode: &st.mode, view: &st.editor, pane: *pane })
+}
+
+/// `dotClaims` for the stage's marks: a route or crane dot under the pointer (`pathIndex`, `craneIndex`).
+fn stage_dot(st: &StageInput, h: &Handles, pane: &[f64; 4], x: f64, y: f64) -> bool {
+	route_on(st).is_some_and(|path| stage_editor_gizmos::route_down(&route_ctx(st, path, h, pane), x, y, false).select.is_some())
+		|| crane_ctx(st, h, pane).is_some_and(|c| stage_editor_gizmos::crane_down(&c, x, y, false).1.is_some())
+}
+
+/// `claimsPress` for the stage's marks: any surface of theirs that owns its press (dots, arrows, the route's line).
+fn stage_claims(st: &StageInput, h: &Handles, pane: &[f64; 4], x: f64, y: f64) -> bool {
+	route_on(st).is_some_and(|path| stage_editor_gizmos::route_down(&route_ctx(st, path, h, pane), x, y, false).taken)
+		|| crane_ctx(st, h, pane).is_some_and(|c| stage_editor_gizmos::crane_down(&c, x, y, false).0)
+}
+
+/// CraneHandles `onDown`: whether it took the press.
+fn crane_press(st: &StageInput, h: &mut Handles, pane: &[f64; 4], x: f64, y: f64, shift: bool) -> bool {
+	let Some(c) = crane_ctx(st, h, pane) else { return false };
+	let (taken, select, drag) = stage_editor_gizmos::crane_down(&c, x, y, shift);
+	if !taken {
+		return false;
+	}
+	if select.is_some() {
+		h.crane_selected_index = select;
+	}
+	h.stage_drag = drag.map(StageDrag::Crane);
+	true
+}
+
+/// ObjectPathHandles `onDown`: whether it took the press.
+fn route_press(st: &StageInput, h: &mut Handles, pane: &[f64; 4], x: f64, y: f64, shift: bool) -> bool {
+	let Some(path) = route_on(st) else { return false };
+	let p = stage_editor_gizmos::route_down(&route_ctx(st, path, h, pane), x, y, shift);
+	if !p.taken {
+		return false;
+	}
+	if let Some(i) = p.select {
+		h.path_point_index = Some(i as u32);
+	}
+	if let (Some(drag), Some(owner)) = (p.drag, st.route_owner.clone()) {
+		h.stage_drag = Some(StageDrag::Route { drag, owner, path: path.clone() });
+	}
+	true
+}
+
+/// The route and crane drags' `onMove` (window capture).
+fn stage_move(st: &StageInput, h: &mut Handles, ctx: &mut HandleCtx, x: f64, y: f64) {
+	let pane = ctx.setup.main_pane;
+	match h.stage_drag.take() {
+		Some(StageDrag::Route { mut drag, owner, path }) => {
+			let moved = stage_editor_gizmos::route_move(&mut drag, &route_ctx(st, &path, h, &pane), x, y);
+			if let Some((patch, first)) = moved {
+				if first {
+					// `onDragStart`: beginSceneTransaction (settle, then open)
+					h.commit(Owner::Objects, ctx.doc);
+					h.open(Owner::Objects, ctx.doc);
+				}
+				apply_route(ctx.doc, &owner, stage_editor_gizmos::route_with(&path, &patch));
+			}
+			h.stage_drag = Some(StageDrag::Route { drag, owner, path });
+		}
+		Some(StageDrag::Crane(drag)) => {
+			if let Some(c) = crane_ctx(st, h, &pane) {
+				if let Some(patch) = stage_editor_gizmos::crane_move(&drag, &c, x, y) {
+					apply_crane(ctx.doc, ctx.frame, Some(&patch), None);
+				}
+			}
+			h.stage_drag = Some(StageDrag::Crane(drag));
+		}
+		None => {}
+	}
+}
+
+/// The canvas's `dblclick` (capture): ObjectPathHandles `onDouble` adds a route dot, else CraneHandles `onDouble` a
+/// crane mark (the route's `stopImmediatePropagation` keeps the crane's from a double it took).
+fn stage_double(st: &StageInput, h: &mut Handles, ctx: &mut HandleCtx, x: f64, y: f64) {
+	let pane = ctx.setup.main_pane;
+	if let (Some(path), Some(owner)) = (route_on(st), st.route_owner.as_deref()) {
+		if let Some((marks, index)) = stage_editor_gizmos::route_double(&route_ctx(st, path, h, &pane), x, y) {
+			h.commit(Owner::Objects, ctx.doc);
+			let before = edits::slice(ctx.doc, Owner::Objects);
+			let mut next = path.clone();
+			next.set("marks", stage_editor_gizmos::marks_value(&marks));
+			if apply_route(ctx.doc, owner, next) {
+				h.push_entry(Owner::Objects, before);
+			}
+			h.path_point_index = Some(index as u32);
+			return;
+		}
+	}
+	let Some(c) = crane_ctx(st, h, &pane) else { return };
+	let rows = crane_rows(ctx.doc, ctx.frame);
+	let num = |r: &Value, k: &str| r.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+	let turns: Vec<(f64, f64, f64)> = rows.iter().map(|r| (num(r, "t"), num(r, "yawDeg"), num(r, "pitchDeg"))).collect();
+	if let Some(add) = stage_editor_gizmos::crane_double(&c, &turns, x, y) {
+		let mut row = vec![("t", Value::Num(add.t)), ("height", Value::Num(add.height))];
+		if let Some((yaw, pitch)) = add.turn {
+			row.push(("yawDeg", Value::Num(yaw)));
+			row.push(("pitchDeg", Value::Num(pitch)));
+		}
+		let mut next = rows;
+		next.insert(add.index, Value::obj(row));
+		apply_crane(ctx.doc, ctx.frame, None, Some(next));
+		h.crane_selected_index = Some(add.index);
+	}
+}
+
+/// ObjectPathHandles `onKey` (window capture, before the camera's keys): Delete or Backspace with a route dot
+/// selected removes an interior dot; the key is the handles' either way.
+pub fn stage_key_capture(h: &mut Handles, input: &Input, ctx: &mut HandleCtx, stage: Option<&StageInput>) -> Claim {
+	let (Some(st), Input::Key { kind: KeyKind::Down, key, .. }) = (stage, input) else { return Claim::Passed };
+	if !(key == "Delete" || key == "Backspace") || h.path_point_index.is_none() {
+		return Claim::Passed;
+	}
+	let Some(path) = route_on(st) else { return Claim::Passed };
+	let pane = ctx.setup.main_pane;
+	if let (Some(marks), Some(owner)) = (stage_editor_gizmos::route_delete(&route_ctx(st, path, h, &pane)), st.route_owner.as_deref()) {
+		// one transaction (beginSceneTransaction settles an open one first)
+		h.commit(Owner::Objects, ctx.doc);
+		let before = edits::slice(ctx.doc, Owner::Objects);
+		let mut next = path.clone();
+		next.set("marks", stage_editor_gizmos::marks_value(&marks));
+		if apply_route(ctx.doc, owner, next) {
+			h.push_entry(Owner::Objects, before);
+		}
+		h.path_point_index = None;
+	}
+	Claim::Taken
+}
+
+/// CraneHandles `onKey`: Delete or Backspace with an interior mark selected removes it. A mark it removes ends the
+/// key: the page then deletes no selected object (measured by lane bind-furniture-stage: the same press and Delete
+/// without a crane mark selected deletes it; read from the code, App's keydown listener, an effect without deps, is
+/// removed by the re-render inside the dispatch). Ported as it is.
+fn crane_key(st: &StageInput, h: &mut Handles, ctx: &mut HandleCtx) -> bool {
+	let pane = ctx.setup.main_pane;
+	let Some(c) = crane_ctx(st, h, &pane) else { return false };
+	let Some(index) = stage_editor_gizmos::crane_delete(&c) else { return false };
+	let mut rows = crane_rows(ctx.doc, ctx.frame);
+	if index < rows.len() {
+		rows.remove(index);
+	}
+	apply_crane(ctx.doc, ctx.frame, None, Some(rows));
+	h.crane_selected_index = None;
+	true
+}
+
+/// App.jsx `changeSceneObject(owner, { path: next })`: the owner's route set (as the route store makes it) when it
+/// changes. Returns whether it changed.
+pub fn apply_route(doc: &mut Value, owner: &str, next: Value) -> bool {
+	let path = scene_bridge::create_object_path(&next);
+	let mut changed = false;
+	let rows: Vec<Value> = edits::objects(doc)
+		.iter()
+		.cloned()
+		.map(|mut r| {
+			if edits::id_of(&r) == Some(owner) && r.get("path").map_or(true, |p| p.to_json() != path.to_json()) {
+				r.set("path", path.clone());
+				changed = true;
+			}
+			r
+		})
+		.collect();
+	if changed {
+		edits::set_objects(doc, rows);
+	}
+	changed
+}
+
+/// The active shot's crane mark rows as stored.
+pub fn crane_rows(doc: &Value, frame: u32) -> Vec<Value> {
+	let shots: Vec<Value> = doc.path(&["scene", "shotDocument", "shots"]).and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
+	let idx = crate::camera::cuts::shot_index_at_frame(&shots, frame as f64);
+	if idx < 0 {
+		return Vec::new();
+	}
+	shots[idx as usize].path(&["camera", "craneHeight", "points"]).and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default()
+}
+
+/// The shots domain's `changeCranePoints` / `changeCraneRail` on the active shot (`shot.setCamera`), as far as the
+/// crane reaches: the marks' `t` and `height` (each row keeps its turn), the rail's points, or whole mark rows (a mark
+/// added or removed).
+pub fn apply_crane(doc: &mut Value, frame: u32, patch: Option<&stage_editor_gizmos::CranePatch>, rows: Option<Vec<Value>>) {
+	let Some(scene) = doc.get("scene").cloned() else { return };
+	let shots: Vec<Value> = scene.path(&["shotDocument", "shots"]).and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
+	let idx = crate::camera::cuts::shot_index_at_frame(&shots, frame as f64);
+	if idx < 0 {
+		return;
+	}
+	let mut shot = shots[idx as usize].clone();
+	let mut camera = shot.get("camera").cloned().unwrap_or(Value::Null);
+	if let Some(rows) = rows {
+		camera.set("craneHeight", Value::obj(vec![("points", Value::Arr(rows))]));
+	}
+	match patch {
+		Some(stage_editor_gizmos::CranePatch::Points(points)) => {
+			let old = camera.path(&["craneHeight", "points"]).and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
+			let rows = points
+				.iter()
+				.enumerate()
+				.map(|(i, (t, height))| {
+					let mut r = old.get(i).cloned().unwrap_or_else(|| Value::obj::<&str>(vec![]));
+					r.set("t", Value::Num(*t));
+					r.set("height", Value::Num(*height));
+					r
+				})
+				.collect();
+			camera.set("craneHeight", Value::obj(vec![("points", Value::Arr(rows))]));
+		}
+		Some(stage_editor_gizmos::CranePatch::Rail(points)) => camera.set("cameraRail", Value::Arr(points.iter().map(|c| Value::obj(vec![("x", Value::Num(c.x)), ("z", Value::Num(c.z))])).collect())),
+		None => {}
+	}
+	shot.set("camera", camera);
+	let mut all = shots;
+	all[idx as usize] = shot;
+	let mut sd = scene.get("shotDocument").cloned().unwrap_or(Value::Null);
+	sd.set("shots", Value::Arr(all));
+	let mut sc = scene;
+	sc.set("shotDocument", sd);
+	doc.set("scene", sc);
 }
