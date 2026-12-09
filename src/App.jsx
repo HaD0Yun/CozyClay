@@ -47,6 +47,7 @@ import { BLUEPRINT_LAYOUT, blueprintRunViews, buildBlueprintPrompt } from "./scu
 import { browserSculptImages } from "./commands/sculpt-images.js";
 import { sculptAgentClient, sculptModelLabel } from "./sculpt-mode.js";
 import { useSculptMode } from "./use-sculpt-mode.js";
+import { useSculptTurntable } from "./use-sculpt-turntable.js";
 import { useFirstSuccessPrompt } from "./use-first-success-prompt.js";
 import FirstSuccessGuide from "./first-success-guide.jsx";
 import { useEmbedBridge } from "./use-embed-bridge.js";
@@ -1155,6 +1156,8 @@ export default function App() {
 	} = objectsDomain;
 
 	const { sculptMode, sculptView, sculptReference, setSculptReference, sculptRun, setSculptRun, sculptRunRef, sculptAgentStatus, sculptChatgpt, sculptModels, sculptModelPick, chooseSculptModel, sculptTransport, sculptTap, sculptTarget, setSculptTargetId, requestSculptView, sculptBlueprint, setSculptBlueprint, generateSculptBlueprint, cancelSculptBlueprint, sculptParts } = useSculptMode({ workflowMode, sceneObjects, selectedSceneObjectId, appContext });
+	// Sculpt mode's turntable camera on the kernel view (sculpt-stage.jsx's SculptTurntable).
+	useSculptTurntable({ sculptMode, target: sculptTarget, view: sculptView, busy: ["measure", "draft", "score", "refine"].includes(sculptRun?.stage) });
 	async function chooseSculptReference(file) {
 		try {
 			// A new reference makes the old sheet a drawing of something else.
@@ -3719,7 +3722,7 @@ export default function App() {
 	};
 	const cameraPerformance = useCameraPerformance({
 		shot: activeShot, scene: playbackScene, fps: tlFps, playing: tlPlaying, setPlaying: setTlPlaying,
-		setFrame: setTlFrame, frameRef: propFrameRef, camRef: shotCamRef, look, stageRef,
+		setFrame: setTlFrame, frameRef: propFrameRef, look, stageRef,
 		enterShotLook, manualRef: manualCameraOverrideRef, setMovePlaying, previewEndRef: cameraPreviewEndRef,
 		writeTake: (shotId, aimTake) => runStudioAction("shot.setCamera", { shotId, patch: { aimTake } }),
 		writeKeys: (shotId, keys) => runStudioAction("shot.recordKeys", { shotId, keys }), notify: setToast,

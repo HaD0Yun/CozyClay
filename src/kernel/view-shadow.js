@@ -15,6 +15,7 @@ import { pageReady, readChrome, readDoc, readSetup, readStart, readState } from 
 import { pageAdapter } from "./page-adapter.js";
 import { installAll } from "./bind/index.js";
 import { launchValues } from "./bind/overlays.js";
+import { navLock } from "./bind/camera.js";
 import { installPoseKernel } from "./pose-kernel.js";
 import { subscribeViewportTools, viewportTools } from "../viewport-tools.js";
 
@@ -105,16 +106,30 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 	};
 
 	// FlyControls asks for the pointer lock during a held navigation: the cursor stands still and the moves come as
-	// movementX/Y, added to where the pointer was
+	// movementX/Y, added to where the pointer was. When and how often it asks, and what a lock change or a lost capture
+	// does to the hold, is the kernel's (cc-view camera/nav_lock.rs through bind/camera.js `navLock`); a refusal leaves
+	// the moves on their client positions. A mode that turns the navigation off (Sculpt's turntable, a rail take: the
+	// page's FlyControls were not mounted then) leaves the lock to itself; a mode may take the canvas's input
+	// (`setMode({ divert })`: an answer `{ navigating }` means it took the event, and the lock follows that hold).
 	const locked = () => document.pointerLockElement === canvas;
-	const lock = navigating => {
-		if (navigating && !held) {
-			held = true;
-			try { const r = canvas.requestPointerLock?.(); r?.catch?.(() => {}); } catch { /* refused: the moves keep their positions */ }
-		} else if (!navigating && held) {
-			held = false;
-			if (locked()) document.exitPointerLock();
-		}
+	let navigation = true, divert = null;
+	const lockId = view;
+	const lockCall = (call, extra = {}) => { try { return navLock(call, { id: lockId, held, locked: locked(), ...extra }) ?? {}; } catch (error) { failed = String(error?.message ?? error); return {}; } };
+	const requestLock = () => {
+		try { const r = canvas.requestPointerLock?.(); r?.catch?.(() => lockCall("refused")); } catch { lockCall("refused"); }
+	};
+	const lockDid = out => {
+		if (out.request) requestLock();
+		if (out.exit && locked()) document.exitPointerLock();
+		if (out.end && held) { held = false; send([{ type: "blur" }]); }
+	};
+	const lock = (navigating, event) => {
+		if (!navigation) { held = navigating; return; }
+		const before = held;
+		held = navigating;
+		if (navigating && !before) lockDid(lockCall("press", { pointerType: event?.pointerType || "mouse" }));
+		else if (navigating && event?.type === "pointermove") lockDid(lockCall("move", { pointerType: event.pointerType || "mouse" }));
+		else if (!navigating && before) lockDid(lockCall("end", { held: true }));
 	};
 	// Pose mode's handles (crate cc-viewport pose.rs through pose-kernel.js): true when they took the event
 	let posing = null, poseHeld = false;
@@ -139,6 +154,13 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		else at = { x: event.clientX, y: event.clientY };
 		const shaped = viewEvent(event, at);
 		if (!shaped) return;
+		const taken = divert?.(event, shaped);
+		if (taken) {
+			if (event.type === "pointerdown") { try { canvas.setPointerCapture(event.pointerId); } catch { /* the pointer is gone */ } }
+			lock(Boolean(taken.navigating), event);
+			if (event.type === "pointerup" && canvas.hasPointerCapture?.(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+			return;
+		}
 		// Pose mode (pose-kernel.js): the handles take the pointer first; a press they took, and the drag it starts,
 		// do not reach the camera controls (posestudio.jsx stopImmediatePropagation)
 		if (posing?.open() && posePointer(shaped)) {
@@ -151,17 +173,26 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 			try { canvas.setPointerCapture(event.pointerId); } catch { /* the pointer is gone */ }
 		}
 		const answer = send([...playhead(), ...relayout(), shaped], { released: event.type === "pointerup" });
-		if (answer) lock(Boolean(answer.navigating));
+		if (answer) lock(Boolean(answer.navigating), event);
 		if (event.type === "pointerup" && canvas.hasPointerCapture?.(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
 	};
 	const onWheel = event => {
 		if (!opened) return;
 		event.preventDefault();
+		if (divert?.(event, viewEvent(event))) return;
 		send([...playhead(), ...relayout(), viewEvent(event)]);
 	};
 	const onKey = event => {
 		const shaped = viewEvent(event);
 		if (!shaped) return;
+		// FlyControls' Escape in the capture phase: a hold, or a lock pending or held, keeps the App's Escape from it
+		if (navigation && shaped.type === "rawKeyDown" && shaped.code === "Escape") {
+			const out = lockCall("escape");
+			if (out.stop) event.stopPropagation();
+			if (out.end) held = false;
+			if (out.exit && locked()) document.exitPointerLock();
+		}
+		if (divert?.(event, shaped)) return;
 		if (posing?.open() && shaped.type === "rawKeyDown" && shaped.code === "Escape") posePointer(shaped);
 		const before = text(last?.doc);
 		send([...playhead(), shaped]);
@@ -172,15 +203,20 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		}, 0);
 	};
 	const onBlur = () => { send([{ type: "blur" }]); lock(false); };
-	const onLockChange = () => { if (!locked() && held) { held = false; send([{ type: "blur" }]); } else if (locked() && !held) document.exitPointerLock(); };
+	const onLockChange = () => { if (navigation) lockDid(lockCall("change")); };
+	const onLockError = () => { if (navigation) lockCall("error"); };
+	// a capture lost to a pending or held lock is not the end of the hold
+	const onLostCapture = () => { if (navigation && held) lockDid(lockCall("lost")); };
 	const onContextMenu = event => event.preventDefault();
 	for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) canvas.addEventListener(type, onPointer);
 	canvas.addEventListener("wheel", onWheel, { passive: false });
 	canvas.addEventListener("contextmenu", onContextMenu);
+	canvas.addEventListener("lostpointercapture", onLostCapture);
 	globalThis.addEventListener("keydown", onKey, { capture: true });
 	globalThis.addEventListener("keyup", onKey, { capture: true });
 	globalThis.addEventListener("blur", onBlur);
 	document.addEventListener("pointerlockchange", onLockChange);
+	document.addEventListener("pointerlockerror", onLockError);
 
 	// opens on the page by itself once its project is up, unless a tool opened it first
 	const autoOpen = async () => {
@@ -212,7 +248,10 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 	};
 	const stopTools = subscribeViewportTools(toolsChanged);
 
+	// a mode moved a camera outside the session's events (bind/camera.js mode calls): the state is read again when asked
+	let stale = false;
 	const cameras = () => {
+		if (stale && opened) { stale = false; try { last = kernel.view("view.state", { view }).state; shims = null; } catch (error) { failed = String(error?.message ?? error); } }
 		if (!last) return null;
 		if (!shims) {
 			const c = last.cameras, editor = cameraOf(c.editor), shot = cameraOf(c.shot);
@@ -268,6 +307,20 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		poseState: () => (posing?.open() ? kernel.view("pose.state", { view }) : null),
 		/** Resolves when no paint is in flight. */
 		painted: () => painter.idle(),
+		/** Asks for a paint after a mode moved a camera outside the session's own events (the cameras are read again). */
+		repaint() { stale = true; repaint(); },
+		/**
+		 * A camera mode of the page (lane page-modes): `navigation` false turns the viewport's navigation lock off (a
+		 * lock it holds is given back, as FlyControls' unmount did); `divert(event, shaped)` sees the canvas's pointer,
+		 * wheel and the window's keys first, and an answer `{ navigating }` keeps the event from the session.
+		 */
+		setMode({ divert: next = null, navigation: on = true } = {}) {
+			if (navigation && !on) { lockDid(lockCall("unmount")); held = false; }
+			navigation = on;
+			divert = next;
+		},
+		/** The navigation lock's state: whether a hold is on and the canvas holds the lock. */
+		lockState: () => ({ held, locked: locked(), navigation, diverted: Boolean(divert) }),
 		info: () => ({ opened, inputs, frame, failed, gpu, gpuFailed, canvas: painter.info(), mounted: "kernel" }),
 		kernel,
 		/** The session's name in the module (measure-kernel.js asks the session's measures by it). */
@@ -277,6 +330,8 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) canvas.removeEventListener(type, onPointer);
 		canvas.removeEventListener("wheel", onWheel);
 		canvas.removeEventListener("contextmenu", onContextMenu);
+		canvas.removeEventListener("lostpointercapture", onLostCapture);
+		document.removeEventListener("pointerlockerror", onLockError);
 		globalThis.removeEventListener("keydown", onKey, { capture: true });
 		globalThis.removeEventListener("keyup", onKey, { capture: true });
 		globalThis.removeEventListener("blur", onBlur);

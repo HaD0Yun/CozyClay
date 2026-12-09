@@ -43,6 +43,9 @@ pub struct Studio {
 	pub recorded_pick: Option<Option<String>>,
 	/// The page's overlays of the active character's motion (ghosts, draft ghost, physics overlay): overlays.rs.
 	pub overlays: crate::page::overlays::Overlays,
+	/// App.jsx's `isInterrupted()` for the shot rigs (lane page-modes): a camera take holds the shot camera, so the
+	/// drawn frames leave it where the take put it (camera/page_modes.rs).
+	pub interrupted: bool,
 }
 
 impl Studio {
@@ -66,6 +69,7 @@ impl Studio {
 			pressed: false,
 			recorded_pick: None,
 			overlays: Default::default(),
+			interrupted: false,
 		}
 	}
 
@@ -89,7 +93,7 @@ impl Studio {
 
 	/// App.jsx FlyControls `getPivot`: the selected object's centre, read with the selection the page rendered last
 	/// (before this event's listeners ran).
-	fn pivot(&self) -> Option<[f64; 3]> {
+	pub(crate) fn pivot(&self) -> Option<[f64; 3]> {
 		let id = self.handles.selected_object_id()?;
 		camera::pivot_of(&self.doc, id)
 	}
@@ -216,7 +220,9 @@ impl Studio {
 	/// and FollowCamRig on the shot camera at the playhead, again after a document edit) and glides that end.
 	pub fn settle(&mut self) {
 		camera::tick(&mut self.eye, 0.0);
-		self.shot = Some(self.shot_follow());
+		if !self.interrupted {
+			self.shot = Some(self.shot_follow());
+		}
 	}
 
 	pub fn state(&self) -> ViewState {

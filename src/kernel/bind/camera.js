@@ -217,7 +217,33 @@ export function createRailTake({ initial, perPixel, smoothing, start, end }) {
 	};
 }
 
-/** Nothing per viewport: the calls above answer from the module's load. */
-export function install() {
-	return null;
+// The page's camera modes on the kernel view (lane page-modes: cc-view camera/page_modes.rs): Sculpt mode's turntable
+// camera, the navigation pointer lock, a take holding the shot camera (the rail take shows its angle on it, a walked
+// performance flies it), answered by the viewport's own session (the one install() is given), not this file's.
+let mainView = null;
+
+/** One mode call on the viewport's session; null when the kernel view is not open. */
+export function modeCall(op, arg = {}) {
+	if (!kernel || !mainView) return null;
+	return kernel.view("view.camera", { view: mainView, op, args: [arg] }).value;
+}
+
+/** Sculpt mode's turntable on the viewport (`call`: open, busy, place, input, frame, state, close). */
+export const sculptTurntable = (call, params = {}) => modeCall("sculptTurntable", { ...params, call });
+/** FlyControls' navigation pointer lock (`call`: press, move, end, lost, change, error, refused, escape, unmount). */
+export const navLock = (call, params = {}) => modeCall("navLock", { ...params, call });
+/** App's `isInterrupted()` for the shot rigs: a take holds the shot camera. */
+export const shotHold = (on) => modeCall("shotHold", { on: Boolean(on) });
+/** The rail take's shown frame on the shot camera: position, YXZ pitch, yaw, roll, the lens. */
+export const shotShow = (shown) => modeCall("shotShow", shown);
+/** The shot camera as framingFromCamera reads it with the look angles: `{ camera: { position, fov }, look }`. */
+export const shotLook = () => modeCall("shotLook");
+/** FlyControls on the shot camera during a walked performance (`call`: start, input with `events`, frame with `dt`, end). */
+export const walkEye = (call, params = {}) => modeCall("walkEye", { ...params, call });
+
+/** The viewport's session: the mode calls above answer on it. */
+export function install(ctx) {
+	mainView = ctx?.view ?? null;
+	const view = mainView;
+	return () => { if (mainView === view) mainView = null; };
 }

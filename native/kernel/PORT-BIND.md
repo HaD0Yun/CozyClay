@@ -567,3 +567,33 @@ Review of lane page-overlays: `physics-trail.js` (springTips, tipTrails) is port
 spring object's trail is drawn. The example `physics-all` writes the physics view's numbers (comAt, supportAt,
 tipTrails, airArcs) of every character take of a folder of documents at every frame, for a comparison with the JS
 original on the same documents.
+
+## Lane page-modes: Sculpt mode's turntable, the rail take and the walk recorder on the kernel view, the lock retry
+
+What page-camera left unbound now runs on the kernel view (cc-view `camera/page_modes.rs`, through `view.camera` on the
+viewport's own session; `src/kernel/bind/camera.js` `modeCall` and its named calls, the session given by `install`).
+
+| mode | Rust (cc-view `camera/`) | page |
+|---|---|---|
+| Sculpt mode's turntable camera: orbit (three-stdlib OrbitControls as sculpt-stage.jsx mounted it: min 0.3, max 40, no damping), the spin while a run works until the first grab, the refit on target / view button / size step, `fitVisiblePane` each frame | `orbit_controls.rs`, `sculpt_turntable.rs` (`sculpt_stage.rs`'s fit) | `src/use-sculpt-turntable.js` (App.jsx mounts it): the turntable's camera stands in the main pane for the editor eye while the mode is on, its orbit takes the canvas's pointer and wheel, the editor eye is given back on leaving |
+| the rail take (use-rail-recording.jsx) | `use_rail_recording.rs` (page-camera) | ticks on the page's animation frame while the take runs (no `useFrame`, `RailRecordingRig` deleted), shows its angle on the kernel's shot camera (`shotShow`), held from the shot rigs (`shotHold`: the session's `interrupted`, App's `isInterrupted()`); the viewport's navigation is off for the take |
+| the walk recorder | `camera_performance.rs` (page-camera) | samples the kernel's shot camera (`shotLook`: position, lens, YXZ look); during the take the canvas's input flies the shot camera (`walkEye`: FlyControls on the shot camera, WASD with the frame's real delta) and the rigs leave it |
+| FlyControls' navigation pointer lock: at most two requests per hold, the retry on the first move after a denial, a capture lost while a lock is pending or held ignored, a late grant handed back, the lock going ends the hold, Escape during a hold stopped from the App | `nav_lock.rs` | `src/kernel/view-shadow.js` asks the kernel on press, move, release, lock change and error, lost capture and Escape; `setMode({ divert, navigation })` lets a mode take the input or turn the navigation (and its lock) off |
+
+Measure: `native/kernel/tools/oracle/bind/modes-record.mjs` records the JS in Node over the 87 screen cases (three
+repeats each): three-stdlib's OrbitControls with sculpt-stage.jsx's props, grab and frame order for every case's
+sculpt and recorded mouse gestures (261 runs, 35,775 steps), and the page's own `FlyControls` (controls.jsx, mounted
+with stand-ins for React and react-three-fiber, `modes-hooks.mjs`) under seeded browser lock answers (261 runs,
+39,746 steps). Native: `CC_PAGE_MODES=<dir> cargo test -p cc-view --lib page_modes_corpus` (75,521 of 75,521). Page:
+`node native/kernel/tools/oracle/bind/modes-page-replay.mjs <dir>` (the turntable through the page's
+`sculptTurntable` on a session, the editor eye read back each step; 75,521 of 75,521). The page itself: the lane's
+page check (headless Chrome, a test double for the pointer lock).
+
+Changed outside the new files: `page/session.rs` (`interrupted`, three lines), `page/slots/camera_modules.rs` (the
+session handed to page_modes), `camera/mod.rs` (module lines), `src/kernel/viewport/` (rebuilt), `view-shadow.js`
+(the lock and `setMode`), `use-rail-recording.jsx`, `App.jsx` (the hook mounted, the unused `camRef` option dropped),
+`test/verify-camera-record-lifecycle.mjs` (the take's frame callback and shown angle from the kernel stand-ins).
+Not ported: the turntable's picture (the sculpt alone, its floor disc and ring, its lights, the clay lump, the part
+flash and outline: the main pane draws the whole scene from the turntable camera), the part pick and the part gizmo,
+touch orbit, look-through navigation outside a walked take (the session's FlyControls still fly the editor eye then,
+and the session's fly frames have no delta), the framing commit a look-through fly makes in the JS.

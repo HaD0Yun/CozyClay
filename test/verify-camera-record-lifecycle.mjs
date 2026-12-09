@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Execute the actual recording hook/frame callback under a deterministic
 // effect and pointer-lock host. Native input is covered by the browser suite.
+// The take ticks on the page's animation frame and shows its angle on the kernel's shot camera (bind/camera.js
+// `shotShow`, held from the shot rigs by `shotHold`): this host keeps the frame callback and what was shown.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import * as THREE from "three";
 import { activeAt, resolveRailSchedule } from "../src/camera-rail-schedule.js";
 import { sampleAt } from "../src/sample-at.js";
 import { aimRadiansPerPixel } from "../src/rail-aim-feel.js";
@@ -26,7 +27,7 @@ const RAW_FEEL = { sensitivity: 0.0032 * 100 * 180 / Math.PI, smoothing: 0 };
 function mount(feel = RAW_FEEL) {
 	const document = new Surface(), window = new Surface(), effects = [], cleanup = [];
 	const saved = [], errors = [], frameRef = { current: 22 }, look = { current: { yaw: 0, pitch: 0 } };
-	let playing = false, active = false, requests = 0, tick;
+	let playing = false, active = false, requests = 0, tick, shown = null;
 	const canvas = { requestPointerLock() { requests++; return undefined; } };
 	document.pointerLockElement = null;
 	document.exitPointerLock = () => { document.pointerLockElement = null; document.emit("pointerlockchange"); };
@@ -35,17 +36,16 @@ function mount(feel = RAW_FEEL) {
 	const scene = { frameCount: 72, cameraTrack: Array.from({ length: 72 }, (_, frame) => ({
 		pos: { x: frame / 20, y: 2, z: 4 }, yaw: 0.2, pitch: -0.1, fovDeg: 37, rollDeg: 17,
 	})) };
-	const camera = new THREE.PerspectiveCamera();
 	const context = { document, window, activeAt, resolveRailSchedule, sampleAt, aimRadiansPerPixel, createCameraPerformance, createRailTake, framingFromCamera, readRailAimFeel: () => feel,
-		cancelAnimationFrame: () => {},
+		cancelAnimationFrame: () => {}, requestAnimationFrame: callback => { tick = callback; return 1; },
+		shotShow: value => { shown = value; }, shotHold: () => null, shotLook: () => null, walkEye: () => null,
 		ko: en => en,
 		useRef: current => ({ current }), useCallback: callback => callback,
 		useEffect: effect => effects.push(effect), useLayoutEffect: effect => effects.push(effect),
-		useFrame: callback => { tick = callback; },
 		useState: initial => [typeof initial === "function" ? initial() : initial, value => { active = value; }],
 	};
-	const { useCameraPerformance: Recording, RailRecordingRig } = runInNewContext(`${source}\n({useCameraPerformance,RailRecordingRig});`, context);
-	const options = { shot, scene, frameRef, look, camRef: { current: camera }, playing,
+	const { useCameraPerformance: Recording } = runInNewContext(`${source}\n({useCameraPerformance});`, context);
+	const options = { shot, scene, frameRef, look, playing,
 		stageRef: { current: { querySelector: () => canvas } }, manualRef: { current: false },
 		previewEndRef: { current: null }, fps: 24, setFrame: value => { frameRef.current = value; },
 		setPlaying: value => { playing = value; }, enterShotLook: () => {}, setMovePlaying: () => {},
@@ -53,9 +53,8 @@ function mount(feel = RAW_FEEL) {
 		notify: () => {}, onLockError: () => errors.push("lock"),
 	};
 	const controller = Recording(options);
-	RailRecordingRig({ recording: controller.rail });
 	for (const effect of effects) cleanup.push(effect());
-	return { controller, options, document, window, camera, look, saved, errors,
+	return { controller, options, document, window, look, saved, errors, get shown() { return shown; },
 		grant: () => { document.pointerLockElement = canvas; document.emit("pointerlockchange"); },
 		frame: frame => { frameRef.current = frame; tick(); },
 		move: (movementX, movementY) => document.emit("mousemove", { movementX, movementY }),
@@ -72,10 +71,10 @@ function mount(feel = RAW_FEEL) {
 	assert.equal(h.window.__cozyclayCameraGesture, true, "mouse aim shares the existing transient camera-render path");
 	h.frame(22);
 	h.move(30, -10); h.frame(34);
-	assert.ok(Math.abs(h.camera.rotation.y - (0.2 - 30 * 0.0032)) < 1e-9);
-	assert.ok(Math.abs(h.camera.position.x - 34 / 20) < 1e-9, "mouse cannot move the rail position");
-	assert.equal(h.camera.fov, 37);
-	assert.ok(Math.abs(h.camera.rotation.z - 17 * Math.PI / 180) < 1e-9);
+	assert.ok(Math.abs(h.shown.yaw - (0.2 - 30 * 0.0032)) < 1e-9);
+	assert.ok(Math.abs(h.shown.position[0] - 34 / 20) < 1e-9, "mouse cannot move the rail position");
+	assert.equal(h.shown.fov, 37);
+	assert.ok(Math.abs(h.shown.roll - 17 * Math.PI / 180) < 1e-9);
 	h.move(-10, 4); h.frame(45);
 	assert.equal(h.state.playing, false);
 	assert.equal(h.document.pointerLockElement, null, "completed take releases mouse");
@@ -135,9 +134,9 @@ for (const interruption of ["escape", "blur", "unlock", "error"]) {
 	const h = mount({ sensitivity: 7, smoothing: 0.2 }), turn = 100 * 0.07 * Math.PI / 180;
 	h.controller.start(); h.grant(); h.frame(22);
 	h.move(100, 0); h.frame(22);
-	assert.equal(h.camera.rotation.y, 0.2, "no production time has passed: the filter has not moved yet");
+	assert.equal(h.shown.yaw, 0.2, "no production time has passed: the filter has not moved yet");
 	const seen = [];
-	for (let frame = 23; frame <= 45; frame += 1) { h.frame(frame); seen.push(h.camera.rotation.y); }
+	for (let frame = 23; frame <= 45; frame += 1) { h.frame(frame); seen.push(h.shown.yaw); }
 	const weight = 1 - Math.exp(-1 / 24 / 0.2);
 	assert.ok(Math.abs(seen[0] - (0.2 - turn * weight)) < 1e-9, `one frame in: ${seen[0]}`);
 	const settled = 0.2 - turn * (1 - Math.exp(-23 / 24 / 0.2));
@@ -156,7 +155,7 @@ for (const interruption of ["escape", "blur", "unlock", "error"]) {
 	for (let frame = 23; frame <= 45; frame += 1) {
 		const dx = (frame % 5) * 7 - 11; moved += dx;
 		h.move(dx, 0); h.frame(frame);
-		assert.ok(Math.abs(h.camera.rotation.y - (0.2 - moved * perPixel)) < 1e-12, `raw at frame ${frame}`);
+		assert.ok(Math.abs(h.shown.yaw - (0.2 - moved * perPixel)) < 1e-12, `raw at frame ${frame}`);
 	}
 	const samples = h.saved[0].take.samples;
 	assert.equal(samples[0].yaw, 0.2);
@@ -169,7 +168,7 @@ for (const interruption of ["escape", "blur", "unlock", "error"]) {
 	const h = mount({ sensitivity: 7, smoothing: 0.2 }), turn = 100 * 0.07 * Math.PI / 180;
 	h.controller.start(); h.grant(); h.frame(22);
 	h.move(100, 0); h.frame(34);
-	const shown = h.camera.rotation.y;
+	const shown = h.shown.yaw;
 	assert.ok(Math.abs(shown - (0.2 - turn * (1 - Math.exp(-12 / 24 / 0.2)))) < 1e-12, "twelve frames of production time in one step");
 	h.frame(45);
 	const samples = h.saved[0].take.samples;

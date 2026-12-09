@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useFrame } from "@react-three/fiber";
 import { activeAt, resolveRailSchedule } from "./camera-rail-schedule.js";
 import { sampleAt } from "./sample-at.js";
-import { createCameraPerformance, createRailTake, framingFromCamera } from "./kernel/bind/camera.js";
+import { createCameraPerformance, createRailTake, framingFromCamera, shotHold, shotLook, shotShow, walkEye } from "./kernel/bind/camera.js";
 import { ko } from "./locale.js";
 import { aimRadiansPerPixel, readRailAimFeel } from "./rail-aim-feel.js";
 
+/** The viewport drawn by the kernel (view-shadow.js), or null before it opened. */
+const kernelView = () => globalThis.__cozyclayKernelView ?? null;
+
 /** One pointer-locked rail performance. Nothing is authored until its last
  * frame has actually been applied; Escape, blur or a paused take discards
- * the draft and leaves the previous recording untouched. */
+ * the draft and leaves the previous recording untouched. The take ticks on
+ * each animation frame while it runs and shows its angle on the kernel's shot
+ * camera, which it holds from the shot rigs until the take ends. */
 function useRailRecording(options) {
 	const handlers = useRef(options);
 	useLayoutEffect(() => { handlers.current = options; });
@@ -20,6 +24,9 @@ function useRailRecording(options) {
 		if (!take) return;
 		session.current = null;
 		take.rail.end();
+		if (take.raf) cancelAnimationFrame(take.raf);
+		shotHold(false);
+		kernelView()?.setMode({});
 		setActive(false);
 		handlers.current.setPlaying(false);
 		handlers.current.previewEndRef.current = null;
@@ -41,6 +48,9 @@ function useRailRecording(options) {
 			if (document.pointerLockElement !== take.canvas) { finish(); return; }
 			if (take.running) return;
 			take.running = true;
+			shotHold(true);
+			const frame = () => { if (session.current !== take) return; tickRef.current(); if (session.current === take) take.raf = requestAnimationFrame(frame); };
+			take.raf = requestAnimationFrame(frame);
 			window.__cozyclayCameraGesture = true;
 			const current = handlers.current;
 			current.setFrame(take.shot.startFrame + take.start);
@@ -74,7 +84,8 @@ function useRailRecording(options) {
 			const take = session.current;
 			session.current = null;
 			take?.rail.end();
-			if (take) window.__cozyclayCameraGesture = false;
+			if (take?.raf) cancelAnimationFrame(take.raf);
+			if (take) { shotHold(false); kernelView()?.setMode({}); window.__cozyclayCameraGesture = false; }
 			if (take && document.pointerLockElement === take.canvas) document.exitPointerLock();
 			document.removeEventListener("mousemove", move);
 			document.removeEventListener("pointerlockchange", locked);
@@ -99,7 +110,7 @@ function useRailRecording(options) {
 		if (shot?.camera?.mode !== "rail") return false;
 		const schedule = resolveRailSchedule({ ...shot.camera, frameCount: shot.endFrame - shot.startFrame + 1 });
 		if (!activeAt(schedule, schedule.startFrame)) return false;
-		const canvas = current.stageRef.current?.querySelector("canvas");
+		const canvas = current.stageRef.current?.querySelector("canvas[data-kernel-view]") ?? current.stageRef.current?.querySelector("canvas");
 		if (!canvas?.requestPointerLock) { current.onLockError(); return false; }
 		const cleanShot = { ...shot, camera: { ...shot.camera, aimTake: null } };
 		const initial = sampleAt(current.scene, cleanShot, shot.startFrame + schedule.startFrame).camera;
@@ -111,6 +122,8 @@ function useRailRecording(options) {
 		const rail = createRailTake({ initial, perPixel: aimRadiansPerPixel(feel), smoothing: feel.smoothing, start: schedule.startFrame, end: schedule.endFrame });
 		const take = { shot: cleanShot, scene: current.scene, canvas, running: false, rail, start: schedule.startFrame, end: schedule.endFrame, samples: [] };
 		session.current = take;
+		// the viewport's navigation is off for the take (App mounted FlyControls disabled while a take was active)
+		kernelView()?.setMode({ navigation: false });
 		setActive(true);
 		window.__cozyclayCameraGesture = true;
 		try {
@@ -134,28 +147,23 @@ function useRailRecording(options) {
 		const frame = current.frameRef.current;
 		const local = frame - take.shot.startFrame;
 		if (local < take.start || local > take.end) { finish(); return; }
-		const camera = current.camRef.current;
 		const sample = sampleAt(take.scene, take.shot, frame).camera;
-		if (!camera || !sample) return;
+		if (!sample) return;
 		// The kernel's take: the filter steps on production time (the frames the playhead advanced), not on render
 		// ticks; the camera shows the filtered angle, so the take keeps exactly what was seen, a skipped production
 		// frame on the straight line between the last shown angle and this one (#1455).
 		const step = take.rail.tick(local, current.fps);
 		if (!step?.shown) { finish(); return; }
 		const { yaw, pitch } = step.shown;
-		camera.position.set(sample.pos.x, sample.pos.y, sample.pos.z);
 		current.look.current = { yaw, pitch, roll: (sample.rollDeg ?? 0) * Math.PI / 180 };
-		camera.rotation.order = "YXZ";
-		camera.rotation.set(pitch, yaw, current.look.current.roll);
-		if (camera.fov !== sample.fovDeg) { camera.fov = sample.fovDeg; camera.updateProjectionMatrix(); }
+		// the kernel's shot camera: position set, YXZ rotation, the lens when it changed (cc-view page_modes.rs)
+		shotShow({ position: [sample.pos.x, sample.pos.y, sample.pos.z], pitch, yaw, roll: current.look.current.roll, fov: sample.fovDeg });
+		kernelView()?.repaint?.();
 		if (step.done === "saved") { take.samples = step.samples; finish(true); }
 	}
+	const tickRef = useRef(tick);
+	tickRef.current = tick;
 	return { active, start, cancel: () => finish(), tick };
-}
-
-export function RailRecordingRig({ recording }) {
-	useFrame(() => recording.tick());
-	return null;
 }
 
 /** Preserve walk-camera recording for keyed shots; rail shots record aim. */
@@ -166,11 +174,53 @@ export function useCameraPerformance(options) {
 	const shotId = useRef(null);
 	const walkRef = useRef(null);
 	const [walking, setWalking] = useState(false);
+	// the walked take samples the kernel's shot camera (its look angles read back from its rotation)
 	useEffect(() => {
-		const walk = createCameraPerformance({ sample: () => framingFromCamera(current.current.camRef.current, current.current.look.current) });
+		const walk = createCameraPerformance({ sample: () => { const now = shotLook(); return now ? framingFromCamera(now.camera, now.look) : null; } });
 		walkRef.current = walk;
-		return () => walk.cancel();
+		return () => { walk.cancel(); stopWalkEye(); };
 	}, []);
+	// FlyControls drove the shot camera while looking through it: during the take the viewport's input flies the
+	// kernel's shot camera (walkEye) and the shot rigs leave it where the flight puts it (App's manual override)
+	const walkEyeRef = useRef(null);
+	function startWalkEye() {
+		const view = kernelView();
+		if (!view || walkEyeRef.current) return;
+		walkEye("start");
+		shotHold(true);
+		const state = { raf: 0, last: performance.now() };
+		const frame = (now) => {
+			if (walkEyeRef.current !== state) return;
+			const step = walkEye("frame", { dt: Math.max(0, (now - state.last) / 1000) });
+			state.last = now;
+			// the page paints on demand: only a frame that moved the camera asks for a picture
+			if (step?.moved) view.repaint?.();
+			state.raf = requestAnimationFrame(frame);
+		};
+		walkEyeRef.current = state;
+		state.raf = requestAnimationFrame(frame);
+		view.setMode({
+			divert: (event, shaped) => {
+				const answer = walkEye("input", { events: [shaped] });
+				if (answer?.moved) view.repaint?.();
+				// keys still reach the session and the App (FlyControls never kept them from the App's handler); a press
+				// FlyControls left alone (a plain left press), and the moves and release outside its hold, reach the
+				// session's handles and gizmo as they reached the window's listeners
+				if (event.type.startsWith("key")) return null;
+				const taken = answer?.navigating || answer?.claims?.includes("taken") || event.type === "wheel";
+				return taken ? { navigating: Boolean(answer?.navigating) } : null;
+			},
+		});
+	}
+	function stopWalkEye() {
+		const state = walkEyeRef.current;
+		if (!state) return;
+		walkEyeRef.current = null;
+		cancelAnimationFrame(state.raf);
+		walkEye("end");
+		shotHold(false);
+		kernelView()?.setMode({});
+	}
 	function start() {
 		const value = current.current, walk = walkRef.current;
 		if (walk.active || rail.active || !value.shot) return false;
@@ -179,6 +229,7 @@ export function useCameraPerformance(options) {
 		value.enterShotLook();
 		shotId.current = value.shot.id;
 		value.manualRef.current = true;
+		startWalkEye();
 		setWalking(true);
 		value.notify(ko("Recording camera performance — right-drag and WASD to shoot; Stop saves editable keys", "퍼포먼스 녹화 중 — 오른쪽 드래그와 WASD로 촬영하고 Stop으로 키를 저장하세요"));
 		return true;
@@ -186,6 +237,7 @@ export function useCameraPerformance(options) {
 	function stop() {
 		if (rail.active) { rail.cancel(); return null; }
 		const value = current.current, id = shotId.current, keys = walkRef.current.stop();
+		stopWalkEye();
 		shotId.current = null;
 		setWalking(false);
 		value.manualRef.current = false;
