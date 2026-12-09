@@ -31,7 +31,14 @@ fn blend(part: &Json, x: f64, y: f64, z: f64) -> f64 {
 		Some(i) => [x, y, z][i] / part_size(part)[i] + 0.5,
 		None => f64::NAN,
 	};
-	if to == from {
+	// `to === from`: two missing fields are the same `undefined` in the JS (a gradient that skipped normalizing).
+	let raw = |k: &str| gradient.and_then(|g| g.get(k));
+	let same = match (raw("from"), raw("to")) {
+		(None, None) => true,
+		(Some(a), Some(b)) => a == b || to == from,
+		_ => false,
+	};
+	if same {
 		return if along >= to { 1.0 } else { 0.0 };
 	}
 	clamp((along - from) / (to - from), 0.0, 1.0)

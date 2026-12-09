@@ -34,6 +34,9 @@ function kernelShape(method, params) {
 /** An array of the answer (`[byte offset, count]`) as a typed array of `Type`, copied out of the block. */
 const arrayOf = (bytes, [at, count], Type) => new Type(bytes.buffer.slice(bytes.byteOffset + at, bytes.byteOffset + at + count * Type.BYTES_PER_ELEMENT));
 
+/** Numbers of the JSON answer: JSON has no NaN, so the kernel writes a NaN (a recipe that skipped normalizing) as null. */
+const numbers = (values) => values.map((value) => value ?? NaN);
+
 function geometryOf(data, bytes) {
 	const geometry = new THREE.BufferGeometry();
 	for (const { name, size, normalized, array } of data.attributes) geometry.setAttribute(name, new THREE.BufferAttribute(arrayOf(bytes, array, Float32Array), size, normalized));
@@ -62,11 +65,12 @@ export function buildSculptGroup(recipe, { materialFor } = {}) {
 	const group = new THREE.Group();
 	group.userData.sculpt = true;
 	group.userData.madeBy = SHAPE_SIGN;
-	const { result: { meshes, warnings }, bytes } = kernelShape("shape.group", { recipe, flat: Boolean(materialFor) });
-	for (const line of warnings) console.warn(line);
-	// The kernel answers the drawn parts in recipe order, each by its part id.
+	// The kernel answers the drawn parts in recipe order, each by its part id. The parts are read first, as the JS
+	// did, so a recipe they cannot be read from throws before any warning.
 	const parts = new Map();
 	for (const part of expandSculptParts(recipe)) if (!part.op && !parts.has(part.id)) parts.set(part.id, part);
+	const { result: { meshes, warnings }, bytes } = kernelShape("shape.group", { recipe, flat: Boolean(materialFor) });
+	for (const line of warnings) console.warn(line);
 	for (const data of meshes) {
 		const part = parts.get(data.name);
 		const material = materialFor ? materialFor(part) : lookMaterial(part);
@@ -79,7 +83,7 @@ export function buildSculptGroup(recipe, { materialFor } = {}) {
 			mesh.instanceMatrix.needsUpdate = true;
 			if (color !== null) mesh.instanceColor = new THREE.InstancedBufferAttribute(arrayOf(bytes, color, Float32Array), 3);
 			// The fitted outline, not three's box-of-boxes (which turns each item's box and overshoots size).
-			mesh.boundingBox = new THREE.Box3(new THREE.Vector3(...box[0]), new THREE.Vector3(...box[1]));
+			mesh.boundingBox = new THREE.Box3(new THREE.Vector3(...numbers(box[0])), new THREE.Vector3(...numbers(box[1])));
 			mesh.boundingSphere = mesh.boundingBox.getBoundingSphere(new THREE.Sphere());
 		} else {
 			mesh = new THREE.Mesh(geometry, material);
@@ -95,9 +99,9 @@ export function buildSculptGroup(recipe, { materialFor } = {}) {
 		}
 		mesh.name = data.name;
 		mesh.userData.sculptPart = data.name;
-		mesh.position.fromArray(data.position);
-		mesh.quaternion.fromArray(data.quaternion);
-		mesh.scale.fromArray(data.scale);
+		mesh.position.fromArray(numbers(data.position));
+		mesh.quaternion.fromArray(numbers(data.quaternion));
+		mesh.scale.fromArray(numbers(data.scale));
 		mesh.castShadow = !(material.transmission > 0);
 		mesh.receiveShadow = data.receiveShadow;
 		group.add(mesh);

@@ -259,3 +259,22 @@ look and a flat display material: 42,924 of 42,924 builds the same (every attrib
 groups, draw range, transforms, shadows, material colour and vertexColors, instance matrices, colours and boxes,
 console.warn lines, throws, the group's box). Index arrays are `Uint32Array` (the JS used `Uint16Array` where every
 index fits): the values are the same.
+
+### Review of lane del-shapes
+
+Widened corpus (`buildSculptGroup` of the tree before the lane against the lane, three looks: default, flat, and a
+per-part material with transmission as `solid-shape.js` passes): the raw recipes of the shape corpus without
+normalizing, and one seeded mutation per normalized recipe (rotation missing or not an array, repeat turn not an
+array, unknown or missing shape, sizes x1e-3 and x50, roundness and taper at their ends, gradient ends, position
+missing), each also normalized again. Four classes of difference were found and ported:
+
+- `src/sculpt-geometry.js` reads the recipe's parts before it asks the kernel, as the JS did, so a recipe whose parts
+  cannot be read throws before any warning is printed.
+- JSON carries no NaN: the kernel writes a NaN transform or box value as null, and the page reads null back as NaN
+  (a mirrored part with a rotation that is not an array).
+- cc-shape `colours.rs`: a gradient without `from` and `to` takes `to === from` as the JS does (two missing fields
+  are the same `undefined`), so its vertices take the part colour instead of NaN.
+- cc-shape `solid/manifold_meshgl.rs`: the import ends with the library's finite check, so a mesh whose triangles all
+  collapse (a lathe of zero radius) is refused with `NonFiniteVertex`, as the JS binding refuses it.
+
+NaN values compare as NaN whatever their bit pattern.
