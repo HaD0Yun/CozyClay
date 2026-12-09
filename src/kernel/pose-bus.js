@@ -7,8 +7,12 @@
 // domain threw it; nothing is told to the user (the bus answers its caller).
 import { StudioProtocolError } from "../studio-agent-protocol.js";
 import { activeScene } from "./kernel-doc.js";
+import { refuseRigOnly } from "../character-kind.js";
 
 const NOT_RUNNING = "The scene kernel is not running in this page.";
+// The rig-only commands and the feature each names: a capsule figure is refused here first, as the motion domain did,
+// so the refusal keeps the page's words for its toast (character-kind.js uiMessage); the kernel refuses it the same way.
+const RIG_ONLY = { "ik.applyPose": "pose", "ik.setKey": "ik", "character.setIkKey": "ik", "motion.rangePin.apply": "ik" };
 
 /**
  * Runs the motion bus action `id` with `args` on the page's scene kernel (`appContext.poseKernel`, pose-kernel.js).
@@ -16,6 +20,7 @@ const NOT_RUNNING = "The scene kernel is not running in this page.";
  * (the pin's residuals as the kernel saved them); every other action gives undefined.
  */
 export function runPoseBus(appContext, id, args) {
+	if (RIG_ONLY[id]) refuseRigOnly(appContext.storeDomain?.("cast")?.read().find(row => row.id === args.characterId), RIG_ONLY[id]);
 	const kernel = appContext?.poseKernel ?? null;
 	if (!kernel?.ready()) throw new StudioProtocolError("TARGET_NOT_READY", NOT_RUNNING);
 	const answer = kernel.action(id, args, { quiet: true });
