@@ -465,3 +465,38 @@ kernel replacement in the page yet; and every file `App.jsx` still calls at run 
 Review: `stage-gizmo.js` also lost `characterGizmoView` (only `test/verify-root-path.mjs` called it; the page draws the
 character gizmo from cc-view `handles/stage_gizmo.rs`), with that test's gizmo section; `test/bus/verify-objects-metrics.mjs`
 no longer reads the deleted `object-gizmo.jsx` (it held 0 of the 22 handler sites it counts).
+
+## Lane plan-picture: the agent's tool pictures on cc-gpu, the CPU box renderer deleted
+
+- The plan (`render { view: "plan" }`, `frames` and `video --view plan`, `eval look=plan`) is the Studio's picture of
+  the document drawn from above by cc-gpu: the same chain as a shot picture (`cc-viewport/src/picture.rs`, the
+  capture's layers, looks, sculpt meshes from cc-shape, effects, lights and shadows, the finish look) through an
+  orthographic camera turned as the Studio's plan camera is (+x right, +z toward the bottom), 24 m up (higher when
+  something stands higher), no fog. `cc-viewport/src/tool_picture.rs` makes the camera; it is framed on the floor the
+  kernel's plan framed (`cc-kernel/src/plan.rs` `plan_frame`: the measured set, box people, movers and rig part boxes
+  at the frame, a 10 % margin, at least 2 m), so a plan frames what it framed before and now draws each sculpt with
+  its parts, each effect, each figure and every page-made record.
+- A given camera (`render { view: "camera", camera: { eye, quaternion, fovDeg, near?, far? }, fade?, only? }`):
+  renderFrameBuffer's view (stage-capture.jsx `renderView`: the frame's shot camera cloned and placed; `fade` as
+  capture-fade.js `withFaded`, 0.18 of the opacity, no depth write; `only`, the closeup's staging, draws those records
+  alone). The page module has the same entry, `picture(doc, picture)` in `web.rs` (async, the page's WebGPU device);
+  the page does not call it yet: `renderFrameBuffer` (closeups, lighting check, verify_result's own cameras, the v4
+  render tool) still draws on the hidden three.js rig.
+- The sheet's layout (`sheet`, its digit font) and the PNG writer moved unchanged into cc-kernel (`sheet.rs`,
+  `png.rs`). Crate `cc-render` (the CPU box renderer, its `coverage` and `check_views` example, its figure boxes) is
+  deleted: nothing else used it. A kernel without installed pictures (the WASM module, the kernel's tests) now refuses
+  the plan as it refuses a shot ("this build of the kernel draws no pictures ...").
+- `COZYKERNEL_PICTURES_LOG` lines carry `tool: "kernel-plan-cc-gpu"` for a plan and `tool: "kernel-camera-cc-gpu"` for
+  a given camera (cc-cli `pictures.rs`). The binary keeps its GPU renderer to the end of the process (dropping a Metal
+  queue while thread locals were torn down aborted `cozykernel render` with exit 134 after the file was written).
+- Texts a model reads (rule 7): the notMeasured rows (`cc-measure/src/drawn.rs`, `body.rs`) and the human project's
+  instruction (`bin/agent/box-script-spec.mjs`) say the plan draws sculpt parts, effects and figures; the row of a shot
+  with no key names only the pictures through a shot.
+- Measures: `crates/cc-cli/examples/plan-drawn.rs` (the plan's draw list against the timeline picture's: records,
+  sculpt meshes, particles, ribbons) and `camera-same.rs` (a given camera at the export camera against the frame's
+  picture).
+- Review: `fade` matches scene object ids only (`withFaded` reads `userData.sceneObjectId`; a figure was faded before),
+  and `only` keeps a figure's items only when it lists the word "character" (`within`'s `ownerOf`; before, by the
+  figure's id). `camera-same.rs` also draws `only` with every object and "character" (same bytes as no `only`) and
+  `fade` of every object; `plan-drawn.rs` also lists the records drawn wholly outside the plan's floor rectangle and
+  those its edge cuts (kernel-arm documents: 0 of 600 frames; Studio documents of 024d: 190 of 453 frames, a limit).

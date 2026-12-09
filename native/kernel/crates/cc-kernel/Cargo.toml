@@ -9,7 +9,8 @@ publish.workspace = true
 cc-doc = { workspace = true }
 cc-lang = { workspace = true }
 cc-measure = { workspace = true }
-cc-render = { workspace = true }
+# the plan's frame: the rig figures' part boxes (plan.rs)
+cc-body = { workspace = true }
 cc-motion = { workspace = true }
 # the object shape maker: the kernel makes a script's recipes itself (prepare { make })
 cc-shape = { workspace = true }

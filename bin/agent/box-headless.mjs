@@ -69,7 +69,7 @@ function encode(dir, count, file) {
 
 /**
  * The video of the scene as it is: every shot from its first to its last frame, in start order, through its camera,
- * drawn by the kernel (cc-render). Frames of the timeline that no shot owns have no camera and are not in the video
+ * drawn by the kernel (cozykernel, on the GPU). Frames of the timeline that no shot owns have no camera and are not in the video
  * (camera.frames_outside_shots counts them). A scene with no shot gets the base harness's default (one shot over the
  * whole timeline framing every person as a wide shot) in a COPY of the document: the agent's own session, its names
  * and what its answers told stay as the agent left them. One with no person either is drawn from the top (plan).

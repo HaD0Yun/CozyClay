@@ -15,6 +15,13 @@ use cc_doc::{Document, ErrorCode, KernelError, KernelResult, Store, Value};
 use cc_measure::{Fact, FactKind, MeasureOptions};
 
 pub mod base64;
+mod png;
+// where the plan looks: the frame the kernel's plan was fitted to (lane plan-picture)
+mod plan;
+pub use plan::plan_frame;
+// the agent's contact sheet: tiles of the installed pictures laid out with their frame numbers (lane plan-picture)
+pub mod sheet;
+pub use sheet::{encode_png, Image};
 mod json_words;
 pub mod motion;
 pub mod pose;
@@ -442,44 +449,43 @@ impl Session {
 		ok(Value::obj(vec![("revision", Value::num(self.store.revision() as f64)), ("facts", Value::Arr(facts.iter().filter(|f| f.kind != FactKind::NotMeasured).map(|f| observe::fact_value(doc, f)).collect())), ("notMeasured", self.not_measured())]))
 	}
 
-	/// `render { view?, shot?, frame?, frames?, width, height, toon? }` -> `{ width, height, png }` (base64). The plan
-	/// is the kernel's diagram (cc-render); a picture through a shot camera (`shot`, `timeline`, the shot that owns the
-	/// frame, and each tile of a `sheet`, laid out by cc-render) is the Studio's picture, drawn by the pictures the binary installed
-	/// (`set_pictures`: cozykernel draws them with cc-gpu); a build without them refuses it.
+	/// `render { view?, shot?, frame?, frames?, camera?, fade?, only?, width, height, toon? }` -> `{ width, height,
+	/// png }` (base64). Every picture is the Studio's picture of the document, drawn by the pictures the binary installed
+	/// (`set_pictures`: cozykernel draws them with cc-gpu): the plan from above, a shot (`shot`, the shot that owns the
+	/// frame), each tile of a `sheet` (laid out by sheet.rs) and a given camera (`view: "camera"`, renderFrameBuffer's
+	/// view: `camera { eye, quaternion, fovDeg, near?, far? }`, `fade` records drawn see-through, `only` the records drawn
+	/// alone). A build without them refuses it.
 	fn render(&mut self, params: &Value) -> KernelResult<Value> {
 		let doc = self.store.doc();
 		let (width, height) = (dimension(params, "width", 640)?, dimension(params, "height", 360)?);
-		let image = match (params.get("view").and_then(Value::as_str), self.view_of(params)?) {
-			(Some("sheet"), Seen::Picture(view)) => {
-				// each tile is the Studio's picture of its frame through the shot cameras (as `shot` draws it)
-				let toon = toon_of(params)?;
-				cc_render::sheet(&frame_list(params, "frames")?, width, height, &mut |frame, w, h| {
-					let ask = PictureAsk { view: view.clone(), from: frame, to: frame, width: w, height: h, toon };
-					let mut one = None;
-					draw_pictures(doc, &ask, &mut |_, rgba| {
-						one = Some(rgba.to_vec());
-						Ok(())
-					})?;
-					one.ok_or_else(|| KernelError::new(ErrorCode::Io, "the picture was not drawn"))
-				})?
-			}
-			(_, Seen::Plan) => cc_render::render(doc, &cc_render::RenderRequest { view: cc_render::View::Plan, frame: frame_number(params, "frame")?.unwrap_or(0), width, height })?,
-			(_, Seen::Picture(view)) => {
-				let frame = frame_number(params, "frame")?.unwrap_or(0);
-				let ask = PictureAsk { view, from: frame, to: frame, width, height, toon: toon_of(params)? };
+		let view = self.view_of(params)?;
+		let toon = toon_of(params)?;
+		let image = if params.get("view").and_then(Value::as_str) == Some("sheet") {
+			// each tile is the Studio's picture of its frame through the shot cameras (as `shot` draws it)
+			sheet::sheet(&frame_list(params, "frames")?, width, height, &mut |frame, w, h| {
+				let ask = PictureAsk { view: view.clone(), from: frame, to: frame, width: w, height: h, toon };
 				let mut one = None;
 				draw_pictures(doc, &ask, &mut |_, rgba| {
 					one = Some(rgba.to_vec());
 					Ok(())
 				})?;
-				cc_render::Image { width, height, rgba: one.ok_or_else(|| KernelError::new(ErrorCode::Io, "the picture was not drawn"))? }
-			}
+				one.ok_or_else(|| KernelError::new(ErrorCode::Io, "the picture was not drawn"))
+			})?
+		} else {
+			let frame = frame_number(params, "frame")?.unwrap_or(0);
+			let ask = PictureAsk { view, from: frame, to: frame, width, height, toon };
+			let mut one = None;
+			draw_pictures(doc, &ask, &mut |_, rgba| {
+				one = Some(rgba.to_vec());
+				Ok(())
+			})?;
+			Image { width, height, rgba: one.ok_or_else(|| KernelError::new(ErrorCode::Io, "the picture was not drawn"))? }
 		};
-		ok(Value::obj(vec![("width", Value::num(image.width as f64)), ("height", Value::num(image.height as f64)), ("png", Value::str(base64::encode(&cc_render::encode_png(&image))))]))
+		ok(Value::obj(vec![("width", Value::num(image.width as f64)), ("height", Value::num(image.height as f64)), ("png", Value::str(base64::encode(&encode_png(&image))))]))
 	}
 
 	/// `frames { shot?, view?, from, to, width, height, dir, threads?, toon? }` -> `{ files: [...], renderer? }`.
-	/// Native only. The plan is drawn by cc-render; a shot camera's frames by the installed pictures, in frame order,
+	/// Native only. The frames are drawn by the installed pictures (the plan and a shot camera's alike), in frame order,
 	/// each written as a PNG file (on `threads` threads: the files are the same bytes on any number); `renderer` names
 	/// what drew them.
 	fn frames(&mut self, params: &Value) -> KernelResult<Value> {
@@ -510,72 +516,88 @@ impl Session {
 		let dir = dir.trim_end_matches('/');
 		let toon = toon_of(params)?;
 		let file = |frame: u32| format!("{dir}/frame-{frame:06}.png");
-		let write = |frame: u32, image: &cc_render::Image| -> KernelResult<String> {
+		let write = |frame: u32, image: &Image| -> KernelResult<String> {
 			let path = file(frame);
-			std::fs::write(&path, cc_render::encode_png(image)).map_err(|e| KernelError::new(ErrorCode::Io, format!("cannot write {path}: {e}")))?;
+			std::fs::write(&path, encode_png(image)).map_err(|e| KernelError::new(ErrorCode::Io, format!("cannot write {path}: {e}")))?;
 			Ok(path)
 		};
-		let files = match seen {
-			Seen::Plan => {
+		let ask = PictureAsk { view: seen, from, to, width, height, toon };
+		let files = {
+			let workers = thread_count(threads, to - from + 1);
+			if workers == 1 {
 				let mut files = Vec::new();
-				for frame in from..=to {
-					let image = cc_render::render(doc, &cc_render::RenderRequest { view: cc_render::View::Plan, frame, width, height })?;
-					files.push(write(frame, &image)?);
-				}
-				return ok(Value::obj(vec![("files", Value::Arr(files.into_iter().map(Value::Str).collect()))]));
-			}
-			Seen::Picture(view) => {
-				let ask = PictureAsk { view, from, to, width, height, toon };
-				let workers = thread_count(threads, to - from + 1);
-				if workers == 1 {
-					let mut files = Vec::new();
-					draw_pictures(doc, &ask, &mut |frame, rgba| {
-						files.push(write(frame, &cc_render::Image { width, height, rgba: rgba.to_vec() })?);
-						Ok(())
-					})?;
-					files
-				} else {
-					// the frames come from the device in order; the PNG files are written by `workers` threads
-					let (send, receive) = std::sync::mpsc::sync_channel::<(u32, Vec<u8>)>(workers as usize * 2);
-					let receive = std::sync::Mutex::new(receive);
-					let failed: std::sync::Mutex<Option<KernelError>> = std::sync::Mutex::new(None);
-					std::thread::scope(|scope| {
-						for _ in 0..workers {
-							scope.spawn(|| loop {
-								let next = receive.lock().map(|r| r.recv());
-								let Ok(Ok((frame, rgba))) = next else { break };
-								if let Err(e) = write(frame, &cc_render::Image { width, height, rgba }) {
-									failed.lock().unwrap().get_or_insert(e);
-								}
-							});
-						}
-						let drawn = draw_pictures(doc, &ask, &mut |frame, rgba| send.send((frame, rgba.to_vec())).map_err(|_| KernelError::new(ErrorCode::Io, "the file writers stopped")));
-						drop(send);
-						if let Err(e) = drawn {
-							failed.lock().unwrap().get_or_insert(e);
-						}
-					});
-					if let Some(e) = failed.into_inner().unwrap() {
-						return Err(e);
+				draw_pictures(doc, &ask, &mut |frame, rgba| {
+					files.push(write(frame, &Image { width, height, rgba: rgba.to_vec() })?);
+					Ok(())
+				})?;
+				files
+			} else {
+				// the frames come from the device in order; the PNG files are written by `workers` threads
+				let (send, receive) = std::sync::mpsc::sync_channel::<(u32, Vec<u8>)>(workers as usize * 2);
+				let receive = std::sync::Mutex::new(receive);
+				let failed: std::sync::Mutex<Option<KernelError>> = std::sync::Mutex::new(None);
+				std::thread::scope(|scope| {
+					for _ in 0..workers {
+						scope.spawn(|| loop {
+							let next = receive.lock().map(|r| r.recv());
+							let Ok(Ok((frame, rgba))) = next else { break };
+							if let Err(e) = write(frame, &Image { width, height, rgba }) {
+								failed.lock().unwrap().get_or_insert(e);
+							}
+						});
 					}
-					(from..=to).map(file).collect()
+					let drawn = draw_pictures(doc, &ask, &mut |frame, rgba| send.send((frame, rgba.to_vec())).map_err(|_| KernelError::new(ErrorCode::Io, "the file writers stopped")));
+					drop(send);
+					if let Err(e) = drawn {
+						failed.lock().unwrap().get_or_insert(e);
+					}
+				});
+				if let Some(e) = failed.into_inner().unwrap() {
+					return Err(e);
 				}
+				(from..=to).map(file).collect()
 			}
 		};
 		ok(Value::obj(vec![("files", Value::Arr(files.into_iter().map(Value::Str).collect())), ("renderer", pictures_info())]))
 	}
 
-	/// What a render request looks through: `view: "plan"` the plan, else the shot `shot` names (a script name or a
-	/// record id), the whole timeline, or the shot that owns the frame.
-	fn view_of(&self, params: &Value) -> KernelResult<Seen> {
+	/// What a render request looks through: `view: "plan"` the plan, `view: "camera"` the camera `camera` gives, else
+	/// the shot `shot` names (a script name or a record id), the whole timeline, or the shot that owns the frame.
+	fn view_of(&self, params: &Value) -> KernelResult<PictureView> {
 		match (params.get("view").and_then(Value::as_str), params.get("shot").and_then(Value::as_str)) {
-			(Some("plan"), _) => Ok(Seen::Plan),
+			(Some("plan"), _) => Ok(PictureView::Plan),
+			(Some("camera"), _) => Ok(PictureView::Camera(self.given_camera(params)?)),
 			// the whole timeline as the Studio's export records it (CONTRACT-HUMAN.md 6.1); draw lane
-			(Some("timeline"), _) => Ok(Seen::Picture(PictureView::Timeline)),
-			(None | Some("shot") | Some("sheet"), Some(shot)) => Ok(Seen::Picture(PictureView::Shot(self.record_id(shot)))),
-			(None | Some("shot") | Some("sheet"), None) => Ok(Seen::Picture(PictureView::ShotAtFrame)),
-			_ => Err(invalid("\"view\" is plan, shot, sheet or timeline", "$.params.view")),
+			(Some("timeline"), _) => Ok(PictureView::Timeline),
+			(None | Some("shot") | Some("sheet"), Some(shot)) => Ok(PictureView::Shot(self.record_id(shot))),
+			(None | Some("shot") | Some("sheet"), None) => Ok(PictureView::ShotAtFrame),
+			_ => Err(invalid("\"view\" is plan, shot, sheet, timeline or camera", "$.params.view")),
 		}
+	}
+
+	/// `camera { eye, quaternion, fovDeg, near?, far? }`, `fade`, `only` of a `view: "camera"` request (renderFrameBuffer's
+	/// view, stage-capture.jsx `renderView`); the ids may be script names.
+	fn given_camera(&self, params: &Value) -> KernelResult<GivenCamera> {
+		let cam = params.get("camera").filter(|c| c.as_obj().is_some()).ok_or_else(|| invalid("\"camera\" is { eye, quaternion, fovDeg }", "$.params.camera"))?;
+		let numbers = |key: &str, n: usize| -> KernelResult<Vec<f64>> {
+			cam.get(key).and_then(Value::as_arr).filter(|a| a.len() == n).and_then(|a| a.iter().map(Value::as_finite).collect::<Option<Vec<f64>>>()).ok_or_else(|| invalid(&format!("\"{key}\" is {n} numbers"), &format!("$.params.camera.{key}")))
+		};
+		let (eye, quaternion) = (numbers("eye", 3)?, numbers("quaternion", 4)?);
+		let fov_deg = cam.get("fovDeg").and_then(Value::as_finite).filter(|f| *f > 0.0 && *f < 180.0).ok_or_else(|| invalid("\"fovDeg\" is between 0 and 180", "$.params.camera.fovDeg"))?;
+		let plane = |key: &str| -> KernelResult<Option<f64>> {
+			match cam.get(key) {
+				None | Some(Value::Null) => Ok(None),
+				Some(v) => v.as_finite().filter(|n| *n > 0.0).map(Some).ok_or_else(|| invalid(&format!("\"{key}\" is a distance above 0"), &format!("$.params.camera.{key}"))),
+			}
+		};
+		let ids = |key: &str| -> KernelResult<Option<Vec<String>>> {
+			match params.get(key) {
+				None | Some(Value::Null) => Ok(None),
+				Some(Value::Arr(a)) => a.iter().map(|v| v.as_str().map(|w| self.record_id(w))).collect::<Option<Vec<String>>>().map(Some).ok_or_else(|| invalid(&format!("\"{key}\" is a list of record ids"), &format!("$.params.{key}"))),
+				Some(_) => Err(invalid(&format!("\"{key}\" is a list of record ids"), &format!("$.params.{key}"))),
+			}
+		};
+		Ok(GivenCamera { eye: [eye[0], eye[1], eye[2]], quaternion: [quaternion[0], quaternion[1], quaternion[2], quaternion[3]], fov_deg, near: plane("near")?, far: plane("far")?, fade: ids("fade")?.unwrap_or_default(), only: ids("only")? })
 	}
 
 	/// The record id a request word names: a script name's record, else the word itself (already an id).
@@ -585,12 +607,28 @@ impl Session {
 }
 
 /// What a picture of the Studio looks through (CONTRACT-HUMAN.md 6.1): a shot by record id, the shot that owns each
-/// frame, or the whole timeline (a frame no shot owns through the camera held from the shot before it).
+/// frame, the whole timeline (a frame no shot owns through the camera held from the shot before it), the plan from
+/// above, or a camera the caller gives.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PictureView {
 	Shot(String),
 	ShotAtFrame,
 	Timeline,
+	Plan,
+	Camera(GivenCamera),
+}
+
+/// A camera the caller gives (renderFrameBuffer's view): where it stands, how it is turned ([x, y, z, w]), its
+/// vertical field in degrees and its planes when given; the records drawn see-through, and the records drawn alone.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GivenCamera {
+	pub eye: [f64; 3],
+	pub quaternion: [f64; 4],
+	pub fov_deg: f64,
+	pub near: Option<f64>,
+	pub far: Option<f64>,
+	pub fade: Vec<String>,
+	pub only: Option<Vec<String>>,
 }
 
 /// Colour pictures of frames `from..=to` through `view`, `width x height` pixels; `toon`: the Studio's view setting
@@ -603,12 +641,6 @@ pub struct PictureAsk {
 	pub width: u32,
 	pub height: u32,
 	pub toon: bool,
-}
-
-/// What a request's view is: the plan (a diagram cc-render draws) or a picture through a shot camera.
-enum Seen {
-	Plan,
-	Picture(PictureView),
 }
 
 /// The pictures of the Studio a binary draws (cozykernel: the document through cc-view's draw list and cc-gpu's pass
@@ -635,7 +667,7 @@ pub fn draw_pictures(doc: &Document, ask: &PictureAsk, take: &mut dyn FnMut(u32,
 	check_range(ask.from, ask.to)?;
 	PICTURES.with(|p| match p.borrow_mut().as_mut() {
 		Some(pictures) => pictures.draw(doc, ask, take),
-		None => Err(KernelError::new(ErrorCode::Unsupported, "this build of the kernel draws no pictures through a shot camera (a shot, a sheet, a video): the native binary cozykernel draws them on its GPU (the plan is drawn here)")),
+		None => Err(KernelError::new(ErrorCode::Unsupported, "this build of the kernel draws no pictures (the plan, a shot, a sheet, a video): the native binary cozykernel draws them on its GPU")),
 	})
 }
 

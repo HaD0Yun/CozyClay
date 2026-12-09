@@ -7,7 +7,6 @@ members = [
 	"crates/cc-body",
 	"crates/cc-lang",
 	"crates/cc-measure",
-	"crates/cc-render",
 	"crates/cc-kernel",
 	"crates/cc-cli",
 	"crates/cc-wasm",
@@ -36,7 +35,6 @@ cc-doc = { path = "crates/cc-doc" }
 cc-body = { path = "crates/cc-body" }
 cc-lang = { path = "crates/cc-lang" }
 cc-measure = { path = "crates/cc-measure" }
-cc-render = { path = "crates/cc-render" }
 cc-kernel = { path = "crates/cc-kernel" }
 # The motion engine the kernel answers a motion build with (crates/cc-motion).
 cc-motion = { path = "crates/cc-motion" }

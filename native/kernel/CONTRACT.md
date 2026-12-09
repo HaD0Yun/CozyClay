@@ -967,3 +967,12 @@ One open gesture per session.
 
 `crates/cc-pose/tests/sessions.rs` (the recorded actions, step by step) and `tools/oracle/pose/replay-port.mjs` (the
 recorded sessions through `cozykernel serve`) measure it against the JS (PORT-pose.md, "pose-bind").
+
+## Lane plan-picture: section 11 superseded
+
+Section 11 ("Render look (cc-render)") and the cc-render rows above describe a crate that is deleted. Every picture
+the kernel answers is drawn by the pictures the binary installs (cozykernel: cc-viewport's picture chain on cc-gpu):
+the plan from above, a shot, a sheet's tiles, a given camera, frames and video. The sheet's layout and the PNG writer
+are `cc-kernel/src/sheet.rs` and `png.rs` (same bytes). A build without the pictures refuses `render` and `frames`
+with UNSUPPORTED. The view facts are no longer re-checked against a CPU drawing (`check_views` went with the crate);
+`cc-measure/tests/views.rs` keeps their tests. See PORT-BIND.md, "Lane plan-picture".

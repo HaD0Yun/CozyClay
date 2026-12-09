@@ -909,3 +909,12 @@ e = effect(kind, at=(x, z) | (x, y, z) | thing, turn=deg | (rx, ry, rz), rate=, 
   through the shot camera's preset framing. The empty and the light keep the JS's own branch (props.jsx).
 - A name declared as an effect and then as another thing (or the other way) gets a new record; the old one goes, as
   for a name whose kind changed.
+
+## Lane plan-picture: the plan drawn by the installed pictures
+
+The rows above that name cc-render (6.1 `render_frames_threaded`, `figure_boxes`, `Prepared`, `timeline_frames`, the
+plan and the sheet "stay the kernel's diagrams") describe a crate that is deleted. The plan is the Studio's picture of
+the document from above, drawn by the pictures cozykernel installs (cc-gpu), framed on the floor the deleted plan was
+fitted to (`cc-kernel/src/plan.rs`); the sheet's layout is `cc-kernel/src/sheet.rs`. The notMeasured rows now say the
+plan draws what the other pictures draw ("the plan does not draw it" is gone). See CONTRACT.md and PORT-BIND.md,
+"Lane plan-picture".

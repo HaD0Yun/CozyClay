@@ -978,7 +978,7 @@ fn read_rows(doc: &Document) -> Vec<Uninterpreted> {
 			if let Some(o) = set.objects.iter().find(|o| o.id == u.id) {
 				let (w, d) = o.footprint.unwrap_or((0.0, 0.0));
 				let h = o.height.unwrap_or(0.0);
-				out.push(Uninterpreted { what: u.what, id: u.id, reason: format!("the kernel measures it as its bounding box {} x {} x {} m (its parts are not plain boxes); the plan draws that box; shot pictures, sheets and videos (cozykernel, on the GPU) draw its parts", num(r2(w * o.scale_x)), num(r2(h * o.scale_y)), num(r2(d * o.scale_z))) });
+				out.push(Uninterpreted { what: u.what, id: u.id, reason: format!("the kernel measures it as its bounding box {} x {} x {} m (its parts are not plain boxes); the plan, shot pictures, sheets and videos (cozykernel, on the GPU) draw its parts", num(r2(w * o.scale_x)), num(r2(h * o.scale_y)), num(r2(d * o.scale_z))) });
 				continue;
 			}
 		}
