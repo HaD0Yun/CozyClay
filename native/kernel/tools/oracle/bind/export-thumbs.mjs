@@ -4,6 +4,7 @@
 // cards' JS picture (made-thumb.js) is deleted: the page draws them on the kernel (src/kernel/bind/export.js), and
 // their recorded references stay in the corpus this tool wrote before. The tree's own vite dev server serves the modules (the page's three, React and the
 // scene's object components); a headless browser on --cdp opens a blank page of it.
+// sculpt-thumb.js is deleted too (the shelf draws on cc-shape thumb.rs): run this tool from a tree that still holds it.
 //   node export-thumbs.mjs --docs <dir of <id>.json> --plan <plan.json with [{ id }]> --out <dir> [--port 6450]
 //        [--cdp 6451] [--limit n]
 // Writes <out>/sculpt/<doc>-<n>.png and <out>/thumbs.json (per picture: the
