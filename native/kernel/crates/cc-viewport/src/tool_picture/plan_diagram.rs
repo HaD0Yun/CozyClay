@@ -9,7 +9,11 @@
 //! frame, picture.rs `export_camera`, as the page's live shot camera under the playhead).
 //!
 //! Not ported: the occluder rows (`ports.bounds`: the page's posed bounds of each subject and the props' drawn solids
-//! through solid-shape.js); the kernel's plan has no blocked sight line.
+//! through solid-shape.js); the kernel's plan draws no blocked sight line, and its legend has no row for one. The
+//! kernel's own sight-line check (cc-measure, boxes) agrees with the page's rows on too few frames to stand in.
+//!
+//! The objects are read as the page holds them after opening the document in the one field the page measures again
+//! that the plan reads (`as_loaded`: a text record's footprint).
 use cc_doc::json::Value;
 use cc_doc::math as m;
 use cc_view::camera::cuts::shot_at_frame;
@@ -544,44 +548,52 @@ fn cut_label(label: &str) -> String {
 	}
 }
 
-/// JS `n.toFixed(2)`: the nearest of the hundredths to the number's exact value, an exact tie to the larger
-/// magnitude (Rust's own rounding takes the even one).
-fn to_fixed2(n: f64) -> String {
+/// JS `n.toFixed(digits)`: the nearest of the steps of `10^-digits` to the number's exact value, an exact tie to the
+/// larger magnitude (Rust's own rounding takes the even one); a negative number keeps its sign.
+pub fn to_fixed(n: f64, digits: usize) -> String {
 	if !n.is_finite() || n.abs() >= 1e21 {
 		return cc_doc::json::fmt_number(n);
 	}
 	let x = n.abs();
 	let exact = format!("{x:.1100}");
 	let (int, frac) = exact.split_once('.').unwrap_or((&exact, ""));
-	let rest = &frac[2..];
+	let rest = &frac[digits..];
 	let tie = rest.starts_with('5') && rest[1..].bytes().all(|b| b == b'0');
 	let text = if tie {
-		// the truncated hundredths plus one, in decimal digits
-		let mut digits: Vec<u8> = format!("{int}{}", &frac[..2]).into_bytes();
-		let mut k = digits.len();
+		// the truncated steps plus one, in decimal digits
+		let mut all: Vec<u8> = format!("{int}{}", &frac[..digits]).into_bytes();
+		let mut k = all.len();
 		loop {
 			if k == 0 {
-				digits.insert(0, b'1');
+				all.insert(0, b'1');
 				break;
 			}
 			k -= 1;
-			if digits[k] == b'9' {
-				digits[k] = b'0';
+			if all[k] == b'9' {
+				all[k] = b'0';
 			} else {
-				digits[k] += 1;
+				all[k] += 1;
 				break;
 			}
 		}
-		let d = String::from_utf8(digits).unwrap_or_default();
-		format!("{}.{}", &d[..d.len() - 2], &d[d.len() - 2..])
+		let d = String::from_utf8(all).unwrap_or_default();
+		if digits == 0 {
+			d
+		} else {
+			format!("{}.{}", &d[..d.len() - digits], &d[d.len() - digits..])
+		}
 	} else {
-		format!("{x:.2}")
+		format!("{x:.digits$}")
 	};
-	if n < 0.0 && text.bytes().any(|b| b != b'0' && b != b'.') {
+	if n < 0.0 {
 		format!("-{text}")
 	} else {
 		text
 	}
+}
+
+fn to_fixed2(n: f64) -> String {
+	to_fixed(n, 2)
 }
 
 /// `drawPlanDiagram(ctx, state, options)` on a new canvas of the output size: the picture (RGBA rows top first) and
@@ -682,8 +694,9 @@ pub fn draw_plan_diagram(state: &State, options: &Options) -> (Canvas, Layout) {
 			}
 		}
 	}
-	// Legend, top-right.
-	let rows = [("character", "#6ea8e0"), ("object", "#d8c39a"), ("camera (filled: current shot)", "#d64034"), ("action line", "#3c7d3a"), ("blocked sight line", "#e0241b")];
+	// Legend, top-right. Changed from the page (rule 7): no "blocked sight line" row, as this plan draws no blocked
+	// sight line (the occluder rows are not ported), so its legend does not say it would show one.
+	let rows = [("character", "#6ea8e0"), ("object", "#d8c39a"), ("camera (filled: current shot)", "#d64034"), ("action line", "#3c7d3a")];
 	let (lx, ly) = (width - 236.0, 12.0);
 	let box_h = rows.len() as f64 * 20.0 + 12.0;
 	ctx.fill_rect(lx, ly, 224.0, box_h, paint("rgba(255, 255, 255, 0.92)"));
@@ -701,15 +714,36 @@ pub fn scene_plan(scene: &Value, frame: u32, camera: Option<([f64; 3], [f64; 3])
 	fn list(v: Option<&Value>) -> &[Value] {
 		v.and_then(Value::as_arr).unwrap_or(&[])
 	}
+	// the objects as the page holds them once it has opened the document (normalizeSceneObject)
+	let objects: Vec<Value> = list(scene.get("objects")).iter().map(as_loaded).collect();
 	let state = State {
 		frame: frame as f64,
-		objects: list(scene.get("objects")),
+		objects: &objects,
 		characters: list(scene.path(&["stage", "characters"])),
 		shots: list(scene.path(&["shotDocument", "shots"])),
 		camera,
 	};
 	let aspect = cc_view::camera::shot::shot_aspect_ratio(scene.path(&["stage", "shotAspect"]).and_then(Value::as_str));
 	draw_plan_diagram(&state, &Options { width, height, current_shot_id: None, aspect, figure_label: figure_label(figure), log })
+}
+
+/// TEXT_FLAT_DEPTH (src/text/text-record.js): flat lettering's card depth.
+const TEXT_FLAT_DEPTH: f64 = 0.005;
+
+/// An object record as the page holds it after opening the document, in the field the plan reads that the page
+/// measures again (scene-objects.js `normalizeSceneObject` -> text-record.js `textFields`): a text record's footprint
+/// is measured from its words (`textLayout` of the bundled typeface), the saved one can be an older layout's. Per
+/// renderer code of the JS, ported as it is (rules 1, 2).
+fn as_loaded(o: &Value) -> Value {
+	if o.get("renderer").and_then(Value::as_str) != Some("text") {
+		return o.clone();
+	}
+	let text = cc_gpu::text::normalize_text(o.get("text").unwrap_or(&Value::Null));
+	let (width, _, _) = cc_gpu::text::layout(&text);
+	let round = |n: f64| to_fixed(n, 4).parse::<f64>().unwrap_or(f64::NAN);
+	let mut out = o.clone();
+	out.set("footprint", Value::obj(vec![("width", Value::Num(round(width))), ("depth", Value::Num(round(text.depth.max(TEXT_FLAT_DEPTH))))]));
+	out
 }
 
 /// The camera the page's plan is drawn with at `frame` (capturePlanPng's `state.camera`, the live shot camera under
@@ -748,6 +782,9 @@ mod tests {
 		assert_eq!(to_fixed2(2.485), "2.48");
 		assert_eq!(to_fixed2(9.995), "9.99");
 		assert_eq!(to_fixed2(99.875), "99.88");
+		assert_eq!(to_fixed(-0.001, 2), "-0.00");
+		assert_eq!(to_fixed(1.23456, 4), "1.2346");
+		assert_eq!(to_fixed(2.5, 0), "3");
 		assert_eq!(cut_label("abcdefghijklmnopqrstuvwxyz"), "abcdefghijklmnopqrstuvw\u{2026}");
 	}
 
