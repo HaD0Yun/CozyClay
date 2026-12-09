@@ -6,8 +6,8 @@
 import assert from "node:assert/strict";
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
 import { createSceneObject, setSceneObjectParent } from "../src/scene-objects.js";
-import { sceneObjectsAt, sceneObjectTravelMatrixAt } from "../src/object-travel.js";
-import { routeOwnerFor } from "../src/route-owner.js";
+import { sceneObjectsAt, sceneObjectTravelMatrixAt } from "../src/kernel/camera-kernel.js";
+import { routeOwnerFor } from "../src/kernel/camera-kernel.js";
 
 let failures = 0;
 async function check(name, fn) {

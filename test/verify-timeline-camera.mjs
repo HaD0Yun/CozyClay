@@ -22,7 +22,7 @@ const app = readStudioSource()
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const v2Css = readFileSync(new URL("../src/motion/timeline.css", import.meta.url), "utf8");
 const timeline = readFileSync(new URL("../src/motion/timeline.jsx", import.meta.url), "utf8");
-const camMove = readFileSync(new URL("../src/camera-move.js", import.meta.url), "utf8");
+const camMove = readFileSync(new URL("../native/kernel/crates/cc-view/src/camera/camera_move.rs", import.meta.url), "utf8");
 const commands = readFileSync(new URL('../src/commands/shot.js', import.meta.url), 'utf8');
 
 expect("timeline has one combined Shot/Camera track", timeline.includes('const SHOTS_LANE = "Shots";') && !timeline.includes('const CAMERA_LANE = "Camera";') && !timeline.includes('"Camera",'));
@@ -43,7 +43,7 @@ expect("keys stay frame-unique on re-time", commands.includes("moveCameraKey(sho
 expect("re-keying a frame overwrites its framing", commands.includes("shot.cameraKeys.filter(key => key.frame !== target)") && commands.includes("createStableItemId('camera-key')"));
 
 expect("the move model is per-shot N keys, not A/B", app.includes("useDocumentDomain(domain.documentStore, 'shot')") && app.includes("const cameraKeys = activeShot?.cameraKeys ?? []") && !app.includes("setMoveA") && !app.includes("setMoveB"));
-expect("interpolation samples keys segment by segment", camMove.includes("export function cameraMoveAt") && camMove.includes("interpolateFraming(a.framing, b.framing, anchor"));
+expect("interpolation samples keys segment by segment", camMove.includes("pub fn camera_move_at(") && camMove.includes("interpolate_framing(fa, fb, anchor"));
 expect("sequence slate and phrase derive per segment", app.includes("moveSequenceSlate(segs)") && app.includes("moveSequencePhrase(segs)"));
 expect("generation exports first/last key conditioning frames", app.includes("captureFramingPng(cameraKeys[0].framing)") && app.includes("captureFramingPng(cameraKeys[cameraKeys.length - 1].framing)"));
 expect("the duration slider is gone — dots own timing", !app.includes("moveDurationS"));

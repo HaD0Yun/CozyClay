@@ -3,7 +3,7 @@
 // look keeps its id and take. The agent's context is checked in verify-scene-form-context.mjs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { resolveCharacterPlacement } from "../src/root-path.js";
+import { resolveCharacterPlacement } from "../src/kernel/camera-kernel.js";
 import { createProjectDocument, readProjectDocument, storeProjectSession, loadProjectSession } from "../src/project.js";
 import { createCharacterEntry, createSceneDocument, NEW_CHARACTER_MODEL, PROXY_FIGURE_MODEL, takesCharacterLook } from "../src/scenes.js";
 import { declarations as projectDeclarations } from "../src/commands/project.js";

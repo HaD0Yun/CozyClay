@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { aimAt } from "./controls.jsx";
+import { aimAt } from "./kernel/camera-kernel.js";
 import { SUBJECT_HEIGHT_M } from "./shot.js";
-import { shotAtFrame } from "./cuts.js";
+import { shotAtFrame } from "./kernel/camera-kernel.js";
 import { sampleAt } from "./sample-at.js";
 import { probeVisibility } from "./motion/playback-probe.js";
 import { RENDER_ACTIVITY_EVENT } from "./use-render-activity.js";

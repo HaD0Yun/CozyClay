@@ -12,7 +12,6 @@ function expect(name, condition) {
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const app = read("../src/App.jsx");
 const dualview = read("../src/dualview.jsx");
-const controls = read("../src/controls.jsx");
 
 const shotLookStart = app.indexOf("function enterShotLook() {");
 const shotLookBody = shotLookStart === -1 ? "" : app.slice(shotLookStart, app.indexOf("}", shotLookStart) + 1);

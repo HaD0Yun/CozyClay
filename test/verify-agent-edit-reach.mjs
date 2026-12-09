@@ -7,7 +7,9 @@ import { createSceneObject, normalizeSceneObject } from '../src/scene-objects.js
 import { createCharacterEntry } from '../src/scenes.js';
 import { validateStudioCommand, StudioProtocolError } from '../src/studio-agent-protocol.js';
 import { arrangement, localTransformReadback } from '../src/studio-agent-commands.js';
-import { sceneObjectTravelMatrixAt } from '../src/object-travel.js';
+import { sceneObjectTravelMatrixAt as travelMatrixAt } from '../src/kernel/camera-kernel.js';
+// the kernel writes the matrix into the Matrix4 it is given
+const sceneObjectTravelMatrixAt = (objects, id, frame, take, out = new Matrix4()) => travelMatrixAt(objects, id, frame, take, out);
 import { declarations } from '../src/commands/shot.js';
 import { shotsFixture } from './bus/shots-fixture.mjs';
 

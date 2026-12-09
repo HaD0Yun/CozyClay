@@ -15,7 +15,7 @@ import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { refPoint } from "../../src/motion3/refs.js";
 import { carried } from "../../src/motion3/compiler/limbs.js";
 import { keyObject } from "../../src/motion3/key-edit.js";
-import { sceneObjectTravelMatrixAt } from "../../src/object-travel.js";
+import { sceneObjectTravelMatrixAt } from "../../src/kernel/camera-kernel.js";
 import { evaluateEffects } from "../../src/effects/simulate.js";
 import { normalizeEffect } from "../../src/effects/effect-record.js";
 import { buildKit } from "../../src/kits/index.js";

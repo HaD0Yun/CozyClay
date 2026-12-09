@@ -6,7 +6,7 @@
 // body resting on a seat keeps them above it and a body standing in a table puts them inside it.
 import { objectSize } from './object-size.js';
 import { solidOf } from './solid-shape.js';
-import { sceneObjectsAt } from './object-travel.js';
+import { sceneObjectsAt } from './kernel/camera-kernel.js';
 
 // Row-major 3x3 rotations about x, y and z by degrees and their product, as motion3/compiler/math.js has them.
 const rad = d => d * Math.PI / 180;

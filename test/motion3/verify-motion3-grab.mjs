@@ -15,7 +15,7 @@ import { carriedPose, relative } from "../../src/motion3/carried.js";
 import { objectBoxesAt } from "../../src/motion3/object-pose.js";
 import { quatFromMat, matFromQuat } from "../../src/motion3/compiler/math.js";
 import { groupKey } from "../../src/motion3/qa/severity.js";
-import { sceneObjectsAt, sceneObjectTravelMatrixAt } from "../../src/object-travel.js";
+import { sceneObjectsAt, sceneObjectTravelMatrixAt } from "../../src/kernel/camera-kernel.js";
 import { goalChecks } from "../../src/motion3/qa/goals.js";
 import { grabReleases } from "../../src/motion3/beats.js";
 import { rootPoseAt, riderOf, objectPoseAt } from "../../src/motion3/object-pose.js";

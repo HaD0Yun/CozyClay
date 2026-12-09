@@ -4,7 +4,9 @@
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { createCharacterEntry } from "../src/scenes.js";
 import { buildHierarchyNodes } from "../src/hierarchy-model.js";
-import { carriedPointAt, sceneObjectCarryMatrixAt } from "../src/object-travel.js";
+import { carriedPointAt, sceneObjectCarryMatrixAt as carryMatrixAt } from "../src/kernel/camera-kernel.js";
+// the kernel writes the matrix into the Matrix4 it is given
+const sceneObjectCarryMatrixAt = (objects, id, frame, take, out = new Matrix4()) => carryMatrixAt(objects, id, frame, take, out);
 
 let failures = 0;
 const ok = (name, pass, detail = "") => {

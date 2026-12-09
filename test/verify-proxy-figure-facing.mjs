@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { buildProxyFigure, placeProxyFigure, proxyYaw } from "../src/proxy-figure-parts.js";
-import { placementAt } from "../src/root-path.js";
+import { placementAt } from "../src/kernel/camera-kernel.js";
 
 const ROTS = [0, 90, -90, 180, -180];
 const world = mesh => mesh.getWorldPosition(new THREE.Vector3());

@@ -13,7 +13,7 @@
  * emitter's own pose over the last `life` seconds instead.
  */
 import { emitterPoseAt, emitterShown, rotate } from "./emitter.js";
-import { trackLevel } from "../object-travel.js";
+import { trackLevel } from "../kernel/camera-kernel.js";
 import { EFFECT_KIND, normalizeEffect } from "./effect-record.js";
 import { linearRgb } from "../stage-environment.js";
 

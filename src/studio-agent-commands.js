@@ -3,8 +3,8 @@
 import { Euler, Vector3, PerspectiveCamera, withSessionCamera } from './kernel/facts-kernel.js';
 import { createSceneObject, updateSceneObject, removeSceneObject, setSceneObjectParent, descendantsOf, isEffectivelyHidden, supportHeightForObject, OBJECT_MENU_ENTRIES } from './scene-objects.js';
 import { createCharacterEntry, NEW_CHARACTER_MODEL } from './scenes.js'; import { characterName } from './character-name.js';
-import { createShot, shotAtFrame } from './cuts.js';
-import { captureFraming } from './camera-move.js';
+import { createShot, shotAtFrame } from './kernel/camera-kernel.js';
+import { captureFraming } from './kernel/camera-kernel.js';
 import { createStableItemId } from './stable-items.js';
 import { focalMmToFov, SENSOR_FORMATS } from './shot.js';
 import { coplanarConflicts } from './coplanar-depth.js';

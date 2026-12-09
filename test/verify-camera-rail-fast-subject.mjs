@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { buildRail, buildRailFollowTrack } from "../src/camera-follow.js";
 import { createCameraBlock } from "../src/camera-block.js";
 import { buildShotCameraTracks } from "../src/camera-direction.js";
-import { substeppedSpringStep } from "../src/dolly-spring.js";
+import { substeppedSpringStep } from "../src/kernel/camera-kernel.js";
 import { readShotAuthoringDocument } from "../src/shot-authoring.js";
 
 const FPS = 24;

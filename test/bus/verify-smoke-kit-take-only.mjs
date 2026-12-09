@@ -10,7 +10,7 @@ import { bakeTake } from "../../src/motion3/take.js";
 import { objectTracksOf } from "../../src/motion3/object-tracks.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { sceneObjectsAt, trackShown } from "../../src/object-travel.js";
+import { sceneObjectsAt, trackShown } from "../../src/kernel/camera-kernel.js";
 import { evaluateEffects } from "../../src/effects/simulate.js";
 import { effectSceneOf, effectStateIn } from "../../src/effects/state.js";
 import { buildKit, KIT_NAMES } from "../../src/kits/index.js";

@@ -9,7 +9,7 @@
 import * as THREE from "three";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { playTakeFrame as applyTakeFrame } from "./character-playback.js";
-import { sceneObjectTravelMatrixAt, trackShown } from "./object-travel.js";
+import { sceneObjectTravelMatrixAt, trackShown } from "./kernel/camera-kernel.js";
 import { ghostFrames, ghostLook, sheetGhostSettings, takeKeyFrames } from "./view-ghosts.js";
 
 const noRay = () => {};

@@ -6,7 +6,7 @@
  * evaluates the same whether it is scrubbed to, played into or exported.
  */
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
-import { sceneObjectTravelMatrixAt, trackShown } from "../object-travel.js";
+import { sceneObjectTravelMatrixAt, trackShown } from "../kernel/camera-kernel.js";
 
 const DEG = Math.PI / 180;
 const scratchMatrix = new Matrix4();

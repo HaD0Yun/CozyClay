@@ -8,7 +8,7 @@
 //   along(origin, dir, far)  -> [{ id, distance }] what a level ray from origin { x, y, z } along dir { x, z } meets
 //   front(id)                -> degrees | null: the yaw of the object's front, its local +z (one convention, every object)
 import { isProxyFigure } from "./scenes.js";
-import { placementAt } from "./root-path.js";
+import { placementAt } from "./kernel/camera-kernel.js";
 import { boxPersonBox } from "./proxy-figure-shape.js";
 
 /** A surface this close to the body's underside carries it; an overlap deeper than this is one. Metres. */

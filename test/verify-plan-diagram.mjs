@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSceneObject } from '../src/scene-objects.js';
 import { createCharacterEntry } from '../src/scenes.js';
-import { createShot } from '../src/cuts.js';
+import { createShot } from '../src/kernel/camera-kernel.js';
 import { drawPlanDiagram, planDiagramLayout, PLAN_DIAGRAM } from '../src/plan-diagram.js';
 
 const aim = (pos, at) => ({ pos, yaw: Math.atan2(-(at.x - pos.x), -(at.z - pos.z)), pitch: Math.atan2(at.y - pos.y, Math.hypot(at.x - pos.x, at.z - pos.z)), fovDeg: 40 });

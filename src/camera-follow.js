@@ -1,6 +1,6 @@
 import { timingProgress } from "./speed-envelope.js";
 import { monotoneCubicAt } from "./monotone-cubic.js";
-import { joinedStep, pullReach, substeppedSpringStep } from "./dolly-spring.js";
+import { joinedStep, pullReach, substeppedSpringStep } from "./kernel/camera-kernel.js";
 import { framedAim, steerBudget, steerLead } from "./camera-follow-bounds.js";
 
 /**

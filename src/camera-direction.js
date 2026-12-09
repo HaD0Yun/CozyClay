@@ -4,11 +4,11 @@
 
 import { createCameraBlock } from "./camera-block.js";
 import { buildFollowTrack, buildRail, buildRailFollowTrack } from "./camera-follow.js";
-import { shortestArc } from "./camera-move.js";
+import { shortestArc } from "./kernel/camera-kernel.js";
 import { RAIL_SCHEDULE_LEGACY, RAIL_SCHEDULE_RANGE, RAIL_SCHEDULE_TOO_SHORT, resolveRailSchedule } from "./camera-rail-schedule.js";
-import { shotAtFrame } from "./cuts.js";
+import { shotAtFrame } from "./kernel/camera-kernel.js";
 import { objectTransformAt } from "./object-path.js";
-import { placementAt } from "./root-path.js";
+import { placementAt } from "./kernel/camera-kernel.js";
 import { sampleAt } from "./sample-at.js";
 import { bodyScale } from "./lowvis/studio/figure.js";
 import { DEFAULT_ASPECT_RATIO, SUBJECT_HEIGHT_M, focalMmToFov } from "./shot.js";
@@ -17,7 +17,7 @@ import { holdBody } from "./camera-hold-body.js";
 import { shotSubjects, subjectsCenter } from "./shot-subjects.js";
 import { applyRailHead, railTurnAt } from "./camera-rail-head.js";
 import { sameData } from "./same-json.js";
-import { carriedPointAt, sceneObjectCarryMatrixAt } from "./object-travel.js";
+import { carriedPointAt, sceneObjectCarryMatrixAt } from "./kernel/camera-kernel.js";
 
 const DEG = Math.PI / 180;
 /** where a take v3 puts the hips at frame f (its nearest frame, clamped): [x, y, z] in the character's placement frame */

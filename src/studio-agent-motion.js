@@ -12,7 +12,7 @@ import { buildCollisionCapsules, detectPenetrations, supportsCollisionCleanup } 
 import { collisionBlockers, blockerSummary } from './motion/collision-blockers.js';
 import { createGroundSampler } from './motion/ground.js';
 import { OBJECT_LIBRARY } from './scene-objects.js';
-import { sceneObjectsAt } from './object-travel.js';
+import { sceneObjectsAt } from './kernel/camera-kernel.js';
 import { sampleAt } from './sample-at.js';
 import { isProxyFigure } from './scenes.js';
 import { JUMP, groupJumps } from './lowvis/jumps.js';

@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildFollowTrack, buildRail, buildRailFollowTrack } from "../src/camera-follow.js";
-import { pullReach } from "../src/dolly-spring.js";
+import { pullReach } from "../src/kernel/camera-kernel.js";
 
 const FPS = 24, DEG = 180 / Math.PI, AIM_H = 1.35, SIDE = 3;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));

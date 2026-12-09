@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from "three";
-import { sceneObjectTravelMatrixAt } from "./object-travel.js";
+import { sceneObjectTravelMatrixAt } from "./kernel/camera-kernel.js";
 import { EMPTY_KIND } from "./scene-objects.js";
 
 /**

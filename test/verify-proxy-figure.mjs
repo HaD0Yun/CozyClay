@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { buildHierarchyNodes } from "../src/hierarchy-model.js";
 import { createCharacterEntry } from "../src/scenes.js";
-import { placementAt } from "../src/root-path.js";
+import { placementAt } from "../src/kernel/camera-kernel.js";
 import { isProxyFigure } from "../src/scenes.js";
 import { bodyScale } from "../src/lowvis/studio/figure.js";
 

@@ -4,7 +4,7 @@
 // frames. The flag survives the record normalizer and edits, and every other kit part stays as it was.
 import { buildKit, KIT_NAMES } from "../../src/kits/index.js";
 import { normalizeSceneObject, updateSceneObject } from "../../src/scene-objects.js";
-import { sceneObjectsAt, trackShown } from "../../src/object-travel.js";
+import { sceneObjectsAt, trackShown } from "../../src/kernel/camera-kernel.js";
 
 let failures = 0;
 function expect(name, condition, detail = "") {

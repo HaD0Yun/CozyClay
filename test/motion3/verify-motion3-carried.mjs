@@ -11,7 +11,7 @@ import { runMotionQa } from "../../src/motion3/qa/index.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { bakeTake } from "../../src/motion3/take.js";
-import { sceneObjectsAt, sceneObjectTravelMatrixAt, trackShown } from "../../src/object-travel.js";
+import { sceneObjectsAt, sceneObjectTravelMatrixAt, trackShown } from "../../src/kernel/camera-kernel.js";
 import { dist, apply, angle, matFromQuat, quatFromMat, mul, axisRot, sub, add, scale, dot, len } from "../../src/motion3/compiler/math.js";
 import { takeHash as hashOf } from "./fixtures/take-hash.mjs";
 import { SCENE_OBJECTS as BAT_SCENE, CHARACTER as BATTER, SWING_SPEC, SWING_KEYS, INSTALLED_SPEC_ID, BAT } from "./fixtures/bat-swing.mjs";

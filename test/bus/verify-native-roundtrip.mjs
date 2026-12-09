@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { parseSync } from 'rolldown/experimental';
-import * as cuts from '../../src/cuts.js';
+import * as cuts from '../../src/kernel/camera-kernel.js';
 import { createSceneObject } from '../../src/scene-objects.js';
 import { STUDIO_ACTIONS } from '../../src/studio-actions.js';
 import { appFixture } from './app-fixture.mjs';

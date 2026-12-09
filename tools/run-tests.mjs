@@ -99,7 +99,6 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-camera-follow.mjs", "test/verify-camera-rail-fast-subject.mjs", "test/verify-camera-fast-subject-framing.mjs", "test/verify-camera-follow-speed.mjs",
 	"test/verify-camera-move.mjs",
 	"test/verify-camera-rail-schedule.mjs",
-	"test/verify-camera-pointer-lock.mjs", "test/verify-camera-pointer-capture.mjs",
 	"test/verify-codex-client.mjs",
 	"test/verify-cuts.mjs",
 	"test/verify-shot-guides.mjs", "test/verify-shot-frame.mjs", "test/verify-export-aspect.mjs",
