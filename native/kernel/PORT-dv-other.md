@@ -54,3 +54,9 @@ The picture measure is the box's stills measure against the JS reference (024d p
   (63258e1e, a routed box). react-three-fiber leaves an imperatively set quaternion in place when the next project's
   props do not change. This is state carried from one project to the next, not a rule of the document, so it is not
   ported.
+
+## Measured (box, 2026-12-10)
+
+690 stills against the JS: 616 pass (base 600), mean of means 0.542 (base 0.974), 559 frames closer, 3 farther (all
+still passing), 0 base passes lost. Of the 16 other-device frames, 15 pass; 67767de3 toon-f119 does not (above).
+Export overlays: 152 of 152 physics shows draw the session's overlay in the export list (3,748 items).
