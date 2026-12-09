@@ -12,10 +12,12 @@ CozyClay's browser-based 3D studio uses [Three.js](https://threejs.org/) through
 - License text: https://github.com/mrdoob/three.js/blob/dev/LICENSE
 
 The scene kernel (`native/kernel`) ports parts of Three.js r187 to Rust step for
-step, so that its pictures and geometry match the Studio's: shader chunks of the
-physical lighting model, shadows, PMREM and image-based light, geometry classes,
-math classes, the font loader and text geometry, and the examples'
-`ConvexHull`, `ConvexGeometry`, `LoftGeometry` and `RoundedBoxGeometry`. The
+step, so that its pictures and geometry match the Studio's: shader chunks and
+shader programs of the physical lighting model, the renderer's draw order, light
+set-up, shadow map, background and environment, PMREM and image-based light,
+geometry classes, math classes, raycasting, the font loader and text geometry,
+and the examples' `LineMaterial`, `ConvexHull`, `ConvexGeometry`, `LoftGeometry`
+and `RoundedBoxGeometry`. The
 same licence applies to those parts. `ConvexHull` is itself a port of
 quickhull3d (Copyright (c) 2015 Mauricio Poppe, MIT,
 https://github.com/maurizzzio/quickhull3d), carried by Three.js under its licence.
