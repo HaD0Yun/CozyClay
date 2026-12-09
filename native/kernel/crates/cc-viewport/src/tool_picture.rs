@@ -12,10 +12,11 @@
 //!   The capture's fog is left off (a camera 24 m above the floor would see it fogged).
 //! - A given camera (renderFrameBuffer's view, stage-capture.jsx `renderView`: verify_result's own cameras, the
 //!   closeups, the v4 render tool): the shot camera of the frame cloned, then put at `eye`, turned by `quaternion`,
-//!   its vertical field `fov_deg` (and `near`, `far` when given), at the output's aspect. `fade` draws those records
-//!   see-through (capture-fade.js `withFaded`: every material of their meshes transparent at 0.18 of its opacity,
-//!   no depth write); `only`, when given, draws those records alone of the document's (the closeup's staging hides
-//!   every other record's drawn node: studio-closeup.js `within`).
+//!   its vertical field `fov_deg` (and `near`, `far` when given), at the output's aspect. `fade` draws those scene
+//!   objects see-through (capture-fade.js `withFaded`: every material of their meshes transparent at 0.18 of its
+//!   opacity, no depth write; a figure is never faded); `only`, when given, draws those objects alone of the
+//!   document's records, and the figures only when it lists the word "character" (the closeup's staging hides every
+//!   other record's drawn node, its `ownerOf` naming any figure's node "character": studio-closeup.js `within`).
 use crate::picture::{export_camera, View};
 use cc_doc::json::Value;
 use cc_gpu::frame::{DrawList, Material, Projection};
@@ -33,9 +34,9 @@ pub struct Given {
 	pub fov_deg: f64,
 	pub near: Option<f64>,
 	pub far: Option<f64>,
-	/// Record ids drawn see-through.
+	/// Scene object ids drawn see-through.
 	pub fade: Vec<String>,
-	/// Record ids drawn alone (none: every record).
+	/// Scene object ids drawn alone, "character" for every figure (none: every record).
 	pub only: Option<Vec<String>>,
 }
 
@@ -157,18 +158,25 @@ fn base_mut(m: &mut Material) -> &mut cc_gpu::frame::MaterialBase {
 }
 
 /// `fade` and `only` of a given camera over the picture's list: an item's record by its pick (cc-view numbers an
-/// item's pick from 1 in draw order; the binding keeps it on every item it makes from one).
+/// item's pick from 1 in draw order; the binding keeps it on every item it makes from one). `fade` matches scene
+/// object ids only (`withFaded`); `only` keeps an object's nodes by its id and a figure's nodes only when it lists the
+/// word "character" (`within`'s `ownerOf`), the stage set always.
 pub fn stage(list: &mut DrawList, draw: &SceneDraw, given: &Given) {
-	let owner = |pick: u32| -> Option<&str> { draw.info.get((pick as usize).checked_sub(1)?).and_then(|i| owner_id(&i.owner)) };
+	let info = |pick: u32| draw.info.get((pick as usize).checked_sub(1)?).map(|i| &i.owner);
 	let mut faded: Vec<(u32, u32)> = Vec::new();
 	for i in 0..list.items.len() {
-		let Some(id) = owner(list.items[i].pick.0) else { continue };
-		if let Some(only) = &given.only {
+		let Some(owner) = info(list.items[i].pick.0) else { continue };
+		let object = owner.get("sceneObjectId").and_then(Value::as_str);
+		// studio-closeup.js `ownerOf`: an object's id, else the word "character" for any figure's node
+		let staged = object.or_else(|| owner.get("characterPick").map(|_| "character"));
+		if let (Some(only), Some(id)) = (&given.only, staged) {
 			if !only.iter().any(|o| o == id) {
 				list.items[i].visible = false;
 				continue;
 			}
 		}
+		// capture-fade.js `withFaded`: only the groups tagged with a scene object's id
+		let Some(id) = object else { continue };
 		if !given.fade.iter().any(|f| f == id) {
 			continue;
 		}

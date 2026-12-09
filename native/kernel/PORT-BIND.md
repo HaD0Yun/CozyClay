@@ -495,3 +495,8 @@ no longer reads the deleted `object-gizmo.jsx` (it held 0 of the 22 handler site
 - Measures: `crates/cc-cli/examples/plan-drawn.rs` (the plan's draw list against the timeline picture's: records,
   sculpt meshes, particles, ribbons) and `camera-same.rs` (a given camera at the export camera against the frame's
   picture).
+- Review: `fade` matches scene object ids only (`withFaded` reads `userData.sceneObjectId`; a figure was faded before),
+  and `only` keeps a figure's items only when it lists the word "character" (`within`'s `ownerOf`; before, by the
+  figure's id). `camera-same.rs` also draws `only` with every object and "character" (same bytes as no `only`) and
+  `fade` of every object; `plan-drawn.rs` also lists the records drawn wholly outside the plan's floor rectangle and
+  those its edge cuts (kernel-arm documents: 0 of 600 frames; Studio documents of 024d: 190 of 453 frames, a limit).
