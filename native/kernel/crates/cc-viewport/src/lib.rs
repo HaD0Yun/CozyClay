@@ -29,3 +29,5 @@ pub use paint::SIGN;
 
 // verify_result's lighting check: the drawn scene its light facts read (lane r-light)
 pub mod r_light;
+// verify_result's closeup drawn by the kernel: its stand-in, its drawn box (lane r-close, PORT-r-close.md)
+pub mod r_close;

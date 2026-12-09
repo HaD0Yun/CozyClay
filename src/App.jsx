@@ -198,6 +198,7 @@ import { passFileName } from "./render-passes.js";
 import { captureMcpFrame as captureKernelFrame, framingCamera, openCapture, rowsToPng, sessionShotCamera, withCapture } from "./kernel/capture-kernel.js";
 import { drawPoseImage } from "./kernel/r-pose.js";
 import { pageDocument } from "./kernel/bind/export.js";
+import { renderCloseupFrame } from "./kernel/r-close.js";
 // the shot camera's near plane (the depth ramp starts there)
 const SHOT_CAMERA_NEAR = 0.1;
 import { DEPTH_SOFTEN_PX, PLATE_PASS, createDepthSoftener, depthRangeOverFrames, depthStill, surveyedDepthPlate } from "./depth-plate.js";
@@ -4161,7 +4162,10 @@ export default function App() {
 		// camera instead, at view.output; the shot camera is left as it is.
 		// inspect({ data, width, height, camera }) runs while the scene still stands as that frame drew it
 		// (the cast's poses, every record's place), before the editor's own state is put back.
+		// A view with `within` (verify_result's closeup, studio-closeup.js) is the kernel's pass (src/kernel/r-close.js),
+		// answered as a promise: the page's document at that frame, the request's while an export is in flight.
 		renderFrameBuffer: (frame, view = null, inspect = null) => {
+			if (view?.within) return captureDocument().then((document) => renderCloseupFrame(frame, view, { toon: toonLook, document }));
 			const output = view?.output ?? shotOutput;
 			const data = withExportFrame(frame, (view || inspect) && ((plate) => {
 				const drawn = view ? captureRef.current.renderView(view) : plate;
