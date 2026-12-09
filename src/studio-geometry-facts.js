@@ -7,7 +7,7 @@ import { isEffectivelyHidden } from './scene-objects.js';
 import { shotAtFrame } from './cuts.js';
 import { contactBody } from './solid-contact.js';
 import { entry, hiddenBy, HIDDEN_SHARE } from './motion3/sightline.js';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { PerspectiveCamera, Vector3, withSessionCamera } from './kernel/facts-kernel.js';
 import { focalMmToFov } from './shot.js';
 import { shotSubjects } from './shot-subjects.js';
 
@@ -193,6 +193,7 @@ function axisConsistency(shots) {
  * the shots named in `first` (other ids are skipped), then the rest of the cut, so
  * axisConsistent compares the named shots with the others. */
 export function shotGeometryFacts(state, { shotIds, first = [], ports } = {}) {
+  state = withSessionCamera(state); // the kernel view mounts no shot camera: the session's (src/kernel/facts-kernel.js)
   const cast = visibleCharacters(state).slice(0, GEOMETRY_FACTS_LIMITS.subjects);
   const subjects = cast.map(c => ({ id: c.id, position: point(c), yawDeg: round(c.rot ?? 0) }));
   const pairs = cast.flatMap((a, i) => cast.slice(i + 1).map(b => ({ a: a.id, b: b.id, distanceM: round(Math.hypot(b.x - a.x, b.z - a.z)) })))

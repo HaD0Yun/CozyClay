@@ -1,9 +1,9 @@
 // Box previs: the Studio's view of the drawn set for src/box-person-path.js, rays over the stage's objects as the stage
-// draws them (characters and their looks are not objects). Browser only (three.js).
+// draws them (characters and their looks are not objects). Browser only: it reads the three.js scene the stage draws.
 // installBoxPersonProbe(sceneOf) puts { restHeight, boxPersonFacts } on globalThis.__cozyclayBoxPerson, where the cast
 // domain's root-path writers and the agent binding read it (the writers are also run as extracted source, so they take
 // no imports).
-import * as THREE from "three";
+import * as THREE from "./kernel/facts-kernel.js";
 import { boxPersonFacts, pinRest, restHeight } from "./box-person-path.js";
 
 const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0), DEG = Math.PI / 180, IDENTITY = new THREE.Matrix4();

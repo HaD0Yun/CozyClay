@@ -2,7 +2,7 @@
 // the pixels the export path renders (the same frame capture_frame and the
 // contact sheets show), not from the light settings. The agent reads the
 // numbers; it does not have to judge darkness from a thumbnail.
-import { PerspectiveCamera, Vector3 } from "three";
+import { PerspectiveCamera, Vector3, withSessionCamera } from "./kernel/facts-kernel.js";
 import { StudioProtocolError } from "./studio-agent-protocol.js";
 import { entityWorldBounds } from "./studio-agent-commands.js";
 import { focalMmToFov } from "./shot.js";
@@ -114,6 +114,7 @@ function pixelBox(bounds, state, width, height) {
  * subjects the target characters (every visible one when no target is a
  * character). Fails as TARGET_NOT_READY when nothing can be rendered. */
 export function lightingChecks(ids, state, ports) {
+	state = withSessionCamera(state); // the kernel view mounts no shot camera: the session's (src/kernel/facts-kernel.js)
 	if (typeof ports.renderFrameBuffer !== "function") throw new StudioProtocolError("CAPABILITY_MISSING", "This editor cannot render the shot frame.");
 	if (!state.camera || !(state.camera.focalMm > 0)) throw new StudioProtocolError("TARGET_NOT_READY", "The shot camera must be available.");
 	const named = state.characters.filter((character) => ids.includes(character.id));
