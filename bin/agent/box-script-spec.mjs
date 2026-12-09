@@ -73,7 +73,7 @@ Body motion
 ];
 const HUMAN_KERNEL_SPEC = edited(BOX_KERNEL_SPEC, HUMAN_EDITS, "human");
 
-// Things that move over time, on the native scene kernel (CONTRACT.md 20): any thing may be given places at frames,
+// Things that move over time, on the native scene kernel (CONTRACT.md 21): any thing may be given places at frames,
 // and a thing (in a box project also a person) may go with any thing. General words only (root rules 1, 5); the eval
 // tells where the scene then holds each of them at its frames (rule 6). A rig figure's ride is body motion, so a
 // human project offers with() for things only. The box script of the page path does not have these words.
@@ -85,7 +85,7 @@ const BOX_KERNEL_MOVING = edited(BOX_KERNEL_SPEC, [[READ_LINE, READ_LINE + MOVIN
 const HUMAN_KERNEL_MOVING = edited(HUMAN_KERNEL_SPEC, [[READ_LINE, READ_LINE + MOVING_HUMAN_LINES]], "moving");
 export { BOX_KERNEL_MOVING as BOX_KERNEL_SPEC, HUMAN_KERNEL_MOVING as HUMAN_KERNEL_SPEC };
 
-// Objects (CONTRACT-HUMAN.md 13): the human project's instruction with sculpt(), which writes a whole recipe as the
+// Objects (CONTRACT-HUMAN.md 14): the human project's instruction with sculpt(), which writes a whole recipe as the
 // Studio's sculpt tool takes and stores it, and the page path's own sentences on what to build, taken from the
 // Studio's prompt at run time (root rule 2: no advice of the kernel's own; studio-prompt.mjs).
 import { STUDIO_SYSTEM_PROMPT } from "./studio-prompt.mjs";

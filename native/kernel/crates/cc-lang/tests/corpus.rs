@@ -66,7 +66,7 @@ fn outcome(script: &str, before: &Declarations) -> (Value, Option<Declarations>)
 	}
 }
 
-/// A script the base refused only because `pin` went on a thing, which this tree's language allows (CONTRACT.md 20):
+/// A script the base refused only because `pin` went on a thing, which this tree's language allows (CONTRACT.md 21):
 /// a meant difference, counted as such, when the kernel runs it.
 fn widened(js: &Value, rust: &Value) -> bool {
 	let refused = js.get("ok") == Some(&Value::Bool(false)) && js.get("message").and_then(Value::as_str).is_some_and(|m| m.starts_with("pin() goes on a person") && m.ends_with("not a thing"));
@@ -106,7 +106,7 @@ fn every_corpus_script_declares_what_the_javascript_declares() {
 		if js.to_json() == rust.to_json() {
 			same += 1;
 		} else if widened(&js, &rust) {
-			// the base refused a pin on a thing; this tree gives any thing places at frames (CONTRACT.md 20)
+			// the base refused a pin on a thing; this tree gives any thing places at frames (CONTRACT.md 21)
 			meant += 1;
 		} else {
 			differ.push(format!("{name}\n  script {script:?}\n  js   {}\n  rust {}", js.to_json(), rust.to_json()));

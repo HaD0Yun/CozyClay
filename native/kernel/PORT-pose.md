@@ -360,7 +360,7 @@ What is bound:
   ports: resolveIkRig with resolveFingers, restoreBindPositions, applyPose, applyHipsOffset, restFingers,
   ikBakeKeyframe, ikSeedTargets, ikEvaluate. The domain holds rigs, chains and FK joints as handles to the live rig
   (`src/bind/lanes.rs`, generated: one forwarding method per lane call).
-- The kernel: `pose` (CONTRACT.md 21), `src/bind/session.rs` + `crates/cc-kernel/src/pose.rs`: one action on the
+- The kernel: `pose` (CONTRACT.md 23), `src/bind/session.rs` + `crates/cc-kernel/src/pose.rs`: one action on the
   session's document, one transaction, the gesture form.
 - `tools/oracle/pose/replay-port.mjs`: the recorded sessions through `cozykernel serve`.
 

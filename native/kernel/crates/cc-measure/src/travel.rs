@@ -1,4 +1,4 @@
-//! Facts over time of things that move (CONTRACT.md 20): an object on a travel route, an object that goes with a
+//! Facts over time of things that move (CONTRACT.md 21): an object on a travel route, an object that goes with a
 //! routed one (its `parent`), and a person who rides one (a cast row's `parent`), placed at each frame as the Studio
 //! places them (cc_doc::route, from src/object-path.js and src/object-travel.js). Also the boxes such objects draw at
 //! a frame and the carry a rider's drawn box takes, so a picture shows them where the facts say.

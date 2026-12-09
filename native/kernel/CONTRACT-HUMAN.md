@@ -747,7 +747,7 @@ plain turn (`bin/agent/motion-door.mjs` motion_result, with the facts of the wri
    `told` begins with `people`: `{ <script name>: "<writer's id> (<Studio id>)" }` for each person the writer
    animated that the kernel block names (`human-kernel-motion.mjs` `peopleOf`, the form `factsOf` names a body in),
    told as `people ana: character_k1 (character-k1)`. It is the kernel's own binding of names to rows, no motion fact.
-## 13 Whole recipes: `sculpt` and `edits` (objects lane)
+## 14 Whole recipes: `sculpt` and `edits` (objects lane)
 
 The page path writes objects with the Studio's sculpt tool (`object.sculpt`: a recipe of parts of any shape,
 roundness, cutters, mirror, repeat, scatter, colours and materials; `object.sculpt { id, edits }`; `object.duplicate`).
@@ -798,10 +798,10 @@ list alone, JSON or the same written as a JavaScript object literal, on one line
   of `object.duplicate`, a sculpt's tilt (rotX, rotZ), a parent link between records, glow, opacity, catalogue
   primitives and text objects.
 
-## 14 The kernel makes the recipes (host lane, round 4)
+## 15 The kernel makes the recipes (host lane, round 4)
 
 - `prepare { script, make: true }`: each need also carries `made`, the kernel's own answer (crate cc-shape, the port
-  of the functions section 3.2 and section 13 name: `prepareRecipes`, `prepareSculpt`, `readRecipeText`,
+  of the functions section 3.2 and section 14 name: `prepareRecipes`, `prepareSculpt`, `readRecipeText`,
   `refusedText`; the same object key for key and the same text byte for byte), or `host`, the reason the kernel
   leaves that need to the host: `json-error-words` (a recipe or edits text that is not JSON even as an object literal:
   the answer quotes the JS engine's own parse error), `text-holds-half-a-pair` (a `\u` escape of half a UTF-16
@@ -814,10 +814,10 @@ list alone, JSON or the same written as a JavaScript object literal, on one line
 - The host (`bin/agent/human-kernel-tools.mjs`) sends `make: true` unless `COZYCLAY_JS_SHAPES=1`, passes `made` to the
   eval as it is, makes the rest with the JS functions, and counts both (`onShapes`, the headless result's `made`).
 
-## 15 The kernel answers the motion asks and the writer's tool (told lane, round 5)
+## 16 The kernel answers the motion asks and the writer's tool (told lane, round 5)
 
 Supersedes, for the kernel arm, section 4.5's host-made answer (the host's `told` and `ops`), section 13's (facts lane)
-JS fields and section 14's `host` reasons and `COZYCLAY_JS_SHAPES` switch. Code: `crates/cc-kernel/src/told.rs`,
+JS fields and section 15's `host` reasons and `COZYCLAY_JS_SHAPES` switch. Code: `crates/cc-kernel/src/told.rs`,
 `json_words.rs`, `shapes.rs`; host: `bin/agent/human-kernel-motion.mjs`.
 
 - `answer { words, figure, env?, memoryKey?, writer?, withFulfil? }` (on a session) -> `{ answered: [{ ask, answer,
@@ -840,7 +840,7 @@ JS fields and section 14's `host` reasons and `COZYCLAY_JS_SHAPES` switch. Code:
   text cut inside a pair, a quoted half) is written U+FFFD (the change PORT-told.md lists). The host sends `make:
   true` always; `COZYCLAY_JS_SHAPES` is gone.
 
-## 16 The Studio's pictures are drawn on the GPU (lane bind-video, PORT-BIND.md)
+## 17 The Studio's pictures are drawn on the GPU (lane bind-video, PORT-BIND.md)
 
 - `render` through a shot camera (`shot`, the shot that owns `frame`, `view: "timeline"`), `frames` of those views
   and `cozykernel video` draw the Studio's picture: the document at the frame through cc-view's draw list with the

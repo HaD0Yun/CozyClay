@@ -856,7 +856,7 @@ Measured on the recorded kernel-arm sessions of rounds 024 and 024b (180 answers
 every answer equal but for the view facts and the new line; view text 543,210 to 393,850 bytes, answer text 772,910 to
 645,703 bytes (later evals 334,798 to 233,512); a step that adds the whole scene keeps everything (every thing is changed by it).
 
-## 20 Things that move over time (lang lane, Stage 1)
+## 21 Things that move over time (lang lane, Stage 1)
 
 Words, general only (root rules 1, 5): any thing may be given places at frames, and a thing (in a box project also a
 person) may go with any thing. No word names a kind of thing or a kind of path. Stored in the fields the Studio already
@@ -921,7 +921,7 @@ plays; nothing new in the document.
   the words it meets, values at both ends; the Studio's loader, `sceneObjectsAt`, `placementAt` + `carriedPointAt`
   the distance a fact states summed over the Studio's frames, the turns in the notes, what the not-measured list says
   of each mover, and cc-render frames against copies placed by the Studio); `cargo test -p cc-kernel --test moving`.
-## 20 The motion method (cc-motion on both surfaces)
+## 22 The motion method (cc-motion on both surfaces)
 
 `motion { scene, spec, demo?, balance? }` needs no session and keeps no state: one build of the motion engine,
 crate cc-motion (the port of `src/lowvis/engine-simple`, PORT-MOTION.md), as `buildClip(spec, scene)` makes it.
@@ -937,7 +937,7 @@ differ from the JS engine: `sin cos tan asin acos atan atan2 exp log pow` come f
 from the JS engine's on 0.1 to 10 percent of calls (measured on one machine; `x ** 3` the most); where a branch turns on such a value the clips part (PORT-MOTION.md).
 `crates/cc-kernel/tests/motion.rs`.
 
-## 21 The pose method (cc-pose, pose and IK editing)
+## 23 The pose method (cc-pose, pose and IK editing)
 
 `pose { action, args, active?, frame? }` (session method) runs one motion bus action of the Studio's pose and IK
 editing on the session's document, as the Studio's action path runs it (`window.__cozyclay.runStudioAction`):

@@ -138,7 +138,7 @@ fn scene_at(p: &Prepared, frame: u32) -> Vec<Drawn> {
 	out
 }
 
-/// Things that move over time (cc_measure::travel, CONTRACT.md 20): each object on a route, or going with one, drawn
+/// Things that move over time (cc_measure::travel, CONTRACT.md 21): each object on a route, or going with one, drawn
 /// where it is at this frame, and each person riding one carried there with the boxes drawn for it.
 fn travel_drawn(doc: &Document, frame: u32, out: &mut Vec<Drawn>) {
 	for b in cc_measure::travel::boxes_at(doc, frame as f64) {
