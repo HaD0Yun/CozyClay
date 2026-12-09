@@ -63,12 +63,15 @@ pub struct Thing {
 	pub keep_turn: bool,
 	/// `with(b)`: the name of the thing it goes with over the whole timeline.
 	pub with: Option<String>,
+	/// `set(...)` of a human project (crate::look_record): the look fields of its record in the page's `object.set`
+	/// form (`hidden`, `opacity`, `glow`), the sets of its declaration merged in order. Null: none said.
+	pub look: Value,
 }
 
 impl Thing {
 	/// A thing that stands still and goes with nothing.
 	pub fn still(at: [f64; 3], turn: f64, blocks: Vec<Block>) -> Thing {
-		Thing { at, turn, blocks, pins: Vec::new(), keep_turn: false, with: None }
+		Thing { at, turn, blocks, pins: Vec::new(), keep_turn: false, with: None, look: Value::Null }
 	}
 }
 
@@ -466,6 +469,9 @@ pub fn rec_to_value(r: &Rec) -> Value {
 			if let Some(w) = &t.with {
 				f.push(("with", Value::str(w.clone())));
 			}
+			if !t.look.is_null() {
+				f.push(("look", t.look.clone()));
+			}
 			Value::obj(f)
 		}
 		Rec::Person(p) if p.rig => Value::obj(vec![
@@ -612,6 +618,7 @@ pub fn rec_from_value(v: &Value) -> Option<Rec> {
 			pins: v.get("pins").and_then(Value::as_arr).unwrap_or(&[]).iter().map(|p| ThingPin { frame: num_of(p.get("frame")), x: num_of(p.get("x")), y: num_of(p.get("y")), z: num_of(p.get("z")) }).collect(),
 			keep_turn: v.get("face").and_then(Value::as_str) == Some("keep"),
 			with: str_of(v.get("with")),
+			look: v.get("look").cloned().unwrap_or(Value::Null),
 		})),
 		"motion" => Some(Rec::Motion(Motion {
 			words: str_of(v.get("words")).unwrap_or_default(),

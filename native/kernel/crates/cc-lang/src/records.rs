@@ -469,11 +469,18 @@ fn prepared_recipe(name: &str, line: u32, prepared: Option<&[crate::human::Prepa
 #[allow(clippy::too_many_arguments)]
 fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, line: u32, live: Option<String>, notes: &mut Notes, prepared: Option<&[crate::human::Prepared]>) -> KernelResult<bool> {
 	let effect = crate::run::effects::source_of(t);
-	// a name that was an effect and is now another thing, or the other way: its old record goes and a new one is
-	// made, as for a name whose kind changed (an effect's row and a sculpt's row hold different fields)
-	let was_effect = |doc: &Document, id: &str| doc.scene().and_then(|s| s.get("objects")).and_then(Value::as_arr).and_then(|l| l.iter().find(|r| r.get("id").and_then(Value::as_str) == Some(id))).is_some_and(|r| r.get("renderer").and_then(Value::as_str) == Some(crate::effect_record::EFFECT_KIND));
+	let light = crate::run::look_words::source_of(t);
+	// a name that was an effect (or a light) and is now another thing, or the other way: its old record goes and a
+	// new one is made, as for a name whose kind changed (their rows hold different fields)
+	let renderer_of = |doc: &Document, id: &str| doc.scene().and_then(|s| s.get("objects")).and_then(Value::as_arr).and_then(|l| l.iter().find(|r| r.get("id").and_then(Value::as_str) == Some(id))).and_then(|r| r.get("renderer").and_then(Value::as_str).map(str::to_string));
+	let kind_now = if effect.is_some() { crate::effect_record::EFFECT_KIND } else if light.is_some() { crate::look_record::LIGHT_KIND } else { "sculpt" };
+	let was_other = |doc: &Document, id: &str| {
+		let was = renderer_of(doc, id);
+		let was = was.as_deref().filter(|r| *r == crate::effect_record::EFFECT_KIND || *r == crate::look_record::LIGHT_KIND).unwrap_or("sculpt");
+		was != kind_now
+	};
 	let live = match live {
-		Some(id) if was_effect(doc, &id) != effect.is_some() => {
+		Some(id) if was_other(doc, &id) => {
 			remove_bound(doc, block, "thing", &id)?;
 			None
 		}
@@ -481,6 +488,9 @@ fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, lin
 	};
 	if let Some(effect) = effect {
 		return write_effect(doc, block, name, t, &effect, line, live, notes);
+	}
+	if let Some(light) = light {
+		return write_light(doc, block, name, t, &light, line, live, notes);
 	}
 	let (recipe, footprint, height) = if needs_recipe(t) {
 		prepared_recipe(name, line, prepared, notes)?
@@ -508,6 +518,7 @@ fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, lin
 					row.set(k, n(v));
 				}
 			}
+			crate::look_record::apply_look(row, &t.look);
 			block.bind(name, "thing", id);
 			return Ok(false);
 		}
@@ -535,6 +546,9 @@ fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, lin
 		("footprint", footprint),
 		("height", n(height)),
 	]));
+	if let Some(row) = objects.last_mut() {
+		crate::look_record::apply_look(row, &t.look);
+	}
 	block.bind(name, "thing", &id);
 	Ok(true)
 }
@@ -555,14 +569,73 @@ fn write_effect(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, ef
 			for (k, v) in [("name", s(name)), ("x", n(x)), ("y", n(y)), ("z", n(z)), ("rot", n(rot)), ("rotX", n(rot_x)), ("rotZ", n(rot_z)), ("effect", stored)] {
 				row.set(k, v);
 			}
+			crate::look_record::apply_look(row, &t.look);
 			block.bind(name, "thing", id);
 			return Ok(false);
 		}
 	}
 	let id = block.next_id(crate::effect_record::EFFECT_KIND);
-	objects.push(crate::effect_record::effect_row(&id, name, [x, y, z], rot, rot_x, rot_z, stored));
+	let mut row = crate::effect_record::effect_row(&id, name, [x, y, z], rot, rot_x, rot_z, stored);
+	crate::look_record::apply_look(&mut row, &t.look);
+	objects.push(row);
 	block.bind(name, "thing", &id);
 	Ok(true)
+}
+
+/// A light's record (crate::look_record): the row the page's `object.add { kind: "<type>-light" }` and `object.set {
+/// light, rotation }` store, placed as given (clamped to the Studio's limits with a note); a name declared again keeps
+/// its record id. Its `aim` at a named thing or person is written once every record has its id (`aims_after`).
+#[allow(clippy::too_many_arguments)]
+fn write_light(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, light: &crate::run::look_words::Source, line: u32, live: Option<String>, notes: &mut Notes) -> KernelResult<bool> {
+	let x = notes.clamp(line, name, "x", t.at[0], -OBJECT_LIMIT, OBJECT_LIMIT)?;
+	let y = notes.clamp(line, name, "y", t.at[1], 0.0, OBJECT_LIMIT)?;
+	let z = notes.clamp(line, name, "z", t.at[2], -OBJECT_LIMIT, OBJECT_LIMIT)?;
+	let rot = [wrap_angle(light.tilt[0]), wrap_angle(t.turn), wrap_angle(light.tilt[1])];
+	let mut given = light.given.clone();
+	if given.path(&["aim", "name"]).is_some() {
+		given.remove("aim");
+	}
+	let directional = light.kind == "directional";
+	if let Some(i) = given.get("intensity").and_then(Value::as_f64).filter(|i| directional && *i > crate::look_record::DIRECTIONAL_MAX) {
+		notes.notes.push(format!("{name}: a directional light's intensity is at most {} (the stage key's unit), so {} is kept as {}", fmt_number(crate::look_record::DIRECTIONAL_MAX), fmt_number(i), fmt_number(crate::look_record::DIRECTIONAL_MAX)));
+	}
+	let mut row = crate::look_record::light_row("", name, &light.kind, [x, y, z], rot, &given);
+	crate::look_record::apply_look(&mut row, &t.look);
+	let objects = objects_mut(doc)?;
+	if let Some(id) = &live {
+		if let Some(old) = objects.iter_mut().find(|r| r.get("id").and_then(Value::as_str) == Some(id)) {
+			row.set("id", s(id));
+			for k in ["path", "parent", "attach"] {
+				row.set(k, old.get(k).cloned().unwrap_or(Value::Null));
+			}
+			*old = row;
+			block.bind(name, "thing", id);
+			return Ok(false);
+		}
+	}
+	let id = block.next_id(crate::look_record::LIGHT_KIND);
+	row.set("id", s(&id));
+	objects.push(row);
+	block.bind(name, "thing", &id);
+	Ok(true)
+}
+
+/// The `aim` of each light the run wrote that turns to a named thing or person: `{ id }` of that name's record, as
+/// the page's `object.set { light: { aim: { id } } }` stores it. Refused at the light's line when the name has no
+/// record.
+fn aims_after(doc: &mut Document, block: &Block, run: &Run, names: &[String], line_of: &dyn Fn(&str) -> u32) -> KernelResult<()> {
+	for name in names {
+		let Some(Rec::Thing(t)) = run.decls.get(name).map(|d| (*d.value).clone()) else { continue };
+		let Some(light) = crate::run::look_words::source_of(&t) else { continue };
+		let Some(target) = light.given.path(&["aim", "name"]).and_then(Value::as_str).map(str::to_string) else { continue };
+		let id = block.id_of(&target).ok_or_else(|| fail(line_of(name), name, format!("its aim {target} has no record in the scene")))?;
+		let Some(own) = block.id_of(name) else { continue };
+		let objects = objects_mut(doc)?;
+		if let Some(row) = objects.iter_mut().find(|r| r.get("id").and_then(Value::as_str) == Some(&own)) {
+			crate::look_record::set_light(row, &Value::obj(vec![("aim", Value::obj(vec![("id", s(&id))]))]));
+		}
+	}
+	Ok(())
 }
 
 // ---------- people ----------
@@ -988,6 +1061,18 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 			notes.push(format!("timeline: {} frames ({} s)", frames, fmt_number(math::round_to(frames as f64 / FPS, 2))));
 		}
 	}
+	// the stage's look (a human project's `stage(...)`): the page's stage.applyLighting then stage.set, line by line
+	if !run.stage.is_empty() {
+		let stage = stage_mut(doc)?;
+		let (fields, changed, dropped) = crate::stage_record::apply_told(stage, &run.stage);
+		if changed {
+			for (k, v) in fields {
+				stage.set(k, v);
+			}
+			notes.push(crate::stage_record::told(stage));
+		}
+		notes.extend(dropped);
+	}
 	let touched: Vec<String> = run.touched.iter().filter(|n| run.decls.has(n)).cloned().collect();
 	let of = |kind: &str| touched.iter().filter(|n| run.decls.get(n).map(|d| d.value.kind()) == Some(kind)).cloned().collect::<Vec<_>>();
 	let changed = |doc: &Document, block: &Block, name: &str| -> bool {
@@ -1055,6 +1140,14 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 		clamp.notes.extend(said);
 		if things_changed {
 			people_moved = true;
+		}
+	}
+	// lights that turn to a named thing or person: the name's record id, once every record has one
+	aims_after(doc, &block, &run, &of("thing"), &line_of)?;
+	for name in of("thing") {
+		let row = block.id_of(&name).and_then(|id| doc.scene().and_then(|s| s.get("objects")).and_then(Value::as_arr).and_then(|l| l.iter().find(|r| r.get("id").and_then(Value::as_str) == Some(&id)).cloned()));
+		if let Some(text) = row.and_then(|r| crate::look_record::look_told(&name, &r)) {
+			notes.push(text);
 		}
 	}
 	// things that move over time and what goes with them: routes and carriers (crate::moving, CONTRACT.md 21)

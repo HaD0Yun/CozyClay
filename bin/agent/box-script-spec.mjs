@@ -130,4 +130,23 @@ const EFFECT_EDITS = [
 	[" The kernel measures and draws a thing that is not all boxes as its bounding box.", " The kernel measures a thing that is not all boxes by its bounding box; the plan draws that box, shot pictures, sheets and videos its parts."],
 	["\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;", `\n  e = effect(kind, at=(x, z) or (x, y, z) or a thing, turn=deg or (rx, ry, rz), key=value ...)   an effect as the Studio's effect tools store it, a thing of no size: ${effectFields}. kind loads its defaults and the keys override them, each in its range (a value outside is refused); the record stores the merged numbers. Shot pictures, sheets and videos draw it where it is at each frame (pin, with); the plan does not draw it; no fact measures it.\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;`],
 ];
-export const HUMAN_KERNEL_SHAPES_SPEC = edited(HUMAN_KERNEL_SHAPES, EFFECT_EDITS, "effects");
+const HUMAN_KERNEL_EFFECTS = edited(HUMAN_KERNEL_SHAPES, EFFECT_EDITS, "effects");
+
+// Lights, looks and the stage (lane lang-span): the human project's instruction with light(), set() and stage(), which
+// write what the Studio's object and stage tools store (object.add "<type>-light" with object.set light; object.set
+// hidden, opacity, glow; stage.applyLighting and stage.set), each field under the Studio's own name. Syntax and
+// ranges only, no advice (root rules 1, 2); what the pictures draw is what the kernel draws (rule 7): they do not
+// read a record's opacity, and the eval says so.
+const LOOK_EDITS = [
+	["\n  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;", `
+  l = light(point | spot | directional, at=(x, z) or (x, y, z) or a thing, turn=deg or (rx, ry, rz), color=, intensity=, range=, angle=, softness=, shadow=, flicker=, aim=(x, y, z) or a thing or a person)   a practical light as the Studio's light tools store it, a thing of no size: intensity 0..1000 (directional 0..4, the stage key's unit), range 0..100 m (0 none), angle 1..89 deg (a spot's half-angle), softness 0..1, shadow true or false, flicker 0..1 (0 steady); aim turns it to a point, or follows a thing's middle or a person's hips each frame. Without a height it hangs where the Studio hangs a new one. Shot pictures, sheets and videos light the scene with it; the plan does not draw it.
+  t | set(hidden=, opacity=, glow=)   a thing's record (any thing, an effect or a light too) as the Studio's object.set stores it: hidden true or false; opacity 0.05..1 (stored; the kernel's pictures draw the thing solid); glow a colour, or (colour, intensity 0..20, halo 0..4), None removes it: the thing draws self-lit with a halo. Set the whole thing: a group or list does not keep a member's set.
+  group(a, b, ...) or [a, b, ...]   one thing of several boxes or parts;`],
+	["\nPeople\n", `
+Stage
+  stage(preset=, keep=[...], keyLight=(x, y, z), intensity=, warmth=, color=, sky=, skyTop=, ambient=, hemiSky=, hemiGround=, fill=, fog=, exposure=, shadowSoftness=, envLight=, ao=, hdr=, hdrRotation=, hdrIntensity=, hdrBackground=, floor=, environment=, style=, hasEnvSheet=, shotAspect=, cameraPresetId=, sensorId=)   the stage's look as the Studio's stage tools store it, a line of its own, no name. preset is one of studio day overcast golden dusk night interior stage: a whole lighting look written first, keep= naming the fields it leaves as they are (keyLight.position, keyLight.intensity, keyLight.color, lighting.sky ... lighting.hdr); then each named field. Key light: keyLight=(x -30..30, y 0.5..30, z -30..30), intensity 0..4, warmth 0..1, color "#rrggbb" or None. Lighting: sky, skyTop (None: the studio grey), hemiSky, hemiGround colours; ambient 0..3, fill 0..3, fog 0..1, exposure 0.2..3, shadowSoftness 0..1, envLight 0..2, ao 0..1; hdr builtin:night-street | builtin:overcast-field | builtin:studio-softbox or None, hdrRotation -180..180, hdrIntensity 0..4, hdrBackground true or false. floor true or false; environment and style are texts for the shot prompts; shotAspect 16:9 2.39:1 9:16 1:1 4:3 12:7 "fal 480P"; sensorId super16 super35 fullFrame 65mm. Lines run in order; the eval tells the stage it then holds. Shot pictures, sheets and videos draw it.
+
+People
+`],
+];
+export const HUMAN_KERNEL_SHAPES_SPEC = edited(HUMAN_KERNEL_EFFECTS, LOOK_EDITS, "looks");

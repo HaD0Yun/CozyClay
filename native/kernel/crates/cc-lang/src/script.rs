@@ -20,6 +20,10 @@ pub fn scene_as_script(doc: &Document) -> String {
 	// a human project's script starts with its timeline (CONTRACT-HUMAN.md 3.3)
 	if doc.form() == Form::Human {
 		push(format!("timeline({})", doc.frame_count()), &mut lines);
+		// the stage's look, when it is not the default stage's (crate::stage_record)
+		if let Some(line) = doc.scene().and_then(|s| s.get("stage")).and_then(crate::stage_record::source_line) {
+			push(line, &mut lines);
+		}
 	}
 	let asks = crate::human::asks_of(doc).unwrap_or_default();
 	for (name, value) in &block.vars {
@@ -47,12 +51,16 @@ pub fn scene_as_script(doc: &Document) -> String {
 			push(format!("{}  # {} {state}", binding.source, binding.id), &mut lines);
 			continue;
 		}
-		let source = match crate::run::shapes::source_line_after(&binding.name, &binding.value, &sculpts) {
-			Some(line) => {
-				sculpts.push((binding.name.clone(), binding.value.clone()));
-				line
-			}
-			None => binding.source.clone(),
+		// a written line (an effect, a light, a sculpt) carries the thing's set(...) as its declaration merged it
+		let source = match crate::run::look_words::source_line(&binding.name, &binding.value) {
+			Some(line) => format!("{line}{}", crate::run::look_words::set_tail(&binding.value)),
+			None => match crate::run::shapes::source_line_after(&binding.name, &binding.value, &sculpts) {
+				Some(line) => {
+					sculpts.push((binding.name.clone(), binding.value.clone()));
+					format!("{line}{}", crate::run::look_words::set_tail(&binding.value))
+				}
+				None => binding.source.clone(),
+			},
 		};
 		push(format!("{}  # {}{}", source, binding.id, if edited { " # edited outside the script" } else { "" }), &mut lines);
 	}

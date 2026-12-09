@@ -15,6 +15,10 @@ use crate::value::*;
 pub mod shapes;
 #[path = "effects.rs"]
 pub mod effects;
+#[path = "look_words.rs"]
+pub mod look_words;
+#[path = "stage_word.rs"]
+pub mod stage_word;
 
 /// A map that keeps insertion order the way a JS `Map` does: setting a key that exists keeps its place.
 #[derive(Clone, Debug)]
@@ -80,6 +84,8 @@ pub struct Run {
 	pub macros: OrderedMap<Macro>,
 	/// `timeline(frames)` of a human project: the last one written, frames and its line.
 	pub timeline: Option<(f64, u32)>,
+	/// `stage(...)` lines of a human project, in the script's order (crate::stage_record).
+	pub stage: Vec<crate::stage_record::StageSet>,
 }
 
 /// The state a run starts from: what earlier runs declared.
@@ -102,7 +108,7 @@ pub fn is_builtin(name: &str) -> bool {
 }
 /// A built-in of a box project's script, or of a human project's (which adds `crate::human::HUMAN_WORDS`).
 pub fn is_word_of(name: &str, human: bool) -> bool {
-	is_builtin(name) || (human && (crate::human::HUMAN_WORDS.contains(&name) || shapes::WORDS.contains(&name) || effects::WORDS.contains(&name))) || moving_words::MOVING_WORDS.contains(&name)
+	is_builtin(name) || (human && (crate::human::HUMAN_WORDS.contains(&name) || shapes::WORDS.contains(&name) || effects::WORDS.contains(&name) || look_words::WORDS.contains(&name) || stage_word::WORDS.contains(&name))) || moving_words::MOVING_WORDS.contains(&name)
 }
 
 const COLORS: [(&str, &str); 19] = [
@@ -586,7 +592,7 @@ impl Ctx<'_> {
 			None => format!("{} cannot be called", describe(&f)),
 		};
 		if self.human {
-			return Err(self.err(format!("{head}: the script's functions are box, part, group, person, shot, key, at, move, turn, on, color, timeline, motion, sculpt, edits, effect, del, facts, gap and your own defs")));
+			return Err(self.err(format!("{head}: the script's functions are box, part, group, person, shot, key, at, move, turn, on, color, timeline, motion, sculpt, edits, effect, light, set, stage, del, facts, gap and your own defs")));
 		}
 		Err(self.err(format!("{head}: the script's functions are box, group, person, pin, shot, key, at, move, turn, on, color, del, facts, gap and your own defs")))
 	}
@@ -636,6 +642,12 @@ impl Ctx<'_> {
 			let Some(t) = p.thing() else { return Err(self.err(format!("a group holds boxes, not {}", describe(p)))) };
 			if effects::holds_effect(t) {
 				return Err(self.err("an effect is a whole thing: a group or a list does not hold it; give each effect its own name"));
+			}
+			if look_words::holds_light(t) {
+				return Err(self.err("a light is a whole thing: a group or a list does not hold it; give each light its own name"));
+			}
+			if !t.look.is_null() {
+				return Err(self.err("set() is of a whole thing's record: a group or a list does not keep a member's set; group first, then set the group"));
 			}
 			if shapes::holds_sculpt(t) {
 				return Err(self.err("a sculpt is a whole thing: a group or a list does not hold it; give each sculpt or copy its own name (name = sculpt(source, at=...)), or add parts to its recipe"));
@@ -846,6 +858,9 @@ impl Ctx<'_> {
 			"part" => self.part(pos, named),
 			"sculpt" | "edits" => self.shape_word(name, pos, named),
 			"effect" => self.effect_word(pos, named),
+			"light" => self.light_word(pos, named),
+			"set" => self.set_op(pos, named),
+			"stage" => self.stage_word(pos, named),
 			"timeline" => {
 				self.allowed(&named, &["frames", "seconds"], "timeline")?;
 				let (frames, seconds) = (ng(&named, "frames").or(pos_at(&pos, 0)), ng(&named, "seconds"));
@@ -977,6 +992,9 @@ impl Ctx<'_> {
 				let thing = self.thing_arg(&t, "color()")?;
 				if effects::holds_effect(&thing) {
 					return Err(self.err("an effect's colour is its color= (effect(kind, color=...))"));
+				}
+				if look_words::holds_light(&thing) {
+					return Err(self.err("a light's colour is its color= (light(type, color=...))"));
 				}
 				if shapes::holds_sculpt(&thing) {
 					return Err(self.err("a sculpt's colours are its parts' colours: give them in its recipe or with edits()"));
@@ -1291,7 +1309,7 @@ fn rec(r: Rec) -> V {
 pub fn run_script(source: &str, state: &State) -> Res<Run> {
 	let lines: Vec<&str> = source.split('\n').collect();
 	let statements = parse(source)?;
-	let mut run = Run { decls: state.decls.clone(), touched: vec![], deletes: vec![], queries: vec![], vars: state.vars.clone(), macros: state.macros.clone(), timeline: None };
+	let mut run = Run { decls: state.decls.clone(), touched: vec![], deletes: vec![], queries: vec![], vars: state.vars.clone(), macros: state.macros.clone(), timeline: None, stage: vec![] };
 	let human = state.human;
 	{
 		let mut ctx = Ctx { run: &mut run, scope: Vec::new(), line: 1, human, assigning: None };
