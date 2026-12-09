@@ -7,3 +7,5 @@ pub mod trace;
 pub mod types;
 pub mod m;
 pub mod bind;
+// a scene's shot document of version 7, read as the Studio reads it (page-pose)
+pub mod shot_document;

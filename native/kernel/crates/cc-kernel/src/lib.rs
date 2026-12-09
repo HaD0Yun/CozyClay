@@ -124,7 +124,7 @@ impl Session {
 
 	/// A session on the project document in `text`.
 	pub fn open(text: &str) -> KernelResult<Session> {
-		Ok(Session::from_document(Document::parse(text)?))
+		Ok(Session::from_document(read_document(cc_doc::json::parse(text)?)?))
 	}
 
 	/// A session on a document already parsed.
@@ -751,7 +751,7 @@ impl Kernel {
 					};
 					Session::new(form)
 				} else if let Some(document) = params.get("document") {
-					Session::from_document(Document::from_value(document.clone())?)
+					Session::from_document(read_document(document.clone())?)
 				} else if let Some(text) = params.get("text").and_then(Value::as_str) {
 					Session::open(text)?
 				} else if let Some(path) = params.get("path").and_then(Value::as_str) {
@@ -812,4 +812,11 @@ fn respond(id: &Value, result: KernelResult<Value>) -> String {
 		Ok(value) => Value::obj(vec![("id", id.clone()), ("ok", Value::Bool(true)), ("result", value)]).to_json(),
 		Err(error) => Value::obj(vec![("id", id.clone()), ("ok", Value::Bool(false)), ("error", error.to_value())]).to_json(),
 	}
+}
+
+/// A project document as the Studio reads it on load: a scene's shot document of version 7 is read as version 8
+/// (cc-pose shot_document, src/shot-authoring.js readShotAuthoringDocument), then the kernel's own checks.
+fn read_document(mut root: Value) -> KernelResult<Document> {
+	cc_pose::shot_document::read_version_7(&mut root);
+	Document::from_value(root)
 }
