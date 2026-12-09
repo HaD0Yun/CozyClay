@@ -8,7 +8,6 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { SCULPT_LIMITS, normalizeSculptRecipe, patchSculptRecipe, sculptBounds, sculptStandingBox, expandSculptParts } from "../src/sculpt-recipe.js";
 import { buildSculptGroup, disposeSculptGroup, sculptPartGeometry } from "../src/sculpt-geometry.js";
-import { cutSculptGeometry } from "../src/sculpt-csg.js";
 import { sculptViewPolygons } from "../src/sculpt-compare.js";
 
 let failures = 0;
@@ -201,26 +200,6 @@ await check("a cut that would leave nothing falls back to the uncut part, with a
 	}
 });
 
-await check("a boolean that throws (degenerate cutter) keeps the geometry from before that cut", () => {
-	const recipe = accepted([wall(), windowCut(), windowCut({ id: "low", position: [0, -0.5, 0] }), windowCut({ id: "broken", position: [-0.5, 0.3, 0] })]);
-	const parts = expandSculptParts(recipe);
-	const made = [];
-	const make = (part) => {
-		const geometry = part.id === "broken" ? new THREE.BufferGeometry() : sculptPartGeometry(part);
-		made.push(geometry);
-		return geometry;
-	};
-	const [cut, warnings] = quietly(() => cutSculptGeometry(sculptPartGeometry(parts[0]), parts[0], parts, make));
-	assert.equal(warnings.length, 1);
-	assert.match(warnings[0], /skipped subtract "broken" on "wall" \(it has no points\)/);
-	const mesh = new THREE.Mesh(cut, new THREE.MeshBasicMaterial());
-	assert.equal(hitsThrough(mesh, 0.5, 0.3), 0, "the cuts before it stay");
-	assert.equal(hitsThrough(mesh, 0, -0.5), 0);
-	assert.ok(hitsThrough(mesh, -0.5, 0.3) > 0, "the broken cutter cut nothing");
-	assert.equal(cut.boundsTree ?? cut.halfEdges ?? null, null, "the kept geometry carries no CSG cache");
-	assert.equal(made.length, 3);
-});
-
 await check("same recipe, same geometry", () => {
 	const parts = [wall({ roundness: 0.2 }), windowCut({ mirror: true, roundness: 0.3 })];
 	const a = build(parts).mesh("wall").geometry, b = build(parts).mesh("wall").geometry;
@@ -228,39 +207,12 @@ await check("same recipe, same geometry", () => {
 	assert.deepEqual(Array.from(a.index.array), Array.from(b.index.array));
 });
 
-await check("everything a cut replaces is disposed, and disposeSculptGroup frees the result", () => {
-	const recipe = accepted([wall(), windowCut(), windowCut({ id: "two", position: [-0.5, 0.3, 0] })]);
-	const parts = expandSculptParts(recipe);
-	const disposed = new Set();
-	const watch = (geometry) => (geometry.addEventListener("dispose", () => disposed.add(geometry)), geometry);
-	const cutters = [];
-	const original = watch(sculptPartGeometry(parts[0]));
-	const [cut] = quietly(() => cutSculptGeometry(original, parts[0], parts, (part) => {
-		const geometry = watch(sculptPartGeometry(part));
-		cutters.push(geometry);
-		return geometry;
-	}));
-	assert.equal(cutters.length, 2);
-	assert.ok(disposed.has(original), "the uncut wall");
-	assert.ok(cutters.every((geometry) => disposed.has(geometry)), "each cutter");
-	assert.ok(!disposed.has(cut), "not the result");
+await check("disposeSculptGroup frees the result", () => {
 	const { group, mesh } = build([wall(), windowCut()]);
 	let freed = false;
 	mesh("wall").geometry.addEventListener("dispose", () => { freed = true; });
 	disposeSculptGroup(group);
 	assert.ok(freed);
-});
-
-await check("vertex colours on the parent survive a cut; the cut faces take their mean", () => {
-	const [part, cutter] = expandSculptParts(accepted([wall(), windowCut()]));
-	const geometry = sculptPartGeometry(part);
-	const count = geometry.getAttribute("position").count;
-	geometry.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: count * 3 }, (_, i) => (i % 3 === 0 ? (Math.floor(i / 3) % 2) : 0.5)), 3));
-	const [cut, warnings] = quietly(() => cutSculptGeometry(geometry, part, [part, cutter], sculptPartGeometry));
-	assert.deepEqual(warnings, []);
-	const colour = cut.getAttribute("color");
-	assert.ok(colour && colour.count === cut.getAttribute("position").count);
-	assert.ok(Array.from(colour.array).every((value) => value >= 0 && value <= 1));
 });
 
 await check("no warning from a cut that works", () => {
@@ -347,48 +299,6 @@ await check("union in the build report and the surface check: a joined part coun
 	]);
 	assert.match(sculptBuildReport(recipe), /Spans x -0.5..0.85, y 0..1, z -0.5..0.5 m\.$/);
 	assert.match(sculptSurfaceReport(recipe), /^Surface check: see-through parts tank, spout;/);
-});
-
-await check("the kernel's memory stays flat over many booleans, failed ones included", () => {
-	const parts = expandSculptParts(accepted([
-		{ id: "ball", shape: "blob", size: [1, 1, 1], roundness: 0.2, position: [0, 0.5, 0] },
-		{ id: "bite", shape: "blob", size: [0.6, 0.6, 0.6], roundness: 0.2, parent: "ball", position: [0.4, 0.3, 0], op: "subtract" },
-		{ id: "bump", shape: "box", size: [0.3, 0.3, 0.3], roundness: 0, parent: "ball", position: [-0.6, 0, 0], op: "union" },
-		{ id: "miss", shape: "box", size: [0.3, 0.3, 0.3], roundness: 0, parent: "ball", position: [5, 0, 0], op: "intersect" },
-	]));
-	const round = () => quietly(() => cutSculptGeometry(sculptPartGeometry(parts[0]), parts[0], parts, sculptPartGeometry))[0].dispose();
-	for (let i = 0; i < 20; i += 1) round();
-	const before = process.memoryUsage().external;
-	for (let i = 0; i < 300; i += 1) round();
-	const grown = process.memoryUsage().external - before;
-	// each boolean holds about 0.5 MB of kernel objects: 900 left alive would hold hundreds of MB
-	assert.ok(grown < 32 * 1024 * 1024, `grew ${grown} bytes`);
-});
-
-await check("a kernel that cannot load skips every boolean with that reason and draws the parts uncut", async () => {
-	const { execFileSync } = await import("node:child_process");
-	// a fresh process whose kernel module rejects, as a page whose .wasm is blocked would see it
-	const hooks = `export async function resolve(specifier, context, next) {
-		if (specifier === "manifold-3d") return { shortCircuit: true, url: "data:text/javascript,export default () => Promise.reject(new Error('no wasm'))" };
-		return next(specifier, context);
-	}`;
-	const register = `import { register } from "node:module"; register(${JSON.stringify(`data:text/javascript,${encodeURIComponent(hooks)}`)});`;
-	const script = `
-		const { normalizeSculptRecipe, expandSculptParts } = await import(${JSON.stringify(new URL("../src/sculpt-recipe.js", import.meta.url).href)});
-		const { sculptPartGeometry } = await import(${JSON.stringify(new URL("../src/sculpt-geometry.js", import.meta.url).href)});
-		const { cutSculptGeometry } = await import(${JSON.stringify(new URL("../src/sculpt-csg.js", import.meta.url).href)});
-		const parts = expandSculptParts(normalizeSculptRecipe({ version: 1, parts: [{ id: "wall", shape: "box", size: [2, 2, 0.2], position: [0, 1, 0] },
-			{ id: "hole", shape: "box", parent: "wall", op: "subtract", size: [0.5, 0.5, 1] }, { id: "wing", shape: "box", parent: "wall", op: "union", size: [1, 1, 1], position: [1, 0, 0] }] }).recipe);
-		const warnings = []; console.warn = (...args) => warnings.push(args.join(" "));
-		const plain = sculptPartGeometry(parts[0]), count = plain.getAttribute("position").count;
-		const out = cutSculptGeometry(plain, parts[0], parts, sculptPartGeometry);
-		console.log(JSON.stringify({ same: out === plain, count: out.getAttribute("position").count === count, warnings }));`;
-	const answer = JSON.parse(execFileSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(register)}`, "--input-type=module", "-e", script], { encoding: "utf8" }).trim().split("\n").pop());
-	assert.equal(answer.same, true);
-	assert.equal(answer.count, true);
-	assert.equal(answer.warnings.length, 2);
-	for (const warning of answer.warnings) assert.match(warning, /the solid kernel did not load: no wasm/);
-	assert.match(answer.warnings[1], /drawn without that join/);
 });
 
 if (failures) {

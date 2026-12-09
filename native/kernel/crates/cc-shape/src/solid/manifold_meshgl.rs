@@ -384,6 +384,12 @@ impl Manifold {
         }
         imp.remove_unreferenced_verts();
         imp.sort_geometry();
+        // Parity: the library version the JS runs ends the import with its IsFinite check. A mesh whose triangles
+        // all collapse (a lathe of zero radius) keeps its removed vertices (NaN), since sorting returns early
+        // without halfedges, and the JS binding answers NonFiniteVertex ("Non-finite vertex") for it.
+        if !imp.is_finite() {
+            return Self::make_empty(crate::solid::types::Error::NonFiniteVertex);
+        }
         Self { imp }
     }
 

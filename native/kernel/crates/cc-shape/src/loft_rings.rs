@@ -73,7 +73,7 @@ fn rounded_rect(section: &Json) -> Vec<P> {
 	for (cx, cz, start) in [(hx - r, hz - r, 0.0), (r - hx, hz - r, 1.0), (r - hx, r - hz, 2.0), (hx - r, r - hz, 3.0)] {
 		for i in 0..=steps {
 			let angle = (start + if steps > 0 { i as f64 / steps as f64 } else { 0.5 }) * (PI / 2.0);
-			points.push([x + cx + r * libm::cos(angle), z + cz + r * libm::sin(angle)]);
+			points.push([x + cx + r * cc_doc::math::cos(angle), z + cz + r * cc_doc::math::sin(angle)]);
 		}
 	}
 	points
@@ -171,7 +171,7 @@ fn resample(ring: &[P], count: usize) -> Vec<P> {
 		}
 		out.push(lerp(ring[edge], ring[(edge + 1) % n], if lengths[edge] > 0.0 { crate::recipe_read::js_min(1.0, (target - walked) / lengths[edge]) } else { 0.0 }));
 	}
-	let sharp_turn = libm::cos(PI / 6.0);
+	let sharp_turn = cc_doc::math::cos(PI / 6.0);
 	let mut taken: Vec<usize> = Vec::new();
 	walked = 0.0;
 	for (i, &point) in ring.iter().enumerate() {

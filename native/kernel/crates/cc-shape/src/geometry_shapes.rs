@@ -456,7 +456,7 @@ pub fn extrude_geometry(part: &Json) -> Geometry {
 				let p = lp[i];
 				let a = unit(&sub(&p, &lp[(i + n - 1) % n])).expect("extrude: an edge of some length");
 				let b = unit(&sub(&lp[(i + 1) % n], &p)).expect("extrude: an edge of some length");
-				let turn = libm::acos(js_max(-1.0, js_min(1.0, dot(&a, &b))));
+				let turn = cc_doc::math::acos(js_max(-1.0, js_min(1.0, dot(&a, &b))));
 				turn > CREASE
 			})
 			.collect();

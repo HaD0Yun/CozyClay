@@ -53,9 +53,9 @@ fn blob_samples(part: &Json) -> Vec<Vec<[f64; 3]>> {
 		} else {
 			1.0
 		};
-		let ring = libm::pow(crate::recipe_read::js_max(0.0, 1.0 - libm::pow(v.abs(), p)), 1.0 / p);
-		let (c, s) = (libm::cos(t), libm::sin(t));
-		let norm = libm::pow(libm::pow(c.abs(), p) + libm::pow(s.abs(), p), 1.0 / p);
+		let ring = cc_doc::math::pow(crate::recipe_read::js_max(0.0, 1.0 - cc_doc::math::pow(v.abs(), p)), 1.0 / p);
+		let (c, s) = (cc_doc::math::cos(t), cc_doc::math::sin(t));
+		let norm = cc_doc::math::pow(cc_doc::math::pow(c.abs(), p) + cc_doc::math::pow(s.abs(), p), 1.0 / p);
 		vec![[(c / norm) * sx * ring * k, v * sy, (s / norm) * sz * ring * k]]
 	})]
 }
@@ -78,7 +78,7 @@ fn cylinder_samples(part: &Json) -> Vec<Vec<[f64; 3]>> {
 	let taper = num_field(part, "taper");
 	vec![rings(|v, t| {
 		let r = 1.0 - crate::recipe_read::js_max(0.0, taper) * ((v + 1.0) / 2.0) - crate::recipe_read::js_max(0.0, -taper) * ((1.0 - v) / 2.0);
-		vec![[libm::cos(t) * sx * r, v * sy, libm::sin(t) * sz * r]]
+		vec![[cc_doc::math::cos(t) * sx * r, v * sy, cc_doc::math::sin(t) * sz * r]]
 	})]
 }
 
@@ -86,9 +86,9 @@ fn ring_samples(part: &Json) -> Vec<Vec<[f64; 3]>> {
 	let [sx, sy, sz] = half(part);
 	let frame = part.get("shape").and_then(Json::as_str) == Some("frame");
 	vec![rings(|v, t| {
-		let mut points = vec![[libm::cos(t) * sx, libm::sin(t) * sy, v * sz]];
+		let mut points = vec![[cc_doc::math::cos(t) * sx, cc_doc::math::sin(t) * sy, v * sz]];
 		if frame {
-			points.push([js_sign(libm::cos(t)) * sx, js_sign(libm::sin(t)) * sy, v * sz]);
+			points.push([js_sign(cc_doc::math::cos(t)) * sx, js_sign(cc_doc::math::sin(t)) * sy, v * sz]);
 		}
 		points
 	})]

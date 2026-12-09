@@ -14,7 +14,7 @@ const EDGES_PER_BUMP: f64 = 5.0;
 
 /// `Math.cos((65 * Math.PI) / 180)`.
 fn crease_cos() -> f64 {
-	libm::cos((65.0 * std::f64::consts::PI) / 180.0)
+	cc_doc::math::cos((65.0 * std::f64::consts::PI) / 180.0)
 }
 
 /// `Math.hypot` as the JS engine computes it: NaN or infinity first, then the terms scaled by the largest and

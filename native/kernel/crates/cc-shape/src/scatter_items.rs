@@ -23,7 +23,7 @@ fn ring(sides: usize, rx: f64, rz: f64, y: f64, cx: f64, cz: f64, twist: f64) ->
 	(0..sides)
 		.map(|i| {
 			let angle = twist + (i as f64 / sides as f64) * 2.0 * PI;
-			[cx + rx * libm::cos(angle), y, cz - rz * libm::sin(angle)]
+			[cx + rx * cc_doc::math::cos(angle), y, cz - rz * cc_doc::math::sin(angle)]
 		})
 		.collect()
 }
@@ -69,15 +69,15 @@ fn foot_shade(t: f64) -> f64 {
 
 /// `makeRotationX(angle)` etc. as `Matrix4.elements`.
 fn rotation_x(a: f64) -> Mat4 {
-	let (c, s) = (libm::cos(a), libm::sin(a));
+	let (c, s) = (cc_doc::math::cos(a), cc_doc::math::sin(a));
 	[1.0, 0.0, 0.0, 0.0, 0.0, c, s, 0.0, 0.0, -s, c, 0.0, 0.0, 0.0, 0.0, 1.0]
 }
 fn rotation_y(a: f64) -> Mat4 {
-	let (c, s) = (libm::cos(a), libm::sin(a));
+	let (c, s) = (cc_doc::math::cos(a), cc_doc::math::sin(a));
 	[c, 0.0, -s, 0.0, 0.0, 1.0, 0.0, 0.0, s, 0.0, c, 0.0, 0.0, 0.0, 0.0, 1.0]
 }
 fn rotation_z(a: f64) -> Mat4 {
-	let (c, s) = (libm::cos(a), libm::sin(a));
+	let (c, s) = (cc_doc::math::cos(a), cc_doc::math::sin(a));
 	[c, s, 0.0, 0.0, -s, c, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
 }
 
@@ -86,7 +86,7 @@ fn blade() -> Geometry {
 	let mut rings = Vec::new();
 	for k in 0..4 {
 		let t = k as f64 / 4.0;
-		let width = 0.04 * libm::pow(1.0 - t, 0.7);
+		let width = 0.04 * cc_doc::math::pow(1.0 - t, 0.7);
 		rings.push(ring(3, width, width * 0.4, t, 0.0, 0.18 * t * t, PI / 2.0));
 	}
 	rings.push(vec![[0.0, 1.0, 0.18]]);
@@ -116,8 +116,8 @@ fn flower() -> Geometry {
 	let mut petals = Vec::new();
 	for i in 0..15 {
 		let angle = (i as f64 / 15.0) * 2.0 * PI;
-		let r = 0.24 * (0.7 + 0.3 * libm::cos(5.0 * angle));
-		petals.push([r * libm::cos(angle), 0.86, 0.03 - r * libm::sin(angle)]);
+		let r = 0.24 * (0.7 + 0.3 * cc_doc::math::cos(5.0 * angle));
+		petals.push([r * cc_doc::math::cos(angle), 0.86, 0.03 - r * cc_doc::math::sin(angle)]);
 	}
 	let head = loft(&[ring(15, 0.05, 0.05, 0.78, 0.0, 0.03, 0.0), petals, ring(15, 0.09, 0.09, 0.93, 0.0, 0.03, 0.0), vec![[0.0, 0.97, 0.03]]], &|_| 1.0);
 	merge_geometries(&[stem, head]).unwrap_or_default()
@@ -128,8 +128,8 @@ fn leaf() -> Geometry {
 	let mut rings = Vec::new();
 	for k in 0..6 {
 		let t = k as f64 / 6.0;
-		let half = 0.015f64.max(0.21 * libm::pow(libm::sin(PI * 1f64.min(0.15 + t)), 0.8));
-		rings.push(ring(6, half, 0.02, t, 0.0, -0.07 * libm::sin(PI * t), 0.0));
+		let half = 0.015f64.max(0.21 * cc_doc::math::pow(cc_doc::math::sin(PI * 1f64.min(0.15 + t)), 0.8));
+		rings.push(ring(6, half, 0.02, t, 0.0, -0.07 * cc_doc::math::sin(PI * t), 0.0));
 	}
 	rings.push(vec![[0.0, 1.0, 0.0]]);
 	let mut g = loft(&rings, &|t| 0.8 + 0.2 * t);
@@ -159,7 +159,7 @@ fn twig() -> Geometry {
 			.map(|k| {
 				let t = k as f64 / 5.0;
 				let r = radius * (1.0 - 0.5 * t);
-				ring(5, r, r, t * length, 0.04 * libm::sin(t * 7.3), 0.03 * libm::sin(t * 4.1 + 1.0), 0.0)
+				ring(5, r, r, t * length, 0.04 * cc_doc::math::sin(t * 7.3), 0.03 * cc_doc::math::sin(t * 4.1 + 1.0), 0.0)
 			})
 			.collect();
 		loft(&rings, &|_| 0.85)

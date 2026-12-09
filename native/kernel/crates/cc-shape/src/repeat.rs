@@ -111,10 +111,10 @@ pub fn check_sculpt_repeats(parts: &[Json]) -> Result<(), RecipeError> {
 /// (repeatSculptGeometry).
 pub fn repeat_copies(part: &Json) -> Vec<Mat4> {
 	let Some(repeat) = part.get("repeat").filter(|r| crate::recipe_read::truthy(Some(r))) else { return vec![identity()] };
-	let local = compose_matrix(vec3(part.get("position")), Some(vec3(part.get("rotation"))), 1.0);
+	let local = compose_matrix(vec3(part.get("position")), crate::matrix::rotation_arg(part.get("rotation")), 1.0);
 	let to_local = invert_rigid(&local);
 	let step = repeat.get("step").map_or([0.0; 3], |v| vec3(Some(v)));
-	let turn = compose_matrix([0.0; 3], Some(repeat.get("turn").map_or([0.0; 3], |v| vec3(Some(v)))), 1.0);
+	let turn = compose_matrix([0.0; 3], crate::matrix::rotation_arg(repeat.get("turn")), 1.0);
 	let pivot = repeat.get("pivot").map_or([0.0; 3], |v| vec3(Some(v)));
 	let empty = Json::Obj(Vec::new());
 	let jitter = repeat.get("jitter").unwrap_or(&empty);

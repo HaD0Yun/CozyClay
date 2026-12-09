@@ -12,6 +12,8 @@ pub mod export;
 pub mod thumb;
 // Pose mode's handles and drags over cc-pose (lane page-pose)
 pub mod pose;
+// The shape maker's meshes for the page's picture rig and measures (lane del-shapes)
+pub mod shape;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 

@@ -87,7 +87,7 @@ pub(crate) fn clamp(value: f64, min: f64, max: f64) -> f64 {
 /// Surface area of an ellipsoid (Knud Thomsen, within about 1%).
 fn ellipsoid_area(a: f64, b: f64, c: f64) -> f64 {
 	let p = 1.6075;
-	4.0 * PI * libm::pow((libm::pow(a * b, p) + libm::pow(a * c, p) + libm::pow(b * c, p)) / 3.0, 1.0 / p)
+	4.0 * PI * cc_doc::math::pow((cc_doc::math::pow(a * b, p) + cc_doc::math::pow(a * c, p) + cc_doc::math::pow(b * c, p)) / 3.0, 1.0 / p)
 }
 
 /// A point on the ellipsoid with semi-axes `axes`, area-uniform, and its outward normal.
@@ -99,7 +99,7 @@ fn shell_point(axes: [f64; 3], random: &mut SeededRandom) -> ([f64; 3], [f64; 3]
 		let y = random.next() * 2.0 - 1.0;
 		let angle = random.next() * 2.0 * PI;
 		let r = (1.0 - y * y).sqrt();
-		let (dx, dz) = (r * libm::cos(angle), r * libm::sin(angle));
+		let (dx, dz) = (r * cc_doc::math::cos(angle), r * cc_doc::math::sin(angle));
 		let normal = [dx / a, y / b, dz / c];
 		let length = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
 		if random.next() <= length * least || tries >= 32 {
@@ -145,7 +145,7 @@ pub fn scatter_mesh(part: &Json) -> Scatter {
 	let spacing = ((if shell { ellipsoid_area(half[0], half[1], half[2]) } else { size[0] * size[2] }) / count).sqrt();
 	let nominal = if !shell && item.stand { size[1] / height } else { (item.cover * spacing) / (if item.stand { height } else { length }) };
 	let lean = (item.tilt + if shell { SHELL_LEAN } else { 0.0 }) * DEG;
-	let outward = nominal * (if item.stand { height } else { height + 0.5 * length * libm::sin(lean) }) * 0.85;
+	let outward = nominal * (if item.stand { height } else { height + 0.5 * length * cc_doc::math::sin(lean) }) * 0.85;
 	let axes = half.map(|h| js_max(&[h - outward, h * 0.35]));
 	let start = [random.next(), random.next()];
 	let jitter = 0.35 / count.sqrt();
