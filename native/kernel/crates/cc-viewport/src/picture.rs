@@ -141,8 +141,16 @@ pub fn export_camera(scene: &Value, view: &View, frame: u32, width: u32, height:
 pub fn picture_draw(doc: &Value, picture: &Picture) -> Result<(DrawList, Report), Refused> {
 	let vdoc = view_doc(doc);
 	let scene = vdoc.get("scene").filter(|s| !s.is_null()).ok_or_else(|| Refused::Invalid("the document has no scene".into()))?;
-	let stage = scene.get("stage").cloned().unwrap_or(Value::Null);
 	let cam = export_camera(scene, &picture.view, picture.frame, picture.width, picture.height)?;
+	picture_draw_cam(doc, picture, cam)
+}
+
+/// `picture_draw` through a camera the caller gives (the page's stills: the shot camera as the session holds it, a
+/// verify view's own eye), not the export camera of the frame; `picture.view` is not read.
+pub fn picture_draw_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result<(DrawList, Report), Refused> {
+	let vdoc = view_doc(doc);
+	let scene = vdoc.get("scene").filter(|s| !s.is_null()).ok_or_else(|| Refused::Invalid("the document has no scene".into()))?;
+	let stage = scene.get("stage").cloned().unwrap_or(Value::Null);
 	let (w, h) = (picture.width as f64, picture.height as f64);
 	// the capture draws offscreen at its own size; the page around it is not read by the draw
 	let setup = Setup { window: [w, h], dpr: 1.0, canvas: [0.0, 0.0, w, h], buffer: [w, h], main_pane: [0.0, 0.0, w, h], inset_pane: [0.0; 4], look_through_shot: true, frame_count: scene.path(&["shotDocument", "frameCount"]).and_then(Value::as_f64).unwrap_or(360.0) as u32 };

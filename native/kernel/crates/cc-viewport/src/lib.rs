@@ -10,6 +10,8 @@ pub mod picture;
 pub mod export;
 // PORT-BIND.md: the sculpt and made card pictures in the page (lane page-app)
 pub mod thumb;
+// PORT-BIND.md: the page's stills, live captures and data passes through the same renderer (lane page-capture)
+pub mod capture;
 // Pose mode's handles and drags over cc-pose (lane page-pose)
 pub mod pose;
 // The shape maker's meshes for the page's picture rig and measures (lane del-shapes)

@@ -195,7 +195,11 @@ import { buildShotPrompt } from "./shot-prompt.js";
 import { keyframePackEntries, keyframePackName } from "./keyframe-pack.js"; import { aiReferenceHostPrompt, openAiReferenceDialog } from "./ai-reference-export.js"; import { createBlurmoveDecorator } from "./blurmove-ref.js"; import AiReferenceDialog from "./ai-reference-dialog.jsx";
 import { buildZip } from "./zip-store.js";
 import { composeStoryboard } from "./storyboard.js";
-import { passFileName, renderPass } from "./render-passes.js";
+import { passFileName } from "./render-passes.js";
+import { captureMcpFrame as captureKernelFrame, framingCamera, openCapture, rowsToPng, sessionShotCamera, withCapture } from "./kernel/capture-kernel.js";
+import { pageDocument } from "./kernel/bind/export.js";
+// the shot camera's near plane (the depth ramp starts there)
+const SHOT_CAMERA_NEAR = 0.1;
 import { DEPTH_SOFTEN_PX, PLATE_PASS, createDepthSoftener, depthRangeOverFrames, depthStill, surveyedDepthPlate } from "./depth-plate.js";
 import { ObjectCarrier, SetProps } from "./props.jsx";
 import { WORLD } from "./world-scale.js";
@@ -219,7 +223,7 @@ import { usePlaybackSubjectPosition } from "./motion/playback-subject.js";
 import { studioBusy } from "./studio-busy.js";
 import { installBoxPersonProbe } from "./box-person-probe.js"; import { kernelLinkEvent, kernelLinkHandlers, loadBoxKernel } from "./kernel/kernel-link.js";
 import { playbackSceneWithTrack } from "./stage-gizmo.js";
-import { DEFAULT_CAMERA_POSITION, DEFAULT_DURATION_S, GIZMO_HOTKEYS, OBJECT_DELETE_UNDO_MS, RIG_HIERARCHY_FOCUS, SHOT_ASPECT_PRESETS, TIMELINE_FPS, WORKSPACE_LAYOUT_KEY, attachFrameMatrix, CaptureRig, captureMcpFrame, MCP_CAPTURE_H, MCP_CAPTURE_W, PlaybackCharacter, defaultCharacterColour, defaultCharacterTint, loadSceneStartup, loadWorkspaceLayout, moveSequenceSlateKo, slateLineKo, useStageFilesDrop } from "./app-stage.jsx";
+import { DEFAULT_CAMERA_POSITION, DEFAULT_DURATION_S, GIZMO_HOTKEYS, OBJECT_DELETE_UNDO_MS, RIG_HIERARCHY_FOCUS, SHOT_ASPECT_PRESETS, TIMELINE_FPS, WORKSPACE_LAYOUT_KEY, attachFrameMatrix, CaptureRig, MCP_CAPTURE_H, MCP_CAPTURE_W, PlaybackCharacter, defaultCharacterColour, defaultCharacterTint, loadSceneStartup, loadWorkspaceLayout, moveSequenceSlateKo, slateLineKo, useStageFilesDrop } from "./app-stage.jsx";
 
 /**
  * Composition guides stretched over whichever DOM rect currently shows the
@@ -330,10 +334,10 @@ export default function App() {
 		// states also start from `embedMode`, so the very first painted frame is
 		// already the shot view, with no flash of editing chrome before it.
 		enterPreview();
-		const capture = () => {
+		const capture = async () => {
 			try {
 				const live = appContext.live.state;
-				const dataUrl = live.captureFramingPng(live.captureCurrentFraming());
+				const dataUrl = await live.captureFramingPng(live.captureCurrentFraming());
 				if (!dataUrl) throw new Error("The shot renderer is not ready");
 				const output = SHOT_ASPECT_PRESETS[live.stage.shotAspect] ?? SHOT_ASPECT_PRESETS["16:9"];
 				const meta = live.captureShotMeta(live.timeline.currentFrame);
@@ -2240,7 +2244,7 @@ export default function App() {
 		captureFramingPng,
 		// One timeline frame through the recorder's own path (`cclay live
 		// capture --frames`, #1074): posed and parked, then put back.
-		captureShotFrame: (frame) => ({ dataUrl: captureShotFramePng(frame), width: shotOutput.width, height: shotOutput.height, shotId: shotAtFrame(shots, frame)?.id ?? null }),
+		captureShotFrame: async (frame) => ({ dataUrl: await captureShotFramePng(frame), width: shotOutput.width, height: shotOutput.height, shotId: shotAtFrame(shots, frame)?.id ?? null }),
 		// The Top View pull (verify_result visual "plan", capture_plan_png).
 		capturePlanPng,
 		captureShotMeta,
@@ -2260,7 +2264,8 @@ export default function App() {
 		ping: () => ({ pong: true }),
 		// a sidecar's kernel session and this page (src/kernel/kernel-link.js): attach, deltas, detach, answers
 		...kernelLinkHandlers,
-		v4_render: (args = {}) => captureV4Sheet(args, appContext.ports),
+		// every cell drawn by the kernel (src/kernel/capture-kernel.js): the page's document at the cell's frame through its own camera
+		v4_render: (args = {}) => captureV4Sheet(args, Object.create(appContext.ports, { renderFrameBuffer: { value: kernelRenderFrameBuffer } })),
 		describe: () => {
 			const live = appContext.live.state;
 			return {
@@ -2286,11 +2291,13 @@ export default function App() {
 		capture_frame: async () => {
 				refuseHiddenCapture();
 				const live = appContext.live.state;
-				syncShotCameraFromKernel();
-				return captureMcpFrame({
+				// drawn and measured by the kernel (src/kernel/capture-kernel.js): the shot camera as the viewport's session holds
+				// it, the page's document at the playhead
+				return captureKernelFrame({
 					partColours: live.partColours,
-					capture: mcpCaptureRef.current,
-					camera: shotCamRef.current,
+					camera: sessionShotCamera(WORLD.cameraFar),
+					frame: live.timeline.currentFrame,
+					toon: toonLook,
 					characters: live.characters,
 					activeCharacterId: live.activeCharacterId,
 					objects: live.objects,
@@ -2312,12 +2319,12 @@ export default function App() {
 			},
 			// The full-resolution shot-camera pull the editor's own exports use —
 		// not capture_frame's 640x360 preview, which stays exactly as it is.
-			capture_framing_png: (args = {}) => {
+			capture_framing_png: async (args = {}) => {
 				const live = appContext.live.state;
 				// A named frame (#1074) renders the way the video export draws it; so does the playhead's frame in a hidden tab (live-capture-guard.js).
 				if (args.frame !== undefined || tabHidden()) return args.frame !== undefined ? captureFrameAt(live, args.frame) : captureHiddenFraming(live);
 				const output = requestedCaptureOutput(args) ?? SHOT_ASPECT_PRESETS[live.stage.shotAspect] ?? SHOT_ASPECT_PRESETS["16:9"];
-				const dataUrl = live.captureFramingPng(live.captureCurrentFraming(), output);
+				const dataUrl = await live.captureFramingPng(live.captureCurrentFraming(), output);
 				if (!dataUrl) throw new Error("The shot renderer is not ready");
 				return {
 					dataUrl,
@@ -2683,9 +2690,6 @@ export default function App() {
 		updateExportStatus(job, "preparing", { cancellable: request.kind !== "frame" });
 		try {
 			await exportBoundary(job);
-			// a video is drawn by the kernel (runShotExport); the stills and render passes an export also makes are drawn by
-			// the three.js picture rig at the export's size, when it is mounted
-			if (request.context && captureRef.current) job.capture = captureRef.current.createExportCapture(request.context.output);
 			const output = await request.run(job);
 			job.controller.signal.throwIfAborted();
 			job.attempt?.succeed();
@@ -2720,8 +2724,8 @@ export default function App() {
 			if (request.external) throw error;
 			return null;
 		} finally {
-			try { job.capture?.dispose(); }
-			finally { if (recRef.current === job) recRef.current = null; setRecState("idle"); }
+			if (recRef.current === job) recRef.current = null;
+			setRecState("idle");
 		}
 	}
 
@@ -2767,7 +2771,7 @@ export default function App() {
 			cam.fov = framing.fovDeg;
 			applyCameraOptics(cam, shotForFrame?.optics);
 		}
-		return (recRef.current?.capture ?? captureRef.current)?.render() ?? null;
+		return captureRef.current?.render() ?? null;
 	}
 
 	function snapshotExportRig(rig) {
@@ -2796,7 +2800,7 @@ export default function App() {
 		const proxySnapshots = [];
 		const context = recRef.current?.request.context;
 		const cast = context?.characters ?? characters;
-		const scene = (recRef.current?.capture ?? captureRef.current)?.scene;
+		const scene = captureRef.current?.scene;
 		const pickIdByCharacter = new Map(characterViews.map(view => [view.id, view.pickId]));
 		if (typeof scene?.traverse === "function") scene.traverse(node => {
 			const index = cast.findIndex(entry => isProxyFigure(entry) && node.userData.characterPick === pickIdByCharacter.get(entry.id));
@@ -2879,9 +2883,9 @@ export default function App() {
 	}
 	// The greys of a depth video are the shot's own: one pre-pass over its frames counts how much surface stands at each
 	// distance (depth-plate.js). These are the two steps of that walk: draw a frame's pass, then the job's own step.
-	const depthPrePass = (job, startFrame, endFrame, options) => [(frame) => {
+	const depthPrePass = (job, pass, startFrame, endFrame, options) => [async (frame) => {
 		job.controller.signal.throwIfAborted();
-		const depth = withExportFrame(frame, () => renderPass(job.capture, job.capture.scene, shotCamRef.current, "depth", null, options));
+		const depth = await pass(frame, "depth", options);
 		if (!depth) throw Object.assign(new Error("Depth capture failed"), { exportFailureCode: "render_failed" });
 		return depth;
 	}, (frame) => {
@@ -2896,27 +2900,36 @@ export default function App() {
 			{ external: true, download }));
 		job.controller.signal.throwIfAborted();
 		const output = job.request.context.output;
-		// the frames are drawn by the kernel's renderer from the project document (src/kernel/bind/export.js); a render
-		// pass (depth and the others), which the kernel does not draw in the page yet, by the three.js picture rig
+		// the frames and their render passes (depth and the others) are drawn by the kernel's renderer from the request's
+		// project document (src/kernel/bind/export.js, src/kernel/capture-kernel.js)
 		if (!passKind) return runKernelShotExport({ startFrame, endFrame: resolvedEndFrame, download, fileName, decorate, output }, job);
-		if (!job.capture || !shotCamRef.current) throw Object.assign(new Error("The shot renderer is not ready"), { exportFailureCode: "render_failed" });
-		// "log" (the default) is the plate made at full precision where the renderer can read it back; the other curves,
-		// and "log" where it cannot, are drawn straight into 8 bits.
-		const plate = passKind === "depth" && depthCurve === "log" && job.capture.precise ? await surveyedDepthPlate(output, startFrame, resolvedEndFrame, ...depthPrePass(job, startFrame, resolvedEndFrame, PLATE_PASS)) : null;
-		if (passKind === "depth" && !plate && !depthRange && resolvedEndFrame > startFrame) depthRange = await depthRangeOverFrames(startFrame, resolvedEndFrame, shotCamRef.current.near, depthCurve, ...depthPrePass(job, startFrame, resolvedEndFrame, { depthCurve }));
-		const soften = passKind === "depth" && !plate ? createDepthSoftener(output.width, output.height, DEPTH_SOFTEN_PX * output.height / 1080) : null;
-		const result = await exportOffscreenVideo({
-			startFrame, endFrame: resolvedEndFrame, fps: TIMELINE_FPS,
-			width: output.width, height: output.height,
-			capture: (frame, kind) => withExportFrame(frame, !kind ? null : plate ? () => plate.bytes(renderPass(job.capture, job.capture.scene, shotCamRef.current, kind, null, PLATE_PASS))
-				: () => renderPass(job.capture, job.capture.scene, shotCamRef.current, kind, null, { depthRange, depthCurve })),
-			decorate: soften, ...(decorate !== undefined ? { decorate } : {}),
-			passKind, signal: job.controller.signal,
-			onFrame: ({ index, frameCount }) => updateExportStatus(job, "encoding", {
-				completedFrames: index + 1, frameCount, cancellable: true,
-			}),
-			onPhase: ({ phase, stage, cancellable }) => updateExportStatus(job, phase, { stage, cancellable }),
-		});
+		const held = await openCapture(await captureDocument(job));
+		let result;
+		try {
+			// a frame's pass as the export draws it (exportFrameRequest); a frame the kernel cannot draw fails as a render failure
+			const pass = async (frame, kind, options = {}) => {
+				try { return (await held.draw(exportFrameRequest(frame, output, { pass: kind, depthCurve: options.depthCurve, depthRange: options.depthRange }))).data; }
+				catch (error) { throw Object.assign(new Error(error?.message || String(error), { cause: error }), { exportFailureCode: exportFailureCode(error, "render_failed") }); }
+			};
+			// "log" (the default) is the plate made at full precision (the kernel reads half floats back); the other curves are
+			// drawn straight into 8 bits.
+			const plate = passKind === "depth" && depthCurve === "log" ? await surveyedDepthPlate(output, startFrame, resolvedEndFrame, ...depthPrePass(job, pass, startFrame, resolvedEndFrame, PLATE_PASS)) : null;
+			if (passKind === "depth" && !plate && !depthRange && resolvedEndFrame > startFrame) depthRange = await depthRangeOverFrames(startFrame, resolvedEndFrame, SHOT_CAMERA_NEAR, depthCurve, ...depthPrePass(job, pass, startFrame, resolvedEndFrame, { depthCurve }));
+			const soften = passKind === "depth" && !plate ? createDepthSoftener(output.width, output.height, DEPTH_SOFTEN_PX * output.height / 1080) : null;
+			result = await exportOffscreenVideo({
+				startFrame, endFrame: resolvedEndFrame, fps: TIMELINE_FPS,
+				width: output.width, height: output.height,
+				capture: async (frame, kind) => !kind ? pass(frame, "color") : plate ? plate.bytes(await pass(frame, kind, PLATE_PASS)) : pass(frame, kind, { depthRange, depthCurve }),
+				decorate: soften, ...(decorate !== undefined ? { decorate } : {}),
+				passKind, signal: job.controller.signal,
+				onFrame: ({ index, frameCount }) => updateExportStatus(job, "encoding", {
+					completedFrames: index + 1, frameCount, cancellable: true,
+				}),
+				onPhase: ({ phase, stage, cancellable }) => updateExportStatus(job, phase, { stage, cancellable }),
+			});
+		} finally {
+			held.close();
+		}
 		job.controller.signal.throwIfAborted();
 		if (download) {
 			const slate = (moveSequence?.slate ?? "shot").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "shot";
@@ -2976,13 +2989,19 @@ export default function App() {
 		const reference = as === "reference";
 		const job = { request: exportRequest(reference ? "ai_reference" : "video", null, { external: true, download: false, output: reference ? null : { width, height } }), controller: new AbortController(), capture: null, cancellable: false, attempt: null };
 		recRef.current = job;
+		let held = null;
 		try {
 			const output = job.request.context.output;
-			job.capture = captureRef.current.createExportCapture(output);
+			// every frame drawn by the kernel from the request's document, through the camera the export draws it with
+			held = await openCapture(await captureDocument(job));
 			const decorate = reference ? createBlurmoveDecorator({ ...output, segmentStarts: job.request.context.shots.map((entry) => entry.startFrame) }) : exportReviewDecoration;
-			const made = await exportOffscreenVideo({ startFrame, endFrame, fps: TIMELINE_FPS, width: output.width, height: output.height, capture: (frame) => withExportFrame(frame), decorate, signal: job.controller.signal });
+			const capture = async (frame) => {
+				try { return (await held.draw(exportFrameRequest(frame, output))).data; }
+				catch (error) { throw Object.assign(new Error(error?.message || String(error), { cause: error }), { exportFailureCode: exportFailureCode(error, "render_failed") }); }
+			};
+			const made = await exportOffscreenVideo({ startFrame, endFrame, fps: TIMELINE_FPS, width: output.width, height: output.height, capture, decorate, signal: job.controller.signal });
 			return reference ? { ...made, ...aiReferenceHostPrompt(aiReferenceApp(), job, { startFrame, endFrame }) } : made;
-		} finally { try { job.capture?.dispose(); } finally { if (recRef.current === job) recRef.current = null; } }
+		} finally { try { held?.close(); } finally { if (recRef.current === job) recRef.current = null; } }
 	}
 
 	function stopShotRecording() {
@@ -3094,12 +3113,41 @@ export default function App() {
 	// poses every cast member and parks the shot camera for that absolute
 	// frame, exactly as the MP4 pass does. Bones and camera are put back
 	// afterwards, so a pack built mid-session leaves the viewport untouched.
-	function captureShotFramePng(frame) {
-		const buffer = withExportFrame(frame);
-		try { return buffer ? bufferToPng(buffer) : null; }
-		catch (error) {
+	async function captureShotFramePng(frame) {
+		try {
+			const output = recRef.current?.request.context?.output ?? shotOutput;
+			const drawn = await withCapture(await captureDocument(), (held) => held.draw(exportFrameRequest(frame, output)));
+			return rowsToPng(drawn.data, output.width, output.height);
+		} catch (error) {
 			throw Object.assign(new Error(error?.message || String(error), { cause: error }), { exportFailureCode: exportFailureCode(error, "render_failed") });
 		}
+	}
+
+	// renderFrameBuffer's own view (verify_result's cameras: eye, quaternion, fovDeg, near and far, fade, output) on the
+	// kernel: the page's document at `frame` through that camera, rows bottom first, as the rig's renderView read them.
+	async function kernelRenderFrameBuffer(frame, view) {
+		const output = view.output;
+		const camera = { position: view.eye, quaternion: view.quaternion, fov: view.fovDeg, near: view.near ?? SHOT_CAMERA_NEAR, far: view.far ?? WORLD.cameraFar };
+		const drawn = await withCapture(await captureDocument(), (held) => held.draw({ frame, camera, width: output.width, height: output.height, toon: toonLook, fade: view.fade ?? [] }));
+		return { data: drawn.data, width: output.width, height: output.height };
+	}
+
+	// The document an export's capture draws: the request's (a retry draws what the first attempt drew, as the request's
+	// snapshot is redrawn), else the page's now (null: src/kernel/capture-kernel.js reads it).
+	async function captureDocument(job = recRef.current) {
+		const context = job?.request?.context;
+		if (!context) return null;
+		context.kernelDocument ??= await pageDocument();
+		return context.kernelDocument;
+	}
+
+	// A frame as the export draws it (applyExportFrame) on the kernel: through the shot that owns the frame, else through
+	// the framing the export's request snapshot took (the shot camera as it stood), else the shot camera now.
+	function exportFrameRequest(frame, output, extra = {}) {
+		const context = recRef.current?.request.context;
+		const owner = shotAtFrame(context?.shots ?? shots, frame);
+		const view = owner ? { view: "shot", shotId: owner.id } : { camera: context?.framing ? framingCamera(context.framing, WORLD.cameraFar) : sessionShotCamera(WORLD.cameraFar) };
+		return { frame, ...view, width: output.width, height: output.height, toon: toonLook, ...extra };
 	}
 
 	// The framing the shot camera stands in at a frame, in the same shape the
@@ -3142,10 +3190,10 @@ export default function App() {
 		await exportBoundary(job);
 		const packShot = { title: entry.name, index: index + 1, startFrame: entry.startFrame, endFrame: entry.endFrame };
 		onProgress?.(ko(`Rendering frames for "${entry.name}"`, `"${entry.name}" 프레임 렌더링 중`, `正在渲染“${entry.name}”的帧`));
-		const firstUrl = captureShotFramePng(entry.startFrame);
+		const firstUrl = await captureShotFramePng(entry.startFrame);
 		if (!firstUrl) throw Object.assign(new Error(ko("The shot renderer is not ready", "샷 렌더러가 아직 준비되지 않았어요")), { exportFailureCode: "render_failed" });
 		await exportBoundary(job);
-		const lastUrl = entry.endFrame > entry.startFrame ? captureShotFramePng(entry.endFrame) : null;
+		const lastUrl = entry.endFrame > entry.startFrame ? await captureShotFramePng(entry.endFrame) : null;
 		await exportBoundary(job);
 		onProgress?.(ko(`Recording the clip for "${entry.name}"`, `"${entry.name}" 클립 녹화 중`, `正在录制“${entry.name}”的片段`));
 		const recorded = await runShotExport({ startFrame: entry.startFrame, endFrame: entry.endFrame, download: false }, job);
@@ -3216,7 +3264,7 @@ export default function App() {
 		const attempt = startExportAttempt({ export_kind: "render_pass", format: "png", surface: embedMode ? "embed" : "studio", objects: sceneObjects.length });
 		let handedOff = 0;
 		try {
-			const dataUrls = renderPassDataUrls();
+			const dataUrls = await renderPassDataUrls();
 			for (const kind of ["depth", "normal"]) { await saveExport(dataUrls[kind], passFileName(kind)); handedOff += 1; }
 			setToast(ko("Depth and normal passes exported", "뎁스와 노멀 패스를 내보냈어요"));
 			attempt.succeed(); trackFeature("export_render_pass");
@@ -3228,18 +3276,22 @@ export default function App() {
 	// Both passes of the framing the shot camera stands in right now, as PNG
 	// data URLs. The rig draws through that same camera for the RGB plate, so
 	// the three images register pixel for pixel.
-	function renderPassDataUrls(kinds = ["depth", "normal"]) {
-		syncShotCameraFromKernel();
-		const capture = captureRef.current;
-		const cam = shotCamRef.current;
-		if (!capture || !cam) throw new Error(ko("The shot renderer is not ready", "샷 렌더러가 아직 준비되지 않았어요"));
-		const output = {};
-		for (const kind of kinds) {
-			const dataUrl = kind === "depth" ? depthStill(capture, cam, shotOutput, bufferToPng) : renderPass(capture, capture.scene, cam, kind, bufferToPng);
-			if (!dataUrl) throw new Error(ko("The shot renderer is not ready", "샷 렌더러가 아직 준비되지 않았어요"));
-			output[kind] = dataUrl;
-		}
-		return output;
+	async function renderPassDataUrls(kinds = ["depth", "normal"]) {
+		for (const kind of kinds) passFileName(kind);
+		const camera = sessionShotCamera(WORLD.cameraFar);
+		if (!camera) throw new Error(ko("The shot renderer is not ready", "샷 렌더러가 아직 준비되지 않았어요"));
+		const still = { frame: tlFrameRef.current, camera, width: shotOutput.width, height: shotOutput.height, toon: toonLook };
+		const png = (buffer) => rowsToPng(buffer, shotOutput.width, shotOutput.height);
+		return withCapture(null, async (held) => {
+			const output = {};
+			for (const kind of kinds) {
+				const pass = async (options = {}) => (await held.draw({ ...still, pass: kind, depthCurve: options.depthCurve, depthRange: options.depthRange })).data;
+				const dataUrl = kind === "depth" ? await depthStill(pass, shotOutput, png) : png(await pass());
+				if (!dataUrl) throw new Error(ko("The shot renderer is not ready", "샷 렌더러가 아직 준비되지 않았어요"));
+				output[kind] = dataUrl;
+			}
+			return output;
+		});
 	}
 
 	// One shot as a picture: its first frame through the offscreen capture rig,
@@ -3256,7 +3308,7 @@ export default function App() {
 			setToast(ko("Composing the storyboard…", "스토리보드 구성 중…"));
 			const cells = [];
 			for (const [index, entry] of shots.entries()) {
-				const dataUrl = capturePanelThumbnail(entry);
+				const dataUrl = await capturePanelThumbnail(entry);
 				const meta = packMetaForShot(entry, index);
 				cells.push({
 					title: storyboardLine(`${index + 1}. ${entry.name}`),
@@ -3314,9 +3366,15 @@ export default function App() {
 	}
 
 	function captureCurrentFraming() {
-		syncShotCameraFromKernel();
-		const cam = shotCamRef.current;
-		const pos = cam ? cam.position : cameraPos;
+		// the shot camera as the viewport's session holds it now; the page's look angles follow it
+		const source = globalThis.__cozyclayKernelView?.camera("shot");
+		let pos = cameraPos;
+		if (source) {
+			const [x, y, z] = source.position.toArray();
+			pos = { x, y, z };
+			const angles = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().fromArray(source.quaternion.toArray()), "YXZ");
+			look.current.yaw = angles.y; look.current.pitch = angles.x; look.current.roll = angles.z;
+		}
 		return captureFraming({ pos: { x: pos.x, y: pos.y, z: pos.z }, yaw: look.current.yaw, pitch: look.current.pitch, fovDeg, rollDeg: ((look.current.roll ?? 0) * 180) / Math.PI });
 	}
 
@@ -3539,7 +3597,7 @@ export default function App() {
 				for (const byte of pack.bytes) binary += String.fromCharCode(byte);
 				return { name: pack.name, entries: pack.entries.map((entry) => entry.name), byteLength: pack.bytes.byteLength, bytes: btoa(binary) };
 			},
-			renderPass: (kind) => appContext.live.state.renderPassDataUrls([kind])[kind],
+			renderPass: async (kind) => (await appContext.live.state.renderPassDataUrls([kind]))[kind],
 			// QA-only video export (#193): the Export menu's Video item without the
 			// download, so a headless run can assert that a keyless 40-frame static
 			// shot yields 40 frames. Same liveStateRef reasoning as captureMeta.
@@ -3759,7 +3817,15 @@ export default function App() {
 
 	/** Park the shot camera on a framing, read back an offscreen PNG, and put
 	    everything back before the next paint — the viewport never sees it. */
-	function captureFramingPng(framing, output = shotOutput) {
+	// The shot camera parked on a framing, drawn by the kernel (src/kernel/capture-kernel.js) from the page's document at the
+	// playhead: a PNG data URL at `output`. A framing's view offset (Pose mode's view) is drawn by the picture rig.
+	async function captureFramingPng(framing, output = shotOutput) {
+		if (framing.viewOffset) return captureFramingPngOnRig(framing, output);
+		const drawn = await withCapture(null, (held) => held.draw({ frame: tlFrameRef.current, camera: framingCamera(framing, WORLD.cameraFar), width: output.width, height: output.height, toon: toonLook }));
+		return rowsToPng(drawn.data, output.width, output.height);
+	}
+
+	function captureFramingPngOnRig(framing, output = shotOutput) {
 		const cam = shotCamRef.current;
 		if (!cam || !captureRef.current) return null;
 		const prev = { x: cam.position.x, y: cam.position.y, z: cam.position.z, yaw: look.current.yaw, pitch: look.current.pitch, roll: look.current.roll ?? 0, fov: cam.fov };
@@ -3860,7 +3926,7 @@ export default function App() {
 			if (node.userData.editorOverlay && node.visible) { node.visible = false; overlays.push(node); }
 		});
 		try {
-			const dataUrl = withPoseFadeLifted(propSyncRef.current, () => captureFramingPng(framing, shotOutput));
+			const dataUrl = withPoseFadeLifted(propSyncRef.current, () => captureFramingPngOnRig(framing, shotOutput));
 			return dataUrl ? { dataUrl, references: captureShotReferences() } : null;
 		} finally {
 			for (const node of overlays) node.visible = true;
@@ -3879,7 +3945,7 @@ export default function App() {
 		);
 	}
 
-	function generate() {
+	async function generate() {
 		const model = mode === "image" ? IMAGE_MODELS.find((m) => m.id === imageModel) : null;
 		// Generation follows the Camera Block owned by the Shot under the playhead.
 		// Keys use their authored endpoints; Follow/Rail use the deterministic
@@ -3920,15 +3986,15 @@ export default function App() {
 		let frame = null;
 		let frameB = null;
 		if (activeCamera.mode === "keys" && cameraKeys.length) {
-			frame = captureFramingPng(cameraKeys[0].framing);
-			frameB = cameraKeys.length > 1 ? captureFramingPng(cameraKeys[cameraKeys.length - 1].framing) : null;
+			frame = await captureFramingPng(cameraKeys[0].framing);
+			frameB = cameraKeys.length > 1 ? await captureFramingPng(cameraKeys[cameraKeys.length - 1].framing) : null;
 		} else if (framingA) {
-			frame = captureFramingPng(framingA);
-			frameB = framingB ? captureFramingPng(framingB) : null;
+			frame = await captureFramingPng(framingA);
+			frameB = framingB ? await captureFramingPng(framingB) : null;
 		} else {
-			syncShotCameraFromKernel();
-			const buffer = captureRef.current?.render();
-			frame = buffer ? bufferToPng(buffer) : null;
+			const camera = sessionShotCamera(WORLD.cameraFar);
+			const drawn = camera ? await withCapture(null, (held) => held.draw({ frame: tlFrameRef.current, camera, width: shotOutput.width, height: shotOutput.height, toon: toonLook })) : null;
+			frame = drawn ? rowsToPng(drawn.data, shotOutput.width, shotOutput.height) : null;
 		}
 		const nextResult = {
 			prompt,
@@ -4172,9 +4238,15 @@ export default function App() {
 	// What the AI video reference reads (src/ai-reference-export.js), for the Export menu and a host's reference video.
 	const aiReferenceApp = () => ({ shots, shotOutput, recRef, setToast, ko, tlFps, executeExportRequest, exportRequest, runShotExport, updateExportStatus, exportBoundary, saveExport, setAiReferenceAsk, characters, shotFramingAtFrame, cameraSubjectsAt, filmback, sceneCast: cameraSubjects.cast, captureShotFramePng });
 	const hostFocalAt = (frame) => fovToFocalMm(((shotFramingAtFrame(shotAtFrame(shots, frame), frame)?.fovDeg ?? fovDeg) * Math.PI) / 180, filmback.sensorId, filmback.aspectRatio);
-	useHostStagePictures(() => ({ ready: Boolean(captureRef.current && shotCamRef.current), busy: Boolean(recRef.current) || hostStageVideoBusy(), project: projectHandleRef.current?.hostToken ?? null, shots, fps: tlFps, frame: tlFrame, size: shotOutput, renderFrame: (frame) => withExportFrame(frame), renderView: () => { syncShotCameraFromKernel(); return captureRef.current?.render() ?? null; }, focalAt: hostFocalAt }));
+	// the pictures are drawn by the kernel (src/kernel/capture-kernel.js): a frame as the export draws it, the view through the
+	// shot camera as the viewport's session holds it
+	const kernelShotReady = () => Boolean(globalThis.__cozyclayKernelView?.camera("shot"));
+	useHostStagePictures(() => ({ ready: kernelShotReady(), busy: Boolean(recRef.current) || hostStageVideoBusy(), project: projectHandleRef.current?.hostToken ?? null, shots, fps: tlFps, frame: tlFrame, size: shotOutput,
+		renderFrame: async (frame) => (await withCapture(null, (held) => held.draw(exportFrameRequest(frame, shotOutput)))).data,
+		renderView: async () => { const camera = sessionShotCamera(WORLD.cameraFar); return camera ? (await withCapture(null, (held) => held.draw({ frame: tlFrameRef.current, camera, width: shotOutput.width, height: shotOutput.height, toon: toonLook }))).data : null; },
+		focalAt: hostFocalAt }));
 	// ...and its request for a video (src/host-stage-video.js): the range the video export records over the whole timeline.
-	useHostStageVideo(() => ({ ready: Boolean(captureRef.current && shotCamRef.current), busy: Boolean(recRef.current) || hostStagePicturesBusy(), project: projectHandleRef.current?.hostToken ?? null, shots, fps: TIMELINE_FPS, lastFrame: currentRecordFrameCount() - 1, size: shotOutput, focalAt: hostFocalAt, renderVideo: renderHostVideo }));
+	useHostStageVideo(() => ({ ready: kernelShotReady(), busy: Boolean(recRef.current) || hostStagePicturesBusy(), project: projectHandleRef.current?.hostToken ?? null, shots, fps: TIMELINE_FPS, lastFrame: currentRecordFrameCount() - 1, size: shotOutput, focalAt: hostFocalAt, renderVideo: renderHostVideo }));
 	appContext.updatePorts({
 		read: readStudioState, revision: sceneRevisionRef, bounds: studioBounds, commit: commitStudioDraft,
 		operate: operateStudio, undo: () => stepStudioHistory(false), redo: () => stepStudioHistory(true),
@@ -4188,7 +4260,7 @@ export default function App() {
 		// inspect({ data, width, height, camera }) runs while the scene still stands as that frame drew it
 		// (the cast's poses, every record's place), before the editor's own state is put back.
 		renderFrameBuffer: (frame, view = null, inspect = null) => {
-			const output = view?.output ?? (recRef.current?.capture ? recRef.current.request.context.output : shotOutput);
+			const output = view?.output ?? shotOutput;
 			const data = withExportFrame(frame, (view || inspect) && ((plate) => {
 				const drawn = view ? captureRef.current.renderView(view) : plate;
 				if (drawn) inspect?.({ data: drawn, width: output.width, height: output.height, camera: view ? null : shotCamRef.current });

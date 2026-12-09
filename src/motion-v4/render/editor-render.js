@@ -20,9 +20,9 @@ function checkCell(cell, i) {
 	if (cell.dots !== undefined && !Array.isArray(cell.dots)) bad("dots must be a list");
 }
 
-/** A copy of one cell's render at the tile size (the renderer may reuse its read-back buffer). */
-function shotOf(cell, tile, ports) {
-	const shot = ports.renderFrameBuffer(cell.frame, { eye: cell.eye, quaternion: cell.quaternion, fovDeg: cell.fovDeg, output: { width: tile.width, height: tile.height }, fade: cell.fade ?? [] });
+/** A copy of one cell's render at the tile size (the renderer may reuse its read-back buffer; it may answer later). */
+async function shotOf(cell, tile, ports) {
+	const shot = await ports.renderFrameBuffer(cell.frame, { eye: cell.eye, quaternion: cell.quaternion, fovDeg: cell.fovDeg, output: { width: tile.width, height: tile.height }, fade: cell.fade ?? [] });
 	if (!shot?.data) throw new Error(`v4_render: the renderer gave no pixels for frame ${cell.frame}.`);
 	if (shot.width === tile.width && shot.height === tile.height) return Uint8Array.from(shot.data);
 	return boxDownscaleRgba(shot.data, shot.width, shot.height, tile.width, tile.height);
@@ -33,7 +33,7 @@ function shotOf(cell, tile, ports) {
  * cells: [{ frame, eye, quaternion, fovDeg, label?, fade?, dots? } | null], at most 32, row-major;
  * null is an empty tile. Throws when the sheet would pass 2576 px on a side.
  */
-export function renderV4Sheet(args, ports) {
+export async function renderV4Sheet(args, ports) {
 	const t0 = now(), { tile, columns, cells } = args ?? {};
 	if (!Number.isInteger(tile?.width) || !Number.isInteger(tile?.height) || tile.width < 1 || tile.height < 1) throw new Error("v4_render: tile needs an integer width and height.");
 	if (!Number.isInteger(columns) || columns < 1) throw new Error("v4_render: columns must be an integer >= 1.");
@@ -42,16 +42,17 @@ export function renderV4Sheet(args, ports) {
 	const rows = Math.ceil(cells.length / columns);
 	if (tile.width * columns > MAX_SIDE || tile.height * rows > MAX_SIDE) throw new Error(`v4_render: a ${tile.width * columns}x${tile.height * rows} sheet passes ${MAX_SIDE} px on a side.`);
 	cells.forEach(checkCell);
-	const tiles = cells.map(cell => {
+	const tiles = [];
+	for (const cell of cells) tiles.push(await (async () => {
 		if (cell === null) return new Uint8Array(tile.width * tile.height * 4).map((_, i) => (i % 4 === 3 ? 255 : BLANK));
-		const data = shotOf(cell, tile, ports);
+		const data = await shotOf(cell, tile, ports);
 		if (cell.dots?.length) paintDots(data, tile.width, tile.height, cell.dots);
 		if (cell.label) {
 			const text = String(cell.label), scale = tile.width >= 300 && text.length * 12 + 4 <= tile.width ? 2 : 1;
 			paintLabel(data, tile.width, tile.height, 0, 0, text, { scale, bottomUp: true });
 		}
 		return data;
-	});
+	})());
 	const sheet = tileRgba(tiles, tile.width, tile.height, { columns, rows, bottomUp: true });
 	const dataUrl = ports.encodePng(sheet.data, sheet);
 	return { dataUrl, width: sheet.width, height: sheet.height, cells: cells.filter(Boolean).length, ms: Math.round(now() - t0) };

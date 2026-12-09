@@ -23,7 +23,7 @@ const source = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
 const parsed = parseSync("App.jsx", source, { lang: "jsx" });
 assert.deepEqual(parsed.errors, []);
 const app = parsed.program.body.find((node) => node.type === "ExportDefaultDeclaration").declaration;
-const names = ["dataUrlToBytes", "captureShotFramePng", "shotFramingAtFrame", "packMetaForShot", "buildShotKeyframePack", "shotIndexForPack", "exportKeyframePacks", "download"];
+const names = ["dataUrlToBytes", "captureShotFramePng", "captureDocument", "exportFrameRequest", "shotFramingAtFrame", "packMetaForShot", "buildShotKeyframePack", "shotIndexForPack", "exportKeyframePacks", "download"];
 const functions = names.map((name) => {
 	const node = app.body.body.find((node) => node.type === "FunctionDeclaration" && node.id.name === name);
 	assert.ok(node, `production function ${name} exists`);
@@ -99,6 +99,19 @@ function fixture() {
 				return { rgba: new Uint8Array(width * height * 4) };
 			} }),
 		}),
+		// the stills and render passes are drawn by the kernel (src/kernel/capture-kernel.js): each draw recorded
+		pageDocument: async () => JSON.stringify({ shots: deps.shots }),
+		openCapture: async (document) => ({ close() {}, probe: () => [], async draw(request) {
+			captures.push({ kernel: true, still: true, frame: request.frame, pass: request.pass ?? "color", view: request.view ?? "camera", document: document && JSON.parse(document) });
+			if (deps.renderError) throw deps.renderError;
+			const size = request.width * request.height * 4;
+			return { data: request.pass === "depth" && request.depthCurve === "ratio" ? new Uint16Array(size) : new Uint8Array(size), width: request.width, height: request.height };
+		} }),
+		async withCapture(document, use) { const held = await deps.openCapture(document); try { return await use(held); } finally { held.close(); } },
+		rowsToPng: (buffer) => `data:image/png;base64,${Buffer.from(buffer.buffer).toString("base64")}`,
+		framingCamera: (framing) => ({ position: [framing.pos.x, framing.pos.y, framing.pos.z], quaternion: [0, 0, 0, 1], fov: framing.fovDeg }),
+		sessionShotCamera: () => ({ position: [0, 1, 5], quaternion: [0, 0, 0, 1], fov: 35 }),
+		WORLD: { cameraFar: 100 }, SHOT_CAMERA_NEAR: 0.1, toonLook: true,
 		characters: [{ id: "cast", x: 2, y: 0, z: 3, rot: 30, scale: 1 }], characterViews: [], activeChar: { id: "cast" }, motion: null,
 		playbackScene: { frameCount: 360 }, shotOutput: { width: 2, height: 2 },
 		ikStateRef: { current: { keys: new Map(), tracked: new Set(), rig, chains: new Map() } },
@@ -286,7 +299,7 @@ const sized = fixture();
 await sized.api.exportShotVideo({ output: { width: 737, height: 416 } });
 assert.equal(sized.status.phase, "completed");
 assert.deepEqual([sized.encodes[0].width, sized.encodes[0].height], [736, 416], "the encoder takes the requested size, rounded to even");
-assert.deepEqual(sized.targets.map((target) => target.output), [{ width: 736, height: 416 }], "one capture target, made at the even size");
+assert.deepEqual(sized.targets, [], "no picture rig target: the kernel draws every frame");
 await sized.api.retryExport();
 assert.deepEqual([sized.encodes[1].width, sized.encodes[1].height], [736, 416], "retry keeps the requested size");
 const preset = fixture();
@@ -353,6 +366,7 @@ assert.equal(pack.downloads.filter((name) => name === firstPack).length, 1);
 assert.equal(pack.downloads.length, 2);
 assertPaired(pack, 2);
 assert.equal(pack.legacy.includes("export:video_succeeded"), false, "pack clip has no nested legacy video success");
+assert.ok(pack.captures.some((c) => c.still && c.view === "shot") && pack.captures.every((c) => c.kernel), "the pack's end frames are the kernel's stills through their shot");
 console.log("PASS partial all-shot handoff retries only remaining packs without nested attempts/downloads");
 
 const archiveCancel = fixture();

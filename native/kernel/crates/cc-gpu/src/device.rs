@@ -506,6 +506,26 @@ impl GpuRenderer {
 		Ok(crate::graph::color_texture(self, list, target)?.0)
 	}
 
+	/// A data pass of `render` drawn into a texture, not read back (the page reads it back with the browser's own
+	/// asynchronous map, as `color_texture`): `Output::Normal` (RGBA8, 4 bytes a pixel) or the depth pass with `ramp`
+	/// (`passes::depth_ramp`: RGBA8 sRGB, or RGBA half floats, 8 bytes a pixel, for the curve "ratio"). Rows in GL's
+	/// order. Answers the texture and its bytes per pixel. `Output::Color` is `color_texture`.
+	pub fn pass_texture(&mut self, list: &DrawList, target: Target, output: Output, ramp: Option<crate::passes::DepthRamp>) -> Result<(wgpu::Texture, u32), GpuError> {
+		if target.width == 0 || target.height == 0 {
+			return Err(GpuError(format!("a target of {} x {}", target.width, target.height)));
+		}
+		match output {
+			Output::Normal => self.draw_target(list, target, Mode::Normal),
+			Output::Depth => {
+				let near = match list.camera.projection {
+					Projection::Perspective { near, .. } | Projection::Orthographic { near, .. } => near as f64,
+				};
+				self.draw_target(list, target, Mode::Depth(ramp.unwrap_or_else(|| crate::passes::depth_ramp(Some(near), None, "ratio"))))
+			}
+			Output::Color => Ok((self.color_texture(list, target)?, 4)),
+		}
+	}
+
 	/// `draw` up to the resolved target (and its bytes per pixel), before the read-back.
 	fn draw_target(&mut self, list: &DrawList, target: Target, mode: Mode) -> Result<(wgpu::Texture, u32), GpuError> {
 		let s = self.draw_scene_mode(list, target, mode, None)?;

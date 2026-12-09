@@ -11,11 +11,11 @@
 //! The sculpt and made card pictures (`sculpt-thumb.js`, `made-thumb.js`) are `thumb_list` / `sculpt_thumb_list`:
 //! drawn natively and measured against the page's (`thumbs_check`); the page has no entry point for them yet.
 use crate::list::Report;
-use crate::picture::{export_camera, picture_draw, view_doc, Picture, Refused, View};
+use crate::picture::{export_camera, picture_draw_cam, view_doc, Picture, Refused, View};
 use cc_doc::json::Value;
 use cc_gpu::frame::{DrawList, PickId};
 use cc_view::scene::EditorShow;
-use cc_view::types::{Setup, ViewCams};
+use cc_view::types::{CamState, Setup, ViewCams};
 
 /// The word an exported frame's record carries (`export_last`, the page's QA hook `__cozyclayKernelExport`): only
 /// this file writes it.
@@ -35,12 +35,12 @@ fn has_flat_text(scene: &Value) -> bool {
 	scene.get("objects").and_then(Value::as_arr).is_some_and(|objects| objects.iter().any(|o| o.get("renderer").and_then(Value::as_str) == Some("text") && !cc_gpu::text::text_is_solid(&cc_gpu::text::stored_text(o))))
 }
 
-/// The scene object each item of the picture's draw belongs to, by pick id (cc-view numbers an item's pick from 1 in
-/// draw order; the binding keeps it on every item it makes from one). The same draw `picture_draw` makes.
-fn draw_owners(doc: &Value, picture: &Picture) -> Result<Vec<Value>, Refused> {
+/// The scene object each item of the picture's draw through `cam` belongs to, by pick id (cc-view numbers an item's
+/// pick from 1 in draw order; the binding keeps it on every item it makes from one). The same draw `picture_draw_cam`
+/// makes.
+pub fn draw_owners_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result<Vec<Value>, Refused> {
 	let vdoc = view_doc(doc);
 	let scene = vdoc.get("scene").filter(|s| !s.is_null()).ok_or_else(|| Refused::Invalid("the document has no scene".into()))?;
-	let cam = export_camera(scene, &picture.view, picture.frame, picture.width, picture.height)?;
 	let (w, h) = (picture.width as f64, picture.height as f64);
 	let setup = Setup { window: [w, h], dpr: 1.0, canvas: [0.0, 0.0, w, h], buffer: [w, h], main_pane: [0.0, 0.0, w, h], inset_pane: [0.0; 4], look_through_shot: true, frame_count: scene.path(&["shotDocument", "frameCount"]).and_then(Value::as_f64).unwrap_or(360.0) as u32 };
 	let cams = ViewCams { editor: cam.clone(), shot: cam, look_through_shot: true };
@@ -51,12 +51,20 @@ fn draw_owners(doc: &Value, picture: &Picture) -> Result<Vec<Value>, Refused> {
 /// One exported frame's draw list: the picture chain's list of `doc` (a project document) for `picture`, with the
 /// lettering of its text cards; and what the binding did, with the count of cards lettered.
 pub fn export_list(doc: &Value, picture: &Picture) -> Result<(DrawList, Report, usize), Refused> {
-	let (mut list, report) = picture_draw(doc, picture)?;
+	let vdoc = view_doc(doc);
+	let scene = vdoc.get("scene").filter(|s| !s.is_null()).ok_or_else(|| Refused::Invalid("the document has no scene".into()))?;
+	let cam = export_camera(scene, &picture.view, picture.frame, picture.width, picture.height)?;
+	export_list_cam(doc, picture, cam)
+}
+
+/// `export_list` through a camera the caller gives (`picture_draw_cam`).
+pub fn export_list_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result<(DrawList, Report, usize), Refused> {
+	let (mut list, report) = picture_draw_cam(doc, picture, cam.clone())?;
 	let vdoc = view_doc(doc);
 	let scene = vdoc.get("scene").cloned().unwrap_or(Value::Null);
 	let mut lettered = 0;
 	if has_flat_text(&scene) {
-		let owners = draw_owners(doc, picture)?;
+		let owners = draw_owners_cam(doc, picture, cam)?;
 		let objects = scene.get("objects").and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
 		let owner = |pick: PickId| -> Option<String> { owners.get((pick.0 as usize).checked_sub(1)?)?.get("sceneObjectId").and_then(Value::as_str).map(String::from) };
 		lettered = cc_gpu::graph::lettering::letter_cards(&mut list, &objects, &owner);
@@ -274,9 +282,9 @@ pub mod page {
 
 	thread_local! {
 		/// The export's own WebGPU device (the viewport's is `web.rs`'s): opened once, kept for the page's life.
-		static RENDERER: RefCell<Option<GpuRenderer>> = const { RefCell::new(None) };
+		pub(crate) static RENDERER: RefCell<Option<GpuRenderer>> = const { RefCell::new(None) };
 		/// Documents opened for export, by handle (a slot emptied when closed).
-		static DOCS: RefCell<Vec<Option<Value>>> = const { RefCell::new(Vec::new()) };
+		pub(crate) static DOCS: RefCell<Vec<Option<Value>>> = const { RefCell::new(Vec::new()) };
 		static LAST: RefCell<Value> = const { RefCell::new(Value::Null) };
 		static DEVICE: RefCell<Value> = const { RefCell::new(Value::Null) };
 	}
@@ -304,6 +312,17 @@ pub mod page {
 		DEVICE.with(|d| *d.borrow_mut() = answer.clone());
 		RENDERER.with(|r| *r.borrow_mut() = Some(GpuRenderer::new(gpu)));
 		Ok(answer.to_json())
+	}
+
+	/// Lets go of the export's WebGPU device (destroyed, with every texture and buffer still on it); the next
+	/// `export_start` opens a new one. The documents opened for export stay open. The page calls it when the device
+	/// draws nothing any more (a device the browser lost, as after running out of GPU memory).
+	#[wasm_bindgen]
+	pub fn export_reset() {
+		if let Some(renderer) = RENDERER.with(|r| r.borrow_mut().take()) {
+			renderer.gpu.device.destroy();
+		}
+		DEVICE.with(|d| *d.borrow_mut() = Value::Null);
 	}
 
 	/// Holds a project document (JSON text, as the project file writes it) for export; answers its handle.
@@ -342,8 +361,8 @@ pub mod page {
 	}
 
 	/// A buffer's map, awaited (the browser resolves it; nothing here polls the device).
-	struct Mapped {
-		state: Rc<RefCell<(Option<Result<(), wgpu::BufferAsyncError>>, Option<Waker>)>>,
+	pub(crate) struct Mapped {
+		pub(crate) state: Rc<RefCell<(Option<Result<(), wgpu::BufferAsyncError>>, Option<Waker>)>>,
 	}
 
 	impl Future for Mapped {
@@ -414,6 +433,10 @@ pub mod page {
 			}
 		}
 		buf.unmap();
+		// the browser frees a GPU object when it is destroyed or collected, not when wgpu drops it (its WebGPU backend
+		// does nothing on drop): a video's frames would each hold their memory until the page's collector runs
+		buf.destroy();
+		texture.destroy();
 		// the texture's rows are GL's (bottom first); an exported picture carries no overlay (the gizmo layer is off)
 		if !gl_rows {
 			cc_gpu::measure::flip_rows(&mut rgba, width, height);

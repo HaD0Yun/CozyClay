@@ -8,7 +8,8 @@
 // delete publish the new list. `openDb` is injectable for the node tests.
 import { deleteAsset, getAsset, listAssetIds, openAssetDb, putAsset } from "./scene-assets.js";
 import { isSculptAssetId, parseCard, readSculptCard, sculptCardFileName, sculptCardRecord, SCULPT_CARD_TYPE } from "./sculpt-shelf-file.js";
-import { renderSculptThumb } from "./sculpt-thumb.js";
+// the card picture is the kernel's (src/kernel/bind/export.js, thumb.rs), loaded when a card is saved
+const renderSculptThumb = (recipe) => import("./kernel/bind/export.js").then((module) => module.renderSculptThumb(recipe));
 import { saveExport } from "./export-workspace.js";
 import { ko } from "./locale.js";
 

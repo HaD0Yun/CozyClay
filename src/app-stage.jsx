@@ -65,7 +65,6 @@ export {
 	MCP_CAPTURE_W,
 	MCP_CAPTURE_H,
 	CaptureRig,
-	captureMcpFrame,
 } from "./stage-capture.jsx";
 export {
 	TIMELINE_FPS,
