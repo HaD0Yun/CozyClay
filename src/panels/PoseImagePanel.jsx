@@ -30,8 +30,11 @@ function poseImageErrorMessage(error) {
 
 async function generatePoseImage(capturePoseImage) {
 	const prompt = store.prompt.trim();
-	if (!prompt || store.busySince) return;
-	const shot = store.shot ?? capturePoseImage?.(store.source);
+	if (!prompt || store.busySince || store.capturing) return;
+	// the capture is the kernel's still (App.jsx capturePoseImage): a promise; a second Generate while it is drawn does nothing
+	store.capturing = true;
+	let shot;
+	try { shot = store.shot ?? await capturePoseImage?.(store.source); } finally { store.capturing = false; }
 	if (!shot) { setPoseImageState({ error: ko("The shot renderer is not ready yet.", "샷 렌더러가 아직 준비되지 않았어요.") }); return; }
 	const references = [
 		...shot.references,
@@ -70,7 +73,13 @@ export default function PoseImagePanel({ hidden, capturePoseImage }) {
 	}, [store.busySince]);
 
 	const { source, refs, prompt, shot, results, selected, busySince, error } = store;
-	const capture = (next = source) => setPoseImageState({ source: next, shot: capturePoseImage?.(next) ?? null });
+	// the source shows at once, the frame when the kernel's still is drawn; the last capture asked for wins
+	const capture = async (next = source) => {
+		const asked = (store.asked = (store.asked ?? 0) + 1);
+		setPoseImageState({ source: next });
+		const shot = (await capturePoseImage?.(next)) ?? null;
+		if (store.asked === asked) setPoseImageState({ shot });
+	};
 	const result = results[selected] ?? null;
 	const elapsed = busySince ? Math.max(0, Math.round((Date.now() - busySince) / 1000)) : 0;
 	const addFiles = async (files) => {

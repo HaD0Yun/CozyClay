@@ -196,6 +196,7 @@ import { buildZip } from "./zip-store.js";
 import { composeStoryboard } from "./storyboard.js";
 import { passFileName } from "./render-passes.js";
 import { captureMcpFrame as captureKernelFrame, framingCamera, openCapture, rowsToPng, sessionShotCamera, withCapture } from "./kernel/capture-kernel.js";
+import { drawPoseImage } from "./kernel/r-pose.js";
 import { pageDocument } from "./kernel/bind/export.js";
 // the shot camera's near plane (the depth ramp starts there)
 const SHOT_CAMERA_NEAR = 0.1;
@@ -208,7 +209,7 @@ import { contactGaps } from "./lowvis/studio/gaps.js";
 
 import { serializeOtio } from "./otio.js";
 import "./shell/mode.css";
-import { readPoseFadeOpacity, withPoseFadeLifted, writePoseFadeOpacity } from "./pose-fade.js";
+import { readPoseFadeOpacity, writePoseFadeOpacity } from "./pose-fade.js";
 import {
 	shotAtFrame,
 	shotIndexAtFrame,
@@ -2383,8 +2384,8 @@ export default function App() {
 	}, [appContext]);
 	kernelLayoutRef.current = { planZoom: workspaceLayout.planZoom };
 	// The three.js picture rig (src/viewport-three-mount.js), loaded after the first render. Only the synchronous
-	// renderFrameBuffer callers draw from it (captureRef): verify_result's lighting check, closeup and contact sheets, and
-	// Pose mode's image (capturePoseImage). Every other capture, pass, export and measure is the kernel's.
+	// renderFrameBuffer callers draw from it (captureRef): verify_result's lighting check, closeup and contact sheets.
+	// Every other capture, pass, export and measure is the kernel's, Pose mode's image included (src/kernel/r-pose.js).
 	const [threeRig, setThreeRig] = useState(null);
 	useEffect(() => {
 		let gone = false;
@@ -3816,51 +3817,11 @@ export default function App() {
 		return canvas.toDataURL("image/png");
 	}
 
-	/** Park the shot camera on a framing, read back an offscreen PNG, and put
-	    everything back before the next paint — the viewport never sees it. */
 	// The shot camera parked on a framing, drawn by the kernel (src/kernel/capture-kernel.js) from the page's document at the
-	// playhead: a PNG data URL at `output`. A framing's view offset (Pose mode's view) is drawn by the picture rig.
+	// playhead: a PNG data URL at `output`.
 	async function captureFramingPng(framing, output = shotOutput) {
-		if (framing.viewOffset) return captureFramingPngOnRig(framing, output);
 		const drawn = await withCapture(null, (held) => held.draw({ frame: tlFrameRef.current, camera: framingCamera(framing, WORLD.cameraFar), width: output.width, height: output.height, toon: toonLook }));
 		return rowsToPng(drawn.data, output.width, output.height);
-	}
-
-	function captureFramingPngOnRig(framing, output = shotOutput) {
-		const cam = shotCamRef.current;
-		if (!cam || !captureRef.current) return null;
-		const prev = { x: cam.position.x, y: cam.position.y, z: cam.position.z, yaw: look.current.yaw, pitch: look.current.pitch, roll: look.current.roll ?? 0, fov: cam.fov };
-		cam.position.set(framing.pos.x, framing.pos.y, framing.pos.z);
-		cam.rotation.order = "YXZ";
-		cam.rotation.set(framing.pitch, framing.yaw, ((framing.rollDeg ?? 0) * Math.PI) / 180);
-		cam.fov = framing.fovDeg;
-		const prevAspect = cam.aspect;
-		const offset = framing.viewOffset;
-		if (offset) {
-			cam.aspect = offset.fullWidth / offset.fullHeight;
-			cam.setViewOffset(offset.fullWidth, offset.fullHeight, offset.x, offset.y, offset.width, offset.height);
-		}
-		cam.updateProjectionMatrix();
-		const needsOwnTarget = output.width !== shotOutput.width || output.height !== shotOutput.height;
-		const capture = needsOwnTarget && typeof captureRef.current.createExportCapture === "function"
-			? captureRef.current.createExportCapture(output)
-			: captureRef.current;
-		try {
-			const buffer = capture.render();
-			return buffer ? bufferToPng(buffer, output) : null;
-		} finally {
-			if (needsOwnTarget) capture.dispose?.();
-			cam.position.set(prev.x, prev.y, prev.z);
-			cam.rotation.set(prev.pitch, prev.yaw, prev.roll);
-			look.current.yaw = prev.yaw;
-			look.current.pitch = prev.pitch;
-			cam.fov = prev.fov;
-			if (offset) {
-				cam.clearViewOffset();
-				cam.aspect = prevAspect;
-			}
-			cam.updateProjectionMatrix();
-		}
 	}
 
 	/** A live capture command's requested `output` size, or null to use its default. */
@@ -3884,54 +3845,18 @@ export default function App() {
 		return { dataUrl: canvas.toDataURL("image/png"), width: output.width, height: output.height, frame: live.timeline.currentFrame, shotId: live.activeShotId };
 	}
 
-	/** The canvas runs under the floating panels, so "what I see" is only the uncovered middle.
-	    Returns the largest centred `aspect` rectangle inside that region as a camera view offset. */
-	function visibleViewOffset(aspect) {
-		const canvas = document.querySelector(".viewport canvas");
-		if (!canvas) return null;
-		const box = canvas.getBoundingClientRect();
-		const edge = (selector, side) => {
-			const rect = document.querySelector(selector)?.getBoundingClientRect();
-			return rect && rect.width > 0 && rect.height > 0 ? rect[side] : null;
-		};
-		const left = Math.max(box.left, edge(".studio-left-column", "right") ?? box.left);
-		const right = Math.min(box.right, edge(".studio-right-column", "left") ?? box.right);
-		const top = Math.max(box.top, edge(".topbar", "bottom") ?? box.top);
-		const bottom = Math.min(box.bottom, edge(".studio-dock-slot", "top") ?? box.bottom);
-		if (right - left < 50 || bottom - top < 50) return null;
-		const width = Math.min(right - left, (bottom - top) * aspect);
-		const height = width / aspect;
-		return {
-			fullWidth: box.width, fullHeight: box.height,
-			x: (left + right) / 2 - width / 2 - box.left, y: (top + bottom) / 2 - height / 2 - box.top,
-			width, height,
-		};
-	}
-
-	/** Pose mode's image generation: the shot camera's view of the pose as it stands, at the
-	    delivery size, plus the scene's identity/environment references. The pose-mode object
-	    fade is lifted for this draw only (props are re-synced right after, so a demand frame loop keeps it), and editor
-	    overlays such as motion trails are hidden around it. */
-	function capturePoseImage(source = "view") {
-		const viewCam = source === "view" ? poserCamRef.current : null;
-		let framing = captureCurrentFraming();
-		if (viewCam) {
-			const dir = viewCam.getWorldDirection(new THREE.Vector3());
-			const pos = viewCam.getWorldPosition(new THREE.Vector3());
-			framing = captureFraming({ pos, yaw: Math.atan2(-dir.x, -dir.z), pitch: Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)), fovDeg: viewCam.fov });
-			framing.viewOffset = visibleViewOffset(shotOutput.width / shotOutput.height);
-		}
-		const scene = captureRef.current?.scene;
-		const overlays = [];
-		scene?.traverse((node) => {
-			if (node.userData.editorOverlay && node.visible) { node.visible = false; overlays.push(node); }
-		});
-		try {
-			const dataUrl = withPoseFadeLifted(propSyncRef.current, () => captureFramingPngOnRig(framing, shotOutput));
-			return dataUrl ? { dataUrl, references: captureShotReferences() } : null;
-		} finally {
-			for (const node of overlays) node.visible = true;
-		}
+	/** Pose mode's image generation: the shot camera's view of the pose as it stands, at the delivery size, drawn by the
+	    kernel from the page's document at the playhead (src/kernel/r-pose.js), plus the scene's identity and environment
+	    references. The document holds no Pose mode object fade and no editor overlay, so the still is the set as authored.
+	    "Current view" (`source` "view") was Pose mode's own camera on the three.js rig; no kernel page mounts that camera,
+	    so both sources draw the shot camera's framing, as the rig drew them on the kernel page. Answers a promise of
+	    { dataUrl, references }, or null when the kernel could not draw the still. */
+	async function capturePoseImage(source = "view") {
+		void source;
+		const framing = captureCurrentFraming();
+		const dataUrl = await drawPoseImage({ framing, frame: tlFrameRef.current, output: shotOutput, toon: toonLook, far: WORLD.cameraFar })
+			.catch((error) => { console.warn("Pose mode's image could not be drawn.", error); return null; });
+		return dataUrl ? { dataUrl, references: captureShotReferences() } : null;
 	}
 
 	function copyPrompt(prompt) {
@@ -4474,7 +4399,7 @@ export default function App() {
 						{/* The viewport: the kernel's canvas (src/kernel/view-shadow.js) drawn by its renderer. */}
 						<div ref={kernelHostRef} data-kernel-view-host="" style={KERNEL_HOST_STYLE} />
 						{/* The three.js picture rig: the stage off screen, with no editor furniture and no pointer, for the
-						    synchronous renderFrameBuffer callers (lighting check, closeup, contact sheets) and Pose mode's image.
+						    synchronous renderFrameBuffer callers (lighting check, closeup, contact sheets).
 						    The kernel's session moves the shot camera; the rig's copy follows it before each capture
 						    (syncShotCameraFromKernel). */}
 						{threeRig && (
