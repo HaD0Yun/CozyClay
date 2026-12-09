@@ -7,6 +7,7 @@ import { rig_points as rigPoints } from "./viewport/cc_viewport.js";
 
 let kernel = null;
 let reason = null;
+let calls = 0;
 
 try {
 	kernel = await loadViewWasm();
@@ -17,8 +18,12 @@ try {
 
 function rig(method, params) {
 	if (!kernel) throw new Error(reason ?? "the kernel's rig reads did not load");
+	calls++;
 	return kernel.view(method, params);
 }
+
+/** Whether the rig reads are answered by the kernel, how many calls it answered, and why not. */
+export const rigKernelState = () => ({ kernel: Boolean(kernel), sign: kernel ? "kernel-rig-reads" : null, reason, calls });
 
 /** The shipped rig file of `model` (x-bot-tpose.json's bones, landmarks and tips) as its JSON value, or null for any other model. */
 export const rigFile = model => rig("rig.file", { model });
@@ -59,6 +64,7 @@ export function fkPoints(sk, quats, hips) {
 	if (!kernel) throw new Error(reason ?? "the kernel's rig reads did not load");
 	const flat = new Float64Array(quats.length * 4);
 	quats.forEach((q, j) => flat.set(q, j * 4));
+	calls++;
 	const out = rigPoints(sk.model, flat, Float64Array.from(hips)), P = [];
 	for (let j = 0; j * 4 < out.length; j++) if (out[j * 4] === 1) P[j] = [out[j * 4 + 1], out[j * 4 + 2], out[j * 4 + 3]];
 	return { P };

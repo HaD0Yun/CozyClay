@@ -643,3 +643,20 @@ and the session's fly frames have no delta), the framing commit a look-through f
   7 projects: the same frame counts by `kernel-export-cc-gpu`, 0 page errors.
 - Left by this deletion, not on the delete list: `lowvis/engine-m3/{author,scene}.js` and `specs/*.js` import only
   each other.
+
+## Old engine importers, third 2 of 3: the page's rig reads on the kernel
+
+- The viewport module answers the rig reads the page's plain modules made through `src/motion3`: `rig.skeleton`
+  (`skeletonFor`), `rig.fk` (`fk`, with `turns` the joints' quaternions by `quatFromMat`), `rig.register`
+  (`registerRig`), `rig.baked` (`applyBaked` as the writes it makes) and `rig.file` (the shipped rig files), over
+  cc-pose's ports (`cc-viewport/src/rig.rs`). `rig_points` (web.rs) is `fk`'s P without JSON, for readers that pose a
+  take once a frame. The page's glue is `src/kernel/rig-kernel.js` (loaded with the viewport module, synchronous).
+- Moved onto it: `camera-direction.js` (cast body points), `motion-v4/editor/install-action.js` (`motion.v4.install`,
+  the lowvis install), `domains/motion.js` (a take's merged fixes), `effects/attach-history.js`, `rig-model.js`,
+  `workflow/AgentHostedDemos.jsx`, `tools/motion3/extract-body.mjs`, `tools/tutorial/episodes/first-video.mjs`. The
+  take reads (`commands/elements/take-read.js`, the spec id) and the agent's object tracks (`studio-agent-motion.js`)
+  keep their few lines of take-format reading inline.
+- Registered rigs: an imported character's rig is registered by `character-rig.js` through `src/motion3`; until it
+  registers through `rig-kernel.js` `registerRig` as well, the kernel answers no skeleton for an imported model.
+- Measured on the 98 saved takes of the pose corpus: skeletons, rig files and registered rigs equal; `fk` P and R
+  equal on 28,680 of 28,680 frames; `applyBaked` equal on 588 of 588 patch sets; `quatFromMat` within 4.5e-16.
