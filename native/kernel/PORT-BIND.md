@@ -643,3 +643,23 @@ and the session's fly frames have no delta), the framing commit a look-through f
   7 projects: the same frame counts by `kernel-export-cc-gpu`, 0 page errors.
 - Left by this deletion, not on the delete list: `lowvis/engine-m3/{author,scene}.js` and `specs/*.js` import only
   each other.
+
+## Lane plan (round 024h): the plan is the Studio's plan diagram
+
+- `render { view: "plan" }`, `eval look=plan`, `frames { view: "plan" }` and `cozykernel video --view plan` draw
+  `src/plan-diagram.js` (`planDiagramLayout`, `drawPlanDiagram`: the picture behind `capture_plan_png` and
+  verify_result visual "plan"), ported one to one in `cc-viewport/src/tool_picture/plan_diagram.rs` (with
+  character-name.js `characterName`, studio-geometry-facts.js `shotCamera`, `primarySubjects`, `axisSubjects`,
+  `sideOfAxis`) and painted by `tool_picture/canvas.rs`, the few 2D canvas calls it makes, on the CPU. The state is
+  capturePlanPng's built from the document: the active scene's stored objects and cast, its shots, the frame, and the
+  frame's export camera (`picture.rs export_camera`) as the live shot camera under the playhead. The installed
+  pictures draw it (`cc-cli/src/pictures.rs draw_plans`, one frame a core), so a kernel without them refuses it as
+  before; the GPU device is not opened for a plan.
+- Deleted: the top view drawn on cc-gpu (`View::Plan`, `tool_picture::plan_camera`, its footprint fit and its
+  orthographic projection in `picture.rs`), the frame it was fitted to (`cc-kernel/src/plan.rs plan_frame`) and its
+  measure (`cc-cli/examples/plan-drawn.rs`). The page module's `picture` no longer takes `{ plan }`.
+- The kernel arm asks its plan at 1280 x 720 (`bin/agent/box-kernel-tools.mjs`), the size `capture_plan_png` draws.
+- Not ported: the occluder rows (`ports.bounds`, the page's posed bounds and the props' drawn solids). The JS stays:
+  `src/plan-diagram.js` is still imported by App.jsx `capturePlanPng`, which draws the page's own live state.
+- Measure: `cc-cli/examples/plan-diagram.rs` writes each corpus frame's picture and its canvas calls; the lane's notes
+  hold the recorder of the Studio's own captures and the comparison.
