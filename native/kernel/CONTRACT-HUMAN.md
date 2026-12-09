@@ -975,13 +975,14 @@ camera are unchanged). `render { view: "plan" }`, `eval look=plan`, `frames { vi
 metre labels, each shown object's footprint (largest first, a group's members in its hue) with its name, each shown
 person as a circle with its facing and its name, every shot camera's wedge (the current shot's filled, its label
 with the side of the action line), and the current shot's action line with its length; the legend. It is drawn from
-the records of the active scene: stored places (a take does not move a footprint or a circle), the shot under the
+the records of the active scene as the page holds them (a text record's footprint measured from its words): stored
+places (a take does not move a footprint or a circle), the shot under the
 frame as the current shot, the frame's export camera as that shot's camera (the page's live shot camera under the
 playhead), every other shot from its first key. The framing fits every footprint, person and camera with a 1.5 m
 margin, at least 6 m deep, at most 30 m across (then centred on the cast and cameras).
 
 What it does not draw that the Studio's does: the blocked sight lines (the occluder rows, which need the page's posed
-bounds of each subject). The text is set in the bundled typeface on the page font's advances (a browser's fonts are
+bounds of each subject and the props' drawn solids); its legend has no row for them. The text is set in the bundled typeface on the page font's advances (a browser's fonts are
 not the kernel's). The notMeasured rows and the human instruction no longer say that the plan draws parts, effects or
 figures: shot pictures, sheets and videos do. A kernel without installed pictures (WASM, the kernel's tests) still
 refuses the plan with UNSUPPORTED. See PORT-BIND.md, "Lane plan (round 024h)".

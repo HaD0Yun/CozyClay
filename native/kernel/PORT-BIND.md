@@ -659,7 +659,11 @@ and the session's fly frames have no delta), the framing commit a look-through f
   orthographic projection in `picture.rs`), the frame it was fitted to (`cc-kernel/src/plan.rs plan_frame`) and its
   measure (`cc-cli/examples/plan-drawn.rs`). The page module's `picture` no longer takes `{ plan }`.
 - The kernel arm asks its plan at 1280 x 720 (`bin/agent/box-kernel-tools.mjs`), the size `capture_plan_png` draws.
-- Not ported: the occluder rows (`ports.bounds`, the page's posed bounds and the props' drawn solids). The JS stays:
+- The objects are read as the page holds them once it opens the document in the one field the plan reads that the page
+  measures again: a text record's footprint (normalizeSceneObject -> text-record.js `textFields`).
+- Not ported: the occluder rows (`ports.bounds`, the page's posed bounds and the props' drawn solids); the legend has
+  no "blocked sight line" row (rule 7). cc-measure's own sight-line check (boxes) is no stand-in: on the frames
+  compared it agreed with the page on whether a frame has occluder rows less often than it disagreed. The JS stays:
   `src/plan-diagram.js` is still imported by App.jsx `capturePlanPng`, which draws the page's own live state.
 - Measure: `cc-cli/examples/plan-diagram.rs` writes each corpus frame's picture and its canvas calls; the lane's notes
   hold the recorder of the Studio's own captures and the comparison.
