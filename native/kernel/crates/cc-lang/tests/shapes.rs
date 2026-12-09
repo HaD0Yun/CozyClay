@@ -1,4 +1,4 @@
-//! sculpt() and edits() (CONTRACT-HUMAN.md 13): what the host is asked, what the record holds from the host's answer,
+//! sculpt() and edits() (CONTRACT-HUMAN.md 14): what the host is asked, what the record holds from the host's answer,
 //! where the words are no words, and what inspect writes. The host's answer here is written by hand: the measure of
 //! the objects lane runs the Studio's own functions on every recorded recipe.
 

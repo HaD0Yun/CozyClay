@@ -1,4 +1,4 @@
-//! Things that move over time, written into the fields the Studio already plays (CONTRACT.md 20):
+//! Things that move over time, written into the fields the Studio already plays (CONTRACT.md 21):
 //! - a thing's pins become its travel route, `path` (src/object-path.js): the points are its spot and each pin's
 //!   place, the average `speed` makes it arrive at its last pin's frame, and `timing.cuts` pin each pin's frame to
 //!   the distance of its place along the route (src/speed-envelope.js), so it is at each place at its frame. A wait

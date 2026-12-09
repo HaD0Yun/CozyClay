@@ -1,4 +1,4 @@
-//! Things that move over time (CONTRACT.md 20): what the words write into the document and what the eval tells.
+//! Things that move over time (CONTRACT.md 21): what the words write into the document and what the eval tells.
 //! The Studio's own reading of these documents is measured by fixtures-moving/measure.mjs.
 
 use cc_doc::model::{Document, Form};

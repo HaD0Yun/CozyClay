@@ -24,7 +24,7 @@ const sceneOf = doc => doc.scenes.scenes.find(s => s.id === doc.scenes.activeSce
 
 // --- the spec: the box kernel's text where the language is the same; no box people, no per-motion words ---
 {
-	// a person's pins are gone; a thing's pins (CONTRACT.md 20) are a thing's word
+	// a person's pins are gone; a thing's pins (CONTRACT.md 21) are a thing's word
 	for (const gone of ["| pin(frame, (x, z) or a thing, posture", "sit | lie", "box person", "Standing is 1.7 m tall"]) assert.equal(HUMAN_KERNEL_SPEC.includes(gone), false, `${gone} is not in a human project's language`);
 	for (const word of ["person(at=(x, z), face=deg, color=, scale=s)", "m = motion(", "timeline(frames)", "part(shape,"]) assert.ok(HUMAN_KERNEL_SPEC.includes(word), word);
 	const shared = t => t.split("\n").filter(l => /^(Scene script|  name = expr|  k = 2\.5|  expr \| op|  del\(name\)|Camera|  shot\(|Queries|Tools|  inspect|  tx\(|  render\()/.test(l));

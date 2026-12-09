@@ -453,7 +453,7 @@ fn prepared_recipe(name: &str, line: u32, prepared: Option<&[crate::human::Prepa
 	let recipe = answer.get("recipe").filter(|r| r.get("parts").and_then(Value::as_arr).is_some_and(|p| !p.is_empty() && p.len() <= MAX_PARTS)).cloned().ok_or_else(|| shape("\"recipe\" is { version, parts: [1 to 48 parts] }"))?;
 	let footprint = answer.get("footprint").filter(|f| f.get("width").and_then(Value::as_finite).is_some() && f.get("depth").and_then(Value::as_finite).is_some()).cloned().ok_or_else(|| shape("\"footprint\" is { width, depth }"))?;
 	let height = answer.get("height").and_then(Value::as_finite).ok_or_else(|| shape("\"height\" is a number"))?;
-	// what the Studio's tool answers of a whole recipe (CONTRACT-HUMAN.md 13): its parts, size and box check
+	// what the Studio's tool answers of a whole recipe (CONTRACT-HUMAN.md 14): its parts, size and box check
 	if let Some(said) = answer.get("said").and_then(Value::as_str) {
 		notes.notes.push(format!("{name}: {said}"));
 	}
@@ -489,7 +489,7 @@ fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, lin
 		let (width, depth, height) = standing_box(&parts);
 		(Value::obj(vec![("version", n(1.0)), ("parts", Value::Arr(parts))]), Value::obj(vec![("width", n(width)), ("depth", n(depth))]), height)
 	};
-	// a whole recipe is placed as the Studio's tool places it: as given, not to the centimetre (CONTRACT-HUMAN.md 13)
+	// a whole recipe is placed as the Studio's tool places it: as given, not to the centimetre (CONTRACT-HUMAN.md 14)
 	let scale = crate::run::shapes::scale_of(t);
 	let r2 = |v: f64| if scale.is_some() { v } else { round2(v) };
 	let x = notes.clamp(line, name, "x", r2(t.at[0]), -OBJECT_LIMIT, OBJECT_LIMIT)?;
@@ -1057,7 +1057,7 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 			people_moved = true;
 		}
 	}
-	// things that move over time and what goes with them: routes and carriers (crate::moving, CONTRACT.md 20)
+	// things that move over time and what goes with them: routes and carriers (crate::moving, CONTRACT.md 21)
 	let bound: Vec<(String, String)> = block.ids.iter().map(|(n, _, id, _)| (n.clone(), id.clone())).collect();
 	crate::moving::apply(doc, &bound, &run, &state, &run.touched, probe, &mut notes)?;
 	// motion asked in words (a human project): no record, an ask in the kernel block that the host answers

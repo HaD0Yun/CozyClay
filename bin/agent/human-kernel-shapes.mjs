@@ -1,4 +1,4 @@
-// The host's side of a whole recipe in a human project on the scene kernel (CONTRACT-HUMAN.md 13): what the Studio's
+// The host's side of a whole recipe in a human project on the scene kernel (CONTRACT-HUMAN.md 14): what the Studio's
 // agent reads of the Studio's sculpt tool, taken from the Studio's own texts at run time and changed only where a tool
 // name or a way of calling differs on the kernel (root rule 2: no advice of its own), and where a sentence would claim
 // what the kernel arm does not do (rule 7: no close-up picture is drawn here). The recipe itself is made by the kernel

@@ -199,7 +199,6 @@ dependencies = [
  "cc-body",
  "cc-doc",
  "cc-motion",
- "libm",
 ]
 
 [[package]]

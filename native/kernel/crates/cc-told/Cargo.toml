@@ -10,4 +10,3 @@ publish.workspace = true
 cc-doc = { workspace = true }
 cc-body = { workspace = true }
 cc-motion = { workspace = true }
-libm = { workspace = true }

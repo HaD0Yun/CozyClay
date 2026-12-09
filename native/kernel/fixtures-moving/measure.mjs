@@ -1,4 +1,4 @@
-// Things that move over time (CONTRACT.md 20), measured on generated scripts against the Studio's own code.
+// Things that move over time (CONTRACT.md 21), measured on generated scripts against the Studio's own code.
 //   node native/kernel/fixtures-moving/measure.mjs <cozykernel binary> [--out summary.json] [--cases cases.json]
 // (from the repository root, node_modules installed). Every word alone and with every word it meets, values at both
 // ends of their ranges. Per script that should run:
