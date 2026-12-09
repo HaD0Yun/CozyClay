@@ -60,3 +60,11 @@ The picture measure is the box's stills measure against the JS reference (024d p
 690 stills against the JS: 616 pass (base 600), mean of means 0.542 (base 0.974), 559 frames closer, 3 farther (all
 still passing), 0 base passes lost. Of the 16 other-device frames, 15 pass; 67767de3 toon-f119 does not (above).
 Export overlays: 152 of 152 physics shows draw the session's overlay in the export list (3,748 items).
+
+## Review
+
+No code changed. The 3 farther frames (5e442376 toon f0, f239, f479; mean 0.31 to 0.56, all passing) come from the
+half-float scene target, not from the effects' tone (the document has no effect): with that one line taken out they
+return to 0.31 to 0.34. The blue channel is 1 higher than the JS on 17 % of the pixels. Kept, as the same target
+brings 559 frames closer. The contact sheets drawn by the hidden three.js rig (`ports.renderFrameBuffer`) still draw
+no physics overlay; they get it once they draw through the kernel capture, which hands the overlay setting over.
