@@ -5,7 +5,9 @@
 // and take edits are shown in the page's motion store as one undoable page edit. The handles are the viewport
 // module's (crate cc-viewport, pose.rs: `pose.*` methods): it routes the pointer in Pose mode, draws the handles
 // and the posed rig, and hands a finished drag's solves here. The React panels stay; their buttons call the
-// controls this module puts on `appContext.poseKernel`.
+// controls this module puts on `appContext.poseKernel`. The motion domain's other page operations (the finger panel,
+// Auto Pose's write, the range pin panel, the timeline's key move) go the same way (pose-rest): domains/motion.js
+// useMotion hands them here when the kernel runs Pose mode.
 import { fixModeOn } from "../motion/fix-door.js";
 import { ko } from "../locale.js";
 import { activeScene } from "./kernel-doc.js";
@@ -29,8 +31,17 @@ export function installPoseKernel({ appContext, kernel, view, doc = null, repain
 	};
 	const bridge = () => appContext.sceneKernel ?? globalThis.__cozyclayKernel?.bridge ?? null;
 	const notify = message => appContext.notify?.(message);
-	// a text the kernel tells is [en, ko, zh]: the page's language picks one, as the JS's ko() at the notify
-	const say = (texts) => notify(Array.isArray(texts) ? ko(texts[0], texts[1], texts[2]) : String(texts ?? ""));
+	// a text the kernel tells is [en, ko, zh]: the page's language picks one, as the JS's ko() at the notify (a null zh:
+	// the page's own table, as ko() without a Chinese text)
+	const say = (texts) => notify(Array.isArray(texts) ? ko(texts[0], texts[1], texts[2] ?? undefined) : String(texts ?? ""));
+	// a key moved along the timeline waits for the pointer to come up, as the JS's gesture transaction did
+	let held = false, moving = null; // moving: { origin, to, active } while a key drag is open
+	const press = () => { held = true; };
+	const lift = event => { held = false; if (moving) controls.moveKeyEnd(event?.type === "pointercancel"); };
+	const escape = event => { if (event.key === "Escape" && moving) controls.moveKeyEnd(true); };
+	globalThis.window?.addEventListener?.("pointerdown", press, true);
+	for (const name of ["pointerup", "pointercancel", "blur"]) globalThis.window?.addEventListener?.(name, lift);
+	globalThis.window?.addEventListener?.("keydown", escape);
 
 	/** The kernel scene's characters' IK edits and take edits in the page's motion store, as one page edit. */
 	function showLayers(scene, changed) {
@@ -169,6 +180,72 @@ export function installPoseKernel({ appContext, kernel, view, doc = null, repain
 			const { active, frame } = at();
 			return run({ drag: { solves: [], after: [{ breakdown: weight }] }, active, frame });
 		},
+		/** The finger panel's bends (`{ kind: "finger", track, curl }`, a slider's last value per finger), as one drag. */
+		fingers(solves) {
+			return solves?.length ? controls.finishDrag(solves) : null;
+		},
+		/** Auto Pose's answer (`[{ name, quaternion, position }]`, the bones it writes) as one drag of every track it keys. */
+		poser(bones) {
+			return controls.finishDrag([{ kind: "poser", bones }]);
+		},
+		/** The range pin panel's Apply (applyRangePinDraft): the receipt's output holds the preview and the selection. */
+		rangePin(draft) {
+			const { active, frame } = at();
+			return run({ drag: { solves: [], fixMode: fixModeOn(), after: [{ rangePin: draft }] }, active, frame });
+		},
+		/** The range pin panel's preview (previewRangePinDraft): conflicts, overlap and where the target is. Edits nothing. */
+		previewRangePin(draft) {
+			const { active, frame } = at(), b = bridge();
+			if (!b) return null;
+			const answer = b.call("pose", { drag: { solves: [], fixMode: fixModeOn(), after: [{ rangePinPreview: draft }] }, active, frame });
+			return answer?.receipt?.output?.rangePinPreview ?? null;
+		},
+		/** The range pin panel's delete (deleteRangePin). */
+		removePin(pinId) {
+			const { active, frame } = at();
+			return run({ drag: { solves: [], fixMode: fixModeOn(), after: [{ removePin: pinId }] }, active, frame });
+		},
+		/**
+		 * The timeline's key move (ikMoveKeyframe(from, to)): false when refused (the kernel told why). While a pointer is
+		 * down the moves of one drag are one gesture of the kernel, committed when the pointer comes up.
+		 */
+		moveKey(from, to) {
+			const active = at().active, frame = at().frame, b = bridge();
+			if (!b) return false;
+			const drag = (a, z) => ({ drag: { solves: [], after: a === z ? [] : [{ moveKey: [a, z] }] }, active, frame });
+			const refusedBy = answer => (answer?.receipt?.output?.told ?? []).length > 0 && !answer?.changed?.length;
+			if (!held) {
+				return !refusedBy(run({ drag: { solves: [], after: [{ moveKey: [from, to] }] }, active, frame }));
+			}
+			if (!moving) {
+				if (pending) controls.cancelPending(); // a key move changes the layer the preview was made on
+				b.call("pose", { gesture: "begin" });
+				moving = { origin: from, to: from, active };
+			}
+			// the drag so far, from where the key was: back on its own frame it is no move
+			const answer = b.call("pose", { gesture: "update", ...drag(moving.origin, to) });
+			if (to !== moving.origin && refusedBy(answer)) {
+				for (const t of answer.receipt.output.told) say(t);
+				// the gesture keeps the last move that went through
+				b.call("pose", { gesture: "update", ...drag(moving.origin, moving.to) });
+				return false;
+			}
+			moving.to = to;
+			return true;
+		},
+		/** The key drag's end: its move committed as one kernel transaction (cancel: dropped). */
+		moveKeyEnd(cancel = false) {
+			if (!moving) return false;
+			const b = bridge(), done = moving;
+			moving = null;
+			if (cancel || done.to === done.origin) { try { b?.call("pose", { gesture: "cancel" }); } catch { /* nothing open */ } return false; }
+			b.edit("pose", { gesture: "commit" });
+			const scene = activeScene(b.document());
+			showLayers(scene, [done.active]);
+			if (doc) doc({ activeSceneId: scene?.id ?? null, scene });
+			sync();
+			return true;
+		},
 		/** A motion bus action (ik.removeKey, ik.moveKey, motion.rangePin.apply, ...) on the kernel. */
 		action(id, args = {}) {
 			const { active, frame } = at();
@@ -178,6 +255,9 @@ export function installPoseKernel({ appContext, kernel, view, doc = null, repain
 	};
 	return () => {
 		stopSettled?.();
+		globalThis.window?.removeEventListener?.("pointerdown", press, true);
+		for (const name of ["pointerup", "pointercancel", "blur"]) globalThis.window?.removeEventListener?.(name, lift);
+		globalThis.window?.removeEventListener?.("keydown", escape);
 		if (mode) try { kernel.view("pose.close", { view }); } catch { /* the module went with the page */ }
 		mode = null;
 		if (appContext.poseKernel === controls) delete appContext.poseKernel;

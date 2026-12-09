@@ -480,3 +480,45 @@ reference for a kernel-view overlay, which `motion.physicsOverlay` still sets).
 After review: `motion/ik.js` `ikControlIsExposed` went too (its only page caller was `motion/ik-exposure.js`; ported as
 `m/motion_ik.rs` `ik_control_is_exposed`, its JS samples kept in the pose traces), with its three checks in
 `test/ik/verify-ik.mjs`; comments naming the deleted components were reworded.
+
+## pose-rest: the motion domain's last page operations on the kernel (2026-12-09, Mac arm64, cargo -j 2, release)
+
+After page-pose, four page operations still ran on the JS motion domain (`src/domains/motion.js` useMotion): the
+finger panel's bends, Auto Pose's hand-over, the range pin panel and the timeline's key move. They now run as the
+kernel's `pose` method in its drag form (CONTRACT.md 24), on the Editor of `bind/session.rs`:
+
+- `src/bind/rest.rs` (new): fingersOf and solveFingerGesture on the live rig's fingers (pose-rig's typed
+  `solve_finger_gesture_rig`; before, the bound lanes answered with the "waits" stub); Auto Pose's write
+  (rig-bridge.js write: findBone by name, the locals set, the world matrices updated) and the tracks it keys
+  (`POSER_KEY_TRACKS`); the panel presses (`Control`: applyRangePinDraft, previewRangePinDraft, deleteRangePin,
+  ikMoveKeyframe of the already ported controller in `m/domains_motion.rs`); the toasts the domain gives
+  (`appContext.notify`) kept with the Korean and Chinese texts they were picked from (`pick` / `notify`).
+- `bind/session.rs`: solve payloads `Curl` and `Bones`, `After::Control`, the receipt's `rangePinPreview` and
+  `rangePinSelection`, DocHost's ko and notify through `rest`; a drag of key moves alone does not open Pose mode.
+  `bind/drag.rs`: the fix island's toast is told once (through the host). `bind/lanes.rs`: the two finger calls bound.
+- `src/kernel/pose-kernel.js`: `fingers`, `poser`, `rangePin`, `previewRangePin`, `removePin`, `moveKey` (one kernel
+  gesture per pointer drag on the timeline, committed when the pointer comes up), `moveKeyEnd`.
+- `src/domains/motion.js` useMotion: the finger solves wait for the slider's release and go to the kernel; the range
+  pin panel, the key move and `ikPoserWrite(bones)` (new: the Auto Pose hand-over) call the kernel only; their JS
+  bodies are deleted (below).
+
+Measure (`024g/notes-pose-rest/tools/rest-check.mjs`): the 64 saved projects of `024e/corpus/pose/projects`, the JS
+reference page (tree `22cbeb65`) against the kernel page, the same calls of useMotion's functions (finger fist preset,
+a recorded Auto Pose answer from `test/fixtures/poser/ybot-goldens.json`, range pin Apply / preview / delete, one key
+move, a pointer gesture of three moves, one undo): 576 steps, 534 the same. Of the 42 others: 21 on the 4 projects
+whose active character is a capsule figure (Pose mode refused, the panels unreachable), 11 toast captures alone whose
+timing differs (a repeated toast does not restart its 2.2 s timer, the kernel steps are slower), 8 on one project whose
+page kernel was not open yet at the first step (`The scene kernel is not running in this page.`), 2 undos on two
+large documents whose kernel history restarts after every edit (scene-kernel.js keepJournal). Detail:
+`024g/fix-pose-rest-diff.md`. Unchanged: recorded actions 733 / 733 (`--test sessions`), drag steps 566 / 584
+(`cc-viewport --test pose_drags`).
+
+Deleted (JS the kernel replaced, no other importer): useMotion's range pin capture, preview, apply and delete bodies
+(`rangePinObjectWorldMatrix`, `rangePinApplyFrame`, `captureRangePinTargetForDraft`), its JS key move, the JS finger
+and Auto Pose branches of `ikSolve`; `motion/fingers.js` solveFingerGesture and solveFingerReach (and the reach test);
+`domains/motion/motion-range-pin-rules.js` rangePinConflictFrames, overlappingRangePin, rangePinOverlapMessage. Kept
+and why: `domains/motion.js` itself (the page's motion store, playback projection and the bus commands of
+`commands/motion.js` that the agent's tools call still run on it), `motion/range-pin.js` captureRangePinTarget (its
+test builds the pins `applyRangePin` is tested on; the bus path's bakeRangePin still runs applyRangePin), `src/motion3`
+(65 importers outside it, 53 under `src`; the motion domain is one of them), `COZYCLAY_MOTION_ENGINE=old` (read by
+`bin/agent/motion-engine.mjs`, `bin/cozyclay.mjs`, `src/lowvis/studio/figure.js`, cc-told).

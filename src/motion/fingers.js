@@ -135,33 +135,6 @@ export function fingerCurl(finger) {
 	return Math.min(1, shares.reduce((sum, value) => sum + value, 0) / shares.length);
 }
 
-/** Fingertip IK: cyclic coordinate descent over the three hinges toward `target`, inside each joint's limits. */
-export function solveFingerReach(finger, target, iterations = 20) {
-	const joint = new THREE.Vector3(), tip = new THREE.Vector3(), axis = new THREE.Vector3(), toTip = new THREE.Vector3(), toTarget = new THREE.Vector3();
-	for (let pass = 0; pass < iterations; pass += 1) {
-		for (let i = 2; i >= 0; i -= 1) {
-			const bone = finger.bones[i];
-			bone.getWorldPosition(joint);
-			fingerTip(finger, tip);
-			axis.copy(finger.axes[i]).applyQuaternion(bone.getWorldQuaternion(tmp.q)).normalize();
-			toTip.copy(tip).sub(joint).projectOnPlane(axis);
-			toTarget.copy(target).sub(joint).projectOnPlane(axis);
-			if (toTip.lengthSq() < 1e-12 || toTarget.lengthSq() < 1e-12) continue;
-			const delta = Math.atan2(toTip.clone().cross(toTarget).dot(axis), toTip.dot(toTarget));
-			setJointAngle(finger, i, jointAngle(finger, i) + delta);
-		}
-		if (fingerTip(finger, tip).distanceTo(target) < 1e-4) break;
-	}
-}
-
-// One pose-mode gesture on a finger: { curl } bends the whole finger (panel), a world point is the
-// fingertip's IK target. Every joint of the finger is keyed.
-export function solveFingerGesture(finger, target, touch) {
-	if (!finger) return;
-	if (typeof target?.curl === "number") solveFingerCurl(finger, target.curl); else solveFingerReach(finger, target);
-	for (const id of finger.trackIds) touch(id);
-}
-
 export const FINGER_PRESETS = {
 	open: { Thumb: 0, Index: 0, Middle: 0, Ring: 0, Pinky: 0 },
 	fist: { Thumb: 0.7, Index: 1, Middle: 1, Ring: 1, Pinky: 1 },

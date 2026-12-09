@@ -617,9 +617,9 @@ impl FixHost for FixOver<'_> {
 			}
 		}
 	}
+	// the session's host keeps what is told (bind/rest.rs notify): one toast, told once
 	fn notify(&mut self, text: String) {
 		self.m.domain.host.notify(&text);
-		TOLD.with(|t| t.borrow_mut().push([text.clone(), text.clone(), text]));
 	}
 }
 

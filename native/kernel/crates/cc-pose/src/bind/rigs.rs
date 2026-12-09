@@ -28,6 +28,17 @@ pub(super) struct Live {
 	pub(super) clip: motion_ik::ClipPositions,
 }
 
+impl Live {
+	/// A finger resolveFingers found on this rig, by id.
+	pub(super) fn finger(&self, id: &str) -> Option<&motion_fingers::Finger> {
+		self.fingers.iter().find(|f| f.id == id)
+	}
+	/// The fingers as handles (the `fingers` Map `resolve` answers), in the order resolveFingers found them.
+	pub(super) fn fingers_handles(&self, id: &str) -> Vec<(TVal, TVal)> {
+		self.fingers.iter().map(|f| (js::s(&f.id), js::obj(vec![(KEY, js::s(id)), ("id", js::s(&f.id))]))).collect()
+	}
+}
+
 thread_local! {
 	static RIGS: RefCell<Vec<Live>> = const { RefCell::new(Vec::new()) };
 	/// The stage's figureBody (scenes.js): the body its rig characters' scales are of (None: the rig's own body).
