@@ -5,9 +5,10 @@
 //! The deck's shader (its grid lines, makeDeckMaterial) is the picture group's: here it is a Material::Program with
 //! the JS parameters.
 //!
-//! As measured on the JS page (picture group's code, not ported, its numbers carried): the fill and rim lights'
-//! targets stand at the lights themselves (stage-finish-surface.js under the toon finish), the key's target at the
-//! origin (never added to the scene); the scene's background reads as the flat sky colour.
+//! The fill and rim lights aim as the finish look sets them (stage-finish-surface.js `applySurfaceLook`,
+//! `aimFillLight`): under a look with bands (toon) their targets stand at the lights themselves (no direction), under
+//! any other look and with the look off at three's default target, the origin. The key's target is the origin (never
+//! added to the scene); the scene's background reads as the flat sky colour.
 
 use super::js::nullish;
 use super::three_geometry::plane_geometry;
@@ -151,8 +152,9 @@ fn light(kind: &'static str, color: Rgb, intensity: f64) -> LightNode {
 	LightNode { kind, color, intensity, ground: None, cast_shadow: false, distance: None, angle: None, penumbra: None, decay: None, target: None }
 }
 
-/// JS `StageLights`: hemisphere, ambient, the key (casts) and the two fill lights, in the scene root.
-pub fn stage_lights(graph: &mut Graph, stage: &Value, light_theme_ui: bool, grid: bool) {
+/// JS `StageLights`: hemisphere, ambient, the key (casts) and the two fill lights, in the scene root; `bands`: the
+/// finish look drawn over them has bands (stage-finish-surface.js `aimFillLight(light, flat)`).
+pub fn stage_lights(graph: &mut Graph, stage: &Value, light_theme_ui: bool, grid: bool, bands: bool) {
 	let lighting = nullish(stage.get("lighting"));
 	let key_raw = nullish(stage.get("keyLight"));
 	let look = stage_look(lighting, key_raw, light_theme_ui, grid);
@@ -174,7 +176,7 @@ pub fn stage_lights(graph: &mut Graph, stage: &Value, light_theme_ui: bool, grid
 	graph.add(root, Node { draws: super::three_object::Draws::Light(key), ..Node::group() }.at([k("x", 6.0), k("y", 9.0), k("z", 4.0)]));
 	for (c, p, i) in [("#eef2f4", [-6.0, 4.0, -4.0], look.fill), ("#ffffff", [2.0, 3.0, 9.0], look.rim)] {
 		let mut fill = light("DirectionalLight", col(c), i);
-		fill.target = Some(t::compose(p, [0.0, 0.0, 0.0, 1.0], [1.0; 3]));
+		fill.target = Some(if bands { t::compose(p, [0.0, 0.0, 0.0, 1.0], [1.0; 3]) } else { t::IDENTITY });
 		graph.add(root, Node { draws: super::three_object::Draws::Light(fill), ..Node::group() }.at(p));
 	}
 }

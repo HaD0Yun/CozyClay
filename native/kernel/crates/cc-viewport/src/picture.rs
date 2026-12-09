@@ -16,7 +16,7 @@ use cc_doc::json::Value;
 use cc_gpu::frame::{DrawList, Fog, Layer};
 use cc_view::camera::controls::update_world;
 use cc_view::camera::cuts::shot_at_frame;
-use cc_view::camera::shot_camera::{apply_sample, sample_camera_at, seed_shot_camera, shot_camera_follow, Placed, ShotScene};
+use cc_view::camera::shot_camera::{apply_sample, sample_camera_at, seed_shot_camera, shot_camera_follow, ShotScene};
 use cc_view::camera::three_math::perspective_projection;
 use cc_view::scene::EditorShow;
 use cc_view::types::{CamState, Setup, ViewCams};
@@ -96,17 +96,10 @@ fn camera_source<'a>(shots: &'a [Value], view: &View, frame: u32) -> Result<(&'a
 	}
 }
 
-/// The shot envelope with the cast where it stands at each frame, as the Studio session reads it (cc-view
-/// page/session.rs `shot_scene`: root-path.js `placementAt` for x, z and the heading, the row's own y).
+/// The shot envelope with the cast where its takes, placements, routes and carries put it at each frame, as the
+/// Studio session reads it (cc-view `stage_canvas_rigs::playback_shot_scene`, App.jsx `playbackScene`).
 pub fn shot_scene(scene: &Value) -> ShotScene {
-	ShotScene::with_placement(scene, &|row, frame| {
-		let p = cc_view::scene::root_path::placement_at(row, frame);
-		let y = match row.get("y") {
-			None | Some(Value::Null) => 0.0,
-			Some(v) => v.as_f64().unwrap_or(f64::NAN),
-		};
-		Placed { x: p.x, y, z: p.z, rot: p.rot }
-	})
+	cc_view::camera::stage_canvas_rigs::playback_shot_scene(scene)
 }
 
 /// The export camera of `frame` at the output's aspect: the shot sampled in its own mode, applied to the shot camera
