@@ -128,8 +128,8 @@ fn view_of(editor: &Value) -> Option<View> {
 }
 
 /// The drag's solves from the step's events through Pose mode (None: the events made no drag).
-fn solves_of(root: &Value, setup: PoseSetup, focus: Option<String>, view: &View, events: &[Value]) -> (Option<Vec<Solve>>, Option<Value>) {
-	let mut pose = PoseMode::open(root, setup, focus);
+fn solves_of(root: &Value, setup: PoseSetup, focus: Option<String>, targets: Vec<(String, [f64; 3])>, view: &View, events: &[Value]) -> (Option<Vec<Solve>>, Option<Value>) {
+	let mut pose = PoseMode::open_with(root, setup, focus, targets);
 	let refused = pose.refused().cloned();
 	if std::env::var("CC_POSE_DEBUG").is_ok() {
 		for c in &pose.scene().controls {
@@ -199,7 +199,7 @@ fn pose_drags() {
 		let active_default = session.get("setup").and_then(|s| s.get("active")).and_then(Value::as_str).map(str::to_string);
 		let mut fix_mode = true;
 		// the Fix mode off drag in preview: its document, options and solves (the apply step runs it again)
-		let mut pending: Option<(Value, RunOptions, Vec<Solve>)> = None;
+		let mut pending: Option<(Value, RunOptions, Vec<Solve>, Vec<(String, [f64; 3])>)> = None;
 		for i in 1..steps.len() {
 			let (prev, step) = (&steps[i - 1], &steps[i]);
 			let kind = step.get("kind").and_then(Value::as_str).unwrap_or("");
@@ -220,9 +220,9 @@ fn pose_drags() {
 			let opts = RunOptions { active: editor.get("active").and_then(Value::as_str).map(str::to_string).or(active_default.clone()), frame };
 			let label = format!("{}{}", if name.contains("fixoff") { "fixoff " } else if name.contains("keys") { "keys " } else { "" }, kind);
 			let got = if kind == "apply" {
-				let Some((root, o, solves)) = pending.take() else { continue };
+				let Some((root, o, solves, targets)) = pending.take() else { continue };
 				let t0 = Instant::now();
-				let out = run_drag(&root, &Drag { solves, end: true, apply: true, fix_mode, after: Vec::new() }, &o);
+				let out = run_drag(&root, &Drag { solves, end: true, apply: true, fix_mode, after: Vec::new(), targets }, &o);
 				nanos += t0.elapsed().as_nanos();
 				timed += 1;
 				Ok(doc_of(out.root.as_ref().unwrap_or(&root)))
@@ -255,10 +255,18 @@ fn pose_drags() {
 					}
 				}
 				let t0 = Instant::now();
-				let (solves, refused) = solves_of(&root, PoseSetup { active: opts.active.clone(), frame: opts.frame, fix_mode }, focus, &view, events);
+				// the chain handles where the page held them: its Pose mode stayed open on this frame (editor.handles)
+				let targets: Vec<(String, [f64; 3])> = if editor.get("frame").and_then(Value::as_f64) == Some(frame) && editor.get("active").and_then(Value::as_str) == opts.active.as_deref() {
+					editor.get("handles").and_then(Value::as_obj).map(|o| o.iter().filter_map(|(k, v)| nums(Some(v)).filter(|n| n.len() == 3).map(|n| (k.clone(), [n[0], n[1], n[2]]))).collect()).unwrap_or_default()
+				} else {
+					Vec::new()
+				};
+				let (solves, refused) = solves_of(&root, PoseSetup { active: opts.active.clone(), frame: opts.frame, fix_mode }, focus, targets.clone(), &view, events);
+				// the key bar session's drag ends with K (its events' last key)
+				let k = events.iter().any(|e| e.get("type").and_then(Value::as_str) == Some("rawKeyDown") && e.get("code").and_then(Value::as_str) == Some("KeyK"));
 				match (solves, refused) {
 					(_, Some(r)) => Err(format!("Pose mode refused: {}", r.to_json().chars().take(160).collect::<String>())),
-					(None, None) => {
+					(None, None) if !k => {
 						if std::env::var("CC_POSE_DEBUG").is_ok() {
 							println!("DEBUG {name} step {i}: no drag");
 						}
@@ -266,18 +274,17 @@ fn pose_drags() {
 						timed += 1;
 						Ok(doc_of(&root))
 					}
-					(Some(solves), None) => {
+					(solves, None) => {
+						let solves = solves.unwrap_or_default();
 						if std::env::var("CC_POSE_DEBUG").is_ok() {
 							println!("DEBUG {name} step {i}: {} solves, first {:?}", solves.len(), solves.first().map(|s| s.to_value().to_json()));
 						}
-						// the key bar session's drag ends with K (its events' last key)
-						let k = events.iter().any(|e| e.get("type").and_then(Value::as_str) == Some("rawKeyDown") && e.get("code").and_then(Value::as_str) == Some("KeyK"));
 						let after = if k { vec![After::Key] } else { Vec::new() };
-						let out = run_drag(&root, &Drag { solves: solves.clone(), end: true, apply: false, fix_mode, after }, &opts);
+						let out = run_drag(&root, &Drag { end: !solves.is_empty(), solves: solves.clone(), apply: false, fix_mode, after, targets: targets.clone() }, &opts);
 						nanos += t0.elapsed().as_nanos();
 						timed += 1;
-						if !fix_mode {
-							pending = Some((root.clone(), opts.clone(), solves));
+						if !fix_mode && !solves.is_empty() {
+							pending = Some((root.clone(), opts.clone(), solves, targets.clone()));
 						}
 						if out.receipt.get("ok").and_then(Value::as_bool) != Some(true) {
 							Err(format!("refused {}", out.receipt.to_json().chars().take(200).collect::<String>()))

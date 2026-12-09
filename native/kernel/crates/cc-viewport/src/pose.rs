@@ -54,6 +54,8 @@ pub struct PoseMode {
 	scene: HandleScene,
 	rig: Option<(Rig, IkRig)>,
 	drag: Vec<Solve>,
+	/// The live IK state's chain targets (where the chain handles sit).
+	targets: Vec<(String, [f64; 3])>,
 }
 
 fn solve_of(kind: ps::Kind, track: &str, payload: &ps::Payload, bypass: Option<bool>) -> Solve {
@@ -68,9 +70,19 @@ fn solve_of(kind: ps::Kind, track: &str, payload: &ps::Payload, bypass: Option<b
 impl PoseMode {
 	/// Pose mode on `root` (the project document) as `setup` says, the handles focused on `focus`.
 	pub fn open(root: &Value, setup: PoseSetup, focus: Option<String>) -> PoseMode {
-		let mut p = PoseMode { setup, root: root.clone(), editor: None, refused: None, handles: IkHandles::new(true, focus), scene: HandleScene::default(), rig: None, drag: Vec::new() };
+		PoseMode::open_with(root, setup, focus, Vec::new())
+	}
+
+	/// The same with the chain handles where a Pose mode already open on this frame held them (`targets`).
+	pub fn open_with(root: &Value, setup: PoseSetup, focus: Option<String>, targets: Vec<(String, [f64; 3])>) -> PoseMode {
+		let mut p = PoseMode { setup, root: root.clone(), editor: None, refused: None, handles: IkHandles::new(true, focus), scene: HandleScene::default(), rig: None, drag: Vec::new(), targets };
 		p.reopen();
 		p
+	}
+
+	/// The chain handles' targets (the live IK state's): what a drag starts from, carried while the playhead stays.
+	pub fn targets(&self) -> &[(String, [f64; 3])] {
+		&self.targets
 	}
 
 	/// The editor again on the document (after an edit the owner made, or a cancelled drag).
@@ -78,7 +90,7 @@ impl PoseMode {
 		self.editor = None;
 		self.drag.clear();
 		let opts = RunOptions { active: self.setup.active.clone(), frame: self.setup.frame };
-		match Editor::open(&self.root, &opts, self.setup.fix_mode) {
+		match Editor::open_with(&self.root, &opts, self.setup.fix_mode, &self.targets) {
 			Ok(e) => {
 				self.editor = Some(e);
 				self.refused = None;
@@ -113,10 +125,15 @@ impl PoseMode {
 		}
 		self.scene = scene;
 		self.rig = Some((rig, ik));
+		self.targets = targets;
 	}
 
 	/// The document changed (the owner committed an edit, the page loaded another): Pose mode on it.
 	pub fn set_document(&mut self, root: &Value, setup: PoseSetup) {
+		// a target is seeded on its effector again only when the playhead moves (App.jsx's re-seat effect)
+		if setup.frame != self.setup.frame || setup.active != self.setup.active {
+			self.targets.clear();
+		}
 		self.root = root.clone();
 		self.setup = setup;
 		self.reopen();

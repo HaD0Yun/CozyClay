@@ -424,6 +424,8 @@ pub struct Drag {
 	pub fix_mode: bool,
 	/// The key bar's presses after the drag, in order.
 	pub after: Vec<After>,
+	/// Where the page holds the chain handles (`Editor::open_with`); empty: seeded on the effectors.
+	pub targets: Vec<(String, [f64; 3])>,
 }
 
 /// A key bar press (shell/PoseKeyBar.jsx): K (key) keys the whole body as it stands at the playhead with where the
@@ -493,7 +495,13 @@ impl Drag {
 			}
 		}
 		let end = flag("end", !solves.is_empty());
-		Ok(Drag { solves, end, apply: flag("apply", false), fix_mode: flag("fixMode", true), after })
+		let mut targets = Vec::new();
+		if let Some(Value::Obj(t)) = v.get("targets") {
+			for (k, p) in t {
+				targets.push((k.clone(), nums::<3>(Some(p)).ok_or(format!("targets.{k} is a point"))?));
+			}
+		}
+		Ok(Drag { solves, end, apply: flag("apply", false), fix_mode: flag("fixMode", true), after, targets })
 	}
 }
 
@@ -567,10 +575,30 @@ impl Editor {
 	/// Pose mode on `root` at `opts` (active character, playhead) with Fix mode `fix_mode`; a refusal answers its
 	/// receipt.
 	pub fn open(root: &Value, opts: &RunOptions, fix_mode: bool) -> Result<Editor, Value> {
+		Editor::open_with(root, opts, fix_mode, &[])
+	}
+
+	/// The same, the chain handles where the page holds them (`targets`: the live IK state's targets of the Pose mode
+	/// the page has open; a target is seeded on the effector only when Pose mode opens or the playhead moves, so after
+	/// a drag a chain's handle stays where the drag clamped it).
+	pub fn open_with(root: &Value, opts: &RunOptions, fix_mode: bool, targets: &[(String, [f64; 3])]) -> Result<Editor, Value> {
 		super::drag::set_fix_mode(fix_mode);
 		let mut m = motion_of(root, opts).map_err(|e| refused(&e.code, &e.message))?;
 		let before = m.domain.read();
 		caught(|| open_pose_mode(&mut m))?;
+		if !targets.is_empty() {
+			let mut live = m.domain.live_ik();
+			if let TVal::Obj(f) = &mut live {
+				if let Some((_, map)) = f.iter_mut().find(|(k, _)| k == "targets") {
+					for (t, p) in targets {
+						if js::map_has(map, &js::s(t)) {
+							js::map_set(map, js::s(t), TVal::V3(*p));
+						}
+					}
+				}
+			}
+			m.domain.set_live_ik(live);
+		}
 		Ok(Editor { m, root: root.clone(), before })
 	}
 
@@ -690,7 +718,7 @@ impl Editor {
 /// Runs one Pose mode drag on the project document `root`: Pose mode opened on the active character at the
 /// playhead, every solve through the motion domain, then the drag's end and Apply range when asked (`Editor`).
 pub fn run_drag(root: &Value, drag: &Drag, opts: &RunOptions) -> Outcome {
-	let mut editor = match Editor::open(root, opts, drag.fix_mode) {
+	let mut editor = match Editor::open_with(root, opts, drag.fix_mode, &drag.targets) {
 		Ok(e) => e,
 		Err(receipt) => return Outcome { receipt, root: None, changed: Vec::new() },
 	};
