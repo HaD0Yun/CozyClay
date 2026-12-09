@@ -14,9 +14,10 @@ cc-doc = { workspace = true }
 cc-gpu = { workspace = true }
 cc-view = { workspace = true }
 cc-shape = { workspace = true }
-wgpu = { workspace = true }
 
-# The page's module (src/kernel/viewport/): the bindings wgpu's WebGPU backend already pulls in (PORT-FULL.md).
+# The page's module (src/kernel/viewport/): the bindings wgpu's WebGPU backend already pulls in (PORT-FULL.md). wgpu
+# itself is named only here: natively the crate draws through cc-gpu and never names a wgpu type.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+wgpu = { workspace = true }
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "=0.4.80"
