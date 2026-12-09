@@ -83,12 +83,10 @@ pub fn page_overlays_of(v: &Value) -> PageOverlays {
 }
 
 /// physics-overlay.jsx: the overlay is on SHOT_LAYER, so the export's capture camera (which drops only the gizmo
-/// layer) draws it, posed for the recorded frame (App.jsx applyExportFrame `syncPhysicsOverlays(frame)`); the top view
-/// never shows it. Its items are added to `list` after the scene's; answers how many.
+/// layer) draws it, posed for the recorded frame (App.jsx applyExportFrame `syncPhysicsOverlays(frame)`); the plan is
+/// the plan diagram (tool_picture/plan_diagram.rs) and never comes here. Its items are added to `list` after the
+/// scene's; answers how many.
 fn physics_overlay(list: &mut DrawList, vdoc: &Value, picture: &Picture) -> usize {
-	if matches!(picture.view, View::Plan(_)) {
-		return 0;
-	}
 	let Some(page) = PAGE_OVERLAYS.with(|p| p.borrow().clone()) else { return 0 };
 	let active = cc_view::page::overlays::active_in(vdoc, page.active.as_deref());
 	let Some((_, fragment, _)) = cc_view::page::overlays::physics_at(vdoc, active.as_deref(), picture.frame as f64, page.physics) else { return 0 };

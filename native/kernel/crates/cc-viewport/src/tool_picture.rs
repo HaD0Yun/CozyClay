@@ -39,7 +39,6 @@ pub struct Given {
 	pub only: Option<Vec<String>>,
 }
 
-
 /// The given camera at `frame`: the shot camera the frame is drawn through, put where `given` says.
 pub fn given_camera(scene: &Value, given: &Given, frame: u32, width: u32, height: u32) -> Result<CamState, crate::picture::Refused> {
 	let mut cam = export_camera(scene, &View::Timeline, frame, width, height)?;
@@ -56,8 +55,6 @@ pub fn given_camera(scene: &Value, given: &Given, frame: u32, width: u32, height
 	cam.projection = perspective_projection(given.fov_deg, aspect, cam.near, cam.far, cam.zoom, None).e;
 	update_world(&mut cam);
 	Ok(cam)
-}
-
 }
 
 /// `fade` and `only` of a given camera over the picture's list: an item's record by its pick (cc-view numbers an
