@@ -964,3 +964,76 @@ stage(preset=, keep=[...], keyLight=(x, y, z), intensity=, warmth=, color=, sky=
   so a scene word would be behaviour the page does not have); text objects; kits; imported files; rail and follow
   cameras; a key's ease; a person's hidden, model, subject and identity picture; grasp sockets; a shot caption and
   target model; the location picture; `collisionPolicy: avoid`.
+
+## 19 The shot camera of a frame no shot owns (lane dv-camera)
+
+Supersedes the camera sentence of `View::Timeline` in section 10b: a frame no shot owns, and a shot whose sample
+answers no camera (a shot without camera keys, or a rail or follow shot without a track there), are drawn through the shot camera of the page opened
+on the document (cc-view `shot_camera::opened_page_camera`: MoveRig, or the follow rig, at the opening playhead,
+frame 0, from ShotRig's seed; with no shot at all the seed itself). This is the camera the Studio's export leaves
+there (App.jsx `applyExportFrame`: `sampleAt(..).camera ?? context?.framing`, else the live shot camera untouched;
+the live camera of a page just opened stands where MoveRig put it at playhead 0). Measured: the export camera of the
+picture corpus 594 of 594 captures the same as the JS's drawn camera (was 593; the one was a frame past the last
+shot). A Studio whose playhead the user moved before exporting holds that frame's camera instead; no document stores
+a playhead, so the kernel takes the opened page's.
+
+## Lane plan (round 024h): the plan is the Studio's plan diagram
+
+Supersedes "Lane plan-picture: the plan drawn by the installed pictures" for the plan (the sheet, a shot and a given
+camera are unchanged). `render { view: "plan" }`, `eval look=plan`, `frames { view: "plan" }` and
+`cozykernel video --view plan` draw the picture the Studio's agent reads as its top view: `src/plan-diagram.js`
+(`capture_plan_png`, verify_result visual "plan"), ported one to one in
+`cc-viewport/src/tool_picture/plan_diagram.rs` and drawn on the CPU by `tool_picture/canvas.rs`: the grid with its
+metre labels, each shown object's footprint (largest first, a group's members in its hue) with its name, each shown
+person as a circle with its facing and its name, every shot camera's wedge (the current shot's filled, its label
+with the side of the action line), the current shot's action line with its length, and each blocked sight line (a
+subject of the current shot that props hide from its camera: a red line from the camera to the subject and the
+blocker's footprint outlined in red); the legend. It is drawn from
+the records of the active scene as the page holds them (a text record's footprint measured from its words): stored
+places (a take does not move a footprint or a circle), the shot under the
+frame as the current shot, the frame's export camera as that shot's camera (the page's live shot camera under the
+playhead), every other shot from its first key. The framing fits every footprint, person and camera with a 1.5 m
+margin, at least 6 m deep, at most 30 m across (then centred on the cast and cameras).
+
+The blocked sight lines are answered as the page answers them with its own `ports` (`tool_picture/plan_occlusion.rs`):
+a subject's posed bounds (a rig figure's posed rig, cc-measure page_rig.rs; a capsule figure's box; an object's box
+where its route or the bone it rides puts it) and the props' drawn solids (a sculpt's parts as cc-shape builds them, a
+round primitive's geometry; a loaded model hides by its box). The text is set in the bundled typeface on the page
+font's advances (a browser's fonts are not the kernel's). The notMeasured rows and the human instruction no longer say that the plan draws parts, effects or
+figures: shot pictures, sheets and videos do. A kernel without installed pictures (WASM, the kernel's tests) still
+refuses the plan with UNSUPPORTED. See PORT-BIND.md, "Lane plan (round 024h)".
+
+## 19 The frames a thing is shown on (lane lang, 024h)
+
+The page keeps when a record is shown in one place only: a person's installed take, as a `vis` track of the record
+(2.2: `spec.raw.objects.<id>.vis`, F bytes, 1 shown, 0 hidden), written by the motion install for a clip prop the
+writer hides on some frames (`src/lowvis/studio/install.js`, the prop's `shown`; `src/lowvis/engine-simple/prop-keys.js`
+shownAt) and read by `src/object-travel.js` trackShown, the effect simulation (an emitter emits nothing while hidden) and
+every picture. A human project gains one general word for it (`cc_lang::run::span_word`; in a box project it is no word):
+
+```
+t | shown(from, to)        t | shown(from=, to=)
+```
+
+- Any thing (a box, group, part, sculpt, effect or light): shown on the frames `from` to `to` (both included, whole
+  frames 0..28799, `from <= to`), hidden on the others; more `shown()` add spans. Refused at its line otherwise, on a
+  person, and on a member of a group or list. The spans ride in the thing's declared value (`look.shown`), never in its
+  record.
+- The record (`cc_lang::span_record`): the track of the thing in the take that holds it (the take whose track of it
+  the Studio reads, the last in scene order with one, as `objectTracksOf` lets a later take's track of an id replace an
+  earlier one's; else the first person's in scene order with a raw take): `{ pos, quat, vis }` beside a moving track,
+  `{ vis }` alone otherwise, none when every frame of the take is shown; a `{ vis }` track of it in any other take is
+  removed, a moving one is kept. The take's saved `scene` is made again from the scene's objects (`motionScene`, as
+  `motion.v4.install` saves it). The take keeps its `placement` and `takeId` (the page's install would write the row's
+  place now and a random id).
+- Written at every eval while the script declares spans and the take does not hold them, so the take a later motion
+  installs (which replaces the person's take whole) gets them at the next eval; a declaration that drops its spans
+  removes the track. With no person's take, nothing is stored and the eval says so.
+- The eval tells, for each name written: the shown frames, whose take holds them and its length, and what holds after
+  the take's last frame (the Studio holds that frame). `inspect` writes ` | shown(a, b)` after a written line (effect,
+  light, sculpt); a plain thing's line is its source, which carries it.
+- Measured (024h/fix-lang-diff.md): generated scripts against the page's own functions step by step, the cast rows byte
+  for byte; the Studio's trackShown of the reference over every frame; the kernel's shot pictures (cc-gpu) inside and
+  outside a span.
+- Supersedes, in section 18's "Not said" list, its first item (an object shown or hidden over a span of frames): the
+  word writes the page's own record for it, the take's track, and adds no field the page lacks.

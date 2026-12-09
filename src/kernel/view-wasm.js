@@ -3,7 +3,7 @@
 // device. It is instantiated on its own beside the document kernel (kernel-wasm.js), so the viewport's session never
 // shares memory or state with the document's owner. Loaded by the viewport's session
 // (view-shadow.js). Node (tools) reads the module from disk; there the GPU is not started and only `view.*` answers.
-import init, { initSync, call as moduleCall, paint as modulePaint, start_gpu as moduleStartGpu, last_paint as moduleLastPaint } from "./viewport/cc_viewport.js";
+import init, { initSync, call as moduleCall, paint as modulePaint, start_gpu as moduleStartGpu, last_paint as moduleLastPaint, asset_model as moduleAssetModel, asset_model_image as moduleAssetModelImage, asset_texels as moduleAssetTexels, asset_forget as moduleAssetForget, asset_report as moduleAssetReport } from "./viewport/cc_viewport.js";
 
 const url = new URL("./viewport/cc_viewport_bg.wasm", import.meta.url);
 let loading = null;
@@ -50,7 +50,7 @@ export async function viewModule(bytes) {
 }
 
 /**
- * The viewport module, loaded once: `{ call, view, startGpu, paint }`. `startGpu()` opens the WebGPU device (answers
+ * The viewport module, loaded once: `{ call, view, startGpu, paint, assets }`. `startGpu()` opens the WebGPU device (answers
  * what it is); `paint(view)` draws the session and answers `{ rgba, width, height, sign, report, skipped }`.
  */
 export function loadViewWasm(from = url) {
@@ -62,6 +62,14 @@ export function loadViewWasm(from = url) {
 		paint: async view => {
 			const rgba = await modulePaint(view);
 			return { rgba, ...JSON.parse(moduleLastPaint()) };
+		},
+		// the stored files the scene shows (sh-assets.js): model bytes, decoded pictures, what the module holds
+		assets: {
+			model: (id, type, bytes) => JSON.parse(moduleAssetModel(id, type, bytes)),
+			modelImage: (id, index) => moduleAssetModelImage(id, index),
+			texels: (id, image, width, height, rgba) => moduleAssetTexels(id, image, width, height, rgba),
+			forget: id => moduleAssetForget(id),
+			report: () => JSON.parse(moduleAssetReport()),
 		},
 	}));
 	loading.catch(() => { loading = null; });

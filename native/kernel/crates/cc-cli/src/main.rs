@@ -18,15 +18,15 @@
 //!       [--frames a,b,...] [--width w] [--height h] [--toon on|off]
 //!       a picture through a shot camera (shot, timeline) is the Studio's picture drawn on the GPU (src/pictures.rs:
 //!       the document through cc-view's draw list and cc-gpu's pass graph); --toon off is the Studio's toon look
-//!       switched off (a box project draws its plain look either way); each tile of a sheet is the same picture; the plan is the same picture from above.
+//!       switched off (a box project draws its plain look either way); each tile of a sheet is the same picture; the plan is the Studio's plan diagram (src/plan-diagram.js) drawn on the CPU.
 //!       --view timeline: the frame as the whole timeline's video shows it (the camera of the shot that owns the
-//!       frame, else of the shot before it, held).
+//!       frame, else the shot camera of the page opened on the document: its playhead at frame 0).
 //!   cozykernel frames <project file> --dir <dir> [--from a --to b] [--view plan|shot|timeline] [--shot s]
 //!       [--width w] [--height h] [--threads n] [--toon on|off]
 //!       without --view and --shot each frame is drawn through the shot that owns it (a frame no shot owns is an
 //!       error); --view timeline draws the frames the Studio's export of the whole timeline records, from 0 to the
-//!       last of them when --from and --to are left out, a frame no shot owns through the shot before it, held
-//!       (the Studio draws such a frame through its page's camera; CONTRACT-HUMAN.md 6.1, 10b). The GPU draws the frames in
+//!       last of them when --from and --to are left out, a frame no shot owns through the shot camera of the page
+//!       opened on the document, as the Studio draws it (CONTRACT-HUMAN.md 6.1, 10b, and its shot camera section). The GPU draws the frames in
 //!       order; --threads: 1 (the default) writes the PNG files one by one, 0 on one thread per core; the bytes are the
 //!       same.
 //!   cozykernel video <project file> --out <mp4> [--from a --to b] [--view plan|shot|timeline] [--shot s]

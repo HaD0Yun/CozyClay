@@ -34,6 +34,8 @@ pub struct Report {
 	pub shadows: usize,
 	/// materials by the cc-gpu kind they became; programs cc-gpu has no shader for keep their name
 	pub kinds: Vec<(String, u32)>,
+	/// items of the page's physics overlay an export, capture or picture of the page drew (export.rs)
+	pub physics_overlay: usize,
 }
 
 fn count(list: &mut Vec<(String, u32)>, key: impl Into<String>) {
@@ -55,6 +57,7 @@ impl Report {
 			("instanceColours", Value::Num(self.instance_colours as f64)),
 			("shadows", Value::Num(self.shadows as f64)),
 			("kinds", pairs(&self.kinds)),
+			("physicsOverlay", Value::Num(self.physics_overlay as f64)),
 		])
 	}
 }
@@ -297,7 +300,7 @@ pub fn gpu_list_with(draw: &SceneDraw, scene: &Value, sculpt_minted: bool) -> (D
 			let mut reflect = None;
 			let mut m = material(&src.materials[mid.0 as usize], &kind, info, part.as_ref(), object, sculpt_minted, tint, vertex_colors, &mut list.textures, &mut patterns, &mut report, &mut reflect);
 			// pose-fade.js applyPoseFade(group, 1, object.opacity ?? 1): the record's own opacity on its meshes
-			if let Some(own) = object.and_then(cc_gpu::material_look::object_opacity).filter(|_| matches!(info.kind.as_str(), "Mesh" | "InstancedMesh")) {
+			if let Some(own) = object.and_then(cc_gpu::material_look::object_opacity).filter(|_| matches!(info.kind.as_str(), "Mesh" | "InstancedMesh" | "SkinnedMesh" | "BatchedMesh")) {
 				cc_gpu::material_look::fade_material(&mut m, own);
 				count(&mut report.kinds, "object opacity");
 			}
@@ -306,6 +309,12 @@ pub fn gpu_list_with(draw: &SceneDraw, scene: &Value, sculpt_minted: bool) -> (D
 			// material-look.js reflectWhenBare: the studio room on a bare stage, for the materials lookMaterial minted
 			if let Some(k) = reflect {
 				list.ext.reflect_when_bare.push((id, k));
+			}
+			// props.jsx Primitive `castShadow={!(look.transmission > 0)}` (not a plane, which never casts): the pane the
+			// finish's surface look makes of a transmitting look casts (cc_gpu::shadow::casts), unless the record glows
+			// (object-glow.js forEachGlowMesh turns a casting mesh's shadow off every frame)
+			if is_primitive(&src.materials[mid.0 as usize]) && info.geometry.get("type").and_then(Value::as_str) != Some("PlaneGeometry") && matches!(&list.materials[id.0 as usize], Material::Physical { transmission, .. } if *transmission > 0.0) && !object.is_some_and(glows) {
+				list.ext.cast_with_pane.push(id);
 			}
 			converted.insert(key, id);
 			mats.push(id);
@@ -335,6 +344,21 @@ pub fn gpu_list_with(draw: &SceneDraw, scene: &Value, sculpt_minted: bool) -> (D
 	(list, report)
 }
 
+fn is_primitive(m: &Material) -> bool {
+	matches!(m, Material::Program { program, .. } if program == "src/props.jsx#Primitive")
+}
+
+/// object-glow.js `placeObjectGlow`: the record's `glow` is truthy.
+fn glows(object: &Value) -> bool {
+	match object.get("glow") {
+		None | Some(Value::Null) => false,
+		Some(Value::Bool(b)) => *b,
+		Some(Value::Num(n)) => *n != 0.0 && !n.is_nan(),
+		Some(Value::Str(s)) => !s.is_empty(),
+		Some(_) => true,
+	}
+}
+
 /// A material times an instance's colour (three's instanceColor multiplies the diffuse colour).
 fn times_colour(m: &Material, c: Rgb) -> Material {
 	let mut m = m.clone();
@@ -361,6 +385,11 @@ fn material(m: &Material, kind: &str, info: &cc_view::scene::ItemInfo, part: Opt
 		count(&mut report.kinds, "as given");
 		return m.clone();
 	};
+	// lane sh-assets: an imported model's and a picture card's materials, their pictures (sh_assets.rs)
+	if let Some(out) = crate::sh_assets::material(base, program, uniforms, kind, textures, patterns) {
+		count(&mut report.kinds, format!("sh-assets {kind}"));
+		return out;
+	}
 	let mut tile = |name: &'static str, textures: &mut Vec<Texture>| {
 		patterns.iter().find(|(n, _)| *n == name).map(|(_, id)| *id).or_else(|| {
 			let t = cc_gpu::material_look::pattern_texture(name)?;

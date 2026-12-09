@@ -116,8 +116,9 @@ struct Caster {
 /// inverted (FrontSide -> BackSide, BackSide -> FrontSide, DoubleSide stays), its map and alphaTest.
 fn casters(list: &DrawList) -> Vec<Caster> {
 	let mut out = vec![];
+	let panes = crate::shadow::panes_cast(list);
 	for (i, item) in list.items.iter().enumerate() {
-		if !item.visible || !item.cast_shadow || !(item.layer == Layer::Both || item.layer == list.layer) || is_sprite(list, item) {
+		if !item.visible || !crate::shadow::casts(list, item, panes) || !(item.layer == Layer::Both || item.layer == list.layer) || is_sprite(list, item) {
 			continue;
 		}
 		let Some(mesh) = list.meshes.get(item.mesh.0 as usize) else { continue };

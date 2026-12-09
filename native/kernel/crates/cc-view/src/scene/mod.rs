@@ -33,6 +33,8 @@ pub mod scene_light_place;
 pub mod scene_lights;
 pub mod scene_objects;
 pub mod sculpt_part_outline;
+// Sculpt mode's turntable picture: isolation, furniture, flash, outline (lane sm-picture)
+pub mod sculpt_stage_picture;
 pub mod skin;
 // the launch look and the body it stands for (figure.js)
 pub mod figure;
@@ -50,6 +52,8 @@ pub mod text_geometry;
 pub mod build;
 // PORT-BIND.md: the finish look of the list (lane bind-finish)
 pub mod finish_look;
+// lane sh-assets: imported models and picture cards (imported-mesh.jsx, props.jsx Cutout, the asset caches)
+pub mod sh_assets;
 #[cfg(test)]
 mod oracle_scene;
 

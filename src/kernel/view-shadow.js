@@ -14,9 +14,10 @@ import { kernelCanvas } from "./view-canvas.js";
 import { pageReady, readChrome, readDoc, readSetup, readStart, readState } from "./view-page.js";
 import { pageAdapter } from "./page-adapter.js";
 import { installAll } from "./bind/index.js";
-import { launchValues } from "./bind/overlays.js";
+import { launchValues } from "./bind/launch.js";
 import { navLock } from "./bind/camera.js";
 import { installPoseKernel } from "./pose-kernel.js";
+import { assetFeeder } from "./sh-assets.js";
 import { subscribeViewportTools, viewportTools } from "../viewport-tools.js";
 
 let installs = 0;
@@ -54,6 +55,8 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		catch (error) { gpuFailed = String(error?.message ?? error); console.warn("kernel view: the WebGPU device did not start; the viewport is not drawn", error); }
 	} else gpuFailed = "this page has no WebGPU (navigator.gpu)";
 	const repaint = () => { if (opened && gpu) void painter.request(); };
+	// the stored files the document's objects show (models, cutout pictures): handed to the module as they arrive
+	const files = assetFeeder(kernel.assets, () => repaint());
 	const page = appContext ? pageAdapter(appContext) : null;
 	const text = value => JSON.stringify(value ?? null);
 
@@ -61,6 +64,7 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 	function answered(state, { released = false } = {}) {
 		const before = last;
 		last = state;
+		files.feed(state.doc?.scene);
 		shims = null;
 		canvas.style.cursor = state.cursor ?? "";
 		if (select && before && text(before.selection) !== text(state.selection)) {
@@ -327,6 +331,8 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		/** The navigation lock's state: whether a hold is on and the canvas holds the lock. */
 		lockState: () => ({ held, locked: locked(), navigation, diverted: Boolean(divert) }),
 		info: () => ({ opened, inputs, frame, failed, gpu, gpuFailed, canvas: painter.info(), mounted: "kernel" }),
+		/** The stored files handed to the module, those that failed, and what the module holds and drew. */
+		assets: () => ({ ...files.state(), module: kernel.assets?.report() ?? null }),
 		kernel,
 		/** The session's name in the module (measure-kernel.js asks the session's measures by it). */
 		name: view,

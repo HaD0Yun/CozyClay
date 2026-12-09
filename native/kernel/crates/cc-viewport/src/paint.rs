@@ -48,8 +48,15 @@ pub fn session_list(s: &Studio) -> (DrawList, Report, Frame) {
 	// the editor furniture (cc-view furniture/, PORT-BIND.md): each kind's meshes and overlays after the document's
 	let furniture = cc_view::furniture::all(&cc_view::furniture::Ctx { studio: s, draw: &draw });
 	cc_view::furniture::merge(&mut list, furniture);
-	let shown = target_of(&s.setup);
 	let cam = if s.look_through_shot { s.shot_camera() } else { s.eye.cam.clone() };
+	let frame = framed(&mut list, &cam, &s.setup);
+	(list, report, frame)
+}
+
+/// How `list` is drawn for the page's main pane through `cam`: its projection widened over a view offset, and the
+/// window of the drawn target the page shows (see [`session_list`]).
+pub fn framed(list: &mut DrawList, cam: &cc_view::types::CamState, setup: &Setup) -> Frame {
+	let shown = target_of(setup);
 	let mut frame = Frame { drawn: shown, x: 0, y: 0, shown };
 	if let (Some([fw, fh, ox, oy, vw, vh]), Projection::Perspective { fov_y_deg, aspect, near, far, zoom }) = (cam.view_offset, list.camera.projection.clone()) {
 		if fw > 0.0 && fh > 0.0 && vw > 0.0 && vh > 0.0 {
@@ -73,7 +80,7 @@ pub fn session_list(s: &Studio) -> (DrawList, Report, Frame) {
 			frame = Frame { drawn, x: ((ox - lx) * sx).round() as u32, y: ((oy - ly) * sy).round() as u32, shown };
 		}
 	}
-	(list, report, frame)
+	frame
 }
 
 /// GL-order rows (bottom first) of a colour target into the page's picture: rows flipped, overlays laid on, the

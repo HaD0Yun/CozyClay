@@ -5,7 +5,8 @@
 //! many there are, the same bytes on any number of threads, and what a request without the new fields still does.
 //!
 //! The frames through a shot camera are the Studio's picture drawn on the GPU (src/pictures.rs, installed as cozykernel
-//! installs it); a kernel without those pictures refuses them and still draws the plan.
+//! installs it), the plan the Studio's plan diagram those pictures draw on the CPU; a kernel without them refuses
+//! both.
 //!
 //! The three frame counts are the ones the Studio's own export (export.shotVideo, scope timeline) recorded when it
 //! opened these three documents: 216, 192 and 300.
@@ -105,7 +106,8 @@ fn any_number_of_threads_writes_the_same_frames() {
 		let picture = call(&mut k, "render", json::parse(&format!(r#"{{"view":"timeline","frame":{frame},"width":96,"height":54}}"#)).unwrap());
 		assert_eq!(result(&picture).get("png").and_then(Value::as_str).unwrap(), cc_kernel::base64::encode(&want[frame]), "f{frame}");
 	}
-	// between the shots the first shot's camera is held (it has one key, so `shot` holds the same camera there);
+	// between the shots the opened page's camera stands: the first shot's at frame 0 (it has one key, so `shot`
+	// answers the same camera there);
 	// the bodies and the block move on
 	let held = call(&mut k, "render", json::parse(r#"{"shot":"s1","frame":108,"width":96,"height":54}"#).unwrap());
 	assert_eq!(result(&held).get("png").and_then(Value::as_str).unwrap(), cc_kernel::base64::encode(&want[108]));

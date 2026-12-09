@@ -5,26 +5,10 @@
 // (draft-ghost.js switch, agent-progress.js latestDraft) and the active character (cast.js activeChar). Once per drawn
 // frame of the page, what changed goes to the session as one `view.event` of type `overlays`; a shown draft moves on
 // its own clock (draftGhostState reads Date.now()), so while one shows the page's clock goes too, at the take's rate.
-// Also the launch look (figure.js): `launchValues()` is what view-shadow.js hands the module before the session opens.
 import { ghostSettings } from "../../view-ghosts.js";
 import { physicsOverlaySettings } from "../../physics-overlay-settings.js";
 import { draftGhostShown, draftGhostState, draftLabel } from "../../draft-ghost.js";
 import { latestDraft } from "../../agent-progress.js";
-import { launchValue } from "../../lowvis/studio/figure.js";
-
-/**
- * The launch value the page was handed (figure.js: a page served by bin/cozyclay.mjs gets window.__COZYCLAY_FIGURE__,
- * a dev server's page the value baked in at its start) and the look `?figure=` names in the page's address:
- * `view.launch`'s params.
- */
-export function launchValues() {
-	const w = globalThis.window;
-	const handed = typeof w?.__COZYCLAY_FIGURE__ === "string" ? launchValue({ COZYCLAY_FIGURE: w.__COZYCLAY_FIGURE__ }) : undefined;
-	const baked = import.meta.env?.VITE_COZYCLAY_FIGURE;
-	const figure = typeof handed === "string" ? handed : typeof baked === "string" ? baked : "";
-	const page = typeof globalThis.location === "undefined" ? null : new URLSearchParams(globalThis.location.search).get("figure");
-	return { figure, page: page || null };
-}
 
 const numbers = a => (a == null ? a : Array.from(a));
 const takes = new WeakMap();

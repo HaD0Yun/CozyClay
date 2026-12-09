@@ -57,10 +57,54 @@ pub fn export_list(doc: &Value, picture: &Picture) -> Result<(DrawList, Report, 
 	export_list_cam(doc, picture, cam)
 }
 
+/// The page's overlay settings an export, a capture or a picture of the page draws with (`export_overlays`): the
+/// physics overlay's parts (physics-overlay-settings.js) and the active character (cast.js `activeChar`). None: the
+/// kernel arm and a page that never said, which draw none.
+#[derive(Debug, Clone, Default)]
+pub struct PageOverlays {
+	pub physics: cc_view::page::physics_overlay::OverlaySettings,
+	pub active: Option<String>,
+}
+
+thread_local! {
+	static PAGE_OVERLAYS: std::cell::RefCell<Option<PageOverlays>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Sets (or clears) the page's overlay settings on this thread.
+pub fn set_page_overlays(o: Option<PageOverlays>) {
+	PAGE_OVERLAYS.with(|p| *p.borrow_mut() = o);
+}
+
+/// `{ physics: { com, support, arc, trail }, active }` as the page sends it.
+pub fn page_overlays_of(v: &Value) -> PageOverlays {
+	let p = v.get("physics");
+	let b = |k: &str| p.and_then(|p| p.get(k)).and_then(Value::as_bool).unwrap_or(false);
+	PageOverlays { physics: cc_view::page::physics_overlay::OverlaySettings { com: b("com"), support: b("support"), arc: b("arc"), trail: b("trail") }, active: v.get("active").and_then(Value::as_str).map(str::to_string) }
+}
+
+/// physics-overlay.jsx: the overlay is on SHOT_LAYER, so the export's capture camera (which drops only the gizmo
+/// layer) draws it, posed for the recorded frame (App.jsx applyExportFrame `syncPhysicsOverlays(frame)`); the plan is
+/// the plan diagram (tool_picture/plan_diagram.rs) and never comes here. Its items are added to `list` after the
+/// scene's; answers how many.
+fn physics_overlay(list: &mut DrawList, vdoc: &Value, picture: &Picture) -> usize {
+	let Some(page) = PAGE_OVERLAYS.with(|p| p.borrow().clone()) else { return 0 };
+	let active = cc_view::page::overlays::active_in(vdoc, page.active.as_deref());
+	let Some((_, fragment, _)) = cc_view::page::overlays::physics_at(vdoc, active.as_deref(), picture.frame as f64, page.physics) else { return 0 };
+	let n = fragment.items.len();
+	cc_view::furniture::merge(list, vec![(cc_view::furniture::Kind::PhysicsOverlay, cc_view::furniture::Furniture { fragment, overlays: Vec::new() })]);
+	// merge puts furniture on the viewport's layer; this overlay is the picture's own (SHOT_LAYER)
+	let at = list.items.len() - n;
+	for it in &mut list.items[at..] {
+		it.layer = cc_gpu::frame::Layer::Both;
+	}
+	n
+}
+
 /// `export_list` through a camera the caller gives (`picture_draw_cam`).
 pub fn export_list_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result<(DrawList, Report, usize), Refused> {
-	let (mut list, report) = picture_draw_cam(doc, picture, cam.clone())?;
+	let (mut list, mut report) = picture_draw_cam(doc, picture, cam.clone())?;
 	let vdoc = view_doc(doc);
+	report.physics_overlay = physics_overlay(&mut list, &vdoc, picture);
 	let scene = vdoc.get("scene").cloned().unwrap_or(Value::Null);
 	let mut lettered = 0;
 	if has_flat_text(&scene) {
@@ -358,6 +402,15 @@ pub mod page {
 				*slot = None;
 			}
 		});
+	}
+
+	/// The page's overlay settings its exports, captures and pictures draw with (JSON text `{ physics: { com,
+	/// support, arc, trail }, active }`, src/kernel/bind/export.js sends them before it draws), or none (null).
+	#[wasm_bindgen]
+	pub fn export_overlays(settings: &str) -> Result<(), JsValue> {
+		let v = json::parse(settings).map_err(|e| err(format!("the overlay settings are not JSON: {e:?}")))?;
+		super::set_page_overlays((!v.is_null()).then(|| super::page_overlays_of(&v)));
+		Ok(())
 	}
 
 	/// The export's frame range (`normalizeFrameRange`), JSON text, or the JS words of its refusal.

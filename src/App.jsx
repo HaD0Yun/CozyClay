@@ -48,7 +48,9 @@ import { browserSculptImages } from "./commands/sculpt-images.js";
 import { sculptAgentClient, sculptModelLabel } from "./sculpt-mode.js";
 import { useSculptMode } from "./use-sculpt-mode.js";
 import { useSculptTurntable } from "./use-sculpt-turntable.js";
+import { useSculptPicture } from "./use-sculpt-picture.js";
 import { useFirstSuccessPrompt } from "./use-first-success-prompt.js";
+import { useSculptParts } from "./use-sculpt-parts.js";
 import FirstSuccessGuide from "./first-success-guide.jsx";
 import { useEmbedBridge } from "./use-embed-bridge.js";
 import { useAssetShelf } from "./use-asset-shelf.js";
@@ -1161,6 +1163,8 @@ export default function App() {
 	const { sculptMode, sculptView, sculptReference, setSculptReference, sculptRun, setSculptRun, sculptRunRef, sculptAgentStatus, sculptChatgpt, sculptModels, sculptModelPick, chooseSculptModel, sculptTransport, sculptTap, sculptTarget, setSculptTargetId, requestSculptView, sculptBlueprint, setSculptBlueprint, generateSculptBlueprint, cancelSculptBlueprint, sculptParts } = useSculptMode({ workflowMode, sceneObjects, selectedSceneObjectId, appContext });
 	// Sculpt mode's turntable camera on the kernel view (sculpt-stage.jsx's SculptTurntable).
 	useSculptTurntable({ sculptMode, target: sculptTarget, view: sculptView, busy: ["measure", "draft", "score", "refine"].includes(sculptRun?.stage) });
+	// Its picture on the kernel view (sculpt-stage.jsx's turntable, sculpt-part-outline.jsx).
+	useSculptPicture({ sculptMode, target: sculptTarget, view: sculptView, busy: ["measure", "draft", "score", "refine"].includes(sculptRun?.stage), selected: sculptParts?.selected ?? null, changedParts: sculptRun?.changedParts ?? null });
 	async function chooseSculptReference(file) {
 		try {
 			// A new reference makes the old sheet a drawing of something else.
@@ -1171,6 +1175,8 @@ export default function App() {
 			setToast(ko(`Could not read that image: ${error.message}`, `그림을 읽지 못했어요: ${error.message}`, `无法读取该图片：${error.message}`));
 		}
 	}
+	// Sculpt mode's part pick and part gizmo on the kernel view (sculpt-stage.jsx's pick, sculpt-part-gizmo.jsx).
+	useSculptParts({ sculptMode, target: sculptTarget, parts: sculptParts });
 	function startSculptRun() {
 		if (!sculptReference) return;
 		sculptRunRef.current?.cancel();
@@ -3661,6 +3667,8 @@ export default function App() {
 	useEffect(() => {
 		window.__cozyclayProject = {
 			export: (name = "QA Project") => collectProjectSerialized(name),
+			// the document as the file writes it, without the embedded files (a record whose file is gone still reads)
+			document: (name = "QA Project") => scenesDomain.collectProjectSnapshot(name),
 			open: async (text) => {
 				const result = readProjectDocument(text);
 				if (!result.ok) return result;

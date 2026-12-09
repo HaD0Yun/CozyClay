@@ -27,6 +27,9 @@ pub mod page;
 pub mod page_rig;
 #[cfg(feature = "page")]
 pub mod page_scene;
+// The solid shape of a record for sight lines and contact (src/solid-shape.js)
+#[cfg(feature = "page")]
+pub mod page_solid;
 
 pub use body::not_measured;
 pub use set::Set;

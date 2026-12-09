@@ -1,11 +1,8 @@
-// Sculpt mode (#739): the pure parts of the fifth viewport mode. The stage
-// component (sculpt-stage.jsx) and App use these; verify-sculpt-mode pins them.
+// Sculpt mode (#739): the pure parts of the fifth viewport mode. App and the stage's hooks (use-sculpt-turntable.js,
+// use-sculpt-picture.js) use these; verify-sculpt-mode pins them. The turntable's isolation (the target alone on its
+// own layer) is the kernel's: cc-view scene/sculpt_stage_picture.rs.
 import { placementInFront, SCULPT_KIND } from "./scene-objects.js";
 import { effortOptions, modelIsSelectable, readStoredModel } from "./workflow/agent-client.js";
-
-/** The sculpt turntable's render layer. dualview.jsx owns 2-5; nothing else
- * draws on 6, so only the sculpt camera sees the turntable floor and lights. */
-export const SCULPT_LAYER = 6;
 
 /** Front / side / back, as azimuths from the sculpt's own front (+Z turned by
  * its yaw). Side is the subject's own left, sculpt.compare's positive yaw. */
@@ -16,13 +13,6 @@ export const SCULPT_VIEWS = Object.freeze({ front: 0, side: 90, back: 180 });
 export function sculptTargetFromSelection(objects, selectedId) {
 	const object = (objects ?? []).find((row) => row.id === selectedId);
 	return object?.renderer === SCULPT_KIND ? object.id : null;
-}
-
-/** The object ids the isolated turntable draws: the target and nothing else.
- * Every other object, character and the set stay in their records untouched;
- * they are simply not on the sculpt camera's layer. */
-export function isolatedObjectIds(objects, targetId) {
-	return (objects ?? []).some((row) => row.id === targetId) ? [targetId] : [];
 }
 
 /** Orbit target and camera position that frame `object` (size from

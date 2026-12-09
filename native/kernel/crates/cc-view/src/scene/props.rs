@@ -3,10 +3,11 @@
 //! frame: object-travel.js), marked `sceneObjectId`, holding the record's content (a primitive, an Empty's marker, a
 //! light, an effect's marker, a text card, a cutout card) and, when selected, the selection cage. With the App's
 //! side of it: `stageSceneObjects` (App.jsx 1917-1946: object-travel.js sceneObjectsAt, then object-hidden.js
-//! isEffectivelyHidden) and the take's object tracks (motion3/object-tracks.js).
+//! isEffectivelyHidden) and the take's object tracks (motion3/object-tracks.js). The cutout card and the imported model
+//! are lane sh-assets' (sh_assets.rs).
 //!
 //! Not ported here, and listed: a sculpt part's mesh (the shape group's; each part is drawn over a stand-in geometry,
-//! cc-shape's expandSculptParts), imported meshes (MESH_KIND), the effects' particles (EffectsLayer, the picture group's), the
+//! cc-shape's expandSculptParts), the effects' particles (EffectsLayer, the picture group's), the
 //! pose-mode fade, materials (primitive-look.js and auto-flat.js are the picture group's: a Material::Program with the
 //! JS parameters stands in).
 
@@ -300,15 +301,6 @@ fn text_object(graph: &mut Graph, parent: usize, object: &Value) {
 	graph.add(parent, Node::item("Mesh", gid, vec![mat]).at([0.0, height / 2.0, 0.0]).shadows(true, true));
 }
 
-/// JS `Cutout`: the picture card (its texture is the page's asset cache; null until it loads).
-fn cutout(graph: &mut Graph, parent: usize, object: &Value) {
-	let width = object.get("footprint").and_then(|f| nullish(f.get("width"))).map_or(1.0, super::js::to_number);
-	let height = num_or(object.get("height"), 1.0);
-	let gid = graph.geometry(g::plane_geometry(width, height));
-	let mat = Mat::new("MeshStandardMaterial", "src/props.jsx#Cutout", vec![("color", Value::str("#c2c6c8")), ("roughness", Value::Num(0.92)), ("metalness", Value::Num(0.0))]);
-	graph.add(parent, Node::item("Mesh", gid, vec![mat]).at([0.0, height / 2.0, 0.0]).shadows(true, true).mark("cutoutTexture", Value::Null));
-}
-
 /// JS `SelectionBox`: the record's box as edges, on GIZMO_LAYER.
 fn selection_box(graph: &mut Graph, parent: usize, object: &Value) {
 	let r = renderer(object);
@@ -427,8 +419,9 @@ pub fn set_props(graph: &mut Graph, scene: &Value, frame: f64, show: &EditorShow
 				scene_light(graph, gid, object, &world, aim, frame)
 			}
 			"effect" => effect_marker(graph, gid, object),
-			"cutout" => cutout(graph, gid, object),
-			"mesh" => todo!("screen-scene: imported mesh (ImportedMesh; no reader, interface need 6)"),
+			// lane sh-assets: the picture card and the imported model (sh_assets.rs)
+			"cutout" => super::sh_assets::cutout(graph, gid, object),
+			"mesh" => super::sh_assets::imported_mesh(graph, gid, object),
 			"sculpt" => sculpt(graph, gid, object, super::coplanar_depth::rank_of(&depth_ranks, object.get("id"))),
 			"text" => text_object(graph, gid, object),
 			k @ ("cube" | "sphere" | "capsule" | "cylinder" | "cone" | "plane") => primitive(graph, gid, k, object, super::coplanar_depth::rank_of(&depth_ranks, object.get("id"))),

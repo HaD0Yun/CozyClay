@@ -697,6 +697,9 @@ impl GpuRenderer {
 		};
 		self.layouts();
 		let (fmt, canvas) = match mode {
+			// stage-finish.js draws the scene under a finish look into its `drawn` target, HalfFloatType: the colour
+			// (and the effects blended over it) kept at half-float precision for the finish to read; else the canvas
+			Mode::Color if list.look.passes.iter().any(|p| p.program == "stage-finish.js") => (2u8, true),
 			Mode::Color => (0u8, true),
 			Mode::Normal => (1u8, false),
 			Mode::Depth(_) | Mode::Transmission { .. } => (2u8, false),
@@ -745,7 +748,8 @@ impl GpuRenderer {
 			match draw_of(m, mode, list, lit_ready) {
 				Ok(mut d) => {
 					if d.program.is_lit() {
-						// applySurfaceLook leaves the editor's own layers (poser, gizmo) alone: furniture is ViewOnly
+						// applySurfaceLook leaves the editor's own layers (poser, gizmo) alone: furniture is ViewOnly; a material three
+						// cloned after the look (`Extras::stock_look`) has lost its defines
 						// a page program's own userData (the deck's surfaceFill, surfaceLampStock: room.jsx) as applySurfaceLook reads it
 						let own_params = match (m, surface) {
 							(Material::Program { uniforms, .. }, Some(s)) if s.get("bands").is_some() && uniforms.iter().any(|(k, _)| k == "surfaceFill" || k == "surfaceLampStock") => {
@@ -755,7 +759,7 @@ impl GpuRenderer {
 							}
 							_ => None,
 						};
-						if let Some(sp) = own_params.or(surface_params).filter(|_| list.items[e.item].layer != Layer::ViewOnly) {
+						if let Some(sp) = own_params.or(surface_params).filter(|_| list.items[e.item].layer != Layer::ViewOnly && !list.ext.stock_look.contains(&MaterialId(e.material as u32))) {
 							d.params[11] = sp[0];
 							d.params[12] = sp[1];
 							d.params[13][0] = sp[2][0];

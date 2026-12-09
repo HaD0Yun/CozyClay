@@ -6,23 +6,33 @@
 // installs `globalThis.__cozyclayKernelExport` (and `appContext.kernelExport`) for the QA hooks; App.jsx's export menu
 // (runShotExport under the page switch) opens its documents here. The sculpt and made card pictures (thumb.rs, drawn
 // from export.rs's thumb lists) are `renderSculptThumb` / `renderMadeThumb`, which App.jsx hands to the shelves.
+import { physicsOverlaySettings } from "../../physics-overlay-settings.js";
+
 /** The word an exported frame's record carries (export.rs `SIGN`). */
 export const SIGN = "kernel-export-cc-gpu";
 
-const MODULE = new URL("../viewport/cc_viewport.js", import.meta.url);
+import { launchValues } from "./launch.js";
+import * as viewportModule from "../viewport/cc_viewport.js";
+
+const WASM = new URL("../viewport/cc_viewport_bg.wasm", import.meta.url);
 /** What the export device drew in this page: frames drawn and the last frame's record (the QA hook's `last`). */
 const drawn = { frames: 0, last: null };
 let loading = null;
 
 /**
  * The viewport module with its export device started, loaded once: `{ module, device }`. The module is the one the
- * viewport loads (view-wasm.js); its export entry points keep their own WebGPU device. `from`: the module's glue.
+ * viewport loads (view-wasm.js imports the same glue, so a built page holds one instance and its launch look); its
+ * export entry points keep their own WebGPU device. `from`: another build's glue (a tool serving a module of its own).
  */
-export function loadExport(from = MODULE) {
+export function loadExport(from = null) {
 	if (loading) return loading;
 	loading = (async () => {
-		const module = await import(/* @vite-ignore */ from.href);
-		await module.default({ module_or_path: new URL("cc_viewport_bg.wasm", from) });
+		const module = from ? await import(/* @vite-ignore */ from.href) : viewportModule;
+		await module.default({ module_or_path: from ? new URL("cc_viewport_bg.wasm", from) : WASM });
+		// the launch look (figure.js), as view-shadow.js hands it to the viewport's session (the same values again when
+		// the session has opened): exports and captures draw rig characters in the look the page was launched with
+		const launched = JSON.parse(module.call(JSON.stringify({ id: 0, method: "view.launch", params: launchValues() })));
+		if (!launched?.ok) console.warn("kernel export: the launch look did not reach the module", launched?.error);
 		const device = JSON.parse(await module.export_start());
 		return { module, device };
 	})();
@@ -41,6 +51,15 @@ export async function pageDocument(name = "Export") {
 const asText = (document) => (typeof document === "string" ? document : JSON.stringify(document));
 
 /**
+ * Hands the module the page's overlay settings its next picture draws with (export.rs `export_overlays`): the physics
+ * overlay (physics-overlay-settings.js; it sits on the shot layer, so exports, captures and pictures of the page show
+ * it, posed for the frame they draw) and the active character it rides (cast.js activeChar).
+ */
+export function sendOverlays(module) {
+	module.export_overlays?.(JSON.stringify({ physics: { ...physicsOverlaySettings() }, active: globalThis.__cozyclay?.activeChar?.id ?? null }));
+}
+
+/**
  * A document held by the export device for a run of frames: `{ frame(frame, options), range(start, end), close() }`.
  * `frame` answers `{ rgba, width, height, record }`, rows top first (or bottom first with `glRows`, what
  * exportOffscreenVideo's capture answers); `options`: view ("shot" or "timeline"), shotId, width, height, toon.
@@ -54,6 +73,7 @@ export async function openExport(document, { from } = {}) {
 		range: (start, end) => JSON.parse(module.export_range(start, end)),
 		async frame(frame, { view = "shot", shotId = null, width = 1920, height = 1080, toon = true, glRows = false } = {}) {
 			if (!open) throw new Error("The export's document is closed");
+			sendOverlays(module);
 			const rgba = await module.export_frame(handle, frame, view, shotId, width, height, toon, glRows);
 			const record = JSON.parse(module.export_last());
 			drawn.last = record;

@@ -8,15 +8,15 @@
 //!
 //! The camera of a frame is the Studio's export camera (App.jsx `sampleStudioStateAt` as cc-view's shot_camera.rs
 //! ports it): the shot that owns the frame sampled in its own mode (keys, rail, follow), applied to the shot camera
-//! (MoveRig `apply`, ShotLookApplier). The whole timeline's video draws a frame no shot owns through the camera of
-//! the last shot that ended before it, held at its last frame, else the first shot's opening camera: the camera the
-//! Studio's playing export holds there (CONTRACT-HUMAN.md 6.1).
+//! (MoveRig `apply`, ShotLookApplier). The whole timeline's video draws a frame no shot owns through the shot camera
+//! of the page opened on the document (its playhead at frame 0): the camera the Studio's export leaves there
+//! (App.jsx `applyExportFrame`; CONTRACT-HUMAN.md 6.1 and its shot camera section).
 use crate::list::{gpu_list, Report};
 use cc_doc::json::Value;
 use cc_gpu::frame::{DrawList, Fog, Layer};
 use cc_view::camera::controls::update_world;
 use cc_view::camera::cuts::shot_at_frame;
-use cc_view::camera::shot_camera::{apply_sample, sample_camera_at, seed_shot_camera, shot_camera_follow, ShotScene};
+use cc_view::camera::shot_camera::{apply_sample, opened_page_camera, sample_camera_at, seed_shot_camera, ShotScene};
 use cc_view::camera::three_math::perspective_projection;
 use cc_view::scene::EditorShow;
 use cc_view::types::{CamState, Setup, ViewCams};
@@ -28,9 +28,6 @@ pub enum View {
 	Shot(Option<String>),
 	/// The whole timeline's video: the camera of the shot that owns each frame, held through a gap.
 	Timeline,
-	/// The plan from above (tool_picture.rs): `[centre x, centre z, half width, half height]` of the floor it shows,
-	/// or none to fit it to the drawn records.
-	Plan(Option<[f64; 4]>),
 	/// A camera the caller gives, with records drawn see-through or alone (tool_picture.rs).
 	Camera(crate::tool_picture::Given),
 }
@@ -65,41 +62,46 @@ impl Refused {
 	}
 }
 
-/// `{ activeSceneId, scene }` of a project document (cc-view's document), the active scene as kernel-doc.js reads it.
+/// `{ activeSceneId, scene }` of a project document (cc-view's document), the active scene as kernel-doc.js reads it,
+/// each record's transform as the Studio holds it once it has opened the file (`transform_limits`).
 pub fn view_doc(doc: &Value) -> Value {
-	let scene = cc_view::page::kernel_doc::active_scene(doc).cloned().unwrap_or(Value::Null);
+	let mut scene = cc_view::page::kernel_doc::active_scene(doc).cloned().unwrap_or(Value::Null);
+	if let Some(objects) = scene.get_mut("objects").and_then(Value::as_arr_mut) {
+		objects.iter_mut().for_each(transform_limits);
+	}
 	Value::obj(vec![("activeSceneId", doc.path(&["scenes", "activeSceneId"]).cloned().unwrap_or(Value::Null)), ("scene", scene)])
+}
+
+/// scene-objects.js `normalizeSceneObject`'s transform (the page runs it on every record of a file it opens):
+/// `TRANSFORM_LIMITS` on each numeric channel the record has: x and z within the room, y from the floor up (0 .. the
+/// room; a carried record's numbers are local to its bone, and the Studio clamps them all the same), the turns
+/// wrapped to [-180, 180), the scales within 0.01 .. the room's. A record already in its limits is unchanged.
+fn transform_limits(object: &mut Value) {
+	for key in cc_view::handles::object_patch::TRANSFORM_KEYS {
+		let Some(v) = object.get(key).and_then(Value::as_f64).filter(|v| v.is_finite()) else { continue };
+		if let Some(limited) = cc_view::handles::object_patch::transform_limit(key, v).filter(|l| *l != v) {
+			object.set(key, Value::Num(limited));
+		}
+	}
 }
 
 fn num(v: &Value, key: &str) -> Option<f64> {
 	v.get(key).and_then(Value::as_f64)
 }
 
-/// The shot and the frame of it whose camera draws `frame` through `view`.
-/// The shot a frame is drawn through and the frame it is sampled at; None: a timeline with no shot at all, drawn through
-/// the seeded shot camera (ShotRig's preset framing of the active character, `seed_shot_camera`), as the Studio's
-/// export draws a shotless project through its shot camera. Changed from the JS page, which keeps the seed it made
+/// The shot and the frame of it whose camera draws `frame` through `view`. None: a timeline frame no shot owns, drawn
+/// through the shot camera of the page opened on the document (`opened_page_camera`: with no shot at all the seeded
+/// shot camera, ShotRig's preset framing of the active character), as the Studio's export draws such a frame through
+/// its page's shot camera. Changed from the JS page, which keeps the seed it made
 /// before the project opened (around the startup subject): PORT-BIND.md, lane flip.
 fn camera_source<'a>(shots: &'a [Value], view: &View, frame: u32) -> Result<Option<(&'a Value, f64)>, Refused> {
 	let at = frame as f64;
 	match view {
-		View::Plan(_) | View::Camera(_) => Err(Refused::Invalid("the plan and a given camera are not a shot's camera".into())),
+		View::Camera(_) => Err(Refused::Invalid("a given camera is not a shot's camera".into())),
 		View::Shot(Some(id)) => shots.iter().find(|s| s.get("id").and_then(Value::as_str) == Some(id.as_str())).map(|s| Some((s, at))).ok_or_else(|| Refused::NotFound(format!("no shot {id}"))),
 		View::Shot(None) => shot_at_frame(shots, at).map(|s| Some((s, at))).ok_or_else(|| Refused::NotFound(format!("no shot owns frame {frame}"))),
-		View::Timeline => {
-			if let Some(s) = shot_at_frame(shots, at) {
-				return Ok(Some((s, at)));
-			}
-			let end = |s: &Value| num(s, "endFrame").unwrap_or(f64::NAN);
-			let start = |s: &Value| num(s, "startFrame").unwrap_or(f64::NAN);
-			let before = shots.iter().filter(|s| end(s) < at).max_by(|a, b| end(a).partial_cmp(&end(b)).unwrap_or(std::cmp::Ordering::Equal));
-			let first = shots.iter().min_by(|a, b| start(a).partial_cmp(&start(b)).unwrap_or(std::cmp::Ordering::Equal));
-			match (before, first) {
-				(Some(s), _) => Ok(Some((s, end(s)))),
-				(None, Some(s)) => Ok(Some((s, start(s)))),
-				(None, None) => Ok(None),
-			}
-		}
+		// a frame no shot owns: the opened page's shot camera (cc-view `opened_page_camera`)
+		View::Timeline => Ok(shot_at_frame(shots, at).map(|s| (s, at))),
 	}
 }
 
@@ -110,13 +112,12 @@ pub fn shot_scene(scene: &Value) -> ShotScene {
 }
 
 /// The export camera of `frame` at the output's aspect: the shot sampled in its own mode, applied to the shot camera
-/// (ShotRig's seed); a shot the sample answers nothing for keeps the shot camera MoveRig leaves (`readStudioCamera`).
+/// (ShotRig's seed); a frame no shot owns (the timeline view), or a shot the sample answers nothing for, keeps the
+/// shot camera of the page opened on the document (`applyExportFrame`: `sampleAt(..).camera ?? context?.framing`).
 /// The capture rig's clone takes the output's aspect (`cam.aspect = width / height`, no view offset).
 pub fn export_camera(scene: &Value, view: &View, frame: u32, width: u32, height: u32) -> Result<CamState, Refused> {
-	match view {
-		View::Plan(frame_of) => return crate::tool_picture::plan_camera(scene, *frame_of, frame, width, height),
-		View::Camera(given) => return crate::tool_picture::given_camera(scene, given, frame, width, height),
-		_ => {}
+	if let View::Camera(given) = view {
+		return crate::tool_picture::given_camera(scene, given, frame, width, height);
 	}
 	let shots = scene.path(&["shotDocument", "shots"]).and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
 	let source = camera_source(&shots, view, frame)?;
@@ -125,9 +126,9 @@ pub fn export_camera(scene: &Value, view: &View, frame: u32, width: u32, height:
 	let mut cam = match source {
 		Some((shot, at)) => match sample_camera_at(&shot_scene, Some(shot), at, false) {
 			Some(sample) => apply_sample(&seed, &sample),
-			None => shot_camera_follow(&seed, &shot_scene, at),
+			None => opened_page_camera(&seed, &shot_scene),
 		},
-		None => shot_camera_follow(&seed, &shot_scene, frame as f64),
+		None => opened_page_camera(&seed, &shot_scene),
 	};
 	let aspect = width as f64 / height as f64;
 	cam.aspect = Some(aspect);
@@ -159,11 +160,6 @@ pub fn picture_draw_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result
 	// hemisphere ground)
 	let show = EditorShow::default();
 	let mut draw = cc_view::scene::draw_at(&vdoc, picture.frame, &cams, &setup, &show);
-	// the plan's orthographic camera (cc-view's draw writes every camera as a perspective one)
-	let ortho = crate::tool_picture::projection_of(&cams.shot);
-	if let Some(p) = ortho {
-		draw.list.camera.projection = p;
-	}
 	// the capture camera's layers: an item is in the picture when it is on a layer the camera draws (set on cc-view's
 	// items, one per info, before `gpu_list` turns a scatter part into one item per instance)
 	let mask = cc_gpu::capture::capture_layers(SHOT_CAMERA_LAYERS);
@@ -171,9 +167,6 @@ pub fn picture_draw_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result
 		item.layer = if info.layers & mask != 0 { Layer::Both } else { Layer::ViewOnly };
 	}
 	let (mut list, report) = gpu_list(&draw, scene);
-	if let Some(p) = ortho {
-		list.camera.projection = p;
-	}
 	if let View::Camera(given) = &picture.view {
 		crate::tool_picture::stage(&mut list, &draw, given);
 	}
@@ -195,10 +188,6 @@ pub fn picture_draw_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result
 	if let Some(Fog::Linear { near: n, far: f, .. }) = &mut list.look.fog {
 		*n = near as f32;
 		*f = far as f32;
-	}
-	// the plan sees the floor from 24 m: no fog (tool_picture.rs)
-	if matches!(picture.view, View::Plan(_)) {
-		list.look.fog = None;
 	}
 	// the finish look: stage-finish-view.jsx's choice for the project's form and the view setting
 	let form = doc.get("form").and_then(Value::as_str);

@@ -229,7 +229,7 @@ pub fn draw_at(doc: &Value, frame: u32, cams: &ViewCams, _setup: &Setup, show: &
 					owner: graph.owner(id, &OWNER_KEYS),
 					material_types: materials.iter().map(|m| m.kind.to_string()).collect(),
 					world,
-					geometry: g.summary(),
+					geometry: super::sh_assets::geometry_summary(node, g.summary()),
 					instances: node.user.iter().find(|(k, _)| k == "instances").and_then(|(_, v)| v.as_f64()).map(|n| n as u32),
 					part: graph.part_of(id),
 				});

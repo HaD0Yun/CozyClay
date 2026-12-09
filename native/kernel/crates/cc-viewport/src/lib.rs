@@ -24,6 +24,10 @@ pub mod overlays;
 pub mod physics_view;
 // The rig skeletons, forward kinematics and baked take patches the page's plain modules read (lane old-engine)
 pub mod rig;
+// Imported models and picture cards: their materials and pictures, the page's doors for their bytes (lane sh-assets)
+pub mod sh_assets;
+// Sculpt mode's turntable picture (lane sm-picture)
+pub mod sm_picture;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 
@@ -35,3 +39,5 @@ pub mod r_light;
 pub mod r_close;
 // verify_result's contact sheets and views on the kernel (lane r-visual)
 pub mod r_visual;
+// Sculpt mode's part pick and part gizmo (lane sm-parts)
+pub mod sm_parts;

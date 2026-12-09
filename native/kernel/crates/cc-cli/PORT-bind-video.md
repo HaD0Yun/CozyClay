@@ -6,7 +6,7 @@ The kernel arm's pictures and video drawn from the document by cc-gpu (PORT-BIND
 project document (cc_doc::Document root)
   -> cc-viewport picture.rs picture_draw(doc, Picture { frame, view, width, height, toon })
        export camera of the frame (cc-view shot_camera: the frame's shot sampled in its own mode, applied to ShotRig's
-       seed; timeline: a frame no shot owns through the shot before it, held; the cast placed as the session reads it)
+       seed; timeline: a frame no shot owns through the opened page's shot camera, `opened_page_camera`; the cast placed as the session reads it)
        -> cc-view scene::draw_at (nothing selected, no grid, the light theme)
        -> list.rs gpu_list (looks, sculpt meshes, stage set, rig shadows) + the light objects' shadows
        -> the capture rig: layers of the shot camera less the gizmo layer, the capture fog, ACES Filmic (the Canvas)

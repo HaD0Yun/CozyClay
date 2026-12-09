@@ -1159,6 +1159,8 @@ pub fn eval(doc: &mut Document, source: &str, options: EvalOptions, probe: &dyn 
 	// things that move over time and what goes with them: routes and carriers (crate::moving, CONTRACT.md 21)
 	let bound: Vec<(String, String)> = block.ids.iter().map(|(n, _, id, _)| (n.clone(), id.clone())).collect();
 	crate::moving::apply(doc, &bound, &run, &state, &run.touched, probe, &mut notes)?;
+	// the frames a thing is shown on (`shown(from, to)`): a vis track in the take that holds it (crate::span_record)
+	crate::span_record::apply(doc, &bound, &run, &state, &mut out.changed, &mut out.same, &mut notes)?;
 	// motion asked in words (a human project): no record, an ask in the kernel block that the host answers
 	for name in of("motion") {
 		if !changed(doc, &block, &name) {

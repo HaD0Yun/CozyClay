@@ -37,14 +37,14 @@ const CHEST: f64 = 0.75;
 const HIPS_TO_CHEST: f64 = 0.35;
 const DEG: f64 = cc_doc::math::PI / 180.0;
 
-/// figure.js `carriedOver(row, stored, look)` with this page's look the launched one (`LAUNCHED_LOOK_BODY`): a stored
+/// figure.js `carriedOver(row, stored, look)` with this page's look the launched one (`launched_look_body`): a stored
 /// character row whose scale is of the body `stored` (the stage's `figureBody`; absent: the rig's own body, 1) as a
 /// row of the launched look. scenes.js `createSceneStage` carries every row so when the page takes a document, so the
 /// cast the shot rigs read stands as large as the Studio draws it. A character of another model, or a row of the same
 /// body, is the row itself (per-model code in the JS, ported as it is: rules 1, 2).
 pub fn carried_over(row: &Value, stored: Option<&Value>) -> Value {
 	let from = stored.and_then(Value::as_f64).filter(|s| s.is_finite() && *s > 0.0).unwrap_or(1.0);
-	let to = super::framing::LAUNCHED_LOOK_BODY;
+	let to = super::framing::launched_look_body();
 	if from == to || row.get("model").and_then(Value::as_str) != Some("x-bot-tpose") {
 		return row.clone();
 	}
