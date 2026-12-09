@@ -86,22 +86,44 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 	const call = (method, params = {}) => kernelResult(wasm.call({ method, session, params }));
 
 	// ---- the journal this page keeps (owner mode) ----
+	// The live session's history lasts until the page is closed: what the browser's storage has room for never cuts
+	// it short. The storage keeps a copy for a reload: the whole journal when it fits; else the document as it is now,
+	// as a journal that starts there (a reload continues from the same document, with no steps back past it); else
+	// none (`kept`). `lines` is the live session's whole journal while it may still be kept whole (adopt opens the
+	// session again on it); once it passed the room it is let go (null), as it only grows: the kernel holds the history.
+	let linesChars = 0, kept = "none";
 	function keepJournal() {
 		if (mode !== "owner") return;
 		const fresh = call("journal").lines;
 		if (!fresh.length) return;
-		lines.push(...fresh);
+		lines?.push(...fresh);
+		for (const line of fresh) linesChars += line.length;
+		keepLines();
+	}
+	function keepLines() {
 		const room = journalRoom(storage);
-		if (writeLines(storage, key, lines, room)) return;
-		// too long for the room: the history starts again at the document as it is now
-		const document = call("doc").document;
-		call("close");
-		lines = [];
-		call("open", { document, pageJournal: true, lines: [] });
-		revision = call("revision").revision;
-		lines.push(...call("journal").lines);
-		// a document that alone does not fit keeps no journal: its history lives until the page is closed
-		if (!writeLines(storage, key, lines, room)) dropLines(storage, key);
+		// a line's JSON text is its characters, two quotes and a comma, and a few more for each escaped character
+		if (lines && linesChars + 3 * lines.length <= room && writeLines(storage, key, lines, room)) { kept = "whole"; return; }
+		lines = null;
+		const start = startLines(room);
+		if (start && writeLines(storage, key, start, room)) { kept = "now"; return; }
+		dropLines(storage, key);
+		kept = "none";
+	}
+	/** The journal of a history that starts at the live session's document now (null: it does not fit `room`), made on a side session so the live one keeps its history. */
+	function startLines(room) {
+		if (!kdoc || room <= 0 || JSON.stringify(kdoc).length > room) return null;
+		const side = `${session}~kept`, as = (method, params = {}) => kernelResult(wasm.call({ method, session: side, params }));
+		try {
+			as("open", { document: call("doc").document, pageJournal: true, lines: [] });
+			return as("journal").lines;
+		} catch { return null; }
+		finally { try { as("close"); } catch { /* not opened */ } }
+	}
+	/** The live session's journal is `next` (a session opened again on it, or a new one). */
+	function startJournal(next) {
+		lines = next;
+		linesChars = next.reduce((n, line) => n + line.length, 0);
 	}
 
 	// ---- showing the kernel's document in the page ----
@@ -124,17 +146,17 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 		wasm ??= await loadKernelWasm();
 		const now = page.read();
 		key = now.key;
-		lines = journalLines ?? readLines(storage, key);
+		startJournal(journalLines ?? readLines(storage, key));
 		let opened;
 		try { opened = call("open", { document: document ?? now.document, pageJournal: true, lines }); }
 		catch (error) {
 			// a journal this build cannot continue: start again from the page's document
 			console.warn("scene kernel: the kept history did not open; it starts again from the page", error);
-			lines = [];
+			startJournal([]);
 			opened = call("open", { document: document ?? now.document, pageJournal: true, lines });
 		}
 		mode = "owner"; revision = opened.revision;
-		if (opened.continued === false) lines = [];
+		if (opened.continued === false) startJournal([]);
 		kdoc = call("doc").document;
 		shown = null; showLater = false;
 		keepJournal();
@@ -203,14 +225,23 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 		if (mode !== "owner") return false;
 		keepJournal();
 		const branch = call("tx", { action: "list" }).branch;
+		call("close");
+		// a journal let go (it passed the storage's room): the history starts again at the page's document
+		if (!lines) {
+			revision = call("open", { document, pageJournal: true, lines: [] }).revision;
+			startJournal([]); keepJournal();
+			kdoc = call("doc").document;
+			adopted.push({ revision, reason });
+			show();
+			return true;
+		}
 		const n = lines.reduce((most, line) => { try { return Math.max(most, JSON.parse(line).n ?? 0); } catch { return most; } }, 0) + 1;
 		const line = JSON.stringify({ n, kind: "commit", label: "page", revision: revision + 1, branch, document });
-		call("close");
 		try {
 			const opened = call("open", { document, pageJournal: true, lines: [...lines, line] });
-			lines.push(line);
-			if (!writeLines(storage, key, lines, journalRoom(storage))) dropLines(storage, key);
+			startJournal([...lines, line]);
 			revision = opened.revision; kdoc = call("doc").document;
+			keepLines();
 			adopted.push({ revision, reason });
 			show();
 			return true;
@@ -361,7 +392,11 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 		leads: entry => mode === "follower" ? typeof via?.tx === "function" : mode === "owner" && (!entry || made.includes(entry)),
 		undo: () => step("undo"), redo: () => step("redo"),
 		list: () => mode === "follower" ? via.tx({ action: "list" }) : call("tx", { action: "list" }),
-		journalLines: () => [...lines],
+		journalLines: () => [...(lines ?? [])],
+		/** The characters of journal the live session has written since it opened (kept in the page or not). */
+		journalChars: () => linesChars,
+		/** What the browser's storage keeps of the journal now: "whole", "now" (a journal that starts at the document now) or "none". */
+		journalKept: () => kept,
 		/** How long the last syncs after a settled edit took in this page, milliseconds (newest last, up to 64). */
 		syncTimes: () => [...timing],
 		/** The page edits the kernel's patch check refused and the kernel took as a whole document: { revision, reason }. */
