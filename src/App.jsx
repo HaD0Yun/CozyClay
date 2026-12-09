@@ -228,7 +228,7 @@ import { usePlaybackSubjectPosition } from "./motion/playback-subject.js";
 import { studioBusy } from "./studio-busy.js";
 import { installBoxPersonProbe } from "./box-person-probe.js"; import { measureKernel } from "./kernel/measure-kernel.js"; import { kernelLinkEvent, kernelLinkHandlers, loadBoxKernel } from "./kernel/kernel-link.js";
 import { playbackSceneWithTrack } from "./stage-gizmo.js";
-import { DEFAULT_CAMERA_POSITION, DEFAULT_DURATION_S, GIZMO_HOTKEYS, OBJECT_DELETE_UNDO_MS, RIG_HIERARCHY_FOCUS, SHOT_ASPECT_PRESETS, TIMELINE_FPS, WORKSPACE_LAYOUT_KEY, attachFrameMatrix, CaptureRig, MCP_CAPTURE_H, MCP_CAPTURE_W, PlaybackCharacter, defaultCharacterColour, defaultCharacterTint, loadSceneStartup, loadWorkspaceLayout, moveSequenceSlateKo, slateLineKo, useStageFilesDrop } from "./app-stage.jsx";
+import { DEFAULT_CAMERA_POSITION, DEFAULT_DURATION_S, GIZMO_HOTKEYS, OBJECT_DELETE_UNDO_MS, RIG_HIERARCHY_FOCUS, SHOT_ASPECT_PRESETS, TIMELINE_FPS, WORKSPACE_LAYOUT_KEY, attachFrameMatrix, PlaybackCharacter, defaultCharacterColour, defaultCharacterTint, loadSceneStartup, loadWorkspaceLayout, moveSequenceSlateKo, slateLineKo, useStageFilesDrop } from "./app-stage.jsx";
 
 /**
  * Composition guides stretched over whichever DOM rect currently shows the
@@ -1654,7 +1654,6 @@ export default function App() {
 	const [cameraPos, setCameraPos] = useState(DEFAULT_CAMERA_POSITION);
 	const [subjectVisible, setSubjectVisible] = useState(true);
 	const subjectVisibleRef = useRef(true);
-	const mcpCaptureRef = useRef(null);
 	const liveControlRef = useRef(null);
 	const [liveWorkspaceHandle, setLiveWorkspaceHandle] = useState(null);
 	const liveWorkspaceHandleRef = useRef(null);
@@ -2391,9 +2390,9 @@ export default function App() {
 		return () => { gone = true; clearTimeout(timer); stop?.(); };
 	}, [appContext]);
 	kernelLayoutRef.current = { planZoom: workspaceLayout.planZoom };
-	// The three.js picture rig (src/viewport-three-mount.js), loaded after the first render. Only the synchronous
-	// renderFrameBuffer callers draw from it (captureRef): verify_result's lighting check, closeup and contact sheets.
-	// Every other capture, pass, export and measure is the kernel's, Pose mode's image included (src/kernel/r-pose.js).
+	// The hidden three.js rig (src/viewport-three-mount.js), loaded after the first render. It draws no picture: every
+	// capture, pass, export and measure is the kernel's. It stays mounted for the posed three.js rigs and the shot
+	// camera object that the motion and cast domains, IK and the QA hooks still read.
 	const [threeRig, setThreeRig] = useState(null);
 	useEffect(() => {
 		let gone = false;
@@ -2562,7 +2561,6 @@ export default function App() {
 	
 
 	const shotCamRef = useRef(null);
-	const captureRef = useRef(null);
 	const look = useRef({ yaw: 0, pitch: 0, roll: 0 }); // shot camera free-look, radians (roll is the Z rotation)
 	// The poser camera is the IK-mode working view: orbit/dolly/WASD freely
 	// while posing WITHOUT touching the shot camera, which stays frozen on
@@ -2633,7 +2631,7 @@ export default function App() {
 	/* --------------------------- shot video export --------------------------- */
 	// Record is an offline export addressed by frame. It never starts playback
 	// and never reads a wall clock: sampleAt applies one absolute timeline
-	// frame, CaptureRig reads the shot camera's render target, and WebCodecs gets
+	// frame, the kernel draws it, and WebCodecs gets
 	// exactly one video frame for every address in the inclusive range.
 	const [recState, setRecState] = useState("idle"); // "idle" | "recording"
 	const recRef = useRef(null);
@@ -2744,46 +2742,6 @@ export default function App() {
 		return executeExportRequest(retryExportRef.current);
 	}
 
-	function applyExportFrame(frame) {
-		// Props on a travel path read this ref inside their own useFrame, so a
-		// recorded frame shows the same placement the preview would.
-		propFrameRef.current = frame;
-		const context = recRef.current?.request.context;
-		for (const entry of context?.characters ?? characters) {
-			if (isProxyFigure(entry)) continue;
-			const activeId = context?.activeId ?? activeChar.id;
-			const clip = entry.id === activeId ? (context ? context.motion : motion) : entry.sessionMotion;
-			const state = context
-				? (entry.id === activeId ? context.ikState : context.ikStates.get(entry.id))
-				: (entry.id === activeChar.id ? ikStateRef.current : ikStatesRef.current.get(entry.id));
-			const placement = placementAt(entry, frame, {
-				shotAt: at => shotAtFrame(context?.shots ?? shots, at),
-				takeRoot: clip ? sampleAt({ frameCount: clip.frames, motion: clip }, null, frame).subject : null,
-			});
-			poseMemberAtFrame(rigs[entry.id], clip, state, frame, IK_CORRECTION_BLEND_FRAMES, placement.pose ?? null);
-		}
-		// The bones for this frame are now written, so a carried prop can take
-		// its place on them. gl.render() never runs the r3f frame loop, so this
-		// pass is the recorder's stand-in for the useFrame the preview gets.
-		// Riding characters move with their object first, then the props.
-		syncCarriers();
-		propSyncRef.current?.();
-		const shotForFrame = shotAtFrame(context?.shots ?? shots, frame);
-		const sampled = sampleAt(context?.playbackScene ?? playbackScene, shotForFrame, frame);
-		const framing = sampled.camera ?? context?.framing;
-		const cam = shotCamRef.current;
-		if (cam && framing) {
-			cam.position.set(framing.pos.x, framing.pos.y, framing.pos.z);
-			cam.rotation.order = "YXZ";
-			cam.rotation.set(framing.pitch, framing.yaw, ((framing.rollDeg ?? 0) * Math.PI) / 180);
-			look.current.yaw = framing.yaw;
-			look.current.pitch = framing.pitch; look.current.roll = cam.rotation.z;
-			cam.fov = framing.fovDeg;
-			applyCameraOptics(cam, shotForFrame?.optics);
-		}
-		return captureRef.current?.render() ?? null;
-	}
-
 	function snapshotExportRig(rig) {
 		return { rig, bones: snapshotPlaybackBones(rig), scale: rig.scale.clone(),
 			parent: rig.parent ? { node: rig.parent, position: rig.parent.position.clone(), quaternion: rig.parent.quaternion.clone() } : null };
@@ -2797,66 +2755,6 @@ export default function App() {
 			snapshot.parent.node.updateMatrixWorld(true);
 		}
 		restorePlaybackBones(snapshot.rig, snapshot.bones);
-	}
-
-	// Restore at each synchronous capture boundary, including the depth
-	// prepass, rather than holding an export pose across a hash/codec await.
-	function withExportFrame(frame, render = null) {
-		const cam = shotCamRef.current;
-		if (!cam) throw Object.assign(new Error("The shot renderer is not ready"), { exportFailureCode: "render_failed" });
-		const cameraSnapshot = { position: cam.position.clone(), quaternion: cam.quaternion.clone(),
-			rotationOrder: cam.rotation.order, fov: cam.fov, view: cam.view?.enabled ? structuredClone(cam.view) : null, yaw: look.current.yaw, pitch: look.current.pitch, roll: look.current.roll };
-		const rigSnapshots = Object.values(rigs).filter(Boolean).map(snapshotExportRig);
-		const proxySnapshots = [];
-		const context = recRef.current?.request.context;
-		const cast = context?.characters ?? characters;
-		const scene = captureRef.current?.scene;
-		const pickIdByCharacter = new Map(characterViews.map(view => [view.id, view.pickId]));
-		if (typeof scene?.traverse === "function") scene.traverse(node => {
-			const index = cast.findIndex(entry => isProxyFigure(entry) && node.userData.characterPick === pickIdByCharacter.get(entry.id));
-			if (index < 0) return;
-			const shown = placementAt(cast[index], tlFrame, { shotAt: at => shotAtFrame(shots, at) });
-			proxySnapshots.push({ node, entry: cast[index], position: node.position.clone(), quaternion: node.quaternion.clone(), posture: shown.posture, lift: node.position.y });
-		});
-		const propFrame = propFrameRef.current;
-		try {
-			// Character stature lives on the rig and placement/yaw on its parent,
-			// not in playback bones. Retry temporarily restores both, plus the
-			// original held pose, then puts the CURRENT editor transforms back.
-			for (const snapshot of recRef.current?.request.context?.rigStates ?? []) restoreExportRig(snapshot);
-			for (const { node, entry } of proxySnapshots) {
-				const clip = entry.id === (context?.activeId ?? activeChar.id) ? (context ? context.motion : motion) : entry.sessionMotion;
-				const placement = placementAt(entry, frame, {
-					shotAt: at => shotAtFrame(context?.shots ?? shots, at),
-					takeRoot: clip ? sampleAt({ frameCount: clip.frames, motion: clip }, null, frame).subject : null,
-				});
-				// the stage's figure: the same turn and pose for the same placement (proxy-figure-parts.js)
-				placeProxyFigure(node, placement, entry.y ?? 0);
-			}
-			const plate = applyExportFrame(frame);
-			return render ? render(plate) : plate;
-		} catch (error) {
-			throw Object.assign(new Error(error?.message || String(error), { cause: error }), { exportFailureCode: exportFailureCode(error, "render_failed") });
-		} finally {
-			for (const snapshot of rigSnapshots) restoreExportRig(snapshot);
-			for (const { node, position, quaternion, posture, lift } of proxySnapshots) {
-				node.position.copy(position);
-				node.quaternion.copy(quaternion);
-				node.userData.poseProxy?.(posture, lift);
-				node.updateMatrixWorld(true);
-			}
-			cam.position.copy(cameraSnapshot.position);
-			cam.rotation.order = cameraSnapshot.rotationOrder;
-			cam.quaternion.copy(cameraSnapshot.quaternion);
-			cam.fov = cameraSnapshot.fov;
-			if (cameraSnapshot.view) cam.view = cameraSnapshot.view; else cam.clearViewOffset();
-			cam.updateProjectionMatrix();
-			look.current.yaw = cameraSnapshot.yaw;
-			look.current.pitch = cameraSnapshot.pitch; look.current.roll = cameraSnapshot.roll;
-			propFrameRef.current = propFrame;
-			syncCarriers();
-			propSyncRef.current?.();
-		}
 	}
 
 	function currentRecordFrameCount() {
@@ -2968,7 +2866,7 @@ export default function App() {
 		try {
 			result = await exportOffscreenVideo({
 				startFrame, endFrame, fps: TIMELINE_FPS, width: output.width, height: output.height,
-				// a frame the kernel cannot draw fails as a render failure, as withExportFrame's does
+				// a frame the kernel cannot draw fails as a render failure
 				capture: async (frame) => {
 					try { return (await held.frame(frame, { view: "timeline", width: output.width, height: output.height, toon: toonLook, glRows: true })).rgba; }
 					catch (error) { throw Object.assign(new Error(error?.message || String(error), { cause: error }), { exportFailureCode: exportFailureCode(error, "render_failed") }); }
@@ -3119,10 +3017,8 @@ export default function App() {
 		return bytes;
 	}
 
-	// One frame of the shot as the recorder would draw it: applyExportFrame
-	// poses every cast member and parks the shot camera for that absolute
-	// frame, exactly as the MP4 pass does. Bones and camera are put back
-	// afterwards, so a pack built mid-session leaves the viewport untouched.
+	// One frame of the shot as the recorder would draw it, on the kernel from the page's document at that absolute
+	// frame, exactly as the MP4 pass does; the viewport is left untouched.
 	async function captureShotFramePng(frame) {
 		try {
 			const output = recRef.current?.request.context?.output ?? shotOutput;
@@ -3151,7 +3047,7 @@ export default function App() {
 		return context.kernelDocument;
 	}
 
-	// A frame as the export draws it (applyExportFrame) on the kernel: through the shot that owns the frame, else through
+	// A frame as the export draws it on the kernel: through the shot that owns the frame, else through
 	// the framing the export's request snapshot took (the shot camera as it stood), else the shot camera now.
 	function exportFrameRequest(frame, output, extra = {}) {
 		const context = recRef.current?.request.context;
@@ -4165,31 +4061,16 @@ export default function App() {
 		sampleStateAt: sampleStudioStateAt,
 		history: redo => appContext.historyEntry(redo), finishHistoryGesture: finishStudioHistoryGesture,
 		stepHistory: stepStudioHistory, capture: () => liveQueries.capture_framing_png({}), capturePlan: () => liveQueries.capture_plan_png({}),
-		// One shot frame as raw read-back pixels (rows bottom-up), from the export
-		// path captureShotFramePng uses; an export in flight renders at its output.
-		// With a view (verify_result's own cameras) the posed frame is seen by that
-		// camera instead, at view.output; the shot camera is left as it is.
-		// inspect({ data, width, height, camera }) runs while the scene still stands as that frame drew it
-		// (the cast's poses, every record's place), before the editor's own state is put back.
-		// A view with `within` (verify_result's closeup, studio-closeup.js) is the kernel's pass (src/kernel/r-close.js),
-		// answered as a promise: the page's document at that frame, the request's while an export is in flight.
-		renderFrameBuffer: (frame, view = null, inspect = null) => {
+		// One shot frame as raw read-back pixels (rows bottom-up), drawn by the kernel from the page's document at that
+		// frame (the request's while an export is in flight): the export's frame at the shot output, or with a view
+		// (verify_result's own cameras: eye, quaternion, fovDeg, near and far, fade, output) that camera at view.output
+		// (src/kernel/r-visual.js). A view with `within` (verify_result's closeup, studio-closeup.js) is the kernel's
+		// closeup pass (src/kernel/r-close.js). Answered as a promise.
+		renderFrameBuffer: (frame, view = null) => {
 			if (view?.within) return captureDocument().then((document) => renderCloseupFrame(frame, view, { toon: toonLook, document }));
-			// A contact-sheet tile (studio-motion-visual.js: no inspect, no within) is the kernel's (src/kernel/r-visual.js),
-			// answered as a promise: the export's frame at the shot output, or a view's own camera at view.output.
-			if (!inspect && !view?.within) {
-				const size = view?.output ?? shotOutput;
-				const request = view ? { frame, camera: { position: view.eye, quaternion: view.quaternion, fov: view.fovDeg, near: view.near ?? SHOT_CAMERA_NEAR, far: view.far ?? WORLD.cameraFar }, width: size.width, height: size.height, toon: toonLook, fade: view.fade ?? [] } : exportFrameRequest(frame, size);
-				return captureDocument().then((document) => renderVisualTile(request, { ghosts: view?.ghosts ?? null, document }));
-			}
-			const output = view?.output ?? shotOutput;
-			const data = withExportFrame(frame, (view || inspect) && ((plate) => {
-				const drawn = view ? captureRef.current.renderView(view) : plate;
-				if (drawn) inspect?.({ data: drawn, width: output.width, height: output.height, camera: view ? null : shotCamRef.current });
-				return drawn;
-			}));
-			if (!data) throw new Error("The shot renderer is not ready");
-			return { data, width: output.width, height: output.height };
+			const size = view?.output ?? shotOutput;
+			const request = view ? { frame, camera: { position: view.eye, quaternion: view.quaternion, fov: view.fovDeg, near: view.near ?? SHOT_CAMERA_NEAR, far: view.far ?? WORLD.cameraFar }, width: size.width, height: size.height, toon: toonLook, fade: view.fade ?? [] } : exportFrameRequest(frame, size);
+			return captureDocument().then((document) => renderVisualTile(request, { ghosts: view?.ghosts ?? null, document }));
 		},
 		encodePng: (buffer, output) => bufferToPng(buffer, output),
 		// The poses a character.pose patch resolves its id against.
@@ -4418,10 +4299,9 @@ export default function App() {
 					<div className="stage" id="stage" ref={stageRef} data-render-loop={renderActive ? "always" : "demand"}>
 						{/* The viewport: the kernel's canvas (src/kernel/view-shadow.js) drawn by its renderer. */}
 						<div ref={kernelHostRef} data-kernel-view-host="" style={KERNEL_HOST_STYLE} />
-						{/* The three.js picture rig: the stage off screen, with no editor furniture and no pointer, for the
-						    synchronous renderFrameBuffer callers (lighting check, closeup, contact sheets).
-						    The kernel's session moves the shot camera; the rig's copy follows it before each capture
-						    (syncShotCameraFromKernel). */}
+						{/* The hidden three.js rig: off screen, drawing nothing anyone reads, kept for the posed rigs and the
+						    shot camera object the JS domains still read. The kernel's session moves the shot camera; the
+						    rig's copy follows it (syncShotCameraFromKernel). */}
 						{threeRig && (
 							<div data-three-picture-rig="" aria-hidden="true" style={PICTURE_RIG_STYLE}>
 								<threeRig.Canvas
@@ -4439,7 +4319,6 @@ export default function App() {
 									<threeRig.StageAtmosphere lighting={lighting} keyLight={keyLight} theme={uiTheme} grid={gridView} />
 									<FinishSetting on={toonLook} onChange={setToonLook} plain={scenesDomain.metadata?.().form === "box"} />
 									<threeRig.StageLights keyLight={keyLight} lighting={lighting} neutral={gridView} light={uiTheme === "light"} />
-									<threeRig.StageSceneProbe />
 									{/* the grid view's floor is editor furniture, which no capture draws */}
 									{!gridView && floor && <threeRig.Room light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} />}
 									<SetProps
@@ -4487,8 +4366,6 @@ export default function App() {
 										</ObjectCarrier>
 									))}
 									</group>
-									<CaptureRig apiRef={captureRef} camRef={shotCamRef} width={shotOutput.width} height={shotOutput.height} />
-									<CaptureRig apiRef={mcpCaptureRef} camRef={shotCamRef} width={MCP_CAPTURE_W} height={MCP_CAPTURE_H} />
 								</threeRig.Canvas>
 							</div>
 						)}

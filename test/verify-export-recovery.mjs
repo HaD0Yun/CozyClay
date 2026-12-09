@@ -40,7 +40,7 @@ const appContext = createAppContext().forRender({
 ${readStudioFunction("exportShotVideo")}
 return {
 	exportShotVideo, exportDepthVideo, exportKeyframePacks, buildShotKeyframePack, runShotExport, download,
-	retryExport, stopShotRecording, exportRequest, executeExportRequest, withExportFrame,
+	retryExport, stopShotRecording, exportRequest, executeExportRequest,
 	get job() { return recRef.current; }, get request() { return retryExportRef.current; }
 }; }`);
 

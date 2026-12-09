@@ -47,14 +47,6 @@ function stage(entry, frame) {
 	return { placement, ...drawn(figure, placement.posture), figure, node };
 }
 
-// The export (App.jsx withExportFrame): per frame placeProxyFigure on the stage's node, then the stage's transform is put
-// back by quaternion; the next frame places it again over that restored node.
-const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
-const exportLoop = app.slice(app.indexOf("function withExportFrame("), app.indexOf("function withExportFrame(") + 4000);
-assert.match(exportLoop, /placeProxyFigure\(node, placement, entry\.y \?\? 0\)/, "the export places each capsule figure through placeProxyFigure");
-assert.doesNotMatch(exportLoop, /node\.rotation\.y\s*=/, "the export never writes only rotation.y");
-assert.match(exportLoop, /node\.quaternion\.copy\(quaternion\)/, "the export restores the stage's turn by quaternion between frames");
-
 let checked = 0;
 for (const posture of ["sit", "lie"]) {
 	for (const rot of ROTS) {
