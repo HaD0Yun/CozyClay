@@ -95,7 +95,7 @@ try {
  }, 'browser protocol error fields survive the CDP result boundary');
  const helperFailures = [];
  for (const path of ['../qa-effects-browser.mjs', '../motion3/qa-motion3-follow-browser.mjs',
-  '../motion3/qa-motion3-kits-browser.mjs', '../qa-view-ghosts-browser.mjs', '../qa-cast-list-browser.mjs']) {
+  '../motion3/qa-motion3-kits-browser.mjs', '../qa-cast-list-browser.mjs']) {
   const text = readFileSync(new URL(path, import.meta.url), 'utf8');
   const syntax = parseJavaScript(path, text);
   assert.deepEqual(syntax.errors, []);

@@ -12,14 +12,12 @@ const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
 const playback = await readFile(new URL("../src/domains/playback.js", import.meta.url), "utf8");
 const characters = await readFile(new URL("../src/stage-characters.jsx", import.meta.url), "utf8");
 const rigs = await readFile(new URL("../src/stage-canvas-rigs.jsx", import.meta.url), "utf8");
-const ghosts = await readFile(new URL("../src/view-ghosts.jsx", import.meta.url), "utf8");
 
 assert.match(characters, /PlaybackCharacter/);
 assert.doesNotMatch(app, /followTrack\?\.\[tlFrame\]/);
 assert.match(playback, /shared\.propFrameRef\.current = frame/);
 assert.match(characters, /usePlaybackSnapshot\(playbackFrame\)/);
 assert.match(characters, /placementAt\(entry, frame/);
-assert.match(ghosts, /usePlaybackSnapshot\(playbackFrame\)/);
 
 const cast = [0, 1, 2].map((x, index) => ({ id: `cast-${index}`, x, z: 0, rot: 0, ...(index === 2 ? { parent: "carrier" } : {}) }));
 const shot = { id: "named", startFrame: 0, endFrame: 1, subjectIds: cast.map(entry => entry.id) };

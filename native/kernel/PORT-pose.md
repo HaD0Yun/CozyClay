@@ -451,3 +451,28 @@ drag equals the JS page's (3 of 3). Detail, limits and deletions: `024f/fix-page
   and the JS's two runs ruled out), 5 presses on page chrome the recording has no layout for, 1 Apply range. Whole
   sessions not re-run (replay-port.mjs writes no editor state). Deleted: nothing (the switch and the three.js mount are
   the page lane's).
+
+## del-pose: the three.js Pose mode code deleted (2026-12-09, Mac arm64)
+
+With the kernel view the Studio's only viewport (lane flip) and Pose mode bound to cc-pose in the page (page-pose),
+nothing mounted the three.js Pose mode handles any more. Deleted, each with no importer left outside its own tests:
+
+- `posestudio.jsx` internals: `PoseHandles`, `IkHandles`, `RangePinMarker` and their helpers (1,200 lines); the file
+  keeps the two panels (`PoseStudioPanel`, `PoseTileGrid`) and `warmPoseThumbnails`.
+- `pose-overlays.jsx` (App.jsx imports `useFingerEdit` from `finger-handles.jsx`), the `FingerHandles` component of
+  `finger-handles.jsx` and the exposure probe ref only it filled.
+- `poser/ui/PoserHandles.jsx`, `poser/ui/poser-marks.jsx`, `poser/ui/poser-controller.js`, `poser/ui/rig-bridge.js`
+  (rig-bridge is ported: `m/poser_ui_rig_bridge.rs`).
+- `pose-gizmo.js` and `pose-gizmo.css`, `motion/ik-pick.js`, `motion/ik-exposure.js`, `motion/fingertip-pick.js`.
+- `view-ghosts.jsx`; `physics-overlay.js` (its overlay set was empty since `physics-overlay.jsx` went; App.jsx's two
+  `syncPhysicsOverlays` calls went with it).
+- Tests of those files only: `test/verify-pose-gizmo.mjs`, `test/verify-fingertip-pick.mjs`,
+  `test/ik/verify-ik-pick.mjs`, `test/bus/verify-motion-poser.mjs`, `test/qa-view-ghosts-browser.mjs`; source checks
+  of the deleted code in `test/verify-appearance.mjs` (9) and `test/verify-playback-render-isolation.mjs` (1).
+
+Kept, with who needs them: the rest of the deletion list above (the motion domain `domains/motion.js`, `motion/ik.js`
+and the modules App.jsx, the panels, the fix tools and the agent's motion facts import; `src/motion3` for the old
+motion tool, MCP and `motion-v4`). Unreached now but kept: the Auto Pose solver (`poser/*.js`, `poser/ui/poser-pick.js`,
+`solve-loop.js`, `solve-guard.js`, `pose-ops.js`: an owner decision above keeps Auto Pose; the kernel view draws no
+Auto Pose handles yet) and `motion3/physics-view.js`, `motion3/physics-trail.js` (their test also checks the live
+`motion.physicsOverlay` setting).

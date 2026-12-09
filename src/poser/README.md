@@ -117,19 +117,16 @@ Today no CozyClay server sends those headers.
 
 ## The Auto Pose tool (`ui/`)
 
-Pose mode's E tool on the X Bot and the Y Bot. The viewport handles and the Pose Details section share `ui/poser-store.js`.
+Pose mode's E tool on the X Bot and the Y Bot. Its three.js viewport handles, their drag controller and the rig bridge (`ui/PoserHandles.jsx`, `ui/poser-marks.jsx`, `ui/poser-controller.js`, `ui/rig-bridge.js`) were deleted with the three.js viewport; the kernel view draws no Auto Pose handles yet, so the files below that only they used (the solver, `ui/poser-pick.js`, `ui/solve-loop.js`, `ui/solve-guard.js`, `ui/pose-ops.js`) are reached by their tests only. The Pose Details section reads `ui/poser-store.js`.
 
 | file | role |
 |---|---|
-| `ui/PoserHandles.jsx` | loads the model on first use, draws the handles, turns pointer drags into solves |
-| `ui/poser-marks.jsx`, `ui/poser-pick.js` | handle and turn-ring looks; screen-space picking |
+| `ui/poser-pick.js` | screen-space picking |
 | `ui/PoserPanel.jsx`, `ui/poser.css` | Pose Details section: model state, hint, whole-pose actions, per-handle switches |
-| `ui/poser-controller.js` | press, live drag and turn, release, switches and actions for one character |
 | `ui/handle-state.js` | per-handle state as pure data |
 | `ui/solve-loop.js` | one solve in flight, the latest pointer move wins |
 | `ui/solve-guard.js` | refuses a solve that is not finite, throws the body, or pulls a held handle more than 3 cm; reports a dragged handle out of reach; lifts the character so no written joint is under the floor |
 | `ui/pose-ops.js` | flip left and right, copy and paste, back to T-pose, bones no key stores |
-| `ui/rig-bridge.js` | the live three.js rig as poser data: frame, read-back, bone writes |
 | `ui/model-host.js`, `ui/network-worker.js` | lazy, shared model load in a worker |
 
 - Every pose change goes through the motion domain's IK drag path (`ikSolve("poser", …)`, then `ikDragEnd()`): an IK key at the playhead without a take, the preview-then-apply flow with one. One release is one undo step; analytics count it as `pose_edit`.

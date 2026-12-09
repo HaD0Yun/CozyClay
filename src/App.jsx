@@ -130,7 +130,7 @@ import ResultModal from "./result-modal.jsx";
 
 import { PWA_UPDATE_EVENT } from "./pwa.js";
 import { objectTransformAt } from "./object-path.js";
-import { carriedPointAt, sceneObjectsAt } from "./object-travel.js"; import { objectTracksOf } from "./motion3/object-tracks.js"; import { syncPhysicsOverlays } from "./physics-overlay.js";
+import { carriedPointAt, sceneObjectsAt } from "./object-travel.js"; import { objectTracksOf } from "./motion3/object-tracks.js";
 import { routeOwnerFor } from "./route-owner.js";
 import {
 	exportFailureCode,
@@ -154,7 +154,7 @@ import {
 	applyPose,
 } from "./poses.js";
 import { warmPoseThumbnails } from "./posestudio.jsx";
-import { useFingerEdit } from "./pose-overlays.jsx";
+import { useFingerEdit } from "./finger-handles.jsx";
 import { STORYBOARD_FONT, storyboardCaption, storyboardLine } from "./shell/storyboard-caption.js";
 
 import {
@@ -1037,7 +1037,7 @@ export default function App() {
 		ikDragEnd, ikAddKeyframe, autoKey, setAutoKey,
 		ikDeleteKeyframe, ikMoveKeyframe, ikApplyPoseAsKey,
 	} = motionDomain;
-	const { handFingers, fingerEditing, setFingerEdit, exposureProbeRef: fingerExposureRef } = useFingerEdit(ikFocus, ikFkJoints);
+	const { handFingers, fingerEditing, setFingerEdit } = useFingerEdit(ikFocus, ikFkJoints);
 	const [partColoursEnabled, setPartColoursEnabled] = useState(false);
 	const [partColoursMode, setPartColoursMode] = useState("shaded");
 
@@ -2845,7 +2845,7 @@ export default function App() {
 		// pass is the recorder's stand-in for the useFrame the preview gets.
 		// Riding characters move with their object first, then the props.
 		syncCarriers();
-		propSyncRef.current?.(); syncPhysicsOverlays(frame);
+		propSyncRef.current?.();
 		const shotForFrame = shotAtFrame(context?.shots ?? shots, frame);
 		const sampled = sampleAt(context?.playbackScene ?? playbackScene, shotForFrame, frame);
 		const framing = sampled.camera ?? context?.framing;
@@ -2933,7 +2933,7 @@ export default function App() {
 			look.current.pitch = cameraSnapshot.pitch; look.current.roll = cameraSnapshot.roll;
 			propFrameRef.current = propFrame;
 			syncCarriers();
-			propSyncRef.current?.(); syncPhysicsOverlays();
+			propSyncRef.current?.();
 		}
 	}
 
