@@ -659,3 +659,7 @@ Not measured against the JS page in this round.
   page's history answers undo, the kernel history is kept whole, a pose edit is one composed page entry). On this tree
   alone, Cmd+Z after either edit leaves it in place on some documents (the viewport session's own history step and the
   journal restart, both that lane's causes). Not measured against the JS page in this round.
+
+## Lane del-poser: the JS Auto Pose solver deleted
+
+The JS Auto Pose solver had no live importer and is deleted: `poser/{decode,floor,ik,poser,retarget,rig-lengths,rig,skeleton,ybot}.js`, `poser/skeleton.json`, `poser/ui/{pose-ops,poser-pick,solve-guard,solve-loop}.js`, the golden tests and their fixture, and the latency bench. What stays in `src/poser/`: the handle set and sends (`handles.js`), the effector encoding (`encode.js`), `mat3.js`, the network loader and the Pose Details panel. The cc-pose port of the rig hand-over (`m/poser_ui_rig_bridge.rs`) is unchanged; its fixture test reads a fixture made from the deleted JS and is skipped without one.
