@@ -176,7 +176,7 @@ fn pose_drags() {
 		eprintln!("CC_POSE_CORPUS is not set: no sessions to check");
 		return;
 	};
-	let dir = corpus.join("js-a").join("sessions");
+	let dir = corpus.join(std::env::var("CC_POSE_RUN").unwrap_or_else(|_| "js-a".into())).join("sessions");
 	let mut files: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
 	files.sort();
 	let examples: usize = std::env::var("CC_POSE_EXAMPLES").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
@@ -215,8 +215,17 @@ fn pose_drags() {
 			}
 			let (Some(prev_doc), Some(want_doc)) = (prev.get("state").and_then(|s| s.get("doc")), step.get("state").and_then(|s| s.get("doc"))) else { continue };
 			let editor = prev.get("state").and_then(|s| s.get("editor")).cloned().unwrap_or(Value::Null);
-			// the oracle puts the playhead on the drag's frame before its events (args.frame)
-			let frame = step.get("args").and_then(|a| a.get("frame")).and_then(Value::as_f64).or_else(|| editor.get("frame").and_then(Value::as_f64)).unwrap_or(0.0);
+			// the oracle puts the playhead on the drag's frame before its events (args.frame); when that did not take
+			// (a press on the page chrome before moved the playhead) and every press of the step is on the canvas, the
+			// playhead the drag ran at is the one the step ends on (a canvas drag does not move it)
+			let presses_on_canvas = step.get("events").and_then(Value::as_arr).is_some_and(|ev| {
+				ev.iter().filter(|e| e.get("type").and_then(Value::as_str) == Some("mousePressed")).all(|e| {
+					let (x, y) = (e.get("x").and_then(Value::as_f64).unwrap_or(-1.0), e.get("y").and_then(Value::as_f64).unwrap_or(-1.0));
+					x >= CANVAS.left && y >= CANVAS.top && x < CANVAS.left + CANVAS.width && y < CANVAS.top + CANVAS.height && x >= CHROME[0] && x < CHROME[1] && y < CHROME[2]
+				})
+			});
+			let ended_at = step.get("state").and_then(|s| s.get("editor")).and_then(|e| e.get("frame")).and_then(Value::as_f64).filter(|_| presses_on_canvas);
+			let frame = ended_at.or_else(|| step.get("args").and_then(|a| a.get("frame")).and_then(Value::as_f64)).or_else(|| editor.get("frame").and_then(Value::as_f64)).unwrap_or(0.0);
 			let opts = RunOptions { active: editor.get("active").and_then(Value::as_str).map(str::to_string).or(active_default.clone()), frame };
 			let label = format!("{}{}", if name.contains("fixoff") { "fixoff " } else if name.contains("keys") { "keys " } else { "" }, kind);
 			let got = if kind == "apply" {
@@ -237,21 +246,25 @@ fn pose_drags() {
 					let rec = (0..i).rev().map(|k| &steps[k]).find(|x| x.get("kind").and_then(Value::as_str).is_some_and(|k| !k.starts_with("drag")) && x.get("state").and_then(|s| s.get("editor")).and_then(|e| e.get("frame")).and_then(Value::as_f64) == Some(frame) && x.get("state").and_then(|s| s.get("doc")).map(Value::to_json) == Some(prev_doc.to_json()));
 					let pm = PoseMode::open(&root, PoseSetup { active: opts.active.clone(), frame, fix_mode }, None);
 					if let (Some(rec), Some((rig, _))) = (rec, pm.rig()) {
-						let bones = rec.get("state").and_then(|s| s.get("bones")).and_then(|b| b.get(opts.active.as_deref().unwrap_or("")));
+						let all = rec.get("state").and_then(|s| s.get("bones"));
+						let bones = all.and_then(|b| b.get(opts.active.as_deref().unwrap_or(""))).or_else(|| all.and_then(Value::as_obj).filter(|o| o.len() == 1).map(|o| &o[0].1));
 						let mut worst = (0.0f64, String::new());
 						for (n, node) in rig.nodes.iter().enumerate() {
 							if node.name.ends_with("_End") { continue; }
 							let Some(w) = bones.and_then(|b| b.get(&node.name)).and_then(|m| nums(Some(m))) else { continue };
 							let p = [rig.world[n][12], rig.world[n][13], rig.world[n][14]];
-							let d = ((p[0] - w[12]).powi(2) + (p[1] - w[13]).powi(2) + (p[2] - w[14]).powi(2)).sqrt();
+							let d = if std::env::var("CC_POSE_BONES").as_deref() == Ok("matrix") { (0..16).map(|k| (rig.world[n][k] - w[k]).abs()).fold(0.0, f64::max) } else { ((p[0] - w[12]).powi(2) + (p[1] - w[13]).powi(2) + (p[2] - w[14]).powi(2)).sqrt() };
 							if d > 1e-4 && std::env::var("CC_POSE_BONES").as_deref() == Ok("all") {
 								println!("  bone {} {:.5}", node.name, d);
+							}
+							if worst.1.is_empty() {
+								worst.1 = format!("({})", node.name);
 							}
 							if d > worst.0 {
 								worst = (d, node.name.clone());
 							}
 						}
-						println!("BONES {name} step {i} frame {frame}: worst {:.6} m at {}", worst.0, worst.1);
+						println!("BONES {name} step {i} frame {frame}: worst {:e} m at {}", worst.0, worst.1);
 					}
 				}
 				let t0 = Instant::now();
@@ -278,11 +291,30 @@ fn pose_drags() {
 						let solves = solves.unwrap_or_default();
 						if std::env::var("CC_POSE_DEBUG").is_ok() {
 							println!("DEBUG {name} step {i}: {} solves, first {:?}", solves.len(), solves.first().map(|s| s.to_value().to_json()));
+							for s in &solves {
+								println!("SOLVE {}", s.to_value().to_json());
+							}
 						}
 						let after = if k { vec![After::Key] } else { Vec::new() };
 						let out = run_drag(&root, &Drag { end: !solves.is_empty(), solves: solves.clone(), apply: false, fix_mode, after, targets: targets.clone() }, &opts);
 						nanos += t0.elapsed().as_nanos();
 						timed += 1;
+						if std::env::var("CC_POSE_AFTER").is_ok() {
+							if let Some(after_root) = out.root.as_ref() {
+								let pm = PoseMode::open(after_root, PoseSetup { active: opts.active.clone(), frame, fix_mode }, None);
+								let all = step.get("state").and_then(|s| s.get("bones"));
+								let bones = all.and_then(Value::as_obj).filter(|o| o.len() == 1).map(|o| &o[0].1);
+								if let (Some(bones), Some((rig, _))) = (bones, pm.rig()) {
+									let mut rows: Vec<(f64, String)> = Vec::new();
+									for (n, node) in rig.nodes.iter().enumerate() {
+										let Some(w) = bones.get(&node.name).and_then(|m| nums(Some(m))) else { continue };
+										rows.push(((0..16).map(|k| (rig.world[n][k] - w[k]).abs()).fold(0.0, f64::max), node.name.clone()));
+									}
+									rows.sort_by(|a, b| b.0.total_cmp(&a.0));
+									println!("AFTER {name} step {i} frame {frame}: {:?}", rows.iter().take(4).map(|(d, n)| format!("{n} {d:e}")).collect::<Vec<_>>());
+								}
+							}
+						}
 						if !fix_mode && !solves.is_empty() {
 							pending = Some((root.clone(), opts.clone(), solves, targets.clone()));
 						}
@@ -299,6 +331,9 @@ fn pose_drags() {
 					let summary = |d: &Value| d.as_arr().map(|a| a.iter().map(|r| r.get("ikEdits").and_then(|e| e.get("keys")).and_then(Value::as_arr).map(|ks| ks.iter().map(|k| format!("{}:{}", k.get("frame").map(Value::to_json).unwrap_or_default(), k.get("tracks").and_then(Value::as_obj).map(|t| t.iter().map(|(n, _)| n.as_str()).take(4).collect::<Vec<_>>().join("/")).unwrap_or_default())).collect::<Vec<_>>().join(" ")).unwrap_or_default()).collect::<Vec<_>>()).unwrap_or_default();
 					println!("GOT  {:?}\nWANT {:?}", summary(doc), summary(want_doc));
 				}
+			}
+			if let (Ok(doc), Ok(dir)) = (&got, std::env::var("CC_POSE_DUMP")) {
+				let _ = std::fs::write(format!("{dir}/{name}-{i}.json"), doc.to_json());
 			}
 			let d = match got {
 				Err(e) => Some(e),

@@ -253,7 +253,7 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		poseKernel: () => posing,
 		/** Pose mode's state in the viewport module (null: closed). */
 		poseState: () => (posing?.open() ? kernel.view("pose.state", { view }) : null),
-				/** Resolves when no paint is in flight. */
+		/** Resolves when no paint is in flight. */
 		painted: () => painter.idle(),
 		info: () => ({ opened, inputs, frame, failed, gpu, gpuFailed, canvas: painter.info(), mounted: "kernel" }),
 		kernel,

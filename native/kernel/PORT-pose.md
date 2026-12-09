@@ -439,3 +439,15 @@ Measures: recorded actions 733 of 733 (was 549 of 565, 42 sessions not opened); 
 Pose mode and the kernel's drag 564 of 584; the page (kernel view on, 3 projects): Pose tab opens, a handle drag,
 K and Fix-off Apply range change the saved document through kernel transactions, and the document after one fixed
 drag equals the JS page's (3 of 3). Detail, limits and deletions: `024f/fix-page-pose-diff.md`.
+
+## page-pose review (2026-12-09, Mac arm64, cargo -j 2, release)
+
+- `tests/pose_drags.rs` (cc-viewport): a drag whose presses are all on the canvas runs at the frame the recorded step
+  ends on (a press on the page chrome before it can move the playhead away from the oracle's `args.frame`); the bone
+  check finds the recorded bones by rig name. Drag steps 566 of 584 (was 564); the kernel's start rig equals the
+  recorded one exactly on the 75 drags that have a recorded state on their frame.
+- `src/kernel/pose-kernel.js`: a text a drag tells is shown in the page's language, as the JS's `ko()` does.
+- Left: 12 chain keys at the drag's frame off by 3e-5 to 8e-4 (cause not found; targets, start rig, contact measures
+  and the JS's two runs ruled out), 5 presses on page chrome the recording has no layout for, 1 Apply range. Whole
+  sessions not re-run (replay-port.mjs writes no editor state). Deleted: nothing (the switch and the three.js mount are
+  the page lane's).

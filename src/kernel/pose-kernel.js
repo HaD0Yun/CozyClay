@@ -7,6 +7,7 @@
 // and the posed rig, and hands a finished drag's solves here. The React panels stay; their buttons call the
 // controls this module puts on `appContext.poseKernel`.
 import { fixModeOn } from "../motion/fix-door.js";
+import { ko } from "../locale.js";
 import { activeScene } from "./kernel-doc.js";
 import { readDoc } from "./view-page.js";
 
@@ -28,7 +29,8 @@ export function installPoseKernel({ appContext, kernel, view, doc = null, repain
 	};
 	const bridge = () => appContext.sceneKernel ?? globalThis.__cozyclayKernel?.bridge ?? null;
 	const notify = message => appContext.notify?.(message);
-	const say = (texts) => notify(texts?.[0] ?? "");
+	// a text the kernel tells is [en, ko, zh]: the page's language picks one, as the JS's ko() at the notify
+	const say = (texts) => notify(Array.isArray(texts) ? ko(texts[0], texts[1], texts[2]) : String(texts ?? ""));
 
 	/** The kernel scene's characters' IK edits and take edits in the page's motion store, as one page edit. */
 	function showLayers(scene, changed) {
