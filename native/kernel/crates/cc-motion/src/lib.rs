@@ -15,6 +15,7 @@ pub mod trace;
 pub mod types;
 
 pub mod m;
+pub mod v3;
 
 use std::cell::Cell;
 

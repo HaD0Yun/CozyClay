@@ -235,3 +235,20 @@ engine's own routines with its fused multiply-adds: the same bits on every recor
 included; the JS engine takes pow from the platform's C library, so it differs from it where that library is not
 correctly rounded. `hypot` is the JS engine's Math.hypot for every crate. cc-motion takes all of them from
 `cc_doc::math`; the whole-engine oracle gives 1,788 of 1,788 and 224 of 224 pairs the same.
+
+## motion v3 QA, second half (src/motion3/qa hints-goal ... wrist-obs -> cc-motion src/v3/qa)
+
+24 JS modules (2,443 lines) are one Rust file each under `crates/cc-motion/src/v3/qa/` (snake-case names: `hints_goal.rs`
+... `wrist_obs.rs`, `index.rs` is runMotionQa). Names and structure follow the JS, so the two read side by side; every
+model-read text (hint, cause, observation line, units) is carried byte-equal.
+
+- The seam: `seam_b.rs`. What these modules read from the rest of the motion3 port is the traits `Sk` (the rig), `Out`
+  (the compile result, out.ctx, and every function of another motion3 module they import, named after its JS export)
+  and `Explain` (the explain context X), plus the plain types they pass (`Frame`, `Pose`, `Issue`, `Group`, `Hint`,
+  `Fix`). Plain data (spec, scene, keys, boxes, channels, diag) stays a `JsVal`. Binding the other ports is one
+  `impl Out` (and `impl Explain`) over their types; no file of this half changes. compiler/math.js and qa/fmt.js
+  functions used here are written out in `seam_b.rs` (`cm`, `m3`, `vec`) until their own port is named in their place.
+- Where the JS throws (a missing joint, a missing check point), the Rust panics with the JS's words where it has them;
+  the caller that caught the throw (explain.js's try, attachPatches' try) catches the panic (`attach_patches` does).
+- `kinematics` and `pop_checks` take the frames, not the compile result: the JS reads out.frames only and
+  fix/reach-body.js passes `{ frames }`.
