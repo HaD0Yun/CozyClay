@@ -1,7 +1,7 @@
 // The tour's refine step (studio-tour-steps.jsx) on the rail the visitor drew: the scene view glides to a raised view
 // of the whole rail (it also leaves the shot camera, so no Esc is needed), and the dot to drag is marked on the
 // viewport, so the visitor sees where the dots are and which one to take. The dots are the Studio's own crane handles
-// (stage-editor-gizmos.jsx CraneHandles); this only finds them on screen.
+// (drawn by the kernel view, cc-view furniture/crane_marks.rs); this only finds them on screen.
 import { createPortal } from "react-dom";
 import { buildRail, railPoint } from "./camera-follow.js";
 import { ko } from "./locale.js";

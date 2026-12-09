@@ -20,11 +20,11 @@ clip is its world rotation **from rest** (identity at rest).
 
 | Part | Owns | Output |
 |---|---|---|
-| Engine m3 | `src/lowvis/engine-m3/`, `tools/lowvis/engine-m3/`, edits in `src/motion3/` | `public/lowvis/clips/m3-xbot/<demo>.json`, `public/lowvis/clips/m3-17/<demo>.json` |
+| Engine m3 | `src/lowvis/engine-m3/` (author, scene and specs only: its engine and build tool are deleted), edits in `src/motion3/` | the clips already in `public/lowvis/clips/m3-xbot/`, `public/lowvis/clips/m3-17/` |
 | Engine simple | `src/lowvis/engine-simple/`, `tools/lowvis/engine-simple/` | `public/lowvis/clips/simple/<demo>.json` |
 | Viewer | `lowvis/index.html`, `src/lowvis/looks/`, `src/lowvis/viewer/`, `tools/lowvis/record*.mjs` | the page `/lowvis/`, videos in `lowvis-out/` |
 
-Every engine has `tools/lowvis/<engine>/build.mjs`: it builds all four demos, runs `validateClip` on each, writes
+Engine simple has `tools/lowvis/engine-simple/build.mjs`: it builds all four demos, runs `validateClip` on each, writes
 the clips and prints `buildMs` per demo.
 
 ## Look interface (`src/lowvis/looks/index.js`)
