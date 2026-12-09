@@ -11,6 +11,7 @@ import { freeReferences } from './verify-domain-modules.mjs';
 import { createStudioAppActions } from '../../src/commands/index.js';
 import { compileTakeSource } from '../../src/domains/motion/take-source.js';
 import { skeletonFor } from '../../src/motion3/rigs/index.js';
+import { encodeRawTrack } from '../../src/motion-v4/track/codec.js';
 
 // Follow only the shipped constants/pure helpers used by motion. The renderer
 // components co-located in app-stage are not needed to mount the real hook.
@@ -48,7 +49,11 @@ export function seedMotion(frames = 48, model = 'y-bot-tpose') {
   const spec = { schema: 'cozyclay.motion-spec.v1', fps: 24, frames,
     keys: [{ f: 0, set: { root: [0, P[I.Hips][1] - 0.01, 0], yaw: 0, foot_l: [0.09, ank, -0.03], foot_r: [-0.09, ank, 0.03], head_yaw: 0 } },
       { f: frames - 1, set: { head_yaw: 30 } }] };
-  return compileTakeSource({ schema: 'cozyclay.take.v3', rig: model, spec, placement: { position: [0, 0, 0], yaw: 0 }, scene: { objects: {} } });
+  const placement = { position: [0, 0, 0], yaw: 0 };
+  const take = compileTakeSource({ schema: 'cozyclay.take.v3', rig: model, spec, placement, scene: { objects: {} } });
+  // saved as every Studio take is, a raw track (motion-v4/track/codec.js), which the page's scene kernel reads back
+  const raw = encodeRawTrack({ frameCount: take.frames, rig: model, bones: take.bones, rot: take.rot, hips: take.hips, objects: {} });
+  return compileTakeSource({ schema: 'cozyclay.take.v3', rig: model, spec: { schema: spec.schema, fps: spec.fps, frames, raw }, placement, scene: { objects: {} } });
 }
 // `{ proxy: true }` adds one capsule figure (cast-fixture PROXY_ID) to the cast.
 export function motionFixture({ proxy = false } = {}) {

@@ -38,6 +38,7 @@ import { createCommandBus, withCommandHistory } from '../src/command-bus.js';
 import { createStudioAppBinding } from '../src/studio-app-binding.js';
 import { createAppContext } from '../src/app-context.js';
 import { mountShots } from './bus/shots-hook.mjs';
+import { installNodePoseBus } from './bus/pose-kernel-fixture.mjs';
 import { createStudioAppActions, commandDeclarations } from '../src/commands/index.js';
 import { HISTORY_LIMIT } from '../src/history.js';
 import { focalMmToFov, fovToFocalMm, IMAGE_MODELS, CUSTOM_MOVE, SUBJECT_HEIGHT_M, composePrompt, deriveShot } from '../src/shot.js';
@@ -167,7 +168,7 @@ function fixture(options={}) {
   return {min:{...box.min},max:{...box.max},points,bones:[...index].filter(([node])=>index.has(node.parent)).map(([node,i])=>[index.get(node.parent),i])};
  };
  const names=['publishStudioShots','commitStudioShots','finishStudioHistoryGesture',"canUndoStudioReceipt",'readStudioCamera','readStudioState','publishStudioCamera','publishStudioStage','snapshotStudioDomain','publishStudioCharacters','syncStudioLayerBuffer','stepStudioHistory','undoScene','redoScene','commitStudioDraft','studioBounds','operateStudio','snapshotExportRig','restoreExportRig','poseMemberAtFrame','leaveIkMode','sceneObjectWorldMatrix','recordStudioAction','beginStudioAction','publishStudioDomain','isStudioHistoryRetained','addTimelineShot','runStudioAction',
-  'choosePartColours','setInsetCollapsed','expandInset','setShotCameraRail','clearShotCameraRail','changeActiveCamera','attachSceneObject','setCharacterIkKey','removeCharacterIkKey','clearCharacterIkKeys','ikStateFor','editCharacterIkKeys','snapshotIkKeys',
+  'choosePartColours','setInsetCollapsed','expandInset','setShotCameraRail','clearShotCameraRail','changeActiveCamera','attachSceneObject','snapshotIkKeys',
   'validateWaypointAt','castMemberOf','readCharacterWaypoints','writeCharacterWaypoints','addCharacterWaypoint','moveCharacterWaypoint','removeCharacterWaypoint','clearCharacterWaypoints',
   'switchSceneDocument','addSceneDocument','duplicateSceneDocument','renameSceneDocument','deleteSceneDocument',
   'selectSceneDocument','createSceneDocumentFromUi','duplicateSceneDocumentFromUi','renameSceneDocumentFromUi','deleteSceneDocumentFromUi',
@@ -221,7 +222,9 @@ function fixture(options={}) {
   afterRender:()=>{stand.renders++;if(stand.staleCommits>0)stand.staleCommits--;else{Object.assign(committed,renderState);rendered=renderApp();}return Promise.resolve();},
   ...Object.fromEntries(['switchSceneDocument','addSceneDocument','duplicateSceneDocument','renameSceneDocument','deleteSceneDocument'].map(name=>[name,(...args)=>actual[name](...args)])),
   addTimelineShot:()=>actual.addTimelineShot(),
-  ...Object.fromEntries(['addCharacterWaypoint','moveCharacterWaypoint','removeCharacterWaypoint','clearCharacterWaypoints','setCharacterIkKey','removeCharacterIkKey','clearCharacterIkKeys','attachSceneObject','setShotCameraRail','clearShotCameraRail','choosePartColours','setInsetCollapsed'].map(name=>[name,actual[name]])),
+  ...Object.fromEntries(['addCharacterWaypoint','moveCharacterWaypoint','removeCharacterWaypoint','clearCharacterWaypoints','attachSceneObject','setShotCameraRail','clearShotCameraRail','choosePartColours','setInsetCollapsed'].map(name=>[name,actual[name]])),
+  // the pose commands edit on the page's WASM scene kernel, through the page's own adapters (pose-kernel-fixture.mjs)
+  poseBus:(id,args)=>(scope.poseBusPort??=installNodePoseBus(scope.appContext))(id,args),
   setGuideMode:mode=>scope.setGuideMode(mode),
   readView:actual.readStudioState,publishView:actual.operateStudio,
   setWaypointMode:value=>{stand.waypointMode=value;},

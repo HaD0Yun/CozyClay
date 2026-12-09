@@ -74,15 +74,18 @@ export function installPoseKernel({ appContext, kernel, view, doc = null, repain
 		}
 	}
 
-	/** One `pose` request on the page's kernel session; its edit shown in the page and in the viewport. */
-	function run(params) {
+	/**
+	 * One `pose` request on the page's kernel session; its edit shown in the page and in the viewport. `quiet`: a refusal
+	 * is answered, not told (the motion bus answers it to its caller, pose-bus.js).
+	 */
+	function run(params, { quiet = false } = {}) {
 		const b = bridge();
 		if (!b) throw Object.assign(new Error("The scene kernel is not running in this page."), { code: "TARGET_NOT_READY" });
 		const answer = b.edit("pose", params);
 		const scene = activeScene(b.document());
 		if (answer?.changed?.length) showLayers(scene, answer.changed);
 		if (answer?.receipt?.output?.told) for (const t of answer.receipt.output.told) say(t);
-		if (answer?.receipt && answer.receipt.ok === false && answer.receipt.message) notify(answer.receipt.message);
+		if (!quiet && answer?.receipt && answer.receipt.ok === false && answer.receipt.message) notify(answer.receipt.message);
 		if (answer?.changed?.length && doc) doc({ activeSceneId: scene?.id ?? null, scene });
 		sync();
 		return answer;
@@ -252,10 +255,10 @@ export function installPoseKernel({ appContext, kernel, view, doc = null, repain
 			sync();
 			return true;
 		},
-		/** A motion bus action (ik.removeKey, ik.moveKey, motion.rangePin.apply, ...) on the kernel. */
-		action(id, args = {}) {
+		/** A motion bus action (ik.removeKey, ik.moveKey, motion.rangePin.apply, ...) on the kernel (`options`: run's). */
+		action(id, args = {}, options = {}) {
 			const { active, frame } = at();
-			return run({ action: id, args: { id, ...args }, active, frame });
+			return run({ action: id, args: { id, ...args }, active, frame }, options);
 		},
 		subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
 	};

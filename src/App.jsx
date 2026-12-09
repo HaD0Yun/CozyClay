@@ -197,6 +197,7 @@ import { composeStoryboard } from "./storyboard.js";
 import { passFileName } from "./render-passes.js";
 import { captureMcpFrame as captureKernelFrame, framingCamera, openCapture, rowsToPng, sessionShotCamera, withCapture } from "./kernel/capture-kernel.js";
 import { pageDocument } from "./kernel/bind/export.js";
+import { runPoseBus } from "./kernel/pose-bus.js";
 // the shot camera's near plane (the depth ramp starts there)
 const SHOT_CAMERA_NEAR = 0.1;
 import { DEPTH_SOFTEN_PX, PLATE_PASS, createDepthSoftener, depthRangeOverFrames, depthStill, surveyedDepthPlate } from "./depth-plate.js";
@@ -1019,7 +1020,6 @@ export default function App() {
 		ikTick, setIkTick, committedIkEdits, setCommittedIkEdits, ikEditTool, setIkEditTool, snapshotIkKeys,
 		pendingIkEdit, applyPendingIkEdit, cancelPendingIkEdit,
 		rangePins, rangePinResiduals, rangePinSelection, setRangePinSelection, rangePinPartPick, setRangePinPartPick, rangePinPreview, previewRangePinDraft, applyRangePinDraft, deleteRangePin,
-		setCharacterIkKey, removeCharacterIkKey, clearCharacterIkKeys,
 		motion,
 		advanceFrame, stepFrame,
 		leaveIkMode, clearMotion, poseOtherCastMembers, toggleIkMode, ikSolve,
@@ -4283,7 +4283,7 @@ export default function App() {
 		addTimelineShot, splitTimelineShot, duplicateTimelineShot, removeTimelineShot, setTimelineShotRange, moveTimelineShot,
 		duplicateSelectedSceneObject,
 		addCharacterWaypoint, moveCharacterWaypoint, removeCharacterWaypoint, clearCharacterWaypoints, setWaypointMode,
-		setCharacterIkKey, removeCharacterIkKey, clearCharacterIkKeys, attachSceneObject, setShotCameraRail, clearShotCameraRail,
+		poseBus: (id, args) => runPoseBus(appContext, id, args), attachSceneObject, setShotCameraRail, clearShotCameraRail,
 		choosePartColours, setGuideMode, setInsetCollapsed, exportShotVideo,
 		frameEditorView: (position, target) => { setLookThroughShot(false); return frameEditorView(editorCamRef.current, editorLook.current, position, target); },
 		readView: readStudioState, publishView: operateStudio, canPose: () => !poseRefusal,
