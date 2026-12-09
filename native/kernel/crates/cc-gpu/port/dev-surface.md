@@ -19,19 +19,22 @@ fabric and foliage), three r187 `WebGLTextures.js` (generateMipmap, anisotropy),
 
 ## Measured
 
-The picture measure of PORT-BIND.md on the box (Vulkan, RTX 3070), 690 stills against `js-box`: see
-`notes/024f/fix-dev-surface-diff.md`. The room's level 0 against three's own (`tests/dev-surface.rs
-studio_room_against_three`, the oracle made by three r187 in a headless Chrome): 1,179,618 of 1,179,648 channels within
-two half steps; means 0.9237 (three) and 0.9245 (port).
+The picture measure of PORT-BIND.md on a Linux box (Vulkan), 690 stills against the JS frames of the same box. The
+device alone (no producer change): 47 -> 49 pass, mean of the frames' mean differences 29.42 -> 29.16; with the
+producers below: 121 pass, 8.51. The room's level 0 against three's own (`tests/dev-surface.rs
+studio_room_against_three`, the oracle made by three r187 in a headless browser): 1,179,618 of 1,179,648 channels
+within two half steps; means 0.9237 (three) and 0.9245 (port).
 
-## Producers (not in this file's crate scope; `notes/024f/notes-dev-surface/producers.patch`)
+## Producers (outside this crate's files; not applied here)
 
 - cc-view `scene/build.rs stage_look`: the look's own environment (`pmrem::stage_environment`) when the stage names
   no built-in HDR map. Without it the kernel's pictures have no image light on most stages.
 - cc-viewport `list.rs` and `stage_set::bind_capture`: the pattern program's `sheenRoughness` uniform.
-- `Extras::reflect_when_bare` is filled by no producer: filled from the looks, 24 frames of the corpus move away from
-  the JS (up to +18 mean difference) although the room matches three's; the Studio's frames show no room reflection
-  on those materials. Cause not found.
+- `Extras::reflect_when_bare` is filled by no producer. The JS attaches the room only to the materials made by
+  `lookMaterial` with a preset `env` (their own `onBeforeRender`; `Material.copy` does not carry it to a copy), and
+  the stage's other metal materials never reflect it (in one JS frame dump: 11 of 12 look metals carry the room, 0 of
+  35 other metals). A producer fills the field from the
+  look materials it makes and nowhere else.
 
 ## Code made for one case (rule numbers)
 

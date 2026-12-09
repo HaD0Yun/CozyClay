@@ -116,9 +116,8 @@ fn a_program_sheen_roughness_is_read() {
 	assert_ne!(default, sharp, "the uniform changes the sheen");
 }
 
-/// The studio room against three's own (`CC_ROOM_ORACLE`: the JSON of `024f/notes-dev-surface/room-oracle/run.mjs`,
-/// level 0 of each face of three r187's fromScene( RoomEnvironment, 0.04 ) read back in a headless Chrome as half
-/// floats). Same = every channel within two half-float steps (2^-9 relative) or 1e-3. Skipped without the file.
+/// The studio room against three's own (`CC_ROOM_ORACLE`: a JSON file of level 0 of each face of three r187's
+/// fromScene( RoomEnvironment, 0.04 ), read back in a headless browser as half floats). Same = every channel within two half-float steps (2^-9 relative) or 1e-3. Skipped without the file.
 #[test]
 fn studio_room_against_three() {
 	let Ok(path) = std::env::var("CC_ROOM_ORACLE") else { return };
@@ -149,4 +148,6 @@ fn studio_room_against_three() {
 		}
 	}
 	println!("dev-surface studio room vs three: level 0 channels {same} of {all} same; mean three {:.4}, port {:.4}; largest relative difference {worst:.3}", sum_js / all as f64, sum_rs / all as f64);
+	// measured 1,179,618 of 1,179,648 (2026-12, box): at most one channel in 10,000 apart
+	assert!(same * 10_000 >= all * 9_999, "the room against three: {same} of {all} channels the same");
 }
