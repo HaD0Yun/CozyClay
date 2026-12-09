@@ -194,8 +194,15 @@ fn mul(a: &Mat4, b: &[f32]) -> Mat4 {
 	o
 }
 
-/// The draw list cc-gpu draws for `draw`, the document's active scene `scene`.
+/// The draw list cc-gpu draws for `draw`, the document's active scene `scene`, as the Studio's scene draws it: each
+/// sculpt part with a copy of its look (shared-sculpt.js).
 pub fn gpu_list(draw: &SceneDraw, scene: &Value) -> (DrawList, Report) {
+	gpu_list_with(draw, scene, false)
+}
+
+/// [`gpu_list`]; `sculpt_minted`: each sculpt part draws the material lookMaterial minted (buildSculptGroup's own
+/// group, as sculpt-thumb.js draws it), with its pattern and its reflections on a bare stage, not a copy.
+pub fn gpu_list_with(draw: &SceneDraw, scene: &Value, sculpt_minted: bool) -> (DrawList, Report) {
 	let src = &draw.list;
 	let mut report = Report::default();
 	let mut list = DrawList { meshes: src.meshes.clone(), textures: src.textures.clone(), materials: Vec::with_capacity(src.materials.len()), items: Vec::with_capacity(src.items.len()), lights: src.lights.clone(), camera: src.camera.clone(), look: src.look.clone(), overlays: src.overlays.clone(), layer: src.layer, ext: src.ext.clone() };
@@ -286,9 +293,20 @@ pub fn gpu_list(draw: &SceneDraw, scene: &Value) -> (DrawList, Report) {
 				continue;
 			}
 			let tint = vertex_colors || instances.as_ref().is_some_and(|i| i.2.is_some());
-			let m = material(&src.materials[mid.0 as usize], &kind, info, part.as_ref(), tint, vertex_colors, &mut list.textures, &mut patterns, &mut report);
+			let object = object_id.as_deref().and_then(|id| sculpts.object(id));
+			let mut reflect = None;
+			let mut m = material(&src.materials[mid.0 as usize], &kind, info, part.as_ref(), object, sculpt_minted, tint, vertex_colors, &mut list.textures, &mut patterns, &mut report, &mut reflect);
+			// pose-fade.js applyPoseFade(group, 1, object.opacity ?? 1): the record's own opacity on its meshes
+			if let Some(own) = object.and_then(cc_gpu::material_look::object_opacity).filter(|_| matches!(info.kind.as_str(), "Mesh" | "InstancedMesh")) {
+				cc_gpu::material_look::fade_material(&mut m, own);
+				count(&mut report.kinds, "object opacity");
+			}
 			list.materials.push(m);
 			let id = MaterialId(list.materials.len() as u32 - 1);
+			// material-look.js reflectWhenBare: the studio room on a bare stage, for the materials lookMaterial minted
+			if let Some(k) = reflect {
+				list.ext.reflect_when_bare.push((id, k));
+			}
 			converted.insert(key, id);
 			mats.push(id);
 		}
@@ -335,11 +353,44 @@ fn times_colour(m: &Material, c: Rgb) -> Material {
 /// One cc-view material as the cc-gpu kind of its three.js class. `tint`: the part draws its colours per vertex or
 /// instance (applySculptColours: the look's colour white); `vertex_colors`: the shape group's mesh has them.
 #[allow(clippy::too_many_arguments)]
-fn material(m: &Material, kind: &str, info: &cc_view::scene::ItemInfo, part: Option<&Value>, tint: bool, vertex_colors: bool, textures: &mut Vec<Texture>, patterns: &mut Vec<(&'static str, TextureId)>, report: &mut Report) -> Material {
+/// `object`: the item's scene object record (a primitive's look is read from it, primitive-look.js); `reflect` takes
+/// the strength at which the material reflects the studio room on a bare stage (material-look.js reflectWhenBare).
+#[allow(clippy::too_many_arguments)]
+fn material(m: &Material, kind: &str, info: &cc_view::scene::ItemInfo, part: Option<&Value>, object: Option<&Value>, sculpt_minted: bool, tint: bool, vertex_colors: bool, textures: &mut Vec<Texture>, patterns: &mut Vec<(&'static str, TextureId)>, report: &mut Report, reflect: &mut Option<f32>) -> Material {
 	let Material::Program { base, program, uniforms } = m else {
 		count(&mut report.kinds, "as given");
 		return m.clone();
 	};
+	let mut tile = |name: &'static str, textures: &mut Vec<Texture>| {
+		patterns.iter().find(|(n, _)| *n == name).map(|(_, id)| *id).or_else(|| {
+			let t = cc_gpu::material_look::pattern_texture(name)?;
+			textures.push(t);
+			let id = TextureId(textures.len() as u32 - 1);
+			patterns.push((name, id));
+			Some(id)
+		})
+	};
+	// a primitive's preset (props.jsx Primitive with usePrimitiveLook): the material lookMaterial mints, drawn itself
+	// (its pattern and its reflections on a bare stage), side and depth rank as props.jsx passes them
+	if program == "src/props.jsx#Primitive" {
+		let plane = info.geometry.get("type").and_then(Value::as_str) == Some("PlaneGeometry");
+		let renderer = object.and_then(|o| o.get("renderer")).and_then(Value::as_str).unwrap_or("");
+		if let Some(look) = object.and_then(|o| cc_gpu::material_look::primitive_look(o, renderer, if plane { 2 } else { 0 })) {
+			let rank = ubool(uniforms, "polygonOffset", false).then(|| (ufloat(uniforms, "polygonOffsetFactor", 0.0) as f64, ufloat(uniforms, "polygonOffsetUnits", 0.0) as f64));
+			let lm = cc_gpu::material_look::look_mat(&look, rank);
+			let map = lm.pattern.as_ref().and_then(|p| tile(p.pattern, textures));
+			let mut lit = cc_gpu::material_look::material_of(&lm);
+			// a glow on the record (object-glow.js forEachGlowMesh sets emissive and its intensity on the look)
+			if let (Some(Param::Vec3(c)), Material::Standard { emissive, emissive_intensity, .. } | Material::Physical { emissive, emissive_intensity, .. }) = (uniform(uniforms, "emissive"), &mut lit) {
+				*emissive = *c;
+				*emissive_intensity = ufloat(uniforms, "emissiveIntensity", 1.0);
+			}
+			let d = cc_gpu::material_look::look_draw(&lm, lit, true, map);
+			count(&mut report.kinds, if matches!(d.material, Material::Program { .. }) { "primitive look program" } else { "primitive look" });
+			*reflect = d.reflect_when_bare;
+			return d.material;
+		}
+	}
 	// a sculpt part's look: lookMaterial over the part's own fields (cc-view keeps the preset's name as text, which
 	// its uniforms do not carry), with its pattern when the preset has one, or autoFlat's plain standard material
 	// under auto colour
@@ -352,6 +403,10 @@ fn material(m: &Material, kind: &str, info: &cc_view::scene::ItemInfo, part: Opt
 			if tint {
 				lm.color = [1.0; 3];
 			}
+			// tintSculpt: the record's colour multiplies the part's own (the copy's colour)
+			if let Some(t) = object.and_then(cc_gpu::material_look::sculpt_tint) {
+				lm.color = [lm.color[0] * t[0], lm.color[1] * t[1], lm.color[2] * t[2]];
+			}
 			let mut out = cc_gpu::material_look::material_of(&lm);
 			if let Material::Standard { base, .. } | Material::Physical { base, .. } = &mut out {
 				base.vertex_colors = vertex_colors;
@@ -361,25 +416,17 @@ fn material(m: &Material, kind: &str, info: &cc_view::scene::ItemInfo, part: Opt
 				*emissive = *c;
 				*emissive_intensity = ufloat(uniforms, "emissiveIntensity", 1.0);
 			}
-			if let Some(p) = &lm.pattern {
-				let id = patterns.iter().find(|(n, _)| *n == p.pattern).map(|(_, id)| *id).or_else(|| {
-					let t = cc_gpu::material_look::pattern_texture(p.pattern)?;
-					textures.push(t);
-					let id = TextureId(textures.len() as u32 - 1);
-					patterns.push((p.pattern, id));
-					Some(id)
-				});
-				if let Some(mut m) = id.and_then(|id| cc_gpu::stage_set::pattern_material(&out, p, id)) {
-					count(&mut report.kinds, "lookMaterial pattern");
-					// the preset's sheenRoughness, which frame.rs's Physical does not carry (cc-gpu device.rs reads it)
-					if let Material::Program { uniforms, .. } = &mut m {
-						if lm.sheen > 0.0 {
-							uniforms.push(("sheenRoughness".into(), cc_gpu::frame::Param::Float(lm.sheen_roughness as f32)));
-						}
-					}
-					return m;
-				}
+			// shared-sculpt.js draws each part with a copy of the material (material.clone()): three's copy keeps the
+			// numbers but not the pattern (onBeforeCompile) nor the room (onBeforeRender); sculpt-thumb.js draws the
+			// minted ones
+			let map = lm.pattern.as_ref().filter(|_| sculpt_minted).and_then(|p| tile(p.pattern, textures));
+			let d = cc_gpu::material_look::look_draw(&lm, out, sculpt_minted, map);
+			*reflect = d.reflect_when_bare;
+			if matches!(d.material, Material::Program { .. }) {
+				count(&mut report.kinds, if map.is_some() { "lookMaterial pattern" } else { "lookMaterial program" });
+				return d.material;
 			}
+			let out = d.material;
 			count(&mut report.kinds, "lookMaterial");
 			return out;
 		}

@@ -183,6 +183,12 @@ fn drawn_box(list: &DrawList, precise: bool) -> Option<([f64; 3], [f64; 3])> {
 /// records' own lights, without shadows; the camera of `thumb_camera` fitted to the drawn box (`precise`: see
 /// `drawn_box`); no tone curve, sRGB out, cleared transparent, 4 samples (the canvas's antialias).
 pub fn thumb_list(records: &[Value], precise: bool) -> DrawList {
+	card_list_of(records, precise, false)
+}
+
+/// [`thumb_list`]; `sculpt_minted`: the sculpt parts draw the materials lookMaterial minted (sculpt-thumb.js draws
+/// buildSculptGroup's own group; made-thumb.js draws the records' components, whose sculpts draw copies).
+fn card_list_of(records: &[Value], precise: bool, sculpt_minted: bool) -> DrawList {
 	let scene = Value::obj(vec![("id", Value::str("thumb")), ("objects", Value::Arr(records.to_vec()))]);
 	let vdoc = Value::obj(vec![("activeSceneId", Value::str("thumb")), ("scene", scene.clone())]);
 	let size = THUMB_SIZE as f64;
@@ -190,7 +196,7 @@ pub fn thumb_list(records: &[Value], precise: bool) -> DrawList {
 	let seed = cc_view::camera::shot_camera::seed_shot_camera(&scene);
 	let cams = ViewCams { editor: seed.clone(), shot: seed, look_through_shot: true };
 	let draw = cc_view::scene::draw_at(&vdoc, 0, &cams, &setup, &EditorShow::default());
-	let (mut list, _) = crate::list::gpu_list(&draw, &scene);
+	let (mut list, _) = crate::list::gpu_list_with(&draw, &scene, sculpt_minted);
 	// the records' items on layer 0 (a fresh camera's): the stage's and the furniture's are not drawn
 	for item in list.items.iter_mut() {
 		let info = (item.pick.0 as usize).checked_sub(1).and_then(|i| draw.info.get(i));
@@ -255,7 +261,7 @@ pub fn sculpt_thumb_list(recipe: &Value) -> DrawList {
 		("scaleY", Value::Num(1.0)),
 		("scaleZ", Value::Num(1.0)),
 	]);
-	thumb_list(&[record], false)
+	card_list_of(&[record], false, true)
 }
 
 /// `normalizeFrameRange` of the export (cc-gpu capture.rs, the JS words when refused) as `{ startFrame, endFrame,
