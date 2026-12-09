@@ -6,6 +6,13 @@ import { withFaded } from "./capture-fade.js";
 import { WORLD } from "./world-scale.js";
 import { createFinish } from "./stage-finish.js";
 
+/** QA hook: how often a capture asked the three.js picture rig to draw, by kind (`globalThis.__cozyclayRigCalls`). The
+ * page's stills and captures are the kernel's (src/kernel/capture-kernel.js); a call here is a path still on the rig. */
+function rigCall(kind) {
+	const calls = (globalThis.__cozyclayRigCalls ??= {});
+	calls[kind] = (calls[kind] ?? 0) + 1;
+}
+
 export const CAPTURE_W = 1920;
 export const CAPTURE_H = 1080;
 export const MCP_CAPTURE_W = 640;
@@ -61,6 +68,7 @@ export function CaptureRig({ apiRef, camRef, width = CAPTURE_W, height = CAPTURE
 				precise: gl.extensions.has("EXT_color_buffer_float") || gl.extensions.has("EXT_color_buffer_half_float"),
 				dispose: () => { if (!held) return; held = false; target.dispose(); canvasTarget?.dispose(); preciseTarget?.dispose(); release(); },
 				render({ precise = false } = {}) {
+					rigCall(precise ? "render-precise" : scene.overrideMaterial ? "render-pass" : "render");
 					const cam = camera();
 					if (!cam) return null;
 					// the transform gizmo is UI: it never reaches an exported frame
@@ -117,6 +125,7 @@ export function CaptureRig({ apiRef, camRef, width = CAPTURE_W, height = CAPTURE
 		// view.within(scene, shoot) is a caller's own pass (studio-closeup.js): it stages the scene, then shoot(cam) reads back
 		// each of its cameras { eye, quaternion, fovDeg, near, far }; it must put the scene back before it returns.
 		function renderView(view) {
+			rigCall(view.within ? "view-within" : "view");
 			let at = view;
 			const own = createExportCapture(view.output, () => {
 				const source = camRef.current;
