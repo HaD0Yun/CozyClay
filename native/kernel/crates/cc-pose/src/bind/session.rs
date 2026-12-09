@@ -422,6 +422,16 @@ pub struct Drag {
 	pub end: bool,
 	pub apply: bool,
 	pub fix_mode: bool,
+	/// The key bar's presses after the drag, in order.
+	pub after: Vec<After>,
+}
+
+/// A key bar press (shell/PoseKeyBar.jsx): K (key) keys the whole body as it stands at the playhead with where the
+/// character stands; Breakdown keys the pose between the nearest keys on each side by a weight.
+#[derive(Clone, Debug, PartialEq)]
+pub enum After {
+	Key,
+	Breakdown(f64),
 }
 
 fn nums<const N: usize>(v: Option<&Value>) -> Option<[f64; N]> {
@@ -474,7 +484,16 @@ impl Drag {
 		let list = v.get("solves").and_then(Value::as_arr).ok_or("\"solves\" is a list of handle solves")?;
 		let solves = list.iter().enumerate().map(|(i, s)| Solve::from_value(s).ok_or(format!("solves[{i}] is not a handle solve"))).collect::<Result<Vec<_>, _>>()?;
 		let flag = |k: &str, d: bool| v.get(k).and_then(Value::as_bool).unwrap_or(d);
-		Ok(Drag { solves, end: flag("end", true), apply: flag("apply", false), fix_mode: flag("fixMode", true) })
+		let mut after = Vec::new();
+		for (i, a) in v.get("after").and_then(Value::as_arr).map(|a| a.to_vec()).unwrap_or_default().iter().enumerate() {
+			match (a.as_str(), a.get("breakdown").and_then(Value::as_f64)) {
+				(Some("key"), _) => after.push(After::Key),
+				(_, Some(w)) => after.push(After::Breakdown(w)),
+				_ => return Err(format!("after[{i}] is \"key\" or {{ breakdown: weight }}")),
+			}
+		}
+		let end = flag("end", !solves.is_empty());
+		Ok(Drag { solves, end, apply: flag("apply", false), fix_mode: flag("fixMode", true), after })
 	}
 }
 
@@ -573,22 +592,89 @@ impl Editor {
 		Some(ActiveRig { rig, ik, fingers, targets })
 	}
 
-	/// The drag's end (ikDragEnd: a fix island with Fix mode on, the pending range edit with it off), Apply range when
-	/// `apply`; the receipt says whether an edit waits in preview and what the drag told the user.
-	pub fn finish(mut self, end: bool, apply: bool) -> Outcome {
+	/// The drag's end (ikDragEnd: a fix island with Fix mode on, the pending range edit with it off) when `end`, then
+	/// Apply range when `apply`.
+	pub fn end_drag(&mut self, end: bool, apply: bool) -> Result<(), Value> {
 		let m = &mut self.m;
-		let pending = match caught(|| {
+		caught(|| {
 			if end {
 				m.ik_drag_end()?;
 			}
 			if apply {
 				m.apply_pending_ik_edit()?;
 			}
-			Ok(m.ctl.pending_ik_edit.is_some())
-		}) {
-			Ok(p) => p,
-			Err(receipt) => return Outcome { receipt, root: None, changed: Vec::new() },
-		};
+			Ok(())
+		})
+	}
+
+	fn active(&self) -> String {
+		self.m.domain.host.active_char_id().unwrap_or_default()
+	}
+
+	/// PoseKeyBar.jsx key(at): `motion.keyAll(id, at, placementOf(entry, layer.ikKeys, at))` at the playhead.
+	pub fn key(&mut self) -> Result<(), Value> {
+		let (id, at) = (self.active(), self.m.domain.host.tl_frame());
+		let m = &mut self.m;
+		caught(|| {
+			let keys = m.domain.layer(&id).get("ikKeys").clone();
+			let rows = m.domain.host.cast_rows();
+			let entry = js::arr(&rows).iter().find(|r| r.get("id").str() == id).cloned().unwrap_or(TVal::Undef);
+			let placement = crate::m::motion_pose_fill::placement_of(&entry, &keys, at);
+			let r = crate::m::domains_motion_pose_keys::key_all(m, &id, at, &placement)?;
+			if !r.ok {
+				return Err(ProtocolError::new(r.code.as_deref().unwrap_or(""), r.message.clone().unwrap_or_default()));
+			}
+			Ok(())
+		})
+	}
+
+	/// PoseKeyBar.jsx breakdown(): the pose between the nearest keys on each side of the playhead (pose-breakdown.js),
+	/// keyed with the placement between theirs; nothing without a key on both sides.
+	pub fn breakdown(&mut self, weight: f64) -> Result<(), Value> {
+		use crate::m::motion_pose_breakdown::{breakdown_neighbors, breakdown_placement, slerp};
+		let (id, frame) = (self.active(), self.m.domain.host.tl_frame());
+		let m = &mut self.m;
+		caught(|| {
+			let live = m.domain.live_ik();
+			let keyed = m.domain.lanes.ik_keyframes(&live);
+			let Some((before, after, _)) = breakdown_neighbors(&keyed, frame) else { return Ok(()) };
+			if m.domain.rig_for(&id).is_none() {
+				return Err(ProtocolError::new("TARGET_NOT_READY", m.domain.host.ko("The character rig is not loaded.", "인물 리그가 로드되지 않았어요.", Some("角色的骨骼尚未加载。"))));
+			}
+			let keys = m.domain.layer(&id).get("ikKeys").clone();
+			let current = super::rigs::snapshot_local(&id);
+			crate::m::domains_motion_pose_keys::pose_rig_at(&mut m.domain, &id, before);
+			let a = super::rigs::snapshot_local(&id);
+			crate::m::domains_motion_pose_keys::pose_rig_at(&mut m.domain, &id, after);
+			let b = super::rigs::snapshot_local(&id);
+			crate::m::domains_motion_pose_keys::pose_rig_at(&mut m.domain, &id, frame);
+			super::rigs::set_local(&id, &|n| current.iter().find(|(k, ..)| k == n).map(|(_, p, q)| (*p, *q)));
+			let t = 0f64.max(1f64.min(weight));
+			super::rigs::set_local(&id, &|n| {
+				let (_, pa, qa) = a.iter().find(|(k, ..)| k == n)?;
+				let (_, pb, qb) = b.iter().find(|(k, ..)| k == n)?;
+				Some(([0, 1, 2].map(|k| pa[k] + (pb[k] - pa[k]) * t), slerp(*qa, *qb, t)))
+			});
+			let rows = m.domain.host.cast_rows();
+			let entry = js::arr(&rows).iter().find(|r| r.get("id").str() == id).cloned().unwrap_or(TVal::Undef);
+			let xzr = |f: f64| {
+				let p = crate::m::motion_pose_fill::placement_of(&entry, &keys, f);
+				[p.get("x").num(), p.get("z").num(), p.get("rot").num()]
+			};
+			let [x, z, rot] = breakdown_placement(xzr(before), xzr(after), weight);
+			let placement = js::obj(vec![("x", js::n(x)), ("z", js::n(z)), ("rot", js::n(rot))]);
+			let r = crate::m::domains_motion_pose_keys::key_all(m, &id, frame, &placement)?;
+			if !r.ok {
+				return Err(ProtocolError::new(r.code.as_deref().unwrap_or(""), r.message.clone().unwrap_or_default()));
+			}
+			Ok(())
+		})
+	}
+
+	/// The document as the project file saves it after what this editor did; the receipt says whether an edit waits
+	/// in preview (Fix mode off) and what the drag told the user.
+	pub fn outcome(self) -> Outcome {
+		let pending = self.m.ctl.pending_ik_edit.is_some();
 		let after = self.m.domain.read();
 		let timeline = TIMELINE.with(|t| t.borrow_mut().take()).unwrap_or(Timeline { frame_count: 0.0, shots: TVal::Null, frames: Vec::new(), changed: false });
 		let told = Value::Arr(super::drag::told().into_iter().map(|t| Value::Arr(t.into_iter().map(Value::Str).collect())).collect());
@@ -608,10 +694,23 @@ pub fn run_drag(root: &Value, drag: &Drag, opts: &RunOptions) -> Outcome {
 		Ok(e) => e,
 		Err(receipt) => return Outcome { receipt, root: None, changed: Vec::new() },
 	};
+	let refused = |receipt| Outcome { receipt, root: None, changed: Vec::new() };
 	for s in &drag.solves {
 		if let Err(receipt) = editor.solve(s) {
-			return Outcome { receipt, root: None, changed: Vec::new() };
+			return refused(receipt);
 		}
 	}
-	editor.finish(drag.end, drag.apply)
+	if let Err(receipt) = editor.end_drag(drag.end, drag.apply) {
+		return refused(receipt);
+	}
+	for a in &drag.after {
+		let done = match a {
+			After::Key => editor.key(),
+			After::Breakdown(w) => editor.breakdown(*w),
+		};
+		if let Err(receipt) = done {
+			return refused(receipt);
+		}
+	}
+	editor.outcome()
 }

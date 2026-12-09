@@ -11,7 +11,7 @@
 //! The page's layout is the recording's (the canvas, its visible centre and the chrome over it, as the handle lane
 //! fitted them: cc-pose m/posestudio.rs check); the camera is the step before's.
 use cc_doc::json::{self, Value};
-use cc_pose::bind::session::{run_drag, Drag, RunOptions, Solve};
+use cc_pose::bind::session::{run_drag, After, Drag, RunOptions, Solve};
 use cc_pose::m::domains_motion::js;
 use cc_pose::m::posestudio::{Pointer, Rect, View};
 use cc_pose::trace::{self, TVal};
@@ -222,7 +222,7 @@ fn pose_drags() {
 			let got = if kind == "apply" {
 				let Some((root, o, solves)) = pending.take() else { continue };
 				let t0 = Instant::now();
-				let out = run_drag(&root, &Drag { solves, end: true, apply: true, fix_mode }, &o);
+				let out = run_drag(&root, &Drag { solves, end: true, apply: true, fix_mode, after: Vec::new() }, &o);
 				nanos += t0.elapsed().as_nanos();
 				timed += 1;
 				Ok(doc_of(out.root.as_ref().unwrap_or(&root)))
@@ -270,7 +270,10 @@ fn pose_drags() {
 						if std::env::var("CC_POSE_DEBUG").is_ok() {
 							println!("DEBUG {name} step {i}: {} solves, first {:?}", solves.len(), solves.first().map(|s| s.to_value().to_json()));
 						}
-						let out = run_drag(&root, &Drag { solves: solves.clone(), end: true, apply: false, fix_mode }, &opts);
+						// the key bar session's drag ends with K (its events' last key)
+						let k = events.iter().any(|e| e.get("type").and_then(Value::as_str) == Some("rawKeyDown") && e.get("code").and_then(Value::as_str) == Some("KeyK"));
+						let after = if k { vec![After::Key] } else { Vec::new() };
+						let out = run_drag(&root, &Drag { solves: solves.clone(), end: true, apply: false, fix_mode, after }, &opts);
 						nanos += t0.elapsed().as_nanos();
 						timed += 1;
 						if !fix_mode {
@@ -284,6 +287,12 @@ fn pose_drags() {
 					}
 				}
 			};
+			if std::env::var("CC_POSE_DEBUG").is_ok() {
+				if let Ok(doc) = &got {
+					let summary = |d: &Value| d.as_arr().map(|a| a.iter().map(|r| r.get("ikEdits").and_then(|e| e.get("keys")).and_then(Value::as_arr).map(|ks| ks.iter().map(|k| format!("{}:{}", k.get("frame").map(Value::to_json).unwrap_or_default(), k.get("tracks").and_then(Value::as_obj).map(|t| t.iter().map(|(n, _)| n.as_str()).take(4).collect::<Vec<_>>().join("/")).unwrap_or_default())).collect::<Vec<_>>().join(" ")).unwrap_or_default()).collect::<Vec<_>>()).unwrap_or_default();
+					println!("GOT  {:?}\nWANT {:?}", summary(doc), summary(want_doc));
+				}
+			}
 			let d = match got {
 				Err(e) => Some(e),
 				Ok(doc) => differ(want_doc, &doc).map(|(p, w)| format!("doc {p}: {w}")),

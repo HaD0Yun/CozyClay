@@ -123,6 +123,36 @@ pub fn live_rig(id: &str) -> Option<(Rig, IkRig, Vec<String>)> {
 	with_live(id, |l| l.ik.clone().map(|ik| (l.rig.clone(), ik, l.fingers.iter().flat_map(|f| f.track_ids.iter().cloned()).collect()))).flatten()
 }
 
+/// pose-breakdown.js snapshotLocalRig on the live rig: each bone's local position and quaternion by name (the
+/// first bone of a name, traverse order).
+pub fn snapshot_local(id: &str) -> Vec<(String, V3, Q)> {
+	with_live(id, |l| {
+		let mut out: Vec<(String, V3, Q)> = Vec::new();
+		for i in poses::traverse(&l.rig, 0) {
+			let n = &l.rig.nodes[i];
+			if n.kind == NodeKind::Bone && !out.iter().any(|(k, ..)| *k == n.name) {
+				out.push((n.name.clone(), n.position, n.quaternion));
+			}
+		}
+		out
+	})
+	.unwrap_or_default()
+}
+
+/// Every bone of the live rig whose name `pose` answers for set to that local pose, then the world matrices
+/// (restoreLocalRig, applyBreakdownPose).
+pub fn set_local(id: &str, pose: &dyn Fn(&str) -> Option<(V3, Q)>) {
+	with_live(id, |l| {
+		for n in l.rig.nodes.iter_mut().filter(|n| n.kind == NodeKind::Bone) {
+			if let Some((p, q)) = pose(&n.name) {
+				n.position = p;
+				n.quaternion = q;
+			}
+		}
+		poses::update_all(&mut l.rig);
+	});
+}
+
 /// resolveIkRig(rig): the chains, the FK joints (the finger bones' after the body's), the contact measures.
 pub fn resolve(rig: &TVal) -> TVal {
 	let Some(id) = id_of(rig) else { return TVal::Null };
