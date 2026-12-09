@@ -14,7 +14,7 @@
 // <out>/video/<doc>.mp4 with its record; it needs the muxer's package (--vendor: a folder with mediabunny/).
 // Each document is drawn in the figure look the plan says its JS reference was launched with (`--look <name>`: every
 // document in that one): the page's launch value window.__COZYCLAY_FIGURE__ is set to it and handed to the module with
-// `view.launch` (src/kernel/bind/overlays.js launchValues), as a page served by a Studio started with that look.
+// `view.launch` (src/kernel/bind/launch.js launchValues), as a page served by a Studio started with that look.
 // Writes <out>/<doc>/<finish>-f<frame>.png and <out>/run.json. Exit 0 when every frame was drawn.
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
