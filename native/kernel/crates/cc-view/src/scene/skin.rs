@@ -1,4 +1,4 @@
-//! Port of `src/lowvis/studio/skin.jsx` (38 lines at 251d40bb), lane screen-scene, with what it runs of
+//! Port of `src/lowvis/studio/skin.jsx` (38 lines at 251d40bb), lanes screen-scene and view-looks, with what it runs of
 //! `src/lowvis/studio/skin-pose.js` (jointBones, fingerBones, handsClosed, followBones): the figure look drawn over a
 //! rig character. The look's object3D hangs in the scene root (a `<primitive>` child of the Canvas) with the
 //! character's pick id; at every matrix update it takes its joints from the rig's bones (world place / scale,
@@ -33,6 +33,90 @@ pub fn hands_closed(rig: &RigModel) -> [bool; 2] {
 		out[k] = 2.0 * acos > closed;
 	}
 	out
+}
+
+/// LowvisSkin of a rig character in the look `look` (`(LOOKS[look] ?? LOOKS.block)({ tint, colour })`): the cube
+/// look by this file's own port (cc-view `looks.rs`), every other look by the picture group's (cc-gpu `looks`,
+/// `skin_pose::posed_look`, measured against the JS's looks), its posed object graph taken node for node.
+#[allow(clippy::too_many_arguments)]
+pub fn lowvis_skin_look(graph: &mut Graph, parent: usize, rig: &RigModel, worlds: &[M4], scale: f64, pick_id: Option<&str>, look: &str, tint: Option<&str>, colour: Option<&str>) {
+	if look == "cube" {
+		return lowvis_skin(graph, parent, rig, worlds, scale, pick_id);
+	}
+	let bones = joint_bones(rig);
+	if bones.iter().any(Option::is_none) {
+		return;
+	}
+	let bone_worlds: Vec<Option<cc_gpu::looks::M4>> = bones.iter().map(|b| Some(worlds[b.unwrap()])).collect();
+	let Some(body) = cc_gpu::skin_pose::posed_look(look, tint, colour, &bone_worlds, scale, hands_closed(rig)) else { return };
+	let program = format!("src/lowvis/looks/index.js#LOOKS.{}", if cc_gpu::looks::NAMES.contains(&look) { look } else { "block" });
+	let g = &body.graph;
+	let mut geometry_of: Vec<Option<usize>> = vec![None; g.geometries.len()];
+	let mut node_of: Vec<Option<usize>> = vec![None; g.nodes.len()];
+	for i in g.traverse(body.root) {
+		let n = &g.nodes[i];
+		let mut node = match (n.geometry, n.material) {
+			(Some(gi), Some(mi)) if n.kind != cc_gpu::looks::Kind::Group => {
+				let gid = *geometry_of[gi].get_or_insert_with(|| graph.geometry(geometry_from_look(&g.geometries[gi])));
+				Node::item(n.kind.name(), gid, vec![material_from_look(&g.materials[mi], &program)])
+			}
+			_ => Node::group(),
+		};
+		node.position = n.position;
+		node.quaternion = n.quaternion;
+		node.scale = n.scale;
+		node.visible = n.visible;
+		node.cast_shadow = n.cast_shadow;
+		node.receive_shadow = n.receive_shadow;
+		if i == body.root {
+			node.user.push(("characterPick".to_string(), pick_id.map_or(Value::Null, Value::str)));
+		}
+		let at = match n.parent {
+			Some(p) if i != body.root => node_of[p].expect("a parent before its children"),
+			_ => parent,
+		};
+		node_of[i] = Some(graph.add(at, node));
+	}
+}
+
+/// A look's geometry (cc-gpu, Float32 as three stores it) as this crate's.
+fn geometry_from_look(g: &cc_gpu::looks::Geometry) -> super::three_geometry::Geometry {
+	let v3 = |v: &Vec<f32>| v.chunks(3).map(|c| [c[0], c[1], c[2]]).collect::<Vec<_>>();
+	super::three_geometry::Geometry {
+		kind: g.kind,
+		position: v3(&g.position),
+		normal: g.normal.as_ref().map(v3).unwrap_or_default(),
+		uv: g.uv.as_ref().map(|v| v.chunks(2).map(|c| [c[0], c[1]]).collect()).unwrap_or_default(),
+		color: g.color.as_ref().map(v3).unwrap_or_default(),
+		extra: Vec::new(),
+		index: g.index.clone(),
+		groups: g.groups.clone(),
+		draw_range: (0, None),
+		pending: None,
+	}
+}
+
+/// A look's material as the JS parameters the list binds (cc-viewport list.rs reads color, roughness, metalness,
+/// emissive, envMapIntensity, vertexColors and the polygon offset); colours as the linear numbers three holds.
+fn material_from_look(m: &cc_gpu::looks::Mat, program: &str) -> super::three_object::Mat {
+	let rgb = |c: [f64; 3]| Value::Arr(c.iter().map(|&x| Value::Num(x)).collect());
+	let mut params: Vec<(&str, Value)> = vec![("color", rgb(m.color))];
+	if m.kind == cc_gpu::looks::MatKind::Standard {
+		params.push(("roughness", Value::Num(m.roughness)));
+		params.push(("metalness", Value::Num(m.metalness)));
+		params.push(("envMapIntensity", Value::Num(m.env_map_intensity)));
+		params.push(("emissive", rgb(m.emissive)));
+		params.push(("emissiveIntensity", Value::Num(m.emissive_intensity)));
+	}
+	if m.kind != cc_gpu::looks::MatKind::Line {
+		params.push(("vertexColors", Value::Bool(m.vertex_colors)));
+		if m.polygon_offset {
+			params.push(("polygonOffset", Value::Bool(true)));
+			params.push(("polygonOffsetFactor", Value::Num(m.polygon_offset_factor)));
+			params.push(("polygonOffsetUnits", Value::Num(m.polygon_offset_units)));
+		}
+	}
+	super::three_object::Mat::new(m.type_name(), program, params)
 }
 
 /// LowvisSkin of a rig character: the cube look posed from `worlds` (the rig's bone world matrices), drawn `scale`

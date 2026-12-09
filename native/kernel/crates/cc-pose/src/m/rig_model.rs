@@ -13,11 +13,12 @@
 //!   `cube_items`: the cube look's pieces as `src/lowvis/looks/cube.js` attaches them to its joint groups, built from
 //!   `parts.js` and `block.js`). cc-gpu's `look_cube.rs` and `looks.rs` port the same JS files for the picture.
 //!
-//! Not ported: the skin of a look other than the cube look (`LOOKS[look]` of looks/index.js: block, box, capsule,
-//! stick, man, woman, slab): cc-view ports the cube look only (the Studio's look unless launched with another,
-//! figure.js DEFAULT_LOOK), and cc-pose does not depend on cc-gpu. `build_rig_model` refuses another look in words.
-//! The normals and uvs of the skinned meshes are not kept: `MeshData` has no field for them and nothing in cc-pose
-//! reads them (the picture draws the look, not this skin).
+//! - the other looks (`(LOOKS[look] ?? LOOKS.block)({})` of looks/index.js: block, box, capsule, stick, man, woman,
+//!   slab, slab-core, and any unknown name as the block look): cc-view's `scene/figure.rs` `look_meshes` (the picture
+//!   group's port of the looks, cc-gpu `looks`, posed and walked as drawnParts walks them).
+//!
+//! Not kept: the normals and uvs of the skinned meshes: `MeshData` has no field for them and nothing in cc-pose reads
+//! them (the picture draws the look, not this skin).
 use super::poses;
 use crate::trace::{self, TVal};
 use crate::types::*;
@@ -30,8 +31,6 @@ const PREFIX: &str = "mixamorig";
 const CM: f64 = 100.0;
 /// Longest edge of a skin triangle where a part is shared between bones (cm).
 const EDGE: f64 = 2.0;
-/// The looks a skin can be cut from here.
-pub const SKIN_LOOKS: [&str; 1] = ["cube"];
 
 /// FINGER = /Hand(Thumb|Index|Middle|Ring|Pinky)/ (rule 1 and 2: the Mixamo finger names, per-rig data the JS has).
 fn is_finger(name: &str) -> bool {
@@ -127,20 +126,20 @@ fn line_distance_sq(a: V3, b: V3, p: V3) -> f64 {
 /// One drawn part of the look at the rig's bind: its colour role, its triangles (cm, bind world, Float32) and the
 /// owning bone of each triangle.
 struct Part {
-	material: &'static str,
+	material: String,
 	position: Vec<[f32; 3]>,
 	bones: Vec<u16>,
 }
 
 /// drawnParts: the look's drawn meshes at the rig's bind pose.
-fn drawn_parts(data: &cc_view::scene::rig_model::RigData, worlds: &[M4]) -> Vec<Part> {
+fn drawn_parts(data: &cc_view::scene::rig_model::RigData, worlds: &[M4], look: &str) -> Vec<Part> {
 	let rig = rig17();
 	// Object.fromEntries: a repeated name takes the last index
 	let index = |name: &str| data.names.iter().rposition(|n| n == name);
 	let share = carriers(data, worlds);
 	// the look's joints from the bones (setPose with the bones' bind): world place / CM, world turn x the inverse of
 	// the source rest turn, stored as Float32 as the look's arrays hold them
-	let joint_world: Vec<M4> = rig
+	let joint_pose: Vec<(V3, [f64; 4])> = rig
 		.joints
 		.iter()
 		.enumerate()
@@ -149,12 +148,15 @@ fn drawn_parts(data: &cc_view::scene::rig_model::RigData, worlds: &[M4]) -> Vec<
 			let p = t::div([w[12], w[13], w[14]], CM).map(|v| v as f32 as f64);
 			let (_, q, _) = t::decompose(w);
 			let r = rig.source_rest_quat[j];
-			let q = t::q_mul(q, t::q_invert([r[0], r[1], r[2], r[3]])).map(|v| v as f32 as f64);
-			// the look's root is the identity: a joint group's world is its own matrix
-			t::mul(&t::IDENTITY, &t::compose(p, q, [1.0; 3]))
+			(p, t::q_mul(q, t::q_invert([r[0], r[1], r[2], r[3]])).map(|v| v as f32 as f64))
 		})
 		.collect();
+	// the look's root is the identity: a joint group's world is its own matrix
+	let joint_world: Vec<M4> = joint_pose.iter().map(|&(p, q)| t::mul(&t::IDENTITY, &t::compose(p, q, [1.0; 3]))).collect();
 	let to_cm = t::compose([0.0; 3], [0.0, 0.0, 0.0, 1.0], [CM; 3]);
+	if look != "cube" {
+		return other_parts(look, &joint_pose, &share, &to_cm);
+	}
 	let mut parts = Vec::new();
 	for item in looks::cube_items() {
 		// meshes only (the edge lines are LineSegments), shown ones only (setPose without a grip: the open hands)
@@ -173,23 +175,55 @@ fn drawn_parts(data: &cc_view::scene::rig_model::RigData, worlds: &[M4]) -> Vec<
 		if list.len() > 1 {
 			position = cut(&position, EDGE);
 		}
-		let at = |i: usize| -> V3 { [position[i][0] as f64, position[i][1] as f64, position[i][2] as f64] };
-		let owners: Vec<u16> = (0..position.len() / 3)
-			.map(|k| {
-				let p = t::div(t::add(t::add(at(k * 3), at(k * 3 + 1)), at(k * 3 + 2)), 3.0);
-				let mut best = f64::INFINITY;
-				let mut owner = list[0].bone;
-				for c in list {
-					let d = line_distance_sq(c.a, c.b, p);
-					if d < best {
-						best = d;
-						owner = c.bone;
-					}
+		let bones = owners(&position, list);
+		parts.push(Part { material: item.material.to_string(), position, bones });
+	}
+	parts
+}
+
+/// The owning bone of each triangle of `position` (drawnParts: the nearest of the joint's carriers to the triangle's
+/// middle, in carrier order on a tie).
+fn owners(position: &[[f32; 3]], list: &[Carrier]) -> Vec<u16> {
+	let at = |i: usize| -> V3 { [position[i][0] as f64, position[i][1] as f64, position[i][2] as f64] };
+	(0..position.len() / 3)
+		.map(|k| {
+			let p = t::div(t::add(t::add(at(k * 3), at(k * 3 + 1)), at(k * 3 + 2)), 3.0);
+			let mut best = f64::INFINITY;
+			let mut owner = list[0].bone;
+			for c in list {
+				let d = line_distance_sq(c.a, c.b, p);
+				if d < best {
+					best = d;
+					owner = c.bone;
 				}
-				owner as u16
-			})
-			.collect();
-		parts.push(Part { material: item.material, position, bones: owners });
+			}
+			owner as u16
+		})
+		.collect()
+}
+
+/// drawnParts of a look other than the cube look: `(LOOKS[look] ?? LOOKS.block)({})` posed by the joints' Float32
+/// pose (`joint_world` holds it), its meshes walked in traverse order (cc-view `figure::look_meshes`): a mesh not shown,
+/// or under a top group that is not one of the 17 joints, is left out; the rest go to cm in the bind world, are cut
+/// where the joint has more than one carrier and are owned triangle by triangle. A part's material is the look's
+/// material object (by index).
+fn other_parts(look: &str, joint_pose: &[(V3, [f64; 4])], share: &[Vec<Carrier>], to_cm: &M4) -> Vec<Part> {
+	let rig = rig17();
+	let pos: Vec<f64> = joint_pose.iter().flat_map(|(p, _)| *p).collect();
+	let quat: Vec<f64> = joint_pose.iter().flat_map(|(_, q)| *q).collect();
+	let mut parts = Vec::new();
+	for mesh in cc_view::scene::figure::look_meshes(look, &pos, &quat) {
+		if !mesh.shown || mesh.top >= rig.joints.len() {
+			continue;
+		}
+		let m = t::mul(to_cm, &mesh.world);
+		let mut position: Vec<[f32; 3]> = mesh.position.iter().map(|v| t::apply_m4([v[0] as f64, v[1] as f64, v[2] as f64], &m).map(|x| x as f32)).collect();
+		let list = &share[mesh.top];
+		if list.len() > 1 {
+			position = cut(&position, EDGE);
+		}
+		let bones = owners(&position, list);
+		parts.push(Part { material: format!("material {}", mesh.material), position, bones });
 	}
 	parts
 }
@@ -208,30 +242,28 @@ fn skinned(parts: &[&Part], skeleton: &[usize], inverses: &[M4]) -> MeshData {
 }
 
 /// `buildRigModel(model, look)`: a new rig character model of `model` ("x-bot-tpose", "y-bot-tpose") with the skin of
-/// `look` (None: the cube look, the Studio's default). Refuses another model with the JS's words, and a look whose
-/// skin is not ported here.
+/// `look` (None: the default `FIGURE ?? "block"`, the launched look, cc-view `figure::launched`; an unknown name is
+/// the block look). Refuses another model with the JS's words.
 pub fn build_rig_model_rig(model: &str, look: Option<&str>) -> Result<Rig, String> {
 	let Some(bones) = cc_view::scene::rig_model::build_rig_model(model) else { return Err(format!("Could not load character model {model}: no such rig")) };
-	let look = look.unwrap_or("cube");
-	if !SKIN_LOOKS.contains(&look) {
-		return Err(format!("The skin of the look {look:?} is not ported to the kernel (ported: {})", SKIN_LOOKS.join(", ")));
-	}
+	let launched = cc_view::scene::figure::launched().unwrap_or_else(|| "block".to_string());
+	let look = look.unwrap_or(&launched);
 	let data = bones.data;
 	let worlds = bones.worlds(&IDENTITY);
-	let parts = drawn_parts(data, &worlds);
+	let parts = drawn_parts(data, &worlds, look);
 	// the body is the material most of the vertices are drawn in; every other part is a dark one
 	let mut size: Vec<(&str, usize)> = Vec::new();
 	for p in &parts {
 		match size.iter_mut().find(|(m, _)| *m == p.material) {
 			Some(e) => e.1 += p.position.len(),
-			None => size.push((p.material, p.position.len())),
+			None => size.push((p.material.as_str(), p.position.len())),
 		}
 	}
 	let mut sorted = size.clone();
 	sorted.sort_by(|a, b| b.1.cmp(&a.1));
 	let main = sorted.first().map(|(m, _)| *m);
-	let surface: Vec<&Part> = parts.iter().filter(|p| Some(p.material) == main).collect();
-	let dark: Vec<&Part> = parts.iter().filter(|p| Some(p.material) != main).collect();
+	let surface: Vec<&Part> = parts.iter().filter(|p| Some(p.material.as_str()) == main).collect();
+	let dark: Vec<&Part> = parts.iter().filter(|p| Some(p.material.as_str()) != main).collect();
 	// the rig: the root group, the bones in traverse order, then the skinned meshes
 	let mut nodes = vec![RigNode { name: String::new(), kind: NodeKind::Group, parent: None, children: Vec::new(), position: [0.0; 3], quaternion: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3], visible: true, mesh: None }];
 	let mut world = vec![IDENTITY];
@@ -262,7 +294,7 @@ pub fn build_rig_model_rig(model: &str, look: Option<&str>) -> Result<Rig, Strin
 	Ok(rig)
 }
 
-/// `buildRigModel` (rig-model.js) on JS values: the model id and the look's name (undefined: the cube look); the rig as
+/// `buildRigModel` (rig-model.js) on JS values: the model id and the look's name (undefined: the launched look); the rig as
 /// `Rig`, or the refusal.
 pub fn build_rig_model(model: &TVal, look: &TVal) -> Result<Rig, String> {
 	build_rig_model_rig(model.str(), if look.is_nullish() { None } else { Some(look.str()) })
@@ -347,10 +379,67 @@ mod tests {
 		assert!(rigs > 0 && same == rigs);
 	}
 
+	/// The skin of every look, both rigs, against the JS original's (notes skin-gen.mjs: rig-model.js buildRigModel(model,
+	/// look) on node, an unknown look name included): per skinned mesh the name, the skeleton's bone names, and position,
+	/// skinIndex, skinWeight number for number by the trace rule (and bit for bit counted).
+	#[test]
+	fn skin_of_every_look_as_the_js() {
+		let Some(path) = std::env::var_os("CC_POSE_SKINS") else { return };
+		let doc = json::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+		let f32s = |v: &Value| -> Vec<f32> { trace::b64(v.as_str().unwrap()).chunks(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect() };
+		let u16s = |v: &Value| -> Vec<f32> { trace::b64(v.as_str().unwrap()).chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]]) as f32).collect() };
+		let (mut n, mut same, mut numbers, mut bits) = (0, 0, 0usize, 0usize);
+		for c in doc.get("cases").and_then(Value::as_arr).unwrap() {
+			let model = c.get("model").and_then(Value::as_str).unwrap();
+			let look = c.get("look").and_then(Value::as_str).unwrap();
+			n += 1;
+			let t0 = std::time::Instant::now();
+			let rig = build_rig_model_rig(model, Some(look)).unwrap();
+			let ms = t0.elapsed().as_secs_f64() * 1e3;
+			let got: Vec<(&str, &MeshData)> = rig.nodes.iter().filter_map(|n| n.mesh.as_ref().map(|m| (n.name.as_str(), m))).collect();
+			let want = c.get("meshes").and_then(Value::as_arr).unwrap();
+			let mut first: Option<String> = None;
+			if got.len() != want.len() {
+				first = Some(format!("{} meshes != {}", got.len(), want.len()));
+			}
+			for ((name, m), w) in got.iter().zip(want) {
+				if Some(*name) != w.get("name").and_then(Value::as_str) {
+					first.get_or_insert(format!("mesh name {name}"));
+				}
+				let bones: Vec<&str> = m.bones.iter().map(|b| rig.nodes[*b].name.as_str()).collect();
+				let wb: Vec<&str> = w.get("bones").and_then(Value::as_arr).unwrap().iter().map(|b| b.as_str().unwrap()).collect();
+				if bones != wb {
+					first.get_or_insert(format!("{name}: bones differ"));
+				}
+				for (k, a, b) in [("position", &m.position, f32s(w.get("position").unwrap())), ("skinIndex", &m.skin_index, u16s(w.get("skinIndex").unwrap())), ("skinWeight", &m.skin_weight, f32s(w.get("skinWeight").unwrap()))] {
+					if a.len() != b.len() {
+						first.get_or_insert(format!("{name}.{k}: count {} != {}", a.len(), b.len()));
+						continue;
+					}
+					numbers += a.len();
+					bits += (0..a.len()).filter(|&i| a[i].to_bits() != b[i].to_bits()).count();
+					if let Some(i) = (0..a.len()).find(|&i| !trace::near(a[i] as f64, b[i] as f64)) {
+						first.get_or_insert(format!("{name}.{k}[{i}]: {} != {}", a[i], b[i]));
+					}
+				}
+			}
+			let js = c.get("ms").and_then(Value::as_f64).unwrap_or(0.0);
+			match first {
+				None => {
+					same += 1;
+					println!("  same: {model} {look} ({ms:.1} ms, JS {js:.1} ms)");
+				}
+				Some(d) => println!("  differ: {model} {look}: {d}"),
+			}
+		}
+		println!("skins: {same} of {n} the same ({numbers} numbers, {bits} not bit for bit)");
+		assert_eq!(same, n);
+	}
+
 	#[test]
 	fn refusals() {
 		assert_eq!(build_rig_model_rig("nope", None).unwrap_err(), "Could not load character model nope: no such rig");
-		assert!(build_rig_model_rig("x-bot-tpose", Some("block")).is_err());
+		assert!(build_rig_model_rig("x-bot-tpose", Some("block")).is_ok());
 		let rig = build_rig_model_rig("y-bot-tpose", None).unwrap();
 		assert_eq!(rig.nodes[1].name, "mixamorigHips");
 	}

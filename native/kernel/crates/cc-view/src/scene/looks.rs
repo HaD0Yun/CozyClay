@@ -4,9 +4,8 @@
 //! cube look's layout and parts). Ported as written, numbers and order included: the figure is drawn from its parts
 //! in this order.
 //!
-//! Not ported: the other looks of looks/index.js (block, box, capsule, stick, man, woman, slab): the Studio draws
-//! rig characters in the cube look unless launched with another (figure.js DEFAULT_LOOK); a page launched with
-//! another look has no Rust figure yet (listed in the handoff).
+//! The other looks of looks/index.js (block, box, capsule, stick, man, woman, slab, slab-core) are drawn from the
+//! picture group's port of them (cc-gpu `looks`), `skin.rs` `lowvis_skin_look`; the launch look is `figure.rs`.
 
 use super::three_geometry::{self as g, Geometry, Shape};
 use super::three_object::{self as t, V3};

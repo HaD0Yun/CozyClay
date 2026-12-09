@@ -293,3 +293,25 @@ Wiring left to the join (files the lane does not own):
   passes draw (the view setting's default, toon), so the viewport's list is unchanged until the session knows the form
   and the setting; `picture.rs` still aims them for its own look (`aim_fill_lights`).
 - Measures and limits: `024f/fix-view-subjects-diff.md`.
+
+## Figure looks in the list and the rig skin (lane view-looks)
+
+- `crates/cc-view/src/scene/figure.rs`: figure.js (launchValue, launchLook, LAUNCHED, BODY, lookBody, bodyScale) and
+  scene-form.js isSlab. A process reads `COZYCLAY_FIGURE` / `COZYCLAY_MOTION_ENGINE` from its environment; a host
+  without one (the page's module) hands them over with `figure::set_launch_value` (not yet called by the page).
+- `scene/skin.rs` `lowvis_skin_look`: skin.jsx's `(LOOKS[look] ?? LOOKS.block)({ tint, colour })` for every look; the
+  cube look by cc-view's own port, the others by cc-gpu `skin_pose::posed_look`, taken node for node into the graph.
+  `stage_characters.rs` hands each X Bot its look (SLAB_LOOK for a box person, else the launched look), tint and
+  colour (defaultCharacterColour), and the body scale of the launched look.
+- cc-pose `m/rig_model.rs`: buildRigModel's skin for every look (`figure::look_meshes` walks the posed look as
+  drawnParts does); no look is refused; the default look is the launched one.
+- `scene/build.rs` draws the cast as scenes.js `createSceneStage` opens it: each row carried over from the stage's
+  figureBody to the launched look's body (`figure::opened_cast`, figure.js `carriedOver`). A stage the page has
+  opened already holds that body, so its rows come back as they are.
+- Not bound: a Y Bot's own skinned mesh is not drawn by cc-view (no corpus frame has one); the camera's
+  `framing::LAUNCHED_LOOK_BODY` and `stage_gizmo::body_scale` keep the cube body and read the stored rows without the
+  carry-over; the page's module does not call `figure::set_launch_value` (a page launched with another look draws
+  the cube look in the kernel view, at the right size).
+- Stills of the picture corpus against the JS (box, Vulkan, 690 frames, stored documents, each drawn under the look
+  its reference was launched with): pass 47 to 52, mean of means 29.42 to 28.87, 233 frames closer, 8 farther (all of
+  the camera rotation class, by at most 1.53).
