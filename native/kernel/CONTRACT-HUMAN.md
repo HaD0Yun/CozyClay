@@ -861,3 +861,51 @@ JS fields and section 14's `host` reasons and `COZYCLAY_JS_SHAPES` switch. Code:
   and pipes `rawvideo rgba`. With `COZYKERNEL_PICTURES_LOG=<file>` each range drawn appends that record as one line.
 - What the agent sees: the `render` tool's shot picture (`render { shot, frame }`) is now the Studio's picture of the
   shot, not boxes; its plan and sheet are unchanged.
+
+## 17 Effects in the scene language, and what the pictures draw (lane lang-effect)
+
+The page path makes an effect with its tools (`object.add { kind: "effect" }`, `object.set { effect }`); the kernel arm
+had no word for one. A human project gains one general word (`cc_lang::run::effects::WORDS`; in a box project it is no
+word):
+
+```
+e = effect(kind, at=(x, z) | (x, y, z) | thing, turn=deg | (rx, ry, rz), rate=, life=, size=, grow=, speed=, spread=,
+           gravity=, wind=(x, y, z), area=(x, y, z), color=, opacity=, additive=, width=, seed=)
+```
+
+- `kind` is a preset of `src/effects/effect-record.js` (`EFFECT_PRESET_NAMES`); every option is a field of the stored
+  `effect` under its own name, refused at its line outside the range of the page's wire schema (`EFFECT_VALUE_SCHEMA`).
+  `color=` takes the script's colour words (as `box`'s), written as `#rrggbb`.
+- The record (`crate::effect_record`, a one to one port of `normalizeEffect`, `effectPresetSet`, `mergeElementSet` and
+  the row of `createSceneObject("effect")` / `normalizeSceneObject`) is the row the page stores for `object.add { kind:
+  "effect", name, placement: { x, y, z, rot } }` then `object.set { effect: { preset: kind, ...options }, rotation }`,
+  key for key and in the same key order, except `id` (`effect-k<n>`, the kernel's counter) and the page's `made: { by }`
+  (who made it; the kernel's name block says it). Place as given (clamped to the Studio's limits with a note), angles
+  wrapped as the Studio wraps them. A name declared again keeps its record id.
+- In the script an effect is one thing of no size at its place; `at`, `move`, `turn`, `on`, `pin` and `with` move it as
+  any thing (a route, a group). A group or a list does not hold it; `color()` does not colour it.
+- `inspect` writes `e = effect("kind", at=(x, y, z), turn=..., <options as given>) | pin(...) | with(...)`, which writes
+  the same record again.
+- `notMeasured` (`cc_measure::drawn`) says what each picture draws: an effect's row names its kind, rate and life (a
+  trail its width) and says that shot pictures, sheets and videos (cozykernel, on the GPU) draw the particles the
+  Studio's simulation gives it where the record is at each frame, the plan does not draw it, and no fact measures it;
+  hidden, rate 0 and opacity 0 rows say that no picture shows it; a row on a bone says it is drawn from the record's
+  numbers. A sculpt read by its bounding box: `the kernel measures it as its bounding box W x H x D m (its parts are
+  not plain boxes); the plan draws that box; shot pictures, sheets and videos (cozykernel, on the GPU) draw its parts`
+  (supersedes the sentence of 2.4); the routed and the box project's sculpt rows say the same of their pictures.
+- `render { view: "sheet" }`: each tile is the Studio's picture of its frame through the shot cameras, drawn by the
+  installed pictures (cozykernel, cc-gpu), laid out and numbered by `cc_render::sheet`; a build without pictures refuses
+  a sheet as it refuses a shot. `cc_render::render_sheet` (the boxes diagram) is deleted. The plan stays the diagram.
+- The instruction (`box-script-spec.mjs`, last section) adds the `effect` line with the fields named as the Studio's
+  own declaration names them (studio-elements.js `object.effect`, at run time) and says what the plan and the pictures
+  draw of a thing that is not all boxes.
+- Every other row that said "not drawn" now says what the pictures draw, read from its record (`cc_measure::drawn`):
+  a hidden record (it, an object above it, or a figure carrying it: `isEffectivelyHidden` with the cast) says no picture
+  draws it; an empty says no picture draws it, or only its glow's halo; a light says the pictures light the scene with
+  it (and draw its glow's halo); any other object, a routed or carried one and a part that is not a plain box say the
+  plan does not draw it and the pictures draw it (its parts) where it is at each frame, while it is shown. A figure the
+  kernel does not read says the plan does not draw it and the pictures draw its figure (hidden: no picture); an
+  imported rig keeps "not drawn" (cc-view does not draw its mesh). A shot with no camera key says the pictures draw it
+  through the shot camera's preset framing. The empty and the light keep the JS's own branch (props.jsx).
+- A name declared as an effect and then as another thing (or the other way) gets a new record; the old one goes, as
+  for a name whose kind changed.

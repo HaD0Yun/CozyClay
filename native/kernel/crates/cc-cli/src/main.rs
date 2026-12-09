@@ -18,7 +18,7 @@
 //!       [--frames a,b,...] [--width w] [--height h] [--toon on|off]
 //!       a picture through a shot camera (shot, timeline) is the Studio's picture drawn on the GPU (src/pictures.rs:
 //!       the document through cc-view's draw list and cc-gpu's pass graph); --toon off is the Studio's toon look
-//!       switched off (a box project draws its plain look either way); plan and sheet are the kernel's diagrams.
+//!       switched off (a box project draws its plain look either way); each tile of a sheet is the same picture; the plan is the kernel's diagram.
 //!       --view timeline: the frame as the whole timeline's video shows it (the camera of the shot that owns the
 //!       frame, else of the shot before it, held).
 //!   cozykernel frames <project file> --dir <dir> [--from a --to b] [--view plan|shot|timeline] [--shot s]

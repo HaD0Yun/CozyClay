@@ -13,6 +13,8 @@ use crate::value::*;
 
 #[path = "shapes.rs"]
 pub mod shapes;
+#[path = "effects.rs"]
+pub mod effects;
 
 /// A map that keeps insertion order the way a JS `Map` does: setting a key that exists keeps its place.
 #[derive(Clone, Debug)]
@@ -100,7 +102,7 @@ pub fn is_builtin(name: &str) -> bool {
 }
 /// A built-in of a box project's script, or of a human project's (which adds `crate::human::HUMAN_WORDS`).
 pub fn is_word_of(name: &str, human: bool) -> bool {
-	is_builtin(name) || (human && (crate::human::HUMAN_WORDS.contains(&name) || shapes::WORDS.contains(&name))) || moving_words::MOVING_WORDS.contains(&name)
+	is_builtin(name) || (human && (crate::human::HUMAN_WORDS.contains(&name) || shapes::WORDS.contains(&name) || effects::WORDS.contains(&name))) || moving_words::MOVING_WORDS.contains(&name)
 }
 
 const COLORS: [(&str, &str); 19] = [
@@ -378,7 +380,7 @@ impl Ctx<'_> {
 			_ => None,
 		};
 		// a part's shape is a word, also where the word is a built-in's name (`part(box, ...)`)
-		let shape_word = self.human && matches!(func, Node::Name(f) if &**f == "part" && !self.run.macros.has(f));
+		let shape_word = self.human && matches!(func, Node::Name(f) if (&**f == "part" || &**f == "effect") && !self.run.macros.has(f));
 		let arg = |this: &mut Self, node: &Node| -> Res<V> {
 			if let (Some(f), Node::Name(n)) = (&vocab, node) {
 				if vocabulary_has(f, &squash(n)) && !this.in_scope(n) {
@@ -584,7 +586,7 @@ impl Ctx<'_> {
 			None => format!("{} cannot be called", describe(&f)),
 		};
 		if self.human {
-			return Err(self.err(format!("{head}: the script's functions are box, part, group, person, shot, key, at, move, turn, on, color, timeline, motion, sculpt, edits, del, facts, gap and your own defs")));
+			return Err(self.err(format!("{head}: the script's functions are box, part, group, person, shot, key, at, move, turn, on, color, timeline, motion, sculpt, edits, effect, del, facts, gap and your own defs")));
 		}
 		Err(self.err(format!("{head}: the script's functions are box, group, person, pin, shot, key, at, move, turn, on, color, del, facts, gap and your own defs")))
 	}
@@ -632,6 +634,9 @@ impl Ctx<'_> {
 		let mut blocks = Vec::new();
 		for p in parts {
 			let Some(t) = p.thing() else { return Err(self.err(format!("a group holds boxes, not {}", describe(p)))) };
+			if effects::holds_effect(t) {
+				return Err(self.err("an effect is a whole thing: a group or a list does not hold it; give each effect its own name"));
+			}
 			if shapes::holds_sculpt(t) {
 				return Err(self.err("a sculpt is a whole thing: a group or a list does not hold it; give each sculpt or copy its own name (name = sculpt(source, at=...)), or add parts to its recipe"));
 			}
@@ -840,6 +845,7 @@ impl Ctx<'_> {
 			"with" => self.with_word(pos, named),
 			"part" => self.part(pos, named),
 			"sculpt" | "edits" => self.shape_word(name, pos, named),
+			"effect" => self.effect_word(pos, named),
 			"timeline" => {
 				self.allowed(&named, &["frames", "seconds"], "timeline")?;
 				let (frames, seconds) = (ng(&named, "frames").or(pos_at(&pos, 0)), ng(&named, "seconds"));
@@ -969,6 +975,9 @@ impl Ctx<'_> {
 					return Ok(rec(Rec::Person(Person { color: c, ..p.clone() })));
 				}
 				let thing = self.thing_arg(&t, "color()")?;
+				if effects::holds_effect(&thing) {
+					return Err(self.err("an effect's colour is its color= (effect(kind, color=...))"));
+				}
 				if shapes::holds_sculpt(&thing) {
 					return Err(self.err("a sculpt's colours are its parts' colours: give them in its recipe or with edits()"));
 				}

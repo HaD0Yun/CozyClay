@@ -14,10 +14,10 @@ fn open_answers_what_the_kernel_reads_and_what_it_does_not_measure() {
 	let request = format!(r#"{{"id":"a","method":"open","session":"s1","params":{{"path":{}}}}}"#, cc_doc::Value::str(path).to_json());
 	assert_eq!(
 		kernel.handle(&request),
-		r#"{"id":"a","ok":true,"result":{"revision":1,"branch":"main","form":"box","counts":{"objects":2,"boxes":3,"people":1,"shots":1,"frames":360},"notMeasured":[{"what":"character","id":"char-rig","reason":"model x-bot-tpose: a rig character, carried; not measured, not drawn"}],"session":"s1"}}"#
+		r#"{"id":"a","ok":true,"result":{"revision":1,"branch":"main","form":"box","counts":{"objects":2,"boxes":3,"people":1,"shots":1,"frames":360},"notMeasured":[{"what":"character","id":"char-rig","reason":"model x-bot-tpose: a rig character, carried; not measured; the plan does not draw it; shot pictures, sheets and videos (cozykernel, on the GPU) draw its figure"}],"session":"s1"}}"#
 	);
 	assert_eq!(kernel.handle(r#"{"id":1,"method":"sessions"}"#), r#"{"id":1,"ok":true,"result":{"sessions":["s1"]}}"#);
-	assert_eq!(kernel.handle(r#"{"id":2,"method":"inspect","session":"s1","params":{"topic":"unmeasured"}}"#), r#"{"id":2,"ok":true,"result":{"notMeasured":[{"what":"character","id":"char-rig","reason":"model x-bot-tpose: a rig character, carried; not measured, not drawn"}]}}"#);
+	assert_eq!(kernel.handle(r#"{"id":2,"method":"inspect","session":"s1","params":{"topic":"unmeasured"}}"#), r#"{"id":2,"ok":true,"result":{"notMeasured":[{"what":"character","id":"char-rig","reason":"model x-bot-tpose: a rig character, carried; not measured; the plan does not draw it; shot pictures, sheets and videos (cozykernel, on the GPU) draw its figure"}]}}"#);
 }
 
 #[test]

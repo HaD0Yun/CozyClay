@@ -347,7 +347,7 @@ fn part_rotation(k: &crate::value::Block) -> [f64; 3] {
 /// Whether a thing needs the Studio's recipe functions before it can be written: a part of another shape than a
 /// box, or a box with a shape's own keys (CONTRACT-HUMAN.md 3.2).
 pub(crate) fn needs_recipe(t: &Thing) -> bool {
-	t.blocks.iter().any(|k| !k.is_box())
+	!crate::run::effects::holds_effect(t) && t.blocks.iter().any(|k| !k.is_box())
 }
 
 /// The recipe of a thing as the script wrote it, for the host to make with the Studio's own functions
@@ -468,6 +468,20 @@ fn prepared_recipe(name: &str, line: u32, prepared: Option<&[crate::human::Prepa
 
 #[allow(clippy::too_many_arguments)]
 fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, line: u32, live: Option<String>, notes: &mut Notes, prepared: Option<&[crate::human::Prepared]>) -> KernelResult<bool> {
+	let effect = crate::run::effects::source_of(t);
+	// a name that was an effect and is now another thing, or the other way: its old record goes and a new one is
+	// made, as for a name whose kind changed (an effect's row and a sculpt's row hold different fields)
+	let was_effect = |doc: &Document, id: &str| doc.scene().and_then(|s| s.get("objects")).and_then(Value::as_arr).and_then(|l| l.iter().find(|r| r.get("id").and_then(Value::as_str) == Some(id))).is_some_and(|r| r.get("renderer").and_then(Value::as_str) == Some(crate::effect_record::EFFECT_KIND));
+	let live = match live {
+		Some(id) if was_effect(doc, &id) != effect.is_some() => {
+			remove_bound(doc, block, "thing", &id)?;
+			None
+		}
+		other => other,
+	};
+	if let Some(effect) = effect {
+		return write_effect(doc, block, name, t, &effect, line, live, notes);
+	}
 	let (recipe, footprint, height) = if needs_recipe(t) {
 		prepared_recipe(name, line, prepared, notes)?
 	} else {
@@ -521,6 +535,32 @@ fn write_thing(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, lin
 		("footprint", footprint),
 		("height", n(height)),
 	]));
+	block.bind(name, "thing", &id);
+	Ok(true)
+}
+
+/// An effect's record (crate::effect_record): the row the page's `object.add { kind: "effect" }` and `object.set {
+/// effect, rotation }` store, placed as given (clamped to the Studio's limits with a note); a name declared again keeps
+/// its record id and the fields the script does not write (a route, a group).
+#[allow(clippy::too_many_arguments)]
+fn write_effect(doc: &mut Document, block: &mut Block, name: &str, t: &Thing, effect: &crate::run::effects::Source, line: u32, live: Option<String>, notes: &mut Notes) -> KernelResult<bool> {
+	let x = notes.clamp(line, name, "x", t.at[0], -OBJECT_LIMIT, OBJECT_LIMIT)?;
+	let y = notes.clamp(line, name, "y", t.at[1], 0.0, OBJECT_LIMIT)?;
+	let z = notes.clamp(line, name, "z", t.at[2], -OBJECT_LIMIT, OBJECT_LIMIT)?;
+	let (rot, rot_x, rot_z) = (wrap_angle(t.turn), wrap_angle(effect.tilt[0]), wrap_angle(effect.tilt[1]));
+	let stored = crate::effect_record::stored_effect(&effect.given);
+	let objects = objects_mut(doc)?;
+	if let Some(id) = &live {
+		if let Some(row) = objects.iter_mut().find(|r| r.get("id").and_then(Value::as_str) == Some(id)) {
+			for (k, v) in [("name", s(name)), ("x", n(x)), ("y", n(y)), ("z", n(z)), ("rot", n(rot)), ("rotX", n(rot_x)), ("rotZ", n(rot_z)), ("effect", stored)] {
+				row.set(k, v);
+			}
+			block.bind(name, "thing", id);
+			return Ok(false);
+		}
+	}
+	let id = block.next_id(crate::effect_record::EFFECT_KIND);
+	objects.push(crate::effect_record::effect_row(&id, name, [x, y, z], rot, rot_x, rot_z, stored));
 	block.bind(name, "thing", &id);
 	Ok(true)
 }

@@ -443,14 +443,26 @@ impl Session {
 	}
 
 	/// `render { view?, shot?, frame?, frames?, width, height, toon? }` -> `{ width, height, png }` (base64). The plan
-	/// and the sheet are the kernel's diagrams (cc-render); a picture through a shot camera (`shot`, `timeline`, or the
-	/// shot that owns the frame) is the Studio's picture, drawn by the pictures the binary installed
+	/// is the kernel's diagram (cc-render); a picture through a shot camera (`shot`, `timeline`, the shot that owns the
+	/// frame, and each tile of a `sheet`, laid out by cc-render) is the Studio's picture, drawn by the pictures the binary installed
 	/// (`set_pictures`: cozykernel draws them with cc-gpu); a build without them refuses it.
 	fn render(&mut self, params: &Value) -> KernelResult<Value> {
 		let doc = self.store.doc();
 		let (width, height) = (dimension(params, "width", 640)?, dimension(params, "height", 360)?);
 		let image = match (params.get("view").and_then(Value::as_str), self.view_of(params)?) {
-			(Some("sheet"), Seen::Picture(view)) => cc_render::render_sheet(doc, &diagram_view(&view), &frame_list(params, "frames")?, width, height)?,
+			(Some("sheet"), Seen::Picture(view)) => {
+				// each tile is the Studio's picture of its frame through the shot cameras (as `shot` draws it)
+				let toon = toon_of(params)?;
+				cc_render::sheet(&frame_list(params, "frames")?, width, height, &mut |frame, w, h| {
+					let ask = PictureAsk { view: view.clone(), from: frame, to: frame, width: w, height: h, toon };
+					let mut one = None;
+					draw_pictures(doc, &ask, &mut |_, rgba| {
+						one = Some(rgba.to_vec());
+						Ok(())
+					})?;
+					one.ok_or_else(|| KernelError::new(ErrorCode::Io, "the picture was not drawn"))
+				})?
+			}
 			(_, Seen::Plan) => cc_render::render(doc, &cc_render::RenderRequest { view: cc_render::View::Plan, frame: frame_number(params, "frame")?.unwrap_or(0), width, height })?,
 			(_, Seen::Picture(view)) => {
 				let frame = frame_number(params, "frame")?.unwrap_or(0);
@@ -623,21 +635,13 @@ pub fn draw_pictures(doc: &Document, ask: &PictureAsk, take: &mut dyn FnMut(u32,
 	check_range(ask.from, ask.to)?;
 	PICTURES.with(|p| match p.borrow_mut().as_mut() {
 		Some(pictures) => pictures.draw(doc, ask, take),
-		None => Err(KernelError::new(ErrorCode::Unsupported, "this build of the kernel draws no pictures through a shot camera: the native binary cozykernel draws them on its GPU (the plan and the sheet are drawn here)")),
+		None => Err(KernelError::new(ErrorCode::Unsupported, "this build of the kernel draws no pictures through a shot camera (a shot, a sheet, a video): the native binary cozykernel draws them on its GPU (the plan is drawn here)")),
 	})
 }
 
 /// What the installed pictures say they are (null when none).
 pub fn pictures_info() -> Value {
 	PICTURES.with(|p| p.borrow().as_ref().map_or(Value::Null, |p| p.info()))
-}
-
-/// The cc-render view of a sheet's tiles (the kernel's diagram: boxes through the shot cameras).
-fn diagram_view(view: &PictureView) -> cc_render::View {
-	match view {
-		PictureView::Shot(id) => cc_render::View::Shot(id.clone()),
-		PictureView::ShotAtFrame | PictureView::Timeline => cc_render::View::ShotAtFrame,
-	}
 }
 
 /// `toon`: true (the Studio's default) unless the request says false.

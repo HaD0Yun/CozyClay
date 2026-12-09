@@ -22,3 +22,8 @@ cc-render = { workspace = true }
 cc-gpu = { workspace = true }
 cc-viewport = { workspace = true }
 wgpu = { workspace = true }
+
+# measure tools (examples): the rows the kernel tells beside the draw list the pictures draw
+[dev-dependencies]
+cc-measure = { workspace = true }
+cc-view = { workspace = true }
