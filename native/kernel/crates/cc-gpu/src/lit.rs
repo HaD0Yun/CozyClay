@@ -410,18 +410,22 @@ fn lit_fragment(v: VsOut, front: bool) -> vec4<f32> {
 	m.roughness = max(roughness_factor, 0.045);
 	m.roughness += geometry_roughness;
 	m.roughness = min(m.roughness, 1.0);
+	// MeshPhysicalMaterial's specularIntensity as 1 - p9.w: 0 there leaves three's default 1 (every other draw); the
+	// deck's own 0 (room.jsx makeDeckMaterial) gives no specular at all. An ior of 1.5 makes the physical branch's
+	// numbers those of the branch below (0.04), so the factor is taken in both.
+	let specular_intensity = 1.0 - material.p[9].w;
 	if (physical) {
-		// IOR and USE_SPECULAR (specularIntensity 1, specularColor white)
+		// IOR and USE_SPECULAR (specularColor white)
 		m.ior = p5.x;
-		m.specular_f90 = mix(1.0, 1.0, metalness_factor);
-		m.specular_color = min(vec3(pow2((m.ior - 1.0) / (m.ior + 1.0))), vec3(1.0)) * 1.0;
+		m.specular_f90 = mix(specular_intensity, 1.0, metalness_factor);
+		m.specular_color = min(vec3(pow2((m.ior - 1.0) / (m.ior + 1.0))), vec3(1.0)) * specular_intensity;
 		m.specular_color_blended = mix(m.specular_color, diffuse_color.rgb, metalness_factor);
 	} else {
 		// IOR is defined for every MeshPhysicalMaterial (transmission reads it); 1.5 here (lit_draw's Standard too)
 		m.ior = p5.x;
-		m.specular_color = vec3(0.04);
+		m.specular_color = vec3(0.04) * specular_intensity;
 		m.specular_color_blended = mix(m.specular_color, diffuse_color.rgb, metalness_factor);
-		m.specular_f90 = 1.0;
+		m.specular_f90 = mix(specular_intensity, 1.0, metalness_factor);
 	}
 	m.use_clearcoat = p4.x > 0.0;
 	if (m.use_clearcoat) {

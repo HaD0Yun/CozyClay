@@ -156,9 +156,9 @@ fn lit_params(m: &Material, list: &DrawList) -> ([[f32; 4]; 16], [Option<Texture
 	(p, textures)
 }
 
-/// Slot 0: makeDeckMaterial's MeshPhysicalMaterial (roughness 1, metalness 0, its colour and glow) and its line ink.
-/// `specularIntensity` 0 is carried in the uniforms; the lit program has no input for it (as for every recorded
-/// MeshPhysicalMaterial, from_trace.rs), so the deck keeps three's default specular: listed in port/bind-stage.md.
+/// Slot 0: makeDeckMaterial's MeshPhysicalMaterial (roughness 1, metalness 0, specularIntensity 0, its colour and
+/// glow) and its line ink. The lit program reads specularIntensity as 1 - p9.w (lit.rs), so every other draw keeps
+/// three's default 1.
 fn deck_draw(base: &MaterialBase, uniforms: &[(String, Param)], list: &DrawList) -> DrawOf {
 	let m = Material::Physical {
 		base: base.clone(),
@@ -184,6 +184,7 @@ fn deck_draw(base: &MaterialBase, uniforms: &[(String, Param)], list: &DrawList)
 	};
 	p[7][3] = ink[0];
 	p[8][3] = ink[1];
+	p[9][3] = 1.0 - f(uniforms, "specularIntensity", 1.0);
 	DrawOf::new(Program::Slot(0), base.clone(), p, textures)
 }
 
