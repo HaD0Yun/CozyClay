@@ -92,7 +92,8 @@ try {
 				assert.equal((await get("/lowvis/clips/pi/agent-none.json")).status, 404, "no such run: not found");
 				assert.equal((await get("/lowvis/clips/pi/..%2Fx.json")).status, 404, "a name is never a path");
 				const page = await (await get("/app/")).text();
-				assert.ok(page.includes(`window.__COZYCLAY_FIGURE__ = ${JSON.stringify(handed)}; window.__COZYCLAY_MOTION_ENGINE__ = ${JSON.stringify(engine)};`), `the page is handed the look ${JSON.stringify(handed)} and the engine ${JSON.stringify(engine)} of its launch, as given`);
+				assert.ok(page.includes(`window.__COZYCLAY_FIGURE__ = ${JSON.stringify(handed)};</script>`), `the page is handed the look ${JSON.stringify(handed)} of its launch, as given`);
+				assert.ok(!page.includes("__COZYCLAY_MOTION_ENGINE__"), `the engine switch (${JSON.stringify(engine)}) is not handed to the page: nothing there reads it`);
 			} finally { child.kill("SIGTERM"); await new Promise(r => child.once("exit", r)); }
 		}
 		console.log("ok the launcher: the run's clip at /lowvis/clips/pi/<name>.json; the page is handed the launch's look");
