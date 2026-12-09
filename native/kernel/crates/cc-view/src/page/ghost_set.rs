@@ -2,7 +2,8 @@
 //! (PORT-screen.md): same inputs, same outputs; a behaviour that looks wrong is ported as it is and listed.
 //!
 //! Ported: `rideIds`, `takeTracks`, and the choices `GhostSet.update` makes per slot (which slot shows which entry, its
-//! colour and opacity, the render orders of the depth twin and the colour, whether it re-poses). Not ported: the
+//! colour and opacity, the render orders of the depth twin and the colour, whether it re-poses). The slots' meshes are
+//! view_ghosts_draw.rs (lane page-overlays); what follows was the earlier lane's note: the
 //! slots' meshes themselves (a clone of the live rig posed by character-playback.js `playTakeFrame` from a take v3,
 //! and the carried records' meshes, `propSources`): a take v3's playback is motion3's, which neither cc-motion nor
 //! the scene lane plays, and the corpus has no ghost on (the setting is off by default). `renderWithGhosts` (the

@@ -1,5 +1,5 @@
 // Onion-skin ghosts: translucent poses of the active character's take before and after the
-// playhead, an editor overlay (ghost-set.js draws them on GIZMO_LAYER). This module holds the
+// playhead, an editor overlay (the kernel viewport draws them on GIZMO_LAYER: cc-view page/view_ghosts_draw.rs). This module holds the
 // viewer setting (transient like the View menu: never saved, never undone) and the pure choices:
 // which frames get a ghost and how each one looks.
 import { useSyncExternalStore } from "react";

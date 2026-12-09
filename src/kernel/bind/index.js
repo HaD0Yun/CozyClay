@@ -6,9 +6,10 @@
 import * as camera from "./camera.js";
 import * as exporter from "./export.js";
 import * as panels from "./panels.js";
+import * as overlays from "./overlays.js";
 import * as playback from "./playback.js";
 
-export const SLOTS = { playback, camera, export: exporter, panels };
+export const SLOTS = { playback, camera, export: exporter, panels, overlays };
 
 export function installAll(ctx) {
 	const undo = Object.values(SLOTS).map((slot) => slot.install(ctx)).filter(Boolean);

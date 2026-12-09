@@ -41,6 +41,8 @@ pub struct Studio {
 	pub pressed: bool,
 	/// Replay only: what the JS picker answered for this step's press (see `HandleCtx::recorded_pick`).
 	pub recorded_pick: Option<Option<String>>,
+	/// The page's overlays of the active character's motion (ghosts, draft ghost, physics overlay): overlays.rs.
+	pub overlays: crate::page::overlays::Overlays,
 }
 
 impl Studio {
@@ -63,6 +65,7 @@ impl Studio {
 			cursor: s.cursor.clone(),
 			pressed: false,
 			recorded_pick: None,
+			overlays: Default::default(),
 		}
 	}
 

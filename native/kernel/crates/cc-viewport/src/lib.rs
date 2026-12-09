@@ -18,6 +18,10 @@ pub mod pose;
 pub mod shape;
 // The agent's tool pictures: the plan from above and a given camera (lane plan-picture)
 pub mod tool_picture;
+
+// The ghosts' skin and the page's launch look (lane page-overlays)
+pub mod overlays;
+pub mod physics_view;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 

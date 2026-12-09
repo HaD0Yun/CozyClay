@@ -1,5 +1,5 @@
 // The frames QA measured, rebuilt from an installed take v3 (take.js bakeTake), for the physics overlay
-// (physics-view.js). A take keeps local bone turns and the hips in the character's placement frame, plus world
+// (the physics overlay, now cc-viewport physics_view.rs). A take keeps local bone turns and the hips in the character's placement frame, plus world
 // tracks of the objects it moves; QA read the compiler's `out`: world joint positions per frame, the skeleton and
 // the obstacle boxes per frame. takeOut gives that shape back, so the overlay calls QA's own functions (qa/com.js,
 // qa/ground.js, qa/style.js) on the pose the viewport plays, and its verdicts are QA's.

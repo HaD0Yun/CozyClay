@@ -5,7 +5,8 @@
 //! polygon on the ground, per air run the hips path (white, dashed) against the gravity parabola (orange), and each
 //! spring object's tip trail; lines are thin tubes (one instanced cylinder per segment), points are instanced
 //! spheres. The numbers come from motion3/physics-view.js and physics-trail.js (`comAt`, `supportAt`, `airArcs`,
-//! `tipTrails`), which are motion3's and not ported: here they are inputs (`OverlayFrame`). The instance matrices are
+//! `tipTrails`), ported in crate cc-viewport (physics_view.rs): here they are inputs (`OverlayFrame`); the drawn
+//! meshes are physics_overlay_draw.rs. The instance matrices are
 //! kept as the InstancedMesh's Float32Array holds them.
 //! `addPhysicsOverlaySync` / `syncPhysicsOverlays` are the page's registry of mounted overlays (the export path
 //! poses each for the frame it records): the session poses its one overlay at the frame it draws.
