@@ -34,7 +34,7 @@ use cc_doc::store::MemoryJournal;
 use cc_doc::{Document, ErrorCode, KernelError, KernelResult, Value};
 use cc_kernel::{Kernel, Session};
 
-/// A session whose journal lines the page keeps, and how many of them the page has taken.
+/// A session whose journal lines the page keeps, and how many of them the page has taken (taken lines are not held).
 struct Journaled {
 	session: Session,
 	journal: MemoryJournal,
@@ -158,12 +158,10 @@ impl Page {
 		}
 		let entry = self.journaled.get_mut(name).expect("checked by the caller");
 		if method == "journal" {
-			let lines = entry.journal.lines.borrow();
-			let fresh: Vec<Value> = lines[entry.taken.min(lines.len())..].iter().map(|l| Value::str(l.clone())).collect();
-			let total = lines.len();
-			drop(lines);
-			entry.taken = total;
-			return Ok(Value::obj(vec![("lines", Value::Arr(fresh)), ("written", Value::num(total as f64))]));
+			// the lines handed over leave the module: the page keeps them, so a long history holds no second copy here
+			let fresh: Vec<Value> = entry.journal.lines.borrow_mut().drain(..).map(Value::Str).collect();
+			entry.taken += fresh.len();
+			return Ok(Value::obj(vec![("lines", Value::Arr(fresh)), ("written", Value::num(entry.taken as f64))]));
 		}
 		entry.session.call(method, params)
 	}
@@ -272,8 +270,11 @@ mod tests {
 		let first = result(&call(r#"{"method":"journal","session":"j"}"#));
 		let lines: Vec<Value> = first.get("lines").and_then(Value::as_arr).unwrap().to_vec();
 		assert!(lines.len() >= 4, "{lines:?}");
-		// nothing new since: an empty list
-		assert_eq!(result(&call(r#"{"method":"journal","session":"j"}"#)).get("lines").and_then(Value::as_arr).map(|l| l.len()), Some(0));
+		// nothing new since: an empty list, and the module holds none of the lines it handed over
+		let again = result(&call(r#"{"method":"journal","session":"j"}"#));
+		assert_eq!(again.get("lines").and_then(Value::as_arr).map(|l| l.len()), Some(0));
+		assert_eq!(again.get("written").and_then(Value::as_finite), Some(lines.len() as f64));
+		PAGE.with(|page| assert!(page.borrow().journaled.get("j").unwrap().journal.lines.borrow().is_empty()));
 		let doc_before = result(&call(r#"{"method":"doc","session":"j"}"#));
 		// a new module instance is a reload: the same lines give the same document, history and checkpoint
 		PAGE.with(|page| *page.borrow_mut() = Page::default());

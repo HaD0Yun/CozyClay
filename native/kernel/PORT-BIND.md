@@ -643,3 +643,28 @@ and the session's fly frames have no delta), the framing commit a look-through f
   7 projects: the same frame counts by `kernel-export-cc-gpu`, 0 page errors.
 - Left by this deletion, not on the delete list: `lowvis/engine-m3/{author,scene}.js` and `specs/*.js` import only
   each other.
+
+## Lane undo (round 024h): undo and redo after kernel edits, on documents of any size
+
+- Why undo failed after a kernel edit, three causes, each fixed in general:
+  - `src/kernel/scene-kernel.js` `keepJournal` closed and opened the live kernel session again (its history gone)
+    whenever the whole journal did not fit the room the browser's storage leaves it: room = min(2,000,000, 5,000,000
+    - 2 x the page's own storage keys), in characters. A project whose own save takes 2.5 M characters or more has
+    no room, so every edit started the history again (both large pose-corpus projects, 4.13 M and 2.15 M); a small
+    one started again once its journal passed 2 M characters. Now the live history lasts until the page is closed,
+    whatever the room. The storage keeps the whole journal when it fits, else a journal that starts at the document
+    as it is now (made on a side session), else none (`journalKept()`); a reload continues from the same document.
+    Once the journal has passed the room the page lets go of its copy (`journalChars()` still counts it); a patch
+    the kernel's check refuses then starts the history again at the page's document.
+  - `src/kernel/view-shadow.js`: Ctrl/Cmd+Z went to the viewport session as well, whose model of the page's history
+    (cc-view `handles`: objects, cast and stage owners) has no motion owner; its step (often the move before a pose
+    edit) was then written over the page's stores. Now the page's own history answers the key, as on the JS
+    viewport, and the session takes the page's document through `view.commit` (bind/panels.js). A gizmo drag still
+    held keeps the old path: the session settles it first, as object-gizmo.jsx did.
+  - `src/kernel/pose-kernel.js` `showLayers`: the motion layers and the shots that follow a take were two page
+    edits; one undo took back only the shots. They are one composed page edit now.
+- Rust: the restart was the page's; cc-doc and cc-kernel are unchanged (`Store` keeps at most `UNDO_LIMIT` states).
+  `cc-wasm` `journal {}` now hands over and drops the lines it wrote (it counts them in `written`): with the live
+  history no longer closed, the module would otherwise hold every line of the page's life a second time (a pose edit
+  on the largest corpus project writes about 6 M characters). The committed `src/kernel/cc-kernel.wasm` is rebuilt by
+  the join.
