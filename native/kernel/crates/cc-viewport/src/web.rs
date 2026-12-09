@@ -45,6 +45,8 @@ pub fn call(request: &str) -> String {
 				crate::shape::call(method, &params)
 			} else if cc_measure::page::METHODS.contains(&method) {
 				cc_measure::page::call(method, &params)
+			} else if cc_measure::physics::METHODS.contains(&method) {
+				cc_measure::physics::call(method, &params)
 			} else {
 				cc_view::page::surface::call(method, &params)
 			};

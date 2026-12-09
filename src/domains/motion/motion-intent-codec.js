@@ -34,6 +34,21 @@ function decodeMotionKeys(rows) {
 		...(key.fix ? { fix: { ...key.fix } } : {}),
 	}]))]));
 }
+/** A deep copy of the page's live key map (frame -> Map(track -> key)): every quaternion and position cloned, so a
+ * snapshot never shares references with the live state. */
+function copyMotionKeys(keys) {
+	return new Map([...keys].map(([f, entries]) => [f, new Map([...entries].map(([id, k]) => [id, {
+		...k, q: k.q?.map((q) => q.clone()) ?? null, p: k.p?.clone() ?? null,
+		...(k.baseQ ? { baseQ: k.baseQ.map((q) => q.clone()) } : {}),
+		...(k.basePos ? { basePos: k.basePos.clone() } : {}),
+		...(k.chainP ? { chainP: k.chainP.map((p) => p.clone()) } : {}),
+		...(k.correctionRange ? { correctionRange: { ...k.correctionRange } } : {}),
+	}]))]));
+}
+/** A stamp of the live key map's content (frames and tracks in order): equal stamps, equal keys. */
+function motionKeyStamp(keys) {
+	return JSON.stringify([...keys].sort((a, b) => a[0] - b[0]).map(([f, e]) => [f, [...e].sort(([a], [b]) => a.localeCompare(b)).map(([id, k]) => [id, k.p?.toArray(), k.q?.map((q) => q.toArray()), k.basePos?.toArray(), k.baseQ?.map((q) => q.toArray()), k.keepTranslations, k.chainP?.map((p) => p.toArray()), k.correctionRange])]));
+}
 function cloneRangePin(pin) {
 	return {
 		...pin,
@@ -61,4 +76,4 @@ function decodeRangePinResiduals(rows) {
 	return new Map(entriesOf(rows).filter(readableResidual).map(([id, entries]) => [id, (entries ?? []).map((entry) => ({ ...entry }))]));
 }
 
-export { sameMotionIntent, emptyMotionLayer, encodeMotionKeys, decodeMotionKeys, cloneRangePin, encodeRangePins, decodeRangePins, encodeRangePinResiduals, decodeRangePinResiduals };
+export { sameMotionIntent, emptyMotionLayer, encodeMotionKeys, decodeMotionKeys, copyMotionKeys, motionKeyStamp, cloneRangePin, encodeRangePins, decodeRangePins, encodeRangePinResiduals, decodeRangePinResiduals };

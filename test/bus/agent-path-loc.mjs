@@ -35,7 +35,7 @@ export function agentPathLoc(revision) {
   // These three binding functions supply read/readback/history to the bus for
   // EVERY origin, including UI. Exclude them at both revisions, not by filename.
   count('src/studio-app-binding.js', () => true, new Set(['refresh', 'actionReadback', 'commandBus']));
-  for (const path of ['src/studio-agent-context.js', 'src/studio-agent-motion.js', 'bin/agent/studio-tools.mjs', 'bin/agent/studio-prompt.mjs']) count(path);
+  for (const path of ['src/studio-agent-context.js', 'bin/agent/studio-tools.mjs', 'bin/agent/studio-prompt.mjs']) count(path);
   const privateFunctions = new Set(['survives', 'patchedValue', 'patchCharacters', 'patchObjects', 'patchShot', 'patchStage', 'patchPlan', 'patchTargetRead', 'readback', 'createStudioCommands']);
   count('src/studio-agent-commands.js', node => node.type === 'FunctionDeclaration' && privateFunctions.has(node.id.name) || node.type === 'VariableDeclaration' && node.declarations.some(d => ['PATH_READERS', 'DOMAIN_KEYS', 'domainState', 'withDomain'].includes(d.id.name)));
   // Follow the same named regions through shell extractions at either revision.

@@ -30,6 +30,12 @@ pub mod page_scene;
 // The solid shape of a record for sight lines and contact (src/solid-shape.js)
 #[cfg(feature = "page")]
 pub mod page_solid;
+// Body collisions and the motion check of an installed take (src/motion/fix-collisions.js and its blockers through
+// crate cc-pose; src/motion/physics-*.js, center-of-mass.js, ground.js, src/studio-agent-motion.js)
+#[cfg(feature = "page")]
+pub mod collisions;
+#[cfg(feature = "page")]
+pub mod physics;
 
 pub use body::not_measured;
 pub use set::Set;

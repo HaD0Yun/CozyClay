@@ -1,7 +1,6 @@
 import { useState, useEffect, useSyncExternalStore, useRef, useMemo } from "react";
 import { createDocumentStore } from '../document-store.js';
 import { useChangedState, useDocumentDomain } from '../store/use-document-store.js';
-import { copyPhysicsKeys } from "../motion/physics-review.js";
 import {
 	createIkState,
 	ikSeedTargets,
@@ -18,7 +17,7 @@ import { ensureRangePinState, sameRangePinPreview } from "./motion/motion-range-
 import { kernelOpen, rebuildObjectPins } from "../kernel/pose-pick.js";
 
 import { takeSource, normalizeTakeSource, compileTakeSource, renderTakeEdit } from "./motion/take-source.js"; import { applyBaked } from "../kernel/rig-kernel.js"; import { convertBandKeys } from "../motion/fix-keys.js";
-import { sameMotionIntent, emptyMotionLayer, encodeMotionKeys, decodeMotionKeys, encodeRangePins, decodeRangePins, decodeRangePinResiduals } from "./motion/motion-intent-codec.js";
+import { sameMotionIntent, emptyMotionLayer, encodeMotionKeys, decodeMotionKeys, copyMotionKeys, encodeRangePins, decodeRangePins, decodeRangePinResiduals } from "./motion/motion-intent-codec.js";
 // Plain intent owns take identities and JSON keys. Decoded buffers and rig
 // preimages are copy-on-record runtime resources, never mutable store values.
 export function createMotionDomain(appContext, characters) {
@@ -291,7 +290,7 @@ export function useMotion(appContext) {
 	 * every quaternion/position cloned so a snapshot never shares references
 	 * with the live rig state (a later bake would otherwise rewrite history). */
 	function snapshotIkKeys(ikState) {
-		return copyPhysicsKeys(ikState?.keys ?? new Map());
+		return copyMotionKeys(ikState?.keys ?? new Map());
 	}
 
 	// The bus's IK key commands (commands/motion.js ik.setKey / removeKey / clearKeys and their character.* names) edit
