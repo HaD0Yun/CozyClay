@@ -282,7 +282,7 @@ Wiring left to the join (files the lane does not own):
 - `src/viewport-three-mount.js`: the components App.jsx draws only inside the three.js stage (the Canvas subtree:
   Canvas, the drei cameras, room, grid, plan board, ghosts, sketch, physics overlay, skin, crane rings, measurement,
   context chips, the sculpt turntable, the scene probe). App.jsx takes them by a top-level await when the switch is
-  off and not at all when it is on. three.js itself still loads with the switch on: App.jsx and 110 other modules
+  off and not at all when it is on. three.js itself still loads with the switch on: App.jsx and 113 other modules
   of its static graph import it (the lane's fix-page-app-diff.md lists them by owner).
 - App.jsx publishes `playing`, `lookThroughShot` and `cameraPreviewEnd` in its live state under the switch, which the
   playback slot (`bind/playback.js`) sends to `view.tick` and `view.mode`: the session plays with the page's
