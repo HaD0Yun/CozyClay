@@ -484,7 +484,10 @@ no longer reads the deleted `object-gizmo.jsx` (it held 0 of the 22 handler site
 - `src/kernel/capture-kernel.js` (new): `openCapture` / `withCapture` / `captureStill`, `sessionShotCamera`,
   `framingCamera`, `rowsToPng`, `captureMcpFrame`; QA hook `globalThis.__cozyclayKernelCapture` (draws by pass, probes,
   redrawn). Rows come back bottom first (half floats for the curve "ratio"), as the rig read them, so the page's
-  encoders and depth-plate.js take them unchanged. A colour picture with no opaque pixel is drawn once more, then refused.
+  encoders and depth-plate.js take them unchanged. A colour picture with no opaque pixel (a device the browser lost:
+  seen on Vulkan after a video export ran the GPU out of memory) is drawn once more on a new device (`export_reset`,
+  new in export.rs), then refused. wgpu's WebGPU backend frees nothing on drop: a capture's picture and read-back buffer
+  and an exported frame's texture are destroyed once read; the pass graph's own targets are not (cc-gpu `graph/`).
 - Moved to the kernel in App.jsx: `capture_frame`, `capture_framing_png` (playhead, named frame, hidden tab),
   `captureShotFramePng` (keyframe pack ends, storyboard, AI reference beats, live `--frames`), the render pass stills
   and the plate, the depth (and other pass) video with its surveyed plate, the host app's pictures and videos, the
