@@ -28,6 +28,17 @@ pub(super) struct Live {
 	pub(super) clip: motion_ik::ClipPositions,
 }
 
+impl Live {
+	/// A finger resolveFingers found on this rig, by id.
+	pub(super) fn finger(&self, id: &str) -> Option<&motion_fingers::Finger> {
+		self.fingers.iter().find(|f| f.id == id)
+	}
+	/// The fingers as handles (the `fingers` Map `resolve` answers), in the order resolveFingers found them.
+	pub(super) fn fingers_handles(&self, id: &str) -> Vec<(TVal, TVal)> {
+		self.fingers.iter().map(|f| (js::s(&f.id), js::obj(vec![(KEY, js::s(id)), ("id", js::s(&f.id))]))).collect()
+	}
+}
+
 thread_local! {
 	static RIGS: RefCell<Vec<Live>> = const { RefCell::new(Vec::new()) };
 	/// The stage's figureBody (scenes.js): the body its rig characters' scales are of (None: the rig's own body).
@@ -84,6 +95,49 @@ pub(super) fn all<T>(mut f: impl FnMut(&Live) -> T) -> Vec<T> {
 
 pub(super) fn with_live<T>(id: &str, f: impl FnOnce(&mut Live) -> T) -> Option<T> {
 	RIGS.with(|r| r.borrow_mut().iter_mut().find(|l| l.id == id).map(f))
+}
+
+/// stage-attach-frames.js MIXAMO_ATTACH_BONES over SCENE_ATTACH_BONES: an attach track id's rig bone.
+fn attach_bone_name(bone: &str) -> Option<&'static str> {
+	Some(match bone {
+		"hips" => "Hips",
+		"spine" => "Spine",
+		"chest" => "Spine1",
+		"neck" => "Neck",
+		"head" => "Head",
+		"leftShoulder" => "LeftArm",
+		"leftElbow" => "LeftForeArm",
+		"leftHand" => "LeftHand",
+		"rightShoulder" => "RightArm",
+		"rightElbow" => "RightForeArm",
+		"rightHand" => "RightHand",
+		"leftKnee" => "LeftLeg",
+		"leftFoot" => "LeftFoot",
+		"rightKnee" => "RightLeg",
+		"rightFoot" => "RightFoot",
+		_ => return None,
+	})
+}
+
+/// stage-attach-frames.js attachFrameMatrix(rigs[id], bone) on character `id`'s live rig as it stands now (the
+/// Studio's `shared.attachFrameRef`): the bone's place and turn at unit scale; no bone, the hips' place at the
+/// character group's turn. None when the character has no live rig or the rig lacks the bone.
+pub fn attach_frame(id: &str, bone: Option<&str>) -> Option<M4> {
+	use cc_view::scene::three_object as t;
+	let name = attach_bone_name(bone.unwrap_or("hips"))?;
+	with_live(id, |l| {
+		let node = crate::m::poser_ui_rig_bridge::find_bone_in(&l.rig, name)?;
+		// node.updateWorldMatrix(true, false): the bones may have been posed since the last update
+		poses::update_all(&mut l.rig);
+		let (p, q, _) = t::decompose(&l.rig.world[node]);
+		if bone.is_some() {
+			return Some(t::compose(p, q, [1.0; 3]));
+		}
+		// the rig model hangs off the character group: the group's turn (the model's scale aside)
+		let (_, root_q, _) = t::decompose(&l.rig.parent_world);
+		Some(t::compose(p, root_q, [1.0; 3]))
+	})
+	.flatten()
 }
 
 /// App.jsx characterViews and RiggedCharacter: the character's group (its placement at `frame`, the yaw in degrees)

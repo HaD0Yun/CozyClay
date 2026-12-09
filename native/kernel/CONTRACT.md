@@ -976,3 +976,30 @@ the plan from above, a shot, a sheet's tiles, a given camera, frames and video. 
 are `cc-kernel/src/sheet.rs` and `png.rs` (same bytes). A build without the pictures refuses `render` and `frames`
 with UNSUPPORTED. The view facts are no longer re-checked against a CPU drawing (`check_views` went with the crate);
 `cc-measure/tests/views.rs` keeps their tests. See PORT-BIND.md, "Lane plan-picture".
+
+## 24 The pose method's panels (pose-rest)
+
+The drag form of `pose` (`drag: { solves, end?, apply?, fixMode?, targets?, after? }`, page-pose) takes three more
+things, so that every pose and IK edit the Studio page makes runs on the kernel:
+
+- A solve of `kind: "finger"`: `{ kind: "finger", track: <finger id>, curl }` bends the whole finger (the finger panel,
+  0 straight to 1 fully bent), `{ kind: "finger", track, target: [x, y, z] }` reaches the fingertip toward a world
+  point (motion/fingers.js solveFingerGesture on the live rig). The finger's three joints are keyed on the drag's end.
+- A solve of `kind: "poser"`: `{ kind: "poser", bones: [{ name, quaternion: [x, y, z, w], position: [x, y, z] }] }`
+  writes Auto Pose's answer (parent-relative locals of the named bones, found as motion/find-bone.js finds them; a
+  name the rig lacks is skipped) and touches the tracks Auto Pose keys (`hips`, `spine`, `chest`, `neck`, `head`, the
+  shoulders, hands and feet); `track` may be left out.
+- Panel presses in `after`, beside `"key"` and `{ breakdown }`: `{ rangePin: draft }` (the range pin panel's Apply:
+  the target captured on the rig at the draft's first frame, then `motion.rangePin.apply`), `{ rangePinPreview: draft }`
+  (its preview: conflict frames, overlap, where the target is; edits nothing), `{ removePin: pinId }` (its delete),
+  `{ moveKey: [from, to] }` (the timeline's key move). A drag of presses that need no Pose mode (key moves only) does
+  not open Pose mode, so it runs on a capsule figure's cast too.
+
+The receipt's `output` adds `rangePinPreview` (the panel's preview after the presses, or null) and
+`rangePinSelection` (the pin the panel selects, or null), and `told` now carries every toast the domain gave
+(`appContext.notify`), each `[en, ko, zh]` with `zh` null where the Studio has no Chinese text of its own (the page's
+table answers it). A press the domain refuses is a toast, not a refusal: the receipt is `ok: true`, the document does
+not change and `told` says why, as the Studio's panels do.
+
+Section 23 names the finger gestures among the parts an action waits for: since pose-rest they are bound (the solves
+above), and no recorded action answers `NOT_BOUND` (PORT-pose.md, "pose-rest").

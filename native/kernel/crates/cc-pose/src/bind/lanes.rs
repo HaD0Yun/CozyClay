@@ -206,10 +206,10 @@ impl Lanes for BoundLanes {
 		super::rigs::rest_fingers(fk_joints)
 	}
 	fn fingers_of(&self, fk_joints: &TVal) -> TVal {
-		CrateLanes.fingers_of(fk_joints)
+		super::rest::fingers_of(fk_joints)
 	}
 	fn solve_finger_gesture(&self, finger: &TVal, target: &TVal, touch: &mut dyn FnMut(&str)) -> TVal {
-		CrateLanes.solve_finger_gesture(finger, target, touch)
+		super::rest::solve_finger_gesture(finger, target, touch)
 	}
 	fn choose_ik_entry_pose(&self, args: &TVal) -> TVal {
 		CrateLanes.choose_ik_entry_pose(args)

@@ -120,6 +120,18 @@ impl MotionHost for DocHost {
 	fn model_label(&self, model: &str) -> Option<String> {
 		model_label(model)
 	}
+	/// locale.js ko() on an English page; the other two are kept for a text that is then told (pose-rest).
+	fn ko(&self, en: &str, ko: &str, zh: Option<&str>) -> String {
+		super::rest::pick(en, ko, zh)
+	}
+	/// `appContext.notify(text)`: what the page shows as a toast, told back in the receipt (pose-rest).
+	fn notify(&mut self, text: &str) {
+		super::rest::notify(text);
+	}
+	/// `shared.attachFrameRef.current(characterId, bone)`: the frame a carried object rides, on the live rig.
+	fn attach_frame(&self, character_id: &str, bone: Option<&str>) -> Option<crate::types::M4> {
+		super::rigs::attach_frame(character_id, bone)
+	}
 	/// character-kind.js refuseRigOnly where no model is imported: a capsule figure's refusal (English).
 	fn refuse_rig_only(&self, character: &TVal, feature: &str) -> PResult<()> {
 		if !matches!(character.get("model"), TVal::Str(m) if m == "proxy-figure") {
@@ -261,6 +273,7 @@ fn decls() -> Vec<Value> {
 /// The motion domain and its commands over the cast of `root`'s active scene (useMotion as App.jsx mounts it).
 fn motion_of(root: &Value, opts: &RunOptions) -> Result<Motion, ProtocolError> {
 	super::rigs::clear();
+	super::rest::clear();
 	let scene = scene(root).ok_or_else(|| ProtocolError::new("TARGET_NOT_READY", "The project has no scene."))?;
 	super::rigs::set_figure_body(scene.get("stage").and_then(|s| s.get("figureBody")).and_then(Value::as_f64));
 	let characters = scene.get("stage").and_then(|s| s.get("characters")).cloned().unwrap_or(Value::Arr(Vec::new()));
@@ -403,6 +416,10 @@ pub enum Payload {
 	Swing { axis: [f64; 3], angle: f64, start_quat: [f64; 4], start_parent_quat: [f64; 4] },
 	/// The hips' arrow translate.
 	Translate { world_delta: [f64; 3], start_local_pos: [f64; 3] },
+	/// The finger panel's bend of a whole finger (`{ curl }`).
+	Curl(f64),
+	/// Auto Pose's answer: the bones it writes (`bones: [{ name, quaternion, position }]`).
+	Bones(Vec<crate::m::poser_ui_rig_bridge::WrittenBone>),
 }
 
 /// One onSolve(kind, trackId, payload, { bypass }) call.
@@ -434,6 +451,8 @@ pub struct Drag {
 pub enum After {
 	Key,
 	Breakdown(f64),
+	/// A panel's press (pose-rest): the range pin panel, the timeline's key move.
+	Control(super::rest::Control),
 }
 
 fn nums<const N: usize>(v: Option<&Value>) -> Option<[f64; N]> {
@@ -453,8 +472,16 @@ impl Solve {
 	/// `{ kind, track, worldDelta, startLocalPos }`, with `bypass` (Alt held).
 	pub fn from_value(v: &Value) -> Option<Solve> {
 		let kind = v.get("kind")?.as_str()?.to_string();
-		let track = v.get("track")?.as_str()?.to_string();
-		let payload = if let Some(t) = nums::<3>(v.get("target")) {
+		// Auto Pose's write names no track (`ikSolve("poser", null, write)`)
+		let track = match v.get("track") {
+			None | Some(Value::Null) if kind == "poser" => String::new(),
+			t => t?.as_str()?.to_string(),
+		};
+		let payload = if kind == "poser" {
+			Payload::Bones(super::rest::bones_of(v.get("bones")?)?)
+		} else if let (true, Some(c)) = (kind == "finger", v.get("curl").and_then(Value::as_f64)) {
+			Payload::Curl(c)
+		} else if let Some(t) = nums::<3>(v.get("target")) {
 			Payload::Point(t)
 		} else if let Some(axis) = nums::<3>(v.get("axis")) {
 			Payload::Swing { axis, angle: v.get("angle")?.as_f64()?, start_quat: nums::<4>(v.get("startQuat"))?, start_parent_quat: nums::<4>(v.get("startParentQuat"))? }
@@ -472,6 +499,8 @@ impl Solve {
 				f.extend([("axis", arr(axis)), ("angle", Value::Num(*angle)), ("startQuat", arr(start_quat)), ("startParentQuat", arr(start_parent_quat))]);
 			}
 			Payload::Translate { world_delta, start_local_pos } => f.extend([("worldDelta", arr(world_delta)), ("startLocalPos", arr(start_local_pos))]),
+			Payload::Curl(c) => f.push(("curl", Value::Num(*c))),
+			Payload::Bones(list) => f.push(("bones", super::rest::bones_value(list))),
 		}
 		if self.bypass {
 			f.push(("bypass", Value::Bool(true)));
@@ -481,6 +510,10 @@ impl Solve {
 }
 
 impl Drag {
+	/// Whether the drag opens Pose mode first: not for presses alone that need none (a timeline key move, pose-rest).
+	pub fn opens_pose_mode(&self) -> bool {
+		!(self.solves.is_empty() && !self.after.is_empty() && self.after.iter().all(|a| matches!(a, After::Control(c) if !c.needs_pose_mode())))
+	}
 	/// `{ solves: [...], end?, apply?, fixMode? }` (fixMode defaults to on, as the Studio starts).
 	pub fn from_value(v: &Value) -> Result<Drag, String> {
 		let list = v.get("solves").and_then(Value::as_arr).ok_or("\"solves\" is a list of handle solves")?;
@@ -491,7 +524,10 @@ impl Drag {
 			match (a.as_str(), a.get("breakdown").and_then(Value::as_f64)) {
 				(Some("key"), _) => after.push(After::Key),
 				(_, Some(w)) => after.push(After::Breakdown(w)),
-				_ => return Err(format!("after[{i}] is \"key\" or {{ breakdown: weight }}")),
+				_ => match super::rest::Control::from_value(a) {
+					Some(c) => after.push(After::Control(c)),
+					None => return Err(format!("after[{i}] is \"key\", {{ breakdown: weight }}, {{ rangePin: draft }}, {{ rangePinPreview: draft }}, {{ removePin: id }} or {{ moveKey: [from, to] }}")),
+				},
 			}
 		}
 		let end = flag("end", !solves.is_empty());
@@ -563,8 +599,13 @@ fn caught<T>(f: impl FnOnce() -> Result<T, ProtocolError>) -> Result<T, Value> {
 	}
 }
 
-fn target_of(p: &Payload) -> DragTarget<'static> {
+fn target_of(kind: &str, p: &Payload) -> DragTarget<'static> {
 	match p {
+		// a finger's gesture is its own target form (fingers.js: `{ curl }` or the fingertip's point)
+		Payload::Curl(c) => DragTarget::Finger(js::obj(vec![("curl", js::n(*c))])),
+		Payload::Point(p) if kind == "finger" => DragTarget::Finger(TVal::V3(*p)),
+		// Auto Pose's write is run by Editor::solve, never through here
+		Payload::Bones(_) => DragTarget::Finger(TVal::Undef),
 		Payload::Point(p) => DragTarget::Point(*p),
 		Payload::Swing { axis, angle, start_quat, start_parent_quat } => DragTarget::Swing { axis: *axis, angle: *angle, start_quat: *start_quat, start_parent_quat: *start_parent_quat },
 		Payload::Translate { world_delta, start_local_pos } => DragTarget::Translate { world_delta: *world_delta, start_local_pos: *start_local_pos },
@@ -582,10 +623,19 @@ impl Editor {
 	/// the page has open; a target is seeded on the effector only when Pose mode opens or the playhead moves, so after
 	/// a drag a chain's handle stays where the drag clamped it).
 	pub fn open_with(root: &Value, opts: &RunOptions, fix_mode: bool, targets: &[(String, [f64; 3])]) -> Result<Editor, Value> {
+		Editor::open_as(root, opts, fix_mode, targets, true)
+	}
+
+	/// The same, Pose mode opened only when `pose` (a timeline key move needs no Pose mode).
+	pub fn open_as(root: &Value, opts: &RunOptions, fix_mode: bool, targets: &[(String, [f64; 3])], pose: bool) -> Result<Editor, Value> {
 		super::drag::set_fix_mode(fix_mode);
 		let mut m = motion_of(root, opts).map_err(|e| refused(&e.code, &e.message))?;
 		let before = m.domain.read();
-		caught(|| open_pose_mode(&mut m))?;
+		if pose {
+			caught(|| open_pose_mode(&mut m))?;
+		}
+		// Pose mode's own toast is the opening's, not the edit's
+		super::rest::clear();
 		if !targets.is_empty() {
 			let mut live = m.domain.live_ik();
 			if let TVal::Obj(f) = &mut live {
@@ -606,9 +656,27 @@ impl Editor {
 	pub fn solve(&mut self, s: &Solve) -> Result<(), Value> {
 		let m = &mut self.m;
 		caught(|| {
-			m.ik_solve(&s.kind, &s.track, target_of(&s.payload), None, s.bypass);
+			if let Payload::Bones(list) = &s.payload {
+				// poser-controller.js write(bones): the bones on the active rig, then every track Auto Pose keys
+				let id = m.domain.host.active_char_id().unwrap_or_default();
+				let mut write = |touch: &mut dyn FnMut(&str)| {
+					super::rest::write_bones(&id, list);
+					for t in crate::m::poser_ui_rig_bridge::POSER_KEY_TRACKS {
+						touch(t);
+					}
+				};
+				m.ik_solve("poser", &s.track, DragTarget::Poser(&mut write), None, s.bypass);
+				return Ok(());
+			}
+			m.ik_solve(&s.kind, &s.track, target_of(&s.kind, &s.payload), None, s.bypass);
 			Ok(())
 		})
+	}
+
+	/// A panel's press (pose-rest): the range pin panel's Apply, preview and delete, the timeline's key move.
+	pub fn control(&mut self, c: &super::rest::Control) -> Result<(), Value> {
+		let m = &mut self.m;
+		caught(|| c.run(m))
 	}
 
 	/// The active character's live rig as it stands now: the rig, what resolveIkRig found on it, the finger tracks
@@ -709,8 +777,13 @@ impl Editor {
 		};
 		let after = self.m.domain.read();
 		let timeline = TIMELINE.with(|t| t.borrow_mut().take()).unwrap_or(Timeline { frame_count: 0.0, shots: TVal::Null, frames: Vec::new(), changed: false });
-		let told = Value::Arr(super::drag::told().into_iter().map(|t| Value::Arr(t.into_iter().map(Value::Str).collect())).collect());
-		let receipt = Value::obj(vec![("ok", Value::Bool(true)), ("code", Value::Null), ("message", Value::Null), ("output", Value::obj(vec![("pending", Value::Bool(pending)), ("range", range), ("told", told)]))]);
+		let mut told: Vec<Value> = super::drag::told().into_iter().map(|t| Value::Arr(t.into_iter().map(Value::Str).collect())).collect();
+		told.extend(super::rest::notified());
+		let told = Value::Arr(told);
+		// the range pin panel's preview and selection as the controller holds them (pose-rest)
+		let preview = js::to_json(&self.m.ctl.range_pin_preview);
+		let selection = self.m.ctl.range_pin_selection.as_deref().map(Value::str).unwrap_or(Value::Null);
+		let receipt = Value::obj(vec![("ok", Value::Bool(true)), ("code", Value::Null), ("message", Value::Null), ("output", Value::obj(vec![("pending", Value::Bool(pending)), ("range", range), ("told", told), ("rangePinPreview", preview), ("rangePinSelection", selection)]))]);
 		if Arc::ptr_eq(&self.before, &after) && !timeline.changed {
 			return Outcome { receipt, root: None, changed: Vec::new() };
 		}
@@ -722,7 +795,7 @@ impl Editor {
 /// Runs one Pose mode drag on the project document `root`: Pose mode opened on the active character at the
 /// playhead, every solve through the motion domain, then the drag's end and Apply range when asked (`Editor`).
 pub fn run_drag(root: &Value, drag: &Drag, opts: &RunOptions) -> Outcome {
-	let mut editor = match Editor::open_with(root, opts, drag.fix_mode, &drag.targets) {
+	let mut editor = match Editor::open_as(root, opts, drag.fix_mode, &drag.targets, drag.opens_pose_mode()) {
 		Ok(e) => e,
 		Err(receipt) => return Outcome { receipt, root: None, changed: Vec::new() },
 	};
@@ -739,6 +812,7 @@ pub fn run_drag(root: &Value, drag: &Drag, opts: &RunOptions) -> Outcome {
 		let done = match a {
 			After::Key => editor.key(),
 			After::Breakdown(w) => editor.breakdown(*w),
+			After::Control(c) => editor.control(c),
 		};
 		if let Err(receipt) = done {
 			return refused(receipt);

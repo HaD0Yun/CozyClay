@@ -480,3 +480,75 @@ reference for a kernel-view overlay, which `motion.physicsOverlay` still sets).
 After review: `motion/ik.js` `ikControlIsExposed` went too (its only page caller was `motion/ik-exposure.js`; ported as
 `m/motion_ik.rs` `ik_control_is_exposed`, its JS samples kept in the pose traces), with its three checks in
 `test/ik/verify-ik.mjs`; comments naming the deleted components were reworded.
+
+## pose-rest: the motion domain's last page operations on the kernel (2026-12-09, Mac arm64, cargo -j 2, release)
+
+After page-pose, four page operations still ran on the JS motion domain (`src/domains/motion.js` useMotion): the
+finger panel's bends, Auto Pose's hand-over, the range pin panel and the timeline's key move. They now run as the
+kernel's `pose` method in its drag form (CONTRACT.md 24), on the Editor of `bind/session.rs`:
+
+- `src/bind/rest.rs` (new): fingersOf and solveFingerGesture on the live rig's fingers (pose-rig's typed
+  `solve_finger_gesture_rig`; before, the bound lanes answered with the "waits" stub); Auto Pose's write
+  (rig-bridge.js write: findBone by name, the locals set, the world matrices updated) and the tracks it keys
+  (`POSER_KEY_TRACKS`); the panel presses (`Control`: applyRangePinDraft, previewRangePinDraft, deleteRangePin,
+  ikMoveKeyframe of the already ported controller in `m/domains_motion.rs`); the toasts the domain gives
+  (`appContext.notify`) kept with the Korean and Chinese texts they were picked from (`pick` / `notify`).
+- `bind/session.rs`: solve payloads `Curl` and `Bones`, `After::Control`, the receipt's `rangePinPreview` and
+  `rangePinSelection`, DocHost's ko and notify through `rest`; a drag of key moves alone does not open Pose mode.
+  `bind/drag.rs`: the fix island's toast is told once (through the host). `bind/lanes.rs`: the two finger calls bound.
+- `src/kernel/pose-kernel.js`: `fingers`, `poser`, `rangePin`, `previewRangePin`, `removePin`, `moveKey` (one kernel
+  gesture per pointer drag on the timeline, committed when the pointer comes up), `moveKeyEnd`.
+- `src/domains/motion.js` useMotion: the finger solves wait for the slider's release and go to the kernel; the range
+  pin panel, the key move and `ikPoserWrite(bones)` (new: the Auto Pose hand-over) call the kernel only; their JS
+  bodies are deleted (below).
+
+Measure (`024g/notes-pose-rest/tools/rest-check.mjs`): the 64 saved projects of `024e/corpus/pose/projects`, the JS
+reference page (tree `22cbeb65`) against the kernel page, the same calls of useMotion's functions (finger fist preset,
+a recorded Auto Pose answer from `test/fixtures/poser/ybot-goldens.json`, range pin Apply / preview / delete, one key
+move, a pointer gesture of three moves, one undo): 576 steps, 534 the same. Of the 42 others: 21 on the 4 projects
+whose active character is a capsule figure (Pose mode refused, the panels unreachable), 11 toast captures alone whose
+timing differs (a repeated toast does not restart its 2.2 s timer, the kernel steps are slower), 8 on one project whose
+page kernel was not open yet at the first step (`The scene kernel is not running in this page.`), 2 undos on two
+large documents whose kernel history restarts after every edit (scene-kernel.js keepJournal). Detail:
+`024g/fix-pose-rest-diff.md`. Unchanged: recorded actions 733 / 733 (`--test sessions`), drag steps 566 / 584
+(`cc-viewport --test pose_drags`).
+
+Deleted (JS the kernel replaced, no other importer): useMotion's range pin capture, preview, apply and delete bodies
+(`rangePinObjectWorldMatrix`, `rangePinApplyFrame`, `captureRangePinTargetForDraft`), its JS key move, the JS finger
+and Auto Pose branches of `ikSolve`; `motion/fingers.js` solveFingerGesture and solveFingerReach (and the reach test);
+`domains/motion/motion-range-pin-rules.js` rangePinConflictFrames, overlappingRangePin, rangePinOverlapMessage. Kept
+and why: `domains/motion.js` itself (the page's motion store, playback projection and the bus commands of
+`commands/motion.js` that the agent's tools call still run on it), `motion/range-pin.js` captureRangePinTarget (its
+test builds the pins `applyRangePin` is tested on; the bus path's bakeRangePin still runs applyRangePin), `src/motion3`
+(65 importers outside it, 53 under `src`; the motion domain is one of them), `COZYCLAY_MOTION_ENGINE=old` (read by
+`bin/agent/motion-engine.mjs`, `bin/cozyclay.mjs`, `src/lowvis/studio/figure.js`, cc-told).
+
+## pose-rest review (2026-12-09, Mac arm64, cargo -j 2, release)
+
+Repairs:
+
+- `src/kernel/pose-kernel.js`: a timeline key drag now commits when the pointer comes up. The window listened for
+  `pointerup` in the bubble phase, and the timeline's key handlers stop that event, so a real drag (CDP mouse events
+  through the timeline) left the move open until the next click anywhere. `pointerup` and `pointercancel` are now
+  capture listeners; the window's `blur` stays a bubble listener.
+- `bind/session.rs` DocHost `attach_frame` and `bind/rigs.rs` `attach_frame` (port of stage-attach-frames.js
+  attachFrameMatrix on the live rig): a range pin whose target object is carried by a character (`attach`) is captured
+  and baked in the carrier bone's frame, as the JS's `shared.attachFrameRef`. Before, the kernel took the object's
+  local numbers as world numbers (range pin Apply on an attached object: target off by metres). The bus path
+  (`motion.rangePin.apply`) uses the same host and is unchanged on the recorded actions (733 of 733).
+- `src/domains/motion.js`: each move of the finger slider goes to the kernel in order (a curl moves the finger from
+  the shape it has, fingers.js solveFingerCurl, so the last value does not stand for the moves); an edit before the
+  page's scene kernel opens is refused and told (`poseKernel.ready()`), not thrown.
+
+Measure (`024g/notes-pose-rest/review/rest-check3.mjs`, the 64 projects, JS page `22cbeb65` against this page):
+the lane's 9 steps plus finger slider and open preset, a range pin over the whole take, the panel's overlap and
+conflict refusals and their previews, an object-target pin, key moves onto a key, from an empty frame and to both
+ends, deletes, keys from K, and one real pointer drag of a timeline key with its undo. 1,777 steps, 1,603 the same;
+with Pose mode open (60 projects) 1,587 of 1,677. Every difference is one of four causes (`024g/review-pose-rest.md`).
+The real key drag differs on 60 of 60 by design (below). Recorded actions 733 / 733, drag steps 566 / 584, cc-pose
+lib 77 pass.
+
+Changed behaviour (policy): a timeline key drag moves the key to the frame under the pointer when the pointer comes
+up, as one undo step. The JS moved the key at each pointer move; its marker was redrawn under the pointer, the drag
+lost the pointer and the key stopped short of the pointer (60 of 60 projects: the kernel's move is 1.2 to 3.5 times
+the JS's). The marker does not move until release.

@@ -33,13 +33,13 @@ import { isProxyFigure } from "../scenes.js";
 import { refuseRigOnly } from "../character-kind.js";
 import { restoreBindPositions, applyPose, applyHipsOffset } from "../poses.js";
 import { bakeIkDragKey, bakeIkDragRange, chainsChangedBy, clampDragTarget, ikDragRecord, ikDragTouch, solveDragTarget } from "../motion/ik-drag.js";
-import { fingersOf, solveFingerGesture, restFingers } from "../motion/fingers.js";
+import { restFingers } from "../motion/fingers.js";
 import { ikKeyJson, ikTrackKeyFromJson } from "../motion/ik-key-json.js";
 import { chooseIkEntryPose } from "../ik-camera.js";
-import { applyRangePin, captureRangePinTarget, normalizeRangePin, rangePinTargetWorld, rangePinTracks, removeRangePinKeys } from "../motion/range-pin.js";
+import { applyRangePin, normalizeRangePin, rangePinTracks, removeRangePinKeys } from "../motion/range-pin.js";
 import { rangePinObjectMatrixAt } from "../range-pin-object-transform.js";
 import { PLACEMENT_TRACK, placementRows } from "../motion/placement-keys.js"; import { createPoseKeys } from "./motion/pose-keys.js";
-import { ensureRangePinState, overlappingRangePin, rangePinConflictFrames, rangePinOverlapMessage, sameRangePinPreview } from "./motion/motion-range-pin-rules.js"; import { bakeFixIsland } from "./motion/fix-islands.js";
+import { ensureRangePinState, sameRangePinPreview } from "./motion/motion-range-pin-rules.js"; import { bakeFixIsland } from "./motion/fix-islands.js";
 
 import { takeSource, normalizeTakeSource, compileTakeSource, renderTakeEdit } from "./motion/take-source.js"; import { applyBaked } from "../motion3/take-baked.js"; import { convertBandKeys } from "../motion/fix-keys.js";
 import { characterName } from "../character-name.js";
@@ -342,6 +342,10 @@ export function useMotion(appContext) {
 	const ikPreDragRef = useRef(null);
 	const pendingIkEditRef = useRef(null);
 	const ikCameraMemoryRef = useRef(new Map());
+	// The kernel's Pose mode (src/kernel/pose-kernel.js) runs the finger panel's bends, Auto Pose's write, the range pin
+	// panel and the timeline's key moves; a finger slider's bends wait here for its release, as one drag.
+	const kernelPose = () => appContext.poseKernel ?? null;
+	const kernelFingersRef = useRef([]);
 
 	const [ikChains, setIkChains] = useState(null);
 
@@ -455,75 +459,34 @@ export function useMotion(appContext) {
 		return true;
 	}
 
-	function rangePinObjectWorldMatrix(objectId, frame) {
-		const object = appContext.shared.sceneObjects.find((entry) => entry.id === objectId);
-		if (!object) return null;
-		const local = rangePinObjectMatrixAt(object, frame, { frameCount: motion?.frames ?? appContext.shared.tlFrameCount, fps: motion?.fps ?? appContext.shared.tlFps }, new THREE.Matrix4());
-		if (!object.attach) return local;
-		const attachRef = appContext.shared.attachFrameRef?.current;
-		if (!attachRef) return local;
-		const parent = attachRef(object.attach.characterId, object.attach.bone ?? null, new THREE.Matrix4());
-		return parent ? parent.multiply(local) : local;
-	}
-	function rangePinApplyFrame(frame, state = appContext.shared.ikStateRef.current) {
-		appContext.shared.poseMemberAtFrame(appContext.shared.activeRig, motion, null, frame);
-		if (ikChains && state.keys.size > 0) ikEvaluate(ikChains, state, frame, ikFkJoints, IK_CORRECTION_BLEND_FRAMES);
-	}
-	function captureRangePinTargetForDraft(draft) {
-		if (!motion || !appContext.shared.activeRig || !ikChains) return null;
-		const objectWorldMatrix = draft.targetKind === "object" ? (objectId, frame) => rangePinObjectWorldMatrix(objectId, frame) : null;
-		const target = captureRangePinTarget({
-			chains: ikChains, track: draft.track, frame: draft.startFrame,
-			applyFrame: (frame) => rangePinApplyFrame(frame),
-			space: draft.targetKind === "object" ? "object" : "world",
-			objectId: draft.targetKind === "object" ? draft.objectId : null,
-			objectWorldMatrix,
-		});
-		const pin = normalizeRangePin({ id: draft.id, track: draft.track, startFrame: draft.startFrame, endFrame: draft.endFrame, blend: draft.blend, reach: draft.reach ?? "body", target }, { clipFrames: motion.frames });
-		return { pin, targetWorld: rangePinTargetWorld(pin, appContext.shared.tlFrame, { objectWorldMatrix }) };
+	// The range pin panel runs on the kernel's Pose mode (src/kernel/pose-kernel.js): the target captured on the
+	// kernel's rig, the pin applied or deleted as one kernel transaction, the preview read from the kernel.
+	// Outside Pose mode (refused for a capsule figure) the panels are not shown and their calls do nothing.
+	// Without the page's scene kernel (none, or not open yet just after a project opens) the edit is refused and told.
+	function posing() {
+		const kernel = kernelPose();
+		if (kernel?.open() && kernel.ready()) return kernel;
+		if (!kernel || kernel.open()) appContext.notify(ko("The scene kernel is not running in this page.", "이 페이지에서 장면 커널이 실행되고 있지 않아요.", "此页面中场景内核未运行。"));
+		return null;
 	}
 	function previewRangePinDraft(draft) {
-		const state = ensureRangePinState(appContext.shared.ikStateRef.current);
-		const conflictFrames = rangePinConflictFrames(draft, state);
-		const overlapping = overlappingRangePin(draft, state);
-		let target = null;
-		try { target = captureRangePinTargetForDraft(draft)?.targetWorld?.toArray() ?? null; } catch { /* previewed without a target */ }
+		if (!kernelPose()?.open() || !kernelPose().ready()) return;
+		const next = kernelPose().previewRangePin(draft);
 		// The Pin panel calls this after every frame commit: a new but equal
 		// preview kept a React update pending behind each scrub commit and chained
 		// React into "Maximum update depth exceeded" (#1195), so an unchanged one is not set.
-		const next = { draft, track: draft.track, target, conflictFrames, overlapError: rangePinOverlapMessage(overlapping) };
 		setRangePinPreview((current) => (sameRangePinPreview(current, next) ? current : next));
 	}
 	function applyRangePinDraft(draft) {
-		if (!motion || !appContext.shared.activeRig || !ikChains) return;
-		const state = ensureRangePinState(appContext.shared.ikStateRef.current);
-		const overlap = overlappingRangePin(draft, state);
-		if (overlap) { appContext.notify(rangePinOverlapMessage(overlap)); return; }
-		const conflicts = rangePinConflictFrames(draft, state);
-		if (conflicts.length && !draft.replaceExisting) { appContext.notify(ko("Confirm Replace existing keys before applying this pin.", "이 고정을 적용하려면 기존 키 교체를 확인하세요.")); return; }
-		try {
-			const resolved = captureRangePinTargetForDraft(draft);
-			domain.run('motion.rangePin.apply', { characterId: appContext.shared.activeChar.id, pin: resolved.pin, replaceExisting: Boolean(draft.replaceExisting) });
-			setRangePinSelection(resolved.pin.id);
-			setRangePinPreview({ draft: { ...draft, id: resolved.pin.id }, track: resolved.pin.track, target: resolved.targetWorld.toArray(), conflictFrames: [], overlapError: "" });
-			appContext.shared.setTlPlaying(false);
-			appContext.notify(ko(`Applied ${resolved.pin.track} pin · frames ${resolved.pin.startFrame}–${resolved.pin.endFrame}`, `${resolved.pin.track} 고정을 적용했어요 · ${resolved.pin.startFrame}–${resolved.pin.endFrame}프레임`, `已应用 ${resolved.pin.track} 固定 · 第 ${resolved.pin.startFrame}–${resolved.pin.endFrame} 帧`));
-		} catch (error) { appContext.notify(ko(`Could not apply pin — ${error.message}`, `고정을 적용하지 못했어요 — ${error.message}`, `无法应用固定 — ${error.message}`)); }
+		const out = posing()?.rangePin(draft)?.receipt?.output;
+		if (!out?.rangePinSelection) return;
+		setRangePinSelection(out.rangePinSelection);
+		setRangePinPreview(out.rangePinPreview);
+		appContext.shared.setTlPlaying(false);
 	}
 	function deleteRangePin(pinId) {
-		const state = ensureRangePinState(appContext.shared.ikStateRef.current), pin = state.pins.get(pinId);
-		if (!pin) return;
-		domain.run('motion.rangePin.remove', { characterId: appContext.shared.activeChar.id, pinId });
-		// Persisting the command updates the document before React publishes the
-		// next render. Clear the live evaluator now too, so a draft preview made
-		// during that transition cannot report the deleted pin as overlapping.
-		const liveState = ensureRangePinState(appContext.shared.ikStateRef.current);
-		removeRangePinKeys(liveState, pinId);
-		liveState.pins.delete(pinId);
-		liveState.pinResiduals.delete(pinId);
-		liveState.tracked = new Set([...liveState.keys.values()].flatMap((entry) => [...entry.keys()]));
+		if (!posing()?.removePin(pinId)?.changed?.length) return;
 		setRangePinSelection(null); setRangePinPreview(null); setIkTick((value) => value + 1);
-		appContext.notify(ko(`Deleted ${pin.track} pin`, `${pin.track} 고정을 삭제했어요`, `已删除 ${pin.track} 固定`));
 	}
 
 	/** Deep copy of an IK state's key map: frame → Map(trackId → {q,p}), with
@@ -749,6 +712,13 @@ export function useMotion(appContext) {
 	// ends pinned (the handle snaps to the clamped position); FK joints swing
 	// toward the pointer. The solved pose stays a preview until Apply.
 	function ikSolve(kind, trackId, targetWorld, input = null) {
+		if (kind === "finger") {
+			if (!kernelPose()?.open()) return;
+			// every move of the slider, in order: a curl moves the finger from the shape it has (fingers.js solveFingerCurl),
+			// so the moves are not one bend to the last value
+			kernelFingersRef.current.push(typeof targetWorld?.curl === "number" ? { kind, track: trackId, curl: targetWorld.curl } : { kind, track: trackId, target: [targetWorld.x, targetWorld.y, targetWorld.z] });
+			return;
+		}
 		if ((ikDragRef.current && ikDragRef.current.characterId !== appContext.shared.activeChar.id) || (input?.rig && input.rig !== appContext.shared.activeRig)) return;
 		const state = appContext.shared.ikStateRef.current;
 		const ikChains = state.chains;
@@ -770,9 +740,7 @@ export function useMotion(appContext) {
 		}
 		ikDragRef.current = Object.assign(ikDragRecord(ikDragRef.current, appContext.shared.tlFrame), { characterId: appContext.shared.activeChar.id });
 		const touch = (id) => ikDragTouch(appContext.shared.ikStateRef.current, ikDragRef.current, id), activeId = appContext.shared.activeChar.id;
-		if (kind === "poser") return targetWorld(touch); // Auto Pose passes a writer that sets its bones and touches its tracks
 		const clamp = () => clampDragTarget({ kind, trackId, targetWorld, bodyContact, chains: ikChains, record: ikDragRef.current, bypass: input?.bypass, open: () => ({ rigs: appContext.shared.rigs, activeId, cast: appContext.shared.characters, allow: domain.layer(activeId).take?.source?.spec?.checks?.allow, notify: appContext.notify }) });
-		if (kind === "finger") return solveFingerGesture(fingersOf(appContext.shared.ikStateRef.current.fkJoints)?.get(trackId), targetWorld, touch);
 		if (kind === "chain") {
 			const chain = appContext.shared.ikStateRef.current.chains?.get(trackId);
 			if (!chain) return;
@@ -850,6 +818,12 @@ export function useMotion(appContext) {
 	// Drag end: retain the solved pose as a preview. Apply creates keys at both
 	// boundaries of the selected timeline motion segment.
 	function ikDragEnd() {
+		if (kernelFingersRef.current.length) {
+			const solves = kernelFingersRef.current;
+			kernelFingersRef.current = [];
+			posing()?.fingers(solves);
+			return;
+		}
 		appContext.shared.ikBodyDragRef.current = false;
 		const drag = ikDragRef.current, pre = ikPreDragRef.current;
 		if (drag && drag.characterId !== appContext.shared.activeChar.id) return abortIkDrag();
@@ -909,8 +883,17 @@ export function useMotion(appContext) {
 		if (!appContext.shared.ikStateRef.current.keys.has(frame)) return;
 		appContext.shared.runStudioAction("character.removeIkKey", { characterId: appContext.shared.activeChar.id, frame });
 	}
-	function ikMoveKeyframe(from, to) { const keys = domain.layer(appContext.shared.activeChar.id).ikKeys;
-		return from === to || !keys.some(row => row.frame === from) || keys.some(row => row.frame === to) ? (appContext.notify(ko(`Frame ${to} already has an IK key or is not a valid drag source`, `${to}프레임에 이미 IK 키가 있거나 드래그 원본이 올바르지 않습니다`)), false) : domain.edit('ik.moveKey', { characterId: appContext.shared.activeChar.id, from, to });
+	// A key dragged along the timeline: the kernel checks and moves it (pose-kernel.js moveKey, one gesture per drag).
+	function ikMoveKeyframe(from, to) {
+		if (kernelPose()?.ready()) return kernelPose().moveKey(from, to);
+		appContext.notify(ko("The scene kernel is not running in this page.", "이 페이지에서 장면 커널이 실행되고 있지 않아요.", "此页面中场景内核未运行。"));
+		return false;
+	}
+
+	/** Auto Pose's answer (`[{ name, quaternion, position }]`, the bones it solved) written and keyed by the kernel's
+	 * Pose mode as one drag of every track Auto Pose keys (poser-controller.js write, then ikDragEnd). */
+	function ikPoserWrite(bones) {
+		return posing()?.poser(bones) ?? null;
 	}
 
 	/** With IK mode on over a loaded take, a pose pick is a CORRECTION, not a
@@ -964,6 +947,6 @@ export function useMotion(appContext) {
 		setCharacterIkKey, removeCharacterIkKey, clearCharacterIkKeys, motion,
 		advanceFrame, stepFrame,
 		leaveIkMode, clearMotion: () => appContext.bus.run('motion.clear', { characterId: appContext.shared.activeChar.id }), clearMotionNative: clearMotion,
-		poseOtherCastMembers, toggleIkMode, ikSolve, ikDragEnd, ikAddKeyframe, ikDeleteKeyframe, ikMoveKeyframe, ikApplyPoseAsKey,
+		poseOtherCastMembers, toggleIkMode, ikSolve, ikDragEnd, ikAddKeyframe, ikDeleteKeyframe, ikMoveKeyframe, ikApplyPoseAsKey, ikPoserWrite,
 	};
 }
