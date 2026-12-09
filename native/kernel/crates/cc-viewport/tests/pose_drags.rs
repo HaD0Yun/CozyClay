@@ -131,6 +131,13 @@ fn view_of(editor: &Value) -> Option<View> {
 fn solves_of(root: &Value, setup: PoseSetup, focus: Option<String>, view: &View, events: &[Value]) -> (Option<Vec<Solve>>, Option<Value>) {
 	let mut pose = PoseMode::open(root, setup, focus);
 	let refused = pose.refused().cloned();
+	if std::env::var("CC_POSE_DEBUG").is_ok() {
+		for c in &pose.scene().controls {
+			println!("  control {} {:?} screen {:?}", c.id, c.joint.world_pos, view.screen(c.joint.world_pos));
+		}
+		let presses: Vec<String> = events.iter().filter(|e| e.get("type").and_then(Value::as_str) == Some("mousePressed")).map(|e| e.to_json()).collect();
+		println!("  presses {presses:?} refused {:?}", refused.as_ref().map(|r| r.to_json()));
+	}
 	let mut buttons = 0u32;
 	let mut finished = None;
 	for e in events {
@@ -208,7 +215,9 @@ fn pose_drags() {
 			}
 			let (Some(prev_doc), Some(want_doc)) = (prev.get("state").and_then(|s| s.get("doc")), step.get("state").and_then(|s| s.get("doc"))) else { continue };
 			let editor = prev.get("state").and_then(|s| s.get("editor")).cloned().unwrap_or(Value::Null);
-			let opts = RunOptions { active: editor.get("active").and_then(Value::as_str).map(str::to_string).or(active_default.clone()), frame: editor.get("frame").and_then(Value::as_f64).unwrap_or(0.0) };
+			// the oracle puts the playhead on the drag's frame before its events (args.frame)
+			let frame = step.get("args").and_then(|a| a.get("frame")).and_then(Value::as_f64).or_else(|| editor.get("frame").and_then(Value::as_f64)).unwrap_or(0.0);
+			let opts = RunOptions { active: editor.get("active").and_then(Value::as_str).map(str::to_string).or(active_default.clone()), frame };
 			let label = format!("{}{}", if name.contains("fixoff") { "fixoff " } else if name.contains("keys") { "keys " } else { "" }, kind);
 			let got = if kind == "apply" {
 				let Some((root, o, solves)) = pending.take() else { continue };
@@ -222,16 +231,45 @@ fn pose_drags() {
 				let Some(view) = view_of(&editor) else { continue };
 				let events: &[Value] = step.get("events").and_then(Value::as_arr).unwrap_or(&[]);
 				let focus = editor.get("ikFocus").and_then(Value::as_str).map(String::from);
+				// CC_POSE_BONES: the live rig at the drag's frame against a recorded state on that frame with the same
+				// document (the page's bones), largest bone distance
+				if std::env::var("CC_POSE_BONES").is_ok() {
+					let rec = (0..i).rev().map(|k| &steps[k]).find(|x| x.get("kind").and_then(Value::as_str).is_some_and(|k| !k.starts_with("drag")) && x.get("state").and_then(|s| s.get("editor")).and_then(|e| e.get("frame")).and_then(Value::as_f64) == Some(frame) && x.get("state").and_then(|s| s.get("doc")).map(Value::to_json) == Some(prev_doc.to_json()));
+					let pm = PoseMode::open(&root, PoseSetup { active: opts.active.clone(), frame, fix_mode }, None);
+					if let (Some(rec), Some((rig, _))) = (rec, pm.rig()) {
+						let bones = rec.get("state").and_then(|s| s.get("bones")).and_then(|b| b.get(opts.active.as_deref().unwrap_or("")));
+						let mut worst = (0.0f64, String::new());
+						for (n, node) in rig.nodes.iter().enumerate() {
+							if node.name.ends_with("_End") { continue; }
+							let Some(w) = bones.and_then(|b| b.get(&node.name)).and_then(|m| nums(Some(m))) else { continue };
+							let p = [rig.world[n][12], rig.world[n][13], rig.world[n][14]];
+							let d = ((p[0] - w[12]).powi(2) + (p[1] - w[13]).powi(2) + (p[2] - w[14]).powi(2)).sqrt();
+							if d > 1e-4 && std::env::var("CC_POSE_BONES").as_deref() == Ok("all") {
+								println!("  bone {} {:.5}", node.name, d);
+							}
+							if d > worst.0 {
+								worst = (d, node.name.clone());
+							}
+						}
+						println!("BONES {name} step {i} frame {frame}: worst {:.6} m at {}", worst.0, worst.1);
+					}
+				}
 				let t0 = Instant::now();
 				let (solves, refused) = solves_of(&root, PoseSetup { active: opts.active.clone(), frame: opts.frame, fix_mode }, focus, &view, events);
 				match (solves, refused) {
 					(_, Some(r)) => Err(format!("Pose mode refused: {}", r.to_json().chars().take(160).collect::<String>())),
 					(None, None) => {
+						if std::env::var("CC_POSE_DEBUG").is_ok() {
+							println!("DEBUG {name} step {i}: no drag");
+						}
 						nanos += t0.elapsed().as_nanos();
 						timed += 1;
 						Ok(doc_of(&root))
 					}
 					(Some(solves), None) => {
+						if std::env::var("CC_POSE_DEBUG").is_ok() {
+							println!("DEBUG {name} step {i}: {} solves, first {:?}", solves.len(), solves.first().map(|s| s.to_value().to_json()));
+						}
 						let out = run_drag(&root, &Drag { solves: solves.clone(), end: true, apply: false, fix_mode }, &opts);
 						nanos += t0.elapsed().as_nanos();
 						timed += 1;

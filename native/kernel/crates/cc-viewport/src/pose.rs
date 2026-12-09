@@ -10,8 +10,8 @@
 //! cc-gpu overlay items with pick ids (`overlays`): no change of the draw list's types.
 use cc_doc::json::Value;
 use cc_gpu::frame::{Overlay, PickId, Rgba, Space, Vec3};
-use cc_pose::bind::session::{Editor, Payload, RunOptions, Solve};
-use cc_pose::m::posestudio::{self as ps, DrawItem, HandleScene, IkHandles, Out, Pointer, Shape, View};
+use cc_pose::bind::session::{ActiveRig, Editor, Payload, RunOptions, Solve};
+use cc_pose::m::posestudio::{self as ps, DrawItem, HandleScene, IkHandles, JointState, Out, Pointer, Shape, View};
 use cc_pose::types::{IkRig, Rig};
 
 /// What the page asks of Pose mode: the active character, the playhead, Fix mode.
@@ -95,12 +95,15 @@ impl PoseMode {
 			self.rig = None;
 			return;
 		};
-		let Some((rig, ik, targets)) = editor.active_rig() else {
+		let Some(ActiveRig { rig, ik, fingers, targets }) = editor.active_rig() else {
 			self.scene = HandleScene::default();
 			self.rig = None;
 			return;
 		};
-		let mut scene = HandleScene::of_rig(&rig, &ik);
+		// IkHandles' controls: the chains and the FK joints but the fingers (FingerHandles draws those)
+		let chains: Vec<(String, [JointState; 3])> = ik.chains.iter().map(|c| (c.track.clone(), c.bones.map(|b| JointState::of_rig(&rig, b)))).collect();
+		let fk: Vec<(String, JointState, bool)> = ik.fk_joints.iter().map(|j| (j.track.clone(), JointState::of_rig(&rig, j.bone), fingers.contains(&j.track))).collect();
+		let mut scene = HandleScene::new(&chains, &fk);
 		for c in scene.controls.iter_mut() {
 			if c.kind == ps::Kind::Chain {
 				if let Some((_, t)) = targets.iter().find(|(k, _)| *k == c.id) {

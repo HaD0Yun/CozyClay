@@ -262,6 +262,7 @@ fn decls() -> Vec<Value> {
 fn motion_of(root: &Value, opts: &RunOptions) -> Result<Motion, ProtocolError> {
 	super::rigs::clear();
 	let scene = scene(root).ok_or_else(|| ProtocolError::new("TARGET_NOT_READY", "The project has no scene."))?;
+	super::rigs::set_figure_body(scene.get("stage").and_then(|s| s.get("figureBody")).and_then(Value::as_f64));
 	let characters = scene.get("stage").and_then(|s| s.get("characters")).cloned().unwrap_or(Value::Arr(Vec::new()));
 	let rows = js::from_json(&characters);
 	let active = opts.active.clone().or_else(|| js::arr(&rows).first().map(|r| r.get("id").str().to_string()));
@@ -507,6 +508,14 @@ fn open_pose_mode(m: &mut Motion) -> Result<(), ProtocolError> {
 /// (the rig host is per thread, so one editor at a time on a thread). `open` enters Pose mode on the active character
 /// at the playhead; each `solve` is one handle event (domains/motion.js ikSolve); `finish` ends the drag and answers
 /// the document as the project file saves it.
+/// The active character's live rig in Pose mode (`Editor::active_rig`).
+pub struct ActiveRig {
+	pub rig: crate::types::Rig,
+	pub ik: crate::types::IkRig,
+	pub fingers: Vec<String>,
+	pub targets: Vec<(String, [f64; 3])>,
+}
+
 pub struct Editor {
 	m: Motion,
 	root: Value,
@@ -555,13 +564,13 @@ impl Editor {
 		})
 	}
 
-	/// The active character's live rig as it stands now, what resolveIkRig found on it, and the chain targets of the
-	/// live IK state (where a chain handle sits).
-	pub fn active_rig(&mut self) -> Option<(crate::types::Rig, crate::types::IkRig, Vec<(String, [f64; 3])>)> {
+	/// The active character's live rig as it stands now: the rig, what resolveIkRig found on it, the finger tracks
+	/// among its FK joints, and the chain targets of the live IK state (where a chain handle sits).
+	pub fn active_rig(&mut self) -> Option<ActiveRig> {
 		let id = self.m.domain.host.active_char_id()?;
-		let (rig, ik) = super::rigs::live_rig(&id)?;
+		let (rig, ik, fingers) = super::rigs::live_rig(&id)?;
 		let targets = crate::m::motion_ik::ik_state_of(&self.m.domain.live_ik()).targets;
-		Some((rig, ik, targets))
+		Some(ActiveRig { rig, ik, fingers, targets })
 	}
 
 	/// The drag's end (ikDragEnd: a fix island with Fix mode on, the pending range edit with it off), Apply range when

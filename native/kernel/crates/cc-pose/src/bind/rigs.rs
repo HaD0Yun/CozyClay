@@ -30,6 +30,27 @@ pub(super) struct Live {
 
 thread_local! {
 	static RIGS: RefCell<Vec<Live>> = const { RefCell::new(Vec::new()) };
+	/// The stage's figureBody (scenes.js): the body its rig characters' scales are of (None: the rig's own body).
+	static FIGURE_BODY: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
+}
+
+/// The stage the rigs stand on: its `figureBody` (the session sets it from the active scene).
+pub fn set_figure_body(body: Option<f64>) {
+	FIGURE_BODY.with(|b| b.set(body));
+}
+
+/// figure.js bodyScale of a row as the page holds it after loading: scenes.js createSceneStage carries a row stored
+/// under another look's body over to the page's look (carriedOver: scale x stored / page body), then bodyScale
+/// multiplies the page's look body back in. The page draws the cube look (cc-view CUBE_BODY).
+fn body_scale(entry: &cc_doc::json::Value) -> f64 {
+	use cc_doc::json::Value;
+	const LOOK_RIG: &str = "x-bot-tpose";
+	let to = cc_view::scene::stage_characters::CUBE_BODY;
+	let from = FIGURE_BODY.with(|b| b.get()).filter(|b| b.is_finite() && *b > 0.0).unwrap_or(1.0);
+	let rig = entry.get("model").and_then(Value::as_str) == Some(LOOK_RIG);
+	let scale = entry.get("scale").and_then(Value::as_f64).filter(|s| s.is_finite()).unwrap_or(1.0);
+	let carried = if from == to || !rig { scale } else { scale * from / to };
+	carried * if rig { to } else { 1.0 }
 }
 
 /// Drops every live rig (a new action builds its rigs again from the document).
@@ -73,7 +94,7 @@ fn stage_matrix(row: &TVal, frame: f64) -> M4 {
 	let p = cc_view::scene::root_path::placement_at(&entry, frame);
 	let y = p.y.filter(|y| y.is_finite()).unwrap_or_else(|| cc_view::scene::js::num_or(entry.get("y"), 0.0));
 	let group = t::compose([p.x, y, p.z], t::q_from_euler([0.0, (p.rot * cc_doc::math::PI) / 180.0, 0.0], t::Order::Xyz), [1.0; 3]);
-	let model = t::compose([0.0; 3], [0.0, 0.0, 0.0, 1.0], [0.01 * cc_view::scene::stage_characters::body_scale(&entry); 3]);
+	let model = t::compose([0.0; 3], [0.0, 0.0, 0.0, 1.0], [0.01 * body_scale(&entry); 3]);
 	t::mul(&group, &model)
 }
 
@@ -96,9 +117,10 @@ fn track_of(id: &str) -> TVal {
 	js::obj(vec![("id", js::s(id))])
 }
 
-/// The live rig of character `id` as it stands, and what resolveIkRig found on it.
-pub fn live_rig(id: &str) -> Option<(Rig, IkRig)> {
-	with_live(id, |l| l.ik.clone().map(|ik| (l.rig.clone(), ik))).flatten()
+/// The live rig of character `id` as it stands now, what resolveIkRig found on it, and the finger tracks among its
+/// FK joints (resolveFingers'; the finger handles are FingerHandles', not IkHandles').
+pub fn live_rig(id: &str) -> Option<(Rig, IkRig, Vec<String>)> {
+	with_live(id, |l| l.ik.clone().map(|ik| (l.rig.clone(), ik, l.fingers.iter().flat_map(|f| f.track_ids.iter().cloned()).collect()))).flatten()
 }
 
 /// resolveIkRig(rig): the chains, the FK joints (the finger bones' after the body's), the contact measures.
