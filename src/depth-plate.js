@@ -9,7 +9,7 @@
 // drawn larger than the tone curve alone would draw it. A renderer that cannot read half floats back (capture.precise
 // is false) gets the greys by ratio alone over the shot's range, drawn straight into 8 bits: no share by where the
 // surfaces stand, no relief.
-import { DEPTH_RANGE_M, greyDistance, renderPass } from "./render-passes.js";
+import { DEPTH_RANGE_M, greyDistance } from "./render-passes.js";
 
 // How soft the edges of a depth plate are: the sigma of a gaussian in pixels of a 1080-high frame. A plate with hard
 // steps tells whatever reads it that every edge of a blocking figure is exact; this lets them give a little.
@@ -63,7 +63,7 @@ function depthRangeFromCounts(counts, near, far, curve, clip = CLIP) {
 export async function depthRangeOverFrames(startFrame, endFrame, near, curve, draw, after = null) {
 	const counts = new Uint32Array(256);
 	for (let frame = startFrame; frame <= endFrame; frame += 1) {
-		countDepthGreys(draw(frame), counts);
+		countDepthGreys(await draw(frame), counts);
 		await after?.(frame);
 	}
 	return depthRangeFromCounts(counts, near, DEPTH_RANGE_M, curve);
@@ -179,24 +179,18 @@ function createDepthPlate(width, height) {
 export async function surveyedDepthPlate(size, startFrame, endFrame, draw, after = null) {
 	const plate = createDepthPlate(size.width, size.height), stride = Math.max(1, Math.ceil((endFrame - startFrame + 1) / SURVEYED));
 	for (let frame = startFrame; frame <= endFrame; frame = frame < endFrame ? Math.min(endFrame, frame + stride) : frame + 1) {
-		plate.survey(draw(frame));
+		plate.survey(await draw(frame));
 		await after?.(frame);
 	}
 	plate.settle();
 	return plate;
 }
 
-/** One frame's depth plate, made as the depth video makes its frames, from this frame's own surfaces. `size` is the
- * capture's { width, height }; `toDataUrl` encodes the RGBA bytes. */
-export function depthStill(capture, camera, size, toDataUrl) {
-	if (!capture.precise) {
-		const first = renderPass(capture, capture.scene, camera, "depth", null, { depthCurve: "log" });
-		if (!first) return null;
-		const depthRange = depthRangeFromCounts(countDepthGreys(first), camera.near, DEPTH_RANGE_M, "log");
-		const soften = createDepthSoftener(size.width, size.height, (DEPTH_SOFTEN_PX * size.height) / 1080);
-		return renderPass(capture, capture.scene, camera, "depth", (buffer) => toDataUrl(soften(0, buffer)), { depthRange, depthCurve: "log" });
-	}
-	const half = renderPass(capture, capture.scene, camera, "depth", null, PLATE_PASS);
+/** One frame's depth plate, made as the depth video makes its frames, from this frame's own surfaces. `pass(options)`
+ * draws the frame's depth pass with the renderPass options (the kernel's: src/kernel/capture-kernel.js, which reads
+ * half floats back); `size` is the capture's { width, height }; `toDataUrl` encodes the RGBA bytes. */
+export async function depthStill(pass, size, toDataUrl) {
+	const half = await pass(PLATE_PASS);
 	if (!half) return null;
 	const plate = createDepthPlate(size.width, size.height);
 	plate.survey(half);

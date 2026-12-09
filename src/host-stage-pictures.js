@@ -108,11 +108,11 @@ function drawable(shots) {
 		.sort((a, b) => a.start - b.start || a.index - b.index);
 }
 
-// One entry of the report. `draw` reads the pixels back, or answers null.
-function entry({ name, caption, focalMm, seconds, frame }, draw, size, format, encode) {
+// One entry of the report. `draw` reads the pixels back (at once or later), or answers null.
+async function entry({ name, caption, focalMm, seconds, frame }, draw, size, format, encode) {
 	let picture = null;
 	try {
-		picture = encode(draw(), size, format);
+		picture = encode(await draw(), size, format);
 	} catch { /* the entry goes without its picture */ }
 	const lens = Number(focalMm);
 	return {
@@ -165,7 +165,7 @@ async function answer(request, { stage, encode, waitMs, pollMs }) {
 		if (!shots.length) {
 			const frame = whole(now.frame);
 			const at = drawable(now.shots).find(({ start, end }) => frame !== null && frame >= start && frame <= end);
-			pictures.push(entry({ name: text(at?.shot.name) || "Shot camera", caption: at?.shot.caption, focalMm: frame === null ? null : now.focalAt(frame), frame: frame ?? undefined }, () => now.renderView(), size, request.format, encode));
+			pictures.push(await entry({ name: text(at?.shot.name) || "Shot camera", caption: at?.shot.caption, focalMm: frame === null ? null : now.focalAt(frame), frame: frame ?? undefined }, () => now.renderView(), size, request.format, encode));
 		}
 		for (const [count, { shot, index, start, end }] of shots.slice(0, SHOTS_MAX).entries()) {
 			// Each picture is a full frame: the page gets a moment to breathe between two of them.
@@ -174,7 +174,7 @@ async function answer(request, { stage, encode, waitMs, pollMs }) {
 			if (!current?.ready || current.project !== project) return fail("project", "Another project was opened in the Studio while the pictures were drawn.");
 			if (current.busy) return fail("busy", "A video export is running in the Studio.");
 			const frame = request.at === "end" ? end : request.at === "middle" ? Math.round((start + end) / 2) : start;
-			pictures.push(entry({ name: text(shot.name) || `Shot ${index + 1}`, caption: shot.caption, focalMm: current.focalAt(frame), seconds: Math.round(((end - start + 1) / fps) * 10) / 10, frame }, () => current.renderFrame(frame), size, request.format, encode));
+			pictures.push(await entry({ name: text(shot.name) || `Shot ${index + 1}`, caption: shot.caption, focalMm: current.focalAt(frame), seconds: Math.round(((end - start + 1) / fps) * 10) / 10, frame }, () => current.renderFrame(frame), size, request.format, encode));
 		}
 		if (!pictures.some((made) => made.picture)) return fail("not-ready", "The stage could not be drawn.");
 		finish({ state: "done", of: shots.length ? "shots" : "view", ...size, fps, pictures, ...(shots.length > SHOTS_MAX ? { more: shots.length - SHOTS_MAX } : {}) });

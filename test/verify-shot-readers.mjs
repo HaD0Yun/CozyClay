@@ -205,7 +205,7 @@ test('a static named neighbor does not suppress an installed take held-shot warn
   assert.equal(report.warning?.code, 'HELD_SHOT');
 });
 
-test('the real generation reader gives the composer the third shot subject geometry', () => {
+test('the real generation reader gives the composer the third shot subject geometry', async () => {
   const generate = readStudioFunction('generate');
   const characters = cast().map(entry => ({ ...entry, subject: `Performer ${entry.id}` }));
   const framing = { pos: { x: 12, y: 1.6, z: 4 }, yaw: 0, pitch: 0, fovDeg: 40 };
@@ -220,7 +220,7 @@ test('the real generation reader gives the composer the third shot subject geome
     environment: '', style: '', cameraMove: 'Static / locked-off', CUSTOM_MOVE, customMove: '', hasCharSheet: false, hasEnvSheet: false,
     shotAspectKey: '16:9', tlFps: 24, shotOutput: { label: '16:9' }, partColoursEnabled: false,
     captureFramingPng: () => null, captureRef: { current: null }, setResult() {}, setResultOpen() {}, setCopied() {}, setRecordedVideoName() {}, copyPrompt() {} };
-  const result = new Function('scope', `with(scope){return (${generate})();}`)(scope);
+  const result = await new Function('scope', `with(scope){return (${generate})();}`)(scope);
   near(measured.distance, Math.hypot(4, 0.3), 'the real composer receives the distance to x12, not active x-8');
   assert.equal(typeof result.prompt, 'string');
   assert.equal(result.subjects.length, 3);

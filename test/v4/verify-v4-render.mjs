@@ -124,7 +124,7 @@ for (const [end, point] of [["hand_l", s => scale(add(s.P[I.LeftHand], s.P[I.Lef
 		encodePng: (data, sheet) => { ports.sheet = { data, sheet }; return "data:image/png;base64,AAAA"; },
 	};
 	const cells = [0, 1, 2, 3, 4].map(i => ({ frame: i * 3, eye: [i, 1, 5], quaternion: [0, 0, 0, 1], fovDeg: 30 + i, label: `f${i * 3} even`, ...(i % 2 ? { fade: [`box${i}`] } : {}) }));
-	const answer = renderV4Sheet({ tile, columns: 3, cells: [...cells, null] }, ports);
+	const answer = await renderV4Sheet({ tile, columns: 3, cells: [...cells, null] }, ports);
 	expect("sheet: one renderFrameBuffer call per cell", calls.length === 5, `${calls.length}`);
 	expect("sheet: each call has its cell's frame, eye, quaternion, fovDeg, tile and fade", calls.every((c, i) => c.frame === cells[i].frame && c.view.eye === cells[i].eye && c.view.quaternion === cells[i].quaternion && c.view.fovDeg === cells[i].fovDeg
 		&& c.view.output.width === 120 && c.view.output.height === 80 && JSON.stringify(c.view.fade) === JSON.stringify(cells[i].fade ?? [])), JSON.stringify(calls[1]?.view));
