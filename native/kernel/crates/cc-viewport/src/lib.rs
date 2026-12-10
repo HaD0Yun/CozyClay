@@ -58,3 +58,5 @@ pub mod stage;
 pub mod tr_assets;
 // The three.js math App.jsx did itself: the drop ray, a prop's bounds, the shot camera's look angles (lane pose-app)
 pub mod app_math;
+// A carried prop's drop conversion for the objects domain (lane looks-assets)
+pub mod attach;

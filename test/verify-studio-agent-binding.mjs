@@ -13,7 +13,7 @@ import { createObjectsDomain, createMotionDomain, mountHistoryCast } from './bus
 import { createStageDomain } from '../src/domains/stage.js';
 import { createCharacterEntry, createCharacterLayer, addScene, duplicateScene, renameScene, removeScene, isProxyFigure } from '../src/scenes.js';
 import * as characterKind from '../src/character-kind.js';
-import * as characterNames from '../src/character-name.js'; import { promptSubjects } from '../src/kernel/cast-kernel.js';
+import * as characterNames from '../src/character-name.js'; import { promptSubjects, PART_COLOURS } from '../src/kernel/cast-kernel.js';
 import { judgeNextWaypoint } from '../src/motion/waypoints.js';
 import { createStableItemId, removeStableItem, updateStableItem } from '../src/stable-items.js';
 import { createCameraBlock, removeCameraRail, updateCameraBlock } from '../src/camera-block.js';
@@ -40,11 +40,11 @@ import { installNodePoseBus } from './bus/pose-kernel-fixture.mjs';
 import { createStudioAppActions, commandDeclarations } from '../src/commands/index.js';
 import { HISTORY_LIMIT } from '../src/history.js';
 import { focalMmToFov, fovToFocalMm, IMAGE_MODELS, CUSTOM_MOVE, SUBJECT_HEIGHT_M, composePrompt, deriveShot } from '../src/shot.js';
-import { PART_COLOURS } from '../src/part-colours.js';
 import { objectTransformAt } from '../src/object-path.js'; import { buildShotCameraTracks, createShotSubjectSampler } from '../src/camera-direction.js'; import { subjectsCenter } from '../src/shot-subjects.js';
 import { dispatchLiveFrame } from '../src/live-control.js';
 import { studioBusy } from '../src/studio-busy.js';
 import { characterRowId } from '../src/hierarchy-model.js';
+import * as attachKernel from '../src/kernel/attach-kernel.js';
 
 const cases = ['character-kind', 'box-person-facts', 'verify-plan-and-geometry', 'inspect-entity-transforms', 'targeted-commit-and-undo', 'stale-target-and-epoch', 'mid-gesture-target', 'lost-acknowledgement', 'camera-undo', 'held-shot-camera-key', 'clip-frame-shot-camera-key', 'rail-camera-undo', 'rail-camera-undo-after-object-undo', 'context-revisions', 'recreated-motion-read-and-verify', 'stale-receipt-undo', 'reverted-edit-invalidates-target', 'patch-character-tint-and-undo', 'patch-stage-key-light-and-undo', 'patch-partial-drop', 'patch-inside-agent-turn', 'patch-during-gesture', 'patch-shot-and-prompt-blocks', 'patch-stage-environment-text-and-undo', 'run-action-shot-create-and-undo', 'run-action-object-duplicate-and-undo', 'run-action-refusals', 'run-action-character-waypoints-and-undo', 'run-action-character-ik-keys-and-undo', 'run-action-object-attach-and-undo', 'ui-refusals-localized-or-silent', 'run-action-shot-camera-rail-and-undo', 'run-action-shot-camera-rail-aim-lens-and-key-stops', 'run-action-view-toggles', 'context-entity-index', 'context-character-names', 'context-assets', 'inspect-scopes', 'cursor-survives-edit', 'verify-stale-receipt', 'verify-result-targets', 'late-apply-inspect-patch', 'arrange-with-attached-prop', 'arrange-local-space', 'run-action-export-shot-video', 'run-action-scenes', 'run-action-project-save', 'run-action-asset-import-and-undo', 'run-action-ai-prepare-shot'];
 const argv = process.argv.slice(2);
@@ -61,13 +61,19 @@ function visit(value) {
 }
 visit(parsed.program);
 const ref = current => ({ current });
-// The carried-prop maths App.jsx imports from app-stage.jsx (a React module
-// Node cannot load), evaluated from its own source.
+// Stands in for the kernel view's frame reads (measure.attach, measure.world) over this fixture's own three.js rigs:
+// the attach frame as the kernel ports it (cc-view stage_attach_frames.rs attach_frame_matrix) and a record's
+// placement matrix (sceneObjectMatrix).
 const carried = (() => {
- const source = readFileSync(new URL('../src/stage-attach-frames.js', import.meta.url), 'utf8');
- const start = source.indexOf('export const ATTACH_BONE_ROWS'), end = source.length;
- assert(start > 0 && end > start, 'app-stage.jsx attachment block');
- return new Function('THREE', 'SCENE_ATTACH_BONES', 'normalizeBoneName', `${source.slice(start, end).replace(/^export /gm, '')}\nreturn { attachFrameMatrix, sceneObjectMatrix, attachPlacementPatch, placeSceneObject, attachWorldMatrix };`)(THREE, objects.SCENE_ATTACH_BONES, normalizeBoneName);
+ const MIXAMO = {hips:'Hips',spine:'Spine',chest:'Spine1',neck:'Neck',head:'Head',leftShoulder:'LeftArm',leftElbow:'LeftForeArm',leftHand:'LeftHand',rightShoulder:'RightArm',rightElbow:'RightForeArm',rightHand:'RightHand',leftKnee:'LeftLeg',leftFoot:'LeftFoot',rightKnee:'RightLeg',rightFoot:'RightFoot'};
+ const boneOf=(rig,name)=>{const target=normalizeBoneName(name);let found=null;rig.traverse(node=>{if(found||!node.isBone)return;const norm=normalizeBoneName(node.name);if(norm===target||norm.endsWith(target))found=node;});return found;};
+ function attachFrameMatrix(rig,bone,out=new THREE.Matrix4()){
+  if(!rig)return null;const name=objects.SCENE_ATTACH_BONES.includes(bone??'hips')?MIXAMO[bone??'hips']:null;if(!name)return null;const node=boneOf(rig,name);if(!node)return null;
+  const p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3(),one=new THREE.Vector3(1,1,1);node.updateWorldMatrix(true,false);node.matrixWorld.decompose(p,q,s);
+  if(bone!=null)return out.compose(p,q,one);const group=rig.parent??rig,rq=new THREE.Quaternion();group.updateWorldMatrix(true,false);group.matrixWorld.decompose(new THREE.Vector3(),rq,s);return out.compose(p,rq,one);
+ }
+ function sceneObjectMatrix(o,out=new THREE.Matrix4()){const d=THREE.MathUtils.DEG2RAD;return out.compose(new THREE.Vector3(o.x??0,o.y??0,o.z??0),new THREE.Quaternion().setFromEuler(new THREE.Euler((o.rotX??0)*d,(o.rot??0)*d,(o.rotZ??0)*d)),new THREE.Vector3(o.scaleX??1,o.scaleY??1,o.scaleZ??1));}
+ return { attachFrameMatrix, sceneObjectMatrix };
 })();
 const aimAt = (p,t) => ({ yaw: Math.atan2(-(t.x-p.x), -(t.z-p.z)), pitch: Math.atan2(t.y-p.y, Math.hypot(t.x-p.x,t.z-p.z)) });
 const forwardFrom = (yaw,pitch) => new THREE.Vector3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
@@ -115,7 +121,7 @@ function fixture(options={}) {
   cameraMove:'Static / locked-off',customMove:'',hasCharSheet:false,hasEnvSheet:false,partColoursEnabled:false,shotAspectKey:'16:9',shotOutput:{label:'16:9',width:1920,height:1080},characters:chars,
   captureFramingPng:framing=>{captures.push(framing);return `data:image/png;base64,${btoa(JSON.stringify(framing.pos))}`;},captureRef:ref(null),bufferToPng:()=>null,
   navigator:{clipboard:{writeText:async text=>{clipboard.push(text);}}}};
- const scope={THREE,cloneSkeleton,FIGURE,createCommandBus,studioBusy,HISTORY_LIMIT,characterRowId,...characterKind,...characterNames,isProxyFigure,placementAt,...protocol,...context,...commands,...objects,...playback,copyMotionKeys,boxBounds,groundHit,lookAngles,sampleAt,shotAtFrame,focalMmToFov,fovToFocalMm,objectTransformAt,aimAt,forwardFrom,
+ const scope={THREE,cloneSkeleton,...attachKernel,FIGURE,createCommandBus,studioBusy,HISTORY_LIMIT,characterRowId,...characterKind,...characterNames,isProxyFigure,placementAt,...protocol,...context,...commands,...objects,...playback,copyMotionKeys,boxBounds,groundHit,lookAngles,sampleAt,shotAtFrame,focalMmToFov,fovToFocalMm,objectTransformAt,aimAt,forwardFrom,
  liveStateRef:live,sceneRevisionRef:revision,charactersRef:characterRef,loadedLayerCharRef:ref(a.id),bufferRef:buffer,ikStateRef:state,ikStatesRef:layers,storeRef:store,
  charHistoryRef:history,opClockRef:clock,lastObjectOpRef:lastObject,studioActionGroupRef:ref(null),motionFullRef:ref(new Map()),
  store:store.current,suppressObjectClockRef:suppressObjectClock,studioBindingRef:ref(null),objectDeleteUndo:null,selectedSceneObjectId:null,
@@ -123,9 +129,9 @@ function fixture(options={}) {
  look:ref({yaw:0,pitch:0}),shotCamRef:ref(camera),shotCameraPosRef:ref(null),manualCameraOverrideRef:ref(false),frameCountRef:ref(48),tlFrameRef:ref(0),
  physicsOptions:{protectedFrames:[]},bridge:{ok:false},ikBodyDragRef:ref(false),lineDragRef:ref(null),lineDrawRef:ref(null),linePinDragRef:ref(null),autoPhysicsRunRef:ref(null),recRef:ref(null),restoreRef:ref(null),
  committedIkEdits:[],IK_CORRECTION_BLEND_FRAMES:6,tlFps:24,MAX_WAYPOINTS:32,WALK_SPEED_MPS:1.4,clampRootPosition:v=>Math.max(-11,Math.min(11,v)),judgeNextWaypoint,bodyScale,lookBody,createStableItemId,removeStableItem,createCharacterLayer,updateStableItem,createCameraBlock,removeCameraRail,updateCameraBlock,railFollowForNewGeometry,stageRef:ref(null),
- ...carried,animatedSceneObjects:[],attachFrameRef:ref((characterId,bone,out)=>carried.attachFrameMatrix(rigs[characterId]??null,bone,out)),
+ animatedSceneObjects:[],attachFrameRef:ref((characterId,bone,out)=>{const m=carried.attachFrameMatrix(rigs[characterId]??null,bone);return m?out.fromArray(m.toArray()):null;}),
  // Stands in for the mounted prop groups: where each prop is drawn right now.
- propWorldRef:ref((id,out)=>{const o=store.current.objects.find(row=>row.id===id);if(!o)return null;const local=carried.sceneObjectMatrix(o,new THREE.Matrix4());if(!o.attach)return out.copy(local);const frame=carried.attachFrameMatrix(rigs[o.attach.characterId]??null,o.attach.bone??null,new THREE.Matrix4());return frame?out.copy(frame.multiply(local)):null;}),snapshotCast:()=>({}),markSemanticEdit,setCharacters:castOwner.set,editCharacters:castOwner.edit,setShots:shotsOwner.set,editShots:shotsOwner.edit,
+ propWorldRef:ref((id,out)=>{const o=store.current.objects.find(row=>row.id===id);if(!o)return null;const local=carried.sceneObjectMatrix(o);if(!o.attach)return out.fromArray(local.toArray());const frame=carried.attachFrameMatrix(rigs[o.attach.characterId]??null,o.attach.bone??null);return frame?out.fromArray(frame.multiply(local).toArray()):null;}),snapshotCast:()=>({}),markSemanticEdit,setCharacters:castOwner.set,editCharacters:castOwner.edit,setShots:shotsOwner.set,editShots:shotsOwner.edit,
  ...studioActions,addShotAtFrame,shots:[],tlFrame:0,tlFrameCount:48,captureCurrentFraming:()=>({pos:{x:0,y:1.6,z:5},yaw:0,pitch:0,fovDeg:40}),trackFeature:()=>{},window:{dispatchEvent:()=>true},
  ko:options.korean?(en,kr)=>kr:en=>en,isKo:Boolean(options.korean),studioActionsRef:actionsRef,TIMELINE_FPS:24,
  // The scene document: App's own scene handlers over the real scenes.js

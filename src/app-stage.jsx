@@ -37,7 +37,6 @@ export {
 	hierarchyIdForIkFocus,
 } from "./stage-labels-ko.js";
 
-export * from "./stage-attach-frames.js";
 
 export {
 	TIMELINE_FPS,
