@@ -79,3 +79,14 @@ export function compileRawTakeSource(source) {
 	const objects = Object.fromEntries(Object.entries(take.objects ?? {}).map(([id, track]) => [id, Object.fromEntries(Object.entries(track).map(([k, v]) => [k, OBJECT_ARRAYS[k] ? OBJECT_ARRAYS[k].from(v) : v]))]));
 	return { ...take, rot: Float32Array.from(take.rot), hips: Float32Array.from(take.hips), objects };
 }
+
+/**
+ * literal.js placedTake(raw, placement, meta): the take v3 for a character placed at `placement` ({ position, yaw }) from
+ * a decoded raw track (codec.js decodeRawTrack), its arrays typed as the JS made them; meta's fields last.
+ */
+export function placedTake(raw, placement = { position: [0, 0, 0], yaw: 0 }, meta = {}) {
+	const objects = Object.fromEntries(Object.entries(raw.objects ?? {}).map(([id, track]) => [id, Object.fromEntries(Object.entries(track).map(([k, v]) => [k, v ? Array.from(v) : v]))]));
+	const take = motion("motion.placedTake", { raw: { ...raw, rot: Array.from(raw.rot), hips: Array.from(raw.hips), objects }, placement: placement ?? null, meta });
+	const typed = Object.fromEntries(Object.entries(take.objects ?? {}).map(([id, track]) => [id, Object.fromEntries(Object.entries(track).map(([k, v]) => [k, OBJECT_ARRAYS[k] ? OBJECT_ARRAYS[k].from(v) : v]))]));
+	return { ...take, rot: Float32Array.from(take.rot), hips: Float32Array.from(take.hips), objects: typed };
+}

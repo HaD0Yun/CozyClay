@@ -1079,3 +1079,11 @@ text), `blockingOf { groups }` -> `{ groups }`, `blockingCount { qa }` -> `{ cou
 part, from?, budget? }` -> the page, `motionScene { objects }` -> the compile scene, `specRefusalPath { message }` ->
 `{ path }`, `repairOfUse { message }` -> `{ path, shape, example }` or null, `describeTopics {}` -> `{ topics }`.
 The page and Node call them through src/kernel/motion-v3.js under the JS names.
+
+## m3-page: motion3 reads of the page's plain modules (lane m3-page)
+
+`motion.v3.motionScene { objects }` answers src/motion3/scene.js motionScene (cc-motion `v3::scene`), and
+`motion.v3.entryKinds { entries }` answers carried.js isCarried, isFollow, isSwitch and movesRecord for each
+`spec.objects` entry (cc-motion `v3::carried`), both through `src/kernel/motion-v3.js`. The viewport module's
+`motion.placedTake { raw, placement?, meta? }` answers motion-v4/track/literal.js placedTake over cc-view's port
+(`scene::character_playback::placed_take`), through `src/kernel/motion-kernel.js` placedTake.

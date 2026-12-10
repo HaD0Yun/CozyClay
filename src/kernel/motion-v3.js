@@ -115,3 +115,9 @@ export const specRefusalPath = message => v3("specRefusalPath", { message: Strin
 export const repairOfUse = message => v3("repairOfUse", { message: String(message ?? "") });
 /** schema/fields.js DESCRIBE_TOPICS: motion.describe's topics. */
 export const DESCRIBE_TOPICS = Object.freeze(kernel ? v3("describeTopics", {}).topics : []);
+
+/**
+ * carried.js on each `spec.objects` entry: Map id -> { carried, follow, switch, moves } (isCarried, isFollow, isSwitch,
+ * movesRecord), in the entries' order.
+ */
+export const entryKinds = entries => new Map(Object.entries(v3("entryKinds", { entries: entries ?? {} })));

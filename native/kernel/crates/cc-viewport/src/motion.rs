@@ -22,6 +22,9 @@
 //! - `motion.takeSource.compileRaw` { source }: take-source.js compileTakeSource for a source with a raw track
 //!   (motion-v4/track/literal.js compileRawSource, cc-view's port): the take with its arrays as plain number lists, null
 //!   where the JS answers null, and `{ notRaw: true }` for a source the compileSpec branch compiles (not here).
+//! - `motion.placedTake` { raw, placement?, meta? }: motion-v4/track/literal.js placedTake(raw, placement, meta) over
+//!   cc-view's port: raw is a decoded track { frameCount, rig, bones, rot, hips, objects, scale?, fps? } with its arrays
+//!   as number lists; the take comes back with its arrays as number lists (Float32 values), meta's fields last.
 use cc_doc::json::Value;
 use cc_pose::m::domains_motion::js;
 use cc_pose::m::domains_motion_motion_range_pin_rules::same_range_pin_preview;
@@ -33,7 +36,7 @@ use cc_pose::m::motion_placement_keys::{placement_rows_json, sample_placement_ty
 use cc_pose::m::motion_pose_breakdown::breakdown_neighbors;
 use cc_pose::trace::TVal;
 
-pub const METHODS: [&str; 14] = [
+pub const METHODS: [&str; 15] = [
 	"motion.fixParts",
 	"motion.islands",
 	"motion.partKeyFrames",
@@ -48,7 +51,77 @@ pub const METHODS: [&str; 14] = [
 	"motion.takeSource.normalize",
 	"motion.takeSource.saved",
 	"motion.takeSource.compileRaw",
+	"motion.placedTake",
 ];
+
+/// literal.js `placedTake(raw, placement, meta)` on JSON values (see the head of this file).
+fn placed_take_json(params: &Value) -> Result<Value, String> {
+	use cc_view::scene::character_playback::{placed_take, ObjectTrack, Take};
+	let raw = params.get("raw").filter(|r| matches!(r, Value::Obj(_))).ok_or("raw must be a decoded track")?;
+	let f32s = |v: Option<&Value>| -> Vec<f32> { v.and_then(Value::as_arr).map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN) as f32).collect()).unwrap_or_default() };
+	let frame_count = raw.get("frameCount").and_then(Value::as_f64).ok_or("raw.frameCount must be a number")? as usize;
+	let bones: Vec<String> = raw.get("bones").and_then(Value::as_arr).map(|a| a.iter().map(|b| b.as_str().unwrap_or("").to_string()).collect()).unwrap_or_default();
+	let tracks: Vec<(String, ObjectTrack)> = raw
+		.get("objects")
+		.and_then(Value::as_obj)
+		.unwrap_or(&[])
+		.iter()
+		.map(|(id, t)| {
+			let pos = t.get("pos").filter(|v| !v.is_null()).map(|v| f32s(Some(v)));
+			let quat = pos.as_ref().map(|_| f32s(t.get("quat")));
+			let vis = t.get("vis").filter(|v| !v.is_null()).map(|v| f32s(Some(v)).into_iter().map(|x| x as u8).collect());
+			(id.clone(), ObjectTrack { pos, quat, vis })
+		})
+		.collect();
+	let scale = raw.get("scale").filter(|v| !v.is_null()).and_then(Value::as_f64);
+	let take = Take { frame_count, rig: raw.get("rig").and_then(Value::as_str).unwrap_or("").to_string(), bones, rot: f32s(raw.get("rot")), hips: f32s(raw.get("hips")), objects: tracks, scale };
+	let placement = params.get("placement").filter(|p| !p.is_null());
+	let at = placement.and_then(|p| p.get("position")).filter(|p| !p.is_null());
+	let coord = |k: usize| at.and_then(|a| a.as_arr()).and_then(|a| a.get(k)).filter(|v| !v.is_null()).and_then(Value::as_f64).unwrap_or(0.0);
+	let yaw = placement.and_then(|p| p.get("yaw")).filter(|v| !v.is_null()).and_then(Value::as_f64).unwrap_or(0.0);
+	let out = placed_take(take, [coord(0), coord(1), coord(2)], yaw);
+	let nums = |v: &[f32]| Value::Arr(v.iter().map(|x| Value::Num(*x as f64)).collect());
+	let n = out.frame_count;
+	let objects = Value::Obj(
+		out.objects
+			.iter()
+			.map(|(id, t)| {
+				let mut o: Vec<(&str, Value)> = Vec::new();
+				if let Some(pos) = &t.pos {
+					o.push(("pos", nums(pos)));
+					o.push(("quat", nums(t.quat.as_deref().unwrap_or(&[]))));
+					o.push(("world", Value::Arr(vec![Value::Num(1.0); n])));
+				}
+				if let Some(vis) = &t.vis {
+					o.push(("vis", Value::Arr(vis.iter().map(|x| Value::Num(*x as f64)).collect())));
+				}
+				(id.clone(), Value::obj(o))
+			})
+			.collect(),
+	);
+	let fps = raw.get("fps").filter(|v| !v.is_null()).cloned().unwrap_or(Value::Num(24.0));
+	let mut fields: Vec<(String, Value)> = vec![
+		("schema".into(), Value::Str("cozyclay.take.v3".into())),
+		("fps".into(), fps),
+		("frameCount".into(), Value::Num(n as f64)),
+		("rig".into(), raw.get("rig").cloned().unwrap_or(Value::Null)),
+		("bones".into(), Value::Arr(out.bones.iter().map(|b| Value::Str(b.clone())).collect())),
+		("rot".into(), nums(&out.rot)),
+		("hips".into(), nums(&out.hips)),
+		("objects".into(), objects),
+		("placement".into(), Value::obj(vec![("position", Value::Arr(vec![Value::Num(coord(0)), Value::Num(coord(1)), Value::Num(coord(2))])), ("yaw", Value::Num(yaw))])),
+	];
+	if let Some(s) = out.scale.filter(|s| *s != 1.0) {
+		fields.push(("scale".into(), Value::Num(s)));
+	}
+	for (k, v) in params.get("meta").and_then(Value::as_obj).unwrap_or(&[]) {
+		match fields.iter_mut().find(|(f, _)| f == k) {
+			Some(slot) => slot.1 = v.clone(),
+			None => fields.push((k.clone(), v.clone())),
+		}
+	}
+	Ok(Value::Obj(fields))
+}
 
 /// A JS value as JSON: typed arrays as number lists, undefined fields left out, Maps as their entries.
 fn json(v: &TVal) -> Value {
@@ -144,6 +217,7 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 			Some(take) => json(&take),
 			None => Value::obj(vec![("notRaw", Value::Bool(true))]),
 		}),
+		"motion.placedTake" => placed_take_json(params),
 		_ => Err(format!("unknown method {method}")),
 	}
 }
@@ -208,5 +282,24 @@ mod tests {
 		let p = r#"{"draft":{"id":"p"},"track":"leftFoot","overlapError":"","target":[1,2,3],"conflictFrames":[]}"#;
 		assert_eq!(ask("motion.sameRangePinPreview", &format!(r#"{{"a":{p},"b":{p}}}"#)), Value::Bool(true));
 		assert_eq!(ask("motion.sameRangePinPreview", &format!(r#"{{"a":{p},"b":null}}"#)), Value::Bool(false));
+	}
+
+	/// placedTake at a quarter turn: the hips and the Hips turn by ry(-yaw), object tracks become world tracks, meta last.
+	#[test]
+	fn placed_take() {
+		let out = ask("motion.placedTake", r#"{"raw":{"frameCount":1,"rig":"x-bot-tpose","bones":["Hips","Spine"],"rot":[0,0,0,1,0,0,0,1],"hips":[1,0,0],"objects":{"cup":{"pos":[1,2,3],"quat":[0,0,0,1]},"lamp":{"vis":[1]}}},"placement":{"position":[0,0,0],"yaw":90},"meta":{"prompt":"p","fps":30}}"#);
+		let n = |v: &Value| v.as_arr().unwrap().iter().map(|x| x.as_f64().unwrap()).collect::<Vec<_>>();
+		let hips = n(out.get("hips").unwrap());
+		assert!((hips[0] - 0.0).abs() < 1e-6 && (hips[1] - 0.0).abs() < 1e-6 && (hips[2] - 1.0).abs() < 1e-6, "{hips:?}");
+		let rot = n(out.get("rot").unwrap());
+		let h = std::f64::consts::FRAC_1_SQRT_2;
+		assert!((rot[1] + h).abs() < 1e-6 && (rot[3] - h).abs() < 1e-6 && rot[0].abs() < 1e-6 && rot[2].abs() < 1e-6, "{rot:?}");
+		assert_eq!(&rot[4..], &[0.0, 0.0, 0.0, 1.0]);
+		assert_eq!(out.get("objects"), Some(&v(r#"{"cup":{"pos":[1,2,3],"quat":[0,0,0,1],"world":[1]},"lamp":{"vis":[1]}}"#)));
+		assert_eq!(out.get("placement"), Some(&v(r#"{"position":[0,0,0],"yaw":90}"#)));
+		assert_eq!(out.get("fps"), Some(&v("30")));
+		assert_eq!(out.get("prompt"), Some(&v(r#""p""#)));
+		assert_eq!(out.get("schema"), Some(&v(r#""cozyclay.take.v3""#)));
+		assert!(out.get("scale").is_none());
 	}
 }

@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // The raw track path the motion tool installs through (design 3.2): the raw track codec, the literal compile (rawOut,
-// placedTake), motion.v4.install through the real action registry, and save and reload (take-source + compileRawSource).
+// placedTake), motion.v4.install through the real action registry, and save and reload (take-source + the kernel's compileRawTakeSource).
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { restState, rotateSubtree, toLocal, fk } from "../../src/motion3/compiler/skeleton.js";
 import { add, sub, apply, axisRot, ry, quatFromMat } from "../../src/motion3/compiler/math.js";
 import { takeOut } from "../../src/motion3/physics-frames.js";
 import { runMotionQa } from "../../src/motion3/qa/index.js";
 import { createStudioAppActions } from "../../src/commands/index.js";
-import { takeSource } from "../../src/domains/motion/take-source.js"; import { normalizeTakeSource } from "../../src/kernel/motion-kernel.js";
+import { takeSource } from "../../src/domains/motion/take-source.js"; import { normalizeTakeSource, compileRawTakeSource } from "../../src/kernel/motion-kernel.js";
 import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";
-import { rawOut, placedTake, compileRawSource } from "../../src/motion-v4/track/literal.js";
+import { rawOut, placedTake } from "../../src/motion-v4/track/literal.js";
 import * as motionV4 from "../../src/motion-v4/editor/install-action.js";
 
 let failures = 0;
@@ -219,13 +219,13 @@ let installed;
 	const source = normalizeTakeSource(JSON.parse(JSON.stringify(saved)));
 	expect("reload: normalizeTakeSource(takeSource(...)) keeps spec.raw", source?.spec?.raw?.rot === liftedEncoded.rot && source.spec.raw.objects.barbell.pos === liftedEncoded.objects.barbell.pos && source.takeId === "t1");
 	let t = now();
-	const compiled = compileRawSource(source);
+	const compiled = compileRawTakeSource(source);
 	const ms = now() - t;
-	expect("reload: compileRawSource gives the installed rot and hips bytes", sameBytes(compiled.rot, installed.rot) && sameBytes(compiled.hips, installed.hips), `${ms} ms`);
+	expect("reload: the kernel's compileRawTakeSource gives the installed rot and hips bytes", sameBytes(compiled.rot, installed.rot) && sameBytes(compiled.hips, installed.hips), `${ms} ms`);
 	expect("reload: frames, placement, spec and object tracks come back", compiled.frames === F && compiled.frameCount === F && JSON.stringify(compiled.placement) === JSON.stringify(installed.placement)
 		&& compiled.spec.raw.rot === liftedEncoded.rot && compiled.prompt === "squat" && sameBytes(compiled.objects.barbell.quat, installed.objects.barbell.quat) && compiled.objects.barbell.world.every(v => v === 1));
-	expect("reload: a source without raw is not this hook's", compileRawSource({ ...source, spec: { schema: "cozyclay.motion-spec.v1", frames: 10 } }) === null && compileRawSource({ ...source, rig: "nope" }) === null);
-	console.log(`  reload: compileRawSource ${ms.toFixed(1)} ms`);
+	expect("reload: a source without raw is not this hook's", compileRawTakeSource({ ...source, spec: { schema: "cozyclay.motion-spec.v1", frames: 10 } }) === undefined && compileRawTakeSource({ ...source, rig: "nope" }) === null);
+	console.log(`  reload: compileRawTakeSource ${ms.toFixed(1)} ms`);
 }
 
 console.log("PASS v4 track");

@@ -18,7 +18,7 @@
 // so it is measured there.
 import { descendantsOf, isEmptyObject } from './kernel/doc-store.js'; import { isEffectivelyHidden } from './object-hidden.js';
 import { EFFECT_KIND } from './effects/effect-record.js';
-import { isCarried, movesRecord } from './motion3/carried.js';
+import { entryKinds } from './kernel/motion-v3.js';
 import { topIn } from './solid-contact.js';
 
 const UNSUPPORTED_M = 0.01, EPS = 1e-6, EDGE_M = 0.002; // a neighbour standing flush against the unit's side holds nothing up
@@ -32,8 +32,9 @@ function takeMoves(takes) {
   for (const [characterId, target] of takes?.entries?.() ?? []) {
     const take = target?.motion, moved = new Set();
     if (take?.schema !== 'cozyclay.take.v3') continue;
-    for (const [id, entry] of Object.entries(take.spec?.objects ?? {}))
-      if (movesRecord(entry) && !(isCarried(entry) && entry.grab > 0)) moved.add(id);
+    const entries = take.spec?.objects ?? {};
+    for (const [id, kind] of entryKinds(entries))
+      if (kind.moves && !(kind.carried && entries[id].grab > 0)) moved.add(id);
     for (const [id, track] of Object.entries(take.objects ?? {}))
       if (track?.pos && !(track.hold && !track.hold[0])) moved.add(id);
     by.set(characterId, moved);
