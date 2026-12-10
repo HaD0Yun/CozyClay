@@ -79,3 +79,12 @@ export function resolveBone(sk, name) {
 
 /** A take's timing edit carried onto the next take of oldFrames -> newFrames frames: null, or { edit (null: dropped), note }. */
 export const carryEdit = (edit, oldFrames, newFrames) => v3("carryEdit", { edit: edit ?? null, oldFrames: oldFrames ?? null, newFrames: newFrames ?? null }).carried;
+
+/** scene.js motionScene(objects): the records as the motion compiler and QA collide with them: { objects, groups, others }. */
+export const motionScene = (objects = []) => v3("motionScene", { objects: Array.isArray(objects) ? objects : [] });
+
+/**
+ * carried.js on each `spec.objects` entry: Map id -> { carried, follow, switch, moves } (isCarried, isFollow, isSwitch,
+ * movesRecord), in the entries' order.
+ */
+export const entryKinds = entries => new Map(Object.entries(v3("entryKinds", { entries: entries ?? {} })));

@@ -1066,3 +1066,11 @@ off its rig posed at each frame, a gap over 46 frames given a middle pose. It ed
   holds `i` for input record `i` unchanged and `{ of: i, set }` for `{ ...records[i], ...set }`; null is "the same
   array". A non-finite number travels as `{ number: "NaN" }`. The page and Node call it through
   src/kernel/doc-store.js.
+
+## m3-page: motion3 reads of the page's plain modules (lane m3-page)
+
+`motion.v3.motionScene { objects }` answers src/motion3/scene.js motionScene (cc-motion `v3::scene`), and
+`motion.v3.entryKinds { entries }` answers carried.js isCarried, isFollow, isSwitch and movesRecord for each
+`spec.objects` entry (cc-motion `v3::carried`), both through `src/kernel/motion-v3.js`. The viewport module's
+`motion.placedTake { raw, placement?, meta? }` answers motion-v4/track/literal.js placedTake over cc-view's port
+(`scene::character_playback::placed_take`), through `src/kernel/motion-kernel.js` placedTake.

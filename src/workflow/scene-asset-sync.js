@@ -15,7 +15,7 @@ import {
 	isImageAssetId,
 } from "../scene-assets.js";
 import { rememberAsset } from "../kernel/sh-assets.js";
-import { motionScene } from "../motion3/scene.js";
+import { motionScene } from "../kernel/motion-v3.js";
 import { CUTOUT_DEFAULT_HEIGHT, createCutoutObject } from "../kernel/doc-store.js";
 import {
 	SCENES_STORAGE_KEY,

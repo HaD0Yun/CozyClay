@@ -15,6 +15,9 @@
 //!   delta { baseGroups, groups, base }     -> the JS's deltaOf answer
 //!   resolveBone { sk: { index, names }, name } -> { bone, hint }
 //!   carryEdit { edit, oldFrames, newFrames } -> { carried } (null: nothing to carry; else { edit, note })
+//!   motionScene { objects }                -> scene.js motionScene(objects): { objects, groups, others }
+//!   entryKinds { entries }                 -> carried.js on each spec.objects entry: { id: { carried, follow,
+//!                                             switch, moves } } in written order
 use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
 use cc_motion::v3;
 
@@ -66,6 +69,41 @@ pub fn call(name: &str, params: &Value) -> KernelResult<Value> {
 			let frames = |k: &str| params.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
 			Value::obj(vec![("carried", v3::edit_carry::carry_edit(field("edit"), frames("oldFrames"), frames("newFrames")).unwrap_or(Value::Null))])
 		}
+		"motionScene" => v3::scene::motion_scene(arr(params, "objects")),
+		"entryKinds" => {
+			use v3::carried::{is_carried, is_follow, is_switch, moves_record};
+			let entries = params.get("entries").and_then(Value::as_obj).unwrap_or(&[]);
+			Value::Obj(entries.iter().map(|(id, o)| (id.clone(), Value::obj(vec![("carried", Value::Bool(is_carried(o))), ("follow", Value::Bool(is_follow(o))), ("switch", Value::Bool(is_switch(o))), ("moves", Value::Bool(moves_record(o)))]))).collect())
+		}
 		_ => return Err(KernelError::new(ErrorCode::InvalidArgument, format!("unknown method motion.v3.{name}")).at_path("$.method")),
 	})
+}
+
+#[cfg(test)]
+mod page_tests {
+	use super::*;
+
+	fn v(s: &str) -> Value {
+		cc_doc::json::parse(s).unwrap()
+	}
+
+	/// motionScene: a box on its base with its half size, a group known by its parts, an empty in others (the JS's answer).
+	#[test]
+	fn motion_scene() {
+		let out = call("motionScene", &v(r#"{"objects":[{"id":"g","renderer":"empty"},{"id":"b","name":"Box","renderer":"box","parent":"g","x":1,"footprint":{"width":2,"depth":1}},{"id":"h","renderer":"box","hidden":true}]}"#)).unwrap();
+		let b = out.get("objects").and_then(|o| o.get("b")).unwrap();
+		assert_eq!(b.get("pos"), Some(&v("[1,0,0]")));
+		assert_eq!(b.get("ancestors"), Some(&v(r#"["g"]"#)));
+		assert_eq!(b.get("half"), Some(&v("[1,0.5,0.5]")));
+		assert_eq!(out.get("others").and_then(|o| o.get("g")), Some(&v(r#"{"renderer":"empty","ancestors":[]}"#)));
+		assert_eq!(out.get("groups").and_then(|g| g.get("g")).and_then(|g| g.get("children")), Some(&v(r#"["b"]"#)));
+		assert!(out.get("objects").and_then(|o| o.get("h")).is_none());
+	}
+
+	/// entryKinds: carried.js's predicates per entry, in written order.
+	#[test]
+	fn entry_kinds() {
+		let out = call("entryKinds", &v(r#"{"entries":{"cup":{"prop":"p","grab":2},"lamp":{"visible":"on"}}}"#)).unwrap();
+		assert_eq!(out, v(r#"{"cup":{"carried":true,"follow":false,"switch":false,"moves":true},"lamp":{"carried":false,"follow":false,"switch":true,"moves":false}}"#));
+	}
 }
