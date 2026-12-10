@@ -16,7 +16,7 @@ export const LANES = [
 	{ node: "pose-drag", title: "Drags and range pins: drag clamp and bake, pin bake, physics review keys",
 		modules: ["motion/ik-drag.js", "motion3/qa/checks.js", "motion/range-pin.js", "range-pin-object-transform.js", "motion/physics-review.js"] },
 	{ node: "pose-take", title: "Takes and keyed poses: timing edits, merged fixes, saved take source, intent codec, fix islands, key bar hand-over",
-		modules: ["motion3/take-edit.js", "motion3/take-baked.js", "commands/motion-timing.js", "domains/motion/take-source.js", "domains/motion/motion-intent-codec.js",
+		modules: ["commands/motion-timing.js", "domains/motion/take-source.js", "domains/motion/motion-intent-codec.js",
 			"domains/motion/motion-range-pin-rules.js", "domains/motion/fix-islands.js", "motion/pose-fill.js", "motion3/bricks/authored-keys.js", "motion3/bricks/forward.js", "motion3/bricks/reverse.js", "motion3/bricks/soma.js", "motion/pose-breakdown.js", "motion/pose-key-door.js"] },
 	{ node: "pose-domain", title: "The motion domain: a character's motion layer, its edits as transactions, the IK editing controller, the motion commands",
 		modules: ["domains/motion.js", "domains/motion/pose-keys.js", "commands/motion.js"] },

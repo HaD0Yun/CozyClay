@@ -4,7 +4,7 @@
 import "../lowvis/block-figure.mjs"; // the rig's own body: scale 1 of the block figure (figure.js: the launch names the look)
 import { createStudioAppActions } from "../../src/commands/index.js";
 import { createTakeEdit, isIdentityEdit, remapFrameKeys, removeSegment, renderTakeEdit, segmentSpeedForFrames, setSegmentSpeed, sourceToTimeline, splitTakeEdit,
-	takeEditDuration, takeEditLayout, timelineToSource, trimTakeEdit } from "../../src/motion3/take-edit.js";
+	takeEditDuration, takeEditLayout, timelineToSource, trimTakeEdit } from "../../src/kernel/rig-kernel.js";
 import { compileTakeSource, normalizeTakeSource, savedTakeSource } from "../../src/domains/motion/take-source.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { carryEdit } from "../../src/motion3/edit-carry.js";

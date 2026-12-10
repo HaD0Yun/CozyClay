@@ -6,7 +6,7 @@
 // clears its row, so the next layer of keys starts from that motion. Each edit here is one undo entry of the motion owner.
 import { holdBones, partOf } from "../../motion/fix-weight.js";
 import { controlBones, isTakeV3 } from "../../motion3/playback.js";
-import { sourcePatch } from "../../motion3/take-baked.js";
+import { sourcePatch } from "../../kernel/rig-kernel.js";
 import { KEY_EASE, isFixKey, isRestKey } from "../../motion/fix-keys.js";
 import { decodeMotionKeys, encodeMotionKeys } from "./motion-intent-codec.js";
 
@@ -85,7 +85,7 @@ export function addRestKey(owner, characterId, part, frame) {
 }
 
 /** Merge: write the fix keys of one body part (`part` null: every part) into the take itself. Each frame they reach is
- * posed as it plays now and written over the take's own frames (motion3/take-baked.js), and the keys go: that motion IS
+ * posed as it plays now and written over the take's own frames (the kernel's take.baked), and the keys go: that motion IS
  * the take from here on, the row is clean, and the next keys are a new layer over it. One undo entry.
  * Keys on bones the take does not carry (fingers) or on a track that also holds other kinds of keys stay as they are.
  * Returns { merged, left }: how many pose keys went in / stayed. */

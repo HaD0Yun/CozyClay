@@ -21,7 +21,7 @@ import { fk } from "../../src/motion3/compiler/skeleton.js";
 import { apply } from "../../src/motion3/compiler/math.js";
 import { ATTACH_BONE_OF } from "../../src/lowvis/studio/attach.js";
 import { qRotate } from "../../src/lowvis/rig17.js";
-import { createTakeEdit, renderTakeEdit, setSegmentSpeed, splitTakeEdit, timelineToSource } from "../../src/motion3/take-edit.js";
+import { createTakeEdit, renderTakeEdit, setSegmentSpeed, splitTakeEdit, timelineToSource } from "../../src/kernel/rig-kernel.js";
 import { objectTracksOf } from "../../src/motion3/object-tracks.js";
 import { compileTakeSource, normalizeTakeSource, takeSource } from "../../src/domains/motion/take-source.js";
 

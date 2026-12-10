@@ -4,7 +4,7 @@
 // The segments keep their source frames (a recompile mostly keeps its beats where they were): the
 // same frame count keeps the edit as it is; on another count a segment that ran to the old last frame
 // runs to the new one, segments past the new end drop out and one across it is clipped.
-import { isIdentityEdit, normalizeTakeEdit } from "./take-edit.js";
+import { isIdentityEdit, normalizeTakeEdit } from "../kernel/rig-kernel.js";
 
 const RESET = "motion.resetTiming plays the take as compiled";
 

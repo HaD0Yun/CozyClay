@@ -1,10 +1,10 @@
-// Timing edits on an installed take (take-edit.js): cut it into segments, play a segment faster
+// Timing edits on an installed take (the kernel's take.edit, rig-kernel.js): cut it into segments, play a segment faster
 // or slower, drop one, trim the ends, or restore the full take. The compiled take stays as it
 // is; the edit rides its descriptor, so Undo, save/load and export all see the same timing.
 // IK correction keys pinned to timeline frames move with the poses they address.
 import { fail, characterOf } from "./shared.js";
 import { shotsFollowingTake } from "../timeline-extent.js";
-import { createTakeEdit, isIdentityEdit, remapFrameKeys, removeSegment, setSegmentSpeed, splitTakeEdit, takeEditDuration, takeEditLayout, trimTakeEdit } from "../motion3/take-edit.js";
+import { createTakeEdit, isIdentityEdit, remapFrameKeys, removeSegment, setSegmentSpeed, splitTakeEdit, takeEditDuration, takeEditLayout, trimTakeEdit } from "../kernel/rig-kernel.js";
 
 const id = { type: "string", minLength: 1 }, frame = { type: "integer", minimum: 0 };
 const timing = (actionId, label, description, properties) => ({ id: actionId, label, description, kind: "mutation", undoDomain: "motion",

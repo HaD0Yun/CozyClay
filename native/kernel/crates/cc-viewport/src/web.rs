@@ -41,6 +41,8 @@ pub fn call(request: &str) -> String {
 				crate::pose::call(method, &params)
 			} else if crate::rig::METHODS.contains(&method) {
 				crate::rig::call(method, &params)
+			} else if crate::take::METHODS.contains(&method) {
+				crate::take::call(method, &params)
 			} else if crate::shape::METHODS.contains(&method) {
 				crate::shape::call(method, &params)
 			} else if cc_measure::page::METHODS.contains(&method) {
