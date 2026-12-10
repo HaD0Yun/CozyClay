@@ -320,3 +320,22 @@ cc-motion, ported where the JS throws first (review of lane told; each the JS's 
   first (`grips`, or `holder` for a place, `setting 'grips'` for a carry from every hand).
 - Left: `hip: null` read first through air.js `keyed` (the lowering of the hips): the Rust callback cannot carry a
   throw, so the build ends on "non-finite value" where the JS throws (1 sequence).
+
+## Lane lowvis-page: the callers of src/lowvis/studio bound to the kernel
+
+The files of `src/lowvis/studio/` keep their names and exports as glue; each export is one call of the viewport module
+(`crates/cc-viewport/src/lowvis_studio.rs`, over this crate's `studio/*.rs`; page and Node glue
+`src/kernel/lowvis-studio.js`, values in the tagged JSON of cc-motion `js.rs`, so Map, Set and typed arrays keep their
+shape).
+
+| JS file | now | kernel |
+|---|---|---|
+| `install.js` | glue | `lowvis.install`, `lowvis.addStandIn` (the host runs each editor action the kernel names: every call runs the install again with the receipts so far and answers the next step or the result), `lowvis.standInOf`, `lowvis.placeSetLater` |
+| `scene.js` | glue | `lowvis.studioScene`; `POINT` from `lowvis.studioTables` |
+| `contacts.js` | glue | `lowvis.contacts` { fn, args }; `auxOf` rebuilds with cc-motion's engine, not engine-simple |
+| `parts.js`, `line-objects.js` | glue | `lowvis.parts`, `lowvis.lines` (`studioLines` answers row indices, the glue makes the Set of rows) |
+| `figure.js` | launch reads in JS (environment, handed value, worker name); body reads glue | `lowvis.figure` { fn, args }; `standingHeight` takes the launched look (`figure.rs` `standing_height_in`) |
+| `clip-load.js` | fetch in JS; check and frame glue | `lowvis.clipUsable` (lowvis_viewer.rs `clip_usable`), `lowvis.clipFrame` |
+| `tops.js`, `gaps.js` | glue already (cc-measure page.rs) | unchanged |
+| `carried.js`, `scene-pick.js` | deleted (only contacts.js and scene.js imported them) | `studio/carried.rs`, `studio/scene_pick.rs` |
+| `src/motion-v4/render/font.js` | deleted; `src/lowvis/pi/render.mjs` imports `src/kernel/font-kernel.js` | wasm export `paint_label` (web.rs) over `font.rs` |

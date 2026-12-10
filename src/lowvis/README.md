@@ -11,7 +11,6 @@ below); rig characters are drawn in the cube look unless the launch names anothe
 | `src/lowvis/rig17.json`, `rig17.js` | The 17 joints, parents, rest positions (m), tips, `fk()`, quaternion helpers |
 | `src/lowvis/clip.js` | `lowvis.clip.v1`: the only thing an engine hands to the viewer; `validateClip`. A character may carry `scale` and `tint` (see "Body size and colour") |
 | `src/lowvis/demos.js` | The four demos: scene, beats, frame ranges |
-| `tools/lowvis/sample-clip.mjs` | Example use; writes `public/lowvis/clips/sample/*.json` |
 
 Conventions: metres, Y up, floor y = 0, rest figure faces +Z with +X on its left, 24 fps. A joint's quaternion in a
 clip is its world rotation **from rest** (identity at rest).
@@ -21,11 +20,8 @@ clip is its world rotation **from rest** (identity at rest).
 | Part | Owns | Output |
 |---|---|---|
 | Engine m3 | nothing: its engine, build tool, author, scene and specs are deleted | the clips already in `public/lowvis/clips/m3-xbot/`, `public/lowvis/clips/m3-17/` |
-| Engine simple | `src/lowvis/engine-simple/`, `tools/lowvis/engine-simple/` | `public/lowvis/clips/simple/<demo>.json` |
-| Viewer | `lowvis/index.html`, `src/lowvis/viewer/`, the looks in the kernel (crate cc-gpu `looks.rs`, `look_*.rs`), `tools/lowvis/record*.mjs` | the page `/lowvis/`, videos in `lowvis-out/` |
-
-Engine simple has `tools/lowvis/engine-simple/build.mjs`: it builds all four demos, runs `validateClip` on each, writes
-the clips and prints `buildMs` per demo.
+| Engine simple | `src/lowvis/engine-simple/` | the clips already in `public/lowvis/clips/simple/` |
+| Viewer | `lowvis/index.html`, `src/lowvis/viewer/`, the looks in the kernel (crate cc-gpu `looks.rs`, `look_*.rs`), `tools/lowvis/record.mjs` | the page `/lowvis/`, videos in `lowvis-out/` |
 
 ## Look interface (crate cc-gpu `looks.rs`)
 
@@ -51,7 +47,10 @@ A lowvis clip becomes ordinary Studio scene content (`install.js`): each prop a 
 rides a track of a take), each character an X Bot cast member whose take is the clip's motion (`take.js`: exact,
 because the 17 joints are X Bot bones). `skin.jsx` draws the launch look (`studio/figure.js`: the cube figure unless
 `COZYCLAY_FIGURE` names another; `block` for the block figure) over every X Bot character from its bones; a new
-character is an X Bot, so that look is the one look of rig characters.
+character is an X Bot, so that look is the one look of rig characters. The files of `src/lowvis/studio/` keep their
+names and exports; every answer of install, scene, contacts, parts, lines, the clip check and frame, and the looks'
+bodies is the kernel's (crate cc-viewport `lowvis_studio.rs` over crate cc-told `studio/*.rs`;
+`src/kernel/lowvis-studio.js`): the install names each editor action and the host runs it.
 
 The scene the motion writer reads (`scene.js` `studioScene(describe, { turn, tops })`): the Studio's objects as boxes,
 each the object's own box turned about Y as the object stands (`turn`), with the parts it draws where its shape is not
@@ -140,10 +139,7 @@ Switches (`bin/agent/motion-engine.mjs`, read from the environment of the agent 
   and tint (off: a character at another scale than 1 is not animated, as before), the row of a body at rest whose
   centre of mass lies outside its supports, the rows of a body or a moving prop inside another prop.
 
-`node --env-file=<cliproxy env> tools/lowvis/pi/try.mjs [--viewer <port>] [--live <port>] [--no-direct]` starts the dev
-Studio with the agent sidecar (live hub on its own port, sidecar files in `lowvis-out/studio-config`) and sets
-`COZYCLAY_MOTION_DIRECT=on` unless `--no-direct`. Requests go through the Studio's Agent box; there is no separate
-request panel.
+Requests go through the Studio's Agent box; there is no separate request panel.
 
 ## Lines
 
@@ -197,8 +193,8 @@ row (`pi/balance.mjs`) then tells nothing for it.
 - Attaching a prop to a body point, doors, support by a body point, stepping onto heights, pre-roll, elbow and knee
   direction.
 - A block woman, a look per character, a look picker.
-- Removing the rest of the old motion engine's JS (`src/motion-v4`, `mcp/motionbricks`): the raw track install and the
-  brick service still call it. `src/motion3` is deleted; the Studio's motion commands compile on the kernel (cc-motion v3). No switch brings the old motion engine back.
+- `src/motion-v4` is deleted (its label font is the kernel's, cc-told `font.rs`); `mcp/motionbricks` keeps the brick
+  service's process and protocol. `src/motion3` is deleted; the Studio's motion commands compile on the kernel (cc-motion v3). No switch brings the old motion engine back.
 
 ## Recorder
 

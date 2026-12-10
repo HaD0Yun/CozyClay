@@ -72,3 +72,5 @@ pub mod raw_track;
 pub mod v4_sheet;
 // Annotate on the stage: what a pen drawing points at, read as a mark, and the marks drawn (lane dead)
 pub mod annotate_pen;
+// A lowvis clip in the Studio: its install, scene, contacts, parts, lines and figure reads (lane lowvis-page)
+pub mod lowvis_studio;

@@ -75,6 +75,8 @@ pub fn call(request: &str) -> String {
 				crate::v4_sheet::call(method, &params)
 			} else if crate::annotate_pen::METHODS.contains(&method) {
 				crate::annotate_pen::call(method, &params)
+			} else if crate::lowvis_studio::METHODS.contains(&method) {
+				crate::lowvis_studio::call(method, &params)
 			} else {
 				cc_view::page::surface::call(method, &params)
 			};
@@ -327,4 +329,13 @@ pub fn v4_sheet(pixels: &[u8], request: &str) -> Result<Vec<u8>, JsValue> {
 	answer.extend_from_slice(&(height as u32).to_le_bytes());
 	answer.extend_from_slice(&rgba);
 	Ok(answer)
+}
+
+/// font.js `paintLabel(data, width, height, x, y, text, options)` (cc-told font.rs, lowvis_studio.rs `paint_label`):
+/// paints `data` (RGBA) in place; `options` JSON `{ scale, pad, color, background, alpha, bottomUp }`, each optional;
+/// answers the strip it covered as JSON `{ x, y, width, height }`, clipped to the image.
+#[wasm_bindgen]
+pub fn paint_label(data: &mut [u8], width: u32, height: u32, x: f64, y: f64, text: &str, options: &str) -> String {
+	let options = json::parse(options).unwrap_or(Value::Null);
+	crate::lowvis_studio::paint_label(data, width as usize, height as usize, x, y, text, &options).to_json()
 }

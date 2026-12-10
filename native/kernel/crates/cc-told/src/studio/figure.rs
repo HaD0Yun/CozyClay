@@ -88,11 +88,17 @@ pub fn look_clash(read: &JsVal, env: &JsVal) -> Res<JsVal> {
 
 /// `standingHeight(character = { model: LOOK_RIG }, drawn = FIGURE)`.
 pub fn standing_height(character: &JsVal, drawn: &JsVal) -> Res<JsVal> {
+	standing_height_in(character, &look_or(drawn), &JsVal::Undef)
+}
+
+/// `standingHeight(character, drawn)` where the body is of the look `launched` (the JS module's LAUNCHED, which a host
+/// such as the page reads from its own launch; undefined: this process's environment).
+pub fn standing_height_in(character: &JsVal, drawn: &JsVal, launched: &JsVal) -> Res<JsVal> {
 	let character = if *character == JsVal::Undef { obj(vec![("model", s(LOOK_RIG))]) } else { character.clone() };
 	let drawn = look_or(drawn);
 	if same(&get(&character, "model"), &s(LOOK_RIG)) {
 		let st = table(&STANDS, &drawn).unwrap_or(1.7385);
-		let bs = num(&body_scale(&character, &JsVal::Undef)?);
+		let bs = num(&body_scale(&character, launched)?);
 		Ok(n(round(st * bs * 1000.0) / 1000.0))
 	} else {
 		Ok(JsVal::Null)
