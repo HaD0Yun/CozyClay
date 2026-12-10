@@ -1,31 +1,22 @@
 // The lowvis viewer page (/lowvis/). See src/lowvis/README.md for the URL parameters and window.lowvis.
 //   ?panels=<engine>/<demo>:<look>,...  &view=three|front|side|top  &cols=<n>  &autoplay=0  &caption=0
-// One canvas; every panel is a scissored viewport with its own scene and the same camera.
-import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+// One canvas; every panel is a cell with its own scene and the same camera, drawn by the kernel (the viewport module's
+// `viewer.load`, `viewer.layout` and `viewer_paint`: cc-viewport lowvis_viewer.rs, the floor, lights, looks and props
+// of a clip on the WebGPU device). This file keeps the page's markup, captions and playback clock.
 import { CLIP_FPS } from "../clip.js";
 import { DEMOS } from "../demos.js";
-import { LOOKS } from "../looks/index.js";
-import { BACKGROUND, clipBounds, clipPoints, clipUsable, createPanelScene } from "./scene.js";
+import { loadViewWasm } from "../../kernel/view-wasm.js";
+import { viewer_paint as viewerPaint } from "../../kernel/viewport/cc_viewport.js";
 
 const params = new URLSearchParams(location.search);
 const VIEW = params.get("view") || "three";
 const CAPTION_H = params.get("caption") === "0" ? 0 : 44;
-const FOV = 26;
-
-// Direction from the framed volume to the camera, and the camera's up vector.
-const VIEWS = {
-	three: { dir: [0.62, 0.5, 1], up: [0, 1, 0] },
-	front: { dir: [0, 0.06, 1], up: [0, 1, 0] },
-	side: { dir: [1, 0.06, 0], up: [0, 1, 0] },
-	top: { dir: [0, 1, 0], up: [0, 0, -1] }, // +X to the right, +Z down the screen
-};
 
 function parsePanels(text) {
 	return (text || "sample/locomotion:box").split(",").map(s => s.trim()).filter(Boolean).map(entry => {
 		const [path, look = "box"] = entry.split(":");
 		const [engine, demo = "locomotion"] = path.split("/");
-		return { engine, demo, look: LOOKS[look] ? look : "box", askedLook: look };
+		return { engine, demo, askedLook: look };
 	});
 }
 
@@ -33,133 +24,76 @@ async function loadClip({ engine, demo }) {
 	try {
 		const res = await fetch(`${import.meta.env.BASE_URL}lowvis/clips/${encodeURIComponent(engine)}/${encodeURIComponent(demo)}.json`, { cache: "no-store" });
 		if (!res.ok) return null;
-		const clip = JSON.parse(await res.text()); // a dev server answers a missing file with HTML: that throws here
-		return clipUsable(clip) ? clip : null;
+		return JSON.parse(await res.text()); // a dev server answers a missing file with HTML: that throws here
 	} catch {
 		return null;
 	}
 }
 
-/**
- * The camera position that frames `points` (each padded by `pad` metres) as large as the panel allows, looking
- * along -view.dir: the tight fit of a perspective frustum with a fixed direction.
- */
-function fitCamera(points, view, aspect, pad = 0.3) {
-	const dir = new THREE.Vector3().fromArray(view.dir).normalize();
-	const right = new THREE.Vector3().fromArray(view.up).cross(dir).normalize();
-	const up = dir.clone().cross(right);
-	const ty = Math.tan(THREE.MathUtils.degToRad(FOV / 2)), tx = ty * aspect;
-	// In (right, up, dir) coordinates the camera sits at (cx, cy, D). A point is inside when
-	// |x - cx| <= (D - z) * tx and |y - cy| <= (D - z) * ty.
-	let xa = -Infinity, xb = -Infinity, ya = -Infinity, yb = -Infinity;
-	const v = new THREE.Vector3();
-	for (let i = 0; i < points.length; i += 3) {
-		v.fromArray(points, i);
-		const x = v.dot(right), y = v.dot(up), z = v.dot(dir) + pad;
-		xa = Math.max(xa, x + pad + z * tx); xb = Math.max(xb, -x + pad + z * tx);
-		ya = Math.max(ya, y + pad + z * ty); yb = Math.max(yb, -y + pad + z * ty);
-	}
-	const D = Math.max((xa + xb) / (2 * tx), (ya + yb) / (2 * ty)) * 1.03;
-	const cx = (xa - xb) / 2, cy = (ya - yb) / 2;
-	return { distance: D, position: right.clone().multiplyScalar(cx).addScaledVector(up, cy).addScaledVector(dir, D), dir };
-}
-
 async function start() {
 	const specs = parsePanels(params.get("panels"));
 	const clips = await Promise.all(specs.map(loadClip));
-	const loaded = clips.filter(Boolean);
-
-	// The same bounds for every panel: all clips, padded for the body around the joints (head top, hands, feet).
-	const bounds = new THREE.Box3();
-	for (const clip of loaded) clipBounds(clip, bounds);
-	if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-1, 0, -1), new THREE.Vector3(1, 1.8, 1));
-	bounds.min.y = 0;
-	bounds.expandByVector(new THREE.Vector3(0.25, 0, 0.25));
-	bounds.max.y += 0.28;
-	// What the camera frames: every joint of every frame, and the props.
-	const points = loaded.flatMap(clip => clipPoints(clip));
-	if (!points.length) points.push(-1, 0, -1, 1, 0, 1, 0, 1.6, 0);
+	const kernel = await loadViewWasm();
+	await kernel.startGpu();
+	// the kernel keeps the usable clips (a clip that is not one is no clip) and frames them all with one camera
+	const loaded = kernel.view("viewer.load", { panels: specs.map((spec, i) => ({ clip: clips[i], look: spec.askedLook })), view: VIEW });
 
 	const canvas = document.getElementById("lowvis-canvas");
 	const overlay = document.getElementById("lowvis-overlay");
-	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
-	renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-	renderer.shadowMap.enabled = true;
-	renderer.shadowMap.type = THREE.PCFShadowMap;
-	renderer.setScissorTest(true);
-	renderer.setClearColor(BACKGROUND);
-	const environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+	const context = canvas.getContext("2d");
+	const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
 	const panels = specs.map((spec, i) => {
-		const clip = clips[i];
+		const panel = loaded.panels[i];
 		const el = document.createElement("div");
 		el.className = "lowvis-panel";
 		const label = document.createElement("div");
-		label.className = `lowvis-label${clip ? "" : " missing"}`;
-		label.innerHTML = "";
+		label.className = `lowvis-label${panel.loaded ? "" : " missing"}`;
 		label.append(spec.engine);
 		const small = document.createElement("small");
-		small.textContent = clip ? `${spec.demo} · ${spec.look}` : `${spec.demo} · no clip`;
+		small.textContent = panel.loaded ? `${spec.demo} · ${panel.look}` : `${spec.demo} · no clip`;
 		label.append(small);
 		el.append(label);
-		if (clip?.notes?.length && params.get("notes") === "1") {
+		if (panel.loaded && clips[i]?.notes?.length && params.get("notes") === "1") {
 			const note = document.createElement("div");
 			note.className = "lowvis-note";
-			note.textContent = clip.notes.join(" / ");
+			note.textContent = clips[i].notes.join(" / ");
 			el.append(note);
 		}
 		overlay.append(el);
-		return { spec, clip, el, ...createPanelScene({ clip, look: spec.look, bounds, environment }) };
+		return { spec, panel, el };
 	});
 
 	const caption = document.createElement("div");
 	caption.id = "lowvis-caption";
 	if (CAPTION_H) overlay.append(caption);
 
-	const fps = loaded[0]?.fps || CLIP_FPS;
-	const frameCount = loaded.reduce((n, c) => Math.max(n, c.frameCount), 0) || 1;
+	const fps = loaded.fps, frameCount = loaded.frameCount;
 	const demo = DEMOS[specs[0].demo];
-	const view = VIEWS[VIEW] ?? VIEWS.three;
-	const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 200);
-	let cols = 1, rows = 1, cellW = 1, cellH = 1;
+	let cols = 1, cellW = 1, cellH = 1;
 
 	function layout() {
-		const W = window.innerWidth, H = window.innerHeight - CAPTION_H, n = panels.length;
-		renderer.setSize(W, window.innerHeight, false);
+		const W = window.innerWidth, H = window.innerHeight - CAPTION_H;
+		canvas.width = Math.round(W * dpr);
+		canvas.height = Math.round(window.innerHeight * dpr);
 		const asked = Number(params.get("cols"));
-		if (asked >= 1) cols = Math.min(n, Math.floor(asked));
-		else {
-			// The column count that shows the figure largest; side by side wins unless stacking is 12% closer.
-			let best = Infinity;
-			for (let c = n; c >= 1; c--) {
-				const d = fitCamera(points, view, (W / c) / (H / Math.ceil(n / c))).distance;
-				if (d < best * 0.88) { best = d; cols = c; }
-			}
-		}
-		rows = Math.ceil(n / cols);
-		cellW = W / cols; cellH = H / rows;
+		({ cols, cellW, cellH } = kernel.view("viewer.layout", { width: W, height: H, ...(asked >= 1 ? { cols: asked } : {}) }));
 		panels.forEach((p, i) => {
 			Object.assign(p.el.style, { left: `${(i % cols) * cellW}px`, top: `${Math.floor(i / cols) * cellH}px`, width: `${cellW}px`, height: `${cellH}px` });
 		});
-		camera.aspect = cellW / cellH;
-		const fit = fitCamera(points, view, camera.aspect);
-		camera.position.copy(fit.position);
-		camera.up.fromArray(view.up);
-		camera.lookAt(fit.position.clone().sub(fit.dir));
-		camera.updateProjectionMatrix();
 	}
 
-	let frame = 0;
+	let frame = 0, drawing = Promise.resolve();
 	function draw(f) {
 		frame = Math.max(0, Math.min(Math.round(f), frameCount - 1));
-		const H = window.innerHeight;
-		panels.forEach((p, i) => {
-			p.setFrame(frame);
-			const x = (i % cols) * cellW, y = H - (Math.floor(i / cols) + 1) * cellH;
-			renderer.setViewport(x, y, cellW, cellH);
-			renderer.setScissor(x, y, cellW, cellH);
-			renderer.render(p.scene, camera);
-		});
+		const at = frame;
+		drawing = drawing.then(async () => {
+			const w = Math.max(1, Math.round(cellW * dpr)), h = Math.max(1, Math.round(cellH * dpr));
+			for (let i = 0; i < panels.length; i++) {
+				const rgba = await viewerPaint(i, at, w, h);
+				context.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength), w, h), Math.round((i % cols) * cellW * dpr), Math.round(Math.floor(i / cols) * cellH * dpr));
+			}
+		}).catch(error => console.warn("[lowvis] a panel was not drawn", error));
 		if (CAPTION_H) {
 			const beats = (demo?.beats ?? []).filter(b => frame >= b.from && frame < b.to).map(b => `${b.who}: ${b.do}`).join("   |   ");
 			caption.innerHTML = "";
@@ -169,22 +103,23 @@ async function start() {
 			const beat = document.createElement("span"); beat.className = "beat"; beat.textContent = beats;
 			caption.append(name, count, beat);
 		}
+		return drawing;
 	}
 	const nextPaint = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
 
 	let playing = false, playStart = 0, playFrom = 0;
-	function tick(now) {
+	async function tick(now) {
 		if (!playing) return;
-		draw((playFrom + Math.floor(((now - playStart) / 1000) * fps)) % frameCount);
+		await draw((playFrom + Math.floor(((now - playStart) / 1000) * fps)) % frameCount);
 		requestAnimationFrame(tick);
 	}
 	const api = {
 		fps, frameCount,
-		panels: panels.map(p => ({ engine: p.spec.engine, demo: p.spec.demo, look: p.spec.look, loaded: !!p.clip, frameCount: p.clip?.frameCount ?? 0, stats: p.clip?.stats ?? null })),
+		panels: panels.map((p, i) => ({ engine: p.spec.engine, demo: p.spec.demo, look: p.panel.look, loaded: p.panel.loaded, frameCount: p.panel.frameCount, stats: loaded.panels[i].stats })),
 		/** Draws exactly frame f in every panel; resolves once that frame has been presented. */
 		async seek(f) {
 			playing = false;
-			draw(f);
+			await draw(f);
 			await nextPaint();
 			return frame;
 		},
@@ -197,7 +132,7 @@ async function start() {
 	};
 
 	layout();
-	draw(0);
+	await draw(0);
 	window.addEventListener("resize", () => { layout(); draw(frame); });
 	window.addEventListener("keydown", e => {
 		if (e.key === " ") { if (playing) api.pause(); else api.play(); }

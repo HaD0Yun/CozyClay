@@ -20,6 +20,8 @@ cc-pose = { workspace = true }
 cc-measure = { workspace = true, features = ["page"] }
 # The rig adapter, the skeleton readers and the retarget player of src/motion3/rigs (cc-motion v3/rigs: rig.adapt,
 # rig.readSkeleton, rig.retarget*, rig.ensure, rig.at, rig.sized, rig.unitTake, rig.templates)
+# the lowvis viewer page reads a clip's lines as cc-told's port of line-objects.js makes them
+cc-told = { workspace = true }
 cc-motion = { workspace = true }
 
 # The page's module (src/kernel/viewport/): the bindings wgpu's WebGPU backend already pulls in (PORT-FULL.md). wgpu

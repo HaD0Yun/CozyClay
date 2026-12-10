@@ -50,6 +50,10 @@ pub mod pose_entry;
 pub mod pose_fade;
 pub mod ik_camera;
 pub mod poser_ui_rig_bridge;
+// lane tr-cast: the cast's prompt subjects, take reads and placement redirect
+pub mod prompt_cast;
+pub mod commands_elements_take_read;
+pub mod domains_cast_placement;
 
 /// (the module's path under src/, its Rust module name, its trace adapters)
 pub const MODULES: &[(&str, &str, &[(&str, crate::trace::Adapter)])] = &[

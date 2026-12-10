@@ -36,7 +36,7 @@ console.log("PASS proxy hierarchy has no rig; render mapping carries posture wit
 // Untinted block figures are drawn in different default colours, by their place in the cast;
 // a tint of their own wins, and the default is never written into the entry.
 const { defaultCharacterColour, defaultCharacterTint } = await import("../src/stage-startup-defaults.js");
-const { TRACK_RIG } = await import("../src/lowvis/studio/take.js");
+const { TRACK_RIG } = await import("../src/kernel/lowvis-kernel.js");
 const figure = (id, extra = {}) => createCharacterEntry({ id, model: TRACK_RIG, ...extra });
 const cast = [figure("a"), figure("b"), figure("c"), figure("d", { tint: "#123456" })];
 const render = list => map(list, list[0], null, 0, [], () => null, false, "shaded", {}, defaultCharacterTint,

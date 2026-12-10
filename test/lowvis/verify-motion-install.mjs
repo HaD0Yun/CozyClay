@@ -23,7 +23,7 @@ import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
 import { serializeClip } from "../../src/lowvis/clip.js";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip, placeSetLater } from "../../src/lowvis/studio/install.js";
-import { eulerXYZ } from "../../src/lowvis/studio/attach.js";
+import { eulerXYZ } from "../../src/kernel/lowvis-kernel.js";
 import { createCompileTool } from "../../src/lowvis/pi/compile-tool.mjs";
 import { stoppedNote } from "../../src/workflow/agent-turn.js";
 import { lookBody, takeScaleOf } from "../../src/lowvis/studio/figure.js";

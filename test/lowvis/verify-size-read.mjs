@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
 import { serializeClip } from "../../src/lowvis/clip.js";
 import { JOINTS, JOINT_COUNT } from "../../src/lowvis/rig17.js";
-import { TRACK_RIG, clipTrack } from "../../src/lowvis/studio/take.js";
+import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
 import { encodeRawTrack } from "../../src/motion-v4/track/codec.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { fk } from "../../src/motion3/compiler/skeleton.js";

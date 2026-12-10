@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { normalizeBoneName } from "../../poses.js";
 import { JOINTS, JOINT_COUNT, SOURCE_REST_QUAT } from "../rig17.js";
-import { MIDDLE_BIND } from "./take.js";
+import { MIDDLE_BIND } from "../../kernel/lowvis-kernel.js";
 
 /** The rig's control bone of each lowvis joint (the first bone of that name, as motion3/playback.js picks them). */
 export function jointBones(rig) {

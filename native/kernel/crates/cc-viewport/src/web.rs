@@ -45,6 +45,10 @@ pub fn call(request: &str) -> String {
 				crate::take::call(method, &params)
 			} else if crate::motion::METHODS.contains(&method) {
 				crate::motion::call(method, &params)
+			} else if crate::lowvis_viewer::METHODS.contains(&method) {
+				crate::lowvis_viewer::call(method, &params)
+			} else if crate::cast::METHODS.contains(&method) {
+				crate::cast::call(method, &params)
 			} else if crate::shape::METHODS.contains(&method) {
 				crate::shape::call(method, &params)
 			} else if cc_measure::page::METHODS.contains(&method) {
@@ -214,4 +218,24 @@ pub async fn picture(doc: String, picture: String) -> Result<Vec<u8>, JsValue> {
 	let mut pixels = cc_gpu::frame::Pixels { width: target.width, height: target.height, rgba };
 	cc_gpu::graph::overlays::compose(&mut pixels, &list);
 	Ok(pixels.rgba)
+}
+
+/// One panel of the lowvis viewer page (lowvis_viewer.rs) at frame `frame`, drawn `width` x `height` pixels with the
+/// WebGPU device (`start_gpu` first) and the camera of the last `viewer.layout`: RGBA rows top first.
+#[wasm_bindgen]
+pub async fn viewer_paint(panel: u32, frame: u32, width: u32, height: u32) -> Result<Vec<u8>, JsValue> {
+	let err = |e: String| JsValue::from_str(&e);
+	let list = crate::lowvis_viewer::current_list(panel as usize, frame as usize).map_err(err)?;
+	let target = Target { width: width.max(1), height: height.max(1) };
+	let (texture, device, queue) = RENDERER
+		.with(|r| -> Result<_, String> {
+			let mut r = r.borrow_mut();
+			let renderer = r.as_mut().ok_or("the viewport's WebGPU device is not started (start_gpu)")?;
+			let tex = renderer.color_texture(&list, target).map_err(|e| e.0)?;
+			Ok((tex, renderer.gpu.device.clone(), renderer.gpu.queue.clone()))
+		})
+		.map_err(err)?;
+	let mut rgba = read_back(&texture, &device, &queue, target).await.map_err(err)?;
+	cc_gpu::measure::flip_rows(&mut rgba, target.width, target.height);
+	Ok(rgba)
 }

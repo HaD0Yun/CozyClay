@@ -4,7 +4,8 @@
 import { STUDIO_IK_CHAIN_TRACKS, studioActionDeclaration } from "../studio-actions.js";
 import { fail, characterOf, checkPoseBones } from "./shared.js";
 import { elementSetSchema, registerElementSet } from './elements.js';
-import { registerTiming, timingDeclarations } from './motion-timing.js';
+import { runTiming, timingDeclarations } from '../kernel/cast-kernel.js';
+import { shotsFollowingTake } from '../timeline-extent.js';
 import './elements/motion.js';
 import './elements/character.js';
 const id = { type: 'string', minLength: 1 }, frame = { type: 'integer', minimum: 0 };
@@ -58,7 +59,20 @@ export function register(registry, ports) {
 		for (const op of args.ops ?? [args]) take(op.id);
 		return entry.run(args);
 	} }); } }, ports, edits[0]);
-	registerTiming(registry, ports, mounted);
+	// Timing edits on an installed take (cut, segment speed, remove, trim, reset): the edit rides the take descriptor and
+	// IK keys pinned to timeline frames move with it, made by the kernel (cast-kernel.js runTiming)
+	for (const declaration of timingDeclarations) registry.register({ ...declaration, available: mounted, run(args) {
+		characterOf(ports, args.characterId);
+		const row = owner().layer(args.characterId), full = owner().fullMotionFor(args.characterId);
+		const answer = runTiming(declaration.id, args, row.take, row.ikKeys, full ? full.frames : null);
+		if (answer.refused) fail(answer.refused.code, answer.refused.message);
+		if (answer.write) {
+			owner().writeLayer(args.characterId, answer.write);
+			// a shot that ended with the take ends with it again, so the timeline length follows the take both ways
+			ports.storeDomain('cast')?.syncTimeline?.(shots => shotsFollowingTake(shots, answer.follow.oldEnd, answer.follow.newEnd));
+		}
+		return answer.receipt;
+	} });
 	for (const [index, declaration] of [...legacyIk, ...ik].entries()) registry.register({ ...declaration,
 		available: state => state.characters.length > 0 || 'There are no characters in this scene.', run(args) {
 			const character = characterOf(ports, args.characterId), kind = index % 3;

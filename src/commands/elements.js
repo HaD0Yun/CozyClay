@@ -3,7 +3,7 @@
 import { patchValueSchema, validateStudioSchema, StudioProtocolError, StudioSchemas, utf8ByteLength } from '../studio-agent-protocol.js';
 
 import { isSettableElement } from '../studio-elements.js';
-import { withLiveTakes } from './elements/take-read.js';
+import { withLiveTakes } from '../kernel/cast-kernel.js';
 import { sizesInWarning } from '../receipt-sizes.js';
 
 const kinds = new Map();

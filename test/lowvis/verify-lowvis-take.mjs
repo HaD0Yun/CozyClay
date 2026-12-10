@@ -4,7 +4,7 @@
 // kinematics, puts each of the 17 joints where the clip has them, on every frame.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { TRACK_RIG, clipTrack } from "../../src/lowvis/studio/take.js";
+import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
 import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";
 import { placedTake } from "../../src/motion-v4/track/literal.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";

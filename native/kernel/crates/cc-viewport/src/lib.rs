@@ -46,3 +46,8 @@ pub mod sm_parts;
 // The keys' and takes' reads of the page's panels and plain modules: fix rows, placement, Breakdown, finger presets,
 // take sources (lane tr-ik)
 pub mod motion;
+// The cast's reads, the placement redirect and the take timing edits (lane tr-cast)
+pub mod cast;
+// The lowvis viewer page's panels and the pose library's tile pictures (lane tr-cast)
+pub mod lowvis_viewer;
+pub mod pose_thumb;

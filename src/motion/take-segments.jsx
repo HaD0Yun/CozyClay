@@ -1,7 +1,7 @@
 // The Full-Body strip of the Sequencer as timing segments of the installed take (the kernel's take.edit, rig-kernel.js):
 // Cut at the playhead, drag a segment's amber grip to retime it (wider is slower), drag the
 // outer green grips to trim, right-click a segment to drop it. Each gesture previews here and
-// commits ONE timing command on release (commands/motion-timing.js), so each is one Undo.
+// commits ONE timing command on release (commands/motion.js), so each is one Undo.
 import { useRef, useState } from "react";
 import { ko } from "../locale.js";
 import { frameFromClientX } from "./timeline-coordinates.js";

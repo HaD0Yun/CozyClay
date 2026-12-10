@@ -16,7 +16,7 @@ import { serializeClip } from "../../src/lowvis/clip.js";
 import { JOINTS, JOINT_COUNT, REST } from "../../src/lowvis/rig17.js";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
-import { TRACK_RIG, clipTrack } from "../../src/lowvis/studio/take.js";
+import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
 import { followBones } from "../../src/lowvis/studio/skin-pose.js";
 import { LOOKS, sizedLook } from "../../src/lowvis/looks/index.js";
 import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";

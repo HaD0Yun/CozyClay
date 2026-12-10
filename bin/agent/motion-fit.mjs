@@ -28,7 +28,7 @@
 //   installFit(key, hub)                      { contacts, gaps } of the motion just installed, or {} when no body meets an object
 //   turnFitView({ value, hub })               { tools(list) }: a tool result that changed a used
 //                                             object gains motionFit
-import { attachOf } from "../../src/lowvis/studio/attach.js";
+import { attachOf } from "../../src/kernel/lowvis-kernel.js";
 import { figureOf } from "../../src/lowvis/studio/figure.js";
 import { auxOf, contactLine, contactsOf, frameOf, gapLine, gapsOf, probesOf } from "../../src/lowvis/studio/contacts.js";
 import { sideLine, sidesOf } from "./motion-sides.mjs";
@@ -39,7 +39,7 @@ const FLOOR_CELL = 0.1, FOOT = 0.15; // metres: the floor cells, and a joint low
 const RAD = Math.PI / 180;
 const bodies = new Map(); // conversation -> Map(<Studio character id> -> { id, scale, tint })
 const boxes = new Map(), floors = new Map(); // conversation -> Map(<Studio id> -> { id, name, size: [w, h, d], base: [x, y, z], turn, sphere, moves?, contacts? (a body meets it) }), [[x, z]]
-const touches = new Map(); // conversation -> Map(<Studio id> -> { name, rows, probes, still, bone }): where the bodies meet each object (bone: attach.js attachOf, the bone that carries it all clip and its place there); its .sizes: Map(<Studio character id> -> scale) of the installed clip, null for a draft
+const touches = new Map(); // conversation -> Map(<Studio id> -> { name, rows, probes, still, bone }): where the bodies meet each object (bone: lowvis-kernel.js attachOf, the bone that carries it all clip and its place there); its .sizes: Map(<Studio character id> -> scale) of the installed clip, null for a draft
 const r2 = v => Math.round(v * 100) / 100;
 const finite = (v, fallback = 0) => (Number.isFinite(v) ? v : fallback);
 const angle = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);

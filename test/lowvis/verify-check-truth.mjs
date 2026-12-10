@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { TRACK_RIG, clipTrack } from "../../src/lowvis/studio/take.js";
+import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
 import { followBones, jointBones } from "../../src/lowvis/studio/skin-pose.js";
 import { LOOKS } from "../../src/lowvis/looks/index.js";
 import { JOINTS } from "../../src/lowvis/rig17.js";

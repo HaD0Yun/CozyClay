@@ -64,7 +64,6 @@ import { AppContext, createAppContext } from "./app-context.js";
 
 import { drawPlanDiagram } from "./plan-diagram.js"; import { planZoomLabel } from "./kernel/camera-kernel.js";
 import { placementAt } from "./kernel/camera-kernel.js";
-import { placeProxyFigure } from "./proxy-figure-parts.js";
 import { autoColorHex, loadAutoColor } from "./auto-color.js";
 import { readStoredGridView, writeStoredGridView } from "./grid-view.js";
 import { FinishSetting, useToonLook } from "./stage-finish-view.jsx";
@@ -98,7 +97,7 @@ import { subscribeToSceneDocuments, subscribeToScenePlayback } from "./workflow/
 import {
 	decodeMask,
 } from "./matte.js";
-import { hostStagePicturesBusy, useHostStagePictures } from "./host-stage-pictures.js"; import { hostStageVideoBusy, useHostStageVideo } from "./host-stage-video.js"; import { createMatteEditor } from "./matte-editor.js"; import { characterName, promptDescription } from "./character-name.js"; import { promptSubjects } from "./prompt-cast.js";
+import { hostStagePicturesBusy, useHostStagePictures } from "./host-stage-pictures.js"; import { hostStageVideoBusy, useHostStageVideo } from "./host-stage-video.js"; import { createMatteEditor } from "./matte-editor.js"; import { characterName, promptDescription } from "./character-name.js"; import { PART_COLOURS, promptSubjects } from "./kernel/cast-kernel.js";
 import {
 	SCENES_VERSION,
 	activeSceneIndex,
@@ -146,13 +145,11 @@ import { exportOutput } from "./export-frame-size.js";
 import { startExportAttempt } from "./export-attempt.js";
 import { characterCapabilities, capabilityRefusal, proxyFigureBounds } from "./character-kind.js";
 import { STARTER_SCENES, resolveSceneParam } from "./starter-scenes.js";
-import { PART_COLOURS } from "./part-colours.js";
 import {
 	DEFAULT_POSE,
 	applyHipsOffset,
 	applyPose,
 } from "./poses.js";
-import { warmPoseThumbnails } from "./posestudio.jsx";
 import { STORYBOARD_FONT, storyboardCaption, storyboardLine } from "./shell/storyboard-caption.js";
 
 import { ikKeyframes } from "./kernel/motion-kernel.js";
@@ -211,7 +208,7 @@ import {
 	shotIndexAtFrame,
 } from "./kernel/camera-kernel.js";
 import { FIGURE, bodyScale, lookBody } from "./lowvis/studio/figure.js";
-import { TRACK_RIG } from "./lowvis/studio/take.js";
+import { TRACK_RIG } from "./kernel/lowvis-kernel.js";
 import { LOWVIS_ID, installClip } from "./lowvis/studio/install.js";
 import { attachFrameAt } from "./effects/attach-history.js";
 import { clipFrame, loadLowvisClip } from "./lowvis/studio/clip-load.js";
@@ -3314,9 +3311,6 @@ export default function App() {
 	useEffect(() => {
 		if (startupWarmed.current) return;
 		startupWarmed.current = true;
-		// Parse the thumbnail rigs during startup idle so the first pose-studio
-		// open starts rendering immediately instead of paying a 100ms+ FBX parse.
-		warmPoseThumbnails();
 		if (startupCreatedScene) track("scene:created", { scene_source: "startup" });
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);

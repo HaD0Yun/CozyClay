@@ -7,7 +7,7 @@ import { readStudioFunction } from './bus/verify-domain-modules.mjs';
 import { createShotSubjectSampler } from '../src/camera-direction.js';
 import { subjectsCenter } from '../src/shot-subjects.js';
 import { composePrompt, deriveShot, SUBJECT_HEIGHT_M, CUSTOM_MOVE } from '../src/shot.js';
-import { promptSubjects } from '../src/prompt-cast.js';
+import { promptSubjects } from '../src/kernel/cast-kernel.js';
 import { promptDescription } from '../src/character-name.js';
 import { resolveOverShot, heldReport } from '../src/commands/shot-held.js';
 import { compileSpec } from '../src/motion3/pipeline.js';

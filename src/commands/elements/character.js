@@ -1,7 +1,7 @@
 import { createCharacterEntry } from '../../scenes.js';
 import { STUDIO_ELEMENTS } from '../../studio-elements.js';
 import { registerElementKind } from '../elements.js';
-import { readCastTakes } from './take-read.js';
+import { readCastTakes } from '../../kernel/cast-kernel.js';
 
 const elements = STUDIO_ELEMENTS.filter(row => row.path.startsWith('character.')).map(row => {
   const { min, max, gizmo, ...element } = row;

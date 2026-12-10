@@ -15,7 +15,7 @@ import { INDEX as J } from "../../src/lowvis/rig17.js";
 import { measure } from "../../src/lowvis/pi/measure.mjs";
 import { serializeClip } from "../../src/lowvis/clip.js";
 import { contactLine, contactsOf, frameOf, gapLine, gapsOf, probesOf } from "../../src/lowvis/studio/contacts.js";
-import { attachOf } from "../../src/lowvis/studio/attach.js";
+import { attachOf } from "../../src/kernel/lowvis-kernel.js";
 import { rememberBoxes, turnFitView } from "../../bin/agent/motion-fit.mjs";
 import { LOOK_SOLIDS } from "../../src/lowvis/looks/solids.js";
 
