@@ -628,8 +628,7 @@ export function useCast(appContext) {
 		const target = state.targets.get(targetId);
 		return { character: state.characters.find(c => c.id === targetId), fullMotion: appContext.shared.motionFullRef.current.get(targetId),
 			ikState: { ...createIkState(), keys: copyMotionKeys(target?.ikState?.keys ?? new Map()), tracked: new Set(target?.ikState?.tracked ?? []) },
-			frameCount: state.frameCount, committedIkEdits: targetId === appContext.shared.loadedLayerCharRef.current ? appContext.shared.committedIkEdits : [],
-			renderer: target?.rig ? appContext.shared.snapshotExportRig(target.rig) : null };
+			frameCount: state.frameCount, committedIkEdits: targetId === appContext.shared.loadedLayerCharRef.current ? appContext.shared.committedIkEdits : [] };
 	}
 	function removeLegacyRootWaypoint() {
 		// The first character is the sole frame-zero root start. Drop any legacy seeded

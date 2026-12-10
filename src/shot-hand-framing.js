@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { placeShotCamera } from "./kernel/bind/camera.js";
 
 // A hand framing the shot camera (a fly or orbit drag, a wheel notch, a typed value) moves the camera first and asks
 // the bus to keep the framing after. While an agent turn holds the scene the bus refuses it; the framing is then not
@@ -7,16 +8,14 @@ import { useEffect, useRef } from "react";
 
 function shotPose(shared) {
 	const cam = shared.shotCamRef.current, look = shared.look.current;
-	return cam && { position: cam.position.clone(), yaw: look.yaw, pitch: look.pitch, roll: look.roll ?? 0, fov: cam.fov };
+	return cam && { position: { ...cam.position }, yaw: look.yaw, pitch: look.pitch, roll: look.roll ?? 0, fov: cam.fov };
 }
 
 function restoreShotPose(shared, pose) {
 	const cam = shared.shotCamRef.current;
 	if (!pose || !cam) return null;
-	cam.position.copy(pose.position);
 	Object.assign(shared.look.current, { yaw: pose.yaw, pitch: pose.pitch, roll: pose.roll });
-	cam.rotation.order = "YXZ"; cam.rotation.set(pose.pitch, pose.yaw, pose.roll);
-	if (cam.fov !== pose.fov) { cam.fov = pose.fov; cam.updateProjectionMatrix(); }
+	placeShotCamera({ position: pose.position, pitch: pose.pitch, yaw: pose.yaw, roll: pose.roll, fov: pose.fov });
 	return null;
 }
 

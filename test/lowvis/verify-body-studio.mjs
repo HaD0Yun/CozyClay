@@ -17,7 +17,6 @@ import { JOINTS, JOINT_COUNT, REST } from "../../src/lowvis/rig17.js";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
 import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
-import { followBones } from "../../src/lowvis/studio/skin-pose.js";
 import { LOOKS, sizedLook } from "../../src/lowvis/looks/index.js";
 import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";
 import { placedTake, rawOut } from "../../src/motion-v4/track/literal.js";
@@ -194,26 +193,14 @@ function harness({ clip, describe = DESCRIBE }) {
 	console.log("ok motion tool: bodies and bodiesSet in the answer; a `bodiesSet ...` progress line only when the install set a scale or a tint");
 }
 
-// --- the block figure: as large as the character, in its tint ---
+// --- the block figure of the viewer: where the clip has its joints ---
 {
-	const s = 0.5, bones = JOINTS.map((name, j) => { const bone = new THREE.Object3D(); bone.name = name; bone.position.set(REST[j][0] * s + 2, REST[j][1] * s, REST[j][2] * s - 1); return bone; });
-	const scene = new THREE.Scene(), body = LOOKS.block({ tint: "#c9b7a4", colour: "#112233" });
-	scene.add(...bones, body.object3D);
-	const undo = followBones(body, bones, s), at = new THREE.Vector3(), size = new THREE.Vector3();
-	scene.updateMatrixWorld();
-	body.object3D.children.forEach((joint, j) => assert.ok(joint.getWorldPosition(at).distanceTo(bones[j].position) < 1e-6, `${JOINTS[j]} of the figure is on its bone`));
-	const tall = new THREE.Box3().setFromObject(body.object3D).getSize(size).y, full = new THREE.Box3().setFromObject(LOOKS.block({}).object3D).getSize(size).y;
-	assert.ok(Math.abs(tall / full - s) < 0.01, `the figure is ${s} times as tall (${tall.toFixed(3)} m of ${full.toFixed(3)} m)`);
-	const colours = look => { const set = new Set(); look.object3D.traverse(node => { if (node.isMesh) set.add(node.material.color.getHexString()); }); return set; };
-	assert.ok(colours(body).has("112233"), "its body has the character's tint");
-	assert.ok(!colours(LOOKS.block({ tint: "#112233" })).has("112233"), "a character with no tint of its own keeps the blockout grey (leaning toward the default tint)");
-	undo();
-	assert.equal(body.object3D.scale.x, 1, "undo gives the look its own size back");
+	const at = new THREE.Vector3();
 	// the viewer's look of a clip character: the same, from the clip's arrays
 	const look = sizedLook(LOOKS.block({ colour: CLIP.characters[0].tint }), CLIP.characters[0].scale), c = CLIP.characters[0];
 	look.setPose(c.pos, c.quat, 30);
 	look.object3D.updateMatrixWorld(true);
 	look.object3D.children.forEach((joint, j) => assert.ok(joint.getWorldPosition(at).distanceTo(new THREE.Vector3(...c.pos.slice((30 * JOINT_COUNT + j) * 3, (30 * JOINT_COUNT + j) * 3 + 3))) < 1e-5, `${JOINTS[j]} of the viewer's figure is where the clip has it`));
-	console.log(`ok block figure: on its bones at scale ${s}, ${tall.toFixed(2)} m tall, in the character's tint`);
+	console.log("ok block figure: the viewer's figure stands where the clip has its joints");
 }
 console.log("PASS verify-body-studio");

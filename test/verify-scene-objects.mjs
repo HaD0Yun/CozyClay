@@ -6,7 +6,6 @@ import { retireObjectKind } from "../src/retired-kinds.js";
 import { readSceneDocument } from "../src/scenes.js";
 
 let failures = 0;
-const propsSource = readFileSync(new URL("../src/props.jsx", import.meta.url), "utf8");
 function expect(name, condition, detail = "") {
 	console.log(`${condition ? "PASS" : "FAIL"} ${name}${condition ? "" : ` — ${detail}`}`);
 	if (!condition) failures += 1;
@@ -55,7 +54,6 @@ expect("unknown object removal is ignored", removeSceneObject(objects, "missing"
 expect("catalogue offers the Unity primitive set", ["cube", "sphere", "capsule", "cylinder", "cone", "plane"].every((kind) => OBJECT_LIBRARY.some((entry) => entry.kind === kind)));
 expect("the retired set pieces are gone from the catalogue and the menu", ["car", "small-plane", "chair"].every((kind) => !OBJECT_MENU_ENTRIES.some((entry) => entry.kind === kind) && createSceneObject(kind, []) === null));
 expect("no Set pieces group is left", !OBJECT_MENU_ENTRIES.some((entry) => entry.group === "Set pieces"));
-expect("the renderer no longer draws the retired kinds", !/"car"|"small-plane"|"chair"/.test(propsSource));
 expect("every catalogue entry carries a footprint and a height", OBJECT_LIBRARY.every((entry) => entry.footprint.width > 0 && entry.footprint.depth > 0 && entry.height >= 0));
 
 const cube = createSceneObject("cube", []);
@@ -434,16 +432,6 @@ expect(
 	updateSceneObject([sofa], sofa.id, { assetId: "" })[0] === sofa &&
 		updateSceneObject([sofa], sofa.id, { assetId: sofa.assetId })[0] === sofa,
 );
-// The card is alpha-cut, so it still writes depth; its edge is smoothed by MSAA
-// coverage rather than a hard per-pixel threshold, and it is never blended.
-const cutoutRenderer = propsSource.slice(propsSource.indexOf("function Cutout"), propsSource.indexOf("const PRIMITIVE_KINDS"));
-const cutoutMaterial = cutoutRenderer.slice(cutoutRenderer.indexOf("<meshStandardMaterial"), cutoutRenderer.indexOf("</mesh>"));
-expect(
-	"the cutout card is alpha-cut with a coverage-smoothed edge",
-	/alphaToCoverage=\{!!texture\}/.test(cutoutRenderer) && /alphaTest=\{texture \? 0\.15 : 0\}/.test(cutoutRenderer),
-	cutoutMaterial,
-);
-expect("the cutout card is not a transparent blend", !cutoutRenderer.includes("transparent"), cutoutMaterial);
 const cutoutTrip = loadScene(serializeScene([sofa]));
 expect(
 	"a cutout survives a storage round trip",

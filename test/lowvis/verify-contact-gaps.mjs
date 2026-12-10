@@ -12,7 +12,6 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import * as THREE from "three";
-import { buildSculptGroup } from "../../src/sculpt-geometry.js";
 import { contactGaps } from "./drawn-measures.mjs";
 import { auxOf, contactsOf, gapLine, gapsOf, probesOf } from "../../src/lowvis/studio/contacts.js";
 import { turnMotionDoor } from "../../bin/agent/motion-door.mjs";
@@ -21,6 +20,12 @@ import { addStandIn, installClip, standInOf } from "../../src/lowvis/studio/inst
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { part, prop, recipe, scriptedWriter, stage, studioEditor, tick, written } from "./studio-draft-harness.mjs";
 
+/** A sculpt of this test's recipes as drawn: every part is an unturned box (roundness 0) of its size at its place. */
+function boxSculpt(recipe) {
+	const group = new THREE.Group();
+	for (const p of recipe.parts) group.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(...p.size), new THREE.MeshStandardMaterial()), { name: p.id }).translateX(p.position[0]).translateY(p.position[1]).translateZ(p.position[2]));
+	return group;
+}
 /** The stage as the Studio draws it: one group per shown record at its base pivot, turn and scale (a sculpt: its recipe). */
 function drawn(rows) {
 	const scene = new THREE.Scene();
@@ -31,7 +36,7 @@ function drawn(rows) {
 		group.position.set(row.x, row.y ?? 0, row.z);
 		group.rotation.set(((row.rotX ?? 0) * Math.PI) / 180, ((row.rot ?? 0) * Math.PI) / 180, ((row.rotZ ?? 0) * Math.PI) / 180);
 		group.scale.set(row.scaleX ?? 1, row.scaleY ?? 1, row.scaleZ ?? 1);
-		group.add(row.renderer === "sculpt" ? buildSculptGroup(row.recipe) : new THREE.Mesh(new THREE.BoxGeometry(row.footprint.width, row.height, row.footprint.depth).translate(0, row.height / 2, 0)));
+		group.add(row.renderer === "sculpt" ? boxSculpt(row.recipe) : new THREE.Mesh(new THREE.BoxGeometry(row.footprint.width, row.height, row.footprint.depth).translate(0, row.height / 2, 0)));
 		scene.add(group);
 	}
 	return scene;

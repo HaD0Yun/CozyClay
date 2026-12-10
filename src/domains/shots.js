@@ -10,7 +10,7 @@ import { frameDraft } from '../studio-agent-commands.js';
 import { StudioProtocolError } from '../studio-agent-protocol.js'; import { settleUiRefusal } from './ui-refusal.js';
 import { createShotAuthoringDocument, readShotAuthoring, readShotAuthoringDocument, SHOT_AUTHORING_KEY,
   SHOT_AUTHORING_LEGACY_KEYS, SHOT_AUTHORING_QUARANTINE_KEY } from '../shot-authoring.js';
-import { shotIndexAtFrame, shotWithLens } from '../kernel/bind/camera.js'; import { useShotHandFraming } from '../shot-hand-framing.js';
+import { placeShotCamera, shotIndexAtFrame, shotWithLens } from '../kernel/bind/camera.js'; import { useShotHandFraming } from '../shot-hand-framing.js';
 import { subjectsCenter } from '../shot-subjects.js';
 import { createCameraBlock, updateCameraBlock } from '../camera-block.js';
 import { followFramingFromCamera, craneHeightAt, buildRail, simplifyStroke } from '../camera-follow.js';
@@ -55,11 +55,7 @@ function createShotsDomain(appContext, initial = {}) {
     const angles = aimAt(camera.position, camera.lookAt), shared = appContext.shared;
     Object.assign(shared.look.current, { yaw: angles.yaw, pitch: angles.pitch, roll: 0 });
     shared.shotCameraPosRef.current = { ...camera.position };
-    const mounted = shared.shotCamRef.current;
-    if (mounted) {
-      mounted.position.copy(camera.position); mounted.rotation.order = 'YXZ';
-      mounted.rotation.set(angles.pitch, angles.yaw, 0); mounted.fov = fovDeg; mounted.updateProjectionMatrix();
-    }
+    placeShotCamera({ position: camera.position, pitch: angles.pitch, yaw: angles.yaw, roll: 0, fov: fovDeg });
     shared.manualCameraOverrideRef.current = manual;
     shared.setCameraPos(camera.position);
     appContext.patchLive({ camera: camera.position, studioCamera: camera });

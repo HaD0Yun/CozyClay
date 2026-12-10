@@ -1,3 +1,5 @@
+// Test fixture: the light and glow placement the three.js stage did per frame (formerly src/object-glow.js), kept only to build
+// three.js scenes for the light facts tests. The page draws with the kernel (cc-view scene_light_place.rs, object_glow.rs).
 /**
  * Glow: a record that gives off light of its own, drawn in one pass.
  *

@@ -39,8 +39,6 @@ export {
 
 export * from "./stage-attach-frames.js";
 
-export { Character, PlaybackCharacter } from "./stage-characters.jsx";
-
 export {
 	TIMELINE_FPS,
 	DEFAULT_DURATION_S,

@@ -15,7 +15,6 @@ const app = ["../src/App.jsx", "../src/shell/TopBar.jsx", "../src/shell/MenuBar.
 	+ readFileSync(new URL("../src/stage-startup-defaults.js", import.meta.url), "utf8");
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-const room = readFileSync(new URL("../src/room.jsx", import.meta.url), "utf8");
 // The tuned rig's numbers and the stage colours live in the stage look (stage.lighting).
 const look = readFileSync(new URL("../src/stage-lighting.js", import.meta.url), "utf8");
 const theme = readFileSync(new URL("../src/theme.js", import.meta.url), "utf8");
@@ -36,21 +35,13 @@ expect("new installs start in light mode", theme.includes('export const DEFAULT_
 // The stage is the grey workbench (editor, preview, exports), dark or light
 // with the UI theme; grid view only trades the deck for the reference grid.
 expect("Character uses white clay", app.includes('const CLAY = "#ffffff"'));
-expect("Room uses a grey deck a step above the sky", room.includes('const FLOOR = "#5b5d63"'));
-// The walls are gone on purpose: the set is an open deck, so a shot can stage a
-// run or a chase without meeting a corner. These assert their ABSENCE, which is
-// what would regress if a wall were ever reintroduced by accident.
-expect("the stage has no walls", !room.includes("BACK_WALL") && !room.includes("SIDE_WALL") && !room.includes("Skirting"));
-expect("the deck is large enough to read as open", room.includes("export const STAGE_SIZE = 500"));
-expect("Room has no ceiling plane", !room.includes("function Ceiling") && !room.includes("SHOT_LAYER"));
 expect(
 	"Studio uses directional high-key toon lighting",
 	// The key is user-movable now: the tuned rig survives as the keyLight
 	// DEFAULTS, so an untouched stage still renders the same high-key look.
 	// grid view may swap in the neutral studio rig; the clay values stay the default arm
 	// stage.lighting's studio default carries it (test/bus/verify-stage-lighting.mjs pins the numbers)
-	room.includes("<hemisphereLight args={[look.hemi.sky, look.hemi.ground, 0.9]}") &&
-		look.includes('ground: neutral ? "#3a3d42" : lightTheme ? "#d6d8de" : l.hemiGround') &&
+	look.includes('ground: neutral ? "#3a3d42" : lightTheme ? "#d6d8de" : l.hemiGround') &&
 		look.includes('hemiSky: "#ffffff", hemiGround: "#5a5d64"') &&
 		look.includes("(neutral ? 0.34 : lightTheme ? 0.32 : 0.18)") &&
 		// the key colour is now the user's warmth dial (or an explicit colour),

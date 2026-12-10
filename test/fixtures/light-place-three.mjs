@@ -1,3 +1,5 @@
+// Test fixture: the light and glow placement the three.js stage did per frame (formerly src/scene-light-place.js), kept only to build
+// three.js scenes for the light facts tests. The page draws with the kernel (cc-view scene_light_place.rs, object_glow.rs).
 /**
  * The per-frame half of practical lights and glow, kept free of React so the
  * place pass can be exercised in Node: SceneObject calls `placeObjectLook`
@@ -7,9 +9,9 @@
  */
 
 import * as THREE from "three";
-import { LIGHT_INTENSITY_SCALE, flickerAt } from "./object-look.js";
-import { trackLevel } from "./kernel/camera-kernel.js";
-import { hasGlow, placeObjectGlow } from "./object-glow.js";
+import { LIGHT_INTENSITY_SCALE, flickerAt } from "../../src/object-look.js";
+import { trackLevel } from "../../src/kernel/camera-kernel.js";
+import { hasGlow, placeObjectGlow } from "./object-glow-three.mjs";
 
 const DEG = Math.PI / 180;
 /** A shadow camera's far plane when the light has no range of its own. */

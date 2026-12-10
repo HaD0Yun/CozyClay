@@ -717,3 +717,16 @@ and the session's fly frames have no delta), the framing commit a look-through f
   the legend on 597. The 14 others: 11 where a figure playing a take has other posed bounds than the page's rig (the
   sight line ends elsewhere, or the share hidden crosses one half), 3 where the page kept the cast of the document
   before (it drew a person the document does not have).
+
+## The hidden three.js rig removed (lane tr-rig, round 024h3)
+
+- The page no longer mounts the hidden three.js rig (`src/viewport-three-mount.js` and the 28 files only it reached:
+  props, room, stage sky and lights, the characters and their skins, the capture and camera rigs, sculpt geometry,
+  material looks, effects, imported meshes and rigs). The kernel view already drew all of it.
+- Its readers moved to the kernel: `rigs` holds `src/kernel/rig-kernel.js` `castRig(id, model)` records
+  (`{ id, model, skeleton }`, the kernel's skeleton of the model; an imported character's adapted rig registered
+  first), reported once per model or scene load as the mounted character reported its clone, so the rig-ready mark
+  and the waits keep working. The shot camera is the viewport session's (`src/kernel/bind/camera.js` `shotCamera()`
+  over `shotLook`, written by `placeShotCamera()` over `shotShow`). A carried prop's frame is `measure.attach`; where a
+  prop is drawn is the new `measure.world` (cc-measure page.rs `object_world`: the matrixWorld of the group marked
+  `sceneObjectId` in cc-view's `graph_at` at the session's playhead, props.jsx SceneObject `world()`).

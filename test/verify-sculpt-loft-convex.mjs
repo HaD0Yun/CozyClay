@@ -5,8 +5,7 @@
 // mirror is a true reflection, and the silhouette compare keeps a waist.
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBounds } from "../src/sculpt-recipe.js";
-import { buildSculptGroup, disposeSculptGroup, sculptPartGeometry } from "../src/sculpt-geometry.js";
+import { normalizeSculptRecipe, patchSculptRecipe } from "../src/sculpt-recipe.js";
 import { SCULPT_SHAPE_SPECS } from "../src/sculpt-shapes.js";
 import { sculptViewPolygons } from "../src/sculpt-compare.js";
 import { loftRings } from "../src/sculpt-loft-rings.js";
@@ -47,23 +46,6 @@ function signedVolume(geometry) {
 }
 
 /** Every vertex inside ±size/2, a unit normal and a finite uv on each, and an outward winding. */
-function assertSound(part, label = part.id) {
-	const geometry = sculptPartGeometry(part);
-	const position = geometry.getAttribute("position"), normal = geometry.getAttribute("normal"), uv = geometry.getAttribute("uv");
-	assert.ok(normal && uv, `${label}: normal and uv attributes`);
-	for (let i = 0; i < position.count; i += 1) {
-		for (let axis = 0; axis < 3; axis += 1) {
-			const value = position.getComponent(i, axis), half = part.size[axis] / 2;
-			assert.ok(Math.abs(value) <= half + 1e-6, `${label}: vertex ${i} ${"xyz"[axis]} ${value} outside ±${half}`);
-		}
-		const n = new THREE.Vector3().fromBufferAttribute(normal, i);
-		assert.ok(Math.abs(n.length() - 1) < 1e-3, `${label}: normal ${i} is unit (${n.length()})`);
-		assert.ok(Number.isFinite(uv.getX(i)) && Number.isFinite(uv.getY(i)), `${label}: uv ${i} is finite`);
-	}
-	assert.ok(signedVolume(geometry) > 0, `${label}: faces wind outward`);
-	geometry.dispose();
-}
-
 function seeded(seed) {
 	let state = seed;
 	return () => {
@@ -130,48 +112,6 @@ await check("a convex that cannot be drawn is refused with the field's path", ()
 
 /* ----------------------------------------------------------- geometry ---- */
 
-await check("every loft and convex vertex stays inside its size, with unit normals, uvs and outward faces", () => {
-	const random = seeded(12345);
-	const between = (min, max) => min + (max - min) * random();
-	for (let n = 0; n < 120; n += 1) {
-		const count = 2 + Math.floor(random() * 5);
-		const sections = Array.from({ length: count }, (_, k) => {
-			const y = k / (count - 1);
-			if (random() < 0.5) {
-				const w = between(0.05, 1), d = between(0.05, 1);
-				return { y, w, d, x: between(-1, 1) * (0.5 - w / 2), z: between(-1, 1) * (0.5 - d / 2), roundness: random() };
-			}
-			// a star-shaped outline that reaches the box's sides
-			const corners = 3 + Math.floor(random() * 22);
-			const points = Array.from({ length: corners }, (_, i) => {
-				const angle = (i / corners) * 2 * Math.PI, radius = between(0.25, 0.75);
-				return [Math.max(-0.5, Math.min(0.5, Math.cos(angle) * radius)), Math.max(-0.5, Math.min(0.5, Math.sin(angle) * radius))];
-			});
-			return { y, points: random() < 0.5 ? points : points.reverse() };
-		});
-		assertSound(onePart(loft({ size: [between(0.05, 3), between(0.05, 3), between(0.05, 3)], sections, smooth: random() < 0.7 })), `loft #${n}`);
-	}
-	for (let seed = 0; seed < 60; seed += 1) {
-		assertSound(onePart(rock({ seed, facetCount: 6 + (seed % 35), facets: seed % 3 !== 0, size: [between(0.01, 2), between(0.01, 2), between(0.01, 2)] })), `rock #${seed}`);
-		const points = Array.from({ length: 4 + (seed % 45) }, () => [between(-0.5, 0.5), between(-0.5, 0.5), between(-0.5, 0.5)]);
-		assertSound(onePart(rock({ seed: undefined, points, facets: seed % 2 === 0 })), `points #${seed}`);
-	}
-});
-
-await check("a smooth loft draws the extents it declares: the spline is fitted, not clipped", () => {
-	const square = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
-	const part = onePart(loft({ size: [0.6, 1, 0.4], sections: [{ y: 0, points: square }, { y: 0.5, w: 0.3, d: 0.3, roundness: 1 }, { y: 1, points: square }] }));
-	const geometry = sculptPartGeometry(part);
-	geometry.computeBoundingBox();
-	const { min, max } = geometry.boundingBox;
-	for (const [value, expected] of [[max.x, 0.3], [min.x, -0.3], [max.y, 0.5], [min.y, -0.5], [max.z, 0.2], [min.z, -0.2]]) {
-		assert.ok(Math.abs(value - expected) < 1e-6, `${value} reaches ${expected}`);
-	}
-	// The waist between the wide ends is drawn narrow: the cubic in y does not bulge.
-	const waist = loftRings(part).rings.filter((ring) => Math.abs(ring[0][1]) < 1e-9)[0];
-	assert.ok(Math.max(...waist.map(([x]) => Math.abs(x))) <= 0.3 * 0.3 + 1e-9, "the waist ring is the 0.3-wide circle");
-});
-
 await check("sections with different counts and windings skin without a twist", () => {
 	const circle = Array.from({ length: 24 }, (_, i) => [0.5 * Math.cos((i / 24) * 2 * Math.PI), 0.5 * Math.sin((i / 24) * 2 * Math.PI)]);
 	const square = [[-0.5, -0.5], [-0.5, 0.5], [0.5, 0.5], [0.5, -0.5]];
@@ -196,55 +136,7 @@ await check("a square base meets a thin ridge side to side, so a wedge roof's ga
 	for (const [j] of onSide) assert.ok(Math.abs(rings[1][j][0] - 0.45) < 1e-9, `column ${j} rises to the ridge's end, not its middle (x ${rings[1][j][0]})`);
 });
 
-await check("a seed is the same rock every time; the rock fills its box with about facetCount facets", () => {
-	const positions = (part) => Array.from(sculptPartGeometry(onePart(part)).getAttribute("position").array);
-	assert.deepEqual(positions(rock()), positions(rock()));
-	assert.notDeepEqual(positions(rock()), positions(rock({ seed: 8 })));
-	for (const facetCount of [6, 7, 16, 25, 40]) {
-		const geometry = sculptPartGeometry(onePart(rock({ facetCount })));
-		assert.equal(geometry.getAttribute("position").count / 3, facetCount - (facetCount % 2), `facetCount ${facetCount}`);
-		geometry.computeBoundingBox();
-		const { min, max } = geometry.boundingBox;
-		assert.ok([max.x - 0.6, min.x + 0.6, max.y - 0.4, min.y + 0.4, max.z - 0.5, min.z + 0.5].every((gap) => Math.abs(gap) < 1e-6), `touches all six sides: ${JSON.stringify(geometry.boundingBox)}`);
-	}
-	const flat = sculptPartGeometry(onePart(rock()));
-	const smooth = sculptPartGeometry(onePart(rock({ facets: false })));
-	assert.deepEqual(Array.from(flat.getAttribute("position").array), Array.from(smooth.getAttribute("position").array));
-	assert.notDeepEqual(Array.from(flat.getAttribute("normal").array), Array.from(smooth.getAttribute("normal").array), "facets: false smooths the normals");
-});
-
 /* -------------------------------------------------------------- mirror ---- */
-
-await check("a mirrored loft and a mirrored rock are reflections, not copies", () => {
-	const outline = [[0.1, -0.5], [0.5, -0.2], [0.4, 0.5], [-0.5, 0.3]];
-	const recipe = accepted({
-		parts: [
-			loft({ position: [0.4, 0, 0], mirror: true, sections: [{ y: 0, points: outline }, { y: 1, w: 0.4, d: 0.6, x: 0.3, z: -0.1 }] }),
-			rock({ position: [1, 0, 0], mirror: true }),
-		],
-	});
-	const byId = new Map(expandSculptParts(recipe).map((part) => [part.id, part]));
-	const vertexSet = (part, flip) => {
-		const position = sculptPartGeometry(part).getAttribute("position");
-		const keys = new Set();
-		for (let i = 0; i < position.count; i += 1) keys.add([position.getX(i) * flip, position.getY(i), position.getZ(i)].map((v) => v.toFixed(4)).join(","));
-		return keys;
-	};
-	for (const id of ["l", "r"]) {
-		const original = byId.get(id), copy = byId.get(`${id}.mirror`);
-		assertSound(copy);
-		const a = sculptPartGeometry(original), b = sculptPartGeometry(copy);
-		a.computeBoundingBox();
-		b.computeBoundingBox();
-		assert.ok(Math.abs(a.boundingBox.max.x + b.boundingBox.min.x) < 1e-3 && Math.abs(a.boundingBox.min.x + b.boundingBox.max.x) < 1e-3, `${id}: x range flips`);
-		assert.ok(Math.abs(signedVolume(a) - signedVolume(b)) < 1e-3 * Math.abs(signedVolume(a)), `${id}: same volume`);
-	}
-	assert.deepEqual(vertexSet(byId.get("r.mirror"), 1), vertexSet(byId.get("r"), -1), "the rock's copy is its exact reflection");
-	assert.equal("seed" in byId.get("r.mirror"), false);
-	assert.deepEqual(byId.get("l.mirror").sections[1], { y: 1, w: 0.4, d: 0.6, x: -0.3, z: -0.1, roundness: 0.25 });
-	assert.deepEqual(byId.get("l.mirror").sections[0].points, outline.map(([x, z]) => [-x || 0, z]).reverse());
-	assert.deepEqual(recipe.parts[0].sections[0].points, outline, "the stored recipe is untouched");
-});
 
 /* ------------------------------------------------------------- compare ---- */
 
@@ -277,24 +169,6 @@ await check("a patch can swap a seeded rock for points, and a blob for a loft", 
 	assert.equal(lofted.ok, true, lofted.error);
 	assert.equal("roundness" in lofted.recipe.parts[1], false, "the blob's roundness is dropped");
 	assert.equal(patchSculptRecipe(base, [{ set: "b", shape: "loft" }]).path, "parts[b].sections");
-});
-
-await check("a built recipe of lofts and rocks fits its stored bounds", () => {
-	const recipe = accepted({
-		parts: [
-			loft({ size: [0.8, 1.8, 0.6], position: [0, 0.3, 0], rotation: [-90, 0, 0], sections: [{ y: 0, w: 0.9, d: 0.45, z: -0.27 }, { y: 0.4, w: 0.85, d: 1 }, { y: 0.75, w: 0.85, d: 1 }, { y: 1, w: 0.9, d: 0.4, z: -0.3 }] }),
-			rock({ position: [1, 0.4, 0.2], rotation: [10, 30, -20], mirror: true }),
-		],
-	});
-	const group = buildSculptGroup(recipe);
-	group.updateMatrixWorld(true);
-	const drawn = new THREE.Box3().setFromObject(group);
-	const { min, max } = sculptBounds(recipe);
-	for (const [i, key] of ["x", "y", "z"].entries()) {
-		assert.ok(drawn.min[key] >= min[i] - 1e-3 && drawn.max[key] <= max[i] + 1e-3, `${key}: drawn ${drawn.min[key]}..${drawn.max[key]} vs ${min[i]}..${max[i]}`);
-	}
-	assert.deepEqual(group.children.map((mesh) => mesh.name), ["l", "r", "r.mirror"]);
-	disposeSculptGroup(group);
 });
 
 if (failures) {

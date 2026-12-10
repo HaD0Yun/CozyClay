@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { normalizeObjectLight, withShadowCapWarnings } from "../../src/object-look.js";
 import { createSceneObject } from "../../src/kernel/doc-store.js";
-import { aimAtFor, placeObjectLook } from "../../src/scene-light-place.js";
+import { aimAtFor, placeObjectLook } from "../fixtures/light-place-three.mjs";
 import { stageLightFacts } from "../../src/stage-light-facts.js";
 import { lightingChecks } from "../../src/studio-lighting-check.js";
 import { setStageScene } from "../../src/stage-scene-ref.js";

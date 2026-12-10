@@ -19,7 +19,6 @@ import {
 } from "react";
 import * as THREE from "three";
 
-import { restorePlaybackBones, snapshotPlaybackBones } from "./motion/rig-snapshot.js";
 
 import { aimAt, forwardFrom } from "./kernel/camera-kernel.js";
 import { useCameraPerformance } from "./use-rail-recording.jsx";
@@ -62,11 +61,10 @@ import { createStudioAppActions } from "./commands/index.js";
 import { createStudioAppBinding } from "./studio-app-binding.js";
 import { AppContext, createAppContext } from "./app-context.js";
 
+import { loadAutoColor } from "./auto-color.js";
 import { drawPlanDiagram } from "./plan-diagram.js"; import { planZoomLabel } from "./kernel/camera-kernel.js";
 import { placementAt } from "./kernel/camera-kernel.js";
-import { autoColorHex, loadAutoColor } from "./auto-color.js";
 import { readStoredGridView, writeStoredGridView } from "./grid-view.js";
-import { useUiTheme } from "./theme.js";
 
 import { createDocumentMirrors } from "./document-mirrors.js";
 import { buildRail } from "./camera-follow.js";
@@ -169,7 +167,10 @@ import {
 } from "./shot.js";
 import { captureFraming, classifyMove, moveSequenceSlate, moveSequencePhrase } from "./kernel/camera-kernel.js";
 import { sampleAt } from "./sample-at.js"; import { createCameraReadout } from "./camera-readout.js";
-import { loadHumanKernel, loadKernelExport, loadKernelView, loadThreeMount } from "./kernel/bind/app.js";
+import { loadHumanKernel, loadKernelExport, loadKernelView } from "./kernel/bind/app.js";
+import { placeShotCamera, shotCamera } from "./kernel/bind/camera.js";
+import { castRig } from "./kernel/rig-kernel.js";
+import { isImportedCharacter } from "./character-rig.js";
 import { characterRowExists, characterRowId, parseRigNodeId } from "./hierarchy-model.js";
 import { timelineContentExtent } from "./timeline-extent.js";
 import {
@@ -193,9 +194,7 @@ const SHOT_CAMERA_NEAR = 0.1;
 /** The toon look setting's key in the browser's storage. */
 const TOON_LOOK_KEY = "cozyclay.toon-look.v1";
 import { PLATE_PASS, depthRangeOverFrames, depthSoftener, depthStill, passFileName, surveyedDepthPlate } from "./kernel/stage-kernel.js";
-import { ObjectCarrier, SetProps } from "./props.jsx";
 import { WORLD } from "./world-scale.js";
-import { isSlab, SLAB_LOOK } from "./scene-form.js";
 import { withTops } from "./lowvis/studio/tops.js";
 import { contactGaps } from "./lowvis/studio/gaps.js";
 
@@ -213,7 +212,7 @@ import { clipFrame, loadLowvisClip } from "./lowvis/studio/clip-load.js";
 import { usePlaybackSubjectPosition } from "./motion/playback-subject.js";
 import { studioBusy } from "./studio-busy.js";
 import { installBoxPersonProbe } from "./box-person-probe.js"; import { measureKernel } from "./kernel/measure-kernel.js"; import { kernelLinkEvent, kernelLinkHandlers, loadBoxKernel } from "./kernel/kernel-link.js";
-import { DEFAULT_CAMERA_POSITION, DEFAULT_DURATION_S, GIZMO_HOTKEYS, OBJECT_DELETE_UNDO_MS, RIG_HIERARCHY_FOCUS, SHOT_ASPECT_PRESETS, TIMELINE_FPS, WORKSPACE_LAYOUT_KEY, attachFrameMatrix, PlaybackCharacter, defaultCharacterColour, defaultCharacterTint, loadSceneStartup, loadWorkspaceLayout, moveSequenceSlateKo, slateLineKo, useStageFilesDrop } from "./app-stage.jsx";
+import { DEFAULT_CAMERA_POSITION, DEFAULT_DURATION_S, GIZMO_HOTKEYS, OBJECT_DELETE_UNDO_MS, RIG_HIERARCHY_FOCUS, SHOT_ASPECT_PRESETS, TIMELINE_FPS, WORKSPACE_LAYOUT_KEY, loadSceneStartup, loadWorkspaceLayout, moveSequenceSlateKo, slateLineKo, useStageFilesDrop } from "./app-stage.jsx";
 
 /**
  * Composition guides stretched over whichever DOM rect currently shows the
@@ -259,8 +258,17 @@ const KERNEL_THUMBS = {
 };
 /** The three.js canvas's container box (react-three-fiber's), which the kernel's viewport canvas fills instead. */
 const KERNEL_HOST_STYLE = { position: "relative", width: "100%", height: "100%", overflow: "hidden", pointerEvents: "auto" };
-/** The three.js picture rig's box: never seen and never under the pointer; its captures draw into their own targets. */
-const PICTURE_RIG_STYLE = { position: "fixed", left: 0, top: 0, width: 4, height: 4, opacity: 0, overflow: "hidden", pointerEvents: "none", zIndex: -1 };
+
+/** A camera Raycaster.setFromCamera reads (its matrixWorld and inverse projection) from a kernel session camera
+ * (view-shadow.js `camera(name)`: matrixWorld and projectionMatrix elements); null for none. */
+function rayCamera(view) {
+	if (!view) return null;
+	const camera = new THREE.PerspectiveCamera();
+	camera.matrixWorld.fromArray(view.matrixWorld.elements);
+	camera.projectionMatrix.fromArray(view.projectionMatrix.elements);
+	camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+	return camera;
+}
 
 /** An http(s) asset source as the data URL the import path takes. */
 async function fetchImportSource(url) {
@@ -454,8 +462,6 @@ export default function App() {
 	// Blender-style grid viewport: themed background + reference grid instead of the
 	// clay deck. A viewer preference like the guides — never scene data.
 	const [gridView, setGridView] = useState(() => readStoredGridView(globalThis.localStorage));
-	// The stage follows the UI theme (grid-view.js stageBackground).
-	const uiTheme = useUiTheme();
 	useEffect(() => {
 		writeStoredGridView(globalThis.localStorage, gridView);
 	}, [gridView]);
@@ -854,7 +860,6 @@ export default function App() {
 		get readStudioState() { return readStudioState; },
 		get selectedSceneObjectId() { return selectedSceneObjectId; },
 		get setObjectDeleteUndo() { return setObjectDeleteUndo; },
-		get snapshotExportRig() { return snapshotExportRig; },
 		get studioBindingRef() { return studioBindingRef; },
 		get objectsDomain() { return objectsDomain; },
 		
@@ -912,7 +917,9 @@ export default function App() {
 				-((up.clientY - rect.top) / rect.height) * 2 + 1,
 			);
 			const raycaster = new THREE.Raycaster();
-			raycaster.setFromCamera(pointer, cam);
+			const rayCam = lookThroughShot ? rayCamera(globalThis.__cozyclayKernelView?.camera("shot")) : cam;
+			if (!rayCam) return;
+			raycaster.setFromCamera(pointer, rayCam);
 			const hit = new THREE.Vector3();
 			if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) return;
 			// Dispatch on the payload kind (asset-drop.js): same ray, one spawner per kind.
@@ -980,11 +987,9 @@ export default function App() {
 		get lookThroughShot() { return lookThroughShot; },
 		
 		get readStudioState() { return readStudioState; },
-		get restoreExportRig() { return restoreExportRig; },
 		get setCameraPos() { return setCameraPos; },
 		get setWaypoints() { return setWaypoints; },
 		get shotCameraPosRef() { return shotCameraPosRef; },
-		get snapshotExportRig() { return snapshotExportRig; },
 	}));
 	const {
 		ikMode, ikChains, setIkChains, ikFkJoints, setIkFkJoints, ikFocus, setIkFocus, footSnap, setFootSnap,
@@ -1431,12 +1436,10 @@ export default function App() {
 			setCamGlide({ position, target });
 			return;
 		}
-		camera.position.set(position.x, position.y, position.z);
-		const angles = aimAt(camera.position, target);
+		const angles = aimAt(position, target);
 		paneLook.current.yaw = angles.yaw;
 		paneLook.current.pitch = angles.pitch;
-		camera.rotation.order = "YXZ";
-		camera.rotation.set(angles.pitch, angles.yaw, 0);
+		placeShotCamera({ position, pitch: angles.pitch, yaw: angles.yaw, roll: 0, fov: camera.fov });
 	}
 
 	function wholeSceneFrame() {
@@ -1862,42 +1865,22 @@ export default function App() {
 	// this list the animated list again, byte for byte. Meshes take the same
 	// override a cube does; the renderer tints whichever material shows (the file's or clay).
 	const [autoColor, setAutoColor] = useState(loadAutoColor);
-	const displaySceneObjects = useMemo(() => {
-		if (!autoColor) return animatedSceneObjects;
-		return animatedSceneObjects.map((object) => {
-			if (object.renderer === CUTOUT_KIND) return object;
-			return { ...object, autoColor: autoColorHex(object.id) };
-		});
-	}, [animatedSceneObjects, autoColor]);
-	const stageSceneObjects = useMemo(
-		() => displaySceneObjects.filter((object) => !isEffectivelyHidden(object, sceneObjects, characters)),
-		[displaySceneObjects, sceneObjects, characters],
-	);
 
 	/* ------------------------ carried props (attachment) ------------------- */
-	// A prop attached to a character rides a LIVE frame in the scene graph, so
-	// it tracks playback, scrubbing and the offscreen export — none of which
-	// re-render React. The renderer resolves the frame through this ref on every
-	// rendered frame; the App keeps it pointed at the mounted rigs. A ref, not a
-	// prop value, so a fresh rig map never re-renders the set.
+	// A prop attached to a character rides a frame of its posed rig. Both reads are the viewport's kernel session's,
+	// over the scene it draws at the playhead (cc-measure page.rs): the attach frame (`measure.attach`,
+	// stage-attach-frames.js attachFrameMatrix) and where a prop is drawn (`measure.world`, the group SetProps
+	// mounted), written into `out` (a Matrix4); null while the session has not drawn it.
 	const attachFrameRef = useRef(null);
-	attachFrameRef.current = (characterId, bone, out) => attachFrameMatrix(rigs[characterId] ?? null, bone, out);
-	// The recorder renders through gl.render() directly, which never runs the
-	// r3f frame loop — so it asks the set for one placement pass itself, right
-	// after it has written that frame's bones.
-	const propSyncRef = useRef(null);
-	// Characters grouped under a scene object ride it inside an ObjectCarrier.
-	// The carriers read the AUTHORED records by id, and register a placement
-	// pass the recorder runs before the props' (a prop carried on a riding
-	// character's hand needs the carrier placed first).
-	const carrierRegistryRef = useRef(new Set());
-	const sceneObjectLookupRef = useRef(null);
-	sceneObjectLookupRef.current = useMemo(() => new Map(sceneObjects.map((object) => [object.id, object])), [sceneObjects]);
-	const syncCarriers = () => { for (const place of carrierRegistryRef.current) place(); };
-	// Where a prop actually IS, read off its live group: the one authority on
-	// the transform currently on screen, and so the only honest starting point
-	// for a no-jump conversion.
+	attachFrameRef.current = (characterId, bone, out) => {
+		const frame = measureKernel("measure.attach", { characterId, bone: bone ?? null });
+		return frame ? out.fromArray(frame) : null;
+	};
 	const propWorldRef = useRef(null);
+	propWorldRef.current = (id, out) => {
+		const world = measureKernel("measure.world", { id });
+		return world ? out.fromArray(world) : null;
+	};
 
 	/**
 	 * Hierarchy row drag policy (the panel holds none). An object row dropped on
@@ -2365,15 +2348,6 @@ export default function App() {
 		return () => { gone = true; clearTimeout(timer); stop?.(); };
 	}, [appContext]);
 	kernelLayoutRef.current = { planZoom: workspaceLayout.planZoom };
-	// The hidden three.js rig (src/viewport-three-mount.js), loaded after the first render. It draws no picture: every
-	// capture, pass, export and measure is the kernel's. It stays mounted for the posed three.js rigs and the shot
-	// camera object that the motion and cast domains, IK and the QA hooks still read.
-	const [threeRig, setThreeRig] = useState(null);
-	useEffect(() => {
-		let gone = false;
-		loadThreeMount().then(module => { if (!gone) setThreeRig(module); }, error => console.warn("The three.js picture rig did not load; stills and captures are refused.", error));
-		return () => { gone = true; };
-	}, []);
 	// a selection the page made (the hierarchy panel, an inspector) reaches the kernel's viewport
 	// session; one the session made itself (a pick, through kernelSelectRef) is not sent back
 	useEffect(() => {
@@ -2487,40 +2461,19 @@ export default function App() {
 	
 
 
-	// Cast render props, memoized with Character itself (React.memo): during
-	// playback the playhead ticks 24 times a second, and a character whose
-	// props did not change must not re-render its subtree.
-	const characterViews = useMemo(() => characters.flatMap((entry, index) => {
-		if (entry.hidden) return [];
-		const pickId = entry.id;
-		// Each cast member is driven by ITS OWN clip: the active one reads
-		// the editing buffer, the others their stored session motion.
-		const clip = entry.id === activeChar.id ? motion : entry.sessionMotion;
-		const placement = placementAt(entry, tlFrame, {
-			shotAt: frame => shotAtFrame(shots, frame),
-			takeRoot: clip ? sampleAt({ frameCount: clip.frames, motion: clip }, null, tlFrame).subject : null,
-		});
-		return [{
-			id: entry.id,
-			entry,
-			clip,
-			model: entry.model,
-			position: [placement.x, Number.isFinite(placement.y) ? placement.y : entry.y ?? 0, placement.z],
-			rot: placement.rot,
-			tint: entry.tint ?? defaultCharacterTint(entry, index), colour: entry.tint ?? defaultCharacterColour(entry, index),
-			partColoursEnabled,
-			partColoursMode,
-			pose: clip ? null : (placement.pose ?? DEFAULT_POSE),
-			posture: placement.posture,
-			// The stature the entry's take was extracted at. It rides with the
-			// clip, never separately — see Character for why. The world size:
-			// the scale times the body of the look it is drawn in (figure.js).
-			scale: bodyScale(entry),
-			...(isProxyFigure(entry) ? {} : { onRig: reportRig(entry.id) }),
-			pickId,
-			parent: entry.parent ?? null,
-		}];
-	}), [characters, activeChar.id, motion, shots, tlFrame, partColoursEnabled, partColoursMode]);
+	// Each rig character on stage reports the rig the kernel holds for it (rig-kernel.js castRig: its model's
+	// skeleton), as the mounted character reported its three.js rig on a new model or a scene load: `rigs`, the
+	// rig-ready mark and the waits read it. A proxy figure has no rig; an imported character's rig is registered first.
+	const rigEpochRef = useRef(null);
+	useEffect(() => {
+		const again = rigEpochRef.current !== rigMountEpoch;
+		rigEpochRef.current = rigMountEpoch;
+		for (const entry of characters) {
+			if (entry.hidden || isProxyFigure(entry)) continue;
+			const rig = castRig(entry.id, entry.model, isImportedCharacter(entry) ? entry.adaptedRig : null);
+			if (rig && (again || rigs[entry.id] !== rig)) reportRig(entry.id)(rig);
+		}
+	}, [characters, rigMountEpoch, rigs]);
 	/* --------------------- per-character layer buffers ---------------------
 	 * waypoints / motion above are the EDITING BUFFER of the
 	 * active character's animation layer. On a character switch the buffer is
@@ -2535,7 +2488,9 @@ export default function App() {
 	useEffect(castDomain.switchActiveCharacterLayer, [activeChar.id]);
 	
 
-	const shotCamRef = useRef(null);
+	// The shot camera as the viewport's kernel session holds it (bind/camera.js shotCamera: position, lens, look
+	// angles), read fresh on every `.current`; null while the session is not open. Writes go through placeShotCamera.
+	const shotCamRef = useMemo(() => ({ get current() { return shotCamera(); } }), []);
 	const look = useRef({ yaw: 0, pitch: 0, roll: 0 }); // shot camera free-look, radians (roll is the Z rotation)
 	// The poser camera is the IK-mode working view: orbit/dolly/WASD freely
 	// while posing WITHOUT touching the shot camera, which stays frozen on
@@ -2552,14 +2507,14 @@ export default function App() {
 	function setShotCameraTransform(patch) {
 		const cam = shotCamRef.current;
 		if (!cam) return;
-		if (patch.x !== undefined) cam.position.x = THREE.MathUtils.clamp(patch.x, -30, 30);
-		if (patch.y !== undefined) cam.position.y = Math.max(0.12, patch.y);
-		if (patch.z !== undefined) cam.position.z = THREE.MathUtils.clamp(patch.z, -30, 30);
+		const position = { ...cam.position };
+		if (patch.x !== undefined) position.x = THREE.MathUtils.clamp(patch.x, -30, 30);
+		if (patch.y !== undefined) position.y = Math.max(0.12, patch.y);
+		if (patch.z !== undefined) position.z = THREE.MathUtils.clamp(patch.z, -30, 30);
 		if (patch.rot !== undefined) look.current.yaw = THREE.MathUtils.degToRad(patch.rot);
 		if (patch.rotX !== undefined) look.current.pitch = THREE.MathUtils.clamp(THREE.MathUtils.degToRad(patch.rotX), -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
 		if (patch.rot !== undefined || patch.rotX !== undefined) setCameraLookTick((tick) => tick + 1);
-		cam.rotation.order = "YXZ";
-		cam.rotation.set(look.current.pitch, look.current.yaw, 0);
+		placeShotCamera({ position, pitch: look.current.pitch, yaw: look.current.yaw, roll: 0, fov: cam.fov });
 		commitManualCameraFraming();
 	}
 
@@ -2626,7 +2581,6 @@ export default function App() {
 				framing: captureCurrentFraming(), output: output ?? exportOutput(kind, shotOutput) }),
 			ikState: copyIk(ikStateRef.current),
 			ikStates: new Map([...ikStatesRef.current].map(([id, state]) => [id, copyIk(state)])),
-			rigStates: Object.values(rigs).filter(Boolean).map(snapshotExportRig),
 		};
 		return Object.freeze({ kind, format: kind === "frame" || kind === "contact_sheet" ? "png" : kind === "keyframe_pack" || kind === "panel_pack" || kind === "ai_reference" ? "zip" : "mp4",
 			context, run, external, download, handedOff: new Set() });
@@ -2715,21 +2669,6 @@ export default function App() {
 	function retryExport() {
 		if (recRef.current || !retryExportRef.current || retryExportRef.current.external) return;
 		return executeExportRequest(retryExportRef.current);
-	}
-
-	function snapshotExportRig(rig) {
-		return { rig, bones: snapshotPlaybackBones(rig), scale: rig.scale.clone(),
-			parent: rig.parent ? { node: rig.parent, position: rig.parent.position.clone(), quaternion: rig.parent.quaternion.clone() } : null };
-	}
-
-	function restoreExportRig(snapshot) {
-		snapshot.rig.scale.copy(snapshot.scale);
-		if (snapshot.parent) {
-			snapshot.parent.node.position.copy(snapshot.parent.position);
-			snapshot.parent.node.quaternion.copy(snapshot.parent.quaternion);
-			snapshot.parent.node.updateMatrixWorld(true);
-		}
-		restorePlaybackBones(snapshot.rig, snapshot.bones);
 	}
 
 	function currentRecordFrameCount() {
@@ -3233,20 +3172,6 @@ export default function App() {
 		return element;
 	}
 
-	/** The picture rig's shot camera stands where the kernel view's shot camera stands now (lens included), and the
-	    page's look angles follow it: the kernel's session moves the shot camera, the rig only draws through it. */
-	function syncShotCameraFromKernel() {
-		const source = globalThis.__cozyclayKernelView?.camera("shot"), cam = shotCamRef.current;
-		if (!source || !cam) return;
-		cam.position.fromArray(source.position.toArray());
-		cam.quaternion.fromArray(source.quaternion.toArray());
-		const angles = new THREE.Euler().setFromQuaternion(cam.quaternion, "YXZ");
-		look.current.yaw = angles.y; look.current.pitch = angles.x; look.current.roll = angles.z;
-		if (Number.isFinite(source.fov) && source.fov !== cam.fov) cam.fov = source.fov;
-		cam.updateProjectionMatrix();
-		cam.updateMatrixWorld();
-	}
-
 	function captureCurrentFraming() {
 		// the shot camera as the viewport's session holds it now; the page's look angles follow it
 		const source = globalThis.__cozyclayKernelView?.camera("shot");
@@ -3362,8 +3287,9 @@ export default function App() {
 			objects: sceneObjects,
 			// the camera the main view renders through (poser in IK mode) — QA
 			// projections must use this one, not the frozen shot camera
-			activeCam: ikMode ? poserCamRef.current : lookThroughShot ? shotCamRef.current : editorCamRef.current,
-			get shotCam() { return shotCamRef.current; }, get shotMetrics() { return shot; }, get moveMetrics() { return moveSequence; },
+			// the shot camera as the viewport's kernel session holds it (view-shadow.js camera shim: toArray, matrixWorld)
+			get activeCam() { return ikMode ? poserCamRef.current : lookThroughShot ? globalThis.__cozyclayKernelView?.camera("shot") ?? null : editorCamRef.current; },
+			get shotCam() { return globalThis.__cozyclayKernelView?.camera("shot") ?? null; }, get shotMetrics() { return shot; }, get moveMetrics() { return moveSequence; },
 			sampleStateAt: (frame) => appContext.ports.sampleStateAt(frame),
 			poserCam: poserCamRef.current,
 			get planCam() { return planCamRef.current; },
@@ -4194,7 +4120,7 @@ export default function App() {
 	return (
 		<AppContext.Provider value={appContext}>
 		<StudioShellContext.Provider value={shellContext}>
-		<StudioShell className={"app" + (renderActive ? "" : " render-idle")} style={workspaceStyle} data-workflow-mode={workflowMode} data-lowvis-skins={characterViews.filter((view) => view.model === TRACK_RIG && rigs[view.id]).length || undefined} data-embed-mode={embedMode ? "playview" : playgroundMode ? "playground" : undefined} data-rail-draw={railDraw ? 1 : undefined} data-shot-look={lookThroughShot && !embedMode ? 1 : undefined} data-plan-draw={railDraw || pathDraw || waypointMode ? 1 : undefined}
+		<StudioShell className={"app" + (renderActive ? "" : " render-idle")} style={workspaceStyle} data-workflow-mode={workflowMode} data-lowvis-skins={characters.filter((entry) => !entry.hidden && entry.model === TRACK_RIG && rigs[entry.id]).length || undefined} data-embed-mode={embedMode ? "playview" : playgroundMode ? "playground" : undefined} data-rail-draw={railDraw ? 1 : undefined} data-shot-look={lookThroughShot && !embedMode ? 1 : undefined} data-plan-draw={railDraw || pathDraw || waypointMode ? 1 : undefined}
 			viewport={
 				<div className="viewport" data-drop={viewportDrop.over ? "over" : undefined} {...viewportDrop.handlers}>
 				<ViewportToolbar />
@@ -4210,69 +4136,6 @@ export default function App() {
 					<div className="stage" id="stage" ref={stageRef} data-render-loop={renderActive ? "always" : "demand"}>
 						{/* The viewport: the kernel's canvas (src/kernel/view-shadow.js) drawn by its renderer. */}
 						<div ref={kernelHostRef} data-kernel-view-host="" style={KERNEL_HOST_STYLE} />
-						{/* The hidden three.js rig: off screen, drawing nothing anyone reads, kept for the posed rigs and the
-						    shot camera object the JS domains still read. The kernel's session moves the shot camera; the
-						    rig's copy follows it (syncShotCameraFromKernel). */}
-						{threeRig && (
-							<div data-three-picture-rig="" aria-hidden="true" style={PICTURE_RIG_STYLE}>
-								<threeRig.Canvas
-									shadows="percentage"
-									frameloop="demand"
-									dpr={1}
-									gl={{ preserveDrawingBuffer: true, antialias: true }}
-									// the viewport canvas is the one marked with its engine (src/kernel/view-page.js): the rig's is not it
-									onCreated={({ gl }) => gl.domElement.removeAttribute("data-engine")}
-								>
-									<threeRig.StageLights keyLight={keyLight} lighting={lighting} neutral={gridView} light={uiTheme === "light"} />
-									{/* the grid view's floor is editor furniture, which no capture draws */}
-									{!gridView && floor && <threeRig.Room light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} />}
-									<SetProps
-										objects={stageSceneObjects}
-										authoredObjects={sceneObjects}
-										selectedId={selectedSceneObjectId}
-										frameRef={propFrameRef}
-										take={{ frameCount: tlFrameCount, fps: tlFps, objectTracks }}
-										attachFrameRef={attachFrameRef}
-										cast={characters}
-										syncRef={propSyncRef}
-										worldRef={propWorldRef}
-										fadeOpacity={workflowMode === "pose" ? poseObjectOpacity : null}
-									/>
-									<threeRig.PerspectiveCamera ref={shotCamRef} makeDefault fov={fovDeg} near={0.1} far={WORLD.cameraFar} position={[0.97, 1.62, 2.39]} />
-									{/* Every X Bot character draws in the launch's figure look (cube unless named); its own meshes hide. Y Bots and imported rigs keep their mesh. */}
-									{characterViews.map((view) => view.model === TRACK_RIG && rigs[view.id] && <threeRig.LowvisSkin key={`${view.id}:${rigMountEpoch}`} rig={rigs[view.id]} tint={view.tint} colour={view.colour} scale={view.scale} pickId={view.pickId} {...(isSlab(view.entry) ? { look: SLAB_LOOK } : {})} />)}
-									<group>
-									{characterViews.map((view) => (
-										// Always wrapped, grouped or not: giving or taking a parent must not remount the rig the playback effects hold.
-										<ObjectCarrier
-											key={`${view.id}:${rigMountEpoch}`}
-											objectId={view.parent}
-											objectsRef={sceneObjectLookupRef}
-											frameRef={propFrameRef}
-											take={{ frameCount: tlFrameCount, fps: tlFps, objectTracks }}
-											registryRef={carrierRegistryRef}
-										>
-											<PlaybackCharacter
-												entry={view.entry}
-												clip={view.clip}
-												shots={shots}
-												url={view.url}
-												{...{ model: view.model, posture: view.posture }}
-												position={view.position}
-												rot={view.rot}
-												tint={view.tint}
-												partColoursEnabled={view.partColoursEnabled}
-												partColoursMode={view.partColoursMode}
-												pose={view.pose}
-												scale={view.scale}
-												onRig={view.onRig} pickId={view.pickId}
-											/>
-										</ObjectCarrier>
-									))}
-									</group>
-								</threeRig.Canvas>
-							</div>
-						)}
 
 						{!webGlAvailable && (
 							<div className="gl-lost-overlay" role="alert" data-testid="webgl-unavailable">
