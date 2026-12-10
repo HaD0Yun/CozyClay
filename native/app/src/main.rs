@@ -7,5 +7,9 @@ mod shell; // the window, the page in it, the messages between page and app
 mod sidecar; // the Studio's launcher and agent, started and stopped by this app
 
 fn main() {
+    // `--native <request file>`: the native pictures answered with no window (native_pictures.rs)
+    if let Some(code) = native_pictures::cli(&std::env::args().skip(1).collect::<Vec<_>>()) {
+        std::process::exit(code);
+    }
     std::process::exit(shell::run());
 }
