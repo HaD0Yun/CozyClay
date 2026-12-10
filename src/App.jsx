@@ -61,7 +61,7 @@ import { createStudioAppBinding } from "./studio-app-binding.js";
 import { AppContext, createAppContext } from "./app-context.js";
 
 import { loadAutoColor } from "./auto-color.js";
-import { planPictureRgba } from "./kernel/plan-picture.js"; import { planZoomLabel } from "./kernel/camera-kernel.js";
+import { planPicture, writePlanTexts } from "./kernel/plan-picture.js"; import { planZoomLabel } from "./kernel/camera-kernel.js";
 import { placementAt } from "./kernel/camera-kernel.js";
 import { readStoredGridView, writeStoredGridView } from "./grid-view.js";
 
@@ -3307,6 +3307,8 @@ export default function App() {
 				return true;
 			},
 			captureWithReferences: () => liveQueries.capture_framing_png({}),
+			// QA-only: the Top View the live capture_plan_png command returns
+			capturePlan: (output) => liveQueries.capture_plan_png(output ? { output } : {}),
 			importAsset: async ({ dataUrl: source, ...args }) => (await appContext.bus.run("asset.import", { source, ...args })).output,
 			sceneObject: { place: ({ kind, name, parent, ...placement }) => ({ id: appContext.bus.run("object.add", { kind, ...(name === undefined ? {} : { name }), ...(parent === undefined ? {} : { parent }), placement }).affectedIds[0] }), update: ({ id, scale, ...patch }) => appContext.bus.run("object.update", { id, patch: { ...(scale === undefined ? {} : { scaleX: scale, scaleY: scale, scaleZ: scale }), ...patch } }) },
 			// QA-only reference exports (#165): the production builders without the
@@ -3560,16 +3562,20 @@ export default function App() {
 
 	/** The Top View as a PNG: a 2D data diagram the kernel draws from editor state
 	    (src/kernel/plan-picture.js: grid, footprints, cast, every shot camera, the
-	    current shot's action line and blocked sight lines). No render is involved. */
+	    current shot's action line and blocked sight lines), its texts written here
+	    with the browser's font. No render is involved. */
 	function capturePlanPng(output = { width: 1280, height: 720 }) {
 		const live = appContext.live.state, s = readStudioState();
 		const camera = s.camera ? { position: s.camera.position, lookAt: s.camera.lookAt } : null;
-		const rgba = planPictureRgba({ frame: s.view.frame, frameCount: s.frameCount, objects: s.objects, characters: s.characters, shots: s.shots, camera,
+		const { rgba, texts } = planPicture({ frame: s.view.frame, frameCount: s.frameCount, objects: s.objects, characters: s.characters, shots: s.shots, camera,
 			width: output.width, height: output.height, currentShotId: live.activeShotId ?? null, aspect: shotOutput.width / shotOutput.height, figure: FIGURE ?? "block" });
 		const canvas = document.createElement("canvas");
 		canvas.width = output.width;
 		canvas.height = output.height;
-		canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.length), output.width, output.height), 0, 0);
+		const ctx = canvas.getContext("2d");
+		ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.length), output.width, output.height), 0, 0);
+		// the texts in the browser's font, a character named in the page's language (characterName)
+		writePlanTexts(ctx, texts, (id) => { const row = s.characters.find((entry) => entry.id === id); return row ? characterName(row) : null; });
 		return { dataUrl: canvas.toDataURL("image/png"), width: output.width, height: output.height, frame: live.timeline.currentFrame, shotId: live.activeShotId };
 	}
 

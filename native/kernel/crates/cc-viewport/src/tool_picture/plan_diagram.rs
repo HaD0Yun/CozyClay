@@ -629,10 +629,60 @@ fn to_fixed2(n: f64) -> String {
 	to_fixed(n, 2)
 }
 
+/// One text of the diagram where `drawPlanDiagram` wrote it (`ctx.font = '500 13px system-ui, sans-serif'`,
+/// `textBaseline = 'middle'`): the pen point, the alignment about it, the fill colour, and whether a halo
+/// (`strokeText` with line width 3 in `rgba(250, 248, 242, 0.9)`) goes under it. `character` is the id of the cast
+/// row a character's name belongs to (the page writes its own `characterName` there, in the page's language);
+/// `legend` marks the legend's rows (drawn over everything else).
+#[derive(Clone, Debug)]
+pub struct Label {
+	pub text: String,
+	pub x: f64,
+	pub y: f64,
+	pub align: Align,
+	pub colour: &'static str,
+	pub halo: bool,
+	pub character: Option<Value>,
+	pub legend: bool,
+}
+
+impl Label {
+	pub fn to_value(&self) -> Value {
+		Value::obj(vec![
+			("text", Value::str(self.text.clone())),
+			("x", Value::Num(self.x)),
+			("y", Value::Num(self.y)),
+			("align", Value::str(self.align.word())),
+			("colour", Value::str(self.colour)),
+			("halo", Value::Bool(self.halo)),
+			("characterId", self.character.clone().unwrap_or(Value::Null)),
+			("legend", Value::Bool(self.legend)),
+		])
+	}
+}
+
+/// The legend box, top-right: x, y, width, height.
+pub fn legend_box(width: f64) -> [f64; 4] {
+	[width - 236.0, 12.0, 224.0, LEGEND_ROWS.len() as f64 * 20.0 + 12.0]
+}
+const LEGEND_ROWS: [(&str, &str); 5] = [("character", "#6ea8e0"), ("object", "#d8c39a"), ("camera (filled: current shot)", "#d64034"), ("action line", "#3c7d3a"), ("blocked sight line", "#e0241b")];
+
 /// `drawPlanDiagram(ctx, state, options)` on a new canvas of the output size: the picture (RGBA rows top first) and
-/// the layout.
+/// the layout, the texts written with the bundled typeface (the kernel arm has no browser font).
 pub fn draw_plan_diagram(state: &State, options: &Options) -> (Canvas, Layout) {
+	let (canvas, layout, _) = draw(state, options, false);
+	(canvas, layout)
+}
+
+/// The diagram without its texts, and the texts where `drawPlanDiagram` wrote them: the page writes them with the
+/// browser's font, so every script it has letters for is drawn.
+pub fn plan_diagram_labels(state: &State, options: &Options) -> (Canvas, Layout, Vec<Label>) {
+	draw(state, options, true)
+}
+
+fn draw(state: &State, options: &Options, hand: bool) -> (Canvas, Layout, Vec<Label>) {
 	let layout = plan_diagram_layout(state, options);
+	let mut labels: Vec<Label> = Vec::new();
 	let (width, height) = (layout.width as f64, layout.height as f64);
 	let mut ctx = Canvas::new(layout.width, layout.height, "#f7f5ef");
 	if options.log {
@@ -641,9 +691,13 @@ pub fn draw_plan_diagram(state: &State, options: &Options) -> (Canvas, Layout) {
 	ctx.fill_rect(0.0, 0.0, width, height, paint("#f7f5ef"));
 	let px = |x: f64, z: f64| layout.to_pixel(x, z);
 	let halo = paint("rgba(250, 248, 242, 0.9)");
-	let text = |ctx: &mut Canvas, value: &str, x: f64, y: f64, colour: &str, align: Align| {
-		ctx.stroke_text(value, x, y, align, 3.0, halo);
-		ctx.fill_text(value, x, y, align, paint(colour));
+	let mut text = |ctx: &mut Canvas, value: &str, x: f64, y: f64, colour: &'static str, align: Align, character: Option<&Value>| {
+		if hand {
+			labels.push(Label { text: value.to_string(), x, y, align, colour, halo: true, character: character.cloned(), legend: false });
+		} else {
+			ctx.stroke_text(value, x, y, align, 3.0, halo);
+			ctx.fill_text(value, x, y, align, paint(colour));
+		}
 	};
 	let view = layout.view;
 	for p in &layout.primitives {
@@ -656,7 +710,7 @@ pub fn draw_plan_diagram(state: &State, options: &Options) -> (Canvas, Layout) {
 					let (colour, lw) = if x == 0.0 { ("#9a968c", 1.5) } else if odd { ("#e8e5dc", 1.0) } else { ("#d9d5ca", 1.0) };
 					ctx.line([lx, 0.0], [lx, height], lw, paint(colour), &[]);
 					if !odd {
-						text(&mut ctx, &format!("x {}", cc_doc::json::fmt_number(x + 0.0)), lx + 3.0, height - 10.0, "#6d695f", Align::Left);
+						text(&mut ctx, &format!("x {}", cc_doc::json::fmt_number(x + 0.0)), lx + 3.0, height - 10.0, "#6d695f", Align::Left, None);
 					}
 					x += 1.0;
 				}
@@ -667,13 +721,13 @@ pub fn draw_plan_diagram(state: &State, options: &Options) -> (Canvas, Layout) {
 					let (colour, lw) = if z == 0.0 { ("#9a968c", 1.5) } else if odd { ("#e8e5dc", 1.0) } else { ("#d9d5ca", 1.0) };
 					ctx.line([0.0, ly], [width, ly], lw, paint(colour), &[]);
 					if !odd {
-						text(&mut ctx, &format!("z {}", cc_doc::json::fmt_number(z + 0.0)), 4.0, ly - 8.0, "#6d695f", Align::Left);
+						text(&mut ctx, &format!("z {}", cc_doc::json::fmt_number(z + 0.0)), 4.0, ly - 8.0, "#6d695f", Align::Left, None);
 					}
 					z += 1.0;
 				}
 				let [ox, oy] = px(0.0, 0.0);
 				ctx.stroke_circle([ox, oy], 5.0, 2.0, paint("#5c584f"));
-				text(&mut ctx, "0", ox + 8.0, oy + 10.0, "#5c584f", Align::Left);
+				text(&mut ctx, "0", ox + 8.0, oy + 10.0, "#5c584f", Align::Left, None);
 			}
 			Prim::Object { label, center, corners, fill, .. } => {
 				let degenerate = (0..4).all(|i| corners[i].x == corners[(i + 2) % 4].x && corners[i].z == corners[(i + 2) % 4].z);
@@ -683,9 +737,9 @@ pub fn draw_plan_diagram(state: &State, options: &Options) -> (Canvas, Layout) {
 					ctx.stroke_closed(&poly, 1.5, paint("#8a7350"));
 				}
 				let [x, y] = px(center.x, center.z);
-				text(&mut ctx, &cut_label(&js_string(Some(label))), x, y, "#4a3b22", Align::Center);
+				text(&mut ctx, &cut_label(&js_string(Some(label))), x, y, "#4a3b22", Align::Center, None);
 			}
-			Prim::Character { label, x, z, radius, facing, .. } => {
+			Prim::Character { id, label, x, z, radius, facing } => {
 				let [cx, cy] = px(*x, *z);
 				let r = radius * layout.scale;
 				let [fx, fy] = px(x + facing.x * (radius + 0.35), z + facing.z * (radius + 0.35));
@@ -697,7 +751,7 @@ pub fn draw_plan_diagram(state: &State, options: &Options) -> (Canvas, Layout) {
 				ctx.fill(&[vec![[fx, fy], [fx - 8.0 * m::cos(head - 0.5), fy - 8.0 * m::sin(head - 0.5)], [fx - 8.0 * m::cos(head + 0.5), fy - 8.0 * m::sin(head + 0.5)]]], stroke);
 				// The name goes behind the character, so two people facing each other keep their labels apart.
 				let behind = if facing.x >= 0.0 { -1.0 } else { 1.0 };
-				text(&mut ctx, &cut_label(label), cx + behind * (r + 4.0), cy - r - 6.0, "#1f4f80", if behind < 0.0 { Align::Right } else { Align::Left });
+				text(&mut ctx, &cut_label(label), cx + behind * (r + 4.0), cy - r - 6.0, "#1f4f80", if behind < 0.0 { Align::Right } else { Align::Left }, Some(id));
 			}
 			Prim::Camera { label, current, position, look_at, frustum, camera_side, .. } => {
 				let [cx, cy] = px(position.x, position.z);
@@ -718,12 +772,12 @@ pub fn draw_plan_diagram(state: &State, options: &Options) -> (Canvas, Layout) {
 					Some(side) => format!("{label} ({side})"),
 					None => label.clone(),
 				};
-				text(&mut ctx, &name, cx + 9.0, cy + 12.0, if *current { "#b02d22" } else { "#55524b" }, Align::Left);
+				text(&mut ctx, &name, cx + 9.0, cy + 12.0, if *current { "#b02d22" } else { "#55524b" }, Align::Left, None);
 			}
 			Prim::ActionLine { a, b, distance_m, .. } => {
 				let ([ax, ay], [bx, by]) = (px(a.x, a.z), px(b.x, b.z));
 				ctx.line([ax, ay], [bx, by], 2.0, paint("#3c7d3a"), &[8.0, 6.0]);
-				text(&mut ctx, &format!("{} m", to_fixed2(*distance_m)), (ax + bx) / 2.0, (ay + by) / 2.0 - 12.0, "#2d5f2b", Align::Center);
+				text(&mut ctx, &format!("{} m", to_fixed2(*distance_m)), (ax + bx) / 2.0, (ay + by) / 2.0 - 12.0, "#2d5f2b", Align::Center, None);
 			}
 			Prim::Occluder { corners, from, to, .. } => {
 				let red = paint("#e0241b");
@@ -736,16 +790,19 @@ pub fn draw_plan_diagram(state: &State, options: &Options) -> (Canvas, Layout) {
 		}
 	}
 	// Legend, top-right.
-	let rows = [("character", "#6ea8e0"), ("object", "#d8c39a"), ("camera (filled: current shot)", "#d64034"), ("action line", "#3c7d3a"), ("blocked sight line", "#e0241b")];
-	let (lx, ly) = (width - 236.0, 12.0);
-	let box_h = rows.len() as f64 * 20.0 + 12.0;
-	ctx.fill_rect(lx, ly, 224.0, box_h, paint("rgba(255, 255, 255, 0.92)"));
-	ctx.stroke_rect(lx, ly, 224.0, box_h, 1.0, paint("#c9c4b8"));
-	for (i, (name, colour)) in rows.iter().enumerate() {
+	let [lx, ly, box_w, box_h] = legend_box(width);
+	ctx.fill_rect(lx, ly, box_w, box_h, paint("rgba(255, 255, 255, 0.92)"));
+	ctx.stroke_rect(lx, ly, box_w, box_h, 1.0, paint("#c9c4b8"));
+	for (i, (name, colour)) in LEGEND_ROWS.iter().enumerate() {
 		ctx.fill_rect(lx + 10.0, ly + 12.0 + i as f64 * 20.0, 14.0, 10.0, paint(colour));
-		ctx.fill_text(name, lx + 32.0, ly + 17.0 + i as f64 * 20.0, Align::Left, paint("#333"));
+		let (x, y) = (lx + 32.0, ly + 17.0 + i as f64 * 20.0);
+		if hand {
+			labels.push(Label { text: name.to_string(), x, y, align: Align::Left, colour: "#333", halo: false, character: None, legend: true });
+		} else {
+			ctx.fill_text(name, x, y, Align::Left, paint("#333"));
+		}
 	}
-	(ctx, layout)
+	(ctx, layout, labels)
 }
 
 /// The diagram of `scene` (a project's active scene) at `frame`, seen through `camera` (the frame's shot camera:
@@ -844,5 +901,31 @@ mod tests {
 		assert_eq!(canvas.rgba.len(), 1280 * 720 * 4);
 		assert!((layout.view.max_z - layout.view.min_z - 6.0).abs() < 1e-12);
 		assert_eq!(layout.primitives.len(), 1);
+	}
+
+	#[test]
+	fn the_page_gets_every_text_the_kernel_writes_where_it_writes_it() {
+		let scene = cc_doc::json::parse(r#"{"objects":[{"id":"table-1","name":"\uD0C1\uC790","x":1,"z":0,"footprint":{"width":1,"depth":0.6}}],
+			"stage":{"characters":[{"id":"char-1","model":"x-bot-tpose","subject":"\uBBFC\uC218","x":0,"z":2,"rot":180},{"id":"char-2","model":"x-bot-tpose","x":0,"z":-2}]},
+			"shotDocument":{"shots":[{"id":"s1","startFrame":0,"endFrame":100,"subjectIds":["char-1","char-2"],"cameraKeys":[{"framing":{"pos":{"x":4,"y":1.6,"z":0},"yaw":1.5707963,"pitch":0}}]}]}}"#).unwrap();
+		let objects: Vec<Value> = scene.get("objects").and_then(Value::as_arr).unwrap().to_vec();
+		let state = State { frame: 0.0, objects: &objects, characters: scene.path(&["stage", "characters"]).and_then(Value::as_arr).unwrap(), shots: scene.path(&["shotDocument", "shots"]).and_then(Value::as_arr).unwrap(), camera: None, ports: None };
+		let options = |log| Options { width: 640, height: 360, current_shot_id: None, aspect: 16.0 / 9.0, figure_label: "Block figure".into(), log };
+		let (drawn, _) = draw_plan_diagram(&state, &options(true));
+		let (bare, _, labels) = plan_diagram_labels(&state, &options(false));
+		// every fillText of the drawn picture is one label, same text, pen and alignment, in the same order
+		let written: Vec<(String, f64, f64, String)> = drawn.log.unwrap().iter().filter(|r| r.get("op").and_then(Value::as_str) == Some("text")).map(|r| {
+			(r.get("v").and_then(Value::as_str).unwrap().to_string(), r.get("x").and_then(Value::as_f64).unwrap(), r.get("y").and_then(Value::as_f64).unwrap(), r.get("align").and_then(Value::as_str).unwrap().to_string())
+		}).collect();
+		let handed: Vec<(String, f64, f64, String)> = labels.iter().map(|l| (l.text.clone(), l.x, l.y, l.align.word().to_string())).collect();
+		assert_eq!(written, handed);
+		assert!(labels.iter().any(|l| l.text == "\u{BBFC}\u{C218}" && l.character == Some(Value::str("char-1"))));
+		assert!(labels.iter().any(|l| l.text == "Block figure 2" && l.character == Some(Value::str("char-2"))));
+		assert!(labels.iter().any(|l| l.text == "\u{D0C1}\u{C790}" && l.character.is_none()));
+		assert_eq!(labels.iter().filter(|l| l.legend).count(), 5);
+		assert!(labels.iter().all(|l| l.halo != l.legend));
+		// the bare picture is the drawn one less its texts
+		assert_eq!(bare.rgba.len(), drawn.rgba.len());
+		assert_ne!(bare.rgba, drawn.rgba);
 	}
 }

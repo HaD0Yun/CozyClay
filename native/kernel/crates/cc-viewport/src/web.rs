@@ -16,6 +16,7 @@ use wasm_bindgen::prelude::*;
 thread_local! {
 	static RENDERER: RefCell<Option<GpuRenderer>> = const { RefCell::new(None) };
 	static LAST: RefCell<Value> = const { RefCell::new(Value::Null) };
+	static PLAN_TEXTS: RefCell<Value> = const { RefCell::new(Value::Null) };
 }
 
 /// One request `{ id, method, params }` (JSON text) answered `{ id, ok, result }` or `{ id, ok: false, error }`, as the
@@ -492,9 +493,17 @@ pub fn shot_lens(kind: u32, value: f64, sensor_id: &str, aspect: f64) -> f64 {
 }
 
 /// The Top View the Studio agent reads (shots.rs `plan_picture`, the plan diagram drawn on the CPU): `request` JSON
-/// as shots.rs takes it; answers RGBA rows top first, its `width x height`.
+/// as shots.rs takes it; answers RGBA rows top first, its `width x height`, without the texts (`plan_texts`).
 #[wasm_bindgen]
 pub fn plan_picture(request: &str) -> Result<Vec<u8>, JsValue> {
 	let parsed = json::parse(request).map_err(|e| JsValue::from_str(&format!("the request is not JSON: {e:?}")))?;
-	Ok(crate::shots::plan_picture(&parsed))
+	let (rgba, texts) = crate::shots::plan_picture(&parsed);
+	PLAN_TEXTS.with(|t| *t.borrow_mut() = texts);
+	Ok(rgba)
+}
+
+/// The texts of the last `plan_picture` (JSON text, shots.rs): `{ font, legend, labels }`, for the page to write.
+#[wasm_bindgen]
+pub fn plan_texts() -> String {
+	PLAN_TEXTS.with(|t| t.borrow().to_json())
 }

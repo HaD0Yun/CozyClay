@@ -157,3 +157,12 @@ Tests: `cargo test -p cc-view --lib object_path speed_envelope camera_follow way
   (`routeFromStroke`, `walkWaypoints`, `simplifySketchStroke`), `src/kernel/plan-picture.js`.
 - `crates/cc-viewport/tools/viewport-sheet.mjs` keeps only its `sheet` mode over saved outputs: the `capture` mode and
   `tools/oracle/screen/page.js` (its readers of the three.js viewport) are deleted with the three.js viewport.
+
+## Top View texts (lane plan-text)
+
+`plan_picture` draws the plan without its texts and keeps them for `plan_texts` (JSON `{ font, legend, labels }`,
+plan_diagram.rs `Label`: text, pen point, alignment, colour, halo, the cast row a name belongs to, legend row). The page
+(`src/kernel/plan-picture.js` `writePlanTexts`) writes them with the browser's font, a character's name through
+`characterName` in the page's language, the legend rows last and the others clipped out of the legend box. The kernel
+arm (`draw_plan_diagram`, `document_plan`) still writes every text with the bundled typeface. Changed from the JS: the
+texts are written after all shapes instead of between them, so a shape drawn later no longer covers a label.

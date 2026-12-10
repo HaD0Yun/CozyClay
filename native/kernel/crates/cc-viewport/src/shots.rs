@@ -19,7 +19,7 @@ use cc_doc::json::Value;
 use cc_view::camera::shot;
 
 use crate::route_sketch::{self as sketch, Xz};
-use crate::tool_picture::plan_diagram::{draw_plan_diagram, figure_label, Options, State};
+use crate::tool_picture::plan_diagram::{figure_label, legend_box, plan_diagram_labels, Options, State};
 use crate::tool_picture::plan_occlusion::Ports;
 
 pub const METHODS: [&str; 6] = ["shot.derive", "shot.slate", "shot.prompt", "sketch.route", "sketch.walk", "sketch.simplify"];
@@ -123,8 +123,10 @@ pub fn lens(kind: u32, value: f64, sensor_id: &str, aspect: f64) -> f64 {
 /// The Top View (App.jsx capturePlanPng over plan-diagram.js `drawPlanDiagram`): `request` is `{ frame, frameCount,
 /// objects, characters, shots, camera: { position, lookAt } | null, width, height, currentShotId, aspect, figure }`
 /// (the editor state the page read); the blocked sight lines are measured on the scene the viewport session `main`
-/// holds, as the page's `ports.bounds` (studioBounds, measure.bounds) measured them. Answers RGBA rows top first.
-pub fn plan_picture(request: &Value) -> Vec<u8> {
+/// holds, as the page's `ports.bounds` (studioBounds, measure.bounds) measured them. Answers RGBA rows top first
+/// without the texts, and `{ font, legend: [x, y, width, height], labels: [Label] }` (plan_diagram.rs `Label`): the
+/// page writes the texts with the browser's font, as drawPlanDiagram did, so every script is drawn.
+pub fn plan_picture(request: &Value) -> (Vec<u8>, Value) {
 	fn list(v: Option<&Value>) -> &[Value] {
 		v.and_then(Value::as_arr).unwrap_or(&[])
 	}
@@ -157,7 +159,13 @@ pub fn plan_picture(request: &Value) -> Vec<u8> {
 		figure_label: figure_label(figure),
 		log: false,
 	};
-	draw_plan_diagram(&state, &options).0.rgba
+	let (canvas, _, labels) = plan_diagram_labels(&state, &options);
+	let texts = Value::obj(vec![
+		("font", Value::str("500 13px system-ui, sans-serif")),
+		("legend", Value::Arr(legend_box(width as f64).iter().map(|v| Value::Num(*v)).collect())),
+		("labels", Value::Arr(labels.iter().map(|l| l.to_value()).collect())),
+	]);
+	(canvas.rgba, texts)
 }
 
 #[cfg(test)]
