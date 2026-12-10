@@ -74,6 +74,14 @@ fn num_or(v: Option<&Value>) -> Option<f64> {
 /// result's take (prompt: given, else the final spec's label). hintLimitMs: the job's time after which hint patches are
 /// no longer compiled (default HINT_LIMIT_MS). thinLimitMs: the thinning's own time limit.
 pub fn run_compile_job<L: Lanes>(l: &L, job: &Value) -> Result<Value, JobError> {
+	run_compile_job_with(l, job, &mut |_| Vec::new())
+}
+
+/// `run_compile_job` with `more`: fields the caller reads from the final result and adds at the end of the answer (the
+/// kernel's QA flagged on the compile's own frames: the worker's answer crosses as plain data, where the JS caller read
+/// the take). The answer also says `framesAuto: true` when the stored spec is the compile's own spec resolved from
+/// frames: "auto" (spec-store.js markFramesAuto, which a mark on the object cannot carry across a call).
+pub fn run_compile_job_with<L: Lanes>(l: &L, job: &Value, more: &mut dyn FnMut(&CompileResult<L::Out>) -> Vec<(&'static str, Value)>) -> Result<Value, JobError> {
 	for (id, rig) in entries(get(job, "rigs")) {
 		ensure_rig(id, rig).map_err(|message| JobError { message, code: is_built_in_rig(id).then(|| "INVALID_ARGUMENT".to_string()) })?;
 	}
@@ -227,6 +235,11 @@ pub fn run_compile_job<L: Lanes>(l: &L, job: &Value) -> Result<Value, JobError> 
 	if let Some(t) = take {
 		out.push(("take", t.to_value()));
 	}
+	// the mark rides on the compile's own spec only (stored_of: not the spec as sent)
+	if r.frames_auto && r.spec != with_fps(&lifted(&spec).0) {
+		out.push(("framesAuto", Value::Bool(true)));
+	}
+	out.extend(more(&r));
 	Ok(Value::obj(out))
 }
 

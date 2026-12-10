@@ -41,6 +41,10 @@ pub trait HoldHook {
 	fn first_key(&self, out: &Out, key: &str) -> Res<f64>;
 	/// plainFrame(g): frame g solved without the object keys.
 	fn plain_frame(&self, out: &Out, g: f64) -> Res<Option<Rc<Solved>>>;
+	/// The hook itself, for the readers of its other members (entry, attachAt, grips, curveIn): None when it has none.
+	fn as_any(&self) -> Option<&dyn std::any::Any> {
+		None
+	}
 }
 
 /// The functions of the neighbouring motion3 modules the compiler calls, by the JS module that has them.

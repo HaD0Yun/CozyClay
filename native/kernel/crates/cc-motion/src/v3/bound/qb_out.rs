@@ -186,10 +186,12 @@ fn curve_of_js(v: &JsVal) -> object_keys::Curve {
 fn goal_list(goals: &JsVal) -> Vec<Value> {
 	items(goals).iter().map(value_of).collect()
 }
-/// What out.ctx.hold's own members (entry, grips) answer: compiler/seam's HoldHook, the type out.ctx.hold holds, has
-/// only the members the compiler calls.
-fn hold_member(what: &str) -> ! {
-	panic!("seam-qb: out.ctx.hold.{what} is not reachable through compiler::seam::HoldHook (object_keys::HoldHook has it)")
+/// object-keys.js curveIn's answer as the JS object: { t, p, q, m, w, rots }.
+fn js_of_curve(c: &object_keys::Curve) -> JsVal {
+	let nums = |v: &[f64]| JsVal::array(v.iter().map(|x| JsVal::Num(*x)).collect());
+	let rows = |v: &[[f64; 3]]| JsVal::array(v.iter().map(|x| nums(x)).collect());
+	let quats = |v: &[[f64; 4]]| JsVal::array(v.iter().map(|x| nums(x)).collect());
+	JsVal::object(vec![("t".into(), nums(&c.t)), ("p".into(), rows(&c.p)), ("q".into(), quats(&c.q)), ("m".into(), rows(&c.m)), ("w".into(), rows(&c.w)), ("rots".into(), quats(&c.rots))])
 }
 
 impl<O: Deref<Target = CompileOut>> crate::v3::qa::seam_b::Out for Compiled<O> {
@@ -237,16 +239,13 @@ impl<O: Deref<Target = CompileOut>> crate::v3::qa::seam_b::Out for Compiled<O> {
 		self.out.ctx.swivel.borrow()[slot].get(&(f as f64 + 0.0).to_bits()).copied()
 	}
 	fn hold_entry(&self, id: &str) -> Option<JsVal> {
-		if self.out.ctx.hold.borrow().is_none() {
-			return None;
-		}
-		hold_member("entry")
+		super::hold::with_held(&self.out, |h| js_of(&throw(h.entry(id).map(|e| (*e).clone()))))
 	}
 	fn hold_grips(&self) -> Vec<JsVal> {
-		if self.out.ctx.hold.borrow().is_none() {
-			return Vec::new();
-		}
-		hold_member("grips")
+		let rows = super::hold::with_held(&self.out, |h| throw(h.grips())).unwrap_or_default();
+		rows.iter()
+			.map(|g| JsVal::object(vec![("hand".into(), JsVal::Str(g.hand.clone())), ("id".into(), JsVal::Str(g.id.clone())), ("name".into(), JsVal::Str(g.name.clone())), ("cost".into(), JsVal::Num(g.cost)), ("today".into(), JsVal::Num(g.today))]))
+			.collect()
 	}
 	fn socket_owner(&self, name: &str) -> Option<String> {
 		self.out.ctx.sockets.borrow().get(name)?.as_ref()?.get("owner").str().map(String::from)
@@ -495,10 +494,8 @@ impl<O: Deref<Target = CompileOut>> crate::v3::qa::seam_b::Out for Compiled<O> {
 	}
 	/// object-keys.js curveIn: the hold hook's curve (out.ctx.hold); a compile without one throws there.
 	fn curve_in(&self, id: &str) -> JsVal {
-		if self.out.ctx.hold.borrow().is_none() {
-			panic!("TypeError: Cannot read properties of undefined (reading 'plainFrame')");
-		}
-		hold_member("curveIn")
+		let curve = super::hold::with_held(&self.out, |h| throw(h.curve_in(id))).unwrap_or_else(|| panic!("TypeError: Cannot read properties of undefined (reading 'plainFrame')"));
+		js_of_curve(&curve)
 	}
 	fn keyed_pose(&self, curve: &JsVal, f: i64) -> (V3, M3) {
 		let p = object_keys::keyed_pose(&curve_of_js(curve), f as f64);

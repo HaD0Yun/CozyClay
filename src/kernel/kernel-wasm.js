@@ -20,12 +20,15 @@ function surface(exports) {
 	return { call };
 }
 
-/** Imports for every function the module asks for, each throwing when called (none is on a kernel method's path). */
+// what the module may ask of its host: the clock its motion compile reads (ms, time limits)
+const GIVEN = { cc: { now_ms: () => performance.now() } };
+
+/** Imports for every function the module asks for: the host's own (GIVEN), else one throwing when called (none is on a kernel method's path). */
 function stubImports(module) {
 	const imports = {};
 	for (const { module: from, name, kind } of WebAssembly.Module.imports(module)) {
 		if (kind !== "function") throw new Error(`the scene kernel asks for a ${kind} import (${from}.${name})`);
-		(imports[from] ??= {})[name] = () => { throw new Error(`the scene kernel called ${from}.${name}, which the page does not give`); };
+		(imports[from] ??= {})[name] = GIVEN[from]?.[name] ?? (() => { throw new Error(`the scene kernel called ${from}.${name}, which the page does not give`); });
 	}
 	return imports;
 }

@@ -209,17 +209,29 @@ pub(super) fn boxes_at<O: std::ops::Deref<Target = cc::Out>>(c: &Compiled<O>, id
 	Some(boxes.into_iter().map(|(_, b)| Body::new(b.pos, b.r, b.half)).collect())
 }
 
-/// `performance.now()`: ms since the first call. The browser module (wasm32) has no clock here: 0, so the time limits
-/// of repair, thin and compile-job never cut a run short there.
+/// `performance.now()`: ms since the first call. The browser module (wasm32) has no clock of its own: the module that
+/// links this crate gives the host's with `set_clock` (cc-wasm: the page's performance.now); without one, 0, and the
+/// time limits of repair, thin and compile-job never cut a run short.
 #[cfg(not(target_arch = "wasm32"))]
 fn clock_ms() -> f64 {
 	static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 	START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64() * 1000.0
 }
 #[cfg(target_arch = "wasm32")]
-fn clock_ms() -> f64 {
-	0.0
+thread_local! {
+	static CLOCK: std::cell::Cell<Option<fn() -> f64>> = const { std::cell::Cell::new(None) };
 }
+#[cfg(target_arch = "wasm32")]
+fn clock_ms() -> f64 {
+	CLOCK.with(|c| c.get().map_or(0.0, |now| now()))
+}
+/// The host's clock in ms for the browser module (see clock_ms); native builds keep their own.
+#[cfg(target_arch = "wasm32")]
+pub fn set_clock(now: fn() -> f64) {
+	CLOCK.with(|c| c.set(Some(now)));
+}
+#[cfg(not(target_arch = "wasm32"))]
+pub fn set_clock(_now: fn() -> f64) {}
 
 impl Lanes for Ports {
 	type Out = Compiled;

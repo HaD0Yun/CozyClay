@@ -162,6 +162,16 @@ impl<T: Clone> RepairWatch<T> {
 		self.lines.len() - 1
 	}
 
+	/// Every take the watch still keeps (a caller that holds the takes by a token drops the others).
+	pub fn takes(&self) -> Vec<T> {
+		let mut out = Vec::new();
+		for (_, l) in &self.lines {
+			let seen = [&l.last, &l.before, &l.best, &l.held, &l.mine].into_iter().flatten().chain(l.picks.iter().map(|(_, s)| s));
+			out.extend(seen.filter_map(|s| s.take.clone()));
+		}
+		out
+	}
+
 	/// One compile's note.
 	pub fn note<L: Lanes>(&mut self, l: &L, c: Compile<T>) -> Note<T> {
 		let idx = self.line_of(&format!("{}\u{0}{}", c.character_id, c.turn_id.unwrap_or("")));

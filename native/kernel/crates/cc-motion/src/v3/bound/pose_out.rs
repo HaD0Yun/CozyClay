@@ -210,10 +210,9 @@ impl<O: Deref<Target = Out>> PoseOut for Compiled<O> {
 	fn hold_attaching(&self, id: &str) -> bool {
 		self.out.ctx.hold.borrow().as_ref().is_some_and(|h| h.attaching(id))
 	}
-	/// ctx.hold.attachAt(id, f): object_keys::HoldHook::attach_at. The compile keeps its hook as compiler/seam
-	/// `HoldHook`, which names no attachAt, so a keyed carry's offset cannot be read through it here.
+	/// ctx.hold.attachAt(id, f): object_keys::HoldHook::attach_at on the compile's hook.
 	fn hold_attach_at(&self, id: &str, f: f64) -> Res<Pose3> {
-		Err(format!("object-pose: hold.attachAt({id}, {f}) is not on the compiler seam's HoldHook"))
+		super::hold::with_held(&self.out, |h| h.attach_at(id, Some(f))).unwrap_or_else(|| Err(format!("TypeError: Cannot read properties of undefined (reading 'attachAt') ({id}, {f})")))
 	}
 	/// seatOffset(sk, spec, scene, id, o, offset); the JS's per-scene cache is not kept (the same answer, solved again).
 	fn seat_offset(&self, id: &str, o: &Value, offset: &Pose3) -> Pose3 {

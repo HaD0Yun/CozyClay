@@ -23,6 +23,12 @@ mod json_words;
 pub mod motion;
 /// The motion3 engine's plain-data functions (`motion.v3.*`, crate cc-motion v3).
 pub mod motion_v3;
+// the motion compile and the reads that compile, with their stores (motion_compile.rs)
+mod motion_compile;
+/// The host's clock for the motion compile in a module with none of its own (cc-wasm: the page's performance.now).
+pub fn set_motion_clock(now: fn() -> f64) {
+	cc_motion::v3::bound::set_clock(now);
+}
 /// The MotionBricks fill (cc-motion v3/bricks) for the host that compiles and runs the network.
 pub mod bricks;
 pub mod pose;

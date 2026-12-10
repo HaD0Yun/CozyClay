@@ -63,6 +63,18 @@ impl crate::v3::compiler::seam::HoldHook for HeldKeys {
 	fn plain_frame(&self, out: &Out, g: f64) -> Res<Option<Rc<Solved>>> {
 		Ok(Some(Rc::new(solve_at(out, g, false)?)))
 	}
+	fn as_any(&self) -> Option<&dyn std::any::Any> {
+		Some(self)
+	}
+}
+
+/// object-keys.js holdHook's own members (entry, attachAt, grips, curveIn) read through out.ctx.hold: run on the hook,
+/// or None when the compile keeps no hook (no carry of its spec has keys).
+pub fn with_held<T>(out: &Out, run: impl FnOnce(&HoldHook<KeysView>) -> T) -> Option<T> {
+	// the hook is taken out of the cell first: its members solve frames, which read out.ctx.hold again
+	let hook = out.ctx.hold.borrow().clone()?;
+	let keys = hook.as_any()?.downcast_ref::<HeldKeys>()?;
+	Some(keys.with(out, run))
 }
 
 #[cfg(test)]

@@ -211,24 +211,10 @@ impl<O: Deref<Target = CompileOut>> Compiled<O> {
 	fn cache(&self) -> &QaCache {
 		&self.qa
 	}
-	/// out.ctx.hold?.entry?.(id): object-keys.js holdHook's entry, the carry's keys with its mouth keys leaned
-	/// (face-lean.js faceLeaned) on the frames solved without the keys (the hook's plainFrame).
+	/// out.ctx.hold?.entry?.(id): object-keys.js holdHook's entry (the carry's keys with its mouth keys leaned), read on
+	/// the compile's own hook.
 	fn held_entry(&self, id: &str) -> Option<Value> {
-		let hold = self.out.ctx.hold.borrow().clone()?;
-		let scene = self.scene_value();
-		let top = 2.0 * get(get(get(scene, "objects"), id), "half").as_arr().and_then(|h| h.get(1)).and_then(Value::as_f64).unwrap_or(0.0);
-		let sk = self.sk();
-		let (head, mouth) = (sk.i("Head"), sk.landmarks.mouth);
-		let o = get(get(self.spec_value(), "objects"), id);
-		let map = |f: f64| match super::fix_host::map_time(&self.out, f) {
-			Some(t) => crate::math::round(t),
-			None => f,
-		};
-		let mouth_at = |f: f64| match hold.plain_frame(&self.out, map(f)).unwrap_or_else(Self::fail) {
-			Some(s) => bone_point(&s.s, head, mouth),
-			None => [f64::NAN; 3],
-		};
-		Some(crate::v3::face_lean::face_leaned(o, top, &mouth_at))
+		super::hold::with_held(&self.out, |h| h.entry(id).map(|e| (*e).clone()).unwrap_or_else(Self::fail))
 	}
 }
 

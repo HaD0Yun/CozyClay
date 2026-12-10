@@ -50,6 +50,10 @@ fn text_or_null(t: Option<String>) -> Value {
 
 /// One `motion.v3.*` method by its name after the prefix.
 pub fn call(name: &str, params: &Value) -> KernelResult<Value> {
+	// the compile and the reads that compile (motion_compile.rs)
+	if let Some(answer) = crate::motion_compile::call(name, params) {
+		return answer;
+	}
 	let null = Value::Null;
 	let field = |k: &str| params.get(k).unwrap_or(&null);
 	Ok(match name {

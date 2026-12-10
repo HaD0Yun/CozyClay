@@ -23,6 +23,7 @@ mod small;
 // group seam-lanes
 mod compiled_out;
 mod lanes;
+pub use lanes::set_clock;
 mod load_out;
 mod pose_out;
 // group seam-qa

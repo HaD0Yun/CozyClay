@@ -202,6 +202,17 @@ pub fn handle(request: &str) -> *const u8 {
 	})
 }
 
+// the page's performance.now (kernel-wasm.js gives it as import cc.now_ms): the motion compile's ms and time limits
+#[cfg(target_arch = "wasm32")]
+#[link(wasm_import_module = "cc")]
+extern "C" {
+	fn now_ms() -> f64;
+}
+#[cfg(target_arch = "wasm32")]
+fn page_clock() -> f64 {
+	unsafe { now_ms() }
+}
+
 #[no_mangle]
 pub extern "C" fn cc_alloc(len: usize) -> *mut u8 {
 	let mut buffer = Vec::<u8>::with_capacity(len.max(1));
@@ -223,6 +234,8 @@ pub unsafe extern "C" fn cc_free(ptr: *mut u8, len: usize) {
 /// `ptr` points at `len` readable bytes (a request the page wrote into room from `cc_alloc`).
 #[no_mangle]
 pub unsafe extern "C" fn cc_handle(ptr: *const u8, len: usize) -> *const u8 {
+	#[cfg(target_arch = "wasm32")]
+	cc_kernel::set_motion_clock(page_clock);
 	let bytes = if ptr.is_null() { &[][..] } else { core::slice::from_raw_parts(ptr, len) };
 	handle(&String::from_utf8_lossy(bytes))
 }
