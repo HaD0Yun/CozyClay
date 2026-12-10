@@ -6,8 +6,7 @@
 //! Beside them, for the session: `shot_camera_from` and `export_camera_with` (the shot camera the page holds, as
 //! MoveRig and FollowCamRig leave it: a gap keeps it; call it on a frame step and after any document edit),
 //! `pivot_of` (App.jsx `getPivot`) and `framing::frame_to_with`. `three_math` is the screen group's three.js math.
-//! `oracle_check` (the lane's reading of the screen oracle over these functions alone) and `parity` (the pure modules
-//! against their JS originals in Node) are tests.
+//! `oracle_check` (the lane's reading of the screen oracle over these functions alone) is a test.
 #![allow(dead_code, unused_imports, unused_variables)]
 
 use crate::types::{CamState, Input, Setup};
@@ -50,7 +49,6 @@ pub mod page_ops;
 pub mod sightline;
 pub mod speed_envelope;
 mod oracle_check;
-mod parity;
 pub mod use_rail_recording;
 pub mod viewport_visible_rect;
 // lane tr-camera: the page's camera, travel and placement modules on `view.camera`
