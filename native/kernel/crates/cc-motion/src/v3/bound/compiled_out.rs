@@ -7,7 +7,7 @@ use cc_pose::m::motion3_compiler_math::r3::{M3, V};
 use cc_pose::m::motion3_compiler_skeleton::{Skeleton, State};
 use crate::v3::edit_lanes::*;
 
-impl crate::v3::edit_lanes::CompiledOut for crate::v3::bound::Compiled {
+impl<O: std::ops::Deref<Target = crate::v3::compiler::compile::Out>> crate::v3::edit_lanes::CompiledOut for crate::v3::bound::Compiled<O> {
 	fn f0(&self) -> i64 {
 		unimplemented!("seam-lanes: CompiledOut::f0")
 	}

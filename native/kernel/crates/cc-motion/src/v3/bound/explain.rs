@@ -6,7 +6,7 @@ use std::rc::Rc;
 use crate::math as jm;
 use crate::v3::qa::seam_b::*;
 
-impl crate::v3::qa::seam_b::Explain for crate::v3::bound::Explained<'_> {
+impl<O: std::ops::Deref<Target = crate::v3::compiler::compile::Out>> crate::v3::qa::seam_b::Explain for crate::v3::bound::Explained<'_, O> {
 	fn sk(&self) -> &dyn Sk {
 		unimplemented!("seam-qb: Explain::sk")
 	}

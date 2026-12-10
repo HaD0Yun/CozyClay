@@ -21,7 +21,7 @@ use crate::math as jm;
 use cc_doc::json::Value;
 use crate::v3::object_pose::*;
 
-impl crate::v3::object_pose::PoseOut for crate::v3::bound::Compiled {
+impl<O: std::ops::Deref<Target = crate::v3::compiler::compile::Out>> crate::v3::object_pose::PoseOut for crate::v3::bound::Compiled<O> {
 	type L = crate::v3::bound::Ports;
 	fn lanes(&self) -> &Self::L {
 		unimplemented!("seam-lanes: PoseOut::lanes")

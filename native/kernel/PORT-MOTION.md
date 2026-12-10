@@ -309,8 +309,8 @@ gains polePlan.
 ## Wire 024j: the real types behind the v3 seams (`v3/bound/`)
 
 Every seam trait of cc-motion v3 is a view of one of three real things, defined once in `v3/bound/mod.rs`:
-`Compiled` (one finished `compiler::compile::Out` and the views of it each reader's port holds in its own shape, made
-once on first read), `Ports` (the motion3 modules' functions by JS name) and the compiler's `Skeleton`. `conv.rs` turns
+`Compiled<O>` (one `compiler::compile::Out`, owned by `Rc` when finished or borrowed while the compile runs, and the
+views of it each reader's port holds in its own shape, made once on first read), `Ports` (the motion3 modules' functions by JS name) and the compiler's `Skeleton`. `conv.rs` turns
 the compiler's types into each reader's (cc_doc values, cc-pose's skeleton and states, the qa halves' skeleton and
 frames, fix/'s skeleton). `small.rs` implements qa/seam_b `Sk` (qa/host's skeleton), fix/ext `QaView` (qa/index.rs
 QaResult) and edit_lanes `ArmLandscape` (compiler/arm_orient.rs Landscape). compiler `Engine` and compiler/pose

@@ -17,7 +17,7 @@ use crate::math as jm;
 use cc_doc::json::Value;
 use crate::v3::load::*;
 
-impl crate::v3::load::LoadOut for crate::v3::bound::Compiled {
+impl<O: std::ops::Deref<Target = crate::v3::compiler::compile::Out>> crate::v3::load::LoadOut for crate::v3::bound::Compiled<O> {
 	fn baked(&self, ch: &str, f: f64) -> Option<f64> {
 		unimplemented!("seam-lanes: LoadOut::baked")
 	}

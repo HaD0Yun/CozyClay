@@ -39,6 +39,7 @@ pub mod keys;
 mod skills_host;
 
 use std::cell::OnceCell;
+use std::ops::Deref;
 use std::rc::Rc;
 
 use cc_doc::Value;
@@ -57,10 +58,12 @@ use super::qa::seam_b as qb;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Ports;
 
-/// One finished compile and its views. The views are read from `out` once, on first use: a compile that solves again
-/// (a repair, a recompile) is a new `Compiled`.
-pub struct Compiled {
-	pub out: Rc<CompileOut>,
+/// One compile and its views. The views are read from `out` once, on first use: a compile that solves again (a repair,
+/// a recompile, a fix pass between its solves) is read through a new `Compiled`. `O` is how the compile is held: a
+/// finished one is owned (`Rc`, the default); one still running (the fixes' QA, the hold hook) is borrowed
+/// (`Compiled<&Out>`), so every view trait is implemented for both.
+pub struct Compiled<O: Deref<Target = CompileOut> = Rc<CompileOut>> {
+	pub out: O,
 	pub ports: Ports,
 	/// object-pose's caches for this compile result (PoseOut::pose_cache).
 	pub pose_cache: PoseCache,
@@ -80,7 +83,10 @@ impl Compiled {
 	pub fn new(out: CompileOut) -> Compiled {
 		Compiled::of(Rc::new(out))
 	}
-	pub fn of(out: Rc<CompileOut>) -> Compiled {
+}
+
+impl<O: Deref<Target = CompileOut>> Compiled<O> {
+	pub fn of(out: O) -> Compiled<O> {
 		Compiled {
 			out,
 			ports: Ports,
@@ -136,7 +142,7 @@ impl Compiled {
 
 /// qa/explain.js's context X as both qa halves read it: the first half's context (qa/explain.rs Ctx) and the compile it
 /// explains (the second half reads its frames in its own shape). qa/seam_b `Explain` is implemented for it.
-pub struct Explained<'a> {
+pub struct Explained<'a, O: Deref<Target = CompileOut> = Rc<CompileOut>> {
 	pub x: &'a ExplainCtx<'a>,
-	pub c: &'a Compiled,
+	pub c: &'a Compiled<O>,
 }

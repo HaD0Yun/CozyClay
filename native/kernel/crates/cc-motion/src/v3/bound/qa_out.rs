@@ -8,7 +8,7 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use crate::v3::qa::host::*;
 
-impl crate::v3::qa::host::Out for crate::v3::bound::Compiled {
+impl<O: std::ops::Deref<Target = crate::v3::compiler::compile::Out>> crate::v3::qa::host::Out for crate::v3::bound::Compiled<O> {
 	fn frames(&self) -> &[Frame] {
 		unimplemented!("seam-qa: Out::frames")
 	}
