@@ -2,7 +2,7 @@
 // (crate cc-kernel motion_v3.rs over cc-motion's v3 port of src/motion3), one synchronous JSON call each. The module is
 // loaded when this file is first imported (in the page, a compile worker or Node), so every call answers at once.
 // The names and answers are those of the JS modules they replace (docs.js, json-patch.js, auto-spec.js,
-// install-verdict.js, hybrid-hint.js, patch-guard.js, delta.js, bones.js).
+// install-verdict.js, hybrid-hint.js, patch-guard.js, delta.js, bones.js, edit-carry.js).
 import { loadKernelWasm, kernelResult } from "./kernel-wasm.js";
 
 let kernel = null;
@@ -76,3 +76,6 @@ export function resolveBone(sk, name) {
 	if (!memo.has(name)) memo.set(name, v3("resolveBone", { sk: { index: sk.index, names: sk.names }, name }));
 	return { ...memo.get(name) };
 }
+
+/** A take's timing edit carried onto the next take of oldFrames -> newFrames frames: null, or { edit (null: dropped), note }. */
+export const carryEdit = (edit, oldFrames, newFrames) => v3("carryEdit", { edit: edit ?? null, oldFrames: oldFrames ?? null, newFrames: newFrames ?? null }).carried;

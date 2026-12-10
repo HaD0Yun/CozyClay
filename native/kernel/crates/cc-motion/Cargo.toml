@@ -9,3 +9,5 @@ publish.workspace = true
 [dependencies]
 cc-doc = { workspace = true }
 libm = { workspace = true }
+# the motion3 parts already ported for pose editing (compiler math and skeleton, rigs, take edits): v3 builds on them
+cc-pose = { workspace = true }

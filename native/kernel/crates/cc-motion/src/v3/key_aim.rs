@@ -6,7 +6,7 @@
 //! from the key before, and a golden-section search settles each pick within its step. The quaternion is rounded to
 //! 1e-5 and kept on the hemisphere of the key before it. lean (degrees) lets the compiler lean aim itself up to that
 //! far: the aim and AZIMUTHS directions leaned lean/2 and lean, each at every roll, scored the same way.
-use crate::v3::compiler::math::{add, cross, norm, scale, sub, Q, V3};
+use crate::v3::compiler::math::{add, cross, norm, scale, sub, Q4 as Q, V as V3};
 use crate::v3::compiler::quat::{arc_quat, axis_quat, qdot, qmul, qnorm, qrot};
 use crate::v3::jsv;
 use cc_doc::math as m;

@@ -2,7 +2,7 @@
 //! roll (a cup tipped to the mouth) leans FACE_LEAN deg unless it gives lean or roll: its top (the rim) within FACE_NEAR
 //! m of the mouth at its frame, on the pose without the keys, on a body at most SIP m tall (a cup, a can, a bottle); the
 //! rim stays where aim put it (key_aim lean_pos). Ported as it is: a default for one kind of hold (rules 1, 2).
-use crate::v3::compiler::math::{add, dist, norm, scale, V3};
+use crate::v3::compiler::math::{add, dist, norm, scale, V as V3};
 use crate::v3::jsv::{to_number, vec_n};
 use cc_doc::Value;
 

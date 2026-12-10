@@ -145,24 +145,12 @@ pub fn len16(text: &str) -> usize {
 
 /// `Math.min(a, b)`: NaN if either is.
 pub fn min(a: f64, b: f64) -> f64 {
-	if a.is_nan() || b.is_nan() {
-		f64::NAN
-	} else if a < b || (a == b && a.is_sign_negative()) {
-		a
-	} else {
-		b
-	}
+	cc_pose::m::motion3_compiler_math::r3::js_min(a, b)
 }
 
 /// `Math.max(a, b)`: NaN if either is.
 pub fn max(a: f64, b: f64) -> f64 {
-	if a.is_nan() || b.is_nan() {
-		f64::NAN
-	} else if a > b || (a == b && b.is_sign_negative()) {
-		a
-	} else {
-		b
-	}
+	cc_pose::m::motion3_compiler_math::r3::js_max(a, b)
 }
 
 /// A comparator's number as `Array.prototype.sort` reads it: NaN and 0 are equal.

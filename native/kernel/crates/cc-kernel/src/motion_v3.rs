@@ -14,6 +14,7 @@
 //!   keptFill { before, after }             -> { kept } (null when the gaps fill again)
 //!   delta { baseGroups, groups, base }     -> the JS's deltaOf answer
 //!   resolveBone { sk: { index, names }, name } -> { bone, hint }
+//!   carryEdit { edit, oldFrames, newFrames } -> { carried } (null: nothing to carry; else { edit, note })
 use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
 use cc_motion::v3;
 
@@ -60,6 +61,10 @@ pub fn call(name: &str, params: &Value) -> KernelResult<Value> {
 		"resolveBone" => {
 			let (bone, hint) = v3::bones::resolve_bone(field("sk"), params.get("name"));
 			Value::obj(vec![("bone", text_or_null(bone)), ("hint", Value::Str(hint))])
+		}
+		"carryEdit" => {
+			let frames = |k: &str| params.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
+			Value::obj(vec![("carried", v3::edit_carry::carry_edit(field("edit"), frames("oldFrames"), frames("newFrames")).unwrap_or(Value::Null))])
 		}
 		_ => return Err(KernelError::new(ErrorCode::InvalidArgument, format!("unknown method motion.v3.{name}")).at_path("$.method")),
 	})

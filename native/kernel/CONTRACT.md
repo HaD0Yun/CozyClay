@@ -1020,3 +1020,12 @@ included) to the live state, and the page does the same before it takes the fiel
 stopped) is `{ ok: false, code, message }`; the page then keeps its live state, as the Studio's bake skipped a pin
 that failed. The pose pick over a take is no new form: the page runs it as the motion bus command `ik.applyPose` at the
 playhead, so one undo reverts it.
+
+## 26 The motion3 plain-data methods (lane tr-m3core)
+
+`motion.v3.<name> { ... }` needs no session and keeps no state; the native binary and the WASM module answer alike
+(cc-kernel `motion_v3.rs` over cc-motion `src/v3`, the port of src/motion3). The page and Node reach it through
+`src/kernel/motion-v3.js`, which keeps the JS names: `help` (MOTION_ACTION_HELP, byte-equal), `applyPatch` (a refusal is
+INVALID_ARGUMENT whose message is the JS's `MOTION_SPEC_INVALID: ...`; `lenient: true` answers `notes`), `autoSpec`,
+`authoredOf`, `installVerdict`, `hybridHint`, `patchTooBroad`, `smallKeyPatch`, `keptFill`, `delta`, `resolveBone`,
+`carryEdit`. Other v3 lanes add their methods to the same prefix.

@@ -1,5 +1,5 @@
 //! src/motion3/compiler/quat.js: quaternion helpers, three.js order [x, y, z, w]; a rotation vector is axis * radians.
-use super::math::{Q, V3};
+use super::math::{Q4 as Q, V as V3};
 use cc_doc::math as m;
 
 pub fn qmul(a: Q, b: Q) -> Q {

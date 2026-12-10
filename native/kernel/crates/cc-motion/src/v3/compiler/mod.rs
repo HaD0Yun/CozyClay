@@ -1,4 +1,5 @@
 //! src/motion3/compiler.
-pub mod math;
+/// compiler/math.js: cc-pose's typed port (lane pose-rig), shared.
+pub use cc_pose::m::motion3_compiler_math::r3 as math;
 pub mod quat;
 pub mod vocab;

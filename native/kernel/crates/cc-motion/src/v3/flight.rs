@@ -2,7 +2,7 @@
 //! with, m/s, or "hand" on a carry: the velocity the hand gives it at the release, its pose a frame after minus a frame
 //! before, x fps. It flies on a parabola and lands on the first surface its path comes down onto: the highest top whose
 //! point under the path at that height lies on that body (closed form per top, no stepping).
-use crate::v3::compiler::math::{add, scale, sub, M3, V3};
+use crate::v3::compiler::math::{add, scale, sub, M3, V as V3};
 use crate::v3::jsv::{self, vec_n};
 use cc_doc::Value;
 
@@ -81,14 +81,14 @@ pub fn landing_with(land: &dyn Fn(&Pose) -> Landing, start: &Pose, v0: V3, g: f6
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::v3::compiler::math::I3;
+	use crate::v3::compiler::math::i3;
 
 	#[test]
 	fn flights_as_the_js() {
 		// node: flightTime(1, 0, 9.81) === 0.45152364098573080
 		assert!((flight_time(1.0, 0.0, 9.81) - 0.4515236409857309).abs() < 1e-15);
 		assert_eq!(drift([1.0, 2.0, 3.0], 2.0, 1.0), [1.0, 0.0, 3.0]);
-		let start = Pose { pos: [0.0, 1.0, 0.0], r: I3() };
+		let start = Pose { pos: [0.0, 1.0, 0.0], r: i3() };
 		// a table top at 0.5 under x in [0.5, 2]; the floor elsewhere
 		let land = |p: &Pose| if p.pos[0] >= 0.5 && p.pos[0] <= 2.0 { Landing { support: Some("table".into()), top: 0.5, h: 0.1 } } else { Landing { support: None, top: 0.0, h: 0.1 } };
 		let here = |p: &Pose| if p.pos[0] == 0.0 { Landing { support: None, top: 0.9, h: 0.1 } } else { land(p) };

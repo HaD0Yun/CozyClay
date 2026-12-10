@@ -24,7 +24,7 @@ import { publishDraft } from "../agent-progress.js";
 import { qaProblems, qaSay } from "../qa-label.js";
 import { noteTurnDraft } from "../workflow/agent-turn-telemetry.js";
 import { noteDraftCompiled } from "../motion-draft-telemetry.js";
-import { carryEdit } from "../motion3/edit-carry.js";
+import { carryEdit } from "../kernel/motion-v3.js";
 import { normalizeCompileArgs } from "../motion3/lenient.js";
 import { createCompileRunner, refusalDetails } from "./motion3-compile.js";
 import { autoFill } from "./motion3-fill.js";
@@ -170,7 +170,7 @@ export function register(registry, ports) {
 	};
 	/**
 	 * A compiled take on the character, installed as one undo entry; put() keeps the timing edit of the take it replaces
-	 * (edit-carry.js) and returns what it did with it (a note for the receipt), or undefined.
+	 * (the kernel's motion.v3.carryEdit) and returns what it did with it (a note for the receipt), or undefined.
 	 */
 	const put = (character, take, context) => {
 		let note;
