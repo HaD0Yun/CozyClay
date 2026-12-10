@@ -10,7 +10,8 @@ let answer = () => [false, "no device here"];
 window.ipc = {
 	postMessage(text) {
 		const { id, method, params } = JSON.parse(text);
-		asked.push({ method, params });
+		// the stage's own hello (src/kernel/app-stage.js, posted when the viewport module loads) is not this part's
+		if (method.startsWith("native.")) asked.push({ method, params });
 		setTimeout(() => window.__cozyclayAppAnswer(id, ...answer(method)), 0);
 	},
 };

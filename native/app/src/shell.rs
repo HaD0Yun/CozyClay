@@ -127,6 +127,7 @@ pub fn run() -> i32 {
                 if let Some(stage) = state.stage.as_mut() {
                     stage.resize(size.width, size.height);
                 }
+                state.fit_page();
             }
             Event::RedrawRequested(_) => {
                 if let Some(stage) = state.stage.as_mut() {
@@ -255,7 +256,7 @@ impl Shell {
     fn page(&self, sidecar: &Sidecar) -> Result<WebView, String> {
         let proxy = self.proxy.clone();
         let loaded = self.proxy.clone();
-        let webview = WebViewBuilder::new()
+        let builder = WebViewBuilder::new()
             .with_initialization_script(sidecar.init_script())
             .with_ipc_handler(move |request| {
                 let _ = proxy.send_event(AppEvent::Message(request.body().clone()));
@@ -267,15 +268,32 @@ impl Shell {
             })
             .with_transparent(self.stage.is_some())
             .with_clipboard(true)
-            .with_back_forward_navigation_gestures(false)
-            .build(&*self.window)
-            .map_err(|e| format!("the web view could not be made: {e}"))?;
+            .with_back_forward_navigation_gestures(false);
+        // With the native stage the web view is a child of the window's own view, which holds the stage's surface
+        // (Stage::attach), so the stage lies under the page; built as the window's content it would replace that view.
+        let built = if self.stage.is_some() { builder.with_bounds(self.page_bounds()).build_as_child(&*self.window) } else { builder.build(&*self.window) };
+        let webview = built.map_err(|e| format!("the web view could not be made: {e}"))?;
         let url = sidecar.url();
         let host = url.trim_start_matches("http://").split('/').next().unwrap_or("127.0.0.1").split(':').next().unwrap_or("127.0.0.1").to_string();
         let cookie = wry::cookie::Cookie::build(("cozyclay_host", sidecar.secret().to_string())).domain(host).path("/").http_only(true).build();
         webview.set_cookie(&cookie).map_err(|e| format!("the web view took no cookie: {e}"))?;
         webview.load_url(&url).map_err(|e| format!("the web view cannot load {url}: {e}"))?;
         Ok(webview)
+    }
+
+    /// The whole window's inside, where the page lies (a child web view does not follow the window's size itself).
+    fn page_bounds(&self) -> wry::Rect {
+        let size = self.window.inner_size();
+        wry::Rect { position: wry::dpi::PhysicalPosition::new(0, 0).into(), size: wry::dpi::PhysicalSize::new(size.width, size.height).into() }
+    }
+
+    /// Keeps a child web view over the whole window after a size change.
+    fn fit_page(&self) {
+        if self.stage.is_some() {
+            if let Some(webview) = self.webview.as_ref() {
+                let _ = webview.set_bounds(self.page_bounds());
+            }
+        }
     }
 
     fn show_failure(&mut self, why: &str) {
@@ -324,7 +342,7 @@ impl Shell {
                 std::thread::spawn(move || {
                     let result = std::panic::catch_unwind(|| native_pictures::handle(&request));
                     let answer = match result {
-                        Ok(Some(answer)) => Ok(answer),
+                        Ok(Some(answer)) => native_answer(&answer),
                         Ok(None) => Err(format!("the app has no method {}", method_of(&request))),
                         Err(_) => Err(format!("the app failed while answering {}", method_of(&request))),
                     };
@@ -337,6 +355,7 @@ impl Shell {
                     None => Err("the native stage is not attached".to_string()),
                 };
                 self.answer(id, answer);
+                self.window.request_redraw();
             }
             m => self.answer(id, Err(format!("the app has no method {m}"))),
         }
@@ -363,6 +382,22 @@ impl Shell {
 
 fn method_of(request: &str) -> String {
     serde_json::from_str::<Value>(request).ok().and_then(|v| v.get("method").and_then(Value::as_str).map(str::to_string)).unwrap_or_default()
+}
+
+/// The native pictures answer `{ "ok": bool, "value": ... }` (native_pictures.rs); the page is handed the value, or
+/// refused with it.
+fn native_answer(text: &str) -> Result<String, String> {
+    match serde_json::from_str::<Value>(text) {
+        Ok(Value::Object(mut map)) if map.get("ok").is_some_and(Value::is_boolean) => {
+            let value = map.remove("value").unwrap_or(Value::Null);
+            if map["ok"] == Value::Bool(true) {
+                Ok(value.to_string())
+            } else {
+                Err(value.as_str().map(str::to_string).unwrap_or_else(|| value.to_string()))
+            }
+        }
+        _ => Err("the native pictures' answer was not { ok, value }".to_string()),
+    }
 }
 
 /// The script that hands one answer to the page. An answer that is an object with only an `error` text is a
@@ -445,6 +480,14 @@ mod tests {
         assert!(answer_script(5, Ok(r#"{"error":"no GPU"}"#.into())).contains("(5, false, \"no GPU\")"));
         assert!(answer_script(6, Ok(r#"{"error":"x","more":1}"#.into())).contains("(6, true, "));
         assert!(answer_script(7, Ok("not json".into())).contains("(7, false, \"the app's answer was not JSON\")"));
+    }
+
+    #[test]
+    fn native_answers_hand_over_their_value() {
+        assert_eq!(native_answer(r#"{"ok":true,"value":{"png":"AA"}}"#), Ok(r#"{"png":"AA"}"#.to_string()));
+        assert_eq!(native_answer(r#"{"ok":false,"value":"no encoder"}"#), Err("no encoder".to_string()));
+        assert!(native_answer("[]").is_err());
+        assert!(answer_script(8, native_answer(r#"{"ok":true,"value":{"mp4":"AA","error":"x"}}"#)).contains("(8, true, "));
     }
 
     #[test]
