@@ -11,7 +11,7 @@ import { isAssetId, isImageAssetId, normalizeAsset, unreachableAssetIds } from '
 import { isSculptAssetId, parseCard, readSculptCard, sculptCardFileName, sculptCardRecord, serializeCard, SCULPT_CARD_TYPE, SCULPT_FILE_SUFFIX } from '../../src/sculpt-shelf-file.js';
 import { deleteSculptCard, importSculptCardFiles, putSculptCard, refreshSculptShelf, saveSculptToShelf, sculptShelfCards, subscribeSculptShelf } from '../../src/sculpt-shelf.js';
 import { dropAssetAt } from '../../src/asset-drop.js';
-import { normalizeSculptRecipe } from '../../src/sculpt-recipe.js';
+import { normalizeSculptRecipe } from '../../src/kernel/sculpt-kernel.js';
 
 const recipe = normalizeSculptRecipe(JSON.parse(await readFile(new URL('../fixtures/sculpt-snorlax.json', import.meta.url), 'utf8'))).recipe;
 const turtle = normalizeSculptRecipe(JSON.parse(await readFile(new URL('../fixtures/sculpt-nerd-turtle.json', import.meta.url), 'utf8'))).recipe;

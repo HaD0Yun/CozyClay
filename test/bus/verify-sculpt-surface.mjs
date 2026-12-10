@@ -4,8 +4,8 @@
 // face looks. Only where it applies: a recipe with neither answers exactly as before.
 import assert from "node:assert/strict";
 import { objectsFixture } from "./objects-fixture.mjs";
-import { normalizeSculptRecipe } from "../../src/sculpt-recipe.js";
-import { sculptBuildReport, sculptSurfaceReport } from "../../src/sculpt-report.js";
+import { normalizeSculptRecipe } from "../../src/kernel/sculpt-kernel.js";
+import { sculptBuildReport, sculptSurfaceReport } from "../../src/kernel/sculpt-kernel.js";
 
 let failures = 0;
 async function check(name, fn) {

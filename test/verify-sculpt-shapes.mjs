@@ -6,9 +6,8 @@
 // silhouette compare stays honest about necks, U-bends, notches and holes.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { normalizeSculptRecipe, patchSculptRecipe } from "../src/sculpt-recipe.js";
-import { sculptViewPolygons } from "../src/sculpt-compare.js";
-import { earClip, monotoneCurve } from "../src/sculpt-curve.js";
+import { normalizeSculptRecipe, patchSculptRecipe } from "../src/kernel/sculpt-kernel.js";
+import { sculptViewPolygons } from "../src/kernel/sculpt-kernel.js";
 import { createSculptObject, loadScene, serializeScene } from "../src/kernel/doc-store.js";
 
 let failures = 0;
@@ -197,38 +196,6 @@ await check("the silhouette keeps a vase's neck, a rope's U, an arrow's notch an
 	assert.ok(covered(board, [0.2, 0]) && !covered(board, [0, 0]), "the largest hole is cut");
 });
 
-await check("ear clipping covers a simple loop of either winding exactly", () => {
-	const random = lcg(11);
-	for (let n = 0; n < 20; n += 1) {
-		const count = 3 + (n % 12);
-		const loop = Array.from({ length: count }, (_, i) => {
-			const angle = (i / count) * 2 * Math.PI, r = 0.2 + 0.3 * random();
-			return [r * Math.cos(angle), r * Math.sin(angle)];
-		});
-		const area = (points) => Math.abs(points.reduce((sum, p, i) => sum + p[0] * points[(i + 1) % points.length][1] - points[(i + 1) % points.length][0] * p[1], 0)) / 2;
-		for (const winding of [loop, [...loop].reverse()]) {
-			const triangles = earClip(winding);
-			assert.equal(triangles.length, count - 2);
-			const total = triangles.reduce((sum, triangle) => sum + area(triangle.map((k) => winding[k])), 0);
-			assert.ok(Math.abs(total - area(winding)) < 1e-9, `${total} vs ${area(winding)}`);
-		}
-	}
-});
-
-await check("the smooth curve passes through every point and never leaves a segment's box", () => {
-	const points = [[0, 0], [1, 0.9], [1, 1], [0, 1], [0.2, 0.3]];
-	const curve = monotoneCurve(points, 10);
-	points.forEach((point, k) => assert.deepEqual(curve[k * 10].map((v) => Math.round(v * 1e9) / 1e9), point));
-	for (let k = 0; k + 1 < points.length; k += 1) {
-		for (let i = k * 10; i <= (k + 1) * 10; i += 1) {
-			for (const axis of [0, 1]) {
-				const lo = Math.min(points[k][axis], points[k + 1][axis]), hi = Math.max(points[k][axis], points[k + 1][axis]);
-				assert.ok(curve[i][axis] >= lo - 1e-12 && curve[i][axis] <= hi + 1e-12, `sample ${i} axis ${axis}: ${curve[i][axis]} outside ${lo}..${hi}`);
-			}
-		}
-	}
-});
-
 /* ------------------------------------------------------------ record ---- */
 
 await check("a sculpt with the new shapes round-trips through the scene document", () => {
@@ -237,13 +204,6 @@ await check("a sculpt with the new shapes round-trips through the scene document
 	const loaded = loadScene(serializeScene([object]));
 	assert.equal(loaded.dropped, 0);
 	assert.deepEqual(loaded.objects[0].recipe, object.recipe);
-});
-
-await check("the shape modules the MCP memory server imports stay free of three.js", () => {
-	for (const file of ["sculpt-shapes.js", "sculpt-shapes-curved.js", "sculpt-curve.js", "sculpt-recipe-read.js"]) {
-		const text = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
-		assert.equal(/from\s+["']three/.test(text), false, `${file} imports three`);
-	}
 });
 
 if (failures) {

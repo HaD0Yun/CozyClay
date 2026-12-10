@@ -72,3 +72,5 @@ pub mod raw_track;
 pub mod v4_sheet;
 // Annotate on the stage: what a pen drawing points at, read as a mark, and the marks drawn (lane dead)
 pub mod annotate_pen;
+// The sculpt recipe, reports and silhouette compare for the page, the MCP server and the sidecar (lane sculpt)
+pub mod sculpt;

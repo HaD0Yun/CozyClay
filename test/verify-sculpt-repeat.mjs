@@ -6,12 +6,12 @@
 import assert from "node:assert/strict";
 import { apply, multiply, toArray, vec } from "./plain-math.mjs";
 import { objectsFixture } from "./bus/objects-fixture.mjs";
-import { SCULPT_LIMITS, expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBounds } from "../src/sculpt-recipe.js";
-import { repeatCopies } from "../src/sculpt-repeat.js";
-import { sculptBuildReport } from "../src/sculpt-report.js";
-import { SCULPT_EXAMPLE_NAMES, sculptExamplePart, sculptRefusalExample } from "../src/sculpt-shape-examples.js";
-import { sculptRefusalPath } from "../src/sculpt-refusal-path.js";
-import { sculptViewPolygons } from "../src/sculpt-compare.js";
+import { SCULPT_LIMITS, expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBounds } from "../src/kernel/sculpt-kernel.js";
+import { repeatCopies } from "../src/kernel/sculpt-kernel.js";
+import { sculptBuildReport } from "../src/kernel/sculpt-kernel.js";
+import { SCULPT_EXAMPLE_NAMES, sculptExamplePart, sculptRefusalExample } from "../src/kernel/sculpt-kernel.js";
+import { sculptRefusalPath } from "../src/kernel/sculpt-kernel.js";
+import { sculptViewPolygons } from "../src/kernel/sculpt-kernel.js";
 import { createSculptObject, loadScene, serializeScene } from "../src/kernel/doc-store.js";
 import { declarations } from "../src/commands/objects.js";
 

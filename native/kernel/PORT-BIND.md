@@ -789,3 +789,21 @@ and the session's fly frames have no delta), the framing commit a look-through f
 - The pictures log (`COZYKERNEL_PICTURES_LOG`, cc-cli `pictures::log_line`) carries what drew a range on the line
   itself (sign, backend, adapter, driver, deviceType, or refused) and the frames the range drew, beside the whole
   record under `renderer`.
+
+## The sculpt recipe, reports and compare on the kernel (lane sculpt, round 024m)
+
+- cc-viewport `sculpt.rs`: the viewport module's `sculpt.*` methods, each one cc-shape function with the JS's answer
+  shape: `constants` (shapes, shape keys, limits, mirror suffix, example parts, view weights), `normalize`, `patch`,
+  `normalizeKeeping`, `patchKeeping`, `expand`, `bounds`, `standingBox`, `repeatCopies`, `refusalPath`,
+  `refusalExample`, `buildReport`, `surfaceReport`, `viewPolygons`, `referenceMask`, `compare`, `bestView`,
+  `scoreReference`, `scoreViews`, `rankingRow`, `outline`, `viewWeights`, `viewOfYaw`, `blueprintViews`, `cropPanel`,
+  `framing`. Pictures cross as `{ width, height, rgba }` (base64); an answer's picture `data` and mask `mask` arrays
+  come back as base64 text. Glue: `src/kernel/sculpt-kernel.js` (the page, the MCP server and the sidecar).
+- cc-shape `blueprint.rs`: the picture half of `sculpt-blueprint.js` (`cropBlueprintPanel`, `cropBlueprintViews`);
+  `sculpt.rs` `sculpt_framing` is `sculptFraming` of `sculpt-mode.js`.
+- Deleted: the 20 engine files of `src/sculpt-*.js` (recipe, recipe-read, recipe-partial, shapes, shapes-curved,
+  shapes-loft-convex, loft-rings, curve, noise, repeat, cutters, matrix, part-fields, surface-fields, scatter-shape,
+  compare, views, report, refusal-path, shape-examples). Kept and calling the kernel: blueprint (prompt text),
+  mode (panel state), run, run-text, shelf, shelf-file, sketch-state.
+- Changed: a seed word is kept as written, not in NFC (cc-shape `read_seed`); a picture whose bytes are fewer than
+  width x height x 4 is refused instead of read past its end; a negative report limit is 0.

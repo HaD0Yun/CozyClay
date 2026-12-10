@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { objectsFixture } from "./objects-fixture.mjs";
 import { createSceneObject } from "../../src/kernel/doc-store.js";
-import { sculptBounds } from "../../src/sculpt-recipe.js";
+import { sculptBounds } from "../../src/kernel/sculpt-kernel.js";
 
 const box = (id, size, position, more = {}) => ({ id, shape: "box", size, position, ...more });
 const table = lift => ({ version: 1, parts: [box("top", [1, 0.4, 1], [0, 0.5 + lift, 0]), box("leg", [0.1, 0.3, 0.1], [0.4, -0.35, 0.4], { parent: "top", mirror: true })] });

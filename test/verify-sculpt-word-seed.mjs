@@ -4,12 +4,11 @@
 // numbers below are pinned: a change to how words are hashed would quietly
 // rearrange every word-seeded scatter, jitter and surface, including the
 // tutorial's beach cafe. Whole-number seeds keep their old patterns exactly.
+// The part seed's own pinned numbers are the kernel's tests (cc-shape noise.rs); here the recipe reads and the
+// tutorial's jitter go through the kernel's sculpt methods.
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { expandSculptParts, normalizeSculptRecipe } from "../src/sculpt-recipe.js";
-import { partSeed } from "../src/sculpt-noise.js";
-import { readSeed } from "../src/sculpt-recipe-read.js";
-import { repeatCopies } from "../src/sculpt-repeat.js";
+import { expandSculptParts, normalizeSculptRecipe, repeatCopies } from "../src/kernel/sculpt-kernel.js";
 
 let failures = 0;
 async function check(name, fn) {
@@ -21,33 +20,14 @@ async function check(name, fn) {
 		console.log(`FAIL ${name} - ${error.stack?.split("\n").slice(0, 3).join(" | ") ?? error.message}`);
 	}
 }
-const leaf = { id: "leaf" };
-
-await check("whole-number seeds keep the patterns they drew before words were allowed", () => {
-	// layout stream, colour stream (seed + 1 before), detail 14, repeat jitter (seed + 7 before), the largest seed
-	assert.deepEqual([partSeed(leaf, 0), partSeed(leaf, 0, 1), partSeed(leaf, 14), partSeed(leaf, 3, 7), partSeed(leaf, 999999)], [844673249, 3530840228, 1176436651, 1452560018, 1132586141]);
-});
-
-await check("a word seed draws one pinned pattern", () => {
-	assert.deepEqual(["by the door", "leaves in the sea wind", "jars on the left shelf"].map((word) => partSeed(leaf, word)), [2801885126,  453973096,  3519516116]);
-	assert.notEqual(partSeed(leaf, "by the door"), partSeed({ id: "stem" }, "by the door"), "the part id still separates two parts with one word");
-	assert.equal(partSeed({ id: "leaf.mirror" }, "by the door"), partSeed(leaf, "by the door"), "a mirrored copy draws its source's pattern");
-});
-
-await check("the same word typed as composed or decomposed Hangul draws the same pattern", () => {
-	const composed = "창가 화분", decomposed = composed.normalize("NFD");
-	assert.notEqual(composed, decomposed);
-	assert.equal(partSeed(leaf, decomposed), partSeed(leaf, composed));
-	assert.equal(readSeed(decomposed, "seed"), composed);
-});
+const seeded = (seed) => normalizeSculptRecipe({ parts: [{ id: "grass", shape: "scatter", size: [1, 0.2, 1], position: [0, 0, 0], item: "blade", count: 20, seed }] });
 
 await check("a recipe reads a word seed trimmed, and refuses an empty or overlong one", () => {
-	assert.equal(readSeed("  by the door ", "seed"), "by the door");
-	assert.equal(readSeed(undefined, "seed"), 0);
-	assert.equal(readSeed(42, "seed"), 42);
-	assert.throws(() => readSeed("   ", "seed"), /whole number from 0 to 999999 or a word/);
-	assert.throws(() => readSeed("x".repeat(61), "seed"), /1 to 60 characters/);
-	assert.throws(() => readSeed(1.5, "seed"), /whole number/);
+	assert.equal(seeded("  by the door ").recipe.parts[0].seed, "by the door");
+	assert.equal(seeded(42).recipe.parts[0].seed, 42);
+	assert.match(seeded("   ").error, /whole number from 0 to 999999 or a word/);
+	assert.match(seeded("x".repeat(61)).error, /1 to 60 characters/);
+	assert.match(seeded(1.5).error, /whole number/);
 	const result = normalizeSculptRecipe({ parts: [{ id: "grass", shape: "scatter", size: [1, 0.2, 1], position: [0, 0, 0], item: "blade", count: 20, seed: "by the door" }] });
 	assert.equal(result.ok, true, result.error);
 	assert.equal(result.recipe.parts[0].seed, "by the door");

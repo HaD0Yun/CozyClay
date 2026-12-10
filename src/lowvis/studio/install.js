@@ -46,7 +46,7 @@ function pivot(prop, f, point = false) {
 /** The turn about Y (degrees, 2 decimals) of an upright rotation. */
 const yawOf = q => Math.round(2 * Math.atan2(q[1], q[3]) * DEG * 100) / 100;
 
-// A sculpt measures at least 0.05 m tall (sculpt-recipe.js MIN_HEIGHT), so a thinner box stays a scaled cube.
+// A sculpt measures at least 0.05 m tall (the kernel's cc-shape recipe.rs MIN_HEIGHT), so a thinner box stays a scaled cube.
 const STAND_IN_MIN_HEIGHT = 0.05;
 /** The recipe of a stand-in box [w, h, d]: one sharp box standing on the object's base, centred on it. */
 const standInRecipe = size => ({ version: 1, parts: [{ id: "box", shape: "box", size: [...size], position: [0, size[1] / 2, 0], roundness: 0 }] });

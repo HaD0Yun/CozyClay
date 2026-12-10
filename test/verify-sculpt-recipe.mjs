@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { apply, compose, invert, quatFromDegrees, vec } from "./plain-math.mjs";
-import { SCULPT_LIMITS, SCULPT_MIRROR_SUFFIX, expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBounds, sculptStandingBox } from "../src/sculpt-recipe.js";
+import { SCULPT_LIMITS, SCULPT_MIRROR_SUFFIX, expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBounds, sculptStandingBox } from "../src/kernel/sculpt-kernel.js";
 
 let failures = 0;
 async function check(name, fn) {

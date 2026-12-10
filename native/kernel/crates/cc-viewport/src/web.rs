@@ -75,6 +75,8 @@ pub fn call(request: &str) -> String {
 				crate::v4_sheet::call(method, &params)
 			} else if crate::annotate_pen::METHODS.contains(&method) {
 				crate::annotate_pen::call(method, &params)
+			} else if crate::sculpt::METHODS.contains(&method) {
+				crate::sculpt::call(method, &params)
 			} else {
 				cc_view::page::surface::call(method, &params)
 			};

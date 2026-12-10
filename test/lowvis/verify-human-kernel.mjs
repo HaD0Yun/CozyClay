@@ -298,8 +298,8 @@ console.log("PASS the install from the kernel's document equals the base install
 
 // --- parts of other shapes: the Studio's own recipe functions make the record (prepare, then eval with the recipes) ---
 {
-	const { normalizeSculptRecipeKeeping } = await import("../../src/sculpt-recipe-partial.js");
-	const { sculptStandingBox } = await import("../../src/sculpt-recipe.js");
+	const { normalizeSculptRecipeKeeping } = await import("../../src/kernel/sculpt-kernel.js");
+	const { sculptStandingBox } = await import("../../src/kernel/sculpt-kernel.js");
 	const kernel = startKernel();
 	await kernel.call("new", "s", { form: "human" });
 	const [evalTool] = createHumanKernelTools({ kernel, session: "s", words: () => "w", figure: "cube" });
