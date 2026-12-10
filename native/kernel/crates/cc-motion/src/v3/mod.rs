@@ -63,3 +63,14 @@ mod edit_expect_tests;
 
 // ---- lane m3-page: the predicates of carried.js the page reads (studio-support-gap.js)
 pub mod carried;
+
+// ---- lane rest-edge: people.js, describe.js, key-edit.js, playback.js, hint-check.js, correct.js, compile-job.js
+pub mod compile_job;
+pub mod correct;
+pub mod describe;
+pub mod hint_check;
+pub mod key_edit;
+pub mod people;
+pub mod playback;
+#[cfg(test)]
+mod edge_test_host;
