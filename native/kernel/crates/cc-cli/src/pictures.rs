@@ -190,7 +190,20 @@ pub fn install() {
 /// One line into COZYKERNEL_PICTURES_LOG (when set): the renderer, the range asked and how it ended.
 pub fn log(info: &Value, ask: &PictureAsk, drawn: &KernelResult<()>) {
 	let Some(path) = std::env::var_os("COZYKERNEL_PICTURES_LOG") else { return };
-	let line = Value::obj(vec![
+	let line = log_line(info, ask, drawn);
+	use std::io::Write;
+	if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+		let _ = writeln!(f, "{}", line.to_json());
+	}
+}
+
+/// The COZYKERNEL_PICTURES_LOG line of a range: what drew it on the line itself (sign, backend, adapter, driver,
+/// device type, or why no device opened), the size, the frames the range drew (none when it ended in an error), the
+/// whole renderer record (`renderer`, with the totals of the process) and how it ended.
+pub fn log_line(info: &Value, ask: &PictureAsk, drawn: &KernelResult<()>) -> Value {
+	let mut fields: Vec<(&str, Value)> = ["sign", "backend", "adapter", "driver", "deviceType", "device", "refused"].into_iter().filter_map(|k| info.get(k).map(|v| (k, v.clone()))).collect();
+	fields.push(("frames", if drawn.is_ok() { Value::num(ask.to.saturating_sub(ask.from) as f64 + 1.0) } else { Value::Null }));
+	fields.extend(vec![
 		("renderer", info.clone()),
 		("from", Value::num(ask.from as f64)),
 		("to", Value::num(ask.to as f64)),
@@ -207,8 +220,33 @@ pub fn log(info: &Value, ask: &PictureAsk, drawn: &KernelResult<()>) {
 		),
 		("error", drawn.as_ref().err().map_or(Value::Null, |e| e.to_value())),
 	]);
-	use std::io::Write;
-	if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-		let _ = writeln!(f, "{}", line.to_json());
+	Value::obj(fields)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn a_log_line_says_what_drew_it() {
+		let info = Value::obj(vec![("sign", Value::str(SIGN)), ("backend", Value::str("Vulkan")), ("adapter", Value::str("a card")), ("driver", Value::str("a driver")), ("deviceType", Value::str("DiscreteGpu")), ("frames", Value::num(0.0))]);
+		let ask = PictureAsk { view: PictureView::Timeline, from: 10, to: 57, width: 1920, height: 1080, toon: true };
+		let line = log_line(&info, &ask, &Ok(()));
+		for (k, v) in [("sign", SIGN), ("backend", "Vulkan"), ("adapter", "a card"), ("driver", "a driver"), ("deviceType", "DiscreteGpu")] {
+			assert_eq!(line.get(k).and_then(Value::as_str), Some(v), "{k}");
+		}
+		assert_eq!(line.get("frames").and_then(Value::as_f64), Some(48.0));
+		assert_eq!(line.get("width").and_then(Value::as_f64), Some(1920.0));
+		assert_eq!(line.get("height").and_then(Value::as_f64), Some(1080.0));
+		// the whole record stays under `renderer`, as the readers of earlier logs find it
+		assert_eq!(line.path(&["renderer", "adapter"]).and_then(Value::as_str), Some("a card"));
+		assert!(line.get("error").is_some_and(Value::is_null));
+		// a range that ended in an error drew no frames it can count; a device that never opened says so
+		let refused = Value::obj(vec![("sign", Value::str(SIGN)), ("refused", Value::str("no adapter"))]);
+		let line = log_line(&refused, &ask, &Err(KernelError::new(ErrorCode::Unsupported, "no picture: no adapter")));
+		assert!(line.get("frames").is_some_and(Value::is_null));
+		assert_eq!(line.get("refused").and_then(Value::as_str), Some("no adapter"));
+		assert!(line.get("backend").is_none());
+		assert!(!line.get("error").is_some_and(Value::is_null));
 	}
 }

@@ -30,8 +30,16 @@ pub const PARTICLE_LAYOUT: [(&str, usize); 4] = [("iPos", 3), ("iParams", 4), ("
 pub const RIBBON_LAYOUT: [(&str, usize); 6] = [("rA0", 3), ("rB0", 3), ("rA1", 3), ("rB1", 3), ("rAlpha", 2), ("rColor", 4)];
 
 /// `puffAtlas()`: a 2 x 2 atlas of soft puffs (cell 0 a clean round falloff, cells 1-3 seeded wisps), 128 x 128 RGBA8,
-/// rows in the JS buffer's order (row 0 first: `flipY` false, so row 0 is texture row 0, uv y 0).
+/// rows in the JS buffer's order (row 0 first: `flipY` false, so row 0 is texture row 0, uv y 0). The atlas has no
+/// inputs, so the same bytes every call: made once per thread and copied out (the export drew it again each frame).
 pub fn puff_atlas() -> Vec<u8> {
+	thread_local! {
+		static MADE: std::cell::OnceCell<Vec<u8>> = const { std::cell::OnceCell::new() };
+	}
+	MADE.with(|m| m.get_or_init(make_puff_atlas).clone())
+}
+
+fn make_puff_atlas() -> Vec<u8> {
 	let (size, cell) = (128usize, 64usize);
 	let mut data = vec![0u8; size * size * 4];
 	let hash = |x: f64, y: f64, v: f64| {

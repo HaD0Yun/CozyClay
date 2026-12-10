@@ -770,3 +770,22 @@ and the session's fly frames have no delta), the framing commit a look-through f
   `handles/three.rs`), `src/lowvis/grip.js` (cc-viewport `lowvis_viewer.rs` `hand_grips`), `src/lowvis/engine-m3/`
   (author, scene, specs; no importer), `src/lowvis/kick-cc-free.js` with `tools/lowvis/kick-cc-free.mjs` (one scene's
   spec and its builder).
+
+## What the device keeps between draws (lane fix-export, round 024k)
+
+- cc-gpu `kept.rs`: the vertex and index buffers of a list's meshes (per vertex layout: the scene pass, the finish
+  prepass, the shadow maps), its textures, its background cubes and the meshes' bounding spheres are kept under their
+  content (a 128-bit hash of the bytes) and the device, and handed out again while the same content is drawn, as
+  three.js keeps a geometry or a texture on the GPU and its bounding sphere on the geometry. Before, every pass of
+  every frame uploaded, mip-mapped and measured everything again: the Export menu video of a scene of 30 made objects
+  (184 sculpt meshes, 82 pattern textures) took about 1.9 s a frame at 1920 x 1080.
+- A frame is `kept::frame(device, list, body)`: `graph::draw` and the device's non-graph draws (`draw_target`) open
+  one. The list's keys are hashed once per frame; what a device's frame did not draw is destroyed when its next frame
+  begins. Outside a frame nothing is kept. `kept::forget(device)` lets a destroyed device's uploads go (export_reset).
+- A pass that draws a copy of the frame's list with other materials, items or look (glass panes, the depth veil, the
+  finish's beauty list, the composite's furniture) wraps it in `kept::Copied::of(list, copy)`: the copy reads the
+  frame's keys. A new pass that copies the list and changes its meshes or textures must not wrap it.
+- The puff atlas of the effects (`effect_meshes::puff_atlas`, no inputs) is made once per thread.
+- The pictures log (`COZYKERNEL_PICTURES_LOG`, cc-cli `pictures::log_line`) carries what drew a range on the line
+  itself (sign, backend, adapter, driver, deviceType, or refused) and the frames the range drew, beside the whole
+  record under `renderer`.

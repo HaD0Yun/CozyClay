@@ -370,6 +370,8 @@ pub mod page {
 	#[wasm_bindgen]
 	pub fn export_reset() {
 		if let Some(renderer) = RENDERER.with(|r| r.borrow_mut().take()) {
+			// what the device kept between frames goes with it (cc_gpu::kept)
+			cc_gpu::kept::forget(&renderer.gpu.device);
 			renderer.gpu.device.destroy();
 		}
 		DEVICE.with(|d| *d.borrow_mut() = Value::Null);

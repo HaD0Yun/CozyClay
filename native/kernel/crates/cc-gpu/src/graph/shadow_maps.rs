@@ -223,25 +223,8 @@ fn draw_maps(device: &wgpu::Device, queue: &wgpu::Queue, p: &mut Pipes, list: &D
 	let mut buffers: HashMap<u32, (wgpu::Buffer, Option<wgpu::Buffer>, u32)> = HashMap::new();
 	for c in casters {
 		let id = list.items[c.item].mesh.0;
-		buffers.entry(id).or_insert_with(|| {
-			let mesh = &list.meshes[id as usize];
-			let n = mesh.positions.len();
-			let mut v: Vec<f32> = Vec::with_capacity(n.max(1) * 5);
-			for i in 0..n {
-				v.extend_from_slice(&mesh.positions[i]);
-				v.extend_from_slice(mesh.uvs.get(i).unwrap_or(&[0.0, 0.0]));
-			}
-			if v.is_empty() {
-				v.resize(5, 0.0);
-			}
-			let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
-			let vb = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("shadow vertices"), contents: &bytes, usage: wgpu::BufferUsages::VERTEX });
-			if mesh.indices.is_empty() {
-				return (vb, None, n as u32);
-			}
-			let ib: Vec<u8> = mesh.indices.iter().map(|&i| if (i as usize) < n { i } else { 0 }).flat_map(|i| i.to_le_bytes()).collect();
-			(vb, Some(device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("shadow indices"), contents: &ib, usage: wgpu::BufferUsages::INDEX })), mesh.indices.len() as u32)
-		});
+		// kept by content between frames (kept.rs)
+		buffers.entry(id).or_insert_with(|| crate::kept::mesh(device, list, id as usize, crate::kept::Layout::PositionUv, upload));
 	}
 	// the maps of alphaTest materials
 	let mut textures: HashMap<u32, wgpu::BindGroup> = HashMap::new();
@@ -334,4 +317,24 @@ fn draw_maps(device: &wgpu::Device, queue: &wgpu::Queue, p: &mut Pipes, list: &D
 		}
 	}
 	queue.submit([enc.finish()]);
+}
+
+/// A casting mesh's vertex buffer (position, uv) and index buffer.
+fn upload(device: &wgpu::Device, mesh: &Mesh) -> (wgpu::Buffer, Option<wgpu::Buffer>, u32) {
+	let n = mesh.positions.len();
+	let mut v: Vec<f32> = Vec::with_capacity(n.max(1) * 5);
+	for i in 0..n {
+		v.extend_from_slice(&mesh.positions[i]);
+		v.extend_from_slice(mesh.uvs.get(i).unwrap_or(&[0.0, 0.0]));
+	}
+	if v.is_empty() {
+		v.resize(5, 0.0);
+	}
+	let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+	let vb = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("shadow vertices"), contents: &bytes, usage: wgpu::BufferUsages::VERTEX });
+	if mesh.indices.is_empty() {
+		return (vb, None, n as u32);
+	}
+	let ib: Vec<u8> = mesh.indices.iter().map(|&i| if (i as usize) < n { i } else { 0 }).flat_map(|i| i.to_le_bytes()).collect();
+	(vb, Some(device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("shadow indices"), contents: &ib, usage: wgpu::BufferUsages::INDEX })), mesh.indices.len() as u32)
 }

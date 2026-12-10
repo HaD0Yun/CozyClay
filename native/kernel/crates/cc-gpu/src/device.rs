@@ -528,7 +528,9 @@ impl GpuRenderer {
 
 	/// `draw` up to the resolved target (and its bytes per pixel), before the read-back.
 	fn draw_target(&mut self, list: &DrawList, target: Target, mode: Mode) -> Result<(wgpu::Texture, u32), GpuError> {
-		let s = self.draw_scene_mode(list, target, mode, None)?;
+		// one frame of the device: its uploads kept by content for the next (kept.rs)
+		let device = self.gpu.device.clone();
+		let s = crate::kept::frame(&device, list, || self.draw_scene_mode(list, target, mode, None))?;
 		let bpp = if s.format == wgpu::TextureFormat::Rgba16Float { 8 } else { 4 };
 		Ok((s.color, bpp))
 	}
@@ -546,9 +548,10 @@ impl GpuRenderer {
 			_ => None,
 		};
 		let panes;
-		let list = match surface.as_ref().and_then(|s| glass_panes(list, s)) {
+		let list: &DrawList = match surface.as_ref().and_then(|s| glass_panes(list, s)) {
 			Some(l) => {
-				panes = l;
+				// the same meshes and textures with the panes' materials: the frame's keys (kept.rs)
+				panes = crate::kept::Copied::of(list, l);
 				&panes
 			}
 			None => list,
@@ -685,10 +688,11 @@ impl GpuRenderer {
 		self.skipped.clear();
 		// render-passes.js: in the depth pass a see-through mesh draws its distance as a veil at its cover
 		let veiled;
-		let list = match mode {
+		let list: &DrawList = match mode {
 			Mode::Depth(ramp) => match veil_list(list, ramp) {
 				Some(v) => {
-					veiled = v;
+					// the same meshes and textures with the veil's materials: the frame's keys (kept.rs)
+					veiled = crate::kept::Copied::of(list, v);
 					&veiled
 				}
 				None => list,
@@ -709,8 +713,8 @@ impl GpuRenderer {
 		let lists = order::lists(list, list.layer);
 		// what each entry draws with (the override of a pass, or the material's own)
 		let mut draws: Vec<(Entry, Draw)> = vec![];
-		let mut cubes: Vec<Vec<u8>> = vec![];
-		let mut cube_size = 0u32;
+		// the equirectangular textures drawn as background cubes, by texture id
+		let mut cubes: Vec<usize> = vec![];
 		// the background (unshifted into the opaque list after the sort: drawn first)
 		let mut bg_entry: Option<Draw> = None;
 		let background = match mode {
@@ -721,9 +725,7 @@ impl GpuRenderer {
 			if let Some(tex) = list.textures.get(texture.0 as usize) {
 				let tone_mapped = !tex.srgb;
 				if *equirect {
-					let (size, faces) = crate::background::equirect_to_cube(tex);
-					cube_size = size;
-					cubes.push(faces);
+					cubes.push(texture.0 as usize);
 					bg_entry = Some(crate::background::cube_draw(0, tone_mapped));
 				} else {
 					bg_entry = Some(crate::background::plane_draw(*texture, tex, tone_mapped));
@@ -811,20 +813,22 @@ impl GpuRenderer {
 		let queue = &self.gpu.queue;
 		// textures
 		let mut views: Vec<Option<(wgpu::TextureView, wgpu::Sampler, Option<wgpu::Sampler>)>> = vec![];
-		for t in &list.textures {
-			views.push(Some(upload_texture(device, queue, t)));
+		for i in 0..list.textures.len() {
+			let (view, sampler, aniso, _) = crate::kept::texture(device, list, i, |t| upload_texture(device, queue, t));
+			views.push(Some((view, sampler, aniso)));
 		}
 		let cube_views: Vec<wgpu::TextureView> = cubes
 			.iter()
-			.map(|faces| {
+			.map(|&id| crate::kept::cube(device, list, id, |t| {
+				let (cube_size, faces) = crate::background::equirect_to_cube(t);
 				let tex = device.create_texture_with_data(
 					queue,
 					&wgpu::TextureDescriptor { label: Some("background cube"), size: wgpu::Extent3d { width: cube_size, height: cube_size, depth_or_array_layers: 6 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8UnormSrgb, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] },
 					wgpu::util::TextureDataOrder::LayerMajor,
-					faces,
+					&faces,
 				);
-				tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::Cube), ..Default::default() })
-			})
+				(tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::Cube), ..Default::default() }), tex)
+			}).0)
 			.collect();
 		// meshes: one interleaved vertex buffer and one index buffer each
 		let mut buffers: HashMap<u32, (wgpu::Buffer, Option<wgpu::Buffer>, u32)> = HashMap::new();
@@ -833,8 +837,8 @@ impl GpuRenderer {
 			if buffers.contains_key(&id) {
 				continue;
 			}
-			let mesh = &list.meshes[id as usize];
-			let (vb, ib, n) = upload_mesh(device, mesh);
+			// kept by content between passes and frames (kept.rs)
+			let (vb, ib, n) = crate::kept::mesh(device, list, id as usize, crate::kept::Layout::Full, upload_mesh);
 			buffers.insert(id, (vb, ib, n));
 		}
 		// the background's own geometry
@@ -1323,7 +1327,7 @@ fn sheen_roughness_of(m: &Material) -> Option<f32> {
 /// one texture the lit program samples in t5).
 /// `Filter::Mipmap` is three's `LinearMipmapLinearFilter` with `generateMipmaps`: the levels down to 1 x 1, each a
 /// 2 x 2 box of the one above (WebGL's generateMipmap; [`mip_chain`]).
-fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, t: &Texture) -> (wgpu::TextureView, wgpu::Sampler, Option<wgpu::Sampler>) {
+fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, t: &Texture) -> crate::kept::TextureOnGpu {
 	let mut rows = t.rgba.clone();
 	crate::measure::flip_rows(&mut rows, t.width, t.height);
 	let format = if t.srgb { wgpu::TextureFormat::Rgba8UnormSrgb } else { wgpu::TextureFormat::Rgba8Unorm };
@@ -1346,7 +1350,7 @@ fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, t: &Texture) -> (w
 	let desc = wgpu::SamplerDescriptor { address_mode_u: wrap(t.wrap[0]), address_mode_v: wrap(t.wrap[1]), mag_filter: filter, min_filter: filter, mipmap_filter, ..Default::default() };
 	let sampler = device.create_sampler(&desc);
 	let aniso = mipmap.then(|| device.create_sampler(&wgpu::SamplerDescriptor { anisotropy_clamp: 8, ..desc.clone() }));
-	(tex.create_view(&Default::default()), sampler, aniso)
+	(tex.create_view(&Default::default()), sampler, aniso, tex)
 }
 
 /// The levels of a mip-mapped texture, level 0 first, as one buffer: each level a 2 x 2 box of the one above (a
