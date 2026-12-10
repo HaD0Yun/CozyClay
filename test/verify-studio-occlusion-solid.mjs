@@ -4,7 +4,7 @@
 // closed sculpt box and a thick pillar in the same place still are, and so are the frames the motion visual reads.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSceneObject, createSculptObject } from "../src/scene-objects.js";
+import { createSceneObject, createSculptObject } from "../src/kernel/doc-store.js";
 import { createCharacterEntry } from "../src/scenes.js";
 import { framingChecks } from "../src/studio-agent-commands.js";
 import { occludersOf } from "../src/studio-geometry-facts.js";

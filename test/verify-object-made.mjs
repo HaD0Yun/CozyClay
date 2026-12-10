@@ -7,7 +7,7 @@
 // make a handle ambiguous refused to a model with what holds them and never to the user, and a removed group's parts said.
 import assert from "node:assert/strict";
 import { objectsFixture } from "./bus/objects-fixture.mjs";
-import { createSceneObject, normalizeSceneObject } from "../src/scene-objects.js";
+import { createSceneObject, normalizeSceneObject } from "../src/kernel/doc-store.js";
 import { madeText, nameHolder, turnClosed } from "../src/object-made.js";
 
 let failures = 0;

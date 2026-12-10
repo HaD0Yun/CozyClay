@@ -4,33 +4,7 @@ import { createDocumentStore } from "../document-store.js";
 import { useDocumentDomain } from "../store/use-document-store.js";
 import { arrangement } from "../studio-agent-commands.js"; import { refuseRigOnly } from "../character-kind.js";
 import { noteObjectCreated, noteObjectDeleted } from "../studio-telemetry.js";
-import {
-	readStoredObjectColors,
-	rememberObjectColor,
-	writeStoredObjectColors,
-	sceneObjectIdFromHierarchy,
-	updateSceneObject,
-	removeSceneObject,
-	dropToSurfacePatch,
-	placementInFront,
-	createSceneObject,
-	createCutoutObject,
-	CUTOUT_DEFAULT_HEIGHT,
-	createMeshObject,
-	CUTOUT_KIND,
-	duplicateCutoutOptions,
-	MESH_KIND,
-	duplicateMeshOptions,
-	createSculptObject,
-	duplicateSculptOptions,
-	SCULPT_KIND,
-	objectSize,
-	setSceneObjectAttach,
-	setSceneObjectParent,
-	rigidMotionBetween,
-	carryPointByMotion,
-	tidyAngle, normalizeSceneObject,
-} from "../scene-objects.js";
+import { readStoredObjectColors, rememberObjectColor, writeStoredObjectColors } from "../object-colors.js"; import { sceneObjectIdFromHierarchy, updateSceneObject, removeSceneObject, dropToSurfacePatch, placementInFront, createSceneObject, createCutoutObject, CUTOUT_DEFAULT_HEIGHT, createMeshObject, CUTOUT_KIND, duplicateCutoutOptions, MESH_KIND, duplicateMeshOptions, createSculptObject, duplicateSculptOptions, SCULPT_KIND, setSceneObjectAttach, setSceneObjectParent, rigidMotionBetween, carryPointByMotion, tidyAngle, normalizeSceneObject } from "../kernel/doc-store.js"; import { objectSize } from "../object-size.js";
 
 import { ko } from "../locale.js";
 import {

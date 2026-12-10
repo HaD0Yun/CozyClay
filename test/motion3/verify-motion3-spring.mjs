@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { compileSpec } from "../../src/motion3/pipeline.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { buildKit } from "../../src/kits/index.js";
+import { buildKit } from "../../src/kernel/doc-store.js";
 import { bakeTake } from "../../src/motion3/take.js";
 import { validateSpec } from "../../src/motion3/compiler/validate.js";
 import { springAngles, springOpts, SPRING } from "../../src/motion3/compiler/spring.js";

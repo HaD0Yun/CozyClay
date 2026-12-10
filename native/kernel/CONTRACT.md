@@ -1055,3 +1055,14 @@ dev server's host is `mcp/motionbricks/bricks-kernel.mjs`.
 `pose { fillSpec: true, frameCount?, active?, frame? }` answers Pose mode's Fill hand-over (motion/pose-fill.js
 poseKeysSpec until now) in the receipt's output: `{ spec, frames, keyed }`, the active character's keyed frames read
 off its rig posed at each frame, a gap over 46 frames given a middle pose. It edits nothing.
+## Document store record functions (lane tr-docstore)
+
+- `doc.constants` (no session): the exported tables and constants of the translated record modules by their JS
+  names (OBJECT_LIBRARY, OBJECT_MENU_ENTRIES, SCENE_ATTACH_BONES, MATERIAL_LOOKS, KIT_CATALOGUE, ...).
+- `doc.call { fn, args, undefined?, held?, world? }` (no session): the function `fn` of src/scene-objects.js,
+  src/material-presets.js, src/light-blockers.js or src/kits/index.js (translated to cc-kernel `doc/`, the JS files
+  deleted) for `args`. `undefined` lists argument indices passed as undefined; `held` the ids the page's objects
+  document has held (fresh ids skip them); `world` `{ position, scale }` of the page's world scale. A list answer
+  holds `i` for input record `i` unchanged and `{ of: i, set }` for `{ ...records[i], ...set }`; null is "the same
+  array". A non-finite number travels as `{ number: "NaN" }`. The page and Node call it through
+  src/kernel/doc-store.js.

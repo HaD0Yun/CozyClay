@@ -9,7 +9,7 @@ import { openStudioProject, startChrome, studioSeedScript, waitFor } from "../to
 import { createProjectDocument, loadProjectSession, readProjectDocument } from "../src/project.js";
 import { restoreProjectAssets } from "../src/project-assets.js";
 import { assetIdForBytes } from "../src/scene-assets.js";
-import { createCutoutObject } from "../src/scene-objects.js";
+import { createCutoutObject } from "../src/kernel/doc-store.js";
 import { createSceneDocument, SCENES_STORAGE_KEY } from "../src/scenes.js";
 
 const tool = fileURLToPath(new URL("../tools/headless-studio.mjs", import.meta.url));

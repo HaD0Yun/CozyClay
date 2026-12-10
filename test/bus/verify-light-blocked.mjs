@@ -6,10 +6,10 @@
 // (light-blockers.js).
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { blockedLights, withLightWarnings } from "../../src/light-blockers.js";
+import { blockedLights, withLightWarnings } from "../../src/kernel/doc-store.js";
 import { normalizeObjectGlow } from "../../src/object-look.js";
 import { placeObjectLook } from "../../src/scene-light-place.js";
-import { createSceneObject, normalizeSceneObject } from "../../src/scene-objects.js";
+import { createSceneObject, normalizeSceneObject } from "../../src/kernel/doc-store.js";
 import { objectsFixture } from "./objects-fixture.mjs";
 
 let failures = 0;

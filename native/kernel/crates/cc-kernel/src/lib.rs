@@ -29,6 +29,7 @@ pub mod pose;
 mod observe;
 pub mod shapes;
 pub mod told;
+pub mod doc;
 
 /// Where a session's facts come from: cc-measure in the kernel, a double in tests.
 pub trait Measure {
@@ -823,6 +824,9 @@ impl Kernel {
 			// the MotionBricks fill: a job the host steps (bricks.rs), and its plain functions
 			"bricks.fill" => bricks::fill(params),
 			"bricks" => bricks::call(params),
+			// the document store's record functions, no session (doc/mod.rs)
+			"doc.call" => doc::call(params),
+			"doc.constants" => ok(doc::constants()),
 			// the motion writer's tool, one per writer session (told.rs)
 			"compile.open" | "compile.call" | "compile.prepare" | "compile.shapes" | "compile.close" => self.tools.handle(method, params),
 			// the motion asks of a session answered by the kernel (told.rs)

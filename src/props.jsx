@@ -15,7 +15,7 @@ import { objectTransformAt } from "./object-path.js";
 import { sceneObjectCarryMatrixAt, sceneObjectTravelMatrixAt, trackShown, travelPose } from "./kernel/camera-kernel.js";
 import * as THREE from "three";
 import { GIZMO_LAYER } from "./dualview.jsx";
-import { CUTOUT_KIND, MESH_KIND, EMPTY_KIND, EMPTY_MARKER_SIZE, SCULPT_KIND } from "./scene-objects.js";
+import { CUTOUT_KIND, MESH_KIND, EMPTY_KIND, EMPTY_MARKER_SIZE, SCULPT_KIND } from "./kernel/doc-store.js";
 import { TEXT_KIND } from "./text/text-record.js";
 import { TextObject } from "./text/text-object.jsx";
 import { useSharedSculpt } from "./shared-sculpt.js";

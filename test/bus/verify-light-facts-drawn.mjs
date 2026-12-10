@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { normalizeObjectLight, withShadowCapWarnings } from "../../src/object-look.js";
-import { createSceneObject } from "../../src/scene-objects.js";
+import { createSceneObject } from "../../src/kernel/doc-store.js";
 import { aimAtFor, placeObjectLook } from "../../src/scene-light-place.js";
 import { stageLightFacts } from "../../src/stage-light-facts.js";
 import { lightingChecks } from "../../src/studio-lighting-check.js";

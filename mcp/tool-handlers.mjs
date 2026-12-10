@@ -60,16 +60,7 @@ import {
 	serializeSceneDocument,
 } from "../src/scenes.js";
 import { normalizeSculptRecipe, patchSculptRecipe } from "../src/sculpt-recipe.js";
-import {
-	OBJECT_LIBRARY,
-	SCULPT_KIND,
-	createSceneObject,
-	createSculptObject,
-	objectSize,
-	removeSceneObject,
-	setSceneObjectParent,
-	updateSceneObject,
-} from "../src/scene-objects.js";
+import { OBJECT_LIBRARY, SCULPT_KIND, createSceneObject, createSculptObject, removeSceneObject, setSceneObjectParent, updateSceneObject } from "../src/kernel/doc-store.js"; import { objectSize } from "../src/object-size.js";
 import { classifyMove, captureFraming, moveSlate } from "../src/kernel/camera-kernel.js";
 import { readProjectDocument } from "../src/project.js";
 import { characterName, promptDescription } from "../src/character-name.js";

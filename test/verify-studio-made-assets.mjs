@@ -5,7 +5,7 @@
 // bounded, with the count left out; object.add { kind: <card id> } placing a copy as one write, stamped as the
 // caller's, answering root, part count and size, and refusing an unknown card by its id.
 import { webcrypto } from "node:crypto";
-import { createSceneObject, normalizeSceneObject } from "../src/scene-objects.js";
+import { createSceneObject, normalizeSceneObject } from "../src/kernel/doc-store.js";
 import { madeCardFromRoot } from "../src/made-card-collect.js";
 import { madeShelfCards, putMadeCard, refreshMadeShelf } from "../src/made-shelf.js";
 import { madeAssetRows, searchMadeCards } from "../src/studio-made-assets.js";

@@ -10,8 +10,8 @@ import { MOTION_ACTION_HELP } from "../../src/kernel/motion-v3.js";
 import { compileSpec } from "../../src/motion3/pipeline.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { buildKit } from "../../src/kits/index.js";
-import { createSceneObject } from "../../src/scene-objects.js";
+import { buildKit } from "../../src/kernel/doc-store.js";
+import { createSceneObject } from "../../src/kernel/doc-store.js";
 import { createStudioAppActions } from "../../src/commands/index.js";
 import { fixture } from "./fixture.mjs";
 

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import * as THREE from "three";
 import { readStudioFunction } from "./bus/verify-domain-modules.mjs";
 import { createShotSubjectSampler } from "../src/camera-direction.js";
-import { createSceneObject } from "../src/scene-objects.js";
+import { createSceneObject } from "../src/kernel/doc-store.js";
 import { probeVisibility } from "../src/motion/playback-probe.js";
 import { SUBJECT_HEIGHT_M } from "../src/shot.js";
 import { bodyScale } from "../src/lowvis/studio/figure.js";

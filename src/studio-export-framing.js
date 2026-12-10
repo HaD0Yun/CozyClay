@@ -12,7 +12,7 @@ import { projectSubject, entityWorldBounds } from "./studio-agent-commands.js";
 import { focalMmToFov, SENSOR_FORMATS } from "./shot.js";
 import { shotAtFrame } from "./kernel/camera-kernel.js";
 import { sceneObjectsAt } from "./kernel/camera-kernel.js";
-import { descendantsOf, isEmptyObject } from "./scene-objects.js";
+import { descendantsOf, isEmptyObject } from "./kernel/doc-store.js";
 import { skeletonFor } from "./motion3/rigs/index.js";
 import { fk } from "./motion3/compiler/skeleton.js";
 import { add, apply, ry } from "./motion3/compiler/math.js";

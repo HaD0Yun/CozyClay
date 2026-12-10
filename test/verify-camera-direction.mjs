@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createCameraBlock, updateCameraBlock, removeCameraRail } from "../src/camera-block.js";
 import { buildShotCameraTracks, cameraKeyStops, cameraKeyWarnings, castAimPoint, castBodyPoints, createShotSubjectBodies, followSubjectTrack, shotSubjectTrack } from "../src/camera-direction.js";
-import { createSceneObject } from "../src/scene-objects.js";
+import { createSceneObject } from "../src/kernel/doc-store.js";
 import { screenBox } from "../src/camera-hold-body.js";
 import { skeletonFor } from "../src/motion3/rigs/index.js";
 import { restState, toLocal } from "../src/motion3/compiler/skeleton.js";

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createObjectPath, nearestPathFraction, pathCurve, pathCurvePointBetween, pathLeanAt, pathMarkFractions, pathMarks, pathProgressAt, insertPathMark, pathMetrics, pathPointAtFraction, objectTransformAt, strokeToPathPoints, translateObjectPath, MAX_PATH_MARKS, MAX_PATH_POINTS, STROKE_MAX_POINTS } from "../src/object-path.js";
 import { simplifyStroke, craneHeightAt } from "../src/camera-follow.js";
 import { monotoneCubicAt } from "../src/monotone-cubic.js";
-import { updateSceneObject } from "../src/scene-objects.js";
+import { updateSceneObject } from "../src/kernel/doc-store.js";
 
 let failures = 0;
 const ok = (name, pass, detail = "") => {

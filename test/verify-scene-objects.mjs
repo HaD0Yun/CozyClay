@@ -1,47 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { buildHierarchyNodes } from "../src/hierarchy-model.js";
-import {
-	SCENE_QUARANTINE_KEY,
-	SCENE_STORAGE_KEY,
-	SCENE_VERSION,
-	loadScene,
-	normalizeSceneObject,
-	serializeScene,
-	DEFAULT_SCENE_OBJECTS,
-	OBJECT_COLORS,
-	OBJECT_LIBRARY,
-	normalizeObjectColor,
-	rememberObjectColor,
-	createSceneObject,
-	supportHeightForObject,
-	createCutoutObject,
-	duplicateCutoutOptions,
-	cutoutFootprint,
-	CUTOUT_KIND,
-	CUTOUT_THICKNESS,
-	MESH_KIND,
-	createMeshObject,
-	duplicateMeshOptions,
-	dropToSurfacePatch,
-	placementInFront,
-	objectSize,
-	objectFootprintBounds,
-	removeSceneObject,
-	rotatePatch,
-	scalePatch,
-	screenRotatePatch,
-	sceneObjectHierarchyId,
-	sceneObjectIdFromHierarchy,
-	SCENE_ATTACH_BONES,
-	setSceneObjectAttach,
-	setSceneObjectParent,
-	translatePatch,
-	updateSceneObject,
-	isEffectivelyHidden,
-	wrapAngle,
-	OBJECT_MENU_ENTRIES,
-} from "../src/scene-objects.js";
+import { SCENE_QUARANTINE_KEY, SCENE_STORAGE_KEY, SCENE_VERSION, loadScene, normalizeSceneObject, serializeScene, DEFAULT_SCENE_OBJECTS, OBJECT_LIBRARY, createSceneObject, supportHeightForObject, createCutoutObject, duplicateCutoutOptions, cutoutFootprint, CUTOUT_KIND, CUTOUT_THICKNESS, MESH_KIND, createMeshObject, duplicateMeshOptions, dropToSurfacePatch, placementInFront, objectFootprintBounds, removeSceneObject, rotatePatch, scalePatch, screenRotatePatch, sceneObjectHierarchyId, sceneObjectIdFromHierarchy, SCENE_ATTACH_BONES, setSceneObjectAttach, setSceneObjectParent, translatePatch, updateSceneObject, wrapAngle, OBJECT_MENU_ENTRIES } from "../src/kernel/doc-store.js"; import { OBJECT_COLORS, normalizeObjectColor, rememberObjectColor } from "../src/object-colors.js"; import { objectSize } from "../src/object-size.js"; import { isEffectivelyHidden } from "../src/object-hidden.js";
 import { retireObjectKind } from "../src/retired-kinds.js";
 import { readSceneDocument } from "../src/scenes.js";
 

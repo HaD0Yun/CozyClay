@@ -3,7 +3,7 @@
 // characters each shot camera sits on (the 180-degree rule), and which props
 // stand between a camera and its subject. Pure: no renderer, no React.
 import { entityWorldBounds } from './studio-agent-commands.js';
-import { isEffectivelyHidden } from './scene-objects.js';
+import { isEffectivelyHidden } from './object-hidden.js';
 import { shotAtFrame } from './kernel/camera-kernel.js';
 import { contactBody } from './solid-contact.js';
 import { entry, hiddenBy, HIDDEN_SHARE } from './sightline.js';

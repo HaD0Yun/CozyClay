@@ -32,7 +32,7 @@ import { createCommandBus } from "../src/command-bus.js";
 import { createShot } from "../src/kernel/camera-kernel.js";
 import { createStudioCommandJournal, arrangement } from "../src/studio-agent-commands.js";
 import { createStudioAppActions } from "../src/commands/index.js";
-import { createSceneObject, setSceneObjectParent } from "../src/scene-objects.js";
+import { createSceneObject, setSceneObjectParent } from "../src/kernel/doc-store.js";
 import * as shotCommands from "../src/commands/shot.js";
 import * as castCommands from "../src/commands/cast.js";
 import * as motionCommands from "../src/commands/motion.js";

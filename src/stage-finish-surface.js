@@ -3,7 +3,7 @@
 // loads, before any material compiles; stage-finish.js imports it first for that reason.
 import * as THREE from "three";
 import { GIZMO_LAYER, POSER_LAYER } from "./dualview.jsx";
-import { GLASS_PANE_OPACITY } from "./material-presets.js";
+import { GLASS_PANE_OPACITY } from "./kernel/doc-store.js";
 
 // One light step per light with a direction. A directional light with none (its target on itself: the rig's fill and
 // rim while the bands are on, see applySurfaceLook) lights every face the same, at half the lit step: it lifts the set

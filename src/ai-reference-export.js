@@ -17,7 +17,7 @@ import { requestShotBeats } from "./ai-reference-beats.js";
 import { castAimPoint, castBodyPoints } from "./camera-direction.js";
 import { bodyScale } from "./lowvis/studio/figure.js";
 import { objectSize } from "./object-size.js";
-import { OBJECT_MENU_ENTRIES, isEffectivelyHidden, isEmptyObject } from "./scene-objects.js";
+import { OBJECT_MENU_ENTRIES, isEmptyObject } from "./kernel/doc-store.js"; import { isEffectivelyHidden } from "./object-hidden.js";
 import { TEXT_KIND } from "./text/text-record.js";
 
 function runAiReferenceExport(app, extraEntries = null) {

@@ -3,7 +3,7 @@
 // commands/object-sculpt.js). Each check shows the old whole refusal beside the new per-item report.
 import assert from "node:assert/strict";
 import { objectsFixture } from "./bus/objects-fixture.mjs";
-import { SCULPT_KIND } from "../src/scene-objects.js";
+import { SCULPT_KIND } from "../src/kernel/doc-store.js";
 import { normalizeSculptRecipe, patchSculptRecipe } from "../src/sculpt-recipe.js";
 import { normalizeSculptRecipeKeeping, patchSculptRecipeKeeping } from "../src/sculpt-recipe-partial.js";
 

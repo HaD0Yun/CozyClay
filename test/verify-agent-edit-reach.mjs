@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
-import { createSceneObject, normalizeSceneObject } from '../src/scene-objects.js';
+import { createSceneObject, normalizeSceneObject } from '../src/kernel/doc-store.js';
 import { createCharacterEntry } from '../src/scenes.js';
 import { validateStudioCommand, StudioProtocolError } from '../src/studio-agent-protocol.js';
 import { arrangement, localTransformReadback } from '../src/studio-agent-commands.js';

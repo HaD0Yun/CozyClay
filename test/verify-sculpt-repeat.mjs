@@ -13,7 +13,7 @@ import { sculptBuildReport } from "../src/sculpt-report.js";
 import { SCULPT_EXAMPLE_NAMES, sculptExamplePart, sculptRefusalExample } from "../src/sculpt-shape-examples.js";
 import { sculptRefusalPath } from "../src/sculpt-refusal-path.js";
 import { sculptViewPolygons } from "../src/sculpt-compare.js";
-import { createSculptObject, loadScene, serializeScene } from "../src/scene-objects.js";
+import { createSculptObject, loadScene, serializeScene } from "../src/kernel/doc-store.js";
 import { declarations } from "../src/commands/objects.js";
 
 let failures = 0;

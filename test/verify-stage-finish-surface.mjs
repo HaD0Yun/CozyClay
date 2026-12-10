@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { GLASS_PANE_OPACITY } from "../src/material-presets.js";
+import { GLASS_PANE_OPACITY } from "../src/kernel/doc-store.js";
 
 const source = readFileSync(new URL("../src/stage-finish-surface.js", import.meta.url), "utf8");
 const body = source.replace(/^import .*$/gm, "").replace(/^export /gm, "");

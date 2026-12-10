@@ -23,7 +23,7 @@
 
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { FINISH_ROUGHNESS, MATERIAL_LOOKS, lookTint } from "./material-presets.js";
+import { FINISH_ROUGHNESS, MATERIAL_LOOKS, lookTint } from "./kernel/doc-store.js";
 import { PATTERN_SIZE, patternPixels } from "./material-textures.js";
 
 const VERTEX_HEAD = `

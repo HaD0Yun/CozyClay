@@ -18,7 +18,7 @@ import { focalMmToFov } from '../src/shot.js';
 import { frameDraft } from '../src/studio-agent-commands.js';
 import { useShotCameraTracks } from '../src/use-shot-camera-tracks.js';
 import { sampleAt } from '../src/sample-at.js';
-import { createSceneObject } from '../src/scene-objects.js';
+import { createSceneObject } from '../src/kernel/doc-store.js';
 import { castFixture } from './bus/cast-fixture.mjs';
 import { shotsFixture } from './bus/shots-fixture.mjs';
 

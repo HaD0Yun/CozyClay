@@ -3,7 +3,7 @@
 // ({ views: [{ yaw, reference, weight }] }, #970). A job that never commits, so
 // its receipt is `completed` with the score as output, authored false and no
 // undo. The scoring is MCP compare_sculpt's (sculpt-compare.js, sculpt-views.js).
-import { SCULPT_KIND } from '../scene-objects.js';
+import { SCULPT_KIND } from '../kernel/doc-store.js';
 import { rankingRow, scoreSculptAgainstReference } from '../sculpt-compare.js';
 import { scoreSculptAgainstViews } from '../sculpt-views.js';
 import { browserSculptImages, shrinkRgba } from './sculpt-images.js';

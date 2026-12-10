@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { ko } from "./locale.js";
 import { PROXY_FIGURE_MODEL } from "./scenes.js";
 import { addCharacterEntries } from "./shell/add-character-entries.js";
-import { OBJECT_LIBRARY } from "./scene-objects.js";
+import { OBJECT_LIBRARY } from "./kernel/doc-store.js";
 import { displayObjectLabel } from "./object-catalog.jsx";
 import { assetAspect, isImageAssetId, isMeshAssetId, isSupportedMeshType } from "./scene-assets.js";
 import { assetKind, formatAssetBytes } from "./asset-shelf.js";

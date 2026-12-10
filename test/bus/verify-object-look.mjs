@@ -7,7 +7,7 @@ import {
 	practicalShadows, capPracticalLights, withShadowCapWarnings,
 } from "../../src/object-look.js";
 import { trackLevel } from "../../src/kernel/camera-kernel.js";
-import { createSceneObject, normalizeSceneObject, updateSceneObject, objectPatchFields, isEmptyObject, dropToSurfacePatch, loadScene, serializeScene, OBJECT_MENU_ENTRIES } from "../../src/scene-objects.js";
+import { createSceneObject, normalizeSceneObject, updateSceneObject, objectPatchFields, isEmptyObject, dropToSurfacePatch, loadScene, serializeScene, OBJECT_MENU_ENTRIES } from "../../src/kernel/doc-store.js";
 import { STUDIO_PATCH_SET_SCHEMAS, validateStudioSchema } from "../../src/studio-agent-protocol.js";
 import { studioObjectCatalogue } from "../../src/studio-agent-commands.js";
 import { elementByPath } from "../../src/studio-elements.js";

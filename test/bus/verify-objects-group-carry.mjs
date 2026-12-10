@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { objectsFixture } from './objects-fixture.mjs';
-import { createSceneObject, rotatePatch, translatePatch } from '../../src/scene-objects.js';
+import { createSceneObject, rotatePatch, translatePatch } from '../../src/kernel/doc-store.js';
 import { characterRowId } from '../../src/hierarchy-model.js';
 
 // Every authored transform edit of a group root carries its parts rigidly (records are flat world

@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { LIGHT_MENU_ENTRIES, PRACTICAL_LIGHT_CAP, PRACTICAL_SHADOW_CAP, capPracticalLights, normalizeObjectLight, practicalShadows, withShadowCapWarnings } from "../../src/object-look.js";
-import { createSceneObject, loadScene, normalizeSceneObject, serializeScene } from "../../src/scene-objects.js";
+import { createSceneObject, loadScene, normalizeSceneObject, serializeScene } from "../../src/kernel/doc-store.js";
 import { placeObjectLook } from "../../src/scene-light-place.js";
 import { STUDIO_PATCH_SET_SCHEMAS, validateStudioSchema } from "../../src/studio-agent-protocol.js";
 import { bodyMask, stageLightFacts } from "../../src/stage-light-facts.js";

@@ -4,7 +4,7 @@ import { requestAgentImage, stylizeErrorMessage } from "./agent-image-client.js"
 import { blueprintErrorMessage, blueprintRequest, blueprintViewImages } from "./sculpt-blueprint.js";
 import { browserSculptImages } from "./commands/sculpt-images.js";
 import { agentSessionReady, chatgptSignedIn, createCommandTap, sculptModelChoice, sculptTargetFromSelection, storeSculptModel } from "./sculpt-mode.js";
-import { SCULPT_KIND } from "./scene-objects.js";
+import { SCULPT_KIND } from "./kernel/doc-store.js";
 import { overlayOwnsEscape, sculptPartTree } from "./sculpt-pick.js";
 import { GIZMO_HOTKEYS } from "./stage-startup-defaults.js";
 import { ko } from "./locale.js";

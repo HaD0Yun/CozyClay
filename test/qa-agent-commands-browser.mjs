@@ -16,7 +16,7 @@ import { cameraBrowser } from "./camera-browser-harness.mjs";
 import { connectController, discoverEndpoint } from "../bin/live/client.mjs";
 import { spawnOwned, terminateOwned } from "../tools/process-supervisor.mjs";
 import { createSceneStage, SCENES_STORAGE_KEY } from "../src/scenes.js";
-import { normalizeSceneObject } from "../src/scene-objects.js";
+import { normalizeSceneObject } from "../src/kernel/doc-store.js";
 import { createShotAuthoringDocument } from "../src/shot-authoring.js";
 import { createStudioTools } from "../bin/agent/studio-tools.mjs";
 

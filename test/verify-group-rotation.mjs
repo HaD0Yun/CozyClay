@@ -5,7 +5,7 @@
 // RELATIVE to the parent. three.js is the oracle for all of the math.
 import assert from "node:assert/strict";
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
-import { updateSceneObject, rigidMotionBetween, carryPointByMotion, wrapAngle } from "../src/scene-objects.js";
+import { updateSceneObject, rigidMotionBetween, carryPointByMotion, wrapAngle } from "../src/kernel/doc-store.js";
 import { translateObjectPath } from "../src/object-path.js";
 
 const DEG = Math.PI / 180;

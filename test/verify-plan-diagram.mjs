@@ -3,7 +3,7 @@
 // recording context to prove it draws every primitive without a canvas.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createSceneObject } from '../src/scene-objects.js';
+import { createSceneObject } from '../src/kernel/doc-store.js';
 import { createCharacterEntry } from '../src/scenes.js';
 import { createShot } from '../src/kernel/camera-kernel.js';
 import { drawPlanDiagram, planDiagramLayout, PLAN_DIAGRAM } from '../src/plan-diagram.js';

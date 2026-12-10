@@ -11,7 +11,7 @@
 //  - one undo puts the object back.
 import assert from "node:assert/strict";
 import { objectsFixture } from "./objects-fixture.mjs";
-import { createSceneObject } from "../../src/scene-objects.js";
+import { createSceneObject } from "../../src/kernel/doc-store.js";
 import { sculptBounds } from "../../src/sculpt-recipe.js";
 
 const box = (id, size, position, more = {}) => ({ id, shape: "box", size, position, ...more });

@@ -17,7 +17,7 @@ import { drawnPartBox, expandSculptParts, SCULPT_MIRROR_SUFFIX } from "./sculpt-
 import { applyMatrix, invertRigid, multiply } from "./sculpt-matrix.js";
 import { repeatCopies } from "./sculpt-repeat.js";
 import { SCULPT_SHAPE_SPECS } from "./sculpt-shapes.js";
-import { MATERIAL_LOOKS } from "./material-presets.js";
+import { MATERIAL_LOOKS } from "./kernel/doc-store.js";
 import { cutsAway } from "./sculpt-cutters.js";
 
 const GAP = 0.01;

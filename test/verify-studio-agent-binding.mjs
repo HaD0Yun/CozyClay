@@ -19,7 +19,7 @@ import { createStableItemId, removeStableItem, updateStableItem } from '../src/s
 import { createCameraBlock, removeCameraRail, updateCameraBlock } from '../src/camera-block.js';
 import { FIGURE, bodyScale, lookBody } from '../src/lowvis/studio/figure.js';
 import { railFollowForNewGeometry } from '../src/camera-rail-schedule.js';
-import * as objects from '../src/scene-objects.js';
+import * as objects from '../src/kernel/doc-store.js';
 import * as ik from '../src/motion/ik.js';
 import { copyMotionKeys } from '../src/domains/motion/motion-intent-codec.js';
 import * as playback from '../src/motion3/playback.js';

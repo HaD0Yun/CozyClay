@@ -10,7 +10,7 @@ import { compileSpec } from "../../src/motion3/pipeline.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { objectPoseAt } from "../../src/motion3/object-pose.js";
-import { normalizeSceneObject, updateSceneObject } from "../../src/scene-objects.js";
+import { normalizeSceneObject, updateSceneObject } from "../../src/kernel/doc-store.js";
 import { STUDIO_PATCH_SET_SCHEMAS, validateStudioSchema } from "../../src/studio-agent-protocol.js";
 import { BARBELL, barbellSpec, RIFLE, rifleSpec } from "./fixtures/grasp-scenes.mjs";
 

@@ -16,7 +16,7 @@
  */
 
 import { normalizeObjectColor } from "./object-colors.js";
-import { objectMaterialFields, objectMaterialPatch } from "./material-presets.js";
+import { objectMaterialFields, objectMaterialPatch, OBJECT_MENU_ENTRIES } from "./kernel/doc-store.js";
 
 export const LIGHT_KIND = "light";
 
@@ -56,11 +56,9 @@ const LIGHT_SIZE = { footprint: { width: 0, depth: 0 }, height: 0 };
 const LIGHT_ENTRY = Object.freeze({ kind: LIGHT_KIND, label: "Light", group: "Lights", ...LIGHT_SIZE, color: "#ffd38a" });
 /** The three creatable kinds: the add menu and the agent catalogue list these.
  * `placeY` is where a fresh one hangs, so it lights something on arrival. */
-export const LIGHT_MENU_ENTRIES = Object.freeze([
-	Object.freeze({ kind: "point-light", renderer: LIGHT_KIND, label: "Point light", group: "Lights", ...LIGHT_SIZE, color: "#ffc787", placeY: 1.5, light: LIGHT_DEFAULTS.point }),
-	Object.freeze({ kind: "spot-light", renderer: LIGHT_KIND, label: "Spot light", group: "Lights", ...LIGHT_SIZE, color: "#ffe0b2", placeY: 3, light: LIGHT_DEFAULTS.spot }),
-	Object.freeze({ kind: "directional-light", renderer: LIGHT_KIND, label: "Directional light", group: "Lights", ...LIGHT_SIZE, color: "#fff4e0", placeY: 6, light: LIGHT_DEFAULTS.directional }),
-]);
+/** The three creatable kinds: the add menu and the agent catalogue list these (the kernel's catalogue,
+ * src/kernel/doc-store.js OBJECT_MENU_ENTRIES, the same entries). `placeY` is where a fresh one hangs. */
+export const LIGHT_MENU_ENTRIES = Object.freeze(OBJECT_MENU_ENTRIES.filter((entry) => entry.renderer === LIGHT_KIND));
 
 /** The library entry for a light kind or the light renderer, or null. */
 export function lightLibraryEntry(kind) {
@@ -237,4 +235,4 @@ export function withShadowCapWarnings(result, objects) {
 }
 // A record's grasp sockets ride the same normalize and patch paths (object-grasp.js).
 export { objectGraspFields, objectGraspPatch } from "./object-grasp.js";
-export { objectMaterialKeys } from "./material-presets.js";
+export { objectMaterialKeys } from "./kernel/doc-store.js";
