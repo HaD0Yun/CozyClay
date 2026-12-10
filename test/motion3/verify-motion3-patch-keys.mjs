@@ -3,7 +3,7 @@
 // instead of an index (keys by frame, skills by name and f0, goals by name), add through a selector
 // creates the element, remove drops every key at a frame, move retimes a key; index paths keep
 // working, and a selector that matches nothing lists what is there so a retry lands.
-import { applyPatch } from "../../src/motion3/json-patch.js";
+import { applyPatch } from "../../src/kernel/motion-v3.js";
 
 let failures = 0;
 function expect(name, condition, detail = "") {

@@ -8,7 +8,7 @@ import { SCENE_OBJECTS, CHARACTER, CUP } from "../motion3/fixtures/cup-scene.mjs
 import { compileSpec } from "../../src/motion3/pipeline.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { applyPatch } from "../../src/motion3/json-patch.js";
+import { applyPatch } from "../../src/kernel/motion-v3.js";
 import { relaxSpec, normalizeCompileArgs, clampFrames } from "../../src/motion3/lenient.js";
 
 let failures = 0;

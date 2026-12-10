@@ -8,7 +8,7 @@
 import { skeletonFor } from "./rigs/index.js";
 import { fk } from "./compiler/skeleton.js";
 import { add, apply, ry } from "./compiler/math.js";
-import { resolveBone } from "./bones.js";
+import { resolveBone } from "../kernel/motion-v3.js";
 import { CAPSULES } from "./qa/geometry.js";
 import { apartOf } from "./qa/people-checks.js";
 import { bodyScale } from "../lowvis/studio/figure.js";

@@ -1,7 +1,7 @@
 // CozyClay 3 motion: the agent writes a motion spec (keys, anchors, props, fits, generators,
 // checks, goals), the deterministic compiler bakes every frame, QA measures it, and the take is
 // installed on the character. Cheap enough to run in a loop until QA reports no blocking problem. The words
-// the agent reads live in motion3/docs.js; the contracts in docs/motion-api-v3.1.md.
+// the agent reads are the kernel's (cc-motion v3 docs.rs, through kernel/motion-v3.js); the contracts in docs/motion-api-v3.1.md.
 import { fail, characterOf } from "./shared.js";
 import { motionScene } from "../motion3/scene.js";
 import { skeletonFor } from "../motion3/rigs/index.js";
@@ -9,14 +9,14 @@ import { isImportedCharacter, isImportedModel, registerCastRigs } from "../chara
 import { expandPoses } from "../motion3/poses.js";
 import { fk } from "../motion3/compiler/skeleton.js";
 import { add, apply, ry } from "../motion3/compiler/math.js";
-import { resolveBone } from "../motion3/bones.js";
-import { MOTION_ACTION_HELP as HELP } from "../motion3/docs.js";
+import { resolveBone } from "../kernel/motion-v3.js";
+import { MOTION_ACTION_HELP as HELP } from "../kernel/motion-v3.js";
 import { DESCRIBE_TOPICS } from "../motion3/schema/fields.js";
 import { StudioProtocolError } from "../studio-agent-protocol.js";
 import { describe, describeMany } from "../motion3/describe.js";
 import { createSpecStore, specIdOf, SPEC_STORE_SIZE } from "../motion3/spec-store.js";
-import { applyPatch } from "../motion3/json-patch.js";
-import { deltaOf } from "../motion3/delta.js";
+import { applyPatch } from "../kernel/motion-v3.js";
+import { deltaOf } from "../kernel/motion-v3.js";
 import { fitOutput, reportPage } from "../motion3/report.js";
 import { keyObject } from "../motion3/key-edit.js";
 import { expandUse } from "../motion3/skills/index.js";
@@ -24,15 +24,15 @@ import { publishDraft } from "../agent-progress.js";
 import { qaProblems, qaSay } from "../qa-label.js";
 import { noteTurnDraft } from "../workflow/agent-turn-telemetry.js";
 import { noteDraftCompiled } from "../motion-draft-telemetry.js";
-import { carryEdit } from "../motion3/edit-carry.js";
+import { carryEdit } from "../kernel/motion-v3.js";
 import { normalizeCompileArgs } from "../motion3/lenient.js";
 import { createCompileRunner, refusalDetails } from "./motion3-compile.js";
 import { autoFill } from "./motion3-fill.js";
 import { createRoundWatch } from "./motion3-rounds.js";
 import { createRepairWatch } from "../motion3/repair-watch.js";
 import { peopleOf } from "../motion3/people.js";
-import { hybridCapsuleHint } from "../motion3/hybrid-hint.js";
-import { patchTooBroad, keptFill } from "../motion3/patch-guard.js";
+import { hybridCapsuleHint } from "../kernel/motion-v3.js";
+import { patchTooBroad, keptFill } from "../kernel/motion-v3.js";
 import { createInstalledQa } from "./motion3-installed.js";
 import { blockingCount, blockingOf, blockingSay, fitFlagged, markBlocking } from "../motion3/qa/blocking.js";
 import { takeOut } from "../motion3/physics-frames.js"; import { characterName } from "../character-name.js"; import { compileBody, bodySkeleton, measurable } from "./motion3-scale.js"; import { bodyScale } from "../lowvis/studio/figure.js";
@@ -170,7 +170,7 @@ export function register(registry, ports) {
 	};
 	/**
 	 * A compiled take on the character, installed as one undo entry; put() keeps the timing edit of the take it replaces
-	 * (edit-carry.js) and returns what it did with it (a note for the receipt), or undefined.
+	 * (the kernel's motion.v3.carryEdit) and returns what it did with it (a note for the receipt), or undefined.
 	 */
 	const put = (character, take, context) => {
 		let note;

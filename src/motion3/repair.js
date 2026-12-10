@@ -21,7 +21,7 @@
 // says why. The 2026-11-07 wall climb: every logged repair applied nothing and spent the 20 s cap, 25-31 s a compile; replayed,
 // the compile it skips in r1 and in r2 (each run's last) took 23.0 -> 8.1 s and 36.6 -> 18.4 s, the same take. An explicit repair
 // always runs (motion3.js).
-import { applyPatch } from "./json-patch.js";
+import { applyPatch } from "../kernel/motion-v3.js";
 import { groupKey } from "./qa/severity.js";
 import { tuneCandidates } from "./repair-tune.js";
 import { compareQa } from "./qa/verdict.js";

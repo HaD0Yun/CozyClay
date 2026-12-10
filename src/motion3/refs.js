@@ -14,7 +14,7 @@
 //                                       .top is the box's highest corner height over its middle, not its rim
 // Frames are absolute; a frame outside the compiled window (out.f0 ..) answers null.
 import { REF_KINDS } from "./schema/fields.js";
-import { resolveBone } from "./bones.js";
+import { resolveBone } from "../kernel/motion-v3.js";
 import { objectBoxesAt, partsOf } from "./object-pose.js";
 import { objectOk } from "./compiler/validate-common.js";
 import { resolveAnchor } from "./compiler/anchors.js";

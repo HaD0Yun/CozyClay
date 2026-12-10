@@ -6,7 +6,7 @@
 // (patchChecked). Otherwise the patch is taken off and patchTried says what it did; the hint's words stay. A patch past
 // the first CHECKED is not compiled and not offered. A spec repair or an earlier check already
 // compiled is not compiled again (`compile` may answer from its cache).
-import { applyPatch } from "./json-patch.js";
+import { applyPatch } from "../kernel/motion-v3.js";
 import { groupKey } from "./qa/severity.js";
 import { compareQa, severityIn } from "./qa/verdict.js";
 

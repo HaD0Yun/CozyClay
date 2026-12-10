@@ -12,7 +12,7 @@ import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { refPoint } from "../../src/motion3/refs.js";
 import { objectBoxesAt, rootPoseAt } from "../../src/motion3/object-pose.js";
 import { add, apply, dist } from "../../src/motion3/compiler/math.js";
-import { applyPatch } from "../../src/motion3/json-patch.js";
+import { applyPatch } from "../../src/kernel/motion-v3.js";
 
 let failures = 0;
 function expect(name, condition, detail = "") {

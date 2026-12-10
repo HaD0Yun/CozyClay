@@ -13,7 +13,7 @@ import { I3 } from "../../src/motion3/compiler/math.js";
 import { repairSpec } from "../../src/motion3/repair.js";
 import { specIdOf } from "../../src/motion3/spec-store.js";
 import { createStudioAppActions } from "../../src/commands/index.js";
-import { applyPatch } from "../../src/motion3/json-patch.js";
+import { applyPatch } from "../../src/kernel/motion-v3.js";
 import { tuneCandidates } from "../../src/motion3/repair-tune.js";
 import { SCENE_OBJECTS as CUP_OBJECTS } from "./fixtures/cup-scene.mjs";
 import { RUN3_SPEC, RUN3_MANUAL } from "./fixtures/cup-run3-spec.mjs";

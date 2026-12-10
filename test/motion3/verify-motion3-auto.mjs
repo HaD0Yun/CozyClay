@@ -4,7 +4,7 @@
 // authored count (#1083); and a spec that keys every such channel compiles exactly as before.
 import { compileSpec } from "../../src/motion3/pipeline.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { autoSpec, authoredOf } from "../../src/motion3/auto-spec.js";
+import { autoSpec, authoredOf } from "../../src/kernel/motion-v3.js";
 
 let failures = 0;
 const expect = (name, ok, detail = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : ` — ${detail}`}`); if (!ok) failures++; };

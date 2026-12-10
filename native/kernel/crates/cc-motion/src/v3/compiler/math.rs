@@ -4,6 +4,7 @@
 use crate::math as jm;
 
 pub type V3 = [f64; 3];
+pub type V = V3;
 pub type M3 = [[f64; 3]; 3];
 pub type Q4 = [f64; 4];
 

@@ -4,11 +4,11 @@
 // build has no such server and the action says so instead of waiting.
 import { fail, characterOf } from "./shared.js";
 import { specIdOf } from "../motion3/spec-store.js";
-import { MOTION_ACTION_HELP as HELP } from "../motion3/docs.js";
+import { MOTION_ACTION_HELP as HELP } from "../kernel/motion-v3.js";
 import { isFillKey } from "../motion3/bricks/fill-src.js";
 import { expandPoses } from "../motion3/poses.js";
 import { skeletonFor } from "../motion3/rigs/index.js";
-import { applyPatch } from "../motion3/json-patch.js";
+import { applyPatch } from "../kernel/motion-v3.js";
 
 const id = { type: "string", minLength: 1 };
 const openObject = { type: "object", properties: {}, required: [], additionalProperties: true };

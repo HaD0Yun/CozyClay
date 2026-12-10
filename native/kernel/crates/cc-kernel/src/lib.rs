@@ -21,6 +21,8 @@ pub mod sheet;
 pub use sheet::{encode_png, Image};
 mod json_words;
 pub mod motion;
+/// The motion3 engine's plain-data functions (`motion.v3.*`, crate cc-motion v3).
+pub mod motion_v3;
 pub mod pose;
 mod observe;
 pub mod shapes;
@@ -814,6 +816,8 @@ impl Kernel {
 				ok(summary)
 			}
 			"motion" => motion::build(params),
+			// the motion3 engine's plain-data functions (motion_v3.rs)
+			m if m.starts_with("motion.v3.") => motion_v3::call(&m["motion.v3.".len()..], params),
 			// the motion writer's tool, one per writer session (told.rs)
 			"compile.open" | "compile.call" | "compile.prepare" | "compile.shapes" | "compile.close" => self.tools.handle(method, params),
 			// the motion asks of a session answered by the kernel (told.rs)

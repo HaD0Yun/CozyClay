@@ -14,6 +14,8 @@ const oauthUrl = oauthPort ? `http://127.0.0.1:${oauthPort}` : null;
 const agentUrl = oauthUrl;
 
 export default defineConfig({
+	// module workers (the motion compile worker is made with type: "module") load the kernel module with a top-level await
+	worker: { format: "es" },
 	define: {
 		"import.meta.env.VITE_COZYCLAY_LIVE_PORT": JSON.stringify(livePort),
 		// the look rig characters are drawn in, read at the dev server's start (src/lowvis/studio/figure.js launchValue: "" is

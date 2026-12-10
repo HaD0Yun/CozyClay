@@ -6,7 +6,11 @@ import { STUDIO_SYSTEM_PROMPT as prompt } from "../bin/agent/studio-prompt.mjs";
 import { SUPERVISOR_RUBRIC } from "../bin/agent/supervisor.mjs";
 import { MAIN_SYSTEM_PROMPT } from "../bin/agent/main-prompt.mjs";
 import { SKILL_NAMES } from "../src/motion3/skills/index.js";
-import { HYBRID_CAPSULE_HINT, HYBRID_HARD_KINDS, hybridCapsuleHint } from "../src/motion3/hybrid-hint.js";
+import { hybridCapsuleHint } from "../src/kernel/motion-v3.js";
+
+// what the kernel answers (cc-motion v3 hybrid_hint.rs)
+const HYBRID_CAPSULE_HINT = "hybrid project: propose capsule figures to the user before more repairs";
+const HYBRID_HARD_KINDS = ["LOAD", "COLLIDE", "BODY", "SELF", "PERSON"];
 
 const PROXY_SENTENCE = "so use only placement commands on it.";
 const CAST_HEAD = "Cast style is context scene.castStyle. In a rig or capsule project never ask which body to use: the project already chose.";

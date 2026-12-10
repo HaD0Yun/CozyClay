@@ -7,7 +7,7 @@
 // A refusal is an Error with a code (INVALID_ARGUMENT, MOTION_SPEC_INVALID turned into it), which the
 // client turns back into the Studio's protocol error.
 import { compileSpec, liftRequest } from "./pipeline.js";
-import { autoSpec, authoredOf } from "./auto-spec.js";
+import { autoSpec, authoredOf } from "../kernel/motion-v3.js";
 import { prepareSpec } from "./correct.js";
 import { repairSpec } from "./repair.js";
 import { thinSpec } from "./thin.js";
@@ -16,7 +16,7 @@ import { bakeTake } from "./take.js";
 import { skeletonFor } from "./rigs/index.js";
 import { ensureRig } from "./rigs/posted.js";
 import { keptPeople } from "./people.js";
-import { installVerdict } from "./install-verdict.js";
+import { installVerdict } from "../kernel/motion-v3.js";
 
 const TIMELINE_FPS = 24, HINT_LIMIT_MS = 20000;
 const refuse = (code, message) => { throw Object.assign(new Error(message), { code }); };

@@ -11,7 +11,7 @@ import { compileSpec } from "../../src/motion3/pipeline.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { isFillKey } from "../../src/motion3/bricks/fill-src.js";
-import { keptFill } from "../../src/motion3/patch-guard.js";
+import { keptFill } from "../../src/kernel/motion-v3.js";
 import { SCENE_OBJECTS } from "./fixtures/cup-scene.mjs";
 
 let failures = 0;
