@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { STUDIO_ACTIONS, STUDIO_ACTION_IDS, STUDIO_ACTION_KINDS, studioActionDeclaration, createStudioActionRegistry } from "../src/studio-actions.js";
 import { validateStudioCommand, validateStudioSchema } from "../src/studio-agent-protocol.js";
 import * as studioActions from "../src/studio-actions.js";
-import { FK_TRACKS, IK_TRACKS } from "../src/motion/ik.js";
+import { ikTrackIds } from "../src/kernel/motion-kernel.js";
+const { ik: IK_IDS, fk: FK_IDS } = ikTrackIds();
 import { SCENE_ATTACH_BONES } from "../src/kernel/doc-store.js";
 import { GUIDE_MODES } from "../src/shot-guides.js";
 import { IMAGE_MODELS } from "../src/shot.js";
@@ -73,11 +74,11 @@ for (const id of ikKeyActions) {
 }
 // The JSON form of a key names exactly the tracks the IK layer keys.
 const FINGER_TRACK_IDS = ["left", "right"].flatMap(side => ["Thumb", "Index", "Middle", "Ring", "Pinky"].flatMap(name => [1, 2, 3].map(joint => `${side}${name}${joint}`)));
-assert.deepEqual([...studioActions.STUDIO_IK_CHAIN_TRACKS], IK_TRACKS.map(track => track.id));
-assert.deepEqual([...studioActions.STUDIO_IK_JOINT_TRACKS], [...FK_TRACKS.map(track => track.id), ...FINGER_TRACK_IDS]);
+assert.deepEqual([...studioActions.STUDIO_IK_CHAIN_TRACKS], IK_IDS);
+assert.deepEqual([...studioActions.STUDIO_IK_JOINT_TRACKS], [...FK_IDS, ...FINGER_TRACK_IDS]);
 const setIkKey = studioActionDeclaration("character.setIkKey").input;
 assert.deepEqual([...setIkKey.required].sort(), ["characterId", "frame", "tracks"]);
-assert.deepEqual(Object.keys(setIkKey.properties.tracks.properties).sort(), [...[...IK_TRACKS, ...FK_TRACKS].map(track => track.id), ...FINGER_TRACK_IDS, "placement"].sort());
+assert.deepEqual(Object.keys(setIkKey.properties.tracks.properties).sort(), [...IK_IDS, ...FK_IDS, ...FINGER_TRACK_IDS, "placement"].sort());
 const unit = { x: 0, y: 0, z: 0, w: 1 };
 const ikArgs = { characterId: "char-a", frame: 12, tracks: { leftHand: { q: [unit, unit, unit], baseQ: [unit, unit, unit] }, hips: { q: [unit], p: { x: 0, y: 0.9, z: 0 }, basePos: { x: 0, y: 1, z: 0 } } } };
 assert.deepEqual(validateStudioSchema(setIkKey, ikArgs), ikArgs);

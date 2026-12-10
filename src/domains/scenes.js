@@ -52,7 +52,7 @@ import { track, bucketCount, bucketProjectAge } from "../analytics.js"; import {
 import { DEFAULT_WORKSPACE_LAYOUT, DEFAULT_DURATION_S, TIMELINE_FPS } from "../app-stage.jsx";
 import { readShotAuthoringDocument } from "../shot-authoring.js";
 import { initialShots } from "../kernel/camera-kernel.js";
-import { createIkState } from "../motion/ik.js"; import { attachProjectBaseline } from "./project-baseline.js";
+import { emptyIkState } from "../kernel/motion-kernel.js"; import { attachProjectBaseline } from "./project-baseline.js";
 
 // The scene list and project identity share one history. Dirty is derived from
 // the saved checkpoint, not an authored edit, and has its own non-history slice.
@@ -564,7 +564,7 @@ export function useScenes(appContext) {
 		appContext.shared.motionFullRef.current.clear();
 		
 		appContext.shared.ikStatesRef.current.clear();
-		appContext.shared.ikStateRef.current = createIkState();
+		appContext.shared.ikStateRef.current = emptyIkState();
 		appContext.shared.loadedLayerCharRef.current = stage.characters[0]?.id ?? null;
 		appContext.shared.setActiveCharacterId(stage.characters[0]?.id ?? null);
 		

@@ -4,7 +4,7 @@
 import { taskTargetPorts } from "./bus-task-targets.js"; import { TASK_SCOPE_ACTION } from "./bus-tasks.js";
 import { createCommandBus } from "./command-bus.js";
 import { readElementDocument, elementReadback, elementPatchArgs, elementTarget, elementPatchReceipt } from "./commands/elements.js";
-import { encodeMotionKeys, motionKeyStamp } from "./domains/motion/motion-intent-codec.js";
+import { encodeMotionKeys, motionKeyStamp } from "./kernel/motion-kernel.js";
 import { shotAtFrame } from "./kernel/camera-kernel.js";
 import { isProxyFigure } from "./scenes.js"; import { isSlab, normalizeSceneForm, SLAB_LOOK } from "./scene-form.js"; import { boxFactsOf, withBoxFacts, withFactsRow } from "./box-person-receipts.js"; import { characterName } from "./character-name.js"; import { standingHeight } from "./lowvis/studio/figure.js";
 import { supportHeightForObject } from "./kernel/doc-store.js";

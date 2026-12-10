@@ -718,3 +718,21 @@ Translated by reading the JS (no recording, no replay; the owner's order of 2026
 Changed: the check is synchronous (no frame budget); a cast member's rig is the kernel's, so "rig is not loaded yet"
 means the viewport kernel has no open session; the rest pose is the take or saved pose at the playhead with the IK
 layer on, as the page draws it, not a clone of a three.js rig.
+
+## Lane pose-app (024i): the page's last JS IK and its three.js math
+
+The page's JS IK (`motion/ik.js`, `motion/fingers.js` and what only they imported: `fix-weight.js`, `fix-keys.js`,
+`find-bone.js`), the key codec (`domains/motion/motion-intent-codec.js`), `domains/motion/pose-keys.js` and
+`fix-send.js` are deleted; their ports were in cc-pose already. What the page still called is bound in the viewport
+module:
+
+| method | answers | Rust |
+|---|---|---|
+| `motion.codec` { op, value } | the codec over the page's live key map, which holds plain { x, y, z(, w) } now: `decodeKeys`, `encodeKeys`, `stamp`, `encodeRangePins`, `decodeRangePins`, `decodeRangePinResiduals` | `m/domains_motion_motion_intent_codec.rs` (+ `motion_key_stamp`) |
+| `motion.ikTracks` | ik.js IK_TRACKS and FK_TRACKS ids | `m/motion_ik.rs` |
+| `motion.fixDeltas` { rows, frame } | fix-send.js deltasOf by the bone names resolveIkRig looks for | `m/fix_send.rs` |
+| `app.groundHit`, `app.boxBounds`, `app.lookAngles` | App.jsx's drop ray onto the ground, a prop's world box, the shot camera's look angles (YXZ) | cc-viewport `app_math.rs` over cc-view `three_math` |
+
+Page glue: `src/kernel/motion-kernel.js` (codec, `emptyIkState`, `ikTrackIds`), `src/kernel/app-math.js`. App.jsx
+imports no three.js. Send fixes (FixTools.jsx) is refused and told until the kernel makes a fix's before | after pose
+and picture (the JS posed the page's three.js rig, which is gone).

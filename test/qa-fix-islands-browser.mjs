@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Browser QA for Fix and tell with fix keys (motion/fix-keys.js, domains/motion/fix-islands.js, TimelineFixIslands.jsx,
-// shell/FixTools.jsx on the IK keys row's header, fix-original-ghost.jsx, fix-send.js): with a walk take installed, a left-hand
+// Browser QA for Fix and tell with fix keys (the kernel's fix rows, domains/motion/fix-islands.js, TimelineFixIslands.jsx,
+// shell/FixTools.jsx on the IK keys row's header, fix-original-ghost.jsx): with a walk take installed, a left-hand
 // pose drag at f40 (the production IK solve/end path) puts three dots on a Left arm row: rest f34, pose f40, rest f46. Frames
 // outside them are the take bone for bone, frames inside ease toward the pose, the feet stay put. A dot drags to retime (one
-// undo); A/B shows the original take and, in the fixed view, its pose as a ghost; Send fixes puts one chip in the composer and
-// arms the range guard; Alt-drag copies a pose key and the pose holds between the two; Shift-click on the row adds a rest key;
+// undo); A/B shows the original take and, in the fixed view, its pose as a ghost; Send fixes is refused and told (no
+// before | after pose yet); Alt-drag copies a pose key and the pose holds between the two; Shift-click on the row adds a rest key;
 // more drags add keys; right-click removes a dot; the keys survive a reload; Merge writes a row's keys into the take and
 // clears it (a new key after that is a new layer, undo brings the keys back, the merge survives a reload); rows saved as
 // bands convert to keys.
@@ -229,38 +229,13 @@ await scrub(20);
 expect("off the island there is no original ghost", await poll("window.__cozyclayFixGhost?.visible === false"));
 
 // --- 4. Send fixes -----------------------------------------------------------------------------------------
+// A fix chip carries the fix's before | after pose and picture, which the kernel does not make yet: Send fixes is
+// refused and told, and no chip goes in the composer.
 await evaluate("window.dispatchEvent(new CustomEvent('cozyclay:agent-panel-toggle'))");
 await waitFor("(() => { const r = document.querySelector('.agent-composer textarea')?.getBoundingClientRect(); return !!r && r.width > 100; })()", 20000);
 await scrub(40);
 await click("[data-testid=fix-send]");
-expect("Send fixes puts one fix chip in the composer (one per pose key): Fix f34–46 · Left hand", await waitFor("document.querySelectorAll('.agent-context-chip[data-chip-kind=fix]').length === 1 && /Fix f34–46 · Left hand/.test(document.querySelector('.agent-context-chip[data-chip-kind=fix]').textContent)"), JSON.stringify(await evaluate("[...document.querySelectorAll('.agent-context-chip')].map((n) => n.textContent)")));
-expect("the playhead keeps its fixed pose after the stills are taken", maxTurn(fixed[40], await readRig()) < 1e-5);
-await screenshot("03-fix-chip.png");
-await typeInto(".agent-composer textarea", "Make the take do this at f40");
-await waitFor("!document.querySelector('[data-fid=agent_send]')?.disabled");
-await click("[data-fid=agent_send]");
-expect("the turn is sent", await waitFor("!!localStorage.getItem('cozyclay.mock.agent.last-turn')", 15000));
-const sent = await evaluate("JSON.parse(localStorage.getItem('cozyclay.mock.agent.last-turn') || 'null')");
-const mark = sent?.marks?.[0];
-expect("the turn carries the fix mark: kind, take, frame 40, range 34–46, bones [leftHand]", mark?.kind === "fix" && typeof mark.takeId === "string" && mark.frame === 40 && mark.range?.frameStart === 34 && mark.range?.frameEnd === 46 && JSON.stringify(mark.bones) === '["leftHand"]' && mark.hit?.id === characterId, JSON.stringify(mark)?.slice(0, 400));
-expect("deltaDeg names the arm bones it turned (degrees > 0)", mark && Object.keys(mark.deltaDeg ?? {}).some((name) => /LeftArm$/.test(name)) && Object.values(mark.deltaDeg).some((deg) => deg > 1), JSON.stringify(mark?.deltaDeg));
-expect("pose before and after are whole poses that differ", mark?.pose?.before?.bones && mark.pose.after?.bones && JSON.stringify(mark.pose.before) !== JSON.stringify(mark.pose.after), JSON.stringify(mark?.pose)?.slice(0, 200));
-expect("UI-only data stays home", mark && !("local" in mark));
-expect("two pictures ride along: the annotated view and the fix's before | after still", sent?.attachments === 2, String(sent?.attachments));
-const guard = await evaluate(`(async () => {
-	const importer = await (await fetch("/src/context-chips.js")).text();
-	const url = (importer.match(new RegExp('from "(/src/note-range-guard[.]js[^"]*)"')) || [])[1] || "/src/note-range-guard.js";
-	const { checkNoteRange } = await import(url);
-	const verdict = (frame) => { try { checkNoteRange("character.setIkKey", { characterId: ${JSON.stringify(characterId)}, frame }, { origin: "agent" }); return "ok"; } catch (error) { return error.code; } };
-	return { inside: verdict(44), outside: verdict(80) };
-})()`);
-expect("the range guard holds the agent to f34–46", guard.inside === "ok" && guard.outside === "INVALID_RANGE", JSON.stringify(guard));
-const still = await evaluate("[...document.querySelectorAll('.agent-bubble-attachments img')].map((img) => [img.naturalWidth, img.naturalHeight, img.src.length]).at(-1) ?? null");
-if (still) {
-	const src = await evaluate("[...document.querySelectorAll('.agent-bubble-attachments img')].at(-1).src");
-	if (src.startsWith("data:image/jpeg;base64,")) await writeFile(join(out, "04-fix-still.jpg"), Buffer.from(src.split(",")[1], "base64"));
-}
-expect("the still is before | after side by side (twice as wide as tall-ish)", still && still[0] > still[1] * 1.6, JSON.stringify(still));
+expect("Send fixes is refused and told; no fix chip", await waitFor("/Send fixes is not available yet/.test(document.body.textContent)") && await evaluate("document.querySelectorAll('.agent-context-chip[data-chip-kind=fix]').length === 0"));
 
 // --- 5. Alt-drag copies a pose key: the pose holds between the two -----------------------------------------------
 await dragDot(40, 60, ALT);
@@ -378,7 +353,7 @@ for (const f of [41, 43, 70]) { await scrub(f); const now = await readRig(); exp
 
 // --- 10. Rows saved as bands (the earlier Fix model) convert to keys with the same shape ----------------------------------
 {
-	const { convertBandKeys, partKeysOf } = await import("../src/motion/fix-keys.js");
+	const { convertBandKeys, partKeysOf } = await import("../src/kernel/motion-kernel.js");
 	const q = { x: 0, y: 0, z: 0, w: 1 }, key = (fix) => ({ q: [q], baseQ: [q], blend: 6, fix });
 	const plain = [{ frame: 5, tracks: { leftHand: { q: [q] } } }];
 	expect("rows without band keys come back as they are", convertBandKeys(plain, 99) === plain);

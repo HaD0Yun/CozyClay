@@ -1,14 +1,14 @@
 // Fix and tell, on the IK keys row's header in Pose mode when the character has an installed take (the key bar above is
 // full: its controls already overflow it): Fix mode (a pose drag makes a correction
 // island at that frame, on the kernel: cc-pose bind/fix_rows.rs), A/B (the take alone or with its fixes; the fixed view also ghosts
-// the original pose, fix-original-ghost.jsx) and Send fixes (one composer chip per island, fix-send.js). Icon-sized.
+// the original pose, fix-original-ghost.jsx) and Send fixes (one composer chip per island: refused and told until the
+// kernel makes each fix's before | after pose and picture, which the chip carries). Icon-sized.
 import { useContext, useEffect, useSyncExternalStore } from "react";
 import { FiCheck, FiSend, FiTool } from "react-icons/fi";
 import { AppContext } from "../app-context.js";
 import { ko } from "../locale.js";
 import { fixView, setFixMode, setFixView, useFixMode, useFixView } from "../motion/fix-door.js";
 import { islandsOf } from "../kernel/motion-kernel.js";
-import { sendFixes } from "../fix-send.js";
 import { mergeNotice } from "../motion/TimelineFixIslands.jsx";
 import { useStudioShell } from "./studio-shell-context.js";
 import "./fix-tools.css";
@@ -39,10 +39,10 @@ export function FixTools() {
 	useEffect(() => () => { if (app?.storeDomain && fixView() === "original") showView(app, "fixed"); }, [app]);
 	if (!owner || !row?.take) return null;
 	const islands = islandsOf(row.ikKeys).length, original = view === "original";
-	const send = () => sendFixes(app, characterId, shell?.activeRig).then((count) => {
-		if (shell?.agentOpen === false) shell.toggleAgent?.();
-		app.notify?.(ko(`${count} fix${count === 1 ? "" : "es"} added to the message`, `보정 ${count}개를 메시지에 담았어요`, `已将 ${count} 个修正加入消息`));
-	}, (error) => app.notify?.(error.message));
+	// A fix chip carries the frame before | after (pose and picture) of the take with and without the fix. The page
+	// posed its three.js rig for them; the kernel does not make them yet, so Send fixes is refused and told.
+	const send = () => app.notify?.(ko("Send fixes is not available yet: the kernel does not make the before | after pose and picture of a fix.",
+		"보정 보내기는 아직 쓸 수 없어요: 커널이 보정 전 | 후 포즈와 사진을 아직 만들지 않아요.", "暂不能发送修正：内核尚不能生成修正前 | 后的姿势和图片。"));
 	return (
 		<span className="pose-fix-tools">
 			<button type="button" className="pose-fix-icon" aria-pressed={mode} data-testid="fix-mode" onClick={() => setFixMode(!mode)}
