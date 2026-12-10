@@ -5,10 +5,9 @@
 // and runs the network when the kernel asks.
 import { compileSpec } from "../../src/motion3/pipeline.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { motionScene } from "../../src/motion3/scene.js";
+import { expandPoses, motionScene } from "../../src/kernel/motion-v3.js";
 import { createRunner } from "./model.mjs";
 import { kernelFill, skeletonOf } from "./bricks-kernel.mjs";
-import { expandPoses } from "../../src/motion3/poses.js";
 
 let runner;
 

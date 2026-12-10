@@ -15,6 +15,22 @@
 //!   delta { baseGroups, groups, base }     -> the JS's deltaOf answer
 //!   resolveBone { sk: { index, names }, name } -> { bone, hint }
 //!   carryEdit { edit, oldFrames, newFrames } -> { carried } (null: nothing to carry; else { edit, note })
+//!
+//! The bus commands' reads (src/commands/motion3*.js), each the port of the JS function it replaces:
+//!   specId { spec }                        -> { id }: spec-store.js specIdOf
+//!   isFillKey { key }                      -> { fill }: bricks/fill-src.js isFillKey
+//!   expandPoses { spec, sk? }              -> { spec }: poses.js expandPoses; sk { hips, ankle } are the rig's standing
+//!                                             Hips and LeftFoot heights (absent: the X Bot's); a refusal as applyPatch's
+//!   blockingOf { groups }                  -> { groups }: qa/blocking.js blockingOf
+//!   blockingCount { qa }                   -> { count }: qa/blocking.js blockingCount
+//!   blockingSay { qa }                     -> { say }: qa/blocking.js blockingSay
+//!   fitOutput { answer, budget? }          -> report.js fitOutput (budget default MOTION_OUTPUT_BUDGET)
+//!   fitFlagged { answer, budget? }         -> qa/blocking.js fitFlagged over report.js fitOutput
+//!   reportPage { parts, specId, part, from?, budget? } -> report.js reportPage
+//!   motionScene { objects }                -> scene.js motionScene
+//!   specRefusalPath { message }            -> { path }: schema/fields.js specRefusalPath
+//!   repairOfUse { message }                -> use-shape.js repairOfUse: { path, shape, example } or null
+//!   describeTopics {}                      -> { topics }: schema/fields.js DESCRIBE_TOPICS
 use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
 use cc_motion::v3;
 
@@ -66,6 +82,102 @@ pub fn call(name: &str, params: &Value) -> KernelResult<Value> {
 			let frames = |k: &str| params.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
 			Value::obj(vec![("carried", v3::edit_carry::carry_edit(field("edit"), frames("oldFrames"), frames("newFrames")).unwrap_or(Value::Null))])
 		}
+		"specId" => Value::obj(vec![("id", Value::Str(v3::spec_store::spec_id_of(field("spec"))))]),
+		"isFillKey" => Value::obj(vec![("fill", Value::Bool(v3::bricks::fill_src::is_fill_key(field("key"))))]),
+		"expandPoses" => {
+			let sk = params.get("sk").filter(|v| matches!(v, Value::Obj(_))).map(|sk| standing_rig(sk.get("hips").and_then(Value::as_f64), sk.get("ankle").and_then(Value::as_f64)));
+			let spec = v3::poses::expand_poses(field("spec"), sk.as_ref()).map_err(|message| KernelError::new(ErrorCode::InvalidArgument, message))?;
+			Value::obj(vec![("spec", spec)])
+		}
+		"blockingOf" => Value::obj(vec![("groups", Value::Arr(v3::qa::blocking::blocking_of(arr(params, "groups"))))]),
+		"blockingCount" => Value::obj(vec![("count", Value::Num(v3::qa::blocking::blocking_count(field("qa")) as f64))]),
+		"blockingSay" => Value::obj(vec![("say", Value::Str(v3::qa::blocking::blocking_say(field("qa"))))]),
+		"fitOutput" => v3::report::fit_output(field("answer"), budget(params)),
+		"fitFlagged" => v3::qa::blocking::fit_flagged(&|a: &Value, b: f64| v3::report::fit_output(a, b as usize), field("answer"), budget(params)),
+		"reportPage" => {
+			let from = params.get("from").and_then(Value::as_f64).unwrap_or(0.0);
+			let part = params.get("part").and_then(Value::as_str).unwrap_or("");
+			v3::report::report_page(field("parts"), field("specId"), part, from.max(0.0) as usize, budget(params))
+		}
+		"motionScene" => v3::scene::motion_scene(arr(params, "objects")),
+		"specRefusalPath" => Value::obj(vec![("path", Value::Str(v3::schema::fields::spec_refusal_path(params.get("message").and_then(Value::as_str).unwrap_or(""))))]),
+		"repairOfUse" => match v3::use_shape::repair_of_use(params.get("message").and_then(Value::as_str).unwrap_or("")) {
+			Some((path, shape, example)) => Value::obj(vec![("path", Value::Str(path)), ("shape", Value::Str(shape)), ("example", example)]),
+			None => Value::Null,
+		},
+		"describeTopics" => Value::obj(vec![("topics", Value::Arr(v3::schema::fields::DESCRIBE_TOPICS.iter().map(|t| Value::Str(t.to_string())).collect()))]),
 		_ => return Err(KernelError::new(ErrorCode::InvalidArgument, format!("unknown method motion.v3.{name}")).at_path("$.method")),
 	})
+}
+
+/// The output budget of a fitOutput / reportPage call: `budget`, else report.js MOTION_OUTPUT_BUDGET.
+fn budget(params: &Value) -> usize {
+	params.get("budget").and_then(Value::as_f64).filter(|b| *b >= 0.0).map(|b| b as usize).unwrap_or(v3::report::MOTION_OUTPUT_BUDGET)
+}
+
+/// The only part of a rig poses.js reads: its standing Hips and LeftFoot heights (None: the X Bot's numbers).
+fn standing_rig(hips: Option<f64>, ankle: Option<f64>) -> cc_pose::m::motion3_compiler_skeleton::Skeleton {
+	use cc_pose::m::motion3_compiler_skeleton::{Landmarks, Skeleton, Sole};
+	let mut names = Vec::new();
+	let mut rest_world_pos = Vec::new();
+	for (name, y) in [("Hips", hips), ("LeftFoot", ankle)] {
+		if let Some(y) = y {
+			names.push(name.to_string());
+			rest_world_pos.push([0.0, y, 0.0]);
+		}
+	}
+	let n = names.len();
+	Skeleton {
+		model: String::new(),
+		index: names.iter().cloned().enumerate().map(|(i, name)| (name, i)).collect(),
+		names,
+		parent: vec![-1; n],
+		children: vec![Vec::new(); n],
+		subtree: (0..n).map(|i| vec![i]).collect(),
+		rest_local_pos: rest_world_pos.clone(),
+		rest_local_rot: Vec::new(),
+		rest_world_pos,
+		rest_world_rot: Vec::new(),
+		landmarks: Landmarks { mouth: [0.0; 3], head_centre: [0.0; 3], head_radii: Vec::new(), sole: Sole { ball: 0.0, tip: 0.0, heel: None }, scale: None },
+		markers: 0,
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::call;
+	use cc_doc::Value;
+
+	fn json(text: &str) -> Value {
+		cc_doc::json::parse(text).unwrap()
+	}
+
+	// expected values: the JS functions (spec-store.js, qa/blocking.js, schema/fields.js, poses.js) run once in Node
+	#[test]
+	fn bus_reads_answer_as_the_js() {
+		let spec = r#"{"fps":24,"frames":40,"keys":[{"f":0,"pose":"crouch","at":[1,2],"face":90},{"f":30,"set":{"yaw":10}}]}"#;
+		let id = call("specId", &json(&format!(r#"{{"spec":{spec}}}"#))).unwrap();
+		assert_eq!(id.get("id").and_then(Value::as_str), Some("spec-063327c60366"));
+		let say = call("blockingSay", &json(r#"{"qa":{"ok":false,"groups":[]}}"#)).unwrap();
+		assert_eq!(say.get("say").and_then(Value::as_str), Some("1 blocking, 0 warnings"));
+		let count = call("blockingCount", &json(r#"{"qa":{"ok":true}}"#)).unwrap();
+		assert_eq!(count.get("count").and_then(Value::as_f64), Some(0.0));
+		let path = call("specRefusalPath", &json(r#"{"message":"MOTION_SPEC_INVALID: keys[0] bad"}"#)).unwrap();
+		assert_eq!(path.get("path").and_then(Value::as_str), Some("$.args.spec.keys"));
+		assert!(call("repairOfUse", &json(r#"{"message":"x"}"#)).unwrap().is_null());
+		let fill = call("isFillKey", &json(r#"{"key":{"f":1,"src":"fill"}}"#)).unwrap();
+		assert_eq!(fill.get("fill").and_then(Value::as_bool), Some(true));
+	}
+
+	#[test]
+	fn expand_poses_reads_the_rig_heights() {
+		let spec = r#"{"fps":24,"frames":40,"keys":[{"f":0,"pose":"crouch","at":[1,2],"face":90},{"f":30,"set":{"yaw":10}}]}"#;
+		let out = call("expandPoses", &json(&format!(r#"{{"spec":{spec},"sk":{{"hips":1.0,"ankle":0.1}}}}"#))).unwrap();
+		let set = out.get("spec").and_then(|s| s.get("keys")).and_then(Value::as_arr).unwrap()[0].get("set").unwrap().clone();
+		assert_eq!(set.get("root").unwrap(), &json("[0.8998,0.6013,2]"));
+		assert_eq!(set.get("foot_l").unwrap(), &json("[1.0501,0.1,1.8697]"));
+		assert_eq!(set.get("yaw").unwrap(), &json("90"));
+		let refused = call("expandPoses", &json(r#"{"spec":{"keys":[{"f":0,"pose":"cartwheel"}]}}"#)).unwrap_err();
+		assert!(refused.message.starts_with("MOTION_SPEC_INVALID: pose \"cartwheel\""));
+	}
 }

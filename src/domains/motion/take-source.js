@@ -11,7 +11,7 @@
 // a source's scene boxes (motionScene) and a spec's compile.
 import { compileSpec } from "../../motion3/pipeline.js";
 import { bakeTake } from "../../motion3/take.js";
-import { motionScene } from "../../motion3/scene.js";
+import { motionScene } from "../../kernel/motion-v3.js";
 import { skeletonAt, ownSize, unitTake } from "../../motion3/rigs/posted.js";
 import { compileRawTakeSource } from "../../kernel/motion-kernel.js";
 export { renderTakeEdit } from "../../kernel/rig-kernel.js";

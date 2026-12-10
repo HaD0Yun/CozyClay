@@ -8,8 +8,7 @@
 // runs the same code on the same plain inputs), whichever worker runs it.
 import { runCompileJob } from "../motion3/compile-job.js";
 import { StudioProtocolError } from "../studio-agent-protocol.js";
-import { specRefusalPath } from "../motion3/schema/fields.js";
-import { repairOfUse } from "../motion3/use-shape.js";
+import { repairOfUse, specRefusalPath } from "../kernel/motion-v3.js";
 import { workerName } from "../lowvis/studio/figure.js";
 
 const POOL = 2;

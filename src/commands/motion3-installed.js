@@ -5,9 +5,7 @@
 // the current scene (as motion.qa measures an installed take) and its groups are kept in the store under its specId.
 // Clean means 0 blocking problems (qa/blocking.js, #1114): a take with only warnings is clean, and one take beats another
 // on its blocking groups (fewer, then fewer frame issues), so a take with warnings stays over one that blocks.
-import { specIdOf } from "../motion3/spec-store.js";
-import { installVerdict } from "../kernel/motion-v3.js";
-import { blockingCount, blockingOf } from "../motion3/qa/blocking.js";
+import { blockingCount, blockingOf, installVerdict, specIdOf } from "../kernel/motion-v3.js";
 
 /**
  * createInstalledQa({ store, owner, compile }) -> { measure, verdict, worse }

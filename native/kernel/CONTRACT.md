@@ -1066,3 +1066,16 @@ off its rig posed at each frame, a gap over 46 frames given a middle pose. It ed
   holds `i` for input record `i` unchanged and `{ of: i, set }` for `{ ...records[i], ...set }`; null is "the same
   array". A non-finite number travels as `{ number: "NaN" }`. The page and Node call it through
   src/kernel/doc-store.js.
+
+## The motion bus reads (lane m3-bus)
+
+`motion.v3.*` gains the reads the agent bus's motion commands (src/commands/motion3*.js, shot-held.js,
+domains/motion/take-source.js, mcp/motionbricks/service.mjs) made of src/motion3, each the cc-motion v3 port of the
+JS function it replaces, sessionless and synchronous like section 26: `specId { spec }` -> `{ id }`, `isFillKey { key }`
+-> `{ fill }`, `expandPoses { spec, sk? }` -> `{ spec }` (sk `{ hips, ankle }`: the rig's standing Hips and LeftFoot
+heights, the only part of a rig poses.js reads; a refusal is INVALID_ARGUMENT with the JS's "MOTION_SPEC_INVALID: ..."
+text), `blockingOf { groups }` -> `{ groups }`, `blockingCount { qa }` -> `{ count }`, `blockingSay { qa }` -> `{ say }`,
+`fitOutput { answer, budget? }` and `fitFlagged { answer, budget? }` -> the fitted answer, `reportPage { parts, specId,
+part, from?, budget? }` -> the page, `motionScene { objects }` -> the compile scene, `specRefusalPath { message }` ->
+`{ path }`, `repairOfUse { message }` -> `{ path, shape, example }` or null, `describeTopics {}` -> `{ topics }`.
+The page and Node call them through src/kernel/motion-v3.js under the JS names.

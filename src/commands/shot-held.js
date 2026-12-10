@@ -3,7 +3,7 @@
 // over: "shot" fits one camera to every pose of the shot; any other framing that holds the shot still says what it will miss.
 import { compileSpec } from "../motion3/pipeline.js";
 import { rawCompile } from "../motion-v4/track/literal.js";
-import { motionScene } from "../motion3/scene.js";
+import { motionScene } from "../kernel/motion-v3.js";
 import { skeletonAt } from "../motion3/rigs/posted.js";
 import { fitHeld, heldIssues, placedOut } from "../motion3/shot-framing.js";
 import { shotAtFrame, travelSpan } from "../kernel/bind/camera.js";

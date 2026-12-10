@@ -79,3 +79,39 @@ export function resolveBone(sk, name) {
 
 /** A take's timing edit carried onto the next take of oldFrames -> newFrames frames: null, or { edit (null: dropped), note }. */
 export const carryEdit = (edit, oldFrames, newFrames) => v3("carryEdit", { edit: edit ?? null, oldFrames: oldFrames ?? null, newFrames: newFrames ?? null }).carried;
+
+// The bus commands' reads (src/commands/motion3*.js), each the kernel's port of the JS function named.
+
+/** spec-store.js specIdOf: "spec-" + 12 hex digits of the spec's canonical JSON hash. */
+export const specIdOf = spec => v3("specId", { spec: spec ?? null }).id;
+/** bricks/fill-src.js isFillKey: a key the fill wrote (src: "fill"). */
+export const isFillKey = key => v3("isFillKey", { key: key ?? null }).fill;
+/**
+ * poses.js expandPoses: keys that name a pose written out on the rig `sk` (a skeleton with index and restWorldPos; its
+ * standing Hips and LeftFoot heights are what a pose reads). A refusal throws the JS's "MOTION_SPEC_INVALID: ..." Error.
+ */
+export function expandPoses(spec, sk) {
+	const y = bone => sk?.restWorldPos?.[sk.index?.[bone]]?.[1];
+	const hips = y("Hips"), ankle = y("LeftFoot");
+	return v3("expandPoses", { spec: spec ?? null, ...(sk ? { sk: { ...(hips !== undefined ? { hips } : {}), ...(ankle !== undefined ? { ankle } : {}) } } : {}) }).spec;
+}
+/** qa/blocking.js blockingOf: the groups a viewer sees (warnings left out). */
+export const blockingOf = groups => v3("blockingOf", { groups: groups ?? [] }).groups;
+/** qa/blocking.js blockingCount: how many blocking problems a QA has. */
+export const blockingCount = qa => v3("blockingCount", { qa: qa ?? null }).count;
+/** qa/blocking.js blockingSay: "<b> blocking, <w> warnings". */
+export const blockingSay = qa => v3("blockingSay", { qa: qa ?? null }).say;
+/** report.js fitOutput: the answer within budget bytes of JSON (default MOTION_OUTPUT_BUDGET), brief first. */
+export const fitOutput = (answer, budget) => v3("fitOutput", { answer, ...(budget === undefined ? {} : { budget }) });
+/** qa/blocking.js fitFlagged: fitOutput for an answer whose qa is flagged. */
+export const fitFlagged = (answer, budget) => v3("fitFlagged", { answer, ...(budget === undefined ? {} : { budget }) });
+/** report.js reportPage: one page of a stored answer's part. */
+export const reportPage = (parts, specId, part, from = 0, budget) => v3("reportPage", { parts: parts ?? null, specId: specId ?? null, part, from, ...(budget === undefined ? {} : { budget }) });
+/** scene.js motionScene: the compile's scene of the project's objects. */
+export const motionScene = (objects = []) => v3("motionScene", { objects });
+/** schema/fields.js specRefusalPath: the argument path a spec refusal names. */
+export const specRefusalPath = message => v3("specRefusalPath", { message: String(message ?? "") }).path;
+/** use-shape.js repairOfUse: { path, shape, example } from a refusal that carries a repair line, else null. */
+export const repairOfUse = message => v3("repairOfUse", { message: String(message ?? "") });
+/** schema/fields.js DESCRIBE_TOPICS: motion.describe's topics. */
+export const DESCRIBE_TOPICS = Object.freeze(kernel ? v3("describeTopics", {}).topics : []);

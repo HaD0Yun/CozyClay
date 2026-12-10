@@ -3,21 +3,15 @@
 // installed on the character. Cheap enough to run in a loop until QA reports no blocking problem. The words
 // the agent reads are the kernel's (cc-motion v3 docs.rs, through kernel/motion-v3.js); the contracts in docs/motion-api-v3.1.md.
 import { fail, characterOf } from "./shared.js";
-import { motionScene } from "../motion3/scene.js";
-import { skeletonFor } from "../motion3/rigs/index.js";
+import { fk, skeletonFor } from "../kernel/rig-kernel.js";
 import { isImportedCharacter, isImportedModel, registerCastRigs } from "../character-rig.js";
-import { expandPoses } from "../motion3/poses.js";
-import { fk } from "../motion3/compiler/skeleton.js";
-import { add, apply, ry } from "../motion3/compiler/math.js";
 import { resolveBone } from "../kernel/motion-v3.js";
 import { MOTION_ACTION_HELP as HELP } from "../kernel/motion-v3.js";
-import { DESCRIBE_TOPICS } from "../motion3/schema/fields.js";
 import { StudioProtocolError } from "../studio-agent-protocol.js";
 import { describe, describeMany } from "../motion3/describe.js";
-import { createSpecStore, specIdOf, SPEC_STORE_SIZE } from "../motion3/spec-store.js";
+import { createSpecStore, SPEC_STORE_SIZE } from "../motion3/spec-store.js";
 import { applyPatch } from "../kernel/motion-v3.js";
 import { deltaOf } from "../kernel/motion-v3.js";
-import { fitOutput, reportPage } from "../motion3/report.js";
 import { keyObject } from "../motion3/key-edit.js";
 import { expandUse } from "../motion3/skills/index.js";
 import { publishDraft } from "../agent-progress.js";
@@ -34,7 +28,8 @@ import { peopleOf } from "../motion3/people.js";
 import { hybridCapsuleHint } from "../kernel/motion-v3.js";
 import { patchTooBroad, keptFill } from "../kernel/motion-v3.js";
 import { createInstalledQa } from "./motion3-installed.js";
-import { blockingCount, blockingOf, blockingSay, fitFlagged, markBlocking } from "../motion3/qa/blocking.js";
+import { markBlocking } from "../motion3/qa/blocking.js";
+import { DESCRIBE_TOPICS, blockingCount, blockingOf, blockingSay, expandPoses, fitFlagged, fitOutput, motionScene, reportPage, specIdOf } from "../kernel/motion-v3.js";
 import { takeOut } from "../motion3/physics-frames.js"; import { characterName } from "../character-name.js"; import { compileBody, bodySkeleton, measurable } from "./motion3-scale.js"; import { bodyScale } from "../lowvis/studio/figure.js";
 
 const TIMELINE_FPS = 24;
@@ -255,7 +250,7 @@ export function register(registry, ports) {
 		// where the stage puts the take's bones: its skeleton (in the take's placement frame, the unit body's) times the character's
 		// scale, turned and placed as the character is now (stage-characters.jsx: a character moved, turned or resized carries its take)
 		const character = characterOf(ports, characterId), take = installed(characterId), sk = rigOf(character), s = bodyScale(character), shown = character.scale ?? 1;
-		const yaw = ry(character.rot ?? 0), at = [character.x ?? 0, character.y ?? 0, character.z ?? 0], B = take.bones.length, drawn = p => (s === 1 ? p : p.map(v => v * s));
+		const turn = (character.rot ?? 0) * Math.PI / 180, cos = Math.cos(turn), sin = Math.sin(turn), at = [character.x ?? 0, character.y ?? 0, character.z ?? 0], B = take.bones.length, drawn = p => (s === 1 ? p : p.map(v => v * s));
 		const rows = frames.map(f => {
 			const ff = Math.min(take.frameCount - 1, f);
 			const quats = Array.from({ length: B }, (_, b) => Array.from(take.rot.subarray((ff * B + b) * 4, (ff * B + b) * 4 + 4)));
@@ -263,7 +258,8 @@ export function register(registry, ports) {
 			return { frame: ff, bones: Object.fromEntries(bones.map(name => {
 				const { bone, hint } = resolveBone(sk, name);
 				if (bone === null) fail("INVALID_ARGUMENT", `Unknown bone ${name}${hint || "."}`);
-				return [name, add(at, apply(yaw, drawn(state.P[sk.index[bone]]))).map(v => Math.round(v * 1e4) / 1e4)];
+				const p = drawn(state.P[sk.index[bone]]), placed = [at[0] + cos * p[0] + sin * p[2], at[1] + p[1], at[2] - sin * p[0] + cos * p[2]];
+				return [name, placed.map(v => Math.round(v * 1e4) / 1e4)];
 			})) };
 		});
 		return { affectedIds: [], summary: `Sampled ${rows.length} frames${shown === 1 ? "" : ` at scale ${shown}`}.`, output: { frames: rows } };

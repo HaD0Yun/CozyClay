@@ -3,12 +3,8 @@
 // so the authored spec goes to the dev server's agent routes (POST /agent/motion-fill, mcp/motionbricks/service.mjs); a static
 // build has no such server and the action says so instead of waiting.
 import { fail, characterOf } from "./shared.js";
-import { specIdOf } from "../motion3/spec-store.js";
-import { MOTION_ACTION_HELP as HELP } from "../kernel/motion-v3.js";
-import { isFillKey } from "../motion3/bricks/fill-src.js";
-import { expandPoses } from "../motion3/poses.js";
-import { skeletonFor } from "../motion3/rigs/index.js";
-import { applyPatch } from "../kernel/motion-v3.js";
+import { MOTION_ACTION_HELP as HELP, applyPatch, expandPoses, isFillKey, specIdOf } from "../kernel/motion-v3.js";
+import { skeletonFor } from "../kernel/rig-kernel.js";
 
 const id = { type: "string", minLength: 1 };
 const openObject = { type: "object", properties: {}, required: [], additionalProperties: true };
