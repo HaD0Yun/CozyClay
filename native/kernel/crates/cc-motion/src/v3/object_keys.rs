@@ -280,8 +280,8 @@ impl<T: Clone> Baked<T> {
 /// holdHook(ctx, out, solvePlain, solveLed): the hooks a compile needs when some carry has keys (None otherwise). See the
 /// module head; `lead`, `attach`, `attach_at`, `attaching`, `plain_frame`, `entry`, `carry_on`, `strain_on`, `span`,
 /// `first_key`, `grips` and `curve_in` are the JS hook's members.
-pub struct HoldHook<'h, H: KeysHost> {
-	host: &'h H,
+pub struct HoldHook<H: KeysHost> {
+	host: H,
 	held: Vec<(String, Value)>,
 	seated: BTreeSet<String>,
 	entries: RefCell<HashMap<String, Rc<Value>>>,
@@ -296,7 +296,7 @@ pub struct HoldHook<'h, H: KeysHost> {
 }
 
 /// holdHook(ctx, out, solvePlain, solveLed): None when no carry has keys.
-pub fn hold_hook<H: KeysHost>(host: &H) -> Option<HoldHook<'_, H>> {
+pub fn hold_hook<H: KeysHost>(host: H) -> Option<HoldHook<H>> {
 	let spec = host.spec();
 	let held = keyed_entries(spec);
 	if held.is_empty() {
@@ -319,7 +319,7 @@ pub fn hold_hook<H: KeysHost>(host: &H) -> Option<HoldHook<'_, H>> {
 	})
 }
 
-impl<'h, H: KeysHost> HoldHook<'h, H> {
+impl<H: KeysHost> HoldHook<H> {
 	fn spec(&self) -> &Value {
 		self.host.spec()
 	}

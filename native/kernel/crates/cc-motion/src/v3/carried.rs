@@ -160,3 +160,31 @@ mod poses {
 		}
 	}
 }
+
+// ---- lane bind-env: hingePose of carried.js (the compiler's baked channels), read by compiler/compile.rs objectTracks.
+pub use self::hinge::hinge_pose;
+
+mod hinge {
+	use super::super::compiler::channels::Baked;
+	use super::super::compiler::hold::Pose3;
+	use super::super::compiler::math::{add, apply, axis_rot, i3, mul, sub};
+	use super::super::compiler::pose::Ch;
+	use super::super::edit_vals::{get, m3_of, v3_of};
+	use cc_doc::json::Value;
+
+	/// hingePose(hinge, rest, baked, f): a record at `rest` turned by hinge { pivot, axis, channel } at frame f of the
+	/// baked channels -> ({ pos, R }, angle). The angle is baked[channel][f] ?? 0 (degrees).
+	pub fn hinge_pose(hinge: &Value, rest: &Value, baked: &Baked, f: f64) -> (Pose3, f64) {
+		let channel = crate::v3::jsv::js_string(hinge.get("channel"));
+		let at = if f >= 0.0 && f.fract() == 0.0 { baked.get(&channel).and_then(|v| v.get(f as usize)) } else { None };
+		let angle = match at {
+			None => 0.0,
+			Some(Ch::Num(x)) => *x,
+			Some(_) => f64::NAN,
+		};
+		let r = axis_rot(v3_of(get(hinge, "axis")).unwrap_or([0.0, 1.0, 0.0]), angle);
+		let pivot = v3_of(get(hinge, "pivot")).unwrap_or([f64::NAN; 3]);
+		let pos = v3_of(get(rest, "pos")).unwrap_or([f64::NAN; 3]);
+		(Pose3 { pos: add(pivot, apply(&r, sub(pos, pivot))), r: mul(&r, &m3_of(get(rest, "R")).unwrap_or_else(i3)) }, angle)
+	}
+}
