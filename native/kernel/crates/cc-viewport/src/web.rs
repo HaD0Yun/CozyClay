@@ -79,6 +79,8 @@ pub fn call(request: &str) -> String {
 				crate::lowvis_studio::call(method, &params)
 			} else if crate::page_math::handles(method) {
 				crate::page_math::call(method, &params)
+			} else if crate::page_camera::METHODS.contains(&method) {
+				crate::page_camera::call(method, &params)
 			} else if crate::sculpt::METHODS.contains(&method) {
 				crate::sculpt::call(method, &params)
 			} else if crate::contact_sheet::METHODS.contains(&method) {

@@ -2,7 +2,7 @@
 import { createCameraBlock, updateCameraBlock, removeCameraRail } from '../camera-block.js';
 import { addShotAtFrame, appendShotGrowingTake, cutAtFrame, duplicateShot, removeShot, reorderShot, resizeShot, renameShot, moveCameraKey, removeCameraKey } from '../kernel/bind/camera.js';
 import { createStableItemId, updateStableItem } from '../stable-items.js';
-import { railFollowForNewGeometry } from '../camera-rail-schedule.js';
+import { railFollowForNewGeometry } from '../kernel/page-camera.js';
 import { buildRail } from '../kernel/page-math.js';
 import { cameraKeyWarnings } from '../kernel/camera-kernel.js';
 import { TIMELINE_FPS } from '../timeline-defaults.js';

@@ -5,7 +5,7 @@
 import { buildRail } from "../kernel/page-math.js";
 import { castAimPoint } from "../kernel/camera-cast.js";
 import { createCameraBlock, updateCameraBlock } from "../camera-block.js";
-import { railFollowForNewGeometry } from "../camera-rail-schedule.js";
+import { railFollowForNewGeometry } from "../kernel/page-camera.js";
 import { planTravel, shotAtFrame, travelChecks, travelTrack } from "../kernel/bind/camera.js";
 import { FRAMING_ANGLES, FRAMING_FRACTIONS, FRAMING_LEVELS } from "../studio-agent-commands.js";
 import { focalMmToFov } from "../shot.js";

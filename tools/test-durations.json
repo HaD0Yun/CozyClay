@@ -219,7 +219,6 @@
 	"test/verify-camera-block.mjs": 0,
 	"test/verify-camera-direction.mjs": 0.5,
 	"test/verify-camera-move.mjs": 0,
-	"test/verify-camera-rail-schedule.mjs": 0.1,
 	"test/verify-canvas-commands.mjs": 0.4,
 	"test/verify-character-capabilities.mjs": 14.3,
 	"test/verify-character-group.mjs": 0.4,

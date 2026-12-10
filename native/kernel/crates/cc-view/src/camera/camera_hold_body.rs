@@ -62,6 +62,13 @@ fn screen_box(s: &HoldSample, points: &[[f64; 3]], lens: Lens) -> Option<Box2> {
 	Some(b)
 }
 
+/// JS `screenBox(sample, points, { tanV, aspect })` for a caller outside the hold (the AI reference's facts, lane
+/// camera-rest): `[xMin, xMax, yMin, yMax]` in NDC, or None when a point is behind the near distance.
+pub fn screen_box_of(pos: [f64; 3], yaw: f64, pitch: f64, points: &[[f64; 3]], tan_v: f64, aspect: f64) -> Option<[f64; 4]> {
+	let s = HoldSample { pos, yaw, pitch, fov_deg: None, roll_deg: None };
+	screen_box(&s, points, Lens { tan_v, aspect }).map(|b| [b.x_min, b.x_max, b.y_min, b.y_max])
+}
+
 fn holds(b: Option<Box2>, m: f64) -> bool {
 	b.is_some_and(|b| b.x_min >= -m && b.x_max <= m && b.y_min >= -m && b.y_max <= m)
 }

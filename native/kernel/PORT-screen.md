@@ -194,3 +194,16 @@ over JS values (`cc_doc::json::Value`) that the lane retypes as it ports (a func
   `replay-switch.mjs` (the cases on the switched page, the three.js viewport and the kernel session read after every
   step). Not ported, stays JS: scene-kernel.js, page-adapter.js, kernel-link.js, box-kernel.js, document-mirrors.js
   (page glue over the stores, storage and hub).
+
+## Rail schedule, rail head and screen box on the kernel (lane camera-rest)
+`src/camera-rail-schedule.js`, `src/camera-rail-head.js`, `src/camera-hold-body.js` and `src/monotone-cubic.js` are
+deleted with their tests (verify-camera-rail-schedule, verify-camera-rail-head, verify-camera-hold-body-jitter). Their
+callers (sample-at.js, use-rail-recording.jsx, ai-reference-scene.js, camera-block.js, shot-authoring.js,
+domains/shots.js, commands/shot.js, commands/shot-travel.js, shell/BottomDock.jsx, panels/CameraRailControls.jsx,
+motion/timeline.jsx) import `src/kernel/page-camera.js`, which calls the viewport module's `railSchedule.*`,
+`railHead.*` and `holdBody.screenBox` (cc-viewport `page_camera.rs`). Added to cc-view for them: `default_rail_range`,
+`clamp_rail_range`, `rail_follow_for_new_geometry` and the JSON forms (camera_rail_schedule.rs); `head_from_look`,
+`rail_hand_turn`, `rail_shown_pitch_deg`, `toggle_rail_head_follow`, `rail_turn_at_value`, `crane_mark_turn_value`
+(camera_rail_head.rs); `screen_box_of` (camera_hold_body.rs). Not ported, no caller: `moveRailRange`,
+`resizeRailRange`, `railViewAt`. `resolve_rail_schedule` now reads a legacy payload only where the JS's
+`!railFollow` does (a falsy value); a truthy non-object reads as off, as in the JS.

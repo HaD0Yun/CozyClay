@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createCameraBlock, updateCameraBlock } from "../src/camera-block.js";
 import { buildShotCameraTracks } from "../src/kernel/camera-cast.js";
 import { buildRail } from "../src/kernel/page-math.js";
-import { applyRailHead, craneMarkTurn, headFromLook, railTurnAt, railViewAt } from "../src/camera-rail-head.js";
+import { craneMarkTurn, railHandTurn, railTurnAt } from "../src/kernel/page-camera.js";
 
 import { createShotAuthoringDocument, serializeShotAuthoring } from "../src/shot-authoring.js";
 
@@ -75,16 +75,10 @@ for (const head of [null, { follow: false, yawDeg: 90, pitchDeg: 0 }]) {
 	const camera = updateCameraBlock(turned, { head });
 	const shown = build(camera)[mid];
 	const look = { yaw: shown.yaw + 5 * DEG, pitch: shown.pitch - 2 * DEG };
-	const next = headFromLook(camera.head, shown, look);
+	const next = railHandTurn({ camera: shown, head: camera.head }, shown.pos, look, null).head;
 	const again = build(updateCameraBlock(camera, { head: next }))[mid];
 	assert.ok(Math.abs(again.yaw - look.yaw) < 0.06 * DEG && Math.abs(again.pitch - look.pitch) < 0.06 * DEG, `a hand turn shows what the hand turned to (${head ? "follow off" : "following"})`);
 }
-assert.deepEqual(applyRailHead(plain[3], null, null), plain[3], "no head and no turn: the sample as it is");
-
-// The rings' view line: the track sample where the dolly passes the mark.
-const view = railViewAt(ride, shotWith(turned), rail, 0.5);
-assert.ok(close(view.yaw, ride[mid].yaw) && close(view.pitch, ride[mid].pitch), "the view at a mark is the camera's where it passes the mark");
-assert.equal(railViewAt(null, shotWith(turned), rail, 0.5), null);
 
 // The camera tracks' reuse (src/kernel/camera-kernel.js: the kernel builds the samples, the cast's answers are kept): a
 // ring drag that only turns a mark reads no posed body again, like a head turn. Every step, undo and redo included,
@@ -116,4 +110,4 @@ const walked = steps.map((entry) => entry);
 for (const back of [...walked].reverse().slice(1)) step(`undo to ${back.label}`, back.camera, null);
 for (const forward of walked.slice(1)) step(`redo to ${forward.label}`, forward.camera, null);
 
-console.log("PASS crane mark turn: untouched marks byte-stable, a mark's pan/tilt eased along the ride by the dolly's place, adds to the head, a hand turn not counted twice, the rings' view line; a mark ring drag reuses the built samples, a mark added, slid, removed or raised rebuilds, each step equal to a fresh build");
+console.log("PASS crane mark turn: untouched marks byte-stable, a mark's pan/tilt eased along the ride by the dolly's place, adds to the head, a hand turn not counted twice; a mark ring drag reuses the built samples, a mark added, slid, removed or raised rebuilds, each step equal to a fresh build");

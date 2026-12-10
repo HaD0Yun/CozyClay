@@ -76,6 +76,8 @@ pub mod annotate_pen;
 pub mod lowvis_studio;
 // lane page-math: the panels' route, speed-curve, rail and pin math (src/kernel/page-math.js)
 pub mod page_math;
+// lane camera-rest: the rail schedule, rail head, screen box and made-card poses (src/kernel/page-camera.js)
+pub mod page_camera;
 // The sculpt recipe, reports and silhouette compare for the page, the MCP server and the sidecar (lane sculpt)
 pub mod sculpt;
 // verify_result's contact and closeup sheets, and picture cutouts with their editor (lane rest)

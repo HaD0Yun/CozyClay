@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { activeAt, resolveRailSchedule } from "../src/camera-rail-schedule.js";
+import { activeAt, resolveRailSchedule } from "../src/kernel/page-camera.js";
 import { sampleAt } from "../src/sample-at.js";
 import { aimRadiansPerPixel } from "../src/rail-aim-feel.js";
 import { createCameraPerformance, createRailTake, framingFromCamera } from "../src/kernel/bind/camera.js";

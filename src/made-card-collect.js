@@ -10,7 +10,7 @@
 // lowvis/studio/install.js), and a record that rides a character (attach: its numbers are bone-local, they have no
 // pose without the character), each with what hangs under it. A record of the turn that is gone from the scene
 // (removed, or put back by a cancelled turn) has nothing to save.
-import { toRootFrame } from "./made-pose.js";
+import { toRootFrame } from "./kernel/page-camera.js";
 
 const standIn = record => Boolean(record?.made?.motion || record?.made?.prop);
 const leftOut = record => standIn(record) || record?.attach != null;
@@ -54,7 +54,7 @@ function groupOf(rows, root) {
 /**
  * The card of the scene object `rootId` and everything under it: { name, note, records, from, madeAt }, or null when
  * the root is not in `objects`. Records lose who made them (the card's from and madeAt say it) and any travel path,
- * and their ids become links inside the card (p1, p2, ...); poses go into the root's frame (made-pose.js).
+ * and their ids become links inside the card (p1, p2, ...); poses go into the root's frame (kernel/page-camera.js).
  */
 export function madeCardFromRoot(objects, rootId, { sceneId, madeAt = Date.now() } = {}) {
 	const rows = (Array.isArray(objects) ? objects : []).filter(row => row && typeof row.id === "string");

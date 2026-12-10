@@ -130,8 +130,8 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 			let frame = num(params.get("frame"));
 			let look = params.get("look").and_then(Value::as_str).unwrap_or("block").to_string();
 			cc_view::page::surface::with_view(&view_name(params), |s| {
-				let stage = s.doc.get("scene").and_then(|x| x.get("stage")).cloned().unwrap_or(Value::Null);
-				crate::page_rig::rig_bounds(&stage, s.frame, &entity, frame, &look).unwrap_or(Value::Null)
+				let scene = s.doc.get("scene").cloned().unwrap_or(Value::Null);
+				crate::page_rig::rig_bounds(&scene, s.frame, &entity, frame, &look).unwrap_or(Value::Null)
 			})
 		}
 		"measure.attach" => {

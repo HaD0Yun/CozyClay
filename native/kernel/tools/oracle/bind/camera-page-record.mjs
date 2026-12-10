@@ -26,7 +26,7 @@ const { castAimPoint } = await import(resolve(ROOT, "src/camera-direction.js"));
 const { solidsOf } = await import(resolve(ROOT, "src/solid-shape.js"));
 const { FRAMING_ANGLES, FRAMING_FRACTIONS, FRAMING_LEVELS } = await import(resolve(ROOT, "src/studio-agent-commands.js"));
 const { focalMmToFov } = await import(resolve(ROOT, "src/shot.js"));
-const { defaultRailRange } = await import(resolve(ROOT, "src/camera-rail-schedule.js"));
+const { defaultRailRange } = await import(resolve(ROOT, "src/kernel/page-camera.js"));
 const { smoothAim, aimRadiansPerPixel } = await import(resolve(ROOT, "src/rail-aim-feel.js"));
 
 const [outDir, ...dirs] = process.argv.slice(2);

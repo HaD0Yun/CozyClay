@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { activeAt, resolveRailSchedule } from "./camera-rail-schedule.js";
+import { activeAt, resolveRailSchedule } from "./kernel/page-camera.js";
 import { sampleAt } from "./sample-at.js";
 import { createCameraPerformance, createRailTake, framingFromCamera, shotHold, shotLook, shotShow, walkEye } from "./kernel/bind/camera.js";
 import { ko } from "./locale.js";

@@ -4,7 +4,7 @@ import { Vector3Row } from "../ui.jsx";
 import { createCameraBlock } from "../camera-block.js";
 import { characterName } from "../character-name.js";
 import { isEffectivelyHidden } from "../object-hidden.js";
-import { railShownPitchDeg, toggleRailHeadFollow } from "../camera-rail-head.js";
+import { railShownPitchDeg, toggleRailHeadFollow } from "../kernel/page-camera.js";
 import { RAIL_AIM_FEEL, readRailAimFeel, writeRailAimFeel } from "../rail-aim-feel.js";
 
 const AIM_IDS_MAX = 4;

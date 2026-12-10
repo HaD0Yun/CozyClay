@@ -1,5 +1,5 @@
 import { createTiming, timingIsFlat } from "./kernel/page-math.js";
-import { cloneRailHead, craneMarkTurn } from "./camera-rail-head.js";
+import { cloneRailHead, craneMarkTurn } from "./kernel/page-camera.js";
 
 // Pure Camera Block model. A shot owns one complete camera instruction, like
 // the camera card clipped to a single strip of film.
@@ -35,7 +35,7 @@ function cloneAimTake(value) {
  * most 8 marks). A legacy { start, end } pair reads as its two endpoints.
  * Null = flat rail at the follow height (every pre-crane document). Marks
  * clamp to a 0.1 m floor — a lens below the deck is never authorable.
- * A mark may also turn the head there (yawDeg / pitchDeg, camera-rail-head.js
+ * A mark may also turn the head there (yawDeg / pitchDeg, kernel/page-camera.js
  * railTurnAt); a mark without a turn stores none.
  */
 function cloneCraneHeight(value) {
