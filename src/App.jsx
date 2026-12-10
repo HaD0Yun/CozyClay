@@ -140,11 +140,7 @@ import { exportOutput } from "./export-frame-size.js";
 import { startExportAttempt } from "./export-attempt.js";
 import { characterCapabilities, capabilityRefusal, proxyFigureBounds } from "./character-kind.js";
 import { STARTER_SCENES, resolveSceneParam } from "./starter-scenes.js";
-import {
-	DEFAULT_POSE,
-	applyHipsOffset,
-	applyPose,
-} from "./poses.js";
+import { DEFAULT_POSE } from "./poses.js";
 import { STORYBOARD_FONT, storyboardCaption, storyboardLine } from "./shell/storyboard-caption.js";
 
 import { ikKeyframes } from "./kernel/motion-kernel.js"; import { boxBounds, groundHit, lookAngles } from "./kernel/app-math.js";

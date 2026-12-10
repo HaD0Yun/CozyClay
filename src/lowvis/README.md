@@ -126,9 +126,6 @@ while the motion tool solves its whole body as for any rig character. Absent or 
 
 Switches (`bin/agent/motion-engine.mjs`, read from the environment of the agent sidecar):
 
-- `COZYCLAY_MOTION_ENGINE=old`: the old motion engine comes back: the old prompt, every action in view, the v4
-  entries in the model picker and its motion tasks. It names no look: rig characters are in the look `COZYCLAY_FIGURE`
-  names (`studio/figure.js` `launchValue`), the cube look when none. Unset or anything else: the lowvis engine.
 - `COZYCLAY_FIGURE=<look>`: the look rig characters are drawn in and the body the engine builds for, in the page and in
   the agent sidecar alike (`studio/figure.js`). Unset: the cube figure; `block`: the block figure.
 - `COZYCLAY_MOTION_MODEL=<id>`, `COZYCLAY_MOTION_EFFORT=<level>`: the motion writer's model and effort (default
@@ -199,8 +196,8 @@ row (`pi/balance.mjs`) then tells nothing for it.
 - Attaching a prop to a body point, doors, support by a body point, stepping onto heights, pre-roll, elbow and knee
   direction.
 - A block woman, a look per character, a look picker.
-- Removing the old motion engine (`src/motion3`, `src/motion-v4`, `bin/agent/v4`, `mcp/motionbricks`): it stays and
-  comes back with `COZYCLAY_MOTION_ENGINE=old`.
+- Removing the old motion engine's code (`src/motion3`, `src/motion-v4`, `mcp/motionbricks`): the Studio's motion
+  commands still compile with it. No switch brings the old motion engine back.
 
 ## Recorder
 
