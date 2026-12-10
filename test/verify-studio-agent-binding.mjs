@@ -2,9 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseSync } from 'rolldown/experimental';
-import * as THREE from 'three';
-import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { buildRigModel } from '../src/rig-model.js';
+import { loadViewWasm } from '../src/kernel/view-wasm.js';
+import { castRig } from '../src/kernel/rig-kernel.js';
 import * as protocol from '../src/studio-agent-protocol.js';
 import * as context from '../src/studio-agent-context.js';
 import * as commands from '../src/studio-agent-commands.js';
@@ -25,9 +24,7 @@ import { boxBounds, groundHit, lookAngles } from '../src/kernel/app-math.js';
 import * as playback from '../src/motion3/playback.js';
 import { compileTakeSource } from '../src/domains/motion/take-source.js';
 import { skeletonFor } from '../src/motion3/rigs/index.js';
-import { primeBindPose, normalizeBoneName } from '../src/poses.js';
 import { sampleAt } from '../src/sample-at.js';
-import { playTakeFrame } from '../src/character-playback.js';
 import { createShot, shotAtFrame, addShotAtFrame } from '../src/kernel/camera-kernel.js';
 import { placementAt } from '../src/kernel/camera-kernel.js';
 import { boxPersonFacts, pinRest, restHeight } from '../src/box-person-path.js';
@@ -61,41 +58,37 @@ function visit(value) {
 }
 visit(parsed.program);
 const ref = current => ({ current });
-// Stands in for the kernel view's frame reads (measure.attach, measure.world) over this fixture's own three.js rigs:
-// the attach frame as the kernel ports it (cc-view stage_attach_frames.rs attach_frame_matrix) and a record's
-// placement matrix (sceneObjectMatrix).
-const carried = (() => {
- const MIXAMO = {hips:'Hips',spine:'Spine',chest:'Spine1',neck:'Neck',head:'Head',leftShoulder:'LeftArm',leftElbow:'LeftForeArm',leftHand:'LeftHand',rightShoulder:'RightArm',rightElbow:'RightForeArm',rightHand:'RightHand',leftKnee:'LeftLeg',leftFoot:'LeftFoot',rightKnee:'RightLeg',rightFoot:'RightFoot'};
- const boneOf=(rig,name)=>{const target=normalizeBoneName(name);let found=null;rig.traverse(node=>{if(found||!node.isBone)return;const norm=normalizeBoneName(node.name);if(norm===target||norm.endsWith(target))found=node;});return found;};
- function attachFrameMatrix(rig,bone,out=new THREE.Matrix4()){
-  if(!rig)return null;const name=objects.SCENE_ATTACH_BONES.includes(bone??'hips')?MIXAMO[bone??'hips']:null;if(!name)return null;const node=boneOf(rig,name);if(!node)return null;
-  const p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3(),one=new THREE.Vector3(1,1,1);node.updateWorldMatrix(true,false);node.matrixWorld.decompose(p,q,s);
-  if(bone!=null)return out.compose(p,q,one);const group=rig.parent??rig,rq=new THREE.Quaternion();group.updateWorldMatrix(true,false);group.matrixWorld.decompose(new THREE.Vector3(),rq,s);return out.compose(p,rq,one);
- }
- function sceneObjectMatrix(o,out=new THREE.Matrix4()){const d=THREE.MathUtils.DEG2RAD;return out.compose(new THREE.Vector3(o.x??0,o.y??0,o.z??0),new THREE.Quaternion().setFromEuler(new THREE.Euler((o.rotX??0)*d,(o.rot??0)*d,(o.rotZ??0)*d)),new THREE.Vector3(o.scaleX??1,o.scaleY??1,o.scaleZ??1));}
- return { attachFrameMatrix, sceneObjectMatrix };
-})();
+// The page's reads of its rigs and props (src/kernel/measure-kernel.js: measure.bounds, measure.attach, measure.world)
+// are the viewport kernel session's (crate cc-measure page.rs over cc-view's scene and cc-pose's rig). The fixture
+// opens that session on the viewport module over its own cast and props as they stand when asked, as the page's
+// session follows its stores, and asks it.
+const viewKernel = await loadViewWasm();
+const VIEW_SETUP = {window:[1280,720],dpr:1,canvas:[0,0,1280,720],buffer:[1280,720],mainPane:[0,0,1280,720],frameCount:48};
+function viewMeasure(method,params,{characters,objects,stage,frame}){
+ const doc={activeSceneId:'scene',scene:{id:'scene',objects,stage:{...stage,characters:characters.map(({sessionMotion,...row})=>row)}}};
+ viewKernel.view('view.open',{view:'binding-fixture',setup:VIEW_SETUP,state:{frame,doc}});
+ return viewKernel.view(method,{view:'binding-fixture',...params});
+}
 const aimAt = (p,t) => ({ yaw: Math.atan2(-(t.x-p.x), -(t.z-p.z)), pitch: Math.atan2(t.y-p.y, Math.hypot(t.x-p.x,t.z-p.z)) });
-const forwardFrom = (yaw,pitch) => new THREE.Vector3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
+const forwardFrom = (yaw,pitch) => ({x:-Math.sin(yaw)*Math.cos(pitch),y:Math.sin(pitch),z:-Math.cos(yaw)*Math.cos(pitch)});
 // A 48-frame compiled take v3 (standing Y Bot) for the active character.
 function clip() {
  const sk=skeletonFor('y-bot-tpose'),I=sk.index,P=sk.restWorldPos,ank=P[I.LeftFoot][1];
  const spec={schema:'cozyclay.motion-spec.v1',fps:24,frames:48,keys:[{f:0,set:{root:[0,P[I.Hips][1]-0.01,0],yaw:0,foot_l:[0.09,ank,-0.03],foot_r:[-0.09,ank,0.03]}}]};
  return compileTakeSource({schema:'cozyclay.take.v3',rig:'y-bot-tpose',spec,placement:{position:[0,0,0],yaw:0},scene:{objects:{}}});
 }
-function rig() { const r=buildRigModel('y-bot-tpose');r.scale.setScalar(.01);primeBindPose(r);const parent=new THREE.Group();parent.add(r);parent.updateMatrixWorld(true);return r; }
 // options.characters stands in for the cast a reloaded page reads back from its
 // saved scene; options.motionStore is the IndexedDB motion store, which outlives
 // the page.
 function fixture(options={}) {
  const a=createCharacterEntry({id:'actor-a',model:'y-bot-tpose',x:0,z:0}), b=createCharacterEntry({id:'actor-b',model:'y-bot-tpose',x:4,z:0});
- const chars=options.characters??[a,b], rigs={'actor-a':rig(),'actor-b':rig()}; rigs['actor-b'].parent.position.x=4;rigs['actor-b'].parent.updateMatrixWorld(true);
+ const chars=options.characters??[a,b], rigs={'actor-a':castRig('actor-a','y-bot-tpose'),'actor-b':castRig('actor-b','y-bot-tpose')};
  const actionsRef=ref(null);
  const revision=ref(0), clock=ref(0), lastObject=ref(0), history=ref({past:[],future:[]}), characterRef=ref(chars), buffer=ref({waypoints:[],motion:null}), state=ref(emptyIkState()), layers=ref(new Map());
  const stage={shotAspect:'16:9',cameraPresetId:null,sensorId:'fullFrame',hasCharSheet:false,floor:true,environmentImage:null,environment:'a sunlit modern living room',style:'moody cinematic lighting, 35mm film look',hasEnvSheet:false,keyLight:{x:6,y:9,z:4,intensity:3,warmth:0,color:null},
   lighting:{preset:'studio',sky:null,skyTop:null,ambient:1,hemiSky:'#ffffff',hemiGround:'#5a5d64',fill:1,fog:0,exposure:1,shadowSoftness:0,envLight:0,ao:0,hdr:null,hdrRotation:0,hdrIntensity:1,hdrBackground:true}};
  const live=ref({characters:chars,objects:[],rigs,shots:[],scenes:[{id:'scene',name:'Fixture',objects:[],shotDocument:null,stage:null}],activeCharacterId:a.id,stage,timeline:{currentFrame:0,frameCount:48},filmback:{sensorId:'fullFrame',aspectRatio:16/9},studioSelection:{kind:'character',id:a.id},studioShotId:null,studioView:{mode:'scene',frame:0,playing:false,lookThrough:false,grid:false,autoColor:false}});
- const camera=new THREE.PerspectiveCamera(45,16/9); camera.position.set(0,1.6,5);
+ const camera={position:{x:0,y:1.6,z:5},fov:45};
  const values={}, semantic=[], motionStore=options.motionStore??new Map(), motionSet=[];
  let currentBinding;
  const markSemanticEdit=(domain,before,after)=>{if(before!==after)revision.current++;currentBinding?.invalidate?.(domain,before,after);semantic.push(domain);if(domain==='characters'&&Array.isArray(after)){characterRef.current=after;live.current.characters=after;}if(domain==='shots')live.current.shots=after;};
@@ -121,7 +114,7 @@ function fixture(options={}) {
   cameraMove:'Static / locked-off',customMove:'',hasCharSheet:false,hasEnvSheet:false,partColoursEnabled:false,shotAspectKey:'16:9',shotOutput:{label:'16:9',width:1920,height:1080},characters:chars,
   captureFramingPng:framing=>{captures.push(framing);return `data:image/png;base64,${btoa(JSON.stringify(framing.pos))}`;},captureRef:ref(null),bufferToPng:()=>null,
   navigator:{clipboard:{writeText:async text=>{clipboard.push(text);}}}};
- const scope={THREE,cloneSkeleton,...attachKernel,FIGURE,createCommandBus,studioBusy,HISTORY_LIMIT,characterRowId,...characterKind,...characterNames,isProxyFigure,placementAt,...protocol,...context,...commands,...objects,...playback,copyMotionKeys,boxBounds,groundHit,lookAngles,sampleAt,shotAtFrame,focalMmToFov,fovToFocalMm,objectTransformAt,aimAt,forwardFrom,
+ const scope={...attachKernel,FIGURE,createCommandBus,studioBusy,HISTORY_LIMIT,characterRowId,...characterKind,...characterNames,isProxyFigure,placementAt,...protocol,...context,...commands,...objects,...playback,copyMotionKeys,boxBounds,groundHit,lookAngles,sampleAt,shotAtFrame,focalMmToFov,fovToFocalMm,objectTransformAt,aimAt,forwardFrom,
  liveStateRef:live,sceneRevisionRef:revision,charactersRef:characterRef,loadedLayerCharRef:ref(a.id),bufferRef:buffer,ikStateRef:state,ikStatesRef:layers,storeRef:store,
  charHistoryRef:history,opClockRef:clock,lastObjectOpRef:lastObject,studioActionGroupRef:ref(null),motionFullRef:ref(new Map()),
  store:store.current,suppressObjectClockRef:suppressObjectClock,studioBindingRef:ref(null),objectDeleteUndo:null,selectedSceneObjectId:null,
@@ -129,9 +122,9 @@ function fixture(options={}) {
  look:ref({yaw:0,pitch:0}),shotCamRef:ref(camera),shotCameraPosRef:ref(null),manualCameraOverrideRef:ref(false),frameCountRef:ref(48),tlFrameRef:ref(0),
  physicsOptions:{protectedFrames:[]},bridge:{ok:false},ikBodyDragRef:ref(false),lineDragRef:ref(null),lineDrawRef:ref(null),linePinDragRef:ref(null),autoPhysicsRunRef:ref(null),recRef:ref(null),restoreRef:ref(null),
  committedIkEdits:[],IK_CORRECTION_BLEND_FRAMES:6,tlFps:24,MAX_WAYPOINTS:32,WALK_SPEED_MPS:1.4,clampRootPosition:v=>Math.max(-11,Math.min(11,v)),judgeNextWaypoint,bodyScale,lookBody,createStableItemId,removeStableItem,createCharacterLayer,updateStableItem,createCameraBlock,removeCameraRail,updateCameraBlock,railFollowForNewGeometry,stageRef:ref(null),
- animatedSceneObjects:[],attachFrameRef:ref((characterId,bone,out)=>{const m=carried.attachFrameMatrix(rigs[characterId]??null,bone);return m?out.fromArray(m.toArray()):null;}),
+ animatedSceneObjects:[],attachFrameRef:ref((characterId,bone,out)=>{const m=scope.measureKernel('measure.attach',{characterId,bone:bone??null});return m?out.fromArray(m):null;}),
  // Stands in for the mounted prop groups: where each prop is drawn right now.
- propWorldRef:ref((id,out)=>{const o=store.current.objects.find(row=>row.id===id);if(!o)return null;const local=carried.sceneObjectMatrix(o);if(!o.attach)return out.fromArray(local.toArray());const frame=carried.attachFrameMatrix(rigs[o.attach.characterId]??null,o.attach.bone??null);return frame?out.fromArray(frame.multiply(local).toArray()):null;}),snapshotCast:()=>({}),markSemanticEdit,setCharacters:castOwner.set,editCharacters:castOwner.edit,setShots:shotsOwner.set,editShots:shotsOwner.edit,
+ propWorldRef:ref((id,out)=>{const m=scope.measureKernel('measure.world',{id});return m?out.fromArray(m):null;}),snapshotCast:()=>({}),markSemanticEdit,setCharacters:castOwner.set,editCharacters:castOwner.edit,setShots:shotsOwner.set,editShots:shotsOwner.edit,
  ...studioActions,addShotAtFrame,shots:[],tlFrame:0,tlFrameCount:48,captureCurrentFraming:()=>({pos:{x:0,y:1.6,z:5},yaw:0,pitch:0,fovDeg:40}),trackFeature:()=>{},window:{dispatchEvent:()=>true},
  ko:options.korean?(en,kr)=>kr:en=>en,isKo:Boolean(options.korean),studioActionsRef:actionsRef,TIMELINE_FPS:24,
  // The scene document: App's own scene handlers over the real scenes.js
@@ -148,27 +141,15 @@ function fixture(options={}) {
  scope.setMotion=value=>{noPublish('setMotion')(value);for(const done of motionSet.splice(0))done(value);};
  scope.setScenes=noPublish('setScenes');
  scope.openScene=(scene,nextScenes)=>{scope.scenesRef.current=nextScenes;live.current.scenes=nextScenes;scope.activeSceneIdRef.current=scene.id;scope.studioSceneEpochRef.current=crypto.randomUUID();};
- // The page asks a rig character's bounds and a carried prop's frame of its viewport's kernel session (src/kernel/
- // measure-kernel.js: measure.bounds, measure.attach); this fixture has no session, so the stand-in measures the
- // fixture's own three.js rigs as App.jsx measured the mounted rig before the kernel did.
+ // The page asks a rig character's bounds, a carried prop's frame and where a prop is drawn of its viewport's kernel
+ // session (src/kernel/measure-kernel.js), which answers null where it refuses. A character with no entry in `rigs`
+ // has no rig on stage here (a test takes one away), so nothing is measured on it.
+ const kernelMeasure=(method,params)=>{const raw=actual.readStudioState();return viewMeasure(method,params,{characters:raw.characters,objects:raw.objects,stage:raw.stage,frame:live.current.timeline.currentFrame??0});};
  scope.measureKernel=(method,params)=>{
-  if(method==='measure.attach'){const m=carried.attachFrameMatrix(rigs[params.characterId]??null,params.bone??null,new THREE.Matrix4());return m?m.toArray():null;}
-  if(method!=='measure.bounds')return null;
-  const {entity,frame}=params,raw=actual.readStudioState();
-  const original=raw.characters.find(c=>c.id===entity.id)??raw.characters.find(c=>c.model===entity.model),target=original&&raw.targets.get(original.id);
-  if(!target?.rig)return null;
-  const rig=cloneSkeleton(target.rig),parent=new THREE.Group(),originals=[],copies=[];
-  target.rig.traverse(node=>originals.push(node));rig.traverse(node=>copies.push(node));
-  rig.userData.poseBind=new Map(originals.flatMap((node,index)=>{const bind=target.rig.userData.poseBind?.get(node);return bind?[[copies[index],structuredClone(bind)]]:[];}));
-  parent.matrixAutoUpdate=false;parent.matrix.copy(target.rig.parent?.matrixWorld??new THREE.Matrix4());parent.add(rig);
-  if(target.motion)playTakeFrame(rig,target.motion,sampleAt({frameCount:target.motion.frames,motion:target.motion},null,frame).motionFrame);
-  // the IK layer is not evaluated here: the page's IK runs in the kernel (cc-pose), which this fixture does not open
-  parent.updateMatrixWorld(true);
-  const transform=c=>new THREE.Matrix4().compose(new THREE.Vector3(c.x,c.y??0,c.z),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),(c.rot??0)*Math.PI/180),new THREE.Vector3().setScalar(bodyScale(c)));
-  const delta=transform(entity).multiply(transform(original).invert());
-  const box=new THREE.Box3().setFromObject(rig,true).applyMatrix4(delta),points=[],index=new Map();
-  rig.traverse(node=>{if(node.isBone){const p=node.getWorldPosition(new THREE.Vector3()).applyMatrix4(delta);index.set(node,points.push({x:p.x,y:p.y,z:p.z})-1);}});
-  return {min:{...box.min},max:{...box.max},points,bones:[...index].filter(([node])=>index.has(node.parent)).map(([node,i])=>[index.get(node.parent),i])};
+  if(method==='measure.attach'&&!rigs[params.characterId])return null;
+  if(method==='measure.world'){const o=store.current.objects.find(row=>row.id===params.id);if(o?.attach&&!rigs[o.attach.characterId])return null;}
+  if(method==='measure.bounds'){const raw=actual.readStudioState(),original=raw.characters.find(c=>c.id===params.entity.id)??raw.characters.find(c=>c.model===params.entity.model);if(!original||!raw.targets.get(original.id)?.rig)return null;}
+  try{return kernelMeasure(method,params);}catch{return null;}
  };
  const names=['publishStudioShots','commitStudioShots','finishStudioHistoryGesture',"canUndoStudioReceipt",'readStudioCamera','readStudioState','publishStudioCamera','publishStudioStage','snapshotStudioDomain','publishStudioCharacters','syncStudioLayerBuffer','stepStudioHistory','undoScene','redoScene','commitStudioDraft','studioBounds','operateStudio','leaveIkMode','sceneObjectWorldMatrix','recordStudioAction','beginStudioAction','publishStudioDomain','isStudioHistoryRetained','addTimelineShot','runStudioAction',
   'choosePartColours','setInsetCollapsed','expandInset','setShotCameraRail','clearShotCameraRail','changeActiveCamera','attachSceneObject','snapshotIkKeys',
@@ -291,7 +272,7 @@ function fixture(options={}) {
  const call=async(name,args)=>{const response=await dispatchLiveFrame(JSON.stringify({type:'cmd',id:crypto.randomUUID(),name,args}),binding.handlers);assert(response.ok, response.error);return response.value;};
  // A React commit of the state the test sets (and the App's own setters left).
  const render=(patch={})=>{Object.assign(renderState,patch);Object.assign(committed,renderState);rendered=renderApp();};
- return {render,rendered:()=>rendered,renderState,stand,nextMotion:()=>new Promise(resolve=>{const release=motionDomain.documentStore.subscribe(()=>{const take=motionDomain.motionFor(scope.loadedLayerCharRef.current);if(take){release();resolve(take);}});}),motionStore,values,binding,actual,scope,ports,registry,request,call,revision,semantic,live,store,history,characterRef,buffer,rigs,host,poses,dispose:()=>{binding.dispose();motionDomain.dispose();stageDomain.dispose();objectDomain.dispose();castDomain.dispose();shotDomain.dispose();}};
+ return {render,rendered:()=>rendered,renderState,stand,nextMotion:()=>new Promise(resolve=>{const release=motionDomain.documentStore.subscribe(()=>{const take=motionDomain.motionFor(scope.loadedLayerCharRef.current);if(take){release();resolve(take);}});}),motionStore,values,binding,actual,scope,ports,registry,request,call,revision,semantic,live,store,history,characterRef,buffer,rigs,measure:(method,params)=>kernelMeasure(method,params),host,poses,dispose:()=>{binding.dispose();motionDomain.dispose();stageDomain.dispose();objectDomain.dispose();castDomain.dispose();shotDomain.dispose();}};
 }
 const createArgs={ops:[{op:'create',source:{kind:'cube'},position:{world:{x:2,y:0,z:0}}}]};
 // Owned stage commands return the complete stage readback. Pin every field,
@@ -331,7 +312,7 @@ async function railCameraUndo(f, interleaveObject) {
  assert.deepEqual({stepped,mode:f.binding.context().shot.mode,camera:f.actual.snapshotStudioDomain('shot').camera},
   {stepped:true,mode:'rail',camera:before.camera},'Undo must restore the rail camera and shot chip');
  assert.deepEqual(f.actual.snapshotStudioDomain('shot'),before,'restore the complete camera block and camera keys');
- assert.deepEqual(f.scope.shotCamRef.current.position.toArray(),Object.values(before.camera.position));
+ assert.deepEqual(Object.values(f.scope.shotCamRef.current.position),Object.values(before.camera.position));
 }
 const implementations={
  async 'late-apply-inspect-patch'(f){
@@ -834,7 +815,7 @@ const implementations={
   const second=await f.call('arrange_objects',f.request('arrange_objects',{ops:[{op:'create',source:{kind:'cube'},position:{world:{x:-2,y:0,z:0}}}]}));assert.equal(second.ok,true,JSON.stringify(second));const loose=second.affectedIds[0];
   const object=()=>f.store.current.objects.find(o=>o.id===id);
   // Where the prop is drawn: its numbers, through the frame it rides.
-  const shown=()=>{const o=object(),local=carried.sceneObjectMatrix(o,new THREE.Matrix4());if(o.attach)local.premultiply(carried.attachFrameMatrix(f.rigs[o.attach.characterId],o.attach.bone,new THREE.Matrix4()));return new THREE.Vector3().setFromMatrixPosition(local).toArray().map(v=>Math.round(v*1e4)/1e4+0);};
+  const shown=()=>{const o=object(),l=attachKernel.sceneObjectMatrix(o).elements,m=o.attach?f.measure('measure.attach',{characterId:o.attach.characterId,bone:o.attach.bone??null}):[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];return [0,1,2].map(k=>m[k]*l[12]+m[4+k]*l[13]+m[8+k]*l[14]+m[12+k]).map(v=>Math.round(v*1e4)/1e4+0);};
   assert.deepEqual(shown(),[2,0.003,0]);
   const listed=Object.fromEntries((await f.call('inspect_studio',{scope:'actions'})).actions.map(a=>[a.id,a]));
   assert.equal(listed['object.attach']?.available,true);assert.equal(listed['object.detach']?.available,false,'nothing rides a character yet');
@@ -1178,7 +1159,7 @@ const implementations={
  async 'stale-target-and-epoch'(f){const r=f.request('arrange_characters',{ops:[{op:'update',characterId:'actor-a',position:{world:{x:1,y:0,z:0}}}]});f.scope.studioSceneEpochRef.current='new-epoch';const result=await f.call('arrange_characters',r);assert.equal(result.code,'STALE_SCENE');assert.equal(f.history.current.past.length,0);},
  async 'mid-gesture-target'(f){f.scope.ikBodyDragRef.current=true;const r=await f.call('arrange_objects',f.request('arrange_objects',createArgs));assert.equal(r.code,'TARGET_BUSY');assert.equal(f.store.current.depths().past,0);},
  async 'lost-acknowledgement'(f){const request=f.request('arrange_objects',createArgs);const r=await f.call('arrange_objects',request);assert(r.ok);const replay=await f.call('reconcile_studio_command',{host:f.host(),commandId:request.commandId});assert.equal(replay.status,'applied');assert.deepEqual(replay.receipt,r);assert.deepEqual(await f.call('arrange_objects',request),r);assert.equal(f.store.current.depths().past,1);assert.equal((await f.call('reconcile_studio_command',{host:f.host(),commandId:'unknown'})).status,'unknown');},
- async 'camera-undo'(f){const before=f.actual.snapshotStudioDomain('shot');const r=await f.call('frame_shot',f.request('frame_shot',{subjectIds:['actor-a'],keyAtFrame:0,framing:{exact:{position:{x:0,y:1.6,z:5},lookAt:{x:0,y:1,z:0},focalMm:35}}}));assert.equal(r.ok,true,JSON.stringify(r));assert.equal(f.live.current.shots[0].cameraKeys.length,1);assert.equal(f.scope.shotsDomain.documentStore.depths().past,1);assert.equal(f.history.current.past.length,0);assert(f.actual.stepStudioHistory(false));assert.deepEqual(f.live.current.shots,before.shots);assert.deepEqual(f.scope.shotCamRef.current.position.toArray(),Object.values(before.camera.position));assert(Math.abs(f.scope.shotCamRef.current.fov-focalMmToFov(before.camera.focalMm,'fullFrame',16/9)*180/Math.PI)<1e-9);},
+ async 'camera-undo'(f){const before=f.actual.snapshotStudioDomain('shot');const r=await f.call('frame_shot',f.request('frame_shot',{subjectIds:['actor-a'],keyAtFrame:0,framing:{exact:{position:{x:0,y:1.6,z:5},lookAt:{x:0,y:1,z:0},focalMm:35}}}));assert.equal(r.ok,true,JSON.stringify(r));assert.equal(f.live.current.shots[0].cameraKeys.length,1);assert.equal(f.scope.shotsDomain.documentStore.depths().past,1);assert.equal(f.history.current.past.length,0);assert(f.actual.stepStudioHistory(false));assert.deepEqual(f.live.current.shots,before.shots);assert.deepEqual(Object.values(f.scope.shotCamRef.current.position),Object.values(before.camera.position));assert(Math.abs(f.scope.shotCamRef.current.fov-focalMmToFov(before.camera.focalMm,'fullFrame',16/9)*180/Math.PI)<1e-9);},
  async 'held-shot-camera-key'(f){
   const keyA={pos:{x:0,y:1.6,z:5},yaw:0,pitch:0,fovDeg:40}, keyB={pos:{x:0.5,y:1.6,z:3},yaw:0,pitch:0,fovDeg:40};
   const first=createShot('Held A',0,23,[{frame:0,framing:keyA}]);

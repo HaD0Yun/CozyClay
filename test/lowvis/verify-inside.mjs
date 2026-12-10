@@ -5,7 +5,8 @@
 // carried and placed, riding on a prop and on a joint, a hollow prop, the same scenes listed the other way.
 // 1. The pairs told are exactly the case's own.
 // 2. Every number of a told line is computed again here from the clip by arithmetic of this test's own: the corners of
-//    each mesh the look's own figure draws (the hull of its vertices, moved by the clip's joints) and of each prop, and
+//    each solid the look draws (drawn-solids.js: the corners and triangles of each mesh's hull as the kernel's looks draw
+//    them, moved by the clip's joints) and of each prop, and
 //    the overlap of their projections over the face normals of both, the crosses of their edges, 26 more directions and,
 //    with a ball, the directions to the corners (a ball by its centre and radius). The depth on the worst frame, the
 //    frame, the frames over the limit, the first and the last, and the limit (25 mm times the scale; two props 25 mm)
@@ -22,38 +23,36 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-// three by path, the same files the package name resolves to, so a copy of this test elsewhere still finds them
-import * as THREE from "../../node_modules/three/build/three.module.js";
-import { ConvexHull } from "../../node_modules/three/examples/jsm/math/ConvexHull.js";
 import { createCompileTool } from "../../src/lowvis/pi/compile-tool.mjs";
 import { insideRows } from "../../src/lowvis/pi/inside.mjs";
 import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
 import { serializeClip } from "../../src/lowvis/clip.js";
-import { block } from "../../src/lowvis/looks/block.js";
-import { cube } from "../../src/lowvis/looks/cube.js";
+import { DRAWN } from "../../src/lowvis/looks/drawn-solids.js";
 import { INDEX as J, JOINT_COUNT } from "../../src/lowvis/rig17.js";
 import { CASES } from "./inside-cases.mjs";
 import { lookBody } from "../../src/lowvis/studio/figure.js";
 
 const HANDS = new Set([J.LeftHand, J.RightHand]);
-/** The meshes the look's own figure hangs on each joint (hands out), each as the hull of its vertices: corners from the
- *  joint, face normals, and the directions of its edges (a line between two triangles of one face left out). */
-const drawn = figure => figure.object3D.children.flatMap((group, joint) => HANDS.has(joint) ? [] : group.children.filter(m => m.isMesh).map(m => {
-	const a = m.geometry.attributes.position.array, pts = [];
-	for (let i = 0; i < a.length; i += 3) pts.push(new THREE.Vector3(a[i], a[i + 1], a[i + 2]).add(m.position));
-	const hull = new ConvexHull().setFromPoints(pts), normals = new Map(), edges = new Map(), key = v => v.map(x => x.toFixed(9)).join();
-	for (const face of hull.faces) {
-		normals.set(key(face.normal.toArray()), face.normal.toArray());
-		let h = face.edge;
-		do { // an edge and its reverse are one direction
-			const d = h.head().point.clone().sub(h.tail().point).normalize(), e = (d.x || d.y || d.z) < 0 ? d.negate() : d;
-			if (face.normal.dot(h.twin.face.normal) < 1 - 1e-9) edges.set(key(e.toArray()), e.toArray());
-			h = h.next;
-		} while (h !== face.edge);
-	}
-	return { joint, pts: [...new Map(pts.map(p => [key(p.toArray()), p.toArray()])).values()], normals: [...normals.values()], edges: [...edges.values()] };
-}));
-const SOLIDS = { block: drawn(block()), cube: drawn(cube()) };
+/** The solids the look draws on each joint (hands out), each its hull: corners from the joint, face normals, and the
+ *  directions of its edges (a line between two triangles of one face left out), worked out here from the corners and
+ *  triangles alone. */
+const drawn = rows => rows.filter(({ joint }) => !HANDS.has(joint)).map(({ joint, v, t }) => {
+	const key = a => a.map(x => x.toFixed(9)).join(), sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+	const unit = a => { const l = Math.hypot(...a); return a.map(x => x / l); };
+	const normal = ([a, b, c]) => { const u = sub(v[b], v[a]), w = sub(v[c], v[a]); return unit([u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]); };
+	const faces = t.map(normal), owner = new Map(), normals = new Map(), edges = new Map();
+	t.forEach((tri, f) => tri.forEach((a, i) => owner.set(`${a},${tri[(i + 1) % 3]}`, f)));
+	t.forEach((tri, f) => {
+		normals.set(key(faces[f]), faces[f]);
+		tri.forEach((a, i) => { // an edge and its reverse are one direction
+			const b = tri[(i + 1) % 3], twin = faces[owner.get(`${b},${a}`)], n = faces[f];
+			const d = unit(sub(v[b], v[a])), e = (d[0] || d[1] || d[2]) < 0 ? d.map(x => -x) : d;
+			if (n[0] * twin[0] + n[1] * twin[1] + n[2] * twin[2] < 1 - 1e-9) edges.set(key(e), e);
+		});
+	});
+	return { joint, pts: [...new Map(v.map(p => [key(p), p])).values()], normals: [...normals.values()], edges: [...edges.values()] };
+});
+const SOLIDS = { block: drawn(DRAWN.block), cube: drawn(DRAWN.cube) };
 const rot = (q, v) => { // v + 2w (q x v) + 2 q x (q x v)
 	const [x, y, z, w] = q, c1 = [y * v[2] - z * v[1], z * v[0] - x * v[2], x * v[1] - y * v[0]], c2 = [y * c1[2] - z * c1[1], z * c1[0] - x * c1[2], x * c1[1] - y * c1[0]];
 	return [v[0] + 2 * (w * c1[0] + c2[0]), v[1] + 2 * (w * c1[1] + c2[1]), v[2] + 2 * (w * c1[2] + c2[2])];

@@ -1,10 +1,11 @@
 // The solids of the looks that the inside measure reads (src/lowvis/pi/inside.mjs), with no three.js: the launcher and
 // the agent sidecar import the measure, and the npm package ships without three (test/verify-package-agent-imports.mjs).
 //
-// drawn-solids.js keeps, per look, each solid's joint, corners and triangles as parts.js solidsOf takes them off the
-// look as drawn (three's convex hull); the rest of a solid (its face normals, edges and the box around it) is worked
-// out here with the same arithmetic as solidsOf, so the two give the same numbers. test/lowvis/verify-look-solids.mjs
-// checks that they do for every look here, and with --write writes drawn-solids.js again from the looks.
+// drawn-solids.js keeps, per look, each solid's joint, corners and triangles as the kernel's solids_of (crate cc-gpu,
+// look_solids.rs) takes them off the look as drawn (the convex hull); the rest of a solid (its face normals, edges and
+// the box around it) is worked out here with the same arithmetic as solid_of, so the two give the same numbers.
+// native/kernel/crates/cc-gpu/tests/looks-as-drawn.rs checks that they do for every look here, and with
+// CC_WRITE_DRAWN_SOLIDS=1 writes drawn-solids.js again from the looks.
 import { DRAWN } from "./drawn-solids.js";
 
 const key = a => a.map(x => x.toFixed(6)).join();

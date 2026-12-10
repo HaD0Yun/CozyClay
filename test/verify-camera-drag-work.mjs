@@ -157,9 +157,15 @@ for (let step = 0; step < 400; step++) {
 assert.ok(samples > 400 * 60, `the mixed changes compared built cameras (${samples} samples)`);
 
 // the hooks, rendered again and again under a real React root (in StrictMode, as the app runs in development)
-const { createRoot } = await import("@react-three/fiber");
-const root = createRoot({ style: {}, addEventListener() {}, removeEventListener() {} });
-await root.configure({ gl: { render() {}, setSize() {}, setPixelRatio() {}, domElement: { style: {} }, shadowMap: { enabled: false } }, frameloop: "never", size: { width: 64, height: 64, top: 0, left: 0 } });
+// react-dom's root over a container of no document: the hooks render nothing, so the root only needs what react-dom
+// reads of a container and its window (the active element around a commit, the current event's priority)
+const { createRoot } = await import("react-dom/client");
+const fakeWindow = { HTMLIFrameElement: class {} };
+const fakeDocument = { nodeType: 9, defaultView: fakeWindow, activeElement: null, addEventListener() {}, removeEventListener() {} };
+fakeWindow.document = fakeDocument;
+globalThis.window ??= fakeWindow;
+const root = createRoot({ nodeType: 1, tagName: "DIV", nodeName: "DIV", namespaceURI: "http://www.w3.org/1999/xhtml", ownerDocument: fakeDocument, addEventListener() {}, removeEventListener() {} },
+	{ onUncaughtError: (error) => { console.error(error); process.exit(1); } });
 const F = 60, sk = skeletonFor("x-bot-tpose"), rest = toLocal(sk, restState(sk));
 let takeReads = 0;
 const take = (reach) => {

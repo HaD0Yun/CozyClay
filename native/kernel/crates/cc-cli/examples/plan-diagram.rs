@@ -24,7 +24,7 @@ fn main() {
 			continue;
 		}
 		let look = d.get("look").and_then(Value::as_str).unwrap_or("");
-		cc_view::scene::figure::set_launch_value(Some((look, "")));
+		cc_view::scene::figure::set_launch_value(Some(look));
 		let doc = json::parse(&std::fs::read_to_string(format!("{corpus}/docs/{id}.json")).unwrap()).unwrap();
 		for f in d.get("frames").and_then(Value::as_arr).unwrap() {
 			let frame = f.as_f64().unwrap() as u32;

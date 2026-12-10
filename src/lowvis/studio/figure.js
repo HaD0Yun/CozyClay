@@ -17,8 +17,8 @@ const LOOK_RIG = "x-bot-tpose";
 const BODY = { cube: 0.943 };
 
 /** How tall each look stands at the rig's own body with the arms down, in metres: the top of the drawn look over the
- *  floor in the engine's stand pose, to a tenth of a millimetre (three.js bounds; test/lowvis/verify-look-body.mjs
- *  measures them again). */
+ *  floor in the engine's stand pose, to a tenth of a millimetre (the bounds of the kernel's looks;
+ *  native/kernel/crates/cc-gpu/tests/looks-as-drawn.rs measures them again). */
 const STANDS = { block: 1.7385, box: 1.8104, capsule: 1.8111, stick: 1.8046, man: 1.7679, woman: 1.7635, cube: 1.7524, slab: 1.7526, "slab-core": 1.7526 };
 
 /** The look rig characters are drawn in when the launch names none. */

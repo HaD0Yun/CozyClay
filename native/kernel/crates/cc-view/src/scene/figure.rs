@@ -1,9 +1,8 @@
 //! Port of `src/lowvis/studio/figure.js` (the look rig characters are drawn in, and the body that look stands for)
 //! and of `src/scene-form.js` `isSlab` (the one look a character may carry of its own), as the draw reads them.
 //!
-//! The launch value: the page reads `window.__COZYCLAY_FIGURE__` / `__COZYCLAY_MOTION_ENGINE__` (what the server that
-//! serves it was started with), a process its own environment (`COZYCLAY_FIGURE`, `COZYCLAY_MOTION_ENGINE`). Here a
-//! process reads its environment and a host that is not one (the page's module) hands the value over once with
+//! The launch value: the page reads `window.__COZYCLAY_FIGURE__` (what the server that serves it was started with), a
+//! process its own environment (`COZYCLAY_FIGURE`). Here a process reads its environment and a host that is not one (the page's module) hands the value over once with
 //! `set_launch_value`. `?figure=` in the page's address is the page's own (not read here).
 //!
 //! Per-model code of the JS ported as it is (rules 1, 2): the look rig `x-bot-tpose`, `BODY.cube`.
@@ -23,7 +22,7 @@ pub fn body_of(look: Option<&str>) -> Option<f64> {
 	(look == Some("cube")).then_some(0.943)
 }
 
-static HANDED: RwLock<Option<(String, String)>> = RwLock::new(None);
+static HANDED: RwLock<Option<String>> = RwLock::new(None);
 static PAGE: RwLock<Option<String>> = RwLock::new(None);
 
 /// The look `?figure=<look>` in the page's address names (figure.js `FIGURE`: it only draws that look, over the
@@ -44,22 +43,17 @@ pub fn page_figure() -> Option<String> {
 	launched()
 }
 
-/// The launch values a host that has no environment of its own hands over (`COZYCLAY_FIGURE`,
-/// `COZYCLAY_MOTION_ENGINE`); None goes back to the process environment.
-pub fn set_launch_value(figure: Option<(&str, &str)>) {
+/// The launch value a host that has no environment of its own hands over (`COZYCLAY_FIGURE`); None goes back to the
+/// process environment.
+pub fn set_launch_value(figure: Option<&str>) {
 	if let Ok(mut h) = HANDED.write() {
-		*h = figure.map(|(f, e)| (f.to_string(), e.to_string()));
+		*h = figure.map(str::to_string);
 	}
 }
 
-/// figure.js `launchValue(env)`: its COZYCLAY_FIGURE (trimmed); where that names none and the old motion engine is
-/// on, "block".
-pub fn launch_value_of(figure: Option<&str>, motion_engine: Option<&str>) -> String {
-	let named = figure.map(str::trim).unwrap_or("");
-	if !named.is_empty() {
-		return named.to_string();
-	}
-	if motion_engine == Some("old") { "block".to_string() } else { String::new() }
+/// figure.js `launchValue(env)`: its COZYCLAY_FIGURE, trimmed ("" when it names none).
+pub fn launch_value_of(figure: Option<&str>) -> String {
+	figure.map(str::trim).unwrap_or("").to_string()
 }
 
 /// figure.js `launchLook(value)`: nothing is DEFAULT_LOOK, "block" is None (the block look), else the name.
@@ -78,13 +72,12 @@ pub fn launch_look(value: &str) -> Option<String> {
 /// block look.
 pub fn launched() -> Option<String> {
 	if let Ok(h) = HANDED.read() {
-		if let Some((f, e)) = h.as_ref() {
-			return launch_look(&launch_value_of(Some(f), Some(e)));
+		if let Some(f) = h.as_ref() {
+			return launch_look(&launch_value_of(Some(f)));
 		}
 	}
 	let f = std::env::var("COZYCLAY_FIGURE").ok();
-	let e = std::env::var("COZYCLAY_MOTION_ENGINE").ok();
-	launch_look(&launch_value_of(f.as_deref(), e.as_deref()))
+	launch_look(&launch_value_of(f.as_deref()))
 }
 
 /// figure.js `lookBody(look = LAUNCHED)`: BODY[look] ?? 1.
@@ -197,10 +190,10 @@ mod tests {
 
 	#[test]
 	fn launch_values_as_figure_js() {
-		assert_eq!(launch_look(&launch_value_of(None, None)).as_deref(), Some("cube"));
-		assert_eq!(launch_look(&launch_value_of(Some("  "), Some("old"))), None);
-		assert_eq!(launch_look(&launch_value_of(Some(" man "), Some("old"))).as_deref(), Some("man"));
-		assert_eq!(launch_look(&launch_value_of(Some("block"), None)), None);
+		assert_eq!(launch_look(&launch_value_of(None)).as_deref(), Some("cube"));
+		assert_eq!(launch_look(&launch_value_of(Some("  "))).as_deref(), Some("cube"));
+		assert_eq!(launch_look(&launch_value_of(Some(" man "))).as_deref(), Some("man"));
+		assert_eq!(launch_look(&launch_value_of(Some("block"))), None);
 		assert_eq!(look_body(Some("cube")), 0.943);
 		assert_eq!(look_body(Some("man")), 1.0);
 		assert_eq!(look_body(None), 1.0);

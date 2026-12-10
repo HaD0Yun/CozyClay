@@ -27,7 +27,7 @@ const characterId = { characterId: idSchema };
 const floorPoint = input({ x: { type: "number" }, z: { type: "number" } });
 const worldPoint = input({ x: { type: "number" }, y: { type: "number" }, z: { type: "number" } });
 const waypointFrame = { ...frame, minimum: 1 };
-/** The tracks an IK key stores (src/motion/ik.js IK_TRACKS and FK_TRACKS). A
+/** The tracks an IK key stores (cc-pose motion_ik.rs IK_TRACKS and FK_TRACKS). A
  * chain track keys its three bones (upper, lower, end); a joint track one. */
 export const STUDIO_IK_CHAIN_TRACKS = freezeStudioData(["leftHand", "rightHand", "leftFoot", "rightFoot"]);
 export const STUDIO_IK_JOINT_TRACKS = freezeStudioData(["hips", "spine", "chest", "neck", "head", "leftShoulder", "rightShoulder",
@@ -37,8 +37,8 @@ const perBone = items => ({ type: "array", items, minItems: 1, maxItems: 3 });
 const quaternion = input({ x: num, y: num, z: num, w: num });
 /** One track's key: the IK state's { q, p, baseQ, basePos, chainP,
  * keepTranslations, blend, pin, correctionRange } with quaternions as {x,y,z,w} and positions
- * as {x,y,z}; blend is the key's own correction range in frames (src/motion/ik.js
- * correctionWeight), absent for the editor's default range; pin is the id of
+ * as {x,y,z}; blend is the key's own correction range in frames (cc-pose motion_ik.rs
+ * correction_weight), absent for the editor's default range; pin is the id of
  * the range pin that baked the key (src/motion/range-pin.js). correctionRange
  * pairs the boundary keys of an explicitly selected interval. */
 const ikTrackKey = input({}, { q: perBone(quaternion), p: StudioSchemas.Vec3, baseQ: perBone(quaternion), basePos: StudioSchemas.Vec3,

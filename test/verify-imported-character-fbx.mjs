@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // A character imported from an FBX file (character-import.js), without a browser. The FBX reader (three's FBXLoader
 // ported to the kernel) nests a same-name copy of every bone that two skinned meshes share; the import folds the
-// copies. The source here is that shape built by hand: the rig character model (src/rig-model.js, 65 bones) with a
-// same-name copy under 64 of them, each at its bone's place (129 bones, 65 names), handed over as the reader's node
-// list (kernel/model-file-kernel.js modelNodes).
+// copies. The source here is that shape built by hand: the rig character's skeleton (the kernel's rig file,
+// src/kernel/rig-kernel.js rigFile: 65 bones, named as saved takes name them) with a same-name copy under 64 of them,
+// each at its bone's place (129 bones, 65 names), handed over as the reader's node list (kernel/model-file-kernel.js
+// modelNodes).
 //   (a) adaptCharacterScene reads 65 joints and detects mixamo; a copy that moved off its bone is still refused.
-import * as THREE from "three";
-import { buildRigModel } from "../src/rig-model.js";
+import { rigFile } from "../src/kernel/rig-kernel.js";
 import { adaptCharacterScene } from "../src/character-import.js";
 
 let failures = 0;
@@ -15,25 +15,26 @@ function expect(name, condition, detail = "") {
 	if (!condition) failures += 1;
 }
 const refusal = fn => { try { fn(); return null; } catch (error) { return error.message; } };
-const build = () => {
-	const root = buildRigModel("x-bot-tpose"), bones = [];
-	root.traverse(o => { if (o.isBone) bones.push(o); });
-	for (const bone of bones.slice(0, -1)) { const copy = new THREE.Bone(); copy.name = bone.name; bone.add(copy); }
-	root.updateMatrixWorld(true);
-	return root;
-};
-/** The tree as the model reader lists it: { name, parent, position, quaternion, scale, bone } in walk order. */
-const nodesOf = root => {
-	const nodes = [];
-	const visit = (o, parent) => {
-		const i = nodes.length;
-		nodes.push({ name: o.name, parent, position: o.position.toArray(), quaternion: o.quaternion.toArray(), scale: o.scale.toArray(), bone: o.isBone === true });
-		for (const c of o.children) visit(c, i);
+/**
+ * The tree as the model reader lists it: { name, parent, position, quaternion, scale, bone } in walk order. A group
+ * holds the rig file's bones, each at its local place and turn with the prefix saved takes carry; every bone but the
+ * last gets a same-name copy as its last child, at its own place.
+ */
+const parse = () => {
+	const rig = rigFile("x-bot-tpose");
+	const kids = rig.bones.map(() => []), roots = [];
+	rig.bones.forEach(({ parent }, i) => (parent >= 0 ? kids[parent] : roots).push(i));
+	const nodes = [{ name: "", parent: -1, position: [0, 0, 0], quaternion: [0, 0, 0, 1], scale: [1, 1, 1], bone: false }];
+	const last = rig.bones.length - 1;
+	const visit = (i, parent) => {
+		const { name, localPos, localQuat } = rig.bones[i], at = nodes.length, full = `mixamorig${name}`;
+		nodes.push({ name: full, parent, position: [...localPos], quaternion: [...localQuat], scale: [1, 1, 1], bone: true });
+		for (const c of kids[i]) visit(c, at);
+		if (i !== last) nodes.push({ name: full, parent: at, position: [0, 0, 0], quaternion: [0, 0, 0, 1], scale: [1, 1, 1], bone: true });
 	};
-	visit(root, -1);
+	for (const r of roots) visit(r, 0);
 	return nodes;
 };
-const parse = () => nodesOf(build());
 
 // --- (a) read and adapt -----------------------------------------------------------------------------------------------
 const source = parse(), all = source.filter(n => n.bone);

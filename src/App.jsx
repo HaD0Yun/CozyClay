@@ -1853,8 +1853,8 @@ export default function App() {
 	/* ------------------------ carried props (attachment) ------------------- */
 	// A prop attached to a character rides a frame of its posed rig. Both reads are the viewport's kernel session's,
 	// over the scene it draws at the playhead (cc-measure page.rs): the attach frame (`measure.attach`,
-	// stage-attach-frames.js attachFrameMatrix) and where a prop is drawn (`measure.world`, the group SetProps
-	// mounted), written into `out` (a Matrix4); null while the session has not drawn it.
+	// cc-view stage_attach_frames.rs attach_frame_matrix) and where a prop is drawn (`measure.world`, the group SetProps
+	// mounted), written into `out` (`out.fromArray(numbers)`); null while the session has not drawn it.
 	const attachFrameRef = useRef(null);
 	attachFrameRef.current = (characterId, bone, out) => {
 		const frame = measureKernel("measure.attach", { characterId, bone: bone ?? null });
