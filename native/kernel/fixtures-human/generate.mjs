@@ -35,8 +35,8 @@ const { createProjectDocument, readProjectDocument } = await import("../../../sr
 const { createShotAuthoringDocument } = await import("../../../src/shot-authoring.js");
 const { lookForForm } = await import("../../../src/scene-form.js");
 const { skeletonFor } = await import("../../../native/kernel/crates/cc-motion/rigs/index.js");
-const { decodeRawTrack } = await import("../../../src/motion-v4/track/codec.js");
-const { placedTake } = await import("../../../src/motion-v4/track/literal.js");
+const { decodeRawTrack } = await import("../../../src/kernel/raw-track.js");
+const { placedTake } = await import("../../../src/kernel/motion-kernel.js");
 const { takeSource, normalizeTakeSource } = await import("../../../src/domains/motion/take-source.js");
 const xBot = (await import("../../../native/kernel/crates/cc-motion/rigs/x-bot-tpose.json", { with: { type: "json" } })).default;
 

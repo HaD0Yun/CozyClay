@@ -5,7 +5,7 @@
 // open parameters are already resolved in the stored spec, so no search runs again.
 // A take compiled for a body of another size than its rig's own (commands/motion3-scale.js) keeps that size in its
 // source (scale), and compiles back on the rig at that size: the same bones, places and object tracks. A raw track
-// keeps its size in spec.raw (motion-v4/track/codec.js).
+// keeps its size in spec.raw (src/kernel/raw-track.js: cc-viewport raw_track.rs).
 // The kernel checks a saved source and writes what a scene saves (src/kernel/motion-kernel.js normalizeTakeSource,
 // savedTakeSource), compiles a raw track (compileRawTakeSource) and compiles a spec back into its take (motion-v3.js
 // compileTake: the compile, bake and unit size above, in the kernel).

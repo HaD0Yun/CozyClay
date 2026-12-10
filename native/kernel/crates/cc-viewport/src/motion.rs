@@ -66,7 +66,7 @@ pub const METHODS: [&str; 18] = [
 ];
 
 /// literal.js `placedTake(raw, placement, meta)` on JSON values (see the head of this file).
-fn placed_take_json(params: &Value) -> Result<Value, String> {
+pub(crate) fn placed_take_json(params: &Value) -> Result<Value, String> {
 	use cc_view::scene::character_playback::{placed_take, ObjectTrack, Take};
 	let raw = params.get("raw").filter(|r| matches!(r, Value::Obj(_))).ok_or("raw must be a decoded track")?;
 	let f32s = |v: Option<&Value>| -> Vec<f32> { v.and_then(Value::as_arr).map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN) as f32).collect()).unwrap_or_default() };

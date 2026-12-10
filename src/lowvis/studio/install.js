@@ -18,7 +18,7 @@
 // installClip(clip, run, options) is the same for the Studio page (run = its own action runner) and for the agent
 // sidecar (run = the turn's run_action). Browser-safe and node-safe: no three.js, no node:* import (the clip track and the bone
 // attachments are the kernel's: src/kernel/lowvis-kernel.js).
-import { encodeRawTrack } from "../../motion-v4/track/codec.js";
+import { encodeRawTrack } from "../../kernel/raw-track.js";
 import { qConj, qMul, qRotate } from "../rig17.js";
 import { TRACK_RIG, attachOf, clipTrack, eulerXYZ, turnOnBone } from "../../kernel/lowvis-kernel.js";
 import { scaleOf } from "./figure.js";

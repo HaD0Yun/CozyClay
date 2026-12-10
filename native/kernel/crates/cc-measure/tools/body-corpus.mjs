@@ -43,8 +43,8 @@ const { createProjectDocument, readProjectDocument } = await imp("src/project.js
 const { createShotAuthoringDocument } = await imp("src/shot-authoring.js");
 const { lookForForm } = await imp("src/scene-form.js");
 const { skeletonFor } = await imp("native/kernel/crates/cc-motion/rigs/index.js");
-const { decodeRawTrack } = await imp("src/motion-v4/track/codec.js");
-const { placedTake } = await imp("src/motion-v4/track/literal.js");
+const { decodeRawTrack } = await imp("src/kernel/raw-track.js");
+const { placedTake } = await imp("src/kernel/motion-kernel.js");
 const { takeSource, normalizeTakeSource } = await imp("src/domains/motion/take-source.js");
 
 const [out = "", countArg = "240", seedArg = "24"] = process.argv.slice(2);

@@ -13,3 +13,4 @@ pub mod pi;
 pub mod records;
 pub mod studio;
 pub mod types;
+pub mod font;

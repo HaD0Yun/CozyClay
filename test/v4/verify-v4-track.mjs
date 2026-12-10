@@ -6,9 +6,9 @@ import { add, sub, apply, axisRot, ry, quatFromMat } from "../fixtures/rig-pose.
 import { takeFrames as takeOut } from "../fixtures/rig-pose.mjs";
 import { createStudioAppActions } from "../../src/commands/index.js";
 import { takeSource } from "../../src/domains/motion/take-source.js"; import { normalizeTakeSource, compileRawTakeSource } from "../../src/kernel/motion-kernel.js";
-import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";
-import { placedTake } from "../../src/motion-v4/track/literal.js";
-import * as motionV4 from "../../src/motion-v4/editor/install-action.js";
+import { encodeRawTrack, decodeRawTrack } from "../../src/kernel/raw-track.js";
+import { placedTake } from "../../src/kernel/motion-kernel.js";
+import * as motionV4 from "../../src/commands/motion-v4-install.js";
 
 let failures = 0;
 function expect(name, condition, detail = "") {
@@ -105,7 +105,9 @@ const lifted = { ...squat, objects: { barbell: liftTrack(F) } };
 	expect("codec: base64 of little-endian Float32 bytes", encoded.rot === Buffer.from(bytes(new Float32Array(lifted.rot))).toString("base64") && encoded.hips === Buffer.from(bytes(lifted.hips)).toString("base64"));
 	const odd = { ...squat, hips: new Float32Array(squat.hips) };
 	odd.hips[0] = -0; odd.hips[1] = Math.fround(1e-40); odd.hips[2] = 3.4e38;
-	expect("codec: -0, a subnormal and a large float keep their bits", sameBytes(decodeRawTrack(encodeRawTrack(odd), sk).hips, odd.hips) && Object.is(decodeRawTrack(encodeRawTrack(odd), sk).hips[0], -0));
+	// -0 crosses the kernel's JSON as 0 (a changed behaviour, PORT-MOTION.md lane v4-track); the other bits are kept
+	const oddBack = decodeRawTrack(encodeRawTrack(odd), sk).hips;
+	expect("codec: a subnormal and a large float keep their bits, -0 comes back as 0", sameBytes(oddBack.subarray(1), odd.hips.subarray(1)) && Object.is(oddBack[0], 0));
 	for (const n of [1, 2, 3, 4, 5]) {
 		const tiny = { ...squat, frameCount: 1, rot: squat.rot.slice(0, B * 4), hips: new Float32Array([n / 7, 0.1, -0.2]), objects: { o: { pos: new Float32Array(3).fill(n), quat: new Float32Array([0, 0, 0, 1]) } } };
 		expect(`codec: 1-frame track ${n} round trips (every padding case)`, sameBytes(decodeRawTrack(encodeRawTrack(tiny), sk).hips, tiny.hips));

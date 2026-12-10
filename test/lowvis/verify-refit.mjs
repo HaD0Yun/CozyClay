@@ -15,7 +15,7 @@ import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
 import { TRACK_RIG } from "../../src/kernel/lowvis-kernel.js";
 import { lookBody } from "../../src/lowvis/studio/figure.js";
-import { decodeRawTrack } from "../../src/motion-v4/track/codec.js";
+import { decodeRawTrack } from "../../src/kernel/raw-track.js";
 import { skeletonFor } from "../fixtures/rig-pose.mjs";
 import { refitMotion } from "../../bin/agent/motion-refit.mjs";
 import { keptTakes } from "../../bin/agent/motion-kept.mjs";

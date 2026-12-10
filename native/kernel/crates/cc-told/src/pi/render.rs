@@ -546,72 +546,10 @@ fn draw_cell(cell: &mut Cell, clip: &JsVal, f: usize, bounds: [f64; 4], outline:
 	}
 }
 
-// ---- the label font (src/motion-v4/render/font.js) ----
-const FONT_JS: &str = include_str!("../../../../../../src/motion-v4/render/font.js");
-fn glyphs() -> &'static Vec<(char, [u32; 7])> {
-	static G: std::sync::OnceLock<Vec<(char, [u32; 7])>> = std::sync::OnceLock::new();
-	G.get_or_init(|| {
-		let at = FONT_JS.find("const FONT = \"").map(|i| i + "const FONT = \"".len()).unwrap_or(0);
-		let end = FONT_JS[at..].find('"').map(|i| i + at).unwrap_or(at);
-		let f: Vec<char> = FONT_JS[at..end].chars().collect();
-		let mut out: Vec<(char, [u32; 7])> = Vec::new();
-		let mut i = 0;
-		while i < f.len() {
-			let mut rows = [0u32; 7];
-			for r in 0..7 {
-				rows[r] = f.get(i + 1 + r).and_then(|c| c.to_digit(32)).unwrap_or(0);
-			}
-			match out.iter_mut().find(|x| x.0 == f[i]) {
-				Some(e) => e.1 = rows,
-				None => out.push((f[i], rows)),
-			}
-			i += 8;
-		}
-		out
-	})
-}
+// ---- the label font (crate::font, the port of src/motion-v4/render/font.js) ----
 /// paintLabel(data, width, height, x, y, text, { scale: 2, pad: 3, bottomUp: false }).
 fn paint_label(data: &mut [u8], width: usize, height: usize, x: i64, y: i64, label: &str) {
-	let (scale, pad) = (2i64, 3i64);
-	let alpha = 0.72;
-	let chars: Vec<char> = label.chars().collect();
-	let w0 = pad * 2 + (chars.len() as i64 * 6 - 1).max(0) * scale;
-	let h0 = pad * 2 + 7 * scale;
-	let (x0, y0, x1, y1) = (x.max(0), y.max(0), (width as i64).min(x + w0), (height as i64).min(y + h0));
-	let mut put = |px: i64, py: i64, rgb: [f64; 3], a: f64| {
-		if px < x0 || py < y0 || px >= x1 || py >= y1 {
-			return;
-		}
-		let i = ((py as usize) * width + px as usize) * 4;
-		for k in 0..3 {
-			let d = data[i + k] as f64;
-			data[i + k] = u8js(round(d + (rgb[k] - d) * a));
-		}
-		data[i + 3] = 255;
-	};
-	for py in y0..y1 {
-		for px in x0..x1 {
-			put(px, py, [16.0, 16.0, 16.0], alpha);
-		}
-	}
-	const UNKNOWN: [u32; 7] = [31, 17, 17, 17, 17, 17, 31];
-	for (nn, ch) in chars.iter().enumerate() {
-		let rows = glyphs().iter().find(|g| g.0 == *ch).map(|g| g.1).unwrap_or(UNKNOWN);
-		for r in 0..7 {
-			for c in 0..5 {
-				if rows[r] & (16 >> c) == 0 {
-					continue;
-				}
-				let gx = x + pad + (nn as i64 * 6 + c as i64) * scale;
-				let gy = y + pad + r as i64 * scale;
-				for sy in 0..scale {
-					for sx in 0..scale {
-						put(gx + sx, gy + sy, [255.0, 255.0, 255.0], 1.0);
-					}
-				}
-			}
-		}
-	}
+	crate::font::paint_label(data, width, height, x, y, label, &crate::font::Style { scale: 2, pad: 3, bottom_up: false, ..crate::font::Style::default() });
 }
 
 /// A drawn sheet: its RGBA pixels and what it shows.

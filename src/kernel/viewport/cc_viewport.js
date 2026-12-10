@@ -897,6 +897,35 @@ export function trace_rgba(request) {
 }
 
 /**
+ * The v4 render sheet (v4_sheet.rs): `pixels` holds each non-null cell's shot, in order (RGBA rows bottom first),
+ * `request` JSON `{ args, shots: [{ width, height }] }` (args as `v4.sheetCheck` takes them, one shot size per
+ * non-null cell); answers the sheet's width and height (two little-endian u32) followed by its RGBA rows, bottom first.
+ * @param {Uint8Array | number[]} pixels
+ * @param {string} request
+ * @returns {Uint8Array}
+ */
+export function v4_sheet(pixels, request) {
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArray8ToWasm0(pixels, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.v4_sheet(ptr0, len0, ptr1, len1);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v3;
+}
+
+/**
  * One panel of the lowvis viewer page (lowvis_viewer.rs) at frame `frame`, drawn `width` x `height` pixels with the
  * WebGPU device (`start_gpu` first) and the camera of the last `viewer.layout`: RGBA rows top first.
  * @param {number} panel
@@ -1792,12 +1821,12 @@ function __wbg_get_imports() {
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 681, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_55);
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_56);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 681, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_56);
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_57);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0) {
@@ -1855,15 +1884,15 @@ function wasm_bindgen__convert__closures_____invoke__h00e9940813639e95(arg0, arg
     }
 }
 
-function wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_55(arg0, arg1, arg2) {
-    const ret = wasm.wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_55(arg0, arg1, arg2);
+function wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_56(arg0, arg1, arg2) {
+    const ret = wasm.wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_56(arg0, arg1, arg2);
     if (ret[1]) {
         throw takeFromExternrefTable0(ret[0]);
     }
 }
 
-function wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_56(arg0, arg1, arg2) {
-    const ret = wasm.wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_56(arg0, arg1, arg2);
+function wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_57(arg0, arg1, arg2) {
+    const ret = wasm.wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_57(arg0, arg1, arg2);
     if (ret[1]) {
         throw takeFromExternrefTable0(ret[0]);
     }

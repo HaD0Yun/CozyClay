@@ -353,3 +353,20 @@ Two more compile results implement edit_lanes `CompiledOut`, each in its own fil
 Kernel methods (cc-kernel motion_held.rs): `motion.v3.heldSubjects`, `rawCompile`, `fitHeld`, `heldIssues`; page
 wrappers in `src/kernel/motion-held.js`. A compile result crosses as data (`{ f0, frames: [[P]...], boxes: [{ id: box
 }...] }`, the shape kernel/bind/camera.js compileOf sends the camera calls).
+
+## The raw track install and the v4 render sheet (lane v4-track)
+
+The last JS under `src/motion-v4` that was engine code moved into the viewport module (crate cc-viewport); the page's
+glue is one small file each. No new arithmetic: each method calls a port that existed.
+
+| JS (deleted) | Rust | page glue |
+|---|---|---|
+| `track/codec.js` encodeRawTrack, decodeRawTrack | `raw_track.rs` `motion.rawTrack.encode` (cc-told records/codec.rs), `motion.rawTrack.decode` (cc-motion v3/bound/raw_out.rs) | `src/kernel/raw-track.js` |
+| `track/literal.js` (re-exports) | `motion.placedTake` (motion.rs), `rawCompile` (cc-kernel motion_held.rs) | `src/kernel/motion-kernel.js`, `src/kernel/motion-held.js` |
+| `editor/install-action.js` run() | `raw_track.rs` `motion.v4.install`: the rig and size checks with their words, the decode, the spec, placedTake | `src/kernel/raw-track.js` installRawTake; the action's declaration and registry in `src/commands/motion-v4-install.js` |
+| `render/editor-render.js` | `v4_sheet.rs` `v4.sheetCheck` and the export `v4_sheet` (with studio-contact-sheet.js boxDownscaleRgba, paintDots, tileRgba) | `src/kernel/v4-sheet.js` |
+| `render/font.js` paintLabel | cc-told `font.rs` (cc-told pi/render.rs now calls it, no longer reads the JS file) | font.js stays: `src/lowvis/pi/render.mjs` imports it |
+
+Changed: a `-0` in a raw track's numbers crosses the module's JSON as `0` (cc-doc json.rs writes `-0` as `0`, as
+JSON.stringify does), so it encodes and decodes as `+0`; every other bit pattern is kept. A v4_render dot without a
+`color` list is refused with words of its own (the JS threw a TypeError).

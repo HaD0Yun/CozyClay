@@ -71,7 +71,7 @@ tint), and the install sets what differs (`character.add`, `character.update`). 
   for a body (the pad between a wrist and what it holds, the default heights) are multiplied by the
   scale of the body they belong to. Lengths in a spec stay world metres. The clip character carries `scale` and `tint`;
   `validateClip`, the checks (`checks.js`, `pi/measure.mjs`) and the sheets (`pi/render.mjs`) read them.
-- The Studio take of a sized body (`studio/take.js`, `motion-v4/track/codec.js` `scale`) holds the unit skeleton's
+- The Studio take of a sized body (`studio/take.js`, `kernel/raw-track.js` `scale`) holds the unit skeleton's
   motion; `motion.v4.install` installs it on a character at that scale and refuses another, the rig plays it at the
   character's scale, and the readers of a take (the kernel's cc-motion v3 `physics_frames.rs`, `studio-export-framing.js`) multiply by it.
   `skin.jsx` draws the launch look at the character's scale and, when it has a tint, in that colour.

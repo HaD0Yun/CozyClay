@@ -67,3 +67,6 @@ pub mod cast_direction;
 pub mod fix_read;
 // the annotated picture of the view Send attaches with marks (context-chips.js registerAnnotatedCapture)
 pub mod annotate;
+// the raw track's codec and the raw take install (motion.v4.install), and the v4 render sheet (lane v4-track)
+pub mod raw_track;
+pub mod v4_sheet;

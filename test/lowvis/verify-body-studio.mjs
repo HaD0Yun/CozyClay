@@ -3,7 +3,7 @@
 // `scale` and `tint` (src/scenes.js createCharacterEntry, src/studio-elements.js).
 //  - studioScene reads them into the scene the motion writer gets (src/lowvis/studio/scene.js)
 //  - installClip sets what the clip says through character.add / character.update, and nothing when nothing is said
-//  - the take of a sized body (studio/take.js, motion-v4/track) plays where the clip has its joints, through the real
+//  - the take of a sized body (studio/take.js, kernel/raw-track.js) plays where the clip has its joints, through the real
 //    motion.v4.install; a take of another scale than the character's is refused
 //  - runMotion and the motion tool tell which scale and tint each body got; a later change of an animated character's
 //    scale answers with motionFit.bodies (bin/agent/motion-fit.mjs)
@@ -16,9 +16,9 @@ import { JOINTS, JOINT_COUNT, REST } from "../../src/lowvis/rig17.js";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
 import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
-import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";
-import { placedTake } from "../../src/motion-v4/track/literal.js";
-import * as motionV4 from "../../src/motion-v4/editor/install-action.js";
+import { encodeRawTrack, decodeRawTrack } from "../../src/kernel/raw-track.js";
+import { placedTake } from "../../src/kernel/motion-kernel.js";
+import * as motionV4 from "../../src/commands/motion-v4-install.js";
 import { takeFrames as takeOut } from "../fixtures/rig-pose.mjs";
 import { skeletonFor } from "../fixtures/rig-pose.mjs";
 import { createStudioAppActions } from "../../src/commands/index.js";
