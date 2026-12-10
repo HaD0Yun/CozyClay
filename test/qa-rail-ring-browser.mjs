@@ -79,7 +79,7 @@ console.log(`1. empty rotZ 15 and back: ${start.length} records, routes untouche
 const routePath = chassisStart.path;
 await update("cube", { path: { ...routePath, marks: [{ t: 0.4, bank: 12, pitch: 0 }, { t: 0.6, bank: 0, pitch: 0 }] } });
 /* ---- ring probe: E on a selected dot shows bank/pitch rings; dragging them writes the lean ---- */
-import { pathMarkFractions, pathPointAtFraction } from "../src/object-path.js";
+import { pathMarkFractions, pathPointAtFraction } from "../src/kernel/page-math.js";
 const OUT = process.env.QA_OUT;
 const png = async (name) => { if (!OUT) return; const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(`${OUT}/${name}.png`, Buffer.from(s.data, "base64")); };
 await update("cube", { path: { ...routePath, marks: [] } });

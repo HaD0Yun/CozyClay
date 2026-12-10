@@ -77,6 +77,8 @@ pub fn call(request: &str) -> String {
 				crate::annotate_pen::call(method, &params)
 			} else if crate::lowvis_studio::METHODS.contains(&method) {
 				crate::lowvis_studio::call(method, &params)
+			} else if crate::page_math::handles(method) {
+				crate::page_math::call(method, &params)
 			} else {
 				cc_view::page::surface::call(method, &params)
 			};

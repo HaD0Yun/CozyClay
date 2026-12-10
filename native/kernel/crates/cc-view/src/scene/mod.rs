@@ -147,3 +147,5 @@ pub fn object_size(record: &Value) -> Value {
 	let size = js::object_size(record);
 	Value::obj(vec![("width", Value::Num(size[0])), ("height", Value::Num(size[1])), ("depth", Value::Num(size[2]))])
 }
+// lane page-math: src/motion/waypoints.js
+pub mod waypoints;

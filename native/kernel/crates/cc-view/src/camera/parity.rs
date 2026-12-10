@@ -33,6 +33,8 @@ fn run_node(script: &str) -> Option<Value> {
 		"seed.mjs" => &["src/controls.jsx"],
 		"time.mjs" => &["src/camera-move.js"],
 		"placements.mjs" => &["src/root-path.js", "src/cuts.js"],
+		// lane page-math deleted camera-follow.js, camera-follow-bounds.js and speed-envelope.js
+		"follow.mjs" => &["src/camera-follow.js"],
 		_ => &[],
 	};
 	// camera-direction.js re-exports the kernel's buildShotCameraTracks: the script would compare the Rust with itself

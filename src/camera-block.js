@@ -1,4 +1,4 @@
-import { createTiming, timingIsFlat } from "./speed-envelope.js";
+import { createTiming, timingIsFlat } from "./kernel/page-math.js";
 import { cloneRailHead, craneMarkTurn } from "./camera-rail-head.js";
 
 // Pure Camera Block model. A shot owns one complete camera instruction, like

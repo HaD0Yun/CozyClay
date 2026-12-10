@@ -13,7 +13,7 @@ import { createShotAuthoringDocument, readShotAuthoring, readShotAuthoringDocume
 import { placeShotCamera, shotIndexAtFrame, shotWithLens } from '../kernel/bind/camera.js'; import { useShotHandFraming } from '../shot-hand-framing.js';
 import { subjectsCenter } from '../shot-subjects.js';
 import { createCameraBlock, updateCameraBlock } from '../camera-block.js';
-import { followFramingFromCamera, craneHeightAt, buildRail, simplifyStroke } from '../camera-follow.js';
+import { followFramingFromCamera, craneHeightAt, buildRail, simplifyStroke } from '../kernel/page-math.js';
 import { defaultRailRange, clampRailRange, resolveRailSchedule, activeAt } from '../camera-rail-schedule.js';
 import { railHandTurn, railTurnAt } from '../camera-rail-head.js';
 import { timelineSpan, timelineContentExtent } from '../timeline-extent.js';

@@ -1,4 +1,4 @@
-import { createObjectPath } from "../object-path.js";
+import { createObjectPath } from "../kernel/page-math.js";
 import { useState, useRef } from "react";
 import { createDocumentStore } from "../document-store.js";
 import { useDocumentDomain } from "../store/use-document-store.js";

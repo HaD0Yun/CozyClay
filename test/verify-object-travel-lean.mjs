@@ -3,7 +3,7 @@
 // q = Ry(yaw) · Rx(rotX − pitch) · Rz(rotZ + bank). Plain matrix arithmetic is the oracle (test/plain-math.mjs).
 import assert from "node:assert/strict";
 import { apply, compose, extractRotation, invert, multiply, quatFromEuler, rotationX, rotationY, rotationZ, vec } from "./plain-math.mjs";
-import { createObjectPath } from "../src/object-path.js";
+import { createObjectPath } from "../src/kernel/page-math.js";
 import { sceneObjectTravelMatrixAt, sceneObjectsAt, travelPose } from "../src/kernel/camera-kernel.js";
 
 const DEG = Math.PI / 180;

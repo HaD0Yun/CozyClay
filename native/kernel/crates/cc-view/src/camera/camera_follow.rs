@@ -3,7 +3,8 @@
 //!
 //! The follow and rail cameras derived offline from the subject's per-frame trajectory: the rail (a centripetal
 //! cubic spline through simplified control points), the dolly grip (springs on a fixed step) and the operator's aim.
-//! Not ported: `followFramingFromCamera` and `prepareRailBend` (editing helpers the panels and the rail handles call).
+//! `followFramingFromCamera` (the shot panel's measure of a hand-placed camera) was added by lane page-math, whose
+//! glue `src/kernel/page-math.js` the page calls. Not ported: `prepareRailBend` (no caller left in the page).
 
 use super::camera_follow_bounds::{framed_aim, steer_budget, steer_lead};
 use super::controls::aim_at;
@@ -244,16 +245,22 @@ pub fn crane_points(value: &cc_doc::json::Value) -> Option<Vec<(f64, f64)>> {
 
 /// JS `craneHeightAt(craneHeight, progress)` (NaN without a crane).
 pub fn crane_height_at(crane: Option<&[(f64, f64)]>, progress: f64) -> f64 {
+	use super::three_math::{js_max, js_min};
 	match crane {
-		Some(points) => monotone_cubic_at(points, 0f64.max(1f64.min(progress))),
+		Some(points) => monotone_cubic_at(points, js_max(0.0, js_min(1.0, progress))),
 		None => f64::NAN,
 	}
 }
 
 /// JS `simplifyStroke(points, epsilon)` (the farthest-point line simplification over ground points).
 pub fn simplify_stroke(points: &[(f64, f64)], epsilon: f64) -> Vec<(f64, f64)> {
+	simplify_stroke_keep(points, epsilon).into_iter().map(|i| points[i]).collect()
+}
+
+/// The indices `simplifyStroke` keeps, ascending (the JS answers those very point objects).
+pub fn simplify_stroke_keep(points: &[(f64, f64)], epsilon: f64) -> Vec<usize> {
 	if points.len() <= 2 {
-		return points.to_vec();
+		return (0..points.len()).collect();
 	}
 	let mut keep = vec![false; points.len()];
 	keep[0] = true;
@@ -278,7 +285,73 @@ pub fn simplify_stroke(points: &[(f64, f64)], epsilon: f64) -> Vec<(f64, f64)> {
 			stack.push((worst_idx as usize, b));
 		}
 	}
-	points.iter().zip(keep).filter(|(_, k)| *k).map(|(p, _)| *p).collect()
+	keep.iter().enumerate().filter(|(_, k)| **k).map(|(i, _)| i).collect()
+}
+
+/// What `followFramingFromCamera` answers: the follow settings a hand-placed camera shows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Framing {
+	pub distance: f64,
+	pub height: f64,
+	pub pitch_offset_deg: f64,
+	pub orbit_offset_deg: f64,
+}
+
+/// JS `followFramingFromCamera(position, pitch, subject, aimHeight, travelDir)`: distance and height from the camera
+/// position, the pitch as an offset from the automatic chest aim, and the orbit offset from behind the travel
+/// direction (degrees; `travel` None or too short is +z), each rounded as `Number(x.toFixed(places))`.
+pub fn follow_framing_from_camera(position: Vector3, pitch: f64, subject: (f64, f64), aim_height: f64, travel: Option<(f64, f64)>) -> Framing {
+	use super::three_math::{js_max, js_min};
+	use crate::handles::object_patch::to_fixed;
+	let clamp = |v: f64, lo: f64, hi: f64| js_max(lo, js_min(v, hi));
+	let planar = math::hypot(position.x - subject.0, position.z - subject.1);
+	let (_, automatic) = aim_at(position, Vector3::new(subject.0, aim_height, subject.1));
+	let offset = normalize(position.x - subject.0, position.z - subject.1);
+	let direction = match travel {
+		Some((x, z)) if math::hypot(x, z) > 1e-6 => normalize(x, z),
+		_ => (0.0, 1.0),
+	};
+	let behind = (-direction.0, -direction.1);
+	let orbit = (math::atan2(behind.0 * offset.1 - behind.1 * offset.0, behind.0 * offset.0 + behind.1 * offset.1) * 180.0) / math::PI;
+	Framing {
+		distance: to_fixed(clamp(planar, 0.5, 15.0), 2),
+		height: to_fixed(js_max(position.y, 0.2), 2),
+		pitch_offset_deg: to_fixed(clamp(((pitch - automatic) * 180.0) / math::PI, -170.0, 170.0), 1),
+		orbit_offset_deg: to_fixed(clamp(orbit, -180.0, 180.0), 1),
+	}
+}
+
+#[cfg(test)]
+mod page_tests {
+	use super::*;
+
+	#[test]
+	fn framing_behind_a_walk() {
+		// two metres behind a subject walking +z, at 1.6 m, level: offset 0 behind
+		let f = follow_framing_from_camera(Vector3::new(0.0, 1.6, -2.0), 0.0, (0.0, 0.0), 1.35, Some((0.0, 1.0)));
+		assert_eq!(f.distance, 2.0);
+		assert_eq!(f.height, 1.6);
+		assert_eq!(f.orbit_offset_deg, 0.0);
+		// the automatic aim looks down at the chest: a level camera is that much above it
+		let expected = to_fixed_1(-(math::atan2(1.35 - 1.6, 2.0)) * 180.0 / math::PI);
+		assert_eq!(f.pitch_offset_deg, expected);
+		// beside it: a quarter turn
+		let side = follow_framing_from_camera(Vector3::new(2.0, 0.1, 0.0), 0.0, (0.0, 0.0), 1.35, None);
+		assert_eq!(side.orbit_offset_deg.abs(), 90.0);
+		assert_eq!(side.height, 0.2);
+	}
+
+	fn to_fixed_1(x: f64) -> f64 {
+		crate::handles::object_patch::to_fixed(x, 1)
+	}
+
+	#[test]
+	fn simplify_keeps_the_corner() {
+		let pts = [(0.0, 0.0), (0.5, 0.01), (1.0, 0.0), (1.0, 1.0)];
+		assert_eq!(simplify_stroke_keep(&pts, 0.12), vec![0, 2, 3]);
+		assert_eq!(simplify_stroke_keep(&pts[..2], 0.12), vec![0, 1]);
+		assert!(crane_height_at(Some(&[(0.0, 1.0), (1.0, 2.0)]), f64::NAN).is_nan());
+	}
 }
 
 /// A dense rail: points, cumulative arc length, length.

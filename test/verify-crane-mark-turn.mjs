@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { createCameraBlock, updateCameraBlock } from "../src/camera-block.js";
 import { buildShotCameraTracks } from "../src/kernel/camera-cast.js";
-import { buildRail } from "../src/camera-follow.js";
+import { buildRail } from "../src/kernel/page-math.js";
 import { applyRailHead, craneMarkTurn, headFromLook, railTurnAt, railViewAt } from "../src/camera-rail-head.js";
 
 import { createShotAuthoringDocument, serializeShotAuthoring } from "../src/shot-authoring.js";

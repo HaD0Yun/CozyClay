@@ -2,7 +2,6 @@
 // sampleAt: frame-addressed playback is deterministic, side-effect free, uses
 // one shared camera shape, does not depend on render pacing, honours partial
 // rail ranges and samples motion roots.
-import { buildFollowTrack, followFixedTimestep } from "../src/camera-follow.js";
 import { sampleAt } from "../src/sample-at.js";
 import { fovToFocalMm } from "../src/shot.js";
 
@@ -27,7 +26,8 @@ const subjectTrack = Array.from({ length: FRAME_COUNT }, (_, frame) => (
 		? { x: 0, z: frame / FPS }
 		: { x: (frame - TURN_FRAME) / FPS, z: TURN_FRAME / FPS }
 ));
-const cameraTrack = buildFollowTrack(subjectTrack, FPS);
+// a camera track two metres behind the walk, level, looking down +z (any fixed track serves: sampleAt only reads it)
+const cameraTrack = subjectTrack.map(({ x, z }) => ({ pos: { x, y: 1.6, z: z - 2 }, yaw: Math.PI, pitch: 0 }));
 const shot = { startFrame: 0, endFrame: 96, cameraKeys: [], camera: { mode: "follow" } };
 const scene = {
 	frameCount: FRAME_COUNT,
@@ -204,7 +204,6 @@ function paceStates(renderFps) {
 	);
 }
 
-expect("follow spring uses one fixed authored-frame timestep", followFixedTimestep(24) === 1 / 24);
 
 if (failures > 0) process.exit(1);
 console.log("all sample-at checks PASS");

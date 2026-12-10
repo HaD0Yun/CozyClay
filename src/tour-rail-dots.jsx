@@ -3,7 +3,7 @@
 // viewport, so the visitor sees where the dots are and which one to take. The dots are the Studio's own crane handles
 // (drawn by the kernel view, cc-view furniture/crane_marks.rs); this only finds them on screen.
 import { createPortal } from "react-dom";
-import { buildRail, railPoint } from "./camera-follow.js";
+import { buildRail, railPoint } from "./kernel/page-math.js";
 import { ko } from "./locale.js";
 import { useScreenRect } from "./tour-screen.js";
 

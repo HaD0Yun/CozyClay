@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { Euler, Matrix4, Quaternion, Vector3 } from "../src/kernel/facts-kernel.js";
 import { propWorldExpression } from "./fixtures/kernel-prop-world.mjs";
 import { projectExpression } from "./fixtures/kernel-camera.mjs";
-import { objectTransformAt } from "../src/object-path.js";
+import { objectTransformAt } from "../src/kernel/page-math.js";
 
 const seedPath = process.env.SEED_DOC || fileURLToPath(new URL("./fixtures/vintage-car-scenes.json", import.meta.url));
 const doc = readFileSync(seedPath, "utf8");

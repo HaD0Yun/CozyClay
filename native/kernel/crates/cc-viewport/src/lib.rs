@@ -74,3 +74,5 @@ pub mod v4_sheet;
 pub mod annotate_pen;
 // A lowvis clip in the Studio: its install, scene, contacts, parts, lines and figure reads (lane lowvis-page)
 pub mod lowvis_studio;
+// lane page-math: the panels' route, speed-curve, rail and pin math (src/kernel/page-math.js)
+pub mod page_math;

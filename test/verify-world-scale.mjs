@@ -14,7 +14,7 @@ async function probe(scaleName) {
 	const { WORLD, WORLD_SCALE } = await import("../src/world-scale.js");
 	const { elementByPath } = await import("../src/studio-elements.js");
 	const { normalizeSceneObject } = await import("../src/kernel/doc-store.js");
-	const { createObjectPath } = await import("../src/object-path.js");
+	const { createObjectPath } = await import("../src/kernel/page-math.js");
 	const { validateStudioSchema } = await import("../src/studio-agent-protocol.js");
 	const { studioActionDeclaration } = await import("../src/studio-actions.js");
 

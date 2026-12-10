@@ -35,14 +35,15 @@ pub fn graph_at(doc: &Value, frame: u32, show: &EditorShow) -> Graph {
 	// the cast as the page holds it after opening the stage (scenes.js createSceneStage carries each row over)
 	let characters = super::figure::opened_cast(stage);
 	let views = super::stage_characters::character_views(&characters, frame as f64);
-	let posed = super::stage_characters::pose_cast(&views, frame as f64);
+	let carriers = super::stage_characters::carriers_at(scene, &views, frame as f64);
+	let posed = super::stage_characters::pose_cast_carried(&views, frame as f64, &carriers);
 	let attach_frame = |character: &str, bone: Option<&str>| -> Option<t::M4> {
 		let i = views.iter().position(|v| v.pick_id == character)?;
 		super::stage_attach_frames::attach_frame_matrix(posed[i].as_ref()?, bone)
 	};
 	super::props::set_props(&mut graph, scene, frame as f64, show, &attach_frame);
 	graph.mark_part("props");
-	super::stage_characters::add_cast(&mut graph, &views, &posed);
+	super::stage_characters::add_cast_carried(&mut graph, &views, &posed, &carriers);
 	// add_cast adds the skins first, then the characters' group as the last root child
 	let last = *graph.nodes[Graph::ROOT].children.last().unwrap();
 	graph.mark_part("skin");

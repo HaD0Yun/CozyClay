@@ -138,8 +138,8 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 			let character = params.get("characterId").and_then(Value::as_str).unwrap_or("").to_string();
 			let bone = params.get("bone").and_then(Value::as_str).map(str::to_string);
 			cc_view::page::surface::with_view(&view_name(params), |s| {
-				let stage = s.doc.get("scene").and_then(|x| x.get("stage")).cloned().unwrap_or(Value::Null);
-				crate::page_rig::attach_frame(&stage, s.frame, &character, bone.as_deref()).map_or(Value::Null, |m| Value::Arr(m.iter().map(|x| Value::Num(*x)).collect()))
+				let scene = s.doc.get("scene").cloned().unwrap_or(Value::Null);
+				crate::page_rig::attach_frame_in(&scene, s.frame, &character, bone.as_deref()).map_or(Value::Null, |m| Value::Arr(m.iter().map(|x| Value::Num(*x)).collect()))
 			})
 		}
 		"measure.world" => {
