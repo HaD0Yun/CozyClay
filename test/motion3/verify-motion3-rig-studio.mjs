@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The engine side of driving a character whose skeleton is not the X Bot (rigs/read-skeleton.js, rigs/retarget.js,
-// rigs/posted.js, compile-job.js jobServer, compile-worker.js, bricks/fill-rig.js). Four synthetic source skeletons are
+// rigs/posted.js, compile-job.js jobServer, compile-worker.js, the kernel fill's rig gate). Four synthetic source skeletons are
 // built from the X Bot bind (x-bot-tpose.json), each renamed to a naming convention, rescaled per segment, with extra
 // bones (twist bones inside the limb chains and as leaves, IK targets, metacarpals, hair) and a root above the hips:
 // Mixamo T-pose in cm with its armature off the origin, UE5 A-pose Z-up in cm, VRM A-pose in metres, Rigify A-pose
@@ -34,8 +34,7 @@ import { motionScene } from "../../src/motion3/scene.js";
 import { bakeTake, takeHips } from "../../src/motion3/take.js";
 import { runCompileJob, jobServer } from "../../src/motion3/compile-job.js";
 import { peopleOf } from "../../src/motion3/people.js";
-import { fillSpec } from "../../src/motion3/bricks/fill.js";
-import { fillSpecNative } from "../../src/motion3/bricks/fill-native.js";
+import { kernelFill, skeletonOf } from "../../mcp/motionbricks/bricks-kernel.mjs";
 import { add, sub, scale, apply, mul, T, rx, rz, dist, quatFromMat } from "../../src/motion3/compiler/math.js";
 /** Local quaternion [x,y,z,w] of bone b at frame f of a take (nearest frame, clamped). */
 const takeQuat = (take, f, b) => { const i = (Math.max(0, Math.min(take.frameCount - 1, Math.round(f))) * take.bones.length + b) * 4; return [take.rot[i], take.rot[i + 1], take.rot[i + 2], take.rot[i + 3]]; };
@@ -331,7 +330,9 @@ async function postFailure() {
 // --- (e) the MotionBricks gate ----------------------------------------------------------------------------------------
 async function gate() {
 	const spec = { schema: SPEC, fps: 24, frames: 60, keys: [{ f: 0, set: {} }, { f: 40, set: {} }] };
-	for (const [name, fill] of [["fillSpec", fillSpec], ["fillSpecNative", fillSpecNative]]) {
+	// the fill is the kernel's (bricks.fill, policies fill and native: fill.js fillSpec and fill-native.js fillSpecNative until now)
+	const fillOf = policy => (spec, { sk, compile, run }) => kernelFill({ policy, spec, skeleton: skeletonOf(sk) }, { compile, run });
+	for (const [name, fill] of [["fillSpec", fillOf("fill")], ["fillSpecNative", fillOf("native")]]) {
 		for (const model of ["x-bot-tpose", "y-bot-tpose", "studio-test-0"]) {
 			let compiles = 0, outcome;
 			const compile = () => { compiles += 1; throw new Error("REACHED_COMPILE"); }, run = async () => { throw new Error("REACHED_MODEL"); };

@@ -9,3 +9,7 @@ publish.workspace = true
 [dependencies]
 cc-doc = { workspace = true }
 libm = { workspace = true }
+# src/v3/bricks (the MotionBricks fill): soma.js, reverse.js and forward.js as the pose lane ported them, and the
+# workspace's toFixed
+cc-pose = { workspace = true }
+cc-view = { workspace = true }

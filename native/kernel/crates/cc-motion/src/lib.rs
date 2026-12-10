@@ -15,6 +15,8 @@ pub mod trace;
 pub mod types;
 
 pub mod m;
+/// src/motion3 parts (v3/bricks: the MotionBricks fill's data side).
+pub mod v3;
 
 use std::cell::Cell;
 

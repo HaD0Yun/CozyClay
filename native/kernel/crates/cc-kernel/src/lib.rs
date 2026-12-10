@@ -21,6 +21,8 @@ pub mod sheet;
 pub use sheet::{encode_png, Image};
 mod json_words;
 pub mod motion;
+/// The MotionBricks fill (cc-motion v3/bricks) for the host that compiles and runs the network.
+pub mod bricks;
 pub mod pose;
 mod observe;
 pub mod shapes;
@@ -814,6 +816,9 @@ impl Kernel {
 				ok(summary)
 			}
 			"motion" => motion::build(params),
+			// the MotionBricks fill: a job the host steps (bricks.rs), and its plain functions
+			"bricks.fill" => bricks::fill(params),
+			"bricks" => bricks::call(params),
 			// the motion writer's tool, one per writer session (told.rs)
 			"compile.open" | "compile.call" | "compile.prepare" | "compile.shapes" | "compile.close" => self.tools.handle(method, params),
 			// the motion asks of a session answered by the kernel (told.rs)

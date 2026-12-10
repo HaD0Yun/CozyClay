@@ -820,3 +820,60 @@ pub fn run_drag(root: &Value, drag: &Drag, opts: &RunOptions) -> Outcome {
 	}
 	editor.outcome()
 }
+
+// ------------------------------------------------------------------------------------------------------------------
+// Pose mode's Fill hand-over (shell/PoseKeyBar.jsx fill): the keyed frames as the authored spec motion.fill fills
+// ------------------------------------------------------------------------------------------------------------------
+
+/// pose-fill.js poseKeysSpec's Studio: the compiler skeleton of a model, and each keyed frame read off the active
+/// character's rig posed there (motion owner poseRigAt).
+struct StudioFill<'a> {
+	m: &'a mut Motion,
+	id: String,
+}
+
+impl crate::m::motion_pose_fill::PoseFillHost for StudioFill<'_> {
+	fn skeleton_for(&mut self, model: &TVal) -> TVal {
+		crate::m::motion3_rigs_index::skeleton_for(model.str())
+	}
+	fn channels_at(&mut self, f: f64, sk: &TVal, place: Option<[f64; 3]>) -> crate::trace::Res<TVal> {
+		crate::m::domains_motion_pose_keys::pose_rig_at(&mut self.m.domain, &self.id, f);
+		let rig = super::rigs::live_rig(&self.id).map(|(rig, ..)| rig);
+		crate::m::motion_pose_fill::channels_of_rig(rig.as_ref(), sk, place)
+	}
+}
+
+impl Editor {
+	/// PoseKeyBar.jsx fill(): `poseKeysSpec({ entry, ikKeys, take, frameCount, poseRigAt })` for the active character,
+	/// then the rig back at the playhead's pose. -> `{ spec, frames, keyed }`.
+	pub fn fill_spec(&mut self, frame_count: Option<f64>) -> Result<Value, Value> {
+		let id = self.active();
+		let m = &mut self.m;
+		caught(|| {
+			let at = m.domain.host.tl_frame();
+			let frame_count = frame_count.or_else(|| m.domain.host.tl_frame_count()).unwrap_or(0.0);
+			let keys = m.domain.layer(&id).get("ikKeys").clone();
+			let rows = m.domain.host.cast_rows();
+			let entry = js::arr(&rows).iter().find(|r| r.get("id").str() == id).cloned().unwrap_or(TVal::Undef);
+			let take = m.domain.motion_for(&id).map(|t| (*t).clone()).unwrap_or(TVal::Null);
+			let made = crate::m::motion_pose_fill::pose_keys_spec(&mut StudioFill { m: &mut *m, id: id.clone() }, &entry, &keys, &take, frame_count);
+			// back to the playhead's pose after reading the keyed frames (owner.project)
+			crate::m::domains_motion_pose_keys::pose_rig_at(&mut m.domain, &id, at);
+			made.map(|v| js::to_json(&v)).map_err(|t| ProtocolError::new(t.code.as_deref().unwrap_or("TARGET_NOT_READY"), t.message))
+		})
+	}
+}
+
+/// Pose mode's Fill hand-over on the project document `root`: the active character's keyed frames as the authored
+/// motion spec (`{ spec, frames, keyed }` in the receipt's output). Edits nothing.
+pub fn fill_spec(root: &Value, opts: &RunOptions, frame_count: Option<f64>) -> Outcome {
+	let refused = |receipt| Outcome { receipt, root: None, changed: Vec::new() };
+	let mut editor = match Editor::open_as(root, opts, false, &[], true) {
+		Ok(e) => e,
+		Err(receipt) => return refused(receipt),
+	};
+	match editor.fill_spec(frame_count) {
+		Ok(output) => refused(Value::obj(vec![("ok", Value::Bool(true)), ("code", Value::Null), ("message", Value::Null), ("output", output)])),
+		Err(receipt) => refused(receipt),
+	}
+}

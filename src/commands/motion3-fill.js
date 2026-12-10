@@ -1,4 +1,4 @@
-// motion.fill: MotionBricks generates the transition between two poses (free spans) in each gap between the authored key poses of a spec (src/motion3/bricks/fill.js), then the
+// motion.fill: MotionBricks generates the transition between two poses (free spans) in each gap between the authored key poses of a spec (the scene kernel's bricks.fill, native/kernel cc-motion v3/bricks), then the
 // filled spec runs the motion.compile path (compile, QA, install) and answers as it does. The model runs on onnxruntime-node,
 // so the authored spec goes to the dev server's agent routes (POST /agent/motion-fill, mcp/motionbricks/service.mjs); a static
 // build has no such server and the action says so instead of waiting.
