@@ -506,7 +506,7 @@ struct RibbonOut {
 
 // ---------- the check ----------
 
-/// `objectTracksOf(motion, characters)` (src/motion3/object-tracks.js) for a saved document: every cast row's
+/// `objectTracksOf(motion, characters)` (src/domains/motion/object-tracks.js) for a saved document: every cast row's
 /// installed take (`motionTake.spec.raw`, src/motion-v4/track/codec.js) in the scene's cast order, its object tracks by
 /// id, a later row's track of the same id replacing an earlier one. The check's stand-in for the take the Studio
 /// decodes (the body group decodes takes in the kernel, `cc_body`); a take that does not read is left out.

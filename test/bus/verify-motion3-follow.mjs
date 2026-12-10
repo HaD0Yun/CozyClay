@@ -9,7 +9,7 @@
 import { compileSpec } from "../motion3/fixtures/legacy-compile.mjs";
 import { validateSpec } from "../../src/motion3/compiler/validate.js";
 import { bakeTake } from "../../src/motion3/take.js";
-import { objectTracksOf } from "../../src/motion3/object-tracks.js";
+import { objectTracksOf } from "../../src/domains/motion/object-tracks.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { refPoint } from "../../src/motion3/refs.js";

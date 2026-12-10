@@ -30,7 +30,7 @@ import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { createTakeEdit, renderTakeEdit, setSegmentSpeed } from "../../src/motion3/take-edit.js";
 import { TRACK_RIG } from "../../src/lowvis/studio/take.js";
 import { trackShown } from "../../src/object-travel.js";
-import { objectTracksOf } from "../../src/motion3/object-tracks.js";
+import { objectTracksOf } from "../../src/domains/motion/object-tracks.js";
 import { insideRows } from "../../src/lowvis/pi/inside.mjs";
 import { specFormat, systemPrompt } from "../../src/lowvis/pi/prompt.mjs";
 import { createCompileTool } from "../../src/lowvis/pi/compile-tool.mjs";
