@@ -25,6 +25,8 @@ pub mod motion;
 pub mod motion_v3;
 // the motion compile and the reads that compile, with their stores (motion_compile.rs)
 mod motion_compile;
+// the held framing's reads of installed takes and a raw take's compile result (motion_held.rs)
+mod motion_held;
 /// The host's clock for the motion compile in a module with none of its own (cc-wasm: the page's performance.now).
 pub fn set_motion_clock(now: fn() -> f64) {
 	cc_motion::v3::bound::set_clock(now);

@@ -323,3 +323,19 @@ for `Env::apply_fixes`); qb_out.rs (qa/seam_b `Out` for `Compiled`), explain.rs 
 (compiler/seam `Env` for `Ports`), hold.rs (`HoldHook` for `HeldKeys`), keys.rs (object_keys `KeysHost` for `KeysView`,
 `SecondGripView` for `HeldGrip`), skills_host.rs (skills `Host` for `Ports`), bricks_host.rs (bricks `Host` for
 `BrickHost`).
+
+## Raw takes and the held framing (lane m3-held)
+
+Two more compile results implement edit_lanes `CompiledOut`, each in its own file under `v3/bound`:
+
+- `raw_out.rs` `RawOut`: a raw track (motion.v4.install's take: `src/motion-v4/track/literal.js` rawOut / rawCompile,
+  with codec.js decodeRawTrack). physics_frames take_out of the decoded track, its frames' diag and c empty, ctx.spec
+  the track's own, objectsAt moving each tracked record and its parts. `raw_compile(take, records)`.
+- `subjects.rs` `SubjectsOut`: `src/commands/shot-held.js` compiledSubjects, the named subjects' installed takes
+  (compiled leniently for the body each was made for, or the raw track) carried to where each character stands
+  (shot_framing.rs placed_move) and merged frame by frame. `fit_held_value` / `held_issues_value` run shot_framing.rs
+  over it; a body's own solid stays the page's (`Asked`: the page answers `$needs` and calls again).
+
+Kernel methods (cc-kernel motion_held.rs): `motion.v3.heldSubjects`, `rawCompile`, `fitHeld`, `heldIssues`; page
+wrappers in `src/kernel/motion-held.js`. A compile result crosses as data (`{ f0, frames: [[P]...], boxes: [{ id: box
+}...] }`, the shape kernel/bind/camera.js compileOf sends the camera calls).

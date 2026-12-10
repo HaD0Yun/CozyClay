@@ -38,6 +38,10 @@ mod env;
 pub mod hold;
 pub mod keys;
 mod skills_host;
+// group m3-held: a raw take's compile result (literal.js rawOut, rawCompile) and the held framing's merged out
+// (shot-held.js compiledSubjects)
+pub mod raw_out;
+pub mod subjects;
 
 use std::cell::OnceCell;
 use std::ops::Deref;

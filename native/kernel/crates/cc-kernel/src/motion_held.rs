@@ -1,0 +1,97 @@
+//! The held framing's reads of installed takes and a raw take's compile result (cc-motion v3 bound `subjects`,
+//! `raw_out`). `motion.v3.<name>` methods (motion_v3.rs passes these names here):
+//!
+//!   heldSubjects { subjects: [{ character, take }], records, frameCount, requireAll?, fps? }
+//!                                          -> shot-held.js compiledSubjects' merged out as data: { characters: [ids],
+//!                                             model, f0, frames: [[P]...], boxes: [{ id: box | null }...] }, or null.
+//!                                             character: the row (x, y, z, rot, scale, model, bodyScale: figure.js);
+//!                                             take: its installed take (null: none; its rot and hips are not read)
+//!   rawCompile { take, records }           -> literal.js rawCompile: { out: { f0, frames, boxes, spec, fps, frameCount },
+//!                                             timeline: [], qa: { groups: [] }, expanded } for a take whose spec carries
+//!                                             raw, else null; a raw track that does not fit its rig is refused with the
+//!                                             JS's words (RAW_TRACK_INVALID: ...)
+//!   fitHeld { subjects, frames, opts, solids? }
+//!                                          -> shot-framing.js fitHeld over heldSubjects' data: { eye, lookAt, chosen,
+//!                                             lensFactor, hidden, outOfFrame } | null | { $needs: [[id, box, eye, p]...] }
+//!   heldIssues { subjects, cam: { eye, lookAt }, frames, opts: { tanV, aspect }, solids? }
+//!                                          -> shot-framing.js heldIssues: { hidden, outOfFrame } | { $needs }
+//! solids: { ids: [records with a solid of their own], hits: [[id, box, eye, p, hit]...] }: the page answers each sight
+//! line `$needs` lists with that record's solid (solid-kernel.js) and calls again.
+use std::rc::Rc;
+
+use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
+use cc_motion::v3;
+use cc_motion::v3::bound::subjects::{compiled_subjects, fit_held_value, held_issues_value, Subject};
+use cc_motion::v3::bound::Ports;
+use cc_motion::v3::edit_vals::{get, truthy};
+
+fn invalid(message: impl Into<String>, path: &str) -> KernelError {
+	KernelError::new(ErrorCode::InvalidArgument, message).at_path(path)
+}
+
+fn list<'a>(params: &'a Value, key: &str) -> &'a [Value] {
+	params.get(key).and_then(Value::as_arr).unwrap_or(&[])
+}
+
+/// A method of this module by its name, or None when the name is not one of them.
+pub fn call(name: &str, params: &Value) -> Option<KernelResult<Value>> {
+	Some(match name {
+		"heldSubjects" => held_subjects(params),
+		"rawCompile" => raw_compile(params),
+		"fitHeld" => Ok(fit_held_value(get(params, "subjects"), get(params, "frames"), get(params, "opts"), get(params, "solids"))),
+		"heldIssues" => Ok(held_issues_value(get(params, "subjects"), get(params, "cam"), get(params, "frames"), get(params, "opts"), get(params, "solids"))),
+		_ => return None,
+	})
+}
+
+fn held_subjects(params: &Value) -> KernelResult<Value> {
+	// the compiler's neighbouring modules for this thread (motion_compile.rs installs the same)
+	v3::compiler::seam::install(Rc::new(Ports));
+	let subjects: Vec<Subject> = list(params, "subjects").iter().map(|s| Subject { character: get(s, "character"), take: get(s, "take") }).collect();
+	let frame_count = params.get("frameCount").and_then(Value::as_f64).filter(|f| *f >= 0.0).unwrap_or(0.0) as usize;
+	let fps = params.get("fps").and_then(Value::as_f64).unwrap_or(24.0);
+	let out = compiled_subjects(&subjects, list(params, "records"), frame_count, truthy(get(params, "requireAll")), fps).map_err(|e| invalid(e, "$.params.subjects"))?;
+	Ok(out.map_or(Value::Null, |o| o.to_value()))
+}
+
+fn raw_compile(params: &Value) -> KernelResult<Value> {
+	let out = v3::bound::raw_out::raw_compile(get(params, "take"), list(params, "records")).map_err(|e| invalid(e, "$.params.take.spec.raw"))?;
+	Ok(out.map_or(Value::Null, |o| {
+		let out = o.to_value();
+		let expanded = get(&out, "spec").clone();
+		Value::obj(vec![("out", out), ("timeline", Value::Arr(Vec::new())), ("qa", Value::obj(vec![("groups", Value::Arr(Vec::new()))])), ("expanded", expanded)])
+	}))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use cc_doc::json::parse;
+
+	#[test]
+	fn the_methods_answer_by_name() {
+		assert!(call("noSuchMethod", &Value::Null).is_none());
+		let none = call("heldSubjects", &parse(r#"{"subjects":[],"records":[],"frameCount":4}"#).unwrap()).unwrap().unwrap();
+		assert!(none.is_null());
+		let take = parse(r#"{"take":{"rig":"x-bot-tpose","spec":{"keys":[]}},"records":[]}"#).unwrap();
+		assert!(call("rawCompile", &take).unwrap().unwrap().is_null());
+		let bad = parse(r#"{"take":{"rig":"x-bot-tpose","spec":{"raw":{"schema":"x"}}},"records":[]}"#).unwrap();
+		let e = call("rawCompile", &bad).unwrap().unwrap_err();
+		assert!(e.message.starts_with("RAW_TRACK_INVALID: schema must be"), "{}", e.message);
+		let issues = call("heldIssues", &parse(r#"{"subjects":{"frames":[[[0,1,0]]],"boxes":[{}]},"cam":{"eye":[0,1,5],"lookAt":[0,1,0]},"frames":[0],"opts":{"tanV":0.4,"aspect":1.5}}"#).unwrap()).unwrap().unwrap();
+		assert_eq!(issues.to_json(), r#"{"hidden":[],"outOfFrame":[]}"#);
+	}
+
+	#[test]
+	fn held_subjects_compiles_an_installed_take() {
+		let spec = r#"{"schema":"cozyclay.motion-spec.v1","fps":24,"frames":8,"flow":false,"keys":[{"f":0,"set":{"root":[0,1,0]}}]}"#;
+		let p = parse(&format!(
+			r#"{{"subjects":[{{"character":{{"id":"a","model":"x-bot-tpose","x":1,"y":0,"z":0,"rot":0,"bodyScale":1}},"take":{{"schema":"cozyclay.take.v3","rig":"x-bot-tpose","spec":{spec},"placement":{{"position":[0,0,0],"yaw":0}}}}}}],"records":[],"frameCount":12,"requireAll":true}}"#
+		))
+		.unwrap();
+		let out = call("heldSubjects", &p).unwrap().unwrap();
+		assert_eq!(get(&out, "characters").to_json(), r#"["a"]"#);
+		assert_eq!(get(&out, "frames").as_arr().map(<[Value]>::len), Some(12));
+		assert_eq!(get(&out, "boxes").as_arr().map(<[Value]>::len), Some(12));
+	}
+}

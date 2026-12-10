@@ -1,11 +1,9 @@
-// frame_shot's view of the whole shot, read from lenient compiles of its named subjects' installed takes.
-// A take is compiled again for the body it was made for (take.scale: rigs/posted.js skeletonAt), so its joints are where the stage draws them.
+// frame_shot's view of the whole shot, read from lenient compiles of its named subjects' installed takes (the kernel's:
+// kernel/motion-held.js heldSubjects, cc-motion v3 bound subjects.rs). A take is compiled again for the body it was made
+// for (take.scale), so its joints are where the stage draws them; a raw take is its own track.
 // over: "shot" fits one camera to every pose of the shot; any other framing that holds the shot still says what it will miss.
-import { compileSpec } from "../motion3/pipeline.js";
-import { rawCompile } from "../motion-v4/track/literal.js";
-import { motionScene } from "../kernel/motion-v3.js";
-import { skeletonAt } from "../motion3/rigs/posted.js";
-import { fitHeld, heldIssues, placedOut } from "../motion3/shot-framing.js";
+import { asOut, fitHeld, heldIssues, heldSubjects } from "../kernel/motion-held.js";
+import { bodyScale } from "../lowvis/studio/figure.js";
 import { shotAtFrame, travelSpan } from "../kernel/bind/camera.js";
 import { sampleContactSheetFrames } from "../studio-contact-sheet.js";
 import { FRAMING_ANGLES, FRAMING_FRACTIONS, FRAMING_LEVELS } from "../studio-agent-commands.js";
@@ -15,37 +13,16 @@ import { fail } from "./shared.js";
 
 const SAMPLES = 24, FPS = 24;
 
-function compiledTake(character, take, ports) {
-	const of = take?.scale ?? 1, sk = take?.schema === "cozyclay.take.v3" && take.spec ? skeletonAt(take.rig ?? character.model, take.spec.raw ? 1 : of) : null;
-	if (!sk) return null;
-	try {
-		const objects = ports.state().objects, compiled = rawCompile(take, objects) ?? compileSpec({ fps: FPS, ...take.spec }, { sk, scene: motionScene(objects) }, { lenient: true });
-		return placedOut(compiled.out, take.placement, character, of);
-	} catch { return null; }
-}
-
+/** { characters, out } of the named subjects' installed takes merged into one compile `out` (kernel/motion-held.js asOut), or null. */
 export function compiledSubjects(ids, raw, ports, requireAll) {
 	const characters = ids.map(id => raw.characters.find(character => character.id === id));
 	if (!characters.length || characters.some(character => !character)) return null;
-	const candidates = characters.map(character => {
-		const take = ports.storeDomain?.("motion")?.motionFor?.(character.id);
-		return { character, take, out: compiledTake(character, take, ports) };
+	const subjects = characters.map(character => {
+		const { adaptedRig: _rig, rigImport: _import, ...row } = character;
+		return { character: { ...row, bodyScale: bodyScale(character) }, take: ports.storeDomain?.("motion")?.motionFor?.(character.id) ?? null };
 	});
-	if (requireAll && candidates.some(part => !part.out?.frames.length)) return null;
-	const parts = candidates.filter(part => part.out?.frames.length);
-	if (!parts.length) return null;
-	const outs = parts.map(part => part.out);
-	const indexAt = (out, frame) => Math.max(0, Math.min(out.frames.length - 1, frame - (out.f0 ?? 0)));
-	const frames = Array.from({ length: raw.frameCount }, (_, frame) => ({ s: { P: outs.flatMap(out => out.frames[indexAt(out, frame)].s.P) } }));
-	const objectsAt = frame => {
-		const objects = Object.entries(outs[0].ctx.objectsAt((outs[0].f0 ?? 0) + indexAt(outs[0], frame)));
-		outs.forEach((out, index) => {
-			const values = out.ctx.objectsAt((out.f0 ?? 0) + indexAt(out, frame));
-			for (const id of Object.keys(parts[index].take.spec.objects ?? {})) objects.push([id, values[id]]);
-		});
-		return Object.fromEntries(objects);
-	};
-	return { characters: parts.map(part => part.character), out: { ...outs[0], f0: 0, frames, ctx: { ...outs[0].ctx, objectsAt } } };
+	const data = heldSubjects(subjects, ports.state().objects, raw.frameCount, requireAll, FPS);
+	return data && { characters: data.characters.map(id => characters.find(character => character.id === id)), out: asOut(data) };
 }
 
 const shotFrames = (shot, frameCount) => {

@@ -1,0 +1,77 @@
+// The held framing's reads of installed takes and a raw take's compile result, answered by the kernel: the
+// `motion.v3.heldSubjects`, `rawCompile`, `fitHeld` and `heldIssues` methods of the kernel module (crate cc-kernel
+// motion_held.rs over cc-motion v3 bound subjects.rs and raw_out.rs, the ports of shot-held.js compiledSubjects,
+// literal.js rawOut / rawCompile and motion3/shot-framing.js fitHeld / heldIssues). One synchronous JSON call each.
+// A compile result crosses as data: `{ f0, frames: [[P]...], boxes: [{ id: box | null }...] }`; `asOut` gives it the
+// shape of a compile's `out` the camera calls read (kernel/bind/camera.js compileOf).
+import { loadKernelWasm, kernelResult } from "./kernel-wasm.js";
+import { skeletonFor } from "./rig-kernel.js";
+
+let kernel = null;
+let reason = null;
+
+try {
+	kernel = await loadKernelWasm();
+} catch (error) {
+	// no JS answers in its place: every call below throws this reason
+	reason = `the kernel's held framing did not load: ${error?.message ?? error}`;
+}
+
+function v3(name, params) {
+	if (!kernel) throw new Error(reason ?? "the kernel's held framing did not load");
+	return kernelResult(kernel.call({ method: `motion.v3.${name}`, params }));
+}
+
+/**
+ * A compile result's data as a compile's `out`: frames[k].s ({ P, R } where the data has turns), f0, objectsAt(f) and
+ * ctx { sk (a raw track's rig skeleton, rig-kernel.js), spec, scene, objectsAt }; `data` keeps the data.
+ */
+export function asOut(data) {
+	if (!data) return null;
+	const f0 = data.f0 ?? 0, frames = data.frames.map((P, k) => ({ s: data.turns ? { P, R: data.turns[k] } : { P } })), boxes = data.boxes ?? [];
+	const objectsAt = f => boxes[Math.max(0, Math.min(boxes.length - 1, Math.round(f - f0) || 0))] ?? {};
+	// a raw track's out (with turns) is on its rig's own skeleton; the merged out of the held framing carries none
+	const sk = data.turns && data.model ? skeletonFor(data.model) : null;
+	return { ...data, f0, frames, objectsAt, ctx: { sk, spec: data.spec, scene: data.scene, objectsAt }, data };
+}
+
+// what the kernel reads of an installed take: never its baked arrays
+const takeOf = take => (take && typeof take === "object" ? { schema: take.schema, rig: take.rig, scale: take.scale, spec: take.spec, placement: take.placement } : null);
+
+/**
+ * shot-held.js compiledSubjects for these subjects ([{ character, take }], character with `bodyScale`, figure.js):
+ * the merged out's data { characters: [ids], model, f0, frames, boxes }, or null.
+ */
+export const heldSubjects = (subjects, records, frameCount, requireAll, fps = 24) =>
+	v3("heldSubjects", { subjects: subjects.map(({ character, take }) => ({ character, take: takeOf(take) })), records: records ?? [], frameCount, requireAll: Boolean(requireAll), fps });
+
+/**
+ * literal.js rawCompile(take, records): { out, timeline: [], qa: { groups: [] }, expanded } for an installed take whose
+ * spec carries `raw` (out: asOut of the track's data, joints only), else null. A raw track that does not fit its rig
+ * throws RAW_TRACK_INVALID.
+ */
+export function rawCompile(take, records = []) {
+	const answer = v3("rawCompile", { take: takeOf(take), records });
+	return answer && { ...answer, out: asOut(answer.out) };
+}
+
+/** `op` with the sight lines through a body's own solid answered by `solids[id].hits(box, eye, p)` until the kernel has them all. */
+function withSolids(op, params, solids) {
+	const ids = Object.keys(solids ?? {}), hits = [];
+	for (let round = 0; round < 64; round++) {
+		const answer = v3(op, { ...params, solids: { ids, hits } });
+		if (!answer || !Array.isArray(answer.$needs)) return answer;
+		for (const [id, box, eye, p] of answer.$needs) hits.push([id, box, eye, p, Boolean(solids[id].hits(box, eye, p))]);
+	}
+	throw new Error(`${op}: the kernel kept asking for sight lines through solids`);
+}
+
+/** shot-framing.js fitHeld(out, frames, opts) over asOut(heldSubjects(...)): { eye, lookAt, chosen, lensFactor, hidden, outOfFrame } or null. */
+export function fitHeld(out, frames, { solids, ...opts }) {
+	return withSolids("fitHeld", { subjects: out.data, frames, opts }, solids);
+}
+
+/** shot-framing.js heldIssues(out, { eye, lookAt }, frames, { tanV, aspect, solids }): { hidden, outOfFrame }. */
+export function heldIssues(out, { eye, lookAt }, frames, { tanV, aspect, solids } = {}) {
+	return withSolids("heldIssues", { subjects: out.data, cam: { eye, lookAt }, frames, opts: { tanV, aspect } }, solids);
+}
