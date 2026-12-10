@@ -157,7 +157,8 @@ pub fn put_model_texels(id: &str, index: usize, width: u32, height: u32, rgba: &
 			if let Some(old) = textures[t].take() {
 				free(old);
 			}
-			textures[t] = Some(slot(Texture { width, height, rgba: rows.clone(), srgb: true, wrap: [wrap(def.wrap_s), wrap(def.wrap_t)], filter, repeat: [1.0, 1.0], offset: [0.0, 0.0], rotation: 0.0 }));
+			let (repeat, offset) = ([def.repeat[0] as f32, def.repeat[1] as f32], [def.offset[0] as f32, def.offset[1] as f32]);
+			textures[t] = Some(slot(Texture { width, height, rgba: rows.clone(), srgb: true, wrap: [wrap(def.wrap_s), wrap(def.wrap_t)], filter, repeat, offset, rotation: 0.0 }));
 		}
 		true
 	})
@@ -276,13 +277,14 @@ pub fn imported_mesh(graph: &mut Graph, parent: usize, object: &Value) {
 	};
 	drawn(0);
 	let target = object.get("height").map_or(f64::NAN, to_number);
-	let (position, scale) = m.fit(target);
+	let (position, quaternion, scale) = m.fit(target);
 	let clay = object.get("clay").and_then(Value::as_bool) == Some(true);
 	let clay_color = nullish(object.get("autoColor")).or(nullish(object.get("color"))).cloned().unwrap_or(Value::str("#c4b8a8"));
 	let auto_color = nullish(object.get("autoColor"));
 	let mut root = Node::group();
 	root.name = m.nodes[0].name.clone();
 	root.position = position;
+	root.quaternion = quaternion;
 	root.scale = scale;
 	let root_id = graph.add(parent, root);
 	let mut ids = vec![usize::MAX; m.nodes.len()];

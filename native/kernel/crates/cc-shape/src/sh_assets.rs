@@ -10,8 +10,9 @@
 //! gives none, and the box is `Box3.setFromObject` (not precise: each geometry's box moved by its world matrix; a
 //! skinned mesh's box through its bones). Names follow `createUniqueName` and `_getNodeRef`.
 //!
+//! An FBX file is read by `crate::fbx` (`FBXLoader`) into the same tree.
+//!
 //! Not read here, and listed in PORT-sh-assets.md: what the JS loaders decode with outside code (Draco, meshopt), the
-//! FBX format (such a file is refused; the record then draws as its placeholder box, as when the file is gone), the
 //! texture transform extension, second texture coordinates and every texture other than the base colour's (normal,
 //! occlusion, metal and roughness, emissive maps). Picture bytes inside a file (PNG, JPEG) are handed out as bytes:
 //! the caller decodes them.
@@ -128,11 +129,13 @@ pub struct Geometry {
 	pub groups: Vec<(u32, u32, u32)>,
 }
 
-/// The skeleton a skinned mesh is bound to: its bones (node indices) and their inverse bind matrices.
+/// The skeleton a skinned mesh is bound to: its bones (node indices; `usize::MAX` for a bone the skeleton lacks) and
+/// their inverse bind matrices, and the mesh's bind matrix (None: the identity the glTF loader binds with).
 #[derive(Clone, Debug, Default)]
 pub struct Skin {
 	pub bones: Vec<usize>,
 	pub inverses: Vec<Mat4>,
+	pub bind_matrix: Option<Mat4>,
 }
 
 /// One object of the loaded tree.
@@ -146,11 +149,19 @@ pub struct Node {
 	pub geometry: Option<Geometry>,
 	pub materials: Vec<Material>,
 	pub skin: Option<Skin>,
+	/// The object's `position`, `quaternion` and `scale` as the loader leaves them (`local` is their composition);
+	/// None for an object whose local matrix is the identity it was made with.
+	pub trs: Option<([f64; 3], [f64; 4], [f64; 3])>,
 }
 
 impl Node {
 	fn new(kind: Kind, name: String) -> Node {
-		Node { name, kind, local: IDENTITY4, children: vec![], parent: None, geometry: None, materials: vec![], skin: None }
+		Node { name, kind, local: IDENTITY4, children: vec![], parent: None, geometry: None, materials: vec![], skin: None, trs: None }
+	}
+
+	/// `position`, `quaternion`, `scale`.
+	pub fn trs(&self) -> ([f64; 3], [f64; 4], [f64; 3]) {
+		self.trs.unwrap_or_else(|| decompose(&self.local))
 	}
 }
 
@@ -163,6 +174,9 @@ pub struct Texture {
 	pub wrap_t: u32,
 	pub mag_filter: u32,
 	pub min_filter: u32,
+	/// `texture.repeat` and `texture.offset` (an FBX texture's Scaling and Translation).
+	pub repeat: [f64; 2],
+	pub offset: [f64; 2],
 }
 
 /// A picture inside the file: its MIME type and bytes (decoded by the caller).
@@ -330,14 +344,19 @@ impl Model {
 		let g = self.nodes[i].geometry.as_ref().unwrap();
 		let skin = self.nodes[i].skin.as_ref().unwrap();
 		let (Some(ji), Some(jw)) = (g.skin_index.get(v), g.skin_weight.get(v)) else { return p };
+		let base = match &skin.bind_matrix {
+			Some(b) => apply_mat4_point(b, p),
+			None => p,
+		};
 		let mut out = [0.0f64; 3];
 		for k in 0..4 {
 			let weight = jw[k];
 			if weight != 0.0 {
 				let b = ji[k] as usize;
 				let (Some(bone), Some(inv)) = (skin.bones.get(b), skin.inverses.get(b)) else { continue };
-				let m = mat4_multiply(&worlds[*bone], inv);
-				let q = apply_mat4_point(&m, p);
+				let Some(world) = worlds.get(*bone) else { continue };
+				let m = mat4_multiply(world, inv);
+				let q = apply_mat4_point(&m, base);
 				out = [out[0] + q[0] * weight, out[1] + q[1] * weight, out[2] + q[2] * weight];
 			}
 		}
@@ -397,23 +416,33 @@ impl Model {
 		out
 	}
 
-	/// imported-mesh.jsx `instantiateMesh`'s fit: the root's position and scale that make the model's box
-	/// `target_height` tall (when it is a positive number and the box has a height) with its underside on y = 0.
-	pub fn fit(&self, target_height: f64) -> ([f64; 3], [f64; 3]) {
+	/// imported-mesh.jsx `instantiateMesh`'s fit: the root's position, turn and scale that make the model's box
+	/// `target_height` tall (when it is a positive number and the box has a height) with its underside on y = 0. The
+	/// root keeps the turn and scale the file gives it (an FBX file with Z up turns its root).
+	pub fn fit(&self, target_height: f64) -> ([f64; 3], [f64; 4], [f64; 3]) {
 		let mut cached = vec![None; self.nodes.len()];
-		let mut scale = [1.0f64; 3];
-		let mut position = [0.0f64; 3];
-		let mut b = self.world_box(&IDENTITY4, &mut cached);
+		let (mut position, quaternion, mut scale) = self.nodes[0].trs();
+		let mut b = self.world_box(&compose(position, quaternion, scale), &mut cached);
 		let size_y = b.1[1] - b.0[1];
 		if target_height.is_finite() && target_height > 0.0 && size_y > 1e-8 {
 			let s = target_height / size_y;
 			scale = [scale[0] * s, scale[1] * s, scale[2] * s];
-			b = self.world_box(&compose(position, [0.0, 0.0, 0.0, 1.0], scale), &mut cached);
+			b = self.world_box(&compose(position, quaternion, scale), &mut cached);
 		}
 		if b.0[1].is_finite() {
 			position[1] -= b.0[1];
 		}
-		(position, scale)
+		(position, quaternion, scale)
+	}
+
+	/// `root.updateMatrixWorld(true); new Box3().setFromObject(root)` with the root's own matrix.
+	pub fn bounds(&self) -> Box3 {
+		self.world_box_at(&self.nodes[0].local)
+	}
+
+	/// `new Box3().setFromObject(root)` with the root's matrix `root` (each skinned box computed afresh).
+	pub fn world_box_at(&self, root: &Mat4) -> Box3 {
+		self.world_box(root, &mut vec![None; self.nodes.len()])
 	}
 
 	/// The positions and normals a node draws with, in its own space: a skinned mesh's vertices through its bones as
@@ -452,7 +481,7 @@ pub fn load(kind: &str, bytes: &[u8]) -> Result<Model, String> {
 	match kind.to_ascii_lowercase().as_str() {
 		"model/obj" => Ok(parse_obj(&decode_obj_text(bytes))),
 		"model/gltf-binary" => parse_gltf(bytes),
-		"model/fbx" => Err("the FBX format is not read by the kernel".into()),
+		"model/fbx" => crate::fbx::parse(bytes),
 		other => Err(format!("\"{other}\" is not a model type")),
 	}
 }
@@ -1427,6 +1456,7 @@ impl Gltf<'_> {
 						e[k] = v.as_f64().unwrap_or(0.0);
 					}
 					let (p, q, s) = decompose(&mat4_multiply(&e, &IDENTITY4));
+					node.trs = Some((p, q, s));
 					compose(p, q, s)
 				} else {
 					let three = |key: &str, d: [f64; 3]| {
@@ -1444,7 +1474,9 @@ impl Gltf<'_> {
 					} else {
 						[0.0, 0.0, 0.0, 1.0]
 					};
-					compose(three("translation", [0.0; 3]), q, three("scale", [1.0; 3]))
+					let (p, s) = (three("translation", [0.0; 3]), three("scale", [1.0; 3]));
+					node.trs = Some((p, q, s));
+					compose(p, q, s)
 				};
 				let parent_index = parent.and_then(|p| placed[p]).unwrap_or(0);
 				let id = model.push(parent_index, node);
@@ -1460,7 +1492,7 @@ impl Gltf<'_> {
 				}
 				// the node's skin (the skeleton binds once the tree is built)
 				if let Some(s) = idx(def.get("skin")) {
-					model.nodes[id].skin = Some(Skin { bones: vec![s], inverses: vec![] });
+					model.nodes[id].skin = Some(Skin { bones: vec![s], inverses: vec![], bind_matrix: None });
 				}
 			}
 			// skins: bones are the model nodes of the joints; inverse bind matrices from the accessor (or identity)
@@ -1481,7 +1513,7 @@ impl Gltf<'_> {
 					None => vec![IDENTITY4; joints.len()],
 				};
 				let bones: Vec<usize> = joints.iter().map(|j| placed.get(*j).copied().flatten().unwrap_or(0)).collect();
-				let skel = Skin { bones, inverses };
+				let skel = Skin { bones, inverses, bind_matrix: None };
 				// node.traverse: every skinned mesh under the node binds the skeleton
 				let mut stack = vec![id];
 				while let Some(i) = stack.pop() {
@@ -1516,7 +1548,7 @@ impl Gltf<'_> {
 				9986 => 1005,
 				_ => 1008,
 			};
-			model.textures.push(Texture { image: idx(t.get("source")).unwrap_or(usize::MAX), wrap_s: wrap("wrapS"), wrap_t: wrap("wrapT"), mag_filter: filter("magFilter", 9729), min_filter: filter("minFilter", 9987) });
+			model.textures.push(Texture { image: idx(t.get("source")).unwrap_or(usize::MAX), wrap_s: wrap("wrapS"), wrap_t: wrap("wrapT"), mag_filter: filter("magFilter", 9729), min_filter: filter("minFilter", 9987), repeat: [1.0, 1.0], offset: [0.0, 0.0] });
 		}
 		for i in 0..arr(self.json.get("images")).len() {
 			model.images.push(self.image(i).unwrap_or(Image { mime: String::new(), bytes: vec![] }));

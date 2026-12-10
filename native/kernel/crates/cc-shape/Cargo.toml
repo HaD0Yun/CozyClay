@@ -11,6 +11,8 @@ publish.workspace = true
 cc-doc = { workspace = true }
 # sin, cos, atan2, pow with the same bits natively and in WASM.
 libm = { workspace = true }
+# Inflate for a binary FBX file's compressed arrays (crate fbx; PORT-FULL.md).
+miniz_oxide = { workspace = true }
 
 [[bin]]
 name = "shape-oracle"

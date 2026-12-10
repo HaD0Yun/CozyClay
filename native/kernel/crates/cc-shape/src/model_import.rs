@@ -9,10 +9,10 @@
 //! `MathUtils.denormalize` divides it, a strip or a fan becomes triangles as `toTrianglesDrawMode` makes them, and an
 //! OBJ face is a fan from its first corner. A node with `EXT_mesh_gpu_instancing` holds instanced meshes (each copy's
 //! matrix stored as Float32), and a skinned mesh's box is its skinned vertices' box as `SkinnedMesh.computeBoundingBox`
-//! gives it (the attached bind mode: back through the inverse of its world matrix). What the JS loaders decode with
-//! outside code (Draco, meshopt) and the FBX
-//! format are not read here: such a file is refused, and the measures then stand in the record's box, as they do for a
-//! model whose file has not loaded.
+//! gives it (the attached bind mode: back through the inverse of its world matrix). An FBX file is read by
+//! `crate::fbx` (`FBXLoader`) and handed over here (`fbx::scene_of`). What the JS loaders decode with outside code
+//! (Draco, meshopt) is not read here: such a file is refused, and the measures then stand in the record's box, as
+//! they do for a model whose file has not loaded.
 
 use crate::buffer::{apply_mat4_point, mat4_invert, mat4_multiply, Mat4, IDENTITY4};
 use crate::three_quaternion::{compose, decompose};
@@ -77,6 +77,8 @@ pub struct Skin {
 	pub joints: Vec<[f64; 4]>,
 	pub weights: Vec<[f64; 4]>,
 	pub bones: Option<Vec<Mat4>>,
+	/// The mesh's bind matrix (`SkinnedMesh.bindMatrix`; None: the identity the glTF loader binds with).
+	pub bind: Option<Mat4>,
 }
 
 /// A loaded file: its scene root's position (`scene.position`) and the objects that carry a geometry.
@@ -91,7 +93,7 @@ pub fn load(kind: &str, bytes: &[u8]) -> Result<Scene, String> {
 	match kind.to_ascii_lowercase().as_str() {
 		"model/obj" => Ok(parse_obj(&decode_obj_text(bytes))),
 		"model/gltf-binary" => parse_gltf(bytes),
-		"model/fbx" => Err("the FBX format is not read by the kernel".into()),
+		"model/fbx" => crate::fbx::parse(bytes).map(|m| crate::fbx::scene_of(&m)),
 		other => Err(format!("\"{other}\" is not a model type")),
 	}
 }
@@ -196,12 +198,16 @@ impl Object {
 	/// The box `Box3.expandByObject` takes before the world matrix: a skinned mesh's or an instanced mesh's own
 	/// (`computeBoundingBox`), else the geometry's.
 	pub fn object_box(&self) -> Box3 {
-		if let Some(Skin { joints, weights, bones: Some(bones) }) = &self.skin {
+		if let Some(Skin { joints, weights, bones: Some(bones), bind }) = &self.skin {
 			// SkinnedMesh.computeBoundingBox: getVertexPosition (applyBoneTransform with an identity bind matrix; the
 			// attached bind mode makes bindMatrixInverse the inverse of the mesh's world matrix at updateMatrixWorld)
 			let bind_inverse = mat4_invert(&self.world);
 			let mut b = EMPTY;
 			for (i, v) in self.positions.iter().enumerate() {
+				let v = match bind {
+					Some(b) => apply_mat4_point(b, *v),
+					None => *v,
+				};
 				let base = [v[0], v[1], v[2], 1.0];
 				let mut t = [0.0f64; 3];
 				for k in 0..4 {
@@ -776,7 +782,7 @@ impl Gltf<'_> {
 					let component = idx(accessor.get("componentType")).unwrap_or(0);
 					let normalized = accessor.get("normalized").and_then(Json::as_bool) == Some(true);
 					let weights = values.chunks(size.max(1)).map(|c| normalize_weight([c[0], at4(c, 1), at4(c, 2), at4(c, 3)], component, normalized)).collect();
-					Some(Skin { joints, weights, bones: None })
+					Some(Skin { joints, weights, bones: None, bind: None })
 				}
 				_ => None,
 			};

@@ -37,6 +37,8 @@ pub fn call(request: &str) -> String {
 				crate::stage::call(method, &params)
 			} else if crate::attach::METHODS.contains(&method) {
 				crate::attach::call(method, &params)
+			} else if crate::model_file::METHODS.contains(&method) {
+				crate::model_file::call(method, &params)
 			} else if crate::tr_assets::METHODS.contains(&method) {
 				crate::tr_assets::call(method, &params)
 			} else if crate::sm_picture::METHODS.contains(&method) {
