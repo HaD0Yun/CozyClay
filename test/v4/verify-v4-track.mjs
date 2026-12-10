@@ -7,7 +7,7 @@ import { add, sub, apply, axisRot, ry, quatFromMat } from "../../src/motion3/com
 import { takeOut } from "../../src/motion3/physics-frames.js";
 import { runMotionQa } from "../../src/motion3/qa/index.js";
 import { createStudioAppActions } from "../../src/commands/index.js";
-import { takeSource, normalizeTakeSource } from "../../src/domains/motion/take-source.js";
+import { takeSource } from "../../src/domains/motion/take-source.js"; import { normalizeTakeSource } from "../../src/kernel/motion-kernel.js";
 import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";
 import { rawOut, placedTake, compileRawSource } from "../../src/motion-v4/track/literal.js";
 import * as motionV4 from "../../src/motion-v4/editor/install-action.js";

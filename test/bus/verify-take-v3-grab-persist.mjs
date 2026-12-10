@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { motionFixture } from './motion-fixture.mjs';
 import { createCharacterEntry } from '../../src/scenes.js';
-import { savedTakeSource } from '../../src/domains/motion/take-source.js';
+import { savedTakeSource } from '../../src/kernel/motion-kernel.js';
 
 const ok = receipt => { assert.equal(receipt.ok, true, JSON.stringify(receipt)); return receipt; };
 

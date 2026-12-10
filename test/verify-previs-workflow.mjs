@@ -5,7 +5,7 @@ import { cameraPerformanceKeys, framingFromCamera } from "../src/kernel/bind/cam
 import { applyCameraOptics, focusDistance, repairOptics } from "../src/camera-optics.js";
 import { emptyReview, repairReview, reviewAtFrame, timecodeAt } from "../src/shot-review.js";
 import { reviewSlate } from "../src/review-burn-in.js";
-import { breakdownNeighbors } from "../src/motion/pose-breakdown.js";
+import { breakdownNeighbors } from "../src/kernel/motion-kernel.js";
 
 const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
 camera.position.set(1, 2, 3);

@@ -623,6 +623,13 @@ impl FixHost for FixOver<'_> {
 	}
 }
 
+/// The fix rows' edits (bind/fix_rows.rs: moveFixKey, removeFixKey, addRestKey) on the kernel's motion domain, through
+/// the host bakeFixIsland uses (no take: those edits bake nothing).
+pub fn with_fix_host<T>(m: &mut Motion, f: impl FnOnce(&mut dyn FixHost) -> T) -> T {
+	let mut host = FixOver { m, take: TVal::Null };
+	f(&mut host)
+}
+
 /// bakeFixIsland({ appContext, owner, motion, drag, preimage }): true when Fix mode took the drag.
 pub fn bake_fix_island(m: &mut Motion, take: &Arc<TVal>, drag: &TVal, preimage: &TVal) -> bool {
 	let take = (**take).clone();

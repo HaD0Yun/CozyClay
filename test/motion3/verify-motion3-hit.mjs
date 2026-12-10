@@ -4,7 +4,7 @@
 // are on B's chest through person anchors before the shove).
 import { compileSpec } from "../../src/motion3/pipeline.js";
 import { runCompileJob } from "../../src/motion3/compile-job.js";
-import { takeSource, normalizeTakeSource, compileTakeSource } from "../../src/domains/motion/take-source.js";
+import { takeSource, compileTakeSource } from "../../src/domains/motion/take-source.js"; import { normalizeTakeSource } from "../../src/kernel/motion-kernel.js";
 import { bakeTake } from "../../src/motion3/take.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";

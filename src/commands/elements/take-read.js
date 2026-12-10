@@ -1,5 +1,5 @@
 import { specIdOf } from '../../domains/motion/spec-id.js';
-import { savedTakeSource } from '../../domains/motion/take-source.js';
+import { savedTakeSource } from '../../kernel/motion-kernel.js';
 
 // A take's source (its spec, placement and the scene boxes it was compiled against) runs to
 // ~110k characters a character, and a document read carried it in full wherever a take sits:

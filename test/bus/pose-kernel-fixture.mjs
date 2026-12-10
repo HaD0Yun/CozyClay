@@ -8,7 +8,7 @@ import { installPoseKernel } from '../../src/kernel/pose-kernel.js';
 import { runPoseBus } from '../../src/kernel/pose-bus.js';
 import { pageAdapter } from '../../src/kernel/page-adapter.js';
 import { createShotAuthoringDocument } from '../../src/shot-authoring.js';
-import { savedTakeSource } from '../../src/domains/motion/take-source.js';
+import { savedTakeSource } from '../../src/kernel/motion-kernel.js';
 import { SCENES_VERSION } from '../../src/scenes.js';
 
 const wasm = await loadKernelWasm();

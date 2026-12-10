@@ -43,3 +43,6 @@ pub mod r_close;
 pub mod r_visual;
 // Sculpt mode's part pick and part gizmo (lane sm-parts)
 pub mod sm_parts;
+// The keys' and takes' reads of the page's panels and plain modules: fix rows, placement, Breakdown, finger presets,
+// take sources (lane tr-ik)
+pub mod motion;

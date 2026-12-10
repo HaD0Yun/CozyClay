@@ -23,7 +23,8 @@ import { ATTACH_BONE_OF } from "../../src/lowvis/studio/attach.js";
 import { qRotate } from "../../src/lowvis/rig17.js";
 import { createTakeEdit, renderTakeEdit, setSegmentSpeed, splitTakeEdit, timelineToSource } from "../../src/kernel/rig-kernel.js";
 import { objectTracksOf } from "../../src/domains/motion/object-tracks.js";
-import { compileTakeSource, normalizeTakeSource, takeSource } from "../../src/domains/motion/take-source.js";
+import { compileTakeSource, takeSource } from "../../src/domains/motion/take-source.js";
+import { normalizeTakeSource } from "../../src/kernel/motion-kernel.js";
 
 const sk = skeletonFor(TRACK_RIG), HAND = sk.index.RightHand, JOINT_OF_BONE = Object.fromEntries(Object.entries(ATTACH_BONE_OF).map(([joint, bone]) => [bone, joint]));
 

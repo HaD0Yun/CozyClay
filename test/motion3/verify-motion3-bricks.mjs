@@ -3,7 +3,9 @@
 // and the fill policy (src/motion3/bricks until now) are the scene kernel's (native/kernel cc-motion v3/bricks, cc-pose); their
 // tests are the Rust tests there.
 import { fillSource } from "../../src/commands/motion3-fill.js";
-import { placementRows, samplePlacement, placementTrackKey } from "../../src/motion/placement-keys.js";
+import { placementRows, samplePlacement } from "../../src/kernel/motion-kernel.js";
+// the track key character.setIkKey takes for a placement ({ p: { x, y: rot, z } })
+const placementTrackKey = ({ x, z, rot }) => ({ p: { x, y: rot, z } });
 
 let failures = 0;
 function expect(name, condition, detail = "") {

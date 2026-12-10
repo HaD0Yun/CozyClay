@@ -652,3 +652,23 @@ pub fn apply_range_pin(resolved: &TVal, state: &mut TVal, pin: &TVal, object_wor
 	rp::put_pin_keys(state, own);
 	out
 }
+
+/// One finger of a live rig as the finger panel reads it (motion/fingers.js fingersOf over resolveIkRig's fkJoints,
+/// then fingerCurl): its id ("leftIndex"), side ("Left"), name ("Index"), how curled it is now (0..1) and its three
+/// joint tracks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FingerShown {
+	pub id: String,
+	pub side: String,
+	pub name: String,
+	pub curl: f64,
+	pub track_ids: [String; 3],
+}
+
+/// The fingers resolveFingers found on character `id`'s live rig, in its order, each with its curl as the rig stands.
+pub fn finger_curls(id: &str) -> Vec<FingerShown> {
+	with_live(id, |l| {
+		l.fingers.iter().map(|f| FingerShown { id: f.id.clone(), side: f.side.clone(), name: f.name.clone(), curl: motion_fingers::finger_curl_rig(&l.rig, f), track_ids: f.track_ids.clone() }).collect()
+	})
+	.unwrap_or_default()
+}

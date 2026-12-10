@@ -148,12 +148,17 @@ pub enum Control {
 	MoveKey(f64, f64),
 	/// `{ addKey: true }` or `{ deleteKey: frame }`: the Full-Body lane's + key and key delete (md-timeline).
 	Timeline(super::md_timeline::TimelineKey),
+	/// `{ fixKey: ... }`, `{ mergeFix: ... }`, `{ fillSpec: ... }`: the fix rows, Merge and Fill's hand-over (tr-ik).
+	Fix(super::fix_rows::FixPress),
 }
 
 impl Control {
 	pub fn from_value(v: &Value) -> Option<Control> {
 		if let Some(t) = super::md_timeline::TimelineKey::from_value(v) {
 			return Some(Control::Timeline(t));
+		}
+		if let Some(f) = super::fix_rows::FixPress::from_value(v) {
+			return Some(Control::Fix(f));
 		}
 		if let Some(d) = v.get("rangePin") {
 			return Some(Control::RangePin(d.clone()));
@@ -174,6 +179,7 @@ impl Control {
 			Control::RemovePin(id) => Value::obj(vec![("removePin", Value::str(id))]),
 			Control::MoveKey(a, b) => Value::obj(vec![("moveKey", Value::Arr(vec![Value::Num(*a), Value::Num(*b)]))]),
 			Control::Timeline(t) => t.to_value(),
+			Control::Fix(f) => f.to_value(),
 		}
 	}
 	/// Whether the control needs Pose mode open (the range pin panel lives in Pose mode; a key moves on the timeline
@@ -181,6 +187,7 @@ impl Control {
 	pub fn needs_pose_mode(&self) -> bool {
 		match self {
 			Control::Timeline(t) => t.needs_pose_mode(),
+			Control::Fix(f) => f.needs_pose_mode(),
 			_ => !matches!(self, Control::MoveKey(..)),
 		}
 	}
@@ -194,6 +201,7 @@ impl Control {
 				m.ik_move_keyframe(*from, *to)?;
 			}
 			Control::Timeline(t) => t.run(m)?,
+			Control::Fix(f) => f.run(m)?,
 		}
 		Ok(())
 	}

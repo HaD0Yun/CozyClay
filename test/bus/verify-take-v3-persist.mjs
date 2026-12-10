@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { motionFixture } from './motion-fixture.mjs';
 import { createCharacterEntry } from '../../src/scenes.js';
-import { savedTakeSource } from '../../src/domains/motion/take-source.js';
+import { savedTakeSource } from '../../src/kernel/motion-kernel.js';
 import { skeletonFor } from '../../src/motion3/rigs/index.js';
 import { fk } from '../../src/motion3/compiler/skeleton.js';
 

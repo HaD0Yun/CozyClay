@@ -50,14 +50,16 @@ test('motion: owned intent and inspect include take, recipes, versions and JSON 
   } finally { f.dispose(); }
 });
 
-test('motion: an agent IK key and undo restore both the authored key layer and exact rig preimage', () => {
+// The page poses no rig (the kernel's view poses the characters from the document): the key and its undo are the
+// authored key layer's, and the page's rig is left as it was.
+test('motion: an agent IK key and undo restore the authored key layer; the page rig is not posed', () => {
   const f = motionFixture();
   try {
     owned(f); seed(f);
     const before = f.snapshot(), rig = f.actual.snapshotExportRig(f.rigs['actor-a']);
     const keyed = ok(f.run('ik.setKey', { characterId: 'actor-a', frame: 0, tracks }, 'agent'));
     assert.equal(f.scope.ikStateRef.current.keys.has(0), true);
-    assert.notDeepEqual(f.actual.snapshotExportRig(f.rigs['actor-a']), rig);
+    assert.deepEqual(f.actual.snapshotExportRig(f.rigs['actor-a']), rig);
     assert.equal(ok(f.run('edit.undo', { receiptId: keyed.receiptId }, 'agent')).status, 'undone');
     assert.deepEqual(f.snapshot(), before); assert.deepEqual(f.actual.snapshotExportRig(f.rigs['actor-a']), rig);
     assert.deepEqual(f.motion.documentStore.depths(), { past: 0, future: 1 });

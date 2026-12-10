@@ -13,3 +13,5 @@ pub mod rest;
 pub mod md_timeline;
 // the object range pins' rebuild the page asks after a take change (md-pick)
 pub mod md_pick;
+// the fix rows (move, copy, remove, rest key, merge) and the key bar's Fill hand-over (tr-ik)
+pub mod fix_rows;

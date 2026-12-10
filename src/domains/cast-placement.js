@@ -1,7 +1,7 @@
 // Pose-mode placement keys in the cast owner (domains/cast.js): the motion owner's "placement" track, published per character like
 // a take (render and gizmo read entry.placementKeys), and a move of a keyed character without a take turned into a placement key
 // at the playhead (motion/placement-keys.js).
-import { samplePlacement } from "../motion/placement-keys.js";
+import { samplePlacement } from "../kernel/motion-kernel.js";
 
 const SPOT = ['x', 'z', 'rot'];
 

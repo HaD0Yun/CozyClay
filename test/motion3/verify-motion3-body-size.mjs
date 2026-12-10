@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { createStudioAppActions } from "../../src/commands/index.js";
 import { lookBody } from "../../src/lowvis/studio/figure.js";
 import { SCENE_OBJECTS, CUP } from "./fixtures/cup-scene.mjs";
-import { takeSource, normalizeTakeSource, compileTakeSource } from "../../src/domains/motion/take-source.js";
+import { takeSource, compileTakeSource } from "../../src/domains/motion/take-source.js"; import { normalizeTakeSource } from "../../src/kernel/motion-kernel.js";
 import { resolveOverShot } from "../../src/commands/shot-held.js";
 import { takeOut } from "../../src/motion3/physics-frames.js";
 
