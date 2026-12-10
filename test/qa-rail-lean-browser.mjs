@@ -15,7 +15,8 @@
 // `QA_URL=http://127.0.0.1:5832/app/ CDP_PORT=9832 node tools/qa-browser.mjs -- node test/qa-rail-lean-browser.mjs`
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Matrix4, Quaternion, Vector3 } from "three";
+import { Matrix4, Quaternion, Vector3 } from "../src/kernel/facts-kernel.js";
+import { propWorldExpression } from "./fixtures/kernel-prop-world.mjs";
 
 const doc = readFileSync(process.env.SEED_DOC || new URL("./fixtures/vintage-car-scene.json", import.meta.url), "utf8");
 const cdpPort = Number(process.env.CDP_PORT || 9832);
@@ -45,7 +46,7 @@ await navigate(`${base.origin}/favicon.ico`);
 await evaluate(`(() => { localStorage.clear(); localStorage.setItem('cozyclay.shell.agent-pane.v1','folded'); localStorage.setItem('cozyclay.locale','en'); localStorage.setItem('cozyclay.project-session.v1', JSON.stringify({ name: 'Rail Lean QA', updatedAt: Date.now() })); localStorage.setItem('cozyclay.scenes.v4', ${JSON.stringify(doc)}); return true; })()`);
 await navigate(`${base.origin}/app/`);
 await waitFor("hook", () => evaluate("Boolean(window.__cozyclay?.sceneObject) && (window.__cozyclay.objects||[]).length > 100"));
-await waitFor("stage", () => evaluate("Boolean(window.__cclayPropWorld?.['cube'] && window.__cclayPropWorld?.['cylinder'])"));
+await waitFor("stage", async () => { const w = await evaluate(propWorldExpression(["cube", "cylinder"])); return Boolean(w.cube && w.cylinder); });
 await sleep(800);
 
 const frameCount = await evaluate("window.__cozyclay.frameCount");
@@ -85,7 +86,7 @@ await update("cube", { path: { ...routePath, marks: [{ t: 0.4, bank: 12, pitch: 
 const subtree = (rows, root) => { const out = new Set(); const grow = (id) => { for (const o of rows) if (o.parent === id && !out.has(o.id)) { out.add(o.id); grow(o.id); } }; grow(root); return out; };
 const rows = await objects();
 const riders = [...subtree(rows, "cube")].filter((id) => !rows.find((o) => o.id === id).path && !rows.find((o) => o.id === id).hidden);
-const worldOf = () => evaluate(`(() => { const w = window.__cclayPropWorld; return Object.fromEntries(${JSON.stringify(["cube", ...riders])}.map((id) => [id, w[id] ? { ...w[id], quat: { ...w[id].quat } } : null])); })()`);
+const worldOf = async () => { const ids = ["cube", ...riders], w = await evaluate(propWorldExpression(ids)); return Object.fromEntries(ids.map((id) => [id, w[id] ?? null])); };
 const M = (r) => new Matrix4().compose(new Vector3(r.x, r.y, r.z), new Quaternion(r.quat.x, r.quat.y, r.quat.z, r.quat.w), new Vector3(1, 1, 1));
 const relativeTo = (world) => { const inv = M(world.cube).invert(); return Object.fromEntries(riders.filter((id) => world[id]).map((id) => [id, new Matrix4().multiplyMatrices(inv, M(world[id]))])); };
 const lastFrame = frameCount - 1;
@@ -101,7 +102,8 @@ for (const frame of samples) {
 for (const frame of samples.slice(1)) {
 	for (const id of Object.keys(relatives[0])) {
 		const a = new Vector3().setFromMatrixPosition(relatives[0][id]); const b = new Vector3().setFromMatrixPosition(relatives[frame][id]);
-		const q = new Quaternion().setFromRotationMatrix(relatives[0][id]).angleTo(new Quaternion().setFromRotationMatrix(relatives[frame][id]));
+		const qa = new Quaternion().setFromRotationMatrix(relatives[0][id]), qb = new Quaternion().setFromRotationMatrix(relatives[frame][id]);
+		const q = 2 * Math.acos(Math.abs(Math.max(-1, Math.min(1, qa.x * qb.x + qa.y * qb.y + qa.z * qb.z + qa.w * qb.w)))); // Quaternion.angleTo
 		const d = Math.max(a.distanceTo(b), q * 0.1);
 		if (d > drift) { drift = d; driftWho = `${id}@${frame}`; }
 	}

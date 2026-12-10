@@ -116,6 +116,24 @@ mod tests {
 	use super::*;
 	use crate::oracle::read_json;
 
+	/// test/bus/verify-light-blocked.mjs on the three.js stage: a glowing record is self-lit, so its meshes cast no
+	/// shadow (a practical light inside a glowing bulb lights the set); a record without a glow casts as drawn.
+	#[test]
+	fn a_glowing_record_casts_no_shadow() {
+		let place = |glow: &str| {
+			let object = cc_doc::json::parse(&format!(r##"{{"id":"ember","renderer":"sphere","height":1,"footprint":{{"width":1,"depth":1}},"glow":{glow}}}"##)).unwrap();
+			let mut graph = Graph::new();
+			let gid = graph.add(Graph::ROOT, Node::group());
+			let geo = graph.geometry(Geometry::default());
+			let mesh = graph.add(gid, Node::item("Mesh", geo, vec![Mat::new("MeshStandardMaterial", "", vec![])]).shadows(true, true));
+			let rebuilt = graph.add(gid, Node::item("Mesh", geo, vec![Mat::new("MeshStandardMaterial", "", vec![])]).shadows(true, false));
+			place_object_glow(&mut graph, gid, &object, 0.0);
+			(graph.nodes[mesh].cast_shadow, graph.nodes[rebuilt].cast_shadow, graph.nodes[gid].children.len())
+		};
+		assert_eq!(place(r##"{"color":"#ff9a3c","intensity":6,"halo":1.5}"##), (false, false, 3), "glowing: no mesh casts, and the halo is added");
+		assert_eq!(place("null"), (true, true, 2), "without a glow every mesh casts again");
+	}
+
 	/// Seeded glows (tools/glow-ref.mjs: the JS placeObjectGlow on a group holding a mesh, a line and a gizmo-layer
 	/// mesh, at a scale): the halo's local transform, visibility, colour and the meshes' shadows.
 	///   CC_VIEW_GLOW_REF=<notes>/glow-ref.json cargo test -j 2 -p cc-view --lib object_glow -- --nocapture

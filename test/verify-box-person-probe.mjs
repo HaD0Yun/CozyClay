@@ -1,17 +1,16 @@
-// Box previs: the Studio's view of the drawn set (src/box-person-probe.js setView) over a three.js scene as props.jsx
-// draws it: a group per object (userData.sceneObjectId) holding its meshes. A column answers the solid each mesh fills,
+// Box previs: the Studio's view of the drawn set (src/box-person-probe.js setView) over a scene as props.jsx draws it
+// (test/fixtures/plain-scene.mjs: boxes that answer rays as three's Mesh.raycast does): a group per object
+// (userData.sceneObjectId) holding its meshes. A column answers the solid each mesh fills,
 // a level ray what it meets, front the object's local +z; the records correct an object this same call moved or removed,
 // which the stage draws only at the next render.
 import assert from "node:assert/strict";
-import * as THREE from "three";
+import { Node, boxMesh, group } from "./fixtures/plain-scene.mjs";
 import { installBoxPersonProbe, setView } from "../src/box-person-probe.js";
 
-const material = new THREE.MeshBasicMaterial();
-const box = (size, at) => { const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material); mesh.position.set(...at); return mesh; };
-const scene = new THREE.Scene();
+const box = (size, at) => boxMesh(size, at);
+const scene = new Node();
 // a chair at the origin: seat 0.5 x 0.06 x 0.5 at 0.40-0.46, its back on its -z side up to 0.95
-const chair = new THREE.Group();
-chair.userData.sceneObjectId = "chair";
+const chair = group({ sceneObjectId: "chair" });
 chair.add(box([0.5, 0.06, 0.5], [0, 0.43, 0]), box([0.5, 0.49, 0.05], [0, 0.705, -0.275]));
 scene.add(chair);
 // a character's body is not an object of the set

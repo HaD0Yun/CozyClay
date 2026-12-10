@@ -5,10 +5,10 @@
 // at a character that left the cast, and receipt lines that never cut an id.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import * as THREE from "three";
+import { PerspectiveCamera, Quaternion } from "../../src/kernel/facts-kernel.js";
 import { normalizeObjectLight, withShadowCapWarnings } from "../../src/object-look.js";
 import { createSceneObject } from "../../src/kernel/doc-store.js";
-import { aimAtFor, placeObjectLook } from "../fixtures/light-place-three.mjs";
+import { Node, boxMesh, group, recordLight, stageKey as keyLight, unplacedLight } from "../fixtures/plain-scene.mjs";
 import { stageLightFacts } from "../../src/stage-light-facts.js";
 import { lightingChecks } from "../../src/studio-lighting-check.js";
 import { setStageScene } from "../../src/stage-scene-ref.js";
@@ -23,62 +23,32 @@ const test = (name, run) => {
 const BODY = [[0, 0.1, 0], [0, 0.5, 0], [0, 0.9, 0], [0, 1.3, 0], [0, 1.7, 0], [0.25, 1.3, 0], [-0.25, 1.3, 0]];
 const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [3, 5], [3, 6]];
 const bounds = { min: { x: -0.2, y: 0, z: -0.2 }, max: { x: 0.2, y: 1.8, z: 0.2 }, points: BODY.map(([x, y, z]) => ({ x, y, z })), bones: BONES };
-function stageKey(scene, at) {
-	const key = new THREE.DirectionalLight();
-	key.position.set(at.x, at.y, at.z);
-	key.castShadow = true;
-	Object.assign(key.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 0.5, far: 60 });
-	key.shadow.camera.updateProjectionMatrix();
-	scene.add(key);
-	return key;
-}
+const stageKey = (scene, at) => { const key = keyLight(at); scene.add(key); return key; };
 function stage({ key = { x: 6, y: 9, z: 4 }, look = null } = {}) {
-	const scene = new THREE.Scene(), hero = new THREE.Group();
-	hero.userData.characterPick = "hero";
-	const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.8), new THREE.MeshStandardMaterial());
-	body.position.y = 0.9;
+	const scene = new Node(), hero = group({ characterPick: "hero" });
+	// the body: a 0.4 m box up 1.8 m (its own rays are never cast: a subject's own meshes neither shade nor hide it)
+	const body = boxMesh([0.4, 1.8, 0.4], [0, 0.9, 0]);
 	body.castShadow = body.receiveShadow = true;
 	hero.add(body);
 	scene.add(hero);
 	if (key) stageKey(scene, key);
 	if (look) scene.userData.finishLook = look;
-	scene.updateMatrixWorld(true);
+	scene.updateMatrixWorld();
 	return scene;
-}
-/** A light record's group as SceneObject mounts it (scene-lights.jsx makeLight). */
-function lightGroup(object) {
-	const group = new THREE.Group();
-	group.position.set(object.x, object.y, object.z);
-	group.userData.sceneObjectId = object.id;
-	const light = object.light.type === "spot" ? new THREE.SpotLight() : object.light.type === "directional" ? new THREE.DirectionalLight() : new THREE.PointLight();
-	light.position.set(0, 0, 0);
-	if (!light.isDirectionalLight) light.decay = 2;
-	light.castShadow = object.light.shadow;
-	light.userData.sceneLight = true;
-	light.shadow.camera.near = 0.03;
-	group.add(light);
-	return group;
 }
 function addLight(scene, id, type, at, fields = {}, aim = null) {
 	const record = { ...createSceneObject(`${type}-light`, []), id, ...at };
 	record.light = normalizeObjectLight({ ...record.light, ...fields, aim });
-	const group = lightGroup(record);
-	scene.add(group);
-	scene.updateMatrixWorld(true);
-	placeObjectLook(group, record, 0, null);
+	scene.add(recordLight(record));
 	return record;
 }
 function addBox(scene, id, min, max) {
-	const box = new THREE.Mesh(new THREE.BoxGeometry(max[0] - min[0], max[1] - min[1], max[2] - min[2]), new THREE.MeshStandardMaterial());
-	box.position.set((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+	const box = boxMesh([max[0] - min[0], max[1] - min[1], max[2] - min[2]], [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2]);
 	box.castShadow = true;
-	const group = new THREE.Group();
-	group.userData.sceneObjectId = id;
-	group.add(box);
-	scene.add(group);
-	scene.updateMatrixWorld(true);
+	scene.add(group({ sceneObjectId: id }).add(box));
+	scene.updateMatrixWorld();
 }
-const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.01, 1000);
+const camera = new PerspectiveCamera(40, 16 / 9, 0.01, 1000);
 camera.position.set(0, 1.2, 5);
 camera.lookAt(0, 1, 0);
 camera.updateMatrixWorld(true);
@@ -123,10 +93,7 @@ test("the key is the stage's own shadow-casting directional light, wherever it s
 	// the stage's light 3 m off stage.keyLight, a second one further off, and a record's directional light not placed yet
 	const scene = stage({ key: { x: 6, y: 12, z: 4 } });
 	stageKey(scene, { x: -20, y: 9, z: 4 });
-	const unplaced = lightGroup({ ...createSceneObject("directional-light", []), id: "new", x: 6, y: 9, z: 4 });
-	delete unplaced.userData.sceneObjectId;
-	scene.add(unplaced);
-	scene.updateMatrixWorld(true);
+	scene.add(unplacedLight({ x: 6, y: 9, z: 4 }));
 	const out = facts(scene, [{ id: "new", renderer: "light" }]);
 	assert.deepEqual(out.subjects.hero.lights.map((r) => r.id), ["key"]);
 	assert.equal(row(out, "key").side, "side-right-above", "the nearer of the two stage lights, read where it stands");
@@ -201,12 +168,12 @@ test("the facts are read while the scene stands as the frame drew it, through th
 	// The port poses the scene for the frame, draws, lets the check look, then puts the editor's own state back: here
 	// the editor shows the lamp parked far away, the frame has it beside the subject.
 	const scene = stage({ key: null }), lamp = addLight(scene, "lamp", "point", { x: 30, y: 1, z: 0 }, { intensity: 50, range: 0 });
-	const group = scene.children.find((node) => node.userData.sceneObjectId === "lamp");
+	const light = scene.children.find((node) => node.userData.sceneObjectId === "lamp"), place = (x) => { light.matrixWorld.elements[12] = x; };
 	const state = { frame: 0, camera: { position: { x: 0, y: 1.2, z: 5 }, lookAt: { x: 0, y: 1, z: 0 }, focalMm: 35 }, filmback: { sensorId: "super35" }, characters: [{ id: "hero", x: 0, z: 0 }], objects: [lamp], stage: {} };
 	const drawnBy = (shotCamera) => (frame, inspect) => {
-		group.position.set(2, 1, 0); scene.updateMatrixWorld(true);
+		place(2);
 		inspect?.({ ...image, camera: shotCamera });
-		group.position.set(30, 1, 0); scene.updateMatrixWorld(true);
+		place(30);
 		return image;
 	};
 	setStageScene(scene);
@@ -217,11 +184,11 @@ test("the facts are read while the scene stands as the frame drew it, through th
 		assert.equal(after.distanceM, 30, "a port that does not let the check look is read right after the frame");
 		// the camera rolled half a turn about its lens axis: the frame shows the lamp on the left
 		const rolled = camera.clone();
-		rolled.rotateZ(Math.PI);
+		rolled.quaternion.multiply(new Quaternion(0, 0, Math.sin(Math.PI / 2), Math.cos(Math.PI / 2))); // Object3D.rotateZ(PI)
 		rolled.updateMatrixWorld(true);
 		assert.equal((await lightingChecks([], state, { shotFrame: drawnBy(rolled), bounds: () => bounds })).subjects[0].lights[0].side, "side-left");
 		// a body the scene cannot be read through: the exposure numbers stay, the rows are left out, and the answer says why
-		const broken = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+		const broken = boxMesh([1, 1, 1]);
 		broken.castShadow = true;
 		broken.raycast = () => { throw new Error("no ray through this one"); };
 		scene.add(broken);
@@ -240,16 +207,8 @@ test("an aim switches between a followed id and a point in one set", () => {
 	assert.deepEqual(normalizeObjectLight({ aim: { id: "hero" } }).aim, { id: "hero" });
 });
 
-test("a light does not aim at a character that left the cast, though its rig is still held", () => {
-	const hips = new THREE.Matrix4().makeTranslation(2, 1, 0), attachFrameRef = { current: (id, bone, out) => (id === "gone" || id === "hero" ? out.copy(hips) : null) };
-	const out = new THREE.Vector3();
-	assert.deepEqual(aimAtFor({ current: new Map() }, { current: new Map() }, attachFrameRef, [{ id: "hero" }])("hero", out)?.toArray(), [2, 1, 0]);
-	assert.equal(aimAtFor({ current: new Map() }, { current: new Map() }, attachFrameRef, [{ id: "hero" }])("gone", out), null);
-	assert.deepEqual(aimAtFor({ current: new Map() }, { current: new Map() }, attachFrameRef)("gone", out)?.toArray(), [2, 1, 0], "a set that is not given the cast resolves as before");
-	// a record wins over a character of the same id, and needs no cast
-	const world = new THREE.Matrix4().makeTranslation(-1, 0, 3), registry = { current: new Map([["crate", { world: (m) => m.copy(world) }]]) };
-	assert.deepEqual(aimAtFor(registry, { current: new Map([["crate", { height: 2 }]]) }, attachFrameRef, [])("crate", out)?.toArray(), [-1, 1, 3]);
-});
+// An aim at a character that left the cast, though its rig is still held, and an aim at a record (its middle) are the
+// kernel's place pass: cc-view props.rs set_props, tested beside it.
 
 test("the shadow-cap receipt never cuts an id", () => {
 	const lights = (ids) => ids.map((id) => ({ id, renderer: "light", light: { shadow: true } }));

@@ -15,7 +15,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { Euler, Matrix4, Quaternion, Vector3 } from "three";
+import { Euler, Matrix4, Quaternion, Vector3 } from "../src/kernel/facts-kernel.js";
+import { propWorldExpression } from "./fixtures/kernel-prop-world.mjs";
 import { objectTransformAt } from "../src/object-path.js";
 
 const seedPath = process.env.SEED_DOC || fileURLToPath(new URL("./fixtures/vintage-car-scenes.json", import.meta.url));
@@ -52,7 +53,7 @@ await navigate(`${base.origin}/favicon.ico`);
 await evaluate(`(() => { localStorage.clear(); localStorage.setItem('cozyclay.shell.agent-pane.v1','folded'); localStorage.setItem('cozyclay.locale','en'); localStorage.setItem('cozyclay.project-session.v1', JSON.stringify({ name: 'Rail reach QA', updatedAt: Date.now() })); localStorage.setItem('cozyclay.scenes.v4', ${JSON.stringify(doc)}); return true; })()`);
 await navigate(`${base.origin}/app/`);
 await waitFor("hooks", () => evaluate("Boolean(window.__cozyclay?.sceneObject) && (window.__cozyclay.objects || []).length > 100"));
-await waitFor("stage", () => evaluate("Boolean(window.__cclayPropWorld?.['empty'] && window.__cclayPropWorld?.['cube'])"));
+await waitFor("stage", async () => { const w = await evaluate(propWorldExpression(["empty", "cube"])); return Boolean(w.empty && w.cube); });
 await sleep(800);
 
 const authored = await evaluate(`(() => { const o = Object.fromEntries(window.__cozyclay.objects.map((e) => [e.id, e])); return { empty: o.empty, cube: o.cube, frameCount: window.__cozyclay.frameCount }; })()`);
@@ -61,7 +62,7 @@ assert.equal(authored.empty.path, null, "the Empty owns no route");
 assert.ok(authored.cube.path?.points?.length > 2 && authored.cube.parent === "empty", "the Chassis owns the route under the Empty");
 const take = { frameCount: authored.frameCount, fps: 24 };
 
-const world = (id) => evaluate(`window.__cclayPropWorld[${JSON.stringify(id)}]`);
+const world = async (id) => (await evaluate(propWorldExpression([id])))[id];
 const seek = async (frame) => { await evaluate(`window.__cozyclay.scrub(${frame})`); await sleep(600); };
 const hooks = () => evaluate(`(() => { const h = window.__cozyclay; return { enabled: h.pathHandlesEnabled, ownerId: h.objectPathOwnerId, marks: h.objectPath?.marks ?? null, pointCount: h.objectPath?.points?.length ?? 0, markIndex: h.pathPointIndex }; })()`);
 const selectedRow = () => evaluate(`document.querySelector('[data-node-id][aria-selected="true"]')?.getAttribute('data-node-id') ?? null`);

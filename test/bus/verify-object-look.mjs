@@ -11,9 +11,6 @@ import { createSceneObject, normalizeSceneObject, updateSceneObject, objectPatch
 import { STUDIO_PATCH_SET_SCHEMAS, validateStudioSchema } from "../../src/studio-agent-protocol.js";
 import { studioObjectCatalogue } from "../../src/studio-agent-commands.js";
 import { elementByPath } from "../../src/studio-elements.js";
-import * as THREE from "three";
-import { placeObjectLook } from "../fixtures/light-place-three.mjs";
-import { LIGHT_INTENSITY_SCALE } from "../../src/object-look.js";
 
 const tests = [];
 const test = (name, run) => tests.push([name, run]);
@@ -153,75 +150,8 @@ test("at most four practical lights cast shadows; the rest are reported", () => 
 	assert.equal(withShadowCapWarnings(untouched, objects), untouched, "an edit that does not touch a capped light carries no warning");
 });
 
-/** A SceneObject's group as the place pass sees it: the record's content plus,
- * for a light, the three.js light the component mounts. */
-function stageGroup(object) {
-	const group = new THREE.Group();
-	group.position.set(object.x, object.y, object.z);
-	group.scale.set(object.scaleX, object.scaleY, object.scaleZ);
-	if (object.light) {
-		const light = object.light.type === "spot" ? new THREE.SpotLight() : new THREE.PointLight();
-		light.position.set(0, 0, 0);
-		light.userData.sceneLight = true;
-		group.add(light);
-	} else group.add(new THREE.Mesh(new THREE.SphereGeometry(0.5), new THREE.MeshStandardMaterial({ color: "#8a5a44" })));
-	return group;
-}
-const lightOf = (group) => group.children.find((child) => child.isLight);
-const haloOf = (group) => group.children.find((child) => child.userData.glowHalo);
-const meshOf = (group) => group.children.find((child) => child.isMesh);
-
-test("the place pass follows the take: level scales light, glow and halo; no level is 1", () => {
-	const lvl = new Float32Array([1, 0.5, 0, 2]);
-	const lamp = { ...createSceneObject("point-light", []), light: normalizeObjectLight({ intensity: 4, color: "#ff8800" }) };
-	const ember = { ...createSceneObject("sphere", []), id: "ember", scaleX: 0.01, scaleY: 0.01, scaleZ: 0.01, glow: normalizeObjectGlow({ color: "#ff4a1a", intensity: 6, halo: 3 }) };
-	const take = { fps: 24, objectTracks: new Map([[lamp.id, { frameCount: 4, lvl }], [ember.id, { frameCount: 4, lvl }]]) };
-	const lampGroup = stageGroup(lamp), emberGroup = stageGroup(ember);
-	const sample = (frame) => {
-		placeObjectLook(lampGroup, lamp, frame, take);
-		placeObjectLook(emberGroup, ember, frame, take);
-		return { light: lightOf(lampGroup).intensity, emissive: meshOf(emberGroup).material.emissiveIntensity, halo: haloOf(emberGroup).scale.x, haloShown: haloOf(emberGroup).visible };
-	};
-	const full = sample(0), half = sample(1), none = sample(2), double = sample(3);
-	assert.equal(full.light, 4 * LIGHT_INTENSITY_SCALE);
-	assert.equal(lightOf(lampGroup).decay, 2, "physical falloff");
-	assert.equal(full.emissive, 6);
-	assert.ok(Math.abs(full.halo - 2 * 0.005 * 3 / 0.01) < 1e-9, `halo is 3 x the 5 mm radius: ${full.halo}`);
-	assert.deepEqual([half.light, half.emissive, half.halo], [full.light / 2, full.emissive / 2, full.halo / 2]);
-	assert.deepEqual([none.light, none.emissive, none.haloShown], [0, 0, false], "level 0 is dark");
-	assert.deepEqual([double.light, double.emissive, double.halo], [full.light * 2, full.emissive * 2, full.halo * 2]);
-	assert.deepEqual(sample(0), full, "back to frame 0 gives frame 0 again");
-	assert.deepEqual(sample(1), half, "any order, same frame, same look");
-	placeObjectLook(emberGroup, ember, 0, null);
-	assert.equal(meshOf(emberGroup).material.emissiveIntensity, 6, "without a take the level is 1");
-	const color = meshOf(emberGroup).material.emissive.getHexString();
-	assert.equal(color, new THREE.Color("#ff4a1a").getHexString());
-	placeObjectLook(emberGroup, { ...ember, glow: undefined }, 0, null);
-	assert.equal(haloOf(emberGroup), undefined, "removing the glow drops the halo");
-	assert.equal(meshOf(emberGroup).material.emissive.getHex(), 0, "and restores the material's own emissive");
-	assert.equal(meshOf(emberGroup).material.emissiveIntensity, 1);
-});
-
-test("a flickering light flickers by frame; a spot aims at its point or hangs down", () => {
-	const flame = { ...createSceneObject("point-light", []), light: normalizeObjectLight({ intensity: 0.45, flicker: 0.6 }) };
-	const group = stageGroup(flame);
-	const values = [0, 1, 2, 3, 4, 5].map((frame) => { placeObjectLook(group, flame, frame, null); return lightOf(group).intensity; });
-	assert.ok(new Set(values).size > 3, `the flame wavers: ${values}`);
-	placeObjectLook(group, flame, 3, null);
-	assert.equal(lightOf(group).intensity, values[3], "frame 3 is frame 3 whenever it is drawn");
-	const lamp = { ...createSceneObject("spot-light", []), x: 2, y: 4, z: 1 };
-	const spotGroup = stageGroup(lamp);
-	placeObjectLook(spotGroup, lamp, 0, null);
-	const target = lightOf(spotGroup).target.getWorldPosition(new THREE.Vector3());
-	assert.deepEqual(target.toArray().map((value) => Math.round(value * 1000) / 1000), [2, 3, 1], "aim null points down the record's -Y");
-	const aimed = { ...lamp, light: { ...lamp.light, aim: { x: 2, y: 0, z: 5 } } };
-	placeObjectLook(spotGroup, aimed, 0, null);
-	const direction = lightOf(spotGroup).target.getWorldPosition(new THREE.Vector3()).sub(new THREE.Vector3(2, 4, 1)).normalize();
-	const expected = new THREE.Vector3(0, -4, 4).normalize();
-	assert.ok(direction.distanceTo(expected) < 1e-6, "an aim point turns the cone toward it");
-	assert.ok(Math.abs(lightOf(spotGroup).angle - (30 * Math.PI) / 180) < 1e-12);
-});
-
+// The place pass (the take's level scales a light, its glow and halo; a light flickers by frame; a spot aims at its point
+// or hangs down) is the kernel's: cc-gpu lights.rs object_light_rec and glow.rs glow_plan, tested beside them.
 
 let failures = 0;
 for (const [name, run] of tests) {

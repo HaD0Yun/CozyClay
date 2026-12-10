@@ -5,7 +5,6 @@
 //   compile of its spec, which has no keys and drew a figure standing at the origin.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import * as THREE from "three";
 import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
 import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";
 import { placedTake, rawCompile } from "../../src/motion-v4/track/literal.js";
