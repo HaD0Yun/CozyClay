@@ -144,3 +144,16 @@ cc-measure `page_rig::attach_frame_in`), as the JS's carrier group did; before, 
 
 Tests: `cargo test -p cc-view --lib object_path speed_envelope camera_follow waypoints carrier`,
 `-p cc-viewport --lib page_math`.
+
+## Lane shots: the shot words, the route sketch and the Top View
+
+- `crates/cc-viewport/src/shots.rs`: `shot.derive`, `shot.slate`, `shot.prompt` (cc-view camera/shot.rs, the port of
+  src/shot.js: deriveShot, slateLine, composePrompt), `sketch.route`, `sketch.walk`, `sketch.simplify`
+  (route_sketch.rs, the port of the deleted src/route-sketch.js), and two plain exports of web.rs: `shot_lens` (the
+  lens arithmetic of src/shot.js, numbers in and out so NaN and Infinity pass) and `plan_picture` (the Top View of
+  App.jsx capturePlanPng, tool_picture/plan_diagram.rs drawn on the CPU; the deleted src/plan-diagram.js drew it on
+  the browser's canvas).
+- Page glue: `src/shot.js` (the word tables stay data; every function is a kernel call), `src/kernel/page-math.js`
+  (`routeFromStroke`, `walkWaypoints`, `simplifySketchStroke`), `src/kernel/plan-picture.js`.
+- `crates/cc-viewport/tools/viewport-sheet.mjs` keeps only its `sheet` mode over saved outputs: the `capture` mode and
+  `tools/oracle/screen/page.js` (its readers of the three.js viewport) are deleted with the three.js viewport.

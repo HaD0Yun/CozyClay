@@ -83,3 +83,6 @@ pub mod sculpt;
 // verify_result's contact and closeup sheets, and picture cutouts with their editor (lane rest)
 pub mod contact_sheet;
 pub mod matte;
+// lane shots: the shot words, the route sketch and the Top View picture (src/shot.js, src/kernel/page-math.js, src/kernel/plan-picture.js)
+pub mod route_sketch;
+pub mod shots;

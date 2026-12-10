@@ -61,7 +61,7 @@ import { createStudioAppBinding } from "./studio-app-binding.js";
 import { AppContext, createAppContext } from "./app-context.js";
 
 import { loadAutoColor } from "./auto-color.js";
-import { drawPlanDiagram } from "./plan-diagram.js"; import { planZoomLabel } from "./kernel/camera-kernel.js";
+import { planPictureRgba } from "./kernel/plan-picture.js"; import { planZoomLabel } from "./kernel/camera-kernel.js";
 import { placementAt } from "./kernel/camera-kernel.js";
 import { readStoredGridView, writeStoredGridView } from "./grid-view.js";
 
@@ -2291,7 +2291,7 @@ export default function App() {
 				};
 			},
 			// The Top View as the agent's plan picture: a 2D diagram of the cast,
-			// footprints and every shot camera drawn from state (src/plan-diagram.js).
+			// footprints and every shot camera the kernel draws from state (src/kernel/plan-picture.js).
 			capture_plan_png: (args = {}) => appContext.live.state.capturePlanPng(requestedCaptureOutput(args) ?? undefined),
 	};
 	// A box project's scene truth is the scene kernel (src/kernel/box-kernel.js, loaded only for this form): it owns the
@@ -3558,16 +3558,18 @@ export default function App() {
 			: null;
 	}
 
-	/** The Top View as a PNG: a 2D data diagram drawn from editor state by
-	    src/plan-diagram.js (grid, footprints, cast, every shot camera, the current
-	    shot's action line and blocked sight lines). No render is involved. */
+	/** The Top View as a PNG: a 2D data diagram the kernel draws from editor state
+	    (src/kernel/plan-picture.js: grid, footprints, cast, every shot camera, the
+	    current shot's action line and blocked sight lines). No render is involved. */
 	function capturePlanPng(output = { width: 1280, height: 720 }) {
 		const live = appContext.live.state, s = readStudioState();
+		const camera = s.camera ? { position: s.camera.position, lookAt: s.camera.lookAt } : null;
+		const rgba = planPictureRgba({ frame: s.view.frame, frameCount: s.frameCount, objects: s.objects, characters: s.characters, shots: s.shots, camera,
+			width: output.width, height: output.height, currentShotId: live.activeShotId ?? null, aspect: shotOutput.width / shotOutput.height, figure: FIGURE ?? "block" });
 		const canvas = document.createElement("canvas");
 		canvas.width = output.width;
 		canvas.height = output.height;
-		drawPlanDiagram(canvas.getContext("2d"), { frame: s.view.frame, frameCount: s.frameCount, objects: s.objects, characters: s.characters, shotDocument: { shots: s.shots }, camera: s.camera },
-			{ width: output.width, height: output.height, ports: { bounds: studioBounds }, currentShotId: live.activeShotId, aspect: shotOutput.width / shotOutput.height });
+		canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.length), output.width, output.height), 0, 0);
 		return { dataUrl: canvas.toDataURL("image/png"), width: output.width, height: output.height, frame: live.timeline.currentFrame, shotId: live.activeShotId };
 	}
 

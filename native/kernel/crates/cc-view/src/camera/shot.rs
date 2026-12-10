@@ -147,9 +147,190 @@ pub fn slate_line(shot: &DerivedShot) -> String {
 	[shot.size_label.clone(), shot.view_short.clone(), shot.level_label.clone(), format!("{}mm", super::cuts::js_number_text(shot.focal_mm))].iter().map(|p| p.to_uppercase()).collect::<Vec<_>>().join(" · ")
 }
 
-/// JS `composePrompt`.
-pub fn compose_prompt(_args: &[Value]) -> Value {
-	todo!("screen-camera: src/shot.js composePrompt")
+/// JS `slateLine(shot)` over the JS object a caller holds (`sizeLabel`, `viewShort`, `levelLabel`, `focalMm`).
+pub fn slate_line_of(shot: &Value) -> String {
+	[js_text(shot.get("sizeLabel")), js_text(shot.get("viewShort")), js_text(shot.get("levelLabel")), format!("{}mm", js_text(shot.get("focalMm")))]
+		.iter()
+		.map(|p| p.to_uppercase())
+		.collect::<Vec<_>>()
+		.join(" · ")
+}
+
+/// JS truthiness of a value read from an object (missing is `undefined`).
+fn truthy(v: Option<&Value>) -> bool {
+	match v {
+		None | Some(Value::Null) => false,
+		Some(Value::Bool(b)) => *b,
+		Some(Value::Num(n)) => *n != 0.0 && !n.is_nan(),
+		Some(Value::Str(s)) => !s.is_empty(),
+		Some(_) => true,
+	}
+}
+
+/// JS `${value}` of a value read from an object.
+fn js_text(v: Option<&Value>) -> String {
+	match v {
+		None => "undefined".into(),
+		Some(Value::Null) => "null".into(),
+		Some(Value::Bool(b)) => b.to_string(),
+		Some(Value::Num(n)) => super::cuts::js_number_text(*n),
+		Some(Value::Str(s)) => s.clone(),
+		Some(Value::Arr(a)) => a.iter().map(|x| if x.is_null() { String::new() } else { js_text(Some(x)) }).collect::<Vec<_>>().join(","),
+		Some(Value::Obj(_)) => "[object Object]".into(),
+	}
+}
+
+/// The characters JS `trim` removes: its white space and line terminators (Rust's set without U+0085, plus U+FEFF).
+fn js_space(c: char) -> bool {
+	(c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
+}
+
+/// `value?.trim()` of a text: the trimmed text, None for anything that is not a text (JS whitespace set).
+fn trimmed(v: Option<&Value>) -> Option<&str> {
+	v.and_then(Value::as_str).map(|s| s.trim_matches(|c: char| js_space(c)))
+}
+
+/// The subject count spelled out up to ten ("Two subjects."), then written in digits (JS `COUNT_WORDS`).
+const COUNT_WORDS: [&str; 11] = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+/// JS `SHOT_ASPECT_PIXELS`: what the prompt says for an output whose preset label is not a ratio.
+fn shot_aspect_pixels(aspect: &str) -> Option<&'static str> {
+	(aspect == "fal 480P").then_some("832x480")
+}
+
+/// `/^\d+(\.\d+)?:\d+$/`.
+fn is_ratio(text: &str) -> bool {
+	let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+	let Some((left, right)) = text.split_once(':') else { return false };
+	let left_ok = match left.split_once('.') {
+		Some((whole, part)) => digits(whole) && digits(part),
+		None => digits(left),
+	};
+	left_ok && digits(right)
+}
+
+/// The first character upper-cased (`s[0].toUpperCase() + s.slice(1)`).
+fn capitalized(s: &str) -> String {
+	let mut chars = s.chars();
+	match chars.next() {
+		Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+		None => "undefined".into(),
+	}
+}
+
+/// JS `composePrompt({ mode, model, shot, subjects, environment, style, cameraMove, customMove, hasCharSheet,
+/// hasEnvSheet, aspect })`: the final prompt. `args` is the JS argument object; `model` and `shot` are read as the
+/// JS reads them (`model.numericLens`, `model.flavor`, `model.audio`, `model.capabilities.audio`; `shot.focalMm`,
+/// `shot.sizeLabel`, `shot.levelPhrase`, `shot.viewPhrase`, `shot.sizeContext`).
+pub fn compose_prompt(args: &Value) -> String {
+	let get = |key: &str| args.get(key).filter(|v| !v.is_null());
+	let video = get("mode").and_then(Value::as_str) == Some("video");
+	let model = get("model");
+	let model_field = |key: &str| model.and_then(|m| m.get(key));
+	let shot = args.get("shot").cloned().unwrap_or(Value::Null);
+	let sf = |key: &str| js_text(shot.get(key));
+	let lens = if truthy(model_field("numericLens")) { format!("{}mm lens at f/2.2", sf("focalMm")) } else { format!("{}mm lens", sf("focalMm")) };
+	let opening = if video {
+		format!("Cinematic {} at {lens}, {}, {}.", sf("sizeLabel"), sf("levelPhrase"), sf("viewPhrase"))
+	} else {
+		format!("Photorealistic cinematic film still, {} at {lens}, {}, {}.", sf("sizeLabel"), sf("levelPhrase"), sf("viewPhrase"))
+	};
+	let with_pose = |entry: &Value| {
+		if truthy(entry.get("posePhrase")) {
+			format!("{}, {}", js_text(entry.get("description")), js_text(entry.get("posePhrase")))
+		} else {
+			js_text(entry.get("description"))
+		}
+	};
+	// An empty list is never sent by a caller; it reads as one neutral subject.
+	let given = get("subjects").and_then(Value::as_arr).unwrap_or(&[]);
+	let neutral = [Value::obj(vec![("description", Value::str("a person")), ("posePhrase", Value::str(""))])];
+	let cast: &[Value] = if given.is_empty() { &neutral } else { given };
+	let cast_line = if truthy(get("hasCharSheet")) {
+		if cast.len() == 1 {
+			"The subject is the character from the attached character sheet, exactly matching the body pose and placement shown in the blocking frame.".to_string()
+		} else {
+			format!("{} subjects are the characters from the attached character sheet. Each one exactly matches their own body pose and placement shown in the blocking frame.", if cast.len() == 2 { "Both" } else { "All" })
+		}
+	} else if cast.len() == 1 {
+		format!("Subject: {}, exactly matching the body pose and placement shown in the blocking frame.", with_pose(&cast[0]))
+	} else {
+		let listed = cast.iter().enumerate().map(|(i, entry)| format!("Subject {}: {}.", i + 1, with_pose(entry))).collect::<Vec<_>>().join(" ");
+		let count = COUNT_WORDS.get(cast.len()).map_or_else(|| cast.len().to_string(), |w| w.to_string());
+		format!("{count} subjects. {listed} Each subject exactly matches their own body pose and placement shown in the blocking frame.")
+	};
+	// An empty environment or style leaves its words out instead of inventing some.
+	let place = if truthy(get("hasEnvSheet")) {
+		Some("The setting is the location from the attached environment sheet.".to_string())
+	} else if trimmed(get("environment")).is_some_and(|t| !t.is_empty()) {
+		Some(format!("Environment: {}.", js_text(get("environment"))))
+	} else {
+		None
+	};
+	let look = if trimmed(get("style")).is_some_and(|t| !t.is_empty()) {
+		format!("{}, {}.", js_text(get("style")), sf("sizeContext"))
+	} else {
+		format!("{}.", capitalized(shot.get("sizeContext").and_then(Value::as_str).unwrap_or("")))
+	};
+	// cameraMove defaults to the first move only when it is not given (a JS default parameter)
+	let camera_move = match args.get("cameraMove") {
+		None => "Static / locked-off".to_string(),
+		some => js_text(some),
+	};
+	let custom = args.get("customMove").and_then(Value::as_str).unwrap_or("");
+	let movement = if camera_move == CUSTOM_MOVE_TEXT {
+		let t = custom.trim_matches(|c: char| js_space(c));
+		if t.is_empty() { "static, locked-off shot".to_string() } else { t.to_string() }
+	} else {
+		camera_move.to_lowercase()
+	};
+	let guide = "Use the attached blocking frame ONLY as a camera and staging guide — it fixes the exact framing, this camera angle, the lens, and the subject placement. Its floor grid is a measuring aid that encodes distance and scale: read the subject's depth and size from it, but do NOT draw the grid itself. Replace the entire setting with the described environment and render real people; do NOT reproduce its grey mannequins, grey box set, measurement grid, or flat lighting.";
+	let flavor = model_field("flavor").filter(|f| truthy(Some(f))).map(|f| js_text(Some(f)));
+	let audio = video && (truthy(model_field("audio")) || truthy(model_field("capabilities").and_then(|c| c.get("audio"))));
+	let aspect = match get("aspect") {
+		None => String::new(),
+		some => js_text(some),
+	};
+	let aspect_part = if is_ratio(&aspect) {
+		Some(format!("{aspect}."))
+	} else {
+		shot_aspect_pixels(&aspect).map(|p| format!("{p}."))
+	};
+	let parts = [
+		Some(opening),
+		Some(cast_line),
+		place,
+		Some(look),
+		video.then(|| format!("Camera move: {movement}.")),
+		Some(guide.to_string()),
+		flavor,
+		audio.then(|| "Include natural ambient sound.".to_string()),
+		aspect_part,
+	];
+	parts.into_iter().flatten().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+/// JS `CUSTOM_MOVE`.
+pub const CUSTOM_MOVE_TEXT: &str = "Custom…";
+
+/// A `deriveShot` answer as the JS object (its keys).
+pub fn derived_value(shot: &DerivedShot) -> Value {
+	let n = Value::Num;
+	Value::obj(vec![
+		("sizeLabel", Value::str(&shot.size_label)),
+		("sizeContext", Value::str(&shot.size_context)),
+		("levelLabel", Value::str(&shot.level_label)),
+		("levelPhrase", Value::str(&shot.level_phrase)),
+		("viewShort", Value::str(&shot.view_short)),
+		("viewPhrase", Value::str(&shot.view_phrase)),
+		("focalMm", n(shot.focal_mm)),
+		("exactFocalMm", n(shot.exact_focal_mm)),
+		("sensorId", Value::str(&shot.sensor_id)),
+		("usedSensorHeightMm", n(shot.used_sensor_height_mm)),
+		("distance", n(shot.distance)),
+		("screenFraction", n(shot.screen_fraction)),
+		("elevationDeg", n(shot.elevation_deg)),
+	])
 }
 
 /// JS `SUBJECT_HEIGHT_M`.
@@ -213,4 +394,42 @@ pub fn custom_move() -> Value {
 #[allow(non_snake_case)]
 pub fn camera_moves() -> Value {
 	todo!("screen-camera: src/shot.js CAMERA_MOVES")
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// Cases the JS answered (src/shot.js run once in Node): a derived shot, its slate and five prompts.
+	const CASES: &str = include_str!("shot_cases.json");
+
+	#[test]
+	fn the_prompts_and_the_slate_are_the_js_ones() {
+		let cases = cc_doc::json::parse(CASES).unwrap();
+		let shot = cases.get("shot").unwrap();
+		assert_eq!(slate_line_of(shot), cases.get("slate").and_then(Value::as_str).unwrap());
+		let asked = cases.get("cases").and_then(Value::as_arr).unwrap();
+		let prompts = cases.get("prompts").and_then(Value::as_arr).unwrap();
+		for (args, prompt) in asked.iter().zip(prompts) {
+			assert_eq!(compose_prompt(args), prompt.as_str().unwrap());
+		}
+	}
+
+	#[test]
+	fn the_derived_shot_is_the_js_one() {
+		let cases = cc_doc::json::parse(CASES).unwrap();
+		let d = cases.get("derive").unwrap();
+		let n = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64).unwrap();
+		let pos = d.get("cameraPos").unwrap();
+		let subject = d.get("subject").unwrap();
+		let shot = derive_shot([n(pos, "x"), n(pos, "y"), n(pos, "z")], (n(subject, "x"), n(subject, "z"), n(subject, "rot")), n(d, "fovRad"), SUBJECT_HEIGHT_M, None, None);
+		assert_eq!(derived_value(&shot).to_json(), cases.get("shot").unwrap().to_json());
+		assert_eq!(slate_line(&shot), slate_line_of(&derived_value(&shot)));
+	}
+
+	#[test]
+	fn a_ratio_is_digits_colon_digits() {
+		assert!(is_ratio("16:9") && is_ratio("2.39:1"));
+		assert!(!is_ratio("fal 480P") && !is_ratio("2.:1") && !is_ratio(":9") && !is_ratio("16:9 "));
+	}
 }

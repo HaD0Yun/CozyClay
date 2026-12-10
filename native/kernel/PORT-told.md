@@ -45,7 +45,6 @@ The import lines of every module are kept with the map's working notes (outside 
 | JS | why |
 |---|---|
 | `src/lowvis/pi/harness.mjs` (runScene), `pi/wire.mjs`, `pi/audit.mjs`, `pi/run-counts.mjs`, `bin/agent/motion-writer.mjs` | the writer's model session: model calls, streaming, message cache shaping and the run record's counts. The host keeps the model's driver; the kernel answers each tool call (`Writer` in `src/types.rs`). |
-| `pi/prompt.mjs` systemPrompt, specFormat, sectionsOf | the writer's system prompt (its manual), sent once by the host; not a tool answer. The prompt helpers the answers read (features, OFF, manualPart, seenFrames, BODY_SCALE) are ported. |
 | `bin/agent/motion-door.mjs` except answerOf, `motion-job.mjs`, `motion-events.mjs`, `motion-telemetry.mjs`, `motion-tasks.mjs`, `motion-design.mjs`, `motion-draft.mjs`, `motion-refit.mjs`, `motion-files.mjs` | the page's tool plumbing: background jobs, turns, drafts, events, run folders on disk. The kernel arm runs a plain turn with no draft (human-kernel-motion.mjs). |
 | `src/lowvis/studio/clip-load.js`, `skin.jsx`, `skin-pose.js` | the page's drawing of a clip on three.js: the view group (cc-view). |
 | `human-kernel-motion.mjs` kernelMotionOn, useKernelMotion, writerDeps | the switch that sends buildClip to cc-motion from JS; with this crate the build is the kernel's own. |
@@ -339,3 +338,7 @@ shape).
 | `tops.js`, `gaps.js` | glue already (cc-measure page.rs) | unchanged |
 | `carried.js`, `scene-pick.js` | deleted (only contacts.js and scene.js imported them) | `studio/carried.rs`, `studio/scene_pick.rs` |
 | `src/motion-v4/render/font.js` | deleted; `src/lowvis/pi/render.mjs` imports `src/kernel/font-kernel.js` | wasm export `paint_label` (web.rs) over `font.rs` |
+
+## Ported since the list above
+
+- `pi/prompt.mjs` systemPrompt, specFormat, sectionsOf: `src/pi/prompt.rs` `system_prompt`, `spec_format`, `sections_of`; the model session (`src/lowvis/pi/harness.mjs`) takes its prompt and manual parts from the kernel.

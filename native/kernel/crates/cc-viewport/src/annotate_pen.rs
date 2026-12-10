@@ -696,46 +696,9 @@ fn surface_key(s: &Sample) -> String {
 }
 
 /// route-sketch.js `simplifyStroke(points, max, epsilon)` on the plane's (x, z): Douglas-Peucker with a growing
-/// tolerance until at most `max` remain.
+/// tolerance until at most `max` remain (route_sketch.rs `fit_route`).
 fn simplify_stroke(points: &[[f64; 2]], max: usize, epsilon: f64) -> Vec<[f64; 2]> {
-	let seg = |p: [f64; 2], a: [f64; 2], b: [f64; 2]| {
-		let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
-		let span = dx * dx + dz * dz;
-		let t = if span != 0.0 { (((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / span).clamp(0.0, 1.0) } else { 0.0 };
-		(p[0] - (a[0] + t * dx)).hypot(p[1] - (a[1] + t * dz))
-	};
-	let simplify = |eps: f64| -> Vec<[f64; 2]> {
-		if points.len() < 3 {
-			return points.to_vec();
-		}
-		let mut keep = vec![false; points.len()];
-		keep[0] = true;
-		keep[points.len() - 1] = true;
-		let mut stack = vec![(0usize, points.len() - 1)];
-		while let Some((first, last)) = stack.pop() {
-			let (mut worst, mut index) = (-1.0, 0usize);
-			for i in first + 1..last {
-				let d = seg(points[i], points[first], points[last]);
-				if d > worst {
-					worst = d;
-					index = i;
-				}
-			}
-			if worst > eps {
-				keep[index] = true;
-				stack.push((first, index));
-				stack.push((index, last));
-			}
-		}
-		points.iter().zip(keep).filter(|(_, k)| *k).map(|(p, _)| *p).collect()
-	};
-	let mut eps = epsilon;
-	let mut fitted = simplify(eps);
-	while fitted.len() > max {
-		eps *= 1.5;
-		fitted = simplify(eps);
-	}
-	fitted
+	crate::route_sketch::fit_route(points, max, epsilon).into_iter().map(|i| points[i]).collect()
 }
 
 /// `readDrawing(samples, { closed })`: the stroke laid on the surface most of its samples hit and measured there.
