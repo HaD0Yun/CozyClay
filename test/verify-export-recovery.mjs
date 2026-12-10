@@ -96,6 +96,10 @@ function fixture() {
 		}),
 		// the stills and render passes are drawn by the kernel (src/kernel/capture-kernel.js): each draw recorded
 		pageDocument: async () => JSON.stringify({ shots: deps.shots }),
+		// a page in a browser tab: the app's pictures (src/kernel/app-pictures.js) are never asked
+		inApp: () => false,
+		appVideo: async () => { throw new Error("the app is asked in a browser tab"); },
+		appStillPng: async () => { throw new Error("the app is asked in a browser tab"); },
 		openCapture: async (document) => ({ close() {}, probe: () => [], async draw(request) {
 			captures.push({ kernel: true, still: true, frame: request.frame, pass: request.pass ?? "color", view: request.view ?? "camera", document: document && JSON.parse(document) });
 			if (deps.renderError) throw deps.renderError;

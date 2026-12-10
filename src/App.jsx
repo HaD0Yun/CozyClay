@@ -181,6 +181,8 @@ import { composeStoryboard } from "./storyboard.js";
 import { captureMcpFrame as captureKernelFrame, framingCamera, openCapture, rowsToPng, sessionShotCamera, withCapture } from "./kernel/capture-kernel.js";
 import { drawPoseImage } from "./kernel/r-pose.js";
 import { exportOffscreenVideo, pageDocument } from "./kernel/bind/export.js";
+import { inApp } from "./kernel/app-host.js";
+import { appStillPng, appVideo } from "./kernel/app-pictures.js";
 import { renderCloseupFrame } from "./kernel/r-close.js";
 import { renderVisualTile } from "./kernel/r-visual.js";
 import { runPoseBus } from "./kernel/pose-bus.js";
@@ -2761,23 +2763,31 @@ export default function App() {
 		const context = job.request.context;
 		const documentText = context?.kernelDocument ?? await pageDocument();
 		if (context) context.kernelDocument = documentText;
-		const held = await openExport(documentText);
-		let result;
-		try {
-			result = await exportOffscreenVideo({
-				startFrame, endFrame, fps: TIMELINE_FPS, width: output.width, height: output.height,
-				// a frame the kernel cannot draw fails as a render failure
-				capture: async (frame) => {
-					try { return (await held.frame(frame, { view: "timeline", width: output.width, height: output.height, toon: toonLook, glRows: true })).rgba; }
-					catch (error) { throw Object.assign(new Error(error?.message || String(error), { cause: error }), { exportFailureCode: exportFailureCode(error, "render_failed") }); }
-				},
-				decorate: exportReviewDecoration, ...(decorate !== undefined ? { decorate } : {}),
-				signal: job.controller.signal,
-				onFrame: ({ index, frameCount }) => updateExportStatus(job, "encoding", { completedFrames: index + 1, frameCount, cancellable: true }),
-				onPhase: ({ phase, stage, cancellable }) => updateExportStatus(job, phase, { stage, cancellable }),
-			});
-		} finally {
-			held.close();
+		// inside the app the app draws and encodes it (src/kernel/app-pictures.js) unless the page decorates the frames
+		// (a caller's decoration, a shot's review burn-in); a refusal leaves it to the page below
+		let result = null;
+		if (inApp() && decorate === undefined && !(context?.shots ?? shots).some((entry) => entry?.review?.burnIn)) {
+			updateExportStatus(job, "encoding", { completedFrames: 0, frameCount: endFrame - startFrame + 1, cancellable: false });
+			result = await appVideo({ document: documentText, startFrame, endFrame, fps: TIMELINE_FPS, width: output.width, height: output.height, view: "timeline", toon: toonLook });
+		}
+		if (!result) {
+			const held = await openExport(documentText);
+			try {
+				result = await exportOffscreenVideo({
+					startFrame, endFrame, fps: TIMELINE_FPS, width: output.width, height: output.height,
+					// a frame the kernel cannot draw fails as a render failure
+					capture: async (frame) => {
+						try { return (await held.frame(frame, { view: "timeline", width: output.width, height: output.height, toon: toonLook, glRows: true })).rgba; }
+						catch (error) { throw Object.assign(new Error(error?.message || String(error), { cause: error }), { exportFailureCode: exportFailureCode(error, "render_failed") }); }
+					},
+					decorate: exportReviewDecoration, ...(decorate !== undefined ? { decorate } : {}),
+					signal: job.controller.signal,
+					onFrame: ({ index, frameCount }) => updateExportStatus(job, "encoding", { completedFrames: index + 1, frameCount, cancellable: true }),
+					onPhase: ({ phase, stage, cancellable }) => updateExportStatus(job, phase, { stage, cancellable }),
+				});
+			} finally {
+				held.close();
+			}
 		}
 		job.controller.signal.throwIfAborted();
 		if (!download) return result;
@@ -2922,6 +2932,9 @@ export default function App() {
 	async function captureShotFramePng(frame) {
 		try {
 			const output = recRef.current?.request.context?.output ?? shotOutput;
+			// inside the app the app draws it (src/kernel/app-pictures.js); a refusal leaves it to the page
+			const drawnByApp = inApp() ? await appStillPng({ document: (await captureDocument()) ?? await pageDocument(), request: exportFrameRequest(frame, output) }) : null;
+			if (drawnByApp) return drawnByApp;
 			const drawn = await withCapture(await captureDocument(), (held) => held.draw(exportFrameRequest(frame, output)));
 			return rowsToPng(drawn.data, output.width, output.height);
 		} catch (error) {

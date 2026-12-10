@@ -53,6 +53,31 @@ bundle (`Contents/Resources/runtime/node`) when there is one, else `node` on the
 production `node_modules`, a copy of the Node program that ran the script, the kernel binary `cozykernel`, an icon
 made from `public/icons/icon-512.png`, `Info.plist` (id `org.cozyclay.app`), signed ad hoc.
 
+## Native pictures
+
+`src/native_pictures.rs` answers `native.*` on one thread of its own, which keeps the GPU device (Metal on macOS)
+for the app's life. The page side is `src/kernel/app-pictures.js`; `inApp()` decides, and a refusal sends the page
+back to its own path with the reason in the console, so an export never fails because of the app.
+
+- `native.info`: the device and the encoder.
+- `native.still`: `{ document, request, launch, overlays }`: one colour still as the page's capture draws it
+  (`request` is the capture request of `src/kernel/capture-kernel.js`); answers `{ png, width, height, record }`.
+  Used by the page's shot frame pictures (App.jsx `captureShotFramePng`).
+- `native.video`: `{ document, startFrame, endFrame, fps, width, height, view, shotId, toon, launch, overlays }`:
+  the Export menu video (App.jsx `runKernelShotExport`); answers what the page's encoder answers, with the MP4 as
+  `mp4` (base64). The page keeps its own path when its frames carry a decoration (a review burn-in).
+- `document` is the project document as the project file writes it; `launch` and `overlays` are the launch look and
+  the overlay settings the page draws with.
+- The answer of `handle` is JSON text `{ "ok": true, "value": ... }` or `{ "ok": false, "value": "<why>" }`: the two
+  last arguments of `window.__cozyclayAppAnswer`.
+- The frames are drawn by the same Rust as the page's (cc-viewport export.rs and capture.rs, cc-gpu); the video is
+  encoded by the system's H.264 encoder (set as the page's WebCodecs encoder is set) and written by the
+  kernel's MP4 muxer (cc-gpu mp4.rs). No outside encoder program is needed; without the system encoder (not macOS)
+  the page's path is used.
+- `cozyclay-app --native <request file>...` answers request files with no window (a `file` in the params writes the
+  picture or video there; the page cannot name files). The unit test `native_requests` does the same from a test
+  binary (`NATIVE_REQUESTS`).
+
 ## Outside crates
 
 Each outside crate of this package is listed here with its licence (permissive licences only).

@@ -59,7 +59,12 @@ const asText = (document) => (typeof document === "string" ? document : JSON.str
  * it, posed for the frame they draw) and the active character it rides (cast.js activeChar).
  */
 export function sendOverlays(module) {
-	module.export_overlays?.(JSON.stringify({ physics: { ...physicsOverlaySettings() }, active: globalThis.__cozyclay?.activeChar?.id ?? null }));
+	module.export_overlays?.(JSON.stringify(pageOverlays()));
+}
+
+/** The overlay settings `sendOverlays` hands over (the app's pictures take the same: src/kernel/app-pictures.js). */
+export function pageOverlays() {
+	return { physics: { ...physicsOverlaySettings() }, active: globalThis.__cozyclay?.activeChar?.id ?? null };
 }
 
 /**

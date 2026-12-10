@@ -24,6 +24,12 @@ muda = { version = "0.22", default-features = false }
 serde_json = "1"
 # sidecar: the launcher's process group, stopped as one
 libc = "0.2"
+# native pictures: the kernel's own crates, drawing exports and captures on this machine's GPU (no new outside crate)
+cc-doc = { path = "../kernel/crates/cc-doc" }
+cc-kernel = { path = "../kernel/crates/cc-kernel" }
+cc-gpu = { path = "../kernel/crates/cc-gpu" }
+cc-viewport = { path = "../kernel/crates/cc-viewport" }
+cc-cli = { path = "../kernel/crates/cc-cli" }
 
 [profile.release]
 opt-level = 3
