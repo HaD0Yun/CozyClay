@@ -24,6 +24,8 @@ pub mod overlays;
 pub mod physics_view;
 // The rig skeletons, forward kinematics and baked take patches the page's plain modules read (lane old-engine)
 pub mod rig;
+// lane tr-m3edit: the take reads (take-edit.js, take-baked.js through cc-pose) the page's rig-kernel.js asks.
+pub mod take;
 // Imported models and picture cards: their materials and pictures, the page's doors for their bytes (lane sh-assets)
 pub mod sh_assets;
 // Sculpt mode's turntable picture (lane sm-picture)

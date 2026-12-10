@@ -139,3 +139,57 @@ export const retargetPlan = (model, raw, report) => rig("rig.retargetPlan", { mo
 
 /** One frame of a take on the source's own bones: { quats (per raw bone, null keeps its bind), hips: { bone, position } }, or null. */
 export const retargetFrame = (model, quats, hips) => rig("rig.retarget", { model, quats, hips: Array.from(hips) });
+// ---- a take's timing edit and merged fixes (take-edit.js, take-baked.js): the viewport module's `take.*` methods
+// (crate cc-viewport, take.rs, over cc-pose's ports), one synchronous JSON call each. Where the JS answered the same
+// object for "no change", these answer the object they were given.
+
+const takeEdit = (op, params) => rig("take.edit", { op, ...params });
+const plainArrays = track => Object.fromEntries(Object.entries(track ?? {}).map(([k, a]) => [k, Array.from(a)]));
+
+/** A new timing edit of a take of `frames` source frames: one segment, the whole take at speed 1 (throws otherwise). */
+export const createTakeEdit = frames => takeEdit("create", { frames });
+/** The edit's timeline frames (0 for no edit). */
+export const takeEditDuration = edit => (Array.isArray(edit) ? takeEdit("duration", { edit }) : 0);
+/** Each segment with where it sits on the timeline (inclusive frames). */
+export const takeEditLayout = edit => takeEdit("layout", { edit });
+/** Split the segment under timeline frame `frame` there; the same edit when no segment splits there. */
+export const splitTakeEdit = (edit, frame) => takeEdit("split", { edit, frame }) ?? edit;
+/** One segment at `speed` (0.1..4 in 0.1 steps; throws outside). */
+export const setSegmentSpeed = (edit, id, speed) => takeEdit("speed", { edit, id, speed });
+/** Drop one segment; the same edit when it is the last one or no segment has that id. */
+export const removeSegment = (edit, id) => takeEdit("remove", { edit, id }) ?? edit;
+/** Keep timeline frames start..end (inclusive) of the edited take (throws outside it). */
+export const trimTakeEdit = (edit, start, end) => takeEdit("trim", { edit, start, end });
+/** Encoded frame keys ([{ frame, ... }]) through an edit change. */
+export const remapFrameKeys = (keys, previous, next) => takeEdit("remap", { keys, previous, next });
+/** Whether an edit plays the take as compiled (no edit does). */
+export const isIdentityEdit = (edit, frames) => takeEdit("identity", { edit: edit ?? null, frames });
+/** A saved edit checked against a take of `frames` source frames; null when it is not one. */
+export const normalizeTakeEdit = (value, frames) => takeEdit("normalize", { value: value ?? null, frames });
+
+/** The (fractional) source frame a timeline frame shows. */
+export const timelineToSource = (edit, frame) => takeEdit("toSource", { edit, frame });
+/** The timeline frame that shows a source frame; null when no segment covers it (cut away). */
+export const sourceToTimeline = (edit, source) => takeEdit("toTimeline", { edit, source });
+/** The speed that plays a segment across `frames` timeline frames (the stretch grip). */
+export const segmentSpeedForFrames = (segment, frames) => takeEdit("speedForFrames", { segment, frames });
+/** The fewest timeline frames a trim keeps (TRIM_MIN_FRAMES). */
+export const trimMinFrames = () => takeEdit("trimMin", {});
+
+/** The take as its edit plays it: the same take object when there is no edit. */
+export function renderTakeEdit(take) {
+	if (!take || take.editRendered || !Array.isArray(take.edit)) return take;
+	const objects = Object.fromEntries(Object.entries(take.objects ?? {}).map(([id, track]) => [id, plainArrays(track)]));
+	const out = takeEdit("render", { take: { frameCount: take.frameCount, bones: take.bones, edit: take.edit, rot: Array.from(take.rot), hips: Array.from(take.hips), objects } });
+	if (!out) return take;
+	const typed = (k, a) => (k === "vis" || k === "hold" || k === "world" ? Uint8Array.from(a) : Float32Array.from(a));
+	return { ...take, frameCount: out.frameCount, frames: out.frameCount, rot: Float32Array.from(out.rot), hips: Float32Array.from(out.hips),
+		objects: Object.fromEntries(Object.entries(out.objects).map(([id, track]) => [id, Object.fromEntries(Object.entries(track).map(([k, a]) => [k, typed(k, a)]))])),
+		edit: out.edit, editRendered: true };
+}
+
+/** Saved merged fixes checked; null when there are none (or they are not patches). */
+export const normalizeBaked = value => rig("take.baked", { op: "normalize", value: value ?? null });
+
+/** A patch read on the timeline ({ bones, start, end, rot, hips? }) as a patch in source frames. */
+export const sourcePatch = (patch, edit, sourceFrames) => rig("take.baked", { op: "sourcePatch", patch: { ...patch, rot: Array.from(patch.rot), hips: patch.hips ? Array.from(patch.hips) : null }, edit: edit ?? null, sourceFrames });

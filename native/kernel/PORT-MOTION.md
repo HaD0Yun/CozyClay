@@ -266,3 +266,23 @@ model-read text (hint, cause, observation line, units) is carried byte-equal.
   the caller that caught the throw (explain.js's try, attachPatches' try) catches the panic (`attach_patches` does).
 - `kinematics` and `pop_checks` take the frames, not the compile result: the JS reads out.frames only and
   fix/reach-body.js passes `{ frames }`.
+## Lane tr-m3edit (round 024h3): the second half of src/motion3's top level
+
+`crates/cc-motion/src/v3/`, one Rust file per JS module: physics_frames, pipeline, poses, probes, refs, repair,
+repair_tune, repair_watch, report, scene, search, seat, second_hand, settle, shapes, sockets, spec_store, take, thin,
+timeline, use_shape, walk_plan, and the readers beats, views, sightline, shot_framing (kept in cc-motion, not cc-view:
+they read refs, and cc-motion now depends on cc-pose, which depends on cc-view).
+
+- Calls into the other motion3 ports (compiler, qa, skills, bricks, the first half of the top level, schema/fields.js)
+  go through one trait, `v3/edit_lanes.rs` `Lanes` (one method per JS function, named after it) with `CompiledOut`
+  (what these modules read of compile.js's `out`). The join binds it by delegating each method to the port that holds
+  the function.
+- Math, skeleton, fk and the rig index are cc-pose's (`motion3_compiler_math::r3`, `motion3_compiler_skeleton`,
+  `motion3_rigs_index`); object size is cc-view's (`handles::object_size`).
+- Spec, scene, QA and timeline values are `cc_doc::Value`. A JS WeakMap/WeakSet keyed by an object becomes a cache the
+  caller holds (seat `SeatCache`) or a flag (`CompileResult.frames_auto` for spec-store's markFramesAuto).
+- Checked against the JS's own answers once (`v3/edit_expect.txt`: fitOutput, specIdOf, motionScene, poseChannels,
+  tuneCandidates) plus unit tests per module.
+
+take-edit.js and take-baked.js (ported earlier in cc-pose) are bound in the page as the viewport module's `take.edit`
+and `take.baked` methods (`crates/cc-viewport/src/take.rs`, glue in `src/kernel/rig-kernel.js`).
