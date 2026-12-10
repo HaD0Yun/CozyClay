@@ -4,7 +4,7 @@
 // rail for subjects that stay in place; what the answer says (travelChecks) is what the played track (travelTrack) shows.
 // The dolly rides it as evenly as the subjects travel: no step of a rail sample, no jump where the path bends, doubles back
 // or passes a wall, no turn for a first step's sway.
-// Synthetic bodies: a column of joints 1.7 m tall; the camera track is the one playback builds (camera-direction.js).
+// Synthetic bodies: a column of joints 1.7 m tall; the camera track is the one playback builds (kernel/camera-cast.js).
 import assert from "node:assert/strict";
 import { Vector3 } from "three";
 import { planTravel, travelChecks, travelTrack } from "../src/kernel/bind/camera.js";

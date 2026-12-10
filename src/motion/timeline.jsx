@@ -84,7 +84,7 @@ const CAMERA_BLOCK_DEFAULTS = {
 };
 // A rail is ridden on the shot clock (its rail range's, when set): the dolly is on the rail's head at the first of those
 // frames and on its end at the last, so its speed is the rail's length over the frames between, on average (the speed
-// curve shapes it along the way). The frames are the ones the camera rides (camera-direction.js resolves the same
+// curve shapes it along the way). The frames are the ones the camera rides (kernel/camera-cast.js resolves the same
 // schedule). Nothing caps it (camera-follow.js); null without a rail or while the rail is not ridden.
 const railSpeed = (shot, railLength, fps) => { const ride = resolveRailSchedule({ railFollow: shot.camera?.railFollow, cameraRail: shot.camera?.cameraRail, frameCount: shot.endFrame - shot.startFrame + 1 }), frames = ride.endFrame - ride.startFrame; return railLength != null && frames > 0 ? railLength / (frames / fps) : null; };
 

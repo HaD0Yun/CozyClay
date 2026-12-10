@@ -76,7 +76,7 @@ function cloneRailFollow(value) {
  * Like the crane, an aim and a lens of its own (focalMm) ride the rail and
  * are left out of the block without one, so untouched shots stay byte-stable.
  * `picked` marks a cast the user chose by hand: when one of them is gone the camera holds still, where
- * any other cast aim turns to the follow subject (camera-direction.js).
+ * any other cast aim turns to the follow subject (kernel/camera-cast.js).
  */
 function cloneRailAim(value) {
 	const ids = Array.isArray(value?.ids) ? value.ids.filter((id) => typeof id === "string" && id).slice(0, 4) : [];

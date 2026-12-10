@@ -1,4 +1,4 @@
-// The body a limb must stay out of, fitted from the rig's skin (tools/motion3/extract-body.mjs):
+// The body a limb must stay out of, fitted from the rig's skin (data in native/kernel/crates/cc-motion/rigs/):
 // a signed distance grid per skinned bone in that bone's bind frame (the bone carries it rigidly;
 // outside positive, metres) and, for the limbs, the skin radius along the bone. A limb collides as
 // spheres on its bone axis (limbProbes); bodyDistance is the nearest skin of every other bone but

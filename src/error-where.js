@@ -26,7 +26,7 @@ const AREA_RULES = [
 	["motion", /^src\/(?:motion3?\/|motion-v4\/|motion-|poser\/|pose|posestudio|ik-|held-object|finger-handles|range-pin|draft-ghost|fix-original-ghost|physics-|sample-motions|speed-envelope|object-travel|object-path|object-grasp)/],
 	["timeline", /^src\/(?:timeline-|cuts|shot|storyboard|review-|note-range|use-shot-camera-tracks|use-rail-recording|camera-rail|camera-performance|rail-|playback-|sample-at)/],
 	["inspector", /^src\/(?:panels\/|hierarchy-|shell\/(?:DetailsSlot|Inspector|Details)|settings-menu|object-catalog|range-pin-panel|wheel-number|ui-scrub)/],
-	["io", /^src\/(?:project|zip-store|scenes\.js|scene-assets|scene-asset-cache|scene-fbx|asset-|mesh-sniff|character-import|host-project-files|kits\/|install|pwa|update\/|playground|guest-start|starter-scenes|retired-kinds)/],
+	["io", /^src\/(?:project|zip-store|scenes\.js|scene-assets|asset-|mesh-sniff|character-import|host-project-files|kits\/|install|pwa|update\/|playground|guest-start|starter-scenes|retired-kinds)/],
 	["viewport", /^src\/(?:stage-|scene-|dualview|planview|controls|camera-|viewport-|object-|gizmo|grid-|sculpt-|shared-sculpt|use-sculpt|lowvis\/|effects\/|room|props|proxy-figure|imported-|character-|rig-|material-|primitive-|soft-shadows|light-|matte|view-|ik-camera|floor-|annotate|crane-|editor-view|fly-speed|dolly|coplanar|solid-|world-scale|ghost-|blurmove|capture-fade|auto-|part-colours|plan-|text\/|use-render-activity|use-webgl)/],
 	["ui", /^src\/(?:shell\/|ui\.jsx|popover|locale|theme|camera-tutorial|first-success|first-launch|use-case|use-first-success|friction-hint|source-offer|result-modal|resource-status|content-tile|workflow\/|workflow-entry|site\/|styles\/)/],
 	["app", /^src\/(?:App\.jsx|main\.jsx|app-)/],

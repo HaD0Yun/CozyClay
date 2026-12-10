@@ -1,7 +1,7 @@
 // The stored files the scene's objects show, for the kernel viewport (crate cc-viewport sh_assets.rs): a model
-// (`mesh-` id: glTF binary or OBJ) is read by the kernel from its bytes; a picture (`img-` id, a cutout card's) and
-// the pictures inside a model file are decoded here by the browser into RGBA rows, as createImageBitmap decoded them
-// for the three.js caches (scene-asset-cache.js, scene-mesh-cache.js). Each id is read from the page's asset store
+// (`mesh-` id: glTF binary, OBJ or FBX) is read by the kernel from its bytes; a picture (`img-` id, a cutout card's)
+// and the pictures inside a model file are decoded here by the browser into RGBA rows with createImageBitmap. Each id
+// is read from the page's asset store
 // (IndexedDB) once per session; the viewport is asked to paint again when one arrives. A record whose file is not
 // (yet) here draws as its grey placeholder, as before.
 import { getAsset, isImageAssetId, isMeshAssetId, openAssetDb, putAsset } from "../scene-assets.js";

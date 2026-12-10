@@ -204,7 +204,7 @@ fn main() {
 	let threads: usize = opt("--threads").and_then(|x| x.parse().ok()).unwrap_or(1);
 	let shard: Vec<usize> = opt("--shard").unwrap_or("0/1".into()).split('/').map(|x| x.parse().unwrap_or(0)).collect();
 	let input = args.first().cloned().expect("<sequences.jsonl | pairs.jsonl>");
-	for k in ["LOWVIS_BALANCE_ASSIST", "COZYCLAY_FIGURE", "COZYCLAY_MOTION_ENGINE"] {
+	for k in ["LOWVIS_BALANCE_ASSIST", "COZYCLAY_FIGURE"] {
 		std::env::remove_var(k);
 	}
 	std::panic::set_hook(Box::new(|_| {}));

@@ -1,5 +1,5 @@
 // Rig skeleton for the motion3 compiler: bind data from src/motion3/rigs/<model>.json
-// (extracted by tools/motion3/extract-rig.mjs), in METRES, rig root at the origin
+// (now native/kernel/crates/cc-motion/rigs/<model>.json), in METRES, rig root at the origin
 // facing +Z with +X on the character's left.
 import { apply, add, sub, scale, mul, T, matFromQuat, quatFromMat } from "./math.js";
 

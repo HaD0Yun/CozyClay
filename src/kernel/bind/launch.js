@@ -15,5 +15,5 @@ export function launchValues() {
 	const baked = import.meta.env?.VITE_COZYCLAY_FIGURE;
 	const figure = typeof handed === "string" ? handed : typeof baked === "string" ? baked : "";
 	const page = typeof globalThis.location === "undefined" ? null : new URLSearchParams(globalThis.location.search).get("figure");
-	return { figure, motionEngine: "", page: page || null };
+	return { figure, page: page || null };
 }

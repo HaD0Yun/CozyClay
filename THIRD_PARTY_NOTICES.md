@@ -4,7 +4,7 @@ CozyClay is an independent project. The names and licenses below apply only to t
 
 ## Three.js
 
-CozyClay's browser-based 3D studio uses [Three.js](https://threejs.org/) through `three`, `@react-three/fiber`, and `@react-three/drei`.
+CozyClay's test suite uses [Three.js](https://threejs.org/) through `three`; the browser-based 3D studio no longer loads it.
 
 - Copyright (c) 2010-2026 three.js authors
 - License: MIT

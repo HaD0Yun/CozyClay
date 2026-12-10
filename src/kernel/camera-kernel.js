@@ -189,7 +189,7 @@ export const createShot = (...args) => call("createShot", ...args);
 export const initialShots = () => call("initialShots");
 export const cameraAtFrame = (shots, anchor, frame, filmback = {}) => call("cameraAtFrame", shots, anchor, frame, filmback);
 
-// camera-direction.js: the follow and rail cameras of every shot, built by the kernel (cc-view camera_direction.rs).
+// The follow and rail cameras of every shot, built by the kernel (cc-view camera_direction.rs).
 // The callbacks go as their answers: `yawDegOf` per shot, `aimAt` for the cast a rail aims at over its shot, `bodyAt`
 // over the frames of every shot that follows or rails. `reuse` (a Map the caller keeps while every input but the shots
 // stays the same) keeps those answers, so a camera edit asks the cast nothing again.
