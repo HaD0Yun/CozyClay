@@ -90,3 +90,5 @@ mod edge_test_host;
 // lanes' shapes of the same JS object
 pub mod bound;
 pub mod qa_label;
+// ---- lane m3-views 024k: shot-framing.js placedOut as a compile result (the moved joints over the compile's other reads)
+pub mod placed_out;

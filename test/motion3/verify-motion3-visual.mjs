@@ -1,18 +1,14 @@
 #!/usr/bin/env node
-// C11 (docs/motion-api-v3.1.md): verify_result contact_sheet frames "beats" and visual "trace".
-// The frame choice runs on synthetic timeline and QA inputs (lanes B and C fill the real ones);
-// the trace and the binding path run on a real compile of the cup scene. Then explicit frames and
-// views of its own (front/side/three-quarter/top, focus, trail) on a cup pick-up, and the view a
-// sheet adds when the asked ones look along nearly one line (depthViews).
-import * as THREE from "three";
-import { viewCameras, trailPoints, projectPoint, depthViews } from "../../src/motion3/views.js";
-import { beatFrames, grabReleases, traceSeries } from "../../src/motion3/beats.js";
+// C11 (docs/motion-api-v3.1.md): verify_result contact_sheet frames "beats" and visual "trace", read from the kernel's
+// compile of the take (src/kernel/motion-take.js, crate cc-kernel motion_take_handle.rs). The frame choice on synthetic
+// timeline and QA inputs is tested beside its Rust (cc-motion v3 beats.rs, cc-kernel motion_take_handle.rs); here the
+// trace and the binding path run on a real compile of the cup scene. Then explicit frames and views of its own
+// (front/side/three-quarter/top, focus, trail) on a cup pick-up, and the view a sheet adds when the asked ones look
+// along nearly one line (depthViews).
+import { openTake, closeTake, viewCameras, trailPoints, projectPoints, depthViews, traceSeries } from "../../src/kernel/motion-take.js";
 import { studioVisual } from "../../src/studio-motion-visual.js";
 import { traceRgba } from "../../src/kernel/studio-kernel.js";
 import { sampleContactSheetFrames, CONTACT_SHEET_LAYOUT } from "../../src/studio-contact-sheet.js";
-import { compileSpec } from "../../src/motion3/pipeline.js";
-import { motionScene } from "../../src/motion3/scene.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { SCENE_OBJECTS, CHARACTER, CUP } from "./fixtures/cup-scene.mjs";
 
 let failures = 0;
@@ -21,59 +17,18 @@ function expect(name, condition, detail = "") {
 	if (!condition) failures += 1;
 }
 const json = JSON.stringify;
-const spaced = frames => frames.every((f, i) => i === 0 || f - frames[i - 1] > 3);
-
-// ---- beats on synthetic inputs ------------------------------------------------------------
-const timeline = [
-	{ beat: "standIdle", src: "use[0]", f: [0, 11], events: [] },
-	{ beat: "walkTo", src: "use[1]", f: [12, 86], events: [] },
-	{ beat: "reachGrip", src: "use[2]", f: [87, 140], events: [{ f: 104, object: "empty-2", event: "grab" }, { f: 106, object: "empty-2", event: "show" }] },
-	{ beat: "keys", src: "keys", f: [141, 279], events: [{ f: 160, object: "empty-2", event: "release" }] },
-];
-const groups = [
-	{ kind: "GOAL", subject: "cup at mouth: 0.31 m at f150 (needs <= 0.06)", worstFrame: 150 },
-	{ kind: "COLLIDE", subject: "thigh_r x cube", worstFrame: 62 },
-	{ kind: "SLIDE", subject: "foot_l", worstFrame: 200 },
-];
-const even = sampleContactSheetFrames("whole_clip", 280);
-const beats = beatFrames({ range: [0, 279], even, timeline, groups });
-expect("beats: at most 6 frames, ascending, inside the range", beats.frames.length === 6 && json(beats.frames) === json([...beats.frames].sort((a, b) => a - b)) && beats.frames.every(f => f >= 0 && f <= 279), json(beats.frames));
-expect("beats: one pick per frame with its reason", json(beats.picks.map(p => p.f)) === json(beats.frames) && beats.picks.every(p => typeof p.why === "string" && p.why));
-const why = Object.fromEntries(beats.picks.map(p => [p.f, p.why]));
-expect("beats: grab and release frames come first", why[104] === "grab empty-2" && why[160] === "release empty-2", json(beats.picks));
-expect("beats: then beat starts (frame 0, 12, 87, 141)", why[0] === "start standIdle" && why[12] === "start walkTo" && why[87] === "start reachGrip" && why[141] === "start keys", json(beats.picks));
-expect("beats: no two picks within +-3 frames", spaced(beats.frames), json(beats.frames));
-expect("beats: the same inputs pick the same frames", json(beatFrames({ range: [0, 279], even, timeline, groups })) === json(beats));
-
-const worst = beatFrames({ range: [0, 279], even, timeline: [], groups });
-expect("beats: the top 2 groups' worstFrame, then even fill", worst.picks.some(p => p.f === 150 && p.why === "worst GOAL cup at mouth") && worst.picks.some(p => p.f === 62 && p.why === "worst COLLIDE thigh_r x cube")
-	&& !worst.frames.includes(200) && worst.picks.filter(p => p.why === "even").length === 4, json(worst.picks));
-expect("beats: even fill keeps clear of the picks", worst.frames.length === 6 && spaced(worst.frames), json(worst.frames));
-
-const dup = beatFrames({ range: [0, 279], even, timeline: [{ beat: "keys", f: [102, 120], events: [{ f: 104, object: "cup", event: "grab" }] }], groups: [{ kind: "GOAL", subject: "x", worstFrame: 106 }] });
-expect("beats: a beat start or worst frame within 3 of the grab is dropped", dup.picks.filter(p => p.f >= 100 && p.f <= 108).length === 1 && why[104] === "grab empty-2", json(dup.picks));
-
-const crowded = beatFrames({ range: [0, 279], even, timeline: Array.from({ length: 10 }, (_, i) => ({ beat: `b${i}`, f: [i * 25, i * 25 + 20], events: [] })), groups });
-expect("beats: never more than 6 even with 10 beat starts", crowded.frames.length === 6 && crowded.picks.every(p => p.why.startsWith("start ")), json(crowded.picks));
-
-const outside = beatFrames({ range: [24, 71], even: sampleContactSheetFrames({ startFrame: 24, endFrameExclusive: 72 }, 280), timeline, groups });
-expect("beats: frames outside the requested range are never picked", outside.frames.every(f => f >= 24 && f <= 71) && outside.picks.some(p => p.f === 62), json(outside.picks));
-
-const empty = beatFrames({ range: [0, 279], even });
-expect("beats: with no timeline, events or QA it answers the even frames", json(empty.frames) === json(even) && empty.picks.every(p => p.why === "even"), json(empty.frames));
-expect("beats: undefined inputs (a take that did not compile) degrade to even", json(beatFrames({ range: [0, 279], even, timeline: undefined, groups: undefined, objects: undefined }).frames) === json(even));
-expect("grabReleases: timeline events, then spec.objects grab/release", json(grabReleases(timeline, { cylinder: { prop: "grip", grab: 20, release: 40 }, door: { pivot: [0, 0, 0] } }).map(r => r.why))
-	=== json(["grab cylinder", "release cylinder", "grab empty-2", "release empty-2"]));
+const projectPoint = (cam, p, w, h) => projectPoints(cam, [p], w, h)[0];
 
 // ---- trace on a real compile --------------------------------------------------------------
-const sk = skeletonFor(CHARACTER.model), scene = motionScene(SCENE_OBJECTS);
+const RIG = CHARACTER.model;
 const spec = { schema: "cozyclay.motion-spec.v1", fps: 24, frames: 48, use: [{ skill: "standIdle", args: { at: [0, 0], heading: 0 }, f0: 0 }],
 	props: { grip: { hand: "r", origin: ["RightHandIndex2", "RightHandMiddle2"] } },
 	keys: [{ f: 10, set: { armw_r: 1, hand_r: [-0.25, 0.95, 0.25] } }, { f: 30, set: { armw_r: 1, hand_r: [-0.2, 1.4, 0.3] } }],
 	objects: { cylinder: { prop: "grip", grab: 20, release: 40 } },
 	goals: [{ name: "cup up", near: ["object:cylinder.top", "landmark:mouth"], tol: 0.06, at: [30, 40] }] };
-const r = compileSpec(spec, { sk, scene }, { lenient: true });
-const trace = traceSeries(r.out, r.expanded, [0, 99]);
+const opened = openTake({ schema: "cozyclay.take.v3", rig: RIG, spec }, { records: SCENE_OBJECTS });
+const trace = traceSeries(opened.handle, [0, 99]);
+closeTake(opened.handle);
 const named = Object.fromEntries(trace.series.map(s => [s.name, s]));
 expect("trace: the range is clamped to the compiled frames", json(trace.range) === "[0,47]", json(trace.range));
 expect("trace: hand heights, the near goal and the carried object's grip", json(Object.keys(named)) === json(["hand_l.y", "hand_r.y", "near cup up", "grip to cylinder"]), json(Object.keys(named)));
@@ -95,7 +50,7 @@ expect("trace raster: a mark draws a light vertical inside the plot margins", li
 expect("trace raster: no series still draws an empty plot", traceRgba([], [0, 0], { width: 10, height: 10 }).data.length === 400);
 
 // ---- the binding path: studioVisual with ports and a state as the binding passes them -----
-const take = { schema: "cozyclay.take.v3", rig: sk.model, spec };
+const take = { schema: "cozyclay.take.v3", rig: RIG, spec };
 const state = (motion = take) => ({ revision: 7, frameCount: 48, objects: SCENE_OBJECTS, characters: [CHARACTER], targets: new Map([[CHARACTER.id, { motion }]]) });
 const rendered = [], encoded = [];
 const ports = {
@@ -148,32 +103,35 @@ const cupSpec = { schema: "cozyclay.motion-spec.v1", fps: 24, frames: 100, use: 
 	keys: [{ f: 10, set: { pitch: 0, armw_l: 0, w_cupHandle_l: 0 } }, { f: 30, set: { pitch: 25, armw_l: 1, w_cupHandle_l: 1, hand_l: [0.3, 1, 0.7] } },
 		{ f: 36, set: { w_cupHandle_l: 1, pitch: 25, hand_l: [0.3, 1, 0.7] } }, { f: 60, set: { w_cupHandle_l: 0, pitch: 10, hand_l: [0.3, 1.2, 0.6] } }, { f: 99, set: {} }],
 	objects: { [CUP.group]: { prop: "grip", grab: 34, release: 80 } } };
-const cup = compileSpec(cupSpec, { sk, scene }, { lenient: true }), cupFrames = [20, 34, 50, 70];
-const cupTrail = [{ ref: `object:${CUP.group}`, points: trailPoints(cup.out, `object:${CUP.group}`, [0, 99]) }];
+const cup = openTake({ schema: "cozyclay.take.v3", rig: RIG, spec: cupSpec }, { records: SCENE_OBJECTS }).handle, cupFrames = [20, 34, 50, 70];
+const cupTrail = [{ ref: `object:${CUP.group}`, points: trailPoints(cup, `object:${CUP.group}`, [0, 99]) }];
 const focus = [`object:${CUP.group}`, "joint:LeftHand"];
 const VIEW_NAMES = ["front", "side", "three-quarter", "top"];
-const cams = viewCameras(cup.out, { views: VIEW_NAMES, frames: cupFrames, focus, trails: cupTrail });
+const cams = viewCameras(cup, { views: VIEW_NAMES, frames: cupFrames, focus, trails: cupTrail });
 const byName = Object.fromEntries(cams.map(c => [c.name, c]));
-expect("views: the same compile and arguments give the same cameras", json(viewCameras(cup.out, { views: VIEW_NAMES, frames: cupFrames, focus, trails: cupTrail })) === json(cams));
+expect("views: the same compile and arguments give the same cameras", json(viewCameras(cup, { views: VIEW_NAMES, frames: cupFrames, focus, trails: cupTrail })) === json(cams));
 const towards = (c, axis) => (c.eye[axis] - c.target[axis]) / Math.hypot(...c.eye.map((v, i) => v - c.target[i]));
 expect("views: front stands before the character (it faces +Z)", towards(byName.front, 2) > 0.9, json(byName.front.eye));
 expect("views: side and three-quarter look from the cup's side (its left, +X)", towards(byName.side, 0) > 0.9 && towards(byName["three-quarter"], 0) > 0.5 && towards(byName["three-quarter"], 2) > 0.5, json([byName.side.eye, byName["three-quarter"].eye]));
 expect("views: top looks straight down", towards(byName.top, 1) > 0.999, json(byName.top.eye));
 const inside = (c, p) => { const q = projectPoint(c, p, 400, 400); return q && q[0] > 0 && q[0] < 400 && q[1] > 0 && q[1] < 400; };
-const cupAt = f => cupTrail[0].points.find(q => q.f === f).p, handAt = f => cup.out.frames[f].s.P[sk.index.LeftHand];
+const handTrail = trailPoints(cup, "joint:LeftHand", [0, 99]);
+const cupAt = f => cupTrail[0].points.find(q => q.f === f).p, handAt = f => handTrail.find(q => q.f === f).p;
 expect("views: the cup and the hand are inside every view at every frame", cams.every(c => cupFrames.every(f => inside(c, cupAt(f)) && inside(c, handAt(f)))));
 const span = c => { const qs = cupFrames.flatMap(f => [cupAt(f), handAt(f)]).map(p => projectPoint(c, p, 400, 400)); return Math.max(...qs.map(q => q[1])) - Math.min(...qs.map(q => q[1])) + Math.max(...qs.map(q => q[0])) - Math.min(...qs.map(q => q[0])); };
-const wide = viewCameras(cup.out, { views: ["front"], frames: cupFrames })[0];
+const wide = viewCameras(cup, { views: ["front"], frames: cupFrames })[0];
 expect("views: a focus fills the tile (the cup and hand span over twice what the whole-character framing gives)", span(byName.front) > 2 * span(wide), `${span(byName.front).toFixed(0)} vs ${span(wide).toFixed(0)} px`);
-const body = viewCameras(cup.out, { views: ["top"], frames: cupFrames })[0], depths = cupFrames.flatMap(f => cup.out.frames[f].s.P).map(p => -((p[0] - body.eye[0]) * body.back[0] + (p[1] - body.eye[1]) * body.back[1] + (p[2] - body.eye[2]) * body.back[2]));
+// the body's ends from above: head, hands, feet and hips over the frames
+const ends = ["Head", "Hips", "LeftHand", "RightHand", "LeftFoot", "RightFoot"].flatMap(bone => trailPoints(cup, `joint:${bone}`, [0, 99]).filter(q => cupFrames.includes(q.f)).map(q => q.p));
+const body = viewCameras(cup, { views: ["top"], frames: cupFrames })[0], depths = ends.map(p => -((p[0] - body.eye[0]) * body.back[0] + (p[1] - body.eye[1]) * body.back[1] + (p[2] - body.eye[2]) * body.back[2]));
 expect("views: a deep subject (the body from above) keeps perspective mild: far side <= 1.8x the near side, a longer lens", Math.max(...depths) / Math.min(...depths) <= 1.8 + 1e-6 && body.fovDeg < 35 && body.fovDeg >= 12, json({ ratio: Math.max(...depths) / Math.min(...depths), fov: body.fovDeg }));
-const three = new THREE.PerspectiveCamera(byName["three-quarter"].fovDeg, 1, 0.1, 100);
-three.position.set(...byName["three-quarter"].eye); three.quaternion.set(...byName["three-quarter"].quaternion); three.updateMatrixWorld();
-const ndc = new THREE.Vector3(...cupAt(50)).project(three), mine = projectPoint(byName["three-quarter"], cupAt(50), 400, 400);
-expect("views: the quaternion is the camera the projection uses (three.js agrees)", Math.abs((ndc.x + 1) * 200 - mine[0]) < 1e-6 && Math.abs((ndc.y + 1) * 200 - mine[1]) < 1e-6, json({ ndc, mine }));
+// the quaternion is the camera the renderer places: it turns the camera's -z onto the line of sight and its +y onto up
+const turn = ([x, y, z, w], v) => { const t = [2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])]; return [v[0] + w * t[0] + y * t[2] - z * t[1], v[1] + w * t[1] + z * t[0] - x * t[2], v[2] + w * t[2] + x * t[1] - y * t[0]]; };
+const tq = byName["three-quarter"], look = turn(tq.quaternion, [0, 0, -1]), lookUp = turn(tq.quaternion, [0, 1, 0]);
+expect("views: the quaternion turns the camera onto its back and up axes", look.every((v, i) => Math.abs(v + tq.back[i]) < 1e-9) && lookUp.every((v, i) => Math.abs(v - tq.up[i]) < 1e-9), json({ look, lookUp }));
 
 // The binding path: a strip of 2 views x 6 frames, square tiles, a trail painted on each tile.
-const cupState = () => ({ ...state({ schema: "cozyclay.take.v3", rig: sk.model, spec: cupSpec }), frameCount: 100 });
+const cupState = () => ({ ...state({ schema: "cozyclay.take.v3", rig: RIG, spec: cupSpec }), frameCount: 100 });
 const views = [], tiles = [];
 ports.renderFrameBuffer = (frame, view) => { rendered.push(frame); views.push(view); const data = new Uint8Array(view.output.width * view.output.height * 4).fill(40); tiles.push(data); return { data, width: view.output.width, height: view.output.height }; };
 const viewRun = await run({ visual: "contact_sheet", frames: [10, 30, 34, 50, 70, 90], views: ["front", "side"], focus, trail: `object:${CUP.group}`, targets: [CHARACTER.id] }, cupState());
@@ -203,7 +161,7 @@ const guitarLike = await run({ visual: "contact_sheet", frames: [10, 30, 34, 50,
 expect("views: front and three-quarter render a third row, side, and say why in visualRefs[0].addedView", guitarLike.ref.layout === "6x3 row-major, a row per view" && rendered.length === 18
 	&& json(guitarLike.ref.views.map(v => v.name)) === '["front","three-quarter","side"]' && guitarLike.ref.addedView.view === "side" && /45 degrees apart/.test(guitarLike.ref.addedView.reason), json(guitarLike.ref));
 expect("views: the three rows stay within 1600x900 (266 px tiles, 1596x798)", views.every(v => v.output.width === 266) && encoded[0].width === 1596 && encoded[0].height === 798, json(encoded));
-const sideCam = viewCameras(cup.out, { views: ["side"], frames: [10, 30, 34, 50, 70, 90], focus })[0], sideEye = guitarLike.ref.views[2].eye;
+const sideCam = viewCameras(cup, { views: ["side"], frames: [10, 30, 34, 50, 70, 90], focus })[0], sideEye = guitarLike.ref.views[2].eye;
 expect("views: the added side is the same camera side gives when asked", json(sideEye) === json(sideCam.eye.map(v => Math.round(v * 100) / 100)), json([sideEye, sideCam.eye]));
 const refusal = (args, s = cupState()) => { try { run(args, s); return ""; } catch (error) { return `${error.code}: ${error.message}`; } };
 expect("views: focus without views is refused, naming views", /^INVALID_ARGUMENT: focus and trail are drawn by views/.test(refusal({ visual: "contact_sheet", focus: "joint:LeftHand", targets: [CHARACTER.id] })));
@@ -211,5 +169,6 @@ expect("views: views on another visual are refused", /^INVALID_ARGUMENT: views, 
 expect("views: an unknown ref is refused with the ref grammar's message", /^INVALID_ARGUMENT: focus\[0\] "object:mug"/.test(refusal({ visual: "contact_sheet", views: ["front"], focus: "object:mug", targets: [CHARACTER.id] })), refusal({ visual: "contact_sheet", views: ["front"], focus: "object:mug", targets: [CHARACTER.id] }));
 expect("views: no take is TARGET_NOT_READY", /^TARGET_NOT_READY/.test(refusal({ visual: "contact_sheet", views: ["front"], targets: [CHARACTER.id] }, state(null))));
 
+closeTake(cup);
 if (failures) process.exit(1);
 console.log("verify-motion3-visual: all checks PASS");

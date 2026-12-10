@@ -54,6 +54,10 @@ pub fn call(name: &str, params: &Value) -> KernelResult<Value> {
 	if let Some(answer) = crate::motion_compile::call(name, params) {
 		return answer;
 	}
+	// a compiled take kept for verify_result's visuals and its reads (motion_take_handle.rs)
+	if let Some(answer) = crate::motion_take_handle::call(name, params) {
+		return answer;
+	}
 	let null = Value::Null;
 	let field = |k: &str| params.get(k).unwrap_or(&null);
 	Ok(match name {

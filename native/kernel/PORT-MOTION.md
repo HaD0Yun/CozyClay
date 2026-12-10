@@ -323,3 +323,17 @@ for `Env::apply_fixes`); qb_out.rs (qa/seam_b `Out` for `Compiled`), explain.rs 
 (compiler/seam `Env` for `Ports`), hold.rs (`HoldHook` for `HeldKeys`), keys.rs (object_keys `KeysHost` for `KeysView`,
 `SecondGripView` for `HeldGrip`), skills_host.rs (skills `Host` for `Ports`), bricks_host.rs (bricks `Host` for
 `BrickHost`).
+
+## Lane m3-views 024k: a compiled take the kernel keeps (`cc-kernel/src/motion_take_handle.rs`)
+
+verify_result's visuals (src/studio-motion-visual.js) no longer compile or read a take in JS. `motion.v3.takeOpen`
+compiles the installed take's spec as the JS did (lenient, fps 24 unless the spec says, on the rig at take.scale, in
+`motionScene` of the Studio records) and keeps it under a handle (the newest 8); the reads are the v3 ports of
+views.js (`takeViewCameras`, `takeTrailPoints`, `takeFocusPoints`, `viewCameraAt`, `viewProject`, `viewDepth`), beats.js
+(`takeBeatFrames`, `takeActionFrames`, `takeGrabReleases`, `takeTraceSeries`), sightline.js over shot-framing.js
+placedOut (`takeBlockersAt`, with `place`; placedOut as a compile result is `v3/placed_out.rs`), refs.js checkRef
+(`takeCheckRef`) and lenient.js clampFrames (`clampFrames`). The page side is src/kernel/motion-take.js. A take is read
+through the trait `TakeView`, generic over the `Lanes` that compiled it, so a raw track's compile can be held the same
+way; until it is on the kernel, `takeOpen` answers a raw track with a reason. The solids a sight line is tested against
+are made in the kernel module from the records (cc-measure page_solid, feature "page"); a model file reaches them
+through `measure.solidModel` on the kernel module.

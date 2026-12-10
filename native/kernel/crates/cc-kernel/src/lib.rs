@@ -25,6 +25,8 @@ pub mod motion;
 pub mod motion_v3;
 // the motion compile and the reads that compile, with their stores (motion_compile.rs)
 mod motion_compile;
+// a compiled take kept for verify_result's visuals (motion_take_handle.rs)
+mod motion_take_handle;
 /// The host's clock for the motion compile in a module with none of its own (cc-wasm: the page's performance.now).
 pub fn set_motion_clock(now: fn() -> f64) {
 	cc_motion::v3::bound::set_clock(now);
@@ -824,6 +826,9 @@ impl Kernel {
 				self.sessions.insert(name.to_string(), session);
 				ok(summary)
 			}
+			// a model file for the solids of the records the kernel's sight lines read (motion_take_handle.rs takeBlockersAt):
+			// the same reader the viewport module answers (cc-measure page_solid)
+			"measure.solidModel" => cc_measure::page_solid::call(method, params).map_err(|e| KernelError::new(ErrorCode::InvalidArgument, e)),
 			"motion" => motion::build(params),
 			// the motion3 engine's plain-data functions (motion_v3.rs)
 			m if m.starts_with("motion.v3.") => motion_v3::call(&m["motion.v3.".len()..], params),
