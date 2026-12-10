@@ -81,6 +81,12 @@ pub fn call(request: &str) -> String {
 				crate::page_math::call(method, &params)
 			} else if crate::sculpt::METHODS.contains(&method) {
 				crate::sculpt::call(method, &params)
+			} else if crate::contact_sheet::METHODS.contains(&method) {
+				crate::contact_sheet::call(method, &params)
+			} else if crate::matte::METHODS.contains(&method) {
+				crate::matte::call(method, &params)
+			} else if method == "poser.handles" {
+				Ok(cc_pose::poser::panel_handles())
 			} else {
 				cc_view::page::surface::call(method, &params)
 			};
@@ -342,4 +348,128 @@ pub fn v4_sheet(pixels: &[u8], request: &str) -> Result<Vec<u8>, JsValue> {
 pub fn paint_label(data: &mut [u8], width: u32, height: u32, x: f64, y: f64, text: &str, options: &str) -> String {
 	let options = json::parse(options).unwrap_or(Value::Null);
 	crate::lowvis_studio::paint_label(data, width as usize, height as usize, x, y, text, &options).to_json()
+}
+
+/// Width and height (two little-endian u32) followed by RGBA rows.
+fn sized(rgba: Vec<u8>, width: usize, height: usize) -> Vec<u8> {
+	let mut answer = Vec::with_capacity(8 + rgba.len());
+	answer.extend_from_slice(&(width as u32).to_le_bytes());
+	answer.extend_from_slice(&(height as u32).to_le_bytes());
+	answer.extend_from_slice(&rgba);
+	answer
+}
+
+fn request_of(request: &str) -> Result<Value, JsValue> {
+	json::parse(request).map_err(|e| JsValue::from_str(&format!("the request is not JSON: {e:?}")))
+}
+
+fn size_of(v: Option<&Value>) -> usize {
+	v.and_then(Value::as_f64).filter(|n| n.is_finite() && *n > 0.0).unwrap_or(0.0) as usize
+}
+
+/// verify_result's contact sheet (contact_sheet.rs `build`): `pixels` holds each render (RGBA rows bottom first), in
+/// order; `request` JSON `{ shots: [{ width, height }], maxSide, columns, rows }`. Answers the sheet sized.
+#[wasm_bindgen]
+pub fn contact_sheet(pixels: &[u8], request: &str) -> Result<Vec<u8>, JsValue> {
+	let parsed = request_of(request)?;
+	let mut shots = Vec::new();
+	let mut at = 0usize;
+	for size in parsed.get("shots").and_then(Value::as_arr).unwrap_or(&[]) {
+		let (width, height) = (size_of(size.get("width")), size_of(size.get("height")));
+		let end = at + width * height * 4;
+		if end > pixels.len() {
+			return Err(JsValue::from_str("contact sheet: fewer pixels than the shots name"));
+		}
+		shots.push(crate::contact_sheet::Shot { width, height, data: &pixels[at..end] });
+		at = end;
+	}
+	let max_side = parsed.get("maxSide").and_then(Value::as_f64).unwrap_or(crate::contact_sheet::MAX_SIDE);
+	let (rgba, w, h) = crate::contact_sheet::build(&shots, max_side, size_of(parsed.get("columns")).max(1), size_of(parsed.get("rows")).max(1));
+	Ok(sized(rgba, w, h))
+}
+
+/// studio-contact-sheet.js paintDots (v4_sheet.rs) on a bottom-up RGBA buffer, painted in place; `dots` JSON.
+#[wasm_bindgen]
+pub fn sheet_dots(data: &mut [u8], width: u32, height: u32, dots: &str) -> Result<(), JsValue> {
+	let parsed = request_of(dots)?;
+	crate::v4_sheet::paint_dots(data, width as usize, height as usize, parsed.as_arr().unwrap_or(&[])).map_err(|e| JsValue::from_str(&e))
+}
+
+/// verify_result's closeup (contact_sheet.rs `closeup`): `count` panes of `pane_width` x `pane_height` (RGBA rows
+/// bottom first) side by side, rows top first, dividers drawn. Answers the RGBA rows.
+#[wasm_bindgen]
+pub fn closeup_sheet(pixels: &[u8], pane_width: u32, pane_height: u32, count: u32) -> Vec<u8> {
+	let step = (pane_width * pane_height * 4) as usize;
+	let panes: Vec<Vec<u8>> = (0..count as usize).map(|i| { let mut p = pixels.get(i * step..((i + 1) * step).min(pixels.len())).unwrap_or(&[]).to_vec(); p.resize(step, 0); p }).collect();
+	crate::contact_sheet::closeup(&panes, pane_width as usize, pane_height as usize).0
+}
+
+/// cutOutBackground's pixel work (matte.rs `cut_out`): the decoded picture, the mask (none: grown), the signed paint
+/// layer (none: none), `request` JSON `{ points, tolerance, shrink, feather, trim, paintWidth, paintHeight }`. Answers
+/// width, height (two little-endian u32), heightScale and the removed share (two little-endian f64), then RGBA rows.
+#[wasm_bindgen]
+pub fn matte_cut(rgba: &[u8], width: u32, height: u32, mask: Option<Vec<u8>>, paint: Option<Vec<i8>>, request: &str) -> Result<Vec<u8>, JsValue> {
+	let parsed = request_of(request)?;
+	let f = |k: &str, d: f64| parsed.get(k).and_then(Value::as_f64).unwrap_or(d);
+	let points = parsed.get("points").and_then(Value::as_arr).map(|ps| ps.iter().map(|p| (p.get("x").and_then(Value::as_f64).unwrap_or(f64::NAN), p.get("y").and_then(Value::as_f64).unwrap_or(f64::NAN))).collect());
+	let ask = crate::matte::CutAsk {
+		mask: mask.as_deref(),
+		paint: paint.as_deref(),
+		paint_width: f("paintWidth", width as f64) as usize,
+		paint_height: f("paintHeight", height as f64) as usize,
+		points,
+		tolerance: f("tolerance", crate::matte::DEFAULT_TOLERANCE),
+		shrink: f("shrink", 1.0),
+		feather: f("feather", 1.0),
+		trim: !matches!(parsed.get("trim"), Some(Value::Bool(false))),
+	};
+	let cut = crate::matte::cut_out(rgba, width as usize, height as usize, &ask).map_err(|e| JsValue::from_str(&e))?;
+	let mut answer = Vec::with_capacity(24 + cut.data.len());
+	answer.extend_from_slice(&(cut.width as u32).to_le_bytes());
+	answer.extend_from_slice(&(cut.height as u32).to_le_bytes());
+	answer.extend_from_slice(&cut.height_scale.to_le_bytes());
+	answer.extend_from_slice(&cut.removed.to_le_bytes());
+	answer.extend_from_slice(&cut.data);
+	Ok(answer)
+}
+
+/// encodeMask's picture of a mask (matte.rs `mask_rgba`).
+#[wasm_bindgen]
+pub fn matte_mask_rgba(mask: &[u8], width: u32, height: u32) -> Vec<u8> {
+	crate::matte::mask_rgba(mask, width as usize, height as usize)
+}
+
+/// decodeMask's mask of a picture (matte.rs `mask_of_rgba`).
+#[wasm_bindgen]
+pub fn matte_mask_of(rgba: &[u8]) -> Vec<u8> {
+	crate::matte::mask_of_rgba(rgba)
+}
+
+/// The matte editor over a decoded picture and its preview (matte.rs `Editor`): answers its id.
+#[wasm_bindgen]
+pub fn matte_open(full: &[u8], width: u32, height: u32, preview: &[u8], preview_width: u32, preview_height: u32) -> u32 {
+	crate::matte::open_editor(full.to_vec(), width as usize, height as usize, preview, preview_width as usize, preview_height as usize)
+}
+
+#[wasm_bindgen]
+pub fn matte_close(editor: u32) {
+	crate::matte::close_editor(editor)
+}
+
+/// The editor's preview as drawn (RGBA rows top first, the preview's size).
+#[wasm_bindgen]
+pub fn matte_view(editor: u32) -> Result<Vec<u8>, JsValue> {
+	crate::matte::with_editor(editor, |e| e.view()).map_err(|e| JsValue::from_str(&e))
+}
+
+/// The editor's layer (1 marked for removal), one cell per full-resolution pixel.
+#[wasm_bindgen]
+pub fn matte_layer(editor: u32) -> Result<Vec<u8>, JsValue> {
+	crate::matte::with_editor(editor, |e| e.layer().to_vec()).map_err(|e| JsValue::from_str(&e))
+}
+
+/// setMask(mask, width, height): false for a mask of another size.
+#[wasm_bindgen]
+pub fn matte_set_mask(editor: u32, mask: &[u8], width: u32, height: u32) -> Result<bool, JsValue> {
+	crate::matte::with_editor(editor, |e| e.set_mask(mask, width as usize, height as usize)).map_err(|e| JsValue::from_str(&e))
 }

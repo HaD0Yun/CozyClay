@@ -1,9 +1,10 @@
 # Auto Pose
 
-What is left in JS of the Auto Pose tool (module `src/poser/`): the handle set and its sends, the effector encoding,
-3x3 helpers, the network loader and the Pose Details panel. The JS solver (decode, FK, IK, floor, rig facts, bone
-write, Y Bot adapter) was deleted; its hand-over to the rig is ported in `native/kernel/crates/cc-pose`
-(`src/m/poser_ui_rig_bridge.rs`).
+What is left in JS of the Auto Pose tool (module `src/poser/`): the network loader (onnxruntime-web, the model
+download and its cache) and the Pose Details panel. The handle set, the sends of a drag, the effector encoding and the
+handle state are the kernel's (`native/kernel/crates/cc-pose`, `src/poser.rs`; the panel reads the handle table through
+the viewport module's `poser.handles`); the hand-over to the rig is `src/m/poser_ui_rig_bridge.rs`. No page code builds
+a solve's input yet: the kernel view draws no Auto Pose handles.
 
 ## Network
 
@@ -27,7 +28,7 @@ const network = await createWebNetwork();          // lazy onnxruntime-web, hash
 ## Handle sends (input)
 
 A send is what one handle contributes to this solve: `{ id, position?, rotation?, lookAt?, tol?, rotTol? }`.
-Build sends with `dragSends(state, drag)`, or build them yourself.
+The kernel builds them (cc-pose `poser.rs` `drag_sends`).
 
 | id | joint | can send | on at start | held by default |
 |---|---|---|---|---|
@@ -44,7 +45,7 @@ Build sends with `dragSends(state, drag)`, or build them yourself.
 | `leftToes`, `rightToes` | balls | position, rotation | | yes |
 
 - Positions and look-at points use the poser world frame: metres, Y up, the character faces +Z, its left is +X.
-  The floor is y = 0 plus the character's `floorHeight`; `floorShift` (`encode.js`) moves the targets down by it before encoding.
+  The floor is y = 0 plus the character's `floorHeight`; `floor_shift` (cc-pose `poser.rs`) moves the targets down by it before encoding.
 - `rotation` is the joint's global rotation relative to its rest orientation, in the skeleton frame.
   Give it as 6D (columns 0 and 1) or as a flat row-major 3x3.
 - `tol` is the position tolerance in metres and `rotTol` the turn tolerance. Both default to 0.005. The Auto Pose panel keeps them between 0.001 and 0.5; the core does not clamp.
@@ -59,7 +60,6 @@ were deleted with the three.js viewport; the kernel view draws no Auto Pose hand
 | file | role |
 |---|---|
 | `ui/PoserPanel.jsx`, `ui/poser.css` | Pose Details section: model state, hint, per-handle switches |
-| `ui/handle-state.js` | per-handle state as pure data |
 | `ui/model-host.js`, `ui/network-worker.js` | lazy, shared model load in a worker |
 | `ui/poser-store.js` | model and tool state for the panel |
 
@@ -67,7 +67,6 @@ were deleted with the three.js viewport; the kernel view draws no Auto Pose hand
 
 ## Files
 
-`encode.js` (effectors to network inputs, floor shift), `handles.js` (handle set, drag sends), `mat3.js` (3x3 helpers),
 `network.js`, `ort-web.js`, `model-source.js` and `config.js` (the network), `build-plugin.js` (model-present build flag).
-Tests are in `test/poser/`: `verify-poser-api.mjs` (sends and encoding), `verify-poser-ui.mjs` (handle state),
-`verify-poser-model-source.mjs` (model loading).
+`test/poser/verify-poser-model-source.mjs` tests the model loading; the sends, the encoding and the handle state are
+tested beside their Rust (cc-pose `poser.rs`).

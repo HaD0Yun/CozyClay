@@ -11,10 +11,15 @@
 // timeline note mark with a ±12 range. Send carries the marks as data and ONE
 // annotated picture, clears the stage, shows the picture in the message and
 // arms the note's range guard.
+// The number badges of the marks are drawn in the stage picture by the kernel
+// (cc-viewport annotate_pen.rs), not as page elements, so marks are counted by
+// their chips. World points reach the screen through the kernel view's own
+// cameras and rigs (test/fixtures/kernel-camera.mjs).
 // Run through tools/qa-browser.mjs with QA_URL pointing at `/app/`.
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { attachExpression, projectExpression } from "./fixtures/kernel-camera.mjs";
 
 const port = Number(process.env.CDP_PORT || 9222);
 const out = process.env.QA_OUT || join(process.cwd(), ".omo/evidence/annotate");
@@ -103,13 +108,24 @@ const press = async (code, keyName, modifiers = 0) => {
 	await send("Input.dispatchKeyEvent", { type: "keyDown", code, key: keyName, ...text, modifiers, windowsVirtualKeyCode: keyName === "Escape" ? 27 : keyName.toUpperCase().charCodeAt(0) });
 	await send("Input.dispatchKeyEvent", { type: "keyUp", code, key: keyName, modifiers });
 };
-// The screen point of a world point, through the camera the stage draws with.
-const screenOf = (x, y, z) => evaluate(`(() => {
-	const cam = window.__cozyclay.activeCam, canvas = document.querySelector(".viewport canvas");
-	cam.updateMatrixWorld();
-	const v = new cam.position.constructor(${x}, ${y}, ${z}).project(cam), r = canvas.getBoundingClientRect();
-	return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
-})()`);
+// The screen points of world points, through the camera the stage draws with (the viewport session's).
+const screenOfPoints = async (points) => {
+	const ndc = await evaluate(projectExpression("activeCam", points));
+	const r = await evaluate(`(() => { const r = document.querySelector(".viewport canvas").getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`);
+	return ndc.map((v) => ({ x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }));
+};
+const screenOf = async (x, y, z) => (await screenOfPoints([{ x, y, z }]))[0];
+// A rig's joints where the stage draws them now: the kernel's attach frame of each named bone (measure.attach).
+const KERNEL_BONE = { Spine1: "chest", Head: "head", LeftArm: "leftShoulder", LeftForeArm: "leftElbow", LeftHand: "leftHand", LeftFoot: "leftFoot" };
+const jointsWorld = async (characterId, names) => Object.fromEntries(await Promise.all(names.map(async (name) => {
+	const m = await evaluate(attachExpression(characterId, KERNEL_BONE[name]));
+	if (!m) throw new Error(`the kernel view has no ${name} for ${characterId}`);
+	return [name, { x: m[12], y: m[13], z: m[14] }];
+})));
+const jointsOnScreenOf = async (characterId, names) => {
+	const world = await jointsWorld(characterId, names), screen = await screenOfPoints(names.map((name) => world[name]));
+	return Object.fromEntries(names.map((name, i) => [name, screen[i]]));
+};
 const drag = async (screen, release = true) => {
 	await mouse("mouseMoved", screen[0].x, screen[0].y);
 	await mouse("mousePressed", screen[0].x, screen[0].y, 1);
@@ -121,7 +137,6 @@ const drag = async (screen, release = true) => {
 };
 const tap = async (p) => { await mouse("mouseMoved", p.x, p.y); await mouse("mousePressed", p.x, p.y, 1); await mouse("mouseReleased", p.x, p.y); };
 const chips = () => evaluate("[...document.querySelectorAll('.agent-context-chip')].map((node) => ({ n: Number(node.dataset.mark), kind: node.dataset.chipKind, label: node.querySelector('.agent-context-chip-label').textContent, walk: !!node.querySelector('[data-testid=chip-apply-walk]') }))");
-const badges = () => evaluate("[...document.querySelectorAll('[data-mark-badge]')].map((node) => Number(node.dataset.markBadge)).sort((a, b) => a - b)");
 const notes = () => evaluate("JSON.stringify(window.__cozyclay.characters?.[0]?.layer?.notes ?? [])").then(JSON.parse);
 
 await send("Page.enable");
@@ -180,10 +195,7 @@ await mouse("mouseReleased", pen.at(-1).x, pen.at(-1).y);
 expect("the stroke makes mark 3", await waitFor("document.querySelectorAll('.agent-context-chip').length === 3"));
 list = await chips();
 expect("③ Floor 3.0 m, with no walk suggestion (it starts on the floor)", /^③ Floor \d+\.\d m$/.test(list[2]?.label ?? "") && !list[2].walk, JSON.stringify(list[2]));
-expect("marks are numbered 1, 2, 3: one chip and one badge each", JSON.stringify(list.map((chip) => chip.n)) === "[1,2,3]" && JSON.stringify(await badges()) === "[1,2,3]", JSON.stringify({ list, badges: await badges() }));
-await evaluate("document.querySelector('.agent-context-chip[data-mark=\"1\"]').dispatchEvent(new PointerEvent('pointerenter', { bubbles: false }))");
-await evaluate("(() => { const chip = document.querySelector('.agent-context-chip[data-mark=\"1\"]'); const r = chip.getBoundingClientRect(); return [r.left + 10, r.top + 8]; })()").then(async ([x, y]) => mouse("mouseMoved", x, y));
-expect("hovering chip 1 lights mark 1 in the view", await waitFor("!!document.querySelector('.annotate-badge.hot[data-mark-badge=\"1\"]')"));
+expect("marks are numbered 1, 2, 3: one chip each", JSON.stringify(list.map((chip) => chip.n)) === "[1,2,3]", JSON.stringify(list));
 await screenshot("03-three-marks.png");
 expect("the chips stay on one compact row", await evaluate("(() => { const rows = new Set([...document.querySelectorAll('.agent-context-chip')].map((node) => Math.round(node.getBoundingClientRect().top))); return rows.size <= 2 && [...document.querySelectorAll('.agent-context-chip')].every((node) => node.getBoundingClientRect().height <= 22); })()"));
 await mouse("mouseMoved", 700, 300);
@@ -191,12 +203,12 @@ await mouse("mouseMoved", 700, 300);
 // --- 5. Undo and redo of marks ----------------------------------------------------------
 await evaluate("document.activeElement?.blur?.()");
 await press("KeyZ", "z", 2);
-expect("Ctrl+Z takes the newest mark back: 2 marks, 2 chips", await waitFor("document.querySelectorAll('.agent-context-chip').length === 2") && JSON.stringify(await badges()) === "[1,2]", JSON.stringify(await badges()));
+expect("Ctrl+Z takes the newest mark back: 2 marks, 2 chips", await waitFor("document.querySelectorAll('.agent-context-chip').length === 2"), JSON.stringify(await chips()));
 await press("KeyZ", "z", 2);
 expect("again: 1 mark, 1 chip", await waitFor("document.querySelectorAll('.agent-context-chip').length === 1"));
 await press("KeyZ", "z", 2 | 8);
 await press("KeyZ", "z", 2 | 8);
-expect("Ctrl+Shift+Z twice brings both back with their numbers", await waitFor("document.querySelectorAll('.agent-context-chip').length === 3") && JSON.stringify(await badges()) === "[1,2,3]", JSON.stringify(await badges()));
+expect("Ctrl+Shift+Z twice brings both back with their numbers", await waitFor("document.querySelectorAll('.agent-context-chip').length === 3") && JSON.stringify((await chips()).map((chip) => chip.n)) === "[1,2,3]", JSON.stringify(await chips()));
 expect("the scene was not undone meanwhile (both objects stay)", await evaluate(`window.__cozyclay.objects.some((o) => o.id === ${JSON.stringify(cubeId)}) && window.__cozyclay.objects.some((o) => o.id === ${JSON.stringify(sphereId)})`));
 
 // --- 6. A stroke from a character suggests Apply as walk -------------------------------------
@@ -230,31 +242,19 @@ await screenshot("04a-five-chips.png");
 
 // --- 7b. A pin on the character in front of the cube names the character and a bone -------------
 await click("[data-testid=annotate]");
-const chest = await evaluate(`(() => {
-	const rig = window.__cozyclay.rigs[${JSON.stringify(character.id)}], cam = window.__cozyclay.activeCam, canvas = document.querySelector(".viewport canvas");
-	let spine = null;
-	rig.traverse((node) => { if (/Spine1$/.test(node.name)) spine = node; });
-	rig.updateWorldMatrix(true, true); cam.updateMatrixWorld();
-	const v = spine.getWorldPosition(new cam.position.constructor()).project(cam), r = canvas.getBoundingClientRect();
-	return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
-})()`);
-expect("the cube stands behind the character's chest on screen", await evaluate(`(() => {
-	const cube = window.__cozyclay.objects.find((o) => o.id === ${JSON.stringify(cubeId)}), cam = window.__cozyclay.activeCam, canvas = document.querySelector(".viewport canvas"), r = canvas.getBoundingClientRect();
-	const v = new cam.position.constructor(cube.x, 0.5, cube.z).project(cam), x = r.left + (v.x + 1) / 2 * r.width, y = r.top + (1 - v.y) / 2 * r.height;
-	return Math.abs(x - ${chest.x}) < 140 && Math.abs(y - ${chest.y}) < 140;
-})()`));
+const { Spine1: chest } = await jointsOnScreenOf(character.id, ["Spine1"]);
+{
+	const cube = await evaluate(`(() => { const o = window.__cozyclay.objects.find((row) => row.id === ${JSON.stringify(cubeId)}); return { x: o.x, z: o.z }; })()`);
+	const at = await screenOf(cube.x, 0.5, cube.z);
+	expect("the cube stands behind the character's chest on screen", Math.abs(at.x - chest.x) < 140 && Math.abs(at.y - chest.y) < 140, JSON.stringify({ at, chest }));
+}
 await tap(chest);
 expect("the pin on the character's chest is mark 6: the character and a bone, not the cube behind", await waitFor(`/^⑥ Cube figure (Chest|Upper chest|Spine)/.test(document.querySelector('.agent-context-chip[data-mark="6"] .agent-context-chip-label')?.textContent ?? '')`), JSON.stringify(await chips()));
 
 // --- 7c. A closed pen loop around the left hand names the hand, not the floor ----------------------
-const jointsOnScreen = () => evaluate(`(() => {
-	const rig = window.__cozyclay.rigs[${JSON.stringify(character.id)}], cam = window.__cozyclay.activeCam, canvas = document.querySelector(".viewport canvas"), r = canvas.getBoundingClientRect(), out = {};
-	rig.updateWorldMatrix(true, true); cam.updateMatrixWorld();
-	rig.traverse((node) => { const m = /(LeftArm|LeftForeArm|LeftHand|LeftHandMiddle1)$/.exec(node.name); if (!m) return; const v = node.getWorldPosition(new cam.position.constructor()).project(cam); out[m[1]] = { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; });
-	return out;
-})()`);
-const j = await jointsOnScreen();
-const hand = { x: (j.LeftHand.x + j.LeftHandMiddle1.x) / 2, y: (j.LeftHand.y + j.LeftHandMiddle1.y) / 2 };
+// the kernel's attach frames name no finger bone: the loop is centred on the hand joint
+const j = await jointsOnScreenOf(character.id, ["LeftArm", "LeftForeArm", "LeftHand"]);
+const hand = { x: j.LeftHand.x, y: j.LeftHand.y };
 await drag(Array.from({ length: 25 }, (_, i) => ({ x: hand.x + Math.cos(i / 24 * Math.PI * 2) * 22, y: hand.y + Math.sin(i / 24 * Math.PI * 2) * 22 })));
 expect("a closed loop around the left hand is mark 7: ⑦ Cube figure Left hand", await waitFor(`document.querySelector('.agent-context-chip[data-mark="7"] .agent-context-chip-label')?.textContent === '⑦ Cube figure Left hand'`), JSON.stringify(await chips()));
 await screenshot("04b-hand-loop.png");
@@ -287,7 +287,7 @@ expect("mark 3 is the floor stroke with <= 64 points and its length", marks?.[2]
 expect("mark 5 is the note: the character, frame 42 and range 30-54", marks?.[4]?.kind === "note" && marks[4].hit?.id === character.id && marks[4].frame === 42 && marks[4].range?.frameStart === 30 && marks[4].range?.frameEnd === 54, JSON.stringify(marks?.[4]));
 expect("UI-only data stays home", marks?.every((mark) => !("local" in mark) && !("id" in mark)));
 expect("ONE annotated picture rides as the attachment", turn?.attachments === 1, String(turn?.attachments));
-expect("sending clears the marks from the stage and the composer", await waitFor("!document.querySelector('.agent-context-chip') && !document.querySelector('[data-mark-badge]')"));
+expect("sending clears the marks from the composer", await waitFor("!document.querySelector('.agent-context-chip')"));
 expect("the sent message shows the annotated picture", await waitFor("[...document.querySelectorAll('.agent-bubble-attachments img')].some((img) => img.src.startsWith('data:image/jpeg') && img.naturalWidth > 200)", 10000));
 await screenshot("05-sent.png");
 const sentPicture = await evaluate("[...document.querySelectorAll('.agent-bubble-attachments img')].at(-1)?.src ?? ''");
@@ -311,17 +311,10 @@ expect("with no marks left, Ctrl+Z undoes the scene (the note pin goes)", await 
 // --- 10. A posed body: head, a hand held forward and a foot are hit as posed, never the floor ----------
 await evaluate(`window.__cozyclay.runStudioAction("character.setPose", { characterId: ${JSON.stringify(character.id)}, pose: { id: "qa-reach", bones: { lArm: [-1.3, 0, 0.3], rArm: [-1.3, 0, -0.3], lForeArm: [0, 0, 0.4], head: [0.5, 0.4, 0], lUpLeg: [-0.6, 0, 0], lLeg: [0.6, 0, 0] } } })`);
 await waitFor("false", 800);
-const posed = await evaluate(`(() => {
-	const rig = window.__cozyclay.rigs[${JSON.stringify(character.id)}], cam = window.__cozyclay.activeCam, canvas = document.querySelector(".viewport canvas"), r = canvas.getBoundingClientRect(), world = {}, out = {};
-	rig.updateWorldMatrix(true, true); cam.updateMatrixWorld();
-	rig.traverse((node) => { const m = /(Head|HeadTop_End|LeftHand|LeftHandMiddle1|LeftFoot|LeftToeBase|LeftArm)$/.exec(node.name); if (m) world[m[1]] = node.getWorldPosition(new cam.position.constructor()); });
-	const at = (v) => { const p = v.clone().project(cam); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; };
-	out.head = at(world.Head.clone().lerp(world.HeadTop_End ?? world.Head, 0.5));
-	out.hand = at(world.LeftHand.clone().lerp(world.LeftHandMiddle1, 0.5));
-	out.foot = at(world.LeftFoot.clone().lerp(world.LeftToeBase ?? world.LeftFoot, 0.5));
-	out.handForward = world.LeftHand.z - world.LeftArm.z;
-	return out;
-})()`);
+// the kernel's attach frames name no head top, finger or toe bone: the head, hand and foot joints are tapped
+const posedWorld = await jointsWorld(character.id, ["Head", "LeftHand", "LeftFoot", "LeftArm"]);
+const posedScreen = await screenOfPoints([posedWorld.Head, posedWorld.LeftHand, posedWorld.LeftFoot]);
+const posed = { head: posedScreen[0], hand: posedScreen[1], foot: posedScreen[2], handForward: posedWorld.LeftHand.z - posedWorld.LeftArm.z };
 expect("the pose holds the left hand forward of the shoulder (a non-bind pose)", posed.handForward > 0.2, JSON.stringify(posed));
 await click("[data-testid=annotate]");
 for (const part of ["head", "hand", "foot"]) await tap(posed[part]);

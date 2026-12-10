@@ -78,3 +78,6 @@ pub mod lowvis_studio;
 pub mod page_math;
 // The sculpt recipe, reports and silhouette compare for the page, the MCP server and the sidecar (lane sculpt)
 pub mod sculpt;
+// verify_result's contact and closeup sheets, and picture cutouts with their editor (lane rest)
+pub mod contact_sheet;
+pub mod matte;

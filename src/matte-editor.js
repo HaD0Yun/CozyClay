@@ -3,7 +3,12 @@
 // exactly what the later cut takes away, so nothing is cut behind the user's
 // back. No framework: it only needs an object with the canvas methods it
 // calls, so the React sidebar, a plain page and a Node test can all mount it.
-import { backgroundMask, paintMask } from "./matte.js";
+// The pixel work is the kernel's (viewport module, crate cc-viewport matte.rs:
+// one editor per loaded picture holds the preview's colours, the layer, the
+// strokes, the grown regions and the history); the canvas, the pointer, zoom
+// and pan stay here.
+import { loadViewWasm } from "./kernel/view-wasm.js";
+import { matte_open as openEditor, matte_close as closeEditor, matte_view as editorView, matte_layer as editorLayer, matte_set_mask as editorSetMask } from "./kernel/viewport/cc_viewport.js";
 
 export const MATTE_PURPLE = [139, 92, 246];
 export const MAX_ZOOM = 16;
@@ -11,8 +16,6 @@ export const MATTE_HISTORY = 7;
 
 const PREVIEW_SIDE = 512;
 const GROUND = "#141819";
-const UNDERLAY = [26, 30, 32];
-const PICTURE_SHARE = 0.38;
 const WHEEL_STEP = 1.15;
 const DEFAULT_TOLERANCE = 0.18;
 const DEFAULT_BRUSH = 18;
@@ -45,50 +48,15 @@ function previewSize(width, height) {
 	return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
-// Per preview pixel: the photograph flattened over the underlay (so the
-// composite is opaque) and the full-resolution cell it stands for.
-function buildBase(preview, full) {
-	const count = preview.width * preview.height;
-	const base = new Uint8ClampedArray(count * 3);
-	const cells = new Uint32Array(count);
-	const sx = full.width / preview.width;
-	const sy = full.height / preview.height;
-	for (let y = 0; y < preview.height; y += 1) {
-		const fy = Math.min(full.height - 1, Math.floor(y * sy));
-		for (let x = 0; x < preview.width; x += 1) {
-			const i = y * preview.width + x;
-			const alpha = preview.data[i * 4 + 3] / 255;
-			for (let c = 0; c < 3; c += 1) {
-				base[i * 3 + c] = preview.data[i * 4 + c] * alpha + UNDERLAY[c] * (1 - alpha);
-			}
-			cells[i] = fy * full.width + Math.min(full.width - 1, Math.floor(x * sx));
-		}
-	}
-	return { base, cells };
-}
-
-function countMarked(layer) {
-	let total = 0;
-	for (let i = 0; i < layer.length; i += 1) total += layer[i];
-	return total;
-}
-
-function sameLayer(a, b) {
-	for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
-	return true;
-}
-
 export function createMatteEditor(canvas, options = {}) {
 	const onChange = options.onChange ?? (() => {});
 	const createBitmap = options.createBitmap ?? ((blob) => globalThis.createImageBitmap(blob));
 	const makeCanvas = options.makeCanvas ?? defaultMakeCanvas;
 	const context = canvas.getContext("2d");
 
+	// picture: { full: { width, height }, preview: { width, height }, editor (the kernel's), image, surface }
 	let picture = null;
-	let layer = null;
-	let painted = 0;
-	let history = [];
-	let step = -1;
+	let kernel = null;
 	let zoom = 1;
 	let center = { x: 0, y: 0 };
 	let tolerance = DEFAULT_TOLERANCE;
@@ -99,15 +67,11 @@ export function createMatteEditor(canvas, options = {}) {
 	let pan = null;
 	let loadToken = 0;
 
-	const canUndo = () => Boolean(picture) && step > 0;
-	const canRedo = () => Boolean(picture) && step < history.length - 1;
-	const stats = () => ({
-		painted,
-		coverage: picture ? painted / (picture.full.width * picture.full.height) : 0,
-		zoom,
-		canUndo: canUndo(),
-		canRedo: canRedo(),
-	});
+	const ask = (method, params = {}) => kernel.view(method, { editor: picture.editor, ...params });
+	const canUndo = () => Boolean(picture) && ask("matte.stats").canUndo;
+	const canRedo = () => Boolean(picture) && ask("matte.stats").canRedo;
+	const painted = () => (picture ? ask("matte.stats").painted : 0);
+	const stats = () => (picture ? { ...ask("matte.stats"), zoom } : { painted: 0, coverage: 0, zoom, canUndo: false, canRedo: false });
 
 	function stage() {
 		const ratio = pixelRatio();
@@ -151,16 +115,8 @@ export function createMatteEditor(canvas, options = {}) {
 		canvas.height = view.height;
 		context.fillStyle = GROUND;
 		context.fillRect(0, 0, view.width, view.height);
-		const { preview, base, cells, image, surface } = picture;
-		const out = image.data;
-		for (let i = 0; i < cells.length; i += 1) {
-			const marked = layer[cells[i]];
-			for (let c = 0; c < 3; c += 1) {
-				const colour = base[i * 3 + c];
-				out[i * 4 + c] = marked ? colour * PICTURE_SHARE + MATTE_PURPLE[c] * (1 - PICTURE_SHARE) : colour;
-			}
-			out[i * 4 + 3] = 255;
-		}
+		const { preview, image, surface } = picture;
+		image.data.set(editorView(picture.editor));
 		surface.getContext("2d").putImageData(image, 0, 0);
 		const place = placement(view);
 		context.imageSmoothingEnabled = zoom < 2;
@@ -171,17 +127,8 @@ export function createMatteEditor(canvas, options = {}) {
 		onChange(stats());
 	}
 
-	function pushHistory() {
-		history = history.slice(0, step + 1);
-		history.push(layer.slice());
-		while (history.length > MATTE_HISTORY + 1) history.shift();
-		step = history.length - 1;
-	}
-
-	function restore(index) {
-		step = index;
-		layer.set(history[step]);
-		painted = countMarked(layer);
+	function restore(by) {
+		if (!ask("matte.step", { by })) return false;
 		repaint();
 		return true;
 	}
@@ -222,10 +169,7 @@ export function createMatteEditor(canvas, options = {}) {
 	}
 
 	function dab(x, y) {
-		stroke.seeds.push({ x, y });
-		const changed = paintMask(layer, picture.full, { x, y, radius: stroke.radius, value: stroke.value });
-		painted += stroke.value ? changed : -changed;
-		return changed;
+		return ask("matte.dab", { x, y, radius: stroke.radius });
 	}
 
 	function strokeTo(hit) {
@@ -244,20 +188,10 @@ export function createMatteEditor(canvas, options = {}) {
 	// Ends a stroke by growing the same colour region the automatic pass uses
 	// from every point it touched. The eraser is fenced to what was marked before
 	// the stroke, so it gives back a wrongly taken region without eating the
-	// subject.
+	// subject (the kernel's matte.finish).
 	function finishStroke() {
-		const { value, before, seeds } = stroke;
 		stroke = null;
-		const grown = backgroundMask(picture.full, {
-			points: seeds,
-			tolerance,
-			within: value === 0 ? before : null,
-		});
-		for (let i = 0; i < grown.length; i += 1) if (grown[i]) layer[i] = value;
-		if (sameLayer(layer, before)) return;
-		painted = countMarked(layer);
-		pushHistory();
-		repaint();
+		if (ask("matte.finish", { tolerance })) repaint();
 	}
 
 	function releaseCapture(event) {
@@ -278,7 +212,8 @@ export function createMatteEditor(canvas, options = {}) {
 			pan = { x: event.clientX, y: event.clientY };
 			return;
 		}
-		stroke = { value: mode === "erase" ? 0 : 1, before: layer.slice(), seeds: [], last: { x: hit.x, y: hit.y }, radius: brushRadius(hit) };
+		stroke = { last: { x: hit.x, y: hit.y }, radius: brushRadius(hit) };
+		ask("matte.stroke", { value: mode === "erase" ? 0 : 1 });
 		if (dab(hit.x, hit.y)) repaint();
 	}
 
@@ -333,6 +268,7 @@ export function createMatteEditor(canvas, options = {}) {
 	return {
 		async load(asset) {
 			const token = ++loadToken;
+			kernel ??= await loadViewWasm();
 			const bitmap = await createBitmap(new globalThis.Blob([asset.bytes], { type: asset.type }));
 			let full;
 			let preview;
@@ -345,40 +281,24 @@ export function createMatteEditor(canvas, options = {}) {
 			}
 			// A newer load started while this one decoded; it owns the editor now.
 			if (token !== loadToken) return;
-			const { base, cells } = buildBase(preview, full);
-			const image = new globalThis.ImageData(new Uint8ClampedArray(cells.length * 4), preview.width, preview.height);
-			picture = { full, preview, base, cells, image, surface: makeCanvas(preview.width, preview.height) };
-			layer = new Uint8Array(full.width * full.height);
-			painted = 0;
+			if (picture) closeEditor(picture.editor);
+			const editor = openEditor(full.data, full.width, full.height, preview.data, preview.width, preview.height);
+			const image = new globalThis.ImageData(new Uint8ClampedArray(preview.width * preview.height * 4), preview.width, preview.height);
+			picture = { full: { width: full.width, height: full.height }, preview: { width: preview.width, height: preview.height }, editor, image, surface: makeCanvas(preview.width, preview.height) };
 			zoom = 1;
 			center = { x: preview.width / 2, y: preview.height / 2 };
 			stroke = pan = null;
-			history = [];
-			step = -1;
-			pushHistory();
 			repaint();
 		},
 		setMask(mask, width, height) {
-			const fits = picture && mask && width === picture.full.width && height === picture.full.height;
-			if (!fits || mask.length !== layer.length) return false;
-			for (let i = 0; i < layer.length; i += 1) layer[i] = mask[i] ? 1 : 0;
-			painted = countMarked(layer);
-			pushHistory();
+			if (!picture || !mask || !editorSetMask(picture.editor, Uint8Array.from(mask), width, height)) return false;
 			repaint();
 			return true;
 		},
 		autoDetect(value = tolerance) {
 			if (!picture) return 0;
 			setTolerance(value);
-			const grown = backgroundMask(picture.full, { tolerance });
-			let added = 0;
-			for (let i = 0; i < grown.length; i += 1) {
-				if (!grown[i] || layer[i]) continue;
-				layer[i] = 1;
-				added += 1;
-			}
-			painted += added;
-			if (added > 0) pushHistory();
+			const added = ask("matte.auto", { tolerance });
 			repaint();
 			return added;
 		},
@@ -404,22 +324,22 @@ export function createMatteEditor(canvas, options = {}) {
 		tolerance: () => tolerance,
 		clear() {
 			if (!picture) return;
-			layer.fill(0);
-			painted = 0;
-			pushHistory();
+			ask("matte.clear");
 			repaint();
 		},
-		undo: () => (canUndo() ? restore(step - 1) : false),
-		redo: () => (canRedo() ? restore(step + 1) : false),
+		undo: () => (picture ? restore(-1) : false),
+		redo: () => (picture ? restore(1) : false),
 		canUndo,
 		canRedo,
-		hasPaint: () => painted > 0,
+		hasPaint: () => painted() > 0,
 		options() {
-			if (!picture || painted === 0) return null;
-			return { mask: layer.slice(), maskWidth: picture.full.width, maskHeight: picture.full.height };
+			if (!picture || painted() === 0) return null;
+			return { mask: editorLayer(picture.editor), maskWidth: picture.full.width, maskHeight: picture.full.height };
 		},
 		dispose() {
 			for (const [type, handler, flags] of listeners) canvas.removeEventListener(type, handler, flags);
+			if (picture) closeEditor(picture.editor);
+			picture = null;
 		},
 	};
 }
