@@ -1,15 +1,13 @@
 // Play a take v3 on a character's own bones. A take compiled for a built-in body (X Bot, Y Bot) goes straight onto the
 // Mixamo bones (motion3/playback.js applyTakeFrame). A take compiled for an imported rig (character-rig.js) drives the
 // rig's canonical bones, which the file does not have: each frame is posed on the canonical skeleton (fk), turned into
-// the file's own bone rotations by the adapter's bind offsets (motion3/rigs/retarget.js), and written onto the bones
-// named in rigImport.sources. Unmapped bones (twists, metacarpals, a root) go back to their bind.
+// the file's own bone rotations by the adapter's bind offsets (the kernel's retarget player, rig-kernel.js
+// retargetFrame), and written onto the bones named in rigImport.sources. Unmapped bones (twists, metacarpals, a root) go back to their bind.
 // The rig object an imported character reports (imported-character.jsx) holds the file's top joint's parent space at
 // canonicalFrame(model): canonical metres = axes x k x raw + shift, in the character's placement frame, as the X Bot's
 // centimetre rig root does. Every caller that played takes with applyTakeFrame plays them with this.
 import { applyTakeFrame, isTakeV3 } from "./motion3/playback.js";
-import { skeletonFor } from "./motion3/rigs/index.js";
-import { fk } from "./motion3/compiler/skeleton.js";
-import { retargetPose } from "./motion3/rigs/retarget.js";
+import { retargetFrame, skeletonFor } from "./kernel/rig-kernel.js";
 import { importedRigData, isImportedModel } from "./character-rig.js";
 
 const orders = new WeakMap(), bonesByRig = new WeakMap();
@@ -23,7 +21,7 @@ function planFor(model) {
 /** The file's top joint's parent space in the placement frame: { axes (3x3 rows), k (metres per raw unit), shift (m) }. */
 export function canonicalFrame(model) {
 	const hit = planFor(model);
-	return hit && { axes: hit.plan.B, k: hit.plan.k, shift: hit.plan.shift };
+	return hit && { axes: hit.plan.axes, k: hit.plan.k, shift: hit.plan.shift };
 }
 
 /** The live bones of `rig` for each raw bone (first object of that name), cached per rig and model. */
@@ -57,11 +55,12 @@ export function restoreImportedBind(rig, model) {
 export function playTakeFrame(rig, take, frame) {
 	const hit = rig && isTakeV3(take) ? planFor(take.rig) : null;
 	if (!hit) return isImportedModel(take?.rig) ? null : applyTakeFrame(rig, take, frame);
-	const { sk, plan } = hit, B = take.bones.length, f = Math.max(0, Math.min(take.frameCount - 1, Math.round(frame) || 0));
+	const { sk } = hit, B = take.bones.length, f = Math.max(0, Math.min(take.frameCount - 1, Math.round(frame) || 0));
 	let order = orders.get(hit);
 	if (order?.bones !== take.bones) orders.set(hit, order = { bones: take.bones, at: sk.names.map(name => take.bones.indexOf(name)) });
 	const r = take.rot, h = take.hips, quats = order.at.map(b => { const i = (f * B + b) * 4; return b < 0 ? [0, 0, 0, 1] : [r[i], r[i + 1], r[i + 2], r[i + 3]]; });
-	const pose = retargetPose(plan, fk(sk, quats, [h[f * 3], h[f * 3 + 1], h[f * 3 + 2]]));
+	const pose = retargetFrame(take.rig, quats, [h[f * 3], h[f * 3 + 1], h[f * 3 + 2]]);
+	if (!pose) return null;
 	bonesOf(rig, take.rig, hit.sources).forEach((bone, i) => {
 		if (!bone) return;
 		bone.quaternion.fromArray(pose.quats[i] ?? hit.raw.bones[i].localQuat);

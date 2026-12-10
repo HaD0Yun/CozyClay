@@ -18,6 +18,9 @@ cc-shape = { workspace = true }
 cc-pose = { workspace = true }
 # The page's measures of what the stage draws (lane page-measure: cc-measure's page.rs)
 cc-measure = { workspace = true, features = ["page"] }
+# The rig adapter, the skeleton readers and the retarget player of src/motion3/rigs (cc-motion v3/rigs: rig.adapt,
+# rig.readSkeleton, rig.retarget*, rig.ensure, rig.at, rig.sized, rig.unitTake, rig.templates)
+cc-motion = { workspace = true }
 
 # The page's module (src/kernel/viewport/): the bindings wgpu's WebGPU backend already pulls in (PORT-FULL.md). wgpu
 # itself is named only here: natively the crate draws through cc-gpu and never names a wgpu type.

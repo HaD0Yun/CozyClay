@@ -168,6 +168,7 @@ name = "cc-motion"
 version = "0.1.0"
 dependencies = [
  "cc-doc",
+ "cc-pose",
  "libm",
 ]
 
@@ -212,6 +213,7 @@ dependencies = [
  "cc-doc",
  "cc-gpu",
  "cc-measure",
+ "cc-motion",
  "cc-pose",
  "cc-shape",
  "cc-view",

@@ -1,24 +1,25 @@
 // A character the user imported with a skeleton of its own (not the X Bot or the Y Bot). The entry keeps what playback
 // and compile need, so a project opens without re-reading the file:
-//   model       "rig-<16 hex of the file's digest>-<template or auto>": one id per rig JSON (rigs/posted.js ensureRig).
+//   model       "rig-<16 hex of the file's digest>-<template or auto>": one id per rig JSON (the kernel's ensureRig).
 //   adaptedRig  adaptRig's rig, the skeleton every compile runs on (commands/motion3.js rigOf, the worker's job.rigs).
 //   rigImport   { assetId (the mesh- bytes in the asset store), name, template (forced, or null for detected),
-//                 raw (the file's skeleton, rigs/read-skeleton.js), sources (each raw bone's node name),
+//                 raw (the file's skeleton, the kernel's readNodeSkeleton), sources (each raw bone's node name),
 //                 report (adaptRig's report: detected, missing, grounded, axes, retarget), unitsDetected }.
 // Pure: no three.js, no DOM. registerCastRigs is the one place an imported rig becomes a model on the main thread.
+// The rig work is the kernel's (src/kernel/rig-kernel.js: the rig adapter, the retarget plan and player).
 // An entry is an imported character only when its retarget plan builds and a dry run plays (rigPlays): a project file,
 // load_scenes or an agent patch can hand in a broken report or skeleton, and it must not reach render or compile.
-import { ensureRig } from "./motion3/rigs/posted.js";
-import { TEMPLATES } from "./motion3/rigs/templates.js";
-import { createSkeleton, restState } from "./motion3/compiler/skeleton.js";
-import { retargetPlan, retargetPose } from "./motion3/rigs/retarget.js";
+import { ensureRig, retargetCheck, retargetPlan, rigTemplateIds } from "./kernel/rig-kernel.js";
+// commands/motion3.js still compiles with src/motion3, which reads its own rig table: the rig is registered there too
+// until that compile is the kernel's (this import goes with src/motion3)
+import { ensureRig as ensureMotion3Rig } from "./motion3/rigs/posted.js";
 
 const MODEL = /^rig-[0-9a-f]{16}-[a-z0-9-]+$/;
 const plain = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const registered = new Map();
 
-/** The templates a user may force (templates.js ids). */
-export const RIG_TEMPLATE_IDS = Object.freeze(Object.keys(TEMPLATES));
+/** The templates a user may force (the kernel's template ids). */
+export const RIG_TEMPLATE_IDS = Object.freeze(rigTemplateIds());
 
 /** True for the model id of an imported rig (registered or not). */
 export const isImportedModel = model => MODEL.test(model ?? "");
@@ -46,8 +47,8 @@ function rigPlays(entry) {
 	if (hit?.rig === entry.adaptedRig) return hit.ok;
 	let ok;
 	try {
-		const sk = createSkeleton({ ...entry.adaptedRig, model: entry.model }), { raw, report } = entry.rigImport;
-		ok = retargetPose(retargetPlan(raw, report, sk), restState(sk)).quats.length === raw.bones.length;
+		const { raw, report } = entry.rigImport;
+		ok = retargetCheck(entry.model, entry.adaptedRig, raw, report) === true;
 	} catch {
 		ok = false;
 	}
@@ -80,7 +81,9 @@ export function registerCastRigs(characters) {
 		try {
 			if (!isImportedCharacter(c)) throw new Error("its skeleton or adapter report is incomplete");
 			const sk = ensureRig(c.model, c.adaptedRig), { raw, sources, report } = c.rigImport, was = registered.get(c.model);
-			if (was?.raw !== raw || was.sk !== sk) registered.set(c.model, { raw, sources, report, sk, plan: retargetPlan(raw, report, sk) });
+			ensureMotion3Rig(c.model, c.adaptedRig);
+			// the plan is the kernel's, kept for the model; here its frame (axes, k, shift)
+			if (was?.raw !== raw || was.sk !== sk) registered.set(c.model, { raw, sources, report, sk, plan: retargetPlan(c.model, raw, report) });
 		} catch (error) {
 			console.warn(`[cozyclay] the imported rig ${c.model} could not be registered`, error);
 		}
@@ -88,5 +91,5 @@ export function registerCastRigs(characters) {
 	return characters;
 }
 
-/** { raw, sources, report, sk, plan } of a registered imported rig, else null (a built-in body, or not registered yet). */
+/** { raw, sources, report, sk, plan: { axes, k, shift } } of a registered imported rig, else null (a built-in body, or not registered yet). */
 export const importedRigData = model => registered.get(model) ?? null;

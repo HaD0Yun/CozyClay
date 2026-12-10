@@ -81,3 +81,61 @@ export function applyBaked(take) {
 	for (const [i, value] of out.hips) hips[i] = value;
 	return { ...take, rot, hips };
 }
+
+// An imported character's rig (src/motion3/rigs ported to the kernel: cc-motion v3/rigs). Each answer is the JS
+// module's own answer; a refusal is thrown with its words (code INVALID_ARGUMENT).
+
+/** The rig templates a user may force (the template ids). */
+export const rigTemplateIds = () => rig("rig.templates", {});
+
+/** adaptRig(raw, { template }): { rig, template, report } of a source skeleton in any supported naming convention. */
+export const adaptRig = (raw, { template } = {}) => rig("rig.adapt", { raw, ...(template ? { template } : {}) });
+
+/**
+ * A loaded scene's skeleton as adaptRig's raw: { raw, unitsDetected, extent, template, sources, scaled }. `nodes` lists
+ * the scene's nodes in walk order, each { name, parent (node index or -1), position [3], quaternion [4], scale [3],
+ * joint }; humanoid { humanBone: bone name } renames the first joint of that name; opts { units?, model? }.
+ */
+export const readNodeSkeleton = (nodes, { humanoid, units, model } = {}) => rig("rig.readSkeleton", { nodes, ...(humanoid ? { humanoid } : {}), ...(units !== undefined ? { units } : {}), ...(model ? { model } : {}) });
+
+/** A glTF file's JSON skeleton as adaptRig's raw (as readNodeSkeleton answers); opts { units?, model?, skin? }. */
+export const readGltfSkeleton = (gltf, { units, model, skin } = {}) => rig("rig.readSkeleton", { gltf, ...(units !== undefined ? { units } : {}), ...(model ? { model } : {}), ...(skin !== undefined ? { skin } : {}) });
+
+/** ensureRig(model, rig) -> skeletonFor(model): registers the rig unless the same JSON is registered as it already. */
+export function ensureRig(model, rigJson) {
+	const sk = rig("rig.ensure", { model, rig: rigJson });
+	// the same skeleton object while the rig is the same one (callers compare skeletons by identity)
+	const was = skeletons.get(model);
+	if (was && JSON.stringify(was) === JSON.stringify(sk)) return was;
+	skeletons.set(model, sk);
+	return sk;
+}
+
+/** ownSize(size): whether a body `size` times its rig's own is the rig's own body. */
+export const ownSize = size => rig("rig.ownSize", { size: Number.isFinite(size) ? size : null });
+
+/** sizedRig(model, size): { id, rig } of the rig at `size` times its own, or null for a body no rig drives. */
+export const sizedRig = (model, size) => rig("rig.sized", { model, size });
+
+/** skeletonAt(model, size): the skeleton of a body `size` times model's own (registered at that size), or null. */
+export function skeletonAt(model, size = 1) {
+	if (ownSize(size)) return skeletonFor(model);
+	const sized = sizedRig(model, size);
+	return sized && ensureRig(sized.id, sized.rig);
+}
+
+/** unitTake(take, model, size): a take baked at `size` back in the rig's own size, with its size on it. */
+export function unitTake(take, model, size) {
+	if (ownSize(size)) return take;
+	const out = rig("rig.unitTake", { take: { hips: Array.from(take.hips) }, model, size });
+	return { ...take, rig: model, hips: Float32Array.from(out.hips), scale: size };
+}
+
+/** Whether rig JSON `rigJson` as model `model` builds its skeleton and retarget plan and plays its bind (no registering). */
+export const retargetCheck = (model, rigJson, raw, report) => rig("rig.retargetCheck", { model, rig: rigJson, raw, report });
+
+/** The retarget plan of registered model `model` kept by the kernel: { axes, k, shift } (the source's top joint's parent space). */
+export const retargetPlan = (model, raw, report) => rig("rig.retargetPlan", { model, raw, report });
+
+/** One frame of a take on the source's own bones: { quats (per raw bone, null keeps its bind), hips: { bone, position } }, or null. */
+export const retargetFrame = (model, quats, hips) => rig("rig.retarget", { model, quats, hips: Array.from(hips) });

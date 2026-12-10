@@ -6,13 +6,13 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { createSkeleton } from "../../src/motion3/compiler/skeleton.js";
 import { apply, mul, rx, rz, scale, sub, T, quatFromMat } from "../../src/motion3/compiler/math.js";
-import { TEMPLATES } from "../../src/motion3/rigs/templates.js";
+import ue5 from "../../src/motion3/rigs/templates/ue5.json" with { type: "json" };
 
 const REF = createSkeleton(JSON.parse(readFileSync(new URL("../../src/motion3/rigs/x-bot-tpose.json", import.meta.url), "utf8")));
 const SIDES = ["Left", "Right"];
 /** Canonical bone -> the ue5 template's first name for it. */
 function ue5Names() {
-	const t = TEMPLATES.ue5, names = {}, fill = (n, S) => n.replace(/\{(\w+)\}/g, (_, k) => t.sides[S][k]), pre = (t.prefixes ?? [""])[0];
+	const t = ue5, names = {}, fill = (n, S) => n.replace(/\{(\w+)\}/g, (_, k) => t.sides[S][k]), pre = (t.prefixes ?? [""])[0];
 	for (const [key, list] of Object.entries(t.bones)) {
 		if (key.includes("{Side}")) for (const S of SIDES) names[key.replace("{Side}", S)] = pre + fill(list[0], S);
 		else names[key] = pre + list[0];

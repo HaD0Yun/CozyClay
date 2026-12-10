@@ -12,15 +12,65 @@
 //! - `rig.baked` { take: { bones, frameCount, baked }, rotLength, hipsLength }: `applyBaked(take)` (motion3/take-baked.js,
 //!   cc-pose motion3_take_baked.rs) as the writes it makes, { rot: [[index, value]], hips: [[index, value]] }, or null
 //!   when the take has no patches (the JS then answers the same take object).
+//! The rest are src/motion3/rigs' readers of an imported character (cc-motion v3/rigs):
+//! - `rig.templates` {}: the template ids a user may force (templates.js TEMPLATES).
+//! - `rig.adapt` { raw, template? }: `adaptRig(raw, { template })` (adapt.js): { rig, template, report }, or an error
+//!   with the JS's words.
+//! - `rig.readSkeleton` { nodes, humanoid?, units?, model? } | { gltf, skin?, units?, model? }: read-skeleton.js's
+//!   readThreeSkeleton past its walk of the loaded scene (the page lists the scene's nodes in walk order: name, parent,
+//!   position, quaternion, scale, joint) or readGltfSkeleton: { raw, unitsDetected, extent, template, sources, scaled }.
+//! - `rig.ensure` { model, rig }: posted.js `ensureRig`: registers the rig unless that JSON is registered as it already
+//!   (and its collision body with it); answers the skeleton.
+//! - `rig.at` { model, size }: posted.js `skeletonAt`: the skeleton of a body `size` times the rig's own, or null.
+//! - `rig.sized` { model, size }: index.js `sizedRig`: { id, rig } or null; `rig.ownSize` { size }: posted.js `ownSize`.
+//! - `rig.unitTake` { take, model, size }: posted.js `unitTake` (hips as plain numbers).
+//! - `rig.retargetCheck` { model, rig, raw, report }: whether the rig builds its skeleton and retarget plan and plays its
+//!   bind (character-rig.js rigPlays), registering nothing.
+//! - `rig.retargetPlan` { model, raw, report }: retarget.js `retargetPlan` on skeletonFor(model), kept for the model;
+//!   answers { axes, k, shift } (the source's top joint's parent space, character-playback.js canonicalFrame).
+//! - `rig.retarget` { model, quats, hips }: one frame on the source's bones: fk of skeletonFor(model), then retarget.js
+//!   `retargetPose` with the model's plan: { quats: [x, y, z, w] or null per raw bone, hips: { bone, position } }, or
+//!   null without a plan.
 use cc_doc::json::Value;
 use cc_pose::m::motion3_compiler_math::r3;
 use cc_pose::m::motion3_compiler_skeleton::{fk_typed, tval_of_json, Skeleton};
-use cc_pose::m::motion3_rigs_index::{register_rig_typed, skeleton_for_typed};
+use cc_pose::m::motion3_rigs_index::skeleton_for_typed;
 use cc_pose::m::motion3_take_baked::{apply_baked, normalize_baked};
 use cc_pose::m::motion_ik::tval_to_value;
 use cc_pose::trace::TVal;
 
-pub const METHODS: [&str; 5] = ["rig.skeleton", "rig.fk", "rig.register", "rig.baked", "rig.file"];
+pub const METHODS: [&str; 16] = [
+	"rig.skeleton",
+	"rig.fk",
+	"rig.register",
+	"rig.baked",
+	"rig.file",
+	"rig.templates",
+	"rig.adapt",
+	"rig.readSkeleton",
+	"rig.ensure",
+	"rig.at",
+	"rig.sized",
+	"rig.ownSize",
+	"rig.unitTake",
+	"rig.retargetCheck",
+	"rig.retargetPlan",
+	"rig.retarget",
+];
+
+/// The retarget plans of the registered imported rigs (character-rig.js `registered`): model -> (its skeleton, plan).
+fn plans() -> &'static std::sync::Mutex<Vec<(String, std::sync::Arc<Skeleton>, cc_motion::v3::rigs::retarget::Plan)>> {
+	static P: std::sync::OnceLock<std::sync::Mutex<Vec<(String, std::sync::Arc<Skeleton>, cc_motion::v3::rigs::retarget::Plan)>>> = std::sync::OnceLock::new();
+	P.get_or_init(|| std::sync::Mutex::new(Vec::new()))
+}
+
+fn size_of(params: &Value) -> f64 {
+	params.get("size").and_then(Value::as_f64).unwrap_or(1.0)
+}
+
+fn opts_of(params: &Value) -> cc_motion::v3::rigs::read_skeleton::Opts {
+	cc_motion::v3::rigs::read_skeleton::Opts { units: params.get("units").filter(|v| !v.is_null()).cloned(), model: params.get("model").and_then(Value::as_str).map(str::to_string) }
+}
 
 fn nums(v: &[f64]) -> Value {
 	Value::Arr(v.iter().map(|x| Value::Num(*x)).collect())
@@ -91,7 +141,8 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 		"rig.register" => {
 			let id = model_of(params, "id")?;
 			let rig = tval_of_json(params.get("rig").unwrap_or(&Value::Null));
-			register_rig_typed(&id, &rig).map(|sk| skeleton_value(&sk))
+			// index.js registerRig: the rig and its collision body (cc-motion v3/rigs/index.rs)
+			cc_motion::v3::rigs::index::register_rig(&id, &rig).map(|sk| skeleton_value(&sk))
 		}
 		"rig.baked" => {
 			// The take's arrays stay in the page: they come as their lengths, filled here with NaN, and the answer is
@@ -121,6 +172,71 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 			} else {
 				Ok(Value::Null)
 			}
+		}
+		"rig.templates" => Ok(cc_motion::v3::val::strs(&cc_motion::v3::rigs::templates::template_ids())),
+		"rig.adapt" => {
+			let template = params.get("template").and_then(Value::as_str);
+			cc_motion::v3::rigs::adapt::adapt_rig(params.get("raw").unwrap_or(&Value::Null), template).map(|a| a.to_value())
+		}
+		"rig.readSkeleton" => {
+			use cc_motion::v3::rigs::read_skeleton::{read_gltf_skeleton, read_node_skeleton};
+			let read = match params.get("gltf") {
+				Some(json) => read_gltf_skeleton(json, &opts_of(params), params.get("skin").and_then(Value::as_f64).map(|s| s as usize)),
+				None => read_node_skeleton(params.get("nodes").unwrap_or(&Value::Null), params.get("humanoid"), &opts_of(params)),
+			};
+			read.map(|r| r.to_value())
+		}
+		"rig.ensure" => {
+			let model = model_of(params, "model")?;
+			let sk = cc_motion::v3::rigs::posted::ensure_rig(&model, params.get("rig").unwrap_or(&Value::Null))?;
+			Ok(sk.map(|sk| skeleton_value(&sk)).unwrap_or(Value::Null))
+		}
+		"rig.at" => {
+			let sk = cc_motion::v3::rigs::posted::skeleton_at(&model_of(params, "model")?, size_of(params))?;
+			Ok(sk.map(|sk| skeleton_value(&sk)).unwrap_or(Value::Null))
+		}
+		"rig.sized" => Ok(cc_motion::v3::rigs::index::sized_rig(&model_of(params, "model")?, size_of(params))
+			.map(|(id, rig)| Value::obj(vec![("id", Value::str(id)), ("rig", tval_to_value(&rig))]))
+			.unwrap_or(Value::Null)),
+		"rig.ownSize" => Ok(Value::Bool(cc_motion::v3::rigs::posted::own_size(params.get("size").and_then(Value::as_f64).unwrap_or(f64::NAN)))),
+		"rig.unitTake" => Ok(cc_motion::v3::rigs::posted::unit_take(params.get("take").unwrap_or(&Value::Null), &model_of(params, "model")?, size_of(params))),
+		"rig.retargetCheck" => {
+			use cc_motion::v3::rigs::retarget::{retarget_plan, retarget_pose};
+			use cc_pose::m::motion3_compiler_skeleton::{create_skeleton_typed, rest_state};
+			let model = model_of(params, "model")?;
+			let raw = params.get("raw").unwrap_or(&Value::Null);
+			let mut rig = params.get("rig").cloned().unwrap_or(Value::Null);
+			rig.set("model", Value::str(&model));
+			let sk = create_skeleton_typed(&tval_of_json(&rig));
+			let ok = std::panic::catch_unwind(|| retarget_plan(raw, params.get("report").unwrap_or(&Value::Null), &sk).map(|plan| retarget_pose(&plan, &rest_state(&sk)).quats.len()))
+				.ok()
+				.and_then(Result::ok)
+				.is_some_and(|n| Some(n) == raw.get("bones").and_then(Value::as_arr).map(<[Value]>::len));
+			Ok(Value::Bool(ok))
+		}
+		"rig.retargetPlan" => {
+			let model = model_of(params, "model")?;
+			let Some(sk) = skeleton_for_typed(&model) else { return Err(format!("retargetPlan: no rig \"{model}\" is registered")) };
+			let plan = cc_motion::v3::rigs::retarget::retarget_plan(params.get("raw").unwrap_or(&Value::Null), params.get("report").unwrap_or(&Value::Null), &sk)?;
+			let out = Value::obj(vec![("axes", rows(&plan.b)), ("k", Value::Num(plan.k)), ("shift", nums(&plan.shift))]);
+			let mut list = plans().lock().unwrap();
+			list.retain(|(m, _, _)| *m != model);
+			list.push((model, sk, plan));
+			Ok(out)
+		}
+		"rig.retarget" => {
+			let model = model_of(params, "model")?;
+			let list = plans().lock().unwrap();
+			let Some((_, sk, plan)) = list.iter().find(|(m, _, _)| *m == model) else { return Ok(Value::Null) };
+			let quats: Vec<Option<[f64; 4]>> = match params.get("quats") {
+				Some(Value::Arr(a)) => a.iter().map(quat).collect(),
+				_ => Vec::new(),
+			};
+			let hips = match params.get("hips") {
+				Some(Value::Arr(a)) if a.len() >= 3 => [0, 1, 2].map(|i| a[i].as_f64().unwrap_or(f64::NAN)),
+				_ => return Err("hips must be [x, y, z]".to_string()),
+			};
+			Ok(cc_motion::v3::rigs::retarget::retarget_pose(plan, &fk_typed(sk, &quats, hips)).to_value())
 		}
 		_ => Err(format!("unknown method {method}")),
 	}

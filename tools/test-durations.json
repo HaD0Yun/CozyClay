@@ -272,7 +272,6 @@
 	"test/motion3/verify-motion3-reach-coords.mjs": 1.3,
 	"test/motion3/verify-motion3-reach-human.mjs": 10.2,
 	"test/motion3/verify-motion3-repair.mjs": 339.3,
-	"test/motion3/verify-motion3-rig-templates.mjs": 51.3,
 	"test/motion3/verify-motion3-search.mjs": 36.8,
 	"test/motion3/verify-motion3-self.mjs": 44.5,
 	"test/motion3/verify-motion3-shapes.mjs": 0.1,

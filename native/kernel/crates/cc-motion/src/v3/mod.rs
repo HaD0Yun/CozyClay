@@ -4,3 +4,6 @@ pub mod compiler;
 pub mod qa;
 pub mod fix;
 pub mod schema;
+pub mod rigs;
+pub mod skills;
+pub mod val;

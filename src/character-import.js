@@ -1,5 +1,6 @@
 // Import a character file (a .glb or an .fbx with a skeleton) as a cast member that plays takes on its own bones.
-// The skeleton is read from the parsed three.js scene (rigs/read-skeleton.js) and adapted (rigs/adapt.js); only then do
+// The skeleton is read from the parsed scene's nodes and adapted by the kernel (rig-kernel.js readNodeSkeleton,
+// adaptRig); only then do
 // the bytes go to the asset store, as an imported prop's do (scene-mesh.js importMeshFile, putAsset). The entry keeps
 // the rig and the adapter's report (character-rig.js). A file the player could not drive is refused with a sentence for
 // a toast, and is not stored: no bones, two bones of one name, a node that is not a bone between two bones, or a joint
@@ -8,8 +9,7 @@
 import { importMeshFile } from "./scene-mesh.js";
 import { openAssetDb, putAsset } from "./scene-assets.js";
 import { loadMeshScene } from "./scene-mesh-cache.js";
-import { readThreeSkeleton } from "./motion3/rigs/read-skeleton.js";
-import { adaptRig } from "./motion3/rigs/adapt.js";
+import { adaptRig, readNodeSkeleton } from "./kernel/rig-kernel.js";
 import { importedModelId, registerCastRigs } from "./character-rig.js";
 import { nextCharacterId } from "./stage-startup-defaults.js";
 import { ko } from "./locale.js";
@@ -22,12 +22,29 @@ const IDENTITY = 1e-9;
 const sharedBoneCopy = o => o.parent?.isBone && o.parent.name === o.name && o.position.lengthSq() < IDENTITY
 	&& Math.abs(Math.abs(o.quaternion.w) - 1) < IDENTITY;
 
+/**
+ * The parsed scene's nodes in walk order, as the kernel's skeleton reader takes them: { name, parent (node index or -1),
+ * position, quaternion, scale, joint } (joint: one of `bones`). The loaded file's own objects are read here; the
+ * skeleton is made from them in the kernel.
+ */
+function nodesOf(root, bones) {
+	const nodes = [], want = new Set(bones);
+	const visit = (o, parent) => {
+		const i = nodes.length, s = o.scale;
+		nodes.push({ name: String(o.name ?? ""), parent, position: [o.position.x, o.position.y, o.position.z], quaternion: [o.quaternion.x, o.quaternion.y, o.quaternion.z, o.quaternion.w],
+			...(s ? { scale: [s.x, s.y, s.z] } : {}), joint: want.has(o) });
+		for (const c of o.children ?? []) visit(c, i);
+	};
+	visit(root, -1);
+	return nodes;
+}
+
 /** The character fields of the skeleton in a parsed scene: { model, adaptedRig, rigImport } (character-rig.js). */
 export function adaptCharacterScene(scene, { assetId, name = "", template = null }) {
 	const bones = [];
 	scene.traverse(o => { if (o.isBone && !sharedBoneCopy(o)) bones.push(o); });
 	if (!bones.length) refuse("That file has no skeleton: import it as a prop instead");
-	const read = readThreeSkeleton(scene, { bones }), names = new Set(read.sources);
+	const read = readNodeSkeleton(nodesOf(scene, bones)), names = new Set(read.sources);
 	if (names.size !== read.sources.length) refuse("That skeleton has two bones with the same name");
 	read.raw.bones.forEach((b, i) => {
 		if (b.parent >= 0 && bones[i].parent !== bones[b.parent]) refuse(`The bone ${read.sources[i]} hangs under a node that is not a bone`);
