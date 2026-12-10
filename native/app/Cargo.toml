@@ -1,0 +1,24 @@
+# The CozyClay app: one window around the Studio's panels, with the kernel drawing beside them on this machine's GPU.
+# A package of its own (not a member of native/kernel) so that the kernel workspace still builds where no window
+# system is installed. See README.md for the parts, the messages between page and app, and the outside crates.
+[package]
+name = "cc-app"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "cozyclay-app"
+path = "src/main.rs"
+
+[dependencies]
+# the window handle the native stage draws on (the version wgpu takes)
+raw-window-handle = "0.6"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
