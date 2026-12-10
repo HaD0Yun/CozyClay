@@ -235,3 +235,18 @@ engine's own routines with its fused multiply-adds: the same bits on every recor
 included; the JS engine takes pow from the platform's C library, so it differs from it where that library is not
 correctly rounded. `hypot` is the JS engine's Math.hypot for every crate. cc-motion takes all of them from
 `cc_doc::math`; the whole-engine oracle gives 1,788 of 1,788 and 224 of 224 pairs the same.
+
+## motion3's compiler (src/v3/compiler)
+
+`crates/cc-motion/src/v3/compiler` is `src/motion3/compiler` one file to one file (pose-wasm.js and pose-rs.wasm
+excepted: they ran pose.js's own path in WebAssembly, which `pose.rs` now is). Spec and scene data stay JS values
+(`crate::js::JsVal`); poses are `skeleton::State`, channel dicts `pose::Chans`, baked channels `channels::Baked`, keys
+`channels::Key`. The JS's ctx and out are one value, `compile::Out` (its `ctx` the shared state, its methods the ctx
+callbacks); a thrown Error is an `Err(message)`. What the compiler calls in the other motion3 modules (body, shapes,
+sockets, object poses, carries, free motion, fixes, object keys, load, schema fields, refs, QA goals and limits) goes
+through `seam::Env`, which the module that joins the v3 port installs once per thread with those modules' ports; the
+neighbours in turn call `compile::solve_frame`, `Out`'s methods and the `HoldHook` / `Engine` traits.
+
+Checked against the JS's own answers (`tests-expect.json`, compileMotion in Node, X Bot, fixes off, no scene bodies):
+every joint of a reach with a fit, a look, poles, fingers and the idle layer on six frames, a walk's baked channels on
+every frame and its leg joints, and the validator's message for a broken spec, within 1e-9 (the message byte-equal).

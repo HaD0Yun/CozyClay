@@ -15,6 +15,8 @@ pub mod trace;
 pub mod types;
 
 pub mod m;
+/// The motion3 port (src/motion3), module by module.
+pub mod v3;
 
 use std::cell::Cell;
 
