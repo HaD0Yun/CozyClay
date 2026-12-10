@@ -263,7 +263,8 @@ pub fn lists(list: &DrawList, layer: Layer) -> Lists {
 			continue;
 		}
 		let Some(mesh) = list.meshes.get(item.mesh.0 as usize) else { continue };
-		let sphere = *spheres[item.mesh.0 as usize].get_or_insert_with(|| bounding_sphere(mesh));
+		// three's geometry.boundingSphere: measured once per content while frames are drawn (kept.rs)
+		let sphere = *spheres[item.mesh.0 as usize].get_or_insert_with(|| crate::kept::sphere(list, item.mesh.0 as usize, bounding_sphere));
 		let world = m64(&item.transform);
 		if !intersects(&planes, sphere, &world) {
 			continue;

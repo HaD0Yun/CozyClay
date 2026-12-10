@@ -64,6 +64,8 @@ pub mod characters;
 pub mod text;
 // PORT-BIND.md: the pass graph every colour picture goes through, a slot file per pass
 pub mod graph;
+// what a device keeps from one draw to the next (uploads and bounding spheres by content)
+pub mod kept;
 
 use std::future::Future;
 use std::pin::pin;

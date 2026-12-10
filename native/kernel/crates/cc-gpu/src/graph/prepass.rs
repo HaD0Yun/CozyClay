@@ -113,7 +113,7 @@ impl<'a> Solid<'a> {
 			let item = &self.list.items[e.item];
 			let id = item.mesh.0;
 			if !buffers.contains_key(&id) {
-				buffers.insert(id, upload(device, &self.list.meshes[id as usize]));
+				buffers.insert(id, crate::kept::mesh(device, self.list, id as usize, crate::kept::Layout::PositionNormal, upload));
 			}
 			let world = order::m64(&item.transform);
 			let mv = order::mul(&view, &world);
@@ -323,7 +323,8 @@ pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 	let Some(pl) = finish::pass_look(&f.list.look.passes) else { return Ok(()) };
 	let mut log = String::new();
 	if !pl.beauty_drawn {
-		let beauty = beauty_list(f.list, &pl);
+		// the frame's meshes and textures with other items and look: the frame's keys (kept.rs)
+		let beauty = crate::kept::Copied::of(f.list, beauty_list(f.list, &pl));
 		f.scene = Some(r.draw_scene(&beauty, f.target, &f.res)?);
 		let before = f.log.len();
 		super::effects::run(r, f)?;

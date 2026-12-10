@@ -490,7 +490,7 @@ fn fitted_width(width: f64) -> Option<f64> {
 pub fn list_fit_inputs(list: &crate::frame::DrawList) -> (crate::shadow_fit::FitCamera, Vec<crate::shadow_fit::Caster>) {
 	use crate::frame::{Layer, Projection, Topology};
 	use crate::order::m64;
-	use crate::shadow_fit::{sphere_apply, sphere_of, Caster, FitCamera};
+	use crate::shadow_fit::{sphere_apply, Caster, FitCamera};
 	let world = m64(&list.camera.world);
 	let (perspective, far) = match list.camera.projection {
 		Projection::Perspective { far, .. } => (true, far as f64),
@@ -508,10 +508,9 @@ pub fn list_fit_inputs(list: &crate::frame::DrawList) -> (crate::shadow_fit::Fit
 		if mesh.topology.unwrap_or(Topology::Triangles) != Topology::Triangles || is_sprite(list, item) {
 			continue;
 		}
-		let local = *spheres[item.mesh.0 as usize].get_or_insert_with(|| {
-			let p: Vec<f64> = mesh.positions.iter().flat_map(|v| v.map(|x| x as f64)).collect();
-			sphere_of(&p)
-		});
+		// sphere_of over the positions: the same sums as order::bounding_sphere, measured once per content while a
+		// frame is open (kept.rs)
+		let local = *spheres[item.mesh.0 as usize].get_or_insert_with(|| (!mesh.positions.is_empty()).then(|| crate::kept::sphere(list, item.mesh.0 as usize, crate::order::bounding_sphere)));
 		let Some(local) = local else { continue };
 		let model = m64(&item.transform);
 		let sphere = match list.ext.instances.iter().find(|x| x.item == i && !x.matrices.is_empty()) {

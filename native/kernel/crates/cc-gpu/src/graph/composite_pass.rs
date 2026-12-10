@@ -67,6 +67,8 @@ pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 	furniture.look.passes.clear();
 	furniture.look.background = Background::None;
 	furniture.look.samples = 1;
+	// the frame's meshes and textures with other items and look: the frame's keys (kept.rs)
+	let furniture = crate::kept::Copied::of(f.list, furniture);
 	let drawn = r.draw_scene(&furniture, f.target, &f.res)?;
 	let gpu = &r.gpu;
 	let module = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("finish composite"), source: wgpu::ShaderSource::Wgsl(WGSL.into()) });
