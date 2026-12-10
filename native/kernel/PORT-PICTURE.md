@@ -61,8 +61,8 @@ Run (Mac, ports 5671-5673; box, ports 6400-6402):
 
 ```
 node tools/oracle/picture/extract.mjs --from <recorded runs> --out <corpus> --count 200 --sheet 24
-node tools/oracle/picture/run-js.mjs --tree <tree> --corpus <corpus> --out <corpus>/js-mac-b --port-base 5671
-node tools/oracle/picture/module-cases.mjs --tree <tree> --corpus <corpus> --out <corpus>/module-cases
+# the JS frames and module cases were recorded from the JS original before it was deleted, by run-js.mjs,
+# page-hook.js and module-cases.mjs (deleted with it; readable at commit 6926e9952f099847046a7478b5f5ad2ea05e84b1)
 node tools/oracle/picture/compare.mjs <corpus>/js-mac-a <corpus>/js-mac-b --scenes --out <notes>/js-a-vs-b.json
 ```
 

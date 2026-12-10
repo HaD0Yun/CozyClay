@@ -165,9 +165,9 @@ sets with `compare.mjs`) can only pass after the four merge, and is run where th
 
 Measure (every lane; `C` the corpus folder, from `native/kernel`):
 
-- The JS original's outputs exist in `$C/js-a/{objects,calls,csg,base}`. To make them again (same bytes):
-  `node tools/oracle/shapes/oracle.mjs --root ../.. --cases $C/cases-<set>.jsonl --out <dir>/<set> --shard i/n`
-  and `node tools/oracle/shapes/base.mjs --root ../.. --out <dir>/base` (the tree needs `node_modules`).
+- The JS original's outputs exist in `$C/js-a/{objects,calls,csg,base}`. They were recorded from the JS original
+  before it was deleted, by `tools/oracle/shapes/oracle.mjs` and `tools/oracle/shapes/base.mjs` (deleted with it; the
+  JS and both tools can still be read at commit 6926e9952f099847046a7478b5f5ad2ea05e84b1).
 - The lane's traces: `CC_SHAPE_ORACLE=$C/js-a cargo test -j 2 --release -p cc-shape --test <recipe|solids|surface|cut>`
   with the lane's `#[ignore]`s removed. Same: the pass line above; the test lists the first 20 cases that differ.
 - The base: `CC_SHAPE_ORACLE=$C/js-a cargo test -j 2 --release -p cc-shape --test base` (map: 4 of 4 pass).

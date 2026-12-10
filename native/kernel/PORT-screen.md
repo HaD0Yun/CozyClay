@@ -40,10 +40,9 @@ server's live-hub port, which nothing serves).
 |---|---|
 | `COZYCLAY_FIGURE=cube COZYCLAY_LIVE_PORT=5679 node node_modules/vite/bin/vite.js --port 5675 --strictPort --host 127.0.0.1` (repo root) | the page (the measure's figure, cube) |
 | `node extract.mjs <earlier corpus root> <corpus>` | the projects: 32 from the render corpus (page arm and kernel arm), the last document of each of the 55 view sessions; identical documents once |
-| `node oracle.mjs record <projects> <cases> [--cdp 5676] [--shard i/n]` | per project a seeded list of 16 gestures from one vocabulary (orbit = Alt+left drag, pan = middle drag, look = right drag, dolly = wheel, pick = click on an object, pick empty = click on the floor, handle = drag a gizmo handle, keys W E R Home F Escape End Delete Ctrl+Z Ctrl+Shift+Z Ctrl+D, frame = put the playhead on a frame), each made concrete against the page as it stands (where the page's own picker finds objects, where `__gizmoHandles` puts handles, only pixels where the canvas is on top) |
-| `node oracle.mjs replay <projects> <cases> <out> [--cdp 5676] [--shard i/n]` | sends each case's concrete events to a fresh page; writes `<out>/<id>.json`: `setup`, `start` state, `draws` at the first, middle and last frame, and per step the `state` after it, the editor camera after each move inside a drag (`moves`) and, for a frame step, the `draw` |
+| `oracle.mjs record`, `oracle.mjs replay` (deleted) | recorded the gestures and the three.js viewport's answers from the JS original before it was deleted; the tool and the JS can be read at commit 6926e9952f099847046a7478b5f5ad2ea05e84b1 |
 | `node compare.mjs <out a> <out b> [--part camera\|selection\|doc\|draw\|materials\|all] [--report f]` | case by case by the rule below; exit 0 when all are the same |
-| `node callgraph.mjs <repo root>`, `node stubs.mjs <repo root>` | the call graph; the stub files of `lanes.mjs` (an existing file is left alone) |
+| `callgraph.mjs`, `stubs.mjs`, `lanes.mjs` (deleted) | the call graph and the stub files, made from the JS modules before they were deleted; readable at commit 6926e9952f099847046a7478b5f5ad2ea05e84b1 |
 
 A state (page.js `STATE`) is: the editor, active, shot and plan cameras (position, quaternion, world and projection
 matrices, lens, view offset), which camera the pane shows, the frame, the selection (hierarchy ids shown selected),

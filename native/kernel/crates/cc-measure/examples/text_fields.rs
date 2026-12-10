@@ -1,5 +1,5 @@
 //! Every number a fact's text tells, read again from the fact's own fields: the words and the fields must say the
-//! same. Over the fixtures and a corpus directory (tools/corpus.mjs):
+//! same. Over the fixtures and a corpus directory (written by tools/corpus.mjs before it was deleted, commit 6926e99):
 //!   cargo run --release -p cc-measure --example text_fields -- <corpus dir>
 
 use cc_doc::json::fmt_number;

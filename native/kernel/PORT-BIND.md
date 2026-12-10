@@ -853,3 +853,7 @@ and the session's fly frames have no delta), the framing commit a look-through f
   engine-simple/<file>.js:<line>)"): that file is gone; the module name is still what the offender search ranks by.
 - Deleted: src/lowvis/engine-simple/** (61 files), src/lowvis/pi/*.mjs but harness, audit, run-counts and wire (27),
   src/lowvis/clip.js, demos.js, jumps.js, rig17.js, looks/solids.js; the tests of the JS engine (see the lane's handoff).
+
+## Lane del-gen (dead generators and oracle tools)
+
+cc-pose `poser.rs` keeps only the handle table and the tolerance bounds that `poser.handles` answers. Its input builder (effector lists, floor shift, network inputs, the sends of one drag, handle state) had no page caller and is removed (rule 3); the JS it was ported from can be read at commit 6926e9952f099847046a7478b5f5ad2ea05e84b1. The tools under `tools/oracle` that recorded JS which is now deleted (the three.js viewport, the camera, pose, shape and picture modules) are deleted with it; the corpora and fixtures they wrote stay, and the comparers and kernel replays that read them stay.

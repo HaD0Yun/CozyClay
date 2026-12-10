@@ -46,7 +46,7 @@ PORT-FULL.md).
 
 ```
 COZYCLAY_KERNEL_VIEW=1 COZYCLAY_FIGURE=cube COZYCLAY_LIVE_PORT=5675 node node_modules/vite/bin/vite.js --port 5671 --strictPort --host 127.0.0.1
-node native/kernel/tools/oracle/screen/page-switch/replay-switch.mjs <projects> <cases> <out> --port 5671 --cdp 5672 --shard i/3
+# replay-switch.mjs (deleted) recorded the three.js viewport beside the kernel session before the three.js viewport was deleted; readable at commit 6926e9952f099847046a7478b5f5ad2ea05e84b1
 node native/kernel/tools/oracle/screen/compare.mjs <js-a> <out>/kernel --part all|camera|selection|doc
 node native/kernel/crates/cc-viewport/tools/viewport-sheet.mjs capture <picture corpus> <frames> [--finish off]
 cargo run -j 2 --release -p cc-viewport --example viewport-picture -- <frames>

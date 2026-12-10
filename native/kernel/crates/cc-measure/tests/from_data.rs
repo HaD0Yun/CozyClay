@@ -1,6 +1,6 @@
 //! What measuring from the document's data makes possible that reading a drawn page could not (the base's set view
 //! only holds objects the stage has drawn: src/box-person-probe.js setView, "An object the stage has not drawn at all
-//! yet is not in the view"; tools/base-limits.mjs shows that side in Node):
+//! yet is not in the view"; tools/base-limits.mjs showed that side in Node before the JS was deleted, commit 6926e99):
 //! - an object added in the same edit is measured at once;
 //! - the answer does not depend on when, or whether, anything was drawn.
 
@@ -28,7 +28,7 @@ fn an_object_added_in_the_same_edit_is_measured_at_once() {
 	let hit: Vec<_> = after.iter().filter(|f| f.data.get("objectId").and_then(Value::as_str) == Some("sculpt-new")).collect();
 	assert_eq!(hit.len(), 1, "{after:#?}");
 	assert_eq!(hit[0].kind, FactKind::Inside);
-	// the base measures the same once its stage has drawn the bench (tools/base-limits.mjs): frames 8-19
+	// the base measures the same once its stage has drawn the bench (tools/base-limits.mjs, deleted with the JS, commit 6926e99): frames 8-19
 	assert_eq!(hit[0].frames, (8, 19));
 	assert!(hit[0].text.contains("overlaps sculpt-new \"new bench\", up to 0.45 m of the box's height"), "{}", hit[0].text);
 	// and a seat added in the same edit is what a rest height lands on

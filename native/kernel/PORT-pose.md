@@ -71,15 +71,12 @@ Files: `native/kernel/tools/oracle/pose/` (Node 24, no dependency; Chrome). Port
 | command | what |
 |---|---|
 | `node extract.mjs --from <runs> --out <corpus> [--count 64]` | the projects: every saved `project.json` (paths with `requests`, `req-` or a rows folder skipped unread), prose masked as the picture corpus masks it (plus `subject` and the take's writer notes `spec.lowvis`), identical documents once, a spread of `--count` chosen over what pose editing reads (rig model, take or none, saved pose, IK edits, pins, timing edits, fixes, cast size, take length, attachments, form) |
-| `POSE_TRACE=1 COZYCLAY_LIVE_PORT=5689 node node_modules/vite/bin/vite.js --config native/kernel/tools/oracle/pose/vite.trace.config.mjs --port 5680 --strictPort --host 127.0.0.1` (repo root) | the page with the trace wrappers |
-| `caffeinate -dims node oracle.mjs <corpus>/projects <run> [--cdp 5681] [--shard i/n] [--phase edit\|keys\|fixoff] [--resume] [--no-dumps]` | records a run: per project a session (below), its V8 coverage and the trace dumps (gzip); a failed session gets a fresh Chrome |
-| `caffeinate -dims node oracle.mjs <corpus>/projects <run b> --replay <run a> [--phase ...]` | the same sessions again: the same scrubs, the same concrete CDP events and the same actions with the same arguments |
+| `vite.trace.config.mjs`, `trace-hook.js`, `oracle.mjs`, `page.js`, `modules.mjs` (deleted) | recorded the runs (sessions, V8 coverage, trace dumps) from the JS original before it was deleted; the tools and the JS can be read at commit 6926e9952f099847046a7478b5f5ad2ea05e84b1 |
 | `node compare.mjs sessions <run a> <run b> [--report f]` | session by session, step by step, by the rule below |
 | `node select.mjs <run> <traces> [--keep 16] [--merge]` | the module traces: per sampled function up to 16 calls spread over the projects and phases, the first distinct inputs of each |
 | `node compare.mjs traces <traces a> <traces b>` | samples matched by their inputs: the same inputs must give the same outputs |
 | `node compare-raw.mjs <traces a> <run b> [--no-subs]` | the same against a run's dumps without selecting them (no files written) |
-| `node reach.mjs <repo> <run> <out.json> --text <out.txt>`, `node deletions.mjs <repo> <reach.json> <out.json> --text <out.txt>` | what was reached; the motion3 deletion list with what keeps each module alive |
-| `node callgraph.mjs <repo>`, `node lanes.mjs <repo> <port-list.json>`, `node stubs.mjs <repo> <traces> <port-list.json> crates/cc-pose [--force]` | the static graph; the lane table (the one source of the table below); the stub files |
+| `reach.mjs`, `deletions.mjs`, `callgraph.mjs`, `callgraph-owner.mjs`, `lanes.mjs`, `cross.mjs`, `stubs.mjs` (deleted) | what was reached, the motion3 deletion list, the static graph, the lane table and the stubs, made from the JS modules before they were deleted; readable at commit 6926e9952f099847046a7478b5f5ad2ea05e84b1 |
 
 A session (`sessions/<id>.json`) is: `setup` (frame count, cast, rigs, the active character) and `steps`, each
 `{ step, kind, args?, events?, receipt?, state }`. Kinds: `load`; `scrub` (to the ends and the quarters of the take);

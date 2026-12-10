@@ -1,4 +1,4 @@
-//! The kernel's side of the corpus comparison (tools/corpus.mjs, tools/compare.mjs):
+//! The kernel's side of the corpus comparison (a corpus written by tools/corpus.mjs from the JS original before both were deleted, commit 6926e99; tools/compare.mjs):
 //!   cargo run --release -p cc-measure --example corpus -- <corpus dir>
 //! For every doc-NNNN.cclayproject with its doc-NNNN.js.json (whose `queries` say which spots, frames and shots the
 //! base measured), writes doc-NNNN.rs.json with the same fields measured from the document's data alone.
