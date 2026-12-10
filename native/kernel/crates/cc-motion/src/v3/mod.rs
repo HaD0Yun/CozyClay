@@ -76,3 +76,13 @@ pub mod object_pose;
 pub mod mass;
 pub mod load;
 pub mod lenient;
+// ---- lane rest-edge: people.js, describe.js, key-edit.js, playback.js, hint-check.js, correct.js, compile-job.js
+pub mod compile_job;
+pub mod correct;
+pub mod describe;
+pub mod hint_check;
+pub mod key_edit;
+pub mod people;
+pub mod playback;
+#[cfg(test)]
+mod edge_test_host;
