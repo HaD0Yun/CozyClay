@@ -33,7 +33,6 @@
 	"src/motion/collision-blockers.js": 272,
 	"src/motion/fix-collisions.js": 748,
 	"src/motion/ik.js": 1089,
-	"src/motion/range-pin.js": 277,
 	"src/motion/timeline.jsx": 2053,
 	"src/object-path.js": 410,
 	"src/panels/ObjectTransformPanel.jsx": 535,
