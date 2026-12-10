@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { SCENES_STORAGE_KEY } from "../src/scenes.js";
 import { cameraBrowser } from "./camera-browser-harness.mjs";
+import { attachExpression, cameraExpression, sessionFrameExpression } from "./fixtures/kernel-camera.mjs";
 
 const out = process.env.QA_OUT || "/tmp/camera-follow-carry-qa";
 const studioUrl = process.env.QA_URL ?? "http://127.0.0.1:5180/app/";
@@ -43,7 +44,7 @@ await evaluate(`(() => {
 	localStorage.setItem(${JSON.stringify(SCENES_STORAGE_KEY)}, JSON.stringify(scene));
 })()`);
 await b.navigate(studioUrl);
-await b.arm("Boolean(window.__cozyclay?.scrub && window.__cozyclay.rigA?.parent && window.__cozyclay.shotCam)", 60000);
+await b.arm("Boolean(window.__cozyclay?.scrub && window.__cozyclay.rigA && window.__cozyclay.shotCam)", 60000);
 await b.settled();
 
 // The car is built the way the app builds one, routed, and the character is
@@ -67,27 +68,25 @@ await b.change(`window.__cozyclay.characters[0].parent===${JSON.stringify(car)}`
 	fire(source, "dragstart"); fire(target, "dragenter"); fire(target, "dragover"); fire(target, "drop"); fire(source, "dragend");
 })()`));
 
+// The character's body is read where the kernel view poses its rig (the hips' place, `measure.attach` with no bone).
 const at = async (frame) => {
-	await b.change(`window.__cozyclay.tlFrame===${frame}&&window.__cclayPropWorld?.[${JSON.stringify(car)}]?.frame===${frame}`, () => evaluate(`window.__cozyclay.scrub(${frame})`));
-	return evaluate(`(() => {
-		const body = window.__cozyclay.rigA.parent;
-		body.updateWorldMatrix(true, false);
-		const b = body.getWorldPosition(body.position.clone());
-		const c = window.__cozyclay.shotCam.position;
-		return { body: { x: b.x, y: b.y, z: b.z }, camera: { x: c.x, y: c.y, z: c.z }, planar: Math.hypot(c.x - b.x, c.z - b.z) };
-	})()`);
+	await b.change(`window.__cozyclay.tlFrame===${frame}&&${sessionFrameExpression()}===${frame}`, () => evaluate(`window.__cozyclay.scrub(${frame})`));
+	const m = await evaluate(attachExpression("char-a")), cam = await evaluate(cameraExpression("shotCam"));
+	const body = { x: m[12], y: m[13], z: m[14] }, [cx, cy, cz] = cam.position;
+	return { body, camera: { x: cx, y: cy, z: cz }, planar: Math.hypot(cx - body.x, cz - body.z) };
 };
 await mkdir(out, { recursive: true });
-const report = [];
+const report = [], bodyZ = [];
 for (const frame of [0, 180, 359]) {
 	const sample = await at(frame);
+	bodyZ.push(sample.body.z);
 	report.push({ frame, bodyZ: +sample.body.z.toFixed(3), cameraZ: +sample.camera.z.toFixed(3), planar: +sample.planar.toFixed(3) });
 	const image = await send("Page.captureScreenshot", { format: "png" });
 	await writeFile(`${out}/follow-${frame}.png`, Buffer.from(image.data, "base64"));
 }
 console.log(JSON.stringify(report));
 const last = report.at(-1);
-assert.ok(Math.abs(last.bodyZ - ROUTE) < 1e-3, `the character rides the car to z ${ROUTE}: ${JSON.stringify(last)}`);
+assert.ok(Math.abs(bodyZ.at(-1) - bodyZ[0] - ROUTE) < 1e-3, `the character rides the car ${ROUTE} m: ${JSON.stringify(report)}`);
 // The follow grip lags by design (response, max dolly speed); it must still be
 // on the subject, not ROUTE metres behind it at the authored spot.
 for (const row of report) {
