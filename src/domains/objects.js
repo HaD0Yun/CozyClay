@@ -7,15 +7,8 @@ import { noteObjectCreated, noteObjectDeleted } from "../studio-telemetry.js";
 import { readStoredObjectColors, rememberObjectColor, writeStoredObjectColors } from "../object-colors.js"; import { sceneObjectIdFromHierarchy, updateSceneObject, removeSceneObject, dropToSurfacePatch, placementInFront, createSceneObject, createCutoutObject, CUTOUT_DEFAULT_HEIGHT, createMeshObject, CUTOUT_KIND, duplicateCutoutOptions, MESH_KIND, duplicateMeshOptions, createSculptObject, duplicateSculptOptions, SCULPT_KIND, setSceneObjectAttach, setSceneObjectParent, rigidMotionBetween, carryPointByMotion, tidyAngle, normalizeSceneObject } from "../kernel/doc-store.js"; import { objectSize } from "../object-size.js";
 
 import { ko } from "../locale.js";
-import {
-	sceneObjectNameDisplayKo,
-	attachWorldMatrix,
-	sceneObjectMatrix,
-	ATTACH_BONE_ROWS,
-	HIERARCHY_INSPECTOR_TITLES,
-	attachPlacementPatch,
-	placeSceneObject,
-} from "../app-stage.jsx";
+import { sceneObjectNameDisplayKo, HIERARCHY_INSPECTOR_TITLES } from "../app-stage.jsx";
+import { MATRIX_OUT, sceneObjectMatrix, ATTACH_BONE_ROWS, attachPlacementPatch, placeSceneObject } from "../kernel/attach-kernel.js";
 import { rememberAsset, assetRecord } from "../kernel/sh-assets.js";
 import { importImageFile, assetAspect, openAssetDb, putAsset } from "../scene-assets.js"; import { noteImported } from "./project-telemetry.js";
 import { importMeshFile, compressedGlbReason, meshBoundsFromAsset, fitMeshBounds } from "../scene-mesh.js";
@@ -600,11 +593,11 @@ export function useObjects(appContext) {
 		return run("object.rename", { id, name });
 	}
 
-	/** The prop's live world matrix, falling back to its authored numbers while
+	/** The prop's live world matrix ({ elements }, attach-kernel.js), falling back to its authored numbers while
 	 * it is unattached (those ARE world) and the set has not mounted it yet. */
 	function sceneObjectWorldMatrix(object) {
-		return appContext.shared.propWorldRef.current?.(object.id, attachWorldMatrix)
-			?? ((object.attach ?? null) ? null : sceneObjectMatrix(object, attachWorldMatrix));
+		return appContext.shared.propWorldRef.current?.(object.id, MATRIX_OUT)
+			?? ((object.attach ?? null) ? null : sceneObjectMatrix(object));
 	}
 
 	/** The attachment a hierarchy row offers, or null when the row is not a

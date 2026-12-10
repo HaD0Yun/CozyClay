@@ -56,3 +56,5 @@ pub mod pose_thumb;
 pub mod stage;
 // The page's small readers beside the panels: part list, draft ghost, tour marks, trace plot, MP4 mux (lane tr-assets)
 pub mod tr_assets;
+// A carried prop's drop conversion for the objects domain (lane looks-assets)
+pub mod attach;

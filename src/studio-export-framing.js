@@ -5,8 +5,9 @@
 // frame_shot projects a subject (studio-agent-commands.js projectSubject). Measurements, not verdicts:
 // how much of the character and of each object is inside the frame, and over which sampled frames a
 // part (head, hands, feet) or an object (the outline of each of its bodies) is cut or out. Frames are
-// absolute timeline frames; a span joins consecutive samples ([first, last] sampled frame).
-import { Euler, Vector3 } from "three";
+// absolute timeline frames; a span joins consecutive samples ([first, last] sampled frame). The vector and turn
+// arithmetic is facts-kernel.js's (three.js r187's, operation for operation), as projectSubject's is.
+import { Euler, Vector3 } from "./kernel/facts-kernel.js";
 import { StudioProtocolError } from "./studio-agent-protocol.js";
 import { projectSubject, entityWorldBounds } from "./studio-agent-commands.js";
 import { focalMmToFov, SENSOR_FORMATS } from "./shot.js";

@@ -35,6 +35,8 @@ pub fn call(request: &str) -> String {
 				crate::overlays::launch(&params)
 			} else if crate::stage::METHODS.contains(&method) {
 				crate::stage::call(method, &params)
+			} else if crate::attach::METHODS.contains(&method) {
+				crate::attach::call(method, &params)
 			} else if crate::tr_assets::METHODS.contains(&method) {
 				crate::tr_assets::call(method, &params)
 			} else if crate::sm_picture::METHODS.contains(&method) {
