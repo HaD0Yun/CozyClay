@@ -70,3 +70,5 @@ pub mod annotate;
 // the raw track's codec and the raw take install (motion.v4.install), and the v4 render sheet (lane v4-track)
 pub mod raw_track;
 pub mod v4_sheet;
+// Annotate on the stage: what a pen drawing points at, read as a mark, and the marks drawn (lane dead)
+pub mod annotate_pen;

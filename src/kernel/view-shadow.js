@@ -22,6 +22,7 @@ import { gpuLost } from "./stage-kernel.js";
 import { subscribeViewportTools, viewportTools } from "../viewport-tools.js";
 import { readHighlightedMark, registerAnnotatedCapture } from "../context-chips.js";
 import { annotatedView } from "./annotate-kernel.js";
+import { installAnnotatePen } from "./annotate-pen.js";
 
 let installs = 0;
 
@@ -285,6 +286,8 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 	// the annotated picture Send attaches with marks (context-chips.js): the view as painted, marks and numbers drawn by
 	// the module (annotate-kernel.js)
 	const stopAnnotate = registerAnnotatedCapture(list => annotatedView({ kernel, canvas, painted: painter.info().last, camera: cameras()?.active, marks: list, highlighted: readHighlightedMark() }));
+	// the pen on the stage and the marks it draws (annotate-pen.js)
+	const stopPen = installAnnotatePen({ call: (method, params) => kernel.view(method, { view, ...params }), canvas, repaint: () => repaint(), opened: () => opened });
 
 	// a mode moved a camera outside the session's events (bind/camera.js mode calls): the state is read again when asked
 	let stale = false;
@@ -378,6 +381,7 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		globalThis.removeEventListener("resize", resized);
 		stopTools();
 		stopAnnotate();
+		stopPen();
 		document.removeEventListener("pointerlockchange", onLockChange);
 		if (raf) globalThis.cancelAnimationFrame?.(raf);
 		if (watchGpu) clearInterval(watchGpu);

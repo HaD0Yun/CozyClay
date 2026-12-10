@@ -19,7 +19,7 @@ It uses a real model, a live Studio and a local Blender, so it is not part of th
 
 Set coordinates use CozyClay axes: metres, +Y up, the floor at y = 0, the character faces +Z, and +X is the character's left. Blender is +Z up and the imported Y Bot faces -Y, so a set point (x, y, z) is Blender (x, -z, y).
 
-Mass is never a CozyClay scene field. The motion spec sets it (`spec.objects[id].mass`, `src/motion3/mass.js`), so both agents get it in the request text.
+Mass is never a CozyClay scene field. The motion spec sets it (`spec.objects[id].mass`, `native/kernel/crates/cc-motion/src/v3/mass.rs`), so both agents get it in the request text.
 
 ## Request
 

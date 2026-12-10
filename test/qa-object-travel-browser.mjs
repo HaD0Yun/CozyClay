@@ -10,6 +10,8 @@
 // `QA_URL=http://127.0.0.1:5790/app/ CDP_PORT=9431 node tools/qa-browser.mjs -- node test/qa-object-travel-browser.mjs`
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
+import { projectExpression, sessionFrameExpression } from "./fixtures/kernel-camera.mjs";
+import { propWorldExpression } from "./fixtures/kernel-prop-world.mjs";
 
 const cdpPort = Number(process.env.CDP_PORT || 9431);
 const out = process.env.QA_OUT || "/tmp/object-travel-qa";
@@ -61,7 +63,7 @@ const ids = await evaluate(`(() => {
 	].map(([name, x, y, z]) => api.place({ kind: "cube", name, parent: chassis, x, y, z }).id);
 	return { chassis, parts };
 })()`);
-await waitFor("parts on stage", () => evaluate(`(() => { const w = window.__cclayPropWorld || {}; return ${JSON.stringify([ids.chassis, ...ids.parts])}.every((id) => w[id]); })()`));
+await waitFor("parts on stage", async () => { const w = await evaluate(propWorldExpression([ids.chassis, ...ids.parts])); return [ids.chassis, ...ids.parts].every((id) => w[id]); });
 const authored = await evaluate(`Object.fromEntries(window.__cozyclay.objects.map((o) => [o.id, { x: o.x, y: o.y, z: o.z, parent: o.parent }]))`);
 for (const id of ids.parts) assert.equal(authored[id].parent, ids.chassis, `${id} is grouped under the chassis`);
 
@@ -70,11 +72,11 @@ await evaluate(`window.__cozyclay.sceneObject.update({ id: ${JSON.stringify(ids.
 const frameCount = await evaluate("window.__cozyclay.frameCount");
 const world = async (frame) => {
 	await evaluate(`window.__cozyclay.scrub(${frame})`);
-	return waitFor(`props placed at frame ${frame}`, () => evaluate(`(() => {
-		const w = window.__cclayPropWorld || {};
-		const rows = ${JSON.stringify([ids.chassis, ...ids.parts])}.map((id) => w[id]);
-		return rows.every((row) => row && row.frame === ${frame}) ? Object.fromEntries(${JSON.stringify([ids.chassis, ...ids.parts])}.map((id, i) => [id, rows[i]])) : null;
-	})()`));
+	return waitFor(`props placed at frame ${frame}`, async () => {
+		if ((await evaluate(sessionFrameExpression())) !== frame) return null;
+		const all = [ids.chassis, ...ids.parts], w = await evaluate(propWorldExpression(all));
+		return all.every((id) => w[id]) ? w : null;
+	});
 };
 
 await mkdir(out, { recursive: true });
@@ -127,12 +129,13 @@ const drawButton = await waitFor("Draw path button", () => evaluate(`(() => {
 await click(drawButton.x, drawButton.y);
 await waitFor("draw mode", () => evaluate(`document.querySelector(".objmo-tools .tl-camera-tool.active") !== null`));
 // World floor points → screen pixels through the plan camera and its pane.
-const toScreen = (x, z) => evaluate(`(() => {
-	const pane = document.querySelector(".vp-pane.vp-inset.plan"); const cam = window.__cozyclay.planCam;
-	if (!pane || !cam) return null; cam.updateMatrixWorld(); const r = pane.getBoundingClientRect();
-	const v = cam.position.clone().set(${x}, 0, ${z}).project(cam);
+const toScreen = async (x, z) => {
+	const r = await evaluate(`(() => { const pane = document.querySelector(".vp-pane.vp-inset.plan"); if (!pane) return null; const r = pane.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`);
+	const projected = r ? await evaluate(projectExpression("planCam", [{ x, y: 0, z }])) : null;
+	if (!projected) return null;
+	const [v] = projected;
 	return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
-})()`);
+};
 const from = await toScreen(-2.2, 2.6);
 const to = await toScreen(-2.2, 8.6);
 assert.ok(from && to && Math.hypot(to.x - from.x, to.y - from.y) > 20, `the drawn stroke spans the plan pane: ${JSON.stringify({ from, to })}`);
