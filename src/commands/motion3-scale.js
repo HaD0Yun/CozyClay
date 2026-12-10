@@ -9,9 +9,7 @@
 import { fail } from "./shared.js";
 import { characterName } from "../character-name.js";
 import { bodyScale, scaleOf } from "../lowvis/studio/figure.js";
-import { ownSize, sizedRig, unitTake } from "../kernel/rig-kernel.js";
-// bodySkeleton feeds src/motion3's compile (its rig table and the collision bodies it registers): it goes with it
-import { skeletonAt } from "../motion3/rigs/posted.js";
+import { ownSize, sizedRig, skeletonAt, unitTake } from "../kernel/rig-kernel.js";
 
 const SAMPLE = "motion.sample reads the take's bones at the character's place and scale.";
 const same = (a, b) => Math.abs(a - b) <= 1e-6;
@@ -27,7 +25,7 @@ export function compileBody(character) {
 	return { model: sized.id, rigs: { [sized.id]: sized.rig }, unit: r => (r?.take ? { ...r, take: unitTake(r.take, character.model, size) } : r) };
 }
 
-/** The skeleton of the body `character` stands as (posted.js skeletonAt): what a spec's named poses and skills are fitted to before the job. */
+/** The skeleton of the body `character` stands as (rig-kernel.js skeletonAt): what a spec's named poses are fitted to before the job. */
 export const bodySkeleton = character => skeletonAt(character.model, bodyScale(character));
 
 /** Throws TARGET_NOT_READY when `action` (a read that measures by compiling the installed take's spec again) cannot measure this body's take. */

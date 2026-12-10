@@ -14,9 +14,7 @@ import { focalMmToFov, SENSOR_FORMATS } from "./shot.js";
 import { shotAtFrame } from "./kernel/camera-kernel.js";
 import { sceneObjectsAt } from "./kernel/camera-kernel.js";
 import { descendantsOf, isEmptyObject } from "./kernel/doc-store.js";
-import { skeletonFor } from "./motion3/rigs/index.js";
-import { fk } from "./motion3/compiler/skeleton.js";
-import { add, apply, ry } from "./motion3/compiler/math.js";
+import { fk, skeletonFor } from "./kernel/rig-kernel.js";
 import { bodyScale } from "./lowvis/studio/figure.js";
 
 const SAMPLES = 24, TAKE_SCHEMA = "cozyclay.take.v3", BARE_OBJECT = /^object:(.+?)(\.(?:center|top|base))?$/s;
@@ -47,8 +45,13 @@ function jointsAt(sk, take, f, character) {
 	const B = take.bones.length, ff = Math.max(0, Math.min(take.frameCount - 1, Math.round(f)));
 	const quats = Array.from({ length: B }, (_, b) => Array.from(take.rot.subarray((ff * B + b) * 4, (ff * B + b) * 4 + 4)));
 	const state = fk(sk, quats, Array.from(take.hips.subarray(ff * 3, ff * 3 + 3)));
-	const yaw = ry(character.rot ?? 0), at = [character.x ?? 0, character.y ?? 0, character.z ?? 0], size = bodyScale(character);
-	return state.P.map(p => add(at, apply(yaw, size === 1 ? p : p.map(v => v * size))));
+	// the character's turn about +Y (degrees) and place, as motion.sample places a joint
+	const t = (character.rot ?? 0) * Math.PI / 180, c = Math.cos(t), s = Math.sin(t), at = [character.x ?? 0, character.y ?? 0, character.z ?? 0], size = bodyScale(character);
+	return state.P.map(joint => {
+		if (!joint) return joint;
+		const p = size === 1 ? joint : joint.map(v => v * size);
+		return [at[0] + (c * p[0] + s * p[2]), at[1] + p[1], at[2] + (-s * p[0] + c * p[2])];
+	});
 }
 
 /** Scene object ids a spec names: spec.objects keys, object:<id> refs and any string value that is an object id. */

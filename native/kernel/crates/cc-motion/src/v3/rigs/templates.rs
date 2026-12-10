@@ -1,4 +1,4 @@
-//! Port of `src/motion3/rigs/templates.js`. Rig templates (templates/<id>.json): a skeleton naming convention's bone
+//! Port of `native/kernel/crates/cc-motion/rigs/templates.js`. Rig templates (templates/<id>.json): a skeleton naming convention's bone
 //! names for each canonical (Mixamo) bone the motion3 compiler drives. A template lists, per canonical bone, the source
 //! names to try in order ("{Side}" in a key and "{s}" / "{S}" in a name are the template's side tokens; a finger lists
 //! its joints 1..3 or 1..4, each a name or a list of names). Names compare without a namespace ("mixamorig:",
@@ -12,14 +12,14 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 const FILES: [&str; 8] = [
-	include_str!("../../../../../../../src/motion3/rigs/templates/mixamo.json"),
-	include_str!("../../../../../../../src/motion3/rigs/templates/ue5.json"),
-	include_str!("../../../../../../../src/motion3/rigs/templates/vrm.json"),
-	include_str!("../../../../../../../src/motion3/rigs/templates/unity-humanoid.json"),
-	include_str!("../../../../../../../src/motion3/rigs/templates/rigify.json"),
-	include_str!("../../../../../../../src/motion3/rigs/templates/cc4.json"),
-	include_str!("../../../../../../../src/motion3/rigs/templates/daz-genesis8.json"),
-	include_str!("../../../../../../../src/motion3/rigs/templates/daz-genesis9.json"),
+	include_str!("../../../rigs/templates/mixamo.json"),
+	include_str!("../../../rigs/templates/ue5.json"),
+	include_str!("../../../rigs/templates/vrm.json"),
+	include_str!("../../../rigs/templates/unity-humanoid.json"),
+	include_str!("../../../rigs/templates/rigify.json"),
+	include_str!("../../../rigs/templates/cc4.json"),
+	include_str!("../../../rigs/templates/daz-genesis8.json"),
+	include_str!("../../../rigs/templates/daz-genesis9.json"),
 ];
 
 const SIDES: [&str; 2] = ["Left", "Right"];

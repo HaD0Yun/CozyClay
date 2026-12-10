@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 
 pub const TRACK_RIG: &str = "x-bot-tpose";
 
-/// One bone of the X Bot skeleton (src/motion3/rigs/x-bot-tpose.json, as cc_body reads it).
+/// One bone of the X Bot skeleton (native/kernel/crates/cc-motion/rigs/x-bot-tpose.json, as cc_body reads it).
 pub struct XBone {
 	pub name: String,
 	pub parent: i32,

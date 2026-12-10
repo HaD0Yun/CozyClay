@@ -9,7 +9,7 @@
 //! - `qa/geometry.js` CAPSULES, capsulesFor, segPoints, fingerCapsules, sdBox, solePoints;
 //! - `qa/style.js` supported (FLOOR_REST), balanceFrames, handDown, airRuns, missingFall, floatChecks (FLOAT_LIMIT);
 //! - `qa/support.js` skinCarries, boxDist, boxesAt, overTop; `qa/floor.js` bodySkin, visitSkin (COARSE);
-//! - `body.js` bodyFor, decode (the fitted body of the X and Y Bot, the same asset files `src/motion3/rigs/*-body.json`);
+//! - `body.js` bodyFor, decode (the fitted body of the X and Y Bot, the same asset files `native/kernel/crates/cc-motion/rigs/*-body.json`);
 //! - `qa/body-checks.js` regionOf; `qa/ballistic.js` ballisticArc; `qa/checks.js` QA_LIMITS.balance.
 //!
 //! The skeleton, forward kinematics and the 3x3 math are cc-pose's ports of motion3 (`motion3_compiler_skeleton`,
@@ -610,8 +610,8 @@ pub struct Skin {
 	pub points: Option<Vec<(usize, V, String)>>,
 }
 
-const X_BODY: &str = include_str!("../../../../../src/motion3/rigs/x-bot-tpose-body.json");
-const Y_BODY: &str = include_str!("../../../../../src/motion3/rigs/y-bot-tpose-body.json");
+const X_BODY: &str = include_str!("../../cc-motion/rigs/x-bot-tpose-body.json");
+const Y_BODY: &str = include_str!("../../cc-motion/rigs/y-bot-tpose-body.json");
 
 fn base64(text: &str) -> Vec<i8> {
 	const ABC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

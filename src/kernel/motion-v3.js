@@ -121,3 +121,119 @@ export const DESCRIBE_TOPICS = Object.freeze(kernel ? v3("describeTopics", {}).t
  * movesRecord), in the entries' order.
  */
 export const entryKinds = entries => new Map(Object.entries(v3("entryKinds", { entries: entries ?? {} })));
+
+// ---- the motion compile and the reads that compile (crate cc-kernel motion_compile.rs over cc-motion v3 with its
+// real seams): the compile job, a saved take's compile, the rig table, describe, keyObject, the spec store and the
+// repair watch. Their state (the stores, the registered rigs) lives in this module instance: one per page thread.
+
+const F32 = ["rot", "hips"], OBJECT_F32 = ["pos", "quat", "lvl"], OBJECT_U8 = ["vis", "hold", "world"];
+/** A take answered as JSON (number arrays) with the typed arrays the players read (take.js bakeTake's). */
+export function typedTake(take) {
+	if (!take || typeof take !== "object") return take;
+	const out = { ...take };
+	for (const k of F32) if (Array.isArray(out[k])) out[k] = Float32Array.from(out[k]);
+	if (out.objects && typeof out.objects === "object") {
+		out.objects = Object.fromEntries(Object.entries(out.objects).map(([id, track]) => {
+			const t = { ...track };
+			for (const k of OBJECT_F32) if (Array.isArray(t[k])) t[k] = Float32Array.from(t[k]);
+			for (const k of OBJECT_U8) if (Array.isArray(t[k])) t[k] = Uint8Array.from(t[k]);
+			return [id, t];
+		}));
+	}
+	return out;
+}
+/** A take as plain data for the kernel (typed arrays as number arrays). */
+const plainTake = take => JSON.parse(JSON.stringify(take, (k, v) => (ArrayBuffer.isView(v) ? Array.from(v) : v)));
+
+/**
+ * compile-job.js runCompileJob in the kernel: { value } (its answer, the take's arrays typed) or { error: { message,
+ * code, name } } (a refusal carries code INVALID_ARGUMENT). job.flag adds value.flagged: the QA with each group flagged
+ * blocking or warning (qa/blocking.js markBlocking on the compile's frames) and its blocking count.
+ */
+export function compileJob(job) {
+	const answer = v3("compileJob", { job });
+	return answer.value?.take ? { value: { ...answer.value, take: typedTake(answer.value.take) } } : answer;
+}
+
+/** take-source.js compileTakeSource for a saved source with a spec: the installed take (with frames), or null. */
+export function compileTake(source) {
+	const take = v3("compileTake", { source: source ?? null });
+	return take && typedTake(take);
+}
+
+/** rigs/posted.js ensureRig in the kernel's rig table: an adapted rig the compiles here read as model `model`. */
+export const ensureRig = (model, rig) => v3("ensureRig", { model, rig }).ok;
+
+/** describe.js describe(topic, name): motion.describe's answer; a refusal throws the JS's Error. */
+export const describe = (topic, name) => v3("describe", { ...(topic === undefined ? {} : { topic }), ...(name === undefined ? {} : { name }) });
+/** describe.js describeMany(asks). */
+export const describeMany = asks => v3("describeMany", { asks });
+
+/**
+ * key-edit.js keyObject on the installed take's spec, with the objects its skills add (skills expandUse, lenient, on
+ * model's rig at body size `size`): { spec, keyed }. A refusal throws the JS's Error.
+ */
+export const keyObject = (spec, scene, args, model, size = 1) => v3("keyObject", { spec, scene, args, model, size });
+
+/** lenient.js normalizeCompileArgs: motion.compile args with the other spellings of install and repair turned into the declared ones. */
+export const normalizeCompileArgs = args => v3("normalizeCompileArgs", { args: args ?? null }).args;
+
+/**
+ * people.js peopleOf(characters, selfId, takeOf): scene.people of a compile of character selfId (each other shown
+ * character's installed take v3, sampled at its place and size). bodyScale(character) is figure.js's.
+ */
+export function peopleOf(characters, selfId, takeOf, bodyScale) {
+	const cast = [], takes = {};
+	for (const c of characters ?? []) {
+		if (!c || typeof c !== "object") continue;
+		const { adaptedRig: _rig, rigImport: _import, ...row } = c;
+		cast.push({ ...row, bodyScale: bodyScale(c) });
+		if (c.id !== selfId && !c.hidden) {
+			const take = takeOf(c.id);
+			if (take?.schema === "cozyclay.take.v3") takes[c.id] = plainTake(take);
+		}
+	}
+	return v3("peopleOf", { characters: cast, selfId: selfId ?? null, takes }).people;
+}
+
+/** spec-store.js createSpecStore(size): the editor's store of compiled specs and their full output parts (C7). */
+export function createSpecStore(size) {
+	const { store, size: kept } = v3("specStore", { op: "new", ...(size === undefined ? {} : { size }) });
+	const op = (name, params) => v3("specStore", { op: name, store, ...params });
+	return {
+		size: kept,
+		/** put(spec, framesAuto?) -> specId; framesAuto: the spec's frames were resolved from "auto" (the compile says so). */
+		put: (spec, framesAuto = false) => op("put", { spec, framesAuto }).id,
+		get: id => op("get", { id }).spec,
+		keepParts: (id, parts) => { op("keepParts", { id, parts }); },
+		parts: id => op("parts", { id }).parts,
+	};
+}
+/** spec-store.js SPEC_STORE_SIZE. */
+export const SPEC_STORE_SIZE = kernel ? createSpecStore().size : 64;
+
+/**
+ * repair-watch.js createRepairWatch() -> { note(compile) -> { say?, polish, install?: { specId, take } } }. The takes
+ * stay here (the kernel keeps a token for each): the ones the watch no longer keeps are dropped.
+ */
+export function createRepairWatch() {
+	const { watch } = v3("repairWatch", { op: "new" });
+	const takes = new Map();
+	let next = 0;
+	return {
+		note({ take, ...facts }) {
+			const token = take ? ++next : null;
+			if (token) takes.set(token, take);
+			const answer = v3("repairWatch", { op: "note", watch, ...facts, take: token });
+			const out = { ...(answer.say ? { say: answer.say } : {}), ...(answer.polish ? { polish: true } : {}), ...(answer.install ? { install: { specId: answer.install.specId, take: takes.get(answer.install.take) } } : {}) };
+			const kept = new Set(answer.kept);
+			for (const id of takes.keys()) if (!kept.has(id)) takes.delete(id);
+			return out;
+		},
+	};
+}
+
+/** What a compile answers the MotionBricks fill (bricks.fill need.compile): { baked, frames: [{ P, R }], groups } of spec on model's rig and scene. */
+export const bricksCompile = (model, scene, spec) => v3("bricksCompile", { model, scene, spec });
+/** qa/geometry.js solePoints of pose { P, R } on model's rig: { heel, ball, tip }; side "Left" or "Right". */
+export const solePoints = (model, { P, R }, side) => v3("solePoints", { model, P, R, side });

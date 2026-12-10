@@ -4,7 +4,7 @@
 //! - `src/rig-model.js 160` (buildRigModel: the bones of the rig JSON, `mixamorig` names, a Skeleton bound at the bind
 //!   pose with the root at scale 1); the rig's skinned meshes are not drawn by any launch (skin.jsx hides them under
 //!   the look), so only the skeleton is ported (PORT-PICTURE.md "Not ported")
-//! - the rig JSON `src/motion3/rigs/{x,y}-bot-tpose.json` (bones: name, parent, localPos, localQuat; centimetres)
+//! - the rig JSON `native/kernel/crates/cc-motion/rigs/{x,y}-bot-tpose.json` (bones: name, parent, localPos, localQuat; centimetres)
 //!
 //! Measured by: the Bone nodes of every dump (each bone's place under its parent: the rig's rest offset) and the
 //! boneMatrices of the skinned meshes (the dump's bone world matrices times the bind inverses).
@@ -14,8 +14,8 @@ use cc_doc::json::{self, Value};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-const X_BOT: &str = include_str!("../../../../../src/motion3/rigs/x-bot-tpose.json");
-const Y_BOT: &str = include_str!("../../../../../src/motion3/rigs/y-bot-tpose.json");
+const X_BOT: &str = include_str!("../../cc-motion/rigs/x-bot-tpose.json");
+const Y_BOT: &str = include_str!("../../cc-motion/rigs/y-bot-tpose.json");
 /// rig-model.js PREFIX: bone names carry it, as saved takes and poses name them.
 pub const PREFIX: &str = "mixamorig";
 

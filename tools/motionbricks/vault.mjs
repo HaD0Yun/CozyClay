@@ -7,11 +7,8 @@
 // becomes a dense motion spec (written to --out) that installs as is.
 // usage: node tools/motionbricks/vault.mjs --block x,z,width,depth,height [--doc jump_0_75m] [--seq NoHandsJump] [--lane x] [--out spec.json]
 import { readFileSync, writeFileSync } from "node:fs";
-import { compileSpec } from "../../src/motion3/pipeline.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { motionScene } from "../../src/motion3/scene.js";
-import { solePoints } from "../../src/motion3/qa/geometry.js";
-import { mul, ry, apply } from "../../src/motion3/compiler/math.js";
+import { skeletonFor } from "../../src/kernel/rig-kernel.js";
+import { bricksCompile, motionScene, solePoints as kernelSole } from "../../src/kernel/motion-v3.js";
 import { createRunner } from "../../mcp/motionbricks/model.mjs";
 import { bricksKernel, skeletonOf } from "../../mcp/motionbricks/bricks-kernel.mjs";
 import { RAW, MEDIA, resolve, cached, parseBvh, bvhPose } from "./bvh.mjs";
@@ -22,7 +19,14 @@ const docName = arg("doc", "jump_0_75m"), seqName = arg("seq", "NoHandsJump"), l
 const standSpec = JSON.parse(readFileSync(arg("stand", new URL("../../mcp/motionbricks/demo/sit.json", import.meta.url).pathname), "utf8"));
 
 const objects = arg("objects") ? JSON.parse(readFileSync(arg("objects"), "utf8")) : [];
-const sk = skeletonFor("y-bot-tpose"), scene = motionScene(objects), compile = s => compileSpec(s, { sk, scene }), run = await createRunner();
+// row-major 3x3 products and the turn about +Y by degrees, the compiler's (cc-motion compiler/math.rs mul, apply, ry)
+const mul = (A, B) => A.map((row, i) => [0, 1, 2].map(j => A[i][0] * B[0][j] + A[i][1] * B[1][j] + A[i][2] * B[2][j]));
+const apply = (R, v) => R.map(row => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
+const ry = d => { const t = d * Math.PI / 180, c = Math.cos(t), s = Math.sin(t); return [[c, 0, s], [0, 1, 0], [-s, 0, c]]; };
+// the kernel's compile: its frames' { P, R } and its QA groups, read as the compiler's out
+const MODEL = "y-bot-tpose", sk = skeletonFor(MODEL), scene = motionScene(objects), run = await createRunner();
+const compile = s => { const c = bricksCompile(MODEL, scene, s); return { out: { frames: c.frames.map(f => ({ s: f })) }, qa: { groups: c.groups } }; };
+const solePoints = (_, s, side) => kernelSole(MODEL, s, side);
 // the fill's data side runs in the scene kernel (bricks-kernel.mjs)
 const B = await bricksKernel(), { somaFK, toCozyPoint, toSomaPoint, SID, SOMA_JOINTS, STEP, encodePoses, decodeMotion, frameChannels, roundChannels, sparseKeys, correctMotion } = B;
 const skData = skeletonOf(sk), states = frames => frames.map(f => ({ P: f.s.P, R: f.s.R }));

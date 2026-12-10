@@ -1,4 +1,4 @@
-//! Port of `src/motion3/rigs/retarget.js`. A take compiled on an adapted rig (adapt.rs adapt_rig) played on the
+//! Port of `native/kernel/crates/cc-motion/rigs/retarget.js`. A take compiled on an adapted rig (adapt.rs adapt_rig) played on the
 //! character's own skeleton (its raw). The rig's canonical bones carry the motion; each source bone the report maps
 //! (report.retarget[canonical] = { source, offset }) turns as its canonical bone does, through the bind offset: source
 //! world rotation (canonical axes) = canonical world rotation x offset, and in the source's own axes T(axes) x that

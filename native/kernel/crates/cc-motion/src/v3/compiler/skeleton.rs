@@ -1,5 +1,5 @@
 //! src/motion3/compiler/skeleton.js: the rig skeleton for the motion3 compiler, bind data from
-//! src/motion3/rigs/<model>.json (in metres, rig root at the origin facing +Z with +X on the character's left), the
+//! native/kernel/crates/cc-motion/rigs/<model>.json (in metres, rig root at the origin facing +Z with +X on the character's left), the
 //! world-space pose state and the subtree turn every edit goes through. The shipped rigs' JSON comes in through
 //! include_str! (`shipped_rig`).
 use std::collections::HashMap;
@@ -12,8 +12,8 @@ const CM: f64 = 0.01;
 /// The rig JSON of a shipped model (rigs/index.js RIGS), or None.
 pub fn shipped_rig(model: &str) -> Option<&'static str> {
 	match model {
-		"x-bot-tpose" => Some(include_str!("../../../../../../../src/motion3/rigs/x-bot-tpose.json")),
-		"y-bot-tpose" => Some(include_str!("../../../../../../../src/motion3/rigs/y-bot-tpose.json")),
+		"x-bot-tpose" => Some(include_str!("../../../rigs/x-bot-tpose.json")),
+		"y-bot-tpose" => Some(include_str!("../../../rigs/y-bot-tpose.json")),
 		_ => None,
 	}
 }

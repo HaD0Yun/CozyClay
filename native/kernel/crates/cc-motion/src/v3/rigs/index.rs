@@ -1,4 +1,4 @@
-//! Port of `src/motion3/rigs/index.js`. Bind skeletons of the bodies a take can be compiled for, and rigs registered at
+//! Port of `native/kernel/crates/cc-motion/rigs/index.js`. Bind skeletons of the bodies a take can be compiled for, and rigs registered at
 //! run time (an adapted skeleton: adapt.rs adapt_rig). The rig table itself (skeletonFor, sizedRig, registerRig) is
 //! cc-pose's port (motion3_rigs_index.rs), shared with the page's pose editing; this file adds what registerRig does
 //! besides: the collision body of a registered rig, the X Bot's fitted body refitted to its bones (adapt_body.rs), made
@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 pub use cc_pose::m::motion3_rigs_index::{rig_json, sized_rig_typed as sized_rig, skeleton_for_typed as skeleton_for};
 
-const X_BOT_BODY: &str = include_str!("../../../../../../../src/motion3/rigs/x-bot-tpose-body.json");
+const X_BOT_BODY: &str = include_str!("../../../rigs/x-bot-tpose-body.json");
 
 /// The X Bot's fit file, read once.
 fn x_bot_fit() -> &'static BodyFit {

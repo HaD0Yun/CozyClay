@@ -72,8 +72,8 @@ thread_local! {
 /// BODIES: the shipped fit file of a model.
 fn shipped_fit(model: &str) -> Option<&'static str> {
 	match model {
-		"y-bot-tpose" => Some(include_str!("../../../../../../src/motion3/rigs/y-bot-tpose-body.json")),
-		"x-bot-tpose" => Some(include_str!("../../../../../../src/motion3/rigs/x-bot-tpose-body.json")),
+		"y-bot-tpose" => Some(include_str!("../../rigs/y-bot-tpose-body.json")),
+		"x-bot-tpose" => Some(include_str!("../../rigs/x-bot-tpose-body.json")),
 		_ => None,
 	}
 }

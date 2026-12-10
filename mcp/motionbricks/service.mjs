@@ -1,11 +1,10 @@
 // The MotionBricks fill as a request the dev server answers (POST /agent/motion-fill, tools/dev-full.mjs):
 // { spec, at?, model?, auto?, objects?, timing?, gate? } -> { spec (the filled spec, fill keys src: "fill"), gaps, calls, ms }. The Studio's motion.fill
 // action sends the authored spec here because the model runs on onnxruntime-node, not in the browser. One runner per process.
-// The fill itself (fill.js and fill-native.js until now) runs in the scene kernel (bricks-kernel.mjs); this server compiles
-// and runs the network when the kernel asks.
-import { compileSpec } from "../../src/motion3/pipeline.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { expandPoses, motionScene } from "../../src/kernel/motion-v3.js";
+// The fill itself runs in the scene kernel (bricks-kernel.mjs); this server has the kernel compile and runs the network
+// when the kernel asks.
+import { skeletonFor } from "../../src/kernel/rig-kernel.js";
+import { bricksCompile, expandPoses, motionScene } from "../../src/kernel/motion-v3.js";
 import { createRunner } from "./model.mjs";
 import { kernelFill, skeletonOf } from "./bricks-kernel.mjs";
 
@@ -26,10 +25,10 @@ export async function fillRequest({ spec, at, model = "x-bot-tpose", auto = fals
 	// the editor's scene objects (motion3-fill.js sends them): an anchor or a check naming a wall, a table or a door handle compiles here too
 	const scene = motionScene(Array.isArray(objects) ? objects : []);
 	if (mode === "native") {
-		const filled = await kernelFill({ policy: "native", spec, skeleton: skeletonOf(sk), ...(at === undefined ? {} : { at }), timing: timing ?? (TIMINGS.includes(process.env.COZYCLAY_MB_TIMING) ? process.env.COZYCLAY_MB_TIMING : "exact"), gate: typeof gate === "boolean" ? gate : process.env.COZYCLAY_MB_GATE !== "0" }, { compile: s => compileSpec(s, { sk, scene }), run });
+		const filled = await kernelFill({ policy: "native", spec, skeleton: skeletonOf(sk), ...(at === undefined ? {} : { at }), timing: timing ?? (TIMINGS.includes(process.env.COZYCLAY_MB_TIMING) ? process.env.COZYCLAY_MB_TIMING : "exact"), gate: typeof gate === "boolean" ? gate : process.env.COZYCLAY_MB_GATE !== "0" }, { compile: s => bricksCompile(model, scene, s), run });
 		return { ...filled, ms: Math.round(performance.now() - t0) };
 	}
-	const filled = await kernelFill({ policy: "fill", spec, skeleton: skeletonOf(sk), ...(at === undefined ? {} : { at }), auto: auto === true, targets: Number(process.env.COZYCLAY_MB_TARGETS) === 4 ? 4 : 1, footLock: process.env.COZYCLAY_MB_FOOTLOCK === "speed" ? "speed" : "channel" }, { compile: s => compileSpec(s, { sk, scene }), run });
+	const filled = await kernelFill({ policy: "fill", spec, skeleton: skeletonOf(sk), ...(at === undefined ? {} : { at }), auto: auto === true, targets: Number(process.env.COZYCLAY_MB_TARGETS) === 4 ? 4 : 1, footLock: process.env.COZYCLAY_MB_FOOTLOCK === "speed" ? "speed" : "channel" }, { compile: s => bricksCompile(model, scene, s), run });
 	return { ...filled, ms: Math.round(performance.now() - t0) };
 }
 

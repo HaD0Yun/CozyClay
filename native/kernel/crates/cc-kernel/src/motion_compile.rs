@@ -13,8 +13,13 @@
 //!   keyObject { spec, scene, args, model, size? } -> { spec, keyed }: key-edit.js keyObject over the spec's skill
 //!                                             objects (skills expandUse, lenient, on the rig at that size)
 //!   normalizeCompileArgs { args }          -> { args }: lenient.js normalizeCompileArgs
-//!   peopleOf { characters, selfId, takes } -> { people }: people.js peopleOf (takes: id -> installed take)
-//!   specStore { op, store?, ... }          -> spec-store.js createSpecStore: op new { size? } -> { store }; put { spec,
+//!   peopleOf { characters, selfId, takes } -> { people }: people.js peopleOf (takes: id -> installed take; a
+//!                                             character's bodyScale, when given, is the page's figure.js bodyScale)
+//!   bricksCompile { model, scene, spec }   -> what a compile answers the MotionBricks fill (bricks.fill need.compile):
+//!                                             { baked, frames: [{ P, R }], groups } of compileSpec(spec, { sk, scene })
+//!   solePoints { model, P, R, side }       -> { heel, ball, tip }: qa/geometry.js solePoints of the pose { P, R } on
+//!                                             model's rig, side "Left" or "Right"
+//!   specStore { op, store?, ... }          -> spec-store.js createSpecStore: op new { size? } -> { store, size }; put { spec,
 //!                                             framesAuto? } -> { id }; get { id } -> { spec }; keepParts { id, parts };
 //!                                             parts { id } -> { parts }
 //!   repairWatch { op, watch?, ... }        -> repair-watch.js createRepairWatch: op new -> { watch }; note { the
@@ -89,9 +94,16 @@ pub fn call(name: &str, params: &Value) -> Option<KernelResult<Value>> {
 			let takes = get(params, "takes");
 			let take_of = |id: &str| takes.get(id).filter(|t| !t.is_null()).cloned();
 			let self_id = params.get("selfId").filter(|v| !v.is_null());
-			let people = v3::people::people_of(get(params, "characters").as_arr().unwrap_or(&[]), self_id, &take_of, &cc_view::scene::figure::body_scale);
+			let scale = |c: &Value| c.get("bodyScale").and_then(Value::as_f64).unwrap_or_else(|| cc_view::scene::figure::body_scale(c));
+			let people = v3::people::people_of(get(params, "characters").as_arr().unwrap_or(&[]), self_id, &take_of, &scale);
 			Ok(Value::obj(vec![("people", people)]))
 		}
+		"bricksCompile" => {
+			let model = text(get(params, "model")).unwrap_or("");
+			let sk = v3::rigs::index::skeleton_for(model).ok_or_else(|| invalid(format!("{model} is not a rig the fill can drive"), "$.params.model"));
+			sk.and_then(|sk| v3::bound::bricks_host::compiled_value(&sk, get(params, "scene"), get(params, "spec")).map_err(|e| invalid(e, "$.params.spec")))
+		}
+		"solePoints" => sole_points(params),
 		"specStore" => spec_store(params),
 		"repairWatch" => repair_watch(params),
 		_ => return None,
@@ -178,7 +190,7 @@ fn spec_store(params: &Value) -> KernelResult<Value> {
 		let size = params.get("size").and_then(Value::as_f64).map(|s| s as usize).unwrap_or(v3::spec_store::SPEC_STORE_SIZE);
 		let h = next_handle();
 		STORES.with(|s| s.borrow_mut().insert(h, v3::spec_store::SpecStore::new(size)));
-		return Ok(Value::obj(vec![("store", Value::Num(h as f64))]));
+		return Ok(Value::obj(vec![("store", Value::Num(h as f64)), ("size", Value::Num(size as f64))]));
 	}
 	let h = handle(params, "store")?;
 	let id = text(get(params, "id")).unwrap_or("").to_string();
@@ -228,4 +240,20 @@ fn repair_watch(params: &Value) -> KernelResult<Value> {
 		};
 		Ok(Value::obj(vec![("say", note.say.map(Value::Str).unwrap_or(Value::Null)), ("polish", Value::Bool(note.polish)), ("install", install), ("kept", Value::Arr(watch.takes()))]))
 	})
+}
+
+fn sole_points(params: &Value) -> KernelResult<Value> {
+	let model = text(get(params, "model")).unwrap_or("");
+	let sk = v3::rigs::index::skeleton_for(model).ok_or_else(|| invalid(format!("{model} has no rig"), "$.params.model"))?;
+	let sk = v3::bound::conv::qa_skeleton(&v3::bound::conv::compiler_skeleton(&sk));
+	let row = |v: &Value| -> [f64; 3] {
+		let a = v.as_arr().unwrap_or(&[]);
+		std::array::from_fn(|k| a.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN))
+	};
+	let list = |k: &str| get(params, k).as_arr().unwrap_or(&[]).to_vec();
+	let pose = v3::qa::host::Pose { p: list("P").iter().map(row).collect(), r: list("R").iter().map(|m| { let rows = m.as_arr().unwrap_or(&[]); std::array::from_fn(|i| rows.get(i).map(row).unwrap_or([f64::NAN; 3])) }).collect() };
+	let side = text(get(params, "side")).unwrap_or("Left");
+	let s = v3::qa::geometry::sole_points(&sk, &pose, side);
+	let v = |p: [f64; 3]| Value::Arr(p.iter().map(|x| Value::Num(*x)).collect());
+	Ok(Value::obj(vec![("heel", v(s.heel)), ("ball", v(s.ball)), ("tip", v(s.tip))]))
 }

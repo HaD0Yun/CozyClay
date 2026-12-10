@@ -1,4 +1,4 @@
-//! src/motion3/rigs/index.js (55 lines), ported one to one into the crate cc-told (lane told-answer, native/kernel/PORT-told.md). The JS is
+//! native/kernel/crates/cc-motion/rigs/index.js (55 lines), ported one to one into the crate cc-told (lane told-answer, native/kernel/PORT-told.md). The JS is
 //! the specification: for the same input the same output (numbers within 1e-5, text a model reads byte for byte); a
 //! behaviour that looks wrong is ported as it is and listed in PORT-told.md. Checked against the module's traces:
 //!   CC_TOLD_TRACES=<traces dir> cargo test -j 2 -p cc-told --test traces -- --exact records_rigs

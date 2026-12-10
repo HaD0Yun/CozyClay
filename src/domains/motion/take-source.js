@@ -7,17 +7,14 @@
 // source (scale), and compiles back on the rig at that size: the same bones, places and object tracks. A raw track
 // keeps its size in spec.raw (motion-v4/track/codec.js).
 // The kernel checks a saved source and writes what a scene saves (src/kernel/motion-kernel.js normalizeTakeSource,
-// savedTakeSource) and compiles a raw track (compileRawTakeSource); what stays here needs the compiler of src/motion3:
-// a source's scene boxes (motionScene) and a spec's compile.
-import { compileSpec } from "../../motion3/pipeline.js";
-import { bakeTake } from "../../motion3/take.js";
-import { motionScene } from "../../kernel/motion-v3.js";
-import { skeletonAt, ownSize, unitTake } from "../../motion3/rigs/posted.js";
+// savedTakeSource), compiles a raw track (compileRawTakeSource) and compiles a spec back into its take (motion-v3.js
+// compileTake: the compile, bake and unit size above, in the kernel).
+import { compileTake, motionScene } from "../../kernel/motion-v3.js";
+import { ownSize } from "../../kernel/rig-kernel.js";
 import { compileRawTakeSource } from "../../kernel/motion-kernel.js";
 export { renderTakeEdit } from "../../kernel/rig-kernel.js";
 
 const TAKE_SCHEMA = "cozyclay.take.v3";
-const TIMELINE_FPS = 24;
 const isTakeV3 = motion => motion?.schema === TAKE_SCHEMA;
 const plain = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 /** { scale } of a source whose compiled take was made for another size than its rig's own, else {}. */
@@ -35,9 +32,6 @@ export function takeSource(take, sceneObjects = []) {
  * Leniently: a field a later, stricter validator does not know never blocks loading a saved take. */
 export function compileTakeSource(source) {
 	if (source?.spec?.raw) return compileRawTakeSource(source) ?? null;
-	const size = sizeOf(source ?? {}).scale ?? 1, sk = skeletonAt(source?.rig, size);
-	if (!sk || !plain(source.spec)) return null;
-	const { out } = compileSpec({ fps: TIMELINE_FPS, ...source.spec }, { sk, scene: source.scene ?? { objects: {} } }, { lenient: true });
-	const take = unitTake(bakeTake(sk, out, source.placement, { spec: source.spec, prompt: source.spec.label ?? "" }), source.rig, size);
-	return { ...take, frames: take.frameCount };
+	if (!plain(source?.spec)) return null;
+	return compileTake(source);
 }

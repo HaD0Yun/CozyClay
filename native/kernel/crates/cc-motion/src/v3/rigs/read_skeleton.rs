@@ -1,4 +1,4 @@
-//! Port of `src/motion3/rigs/read-skeleton.js`. A loaded character's skeleton as adapt.rs's raw ({ model, units, bones:
+//! Port of `native/kernel/crates/cc-motion/rigs/read-skeleton.js`. A loaded character's skeleton as adapt.rs's raw ({ model, units, bones:
 //! [{ name, parent, localPos, localQuat [x, y, z, w] }] }), read from a loaded scene's node tree (the page lists the
 //! loaded file's nodes: name, parent, position, quaternion, scale, whether it is a joint) or from a glTF file's JSON
 //! (glTF 2.0 nodes: translation, rotation or a matrix, children; the joints of a skin).

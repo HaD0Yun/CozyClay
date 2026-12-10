@@ -12,7 +12,7 @@
 import { ensureRig, retargetCheck, retargetPlan, rigTemplateIds } from "./kernel/rig-kernel.js";
 // commands/motion3.js still compiles with src/motion3, which reads its own rig table: the rig is registered there too
 // until that compile is the kernel's (this import goes with src/motion3)
-import { ensureRig as ensureMotion3Rig } from "./motion3/rigs/posted.js";
+import { ensureRig as ensureMotionRig } from "./kernel/motion-v3.js";
 
 const MODEL = /^rig-[0-9a-f]{16}-[a-z0-9-]+$/;
 const plain = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -81,7 +81,7 @@ export function registerCastRigs(characters) {
 		try {
 			if (!isImportedCharacter(c)) throw new Error("its skeleton or adapter report is incomplete");
 			const sk = ensureRig(c.model, c.adaptedRig), { raw, sources, report } = c.rigImport, was = registered.get(c.model);
-			ensureMotion3Rig(c.model, c.adaptedRig);
+			ensureMotionRig(c.model, c.adaptedRig);
 			// the plan is the kernel's, kept for the model; here its frame (axes, k, shift)
 			if (was?.raw !== raw || was.sk !== sk) registered.set(c.model, { raw, sources, report, sk, plan: retargetPlan(c.model, raw, report) });
 		} catch (error) {

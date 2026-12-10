@@ -77,7 +77,7 @@ not drawn in it (the looks' solids leave them out); a body's hand is measured fr
 ```
 
 - `spec.raw` (`src/motion-v4/track/codec.js:1-8`, `:74-100`): `rot` is F x 65 x 4 little-endian Float32, the local
-  turn [x, y, z, w] of each bone of `src/motion3/rigs/x-bot-tpose.json` in rig order, the Hips one its WORLD turn
+  turn [x, y, z, w] of each bone of `native/kernel/crates/cc-motion/rigs/x-bot-tpose.json` in rig order, the Hips one its WORLD turn
   as installed; `hips` is F x 3, the Hips joint's world place as installed divided by `scale`; `scale` (1 when
   absent) is the body size the track is of. An object track's `pos` (F x 3) is the object's base pivot (the middle
   of its underside) in the world and `quat` (F x 4) its turn; `vis` is F bytes, 1 shown, 0 hidden.

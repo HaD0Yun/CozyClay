@@ -1,5 +1,5 @@
 //! Port of `src/motion3/compiler/skeleton.js` (128 lines at 7ce50923), lane pose-rig: the rig skeleton of the motion3
-//! compiler, bind data from a rig JSON (`src/motion3/rigs/<model>.json`) in METRES, the rig root at the origin facing
+//! compiler, bind data from a rig JSON (`native/kernel/crates/cc-motion/rigs/<model>.json`) in METRES, the rig root at the origin facing
 //! +Z with +X on the character's left.
 //!
 //! Typed: `Skeleton` (createSkeleton), `State` (a world state { P, R }). The adapters turn the JS values of the

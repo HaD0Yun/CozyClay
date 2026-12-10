@@ -1,4 +1,4 @@
-//! Port of `src/motion3/rigs/adapt.js`. A character skeleton in any supported naming convention (templates.rs), rest
+//! Port of `native/kernel/crates/cc-motion/rigs/adapt.js`. A character skeleton in any supported naming convention (templates.rs), rest
 //! pose (T or A) and proportions, as a motion3 rig: the canonical Mixamo bones of x-bot-tpose.json, in its order and
 //! hierarchy, with this skeleton's joints, so createSkeleton accepts it and every skill and spec compiles on it
 //! (index.rs register_rig makes it a model).

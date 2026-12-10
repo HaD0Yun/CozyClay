@@ -187,8 +187,8 @@ struct Skeleton {
 
 fn skeleton_json(model: &str) -> Option<&'static str> {
 	match model {
-		"x-bot-tpose" => Some(include_str!("../../../../../../src/motion3/rigs/x-bot-tpose.json")),
-		"y-bot-tpose" => Some(include_str!("../../../../../../src/motion3/rigs/y-bot-tpose.json")),
+		"x-bot-tpose" => Some(include_str!("../../../cc-motion/rigs/x-bot-tpose.json")),
+		"y-bot-tpose" => Some(include_str!("../../../cc-motion/rigs/y-bot-tpose.json")),
 		_ => None,
 	}
 }

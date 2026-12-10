@@ -13,7 +13,7 @@ Group picture (`PORT-PICTURE.md`). The JS original is the specification; nothing
 | `src/look_box.rs`, `look_capsule.rs`, `look_stick.rs`, `look_slab.rs`, `look_cube.rs` | the looks of the same names (slab-core is slab without the arms) |
 | `src/look_loft.rs`, `look_mannequin.rs` | `loft.js`, `mannequin.js`, `mannequin-shapes.js` (MAN, WOMAN), the geometry cache per table |
 | `src/skin_pose.rs` | `studio/skin-pose.js` (jointBones, fingerBones, handsClosed, followBones), `studio/skin.jsx`, `poses.js` normalizeBoneName |
-| `src/rig.rs` | `rig-model.js` bonesOf and the Skeleton's bind inverses, from `src/motion3/rigs/{x,y}-bot-tpose.json` (no new crate: cc-doc's JSON) |
+| `src/rig.rs` | `rig-model.js` bonesOf and the Skeleton's bind inverses, from `native/kernel/crates/cc-motion/rigs/{x,y}-bot-tpose.json` (no new crate: cc-doc's JSON) |
 | `src/part_colours.rs` | `part-colours.js` (PART_COLOURS, paletteViolations, partForBone; applyPartColours' colour of a bone) |
 | `src/characters.rs` | `proxy-figure-parts.js`, `proxy-figure-shape.js` boxPersonBox, `proxy-figure.jsx`, `stage-characters.jsx` (rig clay tints), `stage-startup-defaults.js` default cast colours |
 | `src/text.rs` | `text/text-record.js`, `text/text-object.jsx`, `auto-flat.js`; three Curve/Path/Shape/ShapePath.toShapes, ShapeUtils and earcut 3.0.2 (ISC), ShapeGeometry, ExtrudeGeometry (no bevel, no path), TextGeometry, FontLoader's Font.generateShapes over `src/text/fonts/helvetiker-bold.typeface.json`, PlaneGeometry |

@@ -1,14 +1,14 @@
-// A character file with another bone convention, built from the repo's own X Bot bind (src/motion3/rigs/x-bot-tpose.json):
-// every bone renamed to its Unreal Engine 5 name (src/motion3/rigs/templates/ue5.json), the figure rescaled to 1.1, Z-up
+// A character file with another bone convention, built from the repo's own X Bot bind (native/kernel/crates/cc-motion/rigs/x-bot-tpose.json):
+// every bone renamed to its Unreal Engine 5 name (native/kernel/crates/cc-motion/rigs/templates/ue5.json), the figure rescaled to 1.1, Z-up
 // centimetres under an armature node that turns it Y-up and scales it 0.01, and each bone's axes turned 90 degrees about
 // its own z; a box skinned to each bone gives it a body. Nothing is downloaded.
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { createSkeleton } from "../../src/motion3/compiler/skeleton.js";
 import { apply, mul, rx, rz, scale, sub, T, quatFromMat } from "../../src/motion3/compiler/math.js";
-import ue5 from "../../src/motion3/rigs/templates/ue5.json" with { type: "json" };
+import ue5 from "../../native/kernel/crates/cc-motion/rigs/templates/ue5.json" with { type: "json" };
 
-const REF = createSkeleton(JSON.parse(readFileSync(new URL("../../src/motion3/rigs/x-bot-tpose.json", import.meta.url), "utf8")));
+const REF = createSkeleton(JSON.parse(readFileSync(new URL("../../native/kernel/crates/cc-motion/rigs/x-bot-tpose.json", import.meta.url), "utf8")));
 const SIDES = ["Left", "Right"];
 /** Canonical bone -> the ue5 template's first name for it. */
 function ue5Names() {

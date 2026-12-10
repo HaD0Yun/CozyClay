@@ -23,6 +23,14 @@ pub struct BrickHost<'a> {
 /// What a compile answers the fill (bricks-kernel.mjs `compiled(r)`): { baked: out.baked, frames: out.frames' { P, R },
 /// groups: qa.groups' { kind, subject, first, last, worstFrame, count } }.
 pub fn compiled_answer(sk: &Skeleton, scene: &Value, spec: &Value) -> Result<Rc<Compiled>, String> {
+	match Answer::from_value(&compiled_value(sk, scene, spec)?)? {
+		Answer::Compiled(c) => Ok(c),
+		Answer::Run(_) => Err("a compile answered as a network call".into()),
+	}
+}
+
+/// compiled_answer as the value a host sends the fill (the kernel's `bricks.fill` answer to `need.compile`).
+pub fn compiled_value(sk: &Skeleton, scene: &Value, spec: &Value) -> Result<Value, String> {
 	crate::v3::compiler::seam::install(Rc::new(Ports));
 	let r = compile_spec(&Ports, spec, sk, scene, &CompileOpts::default())?;
 	let out = &r.out.out;
@@ -44,10 +52,7 @@ pub fn compiled_answer(sk: &Skeleton, scene: &Value, spec: &Value) -> Result<Rc<
 		.iter()
 		.map(|g| Value::obj(vec![("kind", field(g, "kind")), ("subject", field(g, "subject")), ("first", field(g, "first")), ("last", field(g, "last")), ("worstFrame", field(g, "worstFrame")), ("count", field(g, "count"))]))
 		.collect();
-	match Answer::from_value(&Value::obj(vec![("baked", baked), ("frames", Value::Arr(frames)), ("groups", Value::Arr(groups))]))? {
-		Answer::Compiled(c) => Ok(c),
-		Answer::Run(_) => Err("a compile answered as a network call".into()),
-	}
+	Ok(Value::obj(vec![("baked", baked), ("frames", Value::Arr(frames)), ("groups", Value::Arr(groups))]))
 }
 
 impl Host for BrickHost<'_> {

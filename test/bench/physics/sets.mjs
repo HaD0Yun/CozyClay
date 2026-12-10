@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const SETS_DIR = join(HERE, "sets");
-const RIG = JSON.parse(readFileSync(join(HERE, "../../../src/motion3/rigs/y-bot-tpose.json"), "utf8"));
+const RIG = JSON.parse(readFileSync(join(HERE, "../../../native/kernel/crates/cc-motion/rigs/y-bot-tpose.json"), "utf8"));
 const SHAPES = new Set(["box", "cylinder", "group"]);
 
 const vec3 = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);

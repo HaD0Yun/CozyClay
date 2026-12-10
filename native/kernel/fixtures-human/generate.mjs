@@ -34,11 +34,11 @@ const { createCharacterEntry, createSceneStage, createScene, SCENES_VERSION } = 
 const { createProjectDocument, readProjectDocument } = await import("../../../src/project.js");
 const { createShotAuthoringDocument } = await import("../../../src/shot-authoring.js");
 const { lookForForm } = await import("../../../src/scene-form.js");
-const { skeletonFor } = await import("../../../src/motion3/rigs/index.js");
+const { skeletonFor } = await import("../../../native/kernel/crates/cc-motion/rigs/index.js");
 const { decodeRawTrack } = await import("../../../src/motion-v4/track/codec.js");
 const { placedTake } = await import("../../../src/motion-v4/track/literal.js");
 const { takeSource, normalizeTakeSource } = await import("../../../src/domains/motion/take-source.js");
-const xBot = (await import("../../../src/motion3/rigs/x-bot-tpose.json", { with: { type: "json" } })).default;
+const xBot = (await import("../../../native/kernel/crates/cc-motion/rigs/x-bot-tpose.json", { with: { type: "json" } })).default;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const LOOK = figureOf(), BODY = lookBody(LOOK), FPS = 24, DEG = Math.PI / 180;
@@ -246,7 +246,7 @@ for (const one of CASES) {
 
 // ---- the tables cc-body embeds -------------------------------------------------------------------------------------
 const data = {
-	source: "src/motion3/rigs/x-bot-tpose.json, src/lowvis/rig17.js, src/lowvis/looks/solids.js (engine-simple/body-parts.js; the solids as inside.mjs reads them), src/lowvis/studio/figure.js, src/lowvis/engine-simple/solve.js",
+	source: "native/kernel/crates/cc-motion/rigs/x-bot-tpose.json, src/lowvis/rig17.js, src/lowvis/looks/solids.js (engine-simple/body-parts.js; the solids as inside.mjs reads them), src/lowvis/studio/figure.js, src/lowvis/engine-simple/solve.js",
 	rig: { model: xBot.model, units: "cm", bones: BONES.map(b => ({ name: b.name, parent: b.parent, localPos: b.localPos, localQuat: b.localQuat, worldQuat: b.worldQuat })) },
 	joints: JOINTS.map((n, j) => ({ name: n, parent: PARENT[j], bone: BONES.findIndex(b => b.name === n), rest: REST[j] })),
 	tips: TIPS, toe: TOE, sole: SOLE,

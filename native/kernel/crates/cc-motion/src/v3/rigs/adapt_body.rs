@@ -1,4 +1,4 @@
-//! Port of `src/motion3/rigs/adapt-body.js`. The collision body of an adapted rig (index.rs register_rig): the X Bot's
+//! Port of `native/kernel/crates/cc-motion/rigs/adapt-body.js`. The collision body of an adapted rig (index.rs register_rig): the X Bot's
 //! fitted body (x-bot-tpose-body.json, body.js) refitted to the rig's bones. Each bone's signed distance grid is
 //! resampled through a linear map in that bone's bind frame (the adapted rig's bone frames are the X Bot's turned onto
 //! its bones, adapt_pose.rs): along the bone by the bone's length ratio, across it by the girth ratio (the stature's), and

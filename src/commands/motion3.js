@@ -8,29 +8,22 @@ import { isImportedCharacter, isImportedModel, registerCastRigs } from "../chara
 import { resolveBone } from "../kernel/motion-v3.js";
 import { MOTION_ACTION_HELP as HELP } from "../kernel/motion-v3.js";
 import { StudioProtocolError } from "../studio-agent-protocol.js";
-import { describe, describeMany } from "../motion3/describe.js";
-import { createSpecStore, SPEC_STORE_SIZE } from "../motion3/spec-store.js";
+import { describe, describeMany, createSpecStore, SPEC_STORE_SIZE, keyObject, normalizeCompileArgs, createRepairWatch, peopleOf } from "../kernel/motion-v3.js";
 import { applyPatch } from "../kernel/motion-v3.js";
 import { deltaOf } from "../kernel/motion-v3.js";
-import { keyObject } from "../motion3/key-edit.js";
-import { expandUse } from "../motion3/skills/index.js";
 import { publishDraft } from "../agent-progress.js";
 import { qaProblems, qaSay } from "../qa-label.js";
 import { noteTurnDraft } from "../workflow/agent-turn-telemetry.js";
 import { noteDraftCompiled } from "../motion-draft-telemetry.js";
 import { carryEdit } from "../kernel/motion-v3.js";
-import { normalizeCompileArgs } from "../motion3/lenient.js";
 import { createCompileRunner, refusalDetails } from "./motion3-compile.js";
 import { autoFill } from "./motion3-fill.js";
 import { createRoundWatch } from "./motion3-rounds.js";
-import { createRepairWatch } from "../motion3/repair-watch.js";
-import { peopleOf } from "../motion3/people.js";
 import { hybridCapsuleHint } from "../kernel/motion-v3.js";
 import { patchTooBroad, keptFill } from "../kernel/motion-v3.js";
 import { createInstalledQa } from "./motion3-installed.js";
-import { markBlocking } from "../motion3/qa/blocking.js";
 import { DESCRIBE_TOPICS, blockingCount, blockingOf, blockingSay, expandPoses, fitFlagged, fitOutput, motionScene, reportPage, specIdOf } from "../kernel/motion-v3.js";
-import { takeOut } from "../motion3/physics-frames.js"; import { characterName } from "../character-name.js"; import { compileBody, bodySkeleton, measurable } from "./motion3-scale.js"; import { bodyScale } from "../lowvis/studio/figure.js";
+import { characterName } from "../character-name.js"; import { compileBody, bodySkeleton, measurable } from "./motion3-scale.js"; import { bodyScale } from "../lowvis/studio/figure.js";
 
 const TIMELINE_FPS = 24;
 const id = { type: "string", minLength: 1 };
@@ -116,7 +109,7 @@ export function register(registry, ports) {
 		const state = ports.state();
 		// the other characters' adapted rigs first, so their takes count as people (people.js reads skeletonFor(take.rig))
 		registerCastRigs((state.characters ?? []).filter(c => c?.id !== character.id));
-		const people = peopleOf(state.characters, character.id, id => owner().motionFor(id));
+		const people = peopleOf(state.characters, character.id, id => owner().motionFor(id), bodyScale);
 		return { ...motionScene(state.objects), ...(Object.keys(people).length ? { people } : {}) };
 	};
 	// the adapted rigs a compile job reads, for the worker: the character's and those of the people in its scene (people.js)
@@ -135,14 +128,16 @@ export function register(registry, ports) {
 		rigOf(character); const body = compileBody(character); // made for the body the character stands as (motion3-scale.js)
 		const placed = bake && { position: [character.x ?? 0, character.y ?? 0, character.z ?? 0], yaw: character.rot ?? 0, ...bake };
 		const rigs = { ...rigsOf(character, scene), ...body.rigs };
-		return after(runner.run({ model: body.model, ...(Object.keys(rigs).length ? { rigs } : {}), scene, spec, ...opts, ...(placed ? { bake: placed } : {}) }, { taskId, characterId: character.id }), body.unit);
+		// flag: the answer's `flagged` is its QA with each group flagged blocking or warning (qa/blocking.js, #1114)
+		return after(runner.run({ model: body.model, ...(Object.keys(rigs).length ? { rigs } : {}), scene, spec, ...opts, ...(placed ? { bake: placed } : {}), flag: true }, { taskId, characterId: character.id }), body.unit);
 	};
 	// where a take was baked: the body's place and a hash of the scene's bodies (a take kept for the stop rule fits only
 	// there): 0.14 ms for 860 bodies, where their JSON took 0.9 ms and 295 KB a key
 	// the installed take's QA for ifClean and INSTALL_WORSE: stored, or measured once from its spec (a reload empties the store)
 	const installedQa = createInstalledQa({ store, owner, compile });
-	// each group flagged blocking or warning (qa/blocking.js, #1114), blocking first; FLOAT, REACH and SELF legs read the take
-	const flag = (qa, take) => { const out = { ...qa, groups: markBlocking(qa.groups ?? [], () => takeOut(take, ports.state().objects ?? [])) }; return { ...out, blocking: blockingCount(out) }; };
+	// each group flagged blocking or warning (qa/blocking.js, #1114), blocking first; FLOAT, REACH and SELF legs read the
+	// compile's frames (the job's `flagged`, made where the compile ran)
+	const flag = r => r.flagged;
 	const placeKey = (character, scene) => {
 		let h = 2166136261;
 		const mix = v => { h = Math.imul(h ^ Math.round(v * 1e4), 16777619); };
@@ -154,7 +149,7 @@ export function register(registry, ports) {
 	};
 	/** The whole output, kept in the store (motion.report, delta) and cut to the receipt budget (report.js). */
 	const report = (r, head, extra = {}) => {
-		const specIdValue = store.put(r.stored);
+		const specIdValue = store.put(r.stored, r.framesAuto === true);
 		store.keepParts(specIdValue, { groups: r.qa.groups, timeline: r.timeline, probes: r.probes ?? {} });
 		const answer = { ...head, specId: specIdValue, qa: r.qa, observations: r.observations, ...extra, ...(r.probes ? { probes: r.probes } : {}), timeline: r.timeline,
 			fixed: r.fixed, ...(r.search ? { search: r.search } : {}), ...(r.used.length ? { skills: r.used } : {}), ms: r.ms,
@@ -207,7 +202,7 @@ export function register(registry, ports) {
 		// the installed take's QA, measured before this compile when the store lost it (motion3-installed.js); under ifClean the
 		// job skips thinning a repaired take that will not go on over it (compile-job.js ifCleanOver: it would thin keys no take keeps)
 		return after(install === false ? null : installedQa.measure(character, scene), on => after(filled ? { spec: source, fill: filled } : keepFill ? { spec: source, fill: keepFill } : autoFill(ports, character, source), auto => after(compile(character, auto.spec, { probes, repair: repairWith, installing: install !== false, ...(install === "ifClean" ? { ifCleanOver: on && { groups: on.groups } } : {}), thin, protect }, {}, context?.taskId, scene), r => {
-			const { take } = r, qa = flag(r.qa, take), notes = [...patched, ...(r.notes ?? [])], { faced, ...repaired } = r.repair ?? {};
+			const { take } = r, qa = flag(r), notes = [...patched, ...(r.notes ?? [])], { faced, ...repaired } = r.repair ?? {};
 			if (r.repair) { if (!repaired.applied?.length && faced?.length) fruitless.set(characterId, faced); else fruitless.delete(characterId); }
 			// ifClean: install a clean result (0 blocking problems, goals included; after repair when asked), and one that beats the
 			// installed take's blocking groups (fewer, then fewer frame issues) or the first when none is on (variant K: box ended with no
@@ -243,7 +238,7 @@ export function register(registry, ports) {
 	} });
 	registry.register({ ...declarations[1], available: mounted, run({ characterId, checks }) {
 		const character = characterOf(ports, characterId), take = installed(characterId); measurable(character, take, "motion.qa");
-		return after(compile(character, take.spec, { checks }), r => { const qa = flag(r.qa, take); return { affectedIds: [], summary: `QA ${qaSay(qa)}, ${blockingSay(qa)}${adjustedSay(r.notes ?? [])}.`,
+		return after(compile(character, take.spec, { checks }), r => { const qa = flag(r); return { affectedIds: [], summary: `QA ${qaSay(qa)}, ${blockingSay(qa)}${adjustedSay(r.notes ?? [])}.`,
 			output: report({ ...r, qa }, adjustedOf(r.notes ?? [])), ...workerWarning() }; });
 	} });
 	registry.register({ ...declarations[2], available: mounted, run({ characterId, frames, bones = DEFAULT_BONES }) {
@@ -291,7 +286,8 @@ export function register(registry, ports) {
 	// and installed whatever QA says (a user edit), as one undo entry
 	registry.register({ ...declarations[5], available: mounted, target: args => args.characterId, run({ characterId, ...args }, context) {
 		const character = characterOf(ports, characterId), take = installed(characterId), scene = sceneFor(character);
-		const { spec, keyed } = asArgument(() => keyObject(take.spec, scene, args, expandUse(take.spec, { sk: (rigOf(character), bodySkeleton(character)), scene, lenient: true }).spec.objects), "$.args");
+		rigOf(character);
+		const { spec, keyed } = asArgument(() => keyObject(take.spec, scene, args, character.model, bodyScale(character)), "$.args");
 		return after(compile(character, spec, { lenient: true }, { prompt: take.prompt }), r => {
 			const timing = put(character, r.take, context);
 			return { affectedIds: [characterId], summary: `${keyed.removed ? "Removed the key of" : "Keyed"} ${keyed.objectId} at f${keyed.f}; QA ${qaSay(r.qa)}; installed.`,

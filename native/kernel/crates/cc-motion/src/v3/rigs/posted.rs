@@ -1,4 +1,4 @@
-//! Port of `src/motion3/rigs/posted.js`. A rig that travels with its character: an adapted skeleton (adapt.rs's rig) the
+//! Port of `native/kernel/crates/cc-motion/rigs/posted.js`. A rig that travels with its character: an adapted skeleton (adapt.rs's rig) the
 //! project file keeps reaches every compile as data. A compile job carries the rig JSON and each compile registers it
 //! here before it compiles; the same JSON again registers nothing, so the skeleton, its plans and its collision body stay
 //! cached from job to job. A changed rig registers anew (index.rs register_rig).

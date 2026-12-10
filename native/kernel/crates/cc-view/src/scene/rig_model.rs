@@ -1,5 +1,5 @@
 //! Port of `src/rig-model.js` (160 lines at 251d40bb), lane screen-scene: the rig character's model, its bones from
-//! the rig JSON (`src/motion3/rigs/x-bot-tpose.json`, `y-bot-tpose.json`), named `mixamorig<name>`, under one root
+//! the rig JSON (`native/kernel/crates/cc-motion/rigs/x-bot-tpose.json`, `y-bot-tpose.json`), named `mixamorig<name>`, under one root
 //! group the caller scales by 0.01. Also the bone side of `src/poses.js` the playback and the Studio's pose effect
 //! use (primeBindPose, applyPose, applyHipsOffset, DEFAULT_POSE, POSE_BONES) and `REST_BONES` of
 //! `src/stage-startup-defaults.js`.
@@ -12,8 +12,8 @@ use super::three_object::{self as t, M4, Q, V3};
 use cc_doc::json::{self, Value};
 use std::sync::OnceLock;
 
-pub const X_BOT_JSON: &str = include_str!("../../../../../../src/motion3/rigs/x-bot-tpose.json");
-pub const Y_BOT_JSON: &str = include_str!("../../../../../../src/motion3/rigs/y-bot-tpose.json");
+pub const X_BOT_JSON: &str = include_str!("../../../cc-motion/rigs/x-bot-tpose.json");
+pub const Y_BOT_JSON: &str = include_str!("../../../cc-motion/rigs/y-bot-tpose.json");
 
 /// One rig JSON's bones in file order.
 #[derive(Debug, Clone)]

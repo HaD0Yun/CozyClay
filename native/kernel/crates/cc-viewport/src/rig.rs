@@ -1,6 +1,6 @@
 //! The rig reads the page's plain modules make of a character's body, answered by cc-pose's ports (one synchronous
 //! JSON call each; the page's glue is `src/kernel/rig-kernel.js`):
-//! - `rig.skeleton` { model }: `skeletonFor(model)` (src/motion3/rigs/index.js, cc-pose motion3_rigs_index.rs): the
+//! - `rig.skeleton` { model }: `skeletonFor(model)` (native/kernel/crates/cc-motion/rigs/index.js, cc-pose motion3_rigs_index.rs): the
 //!   skeleton createSkeleton makes, or null for a body no rig drives.
 //! - `rig.fk` { model, quats, hips, turns? }: `fk(skeletonFor(model), quats, hips)` (compiler/skeleton.js): { P, R } per
 //!   joint, null where fk sets none (with turns: true also Q, each R through math.js quatFromMat); null without a

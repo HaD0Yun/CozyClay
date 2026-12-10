@@ -24,7 +24,7 @@ use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
 pub const RIG_FIGURE_MODEL: &str = "x-bot-tpose";
 /// The 17 joints of the lowvis figure (src/lowvis/rig17.js), in clip order.
 pub const JOINT_COUNT: usize = 17;
-/// The bones of the rig a raw track holds a turn for (src/motion3/rigs/x-bot-tpose.json).
+/// The bones of the rig a raw track holds a turn for (native/kernel/crates/cc-motion/rigs/x-bot-tpose.json).
 pub const BONE_COUNT: usize = 65;
 /// The schema names of a saved take the kernel reads (src/domains/motion/take-source.js:19-20,
 /// src/motion-v4/track/codec.js:9).

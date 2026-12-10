@@ -1,6 +1,6 @@
-//! Port of `src/motion3/rigs/index.js` (55 lines at 7ce50923), lane pose-rig: the bind skeletons of the bodies a take
+//! Port of `native/kernel/crates/cc-motion/rigs/index.js` (55 lines at 7ce50923), lane pose-rig: the bind skeletons of the bodies a take
 //! can be compiled for, and rigs registered at run time. The shipped rig files are cc-view's (`X_BOT_JSON`,
-//! `Y_BOT_JSON`, the same `src/motion3/rigs/*.json` the JS imports).
+//! `Y_BOT_JSON`, the same `native/kernel/crates/cc-motion/rigs/*.json` the JS imports).
 use super::motion3_compiler_skeleton::{create_skeleton_typed, tval_of_json, Skeleton};
 use crate::trace::{self, Call, Res, TVal};
 use cc_doc::math;

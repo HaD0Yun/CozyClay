@@ -4,7 +4,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { bricksKernel } from "../../mcp/motionbricks/bricks-kernel.mjs";
-import { mul, apply } from "../../src/motion3/compiler/math.js";
+
+// row-major 3x3 products, the compiler's (cc-motion compiler/math.rs mul, apply)
+const mul = (A, B) => A.map((row, i) => [0, 1, 2].map(j => A[i][0] * B[0][j] + A[i][1] * B[1][j] + A[i][2] * B[2][j]));
+const apply = (R, v) => R.map(row => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
 
 const { SOMA_JOINTS } = await bricksKernel();
 

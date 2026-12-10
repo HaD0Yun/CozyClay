@@ -1,4 +1,4 @@
-//! Port of `src/motion3/rigs/adapt-pose.js`. Rest-pose work for adapt.rs: a source skeleton's bind joints brought onto
+//! Port of `native/kernel/crates/cc-motion/rigs/adapt-pose.js`. Rest-pose work for adapt.rs: a source skeleton's bind joints brought onto
 //! the canonical (Mixamo X Bot) bind the compiler assumes. All in metres. The steps, in order:
 //!   source_pose      forward kinematics of the raw bones (any bone axis convention, any root above the hips).
 //!   facing_axes      the source's up (feet to head) as the canonical +Y, snapped to the nearest world axis when within

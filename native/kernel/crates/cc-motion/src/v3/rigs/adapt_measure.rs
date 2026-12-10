@@ -1,4 +1,4 @@
-//! Port of `src/motion3/rigs/adapt-measure.js`. Body measurements and landmarks of an adapted rig (adapt.rs), from its
+//! Port of `native/kernel/crates/cc-motion/rigs/adapt-measure.js`. Body measurements and landmarks of an adapted rig (adapt.rs), from its
 //! canonical bind joints J (m, floor at y 0) and frames R. The landmarks are the X Bot rig's (x-bot-tpose.json), carried
 //! by the head and scaled by the head's size, unless the source sent its own; the sole and the proportions the compiler
 //! reads in place of X Bot constants:
