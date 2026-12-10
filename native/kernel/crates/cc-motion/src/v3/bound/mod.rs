@@ -77,6 +77,8 @@ pub struct Compiled<O: Deref<Target = CompileOut> = Rc<CompileOut>> {
 	qa_sk: OnceCell<qh::Skeleton>,
 	qa_frames: OnceCell<Vec<qh::Frame>>,
 	b_frames: OnceCell<Vec<qb::Frame>>,
+	/// qa/host Out's reads of out.baked and out.fixed (qa_out.rs).
+	qa: qa_out::QaCache,
 }
 
 impl Compiled {
@@ -100,6 +102,7 @@ impl<O: Deref<Target = CompileOut>> Compiled<O> {
 			qa_sk: OnceCell::new(),
 			qa_frames: OnceCell::new(),
 			b_frames: OnceCell::new(),
+			qa: qa_out::QaCache::default(),
 		}
 	}
 	/// out.ctx.sk (the compiler's).
