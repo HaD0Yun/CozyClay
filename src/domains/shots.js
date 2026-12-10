@@ -14,8 +14,7 @@ import { placeShotCamera, shotIndexAtFrame, shotWithLens } from '../kernel/bind/
 import { subjectsCenter } from '../shot-subjects.js';
 import { createCameraBlock, updateCameraBlock } from '../camera-block.js';
 import { followFramingFromCamera, craneHeightAt, buildRail, simplifyStroke } from '../kernel/page-math.js';
-import { defaultRailRange, clampRailRange, resolveRailSchedule, activeAt } from '../camera-rail-schedule.js';
-import { railHandTurn, railTurnAt } from '../camera-rail-head.js';
+import { defaultRailRange, clampRailRange, resolveRailSchedule, activeAt, railHandTurn, railTurnAt } from '../kernel/page-camera.js';
 import { timelineSpan, timelineContentExtent } from '../timeline-extent.js';
 import { trackFeature } from '../analytics.js';
 import { ko } from '../locale.js';
@@ -135,7 +134,7 @@ function createShotsDomain(appContext, initial = {}) {
       const shots = before.shots.map(shot => {
         if (shot.id !== shotId) return shot;
         // Where the rail owns the frame, a hand turn is the head's angle and leaves the follow settings, and so
-        // the dolly, as they were (camera-rail-head.js railHandTurn); a hand move sets the follow framing below,
+        // the dolly, as they were (kernel/page-camera.js railHandTurn); a hand move sets the follow framing below,
         // as it always has. `left` is where the last hand move left the camera, and how it looked.
         const shown = railShown(shot, raw.view.frame), last = before.manual && before.camera;
         const left = last ? { position: last.position, ...aimAt(last.position, last.lookAt) } : null;

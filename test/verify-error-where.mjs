@@ -8,7 +8,7 @@ import { sanitizeProps } from "../src/analytics.js";
 
 // Source paths → areas.
 const cases = {
-	"src/motion3/compile.js": "motion", "src/poser/ui/PoserHandles.jsx": "motion", "src/posestudio.jsx": "motion",
+	"src/motion/timeline.jsx": "motion", "src/poser/ui/PoserHandles.jsx": "motion", "src/posestudio.jsx": "motion",
 	"src/studio-agent-commands.js": "agent", "src/agent-progress.js": "agent", "src/context-chip-tools.jsx": "agent",
 	"src/stage-canvas-rigs.jsx": "viewport", "src/dualview.jsx": "viewport", "src/object-gizmo.jsx": "viewport", "src/lowvis/studio/figure.js": "viewport",
 	"src/timeline-fps.js": "timeline", "src/shot-review.js": "timeline", "src/cuts.js": "timeline",
@@ -26,7 +26,7 @@ for (const area of new Set(Object.values(cases))) assert.ok(WHERE_VALUES.include
 // Source map → runs → lookups. A tiny v3 map: line 1 = vendor, then motion at col 10, back to vendor at col 20; line 2 starts with agent.
 const vlq = (n) => { let v = n < 0 ? (-n << 1) | 1 : n << 1, out = ""; do { let d = v & 31; v >>>= 5; if (v) d |= 32; out += "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"[d]; } while (v); return out; };
 const seg = (...fields) => fields.map(vlq).join("");
-const map = { version: 3, sources: ["node_modules/three/x.js", "src/motion3/a.js", "src/agent-progress.js"],
+const map = { version: 3, sources: ["node_modules/three/x.js", "src/motion/a.js", "src/agent-progress.js"],
 	mappings: [seg(0, 0, 0, 0) + "," + seg(10, 1, 0, 0) + "," + seg(5, 0, 0, 0) + "," + seg(5, -1, 0, 0), seg(0, 2, 0, 0) + "," + seg(30, -2, 0, 0), ""].join(";") };
 assert.deepEqual(decodeMappings(map.mappings)[0], [[0, 0], [10, 1], [15, 1], [20, 0]]);
 const entry = areaRuns(map);
@@ -48,7 +48,7 @@ assert.equal(areaAt(null, 1, 1), null);
 	plugin.configResolved({ root: "/repo", build: { outDir: "dist" } });
 	const bundle = {
 		"assets/app-abc.js": { type: "chunk", code: "", map: null },
-		"assets/app-abc.js.map": { type: "asset", source: JSON.stringify({ ...map, sources: ["../../node_modules/three/x.js", "../../src/motion3/a.js", "../../src/agent-progress.js"] }) },
+		"assets/app-abc.js.map": { type: "asset", source: JSON.stringify({ ...map, sources: ["../../node_modules/three/x.js", "../../src/motion/a.js", "../../src/agent-progress.js"] }) },
 		"app/index.html": { type: "asset", source: "<html>" },
 	};
 	const emitted = [];

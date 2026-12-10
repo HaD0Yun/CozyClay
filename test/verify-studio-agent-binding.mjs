@@ -17,7 +17,7 @@ import { judgeNextWaypoint } from '../src/kernel/page-math.js';
 import { createStableItemId, removeStableItem, updateStableItem } from '../src/stable-items.js';
 import { createCameraBlock, removeCameraRail, updateCameraBlock } from '../src/camera-block.js';
 import { FIGURE, bodyScale, lookBody } from '../src/lowvis/studio/figure.js';
-import { railFollowForNewGeometry } from '../src/camera-rail-schedule.js';
+import { railFollowForNewGeometry } from '../src/kernel/page-camera.js';
 import * as objects from '../src/kernel/doc-store.js';
 import { copyMotionKeys, emptyIkState } from '../src/kernel/motion-kernel.js';
 import { boxBounds, groundHit, lookAngles } from '../src/kernel/app-math.js';

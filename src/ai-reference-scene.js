@@ -8,9 +8,9 @@
 // the picture and toward or away from the lens). What a character is doing
 // stays in the shot caption, which the operator or the agent writes.
 //
-// Pure: samplers in, facts out. No three, no DOM; runs in node tests.
+// Pure: samplers in, facts out. No three, no DOM; runs in node tests (the screen box is the kernel's).
 
-import { screenBox } from "./camera-hold-body.js";
+import { screenBox } from "./kernel/page-camera.js";
 
 /** Seconds as a reader writes them: one decimal, no trailing zero. */
 export const seconds = (value) => String(Math.round(value * 10) / 10);

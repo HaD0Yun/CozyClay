@@ -18,7 +18,7 @@ const travel = await import(resolve(JS, "src/camera-travel.js"));
 const { solidsOf } = await import(resolve(ROOT, "src/solid-shape.js"));
 const { FRAMING_ANGLES, FRAMING_FRACTIONS, FRAMING_LEVELS } = await import(resolve(ROOT, "src/studio-agent-commands.js"));
 const { focalMmToFov } = await import(resolve(ROOT, "src/shot.js"));
-const { defaultRailRange } = await import(resolve(ROOT, "src/camera-rail-schedule.js"));
+const { defaultRailRange } = await import(resolve(ROOT, "src/kernel/page-camera.js"));
 
 const [outDir, countText = "40", seedText = "7"] = process.argv.slice(2);
 if (!outDir) { console.error("usage: node camera-page-widen.mjs <out dir> <scenes> <seed>"); process.exit(2); }

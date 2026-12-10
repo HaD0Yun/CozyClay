@@ -7,7 +7,7 @@
 // Synthetic bodies: a column of joints 1.7 m tall; the camera track is the one playback builds (kernel/camera-cast.js).
 import assert from "node:assert/strict";
 import { planTravel, travelChecks, travelTrack } from "../src/kernel/bind/camera.js";
-import { defaultRailRange } from "../src/camera-rail-schedule.js";
+import { defaultRailRange } from "../src/kernel/page-camera.js";
 import { buildRail } from "../src/kernel/page-math.js";
 import { projectSubject } from "../src/studio-agent-commands.js";
 // frame_shot projects the points it is handed with their own clone().project(): the kernel facts module's vectors

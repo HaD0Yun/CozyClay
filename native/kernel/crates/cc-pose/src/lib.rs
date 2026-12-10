@@ -11,3 +11,5 @@ pub mod bind;
 pub mod shot_document;
 // Auto Pose's input to its network and the handle state, ported from src/poser (lane rest)
 pub mod poser;
+// the poses of a made card in the frame of its root, and back (src/made-pose.js; lane camera-rest)
+pub mod made_pose;

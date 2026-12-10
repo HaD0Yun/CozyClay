@@ -759,6 +759,7 @@ pub fn scene_plan(scene: &Value, frame: u32, camera: Option<([f64; 3], [f64; 3])
 	let stage = scene.get("stage").cloned().unwrap_or(Value::Null);
 	// App.jsx capturePlanPng: `ports: { bounds: studioBounds }`, the rigs cut in the page's look (`FIGURE ?? "block"`)
 	let ports = super::plan_occlusion::Ports {
+		scene,
 		stage: &stage,
 		frame_count: scene.path(&["shotDocument", "frameCount"]).and_then(Value::as_f64).unwrap_or(360.0),
 		look: figure.filter(|f| !f.is_empty()).unwrap_or("block").to_string(),

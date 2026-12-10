@@ -737,3 +737,10 @@ module:
 Page glue: `src/kernel/motion-kernel.js` (codec, `emptyIkState`, `ikTrackIds`), `src/kernel/app-math.js`. App.jsx
 imports no three.js. Send fixes (FixTools.jsx) is refused and told until the kernel makes a fix's before | after pose
 and picture (the JS posed the page's three.js rig, which is gone).
+
+## Made cards' poses (lane camera-rest)
+`src/made-pose.js` (67 lines; listed above as not a body pose) is ported as `crates/cc-pose/src/made_pose.rs`
+(`to_root_frame`, `from_root_frame`) and deleted. The page reaches it through the viewport module's
+`madePose.toRootFrame` / `madePose.fromRootFrame` (cc-viewport `page_camera.rs`; glue `src/kernel/page-camera.js`,
+which lays each answered pose over its record as the JS's spread did). Callers: `made-card-collect.js`,
+`made-card-place.js`.

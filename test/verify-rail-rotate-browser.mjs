@@ -13,7 +13,7 @@ import { cameraBrowser } from "./camera-browser-harness.mjs";
 import { SCENES_STORAGE_KEY } from "../src/scenes.js";
 import { buildShotCameraTracks } from "../src/kernel/camera-cast.js";
 import { buildRail } from "../src/kernel/page-math.js";
-import { railTurnAt } from "../src/camera-rail-head.js";
+import { railTurnAt } from "../src/kernel/page-camera.js";
 
 const DEG = Math.PI / 180;
 const dir = process.env.QA_EVIDENCE_DIR || "/tmp/rail-rotate-evidence";

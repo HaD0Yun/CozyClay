@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createCameraBlock, updateCameraBlock, removeCameraRail } from "../src/camera-block.js";
 import { buildShotCameraTracks, cameraKeyStops, cameraKeyWarnings, castAimPoint, castBodyPoints, createShotSubjectBodies, followSubjectTrack, shotSubjectTrack } from "../src/kernel/camera-cast.js";
 import { createSceneObject } from "../src/kernel/doc-store.js";
-import { screenBox } from "../src/camera-hold-body.js";
+import { screenBox } from "../src/kernel/page-camera.js";
 import { skeletonFor } from "./fixtures/rig-pose.mjs";
 import { restState, toLocal } from "./fixtures/rig-pose.mjs";
 import { createShotAuthoringDocument } from "../src/shot-authoring.js";

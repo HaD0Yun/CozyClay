@@ -46,6 +46,9 @@ const SCULPT_CACHE: usize = 32;
 /// What the page's `ports` read here: the scene's stage (its cast, as the viewport session holds it), the timeline's
 /// frame count (a route's timing) and the look the page cuts its rigs from (`FIGURE ?? "block"`).
 pub struct Ports<'a> {
+	/// the scene (its stage and its objects): a rig character grouped under a scene object rides that object's
+	/// ObjectCarrier, as the page's mounted rig does
+	pub scene: &'a Value,
 	pub stage: &'a Value,
 	pub frame_count: f64,
 	pub look: String,
@@ -199,7 +202,7 @@ impl Ports<'_> {
 				// the frame the bone it rides gives it (measure.attach); the page's fallback for a figure with no rig
 				// (sceneObjectWorldMatrix) has no reader here
 				let character = str_of(attach.get("characterId")).unwrap_or("");
-				let rig = cc_measure::page_rig::attach_frame(self.stage, frame as u32, character, str_of(attach.get("bone")))?;
+				let rig = cc_measure::page_rig::attach_frame_in(self.scene, frame as u32, character, str_of(attach.get("bone")))?;
 				return Some((box_moved(lo, hi, &t::mul(&rig, &record_matrix(entity))), None));
 			}
 			// objectTransformAt over `{ ...entity, ...at }` (a route that does not face its travel leaves rot null: 0)
@@ -223,7 +226,7 @@ impl Ports<'_> {
 			let (b, points) = proxy_figure_bounds(original, frame);
 			return Some((b, Some(points)));
 		}
-		let measured = cc_measure::page_rig::rig_bounds(self.stage, frame as u32, entity, frame, &self.look)?;
+		let measured = cc_measure::page_rig::rig_bounds(self.scene, frame as u32, entity, frame, &self.look)?;
 		let points = measured.get("points").and_then(Value::as_arr).map(|l| l.iter().filter_map(|p| xyz_of(Some(p))).collect());
 		Some(((xyz_of(measured.get("min"))?, xyz_of(measured.get("max"))?), points))
 	}
