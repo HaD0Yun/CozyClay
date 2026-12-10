@@ -9,5 +9,5 @@ pub mod m;
 pub mod bind;
 // a scene's shot document of version 7, read as the Studio reads it (page-pose)
 pub mod shot_document;
-// Auto Pose's input to its network and the handle state, ported from src/poser (lane rest)
+// Auto Pose's handle table for the Pose Details panel, ported from src/poser
 pub mod poser;

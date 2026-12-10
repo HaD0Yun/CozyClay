@@ -828,3 +828,7 @@ and the session's fly frames have no delta), the framing commit a look-through f
 | `src/matte.js` (grown mask, paint, rim trim, feather, edge clean-up, bounds, crop, mask picture) | cc-viewport `matte.rs` (exports `matte_cut`, `matte_mask_rgba`, `matte_mask_of`) | `src/matte.js`: decode, PNG encode, asset record |
 | `src/matte-editor.js` (preview base, violet composite, layer, strokes, history) | cc-viewport `matte.rs` `Editor` (`matte.*` methods, exports `matte_open`, `matte_view`, `matte_layer`, `matte_set_mask`, `matte_close`) | `src/matte-editor.js`: canvas, pointer, zoom, pan |
 | `src/poser/encode.js`, `handles.js`, `mat3.js`, `ui/handle-state.js` | cc-pose `poser.rs` (`poser.handles` for the panel) | `src/poser/ui/PoserPanel.jsx` reads the handle table |
+
+## Lane del-gen (dead generators and oracle tools)
+
+cc-pose `poser.rs` keeps only the handle table and the tolerance bounds that `poser.handles` answers. Its input builder (effector lists, floor shift, network inputs, the sends of one drag, handle state) had no page caller and is removed (rule 3); the JS it was ported from can be read at commit 6926e9952f099847046a7478b5f5ad2ea05e84b1. The tools under `tools/oracle` that recorded JS which is now deleted (the three.js viewport, the camera, pose, shape and picture modules) are deleted with it; the corpora and fixtures they wrote stay, and the comparers and kernel replays that read them stay.

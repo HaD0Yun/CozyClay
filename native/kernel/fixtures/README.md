@@ -3,13 +3,13 @@
 Shared ground truth for the kernel's lanes (CONTRACT.md, section 16). Read-only for the lanes: a lane that needs
 another case adds it in its own crate's tests.
 
-## How they are made
+## How they were made
 
-```
-node native/kernel/fixtures/generate.mjs     # from the repository root, node_modules installed
-```
+The fixtures were recorded from the JS original before it was deleted, by `native/kernel/fixtures/generate.mjs`
+(deleted with it; both can still be read at commit 6926e9952f099847046a7478b5f5ad2ea05e84b1). They stay as committed:
+the Rust tests read them.
 
-`generate.mjs` runs the base's own JavaScript in Node, with no browser. For every `scripts/<name>.script`:
+`generate.mjs` ran the base's own JavaScript in Node, with no browser. For every `scripts/<name>.script`:
 
 1. `bin/agent/box-script.mjs` `runScript` declares the scene: `<name>.decls.json`.
 2. The declarations become records through the functions the Studio's actions call, in the order

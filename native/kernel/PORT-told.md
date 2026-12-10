@@ -58,7 +58,7 @@ The import lines of every module are kept with the map's working notes (outside 
 |---|---|
 | `node extract.mjs <recorded-runs dir> <sequences.jsonl>` | the motion tool's call sequences of the recorded writer runs (scene, spec, edit, look in order; a report, missing or install only as present), variant, off, body. No request text, no writer prose. |
 | `node oracle-compile.mjs <sequences.jsonl \| pairs.jsonl> <out> [--images] [--shard i/n] [--trace <dir> --trace-every N --pool N]` | the JS motion tool over every call: `out/seq/<k>.json` (each call's answer less its timings and paths), `out/img/*.png`, `out/index.json` |
-| `node oracle-answer.mjs <facts pairs.json> <out> --bin <cozykernel> [--set] [--shard i/n] [--trace ...]` | the JS answer of the kernel arm (fulfilAsks) per pair: the writer's request and scene, the fulfil ops and result, the kernel's answer text, the drawn parts and the contact gaps with the meshes they measured (`out/meshes/<sha256>.json`) |
+| `oracle-answer.mjs` (deleted) | recorded the JS answer of the kernel arm (fulfilAsks) per pair from the JS original before it was deleted; the tool and that JS can be read at commit 6926e9952f099847046a7478b5f5ad2ea05e84b1 |
 | `node join.mjs <out> <shard out>...` | joins shard outputs |
 | `node select.mjs <traces> <pool dir>... [--most 16]` | module traces from the pools: `<traces>/<folder>/<module>/<function>.json` (cc_motion::trace's form), round robin over the records |
 
@@ -68,7 +68,7 @@ the oracle's: a replay may change a module's state (measured: on the answer corp
 other contacts and gaps lines, all through motion-fit.mjs's Maps), so motion-fit.mjs is not traced and every oracle
 output below comes from a run without `--trace`.
 | `node compare.mjs <out a> <out b> [--report f]` | record by record, "the same" below; exit 0 when all are the same |
-| `node stubs.mjs crates/cc-told [--force]` | writes the module stubs, their trace adapters and `tests/traces.rs` (a module file that exists is kept) |
+| `stubs.mjs` (deleted) | wrote the module stubs, their trace adapters and `tests/traces.rs` from the JS modules before they were deleted; readable at commit 6926e9952f099847046a7478b5f5ad2ea05e84b1 |
 
 "The same" (compare.mjs): text a model reads (an answer's text, told lines, errors, refusals, the request and scene
 text, the kernel's answer text) the same characters, after one mask: the build's wall time in a compile answer's first

@@ -203,7 +203,7 @@ fn a_thing_of_thin_parts_far_apart_is_seen_whole() {
 
 /// Every thing at every sampled frame of every shot is told by exactly one `view` fact, and that fact's least and
 /// most hold the frame's own numbers and are reached at a frame of the run. Over the shared fixtures, and over a
-/// corpus directory when CC_MEASURE_CORPUS names one (tools/corpus.mjs).
+/// corpus directory when CC_MEASURE_CORPUS names one (written by tools/corpus.mjs from the JS original before both were deleted, commit 6926e99).
 #[test]
 fn each_sampled_frame_of_each_thing_is_in_exactly_one_view_fact() {
 	let mut files: Vec<String> = ["01-sit-walk", "02-lie", "03-multi-shot", "04-stacked-nested", "05-overlap-gap", "06-human-carried", "07-empty"].iter().map(|n| format!("{}/../../fixtures/{n}.cclayproject", env!("CARGO_MANIFEST_DIR"))).collect();

@@ -1,5 +1,5 @@
 //! `eval` against the base's own Studio functions on every one-run corpus script (tests/corpus/documents.json, made
-//! by tests/corpus/documents.mjs): the same document (ids by role, numbers to 9 decimals, the project's name,
+//! by tests/corpus/documents.mjs from the JS original before both were deleted, commit 6926e99): the same document (ids by role, numbers to 9 decimals, the project's name,
 //! savedAt, shot names, figureBody and the kernel block left out), or both refuse. The base's rest heights and
 //! placements, recorded while it built, answer the kernel's measurement (a double), so this compares the
 //! language and the writing of records, not the measurement. Each difference is either listed here as meant,
