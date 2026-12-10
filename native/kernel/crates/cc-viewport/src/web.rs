@@ -65,6 +65,10 @@ pub fn call(request: &str) -> String {
 				cc_measure::page::call(method, &params)
 			} else if cc_measure::page_facts::METHODS.contains(&method) || cc_measure::page_facts::MORE_METHODS.contains(&method) {
 				cc_measure::page_facts::call(method, &params)
+			} else if cc_measure::placement::METHODS.contains(&method) {
+				cc_measure::placement::call(method, &params)
+			} else if cc_measure::page_facts::EXPORT_METHODS.contains(&method) {
+				cc_measure::page_facts::call_export(method, &params)
 			} else if cc_measure::physics::METHODS.contains(&method) {
 				cc_measure::physics::call(method, &params)
 			} else if crate::cast_direction::METHODS.contains(&method) {

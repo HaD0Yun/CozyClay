@@ -1702,3 +1702,234 @@ mod tests {
 		assert_eq!(dark.path(&["floor", "body"]).and_then(Value::as_f64), Some(18.6));
 	}
 }
+
+// ------------------------------------------------------------------------------------------------ export framing: joints, samples, spans (lane solver)
+
+/// The export framing methods beside the outline and the landing (src/studio-export-framing.js `jointsAt`,
+/// `exportSampleFrames`, `sampleSpans` and the summary `exportFraming` makes of its landings).
+pub const EXPORT_METHODS: [&str; 4] = ["measure.exportJoints", "measure.exportSampleFrames", "measure.sampleSpans", "measure.exportSummary"];
+
+/// `exportSampleFrames(lo, hi, n)`: up to n frames spread evenly over [lo, hi], both ends included, each once.
+pub fn export_sample_frames(lo: f64, hi: f64, count: f64) -> Vec<f64> {
+	if hi <= lo {
+		return vec![lo];
+	}
+	let count = min2(count, hi - lo + 1.0);
+	let mut out: Vec<f64> = Vec::new();
+	let mut i = 0.0;
+	while i < count {
+		let f = math::round(lo + (i * (hi - lo)) / (count - 1.0));
+		// a Set: SameValueZero
+		if !out.iter().any(|g| *g == f || (g.is_nan() && f.is_nan())) {
+			out.push(f);
+		}
+		i += 1.0;
+	}
+	out
+}
+
+/// `sampleSpans(frames, flags)`: [first, last] of the sampled frames whose flag is set, consecutive samples joined.
+pub fn sample_spans(frames: &[f64], flags: &[bool]) -> Vec<[f64; 2]> {
+	let mut spans: Vec<[f64; 2]> = Vec::new();
+	for (i, frame) in frames.iter().enumerate() {
+		if !flags.get(i).copied().unwrap_or(false) {
+			continue;
+		}
+		if i > 0 && flags.get(i - 1).copied().unwrap_or(false) {
+			if let Some(last) = spans.last_mut() {
+				last[1] = *frame;
+			}
+		} else {
+			spans.push([*frame, *frame]);
+		}
+	}
+	spans
+}
+
+/// `jointsAt` at each of `frames`: the take's world joints (fk of its frame, clamped to the take, through the rig of
+/// `model`), scaled by the body's `size` and turned about +Y by the character's `rot` (degrees) to its place; a joint
+/// fk sets no point for is None.
+pub fn export_joints(model: &str, frames: &[f64], frame_count: f64, bones: usize, rot: &[f64], hips: &[f64], place: V3, turn_deg: f64, size: f64) -> Vec<Vec<Option<V3>>> {
+	let Some(sk) = cc_pose::m::motion3_rigs_index::skeleton_for_typed(model) else { return frames.iter().map(|_| Vec::new()).collect() };
+	let t = turn_deg * math::PI / 180.0;
+	let (c, s) = (math::cos(t), math::sin(t));
+	frames
+		.iter()
+		.map(|f| {
+			let ff = max2(0.0, min2(frame_count - 1.0, math::round(*f))) as usize;
+			// subarray past the end gives fewer numbers: a missing one reads NaN
+			let at = |list: &[f64], i: usize| list.get(i).copied().unwrap_or(f64::NAN);
+			let quats: Vec<Option<[f64; 4]>> = (0..bones).map(|b| Some([0, 1, 2, 3].map(|k| at(rot, (ff * bones + b) * 4 + k)))).collect();
+			let h = [0, 1, 2].map(|k| at(hips, ff * 3 + k));
+			cc_pose::m::motion3_compiler_skeleton::fk_typed(&sk, &quats, h)
+				.p
+				.iter()
+				.map(|joint| {
+					joint.map(|j| {
+						let p = if size == 1.0 { j } else { j.map(|v| v * size) };
+						[place[0] + (c * p[0] + s * p[2]), place[1] + p[1], place[2] + (-s * p[0] + c * p[2])]
+					})
+				})
+				.collect()
+		})
+		.collect()
+}
+
+fn frame_spans_value(spans: &[[f64; 2]]) -> Value {
+	Value::Arr(spans.iter().map(|s| Value::Arr(vec![n(s[0]), n(s[1])])).collect())
+}
+/// JS truthiness of `row?.[key]`.
+fn flag(row: &Value, key: &str) -> bool {
+	truthy(row.get(key))
+}
+/// `lowest(rows, frames)`: [r2(least), its frame] over the rows that are not null, compared against the rounded best.
+fn lowest(rows: &[Option<f64>], frames: &[f64]) -> Value {
+	let mut best: Option<(f64, f64)> = None;
+	for (i, row) in rows.iter().enumerate() {
+		if let Some(row) = row {
+			if best.is_none_or(|b| *row < b.0) {
+				best = Some((math::round(row * 100.0) / 100.0, frames.get(i).copied().unwrap_or(f64::NAN)));
+			}
+		}
+	}
+	best.map_or(Value::Null, |(v, f)| Value::Arr(vec![n(v), n(f)]))
+}
+/// A landing's `fraction` as `row?.fraction ?? null`.
+fn fraction_of(row: &Value) -> Option<f64> {
+	row.get("fraction").filter(|f| !f.is_null()).map(|f| num(Some(f)))
+}
+
+/// What `exportFraming` answers from its landings: `frames` the sampled frames, `camera` and `shotIds` as the glue
+/// found them, `body` the character's landing a frame, `parts` { part: landings } in the order to report, `objects`
+/// [{ id, name, rows: landing or null a frame }].
+pub fn export_summary(p: &Value) -> Value {
+	let frames: Vec<f64> = p.get("frames").and_then(Value::as_arr).unwrap_or(&[]).iter().map(|f| num(Some(f))).collect();
+	let rows = |v: Option<&Value>| v.and_then(Value::as_arr).unwrap_or(&[]).to_vec();
+	let spans = |rows: &[Value], key: &str| sample_spans(&frames, &rows.iter().map(|r| flag(r, key)).collect::<Vec<_>>());
+	let body = rows(p.get("body"));
+	let fractions: Vec<f64> = body.iter().map(|r| num(r.get("screenFraction"))).collect();
+	let r2 = |v: f64| math::round(v * 100.0) / 100.0;
+	let mut character = vec![
+		("id", p.get("characterId").cloned().unwrap_or(Value::Null)),
+		("screenFraction", Value::Arr(vec![n(r2(js_min(fractions.iter().copied()))), n(r2(js_max(fractions.iter().copied())))])),
+		("inFrame", lowest(&body.iter().map(fraction_of).collect::<Vec<_>>(), &frames)),
+	];
+	let behind = spans(&body, "behind");
+	if !behind.is_empty() {
+		character.push(("behindCamera", frame_spans_value(&behind)));
+	}
+	let cut: Vec<(String, Value)> = p
+		.get("parts")
+		.and_then(Value::as_obj)
+		.unwrap_or(&[])
+		.iter()
+		.filter_map(|(part, list)| {
+			let s = spans(list.as_arr().unwrap_or(&[]), "cut");
+			(!s.is_empty()).then(|| (part.clone(), frame_spans_value(&s)))
+		})
+		.collect();
+	if !cut.is_empty() {
+		character.push(("cut", Value::Obj(cut)));
+	}
+	let objects = rows(p.get("objects"))
+		.iter()
+		.map(|o| {
+			let list = rows(o.get("rows"));
+			let out = sample_spans(&frames, &list.iter().map(|r| !r.is_null() && fraction_of(r) == Some(0.0)).collect::<Vec<_>>());
+			let partly = sample_spans(&frames, &list.iter().map(|r| !r.is_null() && flag(r, "cut") && fraction_of(r) != Some(0.0)).collect::<Vec<_>>());
+			let mut f = vec![
+				("id", o.get("id").cloned().unwrap_or(Value::Null)),
+				("name", o.get("name").cloned().unwrap_or(Value::Null)),
+				("inFrame", lowest(&list.iter().map(fraction_of).collect::<Vec<_>>(), &frames)),
+			];
+			if !out.is_empty() {
+				f.push(("out", frame_spans_value(&out)));
+			}
+			if !partly.is_empty() {
+				f.push(("cut", frame_spans_value(&partly)));
+			}
+			Value::obj(f)
+		})
+		.collect();
+	Value::obj(vec![
+		("coverage", Value::str("sampled-export-camera-joints-and-object-outlines")),
+		("camera", p.get("camera").cloned().unwrap_or(Value::Null)),
+		("shotIds", p.get("shotIds").cloned().unwrap_or(Value::Arr(Vec::new()))),
+		("sampledFrames", Value::Arr(frames.iter().map(|f| n(*f)).collect())),
+		("character", Value::obj(character)),
+		("objects", Value::Arr(objects)),
+	])
+}
+
+/// One export framing request (see `EXPORT_METHODS`).
+pub fn call_export(method: &str, p: &Value) -> Result<Value, String> {
+	let list = |k: &str| -> Vec<f64> { p.get(k).and_then(Value::as_arr).unwrap_or(&[]).iter().map(|x| num(Some(x))).collect() };
+	match method {
+		"measure.exportSampleFrames" => Ok(Value::Arr(export_sample_frames(num(p.get("lo")), num(p.get("hi")), num_or(p.get("n"), 24.0)).into_iter().map(n).collect())),
+		"measure.sampleSpans" => {
+			let flags: Vec<bool> = p.get("flags").and_then(Value::as_arr).unwrap_or(&[]).iter().map(|f| truthy(Some(f))).collect();
+			Ok(frame_spans_value(&sample_spans(&list("frames"), &flags)))
+		}
+		"measure.exportJoints" => {
+			let model = text(p.get("model")).ok_or("exportJoints needs \"model\"")?;
+			let c = p.get("character");
+			let place = [num_or(c.and_then(|c| c.get("x")), 0.0), num_or(c.and_then(|c| c.get("y")), 0.0), num_or(c.and_then(|c| c.get("z")), 0.0)];
+			let joints = export_joints(model, &list("frames"), num(p.get("frameCount")), num(p.get("bones")) as usize, &list("rot"), &list("hips"), place, num_or(c.and_then(|c| c.get("rot")), 0.0), num(p.get("size")));
+			Ok(Value::Arr(joints.into_iter().map(|frame| Value::Arr(frame.into_iter().map(|j| j.map_or(Value::Null, arr3)).collect())).collect()))
+		}
+		"measure.exportSummary" => Ok(export_summary(p)),
+		other => Err(format!("\"{other}\" is not an export framing method")),
+	}
+}
+
+#[cfg(test)]
+mod export_tests {
+	use super::*;
+	use cc_doc::json::parse;
+
+	/// The cases of test/bus/verify-export-framing.mjs for the sampling and the spans.
+	#[test]
+	fn samples_and_spans() {
+		let f = export_sample_frames(0.0, 47.0, 24.0);
+		assert_eq!(f.len(), 24);
+		assert_eq!(&f[..2], &[0.0, 2.0]);
+		assert_eq!(f.last(), Some(&47.0));
+		assert_eq!(export_sample_frames(5.0, 5.0, 24.0), vec![5.0]);
+		assert_eq!(export_sample_frames(0.0, 3.0, 24.0), vec![0.0, 1.0, 2.0, 3.0]);
+		assert_eq!(sample_spans(&[0.0, 10.0, 20.0, 30.0, 40.0], &[true, true, false, true, false]), vec![[0.0, 10.0], [30.0, 30.0]]);
+		assert!(sample_spans(&[0.0, 10.0], &[false, false]).is_empty());
+	}
+
+	/// jointsAt: the rest pose of the X Bot turned 90 degrees stands its hips at the place, its head straight above.
+	#[test]
+	fn joints_turn_about_y() {
+		let sk = cc_pose::m::motion3_rigs_index::skeleton_for_typed("x-bot-tpose").expect("the shipped rig");
+		let bones = sk.names.len();
+		let rot: Vec<f64> = (0..bones).flat_map(|_| [0.0, 0.0, 0.0, 1.0]).collect();
+		let hips = [0.0, 1.0, 0.0];
+		let j = export_joints("x-bot-tpose", &[0.0, 7.0], 1.0, bones, &rot, &hips, [2.0, 0.0, 3.0], 90.0, 1.0);
+		assert_eq!(j.len(), 2);
+		let h = sk.idx("Hips").unwrap();
+		let at = j[1][h].unwrap();
+		assert!((at[0] - 2.0).abs() < 1e-12 && (at[1] - 1.0).abs() < 1e-12 && (at[2] - 3.0).abs() < 1e-12);
+	}
+
+	/// The summary: the least body share with its frame, cut parts by span, an object out over its last two samples.
+	#[test]
+	fn summary_shape() {
+		let p = parse(r#"{"characterId":"c","camera":"studio","shotIds":[],"frames":[0,10,20],
+			"body":[{"behind":false,"cut":false,"fraction":1,"screenFraction":0.31},{"behind":false,"cut":true,"fraction":0.876,"screenFraction":0.4},{"behind":false,"cut":false,"fraction":1,"screenFraction":0.3}],
+			"parts":{"head":[{"cut":false},{"cut":true},{"cut":true}],"hand_l":[{"cut":false},{"cut":false},{"cut":false}]},
+			"objects":[{"id":"cup","name":"Cup","rows":[{"cut":false,"fraction":1},{"cut":true,"fraction":0},null]}]}"#)
+		.unwrap();
+		let s = export_summary(&p);
+		assert_eq!(s.path(&["character", "screenFraction"]), Some(&parse("[0.3,0.4]").unwrap()));
+		assert_eq!(s.path(&["character", "inFrame"]), Some(&parse("[0.88,10]").unwrap()));
+		assert_eq!(s.path(&["character", "cut"]), Some(&parse(r#"{"head":[[10,20]]}"#).unwrap()));
+		assert!(s.path(&["character", "behindCamera"]).is_none());
+		let cup = &s.get("objects").and_then(Value::as_arr).unwrap()[0];
+		assert_eq!(cup.get("out"), Some(&parse("[[10,10]]").unwrap()));
+		assert!(cup.get("cut").is_none());
+		assert_eq!(cup.get("inFrame"), Some(&parse("[0,10]").unwrap()));
+	}
+}

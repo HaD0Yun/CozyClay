@@ -40,6 +40,9 @@ pub mod page_facts;
 pub mod collisions;
 #[cfg(feature = "page")]
 pub mod physics;
+// The placement solver's arithmetic (src/studio-agent-commands.js; lane solver)
+#[cfg(feature = "page")]
+pub mod placement;
 
 pub use body::not_measured;
 pub use set::Set;

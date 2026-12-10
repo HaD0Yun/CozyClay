@@ -857,3 +857,22 @@ and the session's fly frames have no delta), the framing commit a look-through f
 ## Lane del-gen (dead generators and oracle tools)
 
 cc-pose `poser.rs` keeps only the handle table and the tolerance bounds that `poser.handles` answers. Its input builder (effector lists, floor shift, network inputs, the sends of one drag, handle state) had no page caller and is removed (rule 3); the JS it was ported from can be read at commit 6926e9952f099847046a7478b5f5ad2ea05e84b1. The tools under `tools/oracle` that recorded JS which is now deleted (the three.js viewport, the camera, pose, shape and picture modules) are deleted with it; the corpora and fixtures they wrote stay, and the comparers and kernel replays that read them stay.
+
+## Lane solver (the placement solver and the export framing's joints)
+
+The arithmetic of `src/studio-agent-commands.js` (the agent's arrange_objects, arrange_characters and frame_shot
+placement) and of `src/studio-export-framing.js` (`jointsAt`, the sampled frames, the spans and the summary of the
+landings) is the kernel's, one viewport call (`measure.*`) per JS expression group, session-free:
+
+- `crates/cc-measure/src/placement.rs` (feature "page"): `measure.aabb`, `interval`, `overlap`, `worldBox` (the world
+  box to four places), `overlapEvidence`, `facingToward`, `placeLocation`, `placeShift`, `settled`, `gap` (the actual
+  gap, exact within EPS, at least the asked gap less EPS), `lowestY`, `restOn`, `restsOn`, `supportTop`, `tilted`,
+  `avoidance` (the outward step and the 0.3 m limit), `frameHeight` and `frameCamera` (the lens range, the camera a
+  size, level and view place, its yaw, pitch and the vertical case). A refusal the arithmetic makes answers
+  `{ refused: { code, message } }` with the JS's words; the glue throws it as the protocol error it was.
+- `crates/cc-measure/src/page_facts.rs` `EXPORT_METHODS` (appended): `measure.exportJoints` (fk of each sampled frame
+  through the registered rig, scaled and turned about +Y to the character's place), `exportSampleFrames`,
+  `sampleSpans`, `exportSummary`.
+- Routed by `crates/cc-viewport/src/web.rs`. The two JS files stay as glue with the same export names: record lookups,
+  the domain's patch calls, the bounds port and the order of the checks; the FRAMING_* tables stay JS data, byte for
+  byte, and their values go over as arguments.

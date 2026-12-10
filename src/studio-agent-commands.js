@@ -17,8 +17,11 @@ import { attachedFrameOp, attachedPlace, parentFrameOp, writeAttached } from './
 import { supportGaps, liftOffDeck, floorLiftWarnings, placedTogether } from './studio-support-gap.js';
 import { contactBody, interpenetration } from './solid-contact.js'; import { nameHolder, nameTakenText } from './object-made.js';
 
-const DEG = Math.PI / 180, EPS = 1e-8, CHARACTER_SUPPORT_TOLERANCE = 5e-3;
 const fail = (code, message) => { throw new StudioProtocolError(code, message); };
+// A refusal the kernel's placement arithmetic answered ({ refused: { code, message } }) is thrown as the protocol error it is.
+const kept = answer => (answer?.refused ? fail(answer.refused.code, answer.refused.message) : answer);
+// The placement solver's arithmetic is the kernel's (crate cc-measure placement.rs, `measure.*`); points go over as plain { x, y, z }.
+const plain = points => points.map(p => ({ x: p.x, y: p.y, z: p.z }));
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const pos = e => ({ x: e.x, y: e.y ?? 0, z: e.z });
 // entityName: an object's name, or a character's display name, the one the scene context shows (character-name.js).
@@ -72,12 +75,11 @@ function geometry(entity, state, ports) {
   const { x, y, z, rotX, rot, rotZ, footprint, scaleX, scaleY, scaleZ, height } = entity;
   return factCall('measure.boxCorners', { entity: { x, y, z, rotX, rot, rotZ, footprint: { width: footprint.width, depth: footprint.depth }, scaleX, scaleY, scaleZ, height } });
 }
-const interval = (points, axis) => { const values = points.map(p => p.x * axis.x + p.y * axis.y + p.z * axis.z); return { min: Math.min(...values), max: Math.max(...values) }; };
-const aabb = points => Object.fromEntries(['x', 'y', 'z'].map(a => [a, { min: Math.min(...points.map(p => p[a])), max: Math.max(...points.map(p => p[a])) }]));
-function overlap(a, b) {
-  const depth = ['x', 'y', 'z'].map(axis => Math.min(a[axis].max, b[axis].max) - Math.max(a[axis].min, b[axis].min));
-  return depth.every(d => d > EPS) ? Math.min(depth[0], depth[2]) : 0;
-}
+const interval = (points, axis) => factCall('measure.interval', { points: plain(points), axis });
+const aabb = points => factCall('measure.aabb', { points: plain(points) });
+/** The lesser x/z depth of two boxes that cross deeper than EPS on every axis, else 0. */
+const overlap = (a, b) => factCall('measure.overlap', { a, b });
+const lowestY = points => factCall('measure.lowestY', { points: plain(points) });
 /** The unit direction a relative placement steps along (crate cc-measure page_facts.rs basis_axis): world +z / +x, the
  * reference's facing, or the shot camera's level aim, turned to the requested side. */
 function basisAxis(spec, reference, state) {
@@ -90,17 +92,15 @@ function support(spec, state) {
   const id = spec.onObject ?? (typeof spec.support === 'object' ? spec.support.objectId : null);
   if (!id) return { y: state.floorY ?? 0, label: 'floor' }; // live app state carries no floorY; the 3.0 floor is flat at 0
   const object = entityById(state, id);
-  if (!object.renderer || object.renderer === 'cutout' || ['sphere', 'capsule', 'cone', 'empty', 'sculpt'].includes(object.renderer) || object.path || object.attach || Math.abs(object.rotX) > EPS || Math.abs(object.rotZ) > EPS || isEffectivelyHidden(object, state.objects, state.characters)) fail('TARGET_NOT_READY', 'Support must be a stationary solid upright surface.');
-  return { y: object.y + supportHeightForObject(object) * object.scaleY, label: `object:${id}`, object };
+  if (!object.renderer || object.renderer === 'cutout' || ['sphere', 'capsule', 'cone', 'empty', 'sculpt'].includes(object.renderer) || object.path || object.attach || factCall('measure.tilted', { rotX: object.rotX, rotZ: object.rotZ }) || isEffectivelyHidden(object, state.objects, state.characters)) fail('TARGET_NOT_READY', 'Support must be a stationary solid upright surface.');
+  return { y: factCall('measure.supportTop', { y: object.y, height: supportHeightForObject(object), scaleY: object.scaleY }), label: `object:${id}`, object };
 }
 function facingYaw(spec, entity, state) {
   if (!spec) return entity.rot;
   if ('yawDeg' in spec) return spec.yawDeg;
   const target = entityById(state, spec.towardId ?? spec.awayFromId ?? spec.sameAsId);
   if (spec.sameAsId) return target.rot;
-  const dx = target.x - entity.x, dz = target.z - entity.z;
-  if (Math.hypot(dx, dz) < EPS) fail('AMBIGUOUS_BASIS', 'Coincident targets have no facing direction.');
-  return Math.atan2(dx, dz) / DEG + (spec.awayFromId ? 180 : 0);
+  return kept(factCall('measure.facingToward', { from: { x: entity.x, z: entity.z }, to: { x: target.x, z: target.z }, away: Boolean(spec.awayFromId) }));
 }
 function patchEntity(entity, patch) {
   if (entity.renderer) return updateSceneObject([entity], entity.id, patch)[0];
@@ -108,6 +108,8 @@ function patchEntity(entity, patch) {
   const normalized = createCharacterEntry({ ...entity, ...patch });
   return { ...entity, ...patch, y: normalized.y, scale: normalized.scale };
 }
+/** How far `points` stand past `reference` along `axis` ({ actualGapM }), whether that is `gapM` within EPS (exact) and at least `gapM` less EPS (atLeast). */
+const gapOf = (points, reference, axis, gapM) => factCall('measure.gap', { points: plain(points), reference: plain(reference), axis, gapM });
 function place(entity, op, state, ports) {
   let result = entity;
   const spec = op.position;
@@ -119,12 +121,9 @@ function place(entity, op, state, ports) {
   const surface = support(spec, state);
   let axis, reference;
   if (spec.relativeTo) { reference = entityById(state, spec.relativeTo); axis = basisAxis(spec, reference, state); }
-  let location;
-  if (spec.between) {
-    const a = entityById(state, spec.between[0]), b = entityById(state, spec.between[1]);
-    location = { x: a.x + (b.x - a.x) * spec.fraction, y: surface.y, z: a.z + (b.z - a.z) * spec.fraction };
-  } else if (spec.onObject) location = { x: surface.object.x + (spec.offsetXZ?.x ?? 0), y: surface.y, z: surface.object.z + (spec.offsetXZ?.z ?? 0) };
-  else location = { x: reference.x + axis.x, y: surface.y, z: reference.z + axis.z };
+  const at = e => ({ x: e.x, z: e.z });
+  const location = factCall('measure.placeLocation', spec.between ? { between: spec.between.map(id => at(entityById(state, id))), fraction: spec.fraction, y: surface.y }
+    : spec.onObject ? { on: at(surface.object), offsetXZ: spec.offsetXZ ?? null, y: surface.y } : { reference: at(reference), axis, y: surface.y });
   result = patchEntity(result, location);
   // Facing and anisotropic extents are coupled. Iterate on the private draft,
   // refusing a nonconvergent relation instead of publishing guessed geometry.
@@ -132,25 +131,21 @@ function place(entity, op, state, ports) {
   for (let i = 0; i < 32; i++) {
     const previous = result;
     result = patchEntity(result, { rot: facingYaw(op.facing, result, state) });
-    if (axis) {
-      const refInterval = interval(geometry(reference, state, ports), axis);
-      const own = interval(geometry(result, state, ports), axis);
-      const shift = refInterval.max + spec.gapM - own.min;
-      result = patchEntity(result, { x: result.x + axis.x * shift, z: result.z + axis.z * shift });
-    }
-    if (Math.hypot(result.x - previous.x, result.z - previous.z, result.rot - previous.rot) < EPS) { converged = true; break; }
+    if (axis) result = patchEntity(result, factCall('measure.placeShift', { reference: plain(geometry(reference, state, ports)), own: plain(geometry(result, state, ports)), axis, gapM: spec.gapM, at: at(result) }));
+    if (factCall('measure.settled', { previous: { x: previous.x, z: previous.z, rot: previous.rot }, current: { x: result.x, z: result.z, rot: result.rot } })) { converged = true; break; }
   }
   if (!converged) fail('AMBIGUOUS_BASIS', 'Facing and placement cannot satisfy the requested relation.');
   // A pitched/rolled part rests its lowest corner on the support.
-  if (result.renderer && !result.attach && !result.path && (Math.abs(result.rotX) > EPS || Math.abs(result.rotZ) > EPS))
-    result = patchEntity(result, { y: result.y + surface.y - Math.min(...geometry(result, state, ports).map(p => p.y)) });
+  if (result.renderer && !result.attach && !result.path && factCall('measure.tilted', { rotX: result.rotX, rotZ: result.rotZ }))
+    result = patchEntity(result, { y: factCall('measure.restOn', { y: result.y, surfaceY: surface.y, points: plain(geometry(result, state, ports)) }) });
   const points = geometry(result, state, ports);
-  const supportTolerance = !result.renderer && surface.label === 'floor' ? CHARACTER_SUPPORT_TOLERANCE : EPS;
-  if (Math.abs(Math.min(...points.map(p => p.y)) - surface.y) > supportTolerance) fail('TARGET_NOT_READY', 'Tilted or offset bounds cannot rest on the requested support.');
+  // a character on the floor rests within 5 mm, anything else within EPS
+  if (!factCall('measure.restsOn', { points: plain(points), surfaceY: surface.y, loose: !result.renderer && surface.label === 'floor' })) fail('TARGET_NOT_READY', 'Tilted or offset bounds cannot rest on the requested support.');
   let actualGapM;
   if (axis) {
-    actualGapM = interval(points, axis).min - interval(geometry(reference, state, ports), axis).max;
-    if (Math.abs(actualGapM - spec.gapM) > EPS) fail('INVALID_ARGUMENT', 'Domain limits prevent the requested clearance.');
+    const gap = gapOf(points, geometry(reference, state, ports), axis, spec.gapM);
+    actualGapM = gap.actualGapM;
+    if (!gap.exact) fail('INVALID_ARGUMENT', 'Domain limits prevent the requested clearance.');
   }
   return { entity: result, relation: { id: result.id, spec, axis, support: surface.label, baseY: surface.y, ...(axis ? { actualGapM, requestedGapM: spec.gapM, basis: spec.basis } : {}) } };
 }
@@ -173,27 +168,27 @@ function overlapsFor(entity, state, ports) {
   // What one character places with the other (attached to it, moved by its take) touches as that take says (studio-support-gap.js).
   return [...state.objects, ...state.characters].filter(e => e.id !== entity.id && e.attach?.characterId !== entity.id && entity.attach?.characterId !== e.id && !isEffectivelyHidden(e, state.objects, state.characters) && groupRootOf(e.id, state.objects) !== root && !placedTogether(entity, e, state, ports.takes)).map(other => {
     const theirs = geometry(other, state, ports), bounds = aabb(theirs), depth = overlap(own, bounds);
-    return { id: other.id, bounds, of: entity.id, depth: depth > EPS && interpenetration(mine, pieceOf(other, theirs, state, ports), own, bounds) === 0 ? 0 : depth };
-  }).filter(o => o.depth > EPS);
+    // overlap answers 0 or a depth past EPS
+    return { id: other.id, bounds, of: entity.id, depth: depth !== 0 && interpenetration(mine, pieceOf(other, theirs, state, ports), own, bounds) === 0 ? 0 : depth };
+  }).filter(o => o.depth !== 0);
 }
 const overlapsOf = (ids, state, ports) => ids.flatMap(id => { const e = [...state.objects, ...state.characters].find(row => row.id === id); return e ? overlapsFor(e, state, ports) : []; });
 /** World AABB of one entity as {min,max}, or null when its evaluated bounds are unavailable (a prop whose renderer is not mounted). */
 export function entityWorldBounds(entity, state, ports) {
   try {
-    const corners = geometry(entity, state, ports), box = aabb(corners), round = v => Number(v.toFixed(4)); // posed bone points ride along unlisted (no JSON, no spread) for the sight-line check
-    return Object.defineProperties({ min: Object.fromEntries(['x', 'y', 'z'].map(a => [a, round(box[a].min)])), max: Object.fromEntries(['x', 'y', 'z'].map(a => [a, round(box[a].max)])) }, { points: { value: corners.body }, radii: { value: corners.radii } });
+    const corners = geometry(entity, state, ports), box = factCall('measure.worldBox', { points: plain(corners) }); // each value to 4 places; posed bone points ride along unlisted (no JSON, no spread) for the sight-line check
+    return Object.defineProperties(box, { points: { value: corners.body }, radii: { value: corners.radii } });
   } catch { return null; }
 }
-const overlapEvidence = overlaps => ({ coverage: 'same-frame-world-AABB-proxies', overlapIds: [...new Set(overlaps.map(o => o.id))].slice(0, 100), maximumFootprintOverlapM: Math.max(0, ...overlaps.map(o => o.depth)) });
+const overlapEvidence = overlaps => factCall('measure.overlapEvidence', { overlaps: overlaps.map(o => ({ id: o.id, depth: o.depth })) });
 // Placement evidence for entity ids: the AABB overlap an arrangement receipt reports, and each object's support gap (studio-support-gap.js).
 export const placementChecks = (ids, state, ports) => ({ ...overlapEvidence(overlapsOf(ids, state, ports)), ...supportGaps(ids, state, ports.takes, entity => entityWorldBounds(entity, state, ports), entity => contactBody(entity, () => entityWorldBounds(entity, state, ports), state)) });
 function avoid(entity, relation, state, ports) {
   const blocked = overlapsFor(entity, state, ports);
   if (!blocked.length) return entity;
-  const own = aabb(geometry(entity, state, ports));
-  const distance = Math.max(...blocked.map(other => Math.min(...['x', 'z'].filter(a => Math.abs(relation.axis[a]) > EPS).map(a => relation.axis[a] > 0 ? (other.bounds[a].max - own[a].min) / relation.axis[a] : (other.bounds[a].min - own[a].max) / relation.axis[a]))));
-  if (distance > 0.3 + EPS) fail('VERIFICATION_FAILED', 'Avoidance needs more than the authorized 0.3 m adjustment.');
-  const adjusted = patchEntity(entity, { x: entity.x + relation.axis.x * distance, z: entity.z + relation.axis.z * distance });
+  const step = factCall('measure.avoidance', { axis: relation.axis, own: aabb(geometry(entity, state, ports)), blocked: blocked.map(other => other.bounds), at: { x: entity.x, z: entity.z } }), distance = step.distance;
+  if (!step.within) fail('VERIFICATION_FAILED', 'Avoidance needs more than the authorized 0.3 m adjustment.');
+  const adjusted = patchEntity(entity, { x: step.x, z: step.z });
   if (overlapsFor(adjusted, state, ports).length) fail('VERIFICATION_FAILED', 'The single outward avoidance adjustment is still blocked.');
   relation.actualGapM += distance;
   relation.adjustmentM = distance;
@@ -240,7 +235,7 @@ export function arrangement(command, before, ports) {
       entity = patchEntity(entity, transformPatch(op, isObject));
       const placed = place(entity, op, draft(), ports);
       // An object placed on the deck (world or floor support, never stacked) is lifted off its plane (studio-support-gap.js); a bone-frame place is not on the deck.
-      entity = attached ? attachedPlace(placed.entity, op) : liftOffDeck(placed.entity, Boolean(op.position?.world) || placed.relation?.support === 'floor', e => Math.min(...geometry(e, draft(), ports).map(p => p.y)), before.floorY ?? 0, patchEntity, liftedIds);
+      entity = attached ? attachedPlace(placed.entity, op) : liftOffDeck(placed.entity, Boolean(op.position?.world) || placed.relation?.support === 'floor', e => lowestY(geometry(e, draft(), ports)), before.floorY ?? 0, patchEntity, liftedIds);
       // What was asked against what the domain kept: scale and position limits move values silently; the lift is FLOOR_LIFT, not a clamp.
       const asked = isObject ? { ...(op.position?.world ?? {}), ...(liftedIds.has(entity.id) ? { y: undefined } : {}), ...(op.scale ? { scaleX: op.scale.x, scaleY: op.scale.y, scaleZ: op.scale.z } : {}) }
         : { ...(op.position?.world ?? {}), ...(op.scale === undefined ? {} : { scale: op.scale }) };
@@ -250,8 +245,9 @@ export function arrangement(command, before, ports) {
         entity = avoid(entity, placed.relation, draft(), ports);
         entity = patchEntity(entity, { rot: facingYaw(op.facing, entity, draft()) });
         const reference = entityById(draft(), op.position.relativeTo);
-        placed.relation.actualGapM = interval(geometry(entity, draft(), ports), placed.relation.axis).min - interval(geometry(reference, draft(), ports), placed.relation.axis).max;
-        if (placed.relation.actualGapM < op.position.gapM - EPS) fail('VERIFICATION_FAILED', 'Avoidance cannot preserve the requested facing and minimum clearance.');
+        const gap = gapOf(geometry(entity, draft(), ports), geometry(reference, draft(), ports), placed.relation.axis, op.position.gapM);
+        placed.relation.actualGapM = gap.actualGapM;
+        if (!gap.atLeast) fail('VERIFICATION_FAILED', 'Avoidance cannot preserve the requested facing and minimum clearance.');
       }
       const patch = Object.fromEntries(Object.entries(entity).filter(([k, v]) => !equal(v, rows.find(e => e.id === entity.id)[k])));
       rows = attached ? writeAttached(rows, entity.id, patch, updateSceneObject) : isObject ? updateSceneObject(rows, entity.id, patch) : rows.map(e => e.id === entity.id ? entity : e);
@@ -278,10 +274,10 @@ export function arrangement(command, before, ports) {
     if (!relation.spec.relativeTo) continue;
     const subject = rows.find(e => e.id === relation.id), reference = entityById(after, relation.spec.relativeTo);
     const finalAxis = basisAxis(relation.spec, reference, after);
-    const actualGapM = interval(geometry(subject, after, ports), finalAxis).min - interval(geometry(reference, after, ports), finalAxis).max;
-    if (relation.adjustmentM === undefined && Math.abs(actualGapM - relation.spec.gapM) > EPS) fail('STALE_SCENE', 'A relative reference changed during the atomic batch.');
-    if (actualGapM < relation.spec.gapM - EPS) fail('VERIFICATION_FAILED', 'The final batch no longer satisfies its minimum clearance.');
-    relation.actualGapM = actualGapM;
+    const gap = gapOf(geometry(subject, after, ports), geometry(reference, after, ports), finalAxis, relation.spec.gapM);
+    if (relation.adjustmentM === undefined && !gap.exact) fail('STALE_SCENE', 'A relative reference changed during the atomic batch.');
+    if (!gap.atLeast) fail('VERIFICATION_FAILED', 'The final batch no longer satisfies its minimum clearance.');
+    relation.actualGapM = gap.actualGapM;
   }
   if (command.args.collisionPolicy === 'avoid' && overlaps.length) fail('VERIFICATION_FAILED', 'The final batch is still blocked after its outward adjustments.');
   // Every finding the receipt carries: a value moved to a limit first, then what the final scene shows wrong.
@@ -371,8 +367,8 @@ export function frameDraft(command, state, ports) {
   state = withSessionCamera(state); // the kernel view mounts no shot camera: the session's (src/kernel/facts-call.js)
   if (state.frameCount <= 0) fail('TARGET_NOT_READY', 'A nonempty timeline is required; installing a take with motion.compile grows it to cover the take.');
   const subjects = command.args.subjectIds.map(id => frameSubject(id, state, SENSOR_FORMATS)), subject = subjectsCenter(subjects), boxes = subjects.map(entry => geometry(entry, state, ports));
-  const points = boxes.flat(), bounds = aabb(points), height = bounds.y.max - bounds.y.min;
-  if (height <= EPS) throw new StudioProtocolError('TARGET_NOT_READY', `${subjects[0].id} has no measurable height yet (its body is still loading); wait a moment and send the same frame_shot again.`, { transient: true });
+  const points = boxes.flat(), bounds = aabb(points), { measurable } = factCall('measure.frameHeight', { points: plain(points) });
+  if (!measurable) throw new StudioProtocolError('TARGET_NOT_READY', `${subjects[0].id} has no measurable height yet (its body is still loading); wait a moment and send the same frame_shot again.`, { transient: true });
   let shot = command.args.shotId ? state.shotDocument.shots.find(s => s.id === command.args.shotId) : shotAtFrame(state.shotDocument.shots, state.frame) ?? state.shotDocument.shots.find(s => s.id === state.selectedShotId);
   const created = !shot && !state.shotDocument.shots.length && !command.args.shotId;
   if (created) shot = createShot('Shot 1', 0, state.frameCount - 1);
@@ -389,20 +385,12 @@ export function frameDraft(command, state, ports) {
   let camera = command.args.framing.exact;
   const focalMm = camera?.focalMm ?? intent.focalMm ?? state.camera.focalMm;
   const fov = focalMmToFov(focalMm, state.filmback.sensorId, state.filmback.aspectRatio);
-  if (fov / DEG < 14 || fov / DEG > 90) fail('INVALID_ARGUMENT', 'Requested lens is outside the editor FOV range.');
-  if (intent) {
-    const lookAt = { x: (bounds.x.min + bounds.x.max) / 2, y: bounds.y.min + height * (1.3 / 1.8), z: (bounds.z.min + bounds.z.max) / 2 };
-    const width = subjects.length > 1 ? Math.hypot(bounds.x.max - bounds.x.min, bounds.z.max - bounds.z.min) : 0, distance = Math.max(height, width / state.filmback.aspectRatio) / (2 * FRAMING_FRACTIONS[intent.size] * Math.tan(fov / 2));
-    const y = bounds.y.min + height * FRAMING_LEVELS[intent.level], dy = y - lookAt.y;
-    if (distance * distance <= dy * dy + EPS) fail('INVALID_ARGUMENT', 'The exact lens cannot satisfy both requested size and level.');
-    const horizontal = Math.sqrt(distance * distance - dy * dy);
-    const angle = (subject.rot + (intent.side === 'right' ? -1 : 1) * FRAMING_ANGLES[intent.view]) * DEG;
-    camera = { position: { x: lookAt.x + Math.sin(angle) * horizontal, y, z: lookAt.z + Math.cos(angle) * horizontal }, lookAt, focalMm };
-  }
-  const direction = { x: camera.lookAt.x - camera.position.x, y: camera.lookAt.y - camera.position.y, z: camera.lookAt.z - camera.position.z };
-  if (Math.hypot(direction.x, direction.y, direction.z) <= EPS) fail('INVALID_ARGUMENT', 'Camera position and aim must differ.');
-  // a vertical sight line keeps the key's yaw (else 0), so the screen's top stays where it was
-  const level = Math.hypot(direction.x, direction.z), vertical = level < 1e-10, framing = captureFraming({ pos: camera.position, yaw: vertical ? existingKey?.framing.yaw ?? 0 : Math.atan2(-direction.x, -direction.z), pitch: Math.atan2(direction.y, level), fovDeg: fov / DEG });
+  // the lens range, the camera the size, level and view ask for (the FRAMING_* tables' values), and its aim; a vertical
+  // sight line keeps the key's yaw (else 0), so the screen's top stays where it was (crate cc-measure placement.rs frame_camera)
+  const placed = kept(factCall('measure.frameCamera', { fov, focalMm, bounds, multi: subjects.length > 1, aspect: state.filmback.aspectRatio, rot: subject.rot, keyYaw: existingKey?.framing.yaw ?? null,
+    ...(intent ? { intent: { fraction: FRAMING_FRACTIONS[intent.size], level: FRAMING_LEVELS[intent.level], angle: FRAMING_ANGLES[intent.view], side: intent.side } } : { exact: camera }) })); // a missing table value goes over as none: NaN, as in the JS
+  camera = placed.camera;
+  const vertical = placed.vertical, framing = captureFraming(placed.framing);
   const keyId = (hold ? existingKey?.id : shot.cameraKeys.find(k => k.frame === frame)?.id) ?? createStableItemId('camera-key'), keys = hold ? [{ id: keyId, frame, framing }] : [...shot.cameraKeys.filter(k => k.frame !== frame), { id: keyId, frame, framing }].sort((a, b) => a.frame - b.frame);
   const subjectIds = subjects.map(entry => entry.id), nextShot = { ...shot, subjectIds, cameraKeys: keys, camera: { ...shot.camera, mode: 'keys' } };
   const shots = created ? [nextShot] : state.shotDocument.shots.map(s => s.id === shot.id ? nextShot : s);
