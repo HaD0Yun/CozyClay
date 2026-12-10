@@ -18,7 +18,7 @@ const LAYER_FIELDS = {
 };
 const CAST_OWNED = new Set(['id', ...Object.values(LAYER_FIELDS.cast).flat()]);
 const fieldsOf = (domain, layer, row) => LAYER_FIELDS[domain][layer] ?? Object.keys(row).filter(field => !CAST_OWNED.has(field));
-// A character with no motion layer yet reads as the empty one (motion-intent-codec.js emptyMotionLayer).
+// A character with no motion layer yet reads as the empty one (kernel/motion-kernel.js emptyMotionLayer).
 const EMPTY = { motion: { take: null, fullTake: null, takeRecipe: null, takeVersions: [], ikKeys: [], ikPins: [], ikPinResiduals: [], committedIkEdits: [] } };
 const pick = (row, fields) => Object.fromEntries(fields.map(field => [field, row[field]]));
 

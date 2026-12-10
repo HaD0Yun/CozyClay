@@ -7,17 +7,15 @@
 //    motion.v4.install; a take of another scale than the character's is refused
 //  - runMotion and the motion tool tell which scale and tint each body got; a later change of an animated character's
 //    scale answers with motionFit.bodies (bin/agent/motion-fit.mjs)
-//  - the block figure is drawn at the character's scale and in its tint (studio/skin-pose.js, looks/block.js)
+//  (the viewer's block figure at a clip body's scale: native/kernel/crates/cc-gpu/tests/looks-as-drawn.rs)
 import "./block-figure.mjs"; // the block figure's numbers (figure.js: the launch names the look)
 import assert from "node:assert/strict";
-import * as THREE from "three";
 import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
 import { serializeClip } from "../../src/lowvis/clip.js";
 import { JOINTS, JOINT_COUNT, REST } from "../../src/lowvis/rig17.js";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
 import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
-import { LOOKS, sizedLook } from "../../src/lowvis/looks/index.js";
 import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";
 import { placedTake, rawOut } from "../../src/motion-v4/track/literal.js";
 import * as motionV4 from "../../src/motion-v4/editor/install-action.js";
@@ -193,14 +191,4 @@ function harness({ clip, describe = DESCRIBE }) {
 	console.log("ok motion tool: bodies and bodiesSet in the answer; a `bodiesSet ...` progress line only when the install set a scale or a tint");
 }
 
-// --- the block figure of the viewer: where the clip has its joints ---
-{
-	const at = new THREE.Vector3();
-	// the viewer's look of a clip character: the same, from the clip's arrays
-	const look = sizedLook(LOOKS.block({ colour: CLIP.characters[0].tint }), CLIP.characters[0].scale), c = CLIP.characters[0];
-	look.setPose(c.pos, c.quat, 30);
-	look.object3D.updateMatrixWorld(true);
-	look.object3D.children.forEach((joint, j) => assert.ok(joint.getWorldPosition(at).distanceTo(new THREE.Vector3(...c.pos.slice((30 * JOINT_COUNT + j) * 3, (30 * JOINT_COUNT + j) * 3 + 3))) < 1e-5, `${JOINTS[j]} of the viewer's figure is where the clip has it`));
-	console.log("ok block figure: the viewer's figure stands where the clip has its joints");
-}
 console.log("PASS verify-body-studio");

@@ -75,15 +75,14 @@ fn skin(model: &str, look: &str) -> Option<Arc<Skin>> {
 	Some(skin)
 }
 
-/// `view.launch` `{ figure, motionEngine, page }`: the launch values the page was handed (figure.js: the server's
-/// `window.__COZYCLAY_FIGURE__` and `__COZYCLAY_MOTION_ENGINE__`, or a dev server's baked value as `figure`) and the
+/// `view.launch` `{ figure, page }`: the launch value the page was handed (figure.js: the server's
+/// `window.__COZYCLAY_FIGURE__`, or a dev server's baked value as `figure`) and the
 /// look `?figure=` names in the page's address (`page`, null when none). Answers the look the view now draws rig
 /// characters in and that look's body.
 pub fn launch(params: &Value) -> Result<Value, String> {
 	let text = |k: &str| params.get(k).and_then(Value::as_str).map(str::to_string);
 	let figure = text("figure").unwrap_or_default();
-	let engine = text("motionEngine").unwrap_or_default();
-	cc_view::scene::figure::set_launch_value(Some((&figure, &engine)));
+	cc_view::scene::figure::set_launch_value(Some(&figure));
 	cc_view::scene::figure::set_page_figure(text("page").filter(|p| !p.is_empty()));
 	let drawn = cc_view::scene::figure::drawn_look(&Value::Null);
 	let launched = cc_view::scene::figure::launched();

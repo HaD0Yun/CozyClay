@@ -32,7 +32,7 @@ const FACE_LABELS = { top: ko("top", "윗면"), bottom: ko("bottom", "아랫면"
 
 const characterName = (world, id) => { const row = world?.characters?.find((entry) => entry.id === id); return row ? displayName(row) : id; };
 const objectName = (world, id) => { const row = world?.objects?.find((entry) => entry.id === id); return row?.name || row?.renderer || id; };
-/** A character as a mark's hit, with its name (fix-send.js). */
+/** A character as a mark's hit, with its name. */
 export const characterHit = (id) => named(annotateWorld(), { type: "character", id });
 /** The hit with the names a chip and the agent read. */
 function named(world, hit) {

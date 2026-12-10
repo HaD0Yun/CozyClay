@@ -59,7 +59,7 @@ export function attachedFrameOp(op, entity) {
   return { ...rest, ...(facing && !op.rotationDeg ? { rotationDeg: { x: entity.rotX ?? 0, y: facing.yawDeg, z: entity.rotZ ?? 0 } } : {}) };
 }
 // A bone-frame place is not bound by the world's limits (the deck at y 0, the room): a hand's own frame puts what it
-// carries below or behind its origin, so the place is written past them, as an attach writes it (stage-attach-frames.js placeSceneObject).
+// carries below or behind its origin, so the place is written past them, as an attach writes it (kernel/attach-kernel.js placeSceneObject).
 export const attachedPlace = (entity, op) => (op.position ? { ...entity, ...op.position.world } : entity);
 export function writeAttached(rows, id, patch, update) {
   const { x, y, z, ...rest } = patch, place = Object.fromEntries(Object.entries({ x, y, z }).filter(([, value]) => value !== undefined));
