@@ -60,3 +60,5 @@ pub mod tr_assets;
 pub mod app_math;
 // A carried prop's drop conversion for the objects domain (lane looks-assets)
 pub mod attach;
+// lane fbx: model files read for the importers (model.bounds, model.nodes)
+pub mod model_file;

@@ -2,14 +2,15 @@
 // asset record plus a standing size in metres. Nothing here draws.
 //
 // GLB and OBJ boxes are read straight from the bytes so this file measures
-// them in plain Node; only FBX needs the loader, which lives in scene-fbx.js.
+// them in plain Node; an FBX box is read by the kernel's FBX reader
+// (kernel/model-file-kernel.js).
 // The content of a file decides its format, never its name or type: a model
 // saved with the wrong extension still imports, and a renamed picture does not.
 import { ASSET_MAX_SOURCE_BYTES, imageFilesFrom, meshIdForBytes, normalizeAsset } from "./scene-assets.js";
 import { bytesAsUint8, dataViewOf, isFbxBinaryMagic, isGlbMagic, readFbxVersion } from "./mesh-sniff.js";
-import { parseFbxBounds } from "./scene-fbx.js";
+import { modelBounds } from "./kernel/model-file-kernel.js";
 
-export { isGlbMagic, isFbxBinaryMagic, readFbxVersion, parseFbxBounds };
+export { isGlbMagic, isFbxBinaryMagic, readFbxVersion };
 
 /** The shortest standing height (metres) taken as is. */
 export const MESH_HEIGHT_MIN = 0.05;
@@ -177,6 +178,23 @@ export function decodeObjText(bytes) {
 	const view = bytesAsUint8(bytes);
 	if (!view || view.byteLength === 0) return "";
 	return new TextDecoder("utf-8").decode(view).replace(/^\uFEFF/, "");
+}
+
+/**
+ * The box of everything in an FBX file after the scene graph's own transforms. Null, never a throw, for bytes the
+ * loader refuses or a model with no height, so a caller can treat "cannot measure" as one case.
+ */
+export function parseFbxBounds(bytes) {
+	let box;
+	try {
+		box = modelBounds(TYPE_FBX, bytes);
+	} catch {
+		return null;
+	}
+	if (!box) return null;
+	const height = box.max.y - box.min.y;
+	if (!Number.isFinite(height) || height <= 0) return null;
+	return { min: box.min, max: box.max };
 }
 
 /** Box over the `v x y z` rows of an OBJ; extra values (vertex colours) are ignored. */

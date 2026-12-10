@@ -1,0 +1,170 @@
+; FBX 7.4.0 project file
+; CozyClay test cube
+; ----------------------------------------------------
+
+FBXHeaderExtension:  {
+	FBXHeaderVersion: 1003
+	FBXVersion: 7400
+	Creator: "CozyClay test fixture"
+}
+GlobalSettings:  {
+	Properties70:  {
+		P: "UpAxis", "int", "Integer", "",2
+		P: "AmbientColor", "ColorRGB", "Color", "",0,0,0
+	}
+}
+Objects:  {
+	Geometry: 10, "Geometry::A", "Mesh" {
+		Vertices: *15 {
+			a: 0,0,0,1,0,0,1.5,1,0,0.5,2,0.2,-0.5,1,0
+		}
+		PolygonVertexIndex: *8 {
+			a: 0,1,2,3,-5,0,4,-2
+		}
+		LayerElementNormal: 0 {
+			MappingInformationType: "ByPolygonVertex"
+			ReferenceInformationType: "Direct"
+			Normals: *24 {
+				a: 0,0,1,0,0,1,0,0.6,0.8,0,0,1,0,0,1,0,0,1,0.6,0,0.8,0,0,1
+			}
+		}
+		LayerElementUV: 0 {
+			MappingInformationType: "ByPolygonVertex"
+			ReferenceInformationType: "IndexToDirect"
+			UV: *10 {
+				a: 0,0,1,0,1,1,0.5,1,0,1
+			}
+			UVIndex: *8 {
+				a: 0,1,2,3,4,0,4,1
+			}
+		}
+		LayerElementMaterial: 0 {
+			MappingInformationType: "ByPolygon"
+			ReferenceInformationType: "IndexToDirect"
+			Materials: *2 {
+				a: 0,1
+			}
+		}
+	}
+	Geometry: 11, "Geometry::B", "Mesh" {
+		Vertices: *9 {
+			a: 0,0,0,0.3,0,0,0,0.4,0.1
+		}
+		PolygonVertexIndex: *3 {
+			a: 0,1,-3
+		}
+	}
+	Model: 20, "Model::Armature", "Null" {
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",0,0,0.5
+		}
+	}
+	Model: 21, "Model::Hips", "LimbNode" {
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",0,1,0
+			P: "PreRotation", "Vector3D", "Vector", "",-90,0,0
+		}
+	}
+	Model: 22, "Model::Spine", "LimbNode" {
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",0,0.5,0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",10,20,30
+			P: "RotationOrder", "enum", "", "",4
+		}
+	}
+	Model: 23, "Model::Head", "LimbNode" {
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",0,0.3,0
+		}
+	}
+	Model: 30, "Model::Body A", "Mesh" {
+		Properties70:  {
+			P: "GeometricTranslation", "Vector3D", "Vector", "",0.1,0,0
+		}
+	}
+	Model: 31, "Model::BodyB", "Mesh" {
+	}
+	Material: 40, "Material::Red", "" {
+		ShadingModel: "phong"
+		Properties70:  {
+			P: "Diffuse", "Vector3D", "Vector", "",0.8,0.1,0.1
+			P: "TransparencyFactor", "double", "Number", "",0.25
+		}
+	}
+	Material: 41, "Material::Blue", "" {
+		ShadingModel: "lambert"
+		Properties70:  {
+			P: "DiffuseColor", "Color", "", "A",0.1,0.1,0.8
+		}
+	}
+	Deformer: 50, "Deformer::SkinA", "Skin" {
+		Version: 101
+	}
+	Deformer: 51, "SubDeformer::HipsA", "Cluster" {
+		Indexes: *5 {
+			a: 0,1,2,3,4
+		}
+		Weights: *5 {
+			a: 1,1,0.5,0.5,1
+		}
+		TransformLink: *16 {
+			a: 1,0,0,0,0,1,0,0,0,0,1,0,0,1,0.5,1
+		}
+	}
+	Deformer: 52, "SubDeformer::SpineA", "Cluster" {
+		Indexes: *2 {
+			a: 2,3
+		}
+		Weights: *2 {
+			a: 0.5,0.5
+		}
+		TransformLink: *16 {
+			a: 1,0,0,0,0,1,0,0,0,0,1,0,0,1.5,0.5,1
+		}
+	}
+	Deformer: 60, "Deformer::SkinB", "Skin" {
+		Version: 101
+	}
+	Deformer: 61, "SubDeformer::HipsB", "Cluster" {
+		Indexes: *3 {
+			a: 0,1,2
+		}
+		Weights: *3 {
+			a: 1,1,1
+		}
+		TransformLink: *16 {
+			a: 1,0,0,0,0,1,0,0,0,0,1,0,0,1,0.5,1
+		}
+	}
+	Pose: 70, "Pose::BIND", "BindPose" {
+		Type: "BindPose"
+		NbPoseNodes: 1
+		PoseNode:  {
+			Node: 23
+			Matrix: *16 {
+				a: 1,0,0,0,0,1,0,0,0,0,1,0,0.2,2.2,0.5,1
+			}
+		}
+	}
+}
+Connections:  {
+	C: "OO",20,0
+	C: "OO",21,20
+	C: "OO",22,21
+	C: "OO",23,22
+	C: "OO",30,0
+	C: "OO",31,0
+	C: "OO",10,30
+	C: "OO",11,31
+	C: "OO",40,30
+	C: "OO",41,30
+	C: "OO",41,31
+	C: "OO",50,10
+	C: "OO",51,50
+	C: "OO",52,50
+	C: "OO",21,51
+	C: "OO",22,52
+	C: "OO",60,11
+	C: "OO",61,60
+	C: "OO",21,61
+}

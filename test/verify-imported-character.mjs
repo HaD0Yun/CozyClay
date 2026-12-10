@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The studio side of a character imported with a skeleton of its own (character-import.js, character-rig.js,
 // character-playback.js), without a browser: the ue5 file built from the X Bot bind
-// (fixtures/ue5-character-glb.mjs) parsed by three's GLTFLoader, as the asset store's mesh cache parses it.
+// (fixtures/ue5-character-glb.mjs) read by the kernel's model reader (kernel/model-file-kernel.js), as the import reads it.
 //   (a) adaptCharacterScene reads and adapts it: detected ue5, cm, a per-file model id; files the player could not
 //       drive are refused (no bones, two bones of one name, a non-bone node between two bones, a scaled joint).
 //   (b) the project file keeps it: createCharacterEntry keeps the model, the rig and the report; an entry missing a
@@ -13,7 +13,7 @@
 //   (e) the Add menu's import reads the skeleton before it opens the asset store: a refused file is never stored.
 import "./lowvis/block-figure.mjs"; // the rig's own body: scale 1 of the block figure (figure.js: the launch names the look)
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { modelNodes } from "../src/kernel/model-file-kernel.js";
 import { buildUe5Glb } from "./fixtures/ue5-character-glb.mjs";
 import { adaptCharacterScene, addImportedCharacter } from "../src/character-import.js";
 import { registerCastRigs, isImportedCharacter, importedRigData } from "../src/character-rig.js";
@@ -31,7 +31,15 @@ function expect(name, condition, detail = "") {
 	if (!condition) failures += 1;
 }
 const refusal = fn => { try { fn(); return null; } catch (error) { return error.message; } };
-const parse = async bytes => (await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), "")).scene;
+const parse = async bytes => modelNodes("model/gltf-binary", bytes);
+/** `nodes` with `node` put into the walk at `at`, under `parent`, and the node that was at `at` moved under it. */
+const insertAbove = (nodes, at, node, parent = nodes[at].parent) => {
+	const out = nodes.map(n => ({ ...n, parent: n.parent >= at ? n.parent + 1 : n.parent }));
+	out.splice(at, 0, { position: [0, 0, 0], quaternion: [0, 0, 0, 1], scale: [1, 1, 1], ...node, parent });
+	out[at + 1].parent = at;
+	return out;
+};
+const named = (nodes, name) => nodes.findIndex(n => n.name === name);
 
 // --- (a) read and adapt -----------------------------------------------------------------------------------------------
 const { bytes, names } = buildUe5Glb(), source = await parse(bytes), assetId = `mesh-${"ab".repeat(16)}`;
@@ -43,18 +51,15 @@ expect("model id per file and template", fields.model === `rig-${"ab".repeat(8)}
 expect("maps Hips to the file's pelvis", report.retarget.Hips.source === names.Hips && sources.includes(names.Hips), report.retarget.Hips.source);
 const forced = adaptCharacterScene(source, { assetId, template: "ue5" });
 expect("a forced template gets its own model id", forced.model === `rig-${"ab".repeat(8)}-ue5` && forced.rigImport.template === "ue5", forced.model);
-expect("a file without bones is refused", /no skeleton/.test(refusal(() => adaptCharacterScene(new THREE.Group(), { assetId })) ?? ""));
+const lone = [{ name: "", parent: -1, position: [0, 0, 0], quaternion: [0, 0, 0, 1], scale: [1, 1, 1], bone: false }];
+expect("a file without bones is refused", /no skeleton/.test(refusal(() => adaptCharacterScene(lone, { assetId })) ?? ""));
 const twin = await parse(bytes);
-twin.getObjectByName(names.LeftHand).name = names.RightHand;
+twin[named(twin, names.LeftHand)].name = names.RightHand;
 expect("two bones of one name are refused", /same name/.test(refusal(() => adaptCharacterScene(twin, { assetId })) ?? ""));
-const helper = await parse(bytes), knee = helper.getObjectByName(names.LeftLeg), group = new THREE.Group();
-knee.parent.add(group); group.add(knee);
+const kneeFile = await parse(bytes), helper = insertAbove(kneeFile, named(kneeFile, names.LeftLeg), { name: "", bone: false });
 expect("a non-bone node between two bones is refused", /not a bone/.test(refusal(() => adaptCharacterScene(helper, { assetId })) ?? ""));
-const scaledRoot = await parse(bytes), armature = scaledRoot.getObjectByName("Armature"), root = Object.assign(new THREE.Bone(), { name: "root" });
-root.scale.setScalar(0.01);
-armature.scale.setScalar(1);
-armature.add(root);
-root.add(scaledRoot.getObjectByName(names.Hips));
+const unscaled = (await parse(bytes)).map(n => (n.name === "Armature" ? { ...n, scale: [1, 1, 1] } : n));
+const scaledRoot = insertAbove(unscaled, named(unscaled, names.Hips), { name: "root", bone: true, scale: [0.01, 0.01, 0.01] }, named(unscaled, "Armature"));
 expect("a joint with a scale is refused (a scaled armature above the joints is not)", /root has a scale/.test(refusal(() => adaptCharacterScene(scaledRoot, { assetId })) ?? ""), refusal(() => adaptCharacterScene(scaledRoot, { assetId })));
 
 // --- (b) the project file -----------------------------------------------------------------------------------------------

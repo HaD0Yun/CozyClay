@@ -11,8 +11,7 @@ import { occludersOf } from "../src/studio-geometry-facts.js";
 import { studioRelations } from "../src/studio-relations.js";
 import { motionScene } from "../src/motion3/scene.js";
 import { blockersAt } from "../src/motion3/sightline.js";
-import { solidOf, solidsOf } from "../src/kernel/solid-kernel.js";
-import { loadMeshScene } from "../src/scene-mesh-cache.js";
+import { registerSolidModel, solidOf, solidsOf } from "../src/kernel/solid-kernel.js";
 
 const box = (id, size, position) => ({ id, shape: "box", size, position });
 const STAIRS = { parts: [0, 1, 2, 3, 4].map(i => box(`step${i}`, [1, 0.15 * (i + 1), 0.3], [0, 0.075 * (i + 1), -0.6 + 0.3 * i])) };
@@ -86,7 +85,7 @@ test("an imported model's loaded mesh is its shape; before it loads its box stan
 	const gate = { ...createSceneObject("cube"), id: "set", renderer: "mesh", assetId: "mesh-occlusion-gate", footprint: { width: 2, depth: 0.3 }, height: 2.5, z: 1.5 };
 	assert.equal(solidOf(gate), null, "not loaded: no shape of its own");
 	assert.equal(occluded(gate, { x: 0, z: 0 }, FRONT), true, "its box stands in");
-	await loadMeshScene(gate.assetId, { id: gate.assetId, type: "model/obj", bytes: new TextEncoder().encode([...v, ...f].join("\n")) });
+	registerSolidModel(gate.assetId, { id: gate.assetId, type: "model/obj", bytes: new TextEncoder().encode([...v, ...f].join("\n")) });
 	assert.equal(occluded({ ...gate }, { x: 0, z: 0 }, FRONT), false, "loaded: seen through the gate");
 	assert.equal(occluded({ ...gate, x: 0.85 }, { x: 0, z: 0 }, FRONT), true, "loaded: a post in front of the figure");
 });

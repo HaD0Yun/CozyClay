@@ -152,3 +152,18 @@ the same machine, and every case that differs is shown with its cause.
 A group reports per part: cases, pass, differ with cause, and the floor; "ported as it is" items; interface needs.
 After the last lanes the whole is measured on new requests against the page path (`38c1649a`) with no browser in
 the new arm's run, and the owner judges the videos.
+
+## Lane fbx: FBX model files
+
+The FBX reader `crates/cc-shape/src/fbx.rs` (three.js r187 `FBXLoader`: binary from version 6400, ASCII from 7000)
+adds one dependency, for the inflate a binary file's compressed arrays need:
+
+| crate | version | licence |
+|---|---|---|
+| miniz_oxide (features `with-alloc`, no defaults) | 0.9.1 | MIT OR Zlib OR Apache-2.0 |
+| adler2 (pulled in by miniz_oxide) | 2.0.1 | 0BSD OR MIT OR Apache-2.0 |
+
+The file becomes the same `sh_assets::Model` a glTF or OBJ file does, so the kernel view draws an imported FBX prop,
+the measures read its solid (`model_import::load`, through `fbx::scene_of`), and the page's importers read it through
+the viewport module's `model.bounds` and `model.nodes` (`crates/cc-viewport/src/model_file.rs`,
+`src/kernel/model-file-kernel.js`). Animation clips are not read (no importer reads them).

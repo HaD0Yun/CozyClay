@@ -75,3 +75,5 @@ pub mod three_loft;
 pub mod model_import;
 // sh-assets: imported model files (glTF binary, OBJ) as the Studio loads and stands them
 pub mod sh_assets;
+// lane fbx: FBX model files (three's FBXLoader), binary and ASCII
+pub mod fbx;
