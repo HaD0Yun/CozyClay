@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import { parseSync } from "rolldown/utils";
-import * as THREE from "three";
+import { lens, point, quatFromEuler, rotation } from "./plain-math.mjs";
 import { exportFailureCode } from "../src/analytics.js";
 import { startExportAttempt } from "../src/export-attempt.js";
 import { keyframePackEntries, keyframePackName } from "../src/keyframe-pack.js";
@@ -60,19 +60,15 @@ function fixture() {
 	const statuses = [], lifecycle = [], legacy = [], downloads = [], encodes = [], captures = [], targets = [];
 	let hookIndex = 0;
 	const hooks = [];
-	const camera = new THREE.PerspectiveCamera(46, 2, 0.1, 100);
+	// the editor state an export must leave as it found it: a camera, a figure rig under a placed parent, one bone
+	const camera = lens(46, 2, 0.1, 100);
 	camera.position.set(7, 8, 9);
-	camera.rotation.order = "ZXY";
-	camera.rotation.set(0.1, 0.2, 0.3);
-	const rig = new THREE.Group();
-	const parent = new THREE.Group();
-	parent.position.set(2, 0, 3);
-	parent.rotation.y = 0.5;
-	parent.add(rig);
-	rig.scale.setScalar(0.01);
-	const bone = new THREE.Bone();
-	bone.position.set(1, 2, 3);
-	rig.add(bone);
+	camera.rotation = { order: "ZXY" };
+	const turn = quatFromEuler(0.1, 0.2, 0.3, "ZXY");
+	camera.quaternion = rotation(turn.x, turn.y, turn.z, turn.w);
+	const parent = { position: point(2, 0, 3), quaternion: rotation(0, Math.sin(0.25), 0, Math.cos(0.25)) };
+	const rig = { parent, scale: point(0.01, 0.01, 0.01) };
+	const bone = { parent: rig, position: point(1, 2, 3), quaternion: rotation() };
 	const framing = { pos: { x: 1, y: 2, z: 4 }, yaw: 0.4, pitch: -0.2, fovDeg: 35 };
 	const shots = [0, 1].map((index) => ({ id: `shot-${index}`, name: `Shot ${index}`, startFrame: index * 2, endFrame: index * 2 + 1,
 		cameraKeys: [{ id: `key-${index}`, frame: index * 2, framing: structuredClone(framing) }] }));

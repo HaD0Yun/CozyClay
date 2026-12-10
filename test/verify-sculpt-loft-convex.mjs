@@ -4,7 +4,6 @@
 // geometry never leaves the declared size (spline overshoot included), a
 // mirror is a true reflection, and the silhouette compare keeps a waist.
 import assert from "node:assert/strict";
-import * as THREE from "three";
 import { normalizeSculptRecipe, patchSculptRecipe } from "../src/sculpt-recipe.js";
 import { SCULPT_SHAPE_SPECS } from "../src/sculpt-shapes.js";
 import { sculptViewPolygons } from "../src/sculpt-compare.js";
@@ -35,24 +34,7 @@ const rock = (extra = {}) => ({ id: "r", shape: "convex", size: [1.2, 0.8, 1], s
 const octahedron = [[0.5, 0, 0], [-0.5, 0, 0], [0, 0.5, 0], [0, -0.5, 0], [0, 0, 0.5], [0, 0, -0.5]];
 const onePart = (part) => accepted({ parts: [part] }).parts[0];
 
-/** Signed volume: positive when every face winds outward, caps included. */
-function signedVolume(geometry) {
-	const position = geometry.getAttribute("position"), index = geometry.index;
-	const count = index ? index.count : position.count;
-	const at = (i) => new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(i) : i);
-	let volume = 0;
-	for (let i = 0; i < count; i += 3) volume += at(i).dot(at(i + 1).cross(at(i + 2))) / 6;
-	return volume;
-}
 
-/** Every vertex inside ±size/2, a unit normal and a finite uv on each, and an outward winding. */
-function seeded(seed) {
-	let state = seed;
-	return () => {
-		state = (state * 1664525 + 1013904223) >>> 0;
-		return state / 4294967296;
-	};
-}
 
 /* ----------------------------------------------------------- contract ---- */
 

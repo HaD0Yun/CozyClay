@@ -4,7 +4,7 @@
 // carries, and the worked example in the object.sculpt description: it must
 // validate, build, and stay one recipe an agent can copy.
 import assert from "node:assert/strict";
-import * as THREE from "three";
+import { apply, multiply, toArray, vec } from "./plain-math.mjs";
 import { objectsFixture } from "./bus/objects-fixture.mjs";
 import { SCULPT_LIMITS, expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBounds } from "../src/sculpt-recipe.js";
 import { repeatCopies } from "../src/sculpt-repeat.js";
@@ -38,7 +38,7 @@ const refused = (parts, pattern) => {
 };
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} vs ${b}`);
 /** Object-frame centre of every copy of a drawn part. */
-const centres = (part) => repeatCopies(part).map((copy) => new THREE.Vector3().applyMatrix4(new THREE.Matrix4().fromArray(part.matrix).multiply(new THREE.Matrix4().fromArray(copy))));
+const centres = (part) => repeatCopies(part).map((copy) => apply(multiply(part.matrix, copy), vec()));
 const picket = { id: "picket", shape: "box", size: [0.08, 0.9, 0.02], position: [-0.9, 0.45, 0], repeat: { count: 12, step: [0.16, 0, 0] } };
 const spoke = { id: "spoke", shape: "cylinder", size: [0.02, 0.3, 0.02], position: [0, 0.65, 0], repeat: { count: 8, turn: [45, 0, 0], pivot: [0, 0.5, 0] } };
 
@@ -71,8 +71,8 @@ await check("turn about a pivot makes a ring; step + turn makes a spiral stair",
 await check("jitter is seeded: the same recipe draws the same copies, another seed others", () => {
 	const jittered = (seed) => centres(expandSculptParts(accepted([{ ...picket, repeat: { ...picket.repeat, jitter: { position: 0.02, rotation: 5, scale: 0.2, seed } } }]))[0]);
 	const a = jittered(1), b = jittered(1), c = jittered(2);
-	assert.deepEqual(a.map((p) => p.toArray()), b.map((p) => p.toArray()));
-	assert.notDeepEqual(a.map((p) => p.toArray()), c.map((p) => p.toArray()));
+	assert.deepEqual(a.map(toArray), b.map(toArray));
+	assert.notDeepEqual(a.map(toArray), c.map(toArray));
 	a.forEach((point, k) => assert.ok(Math.abs(point.x - (-0.9 + 0.16 * k)) <= 0.02 + 1e-9, "position jitter stays within its range"));
 });
 
@@ -80,8 +80,8 @@ await check("a mirrored repeat is the source's copies reflected, jitter included
 	const recipe = accepted([{ id: "blade", shape: "box", mirror: true, size: [0.04, 0.6, 0.06], position: [0.3, 0.4, 0], repeat: { count: 5, turn: [0, 0, -15], pivot: [0.3, 0.1, 0], jitter: { scale: 0.15, rotation: 10, seed: 2 } } }]);
 	const [source, mirror] = expandSculptParts(recipe);
 	assert.equal(mirror.id, "blade.mirror");
-	const corner = new THREE.Vector3(0.02, 0.3, 0.03), reflected = new THREE.Vector3(-0.02, 0.3, 0.03);
-	const world = (part, point) => repeatCopies(part).map((copy) => point.clone().applyMatrix4(new THREE.Matrix4().fromArray(part.matrix).multiply(new THREE.Matrix4().fromArray(copy))));
+	const corner = vec(0.02, 0.3, 0.03), reflected = vec(-0.02, 0.3, 0.03);
+	const world = (part, point) => repeatCopies(part).map((copy) => apply(multiply(part.matrix, copy), point));
 	world(source, corner).forEach((point, k) => {
 		const twin = world(mirror, reflected)[k];
 		near(twin.x, -point.x); near(twin.y, point.y); near(twin.z, point.z);

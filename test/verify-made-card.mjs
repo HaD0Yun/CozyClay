@@ -4,7 +4,7 @@
 // what a closed turn leaves (src/made-card-collect.js); and the placer (src/made-card-place.js): fresh ids and names,
 // the root at the given place, every child's pose relative to the root kept, parent links to the copies.
 import { webcrypto } from "node:crypto";
-import { Euler, Quaternion } from "three";
+import { quatDot, quatFromEuler, quatMultiply } from "./plain-math.mjs";
 import { createCutoutObject, createSceneObject, normalizeSceneObject } from "../src/kernel/doc-store.js";
 import { isMadeAssetId, madeCardAssetIds, madeCardFileName, madeCardRecord, MADE_CARD_TYPE, parseMadeCard, readMadeCard, serializeMadeCard } from "../src/made-card-file.js";
 import { collectMadeRoots, madeCardFromRoot } from "../src/made-card-collect.js";
@@ -24,10 +24,10 @@ const IMG = `img-${"a".repeat(32)}`;
 const agent = (row, turn, extra = {}) => normalizeSceneObject({ ...row, ...extra, made: { by: "agent", turn } });
 const DEG = Math.PI / 180;
 // a record's orientation as the renderer builds it (props.jsx: XYZ Euler degrees)
-const orientation = r => new Quaternion().setFromEuler(new Euler((r.rotX ?? 0) * DEG, (r.rot ?? 0) * DEG, (r.rotZ ?? 0) * DEG, "XYZ"));
-const yaw = deg => new Quaternion().setFromEuler(new Euler(0, deg * DEG, 0, "XYZ"));
+const orientation = r => quatFromEuler((r.rotX ?? 0) * DEG, (r.rot ?? 0) * DEG, (r.rotZ ?? 0) * DEG, "XYZ");
+const yaw = deg => quatFromEuler(0, deg * DEG, 0, "XYZ");
 // true when `after` is `before` turned by `deg` about the vertical (the same orientation, either quaternion sign)
-const turnedBy = (before, after, deg) => Math.abs(yaw(deg).multiply(orientation(before)).dot(orientation(after))) > 1 - 1e-9;
+const turnedBy = (before, after, deg) => Math.abs(quatDot(quatMultiply(yaw(deg), orientation(before)), orientation(after))) > 1 - 1e-9;
 
 // A lamp: an Empty root turned 90 degrees at (2, 0.5, -1), a cube base under it and a cutout shade under the base.
 function lamp({ x = 2, z = -1, rot = 90, ids = ["lamp", "base", "shade"] } = {}) {

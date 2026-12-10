@@ -5,7 +5,6 @@
 // is refused with its path, the cut lands in the parent's own frame, the
 // standing box never grows, and a failed boolean keeps the uncut part.
 import assert from "node:assert/strict";
-import * as THREE from "three";
 import { SCULPT_LIMITS, normalizeSculptRecipe, patchSculptRecipe, sculptBounds, sculptStandingBox, expandSculptParts } from "../src/sculpt-recipe.js";
 import { sculptViewPolygons } from "../src/sculpt-compare.js";
 
@@ -38,14 +37,6 @@ const refused = (parts, path, pattern) => {
 };
 const wall = (extra = {}) => ({ id: "wall", shape: "box", size: [2, 2, 0.2], roundness: 0, position: [0, 1, 0], ...extra });
 const windowCut = (extra = {}) => ({ id: "window", shape: "box", size: [0.5, 0.5, 0.4], roundness: 0, parent: "wall", position: [0.5, 0.3, 0], op: "subtract", ...extra });
-const triangles = (geometry) => Math.min(geometry.drawRange.count, geometry.index.count) / 3;
-/** Hits along the mesh's own -z axis through its local point (x, y). */
-function hitsThrough(mesh, x, y) {
-	mesh.updateWorldMatrix(true, false);
-	const origin = new THREE.Vector3(x, y, 5).applyMatrix4(mesh.matrixWorld);
-	const direction = new THREE.Vector3(0, 0, -1).transformDirection(mesh.matrixWorld);
-	return new THREE.Raycaster(origin, direction).intersectObject(mesh).length;
-}
 /* ----------------------------------------------------------- contract ---- */
 
 await check("op is read, kept by a second normalize, and the cutter still counts as a part", () => {
@@ -84,27 +75,9 @@ await check("edits keep the cutter rules: clearing its parent or hanging a part 
 	assert.deepEqual(moved.changed, ["window"]);
 });
 
-/* ------------------------------------------------------------ geometry ---- */
-
 /* ------------------------------------------------- failures and upkeep ---- */
 
 /* ------------------------------------------------------------ solids ---- */
-
-/** Every edge of the mesh, welded by position, walked as often one way as the other. */
-function closed(geometry) {
-	const position = geometry.getAttribute("position"), key = (i) => [0, 1, 2].map((k) => position.getComponent(i, k).toFixed(6)).join();
-	const edges = new Map();
-	for (let t = 0; t < geometry.index.count; t += 3) {
-		const corners = [0, 1, 2].map((k) => key(geometry.index.getX(t + k)));
-		for (let k = 0; k < 3; k += 1) {
-			const a = corners[k], b = corners[(k + 1) % 3];
-			if (a === b) continue;
-			const edge = a < b ? `${a}|${b}` : `${b}|${a}`;
-			edges.set(edge, (edges.get(edge) ?? 0) + (a < b ? 1 : -1));
-		}
-	}
-	return [...edges.values()].every((walk) => walk === 0);
-}
 
 await check("the standing box and the compare silhouette ignore cutters that poke out", () => {
 	const cup = [

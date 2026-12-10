@@ -4,7 +4,7 @@
 // has to find the Chassis's route (routeOwnerFor), and during playback the
 // Empty is drawn on the car (object-travel.js) instead of staying behind.
 import assert from "node:assert/strict";
-import { Euler, Matrix4, Quaternion, Vector3 } from "three";
+import { apply, compose, distance, invert, maxScaleOnAxis, multiply, position, quatFromEuler, vec } from "./plain-math.mjs";
 import { createSceneObject, setSceneObjectParent } from "../src/kernel/doc-store.js";
 import { sceneObjectsAt, sceneObjectTravelMatrixAt } from "../src/kernel/camera-kernel.js";
 import { routeOwnerFor } from "../src/kernel/camera-kernel.js";
@@ -87,7 +87,8 @@ await check("a parent cycle cannot hang the walk", () => {
 /* ------------------------------------------------- the Empty rides it ---- */
 
 const take = { frameCount: 120, fps: 24 };
-const world = (matrix) => new Vector3().setFromMatrixPosition(matrix);
+// a matrix as the kernel answers it ({ elements }) or as its 16 elements
+const world = (matrix) => position(matrix.elements ?? matrix);
 const car = () => link(
 	[
 		record("empty", "car", -3.3, 0.6, { rot: 20 }),
@@ -100,15 +101,16 @@ const car = () => link(
 await check("the Empty is drawn at the chassis motion applied to its authored pose", () => {
 	const objects = car();
 	for (const frame of [0, 30, 60, 119]) {
-		const empty = sceneObjectTravelMatrixAt(objects, "car", frame, take);
-		const chassis = sceneObjectTravelMatrixAt(objects, "chassis", frame, take);
+		// the kernel answers each matrix as its 16 elements (column-major)
+		const empty = sceneObjectTravelMatrixAt(objects, "car", frame, take)?.elements;
+		const chassis = sceneObjectTravelMatrixAt(objects, "chassis", frame, take)?.elements;
 		assert.ok(empty && chassis, `frame ${frame} both travel`);
-		const authored = (o) => new Matrix4().compose(new Vector3(o.x, o.y, o.z), new Quaternion().setFromEuler(new Euler((o.rotX ?? 0) * DEG, o.rot * DEG, (o.rotZ ?? 0) * DEG)), new Vector3(o.scaleX ?? 1, o.scaleY ?? 1, o.scaleZ ?? 1));
+		const authored = (o) => compose(vec(o.x, o.y, o.z), quatFromEuler((o.rotX ?? 0) * DEG, o.rot * DEG, (o.rotZ ?? 0) * DEG), vec(o.scaleX ?? 1, o.scaleY ?? 1, o.scaleZ ?? 1));
 		const byId = Object.fromEntries(objects.map((o) => [o.id, o]));
-		const motion = new Matrix4().multiplyMatrices(chassis, authored(byId.chassis).invert());
-		const expected = new Matrix4().multiplyMatrices(motion, authored(byId.car));
-		assert.ok(world(empty).distanceTo(world(expected)) < 1e-9, `frame ${frame}: ${JSON.stringify(world(empty))} vs ${JSON.stringify(world(expected))}`);
-		const a = empty.elements, b = expected.elements;
+		const motion = multiply(chassis, invert(authored(byId.chassis)));
+		const expected = multiply(motion, authored(byId.car));
+		assert.ok(distance(world(empty), world(expected)) < 1e-9, `frame ${frame}: ${JSON.stringify(world(empty))} vs ${JSON.stringify(world(expected))}`);
+		const a = empty, b = expected;
 		for (let i = 0; i < 16; i += 1) assert.ok(near(a[i], b[i], 1e-9), `frame ${frame} matrix element ${i}`);
 	}
 	const end = sceneObjectsAt(objects, 119, take);
@@ -120,15 +122,15 @@ await check("the Empty is drawn at the chassis motion applied to its authored po
 await check("an Empty authored off the chassis keeps that offset, turned by the chassis' motion", () => {
 	const objects = car().map((o) => (o.id === "car" ? { ...o, x: -3.3 + 1, z: 0.6 + 2, rot: 0 } : o));
 	const frame = 60;
-	const empty = world(sceneObjectTravelMatrixAt(objects, "car", frame, take));
-	const chassis = sceneObjectTravelMatrixAt(objects, "chassis", frame, take);
+	const empty = world(sceneObjectTravelMatrixAt(objects, "car", frame, take).elements);
+	const chassis = sceneObjectTravelMatrixAt(objects, "chassis", frame, take).elements;
 	// carry = chassis drawn · chassis authored⁻¹; the Empty's authored point goes through it
-	const authoredChassis = new Matrix4().compose(new Vector3(-3.3, 0.4, 0.6), new Quaternion().setFromEuler(new Euler(0, 20 * DEG, 0)), new Vector3(1.3, 1, 3.6));
-	const carry = new Matrix4().multiplyMatrices(chassis, authoredChassis.invert());
-	const expected = new Vector3(-2.3, 0.4, 2.6).applyMatrix4(carry);
-	assert.ok(empty.distanceTo(expected) < 1e-9, `${JSON.stringify(empty)} vs ${JSON.stringify(expected)}`);
+	const authoredChassis = compose(vec(-3.3, 0.4, 0.6), quatFromEuler(0, 20 * DEG, 0), vec(1.3, 1, 3.6));
+	const carry = multiply(chassis, invert(authoredChassis));
+	const expected = apply(carry, vec(-2.3, 0.4, 2.6));
+	assert.ok(distance(empty, expected) < 1e-9, `${JSON.stringify(empty)} vs ${JSON.stringify(expected)}`);
 	// and the carry is rigid: it did not inherit the chassis' scale
-	assert.ok(near(carry.getMaxScaleOnAxis(), 1, 1e-9));
+	assert.ok(near(maxScaleOnAxis(carry), 1, 1e-9));
 });
 
 await check("at frame 0 the Empty is where the chassis' own carry puts it (the route start)", () => {
@@ -168,7 +170,7 @@ await check("an Empty over a routed record that itself sits under a routed ances
 	const low = sceneObjectTravelMatrixAt(objects, "low", frame, take);
 	// mid and low were authored at the same spot and neither turns relative to
 	// the other, so mid is drawn exactly where low is
-	assert.ok(world(mid).distanceTo(world(low)) < 1e-9, `${JSON.stringify(world(mid))} vs ${JSON.stringify(world(low))}`);
+	assert.ok(distance(world(mid), world(low)) < 1e-9, `${JSON.stringify(world(mid))} vs ${JSON.stringify(world(low))}`);
 });
 
 if (failures) {

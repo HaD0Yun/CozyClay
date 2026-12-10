@@ -6,7 +6,6 @@
 // silhouette compare stays honest about necks, U-bends, notches and holes.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import * as THREE from "three";
 import { normalizeSculptRecipe, patchSculptRecipe } from "../src/sculpt-recipe.js";
 import { sculptViewPolygons } from "../src/sculpt-compare.js";
 import { earClip, monotoneCurve } from "../src/sculpt-curve.js";
@@ -170,25 +169,6 @@ await check("changing shape drops the old shape's points and options", () => {
 
 /* ------------------------------------------------------------ mirror ---- */
 
-const summary = (points) => {
-	const box = new THREE.Box3().setFromPoints(points);
-	const centre = points.reduce((sum, p) => sum.add(p), new THREE.Vector3()).divideScalar(points.length);
-	return [box.min.toArray(), box.max.toArray(), centre.toArray()];
-};
-const reflected = ([min, max, centre]) => [[-max[0], min[1], min[2]], [-min[0], max[1], max[2]], [-centre[0], centre[1], centre[2]]];
-const close = (a, b, tol, label) => a.flat().forEach((value, i) => assert.ok(Math.abs(value - b.flat()[i]) <= tol, `${label}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`));
-
-/* ---------------------------------------------------------- geometry ---- */
-
-const signedVolume = (geometry) => {
-	const p = geometry.getAttribute("position"), index = geometry.index.array;
-	let volume = 0;
-	for (let t = 0; t < index.length; t += 3) {
-		const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, index[t + k]));
-		volume += a.dot(b.cross(c)) / 6;
-	}
-	return volume;
-};
 /* ----------------------------------------------------------- compare ---- */
 
 const inside = (polygon, [x, y]) => {

@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import * as THREE from "three";
+import { lens } from "./plain-math.mjs";
 import { cameraPerformanceKeys, framingFromCamera } from "../src/kernel/bind/camera.js";
 import { applyCameraOptics, focusDistance, repairOptics } from "../src/camera-optics.js";
 import { emptyReview, repairReview, reviewAtFrame, timecodeAt } from "../src/shot-review.js";
 import { reviewSlate } from "../src/review-burn-in.js";
 import { breakdownNeighbors } from "../src/kernel/motion-kernel.js";
 
-const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
+const camera = lens(50, 16 / 9, 0.1, 100);
 camera.position.set(1, 2, 3);
 const framing = framingFromCamera(camera, { yaw: 0.2, pitch: -0.1 });
 assert.deepEqual(framing.pos, { x: 1, y: 2, z: 3 });
