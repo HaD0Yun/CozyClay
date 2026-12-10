@@ -79,6 +79,8 @@ pub fn call(request: &str) -> String {
 				crate::annotate_pen::call(method, &params)
 			} else if crate::lowvis_studio::METHODS.contains(&method) {
 				crate::lowvis_studio::call(method, &params)
+			} else if crate::shots::METHODS.contains(&method) {
+				crate::shots::call(method, &params)
 			} else if crate::page_math::handles(method) {
 				crate::page_math::call(method, &params)
 			} else if crate::page_camera::METHODS.contains(&method) {
@@ -476,4 +478,19 @@ pub fn matte_layer(editor: u32) -> Result<Vec<u8>, JsValue> {
 #[wasm_bindgen]
 pub fn matte_set_mask(editor: u32, mask: &[u8], width: u32, height: u32) -> Result<bool, JsValue> {
 	crate::matte::with_editor(editor, |e| e.set_mask(mask, width as usize, height as usize)).map_err(|e| JsValue::from_str(&e))
+}
+
+/// The lens arithmetic of src/shot.js (shots.rs `lens`): `kind` 0 used gate height, 1 fov -> focal, 2 focal -> fov, 3
+/// nearest prime; plain numbers so NaN and Infinity pass as the JS answered them.
+#[wasm_bindgen]
+pub fn shot_lens(kind: u32, value: f64, sensor_id: &str, aspect: f64) -> f64 {
+	crate::shots::lens(kind, value, sensor_id, aspect)
+}
+
+/// The Top View the Studio agent reads (shots.rs `plan_picture`, the plan diagram drawn on the CPU): `request` JSON
+/// as shots.rs takes it; answers RGBA rows top first, its `width x height`.
+#[wasm_bindgen]
+pub fn plan_picture(request: &str) -> Result<Vec<u8>, JsValue> {
+	let parsed = json::parse(request).map_err(|e| JsValue::from_str(&format!("the request is not JSON: {e:?}")))?;
+	Ok(crate::shots::plan_picture(&parsed))
 }

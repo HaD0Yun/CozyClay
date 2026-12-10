@@ -106,3 +106,21 @@ export function judgeNextWaypoint(last, candidate, fps, prev = null, { slowLegs 
 		warnings: verdict.warnings.map((note) => NOTE[note.kind](note)),
 	};
 }
+
+// route-sketch.js: Annotate's route sketch (the viewport module's `sketch.*` methods, cc-viewport shots.rs over
+// route_sketch.rs)
+
+/** What the agent context carries: a route's most points (route_sketch.rs ROUTE_MAX_POINTS). */
+export const ROUTE_MAX_POINTS = 64;
+/**
+ * The chip's route: the stroke with its first point on the character's feet, consecutive duplicates dropped, at most
+ * ROUTE_MAX_POINTS points rounded to a centimetre: { points, lengthM }. Null when the stroke is too short to be a route.
+ */
+export const routeFromStroke = (stroke, start) => math("sketch.route", { stroke, start });
+/** "Apply as walk": the root waypoints ({ frame, x, z }) that walk `points` at a constant 1.4 m/s; empty when too short. */
+export const walkWaypoints = (points, { fps, maxPins }) => math("sketch.walk", { points, fps, maxPins });
+/** A drawn stroke cut to at most `max` points (Douglas-Peucker on the floor plane, starting at `epsilon` metres): the
+ * very point objects given, so each kept point keeps its height. */
+export function simplifySketchStroke(points, max = ROUTE_MAX_POINTS, epsilon = 0.05) {
+	return math("sketch.simplify", { points, max, epsilon }).map((index) => points[index]);
+}

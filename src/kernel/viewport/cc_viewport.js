@@ -953,6 +953,24 @@ export function picture(doc, picture) {
 }
 
 /**
+ * The Top View the Studio agent reads (shots.rs `plan_picture`, the plan diagram drawn on the CPU): `request` JSON
+ * as shots.rs takes it; answers RGBA rows top first, its `width x height`.
+ * @param {string} request
+ * @returns {Uint8Array}
+ */
+export function plan_picture(request) {
+    const ptr0 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.plan_picture(ptr0, len0);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v2;
+}
+
+/**
  * A skeleton's joint points for one pose without JSON (rig.rs `points`): the page's readers that pose a take once a
  * frame (src/kernel/rig-kernel.js).
  * @param {string} model
@@ -1017,6 +1035,25 @@ export function sheet_dots(data, width, height, dots) {
     if (ret[1]) {
         throw takeFromExternrefTable0(ret[0]);
     }
+}
+
+/**
+ * The lens arithmetic of src/shot.js (shots.rs `lens`): `kind` 0 used gate height, 1 fov -> focal, 2 focal -> fov, 3
+ * nearest prime; plain numbers so NaN and Infinity pass as the JS answered them.
+ * @param {number} kind
+ * @param {number} value
+ * @param {string} sensor_id
+ * @param {number} aspect
+ * @returns {number}
+ */
+export function shot_lens(kind, value, sensor_id, aspect) {
+    const val2 = +kind;
+    const val3 = +value;
+    const val4 = +aspect;
+    const ptr0 = passStringToWasm0(sensor_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.shot_lens(val2, val3, ptr0, len0, val4);
+    return ret;
 }
 
 /**

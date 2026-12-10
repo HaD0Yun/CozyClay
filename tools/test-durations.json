@@ -268,7 +268,6 @@
 	"test/verify-package-agent-imports.mjs": 0.1,
 	"test/verify-package-signature.mjs": 0.1,
 	"test/verify-pi-tools.mjs": 0.4,
-	"test/verify-plan-diagram.mjs": 0.4,
 	"test/verify-playback-render-isolation.mjs": 0.1,
 	"test/verify-pose-entry.mjs": 0.5,
 	"test/verify-pose-fade.mjs": 0.2,

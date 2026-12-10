@@ -5,7 +5,6 @@ import { createShotAuthoringDocument } from '../src/shot-authoring.js';
 import { frameDraft } from '../src/studio-agent-commands.js';
 import { validateStudioCommand, validateStudioSchema, StudioSchemas } from '../src/studio-agent-protocol.js';
 import { shotGeometryFacts } from '../src/studio-geometry-facts.js';
-import { planDiagramLayout } from '../src/plan-diagram.js';
 import { createSceneObject } from '../src/kernel/doc-store.js';
 import { shotSubjects, subjectsCenter } from '../src/shot-subjects.js';
 import { cutAtFrame, duplicateShot } from '../src/kernel/camera-kernel.js';
@@ -78,13 +77,11 @@ test('frame_shot measures and persists all three subjects, not only the first', 
   assert.ok(Math.abs(plan.draft.camera.lookAt.x - 3) < 1e-9);
 });
 
-test('geometry facts and the plan measure occlusion for a third named character', () => {
+test('geometry facts measure occlusion for a third named character', () => {
   const { state, ports } = fixture();
   state.objects = [{ ...createSceneObject('cube'), id: 'third-blocker', x: 4.5, z: 3, scaleY: 2 }];
   const facts = shotGeometryFacts(state, { ports });
   validateStudioSchema(StudioSchemas.GeometryFacts, facts);
   assert.deepEqual(facts.shots[0].subjectIds, ids);
   assert.ok(facts.shots[0].occluders.some(hit => hit.subjectId === 'third' && hit.byObjectId === 'third-blocker'));
-  const layout = planDiagramLayout(state, { ports });
-  assert.ok(layout.primitives.some(item => item.kind === 'occluder' && item.subjectId === 'third' && item.byObjectId === 'third-blocker'));
 });

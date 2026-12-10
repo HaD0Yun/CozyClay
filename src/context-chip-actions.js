@@ -4,7 +4,7 @@
 // range; a pen stroke that starts on a character offers "Apply as walk".
 import { ko } from "./locale.js";
 import { addMark, markGlyph, readMarks, updateMark } from "./context-chips.js";
-import { routeFromStroke, simplifyStroke, walkWaypoints } from "./route-sketch.js";
+import { routeFromStroke, simplifySketchStroke, walkWaypoints } from "./kernel/page-math.js";
 import { createTimelineNote, NOTE_MAX } from "./timeline-notes.js";
 import { annotateWorld, armNoteBone, disarmViewportSketch } from "./viewport-sketch.js";
 import { createStableItemId } from "./stable-items.js";
@@ -76,7 +76,7 @@ export function markTitle(mark) {
  * floor?, members?, drawing? } or { shape: point, hit, points }; every one with its `screen` polygon. */
 export function createMark(kind, { hit, points, floor = [], members, shape, screen = [], drawing = null }) {
 	const world = annotateWorld(), shell = world?.shell, frame = world?.timeline?.currentFrame ?? shell?.tlFrame ?? 0;
-	const drawn = kind === "pen" && shape !== "loop" ? simplifyStroke(points) : points.length > 64 ? points.filter((_, i) => i % Math.ceil(points.length / 64) === 0) : points;
+	const drawn = kind === "pen" && shape !== "loop" ? simplifySketchStroke(points) : points.length > 64 ? points.filter((_, i) => i % Math.ceil(points.length / 64) === 0) : points;
 	const mark = { kind, ...(shape ? { shape } : {}), hit: named(world, hit), points: drawn.map(roundPoint), frame, screen };
 	if (members) mark.members = members.map((entry) => named(world, entry));
 	if (drawing) mark.drawing = drawing;
