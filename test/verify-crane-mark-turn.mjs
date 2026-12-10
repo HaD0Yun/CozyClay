@@ -3,7 +3,7 @@
 // nothing new and build the very same track; a hand turn of the camera is not counted twice where a mark turns it.
 import assert from "node:assert/strict";
 import { createCameraBlock, updateCameraBlock } from "../src/camera-block.js";
-import { buildShotCameraTracks } from "../src/camera-direction.js";
+import { buildShotCameraTracks } from "../src/kernel/camera-cast.js";
 import { buildRail } from "../src/camera-follow.js";
 import { applyRailHead, craneMarkTurn, headFromLook, railTurnAt, railViewAt } from "../src/camera-rail-head.js";
 

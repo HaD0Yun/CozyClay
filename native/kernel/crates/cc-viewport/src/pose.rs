@@ -310,6 +310,10 @@ pub fn bind() {
 
 fn layer(entry: &Value, _frame: f64, rig: &mut cc_view::scene::rig_model::RigModel) {
 	let Some(id) = entry.get("id").and_then(Value::as_str) else { return };
+	// a Send fixes still draws the character with the bones it holds (fix_read.rs, lane cast-fix)
+	if crate::fix_read::held(entry, rig) {
+		return;
+	}
 	SHOWN.with(|s| {
 		let s = s.borrow();
 		let Some((_, bones)) = s.iter().find(|(k, _)| k == id) else { return };
@@ -323,7 +327,7 @@ fn layer(entry: &Value, _frame: f64, rig: &mut cc_view::scene::rig_model::RigMod
 }
 
 /// The project document Pose mode runs on: the session's scene as the only (active) scene.
-fn root_of(doc: &Value) -> Value {
+pub(crate) fn root_of(doc: &Value) -> Value {
 	let scene = doc.get("scene").cloned().unwrap_or(Value::Null);
 	let id = doc.get("activeSceneId").cloned().unwrap_or_else(|| scene.get("id").cloned().unwrap_or(Value::Null));
 	Value::obj(vec![("scenes", Value::obj(vec![("activeSceneId", id), ("scenes", Value::Arr(vec![scene]))]))])

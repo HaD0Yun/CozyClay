@@ -882,3 +882,90 @@ pub fn fill_spec(root: &Value, opts: &RunOptions, frame_count: Option<f64>) -> O
 		Err(receipt) => refused(receipt),
 	}
 }
+
+// ------------------------------------------------------------------------------------------------------------------
+// Send fixes (lane cast-fix): src/fix-send.js `readAt` and the chip's anchor, on the active character's live rig
+// ------------------------------------------------------------------------------------------------------------------
+
+/// What the live rig showed at a frame for one view of a fix (`readAt`): `capturePose(rig)` (POSE_BONES id -> Euler
+/// [x, y, z] in radians, the delta from the bind), and every bone's local position and quaternion (what the picture
+/// draws the rig with).
+#[derive(Clone, Debug, PartialEq)]
+pub struct FixPose {
+	pub pose: Vec<(String, [f64; 3])>,
+	pub bones: Vec<(String, [f64; 3], [f64; 4])>,
+}
+
+/// One fix island read (fix-send.js sendFixes): the pose without ("original") and with ("fixed") the fixes at the
+/// island's frame, and where its first track's effector stands on the rig as the page shows it (`anchor`, world).
+#[derive(Clone, Debug, PartialEq)]
+pub struct FixRead {
+	pub before: Option<FixPose>,
+	pub after: Option<FixPose>,
+	pub anchor: Option<[f64; 3]>,
+}
+
+impl Editor {
+	/// fix-send.js `readAt(owner, id, rig, frame, view)` for both views, then the rig back at the playhead as the page
+	/// shows it (`shown`: the fix view the page has on, "original" or "fixed") and the anchor read there (the JS read
+	/// it after both reads had put the rig back).
+	pub fn fix_read(&mut self, frame: f64, track: &str, shown: &str) -> Result<FixRead, Value> {
+		let id = self.active();
+		let m = &mut self.m;
+		caught(|| {
+			let set_view = |m: &mut Motion, view: &str| {
+				if let Some((_, state)) = m.domain.host.ik_states().iter_mut().find(|(k, _)| *k == id) {
+					js::set(state, "fixView", js::s(view));
+				}
+			};
+			let read = |m: &mut Motion, view: &str| -> Option<FixPose> {
+				set_view(m, view);
+				crate::m::domains_motion_pose_keys::pose_rig_at(&mut m.domain, &id, frame)?;
+				let (mut rig, ..) = super::rigs::live_rig(&id)?;
+				let pose = crate::m::poses::capture_pose_rig(&mut rig);
+				let bones = rig.nodes.iter().filter(|n| n.kind == crate::types::NodeKind::Bone).map(|n| (n.name.clone(), n.position, n.quaternion)).collect();
+				Some(FixPose { pose, bones })
+			};
+			let before = read(m, "original");
+			let after = read(m, "fixed");
+			set_view(m, shown);
+			let at = m.domain.host.tl_frame();
+			crate::m::domains_motion_pose_keys::pose_rig_at(&mut m.domain, &id, at);
+			// resolveIkRig: a chain's last bone, else the FK joint's bone
+			let anchor = super::rigs::live_rig(&id).and_then(|(rig, ik, _)| {
+				let bone = ik.chains.iter().find(|c| c.track == track).map(|c| c.bones[2]).or_else(|| ik.fk_joints.iter().find(|j| j.track == track).map(|j| j.bone))?;
+				let w = rig.world.get(bone)?;
+				Some([w[12], w[13], w[14]])
+			});
+			Ok(FixRead { before, after, anchor })
+		})
+	}
+}
+
+/// Send fixes' read of one island on the project document `root` (the active character and the playhead in `opts`):
+/// `Editor::fix_read` with Pose mode open on the playhead. A refusal answers its receipt.
+pub fn fix_read(root: &Value, opts: &RunOptions, frame: f64, track: &str, shown: &str) -> Result<FixRead, Value> {
+	let mut editor = Editor::open_as(root, opts, false, &[], true)?;
+	editor.fix_read(frame, track, shown)
+}
+
+#[cfg(test)]
+mod fix_read_tests {
+	use super::*;
+
+	/// A character without a take stands in the default pose (poses.js DEFAULT_POSE) in both views when it has no
+	/// fixes; the left hand's anchor is on its rig, at the hand.
+	#[test]
+	fn a_character_without_fixes_reads_the_same_pose_twice() {
+		let root = cc_doc::json::parse(r#"{"scenes":{"activeSceneId":"s","scenes":[{"id":"s","stage":{"characters":[{"id":"a","model":"y-bot-tpose","x":0,"y":0,"z":0,"rot":0}]},"objects":[],"shotDocument":{"frameCount":24,"fps":24,"shots":[]}}]}}"#).unwrap();
+		let read = fix_read(&root, &RunOptions { active: Some("a".into()), frame: 0.0 }, 0.0, "leftHand", "fixed").expect("Pose mode opens on the character");
+		let (before, after) = (read.before.expect("the original view"), read.after.expect("the fixed view"));
+		assert_eq!(before, after);
+		let arm = before.pose.iter().find(|(id, _)| id == "lArm").map(|(_, e)| *e).expect("the left arm is a POSE_BONES joint");
+		for (got, want) in arm.iter().zip([1.5632, 0.1164, -0.2889]) {
+			assert!((got - want).abs() < 1e-3, "{arm:?}");
+		}
+		let hand = read.anchor.expect("the left hand's effector");
+		assert!(hand.iter().all(|x| x.is_finite()) && hand[1] > 0.3 && hand[1] < 1.5, "{hand:?}");
+	}
+}

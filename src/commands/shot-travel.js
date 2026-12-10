@@ -1,9 +1,9 @@
 // frame_shot over: "travel": the camera travels with the named subjects through the shot on a rail the Studio lays from their
 // installed takes (camera-travel.js), aimed at them, at the asked size, view, side and level. Subjects whose middle stays inside
 // half the width a held frame of that size holds get the held fit (over: "shot") instead, and the answer says so. The answer
-// measures the camera track the Studio plays (camera-direction.js), frame by frame, and names what the rail replaced.
+// measures the camera track the Studio plays (kernel/camera-cast.js), frame by frame, and names what the rail replaced.
 import { buildRail } from "../camera-follow.js";
-import { castAimPoint } from "../camera-direction.js";
+import { castAimPoint } from "../kernel/camera-cast.js";
 import { createCameraBlock, updateCameraBlock } from "../camera-block.js";
 import { railFollowForNewGeometry } from "../camera-rail-schedule.js";
 import { planTravel, shotAtFrame, travelChecks, travelTrack } from "../kernel/bind/camera.js";

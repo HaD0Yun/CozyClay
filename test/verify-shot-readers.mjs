@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PerspectiveCamera } from 'three';
 import { readStudioFunction } from './bus/verify-domain-modules.mjs';
-import { createShotSubjectSampler } from '../src/camera-direction.js';
+import { createShotSubjectSampler } from '../src/kernel/camera-cast.js';
 import { subjectsCenter } from '../src/shot-subjects.js';
 import { composePrompt, deriveShot, SUBJECT_HEIGHT_M, CUSTOM_MOVE } from '../src/shot.js';
 import { promptSubjects } from '../src/kernel/cast-kernel.js';

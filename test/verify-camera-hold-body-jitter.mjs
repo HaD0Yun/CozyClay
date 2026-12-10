@@ -5,7 +5,7 @@
 // its aim: a body that fits is held, and joints too wide for the picture stay in it, centred on the mean of the
 // frames around, so the aim neither steps with every move of the box's middle nor where the centring comes and goes.
 import assert from "node:assert/strict";
-import { buildShotCameraTracks, createShotSubjectBodies, shotSubjectTrack } from "../src/camera-direction.js";
+import { buildShotCameraTracks, createShotSubjectBodies, shotSubjectTrack } from "../src/kernel/camera-cast.js";
 import { createCameraBlock } from "../src/camera-block.js";
 import { holdBody, screenBox } from "../src/camera-hold-body.js";
 import { skeletonFor } from "../src/motion3/rigs/index.js";
