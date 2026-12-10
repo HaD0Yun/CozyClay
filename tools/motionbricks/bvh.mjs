@@ -3,8 +3,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { SOMA_JOINTS } from "../../src/motion3/bricks/soma.js";
+import { bricksKernel } from "../../mcp/motionbricks/bricks-kernel.mjs";
 import { mul, apply } from "../../src/motion3/compiler/math.js";
+
+const { SOMA_JOINTS } = await bricksKernel();
 
 const COMMIT = "54fc563aeaaf819a753d72cc9fdc6713989cdd43";
 export const RAW = `https://raw.githubusercontent.com/NVlabs/motionbricks/${COMMIT}/`, MEDIA = `https://media.githubusercontent.com/media/NVlabs/motionbricks/${COMMIT}/`;

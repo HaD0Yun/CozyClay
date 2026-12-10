@@ -11,5 +11,7 @@ cc-doc = { workspace = true }
 libm = { workspace = true }
 # src/v3 (the motion3 engine, lane tr-m3edit): the motion3 math, skeleton and rig index already ported in cc-pose, and
 # object sizes and body scale from cc-view.
+# src/v3/bricks (the MotionBricks fill): soma.js, reverse.js and forward.js as the pose lane ported them, and the
+# workspace's toFixed
 cc-pose = { workspace = true }
 cc-view = { workspace = true }

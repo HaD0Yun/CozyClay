@@ -200,6 +200,17 @@ export function installPoseKernel({ appContext, kernel, view, doc = null, repain
 			const { active, frame } = at();
 			return run({ drag: { solves: [], after: [{ breakdown: weight }] }, active, frame });
 		},
+		/**
+		 * Pose mode's Fill hand-over: the keyed frames of the active character as the authored spec motion.fill fills
+		 * ({ spec, frames, keyed }; motion/pose-fill.js poseKeysSpec until now). Edits nothing; throws the kernel's refusal.
+		 */
+		fillSpec(frameCount) {
+			const { active, frame } = at(), b = bridge();
+			if (!b) throw new Error("The scene kernel is not running in this page.");
+			const receipt = b.call("pose", { fillSpec: true, frameCount, active, frame })?.receipt;
+			if (!receipt?.ok) throw new Error(receipt?.message ?? "The keyed poses could not be read.");
+			return receipt.output;
+		},
 		/** The finger panel's bends (`{ kind: "finger", track, curl }`, every move of a slider in order), as one drag. */
 		fingers(solves) {
 			return solves?.length ? controls.finishDrag(solves) : null;

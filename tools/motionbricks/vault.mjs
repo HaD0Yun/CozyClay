@@ -10,15 +10,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { compileSpec } from "../../src/motion3/pipeline.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { motionScene } from "../../src/motion3/scene.js";
-import { somaFK, toCozyPoint, toSomaPoint, SID, SOMA_JOINTS } from "../../src/motion3/bricks/soma.js";
 import { solePoints } from "../../src/motion3/qa/geometry.js";
-import { somaPose } from "../../src/motion3/bricks/reverse.js";
-import { encodePoses, decodeMotion } from "../../src/motion3/bricks/model-io.js";
-import { frameChannels, unwrapSeries, roundChannels } from "../../src/motion3/bricks/forward.js";
-import { STEP, sparseKeys, poseAt } from "../../src/motion3/bricks/fill.js";
-import { correctMotion, saneChannels } from "../../src/motion3/bricks/fill-native-core.js";
 import { mul, ry, apply } from "../../src/motion3/compiler/math.js";
 import { createRunner } from "../../mcp/motionbricks/model.mjs";
+import { bricksKernel, skeletonOf } from "../../mcp/motionbricks/bricks-kernel.mjs";
 import { RAW, MEDIA, resolve, cached, parseBvh, bvhPose } from "./bvh.mjs";
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -28,6 +23,12 @@ const standSpec = JSON.parse(readFileSync(arg("stand", new URL("../../mcp/motion
 
 const objects = arg("objects") ? JSON.parse(readFileSync(arg("objects"), "utf8")) : [];
 const sk = skeletonFor("y-bot-tpose"), scene = motionScene(objects), compile = s => compileSpec(s, { sk, scene }), run = await createRunner();
+// the fill's data side runs in the scene kernel (bricks-kernel.mjs)
+const B = await bricksKernel(), { somaFK, toCozyPoint, toSomaPoint, SID, SOMA_JOINTS, STEP, encodePoses, decodeMotion, frameChannels, roundChannels, sparseKeys, correctMotion } = B;
+const skData = skeletonOf(sk), states = frames => frames.map(f => ({ P: f.s.P, R: f.s.R }));
+const somaPose = (_, s) => B.somaPose(skData, { P: s.P, R: s.R });
+const unwrapSeries = (rows, from) => { const out = B.unwrapSeries(rows, from); rows.splice(0, rows.length, ...out); return rows; };
+const saneChannels = (ch, i, rows) => { rows[i] = B.saneChannels(ch); };
 const docPath = `assets/smart_primitives/soma/${docName}.smart_primitive.json`, doc = JSON.parse(await cached(RAW + docPath, `${docName}.smart_primitive.json`));
 const nodes = new Map(); const walk = n => { for (const c of n.components ?? []) if (c.type === "target_pose") nodes.set(n.id, { name: n.name, c }); (n.children ?? []).forEach(walk); }; walk(doc.root);
 const seq = doc.sequences.find(s => s.name === seqName) ?? doc.sequences[0];
@@ -138,8 +139,8 @@ const report = [];
 let releasePin = null;
 for (const step of plan) {
 	const { feed, align } = encodePoses([...ctx, ...step.targets], step.tokens);
-	const res = await run(feed);
-	const motion = correctMotion(decodeMotion(res.out, res.tokens, align), ctx[3], step.targets[0]);
+	const res = await run(B.typedFeed(feed));
+	const motion = correctMotion(decodeMotion(Array.from(res.out), res.tokens, align), ctx[3], step.targets[0]);
 	const early = Math.min(step.early, motion.length - 4), seg = motion.slice(0, motion.length - early);
 	// this step's 30 fps frames -> spec frames after the last shown one; the first generated frame is the context end, so any
 	// difference from the shown frame (retarget round trip) fades out over 6 frames
@@ -164,8 +165,8 @@ for (const step of plan) {
 	}
 	const fixes = clean ? clearBlock(Math.max(1, f0 - 2)) : [];
 	// the next context: the last 4 shown frames (30 fps) of the corrected, compiled take
-	const r = compile(build()), cache = new Map();
-	ctx = [3, 2, 1, 0].map(k => poseAt(sk, r.out.frames, cache, Math.max(0, f1 - k * STEP)));
+	const r = compile(build()), taken = states(r.out.frames);
+	ctx = [3, 2, 1, 0].map(k => B.poseAt(skData, taken, Math.max(0, f1 - k * STEP)));
 	report.push({ step: step.label, poses: step.targets.length, early: step.early, tokens: res.tokens, frames: [f0, f1], ...(pinned ? { pinned } : {}), ...(fixes.length ? { fixes } : {}) });
 }
 // joint pops only: QA's POP / FLIP name a bone; on the compiled body find the frames where that bone's acceleration jumps

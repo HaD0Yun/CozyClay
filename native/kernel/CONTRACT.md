@@ -1029,3 +1029,29 @@ playhead, so one undo reverts it.
 INVALID_ARGUMENT whose message is the JS's `MOTION_SPEC_INVALID: ...`; `lenient: true` answers `notes`), `autoSpec`,
 `authoredOf`, `installVerdict`, `hybridHint`, `patchTooBroad`, `smallKeyPatch`, `keptFill`, `delta`, `resolveBone`,
 `carryEdit`. Other v3 lanes add their methods to the same prefix.
+## 27 The MotionBricks fill (cc-motion v3/bricks) and Pose mode's Fill hand-over (tr-m3bricks)
+
+The fill that generates the motion between authored key poses of a motion3 spec (src/motion3/bricks until now) runs in
+the kernel. Two parts stay with its host, because the kernel has neither: the motion3 compile (the JS compiler) and the
+network's forward pass (onnxruntime on the dev server). The fill asks for them, one at a time, and needs no session:
+
+- `bricks.fill { start: { policy, spec, skeleton, ...options } }` starts a fill. `policy` is `"fill"` (fill.js
+  fillSpec; options `at`, `auto`, `targets` 1 or 4, `footLock` "channel" or "speed") or `"native"` (fill-native.js
+  fillSpecNative; options `at`, `timing` exact, free, retime or playground, `gate`). `skeleton` is the compiler
+  skeleton's `{ model, index, restWorldPos, restWorldRot, landmarks: { sole } }`.
+- `bricks.fill { job, answer }` hands the job the answer to its last ask; `bricks.fill { job, cancel: true }` drops it.
+- Each call answers `{ job, need: { compile: spec } }` (answer `{ baked, frames: [{ P, R }], groups: [{ kind, subject,
+  first, last, worstFrame, count }] }`: the compile's out.baked, out.frames[f].s and qa.groups), `{ job, need: { run:
+  feed } }` (the seven input tensors `{ name: { data, dims, type } }`; answer `{ out, tokens, ms }`), `{ done: answer }`
+  (the fill's answer, the JS's fields and words) or `{ thrown: { code, message } }` (the JS's error words; code
+  TARGET_NOT_READY on an adapted rig, null otherwise).
+
+A job runs the fill from its start on every step and answers the asks it has answers for (the fill is deterministic), so
+the host computes each compile and each network call once. `bricks { op, args }` runs one function of the fill's data
+side on plain values (somaFK, toCozyPoint, toSomaPoint, somaPose, poseAt, encodePoses, decodeMotion, correctMotion,
+frameChannels, unwrapSeries, roundChannels, saneChannels, sparseKeys, joints) for the Smart Primitive runner. The
+dev server's host is `mcp/motionbricks/bricks-kernel.mjs`.
+
+`pose { fillSpec: true, frameCount?, active?, frame? }` answers Pose mode's Fill hand-over (motion/pose-fill.js
+poseKeysSpec until now) in the receipt's output: `{ spec, frames, keyed }`, the active character's keyed frames read
+off its rig posed at each frame, a gap over 46 frames given a middle pose. It edits nothing.

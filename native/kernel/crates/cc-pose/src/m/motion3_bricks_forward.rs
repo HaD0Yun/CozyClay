@@ -40,7 +40,7 @@ fn head_frame(p: &[V]) -> M {
 
 /// R = Ry(a) Rx(b) Rz(c) -> [a, b, c] degrees.
 fn euler_yxz(r: &M) -> [f64; 3] {
-	[math::atan2(r[0][2], r[2][2]) * DEG, cc_view::handles::three::asin((-1f64).max(1f64.min(-r[1][2]))) * DEG, math::atan2(r[1][0], r[1][1]) * DEG]
+	[math::atan2(r[0][2], r[2][2]) * DEG, math::asin((-1f64).max(1f64.min(-r[1][2]))) * DEG, math::atan2(r[1][0], r[1][1]) * DEG]
 }
 
 /// Where the middle joint sits off the root-end line, in the yaw-only body frame (a small default component along

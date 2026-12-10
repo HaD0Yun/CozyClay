@@ -15,15 +15,6 @@ pub mod trace;
 pub mod types;
 
 pub mod m;
-/// The motion3 port (src/motion3), module by module.
-pub mod v3;
-
-/// src/motion3 ported one to one, a Rust file per JS module (src/v3/<folder>/<module>.rs).
-pub mod v3;
-
-/// The motion3 engine (src/motion3), ported module by module.
-pub mod v3;
-
 /// The motion3 engine (src/motion3) ported one to one, a Rust file per JS module.
 pub mod v3;
 
@@ -74,5 +65,3 @@ pub fn build(def: &cc_doc::Value, spec: &cc_doc::Value, demo: Option<&str>, bala
 		Err(p) => thrown("other", format!("panicked: {}", p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default())),
 	}
 }
-
-pub mod v3;

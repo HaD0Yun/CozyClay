@@ -6,7 +6,9 @@
 //! with the action id, so `tx undo` and `tx redo` step it like every kernel edit. A gesture (a drag) runs its updates
 //! on the document it began from and commits the last one as one transaction. A Pose mode drag (`drag`: the handle
 //! solves the viewport's Pose mode made, the drag's end, Apply range, the key bar's K or Breakdown after it) runs in
-//! either form in place of `action` (page-pose).
+//! either form in place of `action` (page-pose). `fillSpec: true` (with `frameCount`, the timeline's length) answers
+//! Pose mode's Fill hand-over in the receipt's output, `{ spec, frames, keyed }` (motion/pose-fill.js poseKeysSpec), and
+//! edits nothing.
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -56,6 +58,10 @@ fn run_one(root: &Value, params: &Value) -> KernelResult<(String, session::Outco
 	// the object range pins' rebuild (md-pick): edits nothing, answers the live IK state it left
 	if params.get("rebuildPins").and_then(Value::as_bool) == Some(true) {
 		return Ok(("pose.rebuildPins".to_string(), cc_pose::bind::md_pick::rebuild_pins(root, &opts)));
+	}
+	// Pose mode's Fill hand-over (PoseKeyBar fill): the keyed frames as the authored spec; edits nothing
+	if params.get("fillSpec").and_then(Value::as_bool) == Some(true) {
+		return Ok(("pose.fillSpec".to_string(), session::fill_spec(root, &opts, params.get("frameCount").and_then(Value::as_finite))));
 	}
 	if let Some(drag) = drag_of(params)? {
 		return Ok(("pose.drag".to_string(), session::run_drag(root, &drag, &opts)));
