@@ -5,7 +5,7 @@ import "../lowvis/block-figure.mjs"; // the rig's own body: scale 1 of the block
 import { createStudioAppActions } from "../../src/commands/index.js";
 import { createTakeEdit, isIdentityEdit, remapFrameKeys, removeSegment, renderTakeEdit, segmentSpeedForFrames, setSegmentSpeed, sourceToTimeline, splitTakeEdit,
 	takeEditDuration, takeEditLayout, timelineToSource, trimTakeEdit } from "../../src/motion3/take-edit.js";
-import { compileTakeSource, normalizeTakeSource, savedTakeSource } from "../../src/domains/motion/take-source.js";
+import { compileTakeSource } from "../../src/domains/motion/take-source.js"; import { normalizeTakeSource, savedTakeSource } from "../../src/kernel/motion-kernel.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { carryEdit } from "../../src/motion3/edit-carry.js";
 

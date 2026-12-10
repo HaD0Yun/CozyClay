@@ -1,10 +1,11 @@
 import { ko } from "../locale.js";
-import { FINGER_PRESETS, fingerCurl } from "../motion/fingers.js";
+import { FINGER_PRESETS } from "../kernel/motion-kernel.js";
 
 const FINGER_LABELS = { Thumb: ["Thumb", "엄지"], Index: ["Index", "검지"], Middle: ["Middle", "중지"], Ring: ["Ring", "약지"], Pinky: ["Pinky", "새끼"] };
 const PRESET_LABELS = { open: ["Open", "펴기"], fist: ["Fist", "주먹"], point: ["Pointing", "가리키기"] };
 
-/** A slider previews while it moves and bakes once on release, the same gesture shape as a viewport drag. */
+/** A slider previews while it moves and bakes once on release, the same gesture shape as a viewport drag. `fingers` are
+ * the kernel's Pose mode fingers of the focused hand ({ id, side, name, curl }, pose-kernel.js fingerList). */
 export default function FingerPanel({ fingers, tick, editing = false, onToggleEdit, onCurl, onCommit, onPreset }) {
 	if (!fingers.length) return null;
 	const side = fingers[0].side;
@@ -24,7 +25,7 @@ export default function FingerPanel({ fingers, tick, editing = false, onToggleEd
 			{fingers.map((finger) => (
 				<label key={`${finger.id}:${tick}`} className="pose-row pose-object-opacity">
 					<span>{ko(...FINGER_LABELS[finger.name])}</span>
-					<input type="range" min={0} max={100} step={1} defaultValue={Math.round(fingerCurl(finger) * 100)}
+					<input type="range" min={0} max={100} step={1} defaultValue={Math.round(finger.curl * 100)}
 						data-testid={`finger-curl-${finger.name.toLowerCase()}`} aria-label={ko(`${finger.name} bend`, `${FINGER_LABELS[finger.name][1]} 굽힘`)}
 						onChange={(event) => onCurl(finger.id, Number(event.target.value) / 100)}
 						onPointerUp={onCommit} onKeyUp={onCommit} />

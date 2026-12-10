@@ -2,27 +2,24 @@ import { useState, useEffect, useSyncExternalStore, useRef, useMemo } from "reac
 import { createDocumentStore } from '../document-store.js';
 import { useChangedState, useDocumentDomain } from '../store/use-document-store.js';
 import { copyPhysicsKeys } from "../motion/physics-review.js";
-import {
-	createIkState,
-	ikSeedTargets,
-	ikEvaluate,
-	resolveIkRig,
-} from "../motion/ik.js";
 import { StudioProtocolError } from "../studio-agent-protocol.js";
 import { registerCastRigs } from "../character-rig.js";
 import { advancePlayback, installPlaybackApplier } from "./playback.js";
 import { ko } from "../locale.js";
-import { isProxyFigure } from "../scenes.js";
-import { PLACEMENT_TRACK, placementRows } from "../motion/placement-keys.js"; import { createPoseKeys } from "./motion/pose-keys.js";
-import { ensureRangePinState, sameRangePinPreview } from "./motion/motion-range-pin-rules.js";
+import { createPoseKeys } from "./motion/pose-keys.js";
 import { kernelOpen, rebuildObjectPins } from "../kernel/pose-pick.js";
+import { PLACEMENT_TRACK, placementRows, sameRangePinPreview, normalizeTakeSource, convertBandKeys } from "../kernel/motion-kernel.js";
 
-import { takeSource, normalizeTakeSource, compileTakeSource, renderTakeEdit } from "./motion/take-source.js"; import { applyBaked } from "../kernel/rig-kernel.js"; import { convertBandKeys } from "../motion/fix-keys.js";
+import { takeSource, compileTakeSource, renderTakeEdit } from "./motion/take-source.js"; import { applyBaked } from "../kernel/rig-kernel.js";
 import { sameMotionIntent, emptyMotionLayer, encodeMotionKeys, decodeMotionKeys, encodeRangePins, decodeRangePins, decodeRangePinResiduals } from "./motion/motion-intent-codec.js";
-// Plain intent owns take identities and JSON keys. Decoded buffers and rig
-// preimages are copy-on-record runtime resources, never mutable store values.
+// Plain intent owns take identities and JSON keys. Decoded buffers are copy-on-record runtime resources, never
+// mutable store values. The page poses no rig here: the kernel's view poses the characters from the document (the
+// take, the IK keys, Pose mode's edits), so a layer's IK state holds its decoded keys and pins for the readers that
+// pose their own rig (the agent's motion measures, Send fixes).
+/** A layer's IK state: its decoded keys, the tracks they key, its pins and their residuals. */
+const emptyIkState = () => ({ keys: new Map(), tracked: new Set(), pins: new Map(), pinResiduals: new Map() });
 export function createMotionDomain(appContext, characters) {
-	const takes = new Map(), decoded = new WeakMap(), rigImages = new WeakMap();
+	const takes = new Map(), decoded = new WeakMap();
 	const references = entries => registerCastRigs(entries).map(entry => { // imported rigs register before their saved takes compile
 		const saved = normalizeTakeSource(entry.motionTake), take = saved ? restoredTake(entry.id, saved) : null;
 		// The saved Pose-mode / IK edits come back with the scene (scenes.js ikEdits).
@@ -62,36 +59,26 @@ export function createMotionDomain(appContext, characters) {
 		return decoded.get(take);
 	}
 	const motionFor = id => materialize(layer(id).take), fullMotionFor = id => materialize(layer(id).fullTake), visibleMotion = motionFor;
-	const frame = () => appContext.live.state?.timeline.currentFrame ?? 0, rigFor = id => appContext.shared.rigs[id];
-	// Rig-only tools refuse a capsule figure by name before looking for its rig.
-	function rigSnapshots() {
-		return new Map(Object.entries(appContext.shared.rigs).map(([id, rig]) => [id, appContext.shared.snapshotExportRig(rig)]));
-	}
+	const rigFor = id => appContext.shared.rigs[id];
 	let publishedIds = new Set();
 	function project() {
-		const cast = appContext.storeDomain('cast'), states = appContext.shared.ikStatesRef.current, savedRigs = rigImages.get(read());
+		const cast = appContext.storeDomain('cast'), states = appContext.shared.ikStatesRef.current;
 		const ids = new Set([...publishedIds, ...read().map(row => row.id)]);
 		for (const id of ids) {
 			const row = layer(id), take = visibleMotion(id), full = fullMotionFor(id);
 			cast.publishMotion(id, take); cast.publishPlacement?.(id, placementRows(row.ikKeys));
 			if (full) appContext.shared.motionFullRef.current.set(id, full); else appContext.shared.motionFullRef.current.delete(id);
-			const state = states.get(id) ?? createIkState();
+			const state = states.get(id) ?? emptyIkState();
 			state.keys = decodeMotionKeys(row.ikKeys); state.tracked = new Set([...state.keys.values()].flatMap(entry => [...entry.keys()]).filter(track => track !== PLACEMENT_TRACK));
 			state.pins = decodeRangePins(row.ikPins);
 			state.pinResiduals = decodeRangePinResiduals(row.ikPinResiduals);
 			states.set(id, state);
-			const rig = rigFor(id);
-			if (rig) {
-				const resolved = resolveIkRig(rig); if (resolved) Object.assign(state, resolved, { rig });
-				if (savedRigs?.has(id)) appContext.shared.restoreExportRig(savedRigs.get(id));
-				else if (resolved) poseKeys.poseRig(id, rig, resolved, state, take, frame());
-			}
 		}
 		publishedIds = new Set(read().map(row => row.id));
 		// A first character added to an empty stage left no layer loaded (null): its own layer is the one on screen.
 		const id = appContext.shared.loadedLayerCharRef.current ?? (appContext.shared.loadedLayerCharRef.current = appContext.shared.activeChar?.id ?? null);
-		// A character without a motion row keeps its live IK state in the map, so its first drag bakes; a swapped-in state keeps the chains App resolved for the rig on screen (a re-projection, A/B, otherwise left every drag without a chain).
-		const live = appContext.shared.ikStateRef.current, next = states.get(id) ?? states.set(id, createIkState()).get(id); if (next !== live && !next.chains && live?.chains && live.rig === appContext.shared.activeRig) Object.assign(next, { chains: live.chains, fkJoints: live.fkJoints, rig: live.rig }); appContext.shared.ikStateRef.current = next;
+		// A character without a motion row keeps its live IK state in the map.
+		appContext.shared.ikStateRef.current = states.get(id) ?? states.set(id, emptyIkState()).get(id);
 		appContext.shared.bufferRef.current = { ...appContext.shared.bufferRef.current, motion: visibleMotion(id), ik: appContext.shared.ikStateRef.current };
 		domain.onProject?.(); viewRevision++;
 	}
@@ -111,19 +98,16 @@ export function createMotionDomain(appContext, characters) {
 			.flatMap(rows => rows.flatMap(row => [row.take?.resourceId, row.fullTake?.resourceId])).filter(Boolean));
 		for (const id of takes.keys()) if (!ids.has(id)) takes.delete(id);
 	}
-	function beginAction(preimages = null) {
-		// The bus passes a target id; an explicit preview commit can override
-		// only its rig's preimage without retaining the preview in Undo.
-		rigImages.set(read(), new Map([...(gesture?.rigs ?? rigSnapshots()), ...(preimages instanceof Map ? preimages : [])]));
+	function beginAction() {
 		const session = documentStore.beginAction('motion');
 		return { ...session,
 			run(fn) { return session.run(() => fn()); },
-			commit() { const result = session.commit(); rigImages.set(read(), rigSnapshots()); pruneTakes(); return result; },
+			commit() { const result = session.commit(); pruneTakes(); return result; },
 		};
 	}
 	function setKeys(id, keys) { return writeLayer(id, { ikKeys: encodeMotionKeys(keys) }); }
 	function editKeys(id, mutate) {
-		const state = { ...createIkState(), keys: decodeMotionKeys(layer(id).ikKeys) };
+		const state = { ...emptyIkState(), keys: decodeMotionKeys(layer(id).ikKeys) };
 		state.tracked = new Set([...state.keys.values()].flatMap(entry => [...entry.keys()]));
 		const result = mutate(state); setKeys(id, state.keys); return result;
 	}
@@ -147,7 +131,6 @@ export function createMotionDomain(appContext, characters) {
 	function finishGesture(cancel = false) {
 		if (!gesture) return;
 		const active = gesture; gesture = null; active.unsubscribe?.(); active.release?.();
-		if (cancel && !active.txId) for (const image of active.rigs.values()) appContext.shared.restoreExportRig(image);
 		if (active.txId) return run(cancel ? 'run.cancel' : 'run.commit', { txId: active.txId });
 	}
 	function beginGesture() {
@@ -155,7 +138,7 @@ export function createMotionDomain(appContext, characters) {
 		const commit = () => finishGesture(), cancel = () => finishGesture(true), key = event => { if (event.key === 'Escape') cancel(); };
 		const events = { pointerup: commit, pointercancel: cancel, blur: commit, keydown: key };
 		for (const [name, handler] of Object.entries(events)) globalThis.window?.addEventListener?.(name, handler);
-		gesture = { rigs: rigSnapshots(), release() { for (const [name, handler] of Object.entries(events)) globalThis.window?.removeEventListener?.(name, handler); } };
+		gesture = { release() { for (const [name, handler] of Object.entries(events)) globalThis.window?.removeEventListener?.(name, handler); } };
 	}
 	function edit(id, args) {
 		if (!gesture) return run(id, args);
@@ -182,7 +165,7 @@ export function createMotionDomain(appContext, characters) {
 		snapshotTarget(id) {
 			const state = appContext.shared.readStudioState(), keys = decodeMotionKeys(layer(id).ikKeys), rig = rigFor(id);
 			return { character: state.characters.find(row => row.id === id), fullMotion: fullMotionFor(id),
-				ikState: { ...createIkState(), keys, tracked: new Set([...keys.values()].flatMap(entry => [...entry.keys()])) },
+				ikState: { ...emptyIkState(), keys, tracked: new Set([...keys.values()].flatMap(entry => [...entry.keys()])) },
 				frameCount: state.frameCount, committedIkEdits: layer(id).committedIkEdits, renderer: rig ? appContext.shared.snapshotExportRig(rig) : null };
 		},
 		removeLayer(id) { write(rows => rows.filter(row => row.id !== id)); },
@@ -207,8 +190,8 @@ export function useMotion(appContext) {
 	// Apply range, the finger panel's bends, Auto Pose's write, the range pin panel, the timeline's key moves and the
 	// object pins' rebuild (src/kernel/pose-pick.js). The timeline's key delete and a pose keyed over a take run the
 	// motion bus's commands, which edit on the kernel too (src/kernel/pose-bus.js); the timeline's + key runs on the
-	// kernel's Pose mode (src/kernel/pose-kernel-timeline.js). The chains
-	// resolved here pose the page's rig at the playhead; ikTick re-renders the timeline markers.
+	// kernel's Pose mode (src/kernel/pose-kernel-timeline.js). `ikChains` only says the active character can be posed
+	// (App.jsx); ikTick re-renders the timeline markers.
 	const [ikMode, setIkMode] = useState(false);
 	// a drag's solves wait here for its end (a finger slider's release), as one kernel drag
 	const kernelPose = () => appContext.poseKernel ?? null;
@@ -233,10 +216,6 @@ export function useMotion(appContext) {
 		try { localStorage.setItem("cozyclay.pose-auto-key", String(autoKey)); } catch { /* viewer preference */ }
 	}, [autoKey]);
 
-	// How far (in frames) a correction eases back to the underlying motion
-	// outside its keyed range. 6 frames @ 24 fps = 0.25 s — long enough to
-	// hide the seam, short enough that a mid-clip fix stays visibly local.
-	const IK_CORRECTION_BLEND_FRAMES = 6;
 
 	const [ikTick, setIkTick] = useState(0);
 
@@ -312,11 +291,10 @@ export function useMotion(appContext) {
 		const rebuild = () => {
 			if (!kernelOpen(appContext)) { timer = setTimeout(rebuild, 150); return; }
 			rangePinRebuildRef.current = rangePinSourceStamp;
-			const state = ensureRangePinState(appContext.shared.ikStateRef.current);
-			if (![...state.pins.values()].some(pin => pin.target.space === "object")) return;
+			const state = appContext.shared.ikStateRef.current;
+			if (!state || ![...(state.pins?.values() ?? [])].some(pin => pin.target.space === "object")) return;
 			const live = rebuildObjectPins(appContext);
 			if (!live) return;
-			if (live.reset) Object.assign(state, createIkState());
 			state.keys = decodeMotionKeys(live.keys); state.tracked = new Set(live.tracked);
 			state.pins = decodeRangePins(live.pins); state.pinResiduals = decodeRangePinResiduals(live.pinResiduals);
 		};
@@ -352,15 +330,8 @@ export function useMotion(appContext) {
 		return appContext.storeDomain('motion').clear(appContext.shared.activeChar.id);
 	}
 
-	// Everyone EXCEPT the active character, posed at an absolute frame from
-	// their own session clips and their STORED IK corrections (#77).
-	const poseOtherCastMembers = (frame) => {
-		for (const entry of appContext.shared.characters) {
-			if (entry.id === appContext.shared.activeChar.id || isProxyFigure(entry)) continue;
-			appContext.shared.poseMemberAtFrame(appContext.shared.rigs[entry.id], entry.sessionMotion, appContext.shared.ikStatesRef.current.get(entry.id), frame, IK_CORRECTION_BLEND_FRAMES);
-		}
-	};
-	installPlaybackApplier(appContext, motion, poseOtherCastMembers, ikEvaluate, IK_CORRECTION_BLEND_FRAMES);
+	// Playback moves the playhead; the kernel's view poses every character at it.
+	installPlaybackApplier(appContext);
 
 	function toggleIkMode() {
 		const next = !ikMode;
@@ -378,17 +349,7 @@ export function useMotion(appContext) {
 			// composite is what gets pinned for re-generation. Pause playback
 			// so a running playhead cannot fight the drag.
 			appContext.shared.setTlPlaying(false);
-			// Self-heal the ref after a hot-reload with an older state shape:
-			// a missing `tracked` set would throw on the first drag.
-			if (!appContext.shared.ikStateRef.current.tracked) appContext.shared.ikStateRef.current = createIkState();
-			appContext.shared.ikStateRef.current.chains = ikChains;
-			appContext.shared.ikStateRef.current.fkJoints = ikFkJoints;
-			appContext.shared.ikStateRef.current.rig = appContext.shared.activeRig;
-			// Handles open exactly on the effectors of the CURRENT pose —
-			// non-destructive entry. (The evaluate effect applies the keyed
-			// pose at this frame right after ikMode flips, so re-seating on
-			// frame changes is handled there.)
-			if (ikChains) ikSeedTargets(ikChains, appContext.shared.ikStateRef.current);
+			// The kernel's Pose mode opens its handles on the effectors of the current pose (pose-kernel.js mode).
 			setIkMode(true);
 			appContext.notify(motion
 				? ko("Pose mode — preview the correction, then apply it to the selected motion block", "포즈 모드 — 보정을 미리 본 뒤 선택한 모션 구간에 적용하세요")
@@ -472,7 +433,7 @@ export function useMotion(appContext) {
 	return {
 		...domain,
 		ikMode, ikChains, setIkChains, ikFkJoints, setIkFkJoints, ikFocus, setIkFocus, footSnap, setFootSnap,
-		bodyContact, setBodyContact, autoKey, setAutoKey, IK_CORRECTION_BLEND_FRAMES,
+		bodyContact, setBodyContact, autoKey, setAutoKey,
 		ikTick, setIkTick, committedIkEdits, setCommittedIkEdits, ikEditTool, setIkEditTool, snapshotIkKeys,
 		pendingIkEdit: null, applyPendingIkEdit, cancelPendingIkEdit,
 		rangePinApplySpec: (pin) => {
@@ -483,6 +444,6 @@ export function useMotion(appContext) {
 		motion,
 		advanceFrame, stepFrame,
 		leaveIkMode, clearMotion: () => appContext.bus.run('motion.clear', { characterId: appContext.shared.activeChar.id }), clearMotionNative: clearMotion,
-		poseOtherCastMembers, toggleIkMode, ikSolve, ikDragEnd, ikAddKeyframe, ikDeleteKeyframe, ikMoveKeyframe, ikApplyPoseAsKey, ikPoserWrite,
+		toggleIkMode, ikSolve, ikDragEnd, ikAddKeyframe, ikDeleteKeyframe, ikMoveKeyframe, ikApplyPoseAsKey, ikPoserWrite,
 	};
 }

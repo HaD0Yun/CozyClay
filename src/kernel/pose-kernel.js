@@ -16,6 +16,22 @@ import { timelineKeys } from "./pose-kernel-timeline.js";
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
+// The Body lane's press keys the pose on screen at the frame pressed: the key bar (src/shell/PoseKeyBar.jsx) registers
+// its keyer while Pose mode is on, and the timeline calls it without knowing the motion owner.
+let keyer = null;
+/** fn(frame): key the pose on screen at `frame`. Answers the unregister. */
+export function registerPoseKeyer(fn) {
+	keyer = fn;
+	return () => { if (keyer === fn) keyer = null; };
+}
+/** The Body lane's pointerdown: a left press on the empty track (not on a key or a band) keys there. */
+export function ikLanePress(event, frame) {
+	if (event.button !== 0 || event.target !== event.currentTarget || !keyer) return;
+	event.preventDefault();
+	event.stopPropagation();
+	keyer(frame);
+}
+
 /**
  * Installs Pose mode on the kernel for the viewport session `view` of the viewport module `kernel` (view-wasm.js),
  * over the page's `appContext`. `doc(scene)` hands the viewport session the document the page holds now. Answers the
@@ -273,6 +289,34 @@ export function installPoseKernel({ appContext, kernel, view, doc = null, repain
 		},
 		// the Full-Body lane's + key and key delete (pose-kernel-timeline.js)
 		...timelineKeys({ run, at }),
+		/**
+		 * A fix row's dot (motion/TimelineFixIslands.jsx): `op` "move" or "copy" (`a` from, `b` to), "remove" or "rest"
+		 * (`a` the frame) on `part` of the active character; one kernel transaction (cc-pose bind/fix_rows.rs).
+		 */
+		fixKey(op, part, a, b = null) {
+			const { active, frame } = at();
+			const press = op === "move" || op === "copy" ? { op, part, from: a, to: b } : { op, part, frame: a };
+			return run({ drag: { solves: [], fixMode: fixModeOn(), after: [{ fixKey: press }] }, active, frame });
+		},
+		/** Merge (`part`, or null for every part) of the active character: { merged, left }, as fix-islands.js answered. */
+		mergeFix(part = null) {
+			const { active, frame } = at();
+			const answer = run({ drag: { solves: [], fixMode: fixModeOn(), after: [{ mergeFix: { part } }] }, active, frame });
+			return answer?.receipt?.output?.merged ?? { merged: 0, left: 0 };
+		},
+		/**
+		 * Fill's hand-over (motion/pose-fill.js poseKeysSpec): the authored spec of the active character's keyed frames,
+		 * { spec, frames, keyed }, read on the kernel's rig posed at each one. Edits nothing; a refusal is thrown.
+		 */
+		fillSpec(frameCount) {
+			const { active, frame } = at(), b = bridge();
+			if (!b) throw Object.assign(new Error("The scene kernel is not running in this page."), { code: "TARGET_NOT_READY" });
+			const answer = b.call("pose", { drag: { solves: [], fixMode: fixModeOn(), after: [{ fillSpec: { frameCount } }] }, active, frame });
+			if (answer?.receipt?.ok === false) throw Object.assign(new Error(answer.receipt.message ?? "Fill could not read the keyed frames"), { code: answer.receipt.code });
+			return answer?.receipt?.output?.fillSpec ?? null;
+		},
+		/** The active character's fingers as the kernel's Pose mode rig stands: [{ id, side, name, curl, trackIds }]. */
+		fingerList: () => last?.fingers ?? [],
 		subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
 	};
 	return () => {

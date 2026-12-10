@@ -1,5 +1,5 @@
 import { isProxyFigure } from "./scenes.js";
-import { samplePlacement } from "./motion/placement-keys.js";
+import { samplePlacement } from "./kernel/motion-kernel.js";
 import { proxyHipLift } from "./proxy-figure-shape.js";
 
 // How long a change a pin asks for takes, in seconds: a turn to the pin's heading and a change of posture or height

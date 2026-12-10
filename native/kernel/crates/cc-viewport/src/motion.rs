@@ -1,0 +1,212 @@
+//! The motion reads the page's panels and plain modules make of a character's keys and take, answered by cc-pose's
+//! ports (one synchronous JSON call each; the page's glue is `src/kernel/motion-kernel.js`). They replace the page's
+//! JS modules motion/fix-weight.js, motion/fix-keys.js, motion/placement-keys.js, motion/pose-breakdown.js,
+//! motion/fingers.js (its presets), domains/motion/motion-range-pin-rules.js and the pure half of
+//! domains/motion/take-source.js (tr-ik).
+//!
+//! - `motion.fixParts`: fix-weight.js FIX_PARTS, the body parts a fix row is opened for, in order.
+//! - `motion.islands` { rows, frameCount? }: fix-weight.js islandsOf(rows, frameCount) (frameCount null: Infinity).
+//! - `motion.partKeyFrames` { rows }: fix-weight.js partKeyFrames(rows) as [[part, frames]].
+//! - `motion.partKeys` { rows }: fix-keys.js partKeysOf(rows) as [[part, [{ frame, rest, tracks }]]].
+//! - `motion.convertBandKeys` { rows, last? }: fix-keys.js convertBandKeys(rows, last) (last null: Infinity).
+//! - `motion.placementRows` { ikKeys }: placement-keys.js placementRows(ikKeys).
+//! - `motion.samplePlacement` { rows, frame }: placement-keys.js samplePlacement(rows, frame), or null.
+//! - `motion.breakdownNeighbors` { frames, frame }: pose-breakdown.js breakdownNeighbors, or null.
+//! - `motion.fingerPresets`: fingers.js FINGER_PRESETS.
+//! - `motion.keyframes` { ikKeys }: ik.js ikKeyframes over the decoded keys (motion-intent-codec.js decodeMotionKeys):
+//!   the frames of the readable rows, once each, sorted.
+//! - `motion.sameRangePinPreview` { a, b }: motion-range-pin-rules.js sameRangePinPreview (the draft by value, not by
+//!   identity: the kernel's previews are new objects each time).
+//! - `motion.takeSource.normalize` { value }, `motion.takeSource.saved` { descriptor }: take-source.js
+//!   normalizeTakeSource, savedTakeSource.
+//! - `motion.takeSource.compileRaw` { source }: take-source.js compileTakeSource for a source with a raw track
+//!   (motion-v4/track/literal.js compileRawSource, cc-view's port): the take with its arrays as plain number lists, null
+//!   where the JS answers null, and `{ notRaw: true }` for a source the compileSpec branch compiles (not here).
+use cc_doc::json::Value;
+use cc_pose::m::domains_motion::js;
+use cc_pose::m::domains_motion_motion_range_pin_rules::same_range_pin_preview;
+use cc_pose::m::domains_motion_take_source::{compile_raw_take_source, normalize_take_source, saved_take_source};
+use cc_pose::m::motion_fix_keys::{convert_band_keys, part_keys_of};
+use cc_pose::m::motion_fix_weight::{island_tval, islands_of, part_key_frames, FIX_PARTS};
+use cc_pose::m::motion_fingers::FINGER_PRESETS;
+use cc_pose::m::motion_placement_keys::{placement_rows_json, sample_placement_typed, Placement, PlacementRow};
+use cc_pose::m::motion_pose_breakdown::breakdown_neighbors;
+use cc_pose::trace::TVal;
+
+pub const METHODS: [&str; 14] = [
+	"motion.fixParts",
+	"motion.islands",
+	"motion.partKeyFrames",
+	"motion.partKeys",
+	"motion.convertBandKeys",
+	"motion.placementRows",
+	"motion.samplePlacement",
+	"motion.breakdownNeighbors",
+	"motion.fingerPresets",
+	"motion.keyframes",
+	"motion.sameRangePinPreview",
+	"motion.takeSource.normalize",
+	"motion.takeSource.saved",
+	"motion.takeSource.compileRaw",
+];
+
+/// A JS value as JSON: typed arrays as number lists, undefined fields left out, Maps as their entries.
+fn json(v: &TVal) -> Value {
+	match v {
+		TVal::Undef | TVal::Null => Value::Null,
+		TVal::Bool(b) => Value::Bool(*b),
+		TVal::Num(n) => Value::Num(*n),
+		TVal::Str(s) => Value::Str(s.clone()),
+		TVal::Arr(a) | TVal::Set(a) => Value::Arr(a.iter().map(json).collect()),
+		TVal::Obj(f) => Value::Obj(f.iter().filter(|(_, x)| !matches!(x, TVal::Undef)).map(|(k, x)| (k.clone(), json(x))).collect()),
+		TVal::Typed(_, d) => Value::Arr(d.iter().map(|x| Value::Num(*x)).collect()),
+		TVal::Map(e) => Value::Arr(e.iter().map(|(k, x)| Value::Arr(vec![json(k), json(x)])).collect()),
+		other => js::to_json(other),
+	}
+}
+
+fn param(params: &Value, key: &str) -> TVal {
+	params.get(key).map(js::from_json).unwrap_or(TVal::Undef)
+}
+
+/// A count a caller may leave out (null or absent): Infinity, as the JS's default.
+fn count_or_infinity(params: &Value, key: &str) -> f64 {
+	params.get(key).and_then(Value::as_f64).unwrap_or(f64::INFINITY)
+}
+
+fn num(params: &Value, key: &str) -> Result<f64, String> {
+	params.get(key).and_then(Value::as_f64).ok_or_else(|| format!("{key} must be a number"))
+}
+
+fn placement_value(p: Placement) -> Value {
+	Value::obj(vec![("x", Value::Num(p.x)), ("z", Value::Num(p.z)), ("rot", Value::Num(p.rot))])
+}
+
+/// `[{ frame, x, z, rot }]` as placementRows answers them.
+fn rows_of(v: Option<&Value>) -> Vec<PlacementRow> {
+	let n = |r: &Value, k: &str| r.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
+	v.and_then(Value::as_arr).map(|a| a.iter().map(|r| PlacementRow { frame: n(r, "frame"), at: Placement { x: n(r, "x"), z: n(r, "z"), rot: n(r, "rot") } }).collect()).unwrap_or_default()
+}
+
+/// ikKeyframes(decodeMotionKeys(rows)): a readable row has a finite frame and an object of tracks; a frame is one key.
+pub fn keyframes(rows: &Value) -> Vec<f64> {
+	let mut out: Vec<f64> = Vec::new();
+	for row in rows.as_arr().unwrap_or(&[]) {
+		let frame = row.get("frame").and_then(Value::as_f64).filter(|f| f.is_finite());
+		if let (Some(f), Some(Value::Obj(_))) = (frame, row.get("tracks")) {
+			if !out.contains(&f) {
+				out.push(f);
+			}
+		}
+	}
+	out.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+	out
+}
+
+/// One `motion.*` request, answered as the result value.
+pub fn call(method: &str, params: &Value) -> Result<Value, String> {
+	let nums = |v: &[f64]| Value::Arr(v.iter().map(|x| Value::Num(*x)).collect());
+	match method {
+		"motion.fixParts" => Ok(Value::Arr(FIX_PARTS.iter().map(|p| Value::str(*p)).collect())),
+		"motion.islands" => Ok(Value::Arr(islands_of(&param(params, "rows"), count_or_infinity(params, "frameCount")).iter().map(|i| json(&island_tval(i))).collect())),
+		"motion.partKeyFrames" => Ok(Value::Arr(part_key_frames(&param(params, "rows")).into_iter().map(|(p, f)| Value::Arr(vec![Value::Str(p), nums(&f)])).collect())),
+		"motion.partKeys" => Ok(Value::Arr(
+			part_keys_of(&param(params, "rows"))
+				.into_iter()
+				.map(|(p, dots)| {
+					let dots = dots.iter().map(|d| Value::obj(vec![("frame", json(&d.frame)), ("rest", Value::Bool(d.rest)), ("tracks", Value::Arr(d.tracks.iter().map(|t| Value::str(t)).collect()))])).collect();
+					Value::Arr(vec![Value::Str(p), Value::Arr(dots)])
+				})
+				.collect(),
+		)),
+		"motion.convertBandKeys" => Ok(json(&convert_band_keys(&param(params, "rows"), count_or_infinity(params, "last")))),
+		"motion.placementRows" => {
+			let keys = params.get("ikKeys").cloned().unwrap_or(Value::Arr(Vec::new()));
+			Ok(Value::Arr(placement_rows_json(&keys).into_iter().map(|r| {
+				let Value::Obj(mut f) = placement_value(r.at) else { unreachable!() };
+				f.insert(0, ("frame".to_string(), Value::Num(r.frame)));
+				Value::Obj(f)
+			}).collect()))
+		}
+		"motion.samplePlacement" => Ok(sample_placement_typed(&rows_of(params.get("rows")), num(params, "frame")?).map(placement_value).unwrap_or(Value::Null)),
+		"motion.breakdownNeighbors" => {
+			let frames: Vec<f64> = params.get("frames").and_then(Value::as_arr).map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
+			Ok(breakdown_neighbors(&frames, num(params, "frame")?)
+				.map(|(before, after, weight)| Value::obj(vec![("before", Value::Num(before)), ("after", Value::Num(after)), ("weight", Value::Num(weight))]))
+				.unwrap_or(Value::Null))
+		}
+		"motion.fingerPresets" => Ok(Value::Obj(FINGER_PRESETS.iter().map(|(name, fingers)| (name.to_string(), Value::Obj(fingers.iter().map(|(f, c)| (f.to_string(), Value::Num(*c))).collect()))).collect())),
+		"motion.keyframes" => Ok(nums(&keyframes(params.get("ikKeys").unwrap_or(&Value::Null)))),
+		"motion.sameRangePinPreview" => Ok(json(&same_range_pin_preview(&param(params, "a"), &param(params, "b")))),
+		"motion.takeSource.normalize" => Ok(json(&normalize_take_source(&param(params, "value")))),
+		"motion.takeSource.saved" => Ok(json(&saved_take_source(&param(params, "descriptor")))),
+		"motion.takeSource.compileRaw" => Ok(match compile_raw_take_source(&param(params, "source")) {
+			Some(take) => json(&take),
+			None => Value::obj(vec![("notRaw", Value::Bool(true))]),
+		}),
+		_ => Err(format!("unknown method {method}")),
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn v(s: &str) -> Value {
+		cc_doc::json::parse(s).unwrap()
+	}
+	fn ask(method: &str, params: &str) -> Value {
+		call(method, &v(params)).unwrap()
+	}
+
+	// Expected values from the JS modules' own lines (fix-weight.js, placement-keys.js, pose-breakdown.js, ik.js).
+	#[test]
+	fn fix_rows_read_as_the_js_reads_them() {
+		assert_eq!(ask("motion.fixParts", "{}"), v(r#"["head","torso","leftArm","rightArm","leftLeg","rightLeg","other"]"#));
+		// a pose fix key at 10 between rest keys at 4 and 16: reach 6 each side; frameCount clamps the end
+		let rows = r#"[{"frame":4,"tracks":{"leftHand":{"fix":{"id":"fix-a","kf":true,"rest":true}}}},
+			{"frame":10,"tracks":{"leftHand":{"q":[{"x":0,"y":0,"z":0,"w":1}],"fix":{"id":"fix-a","takeId":"t1","kf":true}},"head":{"q":[{"x":0,"y":0,"z":0,"w":1}]}}},
+			{"frame":16,"tracks":{"leftHand":{"fix":{"id":"fix-a","kf":true,"rest":true}}}}]"#;
+		let islands = ask("motion.islands", &format!(r#"{{"rows":{rows},"frameCount":14}}"#));
+		assert_eq!(islands, v(r#"[{"id":"fix-a","takeId":"t1","frame":10,"before":6,"after":6,"start":4,"end":13,"tracks":["leftHand"]}]"#));
+		let open = ask("motion.islands", &format!(r#"{{"rows":{rows},"frameCount":null}}"#));
+		assert_eq!(open.as_arr().unwrap()[0].get("end").and_then(Value::as_f64), Some(16.0));
+		assert_eq!(ask("motion.partKeyFrames", &format!(r#"{{"rows":{rows}}}"#)), v(r#"[["head",[10]]]"#));
+		assert_eq!(
+			ask("motion.partKeys", &format!(r#"{{"rows":{rows}}}"#)),
+			v(r#"[["leftArm",[{"frame":4,"rest":true,"tracks":["leftHand"]},{"frame":10,"rest":false,"tracks":["leftHand"]},{"frame":16,"rest":true,"tracks":["leftHand"]}]]]"#)
+		);
+		// rows without band keys come back as they are
+		assert_eq!(ask("motion.convertBandKeys", &format!(r#"{{"rows":{rows}}}"#)), v(rows));
+	}
+
+	#[test]
+	fn placement_breakdown_and_keyframes() {
+		let keys = r#"[{"frame":20,"tracks":{"placement":{"p":{"x":2,"y":170,"z":0}}}},{"frame":0,"tracks":{"placement":{"p":{"x":0,"y":-170,"z":4}}}}]"#;
+		let rows = ask("motion.placementRows", &format!(r#"{{"ikKeys":{keys}}}"#));
+		assert_eq!(rows, v(r#"[{"frame":0,"x":0,"z":4,"rot":-170},{"frame":20,"x":2,"z":0,"rot":170}]"#));
+		// half way: the short way round, -170 -> -180
+		let at = ask("motion.samplePlacement", &format!(r#"{{"rows":{},"frame":10}}"#, rows.to_json()));
+		assert_eq!(at, v(r#"{"x":1,"z":2,"rot":-180}"#));
+		assert_eq!(ask("motion.samplePlacement", r#"{"rows":[],"frame":3}"#), Value::Null);
+		assert_eq!(ask("motion.breakdownNeighbors", r#"{"frames":[0,10,30],"frame":15}"#), v(r#"{"before":10,"after":30,"weight":0.25}"#));
+		assert_eq!(ask("motion.breakdownNeighbors", r#"{"frames":[0,10],"frame":10}"#), Value::Null);
+		assert_eq!(ask("motion.keyframes", r#"{"ikKeys":[{"frame":9,"tracks":{}},{"frame":2,"tracks":{}},{"frame":9,"tracks":{}},{"frame":"x","tracks":{}},{"frame":5}]}"#), v("[2,9]"));
+		assert_eq!(ask("motion.fingerPresets", "{}").get("point").and_then(|p| p.get("Middle")).and_then(Value::as_f64), Some(1.0));
+	}
+
+	#[test]
+	fn take_sources_and_previews() {
+		let bad = ask("motion.takeSource.normalize", r#"{"value":{"schema":"other"}}"#);
+		assert_eq!(bad, Value::Null);
+		let src = r#"{"schema":"cozyclay.take.v3","rig":"x-bot-tpose","spec":{"schema":"cozyclay.motion-spec.v1","frames":24},"placement":{"position":[0,0,0],"yaw":0},"takeId":"t9"}"#;
+		let out = ask("motion.takeSource.normalize", &format!(r#"{{"value":{src}}}"#));
+		assert_eq!(out.get("takeId").and_then(Value::as_str), Some("t9"));
+		assert_eq!(out.get("scene"), Some(&v(r#"{"objects":{}}"#)));
+		assert_eq!(ask("motion.takeSource.saved", r#"{"descriptor":{"studioTakeId":"t1"}}"#), Value::Null);
+		assert_eq!(ask("motion.takeSource.compileRaw", &format!(r#"{{"source":{src}}}"#)), v(r#"{"notRaw":true}"#));
+		let p = r#"{"draft":{"id":"p"},"track":"leftFoot","overlapError":"","target":[1,2,3],"conflictFrames":[]}"#;
+		assert_eq!(ask("motion.sameRangePinPreview", &format!(r#"{{"a":{p},"b":{p}}}"#)), Value::Bool(true));
+		assert_eq!(ask("motion.sameRangePinPreview", &format!(r#"{{"a":{p},"b":null}}"#)), Value::Bool(false));
+	}
+}

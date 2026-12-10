@@ -20,7 +20,6 @@ import {
 import * as THREE from "three";
 
 import { restorePlaybackBones, snapshotPlaybackBones } from "./motion/rig-snapshot.js";
-import { playTakeFrame as applyTakeFrame } from "./character-playback.js";
 
 import { aimAt, forwardFrom } from "./controls.jsx";
 import { useCameraPerformance } from "./use-rail-recording.jsx";
@@ -155,16 +154,9 @@ import {
 	applyPose,
 } from "./poses.js";
 import { warmPoseThumbnails } from "./posestudio.jsx";
-import { useFingerEdit } from "./finger-handles.jsx";
 import { STORYBOARD_FONT, storyboardCaption, storyboardLine } from "./shell/storyboard-caption.js";
 
-import {
-	createIkState,
-	ikEvaluate,
-	ikKeyframes,
-	ikSeedTargets,
-	resolveIkRig,
-} from "./motion/ik.js";
+import { ikKeyframes } from "./kernel/motion-kernel.js";
 
 import {
 	Toast,
@@ -276,35 +268,6 @@ const KERNEL_THUMBS = {
 const KERNEL_HOST_STYLE = { position: "relative", width: "100%", height: "100%", overflow: "hidden", pointerEvents: "auto" };
 /** The three.js picture rig's box: never seen and never under the pointer; its captures draw into their own targets. */
 const PICTURE_RIG_STYLE = { position: "fixed", left: 0, top: 0, width: 4, height: 4, opacity: 0, overflow: "hidden", pointerEvents: "none", zIndex: -1 };
-
-/**
- * Pose ONE cast member's rig at an absolute timeline frame: its own clip first,
- * then its own IK correction layer on top. This is the single description of
- * "where is this character at frame N" — the viewport effect, the offscreen
- * recorder and the range-pin bake all go through it, so a body stands exactly
- * where the render would draw it.
- *
- * Pure in the sense that matters here: it takes the rig, the clip and the layer
- * state and writes bones. No React, no refs, no knowledge of who is active — a
- * caller that wants the active character's LIVE editing state passes it, and
- * one that wants a stored layer passes that.
- *
- * A missing rig, a member with no clip and a layer with no keys are all
- * no-ops rather than errors: characters without a take keep their pose.
- */
-function poseMemberAtFrame(rig, clip, ikState, frame, blendFrames = 0, pose = null) {
-	if (!rig) return;
-	if (clip) {
-		const sampled = sampleAt({ frameCount: clip.frames, motion: clip }, null, frame);
-		applyTakeFrame(rig, clip, sampled.motionFrame);
-	} else if (pose) {
-		applyPose(rig, pose);
-		applyHipsOffset(rig, pose.rootY ?? 0);
-	}
-	if (ikState && ikState.keys.size > 0 && ikState.chains && ikState.rig === rig) {
-		ikEvaluate(ikState.chains, ikState, frame, ikState.fkJoints, clip ? blendFrames : 0);
-	}
-}
 
 /** An http(s) asset source as the data URL the import path takes. */
 async function fetchImportSource(url) {
@@ -976,7 +939,6 @@ export default function App() {
 		get look() { return look; },
 		get markSemanticEdit() { return markSemanticEdit; },
 		get motionFullRef() { return motionFullRef; },
-		get poseMemberAtFrame() { return poseMemberAtFrame; },
 		// Pose mode enters from the view the author is looking through (motion.js toggleIkMode).
 		get poserCamRef() { return poserCamRef; }, get editorCamRef() { return editorCamRef; }, get editorLook() { return editorLook; },
 		get poserLook() { return poserLook; },
@@ -1021,17 +983,18 @@ export default function App() {
 	}));
 	const {
 		ikMode, ikChains, setIkChains, ikFkJoints, setIkFkJoints, ikFocus, setIkFocus, footSnap, setFootSnap,
-		bodyContact, setBodyContact, IK_CORRECTION_BLEND_FRAMES,
+		bodyContact, setBodyContact,
 		ikTick, setIkTick, committedIkEdits, setCommittedIkEdits, ikEditTool, setIkEditTool, snapshotIkKeys,
 		pendingIkEdit, applyPendingIkEdit, cancelPendingIkEdit,
 		rangePins, rangePinResiduals, rangePinSelection, setRangePinSelection, rangePinPartPick, setRangePinPartPick, rangePinPreview, previewRangePinDraft, applyRangePinDraft, deleteRangePin,
 		motion,
 		advanceFrame, stepFrame,
-		leaveIkMode, clearMotion, poseOtherCastMembers, toggleIkMode, ikSolve,
+		leaveIkMode, clearMotion, toggleIkMode, ikSolve,
 		ikDragEnd, ikAddKeyframe, autoKey, setAutoKey,
 		ikDeleteKeyframe, ikMoveKeyframe, ikApplyPoseAsKey,
 	} = motionDomain;
-	const { handFingers, fingerEditing, setFingerEdit } = useFingerEdit(ikFocus, ikFkJoints);
+	// Fingertip editing: a mode of the focused hand, on only while a hand is focused (its fingers: the kernel's Pose mode)
+	const [fingerEdit, setFingerEdit] = useState(false);
 	const [partColoursEnabled, setPartColoursEnabled] = useState(false);
 	const [partColoursMode, setPartColoursMode] = useState("shaded");
 
@@ -1094,6 +1057,11 @@ export default function App() {
 		globalThis.__cozyclayKernelView?.pose?.({ on: Boolean(ikMode), active: activeChar?.id ?? null, frame: tlFrame });
 	}, [ikMode, activeChar?.id, tlFrame]);
 	const kernelPose = appContext.poseKernel ?? null;
+	// the focused hand's fingers as the kernel's Pose mode rig stands ({ id, side, name, curl, trackIds })
+	const handFocus = kernelPose?.state()?.focus ?? ikFocus;
+	const handSide = handFocus === "leftHand" ? "Left" : handFocus === "rightHand" ? "Right" : null;
+	const handFingers = handSide && kernelPose ? kernelPose.fingerList().filter(finger => finger.side === handSide) : [];
+	const fingerEditing = fingerEdit && handFingers.length > 0;
 	const shownPendingIkEdit = kernelPose ? kernelPose.pending() : pendingIkEdit;
 	const applyShownPendingIkEdit = kernelPose ? () => kernelPose.applyPending() : applyPendingIkEdit;
 	const cancelShownPendingIkEdit = kernelPose ? () => kernelPose.cancelPending() : cancelPendingIkEdit;
@@ -1317,13 +1285,15 @@ export default function App() {
 
 	const ikBodyDragRef = useRef(false); // true while a body drag is active
 
-	const ikStateRef = useRef(createIkState());
+	// The active layer's IK state (domains/motion.js projects it): its decoded keys and pins, for the readers that pose
+	// their own rig (the agent's motion measures, Send fixes).
+	const ikStateRef = useRef({ keys: new Map(), tracked: new Set(), pins: new Map(), pinResiduals: new Map() });
 
-	// Sorted full-body key frames for the timeline markers. Derived from the
-	// ref state; ikTick re-derives after every key add/remove.
-	const ikFrames = useMemo(() => ikKeyframes(ikStateRef.current),
+	// Sorted full-body key frames for the timeline markers, from the active layer's saved keys (the kernel reads
+	// them); ikTick re-derives after every key add/remove.
+	const ikFrames = useMemo(() => ikKeyframes(motionDomain.layer(activeChar.id).ikKeys),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[ikTick]);
+		[ikTick, activeChar.id]);
 
 	 
 
@@ -3352,19 +3322,6 @@ export default function App() {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
-	// Drive every cast member from ITS OWN clip on the shared playhead. The
-	// active character's buffer motion and the stored session motions of the
-	// others all advance together; characters without a clip keep their pose.
-	// Without the inactive pass a focus switch silently reverted everyone else
-	// to their uncorrected take.
-	useEffect(() => {
-		// The ACTIVE member's clip only: its own corrections are applied by the
-		// evaluate effect below, after its editing state settles.
-		if (activeCapabilities.rig) poseMemberAtFrame(rigs[activeChar.id], motion, null, tlFrame);
-		poseOtherCastMembers(tlFrame);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [characters, activeChar.id, motion, rigs, tlFrame, ikTick]);
-
 	// The shared timeline spans the longest CURRENT content on the production
 	// clock. Recomputing both directions matters: deleting a character or
 	// shortening its take must pull the end back in instead of leaving the
@@ -3373,62 +3330,15 @@ export default function App() {
 
 	/* ------------------------------ IK logic ------------------------------ */
 
-	// Resolve the IK rig (chains + FK swing joints) whenever the ACTIVE
-	// character's rig (re)loads. A rig missing any bone resolves to null and
-	// IK mode stays unavailable.
+	// Whether the ACTIVE character can be posed with IK: the kernel's Pose mode resolves its rig from the document
+	// (src/kernel/pose-kernel.js) and refuses, with its reason, a rig missing a bone. `ikChains` is that flag (the
+	// panels read it as "IK ready"); nothing here poses a rig.
 	useEffect(() => {
-		const resolved = activeCapabilities.ik ? resolveIkRig(activeRig) : null;
-		const chains = resolved ? resolved.chains : null;
-		setIkChains(chains);
-		setIkFkJoints(resolved ? resolved.fkJoints : null);
-		ikStateRef.current.chains = chains;
-		// Cached on the state so this character's corrections stay evaluable
-		// after a focus switch (#77) — the playback and export loops read them.
-		ikStateRef.current.fkJoints = resolved ? resolved.fkJoints : null;
-		ikStateRef.current.rig = chains ? activeRig : null;
-		if (!chains) leaveIkMode();
-	}, [activeRig, activeCapabilities.ik]);
-
-	// Keyed-pose playback: the IK layer's keyed bone rotations apply at the
-	// current frame whether or not IK edit mode is on — IK-authored keys are
-	// the source of truth (the user designs first/end keys and motion3 in-
-	// betweens them), so scrubbing/playing with IK OFF must still show them.
-	// With a motion loaded the clip is the base layer: this effect runs
-	// AFTER the motion-apply effect above (definition order), so the keys
-	// override the generated pose exactly where corrections were authored —
-	// and ONLY there: the blend window eases each correction back to the
-	// clip outside its keyed range, so keying frame 39 alone no longer
-	// stomps every earlier frame. Skipped while the pose studio is open (FK
-	// edits there would be stomped). With no keys at all and IK off there is
-	// nothing to apply — pure FK posing / pure motion playback stays
-	// untouched.
-	useEffect(() => {
-		// On a selection switch this runs once before the resolve effect's
-		// setIkChains lands: the chains still pose the previous character.
-		if (!ikChains || !activeRig || posing || ikChains.values().next().value?.rig !== activeRig) return;
-		// Preview changes may re-run this effect without a playhead change.
-		// Always re-establish the motion base before adding a correction.
-		if (motion) poseMemberAtFrame(activeRig, motion, null, tlFrame);
-		const layer = pendingIkEdit?.characterId === activeChar.id ? pendingIkEdit.candidate : ikStateRef.current;
-		if (ikMode || layer.keys.size > 0) {
-			ikEvaluate(ikChains, layer, tlFrame, ikFkJoints, motion ? IK_CORRECTION_BLEND_FRAMES : 0);
-		}
-	}, [ikMode, ikChains, activeRig, motion, posing, tlFrame, ikTick, ikFkJoints, pendingIkEdit, activeChar.id]);
-
-	// Re-seat the handles on the keyed pose when the FRAME changes with IK
-	// on — scrubbing to frame 39 shows that frame's interpolated pose AND
-	// places the handles on its effectors, ready to edit into a new key.
-	// Deliberately NOT in the evaluate effect above: a gizmo axis drag can
-	// leave the target offset from the effector on purpose, and re-seeding
-	// after every bake would wipe that relationship mid-workflow.
-	const ikPrevFrameRef = useRef(tlFrame);
-	useEffect(() => {
-		const frameChanged = ikPrevFrameRef.current !== tlFrame;
-		ikPrevFrameRef.current = tlFrame;
-		if (!ikMode || !ikChains || !activeRig || posing || ikChains.values().next().value?.rig !== activeRig) return;
-		if (!frameChanged) return; // pure toggle-on: evaluate already ran
-		ikSeedTargets(ikChains, ikStateRef.current);
-	}, [ikMode, ikChains, activeRig, motion, posing, tlFrame, ikTick, ikFkJoints]);
+		const ready = activeCapabilities.ik ? true : null;
+		setIkChains(ready);
+		setIkFkJoints(null);
+		if (!ready) leaveIkMode();
+	}, [activeCapabilities.ik]);
 
 	// QA hook: lets headless visual checks read the live rig/motion state
 	// (test/motion3/qa-motion3-*-browser.mjs). Harmless in normal use.
@@ -3438,15 +3348,11 @@ export default function App() {
 			runStudioAction: (id, args) => runStudioAction(id, args, true), setFrame: setTlFrame, setPlaying: setTlPlaying,
 			// lowvis QA: any clip of public/lowvis/clips/pi by name, installed as Studio scene content
 			showLowvisClip: async (name) => { const clip = await loadLowvisClip(name); if (clip) await showLowvis({ name, clip }); return Boolean(clip); },
-			rigA: activeRig, motion, tlFrame, frameCount: tlFrameCount, playing: tlPlaying, ikMode, ikChains, ikFocus, contactRadii: ikChains?.values().next().value?.contactRadii ?? null, ik: ikStateRef.current,
+			rigA: activeRig, motion, tlFrame, frameCount: tlFrameCount, playing: tlPlaying, ikMode, ikChains, ikFocus, ik: ikStateRef.current,
 			rangePins, rangePinResiduals,
 			rangePinApplySpec: motionDomain.rangePinApplySpec,
-			rangePinEffector: (track) => {
-				const chain = ikChains?.get(track), bone = chain?.bones?.[2];
-				if (!bone) return null;
-				const point = new THREE.Vector3(); bone.getWorldPosition(point);
-				return point.toArray();
-			},
+			// a limb's effector where the kernel's Pose mode shows its handle (world space), or null outside Pose mode
+			rangePinEffector: (track) => appContext.poseKernel?.state()?.controls?.find(control => control.id === track)?.world ?? null,
 			committedIkEdits, waypoints, rigs, characters, // rigs/characters: every cast member (QA reads a second rig)
 			// Scene props as the stage sees them, for QA that places a box and
 			// waits for its transform to land before fitting to it.
@@ -3535,10 +3441,9 @@ export default function App() {
 			// QA-only IK drag seam: resolves the same production solve/end path as
 			// the viewport manipulator, with a deterministic world-space offset.
 			ikPreviewApply: (track = "leftHand", offset = { x: 0.02, y: 0, z: 0 }) => {
-				const chain = ikChains?.get(track), bone = chain?.bones?.[2];
-				if (!bone) return false;
-				const target = bone.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(offset.x ?? 0, offset.y ?? 0, offset.z ?? 0));
-				ikSolve("chain", track, target);
+				const at = appContext.poseKernel?.state()?.controls?.find(control => control.id === track)?.world;
+				if (!at) return false;
+				ikSolve("chain", track, { x: at[0] + (offset.x ?? 0), y: at[1] + (offset.y ?? 0), z: at[2] + (offset.z ?? 0) });
 				ikDragEnd();
 				return true;
 			},

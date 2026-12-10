@@ -11,7 +11,9 @@ import { frameChannels, XBOT_HIPMID } from "../../src/motion3/bricks/forward.js"
 import { somaPose } from "../../src/motion3/bricks/reverse.js";
 import { SOMA_JOINTS, SID, toSomaPoint, toCozyPoint } from "../../src/motion3/bricks/soma.js";
 import { fillSource } from "../../src/commands/motion3-fill.js";
-import { placementRows, samplePlacement, placementTrackKey } from "../../src/motion/placement-keys.js";
+import { placementRows, samplePlacement } from "../../src/kernel/motion-kernel.js";
+// the track key character.setIkKey takes for a placement ({ p: { x, y: rot, z } })
+const placementTrackKey = ({ x, z, rot }) => ({ p: { x, y: rot, z } });
 import { authoredFrames } from "../../src/motion3/bricks/authored-keys.js";
 import { gapCheck, pinHands } from "../../src/motion3/bricks/fill.js";
 import { spanReason } from "../../src/motion3/bricks/fill-spans.js";

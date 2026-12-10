@@ -9,7 +9,7 @@ import { bakeTake } from "../../src/motion3/take.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { peopleOf, personJoint } from "../../src/motion3/people.js";
-import { takeSource, normalizeTakeSource, compileTakeSource } from "../../src/domains/motion/take-source.js";
+import { takeSource, compileTakeSource } from "../../src/domains/motion/take-source.js"; import { normalizeTakeSource } from "../../src/kernel/motion-kernel.js";
 import { takeHash } from "./fixtures/take-hash.mjs";
 
 let failures = 0;

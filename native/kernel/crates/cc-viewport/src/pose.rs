@@ -382,7 +382,28 @@ fn state(mode: &PoseMode, view: &View) -> Value {
 		("refused", mode.refused().cloned().unwrap_or(Value::Null)),
 		("controls", Value::Arr(controls)),
 		("targets", Value::Obj(mode.targets().iter().map(|(k, p)| (k.clone(), Value::Arr(p.iter().map(|x| Value::Num(*x)).collect()))).collect())),
+		// the active character's fingers as the live rig stands (finger panel; motion/fingers.js fingersOf, fingerCurl)
+		("fingers", fingers_value(mode.setup().active.as_deref())),
 	])
+}
+
+/// The fingers of character `active`'s live rig: `[{ id, side, name, curl, trackIds }]` (none without a live rig).
+fn fingers_value(active: Option<&str>) -> Value {
+	let Some(id) = active else { return Value::Arr(Vec::new()) };
+	Value::Arr(
+		cc_pose::bind::rigs::finger_curls(id)
+			.into_iter()
+			.map(|f| {
+				Value::obj(vec![
+					("id", Value::Str(f.id)),
+					("side", Value::Str(f.side)),
+					("name", Value::Str(f.name)),
+					("curl", Value::Num(f.curl)),
+					("trackIds", Value::Arr(f.track_ids.iter().map(|t| Value::str(t)).collect())),
+				])
+			})
+			.collect(),
+	)
 }
 
 fn with_pose<T>(name: &str, f: impl FnOnce(&mut ViewPose) -> T) -> Result<T, String> {

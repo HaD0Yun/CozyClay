@@ -659,3 +659,34 @@ Not measured against the JS page in this round.
   page's history answers undo, the kernel history is kept whole, a pose edit is one composed page entry). On this tree
   alone, Cmd+Z after either edit leaves it in place on some documents (the viewport session's own history step and the
   journal restart, both that lane's causes). Not measured against the JS page in this round.
+
+## tr-ik (round 024h): the fix rows, Merge, Fill's hand-over and the panels' key reads on the kernel (2026-12-10)
+
+Translated by reading the JS (no recording, no replay; the owner's order of 2026-12-10). Linux x86_64, cargo 1.96.
+
+- cc-pose `bind/fix_rows.rs` (`FixPress`): presses in the `pose` method's drag form. `{ fixKey: { op, part, ... } }`
+  runs domains/motion/fix-islands.js `moveFixKey` ("move", "copy": `from`, `to`), `removeFixKey` and `addRestKey`
+  ("remove", "rest": `frame`) through the host bakeFixIsland already used (`bind/drag.rs with_fix_host`); no Pose mode
+  needed. `{ mergeFix: { part } }` is `mergeFixKeys`, ported here (it was not): the part's fix keys alone in a scratch
+  map, the live rig posed at every frame they reach (`pose_rig_at`, fixView "fixed"), the moved bones and hips
+  (Float32 as the JS stores them) written as a source-frame patch (`motion3_take_baked::source_patch`) onto the take and
+  the full take, the keys cleared, one undo entry; the receipt's `output.merged` is `{ merged, left }`.
+  `{ fillSpec: { frameCount } }` is PoseKeyBar's `poseKeysSpec` (motion/pose-fill.js, `m::motion_pose_fill`) on the
+  live rig posed at each keyed frame (the rig put back after); `output.fillSpec` is `{ spec, frames, keyed }`. Merge
+  and Fill open Pose mode. Hooked as `bind/rest.rs Control::Fix`; `bind/session.rs` adds the presses' answers to the
+  receipt's output.
+- cc-pose `bind/rigs.rs finger_curls`: the fingers of a live rig with `fingerCurl`; cc-viewport `pose.rs` answers them
+  in Pose mode's state (`fingers: [{ id, side, name, curl, trackIds }]`).
+- cc-viewport `motion.rs`: `motion.*` methods over the existing ports (fix-weight.js FIX_PARTS, islandsOf,
+  partKeyFrames; fix-keys.js partKeysOf, convertBandKeys; placement-keys.js placementRows, samplePlacement;
+  pose-breakdown.js breakdownNeighbors; fingers.js FINGER_PRESETS; ik.js ikKeyframes over decoded rows;
+  motion-range-pin-rules.js sameRangePinPreview; take-source.js normalizeTakeSource, savedTakeSource and the raw-track
+  compile). Page glue `src/kernel/motion-kernel.js` (synchronous, the viewport module rig-kernel.js loads).
+- Page: the fix rows (TimelineFixIslands.jsx), Fix tools (FixTools.jsx), the key bar (PoseKeyBar.jsx: Breakdown,
+  Fill, the Body lane's keyer now in pose-kernel.js), the finger panel (FingerPanel.jsx, pose-controls.js, App.jsx's
+  focused hand) read and edit on the kernel. The motion domain and App.jsx pose no three.js rig any more (no
+  resolveIkRig, ikEvaluate, ikSeedTargets, playTakeFrame, poseMemberAtFrame, rig undo images); the IK state a layer
+  keeps is its decoded keys and pins, for the JS readers that pose their own rig (the agent's motion measures, Send
+  fixes). `ikChains` is a flag: the active character's capabilities allow IK.
+- Unit tests: `cc-pose bind::fix_rows::tests` (presses, Merge's pose count), `cc-viewport motion::tests` (fix rows,
+  placement, Breakdown, key frames, presets, take sources, previews), expected values from the JS functions' lines.

@@ -4,14 +4,15 @@ import * as THREE from 'three';
 import { motionFixture } from './motion-fixture.mjs';
 import { DEFAULT_POSE } from '../../src/poses.js';
 import { fingerCurl, fingerTip, solveFingerCurl } from '../../src/motion/fingers.js';
-import { createIkState, ikBakeKeyframe } from '../../src/motion/ik.js';
-import { encodeMotionKeys } from '../../src/domains/motion/motion-intent-codec.js';
+import { resolveIkRig } from '../../src/motion/ik.js';
 const at = bone => bone.getWorldPosition(new THREE.Vector3());
 function setup() {
   const f = motionFixture();
   f.motion.load([{ id: 'actor-a', take: null }]);
   const hook = f.renderMotion();
-  return { f, hook, state: f.scope.ikStateRef.current };
+  // the fingers of the rig itself: the page's motion owner poses no rig any more (the finger panel reads and bends the
+  // kernel's Pose mode rig); motion/fingers.js stays for motion/ik.js
+  return { f, hook, state: resolveIkRig(f.rigs['actor-a']) };
 }
 test('fingers: both hands resolve five fingers, each bone an FK joint track', () => {
   const { f, state } = setup();
@@ -30,28 +31,8 @@ test('fingers: a curl bends toward the palm and reads back', () => {
     assert.ok(fingerTip(finger).sub(tip0).dot(palmSide) > 0, 'the tip moves to the thumb side of the knuckles');
   } finally { f.dispose(); }
 });
-test('fingers: clearing the IK keys or resetting the pose straightens a keyed finger', () => {
-  for (const reset of ['clearIkKeys', 'setPose']) {
-    const { f, hook } = setup();
-    try {
-      if (reset === 'setPose') f.run('character.setPose', { characterId: 'actor-a', pose: { ...DEFAULT_POSE, id: 'arms-up', label: 'Arms up', bones: { lArm: [0.4, 0, 0] } } });
-      // a keyed finger (the finger panel's bend runs on the kernel's Pose mode; here the bend and its key are made directly)
-      const finger = f.scope.ikStateRef.current.fingers.get('leftIndex');
-      solveFingerCurl(finger, 1);
-      for (const id of finger.trackIds) f.scope.ikStateRef.current.tracked.add(id);
-      // the bake the timeline's + key makes (now the kernel's, cc-pose ikAddKeyframe): the tracked parts at frame 0
-      const live = f.scope.ikStateRef.current, scratch = { ...createIkState(), tracked: new Set(live.tracked) };
-      ikBakeKeyframe(live.chains, scratch, 0, live.fkJoints);
-      f.run('character.setIkKey', { characterId: 'actor-a', frame: 0, tracks: encodeMotionKeys(scratch.keys)[0].tracks });
-      assert.ok(hook.layer('actor-a').ikKeys.length > 0, reset + ': keyed');
-      assert.ok(fingerCurl(f.scope.ikStateRef.current.fingers.get('leftIndex')) > 0.99);
-      if (reset === 'clearIkKeys') f.run('character.clearIkKeys', { characterId: 'actor-a' });
-      else f.run('character.setPose', { characterId: 'actor-a', pose: DEFAULT_POSE, clearMotion: true });
-      assert.equal(hook.layer('actor-a').ikKeys.length, 0, reset);
-      assert.ok(fingerCurl(f.scope.ikStateRef.current.fingers.get('leftIndex')) < 1e-6, reset + ': the finger is straight again');
-    } finally { f.dispose(); }
-  }
-});
+// A keyed finger straightened by clearing the IK keys or resetting the pose: the kernel poses the rig from the document
+// (cc-pose domains_motion_pose_keys.rs pose_rig rests the fingers before the keys); the page's rig is not posed.
 test('fingers: setting the curl a finger reads keeps its shape, off-hinge turns included', () => {
   const { f, state } = setup();
   try {

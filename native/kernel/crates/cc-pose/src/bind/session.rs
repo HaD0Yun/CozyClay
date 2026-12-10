@@ -526,7 +526,7 @@ impl Drag {
 				(_, Some(w)) => after.push(After::Breakdown(w)),
 				_ => match super::rest::Control::from_value(a) {
 					Some(c) => after.push(After::Control(c)),
-					None => return Err(format!("after[{i}] is \"key\", {{ breakdown: weight }}, {{ rangePin: draft }}, {{ rangePinPreview: draft }}, {{ removePin: id }}, {{ moveKey: [from, to] }}, {{ addKey: true }} or {{ deleteKey: frame }}")),
+					None => return Err(format!("after[{i}] is \"key\", {{ breakdown: weight }}, {{ rangePin: draft }}, {{ rangePinPreview: draft }}, {{ removePin: id }}, {{ moveKey: [from, to] }}, {{ addKey: true }}, {{ deleteKey: frame }}, {{ fixKey: {{ op, part, ... }} }}, {{ mergeFix: {{ part }} }} or {{ fillSpec: {{ frameCount }} }}")),
 				},
 			}
 		}
@@ -783,7 +783,10 @@ impl Editor {
 		// the range pin panel's preview and selection as the controller holds them (pose-rest)
 		let preview = js::to_json(&self.m.ctl.range_pin_preview);
 		let selection = self.m.ctl.range_pin_selection.as_deref().map(Value::str).unwrap_or(Value::Null);
-		let receipt = Value::obj(vec![("ok", Value::Bool(true)), ("code", Value::Null), ("message", Value::Null), ("output", Value::obj(vec![("pending", Value::Bool(pending)), ("range", range), ("told", told), ("rangePinPreview", preview), ("rangePinSelection", selection)]))]);
+		let mut output = vec![("pending", Value::Bool(pending)), ("range", range), ("told", told), ("rangePinPreview", preview), ("rangePinSelection", selection)];
+		// what a fix row press answered: Merge's counts, Fill's spec (tr-ik)
+		output.extend(super::fix_rows::take_output());
+		let receipt = Value::obj(vec![("ok", Value::Bool(true)), ("code", Value::Null), ("message", Value::Null), ("output", Value::obj(output))]);
 		if Arc::ptr_eq(&self.before, &after) && !timeline.changed {
 			return Outcome { receipt, root: None, changed: Vec::new() };
 		}
@@ -795,6 +798,8 @@ impl Editor {
 /// Runs one Pose mode drag on the project document `root`: Pose mode opened on the active character at the
 /// playhead, every solve through the motion domain, then the drag's end and Apply range when asked (`Editor`).
 pub fn run_drag(root: &Value, drag: &Drag, opts: &RunOptions) -> Outcome {
+	// a refused run before this one left no answer behind
+	super::fix_rows::take_output();
 	let mut editor = match Editor::open_as(root, opts, drag.fix_mode, &drag.targets, drag.opens_pose_mode()) {
 		Ok(e) => e,
 		Err(receipt) => return Outcome { receipt, root: None, changed: Vec::new() },

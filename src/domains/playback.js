@@ -1,16 +1,11 @@
 import { advancePlaybackFrame, registerPlaybackFrameApplier } from "../motion/playback-frame-store.js";
 
-function createPlaybackApplier(appContext, motion, poseOtherCastMembers, ikEvaluate, blendFrames) {
+// The playhead of a playing timeline: the kernel's view poses every character at it from the document.
+function createPlaybackApplier(appContext) {
 	return (frame) => {
 		appContext.shared.tlFrameRef.current = frame;
 		appContext.shared.propFrameRef.current = frame;
 		appContext.patchTimeline({ currentFrame: frame });
-		if (appContext.shared.activeRig) appContext.shared.poseMemberAtFrame(appContext.shared.activeRig, motion, null, frame);
-		poseOtherCastMembers(frame);
-		const state = appContext.shared.ikStateRef.current;
-		if (!appContext.shared.posing && state?.chains && (appContext.shared.ikMode || state.keys.size > 0)) {
-			ikEvaluate(state.chains, state, frame, state.fkJoints, motion ? blendFrames : 0);
-		}
 	};
 }
 

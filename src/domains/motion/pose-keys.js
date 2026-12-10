@@ -6,7 +6,7 @@ import { ikEvaluate, resolveIkRig } from "../../motion/ik.js";
 import { playTakeFrame as applyTakeFrame } from "../../character-playback.js";
 import { DEFAULT_POSE, restoreBindPositions, applyPose, applyHipsOffset } from "../../poses.js";
 import { restFingers } from "../../motion/fingers.js";
-import { PLACEMENT_TRACK } from "../../motion/placement-keys.js";
+import { PLACEMENT_TRACK } from "../../kernel/motion-kernel.js";
 
 /** ports: { appContext, rigFor(id), visibleMotion(id), editKeys(id, mutate) }. */
 export function createPoseKeys({ appContext, rigFor, visibleMotion, editKeys }) {
