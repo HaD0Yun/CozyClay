@@ -119,7 +119,6 @@ import ProjectBrowser, { ProjectNameDialog } from "./project-browser.jsx";
 import { usePoseEntry } from "./pose-entry.js";
 import { noteDeleteUndone, notePanelToggled } from "./studio-telemetry.js";
 import UseCaseQuestion from "./use-case-question.jsx";
-import { useHeldObjectEdit } from "./held-object-edit.jsx";
 
 import {
 	SaveBlockedDialog,
@@ -1840,10 +1839,10 @@ export default function App() {
 	// the export overwrites it per captured frame and restores nothing, which
 	// is correct — the next render puts it back.
 	propFrameRef.current = tlFrame;
-	// A held object's gizmo drag edits its motion; its live preview rides the take tracks (held-object-edit.jsx).
-	const heldEdit = useHeldObjectEdit({ selected: selectedSceneObject, objects: sceneObjects, tracks: objectTracksOf(appContext.storeDomain("motion"), appContext.live.characters), frame: tlFrame, frameCount: tlFrameCount, fps: tlFps, motion: appContext.storeDomain("motion"), run: runStudioAction });
+	// The object tracks the installed takes bake (motion3/object-tracks.js). A held object's gizmo and trail are the
+	// kernel view's (cc-view handles/held_object_edit.rs).
 	// Routed records and everything grouped under them (object-travel.js).
-	const objectTracks = heldEdit.tracks, animatedSceneObjects = useMemo(
+	const objectTracks = objectTracksOf(appContext.storeDomain("motion"), appContext.live.characters), animatedSceneObjects = useMemo(
 		() => sceneObjectsAt(sceneObjects, tlFrame, { frameCount: tlFrameCount, fps: tlFps, objectTracks }),
 		[sceneObjects, tlFrame, tlFrameCount, tlFps, objectTracks],
 	);
@@ -3962,6 +3961,8 @@ export default function App() {
 	useHostStageVideo(() => ({ ready: kernelShotReady(), busy: Boolean(recRef.current) || hostStagePicturesBusy(), project: projectHandleRef.current?.hostToken ?? null, shots, fps: TIMELINE_FPS, lastFrame: currentRecordFrameCount() - 1, size: shotOutput, focalAt: hostFocalAt, renderVideo: renderHostVideo }));
 	appContext.updatePorts({
 		read: readStudioState, revision: sceneRevisionRef, bounds: studioBounds, commit: commitStudioDraft,
+		// verify_result's motion check of an installed take, on the viewport kernel's private rigs (cc-measure physics.rs)
+		verifyTake: (check) => measureKernel("measure.verifyTake", { ...check, look: FIGURE ?? "block" }),
 		operate: operateStudio, undo: () => stepStudioHistory(false), redo: () => stepStudioHistory(true),
 		sampleStateAt: sampleStudioStateAt,
 		history: redo => appContext.historyEntry(redo), finishHistoryGesture: finishStudioHistoryGesture,

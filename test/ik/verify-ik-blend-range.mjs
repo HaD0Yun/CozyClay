@@ -4,7 +4,7 @@ import { encodeMotionKeys, decodeMotionKeys } from "../../src/domains/motion/mot
 // a key entry in the JSON form character.setIkKey takes and the motion store saves, and back (the page's codec)
 const ikKeyJson = (entry) => encodeMotionKeys(new Map([[0, entry]]))[0].tracks;
 const ikTrackKeyFromJson = (key) => decodeMotionKeys([{ frame: 0, tracks: { key } }]).get(0).get("key");
-import { copyPhysicsKeys } from "../../src/motion/physics-review.js";
+import { copyMotionKeys } from "../../src/domains/motion/motion-intent-codec.js";
 import { studioActionDeclaration } from "../../src/studio-actions.js";
 import { validateStudioSchema } from "../../src/studio-agent-protocol.js";
 
@@ -182,8 +182,8 @@ function legacyWeight(keys, trackId, frame, blendWindow) {
 	check("(d) setIkKey key keeps blend", back.blend === 18);
 	check("(d) setIkKey key without blend stays without", !("blend" in hips));
 	check("(d) rotations round-trip", back.q.every((value, i) => value.angleTo(entry.get("rightHand").q[i]) < 1e-6));
-	const copied = copyPhysicsKeys(new Map([[100, new Map([["rightHand", back], ["hips", hips]])]]));
-	check("(d) undo snapshot (copyPhysicsKeys) keeps blend", copied.get(100).get("rightHand").blend === 18 && !("blend" in copied.get(100).get("hips")));
+	const copied = copyMotionKeys(new Map([[100, new Map([["rightHand", back], ["hips", hips]])]]));
+	check("(d) undo snapshot (copyMotionKeys) keeps blend", copied.get(100).get("rightHand").blend === 18 && !("blend" in copied.get(100).get("hips")));
 	for (const bad of [0, 241, 2.5, -3]) {
 		let refused = false;
 		try { validateStudioSchema(setIkKey, { ...args, tracks: { rightHand: { ...tracks.rightHand, blend: bad } } }); } catch (error) { refused = error?.code === "INVALID_ARGUMENT"; }
@@ -206,7 +206,7 @@ function legacyWeight(keys, trackId, frame, blendWindow) {
 	const args = validateStudioSchema(studioActionDeclaration("character.setIkKey").input, { characterId: "char-a", frame: 10, tracks });
 	const back = ikTrackKeyFromJson(args.tracks.leftHand);
 	check("range metadata survives action JSON validation and decoding", back.correctionRange.start === 10 && back.correctionRange.end === 70);
-	const copied = copyPhysicsKeys(keys);
+	const copied = copyMotionKeys(keys);
 	copied.get(10).get("leftHand").correctionRange.start = 99;
 	check("undo range metadata is an independent copy", keys.get(10).get("leftHand").correctionRange.start === 10);
 }

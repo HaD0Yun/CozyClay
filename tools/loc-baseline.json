@@ -30,8 +30,6 @@
 	"src/live-control.js": 331,
 	"src/matte-editor.js": 486,
 	"src/matte.js": 472,
-	"src/motion/collision-blockers.js": 272,
-	"src/motion/fix-collisions.js": 748,
 	"src/motion/ik.js": 1089,
 	"src/motion/timeline.jsx": 2053,
 	"src/object-path.js": 410,

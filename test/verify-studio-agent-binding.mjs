@@ -8,7 +8,6 @@ import { buildRigModel } from '../src/rig-model.js';
 import * as protocol from '../src/studio-agent-protocol.js';
 import * as context from '../src/studio-agent-context.js';
 import * as commands from '../src/studio-agent-commands.js';
-import * as studioMotion from '../src/studio-agent-motion.js';
 import { createSceneHistoryStore } from '../src/document-store.js';
 import { createObjectsDomain, createMotionDomain, mountHistoryCast } from './bus/history-owners.mjs';
 import { createStageDomain } from '../src/domains/stage.js';
@@ -22,7 +21,7 @@ import { FIGURE, bodyScale, lookBody } from '../src/lowvis/studio/figure.js';
 import { railFollowForNewGeometry } from '../src/camera-rail-schedule.js';
 import * as objects from '../src/scene-objects.js';
 import * as ik from '../src/motion/ik.js';
-import { copyPhysicsKeys, physicsKeyStamp } from '../src/motion/physics-review.js';
+import { copyMotionKeys } from '../src/domains/motion/motion-intent-codec.js';
 import * as playback from '../src/motion3/playback.js';
 import * as rigSnapshot from '../src/motion/rig-snapshot.js';
 import { compileTakeSource } from '../src/domains/motion/take-source.js';
@@ -117,7 +116,7 @@ function fixture(options={}) {
   cameraMove:'Static / locked-off',customMove:'',hasCharSheet:false,hasEnvSheet:false,partColoursEnabled:false,shotAspectKey:'16:9',shotOutput:{label:'16:9',width:1920,height:1080},characters:chars,
   captureFramingPng:framing=>{captures.push(framing);return `data:image/png;base64,${btoa(JSON.stringify(framing.pos))}`;},captureRef:ref(null),bufferToPng:()=>null,
   navigator:{clipboard:{writeText:async text=>{clipboard.push(text);}}}};
- const scope={THREE,cloneSkeleton,FIGURE,createCommandBus,studioBusy,HISTORY_LIMIT,characterRowId,...characterKind,...characterNames,isProxyFigure,placementAt,...protocol,...context,...commands,...objects,...ik,...playback,...rigSnapshot,verifyInstalledTake:studioMotion.verifyInstalledTake,copyPhysicsKeys,physicsKeyStamp,sampleAt,shotAtFrame,focalMmToFov,fovToFocalMm,objectTransformAt,aimAt,forwardFrom,
+ const scope={THREE,cloneSkeleton,FIGURE,createCommandBus,studioBusy,HISTORY_LIMIT,characterRowId,...characterKind,...characterNames,isProxyFigure,placementAt,...protocol,...context,...commands,...objects,...ik,...playback,...rigSnapshot,copyMotionKeys,sampleAt,shotAtFrame,focalMmToFov,fovToFocalMm,objectTransformAt,aimAt,forwardFrom,
  liveStateRef:live,sceneRevisionRef:revision,charactersRef:characterRef,loadedLayerCharRef:ref(a.id),bufferRef:buffer,ikStateRef:state,ikStatesRef:layers,storeRef:store,
  charHistoryRef:history,opClockRef:clock,lastObjectOpRef:lastObject,studioActionGroupRef:ref(null),motionFullRef:ref(new Map()),
  store:store.current,suppressObjectClockRef:suppressObjectClock,studioBindingRef:ref(null),objectDeleteUndo:null,selectedSceneObjectId:null,
@@ -198,7 +197,7 @@ function fixture(options={}) {
  // pipeline): each records what it was asked and answers what `stand` says.
  const stand={exporting:false,exportResult:{fileName:'cozyclay-hero.mp4',frameCount:24},exports:[],renders:0,
   project:{name:'Heist',hasFile:true,fileAccess:true,gesture:false},granted:true,saveOutcome:{saved:true,name:'Heist',fileName:'Heist.cclayproject'},saves:[],
-  imports:[],fetched:[],importError:null,staleCommits:0,captures,clipboard,
+  imports:[],fetched:[],importError:null,staleCommits:0,captures,clipboard,motionChecks:[],
   captureError:null,falSubmits:[],falSubmitError:null,ingested:[],ingestResult:{frames:120,fps:24,duration:5},waypointMode:false,
   // The editor's prompt-block run: how many blocks it has, and the toasts it
   // shows when it does not start the generation.
@@ -271,6 +270,11 @@ function fixture(options={}) {
  isRetained:actual.isStudioHistoryRetained,
  canUndo:actual.canUndoStudioReceipt,
  undo:()=>actual.stepStudioHistory(false),redo:()=>actual.stepStudioHistory(true),history:redo=>scope.appContext.historyEntry(redo),finishHistoryGesture:actual.finishStudioHistoryGesture,
+ // The motion check runs in the viewport's kernel (crate cc-measure physics.rs, tested there); this fixture has no
+ // kernel, so the stand-in answers the receipt's shape from the check it is handed.
+ verifyTake(check){stand.motionChecks.push(check);const take=check.cast.find(m=>m.character.id===check.characterId)?.motion;if(!take)return {refused:{code:'TARGET_NOT_READY',message:'The character has no installed take.'}};
+  const start=check.range?.startFrame??0,end=Math.min(check.range?.endFrameExclusive??take.frames,take.frames);
+  return {characterId:check.characterId,id:check.id,status:'unverified',profile:'studio-motion-v1',range:{startFrame:start,endFrameExclusive:end},evaluatedFrames:end-start,physicsRevision:check.physicsRevision,limitations:[],surfaceMeasured:true,maxFloorPenetrationM:0,maxContactSlipM:0,maxContactFloatM:0,unsupportedFrames:0,supportedCollisionFrames:0,continuityRegressed:false,semanticStatus:'unavailable'};},
  capture(){throw new Error('renderer capture requires browser');},actions:()=>registry,recordAction:actual.recordStudioAction,beginAction:actual.beginStudioAction,showRefusal:scope.setToast};
  Object.assign(ports,scope.appContext.ports); ports.canUndo=actual.canUndoStudioReceipt;
  binding=createStudioAppBinding(ports);currentBinding=binding;scope.studioBindingRef.current={stepHistory:actual.stepStudioHistory,get bus(){return binding.bus;}};binding.refresh();
@@ -395,7 +399,7 @@ const implementations={
   assert(fallback>0&&!bindingSource.includes('Generation is owned'),'the no-alias refusal names the unmounted owner');
   for(const [tool,domain] of [['arrange_objects','objects'],['arrange_characters','cast'],['frame_shot','shots']])assert(bindingSource.slice(fallback,bindingSource.indexOf('\n',fallback)).includes(`${tool}: "${domain}"`),`the no-alias refusal names the ${domain} owner for ${tool}`);
   const branch=bindingSource.slice(bindingSource.indexOf('if (request.name === "verify_result") {'),fallback);
-  for(const helper of ['placementChecks(','framingChecks(','verifyInstalledTake('])assert(branch.includes(helper),`verify_result computes target checks through ${helper}`);
+  for(const helper of ['placementChecks(','framingChecks(','ports.verifyTake?.('])assert(branch.includes(helper),`verify_result computes target checks through ${helper}`);
   const verify=args=>f.call('verify_result',f.request('verify_result',{visual:'none',...args}));
   const first=await verify({targets:['actor-a'],checks:['placement','framing','motion']});
   assert.notEqual(first.ok,false,JSON.stringify(first));
@@ -420,6 +424,10 @@ const implementations={
   assert.equal(take.verification.characterId,'actor-a');assert.equal(take.verification.profile,'studio-motion-v1');
   assert.equal(take.verification.evaluatedFrames,48);assert.deepEqual(take.verification.range,{startFrame:0,endFrameExclusive:48});
   assert(['verified','unverified'].includes(take.verification.status),JSON.stringify(take.verification));
+  // what the kernel is handed: the take as plain arrays, the cast's rows, the IK keys as the codec writes them
+  const check=f.stand.motionChecks.at(-1),sent=check.cast.find(m=>m.character.id==='actor-a');
+  assert(Array.isArray(sent.motion.rot)&&sent.motion.rot.length===sent.motion.bones.length*4*sent.motion.frameCount,'the take is sent as plain numbers');
+  assert(Array.isArray(sent.ik.keys)&&Array.isArray(sent.ik.tracked));assert.equal(check.range,null);assert.equal(typeof check.playhead,'number');
   const moving={...clip()};moving.spec={...moving.spec,objects:{[lifted.affectedIds[0]]:{follow:'joint:Hips'}}};f.buffer.current.motion=moving;
   assert.deepEqual((await verify({targets:[lifted.affectedIds[0]],checks:['placement']})).checks.placement.supportGapM,{},'a record the installed take moves has no support gap');
  },

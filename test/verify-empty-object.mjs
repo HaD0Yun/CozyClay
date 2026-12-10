@@ -22,8 +22,6 @@ import {
 	setSceneObjectParent,
 	updateSceneObject,
 } from "../src/scene-objects.js";
-import { sceneObjectBlockers } from "../src/motion/collision-blockers.js";
-import { createGroundSampler } from "../src/motion/ground.js";
 import { coplanarDepthRanks } from "../src/coplanar-depth.js";
 import { sceneObjectsAt } from "../src/object-travel.js";
 import { buildHierarchyNodes } from "../src/hierarchy-model.js";
@@ -107,15 +105,9 @@ await check("normalization round trip keeps an empty, with transform, parent and
 
 /* ------------------------------------------- no geometry contribution ---- */
 
-await check("an empty contributes no blocker, no ground and no support", () => {
+// Its blocker and ground (none) are the motion check's: crate cc-measure, physics.rs and collisions.rs tests.
+await check("an empty has no footprint, so no blocker, no ground and no support", () => {
 	const empty = { ...createSceneObject(EMPTY_KIND, [], { x: 0, z: 0 }), y: 0.5 };
-	assert.deepEqual(sceneObjectBlockers([empty], { library: OBJECT_LIBRARY }), []);
-	const box = cube("box", 3, 0, 3);
-	const blockers = sceneObjectBlockers([empty, box], { library: OBJECT_LIBRARY });
-	assert.deepEqual(blockers.map((row) => row.id), ["obj:box"], "only the cube blocks");
-	const ground = createGroundSampler([empty]);
-	assert.equal(ground.surfaces.length, 0);
-	assert.equal(ground(0, 0), 0, "the floor is the ground under an empty");
 	const b = objectFootprintBounds(empty);
 	assert.ok(b.maxX - b.minX === 0 && b.maxZ - b.minZ === 0 && b.topY === b.baseY);
 });

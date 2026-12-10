@@ -25,7 +25,7 @@ import {
 import { createKeyLight } from "../src/stage-lighting.js";
 import { createProjectDocument, readProjectDocument } from "../src/project.js";
 import { createSceneHistoryStore } from "../src/document-store.js";
-import { copyPhysicsKeys } from "../src/motion/physics-review.js";
+import { copyMotionKeys } from "../src/domains/motion/motion-intent-codec.js";
 import { HISTORY_LIMIT } from "../src/history.js";
 import { createAppContext } from "../src/app-context.js";
 import { createCommandBus } from "../src/command-bus.js";
@@ -102,7 +102,7 @@ function fixture() {
 		selectedSceneObjectId: null,
 		createKeyLight,
 		createIkState: () => ({ keys: new Map(), tracked: new Set() }),
-		copyPhysicsKeys,
+		copyMotionKeys,
 		ko: (english) => english,
 		// edit:redone (src/domains/project-telemetry.js), which the inlined redoScene sends: a no-op here.
 		noteRedone: () => {},

@@ -4,16 +4,16 @@
 import { taskTargetPorts } from "./bus-task-targets.js"; import { TASK_SCOPE_ACTION } from "./bus-tasks.js";
 import { createCommandBus } from "./command-bus.js";
 import { readElementDocument, elementReadback, elementPatchArgs, elementTarget, elementPatchReceipt } from "./commands/elements.js";
-import { physicsKeyStamp } from "./motion/physics-review.js";
+import { encodeMotionKeys, motionKeyStamp } from "./domains/motion/motion-intent-codec.js";
 import { shotAtFrame } from "./cuts.js";
 import { isProxyFigure } from "./scenes.js"; import { isSlab, normalizeSceneForm, SLAB_LOOK } from "./scene-form.js"; import { boxFactsOf, withBoxFacts, withFactsRow } from "./box-person-receipts.js"; import { characterName } from "./character-name.js"; import { standingHeight } from "./lowvis/studio/figure.js";
 import { supportHeightForObject } from "./scene-objects.js";
 import { studioAssetList } from "./studio-asset-list.js"; import { madeText } from "./object-made.js"; import { readMadeShelfOnce, searchMadeCards } from "./studio-made-assets.js";
 import { buildStudioContext, physicsFingerprintInput, studioEntityCursor, validateStudioCursor } from "./studio-agent-context.js"; import { marksForAgent } from "./context-chips.js";
 import { createStudioCommandJournal, framingChecks, localTransformReadback, placementChecks, sampledFramingResult, studioObjectCatalogue } from "./studio-agent-commands.js";
-import { verifyInstalledTake } from "./studio-agent-motion.js"; import { objectRowBounds } from "./studio-entity-bounds.js"; import { exportFramingInto } from "./studio-export-framing.js";
+import { objectRowBounds } from "./studio-entity-bounds.js"; import { exportFramingInto } from "./studio-export-framing.js";
 import { shotGeometryFacts } from "./studio-geometry-facts.js"; import { boundsOnce } from "./bounds-once.js"; import { KIT_CATALOGUE } from "./kits/index.js";
-import { STUDIO_TOOL_FAMILIES, StudioProtocolError, validateReceipt, validateStudioCommand, validateStudioIdentity, refusalCode } from "./studio-agent-protocol.js";
+import { STUDIO_TOOL_FAMILIES, StudioProtocolError, freezeStudioData, validateReceipt, validateStudioCommand, validateStudioIdentity, refusalCode } from "./studio-agent-protocol.js";
 import { studioVisual, verifyLighting } from "./studio-motion-visual.js"; import { studioRelations, inViewIds } from "./studio-relations.js"; import { createChangeLog } from "./studio-change-log.js"; import { entitiesPage, documentArgs, documentFields } from "./studio-inspect-read.js";
 import { withEffectState } from "./effects/state.js"; import { hdrEnvironmentCatalogue } from "./stage-hdr-library.js"; import { sameJson, sameData } from "./same-json.js";
 
@@ -58,7 +58,7 @@ export function createStudioAppBinding(ports) {
 		const characters = raw.characters.map(character => {
 			const target = raw.targets.get(character.id);
 			return { ...character, sessionMotion: identityOf(target?.motion),
-				ik: physicsKeyStamp(target?.ikState?.keys ?? new Map()), rig: target?.rig?.uuid ?? null };
+				ik: motionKeyStamp(target?.ikState?.keys ?? new Map()), rig: target?.rig?.uuid ?? null };
 		});
 		// Runtime motion, IK and rig fields are derived from the active editor
 		// buffers, not authored document state. A fresh equivalent buffer object
@@ -172,6 +172,16 @@ export function createStudioAppBinding(ports) {
 		const s = refresh();
 		return { host: s.host, physicsRevision: s.physicsRevision, floor: { model: "flat", y: 0 }, objects: s.objects, frameCount: s.frameCount,
 			cast: s.characters.map(character => ({ character, ...s.targets.get(character.id) })) };
+	}
+	// The motion check's input (measure.verifyTake): the environment, and each cast member's row, its take as the page
+	// plays it (plain arrays) and its IK keys as the codec writes them.
+	function motionCheckOf(characterId, target, range, playhead) {
+		const env = readEnvironment(), list = value => (value ? Array.from(value) : null);
+		const take = motion => (motion ? { frames: motion.frames, frameCount: motion.frameCount, schema: motion.schema ?? null, bones: motion.bones ?? [], rot: list(motion.rot) ?? [], hips: list(motion.hips) ?? [],
+			objects: Object.fromEntries(Object.entries(motion.objects ?? {}).map(([id, track]) => [id, { pos: list(track?.pos), quat: list(track?.quat), vis: list(track?.vis) }])) } : null);
+		const layer = state => ({ keys: encodeMotionKeys(state?.keys ?? new Map()), tracked: [...(state?.tracked ?? [])] });
+		return { id: crypto.randomUUID(), characterId, playhead, frameCount: env.frameCount, physicsRevision: env.physicsRevision, floor: env.floor, range, protectedFrames: target.protectedFrames ?? [], objects: env.objects,
+			cast: env.cast.map(member => ({ character: member.character, motion: take(member.character.id === characterId ? target.motion : member.motion), ik: layer(member.character.id === characterId ? target.ikState : member.ikState) })) };
 	}
 	function remember(receipt) { if (receipt?.receiptId) receipts.set(receipt.receiptId, receipt); return receipt; }
 	function rejection(request, error, phase = "admission") {
@@ -310,9 +320,12 @@ export function createStudioAppBinding(ports) {
 						const character = s.characters.find(c => c.id === id), target = s.targets.get(id), name = character ? characterName(character) : id;
 						if (!character) return skipped.push(`${id} is not a character; motion checks a character's take.`);
 						if (!target?.motion) return skipped.push(`${name} has no motion take to check.`);
-						if (!target.rig) return skipped.push(`${name}'s rig is not loaded yet.`);
-						pending.push(verifyInstalledTake({ target: { ...target, character }, environment: readEnvironment(), range: args.range === "whole_clip" ? undefined : args.range, poseCast: ports.poseCast })
-							.then(verification => { verified[index] = verification; }, error => { if (!(error instanceof StudioProtocolError)) throw error; skipped.push(`${name}: ${error.message}`); }));
+						// The check runs on private rigs in the viewport's kernel (crate cc-measure physics.rs); before its session
+						// is open the page has no rig to check on.
+						const answer = ports.verifyTake?.(motionCheckOf(id, target, args.range === "whole_clip" ? null : args.range ?? null, s.view.frame)) ?? null;
+						if (!answer) return skipped.push(`${name}'s rig is not loaded yet.`);
+						if (answer.refused) return skipped.push(`${name}: ${answer.refused.message}`);
+						verified[index] = freezeStudioData(answer);
 					});
 				}
 				if (args.checks.includes("motion")) exportFramingInto(result, { args, s, receipt, scene, ports: measuring }); if (args.visual !== "none") { const shown = studioVisual(args, { s, receipt, result, images, ports: measuring, scene }); if (shown?.then) pending.push(shown); } // a closeup answers a promise (studio-closeup.js)
@@ -324,7 +337,7 @@ export function createStudioAppBinding(ports) {
 					return result;
 				};
 				if (!pending.length) return finish();
-				// Motion evaluation yields between frames: answer when it settles, with the
+				// The lighting check and a closeup answer promises: answer when they settle, with the
 				// same rejection receipt a synchronous failure would journal.
 				return Promise.all(pending).then(finish).catch(error => {
 					const rejected = rejection(request, error);

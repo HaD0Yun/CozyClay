@@ -693,3 +693,28 @@ Translated by reading the JS (no recording, no replay; the owner's order of 2026
   fixes). `ikChains` is a flag: the active character's capabilities allow IK.
 - Unit tests: `cc-pose bind::fix_rows::tests` (presses, Merge's pose count), `cc-viewport motion::tests` (fix rows,
   placement, Breakdown, key frames, presets, take sources, previews), expected values from the JS functions' lines.
+## tr-physics (round 024h): the motion check of a take on the kernel, its JS deleted (2026-12-10, cluster, cargo 1.96)
+
+`verify_result`'s motion check (src/studio-agent-motion.js verifyInstalledTake) runs in the viewport module:
+`measure.verifyTake` (crate cc-measure, feature `page`, `src/physics.rs`; routed by cc-viewport `web.rs`).
+
+- `physics.rs` translates center-of-mass.js, physics-surface.js, physics-review.js (support sites, limits,
+  supportIntervals, physicsMetrics), physics-support.js, ground.js and studio-agent-motion.js. Its rigs are cc-pose's
+  (`build_rig_model_rig` in the page's look, placed at the playhead as characterViews places them, posed by the take's
+  frame and `motion_ik::ik_evaluate`).
+- `collisions.rs` is the typed door to cc-pose's ports of fix-collisions.js, collision-blockers.js and far-box.js (the
+  rig as the three.js tree those ports read). No collision function is written twice.
+- Page: `studio-app-binding.js` hands `ports.verifyTake` the environment, each cast member's take as plain arrays and
+  its IK keys as `motion-intent-codec.js` encodes them; App.jsx answers it with `measureKernel("measure.verifyTake")`.
+  The live key map's deep copy and stamp (copyPhysicsKeys, physicsKeyStamp) moved verbatim into
+  `motion-intent-codec.js` (copyMotionKeys, motionKeyStamp): they copy the page's three.js key objects.
+- App.jsx no longer mounts `useHeldObjectEdit`: its gizmo was not mounted since the three.js gizmos went, so its only
+  output was the take tracks unchanged. The held object's gizmo and trail are cc-view's (`handles/held_object_edit.rs`,
+  `scene/held_object_pose.rs`).
+- Deleted: src/motion/{fix-collisions,collision-blockers,far-box,center-of-mass,physics-review,physics-support,
+  physics-surface,ground}.js, src/studio-agent-motion.js, src/held-object-pose.js, src/held-object-edit.jsx and 12 tests
+  of them. Tests: `cargo test --release -p cc-measure --features page --lib` (23 pass).
+
+Changed: the check is synchronous (no frame budget); a cast member's rig is the kernel's, so "rig is not loaded yet"
+means the viewport kernel has no open session; the rest pose is the take or saved pose at the playhead with the IK
+layer on, as the page draws it, not a clone of a three.js rig.

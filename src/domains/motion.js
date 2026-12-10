@@ -1,7 +1,6 @@
 import { useState, useEffect, useSyncExternalStore, useRef, useMemo } from "react";
 import { createDocumentStore } from '../document-store.js';
 import { useChangedState, useDocumentDomain } from '../store/use-document-store.js';
-import { copyPhysicsKeys } from "../motion/physics-review.js";
 import { StudioProtocolError } from "../studio-agent-protocol.js";
 import { registerCastRigs } from "../character-rig.js";
 import { advancePlayback, installPlaybackApplier } from "./playback.js";
@@ -11,7 +10,7 @@ import { kernelOpen, rebuildObjectPins } from "../kernel/pose-pick.js";
 import { PLACEMENT_TRACK, placementRows, sameRangePinPreview, normalizeTakeSource, convertBandKeys } from "../kernel/motion-kernel.js";
 
 import { takeSource, compileTakeSource, renderTakeEdit } from "./motion/take-source.js"; import { applyBaked } from "../kernel/rig-kernel.js";
-import { sameMotionIntent, emptyMotionLayer, encodeMotionKeys, decodeMotionKeys, encodeRangePins, decodeRangePins, decodeRangePinResiduals } from "./motion/motion-intent-codec.js";
+import { sameMotionIntent, emptyMotionLayer, encodeMotionKeys, decodeMotionKeys, copyMotionKeys, encodeRangePins, decodeRangePins, decodeRangePinResiduals } from "./motion/motion-intent-codec.js";
 // Plain intent owns take identities and JSON keys. Decoded buffers are copy-on-record runtime resources, never
 // mutable store values. The page poses no rig here: the kernel's view poses the characters from the document (the
 // take, the IK keys, Pose mode's edits), so a layer's IK state holds its decoded keys and pins for the readers that
@@ -270,7 +269,7 @@ export function useMotion(appContext) {
 	 * every quaternion/position cloned so a snapshot never shares references
 	 * with the live rig state (a later bake would otherwise rewrite history). */
 	function snapshotIkKeys(ikState) {
-		return copyPhysicsKeys(ikState?.keys ?? new Map());
+		return copyMotionKeys(ikState?.keys ?? new Map());
 	}
 
 	// The bus's IK key commands (commands/motion.js ik.setKey / removeKey / clearKeys and their character.* names) edit
