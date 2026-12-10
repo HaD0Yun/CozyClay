@@ -598,7 +598,6 @@ mod tests {
 	/// The X Bot and one keyed spec through compileMotion, then read back through CompiledOut. It needs compiler/seam
 	/// `Env` for Ports (group seam-env): un-ignore once that is in.
 	#[test]
-	#[ignore = "needs compiler/seam Env for Ports (group seam-env)"]
 	fn compiles_one_keyed_spec() {
 		use super::super::super::edit_lanes::CompiledOut;
 		super::super::super::compiler::seam::install(Rc::new(Ports));

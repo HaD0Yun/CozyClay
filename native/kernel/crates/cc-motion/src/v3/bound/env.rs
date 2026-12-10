@@ -581,7 +581,6 @@ mod tests {
 
 	/// sockets.js on a thin bar (sockets.rs reads a record's parts through edit_lanes Lanes for Ports).
 	#[test]
-	#[ignore = "runs once group seam-lanes is joined (Lanes for Ports)"]
 	fn sockets_of_a_bar() {
 		let p = Ports;
 		// sockets.js: a thin bar is a socket of its own, through its centre along its long axis

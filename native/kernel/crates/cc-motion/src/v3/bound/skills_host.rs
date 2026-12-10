@@ -196,7 +196,6 @@ mod tests {
 
 	/// sockets.js gapUnder (sockets.rs reads its boxes' distance through edit_lanes Lanes for Ports).
 	#[test]
-	#[ignore = "runs once group seam-lanes is joined (Lanes for Ports)"]
 	fn on_floor_is_nothing_under_but_the_ground() {
 		let p = Ports;
 		let scene = parse(r#"{"objects":{"box":{"pos":[0,0,0],"R":[[1,0,0],[0,1,0],[0,0,1]],"half":[0.5,0.5,0.5]}}}"#).unwrap();

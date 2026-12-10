@@ -67,7 +67,6 @@ mod tests {
 	/// compileSpec on the X Bot through the bound ports, against the JS's answer for the same spec (pipeline.js
 	/// compileSpec in Node, read once: the baked yaw and spine_pitch, the frame count, the hips and head, no QA group).
 	#[test]
-	#[ignore = "runs once every seam group is joined (pipeline.rs reads the compile through edit_lanes Lanes for Ports)"]
 	fn a_short_spec_compiles_as_the_js_does() {
 		let spec = parse(r#"{"schema":"cozyclay.motion-spec.v1","fps":24,"frames":12,"keys":[{"f":0,"set":{"root":[0,1.0,0],"foot_l":[0.1,0.087,0],"foot_r":[-0.1,0.087,0],"yaw":0}},{"f":11,"set":{"yaw":20,"spine_pitch":10}}]}"#).unwrap();
 		let sk = cc_pose::m::motion3_rigs_index::skeleton_for_typed("x-bot-tpose").unwrap();
