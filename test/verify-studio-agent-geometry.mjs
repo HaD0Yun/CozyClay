@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Euler, Vector3 } from 'three';
+import { add, quatFromEuler, rotate, vec } from './plain-math.mjs';
 import { createSceneObject } from '../src/kernel/doc-store.js';
 import { createCharacterEntry } from '../src/scenes.js';
 import { createShotAuthoringDocument } from '../src/shot-authoring.js';
@@ -164,8 +164,8 @@ test('geometry: one batch builds a grouped assembly by parent name and moves as 
   f.refuse('arrange_objects', { ops: [{ op: 'create', source: { kind: 'cube' }, position: at(0), parent: 'Ghost' }] }, 'AMBIGUOUS_TARGET');
   f.refuse('arrange_objects', { ops: [{ op: 'create', source: { kind: 'cube' }, name: 'Loop', position: at(0), parent: 'Loop' }] }, 'INVALID_ARGUMENT');
 });
-const boxCorners = o => { const e = new Euler(o.rotX * Math.PI / 180, o.rot * Math.PI / 180, o.rotZ * Math.PI / 180, 'XYZ'), w = o.footprint.width * o.scaleX / 2, d = o.footprint.depth * o.scaleZ / 2;
-  return [-w, w].flatMap(x => [0, o.height * o.scaleY].flatMap(y => [-d, d].map(z => new Vector3(x, y, z).applyEuler(e).add(new Vector3(o.x, o.y, o.z))))); };
+const boxCorners = o => { const e = quatFromEuler(o.rotX * Math.PI / 180, o.rot * Math.PI / 180, o.rotZ * Math.PI / 180, 'XYZ'), w = o.footprint.width * o.scaleX / 2, d = o.footprint.depth * o.scaleZ / 2;
+  return [-w, w].flatMap(x => [0, o.height * o.scaleY].flatMap(y => [-d, d].map(z => add(rotate(vec(x, y, z), e), vec(o.x, o.y, o.z))))); };
 const car = () => [
   { op: 'create', source: { kind: 'cube' }, name: 'Chassis', scale: { x: 2, y: 0.5, z: 4 }, position: { world: { x: 6, y: 0, z: 3 } } },
   { op: 'create', source: { kind: 'cube' }, name: 'Hood', scale: { x: 1, y: 0.2, z: 1 }, position: { onObject: 'Chassis', offsetXZ: { x: 0, z: 1 } }, parent: 'Chassis' },

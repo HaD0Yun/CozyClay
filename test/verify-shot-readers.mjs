@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PerspectiveCamera } from 'three';
 import { readStudioFunction } from './bus/verify-domain-modules.mjs';
 import { createShotSubjectSampler } from '../src/kernel/camera-cast.js';
 import { subjectsCenter } from '../src/shot-subjects.js';
@@ -114,7 +113,8 @@ test('camera capture measures follow settings against all named members', () => 
   const f = threeMemberShots();
   try {
     assert.equal(f.run('shot.set', { id: 'shot-a', set: { subjectIds: ['actor-b', 'actor-third'] } }).ok, true);
-    const camera = new PerspectiveCamera(40); camera.position.set(5, 1.6, 0);
+    // the shot camera as the kernel view hands it to the page (kernel/bind/camera.js shotCamera)
+    const camera = { position: { x: 5, y: 1.6, z: 0 }, fov: 40 };
     f.scope.shotCamRef.current = camera;
     Object.assign(f.scope.look.current, { yaw: -Math.PI / 2, pitch: -Math.atan2(0.25, 3) });
     const captured = f.run('shot.captureCamera', { shotId: 'shot-a' });

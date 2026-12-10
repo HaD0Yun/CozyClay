@@ -4,7 +4,6 @@
 // refused with its path; the same recipe always draws the same geometry; and
 // nothing pokes out of the size box the record measures.
 import assert from "node:assert/strict";
-import * as THREE from "three";
 import { SCULPT_LIMITS, expandSculptParts, normalizeSculptRecipe, patchSculptRecipe } from "../src/sculpt-recipe.js";
 import { sculptViewPolygons } from "../src/sculpt-compare.js";
 
@@ -32,48 +31,6 @@ const refused = (input, path, pattern) => {
 const blob = (id, extra = {}) => ({ id, shape: "blob", size: [0.8, 0.6, 0.5], ...extra });
 const scatter = (id, extra = {}) => ({ id, shape: "scatter", item: "blade", count: 200, size: [1, 0.3, 1], ...extra });
 const one = (part) => accepted({ parts: [part] }).parts[0];
-const drawn = (recipe) => new Map(expandSculptParts(recipe).map((part) => [part.id, part]));
-
-/** The mesh's local box, from its vertices: an InstancedMesh's covers every instance's. */
-function localBox(mesh) {
-	if (!mesh.isInstancedMesh) {
-		mesh.geometry.computeBoundingBox();
-		return mesh.geometry.boundingBox;
-	}
-	const box = new THREE.Box3(), matrix = new THREE.Matrix4(), vertex = new THREE.Vector3();
-	const position = mesh.geometry.getAttribute("position");
-	for (let i = 0; i < mesh.count; i += 1) {
-		mesh.getMatrixAt(i, matrix);
-		for (let v = 0; v < position.count; v += 1) box.expandByPoint(vertex.fromBufferAttribute(position, v).applyMatrix4(matrix));
-	}
-	return box;
-}
-function assertInside(box, part, label) {
-	for (const [axis, key] of ["x", "y", "z"].entries()) {
-		const half = part.size[axis] / 2;
-		assert.ok(box.min[key] >= -half - 1e-6 && box.max[key] <= half + 1e-6, `${label} ${key}: ${box.min[key]}..${box.max[key]} vs ±${half}`);
-	}
-}
-function assertFinite(array, label) {
-	for (let i = 0; i < array.length; i += 1) assert.ok(Number.isFinite(array[i]), `${label}[${i}] is ${array[i]}`);
-}
-/** Edges (by rounded position) used by an odd number of triangles: a crack or an open seam. */
-function openEdges(geometry) {
-	const position = geometry.getAttribute("position");
-	const key = (i) => [position.getX(i), position.getY(i), position.getZ(i)].map((value) => Math.round(value * 1e5)).join(",");
-	const counts = new Map();
-	const triangles = geometry.index ? geometry.index.count / 3 : position.count / 3;
-	const vertex = (i) => (geometry.index ? geometry.index.getX(i) : i);
-	for (let t = 0; t < triangles; t += 1) {
-		const keys = [0, 1, 2].map((corner) => key(vertex(3 * t + corner)));
-		for (let e = 0; e < 3; e += 1) {
-			const [a, b] = [keys[e], keys[(e + 1) % 3]].sort();
-			if (a === b) continue;
-			counts.set(`${a}|${b}`, (counts.get(`${a}|${b}`) ?? 0) + 1);
-		}
-	}
-	return [...counts.values()].filter((count) => count % 2 === 1).length;
-}
 
 /* ------------------------------------------------------------- detail ---- */
 

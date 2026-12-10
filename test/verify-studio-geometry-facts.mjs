@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { dot, lookAtCamera, normalize, project, sub, vec } from './plain-math.mjs';
 import { focalMmToFov } from '../src/shot.js';
 import { createSceneObject } from '../src/kernel/doc-store.js';
 import { createCharacterEntry } from '../src/scenes.js';
@@ -94,7 +94,7 @@ test('geometry facts: bounded to the protocol limits', () => {
   validateStudioSchema(StudioSchemas.GeometryFacts, facts);
 });
 
-// shots[].screen: where each subject is on a shot's screen. Every x and depthM is computed again with a three.js camera
+// shots[].screen: where each subject is on a shot's screen. Every x and depthM is computed again with a plain camera
 // built from the camera and lens the shot has: the live camera and its focal length for the shot under the playhead,
 // else the shot's first key and its fovDeg.
 test('geometry facts: screen places equal a camera projection through the lens of the camera the shot has', () => {
@@ -117,17 +117,17 @@ test('geometry facts: screen places equal a camera projection through the lens o
     const state = { frame: n % 2 ? 10 : 60, frameCount: 144, objects: things, characters: cast, shotDocument: { shots }, camera, filmback: { sensorId: 'fullFrame', aspectRatio: aspect } };
     for (const shot of shotGeometryFacts(state, { ports: { bounds } }).shots) {
       const key = shots.find(s => s.id === shot.shotId).cameraKeys[0].framing, under = camera && (state.frame < 48 ? 'shot-a' : 'shot-b') === shot.shotId;
-      const from = under ? camera : { position: key.pos, lookAt: aimOf(key) }, lens = new PerspectiveCamera(under ? focalMmToFov(camera.focalMm, 'fullFrame', aspect) * 180 / Math.PI : key.fovDeg, aspect, 0.01, 10000);
-      lens.position.set(from.position.x, from.position.y, from.position.z); lens.lookAt(from.lookAt.x, from.lookAt.y, from.lookAt.z); lens.updateMatrixWorld(true);
-      const forward = new Vector3(from.lookAt.x - from.position.x, from.lookAt.y - from.position.y, from.lookAt.z - from.position.z).normalize();
+      const from = under ? camera : { position: key.pos, lookAt: aimOf(key) };
+      const lens = lookAtCamera(vec(from.position.x, from.position.y, from.position.z), from.lookAt, under ? focalMmToFov(camera.focalMm, 'fullFrame', aspect) * 180 / Math.PI : key.fovDeg, aspect, 0.01, 10000);
+      const forward = normalize(sub(from.lookAt, from.position));
       assert.deepEqual(shot.screen.map(row => row.id), shot.subjectIds, 'one row per subject of the shot');
       for (const row of shot.screen) {
-        const b = bounds({ entity: [...cast, ...things].find(e => e.id === row.id) }), mid = new Vector3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
-        const depth = mid.clone().sub(lens.position).dot(forward);
+        const b = bounds({ entity: [...cast, ...things].find(e => e.id === row.id) }), mid = vec((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
+        const depth = dot(sub(mid, lens.position), forward);
         assert.ok(Math.abs(row.depthM - depth) < 0.001, `case ${n} ${shot.shotId} ${row.id}: depthM ${row.depthM} against ${depth}`);
         rows++; if (under) live++; else keyed++;
         if (depth <= 0) { behind++; assert.equal('x' in row, false, 'behind the camera: no x'); continue; }
-        const x = mid.clone().project(lens).x;
+        const x = project(lens, mid).x;
         // two decimals; far off the screen (a subject beside the camera) the projection matrix itself is coarser
         assert.ok(Math.abs(row.x - x) <= 0.0051 + Math.abs(x) * 0.01, `case ${n} ${shot.shotId} ${row.id} ${under ? 'live' : 'key'}: x ${row.x} against ${x}`);
       }

@@ -4,7 +4,7 @@
 // rotations; and the geometry never pokes out of the box the record stores.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import * as THREE from "three";
+import { apply, compose, invert, quatFromDegrees, vec } from "./plain-math.mjs";
 import { SCULPT_LIMITS, SCULPT_MIRROR_SUFFIX, expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBounds, sculptStandingBox } from "../src/sculpt-recipe.js";
 
 let failures = 0;
@@ -168,15 +168,11 @@ await check("a mirror is a reflection across x = 0: position.x flips, yaw and ro
 	}
 });
 
-await check("part matrices match three.js's own XYZ Euler composition", () => {
+await check("part matrices match the XYZ Euler composition", () => {
 	const rotation = [33, -71, 128];
 	const [part] = expandSculptParts(accepted({ parts: [blob("a", { position: [0.1, 0.2, 0.3], rotation })] }));
-	const expected = new THREE.Matrix4().compose(
-		new THREE.Vector3(0.1, 0.2, 0.3),
-		new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation.map(THREE.MathUtils.degToRad), "XYZ")),
-		new THREE.Vector3(1, 1, 1),
-	);
-	expected.elements.forEach((value, i) => assert.ok(near(part.matrix[i], value, 1e-12), `element ${i}: ${part.matrix[i]} vs ${value}`));
+	const expected = compose(vec(0.1, 0.2, 0.3), quatFromDegrees(...rotation, "XYZ"));
+	expected.forEach((value, i) => assert.ok(near(part.matrix[i], value, 1e-12), `element ${i}: ${part.matrix[i]} vs ${value}`));
 });
 
 await check("a mirrored part brings its subtree, reflected in the object frame", () => {
@@ -193,11 +189,11 @@ await check("a mirrored part brings its subtree, reflected in the object frame",
 	// Under a turned head the copies are NOT x-reflections of the originals in
 	// the object frame -- they are reflections in the head's frame. Check that
 	// through the head: bring both pupils into head space and compare there.
-	const head = new THREE.Matrix4().fromArray(byId.get("head").matrix).invert();
-	const local = (id) => new THREE.Vector3(...translation(byId.get(id).matrix)).applyMatrix4(head);
+	const head = invert(byId.get("head").matrix);
+	const local = (id) => apply(head, vec(...translation(byId.get(id).matrix)));
 	const a = local("pupil");
 	const b = local("pupil.mirror");
-	assert.ok(near(a.x, -b.x, 1e-9) && near(a.y, b.y, 1e-9) && near(a.z, b.z, 1e-9), `${a.toArray()} vs ${b.toArray()}`);
+	assert.ok(near(a.x, -b.x, 1e-9) && near(a.y, b.y, 1e-9) && near(a.z, b.z, 1e-9), `${JSON.stringify(a)} vs ${JSON.stringify(b)}`);
 });
 
 await check("the turtle expands to 25 drawn parts with both eyes, rims and temples", () => {
@@ -220,10 +216,6 @@ await check("the standing box is centred, conservative, and as tall as the highe
 
 /* ---------------------------------------------------------- geometry ---- */
 
-const geometryBox = (geometry) => {
-	geometry.computeBoundingBox();
-	return geometry.boundingBox;
-};
 
 if (failures) {
 	console.log(`\n${failures} check(s) failed`);

@@ -6,11 +6,12 @@
 // or passes a wall, no turn for a first step's sway.
 // Synthetic bodies: a column of joints 1.7 m tall; the camera track is the one playback builds (kernel/camera-cast.js).
 import assert from "node:assert/strict";
-import { Vector3 } from "three";
 import { planTravel, travelChecks, travelTrack } from "../src/kernel/bind/camera.js";
 import { defaultRailRange } from "../src/camera-rail-schedule.js";
 import { buildRail } from "../src/camera-follow.js";
 import { projectSubject } from "../src/studio-agent-commands.js";
+// frame_shot projects the points it is handed with their own clone().project(): the kernel facts module's vectors
+import { Vector3 } from "../src/kernel/facts-kernel.js";
 import { focalMmToFov } from "../src/shot.js";
 
 const fps = 24, aspect = 16 / 9, focalMm = 35, filmback = { aspectRatio: aspect }, fov = focalMmToFov(focalMm, undefined, aspect), tanV = Math.tan(fov / 2);

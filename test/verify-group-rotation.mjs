@@ -2,9 +2,9 @@
 // Rotating a parent scene object turns its whole group rigidly about the
 // parent's pivot. Records stay flat and world-space; updateSceneObject carries
 // descendants (position, orientation; never the route, a road in the world) so every child keeps its pose
-// RELATIVE to the parent. three.js is the oracle for all of the math.
+// RELATIVE to the parent. The oracle for all of the math is plain arithmetic (test/plain-math.mjs).
 import assert from "node:assert/strict";
-import { Euler, Matrix4, Quaternion, Vector3 } from "three";
+import { apply, compose, eulerXYZFromQuat, invert, multiply, quatFromEuler, quatMultiply, rotate, vec } from "./plain-math.mjs";
 import { updateSceneObject, rigidMotionBetween, carryPointByMotion, wrapAngle } from "../src/kernel/doc-store.js";
 import { translateObjectPath } from "../src/object-path.js";
 
@@ -23,24 +23,20 @@ const obj = (id, parent, pose = {}, extra = {}) => ({
 	x: 0, y: 0, z: 0, rot: 0, rotX: 0, rotZ: 0, scaleX: 1, scaleY: 1, scaleZ: 1,
 	...pose, ...extra,
 });
-const rigid = (o) => new Matrix4().compose(
-	new Vector3(o.x, o.y, o.z),
-	new Quaternion().setFromEuler(new Euler(o.rotX * DEG, o.rot * DEG, o.rotZ * DEG, "XYZ")),
-	new Vector3(1, 1, 1),
-);
+const rigid = (o) => compose(vec(o.x, o.y, o.z), quatFromEuler(o.rotX * DEG, o.rot * DEG, o.rotZ * DEG, "XYZ"));
 const byId = (rows, id) => rows.find((row) => row.id === id);
 /** the child's frame expressed in the parent's frame (unscaled: the carry is rigid) */
-const relative = (parent, child) => rigid(parent).invert().multiply(rigid(child));
+const relative = (parent, child) => multiply(invert(rigid(parent)), rigid(child));
 function assertSameRelative(beforeRows, afterRows, parentId, childId, tol = 1e-6) {
-	const a = relative(byId(beforeRows, parentId), byId(beforeRows, childId)).elements;
-	const b = relative(byId(afterRows, parentId), byId(afterRows, childId)).elements;
+	const a = relative(byId(beforeRows, parentId), byId(beforeRows, childId));
+	const b = relative(byId(afterRows, parentId), byId(afterRows, childId));
 	for (let i = 0; i < 16; i += 1) near(a[i], b[i], tol, `relative matrix element ${i} of ${childId} under ${parentId}`);
 }
 
-check("parent yaw 90 swings a child offset (1,0,0) to what three.js says, and adds 90 to its rot", () => {
+check("parent yaw 90 swings a child offset (1,0,0) to what the rotation says, and adds 90 to its rot", () => {
 	const rows = [obj("car", null, { x: 2, y: 3, z: 5 }), obj("wheel", "car", { x: 3, y: 3, z: 5 })];
 	const out = updateSceneObject(rows, "car", { rot: 90 });
-	const expected = new Vector3(1, 0, 0).applyEuler(new Euler(0, 90 * DEG, 0, "XYZ")); // (0, 0, -1)
+	const expected = rotate(vec(1, 0, 0), quatFromEuler(0, 90 * DEG, 0, "XYZ")); // (0, 0, -1)
 	const wheel = byId(out, "wheel");
 	near(wheel.x - 2, expected.x, 1e-9); near(wheel.y - 3, expected.y, 1e-9); near(wheel.z - 5, expected.z, 1e-9);
 	assert.deepEqual([wheel.x, wheel.y, wheel.z], [2, 3, 4], "(1,0,0) becomes (0,0,-1) about the pivot, with exact tidy values");
@@ -61,16 +57,16 @@ check("nested grandchildren follow (chassis > Parts > Hood)", () => {
 	assertSameRelative(rows, out, "parts", "hood");
 });
 
-check("pitch (rotX) moves child height and composes the child Euler like three.js", () => {
+check("pitch (rotX) moves child height and composes the child Euler (XYZ)", () => {
 	const rows = [obj("body", null, { x: 0, y: 3, z: 0 }), obj("nose", "body", { x: 0, y: 3, z: 1, rot: 40 })];
 	const out = updateSceneObject(rows, "body", { rotX: 90 });
-	const expected = new Vector3(0, 0, 1).applyEuler(new Euler(90 * DEG, 0, 0, "XYZ")); // (0,-1,0)
+	const expected = rotate(vec(0, 0, 1), quatFromEuler(90 * DEG, 0, 0, "XYZ")); // (0,-1,0)
 	const nose = byId(out, "nose");
 	near(nose.y, 3 + expected.y, 1e-9, "height drops by one metre");
 	near(nose.z, 0, 1e-9);
 	assertSameRelative(rows, out, "body", "nose");
-	const q = new Quaternion().setFromEuler(new Euler(90 * DEG, 0, 0)).multiply(new Quaternion().setFromEuler(new Euler(0, 40 * DEG, 0)));
-	const e = new Euler().setFromQuaternion(q, "XYZ");
+	const q = quatMultiply(quatFromEuler(90 * DEG, 0, 0), quatFromEuler(0, 40 * DEG, 0));
+	const e = eulerXYZFromQuat(q);
 	near(wrapAngle(nose.rotX), e.x / DEG, 1e-7); near(wrapAngle(nose.rot), e.y / DEG, 1e-7); near(wrapAngle(nose.rotZ), e.z / DEG, 1e-7);
 });
 
@@ -127,8 +123,8 @@ check("children's routes stay put when the parent turns; the body orbits and tur
 	const out = updateSceneObject(rows, "car", { rot: 90, rotX: 30 });
 	const ghost = byId(out, "ghost");
 	assert.deepEqual(ghost.path, byId(rows, "ghost").path, "the road is not turned with the group");
-	const q = new Quaternion().setFromEuler(new Euler(30 * DEG, 90 * DEG, 0, "XYZ"));
-	const e = new Vector3(1, 0, 0).applyQuaternion(q);
+	const q = quatFromEuler(30 * DEG, 90 * DEG, 0, "XYZ");
+	const e = rotate(vec(1, 0, 0), q);
 	near(ghost.x, 2 + e.x, 1e-9); near(ghost.y, 5 + e.y, 1e-9); near(ghost.z, 5 + e.z, 1e-9);
 	assertSameRelative(rows, out, "car", "ghost");
 	// turning back restores every descendant exactly
@@ -169,7 +165,7 @@ check("360 steps of 1 degree return every child to its start within 1e-6", () =>
 		for (const id of ["a", "b"]) {
 			const was = byId(start, id), is = byId(rows, id);
 			for (const axis of ["x", "y", "z"]) near(is[axis], was[axis], 1e-6, `${key}: ${id}.${axis}`);
-			const a = rigid(was).elements, b = rigid(is).elements;
+			const a = rigid(was), b = rigid(is);
 			for (let i = 0; i < 16; i += 1) near(a[i], b[i], 1e-6, `${key}: ${id} matrix ${i}`);
 		}
 		assert.deepEqual(byId(rows, "a").path, byId(start, "a").path, `${key}: the route is never touched by the turn`);
@@ -185,7 +181,7 @@ check("interleaved mixed-axis steps (an author's wiggle) come back to start too"
 	rows = updateSceneObject(rows, "p", { rotX: 0, rot: 0, rotZ: 0 });
 	const was = byId(start, "a"), is = byId(rows, "a");
 	for (const axis of ["x", "y", "z"]) near(is[axis], was[axis], 1e-6, axis);
-	const a = rigid(was).elements, b = rigid(is).elements;
+	const a = rigid(was), b = rigid(is);
 	for (let i = 0; i < 16; i += 1) near(a[i], b[i], 1e-6, `matrix ${i}`);
 });
 
@@ -227,14 +223,14 @@ check("characters: pitch/roll of the parent moves a character's position but con
 	assert.ok(Math.abs(both.yaw - 90) < 12, `yaw of a 90-yaw + 20-pitch turn is near 90: ${both.yaw}`);
 });
 
-check("characters: random motions agree with three.js", () => {
+check("characters: random motions agree with the matrices", () => {
 	for (let trial = 0; trial < 200; trial += 1) {
 		const before = { x: between(-9, 9), y: between(0, 9), z: between(-9, 9), rotX: between(-180, 180), rot: between(-180, 180), rotZ: between(-180, 180) };
 		const after = { x: between(-9, 9), y: between(0, 9), z: between(-9, 9), rotX: between(-180, 180), rot: between(-180, 180), rotZ: between(-180, 180) };
 		const motion = rigidMotionBetween(before, after);
 		const p = { x: between(-9, 9), y: between(0, 9), z: between(-9, 9) };
 		const got = carryPointByMotion(p, motion);
-		const local = new Vector3(p.x, p.y, p.z).applyMatrix4(rigid(before).invert()).applyMatrix4(rigid(after));
+		const local = apply(rigid(after), apply(invert(rigid(before)), vec(p.x, p.y, p.z)));
 		near(got.x, local.x, 1e-6); near(got.y, local.y, 1e-6); near(got.z, local.z, 1e-6);
 	}
 });

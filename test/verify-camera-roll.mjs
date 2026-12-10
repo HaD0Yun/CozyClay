@@ -2,7 +2,7 @@
 // the shot camera about its lens axis. Level is the default and is never
 // written, so shots stored before roll existed stay byte-identical.
 import assert from "node:assert/strict";
-import * as THREE from "three";
+import { quatFromEuler } from "./plain-math.mjs";
 import { cameraRoll, createCameraBlock, updateCameraBlock } from "../src/camera-block.js";
 import { buildShotCameraTracks } from "../src/kernel/camera-cast.js";
 import { captureFraming, interpolateFraming } from "../src/kernel/camera-kernel.js";
@@ -90,7 +90,7 @@ const framingAt = (x, rollDeg = 0) => captureFraming({ pos: { x, y: 1.6, z: 4 },
 	assert.ok(match, "the USDA text has an orient value");
 	const written = match[1].split(",").map(Number);
 	assert.equal(written.length, 4, "the orient value has four numbers");
-	const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, rollDeg * Math.PI / 180, "YXZ"));
+	const q = quatFromEuler(pitch, yaw, rollDeg * Math.PI / 180, "YXZ");
 	const expected = [q.w, q.x, q.y, q.z];
 	assert.ok(written.every((value, i) => near(value, expected[i], 1e-6)), `orient ${JSON.stringify(written)} matches ${JSON.stringify(expected)}`);
 	console.log("PASS the exported USD camera is turned by the roll");

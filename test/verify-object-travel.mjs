@@ -1,11 +1,11 @@
 // Travel through the grouping hierarchy: a routed parent carries every record
 // grouped under it, rigidly, and records with nothing routed above them read
 // exactly as they did before the carry existed.
-import { Euler, Matrix4, Quaternion, Vector3 } from "three";
+import { decompose, quatAngle, quatDot, quatFromAxisAngle, quatFromEuler, quatMultiply, vec } from "./plain-math.mjs";
 import { objectTransformAt } from "../src/object-path.js";
 import { sceneObjectsAt, sceneObjectTravelMatrixAt as travelMatrixAt } from "../src/kernel/camera-kernel.js";
-// the kernel writes the matrix into the Matrix4 it is given
-const sceneObjectTravelMatrixAt = (objects, id, frame, take, out = new Matrix4()) => travelMatrixAt(objects, id, frame, take, out);
+// the kernel answers the matrix as its 16 elements (column-major), or null
+const sceneObjectTravelMatrixAt = (objects, id, frame, take) => travelMatrixAt(objects, id, frame, take)?.elements ?? null;
 
 let failures = 0;
 const ok = (name, pass, detail = "") => {
@@ -72,12 +72,9 @@ ok("a pitched part under a turning body keeps the same world matrix as body ∘ 
 	const rows = [turning[0], record({ id: "flag", x: 0, y: 1, z: 1, rotX: 30, parent: "body" })];
 	const row = byId(sceneObjectsAt(rows, 120, take), "flag");
 	const matrix = sceneObjectTravelMatrixAt(rows, "flag", 120, take);
-	const pos = new Vector3();
-	const quat = new Quaternion();
-	matrix.decompose(pos, quat, new Vector3());
-	const expected = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2)
-		.multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 6));
-	return near(pos.x, 6) && near(pos.z, 0) && Math.abs(quat.dot(expected)) > 1 - 1e-9 && near(row.x, 6);
+	const { position: pos, quaternion: quat } = decompose(matrix);
+	const expected = quatMultiply(quatFromAxisAngle(vec(0, 1, 0), Math.PI / 2), quatFromAxisAngle(vec(1, 0, 0), Math.PI / 6));
+	return near(pos.x, 6) && near(pos.z, 0) && Math.abs(quatDot(quat, expected)) > 1 - 1e-9 && near(row.x, 6);
 })());
 
 /* --- a routed part under a routed body: both motions compose --------------- */
@@ -107,9 +104,9 @@ ok("a routed record's own pitch stays about its body as the heading turns (trave
 	const lone = record({ id: "lamp", x: 1, z: 1, rotX: 20, path: { points: [{ x: 0, z: 0 }, { x: -4, z: -4 }] } });
 	const row = sceneObjectsAt([lone], 120, take)[0];
 	const at = objectTransformAt(lone, 120, take);
-	const drawn = new Quaternion().setFromEuler(new Euler(row.rotX * DEG, row.rot * DEG, row.rotZ * DEG, "XYZ"));
-	const expected = new Quaternion().setFromEuler(new Euler(20 * DEG, at.rot * DEG, 0, "YXZ"));
-	return near(row.x, at.x) && near(row.z, at.z) && drawn.angleTo(expected) < 1e-6;
+	const drawn = quatFromEuler(row.rotX * DEG, row.rot * DEG, row.rotZ * DEG, "XYZ");
+	const expected = quatFromEuler(20 * DEG, at.rot * DEG, 0, "YXZ");
+	return near(row.x, at.x) && near(row.z, at.z) && quatAngle(drawn, expected) < 1e-6;
 })());
 ok("records grouped under an unrouted parent stay put", (() => {
 	const rows = [record({ id: "a", x: 1, z: 1 }), record({ id: "b", x: 2, z: 2, parent: "a" }), tree, record({ id: "c", x: 0, z: 0, path: chassis.path })];
@@ -134,8 +131,8 @@ ok("a parent cycle ends the walk instead of hanging", (() => {
 ok("the matrix answer accepts a lookup map as well as the list", (() => {
 	const map = new Map(car.map((row) => [row.id, row]));
 	const a = sceneObjectTravelMatrixAt(map, "cube-12", 120, take);
-	const b = sceneObjectTravelMatrixAt(car, "cube-12", 120, take, new Matrix4());
-	return a.equals(b);
+	const b = sceneObjectTravelMatrixAt(car, "cube-12", 120, take);
+	return a.length === 16 && a.every((value, i) => value === b[i]);
 })());
 
 if (failures) {
