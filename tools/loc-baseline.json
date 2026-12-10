@@ -27,7 +27,6 @@
 	"src/live-control.js": 331,
 	"src/matte-editor.js": 486,
 	"src/matte.js": 472,
-	"src/motion/ik.js": 1089,
 	"src/motion/timeline.jsx": 2053,
 	"src/object-path.js": 410,
 	"src/panels/ObjectTransformPanel.jsx": 535,

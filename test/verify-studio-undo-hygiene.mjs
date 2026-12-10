@@ -25,7 +25,7 @@ import {
 import { createKeyLight } from "../src/stage-lighting.js";
 import { createProjectDocument, readProjectDocument } from "../src/project.js";
 import { createSceneHistoryStore } from "../src/document-store.js";
-import { copyMotionKeys } from "../src/domains/motion/motion-intent-codec.js";
+import { copyMotionKeys } from "../src/kernel/motion-kernel.js";
 import { HISTORY_LIMIT } from "../src/history.js";
 import { createAppContext } from "../src/app-context.js";
 import { createCommandBus } from "../src/command-bus.js";

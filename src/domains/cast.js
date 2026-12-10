@@ -1,4 +1,4 @@
-import { copyMotionKeys } from "./motion/motion-intent-codec.js";
+import { copyMotionKeys, emptyIkState } from "../kernel/motion-kernel.js";
 import { useState, useMemo, useEffect, useSyncExternalStore, useContext } from "react";
 import { AppContext } from '../app-context.js';
 import { createDocumentStore } from "../document-store.js";
@@ -13,7 +13,6 @@ import {
 import { createCharacterEntry, createCharacterLayer, isProxyFigure, NEW_CHARACTER_MODEL, PROXY_FIGURE_MODEL } from "../scenes.js";
 import { nextCharacterId, MAX_WAYPOINTS } from "../app-stage.jsx"; import { characterName } from "../character-name.js";
 import { ko } from "../locale.js";
-import { createIkState } from "../motion/ik.js";
 import { placementRedirect } from "../kernel/cast-kernel.js";
 import { judgeNextWaypoint } from "../motion/waypoints.js";
 import { StudioProtocolError } from "../studio-agent-protocol.js"; import { settleUiRefusal } from "./ui-refusal.js";
@@ -627,7 +626,7 @@ export function useCast(appContext) {
 		if (domain === "cast") return { characters: state.characters };
 		const target = state.targets.get(targetId);
 		return { character: state.characters.find(c => c.id === targetId), fullMotion: appContext.shared.motionFullRef.current.get(targetId),
-			ikState: { ...createIkState(), keys: copyMotionKeys(target?.ikState?.keys ?? new Map()), tracked: new Set(target?.ikState?.tracked ?? []) },
+			ikState: { ...emptyIkState(), keys: copyMotionKeys(target?.ikState?.keys ?? new Map()), tracked: new Set(target?.ikState?.tracked ?? []) },
 			frameCount: state.frameCount, committedIkEdits: targetId === appContext.shared.loadedLayerCharRef.current ? appContext.shared.committedIkEdits : [] };
 	}
 	function removeLegacyRootWaypoint() {

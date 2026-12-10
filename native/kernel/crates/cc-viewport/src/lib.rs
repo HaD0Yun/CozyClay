@@ -56,3 +56,5 @@ pub mod pose_thumb;
 pub mod stage;
 // The page's small readers beside the panels: part list, draft ghost, tour marks, trace plot, MP4 mux (lane tr-assets)
 pub mod tr_assets;
+// The three.js math App.jsx did itself: the drop ray, a prop's bounds, the shot camera's look angles (lane pose-app)
+pub mod app_math;

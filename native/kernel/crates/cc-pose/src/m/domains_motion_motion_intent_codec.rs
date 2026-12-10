@@ -310,6 +310,43 @@ pub fn decode_range_pin_residuals(rows: &TVal) -> TVal {
 	new_map(entries_of(rows).iter().filter(|r| readable_residual(r)).map(|row| (row.at(0).clone(), residual_entries(row))))
 }
 
+/// `motionKeyStamp(keys)`: a stamp of the live key map's content (frames in order, tracks by name; equal stamps, equal
+/// keys): JSON of [frame, [[track, p, q, basePos, baseQ, keepTranslations, chainP, correctionRange]]], each vector and
+/// quaternion as its [x, y, z(, w)] (`toArray`), a missing field as null. `keys` is a Map or an array of [frame,
+/// tracks] pairs, `tracks` a Map or an array of [track, key] pairs (lane pose-app; the JS sorted the tracks by
+/// `localeCompare`, this by code unit).
+pub fn motion_key_stamp(keys: &TVal) -> String {
+	use super::domains_motion::js as dj;
+	let array = |v: &TVal| -> TVal {
+		match v {
+			TVal::V3(a) => TVal::Arr(a.iter().map(|x| TVal::Num(*x)).collect()),
+			TVal::V4(a) | TVal::Quat(a) => TVal::Arr(a.iter().map(|x| TVal::Num(*x)).collect()),
+			v if js::object(v) => {
+				let names: &[&str] = if v.get("w").is_nullish() { &["x", "y", "z"] } else { &["x", "y", "z", "w"] };
+				TVal::Arr(names.iter().map(|n| v.get(n).clone()).collect())
+			}
+			_ => TVal::Undef,
+		}
+	};
+	let opt = |v: &TVal| if v.is_nullish() { TVal::Undef } else { array(v) };
+	let list = |v: &TVal| match v {
+		TVal::Arr(a) => TVal::Arr(a.iter().map(array).collect()),
+		_ => TVal::Undef,
+	};
+	let mut frames = sort_by_frame(entries(keys));
+	let mut out = Vec::new();
+	for (frame, tracks) in frames.drain(..) {
+		let mut rows = entries(&tracks);
+		rows.sort_by(|(a, _), (b, _)| js::text(a).cmp(&js::text(b)));
+		let rows = rows
+			.into_iter()
+			.map(|(id, k)| TVal::Arr(vec![id, opt(k.get("p")), list(k.get("q")), opt(k.get("basePos")), list(k.get("baseQ")), k.get("keepTranslations").clone(), list(k.get("chainP")), k.get("correctionRange").clone()]))
+			.collect();
+		out.push(TVal::Arr(vec![frame, TVal::Arr(rows)]));
+	}
+	dj::stringify(&TVal::Arr(out))
+}
+
 /// The trace adapters: each runs one function on a recorded call (src/trace.rs).
 pub const ADAPTERS: &[(&str, trace::Adapter)] = &[
 	("sameMotionIntent", |c: &mut Call| -> Res<TVal> { Ok(trace::to_tval(same_motion_intent(c.arg(0), c.arg(1)))) }),

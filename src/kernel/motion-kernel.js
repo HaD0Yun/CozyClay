@@ -79,3 +79,41 @@ export function compileRawTakeSource(source) {
 	const objects = Object.fromEntries(Object.entries(take.objects ?? {}).map(([id, track]) => [id, Object.fromEntries(Object.entries(track).map(([k, v]) => [k, OBJECT_ARRAYS[k] ? OBJECT_ARRAYS[k].from(v) : v]))]));
 	return { ...take, rot: Float32Array.from(take.rot), hips: Float32Array.from(take.hips), objects };
 }
+
+// The motion layer's IK keys, range pins and residuals (cc-pose's port of domains/motion/motion-intent-codec.js:
+// `motion.codec`). The page's live key map holds plain { x, y, z(, w) } values (no three.js): frame -> Map(track -> key).
+const codec = (op, value) => motion("motion.codec", { op, value: value ?? null });
+const keyPairs = keys => [...(keys ?? new Map())].map(([frame, tracks]) => [frame, [...(tracks ?? new Map())]]);
+
+/** A layer's live IK state, empty: its decoded keys, the tracks they key, its pins and their residuals. */
+export const emptyIkState = () => ({ keys: new Map(), tracked: new Set(), pins: new Map(), pinResiduals: new Map() });
+
+/** `JSON.stringify(a) === JSON.stringify(b)`: two motion intents the same. */
+export const sameMotionIntent = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** A character's motion layer with nothing in it. */
+export const emptyMotionLayer = id => ({ id, take: null, fullTake: null, ikKeys: [], ikPins: [], ikPinResiduals: [], committedIkEdits: [], takeRecipe: null, takeVersions: [] });
+
+/** The saved key rows as the live key map (rows and keys the Studio cannot read left out; quaternions normalized). */
+export const decodeMotionKeys = rows => new Map(codec("decodeKeys", rows).map(([frame, tracks]) => [frame, new Map(tracks)]));
+
+/** The live key map as the saved rows [{ frame, tracks }], frames in order. */
+export const encodeMotionKeys = keys => codec("encodeKeys", keyPairs(keys));
+
+/** A deep copy of the live key map, sharing nothing with it. */
+export const copyMotionKeys = keys => structuredClone(keys ?? new Map());
+
+/** A stamp of the live key map's content: equal stamps, equal keys. */
+export const motionKeyStamp = keys => codec("stamp", keyPairs(keys));
+
+/** The range pins the Studio can read, each a copy (pins: a Map or a list). */
+export const encodeRangePins = pins => codec("encodeRangePins", pins instanceof Map ? [...pins.values()] : pins);
+
+/** Saved range pins as id -> pin. */
+export const decodeRangePins = rows => new Map(codec("decodeRangePins", rows instanceof Map ? [...rows.values()] : rows));
+
+/** Saved range pin residuals as id -> [entry]. */
+export const decodeRangePinResiduals = rows => new Map(codec("decodeRangePinResiduals", rows instanceof Map ? [...rows] : rows));
+
+/** The IK chain tracks and the FK joint tracks a key can hold (ik.js IK_TRACKS and FK_TRACKS ids): { ik, fk }. */
+export const ikTrackIds = () => motion("motion.ikTracks");

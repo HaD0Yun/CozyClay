@@ -49,6 +49,8 @@ pub fn call(request: &str) -> String {
 				crate::take::call(method, &params)
 			} else if crate::motion::METHODS.contains(&method) {
 				crate::motion::call(method, &params)
+			} else if crate::app_math::METHODS.contains(&method) {
+				crate::app_math::call(method, &params)
 			} else if crate::lowvis_viewer::METHODS.contains(&method) {
 				crate::lowvis_viewer::call(method, &params)
 			} else if crate::cast::METHODS.contains(&method) {

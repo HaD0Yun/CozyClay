@@ -17,7 +17,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import * as THREE from "three";
 
 
 import { aimAt, forwardFrom } from "./kernel/camera-kernel.js";
@@ -148,7 +147,7 @@ import {
 } from "./poses.js";
 import { STORYBOARD_FONT, storyboardCaption, storyboardLine } from "./shell/storyboard-caption.js";
 
-import { ikKeyframes } from "./kernel/motion-kernel.js";
+import { ikKeyframes } from "./kernel/motion-kernel.js"; import { boxBounds, groundHit, lookAngles } from "./kernel/app-math.js";
 
 import {
 	Toast,
@@ -258,17 +257,6 @@ const KERNEL_THUMBS = {
 };
 /** The three.js canvas's container box (react-three-fiber's), which the kernel's viewport canvas fills instead. */
 const KERNEL_HOST_STYLE = { position: "relative", width: "100%", height: "100%", overflow: "hidden", pointerEvents: "auto" };
-
-/** A camera Raycaster.setFromCamera reads (its matrixWorld and inverse projection) from a kernel session camera
- * (view-shadow.js `camera(name)`: matrixWorld and projectionMatrix elements); null for none. */
-function rayCamera(view) {
-	if (!view) return null;
-	const camera = new THREE.PerspectiveCamera();
-	camera.matrixWorld.fromArray(view.matrixWorld.elements);
-	camera.projectionMatrix.fromArray(view.projectionMatrix.elements);
-	camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-	return camera;
-}
 
 /** An http(s) asset source as the data URL the import path takes. */
 async function fetchImportSource(url) {
@@ -912,16 +900,16 @@ export default function App() {
 			if (!host || !cam) return;
 			const rect = host.getBoundingClientRect();
 			if (up.clientX < rect.left || up.clientX > rect.right || up.clientY < rect.top || up.clientY > rect.bottom) return;
-			const pointer = new THREE.Vector2(
-				((up.clientX - rect.left) / rect.width) * 2 - 1,
-				-((up.clientY - rect.top) / rect.height) * 2 + 1,
-			);
-			const raycaster = new THREE.Raycaster();
-			const rayCam = lookThroughShot ? rayCamera(globalThis.__cozyclayKernelView?.camera("shot")) : cam;
+			const pointer = {
+				x: ((up.clientX - rect.left) / rect.width) * 2 - 1,
+				y: -((up.clientY - rect.top) / rect.height) * 2 + 1,
+			};
+			// the ray through the drop point onto the ground, by the kernel (app-math.js groundHit; a kernel session
+			// camera, view-shadow.js `camera(name)`, gives its matrixWorld and projectionMatrix)
+			const rayCam = lookThroughShot ? globalThis.__cozyclayKernelView?.camera("shot") : cam;
 			if (!rayCam) return;
-			raycaster.setFromCamera(pointer, rayCam);
-			const hit = new THREE.Vector3();
-			if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) return;
+			const hit = groundHit(rayCam, pointer);
+			if (!hit) return;
 			// Dispatch on the payload kind (asset-drop.js): same ray, one spawner per kind.
 			dropAssetAt(payload, hit, { spawnCharacter, addSceneObject, spawnCutoutAt, spawnMeshAt, runStudioAction, select: setSelectedHierarchyId, objects: () => storeRef.current.objects, notify: setToast });
 		};
@@ -2508,11 +2496,12 @@ export default function App() {
 		const cam = shotCamRef.current;
 		if (!cam) return;
 		const position = { ...cam.position };
-		if (patch.x !== undefined) position.x = THREE.MathUtils.clamp(patch.x, -30, 30);
+		const clamp = (value, min, max) => Math.max(min, Math.min(max, value)), DEG2RAD = Math.PI / 180;
+		if (patch.x !== undefined) position.x = clamp(patch.x, -30, 30);
 		if (patch.y !== undefined) position.y = Math.max(0.12, patch.y);
-		if (patch.z !== undefined) position.z = THREE.MathUtils.clamp(patch.z, -30, 30);
-		if (patch.rot !== undefined) look.current.yaw = THREE.MathUtils.degToRad(patch.rot);
-		if (patch.rotX !== undefined) look.current.pitch = THREE.MathUtils.clamp(THREE.MathUtils.degToRad(patch.rotX), -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
+		if (patch.z !== undefined) position.z = clamp(patch.z, -30, 30);
+		if (patch.rot !== undefined) look.current.yaw = patch.rot * DEG2RAD;
+		if (patch.rotX !== undefined) look.current.pitch = clamp(patch.rotX * DEG2RAD, -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
 		if (patch.rot !== undefined || patch.rotX !== undefined) setCameraLookTick((tick) => tick + 1);
 		placeShotCamera({ position, pitch: look.current.pitch, yaw: look.current.yaw, roll: 0, fov: cam.fov });
 		commitManualCameraFraming();
@@ -3179,7 +3168,7 @@ export default function App() {
 		if (source) {
 			const [x, y, z] = source.position.toArray();
 			pos = { x, y, z };
-			const angles = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().fromArray(source.quaternion.toArray()), "YXZ");
+			const angles = lookAngles(source.quaternion.toArray());
 			look.current.yaw = angles.y; look.current.pitch = angles.x; look.current.roll = angles.z;
 		}
 		return captureFraming({ pos: { x: pos.x, y: pos.y, z: pos.z }, yaw: look.current.yaw, pitch: look.current.pitch, fovDeg, rollDeg: ((look.current.roll ?? 0) * 180) / Math.PI });
@@ -3824,19 +3813,14 @@ export default function App() {
 				// A carried prop's numbers are local to the frame it rides; measure it where they put it on the posed
 				// bone (the entity may be an arrange's draft, not drawn yet), else where it is drawn.
 				const mounted = measureKernel("measure.attach", { characterId: entity.attach.characterId, bone: entity.attach.bone ?? null }); // the rig as the kernel session poses it at the playhead
-				const rigFrame = mounted ? new THREE.Matrix4().fromArray(mounted) : null;
-				const world = rigFrame ? rigFrame.multiply(new THREE.Matrix4().compose(new THREE.Vector3(entity.x, entity.y ?? 0, entity.z), new THREE.Quaternion().setFromEuler(new THREE.Euler((entity.rotX ?? 0) * Math.PI / 180, (entity.rot ?? 0) * Math.PI / 180, (entity.rotZ ?? 0) * Math.PI / 180)), new THREE.Vector3(entity.scaleX, entity.scaleY, entity.scaleZ))) : sceneObjectWorldMatrix(entity);
-				if (!world) throw new StudioProtocolError("TARGET_NOT_READY", "Attached bounds require an evaluated attachment frame.");
-				const carried = new THREE.Box3(new THREE.Vector3(-entity.footprint.width / 2, 0, -entity.footprint.depth / 2), new THREE.Vector3(entity.footprint.width / 2, entity.height, entity.footprint.depth / 2));
-				carried.applyMatrix4(world); return { min: { ...carried.min }, max: { ...carried.max } };
+				// the box measured by the kernel (app-math.js boxBounds): on the posed bone, else where the prop is drawn
+				const world = mounted ? null : sceneObjectWorldMatrix(entity);
+				if (!mounted && !world) throw new StudioProtocolError("TARGET_NOT_READY", "Attached bounds require an evaluated attachment frame.");
+				return boxBounds(mounted ? { place: entity, frame: mounted, footprint: entity.footprint, height: entity.height } : { matrix: world, footprint: entity.footprint, height: entity.height });
 			}
 			const at = objectTransformAt(entity, frame, { frameCount: state.frameCount, fps: 24 });
 			const object = at ? { ...entity, ...at } : entity;
-			const matrix = new THREE.Matrix4().compose(new THREE.Vector3(object.x, object.y ?? 0, object.z),
-				new THREE.Quaternion().setFromEuler(new THREE.Euler((object.rotX ?? 0) * Math.PI / 180, (object.rot ?? 0) * Math.PI / 180, (object.rotZ ?? 0) * Math.PI / 180)),
-				new THREE.Vector3(object.scaleX, object.scaleY, object.scaleZ));
-			const box = new THREE.Box3(new THREE.Vector3(-object.footprint.width / 2, 0, -object.footprint.depth / 2), new THREE.Vector3(object.footprint.width / 2, object.height, object.footprint.depth / 2));
-			box.applyMatrix4(matrix); return { min: { ...box.min }, max: { ...box.max } };
+			return boxBounds({ place: object, footprint: object.footprint, height: object.height });
 		}
 		const raw = readStudioState();
 		const original = raw.characters.find(c => c.id === entity.id) ?? raw.characters.find(c => c.model === entity.model);
@@ -4114,7 +4098,7 @@ export default function App() {
 		lookThroughShot, exitShotLook: exitPreview, setShotCameraTransform, cameraReadoutAt: createCameraReadout({ scene: playbackScene, shots, filmback, subjectAt: (sampledShot, sampledFrame) => subjectsCenter(cameraSubjectsAt(sampledShot, sampledFrame)), fallback: { shot, transform: null, camera: null } }),
 		// The no-shot fallback remains the live manual transform used by Details.
 		// eslint-disable-next-line react-hooks/refs
-		shotCameraTransform: { x: cameraPos.x, y: cameraPos.y, z: cameraPos.z, pitch: THREE.MathUtils.radToDeg(look.current.pitch), yaw: THREE.MathUtils.radToDeg(look.current.yaw), roll: 0, tick: cameraLookTick },
+		shotCameraTransform: { x: cameraPos.x, y: cameraPos.y, z: cameraPos.z, pitch: look.current.pitch * (180 / Math.PI), yaw: look.current.yaw * (180 / Math.PI), roll: 0, tick: cameraLookTick },
 	};
 
 	return (

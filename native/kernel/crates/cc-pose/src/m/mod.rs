@@ -54,6 +54,8 @@ pub mod poser_ui_rig_bridge;
 pub mod prompt_cast;
 pub mod commands_elements_take_read;
 pub mod domains_cast_placement;
+// src/fix-send.js's turn per bone (lane pose-app)
+pub mod fix_send;
 
 /// (the module's path under src/, its Rust module name, its trace adapters)
 pub const MODULES: &[(&str, &str, &[(&str, crate::trace::Adapter)])] = &[

@@ -22,6 +22,14 @@
 //! - `motion.takeSource.compileRaw` { source }: take-source.js compileTakeSource for a source with a raw track
 //!   (motion-v4/track/literal.js compileRawSource, cc-view's port): the take with its arrays as plain number lists, null
 //!   where the JS answers null, and `{ notRaw: true }` for a source the compileSpec branch compiles (not here).
+//! - `motion.codec` { op, value } (lane pose-app): motion-intent-codec.js over the page's live key map, which holds
+//!   plain { x, y, z(, w) } now (no three.js): `decodeKeys` (rows -> [[frame, [[track, key]]]], decodeMotionKeys),
+//!   `encodeKeys` ([[frame, [[track, key]]]] -> rows, encodeMotionKeys), `stamp` (the same pairs -> motionKeyStamp's
+//!   text), `encodeRangePins` (pins -> rows), `decodeRangePins` (rows -> [[id, pin]]), `decodeRangePinResiduals` (rows
+//!   -> [[id, entries]]). A value the JS throws on comes back as the error.
+//! - `motion.ikTracks` (lane pose-app): ik.js IK_TRACKS and FK_TRACKS ids, { ik, fk }.
+//! - `motion.fixDeltas` { rows, frame } (lane pose-app): fix-send.js deltasOf over the decoded keys at `frame`: how far
+//!   each bone a fix key moved turned from the take, in degrees, by bone name (cc-pose m/fix_send.rs).
 use cc_doc::json::Value;
 use cc_pose::m::domains_motion::js;
 use cc_pose::m::domains_motion_motion_range_pin_rules::same_range_pin_preview;
@@ -33,7 +41,7 @@ use cc_pose::m::motion_placement_keys::{placement_rows_json, sample_placement_ty
 use cc_pose::m::motion_pose_breakdown::breakdown_neighbors;
 use cc_pose::trace::TVal;
 
-pub const METHODS: [&str; 14] = [
+pub const METHODS: [&str; 17] = [
 	"motion.fixParts",
 	"motion.islands",
 	"motion.partKeyFrames",
@@ -48,6 +56,9 @@ pub const METHODS: [&str; 14] = [
 	"motion.takeSource.normalize",
 	"motion.takeSource.saved",
 	"motion.takeSource.compileRaw",
+	"motion.codec",
+	"motion.ikTracks",
+	"motion.fixDeltas",
 ];
 
 /// A JS value as JSON: typed arrays as number lists, undefined fields left out, Maps as their entries.
@@ -144,7 +155,32 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 			Some(take) => json(&take),
 			None => Value::obj(vec![("notRaw", Value::Bool(true))]),
 		}),
+		"motion.codec" => codec(params),
+		"motion.ikTracks" => Ok(Value::obj(vec![
+			("ik", Value::Arr(cc_pose::m::motion_ik::IK_TRACKS.iter().map(|t| Value::str(t.0)).collect())),
+			("fk", Value::Arr(cc_pose::m::motion_ik::FK_TRACKS.iter().map(|t| Value::str(t.0)).collect())),
+		])),
+		"motion.fixDeltas" => {
+			let out = cc_pose::m::fix_send::fix_deltas(&param(params, "rows"), num(params, "frame")?).map_err(|e| format!("{}: {}", e.name, e.message))?;
+			Ok(Value::Obj(out.into_iter().map(|(bone, deg)| (bone, Value::Num(deg))).collect()))
+		}
 		_ => Err(format!("unknown method {method}")),
+	}
+}
+
+/// `motion.codec`: one motion-intent-codec.js function (see the module notes).
+fn codec(params: &Value) -> Result<Value, String> {
+	use cc_pose::m::domains_motion_motion_intent_codec as c;
+	let value = param(params, "value");
+	let thrown = |e: cc_pose::trace::Thrown| format!("{}: {}", e.name, e.message);
+	match params.get("op").and_then(Value::as_str).unwrap_or("") {
+		"decodeKeys" => Ok(json(&c::try_decode_motion_keys(&value).map_err(thrown)?)),
+		"encodeKeys" => Ok(json(&c::try_encode_motion_keys(&value).map_err(thrown)?)),
+		"stamp" => Ok(Value::Str(c::motion_key_stamp(&value))),
+		"encodeRangePins" => Ok(json(&c::encode_range_pins(&value))),
+		"decodeRangePins" => Ok(json(&c::decode_range_pins(&value))),
+		"decodeRangePinResiduals" => Ok(json(&c::decode_range_pin_residuals(&value))),
+		op => Err(format!("\"{op}\" is not a motion.codec op")),
 	}
 }
 
@@ -208,5 +244,26 @@ mod tests {
 		let p = r#"{"draft":{"id":"p"},"track":"leftFoot","overlapError":"","target":[1,2,3],"conflictFrames":[]}"#;
 		assert_eq!(ask("motion.sameRangePinPreview", &format!(r#"{{"a":{p},"b":{p}}}"#)), Value::Bool(true));
 		assert_eq!(ask("motion.sameRangePinPreview", &format!(r#"{{"a":{p},"b":null}}"#)), Value::Bool(false));
+	}
+
+	// Expected values from motion-intent-codec.js and fix-send.js (their own lines), with plain keys as the page holds them.
+	#[test]
+	fn codec_ik_tracks_and_fix_deltas() {
+		let rows = r#"[{"frame":3,"tracks":{"hips":{"p":{"x":0,"y":1,"z":0},"q":[{"x":0,"y":0,"z":0,"w":2}]},"bad":null}},{"frame":"x","tracks":{}},{"frame":1,"tracks":{"leftHand":{"q":[{"x":0,"y":0,"z":0,"w":1},null,{"x":0,"y":0,"z":0,"w":1}],"blend":4}}}]"#;
+		let decoded = ask("motion.codec", &format!(r#"{{"op":"decodeKeys","value":{rows}}}"#));
+		// rows in saved order; a quaternion normalized; a list with an unreadable item reads as null; a null key left out
+		assert_eq!(decoded, v(r#"[[3,[["hips",{"q":[{"x":0,"y":0,"z":0,"w":1}],"p":{"x":0,"y":1,"z":0}}]]],[1,[["leftHand",{"q":null,"p":null,"blend":4}]]]]"#));
+		let encoded = ask("motion.codec", &format!(r#"{{"op":"encodeKeys","value":{}}}"#, decoded.to_json()));
+		assert_eq!(encoded, v(r#"[{"frame":1,"tracks":{"leftHand":{"blend":4}}},{"frame":3,"tracks":{"hips":{"q":[{"x":0,"y":0,"z":0,"w":1}],"p":{"x":0,"y":1,"z":0}}}}]"#));
+		assert!(call("motion.codec", &v(r#"{"op":"decodeKeys","value":"x"}"#)).is_err());
+		let stamp = ask("motion.codec", &format!(r#"{{"op":"stamp","value":{}}}"#, decoded.to_json()));
+		assert_eq!(stamp, Value::str("[[1,[[\"leftHand\",null,null,null,null,null,null,null]]],[3,[[\"hips\",[0,1,0],[[0,0,0,1]],null,null,null,null,null]]]]"));
+		let pins = r#"[{"id":"p","target":{"space":"world","position":[1,2,3]}},{"id":"q","target":{"space":"world","position":[1]}}]"#;
+		assert_eq!(ask("motion.codec", &format!(r#"{{"op":"decodeRangePins","value":{pins}}}"#)), v(r#"[["p",{"id":"p","target":{"space":"world","position":[1,2,3]}}]]"#));
+		assert_eq!(ask("motion.codec", &format!(r#"{{"op":"encodeRangePins","value":{pins}}}"#)), v(r#"[{"id":"p","target":{"space":"world","position":[1,2,3]}}]"#));
+		assert_eq!(ask("motion.codec", r#"{"op":"decodeRangePinResiduals","value":[["p",[{"frame":2}]],[3,[]]]}"#), v(r#"[["p",[{"frame":2}]]]"#));
+		assert_eq!(ask("motion.ikTracks", "{}"), v(r#"{"ik":["leftHand","rightHand","leftFoot","rightFoot"],"fk":["hips","spine","chest","neck","head","leftShoulder","rightShoulder"]}"#));
+		let fix = r#"[{"frame":5,"tracks":{"head":{"q":[{"x":0,"y":0.7071067811865476,"z":0,"w":0.7071067811865476}],"baseQ":[{"x":0,"y":0,"z":0,"w":1}],"fix":{"id":"a"}}}}]"#;
+		assert_eq!(ask("motion.fixDeltas", &format!(r#"{{"rows":{fix},"frame":5}}"#)), v(r#"{"Head":90}"#));
 	}
 }

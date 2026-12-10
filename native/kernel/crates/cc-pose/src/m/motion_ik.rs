@@ -576,7 +576,7 @@ pub const FK_TRACKS: [(&str, &str, &str, Option<&str>, &str, &str, f64); 7] = [
 ];
 
 /// CHAINS: the bone names of a limb, root -> effector (Mixamo spelling; rules 1 and 2).
-fn chain_names(kind: &str, side: &str) -> [String; 3] {
+pub fn chain_names(kind: &str, side: &str) -> [String; 3] {
 	if kind == "arm" {
 		[format!("mixamorig{side}Arm"), format!("mixamorig{side}ForeArm"), format!("mixamorig{side}Hand")]
 	} else {

@@ -5,18 +5,15 @@ import { StudioProtocolError } from "../studio-agent-protocol.js";
 import { registerCastRigs } from "../character-rig.js";
 import { advancePlayback, installPlaybackApplier } from "./playback.js";
 import { ko } from "../locale.js";
-import { createPoseKeys } from "./motion/pose-keys.js";
 import { kernelOpen, rebuildObjectPins } from "../kernel/pose-pick.js";
 import { PLACEMENT_TRACK, placementRows, sameRangePinPreview, normalizeTakeSource, convertBandKeys } from "../kernel/motion-kernel.js";
 
 import { takeSource, compileTakeSource, renderTakeEdit } from "./motion/take-source.js"; import { applyBaked } from "../kernel/rig-kernel.js";
-import { sameMotionIntent, emptyMotionLayer, encodeMotionKeys, decodeMotionKeys, copyMotionKeys, encodeRangePins, decodeRangePins, decodeRangePinResiduals } from "./motion/motion-intent-codec.js";
+import { sameMotionIntent, emptyMotionLayer, emptyIkState, encodeMotionKeys, decodeMotionKeys, copyMotionKeys, encodeRangePins, decodeRangePins, decodeRangePinResiduals } from "../kernel/motion-kernel.js";
 // Plain intent owns take identities and JSON keys. Decoded buffers are copy-on-record runtime resources, never
 // mutable store values. The page poses no rig here: the kernel's view poses the characters from the document (the
-// take, the IK keys, Pose mode's edits), so a layer's IK state holds its decoded keys and pins for the readers that
-// pose their own rig (the agent's motion measures, Send fixes).
-/** A layer's IK state: its decoded keys, the tracks they key, its pins and their residuals. */
-const emptyIkState = () => ({ keys: new Map(), tracked: new Set(), pins: new Map(), pinResiduals: new Map() });
+// take, the IK keys, Pose mode's edits), so a layer's IK state holds its decoded keys (plain values, decoded by the
+// kernel) and pins for the readers of the live layer (the agent's context, undo snapshots, Send fixes).
 export function createMotionDomain(appContext, characters) {
 	const takes = new Map(), decoded = new WeakMap();
 	const references = entries => registerCastRigs(entries).map(entry => { // imported rigs register before their saved takes compile
@@ -58,7 +55,6 @@ export function createMotionDomain(appContext, characters) {
 		return decoded.get(take);
 	}
 	const motionFor = id => materialize(layer(id).take), fullMotionFor = id => materialize(layer(id).fullTake), visibleMotion = motionFor;
-	const rigFor = id => appContext.shared.rigs[id];
 	let publishedIds = new Set();
 	function project() {
 		const cast = appContext.storeDomain('cast'), states = appContext.shared.ikStatesRef.current;
@@ -81,7 +77,6 @@ export function createMotionDomain(appContext, characters) {
 		appContext.shared.bufferRef.current = { ...appContext.shared.bufferRef.current, motion: visibleMotion(id), ik: appContext.shared.ikStateRef.current };
 		domain.onProject?.(); viewRevision++;
 	}
-	const poseKeys = createPoseKeys({ appContext, rigFor, visibleMotion: id => visibleMotion(id), editKeys: (id, mutate) => editKeys(id, mutate) });
 	const unsubscribe = documentStore.subscribe(project);
 	function write(update) {
 		return documentStore.write('motion', before => {
@@ -109,6 +104,14 @@ export function createMotionDomain(appContext, characters) {
 		const state = { ...emptyIkState(), keys: decodeMotionKeys(layer(id).ikKeys) };
 		state.tracked = new Set([...state.keys.values()].flatMap(entry => [...entry.keys()]));
 		const result = mutate(state); setKeys(id, state.keys); return result;
+	}
+	// A placement key (Pose mode's placement track, kernel/motion-kernel.js placementRows): where the character stands
+	// at `at`, its turn in the key's y.
+	function setPlacementKey(id, at, placement) {
+		editKeys(id, state => {
+			if (!state.keys.has(at)) state.keys.set(at, new Map());
+			state.keys.get(at).set(PLACEMENT_TRACK, { q: null, p: { x: placement.x, y: placement.rot, z: placement.z } });
+		});
 	}
 	function synchronizeTimeline() { appContext.storeDomain('cast').syncTimeline(); }
 	// Install a take (motion.compile): one descriptor serves as both the visible and the full take.
@@ -149,7 +152,7 @@ export function createMotionDomain(appContext, characters) {
 		return run('run.update', { txId: gesture.txId, args });
 	}
 	const domain = { documentStore, read, write, layer, writeLayer, motionFor, fullMotionFor, visibleMotion, snapshotTake, project,
-		setKeys, editKeys, ...poseKeys, replace, clear, run, edit, beginGesture, finishGesture, beginAction,
+		setKeys, editKeys, setPlacementKey, replace, clear, run, edit, beginGesture, finishGesture, beginAction,
 		liveIkStates: () => appContext.shared.ikStatesRef.current,
 		bindRender(context) { appContext = context; },
 		viewRevision: () => viewRevision, canUndo: id => documentStore.canUndo(id),
