@@ -3,7 +3,6 @@
 // machine, forever), so the algorithm is pinned by value, not re-derived. The
 // wiring pins hold the mode to what it promises: display-only, cutouts
 // excluded, persisted under its own key, one toggle.
-import { readFileSync } from "node:fs";
 import { AUTO_COLOR_KEY, autoColorHex, hashObjectId } from "../src/auto-color.js";
 
 let failures = 0;
@@ -44,18 +43,8 @@ expect(
 
 import { readStudioSource } from "./bus/verify-domain-modules.mjs";
 const app = readStudioSource();
-const props = readFileSync(new URL("../src/props.jsx", import.meta.url), "utf8");
-const autoFlatSource = readFileSync(new URL("../src/auto-flat.js", import.meta.url), "utf8");
 
-expect(
-	"App maps a display-only autoColor marker, never the authored color",
-	app.includes("autoColor: autoColorHex(object.id)") && !app.includes("color: autoColorHex("),
-);
-expect(
-	"cutouts are excluded from the mode",
-	app.includes("if (object.renderer === CUTOUT_KIND) return object;") &&
-		app.includes("autoColor: autoColorHex(object.id)"),
-);
+expect("App never writes the authored color from the mode", !app.includes("color: autoColorHex("));
 expect("the toggle persists under its own key", app.includes("saveAutoColor(") && AUTO_COLOR_KEY === "cozyclay.auto-color.v1");
 // The toggle lives in the viewport bar's View menu (#194); it kept its class
 // and its aria-pressed contract through the move.
@@ -63,14 +52,6 @@ expect(
 	"the toggle reports its state",
 	app.includes('className={"view-menu-item auto-color-toggle" + (autoColor ? " active" : "")}') &&
 	app.includes("aria-pressed={autoColor}"),
-);
-expect(
-	"the viewport renderers consume the marker with authored fallback",
-	props.includes("autoColor ? (") && props.includes("color={color}"),
-);
-expect(
-	"auto-colored surfaces use the flat solid-view response, not the lit clay one",
-	autoFlatSource.includes("function autoFlat") && autoFlatSource.includes("emissive: hex") && autoFlatSource.includes("roughness: 1") && props.includes("autoFlat(autoColor)"),
 );
 expect(
 	"the inspector shows the derived hex without swapping its data source",

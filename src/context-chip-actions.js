@@ -12,6 +12,8 @@ import { POSE_BONES, normalizeBoneName } from "./poses.js";
 import { createStableItemId } from "./stable-items.js";
 import { MAX_WAYPOINTS } from "./timeline-defaults.js";
 import { characterName as displayName } from "./character-name.js";
+import { measureKernel } from "./kernel/measure-kernel.js";
+import { FIGURE } from "./lowvis/studio/figure.js";
 
 const run = (shell, id, args) => shell.appContext.bus.run(id, args, { origin: "ui" });
 // A mark waits in the agent composer, so the composer comes into view with it.
@@ -155,9 +157,10 @@ function writeNotes(shell, characterId, notes) {
 
 /** (Re)open a note's mark: the character, its bone and the note's range. */
 function openNoteMark(shell, characterId, note) {
-	const world = annotateWorld(), rig = world?.rigs?.[characterId];
-	const top = rig ? new THREE.Box3().setFromObject(rig) : null;
-	const anchor = top && !top.isEmpty() ? { x: (top.min.x + top.max.x) / 2, y: top.max.y, z: (top.min.z + top.max.z) / 2 } : null;
+	const world = annotateWorld(), rig = world?.rigs?.[characterId], character = world?.characters?.find((entry) => entry.id === characterId);
+	// the rig's box as the viewport's kernel session poses it at the playhead (cc-measure page_rig.rs)
+	const top = rig && character ? measureKernel("measure.bounds", { entity: character, frame: world?.timeline?.currentFrame ?? 0, look: FIGURE ?? "block" }) : null;
+	const anchor = top && top.max.y >= top.min.y ? { x: (top.min.x + top.max.x) / 2, y: top.max.y, z: (top.min.z + top.max.z) / 2 } : null;
 	const mark = addMark({ kind: "note", key: `note:${note.id}`, hit: named(world, { type: "character", id: characterId, bone: note.bone }), points: [], frame: note.frame,
 		range: { frameStart: note.frameStart, frameEnd: note.frameEnd }, takeId: note.takeId ?? null, ...(anchor ? { local: { anchor } } : {}) });
 	showAgent(shell);

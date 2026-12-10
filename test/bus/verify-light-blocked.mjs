@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { blockedLights, withLightWarnings } from "../../src/light-blockers.js";
 import { normalizeObjectGlow } from "../../src/object-look.js";
-import { placeObjectLook } from "../../src/scene-light-place.js";
+import { placeObjectLook } from "../fixtures/light-place-three.mjs";
 import { createSceneObject, normalizeSceneObject } from "../../src/scene-objects.js";
 import { objectsFixture } from "./objects-fixture.mjs";
 

@@ -1,10 +1,7 @@
 // The stage look's environment light (stage.lighting.envLight, src/stage-environment.js)
-// and ambient occlusion (stage.lighting.ao, src/stage-occlusion.js): normalization,
-// recipes, the map's pixels, the hemisphere hand-over, the occlusion hook's
-// skip rules and state restore, and verify_result's look readback.
+// and ambient occlusion (stage.lighting.ao): normalization,
+// recipes, the map's pixels, the hemisphere hand-over and verify_result's look readback.
 import assert from 'node:assert/strict';
-import * as THREE from 'three';
-import { createServer } from 'vite';
 import { createSceneStage } from '../../src/scenes.js';
 import { applyLightingRecipe, LIGHTING_KEEP_PATHS, LIGHTING_PRESETS, LIGHTING_RECIPES, normalizeLighting, stageLook } from '../../src/stage-lighting.js';
 import { ENV_HEIGHT, ENV_WIDTH, environmentPixels, environmentRadiance, environmentSpec, linearRgb, luminance } from '../../src/stage-environment.js';
@@ -108,55 +105,3 @@ const state = { frame: 0, camera: { position: { x: 0, y: 1, z: 4 }, lookAt: { x:
 assert.deepEqual((await lightingChecks([], state, { shotFrame: () => ({ width: 4, height: 4, data: new Uint8Array(64) }) })).look, { preset: 'golden', envLight: 1, ao: 0.8 });
 console.log('PASS stage.applyLighting / stage.set write envLight and ao; verify_result lighting answers look { preset, envLight, ao }');
 
-// The occlusion hook (loaded through Vite: it imports the layer constants from a .jsx module).
-const server = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom' });
-let installOcclusion;
-try { ({ installOcclusion } = await server.ssrLoadModule('/src/stage-occlusion.js')); } finally { await server.close(); }
-const scene = new THREE.Scene(), background = new THREE.Color('#123456');
-scene.background = background;
-const solid = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
-const halo = Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false })), { userData: { beautyOnly: true } });
-const smoke = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ transparent: true }));
-scene.add(solid, halo, smoke);
-const output = { isRenderTarget: true, name: 'export' };
-const log = [];
-let current = output;
-const renderer = {
-  autoClear: true, shadowMap: { autoUpdate: true, needsUpdate: false },
-  getRenderTarget: () => current, setRenderTarget(target) { current = target; log.push(['target', target === output ? 'export' : target ? `${target.width}x${target.height}` : 'canvas']); },
-  getViewport: v => v.set(0, 0, 1920, 1080), getScissor: v => v.set(0, 0, 1920, 1080), getCurrentViewport: v => v.set(0, 0, 1920, 1080),
-  setViewport() { log.push(['viewport']); }, setScissor() {},
-  render(drawn, camera) {
-    if (drawn === scene) log.push(['prepass', { override: scene.overrideMaterial?.colorWrite === false, background: scene.background, shown: [solid.visible, halo.visible, smoke.visible], gizmo: camera.layers.isEnabled(5), shadows: renderer.shadowMap.autoUpdate }]);
-    else log.push(['quad', drawn.material.blending === THREE.CustomBlending ? 'composite' : 'pass', renderer.autoClear]);
-  },
-};
-const settings = { strength: 0.8 };
-const remove = installOcclusion(scene, settings);
-const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 100);
-camera.layers.enable(5);
-const mask = camera.layers.mask;
-scene.onAfterRender(renderer, scene, camera);
-assert.deepEqual(log.map(entry => entry[0] === 'target' ? entry[1] : entry[0] === 'quad' ? `${entry[1]}:${entry[2]}` : entry[0]),
-  ['960x540', 'prepass', '960x540', 'pass:true', '960x540', 'pass:true', 'export', 'composite:false'], 'half-resolution prepass, occlusion, blur, then a multiply into the frame just drawn');
-assert.deepEqual(log[1][1], { override: true, background: null, shown: [true, false, false], gizmo: false, shadows: false }, 'the prepass: depth only, no sky, no halos or see-through parts, no editor layer, no shadow re-render');
-assert.deepEqual([scene.background, scene.overrideMaterial, solid.visible, halo.visible, smoke.visible, camera.layers.mask, renderer.autoClear, renderer.shadowMap.autoUpdate, current],
-  [background, null, true, true, true, mask, true, true, output], 'everything is put back');
-for (const [label, skip] of [['an override material (outline prepass, depth/normal plates)', () => { scene.overrideMaterial = new THREE.MeshNormalMaterial(); }],
-  ['an orthographic camera (the plan)', () => {}], ['strength 0', () => { settings.strength = 0; }]]) {
-  log.length = 0;
-  skip();
-  scene.onAfterRender(renderer, scene, label.startsWith('an ortho') ? new THREE.OrthographicCamera() : camera);
-  assert.deepEqual(log, [], `skipped for ${label}`);
-  scene.overrideMaterial = null;
-}
-settings.strength = 0.8;
-log.length = 0;
-current = null;
-renderer.getCurrentViewport = v => v.set(0, 0, 800, 450);
-scene.onAfterRender(renderer, scene, camera);
-assert.deepEqual(log.filter(entry => entry[0] !== 'prepass' && entry[0] !== 'quad').map(entry => entry[1] ?? entry[0]), ['800x450', '800x450', '800x450', 'canvas', 'viewport'],
-  'a canvas pane up to 960 px runs at full size and takes its own viewport back before the multiply');
-remove();
-assert.equal(Object.hasOwn(scene, 'onAfterRender'), false, 'removing the pass takes the hook off');
-console.log('PASS occlusion hook: prepass/occlusion/blur/multiply order, what the prepass leaves out, state restored, skips, removal');

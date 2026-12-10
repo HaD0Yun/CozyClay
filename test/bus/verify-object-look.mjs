@@ -12,7 +12,7 @@ import { STUDIO_PATCH_SET_SCHEMAS, validateStudioSchema } from "../../src/studio
 import { studioObjectCatalogue } from "../../src/studio-agent-commands.js";
 import { elementByPath } from "../../src/studio-elements.js";
 import * as THREE from "three";
-import { placeObjectLook } from "../../src/scene-light-place.js";
+import { placeObjectLook } from "../fixtures/light-place-three.mjs";
 import { LIGHT_INTENSITY_SCALE } from "../../src/object-look.js";
 
 const tests = [];

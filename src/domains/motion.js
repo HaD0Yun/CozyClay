@@ -163,10 +163,10 @@ export function createMotionDomain(appContext, characters) {
 		switchLayer(id) { appContext.shared.loadedLayerCharRef.current = id; project(); notify(); },
 		snapshotLegacy: () => read(),
 		snapshotTarget(id) {
-			const state = appContext.shared.readStudioState(), keys = decodeMotionKeys(layer(id).ikKeys), rig = rigFor(id);
+			const state = appContext.shared.readStudioState(), keys = decodeMotionKeys(layer(id).ikKeys);
 			return { character: state.characters.find(row => row.id === id), fullMotion: fullMotionFor(id),
 				ikState: { ...emptyIkState(), keys, tracked: new Set([...keys.values()].flatMap(entry => [...entry.keys()])) },
-				frameCount: state.frameCount, committedIkEdits: layer(id).committedIkEdits, renderer: rig ? appContext.shared.snapshotExportRig(rig) : null };
+				frameCount: state.frameCount, committedIkEdits: layer(id).committedIkEdits };
 		},
 		removeLayer(id) { write(rows => rows.filter(row => row.id !== id)); },
 		load(rows) { finishGesture(true); release(); native.dispose(); native = createDocumentStore({ owned: { motion: normalize(rows) } }); release = native.subscribe(notify); pruneTakes(); notify(); },

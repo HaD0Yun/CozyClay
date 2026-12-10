@@ -3,7 +3,6 @@
 // saved facing (rot or a pin's heading: 0 faces +Z, positive turns toward +X). Seated: the box's own +z (its depth axis,
 // the width across it). Lying: from the feet end to the far end.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { buildProxyFigure, placeProxyFigure, proxyYaw } from "../src/proxy-figure-parts.js";
 import { placementAt } from "../src/root-path.js";
@@ -34,9 +33,7 @@ function figureNode(scale = 1) {
 	return { figure, node };
 }
 
-// The stage (proxy-figure.jsx): r3f writes the group's props, position and rotation={[0, proxyYaw(rot), 0]}, whole.
-const jsx = readFileSync(new URL("../src/proxy-figure.jsx", import.meta.url), "utf8");
-assert.match(jsx, /rotation=\{\[0, proxyYaw\(rot\), 0\]\}/, "the stage turns the figure by proxyYaw(rot) about Y only");
+// The stage: the group's position and rotation [0, proxyYaw(rot), 0], whole.
 function stage(entry, frame) {
 	const placement = placementAt(entry, frame);
 	const { figure, node } = figureNode(entry.scale ?? 1);

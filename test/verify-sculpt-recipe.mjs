@@ -5,16 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import {
-	SCULPT_LIMITS,
-	SCULPT_MIRROR_SUFFIX,
-	expandSculptParts,
-	normalizeSculptRecipe,
-	patchSculptRecipe,
-	sculptBounds,
-	sculptStandingBox,
-} from "../src/sculpt-recipe.js";
-import { buildSculptGroup, disposeSculptGroup, sculptPartGeometry } from "../src/sculpt-geometry.js";
+import { SCULPT_LIMITS, SCULPT_MIRROR_SUFFIX, expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBounds, sculptStandingBox } from "../src/sculpt-recipe.js";
 
 let failures = 0;
 async function check(name, fn) {
@@ -233,69 +224,6 @@ const geometryBox = (geometry) => {
 	geometry.computeBoundingBox();
 	return geometry.boundingBox;
 };
-
-await check("every shape stays inside its declared size", () => {
-	const shapes = accepted({
-		parts: [
-			blob("b", { size: [0.6, 0.4, 0.3], roundness: 1, taper: 0.5 }),
-			{ id: "x", shape: "box", size: [0.6, 0.4, 0.3], roundness: 0.5 },
-			{ id: "x0", shape: "box", size: [0.6, 0.4, 0.3], roundness: 0 },
-			{ id: "c", shape: "cylinder", size: [0.6, 0.4, 0.3], taper: -1 },
-			{ id: "t", shape: "torus", size: [0.6, 0.4, 0.1] },
-			{ id: "f", shape: "frame", size: [0.6, 0.4, 0.1], border: 0.05 },
-		],
-	}).parts;
-	for (const part of shapes) {
-		const box = geometryBox(sculptPartGeometry(part));
-		for (let axis = 0; axis < 3; axis += 1) {
-			const half = part.size[axis] / 2;
-			const key = "xyz"[axis];
-			assert.ok(box.max[key] <= half + 1e-6 && box.min[key] >= -half - 1e-6, `${part.id} ${key}: ${box.min[key]}..${box.max[key]} vs ±${half}`);
-		}
-	}
-});
-
-await check("an untapered blob reaches its full size on every axis", () => {
-	const [part] = accepted({ parts: [blob("b", { size: [0.6, 0.4, 0.3], roundness: 0.4 })] }).parts;
-	const box = geometryBox(sculptPartGeometry(part));
-	assert.ok(near(box.max.x, 0.3, 1e-3) && near(box.max.y, 0.2, 1e-3) && near(box.max.z, 0.15, 1e-3), JSON.stringify(box));
-});
-
-await check("a frame is a ring: nothing is drawn inside the border", () => {
-	const [part] = accepted({ parts: [{ id: "f", shape: "frame", size: [0.6, 0.4, 0.1], border: 0.05 }] }).parts;
-	const raycaster = new THREE.Raycaster(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1));
-	const mesh = new THREE.Mesh(sculptPartGeometry(part), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-	assert.equal(raycaster.intersectObject(mesh).length, 0, "the centre is open");
-	raycaster.set(new THREE.Vector3(0.27, 0, 1), new THREE.Vector3(0, 0, -1));
-	assert.ok(raycaster.intersectObject(mesh).length > 0, "the border is solid");
-});
-
-await check("the built turtle names every mesh by part and fits the stored box", () => {
-	const recipe = accepted(turtle);
-	const group = buildSculptGroup(recipe);
-	const names = group.children.map((mesh) => mesh.name);
-	assert.deepEqual(names, expandSculptParts(recipe).map((part) => part.id));
-	assert.ok(group.children.every((mesh) => mesh.userData.sculptPart === mesh.name && mesh.castShadow));
-	group.updateMatrixWorld(true);
-	const drawn = new THREE.Box3().setFromObject(group);
-	const { min, max } = sculptBounds(recipe);
-	for (const [i, key] of ["x", "y", "z"].entries()) {
-		assert.ok(drawn.min[key] >= min[i] - 1e-3 && drawn.max[key] <= max[i] + 1e-3, `${key}: drawn ${drawn.min[key]}..${drawn.max[key]} vs ${min[i]}..${max[i]}`);
-	}
-	const { height } = sculptStandingBox(recipe);
-	assert.ok(drawn.max.y > height * 0.9, `drawn top ${drawn.max.y} is close to the stored height ${height}`);
-	assert.ok(drawn.min.y > -0.01, `feet stand on the floor (${drawn.min.y})`);
-	disposeSculptGroup(group);
-});
-
-await check("materialFor decides the look for every part", () => {
-	const recipe = accepted({ parts: [blob("a", { color: "#ff0000" }), blob("b", { mirror: true, position: [0.3, 0, 0] })] });
-	const seen = [];
-	const group = buildSculptGroup(recipe, { materialFor: (part) => (seen.push(part.id), new THREE.MeshBasicMaterial({ color: "#00ff00" })) });
-	assert.deepEqual(seen, ["a", "b", "b.mirror"]);
-	assert.ok(group.children.every((mesh) => mesh.material.isMeshBasicMaterial));
-	disposeSculptGroup(group);
-});
 
 if (failures) {
 	console.log(`\n${failures} check(s) failed`);

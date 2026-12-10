@@ -1,14 +1,12 @@
 // The hands that hold: the engine keeps them in the clip (clip.js holds), the Studio's track curls those hands' fingers
-// (studio/take.js) and the skin draws a hand closed where its fingers are curled (studio/skin-pose.js); a holding hand's
+// (studio/take.js); a holding hand's
 // palm turns toward the face it holds (engine-simple/hand-hold.js) without moving the wrist, the prop or any other joint.
 import assert from "node:assert/strict";
 import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
 import { serializeClip, validateClip } from "../../src/lowvis/clip.js";
-import * as THREE from "three";
 import { INDEX as J, JOINT_COUNT as NJ, qConj, qMul, qRotate } from "../../src/lowvis/rig17.js";
 import { wristAngles } from "../../src/lowvis/engine-simple/arm-turn.js";
 import { clipTrack } from "../../src/lowvis/studio/take.js";
-import { fingerBones, followBones } from "../../src/lowvis/studio/skin-pose.js";
 
 const table = { id: "table", size: [1.2, 0.75, 0.6], at: [0, 0.375, 0.75] };
 const scene = (props, frames = 72, characters = [{ id: "a", at: [0, 0.15], heading: 0 }]) => ({ frames, characters, props: [table, ...props] });
@@ -80,29 +78,16 @@ const build = (def, spec) => buildClip(structuredClone({ demo: "hand", ...spec }
 	assert.ok(elbow < 0.01, `the elbow stands near where a reach to the same place has it: ${(elbow * 1000).toFixed(3)} mm`);
 }
 
-// 2b. the skin finds the finger bones of a rig whose bone names carry a prefix (X Bot: mixamorig...)
-{
-	const root = new THREE.Bone(); root.name = "mixamorigHips";
-	for (const side of ["Left", "Right"]) { const b = new THREE.Bone(); b.name = `mixamorig${side}HandMiddle1`; root.add(b); }
-	const found = fingerBones(root);
-	assert.equal(found.Left?.name, "mixamorigLeftHandMiddle1"); assert.equal(found.Right?.name, "mixamorigRightHandMiddle1");
-}
-
-// 3. the Studio track curls the holding hand's fingers on exactly those frames, and the skin closes that hand
+// 3. the Studio track curls the holding hand's fingers on the frames it holds
 {
 	const clip = build(scene([box]), { a: [[0, "idle"], [6, "hold", { prop: "box", hand: "R", at: [-0.17, 0, 0], over: 10 }], [50, "release", { prop: "box" }]] });
 	const track = clipTrack(clip, 0), B = track.bones.length, rot = (f, name) => { const b = track.bones.indexOf(name); return Array.from(track.rot.slice((f * B + b) * 4, (f * B + b) * 4 + 4)); };
 	const holds = clip.characters[0].holds;
-	const quaternion = q => ({ x: q[0], y: q[1], z: q[2], w: q[3] });
-	let seen = null;
-	const body = { object3D: { scale: { setScalar() {} }, updateMatrixWorld() {} }, setPose: (pos, quat, frame, grip) => { seen = grip; } };
-	const fingers = { Left: { quaternion: null }, Right: { quaternion: null } };
-	const bones = Array.from({ length: NJ }, () => ({ getWorldPosition: v => v.set(0, 0, 0), getWorldQuaternion: q => q.set(0, 0, 0, 1) }));
-	followBones(body, bones, 1, fingers);
+	// the bind fingers: those of a clip that holds nothing
+	const open = clipTrack(build(scene([box]), { a: [[0, "idle"]] }), 0), openAt = open.bones.indexOf("RightHandMiddle1");
+	const bindQ = Array.from(open.rot.slice(openAt * 4, openAt * 4 + 4)), same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
 	for (let f = 0; f < clip.frameCount; f++) {
-		fingers.Left.quaternion = quaternion(rot(f, "LeftHandMiddle1")); fingers.Right.quaternion = quaternion(rot(f, "RightHandMiddle1"));
-		body.object3D.updateMatrixWorld();
-		assert.deepEqual(seen, { Left: holds[f] & 1 ? 1 : 0, Right: holds[f] & 2 ? 1 : 0 }, `frame ${f}`);
+		assert.equal(!same(rot(f, "RightHandMiddle1"), bindQ), Boolean(holds[f] & 2), `frame ${f}: the right hand's fingers are curled exactly while it holds`);
 	}
 	assert.ok(holds.some(Boolean));
 	// a clip without holds gives the bind fingers: the same track as before

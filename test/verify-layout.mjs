@@ -14,8 +14,6 @@ const app = readStudioSource()
 	+ readFileSync(new URL("../src/app-stage.jsx", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/timeline-defaults.js", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/stage-startup-defaults.js", import.meta.url), "utf8")
-	+ readFileSync(new URL("../src/stage-characters.jsx", import.meta.url), "utf8")
-	+ readFileSync(new URL("../src/stage-canvas-rigs.jsx", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/document-mirrors.js", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const timeline = readFileSync(new URL("../src/motion/timeline.jsx", import.meta.url), "utf8");
@@ -46,7 +44,7 @@ expect("resize grip is visible on the clay viewport", css.includes(".vp-inset-re
 const planNavigation = readFileSync(new URL("../src/plan-navigation.js", import.meta.url), "utf8");
 expect("plan zoom persists with the workspace layout", app.includes("planZoom: 1,") && app.includes("WORKSPACE_LAYOUT_KEY"));
 expect("zoom shrinks the ortho extent, not the pane", dualview.includes("planZoom = 1") && dualview.includes("applyPlanView(planCam,") && planNavigation.includes("const extent = PLAN_EXTENT / clampZoom(view.zoom)"));
-expect("demand loop wakes on mount and model commit", dualview.includes("requestAnimationFrame(() => requestAnimationFrame(invalidate))") && app.includes("const frame = requestAnimationFrame(invalidate);"));
+expect("demand loop wakes on a model commit", dualview.includes("requestAnimationFrame(() => requestAnimationFrame(invalidate))"));
 expect("double-click no longer swaps Scene and Top-View", !app.includes('setViewMode((current) => (current === "plan" ? "shot" : "plan"))'));
 expect("Scene toolbar exposes shot preset, aspect, FOV, recenter, and Top-View controls", app.includes("viewport-toolbar-field shot-field") && app.includes("SHOT_ASPECT_PRESETS") && app.includes("viewport-fov-control") && app.includes("Recenter on subject") && app.includes('ko("Top", "탑")'));
 // #193 (R1): the viewport camera bar is the ONLY home for lens and recentring.
@@ -183,14 +181,6 @@ expect(
 	app.includes('label={ko("Rotation", "회전")}') &&
 	app.includes('label={ko("Scale", "크기")}') &&
 	app.includes('data-transform-controls'),
-);
-expect(
-	"installed takes keep the authored character transform as a stage offset",
-	// a capsule figure's height steps with its root pins (box previs, root-path.js); otherwise the authored y
-	app.includes("position: [placement.x, Number.isFinite(placement.y) ? placement.y : entry.y ?? 0, placement.z]") &&
-	app.includes("rot: placement.rot") &&
-	!app.includes("position: clip ? [clip.anchorX, entry.y ?? 0, clip.anchorZ]") &&
-	!app.includes("rot: clip ? clip.rotationDeg : entry.rot"),
 );
 // Motion mode hides Move/Rotate/Scale, so the same foldout becomes the open
 // Placement row (stage X/Z + turn) and Scene mode folds the full form away

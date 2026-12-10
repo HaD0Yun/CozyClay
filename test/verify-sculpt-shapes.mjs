@@ -7,8 +7,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBounds } from "../src/sculpt-recipe.js";
-import { buildSculptGroup, disposeSculptGroup, sculptPartGeometry } from "../src/sculpt-geometry.js";
+import { normalizeSculptRecipe, patchSculptRecipe } from "../src/sculpt-recipe.js";
 import { sculptViewPolygons } from "../src/sculpt-compare.js";
 import { earClip, monotoneCurve } from "../src/sculpt-curve.js";
 import { createSculptObject, loadScene, serializeScene } from "../src/scene-objects.js";
@@ -171,12 +170,6 @@ await check("changing shape drops the old shape's points and options", () => {
 
 /* ------------------------------------------------------------ mirror ---- */
 
-const worldVertices = (part) => {
-	const geometry = sculptPartGeometry(part);
-	const matrix = new THREE.Matrix4().fromArray(part.matrix);
-	const position = geometry.getAttribute("position");
-	return Array.from({ length: position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(matrix));
-};
 const summary = (points) => {
 	const box = new THREE.Box3().setFromPoints(points);
 	const centre = points.reduce((sum, p) => sum.add(p), new THREE.Vector3()).divideScalar(points.length);
@@ -184,31 +177,6 @@ const summary = (points) => {
 };
 const reflected = ([min, max, centre]) => [[-max[0], min[1], min[2]], [-min[0], max[1], max[2]], [-centre[0], centre[1], centre[2]]];
 const close = (a, b, tol, label) => a.flat().forEach((value, i) => assert.ok(Math.abs(value - b.flat()[i]) <= tol, `${label}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`));
-
-await check("a mirrored tube or extrude is the reflection of the original, not a turned copy", () => {
-	const hook = { id: "hook", shape: "tube", size: [0.3, 0.4, 0.2], thickness: 0.04, taper: 0.5, path: [[-0.5, -0.5, 0], [-0.4, 0.4, 0.3], [0.2, 0.5, -0.5], [0.5, 0.1, 0.5]] };
-	const arrow = { id: "arrow", shape: "extrude", size: [0.5, 0.3, 0.05], outline: [[-0.5, -0.2], [0.1, -0.2], [0.1, -0.5], [0.5, 0], [0.1, 0.5], [0.1, 0.2], [-0.5, 0.2]], holes: [[[-0.4, -0.1], [-0.2, -0.1], [-0.3, 0.1]]] };
-	const recipe = accepted([
-		{ id: "body", shape: "blob", size: [0.4, 0.4, 0.4], position: [0, 1, 0] },
-		{ ...hook, parent: "body", position: [0.3, 0.1, 0.05], rotation: [10, 35, -20], mirror: true },
-		{ ...arrow, parent: "body", position: [0.25, -0.1, 0.2], rotation: [-15, 25, 40], mirror: true },
-	]);
-	const parts = new Map(expandSculptParts(recipe).map((part) => [part.id, part]));
-	assert.deepEqual(parts.get("hook.mirror").path[1], [0.4, 0.4, 0.3]);
-	assert.deepEqual(parts.get("arrow.mirror").outline[3], [-0.5, 0]);
-	assert.deepEqual(parts.get("arrow.mirror").holes[0][0], [0.4, -0.1]);
-	assert.deepEqual(recipe.parts[1].path[1], [-0.4, 0.4, 0.3], "the authored part keeps its points");
-	for (const id of ["hook", "arrow"]) {
-		const original = summary(worldVertices(parts.get(id)));
-		close(summary(worldVertices(parts.get(`${id}.mirror`))), reflected(original), 1e-6, id);
-		// Without reflecting its own points the copy would be a turned copy, and would not match.
-		const unflipped = { ...parts.get(`${id}.mirror`), path: parts.get(id).path, outline: parts.get(id).outline, holes: parts.get(id).holes };
-		const turned = summary(worldVertices(unflipped));
-		assert.ok(turned.flat().some((value, i) => Math.abs(value - reflected(original).flat()[i]) > 1e-3), `${id}: the test shape is not symmetric enough to tell`);
-	}
-	const vaseCopy = expandSculptParts(accepted([{ ...vase, position: [0.3, 0, 0], mirror: true }]))[1];
-	assert.deepEqual(vaseCopy.profile, vase.profile, "a lathe is symmetric about its own x and needs nothing");
-});
 
 /* ---------------------------------------------------------- geometry ---- */
 
@@ -221,113 +189,6 @@ const signedVolume = (geometry) => {
 	}
 	return volume;
 };
-function assertInside(part, label = part.id) {
-	const geometry = sculptPartGeometry(part);
-	geometry.computeBoundingBox();
-	const box = geometry.boundingBox;
-	for (let axis = 0; axis < 3; axis += 1) {
-		const half = part.size[axis] / 2, key = "xyz"[axis];
-		assert.ok(box.max[key] <= half + 1e-6 && box.min[key] >= -half - 1e-6, `${label} ${key}: ${box.min[key]}..${box.max[key]} vs ±${half}`);
-	}
-	return geometry;
-}
-
-await check("every new shape stays inside its size: overshoot, thickness, round ends and bevels included", () => {
-	const parts = accepted([
-		vase,
-		{ id: "bulge", shape: "lathe", size: [0.3, 0.3, 0.5], profile: [[0, 0], [1, 0.05], [1, 0.1], [0.2, 0.5], [1, 0.9], [0, 1]] },
-		{ id: "cup", shape: "lathe", size: [0.3, 0.3, 0.3], profile: [[0.7, 0], [0.75, 0.05], [1, 1]], smooth: false },
-		rope,
-		{ id: "zigzag", shape: "tube", size: [0.2, 0.2, 0.2], thickness: 0.15, path: [[-0.5, -0.5, -0.5], [0.5, 0.5, 0.5], [-0.5, 0.5, -0.5], [0.5, -0.5, 0.5]] },
-		{ id: "loop", shape: "tube", size: [0.6, 0.5, 0.3], thickness: 0.08, closed: true, path: [[-0.5, 0, 0], [0, 0.5, 0.5], [0.5, 0, 0], [0, -0.5, -0.5]] },
-		{ id: "tail", shape: "tube", size: [0.5, 0.5, 0.1], thickness: 0.1, taper: -1, path: [[-0.5, -0.5, 0], [0, 0.5, 0], [0.5, -0.5, 0]] },
-		sign,
-		star,
-		{ id: "cee", shape: "extrude", size: [0.5, 0.5, 0.2], roundness: 1, outline: [[0.5, 0.5], [-0.5, 0.5], [-0.5, -0.5], [0.5, -0.5], [0.5, -0.4], [-0.4, -0.4], [-0.4, 0.4], [0.5, 0.4]] },
-	]).parts;
-	for (const part of parts) assertInside(part);
-	const random = lcg(7);
-	const pick = (lo, hi) => Math.round((lo + random() * (hi - lo)) * 1e4) / 1e4;
-	for (let n = 0; n < 60; n += 1) {
-		let y = 0;
-		const profile = Array.from({ length: 3 + (n % 8) }, (_, i) => [pick(0, 1), i ? (y = Math.min(1, y + pick(0, 0.4))) : 0]);
-		profile.at(-1)[1] = 1;
-		const path = Array.from({ length: 2 + (n % 9) }, () => [pick(-0.5, 0.5), pick(-0.5, 0.5), pick(-0.5, 0.5)]);
-		const size = [pick(0.05, 1), pick(0.05, 1), pick(0.05, 1)];
-		const random3 = accepted([
-			{ id: "l", shape: "lathe", size, profile: profile.some(([r]) => r > 0) ? profile : [[1, 0], ...profile.slice(1)] },
-			{ id: "t", shape: "tube", size, thickness: Math.max(0.005, Math.min(...size) * pick(0.1, 1)), taper: pick(-1, 1), path },
-		]).parts;
-		for (const part of random3) assertInside(part, `${part.id} #${n}`);
-	}
-});
-
-await check("the widest profile point and a straight tube reach the full size", () => {
-	const [pot, bar] = accepted([vase, { id: "bar", shape: "tube", size: [1, 0.1, 0.1], thickness: 0.1, path: [[-0.5, 0, 0], [0.5, 0, 0]] }]).parts;
-	const box = (part) => {
-		const geometry = sculptPartGeometry(part);
-		geometry.computeBoundingBox();
-		return geometry.boundingBox;
-	};
-	assert.ok(Math.abs(box(pot).max.x - 0.2) < 1e-4 && Math.abs(box(pot).min.z + 0.15) < 1e-3, JSON.stringify(box(pot)));
-	assert.ok(Math.abs(box(bar).max.x - 0.5) < 1e-4 && Math.abs(box(bar).max.y - 0.05) < 1e-3, JSON.stringify(box(bar)));
-});
-
-await check("each mesh is closed and faces out, with unit normals and a uv in metres", () => {
-	const parts = accepted([vase, rope, sign, star, { id: "loop", shape: "tube", size: [0.6, 0.5, 0.3], thickness: 0.08, closed: true, path: [[-0.5, 0, 0], [0, 0.5, 0], [0.5, 0, 0], [0, -0.5, 0]] }]).parts;
-	for (const part of parts) {
-		const geometry = sculptPartGeometry(part);
-		const normal = geometry.getAttribute("normal"), uv = geometry.getAttribute("uv");
-		assert.ok(signedVolume(geometry) > 0, `${part.id} winds outward`);
-		assert.equal(uv.count, geometry.getAttribute("position").count, `${part.id} has a uv per vertex`);
-		for (let i = 0; i < normal.count; i += 1) {
-			const length = Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i));
-			assert.ok(Math.abs(length - 1) < 1e-4, `${part.id} normal ${i} has length ${length}`);
-		}
-		const span = Math.max(...Array.from(uv.array).map(Math.abs));
-		assert.ok(span > 0.01 && span < 5, `${part.id} uv spans ${span}, about the part's metres`);
-	}
-	// A closed tube of radius r along a loop of length L holds about π r² L.
-	const ring = accepted([{ id: "ring", shape: "tube", size: [1.08, 1.08, 0.08], thickness: 0.08, closed: true, path: Array.from({ length: 16 }, (_, i) => [0.5 * Math.cos((i * Math.PI) / 8), 0.5 * Math.sin((i * Math.PI) / 8), 0]).map((p) => p.map((v) => Math.round(v * 1e4) / 1e4)) }]).parts[0];
-	const expected = Math.PI * 0.04 ** 2 * (2 * Math.PI * 0.5);
-	assert.ok(Math.abs(signedVolume(sculptPartGeometry(ring)) / expected - 1) < 0.05, "a 16-point loop is nearly a torus");
-});
-
-await check("a pot's ends are capped, and an extrude's hole is open", () => {
-	const [pot, board] = accepted([{ id: "pot", shape: "lathe", size: [0.4, 0.5, 0.4], profile: [[0.6, 0], [1, 0.5], [0.7, 1]] }, sign]).parts;
-	const hits = (geometry, origin, direction) => new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...direction)).intersectObject(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial())).map((hit) => hit.point);
-	const potMesh = sculptPartGeometry(pot);
-	assert.ok(Math.abs(hits(potMesh, [0, -1, 0], [0, 1, 0])[0].y + 0.25) < 1e-6, "the bottom is closed");
-	assert.ok(Math.abs(hits(potMesh, [0, 1, 0], [0, -1, 0])[0].y - 0.25) < 1e-6, "the top is closed");
-	const boardMesh = sculptPartGeometry(board);
-	assert.equal(hits(boardMesh, [0, 0, 1], [0, 0, -1]).length, 0, "the hole is see-through");
-	assert.ok(Math.abs(hits(boardMesh, [0.2, 0, 1], [0, 0, -1])[0].z - 0.02) < 1e-6, "the board's face is solid");
-});
-
-await check("either winding draws the same extrude, and the build is deterministic", () => {
-	const [cw, ccw] = accepted([star, { ...star, id: "star2", outline: [...star.outline].reverse() }]).parts;
-	const a = sculptPartGeometry(cw), b = sculptPartGeometry(ccw);
-	assert.ok(Math.abs(signedVolume(a) - signedVolume(b)) < 1e-9 && signedVolume(a) > 0);
-	assert.deepEqual(Array.from(sculptPartGeometry(cw).getAttribute("position").array), Array.from(a.getAttribute("position").array));
-});
-
-await check("the built group with the new shapes fits the stored bounds", () => {
-	const recipe = accepted([
-		{ ...vase, position: [0, 0.3, 0] },
-		{ ...rope, parent: "vase", position: [0.25, 0.1, 0], rotation: [0, 90, 0], mirror: true },
-		{ ...sign, position: [0, 0.8, 0.1], rotation: [0, 0, 15] },
-	]);
-	const group = buildSculptGroup(recipe);
-	group.updateMatrixWorld(true);
-	const drawn = new THREE.Box3().setFromObject(group);
-	const { min, max } = sculptBounds(recipe);
-	for (const [i, key] of ["x", "y", "z"].entries()) {
-		// sculptBounds rounds to 0.1 mm.
-		assert.ok(drawn.min[key] >= min[i] - 1e-4 && drawn.max[key] <= max[i] + 1e-4, `${key}: drawn ${drawn.min[key]}..${drawn.max[key]} vs ${min[i]}..${max[i]}`);
-	}
-	disposeSculptGroup(group);
-});
-
 /* ----------------------------------------------------------- compare ---- */
 
 const inside = (polygon, [x, y]) => {

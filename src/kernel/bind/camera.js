@@ -238,6 +238,29 @@ export const shotHold = (on) => modeCall("shotHold", { on: Boolean(on) });
 export const shotShow = (shown) => modeCall("shotShow", shown);
 /** The shot camera as framingFromCamera reads it with the look angles: `{ camera: { position, fov }, look }`. */
 export const shotLook = () => modeCall("shotLook");
+/**
+ * The shot camera as the page's readers read it (the hidden rig's three.js camera before): `{ position: { x, y, z },
+ * fov, look: { yaw, pitch, roll } }` from the viewport session (shotLook), or null while the session is not open.
+ */
+export function shotCamera() {
+	if (!kernel || !mainView) return null;
+	const read = shotLook();
+	if (!read?.camera?.position) return null;
+	return { position: { ...read.camera.position }, fov: read.camera.fov, look: { ...read.look } };
+}
+
+/**
+ * Stands the shot camera at `position` turned YXZ by `pitch`, `yaw`, `roll`, with lens `fov` degrees (what the page
+ * wrote on the three.js camera: `position.copy`, `rotation.set`, `fov`), and asks the viewport for a paint. False
+ * while the session is not open.
+ */
+export function placeShotCamera({ position, pitch = 0, yaw = 0, roll = 0, fov }) {
+	if (!kernel || !mainView || !position) return false;
+	shotShow({ position: [position.x, position.y, position.z], pitch, yaw, roll, fov: Number.isFinite(fov) ? fov : NaN });
+	globalThis.__cozyclayKernelView?.repaint?.();
+	return true;
+}
+
 /** FlyControls on the shot camera during a walked performance (`call`: start, input with `events`, frame with `dt`, end). */
 export const walkEye = (call, params = {}) => modeCall("walkEye", { ...params, call });
 

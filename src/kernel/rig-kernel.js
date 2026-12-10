@@ -81,3 +81,27 @@ export function applyBaked(take) {
 	for (const [i, value] of out.hips) hips[i] = value;
 	return { ...take, rot, hips };
 }
+
+// castRig answers one record per character and skeleton, so `rigs[id] === rig` reads as the mounted rig's identity did
+const castRigs = new Map();
+
+/**
+ * The rig a character on stage stands on, as the page's `rigs` holds it (the hidden three.js rig's clone before):
+ * `{ id, model, skeleton }` with skeletonFor(model)'s skeleton, or null when the kernel has none for the model (a
+ * proxy figure, a model it does not know). `rigJson` (an imported character's adapted rig) is registered for its
+ * model first when the kernel has no skeleton for it yet; a rig it refuses leaves the character without one.
+ */
+export function castRig(id, model, rigJson = null) {
+	let skeleton;
+	try {
+		skeleton = skeletonFor(model) ?? (rigJson ? registerRig(model, rigJson) : null);
+	} catch {
+		return null;
+	}
+	if (!skeleton) return null;
+	const held = castRigs.get(id);
+	if (held?.model === model && held.skeleton === skeleton) return held;
+	const rig = Object.freeze({ id, model, skeleton });
+	castRigs.set(id, rig);
+	return rig;
+}

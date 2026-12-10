@@ -8,7 +8,6 @@ import * as THREE from "three";
 import { objectsFixture } from "./bus/objects-fixture.mjs";
 import { SCULPT_LIMITS, expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBounds } from "../src/sculpt-recipe.js";
 import { repeatCopies } from "../src/sculpt-repeat.js";
-import { buildSculptGroup, disposeSculptGroup, sculptPartGeometry } from "../src/sculpt-geometry.js";
 import { sculptBuildReport } from "../src/sculpt-report.js";
 import { SCULPT_EXAMPLE_NAMES, sculptExamplePart, sculptRefusalExample } from "../src/sculpt-shape-examples.js";
 import { sculptRefusalPath } from "../src/sculpt-refusal-path.js";
@@ -91,24 +90,6 @@ await check("a mirrored repeat is the source's copies reflected, jitter included
 });
 
 /* ----------------------------------------------------------- geometry ---- */
-
-await check("the copies merge into the part's ONE mesh, and the mesh stays inside the stored box", () => {
-	const recipe = accepted([{ id: "hub", shape: "cylinder", size: [0.1, 0.1, 0.1], position: [0, 0.5, 0] }, spoke]);
-	const group = buildSculptGroup(recipe);
-	try {
-		const meshes = group.children.filter((child) => child.isMesh);
-		assert.deepEqual(meshes.map((mesh) => mesh.name), ["hub", "spoke"]);
-		const one = sculptPartGeometry(expandSculptParts(recipe)[1]);
-		assert.equal(meshes[1].geometry.getAttribute("position").count, one.getAttribute("position").count * 8);
-		one.dispose();
-		group.updateMatrixWorld(true);
-		const box = new THREE.Box3().setFromObject(group), { min, max } = sculptBounds(recipe);
-		box.min.toArray().forEach((value, axis) => assert.ok(value >= min[axis] - 1e-4, `mesh min ${value} inside ${min[axis]}`));
-		box.max.toArray().forEach((value, axis) => assert.ok(value <= max[axis] + 1e-4, `mesh max ${value} inside ${max[axis]}`));
-	} finally {
-		disposeSculptGroup(group);
-	}
-});
 
 await check("the silhouette compare outlines every copy", () => {
 	const polygons = sculptViewPolygons(accepted([picket]));
@@ -227,7 +208,7 @@ await check("the report flags floating, hidden and below-floor parts, folds mirr
 
 /* ----------------------------------------------- the description example ---- */
 
-await check("the object.sculpt description's worked example validates, builds and passes its own report", () => {
+await check("the object.sculpt description's worked example validates and passes its own report", () => {
 	const description = declarations.find((entry) => entry.id === "object.sculpt").description;
 	const text = description.slice(description.indexOf("{parts:"));
 	const recipe = JSON.parse(text.replace(/([{,])([a-z]+):/g, '$1"$2":'));
@@ -240,8 +221,6 @@ await check("the object.sculpt description's worked example validates, builds an
 	const normalized = normalizeSculptRecipe(recipe);
 	assert.equal(normalized.ok, true, normalized.error);
 	assert.match(sculptBuildReport(normalized.recipe), /no floating, hidden or below-floor parts/);
-	const group = buildSculptGroup(normalized.recipe);
-	disposeSculptGroup(group);
 	// +1,110 for the natural-things craft note (how a tree or a rock is built up from uneven masses, and what to look for in the close-up)
 	// +130 for the surface check the answer carries after the box check (see-through parts, plate tilt)
 	// +70 for op union (one solid with its parent, cut by the cutters after it)

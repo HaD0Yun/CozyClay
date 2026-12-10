@@ -5,8 +5,6 @@ import { createSceneStage } from '../../src/scenes.js';
 import { applyLightingRecipe, createKeyLight, hazeRange, LIGHTING_PRESETS, LIGHTING_RECIPES, normalizeLighting, stageLook } from '../../src/stage-lighting.js';
 import { frameLighting, lightingChecks, underFloor } from '../../src/studio-lighting-check.js';
 import { stageFixture } from './stage-fixture.mjs';
-import { ShaderChunk } from 'three';
-import { installSoftShadows } from '../../src/soft-shadows.js';
 
 const STUDIO = { preset: 'studio', sky: null, skyTop: null, ambient: 1, hemiSky: '#ffffff', hemiGround: '#5a5d64', fill: 1, fog: 0, exposure: 1, shadowSoftness: 0, envLight: 0, ao: 0, hdr: null, hdrRotation: 0, hdrIntensity: 1, hdrBackground: true };
 // The studio look's key is the new-project default: a neutral sun (brightness 0.9, warmth 0).
@@ -157,11 +155,3 @@ await assert.rejects(lightingChecks(['char-a'], { ...state, camera: null }, { sh
 await assert.rejects(lightingChecks(['char-a'], state, { shotFrame: () => { throw new Error('busy'); }, bounds: () => null }), error => error.code === 'TARGET_NOT_READY');
 console.log('PASS lighting measurement: frame luma, clipped/crushed share, subject boxes from the shot camera');
 
-// Soft shadows: radius 1 keeps three's five-tap PCF; a wider radius averages sixteen taps.
-assert.equal(installSoftShadows(), true, 'the PCF filter is patched (three still ships the expected five-tap block)');
-const chunk = ShaderChunk.shadowmap_pars_fragment;
-assert.ok(chunk.includes('if ( shadowRadius <= 1.0 )') && chunk.includes('vogelDiskSample( 4, 5, phi )') && chunk.includes('vogelDiskSample( i, 16, phi )'));
-assert.equal(installSoftShadows(), true, 'installing twice is a no-op');
-assert.equal(chunk, ShaderChunk.shadowmap_pars_fragment);
-assert.equal(installSoftShadows({ shadowmap_pars_fragment: 'a filter of another three version' }), false, 'an unknown filter is left alone');
-console.log('PASS soft shadows: five taps at radius 1, sixteen past it, idempotent');

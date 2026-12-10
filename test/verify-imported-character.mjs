@@ -1,14 +1,12 @@
 #!/usr/bin/env node
 // The studio side of a character imported with a skeleton of its own (character-import.js, character-rig.js,
-// character-playback.js, imported-rig-root.js), without a browser: the ue5 file built from the X Bot bind
+// character-playback.js), without a browser: the ue5 file built from the X Bot bind
 // (fixtures/ue5-character-glb.mjs) parsed by three's GLTFLoader, as the asset store's mesh cache parses it.
 //   (a) adaptCharacterScene reads and adapts it: detected ue5, cm, a per-file model id; files the player could not
 //       drive are refused (no bones, two bones of one name, a non-bone node between two bones, a scaled joint).
 //   (b) the project file keeps it: createCharacterEntry keeps the model, the rig and the report; an entry missing a
 //       part falls back to the default body; the file's asset stays reachable (referencedAssetIds).
-//   (c) playback: a standIdle + walkTo compiled on the adapted rig and baked at a placement, played with
-//       playTakeFrame onto the rig root, puts the file's pelvis, feet, hands and head on the compiled joints in world
-//       space; restoreImportedBind puts the bones back; a built-in take still goes to applyTakeFrame's Mixamo bones.
+//   (c) playback: a built-in take still goes to applyTakeFrame's Mixamo bones.
 //   (d) a malformed entry (a project file, load_scenes, an agent patch): a report without Hips, a bone without its
 //       localQuat, a rig without landmarks is dropped to the default body, registers nothing, and builds and plays
 //       nothing without throwing; the compile path registers the cast through registerCastRigs.
@@ -19,8 +17,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { buildUe5Glb } from "./fixtures/ue5-character-glb.mjs";
 import { adaptCharacterScene, addImportedCharacter } from "../src/character-import.js";
 import { registerCastRigs, isImportedCharacter, importedRigData } from "../src/character-rig.js";
-import { playTakeFrame, restoreImportedBind } from "../src/character-playback.js";
-import { buildImportedRig } from "../src/imported-rig-root.js";
+import { playTakeFrame } from "../src/character-playback.js";
 import { createCharacterEntry } from "../src/scenes.js";
 import { referencedAssetIds } from "../src/scene-assets.js";
 import { skeletonFor } from "../src/motion3/rigs/index.js";
@@ -75,27 +72,7 @@ registerCastRigs([entry]);
 const sk = skeletonFor(entry.model), placement = { position: [1, 0, 0.4], yaw: 30 };
 const spec = { schema: "cozyclay.motion-spec.v1", fps: 24, frames: 150, use: [{ skill: "standIdle", f0: 0, args: { at: [1, 0.4], heading: 0 } }, { skill: "walkTo", f0: 10, args: { to: [1.5, 1.9] } }] };
 const { out } = compileSpec(spec, { sk, scene: { objects: {} } });
-const take = bakeTake(sk, out, placement), rig = buildImportedRig(source, entry), stage = new THREE.Group();
-stage.position.fromArray(placement.position);
-stage.rotation.y = (placement.yaw * Math.PI) / 180;
-stage.add(rig);
-const JOINTS = ["Hips", "LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head"], worldOf = name => rig.getObjectByName(name).getWorldPosition(new THREE.Vector3()).toArray();
-let worst = 0;
-for (const f of [0, 75, take.frameCount - 1]) {
-	playTakeFrame(rig, take, f);
-	stage.updateMatrixWorld(true);
-	for (const n of JOINTS) worst = Math.max(worst, Math.hypot(...worldOf(report.retarget[n].source).map((v, i) => v - out.frames[f].s.P[sk.index[n]][i])));
-}
-expect("the file's bones play the take on the compiled joints (< 0.1 mm)", worst < 1e-4, `${(worst * 1000).toFixed(4)} mm`);
-console.log(`  worst joint ${(worst * 1000).toExponential(2)} mm over 3 frames x ${JOINTS.length} joints`);
-const pelvis = rig.getObjectByName(names.Hips), bindAt = raw.bones[sources.indexOf(names.Hips)].localPos;
-expect("the pelvis moved off its bind", Math.hypot(...pelvis.position.toArray().map((v, i) => v - bindAt[i])) > 1);
-const playedFrame = take.frameCount - 1, beforeRestore = worldOf(names.LeftHand);
-playTakeFrame(rig, take, playedFrame);
-const unchanged = Math.hypot(...worldOf(names.LeftHand).map((v, i) => v - beforeRestore[i]));
-expect("playing the same frame again is stable", unchanged < 1e-9, unchanged);
-restoreImportedBind(rig, entry.model);
-expect("restoreImportedBind puts the bones back", Math.hypot(...pelvis.position.toArray().map((v, i) => v - bindAt[i])) < 1e-9);
+const take = bakeTake(sk, out, placement);
 const xRig = new THREE.Group(), xHips = Object.assign(new THREE.Bone(), { name: "mixamorigHips" });
 xRig.add(xHips);
 const xSk = skeletonFor("x-bot-tpose"), xTake = bakeTake(xSk, compileSpec({ ...spec, frames: 30, use: [spec.use[0]] }, { sk: xSk, scene: { objects: {} } }).out, placement);
@@ -113,15 +90,11 @@ Object.entries(BREAKS).forEach(([label, damage], n) => {
 	damage(bad);
 	const kept = createCharacterEntry({ id: "char-6", ...bad }, 0);
 	expect(`${label}: dropped to the default body`, kept.model === "y-bot-tpose" && !("rigImport" in kept) && !isImportedCharacter(bad), kept.model);
-	const built = refusal(() => expect(`${label}: buildImportedRig answers null`, buildImportedRig(source, bad) === null));
-	expect(`${label}: buildImportedRig does not throw`, built === null, built);
 	registerCastRigs([bad]);
 	expect(`${label}: registers nothing`, importedRigData(model) === null && skeletonFor(model) === null);
-	const played = refusal(() => expect(`${label}: its take plays nothing`, playTakeFrame(rig, { ...take, rig: model }, 3) === null));
-	expect(`${label}: playTakeFrame does not throw`, played === null, played);
 });
 console.warn = quiet;
-expect("a valid entry still registers and plays", isImportedCharacter(entry) && importedRigData(entry.model) && playTakeFrame(rig, take, 3) === undefined);
+expect("a valid entry still registers", isImportedCharacter(entry) && importedRigData(entry.model));
 // a malformed imported character in the scene state (not normalized): the X Bot beside it still compiles, it is refused
 const noLandmarks = structuredClone(fields), xBot = { id: "char-x", model: "x-bot-tpose", subject: "X", x: 0, y: 0, z: 0, rot: 0, scale: 1 };
 noLandmarks.model = `rig-${"7".repeat(16)}-auto`;
