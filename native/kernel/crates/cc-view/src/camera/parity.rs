@@ -26,6 +26,25 @@ fn run_node(script: &str) -> Option<Value> {
 		eprintln!("parity: {script} needs the repository's node_modules (npm ci), nothing checked");
 		return None;
 	}
+	// the JS originals these scripts read were deleted once the page called the Rust (lane tr-camera: controls.jsx,
+	// fly-speed.js, camera-move.js, root-path.js, cuts.js); a script whose original is gone checks nothing
+	let originals: &[&str] = match script {
+		"fly.mjs" => &["src/controls.jsx", "src/fly-speed.js"],
+		"seed.mjs" => &["src/controls.jsx"],
+		"time.mjs" => &["src/camera-move.js"],
+		"placements.mjs" => &["src/root-path.js", "src/cuts.js"],
+		_ => &[],
+	};
+	// camera-direction.js re-exports the kernel's buildShotCameraTracks: the script would compare the Rust with itself
+	let direction = std::fs::read_to_string(repo_root().join("src/camera-direction.js")).unwrap_or_default();
+	if script == "direction.mjs" && !direction.contains("export function buildShotCameraTracks") {
+		eprintln!("parity: direction.mjs reads buildShotCameraTracks, which the page now takes from the Rust, nothing checked");
+		return None;
+	}
+	if let Some(gone) = originals.iter().find(|f| !repo_root().join(f).exists()) {
+		eprintln!("parity: {script} reads {gone}, which is deleted (the page calls the Rust), nothing checked");
+		return None;
+	}
 	let out = Command::new("node").arg(path).arg(repo_root()).output().ok()?;
 	if !out.status.success() {
 		panic!("node {script}: {}", String::from_utf8_lossy(&out.stderr));

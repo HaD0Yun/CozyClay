@@ -155,7 +155,11 @@ export const cameraPresetFraming = (id, subject = {}, filmback = {}) => call("ca
 export const captureFraming = state => call("captureFraming", state);
 export const classifyMove = (a, b, subject, opts) => call("classifyMove", a, b, subject, opts);
 export const moveSlate = move => call("moveSlate", move);
-export const cameraMoveAt = (keys, subject, frame, filmback = {}) => call("cameraMoveAt", keys, subject, frame, filmback);
+/** The framing of keyed move `keys` at `frame`; `subject` a ground point, or where it stands at a frame (a function). */
+export function cameraMoveAt(keys, subject, frame, filmback = {}) {
+	if (typeof subject !== "function") return call("cameraMoveAt", keys, subject, frame, filmback);
+	return call("cameraMoveAtKeyed", keys, keys.map(key => subject(key.frame)), frame, filmback);
+}
 export const moveSequenceSlate = segments => call("moveSequenceSlate", segments);
 export const moveSequencePhrase = segments => call("moveSequencePhrase", segments);
 export const shortestArc = (a, b) => call("shortestArc", a, b);
@@ -175,6 +179,39 @@ export function interpolateFraming(a, b, anchor, t, ease = easeInOut, filmback =
 export const createShot = (...args) => call("createShot", ...args);
 export const initialShots = () => call("initialShots");
 export const cameraAtFrame = (shots, anchor, frame, filmback = {}) => call("cameraAtFrame", shots, anchor, frame, filmback);
+
+// camera-direction.js: the follow and rail cameras of every shot, built by the kernel (cc-view camera_direction.rs).
+// The callbacks go as their answers: `yawDegOf` per shot, `aimAt` for the cast a rail aims at over its shot, `bodyAt`
+// over the frames of every shot that follows or rails. `reuse` (a Map the caller keeps while every input but the shots
+// stays the same) keeps those answers, so a camera edit asks the cast nothing again.
+const REUSED = Symbol("camera-kernel answers");
+export function buildShotCameraTracks({ shots, subjectTrack, fps, yawDeg = 0, yawDegOf = () => yawDeg, aimAt = () => null, filmback = {}, bodyAt = () => null, fovDeg = 45, reuse = null }) {
+	const kept = reuse ? reuse.get(REUSED) ?? reuse.set(REUSED, { yaws: new Map(), aims: new Map(), bodies: new Map() }).get(REUSED) : null;
+	const ask = (table, key, answer) => {
+		if (!kept) return answer();
+		if (!kept[table].has(key)) kept[table].set(key, answer());
+		return kept[table].get(key);
+	};
+	const yaws = [], aims = {}, bodies = {}, last = subjectTrack.length - 1;
+	for (const shot of shots) {
+		const camera = call("createCameraBlock", shot.camera ?? null);
+		if (camera.mode === "keys") {
+			yaws.push(0);
+			continue;
+		}
+		yaws.push(ask("yaws", `${shot.id}|${shot.startFrame}|${JSON.stringify(shot.subjectIds ?? null)}`, () => yawDegOf(shot)));
+		const ids = camera.aim && !camera.aim.point ? camera.aim.ids ?? [] : [];
+		for (let frame = shot.startFrame; frame <= Math.min(last, shot.endFrame); frame++) {
+			if (!(frame in bodies)) bodies[frame] = ask("bodies", frame, () => bodyAt(frame) ?? null);
+			for (const id of ids) aims[`${id}|${frame}`] ??= ask("aims", `${id}|${frame}`, () => aimAt(id, frame) ?? null);
+		}
+	}
+	return call("buildShotCameraTracks", { shots, subjectTrack, fps, filmback, fovDeg, yaws, aims, bodies });
+}
+/** The frames of the keys a camera halts at for no reason. */
+export const cameraKeyStops = (keys = []) => call("cameraKeyStops", keys);
+/** A receipt warning for a shot whose camera keys halt a move (none when they do not). */
+export const cameraKeyWarnings = shot => call("cameraKeyWarnings", shot);
 
 // closeup-framing.js; a refusal comes back as an Error with the code and words of the StudioProtocolError the JS threw
 // (`refusal`; the caller throws it as one)

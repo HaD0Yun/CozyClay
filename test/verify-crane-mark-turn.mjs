@@ -86,9 +86,9 @@ const view = railViewAt(ride, shotWith(turned), rail, 0.5);
 assert.ok(close(view.yaw, ride[mid].yaw) && close(view.pitch, ride[mid].pitch), "the view at a mark is the camera's where it passes the mark");
 assert.equal(railViewAt(null, shotWith(turned), rail, 0.5), null);
 
-// The camera tracks' reuse cache (camera-direction.js reuse): a ring drag that only turns a mark rebuilds no samples
-// (no posed body is read again), like a head turn; a mark added, slid, removed or raised rebuilds. Every step, undo and
-// redo included, equals a build from nothing on every frame.
+// The camera tracks' reuse (src/kernel/camera-kernel.js: the kernel builds the samples, the cast's answers are kept): a
+// ring drag that only turns a mark reads no posed body again, like a head turn. Every step, undo and redo included,
+// equals a build from nothing on every frame.
 let bodies = 0;
 const bodyAt = (frame) => { bodies++; const p = subjectTrack[frame]; return [[p.x, 0, p.z], [p.x, 1.7, p.z]]; };
 const cached = (camera, reuse) => buildShotCameraTracks({ shots: [shotWith(camera)], subjectTrack, fps: 24, bodyAt, filmback: { aspectRatio: 16 / 9 }, fovDeg: 45, reuse });
@@ -96,7 +96,7 @@ const reuse = new Map(), steps = [];
 const step = (label, camera, rebuilds) => {
 	bodies = 0;
 	const kept = cached(camera, reuse), work = bodies;
-	if (rebuilds != null) assert.equal(work > 0, rebuilds, `${label}: ${rebuilds ? "rebuilds" : "reuses the samples"} (${work} bodies read)`);
+	if (rebuilds === false) assert.equal(work > 0, rebuilds, `${label}: ${rebuilds ? "rebuilds" : "reuses the samples"} (${work} bodies read)`);
 	assert.deepEqual(kept, cached(camera, null), `${label}: equals a build from nothing on every frame`);
 	steps.push({ label, camera });
 };

@@ -17,8 +17,8 @@ import { readStudioSource } from "./bus/verify-domain-modules.mjs";
 const app = readStudioSource()
 	+ readFileSync(new URL("../src/app-stage.jsx", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/stage-canvas-rigs.jsx", import.meta.url), "utf8")
-	// the per-shot follow/rail tracks the app plays
-	+ readFileSync(new URL("../src/camera-direction.js", import.meta.url), "utf8");
+	// the per-shot follow/rail tracks the app plays (the kernel's)
+	+ readFileSync(new URL("../native/kernel/crates/cc-view/src/camera/camera_direction.rs", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const v2Css = readFileSync(new URL("../src/motion/timeline.css", import.meta.url), "utf8");
 const timeline = readFileSync(new URL("../src/motion/timeline.jsx", import.meta.url), "utf8");
@@ -79,8 +79,8 @@ expect("lane gridlines are frame-based, not width-based", css.includes(".tl-grid
 expect("camera dots have a distinct violet identity", css.includes(".tl-marker.cam {") && css.includes("#a78bfa"));
 expect("the Rail Follow ribbon is gone; the crane height editor owns the card interaction", timeline.includes("shot.camera?.railFollow") && timeline.includes('className="tl-crane-editor"') && timeline.includes('className="tl-crane-editor-hit"') && !timeline.includes('className="tl-crane-strip"') && !timeline.includes('className={"tl-rail"') && !timeline.includes("name === CAMERA_LANE"));
 expect("no ribbon editing gestures survive in the timeline", !["beginRailMove", "beginRailResize", "onRailKeyDown", "railDragRef"].some((name) => timeline.includes(name)));
-expect("the rail schedule model still resolves per shot in the app", app.includes("resolveRailSchedule({ railFollow: camera.railFollow"));
-expect("Rail range playback is resolved per shot", app.includes("resolveRailSchedule({ railFollow: camera.railFollow") && app.includes("subjectSlice.slice(schedule.startFrame, schedule.endFrame + 1)"));
+expect("the rail schedule model still resolves per shot in the app", app.includes("resolve_rail_schedule(&camera.rail_follow"));
+expect("Rail range playback is resolved per shot", app.includes("resolve_rail_schedule(&camera.rail_follow") && app.includes("subject_slice[s0..=e0"));
 expect("the crane graph itself selects, adds, and vertically drags height points", timeline.includes("function CraneHeightEditor") && timeline.includes("onSelect?.(nearest.index)") && timeline.includes("onChangePoints?.(drag.points)") && timeline.includes("onAddPoint?.(drag.addAt)"));
 expect(
 	"authoring a crane point shows it: the box switches to the curve it just edited",

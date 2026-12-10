@@ -3,10 +3,12 @@
 // aims }. The anchor function is a fixed formula the Rust test repeats. Usage: node shot.mjs <repo root>
 import { pathToFileURL } from "node:url";
 import path from "node:path";
+import { existsSync } from "node:fs";
 
 const root = process.argv[2];
 const load = (file) => import(pathToFileURL(path.join(root, "src", file)).href);
-const move = await load("camera-move.js");
+// camera-move.js was deleted once the page called the Rust (lane tr-camera): its moves are then not compared
+const move = existsSync(path.join(root, "src/camera-move.js")) ? await load("camera-move.js") : null;
 const shot = await load("shot.js");
 const feel = await load("rail-aim-feel.js");
 
@@ -27,6 +29,7 @@ for (let i = 0; i < 40; i += 1) {
 	const filmback = { sensorId: sensors[i % sensors.length], aspectRatio: [16 / 9, 2.39, 1, 9 / 16, undefined][i % 5] };
 	const frames = [keys[0].frame - 3, ...keys.flatMap((k) => [k.frame, k.frame + 2.5, k.frame + 7]), keys.at(-1).frame + 50];
 	const fixed = i % 2 === 0;
+	if (!move) continue;
 	const out = frames.map((f) => move.cameraMoveAt(keys, fixed ? { x: 1, z: -2 } : anchorAt, f, filmback));
 	moves.push({ keys, filmback, frames, fixed, out });
 }

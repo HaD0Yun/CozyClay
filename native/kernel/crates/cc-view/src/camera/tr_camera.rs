@@ -13,7 +13,10 @@
 //! - object-travel.js: `travelPose`, `trackShown`, `trackLevel`, `sceneObjectTravelMatrixAt`,
 //!   `sceneObjectCarryMatrixAt`, `carriedPointAt`, `sceneObjectsAt` (scene/object_travel_page.rs); a take's tracks are
 //!   kept here by the page's key (`keepTracks`) so a reader that asks every frame sends them once
-//! - camera-move.js: `cameraPresets` (CAMERA_PRESETS), `ease` (EASES[name](t)), `easeNames`
+//! - camera-move.js: `cameraPresets` (CAMERA_PRESETS), `ease` (EASES[name](t)), `easeNames`, `cameraMoveAtKeyed`
+//!   (cameraMoveAt with `subject` a function of the frame, given as its answer at each key)
+//! - camera-direction.js: `buildShotCameraTracks` (its callbacks as tables: `yaws` per shot, `aims` per `id|frame`,
+//!   `bodies` per frame), `cameraKeyStops`, `cameraKeyWarnings` (camera_direction.rs)
 //! - closeup-framing.js: `closeupTargets`, `figureSpot`, `closeupCameras` (closeup_framing.rs)
 use super::controls::{aim_at, forward_from};
 use super::cuts::js_num;
@@ -27,7 +30,11 @@ use cc_doc::json::Value;
 use std::cell::RefCell;
 
 /// The ops this file answers.
-pub const OPS: [&str; 32] = [
+pub const OPS: [&str; 36] = [
+	"cameraMoveAtKeyed",
+	"buildShotCameraTracks",
+	"cameraKeyStops",
+	"cameraKeyWarnings",
 	"clampFlySpeed",
 	"stepFlySpeed",
 	"substeppedSpringStep",
@@ -180,6 +187,106 @@ fn opt_matrix(m: Option<[f64; 16]>) -> Value {
 	m.map(|m| travel::matrix_value(&m)).unwrap_or(Value::Null)
 }
 
+fn point3(v: &Value) -> Option<[f64; 3]> {
+	if v.is_null() {
+		return None;
+	}
+	let n = |k: &str| v.get(k).map(to_number).unwrap_or(f64::NAN);
+	Some([n("x"), n("y"), n("z")])
+}
+
+/// camera-direction.js `buildShotCameraTracks` over its callbacks' answers: `{ shots, subjectTrack, fps, filmback,
+/// fovDeg, yaws: [deg per shot], aims: { "id|frame": point | null }, bodies: { frame: [[x, y, z]...] | null } }`.
+fn build_shot_camera_tracks(o: &Value) -> Value {
+	use super::camera_direction::{build_shot_camera_tracks as build, TrackInputs};
+	let shots = o.get("shots").and_then(Value::as_arr).unwrap_or(&[]);
+	let track: Vec<Option<[f64; 3]>> = o.get("subjectTrack").and_then(Value::as_arr).unwrap_or(&[]).iter().map(point3).collect();
+	let yaws = o.get("yaws").and_then(Value::as_arr).unwrap_or(&[]);
+	let aims = o.get("aims");
+	let bodies = o.get("bodies");
+	let yaw_deg_of = |shot: &Value| -> f64 {
+		let i = shots.iter().position(|s| std::ptr::eq(s, shot)).unwrap_or(usize::MAX);
+		yaws.get(i).map(to_number).unwrap_or(0.0)
+	};
+	let aim_at = |id: &str, frame: f64| -> Option<[f64; 3]> { aims.and_then(|a| a.get(&format!("{id}|{frame}"))).and_then(point3) };
+	let body_at = |frame: f64| -> Option<Vec<[f64; 3]>> {
+		let rows = bodies.and_then(|b| b.get(&format!("{frame}"))).and_then(Value::as_arr)?;
+		Some(rows.iter().map(|p| {
+			let p = p.as_arr().unwrap_or(&[]);
+			let n = |i: usize| p.get(i).and_then(Value::as_f64).unwrap_or(f64::NAN);
+			[n(0), n(1), n(2)]
+		}).collect())
+	};
+	let inputs = TrackInputs {
+		subject_track: &track,
+		fps: o.get("fps").map(to_number).unwrap_or(f64::NAN),
+		yaw_deg_of: &yaw_deg_of,
+		aim_at: &aim_at,
+		filmback: super::camera_move::filmback_of(o.get("filmback")),
+		body_at: &body_at,
+		fov_deg: o.get("fovDeg").filter(|v| !v.is_null()).map(to_number).unwrap_or(45.0),
+	};
+	Value::Arr(
+		build(shots, &inputs)
+			.into_iter()
+			.map(|s| match s {
+				None => Value::Null,
+				Some(s) => {
+					let mut out = Value::obj(vec![("pos", xyz(s.pos)), ("yaw", num(s.yaw)), ("pitch", num(s.pitch))]);
+					if let Some(v) = s.s {
+						out.set("s", num(v));
+					}
+					if let Some(v) = s.fov_deg {
+						out.set("fovDeg", num(v));
+					}
+					if let Some(v) = s.roll_deg {
+						out.set("rollDeg", num(v));
+					}
+					out
+				}
+			})
+			.collect(),
+	)
+}
+
+/// The camera keys as camera_key_stops reads them.
+fn key_stops(keys: Option<&Value>) -> Vec<f64> {
+	let keys: Vec<(f64, [f64; 3], f64, f64, f64, Option<String>)> = keys
+		.and_then(Value::as_arr)
+		.unwrap_or(&[])
+		.iter()
+		.map(|k| {
+			let f = k.get("framing").unwrap_or(&Value::Null);
+			let n = |v: Option<&Value>| v.map(to_number).unwrap_or(f64::NAN);
+			let pos = f.get("pos");
+			(
+				n(k.get("frame")),
+				[n(pos.and_then(|p| p.get("x"))), n(pos.and_then(|p| p.get("y"))), n(pos.and_then(|p| p.get("z")))],
+				n(f.get("yaw")),
+				n(f.get("pitch")),
+				n(f.get("fovDeg")),
+				k.get("ease").and_then(Value::as_str).map(str::to_string),
+			)
+		})
+		.collect();
+	super::camera_direction::camera_key_stops(&keys)
+}
+
+/// camera-direction.js `cameraKeyWarnings(shot)`: a receipt warning for keys that halt a move.
+fn camera_key_warnings(shot: &Value) -> Value {
+	let stops = key_stops(shot.get("cameraKeys"));
+	if stops.is_empty() {
+		return Value::Arr(Vec::new());
+	}
+	let text = |f: &f64| cc_doc::json::fmt_number(*f);
+	let mut listed = stops.iter().take(4).map(text).collect::<Vec<_>>().join(", ");
+	if stops.len() > 4 {
+		listed.push_str(&format!(" +{}", stops.len() - 4));
+	}
+	let message: String = format!("Camera stops at keys {listed} (keys ease in/out); use a rail (shot.setCameraRail) or 2 keys.").chars().take(120).collect();
+	Value::Arr(vec![Value::obj(vec![("code", Value::str("CAMERA_KEY_STOPS")), ("id", shot.get("id").cloned().unwrap_or(Value::Null)), ("count", num(stops.len() as f64)), ("message", Value::Str(message))])])
+}
+
 /// One op of this lane, or None for an op it does not answer.
 pub fn answer(op: &str, args: &[Value]) -> Option<Result<Value, String>> {
 	let a = |i: usize| args.get(i);
@@ -318,6 +425,33 @@ pub fn answer(op: &str, args: &[Value]) -> Option<Result<Value, String>> {
 			None => return Some(Err(format!("EASES has no \"{}\"", id(0)))),
 		},
 		"easeNames" => Value::Arr(["easeInOut", "linear", "easeIn", "easeOut"].iter().map(|s| Value::str(*s)).collect()),
+		// camera-move.js cameraMoveAt(keys, subject, frame, filmback) with subject(frame) answered at each key (`at`)
+		"cameraMoveAtKeyed" => {
+			let keys = a(0).and_then(Value::as_arr).unwrap_or(&[]);
+			let at = a(1).and_then(Value::as_arr).unwrap_or(&[]);
+			let frame = n(2);
+			let (Some(first), Some(last)) = (keys.first(), keys.last()) else { return Some(Ok(Value::Null)) };
+			let kf = |k: &Value| js_num(k.get("frame"));
+			let stored = |k: &Value| k.get("framing").cloned().unwrap_or(Value::Null);
+			if frame <= kf(first) {
+				return Some(Ok(stored(first)));
+			}
+			if frame >= kf(last) {
+				return Some(Ok(stored(last)));
+			}
+			for i in 0..keys.len() - 1 {
+				let (ka, kb) = (&keys[i], &keys[i + 1]);
+				if frame <= kf(kb) {
+					let anchor = Value::obj(vec![("from", at.get(i).cloned().unwrap_or(Value::Null)), ("to", at.get(i + 1).cloned().unwrap_or(Value::Null))]);
+					let t = num((frame - kf(ka)) / (kf(kb) - kf(ka)));
+					return Some(super::camera_move::interpolate_framing_value(ka.get("framing"), kb.get("framing"), Some(&anchor), Some(&t), ka.get("ease").and_then(Value::as_str), a(3)));
+				}
+			}
+			stored(last)
+		}
+		"buildShotCameraTracks" => build_shot_camera_tracks(a(0).unwrap_or(&Value::Null)),
+		"cameraKeyStops" => Value::Arr(key_stops(a(0)).into_iter().map(num).collect()),
+		"cameraKeyWarnings" => camera_key_warnings(a(0).unwrap_or(&Value::Null)),
 		"closeupTargets" | "figureSpot" | "closeupCameras" => return super::closeup_framing::answer(op, args),
 		_ => return None,
 	}))
@@ -411,5 +545,22 @@ mod tests {
 		assert!(close(v(0, "quaternion", 0), -0.1656112105074912) && close(v(0, "quaternion", 3), 0.939227847276016));
 		assert!(close(v(1, "eye", 1), 1.0902317367288608) && close(v(2, "eye", 1), 3.4396949279193123));
 		assert_eq!(c[0].get("near").and_then(Value::as_f64), Some(0.1));
+	}
+
+	#[test]
+	fn key_stops_and_warning() {
+		// a straight push through five keys, all resting eases: the three interior keys halt it
+		let key = |f: i32, z: f64| format!(r#"{{"id":"k{f}","frame":{f},"framing":{{"pos":{{"x":0,"y":1.6,"z":{z}}},"yaw":0,"pitch":0,"fovDeg":40}}}}"#);
+		let keys = format!("[{},{},{},{},{}]", key(0, 5.0), key(10, 4.0), key(20, 3.0), key(30, 2.0), key(40, 1.0));
+		assert_eq!(call("cameraKeyStops", &format!("[{keys}]")).to_json(), "[10,20,30]");
+		let w = call("cameraKeyWarnings", &format!(r#"[{{"id":"s1","cameraKeys":{keys}}}]"#));
+		assert_eq!(w.to_json(), r#"[{"code":"CAMERA_KEY_STOPS","id":"s1","count":3,"message":"Camera stops at keys 10, 20, 30 (keys ease in/out); use a rail (shot.setCameraRail) or 2 keys."}]"#);
+		assert_eq!(call("cameraKeyWarnings", r#"[{"id":"s","cameraKeys":[]}]"#).to_json(), "[]");
+	}
+
+	#[test]
+	fn a_keys_shot_builds_nothing() {
+		let out = call("buildShotCameraTracks", r#"[{"shots":[{"id":"a","startFrame":0,"endFrame":2,"camera":null}],"subjectTrack":[{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0}],"fps":24,"filmback":{},"yaws":[0],"aims":{},"bodies":{}}]"#);
+		assert_eq!(out.to_json(), "[null,null,null]");
 	}
 }

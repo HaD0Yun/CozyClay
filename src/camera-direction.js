@@ -1,23 +1,16 @@
-// Pure camera direction helpers shared by playback, export and the agent's
-// receipts: the per-frame follow/rail camera of every shot, where a rail
-// shot's head aims, and the stops a chain of camera keys makes.
+// Camera direction's cast readers, shared by playback, export and the agent's receipts: where each named subject stands
+// and how its body is posed at a frame. The per-frame follow/rail camera of every shot and the stops a chain of camera
+// keys makes are the kernel's (src/kernel/camera-kernel.js: cc-view camera_direction.rs), re-exported here.
 
-import { createCameraBlock } from "./camera-block.js";
-import { buildFollowTrack, buildRail, buildRailFollowTrack } from "./camera-follow.js";
-import { shortestArc } from "./kernel/camera-kernel.js";
-import { RAIL_SCHEDULE_LEGACY, RAIL_SCHEDULE_RANGE, RAIL_SCHEDULE_TOO_SHORT, resolveRailSchedule } from "./camera-rail-schedule.js";
-import { shotAtFrame } from "./kernel/camera-kernel.js";
+import { shotAtFrame, placementAt, carriedPointAt, sceneObjectCarryMatrixAt } from "./kernel/camera-kernel.js";
 import { objectTransformAt } from "./object-path.js";
-import { placementAt } from "./kernel/camera-kernel.js";
 import { sampleAt } from "./sample-at.js";
 import { bodyScale } from "./lowvis/studio/figure.js";
-import { DEFAULT_ASPECT_RATIO, SUBJECT_HEIGHT_M, focalMmToFov } from "./shot.js";
+import { SUBJECT_HEIGHT_M } from "./shot.js";
 import { skeletonFor, fkPoints } from "./kernel/rig-kernel.js";
-import { holdBody } from "./camera-hold-body.js";
 import { shotSubjects, subjectsCenter } from "./shot-subjects.js";
-import { applyRailHead, railTurnAt } from "./camera-rail-head.js";
-import { sameData } from "./same-json.js";
-import { carriedPointAt, sceneObjectCarryMatrixAt } from "./kernel/camera-kernel.js";
+
+export { buildShotCameraTracks, cameraKeyStops, cameraKeyWarnings } from "./kernel/camera-kernel.js";
 
 const DEG = Math.PI / 180;
 /** where a take v3 puts the hips at frame f (its nearest frame, clamped): [x, y, z] in the character's placement frame */
@@ -27,79 +20,6 @@ const takeHips = (take, f) => {
 };
 /** where a character's aim sits on its body: chest height, as a share of its stature, or above a take's hips */
 const CHEST = 0.75, HIPS_TO_CHEST = 0.35;
-
-/**
- * The follow and rail cameras of every shot, one sample per timeline frame
- * (null where a shot keys its camera or its rail is off). A rail shot with
- * an aim holds that aim instead of the follow subject and runs its rail on
- * schedule (no distance pull, no pitch offset), with its own lens when the
- * block names one. A rail's head (camera-rail-head.js) then adds the angle set
- * by hand, or holds that angle alone when it turns to nothing.
- * aimAt(id, frame) answers one cast member's aim point.
- * bodyAt(frame) answers the shot subjects' posed joints at a frame (or null): a follow camera, and a rail camera
- * that frames the subjects, keep them in the picture of fovDeg (the lens a sample without its own renders with).
- */
-export function buildShotCameraTracks({ shots, subjectTrack, fps, yawDeg = 0, yawDegOf = () => yawDeg, aimAt = () => null, filmback = {}, bodyAt = () => null, fovDeg = 45, reuse = null }) {
-	const combined = new Array(subjectTrack.length).fill(null);
-	const held = (track, from, dolly) => holdBody(track, track.map((_, offset) => bodyAt(from + offset)), { fovDeg, aspect: filmback.aspectRatio, dolly, fps });
-	for (const shot of shots) {
-		const camera = createCameraBlock(shot.camera);
-		if (camera.mode === "keys") continue;
-		// reuse (a Map the caller keeps while every other input above stays the same): a shot whose camera changed only
-		// in its rail head's angle or its crane marks' turns keeps the samples it was built with, and only the angles
-		// are applied again (the marks' heights still rebuild: they move the dolly). What the samples are built from is the
-		// shot without those angles, compared value by value with the one they were built from.
-		const marks = camera.craneHeight && { points: camera.craneHeight.points.map(({ t, height }) => ({ t, height })) };
-		const input = reuse && [{ ...shot, camera: { ...shot.camera, head: undefined, craneHeight: marks } }, camera.head?.follow !== false];
-		const kept = reuse?.get(shot.id);
-		const built = kept && sameData(kept.input, input) ? kept : { input, ...shotTrack(shot, camera, { subjectTrack, fps, yawDegOf, aimAt, filmback, held, fovDeg }) };
-		reuse?.set(shot.id, built);
-		if (!built.samples) continue;
-		// a crane mark's turn applies where the dolly is on the rail (its arc progress), not by frame
-		built.samples.forEach((sample, offset) => { combined[built.from + offset] = built.rail ? applyRailHead(sample, camera.head, railTurnAt(camera.craneHeight, sample.s / built.rail)) : sample; });
-	}
-	return combined;
-}
-
-/** One shot's follow or rail samples before its rail head's angle ({ from, samples, rail: the rail's length or false }), or {} when it has none. */
-function shotTrack(shot, camera, { subjectTrack, fps, yawDegOf, aimAt, filmback, held, fovDeg }) {
-	const start = shot.startFrame, subjectSlice = subjectTrack.slice(start, Math.min(subjectTrack.length, shot.endFrame + 1));
-	const yaw = yawDegOf(shot) * DEG, initialDir = { x: Math.sin(yaw), z: Math.cos(yaw) };
-	const rail = camera.mode === "rail" ? buildRail(camera.cameraRail) : null;
-	// a rail renders with its own lens when it names one; the aim's lead stays inside that lens's picture
-	const lensDeg = rail && camera.focalMm ? focalMmToFov(camera.focalMm, filmback.sensorId, filmback.aspectRatio) / DEG : null;
-	const lensHalfTan = Math.tan(((lensDeg ?? fovDeg) * DEG) / 2) * (filmback.aspectRatio > 0 ? filmback.aspectRatio : DEFAULT_ASPECT_RATIO);
-	const params = { ...camera.followCam, craneHeight: camera.craneHeight, dollyTiming: camera.dollyTiming, initialDir, ...(lensHalfTan > 0 ? { lensHalfTan } : {}) };
-	if (!rail) {
-		if (!subjectSlice.length || subjectSlice.some(point => !point)) return {};
-		return { from: start, samples: held(buildFollowTrack(subjectSlice, fps, params), start, true), rail: false };
-	}
-	let schedule = resolveRailSchedule({ railFollow: camera.railFollow, cameraRail: camera.cameraRail, frameCount: subjectSlice.length });
-	if (schedule.kind === RAIL_SCHEDULE_TOO_SHORT && camera.aimTake && camera.railFollow?.mode !== "off") {
-		const endFrame = Math.min(subjectSlice.length - 1, camera.aimTake.startFrame + camera.aimTake.samples.length - 1);
-		if (camera.aimTake.startFrame > endFrame) return {};
-		schedule = { kind: RAIL_SCHEDULE_RANGE, startFrame: camera.aimTake.startFrame, endFrame };
-	}
-	if (schedule.kind !== RAIL_SCHEDULE_RANGE && schedule.kind !== RAIL_SCHEDULE_LEGACY) return {};
-	const from = start + schedule.startFrame, length = schedule.endFrame - schedule.startFrame + 1;
-	const aim = camera.aim ? Array.from({ length }, (_, offset) => railAimPoint(camera.aim, from + offset, aimAt)) : null;
-	const aimed = aim?.every(Boolean) ? aim : null, follows = camera.head?.follow !== false;
-	const subject = subjectSlice.slice(schedule.startFrame, schedule.endFrame + 1);
-	// A cast aim that lost a member turns to the follow subject, as it always has; a cast the user picked by
-	// hand (aim.picked) holds still instead, like a picked subject (shot-subjects.js).
-	if (follows && (camera.aim?.picked && !aimed || !aimed && subjectSlice.some(point => !point))) return {};
-	// A head that turns to nothing still rides the rail: without a subject the dolly keeps its schedule alone.
-	const lone = !aimed && subjectSlice.some(point => !point);
-	const track = aimed
-		? buildRailFollowTrack(aimed, fps, rail, { ...params, aimPerFrame: true, distanceInfluence: 0, pitchOffsetDeg: 0 })
-		: lone ? buildRailFollowTrack(subject.map(() => rail.points[0]), fps, rail, { ...params, distanceInfluence: 0 })
-			: buildRailFollowTrack(subject, fps, rail, params);
-	const lens = { ...(lensDeg ? { fovDeg: lensDeg } : {}), ...(camera.rollDeg ? { rollDeg: camera.rollDeg } : {}) };
-	// a rail aimed at a cast or a point holds what it was asked to; an aimless following rail frames the subject's body;
-	// the hand angle comes last (the caller), so the picture is the one the user turned to
-	const framed = track.map((sample) => ({ ...sample, ...lens }));
-	return { from, samples: aimed || !follows ? framed : held(framed, from, false), rail: rail.length };
-}
 
 /** Sample every named visible member through its own take, placement and parent carry. */
 export function createShotSubjectSampler(cast) {
@@ -129,15 +49,6 @@ export function createShotSubjectBodies(cast) {
 export function shotSubjectTrack(cast) {
 	const subjectsAt = createShotSubjectSampler(cast);
 	return Array.from({ length: Math.max(1, cast.frameCount) }, (_, frame) => subjectsCenter(subjectsAt(shotAtFrame(cast.shots, frame), frame)));
-}
-
-/** A rail aim at one frame: its world point, or the middle of its cast (null when one is missing). */
-function railAimPoint(aim, frame, aimAt) {
-	if (aim.point) return aim.point;
-	const points = aim.ids.map((id) => aimAt(id, frame));
-	if (points.some((point) => !point)) return null;
-	const mean = (axis) => points.reduce((sum, point) => sum + point[axis], 0) / points.length;
-	return { x: mean("x"), y: aim.height ?? mean("y"), z: mean("z") };
 }
 
 /**
@@ -181,34 +92,4 @@ export function followSubjectTrack(subjectTrack, subjectId, cast) {
 	const character = cast.characters?.find((entry) => entry.id === subjectId);
 	if (!subjectTrack || !character || !cast.clipOf(character)?.hips) return subjectTrack;
 	return subjectTrack.map((point, frame) => castAimPoint(subjectId, frame, cast) ?? point);
-}
-
-/**
- * The frames of the keys a camera halts at for no reason: an interior key the
- * move runs on through in the same direction, where a resting (default) ease halts it; a hold, a reversal or a new direction is
- * a stop the shot means and is not listed.
- */
-export function cameraKeyStops(keys = []) {
-	const steps = keys.slice(1).map((key, index) => {
-		const a = keys[index].framing, b = key.framing;
-		return [b.pos.x - a.pos.x, b.pos.y - a.pos.y, b.pos.z - a.pos.z, shortestArc(a.yaw, b.yaw), b.pitch - a.pitch, (b.fovDeg - a.fovDeg) * DEG];
-	});
-	const length = (step) => Math.hypot(...step);
-	return keys.slice(1, -1).filter((_, index) => {
-		const u = steps[index], v = steps[index + 1], dot = u.reduce((sum, value, axis) => sum + value * v[axis], 0);
-		// slow into and out of the key, both sides real moves, and the move carries on the same way
-		const before = keys[index].ease, own = keys[index + 1].ease;
-		const slowIn = before !== "linear" && before !== "easeIn", slowOut = own !== "linear" && own !== "easeOut";
-		const lu = length(u), lv = length(v);
-		return slowIn && slowOut && lu > 0.02 && lv > 0.02 && dot > 0.5 * lu * lv;
-	}).map((key) => key.frame);
-}
-
-/** A receipt warning for a shot whose camera keys halt a move (none when they do not). */
-export function cameraKeyWarnings(shot) {
-	const stops = cameraKeyStops(shot.cameraKeys);
-	if (!stops.length) return [];
-	const listed = `${stops.slice(0, 4).join(", ")}${stops.length > 4 ? ` +${stops.length - 4}` : ""}`;
-	return [{ code: "CAMERA_KEY_STOPS", id: shot.id, count: stops.length,
-		message: `Camera stops at keys ${listed} (keys ease in/out); use a rail (shot.setCameraRail) or 2 keys.`.slice(0, 120) }];
 }

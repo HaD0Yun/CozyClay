@@ -192,7 +192,8 @@ pub fn camera_key_stops(keys: &[(f64, [f64; 3], f64, f64, f64, Option<String>)])
 			[b.1[0] - a.1[0], b.1[1] - a.1[1], b.1[2] - a.1[2], shortest_arc(a.2, b.2), b.3 - a.3, (b.4 - a.4) * DEG]
 		})
 		.collect();
-	let length = |s: &[f64; 6]| s.iter().fold(0.0, |acc: f64, v| math::hypot(acc, *v));
+	// Math.hypot(...step)
+	let length = |s: &[f64; 6]| math::hypot_of(s);
 	(1..keys.len() - 1)
 		.filter(|&k| {
 			let index = k - 1;
