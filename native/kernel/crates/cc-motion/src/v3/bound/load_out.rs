@@ -1,24 +1,29 @@
 //! load `LoadOut` for `Compiled` (group seam-lanes).
-#![allow(unused_variables, unused_imports)]
+use std::ops::Deref;
 
-use std::rc::Rc;
-use crate::v3::carried::is_carried;
-use crate::v3::compiler::anchors::arm_reach;
-use crate::v3::compiler::math::{add, apply, len, norm, scale, sub, t, V3};
-use crate::v3::compiler::pose::side_name;
-use crate::v3::compiler::skeleton::{Skeleton, State};
-use crate::v3::edit_vals::{arr, entries, get, truthy, v3_of};
-use crate::v3::free_motion::rest_of;
-use crate::v3::mass::mass_of;
-use crate::v3::object_pose::{hand_of, object_pose_at, parts_of, span_of, PoseOut};
-use crate::v3::qa::seam_b::{Fix, Group, Hint, Issue, JsVal, Ops};
-use crate::v3::seat::SETTLE;
-use crate::math as jm;
-use cc_doc::json::Value;
-use crate::v3::load::*;
+use super::super::compiler::compile::Out;
+use super::super::load::LoadOut;
+use super::Compiled;
 
-impl<O: std::ops::Deref<Target = crate::v3::compiler::compile::Out>> crate::v3::load::LoadOut for crate::v3::bound::Compiled<O> {
+impl<O: Deref<Target = Out>> LoadOut for Compiled<O> {
+	/// out.baked?.[ch]?.[f] (compile.js ctx.weightAt reads the same)
 	fn baked(&self, ch: &str, f: f64) -> Option<f64> {
-		unimplemented!("seam-lanes: LoadOut::baked")
+		self.out.weight_at(ch, f)
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::super::compiled_out::tests::keyed;
+	use super::*;
+
+	#[test]
+	fn reads_the_baked_weights() {
+		let c = Compiled::new(keyed(0));
+		assert_eq!(LoadOut::baked(&c, "w_cup_l", 6.0), Some(1.0));
+		assert_eq!(LoadOut::baked(&c, "yaw", 11.0), Some(90.0));
+		assert_eq!(LoadOut::baked(&c, "nope", 6.0), None);
+		assert_eq!(LoadOut::baked(&c, "yaw", 12.0), None);
+		assert_eq!(LoadOut::baked(&c, "yaw", 2.5), None);
 	}
 }
