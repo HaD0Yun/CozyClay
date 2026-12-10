@@ -77,6 +77,7 @@ pub struct Compiled<O: Deref<Target = CompileOut> = Rc<CompileOut>> {
 	qa_sk: OnceCell<qh::Skeleton>,
 	qa_frames: OnceCell<Vec<qh::Frame>>,
 	b_frames: OnceCell<Vec<qb::Frame>>,
+	pub(crate) qb: qb_out::QbCells,
 }
 
 impl Compiled {
@@ -100,6 +101,7 @@ impl<O: Deref<Target = CompileOut>> Compiled<O> {
 			qa_sk: OnceCell::new(),
 			qa_frames: OnceCell::new(),
 			b_frames: OnceCell::new(),
+			qb: qb_out::QbCells::default(),
 		}
 	}
 	/// out.ctx.sk (the compiler's).
