@@ -1,5 +1,5 @@
 // A rail camera's head: whether it turns to what the shot follows, and the
-// angle the user gave it by hand. Pure; camera-follow.js angle conventions
+// angle the user gave it by hand. Pure; the rail's angle conventions (cc-view camera/camera_follow.rs)
 // (yaw/pitch in radians, positive yaw turns left, positive pitch looks up).
 //
 // Stored on a rail block as `head` (camera-block.js railShotFields):
@@ -101,7 +101,7 @@ export function railHandTurn(shown, position, look, left) {
 }
 
 /** The tilt a rail's controls show: the head's own angle with follow off, else its tilt offset plus the follow
- * pitch an aimless rail still carries from before the head existed (camera-follow.js offsetPitch). */
+ * pitch an aimless rail still carries from before the head existed (cc-view camera_follow.rs offset pitch). */
 export function railShownPitchDeg(camera, followPitchDeg = 0) {
 	const head = camera?.head;
 	if (head?.follow === false) return head.pitchDeg;

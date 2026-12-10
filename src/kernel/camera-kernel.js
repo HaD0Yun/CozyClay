@@ -23,11 +23,6 @@ export function clampFlySpeed(value) {
 }
 export const stepFlySpeed = (speed, deltaY) => call("stepFlySpeed", speed, deltaY);
 
-// dolly-spring.js
-export const substeppedSpringStep = (pos, vel, target, omega, dt) => call("substeppedSpringStep", pos, vel, target, omega, dt);
-export const pullReach = (scheduleSpeed, omega, seconds) => call("pullReach", scheduleSpeed, omega, seconds);
-export const joinedStep = (s, ahead, asked, end, omega, dt) => call("joinedStep", s, ahead, asked, end, omega, dt);
-
 // controls.jsx (FlyControls is the kernel view's own: cc-view camera/controls.rs)
 const point = p => p && { x: p.x, y: p.y, z: p.z };
 /** The unit forward vector `{ x, y, z }` of a YXZ camera at yaw and pitch. */

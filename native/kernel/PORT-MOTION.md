@@ -377,7 +377,7 @@ glue is one small file each. No new arithmetic: each method calls a port that ex
 | `track/literal.js` (re-exports) | `motion.placedTake` (motion.rs), `rawCompile` (cc-kernel motion_held.rs) | `src/kernel/motion-kernel.js`, `src/kernel/motion-held.js` |
 | `editor/install-action.js` run() | `raw_track.rs` `motion.v4.install`: the rig and size checks with their words, the decode, the spec, placedTake | `src/kernel/raw-track.js` installRawTake; the action's declaration and registry in `src/commands/motion-v4-install.js` |
 | `render/editor-render.js` | `v4_sheet.rs` `v4.sheetCheck` and the export `v4_sheet` (with studio-contact-sheet.js boxDownscaleRgba, paintDots, tileRgba) | `src/kernel/v4-sheet.js` |
-| `render/font.js` paintLabel | cc-told `font.rs` (cc-told pi/render.rs now calls it, no longer reads the JS file) | font.js stays: `src/lowvis/pi/render.mjs` imports it |
+| `render/font.js` paintLabel | cc-told `font.rs` (cc-told pi/render.rs now calls it, no longer reads the JS file) | font.js is deleted: `src/lowvis/pi/render.mjs` paints through the viewport module's `paint_label` (`src/kernel/font-kernel.js`) |
 
 Changed: a `-0` in a raw track's numbers crosses the module's JSON as `0` (cc-doc json.rs writes `-0` as `0`, as
 JSON.stringify does), so it encodes and decodes as `+0`; every other bit pattern is kept. A v4_render dot without a

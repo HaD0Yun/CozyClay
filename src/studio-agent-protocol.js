@@ -122,7 +122,7 @@ const dataImage = { ...text(2 * 1024 * 1024), pattern: "^data:image/[A-Za-z0-9.+
 // One camera key: where the camera stands and looks at a frame, and how the move leaves it.
 const cameraKey = object({ frame: integer(0), framing: object({ pos: vec3, yaw: { ...number(), description: "Radians; 0 looks down -Z, positive turns the camera left toward -X." }, pitch: { ...number(), description: "Radians; 0 is level, positive looks up." }, fovDeg: { ...number(1, 179), description: "Vertical field of view in degrees." } }, { rollDeg: { ...number(-180, 180), description: "Dutch angle in degrees about the lens axis; 0 or absent is level, positive turns the camera's top toward screen left. Eases between keys like the rest of the framing." } }) }, { id, ease: { ...choices(["easeInOut", "linear", "easeIn", "easeOut"]), description: "Easing of the segment that starts at this key; default easeInOut." } });
 // A mark is an arc fraction, or { t, bank, pitch } when the object should lean
-// there (degrees, +-90). The route normaliser (src/object-path.js) owns the
+// there (degrees, +-90). The route normaliser (cc-view scene/object_path.rs) owns the
 // rules; this only carries the shape through untouched.
 const routeMark = union(number(0, 1), object({ t: number(0, 1) }, { bank: number(-90, 90), pitch: number(-90, 90) }));
 const routeTiming = nullable(object({ cuts: array(object({ t: number(0, 1), d: number(0, 1) }), 64) }, { envelopes: array(array(number(0, 100), 64, 2), 65) })), objectRoute = nullable(object({ points: array(vec3, 64, 2) }, { speed: number(0, 50), faceTravel: bool, loop: bool, extend: bool, marks: array(routeMark, 6), timing: routeTiming }));

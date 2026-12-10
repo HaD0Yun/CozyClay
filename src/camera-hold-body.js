@@ -1,5 +1,5 @@
 // Keep a body in a moving camera's picture. A follow or rail camera is derived from one point of its subject
-// (camera-follow.js: the hips' path, aimed at a fixed chest height), so a pose that reaches below or above that
+// (cc-view camera_follow.rs: the hips' path, aimed at a fixed chest height), so a pose that reaches below or above that
 // point (a long stride, a crouch, a seat on the floor, an arm up) can leave the frame. holdBody looks at the body
 // as it is posed at each frame (its joints) and changes the camera only as far as the joints need: first the aim
 // (pan and tilt), then, where the body is too big for the lens at that distance and the camera may move, a dolly
@@ -10,7 +10,7 @@
 // then swings past the middle by more than it corrects) there is no such aim and the frame asks for no correction.
 // A frame that does not hold its joints then takes the mean of the turns around it, so a centred aim follows the
 // box's middle without its frame-by-frame steps and comes and goes eased (#1455).
-// Pure: { pos, yaw, pitch } samples (camera-follow.js conventions) in, the same shape out; a frame without joints
+// Pure: { pos, yaw, pitch } samples (cc-view camera_follow.rs conventions) in, the same shape out; a frame without joints
 // is left as it is.
 
 /** Share of the half frame the joints may reach: a little room at the edges. */
