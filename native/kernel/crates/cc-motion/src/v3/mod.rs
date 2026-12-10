@@ -2,3 +2,5 @@
 //! is `compiler`; it meets the other motion3 modules through `compiler::seam`.
 pub mod compiler;
 pub mod qa;
+pub mod fix;
+pub mod schema;

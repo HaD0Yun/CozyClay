@@ -65,3 +65,5 @@ pub fn build(def: &cc_doc::Value, spec: &cc_doc::Value, demo: Option<&str>, bala
 		Err(p) => thrown("other", format!("panicked: {}", p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default())),
 	}
 }
+
+pub mod v3;
