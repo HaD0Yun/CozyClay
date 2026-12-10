@@ -13,7 +13,7 @@ import { createSceneObject, createSculptObject } from "../src/kernel/doc-store.j
 import { createCharacterEntry } from "../src/scenes.js";
 import { framingChecks, placementChecks } from "../src/studio-agent-commands.js";
 import { registerSolidModel, solidOf } from "../src/kernel/solid-kernel.js";
-import { objectTransformAt } from "../src/object-path.js";
+import { objectTransformAt } from "../src/kernel/page-math.js";
 import { findingItems, findingLines } from "../bin/agent/review-findings.mjs";
 
 const box = (id, size, position, extra = {}) => ({ id, shape: "box", size, position, ...extra });

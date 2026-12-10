@@ -10,7 +10,7 @@ import { createCharacterEntry, createCharacterLayer, isProxyFigure, NEW_CHARACTE
 import { nextCharacterId, MAX_WAYPOINTS } from "../app-stage.jsx"; import { characterName } from "../character-name.js";
 import { ko } from "../locale.js";
 import { placementRedirect } from "../kernel/cast-kernel.js";
-import { judgeNextWaypoint } from "../motion/waypoints.js";
+import { judgeNextWaypoint } from "../kernel/page-math.js";
 import { StudioProtocolError } from "../studio-agent-protocol.js"; import { settleUiRefusal } from "./ui-refusal.js";
 import { studioActionRefusal } from "../studio-actions.js";
 import { createStableItemId, removeStableItem } from "../stable-items.js";

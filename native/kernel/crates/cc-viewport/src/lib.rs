@@ -72,3 +72,5 @@ pub mod raw_track;
 pub mod v4_sheet;
 // Annotate on the stage: what a pen drawing points at, read as a mark, and the marks drawn (lane dead)
 pub mod annotate_pen;
+// lane page-math: the panels' route, speed-curve, rail and pin math (src/kernel/page-math.js)
+pub mod page_math;

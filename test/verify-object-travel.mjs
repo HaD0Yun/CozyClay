@@ -2,7 +2,7 @@
 // grouped under it, rigidly, and records with nothing routed above them read
 // exactly as they did before the carry existed.
 import { decompose, quatAngle, quatDot, quatFromAxisAngle, quatFromEuler, quatMultiply, vec } from "./plain-math.mjs";
-import { objectTransformAt } from "../src/object-path.js";
+import { objectTransformAt } from "../src/kernel/page-math.js";
 import { sceneObjectsAt, sceneObjectTravelMatrixAt as travelMatrixAt } from "../src/kernel/camera-kernel.js";
 // the kernel answers the matrix as its 16 elements (column-major), or null
 const sceneObjectTravelMatrixAt = (objects, id, frame, take) => travelMatrixAt(objects, id, frame, take)?.elements ?? null;

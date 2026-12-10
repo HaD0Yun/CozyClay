@@ -2,7 +2,7 @@
 // installed takes (camera-travel.js), aimed at them, at the asked size, view, side and level. Subjects whose middle stays inside
 // half the width a held frame of that size holds get the held fit (over: "shot") instead, and the answer says so. The answer
 // measures the camera track the Studio plays (kernel/camera-cast.js), frame by frame, and names what the rail replaced.
-import { buildRail } from "../camera-follow.js";
+import { buildRail } from "../kernel/page-math.js";
 import { castAimPoint } from "../kernel/camera-cast.js";
 import { createCameraBlock, updateCameraBlock } from "../camera-block.js";
 import { railFollowForNewGeometry } from "../camera-rail-schedule.js";

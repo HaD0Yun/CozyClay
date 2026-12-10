@@ -126,3 +126,21 @@ tr_assets`.
   glue is `src/kernel/fix-kernel.js`; `src/shell/FixTools.jsx` puts the chips in the composer again.
 
 Tests: `cargo test -p cc-viewport --lib cast_direction fix_read`, `-p cc-pose --lib fix_read`.
+
+## Page motion math (lane page-math)
+
+`route.*`, `timing.*`, `rail.*`, `waypoint.*` and `pageMath.constants` (`cc-viewport src/page_math.rs`): the panels'
+route, speed-curve, rail and pin math, over cc-view's ports of the deleted `src/object-path.js`
+(`scene/object_path.rs`), `src/speed-envelope.js` (`camera/speed_envelope.rs`, now with `flatTiming`, `envelopeDrag`,
+`insertCut`, `removeCut`), `src/camera-follow.js` and `src/camera-follow-bounds.js` (`camera/camera_follow.rs`, now
+with `followFramingFromCamera`), and `src/motion/waypoints.js` (`scene/waypoints.rs`). One synchronous JSON call per
+function; the page's glue is `src/kernel/page-math.js`, whose exports keep the JS names and answers. A route call
+carries the page's world scale (`world`), whose bounds clamp the route's points as the JS's `WORLD` did. A pin's
+verdict carries each message's kind and its numbers as text; the glue puts them in the page's words.
+
+The stage carries a character grouped under a scene object (`parent`) in that object's `ObjectCarrier`
+(`scene/stage_characters.rs` `carriers_at`, `pose_cast_carried`, `add_cast_carried`; `measure.attach` through
+cc-measure `page_rig::attach_frame_in`), as the JS's carrier group did; before, every carrier was the identity.
+
+Tests: `cargo test -p cc-view --lib object_path speed_envelope camera_follow waypoints carrier`,
+`-p cc-viewport --lib page_math`.

@@ -5,10 +5,10 @@ import { startPlaybackRun } from "../playback-telemetry.js";
 
 import { ko } from "../locale.js";
 import { isImeComposing } from "../ime.js";
-import { buildRail, craneHeightAt } from "../camera-follow.js"; import { resolveRailSchedule } from "../camera-rail-schedule.js";
-import { insertPathMark, pathMarks, pathMetrics, pathProgressAt, MAX_PATH_LEAN } from "../object-path.js";
+import { buildRail, craneHeightAt } from "../kernel/page-math.js"; import { resolveRailSchedule } from "../camera-rail-schedule.js";
+import { insertPathMark, pathMarks, pathMetrics, pathProgressAt, MAX_PATH_LEAN } from "../kernel/page-math.js";
 import { NumberField } from "../ui.jsx";
-import { flatTiming, timingIsFlat, envelopeDrag, insertCut, removeCut, CUT_MIN_GAP } from "../speed-envelope.js";
+import { flatTiming, timingIsFlat, envelopeDrag, insertCut, removeCut, CUT_MIN_GAP } from "../kernel/page-math.js";
 import { checkShotAgainstPreset, presetById } from "../model-presets.js";
 import { TakeSegmentClips, TakeSegmentTools } from "./take-segments.jsx"; import { NotePinButton, NotePins } from "./TimelineNotePins.jsx"; import { ikLanePress } from "../kernel/pose-kernel.js"; import { FixIslandBands, IkPartLabels, IkPartsToggle, useIkParts } from "./TimelineFixIslands.jsx"; import { FixTools } from "../shell/FixTools.jsx"; import { PhysicsToggle } from "../physics-toggle.jsx"; import { railShownPitchDeg } from "../camera-rail-head.js"; import { craneClickRefusal, hintBeside } from "../control-hints.js";
 import "./timeline.css";

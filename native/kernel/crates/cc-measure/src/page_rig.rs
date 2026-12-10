@@ -139,12 +139,25 @@ pub fn rig_bounds(stage: &Value, playhead: u32, entity: &Value, frame: f64, look
 /// stage-attach-frames.js `attachFrameMatrix(rigs[character], bone)` of the rig as the page has it mounted (placed
 /// and posed at the playhead), or None where the page has no rig for the character.
 pub fn attach_frame(stage: &Value, playhead: u32, character: &str, bone: Option<&str>) -> Option<M4> {
+	attach_frame_carried(stage, None, playhead, character, bone)
+}
+
+/// `attach_frame` of the rig as the page mounts it in the whole `scene` (lane page-math): a character grouped under
+/// a scene object rides that object's ObjectCarrier at the playhead (`stage_characters::carriers_at`), whose matrix
+/// the bone's matrixWorld carries in the page.
+pub fn attach_frame_in(scene: &Value, playhead: u32, character: &str, bone: Option<&str>) -> Option<M4> {
+	let stage = scene.get("stage").cloned().unwrap_or(Value::Null);
+	attach_frame_carried(&stage, Some(scene), playhead, character, bone)
+}
+
+fn attach_frame_carried(stage: &Value, scene: Option<&Value>, playhead: u32, character: &str, bone: Option<&str>) -> Option<M4> {
 	let cast = cc_view::scene::figure::opened_cast(stage);
 	let views = character_views(&cast, playhead as f64);
 	let view = views.into_iter().find(|v| v.pick_id == character)?;
 	if view.model == "proxy-figure" || cc_view::scene::rig_model::rig_data(&view.model).is_none() {
 		return None;
 	}
-	let posed = posed_rig(&view, playhead as f64, &t::IDENTITY)?;
+	let carrier = scene.map_or(t::IDENTITY, |s| cc_view::scene::stage_characters::carriers_at(s, std::slice::from_ref(&view), playhead as f64)[0]);
+	let posed = posed_rig(&view, playhead as f64, &carrier)?;
 	cc_view::scene::stage_attach_frames::attach_frame_matrix(&posed, bone)
 }

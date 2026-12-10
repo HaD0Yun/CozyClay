@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { apply, compose, eulerXYZFromQuat, invert, multiply, quatFromEuler, quatMultiply, rotate, vec } from "./plain-math.mjs";
 import { updateSceneObject, rigidMotionBetween, carryPointByMotion, wrapAngle } from "../src/kernel/doc-store.js";
-import { translateObjectPath } from "../src/object-path.js";
+import { translateObjectPath } from "../src/kernel/page-math.js";
 
 const DEG = Math.PI / 180;
 let passed = 0;

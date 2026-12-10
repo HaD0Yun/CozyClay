@@ -147,13 +147,47 @@ pub fn posed_rig(view: &View, frame: f64, carrier: &M4) -> Option<PosedRig> {
 
 /// The rigs of the cast posed at `frame` (the App's playback effects run before the frame is drawn).
 pub fn pose_cast(views: &[View], frame: f64) -> Vec<Option<PosedRig>> {
-	// The scene root, the characters' group and the carrier are identity: the bones' worlds start at the scene.
-	let carrier = t::mul(&t::mul(&t::IDENTITY, &t::IDENTITY), &t::IDENTITY);
-	views.iter().map(|view| if view.model != "proxy-figure" && super::rig_model::rig_data(&view.model).is_some() { posed_rig(view, frame, &carrier) } else { None }).collect()
+	pose_cast_carried(views, frame, &vec![t::IDENTITY; views.len()])
+}
+
+/// `ObjectCarrier` (props.jsx, App.jsx 4519) of each view: the matrix a character grouped under a scene object
+/// (`parent`) rides at `frame` (`sceneObjectCarryMatrixAt` over the scene's authored records and the take's object
+/// tracks), the identity where it has no parent or the parent gives none (an attached or unknown record). Lane
+/// page-math: the stage had every carrier at the identity, so a character grouped under a routed object stood still.
+pub fn carriers_at(scene: &Value, views: &[View], frame: f64) -> Vec<M4> {
+	use super::object_travel::{scene_object_carry_matrix_at, Tracks};
+	let authored = scene.get("objects").and_then(Value::as_arr).unwrap_or(&[]);
+	let characters = scene.get("stage").and_then(|s| s.get("characters")).and_then(Value::as_arr).unwrap_or(&[]);
+	let frame_count = scene.get("shotDocument").and_then(|d| d.get("frameCount")).and_then(Value::as_f64).filter(|n| n.is_finite()).unwrap_or(0.0);
+	let mut tracks_owned = None;
+	views
+		.iter()
+		.map(|view| {
+			let Some(id) = view.parent.as_str().filter(|id| !id.is_empty()) else { return t::IDENTITY };
+			let tracks = tracks_owned.get_or_insert_with(|| super::props::cast_tracks(characters));
+			scene_object_carry_matrix_at(authored, id, frame, &Tracks(tracks), frame_count).unwrap_or(t::IDENTITY)
+		})
+		.collect()
+}
+
+/// The rigs of the cast posed at `frame`, each placed in its carrier (`carriers_at`): the bones' worlds start at
+/// the scene root through the characters' group (identity) and the carrier.
+pub fn pose_cast_carried(views: &[View], frame: f64, carriers: &[M4]) -> Vec<Option<PosedRig>> {
+	views
+		.iter()
+		.zip(carriers)
+		.map(|(view, carrier)| if view.model != "proxy-figure" && super::rig_model::rig_data(&view.model).is_some() { posed_rig(view, frame, carrier) } else { None })
+		.collect()
 }
 
 /// The cast's part of the Canvas: one LowvisSkin per rig character (scene root), then the characters' group.
 pub fn add_cast(graph: &mut Graph, views: &[View], posed: &[Option<PosedRig>]) {
+	add_cast_carried(graph, views, posed, &vec![t::IDENTITY; views.len()])
+}
+
+/// `add_cast` with each character's ObjectCarrier placed (`carriers_at`); the skins are drawn from the bones' worlds,
+/// which `pose_cast_carried` already carried.
+pub fn add_cast_carried(graph: &mut Graph, views: &[View], posed: &[Option<PosedRig>], carriers: &[M4]) {
 	let root = Graph::ROOT;
 	for (view, p) in views.iter().zip(posed) {
 		if view.model == "x-bot-tpose" {
@@ -166,8 +200,14 @@ pub fn add_cast(graph: &mut Graph, views: &[View], posed: &[Option<PosedRig>]) {
 		}
 	}
 	let group = graph.add(root, Node::group());
-	for (view, p) in views.iter().zip(posed) {
-		let carrier = graph.add(group, Node::group());
+	for ((view, p), matrix) in views.iter().zip(posed).zip(carriers) {
+		// ObjectCarrier: carried.decompose(group.position, group.quaternion, group.scale), else the identity
+		let mut node = Node::group();
+		let (position, quaternion, scale) = t::decompose(matrix);
+		node.position = position;
+		node.quaternion = quaternion;
+		node.scale = scale;
+		let carrier = graph.add(group, node);
 		if p.is_some() {
 			// RiggedCharacter: the group and the model, whose meshes the skin hides; bones draw nothing
 			let mut g = Node::group().at(view.position).rot([0.0, (view.rot * math::PI) / 180.0, 0.0]);
@@ -176,6 +216,31 @@ pub fn add_cast(graph: &mut Graph, views: &[View], posed: &[Option<PosedRig>]) {
 		} else {
 			proxy_figure::proxy_figure(graph, carrier, view);
 		}
+	}
+}
+
+#[cfg(test)]
+mod carrier_tests {
+	use super::*;
+
+	#[test]
+	fn a_grouped_character_rides_its_routed_object() {
+		let scene = cc_doc::json::parse(
+			r#"{"objects":[{"id":"cart","renderer":"cube","x":0,"y":0,"z":0,"rot":0,"path":{"points":[{"x":0,"z":0},{"x":0,"z":4}]}}],
+			"stage":{"characters":[]},"shotDocument":{"frameCount":25}}"#,
+		)
+		.unwrap();
+		let riders = cc_doc::json::parse(r#"[{"id":"c1","model":"proxy-figure","x":0,"z":0,"parent":"cart"},{"id":"c2","model":"proxy-figure","x":1,"z":0,"parent":null}]"#).unwrap();
+		let riders = riders.as_arr().unwrap();
+		let end = carriers_at(&scene, &character_views(riders, 24.0), 24.0);
+		assert!((end[0][14] - 4.0).abs() < 1e-9, "the rider is carried to the route's end: {:?}", end[0]);
+		assert_eq!(end[1], t::IDENTITY);
+		let start = carriers_at(&scene, &character_views(riders, 0.0), 0.0);
+		assert!(start[0][12].abs() < 1e-9 && start[0][14].abs() < 1e-9);
+		let mut graph = Graph::new();
+		let views = character_views(riders, 24.0);
+		let posed = pose_cast_carried(&views, 24.0, &end);
+		add_cast_carried(&mut graph, &views, &posed, &end);
 	}
 }
 

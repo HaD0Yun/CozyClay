@@ -3,7 +3,7 @@
 // front is its local +z (its back on its -z side). The facts are measurements: no fix, no instruction.
 import assert from "node:assert/strict";
 import { boxPersonFacts, changedFacts, figureFacts, restHeight } from "../src/box-person-path.js";
-import { judgeNextWaypoint } from "../src/motion/waypoints.js";
+import { judgeNextWaypoint } from "../src/kernel/page-math.js";
 import { validateReceipt } from "../src/studio-agent-protocol.js";
 import { boxPathTold } from "../bin/agent/agent-view.mjs";
 

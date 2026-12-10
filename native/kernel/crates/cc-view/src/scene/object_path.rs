@@ -10,7 +10,7 @@ use cc_doc::math;
 pub const MAX_PATH_POINTS: usize = 64;
 pub const MAX_PATH_MARKS: usize = 8;
 pub const MARK_GAP: f64 = 0.03;
-const MAX_LEAN: f64 = 90.0;
+pub const MAX_LEAN: f64 = 90.0;
 const CURVE_SPACING: f64 = 0.05;
 const CURVE_MAX_STEPS: f64 = 400.0;
 const CURVE_ALPHA: f64 = 0.5;
@@ -99,10 +99,25 @@ fn normalize_marks(value: Option<&Value>) -> Vec<Mark> {
 	marks
 }
 
+thread_local! {
+	/// The world's bounds a caller gave for its calls (`with_world`): the page's own scale; else WORLD (the room).
+	static LIMITS: std::cell::Cell<Option<(f64, f64)>> = const { std::cell::Cell::new(None) };
+}
+
+/// Run `f` with the route's clamps read from a world scale the caller knows (world-scale.js `WORLD.position` and
+/// `WORLD.pathHeight`: the page picks its scale at load), as the JS reads its WORLD.
+pub fn with_world<T>(position: f64, path_height: f64, f: impl FnOnce() -> T) -> T {
+	let before = LIMITS.with(|l| l.replace(Some((position, path_height))));
+	let out = f();
+	LIMITS.with(|l| l.set(before));
+	out
+}
+
 fn create_path_point(value: &Value) -> P3 {
+	let (room, top) = LIMITS.with(|l| l.get()).unwrap_or((WORLD.position, WORLD.path_height));
 	let src = if matches!(value, Value::Obj(_)) { Some(value) } else { None };
 	let g = |k: &str| finite(src.and_then(|s| s.get(k)), 0.0);
-	P3 { x: clamp(g("x"), -WORLD.position, WORLD.position), y: clamp(g("y"), 0.0, WORLD.path_height), z: clamp(g("z"), -WORLD.position, WORLD.position) }
+	P3 { x: clamp(g("x"), -room, room), y: clamp(g("y"), 0.0, top), z: clamp(g("z"), -room, room) }
 }
 
 // --- speed-envelope.js ---------------------------------------------------------------------------------------
@@ -456,14 +471,19 @@ fn travelled_distance(path: &ObjectPath, curve: &Curve, frame: f64, frame_count:
 	curve.length * timing_progress(&path.timing, u)
 }
 
-/// JS `pathProgressAt(path, frame, take)`.
+/// JS `pathProgressAt(path, frame, take)` on a 24 fps take.
 pub fn path_progress_at(path: &Value, frame: f64, frame_count: f64) -> Option<f64> {
+	path_progress_at_fps(path, frame, frame_count, 24.0)
+}
+
+/// JS `pathProgressAt(path, frame, { frameCount, fps })`: the take at its own rate.
+pub fn path_progress_at_fps(path: &Value, frame: f64, frame_count: f64, fps: f64) -> Option<f64> {
 	let normal = create_object_path(path)?;
 	let curve = path_curve(&normal.points);
 	if curve.length <= 1e-9 {
 		return None;
 	}
-	Some(clamp(travelled_distance(&normal, &curve, frame, frame_count, 24.0) / curve.length, 0.0, 1.0))
+	Some(clamp(travelled_distance(&normal, &curve, frame, frame_count, fps) / curve.length, 0.0, 1.0))
 }
 
 /// What `objectTransformAt` answers: the route's point, its heading (when the record faces its travel) and lean.
@@ -501,7 +521,8 @@ pub fn translate_object_path(path: &Value, dx: f64, dy: f64, dz: f64) -> Option<
 	if dx == 0.0 && dy == 0.0 && dz == 0.0 {
 		return Some(source);
 	}
-	let mut moved = path.clone();
+	// `createObjectPath({ ...source, points })`: the normalized source, its points moved
+	let mut moved = source.to_value();
 	let pts = Value::Arr(source.points.iter().map(|p| Value::obj(vec![("x", Value::Num(p.x + dx)), ("y", Value::Num(p.y + dy)), ("z", Value::Num(p.z + dz))])).collect());
 	moved.set("points", pts);
 	create_object_path(&moved)
@@ -520,6 +541,111 @@ pub fn insert_path_mark(path: &Value, t: f64) -> Option<(Vec<Mark>, usize)> {
 	next.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap_or(std::cmp::Ordering::Equal));
 	let index = next.iter().position(|m| m.t == at).map_or(0, |i| i + 1);
 	Some((next, index))
+}
+
+impl ObjectPath {
+	/// The record `createObjectPath` answers, keys in its order: points, marks, timing (or null), speed, faceTravel,
+	/// loop, extend.
+	pub fn to_value(&self) -> Value {
+		let num = Value::Num;
+		let timing = self.timing.as_ref().map_or(Value::Null, |tm| {
+			Value::obj(vec![
+				("cuts", Value::Arr(tm.cuts.iter().map(|(t, d)| Value::obj(vec![("t", num(*t)), ("d", num(*d))])).collect())),
+				("envelopes", Value::Arr(tm.envelopes.iter().map(|e| Value::Arr(e.iter().map(|v| num(*v)).collect())).collect())),
+			])
+		});
+		Value::obj(vec![
+			("points", Value::Arr(self.points.iter().map(|q| Value::obj(vec![("x", num(q.x)), ("y", num(q.y)), ("z", num(q.z))])).collect())),
+			("marks", marks_value(&self.marks)),
+			("timing", timing),
+			("speed", num(self.speed)),
+			("faceTravel", Value::Bool(self.face_travel)),
+			("loop", Value::Bool(self.r#loop)),
+			("extend", Value::Bool(self.extend)),
+		])
+	}
+}
+
+/// Marks as the JS writes them: `[{ t, bank, pitch }]`.
+pub fn marks_value(marks: &[Mark]) -> Value {
+	Value::Arr(marks.iter().map(|m| Value::obj(vec![("t", Value::Num(m.t)), ("bank", Value::Num(m.bank)), ("pitch", Value::Num(m.pitch))])).collect())
+}
+
+/// JS `(path?.points ?? []).map(asPoint)`: a held path's points as they are (a coordinate that is not a finite
+/// number reads 0), not normalized: what `pathCurve` reads.
+pub fn as_points(path: &Value) -> Vec<P3> {
+	path.get("points")
+		.and_then(Value::as_arr)
+		.unwrap_or(&[])
+		.iter()
+		.map(|p| P3 { x: finite(p.get("x"), 0.0), y: finite(p.get("y"), 0.0), z: finite(p.get("z"), 0.0) })
+		.collect()
+}
+
+/// JS `pathPointAtFraction(path, t)` over the held path as it is.
+pub fn path_point_at_fraction_held(path: &Value, t: f64) -> Option<P3> {
+	let curve = path_curve(&as_points(path));
+	if curve.points.is_empty() {
+		return None;
+	}
+	Some(point_at_distance(false, &curve, clamp(if t.is_finite() { t } else { 0.0 }, 0.0, 1.0) * curve.length).0)
+}
+
+/// JS `pathMetrics(path)` over the held path as it is: (cumulative, length).
+pub fn path_metrics_held(path: &Value) -> (Vec<f64>, f64) {
+	let c = path_curve(&as_points(path));
+	(c.cumulative, c.length)
+}
+
+#[cfg(test)]
+mod page_tests {
+	use super::*;
+	use cc_doc::json::parse;
+
+	#[test]
+	fn creates_and_refuses_as_the_js() {
+		assert!(create_object_path(&parse(r#"{"points":[{"x":0,"z":0},{"x":0,"z":0.00001}]}"#).unwrap()).is_none());
+		let p = create_object_path(&parse(r#"{"points":[{"x":0,"z":0},{"x":3,"z":0,"y":-1}],"speed":80,"marks":[0.5,{"t":0.51}]}"#).unwrap()).unwrap();
+		assert_eq!(p.points[1], P3 { x: 3.0, y: 0.0, z: 0.0 });
+		assert_eq!(p.speed, 50.0);
+		assert_eq!(p.marks.len(), 1);
+		assert!(p.face_travel && !p.r#loop && !p.extend && p.timing.is_none());
+		let v = p.to_value();
+		assert_eq!(create_object_path(&v).unwrap(), p);
+	}
+
+	#[test]
+	fn travels_a_straight_route_at_its_ends() {
+		let o = parse(r#"{"path":{"points":[{"x":0,"z":0},{"x":0,"z":4}]}}"#).unwrap();
+		let first = object_transform_at_fps(&o, 0.0, 25.0, 24.0).unwrap();
+		let last = object_transform_at_fps(&o, 24.0, 25.0, 24.0).unwrap();
+		assert_eq!((first.x, first.z, first.rot), (0.0, 0.0, Some(0.0)));
+		assert!((last.z - 4.0).abs() < 1e-12);
+		let half = path_progress_at_fps(o.get("path").unwrap(), 12.0, 25.0, 24.0).unwrap();
+		assert!((half - 0.5).abs() < 1e-9);
+		let (cum, length) = path_metrics_held(o.get("path").unwrap());
+		assert!((length - 4.0).abs() < 1e-9 && cum[0] == 0.0);
+		let mid = path_point_at_fraction_held(o.get("path").unwrap(), 0.25).unwrap();
+		assert!((mid.z - 1.0).abs() < 1e-9);
+	}
+
+	#[test]
+	fn a_new_mark_takes_the_lean_already_there() {
+		let path = parse(r#"{"points":[{"x":0,"z":0},{"x":0,"z":4}],"marks":[{"t":0.5,"bank":30}]}"#).unwrap();
+		let (marks, index) = insert_path_mark(&path, 0.25).unwrap();
+		assert_eq!(index, 1);
+		assert_eq!(marks.len(), 2);
+		let (bank, _) = path_lean_at(&path_marks(&path), 0.25);
+		assert_eq!(marks[0].bank, tidy_degrees(bank));
+		assert!(insert_path_mark(&path, 0.51).is_none());
+		let moved = translate_object_path(&path, 1.0, 0.0, 0.0).unwrap();
+		assert_eq!(moved.points[0].x, 1.0);
+		// the large world's clamps, when the caller gives them
+		let far = parse(r#"{"points":[{"x":-2400,"y":600,"z":0},{"x":2400,"z":0}]}"#).unwrap();
+		assert_eq!(create_object_path(&far).unwrap().points[0], P3 { x: -240.0, y: 60.0, z: 0.0 });
+		let large = with_world(3000.0, 3000.0, || create_object_path(&far).unwrap());
+		assert_eq!(large.points[0], P3 { x: -2400.0, y: 600.0, z: 0.0 });
+	}
 }
 
 #[cfg(test)]

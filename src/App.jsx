@@ -66,7 +66,7 @@ import { placementAt } from "./kernel/camera-kernel.js";
 import { readStoredGridView, writeStoredGridView } from "./grid-view.js";
 
 import { createDocumentMirrors } from "./document-mirrors.js";
-import { buildRail } from "./camera-follow.js";
+import { buildRail } from "./kernel/page-math.js";
 import { useShotCameraTracks, useShotSubjects } from "./use-shot-camera-tracks.js";
 import { subjectsCenter } from "./shot-subjects.js";
 import { CUTOUT_KIND, sceneObjectIdFromHierarchy } from "./kernel/doc-store.js"; import { isEffectivelyHidden } from "./object-hidden.js";
@@ -122,7 +122,7 @@ import ResultModal from "./result-modal.jsx";
 
 
 import { PWA_UPDATE_EVENT } from "./pwa.js";
-import { objectTransformAt } from "./object-path.js";
+import { objectTransformAt } from "./kernel/page-math.js";
 import { carriedPointAt, sceneObjectsAt } from "./kernel/camera-kernel.js"; import { objectTracksOf } from "./domains/motion/object-tracks.js";
 import { routeOwnerFor } from "./kernel/camera-kernel.js";
 import {

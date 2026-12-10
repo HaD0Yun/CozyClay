@@ -95,7 +95,7 @@ expect(
 	// rig never performs
 	timeline.includes("function craneCurvePath(points, xFor, yFor)") &&
 	timeline.includes("craneHeightAt(crane, t)") &&
-	timeline.includes('import { buildRail, craneHeightAt } from "../camera-follow.js";') &&
+	timeline.includes('import { buildRail, craneHeightAt } from "../kernel/page-math.js";') &&
 	!timeline.includes('<polyline className="tl-crane-line"'),
 );
 expect(

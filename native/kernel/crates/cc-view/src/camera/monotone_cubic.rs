@@ -5,7 +5,8 @@
 /// JS `monotoneCubicAt(knots, x, read)` over `(t, value)` knots.
 pub fn monotone_cubic_at(knots: &[(f64, f64)], x: f64) -> f64 {
 	let last = knots.len() - 1;
-	let clamped = knots[0].0.max(knots[last].0.min(x));
+	// Math.max / Math.min: a NaN position stays NaN (and so does the answer), as in the JS
+	let clamped = super::three_math::js_max(knots[0].0, super::three_math::js_min(knots[last].0, x));
 	if clamped <= knots[0].0 {
 		return knots[0].1;
 	}
