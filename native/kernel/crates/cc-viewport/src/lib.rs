@@ -30,6 +30,8 @@ pub mod take;
 pub mod sh_assets;
 // Sculpt mode's turntable picture (lane sm-picture)
 pub mod sm_picture;
+// the module's request routing and the page's frame list, natively too (the app's native stage runs a twin session)
+pub mod route;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 

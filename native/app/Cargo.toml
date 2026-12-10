@@ -17,6 +17,17 @@ path = "src/main.rs"
 [dependencies]
 # the window handle the native stage draws on (the version wgpu takes)
 raw-window-handle = "0.6"
+# native stage: a twin of the page's viewport session (the kernel's own crates), drawn by cc-gpu on the window's surface
+cc-viewport = { path = "../kernel/crates/cc-viewport" }
+cc-view = { path = "../kernel/crates/cc-view" }
+cc-gpu = { path = "../kernel/crates/cc-gpu" }
+cc-doc = { path = "../kernel/crates/cc-doc" }
+# native stage: the surface of the window (the version and features the kernel's cc-gpu takes)
+wgpu = { version = "=30.0.2", default-features = false, features = ["std", "parking_lot", "metal", "vulkan", "wgsl"] }
+
+[dev-dependencies]
+# native stage: the development window of examples/stage-window.rs
+winit = "0.30"
 
 [profile.release]
 opt-level = 3

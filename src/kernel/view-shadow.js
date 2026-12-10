@@ -23,6 +23,8 @@ import { subscribeViewportTools, viewportTools } from "../viewport-tools.js";
 import { readHighlightedMark, registerAnnotatedCapture } from "../context-chips.js";
 import { annotatedView } from "./annotate-kernel.js";
 import { installAnnotatePen } from "./annotate-pen.js";
+import { inApp } from "./app-host.js";
+import { nativeStage, seeThrough, showStage } from "./app-stage.js";
 
 let installs = 0;
 
@@ -58,7 +60,11 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		try { gpu = await kernel.startGpu(); }
 		catch (error) { gpuFailed = String(error?.message ?? error); console.warn("kernel view: the WebGPU device did not start; the viewport is not drawn", error); }
 	} else gpuFailed = "this page has no WebGPU (navigator.gpu)";
-	const repaint = () => { if (opened && gpu) void painter.request(); };
+	// inside the app with its native stage on (app-stage.js), the app draws the session under the page: the canvas stays
+	// clear, the page around it lets the stage show through, and a repaint tells the app where the stage lies
+	const native = inApp() ? await nativeStage() : false;
+	const undoSeeThrough = native ? seeThrough(canvas) : null;
+	const repaint = native ? () => { if (opened) showStage(view); } : () => { if (opened && gpu) void painter.request(); };
 	// A device the browser took away (stage.rs, web.rs `gpu_lost`): the page's notice says paused (`recovery()`,
 	// gl-context-recovery.jsx) and a new device is opened, once a second until one opens; then the session is drawn again.
 	let lostNow = false, reopening = false;
@@ -270,7 +276,7 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		reading = (reading ?? Promise.resolve()).then(() => readDoc()).then(doc => { hook.doc(doc); }, error => { failed = String(error?.message ?? error); }).finally(() => { reading = null; });
 	}) ?? null;
 	let raf = 0;
-	const tick = () => { void autoOpen(); send([...playhead(), ...relayout()]); raf = globalThis.requestAnimationFrame?.(tick) ?? 0; };
+	const tick = () => { void autoOpen(); send([...playhead(), ...relayout()]); if (native && opened) showStage(view); raf = globalThis.requestAnimationFrame?.(tick) ?? 0; };
 	raf = globalThis.requestAnimationFrame?.(tick) ?? 0;
 	const resized = () => send(relayout());
 	globalThis.addEventListener("resize", resized);
@@ -339,7 +345,7 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		/** The page's stores changed outside the viewport: the session takes the document as it is now. */
 		doc: doc => { if (!opened) return null; const state = kernel.view("view.doc", { view, doc }).state; answered(state); return state; },
 		/** Paints the session now with the kernel's renderer; answers the paint's record (sign, size, report) or the failure. */
-		paint: async () => (gpu && opened ? painter.paintNow() : { last: null, failed: gpuFailed ?? "the session is not open", paints: 0 }),
+		paint: async () => (native ? { last: null, failed: null, paints: 0, native: true } : gpu && opened ? painter.paintNow() : { last: null, failed: gpuFailed ?? "the session is not open", paints: 0 }),
 		/** Pose mode (App.jsx: ikMode, the active character, the playhead): { on, active, frame }. */
 		pose: opts => posing?.mode(opts),
 		/** Pose mode's controls on the kernel (pose-kernel.js; null before the session opened). */
@@ -362,7 +368,7 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		},
 		/** The navigation lock's state: whether a hold is on and the canvas holds the lock. */
 		lockState: () => ({ held, locked: locked(), navigation, diverted: Boolean(divert) }),
-		info: () => ({ opened, inputs, frame, failed, gpu, gpuFailed, canvas: painter.info(), mounted: "kernel" }),
+		info: () => ({ opened, inputs, frame, failed, gpu, gpuFailed, canvas: painter.info(), mounted: "kernel", ...(native ? { stage: "native" } : {}) }),
 		/** The stored files handed to the module, those that failed, and what the module holds and drew. */
 		assets: () => ({ ...files.state(), module: kernel.assets?.report() ?? null }),
 		kernel,
@@ -387,6 +393,7 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		if (watchGpu) clearInterval(watchGpu);
 		unbind?.();
 		painter.remove();
+		if (native) { showStage(view, null); undoSeeThrough(); }
 		stopSettled?.();
 		try { if (opened) kernel.view("view.close", { view }); } catch { /* the module went with the page */ }
 		for (const name of ["__gizmoHandles", "__characterGizmoHandles", "__objectPick"]) delete globalThis[name];
