@@ -18,6 +18,40 @@ The page side is `src/kernel/app-host.js`: `inApp()` and `appCall(method, params
 - Page to app: `{ "id": n, "method": "<part>.<name>", "params": ... }` as JSON text.
 - App to page: `window.__cozyclayAppAnswer(id, ok, value)`; `value` is the answer, or the refusal's words when `ok` is false.
 - `native.*` is answered by the native pictures, `stage.*` by the native stage, `app.*` by the shell.
+- A part's answer is JSON text. An answer that is an object with only an `error` text is sent as a refusal
+  (`ok` false, the text as `value`); a method no part knows, or an answer that is not JSON, is refused too.
+- `native.*` runs on a worker thread of its own (it may take long); `stage.*` and `app.*` on the window's thread.
+- `app.info` answers `{ appVersion, studioVersion, capabilities, webgpu, nativeStage }`: `webgpu` is the web view's
+  own answer, which the page reports once loaded (`navigatorGpu`, whether `requestAdapter()` gave an adapter, and
+  the adapter's info), `nativeStage` whether `native_stage::Stage::attach` made a stage.
+
+## Window and launcher (shell, sidecar)
+
+The window holds the system's own web view (WKWebView on macOS), with the usual menus: Quit, the edit items text
+fields need (undo, redo, cut, copy, paste, select all), full screen, and the window items. Its place and size are
+remembered in `~/Library/Application Support/org.cozyclay.app/window.json`.
+
+The page comes from the Studio's own launcher, which the app starts as a child (`bin/cozyclay.mjs --no-open
+--no-star --no-update-check --port <n>`, `COZYCLAY_DESKTOP=1` for its ready line, `COZYCLAY_HOST_SECRET_FILE` so that
+its server answers only this app; bin/host-contract.mjs, bin/host-secret.mjs). There is no address for the user to
+type and no browser opens, but there is a socket: the window talks to the launcher over loopback (127.0.0.1) inside
+this machine, and every request of the page carries the host secret as a cookie. The port is one the system chose
+the first time and is asked for again on later starts, because the page keeps its projects in storage that belongs
+to one origin; when it is taken, the system chooses another. When `COZYCLAY_LIVE_PORT` is not set the app gives the
+launcher's live hub a port the system chooses, and when `COZYCLAY_KERNEL_BIN` is not set it names the kernel binary
+inside the bundle; the rest of the environment, `COZYCLAY_CONFIG_DIR` included, passes through as it is.
+
+The launcher runs under a guard (this binary with `--sidecar-guard`) that holds it as the leader of a process group
+and watches a pipe from the app: when the app ends, closed or killed, the pipe closes and the guard stops the whole
+group (the launcher and what it started), first with SIGTERM, then SIGKILL. The Node program is the one in the
+bundle (`Contents/Resources/runtime/node`) when there is one, else `node` on the PATH.
+
+## The macOS bundle
+
+`node tools/app/bundle-mac.mjs` (after `npm run build` and the release builds of `native/app` and `cc-cli`) makes
+`dist-app/CozyClay.app`: the app binary, what the npm package ships (npm's own file list) with the built `dist`, the
+production `node_modules`, a copy of the Node program that ran the script, the kernel binary `cozykernel`, an icon
+made from `public/icons/icon-512.png`, `Info.plist` (id `org.cozyclay.app`), signed ad hoc.
 
 ## Outside crates
 
@@ -26,3 +60,15 @@ Each outside crate of this package is listed here with its licence (permissive l
 | crate | licence | used for |
 |---|---|---|
 | raw-window-handle | MIT OR Apache-2.0 OR Zlib | the window handle the native stage draws on |
+| tao | Apache-2.0 | the window and its events (shell) |
+| wry | Apache-2.0 OR MIT | the system's own web view in the window (shell) |
+| muda | Apache-2.0 OR MIT | the menu bar (shell) |
+| serde_json | MIT OR Apache-2.0 | the messages and the launcher's ready line as JSON (shell, sidecar) |
+| libc | MIT OR Apache-2.0 | stopping the launcher's process group (sidecar) |
+
+Crates that tao and wry bring in under a licence outside MIT, Apache-2.0, BSD, Zlib and ISC (not used directly):
+
+| crate | licence | brought in by |
+|---|---|---|
+| option-ext | MPL-2.0 | wry > dirs > dirs-sys |
+| icu_*, idna's Unicode data (litemap, tinystr, writeable, yoke, zerofrom, zerotrie, zerovec, potential_utf) | Unicode-3.0 | tao and wry > url > idna |

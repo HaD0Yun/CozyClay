@@ -17,6 +17,13 @@ path = "src/main.rs"
 [dependencies]
 # the window handle the native stage draws on (the version wgpu takes)
 raw-window-handle = "0.6"
+# shell: the window and its menu, the system's own web view in it, the messages as JSON
+tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
+wry = { version = "0.58", default-features = false }
+muda = { version = "0.22", default-features = false }
+serde_json = "1"
+# sidecar: the launcher's process group, stopped as one
+libc = "0.2"
 
 [profile.release]
 opt-level = 3
