@@ -20,6 +20,23 @@
 //! compiler/compile.rs.
 pub mod conv;
 mod small;
+// group seam-lanes
+mod compiled_out;
+mod lanes;
+mod load_out;
+mod pose_out;
+// group seam-qa
+pub mod fix_host;
+mod qa_out;
+// group seam-qb
+mod explain;
+mod qb_out;
+// group seam-env
+pub mod bricks_host;
+mod env;
+pub mod hold;
+pub mod keys;
+mod skills_host;
 
 use std::cell::OnceCell;
 use std::rc::Rc;
@@ -31,6 +48,7 @@ use super::compiler::compile::Out as CompileOut;
 use super::compiler::skeleton::Skeleton;
 use super::free_motion::FreeCache;
 use super::object_pose::PoseCache;
+use super::qa::explain::Ctx as ExplainCtx;
 use super::qa::host as qh;
 use super::qa::seam_b as qb;
 
@@ -114,4 +132,11 @@ impl Compiled {
 	pub fn b_frames(&self) -> &[qb::Frame] {
 		self.b_frames.get_or_init(|| self.out.frames.borrow().iter().map(|f| f.as_ref().map(|f| conv::b_frame(f)).unwrap_or_default()).collect())
 	}
+}
+
+/// qa/explain.js's context X as both qa halves read it: the first half's context (qa/explain.rs Ctx) and the compile it
+/// explains (the second half reads its frames in its own shape). qa/seam_b `Explain` is implemented for it.
+pub struct Explained<'a> {
+	pub x: &'a ExplainCtx<'a>,
+	pub c: &'a Compiled,
 }

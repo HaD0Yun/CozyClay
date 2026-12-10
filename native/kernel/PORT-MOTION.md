@@ -305,3 +305,21 @@ gains polePlan.
   fitted body per model (the JS per skeleton) and computes grid centres per call (the JS caches them per state).
 - compiler/pose-wasm.js has no module: it runs pose.js pose() on a WebAssembly build of the same bone edits, and
   `compiler/pose.rs` pose() is that function. fix/self.js is `fix/self_.rs` (ported earlier).
+
+## Wire 024j: the real types behind the v3 seams (`v3/bound/`)
+
+Every seam trait of cc-motion v3 is a view of one of three real things, defined once in `v3/bound/mod.rs`:
+`Compiled` (one finished `compiler::compile::Out` and the views of it each reader's port holds in its own shape, made
+once on first read), `Ports` (the motion3 modules' functions by JS name) and the compiler's `Skeleton`. `conv.rs` turns
+the compiler's types into each reader's (cc_doc values, cc-pose's skeleton and states, the qa halves' skeleton and
+frames, fix/'s skeleton). `small.rs` implements qa/seam_b `Sk` (qa/host's skeleton), fix/ext `QaView` (qa/index.rs
+QaResult) and edit_lanes `ArmLandscape` (compiler/arm_orient.rs Landscape). compiler `Engine` and compiler/pose
+`PoseHooks` were already real (compile.rs `CompileEngine`, `Hooks`).
+
+One file per trait and implementor holds that trait's impl, each method `unimplemented!` until its group writes it:
+lanes.rs (`Lanes` for `Ports`), compiled_out.rs, pose_out.rs, load_out.rs (`CompiledOut`, `PoseOut`, `LoadOut` for
+`Compiled`); qa_out.rs (qa/host `Out` for `Compiled`), fix_host.rs (fix/ext `Host` for `FixRun`, and `apply_fixes`
+for `Env::apply_fixes`); qb_out.rs (qa/seam_b `Out` for `Compiled`), explain.rs (`Explain` for `Explained`); env.rs
+(compiler/seam `Env` for `Ports`), hold.rs (`HoldHook` for `HeldKeys`), keys.rs (object_keys `KeysHost` for `KeysView`,
+`SecondGripView` for `HeldGrip`), skills_host.rs (skills `Host` for `Ports`), bricks_host.rs (bricks `Host` for
+`BrickHost`).
