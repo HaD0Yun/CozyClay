@@ -14,7 +14,7 @@ import { subjectsCenter } from "./shot-subjects.js";
 import { SUBJECT_HEIGHT_M, fovToFocalMm } from "./shot.js";
 import { shotScene, shotSceneText } from "./ai-reference-scene.js";
 import { requestShotBeats } from "./ai-reference-beats.js";
-import { castAimPoint, castBodyPoints } from "./camera-direction.js";
+import { castAimPoint, castBodyPoints } from "./kernel/camera-cast.js";
 import { bodyScale } from "./lowvis/studio/figure.js";
 import { objectSize } from "./object-size.js";
 import { OBJECT_MENU_ENTRIES, isEmptyObject } from "./kernel/doc-store.js"; import { isEffectivelyHidden } from "./object-hidden.js";

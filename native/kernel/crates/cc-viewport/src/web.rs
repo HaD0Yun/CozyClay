@@ -63,6 +63,10 @@ pub fn call(request: &str) -> String {
 				cc_measure::page::call(method, &params)
 			} else if cc_measure::physics::METHODS.contains(&method) {
 				cc_measure::physics::call(method, &params)
+			} else if crate::cast_direction::METHODS.contains(&method) {
+				crate::cast_direction::call(method, &params)
+			} else if crate::fix_read::METHODS.contains(&method) {
+				crate::fix_read::call(method, &params)
 			} else {
 				cc_view::page::surface::call(method, &params)
 			};
@@ -262,4 +266,17 @@ pub async fn viewer_paint(panel: u32, frame: u32, width: u32, height: u32) -> Re
 	let mut rgba = read_back(&texture, &device, &queue, target).await.map_err(err)?;
 	cc_gpu::measure::flip_rows(&mut rgba, target.width, target.height);
 	Ok(rgba)
+}
+
+/// Send fixes' before | after picture (fix_read.rs `side_by_side`, lane cast-fix): two stills' RGBA (rows bottom
+/// first, as `capture_draw` answers) side by side with their labels; answers the width and height (two little-endian
+/// u32) followed by the RGBA rows top first.
+#[wasm_bindgen]
+pub fn fix_side_by_side(before: &[u8], bw: u32, bh: u32, after: &[u8], aw: u32, ah: u32) -> Vec<u8> {
+	let (rgba, w, h) = crate::fix_read::side_by_side(before, bw, bh, after, aw, ah);
+	let mut out = Vec::with_capacity(8 + rgba.len());
+	out.extend_from_slice(&w.to_le_bytes());
+	out.extend_from_slice(&h.to_le_bytes());
+	out.extend_from_slice(&rgba);
+	out
 }

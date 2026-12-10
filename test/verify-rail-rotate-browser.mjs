@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cameraBrowser } from "./camera-browser-harness.mjs";
 import { SCENES_STORAGE_KEY } from "../src/scenes.js";
-import { buildShotCameraTracks } from "../src/camera-direction.js";
+import { buildShotCameraTracks } from "../src/kernel/camera-cast.js";
 import { buildRail } from "../src/camera-follow.js";
 import { railTurnAt } from "../src/camera-rail-head.js";
 

@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { StrictMode, createElement, useEffect } from "react";
 import { sameData, sameJson } from "../src/same-json.js";
 import { createStudioAppBinding } from "../src/studio-app-binding.js";
-import { buildShotCameraTracks, castAimPoint, createShotSubjectBodies, createShotSubjectSampler, shotSubjectTrack } from "../src/camera-direction.js";
+import { buildShotCameraTracks, castAimPoint, createShotSubjectBodies, createShotSubjectSampler, shotSubjectTrack } from "../src/kernel/camera-cast.js";
 import { subjectsCenter } from "../src/shot-subjects.js";
 import { useShotCameraTracks, useShotSubjects } from "../src/use-shot-camera-tracks.js";
 import { skeletonFor } from "../src/motion3/rigs/index.js";

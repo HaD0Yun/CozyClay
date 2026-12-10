@@ -4,7 +4,7 @@ import { addShotAtFrame, appendShotGrowingTake, cutAtFrame, duplicateShot, remov
 import { createStableItemId, updateStableItem } from '../stable-items.js';
 import { railFollowForNewGeometry } from '../camera-rail-schedule.js';
 import { buildRail } from '../camera-follow.js';
-import { cameraKeyWarnings } from '../camera-direction.js';
+import { cameraKeyWarnings } from '../kernel/camera-kernel.js';
 import { TIMELINE_FPS } from '../timeline-defaults.js';
 import { studioActionDeclaration } from '../studio-actions.js';
 import { STUDIO_TOOL_SCHEMAS, StudioSchemas } from '../studio-agent-protocol.js';

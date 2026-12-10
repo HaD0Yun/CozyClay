@@ -109,3 +109,20 @@ solid measures.
 
 Tests: `cargo test -p cc-gpu --lib mp4`, `-p cc-view --lib page::tour_screen page::trace_plot`, `-p cc-viewport --lib
 tr_assets`.
+
+## Lane cast-fix: the cast readers over the session's takes, and Send fixes
+
+- `castDir.*` (`cc-viewport src/cast_direction.rs`, the port of `src/camera-direction.js`, deleted): `castAimPoint`,
+  `castBodyPoints`, `createShotSubjectSampler`, `createShotSubjectBodies`, `shotSubjectTrack`, `followSubjectTrack`
+  over the takes the page plays (`clipOf`), which no document holds. The page keeps each take (`castDir.take`) and each
+  cast (`castDir.open`) by key; a key the module let go of answers `$take <key>` / `$cast <key>` and is kept again.
+  Bodies are posed on the rigs the page registered too (cc-pose `skeletonFor`, `rig.rs` `points`). The page's glue is
+  `src/kernel/camera-cast.js`. cc-view's `camera/stage_canvas_rigs.rs` keeps the saved-scene readers of the kernel arm.
+- `fix.read`, `fix.hold` and the byte door `fix_side_by_side` (`cc-viewport src/fix_read.rs`, over cc-pose
+  `bind::session::fix_read`): Send fixes' before and after pose of a fix island (`readAt` of the deleted
+  `src/fix-send.js`: Pose mode on the session's document, the island's frame posed in the "original" and "fixed" views,
+  `capturePose` and the rig's bones), its anchor, and its before | after picture (the page's document drawn by the
+  capture with the character's bones held; the two laid side by side with labels in the bundled typeface). The page's
+  glue is `src/kernel/fix-kernel.js`; `src/shell/FixTools.jsx` puts the chips in the composer again.
+
+Tests: `cargo test -p cc-viewport --lib cast_direction fix_read`, `-p cc-pose --lib fix_read`.

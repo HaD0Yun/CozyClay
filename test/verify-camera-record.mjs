@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { createCameraBlock, updateCameraBlock, removeCameraRail } from "../src/camera-block.js";
-import { buildShotCameraTracks } from "../src/camera-direction.js";
+import { buildShotCameraTracks } from "../src/kernel/camera-cast.js";
 import { sampleAt } from "../src/sample-at.js";
 import { createShotAuthoringDocument, serializeShotAuthoring, loadShotAuthoring } from "../src/shot-authoring.js";
 import { serializeUsdCamera } from "../src/usd-camera.js";

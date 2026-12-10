@@ -3,7 +3,7 @@
 // and a removed pick never hands the camera to another character.
 import assert from "node:assert/strict";
 import { createCameraBlock, updateCameraBlock } from "../src/camera-block.js";
-import { buildShotCameraTracks, castAimPoint, shotSubjectTrack } from "../src/camera-direction.js";
+import { buildShotCameraTracks, castAimPoint, shotSubjectTrack } from "../src/kernel/camera-cast.js";
 import { duplicateShot } from "../src/kernel/camera-kernel.js";
 import { createShotAuthoringDocument } from "../src/shot-authoring.js";
 

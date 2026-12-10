@@ -3,7 +3,7 @@
 // take still wins on its frames; untouched shots stay byte-stable.
 import assert from "node:assert/strict";
 import { createCameraBlock, updateCameraBlock, removeCameraRail } from "../src/camera-block.js";
-import { buildShotCameraTracks } from "../src/camera-direction.js";
+import { buildShotCameraTracks } from "../src/kernel/camera-cast.js";
 import { applyRailHead, cloneRailHead, headFromLook, railHandTurn, railShownPitchDeg, toggleRailHeadFollow } from "../src/camera-rail-head.js";
 import { createShotAuthoringDocument, serializeShotAuthoring } from "../src/shot-authoring.js";
 import { sampleAt } from "../src/sample-at.js";

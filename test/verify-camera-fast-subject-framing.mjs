@@ -6,7 +6,7 @@
 // of the lens the shot renders with. Synthetic subjects only.
 import assert from "node:assert/strict";
 import { buildRail } from "../src/camera-follow.js";
-import { buildShotCameraTracks } from "../src/camera-direction.js";
+import { buildShotCameraTracks } from "../src/kernel/camera-cast.js";
 import { screenBox } from "../src/camera-hold-body.js";
 import { createTiming, timingProgress } from "../src/speed-envelope.js";
 

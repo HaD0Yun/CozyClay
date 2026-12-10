@@ -60,3 +60,6 @@ pub mod tr_assets;
 pub mod app_math;
 // A carried prop's drop conversion for the objects domain (lane looks-assets)
 pub mod attach;
+// camera-direction.js's cast readers over the session's takes, and Send fixes' before | after pose and picture (lane cast-fix)
+pub mod cast_direction;
+pub mod fix_read;
