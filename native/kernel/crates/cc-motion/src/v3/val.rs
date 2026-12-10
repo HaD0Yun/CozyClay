@@ -63,6 +63,11 @@ pub fn truthy(v: Option<&Value>) -> bool {
 	}
 }
 
+/// JS truthiness of a present value.
+pub fn truthy_ref(v: &Value) -> bool {
+	truthy(Some(v))
+}
+
 /// `v == null`: missing or null.
 pub fn nullish(v: Option<&Value>) -> bool {
 	matches!(v, None | Some(Value::Null))
