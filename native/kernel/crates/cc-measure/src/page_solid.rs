@@ -1001,6 +1001,10 @@ pub struct Placed {
 }
 
 impl Placed {
+	/// A motion box from its base centre, rows of the turn and half sizes (lane facts: page_facts.rs).
+	pub fn new(pos: V3, r: [V3; 3], half: V3) -> Placed {
+		Placed { pos, r, half }
+	}
 	pub fn of(v: Option<&Value>) -> Result<Placed, String> {
 		let v = v.filter(|v| matches!(v, Value::Obj(_))).ok_or("Cannot read properties of undefined (reading 'half')")?;
 		let row = |x: Option<&Value>| -> V3 {

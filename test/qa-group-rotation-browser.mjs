@@ -12,7 +12,7 @@
 // `QA_URL=http://127.0.0.1:5807/app/ CDP_PORT=9497 node tools/qa-browser.mjs -- node test/qa-group-rotation-browser.mjs`
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { Euler, Matrix4, Quaternion, Vector3 } from "../src/kernel/facts-kernel.js";
+import { Euler, Matrix4, Quaternion, Vector3 } from './fixtures/three-math.mjs';
 import { propWorldExpression } from "./fixtures/kernel-prop-world.mjs";
 
 const cdpPort = Number(process.env.CDP_PORT || 9497);

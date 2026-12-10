@@ -446,6 +446,16 @@ pub mod page {
 		SCENES.with(|s| s.borrow().get(scene as usize).and_then(Option::as_ref).and_then(|r| r.ray(group as usize, [ox, oy, oz], [dx, dy, dz]))).unwrap_or(-1.0)
 	}
 
+	/// The light facts of a held scene against its still's pixels (light_facts.rs `scene_facts`; lane facts): JSON.
+	#[wasm_bindgen]
+	pub fn light_scene_facts(scene: u32, rgba: &[u8], width: u32, height: u32, request: String) -> Result<String, JsValue> {
+		let request = json::parse(&request).map_err(|e| JsValue::from_str(&format!("the light facts' request is not JSON: {e:?}")))?;
+		if rgba.len() < width as usize * height as usize * 4 {
+			return Err(JsValue::from_str("the frame is shorter than its size"));
+		}
+		SCENES.with(|s| s.borrow().get(scene as usize).and_then(Option::as_ref).map(|r| crate::light_facts::scene_facts(r, rgba, width as usize, height as usize, &request).to_json())).ok_or_else(|| JsValue::from_str(&format!("no light scene under {scene}")))
+	}
+
 	/// Lets go of a held scene.
 	#[wasm_bindgen]
 	pub fn light_scene_close(scene: u32) {

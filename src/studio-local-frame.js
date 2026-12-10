@@ -1,51 +1,26 @@
 // The frame an object is placed in by arrange_objects space "parent": its parent, or the bone it rides.
-import { Euler, Quaternion, Vector3 } from "./kernel/facts-kernel.js";
 import { StudioProtocolError } from "./studio-agent-protocol.js";
+import { factCall } from "./kernel/facts-call.js";
 
-const DEG = Math.PI / 180;
 const fail = (code, message) => { throw new StudioProtocolError(code, message); };
-const pos = e => ({ x: e.x, y: e.y ?? 0, z: e.z });
-const vector = p => new Vector3(p.x, p.y, p.z);
 const normalizedName = name => name.normalize("NFC").trim();
-// Parent-relative (local) space. Object rows are flat world-space; `parent` only
-// groups. A parent's frame is its stored pivot (base, y = bottom) and Euler XYZ
-// degrees; parent SCALE is deliberately not part of the frame.
-const objectQuat = o => new Quaternion().setFromEuler(new Euler((o.rotX ?? 0) * DEG, (o.rot ?? 0) * DEG, (o.rotZ ?? 0) * DEG, 'XYZ'));
-const wrapDeg = a => ((a + 540) % 360 + 360) % 360 - 180;
-// XYZ Euler angles come in two equal-orientation spellings, (x,y,z) and
-// (x+180, 180-y, z+180). Report the one with the least pitch/roll, so a pure
-// yaw of 135 reads back as yaw 135 rather than (180, 45, 180).
-function eulerDegOf(q) {
-  const e = new Euler().setFromQuaternion(q, 'XYZ'), a = { x: e.x / DEG, y: e.y / DEG, z: e.z / DEG };
-  const b = { x: wrapDeg(a.x + 180), y: wrapDeg(180 - a.y), z: wrapDeg(a.z + 180) };
-  return Math.abs(b.x) + Math.abs(b.z) < Math.abs(a.x) + Math.abs(a.z) - 1e-9 ? b : a;
-}
-const eulerQuat = r => new Quaternion().setFromEuler(new Euler(r.x * DEG, r.y * DEG, r.z * DEG, 'XYZ'));
+// Parent-relative (local) space. Object rows are flat world-space; `parent` only groups. A parent's frame is its stored
+// pivot (base, y = bottom) and Euler XYZ degrees; parent SCALE is deliberately not part of the frame. The turn arithmetic
+// is the kernel's (crate cc-measure page_facts.rs local_to_world, world_to_local, local_readback): XYZ Euler angles come
+// in two equal-orientation spellings, and the one with the least pitch and roll is reported.
+const frameOf = e => e && { x: e.x, y: e.y, z: e.z, rotX: e.rotX, rot: e.rot, rotZ: e.rotZ, attach: Boolean(e.attach), path: Boolean(e.path) };
 /** world = parentPivot + R_parent * local; orientation = R_parent * R_local. */
-export function localToWorld(parent, local) {
-  const p = vector(local.position ?? { x: 0, y: 0, z: 0 }).applyQuaternion(objectQuat(parent)).add(vector(pos(parent)));
-  const q = objectQuat(parent).multiply(eulerQuat(local.rotationDeg ?? { x: 0, y: 0, z: 0 }));
-  return { position: { x: p.x, y: p.y, z: p.z }, rotationDeg: eulerDegOf(q) };
-}
+export const localToWorld = (parent, local) => factCall("measure.localToWorld", { parent: frameOf(parent), local: { position: local.position ?? null, rotationDeg: local.rotationDeg ?? null } });
 /** Inverse of localToWorld for an object row under its parent row. */
-export function worldToLocal(parent, object) {
-  const inverse = objectQuat(parent).invert();
-  const p = vector(pos(object)).sub(vector(pos(parent))).applyQuaternion(inverse);
-  return { position: { x: p.x, y: p.y, z: p.z }, rotationDeg: eulerDegOf(inverse.multiply(objectQuat(object))) };
-}
-const tidy = v => Math.round(v * 1e4) / 1e4 + 0;
+export const worldToLocal = (parent, object) => factCall("measure.worldToLocal", { parent: frameOf(parent), object: frameOf(object) });
 /** Compact readback: the object's transform in the frame that carries it, or null
  * for a root, a missing parent, a routed child or a child of an attached record.
  * An attached record's stored channels ARE its place and turn in the bone frame;
  * a parent that travels (a route or a take) carries its children rigidly from its
  * authored pose (object-travel.js), so the local pose against that pose holds on every frame. */
 export function localTransformReadback(object, objects) {
-  const round = v => ({ x: tidy(v.x), y: tidy(v.y), z: tidy(v.z) });
-  if (object.attach) return { position: round(pos(object)), rotationDeg: round({ x: object.rotX ?? 0, y: object.rot ?? 0, z: object.rotZ ?? 0 }) };
   const parent = object.parent ? objects.find(o => o.id === object.parent) : null;
-  if (!parent || parent.attach || object.path) return null;
-  const { position, rotationDeg } = worldToLocal(parent, object);
-  return { position: round(position), rotationDeg: round(rotationDeg) };
+  return factCall("measure.localReadback", { object: frameOf(object), parent: frameOf(parent) ?? null });
 }
 // An attached record's frame is the bone it rides: its channels are written as given.
 export function attachedFrameOp(op, entity) {

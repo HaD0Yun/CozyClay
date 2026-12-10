@@ -21,7 +21,7 @@ export function projectExpression(name, points) {
 	return `(async () => {
 		const cam = window.__cozyclay?.[${JSON.stringify(name)}];
 		if (!cam) return null;
-		const { Matrix4, Vector3 } = await import("/src/kernel/facts-kernel.js");
+		const { Matrix4, Vector3 } = await import("/test/fixtures/three-math.mjs");
 		const world = new Matrix4(), projection = new Matrix4();
 		world.elements = Array.from(cam.matrixWorld.elements);
 		projection.elements = Array.from(cam.projectionMatrix.elements);
@@ -54,7 +54,7 @@ export function floorExpression(name, ndc) {
 	return `(async () => {
 		const cam = window.__cozyclay?.[${JSON.stringify(name)}];
 		if (!cam) return null;
-		const { Matrix4, Vector3 } = await import("/src/kernel/facts-kernel.js");
+		const { Matrix4, Vector3 } = await import("/test/fixtures/three-math.mjs");
 		const world = new Matrix4(), projection = new Matrix4();
 		world.elements = Array.from(cam.matrixWorld.elements);
 		projection.elements = Array.from(cam.projectionMatrix.elements);

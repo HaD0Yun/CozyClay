@@ -30,6 +30,10 @@ pub mod page_scene;
 // The solid shape of a record for sight lines and contact (src/solid-shape.js)
 #[cfg(feature = "page")]
 pub mod page_solid;
+// The page's facts made from what the glue gathers (src/studio-geometry-facts.js, sightline.js, solid-contact.js,
+// studio-relations.js, studio-local-frame.js and the arithmetic of their callers; lane facts)
+#[cfg(feature = "page")]
+pub mod page_facts;
 // Body collisions and the motion check of an installed take (src/motion/fix-collisions.js and its blockers through
 // crate cc-pose; src/motion/physics-*.js, center-of-mass.js, ground.js, src/studio-agent-motion.js)
 #[cfg(feature = "page")]

@@ -2,7 +2,7 @@
 // The camera-move contract: interpolation reproduces its endpoints, an orbit
 // stays on the arc instead of cutting the chord, and the classifier only
 // claims a move the two framings geometrically prove.
-import { PerspectiveCamera, Vector3 } from "../src/kernel/facts-kernel.js";
+import { PerspectiveCamera, Vector3 } from './fixtures/three-math.mjs';
 import {
 	CAMERA_PRESETS,
 	EASES,

@@ -21,7 +21,7 @@ use cc_motion::js::JsVal;
 use std::cell::RefCell;
 
 /// The methods this module answers.
-pub const METHODS: [&str; 12] = ["measure.tops", "measure.gaps", "measure.set", "measure.column", "measure.along", "measure.front", "measure.bounds", "measure.attach", "measure.world", "measure.solidModel", "measure.solidOf", "measure.solidAsk"];
+pub const METHODS: [&str; 14] = ["measure.tops", "measure.gaps", "measure.set", "measure.column", "measure.along", "measure.front", "measure.bounds", "measure.attach", "measure.world", "measure.solidModel", "measure.solidOf", "measure.solidAsk", "measure.restHeight", "measure.personFacts"];
 
 /// The sets opened last (a probe's answer opens one and reads it many times), the newest last.
 const KEPT: usize = 4;
@@ -146,10 +146,134 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 			let id = params.get("id").and_then(Value::as_str).unwrap_or("").to_string();
 			cc_view::page::surface::with_view(&view_name(params), |s| object_world(&s.doc, s.frame, &s.show(), &id).map_or(Value::Null, |m| Value::Arr(m.iter().map(|x| Value::Num(*x)).collect())))
 		}
+		// src/box-person-path.js restHeight and boxPersonFacts against a drawn set (lane facts): person.rs over the set
+		"measure.restHeight" => with_set(params, |set| {
+			let view = PageSet { set, names: Vec::new() };
+			let posture = params.get("posture").and_then(Value::as_str).and_then(cc_doc::model::Posture::parse);
+			let scale = params.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
+			let rest = match posture {
+				Some(p) => crate::person::rest_height(&view, p, num(params.get("x")), num(params.get("z")), params.get("heading").and_then(Value::as_f64).unwrap_or(0.0), scale),
+				None => cc_doc::probe::Rest { y: 0.0, on: None },
+			};
+			Value::obj(vec![("y", Value::Num(rest.y)), ("on", rest.on.map_or(Value::Null, Value::Str))])
+		}),
+		"measure.personFacts" => with_set(params, |set| {
+			let objects = params.get("objects").and_then(Value::as_arr).unwrap_or(&[]);
+			let names = objects.iter().filter_map(|o| Some((o.get("id")?.as_str()?.to_string(), o.get("name").and_then(Value::as_str).unwrap_or("").to_string()))).collect();
+			let view = PageSet { set, names };
+			let frame_count = params.get("frameCount").and_then(Value::as_f64).unwrap_or(1.0);
+			let rows = params.get("characters").and_then(Value::as_arr).unwrap_or(&[]);
+			let mut out = Vec::new();
+			for c in characters_of(rows) {
+				if !c.is_box_person() || c.hidden {
+					continue;
+				}
+				let row = rows.iter().find(|r| r.get("id").and_then(Value::as_str) == Some(c.id.as_str())).cloned().unwrap_or(Value::Null);
+				let facts = crate::person::figure_facts_with(&c, frame_count.max(0.0) as u32, &view, &|frame| placement_of(&row, frame));
+				out.push(Value::Arr(vec![Value::Str(c.id.clone()), Value::Arr(facts.iter().map(|f| fact_row(&c.id, f)).collect())]));
+			}
+			Value::Arr(out)
+		}),
 		// the solid shape of a record (page_solid.rs, src/solid-shape.js): no viewport session needed
 		m if crate::page_solid::METHODS.contains(&m) => crate::page_solid::call(m, params),
 		other => Err(format!("\"{other}\" is not a measure method")),
 	}
+}
+
+/// A drawn set as src/box-person-path.js reads its view, with the names its labels carry (boxPersonFacts `label`).
+struct PageSet<'a> {
+	set: &'a SetView,
+	names: Vec<(String, String)>,
+}
+
+impl crate::person::SetQuery for PageSet<'_> {
+	fn column(&self, x: f64, z: f64) -> Vec<crate::set::Interval> {
+		self.set.column(x, z).into_iter().map(|(id, bottom, top)| crate::set::Interval { id, bottom, top }).collect()
+	}
+	fn along(&self, origin: [f64; 3], dir_xz: (f64, f64), far: f64) -> Vec<(String, f64)> {
+		self.set.along(origin, dir_xz, far)
+	}
+	fn front(&self, id: &str) -> Option<f64> {
+		self.set.front(id)
+	}
+	/// `id "name"` (the name cut to 40 UTF-16 units) when the record has a name other than its id, else the id;
+	/// "the floor" for none.
+	fn label(&self, id: Option<&str>) -> String {
+		let Some(id) = id else { return "the floor".to_string() };
+		match self.names.iter().find(|(i, _)| i == id) {
+			Some((_, name)) if !name.is_empty() && name != id => format!("{id} \"{}\"", crate::set::js_slice(name, 40)),
+			_ => id.to_string(),
+		}
+	}
+}
+
+/// camera-kernel.js `placementAt(character, frame)` read as box-person-path.js reads it: x and z (0 when missing),
+/// y as given, heading its `rot` (0), posture (standing).
+fn placement_of(row: &Value, frame: f64) -> cc_doc::probe::Placement {
+	let mut placed: Vec<(String, Value)> = Vec::new();
+	for key in ["x", "y", "z", "rot", "posture", "model", "scale"] {
+		if let Some(v) = row.get(key) {
+			placed.push((key.to_string(), v.clone()));
+		}
+	}
+	if let Some(w) = row.path(&["layer", "waypoints"]).filter(|w| !w.is_null()) {
+		placed.push(("layer".to_string(), Value::obj(vec![("waypoints", w.clone())])));
+	}
+	if let Some(k) = row.get("placementKeys") {
+		placed.push(("placementKeys".to_string(), k.clone()));
+	}
+	let answer = cc_view::camera::tr_camera::answer("placementAt", &[Value::Obj(placed), Value::Num(frame), Value::Null]).unwrap_or(Ok(Value::Null)).unwrap_or(Value::Null);
+	let merge = answer.get("$merge").cloned();
+	let at = |key: &str| -> Option<Value> {
+		match (&answer, &merge) {
+			(Value::Null, _) => row.get(key).cloned(),
+			(_, Some(m)) => m.get(key).or_else(|| row.get(key)).cloned(),
+			(a, None) => a.get(key).cloned(),
+		}
+	};
+	let or0 = |v: Option<Value>| v.filter(|v| !v.is_null()).map_or(0.0, |v| v.as_f64().unwrap_or(f64::NAN));
+	cc_doc::probe::Placement {
+		x: or0(at("x")),
+		y: at("y").and_then(|v| v.as_f64()).unwrap_or(f64::NAN),
+		z: or0(at("z")),
+		heading: or0(at("rot")),
+		posture: at("posture").and_then(|v| v.as_str().and_then(cc_doc::model::Posture::parse)).unwrap_or(cc_doc::model::Posture::Stand),
+	}
+}
+
+/// Cast rows read as the kernel reads a document's cast.
+fn characters_of(rows: &[Value]) -> Vec<cc_doc::model::CharacterRecord> {
+	let mut doc = cc_doc::model::Document::new_project(cc_doc::model::Form::Box);
+	if let Some(scene) = doc.scene_mut() {
+		match scene.get_mut("stage") {
+			Some(stage) => stage.set("characters", Value::Arr(rows.to_vec())),
+			None => scene.set("stage", Value::obj(vec![("characters", Value::Arr(rows.to_vec()))])),
+		}
+	}
+	doc.characters()
+}
+
+/// A fact in the shape src/box-person-path.js figureFacts gives it: the sentence with its frames in front.
+fn fact_row(character: &str, f: &crate::Fact) -> Value {
+	use crate::FactKind;
+	let (first, last) = (f.frames.0 as f64, f.frames.1 as f64);
+	let sep = if matches!(f.kind, FactKind::Travel | FactKind::Clear) { ": " } else { " " };
+	let text = Value::Str(format!("{}{sep}{}", crate::person::frame_text(first, last), f.text));
+	let mut fields = vec![("characterId", Value::str(character)), ("frames", Value::Arr(vec![Value::Num(first), Value::Num(last)])), ("kind", Value::str(f.kind.as_str()))];
+	let data = |k: &str| f.data.get(k).cloned().unwrap_or(Value::Null);
+	if f.kind == FactKind::Travel {
+		fields.push(("distanceM", data("distanceM")));
+		fields.push(("text", text));
+		return Value::obj(fields);
+	}
+	fields.push(("text", text));
+	match f.kind {
+		FactKind::Support => fields.extend([("posture", data("posture")), ("y", data("y"))]),
+		FactKind::Inside => fields.extend([("objectId", data("objectId")), ("depthM", data("depthM"))]),
+		FactKind::Facing => fields.extend([("objectId", data("objectId")), ("angleDeg", data("angleDeg")), ("backGapM", data("backGapM"))]),
+		_ => {}
+	}
+	Value::obj(fields)
 }
 
 #[cfg(test)]

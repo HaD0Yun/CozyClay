@@ -1,20 +1,19 @@
-// verify_result's lighting check on the kernel (crate cc-viewport, r_light.rs), in place of the hidden three.js picture
-// rig. The JS original drew the shot frame through App.jsx renderFrameBuffer (the rig's applyExportFrame: the frame
-// posed, the shot camera parked on the framing of the shot that owns the frame) and read the light facts from the rig's
-// stage scene while it stood as the frame drew it (stage-light-facts.js). Here the frame is the kernel's still of the
-// page's document at that frame (src/kernel/capture-kernel.js, the export's device), drawn through the export camera of
-// the shot that owns the frame, else through the shot camera as the viewport's session holds it, at the shot's output
-// size and the Studio's toon setting, as App.jsx exportFrameRequest asks it; and the scene is what r_light.rs answers
-// for that same still: the camera it was drawn through, its lights and its meshes, each mesh group answering a ray
-// through the kernel in the shape of the three.js nodes stage-light-facts.js traverses.
+// verify_result's lighting check on the kernel (crate cc-viewport, r_light.rs and light_facts.rs), in place of the hidden
+// three.js picture rig. The JS original drew the shot frame through App.jsx renderFrameBuffer (the rig's
+// applyExportFrame: the frame posed, the shot camera parked on the framing of the shot that owns the frame) and read the
+// light facts from the rig's stage scene while it stood as the frame drew it (stage-light-facts.js). Here the frame is
+// the kernel's still of the page's document at that frame (src/kernel/capture-kernel.js, the export's device), drawn
+// through the export camera of the shot that owns the frame, else through the shot camera as the viewport's session
+// holds it, at the shot's output size and the Studio's toon setting, as App.jsx exportFrameRequest asks it; and the scene
+// is what r_light.rs holds for that same still (the camera it was drawn through, its lights and its mesh groups), whose
+// light facts light_facts.rs reads against the still's pixels (`scene.facts(request)`).
 //
 // A GPU read-back is asynchronous, so the check awaits the frame (studio-lighting-check.js lightingChecks answers a
 // promise; verify_result answers when it settles, as it does for its motion checks).
-// QA hook: `globalThis.__cozyclayKernelLight` (`counts`: frames, scenes, rays; `last`: the last scene's sign, still,
-// sizes, rays and times in ms: document, draw, scene, facts).
+// QA hook: `globalThis.__cozyclayKernelLight` (`counts`: frames, scenes; `last`: the last scene's sign, still, sizes
+// and times in ms: document, draw, scene, facts).
 import { loadExport, pageDocument } from "./bind/export.js";
 import { openCapture, sessionShotCamera } from "./capture-kernel.js";
-import { Matrix4, PerspectiveCamera, Quaternion } from "./facts-kernel.js";
 import { shotAtFrame } from "./camera-kernel.js";
 import { SHOT_ASPECT_RATIOS } from "../shot.js";
 import { WORLD } from "../world-scale.js";
@@ -24,10 +23,10 @@ export const SIGN = "kernel-light-cc-gpu";
 /** App.jsx TOON_LOOK_KEY: the storage key of the Studio's "Toon look" setting (on unless stored "0"). */
 const TOON_KEY = "cozyclay.toon-look.v1";
 
-const counts = { frames: 0, scenes: 0, rays: 0, last: null };
+const counts = { frames: 0, scenes: 0, last: null };
 globalThis.__cozyclayKernelLight = {
 	SIGN,
-	get counts() { return { frames: counts.frames, scenes: counts.scenes, rays: counts.rays }; },
+	get counts() { return { frames: counts.frames, scenes: counts.scenes }; },
 	get last() { return counts.last; },
 };
 
@@ -57,52 +56,11 @@ export function lightingRequest(state) {
 	return { frame: state.frame, ...view, width, height, toon: toonLook() };
 }
 
-const matrixOf = (elements) => { const m = new Matrix4(); for (let i = 0; i < 16; i++) m.elements[i] = elements[i]; return m; };
-const translation = ([x, y, z]) => matrixOf([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
-const layer0 = { mask: 1, test(layers) { return (this.mask & layers.mask) !== 0; } };
-
-/** A drawn light as stage-light-facts.js reads a three.js light: kind, layer, marks, world place, aim, level, range,
- * cone, shadow switch and the shadow camera as the draw left it (its matrices already updated). */
-function lightNode(entry) {
-	const isPointLight = entry.type === "PointLight", isSpotLight = entry.type === "SpotLight", isDirectionalLight = entry.type === "DirectionalLight";
-	const shadow = entry.shadow ? { camera: { near: entry.shadow.near, far: entry.shadow.far }, matrix: matrixOf(entry.shadow.matrix), updateMatrices() {} } : { camera: { near: 0.5, far: 500 }, matrix: new Matrix4(), updateMatrices() {} };
-	return {
-		isPointLight, isSpotLight, isDirectionalLight, layers: layer0,
-		userData: { ...(entry.owner && typeof entry.owner === "object" ? entry.owner : {}), aimFound: entry.aimFound },
-		matrixWorld: translation(entry.position), updateWorldMatrix() {},
-		intensity: entry.intensity, ...(isDirectionalLight ? {} : { distance: entry.distance }), angle: entry.angle,
-		castShadow: entry.castShadow, target: { matrixWorld: translation(entry.target ?? [0, 0, 0]) }, shadow,
-	};
-}
-
-/** A group of drawn meshes (one owner, one pair of shadow switches) as a three.js mesh that answers a ray with the
- * kernel's (r_light.rs `LightScene::ray`, three's Mesh.raycast over each triangle). */
-function meshNode(module, sceneId, group, entry) {
-	return {
-		isMesh: true, layers: layer0, castShadow: entry.castShadow, receiveShadow: entry.receiveShadow,
-		userData: entry.owner && typeof entry.owner === "object" ? entry.owner : {}, parent: null,
-		raycast(raycaster, intersects) {
-			const { origin: o, direction: d } = raycaster.ray;
-			counts.rays += 1;
-			const distance = module.light_scene_ray(sceneId, group, o.x, o.y, o.z, d.x, d.y, d.z);
-			if (distance >= 0 && distance >= raycaster.near && distance <= raycaster.far) intersects.push({ distance, object: this });
-		},
-	};
-}
-
-/** The camera a still was drawn through, as the rig handed the shot camera (its place, turn, lens and planes). */
-function stillCamera(camera, width, height) {
-	const view = new PerspectiveCamera(camera.fov, width / height, camera.near, camera.far);
-	view.position.set(camera.position[0], camera.position[1], camera.position[2]);
-	view.quaternion.copy(new Quaternion(camera.quaternion[0], camera.quaternion[1], camera.quaternion[2], camera.quaternion[3]));
-	view.updateMatrixWorld(true);
-	return view;
-}
-
 /**
  * renderFrameBuffer(state.frame, null, inspect) on the kernel: the shot frame `{ data, width, height }` (RGBA rows
- * bottom first), after `inspect({ data, width, height, camera, scene })` has read the drawn scene (`scene`:
- * `{ traverseVisible(visit), traverse(visit) }` over the drawn lights and mesh groups). `document`: default the page's.
+ * bottom first), after `inspect({ data, width, height, camera, scene })` has read the drawn scene (`camera`: the still's
+ * `{ position, quaternion, fov, near, far }`; `scene.facts(request)`: light_facts.rs scene_facts against the still's
+ * pixels). `document`: default the page's.
  */
 export async function drawLightingFrame(state, inspect = null, document = null) {
 	// the module throws its refusals as text: as errors, so the check's reason carries them
@@ -131,12 +89,10 @@ async function drawFrame(state, inspect, document) {
 			counts.scenes += 1;
 			ms.scene = performance.now() - t0 - ms.document - ms.draw;
 			counts.last = { sign: nodes.sign, still: nodes.still, lights: nodes.lights.length, meshes: nodes.meshes.length, ms };
-			const all = [...nodes.lights.map(lightNode), ...nodes.meshes.map((entry, group) => meshNode(module, sceneId, group, entry))];
-			const scene = { isKernelScene: true, traverseVisible(visit) { for (const node of all) visit(node); }, traverse(visit) { for (const node of all) visit(node); } };
-			const rays = counts.rays;
-			inspect({ data: drawn.data, width, height, camera: stillCamera(nodes.camera, width, height), scene });
+			const kept = sceneId, data = drawn.data;
+			const scene = { isKernelScene: true, facts: (request) => JSON.parse(module.light_scene_facts(kept, data, width, height, JSON.stringify(request))) };
+			inspect({ data, width, height, camera: nodes.camera, scene });
 			ms.facts = performance.now() - t0 - ms.document - ms.draw - ms.scene;
-			counts.last.rays = counts.rays - rays;
 		}
 		return { data: drawn.data, width, height };
 	} finally {

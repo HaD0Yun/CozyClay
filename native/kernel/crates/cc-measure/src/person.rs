@@ -7,9 +7,34 @@ use cc_doc::model::{CharacterRecord, Posture};
 use cc_doc::probe::{Placement, Rest};
 use cc_doc::Value;
 
+use crate::geom::V3;
 use crate::path::{self, person_box};
 use crate::set::{js_slice, Interval, Set};
 use crate::{Fact, FactKind};
+
+/// The three questions src/box-person-path.js asks of a set view (column, along, front) and the label it names an
+/// object by: answered from the document's boxes (`Set`) or from what the page draws (cc-measure page.rs).
+pub trait SetQuery {
+	fn column(&self, x: f64, z: f64) -> Vec<Interval>;
+	fn along(&self, origin: V3, dir_xz: (f64, f64), far: f64) -> Vec<(String, f64)>;
+	fn front(&self, id: &str) -> Option<f64>;
+	fn label(&self, id: Option<&str>) -> String;
+}
+
+impl SetQuery for Set {
+	fn column(&self, x: f64, z: f64) -> Vec<Interval> {
+		Set::column(self, x, z)
+	}
+	fn along(&self, origin: V3, dir_xz: (f64, f64), far: f64) -> Vec<(String, f64)> {
+		Set::along(self, origin, dir_xz, far)
+	}
+	fn front(&self, id: &str) -> Option<f64> {
+		Set::front(self, id)
+	}
+	fn label(&self, id: Option<&str>) -> String {
+		Set::label(self, id)
+	}
+}
 
 /// A surface this close to the body's underside carries it; an overlap deeper than this is one. Metres.
 pub const TOUCH: f64 = 0.03;
@@ -121,7 +146,7 @@ fn rest_of(column: &[Interval], y: f64) -> RestOf {
 }
 
 /// src/box-person-path.js restHeight over the set.
-pub fn rest_height(set: &Set, posture: Posture, x: f64, z: f64, heading: f64, scale: f64) -> Rest {
+pub fn rest_height<S: SetQuery + ?Sized>(set: &S, posture: Posture, x: f64, z: f64, heading: f64, scale: f64) -> Rest {
 	let Some(reach) = rest_reach(posture) else { return Rest { y: 0.0, on: None } };
 	let (samples, _) = body_samples(posture);
 	let columns: Vec<Vec<Interval>> = samples
@@ -177,7 +202,7 @@ struct Measured {
 	seat: Option<(String, Option<f64>, Option<f64>)>,
 }
 
-fn measure(place: &Placement, scale: f64, set: &Set) -> Measured {
+fn measure<S: SetQuery + ?Sized>(place: &Placement, scale: f64, set: &S) -> Measured {
 	let posture = place.posture;
 	let y = if place.y.is_finite() { place.y } else { 0.0 };
 	let (samples, height) = body_samples(posture);
@@ -239,7 +264,7 @@ enum Obs {
 	Facing { id: String, angle: Option<f64>, back_gap: Option<f64>, body: String },
 }
 
-fn observations(m: &Measured, moving: bool, set: &Set) -> Vec<(String, Obs)> {
+fn observations<S: SetQuery + ?Sized>(m: &Measured, moving: bool, set: &S) -> Vec<(String, Obs)> {
 	let mut out = Vec::new();
 	let word = if m.posture == Posture::Stand && moving { "walking" } else { posture_word(m.posture) };
 	let walking = word == "walking";
@@ -336,7 +361,7 @@ struct Span {
 	last: f64,
 }
 
-fn frame_text(first: f64, last: f64) -> String {
+pub fn frame_text(first: f64, last: f64) -> String {
 	if first == last {
 		format!("frame {}", fmt_number(first))
 	} else {
@@ -353,7 +378,12 @@ fn fact_text(first: f64, last: f64, separator: &str, body: &str) -> String {
 }
 
 /// The facts of one box person's whole path against the set (src/box-person-path.js figureFacts).
-pub fn figure_facts(c: &CharacterRecord, frame_count: u32, set: &Set) -> Vec<Fact> {
+pub fn figure_facts<S: SetQuery + ?Sized>(c: &CharacterRecord, frame_count: u32, set: &S) -> Vec<Fact> {
+	figure_facts_with(c, frame_count, set, &|frame| path::root_path(c, frame))
+}
+
+/// `figure_facts` with the placement at each frame given (the page's placementAt, which also reads Pose-mode keys).
+pub fn figure_facts_with<S: SetQuery + ?Sized>(c: &CharacterRecord, frame_count: u32, set: &S, place_at: &dyn Fn(f64) -> Placement) -> Vec<Fact> {
 	let scale = path::scale_of(c);
 	let frames = sample_frames(c, frame_count.max(1));
 	let end = (frame_count.max(1) as f64 - 1.0).max(0.0);
@@ -365,7 +395,7 @@ pub fn figure_facts(c: &CharacterRecord, frame_count: u32, set: &Set) -> Vec<Fac
 	let mut moving: Option<usize> = None;
 	let mut previous: Option<Measured> = None;
 	for (i, frame) in frames.iter().enumerate() {
-		let place = path::root_path(c, *frame);
+		let place = place_at(*frame);
 		let key = (math::round(place.x * 1000.0) as i64, math::round(place.z * 1000.0) as i64, math::round(place.y * 1000.0) as i64, math::round(place.heading * 1000.0) as i64, place.posture);
 		let m = match cache.iter().find(|(k, _)| *k == key) {
 			Some((_, m)) => m.clone(),

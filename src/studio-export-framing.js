@@ -5,11 +5,11 @@
 // frame_shot projects a subject (studio-agent-commands.js projectSubject). Measurements, not verdicts:
 // how much of the character and of each object is inside the frame, and over which sampled frames a
 // part (head, hands, feet) or an object (the outline of each of its bodies) is cut or out. Frames are
-// absolute timeline frames; a span joins consecutive samples ([first, last] sampled frame). The vector and turn
-// arithmetic is facts-kernel.js's (three.js r187's, operation for operation), as projectSubject's is.
-import { Euler, Vector3 } from "./kernel/facts-kernel.js";
+// absolute timeline frames; a span joins consecutive samples ([first, last] sampled frame). The outline and the landing
+// are the kernel's (crate cc-measure page_facts.rs export_outline, export_landing), as projectSubject's projection is.
+import { aimOf, factCall } from "./kernel/facts-call.js";
 import { StudioProtocolError } from "./studio-agent-protocol.js";
-import { projectSubject, entityWorldBounds } from "./studio-agent-commands.js";
+import { entityWorldBounds } from "./studio-agent-commands.js";
 import { focalMmToFov, SENSOR_FORMATS } from "./shot.js";
 import { shotAtFrame } from "./kernel/camera-kernel.js";
 import { sceneObjectsAt } from "./kernel/camera-kernel.js";
@@ -66,32 +66,15 @@ export function takeObjectIds(spec, objects) {
 	return [...ids];
 }
 
-/** How a set of world points lands in the camera: the projection and how much of its screen box is inside the frame. */
-function landing(points, view) {
-	const forward = new Vector3().subVectors(view.lookAt, view.position);
-	const behind = points.filter(p => p.clone().sub(view.position).dot(forward) <= 0).length;
-	if (behind === points.length) return { behind: true, cut: true, fraction: 0, screenFraction: 0 };
-	const { screenBounds: b, checks } = projectSubject(points, view.camera, view.fov, view.aspect);
-	if (behind) return { behind: true, cut: true, fraction: null, screenFraction: checks.screenFraction };
-	// the share of each screen axis inside [-1, 1]; a box flat along an axis is in or out whole
-	const share = ({ min, max }) => max - min > 1e-6 ? Math.max(0, Math.min(1, max) - Math.max(-1, min)) / (max - min) : Math.abs(min) <= 1 ? 1 : 0;
-	return { behind: false, cut: checks.clipped, fraction: share(b.x) * share(b.y), screenFraction: checks.screenFraction };
-}
-
-const corners = box => [box.min.x, box.max.x].flatMap(x => [box.min.y, box.max.y].flatMap(y => [box.min.z, box.max.z].map(z => new Vector3(x, y, z))));
-const RING = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]);
-// A body's outline in its own frame (base pivot, local +Y up, 1 m primitives scaled): rims for the round
-// primitives, so a disc seen face on is not measured by the corners of its box; box corners otherwise.
-const OUTLINES = { cylinder: [[0, 1], [1, 1]], cone: [[0, 1], [1, 0]], sphere: [[0, 0], [0.5, 1], [1, 0]], capsule: [[0, 0], [0.25, 1], [0.75, 1], [1, 0]] };
-/** World points outlining a body as drawn at its posed record: the same placement geometry() uses for a box. */
+/** How a set of world points lands in the camera: { behind, cut, fraction (of its screen box inside the frame), screenFraction }. */
+const landing = (points, view) => factCall("measure.exportLanding", { points, camera: aimOf(view.camera), fov: view.fov, aspect: view.aspect });
+const corners = box => [box.min.x, box.max.x].flatMap(x => [box.min.y, box.max.y].flatMap(y => [box.min.z, box.max.z].map(z => ({ x, y, z }))));
+/** World points outlining a body as drawn at its posed record: rims for the round primitives, so a disc seen face on is
+ * not measured by the corners of its box; box corners otherwise; an attached or routed body's world box corners. */
 function bodyPoints(object, state, ports) {
-	const outline = OUTLINES[object.renderer];
 	if (object.attach || object.path || !object.footprint) { const box = entityWorldBounds(object, state, { bounds: ports.bounds }); return box ? corners(box) : []; }
-	const w = object.footprint.width * object.scaleX / 2, d = object.footprint.depth * object.scaleZ / 2, h = object.height * object.scaleY;
-	const local = outline ? outline.flatMap(([y, r]) => r ? RING.map(([c, s]) => [w * r * c, y * h, d * r * s]) : [[0, y * h, 0]])
-		: [-w, w].flatMap(x => [0, h].flatMap(y => [-d, d].map(z => [x, y, z])));
-	const rotation = new Euler((object.rotX ?? 0) * Math.PI / 180, (object.rot ?? 0) * Math.PI / 180, (object.rotZ ?? 0) * Math.PI / 180, "XYZ");
-	return local.map(([x, y, z]) => new Vector3(x, y, z).applyEuler(rotation).add(new Vector3(object.x, object.y ?? 0, object.z)));
+	const { renderer, x, y, z, rotX, rot, rotZ, scaleX, scaleY, scaleZ, height, footprint } = object;
+	return factCall("measure.exportOutline", { object: { renderer, x, y, z, rotX, rot, rotZ, scaleX, scaleY, scaleZ, height, footprint: { width: footprint.width, depth: footprint.depth } } });
 }
 const lowest = (rows, frames) => rows.reduce((best, row, i) => row !== null && (best === null || row < best[0]) ? [r2(row), frames[i]] : best, null);
 
@@ -116,9 +99,8 @@ export function exportFraming({ character, take, scene, ports, range }) {
 		const shot = shotAtFrame(shots, frame);
 		if (shot) shotIds.add(shot.id);
 		sources.add(shot ? "shot" : "studio");
-		const view = { camera, position: new Vector3(camera.position.x, camera.position.y, camera.position.z), lookAt: new Vector3(camera.lookAt.x, camera.lookAt.y, camera.lookAt.z),
-			fov: focalMmToFov(camera.focalMm, sensorId, aspect), aspect };
-		const joints = jointsAt(sk, take, frame, character).map(([x, y, z]) => new Vector3(x, y, z));
+		const view = { camera, fov: focalMmToFov(camera.focalMm, sensorId, aspect), aspect };
+		const joints = jointsAt(sk, take, frame, character).map(([x, y, z]) => ({ x, y, z }));
 		body.push(landing(joints, view));
 		for (const [part, index] of Object.entries(partIndex)) parts[part].push(landing(index.map(i => joints[i]), view));
 		const posed = sceneObjectsAt(scene.objects, frame, { frameCount: take.frameCount, fps: 24, objectTracks: tracks }), state = { ...scene, objects: posed, frame };

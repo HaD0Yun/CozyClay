@@ -81,3 +81,25 @@ rotation matrix is ported for order XYZ only, the one order these modules read; 
 Before the kernel view becomes the default, three answers must be bound or their readers told "not measured": on the
 kernel view `tops: []` reads "no flat top", contact gaps `drawn: false` reads "not drawn now", and a box person's
 `restHeight` 0 reads "rests on the floor", while the kernel draws the objects.
+
+## Lane facts: the arithmetic moved into the kernel
+
+`src/kernel/facts-kernel.js` is gone. Every fact the page made with its own vector, turn, camera, ray or pixel
+arithmetic is one call of the viewport module, session-free unless it reads the drawn set:
+
+| JS (base) | kernel | page glue left |
+|---|---|---|
+| sightline.js `entry`, `hiddenBy`; studio-geometry-facts.js `segmentIntersectsAabb`, `sideOfAxis`, `axisSubjects` order, `bodyPoints`, `occlusionOf`, `outlinePoints`, `subjectView`, `shotCamera`, `screenOf`, `axisConsistency`, `shotGeometryFacts` | cc-measure `page_facts.rs`: `measure.segmentAabb`, `.sideOfAxis`, `.axisOrder`, `.bodyPoints`, `.occlusion`, `.outlinePoints`, `.subjectView`, `.shotCamera`, `.shotGeometry` | studio-geometry-facts.js: gathers the shot's subjects (shot-subjects.js), each record as drawn (solid-contact.js `drawnOf`), world boxes and posed points |
+| solid-contact.js `contactBody`, `interpenetration`, `topIn` | `measure.contactBox`, `.interpenetration`, `.topIn` (the solids: `page_solid.rs`) | solid-contact.js: `drawnOf`, the solid handle (solid-kernel.js) |
+| studio-relations.js `studioRelations`, `inViewIds` | `measure.relations`, `.inView` | the rows and their names |
+| studio-local-frame.js `localToWorld`, `worldToLocal`, `localTransformReadback` | `measure.localToWorld`, `.worldToLocal`, `.localReadback` | the parent lookup; the space "parent" refusals |
+| studio-agent-commands.js `projectSubject`, `geometry` corners, `basisAxis` | `measure.projectSubject`, `.boxCorners`, `.basisAxis` | placement solver (plain arithmetic, see the lane's handoff) |
+| studio-export-framing.js `bodyPoints`, `landing` | `measure.exportOutline`, `.exportLanding` | joints from the rig (rig-kernel.js), spans |
+| studio-lighting-check.js `frameLighting`, `pixelBox`, `underFloor`; stage-light-facts.js `stageLightFacts` | cc-viewport `light_facts.rs`: `light_frame` (bytes), `light_scene_facts` (bytes, over r_light.rs's held scene); `measure.lightingBoxes`, `.underFloor` | the look (stage-lighting.js), the frame request (r-light.js) |
+| box-person-path.js `restHeight`, `figureFacts`, `boxPersonFacts`, `pinRest`; box-person-probe.js `setView` | `measure.restHeight`, `.personFacts` (person.rs over the drawn set, placementAt for each frame), `.pinRest` | `changedFacts` (a JSON compare); `kernelSetView` |
+| facts-kernel.js `sessionShotCamera` | `measure.sessionCamera` | `withSessionCamera` (src/kernel/facts-call.js) |
+
+Checked once against the base JS on saved projects (the lane's notes): 2,326 answers of the geometry, relation, frame,
+contact, lighting and pin functions, 13 light-fact stills (8 subjects with a pixel mask), 5 scenes of box person facts
+(499 rows) and 270 rest heights: no answer differs. A number that is not finite now reads null in an answer (the
+module writes JSON).

@@ -1,18 +1,6 @@
-// The model-facing fact and measure modules on the kernel view (studio-agent-commands.js, studio-geometry-facts.js,
-// studio-relations.js, studio-local-frame.js, studio-lighting-check.js, stage-light-facts.js, box-person-probe.js,
-// lowvis/studio/clip-load.js), in two parts:
-//
-// 1. The vector, rotation, camera and ray arithmetic they took from three.js (r187), written again here operation for
-//    operation in the same order, so every number a model reads is the same to the last bit: Vector3, Quaternion,
-//    Euler, Matrix4, PerspectiveCamera and Raycaster carry the members those modules call and no other. An instance of
-//    three.js handed in (a page camera, a drawn mesh, its matrices) is read through the same fields (x, y, z, w,
-//    elements, matrixWorldInverse, projectionMatrix), and a drawn mesh is tested by its own raycast, as three.js's
-//    Raycaster hands it over. These modules import no three.js themselves (what they import may still).
-// 2. The shot camera from the kernel's viewport session (`withSessionCamera`): with the kernel view on, no three.js
-//    shot camera is mounted, so the page's state carries none (App.jsx readStudioCamera answers null); the session's
-//    shot camera at the playhead stands in for it, read as App.jsx reads the mounted one.
-
-import { fovToFocalMm } from "../shot.js";
+// Test fixtures' vector, rotation, camera and ray arithmetic: the members of three.js (r187) the tests build their
+// scenes and expected values with (Vector3, Quaternion, Euler, Matrix4, PerspectiveCamera, Raycaster), written again
+// operation for operation. The page no longer has any of it: its facts are the kernel's (src/kernel/facts-call.js).
 
 const DEG2RAD = Math.PI / 180;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -569,36 +557,4 @@ export class Raycaster {
 		intersects.sort(ascSort);
 		return intersects;
 	}
-}
-
-// ---- 2. the shot camera from the kernel session ----
-
-/** How many fact reads took the shot camera from the kernel session (a QA count; the page-facts measure reads it). */
-const counts = { sessionCamera: 0 };
-export const factsKernelCounts = () => ({ ...counts });
-
-/**
- * The studio camera App.jsx readStudioCamera makes of the mounted shot camera ({ position, lookAt, focalMm, sensorId,
- * slate }), made of the kernel viewport session's shot camera (globalThis.__cozyclayKernelView, view-shadow.js), or
- * null when no session is open. lookAt is one metre along the camera's view direction (its -z turned by its
- * quaternion), as forwardFrom(yaw, pitch) puts it on the page.
- */
-export function sessionShotCamera(filmback) {
-	const shot = globalThis.__cozyclayKernelView?.camera?.("shot");
-	if (!shot || !(shot.fov > 0)) return null;
-	const [x, y, z] = shot.position.toArray(), [qx, qy, qz, qw] = shot.quaternion.toArray();
-	if (![x, y, z, qx, qy, qz, qw].every(Number.isFinite)) return null;
-	const position = { x, y, z }, direction = new Vector3(0, 0, -1).applyQuaternion(new Quaternion(qx, qy, qz, qw));
-	return { position, lookAt: { x: position.x + direction.x, y: position.y + direction.y, z: position.z + direction.z },
-		focalMm: fovToFocalMm(shot.fov * Math.PI / 180, filmback?.sensorId, filmback?.aspectRatio), sensorId: filmback?.sensorId, slate: "Shot camera" };
-}
-
-/** `state` with the session's shot camera when it carries none and a kernel session is open; else `state` itself. */
-export function withSessionCamera(state) {
-	if (!state || state.camera) return state;
-	const camera = sessionShotCamera(state.filmback);
-	if (!camera) return state;
-	counts.sessionCamera++;
-	globalThis.__cozyclayFactsKernel = { sessionCamera: counts.sessionCamera };
-	return { ...state, camera };
 }

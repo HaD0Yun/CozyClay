@@ -1,6 +1,6 @@
 // Studio composites prepare private domain drafts; the App owns publication,
 // history, gesture fences and semantic revision/telemetry. No UI callbacks here.
-import { Euler, Vector3, PerspectiveCamera, withSessionCamera } from './kernel/facts-kernel.js';
+import { aimOf, factCall, withSessionCamera } from './kernel/facts-call.js';
 import { createSceneObject, updateSceneObject, removeSceneObject, setSceneObjectParent, descendantsOf, supportHeightForObject, OBJECT_MENU_ENTRIES } from './kernel/doc-store.js'; import { isEffectivelyHidden } from './object-hidden.js';
 import { createCharacterEntry, NEW_CHARACTER_MODEL } from './scenes.js'; import { characterName } from './character-name.js';
 import { createShot, shotAtFrame } from './kernel/camera-kernel.js';
@@ -21,7 +21,6 @@ const DEG = Math.PI / 180, EPS = 1e-8, CHARACTER_SUPPORT_TOLERANCE = 5e-3;
 const fail = (code, message) => { throw new StudioProtocolError(code, message); };
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const pos = e => ({ x: e.x, y: e.y ?? 0, z: e.z });
-const vector = p => new Vector3(p.x, p.y, p.z);
 // entityName: an object's name, or a character's display name, the one the scene context shows (character-name.js).
 const normalizedName = name => name.normalize('NFC').trim(), entityName = (e, state) => (state.characters.includes(e) ? characterName(e) : e.name ?? '');
 const entityById = (state, id) => {
@@ -64,34 +63,28 @@ function resolveOpRefs(op, state, selfId) {
 }
 function boxPoints(bounds) {
   if (!bounds || ['x', 'y', 'z'].some(a => !Number.isFinite(bounds.min?.[a]) || !Number.isFinite(bounds.max?.[a]) || bounds.min[a] > bounds.max[a])) throw new StudioProtocolError('TARGET_NOT_READY', 'Its evaluated bounds are not available yet (a body or model still loading); wait a moment and send the same command again.', { transient: true });
-  return Object.assign([bounds.min.x, bounds.max.x].flatMap(x => [bounds.min.y, bounds.max.y].flatMap(y => [bounds.min.z, bounds.max.z].map(z => new Vector3(x, y, z)))), { body: bounds.points, bones: bounds.bones, radii: bounds.radii }); // body: posed bone points, bones their [parent, child] pairs, radii a drawn radius round each point, when the port has them
+  return Object.assign([bounds.min.x, bounds.max.x].flatMap(x => [bounds.min.y, bounds.max.y].flatMap(y => [bounds.min.z, bounds.max.z].map(z => ({ x, y, z })))), { body: bounds.points, bones: bounds.bones, radii: bounds.radii }); // body: posed bone points, bones their [parent, child] pairs, radii a drawn radius round each point, when the port has them
 }
 function geometry(entity, state, ports) {
   // Attached/path objects need evaluated world geometry, never local channels.
   if (!entity.renderer || entity.attach || entity.path) return boxPoints(ports.bounds({ entity, frame: state.frame, state }));
-  const rotation = new Euler(entity.rotX * DEG, entity.rot * DEG, entity.rotZ * DEG, 'XYZ');
-  const w = entity.footprint.width * entity.scaleX / 2, d = entity.footprint.depth * entity.scaleZ / 2;
-  return [-w, w].flatMap(x => [0, entity.height * entity.scaleY].flatMap(y => [-d, d].map(z => new Vector3(x, y, z).applyEuler(rotation).add(vector(pos(entity))))));
+  // the eight corners of its turned box (crate cc-measure page_facts.rs box_corners)
+  const { x, y, z, rotX, rot, rotZ, footprint, scaleX, scaleY, scaleZ, height } = entity;
+  return factCall('measure.boxCorners', { entity: { x, y, z, rotX, rot, rotZ, footprint: { width: footprint.width, depth: footprint.depth }, scaleX, scaleY, scaleZ, height } });
 }
-const interval = (points, axis) => { const values = points.map(p => p.dot(axis)); return { min: Math.min(...values), max: Math.max(...values) }; };
+const interval = (points, axis) => { const values = points.map(p => p.x * axis.x + p.y * axis.y + p.z * axis.z); return { min: Math.min(...values), max: Math.max(...values) }; };
 const aabb = points => Object.fromEntries(['x', 'y', 'z'].map(a => [a, { min: Math.min(...points.map(p => p[a])), max: Math.max(...points.map(p => p[a])) }]));
 function overlap(a, b) {
   const depth = ['x', 'y', 'z'].map(axis => Math.min(a[axis].max, b[axis].max) - Math.max(a[axis].min, b[axis].min));
   return depth.every(d => d > EPS) ? Math.min(depth[0], depth[2]) : 0;
 }
+/** The unit direction a relative placement steps along (crate cc-measure page_facts.rs basis_axis): world +z / +x, the
+ * reference's facing, or the shot camera's level aim, turned to the requested side. */
 function basisAxis(spec, reference, state) {
-  let forward, right;
-  if (spec.basis === 'world') { forward = new Vector3(0, 0, 1); right = new Vector3(1, 0, 0); }
-  else if (spec.basis === 'subject') {
-    forward = new Vector3(Math.sin(reference.rot * DEG), 0, Math.cos(reference.rot * DEG));
-    right = forward.clone().cross(new Vector3(0, 1, 0));
-  } else {
-    if (!state.camera) fail('TARGET_NOT_READY', 'Shot camera is unavailable.');
-    forward = vector(state.camera.lookAt).sub(vector(state.camera.position)); forward.y = 0;
-    if (forward.length() < EPS) fail('AMBIGUOUS_BASIS', 'Shot camera has no horizontal forward direction.');
-    forward.normalize(); right = forward.clone().cross(new Vector3(0, 1, 0));
-  }
-  return (['left', 'right'].includes(spec.side) ? right : forward).multiplyScalar(['left', 'behind'].includes(spec.side) ? -1 : 1);
+  if (spec.basis !== 'world' && spec.basis !== 'subject' && !state.camera) fail('TARGET_NOT_READY', 'Shot camera is unavailable.');
+  const axis = factCall('measure.basisAxis', { basis: spec.basis, side: spec.side, rot: reference?.rot, camera: spec.basis === 'world' || spec.basis === 'subject' ? null : aimOf(state.camera) });
+  if (!axis) fail('AMBIGUOUS_BASIS', 'Shot camera has no horizontal forward direction.');
+  return axis;
 }
 function support(spec, state) {
   const id = spec.onObject ?? (typeof spec.support === 'object' ? spec.support.objectId : null);
@@ -216,7 +209,7 @@ function transformPatch(op, isObject) {
   return patch;
 }
 export function arrangement(command, before, ports) {
-  before = withSessionCamera(before); // the kernel view mounts no shot camera: the session's (src/kernel/facts-kernel.js)
+  before = withSessionCamera(before); // the kernel view mounts no shot camera: the session's (src/kernel/facts-call.js)
   const isObject = command.name === 'arrange_objects', key = isObject ? 'objects' : 'characters';
   let rows = before[key];
   const relations = [], warnings = [], clamps = [], liftedIds = new Set(), createdByName = new Map();
@@ -322,21 +315,10 @@ export const FRAMING_LEVELS = { ground: 0.3 / 1.8, low: 0.7 / 1.8, hip: 1.1 / 1.
 export const FRAMING_ANGLES = { front: 0, 'front three-quarter': 40, profile: 90, 'rear three-quarter': 140, back: 180 };
 /** Where subject bound points land through one camera: the evidence a
  * frame_shot receipt reports, plus the screen box its details keep. */
-export function projectSubject(points, camera, fov, aspectRatio) {
-  const direction = vector(camera.lookAt).sub(vector(camera.position)), projection = new PerspectiveCamera(fov / DEG, aspectRatio, 0.01, 10000);
-  // a straight up or down sight line has no look-at yaw: the camera's own yaw sets the screen's top
-  projection.position.copy(vector(camera.position));
-  if (Math.hypot(direction.x, direction.z) < 1e-10) projection.rotation.set(Math.sign(direction.y) * Math.PI / 2, camera.yaw ?? 0, 0, 'YXZ'); else projection.lookAt(vector(camera.lookAt));
-  projection.updateMatrixWorld();
-  const screen = points.map(p => p.clone().project(projection));
-  const screenBounds = aabb(screen);
-  const behindCamera = points.some(p => p.clone().sub(projection.position).dot(direction) <= 0);
-  // Measured projection, not distance to an arbitrary aim point. Moving lookAt
-  // along the same ray cannot change the subject's observed screen coverage.
-  const screenFraction = (screenBounds.y.max - screenBounds.y.min) / 2;
-  const derivedSize = [['extreme close-up', 2.8], ['close-up', 1.6], ['medium close-up', 1.15], ['medium shot', 0.8], ['medium-wide shot', 0.52], ['wide shot', 0.3], ['extreme wide shot', 0]].find(([, threshold]) => screenFraction >= threshold)[0];
-  return { screenBounds, checks: { coverage: 'same-frame-subject-bounds-projection', screenFraction, derivedSize, behindCamera, clipped: behindCamera || screen.some(p => Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || p.z < -1 || p.z > 1) } };
-}
+// Measured projection, not distance to an arbitrary aim point: moving lookAt along the same ray cannot change the
+// subject's observed screen coverage. A straight up or down sight line has no look-at yaw: the camera's own yaw sets the
+// screen's top. The projection is the kernel's (crate cc-measure page_facts.rs project_subject).
+export const projectSubject = (points, camera, fov, aspectRatio) => factCall('measure.projectSubject', { points: points.map(p => ({ x: p.x, y: p.y, z: p.z })), camera: aimOf(camera), fov, aspect: aspectRatio });
 const boundsOf = points => { const box = aabb(points); return { min: { x: box.x.min, y: box.y.min, z: box.z.min }, max: { x: box.x.max, y: box.y.max, z: box.z.max } }; };
 /** What stands in the way of the camera and where it stands: occluded when a prop
  * crosses the sight line to any subject, and the camera's side of the line between
@@ -350,7 +332,7 @@ function sightChecks(subjects, boxes, cameraPosition, state, ports) {
 /** Framing evidence for entity ids through the current shot camera at the
  * current frame: the same subject-bounds projection and sight line frame_shot reports. */
 export function framingChecks(ids, state, ports) {
-  state = withSessionCamera(state); // the kernel view mounts no shot camera: the session's (src/kernel/facts-kernel.js)
+  state = withSessionCamera(state); // the kernel view mounts no shot camera: the session's (src/kernel/facts-call.js)
   if (!state.camera || !SENSOR_FORMATS[state.filmback?.sensorId] || !(state.filmback.aspectRatio > 0)) throw new StudioProtocolError('TARGET_NOT_READY', 'The shot camera is not mounted yet (the editor is still loading); wait a moment and send the same frame_shot again.', { transient: true });
   const subjects = ids.map(id => entityById(state, id)), boxes = subjects.map(entity => geometry(entity, state, ports)), fov = focalMmToFov(state.camera.focalMm, state.filmback.sensorId, state.filmback.aspectRatio);
   // Cut by the frame edge: a posed body's bones (its box's corners stand off the body) with the outline of any drawn radius round them
@@ -386,7 +368,7 @@ export function sampledFramingResult(args, scene, ports, frameCount, measured, r
   catch (error) { if (!(error instanceof StudioProtocolError)) throw error; return { reason: error.message }; }
 }
 export function frameDraft(command, state, ports) {
-  state = withSessionCamera(state); // the kernel view mounts no shot camera: the session's (src/kernel/facts-kernel.js)
+  state = withSessionCamera(state); // the kernel view mounts no shot camera: the session's (src/kernel/facts-call.js)
   if (state.frameCount <= 0) fail('TARGET_NOT_READY', 'A nonempty timeline is required; installing a take with motion.compile grows it to cover the take.');
   const subjects = command.args.subjectIds.map(id => frameSubject(id, state, SENSOR_FORMATS)), subject = subjectsCenter(subjects), boxes = subjects.map(entry => geometry(entry, state, ports));
   const points = boxes.flat(), bounds = aabb(points), height = bounds.y.max - bounds.y.min;
@@ -417,8 +399,8 @@ export function frameDraft(command, state, ports) {
     const angle = (subject.rot + (intent.side === 'right' ? -1 : 1) * FRAMING_ANGLES[intent.view]) * DEG;
     camera = { position: { x: lookAt.x + Math.sin(angle) * horizontal, y, z: lookAt.z + Math.cos(angle) * horizontal }, lookAt, focalMm };
   }
-  const direction = vector(camera.lookAt).sub(vector(camera.position));
-  if (direction.length() <= EPS) fail('INVALID_ARGUMENT', 'Camera position and aim must differ.');
+  const direction = { x: camera.lookAt.x - camera.position.x, y: camera.lookAt.y - camera.position.y, z: camera.lookAt.z - camera.position.z };
+  if (Math.hypot(direction.x, direction.y, direction.z) <= EPS) fail('INVALID_ARGUMENT', 'Camera position and aim must differ.');
   // a vertical sight line keeps the key's yaw (else 0), so the screen's top stays where it was
   const level = Math.hypot(direction.x, direction.z), vertical = level < 1e-10, framing = captureFraming({ pos: camera.position, yaw: vertical ? existingKey?.framing.yaw ?? 0 : Math.atan2(-direction.x, -direction.z), pitch: Math.atan2(direction.y, level), fovDeg: fov / DEG });
   const keyId = (hold ? existingKey?.id : shot.cameraKeys.find(k => k.frame === frame)?.id) ?? createStableItemId('camera-key'), keys = hold ? [{ id: keyId, frame, framing }] : [...shot.cameraKeys.filter(k => k.frame !== frame), { id: keyId, frame, framing }].sort((a, b) => a.frame - b.frame);

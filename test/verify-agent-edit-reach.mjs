@@ -2,7 +2,7 @@
 // a child placed under a moving parent, and the timeline length.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Euler, Matrix4, Quaternion, Vector3 } from '../src/kernel/facts-kernel.js';
+import { Euler, Matrix4, Quaternion, Vector3 } from './fixtures/three-math.mjs';
 import { createSceneObject, normalizeSceneObject } from '../src/kernel/doc-store.js';
 import { createCharacterEntry } from '../src/scenes.js';
 import { validateStudioCommand, StudioProtocolError } from '../src/studio-agent-protocol.js';

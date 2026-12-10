@@ -11,7 +11,7 @@ import { defaultRailRange } from "../src/kernel/page-camera.js";
 import { buildRail } from "../src/kernel/page-math.js";
 import { projectSubject } from "../src/studio-agent-commands.js";
 // frame_shot projects the points it is handed with their own clone().project(): the kernel facts module's vectors
-import { Vector3 } from "../src/kernel/facts-kernel.js";
+import { Vector3 } from './fixtures/three-math.mjs';
 import { focalMmToFov } from "../src/shot.js";
 
 const fps = 24, aspect = 16 / 9, focalMm = 35, filmback = { aspectRatio: aspect }, fov = focalMmToFov(focalMm, undefined, aspect), tanV = Math.tan(fov / 2);

@@ -8,7 +8,7 @@ export function propWorldExpression(ids = null) {
 	return `(async () => {
 		const k = window.__cozyclayKernelView;
 		if (!k?.kernel || typeof k.name !== "string" || !k.info?.().opened) return {};
-		const { Matrix4, Quaternion, Vector3 } = await import("/src/kernel/facts-kernel.js");
+		const { Matrix4, Quaternion, Vector3 } = await import("/test/fixtures/three-math.mjs");
 		const ids = ${ids ? JSON.stringify(ids) : "(window.__cozyclay?.objects ?? []).map((o) => o.id)"};
 		const out = {};
 		for (const id of ids) {

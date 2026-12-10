@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { Euler, Matrix4, Quaternion, Vector3 } from "../src/kernel/facts-kernel.js";
+import { Euler, Matrix4, Quaternion, Vector3 } from './fixtures/three-math.mjs';
 import { propWorldExpression } from "./fixtures/kernel-prop-world.mjs";
 import { projectExpression } from "./fixtures/kernel-camera.mjs";
 import { objectTransformAt } from "../src/kernel/page-math.js";

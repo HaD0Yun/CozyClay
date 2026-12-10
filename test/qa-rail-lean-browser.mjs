@@ -15,7 +15,7 @@
 // `QA_URL=http://127.0.0.1:5832/app/ CDP_PORT=9832 node tools/qa-browser.mjs -- node test/qa-rail-lean-browser.mjs`
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Matrix4, Quaternion, Vector3 } from "../src/kernel/facts-kernel.js";
+import { Matrix4, Quaternion, Vector3 } from './fixtures/three-math.mjs';
 import { propWorldExpression } from "./fixtures/kernel-prop-world.mjs";
 import { projectExpression } from "./fixtures/kernel-camera.mjs";
 

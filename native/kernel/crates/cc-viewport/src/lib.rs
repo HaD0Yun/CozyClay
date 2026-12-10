@@ -37,6 +37,8 @@ pub use paint::SIGN;
 
 // verify_result's lighting check: the drawn scene its light facts read (lane r-light)
 pub mod r_light;
+// The lighting check's facts over the still and its pixels (src/stage-light-facts.js, studio-lighting-check.js; lane facts)
+pub mod light_facts;
 // verify_result's closeup drawn by the kernel: its stand-in, its drawn box (lane r-close, PORT-r-close.md)
 pub mod r_close;
 // verify_result's contact sheets and views on the kernel (lane r-visual)

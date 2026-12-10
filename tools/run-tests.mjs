@@ -111,7 +111,7 @@ const NODE_FILES = [	"test/motion3/verify-playback-frame-store.mjs", "test/verif
 	"test/verify-project.mjs", "test/verify-cast-file-migration.mjs",
 	"test/verify-workflow-entry.mjs",
 	"test/verify-animation-export.mjs",
-	"test/verify-project-cast-style.mjs", "test/verify-scene-form.mjs", "test/verify-scene-form-context.mjs", "test/verify-box-person-path.mjs", "test/verify-box-person-probe.mjs",
+	"test/verify-project-cast-style.mjs", "test/verify-scene-form.mjs", "test/verify-scene-form-context.mjs", "test/verify-box-person-probe.mjs",
 	"test/verify-pwa.mjs", "test/verify-github-stars.mjs",
 	"test/verify-package-signature.mjs",
 	"test/verify-resilience.mjs",

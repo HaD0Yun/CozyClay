@@ -125,7 +125,7 @@ await b.change(`window.__cozyclay.lookThroughShot&&window.__cozyclay.tlFrame===0
 const run = await evaluate(`(async () => {
 	const id = ${JSON.stringify(ids)};
 	const k = window.__cozyclayKernelView;
-	const { Matrix4, PerspectiveCamera, Quaternion, Vector3 } = await import("/src/kernel/facts-kernel.js");
+	const { Matrix4, PerspectiveCamera, Quaternion, Vector3 } = await import("/test/fixtures/three-math.mjs");
 	const V = Vector3;
 	const worldOf = (key) => { const m = new Matrix4(), p = new Vector3(); m.elements = Array.from(k.kernel.view("measure.world", { view: k.name, id: id[key] })); m.decompose(p, new Quaternion(), new Vector3()); return { x: p.x, y: p.y, z: p.z }; };
 	const load = (src) => new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = src; });
