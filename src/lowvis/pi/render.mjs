@@ -9,7 +9,7 @@
 // props: "outline" draws every prop as its edges alone (hidden where something is in front of them), so a body inside
 // or behind a prop shows. A focus entry { joint, of } frames that joint of that character close.
 import { crc32, deflateSync } from "node:zlib";
-import { paintLabel } from "../../motion-v4/render/font.js";
+import { paintLabel } from "../../kernel/font-kernel.js";
 import { JOINT_COUNT, qMul, qRotate } from "../rig17.js";
 import { jointPoints, propEdges } from "./outline.mjs";
 import { FIGURE_PARTS } from "./figure.mjs";

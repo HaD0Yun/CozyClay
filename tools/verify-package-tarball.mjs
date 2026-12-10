@@ -90,7 +90,7 @@ try {
 	console.log("package tarball imports PASS (every relative import in bin/ and mcp/ resolves inside the tarball)");
 	const shipped = DEVELOPMENT_ONLY.filter((path) => existsSync(join(packedRoot, path)));
 	if (shipped.length > 0) throw new Error(`npm tarball carries development-only files: ${shipped.join(", ")} (package.json#files, tools/prune-dist.mjs)`);
-	console.log("package tarball development files PASS (no lowvis bench, sheet, demo or clip is in the tarball)");
+	console.log("package tarball development files PASS (no lowvis tool, demo or clip is in the tarball)");
 	if (!importsOnly) await verifyPoserModel(packedRoot);
 	if (!importsOnly) await verifySignature(packedRoot);
 } finally {

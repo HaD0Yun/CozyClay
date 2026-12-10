@@ -1,25 +1,22 @@
 // The look rig characters are drawn in, and the body that look stands for. The one home of the default: DEFAULT_LOOK.
-// COZYCLAY_FIGURE given at launch (COZYCLAY_FIGURE=block npx cozyclay, tools/lowvis/pi/try.mjs --figure) names the look in the page
+// COZYCLAY_FIGURE given at launch (COZYCLAY_FIGURE=block npx cozyclay) names the look in the page
 // and in the agent sidecar alike, both through launchValue and launchLook: the sidecar reads its own environment (figureOf),
 // the page what the server that serves it hands over of the same environment (bin/cozyclay.mjs writes COZYCLAY_FIGURE
 // into the page as window.__COZYCLAY_FIGURE__; a dev server bakes launchValue in at its start, vite.config.js). Nothing
 // given: DEFAULT_LOOK; "block": the block look.
 // ?figure=<look> in the page's address only draws that look, over the launched look's body; the page says the look it
 // draws in its describe answer (App.jsx), and the sidecar makes no motion for a page of another look than its own (lookClash).
-// No three.js here: the Studio's commands, the scene document and the sidecar import it.
+// The launch is read here (the environment, the page's handed value, the worker's name); the bodies, heights and scales of
+// the looks are the kernel's (crate cc-viewport lowvis_studio.rs over cc-told's port of this module, studio/figure.rs;
+// src/kernel/lowvis-studio.js), asked with the look this page or process was launched in. The kernel is loaded when this
+// file is first imported; where it does not load (the dev server's config, which reads only launchValue) the launch
+// reads still answer and a body read throws.
+import { moduleOf } from "../../kernel/lowvis-studio.js";
 
-/** The rig the looks are drawn over (take.js TRACK_RIG): only its characters have a look's body. */
-const LOOK_RIG = "x-bot-tpose";
-
-/** The body of each look, as a share of the rig's own body (rig17.js, 1.82 m to the top of its head): a character of
- *  that look at scale 1 is that body, and its scale is times that body. cube: the owner's body (2026-11-23; its head 50 mm lower since
- *  2026-11-27), 1.653 m standing with the arms down (STANDS.cube x 0.943). Any other look: the rig's own body. */
-const BODY = { cube: 0.943 };
-
-/** How tall each look stands at the rig's own body with the arms down, in metres: the top of the drawn look over the
- *  floor in the engine's stand pose, to a tenth of a millimetre (the bounds of the kernel's looks;
- *  native/kernel/crates/cc-gpu/tests/looks-as-drawn.rs measures them again). */
-const STANDS = { block: 1.7385, box: 1.8104, capsule: 1.8111, stick: 1.8046, man: 1.7679, woman: 1.7635, cube: 1.7524, slab: 1.7526, "slab-core": 1.7526 };
+const figure = moduleOf("lowvis.figure");
+// what the body reads read of a character or a take's source, so a row that holds a take is not sent whole
+const bodyOf = c => (c && typeof c === "object" ? { model: c.model, scale: c.scale } : c);
+const rawOf = source => (source?.spec?.raw ? { spec: { raw: { scale: source.spec.raw.scale } } } : null);
 
 /** The look rig characters are drawn in when the launch names none. */
 const DEFAULT_LOOK = "cube";
@@ -32,10 +29,7 @@ export const figureOf = (env = globalThis.process?.env) => launchLook(launchValu
 /** Why no motion is made for the Studio page whose describe answer is `read`, or null: the page draws rig characters in
  *  another look (read.figure, "block" for the block look) than the launch environment `env` names. A page that says no
  *  look (a build before it did) is not checked. */
-export function lookClash(read, env) {
-	const drawn = read?.figure, own = figureOf(env) ?? "block";
-	return typeof drawn !== "string" || drawn === own ? null : `The Studio page draws rig characters in the look "${drawn}" and this Studio was started for the look "${own}": a motion is built for the body and the drawn parts of one look, so none was made. Open the page again from this Studio without ?figure= in its address, or start the Studio with COZYCLAY_FIGURE=${drawn}.`;
-}
+export const lookClash = (read, env) => figure("lookClash", read, env === undefined ? { COZYCLAY_FIGURE: globalThis.process?.env?.COZYCLAY_FIGURE } : env);
 // the page served by bin/cozyclay.mjs: the launch value of what it was started with; a worker that page starts: the same
 // value, in the worker's name (workerName: a worker has no window); a dev server's page and its workers: the value baked in at its start
 const NAMED = "|figure=", own = typeof self === "undefined" || typeof self.name !== "string" ? -1 : self.name.indexOf(NAMED);
@@ -48,39 +42,31 @@ const LAUNCHED = typeof handed === "string" ? launchLook(handed) : typeof baked 
 export const FIGURE = (typeof location === "undefined" ? null : new URLSearchParams(location.search).get("figure")) || LAUNCHED;
 
 /** The body of the look given at launch (or `look`), as a share of the rig's own body: 1 but for the cube look. */
-export const lookBody = (look = LAUNCHED) => BODY[look] ?? 1;
+export const lookBody = (look = LAUNCHED) => figure("lookBody", look);
 
 /** How large a character stands in the world, as a share of its model's own body: its scale times its look's body
  *  (only a character of the rig the looks are drawn over has one). */
-export const bodyScale = (character, look = LAUNCHED) => (Number.isFinite(character?.scale) ? character.scale : 1) * (character?.model === LOOK_RIG ? lookBody(look) : 1);
+export const bodyScale = (character, look = LAUNCHED) => figure("bodyScale", bodyOf(character), look);
 
 /** How tall `character` stands with the arms down, in metres (to the millimetre), drawn in the look `drawn` (this page's;
  *  skin.jsx draws an unknown look as the block look); by default a character of the rig at scale 1. null for a
  *  character of another model (no look draws it). */
-export function standingHeight(character = { model: LOOK_RIG }, drawn = FIGURE) {
-	return character?.model === LOOK_RIG ? Math.round((STANDS[drawn] ?? STANDS.block) * bodyScale(character) * 1000) / 1000 : null;
-}
+export const standingHeight = (character = undefined, drawn = FIGURE) => figure("standingHeight", bodyOf(character), drawn, LAUNCHED);
 
 /** The scales a stored row may hold: the Studio's limits of a character's scale ({ min, max }), and for a character of
  *  the rig the looks are drawn over as far up as the largest body any look's limit allows, so a row carried over from a
  *  look of a larger body (carriedOver) keeps its size up to that limit. Under the rig's own body: the limits themselves. */
-export function scaleRoom({ min, max }, model, look = LAUNCHED) {
-	if (model !== LOOK_RIG) return { min, max };
-	return { min, max: Math.max(max, max * Math.max(1, ...Object.values(BODY)) / lookBody(look)) }; // as carriedOver multiplies
-}
+export const scaleRoom = (room, model, look = LAUNCHED) => figure("scaleRoom", room, model, look);
 
 /** A size the engine built (a share of the rig's own body) as a character's scale of the look's body `body`: the size
  *  itself for the rig's own body, else to six decimals (0.943 x 0.9 / 0.943 is 0.9). */
-export const scaleOf = (size, body = 1) => (body === 1 ? size : Math.round(size / body * 1e6) / 1e6);
+export const scaleOf = (size, body = 1) => figure("scaleOf", size, body);
 
 /** The character scale a take was made for, or null: a raw take (source.spec.raw, src/kernel/raw-track.js) is of one
  *  body size, and played on a body of another scale it plays scaled about the character's place (the panel says so). */
-export const takeScaleOf = (source, model, look = LAUNCHED) => (source?.spec?.raw ? scaleOf(source.spec.raw.scale ?? 1, model === LOOK_RIG ? lookBody(look) : 1) : null);
+export const takeScaleOf = (source, model, look = LAUNCHED) => figure("takeScaleOf", rawOf(source), model, look);
 
 /** A stored character row whose scale is of the body `stored` (a stage's figureBody, scenes.js; 1 when not given) as a
  *  row of this page's look: a character of the rig the looks are drawn over gets the scale that stands it as large as
  *  before; any other row, or one of the same body, is the row itself. */
-export function carriedOver(row, stored, look = LAUNCHED) {
-	const from = Number.isFinite(stored) && stored > 0 ? stored : 1, to = lookBody(look);
-	return from === to || row?.model !== LOOK_RIG ? row : { ...row, scale: (Number.isFinite(row.scale) ? row.scale : 1) * from / to };
-}
+export const carriedOver = (row, stored, look = LAUNCHED) => figure("carriedOver", row, stored, look);

@@ -2,9 +2,7 @@
 //   ?panels=<engine>/<demo>:<look>,...  &view=three|front|side|top  &cols=<n>  &autoplay=0  &caption=0
 // One canvas; every panel is a cell with its own scene and the same camera, drawn by the kernel (the viewport module's
 // `viewer.load`, `viewer.layout` and `viewer_paint`: cc-viewport lowvis_viewer.rs, the floor, lights, looks and props
-// of a clip on the WebGPU device). This file keeps the page's markup, captions and playback clock.
-import { CLIP_FPS } from "../clip.js";
-import { DEMOS } from "../demos.js";
+// of a clip on the WebGPU device). This file keeps the page's markup, captions (the demo and the frame) and playback clock.
 import { loadViewWasm } from "../../kernel/view-wasm.js";
 import { viewer_paint as viewerPaint } from "../../kernel/viewport/cc_viewport.js";
 
@@ -69,7 +67,6 @@ async function start() {
 	if (CAPTION_H) overlay.append(caption);
 
 	const fps = loaded.fps, frameCount = loaded.frameCount;
-	const demo = DEMOS[specs[0].demo];
 	let cols = 1, cellW = 1, cellH = 1;
 
 	function layout() {
@@ -95,13 +92,11 @@ async function start() {
 			}
 		}).catch(error => console.warn("[lowvis] a panel was not drawn", error));
 		if (CAPTION_H) {
-			const beats = (demo?.beats ?? []).filter(b => frame >= b.from && frame < b.to).map(b => `${b.who}: ${b.do}`).join("   |   ");
 			caption.innerHTML = "";
 			const name = document.createElement("b"); name.textContent = specs[0].demo;
 			const count = document.createElement("span"); count.className = "frame";
 			count.textContent = `frame ${String(frame).padStart(3, "0")} / ${frameCount - 1}   ${(frame / fps).toFixed(2)} s`;
-			const beat = document.createElement("span"); beat.className = "beat"; beat.textContent = beats;
-			caption.append(name, count, beat);
+			caption.append(name, count);
 		}
 		return drawing;
 	}
@@ -145,6 +140,6 @@ async function start() {
 }
 
 // `ready` exists at once; the rest of the API is filled in when it resolves.
-const lowvis = { ready: null, fps: CLIP_FPS, frameCount: 0, seek: async f => (await lowvis.ready, lowvis.seek(f)), play() {}, pause() {} };
+const lowvis = { ready: null, fps: null, frameCount: 0, seek: async f => (await lowvis.ready, lowvis.seek(f)), play() {}, pause() {} };
 lowvis.ready = start().then(api => { Object.assign(lowvis, api); return lowvis; });
 window.lowvis = lowvis;
