@@ -33,7 +33,7 @@ const argv = process.argv.slice(2), opt = (n, flag = false) => { const i = argv.
 const tree = resolve(opt("--tree") ?? join(import.meta.dirname, "../../../../..")), only = opt("--only"), images = opt("--images", true), traceDir = opt("--trace"), traceEvery = Number(opt("--trace-every") ?? 1), tracedOnly = opt("--traced-only", true), tracePool = Number(opt("--pool") ?? 16), shard = (opt("--shard") ?? "0/1").split("/").map(Number);
 const [inFile, outDir] = argv;
 if (!inFile || !outDir) { console.error("usage: node oracle-compile.mjs <sequences.jsonl> <out dir> [--tree <dir>] [--shard i/n] [--only s] [--images] [--trace <dir> [--trace-every N] [--pool N] [--traced-only]]"); process.exit(2); }
-delete process.env.LOWVIS_BALANCE_ASSIST; delete process.env.COZYCLAY_FIGURE; delete process.env.COZYCLAY_MOTION_ENGINE;
+delete process.env.LOWVIS_BALANCE_ASSIST; delete process.env.COZYCLAY_FIGURE;
 const scratch = mkdtempSync(join(tmpdir(), "told-compile-"));
 process.env.COZYCLAY_CONFIG_DIR = scratch;
 

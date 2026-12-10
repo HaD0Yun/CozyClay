@@ -55,8 +55,8 @@ exposes `__cozyclayKernelView.assets()`, view-wasm.js exposes the module's doors
 
 ## Not ported
 
-- Draco and meshopt compressed files, the FBX format (the record draws as its placeholder box, as when the file is
-  gone); KHR_texture_transform; second uv sets; normal, occlusion, metal-roughness and emissive maps; clearcoat,
+- Draco and meshopt compressed files (the record draws as its placeholder box, as when the file is gone; the FBX
+  format is read since, by cc-shape `fbx.rs`, and draws from its file); KHR_texture_transform; second uv sets; normal, occlusion, metal-roughness and emissive maps; clearcoat,
   sheen, iridescence and the other physical extras beyond transmission, thickness and ior; cameras and lights inside
   a file (the JS hides them; they are not made here).
 - OBJ material libraries (the JS reads none either: no `.mtl` is stored) and OBJ vertex colours.

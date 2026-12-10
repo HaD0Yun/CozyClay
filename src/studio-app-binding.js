@@ -131,7 +131,7 @@ export function createStudioAppBinding(ports) {
 				position: { x: c.x, y: c.y ?? 0, z: c.z }, yawDeg: c.rot ?? 0, scale: c.scale ?? 1, ...(standingHeight(c) ? { standingHeightM: standingHeight(c) } : {}), tint: c.tint ?? null, modelId: c.model ?? null,
 				motion: { takeId: t?.motion?.studioTakeId ?? null, frames: t?.motion?.frames ?? 0,
 					ikKeyCount: t?.ikState?.keys.size ?? 0 },
-				capabilities: { rigReady: Boolean(t?.rig), ik: Boolean(t?.rig?.userData?.poseBind), measuredFeet: false },
+				capabilities: { rigReady: Boolean(t?.rig), ik: Boolean(t?.rig?.posable), measuredFeet: false },
 				// look: a box person (scene-form.js), drawn as one box over the body the motion tool solves
 				characterKind: isProxyFigure(c) ? "proxy" : "rig", ...(isProxyFigure(c) ? { posture: c.posture ?? "stand" } : {}), ...(isSlab(c) ? { look: SLAB_LOOK } : {}) };
 		}), ...s.objects.map(o => { const local = localTransformReadback(o, s.objects); return { id: o.id, kind: "object", token: tokens.get(o.id).token, name: o.name || o.id,

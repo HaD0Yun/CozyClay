@@ -198,8 +198,9 @@ const castRigs = new Map();
 
 /**
  * The rig a character on stage stands on, as the page's `rigs` holds it (the hidden three.js rig's clone before):
- * `{ id, model, skeleton }` with skeletonFor(model)'s skeleton, or null when the kernel has none for the model (a
- * proxy figure, a model it does not know). `rigJson` (an imported character's adapted rig) is registered for its
+ * `{ id, model, skeleton, posable }` with skeletonFor(model)'s skeleton, or null when the kernel has none for the model
+ * (a proxy figure, a model it does not know). `posable`: Pose mode can pose it (cc-pose `posable`: the rig it builds
+ * carries the bind, as the three.js rig's userData.poseBind said). `rigJson` (an imported character's adapted rig) is registered for its
  * model first when the kernel has no skeleton for it yet; a rig it refuses leaves the character without one.
  */
 export function castRig(id, model, rigJson = null) {
@@ -212,7 +213,7 @@ export function castRig(id, model, rigJson = null) {
 	if (!skeleton) return null;
 	const held = castRigs.get(id);
 	if (held?.model === model && held.skeleton === skeleton) return held;
-	const rig = Object.freeze({ id, model, skeleton });
-	castRigs.set(id, rig);
-	return rig;
+	const cast = Object.freeze({ id, model, skeleton, posable: rig("rig.posable", { model }) });
+	castRigs.set(id, cast);
+	return cast;
 }

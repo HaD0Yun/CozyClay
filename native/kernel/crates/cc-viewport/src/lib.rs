@@ -65,3 +65,5 @@ pub mod model_file;
 // camera-direction.js's cast readers over the session's takes, and Send fixes' before | after pose and picture (lane cast-fix)
 pub mod cast_direction;
 pub mod fix_read;
+// the annotated picture of the view Send attaches with marks (context-chips.js registerAnnotatedCapture)
+pub mod annotate;

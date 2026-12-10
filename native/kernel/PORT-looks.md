@@ -9,7 +9,7 @@ names `cube`, `block` the block look) and draws every rig character (`x-bot-tpos
 
 | host | how it gets the look |
 |---|---|
-| a process (`cozykernel`: video, frames, serve) | its environment, `COZYCLAY_FIGURE` / `COZYCLAY_MOTION_ENGINE` (figure.rs `launched`) |
+| a process (`cozykernel`: video, frames, serve) | its environment, `COZYCLAY_FIGURE` (figure.rs `launched`) |
 | the page's view session | `view-shadow.js` sends `view.launch` with `src/kernel/bind/launch.js` `launchValues()` before `view.open` |
 | the page's export and capture module | `src/kernel/bind/export.js` `loadExport` sends the same `view.launch` when it loads the module |
 

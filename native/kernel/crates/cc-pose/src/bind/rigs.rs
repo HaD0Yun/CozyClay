@@ -167,6 +167,14 @@ pub fn rig(id: &str, row: &TVal, frame: f64) -> Option<TVal> {
 	Some(handle(id))
 }
 
+/// Whether a character of `model` can be posed: `rig` builds a rig for it, and the rig carries the bind
+/// (prime_bind_pose_rig stamps one on every rig it builds). This is what the Studio's three.js rig said with
+/// `userData.poseBind` (poses.js primeBindPose, stamped at clone time) and the entity row's `capabilities.ik` read;
+/// without building the rig, since only whether one is built is asked.
+pub fn posable(model: &str) -> bool {
+	cc_view::scene::rig_model::rig_data(model).is_some()
+}
+
 fn track_of(id: &str) -> TVal {
 	js::obj(vec![("id", js::s(id))])
 }

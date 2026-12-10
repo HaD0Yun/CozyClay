@@ -23,7 +23,7 @@ It reaches 435 modules, 55,557 lines owned by no other group (measured 2026-12-0
 | App.jsx functions the lanes name (framing, export camera, keys, selection) | part of 5,216 | yes, by function | App.jsx holds them inline; the panels' part of App.jsx stays |
 | `domains/objects.js`, `domains/cast.js`, by function (edits.rs) | about 600 of 1,715 | yes, by function | a gizmo drag or a key edits the document through them |
 | pose and IK editing: `posestudio.jsx` 1,364, `poser/` 2,880, `pose-overlays.jsx`, `finger-handles.jsx`, `pose-gizmo.js`, `pose-key-ghosts.jsx`, `fix-original-ghost.jsx`, range pins, and the motion3 solver they call (`motion3/` 19,266) | about 24,000 | **no** | the human pose editor (workflow mode 2) and its solver, the poser network (Auto Pose runs a model in the page) and motion3 are not in the kernel and no cc-motion module ports them; under the switch, pose mode shows the three.js viewport. **Owner decision needed** ("all of it" includes this) |
-| imported meshes and rigs: `scene-mesh.js`, `imported-mesh.jsx`, `imported-character.jsx`, `scene-fbx.js`, `character-import.js` | about 900 | no | needs a glTF/FBX reader crate PORT-FULL.md does not name (interface need 6); 0 imported objects in the corpus |
+| imported meshes and rigs: `scene-mesh.js`, `imported-mesh.jsx`, `imported-character.jsx`, `scene-fbx.js`, `character-import.js` | about 900 | since, yes | glTF and OBJ are read by cc-shape `model_import`, FBX by cc-shape `fbx.rs` (interface need 6 met); the kernel view draws them; `imported-mesh.jsx`, `imported-character.jsx` and `scene-fbx.js` are deleted, `scene-mesh.js` and `character-import.js` call the module |
 | telemetry and hints: `analytics*`, `*-friction.js`, `nav-signal.js`, `command-bus-telemetry.js` | about 2,400 | no | page reporting; the session reports gestures, the page JS keeps sending them |
 | annotate pen and notes (`annotate-*`, `context-chip-tools.jsx`, `viewport-sketch.js`), WebGL loss recovery (`gl-context-recovery.jsx`) | about 600 | no | a DOM overlay canvas over the viewport and a WebGL-only concern |
 | labels and locales (`stage-labels-ko.js`, `locale-zh/`) | about 1,500 | no | panel text |
@@ -159,7 +159,8 @@ over JS values (`cc_doc::json::Value`) that the lane retypes as it ports (a func
    them outside frame.rs until then.
 5. Pick: an item's owner marks are several (`sceneObjectId` with `emptyPick`, `pathIndex`, `craneRing`...); `Item.pick`
    and `pick_sub` carry one id and a number. cc-view keeps the marks in `ItemInfo.owner` and numbers its own pick ids.
-6. Imported meshes and rigs (GLB, FBX): a reader crate (for example `gltf`) is not in PORT-FULL.md.
+6. Imported meshes and rigs (GLB, FBX): met since without a reader crate: cc-shape reads glTF binary and OBJ
+   (`model_import`) and FBX (`fbx.rs`, with `miniz_oxide` for its compressed arrays, named in PORT-FULL.md).
 
 ## Ported as it is
 

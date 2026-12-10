@@ -39,7 +39,7 @@ const tree = resolve(opt("--tree") ?? join(import.meta.dirname, "../../../../.."
 const [pairsFile, outDir] = argv;
 if (!pairsFile || !outDir || !BIN) { console.error("usage: node oracle-answer.mjs <pairs.json> <out dir> --bin <cozykernel> [--tree <dir>] [--set] [--shard i/n] [--only s] [--trace <dir> [--trace-every N] [--pool N] [--traced-only]]"); process.exit(2); }
 const scratch = mkdtempSync(join(tmpdir(), "told-answer-"));
-Object.assign(process.env, { COZYCLAY_FIGURE: "cube", COZYCLAY_KERNEL_BIN: resolve(BIN), COZYCLAY_MOTION_ENGINE: "lowvis", COZYCLAY_CONFIG_DIR: scratch });
+Object.assign(process.env, { COZYCLAY_FIGURE: "cube", COZYCLAY_KERNEL_BIN: resolve(BIN), COZYCLAY_CONFIG_DIR: scratch });
 for (const k of ["COZYCLAY_KERNEL_MOTION", "LOWVIS_BALANCE_ASSIST", "COZYCLAY_MOTION_OFF"]) delete process.env[k];
 
 const trace = traceDir ? await (await import("./trace-told.mjs")).installTold({ tree, pool: tracePool }) : null;

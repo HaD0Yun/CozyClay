@@ -39,7 +39,7 @@ function missingImports(packedRoot) {
 
 // The lowvis development files stay in the repository and out of the package: package.json#files leaves the source
 // ones out (bin/package-signature.mjs ignores the same paths) and tools/prune-dist.mjs takes the clips out of dist/.
-const DEVELOPMENT_ONLY = ["tools/lowvis", "src/lowvis/engine-m3", "src/lowvis/engine-simple/demos", "src/lowvis/kick-cc-free.js", "src/lowvis/viewer/main.js", "dist/lowvis"];
+const DEVELOPMENT_ONLY = ["tools/lowvis", "src/lowvis/engine-simple/demos", "src/lowvis/viewer/main.js", "dist/lowvis"];
 
 // The npm package is the one build that ships the Auto Pose model (git and the hosted site do not). A release
 // without it, or with another file under its name, must not go out: check the bytes against src/poser/config.js.

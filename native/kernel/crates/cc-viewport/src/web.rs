@@ -282,3 +282,18 @@ pub fn fix_side_by_side(before: &[u8], bw: u32, bh: u32, after: &[u8], aw: u32, 
 	out.extend_from_slice(&rgba);
 	out
 }
+
+/// The annotated picture of the view (annotate.rs `annotated`): `rgba` the view as painted (`width` x `height`, rows
+/// top first), `request` JSON `{ world, projection, dpr, highlighted, marks }`; answers the width and height (two
+/// little-endian u32) followed by the RGBA rows top first.
+#[wasm_bindgen]
+pub fn annotate_view(rgba: &[u8], width: u32, height: u32, request: &str) -> Result<Vec<u8>, JsValue> {
+	let parsed = json::parse(request).map_err(|e| JsValue::from_str(&format!("the request is not JSON: {e:?}")))?;
+	let (view, marks, highlighted, dpr) = crate::annotate::request_of(&parsed).map_err(|e| JsValue::from_str(&e))?;
+	let (out, w, h) = crate::annotate::annotated(rgba, width, height, &view, &marks, highlighted, dpr);
+	let mut answer = Vec::with_capacity(8 + out.len());
+	answer.extend_from_slice(&w.to_le_bytes());
+	answer.extend_from_slice(&h.to_le_bytes());
+	answer.extend_from_slice(&out);
+	Ok(answer)
+}

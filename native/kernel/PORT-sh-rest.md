@@ -39,9 +39,10 @@ same arguments (139 of 100,772 arguments differ): 165,375 of 165,375 the same.
 Run: `native/kernel/crates/cc-view/examples/scene_turns.rs` answers a case file; the case maker, the JS runner and
 the comparison are the lane's notes tools (`so-cases.mjs`, `so-run.mjs`, `so-compare.py`).
 
-After the change the static import closure of `bin/cozyclay.mjs` holds one file that imports the library,
-`src/scene-fbx.js` (an imported-asset row), reached through `src/scene-mesh.js`'s `parseFbxBounds`. When that row is
-ported, the command line and the MCP server load none of it.
+After the change the static import closure of `bin/cozyclay.mjs` held one file that imported the library,
+`src/scene-fbx.js` (an imported-asset row), reached through `src/scene-mesh.js`'s `parseFbxBounds`. That row is
+ported since (the viewport module's `model.bounds`, cc-shape `fbx.rs`) and the file is deleted: the command line and
+the MCP server load none of the library.
 
 ## The other 20 rows: drawn by the kernel already; JS kept only for the picture rig, Pose thumbnails and tools
 

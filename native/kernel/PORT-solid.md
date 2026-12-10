@@ -51,8 +51,9 @@ same within 1e-5 relative, booleans and nulls exactly.
 
 ## Not ported
 
-- FBX files, and glTF files compressed with Draco or meshopt: three.js decodes them with outside code. The kernel refuses
-  them, and such a model's record is its box for these questions, as a model whose file has not loaded is.
+- glTF files compressed with Draco or meshopt: three.js decodes them with outside code. The kernel refuses them, and
+  such a model's record is its box for these questions, as a model whose file has not loaded is. (FBX files are read
+  since: cc-shape `fbx.rs`, `model_import::load` "model/fbx"; their solids answer these questions.)
 - A glTF mesh marked skinned (another node uses it with a skin) drawn by a node without a skin: the JS throws on the
   first question; the kernel takes its geometry box.
 - A glTF exporter's pivot extras (`userData.pivot`) and a joint node shared by two parents.
