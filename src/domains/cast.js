@@ -5,11 +5,7 @@ import { createDocumentStore } from "../document-store.js";
 import { createSceneUndo } from "./scene-undo.js";
 import { arrangement } from "../studio-agent-commands.js";
 import { timelineContentExtent, timelineSpan } from '../timeline-extent.js';
-import {
-	DEFAULT_POSE,
-	capturePose,
-	captureHipsOffset,
-} from "../poses.js";
+import { DEFAULT_POSE } from "../poses.js";
 import { createCharacterEntry, createCharacterLayer, isProxyFigure, NEW_CHARACTER_MODEL, PROXY_FIGURE_MODEL } from "../scenes.js";
 import { nextCharacterId, MAX_WAYPOINTS } from "../app-stage.jsx"; import { characterName } from "../character-name.js";
 import { ko } from "../locale.js";
@@ -579,22 +575,6 @@ export function useCast(appContext) {
 		}, 190);
 	}
 
-	/** A handle drag is an authored pose. When it ends, the rig as it now
-	 * stands becomes the posed character's own pose — so the scene autosaves
-	 * it and undo can step it back — instead of living only on the rig until
-	 * a reload re-applies the stored pose over it. */
-	function commitPosedPose() {
-		const rig = posedRig();
-		if (!rig || !posingChar) return;
-		domain.run('character.setPose', { characterId: posingChar.id, clearMotion: false, pose: {
-			id: `edited:${posingChar.id}`,
-			label: ko("Edited pose", "편집한 포즈"),
-			prompt: "in the exact body pose shown in the blocking frame",
-			bones: capturePose(rig),
-			rootY: captureHipsOffset(rig),
-		} });
-	}
-
 	// Runs from the cross-tab scene subscription: a refusal ends here, logged, never in window.onerror (#1040).
 	function applyExternalCharacters(characters) {
 		try { appContext.storeDomain('cast').run('cast.replace', { characters }); } catch (error) { if (error?.name !== "StudioProtocolError") throw error; console.warn('[cozyclay] the cast from another tab was not applied', error.code, error.message); }
@@ -731,7 +711,7 @@ export function useCast(appContext) {
 		...domain,
 		applyExternalCharacters, publishStudioCharacters, syncStudioLayerBuffer, undoScene, redoScene, snapshotStudioDomain, removeLegacyRootWaypoint, switchActiveCharacterLayer, createLegacyCastHandlers, toggleCharacterHidden,
 		characters, editCharacters, posing, setPosing, posingClosing,
-		studioPick, setStudioPick, commitPosedPose, rigs, rigMountEpoch, setRigMountEpoch, setPoseTick,
+		studioPick, setStudioPick, rigs, rigMountEpoch, setRigMountEpoch, setPoseTick,
 		updateCharacterAt, moveCharacter, removeCharacter, reportRig,
 		spawnCharacter, charKeyToHierarchyId, charIdFromHierarchyId, activeCharacterId, setActiveCharacterId,
 		rowIdForCharIndex, activeChar, selectActiveCharacterInHierarchy, activeCharIndex, activeRig, waitForRig,
