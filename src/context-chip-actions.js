@@ -2,16 +2,16 @@
 // numbered mark (context-chips.js) with what it hit named; the timeline's
 // note pin (N, the head button, a pin click) is one more mark, with a frame
 // range; a pen stroke that starts on a character offers "Apply as walk".
-import * as THREE from "three";
 import { ko } from "./locale.js";
 import { addMark, markGlyph, readMarks, updateMark } from "./context-chips.js";
 import { routeFromStroke, simplifyStroke, walkWaypoints } from "./route-sketch.js";
 import { createTimelineNote, NOTE_MAX } from "./timeline-notes.js";
 import { annotateWorld, armNoteBone, disarmViewportSketch } from "./viewport-sketch.js";
-import { POSE_BONES, normalizeBoneName } from "./poses.js";
 import { createStableItemId } from "./stable-items.js";
 import { MAX_WAYPOINTS } from "./timeline-defaults.js";
 import { characterName as displayName } from "./character-name.js";
+import { measureKernel } from "./kernel/measure-kernel.js";
+import { FIGURE } from "./lowvis/studio/figure.js";
 
 const run = (shell, id, args) => shell.appContext.bus.run(id, args, { origin: "ui" });
 // A mark waits in the agent composer, so the composer comes into view with it.
@@ -20,27 +20,6 @@ const say = (shell, receipt, fallback) => { if (!receipt?.ok) shell.setToast?.(r
 const round = (value) => Math.round(value * 100) / 100;
 const roundPoint = (p) => ({ x: round(p.x), y: round(p.y ?? 0), z: round(p.z) });
 const WALK_START_M = 0.5; // a stroke that starts this close to a character's feet can be its walk
-
-/** The POSE_BONES joint nearest a world point on the body: distance to each
- * matched bone's segment (bone to its first child bone). */
-export function nearestPoseBone(rig, point) {
-	rig.updateWorldMatrix(true, true);
-	const a = new THREE.Vector3(), b = new THREE.Vector3(), segment = new THREE.Line3(), closest = new THREE.Vector3();
-	let best = null;
-	rig.traverse((bone) => {
-		if (!bone.isBone) return;
-		const name = normalizeBoneName(bone.name);
-		const entry = POSE_BONES.find((row) => { const target = normalizeBoneName(row.bone); return name === target || name.endsWith(target); });
-		if (!entry) return;
-		bone.getWorldPosition(a);
-		const child = bone.children.find((node) => node.isBone);
-		if (child) child.getWorldPosition(b); else b.copy(a);
-		segment.set(a, b).closestPointToPoint(point, true, closest);
-		const distance = closest.distanceTo(point);
-		if (!best || distance < best.distance) best = { id: entry.id, distance };
-	});
-	return best?.id ?? null;
-}
 
 const BONE_LABELS = {
 	hips: ko("Hips", "골반"), spine: ko("Spine", "척추"), chest: ko("Chest", "가슴"), upperChest: ko("Upper chest", "윗가슴"), neck: ko("Neck", "목"), head: ko("Head", "머리"),
@@ -155,9 +134,11 @@ function writeNotes(shell, characterId, notes) {
 
 /** (Re)open a note's mark: the character, its bone and the note's range. */
 function openNoteMark(shell, characterId, note) {
-	const world = annotateWorld(), rig = world?.rigs?.[characterId];
-	const top = rig ? new THREE.Box3().setFromObject(rig) : null;
-	const anchor = top && !top.isEmpty() ? { x: (top.min.x + top.max.x) / 2, y: top.max.y, z: (top.min.z + top.max.z) / 2 } : null;
+	// the anchor: the top of the character's drawn rig at the note's frame (the kernel session's skinned box, cc-measure
+	// page_rig.rs); none until the session draws it
+	const world = annotateWorld(), row = world?.characters?.find((entry) => entry.id === characterId);
+	const top = row ? measureKernel("measure.bounds", { entity: row, frame: note.frame, look: FIGURE ?? "block" }) : null;
+	const anchor = top ? { x: (top.min.x + top.max.x) / 2, y: top.max.y, z: (top.min.z + top.max.z) / 2 } : null;
 	const mark = addMark({ kind: "note", key: `note:${note.id}`, hit: named(world, { type: "character", id: characterId, bone: note.bone }), points: [], frame: note.frame,
 		range: { frameStart: note.frameStart, frameEnd: note.frameEnd }, takeId: note.takeId ?? null, ...(anchor ? { local: { anchor } } : {}) });
 	showAgent(shell);

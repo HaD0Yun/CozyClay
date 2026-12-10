@@ -54,3 +54,5 @@ pub mod pose_thumb;
 // The stage's answers the JS stage modules gave the page: coplanar faces, effect state, pass names, device recovery,
 // the depth plate and the environment pictures (lane tr-stage)
 pub mod stage;
+// The page's small readers beside the panels: part list, draft ghost, tour marks, trace plot, MP4 mux (lane tr-assets)
+pub mod tr_assets;

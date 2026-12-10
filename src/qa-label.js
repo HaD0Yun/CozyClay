@@ -23,3 +23,6 @@ export function qaSay(qa) {
 	const n = qaProblems(qa), total = qa?.total ?? 0;
 	return `${n} problem${n === 1 ? "" : "s"} (${total} frame issue${total === 1 ? "" : "s"})`;
 }
+
+/** A draft's label, "Draft 3 · 2 problems" ("초안 3 · 문제 2개"), "Draft 7 · QA clean": problems, not frame-level issues. */
+export const draftLabel = draft => `${ko("Draft", "초안")} ${draft?.n ?? 0} · ${qaLabel(draft?.qa)}`;

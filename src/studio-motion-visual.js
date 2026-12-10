@@ -12,7 +12,7 @@ import { motionScene } from "./motion3/scene.js";
 import { skeletonAt } from "./motion3/rigs/posted.js";
 import { actionFrames, beatFrames, grabReleases, traceSeries, TRACE_COLORS } from "./motion3/beats.js";
 import { blockersAt, HIDDEN_SHARE } from "./motion3/sightline.js";
-import { solidsOf } from "./solid-shape.js";
+import { solidsOf } from "./kernel/solid-kernel.js";
 import { placedOut } from "./motion3/shot-framing.js";
 import { cameraAt, depthViews, focusPoints, projectPoint, trailPoints, viewCameras } from "./motion3/views.js";
 import { checkRef } from "./motion3/refs.js";
@@ -21,10 +21,12 @@ import { publishSheet } from "./agent-progress.js";
 import { clampFrames } from "./motion3/lenient.js";
 import { sheetCaption } from "./workflow/agent-progress-view.js";
 import { studioCloseup } from "./studio-closeup.js";
+// the trace plot is drawn by the kernel (cc-view page/trace_plot.rs): line series on a dark plot, RGBA rows bottom-up
+import { traceRgba } from "./kernel/studio-kernel.js";
 // verify_result's lighting check also reads the rendered shot frame; the binding imports it from here.
 export { verifyLighting } from "./studio-lighting-check.js";
 
-const TIMELINE_FPS = 24, TRACE_WIDTH = 960, TRACE_HEIGHT = 360, PAD = 12;
+const TIMELINE_FPS = 24;
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 
 /** [first, last] absolute frames of a verify_result range ("whole_clip" or none: the timeline). */
@@ -43,40 +45,6 @@ function takeCompile(args, s, receipt) {
 		} catch { return null; }
 	}
 	return null;
-}
-
-/**
- * Line series on a dark plot, as RGBA rows bottom-up (WebGL read-back order, what the encodePng
- * port flips): x is frames lo..hi, y one metre scale for every series. Grey lines mark each second
- * and every 0.1 m; `marks` are frames drawn as light verticals (beat starts, grab, release).
- */
-export function traceRgba(series, [lo, hi], { width = TRACE_WIDTH, height = TRACE_HEIGHT, marks = [] } = {}) {
-	const data = new Uint8Array(width * height * 4);
-	const put = (x, y, [r, g, b]) => {
-		if (x < 0 || y < 0 || x >= width || y >= height) return;
-		const i = (y * width + x) * 4; data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255;
-	};
-	for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) put(x, y, [22, 24, 29]);
-	let bottom = Math.min(...series.map(s => s.min)), top = Math.max(...series.map(s => s.max));
-	if (!(top > bottom)) { bottom = (Number.isFinite(bottom) ? bottom : 0) - 0.05; top = bottom + 0.1; }
-	const X = f => Math.round(PAD + ((f - lo) / Math.max(1, hi - lo)) * (width - 2 * PAD));
-	const Y = v => Math.round(PAD + ((v - bottom) / (top - bottom)) * (height - 2 * PAD));
-	for (let m = Math.ceil(bottom * 10); m <= top * 10; m++) for (let x = PAD; x < width - PAD; x++) put(x, Y(m / 10), m === 0 ? [90, 94, 104] : [44, 47, 55]);
-	for (let f = Math.ceil(lo / TIMELINE_FPS) * TIMELINE_FPS; f <= hi; f += TIMELINE_FPS) for (let y = PAD; y < height - PAD; y++) put(X(f), y, [44, 47, 55]);
-	for (const f of marks) if (f >= lo && f <= hi) for (let y = PAD; y < height - PAD; y++) put(X(f), y, [150, 154, 164]);
-	for (const s of series) {
-		const color = rgb(s.color);
-		for (let i = 1; i < s.values.length; i++) {
-			const a = s.values[i - 1], b = s.values[i];
-			if (a === null || b === null) continue;
-			const x0 = X(lo + i - 1), y0 = Y(a), x1 = X(lo + i), y1 = Y(b), n = Math.max(1, Math.abs(x1 - x0), Math.abs(y1 - y0));
-			for (let k = 0; k <= n; k++) {
-				const x = Math.round(x0 + ((x1 - x0) * k) / n), y = Math.round(y0 + ((y1 - y0) * k) / n);
-				put(x, y, color); put(x + 1, y, color); put(x, y + 1, color); put(x + 1, y + 1, color);
-			}
-		}
-	}
-	return { data, width, height };
 }
 
 const listOf = value => value === undefined ? [] : [value].flat();

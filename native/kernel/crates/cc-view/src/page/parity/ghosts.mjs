@@ -20,7 +20,8 @@ const vg = src("view-ghosts.js");
 const ghosts = new Function("skeletonFor", "expandUse", "motionScene", `${between(vg, "export const GHOST_MODES", "let current")}
 ${between(vg, "export function describeGhosts")}
 return { normalizeGhostSettings, GHOST_DEFAULTS, describeGhosts, ghostFrames, ghostLook, takeKeyFrames };`)(() => null, null, null);
-const dg = src("draft-ghost.js");
+// draft-ghost.js left the tree with lane tr-assets: read from the commit before it
+const dg = existsSync(path.join(root, "src/draft-ghost.js")) ? src("draft-ghost.js") : execFileSync("git", ["-C", root, "show", "a72278a37bfd7998d214ee06d0d7de5c106d8fbf:src/draft-ghost.js"], { encoding: "utf8" });
 const draft = new Function(`${between(dg, "export const DRAFT_GHOST_COLOR", "/** \"Draft 3")} return { draftGhostState };`)();
 // ghost-set.js was deleted once the kernel drew the ghosts (cc-view page/view_ghosts_draw.rs): the JS original is
 // read from the commit before its deletion

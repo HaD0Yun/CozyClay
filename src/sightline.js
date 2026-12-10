@@ -2,7 +2,7 @@
 // scene, 2026-11-01: 3 of 4 front tiles and 5 of 6 shot tiles showed no character) and nothing said so. Own views draw
 // what blocks them see-through and name it; a shot camera sheet names it, because the shot is what the export shows.
 // Pure over a compile result (compileSpec .out): straight rays from the eye to the joints against the scene's boxes, and
-// against a body's own solid where the caller hands one over (solids: { id: { hits(box, eye, p) } }, ./solid-shape.js),
+// against a body's own solid where the caller hands one over (solids: { id: { hits(box, eye, p) } }, ./kernel/solid-kernel.js),
 // so the empty part of a stair's, a table's or an arch's box hides nothing.
 // sub and dot as motion3/compiler/math.js has them.
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -44,7 +44,7 @@ export function hiddenBy(boxes, eye, points, skip = new Set(), solids = {}) {
 /**
  * What hides the character from eye at frame f: { share (0..1 of its joints behind any box), by: [ids that hide at least
  * MIN_HIDDEN of them, or that hide a focus point] }. focus: [{ p, own }] points that must show too, own the bodies they are on.
- * solids: { id: solid } for the bodies whose shape is not their box (solid-shape.js solidsOf over the scene records).
+ * solids: { id: solid } for the bodies whose shape is not their box (kernel/solid-kernel.js solidsOf over the scene records).
  */
 export function blockersAt(out, eye, f, focus = [], solids = {}) {
 	const joints = out.frames?.[f - (out.f0 ?? 0)]?.s.P ?? [], boxes = out.ctx.objectsAt?.(f) ?? {};

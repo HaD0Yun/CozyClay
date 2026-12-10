@@ -26,3 +26,6 @@ pub mod check;
 pub mod entry;
 pub mod slots;
 pub mod parity;
+// lane tr-assets: the tour's marks over the viewport and verify_result's trace plot
+pub mod tour_screen;
+pub mod trace_plot;

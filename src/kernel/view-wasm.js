@@ -3,7 +3,7 @@
 // device. It is instantiated on its own beside the document kernel (kernel-wasm.js), so the viewport's session never
 // shares memory or state with the document's owner. Loaded by the viewport's session
 // (view-shadow.js). Node (tools) reads the module from disk; there the GPU is not started and only `view.*` answers.
-import init, { initSync, call as moduleCall, paint as modulePaint, start_gpu as moduleStartGpu, last_paint as moduleLastPaint, asset_model as moduleAssetModel, asset_model_image as moduleAssetModelImage, asset_texels as moduleAssetTexels, asset_forget as moduleAssetForget, asset_report as moduleAssetReport } from "./viewport/cc_viewport.js";
+import init, { initSync, call as moduleCall, paint as modulePaint, start_gpu as moduleStartGpu, last_paint as moduleLastPaint, asset_model as moduleAssetModel, asset_model_image as moduleAssetModelImage, asset_texels as moduleAssetTexels, asset_forget as moduleAssetForget, asset_report as moduleAssetReport, trace_rgba as moduleTraceRgba, mux_mp4 as moduleMuxMp4 } from "./viewport/cc_viewport.js";
 
 const url = new URL("./viewport/cc_viewport_bg.wasm", import.meta.url);
 let loading = null;
@@ -71,6 +71,9 @@ export function loadViewWasm(from = url) {
 			forget: id => moduleAssetForget(id),
 			report: () => JSON.parse(moduleAssetReport()),
 		},
+		// verify_result's trace plot and the export's MP4 file (tr_assets.rs, studio-kernel.js)
+		trace: request => moduleTraceRgba(request),
+		mux: (meta, data, description) => moduleMuxMp4(meta, data, description),
 	}));
 	loading.catch(() => { loading = null; });
 	return loading;

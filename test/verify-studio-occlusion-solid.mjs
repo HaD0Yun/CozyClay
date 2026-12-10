@@ -1,4 +1,4 @@
-// "Does this prop hide the character from this camera" reads the prop's drawn shape (solid-shape.js) and the posed body's
+// "Does this prop hide the character from this camera" reads the prop's drawn shape (kernel/solid-kernel.js) and the posed body's
 // points, not one box around the prop and the centre of the character's box. A sculpt stair, an arch and a model with an
 // opening are mostly air inside their boxes: a character plainly seen past or through them is not OCCLUDED. A wall, a
 // closed sculpt box and a thick pillar in the same place still are, and so are the frames the motion visual reads.
@@ -11,7 +11,7 @@ import { occludersOf } from "../src/studio-geometry-facts.js";
 import { studioRelations } from "../src/studio-relations.js";
 import { motionScene } from "../src/motion3/scene.js";
 import { blockersAt } from "../src/motion3/sightline.js";
-import { solidOf, solidsOf } from "../src/solid-shape.js";
+import { solidOf, solidsOf } from "../src/kernel/solid-kernel.js";
 import { loadMeshScene } from "../src/scene-mesh-cache.js";
 
 const box = (id, size, position) => ({ id, shape: "box", size, position });

@@ -115,7 +115,7 @@ export const shotWithLens = bound("shotWithLens");
 
 // camera-travel.js, camera-performance.js and the rail take of use-rail-recording.jsx (lane page-camera:
 // cc-view camera/page_ops.rs). The JS's callbacks go as data: a compile `out` as its joints and boxes per frame,
-// `opts.aimAt` as a table, and a body's own solid (solid-shape.js) answered here when the kernel asks for a sight line
+// `opts.aimAt` as a table, and a body's own solid (solid-kernel.js) answered here when the kernel asks for a sight line
 // through its box (`$needs`), then the call is made again with those answers.
 
 /** A compile's out as the kernel reads it: `{ f0, frames: [P...], boxes: [{ id: box }...] }` (box: pos, R, half, ignore, carried). */

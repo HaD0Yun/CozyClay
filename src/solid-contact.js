@@ -1,11 +1,11 @@
-// Contact between posed things, read from what the viewport draws (solid-shape.js) instead of one box per record: how
+// Contact between posed things, read from what the viewport draws (kernel/solid-kernel.js) instead of one box per record: how
 // deep one body stands inside another (the placement check's overlap) and which drawn surface holds a body up (its
 // support gap). A record's box is mostly air for a table, a chair, a bench, a counter or a stair, so two boxes cross
 // where nothing touches: a chair tucked under a table, a cup on a counter beside the counter's machine, a body on a seat,
 // feet on a step. A character is its posed bone points (the editor's bounds port): they lie inside the flesh, so a
 // body resting on a seat keeps them above it and a body standing in a table puts them inside it.
 import { objectSize } from './object-size.js';
-import { solidOf } from './solid-shape.js';
+import { solidOf } from './kernel/solid-kernel.js';
 import { sceneObjectsAt } from './kernel/camera-kernel.js';
 
 // Row-major 3x3 rotations about x, y and z by degrees and their product, as motion3/compiler/math.js has them.

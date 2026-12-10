@@ -2,12 +2,13 @@
 // The page's overlays of the active character's motion, drawn by the kernel viewport (cc-view page/overlays.rs): the
 // onion-skin ghosts (view-ghosts.js setting: the View menu's Ghosts group, view.setGhosts), the physics overlay
 // (physics-overlay-settings.js: the motion controls' Physics box, motion.physicsOverlay), the agent's draft ghost
-// (draft-ghost.js switch, agent-progress.js latestDraft) and the active character (cast.js activeChar). Once per drawn
+// (view-ghosts.js draft switch, agent-progress.js latestDraft) and the active character (cast.js activeChar). Once per drawn
 // frame of the page, what changed goes to the session as one `view.event` of type `overlays`; a shown draft moves on
-// its own clock (draftGhostState reads Date.now()), so while one shows the page's clock goes too, at the take's rate.
-import { ghostSettings } from "../../view-ghosts.js";
+// its own clock (draftGhostState, studio-kernel.js, at Date.now()), so while one shows the page's clock goes too, at the take's rate.
+import { draftGhostShown, ghostSettings } from "../../view-ghosts.js";
 import { physicsOverlaySettings } from "../../physics-overlay-settings.js";
-import { draftGhostShown, draftGhostState, draftLabel } from "../../draft-ghost.js";
+import { draftLabel } from "../../qa-label.js";
+import { draftGhostState } from "../studio-kernel.js";
 import { latestDraft } from "../../agent-progress.js";
 
 const numbers = a => (a == null ? a : Array.from(a));
@@ -43,7 +44,7 @@ export function install(ctx) {
 		if (shown !== sent.shown) event.draftShown = shown;
 		if (active !== sent.active) event.active = active;
 		if (draft !== sent.draft) event.draft = draft ? draftJson(draft) : null;
-		// a shown draft: the page's clock, when the draft's frame or fade moved (draftGhostState of draft-ghost.js)
+		// a shown draft: the page's clock, when the draft's frame or fade moved (draftGhostState, draft_ghost.rs)
 		const now = Date.now(), state = draft && shown ? draftGhostState(draft, now) : null;
 		const frame = state?.shown ? `${state.frame}|${state.opacity}` : null;
 		if ("draft" in event || frame !== sent.frame || (frame === null && sent.frame !== null)) event.now = now;

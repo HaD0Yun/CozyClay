@@ -22,16 +22,6 @@ same licence applies to those parts. `ConvexHull` is itself a port of
 quickhull3d (Copyright (c) 2015 Mauricio Poppe, MIT,
 https://github.com/maurizzzio/quickhull3d), carried by Three.js under its licence.
 
-## Mediabunny
-
-CozyClay uses [Mediabunny](https://mediabunny.dev/) to mux recorded WebCodecs
-video frames into MP4 files in the browser.
-
-- Copyright (c) 2024-2026 Vanilagy
-- License: MPL-2.0
-- Source: https://github.com/Vanilagy/mediabunny
-- License text: https://github.com/Vanilagy/mediabunny/blob/main/LICENSE
-
 ## NVIDIA ARDY
 
 CozyClay provides an optional bridge and data-conversion workflow for externally installed [ARDY](https://github.com/nv-tlabs/ardy), an interactive human-motion generation project from NVIDIA Research.
@@ -244,10 +234,10 @@ triangulation Three.js bundles.
 
 ### three-mesh-bvh
 
-The Studio uses `three-mesh-bvh` (0.9.16) for contact gaps between bodies and
-objects. `crates/cc-told/src/studio/gaps.rs` ports its tree build (center split,
-leaf size, depth) and its closest-point traversal order, so the kernel's gap
-answers match the Studio's.
+The kernel's contact gaps between bodies and objects follow `three-mesh-bvh`
+(0.9.16), which the Studio used before: `crates/cc-told/src/studio/gaps.rs` ports
+its tree build (center split, leaf size, depth) and its closest-point traversal
+order.
 
 - Copyright (c) 2018 Garrett Johnson
 - License: MIT

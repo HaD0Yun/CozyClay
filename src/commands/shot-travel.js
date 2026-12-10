@@ -9,7 +9,7 @@ import { railFollowForNewGeometry } from "../camera-rail-schedule.js";
 import { planTravel, shotAtFrame, travelChecks, travelTrack } from "../kernel/bind/camera.js";
 import { FRAMING_ANGLES, FRAMING_FRACTIONS, FRAMING_LEVELS } from "../studio-agent-commands.js";
 import { focalMmToFov } from "../shot.js";
-import { solidsOf } from "../solid-shape.js";
+import { solidsOf } from "../kernel/solid-kernel.js";
 import { TIMELINE_FPS } from "../timeline-defaults.js";
 import { WORLD } from "../world-scale.js";
 import { compiledSubjects } from "./shot-held.js";

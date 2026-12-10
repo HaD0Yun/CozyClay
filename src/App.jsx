@@ -90,8 +90,7 @@ import {
 	unreachableAssetIds,
 } from "./scene-assets.js";
 import { derivedAssetIds, sourceAssetIds } from "./asset-shelf.js";
-import { assetRecord, evictAssetTexture, rememberAsset } from "./scene-asset-cache.js";
-import { evictMeshScene } from "./scene-mesh-cache.js";
+import { assetRecord, forgetAsset, rememberAsset } from "./kernel/sh-assets.js";
 import { subscribeToSceneDocuments, subscribeToScenePlayback } from "./workflow/scene-asset-sync.js";
 import {
 	decodeMask,
@@ -170,7 +169,6 @@ import {
 } from "./shot.js";
 import { captureFraming, classifyMove, moveSequenceSlate, moveSequencePhrase } from "./kernel/camera-kernel.js";
 import { sampleAt } from "./sample-at.js"; import { createCameraReadout } from "./camera-readout.js";
-import { exportOffscreenVideo } from "./offscreen-export.js";
 import { loadHumanKernel, loadKernelExport, loadKernelView, loadThreeMount } from "./kernel/bind/app.js";
 import { characterRowExists, characterRowId, parseRigNodeId } from "./hierarchy-model.js";
 import { timelineContentExtent } from "./timeline-extent.js";
@@ -186,7 +184,7 @@ import { buildZip } from "./zip-store.js";
 import { composeStoryboard } from "./storyboard.js";
 import { captureMcpFrame as captureKernelFrame, framingCamera, openCapture, rowsToPng, sessionShotCamera, withCapture } from "./kernel/capture-kernel.js";
 import { drawPoseImage } from "./kernel/r-pose.js";
-import { pageDocument } from "./kernel/bind/export.js";
+import { exportOffscreenVideo, pageDocument } from "./kernel/bind/export.js";
 import { renderCloseupFrame } from "./kernel/r-close.js";
 import { renderVisualTile } from "./kernel/r-visual.js";
 import { runPoseBus } from "./kernel/pose-bus.js";
@@ -1801,8 +1799,7 @@ export default function App() {
 				setToast(ko("The scene changed while deleting, so the image was kept. Please review storage again.", "삭제하는 동안 씬이 변경되어 이미지를 보존했어요. 저장소를 다시 확인해 주세요."));
 				return false;
 			}
-			evictAssetTexture(id);
-			evictMeshScene(id);
+			forgetAsset(id);
 			setAssetTrash((current) => [...current.filter((asset) => asset.id !== record.id), record]);
 			setAssetUndoOffered(true);
 			deleted = true; if (isMadeAssetId(id)) await refreshMadeShelf(); // the shelf, the agent's list and the ids the cards hold follow the store

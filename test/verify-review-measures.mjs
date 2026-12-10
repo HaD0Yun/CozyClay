@@ -12,7 +12,7 @@ import { test } from "node:test";
 import { createSceneObject, createSculptObject } from "../src/kernel/doc-store.js";
 import { createCharacterEntry } from "../src/scenes.js";
 import { framingChecks, placementChecks } from "../src/studio-agent-commands.js";
-import { solidOf } from "../src/solid-shape.js";
+import { solidOf } from "../src/kernel/solid-kernel.js";
 import { loadMeshScene, loadedMeshScene } from "../src/scene-mesh-cache.js";
 import * as THREE from "three";
 import { objectTransformAt } from "../src/object-path.js";

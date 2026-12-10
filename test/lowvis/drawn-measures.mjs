@@ -7,7 +7,39 @@
 //   objectTops(root, options) -> [{ y, x0, z0, x1, z1 }]
 //   contactGaps(sceneOf) -> query(args): the live query contact_gaps over the scene sceneOf() returns
 import * as THREE from "three";
-import { MeshBVH } from "three-mesh-bvh";
+
+/** A triangle soup's nearest point and first ray hit, read triangle by triangle (what the tests asked of a bounding
+ *  volume tree; the soups of a test's stage are small): `closestPointToPoint(q)` -> { point, distance, faceIndex } or
+ *  null, `raycastFirst(ray)` -> { point, distance, faceIndex } or null, both sides of every face. */
+class Soup {
+	constructor(geometry) {
+		this.geometry = geometry;
+	}
+	*triangles() {
+		const position = this.geometry.getAttribute("position"), tri = new THREE.Triangle();
+		for (let f = 0; f < position.count / 3; f++) yield [f, tri.setFromAttributeAndIndices(position, f * 3, f * 3 + 1, f * 3 + 2)];
+	}
+	closestPointToPoint(q) {
+		let best = null;
+		const at = new THREE.Vector3();
+		for (const [faceIndex, tri] of this.triangles()) {
+			tri.closestPointToPoint(q, at);
+			const distance = at.distanceTo(q);
+			if (!best || distance < best.distance) best = { point: at.clone(), distance, faceIndex };
+		}
+		return best;
+	}
+	raycastFirst(ray) {
+		let best = null;
+		const at = new THREE.Vector3();
+		for (const [faceIndex, tri] of this.triangles()) {
+			if (!ray.intersectTriangle(tri.a, tri.b, tri.c, false, at)) continue;
+			const distance = ray.origin.distanceTo(at);
+			if (!best || distance < best.distance) best = { point: at.clone(), distance, faceIndex };
+		}
+		return best;
+	}
+}
 
 const round = v => Math.round(v * 1000) / 1000;
 /** Resolves at once: a test's scene is drawn when it is built. */
@@ -85,7 +117,7 @@ function gapMeshesOf(root) {
 	return meshes;
 }
 
-/** One BVH per drawn mesh (and instance), in the object's own frame; [] when nothing is drawn. */
+/** One soup per drawn mesh (and instance), in the object's own frame; [] when nothing is drawn. */
 function partsOf(root) {
 	root.updateWorldMatrix(true, true);
 	const place = new THREE.Vector3(), turn = new THREE.Quaternion(), scale = new THREE.Vector3();
@@ -97,12 +129,12 @@ function partsOf(root) {
 		const soup = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone(), geometry = new THREE.BufferGeometry();
 		geometry.setAttribute("position", soup.getAttribute("position").clone().applyMatrix4(m));
 		soup.dispose();
-		return new MeshBVH(geometry);
+		return new Soup(geometry);
 	}));
 }
 
 const q = new THREE.Vector3(), n = new THREE.Vector3(), tri = new THREE.Triangle(), ray = new THREE.Ray();
-/** True when q lies inside the closed part: behind its nearest face and walled in on every axis (solid-shape.js depth). */
+/** True when q lies inside the closed part: behind its nearest face and walled in on every axis (kernel/solid-kernel.js depth). */
 function inside(bvh, hit) {
 	tri.setFromAttributeAndIndices(bvh.geometry.getAttribute("position"), hit.faceIndex * 3, hit.faceIndex * 3 + 1, hit.faceIndex * 3 + 2).getNormal(n);
 	if (n.dot(q.clone().sub(hit.point)) >= 0) return false;
@@ -163,7 +195,7 @@ function spreadOver(soup) {
  *  a drawn part (the look is round the body part); else the least distance of either's points to the other's surface. */
 function solidGap(parts, list) {
 	const soups = list.map(({ v, t }) => t.flatMap(tri => tri.flatMap(i => v[i])));
-	const solids = soups.map(soup => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(soup, 3)); return new MeshBVH(g); });
+	const solids = soups.map(soup => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(soup, 3)); return new Soup(g); });
 	let near = Infinity, sunk = 0, about = false;
 	for (const p of spreadOver(parts.flatMap(bvh => Array.from(bvh.geometry.getAttribute("position").array)))) { const d = signed(solids, p); if (d < 0) sunk = Math.max(sunk, -d); else near = Math.min(near, d); }
 	for (const p of spreadOver(soups.flat())) { const d = signed(parts, p); if (d < 0) about = true; else near = Math.min(near, d); }

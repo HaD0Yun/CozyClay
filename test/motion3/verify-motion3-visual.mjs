@@ -7,7 +7,8 @@
 import * as THREE from "three";
 import { viewCameras, trailPoints, projectPoint, depthViews } from "../../src/motion3/views.js";
 import { beatFrames, grabReleases, traceSeries } from "../../src/motion3/beats.js";
-import { studioVisual, traceRgba } from "../../src/studio-motion-visual.js";
+import { studioVisual } from "../../src/studio-motion-visual.js";
+import { traceRgba } from "../../src/kernel/studio-kernel.js";
 import { sampleContactSheetFrames, CONTACT_SHEET_LAYOUT } from "../../src/studio-contact-sheet.js";
 import { compileSpec } from "../../src/motion3/pipeline.js";
 import { motionScene } from "../../src/motion3/scene.js";
