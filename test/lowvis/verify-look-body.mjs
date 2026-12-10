@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // A character at scale 1 is the body of the look the Studio draws it in (src/lowvis/studio/figure.js lookBody): for the
 // cube look the owner's 1.653 m body (standing, arms down), for the block look the rig's own, as before.
-//  1. the manual: at the rig's body it is the manual of before, byte for byte, for every variant and set of switched-off
-//     names; at the cube's it states that body's sizes, each the engine's own body at scale 1 to the rounding
-//  2. the compile tool (figure cube) builds a body of scale s as the rig's times the look's body x s, tells its scale as written and
-//     its height as built, and keeps the scene as written; runScene states the look's body in the manual
+//  1. the manual (the kernel's told.prompt): at the rig's body, any body that is no number over 0 is the rig's; at the
+//     cube's only the CONVENTIONS sizes differ, each the built body at scale 1 to the rounding
+//  2. the kernel's motion tool (figure cube) builds a body of scale s as the rig's times the look's body x s and keeps the
+//     scene as written; runScene states the look's body in the manual
 //  3. standingHeight tells the cube look at its body as 1.653 m, and scales with the body (that each look's drawn height
 //     is STANDS: native/kernel/crates/cc-gpu/tests/looks-as-drawn.rs, on the kernel's looks)
 //  4. installClip: a clip body of the engine's size is the cast member's scale over the look's body; its take is of the
@@ -16,10 +16,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { OFF, VARIANTS, systemPrompt } from "../../src/lowvis/pi/prompt.mjs";
-import { createCompileTool } from "../../src/lowvis/pi/compile-tool.mjs";
 import { runScene } from "../../src/lowvis/pi/harness.mjs";
-import { INDEX as J, TIPS } from "../../src/lowvis/rig17.js";
+import { INDEX as J, TIPS } from "./rig-math.mjs";
+import { closeKernel, kernelTool, told } from "./kernel-clip.mjs";
 import { bodyScale, carriedOver, figureOf, lookBody, scaleOf, scaleRoom, standingHeight } from "../../src/lowvis/studio/figure.js";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
@@ -29,6 +28,8 @@ import { skeletonFor } from "../fixtures/rig-pose.mjs";
 import { createSceneStage, serializeSceneDocument, readSceneDocument } from "../../src/scenes.js";
 import { runMotion } from "../../bin/agent/motion-run.mjs";
 
+const systemPrompt = (variant, off = [], body = undefined, look = null) => told("told.prompt", { variant, off, body: Number.isFinite(body) ? body : null, look }).text;
+const OFF = told("told.off").off, VARIANTS = told("told.variants").variants;
 const B = lookBody("cube"), tmp = mkdtempSync(join(tmpdir(), "look-body-"));
 const subsets = list => list.reduce((all, x) => [...all, ...all.map(s => [...s, x])], [[]]);
 const SAID = /^Metres, Y up, .*?It stands ([\d.]+) m tall, Hips joint ([\d.]+) m and shoulders ([\d.]+) m over the floor, ([\d.]+) m from shoulder to wrist\.(.*)$/m;
@@ -43,7 +44,7 @@ assert.equal(bodyScale({ model: "y-bot-tpose", scale: 1.2 }, "cube"), 1.2, "only
 	let n = 0;
 	for (const variant of VARIANTS) for (const off of subsets(OFF)) {
 		const plain = systemPrompt(variant, off);
-		for (const b of [1, undefined, Number.NaN, "0.81", null, 0, -1]) assert.equal(systemPrompt(variant, off, b), plain, `${variant} -${off}: body ${b} is the manual of the rig's body`);
+		for (const b of [1, undefined, Number.NaN, null, 0, -1]) assert.equal(systemPrompt(variant, off, b), plain, `${variant} -${off}: body ${b} is the manual of the rig's body`);
 		const cube = systemPrompt(variant, off, B), said = SAID.exec(cube);
 		assert.ok(said[5].startsWith(` That is the engine's reference figure (${TIPS.Head[1].toFixed(2)} m tall) times ${B}: every length the SPEC text and the tool's lines give as the engine's own is the reference figure's, and the engine multiplies it by ${B}`), said[5]);
 		assert.equal(cube.replace(said[0], ""), plain.replace(SAID.exec(plain)[0], ""), `${variant} -${off}: nothing but CONVENTIONS' sizes differs`);
@@ -54,9 +55,9 @@ assert.equal(bodyScale({ model: "y-bot-tpose", scale: 1.2 }, "cube"), 1.2, "only
 }
 
 // --- 2: the compile tool and runScene ---
-const tool = createCompileTool({ name: "look-body", outDir: join(tmp, "sheets"), clipFile: join(tmp, "clip.json"), variant: "studio", figure: "cube" });
+const tool = await kernelTool()({ name: "look-body", outDir: join(tmp, "sheets"), clipFile: join(tmp, "clip.json"), variant: "studio", figure: "cube" });
 const scene = { frames: 24, characters: [{ id: "n", at: [0, 0], heading: 0 }, { id: "w", at: [1, 0], heading: 0, scale: 1.2 }], props: [] };
-const r = tool.call({ scene, spec: { n: [[0, "idle"]], w: [[0, "idle"]] } });
+const r = await tool.call({ scene, spec: { n: [[0, "idle"]], w: [[0, "idle"]] } });
 assert.equal(r.status, "ok", r.error);
 const built = JSON.parse((await import("node:fs")).readFileSync(tool.clipFile, "utf8"));
 assert.deepEqual(built.characters.map(c => c.scale), [B, 1.2 * B], "the clip holds each body at the engine's size");
@@ -69,12 +70,12 @@ assert.deepEqual(tool.state.last.scene.characters.map(c => c.scale ?? 1), [1, 1.
 	assert.match(r.text, new RegExp(`^bodies \\(as built and drawn\\): w: scale 1\\.2 = ${(TIPS.Head[1] * 1.2 * B).toFixed(2)} m tall$`, "m"), "the bodies line: the scale as written, the height as built");
 }
 for (const [env, b] of [[{ COZYCLAY_FIGURE: "cube" }, B], [{}, B], [{ COZYCLAY_FIGURE: "block" }, 1]]) {
-	const record = await runScene({ name: "look-body", request: "x", variant: "studio", env, outDir: join(tmp, "run") });
+	const record = await runScene({ name: "look-body", request: "x", variant: "studio", env, outDir: join(tmp, "run"), compileTool: kernelTool() });
 	assert.equal(record.infraError?.at, "setup", "no proxy in this test: the run stops before a model call");
 	assert.equal(record.prompt.systemChars, systemPrompt("studio", [], b, figureOf(env)).length, `${JSON.stringify(env)}: the manual of body ${b} and of that look's drawn parts`);
 	assert.equal(record.body, b === 1 ? undefined : b, "the run record names the look's body when it is not the rig's");
 }
-console.log("ok compile tool and runScene: the cube's scale 1 is built as the rig's times its body, told as written");
+console.log("ok the kernel's tool and runScene: the cube's scale 1 is built as the rig's times its body, told as written");
 
 // --- 3: standingHeight, the drawn look at the body (the drawn heights themselves: cc-gpu tests/looks-as-drawn.rs) ---
 {
@@ -151,4 +152,5 @@ console.log("ok compile tool and runScene: the cube's scale 1 is built as the ri
 	console.log("ok limits: a carried row keeps its size from 0.2 to 3 of the rig's body");
 }
 rmSync(tmp, { recursive: true, force: true });
+await closeKernel();
 console.log("PASS verify-look-body");

@@ -7,7 +7,7 @@
 //  3. an object attached to a bone is read in its own frame too; a hidden one is not measured, and said so.
 //   QA_PROBE=contact-frames node test/lowvis/qa-install-browser.mjs
 import { installFit, rememberBoxes } from "../../bin/agent/motion-fit.mjs";
-import { INDEX as J, REST, TIPS, fk } from "../../src/lowvis/rig17.js";
+import { INDEX as J, REST, TIPS, fk } from "./rig-math.mjs";
 
 const RAD = Math.PI / 180, F = 24;
 /** The turn of Studio angles rotX, rot, rotZ (degrees, applied in XYZ order) as a quaternion. */

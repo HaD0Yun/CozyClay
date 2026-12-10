@@ -22,7 +22,7 @@ use cc_motion::types::Obj;
 use std::sync::OnceLock;
 
 /// src/lowvis/looks/drawn-solids.js: per look, each solid's joint, corners and triangles (read as solids.js reads it).
-const DRAWN_JS: &str = include_str!("../../../../../../src/lowvis/looks/drawn-solids.js");
+const DRAWN_JS: &str = include_str!("../../../cc-body/data/drawn-solids.txt");
 
 fn dot(a: V3, b: V3) -> f64 {
 	a[0] * b[0] + a[1] * b[1] + a[2] * b[2]

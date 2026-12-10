@@ -101,6 +101,8 @@ pub struct DefProp {
 	pub line: Option<JsVal>,
 	pub kind: Option<String>,
 	pub more: Vec<(String, JsVal)>,
+	/// The size as the scene wrote it (a ball's [d] too): what the clip carries (clip.js addProp keeps p.size).
+	pub size_given: Option<JsVal>,
 }
 
 // ---- in: the spec ----
@@ -172,6 +174,8 @@ pub struct ClipProp {
 	pub by: Option<Vec<Vec<String>>>,
 	/// Per frame (a prop with hide / show keys): 1 drawn, 0 hidden.
 	pub shown: Option<Vec<u8>>,
+	/// The size as the scene wrote it (DefProp size_given), written in its place when there is one.
+	pub size_given: Option<JsVal>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -299,6 +303,7 @@ impl FromJs for DefProp {
 			line: opt(v.get("line")),
 			kind: opt(v.get("kind")),
 			more: more_of(fields(v), &["id", "size", "at", "turn", "moves", "hollow", "shape", "mass", "parts", "line", "kind"]),
+			size_given: if matches!(v.get("size"), JsVal::Undef) { None } else { Some(v.get("size").clone()) },
 		}
 	}
 }
@@ -372,7 +377,7 @@ impl ToJs for ClipProp {
 	fn to_js(&self) -> JsVal {
 		let mut f = Vec::new();
 		push(&mut f, "id", self.id.to_js());
-		push(&mut f, "size", self.size.to_js());
+		push(&mut f, "size", self.size_given.clone().unwrap_or_else(|| self.size.to_js()));
 		push(&mut f, "pos", f32s(&self.pos));
 		push(&mut f, "quat", f32s(&self.quat));
 		if let Some(s) = &self.shape {

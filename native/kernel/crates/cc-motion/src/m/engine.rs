@@ -1157,6 +1157,7 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 			quat: (0..n * 4).map(|i| if i % 4 == 3 { 1.0 } else { 0.0 }).collect(),
 			by: if dp.moves == Some(true) { Some(vec![]) } else { None },
 			shown: if p.shown_keys.as_ref().is_some_and(|k| !k.is_empty()) { Some(vec![]) } else { None },
+			size_given: dp.size_given.clone(),
 		});
 	}
 	let ids: Vec<String> = by_id.0.iter().map(|(k, _)| k.clone()).collect();

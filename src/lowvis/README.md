@@ -8,9 +8,8 @@ below); rig characters are drawn in the cube look unless the launch names anothe
 
 | File | What it fixes |
 |---|---|
-| `src/lowvis/rig17.json`, `rig17.js` | The 17 joints, parents, rest positions (m), tips, `fk()`, quaternion helpers |
-| `src/lowvis/clip.js` | `lowvis.clip.v1`: the only thing an engine hands to the viewer; `validateClip`. A character may carry `scale` and `tint` (see "Body size and colour") |
-| `src/lowvis/demos.js` | The four demos: scene, beats, frame ranges |
+| `src/lowvis/rig17.json` | The 17 joints, parents, rest positions (cm), tips; the kernel reads it (crate cc-motion `rig.rs`) |
+| `lowvis.clip.v1` | The only thing an engine hands to the viewer, written by the kernel's motion tool (crate cc-told `pi/offender.rs` `serialize_clip`, checked by `validate_clip`). A character may carry `scale` and `tint` (see "Body size and colour") |
 
 Conventions: metres, Y up, floor y = 0, rest figure faces +Z with +X on its left, 24 fps. A joint's quaternion in a
 clip is its world rotation **from rest** (identity at rest).
@@ -20,7 +19,7 @@ clip is its world rotation **from rest** (identity at rest).
 | Part | Owns | Output |
 |---|---|---|
 | Engine m3 | nothing: its engine, build tool, author, scene and specs are deleted | the clips already in `public/lowvis/clips/m3-xbot/`, `public/lowvis/clips/m3-17/` |
-| Engine simple | `src/lowvis/engine-simple/` | the clips already in `public/lowvis/clips/simple/` |
+| Engine simple | nothing in JS: the engine is the kernel's (crate cc-motion `m/`, its manual `cc-told/src/pi/engine-manual.txt`), the writer's tool and the prompt too (crate cc-told `pi/`) | the clips already in `public/lowvis/clips/simple/`, every motion the writer makes |
 | Viewer | `lowvis/index.html`, `src/lowvis/viewer/`, the looks in the kernel (crate cc-gpu `looks.rs`, `look_*.rs`), `tools/lowvis/record.mjs` | the page `/lowvis/`, videos in `lowvis-out/` |
 
 ## Look interface (crate cc-gpu `looks.rs`)
@@ -31,7 +30,7 @@ look.set_pose(pos, quat, frame, grip)  // pos/quat: a clip character's flat arra
 // grip (optional) = [Left, Right]: true where that hand holds a prop at this frame, read from the clip by
 // the viewer's `hand_grips` (crate cc-viewport, lowvis_viewer.rs). A look may close such a hand (the block look shows a fist); a look may ignore it.
 ```
-`src/lowvis/looks/` keeps only the looks' solids the inside measure reads (`solids.js`, `drawn-solids.js`).
+The looks' solids the inside measure reads are the kernel's data file `native/kernel/crates/cc-body/data/drawn-solids.txt`.
 
 ## Viewer page (`/lowvis/`)
 
@@ -56,7 +55,7 @@ The scene the motion writer reads (`scene.js` `studioScene(describe, { turn, top
 each the object's own box turned about Y as the object stands (`turn`), with the parts it draws where its shape is not
 its box (`tops`: `tops.js` objectParts over the editor's describe answer, `parts.js`; the motion tool asks for them
 again before every compile, sets them on the writer's scene as the only parts a prop has, and tells the ones the Studio
-draws later, `pi/shapes.mjs`; the compiled scene kept with a take carries them); the X Bot characters, and the Y Bot characters, which the install
+draws later, cc-told `pi/shapes.rs`; the compiled scene kept with a take carries them); the X Bot characters, and the Y Bot characters, which the install
 changes to the rig figure before it animates them (the report ends "Changed to the rig figure (model x-bot-tpose): <ids>."), each with
 the scale and tint the Studio holds for it (`body`). Capsule figures and imported rigs cannot be animated and stand as
 they are; the request says so. An existing character loses its root path before its new take goes in.
@@ -65,11 +64,11 @@ Body size and colour. A character of the motion writer's scene may have `scale` 
 `character.scale`) and `tint` ("#rrggbb"). They are the cast member's own `scale` and `tint` fields: the scene the
 motion writer reads lists them, a value its scene leaves out is the one the Studio holds (a new character: scale 1, no
 tint), and the install sets what differs (`character.add`, `character.update`). The engine never chooses either.
-- The motion is of a body of that size: `engine-simple/size.js` builds the body layer and solves each frame for the
-  rig's own figure in a world divided by the scale and multiplies the result by it, and the lengths `engine.js` keeps
+- The motion is of a body of that size: the engine (cc-motion `m/size.rs`) builds the body layer and solves each frame for the
+  rig's own figure in a world divided by the scale and multiplies the result by it, and the lengths the engine keeps
   for a body (the pad between a wrist and what it holds, the default heights) are multiplied by the
   scale of the body they belong to. Lengths in a spec stay world metres. The clip character carries `scale` and `tint`;
-  `validateClip`, the checks (`checks.js`, `pi/measure.mjs`) and the sheets (`pi/render.mjs`) read them.
+  the clip check, the checks (cc-motion `m/checks.rs`, cc-told `pi/measure.rs`) and the sheets (cc-told `pi/render.rs`) read them.
 - The Studio take of a sized body (`studio/take.js`, `kernel/raw-track.js` `scale`) holds the unit skeleton's
   motion; `motion.v4.install` installs it on a character at that scale and refuses another, the rig plays it at the
   character's scale, and the readers of a take (the kernel's cc-motion v3 `physics_frames.rs`, `studio-export-framing.js`) multiply by it.
@@ -83,8 +82,8 @@ tint), and the install sets what differs (`character.add`, `character.update`). 
 
 The motion door. The Studio's default agent has one tool for body motion, `motion { request, images? }`
 (`bin/agent/motion-door.mjs`). It hands the user's words to `runMotion` (`bin/agent/motion-run.mjs`): the editor's
-describe answer becomes the props and characters of the scene, the motion writer (`src/lowvis/pi/harness.mjs`,
-variant `studio`) writes and checks the motion, and the clip is installed. The writer's model
+describe answer becomes the props and characters of the scene, the motion writer (`src/lowvis/pi/harness.mjs`: the model
+session, its prompt and tool the kernel's; variant `studio`) writes and checks the motion, and the clip is installed. The writer's model
 (`bin/agent/motion-writer.mjs`): claude-opus-5-5 at effort medium through `CLIPROXY_BASE_URL` / `CLIPROXY_API_KEY` when
 they are set and that proxy lists it; else through a sign-in of the model picker that offers it, on the provider
 registry the agent's own turns use; else the model the turn runs on. With none of them the session has no motion tool,
@@ -132,24 +131,25 @@ Switches (`bin/agent/motion-engine.mjs`, read from the environment of the agent 
   claude-opus-5-5 at medium).
 - `COZYCLAY_MOTION_DIRECT=on`: the model picker also lists "Opus 5.5 (lowvis motion)", which sends the whole request
   straight to the motion writer with no Studio agent around it (`bin/agent/lowvis-turn.mjs`).
-- `COZYCLAY_MOTION_OFF=pace,turn,tops,body,balance,inside`: engine steps of the lowvis engine switched off by name
-  (`src/lowvis/pi/prompt.mjs` `OFF`): the travel line of the tool result, turned props, a prop's drawn parts and a body's (the
-  parts of the launch look, `engine-simple/body-parts.js`, the word `{on: characterId, part}` and the rows against them,
-  `pi/bodies.mjs`), a body's scale
+- `COZYCLAY_MOTION_OFF=pace,turn,tops,body,balance,inside,kinds`: engine steps of the lowvis engine switched off by name
+  (the kernel's `told.off`, cc-told `pi/prompt.rs` `OFF`): the travel line of the tool result, turned props, a prop's drawn parts and a body's (the
+  parts of the launch look, cc-motion `m/body_parts.rs`, the word `{on: characterId, part}` and the rows against them,
+  cc-told `pi/bodies.rs`), a body's scale
   and tint (off: a character at another scale than 1 is not animated, as before), the row of a body at rest whose
-  centre of mass lies outside its supports, the rows of a body or a moving prop inside another prop.
+  centre of mass lies outside its supports, the rows of a body or a moving prop inside another prop, the Studio objects
+  with no box of their own listed as small boxes with a kind.
 
 Requests go through the Studio's Agent box; there is no separate request panel.
 
 ## Lines
 
-A scene prop `{ id, line: { length, thick }, at, turn? }` is a line (`engine-simple/line.js`): a chain of up to 64
+A scene prop `{ id, line: { length, thick }, at, turn? }` is a line (cc-motion `m/line.rs`): a chain of up to 64
 segments of about 0.1 m solved after each frame's bodies and props (gravity, fixed segment length, the floor and the
 solid props' boxes or drawn parts, a little friction where it lies), fastened by its own keys `tie`, `over`, `untie` and
 by the hands of a `hold` of it. Before frame 0 it is laid from what frame 0 fastens (straight between two fastened
 points, the slack let out as it settles), so those fastenings drag it through no prop. The clip stores it as `lines`
-(`clip.js`: every point of every frame). The tool tells each span between fastened points as taut or slack
-(`engine-simple/line-told.js`); the sheets and the viewer draw it as boxes along it. The Studio gets one thin box
+(every point of every frame). The tool tells each span between fastened points as taut or slack
+(cc-motion `m/line_told.rs`); the sheets and the viewer draw it as boxes along it. The Studio gets one thin box
 object per segment, named `<id>~<k>`, each on a track of the take of the character that holds it most
 (`studio/line-objects.js`, `install.js`: a listed line's boxes are moved again when they are as many and of that
 length and thickness, else made anew); `studio/scene.js` tells them back as one line, outside the 40 props it lists
@@ -161,11 +161,11 @@ thickness over its segment length (0.04 m on 0.1 m: 40 %) shows gaps between its
 ## Balance assist
 
 `LOWVIS_BALANCE_ASSIST=1` in the environment of the process that builds the clip (the agent sidecar, a tool, a test)
-switches it on for engine-simple (`engine-simple/balance.js`); unset or anything else, the engine builds what it built
+switches it on for the engine (cc-motion `m/balance.rs`; the writer's prompt says so, as the process that runs the session reads it); unset or anything else, the engine builds what it built
 before, byte for byte. With it on, a body that stands on its feet with its centre of mass, dropped to the floor, outside
 the soles it stands on moves its pelvis sideways and forward or back over them while the clip is built: the balance
-row (`pi/balance.mjs`) then tells nothing for it.
-- The centre of mass: the shares of an adult human body's segments (the table `pi/balance.mjs` reads too). Supports:
+row (cc-told `pi/balance.rs`) then tells nothing for it.
+- The centre of mass: the shares of an adult human body's segments (the table `pi/balance.rs` reads too). Supports:
   the soles of the feet on the floor in the pose as the spec has it (a foot the body layer holds planted, or a keyed
   foot down on the floor whose key's target is there too; a foot a key lifts, or one that hangs short of a target out
   of the leg's reach, is none) and a hand on its target on the floor. The centre of mass is taken 5 mm x scale inside.
@@ -182,7 +182,7 @@ row (`pi/balance.mjs`) then tells nothing for it.
   world point or another body, a deep crouch (the hips under 0.45 m x scale; it fades out from 0.52 m), and a body that
   carries a prop riding one of its joints (all its frames).
 - Cost: on the frames it works, the last of the two solves the engine does of each frame is done twice (once as the
-  spec has it, once shifted). Test: `test/lowvis/verify-balance-assist.mjs`.
+  spec has it, once shifted). Tests: the engine's own in crate cc-motion (`m/balance.rs`, `--test traces`).
 
 ## Not done
 

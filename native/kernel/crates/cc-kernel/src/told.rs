@@ -443,6 +443,26 @@ pub fn answer(session: &mut Session, name: &str, params: &Value) -> KernelResult
 //   told.off {}                     -> { off: [names] }    OFF of src/lowvis/pi/prompt.mjs: the engine steps a run can switch off
 //   told.hasMissingLine { text }    -> { has: bool }       hasMissingLine of placed.mjs: the text has a line "Missing: ..."
 //   told.sceneShapes { scene }      -> { shapes }          sceneShapes of shapes.mjs: the shapes a compiled scene's props carry
+// What the motion writer's session (src/lowvis/pi/harness.mjs) reads to build its prompt and its record:
+//   told.variants {}                -> { variants: [names] }                       VARIANTS of prompt.mjs
+//   told.prompt { variant, off, body, look, assist }
+//                                   -> { text, sections, features }                systemPrompt, sectionsOf and features of
+//                                      prompt.mjs (assist: the balance assist is on, LOWVIS_BALANCE_ASSIST=1, as the engine reads it)
+//   told.manualParts { scene, spec, bodies, variant, off }
+//                                   -> { names, lines }                            partsUsed (with the variant's features)
+//                                      and partLines of manual-parts.mjs: the manual's parts a scene and spec have, and their told lines
+//   told.manualPart { name, variant, off } -> { text }                           manualPart of prompt.mjs: one part's detail, or null
+//   told.fieldsOf { words, reported, text } -> the fields                         fieldsOf of placed.mjs
+//   told.shapedIds { shapes }       -> { ids }                                     shapedIds of shapes.mjs
+// What the Studio agent's motion door reads of a compiled clip (bin/agent/motion-facts.mjs, motion-sides.mjs; values in
+// the kernel's tagged JSON, typed arrays as { "$": "f32", v }):
+//   told.factsOf { clip, spec, told?, ids? } -> the facts                         cc-told agent/motion_facts.rs factsOf
+//   told.sidesOf { clip, prop, rows } -> { sides }                                agent/motion_sides.rs sidesOf
+//   told.sideLine { label, sides }  -> { line }                                    sideLine
+//   told.travelsOf { clip }         -> { travels }                                 travelsOf
+// For hosts and tests that need a clip without a writer's tool:
+//   told.clip { spec, scene }       -> { clip }                                    the engine's clip of a spec in a scene
+//                                      (spec.demo its name), as the motion tool writes it (serializeClip); the engine's words thrown
 
 /// One `told.*` read (above).
 pub fn plain(method: &str, params: &Value) -> KernelResult<Value> {
@@ -457,6 +477,71 @@ pub fn plain(method: &str, params: &Value) -> KernelResult<Value> {
 		"told.sceneShapes" => {
 			let scene = to_js(params.get("scene").unwrap_or(&Value::Null));
 			Ok(Value::obj(vec![("shapes", to_value(&cc_told::pi::shapes::scene_shapes(&scene).map_err(thrown)?))]))
+		}
+		"told.variants" => Ok(Value::obj(vec![("variants", Value::Arr(cc_told::pi::prompt::variants().iter().map(|k| Value::str(*k)).collect()))])),
+		"told.prompt" => {
+			let arg = |k: &str| to_js(params.get(k).unwrap_or(&Value::Null));
+			let undef = |k: &str| match params.get(k) { None | Some(Value::Null) => JsVal::Undef, Some(v) => to_js(v) };
+			let (variant, off) = (undef("variant"), undef("off"));
+			let assist = matches!(params.get("assist"), Some(Value::Bool(true)));
+			let features = cc_told::pi::prompt::features(&variant, &off).map_err(thrown)?;
+			let text = cc_told::pi::prompt::system_prompt(&variant, &off, &undef("body"), &arg("look"), assist).map_err(thrown)?;
+			let sections = Value::obj(cc_told::pi::prompt::sections_of(&text).into_iter().map(|(k, n)| (k, Value::Num(n as f64))).collect());
+			Ok(Value::obj(vec![("text", Value::str(text)), ("sections", sections), ("features", to_value(&features))]))
+		}
+		"told.manualParts" => {
+			let arg = |k: &str| to_js(params.get(k).unwrap_or(&Value::Null));
+			let undef = |k: &str| match params.get(k) { None | Some(Value::Null) => JsVal::Undef, Some(v) => to_js(v) };
+			let (variant, off) = (undef("variant"), undef("off"));
+			let feature = cc_told::pi::prompt::features(&variant, &off).map_err(thrown)?;
+			let bodies = match params.get("bodies") { None | Some(Value::Null) => JsVal::object(vec![]), Some(v) => to_js(v) };
+			let names = cc_told::pi::manual_parts::parts_used_r(&arg("scene"), &arg("spec"), &bodies, &feature);
+			let lines = cc_told::pi::manual_parts::part_lines_r(&names, &variant, &off).map_err(thrown)?;
+			Ok(Value::obj(vec![("names", Value::Arr(names.into_iter().map(Value::str).collect())), ("lines", Value::Arr(lines.into_iter().map(Value::str).collect()))]))
+		}
+		"told.manualPart" => {
+			let undef = |k: &str| match params.get(k) { None | Some(Value::Null) => JsVal::Undef, Some(v) => to_js(v) };
+			let text = cc_told::pi::prompt::manual_part(&to_js(params.get("name").unwrap_or(&Value::Null)), &undef("variant"), &undef("off")).map_err(thrown)?;
+			Ok(Value::obj(vec![("text", to_value(&text))]))
+		}
+		"told.fieldsOf" => {
+			let arg = |k: &str| to_js(params.get(k).unwrap_or(&Value::Null));
+			Ok(to_value(&cc_told::pi::placed::fields_of(&arg("words"), &arg("reported"), &arg("text")).map_err(thrown)?))
+		}
+		"told.shapedIds" => {
+			let shapes = to_js(params.get("shapes").unwrap_or(&Value::Null));
+			Ok(Value::obj(vec![("ids", Value::Arr(cc_told::pi::shapes::shaped_ids_r(&shapes).into_iter().map(Value::str).collect()))]))
+		}
+		"told.factsOf" => Ok(to_value(&cc_told::agent::motion_facts::facts_of(&to_js(params)).map_err(thrown)?)),
+		"told.sidesOf" => {
+			let arg = |k: &str| to_js(params.get(k).unwrap_or(&Value::Null));
+			Ok(Value::obj(vec![("sides", to_value(&cc_told::agent::motion_sides::sides_of(&arg("clip"), &arg("prop"), &arg("rows")).map_err(thrown)?))]))
+		}
+		"told.sideLine" => {
+			let arg = |k: &str| to_js(params.get(k).unwrap_or(&Value::Null));
+			Ok(Value::obj(vec![("line", to_value(&cc_told::agent::motion_sides::side_line(&arg("label"), &arg("sides")).map_err(thrown)?))]))
+		}
+		"told.travelsOf" => {
+			let clip = to_js(params.get("clip").unwrap_or(&Value::Null));
+			Ok(Value::obj(vec![("travels", to_value(&cc_told::agent::motion_sides::travels_of(&clip).map_err(thrown)?))]))
+		}
+		"told.clip" => {
+			use cc_motion::js::FromJs;
+			// the engine's build alone (no clock: the WASM module has none), its clip written as the motion tool writes it
+			let mut spec = to_js(params.get("spec").unwrap_or(&Value::Null));
+			let scene = to_js(params.get("scene").unwrap_or(&Value::Null));
+			if let JsVal::Obj(fields) = &mut spec {
+				if !fields.iter().any(|(k, v)| k == "demo" && matches!(v, JsVal::Str(_))) {
+					fields.retain(|(k, _)| k != "demo");
+					fields.push(("demo".into(), JsVal::Str("x".into())));
+				}
+			}
+			let built = std::panic::catch_unwind(|| cc_motion::m::engine::build_clip(&cc_motion::types::Spec::from_js(&spec), &cc_motion::types::Def::from_js(&scene)));
+			match built {
+				Ok(Ok(b)) => Ok(Value::obj(vec![("clip", cc_doc::json::parse(&cc_told::pi::offender::serialize_clip(&b.clip, &b.clip.stats))?)])),
+				Ok(Err(e)) => Err(KernelError::new(ErrorCode::InvalidArgument, thrown_text(e))),
+				Err(p) => Err(KernelError::new(ErrorCode::InvalidArgument, panic_text(p))),
+			}
 		}
 		_ => Err(invalid(&format!("unknown method {method}"), "$.method")),
 	}
@@ -496,5 +581,77 @@ mod plain_tests {
 		assert_eq!(cart.get("h").unwrap().to_json(), "1");
 		assert_eq!(cart.get("parts").unwrap().to_json(), r#"[{"shape":"box","size":[1,1,1],"at":[0,0.5,0]}]"#);
 		assert_eq!(plain("told.sceneShapes", &json(r#"{"scene":null}"#)).unwrap().to_json(), r#"{"shapes":{}}"#);
+	}
+	#[test]
+	fn prompt_of_a_variant() {
+		let out = plain("told.prompt", &json(r#"{"variant":"studio","off":["tops"],"body":1,"look":"block"}"#)).unwrap();
+		let text = out.get("text").and_then(Value::as_str).unwrap().to_string();
+		assert!(text.starts_with("You block previs motion for a box figure with 17 joints."), "{text}");
+		assert!(text.ends_with("3. Then send report, missing and install with your last call (the tool says what each is)."));
+		assert!(!text.contains("A body's drawn parts"), "tops off: no drawn parts");
+		assert!(text.contains("\n\nTHE REQUEST\n"));
+		let sections = out.get("sections").unwrap();
+		let total: f64 = ["role", "THE REQUEST", "CONVENTIONS", "SCENE", "SPEC", "THE TOOL", "THE NUMBERS", "HOW TO WORK"].iter().map(|k| sections.get(k).and_then(Value::as_f64).unwrap_or_else(|| panic!("{k}: {}", sections.to_json()))).sum();
+		assert_eq!(total as usize, text.encode_utf16().count() + 1, "every line counted once, with its newline");
+		assert_eq!(out.get("features").unwrap().get("tops"), None);
+		assert_eq!(out.get("features").unwrap().get("words"), Some(&Value::Bool(true)));
+		let base = plain("told.prompt", &json(r#"{}"#)).unwrap();
+		let base = base.get("text").and_then(Value::as_str).unwrap();
+		assert!(base.ends_with("Missing: <what the engine could not express, or none>"), "{base}");
+		assert!(base.contains("It stands 1.66 m tall") || base.contains(" m tall, Hips joint "), "{base}");
+		let err = plain("told.prompt", &json(r#"{"variant":"nope"}"#)).unwrap_err();
+		assert_eq!(err.message, "variant: want one of base, lean, patch, reach, noassist, repeat, kept, tilt, studio, got nope");
+		let err = plain("told.prompt", &json(r#"{"variant":"studio","off":["walk"]}"#)).unwrap_err();
+		assert_eq!(err.message, "off: want any of pace, turn, tops, body, balance, inside, kinds, got walk");
+	}
+
+	#[test]
+	fn assist_changes_the_balance_sentence() {
+		let on = plain("told.prompt", &json(r#"{"variant":"lean","assist":true}"#)).unwrap();
+		let off = plain("told.prompt", &json(r#"{"variant":"lean"}"#)).unwrap();
+		let (on, off) = (on.get("text").and_then(Value::as_str).unwrap(), off.get("text").and_then(Value::as_str).unwrap());
+		assert!(off.contains("only a held mass or the reach assist moves a body to keep its balance (where"));
+		assert!(on.contains("has its pelvis moved toward over them") && !on.contains("only a held mass or the reach assist"));
+	}
+
+	#[test]
+	fn manual_parts_of_a_scene() {
+		let out = plain("told.manualParts", &json(r#"{"scene":{"characters":[{"id":"a","scale":1.2}],"props":[{"id":"box","size":[1,1,1],"mass":5}]},"spec":{"a":[[0,"launch",{}],[10,"pose",{"tilt":[10,0]}]]},"bodies":{},"variant":"studio","off":[]}"#)).unwrap();
+		assert_eq!(out.get("names").unwrap().to_json(), r#"["launch","mass","tilt","body"]"#);
+		let lines = out.get("lines").and_then(Value::as_arr).unwrap();
+		assert_eq!(lines.len(), 4);
+		assert!(lines[1].as_str().unwrap().starts_with("detail of mass (said once): mass: its kilograms. Held,"), "{}", lines[1].to_json());
+		// base has neither tilt nor body: those parts are not told
+		let base = plain("told.manualParts", &json(r#"{"scene":{"characters":[{"id":"a","scale":1.2}]},"spec":{"a":[[10,"pose",{"tilt":[10,0]}]]},"variant":"base"}"#)).unwrap();
+		assert_eq!(base.get("names").unwrap().to_json(), "[]");
+	}
+
+	#[test]
+	fn fields_and_shaped_ids() {
+		let f = plain("told.fieldsOf", &json(r#"{"words":true,"reported":null,"text":"Done.\nMissing: fingers\nInstall: no"}"#)).unwrap();
+		assert_eq!(f.to_json(), r#"{"missing":"fingers","install":false,"fields":{"via":"text","given":["missing","install"]}}"#);
+		let f = plain("told.fieldsOf", &json(r#"{"words":false,"text":"Missing: none"}"#)).unwrap();
+		assert_eq!(f.to_json(), r#"{"missing":"none"}"#);
+		let ids = plain("told.shapedIds", &json(r#"{"shapes":{"a":{"h":1,"parts":[{}]},"b":null,"c":{"h":1,"parts":[]}}}"#)).unwrap();
+		assert_eq!(ids.to_json(), r#"{"ids":["a"]}"#);
+		assert_eq!(plain("told.variants", &Value::Null).unwrap().to_json(), r#"{"variants":["base","lean","patch","reach","noassist","repeat","kept","tilt","studio"]}"#);
+	}
+	#[test]
+	fn clip_of_a_spec() {
+		let out = plain("told.clip", &json(r#"{"spec":{"demo":"walk","a":[[0,"walk",{"to":[0,1]}]]},"scene":{"frames":24,"characters":[{"id":"a","at":[0,0],"heading":0}],"props":[]}}"#)).unwrap();
+		let clip = out.get("clip").unwrap();
+		assert_eq!(clip.get("demo").and_then(Value::as_str), Some("walk"));
+		assert_eq!(clip.get("frameCount").and_then(Value::as_f64), Some(24.0));
+		let pos = clip.get("characters").and_then(Value::as_arr).unwrap()[0].get("pos").and_then(Value::as_arr).unwrap();
+		assert_eq!(pos.len(), 24 * 17 * 3);
+		let err = plain("told.clip", &json(r#"{"spec":{"a":[[0,"fly",{}]]},"scene":{"frames":24,"characters":[{"id":"a","at":[0,0],"heading":0}]}}"#)).unwrap_err();
+		assert_eq!(err.message, "engine-simple: unknown verb \"fly\"");
+	}
+	#[test]
+	fn manual_part_alone() {
+		let part = |p: &str| plain("told.manualPart", &json(p)).unwrap().to_json();
+		assert_eq!(part(r#"{"name":"tilt","variant":"base"}"#), r#"{"text":null}"#);
+		assert_eq!(part(r#"{"name":"body","variant":"studio","off":["body"]}"#), r#"{"text":null}"#);
+		assert!(part(r#"{"name":"mass","variant":"base"}"#).starts_with(r#"{"text":"mass: its kilograms. Held,"#));
 	}
 }

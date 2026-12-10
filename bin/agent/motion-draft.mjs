@@ -11,7 +11,7 @@
 // props the Studio lacks are made as stand-ins then, ahead of the draft, and the agent is not told. The first compile
 // that goes through takes each as its own when it is still the box of that compile at its place; another one, not
 // changed meanwhile, is removed and made again from the compile, so the draft the agent is answered is the compile's.
-// A scene the writer placed before any spec (pi/placed.mjs) makes the draft too, from that scene with its bodies standing;
+// A scene the writer placed before any spec (the motion tool's placed answer, cc-told pi/placed.rs) makes the draft too, from that scene with its bodies standing;
 // a later compile updates the draft (follow). Each compile's facts (motion-facts.mjs) go to onFacts.
 //   draftOf(options)  -> { onScene, onCompiled, plan(props, standInOf), failed(error) }
 import { boxesOf, contactLines, floorCells, rememberBoxes, sideLines, usedText } from "./motion-fit.mjs";

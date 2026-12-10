@@ -9,7 +9,7 @@ import { encodeRawTrack, decodeRawTrack } from "../../src/kernel/raw-track.js";
 import { placedTake } from "../../src/kernel/motion-kernel.js";
 import { skeletonFor } from "../fixtures/rig-pose.mjs";
 import { fk } from "../fixtures/rig-pose.mjs";
-import { JOINTS, JOINT_COUNT } from "../../src/lowvis/rig17.js";
+import { JOINTS, JOINT_COUNT } from "./rig-math.mjs";
 
 const clip = JSON.parse(readFileSync(new URL("../../public/lowvis/clips/simple/sit.json", import.meta.url), "utf8"));
 const sk = skeletonFor(TRACK_RIG);

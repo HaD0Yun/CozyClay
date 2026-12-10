@@ -5,7 +5,7 @@
 //   propParts(parts, { size, own, yaw }) -> { centre, base } | null: the parts of a prop, or null when its box is its shape
 // A part: { name, at: [x, y, z] its centre, size: [w, h, d] along its own axes, turn?: [x, y, z] degrees (the Studio's
 // XYZ order) }, in metres. An object's measured parts are in its own frame (base pivot, its turn and none of its scale);
-// a prop's are in the prop's own frame from its box centre (as an {on, at} place on it, engine-simple/parts.js).
+// a prop's are in the prop's own frame from its box centre (as an {on, at} place on it, cc-motion m/parts.rs).
 import { moduleOf, studio } from "../../kernel/lowvis-studio.js";
 
 const parts = moduleOf("lowvis.parts");
@@ -14,7 +14,7 @@ const parts = moduleOf("lowvis.parts");
 export const MAX_PARTS = studio("lowvis.studioTables").maxParts;
 
 /** The parts merged down to at most max (MAX_PARTS): a merged part is the box around both along the frame's axes, its
- *  name the names joined by "+" (engine-simple/parts.js answers to each), the first NAMES of them when it has more
+ *  name the names joined by "+" (cc-motion m/parts.rs answers to each), the first NAMES of them when it has more
  *  ("+<n> more" after them). More than SEEDS parts: the SEEDS largest each take the smaller ones whose box grows theirs
  *  least, before the pairs are merged (the pairs alone would take the cube of the count). Rounded to the millimetre and
  *  0.1 degree. */

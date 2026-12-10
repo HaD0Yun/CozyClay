@@ -65,7 +65,7 @@ pub fn serialized(clip: &Clip, stats: &JsVal) -> JsVal {
 		obj(o)
 	}).collect())));
 	f.push(("props".into(), arr(clip.props.iter().map(|p| {
-		let mut o = vec![("id", s(p.id.clone())), ("size", nums(&p.size))];
+		let mut o = vec![("id", s(p.id.clone())), ("size", p.size_given.clone().unwrap_or_else(|| nums(&p.size)))];
 		if let Some(sh) = &p.shape {
 			if !sh.is_empty() {
 				o.push(("shape", s(sh.clone())));
@@ -198,20 +198,10 @@ pub fn validate_clip(clip: &JsVal) -> (bool, Vec<String>, f64) {
 	(errors.is_empty(), errors, stretch)
 }
 
-// ---- where an engine refusal is thrown: the JS file and line of its `new Error` template ----
+// ---- which engine module an engine refusal comes from: the module of the template its words match ----
 
-const SOURCES: [(&str, &str); 10] = [
-	("engine-simple/body-parts.js", include_str!("../../../../../../src/lowvis/engine-simple/body-parts.js")),
-	("engine-simple/floor-place.js", include_str!("../../../../../../src/lowvis/engine-simple/floor-place.js")),
-	("engine-simple/hand-touch.js", include_str!("../../../../../../src/lowvis/engine-simple/hand-touch.js")),
-	("engine-simple/line.js", include_str!("../../../../../../src/lowvis/engine-simple/line.js")),
-	("engine-simple/own-body.js", include_str!("../../../../../../src/lowvis/engine-simple/own-body.js")),
-	("engine-simple/parts.js", include_str!("../../../../../../src/lowvis/engine-simple/parts.js")),
-	("engine-simple/ride.js", include_str!("../../../../../../src/lowvis/engine-simple/ride.js")),
-	("engine-simple/share.js", include_str!("../../../../../../src/lowvis/engine-simple/share.js")),
-	("engine-simple/spec-layers.js", include_str!("../../../../../../src/lowvis/engine-simple/spec-layers.js")),
-	("engine-simple/take.js", include_str!("../../../../../../src/lowvis/engine-simple/take.js")),
-];
+/// The refusal templates by module (refusals.txt): the source lines that built the JS engine's refusals, kept as data.
+const REFUSALS: &str = include_str!("refusals.txt");
 /// A template literal's pieces: text, or None for a `${...}`.
 fn template_at(line: &str, start: usize) -> Option<Vec<Option<String>>> {
 	let c: Vec<char> = line[start..].chars().collect();
@@ -286,15 +276,14 @@ fn templates() -> &'static Vec<(String, Vec<Option<String>>)> {
 	static T: std::sync::OnceLock<Vec<(String, Vec<Option<String>>)>> = std::sync::OnceLock::new();
 	T.get_or_init(|| {
 		let mut out = Vec::new();
-		for (file, src) in SOURCES {
-			for (k, line) in src.split('\n').enumerate() {
-				let mut from = 0;
-				while let Some(i) = line[from..].find("new Error(`").map(|x| x + from) {
-					if let Some(t) = template_at(line, i + "new Error(`".len()) {
-						out.push((format!("src/lowvis/{file}:{}", k + 1), t));
-					}
-					from = i + 1;
+		for row in REFUSALS.lines().filter(|l| !l.starts_with('#')) {
+			let Some((module, line)) = row.split_once('\t') else { continue };
+			let mut from = 0;
+			while let Some(i) = line[from..].find("new Error(`").map(|x| x + from) {
+				if let Some(t) = template_at(line, i + "new Error(`".len()) {
+					out.push((module.to_string(), t));
 				}
+				from = i + 1;
 			}
 		}
 		out
@@ -310,8 +299,8 @@ fn glob(msg: &[char], pieces: &[Option<String>]) -> bool {
 		Some(None) => (0..=msg.len()).any(|k| glob(&msg[k..], &pieces[1..])),
 	}
 }
-/// Where the JS throws an engine refusal of these words: `src/lowvis/<file>:<line>` of the template it matches with the
-/// most literal text, or None.
+/// The engine module an engine refusal of these words comes from (as "spec-layers"): the module of the template it
+/// matches with the most literal text, or None. The offender search tries first the actions whose verb that name holds.
 pub fn where_of(message: &str) -> Option<String> {
 	let msg: Vec<char> = message.chars().collect();
 	let mut best: Option<(usize, String)> = None;

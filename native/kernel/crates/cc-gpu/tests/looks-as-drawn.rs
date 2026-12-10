@@ -1,5 +1,5 @@
 //! The figure looks (looks.rs, look_*.rs) as the JS tests of the JS looks checked them, now that those are gone:
-//! - test/lowvis/verify-look-solids.mjs: drawn-solids.js (the solids the inside measure reads) is the block and cube
+//! - test/lowvis/verify-look-solids.mjs: cc-body/data/drawn-solids.txt (the solids the inside measure reads) is the block and cube
 //!   looks' solids as drawn, number for number; `CC_WRITE_DRAWN_SOLIDS=1` writes it again from the looks
 //! - test/lowvis/verify-look-slab.mjs: the slab look standing, sitting, turned, with and without arms, one box
 //! - test/lowvis/verify-look-body.mjs part 3: the cube look's drawn height at its body, and every look's drawn
@@ -13,7 +13,7 @@ use cc_doc::json::{self, Value};
 use cc_gpu::look_solids::{solid_of, Solid};
 use cc_gpu::looks::{self, color_style, q_mul, q_rotate, rig17, Kind, Look, Q, V3, JOINT_COUNT};
 
-const DRAWN_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../src/lowvis/looks/drawn-solids.js");
+const DRAWN_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../cc-body/data/drawn-solids.txt");
 const FIGURE_JS: &str = include_str!("../../../../../src/lowvis/studio/figure.js");
 const SIT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/lowvis/clips/simple/sit.json");
 
@@ -133,7 +133,7 @@ fn drawn_solids() -> Vec<(String, Vec<(usize, Vec<V3>, Vec<Vec<usize>>)>)> {
 fn write_drawn_solids(looks: &[(&str, Vec<Solid>)]) {
 	let num = |x: f64| if x == 0.0 && x.is_sign_negative() { "-0".to_string() } else { json::fmt_number(x) };
 	let list = |items: Vec<String>| format!("[{}]", items.join(","));
-	let mut out = String::from("// Written by native/kernel/crates/cc-gpu/tests/looks-as-drawn.rs (CC_WRITE_DRAWN_SOLIDS=1) from the looks as drawn\n// (look_solids.rs solids_of): per look, each solid's rig joint, corners (metres from the joint at rest) and triangles\n// (corner indices). solids.js reads it.\nexport const DRAWN = {\n");
+	let mut out = String::from("// Written by native/kernel/crates/cc-gpu/tests/looks-as-drawn.rs (CC_WRITE_DRAWN_SOLIDS=1) from the looks as drawn\n// (look_solids.rs solids_of): per look, each solid's rig joint, corners (metres from the joint at rest) and triangles\n// (corner indices). cc-told reads it (pi/inside.rs, studio/carried.rs).\nexport const DRAWN = {\n");
 	for (look, solids) in looks {
 		out.push_str(&format!("\t{look}: [\n"));
 		for s in solids {

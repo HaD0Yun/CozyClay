@@ -15,9 +15,8 @@
 //   attached object as attached.
 // Every scene here is made up for this test.
 import assert from "node:assert/strict";
-import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
-import { serializeClip } from "../../src/lowvis/clip.js";
-import { qMul, qRotate } from "../../src/lowvis/rig17.js";
+import { clipOf } from "./kernel-clip.mjs";
+import { qMul, qRotate } from "./rig-math.mjs";
 import { studioScene, POINT } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
 import { ATTACH_BONE_OF, STILL } from "../../src/kernel/lowvis-kernel.js";
@@ -82,7 +81,7 @@ async function installCase(s) {
 		props: [...studio.props.map(p => ({ ...p, moves: true })), { id: "cig", size: [0.0078, 0.0078, 0.084], at: [0.2 * s, 0.85 * s, 0.25 * s], moves: true }, { id: "lighter", size: [0.025, 0.075, 0.013], at: [1, 0.4, 0.5], moves: true }, { id: "table", size: [0.5, 0.36, 0.5], at: [1, 0.18, 0.5] }] };
 	const spec = { a: [[0, "hold", { prop: "cig", hand: "R" }], [12, "walk", { to: [0, 1.5] }], [60, "pose", { R: [0.1, 0.45, 0.35], over: 18 }]],
 		Tip_smoke: [[0, "ride", { on: "cig", at: [0, 0, 0.042] }]], Exhale: [[0, "ride", { joint: "Head", of: "a", at: [0, -0.06, 0.11] }]], lighter: [[30, "move", { to: [1, 0.6, 0.8], over: 20 }]] };
-	const clip = JSON.parse(serializeClip(buildClip(structuredClone({ demo: "x", ...spec }), scene).clip));
+	const clip = clipOf(structuredClone({ demo: "x", ...spec }), scene);
 	const steps = [], raws = {};
 	let n = 0;
 	const run = async (action, args) => {
@@ -128,7 +127,7 @@ for (const r of report) console.log(`ok scale ${r.s}: ${r.prop} on ${r.bone}: wo
 {
 	const ids = { characters: { a: "a" }, props: { cap: { id: "cap-1", x: 0, y: 0, z: 0, rot: 0, attach: { characterId: "a", bone: "head" } } }, switch: [] };
 	const scene = { frames: 48, characters: [{ id: "a", at: [0, 0], heading: 0 }], props: [{ id: "cap", size: [0.2, 0.1, 0.2], at: [1, 0.05, 1], moves: true }] };
-	const clip = JSON.parse(serializeClip(buildClip({ demo: "x", cap: [[10, "move", { to: [1, 0.05, 2], over: 20 }]], a: [] }, scene).clip));
+	const clip = clipOf({ demo: "x", cap: [[10, "move", { to: [1, 0.05, 2], over: 20 }]], a: [] }, scene);
 	const steps = [];
 	const out = await installClip(clip, async (action, args) => { steps.push(action); return { affectedIds: [args.objectId ?? "x"] }; }, { existing: ids, turn: true });
 	assert.equal(out.ok, true);
@@ -160,7 +159,7 @@ for (const r of report) console.log(`ok scale ${r.s}: ${r.prop} on ${r.bone}: wo
 	// the cigarette put on a table: it and the smoke on its tip come off the hand, get their place and whole turn in the world and a track; the exhale stays on the head
 	const scene = { frames: F, characters: [{ id: "a", at: [0, 0], heading: 0 }], props: [{ id: "Tip_smoke", size: [POINT, POINT, POINT], at: [0.3, 1, 0.3], moves: true }, { id: "Exhale", size: [POINT, POINT, POINT], at: [0, 1.6, 0.1], moves: true }, { id: "cig", size: [0.0078, 0.0078, 0.084], at: [0.2, 0.85, 0.25], moves: true }, { id: "table", size: [0.5, 0.7, 0.5], at: [0, 0.35, 0.75] }] };
 	const spec = { demo: "x", a: [[0, "hold", { prop: "cig", hand: "R" }], [30, "place", { prop: "cig", at: [0, 0.704, 0.6], over: 30 }]], Tip_smoke: [[0, "ride", { on: "cig", at: [0, 0, 0.042] }]], Exhale: [[0, "ride", { joint: "Head", of: "a", at: [0, -0.06, 0.11] }]] };
-	const clip = JSON.parse(serializeClip(buildClip(spec, scene).clip)), down = await rerun(clip), smoke = clip.props.find(p => p.id === "Tip_smoke");
+	const clip = clipOf(spec, scene), down = await rerun(clip), smoke = clip.props.find(p => p.id === "Tip_smoke");
 	assert.deepEqual(down.steps.filter(([a]) => a === "object.detach").map(([, args]) => args.objectId), ["effect", cigRow.id], "the smoke and the cigarette come off the hand");
 	assert.deepEqual(down.out.moving.sort(), ["effect", cigRow.id].sort());
 	assert.deepEqual(down.out.attached.map(a => `${a.id}:${a.bone}`), ["effect-2:head"]);
@@ -174,7 +173,7 @@ for (const r of report) console.log(`ok scale ${r.s}: ${r.prop} on ${r.bone}: wo
 {
 	const { scene: studio, ids } = studioScene({ characters: DESCRIBE.characters, objects: DESCRIBE.objects.slice(3, 6) }, { turn: true, kinds: true });
 	const scene = { frames: 48, characters: [{ id: "a", at: [0, 0], heading: 0 }], props: studio.props.map(p => ({ ...p, moves: true })) };
-	const clip = JSON.parse(serializeClip(buildClip({ demo: "x", a: [[5, "walk", { to: [0, 1] }]], Kit: [[0, "ride", { joint: "RightHand", of: "a", at: [0, 0, 0] }]] }, scene).clip));
+	const clip = clipOf({ demo: "x", a: [[5, "walk", { to: [0, 1] }]], Kit: [[0, "ride", { joint: "RightHand", of: "a", at: [0, 0, 0] }]] }, scene);
 	const out = await installClip(clip, async (action, args) => ({ affectedIds: [args.objectId ?? "x"] }), { existing: ids, turn: true });
 	assert.deepEqual([out.moving, out.attached], [["empty"], undefined], "the group rides the hand on a track");
 	console.log("ok a group carried by one bone keeps its track");

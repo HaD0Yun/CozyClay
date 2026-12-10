@@ -10,9 +10,8 @@
 //  (the viewer's block figure at a clip body's scale: native/kernel/crates/cc-gpu/tests/looks-as-drawn.rs)
 import "./block-figure.mjs"; // the block figure's numbers (figure.js: the launch names the look)
 import assert from "node:assert/strict";
-import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
-import { serializeClip } from "../../src/lowvis/clip.js";
-import { JOINTS, JOINT_COUNT, REST } from "../../src/lowvis/rig17.js";
+import { clipOf as kernelClip } from "./kernel-clip.mjs";
+import { JOINTS, JOINT_COUNT, REST } from "./rig-math.mjs";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
 import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
@@ -33,7 +32,7 @@ const errorOf = run => { try { run(); return null; } catch (error) { return erro
 // a clip of the engine: c1 at scale 0.5 in a tint, n as the engine makes a body with nothing said
 const SCENE = { frames: 72, characters: [{ id: "c1", at: [0, 0], heading: 0, scale: 0.5, tint: "#112233" }, { id: "n", at: [1.5, 0.5], heading: 90 }], props: [] };
 const SPEC = { demo: "x", c1: [[0, "walk", { to: [0.4, 0.9] }], [48, "pose", { R: [-0.1, 0.2, 0.15] }]], n: [[0, "idle"], [10, "turn", { heading: 0 }]] };
-const clipOf = scene => JSON.parse(serializeClip(buildClip(structuredClone(SPEC), scene).clip));
+const clipOf = scene => kernelClip(SPEC, scene);
 const CLIP = clipOf(SCENE), PLAIN_CLIP = clipOf({ ...SCENE, characters: SCENE.characters.map(({ scale: _s, tint: _t, ...c }) => c) });
 /** The worst distance (m) between the 17 joints of clip character c and the frames of a take's out (takeOut). */
 function worstOff(out, c, F) {

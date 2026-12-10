@@ -3,7 +3,7 @@
 // and where that body's hips are from it, and the floor region each body crosses; every value computed again here from
 // the clip by this test's own arithmetic. Bodies stand in the rest pose (hands at x = +-0.71..0.9 m, 1.44 m high).
 import assert from "node:assert/strict";
-import { fk, qAxisAngle, qRotate } from "../../src/lowvis/rig17.js";
+import { fk, qAxisAngle, qRotate } from "./rig-math.mjs";
 import { contactsOf } from "../../src/lowvis/studio/contacts.js";
 import { sideLine, sidesOf, travelsOf } from "../../bin/agent/motion-sides.mjs";
 import { contactLines, rememberBoxes, sideLines, usedText } from "../../bin/agent/motion-fit.mjs";

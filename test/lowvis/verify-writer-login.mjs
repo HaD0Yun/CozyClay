@@ -20,6 +20,7 @@ const { turnMotionDoor } = await import("../../bin/agent/motion-door.mjs");
 const { NO_MOTION_PARAGRAPH } = await import("../../bin/agent/studio-prompt-lowvis.mjs");
 const { studioSystemPrompt } = await import("../../bin/agent/studio-motion-reference.mjs");
 const { runScene } = await import("../../src/lowvis/pi/harness.mjs");
+const { closeKernel, kernelTool } = await import("./kernel-clip.mjs");
 
 // a provider in the proxy's place: its model list, and a scripted writer (a motion call, then a report)
 const sse = (res, events) => { res.writeHead(200, { "content-type": "text/event-stream" }); res.end(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join("")); };
@@ -58,7 +59,7 @@ const recording = seen => ({
 	runScene: async options => { seen.push(options); return { wallMs: 0, compiles: 0, report: "Done.\nMissing: none", missing: "none", final: null }; },
 	readClip: () => null, installClip: async () => ({ ok: true }),
 });
-const run = (env, writer, outDir) => runScene({ name: "writer-login", request: "c1 waves.", variant: "studio", model: "claude-opus-5-5", effort: "medium", env, outDir, ...(writer ? { writer } : {}) });
+const run = (env, writer, outDir) => runScene({ name: "writer-login", request: "c1 waves.", variant: "studio", model: "claude-opus-5-5", effort: "medium", env, outDir, compileTool: kernelTool(), ...(writer ? { writer } : {}) });
 const writerOf = route => ({ models: route.models, model: route.piModel, provider: route.provider, via: route.via, secrets: route.secrets });
 
 const offered = await provider(["claude-opus-5-5", "claude-fable-5-1"]), lacking = await provider(["claude-fable-5-1"]);
@@ -136,4 +137,4 @@ try {
 		assert.ok(!JSON.stringify(viaSignIn).includes("stored-key"), "the record holds no key");
 		console.log(`PASS the writer's requests through the sign-in are the bytes of the environment's (${envRequests.map(r => r.body.length).join(", ")} bytes), with the stored key`);
 	}
-} finally { offered.server.close(); lacking.server.close(); }
+} finally { offered.server.close(); lacking.server.close(); await closeKernel(); }

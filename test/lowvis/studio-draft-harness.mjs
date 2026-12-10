@@ -7,8 +7,7 @@ import { createMotionDoor } from "../../bin/agent/motion-door.mjs";
 import { turnFitView } from "../../bin/agent/motion-fit.mjs";
 import { runMotion } from "../../bin/agent/motion-run.mjs";
 import { sculptMethod } from "../../src/commands/object-sculpt.js";
-import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
-import { serializeClip } from "../../src/lowvis/clip.js";
+import { clipOf } from "./kernel-clip.mjs";
 import { addStandIn, installClip, standInOf } from "../../src/lowvis/studio/install.js";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { boxesOf, objectTops } from "./drawn-measures.mjs";
@@ -71,8 +70,8 @@ function withMovers(scene, spec) {
 }
 /** One compile of the writer: { scene (as the compile tool keeps it), spec, clip (the engine's, as JSON) }. */
 export function written(scene, spec) {
-	const def = withMovers(structuredClone(scene), spec), built = buildClip(structuredClone({ demo: "x", ...spec }), structuredClone(def));
-	return { scene: def, spec, clip: JSON.parse(serializeClip(built.clip)) };
+	const def = withMovers(structuredClone(scene), spec), clip = clipOf({ demo: "x", ...spec }, def);
+	return { scene: def, spec, clip };
 }
 
 /** A box part [w, h, d] with its underside centre at [x, y, z]; a recipe of parts. */

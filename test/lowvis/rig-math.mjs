@@ -1,10 +1,11 @@
-// The low-vis figure: 17 joints. Everything here is in METRES, Y up, the figure at rest stands at the origin
-// facing +Z with +X on its left (the motion3 convention). No three.js: this runs in Node and in the browser.
+// Test fixtures only: the low-vis figure's 17 joints read from src/lowvis/rig17.json (the file the kernel reads,
+// cc-motion rig.rs) and the quaternion arithmetic the tests use to make clips of their own. Metres, Y up, the figure at
+// rest stands at the origin facing +Z with +X on its left. No product code imports this file.
 //
 // Clip convention (clip.js): a joint's world quaternion is its rotation FROM REST. At rest every joint has the
 // identity quaternion, whatever the source rig's bone axes are. So a body part drawn at rest follows its joint by
 // p_world = pos[j] + rotate(quat[j], p_rest - REST[j]).
-import rig from "./rig17.json" with { type: "json" };
+import rig from "../../src/lowvis/rig17.json" with { type: "json" };
 
 const CM = 0.01;
 
@@ -22,10 +23,6 @@ export const TIPS = Object.freeze(Object.fromEntries(Object.entries(rig.tips).ma
 export const OFFSET = Object.freeze(REST.map((p, j) => Object.freeze(PARENT[j] < 0 ? p.slice() : p.map((v, k) => v - REST[PARENT[j]][k]))));
 /** Ankle joint height over the sole at rest (m). */
 export const ANKLE_HEIGHT = REST[INDEX.LeftFoot][1];
-/** The source rig's rest world quaternion per joint [x,y,z,w] (Mixamo bone axes); only motion3 interop needs it. */
-export const SOURCE_REST_QUAT = Object.freeze(rig.bones.map(b => Object.freeze(b.worldQuat.slice())));
-/** The rig JSON in x-bot-tpose.json's shape (centimetres), for motion3's registerRig. */
-export const RIG17_JSON = rig;
 
 export const qIdentity = () => [0, 0, 0, 1];
 export const qConj = q => [-q[0], -q[1], -q[2], q[3]];

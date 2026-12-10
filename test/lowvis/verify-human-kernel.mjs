@@ -3,7 +3,7 @@
 // box-headless.mjs --form human): the motion an eval asks is answered by the kernel (`answer`, crate cc-told), with a
 // hand-written spec in place of the writer's model session, and installed into the kernel's document by the kernel. The
 // installed document equals the fixture the base's install made (native/kernel/fixtures-human) up to ids and takeIds; the
-// eval's answer is the kernel's; the writer's tool is the kernel's (`compile.*`, the same answers as the JS tool); a
+// eval's answer is the kernel's; the writer's tool is the kernel's (`compile.*`); a
 // headless turn with a scripted model writes the document, a video and the logs a harness reads, with no browser.
 // Needs the release build of native/kernel and ffmpeg / ffprobe, as test/lowvis/verify-box-kernel.mjs; without them only
 // the spec check runs and the file says which checks did not run (COZYCLAY_KERNEL_TEST=required makes that a failure).
@@ -39,11 +39,10 @@ if (missing.length) {
 }
 
 // A motion writer that writes the fixture's hand-written spec (runMotion's deps.runScene): the same engine, the same
-// install, the writer's model left out. Its scene is the one the flow tells the writer, with the fixture's ids put on it.
-const { buildClip } = await import("../../src/lowvis/engine-simple/engine.js");
-const { withFigure } = await import("../../src/lowvis/engine-simple/parts.js");
-const { serializeClip } = await import("../../src/lowvis/clip.js");
-const { lookBody } = await import("../../src/lowvis/studio/figure.js");
+// install, the writer's model left out. Its scene is the one the flow tells the writer, with the fixture's ids put on it;
+// its clip is the kernel's motion tool's (compile.*, the cube look as the Studio's).
+const { kernelCompileTool: handTool } = await import("../../bin/agent/human-kernel-motion.mjs");
+let handKernel = null;
 const handWriter = (name, { seen = [], edit = null } = {}) => {
 	const fixture = JSON.parse(readFileSync(join(FIX, `${name}.motion.json`), "utf8")), dir = mkdtempSync(join(tmpdir(), "human-writer-"));
 	const deps = async () => ({
@@ -53,10 +52,11 @@ const handWriter = (name, { seen = [], edit = null } = {}) => {
 			const ids = new Map(fixture.scene.characters.map((c, i) => [c.id, studio.characters[i]?.id ?? c.id]));
 			const swap = text => [...ids].reduce((t, [a, b]) => t.replaceAll(`"${a}"`, `"${b}"`), text);
 			const scene = JSON.parse(swap(JSON.stringify(fixture.scene))), written = JSON.parse(swap(JSON.stringify(fixture.spec))), spec = edit ? edit(written, seen.length) : written;
-			const figured = withFigure(structuredClone(scene), spec, "cube"), world = { ...figured, characters: figured.characters.map(c => ({ ...c, scale: (c.scale ?? 1) * lookBody("cube") })) };
-			const clip = buildClip(structuredClone({ ...spec, demo: run }), world).clip, file = join(dir, `${run}.json`);
-			writeFileSync(file, serializeClip(clip));
-			return { final: { clip: file, scene, spec, frames: clip.frameCount }, report: "Made: the hand-written motion.\nMissing: none", missing: "none", wallMs: 5, compiles: 1, finished: true, calls: { shots: [{ n: 1, status: "ok" }] } };
+			const tool = await handTool(handKernel ??= startKernel())({ name: run, outDir: join(dir, run), clipFile: join(dir, `${run}.json`), variant: "studio", figure: "cube" });
+			const r = await tool.call({ scene, spec });
+			await tool.close();
+			assert.equal(r.status, "ok", r.error);
+			return { final: { clip: tool.clipFile, scene, spec, frames: tool.state.last.frames }, report: "Made: the hand-written motion.\nMissing: none", missing: "none", wallMs: 5, compiles: 1, finished: true, calls: { shots: [{ n: 1, status: "ok" }] } };
 		},
 	});
 	return { deps, dir };
@@ -155,47 +155,36 @@ for (const { name, script, set } of [
 }
 console.log("PASS the install from the kernel's document equals the base install's fixture (h02, h03, h04) up to ids; the answers are the kernel's; undo takes the motion back");
 
-// --- the writer's tool is the kernel's: its answers are the JS tool's (src/lowvis/pi/compile-tool.mjs) ---
+// --- the writer's tool is the kernel's (compile.*): its answers, and a whole writer's session with it ---
 {
 	const { kernelCompileTool } = await import("../../bin/agent/human-kernel-motion.mjs");
-	const { createCompileTool } = await import("../../src/lowvis/pi/compile-tool.mjs");
 	const kernel = startKernel(), fixture = JSON.parse(readFileSync(join(FIX, "h02-walk.motion.json"), "utf8")), dir = mkdtempSync(join(tmpdir(), "human-tool-"));
-	const options = side => ({ name: "tool-check", outDir: join(dir, side), variant: "studio", off: [], bodies: {}, figure: "cube", kept: null, shapes: null, partsSaid: [] });
-	const js = createCompileTool(options("js")), rs = await kernelCompileTool(kernel)(options("kernel"));
-	const mask = text => text.replace(/^(motion \d+: compiled, .*?, build )[0-9.]+( ms)/, "$1#$2");
-	for (const args of [{ scene: fixture.scene, spec: fixture.spec }, { spec: { nobody: [[0, "walk", {}]] } }]) {
-		const a = js.call(args), b = await rs.call(args);
-		assert.equal(mask(b.text), mask(a.text), "the kernel's tool answers the JS tool's text");
-		assert.equal(b.status, a.status);
-		assert.deepEqual(b.images.map(i => i.mimeType), a.images.map(i => i.mimeType));
-	}
+	const rs = await kernelCompileTool(kernel)({ name: "tool-check", outDir: join(dir, "kernel"), variant: "studio", off: [], bodies: {}, figure: "cube", kept: null, shapes: null, partsSaid: [] });
+	const ok = await rs.call({ scene: fixture.scene, spec: fixture.spec }), refused = await rs.call({ spec: { nobody: [[0, "walk", {}]] } });
+	assert.equal(ok.status, "ok", ok.error);
+	assert.match(ok.text, /^motion 1: compiled, /);
+	assert.ok(ok.images.length > 0 && ok.images.every(i => i.mimeType === "image/png" || i.mimeType === "image/jpeg"), "the sheets come with the answer");
+	assert.equal(refused.status, "rejected", "a spec of an id the scene has not is refused");
 	assert.equal(rs.state.calls, 2);
-	assert.equal(rs.state.last.frames, js.state.last.frames);
+	assert.equal(rs.state.last.frames, fixture.scene.frames);
 	await rs.close();
-	// a whole writer's session (a scripted model behind a local proxy) with the kernel's tool: the record is the JS tool's
+	// a whole writer's session (a scripted model behind a local proxy) with the kernel's tool
 	const { runScene } = await import("../../src/lowvis/pi/harness.mjs");
 	const { MODEL, REPORT, fakeWriterProxy } = await import("./fake-writer-proxy.mjs");
 	const keys = ["CLIPROXY_BASE_URL", "CLIPROXY_API_KEY"], saved = Object.fromEntries(keys.map(k => [k, process.env[k]]));
 	const scene = { frames: 96, characters: [{ id: "a", at: [0, 0], heading: 0 }], props: [{ id: "crate", size: [0.5, 0.4, 0.4], at: [1.5, 0.2, 2], turn: 30 }] };
 	const spec = { a: [[0, "idle"], [10, "walk", { to: [1.2, 1.5] }], [60, "turn", { heading: 90 }]] };
-	const session = async (side, compileTool) => {
-		const proxy = await fakeWriterProxy([{ scene }, { spec }, { edit: { a: [[60, "turn", { heading: 45 }]] }, report: REPORT }]);
-		Object.assign(process.env, proxy.env);
-		const run = await runScene({ name: "tool-run", request: "a walks to the crate.", model: MODEL, effort: "medium", variant: "studio", env: proxy.env, outDir: join(dir, `run-${side}`), ...(compileTool ? { compileTool } : {}) });
-		await proxy.close();
-		return run;
-	};
-	const [a, b] = [await session("js", null), await session("kernel", kernelCompileTool(kernel))];
+	const proxy = await fakeWriterProxy([{ scene }, { spec }, { edit: { a: [[60, "turn", { heading: 45 }]] }, report: REPORT }]);
+	Object.assign(process.env, proxy.env);
+	const b = await runScene({ name: "tool-run", request: "a walks to the crate.", model: MODEL, effort: "medium", variant: "studio", env: proxy.env, outDir: join(dir, "run-kernel"), compileTool: kernelCompileTool(kernel) });
+	await proxy.close();
 	for (const k of keys) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
 	assert.equal(b.infraError, null, JSON.stringify(b.infraError));
-	assert.deepEqual([b.modelCalls, b.shots, b.compiles, b.finished, b.report, b.final.frames], [a.modelCalls, a.shots, a.compiles, a.finished, a.report, a.final.frames]);
-	assert.deepEqual(b.calls.shots.map(s => mask(s.text)), a.calls.shots.map(s => mask(s.text)), "each call's answer, as the writer read it");
-	assert.deepEqual(b.final.checks, a.final.checks);
-	const clipText = file => readFileSync(file, "utf8").replace(/"buildMs":[0-9.e+-]+/, '"buildMs":0');
-	assert.equal(clipText(b.final.clip), clipText(a.final.clip), "the clip file, its wall time aside");
+	assert.deepEqual([b.modelCalls, b.shots, b.compiles, b.finished, b.report, b.final.frames], [3, 3, 2, true, REPORT, 96]);
+	assert.ok(JSON.parse(readFileSync(b.final.clip, "utf8")).frameCount === 96, "the clip file of the last compile");
 	await kernel.close();
 	rmSync(dir, { recursive: true, force: true });
-	console.log("PASS the writer's tool answered by the kernel gives the JS tool's answers, call by call and over a whole session");
+	console.log("PASS the writer's tool answered by the kernel, call by call and over a whole session");
 }
 
 // --- a motion that is not made: answered not installed with the reason, no record written ---
@@ -362,3 +351,4 @@ console.log("PASS the install from the kernel's document equals the base install
 	rmSync(writer.dir, { recursive: true, force: true });
 	console.log("PASS a headless human turn with a scripted model: no browser; the document with the installed take, a kernel-drawn video, the kernel's answers logged as the step log reads them");
 }
+await handKernel?.close();

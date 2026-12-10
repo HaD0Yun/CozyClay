@@ -13,11 +13,17 @@ import { join } from "node:path";
 import { scriptedProvider, wireBlocks } from "./writer-wire.mjs";
 import { writerRoute } from "../../bin/agent/motion-writer.mjs";
 import { runScene } from "../../src/lowvis/pi/harness.mjs";
-import { DEMOS } from "../../src/lowvis/demos.js";
-import push from "../../src/lowvis/engine-simple/demos/push.js";
+import { closeKernel, kernelTool } from "./kernel-clip.mjs";
 
 const DROPPED = "[the sheet images of this call are no longer shown: only the latest call's images are kept]";
-const { beats: _beats, ...scene } = DEMOS.push;
+// a crate pushed 2 m across the floor (the scene and spec of the JS engine's push demo, kept here as a fixture)
+const scene = { frames: 336, characters: [{ id: "a", at: [0, 0], heading: 0 }], props: [{ id: "crate", size: [0.8, 0.8, 0.8], at: [0, 0.4, 2.0], moves: true }] };
+const push = { a: [
+	[0, "walk", { to: [0, 0.95] }], [48, "push", { to: [0, 0.95] }], [50, "pose", { hands: { prop: "crate", face: true, y: 0.7 }, look: "crate", over: 20 }],
+	[84, "pose", { hip: [0, -0.03, 0.07], over: 9, ease: "out" }], [96, "pose", { hip: [0, 0, 0], over: 12 }], [114, "carry", { prop: "crate", slide: true }],
+	[114, "push", { to: [0, 2.95] }], [258, "release", { prop: "crate" }], [258, "walk", { to: [0, 2.95] }], [262, "pose", { hands: "rest", look: "fwd", over: 26 }],
+	[292, "pose", { R: [-0.1, 0.6, 0.17], lean: 6, over: 16 }], [309, "pose", { R: [0.06, 0.6, 0.17], over: 8 }], [318, "pose", { R: "rest", lean: 0, over: 18 }],
+] };
 const SCRIPTS = {
 	"six calls, one per message": [
 		{ scene, spec: { a: push.a } },
@@ -40,7 +46,7 @@ for (const [label, calls] of Object.entries(SCRIPTS)) for (const keepImages of [
 	const provider = await scriptedProvider({ calls });
 	Object.assign(process.env, { CLIPROXY_BASE_URL: provider.base, CLIPROXY_API_KEY: "test-key" });
 	let record;
-	try { record = await runScene({ name: "cache-prefix", request: "a pushes the crate.", variant: "studio", model: "claude-opus-5-5", effort: "medium", keepImages, env: process.env, outDir: mkdtempSync(join(tmpdir(), "cache-prefix-")) }); } finally { provider.close(); }
+	try { record = await runScene({ compileTool: kernelTool(), name: "cache-prefix", request: "a pushes the crate.", variant: "studio", model: "claude-opus-5-5", effort: "medium", keepImages, env: process.env, outDir: mkdtempSync(join(tmpdir(), "cache-prefix-")) }); } finally { provider.close(); }
 	assert.equal(record.infraError, null, JSON.stringify(record.infraError));
 	assert.equal(record.modelCalls, calls.length + 1);
 	const wires = provider.requests.map(wireBlocks), parsed = provider.requests.map(body => JSON.parse(body));
@@ -82,7 +88,7 @@ for (const [label, calls] of Object.entries(SCRIPTS)) for (const keepImages of [
 	const provider = await scriptedProvider({ calls: SCRIPTS["six calls, one per message"].slice(0, 2) });
 	Object.assign(process.env, { CLIPROXY_BASE_URL: provider.base, CLIPROXY_API_KEY: "test-key" });
 	let record;
-	try { record = await runScene({ name: "cache-prefix-reshape", request: "a pushes the crate.", variant: "studio", model: "claude-opus-5-5", effort: "medium", shapes: {}, reshape: async () => { await new Promise(resolve => setTimeout(resolve, 40)); return {}; }, env: process.env, outDir: mkdtempSync(join(tmpdir(), "cache-prefix-")) }); } finally { provider.close(); }
+	try { record = await runScene({ compileTool: kernelTool(), name: "cache-prefix-reshape", request: "a pushes the crate.", variant: "studio", model: "claude-opus-5-5", effort: "medium", shapes: {}, reshape: async () => { await new Promise(resolve => setTimeout(resolve, 40)); return {}; }, env: process.env, outDir: mkdtempSync(join(tmpdir(), "cache-prefix-")) }); } finally { provider.close(); }
 	const asked = record.calls.shots.map(s => s.reshapeMs);
 	assert.ok(asked.length === 2 && asked.every(ms => ms >= 35), JSON.stringify(asked));
 	assert.equal(record.reshape.ms, asked.reduce((a, b) => a + b, 0));
@@ -92,7 +98,7 @@ for (const [label, calls] of Object.entries(SCRIPTS)) for (const keepImages of [
 // the proxy's model list: the run reads the one its route was chosen by (motion-writer.mjs writerRoute, proxyListed);
 // a list request that failed is asked again by the next run, which does not fail on it
 {
-	const run = name => runScene({ name, request: "a pushes the crate.", variant: "studio", model: "claude-opus-5-5", effort: "medium", env: process.env, outDir: mkdtempSync(join(tmpdir(), "cache-prefix-")) });
+	const run = name => runScene({ compileTool: kernelTool(), name, request: "a pushes the crate.", variant: "studio", model: "claude-opus-5-5", effort: "medium", env: process.env, outDir: mkdtempSync(join(tmpdir(), "cache-prefix-")) });
 	const once = await scriptedProvider({ calls: [] });
 	Object.assign(process.env, { CLIPROXY_BASE_URL: once.base, CLIPROXY_API_KEY: "test-key", COZYCLAY_MOTION_MODEL: "claude-opus-5-5" });
 	try {
@@ -109,3 +115,4 @@ for (const [label, calls] of Object.entries(SCRIPTS)) for (const keepImages of [
 	assert.equal(down.lists.asked, 2);
 	console.log("PASS the model list is asked once for a route and its run; a failed list request is asked again by the run");
 }
+await closeKernel();

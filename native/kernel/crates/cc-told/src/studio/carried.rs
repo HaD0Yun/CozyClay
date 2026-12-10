@@ -13,7 +13,7 @@ use cc_motion::types::Res;
 use std::sync::OnceLock;
 
 /// src/lowvis/looks/drawn-solids.js (the one source of the looks' solids: corners and triangles per joint).
-const DRAWN_JS: &str = include_str!("../../../../../../src/lowvis/looks/drawn-solids.js");
+const DRAWN_JS: &str = include_str!("../../../cc-body/data/drawn-solids.txt");
 
 /// One solid: its joint, corners v and triangles t.
 #[derive(Clone, Debug)]

@@ -94,7 +94,6 @@
     "dist",
     "!dist/media/*.mp4",
     "src",
-    "!src/lowvis/engine-simple/demos",
     "!src/lowvis/viewer/main.js",
     "tools",
     "!tools/qa-*.mjs",

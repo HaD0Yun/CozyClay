@@ -828,3 +828,28 @@ and the session's fly frames have no delta), the framing commit a look-through f
 | `src/matte.js` (grown mask, paint, rim trim, feather, edge clean-up, bounds, crop, mask picture) | cc-viewport `matte.rs` (exports `matte_cut`, `matte_mask_rgba`, `matte_mask_of`) | `src/matte.js`: decode, PNG encode, asset record |
 | `src/matte-editor.js` (preview base, violet composite, layer, strokes, history) | cc-viewport `matte.rs` `Editor` (`matte.*` methods, exports `matte_open`, `matte_view`, `matte_layer`, `matte_set_mask`, `matte_close`) | `src/matte-editor.js`: canvas, pointer, zoom, pan |
 | `src/poser/encode.js`, `handles.js`, `mat3.js`, `ui/handle-state.js` | cc-pose `poser.rs` (`poser.handles` for the panel) | `src/poser/ui/PoserPanel.jsx` reads the handle table |
+
+## The motion writer's session on the kernel (lane harness, round 024n)
+
+- `src/lowvis/pi/harness.mjs` keeps the model session, the tool loop and the run record (with `audit.mjs`,
+  `run-counts.mjs`, `wire.mjs`: bookkeeping of the session). Every text and table of the engine it used comes from the
+  kernel module (src/kernel/cc-kernel.wasm through bin/agent/motion-engine.mjs `toldRead`): `told.variants`,
+  `told.prompt { variant, off, body, look, assist }` -> `{ text, sections, features }` (cc-told pi/prompt.rs
+  `system_prompt`, `sections_of`, `features`; `assist` is LOWVIS_BALANCE_ASSIST=1 of the session's process, as the JS
+  read it), `told.manualParts { scene, spec, bodies, variant, off }` -> `{ names, lines }` (pi/manual_parts.rs),
+  `told.manualPart`, `told.fieldsOf` (pi/placed.rs), `told.shapedIds` (pi/shapes.rs). Its motion tool is the caller's
+  (`compileTool`, the kernel's `compile.*`); without one runScene throws (the JS tool fallback is gone).
+- bin/agent/motion-facts.mjs `factsOf` and motion-sides.mjs `sidesOf`, `sideLine`, `travelsOf`: `told.factsOf`,
+  `told.sidesOf`, `told.sideLine`, `told.travelsOf` (cc-told agent/motion_facts.rs, agent/motion_sides.rs), one
+  synchronous call of the kernel module each (loaded with the file). `told.clip { spec, scene }`: the engine's clip as
+  the motion tool writes it, for hosts and tests with no tool.
+- The engine's manual (the SPEC FORMAT block and its ON USE paragraphs) moved from the header comment of the JS engine
+  to `crates/cc-told/src/pi/engine-manual.txt`, line for line; the refusal templates the offender search ranks by to
+  `crates/cc-told/src/pi/refusals.txt`; the looks' solids (`drawn-solids.js`) to `crates/cc-body/data/drawn-solids.txt`.
+- Checked before the switch: the prompt, its sections, the features, every manual part, the report fields and the
+  shaped ids of the JS and of the kernel, 5,021 inputs (every variant, every switch of COZYCLAY_MOTION_OFF alone, all,
+  none, an unknown one, ten looks and bodies, the assist on and off, scenes with and without each part): equal.
+- Changed: an engine refusal's answer no longer ends with the JS file and line of its throw site (" (src/lowvis/
+  engine-simple/<file>.js:<line>)"): that file is gone; the module name is still what the offender search ranks by.
+- Deleted: src/lowvis/engine-simple/** (61 files), src/lowvis/pi/*.mjs but harness, audit, run-counts and wire (27),
+  src/lowvis/clip.js, demos.js, jumps.js, rig17.js, looks/solids.js; the tests of the JS engine (see the lane's handoff).

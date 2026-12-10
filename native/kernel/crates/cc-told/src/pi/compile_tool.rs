@@ -600,11 +600,10 @@ impl CompileTool {
 		let measured_ms = ms_since(tm);
 		let (set, def, world, key) = (m.ready.set.clone(), m.ready.def.clone(), m.ready.world.clone(), m.ready.key.clone());
 		let (clip, aux, aux_js, parsed, stretch, built_ms) = match &m.built {
-			Compiled::Err { error, where_ } => {
+			Compiled::Err { error, .. } => {
 				let off_line = offender_r(&self.spec, &world, &self.name, Some(&m.built));
 				let e = error.clone();
-				let w = where_.clone();
-				return reject(self, e.clone(), vec![format!("engine error: {e}{}", w.map(|x| format!(" ({x})")).unwrap_or_default()), off_line]);
+				return reject(self, e.clone(), vec![format!("engine error: {e}"), off_line]);
 			}
 			Compiled::Ok { clip, aux, aux_js, parsed, stretch, build_ms } => (clip.clone(), aux.clone(), aux_js.clone(), parsed.clone(), *stretch, *build_ms),
 		};
