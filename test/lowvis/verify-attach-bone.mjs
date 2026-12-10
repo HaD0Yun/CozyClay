@@ -22,7 +22,7 @@ import { studioScene, POINT } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
 import { ATTACH_BONE_OF, STILL } from "../../src/kernel/lowvis-kernel.js";
 import { TRACK_RIG } from "../../src/kernel/lowvis-kernel.js";
-import { decodeRawTrack } from "../../src/motion-v4/track/codec.js";
+import { decodeRawTrack } from "../../src/kernel/raw-track.js";
 import { skeletonFor } from "../fixtures/rig-pose.mjs";
 import { fk } from "../fixtures/rig-pose.mjs";
 import { quatFromMat } from "../fixtures/rig-pose.mjs";

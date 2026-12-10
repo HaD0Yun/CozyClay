@@ -5,8 +5,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
-import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";
-import { placedTake } from "../../src/motion-v4/track/literal.js";
+import { encodeRawTrack, decodeRawTrack } from "../../src/kernel/raw-track.js";
+import { placedTake } from "../../src/kernel/motion-kernel.js";
 import { skeletonFor } from "../fixtures/rig-pose.mjs";
 import { fk } from "../fixtures/rig-pose.mjs";
 import { JOINTS, JOINT_COUNT } from "../../src/lowvis/rig17.js";

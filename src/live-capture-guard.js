@@ -1,4 +1,4 @@
-import { renderV4Sheet } from "./motion-v4/render/editor-render.js";
+import { renderV4Sheet } from "./kernel/v4-sheet.js";
 
 /**
  * Live captures (`cclay live capture` and the MCP frame capture) render the
@@ -49,7 +49,7 @@ export async function captureHiddenFraming(live) {
 }
 
 /**
- * The v4 render sheet for the v4_render live query (motion-v4/render/editor-render.js). Every cell is drawn through
+ * The v4 render sheet for the v4_render live query (kernel/v4-sheet.js). Every cell is drawn through
  * renderFrameBuffer, the export's way (the page's document at that frame through the cell's own camera: the kernel's,
  * src/kernel/capture-kernel.js), so a hidden tab draws the same sheet as a visible one and is not refused.
  */

@@ -69,6 +69,10 @@ pub fn call(request: &str) -> String {
 				crate::cast_direction::call(method, &params)
 			} else if crate::fix_read::METHODS.contains(&method) {
 				crate::fix_read::call(method, &params)
+			} else if crate::raw_track::METHODS.contains(&method) {
+				crate::raw_track::call(method, &params)
+			} else if crate::v4_sheet::METHODS.contains(&method) {
+				crate::v4_sheet::call(method, &params)
 			} else {
 				cc_view::page::surface::call(method, &params)
 			};
@@ -295,5 +299,30 @@ pub fn annotate_view(rgba: &[u8], width: u32, height: u32, request: &str) -> Res
 	answer.extend_from_slice(&w.to_le_bytes());
 	answer.extend_from_slice(&h.to_le_bytes());
 	answer.extend_from_slice(&out);
+	Ok(answer)
+}
+
+/// The v4 render sheet (v4_sheet.rs): `pixels` holds each non-null cell's shot, in order (RGBA rows bottom first),
+/// `request` JSON `{ args, shots: [{ width, height }] }` (args as `v4.sheetCheck` takes them, one shot size per
+/// non-null cell); answers the sheet's width and height (two little-endian u32) followed by its RGBA rows, bottom first.
+#[wasm_bindgen]
+pub fn v4_sheet(pixels: &[u8], request: &str) -> Result<Vec<u8>, JsValue> {
+	let parsed = json::parse(request).map_err(|e| JsValue::from_str(&format!("the request is not JSON: {e:?}")))?;
+	let args = parsed.get("args").cloned().unwrap_or(Value::Null);
+	let plan = crate::v4_sheet::check(&args).map_err(|e| JsValue::from_str(&e))?;
+	let mut shots = Vec::new();
+	let mut at = 0usize;
+	for size in parsed.get("shots").and_then(Value::as_arr).unwrap_or(&[]) {
+		let width = size.get("width").and_then(Value::as_f64).unwrap_or(0.0) as usize;
+		let height = size.get("height").and_then(Value::as_f64).unwrap_or(0.0) as usize;
+		let end = (at + width * height * 4).min(pixels.len());
+		shots.push(crate::v4_sheet::Shot { width, height, data: &pixels[at..end] });
+		at = end;
+	}
+	let (rgba, width, height) = crate::v4_sheet::sheet(&plan, &shots).map_err(|e| JsValue::from_str(&e))?;
+	let mut answer = Vec::with_capacity(8 + rgba.len());
+	answer.extend_from_slice(&(width as u32).to_le_bytes());
+	answer.extend_from_slice(&(height as u32).to_le_bytes());
+	answer.extend_from_slice(&rgba);
 	Ok(answer)
 }
