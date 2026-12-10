@@ -2242,7 +2242,7 @@ Builds before this release have no rows (**unknown, not 0**).
 | `frames` | `lt30`, `30-120`, `121-480`, `gte481` | Take length |
 
 There is no `qa_ms`. The pipeline runs QA inside the compile step
-(`src/motion3/pipeline.js` `keptRetime`), and its `ms.qa` times the
+(`native/kernel/crates/cc-motion/src/v3/pipeline.rs` `keptRetime`), and its `ms.qa` times the
 observation pass after it, so no honest QA-only duration exists.
 
 ## 2.5 QA clean rate by draft index (90 days)
