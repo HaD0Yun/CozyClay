@@ -5,11 +5,9 @@
 // sessions) shows them on exactly the frames it did before the flag, emits the same particles and
 // compiles from the same motion scene. The exhale puff has no channel of its own: its root's
 // visible "exhale" drives it.
-import { compileSpec } from "../../src/motion3/pipeline.js";
-import { bakeTake } from "../../src/motion3/take.js";
+import { compileJob } from "../../src/kernel/motion-v3.js";
 import { objectTracksOf } from "../../src/domains/motion/object-tracks.js";
-import { motionScene } from "../../src/motion3/scene.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
+import { motionScene } from "../../src/kernel/motion-v3.js";
 import { sceneObjectsAt, trackShown } from "../../src/kernel/camera-kernel.js";
 import { withEffectState } from "../../src/kernel/stage-kernel.js";
 import { buildKit, KIT_NAMES } from "../../src/kernel/doc-store.js";
@@ -52,13 +50,11 @@ const before = ["smoke", "puff"].map(role => alive(plain, LIT[role])), after = [
 expect(`a static tip smoke and exhale puff emit nothing (before the flag: ${before.join(" and ")} particles at f40)`, before.every(n => n > 0) && after.every(n => n === 0), JSON.stringify({ before, after }));
 
 // 3. a take that binds them: the squat smoke of the live sessions with args.kit
-const sk = skeletonFor("y-bot-tpose");
 expect("the flag does not reach the motion scene the take compiles from", JSON.stringify(motionScene(records)) === JSON.stringify(motionScene(plain)));
 const SQUAT = { root: [0, 0.5, -0.08], foot_l: [0.17, 0.087, 0.12], foot_r: [-0.17, 0.087, 0.12], knee_l: [0.5, 0.2, 1], knee_r: [-0.5, 0.2, 1], fyaw_l: 15, fyaw_r: -15, fpitch_l: 10, fpitch_r: 10,
 	pitch: 28, spine_pitch: 5, head_pitch: -18, yaw: 0 };
-const smoke = compileSpec({ schema: "cozyclay.motion-spec.v1", fps: 24, frames: 265, fix: { retime: true }, keys: [{ f: 0, set: SQUAT }],
-	use: [{ skill: "smokeCigarette", f0: 0, args: { kit: { cig: cig.rootId, lighter: lit.rootId, exhale: ex.rootId } } }] }, { sk, scene: motionScene(records) });
-const baked = bakeTake(sk, smoke.out), take = { frameCount: baked.frameCount, fps: 24, objectTracks: objectTracksOf({ motionFor: () => baked }, [{ id: "c" }]) };
+const smoke = compileJob({ model: "y-bot-tpose", scene: motionScene(records), bake: { position: [0, 0, 0], yaw: 0 }, spec: { schema: "cozyclay.motion-spec.v1", fps: 24, frames: 265, fix: { retime: true }, keys: [{ f: 0, set: SQUAT }],
+	use: [{ skill: "smokeCigarette", f0: 0, args: { kit: { cig: cig.rootId, lighter: lit.rootId, exhale: ex.rootId } } }] } }).value, baked = smoke.take, take = { frameCount: baked.frameCount, fps: 24, objectTracks: objectTracksOf({ motionFor: () => baked }, [{ id: "c" }]) };
 const ids = [...Object.values(LIT), ...Object.values(SHOWN)], differ = [], shownFrames = Object.fromEntries(Object.keys(LIT).map(role => [role, 0]));
 for (let f = 0; f < baked.frameCount; f += 1) {
 	for (const id of ids) if (trackShown(id, f, take, lookup) !== trackShown(id, f, take, plainLookup)) differ.push([id, f]);

@@ -23,7 +23,7 @@ const AREA_RULES = [
 	["core", /^src\/(?:domains\/|commands\/|command-|store\/|document-|studio-actions|history|semantic-edit)/],
 	["agent", /^src\/(?:agent-|studio-|host-agent|bus-task|post-turn|fix-send|context-chip|motion3\/agent|shell\/[^/]*[Aa]gent)/],
 	["export", /^src\/(?:export-|offscreen-export|mp4-muxer|otio|usd-camera|ai-reference-|stage-capture|depth-plate|receipt-|render-passes|review-burn-in|keyframe-pack)/],
-	["motion", /^src\/(?:motion3?\/|motion-v4\/|motion-|poser\/|pose|posestudio|ik-|character-playback|held-object|finger-handles|range-pin|draft-ghost|fix-original-ghost|physics-|sample-motions|speed-envelope|object-travel|object-path|object-grasp)/],
+	["motion", /^src\/(?:motion3?\/|motion-v4\/|motion-|poser\/|pose|posestudio|ik-|held-object|finger-handles|range-pin|draft-ghost|fix-original-ghost|physics-|sample-motions|speed-envelope|object-travel|object-path|object-grasp)/],
 	["timeline", /^src\/(?:timeline-|cuts|shot|storyboard|review-|note-range|use-shot-camera-tracks|use-rail-recording|camera-rail|camera-performance|rail-|playback-|sample-at)/],
 	["inspector", /^src\/(?:panels\/|hierarchy-|shell\/(?:DetailsSlot|Inspector|Details)|settings-menu|object-catalog|range-pin-panel|wheel-number|ui-scrub)/],
 	["io", /^src\/(?:project|zip-store|scenes\.js|scene-assets|scene-asset-cache|scene-fbx|asset-|mesh-sniff|character-import|host-project-files|kits\/|install|pwa|update\/|playground|guest-start|starter-scenes|retired-kinds)/],

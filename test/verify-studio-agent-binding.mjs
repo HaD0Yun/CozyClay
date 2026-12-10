@@ -21,9 +21,8 @@ import { railFollowForNewGeometry } from '../src/camera-rail-schedule.js';
 import * as objects from '../src/kernel/doc-store.js';
 import { copyMotionKeys, emptyIkState } from '../src/kernel/motion-kernel.js';
 import { boxBounds, groundHit, lookAngles } from '../src/kernel/app-math.js';
-import * as playback from '../src/motion3/playback.js';
 import { compileTakeSource } from '../src/domains/motion/take-source.js';
-import { skeletonFor } from '../src/motion3/rigs/index.js';
+import { skeletonFor } from '../src/kernel/rig-kernel.js';
 import { sampleAt } from '../src/sample-at.js';
 import { createShot, shotAtFrame, addShotAtFrame } from '../src/kernel/camera-kernel.js';
 import { placementAt } from '../src/kernel/camera-kernel.js';
@@ -114,7 +113,7 @@ function fixture(options={}) {
   cameraMove:'Static / locked-off',customMove:'',hasCharSheet:false,hasEnvSheet:false,partColoursEnabled:false,shotAspectKey:'16:9',shotOutput:{label:'16:9',width:1920,height:1080},characters:chars,
   captureFramingPng:framing=>{captures.push(framing);return `data:image/png;base64,${btoa(JSON.stringify(framing.pos))}`;},captureRef:ref(null),bufferToPng:()=>null,
   navigator:{clipboard:{writeText:async text=>{clipboard.push(text);}}}};
- const scope={...attachKernel,FIGURE,createCommandBus,studioBusy,HISTORY_LIMIT,characterRowId,...characterKind,...characterNames,isProxyFigure,placementAt,...protocol,...context,...commands,...objects,...playback,copyMotionKeys,boxBounds,groundHit,lookAngles,sampleAt,shotAtFrame,focalMmToFov,fovToFocalMm,objectTransformAt,aimAt,forwardFrom,
+ const scope={...attachKernel,FIGURE,createCommandBus,studioBusy,HISTORY_LIMIT,characterRowId,...characterKind,...characterNames,isProxyFigure,placementAt,...protocol,...context,...commands,...objects,copyMotionKeys,boxBounds,groundHit,lookAngles,sampleAt,shotAtFrame,focalMmToFov,fovToFocalMm,objectTransformAt,aimAt,forwardFrom,
  liveStateRef:live,sceneRevisionRef:revision,charactersRef:characterRef,loadedLayerCharRef:ref(a.id),bufferRef:buffer,ikStateRef:state,ikStatesRef:layers,storeRef:store,
  charHistoryRef:history,opClockRef:clock,lastObjectOpRef:lastObject,studioActionGroupRef:ref(null),motionFullRef:ref(new Map()),
  store:store.current,suppressObjectClockRef:suppressObjectClock,studioBindingRef:ref(null),objectDeleteUndo:null,selectedSceneObjectId:null,

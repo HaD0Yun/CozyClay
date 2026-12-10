@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { MAIN_SYSTEM_PROMPT as main } from "../bin/agent/main-prompt.mjs";
 import { STUDIO_SYSTEM_PROMPT as studio } from "../bin/agent/studio-prompt.mjs";
 import { taskHeader } from "../bin/agent/studio-tasks.mjs";
-import { createRepairWatch } from "../src/motion3/repair-watch.js";
+import { createRepairWatch } from "../src/kernel/motion-v3.js";
 
 const check = (name, fn) => { fn(); console.log(`ok - ${name}`); };
 const REQUESTS = ["앞으로 달려가면서 장해물까지 지나가는거", "앞에 장해물 파쿠르 해서 넘어가는거", "pull up 하는거"];

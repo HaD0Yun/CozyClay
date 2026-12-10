@@ -1,28 +1,23 @@
 #!/usr/bin/env node
-// The studio side of a character imported with a skeleton of its own (character-import.js, character-rig.js,
-// character-playback.js), without a browser: the ue5 file built from the X Bot bind
+// The studio side of a character imported with a skeleton of its own (character-import.js, character-rig.js),
+// without a browser: the ue5 file built from the X Bot bind
 // (fixtures/ue5-character-glb.mjs) read by the kernel's model reader (kernel/model-file-kernel.js), as the import reads it.
 //   (a) adaptCharacterScene reads and adapts it: detected ue5, cm, a per-file model id; files the player could not
 //       drive are refused (no bones, two bones of one name, a non-bone node between two bones, a scaled joint).
 //   (b) the project file keeps it: createCharacterEntry keeps the model, the rig and the report; an entry missing a
 //       part falls back to the default body; the file's asset stays reachable (referencedAssetIds).
-//   (c) playback: a built-in take still goes to applyTakeFrame's Mixamo bones.
 //   (d) a malformed entry (a project file, load_scenes, an agent patch): a report without Hips, a bone without its
 //       localQuat, a rig without landmarks is dropped to the default body, registers nothing, and builds and plays
 //       nothing without throwing; the compile path registers the cast through registerCastRigs.
 //   (e) the Add menu's import reads the skeleton before it opens the asset store: a refused file is never stored.
 import "./lowvis/block-figure.mjs"; // the rig's own body: scale 1 of the block figure (figure.js: the launch names the look)
-import * as THREE from "three";
 import { modelNodes } from "../src/kernel/model-file-kernel.js";
 import { buildUe5Glb } from "./fixtures/ue5-character-glb.mjs";
 import { adaptCharacterScene, addImportedCharacter } from "../src/character-import.js";
 import { registerCastRigs, isImportedCharacter, importedRigData } from "../src/character-rig.js";
-import { playTakeFrame } from "../src/character-playback.js";
 import { createCharacterEntry } from "../src/scenes.js";
 import { referencedAssetIds } from "../src/scene-assets.js";
-import { skeletonFor } from "../src/motion3/rigs/index.js";
-import { compileSpec } from "../src/motion3/pipeline.js";
-import { bakeTake } from "../src/motion3/take.js";
+import { skeletonFor } from "../src/kernel/rig-kernel.js";
 import { createStudioAppActions } from "../src/commands/index.js";
 
 let failures = 0;
@@ -72,17 +67,8 @@ const plain = createCharacterEntry({ id: "char-7", model: "x-bot-tpose" }, 0);
 expect("a built-in entry gains no rig fields", plain.model === "x-bot-tpose" && !("rigImport" in plain));
 expect("the file stays reachable", referencedAssetIds([{ stage: { characters: [entry] }, objects: [] }]).has(assetId));
 
-// --- (c) playback ---------------------------------------------------------------------------------------------------------
 registerCastRigs([entry]);
-const sk = skeletonFor(entry.model), placement = { position: [1, 0, 0.4], yaw: 30 };
-const spec = { schema: "cozyclay.motion-spec.v1", fps: 24, frames: 150, use: [{ skill: "standIdle", f0: 0, args: { at: [1, 0.4], heading: 0 } }, { skill: "walkTo", f0: 10, args: { to: [1.5, 1.9] } }] };
-const { out } = compileSpec(spec, { sk, scene: { objects: {} } });
-const take = bakeTake(sk, out, placement);
-const xRig = new THREE.Group(), xHips = Object.assign(new THREE.Bone(), { name: "mixamorigHips" });
-xRig.add(xHips);
-const xSk = skeletonFor("x-bot-tpose"), xTake = bakeTake(xSk, compileSpec({ ...spec, frames: 30, use: [spec.use[0]] }, { sk: xSk, scene: { objects: {} } }).out, placement);
-playTakeFrame(xRig, xTake, 10);
-expect("a built-in take still plays on the Mixamo bones (applyTakeFrame)", Math.abs(xHips.position.y - xTake.hips[10 * 3 + 1] * 100) < 1e-3, xHips.position.y);
+const spec = { schema: "cozyclay.motion-spec.v1", fps: 24 };
 
 // --- (d) malformed entries -------------------------------------------------------------------------------------------------
 const quiet = console.warn;

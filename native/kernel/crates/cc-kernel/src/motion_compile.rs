@@ -12,6 +12,8 @@
 //!   describeMany { asks }                  -> describe.js describeMany
 //!   keyObject { spec, scene, args, model, size? } -> { spec, keyed }: key-edit.js keyObject over the spec's skill
 //!                                             objects (skills expandUse, lenient, on the rig at that size)
+//!   expandUse { spec, scene, model, size?, lenient?, auto? } -> { spec, used }: skills/index.js expandUse on model's rig
+//!                                             at body size `size`
 //!   normalizeCompileArgs { args }          -> { args }: lenient.js normalizeCompileArgs
 //!   peopleOf { characters, selfId, takes } -> { people }: people.js peopleOf (takes: id -> installed take; a
 //!                                             character's bodyScale, when given, is the page's figure.js bodyScale)
@@ -89,6 +91,16 @@ pub fn call(name: &str, params: &Value) -> Option<KernelResult<Value>> {
 			v3::describe::describe_many(info, get(params, "asks").as_arr().unwrap_or(&[])).map_err(|e| invalid(e, "$.params.asks"))
 		}
 		"keyObject" => key_object(params),
+		"expandUse" => {
+			ready();
+			let model = text(get(params, "model")).unwrap_or("");
+			let size = params.get("size").and_then(Value::as_f64).unwrap_or(1.0);
+			let sk = v3::rigs::posted::skeleton_at(model, size).map_err(|e| invalid(e, "$.params.model")).and_then(|sk| sk.ok_or_else(|| invalid(format!("{model} has no rig motion3 can drive"), "$.params.model")));
+			sk.and_then(|sk| {
+				let opts = v3::skills::index::Opts { sk: &sk, scene: get(params, "scene"), lenient: truthy(get(params, "lenient")), auto: truthy(get(params, "auto")), fit: None };
+				v3::skills::index::expand_use(&Ports, get(params, "spec"), &opts).map(|(spec, used)| Value::obj(vec![("spec", spec), ("used", Value::Arr(used))])).map_err(|e| invalid(e, "$.params.spec"))
+			})
+		}
 		"normalizeCompileArgs" => Ok(Value::obj(vec![("args", v3::lenient::normalize_compile_args(get(params, "args")))])),
 		"peopleOf" => {
 			let takes = get(params, "takes");
@@ -256,4 +268,85 @@ fn sole_points(params: &Value) -> KernelResult<Value> {
 	let s = v3::qa::geometry::sole_points(&sk, &pose, side);
 	let v = |p: [f64; 3]| Value::Arr(p.iter().map(|x| Value::Num(*x)).collect());
 	Ok(Value::obj(vec![("heel", v(s.heel)), ("ball", v(s.ball)), ("tip", v(s.tip))]))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use cc_doc::json::parse;
+
+	const SPEC: &str = r#"{"schema":"cozyclay.motion-spec.v1","frames":12,"label":"turn","keys":[{"f":0,"set":{"root":[0,1.0,0],"foot_l":[0.1,0.087,0],"foot_r":[-0.1,0.087,0],"yaw":0}},{"f":11,"set":{"yaw":20,"spine_pitch":10}}]}"#;
+
+	fn run(name: &str, params: &str) -> Value {
+		call(name, &parse(params).unwrap()).expect("a method of this module").unwrap_or_else(|e| panic!("{name}: {}", e.to_value().to_json()))
+	}
+
+	#[test]
+	fn a_job_answers_its_take_and_flagged_qa_and_a_saved_source_compiles_to_the_same_take() {
+		let job = format!(r#"{{"job":{{"model":"x-bot-tpose","scene":{{"objects":{{}}}},"spec":{SPEC},"bake":{{"position":[1,0,2],"yaw":30}},"flag":true}}}}"#);
+		let answer = run("compileJob", &job);
+		let value = get(&answer, "value");
+		assert_eq!(get(value, "frameCount"), &Value::Num(12.0));
+		assert_eq!(get(value, "label"), &Value::str("turn"));
+		let take = get(value, "take");
+		assert_eq!(get(take, "frameCount"), &Value::Num(12.0));
+		assert_eq!(get(get(take, "spec"), "label"), &Value::str("turn"));
+		let flagged = get(value, "flagged");
+		assert_eq!(get(flagged, "blocking"), &Value::Num(0.0));
+		assert_eq!(get(flagged, "groups").as_arr().map(|g| g.len()), get(get(value, "qa"), "groups").as_arr().map(|g| g.len()));
+		// the take's own source, compiled back (take-source.js compileTakeSource): the same bones
+		let source = format!(r#"{{"source":{{"schema":"cozyclay.take.v3","rig":"x-bot-tpose","spec":{SPEC},"placement":{{"position":[1,0,2],"yaw":30}},"scene":{{"objects":{{}}}}}}}}"#);
+		let again = run("compileTake", &source);
+		assert_eq!(get(&again, "frames"), &Value::Num(12.0));
+		assert_eq!(get(&again, "rot"), get(take, "rot"));
+		assert_eq!(get(&again, "hips"), get(take, "hips"));
+	}
+
+	#[test]
+	fn a_refused_spec_is_an_error_answer() {
+		let answer = run("compileJob", r#"{"job":{"model":"x-bot-tpose","scene":{},"spec":{"fps":30,"frames":10}}}"#);
+		assert_eq!(get(get(&answer, "error"), "code"), &Value::str("INVALID_ARGUMENT"));
+		assert!(answer.get("value").is_none());
+	}
+
+	#[test]
+	fn the_spec_store_keeps_specs_and_parts_by_id() {
+		let store = get(&run("specStore", r#"{"op":"new","size":2}"#), "store").clone();
+		let s = |op: &str, rest: &str| run("specStore", &format!(r#"{{"op":"{op}","store":{},{rest}}}"#, store.to_json()));
+		let a = get(&s("put", r#""spec":{"frames":10},"framesAuto":true"#), "id").clone();
+		assert_eq!(&a, get(&crate::motion_v3::call("specId", &parse(r#"{"spec":{"frames":10}}"#).unwrap()).unwrap(), "id"));
+		assert_eq!(get(&s("get", &format!(r#""id":{}"#, a.to_json())), "spec").to_json(), r#"{"frames":"auto"}"#);
+		s("keepParts", &format!(r#""id":{},"parts":{{"groups":[]}}"#, a.to_json()));
+		assert_eq!(get(&s("parts", &format!(r#""id":{}"#, a.to_json())), "parts").to_json(), r#"{"groups":[]}"#);
+		// the oldest goes past the size
+		s("put", r#""spec":{"frames":11}"#);
+		s("put", r#""spec":{"frames":12}"#);
+		assert_eq!(get(&s("get", &format!(r#""id":{}"#, a.to_json())), "spec"), &Value::Null);
+	}
+
+	#[test]
+	fn the_repair_watch_hands_back_the_takes_it_keeps() {
+		let watch = get(&run("repairWatch", r#"{"op":"new"}"#), "watch").to_json();
+		let fail = r#"{"ok":false,"groups":[{"kind":"FLOAT","subject":"s","severity":1}]}"#;
+		let note = |spec: &str, take: u32| run("repairWatch", &format!(r#"{{"op":"note","watch":{watch},"characterId":"c","specId":"{spec}","qa":{fail},"at":"p","take":{take},"installed":false}}"#));
+		let first = note("spec-a", 1);
+		assert_eq!(get(&first, "kept").to_json(), "[1]");
+		let mut last = first;
+		for (i, id) in ["spec-b", "spec-c", "spec-d"].into_iter().enumerate() {
+			last = note(id, i as u32 + 2);
+		}
+		// the first take stays the best at this place (no later one beats it), and every token kept is one it was given
+		let kept = get(&last, "kept").as_arr().unwrap();
+		assert!(kept.contains(&Value::Num(1.0)));
+		assert!(kept.iter().all(|t| matches!(t.as_f64(), Some(n) if (1.0..=4.0).contains(&n))));
+	}
+
+	#[test]
+	fn describe_and_args_answer_as_the_ports_do() {
+		let d = run("describe", r#"{"topic":"examples"}"#);
+		assert_eq!(get(&d, "topic"), &Value::str("examples"));
+		let args = run("normalizeCompileArgs", r#"{"args":{"characterId":"c","install":"Always"}}"#);
+		assert_eq!(get(get(&args, "args"), "install"), &Value::Bool(true));
+		assert!(call("nothing", &Value::Null).is_none());
+	}
 }

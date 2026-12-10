@@ -10,8 +10,8 @@ import { add, sub, scale, apply, len, dot, clamp } from "./compiler/math.js";
 // editor, should a compile run before preloadBodies has it) reads it synchronously over HTTP, so bodyFor
 // stays synchronous everywhere. The editor fetches both in the background after its first paint (main.jsx).
 const BODIES = {
-	"y-bot-tpose": new URL("./rigs/y-bot-tpose-body.json", import.meta.url),
-	"x-bot-tpose": new URL("./rigs/x-bot-tpose-body.json", import.meta.url),
+	"y-bot-tpose": new URL("../../native/kernel/crates/cc-motion/rigs/y-bot-tpose-body.json", import.meta.url),
+	"x-bot-tpose": new URL("../../native/kernel/crates/cc-motion/rigs/x-bot-tpose-body.json", import.meta.url),
 };
 const fits = new Map();
 

@@ -1,7 +1,7 @@
 // Bind skeletons of the bodies a take can be compiled for (tools/motion3/extract-rig.mjs), and rigs registered at run
 // time (an adapted skeleton: adapt.js adaptRig).
-import xBot from "./x-bot-tpose.json" with { type: "json" };
-import yBot from "./y-bot-tpose.json" with { type: "json" };
+import xBot from "../../../native/kernel/crates/cc-motion/rigs/x-bot-tpose.json" with { type: "json" };
+import yBot from "../../../native/kernel/crates/cc-motion/rigs/y-bot-tpose.json" with { type: "json" };
 import { createSkeleton } from "../compiler/skeleton.js";
 import { registerBody } from "../body.js";
 import { refitBody } from "./adapt-body.js";

@@ -15,6 +15,7 @@ import { fillBrief, declarations } from "../../src/commands/motion3-fill.js";
 import { validateStudioSchema } from "../../src/studio-agent-protocol.js";
 import { fillRequest } from "../../mcp/motionbricks/service.mjs";
 import { blockOf, primitiveRequest } from "../../mcp/motionbricks/primitive.mjs";
+import { bricksCompile } from "../../src/kernel/motion-v3.js";
 import { bricksKernel, kernelFill, skeletonOf } from "../../mcp/motionbricks/bricks-kernel.mjs";
 
 let failures = 0;
@@ -44,7 +45,8 @@ function stubRunner(log = []) {
 
 const sk = skeletonFor("x-bot-tpose"), scene = motionScene([]), compile = s => compileSpec(s, { sk, scene });
 /** fill-native.js fillSpecNative, now the kernel's: the same answer. */
-const fillSpecNative = (spec, { run }, opts = {}) => kernelFill({ policy: "native", spec, skeleton: skeletonOf(sk), ...opts }, { compile, run });
+// the fill asks the kernel's compile (bricks-kernel.mjs: what motion-v3.js bricksCompile answers)
+const fillSpecNative = (spec, { run }, opts = {}) => kernelFill({ policy: "native", spec, skeleton: skeletonOf(sk), ...opts }, { compile: s => bricksCompile("x-bot-tpose", scene, s), run });
 const demo = JSON.parse(readFileSync(new URL("../../mcp/motionbricks/demo/sit.json", import.meta.url), "utf8"));
 const authoredFrames = spec => [...new Set(spec.keys.filter(k => !isFillKey(k)).map(k => k.f))].sort((a, b) => a - b);
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);

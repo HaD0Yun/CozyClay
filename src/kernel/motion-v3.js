@@ -237,3 +237,5 @@ export function createRepairWatch() {
 export const bricksCompile = (model, scene, spec) => v3("bricksCompile", { model, scene, spec });
 /** qa/geometry.js solePoints of pose { P, R } on model's rig: { heel, ball, tip }; side "Left" or "Right". */
 export const solePoints = (model, { P, R }, side) => v3("solePoints", { model, P, R, side });
+/** skills/index.js expandUse(spec, { sk, scene, lenient, auto }) on model's rig at body size `size`: { spec, used }. */
+export const expandUse = (spec, { model, size = 1, scene, lenient = false, auto = false }) => v3("expandUse", { spec, model, size, scene: scene ?? { objects: {} }, lenient, auto });

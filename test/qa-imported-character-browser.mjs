@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Browser QA for a character whose skeleton is not the X Bot. The test builds a .glb from the repo's own X Bot bind
-// (src/motion3/rigs/x-bot-tpose.json): every bone renamed to its Unreal Engine 5 name (templates/ue5.json), the
+// (native/kernel/crates/cc-motion/rigs/x-bot-tpose.json): every bone renamed to its Unreal Engine 5 name (templates/ue5.json), the
 // figure rescaled to 1.1, Z-up centimetres under an armature node that turns it Y-up and scales it 0.01, and each bone
 // in an axis convention of its own; a box skinned to each bone gives it a body. The file goes through the Add menu's
 // "Import character" file input, the path a user's file takes. Then:

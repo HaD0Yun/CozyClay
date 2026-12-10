@@ -730,3 +730,24 @@ and the session's fly frames have no delta), the framing commit a look-through f
   over `shotLook`, written by `placeShotCamera()` over `shotShow`). A carried prop's frame is `measure.attach`; where a
   prop is drawn is the new `measure.world` (cc-measure page.rs `object_world`: the matrixWorld of the group marked
   `sceneObjectId` in cc-view's `graph_at` at the session's playhead, props.jsx SceneObject `world()`).
+
+## The motion compile on the kernel (node bind, round 024j)
+
+- `motion.v3.*` gains the compile and the reads that compile (crate cc-kernel `motion_compile.rs`, over cc-motion v3
+  with its real seams: `bound::Ports`, `bound::Compiled`): `compileJob` (compile-job.js runCompileJob; `flag` adds the
+  QA flagged blocking or warning on the compile's own frames), `compileTake` (take-source.js compileTakeSource for a
+  spec source), `ensureRig`, `describe`, `describeMany`, `keyObject`, `expandUse`, `normalizeCompileArgs`, `peopleOf`,
+  `bricksCompile` (what a compile answers the MotionBricks fill), `solePoints`, `specStore` and `repairWatch` (their
+  state per module instance, named by a handle). `src/kernel/motion-v3.js` wraps each; a take comes back with its
+  typed arrays.
+- The page's compile worker is `src/kernel/motion-compile-worker.js` (the kernel module loaded in the worker);
+  `src/commands/motion3-compile.js` runs the same call on the calling thread where no worker runs.
+- The browser module has a clock: cc-wasm imports `cc.now_ms` (kernel-wasm.js gives `performance.now`), so the
+  compile's `ms`, repair, thinning and hint time limits are the page's, as the JS's were.
+- compiler/seam `HoldHook` has `as_any`: the readers of the hook's own members (entry, attachAt, grips, curveIn) reach
+  object_keys::HoldHook through `bound::hold::with_held`.
+- The rig data the Rust reads moved from `src/motion3/rigs/` to `native/kernel/crates/cc-motion/rigs/`.
+- Compared once in Node (the JS runCompileJob against `compileJob`): the four describe examples on both rigs, plain
+  and with repair, and the foot-collide stairs fixture with and without its clear fix: tracks within 1e-12, the same
+  QA groups, blocking flags, repair and thinning. The only differences are in observations text where frames tie to
+  1e-14 (which frame of an all-zero gap, which frame a met goal names).
