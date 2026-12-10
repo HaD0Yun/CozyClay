@@ -16,7 +16,7 @@ import {
 	moveSequenceSlate,
 	moveSlate,
 	shortestArc,
-} from "../src/camera-move.js";
+} from "../src/kernel/camera-kernel.js";
 import {
 	DEFAULT_SENSOR_FORMAT,
 	FRAMING_PIVOT_Y,
@@ -34,7 +34,7 @@ function expect(name, condition, detail = "") {
 }
 
 const SUBJECT = { x: 0, z: 0, rot: 180 }; // facing +z-ish per shot.js convention
-const linear = (t) => t;
+const linear = EASES.linear;
 
 /** a framing at (r, azimuthDeg, height) aimed at the subject's framing pivot */
 function framingAt(r, azimuthDeg, height, fovDeg = 40) {

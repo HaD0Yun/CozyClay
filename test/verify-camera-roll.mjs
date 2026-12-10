@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { cameraRoll, createCameraBlock, updateCameraBlock } from "../src/camera-block.js";
 import { buildShotCameraTracks } from "../src/camera-direction.js";
-import { captureFraming, interpolateFraming } from "../src/camera-move.js";
+import { captureFraming, interpolateFraming } from "../src/kernel/camera-kernel.js";
 import { sampleAt } from "../src/sample-at.js";
 import { createShotAuthoringDocument } from "../src/shot-authoring.js";
 import { studioActionDeclaration } from "../src/studio-actions.js";

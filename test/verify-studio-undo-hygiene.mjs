@@ -29,7 +29,7 @@ import { copyMotionKeys } from "../src/domains/motion/motion-intent-codec.js";
 import { HISTORY_LIMIT } from "../src/history.js";
 import { createAppContext } from "../src/app-context.js";
 import { createCommandBus } from "../src/command-bus.js";
-import { createShot } from "../src/cuts.js";
+import { createShot } from "../src/kernel/camera-kernel.js";
 import { createStudioCommandJournal, arrangement } from "../src/studio-agent-commands.js";
 import { createStudioAppActions } from "../src/commands/index.js";
 import { createSceneObject, setSceneObjectParent } from "../src/scene-objects.js";

@@ -9,7 +9,7 @@ import { createBlurmoveDecorator } from "./blurmove-ref.js";
 import { AI_REFERENCE_ZIP, aiReferenceEntries } from "./ai-reference-pack.js";
 import { buildZip } from "./zip-store.js";
 import { aiReferenceFacts, buildAiReferencePrompt } from "./ai-reference-prompt.js";
-import { classifyMove, moveSequencePhrase } from "./camera-move.js";
+import { classifyMove, moveSequencePhrase } from "./kernel/camera-kernel.js";
 import { subjectsCenter } from "./shot-subjects.js";
 import { SUBJECT_HEIGHT_M, fovToFocalMm } from "./shot.js";
 import { shotScene, shotSceneText } from "./ai-reference-scene.js";

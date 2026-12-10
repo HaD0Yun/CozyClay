@@ -51,7 +51,7 @@ import { ko } from "../locale.js"; import { checkAfterWrite } from "./save-deadl
 import { track, bucketCount, bucketProjectAge } from "../analytics.js"; import { noteAutosave, noteSaveFailed, noteSceneLoaded } from "./project-telemetry.js";
 import { DEFAULT_WORKSPACE_LAYOUT, DEFAULT_DURATION_S, TIMELINE_FPS } from "../app-stage.jsx";
 import { readShotAuthoringDocument } from "../shot-authoring.js";
-import { initialShots } from "../cuts.js";
+import { initialShots } from "../kernel/camera-kernel.js";
 import { createIkState } from "../motion/ik.js"; import { attachProjectBaseline } from "./project-baseline.js";
 
 // The scene list and project identity share one history. Dirty is derived from

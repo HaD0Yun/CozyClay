@@ -23,7 +23,7 @@ import {
 	updateSceneObject,
 } from "../src/scene-objects.js";
 import { coplanarDepthRanks } from "../src/coplanar-depth.js";
-import { sceneObjectsAt } from "../src/object-travel.js";
+import { sceneObjectsAt } from "../src/kernel/camera-kernel.js";
 import { buildHierarchyNodes } from "../src/hierarchy-model.js";
 import { elementByPath } from "../src/studio-elements.js";
 

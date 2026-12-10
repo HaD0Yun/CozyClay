@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { readProjectDocument, createProjectDocument } from "../src/project.js";
 import { migrateScenesDocument } from "../src/scenes.js";
 import { buildHierarchyNodes } from "../src/hierarchy-model.js";
-import { createShot } from "../src/cuts.js";
+import { createShot } from "../src/kernel/camera-kernel.js";
 
 const serialized = await readFile(new URL("./fixtures/cast-pair-v2.cclayproject", import.meta.url), "utf8");
 const original = JSON.parse(serialized);

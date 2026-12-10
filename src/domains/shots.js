@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { aimAt } from '../controls.jsx';
+import { aimAt } from '../kernel/camera-kernel.js';
 import { PRESETS, DEFAULT_DURATION_S, TIMELINE_FPS } from '../app-stage.jsx';
 import { usePlaybackFrameState } from '../motion/playback-frame-store.js';
 import { CAMERA_MOVES, focalMmToFov, fovToFocalMm } from '../shot.js';

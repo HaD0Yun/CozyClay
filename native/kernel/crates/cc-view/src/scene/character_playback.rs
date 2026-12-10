@@ -171,7 +171,7 @@ pub fn js_hypot(values: &[f64]) -> f64 {
 	}
 	math::sqrt(sum) * max
 }
-fn quat_from_mat(r: &M3) -> [f64; 4] {
+pub(crate) fn quat_from_mat(r: &M3) -> [f64; 4] {
 	let (m00, m11, m22) = (r[0][0], r[1][1], r[2][2]);
 	let tr = m00 + m11 + m22;
 	let (x, y, z, w);

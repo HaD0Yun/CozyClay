@@ -9,7 +9,7 @@ import {
 	moveCameraKey,
 	removeCameraKey,
 	renameShot,
-} from "../src/cuts.js";
+} from "../src/kernel/camera-kernel.js";
 import { readSceneDocument, serializeSceneDocument } from "../src/scenes.js";
 import { readShotAuthoring, serializeShotAuthoring } from "../src/shot-authoring.js";
 

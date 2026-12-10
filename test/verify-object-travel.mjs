@@ -3,7 +3,9 @@
 // exactly as they did before the carry existed.
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
 import { objectTransformAt } from "../src/object-path.js";
-import { sceneObjectsAt, sceneObjectTravelMatrixAt } from "../src/object-travel.js";
+import { sceneObjectsAt, sceneObjectTravelMatrixAt as travelMatrixAt } from "../src/kernel/camera-kernel.js";
+// the kernel writes the matrix into the Matrix4 it is given
+const sceneObjectTravelMatrixAt = (objects, id, frame, take, out = new Matrix4()) => travelMatrixAt(objects, id, frame, take, out);
 
 let failures = 0;
 const ok = (name, pass, detail = "") => {

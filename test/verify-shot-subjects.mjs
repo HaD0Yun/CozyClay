@@ -8,7 +8,7 @@ import { shotGeometryFacts } from '../src/studio-geometry-facts.js';
 import { planDiagramLayout } from '../src/plan-diagram.js';
 import { createSceneObject } from '../src/scene-objects.js';
 import { shotSubjects, subjectsCenter } from '../src/shot-subjects.js';
-import { cutAtFrame, duplicateShot } from '../src/cuts.js';
+import { cutAtFrame, duplicateShot } from '../src/kernel/camera-kernel.js';
 
 const ids = ['first', 'second', 'third'];
 function fixture() {

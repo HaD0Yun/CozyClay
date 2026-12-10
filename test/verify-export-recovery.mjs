@@ -13,7 +13,7 @@ import { buildZip } from "../src/zip-store.js";
 import { DEPTH_SOFTEN_PX, PLATE_PASS, createDepthSoftener, depthRangeOverFrames, surveyedDepthPlate } from "../src/depth-plate.js";
 import { shotsFixture } from "./bus/shots-fixture.mjs";
 import { isProxyFigure } from "../src/scenes.js";
-import { placementAt } from "../src/root-path.js";
+import { placementAt } from "../src/kernel/camera-kernel.js";
 import { applyCameraOptics } from "../src/camera-optics.js";
 import { exportOutput } from "../src/export-frame-size.js";
 const shotFixtures = [];

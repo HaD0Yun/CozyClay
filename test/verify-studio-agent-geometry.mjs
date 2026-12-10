@@ -7,7 +7,7 @@ import { createShotAuthoringDocument } from '../src/shot-authoring.js';
 import { validateReceipt, validateStudioCommand } from '../src/studio-agent-protocol.js';
 import { physicsFingerprintInput } from '../src/studio-agent-context.js';
 import { arrangement, frameDraft, placementChecks, framingChecks, createStudioCommandJournal, studioObjectCatalogue } from '../src/studio-agent-commands.js';
-import { createShot } from '../src/cuts.js';
+import { createShot } from '../src/kernel/camera-kernel.js';
 import { DECK_LIFT_M } from '../src/studio-support-gap.js';
 import { declarations as shotDeclarations } from '../src/commands/shot.js';
 

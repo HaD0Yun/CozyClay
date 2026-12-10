@@ -479,12 +479,17 @@ pub struct At {
 
 /// JS `objectTransformAt(object, frame, take)`; the take's timeline is `frame_count` frames at 24 fps.
 pub fn object_transform_at(object: &Value, frame: f64, frame_count: f64) -> Option<At> {
+	object_transform_at_fps(object, frame, frame_count, 24.0)
+}
+
+/// JS `objectTransformAt(object, frame, { frameCount, fps })`: the take's timeline at its own rate.
+pub fn object_transform_at_fps(object: &Value, frame: f64, frame_count: f64, fps: f64) -> Option<At> {
 	let path = create_object_path(object.get("path")?)?;
 	let curve = path_curve(&path.points);
 	if curve.length <= 1e-9 {
 		return None;
 	}
-	let distance = travelled_distance(&path, &curve, frame, frame_count, 24.0);
+	let distance = travelled_distance(&path, &curve, frame, frame_count, fps);
 	let (at, heading) = point_at_distance(path.extend, &curve, distance);
 	let (bank, pitch) = path_lean_at(&path.marks, distance / curve.length);
 	Some(At { x: at.x, y: at.y, z: at.z, rot: if path.face_travel { heading } else { None }, bank, pitch })

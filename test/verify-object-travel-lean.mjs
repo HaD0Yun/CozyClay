@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
 import { createObjectPath } from "../src/object-path.js";
-import { sceneObjectTravelMatrixAt, sceneObjectsAt, travelPose } from "../src/object-travel.js";
+import { sceneObjectTravelMatrixAt, sceneObjectsAt, travelPose } from "../src/kernel/camera-kernel.js";
 
 const DEG = Math.PI / 180;
 let passed = 0;

@@ -5,7 +5,7 @@
  */
 
 import { createTiming, timingIsFlat } from "./speed-envelope.js";
-import { createShot } from "./cuts.js"; import { EASES } from "./camera-move.js";
+import { createShot } from "./kernel/camera-kernel.js"; import { EASES } from "./kernel/camera-kernel.js";
 import { cameraRoll, railShotFields } from "./camera-block.js"; import { craneMarkTurn } from "./camera-rail-head.js";
 import { normalizeStableItems } from "./stable-items.js";
 import { VIDEO_MODEL_PRESETS } from "./model-presets.js";

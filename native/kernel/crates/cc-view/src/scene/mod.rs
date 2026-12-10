@@ -20,6 +20,8 @@ pub mod object_colors;
 pub mod object_glow;
 pub mod object_path;
 pub mod object_travel;
+// lane tr-camera: src/object-travel.js whole, over the page's take
+pub mod object_travel_page;
 pub mod part_colours;
 pub mod props;
 pub mod proxy_figure;

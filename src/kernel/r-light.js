@@ -15,7 +15,7 @@
 import { loadExport, pageDocument } from "./bind/export.js";
 import { openCapture, sessionShotCamera } from "./capture-kernel.js";
 import { Matrix4, PerspectiveCamera, Quaternion } from "./facts-kernel.js";
-import { shotAtFrame } from "../cuts.js";
+import { shotAtFrame } from "./camera-kernel.js";
 import { SHOT_ASPECT_RATIOS } from "../shot.js";
 import { WORLD } from "../world-scale.js";
 

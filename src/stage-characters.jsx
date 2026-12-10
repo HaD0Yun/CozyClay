@@ -11,8 +11,8 @@ import { applyHipsOffset, applyPose, primeBindPose } from "./poses.js";
 import { REST_BONES } from "./stage-startup-defaults.js";
 import { buildRigModel } from "./rig-model.js";
 import { playbackFrame, usePlaybackSnapshot } from "./motion/playback-frame-store.js";
-import { placementAt } from "./root-path.js";
-import { shotAtFrame } from "./cuts.js";
+import { placementAt } from "./kernel/camera-kernel.js";
+import { shotAtFrame } from "./kernel/camera-kernel.js";
 import { sampleAt } from "./sample-at.js";
 
 // Memoized: unchanged cast members skip re-rendering on every playhead tick.

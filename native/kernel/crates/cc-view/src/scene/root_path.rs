@@ -161,7 +161,7 @@ pub fn resolve_character_placement(character: &Value, frame: f64) -> Placement {
 }
 
 /// placement-keys.js `samplePlacement(rows, frame)`.
-fn sample_placement(rows: &[Value], frame: f64) -> Option<(f64, f64, f64)> {
+pub fn sample_placement(rows: &[Value], frame: f64) -> Option<(f64, f64, f64)> {
 	if rows.is_empty() {
 		return None;
 	}

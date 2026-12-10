@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readStudioFunction } from "./bus/verify-domain-modules.mjs";
 import { framingChecks, sampledFramingChecks } from "../src/studio-agent-commands.js";
 import { sampleAt } from "../src/sample-at.js";
-import { shotAtFrame } from "../src/cuts.js";
+import { shotAtFrame } from "../src/kernel/camera-kernel.js";
 import { fovToFocalMm } from "../src/shot.js";
 
 const scene = {

@@ -109,7 +109,10 @@ pub fn answer(op: &str, args: &[Value]) -> Result<Value, String> {
 		"createCameraBlock" => camera_block::create_camera_block_value(a(0)),
 		"updateCameraBlock" => camera_block::update_camera_block_value(a(0), a(1).unwrap_or(&Value::Null)),
 		// lane page-camera: camera-travel.js, camera-performance.js, the rail take (camera/page_ops.rs)
-		_ => return crate::camera::page_ops::answer(op, args).unwrap_or_else(|| Err(format!("view.camera: \"{op}\" is not a camera module function"))),
+		_ => return crate::camera::page_ops::answer(op, args)
+			// lane tr-camera: the page's camera, travel and placement modules (camera/tr_camera.rs)
+			.or_else(|| crate::camera::tr_camera::answer(op, args))
+			.unwrap_or_else(|| Err(format!("view.camera: \"{op}\" is not a camera module function"))),
 	})
 }
 

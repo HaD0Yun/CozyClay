@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import "./lowvis/block-figure.mjs"; // the rig's own body: scale 1 of the block figure (figure.js: the launch names the look)
 import assert from "node:assert/strict";
-import { placementAt, resolveCharacterPlacement, sampleRootPath } from "../src/root-path.js";
+import { placementAt, resolveCharacterPlacement, sampleRootPath } from "../src/kernel/camera-kernel.js";
 
 const character = {
 	id: "proxy",
@@ -61,7 +61,7 @@ console.log("PASS root path interpolation, heading, hold, null, and placement pr
 // PIN_TRANSITION_SECONDS before it (never before the pin before it); one rule for every posture. Heights are compared
 // as the hips' height (proxyHipLift), the one point all three postures share; the shape switches at the span's middle.
 {
-	const { PIN_TRANSITION_SECONDS } = await import("../src/root-path.js");
+	const { PIN_TRANSITION_SECONDS } = await import("../src/kernel/camera-kernel.js");
 	const { proxyHipLift } = await import("../src/proxy-figure-shape.js");
 	const span = PIN_TRANSITION_SECONDS * 24;
 	assert.equal(span, 12, "half a second is 12 frames at 24 fps");

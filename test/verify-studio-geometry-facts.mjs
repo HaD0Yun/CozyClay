@@ -4,7 +4,7 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { focalMmToFov } from '../src/shot.js';
 import { createSceneObject } from '../src/scene-objects.js';
 import { createCharacterEntry } from '../src/scenes.js';
-import { createShot } from '../src/cuts.js';
+import { createShot } from '../src/kernel/camera-kernel.js';
 import { StudioSchemas, validateStudioSchema } from '../src/studio-agent-protocol.js';
 import { segmentIntersectsAabb, sideOfAxis, shotGeometryFacts, GEOMETRY_FACTS_LIMITS } from '../src/studio-geometry-facts.js';
 

@@ -1,5 +1,5 @@
-// verify_result visual "closeup": one picture of up to 4 objects from three cameras of its own (closeup-framing.js),
-// so the agent can judge the thing it just made close up. One pass at the playhead (renderFrameBuffer with a `within`
+// verify_result visual "closeup": one picture of up to 4 objects from three cameras of its own (the kernel's: cc-view
+// camera/closeup_framing.rs), so the agent can judge the thing it just made close up. One pass at the playhead (renderFrameBuffer with a `within`
 // view: App.jsx hands it to the kernel, src/kernel/r-close.js, crate cc-viewport r_close.rs): every other object and
 // the cast are left out, the stage floor, sky and lights stay, and a plain stand-in as tall as a character at scale 1
 // (figure.js standingHeight) is drawn beside it for scale. The kernel draws the page's document as it stands; the
@@ -7,7 +7,7 @@
 // do not move.
 import { StudioProtocolError } from "./studio-agent-protocol.js";
 import { tileRgba } from "./studio-contact-sheet.js";
-import { CLOSEUP_PANE, closeupCameras, closeupTargets, figureSpot } from "./closeup-framing.js";
+import { CLOSEUP_PANE, closeupCameras, closeupTargets, figureSpot } from "./kernel/camera-kernel.js";
 import { standingHeight } from "./lowvis/studio/figure.js";
 
 const JPEG_QUALITY = 0.82, LABEL = { "three-quarter": "three-quarter", front: "front", side: "side (from +x)", top: "top (front down)" };
@@ -31,7 +31,10 @@ function encode(sheet, names, height) {
 
 /** The closeup image and its visualRefs entry: a promise of [image, ref]. */
 export async function studioCloseup(args, { s, receipt, ports }) {
-	const { targets, ids } = closeupTargets(args, s, receipt), figureHeightM = standingHeight();
+	let chosen;
+	// the kernel answers a refusal with the protocol's code and words (src/kernel/camera-kernel.js)
+	try { chosen = closeupTargets(args, s, receipt); } catch (error) { throw error?.refusal ? new StudioProtocolError(error.refusal, error.message) : error; }
+	const { targets, ids } = chosen, figureHeightM = standingHeight();
 	if (typeof ports.renderFrameBuffer !== "function") throw new StudioProtocolError("CAPABILITY_MISSING", "This editor cannot render a closeup.");
 	let cameras = null, box = null, refused = null;
 	// the pass rewraps what its render throws, so a refusal is kept here and thrown as itself

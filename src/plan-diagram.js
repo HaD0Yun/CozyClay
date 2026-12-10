@@ -4,7 +4,7 @@
 // primitives; drawPlanDiagram paints them on any 2D canvas context.
 // Pure: no renderer, no React, no DOM.
 import { isEffectivelyHidden } from './scene-objects.js';
-import { shotAtFrame } from './cuts.js';
+import { shotAtFrame } from './kernel/camera-kernel.js';
 import { axisSubjects, occludersOf, primarySubjects, shotCamera, sideOfAxis } from './studio-geometry-facts.js';
 import { entityWorldBounds } from './studio-agent-commands.js';
 import { characterName } from './character-name.js';

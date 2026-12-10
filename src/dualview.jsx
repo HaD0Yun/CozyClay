@@ -6,7 +6,7 @@ import { updateVisibleViewOffsets } from "./viewport-visible-rect.js";
 import { applyCameraOptics } from "./camera-optics.js";
 import { useViewportTools } from "./viewport-tools.js";
 import { createViewFinish } from "./stage-finish-view.jsx";
-import { applyPlanView } from "./plan-navigation.js";
+import { applyPlanView } from "./kernel/camera-kernel.js";
 
 /**
  * Two live viewports out of one scene.

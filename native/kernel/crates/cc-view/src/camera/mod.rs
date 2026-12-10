@@ -52,6 +52,9 @@ mod oracle_check;
 mod parity;
 pub mod use_rail_recording;
 pub mod viewport_visible_rect;
+// lane tr-camera: the page's camera, travel and placement modules on `view.camera`
+pub mod closeup_framing;
+pub mod tr_camera;
 
 /// Whether a listener took an input (it called stopPropagation/preventDefault so the next listener does not act).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { shotsFixture } from './shots-fixture.mjs';
 import { sampleAt } from '../../src/sample-at.js';
-import { shotAtFrame } from '../../src/cuts.js';
+import { shotAtFrame } from '../../src/kernel/camera-kernel.js';
 
 const FRAME_COUNT = 360;
 const exact = (position, lookAt, focalMm) => ({ exact: { position, lookAt, focalMm } });

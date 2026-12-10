@@ -29,7 +29,7 @@ import { placedTake } from "../../src/motion-v4/track/literal.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { createTakeEdit, renderTakeEdit, setSegmentSpeed } from "../../src/kernel/rig-kernel.js";
 import { TRACK_RIG } from "../../src/lowvis/studio/take.js";
-import { trackShown } from "../../src/object-travel.js";
+import { trackShown } from "../../src/kernel/camera-kernel.js";
 import { objectTracksOf } from "../../src/domains/motion/object-tracks.js";
 import { insideRows } from "../../src/lowvis/pi/inside.mjs";
 import { specFormat, systemPrompt } from "../../src/lowvis/pi/prompt.mjs";

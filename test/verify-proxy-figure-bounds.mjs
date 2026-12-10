@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { proxyFigureBounds } from "../src/character-kind.js";
-import { placementAt } from "../src/root-path.js";
+import { placementAt } from "../src/kernel/camera-kernel.js";
 import { isProxyFigure } from "../src/scenes.js";
 
 test("box person bounds follow the drawn box, stature and posture", () => {

@@ -70,7 +70,7 @@ import {
 	setSceneObjectParent,
 	updateSceneObject,
 } from "../src/scene-objects.js";
-import { classifyMove, captureFraming, moveSlate } from "../src/camera-move.js";
+import { classifyMove, captureFraming, moveSlate } from "../src/kernel/camera-kernel.js";
 import { readProjectDocument } from "../src/project.js";
 import { characterName, promptDescription } from "../src/character-name.js";
 import { serializeSavedProject, splitSavedCamera } from "./project-camera.mjs";

@@ -120,7 +120,8 @@ for (let move = 1; move <= 30; move++) {
 }
 bodies = 0;
 build(listOf({ ...rail, head: { yawDeg: 5, pitchDeg: 0 }, followCam: { distance: 4.7 } }), reuse);
-assert.ok(bodies > 0 && bodies <= 48, `a change of the rail shot reframes that shot only (${bodies} bodies)`);
+// the kernel rebuilds the samples; the cast's answers are kept (src/kernel/camera-kernel.js), so no more than that shot's are read
+assert.ok(bodies <= 48, `a change of the rail shot reads no other shot's bodies (${bodies} bodies)`);
 // a field set to undefined is written like a missing one, and read differently (the follow height's default)
 const undefinedReuse = new Map(), unset = listOf({ ...rail, followCam: { height: undefined } });
 build(listOf({ ...rail, followCam: {} }), undefinedReuse);

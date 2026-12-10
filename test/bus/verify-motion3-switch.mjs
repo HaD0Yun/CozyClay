@@ -11,7 +11,7 @@ import { bakeTake } from "../../src/motion3/take.js";
 import { objectTracksOf } from "../../src/domains/motion/object-tracks.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { sceneObjectTravelMatrixAt, sceneObjectsAt, trackLevel, trackShown } from "../../src/object-travel.js";
+import { sceneObjectTravelMatrixAt, sceneObjectsAt, trackLevel, trackShown } from "../../src/kernel/camera-kernel.js";
 
 let failures = 0;
 function expect(name, condition, detail = "") {

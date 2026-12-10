@@ -21,14 +21,14 @@ import * as THREE from "three";
 
 import { restorePlaybackBones, snapshotPlaybackBones } from "./motion/rig-snapshot.js";
 
-import { aimAt, forwardFrom } from "./controls.jsx";
+import { aimAt, forwardFrom } from "./kernel/camera-kernel.js";
 import { useCameraPerformance } from "./use-rail-recording.jsx";
 
 import ReviewOverlay from "./review-overlay.jsx";
 import "./previs.css";
 import { applyCameraOptics, focusDistance } from "./camera-optics.js";
 import { burnInRgba, reviewSlate } from "./review-burn-in.js";
-import { frameEditorView } from "./editor-view-frame.js";
+import { frameEditorView } from "./kernel/camera-kernel.js";
 import { createLiveControl, loadLiveWorkspaceId, mintLiveWorkspaceId } from "./live-control.js";
 import { captureFrameAt, captureHiddenFraming, captureV4Sheet, refuseHiddenCapture, tabHidden } from "./live-capture-guard.js";
 import { startUserEdits } from "./command-bus-telemetry.js";
@@ -62,8 +62,8 @@ import { createStudioAppActions } from "./commands/index.js";
 import { createStudioAppBinding } from "./studio-app-binding.js";
 import { AppContext, createAppContext } from "./app-context.js";
 
-import { drawPlanDiagram } from "./plan-diagram.js"; import { planZoomLabel } from "./plan-navigation.js";
-import { placementAt } from "./root-path.js";
+import { drawPlanDiagram } from "./plan-diagram.js"; import { planZoomLabel } from "./kernel/camera-kernel.js";
+import { placementAt } from "./kernel/camera-kernel.js";
 import { placeProxyFigure } from "./proxy-figure-parts.js";
 import { autoColorHex, loadAutoColor } from "./auto-color.js";
 import { readStoredGridView, writeStoredGridView } from "./grid-view.js";
@@ -129,8 +129,8 @@ import ResultModal from "./result-modal.jsx";
 
 import { PWA_UPDATE_EVENT } from "./pwa.js";
 import { objectTransformAt } from "./object-path.js";
-import { carriedPointAt, sceneObjectsAt } from "./object-travel.js"; import { objectTracksOf } from "./domains/motion/object-tracks.js";
-import { routeOwnerFor } from "./route-owner.js";
+import { carriedPointAt, sceneObjectsAt } from "./kernel/camera-kernel.js"; import { objectTracksOf } from "./domains/motion/object-tracks.js";
+import { routeOwnerFor } from "./kernel/camera-kernel.js";
 import {
 	exportFailureCode,
 	recordUseCase,
@@ -171,7 +171,7 @@ import {
 	deriveShot,
 	fovToFocalMm,
 } from "./shot.js";
-import { captureFraming, classifyMove, moveSequenceSlate, moveSequencePhrase } from "./camera-move.js";
+import { captureFraming, classifyMove, moveSequenceSlate, moveSequencePhrase } from "./kernel/camera-kernel.js";
 import { sampleAt } from "./sample-at.js"; import { createCameraReadout } from "./camera-readout.js";
 import { exportOffscreenVideo } from "./offscreen-export.js";
 import { loadHumanKernel, loadKernelExport, loadKernelView, loadThreeMount } from "./kernel/bind/app.js";
@@ -209,7 +209,7 @@ import { readPoseFadeOpacity, writePoseFadeOpacity } from "./pose-fade.js";
 import {
 	shotAtFrame,
 	shotIndexAtFrame,
-} from "./cuts.js";
+} from "./kernel/camera-kernel.js";
 import { FIGURE, bodyScale, lookBody } from "./lowvis/studio/figure.js";
 import { TRACK_RIG } from "./lowvis/studio/take.js";
 import { LOWVIS_ID, installClip } from "./lowvis/studio/install.js";
@@ -1415,7 +1415,7 @@ export default function App() {
 		const paneLook = lookThroughShot ? look : editorLook;
 		if (!camera) return;
 		const distance = reach * 2.4 + 0.6;
-		const back = forwardFrom(paneLook.current.yaw, paneLook.current.pitch).multiplyScalar(-distance);
+		const forward = forwardFrom(paneLook.current.yaw, paneLook.current.pitch), back = { x: forward.x * -distance, y: forward.y * -distance, z: forward.z * -distance };
 		const position = {
 			x: target.x + back.x,
 			y: Math.max(target.y + back.y, 0.3),
