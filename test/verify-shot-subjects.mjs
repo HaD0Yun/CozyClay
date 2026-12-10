@@ -6,7 +6,7 @@ import { frameDraft } from '../src/studio-agent-commands.js';
 import { validateStudioCommand, validateStudioSchema, StudioSchemas } from '../src/studio-agent-protocol.js';
 import { shotGeometryFacts } from '../src/studio-geometry-facts.js';
 import { planDiagramLayout } from '../src/plan-diagram.js';
-import { createSceneObject } from '../src/scene-objects.js';
+import { createSceneObject } from '../src/kernel/doc-store.js';
 import { shotSubjects, subjectsCenter } from '../src/shot-subjects.js';
 import { cutAtFrame, duplicateShot } from '../src/cuts.js';
 

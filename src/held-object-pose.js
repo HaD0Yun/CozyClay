@@ -1,6 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { sceneObjectTravelMatrixAt } from "./object-travel.js";
-import { EMPTY_KIND } from "./scene-objects.js";
+import { EMPTY_KIND } from "./kernel/doc-store.js";
 
 /**
  * Pose and placement math for editing an object a compiled take draws (a bat

@@ -18,6 +18,9 @@ cc-shape = { workspace = true }
 cc-told = { workspace = true }
 # pose and IK editing: the pose method runs cc-pose on the session's document
 cc-pose = { workspace = true }
+# the document store's record rules (doc/): the ported route, light, glow and text readers
+cc-view = { workspace = true }
+cc-gpu = { workspace = true }
 
 # The kernel with the tests' measurement double, built for wasm32 by the determinism test.
 [[example]]

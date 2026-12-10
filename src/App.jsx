@@ -75,7 +75,7 @@ import { createDocumentMirrors } from "./document-mirrors.js";
 import { buildRail } from "./camera-follow.js";
 import { useShotCameraTracks, useShotSubjects } from "./use-shot-camera-tracks.js";
 import { subjectsCenter } from "./shot-subjects.js";
-import { CUTOUT_KIND, isEffectivelyHidden, sceneObjectIdFromHierarchy } from "./scene-objects.js";
+import { CUTOUT_KIND, sceneObjectIdFromHierarchy } from "./kernel/doc-store.js"; import { isEffectivelyHidden } from "./object-hidden.js";
 
 import {
 	assetGraphSignature,

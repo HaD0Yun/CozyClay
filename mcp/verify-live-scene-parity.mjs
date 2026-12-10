@@ -6,7 +6,7 @@ import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { createSceneObject } from "../src/scene-objects.js";
+import { createSceneObject } from "../src/kernel/doc-store.js";
 import { createToolHandlers, state } from "./tool-handlers.mjs";
 import { studio, receipt } from "./verify-live.mjs";
 

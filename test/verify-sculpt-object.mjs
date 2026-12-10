@@ -6,16 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { objectsFixture } from "./bus/objects-fixture.mjs";
-import {
-	SCULPT_KIND,
-	createSceneObject,
-	createSculptObject,
-	loadScene,
-	normalizeSceneObject,
-	objectPatchFields,
-	serializeScene,
-	updateSceneObject,
-} from "../src/scene-objects.js";
+import { SCULPT_KIND, createSceneObject, createSculptObject, loadScene, normalizeSceneObject, objectPatchFields, serializeScene, updateSceneObject } from "../src/kernel/doc-store.js";
 import { expandSculptParts, sculptStandingBox } from "../src/sculpt-recipe.js";
 import { sculptRefusalPath } from "../src/sculpt-refusal-path.js";
 

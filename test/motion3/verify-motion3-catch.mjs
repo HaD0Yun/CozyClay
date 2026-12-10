@@ -6,7 +6,7 @@
 import { compileSpec } from "../../src/motion3/pipeline.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { buildKit } from "../../src/kits/index.js";
+import { buildKit } from "../../src/kernel/doc-store.js";
 import { objectPoseAt } from "../../src/motion3/object-pose.js";
 import { grabGap } from "../../src/motion3/qa/object-checks.js";
 

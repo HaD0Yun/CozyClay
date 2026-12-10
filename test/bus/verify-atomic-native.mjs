@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { appFixture } from './app-fixture.mjs';
-import { createSceneObject } from '../../src/scene-objects.js';
+import { createSceneObject } from '../../src/kernel/doc-store.js';
 const f = appFixture();
 try {
  const object = { ...createSceneObject('cube', []), id: 'object-1' };

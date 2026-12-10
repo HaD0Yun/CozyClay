@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { SCENE_ATTACH_BONES } from "./scene-objects.js";
+import { SCENE_ATTACH_BONES } from "./kernel/doc-store.js";
 
 import { normalizeBoneName } from "./poses.js";
 

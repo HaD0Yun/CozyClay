@@ -18,7 +18,7 @@ import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { bakeTake } from "../../src/motion3/take.js";
 import { specIdOf } from "../../src/motion3/spec-store.js";
-import { buildKit } from "../../src/kits/index.js";
+import { buildKit } from "../../src/kernel/doc-store.js";
 import { smoothPath, steadyPath } from "../../src/motion3/hold-plan.js";
 import { objectBoxesAt } from "../../src/motion3/object-pose.js";
 import { add, sub, scale, dist, len, dot } from "../../src/motion3/compiler/math.js";

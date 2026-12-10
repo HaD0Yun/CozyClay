@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { createStudioAppActions } from '../../src/commands/index.js';
-import { createSceneObject } from '../../src/scene-objects.js';
+import { createSceneObject } from '../../src/kernel/doc-store.js';
 import { characterIdFromHierarchyId } from '../../src/hierarchy-model.js';
 import { stageFixture } from './stage-fixture.mjs';
 const source = readFileSync(new URL('../../src/stage-attach-frames.js', import.meta.url), 'utf8');
@@ -18,7 +18,7 @@ const server = await createServer({ configFile: false, root: fileURLToPath(new U
       import { db } from '../test/bus/objects-asset-db.mjs';
       export const openAssetDb = async () => db;`;
     if (id.endsWith('/src/app-stage.jsx')) return `import * as THREE from 'three';
-      import { SCENE_ATTACH_BONES } from './scene-objects.js';
+      import { SCENE_ATTACH_BONES } from './kernel/doc-store.js';
       import { normalizeBoneName } from './poses.js';
       ${carried}
       export const HIERARCHY_INSPECTOR_TITLES = {};

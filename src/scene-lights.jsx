@@ -20,7 +20,7 @@ import { useEffect, useMemo } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { GIZMO_LAYER } from "./dualview.jsx";
-import { EMPTY_MARKER_SIZE } from "./scene-objects.js";
+import { EMPTY_MARKER_SIZE } from "./kernel/doc-store.js";
 import { SHADOW_FAR } from "./scene-light-place.js";
 
 const DEG = Math.PI / 180;

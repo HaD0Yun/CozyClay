@@ -5,12 +5,12 @@
 // lips and the flame under the tip (probes, within 1 cm) from standing and from the squats of the
 // user's sessions (d51e2c8d: pitch 22, spine 10, head -12; 1f7f8914: squat keyed before f0), with
 // QA 0 and the lit parts switched by the skill's channels (ember 0.6 idle, 2 on a drag; exhale).
-import { buildKit, KIT_CATALOGUE, KIT_NAMES } from "../../src/kits/index.js";
+import { buildKit, KIT_CATALOGUE, KIT_NAMES } from "../../src/kernel/doc-store.js";
 import { createStudioAppActions } from "../../src/commands/index.js";
 import { compileSpec } from "../motion3/fixtures/legacy-compile.mjs";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { objectSize } from "../../src/scene-objects.js";
+import { objectSize } from "../../src/object-size.js";
 
 let failures = 0;
 function expect(name, condition, detail = "") {

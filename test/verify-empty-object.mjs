@@ -6,22 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { objectsFixture } from "./bus/objects-fixture.mjs";
-import {
-	EMPTY_KIND,
-	OBJECT_LIBRARY,
-	OBJECT_MENU_ENTRIES,
-	createSceneObject,
-	dropToSurfacePatch,
-	groupUnderNewEmpty,
-	isEmptyObject,
-	loadScene,
-	normalizeSceneObject,
-	objectFootprintBounds,
-	objectSize,
-	serializeScene,
-	setSceneObjectParent,
-	updateSceneObject,
-} from "../src/scene-objects.js";
+import { EMPTY_KIND, OBJECT_LIBRARY, OBJECT_MENU_ENTRIES, createSceneObject, dropToSurfacePatch, groupUnderNewEmpty, isEmptyObject, loadScene, normalizeSceneObject, objectFootprintBounds, serializeScene, setSceneObjectParent, updateSceneObject } from "../src/kernel/doc-store.js"; import { objectSize } from "../src/object-size.js";
 import { sceneObjectBlockers } from "../src/motion/collision-blockers.js";
 import { createGroundSampler } from "../src/motion/ground.js";
 import { coplanarDepthRanks } from "../src/coplanar-depth.js";

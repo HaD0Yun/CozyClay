@@ -13,7 +13,7 @@ import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { sceneObjectsAt, trackShown } from "../../src/object-travel.js";
 import { evaluateEffects } from "../../src/effects/simulate.js";
 import { effectSceneOf, effectStateIn } from "../../src/effects/state.js";
-import { buildKit, KIT_NAMES } from "../../src/kits/index.js";
+import { buildKit, KIT_NAMES } from "../../src/kernel/doc-store.js";
 
 let failures = 0;
 function expect(name, condition, detail = "") {

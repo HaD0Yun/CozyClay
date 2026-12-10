@@ -12,7 +12,7 @@ import { ARM_BONES } from "../../src/motion3/qa/body-checks.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { EXITCAR_SPEC, SCENE_OBJECTS, CHARACTER } from "./fixtures/exitcar-scene.mjs";
 import { SPEC_EXAMPLES } from "../../src/motion3/schema/spec-examples.js";
-import { buildKit } from "../../src/kits/index.js";
+import { buildKit } from "../../src/kernel/doc-store.js";
 
 let failures = 0;
 function expect(name, condition, detail = "") {

@@ -9,7 +9,7 @@ import { SCULPT_OP_FIELD } from "./sculpt-cutters.js";
 import { SURFACE_FIELDS } from "./sculpt-surface-fields.js";
 import { RecipeError } from "./sculpt-recipe-read.js";
 import { SCULPT_REPEAT_FIELD } from "./sculpt-repeat.js";
-import { MATERIAL_FINISHES, MATERIAL_PRESETS } from "./material-presets.js";
+import { MATERIAL_FINISHES, MATERIAL_PRESETS } from "./kernel/doc-store.js";
 
 /** A name from `names`; null clears the field (back to the default look),
  * which is how an edit `{ set: id, material: null }` undoes a preset. */

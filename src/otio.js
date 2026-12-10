@@ -3,7 +3,7 @@
 // are what other editorial tools read, and the committed snapshot
 // (test/snapshots/courtyard-cut-list.otio) pins that order.
 import { sampleAt } from "./sample-at.js";
-import { isEffectivelyHidden } from "./scene-objects.js";
+import { isEffectivelyHidden } from "./object-hidden.js";
 import { usedSensorHeightMm } from "./shot.js";
 import { TIMELINE_FRAME_FPS } from "./scenes.js";
 

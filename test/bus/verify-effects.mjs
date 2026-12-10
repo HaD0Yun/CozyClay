@@ -4,7 +4,7 @@
 // what evaluateEffects answers here.
 import assert from "node:assert/strict";
 import { Matrix4, Vector3 } from "three";
-import { createSceneObject, normalizeSceneObject, OBJECT_LIBRARY, OBJECT_MENU_ENTRIES } from "../../src/scene-objects.js";
+import { createSceneObject, normalizeSceneObject, OBJECT_LIBRARY, OBJECT_MENU_ENTRIES } from "../../src/kernel/doc-store.js";
 import { studioObjectCatalogue } from "../../src/studio-agent-commands.js";
 import { sceneObjectTravelMatrixAt } from "../../src/object-travel.js";
 import { EFFECT_PRESETS, EFFECT_VALUE_SCHEMA, effectPresetSet, normalizeEffect } from "../../src/effects/effect-record.js";

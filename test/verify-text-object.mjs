@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { objectsFixture } from "./bus/objects-fixture.mjs";
-import { OBJECT_MENU_ENTRIES, createSceneObject, loadScene, normalizeSceneObject, objectPatchFields, serializeScene, updateSceneObject } from "../src/scene-objects.js";
+import { OBJECT_MENU_ENTRIES, createSceneObject, loadScene, normalizeSceneObject, objectPatchFields, serializeScene, updateSceneObject } from "../src/kernel/doc-store.js";
 import { TEXT_FONT, TEXT_FLAT_DEPTH, TEXT_LINE_PITCH, normalizeText, textIsSolid, textLayout } from "../src/text/text-record.js";
 import { elementByPath } from "../src/studio-elements.js";
 import { STUDIO_PATCH_SET_SCHEMAS } from "../src/studio-agent-protocol.js";

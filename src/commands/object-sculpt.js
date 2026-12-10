@@ -2,7 +2,7 @@
 // non-sculpt object (a cube, a sphere) becomes a sculpt keeping its id, place, turn, scale, path, parent and
 // name; without `id` it creates one. A refused part or edit is left out and reported, the rest lands
 // (sculpt-recipe-partial.js); a call where nothing can land is refused whole.
-import { createSculptObject, normalizeSceneObject, setSceneObjectParent, updateSceneObject, SCULPT_KIND } from '../scene-objects.js';
+import { createSculptObject, normalizeSceneObject, setSceneObjectParent, updateSceneObject, SCULPT_KIND } from '../kernel/doc-store.js';
 import { expandSculptParts, normalizeSculptRecipe, sculptBounds } from '../sculpt-recipe.js';
 import { normalizeSculptRecipeKeeping, patchSculptRecipeKeeping } from '../sculpt-recipe-partial.js';
 import { sculptRefusalPath } from '../sculpt-refusal-path.js';

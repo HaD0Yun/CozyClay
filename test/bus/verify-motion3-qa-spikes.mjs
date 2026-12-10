@@ -16,7 +16,7 @@ import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { bakeTake } from "../../src/motion3/take.js";
 import { specIdOf } from "../../src/motion3/spec-store.js";
-import { buildKit } from "../../src/kits/index.js";
+import { buildKit } from "../../src/kernel/doc-store.js";
 import { WRIST_LIMITS } from "../../src/motion3/compiler/arm-orient.js";
 import { rangeOf } from "../../src/motion3/compiler/vocab.js";
 import { wrist } from "../../src/motion3/compiler/limbs.js";

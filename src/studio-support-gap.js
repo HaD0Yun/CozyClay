@@ -16,7 +16,7 @@
 // (a follow or hinge entry, a carry in hand from its first frame, or any object a take draws on a
 // track of its own from frame 0). A carry grabbed later stands at its scene pose until the grab,
 // so it is measured there.
-import { descendantsOf, isEffectivelyHidden, isEmptyObject } from './scene-objects.js';
+import { descendantsOf, isEmptyObject } from './kernel/doc-store.js'; import { isEffectivelyHidden } from './object-hidden.js';
 import { EFFECT_KIND } from './effects/effect-record.js';
 import { isCarried, movesRecord } from './motion3/carried.js';
 import { topIn } from './solid-contact.js';

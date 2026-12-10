@@ -18,7 +18,7 @@ import { validateSpec } from "../../src/motion3/compiler/validate.js";
 import { nameChecks } from "../../src/motion3/qa/check-names.js";
 import { checkRef } from "../../src/motion3/refs.js";
 import { compileSpec } from "../../src/motion3/pipeline.js";
-import { createSceneObject } from "../../src/scene-objects.js";
+import { createSceneObject } from "../../src/kernel/doc-store.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { MOTION_OUTPUT_BUDGET } from "../../src/motion3/report.js";

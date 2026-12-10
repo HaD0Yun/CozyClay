@@ -3,7 +3,7 @@
 // { rootId, parts: { role: id }, bind, props?, skill? }. bind is the spec.objects snippet a take
 // pastes: the root's carry (at/along pin it to the prop origin) and the switch entries of the
 // parts that light up (docs/motion-api-v3.1.md C15).
-import { buildKit, KIT_NAMES } from "../kits/index.js";
+import { buildKit, KIT_NAMES } from "../kernel/doc-store.js";
 import { fail } from "./shared.js";
 
 const KIT_HELP = `Create a ready-made, correctly scaled prop as one group (an Empty root at the grip plus its parts), one undo entry. kit: ${KIT_NAMES.join(", ")} (inspect_studio scope catalogue lists each with its parts). `

@@ -4,7 +4,7 @@ import { parseSync } from 'rolldown/experimental';
 import { motionFixture } from './motion-fixture.mjs';
 import { createObjectsDomain } from './objects-fixture.mjs';
 import { createStageDomain } from '../../src/domains/stage.js';
-import { createSceneObject } from '../../src/scene-objects.js';
+import { createSceneObject } from '../../src/kernel/doc-store.js';
 import { noteHistoryKey } from '../../src/shortcut-friction.js';
 
 const source = readFileSync(new URL('../../src/App.jsx', import.meta.url), 'utf8');

@@ -1,7 +1,7 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
 import { objectTransformAt } from "./object-path.js";
 import { routeOwnerFor } from "./route-owner.js";
-import { EMPTY_KIND } from "./scene-objects.js";
+import { EMPTY_KIND } from "./kernel/doc-store.js";
 
 /**
  * Travel through the grouping hierarchy.

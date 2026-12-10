@@ -26,7 +26,7 @@
 
 import * as THREE from "three";
 import { buildCollisionCapsules } from "./fix-collisions.js";
-import { isEffectivelyHidden, objectSize } from "../scene-objects.js";
+import { isEffectivelyHidden } from "../object-hidden.js"; import { objectSize } from "../object-size.js";
 import { objectTransformAt } from "../object-path.js";
 
 const DEG = Math.PI / 180;

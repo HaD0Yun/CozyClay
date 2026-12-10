@@ -69,7 +69,7 @@ for (const model of ["y-bot-tpose", "x-bot-tpose"]) {
 
 // a caught ball sits toward the index side: the ring finger's curl passed beside it until it turns toward it at the knuckle
 {
-	const { buildKit } = await import("../../src/kits/index.js"), { objectPoseAt, partsOf } = await import("../../src/motion3/object-pose.js"), { capsuleDepth } = await import("../../src/motion3/shapes.js");
+	const { buildKit } = await import("../../src/kernel/doc-store.js"), { objectPoseAt, partsOf } = await import("../../src/motion3/object-pose.js"), { capsuleDepth } = await import("../../src/motion3/shapes.js");
 	const kit = buildKit("ball", [], { position: { x: 0, y: 1.6, z: 6 } }), id = kit.rootId, sk = skeletonFor("y-bot-tpose"), J = n => sk.index[`RightHand${n}`];
 	const spec = { schema: "cozyclay.motion-spec.v1", fps: 24, frames: 64, use: [{ skill: "standIdle", args: { at: [0, 0], heading: 0 }, f0: 0 }, { skill: "catchObject", args: { object: id }, f0: 12 }], objects: { [id]: { fall: { at: 12, v: [0, 2.5, -9] } } } };
 	const out = compileSpec(spec, { sk, scene: motionScene(kit.records) }).out, f = out.ctx.spec.objects[id].grab + 8, s = out.frames[f].s;

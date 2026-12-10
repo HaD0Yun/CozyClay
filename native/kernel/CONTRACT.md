@@ -1020,3 +1020,15 @@ included) to the live state, and the page does the same before it takes the fiel
 stopped) is `{ ok: false, code, message }`; the page then keeps its live state, as the Studio's bake skipped a pin
 that failed. The pose pick over a take is no new form: the page runs it as the motion bus command `ik.applyPose` at the
 playhead, so one undo reverts it.
+
+## Document store record functions (lane tr-docstore)
+
+- `doc.constants` (no session): the exported tables and constants of the translated record modules by their JS
+  names (OBJECT_LIBRARY, OBJECT_MENU_ENTRIES, SCENE_ATTACH_BONES, MATERIAL_LOOKS, KIT_CATALOGUE, ...).
+- `doc.call { fn, args, undefined?, held?, world? }` (no session): the function `fn` of src/scene-objects.js,
+  src/material-presets.js, src/light-blockers.js or src/kits/index.js (translated to cc-kernel `doc/`, the JS files
+  deleted) for `args`. `undefined` lists argument indices passed as undefined; `held` the ids the page's objects
+  document has held (fresh ids skip them); `world` `{ position, scale }` of the page's world scale. A list answer
+  holds `i` for input record `i` unchanged and `{ of: i, set }` for `{ ...records[i], ...set }`; null is "the same
+  array". A non-finite number travels as `{ number: "NaN" }`. The page and Node call it through
+  src/kernel/doc-store.js.

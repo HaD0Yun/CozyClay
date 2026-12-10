@@ -9,7 +9,7 @@ import { primeBindPose } from '../src/poses.js';
 import { createIkState } from '../src/motion/ik.js';
 import { compileTakeSource } from '../src/domains/motion/take-source.js';
 import { skeletonFor } from '../src/motion3/rigs/index.js';
-import { createSceneObject } from '../src/scene-objects.js';
+import { createSceneObject } from '../src/kernel/doc-store.js';
 import { verifyInstalledTake } from '../src/studio-agent-motion.js';
 import { createCharacterEntry, PROXY_FIGURE_MODEL } from '../src/scenes.js';
 

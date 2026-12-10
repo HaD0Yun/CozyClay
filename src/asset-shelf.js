@@ -20,7 +20,7 @@
  */
 
 import { isAssetId, isMeshAssetId, isSupportedMeshType } from "./scene-assets.js";
-import { CUTOUT_KIND, MESH_KIND } from "./scene-objects.js";
+import { CUTOUT_KIND, MESH_KIND } from "./kernel/doc-store.js";
 import { isMadeAssetId, MADE_CARD_TYPE } from "./made-card-file.js";
 
 /** A compact, locale-neutral byte label for the storage manager. */

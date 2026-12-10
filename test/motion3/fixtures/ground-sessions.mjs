@@ -12,7 +12,7 @@
 //                foot heels up and turns (fyaw 8 -> 55, fpitch 10 -> 50). QA SLIDE "Right ball
 //                slides" 4.9 cm over f41-49; verify_result penetration 4.0 cm, slip 3.5 cm.
 // Units: metres, +Y up; a record's position is its base pivot.
-import { buildKit } from "../../../src/kits/index.js";
+import { buildKit } from "../../../src/kernel/doc-store.js";
 
 export const SQUAT_SPEC_ID = "spec-bd4e18c20175", FIRST_SPEC_ID = "spec-fe53eed2d8b2", RAISED_SPEC_ID = "spec-c3014b2898f4", SWING_SPEC_ID = "spec-5045d4fd32ef";
 

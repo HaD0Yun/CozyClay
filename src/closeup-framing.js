@@ -2,7 +2,7 @@
 // studio-closeup.js measures the drawn meshes and renders. The agent looks at one thing it just made, so the
 // views are fixed (three-quarter, the longer of front and side, top), never the shot camera or the user's view.
 import { StudioProtocolError } from "./studio-agent-protocol.js";
-import { descendantsOf } from "./scene-objects.js";
+import { descendantsOf } from "./kernel/doc-store.js";
 import { add, sub, scale, dot, cross, norm, quatFromMat } from "./motion3/compiler/math.js";
 import { standingHeight } from "./lowvis/studio/figure.js";
 

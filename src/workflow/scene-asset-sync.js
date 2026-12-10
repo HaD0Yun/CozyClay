@@ -16,7 +16,7 @@ import {
 } from "../scene-assets.js";
 import { rememberAsset } from "../scene-asset-cache.js";
 import { motionScene } from "../motion3/scene.js";
-import { CUTOUT_DEFAULT_HEIGHT, createCutoutObject } from "../scene-objects.js";
+import { CUTOUT_DEFAULT_HEIGHT, createCutoutObject } from "../kernel/doc-store.js";
 import {
 	SCENES_STORAGE_KEY,
 	SCENES_VERSION,

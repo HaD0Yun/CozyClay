@@ -6,7 +6,7 @@
 import { compileSpec } from "../../src/motion3/pipeline.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { buildKit } from "../../src/kits/index.js";
+import { buildKit } from "../../src/kernel/doc-store.js";
 import { repairSpec } from "../../src/motion3/repair.js";
 import { BALL_SCENE, ballPickupSpec, MODEL } from "./fixtures/ball-pickup.mjs";
 

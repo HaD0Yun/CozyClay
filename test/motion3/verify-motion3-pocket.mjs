@@ -6,7 +6,7 @@ import { compileMotion } from "../../src/motion3/compiler/compile.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { bodyFor, limbDepth } from "../../src/motion3/body.js";
 import { motionScene } from "../../src/motion3/scene.js";
-import { buildKit } from "../../src/kits/index.js";
+import { buildKit } from "../../src/kernel/doc-store.js";
 
 const cig = buildKit("cigarette", [], { position: { x: 0.6, z: 0.6 } });
 const lighter = buildKit("lighter", cig.records, { position: { x: 0.75, z: 0.6 } });

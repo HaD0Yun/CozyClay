@@ -9,7 +9,7 @@
 // - a shot that names its subjects judges those only; one that names no one, or lists none, judges as before.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSceneObject, createSculptObject } from "../src/scene-objects.js";
+import { createSceneObject, createSculptObject } from "../src/kernel/doc-store.js";
 import { createCharacterEntry } from "../src/scenes.js";
 import { framingChecks, placementChecks } from "../src/studio-agent-commands.js";
 import { solidOf } from "../src/solid-shape.js";

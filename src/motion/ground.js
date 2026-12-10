@@ -1,4 +1,4 @@
-import { isEffectivelyHidden, objectFootprintBounds } from "../scene-objects.js";
+import { isEffectivelyHidden } from "../object-hidden.js"; import { objectFootprintBounds } from "../kernel/doc-store.js";
 
 /**
  * Ground height under a point, from the scene's objects (issue #250).

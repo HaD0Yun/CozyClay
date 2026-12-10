@@ -5,7 +5,7 @@
 // the root at the given place, every child's pose relative to the root kept, parent links to the copies.
 import { webcrypto } from "node:crypto";
 import { Euler, Quaternion } from "three";
-import { createCutoutObject, createSceneObject, normalizeSceneObject } from "../src/scene-objects.js";
+import { createCutoutObject, createSceneObject, normalizeSceneObject } from "../src/kernel/doc-store.js";
 import { isMadeAssetId, madeCardAssetIds, madeCardFileName, madeCardRecord, MADE_CARD_TYPE, parseMadeCard, readMadeCard, serializeMadeCard } from "../src/made-card-file.js";
 import { collectMadeRoots, madeCardFromRoot } from "../src/made-card-collect.js";
 import { placeMadeCard } from "../src/made-card-place.js";

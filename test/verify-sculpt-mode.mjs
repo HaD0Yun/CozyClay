@@ -22,7 +22,7 @@ const {
 	readSculptModel,
 	storeSculptModel,
 } = await import("../src/sculpt-mode.js");
-const { placementInFront, SCULPT_KIND } = await import("../src/scene-objects.js");
+const { placementInFront, SCULPT_KIND } = await import("../src/kernel/doc-store.js");
 
 let failures = 0;
 const check = (name, fn) => {

@@ -18,7 +18,7 @@ import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { bakeTake } from "../../src/motion3/take.js";
 import { refPoint } from "../../src/motion3/refs.js";
 import { applyPatch } from "../../src/motion3/json-patch.js";
-import { buildKit } from "../../src/kits/index.js";
+import { buildKit } from "../../src/kernel/doc-store.js";
 import { pose } from "../../src/motion3/compiler/pose.js";
 import { rotateSubtree } from "../../src/motion3/compiler/skeleton.js";
 import { KNEE_FOLD, KNEE_STOP, flexionAt, reachAt, armReach, foldPoint } from "../../src/motion3/compiler/limbs.js";

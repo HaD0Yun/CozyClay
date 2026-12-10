@@ -7,12 +7,12 @@ import { readElementDocument, elementReadback, elementPatchArgs, elementTarget, 
 import { physicsKeyStamp } from "./motion/physics-review.js";
 import { shotAtFrame } from "./cuts.js";
 import { isProxyFigure } from "./scenes.js"; import { isSlab, normalizeSceneForm, SLAB_LOOK } from "./scene-form.js"; import { boxFactsOf, withBoxFacts, withFactsRow } from "./box-person-receipts.js"; import { characterName } from "./character-name.js"; import { standingHeight } from "./lowvis/studio/figure.js";
-import { supportHeightForObject } from "./scene-objects.js";
+import { supportHeightForObject } from "./kernel/doc-store.js";
 import { studioAssetList } from "./studio-asset-list.js"; import { madeText } from "./object-made.js"; import { readMadeShelfOnce, searchMadeCards } from "./studio-made-assets.js";
 import { buildStudioContext, physicsFingerprintInput, studioEntityCursor, validateStudioCursor } from "./studio-agent-context.js"; import { marksForAgent } from "./context-chips.js";
 import { createStudioCommandJournal, framingChecks, localTransformReadback, placementChecks, sampledFramingResult, studioObjectCatalogue } from "./studio-agent-commands.js";
 import { verifyInstalledTake } from "./studio-agent-motion.js"; import { objectRowBounds } from "./studio-entity-bounds.js"; import { exportFramingInto } from "./studio-export-framing.js";
-import { shotGeometryFacts } from "./studio-geometry-facts.js"; import { boundsOnce } from "./bounds-once.js"; import { KIT_CATALOGUE } from "./kits/index.js";
+import { shotGeometryFacts } from "./studio-geometry-facts.js"; import { boundsOnce } from "./bounds-once.js"; import { KIT_CATALOGUE } from "./kernel/doc-store.js";
 import { STUDIO_TOOL_FAMILIES, StudioProtocolError, validateReceipt, validateStudioCommand, validateStudioIdentity, refusalCode } from "./studio-agent-protocol.js";
 import { studioVisual, verifyLighting } from "./studio-motion-visual.js"; import { studioRelations, inViewIds } from "./studio-relations.js"; import { createChangeLog } from "./studio-change-log.js"; import { entitiesPage, documentArgs, documentFields } from "./studio-inspect-read.js";
 import { withEffectState } from "./effects/state.js"; import { hdrEnvironmentCatalogue } from "./stage-hdr-library.js"; import { sameJson, sameData } from "./same-json.js";

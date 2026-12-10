@@ -10,7 +10,7 @@ import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { bakeTake } from "../../src/motion3/take.js";
 import { SKILL_INFO } from "../../src/motion3/skills/info.js";
-import { buildKit } from "../../src/kits/index.js";
+import { buildKit } from "../../src/kernel/doc-store.js";
 import { SCENE_OBJECTS } from "../motion3/fixtures/exitcar-scene.mjs";
 
 let failures = 0;

@@ -1,7 +1,7 @@
 // Sculpt mode (#739): the pure parts of the fifth viewport mode. App and the stage's hooks (use-sculpt-turntable.js,
 // use-sculpt-picture.js) use these; verify-sculpt-mode pins them. The turntable's isolation (the target alone on its
 // own layer) is the kernel's: cc-view scene/sculpt_stage_picture.rs.
-import { placementInFront, SCULPT_KIND } from "./scene-objects.js";
+import { placementInFront, SCULPT_KIND } from "./kernel/doc-store.js";
 import { effortOptions, modelIsSelectable, readStoredModel } from "./workflow/agent-client.js";
 
 /** Front / side / back, as azimuths from the sculpt's own front (+Z turned by

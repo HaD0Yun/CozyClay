@@ -11,7 +11,7 @@ import { expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBoun
 import { buildSculptGroup, disposeSculptGroup, sculptPartGeometry } from "../src/sculpt-geometry.js";
 import { sculptViewPolygons } from "../src/sculpt-compare.js";
 import { earClip, monotoneCurve } from "../src/sculpt-curve.js";
-import { createSculptObject, loadScene, serializeScene } from "../src/scene-objects.js";
+import { createSculptObject, loadScene, serializeScene } from "../src/kernel/doc-store.js";
 
 let failures = 0;
 async function check(name, fn) {

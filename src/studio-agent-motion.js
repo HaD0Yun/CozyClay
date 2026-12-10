@@ -11,7 +11,7 @@ import { computeCenterOfMass } from './motion/center-of-mass.js';
 import { buildCollisionCapsules, detectPenetrations, supportsCollisionCleanup } from './motion/fix-collisions.js';
 import { collisionBlockers, blockerSummary } from './motion/collision-blockers.js';
 import { createGroundSampler } from './motion/ground.js';
-import { OBJECT_LIBRARY } from './scene-objects.js';
+import { OBJECT_LIBRARY } from './kernel/doc-store.js';
 import { sceneObjectsAt } from './object-travel.js';
 import { sampleAt } from './sample-at.js';
 import { isProxyFigure } from './scenes.js';

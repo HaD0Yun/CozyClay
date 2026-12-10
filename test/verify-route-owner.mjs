@@ -5,7 +5,7 @@
 // Empty is drawn on the car (object-travel.js) instead of staying behind.
 import assert from "node:assert/strict";
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
-import { createSceneObject, setSceneObjectParent } from "../src/scene-objects.js";
+import { createSceneObject, setSceneObjectParent } from "../src/kernel/doc-store.js";
 import { sceneObjectsAt, sceneObjectTravelMatrixAt } from "../src/object-travel.js";
 import { routeOwnerFor } from "../src/route-owner.js";
 

@@ -17,7 +17,7 @@ import {
 	characterBlockerId,
 	blockerCharacterId,
 } from "../../src/motion/collision-blockers.js";
-import { OBJECT_LIBRARY, createSceneObject, createCutoutObject, CUTOUT_THICKNESS } from "../../src/scene-objects.js";
+import { OBJECT_LIBRARY, createSceneObject, createCutoutObject, CUTOUT_THICKNESS } from "../../src/kernel/doc-store.js";
 
 let failures = 0;
 function check(name, cond, detail = "") {

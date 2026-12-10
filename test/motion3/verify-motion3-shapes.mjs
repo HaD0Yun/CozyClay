@@ -4,7 +4,7 @@
 // saved take source (which keeps whole entries) reads the same shapes.
 import { motionScene } from "../../src/motion3/scene.js";
 import { sdBox } from "../../src/motion3/qa/geometry.js";
-import { buildKit } from "../../src/kits/index.js";
+import { buildKit } from "../../src/kernel/doc-store.js";
 import { shapeOf, signedDistance, closestPoint, normalAt, capsuleDepth } from "../../src/motion3/shapes.js";
 
 let failures = 0;

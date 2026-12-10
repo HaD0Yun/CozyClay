@@ -18,7 +18,7 @@ import { keyObject } from "../../src/motion3/key-edit.js";
 import { sceneObjectTravelMatrixAt } from "../../src/object-travel.js";
 import { evaluateEffects } from "../../src/effects/simulate.js";
 import { normalizeEffect } from "../../src/effects/effect-record.js";
-import { buildKit } from "../../src/kits/index.js";
+import { buildKit } from "../../src/kernel/doc-store.js";
 
 let failures = 0;
 function expect(name, condition, detail = "") {

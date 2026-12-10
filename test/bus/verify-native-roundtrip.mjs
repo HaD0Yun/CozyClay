@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { parseSync } from 'rolldown/experimental';
 import * as cuts from '../../src/cuts.js';
-import { createSceneObject } from '../../src/scene-objects.js';
+import { createSceneObject } from '../../src/kernel/doc-store.js';
 import { STUDIO_ACTIONS } from '../../src/studio-actions.js';
 import { appFixture } from './app-fixture.mjs';
 import { readStudioSource } from './verify-domain-modules.mjs';

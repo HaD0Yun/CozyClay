@@ -5,7 +5,7 @@ import { createDocumentStore } from '../../src/document-store.js';
 import { createStudioAppBinding } from '../../src/studio-app-binding.js';
 import { createStudioActionRegistry } from '../../src/studio-actions.js';
 import { createSceneStage } from '../../src/scenes.js';
-import { createSceneObject } from '../../src/scene-objects.js';
+import { createSceneObject } from '../../src/kernel/doc-store.js';
 
 function fixture() {
   const host = { workspaceId: 'workspace', documentEpoch: 'document', sceneId: 'scene', sceneEpoch: 'epoch' };

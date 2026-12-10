@@ -1232,7 +1232,7 @@ expect("no timer drives the auth transition", !/set(Interval|Timeout)\([^)]*(sig
 	expect("the demo builds the chair, then installs the sit take on its seat with the rig's ankle height", demos.includes('await build(demoChair(who))') && demos.includes('demoSitSpec(who, ids.get("Chair seat"), ids.get("Chair back"), rig.restWorldPos[rig.index.LeftFoot][1])'));
 	// The sit take compiles QA-clean on both rigs wherever the character stands and faces (the bar the sample motions hold).
 	const { compileSpec } = await import("../src/motion3/pipeline.js"), { motionScene } = await import("../src/motion3/scene.js"), { skeletonFor } = await import("../src/motion3/rigs/index.js");
-	const { createSceneObject, updateSceneObject } = await import("../src/scene-objects.js");
+	const { createSceneObject, updateSceneObject } = await import("../src/kernel/doc-store.js");
 	for (const rigId of ["y-bot-tpose", "x-bot-tpose"]) {
 		const sk = skeletonFor(rigId), bad = [];
 		for (const place of [{ x: 0, z: 0, rot: 0 }, { x: 0.4, z: -0.3, rot: 30 }, { x: -1.2, z: 2, rot: 90 }, { x: 2, z: 1, rot: 180 }, { x: 0, z: 0, rot: -135 }]) {

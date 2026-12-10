@@ -5,7 +5,7 @@
 // above the counter and a body cut by the frame edge still are flagged. Each first case fails on the one-box checks.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSceneObject, createSculptObject } from "../src/scene-objects.js";
+import { createSceneObject, createSculptObject } from "../src/kernel/doc-store.js";
 import { createCharacterEntry } from "../src/scenes.js";
 import { framingChecks, placementChecks } from "../src/studio-agent-commands.js";
 

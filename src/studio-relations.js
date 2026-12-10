@@ -13,7 +13,7 @@
 import { Vector3, withSessionCamera } from "./kernel/facts-kernel.js";
 import { entityWorldBounds, projectSubject } from "./studio-agent-commands.js";
 import { occlusionOf } from "./studio-geometry-facts.js";
-import { isEffectivelyHidden, isEmptyObject } from "./scene-objects.js";
+import { isEffectivelyHidden } from "./object-hidden.js"; import { isEmptyObject } from "./kernel/doc-store.js";
 import { focalMmToFov, SENSOR_FORMATS } from "./shot.js";
 import { characterName } from "./character-name.js";
 

@@ -13,7 +13,7 @@ import { serializeClip } from "../../src/lowvis/clip.js";
 import { addStandIn, installClip, standInOf } from "../../src/lowvis/studio/install.js";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { objectTops } from "./drawn-measures.mjs";
-import * as O from "../../src/scene-objects.js";
+import * as O from "../../src/kernel/doc-store.js";
 import { madeArgs } from "../../src/object-made.js";
 
 const coded = (code, message) => Object.assign(new Error(message), { code });

@@ -3,7 +3,7 @@
 // a Y Bot with the stance standIdle picks within reach and a 25 deg lean: QA 0 on today's compiler, the ball 2.4 cm
 // off the finger middles from the grab on. Records: units metres, +Y up, a record's position its base pivot; the ball
 // kit's root is the ball's centre.
-import { buildKit } from "../../../src/kits/index.js";
+import { buildKit } from "../../../src/kernel/doc-store.js";
 
 const B = [-0.2, 0.79, 0.41], UP = [-0.17, 1.05, 0.28];
 
