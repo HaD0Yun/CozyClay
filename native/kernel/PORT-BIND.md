@@ -789,3 +789,13 @@ and the session's fly frames have no delta), the framing commit a look-through f
 - The pictures log (`COZYKERNEL_PICTURES_LOG`, cc-cli `pictures::log_line`) carries what drew a range on the line
   itself (sign, backend, adapter, driver, deviceType, or refused) and the frames the range drew, beside the whole
   record under `renderer`.
+
+## Lane rest: sheets, cutouts, the poser's input
+
+| JS | Rust | page glue |
+|---|---|---|
+| `src/studio-contact-sheet.js` (sampling, grid, tile side, build) | cc-viewport `contact_sheet.rs` (`sheet.frames`, `sheet.grid`, `sheet.tileSide`, export `contact_sheet`), with `v4_sheet.rs` box filter, dots (export `sheet_dots`), tiling | `src/studio-contact-sheet.js` (same export names, each a kernel call) |
+| `src/studio-closeup.js` (pane tiling, row turn, dividers) | cc-viewport `contact_sheet.rs` `closeup` (export `closeup_sheet`) | the labels stay canvas text (browser font, `measureText`) |
+| `src/matte.js` (grown mask, paint, rim trim, feather, edge clean-up, bounds, crop, mask picture) | cc-viewport `matte.rs` (exports `matte_cut`, `matte_mask_rgba`, `matte_mask_of`) | `src/matte.js`: decode, PNG encode, asset record |
+| `src/matte-editor.js` (preview base, violet composite, layer, strokes, history) | cc-viewport `matte.rs` `Editor` (`matte.*` methods, exports `matte_open`, `matte_view`, `matte_layer`, `matte_set_mask`, `matte_close`) | `src/matte-editor.js`: canvas, pointer, zoom, pan |
+| `src/poser/encode.js`, `handles.js`, `mat3.js`, `ui/handle-state.js` | cc-pose `poser.rs` (`poser.handles` for the panel) | `src/poser/ui/PoserPanel.jsx` reads the handle table |

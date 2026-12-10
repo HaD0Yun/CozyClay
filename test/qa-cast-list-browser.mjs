@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { SCENES_STORAGE_KEY } from '../src/scenes.js';
 import { verifyCastIdentity } from './cast-identity-scenario.mjs';
+import { attachExpression, cameraExpression, projectExpression } from './fixtures/kernel-camera.mjs';
 
 const url = process.env.QA_URL, out = process.env.QA_OUT;
 assert.ok(url && out, 'QA_URL and QA_OUT are required');
@@ -88,14 +89,16 @@ const action = (name, args) => `(()=>{try {
   if(r?.ok!==true)throw Object.assign(new Error(r?.message??'Action returned no receipt.'),{code:r?.code??'ACTION_REFUSED'});
 }catch(error){throw new Error((error.code??'STUDIO_ACTION_FAILED')+': '+(error.message??String(error)));}})()`;
 const frame = ids => action('shot.frame', { subjectIds: ids, framing: { intent: { size: 'wide shot', view: 'front', level: 'eye', side: 'right', focalMm: 35 } } });
-const projection = id => evaluate(`(() => {
-  const qa=window.__cozyclay, c=qa.characters.find(entry=>entry.id===${JSON.stringify(id)}), cam=qa.shotCam;
-  cam.updateMatrixWorld(); const direction=cam.getWorldDirection(cam.position.clone()), parent=qa.rigs[c.id].parent;
-  parent.updateWorldMatrix(true,false);const world=parent.getWorldPosition(cam.position.clone());
-  const point=cam.position.clone().set(world.x,world.y+0.9,world.z).project(cam);
-  const aimX=cam.position.x + direction.x * (-cam.position.z/direction.z);
-  return { camera:{x:cam.position.x,y:cam.position.y,z:cam.position.z}, world:{x:world.x,y:world.y,z:world.z}, planar:Math.hypot(cam.position.x-world.x,cam.position.z-world.z), aimX, screenX:point.x, screenY:point.y, screenZ:point.z };
-})()`);
+// Where the stage draws a cast member (the kernel view's attach frame of its rig: the hips' place at the playhead) and
+// where the shot camera sees it, through the viewport session's own camera (test/fixtures/kernel-camera.mjs).
+const projection = async id => {
+  const [attach, camera] = await Promise.all([evaluate(attachExpression(id)), evaluate(cameraExpression('shotCam'))]);
+  if (!attach || !camera) throw new Error(`no kernel attach frame or shot camera for ${id}`);
+  const world = { x: attach[12], y: attach[13], z: attach[14] }, [cx, cy, cz] = camera.position, direction = camera.direction;
+  const [point] = await evaluate(projectExpression('shotCam', [world]));
+  const aimX = cx + direction[0] * (-cz / direction[2]);
+  return { camera: { x: cx, y: cy, z: cz }, world, planar: Math.hypot(cx - world.x, cz - world.z), aimX, screenX: point.x, screenY: point.y, screenZ: point.z };
+};
 
 try {
   await mkdir(out, { recursive: true });

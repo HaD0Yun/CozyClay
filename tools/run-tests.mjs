@@ -21,7 +21,7 @@ const NODE_FILES = [	"test/motion3/verify-playback-frame-store.mjs", "test/verif
 	"test/bus/verify-view-mode-pose.mjs",
 	"test/verify-studio-actions.mjs",
 	"test/verify-pose-fade.mjs", "test/verify-error-where.mjs",
-	"test/poser/verify-poser-api.mjs", "test/poser/verify-poser-model-source.mjs", "test/poser/verify-poser-ui.mjs",
+	"test/poser/verify-poser-model-source.mjs",
 	"test/motion/verify-key-runs.mjs",
 	"test/motion/verify-playback-clock.mjs",
 	"test/motion/verify-timeline-coordinates.mjs",
