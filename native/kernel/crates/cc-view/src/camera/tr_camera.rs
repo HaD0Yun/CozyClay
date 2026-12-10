@@ -132,7 +132,8 @@ fn placement_base(character: &Value) -> Value {
 	copy("z");
 	copy("rot");
 	copy("posture");
-	copy("pose");
+	// the page's glue puts the character's own pose here (it is not sent)
+	out.set("pose", Value::Null);
 	out
 }
 
@@ -167,14 +168,16 @@ fn resolve_character_placement(character: &Value, frame: f64, take_root: Option<
 	}
 }
 
-/// root-path.js `placementAt(character, frame, { takeRoot })`; `None` when the character itself is the answer.
+/// root-path.js `placementAt(character, frame, { takeRoot })` over the fields it reads (x, y, z, rot, posture, model,
+/// scale, layer.waypoints, placementKeys): `None` when the character itself is the answer, `{ $merge: { x, z, rot } }`
+/// for `{ ...character, ...keyed }`, else the placement (its `pose` the glue's to fill).
 fn placement_at(character: &Value, frame: f64, take_root: Option<&Value>) -> Option<Value> {
 	if take_root.is_some_and(|r| !r.is_null()) {
 		return Some(resolve_character_placement(character, frame, take_root));
 	}
 	if let Some(rows) = character.get("placementKeys").and_then(Value::as_arr) {
 		if let Some((x, z, rot)) = root_path::sample_placement(rows, frame) {
-			return Some(spread(character, &Value::obj(vec![("x", num(x)), ("z", num(z)), ("rot", num(rot))])));
+			return Some(Value::obj(vec![("$merge", Value::obj(vec![("x", num(x)), ("z", num(z)), ("rot", num(rot))]))]));
 		}
 	}
 	if character.get("model").and_then(Value::as_str) == Some("proxy-figure") {
@@ -506,10 +509,9 @@ mod tests {
 		// a rigged character without keys is its own placement
 		assert!(call("placementAt", r#"[{"id":"a","x":1,"z":2,"model":"x-bot"}, 5]"#).is_null());
 		let keyed = call("placementAt", r#"[{"id":"a","x":1,"z":2,"placementKeys":[{"frame":0,"x":0,"z":0,"rot":0},{"frame":10,"x":10,"z":0,"rot":90}]}, 5]"#);
-		assert_eq!(keyed.get("x").and_then(Value::as_f64), Some(5.0));
-		assert_eq!(keyed.get("rot").and_then(Value::as_f64), Some(45.0));
+		assert_eq!(keyed.to_json(), r#"{"$merge":{"x":5,"z":0,"rot":45}}"#);
 		let rooted = call("placementAt", r#"[{"id":"a","x":1,"z":2,"rot":0}, 5, {"x":3,"z":4}]"#);
-		assert_eq!(rooted.to_json(), r#"{"x":3,"z":4,"rot":0}"#);
+		assert_eq!(rooted.to_json(), r#"{"x":3,"z":4,"rot":0,"pose":null}"#);
 	}
 
 	#[test]

@@ -81,13 +81,22 @@ export function routeOwnerFor(objects, selectedId) {
 	return index === null ? null : records[index];
 }
 
-// root-path.js
+// root-path.js. What the kernel reads of a character goes (never its takes); its pose is the caller's own.
 export const PIN_TRANSITION_SECONDS = 0.5;
-export const sampleRootPath = (character, frame) => call("sampleRootPath", character, frame);
-export const resolveCharacterPlacement = (character, frame, { takeRoot = null } = {}) => call("resolveCharacterPlacement", character, frame, takeRoot);
+const placed = character => character && { x: character.x, y: character.y, z: character.z, rot: character.rot, posture: character.posture, model: character.model, scale: character.scale,
+	layer: character.layer?.waypoints ? { waypoints: character.layer.waypoints } : undefined, placementKeys: character.placementKeys };
+const withPose = (placement, character) => {
+	if (placement && Object.hasOwn(placement, "pose")) placement.pose = character.pose;
+	return placement;
+};
+export const sampleRootPath = (character, frame) => call("sampleRootPath", placed(character), frame);
+export const resolveCharacterPlacement = (character, frame, { takeRoot = null } = {}) => withPose(call("resolveCharacterPlacement", placed(character), frame, takeRoot), character);
 /** Where a character stands at `frame`: the character itself when nothing moves it. */
 export function placementAt(character, frame, { takeRoot = null } = {}) {
-	return call("placementAt", character, frame, takeRoot) ?? character;
+	const answer = call("placementAt", placed(character), frame, takeRoot);
+	if (answer === null) return character;
+	if (answer.$merge) return { ...character, ...answer.$merge };
+	return withPose(answer, character);
 }
 
 // object-travel.js. A take's object tracks (a Map of typed arrays) go to the kernel once and are named by a key after.
@@ -225,6 +234,7 @@ function protocol(op, ...args) {
 		throw error;
 	}
 }
-export const closeupTargets = (args, { objects, characters = [] }, receipt = null) => protocol("closeupTargets", args, { objects, characters }, receipt);
+export const closeupTargets = (args, { objects, characters = [] }, receipt = null) =>
+	protocol("closeupTargets", args, { objects: objects.map(({ id, parent }) => ({ id, parent })), characters: characters.map(({ id }) => ({ id })) }, receipt);
 export const figureSpot = (box, view = "three-quarter") => call("figureSpot", box, view);
 export const closeupCameras = (box, { aspect = CLOSEUP_PANE.width / CLOSEUP_PANE.height, figureHeight = standingHeight() } = {}) => call("closeupCameras", box, { aspect, figureHeight });
