@@ -58,6 +58,10 @@ pub fn call(name: &str, params: &Value) -> KernelResult<Value> {
 	if let Some(answer) = crate::motion_take_handle::call(name, params) {
 		return answer;
 	}
+	// the held framing's reads and a raw take's compile result (motion_held.rs)
+	if let Some(answer) = crate::motion_held::call(name, params) {
+		return answer;
+	}
 	let null = Value::Null;
 	let field = |k: &str| params.get(k).unwrap_or(&null);
 	Ok(match name {

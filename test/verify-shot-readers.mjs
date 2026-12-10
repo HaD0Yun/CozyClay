@@ -9,11 +9,9 @@ import { subjectsCenter } from '../src/shot-subjects.js';
 import { composePrompt, deriveShot, SUBJECT_HEIGHT_M, CUSTOM_MOVE } from '../src/shot.js';
 import { promptSubjects } from '../src/kernel/cast-kernel.js';
 import { promptDescription } from '../src/character-name.js';
-import { resolveOverShot, heldReport } from '../src/commands/shot-held.js';
-import { compileSpec } from '../src/motion3/pipeline.js';
-import { motionScene } from '../src/motion3/scene.js';
-import { skeletonFor } from '../src/motion3/rigs/index.js';
-import { heldIssues, placedOut } from '../src/motion3/shot-framing.js';
+import { resolveOverShot, heldReport, compiledSubjects } from '../src/commands/shot-held.js';
+import { skeletonFor } from '../src/kernel/rig-kernel.js';
+import { heldIssues } from '../src/kernel/motion-held.js';
 import { focalMmToFov } from '../src/shot.js';
 import { frameDraft } from '../src/studio-agent-commands.js';
 import { useShotCameraTracks } from '../src/use-shot-camera-tracks.js';
@@ -148,7 +146,7 @@ function heldFixture(travelM = 0) {
   const heldShot = { id: 'held', startFrame: 0, endFrame: 7, cameraKeys: [{ frame: 0, framing }] };
   const raw = { characters, objects: [], frameCount: 8, view: { frame: 0 }, filmback, camera: { focalMm: 35 } };
   const ports = { state: () => raw, storeDomain: () => ({ motionFor: id => takes.get(id) }) };
-  const outs = characters.map(c => placedOut(compileSpec(spec, { sk, scene: motionScene([]) }, { lenient: true }).out, takes.get(c.id).placement, c));
+  const outs = characters.map(c => compiledSubjects([c.id], raw, ports, true).out);
   return { raw, ports, shot: heldShot, outs, framing };
 }
 
