@@ -47,3 +47,19 @@ export function attachExpression(characterId, bone = null) {
 		return m ? Array.from(m) : null;
 	})()`;
 }
+
+// floorExpression(name, ndc) -> the page expression of the floor point (y = 0) under each normalized device point
+// [x, y] of the camera, through the session's own matrices (as Vector3.unproject and a ray to y = 0)
+export function floorExpression(name, ndc) {
+	return `(async () => {
+		const cam = window.__cozyclay?.[${JSON.stringify(name)}];
+		if (!cam) return null;
+		const { Matrix4, Vector3 } = await import("/src/kernel/facts-kernel.js");
+		const world = new Matrix4(), projection = new Matrix4();
+		world.elements = Array.from(cam.matrixWorld.elements);
+		projection.elements = Array.from(cam.projectionMatrix.elements);
+		const back = projection.clone().invert();
+		const o = new Vector3().setFromMatrixPosition(world);
+		return ${JSON.stringify(ndc)}.map(([nx, ny]) => { const v = new Vector3(nx, ny, 0.5).applyMatrix4(back).applyMatrix4(world).sub(o).normalize(); const t = -o.y / v.y; return { x: o.x + v.x * t, y: 0, z: o.z + v.z * t }; });
+	})()`;
+}

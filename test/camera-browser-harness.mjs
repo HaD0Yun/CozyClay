@@ -60,6 +60,8 @@ export async function cameraBrowser() {
 				for (const cam of [value?.shotCam, value?.editorCam]) {
 					if (!cam || hooked.has(cam)) continue;
 					hooked.add(cam);
+					// The kernel view's camera shims have no three.js rotation hook; they notify through the page state.
+					if (typeof cam.rotation?._onChange !== 'function') continue;
 					const original = cam.rotation._onChangeCallback;
 					cam.rotation._onChange(() => { original?.(); notify(); });
 				}

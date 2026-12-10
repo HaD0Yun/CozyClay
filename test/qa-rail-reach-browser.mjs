@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Euler, Matrix4, Quaternion, Vector3 } from "../src/kernel/facts-kernel.js";
 import { propWorldExpression } from "./fixtures/kernel-prop-world.mjs";
+import { projectExpression } from "./fixtures/kernel-camera.mjs";
 import { objectTransformAt } from "../src/object-path.js";
 
 const seedPath = process.env.SEED_DOC || fileURLToPath(new URL("./fixtures/vintage-car-scenes.json", import.meta.url));
@@ -90,7 +91,7 @@ const pts = authored.cube.path.points;
 const near = pts[4];
 await evaluate(`window.__cozyclay.frameEditorCam({ x: ${near.x}, y: 14, z: ${near.z + 9} }, { x: ${near.x}, y: ${near.y}, z: ${near.z} })`);
 await sleep(700);
-const proj3 = (p) => evaluate(`(() => { const cam = window.__cozyclay.editorCam; cam.updateMatrixWorld(); const c = document.querySelector('.vp-main').getBoundingClientRect(); const v = new cam.position.constructor(${p.x}, ${p.y}, ${p.z}).project(cam); return { x: Math.round(c.left + (v.x + 1) / 2 * c.width), y: Math.round(c.top + (1 - v.y) / 2 * c.height) }; })()`);
+const proj3 = async (p) => { const [v] = await evaluate(projectExpression("editorCam", [{ x: p.x, y: p.y, z: p.z }])); const c = await evaluate(`(() => { const b = document.querySelector('.vp-main').getBoundingClientRect(); return { left: b.left, top: b.top, width: b.width, height: b.height }; })()`); return { x: Math.round(c.left + (v.x + 1) / 2 * c.width), y: Math.round(c.top + (1 - v.y) / 2 * c.height) }; };
 const spot = await proj3(near);
 console.log("route point on screen", JSON.stringify(spot));
 await dblclick(spot.x, spot.y);

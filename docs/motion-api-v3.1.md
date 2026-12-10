@@ -337,7 +337,7 @@ spec.objects[id] = { "prop": "batGrip", "grab": 30, "release": 90,
 **Blend.** The lead weight is 1 from the first to the last key. Over `KEY_BLEND` = 8 frames before the first key and after the last key it ramps by smoothstep, cut to grab..release. The hand blends from the plain carry: wrist position by lerp, hand rotation by slerp. Nothing jumps; QA finds no POP.
 
 - A frame with weight 0 is bit for bit the take without keys.
-- A carry without keys is bit for bit the take before C14 (`test/motion3/verify-motion3-carried.mjs` pins the hash).
+- A carry without keys is bit for bit the take before C14 (the pin, `test/motion3/verify-motion3-carried.mjs`, was deleted with src/motion3).
 
 **Hand from object** (`compiler/hold.js`, called by `pose.js` after the plain arm, wrist channels and fingers):
 
@@ -555,6 +555,8 @@ spec.objects.cup = { "prop": "cupGrip", "grab": 60, "release": 80, "fall": { "at
 - **Validation.** Free keys outside the take, a fall without `at`, two falls on one frame, `bounce` outside 0..0.6, an unknown `onto`, an unknown fall field (`FALL_FIELDS`), and keys or a fall on a hinge entry are refused with the reason. `motion.describe { topic: "objects" }` lists the free entry; `essentials` shows it as "as carry".
 
 ## Fixture
+
+The fixtures below were deleted with src/motion3; the lines record what they held.
 
 `test/motion3/fixtures/bat-swing.mjs` holds the baseball swing of session 294ac65a (C14): the bat `cylinder`, the plate `cube`, the installed spec `spec-3a5803641a71` and four bat keys.
 

@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Matrix4, Quaternion, Vector3 } from "../src/kernel/facts-kernel.js";
 import { propWorldExpression } from "./fixtures/kernel-prop-world.mjs";
+import { projectExpression } from "./fixtures/kernel-camera.mjs";
 
 const doc = readFileSync(process.env.SEED_DOC || new URL("./fixtures/vintage-car-scene.json", import.meta.url), "utf8");
 const cdpPort = Number(process.env.CDP_PORT || 9832);
@@ -173,7 +174,9 @@ const startPoint = (await object("cube")).path.points[0];
 await evaluate(`window.__cozyclay.frameEditorCam({ x: ${startPoint.x}, y: 9, z: ${startPoint.z + 7} }, { x: ${startPoint.x}, y: 0.4, z: ${startPoint.z} })`);
 await seek(0);
 await sleep(400);
-const dot = await evaluate(`(() => { const cam = window.__cozyclay.editorCam; cam.updateMatrixWorld(); const c = document.querySelector('.vp-main').getBoundingClientRect(); const v = new cam.position.constructor(${startPoint.x}, ${startPoint.y}, ${startPoint.z}).project(cam); return { x: c.left + (v.x + 1) / 2 * c.width, y: c.top + (1 - v.y) / 2 * c.height }; })()`);
+const [dotNdc] = await evaluate(projectExpression("editorCam", [{ x: startPoint.x, y: startPoint.y, z: startPoint.z }]));
+const dotRect = await evaluate(`(() => { const b = document.querySelector('.vp-main').getBoundingClientRect(); return { left: b.left, top: b.top, width: b.width, height: b.height }; })()`);
+const dot = { x: dotRect.left + (dotNdc.x + 1) / 2 * dotRect.width, y: dotRect.top + (1 - dotNdc.y) / 2 * dotRect.height };
 await click(dot.x, dot.y);
 await sleep(500);
 assert.equal(await evaluate("window.__cozyclay.pathPointIndex"), 0, "the start dot is selected");

@@ -12,6 +12,7 @@
 // in one shell, then
 // `QA_URL=http://127.0.0.1:5806/app/ CDP_PORT=9495 node tools/qa-browser.mjs -- node test/qa-object-path-handles-browser.mjs`
 import assert from "node:assert/strict";
+import { floorExpression, projectExpression } from "./fixtures/kernel-camera.mjs";
 const cdpPort = Number(process.env.CDP_PORT || 9431);
 const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
 const page = targets.find((target) => target.type === "page");
@@ -30,15 +31,16 @@ const shot = async (name) => { const s = await send("Page.captureScreenshot", { 
 await send("Runtime.enable"); await send("Page.enable");
 await send("Page.navigate", { url: process.env.QA_URL });
 await waitFor("hook", () => evaluate("Boolean(window.__cozyclay?.sceneObject && window.__cozyclay?.editorCam)"));
-const floor = await evaluate(`(() => { const cam = window.__cozyclay.editorCam; cam.updateMatrixWorld(); const V = cam.position.constructor; return [[-0.5, -0.3], [-0.2, -0.1], [0.1, -0.3]].map(([nx, ny]) => { const v = new V(nx, ny, 0.5).unproject(cam).sub(cam.position).normalize(); const t = -cam.position.y / v.y; return { x: cam.position.x + v.x * t, y: 0, z: cam.position.z + v.z * t }; }); })()`);
+const floor = await evaluate(floorExpression("editorCam", [[-0.5, -0.3], [-0.2, -0.1], [0.1, -0.3]]));
 console.log("floor", JSON.stringify(floor));
 const car = await evaluate(`(() => { const api = window.__cozyclay.sceneObject; const pts = ${JSON.stringify(floor)}; const id = api.place({ kind: "cube", name: "Vintage Car", x: pts[0].x, y: 0, z: pts[0].z }).id; api.update({ id, scaleX: 0.4, scaleY: 0.2, scaleZ: 0.8, path: { points: pts } }); return id; })()`);
 await waitFor("row", () => evaluate(`(() => { if (document.querySelector('[data-node-id="object:${car}"]')) return true; const f = document.querySelector('[data-node-id="props"] .hierarchy-toggle'); if (f && f.textContent.trim() === "▸") f.click(); return null; })()`));
 const row = await evaluate(`(() => { const r = document.querySelector('[data-node-id="object:${car}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
 await click(row.x, row.y); await sleep(600);
 const state = () => evaluate(`(() => { const o = window.__cozyclay.objects.find((e) => e.id === ${JSON.stringify(car)}); return { selectedId: window.__cozyclay.pathHandlesEnabled ? ${JSON.stringify(car)} : null, markIndex: window.__cozyclay.pathPointIndex, marks: o.path.marks ?? [], points: o.path.points.map((p) => [+p.x.toFixed(3), +p.y.toFixed(3), +p.z.toFixed(3)]), exists: true }; })()`);
-const proj3 = (p) => evaluate(`(() => { const cam = window.__cozyclay.editorCam; cam.updateMatrixWorld(); const c = document.querySelector('.vp-main').getBoundingClientRect(); const v = new cam.position.constructor(${p[0]}, ${p[1]}, ${p[2]}).project(cam); return { x: Math.round(c.left + (v.x + 1) / 2 * c.width), y: Math.round(c.top + (1 - v.y) / 2 * c.height) }; })()`);
-const projPlan = (p) => evaluate(`(() => { const pane = document.querySelector('.vp-pane.vp-inset.plan'); const cam = window.__cozyclay.planCam; if (!pane || !cam) return null; cam.updateMatrixWorld(); const r = pane.getBoundingClientRect(); const v = new cam.position.constructor(${p[0]}, 0, ${p[2]}).project(cam); return { x: Math.round(r.left + (v.x + 1) / 2 * r.width), y: Math.round(r.top + (1 - v.y) / 2 * r.height) }; })()`);
+const rectOf = (selector) => evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; const b = e.getBoundingClientRect(); return { left: b.left, top: b.top, width: b.width, height: b.height }; })()`);
+const proj3 = async (p) => { const [v] = await evaluate(projectExpression("editorCam", [{ x: p[0], y: p[1], z: p[2] }])); const c = await rectOf(".vp-main"); return { x: Math.round(c.left + (v.x + 1) / 2 * c.width), y: Math.round(c.top + (1 - v.y) / 2 * c.height) }; };
+const projPlan = async (p) => { const r = await rectOf(".vp-pane.vp-inset.plan"); const out = r ? await evaluate(projectExpression("planCam", [{ x: p[0], y: 0, z: p[2] }])) : null; if (!out) return null; const [v] = out; return { x: Math.round(r.left + (v.x + 1) / 2 * r.width), y: Math.round(r.top + (1 - v.y) / 2 * r.height) }; };
 const key = async (name, code, vk, modifiers = 0) => { await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: name, code, windowsVirtualKeyCode: vk, modifiers }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: name, code, windowsVirtualKeyCode: vk, modifiers }); await sleep(400); };
 const undo = () => key("z", "KeyZ", 90, 4);
 const del = () => key("Delete", "Delete", 46);
