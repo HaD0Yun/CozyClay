@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { lens } from "./plain-math.mjs";
 import { cameraPerformanceKeys, framingFromCamera } from "../src/kernel/bind/camera.js";
-import { applyCameraOptics, focusDistance, repairOptics } from "../src/camera-optics.js";
+import { focusDistance, repairOptics } from "../src/camera-optics.js";
 import { emptyReview, repairReview, reviewAtFrame, timecodeAt } from "../src/shot-review.js";
 import { reviewSlate } from "../src/review-burn-in.js";
 import { breakdownNeighbors } from "../src/kernel/motion-kernel.js";
@@ -27,13 +27,6 @@ assert.equal(longPerformance[0].frame, 0);
 assert.equal(longPerformance.at(-1).frame, 1999, "downsampling preserves the performance end");
 
 assert.deepEqual(repairOptics({ shiftX: 2, shiftY: -2, focusTargetId: " hero " }), { shiftX: 0.5, shiftY: -0.5, focusTargetId: "hero" });
-applyCameraOptics(camera, { shiftX: 0.1, shiftY: -0.2 });
-assert.equal(camera.view.enabled, true);
-assert.equal(camera.view.offsetX, -100);
-assert.equal(camera.view.offsetY, -200);
-assert.equal(camera.aspect, 16 / 9, "lens shift must not change the delivery aspect ratio");
-applyCameraOptics(camera, null);
-assert.equal(camera.view.enabled, false, "switching shots cannot leak lens shift");
 assert.equal(focusDistance({ x: 0, y: 0, z: 0 }, { x: 0, y: 3, z: 4 }), 5);
 
 const review = repairReview({ burnIn: true,

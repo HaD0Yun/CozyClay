@@ -24,7 +24,7 @@ import { useCameraPerformance } from "./use-rail-recording.jsx";
 
 import ReviewOverlay from "./review-overlay.jsx";
 import "./previs.css";
-import { applyCameraOptics, focusDistance } from "./camera-optics.js";
+import { focusDistance } from "./camera-optics.js";
 import { burnInRgba, reviewSlate } from "./review-burn-in.js";
 import { frameEditorView } from "./kernel/camera-kernel.js";
 import { createLiveControl, loadLiveWorkspaceId, mintLiveWorkspaceId } from "./live-control.js";
