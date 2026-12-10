@@ -18,6 +18,9 @@ cc-shape = { workspace = true }
 cc-pose = { workspace = true }
 # The page's measures of what the stage draws (lane page-measure: cc-measure's page.rs)
 cc-measure = { workspace = true, features = ["page"] }
+# lane tr-cast: the lowvis viewer page reads a clip's lines as cc-told's port of line-objects.js makes them
+cc-told = { workspace = true }
+cc-motion = { workspace = true }
 
 # The page's module (src/kernel/viewport/): the bindings wgpu's WebGPU backend already pulls in (PORT-FULL.md). wgpu
 # itself is named only here: natively the crate draws through cc-gpu and never names a wgpu type.

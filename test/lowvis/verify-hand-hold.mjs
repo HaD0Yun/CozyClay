@@ -7,7 +7,7 @@ import { serializeClip, validateClip } from "../../src/lowvis/clip.js";
 import * as THREE from "three";
 import { INDEX as J, JOINT_COUNT as NJ, qConj, qMul, qRotate } from "../../src/lowvis/rig17.js";
 import { wristAngles } from "../../src/lowvis/engine-simple/arm-turn.js";
-import { clipTrack } from "../../src/lowvis/studio/take.js";
+import { clipTrack } from "../../src/kernel/lowvis-kernel.js";
 import { fingerBones, followBones } from "../../src/lowvis/studio/skin-pose.js";
 
 const table = { id: "table", size: [1.2, 0.75, 0.6], at: [0, 0.375, 0.75] };

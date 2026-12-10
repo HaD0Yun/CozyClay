@@ -41,3 +41,8 @@ pub mod r_close;
 pub mod r_visual;
 // Sculpt mode's part pick and part gizmo (lane sm-parts)
 pub mod sm_parts;
+// The cast's reads, the placement redirect and the take timing edits (lane tr-cast)
+pub mod cast;
+// The lowvis viewer page's panels and the pose library's tile pictures (lane tr-cast)
+pub mod lowvis_viewer;
+pub mod pose_thumb;

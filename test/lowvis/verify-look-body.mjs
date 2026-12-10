@@ -26,7 +26,7 @@ import { LOOKS } from "../../src/lowvis/looks/index.js";
 import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
-import { clipTrack, TRACK_RIG } from "../../src/lowvis/studio/take.js";
+import { clipTrack, TRACK_RIG } from "../../src/kernel/lowvis-kernel.js";
 import { decodeRawTrack } from "../../src/motion-v4/track/codec.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { createSceneStage, serializeSceneDocument, readSceneDocument } from "../../src/scenes.js";

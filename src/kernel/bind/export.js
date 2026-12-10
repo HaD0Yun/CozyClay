@@ -143,9 +143,19 @@ export const renderSculptThumb = (recipe) => cardPicture("sculpt", recipe, "scul
 /** made-thumb.js `renderMadeThumb` on the kernel: a PNG data URL of the card's records, or null (no records, or not drawn). */
 export const renderMadeThumb = (records) => cardPicture("made", Array.isArray(records) ? records : [], "made");
 
+// pose-thumbs.js's cache: one picture per model and pose id for the session
+const poseThumbs = new Map();
+
+/** pose-thumbs.js `poseThumbnail` on the kernel (pose_thumb.rs): a PNG data URL of the pose on the model's rig, or null. */
+export function renderPoseThumb(model, pose) {
+	const key = `${model}:${pose.id}`;
+	if (!poseThumbs.has(key)) poseThumbs.set(key, cardPicture("pose", { model, pose }, "pose"));
+	return poseThumbs.get(key);
+}
+
 export function install(ctx) {
 	const api = { SIGN, load: loadExport, open: openExport, still: exportStill, video: exportVideo, pageDocument, get last() { return drawn.last; }, get frames() { return drawn.frames; },
-		renderSculptThumb, renderMadeThumb, get thumbs() { return { ...thumbs }; } };
+		renderSculptThumb, renderMadeThumb, renderPoseThumb, get thumbs() { return { ...thumbs }; } };
 	globalThis.__cozyclayKernelExport = api;
 	const app = ctx?.appContext ?? null;
 	let onApp = false;

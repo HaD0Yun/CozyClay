@@ -16,11 +16,11 @@
 // track: it is attached to that Studio bone at its place in the bone's frame (object.attach { local }), so it follows
 // the drawn body under timing edits, scale changes and another look. Any other moving prop keeps its track.
 // installClip(clip, run, options) is the same for the Studio page (run = its own action runner) and for the agent
-// sidecar (run = the turn's run_action). Browser-safe and node-safe: no three.js, no node:* import.
+// sidecar (run = the turn's run_action). Browser-safe and node-safe: no three.js, no node:* import (the clip track and the bone
+// attachments are the kernel's: src/kernel/lowvis-kernel.js).
 import { encodeRawTrack } from "../../motion-v4/track/codec.js";
 import { qConj, qMul, qRotate } from "../rig17.js";
-import { TRACK_RIG, clipTrack } from "./take.js";
-import { attachOf, eulerXYZ, turnOnBone } from "./attach.js";
+import { TRACK_RIG, attachOf, clipTrack, eulerXYZ, turnOnBone } from "../../kernel/lowvis-kernel.js";
 import { scaleOf } from "./figure.js";
 import { lineSegments } from "./line-objects.js";
 

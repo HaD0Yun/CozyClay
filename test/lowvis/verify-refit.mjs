@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { createCompileTool } from "../../src/lowvis/pi/compile-tool.mjs";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
-import { TRACK_RIG } from "../../src/lowvis/studio/take.js";
+import { TRACK_RIG } from "../../src/kernel/lowvis-kernel.js";
 import { lookBody } from "../../src/lowvis/studio/figure.js";
 import { decodeRawTrack } from "../../src/motion-v4/track/codec.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";

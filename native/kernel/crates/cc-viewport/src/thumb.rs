@@ -24,7 +24,12 @@ pub fn card_list(kind: &str, input: &Value) -> Result<Option<DrawList>, String> 
 			let records = input.as_arr().ok_or("a made card picture needs the card's records (an array)")?;
 			Ok((!records.is_empty()).then(|| thumb_list(records, true)))
 		}
-		other => Err(format!("a card picture is \"sculpt\" or \"made\", not \"{other}\"")),
+		// a pose tile of the pose library (pose_thumb.rs, lane tr-cast): input { model, pose }
+		"pose" => {
+			let model = input.get("model").and_then(Value::as_str).ok_or("a pose card picture needs { model, pose }")?;
+			crate::pose_thumb::pose_thumb_list(model, input.get("pose").unwrap_or(&Value::Null)).map(Some)
+		}
+		other => Err(format!("a card picture is \"sculpt\", \"made\" or \"pose\", not \"{other}\"")),
 	}
 }
 

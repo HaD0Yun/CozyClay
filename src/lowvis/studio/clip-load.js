@@ -3,13 +3,13 @@
 import { Vector3 } from "../../kernel/facts-kernel.js";
 import { JOINT_COUNT } from "../rig17.js";
 
-/** viewer/scene.js clipUsable: a lowvis clip whose every character has a place and a turn per joint per frame. */
+/** lowvis_viewer.rs clip_usable (the viewer page's, cc-viewport): a lowvis clip whose every character has a place and a turn per joint per frame. */
 function clipUsable(clip) {
 	return clip?.schema === "lowvis.clip.v1" && Number.isInteger(clip.frameCount) && clip.frameCount > 0 && clip.characters?.length > 0
 		&& clip.characters.every(c => c.pos?.length === clip.frameCount * JOINT_COUNT * 3 && c.quat?.length === clip.frameCount * JOINT_COUNT * 4);
 }
 
-/** viewer/scene.js clipBounds: the box round every joint of every frame and each prop's sphere (not below the floor),
+/** lowvis_viewer.rs bounds_of (the viewer page's, cc-viewport): the box round every joint of every frame and each prop's sphere (not below the floor),
  *  as { min, max } (empty: min above max). */
 function clipBounds(clip) {
 	const min = new Vector3(Infinity, Infinity, Infinity), max = new Vector3(-Infinity, -Infinity, -Infinity);

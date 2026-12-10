@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { poseThumbnail, warmThumbnailModels } from "./pose-thumbs.js";
+import { renderPoseThumb } from "./kernel/bind/export.js";
 import { ko } from "./locale.js";
 
-/** Pose tile preview: generated lazily per model+pose and cached for the
- * session (see pose-thumbs.js); a pose that carries a thumb keeps it. */
+/** Pose tile preview: drawn by the kernel lazily per model+pose and cached for
+ * the session (bind/export.js renderPoseThumb); a pose that carries a thumb keeps it. */
 function PoseThumb({ model, pose, alt }) {
 	const [url, setUrl] = useState(pose.thumb ?? null);
 	useEffect(() => {
@@ -13,21 +13,12 @@ function PoseThumb({ model, pose, alt }) {
 		}
 		let live = true;
 		setUrl(null);
-		poseThumbnail(model, pose).then((generated) => {
-			if (live) setUrl(generated);
-		}).catch(() => {});
+		renderPoseThumb(model, pose).then((generated) => {
+			if (live && generated) setUrl(generated);
+		});
 		return () => { live = false; };
 	}, [model, pose]);
 	return url ? <img src={url} alt={alt} /> : <div className="tile-blank" />;
-}
-
-// Warm the thumbnail rigs while the studio sits idle: the first pose-studio
-// open then pays no FBX parse. Both shipped models, one idle render each.
-let thumbnailsWarmed = false;
-export function warmPoseThumbnails() {
-	if (thumbnailsWarmed) return;
-	thumbnailsWarmed = true;
-	warmThumbnailModels(["y-bot-tpose", "x-bot-tpose"]);
 }
 
 /**

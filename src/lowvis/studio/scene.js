@@ -8,7 +8,7 @@
 // prop too: a POINT box centred on its place, hollow, with kind naming what it is, so a motion can move it as any prop
 // (a hand holds it, ride puts it on a joint or a prop) and install.js moves the object itself, keeping its kind.
 // Browser-safe and node-safe.
-import { TRACK_RIG } from "./take.js";
+import { TRACK_RIG } from "../../kernel/lowvis-kernel.js";
 import { qRotate } from "../rig17.js";
 import { propParts } from "./parts.js";
 import { studioLines } from "./line-objects.js";
