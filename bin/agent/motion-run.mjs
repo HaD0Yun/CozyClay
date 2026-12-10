@@ -1,14 +1,14 @@
 // One motion request on the lowvis engine, from the Studio's scene to installed takes.
 // The flow: the editor's describe answer -> the Studio scene as a lowvis scene (src/lowvis/studio/scene.js) -> the
 // request text -> the motion writer (src/lowvis/pi/harness.mjs with one tool, motion, on the model and sign-in
-// motion-writer.mjs chose; writer, its label in the answer) -> the clip it ended with -> installed as scene content (src/lowvis/studio/install.js).
+// motion-writer.mjs chose; writer, its label in the answer; the tool is the kernel's, human-kernel-motion.mjs kernelCompileTool) -> the clip it ended with -> installed as scene content (src/lowvis/studio/install.js).
 // The scene and spec the motion writer wrote go with the takes they installed (install.js source, motion-kept.mjs), so
 // the next request can change or continue the motion that plays: the next writer's tool starts from them (harness.mjs
 // kept) and takes a change as an edit of their actions, in any conversation, after a reload and after an undo.
 // Used by the motion tool of the Studio agent (motion-door.mjs) and by the direct key (lowvis-turn.mjs).
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { motionWriter, motionOff } from "./motion-engine.mjs";
+import { motionWriter, motionOff, toldRead, writerKernel } from "./motion-engine.mjs";
 import { draftOf } from "./motion-draft.mjs";
 import { travelsOf } from "./motion-sides.mjs";
 import { figureOf, lookBody, lookClash, scaleOf } from "../../src/lowvis/studio/figure.js";
@@ -17,9 +17,9 @@ import { propsSetOf } from "./motion-props.mjs";
 import { attachedBefore, keptMotion, keptTakes } from "./motion-kept.mjs";
 import { oldStandIns } from "./motion-leftovers.mjs";
 import { heldOf, madeBeside, notGivenOf } from "./motion-since.mjs";
-import { leftOf } from "./motion-left.mjs";
+import { hasMissingLine, leftOf } from "./motion-left.mjs";
 import { requestOf } from "./motion-request.mjs";
-import { hasMissingLine } from "../../src/lowvis/pi/placed.mjs";
+import { kernelCompileTool } from "./human-kernel-motion.mjs";
 import { recordInstalled } from "./motion-files.mjs";
 
 const MOTION_VARIANT = "studio";
@@ -77,12 +77,15 @@ const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, "0");
 // rowsLeft: the engine's rows the last compile that went through told the writer, and those past the bound (harness.mjs
 // calls.shots rows; the quiet ones are unchanged since): for motion:run_finished (motion-telemetry.mjs), never for a model
 const rowsLeftOf = record => { const rows = (record.calls?.shots ?? []).findLast(shot => shot.status === "ok")?.rows; return rows ? { rowsLeft: (rows.told ?? 0) + (rows.unlisted ?? 0) } : {}; };
-const reportOf = record => (record.fields?.given?.includes("missing") && record.report && !hasMissingLine(record.report) ? `${record.report}\nMissing: ${record.missing}` : record.report);
+const reportOf = async record => (record.fields?.given?.includes("missing") && record.report && !(await hasMissingLine(record.report)) ? `${record.report}\nMissing: ${record.missing}` : record.report);
 const failure = (code, message) => Object.assign(new Error(message), { code });
-// loaded on a call only: they read src/
-async function realDeps() {
-	const [{ runScene }, { installClip, addStandIn, standInOf, placeSetLater }, { studioScene }, { eulerXYZ }, { sceneShapes }] = await Promise.all([import("../../src/lowvis/pi/harness.mjs"), import("../../src/lowvis/studio/install.js"), import("../../src/lowvis/studio/scene.js"), import("../../src/kernel/lowvis-kernel.js"), import("../../src/lowvis/pi/shapes.mjs")]);
-	return { runScene, installClip, addStandIn, standInOf, studioScene, placeSetLater, eulerXYZ, sceneShapes, readClip: file => JSON.parse(readFileSync(file, "utf8")) };
+// loaded on a call only: they read src/. The writer's tool is the kernel's (compile.*, in the kernel process started when
+// the tool opens), the shapes a kept scene carries the kernel's told.sceneShapes.
+async function realDeps(env) {
+	const [{ runScene }, { installClip, addStandIn, standInOf, placeSetLater }, { studioScene }, { eulerXYZ }] = await Promise.all([import("../../src/lowvis/pi/harness.mjs"), import("../../src/lowvis/studio/install.js"), import("../../src/lowvis/studio/scene.js"), import("../../src/kernel/lowvis-kernel.js")]);
+	const compileTool = options => kernelCompileTool(writerKernel(env))(options);
+	const sceneShapes = async scene => (await toldRead("told.sceneShapes", { scene: scene ? JSON.parse(JSON.stringify(scene)) : null })).shapes;
+	return { runScene: options => runScene({ ...options, compileTool }), installClip, addStandIn, standInOf, studioScene, placeSetLater, eulerXYZ, sceneShapes, readClip: file => JSON.parse(readFileSync(file, "utf8")) };
 }
 
 /**
@@ -139,10 +142,10 @@ async function realDeps() {
  * deps: { runScene, installClip, addStandIn, standInOf, studioScene, readClip(file) } in place of the real ones (tests).
  */
 export async function runMotion({ words = null, wordsOf = "turn", note = null, images = [], memoryKey, hub, workspaceHandle, invoke, signal = null, env = process.env, onCompile = () => {}, onScene = () => {}, changed = () => [], onBodies = () => {}, exclusive = install => install(), drafting = null, onDraft = () => {}, onFacts = () => {}, inbox = null, writer = null, studioEdits = null, deps = null }) {
-	const { runScene, installClip, addStandIn, standInOf, studioScene, readClip, placeSetLater = () => false, eulerXYZ = null, sceneShapes = () => ({}) } = deps ?? await realDeps();
+	const { runScene, installClip, addStandIn, standInOf, studioScene, readClip, placeSetLater = () => false, eulerXYZ = null, sceneShapes = () => ({}) } = deps ?? await realDeps(env);
 	if (signal?.aborted) throw failure("aborted", "The turn was stopped.");
 	const name = `agent-${stamp()}-${randomBytes(2).toString("hex")}`, key = memoryKey ?? name;
-	const off = motionOff(env), turn = !off.includes("turn"), tops = !off.includes("tops"), body = !off.includes("body"), kinds = !off.includes("kinds"), look = lookBody(figureOf(env));
+	const off = await motionOff(env), turn = !off.includes("turn"), tops = !off.includes("tops"), body = !off.includes("body"), kinds = !off.includes("kinds"), look = lookBody(figureOf(env));
 	// the objects given whole when there are more than a scene holds: what the user's words and the agent's note name go first (scene.js)
 	const read = await hub.command("describe", tops ? { parts: true } : {}, workspaceHandle), studio = studioScene(read, { turn, tops, body, kinds, want: [words, note] }), start = byId(read?.objects);
 	// notGiven: what the count left out, said to the caller with the start and with the result
@@ -150,7 +153,7 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 	// a page that draws another look than this launch names (an address with ?figure=, a page left open from another launch): no writer run
 	if (lookClash(read, env)) throw failure("studio", lookClash(read, env));
 	// the drawn shape of each prop the Studio lists (null: drawn as its box; none for a prop it could not measure), now and
-	// before each motion call: a stand-in given its look while the writer works is told to it then (compile-tool.mjs)
+	// before each motion call: a stand-in given its look while the writer works is told to it then (the kernel tool, cc-told compile_tool.rs)
 	// (a stand-in of the draft is the writer's prop it was made for, whatever name the Studio agent gives it with its look)
 	const standIns = new Map(), shapesOf = s => Object.fromEntries(s.scene.props.filter(prop => !s.ids.unmeasured?.includes(prop.id)).map(prop => [standIns.get(s.ids.props[prop.id]?.id) ?? prop.id, s.ids.shapes?.[prop.id] ?? null]));
 	// (the objects given at the start and the draft's stand-ins are read again whatever the count)
@@ -166,7 +169,7 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 	} : null;
 	// the objects with no box of their own are no boxes the body meets: no fit line measures them (motion-fit.mjs)
 	const boxed = placed => Object.fromEntries(Object.entries(placed).filter(([prop]) => !studio.ids.props[prop]?.point));
-	// what each listed character already has: the motion writer's scene may leave it out (compile-tool.mjs)
+	// what each listed character already has: the motion writer's scene may leave it out (the kernel tool, cc-told compile_tool.rs)
 	const has = Object.fromEntries(studio.scene.characters.filter(c => c.scale !== undefined || c.tint !== undefined).map(c => [c.id, { scale: c.scale, tint: c.tint }]));
 	onScene(studio.ids, left);
 	let refused = null, receipts = null;
@@ -196,7 +199,7 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 	}) } : studio.scene;
 	const before = beforeOf(playing, studio), request = requestOf({ words, wordsOf, note }, images.length, told, before, body, kinds);
 	// the shape the motion before was compiled with stays for an object a bone carries: the Studio lists it as no prop and measures no parts of it
-	const held = Object.fromEntries(Object.entries(sceneShapes(before?.scene)).filter(([id]) => studio.ids.props[id]?.attach));
+	const held = Object.fromEntries(Object.entries(await sceneShapes(before?.scene)).filter(([id]) => studio.ids.props[id]?.attach));
 	// what the agent is told it started from: that motion, or the listed characters whose take keeps no spec to start from
 	const listed = new Set(Object.values(studio.ids.characters)), bare = takes.bare.filter(id => listed.has(id));
 	const from = playing ? { kept: { name: playing.name, characters: playing.cast } } : bare.length ? { keptNone: bare } : {};
@@ -218,7 +221,7 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 	}
 	// the answer names the writer: the route's label, and the name the provider gave what it served when that is another one
 	const servedAs = writer ? (record.served?.models ?? []).filter(id => !String(id).startsWith(writer.model)) : [];
-	const tookSeconds = Math.round(record.wallMs / 1000), base = { name, report: reportOf(record), missing: record.missing, ...(record.fields ? { fields: { ...record.fields, install: record.install ?? null } } : {}), ...(record.counts ? { counts: record.counts } : {}), tookSeconds, compiles: record.compiles, ...rowsLeftOf(record), ...(writer ? { writer: servedAs.length ? `${writer.label}; the provider names what it served ${servedAs.join(", ")}` : writer.label } : {}), ...from, ...left }, none = { characterIds: [], objectIds: [], switched: [] };
+	const tookSeconds = Math.round(record.wallMs / 1000), base = { name, report: await reportOf(record), missing: record.missing, ...(record.fields ? { fields: { ...record.fields, install: record.install ?? null } } : {}), ...(record.counts ? { counts: record.counts } : {}), tookSeconds, compiles: record.compiles, ...rowsLeftOf(record), ...(writer ? { writer: servedAs.length ? `${writer.label}; the provider names what it served ${servedAs.join(", ")}` : writer.label } : {}), ...from, ...left }, none = { characterIds: [], objectIds: [], switched: [] };
 	if (!record.final) {
 		try {
 			if (signal?.aborted) throw failure("aborted", "The motion writer was stopped before it compiled a motion.");
@@ -234,6 +237,7 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 	// a motion kept out of the Studio (rule 7): told with what exists and what became of the draft's stand-ins, and its
 	// last compiled motion can still be installed on request (install), unless it is the motion that plays already
 	const keptOut = async (text, offer = true) => ({ ...base, ...length, ...none, installed: false, notInstalled: (await draft.failed(failure("kept", text))).message, ...(offer ? { install: () => install(false) } : {}) });
+	const leftBy = await leftOf(record); // what this writer leaves the next one (motion-left.mjs)
 	// first: the install the writer's report asks for; a stop on request that came before it keeps the motion out
 	const install = async first => {
 		let result;
@@ -242,7 +246,7 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 				if (first && signal?.aborted) throw failure("kept", `The motion was stopped on request before its install, so ${what} is not installed.`);
 				receipts = [];
 				const plan = await draft.plan(clip.props ?? []);
-				const done = await installClip(clip, run, { label: note ?? words, existing: { ...studio.ids, attachedBefore: onBone }, turn, body: look, source: { name, scene: record.final.scene, spec: record.final.spec, given: Object.fromEntries(Object.entries(studio.ids.props).map(([id, p]) => [p.id, id])), ...(leftOf(record) ? { left: leftOf(record) } : {}) }, ...(plan ? { drafted: plan.drafted } : {}) });
+				const done = await installClip(clip, run, { label: note ?? words, existing: { ...studio.ids, attachedBefore: onBone }, turn, body: look, source: { name, scene: record.final.scene, spec: record.final.spec, given: Object.fromEntries(Object.entries(studio.ids.props).map(([id, p]) => [p.id, id])), ...(leftBy ? { left: leftBy } : {}) }, ...(plan ? { drafted: plan.drafted } : {}) });
 				if (!done.ok) throw failure("studio", `The motion was made (${name}) but the Studio refused to install it: ${refused?.code ? `${refused.code}: ` : ""}${refused?.message ?? "unknown reason"}`);
 				// an untouched draft stand-in the final motion does not use goes once the install is in (a removal the Studio refuses is told)
 				if (plan?.remove.length) await run("object.remove", { ids: plan.remove.map(entry => entry.id) });

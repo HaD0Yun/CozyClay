@@ -789,3 +789,14 @@ and the session's fly frames have no delta), the framing commit a look-through f
 - The pictures log (`COZYKERNEL_PICTURES_LOG`, cc-cli `pictures::log_line`) carries what drew a range on the line
   itself (sign, backend, adapter, driver, deviceType, or refused) and the frames the range drew, beside the whole
   record under `renderer`.
+
+## The Studio's motion writer on the kernel (bin/agent motion-run, motion-refit, motion-engine, motion-left)
+
+- The writer's tool of the Studio's motion run and of the refit is the kernel's `compile.*` (told.rs Tools, cc-told
+  pi/compile_tool.rs), in one `cozykernel serve` process per sidecar that opens no session (motion-engine.mjs
+  `writerKernel`, started when a tool opens); the host keeps the writer's model session (src/lowvis/pi/harness.mjs).
+  Who owns the document does not change (COZYCLAY_KERNEL).
+- Plain reads, no session, kernel module and process alike (told.rs `plain`): `told.off {}` -> `{ off }` (the engine
+  steps a run can switch off, cc-told pi/prompt.rs OFF), `told.hasMissingLine { text }` -> `{ has }` (pi/placed.rs),
+  `told.sceneShapes { scene }` -> `{ shapes }` (pi/shapes.rs). Node reads them through src/kernel/cc-kernel.wasm
+  (motion-engine.mjs `toldRead`).

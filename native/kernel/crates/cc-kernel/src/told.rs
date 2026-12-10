@@ -434,3 +434,67 @@ pub fn answer(session: &mut Session, name: &str, params: &Value) -> KernelResult
 	}
 	Ok(Value::obj(out))
 }
+
+// ---- the motion writer's plain reads, no session (`told.*`) ----
+//
+// What the Studio's motion run (bin/agent/motion-run.mjs, motion-refit.mjs, motion-engine.mjs, motion-left.mjs) asks
+// of the motion tool's code outside a tool: each the cc-told port of the JS function it names, its answer in the shape
+// the JS returned.
+//   told.off {}                     -> { off: [names] }    OFF of src/lowvis/pi/prompt.mjs: the engine steps a run can switch off
+//   told.hasMissingLine { text }    -> { has: bool }       hasMissingLine of placed.mjs: the text has a line "Missing: ..."
+//   told.sceneShapes { scene }      -> { shapes }          sceneShapes of shapes.mjs: the shapes a compiled scene's props carry
+
+/// One `told.*` read (above).
+pub fn plain(method: &str, params: &Value) -> KernelResult<Value> {
+	let thrown = |e: Thrown| KernelError::new(ErrorCode::InvalidArgument, thrown_text(e));
+	match method {
+		"told.off" => Ok(Value::obj(vec![("off", Value::Arr(cc_told::pi::prompt::OFF.iter().map(|k| Value::str(*k)).collect()))])),
+		"told.hasMissingLine" => {
+			let text = to_js(params.get("text").unwrap_or(&Value::Null));
+			let has = cc_told::pi::placed::has_missing_line(&text).map_err(thrown)?;
+			Ok(Value::obj(vec![("has", Value::Bool(matches!(has, JsVal::Bool(true))))]))
+		}
+		"told.sceneShapes" => {
+			let scene = to_js(params.get("scene").unwrap_or(&Value::Null));
+			Ok(Value::obj(vec![("shapes", to_value(&cc_told::pi::shapes::scene_shapes(&scene).map_err(thrown)?))]))
+		}
+		_ => Err(invalid(&format!("unknown method {method}"), "$.method")),
+	}
+}
+
+#[cfg(test)]
+mod plain_tests {
+	use super::*;
+
+	fn json(text: &str) -> Value {
+		cc_doc::json::parse(text).unwrap()
+	}
+
+	#[test]
+	fn off_names_the_steps() {
+		assert_eq!(plain("told.off", &Value::Null).unwrap().to_json(), r#"{"off":["pace","turn","tops","body","balance","inside","kinds"]}"#);
+	}
+
+	#[test]
+	fn missing_line_as_the_js_reads_it() {
+		let has = |t: &str| plain("told.hasMissingLine", &json(t)).unwrap().to_json();
+		assert_eq!(has(r#"{"text":"Done.\nMissing: the fingers"}"#), r#"{"has":true}"#);
+		assert_eq!(has(r#"{"text":"  missing:  none"}"#), r#"{"has":true}"#);
+		assert_eq!(has(r#"{"text":"Done. Missing: x"}"#), r#"{"has":false}"#);
+		assert_eq!(has(r#"{"text":"Missing:   "}"#), r#"{"has":true}"#); // the JS pattern gives a space back to (.+)
+		assert_eq!(has(r#"{"text":null}"#), r#"{"has":false}"#);
+		assert_eq!(has(r#"{}"#), r#"{"has":false}"#);
+	}
+
+	#[test]
+	fn scene_shapes_from_the_box_base() {
+		// a prop 1 m tall with one part at its centre: told from the box's base, half the height up
+		let out = plain("told.sceneShapes", &json(r#"{"scene":{"props":[{"id":"cart","shape":"box","size":[1,1,1],"parts":[{"shape":"box","size":[1,1,1],"at":[0,0,0]}]},{"id":"bare","size":[1,1,1]},{"id":"ball","shape":"sphere","size":[0.5],"parts":[]}]}}"#)).unwrap();
+		let shapes = out.get("shapes").unwrap();
+		assert!(shapes.get("bare").is_none() && shapes.get("ball").is_none(), "{}", out.to_json());
+		let cart = shapes.get("cart").unwrap();
+		assert_eq!(cart.get("h").unwrap().to_json(), "1");
+		assert_eq!(cart.get("parts").unwrap().to_json(), r#"[{"shape":"box","size":[1,1,1],"at":[0,0.5,0]}]"#);
+		assert_eq!(plain("told.sceneShapes", &json(r#"{"scene":null}"#)).unwrap().to_json(), r#"{"shapes":{}}"#);
+	}
+}

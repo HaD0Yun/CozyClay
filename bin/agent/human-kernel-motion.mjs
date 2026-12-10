@@ -30,8 +30,8 @@ export function fromKernel(v) {
 }
 
 /**
- * The writer's motion tool answered by the kernel (`compile.*`): what runScene's `compileTool` takes in place of
- * src/lowvis/pi/compile-tool.mjs createCompileTool. -> (options) -> a tool with the JS tool's face: call(args),
+ * The writer's motion tool answered by the kernel (`compile.*`): what runScene's `compileTool` takes (the kernel
+ * arm's and the Studio's motion run, motion-run.mjs, motion-refit.mjs). -> (options) -> a tool with the JS tool's face: call(args),
  * prepare(), setShapes(next) (each a promise), state (as the last answer left it), clipFile, outDir, close().
  */
 export const kernelCompileTool = kernel => async options => {
@@ -39,6 +39,7 @@ export const kernelCompileTool = kernel => async options => {
 	const { runFiles } = await import("./motion-files.mjs");
 	const at = { outDir: options.outDir ?? runFiles(options.name, { prune: true }).outDir, clipFile: options.clipFile ?? runFiles(options.name).clipFile };
 	const open = await kernel.call("compile.open", null, { options: JSON.parse(JSON.stringify({ ...options, ...at })) });
+	if (typeof open?.thrown === "string") throw new Error(open.thrown); // the tool refused its options, as the JS tool threw
 	let state = fromKernel(open.state);
 	const step = async (method, params) => {
 		const r = await kernel.call(method, null, { tool: open.tool, ...params });

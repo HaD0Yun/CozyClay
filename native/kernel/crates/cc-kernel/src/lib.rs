@@ -840,6 +840,8 @@ impl Kernel {
 			// the document store's record functions, no session (doc/mod.rs)
 			"doc.call" => doc::call(params),
 			"doc.constants" => ok(doc::constants()),
+			// the motion writer's plain reads, no session (told.rs `told.*`)
+			m if m.starts_with("told.") => told::plain(m, params),
 			// the motion writer's tool, one per writer session (told.rs)
 			"compile.open" | "compile.call" | "compile.prepare" | "compile.shapes" | "compile.close" => self.tools.handle(method, params),
 			// the motion asks of a session answered by the kernel (told.rs)

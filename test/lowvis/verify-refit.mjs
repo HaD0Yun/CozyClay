@@ -10,7 +10,8 @@
 //     the old size, come out with a new or worse row; printed, and every refit compiles and installs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createCompileTool } from "../../src/lowvis/pi/compile-tool.mjs";
+import { kernelCompileTool } from "../../bin/agent/human-kernel-motion.mjs";
+import { startKernel } from "../../bin/agent/kernel-process.mjs";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
 import { TRACK_RIG } from "../../src/kernel/lowvis-kernel.js";
@@ -34,9 +35,12 @@ const CASES = [
 ];
 const SIZES = [0.6, 0.8, 0.95, 1.1, 1.3];
 
-/** The kept source of a motion written at scale 1: what the writer's last compile held (compile-tool.mjs state.last). */
-function written(c, k) {
-	const tool = createCompileTool({ name: `refit-src-${k}`, variant: "studio", figure: "cube" }), r = tool.call({ scene: c.scene, spec: c.spec });
+// the motion tool is the kernel's (compile.*), as the refit's own (motion-refit.mjs)
+const kernel = startKernel(), createCompileTool = kernelCompileTool(kernel);
+/** The kept source of a motion written at scale 1: what the writer's last compile held (the tool's state.last). */
+async function written(c, k) {
+	const tool = await createCompileTool({ name: `refit-src-${k}`, variant: "studio", figure: "cube" }), r = await tool.call({ scene: c.scene, spec: c.spec });
+	await tool.close();
 	assert.equal(r.status, "ok", `${c.name}: ${r.error}`);
 	return { name: `agent-20260101-00000${k}-src0`, scene: tool.state.last.scene, spec: tool.state.last.spec };
 }
@@ -54,7 +58,7 @@ const refit = studio => refitMotion({ hub: studio.hub, workspaceHandle: "ws", in
 
 // --- 1 and 2 ---
 {
-	const source = written(CASES[0], 0), studio = studioOf(source, 0.8), out = await refit(studio);
+	const source = await written(CASES[0], 0), studio = studioOf(source, 0.8), out = await refit(studio);
 	assert.equal(out.refit.length, 1, JSON.stringify(out));
 	const [done] = out.refit, installs = studio.steps.filter(([a]) => a === "motion.v4.install").map(([, args]) => args);
 	assert.equal(done.from, source.name);
@@ -92,7 +96,7 @@ const refit = studio => refitMotion({ hub: studio.hub, workspaceHandle: "ws", in
 	let runs = 0, missed = 0;
 	const table = [];
 	for (const [k, c] of CASES.entries()) {
-		const source = written(c, k), row = [];
+		const source = await written(c, k), row = [];
 		for (const s of SIZES) {
 			const studio = studioOf(source, s), out = await refit(studio);
 			assert.equal(out.refit.length, 1, `${c.name} at ${s}: ${JSON.stringify(out.skipped)}`);
@@ -110,7 +114,7 @@ const refit = studio => refitMotion({ hub: studio.hub, workspaceHandle: "ws", in
 // carried over to the scale that stands as large (scenes.js), so the refit finds no size change, and the follow-up and the
 // refit start from the size the take plays; a resize after that is refit from that size ---
 {
-	const OLD = 0.81, carried = OLD / B, source = { ...written(CASES[1], 9), as: "a" };
+	const OLD = 0.81, carried = OLD / B, source = { ...await written(CASES[1], 9), as: "a" };
 	const studioAt = scale => {
 		const s = studioOf(source, scale), command = s.hub.command;
 		return { ...s, hub: { command: async () => { const read = await command(); read.document.scenes[0].stage = { figureBody: B, characters: [{ id: "a", motionTake: { spec: { lowvis: source, raw: { scale: OLD } } } }] }; return read; } } };
@@ -125,7 +129,7 @@ const refit = studio => refitMotion({ hub: studio.hub, workspaceHandle: "ws", in
 
 	// two bodies of one such motion, their takes stored before the writer's id was kept with a take (no `as`), Studio ids
 	// lowvis-<id>: untouched they fit; with one resized only that one is told (the other's carried scale is no change)
-	const pair = written({ name: "two bodies", scene: { frames: 48, characters: [{ id: "a", at: [0, 0], heading: 0 }, { id: "b", at: [2, 0], heading: 0, scale: 1.2 }], props: [] }, spec: { a: [[5, "pose", { R: [-0.15, 0.35, 0.3], over: 10 }]], b: [[5, "pose", { L: [0.15, 0.35, 0.3], over: 10 }]] } }, 8);
+	const pair = await written({ name: "two bodies", scene: { frames: 48, characters: [{ id: "a", at: [0, 0], heading: 0 }, { id: "b", at: [2, 0], heading: 0, scale: 1.2 }], props: [] }, spec: { a: [[5, "pose", { R: [-0.15, 0.35, 0.3], over: 10 }]], b: [[5, "pose", { L: [0.15, 0.35, 0.3], over: 10 }]] } }, 8);
 	const sizes = { a: OLD, b: 1.2 * OLD }, rows = Object.keys(sizes).map(id => ({ id: `lowvis-${id}`, motionTake: { spec: { lowvis: pair, raw: { scale: sizes[id] } } } }));
 	const both = a => ({ hub: { command: async () => ({ document: { activeSceneId: "s", scenes: [{ id: "s", stage: { figureBody: B, characters: rows } }] }, objects: [], characters: [{ id: "lowvis-a", model: TRACK_RIG, x: 0, z: 0, rot: 0, scale: a }, { id: "lowvis-b", model: TRACK_RIG, x: 2, z: 0, rot: 0, scale: sizes.b / B }] }) }, invoke: async (action, args) => ({ affectedIds: [args?.characterId ?? "x"] }) });
 	const still = await refit(both(carried));
@@ -136,10 +140,11 @@ const refit = studio => refitMotion({ hub: studio.hub, workspaceHandle: "ws", in
 }
 // a page that draws another look than the launch names: no refit, and the reason is told (figure.js lookClash)
 {
-	const studio = studioOf(written(CASES[5], 9), 0.8), read = await studio.hub.command();
+	const studio = studioOf(await written(CASES[5], 9), 0.8), read = await studio.hub.command();
 	await assert.rejects(refitMotion({ hub: { command: async () => ({ ...read, figure: "block" }) }, workspaceHandle: "ws", invoke: studio.invoke, env: ENV, deps }), error => error.code === "studio" && /^The Studio page draws rig characters in the look "block" and this Studio was started for the look "cube": /.test(error.message));
 	assert.deepEqual(studio.steps, [], "nothing is installed");
 	assert.equal((await refitMotion({ hub: { command: async () => ({ ...read, figure: "cube" }) }, workspaceHandle: "ws", invoke: studio.invoke, env: ENV, deps })).refit.length, 1, "the same Studio drawing the launch's look is refit");
 	console.log("ok a page of another look than the launch's: no refit and the reason");
 }
+await kernel.close();
 console.log("PASS verify-refit");

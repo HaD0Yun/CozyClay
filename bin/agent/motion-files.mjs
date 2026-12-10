@@ -1,5 +1,5 @@
 // Where a motion run writes its files: the run record (run.json, src/lowvis/pi/harness.mjs), the contact sheets and the clip
-// (src/lowvis/pi/compile-tool.mjs). Nothing the Studio keeps is here: the writer's scene and spec go with the take into the scene
+// (the kernel's motion tool, native/kernel crate cc-told pi/compile_tool.rs, through human-kernel-motion.mjs kernelCompileTool). Nothing the Studio keeps is here: the writer's scene and spec go with the take into the scene
 // document (src/lowvis/studio/install.js source), and the take holds the clip's frames.
 // - A source checkout (a .git beside src/, as a clone or a worktree has): <root>/lowvis-out/pi/<name>/ and the clip at
 //   <root>/public/lowvis/clips/pi/<name>.json, all kept, as the try-out and the measuring tools read them (both ignored by git).
