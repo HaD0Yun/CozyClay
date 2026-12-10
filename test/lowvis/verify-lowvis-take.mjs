@@ -7,8 +7,8 @@ import { readFileSync } from "node:fs";
 import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
 import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";
 import { placedTake } from "../../src/motion-v4/track/literal.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { fk } from "../../src/motion3/compiler/skeleton.js";
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
+import { fk } from "../fixtures/rig-pose.mjs";
 import { JOINTS, JOINT_COUNT } from "../../src/lowvis/rig17.js";
 
 const clip = JSON.parse(readFileSync(new URL("../../public/lowvis/clips/simple/sit.json", import.meta.url), "utf8"));

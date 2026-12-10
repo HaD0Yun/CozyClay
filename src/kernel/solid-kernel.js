@@ -11,6 +11,7 @@
 // `measure.solidModel`, `measure.solidOf` and `measure.solidAsk`; model files are read by crate cc-shape
 // model_import.rs). This file only hands records, boxes, points and model files over (it was src/solid-shape.js).
 import { loadViewWasm } from "./view-wasm.js";
+import { loadKernelWasm } from "./kernel-wasm.js";
 
 /** The word every kernel answer of a solid carries: the solid was made by the kernel. */
 export const SOLID_SIGN = "kernel-solid-cc-measure";
@@ -18,6 +19,10 @@ export const SOLID_SIGN = "kernel-solid-cc-measure";
 // The viewport module the page loads for its kernel view; Node reads it from disk. A module that cannot load makes
 // every solid throw with its reason.
 const viewport = await loadViewWasm().catch((error) => ({ failed: error }));
+// The kernel module (cc-kernel) answers the take's sight lines (motion.v3.takeBlockersAt) from its own copy of the model
+// files: each file goes to both modules. A module that cannot load keeps the records of its models their boxes.
+const motionKernel = await loadKernelWasm().catch(() => null);
+const alsoMotion = params => { try { motionKernel?.call({ method: "measure.solidModel", params }); } catch { /* the viewport's answer stands */ } };
 
 /** How many solids and questions the kernel answered (globalThis.__cozyclaySolidKernel). */
 const counts = { solids: 0, questions: 0, models: 0 };
@@ -43,7 +48,9 @@ function base64(bytes) {
 export function registerSolidModel(id, asset) {
 	if (typeof id !== "string" || !id || !asset?.bytes) return false;
 	try {
-		const { loaded } = kernel("measure.solidModel", { id, type: String(asset.type ?? ""), bytes: base64(asset.bytes) });
+		const params = { id, type: String(asset.type ?? ""), bytes: base64(asset.bytes) };
+		const { loaded } = kernel("measure.solidModel", params);
+		alsoMotion(params);
 		counts.models++;
 		globalThis.__cozyclaySolidKernel = counts;
 		return loaded === true;
@@ -57,6 +64,7 @@ export function registerSolidModel(id, asset) {
 export function forgetSolidModel(id) {
 	if (typeof id !== "string" || !id) return;
 	try {
+		alsoMotion({ id, forget: true });
 		kernel("measure.solidModel", { id, forget: true });
 	} catch {
 		// nothing to forget

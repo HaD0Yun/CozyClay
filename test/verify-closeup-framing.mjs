@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { CLOSEUP_PANE, closeupCameras, closeupTargets, figureSpot } from "../src/kernel/camera-kernel.js";
 import { standingHeight } from "../src/lowvis/studio/figure.js";
-import { matFromQuat, dot, sub } from "../src/motion3/compiler/math.js";
+import { matFromQuat, dot, sub } from "./fixtures/rig-pose.mjs";
 import { validateStudioCommand } from "../src/studio-agent-protocol.js";
 
 const objects = [{ id: "pot" }, { id: "truck" }, { id: "wheel", parent: "truck" }, { id: "hub", parent: "wheel" }, { id: "rock" }];

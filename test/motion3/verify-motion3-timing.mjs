@@ -7,7 +7,7 @@ import { createTakeEdit, isIdentityEdit, remapFrameKeys, removeSegment, renderTa
 	takeEditDuration, takeEditLayout, timelineToSource, trimTakeEdit } from "../../src/kernel/rig-kernel.js";
 import { compileTakeSource } from "../../src/domains/motion/take-source.js";
 import { normalizeTakeSource, savedTakeSource } from "../../src/kernel/motion-kernel.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
 import { carryEdit } from "../../src/kernel/motion-v3.js";
 
 let failures = 0;

@@ -4,11 +4,10 @@
 // its own z; a box skinned to each bone gives it a body. Nothing is downloaded.
 import { readFileSync } from "node:fs";
 import { Matrix4, Quaternion, Vector3 } from "../../src/kernel/facts-kernel.js";
-import { createSkeleton } from "../../src/motion3/compiler/skeleton.js";
-import { apply, mul, rx, rz, scale, sub, T, quatFromMat } from "../../src/motion3/compiler/math.js";
+import { skeletonFor, apply, mul, rx, rz, scale, sub, T, quatFromMat } from "./rig-pose.mjs";
 import ue5 from "../../native/kernel/crates/cc-motion/rigs/templates/ue5.json" with { type: "json" };
 
-const REF = createSkeleton(JSON.parse(readFileSync(new URL("../../native/kernel/crates/cc-motion/rigs/x-bot-tpose.json", import.meta.url), "utf8")));
+const REF = skeletonFor("x-bot-tpose");
 const SIDES = ["Left", "Right"];
 /** Canonical bone -> the ue5 template's first name for it. */
 function ue5Names() {

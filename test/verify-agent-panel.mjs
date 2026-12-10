@@ -1231,14 +1231,16 @@ expect("no timer drives the auth transition", !/set(Interval|Timeout)\([^)]*(sig
 	expect("the sit take stands in front of the seat, then sits on it and stays", sit.use[0].skill === "standIdle" && Math.abs(sit.use[0].args.at[0] - seat.x) < 1e-9 && sit.use[0].args.at[1] > seat.z + seat.scaleZ / 2 && sit.use.slice(1).every((use) => use.skill === "sitInSeat" && use.args.seat === "cube-1" && use.args.seatBack === "cube-2") && sit.use[2].f0 > sit.use[1].f0, JSON.stringify(sit));
 	expect("the demo builds the chair, then installs the sit take on its seat with the rig's ankle height", demos.includes('await build(demoChair(who))') && demos.includes('demoSitSpec(who, ids.get("Chair seat"), ids.get("Chair back"), rig.restWorldPos[rig.index.LeftFoot][1])'));
 	// The sit take compiles QA-clean on both rigs wherever the character stands and faces (the bar the sample motions hold).
-	const { compileSpec } = await import("../src/motion3/pipeline.js"), { motionScene } = await import("../src/motion3/scene.js"), { skeletonFor } = await import("../src/motion3/rigs/index.js");
+	const { compileJob, motionScene } = await import("../src/kernel/motion-v3.js"), { skeletonFor } = await import("../src/kernel/rig-kernel.js");
 	const { createSceneObject, updateSceneObject } = await import("../src/kernel/doc-store.js");
 	for (const rigId of ["y-bot-tpose", "x-bot-tpose"]) {
 		const sk = skeletonFor(rigId), bad = [];
 		for (const place of [{ x: 0, z: 0, rot: 0 }, { x: 0.4, z: -0.3, rot: 30 }, { x: -1.2, z: 2, rot: 90 }, { x: 2, z: 1, rot: 180 }, { x: 0, z: 0, rot: -135 }]) {
 			let rows = [];
 			for (const { name, x, z, ...patch } of demoChair(place)) { const row = createSceneObject("cube", rows, { x, z }); rows = updateSceneObject([...rows, row], row.id, { x, z, name, ...patch }); }
-			const r = compileSpec(demoSitSpec(place, rows[0].id, rows[1].id, sk.restWorldPos[sk.index.LeftFoot][1]), { sk, scene: motionScene(rows) });
+			const answer = compileJob({ model: rigId, scene: motionScene(rows), spec: demoSitSpec(place, rows[0].id, rows[1].id, sk.restWorldPos[sk.index.LeftFoot][1]) });
+			if (answer.error) { bad.push(`${JSON.stringify(place)}: ${answer.error.message}`); continue; }
+			const r = answer.value;
 			if (!r.qa.ok) bad.push(`${JSON.stringify(place)}: ${r.qa.groups.map((g) => `${g.kind} ${g.subject}`).join("; ")}`);
 		}
 		expect(`${rigId}: the sit take is QA-clean at 5 placements`, bad.length === 0, bad.join(" | "));

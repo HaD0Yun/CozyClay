@@ -10,7 +10,7 @@ import { appFixture } from './app-fixture.mjs';
 import { freeReferences } from './verify-domain-modules.mjs';
 import { createStudioAppActions } from '../../src/commands/index.js';
 import { compileTakeSource } from '../../src/domains/motion/take-source.js';
-import { skeletonFor } from '../../src/motion3/rigs/index.js';
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
 import { encodeRawTrack } from '../../src/motion-v4/track/codec.js';
 
 // Follow only the shipped constants/pure helpers used by motion. The renderer

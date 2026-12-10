@@ -18,8 +18,8 @@ import { createStudioAppBinding } from "../src/studio-app-binding.js";
 import { buildShotCameraTracks, castAimPoint, createShotSubjectBodies, createShotSubjectSampler, shotSubjectTrack } from "../src/kernel/camera-cast.js";
 import { subjectsCenter } from "../src/shot-subjects.js";
 import { useShotCameraTracks, useShotSubjects } from "../src/use-shot-camera-tracks.js";
-import { skeletonFor } from "../src/motion3/rigs/index.js";
-import { restState, toLocal } from "../src/motion3/compiler/skeleton.js";
+import { skeletonFor } from "./fixtures/rig-pose.mjs";
+import { restState, toLocal } from "./fixtures/rig-pose.mjs";
 
 let seed = 20261122;
 const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2 ** 32; };

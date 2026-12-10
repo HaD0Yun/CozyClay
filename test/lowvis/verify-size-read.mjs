@@ -1,11 +1,10 @@
 #!/usr/bin/env node
-// Reading where a body is happens at the character's real size and place (src/commands/motion3.js, src/motion3/people.js):
+// Reading where a body is happens at the character's real size and place (src/commands/motion3.js):
 //  - motion.sample answers the bones of a scaled character with a lowvis take where the stage puts them: each of the 17
 //    clip joints, which the take puts exactly where the clip has them (studio/take.js), within 1 mm on several frames,
 //    at 0.6, 0.81, 0.95 and 1.3, placed and turned anywhere; a character moved, turned, lifted or resized after the
 //    install carries its take, and the answer goes with it
 //  - at scale 1 the answer is the one of before, byte for byte (the formula without the scale)
-//  - a compile's other people (people.js) are measured at their own scale: their joints and their thickness
 //  - motion.compile compiles for the body a scaled character stands as (src/commands/motion3-scale.js), and the reads
 //    that measure by compiling say of a raw track, at any scale, that it has no spec to compile
 import "./block-figure.mjs"; // the block figure's numbers (figure.js: the launch names the look)
@@ -15,12 +14,9 @@ import { serializeClip } from "../../src/lowvis/clip.js";
 import { JOINTS, JOINT_COUNT } from "../../src/lowvis/rig17.js";
 import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
 import { encodeRawTrack } from "../../src/motion-v4/track/codec.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { fk } from "../../src/motion3/compiler/skeleton.js";
-import { add, apply, ry } from "../../src/motion3/compiler/math.js";
-import { peopleOf, personJoint } from "../../src/motion3/people.js";
-import { personCapsules } from "../../src/motion3/qa/people-checks.js";
-import { CAPSULES } from "../../src/motion3/qa/geometry.js";
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
+import { fk } from "../fixtures/rig-pose.mjs";
+import { add, apply, ry } from "../fixtures/rig-pose.mjs";
 import { createStudioAppActions } from "../../src/commands/index.js";
 
 const sk = skeletonFor(TRACK_RIG), FRAMES = [0, 9, 23, 40, 59];
@@ -126,18 +122,4 @@ console.log("ok the reads that measure by compiling refuse a raw track with what
 	console.log("ok motion.sample at scale 1: the answer of before, byte for byte");
 }
 
-// --- a compile's other people are measured at their own scale ---
-{
-	for (const scale of [0.6, 0.81, 1, 1.3]) {
-		const clip = clipAt(scale, [1, 2], 90), { character, take } = studioWith(clip), c = clip.characters[0];
-		const scene = { people: peopleOf([character, { id: "me" }], "me", id => (id === "S1" ? take : null)) };
-		let worst = 0;
-		for (const f of FRAMES) JOINTS.forEach((joint, j) => { const p = personJoint(scene, "S1", joint, f), q = clipJoint(c, f, j); worst = Math.max(worst, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); });
-		assert.ok(worst < 1e-3, `scale ${scale}: a person's joints are the drawn ones (worst ${(worst * 1000).toFixed(3)} mm)`);
-		// its thickness too: each capsule's radius is the rig's times the scale (exactly the rig's, and no scale field, at 1)
-		assert.deepEqual(personCapsules(scene.people.S1, 0).map(cap => cap[3]), CAPSULES.map(cap => (scale === 1 ? cap[3] : cap[3] * scale)));
-		assert.equal("scale" in scene.people.S1, scale !== 1);
-		console.log(`ok people at scale ${scale}: a person's joints within ${(worst * 1000).toFixed(3)} mm of the drawn ones, its capsules ${scale} times the rig's`);
-	}
-}
 console.log("PASS verify-size-read");

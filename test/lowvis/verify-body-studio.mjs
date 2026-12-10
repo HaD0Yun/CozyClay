@@ -17,10 +17,10 @@ import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
 import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
 import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";
-import { placedTake, rawOut } from "../../src/motion-v4/track/literal.js";
+import { placedTake } from "../../src/motion-v4/track/literal.js";
 import * as motionV4 from "../../src/motion-v4/editor/install-action.js";
-import { takeOut } from "../../src/motion3/physics-frames.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
+import { takeFrames as takeOut } from "../fixtures/rig-pose.mjs";
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
 import { createStudioAppActions } from "../../src/commands/index.js";
 import { createCharacterEntry } from "../../src/scenes.js";
 import { elementByPath } from "../../src/studio-elements.js";
@@ -35,7 +35,7 @@ const SCENE = { frames: 72, characters: [{ id: "c1", at: [0, 0], heading: 0, sca
 const SPEC = { demo: "x", c1: [[0, "walk", { to: [0.4, 0.9] }], [48, "pose", { R: [-0.1, 0.2, 0.15] }]], n: [[0, "idle"], [10, "turn", { heading: 0 }]] };
 const clipOf = scene => JSON.parse(serializeClip(buildClip(structuredClone(SPEC), scene).clip));
 const CLIP = clipOf(SCENE), PLAIN_CLIP = clipOf({ ...SCENE, characters: SCENE.characters.map(({ scale: _s, tint: _t, ...c }) => c) });
-/** The worst distance (m) between the 17 joints of clip character c and the frames of a take's out (takeOut, rawOut). */
+/** The worst distance (m) between the 17 joints of clip character c and the frames of a take's out (takeOut). */
 function worstOff(out, c, F) {
 	let worst = 0;
 	for (let f = 0; f < F; f++) JOINTS.forEach((joint, j) => {
@@ -100,7 +100,6 @@ function recorder() {
 	const c = CLIP.characters[0], F = CLIP.frameCount, track = clipTrack(CLIP, 0), encoded = encodeRawTrack(track), raw = decodeRawTrack(encoded, sk);
 	assert.equal(raw.scale, 0.5);
 	assert.ok(Math.abs(track.hips[1] * 0.5 - c.pos[1]) < 1e-6, "the track holds the unit skeleton's motion: its hips are the clip's divided by the scale");
-	assert.ok(worstOff(rawOut(raw, []), c, F) < 1e-4, "the track's own frames are the clip's joints");
 	// the placed take, read as the Studio's readers read it (takeOut) for a character standing anywhere
 	const take = placedTake(raw, { position: [1.5, 0, -2], yaw: 40 });
 	assert.equal(take.scale, 0.5);

@@ -4,8 +4,8 @@ import { createCameraBlock, updateCameraBlock, removeCameraRail } from "../src/c
 import { buildShotCameraTracks, cameraKeyStops, cameraKeyWarnings, castAimPoint, castBodyPoints, createShotSubjectBodies, followSubjectTrack, shotSubjectTrack } from "../src/kernel/camera-cast.js";
 import { createSceneObject } from "../src/kernel/doc-store.js";
 import { screenBox } from "../src/camera-hold-body.js";
-import { skeletonFor } from "../src/motion3/rigs/index.js";
-import { restState, toLocal } from "../src/motion3/compiler/skeleton.js";
+import { skeletonFor } from "./fixtures/rig-pose.mjs";
+import { restState, toLocal } from "./fixtures/rig-pose.mjs";
 import { createShotAuthoringDocument } from "../src/shot-authoring.js";
 import { focalMmToFov, SUBJECT_HEIGHT_M } from "../src/shot.js";
 

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { STUDIO_SYSTEM_PROMPT as prompt } from "../../bin/agent/studio-prompt.mjs";
 import { MOTION_ACTION_HELP as HELP } from "../../src/kernel/motion-v3.js";
 import { declarations } from "../../src/commands/motion3.js";
-import { DESCRIBE_TOPICS } from "../../src/motion3/schema/fields.js";
+import { DESCRIBE_TOPICS } from "../../src/kernel/motion-v3.js";
 
 const check = (name, fn) => { fn(); console.log(`ok - ${name}`); };
 const motion = prompt.slice(prompt.indexOf("Motion is computed"), prompt.indexOf("In the context, an entity with characterKind"));

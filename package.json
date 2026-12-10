@@ -6,7 +6,6 @@
     "dev": "node tools/dev-full.mjs --host 127.0.0.1 --port 5180",
     "dev:ui": "vite",
     "build": "vite build && node tools/prune-dist.mjs && node tools/sitemap.mjs && node tools/github-stars.mjs",
-    "build:pose-wasm": "cargo build --release --manifest-path native/pose-rs/Cargo.toml --target wasm32-unknown-unknown && cp native/pose-rs/target/wasm32-unknown-unknown/release/pose_rs.wasm src/motion3/compiler/pose-rs.wasm",
     "build:kernel": "cargo build --release --manifest-path native/kernel/Cargo.toml -p cc-cli",
     "build:kernel-wasm": "cargo build --release --manifest-path native/kernel/Cargo.toml -p cc-wasm --target wasm32-unknown-unknown && node -e \"require('fs').mkdirSync('src/kernel',{recursive:true})\" && cp native/kernel/target/wasm32-unknown-unknown/release/cc_wasm.wasm src/kernel/cc-kernel.wasm",
     "lint": "node tools/check-knip.mjs && node tools/check-loc.mjs && node tools/check-eslint.mjs",
@@ -50,7 +49,6 @@
     "test:offscreen-export": "node test/verify-offscreen-export.mjs",
     "test:offscreen-export-browser": "node tools/qa-browser.mjs -- node test/verify-offscreen-export-browser.mjs",
     "test:otio": "node test/verify-otio.mjs",
-    "test:usd-camera": "node test/verify-usd-camera.mjs",
     "test:camera-rail-browser": "node tools/qa-browser.mjs -- node test/verify-camera-rail-browser.mjs",
     "test:blocking-depth": "node test/verify-blocking-depth.mjs",
     "test:pwa": "node test/verify-pwa.mjs",
@@ -86,7 +84,6 @@
     "react-hot-toast": "^2.6.0",
     "react-icons": "^5.7.0",
     "reactflow": "^11.11.4",
-    "three": "^0.187.0",
     "vite": "^8.2.0"
   },
   "bin": {
@@ -135,8 +132,6 @@
     "previs",
     "animation",
     "blocking",
-    "threejs",
-    "react-three-fiber",
     "webgl",
     "motion",
     "storyboard",

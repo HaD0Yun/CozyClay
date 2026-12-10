@@ -26,7 +26,7 @@ import { INDEX, qConj, qRotate } from "../../src/lowvis/rig17.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
 import { decodeRawTrack, encodeRawTrack } from "../../src/motion-v4/track/codec.js";
 import { placedTake } from "../../src/motion-v4/track/literal.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
 import { createTakeEdit, renderTakeEdit, setSegmentSpeed } from "../../src/kernel/rig-kernel.js";
 import { TRACK_RIG } from "../../src/kernel/lowvis-kernel.js";
 import { trackShown } from "../../src/kernel/camera-kernel.js";

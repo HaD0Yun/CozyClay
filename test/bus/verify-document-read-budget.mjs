@@ -11,7 +11,7 @@ import "../../src/commands/elements/character.js";
 import "../../src/commands/elements/stage.js";
 import "../../src/commands/elements/scene.js";
 import "../../src/commands/elements/object.js";
-import { specIdOf } from "../../src/motion3/spec-store.js";
+import { specIdOf } from "../../src/kernel/motion-v3.js";
 import { createStudioAppActions } from "../../src/commands/index.js";
 import { resultText, RESULT_CHARS } from "../../bin/agent/pi-tools.mjs";
 import { SCENE_OBJECTS, CHARACTER } from "../motion3/fixtures/cup-scene.mjs";

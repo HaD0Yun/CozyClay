@@ -9,8 +9,6 @@ import { createCharacterEntry } from "../src/scenes.js";
 import { framingChecks } from "../src/studio-agent-commands.js";
 import { occludersOf } from "../src/studio-geometry-facts.js";
 import { studioRelations } from "../src/studio-relations.js";
-import { motionScene } from "../src/motion3/scene.js";
-import { blockersAt } from "../src/motion3/sightline.js";
 import { registerSolidModel, solidOf, solidsOf } from "../src/kernel/solid-kernel.js";
 
 const box = (id, size, position) => ({ id, shape: "box", size, position });
@@ -88,13 +86,4 @@ test("an imported model's loaded mesh is its shape; before it loads its box stan
 	registerSolidModel(gate.assetId, { id: gate.assetId, type: "model/obj", bytes: new TextEncoder().encode([...v, ...f].join("\n")) });
 	assert.equal(occluded({ ...gate }, { x: 0, z: 0 }, FRONT), false, "loaded: seen through the gate");
 	assert.equal(occluded({ ...gate, x: 0.85 }, { x: 0, z: 0 }, FRONT), true, "loaded: a post in front of the figure");
-});
-
-test("blockersAt reads the same shapes: an arch hides nothing, a closed sculpt hides the body", () => {
-	const joints = JOINTS.map(([x, y, z]) => [x, y, z]), eye = [FRONT.x, FRONT.y, FRONT.z];
-	const share = set => { const scene = motionScene([set]); return blockersAt({ f0: 0, frames: [{ s: { P: joints } }], ctx: { objectsAt: () => scene.objects } }, eye, 0, [], solidsOf([set])).share; };
-	assert.equal(share(sculpt(ARCH, { z: 1.5 })), 0);
-	assert.ok(share(sculpt(BLOCK, { z: 1.5 })) >= 0.9);
-	const scene = motionScene([sculpt(ARCH, { z: 1.5 })]);
-	assert.ok(blockersAt({ f0: 0, frames: [{ s: { P: joints } }], ctx: { objectsAt: () => scene.objects } }, eye, 0).share >= 0.9, "without solids the box is the shape, as before");
 });

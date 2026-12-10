@@ -23,9 +23,9 @@ import { installClip } from "../../src/lowvis/studio/install.js";
 import { ATTACH_BONE_OF, STILL } from "../../src/kernel/lowvis-kernel.js";
 import { TRACK_RIG } from "../../src/kernel/lowvis-kernel.js";
 import { decodeRawTrack } from "../../src/motion-v4/track/codec.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { fk } from "../../src/motion3/compiler/skeleton.js";
-import { quatFromMat } from "../../src/motion3/compiler/math.js";
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
+import { fk } from "../fixtures/rig-pose.mjs";
+import { quatFromMat } from "../fixtures/rig-pose.mjs";
 import { runMotion } from "../../bin/agent/motion-run.mjs";
 import { propsSetOf } from "../../bin/agent/motion-props.mjs";
 

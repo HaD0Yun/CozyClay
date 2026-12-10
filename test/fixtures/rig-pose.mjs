@@ -1,6 +1,9 @@
-// Small dependency-free vector / 3x3 / quaternion helpers for the motion3 compiler.
-// Vectors are [x, y, z]; matrices are row-major [[...],[...],[...]] acting on column
-// vectors (R v); quaternions are three.js order [x, y, z, w].
+// Test-side pose helpers over the kernel's rig reads (src/kernel/rig-kernel.js): the skeleton and its forward
+// kinematics come from the kernel; the plain 3x3 arithmetic below only builds test poses and reads expected values.
+// Vectors are [x, y, z]; matrices are row-major [[...],[...],[...]] acting on column vectors (R v); quaternions are
+// [x, y, z, w]. The rotations, quatFromMat and matFromQuat are the formulas cc-motion's math.rs uses.
+import { skeletonFor, fk } from "../../src/kernel/rig-kernel.js";
+export { skeletonFor, fk, ensureRig, registerRig } from "../../src/kernel/rig-kernel.js";
 
 export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -13,11 +16,8 @@ export function norm(a) {
 	const l = len(a);
 	return l > 1e-12 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 0];
 }
-export const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const rad = d => d * Math.PI / 180;
-const deg = r => r * 180 / Math.PI;
 
-export const I3 = () => [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 export function mul(A, B) {
 	const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
 	for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i][j] = A[i][0] * B[0][j] + A[i][1] * B[1][j] + A[i][2] * B[2][j];
@@ -25,29 +25,16 @@ export function mul(A, B) {
 }
 export const apply = (R, v) => [R[0][0] * v[0] + R[0][1] * v[1] + R[0][2] * v[2], R[1][0] * v[0] + R[1][1] * v[1] + R[1][2] * v[2], R[2][0] * v[0] + R[2][1] * v[1] + R[2][2] * v[2]];
 export const T = R => [[R[0][0], R[1][0], R[2][0]], [R[0][1], R[1][1], R[2][1]], [R[0][2], R[1][2], R[2][2]]];
-const cols = (a, b, c) => [[a[0], b[0], c[0]], [a[1], b[1], c[1]], [a[2], b[2], c[2]]];
 
 export function rx(d) { const t = rad(d), c = Math.cos(t), s = Math.sin(t); return [[1, 0, 0], [0, c, -s], [0, s, c]]; }
 export function ry(d) { const t = rad(d), c = Math.cos(t), s = Math.sin(t); return [[c, 0, s], [0, 1, 0], [-s, 0, c]]; }
 export function rz(d) { const t = rad(d), c = Math.cos(t), s = Math.sin(t); return [[c, -s, 0], [s, c, 0], [0, 0, 1]]; }
 
-/** Rotation by `d` degrees about unit-normalised axis `ax` (Rodrigues). */
+/** Rotation by `d` degrees about axis `ax` (Rodrigues). */
 export function axisRot(ax, d) {
 	const [x, y, z] = norm(ax), t = rad(d), c = Math.cos(t), s = Math.sin(t), k = 1 - c;
 	return [[c + x * x * k, x * y * k - z * s, x * z * k + y * s], [y * x * k + z * s, c + y * y * k, y * z * k - x * s], [z * x * k - y * s, z * y * k + x * s, c + z * z * k]];
 }
-
-/** Orthonormal frame whose first column is d and second lies toward p. */
-function frame(d, p) {
-	const a = norm(d);
-	let b = sub(p, scale(a, dot(p, a)));
-	if (len(b) < 1e-9) b = sub([0, 1, 0], scale(a, a[1])), len(b) < 1e-9 && (b = sub([1, 0, 0], scale(a, a[0])));
-	b = norm(b);
-	return cols(a, b, cross(a, b));
-}
-
-/** Rotation taking frame (d0, p0) onto frame (d1, p1). */
-export const align = (d0, p0, d1, p1) => mul(frame(d1, p1), T(frame(d0, p0)));
 
 export function quatFromMat(R) {
 	const m00 = R[0][0], m11 = R[1][1], m22 = R[2][2], tr = m00 + m11 + m22;
@@ -68,5 +55,44 @@ export function matFromQuat([x, y, z, w]) {
 	];
 }
 
-/** Angle in degrees between two directions. */
-export const angle = (a, b) => deg(Math.acos(clamp(dot(norm(a), norm(b)), -1, 1)));
+/** Rest pose of skeleton `sk` as a mutable world state { P, R }. */
+export function restState(sk) {
+	return { P: sk.restWorldPos.map(p => p.slice()), R: sk.restWorldRot.map(r => r.map(row => row.slice())) };
+}
+
+/** Rigidly rotate bone `b`'s subtree of state `s` by world rotation R about world point `pivot`. */
+export function rotateSubtree(sk, s, b, pivot, R) {
+	for (const j of sk.subtree[b]) {
+		s.P[j] = add(pivot, apply(R, sub(s.P[j], pivot)));
+		s.R[j] = mul(R, s.R[j]);
+	}
+}
+
+/** World state -> per-bone local quaternions plus the hips position, the take's form. */
+export function toLocal(sk, s) {
+	const quats = sk.names.map((_, j) => {
+		const p = sk.parent[j];
+		return quatFromMat(p < 0 ? s.R[j] : mul(T(s.R[p]), s.R[j]));
+	});
+	return { quats, hips: s.P[sk.index.Hips].slice() };
+}
+
+/**
+ * The world joints of an installed take v3 per frame, as the Studio's readers place it: the kernel's forward
+ * kinematics of each frame, scaled by take.scale, turned by placement.yaw and moved to placement.position.
+ * { frames: [{ s: { P, R } }], f0: 0, frameCount, fps }, or null for anything else.
+ */
+export function takeFrames(take) {
+	if (take?.schema !== "cozyclay.take.v3" || !(take.frameCount > 0)) return null;
+	const sk = skeletonFor(take.rig);
+	if (!sk) return null;
+	const B = take.bones.length, slot = take.bones.map(name => sk.index[name]), yaw = ry(take.placement?.yaw ?? 0), at = take.placement?.position ?? [0, 0, 0], size = take.scale ?? 1;
+	const frames = [];
+	for (let f = 0; f < take.frameCount; f++) {
+		const quats = sk.names.map(() => [0, 0, 0, 1]);
+		for (let b = 0; b < B; b++) if (slot[b] !== undefined) quats[slot[b]] = Array.from(take.rot.subarray((f * B + b) * 4, (f * B + b) * 4 + 4));
+		const local = fk(sk, quats, Array.from(take.hips.subarray(f * 3, f * 3 + 3)));
+		frames.push({ s: { P: local.P.map(p => p && add(at, apply(yaw, size === 1 ? p : p.map(v => v * size)))), R: local.R.map(R => R && mul(yaw, R)) } });
+	}
+	return { frames, f0: 0, frameCount: take.frameCount, fps: take.fps ?? 24 };
+}

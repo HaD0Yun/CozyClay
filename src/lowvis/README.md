@@ -73,14 +73,14 @@ tint), and the install sets what differs (`character.add`, `character.update`). 
   `validateClip`, the checks (`checks.js`, `pi/measure.mjs`) and the sheets (`pi/render.mjs`) read them.
 - The Studio take of a sized body (`studio/take.js`, `motion-v4/track/codec.js` `scale`) holds the unit skeleton's
   motion; `motion.v4.install` installs it on a character at that scale and refuses another, the rig plays it at the
-  character's scale, and the readers of a take (`motion3/physics-frames.js`, `studio-export-framing.js`) multiply by it.
+  character's scale, and the readers of a take (the kernel's cc-motion v3 `physics_frames.rs`, `studio-export-framing.js`) multiply by it.
   `skin.jsx` draws the launch look at the character's scale and, when it has a tint, in that colour.
 - The motion tool's result names each animated character's scale and tint (`bodies`) when one is not the default, and
   the scale and tint the install set (`bodiesSet`, also the first word of a progress line of the tool, only when it set
   one). An edit that changes the scale of an animated
   character answers with `motionFit.bodies` (`bin/agent/motion-fit.mjs`): the take then plays that many times as large.
 - Not following the size: the timing of a move (frames are as written; `travel` says the speed and steps that came
-  out), the old engine's readers of other people's takes (`motion3/people.js`) and its QA numbers.
+  out), the old engine's readers of other people's takes (cc-motion v3 `people.rs`) and its QA numbers.
 
 The motion door. The Studio's default agent has one tool for body motion, `motion { request, images? }`
 (`bin/agent/motion-door.mjs`). It hands the user's words to `runMotion` (`bin/agent/motion-run.mjs`): the editor's
@@ -197,8 +197,8 @@ row (`pi/balance.mjs`) then tells nothing for it.
 - Attaching a prop to a body point, doors, support by a body point, stepping onto heights, pre-roll, elbow and knee
   direction.
 - A block woman, a look per character, a look picker.
-- Removing the old motion engine's code (`src/motion3`, `src/motion-v4`, `mcp/motionbricks`): the Studio's motion
-  commands still compile with it. No switch brings the old motion engine back.
+- Removing the rest of the old motion engine's JS (`src/motion-v4`, `mcp/motionbricks`): the raw track install and the
+  brick service still call it. `src/motion3` is deleted; the Studio's motion commands compile on the kernel (cc-motion v3). No switch brings the old motion engine back.
 
 ## Recorder
 

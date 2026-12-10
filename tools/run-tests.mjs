@@ -13,11 +13,10 @@ if (!process.env.COZYCLAY_AGENT_SESSIONS_DIR) {
 	process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
 }
 
-const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/verify-motion3-self-gate.mjs",
-	"test/motion3/verify-motion3-pose-wasm.mjs", "test/motion3/verify-playback-frame-store.mjs", "test/verify-playback-render-isolation.mjs", "test/motion3/verify-motion3-idle.mjs", "test/motion3/verify-motion3-headlead.mjs", "test/motion3/verify-motion3-overlap.mjs", "test/verify-imported-character.mjs", "test/verify-imported-character-fbx.mjs", "test/motion3/verify-motion3-timing.mjs", "test/motion3/verify-motion3-self-fix.mjs", "test/motion3/verify-motion3-commands.mjs", "test/motion3/verify-motion3-body-size.mjs", "test/motion3/verify-motion3-search.mjs", "test/motion3/verify-motion3-skills.mjs", "test/motion3/verify-motion3-socket.mjs", "test/motion3/verify-motion3-auto.mjs", "test/motion3/verify-motion3-throw.mjs", "test/motion3/verify-motion3-catch.mjs", "test/motion3/verify-motion3-grasp-reach.mjs", "test/motion3/verify-motion3-reach-human.mjs", "test/motion3/verify-motion3-stance-grasp.mjs", "test/motion3/verify-motion3-grasp-friction.mjs", "test/motion3/verify-motion3-grasp-measure.mjs", "test/motion3/verify-motion3-timeline.mjs", "test/motion3/verify-motion3-grab-blend.mjs", "test/motion3/verify-motion3-patch-keys.mjs", "test/motion3/verify-motion3-specstore.mjs", "test/motion3/verify-motion3-visual.mjs", "test/motion3/verify-motion3-prompt.mjs", "test/motion3/verify-physics-overlay.mjs", "test/verify-proxy-figure.mjs", "test/verify-text-object.mjs", "test/motion3/verify-motion3-reach-coords.mjs", "test/motion3/verify-motion3-sightline.mjs", "test/motion3/verify-motion3-shot-framing.mjs", "test/motion3/verify-motion3-ifclean.mjs", "test/motion3/verify-motion3-patch-guard.mjs",
-	"test/verify-proxy-figure-bounds.mjs", "test/verify-sample-motions.mjs", "test/verify-guest-start.mjs", "test/verify-control-hints.mjs", "test/verify-rig-ready.mjs", "test/verify-install.mjs",
+const NODE_FILES = [	"test/motion3/verify-playback-frame-store.mjs", "test/verify-playback-render-isolation.mjs", "test/verify-imported-character.mjs", "test/verify-imported-character-fbx.mjs", "test/motion3/verify-motion3-timing.mjs", "test/motion3/verify-motion3-commands.mjs", "test/motion3/verify-motion3-body-size.mjs", "test/motion3/verify-motion3-patch-keys.mjs", "test/motion3/verify-motion3-specstore.mjs", "test/motion3/verify-motion3-visual.mjs", "test/motion3/verify-motion3-prompt.mjs", "test/motion3/verify-physics-overlay.mjs", "test/verify-proxy-figure.mjs", "test/verify-text-object.mjs", "test/motion3/verify-motion3-patch-guard.mjs",
+	"test/verify-proxy-figure-bounds.mjs", "test/verify-guest-start.mjs", "test/verify-control-hints.mjs", "test/verify-rig-ready.mjs", "test/verify-install.mjs",
 	"test/verify-character-capabilities.mjs", "test/verify-character-name.mjs", "test/verify-pose-entry.mjs", "test/verify-disabled-hints.mjs", "test/verify-first-step.mjs", "test/verify-test-shards.mjs", "test/verify-select-tests.mjs",
-	"test/verify-root-path.mjs", "test/verify-relay.mjs", "test/verify-agent-refusals.mjs", "test/verify-cli-launch.mjs", "test/verify-first-launch-ack.mjs", "test/verify-tutorial-recorder.mjs", "test/motion3/verify-motion3-bricks.mjs", "test/motion3/verify-motion3-autofill.mjs", "test/motion3/verify-motion3-native.mjs", "test/verify-studio-task-scene-host.mjs", "test/motion3/verify-motion3-poses.mjs", "test/verify-launch-host.mjs", "test/verify-agent-tool-telemetry.mjs",
+	"test/verify-root-path.mjs", "test/verify-relay.mjs", "test/verify-agent-refusals.mjs", "test/verify-cli-launch.mjs", "test/verify-first-launch-ack.mjs", "test/verify-tutorial-recorder.mjs", "test/verify-studio-task-scene-host.mjs", "test/verify-launch-host.mjs", "test/verify-agent-tool-telemetry.mjs",
 	"test/verify-studio-elements.mjs", "test/verify-world-scale.mjs", "test/verify-camera-roll.mjs", "test/verify-camera-readouts.mjs",
 	"test/bus/verify-view-mode-pose.mjs",
 	"test/verify-studio-actions.mjs",
@@ -158,7 +157,6 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-timeline-shots.mjs",
 	"test/verify-tool-handlers.mjs",
 	"test/verify-update-check.mjs", "test/verify-update-routes.mjs", "test/verify-update-client.mjs", "test/verify-update-summary.mjs", "test/verify-star-prompt.mjs", "test/verify-host-contract.mjs",
-	"test/verify-usd-camera.mjs",
 	"test/verify-zip-store.mjs",
 	"mcp/verify.mjs",
 	"mcp/verify-http-origin.mjs",

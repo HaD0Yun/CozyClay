@@ -5,7 +5,9 @@ import { test } from "node:test";
 import { STUDIO_SYSTEM_PROMPT as prompt } from "../bin/agent/studio-prompt.mjs";
 import { SUPERVISOR_RUBRIC } from "../bin/agent/supervisor.mjs";
 import { MAIN_SYSTEM_PROMPT } from "../bin/agent/main-prompt.mjs";
-import { SKILL_NAMES } from "../src/motion3/skills/index.js";
+import { describe } from "../src/kernel/motion-v3.js";
+
+const SKILL_NAMES = describe("skills").skills.map(skill => skill.name);
 import { hybridCapsuleHint } from "../src/kernel/motion-v3.js";
 
 // what the kernel answers (cc-motion v3 hybrid_hint.rs)

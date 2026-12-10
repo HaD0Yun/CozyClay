@@ -19,11 +19,11 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fk } from "../src/motion3/compiler/skeleton.js";
+import { fk } from "./fixtures/rig-pose.mjs";
 import { buildUe5Glb } from "./fixtures/ue5-character-glb.mjs";
-import { add, apply, ry } from "../src/motion3/compiler/math.js";
-import { ensureRig } from "../src/motion3/rigs/posted.js";
-import { skeletonFor } from "../src/motion3/rigs/index.js";
+import { add, apply, ry } from "./fixtures/rig-pose.mjs";
+import { ensureRig } from "./fixtures/rig-pose.mjs";
+import { skeletonFor } from "./fixtures/rig-pose.mjs";
 
 const port = Number(process.env.CDP_PORT || 9222);
 const out = process.env.QA_OUT || join(tmpdir(), "cozyclay-imported-character");

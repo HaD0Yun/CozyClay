@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
 import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";
 import { placedTake, rawCompile } from "../../src/motion-v4/track/literal.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
 import { studioVisual } from "../../src/studio-motion-visual.js";
 
 const check = (name, fn) => { fn(); console.log(`PASS ${name}`); };

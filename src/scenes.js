@@ -36,7 +36,7 @@ export const LEGACY_SCENES_STORAGE_KEYS = Object.freeze([
 export { TIMELINE_FRAME_FPS };
 
 // Rigged character models shipped in public/models. The id is both the FBX
-// file stem and the motion3 rig name (src/motion3/rigs/<id>.json).
+// file stem and the motion3 rig name (native/kernel/crates/cc-motion/rigs/<id>.json).
 export const CHARACTER_MODEL_IDS = Object.freeze(["y-bot-tpose", "x-bot-tpose"]);
 export const DEFAULT_CHARACTER_MODEL = "y-bot-tpose";
 // The model every add path gives a new character: the X Bot skeleton, drawn

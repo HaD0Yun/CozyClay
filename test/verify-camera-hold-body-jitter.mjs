@@ -8,8 +8,8 @@ import assert from "node:assert/strict";
 import { buildShotCameraTracks, createShotSubjectBodies, shotSubjectTrack } from "../src/kernel/camera-cast.js";
 import { createCameraBlock } from "../src/camera-block.js";
 import { holdBody, screenBox } from "../src/camera-hold-body.js";
-import { skeletonFor } from "../src/motion3/rigs/index.js";
-import { restState, toLocal } from "../src/motion3/compiler/skeleton.js";
+import { skeletonFor } from "./fixtures/rig-pose.mjs";
+import { restState, toLocal } from "./fixtures/rig-pose.mjs";
 
 const DEG = Math.PI / 180, F = 120, fps = 24, lens = { fovDeg: 45, aspect: 16 / 9 }, tanV = Math.tan((lens.fovDeg * DEG) / 2);
 const sk = skeletonFor("x-bot-tpose"), rest = toLocal(sk, restState(sk));

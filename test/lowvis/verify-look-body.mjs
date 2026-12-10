@@ -25,7 +25,7 @@ import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
 import { clipTrack, TRACK_RIG } from "../../src/kernel/lowvis-kernel.js";
 import { decodeRawTrack } from "../../src/motion-v4/track/codec.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
 import { createSceneStage, serializeSceneDocument, readSceneDocument } from "../../src/scenes.js";
 import { runMotion } from "../../bin/agent/motion-run.mjs";
 

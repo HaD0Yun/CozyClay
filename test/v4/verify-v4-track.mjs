@@ -1,15 +1,13 @@
 #!/usr/bin/env node
-// The raw track path the motion tool installs through (design 3.2): the raw track codec, the literal compile (rawOut,
-// placedTake), motion.v4.install through the real action registry, and save and reload (take-source + the kernel's compileRawTakeSource).
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { restState, rotateSubtree, toLocal, fk } from "../../src/motion3/compiler/skeleton.js";
-import { add, sub, apply, axisRot, ry, quatFromMat } from "../../src/motion3/compiler/math.js";
-import { takeOut } from "../../src/motion3/physics-frames.js";
-import { runMotionQa } from "../../src/motion3/qa/index.js";
+// The raw track path the motion tool installs through (design 3.2): the raw track codec, the literal placing (placedTake), motion.v4.install through the real action registry, and save and reload (take-source + the kernel's compileRawTakeSource).
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
+import { restState, rotateSubtree, toLocal, fk } from "../fixtures/rig-pose.mjs";
+import { add, sub, apply, axisRot, ry, quatFromMat } from "../fixtures/rig-pose.mjs";
+import { takeFrames as takeOut } from "../fixtures/rig-pose.mjs";
 import { createStudioAppActions } from "../../src/commands/index.js";
 import { takeSource } from "../../src/domains/motion/take-source.js"; import { normalizeTakeSource, compileRawTakeSource } from "../../src/kernel/motion-kernel.js";
 import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";
-import { rawOut, placedTake } from "../../src/motion-v4/track/literal.js";
+import { placedTake } from "../../src/motion-v4/track/literal.js";
 import * as motionV4 from "../../src/motion-v4/editor/install-action.js";
 
 let failures = 0;
@@ -135,47 +133,7 @@ const lifted = { ...squat, objects: { barbell: liftTrack(F) } };
 	expect("codec: a 368-frame take is about 0.5 MB and codes fast", size < 600_000 && encodeMs < 500 && decodeMs < 500, `${size} B, ${encodeMs} / ${decodeMs} ms`);
 }
 
-// ---- 3. literal compile: rawOut and QA ----
-{
-	let t = now();
-	const out = rawOut(squat, SCENE);
-	const outMs = now() - t;
-	const ref = takeOut(squat, SCENE);
-	let same = out.frames.length === F;
-	for (let f = 0; f < F && same; f++) for (let b = 0; b < B; b++) if (dist(out.frames[f].s.P[b], ref.frames[f].s.P[b]) !== 0 || matErr(out.frames[f].s.R[b], ref.frames[f].s.R[b]) !== 0) same = false;
-	expect("rawOut: frames equal takeOut of the same take", same);
-	expect("rawOut: equals the raw world frames (fk)", worldError(out, squat).p < 1e-9);
-	expect("rawOut: diag and c on every frame; takeOut's cached out is left alone", out.frames.every(fr => fr.diag && fr.c) && ref.frames[0].diag === undefined);
-	expect("rawOut: static objects equal takeOut's boxes", JSON.stringify(out.objectsAt(5)) === JSON.stringify(ref.objectsAt(5)) && Object.keys(out.objectsAt(0)).length === 4);
-	expect("rawOut: ctx.objectsAt is objectsAt, ctx.spec is the raw spec", out.ctx.objectsAt === out.objectsAt && out.ctx.spec === squat.spec && out.ctx.sk === sk);
-	expect("rawOut: cached per (raw, records)", rawOut(squat, SCENE) === out && rawOut(squat, BARBELL) !== out);
-	t = now();
-	let qa = null, error = null;
-	try { qa = runMotionQa(sk, out, out.ctx.spec, { explain: false }); } catch (caught) { error = caught; }
-	const qaMs = now() - t;
-	expect("rawOut: runMotionQa runs on it", qa && typeof qa.total === "number" && Array.isArray(qa.groups), error?.stack);
-	console.log(`  rawOut ${F} frames ${outMs.toFixed(1)} ms; runMotionQa ${qaMs.toFixed(1)} ms, ${qa?.total} issues in ${qa?.groups?.length} groups (${(qa?.groups ?? []).map(g => g.kind).slice(0, 6).join(" ")})`);
-}
-
-// ---- 4. object tracks: a group moves its parts, a body its box ----
-{
-	const turn = f => (f < 24 ? [0, 0, 0, 1] : [0, Math.sin(Math.PI / 4), 0, Math.cos(Math.PI / 4)]);
-	const raw = { ...squat, objects: { barbell: poseTrack(F, () => add(ROOT, [0, 1, 0]), turn), crate: poseTrack(F, f => [1.5 + f / 100, 0, 1]) } };
-	const out = rawOut(raw, SCENE), rest = out.ctx.scene.objects;
-	let up = 0, turned = 0, crate = 0, R = 0;
-	for (let f = 0; f < F; f++) {
-		const boxes = out.objectsAt(f);
-		for (const id of PARTS) {
-			const want = f < 24 ? add(rest[id].pos, [0, 1, 0]) : add(add(ROOT, [0, 1, 0]), apply(ry(90), sub(rest[id].pos, ROOT)));
-			if (f < 24) { up = Math.max(up, dist(boxes[id].pos, want)); R = Math.max(R, matErr(boxes[id].R, rest[id].R)); } else turned = Math.max(turned, dist(boxes[id].pos, want));
-		}
-		crate = Math.max(crate, dist(boxes.crate.pos, [1.5 + f / 100, 0, 1]));
-	}
-	expect("group track: every part box moves 1 m up with the barbell root", up < 1e-6 && R < 1e-6, `${up} ${R}`);
-	expect("group track: a 90 degree turn of the root turns every part about it", turned < 1e-6, String(turned));
-	expect("body track: the crate box stands where its own track puts it", crate < 1e-6, String(crate));
-	expect("object tracks: objectsAt clamps the frame and keeps half sizes", out.objectsAt(500)["barbell-bar"].pos[1] === out.objectsAt(F - 1)["barbell-bar"].pos[1] && out.objectsAt(3)["barbell-bar"].half[1] === 1);
-}
+// ---- 3 and 4: the literal compile (rawOut) and its object tracks are cc-motion v3/bound/raw_out.rs, tested there ----
 
 // ---- 5. install through the real registry ----
 const takes = new Map();

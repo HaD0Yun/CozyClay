@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import { motionFixture } from './motion-fixture.mjs';
 import { createCharacterEntry } from '../../src/scenes.js';
 import { savedTakeSource } from '../../src/kernel/motion-kernel.js';
-import { skeletonFor } from '../../src/motion3/rigs/index.js';
-import { fk } from '../../src/motion3/compiler/skeleton.js';
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
+import { fk } from "../fixtures/rig-pose.mjs";
 
 const ok = receipt => { assert.equal(receipt.ok, true, JSON.stringify(receipt)); return receipt; };
 const FRAMES = [0, 17, 48, 95, 119];
