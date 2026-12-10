@@ -42,6 +42,8 @@ mod skills_host;
 // (shot-held.js compiledSubjects)
 pub mod raw_out;
 pub mod subjects;
+// group raw-lanes: edit_lanes `Lanes` over a raw take's out, for the views, beats and trace of its visual
+pub mod raw_lanes;
 
 use std::cell::OnceCell;
 use std::ops::Deref;

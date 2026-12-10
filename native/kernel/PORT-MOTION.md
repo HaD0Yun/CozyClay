@@ -353,3 +353,15 @@ Two more compile results implement edit_lanes `CompiledOut`, each in its own fil
 Kernel methods (cc-kernel motion_held.rs): `motion.v3.heldSubjects`, `rawCompile`, `fitHeld`, `heldIssues`; page
 wrappers in `src/kernel/motion-held.js`. A compile result crosses as data (`{ f0, frames: [[P]...], boxes: [{ id: box
 }...] }`, the shape kernel/bind/camera.js compileOf sends the camera calls).
+
+## A raw take's visual (lane raw-lanes 024l)
+
+`v3/bound/raw_lanes.rs` `RawPorts`: edit_lanes `Lanes` with `Out = RawOut`, so views.rs, beats.rs and refs.rs read a
+raw track's out as they read a compile's. Every method that does not read `out` is `Ports`'s. The methods that read
+`out` answer what the JS motion3 functions answered on a rawOut: its ctx.spec (`{ schema, fps, frames }`) has no
+objects, props or anchors, so objectBoxesAt and rootPoseAt are the records' scene poses (only objectsAt, and
+actionFrames over it, read the tracked boxes), riderOf none, spanOf the entry's own grab and release, no anchor point.
+rawCompile ran no QA (`qa: { groups: [] }`, `timeline: []`), so the QA, compile and observation methods answer none;
+no reader of a raw take reaches them. `raw_compile_result(out)` is rawCompile's `{ out, timeline, qa, expanded }`.
+cc-kernel `motion_take_handle.rs` `open()` keeps a raw take (spec.raw) as `Opened { l: RawPorts, r }`; a rig
+`raw_compile` cannot drive falls through to the spec compile, as `rawCompile(...) ?? compileSpec(...)` did.

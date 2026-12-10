@@ -9,8 +9,9 @@
 //!                                             made for (posted.js skeletonAt), in the scene of the Studio records
 //!                                             (scene.js motionScene), fps 24 unless the spec says; `skip` when the take
 //!                                             is not a v3 take with a spec or its rig is not one motion3 drives (the
-//!                                             caller looks at the next subject); `reason` when it does not compile or
-//!                                             is a raw track (read by the raw-track compile, not here yet)
+//!                                             caller looks at the next subject); `reason` when it does not compile; a
+//!                                             raw track take (spec.raw, motion.v4.install) is its own track, not
+//!                                             compiled (literal.js rawCompile: no QA, no timeline)
 //!   takeClose { handle }                  -> { closed }
 //!   takeTrailPoints { handle, ref, range } -> { points: [{ f, p }] }: views.js trailPoints
 //!   takeViewCameras { handle, views, frames, focus?, trails?: [[{ f, p }]], aspect? } -> { cameras }: views.js
@@ -46,6 +47,7 @@ use std::rc::Rc;
 use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
 use cc_measure::page_solid;
 use cc_motion::v3;
+use cc_motion::v3::bound::raw_lanes::{raw_compile_result, RawPorts};
 use cc_motion::v3::bound::{Compiled, Ports};
 use cc_motion::v3::edit_lanes::{Body, CompiledOut, Lanes};
 use cc_motion::v3::edit_vals::{get, truthy};
@@ -107,8 +109,8 @@ fn solids_of(records: &[Value]) -> KernelResult<Vec<(String, RecordSolid)>> {
 
 // ------------------------------------------------------------------------------------------------ the take
 
-/// The reads of one compiled take, whatever compiled it: a spec's compile (`Ports`, `Compiled`) or, once it is on the
-/// kernel, a raw track's (another `Lanes` whose `Out` is a `CompiledOut`).
+/// The reads of one compiled take, whatever compiled it: a spec's compile (`Ports`, `Compiled`) or a raw track's
+/// (`RawPorts`, `RawOut`).
 trait TakeView {
 	fn out(&self) -> &dyn CompiledOut;
 	fn trail_points(&self, r: &str, lo: i64, hi: i64) -> Vec<TrailPoint>;
@@ -236,10 +238,20 @@ fn open(take: &Value, model: Option<&str>, records: &[Value]) -> Result<Option<T
 	let raw = truthy(get(spec, "raw"));
 	let rig = take.get("rig").and_then(Value::as_str).or(model).unwrap_or("");
 	let Some(sk) = v3::rigs::posted::skeleton_at(rig, if raw { 1.0 } else { of })? else { return Ok(None) };
+	let kept = |view: Rc<dyn TakeView>| Take {
+		view,
+		placement: take.get("placement").cloned().unwrap_or(Value::Null),
+		of,
+		records: records.to_vec(),
+		solids: RefCell::new(None),
+		placed: RefCell::new(None),
+	};
+	// a raw take (motion.v4.install) is read as its own track (literal.js rawCompile): its spec has no keys to compile;
+	// rawCompile answers none for a rig motion3 cannot drive by take.rig, and the spec is compiled as any other
 	if raw {
-		// motion-v4/track/literal.js rawCompile reads a raw track as its own compile; it is not on the kernel yet. Its Rust
-		// compile goes here: a Take whose view is an Opened over the lanes that compile answers (TakeView is generic)
-		return Err("a raw track take (motion.v4.install) has no kernel compile to read yet".into());
+		if let Some(out) = v3::bound::raw_out::raw_compile(take, records)? {
+			return Ok(Some(kept(Rc::new(Opened { l: RawPorts, r: raw_compile_result(out) }))));
+		}
 	}
 	ready();
 	let mut sent = Value::obj(vec![("fps", Value::Num(FPS))]);
@@ -248,14 +260,7 @@ fn open(take: &Value, model: Option<&str>, records: &[Value]) -> Result<Option<T
 	}
 	let scene = v3::scene::motion_scene(records);
 	let r: CompileResult<Compiled> = v3::pipeline::compile_spec(&Ports, &sent, &sk, &scene, &v3::pipeline::CompileOpts { lenient: true, ..Default::default() })?;
-	Ok(Some(Take {
-		view: Rc::new(Opened { l: Ports, r }),
-		placement: take.get("placement").cloned().unwrap_or(Value::Null),
-		of,
-		records: records.to_vec(),
-		solids: RefCell::new(None),
-		placed: RefCell::new(None),
-	}))
+	Ok(Some(kept(Rc::new(Opened { l: Ports, r }))))
 }
 
 impl Take {
@@ -655,9 +660,62 @@ mod tests {
 		let b = run("takeBeatFrames", r#"{"handle":null,"range":[0,10],"even":[0,5,10],"count":3}"#);
 		assert_eq!(get(&b, "frames").to_json(), "[0,5,10]");
 		assert_eq!(get(&run("takeConstants", "{}"), "hiddenShare"), &num(0.5));
-		// not a v3 take: skipped; a raw track: a reason
+		// not a v3 take: skipped; a raw track that does not decode: the decode's reason
 		assert_eq!(get(&run("takeOpen", r#"{"take":{"schema":"cozyclay.take.v2"}}"#), "skip"), &Value::Bool(true));
 		let raw = run("takeOpen", r#"{"take":{"schema":"cozyclay.take.v3","rig":"x-bot-tpose","spec":{"raw":{"frames":2}}}}"#);
-		assert!(get(&raw, "reason").as_str().is_some(), "{}", raw.to_json());
+		assert!(get(&raw, "reason").as_str().is_some_and(|r| r.starts_with("RAW_TRACK_INVALID: ")), "{}", raw.to_json());
+	}
+
+	/// codec.js toBase64 of little-endian Float32 numbers.
+	fn floats_b64(values: &[f32]) -> String {
+		const ABC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+		let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+		let mut out = String::new();
+		for c in bytes.chunks(3) {
+			let t = ((c[0] as u32) << 16) | ((*c.get(1).unwrap_or(&0) as u32) << 8) | *c.get(2).unwrap_or(&0) as u32;
+			out.push(ABC[(t >> 18) as usize] as char);
+			out.push(ABC[((t >> 12) & 63) as usize] as char);
+			out.push(if c.len() > 1 { ABC[((t >> 6) & 63) as usize] as char } else { '=' });
+			out.push(if c.len() > 2 { ABC[(t & 63) as usize] as char } else { '=' });
+		}
+		out
+	}
+
+	#[test]
+	fn a_raw_track_take_opens_as_its_own_track() {
+		// the X Bot at rest for 24 frames, its hips 1 m up; a cube its track lifts from the floor to 0.92 m
+		let sk = cc_pose::m::motion3_rigs_index::skeleton_for_typed("x-bot-tpose").unwrap();
+		let (f, b) = (24usize, sk.names.len());
+		let rot: Vec<f32> = (0..f * b).flat_map(|_| [0.0f32, 0.0, 0.0, 1.0]).collect();
+		let hips: Vec<f32> = (0..f).flat_map(|_| [0.0f32, 1.0, 0.0]).collect();
+		let pos: Vec<f32> = (0..f).flat_map(|i| [0.0f32, 0.04 * i as f32, 0.5]).collect();
+		let quat: Vec<f32> = (0..f).flat_map(|_| [0.0f32, 0.0, 0.0, 1.0]).collect();
+		let bones = Value::Arr(sk.names.iter().map(|n| Value::str(n.clone())).collect()).to_json();
+		let raw = format!(
+			r#"{{"schema":"cozyclay.raw-track.v1","rig":"x-bot-tpose","fps":24,"frames":{f},"bones":{bones},"rot":"{}","hips":"{}","objects":{{"box":{{"pos":"{}","quat":"{}"}}}}}}"#,
+			floats_b64(&rot),
+			floats_b64(&hips),
+			floats_b64(&pos),
+			floats_b64(&quat)
+		);
+		let records = r#"[{"id":"box","renderer":"cube","x":0,"y":0,"z":0.5,"rot":0,"footprint":{"width":0.2,"depth":0.2},"height":0.2}]"#;
+		let a = run("takeOpen", &format!(r#"{{"take":{{"schema":"cozyclay.take.v3","rig":"x-bot-tpose","spec":{{"raw":{raw}}}}},"records":{records}}}"#));
+		assert_eq!((get(&a, "f0"), get(&a, "frames")), (&num(0.0), &num(24.0)), "{}", a.to_json());
+		let h = get(&a, "handle").to_json();
+		// the trace: the hands' heights over the whole take
+		let trace = run("takeTraceSeries", &format!(r#"{{"handle":{h},"range":[0,99]}}"#));
+		assert_eq!(get(&trace, "range").to_json(), "[0,23]");
+		assert!(get(&trace, "series").as_arr().unwrap().iter().any(|s| get(s, "name").as_str() == Some("hand_r.y")), "{}", trace.to_json());
+		// no timeline: no marks
+		assert_eq!(get(&trace, "marks").to_json(), "[]");
+		// the beats: the box starts moving where its track does
+		let beats = run("takeBeatFrames", &format!(r#"{{"handle":{h},"range":[0,23],"even":[0,5,9,14,18,23]}}"#));
+		assert_eq!(get(&beats, "frames").as_arr().unwrap().len(), 6, "{}", beats.to_json());
+		let cams = run("takeViewCameras", &format!(r#"{{"handle":{h},"views":["front","side"],"frames":[0,23]}}"#));
+		assert_eq!(get(&cams, "cameras").as_arr().unwrap().len(), 2);
+		let trail = run("takeTrailPoints", &format!(r#"{{"handle":{h},"ref":"joint:Hips","range":[0,23]}}"#));
+		assert_eq!(get(&trail, "points").as_arr().unwrap().len(), 24);
+		assert_eq!(get(&run("takeCheckRef", &format!(r#"{{"handle":{h},"at":"focus[0]","ref":"joint:LeftHand"}}"#)), "ok"), &Value::Bool(true));
+		assert_eq!(get(&run("takeClose", &format!(r#"{{"handle":{h}}}"#)), "closed"), &Value::Bool(true));
 	}
 }
