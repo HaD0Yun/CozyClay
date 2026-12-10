@@ -285,6 +285,55 @@ export function close_last() {
 }
 
 /**
+ * verify_result's closeup (contact_sheet.rs `closeup`): `count` panes of `pane_width` x `pane_height` (RGBA rows
+ * bottom first) side by side, rows top first, dividers drawn. Answers the RGBA rows.
+ * @param {Uint8Array | number[]} pixels
+ * @param {number} pane_width
+ * @param {number} pane_height
+ * @param {number} count
+ * @returns {Uint8Array}
+ */
+export function closeup_sheet(pixels, pane_width, pane_height, count) {
+    const val2 = +pane_width;
+    const val3 = +pane_height;
+    const val4 = +count;
+    const ptr0 = passArray8ToWasm0(pixels, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.closeup_sheet(ptr0, len0, val2, val3, val4);
+    var v5 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v5;
+}
+
+/**
+ * verify_result's contact sheet (contact_sheet.rs `build`): `pixels` holds each render (RGBA rows bottom first), in
+ * order; `request` JSON `{ shots: [{ width, height }], maxSide, columns, rows }`. Answers the sheet sized.
+ * @param {Uint8Array | number[]} pixels
+ * @param {string} request
+ * @returns {Uint8Array}
+ */
+export function contact_sheet(pixels, request) {
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArray8ToWasm0(pixels, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.contact_sheet(ptr0, len0, ptr1, len1);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v3;
+}
+
+/**
  * Lets go of a document opened for export.
  * @param {number} handle
  */
@@ -547,6 +596,167 @@ export function light_scene_ray(scene, group, ox, oy, oz, dx, dy, dz) {
 }
 
 /**
+ * @param {number} editor
+ */
+export function matte_close(editor) {
+    wasm.matte_close(editor);
+}
+
+/**
+ * cutOutBackground's pixel work (matte.rs `cut_out`): the decoded picture, the mask (none: grown), the signed paint
+ * layer (none: none), `request` JSON `{ points, tolerance, shrink, feather, trim, paintWidth, paintHeight }`. Answers
+ * width, height (two little-endian u32), heightScale and the removed share (two little-endian f64), then RGBA rows.
+ * @param {Uint8Array | number[]} rgba
+ * @param {number} width
+ * @param {number} height
+ * @param {Uint8Array | number[] | null | undefined} mask
+ * @param {Int8Array | number[] | null | undefined} paint
+ * @param {string} request
+ * @returns {Uint8Array}
+ */
+export function matte_cut(rgba, width, height, mask, paint, request) {
+    const val5 = +width;
+    const val6 = +height;
+    let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+    try {
+        ptr0 = passArray8ToWasm0(rgba, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = isLikeNone(mask) ? 0 : passArray8ToWasm0(mask, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = isLikeNone(paint) ? 0 : passArray8ToWasm0(paint, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+        ptr3 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len3 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 1, 1); }
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.matte_cut(ptr0, len0, val5, val6, ptr1, len1, ptr2, len2, ptr3, len3);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v7 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v7;
+}
+
+/**
+ * The editor's layer (1 marked for removal), one cell per full-resolution pixel.
+ * @param {number} editor
+ * @returns {Uint8Array}
+ */
+export function matte_layer(editor) {
+    const ret = wasm.matte_layer(editor);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v1;
+}
+
+/**
+ * decodeMask's mask of a picture (matte.rs `mask_of_rgba`).
+ * @param {Uint8Array | number[]} rgba
+ * @returns {Uint8Array}
+ */
+export function matte_mask_of(rgba) {
+    const ptr0 = passArray8ToWasm0(rgba, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.matte_mask_of(ptr0, len0);
+    var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v2;
+}
+
+/**
+ * encodeMask's picture of a mask (matte.rs `mask_rgba`).
+ * @param {Uint8Array | number[]} mask
+ * @param {number} width
+ * @param {number} height
+ * @returns {Uint8Array}
+ */
+export function matte_mask_rgba(mask, width, height) {
+    const val2 = +width;
+    const val3 = +height;
+    const ptr0 = passArray8ToWasm0(mask, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.matte_mask_rgba(ptr0, len0, val2, val3);
+    var v4 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v4;
+}
+
+/**
+ * The matte editor over a decoded picture and its preview (matte.rs `Editor`): answers its id.
+ * @param {Uint8Array | number[]} full
+ * @param {number} width
+ * @param {number} height
+ * @param {Uint8Array | number[]} preview
+ * @param {number} preview_width
+ * @param {number} preview_height
+ * @returns {number}
+ */
+export function matte_open(full, width, height, preview, preview_width, preview_height) {
+    const val3 = +width;
+    const val4 = +height;
+    const val5 = +preview_width;
+    const val6 = +preview_height;
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArray8ToWasm0(full, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray8ToWasm0(preview, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.matte_open(ptr0, len0, val3, val4, ptr1, len1, val5, val6);
+    return ret >>> 0;
+}
+
+/**
+ * setMask(mask, width, height): false for a mask of another size.
+ * @param {number} editor
+ * @param {Uint8Array | number[]} mask
+ * @param {number} width
+ * @param {number} height
+ * @returns {boolean}
+ */
+export function matte_set_mask(editor, mask, width, height) {
+    const val2 = +editor;
+    const val3 = +width;
+    const val4 = +height;
+    const ptr0 = passArray8ToWasm0(mask, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.matte_set_mask(val2, ptr0, len0, val3, val4);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return ret[0] !== 0;
+}
+
+/**
+ * The editor's preview as drawn (RGBA rows top first, the preview's size).
+ * @param {number} editor
+ * @returns {Uint8Array}
+ */
+export function matte_view(editor) {
+    const ret = wasm.matte_view(editor);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v1;
+}
+
+/**
  * `mux` for the page's export (src/offscreen-export.js).
  * @param {string} meta
  * @param {Uint8Array | number[]} data
@@ -699,6 +909,33 @@ export function shape_bytes() {
     var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     return v1;
+}
+
+/**
+ * studio-contact-sheet.js paintDots (v4_sheet.rs) on a bottom-up RGBA buffer, painted in place; `dots` JSON.
+ * @param {Uint8Array} data
+ * @param {number} width
+ * @param {number} height
+ * @param {string} dots
+ */
+export function sheet_dots(data, width, height, dots) {
+    const val3 = +width;
+    const val4 = +height;
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArray8ToWasm0(data, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(dots, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.sheet_dots(ptr0, len0, data, val3, val4, ptr1, len1);
+    if (ret[1]) {
+        throw takeFromExternrefTable0(ret[0]);
+    }
 }
 
 /**
@@ -1225,7 +1462,7 @@ function __wbg_get_imports() {
                     const a = state0.a;
                     state0.a = 0;
                     try {
-                        return wasm_bindgen__convert__closures_____invoke__h3d2ac821cee619a2(a, state0.b, arg0, arg1);
+                        return wasm_bindgen__convert__closures_____invoke__h18de39ba71d0711d(a, state0.b, arg0, arg1);
                     } finally {
                         state0.a = a;
                     }
@@ -1282,9 +1519,6 @@ function __wbg_get_imports() {
         },
         __wbg_setIndexBuffer_1872a074063dc4d2: function(arg0, arg1, arg2, arg3, arg4) {
             arg0.setIndexBuffer(arg1, __wbindgen_enum_GpuIndexFormat[arg2], arg3, arg4);
-        },
-        __wbg_setIndexBuffer_aedf623fb7587665: function(arg0, arg1, arg2, arg3) {
-            arg0.setIndexBuffer(arg1, __wbindgen_enum_GpuIndexFormat[arg2], arg3);
         },
         __wbg_setPipeline_823fe7d48236b840: function(arg0, arg1) {
             arg0.setPipeline(arg1);
@@ -1855,28 +2089,28 @@ function __wbg_get_imports() {
             arg0.writeTexture(arg1, getArrayU8FromWasm0(arg2, arg3), arg4, arg5);
         }, arguments); },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1193, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h281a880ea4077f10);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 903, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__hd73571870770c046);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 1153, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h1460761d18bf74ca);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 852, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h00e9940813639e95);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDeviceLostInfo")], shim_idx: 1154, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h0fdf7be016cced1d);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDeviceLostInfo")], shim_idx: 854, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h69a79bb72705d5b5);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 1153, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h1460761d18bf74ca_57);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 852, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_68);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 1153, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h1460761d18bf74ca_58);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 852, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_69);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0) {
@@ -1916,40 +2150,40 @@ function __wbg_get_imports() {
     };
 }
 
-function wasm_bindgen__convert__closures_____invoke__h0fdf7be016cced1d(arg0, arg1, arg2) {
-    wasm.wasm_bindgen__convert__closures_____invoke__h0fdf7be016cced1d(arg0, arg1, arg2);
+function wasm_bindgen__convert__closures_____invoke__h69a79bb72705d5b5(arg0, arg1, arg2) {
+    wasm.wasm_bindgen__convert__closures_____invoke__h69a79bb72705d5b5(arg0, arg1, arg2);
 }
 
-function wasm_bindgen__convert__closures_____invoke__h281a880ea4077f10(arg0, arg1, arg2) {
-    const ret = wasm.wasm_bindgen__convert__closures_____invoke__h281a880ea4077f10(arg0, arg1, arg2);
+function wasm_bindgen__convert__closures_____invoke__hd73571870770c046(arg0, arg1, arg2) {
+    const ret = wasm.wasm_bindgen__convert__closures_____invoke__hd73571870770c046(arg0, arg1, arg2);
     if (ret[1]) {
         throw takeFromExternrefTable0(ret[0]);
     }
 }
 
-function wasm_bindgen__convert__closures_____invoke__h1460761d18bf74ca(arg0, arg1, arg2) {
-    const ret = wasm.wasm_bindgen__convert__closures_____invoke__h1460761d18bf74ca(arg0, arg1, arg2);
+function wasm_bindgen__convert__closures_____invoke__h00e9940813639e95(arg0, arg1, arg2) {
+    const ret = wasm.wasm_bindgen__convert__closures_____invoke__h00e9940813639e95(arg0, arg1, arg2);
     if (ret[1]) {
         throw takeFromExternrefTable0(ret[0]);
     }
 }
 
-function wasm_bindgen__convert__closures_____invoke__h1460761d18bf74ca_57(arg0, arg1, arg2) {
-    const ret = wasm.wasm_bindgen__convert__closures_____invoke__h1460761d18bf74ca_57(arg0, arg1, arg2);
+function wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_68(arg0, arg1, arg2) {
+    const ret = wasm.wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_68(arg0, arg1, arg2);
     if (ret[1]) {
         throw takeFromExternrefTable0(ret[0]);
     }
 }
 
-function wasm_bindgen__convert__closures_____invoke__h1460761d18bf74ca_58(arg0, arg1, arg2) {
-    const ret = wasm.wasm_bindgen__convert__closures_____invoke__h1460761d18bf74ca_58(arg0, arg1, arg2);
+function wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_69(arg0, arg1, arg2) {
+    const ret = wasm.wasm_bindgen__convert__closures_____invoke__h00e9940813639e95_69(arg0, arg1, arg2);
     if (ret[1]) {
         throw takeFromExternrefTable0(ret[0]);
     }
 }
 
-function wasm_bindgen__convert__closures_____invoke__h3d2ac821cee619a2(arg0, arg1, arg2, arg3) {
-    wasm.wasm_bindgen__convert__closures_____invoke__h3d2ac821cee619a2(arg0, arg1, arg2, arg3);
+function wasm_bindgen__convert__closures_____invoke__h18de39ba71d0711d(arg0, arg1, arg2, arg3) {
+    wasm.wasm_bindgen__convert__closures_____invoke__h18de39ba71d0711d(arg0, arg1, arg2, arg3);
 }
 
 
