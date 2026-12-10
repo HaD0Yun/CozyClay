@@ -434,3 +434,46 @@ pub fn set_props(graph: &mut Graph, scene: &Value, frame: f64, show: &EditorShow
 		}
 	}
 }
+
+#[cfg(test)]
+mod tests {
+	//! The aims test/bus/verify-light-facts*.mjs ran on the three.js stage (scene-light-place.js aimAtFor and
+	//! placeSceneLight): an aim at a point, at a record (its middle), at a cast member (its hips), at a character that
+	//! left the cast though its rig is still held (not aimed at: down the light's -Y).
+	use super::*;
+	use crate::scene::three_object::Draws;
+
+	#[test]
+	fn a_light_aims_at_a_point_a_record_or_a_cast_member() {
+		let light = |id: &str, aim: &str| format!(r##"{{"id":"{id}","renderer":"light","x":4,"y":6,"z":2,"rot":0,"light":{{"type":"directional","color":"#ffffff","intensity":1.5,"range":0,"angle":30,"softness":0,"shadow":false,"flicker":0,"aim":{aim}}}}}"##);
+		let scene = format!(
+			r#"{{"objects":[{{"id":"crate","renderer":"cube","x":-1,"y":0,"z":3,"rot":0,"height":2,"footprint":{{"width":1,"depth":1}}}},{},{},{},{}],"stage":{{"characters":[{{"id":"hero"}}]}}}}"#,
+			light("sun", r#"{"x":0,"y":0,"z":0}"#),
+			light("to-hero", r#"{"id":"hero"}"#),
+			light("to-gone", r#"{"id":"gone"}"#),
+			light("to-crate", r#"{"id":"crate"}"#)
+		);
+		let scene = cc_doc::json::parse(&scene).unwrap();
+		// the rigs held: the hero's and one whose character left the cast, both with their hips at (2, 1, 0)
+		let hips = |c: &str, _bone: Option<&str>| (c == "hero" || c == "gone").then_some([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 2.0, 1.0, 0.0, 1.0]);
+		let mut graph = Graph::new();
+		set_props(&mut graph, &scene, 0.0, &EditorShow::default(), &hips);
+		let target = |id: &str| {
+			graph
+				.nodes
+				.iter()
+				.find_map(|n| match &n.draws {
+					Draws::Light(l) if n.user.iter().any(|(k, v)| k == "sceneObjectId" && v.as_str() == Some(id)) => Some((l.intensity, l.target.map(|m| [m[12], m[13], m[14]]))),
+					_ => None,
+				})
+				.unwrap()
+		};
+		let near = |a: [f64; 3], b: [f64; 3]| (0..3).all(|k| (a[k] - b[k]).abs() < 1e-9);
+		let (intensity, sun) = target("sun");
+		assert_eq!(intensity, 1.5, "a directional light's unit is three.js's own");
+		assert!(near(sun.unwrap(), [0.0, 0.0, 0.0]), "the target is the aim point: {sun:?}");
+		assert!(near(target("to-hero").1.unwrap(), [2.0, 1.0, 0.0]), "an id aim turns to the cast member's hips");
+		assert!(near(target("to-gone").1.unwrap(), [4.0, -4.0, 2.0]), "a character that left the cast is not aimed at: down its -Y");
+		assert!(near(target("to-crate").1.unwrap(), [-1.0, 1.0, 3.0]), "a record's middle: its pivot raised half its height");
+	}
+}

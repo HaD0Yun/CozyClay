@@ -1520,3 +1520,67 @@ pub fn check(inputs: &crate::cases::Inputs) -> Vec<CaseResult> {
 	check_dumped(inputs, &mut out);
 	out
 }
+
+#[cfg(test)]
+mod place_tests {
+	//! The place pass test/bus/verify-light-facts.mjs and verify-object-look.mjs ran on the three.js stage
+	//! (scene-light-place.js placeSceneLight): a directional light's rays and shadow box, a spot's aim, the take's
+	//! level and a light's flicker.
+	use super::*;
+
+	fn record(text: &str) -> Value {
+		cc_doc::json::parse(text).unwrap()
+	}
+	fn at(x: f64, y: f64, z: f64) -> [f64; 16] {
+		[1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x, y, z, 1.0]
+	}
+	fn near(a: [f64; 3], b: [f64; 3], eps: f64) -> bool {
+		(0..3).all(|k| (a[k] - b[k]).abs() < eps)
+	}
+
+	#[test]
+	fn a_directional_light_aims_its_rays_and_shadow_box() {
+		let sun = record(r##"{"id":"sun","renderer":"light","light":{"type":"directional","color":"#ffffff","intensity":1.5,"range":0,"angle":30,"softness":1,"shadow":true,"flicker":0,"aim":{"x":0,"y":0,"z":0}}}"##);
+		let r = object_light_rec(&sun, &at(4.0, 6.0, 2.0), 0.0, 1.0, 24.0, None).unwrap();
+		assert!(near(r.target.unwrap(), [0.0; 3], 1e-9), "the target is the aim point: {:?}", r.target);
+		assert_eq!(r.intensity, 1.5, "a directional light's unit is three.js's own");
+		let s = r.shadow.unwrap();
+		assert_eq!((s.ortho.unwrap()[1], s.far, s.radius), (10.0, (16.0f64 + 36.0 + 4.0).sqrt() + 20.0, 8.0));
+		// an aim at an id turns to where it resolved; a missing id points down its -Y
+		let follows = record(r##"{"id":"sun","renderer":"light","light":{"type":"directional","color":"#ffffff","intensity":1,"range":0,"angle":30,"softness":0,"shadow":true,"flicker":0,"aim":{"id":"hero"}}}"##);
+		let r = object_light_rec(&follows, &at(4.0, 6.0, 2.0), 0.0, 1.0, 24.0, Some([1.0, 1.0, -1.0])).unwrap();
+		assert!(near(r.target.unwrap(), [1.0, 1.0, -1.0], 1e-9));
+		let r = object_light_rec(&follows, &at(4.0, 6.0, 2.0), 0.0, 1.0, 24.0, None).unwrap();
+		assert!(near(r.target.unwrap(), [4.0, -4.0, 2.0], 1e-9), "a missing id points down its -Y: {:?}", r.target);
+	}
+
+	#[test]
+	fn a_spot_aims_at_its_point_or_hangs_down() {
+		let spot = |aim: &str| record(&format!(r##"{{"id":"lamp","renderer":"light","light":{{"type":"spot","color":"#ffe0b2","intensity":40,"range":0,"angle":30,"softness":0.3,"shadow":false,"flicker":0,"aim":{aim}}}}}"##));
+		let r = object_light_rec(&spot("null"), &at(2.0, 4.0, 1.0), 0.0, 1.0, 24.0, None).unwrap();
+		assert!(near(r.target.unwrap(), [2.0, 3.0, 1.0], 1e-9), "aim null points down the record's -Y");
+		let r = object_light_rec(&spot(r#"{"x":2,"y":0,"z":5}"#), &at(2.0, 4.0, 1.0), 0.0, 1.0, 24.0, None).unwrap();
+		let t = r.target.unwrap();
+		let h = std::f64::consts::FRAC_1_SQRT_2;
+		assert!(near([t[0] - 2.0, t[1] - 4.0, t[2] - 1.0], [0.0, -h, h], 1e-6), "an aim point turns the cone toward it: {t:?}");
+		assert!((r.angle.unwrap() - 30.0 * std::f64::consts::PI / 180.0).abs() < 1e-12);
+	}
+
+	#[test]
+	fn the_level_scales_a_light_and_a_flicker_wavers_by_frame() {
+		let lamp = record(r##"{"id":"lamp","renderer":"light","light":{"type":"point","color":"#ff8800","intensity":4,"range":0,"angle":30,"softness":0,"shadow":false,"flicker":0,"aim":null}}"##);
+		let full = object_light_rec(&lamp, &at(0.0, 2.0, 0.0), 0.0, 1.0, 24.0, None).unwrap();
+		assert_eq!(full.intensity, 4.0 * LIGHT_INTENSITY_SCALE);
+		assert_eq!(full.decay, Some(2.0), "physical falloff");
+		for level in [0.5, 0.0, 2.0] {
+			assert_eq!(object_light_rec(&lamp, &at(0.0, 2.0, 0.0), 0.0, level, 24.0, None).unwrap().intensity, full.intensity * level);
+		}
+		let flame = record(r##"{"id":"flame","renderer":"light","light":{"type":"point","color":"#ffffff","intensity":0.45,"range":0,"angle":30,"softness":0,"shadow":false,"flicker":0.6,"aim":null}}"##);
+		let values: Vec<f64> = (0..6).map(|f| object_light_rec(&flame, &at(0.0, 1.0, 0.0), f as f64, 1.0, 24.0, None).unwrap().intensity).collect();
+		let mut distinct = values.clone();
+		distinct.sort_by(f64::total_cmp);
+		distinct.dedup();
+		assert!(distinct.len() > 3, "the flame wavers: {values:?}");
+		assert_eq!(object_light_rec(&flame, &at(0.0, 1.0, 0.0), 3.0, 1.0, 24.0, None).unwrap().intensity, values[3], "frame 3 is frame 3 whenever it is drawn");
+	}
+}

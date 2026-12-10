@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { Euler, Matrix4, Quaternion, Vector3 } from '../../src/kernel/facts-kernel.js';
 import { objectsFixture } from './objects-fixture.mjs';
 import { createSceneObject, rotatePatch, translatePatch } from '../../src/kernel/doc-store.js';
 import { characterRowId } from '../../src/hierarchy-model.js';

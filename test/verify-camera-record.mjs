@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import * as THREE from "three";
+import { Euler, Quaternion } from "../src/kernel/facts-kernel.js";
 import { createCameraBlock, updateCameraBlock, removeCameraRail } from "../src/camera-block.js";
 import { buildShotCameraTracks } from "../src/kernel/camera-cast.js";
 import { sampleAt } from "../src/sample-at.js";
@@ -144,7 +144,7 @@ for (const i of [0, 12, 23]) {
 	const match = orient.match(new RegExp(`\\n\\s*${frame}: \\(([^)]+)\\)`));
 	assert.ok(match, `export has frame ${frame}`);
 	const [w, x, y, z] = match[1].split(",").map(Number);
-	const expected = new THREE.Quaternion().setFromEuler(new THREE.Euler(samples[i].pitch, samples[i].yaw, 17 * Math.PI / 180, "YXZ"));
+	const expected = new Quaternion().setFromEuler(new Euler(samples[i].pitch, samples[i].yaw, 17 * Math.PI / 180, "YXZ"));
 	near(w, expected.w, "export quaternion w"); near(x, expected.x, "export quaternion x");
 	near(y, expected.y, "export quaternion y"); near(z, expected.z, "export quaternion z");
 }

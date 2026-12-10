@@ -263,3 +263,29 @@ pub fn check(inputs: &crate::cases::Inputs) -> Vec<crate::measure::CaseResult> {
 	}
 	out
 }
+
+#[cfg(test)]
+mod tests {
+	//! The glow half of the place pass test/bus/verify-object-look.mjs ran on the three.js stage: the take's level
+	//! (the gain) scales the emissive and the halo; level 0 hides the halo; no glow is nothing to draw.
+	use super::*;
+
+	#[test]
+	fn the_gain_scales_glow_and_halo() {
+		let ember = cc_doc::json::parse(r##"{"id":"ember","renderer":"sphere","height":1,"footprint":{"width":1,"depth":1},"scaleX":0.01,"scaleY":0.01,"scaleZ":0.01,"glow":{"color":"#ff4a1a","intensity":6,"halo":3}}"##).unwrap();
+		let scale = group_scale(&ember);
+		let full = glow_plan(&ember, 1.0, scale).unwrap();
+		assert_eq!(full.emissive_intensity, 6.0);
+		assert!((full.halo_scale[0] - 2.0 * 0.005 * 3.0 / 0.01).abs() < 1e-9, "the halo is 3 x the 5 mm radius: {:?}", full.halo_scale);
+		assert!(full.halo_visible);
+		let half = glow_plan(&ember, 0.5, scale).unwrap();
+		assert_eq!((half.emissive_intensity, half.halo_scale[0]), (full.emissive_intensity / 2.0, full.halo_scale[0] / 2.0));
+		let double = glow_plan(&ember, 2.0, scale).unwrap();
+		assert_eq!((double.emissive_intensity, double.halo_scale[0]), (full.emissive_intensity * 2.0, full.halo_scale[0] * 2.0));
+		let none = glow_plan(&ember, 0.0, scale).unwrap();
+		assert_eq!((none.emissive_intensity, none.halo_visible), (0.0, false), "level 0 is dark");
+		let mut plain = ember.clone();
+		plain.set("glow", Value::Null);
+		assert!(glow_plan(&plain, 1.0, scale).is_none(), "no glow: nothing is drawn of it");
+	}
+}

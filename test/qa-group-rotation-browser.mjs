@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Browser contract for rotating a group: turning the chassis of a grouped car
 // turns every part with it, rigidly about the chassis pivot. The assertions
-// read what is RENDERED (the placement hook in props.jsx: world position and
+// read what is RENDERED (the kernel view's measure.world: world position and
 // quaternion per prop) and check the core invariant — each part's pose
-// relative to the chassis is unchanged — through three.js, for turns written
+// relative to the chassis is unchanged — for turns written
 // by the update command, by typing into the Inspector's rotation field, and by
 // scrubbing that field (a drag transaction: many small steps).
 //
@@ -12,7 +12,8 @@
 // `QA_URL=http://127.0.0.1:5807/app/ CDP_PORT=9497 node tools/qa-browser.mjs -- node test/qa-group-rotation-browser.mjs`
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { Euler, Matrix4, Quaternion, Vector3 } from "three";
+import { Euler, Matrix4, Quaternion, Vector3 } from "../src/kernel/facts-kernel.js";
+import { propWorldExpression } from "./fixtures/kernel-prop-world.mjs";
 
 const cdpPort = Number(process.env.CDP_PORT || 9497);
 const out = process.env.QA_OUT || "/tmp/group-rotation-qa";
@@ -70,15 +71,15 @@ const ids = await evaluate(`(() => {
 	return { chassis, parts: [cabin, fender, board, group, hood], hood, group };
 })()`);
 const all = [ids.chassis, ...ids.parts];
-await waitFor("parts on stage", () => evaluate(`(() => { const w = window.__cclayPropWorld || {}; return ${JSON.stringify(all)}.every((id) => w[id]); })()`));
+await waitFor("parts on stage", async () => { const w = await evaluate(propWorldExpression(all)); return all.every((id) => w[id]); });
 await mkdir(out, { recursive: true });
 const shot = async (name) => writeFile(`${out}/${name}.png`, Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
 
 const authoredNow = () => evaluate(`Object.fromEntries(window.__cozyclay.objects.map((o) => [o.id, { x: o.x, y: o.y, z: o.z, rot: o.rot, rotX: o.rotX, rotZ: o.rotZ, scaleX: o.scaleX, parent: o.parent }]))`);
 const authoredQuat = (o) => evaluate(`(() => { const o = window.__cozyclay.objects.find((p) => p.id === ${JSON.stringify(o)}); return [o.rotX, o.rot, o.rotZ]; })()`);
-const rendered = () => evaluate(`JSON.parse(JSON.stringify(window.__cclayPropWorld))`);
+const rendered = () => evaluate(propWorldExpression());
 const frameMatrix = (row) => new Matrix4().compose(new Vector3(row.x, row.y, row.z), new Quaternion(row.quat.x, row.quat.y, row.quat.z, row.quat.w), new Vector3(1, 1, 1));
-const sameQuat = (a, b) => Math.abs(a.dot(b)) > 1 - 1e-6;
+const sameQuat = (a, b) => Math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) > 1 - 1e-6;
 
 /** wait until the render has caught up with the authored chassis rotation */
 async function settled(label) {

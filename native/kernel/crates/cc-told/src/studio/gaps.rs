@@ -493,3 +493,106 @@ pub fn contact_gaps(scene_of: &JsVal) -> Res<JsVal> {
 pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	vec![]
 }
+
+#[cfg(test)]
+mod tests {
+	//! The cases test/lowvis/verify-contact-gaps.mjs ran on gaps.js over a three.js stage of box looks: the signed
+	//! distance of probes against plain box arithmetic, the surface a seat rests on, and the gap of a carried solid.
+	use super::*;
+
+	/// A box look's triangle soup (12 triangles, each wound to face out, as BoxGeometry's), `size` about `centre`, as
+	/// Float32 positions.
+	fn box_soup(size: V3, centre: V3) -> Vec<f64> {
+		let h = size.map(|v| v / 2.0);
+		let corner = |i: usize| -> V3 { std::array::from_fn(|k| centre[k] + if (i >> k) & 1 == 1 { h[k] } else { -h[k] }) };
+		let faces = [[0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6], [0, 1, 3, 2], [4, 6, 7, 5]];
+		let mut out = Vec::new();
+		for f in faces {
+			for tri in [[f[0], f[1], f[2]], [f[0], f[2], f[3]]] {
+				let mut c = tri.map(corner);
+				let mid: V3 = std::array::from_fn(|k| (c[0][k] + c[1][k] + c[2][k]) / 3.0 - centre[k]);
+				if dot(cross(sub(c[1], c[0]), sub(c[2], c[0])), mid) < 0.0 {
+					c.swap(1, 2);
+				}
+				out.extend(c.iter().flat_map(|p| p.iter().map(|x| *x as f32 as f64)));
+			}
+		}
+		out
+	}
+	/// harness `part(id, size, at)`: a box standing on `at`.
+	fn part(size: V3, at: V3) -> (V3, V3) {
+		(size, [at[0], at[1] + size[1] / 2.0, at[2]])
+	}
+	fn parts_of(look: &[(V3, V3)]) -> Vec<Part> {
+		look.iter().map(|(s, c)| Part::of(&box_soup(*s, *c))).collect()
+	}
+	/// The test's own arithmetic: to the nearest box outside, minus the deepest depth inside.
+	fn boxes(look: &[(V3, V3)], p: V3) -> f64 {
+		let (mut near, mut deep) = (f64::INFINITY, 0.0f64);
+		for (size, c) in look {
+			let e: V3 = std::array::from_fn(|k| (p[k] - c[k]).abs() - size[k] / 2.0);
+			let out = e.iter().map(|v| v.max(0.0).powi(2)).sum::<f64>().sqrt();
+			let inside = e[0].max(e[1]).max(e[2]);
+			if inside < 0.0 {
+				deep = deep.max(-inside);
+			} else {
+				near = near.min(out);
+			}
+		}
+		if deep > 0.0 { -deep } else { near }
+	}
+
+	#[test]
+	fn probes_are_as_far_as_the_box_arithmetic() {
+		let mut looks = vec![
+			vec![part([0.8, 0.75, 0.6], [0.0, 0.0, 0.0])],
+			vec![part([0.4, 0.04, 0.6], [-0.2, 0.71, 0.0])],
+			vec![part([1.6, 1.5, 1.2], [0.0, 0.0, 0.0])],
+		];
+		let mut forty = vec![part([0.8, 0.04, 0.6], [0.0, 0.71, 0.0])];
+		forty.extend((0..39).map(|k| part([0.015, 0.7, 0.015], [-0.38 + k as f64 * 0.02, 0.0, -0.28])));
+		looks.push(forty);
+		// a hand over, on and in a table top 0.1 m from its front edge; points beside and above; points in the top whose
+		// nearest face is its top (nearest a side face, the BVH's own face order decides the sign: gaps.js, as listed)
+		let probes: Vec<V3> = vec![[0.1, 0.8, -0.2], [0.1, 0.755, -0.2], [0.1, 0.74, -0.2], [0.1, 0.735, -0.15], [-0.3, 0.9, 0.1], [0.6, 0.4, 0.0], [0.0, 1.2, 0.5], [0.2, 0.745, 0.1]];
+		for (i, look) in looks.iter().enumerate() {
+			let parts = parts_of(look);
+			for p in &probes {
+				let (got, want) = (signed(&parts, *p), boxes(look, *p));
+				assert!((got - want).abs() < 1e-3, "look {i} point {p:?}: {got} vs {want}");
+			}
+		}
+	}
+
+	#[test]
+	fn a_seat_rests_on_the_surface_under_it() {
+		let column = |look: Vec<(V3, V3)>, at: V3| under(&parts_of(&look), at);
+		let seat = part([0.4, 0.45, 0.4], [0.0, 0.0, 0.0]);
+		let at = [0.0, 0.0, 0.58];
+		assert_eq!(column(vec![seat], at), Some(0.45), "a top below it");
+		assert_eq!(column(vec![part([0.4, 0.9, 0.4], [0.0, 0.0, 0.0])], at), Some(0.9), "the top of the solid part it is inside");
+		assert_eq!(column(vec![part([0.4, 0.05, 0.4], [0.0, 0.0, 0.0]), part([0.4, 0.05, 0.4], [0.0, 0.85, 0.0])], at), Some(0.05), "the floor of a hollow shell, not its lid");
+		assert_eq!(column(vec![seat, part([0.4, 0.05, 0.4], [0.0, 1.6, 0.0])], at), Some(0.45), "a roof over an open seat left out");
+		assert_eq!(column(vec![seat, part([0.4, 0.8, 0.06], [0.0, 0.0, -0.07])], at), Some(0.45), "a hump behind the point, in its column, left out");
+		assert_eq!(column(vec![seat], [1.0, 1.0, 0.58]), None, "nothing drawn there");
+	}
+
+	#[test]
+	fn a_carried_solid_reads_how_far_the_look_is() {
+		// a box 0.2 x 0.2 x 0.2 m whose top is 0.04 m over the object's base
+		let lo = [-0.1, -0.16, -0.1];
+		let corners: Vec<V3> = (0..8).map(|i: usize| std::array::from_fn(|k| lo[k] + ((i >> k) & 1) as f64 * 0.2)).collect();
+		let t: Vec<[usize; 3]> = vec![[0, 2, 1], [1, 2, 3], [4, 5, 6], [5, 7, 6], [0, 1, 4], [1, 5, 4], [2, 6, 3], [3, 6, 7], [0, 4, 2], [2, 4, 6], [1, 3, 5], [3, 7, 5]];
+		let gap = |look: Vec<(V3, V3)>, v: &[V3]| solid_gap(&parts_of(&look), &[(v.to_vec(), t.clone())]);
+		assert_eq!(gap(vec![part([0.26, 0.05, 0.28], [0.0, 0.0, 0.0])], &corners), -0.04, "a brim sunk 40 mm");
+		assert_eq!(gap(vec![part([0.1, 0.01, 0.1], [0.0, 0.0, 0.0])], &corners), -0.04, "a thin plate the part is not in");
+		assert_eq!(gap(vec![part([0.5, 0.6, 0.5], [0.0, -0.3, 0.0])], &corners), 0.0, "a shell round it");
+		assert_eq!(gap(vec![part([0.26, 0.05, 0.28], [0.0, 0.09, 0.0])], &corners), 0.05, "50 mm over it");
+		assert_eq!(gap(vec![part([0.1, 0.1, 0.1], [0.25, -0.1, 0.0])], &corners), 0.1, "100 mm beside it");
+		// turned 20 degrees about z: its upper edge rises to 0.1 sin 20 + 0.04 cos 20 = 0.0718 m, 0.018 m under the look
+		let (s, c) = ((std::f64::consts::PI / 9.0).sin(), (std::f64::consts::PI / 9.0).cos());
+		let turned: Vec<V3> = corners.iter().map(|[x, y, z]| [x * c - y * s, x * s + y * c, *z]).collect();
+		let tilted = gap(vec![part([0.26, 0.05, 0.28], [0.0, 0.09, 0.0])], &turned);
+		assert!((tilted - 0.018).abs() < 0.0015, "turned: {tilted}");
+	}
+}

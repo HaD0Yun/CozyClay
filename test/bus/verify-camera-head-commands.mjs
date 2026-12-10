@@ -4,7 +4,6 @@
 // named aim turns a head that was set to follow no one back on.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import * as THREE from 'three';
 import { shotsFixture, seedShot } from './shots-fixture.mjs';
 
 const DEG = Math.PI / 180;
@@ -14,6 +13,8 @@ function load(f, shot) {
   f.live.current.timeline.currentFrame = 12;
 }
 const shotOf = f => f.shots.read()[0];
+// the mounted shot camera as the shots domain reads it: its place and lens (a 40 degree PerspectiveCamera)
+const shotCamera = (x, y, z) => ({ fov: 40, position: { x, y, z } });
 
 test('a hand turn on a rail frame writes the head as an offset and keeps the follow settings', () => {
   const f = shotsFixture();
@@ -22,7 +23,7 @@ test('a hand turn on a rail frame writes the head as an offset and keeps the fol
     const followBefore = structuredClone(shotOf(f).camera.followCam);
     // what the stage shows at frame 12 (no head yet), and where the user turned the camera to
     f.scope.railCameraAt = () => ({ camera: { pos: { x: 0, y: 1.6, z: 4 }, yaw: 0.1, pitch: -0.05 }, head: null });
-    const cam = new THREE.PerspectiveCamera(40); cam.position.set(0, 1.6, 4);
+    const cam = shotCamera(0, 1.6, 4);
     f.scope.shotCamRef = { current: cam };
     f.scope.look = { current: { yaw: 0.1 + 15 * DEG, pitch: -0.05 - 4 * DEG } };
     const receipt = f.run('shot.captureCamera', { shotId: 'shot-a' });
@@ -54,7 +55,7 @@ test('a hand move on a rail frame sets the follow framing as before; a turn afte
       return { camera: { ...at, yaw: at.yaw + (head?.yawDeg ?? 0) * DEG, pitch: at.pitch + (head?.pitchDeg ?? 0) * DEG }, head };
     };
     // the camera lifted 0.8 m by hand (gizmo, Transform Position), not turned
-    const cam = new THREE.PerspectiveCamera(40); cam.position.set(0, 2.4, 4);
+    const cam = shotCamera(0, 2.4, 4);
     f.scope.shotCamRef = { current: cam };
     f.scope.look = { current: { yaw: at.yaw, pitch: at.pitch } };
     assert.equal(f.run('shot.captureCamera', { shotId: 'shot-a' }).ok, true);
@@ -73,13 +74,13 @@ test('a hand move on a rail frame sets the follow framing as before; a turn afte
     // moved again with that head: its tilt is not counted a second time into the follow pitch
     f.run('shot.setCamera', { shotId: 'shot-a', patch: { head: { yawDeg: 12, pitchDeg: -4 } } });
     const flat = structuredClone(shotOf(f).camera.followCam);
-    cam.position.set(0, 2.4, 4.5);
+    cam.position = { x: 0, y: 2.4, z: 4.5 };
     f.scope.look = { current: { yaw: at.yaw + 12 * DEG, pitch: at.pitch - 4 * DEG } };
     f.run('shot.captureCamera', { shotId: 'shot-a' });
     const again = shotOf(f).camera;
     assert.deepEqual(again.head, { yawDeg: 12, pitchDeg: -4 });
     assert.notEqual(again.followCam.distance, flat.distance, 'the distance is read from the new place');
-    cam.position.set(0, 2.4, 4.5 + 1e-9);
+    cam.position = { x: 0, y: 2.4, z: 4.5 + 1e-9 };
     f.scope.look = { current: { yaw: at.yaw + 12 * DEG, pitch: at.pitch } };
     f.run('shot.captureCamera', { shotId: 'shot-a' });
     assert.deepEqual(shotOf(f).camera.head, { yawDeg: 12, pitchDeg: 0 }, 'tilting back up 4 degrees takes the head tilt out');
