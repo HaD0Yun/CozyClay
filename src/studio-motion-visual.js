@@ -101,8 +101,8 @@ function viewSheet(args, r, { s, frames, span, grid, picks, ports, added }) {
 	const cells = cameras.flatMap(cam => frames.map(frame => ({ cam, frame }))), target = args.ghosts ? s.targets.get(r.characterId) : null;
 	if (args.ghosts && !target?.rig) throw new StudioProtocolError("TARGET_NOT_READY", "ghosts pose a copy of the character's rig; it has not loaded in the editor yet.");
 	const seen = [], solids = solidsOf(s.objects);
-	// with args.ghosts the kernel draws the take's poses around the tile's frame into that tile only (ghost-set.js
-	// renderWithGhosts's port), the rig's parent read where the editor stands
+	// with args.ghosts the kernel draws the take's poses around the tile's frame into that tile only (cc-view's
+	// ghost set), the rig's parent read where the editor stands
 	const ghosts = target ? { characterId: r.characterId, take: target.motion, settings: sheetGhostSettings(), at: s.view.frame } : null;
 	const tile = async ({ cam: view, frame }) => {
 		const cam = cameraAt(view, frame), { by: fade } = blockersAt(r.out, cam.eye, frame, focusPoints(r.out, frame, focus), solids);

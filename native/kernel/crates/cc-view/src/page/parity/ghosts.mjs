@@ -22,7 +22,9 @@ ${between(vg, "export function describeGhosts")}
 return { normalizeGhostSettings, GHOST_DEFAULTS, describeGhosts, ghostFrames, ghostLook, takeKeyFrames };`)(() => null, null, null);
 const dg = src("draft-ghost.js");
 const draft = new Function(`${between(dg, "export const DRAFT_GHOST_COLOR", "/** \"Draft 3")} return { draftGhostState };`)();
-const gs = src("ghost-set.js");
+// ghost-set.js was deleted once the kernel drew the ghosts (cc-view page/view_ghosts_draw.rs): the JS original is
+// read from the commit before its deletion
+const gs = existsSync(path.join(root, "src/ghost-set.js")) ? src("ghost-set.js") : execFileSync("git", ["-C", root, "show", "a72278a3:src/ghost-set.js"], { encoding: "utf8" });
 const set = new Function(`${between(gs, "/** Ids of the records", "/**\n * What a record draws")} return { rideIds, takeTracks };`)();
 // physics-overlay.js was deleted once the kernel viewport drew the overlay (its Tubes and Dots are page/physics_overlay.rs):
 // the JS original is read from the commit before its deletion

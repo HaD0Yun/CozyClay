@@ -1,6 +1,6 @@
 // verify_result's contact sheets and views drawn by the kernel (crate cc-viewport, r_visual.rs) on the export's WebGPU
 // device, in place of the hidden three.js picture rig (App.jsx renderFrameBuffer: stage-capture.jsx's export plate and
-// renderView, ghost-set.js renderWithGhosts). The rig drew a tile synchronously; a GPU read-back is not, so
+// renderView, and the ghost set's renderWithGhosts, both deleted). The rig drew a tile synchronously; a GPU read-back is not, so
 // studio-motion-visual.js now awaits every tile before it lays the sheet out (verify_result's answer already waits for
 // its motion checks the same way).
 //
