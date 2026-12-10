@@ -86,3 +86,6 @@ pub mod people;
 pub mod playback;
 #[cfg(test)]
 mod edge_test_host;
+// ---- wire 024j: the real types the seam traits are implemented for (Compiled, Ports) and the conversions between the
+// lanes' shapes of the same JS object
+pub mod bound;
