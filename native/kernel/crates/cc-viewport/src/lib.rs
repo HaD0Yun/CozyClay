@@ -67,3 +67,5 @@ pub mod cast_direction;
 pub mod fix_read;
 // the annotated picture of the view Send attaches with marks (context-chips.js registerAnnotatedCapture)
 pub mod annotate;
+// Annotate on the stage: what a pen drawing points at, read as a mark, and the marks drawn (lane dead)
+pub mod annotate_pen;

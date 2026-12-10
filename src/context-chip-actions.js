@@ -72,7 +72,7 @@ export function markTitle(mark) {
 	return `${glyph} ${hit.name}${part} · f${mark.frame}`;
 }
 
-/** A finished drawing from the stage (annotate-hits.js read it): pen { shape: loop|stroke|route, hit, points,
+/** A finished drawing from the stage (kernel/annotate-pen.js; the viewport module read it): pen { shape: loop|stroke|route, hit, points,
  * floor?, members?, drawing? } or { shape: point, hit, points }; every one with its `screen` polygon. */
 export function createMark(kind, { hit, points, floor = [], members, shape, screen = [], drawing = null }) {
 	const world = annotateWorld(), shell = world?.shell, frame = world?.timeline?.currentFrame ?? shell?.tlFrame ?? 0;

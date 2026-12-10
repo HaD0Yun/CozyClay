@@ -50,6 +50,8 @@ pub fn session_list(s: &Studio) -> (DrawList, Report, Frame) {
 	cc_view::furniture::merge(&mut list, furniture);
 	let cam = if s.look_through_shot { s.shot_camera() } else { s.eye.cam.clone() };
 	let frame = framed(&mut list, &cam, &s.setup);
+	// Annotate's marks, editor furniture as well (annotate_pen.rs)
+	crate::annotate_pen::overlays(s, &mut list, &frame);
 	(list, report, frame)
 }
 

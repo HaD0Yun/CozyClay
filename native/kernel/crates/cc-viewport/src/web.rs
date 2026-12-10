@@ -69,6 +69,8 @@ pub fn call(request: &str) -> String {
 				crate::cast_direction::call(method, &params)
 			} else if crate::fix_read::METHODS.contains(&method) {
 				crate::fix_read::call(method, &params)
+			} else if crate::annotate_pen::METHODS.contains(&method) {
+				crate::annotate_pen::call(method, &params)
 			} else {
 				cc_view::page::surface::call(method, &params)
 			};
