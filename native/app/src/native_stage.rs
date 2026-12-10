@@ -179,7 +179,8 @@ impl Stage {
 		Value::obj(vec![("shown", Value::Bool(self.view.is_some() && self.rect.is_some()))])
 	}
 
-	/// `stage.times { reset? }`: the frames drawn and their times (milliseconds: list, submit, until the GPU finished).
+	/// `stage.times { reset? }`: the frames drawn and their times (milliseconds: list, submit, the wait for the surface,
+	/// and the frame's work in all without that wait).
 	fn report(&mut self, reset: bool) -> Value {
 		let pick = |f: fn(&draw::Took) -> f64| -> Value {
 			let mut v: Vec<f64> = self.times.iter().map(f).collect();
@@ -197,6 +198,7 @@ impl Stage {
 			("timed", Value::num(self.times.len() as f64)),
 			("list", pick(|t| t.list_ms)),
 			("submit", pick(|t| t.submit_ms)),
+			("acquire", pick(|t| t.acquire_ms)),
 			("total", pick(|t| t.total_ms)),
 			("calls", Value::num(self.calls as f64)),
 			("callBytes", Value::num(self.call_bytes as f64)),

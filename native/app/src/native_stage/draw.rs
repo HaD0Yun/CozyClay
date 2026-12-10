@@ -23,11 +23,14 @@ pub struct Surfaced {
 	empty: Option<wgpu::Texture>,
 }
 
-/// What one frame took: milliseconds to build the list, to draw and submit, and until the GPU finished it.
+/// What one frame took, in milliseconds: building the list, drawing and submitting, waiting for the surface's next
+/// texture (the display's pace, not the stage's work), and the frame's work in all (list, draw, until the GPU finished
+/// it), without that wait.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Took {
 	pub list_ms: f64,
 	pub submit_ms: f64,
+	pub acquire_ms: f64,
 	pub total_ms: f64,
 }
 
@@ -74,7 +77,10 @@ impl Surfaced {
 			Some((list, frame)) => Some((self.renderer.color_texture(list, frame.drawn).map_err(|e| e.0)?, list, frame)),
 			None => None,
 		};
-		let out = match self.surface.get_current_texture() {
+		let ta = Instant::now();
+		let acquired = self.surface.get_current_texture();
+		let acquire_ms = ta.elapsed().as_secs_f64() * 1000.0;
+		let out = match acquired {
 			wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
 			wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
 				self.surface.configure(&self.renderer.gpu.device, &config);
@@ -109,10 +115,10 @@ impl Surfaced {
 			}
 		}
 		queue.submit([enc.finish()]);
-		let submit_ms = t.elapsed().as_secs_f64() * 1000.0;
+		let submit_ms = t.elapsed().as_secs_f64() * 1000.0 - acquire_ms;
 		queue.present(out);
 		device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).map_err(|e| format!("{e:?}"))?;
-		Ok(Took { list_ms, submit_ms, total_ms: list_ms + t.elapsed().as_secs_f64() * 1000.0 })
+		Ok(Took { list_ms, submit_ms, acquire_ms, total_ms: list_ms + t.elapsed().as_secs_f64() * 1000.0 - acquire_ms })
 	}
 
 	/// The blit's pipeline and bindings: the colour texture (sampled as drawn, or copied when the renderer's texture
