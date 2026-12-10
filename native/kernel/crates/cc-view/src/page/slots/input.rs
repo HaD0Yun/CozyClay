@@ -63,6 +63,8 @@ pub fn event(s: &mut Studio, params: &Value) -> Result<Value, String> {
 	let events = params.get("events").and_then(Value::as_arr).ok_or("view.event needs \"events\"")?;
 	let settle = params.get("settle").and_then(Value::as_bool).unwrap_or(true);
 	let mut moves = Vec::new();
+	// nav-signal.js: only this call's gesture starts are answered (one made outside a page event call is dropped)
+	crate::camera::nav_signal::take_signals();
 	for e in events {
 		match e.get("type").and_then(Value::as_str).unwrap_or("") {
 			"resize" => {
@@ -100,5 +102,11 @@ pub fn event(s: &mut Studio, params: &Value) -> Result<Value, String> {
 	if settle {
 		s.settle();
 	}
-	Ok(Value::obj(vec![("state", oracle::state_value(&s.state())), ("moves", Value::Arr(moves)), ("navigating", Value::Bool(s.eye.gesture.is_some()))]))
+	let mut out = vec![("state", oracle::state_value(&s.state())), ("moves", Value::Arr(moves)), ("navigating", Value::Bool(s.eye.gesture.is_some()))];
+	// the gesture starts FlyControls announced (nav-signal.js), for the page to dispatch as `cozyclay:nav` events
+	let nav = crate::camera::nav_signal::take_signals();
+	if !nav.is_empty() {
+		out.push(("nav", Value::Arr(nav.into_iter().map(|n| Value::obj(vec![("kind", Value::Str(n.kind)), ("key", n.key.map(Value::Str).unwrap_or(Value::Null))])).collect())));
+	}
+	Ok(Value::obj(out))
 }

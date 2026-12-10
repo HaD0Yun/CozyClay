@@ -6,6 +6,7 @@
 //! headless (the oracle's page and this port), so moves use client deltas, as the JS does while a lock is pending.
 
 use super::fly_speed::step_fly_speed;
+use super::nav_signal::announce_nav;
 use super::three_math::{clamp, js_max, Euler, EulerOrder, Matrix4, Quaternion, Spherical, Vector3};
 use super::{CameraCtx, Claim, EditorEye};
 use crate::types::{Button, CamState, Input, KeyKind, MouseKind};
@@ -154,6 +155,14 @@ fn on_pointer_down(eye: &mut EditorEye, button: Button, x: f64, y: f64, alt: boo
 	if kind == GestureKind::Fly {
 		eye.flying = true;
 	}
+	announce_nav(
+		match kind {
+			GestureKind::Fly => "fly",
+			GestureKind::Pan => "pan",
+			GestureKind::Orbit => "orbit",
+		},
+		None,
+	);
 	Claim::Taken
 }
 
@@ -263,6 +272,7 @@ pub fn fly_controls_input(eye: &mut EditorEye, input: &Input, ctx: &CameraCtx) -
 			}
 			let p = Vector3::from_arr(eye.cam.position).add_scaled_vector(forward_from(eye.yaw, eye.pitch), -delta_y * DOLLY_STEP);
 			eye.cam.position = p.to_arr();
+			announce_nav("dolly", None);
 			Claim::Taken
 		}
 		Input::Key { kind: KeyKind::Down, code, key, .. } => {
@@ -277,6 +287,9 @@ pub fn fly_controls_input(eye: &mut EditorEye, input: &Input, ctx: &CameraCtx) -
 			}
 			if let Some(k) = key_by_code(code) {
 				if !eye.keys.iter().any(|h| h == k) {
+					if k != "shift" {
+						announce_nav("walk", Some(k));
+					}
 					eye.keys.push(k.to_string());
 				}
 			}

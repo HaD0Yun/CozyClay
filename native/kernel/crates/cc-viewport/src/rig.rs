@@ -39,7 +39,7 @@ use cc_pose::m::motion3_take_baked::{apply_baked, normalize_baked};
 use cc_pose::m::motion_ik::tval_to_value;
 use cc_pose::trace::TVal;
 
-pub const METHODS: [&str; 16] = [
+pub const METHODS: [&str; 17] = [
 	"rig.skeleton",
 	"rig.fk",
 	"rig.register",
@@ -56,6 +56,7 @@ pub const METHODS: [&str; 16] = [
 	"rig.retargetCheck",
 	"rig.retargetPlan",
 	"rig.retarget",
+	"rig.posable",
 ];
 
 /// The retarget plans of the registered imported rigs (character-rig.js `registered`): model -> (its skeleton, plan).
@@ -108,6 +109,9 @@ pub fn points(model: &str, quats: &[f64], hips: &[f64]) -> Vec<f64> {
 pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 	match method {
 		"rig.skeleton" => Ok(skeleton_for_typed(&model_of(params, "model")?).map(|sk| skeleton_value(&sk)).unwrap_or(Value::Null)),
+		// whether Pose mode can pose a character of the model (the rig it builds carries a bind): the entity row's
+		// capabilities.ik
+		"rig.posable" => Ok(Value::Bool(cc_pose::bind::rigs::posable(&model_of(params, "model")?))),
 		"rig.fk" => {
 			let Some(sk) = skeleton_for_typed(&model_of(params, "model")?) else { return Ok(Value::Null) };
 			// quats[j] ?? [0, 0, 0, 1]: a missing or null entry is the identity (fk_typed's None)
@@ -239,5 +243,21 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 			Ok(cc_motion::v3::rigs::retarget::retarget_pose(plan, &fk_typed(sk, &quats, hips)).to_value())
 		}
 		_ => Err(format!("unknown method {method}")),
+	}
+}
+
+#[cfg(test)]
+mod posable_tests {
+	use super::*;
+
+	#[test]
+	fn shipped_rigs_are_posable_others_are_not() {
+		let ask = |model: &str| call("rig.posable", &Value::obj(vec![("model", Value::Str(model.to_string()))])).unwrap();
+		assert_eq!(ask("x-bot-tpose"), Value::Bool(true));
+		assert_eq!(ask("y-bot-tpose"), Value::Bool(true));
+		// an imported character's model and a proxy figure: Pose mode builds no rig for them
+		assert_eq!(ask("imported-abc"), Value::Bool(false));
+		assert_eq!(ask("capsule"), Value::Bool(false));
+		assert!(call("rig.posable", &Value::obj(Vec::<(String, Value)>::new())).is_err());
 	}
 }

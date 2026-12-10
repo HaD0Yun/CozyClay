@@ -20,7 +20,7 @@ clip is its world rotation **from rest** (identity at rest).
 
 | Part | Owns | Output |
 |---|---|---|
-| Engine m3 | `src/lowvis/engine-m3/` (author, scene and specs only: its engine and build tool are deleted), edits in `src/motion3/` | the clips already in `public/lowvis/clips/m3-xbot/`, `public/lowvis/clips/m3-17/` |
+| Engine m3 | nothing: its engine, build tool, author, scene and specs are deleted | the clips already in `public/lowvis/clips/m3-xbot/`, `public/lowvis/clips/m3-17/` |
 | Engine simple | `src/lowvis/engine-simple/`, `tools/lowvis/engine-simple/` | `public/lowvis/clips/simple/<demo>.json` |
 | Viewer | `lowvis/index.html`, `src/lowvis/viewer/`, the looks in the kernel (crate cc-gpu `looks.rs`, `look_*.rs`), `tools/lowvis/record*.mjs` | the page `/lowvis/`, videos in `lowvis-out/` |
 
@@ -33,7 +33,7 @@ the clips and prints `buildMs` per demo.
 looks::build(name, tint, colour)  // LOOKS: box, capsule, stick, man, woman, block, cube, slab, slab-core
 look.set_pose(pos, quat, frame, grip)  // pos/quat: a clip character's flat arrays
 // grip (optional) = [Left, Right]: true where that hand holds a prop at this frame, read from the clip by
-// src/lowvis/grip.js. A look may close such a hand (the block look shows a fist); a look may ignore it.
+// the viewer's `hand_grips` (crate cc-viewport, lowvis_viewer.rs). A look may close such a hand (the block look shows a fist); a look may ignore it.
 ```
 `src/lowvis/looks/` keeps only the looks' solids the inside measure reads (`solids.js`, `drawn-solids.js`).
 

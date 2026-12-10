@@ -520,8 +520,9 @@ and Auto Pose branches of `ikSolve`; `motion/fingers.js` solveFingerGesture and 
 and why: `domains/motion.js` itself (the page's motion store, playback projection and the bus commands of
 `commands/motion.js` that the agent's tools call still run on it), `motion/range-pin.js` captureRangePinTarget (its
 test builds the pins `applyRangePin` is tested on; the bus path's bakeRangePin still runs applyRangePin), `src/motion3`
-(65 importers outside it, 53 under `src`; the motion domain is one of them), `COZYCLAY_MOTION_ENGINE=old` (read by
-`bin/agent/motion-engine.mjs`, `bin/cozyclay.mjs`, `src/lowvis/studio/figure.js`, cc-told).
+(65 importers outside it, 53 under `src`; the motion domain is one of them), `COZYCLAY_MOTION_ENGINE=old` (then read by
+`bin/agent/motion-engine.mjs`, `bin/cozyclay.mjs`, `src/lowvis/studio/figure.js`, cc-told; since removed: no code
+reads the switch).
 
 ## pose-rest review (2026-12-09, Mac arm64, cargo -j 2, release)
 

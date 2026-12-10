@@ -42,6 +42,7 @@ pub mod stage_canvas_rigs;
 pub mod three_math;
 pub mod monotone_cubic;
 pub mod nav_lock;
+pub mod nav_signal;
 pub mod orbit_controls;
 pub mod page_modes;
 pub mod sculpt_turntable;

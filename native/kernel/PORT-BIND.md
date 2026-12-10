@@ -297,7 +297,7 @@ Wiring left to the join (files the lane does not own):
 ## Figure looks in the list and the rig skin (lane view-looks)
 
 - `crates/cc-view/src/scene/figure.rs`: figure.js (launchValue, launchLook, LAUNCHED, BODY, lookBody, bodyScale) and
-  scene-form.js isSlab. A process reads `COZYCLAY_FIGURE` / `COZYCLAY_MOTION_ENGINE` from its environment; a host
+  scene-form.js isSlab. A process reads `COZYCLAY_FIGURE` from its environment (the motion engine switch is gone); a host
   without one (the page's module) hands them over with `figure::set_launch_value` (not yet called by the page).
 - `scene/skin.rs` `lowvis_skin_look`: skin.jsx's `(LOOKS[look] ?? LOOKS.block)({ tint, colour })` for every look; the
   cube look by cc-view's own port, the others by cc-gpu `skin_pose::posed_look`, taken node for node into the graph.
@@ -751,3 +751,22 @@ and the session's fly frames have no delta), the framing commit a look-through f
   and with repair, and the foot-collide stairs fixture with and without its clear fix: tracks within 1e-12, the same
   QA groups, blocking flags, repair and thinning. The only differences are in observations text where frames tie to
   1e-14 (which frame of an all-zero gap, which frame a met goal names).
+
+## Unreached page files, the ik capability, the annotated picture, the tour's navigation signal (lane tidy)
+
+- `src/nav-signal.js` (announceNav; its caller, FlyControls, is cc-view `camera/controls.rs` since) -> cc-view
+  `camera/nav_signal.rs`: controls.rs announces a fly, pan or orbit press, a newly held walk key (not shift) and a
+  dolly; `view.event` answers them as `nav` and `src/kernel/view-shadow.js` dispatches each as the `cozyclay:nav`
+  window event the first-open tour (studio-tour.jsx) finishes its steps on.
+- The entity row's `capabilities.ik` (studio-app-binding.js; was `rig.userData.poseBind`, the three.js rig's bind
+  stamp) -> cc-pose `bind::rigs::posable(model)` (Pose mode builds a rig for the model, and every rig it builds
+  carries the bind), viewport method `rig.posable`; `src/kernel/rig-kernel.js` castRig carries it as `posable`.
+- The annotated picture Send attaches with marks (context-chips.js `registerAnnotatedCapture`, whose three.js
+  registrant went with the mount) -> cc-viewport `annotate.rs`, wasm `annotate_view`, registered by view-shadow.js
+  through `src/kernel/annotate-kernel.js`: the main pane as last painted, the marks drawn in through the active
+  camera, scaled to at most 1280 px wide, the numbers painted on. Changed: the editor furniture shows (the picture is
+  the view as painted), the numbers are in the bundled typeface.
+- Deleted, unreached and unused (their parts in the kernel already where any): `src/euler-xyz.js` (cc-view
+  `handles/three.rs`), `src/lowvis/grip.js` (cc-viewport `lowvis_viewer.rs` `hand_grips`), `src/lowvis/engine-m3/`
+  (author, scene, specs; no importer), `src/lowvis/kick-cc-free.js` with `tools/lowvis/kick-cc-free.mjs` (one scene's
+  spec and its builder).

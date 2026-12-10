@@ -3,8 +3,9 @@
 // loop around something or a stroke along it) or a timeline note (with a
 // frame range). Marks are numbered 1, 2, 3... in creation order and keep their
 // number until the message is sent (a removed or undone mark leaves its
-// number unused; redo brings the same number back). The stage draws them
-// (context-chip-tools.jsx), the composer shows one chip per mark
+// number unused; redo brings the same number back). The annotated picture
+// draws them (src/kernel/annotate-kernel.js, registered by the kernel view;
+// no pen on the stage makes them yet), the composer shows one chip per mark
 // (workflow/ContextChips.jsx), and Send carries them as structured `marks` in
 // the turn's context plus ONE annotated picture of the view, then clears them
 // and arms the range guard (note-range-guard.js) for a mark with a range.

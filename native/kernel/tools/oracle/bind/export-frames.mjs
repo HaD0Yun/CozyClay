@@ -45,7 +45,7 @@ function asOpened(text) {
 const plan = JSON.parse(readFileSync(join(CORPUS, "plan.json"), "utf8"));
 const lookOf = (d) => opt.look ?? d?.look ?? "";
 /** Page code that makes `look` the page's launch look and hands it to the export module (`view.launch`). */
-const launchIn = (look) => `{ window.__COZYCLAY_FIGURE__ = ${JSON.stringify(look)}; window.__COZYCLAY_MOTION_ENGINE__ = "";
+const launchIn = (look) => `{ window.__COZYCLAY_FIGURE__ = ${JSON.stringify(look)};
 		const { launchValues } = await import("/tree/src/kernel/bind/launch.js");
 		const { module } = await window.ex.loadExport(new URL("/module/cc_viewport.js", location.href));
 		const r = JSON.parse(module.call(JSON.stringify({ id: 0, method: "view.launch", params: launchValues() })));

@@ -20,6 +20,8 @@ import { installPoseKernel } from "./pose-kernel.js";
 import { assetFeeder } from "./sh-assets.js";
 import { gpuLost } from "./stage-kernel.js";
 import { subscribeViewportTools, viewportTools } from "../viewport-tools.js";
+import { readHighlightedMark, registerAnnotatedCapture } from "../context-chips.js";
+import { annotatedView } from "./annotate-kernel.js";
 
 let installs = 0;
 
@@ -105,6 +107,9 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 			inputs += events.length;
 			moves.push(...answer.moves);
 			answered(answer.state, how);
+			// the gesture starts the session's FlyControls announced (cc-view nav_signal.rs): one coarse signal each, for
+			// the first-open tour (studio-tour.jsx), as nav-signal.js dispatched it
+			for (const signal of answer.nav ?? []) globalThis.dispatchEvent?.(new CustomEvent("cozyclay:nav", { detail: { kind: signal.kind, key: signal.key ?? null } }));
 			return answer;
 		} catch (error) {
 			failed = String(error?.message ?? error);
@@ -277,6 +282,9 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		if (events.length) send(events);
 	};
 	const stopTools = subscribeViewportTools(toolsChanged);
+	// the annotated picture Send attaches with marks (context-chips.js): the view as painted, marks and numbers drawn by
+	// the module (annotate-kernel.js)
+	const stopAnnotate = registerAnnotatedCapture(list => annotatedView({ kernel, canvas, painted: painter.info().last, camera: cameras()?.active, marks: list, highlighted: readHighlightedMark() }));
 
 	// a mode moved a camera outside the session's events (bind/camera.js mode calls): the state is read again when asked
 	let stale = false;
@@ -369,6 +377,7 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		globalThis.removeEventListener("blur", onBlur);
 		globalThis.removeEventListener("resize", resized);
 		stopTools();
+		stopAnnotate();
 		document.removeEventListener("pointerlockchange", onLockChange);
 		if (raf) globalThis.cancelAnimationFrame?.(raf);
 		if (watchGpu) clearInterval(watchGpu);
