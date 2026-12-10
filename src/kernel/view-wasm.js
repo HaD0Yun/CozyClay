@@ -4,6 +4,8 @@
 // shares memory or state with the document's owner. Loaded by the viewport's session
 // (view-shadow.js). Node (tools) reads the module from disk; there the GPU is not started and only `view.*` answers.
 import init, { initSync, call as moduleCall, paint as modulePaint, start_gpu as moduleStartGpu, last_paint as moduleLastPaint, asset_model as moduleAssetModel, asset_model_image as moduleAssetModelImage, asset_texels as moduleAssetTexels, asset_forget as moduleAssetForget, asset_report as moduleAssetReport, trace_rgba as moduleTraceRgba, mux_mp4 as moduleMuxMp4, annotate_view as moduleAnnotateView } from "./viewport/cc_viewport.js";
+import { inApp } from "./app-host.js";
+import { forwardAsset, forwardCall, nativeStage } from "./app-stage.js";
 
 const url = new URL("./viewport/cc_viewport_bg.wasm", import.meta.url);
 let loading = null;
@@ -56,8 +58,13 @@ export async function viewModule(bytes) {
 export function loadViewWasm(from = url) {
 	if (loading) return loading;
 	const fs = globalThis.process?.getBuiltinModule?.("node:fs");
+	// inside the app, every request and stored file also goes to the app's native stage (app-stage.js), in order; it
+	// drops them when the app does not draw the stage. In a browser tab the module is called as it is.
+	const app = inApp();
+	if (app) void nativeStage();
+	const callText = app ? text => { const out = moduleCall(text); forwardCall(text); return out; } : moduleCall;
 	loading = (fs && from.protocol === "file:" ? Promise.resolve(initSync({ module: fs.readFileSync(from) })) : init({ module_or_path: from })).then(() => ({
-		...surfaceOver(moduleCall),
+		...surfaceOver(callText),
 		startGpu: async () => JSON.parse(await moduleStartGpu()),
 		paint: async view => {
 			const rgba = await modulePaint(view);
@@ -65,10 +72,10 @@ export function loadViewWasm(from = url) {
 		},
 		// the stored files the scene shows (sh-assets.js): model bytes, decoded pictures, what the module holds
 		assets: {
-			model: (id, type, bytes) => JSON.parse(moduleAssetModel(id, type, bytes)),
+			model: (id, type, bytes) => { if (app) forwardAsset("model", { id, kind: type }, bytes); return JSON.parse(moduleAssetModel(id, type, bytes)); },
 			modelImage: (id, index) => moduleAssetModelImage(id, index),
-			texels: (id, image, width, height, rgba) => moduleAssetTexels(id, image, width, height, rgba),
-			forget: id => moduleAssetForget(id),
+			texels: (id, image, width, height, rgba) => { if (app) forwardAsset("texels", { id, image, width, height }, rgba); return moduleAssetTexels(id, image, width, height, rgba); },
+			forget: id => { if (app) forwardAsset("forget", { id }); return moduleAssetForget(id); },
 			report: () => JSON.parse(moduleAssetReport()),
 		},
 		// verify_result's trace plot and the export's MP4 file (tr_assets.rs, studio-kernel.js)

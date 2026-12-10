@@ -30,6 +30,15 @@ cc-kernel = { path = "../kernel/crates/cc-kernel" }
 cc-gpu = { path = "../kernel/crates/cc-gpu" }
 cc-viewport = { path = "../kernel/crates/cc-viewport" }
 cc-cli = { path = "../kernel/crates/cc-cli" }
+# native stage: a twin of the page's viewport session (the kernel's own crates), drawn by cc-gpu on the window's surface
+# (cc-viewport, cc-gpu and cc-doc as above)
+cc-view = { path = "../kernel/crates/cc-view" }
+# native stage: the surface of the window (the version and features the kernel's cc-gpu takes)
+wgpu = { version = "=30.0.2", default-features = false, features = ["std", "parking_lot", "metal", "vulkan", "wgsl"] }
+
+[dev-dependencies]
+# native stage: the development window of examples/stage-window.rs
+winit = "0.30"
 
 [profile.release]
 opt-level = 3
