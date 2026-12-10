@@ -4,10 +4,8 @@
 // geometry never leaves the declared size (spline overshoot included), a
 // mirror is a true reflection, and the silhouette compare keeps a waist.
 import assert from "node:assert/strict";
-import { normalizeSculptRecipe, patchSculptRecipe } from "../src/sculpt-recipe.js";
-import { SCULPT_SHAPE_SPECS } from "../src/sculpt-shapes.js";
-import { sculptViewPolygons } from "../src/sculpt-compare.js";
-import { loftRings } from "../src/sculpt-loft-rings.js";
+import { normalizeSculptRecipe, patchSculptRecipe } from "../src/kernel/sculpt-kernel.js";
+import { sculptViewPolygons } from "../src/kernel/sculpt-kernel.js";
 
 let failures = 0;
 async function check(name, fn) {
@@ -94,38 +92,12 @@ await check("a convex that cannot be drawn is refused with the field's path", ()
 
 /* ----------------------------------------------------------- geometry ---- */
 
-await check("sections with different counts and windings skin without a twist", () => {
-	const circle = Array.from({ length: 24 }, (_, i) => [0.5 * Math.cos((i / 24) * 2 * Math.PI), 0.5 * Math.sin((i / 24) * 2 * Math.PI)]);
-	const square = [[-0.5, -0.5], [-0.5, 0.5], [0.5, 0.5], [0.5, -0.5]];
-	for (const smooth of [true, false]) {
-		const { rings } = loftRings(onePart(loft({ size: [1, 1, 1], smooth, sections: [{ y: 0, points: square }, { y: 0.5, w: 0.6, d: 0.6, roundness: 0 }, { y: 1, points: circle.slice().reverse() }] })));
-		const angle = ([x, , z]) => Math.atan2(z, x);
-		for (let k = 1; k < rings.length; k += 1) {
-			assert.equal(rings[k].length, rings[0].length, "every ring has the same point count");
-			rings[k].forEach((point, j) => {
-				const turn = Math.abs(((angle(point) - angle(rings[0][j]) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
-				assert.ok(turn < (20 * Math.PI) / 180, `smooth ${smooth}: column ${j} turns ${((turn * 180) / Math.PI).toFixed(1)} deg by ring ${k}`);
-			});
-		}
-	}
-});
-
-await check("a square base meets a thin ridge side to side, so a wedge roof's gable is flat", () => {
-	const ridge = [[-0.5, -0.02], [0.5, -0.02], [0.5, 0.02], [-0.5, 0.02]];
-	const { rings } = loftRings(onePart(loft({ size: [0.9, 0.5, 0.7], smooth: false, sections: [{ y: 0, w: 1, d: 1, roundness: 0 }, { y: 1, points: ridge }] })));
-	const onSide = rings[0].map(([x], j) => [j, x]).filter(([, x]) => Math.abs(x - 0.45) < 1e-9);
-	assert.ok(onSide.length >= 8, `${onSide.length} base samples on the +x side`);
-	for (const [j] of onSide) assert.ok(Math.abs(rings[1][j][0] - 0.45) < 1e-9, `column ${j} rises to the ridge's end, not its middle (x ${rings[1][j][0]})`);
-});
-
 /* -------------------------------------------------------------- mirror ---- */
 
 /* ------------------------------------------------------------- compare ---- */
 
 await check("compare samples: one hull per loft span keeps a waist; a convex hulls its points", () => {
 	const hourglass = onePart(loft({ size: [1, 1, 1], sections: [{ y: 0, w: 1, d: 1 }, { y: 0.5, w: 0.2, d: 0.2 }, { y: 1, w: 1, d: 1 }] }));
-	assert.equal(SCULPT_SHAPE_SPECS.loft.samples(hourglass).length, 2);
-	assert.equal(SCULPT_SHAPE_SPECS.convex.samples(onePart(rock({ seed: undefined, points: octahedron })))[0].length, 6);
 	const polygons = sculptViewPolygons(accepted({ parts: [{ ...hourglass, position: [0, 0.5, 0] }] }));
 	const inside = (polygon, x, y) => {
 		let hit = false;

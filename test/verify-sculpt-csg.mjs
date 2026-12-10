@@ -5,8 +5,8 @@
 // is refused with its path, the cut lands in the parent's own frame, the
 // standing box never grows, and a failed boolean keeps the uncut part.
 import assert from "node:assert/strict";
-import { SCULPT_LIMITS, normalizeSculptRecipe, patchSculptRecipe, sculptBounds, sculptStandingBox, expandSculptParts } from "../src/sculpt-recipe.js";
-import { sculptViewPolygons } from "../src/sculpt-compare.js";
+import { SCULPT_LIMITS, normalizeSculptRecipe, patchSculptRecipe, sculptBounds, sculptStandingBox, expandSculptParts } from "../src/kernel/sculpt-kernel.js";
+import { sculptViewPolygons } from "../src/kernel/sculpt-kernel.js";
 
 let failures = 0;
 async function check(name, fn) {
@@ -92,7 +92,7 @@ await check("the standing box and the compare silhouette ignore cutters that pok
 });
 
 await check("union in the build report and the surface check: a joined part counts as solid in its parent's look", async () => {
-	const { sculptBuildReport, sculptSurfaceReport } = await import("../src/sculpt-report.js");
+	const { sculptBuildReport, sculptSurfaceReport } = await import("../src/kernel/sculpt-kernel.js");
 	const recipe = accepted([
 		{ id: "tank", shape: "box", size: [1, 1, 1], roundness: 0, position: [0, 0.5, 0], material: "glass" },
 		{ id: "spout", shape: "box", size: [0.4, 0.2, 0.2], roundness: 0, parent: "tank", position: [0.65, 0, 0], op: "union" },

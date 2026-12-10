@@ -77,3 +77,5 @@ pub mod model_import;
 pub mod sh_assets;
 // lane fbx: FBX model files (three's FBXLoader), binary and ASCII
 pub mod fbx;
+// The picture half of the blueprint step (src/sculpt-blueprint.js): a model sheet cut into its masked views
+pub mod blueprint;

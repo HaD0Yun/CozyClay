@@ -76,3 +76,5 @@ pub mod annotate_pen;
 pub mod lowvis_studio;
 // lane page-math: the panels' route, speed-curve, rail and pin math (src/kernel/page-math.js)
 pub mod page_math;
+// The sculpt recipe, reports and silhouette compare for the page, the MCP server and the sidecar (lane sculpt)
+pub mod sculpt;

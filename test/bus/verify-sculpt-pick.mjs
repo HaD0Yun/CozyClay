@@ -2,7 +2,7 @@
 // src/kernel/studio-kernel.js): the part tree lists parents first, with depth, mirror and cutter.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { normalizeSculptRecipe } from '../../src/sculpt-recipe.js';
+import { normalizeSculptRecipe } from '../../src/kernel/sculpt-kernel.js';
 import { sculptPartTree } from '../../src/kernel/studio-kernel.js';
 
 const normalized = normalizeSculptRecipe({ version: 1, parts: [

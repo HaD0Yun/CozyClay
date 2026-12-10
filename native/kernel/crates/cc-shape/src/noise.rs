@@ -134,3 +134,20 @@ pub fn fbm3(x: f64, y: f64, z: f64, seed: f64) -> f64 {
 	}
 	sum / 1.875
 }
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// The patterns test/verify-sculpt-word-seed.mjs pinned on the JS `partSeed`: whole-number seeds keep the patterns
+	/// they drew before words were allowed, and a word draws one fixed pattern.
+	#[test]
+	fn part_seeds_keep_their_pinned_patterns() {
+		let n = |seed: f64, stream: f64| part_seed("leaf", &Seed::Num(seed), stream);
+		assert_eq!([n(0.0, 0.0), n(0.0, 1.0), n(14.0, 0.0), n(3.0, 7.0), n(999999.0, 0.0)], [844673249, 3530840228, 1176436651, 1452560018, 1132586141]);
+		let w = |id: &str, word: &str| part_seed(id, &Seed::Word(word.into()), 0.0);
+		assert_eq!([w("leaf", "by the door"), w("leaf", "leaves in the sea wind"), w("leaf", "jars on the left shelf")], [2801885126, 453973096, 3519516116]);
+		assert_ne!(w("leaf", "by the door"), w("stem", "by the door"));
+		assert_eq!(w("leaf.mirror", "by the door"), w("leaf", "by the door"));
+	}
+}

@@ -39,7 +39,7 @@ import SculptPanel from "./panels/SculptPanel.jsx";
 import { dropAssetAt } from "./asset-drop.js";
 import { saveSculptToShelf } from "./sculpt-shelf.js"; import { startMadeAutosave } from "./made-autosave.js"; import { isMadeAssetId } from "./made-card-file.js"; import { refreshMadeShelf } from "./made-shelf.js";
 import { createAgentPort, createSculptRun } from "./sculpt-run.js";
-import { measureReferenceOutline } from "./sculpt-compare.js";
+import { measureReferenceOutline } from "./kernel/sculpt-kernel.js";
 import { BLUEPRINT_LAYOUT, blueprintRunViews, buildBlueprintPrompt } from "./sculpt-blueprint.js";
 import { browserSculptImages } from "./commands/sculpt-images.js";
 import { sculptAgentClient, sculptModelLabel } from "./sculpt-mode.js";

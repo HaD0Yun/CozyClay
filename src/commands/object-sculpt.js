@@ -1,13 +1,9 @@
 // object.sculpt (docs/sculpt-from-image.md): with `id` it re-sculpts that object in place (one undo), and a
 // non-sculpt object (a cube, a sphere) becomes a sculpt keeping its id, place, turn, scale, path, parent and
 // name; without `id` it creates one. A refused part or edit is left out and reported, the rest lands
-// (sculpt-recipe-partial.js); a call where nothing can land is refused whole.
+// (the kernel's cc-shape recipe_partial.rs); a call where nothing can land is refused whole.
 import { createSculptObject, normalizeSceneObject, setSceneObjectParent, updateSceneObject, SCULPT_KIND } from '../kernel/doc-store.js';
-import { expandSculptParts, normalizeSculptRecipe, sculptBounds } from '../sculpt-recipe.js';
-import { normalizeSculptRecipeKeeping, patchSculptRecipeKeeping } from '../sculpt-recipe-partial.js';
-import { sculptRefusalPath } from '../sculpt-refusal-path.js';
-import { sculptRefusalExample } from '../sculpt-shape-examples.js';
-import { sculptBuildReport, sculptSurfaceReport } from '../sculpt-report.js';
+import { expandSculptParts, normalizeSculptRecipe, normalizeSculptRecipeKeeping, patchSculptRecipeKeeping, sculptBounds, sculptBuildReport, sculptRefusalExample, sculptRefusalPath, sculptSurfaceReport } from '../kernel/sculpt-kernel.js';
 import { StudioProtocolError } from '../studio-agent-protocol.js';
 import { madeArgs, madeFields } from '../object-made.js';
 
@@ -23,7 +19,7 @@ function leftOutWarnings(skipped) {
 		return { code: 'PART_REFUSED', ...(item.id && WARNING_ID.test(item.id) ? { id: item.id } : {}), message: text.length > 120 ? `${text.slice(0, 119)}…` : text };
 	});
 }
-/** One warning per value taken in another form than sent (sculpt-recipe.js read): what was used. */
+/** One warning per value taken in another form than sent (the recipe's `read`): what was used. */
 const readWarnings = read => (read ?? []).map(text => ({ code: 'PART_READ', message: text.length > 120 ? `${text.slice(0, 119)}…` : text }));
 
 // Arithmetic the result states, done by the engine when the call asks for it (both off by default: a call that

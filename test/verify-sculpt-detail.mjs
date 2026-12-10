@@ -4,8 +4,8 @@
 // refused with its path; the same recipe always draws the same geometry; and
 // nothing pokes out of the size box the record measures.
 import assert from "node:assert/strict";
-import { SCULPT_LIMITS, expandSculptParts, normalizeSculptRecipe, patchSculptRecipe } from "../src/sculpt-recipe.js";
-import { sculptViewPolygons } from "../src/sculpt-compare.js";
+import { SCULPT_LIMITS, expandSculptParts, normalizeSculptRecipe, patchSculptRecipe } from "../src/kernel/sculpt-kernel.js";
+import { sculptViewPolygons } from "../src/kernel/sculpt-kernel.js";
 
 let failures = 0;
 async function check(name, fn) {

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// A sculpt call with some bad parts lands the good ones and names each refused one (sculpt-recipe-partial.js,
+// A sculpt call with some bad parts lands the good ones and names each refused one (the kernel's sculpt.normalizeKeeping,
 // commands/object-sculpt.js). Each check shows the old whole refusal beside the new per-item report.
 import assert from "node:assert/strict";
 import { objectsFixture } from "./bus/objects-fixture.mjs";
 import { SCULPT_KIND } from "../src/kernel/doc-store.js";
-import { normalizeSculptRecipe, patchSculptRecipe } from "../src/sculpt-recipe.js";
-import { normalizeSculptRecipeKeeping, patchSculptRecipeKeeping } from "../src/sculpt-recipe-partial.js";
+import { normalizeSculptRecipe, patchSculptRecipe } from "../src/kernel/sculpt-kernel.js";
+import { normalizeSculptRecipeKeeping, patchSculptRecipeKeeping } from "../src/kernel/sculpt-kernel.js";
 
 let failures = 0;
 async function check(name, fn) {
