@@ -558,6 +558,11 @@ pub struct Extras {
 	/// plain pane (stage-finish-surface.js `applySurfaceLook` sets the look's transmission to 0; the primitive's next
 	/// render reads it). `shadow::casts` reads it.
 	pub cast_with_pane: Vec<MaterialId>,
+	/// The content keys (`kept::mesh_key`) of meshes whose producer already knows them, by mesh, each with the mesh's
+	/// `kept::mesh_check`: a producer that builds a mesh once and hands copies of it to many lists (cc-viewport
+	/// list.rs) names its key here, so a frame does not hash the same content again (kept.rs). A frame takes a key only
+	/// where the mesh at that index still gives the check (a list renumbered after the keys were named hashes again).
+	pub mesh_keys: Vec<(MeshId, [u64; 2], [u64; 2])>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------

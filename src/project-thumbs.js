@@ -50,6 +50,8 @@ export async function removeProjectThumb(name) {
 function viewportFrame() {
 	const source = document.querySelector(".viewport .stage canvas");
 	if (!source?.width || !source?.height) return null;
+	// the kernel's stage canvas draws again now: a WebGPU canvas holds its picture for a copy only in the task that drew it
+	globalThis.__cozyclayKernelView?.presentNow?.();
 	const canvas = document.createElement("canvas");
 	canvas.width = WIDTH;
 	canvas.height = HEIGHT;

@@ -367,7 +367,7 @@ pub struct FinishInputs<'a> {
 /// encodes on write), rows in GL's order. The quad draws through an sRGB view ([`output_view`]); the texture itself is
 /// plain RGBA8, as the pass graph's `Frame::out` is, so a later pass and the read-back see the stored bytes.
 pub fn output_texture(gpu: &Gpu, width: u32, height: u32) -> wgpu::Texture {
-	gpu.device.create_texture(&wgpu::TextureDescriptor {
+	crate::kept::target(&gpu.device, &wgpu::TextureDescriptor {
 		label: Some("finish output"),
 		size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
 		mip_level_count: 1,
@@ -418,7 +418,7 @@ pub fn finish_textures(gpu: &Gpu, enc: &mut wgpu::CommandEncoder, look: &FinishL
 	];
 	let ubuf = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: Some("finish uniforms"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
 	gpu.queue.write_buffer(&ubuf, 0, &u.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>());
-	let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor { label: Some("finish linear"), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
+	let sampler = crate::kept::made(&gpu.device, "finish linear", 0, || gpu.device.create_sampler(&wgpu::SamplerDescriptor { label: Some("finish linear"), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() }));
 	let pipe = pipeline(gpu);
 	let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
 		label: Some("finish"),
@@ -428,7 +428,7 @@ pub fn finish_textures(gpu: &Gpu, enc: &mut wgpu::CommandEncoder, look: &FinishL
 			wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(inputs.normal) },
 			wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(inputs.depth) },
 			wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(marks) },
-			wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&sampler) },
+			wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&*sampler) },
 			wgpu::BindGroupEntry { binding: 5, resource: ubuf.as_entire_binding() },
 		],
 	});

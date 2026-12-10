@@ -58,7 +58,7 @@ pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 		r.gpu.queue.submit([enc.finish()]);
 	}
 	let set_depth = &set_depth;
-	let mut furniture = f.list.clone();
+	let mut furniture = crate::kept::shell(f.list);
 	for it in furniture.items.iter_mut() {
 		if !editor_layer(it) {
 			it.visible = false;
@@ -68,24 +68,26 @@ pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 	furniture.look.background = Background::None;
 	furniture.look.samples = 1;
 	// the frame's meshes and textures with other items and look: the frame's keys (kept.rs)
-	let furniture = crate::kept::Copied::of(f.list, furniture);
+	let furniture = crate::kept::Copied::shared(f.list, furniture);
 	let drawn = r.draw_scene(&furniture, f.target, &f.res)?;
 	let gpu = &r.gpu;
-	let module = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("finish composite"), source: wgpu::ShaderSource::Wgsl(WGSL.into()) });
-	let blend = wgpu::BlendState {
-		color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
-		alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
-	};
-	let pipe = gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-		label: Some("finish composite"),
-		layout: None,
-		vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
-		fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: wgpu::TextureFormat::Rgba8Unorm, blend: Some(blend), write_mask: wgpu::ColorWrites::ALL })] }),
-		primitive: Default::default(),
-		depth_stencil: None,
-		multisample: Default::default(),
-		multiview_mask: None,
-		cache: None,
+	let pipe = crate::kept::made(&gpu.device, "finish composite", 0, || {
+		let module = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("finish composite"), source: wgpu::ShaderSource::Wgsl(WGSL.into()) });
+		let blend = wgpu::BlendState {
+			color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
+			alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
+		};
+		gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+			label: Some("finish composite"),
+			layout: None,
+			vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
+			fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: wgpu::TextureFormat::Rgba8Unorm, blend: Some(blend), write_mask: wgpu::ColorWrites::ALL })] }),
+			primitive: Default::default(),
+			depth_stencil: None,
+			multisample: Default::default(),
+			multiview_mask: None,
+			cache: None,
+		})
 	});
 	let view = |t: &wgpu::Texture| t.create_view(&Default::default());
 	let (fc, fd, sd) = (view(&drawn.color), view(&drawn.depth), view(set_depth));

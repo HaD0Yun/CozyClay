@@ -168,6 +168,28 @@ pub fn mesh_key(mesh: &Mesh) -> Key {
 	h.finish()
 }
 
+/// A cheap check that a mesh is the one a key was named for (`Extras::mesh_keys`): its arrays' lengths and a few
+/// positions and indices spread over them.
+pub fn mesh_check(mesh: &Mesh) -> Key {
+	let mut h = Hasher::new(3);
+	for n in [mesh.positions.len(), mesh.normals.len(), mesh.uvs.len(), mesh.colors.len(), mesh.indices.len()] {
+		h.word(n as u64);
+	}
+	let p = flat(&mesh.positions);
+	for k in 0..16 {
+		if let Some(x) = p.get(k * p.len() / 16) {
+			h.word(x.to_bits() as u64);
+		}
+		if let Some(x) = mesh.indices.get(k * mesh.indices.len() / 16) {
+			h.word(*x as u64);
+		}
+	}
+	if let Some(x) = p.last() {
+		h.word(x.to_bits() as u64);
+	}
+	h.finish()
+}
+
 /// The content key of a texture's upload: its size, bytes, colour space, wrap and filter (its transform is a
 /// uniform, not part of the upload).
 pub fn texture_key(t: &Texture) -> Key {
@@ -185,6 +207,11 @@ fn array<T>(v: &[T]) -> (usize, usize) {
 /// Runs `body` as one frame of `device` drawing `list`: what the device kept and did not draw in its last frame is
 /// let go first. Frames may nest (a pass drawing a list of its own).
 pub fn frame<T>(device: &wgpu::Device, list: &DrawList, body: impl FnOnce() -> T) -> T {
+	// a frame that is not inside another: the targets the last one drew into are free again (`target`)
+	#[cfg(target_arch = "wasm32")]
+	if OPEN.with(|o| o.borrow().is_empty()) {
+		next_target_frame();
+	}
 	DEVICES.with(|d| {
 		let mut d = d.borrow_mut();
 		let at = match d.iter().position(|o| o.device == *device) {
@@ -204,7 +231,16 @@ pub fn frame<T>(device: &wgpu::Device, list: &DrawList, body: impl FnOnce() -> T
 			}
 		}
 	});
-	OPEN.with(|o| o.borrow_mut().push(Open { device: device.clone(), meshes: array(&list.meshes), textures: array(&list.textures), mesh_keys: vec![None; list.meshes.len()], texture_keys: vec![None; list.textures.len()] }));
+	// the keys the list's producer named (`Extras::mesh_keys`) are the frame's from the start
+	let mut mesh_keys = vec![None; list.meshes.len()];
+	for (id, key, check) in &list.ext.mesh_keys {
+		if let (Some(slot), Some(mesh)) = (mesh_keys.get_mut(id.0 as usize), list.meshes.get(id.0 as usize)) {
+			if mesh_check(mesh) == *check {
+				*slot = Some(*key);
+			}
+		}
+	}
+	OPEN.with(|o| o.borrow_mut().push(Open { device: device.clone(), meshes: array(&list.meshes), textures: array(&list.textures), mesh_keys, texture_keys: vec![None; list.textures.len()] }));
 	struct Close;
 	impl Drop for Close {
 		fn drop(&mut self) {
@@ -220,6 +256,149 @@ pub fn frame<T>(device: &wgpu::Device, list: &DrawList, body: impl FnOnce() -> T
 /// Lets go of everything kept on `device` (a device destroyed or lost: its objects are gone with it).
 pub fn forget(device: &wgpu::Device) {
 	DEVICES.with(|d| d.borrow_mut().retain(|o| o.device != *device));
+	#[cfg(target_arch = "wasm32")]
+	MADE.with(|m| m.borrow_mut().retain(|(d, _)| d != device));
+	#[cfg(target_arch = "wasm32")]
+	TARGETS.with(|t| {
+		let mut t = t.borrow_mut();
+		t.1.retain(|e| e.device != *device);
+		t.2.retain(|e| e.device != *device);
+	});
+}
+
+/// A render target a pass draws into within one frame (scene colour, its multisampled colour and depth, the finish's
+/// prepass and output, the shadow maps): in the page, a texture of the same description that a frame before this one
+/// drew into is handed out again instead of a new one (a pass clears a target before it reads it, so what was in it
+/// does not show); one not handed out for two frames is destroyed. Natively, and outside a frame, made new (a native
+/// device's identity cannot key a cache, see [`made`]).
+pub fn target(device: &wgpu::Device, desc: &wgpu::TextureDescriptor) -> wgpu::Texture {
+	#[cfg(target_arch = "wasm32")]
+	if OPEN.with(|o| o.borrow().iter().any(|f| f.device == *device)) {
+		let key = (desc.size.width, desc.size.height, desc.size.depth_or_array_layers, desc.mip_level_count, desc.sample_count, desc.dimension, desc.format, desc.usage, desc.view_formats.to_vec());
+		return TARGETS.with(|t| {
+			let mut t = t.borrow_mut();
+			let now = t.0;
+			if let Some(e) = t.1.iter_mut().find(|e| e.device == *device && e.key == key && e.busy != now) {
+				e.busy = now;
+				return e.texture.clone();
+			}
+			let texture = device.create_texture(desc);
+			t.1.push(Pooled { device: device.clone(), key, texture: texture.clone(), busy: now });
+			texture
+		});
+	}
+	device.create_texture(desc)
+}
+
+/// Takes `texture` out of the targets [`target`] hands out again: the caller owns it (and may destroy it) from now on.
+/// The picture a draw answers (`color_texture`, `pass_texture`) is handed over this way. [`give_back`] returns it.
+pub fn release(texture: &wgpu::Texture) {
+	#[cfg(target_arch = "wasm32")]
+	TARGETS.with(|t| {
+		let mut t = t.borrow_mut();
+		if let Some(i) = t.1.iter().position(|e| e.texture == *texture) {
+			let e = t.1.remove(i);
+			t.2.push(e);
+		}
+	});
+	#[cfg(not(target_arch = "wasm32"))]
+	let _ = texture;
+}
+
+/// Gives a [`release`]d target back, to be handed out again from the next frame on (the page's live stage gives each
+/// frame's picture back once it is shown). A texture that was not released is left alone.
+pub fn give_back(texture: &wgpu::Texture) {
+	#[cfg(target_arch = "wasm32")]
+	TARGETS.with(|t| {
+		let mut t = t.borrow_mut();
+		if let Some(i) = t.2.iter().position(|e| e.texture == *texture) {
+			let e = t.2.remove(i);
+			t.1.push(e);
+		}
+	});
+	#[cfg(not(target_arch = "wasm32"))]
+	let _ = texture;
+}
+
+#[cfg(target_arch = "wasm32")]
+type TargetKey = (u32, u32, u32, u32, u32, wgpu::TextureDimension, wgpu::TextureFormat, wgpu::TextureUsages, Vec<wgpu::TextureFormat>);
+
+#[cfg(target_arch = "wasm32")]
+struct Pooled {
+	device: wgpu::Device,
+	key: TargetKey,
+	texture: wgpu::Texture,
+	/// the frame that last had it
+	busy: u64,
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+	/// the frame count of [`target`], the targets held and those released to a caller ([`release`])
+	static TARGETS: RefCell<(u64, Vec<Pooled>, Vec<Pooled>)> = const { RefCell::new((0, Vec::new(), Vec::new())) };
+}
+
+#[cfg(target_arch = "wasm32")]
+fn next_target_frame() {
+	TARGETS.with(|t| {
+		let mut t = t.borrow_mut();
+		t.0 += 1;
+		let now = t.0;
+		// a released target not given back by now is its caller's alone
+		t.2.clear();
+		t.1.retain(|e| {
+			let keep = e.busy + 2 >= now;
+			if !keep {
+				e.texture.destroy();
+			}
+			keep
+		});
+	});
+}
+
+#[cfg(target_arch = "wasm32")]
+type MadeOn = (wgpu::Device, HashMap<(&'static str, u64), std::rc::Rc<dyn std::any::Any>>);
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+	/// The objects [`made`] keeps, by device (the last few devices).
+	static MADE: RefCell<Vec<MadeOn>> = const { RefCell::new(Vec::new()) };
+}
+
+/// An object a pass makes the same way at every draw (a shader module, a pipeline and its layouts, a sampler, a
+/// constant texture), named `name` and `variant` (everything the making reads besides the device): in the page, made
+/// once per device and handed out again; natively made at every call,
+/// because a native device's identity cannot key a cache (two headless devices of two instances compare equal).
+pub fn made<T: 'static>(device: &wgpu::Device, name: &'static str, variant: u64, make: impl FnOnce() -> T) -> std::rc::Rc<T> {
+	#[cfg(target_arch = "wasm32")]
+	{
+		let found = MADE.with(|m| m.borrow().iter().find(|(d, _)| d == device).and_then(|(_, h)| h.get(&(name, variant)).cloned()));
+		if let Some(t) = found.and_then(|t| t.downcast::<T>().ok()) {
+			return t;
+		}
+		// made outside the borrow: the making may ask for other objects
+		let t = std::rc::Rc::new(make());
+		MADE.with(|m| {
+			let mut m = m.borrow_mut();
+			let at = match m.iter().position(|(d, _)| d == device) {
+				Some(i) => i,
+				None => {
+					if m.len() >= 4 {
+						m.remove(0);
+					}
+					m.push((device.clone(), HashMap::new()));
+					m.len() - 1
+				}
+			};
+			m[at].1.insert((name, variant), t.clone());
+		});
+		t
+	}
+	#[cfg(not(target_arch = "wasm32"))]
+	{
+		let _ = (device, name, variant);
+		std::rc::Rc::new(make())
+	}
 }
 
 /// The key of mesh `id` of the list a frame draws, hashed once per frame.
@@ -263,15 +442,38 @@ fn key_of_mesh(list: &DrawList, id: usize) -> Option<Key> {
 /// a finish's beauty list, the composite's furniture): its meshes and textures are the frame list's, in the same
 /// order and unchanged, so it reads the frame's keys instead of hashing its own. Holds the copy (read only) and
 /// stops reading the frame's keys when dropped.
-pub struct Copied {
+pub struct Copied<'a> {
 	list: DrawList,
 	shared: bool,
+	/// the meshes and textures are `of`'s own arrays ([`Copied::shared`]), never dropped nor changed here
+	aliased: bool,
+	_of: std::marker::PhantomData<&'a DrawList>,
 }
 
-impl Copied {
+/// `of` without its meshes and textures (left empty): the parts a pass changes in a copy it draws with `of`'s meshes
+/// and textures ([`Copied::shared`]), made without copying their arrays.
+pub fn shell(of: &DrawList) -> DrawList {
+	DrawList { meshes: Vec::new(), textures: Vec::new(), materials: of.materials.clone(), items: of.items.clone(), lights: of.lights.clone(), camera: of.camera.clone(), look: of.look.clone(), overlays: of.overlays.clone(), layer: of.layer, ext: of.ext.clone() }
+}
+
+impl<'a> Copied<'a> {
+	/// `shell` ([`shell`] of `of`, changed in anything but its meshes and textures) drawn with `of`'s meshes and
+	/// textures themselves: no array is copied, and the copy reads the frame's keys as `of` does (same arrays).
+	pub fn shared(of: &'a DrawList, shell: DrawList) -> Copied<'a> {
+		let mut list = shell;
+		// SAFETY: the two vectors point at `of`'s arrays, which `of` (borrowed for 'a, as long as this copy lives)
+		// keeps where and what they are; the copy is only read (Deref, no DerefMut) and its aliases are forgotten, not
+		// dropped, when it goes (Drop)
+		unsafe {
+			list.meshes = Vec::from_raw_parts(of.meshes.as_ptr() as *mut Mesh, of.meshes.len(), of.meshes.capacity());
+			list.textures = Vec::from_raw_parts(of.textures.as_ptr() as *mut Texture, of.textures.len(), of.textures.capacity());
+		}
+		Copied { list, shared: false, aliased: true, _of: std::marker::PhantomData }
+	}
+
 	/// `copy`, made from `of` by changing anything but its meshes and textures. A copy whose arrays do not line up
 	/// with `of`'s, or of a list no frame draws, keeps no keys.
-	pub fn of(of: &DrawList, copy: DrawList) -> Copied {
+	pub fn of(of: &DrawList, copy: DrawList) -> Copied<'a> {
 		let lines_up = copy.meshes.len() == of.meshes.len()
 			&& copy.textures.len() == of.textures.len()
 			&& copy.meshes.iter().zip(&of.meshes).all(|(a, b)| a.positions.len() == b.positions.len() && a.normals.len() == b.normals.len() && a.uvs.len() == b.uvs.len() && a.colors.len() == b.colors.len() && a.indices.len() == b.indices.len())
@@ -280,19 +482,23 @@ impl Copied {
 		if let Some(f) = frame {
 			COPIES.with(|c| c.borrow_mut().push((array(&copy.meshes), array(&copy.textures), f)));
 		}
-		Copied { list: copy, shared: frame.is_some() }
+		Copied { list: copy, shared: frame.is_some(), aliased: false, _of: std::marker::PhantomData }
 	}
 }
 
-impl std::ops::Deref for Copied {
+impl std::ops::Deref for Copied<'_> {
 	type Target = DrawList;
 	fn deref(&self) -> &DrawList {
 		&self.list
 	}
 }
 
-impl Drop for Copied {
+impl Drop for Copied<'_> {
 	fn drop(&mut self) {
+		if self.aliased {
+			std::mem::forget(std::mem::take(&mut self.list.meshes));
+			std::mem::forget(std::mem::take(&mut self.list.textures));
+		}
 		if self.shared {
 			let at = array(&self.list.meshes);
 			COPIES.with(|c| {
@@ -472,6 +678,40 @@ mod tests {
 		let mut d = tri(0.0);
 		d.groups = vec![(0, 3, 0)];
 		assert_eq!(mesh_key(&tri(0.0)), mesh_key(&d));
+	}
+
+	#[test]
+	fn a_shared_copy_reads_the_same_arrays_and_keys() {
+		let a = list(vec![tri(0.0), tri(0.5)]);
+		let mut s = shell(&a);
+		s.look.exposure = 2.0;
+		assert!(s.meshes.is_empty());
+		let gpu = match crate::Gpu::headless() { Ok(g) => g, Err(_) => return };
+		frame(&gpu.device, &a, || {
+			let copy = Copied::shared(&a, s);
+			assert_eq!(copy.meshes.as_ptr(), a.meshes.as_ptr());
+			assert_eq!(copy.meshes[1].positions, a.meshes[1].positions);
+			assert_eq!(copy.look.exposure, 2.0);
+			assert_eq!(key_of_mesh(&copy, 1), Some(mesh_key(&a.meshes[1])));
+		});
+		// the original is whole after the copy went
+		assert_eq!(a.meshes.len(), 2);
+		assert_eq!(a.meshes[0].positions[1], [1.0, 0.0, 0.0]);
+	}
+
+	#[test]
+	fn a_named_key_is_taken_only_for_the_mesh_it_was_named_for() {
+		let (a, b) = (tri(0.0), tri(0.5));
+		let mut l = list(vec![a.clone(), b.clone()]);
+		// a wrong key named for mesh 0 with mesh 0's check is taken (the producer's word); for mesh 1 with mesh 0's check, not
+		let wrong = [1u64, 2];
+		l.ext.mesh_keys = vec![(crate::frame::MeshId(0), wrong, mesh_check(&a)), (crate::frame::MeshId(1), wrong, mesh_check(&a))];
+		let gpu = match crate::Gpu::headless() { Ok(g) => g, Err(_) => return };
+		frame(&gpu.device, &l, || {
+			assert_eq!(key_of_mesh(&l, 0), Some(wrong));
+			assert_eq!(key_of_mesh(&l, 1), Some(mesh_key(&b)));
+		});
+		assert_ne!(mesh_check(&a), mesh_check(&b));
 	}
 
 	#[test]

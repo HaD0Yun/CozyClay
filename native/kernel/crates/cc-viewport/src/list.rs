@@ -109,12 +109,97 @@ struct Sculpts<'a> {
 type Built = std::rc::Rc<Result<(Vec<Value>, Vec<cc_shape::group::GroupMesh>), String>>;
 
 thread_local! {
-	/// Groups already built, by recipe text: a session draws the same objects at every event (the JS shares a
-	/// sculpt's geometry the same way, shared-sculpt.js). Emptied when it holds more than 512 recipes.
-	static BUILT: std::cell::RefCell<HashMap<String, Built>> = std::cell::RefCell::new(HashMap::new());
+	/// Groups already built, by recipe (a hash of its tree, then the recipe itself, compared number by number): a
+	/// session draws the same objects at every event (the JS shares a sculpt's geometry the same way,
+	/// shared-sculpt.js). Emptied when it holds more than 512 recipes.
+	static BUILT: std::cell::RefCell<HashMap<u64, Vec<(Value, Built)>>> = std::cell::RefCell::new(HashMap::new());
+}
+
+/// A hash of a JSON tree (numbers by their bits, objects in written order), with [`same_value`] the key of [`BUILT`]:
+/// what the recipe's text named before, without writing the text.
+fn tree_hash(v: &Value, h: &mut impl std::hash::Hasher) {
+	match v {
+		Value::Null => h.write_u8(0),
+		Value::Bool(b) => h.write_u8(1 + *b as u8),
+		Value::Num(n) => {
+			h.write_u8(3);
+			h.write_u64(n.to_bits());
+		}
+		Value::Str(s) => {
+			h.write_u8(4);
+			h.write(s.as_bytes());
+			h.write_u8(0xff);
+		}
+		Value::Arr(a) => {
+			h.write_u8(5);
+			h.write_usize(a.len());
+			a.iter().for_each(|x| tree_hash(x, h));
+		}
+		Value::Obj(o) => {
+			h.write_u8(6);
+			h.write_usize(o.len());
+			for (k, x) in o {
+				h.write(k.as_bytes());
+				h.write_u8(0xff);
+				tree_hash(x, h);
+			}
+		}
+	}
+}
+
+/// Two JSON trees alike to the bit (a number's sign of zero counts, as the recipe's text wrote it).
+fn same_value(a: &Value, b: &Value) -> bool {
+	match (a, b) {
+		(Value::Null, Value::Null) => true,
+		(Value::Bool(x), Value::Bool(y)) => x == y,
+		(Value::Num(x), Value::Num(y)) => x.to_bits() == y.to_bits(),
+		(Value::Str(x), Value::Str(y)) => x == y,
+		(Value::Arr(x), Value::Arr(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same_value(p, q)),
+		(Value::Obj(x), Value::Obj(y)) => x.len() == y.len() && x.iter().zip(y).all(|((kp, p), (kq, q))| kp == kq && same_value(p, q)),
+		_ => false,
+	}
+}
+
+fn recipe_key(recipe: &Value) -> u64 {
+	use std::hash::Hasher;
+	let mut h = std::collections::hash_map::DefaultHasher::new();
+	tree_hash(recipe, &mut h);
+	h.finish()
+}
+
+thread_local! {
+	/// Sculpt parts as cc-gpu meshes with their content keys, by built group (held here, so its address names it while
+	/// the entry lives) and part name: a session draws the same parts at every event and paint, so each is converted
+	/// and hashed once. Emptied when it holds more than 4096 parts.
+	static PART_MESHES: std::cell::RefCell<HashMap<(usize, String), (Built, std::rc::Rc<(Mesh, [u64; 2], [u64; 2])>)>> = std::cell::RefCell::new(HashMap::new());
+}
+
+/// Part `name`'s geometry `g` of the built group `built` as a cc-gpu mesh, with its content key and check (cc-gpu
+/// kept.rs `mesh_key`, `mesh_check`), converted once.
+fn part_mesh(built: &Built, name: &str, g: &cc_shape::buffer::Geometry) -> std::rc::Rc<(Mesh, [u64; 2], [u64; 2])> {
+	let key = (std::rc::Rc::as_ptr(built) as usize, name.to_string());
+	if let Some(m) = PART_MESHES.with(|c| c.borrow().get(&key).map(|(_, m)| m.clone())) {
+		return m;
+	}
+	let mesh = mesh_of(g);
+	let (key_of, check) = (cc_gpu::kept::mesh_key(&mesh), cc_gpu::kept::mesh_check(&mesh));
+	let made = std::rc::Rc::new((mesh, key_of, check));
+	PART_MESHES.with(|c| {
+		let mut c = c.borrow_mut();
+		if c.len() > 4096 {
+			c.clear();
+		}
+		c.insert(key, (built.clone(), made.clone()));
+	});
+	made
 }
 
 impl<'a> Sculpts<'a> {
+	/// The built group of object `id` (as [`Sculpts::group`]), shared.
+	fn built(&mut self, id: &str) -> Built {
+		self.group(id);
+		self.groups[id].clone()
+	}
 	fn object(&self, id: &str) -> Option<&'a Value> {
 		self.scene.get("objects").and_then(Value::as_arr)?.iter().find(|o| o.get("id").and_then(Value::as_str) == Some(id))
 	}
@@ -123,8 +208,8 @@ impl<'a> Sculpts<'a> {
 			let built: Built = match self.object(id).and_then(|o| o.get("recipe")) {
 				None => std::rc::Rc::new(Err("no recipe".to_string())),
 				Some(recipe) => {
-					let key = recipe.to_json();
-					if let Some(b) = BUILT.with(|c| c.borrow().get(&key).cloned()) {
+					let key = recipe_key(recipe);
+					if let Some(b) = BUILT.with(|c| c.borrow().get(&key).and_then(|v| v.iter().find(|(r, _)| same_value(r, recipe)).map(|(_, b)| b.clone()))) {
 						b
 					} else {
 					let parts = cc_shape::recipe::expand_sculpt_parts(recipe);
@@ -137,10 +222,10 @@ impl<'a> Sculpts<'a> {
 					});
 					BUILT.with(|c| {
 						let mut c = c.borrow_mut();
-						if c.len() > 512 {
+						if c.values().map(Vec::len).sum::<usize>() > 512 {
 							c.clear();
 						}
-						c.insert(key, b.clone());
+						c.entry(key).or_default().push((recipe.clone(), b.clone()));
 					});
 					b
 					}
@@ -206,9 +291,21 @@ pub fn gpu_list(draw: &SceneDraw, scene: &Value) -> (DrawList, Report) {
 /// [`gpu_list`]; `sculpt_minted`: each sculpt part draws the material lookMaterial minted (buildSculptGroup's own
 /// group, as sculpt-thumb.js draws it), with its pattern and its reflections on a bare stage, not a copy.
 pub fn gpu_list_with(draw: &SceneDraw, scene: &Value, sculpt_minted: bool) -> (DrawList, Report) {
+	bind_list(draw, draw.list.meshes.clone(), draw.list.textures.clone(), scene, sculpt_minted)
+}
+
+/// [`gpu_list`] of a draw that is not needed after: its meshes and textures move into the list, not copied.
+pub fn gpu_list_owned(mut draw: SceneDraw, scene: &Value) -> (DrawList, Report) {
+	let meshes = std::mem::take(&mut draw.list.meshes);
+	let textures = std::mem::take(&mut draw.list.textures);
+	bind_list(&draw, meshes, textures, scene, false)
+}
+
+/// The binding of `draw` with its meshes and textures given (`meshes`, `textures`: the draw's own or a copy of them).
+fn bind_list(draw: &SceneDraw, meshes: Vec<Mesh>, textures: Vec<Texture>, scene: &Value, sculpt_minted: bool) -> (DrawList, Report) {
 	let src = &draw.list;
 	let mut report = Report::default();
-	let mut list = DrawList { meshes: src.meshes.clone(), textures: src.textures.clone(), materials: Vec::with_capacity(src.materials.len()), items: Vec::with_capacity(src.items.len()), lights: src.lights.clone(), camera: src.camera.clone(), look: src.look.clone(), overlays: src.overlays.clone(), layer: src.layer, ext: src.ext.clone() };
+	let mut list = DrawList { meshes, textures, materials: Vec::with_capacity(src.materials.len()), items: Vec::with_capacity(src.items.len()), lights: src.lights.clone(), camera: src.camera.clone(), look: src.look.clone(), overlays: src.overlays.clone(), layer: src.layer, ext: src.ext.clone() };
 	// the stage rig's shadows: cc-view hands each light with `shadow: None`; the picture group's stage lights
 	// (`cc_gpu::lights::stage_lights`, stage-lighting.js and room.jsx StageLights) carry the shadow each casting light
 	// has. Taken light by light where the kinds line up, the numbers staying cc-view's.
@@ -252,16 +349,20 @@ pub fn gpu_list_with(draw: &SceneDraw, scene: &Value, sculpt_minted: bool) -> (D
 		let mut part: Option<Value> = None;
 		if is_sculpt_part {
 			if let Some(oid) = &object_id {
-				match sculpts.group(oid) {
+				let built = sculpts.built(oid);
+				match &*built {
 					Ok((parts, meshes)) => {
 						part = parts.iter().find(|p| p.get("id").and_then(Value::as_str) == Some(info.name.as_str())).cloned();
 						match meshes.iter().find(|m| m.name == info.name) {
 							Some(m) => {
-								if src.meshes[item.mesh.0 as usize].positions.is_empty() {
+								if list.meshes[item.mesh.0 as usize].positions.is_empty() {
 									let key = (oid.clone(), info.name.clone());
 									mesh_id = *sculpt_mesh_ids.entry(key).or_insert_with(|| {
-										list.meshes.push(mesh_of(&m.geometry));
-										MeshId(list.meshes.len() as u32 - 1)
+										let made = part_mesh(&built, &info.name, &m.geometry);
+										list.meshes.push(made.0.clone());
+										let id = MeshId(list.meshes.len() as u32 - 1);
+										list.ext.mesh_keys.push((id, made.1, made.2));
+										id
 									});
 								}
 								if let Some(i) = &m.instances {
@@ -540,9 +641,12 @@ pub fn fill_shapes(doc: &Value, draw: &mut SceneDraw) {
 			continue;
 		}
 		let Some(oid) = info.owner.get("sceneObjectId").and_then(Value::as_str) else { continue };
-		if let Ok((_, meshes)) = sculpts.group(oid) {
+		let built = sculpts.built(oid);
+		if let Ok((_, meshes)) = &*built {
 			if let Some(g) = meshes.iter().find(|g| g.name == info.name) {
-				draw.list.meshes[m] = mesh_of(&g.geometry);
+				let made = part_mesh(&built, &info.name, &g.geometry);
+				draw.list.meshes[m] = made.0.clone();
+				draw.list.ext.mesh_keys.push((MeshId(m as u32), made.1, made.2));
 			}
 		}
 	}
@@ -551,4 +655,24 @@ pub fn fill_shapes(doc: &Value, draw: &mut SceneDraw) {
 /// Binds cc-shape's meshes into cc-view's draws on this thread (the page's module and the native tools call it once).
 pub fn bind() {
 	cc_view::scene::set_shape_meshes(Some(fill_shapes));
+}
+
+#[cfg(test)]
+mod recipe_key_tests {
+	use super::*;
+
+	#[test]
+	fn a_recipe_is_found_again_only_when_alike_to_the_bit() {
+		let a = cc_doc::json::parse(r#"{"parts":[{"id":"a","size":[1,2,0.5]}],"seed":3}"#).unwrap();
+		let b = cc_doc::json::parse(r#"{"parts":[{"id":"a","size":[1,2,0.5]}],"seed":3}"#).unwrap();
+		let c = cc_doc::json::parse(r#"{"parts":[{"id":"a","size":[1,2,0.25]}],"seed":3}"#).unwrap();
+		let d = cc_doc::json::parse(r#"{"seed":3,"parts":[{"id":"a","size":[1,2,0.5]}]}"#).unwrap();
+		assert_eq!(recipe_key(&a), recipe_key(&b));
+		assert!(same_value(&a, &b));
+		assert!(!same_value(&a, &c));
+		// written order counts, as the recipe's text did
+		assert!(!same_value(&a, &d));
+		assert!(!same_value(&Value::Num(0.0), &Value::Num(-0.0)));
+		assert!(same_value(&Value::Num(f64::NAN), &Value::Num(f64::NAN)));
+	}
 }

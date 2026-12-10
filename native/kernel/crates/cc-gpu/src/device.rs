@@ -532,6 +532,8 @@ impl GpuRenderer {
 		let device = self.gpu.device.clone();
 		let s = crate::kept::frame(&device, list, || self.draw_scene_mode(list, target, mode, None))?;
 		let bpp = if s.format == wgpu::TextureFormat::Rgba16Float { 8 } else { 4 };
+		// the caller's from now on (it may destroy it): no later frame draws into it (kept.rs `release`)
+		crate::kept::release(&s.color);
 		Ok((s.color, bpp))
 	}
 
@@ -551,7 +553,7 @@ impl GpuRenderer {
 		let list: &DrawList = match surface.as_ref().and_then(|s| glass_panes(list, s)) {
 			Some(l) => {
 				// the same meshes and textures with the panes' materials: the frame's keys (kept.rs)
-				panes = crate::kept::Copied::of(list, l);
+				panes = crate::kept::Copied::shared(list, l);
 				&panes
 			}
 			None => list,
@@ -692,7 +694,7 @@ impl GpuRenderer {
 			Mode::Depth(ramp) => match veil_list(list, ramp) {
 				Some(v) => {
 					// the same meshes and textures with the veil's materials: the frame's keys (kept.rs)
-					veiled = crate::kept::Copied::of(list, v);
+					veiled = crate::kept::Copied::shared(list, v);
 					&veiled
 				}
 				None => list,
@@ -934,7 +936,7 @@ impl GpuRenderer {
 		let device = &self.gpu.device;
 		let format = format_of(fmt);
 		let make = |samples: u32, format: wgpu::TextureFormat, usage: wgpu::TextureUsages, mips: u32| {
-			device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: target.width, height: target.height, depth_or_array_layers: 1 }, mip_level_count: mips, sample_count: samples, dimension: wgpu::TextureDimension::D2, format, usage, view_formats: &[] })
+			crate::kept::target(device, &wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: target.width, height: target.height, depth_or_array_layers: 1 }, mip_level_count: mips, sample_count: samples, dimension: wgpu::TextureDimension::D2, format, usage, view_formats: &[] })
 		};
 		// the transmission target: generateMipmaps (every level down to 1 x 1)
 		let mips = match mode {
@@ -1060,7 +1062,8 @@ fn glass_panes(list: &DrawList, surface: &cc_doc::json::Value) -> Option<DrawLis
 	if !on || !list.materials.iter().any(|m| matches!(m, Material::Physical { transmission, .. } if *transmission > 0.0)) {
 		return None;
 	}
-	let mut out = list.clone();
+	// the meshes and textures stay the list's own (kept.rs `Copied::shared`)
+	let mut out = crate::kept::shell(list);
 	for m in out.materials.iter_mut() {
 		if let Material::Physical { base, transmission, .. } = m {
 			if *transmission > 0.0 {
@@ -1193,7 +1196,8 @@ fn veil_list(list: &DrawList, ramp: crate::passes::DepthRamp) -> Option<DrawList
 	if !needs {
 		return None;
 	}
-	let mut out = list.clone();
+	// the meshes and textures stay the list's own (kept.rs `Copied::shared`)
+	let mut out = crate::kept::shell(list);
 	let mut made: Vec<(u64, MaterialId)> = vec![];
 	for it in out.items.iter_mut() {
 		let tri = list.meshes.get(it.mesh.0 as usize).is_some_and(|m| m.topology.unwrap_or(Topology::Triangles) == Topology::Triangles);

@@ -352,6 +352,7 @@
 	"test/verify-update-client.mjs": 0.2,
 	"test/verify-update-routes.mjs": 6.5,
 	"test/verify-vibe-node-schema.mjs": 0,
+	"test/verify-view-canvas.mjs": 0.1,
 	"test/verify-video-adapters.mjs": 9.8,
 	"test/verify-video-contract.mjs": 0,
 	"test/verify-video-route.mjs": 2.2,

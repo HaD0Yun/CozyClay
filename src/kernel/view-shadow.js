@@ -291,7 +291,7 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 	const stopTools = subscribeViewportTools(toolsChanged);
 	// the annotated picture Send attaches with marks (context-chips.js): the view as painted, marks and numbers drawn by
 	// the module (annotate-kernel.js)
-	const stopAnnotate = registerAnnotatedCapture(list => annotatedView({ kernel, canvas, painted: painter.info().last, camera: cameras()?.active, marks: list, highlighted: readHighlightedMark() }));
+	const stopAnnotate = registerAnnotatedCapture(list => { hook.presentNow(); return annotatedView({ kernel, canvas, painted: painter.info().last, camera: cameras()?.active, marks: list, highlighted: readHighlightedMark() }); });
 	// the pen on the stage and the marks it draws (annotate-pen.js)
 	const stopPen = installAnnotatePen({ call: (method, params) => kernel.view(method, { view, ...params }), canvas, repaint: () => repaint(), opened: () => opened });
 
@@ -354,6 +354,9 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		poseState: () => (posing?.open() ? kernel.view("pose.state", { view }) : null),
 		/** Resolves when no paint is in flight. */
 		painted: () => painter.idle(),
+		/** Draws the stage into its canvas again in this task, so a copy of the canvas taken now holds the picture (a WebGPU
+		 * canvas keeps it for copies only in the task that drew it; view-canvas.js `presentNow`). Answers whether it drew. */
+		presentNow: () => (!native && gpu && opened ? painter.presentNow() : false),
 		/** Asks for a paint after a mode moved a camera outside the session's own events (the cameras are read again). */
 		repaint() { stale = true; repaint(); },
 		/**

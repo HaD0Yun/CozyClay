@@ -101,7 +101,17 @@ impl<'a> Solid<'a> {
 	#[allow(clippy::too_many_arguments)]
 	pub fn draw(&self, gpu: &Gpu, enc: &mut wgpu::CommandEncoder, kind: Kind, color: Option<(&wgpu::TextureView, Option<&wgpu::TextureView>, wgpu::LoadOp<wgpu::Color>, wgpu::TextureFormat)>, depth: &wgpu::TextureView, depth_load: wgpu::LoadOp<f32>, samples: u32) {
 		let device = &gpu.device;
-		let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("finish solid"), source: wgpu::ShaderSource::Wgsl(WGSL.into()) });
+		// the module, its layouts and its pipelines: made once per device in the page (kept.rs `made`)
+		type Pipes = std::cell::RefCell<std::collections::HashMap<(u8, u8, Option<wgpu::TextureFormat>, u32), wgpu::RenderPipeline>>;
+		let base = crate::kept::made(device, "finish solid", 0, || {
+			let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("finish solid"), source: wgpu::ShaderSource::Wgsl(WGSL.into()) });
+			let uniform = |binding: u32, dynamic: bool| wgpu::BindGroupLayoutEntry { binding, visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: dynamic, min_binding_size: None }, count: None };
+			let view_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[uniform(0, false)] });
+			let object_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[uniform(0, true)] });
+			let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&view_layout), Some(&object_layout)], immediate_size: 0 });
+			(module, view_layout, object_layout, layout, Pipes::default())
+		});
+		let (module, view_layout, object_layout, layout) = (&base.0, &base.1, &base.2, &base.3);
 		let view = order::invert(&order::m64(&self.list.camera.world));
 		let proj = order::projection_matrix(&self.list.camera.projection);
 		let proj_bytes: Vec<u8> = proj.iter().flat_map(|x| (*x as f32).to_le_bytes()).collect();
@@ -132,21 +142,23 @@ impl<'a> Solid<'a> {
 			objects[i * SLOT as usize..i * SLOT as usize + o.len()].copy_from_slice(&o);
 		}
 		let object_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("finish objects"), contents: &objects, usage: wgpu::BufferUsages::UNIFORM });
-		let uniform = |binding: u32, dynamic: bool| wgpu::BindGroupLayoutEntry { binding, visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: dynamic, min_binding_size: None }, count: None };
-		let view_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[uniform(0, false)] });
-		let object_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[uniform(0, true)] });
-		let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&view_layout), Some(&object_layout)], immediate_size: 0 });
-		let view_bg = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &view_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: view_buf.as_entire_binding() }] });
+		let view_bg = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: view_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: view_buf.as_entire_binding() }] });
 		let object_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
 			label: None,
-			layout: &object_layout,
+			layout: object_layout,
 			entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &object_buf, offset: 0, size: wgpu::BufferSize::new(SLOT) }) }],
 		});
-		let mut pipelines: std::collections::HashMap<u8, wgpu::RenderPipeline> = Default::default();
+		let mut pipelines = base.4.borrow_mut();
 		let format = color.as_ref().map(|c| c.3);
+		let kind_word = match kind {
+			Kind::Normal => 0u8,
+			Kind::DepthOnly => 1,
+			Kind::Depth => 2,
+			Kind::WhiteLines => 3,
+		};
 		let mut pipeline_for = |topology: u8| -> wgpu::RenderPipeline {
 			pipelines
-				.entry(topology)
+				.entry((kind_word, topology, format, samples))
 				.or_insert_with(|| {
 					let attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
 					// no blending (the normal material's NoBlending; the white lines are opaque)
@@ -158,9 +170,9 @@ impl<'a> Solid<'a> {
 					let targets = format.map(|f| [Some(wgpu::ColorTargetState { format: f, blend: None, write_mask: write })]);
 					device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
 						label: Some("finish solid"),
-						layout: Some(&layout),
-						vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout { array_stride: 24, step_mode: wgpu::VertexStepMode::Vertex, attributes: &attrs })] },
-						fragment: targets.as_ref().map(|t| wgpu::FragmentState { module: &module, entry_point: Some(entry), compilation_options: Default::default(), targets: t }),
+						layout: Some(layout),
+						vertex: wgpu::VertexState { module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout { array_stride: 24, step_mode: wgpu::VertexStepMode::Vertex, attributes: &attrs })] },
+						fragment: targets.as_ref().map(|t| wgpu::FragmentState { module, entry_point: Some(entry), compilation_options: Default::default(), targets: t }),
 						primitive: wgpu::PrimitiveState {
 							topology: match topology {
 								1 => wgpu::PrimitiveTopology::LineList,
@@ -189,6 +201,7 @@ impl<'a> Solid<'a> {
 		};
 		let tops: Vec<u8> = self.entries.iter().map(|e| topology_of(&self.list.meshes[self.list.items[e.item].mesh.0 as usize])).collect();
 		let pipes: Vec<wgpu::RenderPipeline> = tops.iter().map(|t| pipeline_for(*t)).collect();
+		drop(pipelines);
 		let color_attachment = color.as_ref().map(|(v, resolve, load, _)| wgpu::RenderPassColorAttachment { view: v, depth_slice: None, resolve_target: *resolve, ops: wgpu::Operations { load: *load, store: wgpu::StoreOp::Store } });
 		let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
 			label: Some("finish solid"),
@@ -259,7 +272,7 @@ fn range(mesh: &Mesh, group: Option<usize>, n: u32) -> (u32, u32) {
 
 /// A target of the frame's size.
 pub fn target(gpu: &Gpu, label: &str, size: Target, samples: u32, format: wgpu::TextureFormat, usage: wgpu::TextureUsages) -> wgpu::Texture {
-	gpu.device.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: size.width, height: size.height, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: samples, dimension: wgpu::TextureDimension::D2, format, usage, view_formats: &[] })
+	crate::kept::target(&gpu.device, &wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: size.width, height: size.height, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: samples, dimension: wgpu::TextureDimension::D2, format, usage, view_formats: &[] })
 }
 
 /// Whether the set's own line `item` is: line geometry (three's `isLine`: Line, LineSegments; a fat line is a mesh)
@@ -302,9 +315,10 @@ pub fn editor_layer(item: &Item) -> bool {
 	item.layer == Layer::ViewOnly
 }
 
-/// The beauty list of a stage-look list: the finish's tone and exposure, the own lines and the editor's layers out.
+/// The beauty list of a stage-look list: the finish's tone and exposure, the own lines and the editor's layers out;
+/// without the meshes and textures (kept.rs `shell`: drawn with the list's own, `Copied::shared`).
 pub fn beauty_list(list: &DrawList, pl: &PassLook) -> DrawList {
-	let mut out = list.clone();
+	let mut out = crate::kept::shell(list);
 	out.look.tone_mapping = pl.look.tone;
 	out.look.exposure = list.look.exposure * pl.look.exposure;
 	for it in out.items.iter_mut() {
@@ -324,7 +338,7 @@ pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 	let mut log = String::new();
 	if !pl.beauty_drawn {
 		// the frame's meshes and textures with other items and look: the frame's keys (kept.rs)
-		let beauty = crate::kept::Copied::of(f.list, beauty_list(f.list, &pl));
+		let beauty = crate::kept::Copied::shared(f.list, beauty_list(f.list, &pl));
 		f.scene = Some(r.draw_scene(&beauty, f.target, &f.res)?);
 		let before = f.log.len();
 		super::effects::run(r, f)?;
@@ -352,24 +366,28 @@ pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 /// Sample 0 of a multisampled depth target into an R32Float target (the depth texture the finish reads).
 pub fn resolve_depth(gpu: &Gpu, enc: &mut wgpu::CommandEncoder, msaa: &wgpu::TextureView, out: &wgpu::TextureView) {
 	let device = &gpu.device;
-	let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("finish depth"), source: wgpu::ShaderSource::Wgsl(DEPTH_WGSL.into()) });
-	let layout_bg = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-		label: None,
-		entries: &[wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: true }, count: None }],
+	let made = crate::kept::made(device, "finish depth", 0, || {
+		let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("finish depth"), source: wgpu::ShaderSource::Wgsl(DEPTH_WGSL.into()) });
+		let layout_bg = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+			label: None,
+			entries: &[wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: true }, count: None }],
+		});
+		let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&layout_bg)], immediate_size: 0 });
+		let pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+			label: Some("finish depth"),
+			layout: Some(&layout),
+			vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_quad"), compilation_options: Default::default(), buffers: &[] },
+			fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs_depth"), compilation_options: Default::default(), targets: &[Some(wgpu::TextureFormat::R32Float.into())] }),
+			primitive: Default::default(),
+			depth_stencil: None,
+			multisample: Default::default(),
+			multiview_mask: None,
+			cache: None,
+		});
+		(layout_bg, pipe)
 	});
-	let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&layout_bg)], immediate_size: 0 });
-	let pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-		label: Some("finish depth"),
-		layout: Some(&layout),
-		vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_quad"), compilation_options: Default::default(), buffers: &[] },
-		fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs_depth"), compilation_options: Default::default(), targets: &[Some(wgpu::TextureFormat::R32Float.into())] }),
-		primitive: Default::default(),
-		depth_stencil: None,
-		multisample: Default::default(),
-		multiview_mask: None,
-		cache: None,
-	});
-	let bg = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &layout_bg, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(msaa) }] });
+	let (layout_bg, pipe) = (&made.0, &made.1);
+	let bg = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: layout_bg, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(msaa) }] });
 	let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
 		label: Some("finish depth"),
 		color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: out, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::WHITE), store: wgpu::StoreOp::Store } })],
@@ -378,7 +396,7 @@ pub fn resolve_depth(gpu: &Gpu, enc: &mut wgpu::CommandEncoder, msaa: &wgpu::Tex
 		occlusion_query_set: None,
 		multiview_mask: None,
 	});
-	pass.set_pipeline(&pipe);
+	pass.set_pipeline(pipe);
 	pass.set_bind_group(0, &bg, &[]);
 	pass.draw(0..3, 0..1);
 }

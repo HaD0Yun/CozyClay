@@ -66,6 +66,8 @@ pub mod text;
 pub mod graph;
 // what a device keeps from one draw to the next (uploads and bounding spheres by content)
 pub mod kept;
+// the page's live stage and a window's surface: a picture put on a shown surface without a read-back
+pub mod present;
 
 use std::future::Future;
 use std::pin::pin;

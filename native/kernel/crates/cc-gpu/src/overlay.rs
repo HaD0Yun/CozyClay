@@ -79,12 +79,30 @@ pub fn tessellate(overlays: &[Overlay], camera: &Camera, width: u32, height: u32
 /// Draws the overlays over `pixels` (RGBA8, rows top down): every triangle covering a pixel's centre, blended by its
 /// alpha over what is there.
 pub fn composite(pixels: &mut Pixels, overlays: &[Overlay], camera: &Camera) {
-	let (w, h) = (pixels.width as i64, pixels.height as i64);
-	for (t, c) in tessellate(overlays, camera, pixels.width, pixels.height) {
-		let min_x = t.iter().map(|p| p[0]).fold(f32::INFINITY, f32::min).floor().max(0.0) as i64;
-		let max_x = t.iter().map(|p| p[0]).fold(f32::NEG_INFINITY, f32::max).ceil().min(w as f32 - 1.0) as i64;
-		let min_y = t.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min).floor().max(0.0) as i64;
-		let max_y = t.iter().map(|p| p[1]).fold(f32::NEG_INFINITY, f32::max).ceil().min(h as f32 - 1.0) as i64;
+	let tris = tessellate(overlays, camera, pixels.width, pixels.height);
+	let (w, h) = (pixels.width, pixels.height);
+	raster(pixels, &tris, (w, h), (0, 0));
+}
+
+/// The pixels of a picture of `full` size a triangle covers the centres of, at most (min x, min y, max x, max y,
+/// inclusive), clipped to the picture; none when empty.
+pub fn triangle_box(t: &[[f32; 2]; 3], full: (u32, u32)) -> Option<[i64; 4]> {
+	let (w, h) = (full.0 as i64, full.1 as i64);
+	let min_x = t.iter().map(|p| p[0]).fold(f32::INFINITY, f32::min).floor().max(0.0) as i64;
+	let max_x = t.iter().map(|p| p[0]).fold(f32::NEG_INFINITY, f32::max).ceil().min(w as f32 - 1.0) as i64;
+	let min_y = t.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min).floor().max(0.0) as i64;
+	let max_y = t.iter().map(|p| p[1]).fold(f32::NEG_INFINITY, f32::max).ceil().min(h as f32 - 1.0) as i64;
+	(min_x <= max_x && min_y <= max_y).then_some([min_x, min_y, max_x, max_y])
+}
+
+/// [`composite`]'s triangles (in the pixels of a picture of `full` size) drawn over `pixels`, a part of that picture
+/// whose top left corner is `origin`.
+pub fn raster(pixels: &mut Pixels, tris: &[([[f32; 2]; 3], Rgba)], full: (u32, u32), origin: (u32, u32)) {
+	let (pw, ph) = (pixels.width as i64, pixels.height as i64);
+	let (ox, oy) = (origin.0 as i64, origin.1 as i64);
+	for (t, c) in tris {
+		let Some([min_x, min_y, max_x, max_y]) = triangle_box(t, full) else { continue };
+		let (min_x, min_y, max_x, max_y) = (min_x.max(ox), min_y.max(oy), max_x.min(ox + pw - 1), max_y.min(oy + ph - 1));
 		let edge = |a: [f32; 2], b: [f32; 2], p: [f32; 2]| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
 		let area = edge(t[0], t[1], t[2]);
 		if area == 0.0 {
@@ -97,7 +115,7 @@ pub fn composite(pixels: &mut Pixels, overlays: &[Overlay], camera: &Camera) {
 				if e0 < 0.0 || e1 < 0.0 || e2 < 0.0 {
 					continue;
 				}
-				let i = ((y * w + x) * 4) as usize;
+				let i = (((y - oy) * pw + (x - ox)) * 4) as usize;
 				for k in 0..3 {
 					let dst = pixels.rgba[i + k] as f32 / 255.0;
 					let src = crate::output::srgb_encode(c[k].clamp(0.0, 1.0));

@@ -96,34 +96,39 @@ pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 	u.extend(run.inverse_projection.iter().map(|x| *x as f32));
 	u.extend([run.width as f32, run.height as f32, run.fog[0] as f32, run.fog[1] as f32, run.clip[0] as f32, run.clip[1] as f32, run.strength as f32, 0.0]);
 	let ubuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("occlusion uniforms"), contents: &u.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(), usage: wgpu::BufferUsages::UNIFORM });
-	let sampler = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("occlusion linear"), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-	let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("occlusion"), source: wgpu::ShaderSource::Wgsl(occlusion::WGSL.into()) });
-	let pipeline = |entry: &str, format: wgpu::TextureFormat, blend: Option<wgpu::BlendState>| {
-		device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-			label: Some("occlusion"),
-			layout: None,
-			vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
-			fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some(entry), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: wgpu::ColorWrites::ALL })] }),
-			primitive: Default::default(),
-			depth_stencil: None,
-			multisample: Default::default(),
-			multiview_mask: None,
-			cache: None,
-		})
-	};
-	let multiply = wgpu::BlendState {
-		color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::Src, operation: wgpu::BlendOperation::Add },
-		alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add },
-	};
-	let occlusion_pipe = pipeline("occlusionPass", wgpu::TextureFormat::Rgba8Unorm, None);
-	let blur_pipe = pipeline("blurPass", wgpu::TextureFormat::Rgba8Unorm, None);
-	let composite_pipe = pipeline("compositePass", picture.format(), Some(multiply));
+	let picture_format = picture.format();
+	let made = crate::kept::made(device, "occlusion", format_word(picture_format), || {
+		let sampler = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("occlusion linear"), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
+		let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("occlusion"), source: wgpu::ShaderSource::Wgsl(occlusion::WGSL.into()) });
+		let pipeline = |entry: &str, format: wgpu::TextureFormat, blend: Option<wgpu::BlendState>| {
+			device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+				label: Some("occlusion"),
+				layout: None,
+				vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
+				fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some(entry), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: wgpu::ColorWrites::ALL })] }),
+				primitive: Default::default(),
+				depth_stencil: None,
+				multisample: Default::default(),
+				multiview_mask: None,
+				cache: None,
+			})
+		};
+		let multiply = wgpu::BlendState {
+			color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::Src, operation: wgpu::BlendOperation::Add },
+			alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add },
+		};
+		let occlusion_pipe = pipeline("occlusionPass", wgpu::TextureFormat::Rgba8Unorm, None);
+		let blur_pipe = pipeline("blurPass", wgpu::TextureFormat::Rgba8Unorm, None);
+		let composite_pipe = pipeline("compositePass", picture_format, Some(multiply));
+		(sampler, occlusion_pipe, blur_pipe, composite_pipe)
+	});
+	let (sampler, occlusion_pipe, blur_pipe, composite_pipe) = (&made.0, &made.1, &made.2, &made.3);
 	let occlusion_bg = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &occlusion_pipe.get_bind_group_layout(0), entries: &[entry(0, wgpu::BindingResource::TextureView(&dv)), entry(3, ubuf.as_entire_binding())] });
 	let blur_bg = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &blur_pipe.get_bind_group_layout(0), entries: &[entry(0, wgpu::BindingResource::TextureView(&dv)), entry(1, wgpu::BindingResource::TextureView(&rv)), entry(3, ubuf.as_entire_binding())] });
-	let composite_bg = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &composite_pipe.get_bind_group_layout(0), entries: &[entry(1, wgpu::BindingResource::TextureView(&sv)), entry(2, wgpu::BindingResource::Sampler(&sampler)), entry(3, ubuf.as_entire_binding())] });
+	let composite_bg = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &composite_pipe.get_bind_group_layout(0), entries: &[entry(1, wgpu::BindingResource::TextureView(&sv)), entry(2, wgpu::BindingResource::Sampler(sampler)), entry(3, ubuf.as_entire_binding())] });
 	let mut enc = device.create_command_encoder(&Default::default());
 	solid.draw(gpu, &mut enc, Kind::Depth, None, &dv, wgpu::LoadOp::Clear(1.0), 1);
-	for (pipe, bg, out, load) in [(&occlusion_pipe, &occlusion_bg, &rv, true), (&blur_pipe, &blur_bg, &sv, true), (&composite_pipe, &composite_bg, &pv, false)] {
+	for (pipe, bg, out, load) in [(occlusion_pipe, &occlusion_bg, &rv, true), (blur_pipe, &blur_bg, &sv, true), (composite_pipe, &composite_bg, &pv, false)] {
 		let ops = wgpu::Operations { load: if load { wgpu::LoadOp::Clear(wgpu::Color::BLACK) } else { wgpu::LoadOp::Load }, store: wgpu::StoreOp::Store };
 		let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
 			label: Some("occlusion"),
@@ -140,4 +145,12 @@ pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 	gpu.queue.submit([enc.finish()]);
 	f.log.push(("occlusion", format!("strength {} over {} solid entries at {} x {}", run.strength, solid.entries.len(), run.width, run.height)));
 	Ok(())
+}
+
+/// A texture format as a cache variant (kept.rs `made`).
+fn format_word(f: wgpu::TextureFormat) -> u64 {
+	use std::hash::{Hash, Hasher};
+	let mut h = std::collections::hash_map::DefaultHasher::new();
+	f.hash(&mut h);
+	h.finish()
 }

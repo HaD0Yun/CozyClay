@@ -115,6 +115,7 @@ const NODE_FILES = [	"test/motion3/verify-playback-frame-store.mjs", "test/verif
 	"test/verify-pwa.mjs", "test/verify-github-stars.mjs",
 	"test/verify-package-signature.mjs",
 	"test/verify-resilience.mjs",
+	"test/verify-view-canvas.mjs",
 	"test/verify-sample-at.mjs", "test/verify-camera-key-sway.mjs",
 	"test/verify-scene-assets.mjs",
 	"test/verify-scene-mesh.mjs",

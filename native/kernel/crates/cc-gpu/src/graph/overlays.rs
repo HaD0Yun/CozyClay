@@ -59,6 +59,70 @@ fn lay(pixels: &mut Pixels, tex: &Texture, x: f32, y: f32, w: f32, h: f32) {
 	}
 }
 
+/// What [`compose`] lays on a picture of `width` x `height`, laid on a transparent picture of the overlays' bounding
+/// box instead (present.rs): the same blends from zero leave premultiplied colour, so laying the layer on the picture
+/// ("over") gives what `compose` gives, up to the rounding of each step. None when the overlays cover no pixel.
+pub fn layer(list: &DrawList, width: u32, height: u32) -> Option<crate::present::Layer> {
+	if list.overlays.is_empty() || width == 0 || height == 0 {
+		return None;
+	}
+	let full = (width, height);
+	let tris = crate::overlay::tessellate(&list.overlays, &list.camera, width, height);
+	// the pictures (texts, images) where `compose` lays them: texture, corner, size
+	let mut pictures: Vec<(std::borrow::Cow<'_, Texture>, f32, f32, f32, f32)> = vec![];
+	for o in &list.overlays {
+		match o {
+			Overlay::Text { space, at, text, size_px, color, .. } => {
+				let Some(p) = crate::overlay::to_pixels(&list.camera, width, height, *space, *at) else { continue };
+				let Some(tex) = super::lettering::flat_card(text, *size_px, *color) else { continue };
+				let (tw, th) = (tex.width as f32, tex.height as f32);
+				pictures.push((std::borrow::Cow::Owned(tex), (p[0] - tw / 2.0).round(), (p[1] - th / 2.0).round(), tw, th));
+			}
+			Overlay::Image { space, at, size_px, texture, .. } => {
+				let Some(p) = crate::overlay::to_pixels(&list.camera, width, height, *space, *at) else { continue };
+				let Some(tex) = list.textures.get(texture.0 as usize) else { continue };
+				let (x, y) = match space {
+					crate::frame::Space::Screen => (p[0], p[1]),
+					crate::frame::Space::World => (p[0] - size_px[0] / 2.0, p[1] - size_px[1] / 2.0),
+				};
+				pictures.push((std::borrow::Cow::Borrowed(tex), x, y, size_px[0], size_px[1]));
+			}
+			_ => {}
+		}
+	}
+	// the bounding box (inclusive pixel bounds) of every pixel a triangle or a picture may touch
+	let mut b: Option<[i64; 4]> = None;
+	let mut grow = |r: [i64; 4]| {
+		b = Some(match b {
+			None => r,
+			Some(o) => [o[0].min(r[0]), o[1].min(r[1]), o[2].max(r[2]), o[3].max(r[3])],
+		});
+	};
+	for (t, _) in &tris {
+		if let Some(r) = crate::overlay::triangle_box(t, full) {
+			grow(r);
+		}
+	}
+	for (tex, x, y, w, h) in &pictures {
+		if tex.width == 0 || tex.height == 0 || !(*w > 0.0 && *h > 0.0) {
+			continue;
+		}
+		let (x0, y0) = ((x.floor() as i64).max(0), (y.floor() as i64).max(0));
+		let (x1, y1) = (((x + w).ceil() as i64).min(width as i64), ((y + h).ceil() as i64).min(height as i64));
+		if x1 > x0 && y1 > y0 {
+			grow([x0, y0, x1 - 1, y1 - 1]);
+		}
+	}
+	let [x0, y0, x1, y1] = b?;
+	let (lw, lh) = ((x1 - x0 + 1) as u32, (y1 - y0 + 1) as u32);
+	let mut pixels = Pixels { width: lw, height: lh, rgba: vec![0; (lw * lh * 4) as usize] };
+	crate::overlay::raster(&mut pixels, &tris, full, (x0 as u32, y0 as u32));
+	for (tex, x, y, w, h) in &pictures {
+		lay(&mut pixels, tex, x - x0 as f32, y - y0 as f32, *w, *h);
+	}
+	Some(crate::present::Layer { x: x0 as u32, y: y0 as u32, width: lw, height: lh, rgba: pixels.rgba })
+}
+
 pub fn compose(pixels: &mut Pixels, list: &DrawList) {
 	if list.overlays.is_empty() {
 		return;
@@ -117,6 +181,50 @@ mod tests {
 		// centred on its point
 		let mean_x = lit.iter().map(|i| (i % 64) as f64).sum::<f64>() / lit.len() as f64;
 		assert!((mean_x - 32.0).abs() < 4.0, "{mean_x}");
+	}
+
+	/// The layer laid "over" a picture as present.rs lays it (premultiplied layer, straight picture).
+	fn over(base: &Pixels, l: &crate::present::Layer) -> Pixels {
+		let mut out = base.clone();
+		for y in 0..l.height {
+			for x in 0..l.width {
+				let li = ((y * l.width + x) * 4) as usize;
+				let bi = (((y + l.y) * base.width + x + l.x) * 4) as usize;
+				let oa = l.rgba[li + 3] as f32 / 255.0;
+				for k in 0..3 {
+					let v = l.rgba[li + k] as f32 / 255.0 + base.rgba[bi + k] as f32 / 255.0 * (1.0 - oa);
+					out.rgba[bi + k] = (v * 255.0).round().clamp(0.0, 255.0) as u8;
+				}
+				let a = oa + base.rgba[bi + 3] as f32 / 255.0 * (1.0 - oa);
+				out.rgba[bi + 3] = (a * 255.0).round().clamp(0.0, 255.0) as u8;
+			}
+		}
+		out
+	}
+
+	#[test]
+	fn a_layer_over_the_picture_is_what_compose_lays_on() {
+		let tex = Texture { width: 3, height: 2, rgba: (0..24).map(|i| (i * 37 % 256) as u8).collect(), srgb: true, wrap: [Wrap::Clamp; 2], filter: Filter::Linear, repeat: [1.0, 1.0], offset: [0.0, 0.0], rotation: 0.0 };
+		let overlays = vec![
+			Overlay::Lines { space: Space::Screen, points: vec![[3.0, 5.0, 0.0], [40.0, 20.0, 0.0]], color: [0.2, 0.9, 0.4, 0.6], width_px: 3.0, depth_test: false, pick: PickId(0) },
+			Overlay::Points { space: Space::Screen, points: vec![[30.0, 30.0, 0.0], [62.0, 1.0, 0.0]], color: [1.0, 0.5, 0.0, 1.0], size_px: 6.0, depth_test: false, pick: PickId(0) },
+			Overlay::Fill { space: Space::Screen, points: vec![[10.0, 40.0, 0.0], [30.0, 40.0, 0.0], [20.0, 55.0, 0.0]], color: [0.1, 0.2, 0.9, 0.35], depth_test: false, pick: PickId(0) },
+			Overlay::Text { space: Space::Screen, at: [25.0, 20.0, 0.0], text: "AB".into(), size_px: 12.0, color: [1.0; 4], pick: PickId(0) },
+			Overlay::Image { space: Space::Screen, at: [44.5, 33.25, 0.0], size_px: [7.0, 5.0], texture: TextureId(0), pick: PickId(0) },
+		];
+		let l = list(overlays, vec![tex]);
+		let base = Pixels { width: 64, height: 64, rgba: (0..64 * 64 * 4).map(|i| if i % 4 == 3 { 255 } else { (i * 7 % 251) as u8 }).collect() };
+		let mut want = base.clone();
+		compose(&mut want, &l);
+		let layer = layer(&l, 64, 64).expect("a layer");
+		assert!(layer.width < 64 || layer.height < 64 || layer.x == 0);
+		let got = over(&base, &layer);
+		let worst = want.rgba.iter().zip(&got.rgba).map(|(a, b)| (*a as i32 - *b as i32).abs()).max().unwrap();
+		// one rounding step a blend: at most one level apart where overlays overlap
+		assert!(worst <= 1, "worst difference {worst}");
+		assert!(want.rgba != base.rgba);
+		// no overlay, no layer
+		assert!(super::layer(&list(vec![], vec![]), 64, 64).is_none());
 	}
 
 	#[test]

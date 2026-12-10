@@ -3,7 +3,7 @@
 // device. It is instantiated on its own beside the document kernel (kernel-wasm.js), so the viewport's session never
 // shares memory or state with the document's owner. Loaded by the viewport's session
 // (view-shadow.js). Node (tools) reads the module from disk; there the GPU is not started and only `view.*` answers.
-import init, { initSync, call as moduleCall, paint as modulePaint, start_gpu as moduleStartGpu, last_paint as moduleLastPaint, asset_model as moduleAssetModel, asset_model_image as moduleAssetModelImage, asset_texels as moduleAssetTexels, asset_forget as moduleAssetForget, asset_report as moduleAssetReport, trace_rgba as moduleTraceRgba, mux_mp4 as moduleMuxMp4, annotate_view as moduleAnnotateView } from "./viewport/cc_viewport.js";
+import init, { initSync, call as moduleCall, paint as modulePaint, present as modulePresent, attach_canvas as moduleAttachCanvas, detach_canvas as moduleDetachCanvas, start_gpu as moduleStartGpu, last_paint as moduleLastPaint, asset_model as moduleAssetModel, asset_model_image as moduleAssetModelImage, asset_texels as moduleAssetTexels, asset_forget as moduleAssetForget, asset_report as moduleAssetReport, trace_rgba as moduleTraceRgba, mux_mp4 as moduleMuxMp4, annotate_view as moduleAnnotateView } from "./viewport/cc_viewport.js";
 import { inApp } from "./app-host.js";
 import { forwardAsset, forwardCall, nativeStage } from "./app-stage.js";
 
@@ -52,8 +52,11 @@ export async function viewModule(bytes) {
 }
 
 /**
- * The viewport module, loaded once: `{ call, view, startGpu, paint, assets }`. `startGpu()` opens the WebGPU device (answers
- * what it is); `paint(view)` draws the session and answers `{ rgba, width, height, sign, report, skipped }`.
+ * The viewport module, loaded once: `{ call, view, startGpu, paint, attach, present, detach, assets }`. `startGpu()` opens
+ * the WebGPU device (answers what it is); `paint(view)` draws the session and reads it back: `{ rgba, width, height,
+ * sign, report, skipped }`; `attach(view, canvas)` takes a canvas's WebGPU context as the session's stage and
+ * `present(view, x, y)` draws the session into it, the main pane's picture's top left corner at (x, y) of the canvas's
+ * drawing buffer, nothing read back: answers the paint's record (`paint`'s without `rgba`).
  */
 export function loadViewWasm(from = url) {
 	if (loading) return loading;
@@ -70,6 +73,9 @@ export function loadViewWasm(from = url) {
 			const rgba = await modulePaint(view);
 			return { rgba, ...JSON.parse(moduleLastPaint()) };
 		},
+		attach: (view, canvas) => JSON.parse(moduleAttachCanvas(view, canvas)),
+		present: (view, x, y, canvas) => JSON.parse(modulePresent(view, x, y, canvas.width, canvas.height)),
+		detach: view => moduleDetachCanvas(view),
 		// the stored files the scene shows (sh-assets.js): model bytes, decoded pictures, what the module holds
 		assets: {
 			model: (id, type, bytes) => { if (app) forwardAsset("model", { id, kind: type }, bytes); return JSON.parse(moduleAssetModel(id, type, bytes)); },

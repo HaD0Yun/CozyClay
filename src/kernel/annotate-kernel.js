@@ -18,7 +18,13 @@ export function annotatedView({ kernel, canvas, painted, camera, marks, highligh
 	// where the main pane's picture lies on the canvas (view-canvas.js paintNow puts it there)
 	const dpr = globalThis.devicePixelRatio || 1, pane = globalThis.__cozyclay?.mainPane?.getBoundingClientRect?.(), box = canvas.getBoundingClientRect();
 	const dx = pane ? Math.round((pane.x - box.x) * dpr) : 0, dy = pane ? Math.round((pane.y - box.y) * dpr) : 0;
-	const source = canvas.getContext("2d").getImageData(dx, dy, painted.width, painted.height);
+	// the canvas's pixels as shown (a WebGPU canvas keeps its last frame for a copy; a 2D canvas its own pixels)
+	const copy = document.createElement("canvas");
+	copy.width = painted.width;
+	copy.height = painted.height;
+	const copied = copy.getContext("2d");
+	copied.drawImage(canvas, dx, dy, painted.width, painted.height, 0, 0, painted.width, painted.height);
+	const source = copied.getImageData(0, 0, painted.width, painted.height);
 	const out = kernel.annotate(source.data, painted.width, painted.height, {
 		world: camera.matrixWorld.elements, projection: camera.projectionMatrix.elements, dpr, highlighted, marks: marks.map(markOf),
 	});

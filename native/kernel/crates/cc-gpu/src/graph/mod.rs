@@ -100,6 +100,13 @@ impl Frame<'_> {
 pub type PassFn = fn(&mut GpuRenderer, &mut Frame) -> Result<(), GpuError>;
 
 fn scene(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
+	// a finish that draws its own beauty (stage-finish.js `beauty` false: prepass.rs draws the list again in the
+	// finish's tone and puts it in `Frame::scene`) replaces this picture before any pass reads it: not drawn twice
+	// (the effects slot between draws nothing on no scene, and runs again on the beauty)
+	if crate::finish::pass_look(&f.list.look.passes).is_some_and(|pl| !pl.beauty_drawn) && !passes_off().iter().any(|o| o == "prepass") {
+		f.log.push(("scene", "left to the finish's beauty (prepass)".into()));
+		return Ok(());
+	}
 	f.scene = Some(r.draw_scene(f.list, f.target, &f.res)?);
 	Ok(())
 }
@@ -163,6 +170,8 @@ pub fn color_texture(r: &mut GpuRenderer, list: &DrawList, target: Target) -> Re
 		Some(t) => t,
 		None => f.scene.take().ok_or_else(|| GpuError("the scene pass drew nothing".into()))?.color,
 	};
+	// the caller's from now on (it may destroy it): no later frame draws into it (kept.rs `release`)
+	crate::kept::release(&tex);
 	Ok((tex, f.log))
 }
 

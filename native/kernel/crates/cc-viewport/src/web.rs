@@ -13,10 +13,31 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 use wasm_bindgen::prelude::*;
 
+#[wasm_bindgen]
+extern "C" {
+	#[wasm_bindgen(js_namespace = performance, js_name = now)]
+	fn perf_now() -> f64;
+}
+
 thread_local! {
 	static RENDERER: RefCell<Option<GpuRenderer>> = const { RefCell::new(None) };
 	static LAST: RefCell<Value> = const { RefCell::new(Value::Null) };
 	static PLAN_TEXTS: RefCell<Value> = const { RefCell::new(Value::Null) };
+	/// the browser's WebGPU entry, kept for the canvases the stage draws into (`attach_canvas`)
+	static INSTANCE: RefCell<Option<wgpu::Instance>> = const { RefCell::new(None) };
+	/// the stage canvases by session, and what presenting keeps on the device (cc-gpu present.rs)
+	static STAGES: RefCell<Vec<Stage>> = const { RefCell::new(Vec::new()) };
+	static PRESENTER: RefCell<Option<cc_gpu::present::Presenter>> = const { RefCell::new(None) };
+	/// the last frame's parts in ms (`paint_times`)
+	static TIMES: RefCell<[f64; 5]> = const { RefCell::new([0.0; 5]) };
+}
+
+/// A session's stage canvas: its WebGPU context, the format it takes and the size it was configured at.
+struct Stage {
+	view: String,
+	surface: wgpu::Surface<'static>,
+	format: wgpu::TextureFormat,
+	configured: Option<(u32, u32)>,
 }
 
 /// One request `{ id, method, params }` (JSON text) answered `{ id, ok, result }` or `{ id, ok: false, error }`, as the
@@ -50,7 +71,8 @@ pub fn gpu_lost() -> bool {
 /// Opens the browser's WebGPU device for the viewport's renderer; answers what the device is (JSON text).
 #[wasm_bindgen]
 pub async fn start_gpu() -> Result<String, JsValue> {
-	let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends: wgpu::Backends::BROWSER_WEBGPU, ..wgpu::InstanceDescriptor::new_without_display_handle_from_env() });
+	let instance = INSTANCE.with(|i| i.borrow().clone()).unwrap_or_else(|| wgpu::Instance::new(wgpu::InstanceDescriptor { backends: wgpu::Backends::BROWSER_WEBGPU, ..wgpu::InstanceDescriptor::new_without_display_handle_from_env() }));
+	INSTANCE.with(|i| *i.borrow_mut() = Some(instance.clone()));
 	let adapter = instance
 		.request_adapter(&wgpu::RequestAdapterOptions { power_preference: wgpu::PowerPreference::HighPerformance, force_fallback_adapter: false, compatible_surface: None, apply_limit_buckets: false })
 		.await
@@ -67,6 +89,9 @@ pub async fn start_gpu() -> Result<String, JsValue> {
 	let gpu = Gpu { adapter, device, queue };
 	let info = gpu.info();
 	RENDERER.with(|r| *r.borrow_mut() = Some(GpuRenderer::new(gpu)));
+	// a new device: every stage canvas is configured again on it, and presenting starts over
+	PRESENTER.with(|p| *p.borrow_mut() = None);
+	STAGES.with(|s| s.borrow_mut().iter_mut().for_each(|s| s.configured = None));
 	Ok(Value::obj(vec![("backend", Value::str(info.backend)), ("name", Value::str(info.name)), ("driver", Value::str(info.driver))]).to_json())
 }
 
@@ -89,13 +114,122 @@ impl Future for Mapped {
 	}
 }
 
+/// Takes `canvas` (an HTMLCanvasElement) as the stage of session `view`: its WebGPU context, which `present` draws
+/// the session into. Answers the canvas format (JSON text `{ format }`). The WebGPU device must be started.
+#[wasm_bindgen]
+pub fn attach_canvas(view: String, canvas: JsValue) -> Result<String, JsValue> {
+	let err = |e: String| JsValue::from_str(&e);
+	let instance = INSTANCE.with(|i| i.borrow().clone()).ok_or_else(|| err("the viewport's WebGPU device is not started (start_gpu)".into()))?;
+	let surface = instance.create_surface(wgpu::SurfaceTarget::Canvas(canvas.unchecked_into())).map_err(|e| err(format!("the canvas gives no WebGPU context: {e}")))?;
+	let format = RENDERER
+		.with(|r| r.borrow().as_ref().map(|r| surface.get_capabilities(&r.gpu.adapter).formats.first().copied()))
+		.ok_or_else(|| err("the viewport's WebGPU device is not started (start_gpu)".into()))?
+		.ok_or_else(|| err("the canvas offers no format".into()))?;
+	STAGES.with(|s| {
+		let mut s = s.borrow_mut();
+		s.retain(|st| st.view != view);
+		s.push(Stage { view, surface, format, configured: None });
+	});
+	Ok(Value::obj(vec![("format", Value::str(format!("{format:?}")))]).to_json())
+}
+
+/// Lets go of session `view`'s stage canvas.
+#[wasm_bindgen]
+pub fn detach_canvas(view: String) {
+	STAGES.with(|s| s.borrow_mut().retain(|st| st.view != view));
+}
+
+/// Draws the session `view` into its stage canvas (`attach_canvas`), `width` x `height` pixels (the canvas's drawing
+/// buffer), with the main pane's picture's top left corner at (`x`, `y`): the same picture `paint` answers, put where
+/// the page put it, without reading it back. Answers the paint's record (`last_paint`).
+#[wasm_bindgen]
+pub fn present(view: String, x: i32, y: i32, width: u32, height: u32) -> Result<String, JsValue> {
+	let err = |e: String| JsValue::from_str(&e);
+	let t0 = perf_now();
+	let (list, report, frame) = crate::route::page_list(&view).map_err(err)?;
+	let t1 = perf_now();
+	let (width, height) = (width.max(1), height.max(1));
+	RENDERER
+		.with(|r| -> Result<(), String> {
+			let mut r = r.borrow_mut();
+			let renderer = r.as_mut().ok_or("the viewport's WebGPU device is not started (start_gpu)")?;
+			let texture = renderer.color_texture(&list, frame.drawn).map_err(|e| e.0)?;
+			let t2 = perf_now();
+			let layer = cc_gpu::graph::overlays::layer(&list, frame.drawn.width, frame.drawn.height);
+			let t3 = perf_now();
+			STAGES.with(|s| -> Result<(), String> {
+				let mut s = s.borrow_mut();
+				let stage = s.iter_mut().find(|st| st.view == view).ok_or("the session has no stage canvas (attach_canvas)")?;
+				if stage.configured != Some((width, height)) {
+					let config = wgpu::SurfaceConfiguration {
+						usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+						format: stage.format,
+						color_space: Default::default(),
+						width,
+						height,
+						present_mode: wgpu::PresentMode::Fifo,
+						desired_maximum_frame_latency: 2,
+						alpha_mode: wgpu::CompositeAlphaMode::PreMultiplied,
+						view_formats: vec![],
+					};
+					stage.surface.configure(&renderer.gpu.device, &config);
+					stage.configured = Some((width, height));
+				}
+				let current = match stage.surface.get_current_texture() {
+					wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+					other => {
+						stage.configured = None;
+						return Err(format!("the stage canvas gave no texture ({})", match other {
+							wgpu::CurrentSurfaceTexture::Timeout => "timeout",
+							wgpu::CurrentSurfaceTexture::Occluded => "occluded",
+							wgpu::CurrentSurfaceTexture::Outdated => "outdated",
+							wgpu::CurrentSurfaceTexture::Lost => "lost",
+							_ => "refused",
+						}));
+					}
+				};
+				let target = current.texture.create_view(&Default::default());
+				let place = cc_gpu::present::Placement { window: [frame.x, frame.y, frame.shown.width, frame.shown.height], at: [x, y] };
+				PRESENTER.with(|p| {
+					let mut p = p.borrow_mut();
+					let presenter = p.get_or_insert_with(|| cc_gpu::present::Presenter::new(&renderer.gpu));
+					presenter.present(&renderer.gpu, &texture, (frame.drawn.width, frame.drawn.height), layer.as_ref(), place, &target, stage.format, (width, height))
+				})
+				.map_err(|e| e.0)?;
+				renderer.gpu.queue.present(current);
+				// the picture was drawn into the canvas: its texture serves the next frames again (kept.rs `give_back`)
+				cc_gpu::kept::give_back(&texture);
+				Ok(())
+			})?;
+			let t4 = perf_now();
+			TIMES.with(|t| *t.borrow_mut() = [t1 - t0, t2 - t1, t3 - t2, t4 - t3, t4 - t0]);
+			Ok(())
+		})
+		.map_err(err)?;
+	let skipped = RENDERER.with(|r| r.borrow().as_ref().map(|r| r.skipped.clone()).unwrap_or_default());
+	let info = Painted::info(&report, &skipped, frame.shown);
+	let text = info.to_json();
+	LAST.with(|l| *l.borrow_mut() = info);
+	Ok(text)
+}
+
+/// Diagnostic: the last frame's parts in ms. After `present`: list, draw, overlay layer, present, total; after
+/// `paint`: list, draw, read-back, of it the wait for the map, finish on the CPU.
+#[wasm_bindgen]
+pub fn paint_times() -> String {
+	TIMES.with(|t| Value::Arr(t.borrow().iter().map(|x| Value::Num(*x)).collect()).to_json())
+}
+
 /// Draws the session `view` with the WebGPU device and answers its picture: RGBA rows top first, of the size
 /// `last_paint()` names. The session's draw list, bound as natively (list.rs), drawn by the same cc-gpu draw loop.
+/// The read-back path: for the callers that need the pixels (the live stage draws with `present`).
 #[wasm_bindgen]
 pub async fn paint(view: String) -> Result<Vec<u8>, JsValue> {
 	let err = |e: String| JsValue::from_str(&e);
+	let t0 = perf_now();
 	let (list, report, frame) = crate::route::page_list(&view).map_err(err)?;
 	let target: Target = frame.drawn;
+	let t1 = perf_now();
 	// draw (synchronous), then let go of the renderer before awaiting the map
 	let (texture, device, queue, skipped) = RENDERER
 		.with(|r| -> Result<_, String> {
@@ -105,8 +239,14 @@ pub async fn paint(view: String) -> Result<Vec<u8>, JsValue> {
 			Ok((tex, renderer.gpu.device.clone(), renderer.gpu.queue.clone(), renderer.skipped.clone()))
 		})
 		.map_err(err)?;
-	let rgba = read_back(&texture, &device, &queue, target).await.map_err(err)?;
+	let t2 = perf_now();
+	let (rgba, wait) = read_back(&texture, &device, &queue, target).await.map_err(err)?;
+	// read: the texture serves the next frames again (kept.rs `give_back`)
+	cc_gpu::kept::give_back(&texture);
+	let t3 = perf_now();
 	let pixels = finish(&list, frame, rgba);
+	let t4 = perf_now();
+	TIMES.with(|t| *t.borrow_mut() = [t1 - t0, t2 - t1, t3 - t2, wait, t4 - t3]);
 	LAST.with(|l| *l.borrow_mut() = Painted::info(&report, &skipped, frame.shown));
 	Ok(pixels.rgba)
 }
@@ -119,7 +259,7 @@ pub fn last_paint() -> String {
 
 /// The rows of a colour texture the renderer drew (RGBA8, GL's row order), read back with the browser's asynchronous
 /// map: `target.height` rows of `target.width * 4` bytes.
-async fn read_back(texture: &wgpu::Texture, device: &wgpu::Device, queue: &wgpu::Queue, target: Target) -> Result<Vec<u8>, String> {
+async fn read_back(texture: &wgpu::Texture, device: &wgpu::Device, queue: &wgpu::Queue, target: Target) -> Result<(Vec<u8>, f64), String> {
 	let row = target.width * 4;
 	let padded = row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
 	let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some("viewport read-back"), size: (padded * target.height) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
@@ -139,7 +279,9 @@ async fn read_back(texture: &wgpu::Texture, device: &wgpu::Device, queue: &wgpu:
 			w.wake();
 		}
 	});
+	let waited = perf_now();
 	Mapped { state }.await.map_err(|e| format!("the viewport's read-back failed: {e}"))?;
+	let waited = perf_now() - waited;
 	let mut rgba = Vec::with_capacity((row * target.height) as usize);
 	{
 		let data = buf.slice(..).get_mapped_range().map_err(|e| format!("{e:?}"))?;
@@ -149,7 +291,7 @@ async fn read_back(texture: &wgpu::Texture, device: &wgpu::Device, queue: &wgpu:
 		}
 	}
 	buf.unmap();
-	Ok(rgba)
+	Ok((rgba, waited))
 }
 
 /// One picture of a project document (JSON text) with the WebGPU device, as cozykernel draws it natively (cc-cli
@@ -175,7 +317,7 @@ pub async fn picture(doc: String, picture: String) -> Result<Vec<u8>, JsValue> {
 			Ok((tex, renderer.gpu.device.clone(), renderer.gpu.queue.clone()))
 		})
 		.map_err(err)?;
-	let mut rgba = read_back(&texture, &device, &queue, target).await.map_err(err)?;
+	let (mut rgba, _) = read_back(&texture, &device, &queue, target).await.map_err(err)?;
 	cc_gpu::measure::flip_rows(&mut rgba, target.width, target.height);
 	let mut pixels = cc_gpu::frame::Pixels { width: target.width, height: target.height, rgba };
 	cc_gpu::graph::overlays::compose(&mut pixels, &list);
@@ -197,7 +339,7 @@ pub async fn viewer_paint(panel: u32, frame: u32, width: u32, height: u32) -> Re
 			Ok((tex, renderer.gpu.device.clone(), renderer.gpu.queue.clone()))
 		})
 		.map_err(err)?;
-	let mut rgba = read_back(&texture, &device, &queue, target).await.map_err(err)?;
+	let (mut rgba, _) = read_back(&texture, &device, &queue, target).await.map_err(err)?;
 	cc_gpu::measure::flip_rows(&mut rgba, target.width, target.height);
 	Ok(rgba)
 }
