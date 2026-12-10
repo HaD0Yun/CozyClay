@@ -63,3 +63,16 @@ mod edit_expect_tests;
 
 // ---- lane m3-page: the predicates of carried.js the page reads (studio-support-gap.js)
 pub mod carried;
+
+// ---- lane rest-core: body, grip-choice, object-keys, free-motion, follow, object-pose, mass, load, lenient (the compiler's
+// skeleton, pose state and Pose3; spec and scene as JSON values; the calls into the compile result through each
+// module's own trait)
+pub mod body;
+pub mod grip_choice;
+pub mod object_keys;
+pub mod follow;
+pub mod free_motion;
+pub mod object_pose;
+pub mod mass;
+pub mod load;
+pub mod lenient;

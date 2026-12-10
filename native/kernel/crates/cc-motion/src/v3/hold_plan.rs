@@ -195,3 +195,23 @@ mod tests {
 		assert!((s.iter().sum::<f64>() - 1.0).abs() < 0.2 && s[2] < 1.0 && s[2] > s[0]);
 	}
 }
+
+// ---- lane rest-core: polePlan, now that compiler/hold.js holdLandscape is Rust (object_keys.rs calls it)
+/// polePlan(sk, side, frames, frameAt): the holding elbow's planned pole per frame, f -> world direction, over `frames`
+/// (ascending and contiguous, the frames the keys lead). frame_at(f) -> (the plain pose of frame f, what the hand holds
+/// there).
+pub fn pole_plan(
+	sk: &crate::v3::compiler::skeleton::Skeleton,
+	side: &str,
+	frames: &[i64],
+	frame_at: &mut dyn FnMut(i64) -> Result<(std::rc::Rc<crate::v3::compiler::skeleton::State>, crate::v3::compiler::hold::Held), String>,
+) -> Result<std::collections::BTreeMap<i64, V>, String> {
+	let mut lands = Vec::with_capacity(frames.len());
+	for &f in frames {
+		let (s, held) = frame_at(f)?;
+		lands.push(crate::v3::compiler::hold::hold_landscape(sk, &s, side, &held));
+	}
+	let x0: Vec<f64> = lands.iter().map(|l| l.softmin()).collect();
+	let th = steady_path(&|i, t| lands[i].at(t).cost, &|i, t| lands[i].at(t).elbow, &x0, &|i, t| lands[i].at(t).pv, &pole_grid());
+	Ok(frames.iter().enumerate().map(|(i, &f)| (f, lands[i].at(th[i]).pv)).collect())
+}

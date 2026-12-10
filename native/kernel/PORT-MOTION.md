@@ -286,3 +286,22 @@ they read refs, and cc-motion now depends on cc-pose, which depends on cc-view).
 
 take-edit.js and take-baked.js (ported earlier in cc-pose) are bound in the page as the viewport module's `take.edit`
 and `take.baked` methods (`crates/cc-viewport/src/take.rs`, glue in `src/kernel/rig-kernel.js`).
+
+## Lane rest-core (round 024j): body, grip-choice, object-keys, free-motion, follow, object-pose, mass, load, lenient
+
+`crates/cc-motion/src/v3/`, one Rust file per JS module: body, grip_choice, object_keys, free_motion, follow,
+object_pose, mass, load, lenient; carried.rs gains carried.js's compose, relative, invert and carriedPose; hold_plan.rs
+gains polePlan.
+
+- Types: the compiler's (`v3/compiler`: Skeleton, State, Pose3, math, quat) for poses, spec and scene as
+  `cc_doc::Value`. lenient.rs sits on the edit lanes' types (`Lanes`, cc-pose's skeleton), as `Lanes` names it.
+- Calls into a compile result go through one trait per module: `object_keys::KeysHost` (the hold hook: frames solved
+  without and with the keys, time map, baked channels, seat.js seatOffset, socket-grip graspedBy, second-hand.js),
+  `object_pose::PoseOut` (out.ctx, frames, objectsAt, the hold hook, refs.js refPoint, resolveBone) and
+  `load::LoadOut` (PoseOut and the baked channels). free_motion.rs takes `FreeCtx` (spec, scene, time map, a
+  `Lanes` for settle.rs).
+- The JS's WeakMap caches are held by the caller: `FreeCache` (per spec and scene), `PoseCache` (per compile result);
+  the hold hook's own caches live in `HoldHook` and are cleared when the host's baked_id changes. body.rs caches the
+  fitted body per model (the JS per skeleton) and computes grid centres per call (the JS caches them per state).
+- compiler/pose-wasm.js has no module: it runs pose.js pose() on a WebAssembly build of the same bone edits, and
+  `compiler/pose.rs` pose() is that function. fix/self.js is `fix/self_.rs` (ported earlier).
