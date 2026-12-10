@@ -42,22 +42,6 @@ export * from "./stage-attach-frames.js";
 export { Character, PlaybackCharacter } from "./stage-characters.jsx";
 
 export {
-	ShotRig,
-	MoveRig,
-	FollowCamRig,
-	ShotLookApplier,
-	CameraGlide,
-	EditorCamSeed,
-	RenderLoopController,
-	ViewportLayoutInvalidator,
-} from "./stage-canvas-rigs.jsx";
-
-export {
-	MCP_CAPTURE_W,
-	MCP_CAPTURE_H,
-	CaptureRig,
-} from "./stage-capture.jsx";
-export {
 	TIMELINE_FPS,
 	DEFAULT_DURATION_S,
 	DEFAULT_PLAYBACK_SPEED,

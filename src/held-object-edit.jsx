@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { GIZMO_LAYER } from "./dualview.jsx";
+// the scene-object gizmo layer of the hidden rig (cc-view camera/dualview.rs GIZMO_LAYER)
+const GIZMO_LAYER = 5;
 import { drawnPose, editKindAt, hingedRootPose, keyObjectArgs, movedRootPose, rootTrackPose, tipTrail, trackedMoverOf, withPreview } from "./held-object-pose.js";
 
 /**

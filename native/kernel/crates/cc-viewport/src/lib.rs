@@ -41,3 +41,6 @@ pub mod r_close;
 pub mod r_visual;
 // Sculpt mode's part pick and part gizmo (lane sm-parts)
 pub mod sm_parts;
+// The stage's answers the JS stage modules gave the page: coplanar faces, effect state, pass names, device recovery,
+// the depth plate and the environment pictures (lane tr-stage)
+pub mod stage;

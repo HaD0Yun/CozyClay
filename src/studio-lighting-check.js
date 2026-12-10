@@ -8,7 +8,7 @@ import { StudioProtocolError } from "./studio-agent-protocol.js";
 import { entityWorldBounds } from "./studio-agent-commands.js";
 import { focalMmToFov } from "./shot.js";
 import { normalizeLighting } from "./stage-lighting.js";
-import { readyHdrMap } from "./stage-hdr-map.js";
+import { isBuiltinHdrId } from "./stage-hdr.js";
 import { stageScene } from "./stage-scene-ref.js";
 import { stageLightFacts, videoLuma } from "./stage-light-facts.js";
 import { canDrawLightingFrame, drawLightingFrame } from "./kernel/r-light.js";
@@ -149,7 +149,8 @@ export async function lightingChecks(ids, state, ports) {
 	const under = underFloor(measured);
 	return { coverage: "rendered-shot-frame", frame: state.frame, ...measured, ...(under ? { underFloor: under } : {}),
 		...(lights?.notDrawn ? { lightsNotDrawn: lights.notDrawn } : {}), ...(lights?.aimNotFound ? { aimNotFound: lights.aimNotFound } : {}), ...(lights?.error ? { lightsError: lights.error } : {}),
-		look: { preset, envLight, ao, ...(hdr ? { hdr, hdrLoaded: Boolean(readyHdrMap(hdr)), hdrRotation, hdrIntensity, hdrBackground } : {}) } };
+		// hdrLoaded: whether the drawn frame lights with that map (the kernel draws the built-in maps, cc-gpu pmrem.rs)
+		look: { preset, envLight, ao, ...(hdr ? { hdr, hdrLoaded: isBuiltinHdrId(hdr), hdrRotation, hdrIntensity, hdrBackground } : {}) } };
 }
 
 /** The camera a frame was drawn through, as the capture made it (stage-capture.jsx): a copy of the shot camera at the

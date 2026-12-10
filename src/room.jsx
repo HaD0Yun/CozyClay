@@ -4,7 +4,6 @@ import { stageLook } from "./stage-lighting.js";
 import { followSet } from "./stage-shadow-fit.js";
 // Patches three's PCF filter before any material compiles (16 taps past radius 1).
 import "./soft-shadows.js";
-export { StageAtmosphere } from "./stage-sky.jsx";
 
 /**
  * The blocking set: an open stage floor.

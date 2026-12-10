@@ -2,10 +2,9 @@
 // ambient, fill, exposure, shadow softness, environment light, ambient
 // occlusion) and the recipes that set them in one action. Pure data and arithmetic — no three.js or React — so the scene
 // document, the command layer, the tests and the agent sidecar can all load it.
-// The renderer reads it through stageLook() (room.jsx, stage-sky.jsx).
+// The renderer reads it through stageLook() (room.jsx); the kernel reads the same fields (crate cc-gpu stage_set.rs).
 import { elementByPath } from "./studio-elements.js";
 import { GRID_FOG, stageBackground } from "./grid-view.js";
-import { environmentSpec } from "./stage-environment.js";
 import { HDR_FIELDS, normalizeHdrFields } from "./stage-hdr.js";
 
 export const LIGHTING_PRESETS = Object.freeze(["studio", "day", "overcast", "golden", "dusk", "night", "interior", "stage"]);
@@ -129,7 +128,7 @@ export function stageLook({ lighting, keyLight, theme = "dark", grid = false }) 
 	const sky = themed ? stageBackground(theme) : l.sky;
 	const haze = hazeRange(l.fog), base = neutral ? GRID_FOG : themed ? { near: 18, far: 54 } : hazeRange(0);
 	const dim = key.intensity / 1.12, lift = Math.min(1, 0.35 + 0.65 * dim);
-	// The environment map takes over the hemisphere's share as envLight rises (stage-environment.js).
+	// The environment map (the kernel's, cc-gpu pmrem.rs environment_spec) takes over the hemisphere's share as envLight rises.
 	const skyLight = 0.9 * lift * l.ambient, hemiShare = Math.max(0, 1 - l.envLight);
 	return {
 		sky, skyTop: l.skyTop,
@@ -138,8 +137,8 @@ export function stageLook({ lighting, keyLight, theme = "dark", grid = false }) 
 		captureFog: l.fog > 0 ? haze : null,
 		hemi: { sky: neutral ? "#ffffff" : l.hemiSky, ground: neutral ? "#3a3d42" : lightTheme ? "#d6d8de" : l.hemiGround, intensity: skyLight * hemiShare },
 		// three's IBL irradiance is pi x the map, a hemisphere's is its colour x intensity: the 1/pi matches them.
-		env: environmentSpec(l, key, sky), envIntensity: (skyLight * l.envLight) / Math.PI,
-		// An HDR environment replaces that map once it has loaded (stage-sky.jsx): its light is
+		envIntensity: (skyLight * l.envLight) / Math.PI,
+		// An HDR environment replaces that map: its light is
 		// the file's radiance x hdrIntensity x envLight, its backdrop the file x hdrIntensity.
 		hdr: l.hdr ? { id: l.hdr, rotation: l.hdrRotation, intensity: l.hdrIntensity, background: l.hdrBackground, envIntensity: l.envLight * l.hdrIntensity } : null,
 		ao: l.ao,

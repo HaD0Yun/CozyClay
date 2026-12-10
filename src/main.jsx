@@ -15,7 +15,6 @@ import { StudioReadyMark } from "./studio-telemetry.js";
 import { listenForUnboundShortcuts } from "./shortcut-friction.js";
 import { fetchPlaygroundProject, isPlaygroundEmbed, playgroundSceneUrl, stashPlaygroundProject } from "./playground.js";
 import { installDomMutationGuard } from "./dom-mutation-guard.js";
-import { installLine2RaycastGuard } from "./line2-raycast-guard.js";
 
 window.addEventListener("pagehide", () => {
 	delete window.__cozyclay;
@@ -24,7 +23,6 @@ window.addEventListener("pagehide", () => {
 
 // Before the first render: a translator can rewrite text nodes at any time (#1046).
 installDomMutationGuard();
-installLine2RaycastGuard();
 registerPwa();
 void initAnalytics();
 listenForUnboundShortcuts();

@@ -15,7 +15,7 @@ import { verifyInstalledTake } from "./studio-agent-motion.js"; import { objectR
 import { shotGeometryFacts } from "./studio-geometry-facts.js"; import { boundsOnce } from "./bounds-once.js"; import { KIT_CATALOGUE } from "./kits/index.js";
 import { STUDIO_TOOL_FAMILIES, StudioProtocolError, validateReceipt, validateStudioCommand, validateStudioIdentity, refusalCode } from "./studio-agent-protocol.js";
 import { studioVisual, verifyLighting } from "./studio-motion-visual.js"; import { studioRelations, inViewIds } from "./studio-relations.js"; import { createChangeLog } from "./studio-change-log.js"; import { entitiesPage, documentArgs, documentFields } from "./studio-inspect-read.js";
-import { withEffectState } from "./effects/state.js"; import { hdrEnvironmentCatalogue } from "./stage-hdr-library.js"; import { sameJson, sameData } from "./same-json.js";
+import { withEffectState } from "./kernel/stage-kernel.js"; import { hdrEnvironmentCatalogue } from "./stage-hdr-library.js"; import { sameJson, sameData } from "./same-json.js";
 
 // App-owned adapter: the shared command modules remain the only
 // planners and validators. Ports below publish through the native editor stores.
@@ -368,7 +368,7 @@ export function createStudioAppBinding(ports) {
 			// Stable id order, so an offset cursor survives unrelated edits.
 			// The selection (studio-read-filter.js) narrows the same projection; a call without one answers as it always did.
 			const offset = args.cursor ? validateStudioCursor(args.cursor, c) : 0, limit = command.args.limit;
-			// An effect row also carries its particles at the playhead (src/effects/state.js).
+			// An effect row also carries its particles at the playhead (the viewport module: stage.rs `stage.effectState`).
 			// a capsule figure's row also answers its boxFacts, measured now (box-person-receipts.js)
 			return { ...head, ...entitiesPage({ rows: readRows(s), args: command.args, offset, limit, map: row => withFactsRow(withEffectState(row, s.view.frame, s.objects), s), cursorAt: at => studioEntityCursor(c, at), facts: readFacts(s, command.args), log: changeLog }) };
 		},

@@ -316,3 +316,23 @@ pub fn shot_subject_bodies(frame: f64, cast: &Cast, shots: &[Value], active: Opt
 	}
 	Some(all)
 }
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// stage-startup-defaults.js `editorFrameForSubject` (deleted with its last caller, lane tr-stage): the distance is
+	/// 3.5 m over the scale, clamped to 2.8 .. 4.8, the eye 0.62, 0.34 and 0.78 of it off a target 1.05 m up.
+	#[test]
+	fn editor_frame_as_the_js() {
+		let subject = Value::obj(vec![("x", Value::Num(2.0)), ("z", Value::Num(-1.0))]);
+		let close = |a: Vector3, b: [f64; 3]| (a.x - b[0]).abs() < 1e-12 && (a.y - b[1]).abs() < 1e-12 && (a.z - b[2]).abs() < 1e-12;
+		for (scale, d) in [(1.0, 3.5), (0.5, 4.8), (2.0, 2.8), (0.0, 3.5), (f64::NAN, 3.5)] {
+			let (target, position) = editor_frame_for_subject(Some((&subject, scale)));
+			assert!(close(target, [2.0, 1.05, -1.0]));
+			assert!(close(position, [2.0 + d * 0.62, 1.05 + d * 0.34, -1.0 + d * 0.78]), "scale {scale}: {position:?}");
+		}
+		let (target, position) = editor_frame_for_subject(None);
+		assert!(close(target, [0.0, 1.05, 0.0]) && close(position, [3.5 * 0.62, 1.05 + 3.5 * 0.34, 3.5 * 0.78]));
+	}
+}

@@ -275,6 +275,18 @@ pub fn document_effects(objects: &[Value], take: Take, frame: f64, opacity: f64,
 	effect_meshes_with(&drawn, opacity, own_depth)
 }
 
+/// [`document_effects`] with an attached emitter's world matrix at a frame (`live`: EffectsLayer's liveWorld, the
+/// caller's posed cast; cc-view scene/attach_history.rs), as the Studio's EffectsLayer evaluated them.
+pub fn document_effects_live<'a>(objects: &'a [Value], take: Take, frame: f64, opacity: f64, own_depth: Option<crate::passes::DepthRamp>, live: &'a dyn Fn(&str, f64) -> Option<[f64; 16]>) -> Fragment {
+	let (records, mut scene) = page_scene(objects, take);
+	if records.is_empty() {
+		return Fragment::default();
+	}
+	scene.live = Some(live);
+	let (_, drawn) = effects::evaluate_effects(&records, &scene, frame, None);
+	effect_meshes_with(&drawn, opacity, own_depth)
+}
+
 /// A capture's list (from_trace) with its effect meshes bound: from_trace draws an InstancedMesh as one item per
 /// instance (zero matrices) and drops the per-instance attributes; here each effect node's items become one item of
 /// [`quads`] with its own material (Program "effects/particles" or "effects/ribbons", the dump's base and uniforms:

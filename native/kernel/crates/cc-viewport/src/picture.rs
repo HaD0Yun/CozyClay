@@ -177,7 +177,11 @@ pub fn picture_draw_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result
 	// length, 24 fps, the cast's object tracks)
 	let objects = scene.get("objects").and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
 	let take = cc_gpu::effects::Take { frame_count: setup.frame_count as f64, fps: 24.0, tracks: Some(cc_gpu::effect_meshes::object_tracks_of(doc)) };
-	cc_gpu::effect_meshes::add_to(&mut list, cc_gpu::effect_meshes::document_effects(&objects, take, picture.frame as f64, 1.0, None));
+	// an attached emitter emits from its bone where the cast is posed at each particle's birth frame (attach_history.rs)
+	let history = cc_view::scene::attach_history::AttachHistory::new(&stage);
+	let now = picture.frame as f64;
+	let live = |id: &str, at: f64| cc_view::scene::attach_history::live_world(&history, &objects, now, id, at);
+	cc_gpu::effect_meshes::add_to(&mut list, cc_gpu::effect_meshes::document_effects_live(&objects, take, now, 1.0, None, &live));
 	// the canvas's tone curve: the Studio's Canvas keeps react-three-fiber's default, ACES Filmic (129 of 129 recorded
 	// captures drawn without the finish: three's constant 4); with the finish on, its pass draws in the look's own curve
 	list.look.tone_mapping = cc_gpu::frame::ToneMapping::AcesFilmic;

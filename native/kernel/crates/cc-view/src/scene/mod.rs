@@ -40,6 +40,7 @@ pub mod skin;
 pub mod figure;
 pub mod stable_items;
 pub mod stage_attach_frames;
+pub mod attach_history;
 pub mod stage_characters;
 pub mod world_scale;
 pub mod js;

@@ -17,7 +17,7 @@ export const HDR_MAX_PIXELS = 4096 * 4096;
 const HDR_TYPES = Object.freeze(["image/vnd.radiance", "image/x-exr", "image/png", "image/jpeg"]);
 
 /**
- * The maps the Studio draws itself (stage-hdr-builtins.js), so the agent has
+ * The maps the Studio draws itself (crate cc-gpu hdr.rs builtin_pixels), so the agent has
  * real environments without a file. `brightest` is the direction of the map's
  * brightest light at hdrRotation 0, as a world vector (y up, +z toward the
  * default camera); hdrRotation turns it about +y.
