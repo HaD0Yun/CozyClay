@@ -41,3 +41,5 @@ pub mod r_close;
 pub mod r_visual;
 // Sculpt mode's part pick and part gizmo (lane sm-parts)
 pub mod sm_parts;
+// The page's small readers beside the panels: part list, draft ghost, tour marks, trace plot, MP4 mux (lane tr-assets)
+pub mod tr_assets;

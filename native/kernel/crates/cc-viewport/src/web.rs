@@ -33,6 +33,8 @@ pub fn call(request: &str) -> String {
 			let params = req.get("params").cloned().unwrap_or(Value::Obj(Vec::new()));
 			let answer = if method == "view.launch" {
 				crate::overlays::launch(&params)
+			} else if crate::tr_assets::METHODS.contains(&method) {
+				crate::tr_assets::call(method, &params)
 			} else if crate::sm_picture::METHODS.contains(&method) {
 				crate::sm_picture::call(method, &params)
 			} else if crate::sm_parts::METHODS.contains(&method) {

@@ -90,3 +90,19 @@ export function takeKeyFrames(take) {
 	keyCache.set(take, keys);
 	return keys;
 }
+
+// The agent's draft ghost (cc-view page/draft_ghost.rs draws it; src/kernel/studio-kernel.js reads its state): whether
+// the viewer wants it (default on), a View menu setting like the ghosts above, never saved, never undone.
+let draftShown = true;
+const draftListeners = new Set();
+/** Whether the viewer wants the draft ghost (default on). */
+export const draftGhostShown = () => draftShown;
+export function setDraftGhostShown(value) {
+	const next = !!value;
+	if (next === draftShown) return draftShown;
+	draftShown = next;
+	for (const listener of [...draftListeners]) listener();
+	return draftShown;
+}
+const subscribeDraft = listener => { draftListeners.add(listener); return () => draftListeners.delete(listener); };
+export const useDraftGhostShown = () => useSyncExternalStore(subscribeDraft, draftGhostShown, draftGhostShown);

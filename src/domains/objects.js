@@ -42,7 +42,7 @@ import {
 	attachPlacementPatch,
 	placeSceneObject,
 } from "../app-stage.jsx";
-import { rememberAsset, assetRecord } from "../scene-asset-cache.js";
+import { rememberAsset, assetRecord } from "../kernel/sh-assets.js";
 import { importImageFile, assetAspect, openAssetDb, putAsset } from "../scene-assets.js"; import { noteImported } from "./project-telemetry.js";
 import { importMeshFile, compressedGlbReason, meshBoundsFromAsset, fitMeshBounds } from "../scene-mesh.js";
 import { cutOutBackground, maskAsset } from "../matte.js";
@@ -417,9 +417,8 @@ export function useObjects(appContext) {
 	};
 	domain.applyMatte = applyMatte;
 
-	/** Store a model record straight in the asset database. Mesh bytes never go
-	 * through `rememberAsset`: its texture cache would try to decode them as a
-	 * picture. */
+	/** Store a model record straight in the asset database (the kernel viewport reads its file from there when a
+	 * scene shows it, src/kernel/sh-assets.js). */
 	async function persistMeshAsset(asset) {
 		const db = await openAssetDb();
 		try {

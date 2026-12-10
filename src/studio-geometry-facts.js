@@ -80,7 +80,7 @@ export function bodyPoints(subject, state, ports, bounds) {
 /** How much the props hide the subject from the camera: { share (0..1 of its points hidden), hidden (share >= HIDDEN_SHARE),
  * by: [{ id, share }] in scene order }. The one answer the framing check (occludersOf) and the Relations rows
  * (studio-relations.js) both give. The subject is several points of its posed body (bodyPoints); a prop hides a point when
- * the sight line to it crosses the prop's solid (solid-shape.js: what the viewport draws), else its box, and each hidden
+ * the sight line to it crosses the prop's solid (kernel/solid-kernel.js: what the viewport draws), else its box, and each hidden
  * point counts for the prop nearest the camera on its sight line (feet behind both a wall and the steps beyond it are the
  * wall's). A prop on a route, or under a parent on one, is its drawn shape where the route has it on the frame
  * (contactBody with the state), not its box. The subject itself, props attached to it, hidden props and a box the camera stands

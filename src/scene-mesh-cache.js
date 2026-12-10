@@ -13,7 +13,7 @@ import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { getAsset, isMeshAssetId, isSupportedMeshType, openAssetDb } from "./scene-assets.js";
 import { decodeObjText } from "./scene-mesh.js";
 import { arrayBufferOf } from "./scene-fbx.js";
-import { forgetSolidModel, registerSolidModel } from "./solid-shape.js";
+import { forgetSolidModel, registerSolidModel } from "./kernel/solid-kernel.js";
 
 // three.js owns the bundled decoder URLs, including the Vite-emitted WASM.
 // Reuse one Draco worker pool for every imported asset.
@@ -25,7 +25,7 @@ export function createMeshSceneCache({
 	parseGlb = (bytes) => gltfLoader.parseAsync(arrayBufferOf(bytes), ""),
 	parseObj = (text) => new OBJLoader().parse(text),
 	parseFbx = (bytes) => new FBXLoader().parse(arrayBufferOf(bytes), ""),
-	// The kernel's drawn-shape measures read the same file (solid-shape.js): handed over once it parses here.
+	// The kernel's drawn-shape measures read the same file (kernel/solid-kernel.js): handed over once it parses here.
 	registerSolid = registerSolidModel,
 	forgetSolid = forgetSolidModel,
 } = {}) {

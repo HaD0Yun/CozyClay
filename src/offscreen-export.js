@@ -1,4 +1,25 @@
-import { muxMP4 } from "./mp4-muxer.js";
+// The page's video export: the browser's WebCodecs H.264 encoder takes the frames in order (a browser library, so it
+// stays here); the MP4 file is written by the kernel (crate cc-gpu mp4.rs through src/kernel/studio-kernel.js).
+import { muxMp4 } from "./kernel/studio-kernel.js";
+
+/** Bytes of a WebCodecs BufferSource (an ArrayBuffer or a view of one), or null. */
+function bytesOf(source) {
+	if (!source) return null;
+	if (source instanceof ArrayBuffer) return new Uint8Array(source);
+	if (ArrayBuffer.isView(source)) return new Uint8Array(source.buffer, source.byteOffset, source.byteLength);
+	return null;
+}
+
+/** JS muxMP4's checks before the kernel writes the file: the same refusals, the same words. */
+function muxChecked({ chunks, codec, decoderConfig, width, height, signal }) {
+	if (!Array.isArray(chunks) || chunks.length < 1) throw new RangeError("MP4 needs at least one encoded frame");
+	if (!decoderConfig || typeof decoderConfig !== "object") throw new TypeError("MP4 needs a decoder config");
+	if (!codec.startsWith("avc1")) throw new RangeError(`unsupported MP4 video codec: ${codec}`);
+	if (!decoderConfig.description) throw new Error("H.264 MP4 needs the encoder's AVC decoder configuration");
+	signal?.throwIfAborted?.();
+	const bytes = muxMp4({ chunks, codec, description: bytesOf(decoderConfig.description), width: decoderConfig.codedWidth ?? width, height: decoderConfig.codedHeight ?? height });
+	return new Blob([bytes], { type: "video/mp4" });
+}
 
 const CODECS = Object.freeze([
 	Object.freeze({ codec: "avc1.640032", avc: Object.freeze({ format: "avc" }) }),
@@ -214,7 +235,7 @@ export async function exportOffscreenVideo({
 		// Mux finalization cannot be interrupted internally; disclose that stage
 		// and wait for it to settle before releasing the shared export lock.
 		onPhase?.({ phase: "finalizing", stage: "mux", cancellable: false });
-		const blob = await muxMP4({
+		const blob = muxChecked({
 			chunks,
 			codec: config.codec,
 			decoderConfig: decoderConfig ?? {
@@ -222,6 +243,8 @@ export async function exportOffscreenVideo({
 				codedWidth: width,
 				codedHeight: height,
 			},
+			width,
+			height,
 			signal,
 		});
 		if (signal?.aborted) throw abortError();

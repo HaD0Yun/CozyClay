@@ -89,3 +89,23 @@ the 87 recorded cases (all parts).
 cargo run -j 2 --release -p cc-viewport --example session-replay -- <cases> <js-a> <out> [<only prefix>]
 node tools/oracle/screen/compare.mjs <js-a> <out> --part camera|selection|doc
 ```
+
+## Lane tr-assets: the page's small readers in the viewport module
+
+`crates/cc-viewport/src/tr_assets.rs` answers, through the module's `call`:
+
+- `studio.sculptPartTree` {recipe}: Sculpt mode's part list (was `src/sculpt-pick.js`; `cc-view handles/sculpt_pick.rs`).
+- `studio.draftGhost` {draft, now}: the draft ghost's state and constants (was `src/draft-ghost.js`;
+  `cc-view page/draft_ghost.rs`). The viewer's switch is in `src/view-ghosts.js`, the label in `src/qa-label.js`.
+- `studio.cubeCorners` {objects} and `studio.screenRect` {world, projection, pane, points}: the tour's marks
+  (`src/tour-object-cue.jsx`, `src/tour-screen.js`; `cc-view page/tour_screen.rs`).
+
+and two byte doors: `trace_rgba(request)` (verify_result's trace plot, `cc-view page/trace_plot.rs`) and
+`mux_mp4(meta, data, description)` (the export's MP4 file, `cc-gpu mp4.rs`, was `src/mp4-muxer.js` over an outside
+package). The page reaches them through `src/kernel/studio-kernel.js`. `src/solid-shape.js` (already a binding of
+`measure.solid*`) is `src/kernel/solid-kernel.js`; the asset store's record reads and writes the panels make are
+`src/kernel/sh-assets.js` (`assetRecord`, `rememberAsset`, `forgetAsset`), whose feeder also hands a model file to the
+solid measures.
+
+Tests: `cargo test -p cc-gpu --lib mp4`, `-p cc-view --lib page::tour_screen page::trace_plot`, `-p cc-viewport --lib
+tr_assets`.

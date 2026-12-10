@@ -9,8 +9,8 @@
 //
 // The kernel makes and asks the shapes (native/kernel crate cc-measure page_solid.rs, through the viewport module's
 // `measure.solidModel`, `measure.solidOf` and `measure.solidAsk`; model files are read by crate cc-shape
-// model_import.rs). This file only hands records, boxes, points and model files over.
-import { loadViewWasm } from "./kernel/view-wasm.js";
+// model_import.rs). This file only hands records, boxes, points and model files over (it was src/solid-shape.js).
+import { loadViewWasm } from "./view-wasm.js";
 
 /** The word every kernel answer of a solid carries: the solid was made by the kernel. */
 export const SOLID_SIGN = "kernel-solid-cc-measure";

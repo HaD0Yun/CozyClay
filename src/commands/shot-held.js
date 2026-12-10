@@ -10,7 +10,7 @@ import { shotAtFrame, travelSpan } from "../kernel/bind/camera.js";
 import { sampleContactSheetFrames } from "../studio-contact-sheet.js";
 import { FRAMING_ANGLES, FRAMING_FRACTIONS, FRAMING_LEVELS } from "../studio-agent-commands.js";
 import { focalMmToFov } from "../shot.js";
-import { solidsOf } from "../solid-shape.js";
+import { solidsOf } from "../kernel/solid-kernel.js";
 import { fail } from "./shared.js";
 
 const SAMPLES = 24, FPS = 24;

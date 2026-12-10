@@ -152,3 +152,5 @@ impl Gpu {
 		out
 	}
 }
+// lane tr-assets: the page export's MP4 muxer (src/mp4-muxer.js)
+pub mod mp4;

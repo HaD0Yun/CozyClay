@@ -2,7 +2,7 @@
 // The final picture and video drawn by the kernel's renderer in the page: the viewport module's export entry points
 // (crate cc-viewport, export.rs) draw each frame of the page's project document through the picture chain (the same
 // list the kernel's video draws: picture.rs, with the text cards' lettering) on the page's WebGPU device, and read it
-// back. offscreen-export.js stays the page's encoder (WebCodecs and the MP4 muxer): it takes the frames in order.
+// back. offscreen-export.js stays the page's encoder (WebCodecs; the MP4 file is the kernel's, cc-gpu mp4.rs): it takes the frames in order.
 // installs `globalThis.__cozyclayKernelExport` (and `appContext.kernelExport`) for the QA hooks; App.jsx's export menu
 // (runShotExport under the page switch) opens its documents here. The sculpt and made card pictures (thumb.rs, drawn
 // from export.rs's thumb lists) are `renderSculptThumb` / `renderMadeThumb`, which App.jsx hands to the shelves.
@@ -12,6 +12,9 @@ import { physicsOverlaySettings } from "../../physics-overlay-settings.js";
 export const SIGN = "kernel-export-cc-gpu";
 
 import { launchValues } from "./launch.js";
+// the page's encoder (WebCodecs, a browser library) for App.jsx's export menu and exportVideo below
+import { exportOffscreenVideo } from "../../offscreen-export.js";
+export { exportOffscreenVideo };
 import * as viewportModule from "../viewport/cc_viewport.js";
 
 const WASM = new URL("../viewport/cc_viewport_bg.wasm", import.meta.url);
@@ -99,7 +102,6 @@ export async function exportVideo({ document = null, startFrame, endFrame, fps, 
 	try {
 		// the kernel's normalizeFrameRange (capture.rs): the same words when refused
 		const range = held.range(startFrame, endFrame);
-		const { exportOffscreenVideo } = await import("../../offscreen-export.js");
 		const capture = async (frame) => (await held.frame(frame, { view, shotId, width, height, toon, glRows: true })).rgba;
 		return await exportOffscreenVideo({ ...rest, startFrame: range.startFrame, endFrame: range.endFrame, fps, width, height, capture });
 	} finally {

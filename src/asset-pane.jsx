@@ -6,7 +6,7 @@ import { OBJECT_LIBRARY } from "./scene-objects.js";
 import { displayObjectLabel } from "./object-catalog.jsx";
 import { assetAspect, isImageAssetId, isMeshAssetId, isSupportedMeshType } from "./scene-assets.js";
 import { assetKind, formatAssetBytes } from "./asset-shelf.js";
-import { assetRecord } from "./scene-asset-cache.js";
+import { assetRecord } from "./kernel/sh-assets.js";
 import ResourceStatus from "./resource-status.jsx";
 import { ContentTile, grabProps } from "./content-tile.jsx";
 import SculptShelf from "./sculpt-shelf-tiles.jsx"; import { AllFolders } from "./asset-all-grid.jsx"; import MadeShelfTiles from "./made-shelf-tiles.jsx";
