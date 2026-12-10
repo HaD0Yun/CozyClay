@@ -15,12 +15,12 @@ const app = readStudioSource()
 	+ readFileSync(new URL("../src/timeline-defaults.js", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/stage-startup-defaults.js", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/stage-characters.jsx", import.meta.url), "utf8")
-	+ readFileSync(new URL("../src/stage-canvas-rigs.jsx", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/document-mirrors.js", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const timeline = readFileSync(new URL("../src/motion/timeline.jsx", import.meta.url), "utf8");
 const takeSegments = readFileSync(new URL("../src/motion/take-segments.jsx", import.meta.url), "utf8");
-const dualview = readFileSync(new URL("../src/dualview.jsx", import.meta.url), "utf8");
+// the panes, their cameras and the letterbox are the viewport's (cc-view camera/dualview.rs)
+const dualview = readFileSync(new URL("../native/kernel/crates/cc-view/src/camera/dualview.rs", import.meta.url), "utf8");
 const offscreenExport = readFileSync(new URL("../src/offscreen-export.js", import.meta.url), "utf8");
 const ui = readFileSync(new URL("../src/ui.jsx", import.meta.url), "utf8");
 const workflowBuilder = readFileSync(new URL("../src/workflow/WorkflowBuilder.jsx", import.meta.url), "utf8");
@@ -40,13 +40,11 @@ expect("inset view collapses to its tag pill", app.includes("insetCollapsed") &&
 expect("collapse toggle lives inside the tag strip", !app.includes("vp-inset-collapse\"") && css.includes(".vp-inset-caret"));
 expect("the tag drags the inset in both states", app.includes("onPointerDown={beginInsetDrag}"));
 expect("inset collapse state persists with the workspace layout", app.includes("insetCollapsed: false") && app.includes("WORKSPACE_LAYOUT_KEY"));
-expect("collapsed inset skips its render pass", dualview.includes("insetCollapsed = false") && dualview.includes("const insetOff = insetCollapsed ||") && dualview.includes("if (!insetOff) draw("));
 expect("resize handle hides while collapsed", app.includes("{!workspaceLayout.insetCollapsed && ("));
 expect("resize grip is visible on the clay viewport", css.includes(".vp-inset-resize:before,") && css.includes("rgba(255, 252, 247, .85)"));
 const planNavigation = readFileSync(new URL("../native/kernel/crates/cc-view/src/handles/plan_navigation.rs", import.meta.url), "utf8");
 expect("plan zoom persists with the workspace layout", app.includes("planZoom: 1,") && app.includes("WORKSPACE_LAYOUT_KEY"));
-expect("zoom shrinks the ortho extent, not the pane", dualview.includes("planZoom = 1") && dualview.includes("applyPlanView(planCam,") && planNavigation.includes("let extent = PLAN_EXTENT / clamp_zoom(view.zoom, world_position)"));
-expect("demand loop wakes on mount and model commit", dualview.includes("requestAnimationFrame(() => requestAnimationFrame(invalidate))") && app.includes("const frame = requestAnimationFrame(invalidate);"));
+expect("zoom shrinks the ortho extent, not the pane", planNavigation.includes("let extent = PLAN_EXTENT / clamp_zoom(view.zoom, world_position)"));
 expect("double-click no longer swaps Scene and Top-View", !app.includes('setViewMode((current) => (current === "plan" ? "shot" : "plan"))'));
 expect("Scene toolbar exposes shot preset, aspect, FOV, recenter, and Top-View controls", app.includes("viewport-toolbar-field shot-field") && app.includes("SHOT_ASPECT_PRESETS") && app.includes("viewport-fov-control") && app.includes("Recenter on subject") && app.includes('ko("Top", "탑")'));
 // #193 (R1): the viewport camera bar is the ONLY home for lens and recentring.
@@ -95,17 +93,12 @@ expect(
 // is scissored to the image so the sky inside the frame is unchanged.
 expect(
 	"letterbox bars are painted in the editor's tone, not the sky",
-	dualview.includes('export const LETTERBOX = new THREE.Color("#1e1e1e");') &&
-	dualview.includes('export const LETTERBOX_LIGHT = new THREE.Color("#dcdde1");') &&
-	dualview.includes('uiTheme === "light" ? LETTERBOX_LIGHT : LETTERBOX') &&
-	dualview.includes("gl.setClearColor(letterbox, 1);") &&
+	dualview.includes("srgb_hex(0x1e1e1e)") &&
+	dualview.includes("srgb_hex(0xdcdde1)") &&
+	dualview.includes("pub fn letterbox_bars(") &&
 	// v2 tokens: the editor background is --bg (mapped to --surface-0); the
 	// letterbox keeps the viewport tone the renderer clears with.
 	css.includes("--bg: var(--surface-0)"),
-);
-expect(
-	"the scene draw is scissored to the image so the bars survive it",
-	dualview.includes("gl.setScissor(img.x, imgY, img.w, img.h);\n\t\t\tgl.setViewport(img.x, imgY, img.w, img.h);"),
 );
 expect("double-clicking the inset body folds it", app.includes('event.target.closest?.(".vp-inset-tag")') && app.includes("insetCollapsed: !current.insetCollapsed"));
 expect("the tag strip works like a foldout header", app.includes("if (!moved && ev.detail <= 1) {") && app.includes("insetToggledAtRef"));

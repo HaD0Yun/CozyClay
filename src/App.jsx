@@ -66,7 +66,6 @@ import { drawPlanDiagram } from "./plan-diagram.js"; import { planZoomLabel } fr
 import { placementAt } from "./kernel/camera-kernel.js";
 import { autoColorHex, loadAutoColor } from "./auto-color.js";
 import { readStoredGridView, writeStoredGridView } from "./grid-view.js";
-import { FinishSetting, useToonLook } from "./stage-finish-view.jsx";
 import { useUiTheme } from "./theme.js";
 
 import { createDocumentMirrors } from "./document-mirrors.js";
@@ -158,7 +157,8 @@ import {
 	Toast,
 } from "./ui.jsx";
 import { useRenderActivity } from "./use-render-activity.js";
-import { ContextLossGuard, GlRecoveryNotice, useGlRecovery } from "./gl-context-recovery.jsx";
+import { GlRecoveryNotice, useGlRecovery } from "./gl-context-recovery.jsx";
+import { refreshHdrLibrary } from "./stage-hdr-library.js";
 
 import {
 	CUSTOM_MOVE,
@@ -184,7 +184,6 @@ import { buildShotPrompt } from "./shot-prompt.js";
 import { keyframePackEntries, keyframePackName } from "./keyframe-pack.js"; import { aiReferenceHostPrompt, openAiReferenceDialog } from "./ai-reference-export.js"; import { createBlurmoveDecorator } from "./blurmove-ref.js"; import AiReferenceDialog from "./ai-reference-dialog.jsx";
 import { buildZip } from "./zip-store.js";
 import { composeStoryboard } from "./storyboard.js";
-import { passFileName } from "./render-passes.js";
 import { captureMcpFrame as captureKernelFrame, framingCamera, openCapture, rowsToPng, sessionShotCamera, withCapture } from "./kernel/capture-kernel.js";
 import { drawPoseImage } from "./kernel/r-pose.js";
 import { pageDocument } from "./kernel/bind/export.js";
@@ -193,7 +192,9 @@ import { renderVisualTile } from "./kernel/r-visual.js";
 import { runPoseBus } from "./kernel/pose-bus.js";
 // the shot camera's near plane (the depth ramp starts there)
 const SHOT_CAMERA_NEAR = 0.1;
-import { DEPTH_SOFTEN_PX, PLATE_PASS, createDepthSoftener, depthRangeOverFrames, depthStill, surveyedDepthPlate } from "./depth-plate.js";
+/** The toon look setting's key in the browser's storage. */
+const TOON_LOOK_KEY = "cozyclay.toon-look.v1";
+import { PLATE_PASS, depthRangeOverFrames, depthSoftener, depthStill, passFileName, surveyedDepthPlate } from "./kernel/stage-kernel.js";
 import { ObjectCarrier, SetProps } from "./props.jsx";
 import { WORLD } from "./world-scale.js";
 import { isSlab, SLAB_LOOK } from "./scene-form.js";
@@ -210,12 +211,10 @@ import {
 import { FIGURE, bodyScale, lookBody } from "./lowvis/studio/figure.js";
 import { TRACK_RIG } from "./kernel/lowvis-kernel.js";
 import { LOWVIS_ID, installClip } from "./lowvis/studio/install.js";
-import { attachFrameAt } from "./effects/attach-history.js";
 import { clipFrame, loadLowvisClip } from "./lowvis/studio/clip-load.js";
 import { usePlaybackSubjectPosition } from "./motion/playback-subject.js";
 import { studioBusy } from "./studio-busy.js";
 import { installBoxPersonProbe } from "./box-person-probe.js"; import { measureKernel } from "./kernel/measure-kernel.js"; import { kernelLinkEvent, kernelLinkHandlers, loadBoxKernel } from "./kernel/kernel-link.js";
-import { playbackSceneWithTrack } from "./stage-gizmo.js";
 import { DEFAULT_CAMERA_POSITION, DEFAULT_DURATION_S, GIZMO_HOTKEYS, OBJECT_DELETE_UNDO_MS, RIG_HIERARCHY_FOCUS, SHOT_ASPECT_PRESETS, TIMELINE_FPS, WORKSPACE_LAYOUT_KEY, attachFrameMatrix, PlaybackCharacter, defaultCharacterColour, defaultCharacterTint, loadSceneStartup, loadWorkspaceLayout, moveSequenceSlateKo, slateLineKo, useStageFilesDrop } from "./app-stage.jsx";
 
 /**
@@ -462,8 +461,20 @@ export default function App() {
 	useEffect(() => {
 		writeStoredGridView(globalThis.localStorage, gridView);
 	}, [gridView]);
-	// The toon look (stage-finish-view.jsx): a viewer preference like the grid; viewport, captures and exports follow it.
-	const [toonLook, setToonLook] = useToonLook();
+	// The toon look: a viewer preference like the grid, remembered per browser and on by default; the viewport,
+	// captures, exports and the agent's pictures follow it (the kernel's finish, cc-gpu finish.rs).
+	const [toonLook, setToonLook] = useState(() => { try { return globalThis.localStorage?.getItem(TOON_LOOK_KEY) !== "0"; } catch { return true; } });
+	useEffect(() => { try { globalThis.localStorage?.setItem(TOON_LOOK_KEY, toonLook ? "1" : "0"); } catch { /* private window: the setting lasts this page only */ } }, [toonLook]);
+	// QA hook: window.__cozyFinish(name), "toon", "plain" or "off" (cc-gpu finish.rs `finish_look`): a named look turns
+	// the setting on (a box project draws in the plain look whatever the setting says), "off" turns it off.
+	useEffect(() => {
+		window.__cozyFinish = (name) => {
+			const on = name === "toon" || name === "plain";
+			setToonLook(on);
+			return { on: on ? name : null, looks: ["toon", "plain"] };
+		};
+		return () => { delete window.__cozyFinish; };
+	}, []);
 
 	const [, setCamGlide] = useState(null);
 	const filmback = useMemo(
@@ -1658,7 +1669,11 @@ export default function App() {
 		window.addEventListener(PWA_UPDATE_EVENT, onUpdate);
 		return () => window.removeEventListener(PWA_UPDATE_EVENT, onUpdate);
 	}, []);
+	// the stored environment files the catalogue lists (inspect_studio's environments), read once the page is open
+	useEffect(() => { void refreshHdrLibrary(); }, []);
 	const glRecovery = useGlRecovery();
+	const glRecoveryRef = useRef(null);
+	glRecoveryRef.current = glRecovery.machine;
 	// The kernel viewport draws with WebGPU: no WebGL probe (it would open a GL context).
 	const webGlAvailable = true;
 
@@ -1870,10 +1885,6 @@ export default function App() {
 	// prop value, so a fresh rig map never re-renders the set.
 	const attachFrameRef = useRef(null);
 	attachFrameRef.current = (characterId, bone, out) => attachFrameMatrix(rigs[characterId] ?? null, bone, out);
-	// the same frame at another timeline frame, from the character's take: where an attached emitter's particles were born
-	const attachFrameAtRef = useRef(null);
-	attachFrameAtRef.current = (characterId, bone, frame, now, out) => attachFrameAt({ rig: rigs[characterId] ?? null, take: appContext.storeDomain("motion")?.motionFor?.(characterId) ?? null,
-		model: appContext.live.characters.find((entry) => entry.id === characterId)?.model, bone, frame, now, out });
 	// The recorder renders through gl.render() directly, which never runs the
 	// r3f frame loop — so it asks the set for one placement pass itself, right
 	// after it has written that frame's bones.
@@ -2351,6 +2362,7 @@ export default function App() {
 			appContext, host: kernelHostRef.current,
 			select: (id) => kernelSelectRef.current?.(id),
 			layout: () => kernelLayoutRef.current,
+			recovery: () => glRecoveryRef.current,
 		})).then(started => { if (gone) started(); else stop = started; },
 			error => console.warn("The viewport's kernel session did not start.", error)), 0);
 		return () => { gone = true; clearTimeout(timer); stop?.(); };
@@ -2778,7 +2790,7 @@ export default function App() {
 		// project document (src/kernel/bind/export.js, src/kernel/capture-kernel.js)
 		if (!passKind) return runKernelShotExport({ startFrame, endFrame: resolvedEndFrame, download, fileName, decorate, output }, job);
 		const held = await openCapture(await captureDocument(job));
-		let result;
+		let result, plate = null;
 		try {
 			// a frame's pass as the export draws it (exportFrameRequest); a frame the kernel cannot draw fails as a render failure
 			const pass = async (frame, kind, options = {}) => {
@@ -2787,9 +2799,9 @@ export default function App() {
 			};
 			// "log" (the default) is the plate made at full precision (the kernel reads half floats back); the other curves are
 			// drawn straight into 8 bits.
-			const plate = passKind === "depth" && depthCurve === "log" ? await surveyedDepthPlate(output, startFrame, resolvedEndFrame, ...depthPrePass(job, pass, startFrame, resolvedEndFrame, PLATE_PASS)) : null;
+			plate = passKind === "depth" && depthCurve === "log" ? await surveyedDepthPlate(output, startFrame, resolvedEndFrame, ...depthPrePass(job, pass, startFrame, resolvedEndFrame, PLATE_PASS)) : null;
 			if (passKind === "depth" && !plate && !depthRange && resolvedEndFrame > startFrame) depthRange = await depthRangeOverFrames(startFrame, resolvedEndFrame, SHOT_CAMERA_NEAR, depthCurve, ...depthPrePass(job, pass, startFrame, resolvedEndFrame, { depthCurve }));
-			const soften = passKind === "depth" && !plate ? createDepthSoftener(output.width, output.height, DEPTH_SOFTEN_PX * output.height / 1080) : null;
+			const soften = passKind === "depth" && !plate ? await depthSoftener(output.width, output.height) : null;
 			result = await exportOffscreenVideo({
 				startFrame, endFrame: resolvedEndFrame, fps: TIMELINE_FPS,
 				width: output.width, height: output.height,
@@ -2802,6 +2814,7 @@ export default function App() {
 				onPhase: ({ phase, stage, cancellable }) => updateExportStatus(job, phase, { stage, cancellable }),
 			});
 		} finally {
+			plate?.close();
 			held.close();
 		}
 		job.controller.signal.throwIfAborted();
@@ -3137,7 +3150,7 @@ export default function App() {
 		let handedOff = 0;
 		try {
 			const dataUrls = await renderPassDataUrls();
-			for (const kind of ["depth", "normal"]) { await saveExport(dataUrls[kind], passFileName(kind)); handedOff += 1; }
+			for (const kind of ["depth", "normal"]) { await saveExport(dataUrls[kind], await passFileName(kind)); handedOff += 1; }
 			setToast(ko("Depth and normal passes exported", "뎁스와 노멀 패스를 내보냈어요"));
 			attempt.succeed(); trackFeature("export_render_pass");
 		} catch (error) {
@@ -3149,7 +3162,7 @@ export default function App() {
 	// data URLs. The rig draws through that same camera for the RGB plate, so
 	// the three images register pixel for pixel.
 	async function renderPassDataUrls(kinds = ["depth", "normal"]) {
-		for (const kind of kinds) passFileName(kind);
+		for (const kind of kinds) await passFileName(kind);
 		const camera = sessionShotCamera(WORLD.cameraFar);
 		if (!camera) throw new Error(ko("The shot renderer is not ready", "샷 렌더러가 아직 준비되지 않았어요"));
 		const still = { frame: tlFrameRef.current, camera, width: shotOutput.width, height: shotOutput.height, toon: toonLook };
@@ -3519,7 +3532,8 @@ export default function App() {
 	const cameraAnchorTrack = cameraSubjects.track;
 	const followTrack = useShotCameraTracks({ shots, fps: tlFps, filmback, fovDeg, characters, objects: sceneObjects, frameCount: tlFrameCount, activeId: activeChar.id, motion, subjects: cameraSubjects });
 
-	const playbackScene = useMemo(() => playbackSceneWithTrack(playbackSceneBase, subjectTrack, followTrack, cameraAnchorTrack), [playbackSceneBase, subjectTrack, followTrack, cameraAnchorTrack]);
+	// the playback scene: the base scene with the subject, follow and camera anchor tracks
+	const playbackScene = useMemo(() => ({ ...playbackSceneBase, subjectTrack, cameraTrack: followTrack, ...(cameraAnchorTrack ? { cameraAnchorTrack } : {}) }), [playbackSceneBase, subjectTrack, followTrack, cameraAnchorTrack]);
 	// A rail shot's camera as this render shows it (its aim take left out), with the head its track was built with:
 	// turning the camera by hand measures the new head against exactly this pair.
 	const railCameraAt = (shotId, frame) => {
@@ -4209,15 +4223,9 @@ export default function App() {
 									frameloop="demand"
 									dpr={1}
 									gl={{ preserveDrawingBuffer: true, antialias: true }}
-									// A restored context remounts the rig on a fresh renderer (gl-context-recovery.jsx).
-									key={glRecovery.epoch}
 									// the viewport canvas is the one marked with its engine (src/kernel/view-page.js): the rig's is not it
 									onCreated={({ gl }) => gl.domElement.removeAttribute("data-engine")}
 								>
-									<ContextLossGuard recovery={glRecovery} />
-									{/* Sky, fog and exposure of the stage look (stage-sky.jsx), for every capture. */}
-									<threeRig.StageAtmosphere lighting={lighting} keyLight={keyLight} theme={uiTheme} grid={gridView} />
-									<FinishSetting on={toonLook} onChange={setToonLook} plain={scenesDomain.metadata?.().form === "box"} />
 									<threeRig.StageLights keyLight={keyLight} lighting={lighting} neutral={gridView} light={uiTheme === "light"} />
 									{/* the grid view's floor is editor furniture, which no capture draws */}
 									{!gridView && floor && <threeRig.Room light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} />}
@@ -4228,7 +4236,6 @@ export default function App() {
 										frameRef={propFrameRef}
 										take={{ frameCount: tlFrameCount, fps: tlFps, objectTracks }}
 										attachFrameRef={attachFrameRef}
-										attachFrameAtRef={attachFrameAtRef}
 										cast={characters}
 										syncRef={propSyncRef}
 										worldRef={propWorldRef}

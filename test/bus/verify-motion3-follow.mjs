@@ -16,7 +16,6 @@ import { refPoint } from "../../src/motion3/refs.js";
 import { carried } from "../../src/motion3/compiler/limbs.js";
 import { keyObject } from "../../src/motion3/key-edit.js";
 import { sceneObjectTravelMatrixAt } from "../../src/kernel/camera-kernel.js";
-import { evaluateEffects } from "../../src/effects/simulate.js";
 import { normalizeEffect } from "../../src/effects/effect-record.js";
 import { buildKit } from "../../src/kernel/doc-store.js";
 
@@ -91,19 +90,7 @@ const tracks = objectTracksOf({ motionFor: () => take }, [{ id: "c" }]), tk = { 
 const at = (id, f) => { const e = sceneObjectTravelMatrixAt(lookup, id, f, tk).elements; return [e[12], e[13], e[14]]; };
 const lidOff = Math.max(...[20, 40, 60].map(f => dist(at("lid", f), refPoint(r.out, f, "joint:RightHand"))));
 expect("the renderer draws the record on the track, and a part of a following group rides its root", dist(at("puff", 45), refPoint(r.out, 45, "landmark:mouth")) < 1e-5 && lidOff < 1e-5, `${lidOff}`);
-const births = (records, frame) => {
-	const rows = [];
-	evaluateEffects(records, { lookup: new Map(records.map(o => [o.id, o])), take: tk, hidden: new Set() }, frame, { particle: p => rows.push({ s: p.s, u: p.u, b: [p.bx, p.by, p.bz] }) });
-	return rows;
-};
-const mouthAt = (s, u) => { const a = refPoint(r.out, s, "landmark:mouth"), b = refPoint(r.out, Math.max(0, s - 1), "landmark:mouth"); return a.map((v, i) => v + (b[i] - v) * u); };
-const offMouth = rows => Math.max(0, ...rows.map(p => dist(p.b, mouthAt(p.s, p.u))));
-const exact = RECORDS.map(o => (o.id === "puff" ? { ...o, effect: normalizeEffect({ preset: "exhale", area: { x: 0, y: 0, z: 0 } }) } : o));
-const sampled = [36, 48, 60, 72].map(f => births(exact, f)), real = [36, 48, 60, 72].map(f => births(RECORDS, f));
-const firstS = Math.min(...sampled.flat().map(p => p.s)), lastS = Math.max(...sampled.flat().map(p => p.s));
-console.log(`  exhale births: ${sampled.flat().length} particles born f${firstS}..f${lastS}, ${(offMouth(sampled.flat()) * 1000).toFixed(3)} mm from the mouth at their birth (preset area: ${(offMouth(real.flat()) * 1000).toFixed(1)} mm)`);
-expect("an exhale emitter that follows the mouth births every puff at the mouth at its birth frame (<= 0.01 mm; the preset's 1 cm birth area: <= 7.1 mm), only while shown",
-	sampled.flat().length > 100 && offMouth(sampled.flat()) < 1e-5 && offMouth(real.flat()) <= 0.0071 && firstS >= 30 && lastS <= 69, `${offMouth(sampled.flat())} ${offMouth(real.flat())} f${firstS}..f${lastS}`);
+// where the effects' particles are born on that path is the kernel's (crate cc-gpu effects.rs, checked there)
 
 // 4. no obstacle: a body that follows the chest does not collide with the body that carries it
 const chest = compileSpec(base({ bead: { follow: "joint:Spine2" } }, []), { sk, scene });
@@ -124,13 +111,7 @@ const smoke = compileSpec({ schema: "cozyclay.motion-spec.v1", fps: 24, frames: 
 expect("args.kit.exhale adds { follow: landmark:mouth, aim: face, visible: exhale } for the exhale kit, and the squat stays at QA 0",
 	JSON.stringify(smoke.expanded.objects[ex.rootId]) === JSON.stringify({ follow: "landmark:mouth", aim: "face", visible: "exhale" }) && smoke.qa.ok, JSON.stringify([smoke.expanded.objects[ex.rootId], smoke.qa.groups.slice(0, 2)]));
 const st = bakeTake(sk, smoke.out), stk = { frameCount: 265, fps: 24, objectTracks: objectTracksOf({ motionFor: () => st }, [{ id: "c" }]) };
-const kitLookup = new Map(kitRecords.map(o => [o.id, o])), puffs = [];
-for (const f of [125, 133, 247, 255]) evaluateEffects(kitRecords, { lookup: kitLookup, take: stk, hidden: new Set() }, f, { only: ex.parts.puff, particle: (p, em) => em.id === ex.parts.puff && puffs.push({ s: p.s, u: p.u, b: [p.bx, p.by, p.bz] }) });
-const kitMouth = (s, u) => { const a = refPoint(smoke.out, s, "landmark:mouth"), b = refPoint(smoke.out, s - 1, "landmark:mouth"); return a.map((v, i) => v + (b[i] - v) * u); };
-const kitOff = puffs.map(p => dist(p.b, kitMouth(p.s, p.u))), face = carried(sk, smoke.out.frames[126].s, sk.index.Head, [0, 0, 1]), shown = st.objects[ex.rootId].vis;
-console.log(`  squat smoke: ${puffs.length} exhale puffs, birth to mouth max ${(Math.max(...kitOff) * 1000).toFixed(1)} mm, mean ${(kitOff.reduce((a, b) => a + b, 0) / kitOff.length * 1000).toFixed(1)} mm; the face points [${face.map(v => v.toFixed(2))}] at f126`);
-expect("the squat's exhale puffs are born at the mouth (<= 7.1 mm, the preset's birth area), only on frames the exhale channel shows it",
-	puffs.length > 100 && Math.max(...kitOff) <= 0.0071 && puffs.every(p => shown[p.s] === 1), `${puffs.length} ${Math.max(...kitOff)}`);
+// the exhale puffs' births on the take are the kernel's (crate cc-gpu effects.rs)
 
 if (failures) { console.error(`${failures} motion3 follow check(s) failed`); process.exit(1); }
 console.log("motion3 follow entries: all checks passed");

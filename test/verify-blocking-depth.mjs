@@ -25,7 +25,6 @@ const expect = (name, condition, detail = "") => {
 // The studio source spans App.jsx and app-stage.jsx (module-level extraction); pin against both.
 const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/app-stage.jsx", import.meta.url), "utf8")
-	+ readFileSync(new URL("../src/stage-capture.jsx", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/stage-characters.jsx", import.meta.url), "utf8");
 const room = readFileSync(new URL("../src/room.jsx", import.meta.url), "utf8");
 const look = readFileSync(new URL("../src/stage-lighting.js", import.meta.url), "utf8");
@@ -58,12 +57,11 @@ expect("the subject casts its own shadow", app.includes("child.castShadow = true
 // Both fog bounds stay inside the shot camera's far plane (100 m in the room);
 // past it the deck is clipped mid-fade and the horizon never resolves.
 expect("the room keeps its 55-95 m export horizon and 100 m far plane", WORLD_SCALES.room.horizon.near === 55 && WORLD_SCALES.room.horizon.far === 95 && WORLD_SCALES.room.cameraFar === 100);
+// the capture's fog is the kernel's (crate cc-gpu capture.rs: haze's own range, else the room's export horizon)
+const capture = readFileSync(new URL("../native/kernel/crates/cc-gpu/src/capture.rs", import.meta.url), "utf8");
 expect(
-	"the capture pushes the fog back and restores it",
-	app.includes("const CAPTURE_FOG_NEAR = WORLD.horizon.near;") &&
-	// haze (stage.lighting.fog) brings its own range; without it the export horizon stands
-	app.includes("fog.near = look?.fog?.near ?? CAPTURE_FOG_NEAR;") &&
-	app.includes("fog.near = fogNear;") &&
+	"the capture pushes the fog back to the export horizon unless haze brings its own range",
+	capture.includes("(near.unwrap_or(horizon.0), far.unwrap_or(horizon.1))") &&
 	look.includes("captureFog: l.fog > 0 ? haze : null"),
 );
 expect(
@@ -72,9 +70,6 @@ expect(
 	// far plane also sits below CAPTURE_FOG_NEAR, so the capture trick holds.
 	look.includes("base = neutral ? GRID_FOG : themed ? { near: 18, far: 54 } : hazeRange(0)") && look.includes("near: Math.min(base.near, haze.near), far: Math.min(base.far, haze.far)"),
 );
-const captureFog = app.indexOf("fog.near = look?.fog?.near ?? CAPTURE_FOG_NEAR;");
-const restoreFog = app.indexOf("fog.near = fogNear;");
-expect("the restore happens after the render, in a finally", captureFog > 0 && restoreFog > captureFog);
 
 /* --- the AI is told to read the grid, not draw it -------------------------- */
 

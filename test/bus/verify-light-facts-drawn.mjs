@@ -112,10 +112,11 @@ test("under a finish that pools lamp light a point or spot light ends at its ran
 
 test("the finish's surface still ends lamp light where the stock falloff does", () => {
 	// endOf (stage-light-facts.js) restates this shader: a change to either line needs the same change there.
-	const surface = readFileSync(new URL("../../src/stage-finish-surface.js", import.meta.url), "utf8");
-	assert.ok(surface.includes("float cozyRim = COZY_POOL * ( cutoffDistance > 0.0 ? cutoffDistance : COZY_REACH );"), "the pool's rim: pool x the range, or x the look's reach without one");
-	assert.ok(surface.includes("distanceFalloff = max( ( 1.0 - smoothstep( ( 1.0 - COZY_POOL_SOFT ) * cozyRim, cozyRim, lightDistance ) ) * cozyLevel, min( distanceFalloff, cozyLevel ) );"), "past the pool the stock falloff, which ends at the range (never without one)");
-	assert.ok(surface.includes("COZY_POOL: glsl(surface.bands.pool)") && surface.includes("COZY_REACH: glsl(surface.bands.reach)"), "the two numbers come from the look's bands");
+	// the kernel's surface look (crate cc-gpu surface_look.rs) is the shader the frames are drawn with
+	const surface = readFileSync(new URL("../../native/kernel/crates/cc-gpu/src/surface_look.rs", import.meta.url), "utf8");
+	assert.ok(surface.includes("let rim = s.pool * select(s.reach, cutoff_distance, cutoff_distance > 0.0);"), "the pool's rim: pool x the range, or x the look's reach without one");
+	assert.ok(surface.includes("f = max((1.0 - smoothstep((1.0 - s.pool_soft) * rim, rim, light_distance)) * level, min(f, level));"), "past the pool the stock falloff, which ends at the range (never without one)");
+	assert.ok(surface.includes('("COZY_POOL".into(), g("pool"))') && surface.includes('("COZY_REACH".into(), g("reach"))'), "the two numbers come from the look's bands");
 });
 
 test("the key is the stage's own shadow-casting directional light, wherever it stands", () => {

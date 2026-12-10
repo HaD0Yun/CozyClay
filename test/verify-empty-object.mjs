@@ -7,7 +7,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { objectsFixture } from "./bus/objects-fixture.mjs";
 import { EMPTY_KIND, OBJECT_LIBRARY, OBJECT_MENU_ENTRIES, createSceneObject, dropToSurfacePatch, groupUnderNewEmpty, isEmptyObject, loadScene, normalizeSceneObject, objectFootprintBounds, serializeScene, setSceneObjectParent, updateSceneObject } from "../src/kernel/doc-store.js"; import { objectSize } from "../src/object-size.js";
-import { coplanarDepthRanks } from "../src/coplanar-depth.js";
 import { sceneObjectsAt } from "../src/kernel/camera-kernel.js";
 import { buildHierarchyNodes } from "../src/hierarchy-model.js";
 import { elementByPath } from "../src/studio-elements.js";
@@ -106,18 +105,7 @@ await check("an empty is not a drop surface, and is not itself dropped", () => {
 	assert.equal(dropToSurfacePatch(empty, [floor]), null, "dropping an empty is a no-op");
 });
 
-await check("an empty has no coplanar depth rank and does not disturb the parts' ranks", () => {
-	const a = cube("a", 0, 0, 0);
-	const b = cube("b", 0.5, 0, 0, { scaleZ: 0.5 });
-	const base = coplanarDepthRanks([a, b]);
-	assert.equal(base.get("b"), 1);
-	const empty = { ...createSceneObject(EMPTY_KIND, [], { x: 0, z: 0 }), id: "root", y: 1 };
-	const withEmpty = coplanarDepthRanks([empty, a, empty, b].map((row, i) => (i === 2 ? { ...row, id: "root-2" } : row)));
-	assert.equal(withEmpty.has("root"), false);
-	assert.equal(withEmpty.has("root-2"), false);
-	assert.equal(withEmpty.get("b"), 1);
-	assert.equal(coplanarDepthRanks([empty, { ...empty, id: "root-2" }]).size, 0);
-});
+// An empty's coplanar depth rank is the kernel's (cc-view scene/coplanar_depth.rs: the face tables have no empty).
 
 /* ------------------------------------------------ carrying children ---- */
 

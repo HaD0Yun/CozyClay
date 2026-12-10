@@ -14,7 +14,8 @@ import { useFrame } from "@react-three/fiber";
 import { objectTransformAt } from "./object-path.js";
 import { sceneObjectCarryMatrixAt, sceneObjectTravelMatrixAt, trackShown, travelPose } from "./kernel/camera-kernel.js";
 import * as THREE from "three";
-import { GIZMO_LAYER } from "./dualview.jsx";
+// the scene-object gizmo layer of the hidden rig (cc-view camera/dualview.rs GIZMO_LAYER)
+const GIZMO_LAYER = 5;
 import { CUTOUT_KIND, MESH_KIND, EMPTY_KIND, EMPTY_MARKER_SIZE, SCULPT_KIND } from "./kernel/doc-store.js";
 import { TEXT_KIND } from "./text/text-record.js";
 import { TextObject } from "./text/text-object.jsx";
@@ -22,10 +23,8 @@ import { useSharedSculpt } from "./shared-sculpt.js";
 import { depthRankProps, usePrimitiveLook } from "./primitive-look.js";
 import { subscribeToAssetTexture } from "./scene-asset-cache.js";
 import { ImportedMesh } from "./imported-mesh.jsx";
-import { EffectMarker, EffectsLayer } from "./effects/EffectsLayer.jsx";
 import { EFFECT_KIND } from "./effects/effect-record.js";
 import { applyPoseFade } from "./pose-fade.js";
-import { coplanarDepthRanks } from "./coplanar-depth.js";
 import { autoFlat } from "./auto-flat.js";
 import { LIGHT_KIND, capPracticalLights } from "./object-look.js";
 import { SceneLight, useLookRefresh } from "./scene-lights.jsx";
@@ -211,7 +210,8 @@ function SceneObjectContent({ object, depthRank = 0 }) {
 	const { renderer, color, autoColor } = object;
 	if (renderer === EMPTY_KIND) return <EmptyMarker />;
 	if (renderer === LIGHT_KIND) return <SceneLight object={object} />;
-	if (renderer === EFFECT_KIND) return <EffectMarker object={object} />;
+	// an effect's marker and particles are the kernel's (cc-view props.rs, cc-gpu effect_meshes.rs): this hidden rig draws none
+	if (renderer === EFFECT_KIND) return null;
 	if (renderer === CUTOUT_KIND) return <Cutout object={object} />;
 	if (renderer === MESH_KIND) return <ImportedMesh object={object} />;
 	if (renderer === SCULPT_KIND) return <Sculpt object={object} depthRank={depthRank} />;
@@ -378,21 +378,17 @@ function SceneObject({ object, selected, frameRef = null, take = null, attachFra
 /** User-added scene objects, all driven by the shared object registry.
  *
  * `attachFrameRef.current(characterId, bone, out)` resolves the live world
- * frame a carried prop rides, or null; `attachFrameAtRef.current(characterId, bone, frame, now, out)` that frame at
- * another frame (an attached emitter's past: attach-history.js). `syncRef` is filled with a "place every prop now"
+ * frame a carried prop rides, or null. `syncRef` is filled with a "place every prop now"
  * callback for the offscreen export, which renders outside the frame loop and would otherwise record props one frame stale; `worldRef` with a
  * "where is this prop" lookup, so a reparent converts from the transform on
  * screen instead of from a second computation of it. `cast` is the characters on stage: a light aims only at one of them. */
-export function SetProps({ objects = [], authoredObjects = null, selectedId = null, frameRef = null, take = null, attachFrameRef = null, attachFrameAtRef = null, cast = null, syncRef = null, worldRef = null, fadeOpacity = null }) {
+export function SetProps({ objects = [], authoredObjects = null, selectedId = null, frameRef = null, take = null, attachFrameRef = null, cast = null, syncRef = null, worldRef = null, fadeOpacity = null }) {
 	const registryRef = useRef(null);
 	// The authored records by id: a child's travel is its routed parent's
 	// route against the parent's AUTHORED pose, which the display copies in
 	// `objects` no longer carry once they have been animated.
 	const travelLookupRef = useRef(null);
 	travelLookupRef.current = useMemo(() => (authoredObjects ? new Map(authoredObjects.map((object) => [object.id, object])) : null), [authoredObjects]);
-	// Coplanar-face ranks come from the AUTHORED records: a routed group moves
-	// rigidly, so what shares a plane at rest shares it on every frame.
-	const depthRanks = useMemo(() => coplanarDepthRanks(authoredObjects ?? objects), [authoredObjects, objects]);
 	if (!registryRef.current) registryRef.current = new Map();
 	// A light that aims at a record is placed again once every record stands where this frame puts it.
 	if (syncRef) syncRef.current = () => { for (const entry of registryRef.current.values()) entry.place(); for (const o of objects) if (o.light?.aim?.id) registryRef.current.get(o.id)?.place(); };
@@ -411,10 +407,8 @@ export function SetProps({ objects = [], authoredObjects = null, selectedId = nu
 					registryRef={registryRef}
 					travelLookupRef={travelLookupRef} cast={cast}
 					fadeOpacity={fadeOpacity}
-					depthRank={depthRanks.get(object.id) ?? 0}
 				/>
 			))}
-			<EffectsLayer objects={authoredObjects ?? objects} frameRef={frameRef} take={take} registryRef={registryRef} attachFrameAtRef={attachFrameAtRef} fadeOpacity={fadeOpacity} />
 		</group>
 	);
 }

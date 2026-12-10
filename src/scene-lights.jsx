@@ -19,7 +19,8 @@
 import { useEffect, useMemo } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { GIZMO_LAYER } from "./dualview.jsx";
+// the scene-object gizmo layer of the hidden rig (cc-view camera/dualview.rs GIZMO_LAYER)
+const GIZMO_LAYER = 5;
 import { EMPTY_MARKER_SIZE } from "./kernel/doc-store.js";
 import { SHADOW_FAR } from "./scene-light-place.js";
 

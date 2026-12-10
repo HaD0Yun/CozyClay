@@ -18,6 +18,7 @@ import { launchValues } from "./bind/launch.js";
 import { navLock } from "./bind/camera.js";
 import { installPoseKernel } from "./pose-kernel.js";
 import { assetFeeder } from "./sh-assets.js";
+import { gpuLost } from "./stage-kernel.js";
 import { subscribeViewportTools, viewportTools } from "../viewport-tools.js";
 
 let installs = 0;
@@ -44,7 +45,7 @@ function cameraOf(c) {
  * page's playhead; `select(id)` shows a hierarchy selection in the page (App's `selectHierarchy`; null: none);
  * `layout()` answers `{ planZoom }`. Answers the uninstall.
  */
-export async function installKernelView({ host, appContext = null, frameNow = () => globalThis.__cozyclay?.tlFrame ?? 0, select = null, layout = () => ({}), view = `main-${++installs}` } = {}) {
+export async function installKernelView({ host, appContext = null, frameNow = () => globalThis.__cozyclay?.tlFrame ?? 0, select = null, layout = () => ({}), recovery = () => null, view = `main-${++installs}` } = {}) {
 	const kernel = await loadViewWasm();
 	const painter = kernelCanvas({ kernel, view, host });
 	const canvas = painter.canvas;
@@ -55,6 +56,26 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		catch (error) { gpuFailed = String(error?.message ?? error); console.warn("kernel view: the WebGPU device did not start; the viewport is not drawn", error); }
 	} else gpuFailed = "this page has no WebGPU (navigator.gpu)";
 	const repaint = () => { if (opened && gpu) void painter.request(); };
+	// A device the browser took away (stage.rs, web.rs `gpu_lost`): the page's notice says paused (`recovery()`,
+	// gl-context-recovery.jsx) and a new device is opened, once a second until one opens; then the session is drawn again.
+	let lostNow = false, reopening = false;
+	const reopen = async () => {
+		if (reopening || !(lostNow || (gpu && gpuLost()))) return;
+		reopening = true;
+		if (!lostNow) { lostNow = true; recovery()?.lost(); }
+		try {
+			gpu = await kernel.startGpu();
+			lostNow = false;
+			gpuFailed = null;
+			recovery()?.restored();
+			repaint();
+		} catch (error) {
+			gpuFailed = String(error?.message ?? error);
+		} finally {
+			reopening = false;
+		}
+	};
+	const watchGpu = globalThis.navigator?.gpu ? setInterval(() => { void reopen(); }, 1000) : null;
 	// the stored files the document's objects show (models, cutout pictures): handed to the module as they arrive
 	const files = assetFeeder(kernel.assets, () => repaint());
 	const page = appContext ? pageAdapter(appContext) : null;
@@ -350,6 +371,7 @@ export async function installKernelView({ host, appContext = null, frameNow = ()
 		stopTools();
 		document.removeEventListener("pointerlockchange", onLockChange);
 		if (raf) globalThis.cancelAnimationFrame?.(raf);
+		if (watchGpu) clearInterval(watchGpu);
 		unbind?.();
 		painter.remove();
 		stopSettled?.();

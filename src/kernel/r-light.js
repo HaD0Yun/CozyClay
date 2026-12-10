@@ -21,7 +21,7 @@ import { WORLD } from "../world-scale.js";
 
 /** The word the light reader's scene carries (r_light.rs `SIGN`). */
 export const SIGN = "kernel-light-cc-gpu";
-/** stage-finish-view.jsx's storage key of the Studio's "Toon look" setting (on unless stored "0"). */
+/** App.jsx TOON_LOOK_KEY: the storage key of the Studio's "Toon look" setting (on unless stored "0"). */
 const TOON_KEY = "cozyclay.toon-look.v1";
 
 const counts = { frames: 0, scenes: 0, rays: 0, last: null };

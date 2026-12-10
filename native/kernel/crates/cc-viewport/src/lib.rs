@@ -51,3 +51,6 @@ pub mod cast;
 // The lowvis viewer page's panels and the pose library's tile pictures (lane tr-cast)
 pub mod lowvis_viewer;
 pub mod pose_thumb;
+// The stage's answers the JS stage modules gave the page: coplanar faces, effect state, pass names, device recovery,
+// the depth plate and the environment pictures (lane tr-stage)
+pub mod stage;

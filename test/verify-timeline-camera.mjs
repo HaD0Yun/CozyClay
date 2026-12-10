@@ -16,7 +16,6 @@ function expect(name, condition) {
 import { readStudioSource } from "./bus/verify-domain-modules.mjs";
 const app = readStudioSource()
 	+ readFileSync(new URL("../src/app-stage.jsx", import.meta.url), "utf8")
-	+ readFileSync(new URL("../src/stage-canvas-rigs.jsx", import.meta.url), "utf8")
 	// the per-shot follow/rail tracks the app plays (the kernel's)
 	+ readFileSync(new URL("../native/kernel/crates/cc-view/src/camera/camera_direction.rs", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");

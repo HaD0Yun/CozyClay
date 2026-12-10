@@ -11,8 +11,7 @@ import { objectTracksOf } from "../../src/domains/motion/object-tracks.js";
 import { motionScene } from "../../src/motion3/scene.js";
 import { skeletonFor } from "../../src/motion3/rigs/index.js";
 import { sceneObjectsAt, trackShown } from "../../src/kernel/camera-kernel.js";
-import { evaluateEffects } from "../../src/effects/simulate.js";
-import { effectSceneOf, effectStateIn } from "../../src/effects/state.js";
+import { withEffectState } from "../../src/kernel/stage-kernel.js";
 import { buildKit, KIT_NAMES } from "../../src/kernel/doc-store.js";
 
 let failures = 0;
@@ -48,8 +47,8 @@ for (const [label, take] of [["no take", null], ["an empty take", {}], ["a take 
 }
 const drawn = new Map(sceneObjectsAt(records, 10, {}).map(r => [r.id, r]));
 expect("sceneObjectsAt draws the lit parts hidden and the bodies shown", Object.values(LIT).every(id => drawn.get(id).hidden === true) && Object.values(SHOWN).every(id => drawn.get(id).hidden !== true));
-const staticScene = list => ({ ...effectSceneOf(list), take: { frameCount: 48, fps: 24 } });
-const before = ["smoke", "puff"].map(role => effectStateIn(staticScene(plain), LIT[role], 40).alive), after = ["smoke", "puff"].map(role => effectStateIn(staticScene(records), LIT[role], 40).alive);
+const alive = (list, id) => withEffectState({ id, renderer: "effect" }, 40, list).effect.alive;
+const before = ["smoke", "puff"].map(role => alive(plain, LIT[role])), after = ["smoke", "puff"].map(role => alive(records, LIT[role]));
 expect(`a static tip smoke and exhale puff emit nothing (before the flag: ${before.join(" and ")} particles at f40)`, before.every(n => n > 0) && after.every(n => n === 0), JSON.stringify({ before, after }));
 
 // 3. a take that binds them: the squat smoke of the live sessions with args.kit
@@ -72,15 +71,7 @@ for (let f = 0; f < baked.frameCount; f += 1) {
 console.log(`  squat smoke, QA ${smoke.qa.total}: frames shown of ${baked.frameCount} ${JSON.stringify(shownFrames)}`);
 expect("with the take, every part is shown on exactly the frames it was before the flag (trackShown and sceneObjectsAt)", !differ.length, JSON.stringify(differ.slice(0, 6)));
 expect("the take shows each lit part on some frames and hides it on others", Object.values(shownFrames).every(n => n > 0 && n < baked.frameCount), JSON.stringify(shownFrames));
-const particles = (list, id, f) => {
-	const rows = [];
-	evaluateEffects(list.filter(r => r.renderer === "effect"), { lookup: new Map(list.map(r => [r.id, r])), take, hidden: new Set() }, f, { only: id, particle: (p, em) => em.id === id && rows.push([p.s, p.k, p.x, p.y, p.z, p.size, p.alpha]) });
-	return rows;
-};
-const samples = [80, 125, 133, 206, 247, 255].flatMap(f => [LIT.smoke, LIT.puff].map(id => [f, id, particles(records, id, f), particles(plain, id, f)]));
-expect(`with the take, the tip smoke and the puff emit the same particles as before (${samples.reduce((n, s) => n + s[2].length, 0)} at the sampled frames)`,
-	samples.every(([, , now, was]) => JSON.stringify(now) === JSON.stringify(was)) && samples.some(s => s[1] === LIT.smoke && s[2].length > 0) && samples.some(s => s[1] === LIT.puff && s[2].length > 0),
-	JSON.stringify(samples.map(([f, id, now, was]) => [f, id, now.length, was.length])));
+// The particles the take's emitters draw are the kernel's (crate cc-gpu effects.rs, checked there against the JS outputs).
 
 if (failures) { console.error(`${failures} smoke kit take-only check(s) failed`); process.exit(1); }
 console.log("verify-smoke-kit-take-only: all checks passed");

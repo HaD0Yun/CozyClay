@@ -7,7 +7,7 @@ import { createShot, shotAtFrame } from './kernel/camera-kernel.js';
 import { captureFraming } from './kernel/camera-kernel.js';
 import { createStableItemId } from './stable-items.js';
 import { focalMmToFov, SENSOR_FORMATS } from './shot.js';
-import { coplanarConflicts } from './coplanar-depth.js';
+import { coplanarConflicts } from './kernel/stage-kernel.js';
 import { clampWarning } from './receipt-findings.js';
 import { axisSubjects, occludersOf, sideOfAxis, framingCodes, subjectIssues, outlinePoints } from './studio-geometry-facts.js';
 import { frameSubject } from './studio-frame-subject.js'; import { subjectsCenter } from './shot-subjects.js';

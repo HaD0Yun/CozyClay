@@ -5,5 +5,5 @@
 // domains, IK and the QA hooks still read.
 export { Canvas } from "@react-three/fiber";
 export { PerspectiveCamera } from "@react-three/drei";
-export { Room, StageLights, StageAtmosphere } from "./room.jsx";
+export { Room, StageLights } from "./room.jsx";
 export { LowvisSkin } from "./lowvis/studio/skin.jsx";

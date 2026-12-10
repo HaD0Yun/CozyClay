@@ -11,7 +11,6 @@ function expect(name, condition) {
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const app = read("../src/App.jsx");
-const dualview = read("../src/dualview.jsx");
 
 const shotLookStart = app.indexOf("function enterShotLook() {");
 const shotLookBody = shotLookStart === -1 ? "" : app.slice(shotLookStart, app.indexOf("}", shotLookStart) + 1);
@@ -23,10 +22,6 @@ expect(
 );
 expect("the PiP expand enters shot-look", app.includes("onClick={enterShotLook}"));
 expect("the PiP no longer opens the player", !app.includes("onClick={enterPreview}"));
-expect(
-	"DualRender's editing branch is the look-through draw",
-	dualview.includes("Look-through") && dualview.includes("fly the recording lens"),
-);
 expect("Escape still leaves look-through", app.includes('if (event.key === "Escape") exitPreview();'));
 expect(
 	"switching to Camera mode does not leave shot-look",

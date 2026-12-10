@@ -33,6 +33,8 @@ pub fn call(request: &str) -> String {
 			let params = req.get("params").cloned().unwrap_or(Value::Obj(Vec::new()));
 			let answer = if method == "view.launch" {
 				crate::overlays::launch(&params)
+			} else if crate::stage::METHODS.contains(&method) {
+				crate::stage::call(method, &params)
 			} else if crate::sm_picture::METHODS.contains(&method) {
 				crate::sm_picture::call(method, &params)
 			} else if crate::sm_parts::METHODS.contains(&method) {
@@ -82,6 +84,14 @@ pub fn shape_bytes() -> Vec<u8> {
 	crate::shape::take_bytes()
 }
 
+static GPU_LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the browser took the viewport's WebGPU device away since `start_gpu` opened it.
+#[wasm_bindgen]
+pub fn gpu_lost() -> bool {
+	GPU_LOST.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// Opens the browser's WebGPU device for the viewport's renderer; answers what the device is (JSON text).
 #[wasm_bindgen]
 pub async fn start_gpu() -> Result<String, JsValue> {
@@ -91,6 +101,14 @@ pub async fn start_gpu() -> Result<String, JsValue> {
 		.await
 		.map_err(|e| JsValue::from_str(&format!("no WebGPU adapter: {e}")))?;
 	let (device, queue) = adapter.request_device(&wgpu::DeviceDescriptor::default()).await.map_err(|e| JsValue::from_str(&format!("no WebGPU device: {e}")))?;
+	// a device the browser takes away (a GPU reset, sleep and wake, memory pressure) is told to the page through
+	// `gpu_lost`, which starts the recovery of stage.rs (gl-recovery-machine.js on WebGPU)
+	GPU_LOST.store(false, std::sync::atomic::Ordering::SeqCst);
+	device.set_device_lost_callback(|reason, _| {
+		if reason != wgpu::DeviceLostReason::Destroyed {
+			GPU_LOST.store(true, std::sync::atomic::Ordering::SeqCst);
+		}
+	});
 	let gpu = Gpu { adapter, device, queue };
 	let info = gpu.info();
 	RENDERER.with(|r| *r.borrow_mut() = Some(GpuRenderer::new(gpu)));
