@@ -123,7 +123,7 @@ expect("the studio starts outside Camera mode", (await clickModeTab("Scene")) !=
 expect("Scene mode hides the camera bar's FOV control", (await fovVisible()) === false);
 
 await armMode("camera");
-await clickAt(await centreOf("[...document.querySelectorAll('.hierarchy-left [role=treeitem], .hierarchy-left button, .hierarchy-left li')].find((el) => el.textContent.trim() === 'Camera')"));
+await clickAt(await centreOf("document.querySelector('[data-node-id=\"camera\"]')"));
 expect("clicking the Camera row enters Camera mode", (await modeSettled()) !== "timeout", String(await mode()));
 // The FOV slider lives in the Camera mode lens popover of the G1 toolbar.
 expect("Camera mode shows the lens value", await waitFor("!!document.querySelector('[data-testid=\"lens-value\"]')", 5000));

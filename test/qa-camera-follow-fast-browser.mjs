@@ -8,7 +8,7 @@
 // rides a rail laid 4 m beside the first leg over its 96 frames instead (frames
 // 12, 48 and 90 are checked). Each checked frame
 // is drawn through the export's own path (captureShotFrame: posed and parked as
-// the MP4 pass does) and the character's white pixels must lie inside the picture near
+// the MP4 pass does) and the character's outline must lie inside the picture near
 // its middle. The shot camera's place is read at the same frames: it holds the
 // framing it was set to (within the one frame of travel the step runs ahead,
 // 14° at most) and its follow distance (the old 2.8 m/s steering cap let it
@@ -20,6 +20,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { SCENES_STORAGE_KEY } from "../src/scenes.js";
 import { cameraBrowser } from "./camera-browser-harness.mjs";
+import { attachExpression, cameraExpression, sessionFrameExpression } from "./fixtures/kernel-camera.mjs";
 
 const out = process.env.QA_OUT || "/tmp/camera-follow-fast-qa";
 const studioUrl = process.env.QA_URL ?? "http://127.0.0.1:5180/app/";
@@ -51,7 +52,7 @@ await evaluate(`(() => {
 	localStorage.setItem(${JSON.stringify(SCENES_STORAGE_KEY)}, JSON.stringify(scene));
 })()`);
 await b.navigate(studioUrl);
-await b.arm("Boolean(window.__cozyclay?.scrub && window.__cozyclay.rigA?.parent && window.__cozyclay.shotCam)", 60000);
+await b.arm("Boolean(window.__cozyclay?.scrub && window.__cozyclay.rigA && window.__cozyclay.shotCam)", 60000);
 await b.settled();
 
 // A red car on a 10 m/s route, built the way the app builds one; the character is grouped under it in the Outliner.
@@ -75,15 +76,20 @@ await b.change(`window.__cozyclay.characters[0].parent===${JSON.stringify(car)}`
 	fire(source, "dragstart"); fire(target, "dragenter"); fire(target, "dragover"); fire(target, "drop"); fire(source, "dragend");
 })()`));
 
-/** The export frame's white pixels (the character; the car is red, the set dark): box and middle in the picture's -1..1 coordinates, and the shot camera's place. */
+// Both samples must use the frame the kernel actually posed, including a
+// carried character whose hips are composed with the vehicle's transform.
+const bodyAt = async (frame) => {
+	await b.change(`window.__cozyclay.tlFrame===${frame}&&${sessionFrameExpression()}===${frame}`, () => evaluate(`window.__cozyclay.scrub(${frame})`));
+	const m = await evaluate(attachExpression("char-a"));
+	return { x: m[12], z: m[14] };
+};
+
+// The bright floor shares the figure's fill. Only the rider has a dark
+// outline above the red car. Stop before its anti-aliased roof edge.
 const exportFrame = async (frame) => {
-	await b.change(`window.__cozyclay.tlFrame===${frame}&&window.__cclayPropWorld?.[${JSON.stringify(car)}]?.frame===${frame}`, () => evaluate(`window.__cozyclay.scrub(${frame})`));
-	return evaluate(`(async () => {
-		const element = document.querySelector('.app');
-		let fiber = element[Object.keys(element).find(key => key.startsWith('__reactFiber'))];
-		while (fiber && !fiber.memoizedProps?.value?.live) fiber = fiber.return;
-		const live = fiber.memoizedProps.value.live.state;
-		const shot = live.captureShotFrame(${frame});
+	const body = await bodyAt(frame);
+	const sample = await evaluate(`(async () => {
+		const shot = await window.__cozyclay.captureWithReferences({ frame: ${frame} });
 		const image = new Image();
 		await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = shot.dataUrl; });
 		const canvas = document.createElement('canvas');
@@ -91,27 +97,27 @@ const exportFrame = async (frame) => {
 		const context = canvas.getContext('2d');
 		context.drawImage(image, 0, 0);
 		const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+		let roof = -1;
+		for (let i = 0; i < data.length; i += 4) {
+			if (data[i] - Math.max(data[i+1], data[i+2]) > 120) { roof = Math.floor(i / (4 * canvas.width)); break; }
+		}
+		if (roof < 0) throw new Error("The red car is missing from the exported frame");
 		let count = 0, sx = 0, sy = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-		for (let y = 0; y < canvas.height; y += 1) for (let x = 0; x < canvas.width; x += 1) {
+		for (let y = 0; y < roof - 3; y += 1) for (let x = 0; x < canvas.width; x += 1) {
 			const i = (y * canvas.width + x) * 4, r = data[i], g = data[i + 1], bl = data[i + 2];
-			if (Math.min(r, g, bl) > 150 && Math.max(r, g, bl) - Math.min(r, g, bl) < 40) { count += 1; sx += x; sy += y; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+			if (Math.max(r, g, bl) < 100 && Math.max(r, g, bl) - Math.min(r, g, bl) < 24) { count += 1; sx += x; sy += y; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
 		}
 		const nx = (x) => (2 * x) / canvas.width - 1, ny = (y) => 1 - (2 * y) / canvas.height;
-		const body = window.__cozyclay.rigA.parent;
-		body.updateWorldMatrix(true, false);
-		const p = body.getWorldPosition(body.position.clone());
-		return { frame: ${frame}, width: canvas.width, height: canvas.height, dataUrl: shot.dataUrl, white: count,
-			box: count ? [nx(x0), nx(x1), ny(y1), ny(y0)] : null, middle: count ? [nx(sx / count), ny(sy / count)] : null,
-			body: { x: p.x, z: p.z } };
+		return { frame: shot.frame, width: canvas.width, height: canvas.height, dataUrl: shot.dataUrl, riderPixels: count,
+			box: count ? [nx(x0), nx(x1), ny(y1), ny(y0)] : null, middle: count ? [nx(sx / count), ny(sy / count)] : null };
 	})()`);
+	assert.equal(sample.frame, frame);
+	return { ...sample, body };
 };
-/** Where the character's body is at a frame (the route bends a little into its corner, so its heading is read, not assumed). */
-const bodyAt = async (frame) => {
-	await b.change(`window.__cozyclay.tlFrame===${frame}&&window.__cclayPropWorld?.[${JSON.stringify(car)}]?.frame===${frame}`, () => evaluate(`window.__cozyclay.scrub(${frame})`));
-	return evaluate("(() => { const body = window.__cozyclay.rigA.parent; body.updateWorldMatrix(true, false); const p = body.getWorldPosition(body.position.clone()); return { x: p.x, z: p.z }; })()");
+const shotCamera = async () => {
+	const { position } = await evaluate(cameraExpression("shotCam"));
+	return { x: position[0], z: position[2] };
 };
-/** The shot camera the stage shows at the playhead (the same follow track the export parks). */
-const shotCamera = () => evaluate("(() => { const c = window.__cozyclay.shotCam.position; return { x: c.x, z: c.z }; })()");
 
 await mkdir(out, { recursive: true });
 const report = [];
@@ -124,12 +130,12 @@ for (const frame of SHOT === "follow" ? [12, 48, 90, 100, 106, 112, 130, 170, 20
 	const hx = shot.body.x - before.x, hz = shot.body.z - before.z, turn = (ORBIT * Math.PI) / 180;
 	const want = Math.atan2(-hx * Math.cos(turn) + hz * Math.sin(turn), -hx * Math.sin(turn) - hz * Math.cos(turn)), at = Math.atan2(cam.x - shot.body.x, cam.z - shot.body.z);
 	const side = Math.abs(Math.atan2(Math.sin(at - want), Math.cos(at - want))) * (180 / Math.PI);
-	report.push({ frame, white: shot.white, box: shot.box?.map((v) => +v.toFixed(2)), middle: shot.middle?.map((v) => +v.toFixed(2)), planar: +planar.toFixed(2), side: +side.toFixed(1), body: { x: +shot.body.x.toFixed(1), z: +shot.body.z.toFixed(1) } });
+	report.push({ frame, riderPixels: shot.riderPixels, box: shot.box?.map((v) => +v.toFixed(2)), middle: shot.middle?.map((v) => +v.toFixed(2)), planar: +planar.toFixed(2), side: +side.toFixed(1), body: { x: +shot.body.x.toFixed(1), z: +shot.body.z.toFixed(1) } });
 }
 console.log(JSON.stringify(report));
 for (const row of report) {
-	assert.ok(row.white > 2000, `frame ${row.frame}: the character is in the exported frame (${row.white} white pixels)`);
-	assert.ok(row.box.every((v) => Math.abs(v) <= 1) && Math.abs(row.middle[0]) < 0.5 && Math.abs(row.middle[1]) < 0.6, `frame ${row.frame}: the character sits inside the picture near its middle (${JSON.stringify(row)})`);
+	assert.ok(row.riderPixels > 2000, `frame ${row.frame}: the character is in the exported frame (${row.riderPixels} outline pixels)`);
+	assert.ok(row.box.every((v) => Math.abs(v) < 1) && Math.abs(row.middle[0]) < 0.5 && Math.abs(row.middle[1]) < 0.6, `frame ${row.frame}: the character sits inside the picture near its middle (${JSON.stringify(row)})`);
 	if (SHOT !== "follow") continue;
 	assert.ok(Math.abs(row.planar - DISTANCE) < 0.05, `frame ${row.frame}: the camera holds its ${DISTANCE} m follow distance (${row.planar} m)`);
 	// two seconds in: the start has settled and the route has not begun to bend into its corner (from about frame 60 the

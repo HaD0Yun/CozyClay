@@ -3344,7 +3344,7 @@ export default function App() {
 				runStudioAction("stage.setEnvironment", { environmentImage: normalizeReferenceImage(dataUrl) });
 				return true;
 			},
-			captureWithReferences: () => liveQueries.capture_framing_png({}),
+			captureWithReferences: liveQueries.capture_framing_png,
 			// QA-only: the Top View the live capture_plan_png command returns
 			capturePlan: (output) => liveQueries.capture_plan_png(output ? { output } : {}),
 			importAsset: async ({ dataUrl: source, ...args }) => (await appContext.bus.run("asset.import", { source, ...args })).output,
