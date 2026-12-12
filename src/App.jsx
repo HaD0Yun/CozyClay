@@ -207,6 +207,7 @@ import { FIGURE, bodyScale, lookBody } from "./lowvis/studio/figure.js";
 import { TRACK_RIG } from "./kernel/lowvis-kernel.js";
 import { LOWVIS_ID, installClip } from "./lowvis/studio/install.js";
 import { clipFrame, loadLowvisClip } from "./lowvis/studio/clip-load.js";
+import { playbackFrame } from "./motion/playback-frame-store.js";
 import { usePlaybackSubjectPosition } from "./motion/playback-subject.js";
 import { studioBusy } from "./studio-busy.js";
 import { installBoxPersonProbe } from "./box-person-probe.js"; import { measureKernel } from "./kernel/measure-kernel.js"; import { kernelLinkEvent, kernelLinkHandlers, loadBoxKernel } from "./kernel/kernel-link.js";
@@ -430,12 +431,11 @@ export default function App() {
 		setTlFrame, tlFrameCount, setTlFrameCount, tlFps, activeShotIdx, activeShot, cameraKeys,
 		activeCamera, craneActive, cameraRail, activeShotDuration, hasCameraKeys, changeActiveCamera,
 		addActiveCranePoint, deleteSelectedCranePoint, syncActiveCameraFraming,
-		commitManualCameraFraming, setShotCameraRail,
+		commitManualCameraFraming, setShotCameraRail, publishStudioCamera, applyPreset, exportShotVideo,
 		clearShotCameraRail, toggleCameraRailDraw, deleteCameraRail, previewCameraShot,
 		addCameraKeyframe, moveCameraKeyframe, removeCameraKeyframe, addTimelineShot, splitTimelineShot,
 		selectTimelineShot, duplicateTimelineShot, moveTimelineShot, setTimelineShotRange, removeTimelineShot,
 	} = shotsDomain;
-	const { publishStudioCamera, applyPreset, exportShotVideo } = shotsDomain;
 
 	const shotOutput = SHOT_ASPECT_PRESETS[shotAspectKey] ?? SHOT_ASPECT_PRESETS["16:9"];
 
@@ -1859,7 +1859,7 @@ export default function App() {
 	// Keep the imperative frame in step with the playhead for live playback;
 	// the export overwrites it per captured frame and restores nothing, which
 	// is correct — the next render puts it back.
-	propFrameRef.current = tlFrame;
+	propFrameRef.current = playbackFrame();
 	// The object tracks the installed takes bake (motion3/object-tracks.js). A held object's gizmo and trail are the
 	// kernel view's (cc-view handles/held_object_edit.rs).
 	// Routed records and everything grouped under them (object-travel.js).
@@ -2196,7 +2196,7 @@ export default function App() {
 		// keyLight rides the live stage envelope: it is authored, undoable and
 		// patchable state, so every reader sees the body the save path writes.
 		stage: { shotAspect: shotAspectKey, cameraPresetId, sensorId, hasCharSheet, environmentImage, environment, style, hasEnvSheet, keyLight, lighting, floor },
-		timeline: { currentFrame: tlFrame, frameCount: tlFrameCount, fps: tlFps },
+		timeline: { currentFrame: playbackFrame(), frameCount: tlFrameCount, fps: tlFps },
 		// the playback slot (src/kernel/bind/playback.js): the timeline's play state, Look Through and a camera preview's
 		// end reach the kernel's viewport session
 		playing: tlPlaying, lookThroughShot, cameraPreviewEnd: cameraPreviewEndRef.current,
@@ -2348,7 +2348,7 @@ export default function App() {
 		let stop = null, gone = false;
 		// StrictMode replays effects in development: the delay lets the replay's cleanup cancel the first pass (as the box kernel's start)
 		const timer = setTimeout(() => loadKernelView().then(module => module.installKernelView({
-			appContext, host: kernelHostRef.current, onReady: viewReady.resolve,
+			appContext, host: kernelHostRef.current, onReady: viewReady.resolve, frameNow: playbackFrame,
 			select: (id) => kernelSelectRef.current?.(id),
 			layout: () => kernelLayoutRef.current,
 			recovery: () => glRecoveryRef.current,
@@ -2578,7 +2578,7 @@ export default function App() {
 	const [recState, setRecState] = useState("idle"); // "idle" | "recording"
 	const recRef = useRef(null);
 	const tlFrameRef = useRef(0);
-	tlFrameRef.current = tlFrame;
+	tlFrameRef.current = playbackFrame();
 	const [exportStatus, setExportStatus] = useState(null);
 	const retryExportRef = useRef(null);
 	const frameExportRef = useRef(null);
@@ -3299,7 +3299,7 @@ export default function App() {
 			runStudioAction: (id, args) => runStudioAction(id, args, true), setFrame: setTlFrame, setPlaying: setTlPlaying,
 			// lowvis QA: any clip of public/lowvis/clips/pi by name, installed as Studio scene content
 			showLowvisClip: async (name) => { const clip = await loadLowvisClip(name); if (clip) await showLowvis({ name, clip }); return Boolean(clip); },
-			rigA: activeRig, motion, tlFrame, frameCount: tlFrameCount, playing: tlPlaying, ikMode, ikChains, ikFocus, ik: ikStateRef.current,
+			rigA: activeRig, motion, get tlFrame() { return playbackFrame(); }, frameCount: tlFrameCount, playing: tlPlaying, ikMode, ikChains, ikFocus, ik: ikStateRef.current,
 			rangePins, rangePinResiduals,
 			rangePinApplySpec: motionDomain.rangePinApplySpec,
 			// a limb's effector where the kernel's Pose mode shows its handle (world space), or null outside Pose mode
@@ -3409,7 +3409,7 @@ export default function App() {
 			Object.defineProperty(window.__cozyclay, name, { get: () => globalThis.__cozyclayKernelView?.camera(key) ?? null, enumerable: true, configurable: true });
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [activeRig, motion, tlFrame, tlFrameCount, ikMode, ikChains, ikFocus, ikTick, activeChar, shot, moveSequence, rangePins, rangePinResiduals, committedIkEdits, waypoints, lookThroughShot, selectedSceneObject, sceneObjects, rigs, characters, pathPointIndex, preview, posing, playMode, pathDraw, pendingIkEdit, ikEditTool]);
+	}, [activeRig, motion, tlFrame, tlFrameCount, tlPlaying, ikMode, ikChains, ikFocus, ikTick, activeChar, shot, moveSequence, rangePins, rangePinResiduals, committedIkEdits, waypoints, lookThroughShot, selectedSceneObject, sceneObjects, rigs, characters, pathPointIndex, preview, posing, playMode, pathDraw, pendingIkEdit, ikEditTool]);
 	// QA hook (plan §6.5): exposes history depth and the present === objects
 	// invariant so the browser suite can assert undo entry counts directly.
 	// Reads live store state at call time; re-registered after every render.

@@ -19,15 +19,20 @@ export function bindViewInput({ view, kernel, canvas, opened, pose, doc, send, p
 	const requestLock = () => {
 		try { const r = canvas.requestPointerLock?.(); r?.catch?.(() => lockCall("refused")); } catch { lockCall("refused"); }
 	};
+	const setHeld = next => {
+		if (held === next) return;
+		held = next;
+		globalThis.__cozyclayCameraGesture = held;
+	};
 	const lockDid = out => {
 		if (out.request) requestLock();
 		if (out.exit && locked()) document.exitPointerLock();
-		if (out.end && held) { held = false; send([{ type: "blur" }]); }
+		if (out.end && held) { setHeld(false); send([{ type: "blur" }]); }
 	};
 	const lock = (navigating, event) => {
-		if (!navigation) { held = navigating; return; }
+		if (!navigation) { setHeld(navigating); return; }
 		const before = held;
-		held = navigating;
+		setHeld(navigating);
 		if (navigating && !before) lockDid(lockCall("press", { pointerType: event?.pointerType || "mouse" }));
 		else if (navigating && event?.type === "pointermove") lockDid(lockCall("move", { pointerType: event.pointerType || "mouse" }));
 		else if (!navigating && before) lockDid(lockCall("end", { held: true }));
@@ -96,7 +101,7 @@ export function bindViewInput({ view, kernel, canvas, opened, pose, doc, send, p
 		if (navigation && shaped.type === "rawKeyDown" && shaped.code === "Escape") {
 			const out = lockCall("escape");
 			if (out.stop) event.stopPropagation();
-			if (out.end) held = false;
+			if (out.end) setHeld(false);
 			if (out.exit && locked()) document.exitPointerLock();
 		}
 		if (divert?.(event, shaped)) return;
@@ -133,13 +138,14 @@ export function bindViewInput({ view, kernel, canvas, opened, pose, doc, send, p
 
 	return {
 		setMode({ divert: next = null, navigation: on = true } = {}) {
-			if (navigation && !on) { lockDid(lockCall("unmount")); held = false; }
+			if (navigation && !on) { lockDid(lockCall("unmount")); setHeld(false); }
 			navigation = on;
 			divert = next;
 		},
 		/** The navigation lock's state: whether a hold is on and the canvas holds the lock. */
 		lockState: () => ({ held, locked: locked(), navigation, diverted: Boolean(divert) }),
 		remove() {
+			setHeld(false);
 			document.removeEventListener("pointerlockchange", onLockChange);
 			for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) canvas.removeEventListener(type, onPointer);
 			canvas.removeEventListener("wheel", onWheel);

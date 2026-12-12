@@ -1,7 +1,8 @@
 // The kernel viewport owns the working camera, selection, and gestures. The page adapter
 // commits each gesture to the Studio stores once and shares the session with the panels.
 import { loadViewWasm } from "./view-wasm.js";
-import { frameEvent, resizeEvent, selectEvent } from "./view-events.js";
+import { playheadEvents, syncPlayback } from "./bind/playback.js";
+import { resizeEvent, selectEvent } from "./view-events.js";
 import { placeShotCamera } from "./bind/camera.js";
 import { cameraOf } from "./view-camera.js";
 import { kernelCanvas } from "./view-canvas.js";
@@ -30,7 +31,7 @@ export async function installKernelView({ host, appContext = null, onReady, fram
 	const kernel = await loadViewWasm();
 	const painter = kernelCanvas({ kernel, view, host });
 	const canvas = painter.canvas;
-	let opened = false, frame = null, last = null, inputs = 0, failed = null, moves = [], told = false, autoOpening = false;
+	let opened = false, last = null, inputs = 0, failed = null, moves = [], told = false, autoOpening = false;
 	let unbind = null, laidOut = null, shims = null, stopped = false;
 	const output = viewOutput({ kernel, view, painter, opened: () => opened, recovery });
 	const { repaint } = output;
@@ -79,12 +80,15 @@ export async function installKernelView({ host, appContext = null, onReady, fram
 			return null;
 		}
 	}
-	// the playhead first: an event is made at the frame the page shows
+	// Synchronize transport before input and painting. Both paths see the same accepted frame.
+	const call = (method, params) => kernel.view(method, { view, ...params });
 	const playhead = () => {
-		const now = frameNow();
-		if (!opened || now === frame || !Number.isFinite(now)) return [];
-		frame = now;
-		return [frameEvent(now)];
+		if (!opened) return [];
+		try {
+			const state = syncPlayback(last, appContext?.live?.state, call);
+			if (state !== last) answered(state, { fromPage: true });
+		} catch (error) { failed = String(error?.message ?? error); }
+		return playheadEvents(last, frameNow());
 	};
 	// the layout: the session's rectangles follow the page's (a window or a pane resized)
 	const layoutNow = () => ({ setup: readSetup(), chrome: readChrome() });
@@ -166,9 +170,9 @@ export async function installKernelView({ host, appContext = null, onReady, fram
 			// the launch look first (figure.js): the session draws rig characters in it from the first frame
 			try { kernel.view("view.launch", launchValues()); } catch (error) { console.warn("kernel view: the launch look did not reach the module", error); }
 			const answer = kernel.view("view.open", { view, setup, state, ...readStart(layout()) });
-			opened = true; frame = state?.frame ?? frameNow(); failed = null; moves = []; laidOut = text(layoutNow());
+			opened = true; failed = null; moves = []; laidOut = text(layoutNow());
 			answered(answer.state);
-			unbind ??= installAll({ view, appContext, page, repaint: hook.repaint, answered: state => answered(state, { fromPage: true }), call: async (method, params = {}) => kernel.view(method, { view, ...params }) });
+			unbind ??= installAll({ view, appContext, page, repaint: hook.repaint, answered: state => answered(state, { fromPage: true }), call: async (method, params) => call(method, params) });
 			if (appContext && !posing) {
 				const unpose = installPoseKernel({ appContext, kernel, view, doc: d => hook.doc(d), repaint });
 				posing = appContext.poseKernel;
@@ -221,7 +225,7 @@ export async function installKernelView({ host, appContext = null, onReady, fram
 		 */
 		setMode: input.setMode,
 		lockState: input.lockState,
-		info: () => ({ opened, inputs, frame, failed, mounted: "kernel", ...output.info() }),
+		info: () => ({ opened, inputs, frame: last?.frame ?? null, failed, mounted: "kernel", ...output.info() }),
 		/** The stored files handed to the module, those that failed, and what the module holds and drew. */
 		assets: () => ({ ...files.state(), module: kernel.assets?.report() ?? null }),
 		kernel,
