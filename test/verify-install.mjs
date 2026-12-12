@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { BufferSource, Input, MP4 } from "mediabunny";
 import { FIRST_LAUNCH_SOURCES } from "../bin/telemetry-state.mjs";
 import { installSource, launchCommand, nodeInstaller } from "../src/install.js";
 import { ctaTarget } from "../src/site/landing-analytics.js";
@@ -36,8 +37,37 @@ assert.equal(nodeInstaller([release("v24.0.0/unsafe", ["osx-x64-pkg"])], "mac"),
 assert.equal(nodeInstaller([null, {}, release("v24.0.0", null)], "mac"), fallback);
 assert.equal(nodeInstaller(null, "mac"), fallback);
 
-const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-assert.match(html, /import \{ setupInstall \} from "\.\/src\/install\.js"/);
+const home = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const html = readFileSync(new URL("../studio/index.html", import.meta.url), "utf8");
+for (const [href, target] of [
+	["https://auth.cozyclay.org/download", "desktop_access"],
+	["/media/desktop-intro.mp4", "desktop_film"],
+	["/studio/", "studio"],
+	["/studio/#install", "studio"],
+	["/app/", "app"],
+]) {
+	const source = target === "app" ? html : home;
+	assert.ok(source.includes(`href="${href}"`), href);
+	const link = { closest: (selector) => selector === "a[href]" ? { getAttribute: () => href } : null };
+	assert.equal(ctaTarget(link), target);
+}
+// The previews used to crop the bottom of the agent panel out of the file itself.
+const previews = [...home.matchAll(/<video id="shot-([a-z]+)"/g)];
+assert.equal(previews.length, 4);
+for (const [, shot] of previews) {
+	const data = readFileSync(new URL(`../public/media/desktop-${shot}.mp4`, import.meta.url));
+	const input = new Input({ formats: [MP4], source: new BufferSource(data) });
+	try {
+		const track = await input.getPrimaryVideoTrack();
+		assert.equal((await track.getDisplayWidth()) * 9, (await track.getDisplayHeight()) * 16, shot);
+	} finally {
+		input.dispose();
+	}
+}
+const style = readFileSync(new URL("../src/site/desktop.css", import.meta.url), "utf8");
+assert.match(style, /figure video\s*\{[^}]*object-fit:\s*contain/);
+assert.doesNotMatch(home, /<(video|source)[^>]+src="[^" ]+\.mp4"/i, "load the film on demand");
+assert.match(html, /import \{ setupInstall \} from "\.\.\/src\/install\.js"/);
 assert.match(html, /data-install-step="1"/);
 // Windows leads with the installer download; the Node.js steps stay behind one button
 assert.match(html, /data-installer-download href="https:\/\/github\.com\/HaD0Yun\/CozyClay\/releases\/download\/windows-installer\/CozyClay-Setup\.exe"/);

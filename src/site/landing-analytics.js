@@ -15,6 +15,9 @@ export function ctaTarget(element) {
 	const copy = element.closest?.("button.copy[data-copy]");
 	if (copy) return COPY_TARGETS.find(([needle]) => copy.dataset.copy.includes(needle))?.[1] ?? null;
 	const href = element.closest?.("a[href]")?.getAttribute("href") ?? "";
+	if (href === "https://auth.cozyclay.org/download") return "desktop_access";
+	if (href === "/media/desktop-intro.mp4") return "desktop_film";
+	if (href.startsWith("/studio/")) return "studio";
 	if (href === "/app/" || href.startsWith("/app/?")) return "app";
 	if (href.includes("INSTALL_FOR_AGENTS")) return "agent_install_doc";
 	if (href.startsWith("https://github.com/HaD0Yun/CozyClay")) return "github";
