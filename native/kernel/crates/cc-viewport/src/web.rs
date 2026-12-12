@@ -192,7 +192,7 @@ pub fn present(view: String, x: i32, y: i32, width: u32, height: u32) -> Result<
 		.with(|r| -> Result<(), String> {
 			let mut r = r.borrow_mut();
 			let renderer = r.as_mut().ok_or("the viewport's WebGPU device is not started (start_gpu)")?;
-			let texture = renderer.color_texture(&list, frame.drawn).map_err(|e| e.0)?;
+			let texture = renderer.picture(&list, frame.drawn).map_err(|e| e.0)?;
 			let t2 = perf_now();
 			let layer = cc_gpu::graph::overlays::layer(&list, frame.drawn.width, frame.drawn.height);
 			let t3 = perf_now();
@@ -236,8 +236,6 @@ pub fn present(view: String, x: i32, y: i32, width: u32, height: u32) -> Result<
 				})
 				.map_err(|e| e.0)?;
 				renderer.gpu.queue.present(current);
-				// the picture was drawn into the canvas: its texture serves the next frames again (kept.rs `give_back`)
-				cc_gpu::kept::give_back(&texture);
 				Ok(())
 			})?;
 			let t4 = perf_now();
@@ -275,14 +273,12 @@ pub async fn paint(view: String) -> Result<Vec<u8>, JsValue> {
 		.with(|r| -> Result<_, String> {
 			let mut r = r.borrow_mut();
 			let renderer = r.as_mut().ok_or("the viewport's WebGPU device is not started (start_gpu)")?;
-			let tex = renderer.color_texture(&list, target).map_err(|e| e.0)?;
+			let tex = renderer.picture(&list, target).map_err(|e| e.0)?;
 			Ok((tex, renderer.gpu.device.clone(), renderer.gpu.queue.clone(), renderer.skipped.clone()))
 		})
 		.map_err(err)?;
 	let t2 = perf_now();
 	let (rgba, wait) = read_back(&texture, &device, &queue, target).await.map_err(err)?;
-	// read: the texture serves the next frames again (kept.rs `give_back`)
-	cc_gpu::kept::give_back(&texture);
 	let t3 = perf_now();
 	let pixels = finish(&list, frame, rgba);
 	let t4 = perf_now();

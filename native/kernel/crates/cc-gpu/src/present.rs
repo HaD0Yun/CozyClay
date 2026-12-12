@@ -12,16 +12,8 @@ use crate::frame::GpuError;
 use crate::Gpu;
 use std::collections::HashMap;
 
-/// The overlays of a frame laid on a transparent picture of their bounding box: `x`, `y` its top left corner in the
-/// drawn picture (rows top first), `rgba` premultiplied, rows top first.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Layer {
-	pub x: u32,
-	pub y: u32,
-	pub width: u32,
-	pub height: u32,
-	pub rgba: Vec<u8>,
-}
+mod layer;
+pub use layer::{Layer, LayerTexture};
 
 /// Where the picture goes: the window of the drawn picture that is shown (`window`: x, y, width, height in the drawn
 /// picture's pixels, rows top first) and the target pixel its top left corner lands on (`at`, may be negative).
@@ -88,7 +80,7 @@ pub struct Presenter {
 	pipeline_layout: wgpu::PipelineLayout,
 	pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
 	uniform: wgpu::Buffer,
-	overlay: (wgpu::Texture, u32, u32),
+	overlay: LayerTexture,
 }
 
 impl Presenter {
@@ -102,7 +94,7 @@ impl Presenter {
 		});
 		let pipeline_layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("present"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
 		let uniform = d.create_buffer(&wgpu::BufferDescriptor { label: Some("present place"), size: 48, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-		let overlay = (overlay_texture(d, 1, 1), 1, 1);
+		let overlay = LayerTexture::new(d);
 		Presenter { device: d.clone(), module, layout, pipeline_layout, pipelines: HashMap::new(), uniform, overlay }
 	}
 
@@ -130,32 +122,17 @@ impl Presenter {
 		if picture.format() != wgpu::TextureFormat::Rgba8Unorm {
 			return Err(GpuError(format!("a picture of {:?} is not presented (RGBA8 only)", picture.format())));
 		}
-		let layer = layer.filter(|l| l.width > 0 && l.height > 0 && l.rgba.len() == (l.width * l.height * 4) as usize);
-		if let Some(l) = layer {
-			if l.width > self.overlay.1 || l.height > self.overlay.2 {
-				let (w, h) = (l.width.max(self.overlay.1), l.height.max(self.overlay.2));
-				self.overlay.0.destroy();
-				self.overlay = (overlay_texture(&gpu.device, w, h), w, h);
-			}
-			gpu.queue.write_texture(
-				self.overlay.0.as_image_copy(),
-				&l.rgba,
-				wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(l.width * 4), rows_per_image: Some(l.height) },
-				wgpu::Extent3d { width: l.width, height: l.height, depth_or_array_layers: 1 },
-			);
-		}
-		let (lx, ly, lw, lh) = layer.map_or((0, 0, 0, 0), |l| (l.x as i32, l.y as i32, l.width as i32, l.height as i32));
+		let [lx, ly, lw, lh] = self.overlay.upload(gpu, layer);
 		let words: [i32; 12] = [place.window[0] as i32, place.window[1] as i32, place.window[2] as i32, place.window[3] as i32, place.at[0], place.at[1], drawn.0 as i32, drawn.1 as i32, lx, ly, lw, lh];
-		gpu.queue.write_buffer(&self.uniform, 0, &words.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<u8>>());
+		gpu.queue.write_buffer(&self.uniform, 0, words.map(i32::to_le_bytes).as_flattened());
 		let picture_view = picture.create_view(&Default::default());
-		let overlay_view = self.overlay.0.create_view(&Default::default());
 		let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
 			label: Some("present"),
 			layout: &self.layout,
 			entries: &[
 				wgpu::BindGroupEntry { binding: 0, resource: self.uniform.as_entire_binding() },
 				wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&picture_view) },
-				wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&overlay_view) },
+				wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(self.overlay.view()) },
 			],
 		});
 		let scissor = covered(&place, size);
@@ -180,19 +157,6 @@ impl Presenter {
 		gpu.queue.submit([enc.finish()]);
 		Ok(())
 	}
-}
-
-fn overlay_texture(d: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture {
-	d.create_texture(&wgpu::TextureDescriptor {
-		label: Some("present overlays"),
-		size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-		mip_level_count: 1,
-		sample_count: 1,
-		dimension: wgpu::TextureDimension::D2,
-		format: wgpu::TextureFormat::Rgba8Unorm,
-		usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-		view_formats: &[],
-	})
 }
 
 #[cfg(test)]

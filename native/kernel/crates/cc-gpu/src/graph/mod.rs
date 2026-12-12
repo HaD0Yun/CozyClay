@@ -126,6 +126,13 @@ pub const PASSES: [(&str, PassFn); 9] = [
 
 /// Runs every pass on `list`; the frame holds the picture (`Frame::picture`), not read back.
 pub fn draw<'a>(r: &mut GpuRenderer, list: &'a DrawList, target: Target) -> Result<Frame<'a>, GpuError> {
+	let frame = draw_inner(r, list, target)?;
+	// The caller can keep every attachment, including the shadow views.
+	r.uploads.release_frame();
+	Ok(frame)
+}
+
+fn draw_inner<'a>(r: &mut GpuRenderer, list: &'a DrawList, target: Target) -> Result<Frame<'a>, GpuError> {
 	if target.width == 0 || target.height == 0 {
 		return Err(GpuError(format!("a target of {} x {}", target.width, target.height)));
 	}
@@ -164,22 +171,28 @@ fn passes_off() -> Vec<String> {
 
 /// The picture of `list` as a texture (RGBA8 unorm, GL rows), for a caller that reads it back itself (the page).
 pub fn color_texture(r: &mut GpuRenderer, list: &DrawList, target: Target) -> Result<(wgpu::Texture, Vec<(&'static str, String)>), GpuError> {
-	let mut f = draw(r, list, target)?;
+	let (tex, log) = color(r, list, target)?;
+	r.uploads.release(&tex);
+	Ok((tex, log))
+}
+
+impl GpuRenderer {
+	/// A temporary picture for a stage, sheet or readback. Keep the handle
+	/// through queue submission. Use color_texture for an owned texture.
+	pub fn picture(&mut self, list: &DrawList, target: Target) -> Result<crate::kept::Picture, GpuError> {
+		let (texture, _) = color(self, list, target)?;
+		Ok(self.uploads.picture(texture))
+	}
+}
+
+fn color(r: &mut GpuRenderer, list: &DrawList, target: Target) -> Result<(wgpu::Texture, Vec<(&'static str, String)>), GpuError> {
+	let mut f = draw_inner(r, list, target)?;
 	let tex = match f.out.take() {
 		Some(t) => t,
 		None => f.scene.take().ok_or_else(|| GpuError("the scene pass drew nothing".into()))?.color,
 	};
-	// the caller's from now on (it may destroy it): no later frame draws into it (kept.rs `release`)
-	crate::kept::release(&tex);
 	Ok((tex, f.log))
 }
 
 /// The picture of `list` read back, rows top first, the overlays laid on (`Renderer::render` with `Output::Color`).
-pub fn render_color(r: &mut GpuRenderer, list: &DrawList, target: Target) -> Result<Pixels, GpuError> {
-	let (tex, _) = color_texture(r, list, target)?;
-	let mut rgba = crate::device::read_texture(&r.gpu, &tex, target.width, target.height, 4);
-	crate::measure::flip_rows(&mut rgba, target.width, target.height);
-	let mut pixels = Pixels { width: target.width, height: target.height, rgba };
-	overlays::compose(&mut pixels, list);
-	Ok(pixels)
-}
+pub use crate::readback::render_color;

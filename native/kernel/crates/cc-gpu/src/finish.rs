@@ -419,7 +419,7 @@ pub fn finish_textures(gpu: &Gpu, enc: &mut wgpu::CommandEncoder, look: &FinishL
 	let ubuf = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: Some("finish uniforms"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
 	gpu.queue.write_buffer(&ubuf, 0, &u.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>());
 	let sampler = crate::kept::made(&gpu.device, "finish linear", 0, || gpu.device.create_sampler(&wgpu::SamplerDescriptor { label: Some("finish linear"), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() }));
-	let pipe = pipeline(gpu);
+	let pipe = crate::kept::made(&gpu.device, "finish", 0, || pipeline(gpu));
 	let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
 		label: Some("finish"),
 		layout: &pipe.get_bind_group_layout(0),
@@ -447,14 +447,8 @@ pub fn finish_textures(gpu: &Gpu, enc: &mut wgpu::CommandEncoder, look: &FinishL
 
 /// The finish pipeline, made once per device (createFinish makes its material once per renderer).
 fn pipeline(gpu: &Gpu) -> wgpu::RenderPipeline {
-	thread_local! {
-		static CACHE: std::cell::RefCell<Vec<(wgpu::Device, wgpu::RenderPipeline)>> = const { std::cell::RefCell::new(Vec::new()) };
-	}
-	if let Some(p) = CACHE.with(|c| c.borrow().iter().find(|(d, _)| *d == gpu.device).map(|(_, p)| p.clone())) {
-		return p;
-	}
 	let module = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("finish"), source: wgpu::ShaderSource::Wgsl(WGSL.into()) });
-	let pipe = gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+	gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
 		label: Some("finish"),
 		layout: None,
 		vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
@@ -464,9 +458,7 @@ fn pipeline(gpu: &Gpu) -> wgpu::RenderPipeline {
 		multisample: Default::default(),
 		multiview_mask: None,
 		cache: None,
-	});
-	CACHE.with(|c| c.borrow_mut().push((gpu.device.clone(), pipe.clone())));
-	pipe
+	})
 }
 
 /// The finish a draw list's look asks for: its `stage-finish.js` screen pass (`Look::passes`) read back to a

@@ -172,3 +172,106 @@ fn picture_core_pass_times() {
 	let (nd, nn) = (depth.len(), normal.len());
 	println!("picture-core times: {} pass captures; median ms: load {:.1}, convert {:.1}, depth draw + plate {:.1} ({nd}), normal draw {:.1} ({nn})", nd + nn, med(&mut load), med(&mut convert), med(&mut depth), med(&mut normal));
 }
+
+// Odd dimensions force both a padded row and an unpaired centre row. Move
+// the overlay as well as the mesh so a mix-up of adjacent lists is visible.
+struct Sequence(Option<u32>);
+impl FrameSource for Sequence {
+	fn frame(&mut self, frame: u32) -> Result<DrawList, GpuError> {
+		if self.0 == Some(frame) {
+			return Err(GpuError(format!("source {frame}")));
+		}
+		let mut list = Frames(0).frame(frame)?;
+		let y = 3.5 + (frame % 7) as f32 * 3.0;
+		list.overlays.push(Overlay::Lines { space: Space::Screen, points: vec![[1.0, y, 0.0], [30.0, y, 0.0]], color: [0.0, 1.0, 0.0, 1.0], width_px: 2.0, depth_test: false, pick: PickId(0) });
+		Ok(list)
+	}
+}
+
+#[test]
+fn video_matches_stills_and_keeps_frame_order_on_failure() {
+	let Ok(gpu) = Gpu::headless() else {
+		eprintln!("picture-core: skipped video (no GPU)");
+		return;
+	};
+	let mut r = GpuRenderer::new(gpu);
+	let t = Target { width: 65, height: 39 };
+	let mut src = Sequence(None);
+	let mut expected = Vec::new();
+	for frame in 3..=9 {
+		let list = src.frame(frame).unwrap();
+		let still = r.render(&list, t, Output::Color).unwrap();
+		assert_eq!(px(&still, 10, 3 + (frame % 7) * 3), [0, 255, 0, 255]);
+		expected.extend(still.rgba);
+	}
+	let bytes = (t.width * t.height * 4) as usize;
+	for last in [3, 4, 9] {
+		let mut sink = RawSink::new(Vec::new());
+		let report = r.render_range(&mut src, 3, last, 24.0, t, &mut sink).unwrap();
+		assert_eq!(report.frames, last - 2);
+		assert!(report.draw_ms >= report.read_ms);
+		assert_eq!(sink.out, expected[..bytes * report.frames as usize]);
+	}
+	let mut partial = RawSink::new(Vec::new());
+	let error = r.render_range(&mut Sequence(Some(5)), 3, 9, 24.0, t, &mut partial).unwrap_err();
+	assert_eq!(error.0, "source 5");
+	assert_eq!(partial.out, expected[..2 * bytes]);
+
+	// A failed encoder can leave a copy in flight. Dropping it must not
+	// affect the next export on the same device.
+	let mut limited = vec![0; bytes];
+	let mut full = RawSink::new(limited.as_mut_slice());
+	assert!(r.render_range(&mut src, 3, 9, 24.0, t, &mut full).is_err());
+	assert_eq!(limited, expected[..bytes]);
+	let mut recovered = RawSink::new(Vec::new());
+	r.render_range(&mut src, 3, 9, 24.0, t, &mut recovered).unwrap();
+	assert_eq!(recovered.out, expected);
+	eprintln!("picture-core video: 1, 2, 7, partial and resumed frames match");
+}
+
+#[test]
+fn temporary_pictures_recycle_only_after_the_last_reader() {
+	let Ok(gpu) = Gpu::headless() else {
+		eprintln!("picture reuse skipped: no adapter");
+		return;
+	};
+	let mut r = GpuRenderer::new(gpu);
+	let t = Target { width: 65, height: 39 };
+	let dark = quad_list(Background::Color([0.0; 3]));
+	let light = quad_list(Background::Color([1.0; 3]));
+	let read = |r: &GpuRenderer, tex: &wgpu::Texture| r.gpu.read_rgba(tex, t.width, t.height);
+	let first = r.picture(&dark, t).unwrap();
+	let expected = read(&r, &first);
+	let reader = first.clone();
+	drop(first);
+	let other = r.picture(&light, t).unwrap();
+	assert_ne!(*reader, *other);
+	assert_ne!(read(&r, &other), expected);
+	assert_eq!(read(&r, &reader), expected);
+	let id = (*reader).clone();
+	drop(reader);
+	let reused = r.picture(&light, t).unwrap();
+	assert_eq!(*reused, id);
+	assert_eq!(read(&r, &reused), read(&r, &other));
+	drop((other, reused));
+
+	// Owned attachments, a data pass and a late reader all remain valid
+	// across a resize, recycling and retirement of unused targets.
+	let owned = r.color_texture(&dark, t).unwrap();
+	let frame = cc_gpu::graph::draw(&mut r, &dark, t).unwrap();
+	let (normal, _) = r.pass_texture(&dark, t, Output::Normal, None).unwrap();
+	let normals = read(&r, &normal);
+	let late = r.picture(&dark, t).unwrap();
+	for size in [t, Target { width: 33, height: 23 }, t, t, t] {
+		let _picture = r.picture(&light, size).unwrap();
+	}
+	for texture in [&owned, frame.picture().unwrap(), &late] {
+		assert_eq!(read(&r, texture), expected);
+	}
+	assert_eq!(read(&r, &normal), normals);
+	owned.destroy();
+	normal.destroy();
+	let final_frame = r.picture(&dark, t).unwrap();
+	assert_eq!(read(&r, &final_frame), expected);
+	eprintln!("picture reuse matched on {}", r.gpu.info().name);
+}

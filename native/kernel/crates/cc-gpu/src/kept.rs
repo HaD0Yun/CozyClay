@@ -12,6 +12,9 @@
 //! frame (the list is borrowed for the whole frame, so its arrays cannot move or change), and what a frame of that
 //! device did not draw is let go (destroyed: a WebGPU object is freed when destroyed or collected, not when dropped)
 //! when the device's next frame begins. Outside a frame nothing is kept and every call makes its own.
+mod resources;
+pub use resources::{made, target, Picture};
+
 use crate::device::GpuRenderer;
 use crate::frame::{DrawList, Mesh, Texture};
 use std::cell::RefCell;
@@ -71,6 +74,7 @@ impl Held {
 /// What one device holds: its frame count and the uploads with the frame that last drew them.
 #[derive(Default)]
 pub(crate) struct Uploads {
+	resources: resources::Resources,
 	frame: u64,
 	held: HashMap<(Kind, Key), (Held, u64)>,
 }
@@ -78,7 +82,9 @@ pub(crate) struct Uploads {
 /// The list a frame draws, by the address and length of its arrays, with the keys hashed so far.
 struct Open {
 	uploads: Uploads,
-	device: wgpu::Device,
+	// Only compare this address during the borrow in frame(). Clones or
+	// other devices, even those with the same wgpu ID, cannot share state.
+	device: *const wgpu::Device,
 	meshes: (usize, usize),
 	textures: (usize, usize),
 	mesh_keys: Vec<Option<Key>>,
@@ -208,15 +214,11 @@ fn array<T>(v: &[T]) -> (usize, usize) {
 /// Runs `body` as one frame of `device` drawing `list`: what the device kept and did not draw in its last frame is
 /// let go first. Frames may nest (a pass drawing a list of its own).
 pub(crate) fn frame<T>(renderer: &mut GpuRenderer, list: &DrawList, body: impl FnOnce(&mut GpuRenderer) -> T) -> T {
-	// a frame that is not inside another: the targets the last one drew into are free again (`target`)
-	#[cfg(target_arch = "wasm32")]
-	if OPEN.with(|o| o.borrow().is_empty()) {
-		next_target_frame();
-	}
 	// Keep GPU resources on their renderer between draws. Thread-local destructors can run
 	// after wgpu's lock tracking has shut down, when dropping a buffer would abort the process.
 	let mut uploads = std::mem::take(&mut renderer.uploads);
 	uploads.frame += 1;
+	uploads.retire_targets();
 	let now = uploads.frame;
 	let gone: Vec<_> = uploads.held.iter().filter(|(_, (_, last))| last + 1 < now).map(|(k, _)| *k).collect();
 	for k in gone {
@@ -233,7 +235,7 @@ pub(crate) fn frame<T>(renderer: &mut GpuRenderer, list: &DrawList, body: impl F
 			}
 		}
 	}
-	OPEN.with(|o| o.borrow_mut().push(Open { uploads, device: renderer.gpu.device.clone(), meshes: array(&list.meshes), textures: array(&list.textures), mesh_keys, texture_keys: vec![None; list.textures.len()] }));
+	OPEN.with(|o| o.borrow_mut().push(Open { uploads, device: &renderer.gpu.device, meshes: array(&list.meshes), textures: array(&list.textures), mesh_keys, texture_keys: vec![None; list.textures.len()] }));
 	struct Close<'a>(&'a mut GpuRenderer);
 	impl Drop for Close<'_> {
 		fn drop(&mut self) {
@@ -244,150 +246,14 @@ pub(crate) fn frame<T>(renderer: &mut GpuRenderer, list: &DrawList, body: impl F
 	body(close.0)
 }
 
-/// Drop the page's shared targets and pipelines when its WebGPU device is lost.
-#[cfg(target_arch = "wasm32")]
-pub fn forget(device: &wgpu::Device) {
-	MADE.with(|m| m.borrow_mut().retain(|(d, _)| d != device));
-	TARGETS.with(|t| {
-		let mut t = t.borrow_mut();
-		t.1.retain(|e| e.device != *device);
-		t.2.retain(|e| e.device != *device);
-	});
-}
-
-/// A render target a pass draws into within one frame (scene colour, its multisampled colour and depth, the finish's
-/// prepass and output, the shadow maps): in the page, a texture of the same description that a frame before this one
-/// drew into is handed out again instead of a new one (a pass clears a target before it reads it, so what was in it
-/// does not show); one not handed out for two frames is destroyed. Natively, and outside a frame, made new (a native
-/// device's identity cannot key a cache, see [`made`]).
-pub fn target(device: &wgpu::Device, desc: &wgpu::TextureDescriptor) -> wgpu::Texture {
-	#[cfg(target_arch = "wasm32")]
-	if OPEN.with(|o| o.borrow().iter().any(|f| f.device == *device)) {
-		let key = (desc.size.width, desc.size.height, desc.size.depth_or_array_layers, desc.mip_level_count, desc.sample_count, desc.dimension, desc.format, desc.usage, desc.view_formats.to_vec());
-		return TARGETS.with(|t| {
-			let mut t = t.borrow_mut();
-			let now = t.0;
-			if let Some(e) = t.1.iter_mut().find(|e| e.device == *device && e.key == key && e.busy != now) {
-				e.busy = now;
-				return e.texture.clone();
-			}
-			let texture = device.create_texture(desc);
-			t.1.push(Pooled { device: device.clone(), key, texture: texture.clone(), busy: now });
-			texture
-		});
-	}
-	device.create_texture(desc)
-}
-
-/// Takes `texture` out of the targets [`target`] hands out again: the caller owns it (and may destroy it) from now on.
-/// The picture a draw answers (`color_texture`, `pass_texture`) is handed over this way. [`give_back`] returns it.
-pub fn release(texture: &wgpu::Texture) {
-	#[cfg(target_arch = "wasm32")]
-	TARGETS.with(|t| {
-		let mut t = t.borrow_mut();
-		if let Some(i) = t.1.iter().position(|e| e.texture == *texture) {
-			let e = t.1.remove(i);
-			t.2.push(e);
-		}
-	});
-	#[cfg(not(target_arch = "wasm32"))]
-	let _ = texture;
-}
-
-/// Gives a [`release`]d target back, to be handed out again from the next frame on (the page's live stage gives each
-/// frame's picture back once it is shown). A texture that was not released is left alone.
-pub fn give_back(texture: &wgpu::Texture) {
-	#[cfg(target_arch = "wasm32")]
-	TARGETS.with(|t| {
-		let mut t = t.borrow_mut();
-		if let Some(i) = t.2.iter().position(|e| e.texture == *texture) {
-			let e = t.2.remove(i);
-			t.1.push(e);
-		}
-	});
-	#[cfg(not(target_arch = "wasm32"))]
-	let _ = texture;
-}
-
-#[cfg(target_arch = "wasm32")]
-type TargetKey = (u32, u32, u32, u32, u32, wgpu::TextureDimension, wgpu::TextureFormat, wgpu::TextureUsages, Vec<wgpu::TextureFormat>);
-
-#[cfg(target_arch = "wasm32")]
-struct Pooled {
-	device: wgpu::Device,
-	key: TargetKey,
-	texture: wgpu::Texture,
-	/// the frame that last had it
-	busy: u64,
-}
-
-#[cfg(target_arch = "wasm32")]
-thread_local! {
-	/// the frame count of [`target`], the targets held and those released to a caller ([`release`])
-	static TARGETS: RefCell<(u64, Vec<Pooled>, Vec<Pooled>)> = const { RefCell::new((0, Vec::new(), Vec::new())) };
-}
-
-#[cfg(target_arch = "wasm32")]
-fn next_target_frame() {
-	TARGETS.with(|t| {
-		let mut t = t.borrow_mut();
-		t.0 += 1;
-		let now = t.0;
-		// a released target not given back by now is its caller's alone
-		t.2.clear();
-		t.1.retain(|e| {
-			let keep = e.busy + 2 >= now;
-			if !keep {
-				e.texture.destroy();
-			}
-			keep
-		});
-	});
-}
-
-#[cfg(target_arch = "wasm32")]
-type MadeOn = (wgpu::Device, HashMap<(&'static str, u64), std::rc::Rc<dyn std::any::Any>>);
-
-#[cfg(target_arch = "wasm32")]
-thread_local! {
-	/// The objects [`made`] keeps, by device (the last few devices).
-	static MADE: RefCell<Vec<MadeOn>> = const { RefCell::new(Vec::new()) };
-}
-
-/// An object a pass makes the same way at every draw (a shader module, a pipeline and its layouts, a sampler, a
-/// constant texture), named `name` and `variant` (everything the making reads besides the device): in the page, made
-/// once per device and handed out again; natively made at every call,
-/// because a native device's identity cannot key a cache (two headless devices of two instances compare equal).
-pub fn made<T: 'static>(device: &wgpu::Device, name: &'static str, variant: u64, make: impl FnOnce() -> T) -> std::rc::Rc<T> {
-	#[cfg(target_arch = "wasm32")]
-	{
-		let found = MADE.with(|m| m.borrow().iter().find(|(d, _)| d == device).and_then(|(_, h)| h.get(&(name, variant)).cloned()));
-		if let Some(t) = found.and_then(|t| t.downcast::<T>().ok()) {
-			return t;
-		}
-		// made outside the borrow: the making may ask for other objects
-		let t = std::rc::Rc::new(make());
-		MADE.with(|m| {
-			let mut m = m.borrow_mut();
-			let at = match m.iter().position(|(d, _)| d == device) {
-				Some(i) => i,
-				None => {
-					if m.len() >= 4 {
-						m.remove(0);
-					}
-					m.push((device.clone(), HashMap::new()));
-					m.len() - 1
-				}
-			};
-			m[at].1.insert((name, variant), t.clone());
-		});
-		t
-	}
-	#[cfg(not(target_arch = "wasm32"))]
-	{
-		let _ = (device, name, variant);
-		std::rc::Rc::new(make())
-	}
+/// Look up the owning frame, never a process-wide device ID. The address
+/// stays valid for the duration of the draw and is never dereferenced.
+fn with_uploads<T>(device: &wgpu::Device, f: impl FnOnce(&mut Uploads) -> T) -> Option<T> {
+	OPEN.with(|d| {
+		let mut frames = d.borrow_mut();
+		let owner = frames.iter_mut().rfind(|o| std::ptr::eq(o.device, device))?;
+		Some(f(&mut owner.uploads))
+	})
 }
 
 /// The key of mesh `id` of the list a frame draws, hashed once per frame.
@@ -519,33 +385,24 @@ fn key_of_texture(list: &DrawList, id: usize) -> Option<Key> {
 
 /// Whether a frame of `device` is open (only then is anything kept).
 fn open_on(device: &wgpu::Device) -> bool {
-	OPEN.with(|o| o.borrow().iter().any(|f| f.device == *device))
+	OPEN.with(|o| o.borrow().iter().any(|f| std::ptr::eq(f.device, device)))
 }
 
 /// What `device` keeps under `(kind, key)`, or `make` made now and kept.
 fn kept<T>(device: &wgpu::Device, kind: Kind, key: Key, unwrap: impl Fn(&Held) -> Option<T>, make: impl FnOnce() -> (Held, T)) -> T {
-	let found = OPEN.with(|d| {
-		let mut d = d.borrow_mut();
-		let on = &mut d.iter_mut().rfind(|o| o.device == *device)?.uploads;
+	let found = with_uploads(device, |on| {
 		let now = on.frame;
 		let (held, last) = on.held.get_mut(&(kind, key))?;
 		*last = now;
 		unwrap(held)
-	});
+	}).flatten();
 	if let Some(t) = found {
 		return t;
 	}
 	let (held, t) = make();
-	OPEN.with(|d| {
-		let mut d = d.borrow_mut();
-		match d.iter_mut().rfind(|o| o.device == *device).map(|o| &mut o.uploads) {
-			Some(on) => {
-				let now = on.frame;
-				if let Some((old, _)) = on.held.insert((kind, key), (held, now)) {
-					old.destroy();
-				}
-			}
-			None => held.destroy(),
+	with_uploads(device, |on| {
+		if let Some((old, _)) = on.held.insert((kind, key), (held, on.frame)) {
+			old.destroy();
 		}
 	});
 	t
@@ -745,6 +602,38 @@ mod tests {
 		a_sphere_is_measured_once_per_content_in_frames();
 		an_upload_is_kept_while_drawn_and_let_go_after();
 		a_copy_reads_its_frames_keys_while_it_lives();
+	}
+
+	#[cfg(not(target_arch = "wasm32"))]
+	#[test]
+	fn resources_follow_their_renderer() {
+		fn portable<T: Send + Sync>() {}
+		portable::<GpuRenderer>();
+		let (Ok(a), Ok(b)) = (crate::Gpu::headless(), crate::Gpu::headless()) else { return };
+		let (mut a, mut b) = (GpuRenderer::new(a), GpuRenderer::new(b));
+		let l = list(vec![]);
+		let make = |r: &GpuRenderer, n| made(&r.gpu.device, "test", 0, || n);
+		// Outside a frame no object is kept.
+		assert_eq!(*make(&a, 1), 1);
+		assert_eq!(*make(&a, 2), 2);
+		let owner = frame(&mut a, &l, |a| {
+			let nested = made(&a.gpu.device, "nested", 0, || *make(a, 3));
+			assert_eq!(*nested, 3);
+			assert_eq!(*make(a, 4), 3);
+			assert_eq!(*make(&b, 5), 5);
+			assert_eq!(*made(&a.gpu.device, "test", 1, || 6), 6);
+			assert_eq!(*made(&a.gpu.device, "test", 0, || 7u64), 7);
+			frame(&mut b, &l, |b| {
+				assert_eq!(*make(b, 8), 8);
+				assert_eq!(*make(a, 9), 3);
+			});
+			std::sync::Arc::downgrade(&made(&a.gpu.device, "owner", 0, || 10))
+		});
+		assert_eq!(*frame(&mut a, &l, |a| make(a, 11)), 3);
+		assert_eq!(*frame(&mut b, &l, |b| make(b, 12)), 8);
+		assert_eq!(*owner.upgrade().unwrap(), 10);
+		drop(a);
+		assert!(owner.upgrade().is_none());
 	}
 
 	fn a_sphere_is_measured_once_per_content_in_frames() {

@@ -66,7 +66,9 @@ If native rendering fails, the page resumes drawing its canvas. Set `COZYCLAY_AP
 app to use this path from launch. The canvas path needs WebGPU in the system web view.
 
 The File menu uses `src/kernel/app-pictures.js` for captures and export. The kernel draws stills and video frames
-on both platforms. The app encodes H.264 with VideoToolbox on macOS and Media Foundation on Windows. Windows
+on both platforms. During a native video export it submits the next frame while the previous one is still in
+flight. It reuses up to two GPU readback buffers and hands frames to the encoder in timeline order.
+The app encodes H.264 with VideoToolbox on macOS and Media Foundation on Windows. Windows
 loads the media libraries at export time, so an edition without the Media Feature Pack can still open the Studio.
 Decorated video and a refused native export use the page path, which needs WebGPU and a WebCodecs H.264 encoder.
 The export waits for active imports. The stage shares a snapshot of the models and decoded pictures with the
@@ -97,11 +99,13 @@ or `dist-app/CozyClay` to check an assembled package. Run the Rust tests with
 `stage.times` reports milliseconds for building the draw list (`list`), submitting (`submit`) and waiting for
 a surface (`acquire`). The `total` field excludes that wait and `wall` includes it. These measure the render
 thread, so they do not include the whole time from input to display. `scaled` counts reduced-resolution frames
-in the timing sample and `lastScaled` describes the most recent one. Send `{ "reset": true }` to clear the
-sample after reading it.
+in the timing sample and `lastScaled` describes the most recent one. `overlayBytes` counts the bytes uploaded for
+editor overlays in the sample. The stage uploads the rectangle containing their full-resolution pixels and
+skips the upload when no overlay is visible. Send `{ "reset": true }` to clear the sample after reading it.
 
 To time camera input on a machine with a display, run the following from the repository root.
-Omit `--right-drag` to measure orbit. The first 20 frames warm up the renderer.
+Omit `--right-drag` to measure orbit. Add `--ruler` to pick two points and include the measurement labels.
+The first 20 frames warm up the renderer.
 
 ```sh
 cargo run --release --locked --manifest-path native/app/Cargo.toml --example stage-window -- native/kernel/fixtures/01-sit-walk.cclayproject --right-drag

@@ -216,6 +216,7 @@ impl Stage {
 			("wall", pick(|t| t.total_ms + t.acquire_ms)),
 			("scaled", Value::num(self.times.iter().filter(|t| t.scaled).count() as f64)),
 			("lastScaled", Value::Bool(self.times.last().is_some_and(|t| t.scaled))),
+			("overlayBytes", Value::num(self.times.iter().map(|t| t.overlay_bytes as f64).sum())),
 			("calls", Value::num(self.calls as f64)),
 			("callBytes", Value::num(self.call_bytes as f64)),
 			("size", self.gpu.size().map(|(w, h)| Value::Arr(vec![Value::num(w as f64), Value::num(h as f64)])).unwrap_or(Value::Null)),

@@ -181,10 +181,8 @@ pub mod page {
 		let bytes = crate::preview::render(|renderer| {
 			let sheet = Sheet::new(renderer, [tw as u32, th as u32], columns as u32, rows as u32);
 			let mut place = |i, list: &DrawList| {
-				let picture = renderer.color_texture(list, first).map_err(|e| err(e.0))?;
+				let picture = renderer.picture(list, first).map_err(|e| err(e.0))?;
 				sheet.place(&renderer.gpu, i, &picture);
-				// The same queue consumes this tile before drawing the next one.
-				cc_gpu::kept::give_back(&picture);
 				Ok::<_, JsValue>(())
 			};
 			place(0, &list)?;

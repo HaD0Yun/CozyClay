@@ -101,8 +101,8 @@ impl<'a> Solid<'a> {
 	#[allow(clippy::too_many_arguments)]
 	pub fn draw(&self, gpu: &Gpu, enc: &mut wgpu::CommandEncoder, kind: Kind, color: Option<(&wgpu::TextureView, Option<&wgpu::TextureView>, wgpu::LoadOp<wgpu::Color>, wgpu::TextureFormat)>, depth: &wgpu::TextureView, depth_load: wgpu::LoadOp<f32>, samples: u32) {
 		let device = &gpu.device;
-		// the module, its layouts and its pipelines: made once per device in the page (kept.rs `made`)
-		type Pipes = std::cell::RefCell<std::collections::HashMap<(u8, u8, Option<wgpu::TextureFormat>, u32), wgpu::RenderPipeline>>;
+		// the module, its layouts and its pipelines: made once per renderer (kept.rs `made`)
+		type Pipes = std::sync::Mutex<std::collections::HashMap<(u8, u8, Option<wgpu::TextureFormat>, u32), wgpu::RenderPipeline>>;
 		let base = crate::kept::made(device, "finish solid", 0, || {
 			let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("finish solid"), source: wgpu::ShaderSource::Wgsl(WGSL.into()) });
 			let uniform = |binding: u32, dynamic: bool| wgpu::BindGroupLayoutEntry { binding, visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: dynamic, min_binding_size: None }, count: None };
@@ -148,7 +148,7 @@ impl<'a> Solid<'a> {
 			layout: object_layout,
 			entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &object_buf, offset: 0, size: wgpu::BufferSize::new(SLOT) }) }],
 		});
-		let mut pipelines = base.4.borrow_mut();
+		let mut pipelines = base.4.lock().unwrap();
 		let format = color.as_ref().map(|c| c.3);
 		let kind_word = match kind {
 			Kind::Normal => 0u8,

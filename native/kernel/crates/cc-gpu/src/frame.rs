@@ -623,7 +623,9 @@ pub trait VideoSink {
 #[derive(Debug, Clone, Default)]
 pub struct RangeReport {
 	pub frames: u32,
+	/// Time spent rendering and collecting pixels, excluding source and sink calls.
 	pub draw_ms: f64,
+	/// Portion of draw_ms spent waiting for copies, unpacking rows and applying overlays.
 	pub read_ms: f64,
 }
 

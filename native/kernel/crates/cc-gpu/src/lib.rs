@@ -17,6 +17,7 @@ pub mod trace;
 // lane picture-core
 pub mod from_trace;
 pub mod device;
+mod readback;
 pub mod order;
 pub mod unlit;
 pub mod output;
@@ -127,34 +128,7 @@ impl Gpu {
 
 	/// Reads an RGBA8 texture of `w` x `h` back to memory, rows packed.
 	pub fn read_rgba(&self, tex: &wgpu::Texture, w: u32, h: u32) -> Vec<u8> {
-		let row = w * 4;
-		let padded = row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-		let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
-			label: Some("read-back"),
-			size: (padded * h) as u64,
-			usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-			mapped_at_creation: false,
-		});
-		let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-		enc.copy_texture_to_buffer(
-			tex.as_image_copy(),
-			wgpu::TexelCopyBufferInfo {
-				buffer: &buf,
-				layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded), rows_per_image: Some(h) },
-			},
-			wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-		);
-		self.queue.submit([enc.finish()]);
-		let slice = buf.slice(..);
-		slice.map_async(wgpu::MapMode::Read, |_| {});
-		self.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).expect("poll");
-		let data = slice.get_mapped_range().expect("mapped");
-		let mut out = Vec::with_capacity((row * h) as usize);
-		for y in 0..h {
-			let s = (y * padded) as usize;
-			out.extend_from_slice(&data[s..s + row as usize]);
-		}
-		out
+		device::read_texture(self, tex, w, h, 4)
 	}
 }
 // lane tr-assets: the page export's MP4 muxer (src/mp4-muxer.js)

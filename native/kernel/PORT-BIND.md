@@ -781,7 +781,10 @@ and the session's fly frames have no delta), the framing commit a look-through f
   (184 sculpt meshes, 82 pattern textures) took about 1.9 s a frame at 1920 x 1080.
 - A frame is `kept::frame(device, list, body)`: `graph::draw` and the device's non-graph draws (`draw_target`) open
   one. The list's keys are hashed once per frame; what a device's frame did not draw is destroyed when its next frame
-  begins. Outside a frame nothing is kept. `kept::forget(device)` lets a destroyed device's uploads go (export_reset).
+  begins. Each renderer owns its uploads, pass objects and targets. Dropping it (including export_reset) drops them.
+- Use `GpuRenderer::picture` for a stage, tiled preview or readback. Keep the handle through submission of the last
+  command reading it, then drop the handle so the next frame can reuse the texture. Use `color_texture` or
+  `pass_texture` to take ownership. A caller of `graph::draw` owns the full frame.
 - A pass that draws a copy of the frame's list with other materials, items or look (glass panes, the depth veil, the
   finish's beauty list, the composite's furniture) wraps it in `kept::Copied::of(list, copy)`: the copy reads the
   frame's keys. A new pass that copies the list and changes its meshes or textures must not wrap it.

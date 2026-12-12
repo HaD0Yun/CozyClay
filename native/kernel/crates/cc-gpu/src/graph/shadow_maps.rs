@@ -192,9 +192,9 @@ pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 		return Ok(());
 	}
 	let (full, layers) = atlas_layout(&mut casting);
-	let device = r.gpu.device.clone();
-	let queue = r.gpu.queue.clone();
-	let maps = crate::kept::target(&device, &wgpu::TextureDescriptor {
+	let device = &r.gpu.device;
+	let queue = &r.gpu.queue;
+	let maps = crate::kept::target(device, &wgpu::TextureDescriptor {
 		label: Some("shadow maps"),
 		size: wgpu::Extent3d { width: full, height: full, depth_or_array_layers: layers },
 		mip_level_count: 1,
@@ -205,10 +205,9 @@ pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 		view_formats: &[],
 	});
 	let casters = casters(list);
-	// made once per device in the page, per draw natively (kept.rs `made`: a native device's identity cannot key a cache)
-	let held = crate::kept::made(&device, "shadow pipes", 0, || std::cell::RefCell::new(pipes(&device, &queue)));
-	let mut p = held.borrow_mut();
-	draw_maps(&device, &queue, &mut p, list, &casting, &casters, &maps, full);
+	let held = crate::kept::made(device, "shadow pipes", 0, || std::sync::Mutex::new(pipes(device, queue)));
+	let mut p = held.lock().unwrap();
+	draw_maps(device, queue, &mut p, list, &casting, &casters, &maps, full);
 	let compare = p.compare.clone();
 	let view = maps.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
 	let faces: usize = casting.iter().map(|c| c.faces.len()).sum();

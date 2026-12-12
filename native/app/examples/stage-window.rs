@@ -3,8 +3,9 @@
 //! page opens its session, then an orbit or a right-button camera turn (--right-drag) and play (the
 //! playhead's frame events), each as `stage.calls`, and `stage.show` with the stage rectangle.
 //!
-//!   COZYCLAY_APP_STAGE=native cargo run --release --example stage-window -- <project file> [--frames N] [--orbit N]
+//!   COZYCLAY_APP_STAGE=native cargo run --release --example stage-window -- <project file> [--frames N] [--orbit N] [--right-drag] [--ruler]
 //!
+//! `--ruler` picks two surface points before turning the camera to exercise the full-resolution overlay.
 //! `--orbit N`: the first N frames orbit, the rest play (default 300 of 600). At the end it prints `stage.times` (the
 //! renderer's own frame times) as one JSON line and closes.
 use cc_doc::json::{self, Value};
@@ -24,6 +25,7 @@ struct App {
 	frames: u32,
 	orbit: u32,
 	right_drag: bool,
+	ruler: bool,
 	window: Option<Arc<Window>>,
 	stage: Option<native_stage::Stage>,
 	step: u32,
@@ -99,7 +101,26 @@ impl App {
 		let launch = self.request("view.launch", Value::obj(vec![("figure", Value::str("")), ("page", Value::Null)]));
 		let open = self.request("view.open", Value::obj(vec![("view", Value::str(VIEW)), ("setup", setup), ("state", state), ("chrome", App::chrome()), ("planZoom", Value::num(1.0)), ("activeCharacter", Value::Null)]));
 		self.forward(vec![launch, open]);
+		if self.ruler {
+			self.measure();
+		}
 		self.show();
+	}
+
+	fn measure(&mut self) {
+		let window = self.window.as_ref().unwrap();
+		let size = window.inner_size().to_logical::<f64>(window.scale_factor());
+		let mut events = vec![Value::obj(vec![("type", Value::str("tool")), ("name", Value::str("measure")), ("on", Value::Bool(true)), ("pageLabel", Value::Bool(true))])];
+		for x in [0.45, 0.55] {
+			for (kind, buttons) in [("mousePressed", 1.0), ("mouseReleased", 0.0)] {
+				events.push(Value::obj(vec![
+					("type", Value::str(kind)), ("button", Value::str("left")), ("buttons", Value::num(buttons)),
+					("x", Value::num(size.width * x)), ("y", Value::num(size.height * 0.65)), ("clickCount", Value::num(1.0)),
+				]));
+			}
+		}
+		let call = self.request("view.event", Value::obj(vec![("view", Value::str(VIEW)), ("events", Value::Arr(events))]));
+		self.forward(vec![call]);
 	}
 
 	/// `stage.show` when the stage rectangle changed (the page sends it on a layout change).
@@ -205,10 +226,10 @@ impl ApplicationHandler for App {
 
 fn main() {
 	let args: Vec<String> = std::env::args().skip(1).collect();
-	let path = args.first().expect("usage: stage-window <project file> [--frames N] [--orbit N]");
+	let path = args.first().expect("usage: stage-window <project file> [--frames N] [--orbit N] [--right-drag] [--ruler]");
 	let num = |flag: &str, d: u32| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(d);
 	let doc = json::parse(&std::fs::read_to_string(path).expect("the project file")).expect("the project is JSON");
 	let frames = num("--frames", 600);
-	let mut app = App { doc, frames, right_drag: args.iter().any(|a| a == "--right-drag"), orbit: num("--orbit", frames / 2), window: None, stage: None, step: 0, at: (0.0, 0.0), playhead: 0, seq: 0, shown: None };
+	let mut app = App { doc, frames, right_drag: args.iter().any(|a| a == "--right-drag"), ruler: args.iter().any(|a| a == "--ruler"), orbit: num("--orbit", frames / 2), window: None, stage: None, step: 0, at: (0.0, 0.0), playhead: 0, seq: 0, shown: None };
 	EventLoop::new().expect("an event loop").run_app(&mut app).expect("the window ran");
 }

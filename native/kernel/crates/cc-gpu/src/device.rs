@@ -534,8 +534,7 @@ impl GpuRenderer {
 		// one frame of the device: its uploads kept by content for the next (kept.rs)
 		let s = crate::kept::frame(self, list, |r| r.draw_scene_mode(list, target, mode, None))?;
 		let bpp = if s.format == wgpu::TextureFormat::Rgba16Float { 8 } else { 4 };
-		// the caller's from now on (it may destroy it): no later frame draws into it (kept.rs `release`)
-		crate::kept::release(&s.color);
+		self.uploads.release(&s.color);
 		Ok((s.color, bpp))
 	}
 
@@ -1612,25 +1611,7 @@ fn write_params(out: &mut [u8], p: &[[f32; 4]; 16]) {
 	}
 }
 
-/// Reads a texture of `w` x `h` back, `bpp` bytes a pixel, rows top down, packed.
-pub fn read_texture(gpu: &Gpu, tex: &wgpu::Texture, w: u32, h: u32, bpp: u32) -> Vec<u8> {
-	let row = w * bpp;
-	let padded = row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-	let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: Some("read-back"), size: (padded * h) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
-	let mut enc = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-	enc.copy_texture_to_buffer(tex.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded), rows_per_image: Some(h) } }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
-	gpu.queue.submit([enc.finish()]);
-	let slice = buf.slice(..);
-	slice.map_async(wgpu::MapMode::Read, |_| {});
-	gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).expect("poll");
-	let data = slice.get_mapped_range().expect("mapped");
-	let mut out = Vec::with_capacity((row * h) as usize);
-	for y in 0..h {
-		let s = (y * padded) as usize;
-		out.extend_from_slice(&data[s..s + row as usize]);
-	}
-	out
-}
+pub use crate::readback::read_texture;
 
 impl Renderer for GpuRenderer {
 	fn render(&mut self, list: &DrawList, target: Target, output: Output) -> Result<Pixels, GpuError> {
@@ -1661,19 +1642,7 @@ impl Renderer for GpuRenderer {
 	}
 
 	fn render_range(&mut self, source: &mut dyn FrameSource, first: u32, last: u32, fps: f32, target: Target, sink: &mut dyn VideoSink) -> Result<RangeReport, GpuError> {
-		let (start, end, count) = crate::capture::normalize_frame_range(first as f64, last as f64).map_err(GpuError)?;
-		sink.begin(target.width, target.height, fps, count)?;
-		let mut report = RangeReport::default();
-		for (i, frame) in (start..=end).enumerate() {
-			let list = source.frame(frame)?;
-			let t = std::time::Instant::now();
-			let pixels = self.render(&list, target, Output::Color)?;
-			report.draw_ms += t.elapsed().as_secs_f64() * 1000.0;
-			sink.frame(i as u32, &pixels)?;
-			report.frames += 1;
-		}
-		sink.end()?;
-		Ok(report)
+		crate::readback::render_range(self, source, first, last, fps, target, sink)
 	}
 
 	fn pick(&mut self, list: &DrawList, target: Target, x: u32, y: u32) -> Result<Option<Pick>, GpuError> {

@@ -17,7 +17,6 @@ use super::Frame;
 use crate::device::GpuRenderer;
 use crate::frame::*;
 use crate::order::{self, m64};
-use std::cell::RefCell;
 use std::collections::HashMap;
 use wgpu::util::DeviceExt;
 
@@ -34,10 +33,6 @@ struct Kept {
 	pipelines: HashMap<(wgpu::TextureFormat, u32, u8, bool), wgpu::RenderPipeline>,
 	atlas: wgpu::TextureView,
 	sampler: wgpu::Sampler,
-}
-
-thread_local! {
-	static KEPT: RefCell<Vec<Kept>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The module of the pass: the device's prelude, the output tail, the lights' group and slot 4's body.
@@ -226,16 +221,9 @@ pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 	let info_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("effects light info"), contents: &info, usage: wgpu::BufferUsages::UNIFORM });
 	let lights_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("effects lights"), contents: &data, usage: wgpu::BufferUsages::STORAGE });
 	let (mut particles, mut quads) = (0usize, 0usize);
-	KEPT.with(|k| -> Result<(), GpuError> {
-		let mut k = k.borrow_mut();
-		let at = match k.iter().position(|x| x.device == *device) {
-			Some(i) => i,
-			None => {
-				k.push(kept(gpu));
-				k.len() - 1
-			}
-		};
-		let kept = &mut k[at];
+	{
+		let held = crate::kept::made(device, "effects", 0, || std::sync::Mutex::new(kept(gpu)));
+		let mut kept = held.lock().unwrap();
 		// pipelines first (the pass borrows them)
 		for m in &todo {
 			let cull = if m.base.side == Side::Double { [2u8, 1u8].to_vec() } else if m.base.side == Side::Back { vec![2] } else { vec![1] };
@@ -324,8 +312,7 @@ pub fn run(r: &mut GpuRenderer, f: &mut Frame) -> Result<(), GpuError> {
 			}
 		}
 		queue.submit([enc.finish()]);
-		Ok(())
-	})?;
+	}
 	f.log.push(("effects", format!("effects pass drew {particles} particles and {quads} ribbon quads")));
 	Ok(())
 }
