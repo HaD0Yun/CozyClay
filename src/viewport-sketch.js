@@ -1,6 +1,6 @@
 // What the stage is armed to take next: the Annotate pen (the rail's Annotate
 // cell) or a click on the body for a timeline
-// note's bone. The canvas tool (context-chip-tools.jsx) draws and picks; the
+// note's bone. The canvas tool (kernel/annotate-pen.js) draws and picks; the
 // rail and the note door (context-chip-actions.js) arm it. Esc disarms both.
 import { useSyncExternalStore } from "react";
 
@@ -14,6 +14,7 @@ const set = (patch) => { state = Object.freeze({ ...state, ...patch }); emit(); 
 export const viewportSketch = () => state;
 const subscribe = (listener) => { listeners.add(listener); return () => listeners.delete(listener); };
 export const useViewportSketch = () => useSyncExternalStore(subscribe, viewportSketch, () => IDLE);
+export const subscribeViewportSketch = subscribe;
 
 /** tool: "pen", or null to leave Annotate. */
 export const setAnnotateTool = (tool) => set({ tool: ANNOTATE_TOOLS.includes(tool) ? tool : null, ...(tool ? { note: null } : {}) });

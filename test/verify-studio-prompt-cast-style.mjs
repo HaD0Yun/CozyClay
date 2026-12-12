@@ -3,11 +3,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { STUDIO_SYSTEM_PROMPT as prompt } from "../bin/agent/studio-prompt.mjs";
-import { studioSystemPrompt } from "../bin/agent/studio-motion-reference.mjs";
 import { SUPERVISOR_RUBRIC } from "../bin/agent/supervisor.mjs";
 import { MAIN_SYSTEM_PROMPT } from "../bin/agent/main-prompt.mjs";
-import { SKILL_NAMES } from "../src/motion3/skills/index.js";
-import { HYBRID_CAPSULE_HINT, HYBRID_HARD_KINDS, hybridCapsuleHint } from "../src/motion3/hybrid-hint.js";
+import { describe } from "../src/kernel/motion-v3.js";
+
+const SKILL_NAMES = describe("skills").skills.map(skill => skill.name);
+import { hybridCapsuleHint } from "../src/kernel/motion-v3.js";
+
+// what the kernel answers (cc-motion v3 hybrid_hint.rs)
+const HYBRID_CAPSULE_HINT = "hybrid project: propose capsule figures to the user before more repairs";
+const HYBRID_HARD_KINDS = ["LOAD", "COLLIDE", "BODY", "SELF", "PERSON"];
 
 const PROXY_SENTENCE = "so use only placement commands on it.";
 const CAST_HEAD = "Cast style is context scene.castStyle. In a rig or capsule project never ask which body to use: the project already chose.";
@@ -39,13 +44,12 @@ test("the cast-style block stays static: no project value is interpolated", () =
 	assert.doesNotMatch(prompt, /castStyle (is|=) "?(rig|capsule|hybrid)"?\b/);
 });
 
-test("the block sits after the proxy sentence and before the motion reference", async () => {
-	const full = await studioSystemPrompt();
-	const proxy = full.indexOf(PROXY_SENTENCE), head = full.indexOf(CAST_HEAD), proposal = full.indexOf(PROPOSAL), reference = full.indexOf("\n\n<motion-reference>\n");
+test("the block sits right after the proxy sentence and before the procedure", () => {
+	const proxy = prompt.indexOf(PROXY_SENTENCE), head = prompt.indexOf(CAST_HEAD), proposal = prompt.indexOf(PROPOSAL);
 	assert.ok(proxy > 0 && head > proxy, "after the proxy sentence");
-	assert.equal(full.slice(proxy + PROXY_SENTENCE.length, head), "\n", "right after it");
-	assert.ok(proposal > head && reference > proposal, "before <motion-reference>");
-	assert.ok(full.indexOf("Previs procedure") > full.indexOf("Ask concise questions only when"), "the procedure still follows the rules");
+	assert.equal(prompt.slice(proxy + PROXY_SENTENCE.length, head), "\n", "right after it");
+	assert.ok(proposal > head, "the proposal follows the block");
+	assert.ok(prompt.indexOf("Previs procedure") > prompt.indexOf("Ask concise questions only when"), "the procedure still follows the rules");
 });
 
 test("the supervisor rubric and coordinator read the cast style", () => {

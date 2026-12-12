@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// verify_result visual "closeup" (src/closeup-framing.js): which objects it draws, and that its three cameras hold the
+// verify_result visual "closeup" (the kernel's closeup_framing.rs through src/kernel/camera-kernel.js): which objects it draws, and that its three cameras hold the
 // object's box (and the stand-in's lower body) inside the lens at any size, from the views they name.
 import assert from "node:assert/strict";
-import { CLOSEUP_PANE, closeupCameras, closeupTargets, figureSpot } from "../src/closeup-framing.js";
+import { CLOSEUP_PANE, closeupCameras, closeupTargets, figureSpot } from "../src/kernel/camera-kernel.js";
 import { standingHeight } from "../src/lowvis/studio/figure.js";
-import { matFromQuat, dot, sub } from "../src/motion3/compiler/math.js";
+import { matFromQuat, dot, sub } from "./fixtures/rig-pose.mjs";
 import { validateStudioCommand } from "../src/studio-agent-protocol.js";
 
 const objects = [{ id: "pot" }, { id: "truck" }, { id: "wheel", parent: "truck" }, { id: "hub", parent: "wheel" }, { id: "rock" }];
 const scene = { objects, characters: [{ id: "char-a" }] };
-const refusal = (args, code, pattern) => assert.throws(() => closeupTargets(args, scene), error => error.code === code && pattern.test(error.message));
+const refusal = (args, code, pattern) => assert.throws(() => closeupTargets(args, scene), error => (error.refusal ?? error.code) === code && pattern.test(error.message));
 
 // ---- targets ----
 assert.deepEqual(closeupTargets({ targets: ["pot"] }, scene), { targets: ["pot"], ids: ["pot"] });

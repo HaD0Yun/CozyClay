@@ -1,0 +1,386 @@
+{
+  "names": {
+    "rack": "sculpt",
+    "crate": "sculpt-2",
+    "lid": "sculpt-3",
+    "jar": "sculpt-4",
+    "safe": "sculpt-5",
+    "steps": "sculpt-6",
+    "posts": "sculpt-7",
+    "ray": "character-0-31",
+    "cam": "shot-0-37"
+  },
+  "boxChecks": [
+    {
+      "name": "rack",
+      "boxCheck": "no floating, hidden or below-floor parts"
+    },
+    {
+      "name": "crate",
+      "boxCheck": "no floating, hidden or below-floor parts"
+    },
+    {
+      "name": "lid",
+      "boxCheck": "no floating, hidden or below-floor parts"
+    },
+    {
+      "name": "jar",
+      "boxCheck": "no floating, hidden or below-floor parts"
+    },
+    {
+      "name": "safe",
+      "boxCheck": "hidden inside another part: b2"
+    },
+    {
+      "name": "steps",
+      "boxCheck": "no floating, hidden or below-floor parts"
+    },
+    {
+      "name": "posts",
+      "boxCheck": "floating (touch nothing): b1, b2, b3, b4"
+    }
+  ],
+  "people": {
+    "character-0-31": [
+      {
+        "characterId": "character-0-31",
+        "frames": [
+          4,
+          15
+        ],
+        "kind": "inside",
+        "text": "frames 4-15 walking: overlaps sculpt-7 \"posts\", up to 1 m of the box's height",
+        "objectId": "sculpt-7",
+        "depthM": 1
+      },
+      {
+        "characterId": "character-0-31",
+        "frames": [
+          32,
+          35
+        ],
+        "kind": "support",
+        "text": "frames 32-35 walking at y 0.06: feet 0.06 m over the floor, sunk into sculpt-6 \"steps\"",
+        "posture": "stand",
+        "y": 0.06
+      },
+      {
+        "characterId": "character-0-31",
+        "frames": [
+          32,
+          46
+        ],
+        "kind": "inside",
+        "text": "frames 32-46 walking: overlaps sculpt-6 \"steps\", up to 0.12 m of the box's height",
+        "objectId": "sculpt-6",
+        "depthM": 0.12
+      },
+      {
+        "characterId": "character-0-31",
+        "frames": [
+          36,
+          39
+        ],
+        "kind": "support",
+        "text": "frames 36-39 walking at y 0.09: feet sunk into sculpt-6 \"steps\", 0.09 m over the floor",
+        "posture": "stand",
+        "y": 0.09
+      },
+      {
+        "characterId": "character-0-31",
+        "frames": [
+          40,
+          43
+        ],
+        "kind": "support",
+        "text": "frames 40-43 walking at y 0.12: feet sunk into sculpt-6 \"steps\", 0.12 m over the floor",
+        "posture": "stand",
+        "y": 0.12
+      },
+      {
+        "characterId": "character-0-31",
+        "frames": [
+          44,
+          46
+        ],
+        "kind": "support",
+        "text": "frames 44-46 walking at y 0.15: feet sunk into sculpt-6 \"steps\"",
+        "posture": "stand",
+        "y": 0.15
+      },
+      {
+        "characterId": "character-0-31",
+        "frames": [
+          47,
+          47
+        ],
+        "kind": "support",
+        "text": "frame 47 walking at y 0.17: feet on sculpt-6 \"steps\"",
+        "posture": "stand",
+        "y": 0.17
+      },
+      {
+        "characterId": "character-0-31",
+        "frames": [
+          48,
+          51
+        ],
+        "kind": "support",
+        "text": "frames 48-51 walking at y 0.18: feet on sculpt-6 \"steps\"",
+        "posture": "stand",
+        "y": 0.18
+      },
+      {
+        "characterId": "character-0-31",
+        "frames": [
+          52,
+          55
+        ],
+        "kind": "support",
+        "text": "frames 52-55 walking at y 0.21: feet on sculpt-6 \"steps\"",
+        "posture": "stand",
+        "y": 0.21
+      },
+      {
+        "characterId": "character-0-31",
+        "frames": [
+          56,
+          59
+        ],
+        "kind": "support",
+        "text": "frames 56-59 walking at y 0.24: feet 0.06 m over sculpt-6 \"steps\", sunk into sculpt-6 \"steps\"",
+        "posture": "stand",
+        "y": 0.24
+      }
+    ]
+  },
+  "placements": [
+    {
+      "id": "character-0-31",
+      "frames": [
+        {
+          "frame": 0,
+          "x": 3,
+          "y": 0,
+          "z": -3.2,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 1,
+          "x": 3,
+          "y": 0,
+          "z": -3.1750000000000003,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 12,
+          "x": 3,
+          "y": 0,
+          "z": -2.9000000000000004,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 24,
+          "x": 3,
+          "y": 0,
+          "z": -2.6,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 30,
+          "x": 3,
+          "y": 0.045,
+          "z": -2.525,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 31,
+          "x": 3,
+          "y": 0.0525,
+          "z": -2.5125,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 48,
+          "x": 3,
+          "y": 0.18,
+          "z": -2.3,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 60,
+          "x": 3,
+          "y": 0.27,
+          "z": -2.15,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 96,
+          "x": 3,
+          "y": 0.54,
+          "z": -1.7,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 110,
+          "x": 3,
+          "y": 0.54,
+          "z": -1.7,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 116,
+          "x": 3,
+          "y": 0.54,
+          "z": -1.7,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 120,
+          "x": 3,
+          "y": 0.54,
+          "z": -1.7,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 200,
+          "x": 3,
+          "y": 0.54,
+          "z": -1.7,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 359,
+          "x": 3,
+          "y": 0.54,
+          "z": -1.7,
+          "rot": 0,
+          "posture": "stand"
+        }
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "shotId": "shot-0-37",
+      "name": "cam",
+      "range": [
+        0,
+        119
+      ],
+      "subjectIds": [
+        "character-0-31"
+      ],
+      "cameras": [
+        {
+          "frame": 0,
+          "position": {
+            "x": 6.210177326032374,
+            "y": 1.5583333333333331,
+            "z": -7.025740361163555
+          },
+          "yaw": 2.443460952792061,
+          "pitch": -0.0660921578260021,
+          "fovDeg": 45
+        },
+        {
+          "frame": 60,
+          "position": {
+            "x": 6.210177326032374,
+            "y": 1.5583333333333331,
+            "z": -7.025740361163555
+          },
+          "yaw": 2.443460952792061,
+          "pitch": -0.0660921578260021,
+          "fovDeg": 45
+        },
+        {
+          "frame": 119,
+          "position": {
+            "x": 6.210177326032374,
+            "y": 1.5583333333333331,
+            "z": -7.025740361163555
+          },
+          "yaw": 2.443460952792061,
+          "pitch": -0.0660921578260021,
+          "fovDeg": 45
+        }
+      ],
+      "framing": {
+        "derivedSize": "wide shot",
+        "sampledFrames": [
+          0,
+          24,
+          48,
+          71,
+          95,
+          119
+        ],
+        "sampledChecks": [
+          {
+            "frame": 0,
+            "shot": "shot-0-37",
+            "screenFraction": 0.42559931847816634,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 24,
+            "shot": "shot-0-37",
+            "screenFraction": 0.38870572255926883,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 48,
+            "shot": "shot-0-37",
+            "screenFraction": 0.374181752008206,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 71,
+            "shot": "shot-0-37",
+            "screenFraction": 0.3612424110071098,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 95,
+            "shot": "shot-0-37",
+            "screenFraction": 0.3486580898635231,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 119,
+            "shot": "shot-0-37",
+            "screenFraction": 0.3481526762078978,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": false
+          }
+        ],
+        "issueFrames": []
+      }
+    }
+  ]
+}

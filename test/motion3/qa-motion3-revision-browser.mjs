@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { connectController, discoverEndpoint } from "../../bin/live/client.mjs";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
 
 const cdpPort = Number(process.env.CDP_PORT || 9222), livePort = Number(process.env.COZYCLAY_LIVE_PORT || 5184);
 const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();

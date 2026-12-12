@@ -1,0 +1,377 @@
+{
+  "names": [
+    {
+      "name": "rack",
+      "line": 4,
+      "source": "rack = group([shelf(0.3 + i * 0.4) for i in range(n)] + [box(0.04, 1.6, 0.3, at=(-0.6, 0, 0)), box(0.04, 1.6, 0.3, at=(0.6, 0, 0))]) | at(-2, 2) | turn(30)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": -2,
+          "y": 0,
+          "z": 2
+        },
+        "turn": 30,
+        "blocks": [
+          {
+            "w": 1.2,
+            "h": 0.04,
+            "d": 0.3,
+            "x": 0,
+            "y": 0.3,
+            "z": 0,
+            "turn": 0,
+            "color": "#8a5a3c"
+          },
+          {
+            "w": 1.2,
+            "h": 0.04,
+            "d": 0.3,
+            "x": 0,
+            "y": 0.7,
+            "z": 0,
+            "turn": 0,
+            "color": "#8a5a3c"
+          },
+          {
+            "w": 1.2,
+            "h": 0.04,
+            "d": 0.3,
+            "x": 0,
+            "y": 1.1,
+            "z": 0,
+            "turn": 0,
+            "color": "#8a5a3c"
+          },
+          {
+            "w": 1.2,
+            "h": 0.04,
+            "d": 0.3,
+            "x": 0,
+            "y": 1.5000000000000002,
+            "z": 0,
+            "turn": 0,
+            "color": "#8a5a3c"
+          },
+          {
+            "w": 0.04,
+            "h": 1.6,
+            "d": 0.3,
+            "x": -0.6,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": null
+          },
+          {
+            "w": 0.04,
+            "h": 1.6,
+            "d": 0.3,
+            "x": 0.6,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "crate",
+      "line": 5,
+      "source": "crate = box(0.6, 0.5, 0.6, at=(1, 1), color=beige)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": 1,
+          "y": 0,
+          "z": 1
+        },
+        "turn": 0,
+        "blocks": [
+          {
+            "w": 0.6,
+            "h": 0.5,
+            "d": 0.6,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": "#d9c7a5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "lid",
+      "line": 6,
+      "source": "lid = box(0.64, 0.04, 0.64, color=brown) | on(crate)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": 0,
+          "y": 0.5,
+          "z": 0
+        },
+        "turn": 0,
+        "blocks": [
+          {
+            "w": 0.64,
+            "h": 0.04,
+            "d": 0.64,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": "#7a5232"
+          }
+        ]
+      }
+    },
+    {
+      "name": "jar",
+      "line": 7,
+      "source": "jar = box(0.12, 0.2, 0.12, color=cyan) | on(lid)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": 0,
+          "y": 0.54,
+          "z": 0
+        },
+        "turn": 0,
+        "blocks": [
+          {
+            "w": 0.12,
+            "h": 0.2,
+            "d": 0.12,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": "#3fb7c9"
+          }
+        ]
+      }
+    },
+    {
+      "name": "safe",
+      "line": 8,
+      "source": "safe = group(box(0.5, 0.5, 0.5, color=navy), box(0.2, 0.2, 0.2, at=(0, 0.1, 0), color=red)) | at(-1, -1)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": -1,
+          "y": 0,
+          "z": -1
+        },
+        "turn": 0,
+        "blocks": [
+          {
+            "w": 0.5,
+            "h": 0.5,
+            "d": 0.5,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": "#24346b"
+          },
+          {
+            "w": 0.2,
+            "h": 0.2,
+            "d": 0.2,
+            "x": 0,
+            "y": 0.1,
+            "z": 0,
+            "turn": 0,
+            "color": "#d23c32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "steps",
+      "line": 9,
+      "source": "steps = group([box(1.0, 0.18 * (i + 1), 0.3, at=(0, 0, i * 0.3)) for i in range(3)]) | at(3, -2) | color(gray)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": 3,
+          "y": 0,
+          "z": -2
+        },
+        "turn": 0,
+        "blocks": [
+          {
+            "w": 1,
+            "h": 0.18,
+            "d": 0.3,
+            "x": 0,
+            "y": 0,
+            "z": -0.3,
+            "turn": 0,
+            "color": "#8a8a8a"
+          },
+          {
+            "w": 1,
+            "h": 0.36,
+            "d": 0.3,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": "#8a8a8a"
+          },
+          {
+            "w": 1,
+            "h": 0.54,
+            "d": 0.3,
+            "x": 0,
+            "y": 0,
+            "z": 0.3,
+            "turn": 0,
+            "color": "#8a8a8a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "posts",
+      "line": 10,
+      "source": "posts = [box(0.1, 1.0, 0.1, at=(-3 + i * 1.5, -3)) for i in range(5) if i != 2]",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": 0,
+          "y": 0,
+          "z": -3
+        },
+        "turn": 0,
+        "blocks": [
+          {
+            "w": 0.1,
+            "h": 1,
+            "d": 0.1,
+            "x": -3,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": null
+          },
+          {
+            "w": 0.1,
+            "h": 1,
+            "d": 0.1,
+            "x": -1.5,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": null
+          },
+          {
+            "w": 0.1,
+            "h": 1,
+            "d": 0.1,
+            "x": 1.5,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": null
+          },
+          {
+            "w": 0.1,
+            "h": 1,
+            "d": 0.1,
+            "x": 3,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "ray",
+      "line": 11,
+      "source": "ray = person(stand, at=(3, -3.2), face=0)\n  | pin(24, (3, -2.6))\n  | pin(48, (3, -2.3), y=0.18)\n  | pin(72, (3, -2.0), y=0.36)\n  | pin(96, (3, -1.7), y=0.54)",
+      "value": {
+        "kind": "person",
+        "posture": "stand",
+        "at": {
+          "x": 3,
+          "z": -3.2
+        },
+        "face": 0,
+        "color": null,
+        "scale": null,
+        "pins": [
+          {
+            "frame": 24,
+            "x": 3,
+            "z": -2.6
+          },
+          {
+            "frame": 48,
+            "x": 3,
+            "z": -2.3,
+            "y": 0.18
+          },
+          {
+            "frame": 72,
+            "x": 3,
+            "z": -2,
+            "y": 0.36
+          },
+          {
+            "frame": 96,
+            "x": 3,
+            "z": -1.7,
+            "y": 0.54
+          }
+        ]
+      }
+    },
+    {
+      "name": "cam",
+      "line": 16,
+      "source": "cam = shot(0, 120, subjects=[ray], size=wide, view=rear_three_quarter)",
+      "value": {
+        "kind": "shot",
+        "start": 0,
+        "end": 120,
+        "subjects": [
+          "ray"
+        ],
+        "keys": [],
+        "intent": {
+          "size": "wide shot",
+          "view": "rear three-quarter"
+        }
+      }
+    }
+  ],
+  "vars": [
+    {
+      "name": "n",
+      "value": 4
+    }
+  ],
+  "macros": [
+    "shelf"
+  ],
+  "touched": [
+    "rack",
+    "crate",
+    "lid",
+    "jar",
+    "safe",
+    "steps",
+    "posts",
+    "ray",
+    "cam"
+  ],
+  "deletes": [],
+  "queries": []
+}

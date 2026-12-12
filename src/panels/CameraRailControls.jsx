@@ -4,7 +4,7 @@ import { Vector3Row } from "../ui.jsx";
 import { createCameraBlock } from "../camera-block.js";
 import { characterName } from "../character-name.js";
 import { isEffectivelyHidden } from "../object-hidden.js";
-import { railShownPitchDeg, toggleRailHeadFollow } from "../camera-rail-head.js";
+import { railShownPitchDeg, toggleRailHeadFollow } from "../kernel/page-camera.js";
 import { RAIL_AIM_FEEL, readRailAimFeel, writeRailAimFeel } from "../rail-aim-feel.js";
 
 const AIM_IDS_MAX = 4;
@@ -21,7 +21,7 @@ function followHint({ picked, gone, aim }) {
 		? ko("This rail holds a point in the scene. Pick a character to turn to them instead.", "이 레일은 씬의 한 지점을 바라봅니다. 캐릭터를 고르면 그 캐릭터를 바라봅니다.", "此轨道朝向场景中的一个点。选择角色后改为朝向该角色。")
 		: ko("Nobody picked: the camera follows the selected character. Pick one or more to keep following them whatever is selected.", "선택 없음: 카메라가 지금 선택한 캐릭터를 따라갑니다. 하나 이상 고르면 무엇을 선택하든 그 캐릭터를 따라갑니다.", "未选择：摄影机跟随当前选中的角色。选择一个或多个后，无论选中什么都跟随它们。");
 	if (!gone.length) return ko("The camera follows the picked characters (their middle when several).", "카메라가 고른 캐릭터를 따라갑니다(여럿이면 그 가운데).", "摄影机跟随所选角色（多个时取其中心）。");
-	// a cast aim nobody picked by hand keeps what it always did when a member is gone (camera-direction.js)
+	// a cast aim nobody picked by hand keeps what it always did when a member is gone (kernel/camera-cast.js)
 	return aim && !aim.picked
 		? ko("Someone this rail turns to is gone: the camera turns to the shot's subject instead (the selected character when none is set). Pick here who it follows.", "이 레일이 바라보던 대상이 없어졌습니다: 카메라가 대신 샷의 대상(없으면 선택한 캐릭터)을 바라봅니다. 따라갈 대상을 여기서 고르세요.", "此轨道朝向的对象已不存在：摄影机改为朝向镜头的主体（未设定时为当前选中的角色）。请在此选择跟随对象。")
 		: ko("A picked character is gone: the camera holds still and follows no one else. Unpick it, pick another, or Undo the removal.", "고른 캐릭터가 없어졌습니다: 카메라는 멈춰 있고 다른 캐릭터를 따라가지 않습니다. 선택을 풀거나 다른 캐릭터를 고르거나 삭제를 실행 취소하세요.", "所选角色已不存在：摄影机保持不动，不会改跟其他角色。取消选择、另选角色或撤销删除。");

@@ -1,25 +1,20 @@
-import { copyPhysicsKeys } from "../motion/physics-review.js";
+import { copyMotionKeys, emptyIkState } from "../kernel/motion-kernel.js";
 import { useState, useMemo, useEffect, useSyncExternalStore, useContext } from "react";
 import { AppContext } from '../app-context.js';
 import { createDocumentStore } from "../document-store.js";
 import { createSceneUndo } from "./scene-undo.js";
 import { arrangement } from "../studio-agent-commands.js";
 import { timelineContentExtent, timelineSpan } from '../timeline-extent.js';
-import {
-	DEFAULT_POSE,
-	capturePose,
-	captureHipsOffset,
-} from "../poses.js";
+import { DEFAULT_POSE } from "../poses.js";
 import { createCharacterEntry, createCharacterLayer, isProxyFigure, NEW_CHARACTER_MODEL, PROXY_FIGURE_MODEL } from "../scenes.js";
 import { nextCharacterId, MAX_WAYPOINTS } from "../app-stage.jsx"; import { characterName } from "../character-name.js";
 import { ko } from "../locale.js";
-import { createIkState } from "../motion/ik.js";
-import { createCastPlacements } from "./cast-placement.js";
-import { judgeNextWaypoint } from "../motion/waypoints.js";
+import { createCastPlacements } from "./cast-placements.js";
+import { judgeNextWaypoint } from "../kernel/page-math.js";
 import { StudioProtocolError } from "../studio-agent-protocol.js"; import { settleUiRefusal } from "./ui-refusal.js";
 import { studioActionRefusal } from "../studio-actions.js";
 import { createStableItemId, removeStableItem } from "../stable-items.js";
-import { track } from "../analytics.js";
+import { track } from "../analytics.js"; import { withFormLook } from "./cast-form-look.js";
 
 import { characterRowId, characterIdFromHierarchyId as charIdFromHierarchyId } from "../hierarchy-model.js";
 
@@ -47,7 +42,7 @@ function createCastDomain(appContext, initial) {
 	function writeState(update) {
 		const before = state();
 		const after = documentStore.write('cast', before => {
-			const next = normalize(typeof update === 'function' ? update(before) : update);
+			const next = normalize(withFormLook(appContext.storeDomain?.('scenes')?.metadata?.().form, before.characters, typeof update === 'function' ? update(before) : update));
 			return sameCastValue(before, next) ? before : next;
 		});
 		if (after !== before) {
@@ -153,7 +148,7 @@ export function useCast(appContext) {
 
 	const [rigMountEpoch, setRigMountEpoch] = useState(0);
 
-	const [poseRevision, setPoseTick] = useState(0);
+	const [, setPoseTick] = useState(0);
 
 	// Empty-stage tools need a stable neutral editing layer, never a cast identity.
 	const [emptyLayer] = useState(() => ({ ...createCharacterEntry(), id: null }));
@@ -337,14 +332,14 @@ export function useCast(appContext) {
 	// path starts from its own cast member.
 	const rootStart = () => ({ frame: 0, x: activeChar.x, z: activeChar.z });
 
-	function validateWaypointAt(ordered, index, candidate, start = rootStart()) {
+	function validateWaypointAt(ordered, index, candidate, start = rootStart(), capsule = false) { // capsule: a box person may step slower than a walk (waypoints.js slowLegs)
 		const previous = index > 0 ? ordered[index - 1] : start;
 		const beforePrevious = index > 1 ? ordered[index - 2] : null;
-		const inbound = judgeNextWaypoint(previous, candidate, appContext.shared.tlFps, beforePrevious);
+		const inbound = judgeNextWaypoint(previous, candidate, appContext.shared.tlFps, beforePrevious, { slowLegs: capsule });
 		if (!inbound.ok) return inbound;
 		const next = ordered[index + 1];
 		if (!next) return inbound;
-		const outbound = judgeNextWaypoint(candidate, next, appContext.shared.tlFps, previous);
+		const outbound = judgeNextWaypoint(candidate, next, appContext.shared.tlFps, previous, { slowLegs: capsule });
 		if (!outbound.ok) return outbound;
 		return { ok: true, warnings: [...inbound.warnings, ...outbound.warnings] };
 	}
@@ -401,7 +396,7 @@ export function useCast(appContext) {
 	/** Pin the character's root at `point` ({x, z}) on `frame`, or — frame null —
 	 * at walking-distance pacing from the previous pin. Returns the placed
 	 * waypoint, its index on the path and the judge's warnings. */
-	function addCharacterWaypoint(characterId, point, frame = null) {
+	function addCharacterWaypoint(characterId, point, frame = null, posture = null, height = null, facing = null) {
 		const character = castMemberOf(characterId);
 		const ordered = [...readCharacterWaypoints(characterId)].sort((a, b) => a.frame - b.frame);
 		if (ordered.length + 1 > MAX_WAYPOINTS) {
@@ -427,9 +422,11 @@ export function useCast(appContext) {
 		// last moment to: block out-of-band legs with the fix named.
 		const insertAt = ordered.findIndex((waypoint) => waypoint.frame > at);
 		const index = insertAt === -1 ? ordered.length : insertAt;
-		const waypoint = { id: createStableItemId("waypoint"), frame: at, x, z, heading: null };
+		// a box person's posture from this pin on (scenes.js POSTURES), resting on what carries it (box-person-probe.js
+		// pinRest); its facts ride the receipt's boxFacts
+		const held = ["stand", "sit", "lie"].includes(posture) ? posture : undefined, box = character.model === "proxy-figure" ? globalThis.__cozyclayBoxPerson : null, waypoint = { id: createStableItemId("waypoint"), frame: at, x, z, heading: Number.isFinite(facing) ? facing : null, ...(held ? { posture: held } : {}), ...(box ? { y: box.pinRest({ character, before: ordered.slice(0, index), start, x, z, posture: held, height, facing }) } : {}) };
 		const next = [...ordered.slice(0, index), waypoint, ...ordered.slice(index)];
-		const verdict = validateWaypointAt(next, index, waypoint, start);
+		const verdict = validateWaypointAt(next, index, waypoint, start, isProxyFigure(character));
 		if (!verdict.ok) throw studioActionRefusal("INVALID_ARGUMENT", `Not placed — ${verdict.error}`, ko(`Not placed — ${verdict.error}`, `놓지 않았어요 — ${verdict.error}`, `未放置 — ${verdict.error}`));
 		writeCharacterWaypoints(characterId, next);
 		return { waypoint, index, warnings: verdict.warnings };
@@ -443,7 +440,7 @@ export function useCast(appContext) {
 		const moved = { ...ordered[index], x: clampRootPosition(point.x), z: clampRootPosition(point.z) };
 		if (moved.x === ordered[index].x && moved.z === ordered[index].z) return { waypoint: ordered[index], index, warnings: [] };
 		const next = ordered.map((waypoint, i) => (i === index ? moved : waypoint));
-		const verdict = validateWaypointAt(next, index, moved, { frame: 0, x: character.x, z: character.z });
+		const verdict = validateWaypointAt(next, index, moved, { frame: 0, x: character.x, z: character.z }, isProxyFigure(character));
 		if (!verdict.ok) {
 			throw studioActionRefusal("INVALID_ARGUMENT", `This position doesn't fit the root path: ${verdict.error}`,
 				ko(`This position doesn't fit the root path: ${verdict.error}`, `이 위치는 루트 경로에 맞지 않아요: ${verdict.error}`, `此位置不适合根路径：${verdict.error}`));
@@ -551,22 +548,6 @@ export function useCast(appContext) {
 		}, 190);
 	}
 
-	/** A handle drag is an authored pose. When it ends, the rig as it now
-	 * stands becomes the posed character's own pose — so the scene autosaves
-	 * it and undo can step it back — instead of living only on the rig until
-	 * a reload re-applies the stored pose over it. */
-	function commitPosedPose() {
-		const rig = posedRig();
-		if (!rig || !posingChar) return;
-		domain.run('character.setPose', { characterId: posingChar.id, clearMotion: false, pose: {
-			id: `edited:${posingChar.id}`,
-			label: ko("Edited pose", "편집한 포즈"),
-			prompt: "in the exact body pose shown in the blocking frame",
-			bones: capturePose(rig),
-			rootY: captureHipsOffset(rig),
-		} });
-	}
-
 	// Runs from the cross-tab scene subscription: a refusal ends here, logged, never in window.onerror (#1040).
 	function applyExternalCharacters(characters) {
 		try { appContext.storeDomain('cast').run('cast.replace', { characters }); } catch (error) { if (error?.name !== "StudioProtocolError") throw error; console.warn('[cozyclay] the cast from another tab was not applied', error.code, error.message); }
@@ -598,9 +579,8 @@ export function useCast(appContext) {
 		if (domain === "cast") return { characters: state.characters };
 		const target = state.targets.get(targetId);
 		return { character: state.characters.find(c => c.id === targetId), fullMotion: appContext.shared.motionFullRef.current.get(targetId),
-			ikState: { ...createIkState(), keys: copyPhysicsKeys(target?.ikState?.keys ?? new Map()), tracked: new Set(target?.ikState?.tracked ?? []) },
-			frameCount: state.frameCount, committedIkEdits: targetId === appContext.shared.loadedLayerCharRef.current ? appContext.shared.committedIkEdits : [],
-			renderer: target?.rig ? appContext.shared.snapshotExportRig(target.rig) : null };
+			ikState: { ...emptyIkState(), keys: copyMotionKeys(target?.ikState?.keys ?? new Map()), tracked: new Set(target?.ikState?.tracked ?? []) },
+			frameCount: state.frameCount, committedIkEdits: targetId === appContext.shared.loadedLayerCharRef.current ? appContext.shared.committedIkEdits : [] };
 	}
 	function removeLegacyRootWaypoint() {
 		// The first character is the sole frame-zero root start. Drop any legacy seeded
@@ -704,7 +684,7 @@ export function useCast(appContext) {
 		...domain,
 		applyExternalCharacters, publishStudioCharacters, syncStudioLayerBuffer, undoScene, redoScene, snapshotStudioDomain, removeLegacyRootWaypoint, switchActiveCharacterLayer, createLegacyCastHandlers, toggleCharacterHidden,
 		characters, editCharacters, posing, setPosing, posingClosing,
-		studioPick, setStudioPick, commitPosedPose, rigs, rigMountEpoch, setRigMountEpoch, setPoseTick,
+		studioPick, setStudioPick, rigs, rigMountEpoch, setRigMountEpoch, setPoseTick,
 		updateCharacterAt, moveCharacter, removeCharacter, reportRig,
 		spawnCharacter, charKeyToHierarchyId, charIdFromHierarchyId, activeCharacterId, setActiveCharacterId,
 		rowIdForCharIndex, activeChar, selectActiveCharacterInHierarchy, activeCharIndex, activeRig, waitForRig,

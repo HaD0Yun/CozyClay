@@ -1,3 +1,4 @@
+import { TURN_BODY_LIMIT, validAttachments, validReferences } from "./agent-images.mjs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes, randomUUID } from "node:crypto";
 import { basename, join } from "node:path";
@@ -36,42 +37,25 @@ const IMAGE_BODY_LIMIT = 24 * 1024 * 1024;
 // The sizes gpt-image-2 accepts; omitted means the backend's own choice.
 const IMAGE_SIZES = ["auto", "1024x1024", "1536x1024", "1024x1536"];
 
-// Attached scene references (#167): identity sheets and the environment
-// reference. Capped because every one of them is another full image the
-// backend has to read, and a shot with seven of them is a prompt nobody wrote.
-const IMAGE_REFERENCES_MAX = 6;
-
-// Pictures pasted or dropped into the composer (#367) ride in the turn body,
-// so the chat routes need room for them. Everything else about the small chat
-// limit stays: this is exactly four attachments of the size the turn envelope
-// admits, plus the envelope itself.
-const ATTACHMENTS_MAX = 4;
-const ATTACHMENT_MAX_CHARS = 6_000_000;
-const TURN_BODY_LIMIT = ATTACHMENTS_MAX * ATTACHMENT_MAX_CHARS + 64 * 1024;
+// A bare turn ({ tools: "none" }, host capability "agent-bare-turn"): a host that brings its own canvas and rules in
+// the turn's text asks for a model with no Workflow tools and this short prompt instead of SYSTEM_PROMPT, so the model
+// never calls an editor tool that cannot answer there. Its runner is kept apart from the session's normal one.
+export const HOST_TURN_PROMPT = "You answer in a chat of an app that hosts the CozyClay Studio. Each message holds a block from that app that says what it can do and how to answer. You have no tools in this chat: answer in text only, as that block describes.";
+// The saved history as a bare turn reads it: calls of tools and their results (from turns that had tools) are left
+// out, since a request that holds tool calls must also name tools. The history kept on disk is not changed.
+function withoutToolCalls(store) {
+	const strip = (history) => (Array.isArray(history) ? history : []).flatMap((message) => {
+		if (message?.role === "toolResult") return [];
+		if (message?.role !== "assistant" || !Array.isArray(message.content)) return [message];
+		const content = message.content.filter((part) => part?.type !== "toolCall");
+		return content.length ? [{ ...message, content }] : [];
+	});
+	return { ...store, read: (id) => { const saved = store.read(id); return saved ? { ...saved, history: strip(saved.history) } : saved; } };
+}
 
 // How long GET /agent/turn/<id>/supervisor holds a request for a review that
 // is still running before it answers 204 (#728).
 const SUPERVISOR_WAIT_MS = 180_000;
-
-/** Reject anything that is not a short list of inline {dataUrl, name?} images.
- * The Studio envelope validates its own copy; this is the legacy body's. */
-function validAttachments(attachments) {
-	if (attachments === undefined) return true;
-	if (!Array.isArray(attachments) || !attachments.length || attachments.length > ATTACHMENTS_MAX) return false;
-	return attachments.every((entry) => entry && typeof entry === "object" && !Array.isArray(entry)
-		&& typeof entry.dataUrl === "string" && entry.dataUrl.length <= ATTACHMENT_MAX_CHARS && /^data:image\/(png|jpeg|webp);base64,/.test(entry.dataUrl)
-		&& (entry.name === undefined || (typeof entry.name === "string" && entry.name.length <= 120)));
-}
-
-/** Reject anything that is not a list of {role, name?, dataUrl} inline images. */
-function validReferences(references) {
-	if (references === undefined) return true;
-	if (!Array.isArray(references) || references.length > IMAGE_REFERENCES_MAX) return false;
-	return references.every((entry) => entry && typeof entry === "object" && !Array.isArray(entry)
-		&& typeof entry.role === "string" && entry.role
-		&& (entry.name === undefined || typeof entry.name === "string")
-		&& typeof entry.dataUrl === "string" && entry.dataUrl.startsWith("data:image/"));
-}
 
 /**
  * What the attached pictures MEAN, in the order they are attached. Without
@@ -441,7 +425,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		// The Studio turn is measured exactly like the Workflow turn, correlated by
 		// the turn id the host already owns (the frozen envelope carries no room
 		// for a second one).
-		const telemetry = createTurnTelemetry(send, value.turnId, { value, env, carry: frame => emitStudioEvent(value.turnId, frame) }); // carry: another run's row is no progress of this turn (value.observe)
+		const telemetry = createTurnTelemetry(send, value.turnId, { value, carry: frame => emitStudioEvent(value.turnId, frame) }); // carry: another run's row is no progress of this turn (value.observe)
 		let turnOutcome = "succeeded", turnFailureCode = null, toolFailed = false;
 		const controller = new AbortController(); session.controller = controller; session.activeTurnId = value.turnId; session.activeText = value.hidden ? null : value.text;
 		// Admission is the document identity plus the exact scene revision each
@@ -465,19 +449,17 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			},
 		};
 		// What the agent sees of the editor's actions under the lowvis engine (agent-view.mjs); tools.internal stays whole.
-		const agentView = (await import("./agent-view.mjs")).turnAgentView({ env, value, current, invoke: (name, args) => tools.internal.invoke(name, args) });
+		const agentView = (await import("./agent-view.mjs")).turnAgentView({ value, current, invoke: (name, args) => tools.internal.invoke(name, args) });
 		// sleep: a wait for the user's gesture ends when the editor says it did (studio-events.mjs sleeper)
 		const sleep = changes.sleeper({ workspaceId: value.context.host.workspaceId }), { taskHearing, turnHeard } = await import("./event-delivery.mjs");
-		const tools = createStudioTools({ liveHub: hub, workspaceHandle: value.context.host.workspaceHandle, session: { signal: controller.signal, admission, actionIndex: current?.actionIndex ?? [], baseline: value.context, sleep, onGestureWait: waiting => send({ type: "studio.waiting", reason: "gesture", waiting }) }, resolveImage: async (id, correlation) => hub.command("resolve_studio_image", { imageId: id, ...correlation }, value.context.host.workspaceHandle) });
+		const tools = createStudioTools({ liveHub: hub, bundled: !value.main, workspaceHandle: value.context.host.workspaceHandle, session: { signal: controller.signal, admission, actionIndex: current?.actionIndex ?? [], baseline: value.context, sleep, onGestureWait: waiting => send({ type: "studio.waiting", reason: "gesture", waiting }) }, resolveImage: async (id, correlation) => hub.command("resolve_studio_image", { imageId: id, ...correlation }, value.context.host.workspaceHandle) });
 		const turnTransaction = studioTransaction({ hub, context: current, turnId: value.turnId, admission, task: value.task, signal: controller.signal, plain: Boolean(value.main), onWait: waiting => send({ type: "studio.waiting", reason: "gesture", waiting }) }); // the user mid-drag (studio-busy-wait.mjs)
 		// The lowvis motion engine (bin/agent/lowvis-turn.mjs, prototype) runs its own model key: the lowvis authoring loop, then the clip installed as scene content.
 		if (await (await import("./lowvis-turn.mjs")).runLowvisTurn({ value, session, send, close, res, controller, studioTools: tools, hub, studioRunners, env, models: ensureWorkflowModels, studioIdentity, admission })) return true;
-		// The v4 motion engine (bin/agent/v4/dispatch.mjs) runs its own model keys: one Claude Code agent with the v4 tools, or the same tools on the pi runner (a motion task's run: inside its task transaction). Every other model goes on below.
-		if (await (await import("./v4/dispatch.mjs")).runV4Turn({ value, session, send, close, res, controller, studioTools: tools, hub, sessionStore, models: ensureWorkflowModels, env, clock, studioIdentity, admission, studioRunners, transaction: turnTransaction, fauxProvider, makeRunner: async () => createAgentRunner({ models: await ensureWorkflowModels(), fauxProvider, sessionStore, clock, codexBaseUrl, cliproxyBaseUrl, auth, env }) })) return true;
-		// hearing: a task run's events, on the runner below only (a turn the two engines above ran has returned: no receiver is left open)
+		// hearing: a task run's events, on the runner below only (a turn the engine above ran has returned: no receiver is left open)
 		const hearing = value.task ? taskHearing({ events: changes, sessionId: value.sessionId, workspaceId: value.context.host.workspaceId, taskId: value.task.taskId }) : null;
 		// An edit of an object the last motion uses answers how it now differs from the motion's box (motion-fit.mjs).
-		const modelTools = (hearing?.tools ?? (list => list))((await import("./motion-fit.mjs")).turnFitView({ value, env, hub }).tools(agentView.tools(tools.map(tool => ({
+		const modelTools = (hearing?.tools ?? (list => list))((await import("./motion-fit.mjs")).turnFitView({ value, hub }).tools(agentView.tools(tools.map(tool => ({
 			...tool,
 			handler: async (args, call) => {
 				const result = await tool.handler(args, call);
@@ -559,7 +541,14 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			send(frame);
 		};
 		// A scripted model has fixed replies: it takes a review only when its test asks.
-		const reviewing = process.env.COZYCLAY_AGENT_REVIEW !== "off" && (!fauxProvider || fauxProvider.review === true), persistenceMeta = { sceneName: value.context?.scene?.name ?? value.context?.sceneName ?? null, firstText: value.text, ...(value.task ? { parentId: value.task.parentId, taskId: value.task.taskId } : {}) };
+		// A box project's plain turn (src/scene-form.js) works through the scene script (box-script-tools.mjs): four tools, a short
+		// spec for its prompt and the scene as script for its context; its eval answers the measured notes itself, so no review.
+		// COZYCLAY_KERNEL=1: the native scene kernel owns the box project's document (box-kernel-session.mjs); the page follows it
+		// and sends its own edits as patches, over the live hub's events (`changes`)
+		const boxScript = value.context?.scene?.form === "box" && !value.main && !value.task
+			? (env ?? process.env).COZYCLAY_KERNEL === "1" ? await import("./box-kernel-session.mjs").then(m => m.kernelBoxTurn({ sessionId: value.sessionId, hub, workspaceId: value.context.host.workspaceId, events: changes, env: env ?? process.env })) : await import("./box-script-tools.mjs").then(m => ({ tools: m.createBoxScriptTools({ invoke: tools.internal.invoke, resolveImage: tools.resolveImage, transaction: turnTransaction, key: value.sessionId, frameCount: value.context?.scene?.frameCount ?? 360 }), spec: m.BOX_SCRIPT_SPEC, context: m.boxScriptContext(value.context, value.sessionId) }))
+			: null;
+		const reviewing = !boxScript && process.env.COZYCLAY_AGENT_REVIEW !== "off" && (!fauxProvider || fauxProvider.review === true), persistenceMeta = { sceneName: value.context?.scene?.name ?? value.context?.sceneName ?? null, firstText: value.text, ...(value.task ? { parentId: value.task.parentId, taskId: value.task.taskId } : {}) };
 		const modelKey = value.model || (fauxProvider ? `${fauxProvider.provider?.id || fauxProvider.provider || "faux"}/scripted` : "gpt-6-astra");
 		let runner = studioRunners.get(value.sessionId);
 		if (!runner) {
@@ -572,7 +561,8 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			for await (const frame of turnTransaction.run(reviewing && !value.task ? reviewedStart({ start: input => session.modelSession.start(input), signal: controller.signal, settled: value.main?.settled, review: createTurnReview({ invoke: tools.internal.invoke, resolveImage: tools.resolveImage, hub, workspaceHandle: value.context.host.workspaceHandle, scope: value.task?.scope }) }) : input => session.modelSession.start(input))({
 				surface: "studio", sessionId: value.sessionId, model: modelKey, effort: value.effort,
 				text: value.text, attachments: value.attachments, contextText: encodeStudioContext(value.context, { relations: reviewing ? await turnRelations(hub, value.context.host.workspaceHandle) : null }) + (value.main?.contextText() ?? "") + (motionDoor?.note() ? `\n${motionDoor.note()}` : ""), frameObservation,
-				reportCost: true, reportModel: true, context: value.context, note: value.editNote, tools: value.main ? value.main.tools({ studio: modelTools, hub, admission }) : motionDoor ? motionDoor.with([...modelTools, plan.track(scriptTool), plan]) : [...modelTools, plan.track(scriptTool), plan], motionTool: Boolean(motionDoor), unfinished: motionDoor?.unfinished, motionPending: motionDoor?.pending, heard, planDone: plan.done, systemPrompt: value.main?.systemPrompt, signal: controller.signal, emit: send,
+				...(boxScript ? { studioContextText: boxScript.context } : {}),
+				reportCost: true, reportModel: true, context: value.context, note: value.editNote, tools: boxScript ? boxScript.tools : value.main ? value.main.tools({ studio: modelTools, hub, admission }) : motionDoor ? motionDoor.with([...modelTools, plan.track(scriptTool), plan]) : [...modelTools, plan.track(scriptTool), plan], motionTool: Boolean(motionDoor) && !boxScript, unfinished: motionDoor?.unfinished, motionPending: motionDoor?.pending, heard, planDone: boxScript ? undefined : plan.done, systemPrompt: boxScript ? boxScript.spec : value.main?.systemPrompt, signal: controller.signal, emit: send,
 				meta: persistenceMeta,
 				quotaEvent: headers => codex?.parseQuotaHeaders ? quotaEvent(codex, headers) : { type: "quota", plan: null, primary: { usedPercent: null, windowMinutes: null, resetAt: null }, credits: { has: null } },
 			})) emitFrame(frame);
@@ -608,7 +598,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 	};
 	// Lazy, like every src/ import here: the minimal legacy-sidecar package omits src/.
 	let taskRoutesReady, taskRouter = null;
-	const taskRoutes = async (...args) => (await (taskRoutesReady ??= import("./studio-task-routes.mjs").then(({ createStudioTaskRoutes }) => taskRouter = createStudioTaskRoutes({ enabled: studioTasks, handleStudioTurn, events: changes, studioSessions, studioOwnerTokens, studioEvents, emitStudioEvent, writeStudioStream, parseCookies, json, readBody: req => readBody(req, TURN_BODY_LIMIT), limits: taskLimits, motionModel: motionModel ?? (async () => (fauxProvider ? null : (await import("./v4/models.mjs")).motionTaskModel(await (await import("./providers.mjs")).listAgentModels({ auth, codex, models: await ensureWorkflowModels(), env }), env))),
+	const taskRoutes = async (...args) => (await (taskRoutesReady ??= import("./studio-task-routes.mjs").then(({ createStudioTaskRoutes }) => taskRouter = createStudioTaskRoutes({ enabled: studioTasks, handleStudioTurn, events: changes, studioSessions, studioOwnerTokens, studioEvents, emitStudioEvent, writeStudioStream, parseCookies, json, readBody: req => readBody(req, TURN_BODY_LIMIT), limits: taskLimits, motionModel: motionModel ?? (async () => null),
 		newRecord: () => ({ next: 0, events: [], listeners: new Set(), terminal: false }),
 		validateEnvelope: async value => (await import("../../src/studio-agent-protocol.js")).validateStudioTurnEnvelope(value),
 		inspect: async (host, args) => ((await runtime).liveHub || liveHub).command("inspect_studio", args, host.workspaceHandle),
@@ -780,6 +770,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 				value = path === "/agent/stop" ? protocol.validateStudioStopEnvelope(value) : protocol.validateStudioTurnEnvelope(value);
 			} else if (!value || (value.surface !== undefined && value.surface !== "workflow")
 				|| value.context !== undefined || value.turnId !== undefined || typeof value.sessionId !== "string" || !value.sessionId
+				|| (path === "/agent/turn" && value.tools !== undefined && (value.tools !== "none" || value.attachFrame === true))
 				|| (path === "/agent/turn" && (typeof value.text !== "string"
 					|| (value.attachFrame !== undefined && typeof value.attachFrame !== "boolean")
 					|| !validAttachments(value.attachments)
@@ -813,7 +804,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 		res.once("close", disconnect);
 		const turnId = typeof value.turn_id === "string" && /^[a-f0-9]{32}$/.test(value.turn_id) ? value.turn_id : null;
 		session.turnId = turnId;
-		const telemetry = createTurnTelemetry(send, turnId, { env }); // no envelope: the Workflow agent has no motion tool and no tasks, so no run to carry for another turn
+		const telemetry = createTurnTelemetry(send, turnId); // no envelope: the Workflow agent has no motion tool and no tasks, so no run to carry for another turn
 		const telemetryTools = new Map();
 		let turnOutcome = "succeeded";
 		let turnFailureCode = null;
@@ -869,13 +860,18 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			workflowModels = await ensureWorkflowModels();
 			const dependencies = await runtime;
 			session.codex = { editImage: (args) => codex.editImage(args) };
-			const workflowTools = createAgentTools({ ...dependencies, session, emit: send });
-			let workflowRunner = workflowRunners.get(value.sessionId);
+			const bare = value.tools === "none";
+			const workflowTools = bare ? [] : createAgentTools({ ...dependencies, session, emit: send });
+			const runnerKey = bare ? `bare:${value.sessionId}` : value.sessionId;
+			let workflowRunner = workflowRunners.get(runnerKey);
 			if (!workflowRunner) {
-				workflowRunner = createAgentRunner({ models: workflowModels, tools: workflowTools, systemPrompt: SYSTEM_PROMPT, clock, fauxProvider, sessionStore, codexBaseUrl, cliproxyBaseUrl, auth, env });
-				workflowRunners.set(value.sessionId, workflowRunner);
+				workflowRunner = bare
+					? createAgentRunner({ models: workflowModels, tools: [], systemPrompt: HOST_TURN_PROMPT, clock, fauxProvider, sessionStore: withoutToolCalls(sessionStore), codexBaseUrl, cliproxyBaseUrl, auth, env })
+					: createAgentRunner({ models: workflowModels, tools: workflowTools, systemPrompt: SYSTEM_PROMPT, clock, fauxProvider, sessionStore, codexBaseUrl, cliproxyBaseUrl, auth, env });
+				workflowRunners.set(runnerKey, workflowRunner);
 			}
-			if (!session.modelSession) session.modelSession = await workflowRunner.openSession(value.sessionId, { surface: "workflow" });
+			// A session switches runners only when the kind of turn changes (a bare turn after a normal one, or back).
+			if (!session.modelSession || Boolean(session.modelBare) !== bare) { session.modelSession = await workflowRunner.openSession(value.sessionId, { surface: "workflow" }); session.modelBare = bare; }
 			const turnInput = { surface: "workflow", sessionId: value.sessionId, text: value.text, model: value.model || "gpt-6-astra", effort: value.effort, attachments: value.attachments, attachFrame: value.attachFrame, signal, emit: send, quotaEvent: quotaForResponse, reportCost: true, reportModel: true };
 			for await (const frame of session.modelSession.start(turnInput)) emitFrame(frame);
 		};

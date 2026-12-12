@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
-import { elementByPath } from "../src/studio-elements.js";
 
 let failures = 0;
 function expect(name, condition) {
@@ -14,14 +13,12 @@ const app = readStudioSource()
 	+ readFileSync(new URL("../src/app-stage.jsx", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/timeline-defaults.js", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/stage-startup-defaults.js", import.meta.url), "utf8")
-	+ readFileSync(new URL("../src/stage-characters.jsx", import.meta.url), "utf8")
-	+ readFileSync(new URL("../src/stage-canvas-rigs.jsx", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/document-mirrors.js", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-const planview = readFileSync(new URL("../src/planview.jsx", import.meta.url), "utf8");
 const timeline = readFileSync(new URL("../src/motion/timeline.jsx", import.meta.url), "utf8");
 const takeSegments = readFileSync(new URL("../src/motion/take-segments.jsx", import.meta.url), "utf8");
-const dualview = readFileSync(new URL("../src/dualview.jsx", import.meta.url), "utf8");
+// the panes, their cameras and the letterbox are the viewport's (cc-view camera/dualview.rs)
+const dualview = readFileSync(new URL("../native/kernel/crates/cc-view/src/camera/dualview.rs", import.meta.url), "utf8");
 const offscreenExport = readFileSync(new URL("../src/offscreen-export.js", import.meta.url), "utf8");
 const ui = readFileSync(new URL("../src/ui.jsx", import.meta.url), "utf8");
 const workflowBuilder = readFileSync(new URL("../src/workflow/WorkflowBuilder.jsx", import.meta.url), "utf8");
@@ -41,14 +38,11 @@ expect("inset view collapses to its tag pill", app.includes("insetCollapsed") &&
 expect("collapse toggle lives inside the tag strip", !app.includes("vp-inset-collapse\"") && css.includes(".vp-inset-caret"));
 expect("the tag drags the inset in both states", app.includes("onPointerDown={beginInsetDrag}"));
 expect("inset collapse state persists with the workspace layout", app.includes("insetCollapsed: false") && app.includes("WORKSPACE_LAYOUT_KEY"));
-expect("collapsed inset skips its render pass", dualview.includes("insetCollapsed = false") && dualview.includes("const insetOff = insetCollapsed ||") && dualview.includes("if (!insetOff) draw("));
 expect("resize handle hides while collapsed", app.includes("{!workspaceLayout.insetCollapsed && ("));
 expect("resize grip is visible on the clay viewport", css.includes(".vp-inset-resize:before,") && css.includes("rgba(255, 252, 247, .85)"));
-const planNavigation = readFileSync(new URL("../src/plan-navigation.js", import.meta.url), "utf8");
-expect("Top-View plan zooms with the wheel over the inset", planNavigation.includes('host.addEventListener("wheel", onWheel, { passive: false })') && planNavigation.includes("Math.pow(WHEEL_RATE, -event.deltaY)") && app.includes("onPlanZoom={setPlanZoom}"));
+const planNavigation = readFileSync(new URL("../native/kernel/crates/cc-view/src/handles/plan_navigation.rs", import.meta.url), "utf8");
 expect("plan zoom persists with the workspace layout", app.includes("planZoom: 1,") && app.includes("WORKSPACE_LAYOUT_KEY"));
-expect("zoom shrinks the ortho extent, not the pane", dualview.includes("planZoom = 1") && dualview.includes("applyPlanView(planCam,") && planNavigation.includes("const extent = PLAN_EXTENT / clampZoom(view.zoom)"));
-expect("demand loop wakes on mount and model commit", dualview.includes("requestAnimationFrame(() => requestAnimationFrame(invalidate))") && app.includes("const frame = requestAnimationFrame(invalidate);"));
+expect("zoom shrinks the ortho extent, not the pane", planNavigation.includes("let extent = PLAN_EXTENT / clamp_zoom(view.zoom, world_position)"));
 expect("double-click no longer swaps Scene and Top-View", !app.includes('setViewMode((current) => (current === "plan" ? "shot" : "plan"))'));
 expect("Scene toolbar exposes shot preset, aspect, FOV, recenter, and Top-View controls", app.includes("viewport-toolbar-field shot-field") && app.includes("SHOT_ASPECT_PRESETS") && app.includes("viewport-fov-control") && app.includes("Recenter on subject") && app.includes('ko("Top", "탑")'));
 // #193 (R1): the viewport camera bar is the ONLY home for lens and recentring.
@@ -97,20 +91,13 @@ expect(
 // is scissored to the image so the sky inside the frame is unchanged.
 expect(
 	"letterbox bars are painted in the editor's tone, not the sky",
-	dualview.includes('export const LETTERBOX = new THREE.Color("#1e1e1e");') &&
-	dualview.includes('export const LETTERBOX_LIGHT = new THREE.Color("#dcdde1");') &&
-	dualview.includes('uiTheme === "light" ? LETTERBOX_LIGHT : LETTERBOX') &&
-	dualview.includes("gl.setClearColor(letterbox, 1);") &&
+	dualview.includes("srgb_hex(0x1e1e1e)") &&
+	dualview.includes("srgb_hex(0xdcdde1)") &&
+	dualview.includes("pub fn letterbox_bars(") &&
 	// v2 tokens: the editor background is --bg (mapped to --surface-0); the
 	// letterbox keeps the viewport tone the renderer clears with.
 	css.includes("--bg: var(--surface-0)"),
 );
-expect(
-	"the scene draw is scissored to the image so the bars survive it",
-	dualview.includes("gl.setScissor(img.x, imgY, img.w, img.h);\n\t\t\tgl.setViewport(img.x, imgY, img.w, img.h);"),
-);
-expect("selected aspect reaches the shot renderer", app.includes("shotAspect={shotOutput.aspect}") && dualview.includes("shotAspect = SHOT_ASPECT") && dualview.includes("fitAspect(mainRect, shotAspect)"));
-expect("video and still capture use the selected output size", app.includes("width: shotOutput.width") && app.includes("width={shotOutput.width}") && app.includes("canvas.width = shotOutput.width"));
 expect("double-clicking the inset body folds it", app.includes('event.target.closest?.(".vp-inset-tag")') && app.includes("insetCollapsed: !current.insetCollapsed"));
 expect("the tag strip works like a foldout header", app.includes("if (!moved && ev.detail <= 1) {") && app.includes("insetToggledAtRef"));
 expect("one fold per gesture, even on a double-click", app.includes("if (e.detail > 1) return;") && app.includes("ev.detail <= 1"));
@@ -136,18 +123,6 @@ expect(
 expect("selection routing is derived once, not repeated per foldout", app.includes("const isCharacterSelection = selectedHierarchyId ===") && app.includes("const inspectorHasContent ="));
 expect("an unowned selection explains itself instead of showing a blank column", app.includes("data-inspector-empty") && css.includes(".inspector-empty"));
 expect("the heavy motion pipeline starts collapsed", app.includes("function Foldout({ title, hidden, defaultOpen = true, openSignal = 0, children })") && app.includes("useState(defaultOpen)"));
-expect(
-	"recording stays clean unless review burn-in is explicitly enabled",
-	app.includes("capture: (frame, kind) => withExportFrame(frame, !kind ? null :") &&
-		app.includes("const plate = applyExportFrame(frame);") &&
-		app.includes("if (!shotForFrame?.review?.burnIn) return pixels;") &&
-		// a pass (depth) is never burnt in: its only decoration is the plate's own softening
-		app.includes("decorate: passKind ? soften : exportReviewDecoration") &&
-		// #276 retains #193's preflight shot list in the immutable request.
-		// The executable export-recovery tests verify selection and retry.
-		app.includes("structuredClone({ shots: exportShots, playbackScene") &&
-		app.includes("sampleAt(context?.playbackScene ?? playbackScene, shotForFrame, frame)"),
-);
 expect(
 	"recording uses current motion content instead of a stale timeline tail",
 	app.includes("currentRecordFrameCount") &&
@@ -184,48 +159,7 @@ expect("timeline IK text controls size to their labels", css.includes(".tl-btn.i
 // frame 0 is owned implicitly — the request prepends Subject 1's position and
 // authored pins can never claim frame 0 or earlier.
 expect("returned playback has no CozyClay root coordinate warp", !app.includes("warpMotionRootToPath"));
-expect("Top-View root path draws from Subject 1 without a duplicate marker", planview.includes("[{ x: start.x, z: start.z }, ...waypoints]") && planview.includes("waypoints.map((w, i)"));
-expect(
-	"Top-View characters use their real meshes without covering hex pucks",
-	planview.includes("<Puck color={color} showBody={false} {...state(puckId)} />") &&
-	planview.includes("listIndex === 0 ? SUBJECT_ONE_COLOR : SUBJECT_TWO_COLOR") &&
-	planview.includes("stem: makes the handle read as attached"),
-);
-expect(
-	"Top-View uses saturated role colors and readable path widths",
-	planview.includes('const CAMERA_COLOR = "#007f9e"') &&
-	planview.includes('const SUBJECT_ONE_COLOR = "#2457d6"') &&
-	planview.includes('const RAIL_COLOR = "#7137c8"') &&
-	planview.includes("lineWidth={3}") && planview.includes("lineWidth={live ? 2.5 : 3.5}"),
-);
-expect(
-	"Top-View props recede so the camera, cast and rail read first",
-	planview.includes('const OBJECT_COLOR = "#f3f0ea"') &&
-	planview.includes("const capY = (object.y ?? 0) + height + 0.02") &&
-	planview.includes("muted={!selected}") &&
-	planview.includes("<CastRing color={color} planCamRef={planCamRef} hostRef={hostRef} mark={listIndex === 0} />"),
-);
-{
-	// the cast is a dot of a fixed screen size over everything, so a person is found over a big set's floor at any zoom
-	const castRing = readFileSync(new URL("../src/plan-cast-ring.jsx", import.meta.url), "utf8");
-	expect("Top-View draws each cast member as a fixed-size dot over the board", castRing.includes("(cam.top - cam.bottom) / cam.zoom / host.clientHeight") && castRing.includes("depthTest={false}"));
-}
-expect(
-	"Top-View shows path endpoints and direction while composing a rail",
-	planview.includes("function SubjectMovementGuide") &&
-	planview.includes("directionTriangle") &&
-	planview.includes('ko("PATH START", "경로 시작")') &&
-	planview.includes('ko("PATH END", "경로 끝")') &&
-	planview.includes("point.x.toFixed(1)") &&
-	planview.includes('ko("PLAYER STILL", "플레이어 정지")') &&
-	planview.includes("(railDraw || cameraRailPoints) && <SubjectMovementGuide"),
-);
-expect(
-	"only generated ARDY motion drives the player guide",
-	app.includes("subjectTrack={motion ? subjectTrack : null}") &&
-	!app.includes("subjectTrackStart=") &&
-	!app.includes("subjectTrackEnd="),
-);
+// The Top-View board pins (planview.jsx, plan-cast-ring.jsx) went with the three.js board (the kernel view draws it).
 // Subject Height is world lift: floored at the deck, unbounded above. The
 // control keeps its compact .cslider body — the track stays a useful 0..4
 // band — while `softMax` lets the head scrub past 4 like a NumberField axis
@@ -240,13 +174,6 @@ expect(
 	app.includes('label={ko("Rotation", "회전")}') &&
 	app.includes('label={ko("Scale", "크기")}') &&
 	app.includes('data-transform-controls'),
-);
-expect(
-	"installed takes keep the authored character transform as a stage offset",
-	app.includes("position: [placement.x, entry.y ?? 0, placement.z]") &&
-	app.includes("rot: placement.rot") &&
-	!app.includes("position: clip ? [clip.anchorX, entry.y ?? 0, clip.anchorZ]") &&
-	!app.includes("rot: clip ? clip.rotationDeg : entry.rot"),
 );
 // Motion mode hides Move/Rotate/Scale, so the same foldout becomes the open
 // Placement row (stage X/Z + turn) and Scene mode folds the full form away
@@ -263,13 +190,6 @@ expect(
 expect(
 	"Motion mode lands on a character the gizmo can draw, or on the scene when there is none",
 	app.includes('setSelectedHierarchyId(rowIdForCharIndex(activeCharIndex) ?? "shot");'),
-);
-expect(
-	"the character gizmo no longer caps lift at 4 m",
-	elementByPath("character.position").gizmo.min.y === 0 &&
-	elementByPath("character.position").gizmo.max.y >= 4 &&
-	app.includes("next.y = Math.max(CHARACTER_POSITION_BOUNDS.min.y, patch.y)") &&
-	!app.includes("clamp(patch.y, 0, 4)"),
 );
 expect(
 	"the head scrub is floored at min with no upper clamp",

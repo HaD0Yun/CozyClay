@@ -2,7 +2,7 @@
 // promptSubjects maps the studio cast to composePrompt's subjects list (#1213).
 
 import { strict as assert } from "node:assert";
-import { promptSubjects } from "../src/prompt-cast.js";
+import { promptSubjects } from "../src/kernel/cast-kernel.js";
 import { DEFAULT_POSE } from "../src/poses.js";
 import { composePrompt, deriveShot } from "../src/shot.js";
 

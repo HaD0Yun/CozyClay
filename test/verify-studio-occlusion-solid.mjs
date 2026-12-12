@@ -1,18 +1,15 @@
-// "Does this prop hide the character from this camera" reads the prop's drawn shape (solid-shape.js) and the posed body's
+// "Does this prop hide the character from this camera" reads the prop's drawn shape (kernel/solid-kernel.js) and the posed body's
 // points, not one box around the prop and the centre of the character's box. A sculpt stair, an arch and a model with an
 // opening are mostly air inside their boxes: a character plainly seen past or through them is not OCCLUDED. A wall, a
 // closed sculpt box and a thick pillar in the same place still are, and so are the frames the motion visual reads.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSceneObject, createSculptObject } from "../src/scene-objects.js";
+import { createSceneObject, createSculptObject } from "../src/kernel/doc-store.js";
 import { createCharacterEntry } from "../src/scenes.js";
 import { framingChecks } from "../src/studio-agent-commands.js";
 import { occludersOf } from "../src/studio-geometry-facts.js";
 import { studioRelations } from "../src/studio-relations.js";
-import { motionScene } from "../src/motion3/scene.js";
-import { blockersAt } from "../src/motion3/sightline.js";
-import { solidOf, solidsOf } from "../src/solid-shape.js";
-import { loadMeshScene } from "../src/scene-mesh-cache.js";
+import { registerSolidModel, solidOf } from "../src/kernel/solid-kernel.js";
 
 const box = (id, size, position) => ({ id, shape: "box", size, position });
 const STAIRS = { parts: [0, 1, 2, 3, 4].map(i => box(`step${i}`, [1, 0.15 * (i + 1), 0.3], [0, 0.075 * (i + 1), -0.6 + 0.3 * i])) };
@@ -86,16 +83,7 @@ test("an imported model's loaded mesh is its shape; before it loads its box stan
 	const gate = { ...createSceneObject("cube"), id: "set", renderer: "mesh", assetId: "mesh-occlusion-gate", footprint: { width: 2, depth: 0.3 }, height: 2.5, z: 1.5 };
 	assert.equal(solidOf(gate), null, "not loaded: no shape of its own");
 	assert.equal(occluded(gate, { x: 0, z: 0 }, FRONT), true, "its box stands in");
-	await loadMeshScene(gate.assetId, { id: gate.assetId, type: "model/obj", bytes: new TextEncoder().encode([...v, ...f].join("\n")) });
+	registerSolidModel(gate.assetId, { id: gate.assetId, type: "model/obj", bytes: new TextEncoder().encode([...v, ...f].join("\n")) });
 	assert.equal(occluded({ ...gate }, { x: 0, z: 0 }, FRONT), false, "loaded: seen through the gate");
 	assert.equal(occluded({ ...gate, x: 0.85 }, { x: 0, z: 0 }, FRONT), true, "loaded: a post in front of the figure");
-});
-
-test("blockersAt reads the same shapes: an arch hides nothing, a closed sculpt hides the body", () => {
-	const joints = JOINTS.map(([x, y, z]) => [x, y, z]), eye = [FRONT.x, FRONT.y, FRONT.z];
-	const share = set => { const scene = motionScene([set]); return blockersAt({ f0: 0, frames: [{ s: { P: joints } }], ctx: { objectsAt: () => scene.objects } }, eye, 0, [], solidsOf([set])).share; };
-	assert.equal(share(sculpt(ARCH, { z: 1.5 })), 0);
-	assert.ok(share(sculpt(BLOCK, { z: 1.5 })) >= 0.9);
-	const scene = motionScene([sculpt(ARCH, { z: 1.5 })]);
-	assert.ok(blockersAt({ f0: 0, frames: [{ s: { P: joints } }], ctx: { objectsAt: () => scene.objects } }, eye, 0).share >= 0.9, "without solids the box is the shape, as before");
 });

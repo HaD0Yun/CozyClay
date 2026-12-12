@@ -1,0 +1,370 @@
+{
+  "app": "cozyclay",
+  "kind": "project",
+  "version": 5,
+  "name": "06-human-carried",
+  "castStyle": "hybrid",
+  "form": "box",
+  "savedAt": 1757000000000,
+  "scenes": {
+    "version": 5,
+    "activeSceneId": "scene-k1",
+    "scenes": [
+      {
+        "id": "scene-k1",
+        "name": "SCENE 01",
+        "objects": [
+          {
+            "id": "sculpt",
+            "name": "desk",
+            "renderer": "sculpt",
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "rot": 0,
+            "rotX": 0,
+            "rotZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "path": null,
+            "color": "#c2c6c8",
+            "parent": null,
+            "attach": null,
+            "hidden": false,
+            "recipe": {
+              "version": 1,
+              "parts": [
+                {
+                  "id": "b1",
+                  "shape": "box",
+                  "size": [
+                    1.4,
+                    0.75,
+                    0.7
+                  ],
+                  "position": [
+                    0,
+                    0.375,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#8a5a3c",
+                  "roundness": 0.1
+                }
+              ]
+            },
+            "footprint": {
+              "width": 1.4,
+              "depth": 0.7
+            },
+            "height": 0.75,
+            "unknownObjectField": "kept"
+          },
+          {
+            "id": "sculpt-2",
+            "name": "chair",
+            "renderer": "sculpt",
+            "x": 0,
+            "y": 0,
+            "z": -0.75,
+            "rot": 0,
+            "rotX": 0,
+            "rotZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "path": null,
+            "color": "#c2c6c8",
+            "parent": null,
+            "attach": null,
+            "hidden": false,
+            "recipe": {
+              "version": 1,
+              "parts": [
+                {
+                  "id": "b1",
+                  "shape": "box",
+                  "size": [
+                    0.45,
+                    0.45,
+                    0.45
+                  ],
+                  "position": [
+                    0,
+                    0.225,
+                    0.003
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#c2c6c8",
+                  "roundness": 0.1
+                },
+                {
+                  "id": "b2",
+                  "shape": "box",
+                  "size": [
+                    0.45,
+                    0.5,
+                    0.06
+                  ],
+                  "position": [
+                    0,
+                    0.7,
+                    -0.197
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#c2c6c8",
+                  "roundness": 0.1
+                }
+              ]
+            },
+            "footprint": {
+              "width": 0.45,
+              "depth": 0.456
+            },
+            "height": 0.95
+          }
+        ],
+        "shotDocument": {
+          "version": 8,
+          "frameCount": 360,
+          "waypoints": [],
+          "shots": [
+            {
+              "id": "shot-0-50",
+              "name": "Shot 1",
+              "startFrame": 0,
+              "endFrame": 95,
+              "cameraKeys": [
+                {
+                  "id": "camera-key-0-49",
+                  "frame": 0,
+                  "framing": {
+                    "pos": {
+                      "x": 0.7073390472425255,
+                      "y": 1.2750000000000001,
+                      "z": 0.09297385073344544
+                    },
+                    "yaw": 0.6981317007977318,
+                    "pitch": -0.15770892198340622,
+                    "fovDeg": 45
+                  }
+                }
+              ],
+              "camera": {
+                "mode": "keys",
+                "followCam": {
+                  "distance": 3,
+                  "height": 1.6,
+                  "response": 0.7,
+                  "lead": 0.25,
+                  "railStartMode": "head",
+                  "pitchOffsetDeg": 0,
+                  "orbitOffsetDeg": 0
+                },
+                "cameraRail": null,
+                "railFollow": null,
+                "craneHeight": null,
+                "dollyTiming": null
+              },
+              "subjectIds": [
+                "character-0-48"
+              ]
+            }
+          ]
+        },
+        "stage": {
+          "characters": [
+            {
+              "id": "char-rig",
+              "model": "x-bot-tpose",
+              "posture": "stand",
+              "x": -1.5,
+              "y": 0,
+              "z": 2,
+              "rot": 135,
+              "hidden": false,
+              "parent": null,
+              "tint": null,
+              "pose": {
+                "id": "edited:char-rig",
+                "label": "Edited pose",
+                "prompt": "in the exact body pose shown in the blocking frame",
+                "bones": {
+                  "mixamorigSpine": [
+                    0.05,
+                    0,
+                    0,
+                    0.9987
+                  ],
+                  "mixamorigLeftArm": [
+                    0.3,
+                    0.1,
+                    -0.2,
+                    0.927
+                  ]
+                },
+                "rootY": -0.02
+              },
+              "identityImage": null,
+              "scale": 1.0604453870625663,
+              "subject": "a courier in a yellow raincoat",
+              "layer": {
+                "waypoints": [
+                  {
+                    "id": "waypoint-rig-1",
+                    "frame": 48,
+                    "x": -0.5,
+                    "z": 3,
+                    "heading": null
+                  }
+                ]
+              },
+              "ikEdits": {
+                "keys": [
+                  {
+                    "frame": 12,
+                    "tracks": {
+                      "leftHand": {
+                        "p": {
+                          "x": 0.4,
+                          "y": 1.1,
+                          "z": 0.3
+                        },
+                        "pin": "pin-1"
+                      }
+                    }
+                  }
+                ],
+                "pins": [
+                  {
+                    "id": "pin-1",
+                    "track": "leftHand",
+                    "startFrame": 12,
+                    "endFrame": 40,
+                    "blend": 6,
+                    "target": {
+                      "space": "world",
+                      "position": [
+                        0.4,
+                        1.1,
+                        0.3
+                      ]
+                    }
+                  }
+                ],
+                "pinResiduals": [
+                  [
+                    "pin-1",
+                    [
+                      {
+                        "frame": 12,
+                        "errorM": 0.004
+                      }
+                    ]
+                  ]
+                ]
+              },
+              "motionTake": null,
+              "look": null
+            },
+            {
+              "id": "character-0-48",
+              "model": "proxy-figure",
+              "posture": "sit",
+              "x": 0,
+              "y": 0.45,
+              "z": -0.75,
+              "rot": 0,
+              "hidden": false,
+              "parent": null,
+              "tint": "#3f9d4a",
+              "pose": null,
+              "identityImage": null,
+              "scale": 1,
+              "subject": "",
+              "layer": {
+                "waypoints": []
+              },
+              "ikEdits": null,
+              "motionTake": null
+            }
+          ],
+          "figureBody": 0.943,
+          "hasCharSheet": false,
+          "floor": true,
+          "environmentImage": null,
+          "environment": "",
+          "style": "",
+          "hasEnvSheet": false,
+          "shotAspect": "16:9",
+          "cameraPresetId": null,
+          "sensorId": "fullFrame",
+          "keyLight": {
+            "x": 6,
+            "y": 9,
+            "z": 4,
+            "intensity": 0.9,
+            "warmth": 0,
+            "color": null
+          },
+          "lighting": {
+            "preset": "studio",
+            "sky": null,
+            "skyTop": null,
+            "ambient": 1,
+            "hemiSky": "#ffffff",
+            "hemiGround": "#5a5d64",
+            "fill": 1,
+            "fog": 0,
+            "exposure": 1,
+            "shadowSoftness": 0,
+            "envLight": 0,
+            "ao": 0,
+            "hdr": null,
+            "hdrRotation": 0,
+            "hdrIntensity": 1,
+            "hdrBackground": true
+          },
+          "unknownStageField": {
+            "a": null,
+            "b": [
+              true,
+              false
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "workspace": null,
+  "workflow": {
+    "version": 1,
+    "nodes": [],
+    "edges": []
+  },
+  "resources": {
+    "assets": []
+  },
+  "futureField": {
+    "note": "a top-level field no reader of today knows",
+    "list": [
+      1,
+      2.5,
+      -3e-7,
+      1e+21
+    ]
+  }
+}

@@ -8,7 +8,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
-import { chromeArgs, resolveChromePath, seedCharacterStage } from "./qa-chrome.mjs";
+import { createChromeSession, resolveChromePath, seedCharacterStage } from "./qa-chrome.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const serverPath = fileURLToPath(new URL("./server.mjs", import.meta.url));
@@ -78,7 +78,8 @@ const vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host",
 	env: { ...process.env, COZYCLAY_LIVE_PORT: String(livePort) },
 	stdio: ["ignore", "pipe", "pipe"],
 });
-const browser = spawn(resolveChromePath(), chromeArgs(cdpPort), { stdio: ["ignore", "pipe", "pipe"] });
+const chromeSession = createChromeSession(cdpPort);
+const browser = spawn(resolveChromePath(), chromeSession.args, { stdio: ["ignore", "pipe", "pipe"] });
 let socket;
 let client;
 try {
@@ -147,19 +148,14 @@ try {
 	await client.connect(new StdioClientTransport({ command: process.execPath, args: [serverPath, "--live-port", String(livePort)] }));
 	await withTimeout(editorHello, "editor live hello");
 
-	// The shot camera mounts with the R3F canvas, a few frames after the live
-	// socket says hello. Wait for the renderer the editor itself announces, then
-	// for the QA snapshot that publishes the camera object the assertions read.
-	await evaluate(
-		`window.__cozyclayMcpCaptureReady ? true : new Promise((resolve) => window.addEventListener('cozyclay:mcp-capture-ready', () => resolve(true), { once: true }))`,
-		"shot renderer readiness",
-	);
+	// The live socket can say hello before the Rust view has its camera and capture pipeline.
 	await evaluate(
 		`new Promise((resolve) => {
-			const wait = () => (window.__cozyclay?.shotCam ? resolve(true) : requestAnimationFrame(wait));
+			const wait = () => (window.__cozyclayKernelView?.info()?.opened && window.__cozyclay?.shotCam
+				&& typeof window.__cozyclayKernelExport?.still === 'function' ? resolve(true) : requestAnimationFrame(wait));
 			wait();
 		})`,
-		"shot camera mount",
+		"shot renderer readiness",
 	);
 
 	// Initial rig hydration can publish authored cast state after the canvas
@@ -170,8 +166,6 @@ try {
 	);
 
 	// Author a shot camera while the canvas is mounted, so framing has a camera to read.
-	// Author a shot camera while the canvas is mounted, so framing has a camera to
-	// read while the held x-bot download suspends the canvas below.
 	const camera = await client.callTool({ name: "set_camera", arguments: { x: 0, y: 1.6, z: 6, focal_mm: 35, look_at_x: 0, look_at_y: 1.3, look_at_z: 0 } });
 	assert.equal(camera.isError, undefined, JSON.stringify(camera));
 
@@ -202,10 +196,6 @@ try {
 	// `front` lost the subject while the slate still read "98% of frame height".
 	const subject = { x: -2.5, z: 1.75 };
 	const FRAMING_PIVOT_Y = 1.3; // src/shot.js: the height every shot is measured to
-	// The shot camera mounts with the R3F canvas, a few frames after the live
-	// socket says hello, and a set_camera that lands first only updates React
-	// state. Wait for the renderer the editor itself announces, then for the QA
-	// snapshot that publishes the camera object this assertion reads.
 	const placed = await client.callTool({ name: "place_character", arguments: { character: "A", x: subject.x, z: subject.z, facing: 25 } });
 	assert.equal(placed.isError, undefined, JSON.stringify(placed));
 	// The x-bot added above left the editor selecting it, and the shot is framed
@@ -237,9 +227,8 @@ try {
 	const aim = await evaluate(
 		`(() => {
 			const cam = window.__cozyclay.shotCam;
-			cam.updateMatrixWorld();
-			// Column 2 of the world matrix is the camera's local +Z, and three.js
-			// cameras look down -Z, so the lens axis is its negation.
+			// Column 2 of the world matrix is the camera's local +Z, and cameras
+			// look down -Z, so the lens axis is its negation.
 			const m = cam.matrixWorld.elements;
 			const scale = Math.hypot(m[8], m[9], m[10]) || 1;
 			return {
@@ -263,10 +252,10 @@ try {
 		editorDescribeReportedModel: true,
 		mcpDescribeReportedModel: /\[x-bot-tpose\]/.test(described.content[0].text),
 		frameShotProfileOffAxisDeg: Number(offAxisDeg.toFixed(3)),
-		framedWhileCanvasSuspended: true,
+		framedAfterRigMount: true,
 	}));
 } finally {
 	socket?.close();
 	await client?.close().catch(() => {});
-	await Promise.all([terminate(browser), terminate(vite)]);
+	await Promise.all([terminate(browser), terminate(vite)]).finally(chromeSession.cleanup);
 }

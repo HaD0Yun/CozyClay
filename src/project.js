@@ -15,7 +15,7 @@
  * still grants access.
  */
 
-import { SCENES_VERSION } from "./scenes.js";
+import { SCENES_VERSION } from "./scenes.js"; import { normalizeSceneForm } from "./scene-form.js";
 import { ASSET_MAX_SOURCE_BYTES, assetIdForBytes, isAssetId, isImageAssetId, isMeshAssetId, meshIdForBytes, normalizeAsset, referencedAssetIds } from "./scene-assets.js";
 import { ko } from "./locale.js"; import { hdrIdForBytes, isHdrAssetId } from "./stage-hdr.js";
 import { hasHostProjectFiles, hostProjectFilePermission, isHostProjectFile, pickHostProjectFile, readHostProjectFile, writeHostProjectFile } from "./host-project-files.js";
@@ -29,6 +29,8 @@ export const PROJECT_VERSION = 5;
 // predates the choice and already holds a rig character, so it reads as hybrid.
 export const CAST_STYLES = Object.freeze(["rig", "capsule", "hybrid"]), DEFAULT_CAST_STYLE = "hybrid";
 export const normalizeCastStyle = (value) => (CAST_STYLES.includes(value) ? value : DEFAULT_CAST_STYLE);
+// The project's form ("human" | "box", src/scene-form.js) sits next to castStyle: the default look of new cast.
+// A file without it reads as "human", so older files load unchanged.
 export const PROJECT_EXTENSION = ".cclayproject";
 const WORKFLOW_VERSION = 1;
 export const WORKFLOW_STORAGE_KEY = "cozyclay.workflow.v1";
@@ -302,7 +304,7 @@ function readEmbeddedAssets(value, report) {
  * assetRef references them. Throws `resources-too-large` when the whole
  * manifest exceeds its budget.
  */
-export function createProjectDocument({ scenesDocument, workspaceLayout, name, castStyle, assets, savedAt, workflow }) {
+export function createProjectDocument({ scenesDocument, workspaceLayout, name, castStyle, form, assets, savedAt, workflow }) {
 	const assetRecords = new Map();
 	for (const record of Array.isArray(assets) ? assets : []) {
 		const asset = embeddedAsset(record);
@@ -325,6 +327,7 @@ export function createProjectDocument({ scenesDocument, workspaceLayout, name, c
 		version: PROJECT_VERSION,
 		name: typeof name === "string" && name.trim() ? name.trim() : "Untitled",
 		castStyle: normalizeCastStyle(castStyle),
+		form: normalizeSceneForm(form),
 		...(Number.isFinite(savedAt) && savedAt > 0 ? { savedAt } : {}),
 		scenes: scenesDocument,
 		workspace: workspaceLayout ?? null,
@@ -389,6 +392,7 @@ export function readProjectDocument(raw) {
 		project: {
 			name: typeof parsed.name === "string" && parsed.name.trim() ? parsed.name.trim() : "Untitled",
 			castStyle: normalizeCastStyle(parsed.castStyle),
+			form: normalizeSceneForm(parsed.form),
 			...(parsed.previsMode === "storyboard" ? { wasStoryboard: true } : {}),
 			savedAt: Number.isFinite(parsed.savedAt) && parsed.savedAt > 0 ? parsed.savedAt : null,
 			scenesDocument: { version: scenes.version, activeSceneId: scenes.activeSceneId ?? null, scenes: scenes.scenes, ...(scenes.version < 3 && plainRecord(scenes.stage) ? { stage: scenes.stage } : {}) },
@@ -532,18 +536,18 @@ export function loadProjectSession(storage = globalThis.localStorage) {
 		const value = JSON.parse(storage?.getItem(PROJECT_SESSION_KEY) || "null");
 		if (!value || typeof value !== "object") return null;
 		const name = typeof value.name === "string" ? value.name.trim() : "";
-		return name ? { name, castStyle: normalizeCastStyle(value.castStyle), updatedAt: Number.isFinite(value.updatedAt) ? value.updatedAt : 0 } : null;
+		return name ? { name, castStyle: normalizeCastStyle(value.castStyle), form: normalizeSceneForm(value.form), updatedAt: Number.isFinite(value.updatedAt) ? value.updatedAt : 0 } : null;
 	} catch {
 		return null;
 	}
 }
 
-// `identity` is `{ castStyle }`.
+// `identity` is `{ castStyle, form }`.
 export function storeProjectSession(name, identity = {}, storage = globalThis.localStorage) {
 	const normalized = typeof name === "string" ? name.trim() : "";
 	if (!normalized) return false;
 	try {
-		storage?.setItem(PROJECT_SESSION_KEY, JSON.stringify({ name: normalized, castStyle: normalizeCastStyle(identity?.castStyle), updatedAt: Date.now() }));
+		storage?.setItem(PROJECT_SESSION_KEY, JSON.stringify({ name: normalized, castStyle: normalizeCastStyle(identity?.castStyle), form: normalizeSceneForm(identity?.form), updatedAt: Date.now() }));
 		return true;
 	} catch {
 		return false;

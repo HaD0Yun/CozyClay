@@ -1,0 +1,165 @@
+// The browser and the app use the same event contract. Exercise the shipped module on
+// a saved scene, comparing the compact path to a client that always asks for full state.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { loadViewWasm } from "../../src/kernel/view-wasm.js";
+import { kernelCanvas } from "../../src/kernel/view-canvas.js";
+import { viewOutput } from "../../src/kernel/view-output.js";
+import { viewEvent } from "../../src/kernel/view-events.js";
+
+for (const file of ["cc-kernel.wasm", "viewport/cc_viewport_bg.wasm"]) {
+	const bytes = readFileSync(new URL("../../src/kernel/" + file, import.meta.url));
+	assert.ok(WebAssembly.validate(bytes), file);
+	for (const path of ["/Users/", "/home/", ".cargo/registry/", "\\Users\\", ".cargo\\registry\\"]) {
+		assert.equal(bytes.includes(path), false, file + " includes " + path);
+	}
+}
+
+const { view } = await loadViewWasm();
+const { scenes } = JSON.parse(readFileSync(new URL("../../native/kernel/fixtures/01-sit-walk.cclayproject", import.meta.url)));
+const { activeSceneId } = scenes;
+const scene = scenes.scenes.find(s => s.id === activeSceneId);
+const state = {
+	cameras: { editor: null, active: null, shot: null, plan: null }, activeIs: "editor",
+	lookThroughShot: false, frame: 0, playing: false, selection: [], handles: [], charHandles: [],
+	history: null, cursor: "", doc: { activeSceneId, scene },
+};
+const setup = { window: [1280, 800], dpr: 1, canvas: [0, 0, 1280, 800], buffer: [1280, 800], mainPane: [0, 0, 1280, 800], insetPane: null, lookThroughShot: false, frameCount: 240 };
+const event = (name, events) => view("view.event", { view: name, events, cameraOnly: name === "compact" });
+for (const altKey of [false, true]) {
+	const button = altKey ? 0 : 2;
+	const pointer = (type, x) => viewEvent({ type, x, clientX: x, clientY: 400, button, buttons: type === "pointerup" ? 0 : altKey ? 1 : 2, altKey, pointerType: "mouse" });
+	const open = name => view("view.open", { view: name, state, setup, planZoom: 1 });
+	open("full");
+	open("compact");
+	const both = events => [event("full", events), event("compact", events)];
+	const speed = both([{ type: "flySpeed", speed: 2 }]);
+	assert.equal(speed[0].flySpeed, 2);
+	const [start, press] = both([pointer("pointerdown", 640)]);
+	assert.ok(press.navigating);
+	assert.deepEqual(press, start);
+	if (!altKey) {
+		const [full, small] = both([viewEvent({ type: "wheel", clientX: 640, clientY: 400, deltaY: -100 })]);
+		assert.equal(full.flySpeed, 2.2, "right drag wheel starts at the typed speed");
+		assert.deepEqual(full, small);
+	}
+	for (let x = 642; x <= 680; x += 2) {
+		const [full, small] = both([pointer("pointermove", x)]);
+		assert.ok(small.navigating);
+		assert.equal(small.state, undefined);
+		assert.deepEqual(small.moves.at(-1), full.state.cameras.editor);
+		assert.deepEqual(small.moves, full.moves);
+		assert.equal(small.cursor, full.state.cursor);
+		assert.ok(JSON.stringify(small).length * 4 < JSON.stringify(full).length);
+	}
+	const [frame, mixed] = both([{ type: "frame", frame: 2 }, pointer("pointermove", 682)]);
+	assert.deepEqual(mixed, frame, "a scrub while navigating still sends the document");
+	const [end, up] = both([pointer("pointerup", 682)]);
+	assert.deepEqual(up, end);
+	assert.equal(up.navigating, false);
+	assert.notDeepEqual(end.state.cameras.editor.quaternion, start.state.cameras.editor.quaternion);
+	assert.deepEqual(up.state.doc, start.state.doc);
+	const tool = on => event("compact", [{ type: "tool", name: "measure", pageLabel: true, on }]);
+	assert.equal(tool(true).rulerPoints, 0);
+	assert.equal(tool(false).rulerPoints, null);
+	const position = [0.25, 2.5, 4], yaw = 0.125, pitch = -0.25;
+	const before = view("view.state", { view: "compact" }).state.cameras.shot;
+	const frameEditor = view("view.camera", { view: "compact", op: "editorShow", args: [{ position, yaw, pitch }] });
+	assert.equal(frameEditor.value, true);
+	const after = view("view.state", { view: "compact" }).state.cameras;
+	assert.deepEqual(after.editor.position, position);
+	assert.deepEqual(after.shot, before, "framing the editor preserves the recorded shot");
+	assert.ok(Math.abs(after.editor.world[9] + Math.sin(pitch)) < 1e-6);
+	for (const name of ["full", "compact"]) view("view.close", { view: name });
+}
+console.log("PASS right drag and Alt-orbit preserve the camera, document, release, and scrub semantics");
+
+// A slow device must not queue every pointer sample or skip the release frame.
+const savedDocument = globalThis.document;
+try {
+	const canvas = {
+		dataset: {}, style: {}, remove() {},
+		getBoundingClientRect: () => ({ width: 1024, height: 600 }),
+	};
+	globalThis.document = { createElement: () => canvas };
+	let position = 0;
+	const painted = [], fences = [];
+	const painter = kernelCanvas({
+		host: { appendChild() {} }, view: "busy",
+		kernel: {
+			attach() {}, present() { painted.push(position); },
+			frameDone: () => new Promise(resolve => fences.push(resolve)),
+		},
+	});
+	const started = painter.request();
+	await Promise.resolve();
+	for (let n = 1; n <= 120; n++) {
+		position = n;
+		assert.equal(painter.request(), started);
+	}
+	assert.deepEqual(painted, [0]);
+	fences.shift()();
+	await Promise.resolve();
+	await Promise.resolve();
+	assert.deepEqual(painted, [0, 120]);
+	fences.shift()();
+	await painter.idle();
+	position = 121;
+	painter.request();
+	position = 122;
+	painter.request();
+	painter.remove();
+	await Promise.resolve();
+	fences.shift()();
+	await painter.idle();
+	assert.deepEqual(painted, [0, 120, 121], "no queued repaint after unmount");
+} finally {
+	if (savedDocument === undefined) delete globalThis.document;
+	else globalThis.document = savedDocument;
+}
+console.log("PASS slow GPU retains the latest camera frame and stops at unmount");
+
+// A thumbnail read may observe device loss before the periodic watcher. The
+// open and save reads must wait for the same device, even during a retry.
+const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+let output;
+try {
+	Object.defineProperty(globalThis, "navigator", { configurable: true, value: { gpu: {} } });
+	const events = [];
+	let lost = false, starts = 0, resume;
+	const kernel = {
+		async startGpu() {
+			if (++starts > 1) await new Promise(resolve => { resume = resolve; });
+			lost = false;
+			return { generation: starts };
+		},
+		paint(view) {
+			assert.equal(lost, false);
+			return { view, generation: starts };
+		},
+	};
+	output = viewOutput({
+		kernel, view: "busy", opened: () => true, gpuLost: () => lost,
+		recovery: () => ({ lost: () => events.push("lost"), restored: () => events.push("restored") }),
+		painter: { request() {}, idle() {}, remove() {} },
+	});
+	await output.painted();
+	assert.equal(starts, 1);
+	lost = true;
+	const reads = [output.snapshot(), output.snapshot()];
+	assert.equal(starts, 2);
+	assert.deepEqual(events, ["lost"]);
+	resume();
+	assert.deepEqual(await Promise.all(reads), Array(2).fill({ view: "busy", generation: 2 }));
+	assert.deepEqual(events, ["lost", "restored"]);
+	output.remove();
+	lost = true;
+	assert.equal(await output.snapshot(), null);
+	assert.equal(starts, 2, "an unmounted viewport does not restart the device");
+	output = null;
+} finally {
+	output?.remove();
+	if (navigatorDescriptor) Object.defineProperty(globalThis, "navigator", navigatorDescriptor);
+	else delete globalThis.navigator;
+}
+console.log("PASS simultaneous project reads share one recovery after device loss");

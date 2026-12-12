@@ -24,6 +24,8 @@ import fs from "node:fs";
 // `QA_URL=http://127.0.0.1:5832/app/ CDP_PORT=9832 node tools/qa-browser.mjs -- node test/qa-rail-lean-browser.mjs`
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { cameraExpression, projectExpression } from "./fixtures/kernel-camera.mjs";
+import { propWorldExpression } from "./fixtures/kernel-prop-world.mjs";
 
 const doc = readFileSync(process.env.SEED_DOC || new URL("./fixtures/vintage-car-scene.json", import.meta.url), "utf8");
 const cdpPort = Number(process.env.CDP_PORT || 9832);
@@ -46,7 +48,7 @@ await navigate(`${base.origin}/favicon.ico`);
 await evaluate(`(() => { localStorage.clear(); localStorage.setItem('cozyclay.shell.agent-pane.v1','folded'); localStorage.setItem('cozyclay.locale','en'); localStorage.setItem('cozyclay.project-session.v1', JSON.stringify({ name: 'Rail Lean QA', updatedAt: Date.now() })); localStorage.setItem('cozyclay.scenes.v4', ${JSON.stringify(doc)}); return true; })()`);
 await navigate(`${base.origin}/app/`);
 await waitFor("hook", () => evaluate("Boolean(window.__cozyclay?.sceneObject) && (window.__cozyclay.objects||[]).length > 100"));
-await waitFor("stage", () => evaluate("Boolean(window.__cclayPropWorld?.['cube'] && window.__cclayPropWorld?.['cylinder'])"));
+await waitFor("stage", async () => { const w = await evaluate(propWorldExpression(["cube", "cylinder"])); return Boolean(w.cube && w.cylinder); });
 await sleep(800);
 
 const objects = () => evaluate("JSON.parse(JSON.stringify(window.__cozyclay.objects))");
@@ -77,7 +79,7 @@ console.log(`1. empty rotZ 15 and back: ${start.length} records, routes untouche
 const routePath = chassisStart.path;
 await update("cube", { path: { ...routePath, marks: [{ t: 0.4, bank: 12, pitch: 0 }, { t: 0.6, bank: 0, pitch: 0 }] } });
 /* ---- ring probe: E on a selected dot shows bank/pitch rings; dragging them writes the lean ---- */
-import { pathMarkFractions, pathPointAtFraction } from "../src/object-path.js";
+import { pathMarkFractions, pathPointAtFraction } from "../src/kernel/page-math.js";
 const OUT = process.env.QA_OUT;
 const png = async (name) => { if (!OUT) return; const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(`${OUT}/${name}.png`, Buffer.from(s.data, "base64")); };
 await update("cube", { path: { ...routePath, marks: [] } });
@@ -108,8 +110,13 @@ const rot = await center('[data-tool="rotate"]');
 await click(rot.x, rot.y);
 await sleep(400);
 await png("ring-rotate-mode");
-const project = (p) => evaluate(`(() => { const cam = window.__cozyclay.editorCam; cam.updateMatrixWorld(); const c = document.querySelector('.vp-main').getBoundingClientRect(); const v = new cam.position.constructor(${p.x}, ${p.y}, ${p.z}).project(cam); return { x: c.left + (v.x + 1) / 2 * c.width, y: c.top + (1 - v.y) / 2 * c.height }; })()`);
-const camWorld = await evaluate("(() => { const p = window.__cozyclay.editorCam.position; return { x: p.x, y: p.y, z: p.z }; })()");
+const project = async (p) => {
+	const c = await evaluate("(() => { const r = document.querySelector('.vp-main').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()");
+	const [v] = await evaluate(projectExpression("editorCam", [{ x: p.x, y: p.y, z: p.z }]));
+	return { x: c.left + (v.x + 1) / 2 * c.width, y: c.top + (1 - v.y) / 2 * c.height };
+};
+const editorAt = async () => { const [x, y, z] = (await evaluate(cameraExpression("editorCam"))).position; return { x, y, z }; };
+const camWorld = await editorAt();
 const dist = Math.hypot(camWorld.x - D.x, camWorld.y - D.y, camWorld.z - D.z);
 let s = Math.max(0.35, dist * 0.16) * 0.42;
 const dragRing = async (pointAt, sweepDeg) => {
@@ -142,7 +149,7 @@ await png("ring-after-bank");
 const camPos2 = add([D, 1], [R, 3.6], [up, 1.3], [F, -0.6]);
 await evaluate(`window.__cozyclay.frameEditorCam({ x: ${camPos2.x}, y: ${camPos2.y}, z: ${camPos2.z} }, { x: ${D.x}, y: ${D.y}, z: ${D.z} })`);
 await sleep(400);
-{ const cw = await evaluate("(() => { const p = window.__cozyclay.editorCam.position; return { x: p.x, y: p.y, z: p.z }; })()"); const d2 = Math.hypot(cw.x - D.x, cw.y - D.y, cw.z - D.z); s = Math.max(0.35, d2 * 0.16) * 0.42; }
+{ const cw = await editorAt(); const d2 = Math.hypot(cw.x - D.x, cw.y - D.y, cw.z - D.z); s = Math.max(0.35, d2 * 0.16) * 0.42; }
 // the circle in the forward/up plane; from the forward point up by 30°
 await dragRing((deg) => add([D, 1], [F, s * Math.cos(deg * Math.PI / 180)], [up, s * Math.sin(deg * Math.PI / 180)]), 30);
 o = await object("cube");

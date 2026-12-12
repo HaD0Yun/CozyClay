@@ -26,10 +26,9 @@
 //   changedFit(ids, rows, boxes, floor)       the motion result's motionFit: objects changed or added while it was written
 //   contactLines(key)                         one line per object a body meets: where (contacts)
 //   installFit(key, hub)                      { contacts, gaps } of the motion just installed, or {} when no body meets an object
-//   turnFitView({ value, env, hub })          { tools(list) }: under the lowvis engine, a tool result that changed a used
+//   turnFitView({ value, hub })               { tools(list) }: a tool result that changed a used
 //                                             object gains motionFit
-import { motionEngine } from "./motion-engine.mjs";
-import { attachOf } from "../../src/lowvis/studio/attach.js";
+import { attachOf } from "../../src/kernel/lowvis-kernel.js";
 import { figureOf } from "../../src/lowvis/studio/figure.js";
 import { auxOf, contactLine, contactsOf, frameOf, gapLine, gapsOf, probesOf } from "../../src/lowvis/studio/contacts.js";
 import { sideLine, sidesOf } from "./motion-sides.mjs";
@@ -40,7 +39,7 @@ const FLOOR_CELL = 0.1, FOOT = 0.15; // metres: the floor cells, and a joint low
 const RAD = Math.PI / 180;
 const bodies = new Map(); // conversation -> Map(<Studio character id> -> { id, scale, tint })
 const boxes = new Map(), floors = new Map(); // conversation -> Map(<Studio id> -> { id, name, size: [w, h, d], base: [x, y, z], turn, sphere, moves?, contacts? (a body meets it) }), [[x, z]]
-const touches = new Map(); // conversation -> Map(<Studio id> -> { name, rows, probes, still, bone }): where the bodies meet each object (bone: attach.js attachOf, the bone that carries it all clip and its place there); its .sizes: Map(<Studio character id> -> scale) of the installed clip, null for a draft
+const touches = new Map(); // conversation -> Map(<Studio id> -> { name, rows, probes, still, bone }): where the bodies meet each object (bone: lowvis-kernel.js attachOf, the bone that carries it all clip and its place there); its .sizes: Map(<Studio character id> -> scale) of the installed clip, null for a draft
 const r2 = v => Math.round(v * 100) / 100;
 const finite = (v, fallback = 0) => (Number.isFinite(v) ? v : fallback);
 const angle = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
@@ -232,7 +231,7 @@ const CONTACT_NOTE = "The motion was written against these boxes and meets them 
 const noteOf = (objects, used) => (objects.some(entry => used.get(entry.id)?.contacts) ? CONTACT_NOTE : NOTE);
 
 /**
- * turnFitView({ value, env, hub }) -> { tools(list) }. Under the lowvis engine, a tool whose result names in
+ * turnFitView({ value, hub }) -> { tools(list) }. A tool whose result names in
  * affectedIds an object the conversation's last motion uses answers with motionFit: { fits: true, ids } or
  * { fits: false, objects: [{ id, name, differs: [text], gaps?: line }], note } (gaps: an object a body meets whose drawn
  * look is off its contacts; motionFit.gaps "not measured (why)" when they could not be measured); one that names an
@@ -241,8 +240,8 @@ const noteOf = (objects, used) => (objects.some(entry => used.get(entry.id)?.con
  * those ids once the Studio has drawn its next frames (describe { tops: true, topsOf, drawn: true }: it draws an edit on its
  * next frame; it waited a fixed 300 ms before), or at once when a closeup was attached (it waited for the drawing).
  */
-export function turnFitView({ value, env = process.env, hub }) {
-	if (motionEngine(env) !== "lowvis" || value?.main) return { tools: list => list };
+export function turnFitView({ value, hub }) {
+	if (value?.main) return { tools: list => list };
 	const key = value.task?.parentId ?? value.sessionId, handle = value.context?.host?.workspaceHandle;
 	const fit = async result => {
 		const used = boxesOf(key), cast = bodiesOf(key), named = [...new Set(Array.isArray(result?.affectedIds) ? result.affectedIds : [])];

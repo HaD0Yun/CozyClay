@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // verify_result visual "contact_sheet": one image of 6 frames sampled across
-// the range, each shot frame box-downscaled and tiled 3x2 row-major. The pure
-// pieces live in src/studio-contact-sheet.js; the agent binding
+// the range, each shot frame box-downscaled and tiled 3x2 row-major. The pieces
+// are the kernel's (cc-viewport contact_sheet.rs, v4_sheet.rs; the box filter and
+// the tiling are tested beside the Rust), called through src/studio-contact-sheet.js; the agent binding
 // (src/studio-app-binding.js) hands every visual to src/studio-motion-visual.js,
 // which wires the export render and the PNG encoder, so both are pinned
 // against the source.
@@ -19,6 +20,62 @@ async function check(name, run) {
 const sheet = await import("../src/studio-contact-sheet.js").catch(error => ({ loadError: error }));
 expect("src/studio-contact-sheet.js loads", !sheet.loadError, sheet.loadError?.message);
 
+await check("snapshot lifetime", async () => {
+	let opened = 0, closed = 0;
+	const ports = {
+		async withFrameBuffers(work) {
+			const snapshot = ++opened;
+			try {
+				return await work(frame => ({ data: new Uint8Array([frame, snapshot, 0, 255]), width: 1, height: 1 }));
+			} finally {
+				closed++;
+			}
+		},
+	};
+	const draw = (frame, render) => render(frame);
+	const batch = () => sheet.drawSheetTiles(ports, [2, 5], draw);
+	const [a, b] = await Promise.all([batch(), batch()]);
+	expect("each sheet holds its own document until its last tile", opened === 2 && closed === 2
+		&& a.every(tile => tile.data[1] === 1) && b.every(tile => tile.data[1] === 2));
+	const bytes = new Uint8Array(4);
+	const single = { renderFrameBuffer: frame => ({ data: bytes.fill(frame), width: 1, height: 1 }) };
+	const packed = sheet.packTiles(await sheet.drawSheetTiles(single, [2, 5], draw));
+	expect("a reusable read-back buffer keeps both frames", packed.pixels.join() === "2,2,2,2,5,5,5,5");
+});
+
+await check("shot sheet read-back", async () => {
+	const frames = [18, 7, 10, 2], grid = sheet.sheetGrid(frames.length);
+	const render = frame => ({ data: new Uint8Array([frame, 0, 0, 255]), width: 1, height: 1 });
+	const expected = sheet.buildContactSheet(frames, render, grid);
+	const bytes = new Uint8Array(8 + expected.data.length);
+	const header = new DataView(bytes.buffer);
+	header.setUint32(0, expected.width, true);
+	header.setUint32(4, expected.height, true);
+	bytes.set(expected.data, 8);
+	let opened = 0, reads = 0, tiles = 0;
+	const draw = (result, layout = grid) => sheet.renderShotSheet({
+		withFrameBuffers(work) {
+			opened++;
+			return work(frame => { tiles++; return render(frame); }, async (order, layout) => {
+				reads++;
+				expect("the kernel gets the original order and grid", order === frames && layout === grid);
+				return result;
+			});
+		},
+	}, frames, layout);
+	const same = a => a.width === expected.width && a.height === expected.height && String(a.data) === String(expected.data);
+	expect("the kernel answers one sized sheet without individual reads", same(await draw(bytes)) && opened === 1 && reads === 1 && tiles === 0);
+	expect("a declined batch reuses the open document for every tile", same(await draw(null)) && opened === 2 && reads === 2 && tiles === frames.length);
+	const custom = await draw(bytes, { ...grid, maxSide: 3 });
+	expect("custom sizing stays on the configurable path", same(custom) && reads === 2 && tiles === 2 * frames.length);
+	const buffer = new Uint8Array(4);
+	const legacy = await sheet.renderShotSheet({ renderFrameBuffer(frame) {
+		buffer.set(render(frame).data);
+		return { data: buffer, width: 1, height: 1 };
+	} }, frames, grid);
+	expect("standalone renderers can still reuse one read-back buffer", same(legacy));
+});
+
 check("sampling", () => {
 	const whole = sheet.sampleContactSheetFrames("whole_clip", 240);
 	const gaps = whole.slice(1).map((frame, i) => frame - whole[i]);
@@ -29,30 +86,6 @@ check("sampling", () => {
 	expect("an explicit range samples its first and last frame", explicit.length === 6 && explicit[0] === 24 && explicit[5] === 71, JSON.stringify(explicit));
 	const short = sheet.sampleContactSheetFrames({ startFrame: 10, endFrameExclusive: 14 }, 240);
 	expect("a 4-frame range uses each frame once", JSON.stringify(short) === "[10,11,12,13]", JSON.stringify(short));
-});
-
-check("box downscale", () => {
-	// 4x2 RGBA: each 2x2 block averages to one output pixel.
-	const source = new Uint8Array([
-		0, 0, 0, 255, 100, 40, 8, 255, 10, 20, 30, 255, 30, 40, 50, 255,
-		200, 80, 16, 255, 100, 40, 8, 255, 50, 60, 70, 255, 70, 80, 90, 255,
-	]);
-	const out = sheet.boxDownscaleRgba(source, 4, 2, 2, 1);
-	expect("each output pixel is the mean of its source box", JSON.stringify([...out]) === JSON.stringify([100, 40, 8, 255, 40, 50, 60, 255]), JSON.stringify([...out]));
-	const same = sheet.boxDownscaleRgba(source, 4, 2, 4, 2);
-	expect("an unscaled pass keeps every pixel", JSON.stringify([...same]) === JSON.stringify([...source]));
-});
-
-check("3x2 tiling", () => {
-	const tile = value => new Uint8Array([value, value, value, 255]);
-	const pixels = ({ data, width, height }) => Array.from({ length: width * height }, (_, i) => data[i * 4]);
-	const topDown = sheet.tileRgba([1, 2, 3, 4, 5, 6].map(tile), 1, 1, { columns: 3, rows: 2 });
-	expect("tiles land row-major, 3 columns by 2 rows", topDown.width === 3 && topDown.height === 2 && JSON.stringify(pixels(topDown)) === "[1,2,3,4,5,6]", JSON.stringify(pixels(topDown)));
-	// WebGL read-back rows run bottom-up: the first row of tiles is the last block.
-	const bottomUp = sheet.tileRgba([1, 2, 3, 4, 5, 6].map(tile), 1, 1, { columns: 3, rows: 2, bottomUp: true });
-	expect("bottom-up tiling puts the first row of tiles last in the buffer", JSON.stringify(pixels(bottomUp)) === "[4,5,6,1,2,3]", JSON.stringify(pixels(bottomUp)));
-	const partial = sheet.tileRgba([1, 2, 3, 4].map(tile), 1, 1, { columns: 3, rows: 2 });
-	expect("empty cells are opaque black", JSON.stringify([...partial.data.subarray(16)]) === "[0,0,0,255,0,0,0,255]", JSON.stringify([...partial.data]));
 });
 
 check("contact sheet", () => {
@@ -104,7 +137,7 @@ check("binding verify_result branch", () => {
 	expect("verify_result hands the visual to studio-motion-visual.js in one call", branch.includes("studioVisual(args,") && !branch.includes("buildContactSheet("));
 	const visual = readFileSync(new URL("../src/studio-motion-visual.js", import.meta.url), "utf8");
 	const sheetBranch = visual.slice(visual.indexOf('if (args.visual === "contact_sheet") {'), visual.indexOf('if (args.visual === "trace") {'));
-	expect("the visual module builds the contact sheet through the module", sheetBranch.includes("buildContactSheet(") && sheetBranch.includes("sampleContactSheetFrames("));
+	expect("the visual module builds the contact sheet through the module", sheetBranch.includes("renderShotSheet(") && sheetBranch.includes("sampleContactSheetFrames("));
 	expect("even frames stay the default; beats only on frames: \"beats\"", sheetBranch.includes('if (args.frames === "beats")') && sheetBranch.includes("encodePng(sheet.data, sheet)"));
 });
 

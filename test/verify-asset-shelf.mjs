@@ -144,7 +144,7 @@ logStore.clear();
 
 // The Content pane's Characters folder casts both rigs and the capsule figure.
 // The pane is JSX, so vite transforms it for this one render.
-const server = await createServer({ configFile: false, logLevel: "silent", server: { middlewareMode: true, hmr: false },
+const server = await createServer({ configFile: false, logLevel: "silent", server: { middlewareMode: true, hmr: false, watch: null },
 	optimizeDeps: { noDiscovery: true, include: [] }, appType: "custom" });
 let pane;
 try { pane = await server.ssrLoadModule("/src/asset-pane.jsx"); }

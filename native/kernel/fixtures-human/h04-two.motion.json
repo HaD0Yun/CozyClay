@@ -1,0 +1,205 @@
+{
+  "scene": {
+    "frames": 192,
+    "characters": [
+      {
+        "id": "char_h1",
+        "at": [
+          0,
+          0
+        ],
+        "heading": 90
+      },
+      {
+        "id": "b",
+        "at": [
+          2.4,
+          0
+        ],
+        "heading": 270,
+        "scale": 0.9,
+        "tint": "#8fa8c2"
+      }
+    ],
+    "props": [
+      {
+        "id": "crate",
+        "size": [
+          0.4,
+          0.4,
+          0.4
+        ],
+        "at": [
+          1,
+          0.2,
+          0.9
+        ]
+      },
+      {
+        "id": "block",
+        "size": [
+          0.3,
+          0.2,
+          0.2
+        ],
+        "at": [
+          1,
+          0.5,
+          0.9
+        ],
+        "moves": true
+      }
+    ]
+  },
+  "spec": {
+    "char_h1": [
+      [
+        0,
+        "walk",
+        {
+          "to": [
+            1,
+            0.35
+          ],
+          "heading": 0
+        }
+      ],
+      [
+        72,
+        "carry",
+        {
+          "prop": "block",
+          "at": [
+            0,
+            0.15,
+            0.3
+          ],
+          "over": 20
+        }
+      ],
+      [
+        110,
+        "walk",
+        {
+          "to": [
+            1.6,
+            0
+          ],
+          "heading": 90
+        }
+      ],
+      [
+        0,
+        "pose",
+        {
+          "look": "b"
+        }
+      ]
+    ],
+    "b": [
+      [
+        0,
+        "idle"
+      ],
+      [
+        0,
+        "pose",
+        {
+          "look": "char_h1"
+        }
+      ],
+      [
+        96,
+        "walk",
+        {
+          "to": [
+            2.1,
+            0
+          ],
+          "steps": 2
+        }
+      ]
+    ]
+  },
+  "world": {
+    "frames": 192,
+    "characters": [
+      {
+        "id": "char_h1",
+        "at": [
+          0,
+          0
+        ],
+        "heading": 90,
+        "scale": 0.943
+      },
+      {
+        "id": "b",
+        "at": [
+          2.4,
+          0
+        ],
+        "heading": 270,
+        "scale": 0.8487,
+        "tint": "#8fa8c2"
+      }
+    ],
+    "props": [
+      {
+        "id": "crate",
+        "size": [
+          0.4,
+          0.4,
+          0.4
+        ],
+        "at": [
+          1,
+          0.2,
+          0.9
+        ]
+      },
+      {
+        "id": "block",
+        "size": [
+          0.3,
+          0.2,
+          0.2
+        ],
+        "at": [
+          1,
+          0.5,
+          0.9
+        ],
+        "moves": true
+      }
+    ]
+  },
+  "studioScene": {
+    "characters": [
+      {
+        "id": "char_h1",
+        "at": [
+          0,
+          0
+        ],
+        "heading": 90
+      }
+    ],
+    "props": [
+      {
+        "id": "crate",
+        "size": [
+          0.4,
+          0.4,
+          0.4
+        ],
+        "at": [
+          1,
+          0.2,
+          0.9
+        ]
+      }
+    ],
+    "others": []
+  }
+}

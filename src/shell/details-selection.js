@@ -2,7 +2,7 @@
 // "Kind · detail" type line.
 import { ko } from "../locale.js";
 import { sceneObjectNameDisplayKo, HIERARCHY_INSPECTOR_TITLES, CHARACTER_MODEL_LABELS } from "../app-stage.jsx";
-import { CUTOUT_KIND, EMPTY_KIND, SCULPT_KIND } from "../scene-objects.js";
+import { CUTOUT_KIND, EMPTY_KIND, SCULPT_KIND } from "../kernel/doc-store.js";
 import { TEXT_KIND } from "../text/text-record.js";
 import { LIGHT_KIND } from "../object-look.js";
 import { characterIdFromHierarchyId } from "../hierarchy-model.js";

@@ -3,25 +3,15 @@
 // click. It is only a picture: it never takes the pointer, and it follows the cube while the view moves.
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import * as THREE from "three";
 import { ko } from "./locale.js";
 import { useScreenRect } from "./tour-screen.js";
+import { cubeCorners as cubeCornersOf } from "./kernel/studio-kernel.js";
 
 const PAD = 10;
-const corner = new THREE.Vector3();
 
 /** The corners of the first cube on the stage, in the world, as the Studio places a primitive (base pivot, scaled,
- *  turned on its own axes); null without a cube. */
-function cubeCorners(shell) {
-	const cube = (shell?.sceneObjects ?? []).find((object) => object?.renderer === "cube" && object.footprint && !object.hidden);
-	if (!cube) return null;
-	const w = (cube.footprint.width * (cube.scaleX ?? 1)) / 2, d = (cube.footprint.depth * (cube.scaleZ ?? 1)) / 2, h = (cube.height ?? 1) * (cube.scaleY ?? 1);
-	const turn = new THREE.Euler(((cube.rotX ?? 0) * Math.PI) / 180, ((cube.rot ?? 0) * Math.PI) / 180, ((cube.rotZ ?? 0) * Math.PI) / 180, "XYZ");
-	return [-w, w].flatMap((x) => [0, h].flatMap((y) => [-d, d].map((z) => {
-		corner.set(x, y, z).applyEuler(turn);
-		return { x: corner.x + (Number(cube.x) || 0), y: corner.y + (Number(cube.y) || 0), z: corner.z + (Number(cube.z) || 0) };
-	})));
-}
+ *  turned on its own axes); null without a cube (cc-view page/tour_screen.rs). */
+const cubeCorners = (shell) => cubeCornersOf(shell?.sceneObjects ?? [])?.map(([x, y, z]) => ({ x, y, z })) ?? null;
 
 /** The tour card's rectangle on the page, followed (it settles after the step's text renders). */
 function useCardRect() {

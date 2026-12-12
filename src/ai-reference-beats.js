@@ -53,7 +53,7 @@ export async function requestShotBeats({ shots, fps, capture, cast, setting, sho
 	if (!model) throw new Error("Pick a model in the Agent panel first");
 	const picks = beatFrames(shots, fps);
 	const frames = [];
-	for (const pick of picks) frames.push({ shotIndex: pick.shotIndex, atS: pick.atS, dataUrl: await smaller(capture(pick.frame)) });
+	for (const pick of picks) frames.push({ shotIndex: pick.shotIndex, atS: pick.atS, dataUrl: await smaller(await capture(pick.frame)) });
 	const response = await fetchImpl("/agent/beats", {
 		method: "POST",
 		headers: { "content-type": "application/json" },

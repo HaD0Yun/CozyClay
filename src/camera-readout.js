@@ -1,5 +1,5 @@
 import { sampleAt } from "./sample-at.js";
-import { shotAtFrame } from "./cuts.js";
+import { shotAtFrame } from "./kernel/camera-kernel.js";
 import { deriveShot, SUBJECT_HEIGHT_M } from "./shot.js";
 
 export function sampleCameraReadout({ scene, shots, frame }) {

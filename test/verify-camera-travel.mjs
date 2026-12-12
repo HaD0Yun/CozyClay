@@ -4,13 +4,14 @@
 // rail for subjects that stay in place; what the answer says (travelChecks) is what the played track (travelTrack) shows.
 // The dolly rides it as evenly as the subjects travel: no step of a rail sample, no jump where the path bends, doubles back
 // or passes a wall, no turn for a first step's sway.
-// Synthetic bodies: a column of joints 1.7 m tall; the camera track is the one playback builds (camera-direction.js).
+// Synthetic bodies: a column of joints 1.7 m tall; the camera track is the one playback builds (kernel/camera-cast.js).
 import assert from "node:assert/strict";
-import { Vector3 } from "three";
-import { planTravel, travelChecks, travelTrack } from "../src/camera-travel.js";
-import { defaultRailRange } from "../src/camera-rail-schedule.js";
-import { buildRail } from "../src/camera-follow.js";
+import { planTravel, travelChecks, travelTrack } from "../src/kernel/bind/camera.js";
+import { defaultRailRange } from "../src/kernel/page-camera.js";
+import { buildRail } from "../src/kernel/page-math.js";
 import { projectSubject } from "../src/studio-agent-commands.js";
+// frame_shot projects the points it is handed with their own clone().project(): the kernel facts module's vectors
+import { Vector3 } from './fixtures/three-math.mjs';
 import { focalMmToFov } from "../src/shot.js";
 
 const fps = 24, aspect = 16 / 9, focalMm = 35, filmback = { aspectRatio: aspect }, fov = focalMmToFov(focalMm, undefined, aspect), tanV = Math.tan(fov / 2);

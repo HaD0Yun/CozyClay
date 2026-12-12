@@ -1,0 +1,13 @@
+[package]
+name = "cc-pose"
+description = "Pose and IK editing ported one to one (posestudio.jsx, src/motion IK modules, the motion domain's edits, the src/motion3 parts they reach): a pose or IK edit is a kernel transaction. See PORT-pose.md."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cc-doc = { workspace = true }
+# three.js math (scene/three_object.rs), the rig JSON bones (scene/rig_model.rs) and the raw take a project saves
+# (scene/character_playback.rs: decode_raw_track, compile_take_source) are cc-view's; cc-pose builds on them.
+cc-view = { workspace = true }

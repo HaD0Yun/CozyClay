@@ -82,7 +82,6 @@ const call = async (tool, args) => {
 		await call(later, { request: "now jump", images: true });
 		assert.deepEqual(seen, [[{ data: "QUJD", mimeType: "image/png" }], [{ data: "QUJD", mimeType: "image/png" }], []], "a task reads its main session's pictures; a later turn without pictures passes none");
 		assert.equal(await turn({ main: {} }), null, "the coordinator gets no motion tool");
-		assert.equal(await turnMotionDoor({ value: { sessionId: "x", context: { host: {} } }, env: { ...env, COZYCLAY_MOTION_ENGINE: "old" } }), null, "nor the old engine");
 	} finally { proxy.close(); }
 	console.log("PASS turnMotionDoor: pictures of an earlier turn are not passed after a turn without pictures");
 }
@@ -97,7 +96,8 @@ const TASK_USER = "USER'S WORDS (the user's last message to the Studio, exactly 
 const ADDED_BEFORE = "What your scene adds becomes Studio content: a new character a figure, a new prop a plain object named by its id, at the place, size and turn you give. After you, the Studio agent gives your props a look over the same box and adds what the body does not touch (background, light, camera); it keeps their place, size and turn.";
 // PLAIN: said while the kinds step is on (a new prop is never an object of another kind); with it off the line is as before
 const PLAIN = " A new prop is only ever a plain box, ball or line, never an object of another kind: when the request needs one the scene does not list with its kind, say so in missing.";
-const ADDED = ADDED_BEFORE.replace(" After you,", `${PLAIN} A character's scale and tint are the Studio character's own scale and tint: the ones your scene gives are set on it, one it leaves out stays as the Studio has it. After you,`);
+const ADDED = ADDED_BEFORE.replace(" After you,", `${PLAIN} A character's scale and tint are the Studio character's own scale and tint: the ones your scene gives are set on it, one it leaves out stays as the Studio has it. After you,`)
+	+ " Give the Studio agent two short sentences with the actions and their frame ranges so it can place the shots. In missing, list every unmet motion, contact or prop requirement. Camera and lighting are the Studio agent's next steps.";
 const recordingDeps = requests => ({
 	studioScene: () => ({ scene: { characters: [], props: [], others: [] }, ids: { characters: {}, props: {}, switch: [] } }),
 	runScene: async options => { requests.push(options.request); return { wallMs: 0, compiles: 0, report: "Done.\nMissing: none", missing: "none", final: null }; },

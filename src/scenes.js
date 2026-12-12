@@ -6,12 +6,12 @@ import { DEFAULT_SENSOR_FORMAT, SENSOR_FORMATS } from "./shot.js";
 import { normalizeStableItems } from "./stable-items.js"; import { noteLayerField } from "./timeline-notes.js";
 
 import { elementByPath } from "./studio-elements.js";
-import { wrapAngle } from "./scene-objects.js"; import { retireObjectKind } from "./retired-kinds.js";
-import { normalizeTakeSource } from "./domains/motion/take-source.js"; import { importedRigOf, isImportedCharacter } from "./character-rig.js";
+import { wrapAngle } from "./kernel/doc-store.js"; import { retireObjectKind } from "./retired-kinds.js";
+import { normalizeTakeSource } from "./kernel/motion-kernel.js"; import { importedRigOf, isImportedCharacter } from "./character-rig.js";
 import { createKeyLight, normalizeLighting } from "./stage-lighting.js";
 // The timeline clock lives in timeline-fps.js (three-free, so the agent
 // sidecar can import it); re-exported here for every scene-side caller.
-import { TIMELINE_FRAME_FPS, toTimelineFrame } from "./timeline-fps.js"; import { carriedOver, lookBody, scaleRoom } from "./lowvis/studio/figure.js";
+import { TIMELINE_FRAME_FPS, toTimelineFrame } from "./timeline-fps.js"; import { carriedOver, lookBody, scaleRoom } from "./lowvis/studio/figure.js"; import { normalizeCharacterLook } from "./scene-form.js";
 
 const CHARACTER_POSITION_LIMITS = elementByPath("character.position");
 const CHARACTER_SCALE_LIMITS = elementByPath("character.scale");
@@ -36,7 +36,7 @@ export const LEGACY_SCENES_STORAGE_KEYS = Object.freeze([
 export { TIMELINE_FRAME_FPS };
 
 // Rigged character models shipped in public/models. The id is both the FBX
-// file stem and the motion3 rig name (src/motion3/rigs/<id>.json).
+// file stem and the motion3 rig name (native/kernel/crates/cc-motion/rigs/<id>.json).
 export const CHARACTER_MODEL_IDS = Object.freeze(["y-bot-tpose", "x-bot-tpose"]);
 export const DEFAULT_CHARACTER_MODEL = "y-bot-tpose";
 // The model every add path gives a new character: the X Bot skeleton, drawn
@@ -48,7 +48,9 @@ export const NEW_CHARACTER_MODEL = "x-bot-tpose";
  * CHARACTER_MODEL_IDS. */
 export const PROXY_FIGURE_MODEL = "proxy-figure";
 export const CHARACTER_KIND_IDS = Object.freeze([...CHARACTER_MODEL_IDS, PROXY_FIGURE_MODEL]);
-export const POSTURES = Object.freeze(["stand", "sit", "lie"]);
+// takesCharacterLook: whether a cast row may carry its own look ("slab", src/scene-form.js): the rig figure every add path
+// makes (NEW_CHARACTER_MODEL, the body the Studio draws a look over), not the capsule figure, an imported rig or an old Y Bot row.
+export const POSTURES = Object.freeze(["stand", "sit", "lie"]), takesCharacterLook = character => character?.model === NEW_CHARACTER_MODEL && !isImportedCharacter(character);
 
 export function isProxyFigure(character) {
 	return character?.model === PROXY_FIGURE_MODEL;
@@ -164,7 +166,10 @@ export function createCharacterEntry(source = null, index = 0) {
 		// is open; this is what the saved scene carries so a reload keeps them.
 		ikEdits: normalizeIkEdits(s.ikEdits),
 		// A compiled take v3 saves its source; the motion layer compiles it again on load.
-		motionTake: normalizeTakeSource(s.motionTake), ...importedRigOf(s),
+		// The character's own look (src/scene-form.js): "slab" draws it as one box over its solved body; null or absent draws
+		// the launch look. A row that names its look (null too) keeps the field, so the project form's default for new cast
+		// (src/domains/cast.js) applies only to a row that names none. s and the entry name the same model and rig.
+		motionTake: normalizeTakeSource(s.motionTake), ...importedRigOf(s), ...(takesCharacterLook(s) && Object.hasOwn(s, "look") ? { look: normalizeCharacterLook(s.look) } : {}),
 	};
 }
 

@@ -1,0 +1,28 @@
+[package]
+name = "cc-kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cc-doc = { workspace = true }
+cc-lang = { workspace = true }
+cc-measure = { workspace = true, features = ["page"] }
+# the plan's frame: the rig figures' part boxes (plan.rs)
+cc-body = { workspace = true }
+cc-motion = { workspace = true }
+# the object shape maker: the kernel makes a script's recipes itself (prepare { make })
+cc-shape = { workspace = true }
+# the motion answer text: the writer's tool and the answer of a motion ask (told.rs)
+cc-told = { workspace = true }
+# pose and IK editing: the pose method runs cc-pose on the session's document
+cc-pose = { workspace = true }
+# the document store's record rules (doc/): the ported route, light, glow and text readers
+cc-view = { workspace = true }
+cc-gpu = { workspace = true }
+
+# The kernel with the tests' measurement double, built for wasm32 by the determinism test.
+[[example]]
+name = "determinism"
+crate-type = ["cdylib"]

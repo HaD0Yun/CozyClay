@@ -14,9 +14,11 @@
 // rounding pattern constant and does not reproduce), four parts with distinct
 // colours (one colour hides the fight) parented under it, Character 1 grouped
 // under the car (#655) and one Follow shot viewed through the shot camera. The
-// test scrubs frames 60..99 and, on every one, reads the painted canvas over a
-// disc on the HOOD's top face (flush with the chassis top, nothing else
-// covers it). The disc is placed from the hood's published world position, so
+// test scrubs frames 60..99 and, on every one, reads the shot camera's plate
+// (window.__cozyclay.capturePlate: the kernel's renderer draws the shot camera
+// as the session holds it at that frame) over a disc on the HOOD's top face
+// (flush with the chassis top, nothing else covers it). The disc is placed from
+// the hood's world position as the kernel view draws it (`measure.world`), so
 // it needs no knowledge of the car's yaw. Per frame it measures the fraction
 // of pixels that are the chassis' red ("redFrac") and the hood's blue. Contract:
 //   1. the region is really the hood top (>= 70% of its pixels are red or blue; the rest is shadow and ink lines);
@@ -33,6 +35,8 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { SCENES_STORAGE_KEY } from "../src/scenes.js";
 import { cameraBrowser } from "./camera-browser-harness.mjs";
+import { sessionFrameExpression } from "./fixtures/kernel-camera.mjs";
+import { propWorldExpression } from "./fixtures/kernel-prop-world.mjs";
 
 const out = process.env.QA_OUT || "/tmp/coplanar-flicker-qa";
 const studioUrl = process.env.QA_URL ?? "http://127.0.0.1:5802/app/";
@@ -91,8 +95,15 @@ const ids = await evaluate(`(() => {
 	const board = mk("Running Board", ${JSON.stringify(COLORS.board)}, 0.75, 0.4, 0.3, 0.2, 0.22, 2.0);
 	return { chassis, hood, cabin, fender, board };
 })()`);
-await b.arm(`Object.values(${JSON.stringify(ids)}).every((id) => window.__cclayPropWorld?.[id])`);
-await b.settled();
+{
+	const deadline = Date.now() + 30000;
+	for (;;) {
+		const w = await evaluate(propWorldExpression(Object.values(ids)));
+		if (Object.values(ids).every((id) => w[id])) break;
+		assert.ok(Date.now() < deadline, "the car's parts are drawn by the kernel view");
+		await new Promise((resolve) => setTimeout(resolve, 150));
+	}
+}
 await b.change(`!!document.querySelector('[data-node-id="object:${ids.chassis}"]')`, () => evaluate(`(() => {
 	if (document.querySelector('[data-node-id="object:${ids.chassis}"]')) return;
 	const fold = document.querySelector('[data-node-id="props"] .hierarchy-toggle');
@@ -108,48 +119,34 @@ await b.change(`window.__cozyclay.characters[0].parent===${JSON.stringify(ids.ch
 	fire(source, "dragstart"); fire(target, "dragenter"); fire(target, "dragover"); fire(target, "drop"); fire(source, "dragend");
 })()`));
 // View through the shot camera, the way the take is delivered.
-await b.change(`window.__cozyclay.lookThroughShot&&window.__cozyclay.tlFrame===0&&window.__cclayPropWorld?.[${JSON.stringify(ids.chassis)}]?.frame===0`, () => evaluate("window.__cozyclay.setLookThrough(true);window.__cozyclay.scrub(0)"));
+await b.change(`window.__cozyclay.lookThroughShot&&window.__cozyclay.tlFrame===0&&${sessionFrameExpression()}===0`, () => evaluate("window.__cozyclay.setLookThrough(true);window.__cozyclay.scrub(0)"));
 
-// Scrub each frame, wait for it to be painted, read the canvas over the hood top.
+// Scrub each frame, wait for the session to draw it, read the shot plate over the hood top.
 const run = await evaluate(`(async () => {
 	const id = ${JSON.stringify(ids)};
-	const cam = window.__cozyclay.shotCam;
-	const V = cam.position.constructor;
-	const canvas = document.querySelector("#stage canvas");
-	let scene=window.__cozyclay.rigA;
-	while(scene.parent)scene=scene.parent;
-	const afterRender=scene.onAfterRender;
-	let pendingPaint=null;
-	scene.onAfterRender=function(...args){
-		afterRender.apply(this,args);
-		if(pendingPaint&&args[2]===cam&&window.__cclayPropWorld[id.chassis].frame===pendingPaint.frame&&window.__cozyclay.tlFrame===pendingPaint.frame)pendingPaint.done();
-	};
-	const paint = frame => new Promise((resolve,reject) => {
-		const timer=setTimeout(()=>{pendingPaint=null;reject(new Error('Painted frame deadline '+frame));},60000);
-		pendingPaint={frame,done(){clearTimeout(timer);pendingPaint=null;resolve();}};
-	});
-	// canvas px of a world point as the main pane draws the shot camera (16:9, letterboxed)
-	const toPx = (v) => {
-		cam.updateMatrixWorld();
-		const stage = document.getElementById("stage").getBoundingClientRect();
-		const pane = document.querySelector(".vp-main").getBoundingClientRect();
-		const rect = { x: pane.left - stage.left, y: pane.top - stage.top, w: pane.width, h: pane.height };
-		let w = rect.w, h = w / (16 / 9); if (h > rect.h) { h = rect.h; w = h * (16 / 9); }
-		const img = { x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2, w, h };
-		const p = v.clone().project(cam);
-		const k = canvas.width / stage.width;
-		return { x: (img.x + (p.x + 1) / 2 * img.w) * k, y: (img.y + (1 - p.y) / 2 * img.h) * k };
-	};
+	const k = window.__cozyclayKernelView;
+	const { Matrix4, PerspectiveCamera, Quaternion, Vector3 } = await import("/test/fixtures/three-math.mjs");
+	const V = Vector3;
+	const worldOf = (key) => { const m = new Matrix4(), p = new Vector3(); m.elements = Array.from(k.kernel.view("measure.world", { view: k.name, id: id[key] })); m.decompose(p, new Quaternion(), new Vector3()); return { x: p.x, y: p.y, z: p.z }; };
+	const load = (src) => new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = src; });
+	const drawn = async (frame) => { for (let i = 0; i < 600; i++) { if (k.info().frame === frame && window.__cozyclay.tlFrame === frame) return; await new Promise((r) => requestAnimationFrame(r)); } throw new Error("Drawn frame deadline " + frame); };
+	// the plate's camera: the shot camera as the session holds it, at the plate's aspect (App.jsx captureFramingPng)
+	let cam = null;
+	const toPx = (v, width, height) => { const p = v.clone().project(cam); return { x: (p.x + 1) / 2 * width, y: (1 - p.y) / 2 * height }; };
 	const inside = (poly, x, y) => { let r = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) r = !r; } return r; };
 	const rows = []; const crops = [];
 	for (let f = ${START}; f < ${START + FRAMES}; f++) {
-		const painted=paint(f);window.__cozyclay.scrub(f);await painted;
-		const hood = window.__cclayPropWorld[id.hood], chassis = window.__cclayPropWorld[id.chassis];
+		window.__cozyclay.scrub(f); await drawn(f);
+		const plate = await load(await window.__cozyclay.capturePlate());
+		const shot = window.__cozyclay.shotCam;
+		cam = new PerspectiveCamera(shot.fov, plate.width / plate.height, 0.1, shot.far);
+		cam.position.fromArray(shot.position.toArray()); cam.quaternion.set(...shot.quaternion.toArray()); cam.updateMatrixWorld(true);
+		const hood = worldOf("hood"), chassis = worldOf("chassis");
 		// a disc on the hood's top face: the origin is its centre, the top is HOOD_TOP above it
 		const poly = [];
-		for (let a = 0; a < 24; a++) poly.push(toPx(new V(hood.x + ${DISC} * Math.cos(a / 24 * 2 * Math.PI), hood.y + ${HOOD_TOP}, hood.z + ${DISC} * Math.sin(a / 24 * 2 * Math.PI))));
-		const src = document.createElement("canvas"); src.width = canvas.width; src.height = canvas.height;
-		const ctx = src.getContext("2d", { willReadFrequently: true }); ctx.drawImage(canvas, 0, 0);
+		for (let a = 0; a < 24; a++) poly.push(toPx(new V(hood.x + ${DISC} * Math.cos(a / 24 * 2 * Math.PI), hood.y + ${HOOD_TOP}, hood.z + ${DISC} * Math.sin(a / 24 * 2 * Math.PI)), plate.width, plate.height));
+		const src = document.createElement("canvas"); src.width = plate.width; src.height = plate.height;
+		const ctx = src.getContext("2d", { willReadFrequently: true }); ctx.drawImage(plate, 0, 0);
 		const xs = poly.map((p) => p.x), ys = poly.map((p) => p.y);
 		const x0 = Math.max(0, Math.floor(Math.min(...xs))), x1 = Math.min(src.width, Math.ceil(Math.max(...xs)));
 		const y0 = Math.max(0, Math.floor(Math.min(...ys))), y1 = Math.min(src.height, Math.ceil(Math.max(...ys)));
@@ -165,7 +162,7 @@ const run = await evaluate(`(async () => {
 				else if (B > 1.3 * R && B > G) blue++; // the hood's blue
 			}
 		}
-		rows.push({ f, px: n, redFrac: n ? +(red / n).toFixed(4) : null, blueFrac: n ? +(blue / n).toFixed(4) : null, carX: +chassis.x.toFixed(3), carZ: +chassis.z.toFixed(3), cam: cam.position.toArray().map((v) => +v.toFixed(3)) });
+		rows.push({ f, px: n, redFrac: n ? +(red / n).toFixed(4) : null, blueFrac: n ? +(blue / n).toFixed(4) : null, carX: +chassis.x.toFixed(3), carZ: +chassis.z.toFixed(3), cam: shot.position.toArray().map((v) => +v.toFixed(3)) });
 		// a zoomed crop around the region, with margin, for the artefact folder
 		if (w > 0 && h > 0) {
 			const m = 30, cx0 = Math.max(0, x0 - m), cy0 = Math.max(0, y0 - m), cw = Math.min(src.width, x1 + m) - cx0, ch = Math.min(src.height, y1 + m) - cy0;
@@ -174,7 +171,6 @@ const run = await evaluate(`(async () => {
 			crops.push({ f, url: crop.toDataURL("image/png") });
 		} else crops.push({ f, url: null });
 	}
-	scene.onAfterRender=afterRender;
 	return { rows, crops };
 })()`);
 

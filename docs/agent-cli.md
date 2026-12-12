@@ -167,7 +167,7 @@ cclay live capture --framing --out /tmp/cozyclay-demo/shots/f-a-wide-hip.png
 To check the blocking from above instead, ask `verify` for the plan:
 `cclay live verify --receipt receipt-mu3uybub-4 --checks framing --visual plan --out /tmp/plan.png`
 writes the Top View at 1280×720: a 2D diagram drawn from the scene state
-(`src/plan-diagram.js`), not a render. It shows a 1 m grid labelled every 2 m
+(the kernel's plan diagram), not a render. It shows a 1 m grid labelled every 2 m
 with the origin marked, `+X` to the right and `+Z` down the image; object
 footprints as rotated tan rectangles (a group's parts share one hue);
 characters as blue circles with a facing arrow; every shot of the cut as

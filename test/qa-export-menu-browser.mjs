@@ -33,7 +33,7 @@ ws.onmessage = ({ data }) => {
 		const { body, base64Encoded } = await send("Fetch.getResponseBody", { requestId: message.params.requestId });
 		let source = base64Encoded ? Buffer.from(body, "base64").toString("utf8") : body;
 		source = source.replace("return import.meta.env ?? {};", "return { PROD: true, VITE_POSTHOG_KEY: 'internal-qa-menu', VITE_POSTHOG_HOST: 'https://telemetry.invalid', VITE_POSTHOG_ALLOWED_ORIGINS: location.origin };");
-		source = source.replace(/await import\([^)]*posthog[^)]*\)/g, "await Promise.resolve({ default: window.__qaPosthog })");
+		source = source.replace(/import\([^)]*posthog[^)]*\)/g, "Promise.resolve({ default: window.__qaPosthog })");
 		await send("Fetch.fulfillRequest", { requestId: message.params.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "text/javascript" }, { name: "Cache-Control", value: "no-store" }], body: Buffer.from(source).toString("base64") });
 	})();
 };
@@ -86,7 +86,7 @@ try {
 	await send("Page.navigate", { url: `${origin}/app/` });
 	await waitFor(`${actionable("[data-testid=menu-file]")} && !!window.__cozyclay && document.fonts.status === "loaded"`, "Studio with the File menu", 120_000);
 	const webcodecs = await evaluate("typeof VideoEncoder === 'function' && typeof VideoFrame === 'function'");
-	const expected = { surface: "studio", mode: "animation", webcodecs, shots: "1-3" };
+	const expected = { surface: "studio", webcodecs, shots: "1-3" };
 	assert.equal(opened().length, 0, "nothing before the menu opens");
 
 	// 1. click File > Export: one event
@@ -127,6 +127,7 @@ try {
 	for (const record of opened()) console.log(`  ${JSON.stringify(Object.fromEntries(Object.entries(record.properties).filter(([name]) => Object.hasOwn(expected, name))))}`);
 	for (const record of opened()) {
 		for (const [name, value] of Object.entries(expected)) assert.equal(record.properties[name], value, `export:menu_opened ${name}`);
+		assert.ok(!Object.hasOwn(record.properties, "mode"), "retired mode is absent");
 		assert.ok(!JSON.stringify(record.properties).match(/qa-shot|QA menu/), "no shot ids or scene names");
 	}
 	assert.deepEqual(errors, [], "no uncaught page errors");

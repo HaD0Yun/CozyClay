@@ -5,12 +5,10 @@
 // stage.set and verify_result, and the agent's catalogue.
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
-import { DataUtils } from 'three';
 import { createSceneStage } from '../../src/scenes.js';
 import { applyLightingRecipe, LIGHTING_KEEP_PATHS, LIGHTING_PRESETS, normalizeLighting, stageLook } from '../../src/stage-lighting.js';
 import { declaredHdrSize, HDR_BUILTINS, HDR_MAX_PIXELS, hdrFileProblem, hdrIdForBytes, isHdrEnvironmentId, normalizeHdrFields, sniffHdrType, wrapDegrees } from '../../src/stage-hdr.js';
-import { builtinEnvironmentPixels, BUILTIN_HEIGHT, BUILTIN_WIDTH } from '../../src/stage-hdr-builtins.js';
-import { analyzedMap, decodeRadiance, fitMap, halfMapFromFloats, HDR_MAX_WIDTH, mapBrightest, mapHorizon } from '../../src/stage-hdr-image.js';
+import { environmentAnalysis } from '../../src/kernel/stage-kernel.js';
 import { isAssetId, normalizeAsset, referencedAssetIds, unreachableAssetIds } from '../../src/scene-assets.js';
 import { createProjectDocument, readProjectDocument, verifyEmbeddedAsset } from '../../src/project.js';
 import { resourceManifest } from '../../src/project-resources.js';
@@ -51,48 +49,27 @@ const KEY = { x: 6, y: 9, z: 4, intensity: 1.12, warmth: 0.5, color: null };
 assert.equal(stageLook({ lighting: null, keyLight: KEY }).hdr, null, 'no map, no hdr look');
 const look = stageLook({ lighting: { ...withMap.lighting, envLight: 1.5 }, keyLight: KEY });
 assert.deepEqual(look.hdr, { id: 'builtin:night-street', rotation: 45, intensity: 2, background: false, envIntensity: 3 }, 'light = file x hdrIntensity x envLight');
-assert.ok(look.env, 'the sky map stays the fallback until the file loads');
 const themedLight = stageLook({ lighting: { hdr: 'builtin:studio-softbox', hdrBackground: false }, keyLight: KEY, theme: 'light' });
 const backdropLight = stageLook({ lighting: { hdr: 'builtin:studio-softbox', hdrBackground: true }, keyLight: KEY, theme: 'light' });
 assert.deepEqual([themedLight.lightDeck, backdropLight.lightDeck, backdropLight.sky], [true, false, stageLook({ lighting: null, keyLight: KEY, theme: 'dark' }).sky], 'an HDR backdrop is theme-independent: the dark stage under it in either theme');
 console.log('PASS recipes clear the HDR (keep "lighting.hdr" holds rotation, intensity and backdrop too); stageLook hdr light = intensity x envLight');
 
-// 3. Built-ins: deterministic, finite, brightest where the catalogue says.
-for (const entry of HDR_BUILTINS) {
-  const pixels = builtinEnvironmentPixels(entry.id);
-  assert.equal(pixels.length, BUILTIN_WIDTH * BUILTIN_HEIGHT * 4);
-  assert.ok(pixels.every(value => Number.isFinite(value) && value >= 0), `${entry.id} is finite and non-negative`);
-  assert.deepEqual(builtinEnvironmentPixels(entry.id), pixels, `${entry.id} is the same every time`);
-  const map = analyzedMap(halfMapFromFloats(BUILTIN_WIDTH, BUILTIN_HEIGHT, pixels));
-  assert.deepEqual(map.brightest, [...entry.brightest], `${entry.id} brightest`);
-  assert.ok(map.horizon.every(value => value > 0.005), `${entry.id} horizon ${map.horizon}`);
-}
-assert.equal(builtinEnvironmentPixels('builtin:moon'), null);
-console.log('PASS built-ins: three deterministic maps, brightest direction as listed');
+// 3. The built-in maps are drawn and analysed by the kernel (crate cc-gpu hdr.rs builtin_pixels, checked there).
 
-// 4. A generated .hdr: valid for three's HDRLoader, rows flipped bottom-up, the sun where it was drawn.
+// 4. A generated .hdr: decoded by the viewport module (cc-gpu hdr.rs, three's HDRLoader ported), the sun where it was drawn.
 const sun = sunSpotMap({ width: 256, height: 128, az: 30, el: 25, radius: 6, sun: 40 });
 const file = encodeRgbe(sun.width, sun.height, sun.rgb);
 assert.equal(sniffHdrType(file), 'image/vnd.radiance');
 assert.deepEqual(declaredHdrSize('image/vnd.radiance', file), { width: 256, height: 128 });
-const decoded = decodeRadiance(file.buffer);
+const decoded = await environmentAnalysis({ type: 'image/vnd.radiance', bytes: file.buffer });
 assert.deepEqual([decoded.width, decoded.height], [256, 128]);
 assert.ok(dot(decoded.brightest, unit(30, 25)) > 0.9995, `the sun decodes at az 30 el 25: ${decoded.brightest}`);
-const texel = (map, row, column) => [0, 1, 2].map(c => DataUtils.fromHalfFloat(map.data[(row * map.width + column) * 4 + c]));
-assert.ok(Math.abs(texel(decoded, 0, 10)[2] - 0.04) < 0.002 && Math.abs(texel(decoded, 127, 10)[2] - 0.12) < 0.004, 'row 0 is the ground, the last row the sky');
-assert.ok(Math.abs(texel(decoded, 64 + 17, 128 + 21)[0] - 40) < 0.5, 'the sun keeps its radiance (above 1, a real HDR)');
 assert.ok(decoded.horizon[2] > decoded.horizon[0], `horizon is the sky and ground mean: ${decoded.horizon}`);
-console.log(`PASS a generated .hdr decodes through HDRLoader: 256x128, sun at ${decoded.brightest}, radiance 40 kept, horizon ${decoded.horizon}`);
+await assert.rejects(environmentAnalysis({ type: 'image/vnd.radiance', bytes: new Uint8Array([1, 2, 3]).buffer }), 'a malformed file is refused');
+assert.equal(await environmentAnalysis({ type: 'image/x-exr', bytes: new Uint8Array(8).buffer }), null, 'an OpenEXR file is not decoded');
+console.log(`PASS a generated .hdr decodes in the kernel: 256x128, sun at ${decoded.brightest}, horizon ${decoded.horizon}`);
 
-// 5. fitMap: a wide map is box-filtered by a whole factor and flipped once.
-const wide = { width: 4100, height: 4, data: new Uint16Array(4100 * 4 * 4), topDown: true };
-for (let column = 0; column < 4100; column++) for (let row = 0; row < 4; row++) wide.data.set([DataUtils.toHalfFloat(row), 0, 0, DataUtils.toHalfFloat(1)], (row * 4100 + column) * 4);
-const fitted = fitMap(wide);
-assert.deepEqual([fitted.width, fitted.height, HDR_MAX_WIDTH], [1366, 1, 2048], 'factor 3 keeps it under 2048');
-assert.equal(DataUtils.fromHalfFloat(fitted.data[0]), 2, 'rows 3..1 (top-down 0..2) average to 2');
-assert.deepEqual(mapBrightest(halfMapFromFloats(2, 1, new Float32Array([0, 0, 0, 1, 5, 5, 5, 1]))), [0, 0, 1], 'the brightest texel is +z');
-assert.deepEqual(mapHorizon(halfMapFromFloats(1, 2, new Float32Array([1, 2, 3, 1, 3, 4, 5, 1]))), [2, 3, 4]);
-console.log('PASS fitMap: whole-factor box filter under 2048, one flip; brightest and horizon read the map');
+// 5. fitMap, mapBrightest and mapHorizon are the kernel's (crate cc-gpu hdr.rs, checked there).
 
 // 6. The file as an asset: sniffed, size-checked, content-addressed, kept verbatim, reachable through the stage.
 assert.equal(hdrFileProblem(33 * 1048576, 'image/vnd.radiance', { width: 2, height: 1 }), 'that file is 33.0 MB; an HDR environment can be at most 32 MB');
@@ -149,6 +126,6 @@ try {
 assert.deepEqual(hdrEnvironmentCatalogue().map(entry => entry.id), HDR_BUILTINS.map(entry => entry.id), 'without IndexedDB the catalogue is the built-ins');
 const state = { frame: 0, camera: { position: { x: 0, y: 1, z: 4 }, lookAt: { x: 0, y: 1, z: 0 }, focalMm: 35 }, filmback: { sensorId: 'super35' }, characters: [], objects: [],
   stage: { lighting: { preset: 'night', envLight: 1, ao: 0.8, hdr: 'builtin:night-street', hdrRotation: 90 } } };
-assert.deepEqual(lightingChecks([], state, { renderFrameBuffer: () => ({ width: 4, height: 4, data: new Uint8Array(64) }) }).look,
+assert.deepEqual((await lightingChecks([], state, { shotFrame: () => ({ width: 4, height: 4, data: new Uint8Array(64) }) })).look,
   { preset: 'night', envLight: 1, ao: 0.8, hdr: 'builtin:night-street', hdrLoaded: true, hdrRotation: 90, hdrIntensity: 1, hdrBackground: true });
 console.log('PASS stage.set writes the four fields (rotation wrapped); inspect_studio catalogue lists environments; verify_result look names the HDR and whether it loaded');

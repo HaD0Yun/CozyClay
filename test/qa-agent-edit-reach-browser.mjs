@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Browser check of what arrange_objects can now edit, read off the drawn props (props.jsx placement hook):
+// Browser check of what arrange_objects can now edit, read off the drawn props (the kernel view's `measure.world`):
 // an object attached to a head bone, moved and turned in that bone's frame, is drawn there (also below the bone's
 // origin), and the receipt's overlap evidence is of the edited place; a lamp placed in
 // a routed cart's frame rides the cart at that local pose on every frame; the timeline length is set by command.
@@ -7,6 +7,8 @@
 // `QA_URL=http://127.0.0.1:5196/app/ CDP_PORT=9343 node tools/qa-browser.mjs -- node test/qa-agent-edit-reach-browser.mjs`
 import assert from "node:assert/strict";
 import { cameraBrowser } from "./camera-browser-harness.mjs";
+import { attachExpression, sessionFrameExpression } from "./fixtures/kernel-camera.mjs";
+import { propWorldExpression } from "./fixtures/kernel-prop-world.mjs";
 
 const b = await cameraBrowser();
 const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: ${a} vs ${b}`);
@@ -25,12 +27,10 @@ try {
 		return receipt;
 	};
 	const record = id => b.evaluate(`window.__cozyclay.objects.find(o => o.id === ${JSON.stringify(id)})`);
+	// the session answers where it draws the record at its playhead, from the document it holds now
 	const drawn = (id, frame) => b.evaluate(`(async () => {
-		delete window.__cclayPropWorld?.[${JSON.stringify(id)}]; // a fresh placement, not one drawn before the edit
-		window.__cozyclay.scrub(${frame} === 0 ? 1 : 0);
-		await new Promise(r => setTimeout(r, 200));
 		window.__cozyclay.scrub(${frame});
-		for (let i = 0; i < 200; i++) { const w = window.__cclayPropWorld?.[${JSON.stringify(id)}]; if (w && w.frame === ${frame}) return w; await new Promise(r => requestAnimationFrame(r)); }
+		for (let i = 0; i < 200; i++) { if (${sessionFrameExpression()} === ${frame}) { const w = (await ${propWorldExpression([id])})[${JSON.stringify(id)}]; if (w) return w; } await new Promise(r => requestAnimationFrame(r)); }
 		return null;
 	})()`);
 
@@ -43,12 +43,11 @@ try {
 	assert.deepEqual([kept.x, kept.y, kept.z, kept.rot, kept.scaleX], [local.x, local.y, local.z, 30, 0.2], "the channels hold the bone-frame numbers");
 	assert.deepEqual(kept.attach, { characterId: "char-a", bone: "head" });
 	// where the drawn head bone puts a point of its own unscaled frame
-	const headPoint = p => b.evaluate(`(() => {
-		let bone = null; window.__cozyclay.rigA.traverse(n => { if (!bone && n.isBone && /head$/i.test(n.name.replace(/[^a-z]/gi, ''))) bone = n; });
-		bone.updateWorldMatrix(true, false); const e = bone.matrixWorld.elements, len = i => Math.hypot(e[i], e[i + 1], e[i + 2]);
-		const p = ${JSON.stringify(p)}, s = [len(0), len(4), len(8)];
-		return { x: e[12] + (e[0] * p.x / s[0] + e[4] * p.y / s[1] + e[8] * p.z / s[2]), y: e[13] + (e[1] * p.x / s[0] + e[5] * p.y / s[1] + e[9] * p.z / s[2]), z: e[14] + (e[2] * p.x / s[0] + e[6] * p.y / s[1] + e[10] * p.z / s[2]) };
-	})()`);
+	// (the kernel view's attach frame of the head bone: its place and turn at unit scale, `measure.attach`)
+	const headPoint = async p => {
+		const e = await b.evaluate(attachExpression("char-a", "head"));
+		return { x: e[12] + e[0] * p.x + e[4] * p.y + e[8] * p.z, y: e[13] + e[1] * p.x + e[5] * p.y + e[9] * p.z, z: e[14] + e[2] * p.x + e[6] * p.y + e[10] * p.z };
+	};
 	const head = await headPoint(local), shown = await drawn(badge, 0);
 	for (const axis of ["x", "y", "z"]) near(shown[axis], head[axis], 2e-3, `badge drawn ${axis} at the head frame point`);
 	console.log(`PASS attached: ${arranged.summary}; drawn ${JSON.stringify({ x: +shown.x.toFixed(3), y: +shown.y.toFixed(3), z: +shown.z.toFixed(3) })}`);

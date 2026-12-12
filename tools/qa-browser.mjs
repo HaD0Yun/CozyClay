@@ -8,6 +8,7 @@ import {
 	terminateOwned,
 	waitForExit,
 } from "./process-supervisor.mjs";
+import { chromeLaunchFlags } from "./qa-chrome-flags.mjs";
 import { browserSession } from "./qa-browser-session.mjs";
 import { acceptLeaveDialogs } from "./qa-dialog-guard.mjs";
 
@@ -27,11 +28,6 @@ const chromeCandidates = [
 ].filter(Boolean);
 const chromePath = chromeCandidates.find(existsSync);
 if (!chromePath) throw new Error("Google Chrome/Chromium not found; set CHROME_PATH");
-const chromeFlags = String(process.env.QA_CHROME_FLAGS || process.env.CHROME_FLAGS || "")
-	.trim()
-	.split(/\s+/)
-	.filter(Boolean);
-
 const port = Number(process.env.CDP_PORT || 9222);
 // The studio lives at /app/; "/" is the static landing page, and a QA run
 // pointed there fails every selector before a single assertion is useful.
@@ -40,6 +36,9 @@ const pageUrl = process.env.QA_URL || "http://127.0.0.1:5180/app/";
 // on the plain origin instead of starting an app lifetime it must replace.
 const ownsSceneStartup = commandArgs.some((arg) => ["qa-camera-record-browser.mjs", "qa-shell-narrow-browser.mjs", "qa-export-menu-browser.mjs", "qa-export-recovery-browser.mjs"].includes(basename(arg)));
 const bootstrapUrl = ownsSceneStartup ? `${new URL(pageUrl).origin}/favicon.ico` : pageUrl;
+const rendersPixels = commandArgs.some(arg => /^(?:qa-(?:recent-work|pose-keys|lie-down|sculpt-mode|sculpt-shelf|export-menu|export-recovery)|verify-offscreen-export)-browser\.mjs$/.test(basename(arg)));
+const localPage = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(pageUrl).hostname);
+const chromeFlags = chromeLaunchFlags(rendersPixels && localPage);
 const cdpUrl = `http://127.0.0.1:${port}/json/version`;
 const timeoutMs = Number(process.env.QA_CDP_TIMEOUT_MS || 30000);
 
@@ -53,7 +52,7 @@ try {
 const profileDir = mkdtempSync(join(tmpdir(), "cozyclay-qa-"));
 const children = [];
 let removeSignalCleanup = () => {};
-const cleanupProfile = () => rmSync(profileDir, { recursive: true, force: true });
+const cleanupProfile = () => rmSync(profileDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
 const started = Date.now(), events = [];
 let chrome, session, leaveGuard, phase = "cdp", stderr = "", cdpReady = false;
 let cdpMs, runnerMs, failure;
@@ -68,6 +67,18 @@ if (process.platform === "linux") {
 try {
 	chrome = spawnOwned(chromePath, [
 		"--headless=new",
+		"--no-first-run",
+		"--no-default-browser-check",
+		// In this temporary profile, first-run prompts and background pages
+		// can take focus from the document during a pointer-lock recording.
+		"--enable-automation",
+		"--disable-background-networking",
+		"--disable-component-update",
+		"--disable-component-extensions-with-background-pages",
+		"--disable-extensions",
+		"--disable-sync",
+		"--disable-notifications",
+		"--disable-features=Translate,MediaRouter,OptimizationHints,OutdatedBuildDetector",
 		`--remote-debugging-port=${port}`,
 		`--user-data-dir=${profileDir}`,
 		`--window-size=${process.env.QA_WINDOW || "1600,1000"}`,

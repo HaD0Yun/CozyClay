@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cameraBrowser } from "./camera-browser-harness.mjs";
 import { SCENES_STORAGE_KEY } from "../src/scenes.js";
 import { PROJECT_SESSION_KEY } from "../src/project.js";
-import { skeletonFor } from "../src/motion3/rigs/index.js";
+import { skeletonFor } from "./fixtures/rig-pose.mjs";
 
 const b = await cameraBrowser();
 try {

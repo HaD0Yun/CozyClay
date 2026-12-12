@@ -1,0 +1,220 @@
+{
+	"derive": {
+		"cameraPos": {
+			"x": 1.2,
+			"y": 0.8,
+			"z": 3
+		},
+		"subject": {
+			"x": 0,
+			"z": 0,
+			"rot": 30
+		},
+		"fovRad": 0.5
+	},
+	"shot": {
+		"sizeLabel": "medium shot",
+		"sizeContext": "balanced detail on the subject and the surrounding space, moderate depth of field",
+		"levelLabel": "knee level",
+		"levelPhrase": "a low knee-level angle looking up at the subject",
+		"viewShort": "front",
+		"viewPhrase": "seen from the front, the face toward the camera",
+		"focalMm": 35,
+		"exactFocalMm": 39.652713317040146,
+		"sensorId": "fullFrame",
+		"usedSensorHeightMm": 20.25,
+		"distance": 3.2695565448543626,
+		"screenFraction": 1.0780317085289461,
+		"elevationDeg": -15.433075773666234
+	},
+	"slate": "MEDIUM SHOT · FRONT · KNEE LEVEL · 35MM",
+	"cases": [
+		{
+			"shot": {
+				"sizeLabel": "medium shot",
+				"sizeContext": "balanced detail on the subject and the surrounding space, moderate depth of field",
+				"levelLabel": "knee level",
+				"levelPhrase": "a low knee-level angle looking up at the subject",
+				"viewShort": "front",
+				"viewPhrase": "seen from the front, the face toward the camera",
+				"focalMm": 35,
+				"exactFocalMm": 39.652713317040146,
+				"sensorId": "fullFrame",
+				"usedSensorHeightMm": 20.25,
+				"distance": 3.2695565448543626,
+				"screenFraction": 1.0780317085289461,
+				"elevationDeg": -15.433075773666234
+			}
+		},
+		{
+			"mode": "video",
+			"model": {
+				"id": "veo_3_1",
+				"label": "Veo 3.1",
+				"audio": true
+			},
+			"shot": {
+				"sizeLabel": "medium shot",
+				"sizeContext": "balanced detail on the subject and the surrounding space, moderate depth of field",
+				"levelLabel": "knee level",
+				"levelPhrase": "a low knee-level angle looking up at the subject",
+				"viewShort": "front",
+				"viewPhrase": "seen from the front, the face toward the camera",
+				"focalMm": 35,
+				"exactFocalMm": 39.652713317040146,
+				"sensorId": "fullFrame",
+				"usedSensorHeightMm": 20.25,
+				"distance": 3.2695565448543626,
+				"screenFraction": 1.0780317085289461,
+				"elevationDeg": -15.433075773666234
+			},
+			"subjects": [
+				{
+					"description": "a tall man",
+					"posePhrase": "arms crossed"
+				}
+			],
+			"environment": " a rainy street ",
+			"style": "noir",
+			"cameraMove": "Push-in (dolly in)",
+			"aspect": "2.39:1"
+		},
+		{
+			"model": {
+				"id": "flux_2",
+				"label": "Flux 2",
+				"numericLens": true,
+				"flavor": "fine film grain, high micro-detail"
+			},
+			"shot": {
+				"sizeLabel": "medium shot",
+				"sizeContext": "balanced detail on the subject and the surrounding space, moderate depth of field",
+				"levelLabel": "knee level",
+				"levelPhrase": "a low knee-level angle looking up at the subject",
+				"viewShort": "front",
+				"viewPhrase": "seen from the front, the face toward the camera",
+				"focalMm": 35,
+				"exactFocalMm": 39.652713317040146,
+				"sensorId": "fullFrame",
+				"usedSensorHeightMm": 20.25,
+				"distance": 3.2695565448543626,
+				"screenFraction": 1.0780317085289461,
+				"elevationDeg": -15.433075773666234
+			},
+			"subjects": [
+				{
+					"description": "A",
+					"posePhrase": ""
+				},
+				{
+					"description": "B",
+					"posePhrase": "sitting"
+				}
+			],
+			"hasEnvSheet": true,
+			"aspect": "fal 480P"
+		},
+		{
+			"mode": "video",
+			"model": {
+				"id": "seedance_2",
+				"label": "Seedance 2.0",
+				"flavor": "one continuous shot"
+			},
+			"shot": {
+				"sizeLabel": "medium shot",
+				"sizeContext": "balanced detail on the subject and the surrounding space, moderate depth of field",
+				"levelLabel": "knee level",
+				"levelPhrase": "a low knee-level angle looking up at the subject",
+				"viewShort": "front",
+				"viewPhrase": "seen from the front, the face toward the camera",
+				"focalMm": 35,
+				"exactFocalMm": 39.652713317040146,
+				"sensorId": "fullFrame",
+				"usedSensorHeightMm": 20.25,
+				"distance": 3.2695565448543626,
+				"screenFraction": 1.0780317085289461,
+				"elevationDeg": -15.433075773666234
+			},
+			"subjects": [
+				{
+					"description": "p0"
+				},
+				{
+					"description": "p1"
+				},
+				{
+					"description": "p2"
+				},
+				{
+					"description": "p3"
+				},
+				{
+					"description": "p4"
+				},
+				{
+					"description": "p5"
+				},
+				{
+					"description": "p6"
+				},
+				{
+					"description": "p7"
+				},
+				{
+					"description": "p8"
+				},
+				{
+					"description": "p9"
+				},
+				{
+					"description": "p10"
+				},
+				{
+					"description": "p11"
+				}
+			],
+			"cameraMove": "Custom…",
+			"customMove": "   ",
+			"hasCharSheet": true,
+			"style": "  "
+		},
+		{
+			"mode": "video",
+			"shot": {
+				"sizeLabel": "medium shot",
+				"sizeContext": "balanced detail on the subject and the surrounding space, moderate depth of field",
+				"levelLabel": "knee level",
+				"levelPhrase": "a low knee-level angle looking up at the subject",
+				"viewShort": "front",
+				"viewPhrase": "seen from the front, the face toward the camera",
+				"focalMm": 35,
+				"exactFocalMm": 39.652713317040146,
+				"sensorId": "fullFrame",
+				"usedSensorHeightMm": 20.25,
+				"distance": 3.2695565448543626,
+				"screenFraction": 1.0780317085289461,
+				"elevationDeg": -15.433075773666234
+			},
+			"subjects": [
+				{
+					"description": "x"
+				},
+				{
+					"description": "y"
+				}
+			],
+			"hasCharSheet": true,
+			"cameraMove": "Custom…",
+			"customMove": " slow arc ",
+			"aspect": "16:9"
+		}
+	],
+	"prompts": [
+		"Photorealistic cinematic film still, medium shot at 35mm lens, a low knee-level angle looking up at the subject, seen from the front, the face toward the camera. Subject: a person, exactly matching the body pose and placement shown in the blocking frame. Balanced detail on the subject and the surrounding space, moderate depth of field. Use the attached blocking frame ONLY as a camera and staging guide — it fixes the exact framing, this camera angle, the lens, and the subject placement. Its floor grid is a measuring aid that encodes distance and scale: read the subject's depth and size from it, but do NOT draw the grid itself. Replace the entire setting with the described environment and render real people; do NOT reproduce its grey mannequins, grey box set, measurement grid, or flat lighting.",
+		"Cinematic medium shot at 35mm lens, a low knee-level angle looking up at the subject, seen from the front, the face toward the camera. Subject: a tall man, arms crossed, exactly matching the body pose and placement shown in the blocking frame. Environment:  a rainy street . noir, balanced detail on the subject and the surrounding space, moderate depth of field. Camera move: push-in (dolly in). Use the attached blocking frame ONLY as a camera and staging guide — it fixes the exact framing, this camera angle, the lens, and the subject placement. Its floor grid is a measuring aid that encodes distance and scale: read the subject's depth and size from it, but do NOT draw the grid itself. Replace the entire setting with the described environment and render real people; do NOT reproduce its grey mannequins, grey box set, measurement grid, or flat lighting. Include natural ambient sound. 2.39:1.",
+		"Photorealistic cinematic film still, medium shot at 35mm lens at f/2.2, a low knee-level angle looking up at the subject, seen from the front, the face toward the camera. Two subjects. Subject 1: A. Subject 2: B, sitting. Each subject exactly matches their own body pose and placement shown in the blocking frame. The setting is the location from the attached environment sheet. Balanced detail on the subject and the surrounding space, moderate depth of field. Use the attached blocking frame ONLY as a camera and staging guide — it fixes the exact framing, this camera angle, the lens, and the subject placement. Its floor grid is a measuring aid that encodes distance and scale: read the subject's depth and size from it, but do NOT draw the grid itself. Replace the entire setting with the described environment and render real people; do NOT reproduce its grey mannequins, grey box set, measurement grid, or flat lighting. fine film grain, high micro-detail 832x480.",
+		"Cinematic medium shot at 35mm lens, a low knee-level angle looking up at the subject, seen from the front, the face toward the camera. All subjects are the characters from the attached character sheet. Each one exactly matches their own body pose and placement shown in the blocking frame. Balanced detail on the subject and the surrounding space, moderate depth of field. Camera move: static, locked-off shot. Use the attached blocking frame ONLY as a camera and staging guide — it fixes the exact framing, this camera angle, the lens, and the subject placement. Its floor grid is a measuring aid that encodes distance and scale: read the subject's depth and size from it, but do NOT draw the grid itself. Replace the entire setting with the described environment and render real people; do NOT reproduce its grey mannequins, grey box set, measurement grid, or flat lighting. one continuous shot",
+		"Cinematic medium shot at 35mm lens, a low knee-level angle looking up at the subject, seen from the front, the face toward the camera. Both subjects are the characters from the attached character sheet. Each one exactly matches their own body pose and placement shown in the blocking frame. Balanced detail on the subject and the surrounding space, moderate depth of field. Camera move: slow arc. Use the attached blocking frame ONLY as a camera and staging guide — it fixes the exact framing, this camera angle, the lens, and the subject placement. Its floor grid is a measuring aid that encodes distance and scale: read the subject's depth and size from it, but do NOT draw the grid itself. Replace the entire setting with the described environment and render real people; do NOT reproduce its grey mannequins, grey box set, measurement grid, or flat lighting. 16:9."
+	]
+}

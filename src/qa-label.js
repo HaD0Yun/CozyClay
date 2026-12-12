@@ -11,7 +11,7 @@ export function qaProblems(qa) {
 }
 
 /** "QA clean" | "2 problems" ("QA 통과" | "문제 2개"). */
-export function qaLabel(qa) {
+function qaLabel(qa) {
 	const n = qaProblems(qa);
 	if (qa?.ok || !n) return ko("QA clean", "QA 통과");
 	return ko(`${n} problem${n === 1 ? "" : "s"}`, `문제 ${n}개`, `${n} 个问题`);
@@ -23,3 +23,6 @@ export function qaSay(qa) {
 	const n = qaProblems(qa), total = qa?.total ?? 0;
 	return `${n} problem${n === 1 ? "" : "s"} (${total} frame issue${total === 1 ? "" : "s"})`;
 }
+
+/** A draft's label, "Draft 3 · 2 problems" ("초안 3 · 문제 2개"), "Draft 7 · QA clean": problems, not frame-level issues. */
+export const draftLabel = draft => `${ko("Draft", "초안")} ${draft?.n ?? 0} · ${qaLabel(draft?.qa)}`;

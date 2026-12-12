@@ -5,16 +5,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import { parseSync } from "rolldown/utils";
-import * as THREE from "three";
+import { lens, point, quatFromEuler, rotation } from "./plain-math.mjs";
 import { exportFailureCode } from "../src/analytics.js";
 import { startExportAttempt } from "../src/export-attempt.js";
 import { keyframePackEntries, keyframePackName } from "../src/keyframe-pack.js";
 import { buildZip } from "../src/zip-store.js";
-import { DEPTH_SOFTEN_PX, PLATE_PASS, createDepthSoftener, depthRangeOverFrames, surveyedDepthPlate } from "../src/depth-plate.js";
+import { PLATE_PASS, depthRangeOverFrames, depthSoftener, passFileName, surveyedDepthPlate } from "../src/kernel/stage-kernel.js";
 import { shotsFixture } from "./bus/shots-fixture.mjs";
 import { isProxyFigure } from "../src/scenes.js";
-import { placementAt } from "../src/root-path.js";
-import { applyCameraOptics } from "../src/camera-optics.js";
+import { placementAt } from "../src/kernel/camera-kernel.js";
 import { exportOutput } from "../src/export-frame-size.js";
 const shotFixtures = [];
 import { readStudioFunction } from "./bus/verify-domain-modules.mjs";
@@ -23,7 +22,7 @@ const source = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
 const parsed = parseSync("App.jsx", source, { lang: "jsx" });
 assert.deepEqual(parsed.errors, []);
 const app = parsed.program.body.find((node) => node.type === "ExportDefaultDeclaration").declaration;
-const names = ["dataUrlToBytes", "captureShotFramePng", "shotFramingAtFrame", "packMetaForShot", "buildShotKeyframePack", "shotIndexForPack", "exportKeyframePacks", "download"];
+const names = ["dataUrlToBytes", "captureShotFramePng", "captureDocument", "exportFrameRequest", "shotFramingAtFrame", "packMetaForShot", "buildShotKeyframePack", "shotIndexForPack", "exportKeyframePacks", "download"];
 const functions = names.map((name) => {
 	const node = app.body.body.find((node) => node.type === "FunctionDeclaration" && node.id.name === name);
 	assert.ok(node, `production function ${name} exists`);
@@ -40,7 +39,7 @@ const appContext = createAppContext().forRender({
 ${readStudioFunction("exportShotVideo")}
 return {
 	exportShotVideo, exportDepthVideo, exportKeyframePacks, buildShotKeyframePack, runShotExport, download,
-	retryExport, stopShotRecording, exportRequest, executeExportRequest, withExportFrame,
+	retryExport, stopShotRecording, exportRequest, executeExportRequest,
 	get job() { return recRef.current; }, get request() { return retryExportRef.current; }
 }; }`);
 
@@ -60,24 +59,20 @@ function fixture() {
 	const statuses = [], lifecycle = [], legacy = [], downloads = [], encodes = [], captures = [], targets = [];
 	let hookIndex = 0;
 	const hooks = [];
-	const camera = new THREE.PerspectiveCamera(46, 2, 0.1, 100);
+	// the editor state an export must leave as it found it: a camera, a figure rig under a placed parent, one bone
+	const camera = lens(46, 2, 0.1, 100);
 	camera.position.set(7, 8, 9);
-	camera.rotation.order = "ZXY";
-	camera.rotation.set(0.1, 0.2, 0.3);
-	const rig = new THREE.Group();
-	const parent = new THREE.Group();
-	parent.position.set(2, 0, 3);
-	parent.rotation.y = 0.5;
-	parent.add(rig);
-	rig.scale.setScalar(0.01);
-	const bone = new THREE.Bone();
-	bone.position.set(1, 2, 3);
-	rig.add(bone);
+	camera.rotation = { order: "ZXY" };
+	const turn = quatFromEuler(0.1, 0.2, 0.3, "ZXY");
+	camera.quaternion = rotation(turn.x, turn.y, turn.z, turn.w);
+	const parent = { position: point(2, 0, 3), quaternion: rotation(0, Math.sin(0.25), 0, Math.cos(0.25)) };
+	const rig = { parent, scale: point(0.01, 0.01, 0.01) };
+	const bone = { parent: rig, position: point(1, 2, 3), quaternion: rotation() };
 	const framing = { pos: { x: 1, y: 2, z: 4 }, yaw: 0.4, pitch: -0.2, fovDeg: 35 };
 	const shots = [0, 1].map((index) => ({ id: `shot-${index}`, name: `Shot ${index}`, startFrame: index * 2, endFrame: index * 2 + 1,
 		cameraKeys: [{ id: `key-${index}`, frame: index * 2, framing: structuredClone(framing) }] }));
 	const deps = {
-		useEffect: () => {}, applyCameraOptics, exportOutput,
+		useEffect: () => {}, exportOutput,
 		useRef: (value) => ({ current: value }),
 		useState: (value) => {
 			const index = hookIndex++;
@@ -87,14 +82,42 @@ function fixture() {
 				if (index === 1) { statuses.push(next); events.emit("status", next); }
 			}];
 		},
-		shots, tlFrame: 0, tlFrameCount: 360, tlFps: 24, TIMELINE_FPS: 24,
+		shots, tlFrame: 0, tlFrameCount: 360, tlFps: 24, TIMELINE_FPS: 24, toonLook: true,
+		// the video's frames are drawn by the kernel (src/kernel/bind/export.js) from the page's document: this seam
+		// records the document each frame is drawn from (the shots as the page holds them when it is read), and fails
+		// where an injected render error says so
+		loadKernelExport: async () => ({
+			pageDocument: async () => JSON.stringify({ shots: deps.shots }),
+			openExport: async (document) => ({ close() {}, async frame(frame, { width, height }) {
+				captures.push({ kernel: true, frame, document: JSON.parse(document) });
+				if (deps.renderError) throw deps.renderError;
+				return { rgba: new Uint8Array(width * height * 4) };
+			} }),
+		}),
+		// the stills and render passes are drawn by the kernel (src/kernel/capture-kernel.js): each draw recorded
+		pageDocument: async () => JSON.stringify({ shots: deps.shots }),
+		// a page in a browser tab: the app's pictures (src/kernel/app-pictures.js) are never asked
+		inApp: () => false,
+		appVideo: async () => { throw new Error("the app is asked in a browser tab"); },
+		appStillPng: async () => { throw new Error("the app is asked in a browser tab"); },
+		openCapture: async (document) => ({ close() {}, probe: () => [], async draw(request) {
+			captures.push({ kernel: true, still: true, frame: request.frame, pass: request.pass ?? "color", view: request.view ?? "camera", document: document && JSON.parse(document) });
+			if (deps.renderError) throw deps.renderError;
+			const size = request.width * request.height * 4;
+			return { data: request.pass === "depth" && request.depthCurve === "ratio" ? new Uint16Array(size) : new Uint8Array(size), width: request.width, height: request.height };
+		} }),
+		async withCapture(document, consume) { const held = await deps.openCapture(document); try { return await consume(held); } finally { held.close(); } },
+		rowsToPng: (buffer) => `data:image/png;base64,${Buffer.from(buffer.buffer).toString("base64")}`,
+		framingCamera: (framing) => ({ position: [framing.pos.x, framing.pos.y, framing.pos.z], quaternion: [0, 0, 0, 1], fov: framing.fovDeg }),
+		sessionShotCamera: () => ({ position: [0, 1, 5], quaternion: [0, 0, 0, 1], fov: 35 }),
+		WORLD: { cameraFar: 100 }, SHOT_CAMERA_NEAR: 0.1,
 		characters: [{ id: "cast", x: 2, y: 0, z: 3, rot: 30, scale: 1 }], characterViews: [], activeChar: { id: "cast" }, motion: null,
 		playbackScene: { frameCount: 360 }, shotOutput: { width: 2, height: 2 },
 		ikStateRef: { current: { keys: new Map(), tracked: new Set(), rig, chains: new Map() } },
 		ikStatesRef: { current: new Map() }, snapshotIkKeys: (state) => new Map(state.keys),
 		captureCurrentFraming: () => ({ pos: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, yaw: 0.2, pitch: 0.1, fovDeg: camera.fov }),
 		shotCamRef: { current: camera }, rigs: { cast: rig },
-		look: { current: { yaw: 0.2, pitch: 0.1, roll: 0 } }, propFrameRef: { current: 42 }, propSyncRef: { current: () => {} }, syncCarriers() {}, syncPhysicsOverlays() {},
+		look: { current: { yaw: 0.2, pitch: 0.1, roll: 0 } }, propFrameRef: { current: 42 }, propSyncRef: { current: () => {} }, syncCarriers() {},
 		captureRef: { current: { createExportCapture(output) {
 			const target = { output: { ...output }, disposed: false, scene: {}, render() {
 				const state = { camera: camera.position.toArray(), fov: camera.fov, scale: rig.scale.toArray(), placement: parent.position.toArray(), bone: bone.position.toArray() };
@@ -140,7 +163,7 @@ function fixture() {
 		keyLight: {}, shot: { focalMm: 35 }, fovDeg: 35, shotAspectKey: "16:9",
 		shotCaptureMeta: ({ shot, size }) => ({ title: shot.name, size }), buildShotPrompt: () => "fixture prompt",
 		keyframePackEntries, keyframePackName, buildZip,
-		renderPass: (capture) => capture.render(), depthRangeOverFrames, surveyedDepthPlate, PLATE_PASS, createDepthSoftener, DEPTH_SOFTEN_PX,
+		renderPass: (capture) => capture.render(), depthRangeOverFrames, surveyedDepthPlate, PLATE_PASS, depthSoftener, passFileName,
 		result: { frame: "data:image/png;base64,AA==", frameB: "data:image/png;base64,AQ==", partColours: { arm: "red" } },
 		setResult: (update) => { deps.result = update(deps.result); },
 		async exportOffscreenVideo(options) {
@@ -151,7 +174,8 @@ function fixture() {
 			if (deps.encodeError) throw deps.encodeError;
 			options.onPhase?.({ phase: "encoding", cancellable: true });
 			for (let frame = options.startFrame; frame <= options.endFrame; frame += 1) {
-				options.capture(frame, options.passKind);
+				// the encoder waits for each capture (offscreen-export.js): the kernel's read-back answers later
+				await options.capture(frame, options.passKind);
 				options.onFrame?.({ index: frame - options.startFrame, frameCount: options.endFrame - options.startFrame + 1 });
 			}
 			options.onPhase?.({ phase: "finalizing", stage: "flush", cancellable: true });
@@ -220,6 +244,7 @@ await retry.api.exportShotVideo();
 assert.equal(retry.status.code, "unsupported_codec");
 assert.deepEqual(editor(retry), originalEditor);
 const request = retry.api.request;
+const requestedShots = structuredClone(retry.deps.shots);
 retry.deps.shots[0].startFrame = 100;
 retry.deps.shots[0].endFrame = 200;
 retry.deps.shots[0].cameraKeys[0].framing.pos.x = 99;
@@ -243,7 +268,8 @@ assert.equal(duplicate, undefined);
 retry.deps.encodeGate.resolve();
 await bounded(retried);
 assert.equal(retry.status.phase, "completed");
-assert.deepEqual(retry.captures[0], { camera: [1, 2, 4], fov: 35, scale: [0.01, 0.01, 0.01], placement: [2, 0, 3], bone: [1, 2, 3] });
+// the kernel draws the retry from the request's document, not from the shots edited since
+assert.deepEqual(retry.captures[0], { kernel: true, frame: 0, document: { shots: requestedShots } });
 assert.deepEqual(editor(retry), edited, "retry restores current editor, not the request snapshot");
 assert.equal(retry.deps.shotWrites, 0);
 assert.equal(retry.deps.undoCount, 0);
@@ -272,7 +298,7 @@ const sized = fixture();
 await sized.api.exportShotVideo({ output: { width: 737, height: 416 } });
 assert.equal(sized.status.phase, "completed");
 assert.deepEqual([sized.encodes[0].width, sized.encodes[0].height], [736, 416], "the encoder takes the requested size, rounded to even");
-assert.deepEqual(sized.targets.map((target) => target.output), [{ width: 736, height: 416 }], "one capture target, made at the even size");
+assert.deepEqual(sized.targets, [], "no picture rig target: the kernel draws every frame");
 await sized.api.retryExport();
 assert.deepEqual([sized.encodes[1].width, sized.encodes[1].height], [736, 416], "retry keeps the requested size");
 const preset = fixture();
@@ -339,6 +365,7 @@ assert.equal(pack.downloads.filter((name) => name === firstPack).length, 1);
 assert.equal(pack.downloads.length, 2);
 assertPaired(pack, 2);
 assert.equal(pack.legacy.includes("export:video_succeeded"), false, "pack clip has no nested legacy video success");
+assert.ok(pack.captures.some((c) => c.still && c.view === "shot") && pack.captures.every((c) => c.kernel), "the pack's end frames are the kernel's stills through their shot");
 console.log("PASS partial all-shot handoff retries only remaining packs without nested attempts/downloads");
 
 const archiveCancel = fixture();

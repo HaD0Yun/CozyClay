@@ -1,8 +1,11 @@
-// Motion and IK commands share one per-character authored-intent owner.
+// Motion and IK commands share one per-character authored-intent owner. The pose and IK commands (ik.applyPose,
+// motion.rangePin.*, the IK key commands, ik.moveKey) check their arguments here and edit on the page's scene kernel
+// (ports.poseBus: src/kernel/pose-bus.js).
 import { STUDIO_IK_CHAIN_TRACKS, studioActionDeclaration } from "../studio-actions.js";
 import { fail, characterOf, checkPoseBones } from "./shared.js";
 import { elementSetSchema, registerElementSet } from './elements.js';
-import { registerTiming, timingDeclarations } from './motion-timing.js';
+import { runTiming, timingDeclarations } from '../kernel/cast-kernel.js';
+import { shotsFollowingTake } from '../timeline-extent.js';
 import './elements/motion.js';
 import './elements/character.js';
 const id = { type: 'string', minLength: 1 }, frame = { type: 'integer', minimum: 0 };
@@ -44,21 +47,32 @@ export function register(registry, ports) {
 		if (args.frame >= ports.state().frameCount) fail('INVALID_RANGE', 'IK frame is outside the timeline.');
 		checkPoseBones(args.pose.bones);
 		for (const angles of Object.values(args.pose.bones)) if (!Array.isArray(angles) || angles.length !== 3 || !angles.every(Number.isFinite)) fail('INVALID_ARGUMENT', 'Pose bones require three finite rotation angles.');
-		owner().keyPose(args.characterId, args.frame, args.pose);
+		ports.poseBus(declaration.id, args);
 		return { affectedIds: [args.characterId], summary: declaration.label };
 	} });
 	for (const declaration of rangePins) registry.register({ ...declaration, available: mounted, run(args) {
 		characterOf(ports, args.characterId);
-		const output = declaration.id === 'motion.rangePin.apply'
-			? owner().bakeRangePin(args.characterId, args.pin, args.replaceExisting)
-			: owner().removePin(args.characterId, args.pinId);
+		const output = ports.poseBus(declaration.id, args);
 		return { affectedIds: [args.characterId], summary: declaration.label, ...(output ? { output } : {}) };
 	} });
 	registerElementSet({ register(entry) { registry.register({ ...entry, available: mounted, run(args) {
 		for (const op of args.ops ?? [args]) take(op.id);
 		return entry.run(args);
 	} }); } }, ports, edits[0]);
-	registerTiming(registry, ports, mounted);
+	// Timing edits on an installed take (cut, segment speed, remove, trim, reset): the edit rides the take descriptor and
+	// IK keys pinned to timeline frames move with it, made by the kernel (cast-kernel.js runTiming)
+	for (const declaration of timingDeclarations) registry.register({ ...declaration, available: mounted, run(args) {
+		characterOf(ports, args.characterId);
+		const row = owner().layer(args.characterId), full = owner().fullMotionFor(args.characterId);
+		const answer = runTiming(declaration.id, args, row.take, row.ikKeys, full ? full.frames : null);
+		if (answer.refused) fail(answer.refused.code, answer.refused.message);
+		if (answer.write) {
+			owner().writeLayer(args.characterId, answer.write);
+			// a shot that ended with the take ends with it again, so the timeline length follows the take both ways
+			ports.storeDomain('cast')?.syncTimeline?.(shots => shotsFollowingTake(shots, answer.follow.oldEnd, answer.follow.newEnd));
+		}
+		return answer.receipt;
+	} });
 	for (const [index, declaration] of [...legacyIk, ...ik].entries()) registry.register({ ...declaration,
 		available: state => state.characters.length > 0 || 'There are no characters in this scene.', run(args) {
 			const character = characterOf(ports, args.characterId), kind = index % 3;
@@ -73,15 +87,14 @@ export function register(registry, ports) {
 					for (const field of ['q', 'baseQ', 'chainP']) if (key[field] && key[field].length !== bones) fail('INVALID_ARGUMENT', `tracks.${track}.${field} needs ${bones} entries.`);
 					if ([...(key.q ?? []), ...(key.baseQ ?? [])].some(q => Math.hypot(q.x, q.y, q.z, q.w) < 1e-6)) fail('INVALID_ARGUMENT', `tracks.${track} has a zero-length quaternion.`);
 				}
-				ports.setCharacterIkKey(args.characterId, frame, tracks);
-			} else if (kind === 1) ports.removeCharacterIkKey(args.characterId, args.frame);
-			else ports.clearCharacterIkKeys(args.characterId);
+			}
+			ports.poseBus(declaration.id, args);
 			return { affectedIds: [character.id], summary: declaration.label };
 		} });
 	registry.register({ ...moveIk, available: mounted, run({ characterId, from, to }) {
 		characterOf(ports, characterId);
 		if (to >= ports.state().frameCount) fail('INVALID_RANGE', 'IK frame is outside the timeline.');
-		owner().moveKey(characterId, from, to);
+		ports.poseBus(moveIk.id, { characterId, from, to });
 		return { affectedIds: [characterId], summary: moveIk.label };
 	} });
 	registry.register({ ...clear, available: () => Boolean(ports.storeDomain?.('motion')) || typeof ports.clearMotionNative === 'function' || 'The motion owner is not mounted.',

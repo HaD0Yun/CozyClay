@@ -6,7 +6,9 @@
     "dev": "node tools/dev-full.mjs --host 127.0.0.1 --port 5180",
     "dev:ui": "vite",
     "build": "vite build && node tools/prune-dist.mjs && node tools/sitemap.mjs && node tools/github-stars.mjs",
-    "build:pose-wasm": "cargo build --release --manifest-path native/pose-rs/Cargo.toml --target wasm32-unknown-unknown && cp native/pose-rs/target/wasm32-unknown-unknown/release/pose_rs.wasm src/motion3/compiler/pose-rs.wasm",
+    "build:app": "npm run build && npm run build:kernel && cargo build --release --locked --manifest-path native/app/Cargo.toml --bin cozyclay-app && node tools/app/bundle.mjs",
+    "build:kernel": "cargo build --release --locked --manifest-path native/kernel/Cargo.toml -p cc-cli",
+    "build:kernel-wasm": "node tools/build-kernel-wasm.mjs",
     "lint": "node tools/check-knip.mjs && node tools/check-loc.mjs && node tools/check-eslint.mjs",
     "lint:update": "node tools/check-knip.mjs --update && node tools/check-loc.mjs --update && node tools/check-eslint.mjs --update",
     "test": "npm run build && node tools/run-tests.mjs",
@@ -43,12 +45,10 @@
     "qa:browser": "node tools/qa-browser.mjs --",
     "tutorial:record": "node tools/tutorial/launch.mjs",
     "test:shot-authoring": "node test/verify-shot-authoring.mjs",
-    "test:camera-follow": "node test/verify-camera-follow.mjs",
     "test:sample-at": "node test/verify-sample-at.mjs",
     "test:offscreen-export": "node test/verify-offscreen-export.mjs",
     "test:offscreen-export-browser": "node tools/qa-browser.mjs -- node test/verify-offscreen-export-browser.mjs",
     "test:otio": "node test/verify-otio.mjs",
-    "test:usd-camera": "node test/verify-usd-camera.mjs",
     "test:camera-rail-browser": "node tools/qa-browser.mjs -- node test/verify-camera-rail-browser.mjs",
     "test:blocking-depth": "node test/verify-blocking-depth.mjs",
     "test:pwa": "node test/verify-pwa.mjs",
@@ -71,15 +71,12 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@react-three/drei": "^10.7.7",
-    "@react-three/fiber": "^9.7.0",
     "@vitejs/plugin-react": "^6.0.5",
     "eslint": "^10.12.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.13.0",
     "jpeg-js": "0.4.4",
     "knip": "^6.41.0",
-    "mediabunny": "^1.55.2",
     "onnxruntime-web": "1.30.0",
     "posthog-js": "^1.418.12",
     "react": "^19.2.8",
@@ -87,10 +84,6 @@
     "react-hot-toast": "^2.6.0",
     "react-icons": "^5.7.0",
     "reactflow": "^11.11.4",
-    "three": "^0.187.0",
-    "three-bvh-csg": "^0.0.18",
-    "three-mesh-bvh": "^0.9.16",
-    "three-stdlib": "^2.36.1",
     "vite": "^8.2.0"
   },
   "bin": {
@@ -102,15 +95,13 @@
     "dist",
     "!dist/media/*.mp4",
     "src",
-    "!src/lowvis/engine-m3",
-    "!src/lowvis/engine-simple/demos",
-    "!src/lowvis/kick-cc-free.js",
     "!src/lowvis/viewer/main.js",
     "tools",
     "!tools/qa-*.mjs",
     "!tools/lowvis",
     "mcp/server.mjs",
     "mcp/tool-handlers.mjs",
+    "mcp/kernel-tools.mjs",
     "mcp/live-hub.mjs",
     "mcp/mesh-file.mjs",
     "mcp/image-file.mjs",
@@ -132,14 +123,6 @@
     "./src/*": "./src/*",
     "./mcp/*": "./mcp/*"
   },
-  "peerDependencies": {
-    "three": ">=0.180"
-  },
-  "peerDependenciesMeta": {
-    "three": {
-      "optional": true
-    }
-  },
   "engines": {
     "node": ">=22.19.0"
   },
@@ -148,8 +131,6 @@
     "previs",
     "animation",
     "blocking",
-    "threejs",
-    "react-three-fiber",
     "webgl",
     "motion",
     "storyboard",

@@ -8,7 +8,7 @@ import { AppContext } from "../app-context.js";
 import { trackFeature } from "../analytics.js";
 import { ko } from "../locale.js";
 import { sampleMotionSpec } from "../motion/sample-motions.js";
-import { skeletonFor } from "../motion3/rigs/index.js";
+import { skeletonFor } from "../kernel/rig-kernel.js";
 import { useStudioShell } from "../shell/studio-shell-context.js";
 import { demoChair, demoSitSpec, demoStreet } from "./agent-demo-set.js";
 

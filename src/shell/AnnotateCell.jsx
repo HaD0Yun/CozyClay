@@ -1,5 +1,5 @@
 // The rail's Annotate cell: no selection needed. It arms the pen for marking
-// any part of the stage for the agent (context-chip-tools.jsx): a click marks
+// any part of the stage for the agent (kernel/annotate-pen.js): a click marks
 // a point, a loop rings what is inside it, a stroke runs along a body, an
 // object or the floor. Esc or the cell again leaves it. The N key
 // pins a timeline note at the playhead. The cell also hands the stage the

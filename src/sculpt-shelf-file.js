@@ -9,7 +9,7 @@
 // the SHA-256 of the normalized recipe, so saving the same sculpt twice keeps
 // one card (the later name and thumbnail win). The store is origin-wide, so a
 // card shows in every project; it is never part of a project export.
-import { normalizeSculptRecipe } from "./sculpt-recipe.js";
+import { normalizeSculptRecipe } from "./kernel/sculpt-kernel.js";
 
 const SCULPT_CARD_FORMAT = "cozysculpt";
 const SCULPT_CARD_VERSION = 1;

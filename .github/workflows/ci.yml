@@ -165,6 +165,11 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
+    env:
+      COZYCLAY_TEST_SOFTWARE_ADAPTER: "1"
+      COZYCLAY_KERNEL_TEST: required
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "8"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -178,7 +183,7 @@ jobs:
       - run: npm --prefix mcp ci
       # H3 preservation tests decode real frames with ffmpeg/ffprobe, matching
       # the fail-closed runtime check used by the Comfy adapter.
-      - name: Install media inspection tools
+      - name: Install media tools and a software Vulkan driver
         # The runner image ships a Google Chrome apt source whose index
         # intermittently fails its hash check; ffmpeg comes from Ubuntu, so
         # that source is dropped before the update instead of failing the job.
@@ -189,15 +194,16 @@ jobs:
           # (8 min on one shard in run 37955319380). Bound the download; on a
           # stall drop that mirror and fetch from the main archive, then
           # install from the local package cache.
-          if ! sudo timeout 120 apt-get install -y --no-install-recommends --download-only ffmpeg; then
-            echo "::warning title=apt mirror stalled::ffmpeg download exceeded 120 s; retrying without the Azure mirror"
+          packages=(ffmpeg libvulkan1 mesa-vulkan-drivers)
+          if ! sudo timeout 120 apt-get install -y --no-install-recommends --download-only "${packages[@]}"; then
+            echo "::warning title=apt mirror stalled::package download exceeded 120 s; retrying without the Azure mirror"
             if [ -f /etc/apt/apt-mirrors.txt ]; then
               sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
             fi
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends --download-only ffmpeg
+            sudo apt-get install -y --no-install-recommends --download-only "${packages[@]}"
           fi
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          sudo apt-get install -y --no-install-recommends "${packages[@]}"
       - run: npm run build
       # The `changes` job's selection. It always uploads one (mode full included), so a
       # failed download fails this shard rather than letting one runner run everything

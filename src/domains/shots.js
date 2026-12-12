@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { aimAt } from '../controls.jsx';
+import { aimAt, shotAtFrame } from '../kernel/camera-kernel.js';
 import { PRESETS, DEFAULT_DURATION_S, TIMELINE_FPS } from '../app-stage.jsx';
 import { usePlaybackFrameState } from '../motion/playback-frame-store.js';
 import { CAMERA_MOVES, focalMmToFov, fovToFocalMm } from '../shot.js';
@@ -10,12 +10,11 @@ import { frameDraft } from '../studio-agent-commands.js';
 import { StudioProtocolError } from '../studio-agent-protocol.js'; import { settleUiRefusal } from './ui-refusal.js';
 import { createShotAuthoringDocument, readShotAuthoring, readShotAuthoringDocument, SHOT_AUTHORING_KEY,
   SHOT_AUTHORING_LEGACY_KEYS, SHOT_AUTHORING_QUARANTINE_KEY } from '../shot-authoring.js';
-import { shotIndexAtFrame } from '../cuts.js'; import { shotWithLens } from '../shot-lens.js'; import { useShotHandFraming } from '../shot-hand-framing.js';
+import { placeShotCamera, shotIndexAtFrame, shotWithLens } from '../kernel/bind/camera.js'; import { useShotHandFraming } from '../shot-hand-framing.js';
 import { subjectsCenter } from '../shot-subjects.js';
 import { createCameraBlock, updateCameraBlock } from '../camera-block.js';
-import { followFramingFromCamera, craneHeightAt, buildRail, simplifyStroke } from '../camera-follow.js';
-import { defaultRailRange, clampRailRange, resolveRailSchedule, activeAt } from '../camera-rail-schedule.js';
-import { railHandTurn, railTurnAt } from '../camera-rail-head.js';
+import { followFramingFromCamera, craneHeightAt, buildRail, simplifyStroke } from '../kernel/page-math.js';
+import { defaultRailRange, clampRailRange, resolveRailSchedule, activeAt, railHandTurn, railTurnAt } from '../kernel/page-camera.js';
 import { timelineSpan, timelineContentExtent } from '../timeline-extent.js';
 import { trackFeature } from '../analytics.js';
 import { ko } from '../locale.js';
@@ -55,11 +54,7 @@ function createShotsDomain(appContext, initial = {}) {
     const angles = aimAt(camera.position, camera.lookAt), shared = appContext.shared;
     Object.assign(shared.look.current, { yaw: angles.yaw, pitch: angles.pitch, roll: 0 });
     shared.shotCameraPosRef.current = { ...camera.position };
-    const mounted = shared.shotCamRef.current;
-    if (mounted) {
-      mounted.position.copy(camera.position); mounted.rotation.order = 'YXZ';
-      mounted.rotation.set(angles.pitch, angles.yaw, 0); mounted.fov = fovDeg; mounted.updateProjectionMatrix();
-    }
+    placeShotCamera({ position: camera.position, pitch: angles.pitch, yaw: angles.yaw, roll: 0, fov: fovDeg });
     shared.manualCameraOverrideRef.current = manual;
     shared.setCameraPos(camera.position);
     appContext.patchLive({ camera: camera.position, studioCamera: camera });
@@ -97,8 +92,8 @@ function createShotsDomain(appContext, initial = {}) {
     if (fovDeg < 14 || fovDeg > 90) throw new StudioProtocolError('INVALID_ARGUMENT', 'focalMm is outside the editor lens range');
     return { camera, manual, fovDeg };
   }
-  function commitDraft(draft) {
-    writeState(before => ({ ...before, shots: draft.shotDocument.shots, ...cameraPatch(draft.camera, draft.manual) }));
+  function commitDraft(draft, live = true) {
+    writeState(before => ({ ...before, shots: draft.shotDocument.shots, ...(live ? cameraPatch(draft.camera, draft.manual) : {}) }));
   }
   function setPresetMetadata(cameraPresetId) {
     const stage = appContext.storeDomain('stage');
@@ -113,7 +108,8 @@ function createShotsDomain(appContext, initial = {}) {
     const plan = frameDraft({ name: 'frame_shot', args: preset?.args ?? args }, { ...raw, camera: raw.camera ?? state().camera,
       frame: raw.view.frame, shotDocument: { shots: read() } }, { bounds: appContext.ports.bounds }); if (dry) return plan;
     if (preset?.namedSubjectIds?.length) plan.draft.shotDocument.shots = plan.draft.shotDocument.shots.map(shot => shot.id === plan.details.shotId ? { ...shot, subjectIds: [...preset.namedSubjectIds] } : shot);
-    commitDraft(plan.draft);
+    // An edit in another cut changes its keys without replacing the camera under the playhead.
+    commitDraft(plan.draft, shotAtFrame(plan.draft.shotDocument.shots, raw.view.frame)?.id === plan.details.shotId);
     return { ...plan, affectedIds: [...plan.affectedIds, ...setPresetMetadata(cameraPresetId)] };
   }
   // What a rail shot shows at frame ({ camera, head }) where the rail owns that frame's angle, else null
@@ -139,7 +135,7 @@ function createShotsDomain(appContext, initial = {}) {
       const shots = before.shots.map(shot => {
         if (shot.id !== shotId) return shot;
         // Where the rail owns the frame, a hand turn is the head's angle and leaves the follow settings, and so
-        // the dolly, as they were (camera-rail-head.js railHandTurn); a hand move sets the follow framing below,
+        // the dolly, as they were (kernel/page-camera.js railHandTurn); a hand move sets the follow framing below,
         // as it always has. `left` is where the last hand move left the camera, and how it looked.
         const shown = railShown(shot, raw.view.frame), last = before.manual && before.camera;
         const left = last ? { position: last.position, ...aimAt(last.position, last.lookAt) } : null;

@@ -1,0 +1,31 @@
+[package]
+name = "cc-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "cc_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cozykernel"
+path = "src/main.rs"
+
+[features]
+# Opt in only for headless integration tests on runners without a GPU.
+test-software-adapter = []
+
+[dependencies]
+cc-doc = { workspace = true }
+cc-kernel = { workspace = true }
+# the Studio's pictures: the document through cc-view's draw list (cc-viewport), drawn by cc-gpu (PORT-BIND.md)
+cc-gpu = { workspace = true }
+cc-viewport = { workspace = true }
+wgpu = { workspace = true }
+
+# measure tools (examples): the rows the kernel tells beside the draw list the pictures draw
+[dev-dependencies]
+cc-measure = { workspace = true }
+cc-view = { workspace = true }

@@ -5,7 +5,6 @@
 // turn's own model). In a plain turn the motion is written while the agent goes on, and its
 // result reaches the agent before the turn can end (createMotionDoor background). A motion of a plain turn outlives a
 // stopped or failed turn (motion-job.mjs): the next turn of the conversation collects it and installs it then.
-import { motionEngine } from "./motion-engine.mjs";
 import { writerRoute } from "./motion-writer.mjs";
 import { runMotion } from "./motion-run.mjs";
 import { refitMotion } from "./motion-refit.mjs";
@@ -18,8 +17,8 @@ const DESCRIPTION = "Makes the body motion of rig characters. The user's message
 // A call without request (motion-refit.mjs); said last, after what a call with a request answers in this turn (STARTED)
 const REFIT = " Called without request, it writes nothing and uses no model: each motion that plays is compiled again from its kept scene and spec for the scale and tint its characters have now (after you or the user changed one) and installed; refit names each with the engine's rows new or worse than at the old size, both compiled now (empty: none), kept the motions no size change touched, skipped those it did not take over, each with why (a scene that changed otherwise needs the writer), keptNone the takes that keep no spec, undo the receipt ids of its edits, as above.";
 // A plain turn's motion runs while the agent works (createMotionDoor background): the facts the agent reads of it.
-const STARTED = " In this turn a call with a request answers started once it has read the scene, with held: the character and object ids it is written against; the motion is then written and installed while you go on (minutes). Its result is what it answers otherwise: the report and its Missing line, frames, the characters and objects, used, contacts, gaps, motionFit, propsSet, and facts of its last compile: each id's actions with frames, each body's hips and facing at those frames, the rows its writer was told. When the motion writer's first scene is placed or compiled, its props that the scene lacks are stand-ins in the scene: a draft, which the writer is not told of. The first motion_result called before the install answers that draft as soon as it is made (draft: true, standIns, used and contacts of that compile, and a note on what the install does with the stand-ins); a later motion_result answers the installed result, waiting only for what is left of the motion. While it is written, another tool's answer carries motion: its state when that changed and, once, its latest compile's facts; the result's factsSince names that compile and the facts that differ since (same: none). Until the motion is installed, a call that changes an id of held is undone and refused. Any other call goes through, on the draft's stand-ins too; the result's motionFit names an object changed or added meanwhile that differs from the box the motion used or stands on floor the feet use, and propsSet what the install changed since the draft, per object. A motion that is not installed after the draft removes the stand-ins not changed since it, and its error or notInstalled says what it removed and what it left. The turn does not end before the result has reached you: if you end first, it comes to you as a message.";
-const RESULT_DESCRIPTION = "Answers the result of the motion that motion started in this turn or an earlier turn of this conversation (the report and its Missing line, frames, the characters and objects, used), waiting for what is left of it; a motion of an earlier turn is installed then, as motion says. Before the install, its first call answers the draft once the motion writer's first compile has made one (draft: true); the next call waits for the install. A motion that failed answers its error. install: true installs the compiled motion that the last answer's notInstalled kept out or whose install the Studio refused. stop: true stops the writer and answers what it has, not installed; only when the user asks to stop the motion.";
+const STARTED = " In this turn a call with a request answers started once it has read the scene, with held: the character and object ids it is written against; the motion is then written and installed while you go on (minutes). Its result is what it answers otherwise: the report and its Missing line, frames, the characters and objects, used, contacts, gaps, motionFit, propsSet, and facts of its last compile: each id's actions with frames, each body's hips and facing at those frames, the rows its writer was told. When the motion writer's first scene is placed or compiled, its props that the scene lacks are stand-ins in the scene: a draft, which the writer is not told of. Call motion_result for the result. Only a draft with new stand-ins can arrive early (draft: true, standIns, used and contacts). Dress them while the writer works, then call motion_result for the install. While it is written, another tool's answer carries motion: its state when that changed and, once, its latest compile's facts; the result's factsSince names that compile and the facts that differ since (same: none). Until the motion is installed, a call that changes an id of held is undone and refused. Any other call goes through, on the draft's stand-ins too; the result's motionFit names an object changed or added meanwhile that differs from the box the motion used or stands on floor the feet use, and propsSet what the install changed since the draft, per object. A motion that is not installed after the draft removes the stand-ins not changed since it, and its error or notInstalled says what it removed and what it left. The turn does not end before the result has reached you: if you end first, it comes to you as a message.";
+const RESULT_DESCRIPTION = "Answers the result of the motion that motion started in this turn or an earlier turn of this conversation (the report and its Missing line, frames, the characters and objects, used), waiting for what is left of it; a motion of an earlier turn is installed then, as motion says. Only a draft with new stand-ins can return early (draft: true). In that case call again for the install. A motion that failed answers its error. install: true installs the compiled motion that the last answer's notInstalled kept out or whose install the Studio refused. stop: true stops the writer and answers what it has, not installed; only when the user asks to stop the motion.";
 // labelled as the editor's own message (session-store.mjs OBSERVATION_LABEL): a restored transcript does not show it as the user's words
 const ENDED = "Studio motion observation: the motion started in this turn has ended. Its result, as motion_result answers it:";
 const ENDED_LATER = ENDED.replace("the motion started in this turn", "the motion an earlier turn started"); // one this turn took over
@@ -57,7 +56,7 @@ const touched = result => [...(Array.isArray(result?.affectedIds) ? result.affec
  * the scene it read, onScene) is rolled back and refused. changed(): the ids the calls that went through changed
  * meanwhile (motion-run.mjs checks them after the install). sceneOf(): the scene the turn's tools act on; the install is refused once it is another than at the start.
  * drafting(steps) and onDraft(answer, watch) go to the run only then (motion-draft.mjs): the draft's steps hold the scene like
- * the install, and the first motion_result before the install answers the draft once it is made; onDraft without an
+ * the install, and motion_result yields early only when the draft has editable stand-ins. onDraft without an
  * answer hands over the watch of stand-ins made ahead of the draft, of which the agent is not told.
  * key and jobs (a Map): the conversation and where its motion is kept between turns (motion-job.mjs). With them a
  * stopped or failed turn does not stop the motion: it goes on without a turn, installs nothing until a later door's
@@ -115,7 +114,6 @@ export function createMotionDoor({ run, mark, rollback, images = () => [], backg
 		const current = createJob({ seat, scene: sceneOf(), row: { toolCallId, emit }, turn });
 		let read;
 		const scene = new Promise(resolve => { read = resolve; });
-		current.draft = new Promise(resolve => { current.onDraft = resolve; });
 		// the draft's editor steps (and their removal when the motion fails) hold the scene like the install, under their own
 		// mark; with no turn holding the motion they are not made
 		const drafting = steps => {
@@ -133,7 +131,7 @@ export function createMotionDoor({ run, mark, rollback, images = () => [], backg
 		const onScene = (ids, { notGiven } = {}) => { current.held = new Set([...Object.values(ids?.characters ?? {}), ...Object.values(ids?.props ?? {}).map(prop => prop?.id)]); current.notGiven = notGiven; read(); };
 		const writerSignal = jobs && key != null ? current.stop.signal : signal ? AbortSignal.any([signal, current.stop.signal]) : current.stop.signal;
 		const shown = progress(() => current.row);
-		current.result = run({ request: args.request, images: args.images ? images() : [], signal: writerSignal, seat: () => current.seat ?? current.last, onBodies: shown.onBodies, onCompile: shown.onCompile, onScene, changed: () => [...current.changed], exclusive, drafting, onDraft: (answer, watch) => { current.watch = watch; if (answer?.update && current.drafted) { if (current.told) current.update = answer; else current.latest = answer; } else if (answer) { current.drafted = true; current.onDraft(answer); } }, onFacts: latest => { current.facts = latest; } });
+		current.result = run({ request: args.request, images: args.images ? images() : [], signal: writerSignal, seat: () => current.seat ?? current.last, onBodies: shown.onBodies, onCompile: shown.onCompile, onScene, changed: () => [...current.changed], exclusive, drafting, onDraft: current.onDraft, onFacts: latest => { current.facts = latest; } });
 		current.result.catch(() => {}).finally(() => { current.installed = true; current.settled = true; read(); ended?.(); }); // ended: motion-events.mjs
 		job = current;
 		if (jobs && key != null) jobs.set(key, current);
@@ -209,10 +207,10 @@ export function createMotionDoor({ run, mark, rollback, images = () => [], backg
 			}
 			if (args.stop && !current.settled) current.stop.abort();
 			current.row = { toolCallId, emit }; // the writer's compiles show on this call's row while it waits
-			// the first call while the writer works answers the draft once it is made; the result when the writer ends first
-			if (!args.stop && !current.told && !current.settled) {
-				const draft = await Promise.race([current.draft, current.result.then(() => null, () => null)]);
-				if (draft && !current.settled && !current.told) { current.told = true; current.said = stateOf(current); return { ...draft, ...current.latest, ...factsAnswer(current, null, true) }; } // latest: an update made before the draft was answered (motion-draft.mjs follow)
+			const draft = !args.stop && await current.takeDraft();
+			if (draft) {
+				current.said = stateOf(current);
+				return { ...draft, ...factsAnswer(current, null, true) };
 			}
 			return collect(current);
 		},
@@ -276,7 +274,8 @@ export async function turnMotionDoor({ value, env = process.env, models = null, 
 	if (value.attachments?.length) pictures.set(key, picturesOf(value.attachments));
 	else if (!value.task && !value.hidden) pictures.delete(key);
 	if (!value.task && !value.hidden) cutWith(jobs, turns, key, value);
-	if (value.main || motionEngine(env) !== "lowvis") return null;
+	// a box project (src/scene-form.js) has no body motion
+	if (value.main || value.context?.scene?.form === "box") return null;
 	const writer = await writerRoute({ env, models, picked: value.model, conversation: key });
 	if (!writer) return null;
 	// events, tell: the motion's end and the user's steers (motion-events.mjs)

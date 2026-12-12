@@ -19,8 +19,8 @@ function probeMcpRuntime(runtime = MCP_RUNTIME) {
 	const server = join(runtime, "mcp", "server.mjs");
 	if (!existsSync(server)) throw new Error("MCP server is missing");
 	
-	const runtimeRequire = createRequire(join(runtime, "package.json"));
-	for (const dependency of ["@modelcontextprotocol/sdk/server/mcp.js", "jpeg-js", "three", "ws", "zod"]) runtimeRequire.resolve(dependency);
+	const runtimeRequire = createRequire(server);
+	for (const dependency of ["@modelcontextprotocol/sdk/server/mcp.js", "jpeg-js", "ws", "zod"]) runtimeRequire.resolve(dependency);
 	return server;
 }
 
@@ -95,6 +95,14 @@ function installMcpRuntime() {
  * `INCOMPLETE_RUNTIME`) and whose `lines` are the launcher's diagnostics; the
  * Studio hub loader reports them and keeps serving, `cclay mcp` exits. */
 export async function ensureMcpRuntime() {
+	// A CLI started alongside the app (e.g. live save) does not inherit
+	// COZYCLAY_DESKTOP from the window. Use the bundle's locked dependencies
+	// for both processes, even with an empty cache and no npm on PATH.
+	const installed = process.env.COZYCLAY_DESKTOP === "1" || !existsSync(join(PKG_ROOT, ".git"));
+	if (installed && existsSync(join(PKG_ROOT, "mcp", "node_modules"))) {
+		probeMcpRuntime(PKG_ROOT);
+		return PKG_ROOT;
+	}
 	if (!existsSync(join(PKG_ROOT, "mcp", "server.mjs")) || !existsSync(join(MCP_RUNTIME_SOURCE, "package-lock.json"))) {
 		throw Object.assign(new Error("this build does not include the MCP server runtime."), { code: "MISSING_RUNTIME" });
 	}

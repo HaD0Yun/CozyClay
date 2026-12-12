@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { StudioProtocolError } from "../studio-agent-protocol.js"; import { markFreshProject } from "../starter-figure.js";
+import { StudioProtocolError } from "../studio-agent-protocol.js"; import { markFreshProject } from "../starter-figure.js"; import { normalizeSceneForm } from "../scene-form.js";
 import { createDocumentStore } from "../document-store.js";
 import { useChangedState, useDocumentDomain } from "../store/use-document-store.js";
 import {
@@ -51,18 +51,18 @@ import { ko } from "../locale.js"; import { checkAfterWrite } from "./save-deadl
 import { track, bucketCount, bucketProjectAge } from "../analytics.js"; import { noteAutosave, noteSaveFailed, noteSceneLoaded } from "./project-telemetry.js";
 import { DEFAULT_WORKSPACE_LAYOUT, DEFAULT_DURATION_S, TIMELINE_FPS } from "../app-stage.jsx";
 import { readShotAuthoringDocument } from "../shot-authoring.js";
-import { initialShots } from "../cuts.js";
-import { createIkState } from "../motion/ik.js"; import { attachProjectBaseline } from "./project-baseline.js";
+import { initialShots } from "../kernel/camera-kernel.js";
+import { emptyIkState } from "../kernel/motion-kernel.js"; import { attachProjectBaseline } from "./project-baseline.js";
 
 // The scene list and project identity share one history. Dirty is derived from
 // the saved checkpoint, not an authored edit, and has its own non-history slice.
-// castStyle is project identity too: it is set only by a
+// castStyle and form (src/scene-form.js) are project identity too: they are set only by a
 // document boundary (blank creation, starter/file open, session restore),
 // never by an edit.
-function createScenesDomain(appContext, initial, name, castStyle = DEFAULT_CAST_STYLE) {
+function createScenesDomain(appContext, initial, name, castStyle = DEFAULT_CAST_STYLE, form = undefined) {
 	const ordered = rows => rows.map((scene, order) => ({ ...scene, order }));
-	const project = (fields, style) => ({ ...fields, castStyle: normalizeCastStyle(style) });
-	let native = createDocumentStore({ owned: { scenes: ordered(initial.scenes), project: project({ name, activeSceneId: initial.activeSceneId }, castStyle) } });
+	const project = (fields, style, sceneForm) => ({ ...fields, castStyle: normalizeCastStyle(style), form: normalizeSceneForm(sceneForm) });
+	let native = createDocumentStore({ owned: { scenes: ordered(initial.scenes), project: project({ name, activeSceneId: initial.activeSceneId }, castStyle, form) } });
 	const listeners = new Set();
 	const notify = () => { for (const listener of listeners) listener(); };
 	let release = native.subscribe(notify);
@@ -122,9 +122,9 @@ function createScenesDomain(appContext, initial, name, castStyle = DEFAULT_CAST_
 		},
 		// Session cache/file loads are explicit non-authored boundaries. They
 		// retire scene history, just as opening a scene retired native history.
-		replaceDocument(scenes, activeSceneId, name = metadata().name, castStyle = metadata().castStyle) {
+		replaceDocument(scenes, activeSceneId, name = metadata().name, castStyle = metadata().castStyle, form = metadata().form) {
 			release(); native.dispose();
-			native = createDocumentStore({ owned: { scenes: ordered(scenes), project: project({ name, activeSceneId }, castStyle) } });
+			native = createDocumentStore({ owned: { scenes: ordered(scenes), project: project({ name, activeSceneId }, castStyle, form) } });
 			release = native.subscribe(notify); notify();
 		},
 		setDirty(value) {
@@ -143,10 +143,10 @@ export function useScenes(appContext) {
 	const [domain] = useState(() => {
 		if (appContext.storeDomain("scenes")) return appContext.storeDomain("scenes");
 		const session = loadProjectSession();
-		return createScenesDomain(appContext, appContext.shared.startup.document, session?.name ?? null, session?.castStyle);
+		return createScenesDomain(appContext, appContext.shared.startup.document, session?.name ?? null, session?.castStyle, session?.form);
 	});
 	const scenes = useDocumentDomain(domain.documentStore, "scenes");
-	const { activeSceneId, name: projectName, castStyle } = useDocumentDomain(domain.documentStore, "project");
+	const { activeSceneId, name: projectName, castStyle, form: sceneForm } = useDocumentDomain(domain.documentStore, "project");
 	const projectDirty = useDocumentDomain(domain.dirtyStore, "projectDirty");
 	const runtimeValues = useRef(new Map()), applyingExternal = useRef(false);
 	async function runProject(id, args = {}) {
@@ -232,6 +232,7 @@ export function useScenes(appContext) {
 			workflow: loadWorkflowGraph(),
 			name,
 			castStyle: domain.metadata().castStyle,
+			form: domain.metadata().form,
 		};
 	}
 
@@ -364,9 +365,9 @@ export function useScenes(appContext) {
 		// storage reader, so the 20 fps → 24 fps clock migration is applied here
 		// too — otherwise an older .cozyclay would open a sixth too fast.
 		const doc = migrateToCurrentScenes(source);
-		const projectCastStyle = normalizeCastStyle(project.castStyle);
+		const projectCastStyle = normalizeCastStyle(project.castStyle), projectForm = normalizeSceneForm(project.form);
 		if (fromStoryboard) { appContext.shared.projectHandleRef.current = null; void clearStoredProjectHandle(); }
-		domain.replaceDocument(doc.scenes, doc.activeSceneId, project.name, projectCastStyle);
+		domain.replaceDocument(doc.scenes, doc.activeSceneId, project.name, projectCastStyle, projectForm);
 		if (project.workspaceLayout) appContext.shared.setWorkspaceLayout({ ...DEFAULT_WORKSPACE_LAYOUT, ...project.workspaceLayout });
 		const resolvedWorkflow = resolveWorkflowOutputs(normalizeWorkflowGraph(project.workflow), new Map((project.assets ?? []).map((asset) => [asset.id, asset])));
 		storeWorkflowGraph(resolvedWorkflow);
@@ -375,7 +376,7 @@ export function useScenes(appContext) {
 		domain.setBaseline(collectProjectSnapshot(project.name));
 		domain.pendingCheckpoint = { clock: appContext.undoClock, name: project.name };
 		domain.setDirty(false);
-		storeProjectSession(project.name, { castStyle: projectCastStyle });
+		storeProjectSession(project.name, { castStyle: projectCastStyle, form: projectForm });
 		setProjectStartupOpen(false);
 		setProjectManifest(resourceManifest({ scenesDocument: doc, workflow: resolvedWorkflow, assets: project.assets ?? [], workflowOutputRefs }));
 		track("project:opened", { age_bucket: bucketProjectAge(Date.now() - (project.savedAt ?? Date.now())) });
@@ -383,8 +384,8 @@ export function useScenes(appContext) {
 
 	/** Open a bundled starter scene as a fresh, saveable project. Used by the
 	 * project chooser and by `npx cozyclay --scene <id>` (`?scene=`). */
-	// A cast style chosen on the start screen overrides the starter's own.
-	async function openStarterScene(id, source = "starter", context = null, name = null, castStyle = undefined) {
+	// A cast style or form chosen on the start screen overrides the starter's own.
+	async function openStarterScene(id, source = "starter", context = null, name = null, castStyle = undefined, form = undefined) {
 		if (source === "starter" && domain.dirtyStore.read("projectDirty") && !window.confirm(ko("Discard unsaved changes and start a new project?", "저장되지 않은 변경사항을 버리고 새 프로젝트를 시작할까요?"))) return "cancelled";
 		const url = playgroundSceneUrl(`?scene=${encodeURIComponent(id)}`);
 		const project = url ? await fetchSceneProject(url) : null;
@@ -393,7 +394,7 @@ export function useScenes(appContext) {
 			return false;
 		}
 		context?.check(); appContext.shared.projectHandleRef.current = null; // before the open: a starter is no saved file
-		applyProject({ ...project, name: name?.trim() || project.name, savedAt: null, ...(castStyle ? { castStyle } : {}) }, true, source);
+		applyProject({ ...project, name: name?.trim() || project.name, savedAt: null, ...(castStyle ? { castStyle } : {}), ...(form ? { form } : {}) }, true, source);
 		return true;
 	}
 
@@ -463,9 +464,9 @@ export function useScenes(appContext) {
 		}
 	}
 
-	// The start screen's choice (cast style); a field left out is not sent, so
+	// The start screen's choices (cast style, form); a field left out is not sent, so
 	// the command's own default applies.
-	const chosen = ({ castStyle } = {}) => (castStyle === undefined ? {} : { castStyle });
+	const chosen = ({ castStyle, form } = {}) => ({ ...(castStyle === undefined ? {} : { castStyle }), ...(form === undefined ? {} : { form }) });
 
 	function requestNewProject(authorized = false, choices = {}) {
 		if (!authorized) return runProject("project.new", Object.keys(chosen(choices)).length ? chosen(choices) : undefined);
@@ -482,19 +483,19 @@ export function useScenes(appContext) {
 		}
 		if (typeof name !== "string") return requestNewProject(true, choices);
 		name = name.trim() || ko("Untitled Project", "제목 없는 프로젝트", "未命名项目");
-		const castStyle = normalizeCastStyle(choices.castStyle);
+		const castStyle = normalizeCastStyle(choices.castStyle), form = normalizeSceneForm(choices.form);
 		setProjectNameDialog(null);
 		const fresh = createSceneDocument(ko("SCENE 01", "씬 01"));
 		storeWorkflowGraph(createWorkflowGraph());
 		appContext.shared.motionFullRef.current.clear();
-		domain.replaceDocument(fresh.scenes, fresh.activeSceneId, name, castStyle);
+		domain.replaceDocument(fresh.scenes, fresh.activeSceneId, name, castStyle, form);
 		persistScenes(fresh.scenes, fresh.activeSceneId);
 		openScene(fresh.scenes[0], fresh.scenes);
 		appContext.shared.projectHandleRef.current = null;
 		clearStoredProjectHandle();
 		domain.setBaseline(collectProjectSnapshot(name));
 		domain.setDirty(false);
-		storeProjectSession(name, { castStyle });
+		storeProjectSession(name, { castStyle, form });
 		track("scene:created", { scene_source: "new_project", cast_style: castStyle }); if (choices.origin === "ui") markFreshProject(fresh.activeSceneId, castStyle); // #1431: its first scene gets a figure
 		setProjectStartupOpen(false);
 		domain.pendingCheckpoint = { clock: appContext.undoClock, name };
@@ -563,7 +564,7 @@ export function useScenes(appContext) {
 		appContext.shared.motionFullRef.current.clear();
 		
 		appContext.shared.ikStatesRef.current.clear();
-		appContext.shared.ikStateRef.current = createIkState();
+		appContext.shared.ikStateRef.current = emptyIkState();
 		appContext.shared.loadedLayerCharRef.current = stage.characters[0]?.id ?? null;
 		appContext.shared.setActiveCharacterId(stage.characters[0]?.id ?? null);
 		
@@ -734,8 +735,8 @@ export function useScenes(appContext) {
 			return value;
 		};
 		if (id === "project.browse") { setProjectStartupOpen(false); setProjectBrowserOpen(true); return; }
-		if (id === "project.new") return newProject(args.name, true, { castStyle: args.castStyle, origin: context.origin });
-		if (id === "project.openStarter") return openStarterScene(args.id, args.source, context, args.name, args.castStyle);
+		if (id === "project.new") return newProject(args.name, true, { castStyle: args.castStyle, form: args.form, origin: context.origin });
+		if (id === "project.openStarter") return openStarterScene(args.id, args.source, context, args.name, args.castStyle, args.form);
 		if (id === "project.restore") return restoreStoredProject({ handle: runtime("handleToken") }, context);
 		if (args.handleToken) return openProjectByHandle(runtime("handleToken"), context);
 		if (args.projectToken) { applyProject(runtime("projectToken"), true); return true; }
@@ -753,13 +754,13 @@ export function useScenes(appContext) {
 	domain.refreshDirty = () => refreshProjectDirty(false);
 	return {
 		...domain, applyExternalScene, loadLiveScenes, refreshProjectDirty,
-		scenes, activeSceneId, sceneSaveError, snapshotActiveScene, persistScenes, projectName, castStyle,
+		scenes, activeSceneId, sceneSaveError, snapshotActiveScene, persistScenes, projectName, castStyle, sceneForm,
 		projectDirty, projectSaveState, projectMenuOpen,
 		setProjectMenuOpen, projectBrowserOpen, setProjectBrowserOpen, projectNameDialog, setProjectNameDialog,
 		projectStartupOpen, setProjectStartupOpen, projectManifest, setProjectManifest, saveBlockedReasons,
 		setSaveBlockedReasons, workflowRevision, setWorkflowRevision, collectProjectSnapshot,
 		collectProjectSerialized, projectProblemsNotice, rehydrateProjectAssets, saveProject, applyProject,
-		openStarterScene: async (id, source = "starter", name = null, castStyle = undefined) => (await runProject("project.openStarter", { id, source, ...(name ? { name } : {}), ...(castStyle ? { castStyle } : {}) })).output?.opened === true,
+		openStarterScene: async (id, source = "starter", name = null, castStyle = undefined, form = undefined) => (await runProject("project.openStarter", { id, source, ...(name ? { name } : {}), ...(castStyle ? { castStyle } : {}), ...(form ? { form } : {}) })).output?.opened === true,
 		openProject, openProjectByHandle, requestNewProject, newProject, restoreOffer,
 		setRestoreOffer, restoreStoredProject, flushScenes, openScene, selectSceneDocument,
 		createSceneDocumentFromUi, duplicateSceneDocumentFromUi, renameSceneDocumentFromUi,

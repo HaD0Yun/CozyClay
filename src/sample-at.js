@@ -2,8 +2,8 @@
 // Renderers apply the returned state and never advance it themselves:
 // a frame is an address, so sampling the same frame twice gives equal results.
 import { createCameraBlock } from "./camera-block.js";
-import { railCameraOwner, resolveRailSchedule, isRailUsable, RAIL_OWNER_KEYS, RAIL_OWNER_RAIL, RAIL_SCHEDULE_TOO_SHORT } from "./camera-rail-schedule.js";
-import { cameraMoveAt } from "./camera-move.js";
+import { railCameraOwner, resolveRailSchedule, isRailUsable, RAIL_OWNER_KEYS, RAIL_OWNER_RAIL, RAIL_SCHEDULE_TOO_SHORT } from "./kernel/page-camera.js";
+import { cameraMoveAt } from "./kernel/camera-kernel.js";
 import { DEFAULT_SENSOR_FORMAT, SENSOR_FORMATS, fovToFocalMm } from "./shot.js";
 
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createTurnReview, reviewedStart, reviewFindings } from "../bin/agent/studio-review.mjs";
 import { placementChecks, framingChecks, sampledFramingChecks } from "../src/studio-agent-commands.js";
 import { proxyFigureBounds } from "../src/character-kind.js";
-import { PROXY_BODY_RADIUS } from "../src/proxy-figure-shape.js";
+import { BOX_DEPTH } from "../src/proxy-figure-shape.js";
 
 console.warn = () => {};
 const hubAt = revision => ({ async command(name) { return name === "inspect_studio" ? { revision: { scene: revision.at }, relations: [], characters: [{ id: "hero" }], camera: {}, entityIds: ["hero", "lamp", "cube-1"] } : null; } });
@@ -88,7 +88,7 @@ const samples = [0, 10, 20, 30, 40, 50];
 	assert.deepEqual(lines, [], "a figure out of a shot it is never in is not cut by that shot's edge");
 }
 
-// ---- defect 5: a capsule figure is its centre line plus radius ----
+// ---- defect 5: a box person is its core lines plus radius ----
 {
 	const bounds = { bounds: ({ entity }) => (entity.model === "proxy-figure" ? proxyFigureBounds(entity) : null) };
 	const pair = d => ({ frame: 0, floorY: 0, objects: [], characters: [capsule("a", 0), capsule("b", d)] });
@@ -107,8 +107,8 @@ const samples = [0, 10, 20, 30, 40, 50];
 	const coreOnly = { bounds: ({ entity }) => { const { radii: _, ...rest } = proxyFigureBounds(entity); return rest; } };
 	let edge = 0;
 	while (!framingChecks(["fig"], at(edge), coreOnly).clipped) edge += 0.01;
-	assert.equal(framingChecks(["fig"], at(edge - PROXY_BODY_RADIUS / 2), bounds).clipped, true, "half the body width past the edge is cut");
-	assert.equal(framingChecks(["fig"], at(edge - PROXY_BODY_RADIUS / 2), coreOnly).clipped, false, "the centre line alone missed it");
+	assert.equal(framingChecks(["fig"], at(edge - BOX_DEPTH / 4), bounds).clipped, true, "half the body width past the edge is cut");
+	assert.equal(framingChecks(["fig"], at(edge - BOX_DEPTH / 4), coreOnly).clipped, false, "the centre line alone missed it");
 	assert.equal(framingChecks(["fig"], at(0), bounds).clipped, false, "a capsule in the middle of the picture is not cut");
 }
 console.log("PASS review repair");

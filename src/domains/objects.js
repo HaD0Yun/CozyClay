@@ -1,48 +1,15 @@
-import { createObjectPath } from "../object-path.js";
+import { createObjectPath } from "../kernel/page-math.js";
 import { useState, useRef } from "react";
 import { createDocumentStore } from "../document-store.js";
 import { useDocumentDomain } from "../store/use-document-store.js";
 import { arrangement } from "../studio-agent-commands.js"; import { refuseRigOnly } from "../character-kind.js";
 import { noteObjectCreated, noteObjectDeleted } from "../studio-telemetry.js";
-import {
-	readStoredObjectColors,
-	rememberObjectColor,
-	writeStoredObjectColors,
-	sceneObjectIdFromHierarchy,
-	updateSceneObject,
-	removeSceneObject,
-	dropToSurfacePatch,
-	placementInFront,
-	createSceneObject,
-	createCutoutObject,
-	CUTOUT_DEFAULT_HEIGHT,
-	createMeshObject,
-	CUTOUT_KIND,
-	duplicateCutoutOptions,
-	MESH_KIND,
-	duplicateMeshOptions,
-	createSculptObject,
-	duplicateSculptOptions,
-	SCULPT_KIND,
-	objectSize,
-	setSceneObjectAttach,
-	setSceneObjectParent,
-	rigidMotionBetween,
-	carryPointByMotion,
-	tidyAngle, normalizeSceneObject,
-} from "../scene-objects.js";
+import { readStoredObjectColors, rememberObjectColor, writeStoredObjectColors } from "../object-colors.js"; import { sceneObjectIdFromHierarchy, updateSceneObject, removeSceneObject, dropToSurfacePatch, placementInFront, createSceneObject, createCutoutObject, CUTOUT_DEFAULT_HEIGHT, createMeshObject, CUTOUT_KIND, duplicateCutoutOptions, MESH_KIND, duplicateMeshOptions, createSculptObject, duplicateSculptOptions, SCULPT_KIND, setSceneObjectAttach, setSceneObjectParent, rigidMotionBetween, carryPointByMotion, tidyAngle, normalizeSceneObject } from "../kernel/doc-store.js"; import { objectSize } from "../object-size.js";
 
 import { ko } from "../locale.js";
-import {
-	sceneObjectNameDisplayKo,
-	attachWorldMatrix,
-	sceneObjectMatrix,
-	ATTACH_BONE_ROWS,
-	HIERARCHY_INSPECTOR_TITLES,
-	attachPlacementPatch,
-	placeSceneObject,
-} from "../app-stage.jsx";
-import { rememberAsset, assetRecord } from "../scene-asset-cache.js";
+import { sceneObjectNameDisplayKo, HIERARCHY_INSPECTOR_TITLES } from "../app-stage.jsx";
+import { MATRIX_OUT, sceneObjectMatrix, ATTACH_BONE_ROWS, attachPlacementPatch, placeSceneObject } from "../kernel/attach-kernel.js";
+import { rememberAsset, assetRecord } from "../kernel/sh-assets.js";
 import { importImageFile, assetAspect, openAssetDb, putAsset } from "../scene-assets.js"; import { noteImported } from "./project-telemetry.js";
 import { importMeshFile, compressedGlbReason, meshBoundsFromAsset, fitMeshBounds } from "../scene-mesh.js";
 import { cutOutBackground, maskAsset } from "../matte.js";
@@ -417,9 +384,8 @@ export function useObjects(appContext) {
 	};
 	domain.applyMatte = applyMatte;
 
-	/** Store a model record straight in the asset database. Mesh bytes never go
-	 * through `rememberAsset`: its texture cache would try to decode them as a
-	 * picture. */
+	/** Store a model record straight in the asset database (the kernel viewport reads its file from there when a
+	 * scene shows it, src/kernel/sh-assets.js). */
 	async function persistMeshAsset(asset) {
 		const db = await openAssetDb();
 		try {
@@ -429,12 +395,16 @@ export function useObjects(appContext) {
 		}
 	}
 
+	function cameraYaw(camera) {
+		return camera?.look?.yaw ?? camera?.rotation?.y ?? (appContext.shared.lookThroughShot ? appContext.shared.look : appContext.shared.editorLook).current.yaw;
+	}
+
 	/** Sculpt mode's Place in scene (#739): the sculpt stands on the ground in
 	 * front of the scene camera, where + Add puts a new object, and ends up
 	 * selected. One object.update, so one undo. */
 	function placeSculptInScene(id) {
 		const camera = (appContext.shared.lookThroughShot ? appContext.shared.shotCamRef : appContext.shared.editorCamRef).current;
-		const yaw = (appContext.shared.lookThroughShot ? appContext.shared.look : appContext.shared.editorLook).current.yaw;
+		const yaw = cameraYaw(camera);
 		const receipt = run("object.update", { id, patch: camera ? sculptPlacement(camera.position, yaw) : { y: 0 } });
 		appContext.shared.setSelectedHierarchyId(`object:${id}`);
 		return receipt;
@@ -451,7 +421,7 @@ export function useObjects(appContext) {
 	function placementInFrontOfShot() {
 		const camera = (appContext.shared.lookThroughShot ? appContext.shared.shotCamRef : appContext.shared.editorCamRef).current;
 		return camera
-			? placementInFront({ x: camera.position.x, z: camera.position.z }, (appContext.shared.lookThroughShot ? appContext.shared.look : appContext.shared.editorLook).current.yaw)
+			? placementInFront({ x: camera.position.x, z: camera.position.z }, cameraYaw(camera))
 			: {};
 	}
 
@@ -627,11 +597,11 @@ export function useObjects(appContext) {
 		return run("object.rename", { id, name });
 	}
 
-	/** The prop's live world matrix, falling back to its authored numbers while
+	/** The prop's live world matrix ({ elements }, attach-kernel.js), falling back to its authored numbers while
 	 * it is unattached (those ARE world) and the set has not mounted it yet. */
 	function sceneObjectWorldMatrix(object) {
-		return appContext.shared.propWorldRef.current?.(object.id, attachWorldMatrix)
-			?? ((object.attach ?? null) ? null : sceneObjectMatrix(object, attachWorldMatrix));
+		return appContext.shared.propWorldRef.current?.(object.id, MATRIX_OUT)
+			?? ((object.attach ?? null) ? null : sceneObjectMatrix(object));
 	}
 
 	/** The attachment a hierarchy row offers, or null when the row is not a

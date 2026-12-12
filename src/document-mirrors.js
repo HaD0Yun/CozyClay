@@ -7,7 +7,7 @@
 // revision.after (a motion install, a cast move, a shot edit), then met
 // STALE_SCENE although nothing had changed.
 import { createShotAuthoringDocument } from "./shot-authoring.js";
-import { savedTakeSource } from "./domains/motion/take-source.js";
+import { savedTakeSource } from "./kernel/motion-kernel.js";
 
 // IK edits (Pose mode, IK keys, range pins) ride into the saved stage with each character.
 const ikEditsOf = row => (!row || (!row.ikKeys?.length && !row.ikPins?.length) ? null : { keys: row.ikKeys, pins: row.ikPins ?? [], pinResiduals: row.ikPinResiduals ?? [] });
@@ -34,8 +34,20 @@ export function createDocumentMirrors(appContext) {
 			return { ...entry, ikEdits: ikEditsOf(row), motionTake: savedTakeSource(row?.take) };
 		});
 	};
+	// The kernel block the active scene was loaded with (CONTRACT.md 5): App rebuilds the envelope from the fields it
+	// knows, so the block is read from the scene's stored row, where the loader kept it.
+	const loadedKernel = () => {
+		const scenes = appContext.storeDomain("scenes"), id = scenes?.metadata?.().activeSceneId;
+		return scenes?.read?.().find(row => row.id === id)?.stage?.kernel ?? null;
+	};
 	const actorStageRef = {
-		get current() { return envelope && { ...envelope, characters: stageCharacters() }; },
+		// a box project's kernel block (src/kernel/scene-kernel.js) rides in the stage it belongs to (CONTRACT.md 5):
+		// the one the page's kernel holds now, else the one the scene was loaded with
+		get current() {
+			const stage = envelope && { ...envelope, characters: stageCharacters() };
+			const kernel = stage && (appContext.kernelStage ?? loadedKernel());
+			return kernel ? { ...stage, kernel } : stage;
+		},
 		set current(value) { envelope = value; },
 	};
 	return { shotDocumentRef, actorStageRef };

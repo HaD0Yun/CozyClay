@@ -1,13 +1,9 @@
 // object.sculpt (docs/sculpt-from-image.md): with `id` it re-sculpts that object in place (one undo), and a
 // non-sculpt object (a cube, a sphere) becomes a sculpt keeping its id, place, turn, scale, path, parent and
 // name; without `id` it creates one. A refused part or edit is left out and reported, the rest lands
-// (sculpt-recipe-partial.js); a call where nothing can land is refused whole.
-import { createSculptObject, normalizeSceneObject, setSceneObjectParent, updateSceneObject, SCULPT_KIND } from '../scene-objects.js';
-import { expandSculptParts, normalizeSculptRecipe, sculptBounds } from '../sculpt-recipe.js';
-import { normalizeSculptRecipeKeeping, patchSculptRecipeKeeping } from '../sculpt-recipe-partial.js';
-import { sculptRefusalPath } from '../sculpt-refusal-path.js';
-import { sculptRefusalExample } from '../sculpt-shape-examples.js';
-import { sculptBuildReport } from '../sculpt-report.js';
+// (the kernel's cc-shape recipe_partial.rs); a call where nothing can land is refused whole.
+import { createSculptObject, normalizeSceneObject, setSceneObjectParent, updateSceneObject, SCULPT_KIND } from '../kernel/doc-store.js';
+import { expandSculptParts, normalizeSculptRecipe, normalizeSculptRecipeKeeping, patchSculptRecipeKeeping, sculptBounds, sculptBuildReport, sculptRefusalExample, sculptRefusalPath, sculptSurfaceReport } from '../kernel/sculpt-kernel.js';
 import { StudioProtocolError } from '../studio-agent-protocol.js';
 import { madeArgs, madeFields } from '../object-made.js';
 
@@ -23,7 +19,7 @@ function leftOutWarnings(skipped) {
 		return { code: 'PART_REFUSED', ...(item.id && WARNING_ID.test(item.id) ? { id: item.id } : {}), message: text.length > 120 ? `${text.slice(0, 119)}…` : text };
 	});
 }
-/** One warning per value taken in another form than sent (sculpt-recipe.js read): what was used. */
+/** One warning per value taken in another form than sent (the recipe's `read`): what was used. */
 const readWarnings = read => (read ?? []).map(text => ({ code: 'PART_READ', message: text.length > 120 ? `${text.slice(0, 119)}…` : text }));
 
 // Arithmetic the result states, done by the engine when the call asks for it (both off by default: a call that
@@ -99,7 +95,9 @@ export function sculptMethod({ owned, objectOf, changed }) {
 		const patched = changedParts && `${changedParts.slice(0, 4).join(', ')}${changedParts.length > 4 ? ` +${changedParts.length - 4}` : ''}`;
 		const core = `${args.id === undefined ? 'Sculpted' : converted ? 'Sculpted in place' : patched ? `Patched ${patched} on` : 'Re-sculpted'} ${String(sculpted.name).slice(0, 40)} (${objectId}): ${parts} parts, ${size}.`;
 		const head = `${core.slice(0, 200 - fits.length)}${fits}${kept}${left}`.slice(0, 200);
-		return { affectedIds: [objectId, ...changed(before).filter(row => row !== objectId)], summary: `${head} ${sculptBuildReport(sculpted.recipe, 239 - head.length)}`.slice(0, 240),
+		// The surface check (see-through parts, plates) follows the 240 characters above whole, only where it applies.
+		const surface = sculptSurfaceReport(sculpted.recipe);
+		return { affectedIds: [objectId, ...changed(before).filter(row => row !== objectId)], summary: `${`${head} ${sculptBuildReport(sculpted.recipe, 239 - head.length)}`.slice(0, 240)}${surface && ` ${surface}`}`,
 			...(refused.skipped.length || refused.read ? { warnings: [...leftOutWarnings(refused.skipped), ...readWarnings(refused.read)] } : {}) };
 	};
 }

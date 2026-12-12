@@ -10,7 +10,7 @@ import { createSculptSketch, sculptSketchGroups } from "../bin/agent/sculpt-sket
 import { declaredNames, runnablePrefix, scanCode, streamedCode } from "../bin/agent/sketch-code.mjs";
 import { dryRunSketch } from "../bin/agent/sketch-sandbox.mjs";
 import { createReasoningFrames } from "../bin/agent/turn-frames.mjs";
-import { SCULPT_SHAPES, SCULPT_SHAPE_KEYS } from "../src/sculpt-shapes.js";
+import { SCULPT_SHAPES, SCULPT_SHAPE_KEYS } from "../src/kernel/sculpt-kernel.js";
 import { clearSculptSketch, sculptSketchFrame, sculptSketchSnapshot, sketchDrawnParts, subscribeSculptSketch } from "../src/sculpt-sketch-state.js";
 
 const { calls: [stallCall, goodsCall] } = JSON.parse(readFileSync(new URL("./fixtures/agent-sculpt-scripts.json", import.meta.url), "utf8"));

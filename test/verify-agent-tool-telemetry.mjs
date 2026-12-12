@@ -14,6 +14,7 @@ import { motionRunProps, reportedRun } from "../bin/agent/motion-telemetry.mjs";
 import { createPlanTool } from "../bin/agent/plan-tool.mjs";
 import { createScriptTool } from "../bin/agent/script-tool.mjs";
 import { createMainTools } from "../bin/agent/main-agent.mjs";
+import { createBoxKernelTools } from "../bin/agent/box-kernel-tools.mjs";
 import { createAgentTools } from "../bin/agent/agent-tools.mjs";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -34,7 +35,7 @@ const sidecarFor = turn => createTurnTelemetry(frame => turn.frame(JSON.parse(JS
 	const workflow = createAgentTools({ liveHub: null, handlers: [], session: {} });
 	const main = createMainTools({ board: {}, studio: [{ name: "inspect_studio", handler: async () => ({}) }], hub: {}, admission: {}, workspaceHandle: "ws", motion: true, designs: new Map() });
 	const registry = [
-		...STUDIO_TOOLS, ...door.with([]).map(tool => tool.name), createPlanTool({ emit: () => {} }).name, createScriptTool({}).name,
+		...STUDIO_TOOLS, ...createBoxKernelTools({}).map(tool => tool.name), ...door.with([]).map(tool => tool.name), createPlanTool({ emit: () => {} }).name, createScriptTool({}).name,
 		...main.map(tool => tool.name), ...workflow.map(tool => tool.name), workflow.internal.capture.name,
 	];
 	assert.deepEqual([...AGENT_TOOL_NAMES].sort(), [...new Set([...registry, "other"])].sort(), "AGENT_TOOL_NAMES is the agent's tool registry plus other");
@@ -187,7 +188,7 @@ const sidecarFor = turn => createTurnTelemetry(frame => turn.frame(JSON.parse(JS
 	const { turn, of } = browserTurn();
 	let taken = { dispatched: 3, ok: 1, failed: 1, stopped: 1 };
 	const value = { sessionId: "facts", turnId: HOST_TURN, main: { tally: () => { const t = taken; taken = { dispatched: 0, ok: 0, failed: 0, stopped: 0 }; return t; } } };
-	const sidecar = createTurnTelemetry(frame => turn.frame(JSON.parse(JSON.stringify(frame))), HOST_TURN, { value, env: { COZYCLAY_MOTION_ENGINE: "old" } });
+	const sidecar = createTurnTelemetry(frame => turn.frame(JSON.parse(JSON.stringify(frame))), HOST_TURN, { value });
 	sidecar.toolStarted("scene_write", "arrange_objects").executed("failed");
 	turn.tool({ type: "tool.start", callId: "c1" }); turn.tool({ type: "tool.done", callId: "c1", ok: false, error: "TARGET_BUSY: private" });
 	turn.tool({ type: "tool.start", callId: "c2" }); turn.tool({ type: "tool.done", callId: "c2", ok: true, result: {} });
@@ -196,7 +197,7 @@ const sidecarFor = turn => createTurnTelemetry(frame => turn.frame(JSON.parse(JS
 	const [end] = of("agent:turn_succeeded");
 	assert.deepEqual(end.props, {
 		turn_id: turn.turnId, duration_bucket: "lt1s", authored: false, refused_bucket: "1-2", tool_failed: "1",
-		engine: "old", tokens_in: "10k-100k", tokens_out: "lt1k", tokens_cache_read: "gte1m", cost_cents: "10-100", provider: "anthropic", model_family: "claude_opus",
+		engine: "lowvis", tokens_in: "10k-100k", tokens_out: "lt1k", tokens_cache_read: "gte1m", cost_cents: "10-100", provider: "anthropic", model_family: "claude_opus",
 		tasks_dispatched: "3", tasks_ok: "1", tasks_failed: "1", tasks_stopped: "1",
 	});
 	assert.deepEqual(sanitizeProps("agent:turn_succeeded", end.props), end.props, "every key passes the allowlist");
@@ -249,7 +250,11 @@ const sidecarFor = turn => createTurnTelemetry(frame => turn.frame(JSON.parse(JS
 	const scene = { scene: { characters: [{ id: "c1", at: [0, 0], heading: 0 }], props: [], others: [] }, ids: { characters: { c1: "c1" }, props: {}, switch: [] } };
 	const runs = {
 		upstream: async () => ({ wallMs: 0, compiles: 0, finished: false, endedBy: "infra", infraError: { message: "proxy down", at: "model call 2" }, report: null, missing: null, final: null }),
-		cancelled: ({ signal }) => new Promise(resolve => signal.addEventListener("abort", () => resolve({ wallMs: 0, compiles: 0, finished: false, endedBy: "stop", report: null, missing: null, final: null }), { once: true })),
+		cancelled: ({ signal }) => new Promise(resolve => {
+			const stop = () => resolve({ wallMs: 0, compiles: 0, finished: false, endedBy: "stop", report: null, missing: null, final: null });
+			if (signal.aborted) stop();
+			else signal.addEventListener("abort", stop, { once: true });
+		}),
 		kept: async () => ({ wallMs: 0, compiles: 2, counts: { modelCalls: 5 }, calls: { shots: [{ status: "ok", rows: { told: 4, quiet: 1, unlisted: 0 } }, { status: "ok", rows: { told: 1, quiet: 3, unlisted: 2 } }, { status: "rejected" }] }, finished: true, report: "No motion fits.\nMissing: a ladder", missing: "a ladder", final: null }),
 	};
 	try {

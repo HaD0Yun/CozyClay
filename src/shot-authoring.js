@@ -4,9 +4,9 @@
  * future bytes are left in place for the newer app that understands them.
  */
 
-import { createTiming, timingIsFlat } from "./speed-envelope.js";
-import { createShot } from "./cuts.js"; import { EASES } from "./camera-move.js";
-import { cameraRoll, railShotFields } from "./camera-block.js"; import { craneMarkTurn } from "./camera-rail-head.js";
+import { createTiming, timingIsFlat } from "./kernel/page-math.js";
+import { createShot } from "./kernel/camera-kernel.js"; import { EASES } from "./kernel/camera-kernel.js";
+import { cameraRoll, railShotFields } from "./camera-block.js"; import { craneMarkTurn } from "./kernel/page-camera.js";
 import { normalizeStableItems } from "./stable-items.js";
 import { VIDEO_MODEL_PRESETS } from "./model-presets.js";
 import { elementByPath } from "./studio-elements.js";

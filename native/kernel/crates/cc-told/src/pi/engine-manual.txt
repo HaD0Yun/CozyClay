@@ -1,0 +1,172 @@
+// The manual of the motion engine (crate cc-motion, m/engine.rs and the modules it calls), read by pi/prompt.rs: the SPEC FORMAT
+// block is the system prompt's SPEC text, the ON USE paragraphs its detail told on use. Moved here from the header comment of
+// the JS engine it described (src/lowvis/engine-simple/engine.js, deleted), line for line; change it with the engine.
+
+// SPEC FORMAT. A spec is { demo, <characterId>: [[frame, verb, options], ...] }. The scene (start positions,
+// props, frame count) is given with it. An action lasts until the next action of the same layer.
+//   Body layer (feet and pelvis):
+//     idle | walk {to:[x,z], heading?, facing?, steps?, burst?, first?:"L"|"R", end?:{L:[left,fwd],R:[..]}, stepFrames?, ease?} | run {to} | push {to} | turn {heading}
+//     A `to` here or in launch may be a place on a prop as for a hand: the floor under it as the scene puts the prop.
+//     A planted foot stands on a top under it up to 0.43 m (times the body's scale) over the plant before; a run's on none higher.
+//     sit {on:propId} | stand | kneel | lie {on:propId, head:deg}
+//     A prop with parts (its drawn shape): sit {on} sits on the highest part top under the hips (sit {on, part}: on that
+//     part's top), and on any body action `on` it but lie each foot stands on the part top under it (up to 0.5 m up).
+//     launch {to?:[x,z], heading?, vel?:[x,y,z]}   the body leaves the ground: from this frame to its next body action its
+//     hips fly the path gravity gives, as high as that time in the air takes them, and it comes down on to, facing heading;
+//     or it leaves with the velocity vel (m/s) and comes down where gravity brings it (detail on use).
+//     sit / stand / kneel / lie {over}: `over` = frames the change takes (default and most: up to the next body
+//     action), then the posture holds. `over: 0` = in it at once: at frame 0 the figure begins the clip in it, placed
+//     from its scene `at` and `heading` as at the end of the change.
+//     sit / stand / kneel / idle {feet?, lead?, lag?}, the two legs: feet {L?: [left, forward], R?: [..]} = those feet
+//     first step that far from where they stand (body frame; no further than the legs reach), one after the other, 11
+//     frames each, and stay planted there until a walk, run, push, turn, launch or lie moves them; the pelvis goes
+//     half as far with each (seated or kneeling: when the body next stands up). The change then takes the rest of
+//     over (12 frames at least, or over if that is fewer; past over if it must); over 0: at once, the feet on their
+//     spots; a stand from a kneel rises first and steps after. lead "L" | "R" = the leg that goes first: its foot
+//     steps first, its side of the pelvis lowers (rising: lifts) first and its knee folds (straightens) ahead of the
+//     other's; lag = frames the other follows by (0 = together; at most half the change). Default: the foot further
+//     back leads, else the right, the other 0.12 of the change later. kneel: each leg's knee goes to the floor,
+//     except one whose foot stands over about 0.66 m (times the body's scale) ahead of the other: it stays flat, its
+//     knee up; from a kneel it goes on to the kneel its feet now give.
+//     stand after a kneel rises from it, the knee that went down last first.
+//     on: propId, on any body action: the body goes with that prop however it is moved (moves: true). Its places and
+//     headings are written as if the prop stood where the scene puts it. Getting on, and off with the next action
+//     without that `on`, goes on from where the body is (over 12 frames where the prop has risen or tipped).
+//     Consecutive walk / run actions are one flowing path. `heading` is the arrival heading (the path curves, or a
+//     turn is added). `facing` keeps the body facing that way (back / side steps). `steps: 1` is a lunge.
+//     `push` is a low, leaning, short-step gait; `push {to: <where it stands>}` braces in place.
+//     With `steps` (the feet's plants; the last one brings the feet together): `stepFrames` = frames per step (default:
+//     at most 13, then it stands), `ease` = how the pelvis covers the distance ("in" = it speeds up, so each step is
+//     longer than the one before; default: a steady speed with a speed-up and a slow-down of half a second each, a
+//     little more than that when steps are slower than 13 frames, so the steps between are the same length). Steps
+//     longer than the gait's longest at that pace (a walk 0.75 m ahead or back, 0.44 m to the side; a run 1.42 m; a
+//     push 0.4 m; times the body's scale), or a pace that puts a foot further from the hips than a steady pace of those
+//     steps does (one that stops or starts at full speed), become the fewest steps that fit; the `end` spots are not
+//     fitted to. A run with `facing` or of under 0.5 m times the body's scale steps as a walk. The travel line says
+//     what was walked.
+//   Upper layer (each field keeps its value until a later action changes it; `over` = blend frames, `ease` = name):
+//     Where a hands, L, R, lean, bow, twist, hipTurn, hip or tilt key with ease inout starts on the frame the inout key
+//     before it in that field ends, the field passes that target without stopping, at the speed the targets before and
+//     after give (per coordinate, a hand's in the body frame, within its most per frame; none in a coordinate that
+//     turns back there); one that starts while the key before still blends goes on with the part of the field's speed
+//     toward its target. A pose with no ease or fast whose keys there all start the same 1 to 3 frames (at most over/3)
+//     after such blends end starts that much earlier (hands only to body-frame points, no foot or elbow key, no verb
+//     but pose in the gap or on its frame, its look or aim key before ended; each target's frame stays). Not so: blends
+//     to or from "rest", of carry or place start and end at a stop; a hold's blend stops on its place.
+//     pose {hands|L|R: target, lean:deg (chest), bow:deg (hinge at the hips), twist:deg, hipTurn:deg, hip:[x,y,z], look: id|[x,y,z]|"fwd", nod:n, shake:n,
+//           aim:[x,y,z]|{x?,y?,z?:[x,y,z], world?:true}|"off", elbowL|elbowR: target, fast:true, over, ease}
+//       a hand target out of reach lowers the body beyond its bow and hip: the trunk up to about 80 deg, the legs for the rest
+//       aim: the hand that holds a prop turns so the prop's long z axis points that way, body frame; the object form
+//         points the prop's own axes (those of its size: y = its height) instead, in the body frame or with world:true
+//         the world; one axis given: the hand stays as near the forearm as it can
+//       hand target: "rest" | [x,y,z] in the body frame from the Hips joint (x = own left, z = forward); an [x,y,z]
+//                      keyed before a walk or run begins moves through it as the gait moves a free hand: fully where
+//                      a free hand hangs and swings, not at all from 0.15 m off that (times the body's scale), with a
+//                      prop in that hand or an elbow target on that arm
+//                    | {prop:id} | {prop:id, face:true, y, w} | {meet:id} | {chest:id} | {world:[x,y,z]}
+//                    | {joint:name, at?:[x,y,z], of?:characterId}   a place on the own body (of: on that character's
+//                      body) that follows that joint; at = offset in the joint's own frame (the body frame at rest).
+//                      Joints: Hips Spine Spine2 Neck Head and, with Left or Right before them, Arm (shoulder)
+//                      ForeArm (elbow) Hand (wrist) UpLeg (hip) Leg (knee) Foot (ankle)
+//                    | {on:propId, at?:[x,y,z]}   a place on a prop that follows it; at = offset from its centre in
+//                      its own frame (the axes of its size)
+//                    | {on:propId, part, at?}   the same on one of the prop's parts, by its name: at from that part's
+//                      centre, along the prop's axes; a hold's at of a hand may be {part, at?} too
+//                    | {on:characterId, part, at?}   a place on a body's drawn part, its own too (a part has its
+//                      joint's name): at from the part's centre in that joint's frame; as a ride: on that joint, there
+//       a hand target on a thing (in a prop's box or drawn part or a body's drawn part, or within 0.05 m of its surface;
+//         {prop, face}, {chest} and a hold's places always; a point in the body frame or {world}: on a prop this
+//         character does not hold) is the palm's place: the palm lies on the surface there, facing it, the hand across a
+//         long thing thinner than 0.1 m and flat on a wider one (both lengths times the body's scale), turned toward it
+//         within the wrist's range (what is left is told). A target on nothing has the wrist on it; any target of a hand
+//         that holds, the point it holds with. Every object form and a hold take with: "palm"|"back"|"edge"|"wrist" (the
+//         point of the hand that goes there; wrist: the joint itself, no turn of its own; {L, R} on a hold), every
+//         object form fingers: [x,y,z] (body frame: the way the hand's long axis lies)
+//       elbowL|elbowR: a hand target form or "rest"; the elbow bends toward it and lies on it when the wrist's place
+//         and the arm's length allow; a wrist with no target of its own goes with it: the whole arm turns about the
+//         shoulder as one piece, keeping its bend (a wrist blending to or from its own target: by the part of the
+//         blend it is not on that target, and the elbow bends the rest of the way toward it), so the elbow points at the target
+//     carry {prop, at:[x,y,z], over}   the prop follows both hands from this frame, level, turning with the line
+//                                      between them; no `at` = hands stay as they are;
+//                                      slide:true = the prop only slides on the floor with the hands (a push);
+//                                      carry takes the prop from any other hands
+//     hold {prop, hand:"R"|"L"|"both", at?, over}   these hands of this character hold the prop until they let go;
+//       its other hand and hands of other characters that hold it hold on too (a carry of its own ends). at = each
+//       hand's place on the prop, [x,y,z] as in {on} ({L:[..], R:[..]} for both), met on its surface; no at = the point
+//       of its surface nearest the palm where the hand is on the hold's frame (from farther than 0.03 m the prop is
+//       pulled to the hand). With over 0 (the default with no at) or with each hand
+//       within 0.03 m of its place they take hold on that frame (with no at, where they are); else they go there over
+//       `over` frames (the hand speed limit below still holds) and take hold when they end.
+//       A holding hand stays where it took hold in the body frame until a later pose moves it (a walk, run or push
+//       or a mass lets the reach assist go: it rises with the hips). The prop follows its
+//       hands: in one hand fixed in it, as it lay in the hand when that hand came to hold it alone (aim turns it); in
+//       more, the place and turn that best put each hand's place on that hand; about an axis its places hardly fix (all
+//       on one line) it keeps the turn it had on the frame before, turned about the vertical as far as its holders'
+//       headings turned (the mean over the hands) and otherwise only as its places turn it. Each hand is then
+//       put on its place; its reach row is how far it is from it (a place out of reach); its `held` row is how far that
+//       keeps it from where its own action (the hold, or a later pose of that hand) puts it (hands that pull apart). A
+//       hand that arrives short of its place pulls the prop to it on that frame, told as its own row, and then takes
+//       it on to where it holds it
+//     release {prop, hand?, roll?}     this character lets go (hand: only that hand, of a hold or a carry; the other
+//                                      keeps the prop as it is: a pushed one (slide) slides on with that hand at its
+//                                      height and turn, the hand on its place on it); with no hand on it the prop stays
+//                                      where it is; roll:true = it keeps the hand's velocity, drops to
+//                                      the floor under it and rolls on until one of its own keys starts
+//     pose {footL|footR: target, over, ease}   takes one foot off the floor: it leaves the body layer and goes to the
+//       target along an arc about its hip; "plant" gives it back to the body layer (blend it into a step or a stance).
+//       foot target: [x,y,z] | {at:[x,y,z], pitch:deg} | {world:[x,y,z], pitch:deg} | {joint, at?, of?, pitch:deg}
+//       (a place on a body as for a hand) | {on, part?, at?, pitch:deg} (a place on a prop or a body as for a hand) | "plant". The point is the ankle
+//       joint; `at` is in the body frame from the floor point under the Hips joint (y = height over the floor);
+//       pitch > 0 points the toes down. The other foot keeps the body; only a held mass or the reach assist moves a body to keep its balance (where
+//       the tool has a balance row, that row says what it measures of a body at rest).
+//     Hands blend along an arc about the shoulder and move at most 0.12 m per frame in the body frame unless fast
+//     (a wrist an elbow key turns: unless that key or its hand's key says fast).
+//     look: a character id, a prop id (its top), a world point or "fwd"; with no target the gaze stays level.
+//     place {prop, at:[x,y,z] world, over}   the hands take the prop there and let go
+//   Prop layer: <propId>: [[frame, verb, options], ...] moves a free prop by keys:
+//     tip {pivot:[x,y,z], axis:[x,y,z], deg, over, ease} | move {to:[x,y,z], axis?, deg?, over, ease}   a key starts
+//       where the key or the ride before it has the prop on its frame
+//     launch {vel:[x,y,z] m/s, bounce?: 0.5, friction?: 1.5}   a kicked / thrown prop: it is still in place on the key's
+//       frame and flies from the next one under gravity, bounces off the floor and off static props (as a ball of
+//       diameter size[1]; bounce = speed kept), rolls with `friction` (m/s2) and stops. A later key of the prop ends it.
+//       The frame is written by hand.
+//     ride {on:propId, part?} | {joint:name, of:characterId}, at?:[x,y,z], axis?, deg?, over?, ease?   from this frame the
+//       prop keeps its place and turn on that prop, however that one is carried, held or keyed, or on that joint of that
+//       body (joints as for a hand target), however the body moves; at = its centre there in the carrier's own frame (as
+//       {on} and {joint} targets give it), its axes along the carrier's, turned deg about axis (axis, deg: only with at);
+//       no at = the place and turn it has on the carrier on the frame before the ride begins; with at it goes there from
+//       that place in `over` frames (default 12, or the fewer frames to its next key or since its key before; 0, 1,
+//       frame 0: at once). Until a later key of its own or a hand takes it off. While a hand holds it the ride waits (written while it is held, or taken on its frame: from the let-go)
+//     hide | show   from this frame the prop is not drawn / drawn again; nothing else about it changes
+//   Lines: a scene prop { id, line: { length, thick }, at, turn? } (no size) is a line: a rope, cable, strap. Its keys
+//     tie {at, to, over?} | over {to} | untie {at?, to?} | hide | show, a hand's hold {prop: lineId, hand, at?} and
+//     target {on: lineId, at}: at is metres along it from one end, to is {on: propId, at?}, {joint, of, at?} or
+//     {world: [x,y,z]} (detail on use).
+//     It pulls nothing (what holds or ties it never feels it) and touches no body; no knots, coils or wraps.
+// Angles in a spec are degrees; lengths are metres.
+// ON USE. The detail of the words above marked (detail on use), told once when a scene or spec has the thing
+// (src/lowvis/pi/manual-parts.mjs): each paragraph starts with its name and a colon.
+// launch: launch {to?:[x,z], heading?, vel?:[x,y,z]}   the body leaves the ground: from this frame to its next body action its
+//     hips fly the path gravity gives (9.8 m/s2) from where they are (a tilt key's shift counted; one still blending
+//     as it comes down counts at the value it ends on), as high as that time in the air takes them, and it comes down on to
+//     (default: where the speed along the ground it had carries it), facing heading. vel (m/s): it leaves with that
+//     velocity as nearly as whole frames in the air allow (to is not read), comes down where gravity brings it and
+//     stands; its next body action, if that comes first, ends the flight there, at other speeds. On frame 0, or on the
+//     frame another launch comes down, it first stands one frame. The engine makes the crouch and push before it and
+//     the give after it from the flight's speeds; the feet leave the floor and plant where it comes down. A walk, run
+//     or push straight into it does not stop first, and its legs stride on in the air (a keyed foot wins there). It
+//     stops first with steps, facing, end or a turn on the spot added at its end, under 4 frames, or as a walk or run
+//     under 0.5 m times the body's scale. Pose keys go on in the air (a foot's at is then measured from the floor
+//     point raised as far as the hips are over where they left the ground).
+// line: Lines: the engine
+//     solves its shape each frame: it hangs, swings and settles under gravity, lies on the floor and on props
+//     (their drawn parts), and between two fastened points further apart than its length it is pulled straight and drawn longer.
+//     Before frame 0 it lies straight along X (turned by turn) with its middle at `at`, goes to what frame 0 fastens
+//     (straight between two fastened points) and settles. A place on it is metres along it, 0 at one end, length at
+//     the other. Its keys:
+//     tie {at, to, over?}   from this frame its point at is fastened to `to`: {on: propId, part?, at?}, {joint, of, at?}
+//       or {world: [x,y,z]}; over: frames to get there (default 0) | over {to}   it passes over that point and slides
+//       along it | untie {at?, to?}   ends the tie at that place or to that target (neither: all) | hide | show
+//     A hand: hold {prop: lineId, hand, at?: metres | {L, R}, over?} takes it there (no at: where it is nearest the
+//     hand, at once) until release; a hand target {on: lineId, at: metres} is that point as the frame before left it,
+//     a look at lineId its middle.

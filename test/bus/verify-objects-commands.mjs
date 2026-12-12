@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { objectsFixture } from './objects-fixture.mjs';
 import { STUDIO_ELEMENTS, isSettableElement } from '../../src/studio-elements.js';
-import { createSceneObject } from '../../src/scene-objects.js';
+import { createSceneObject } from '../../src/kernel/doc-store.js';
 import { readStudioFunction } from './verify-domain-modules.mjs';
 const origins = ['ui', 'agent', 'mcp', 'cli'];
 const changed = (receipt) => { assert.equal(receipt.ok, true, JSON.stringify(receipt)); assert.ok(receipt.undo?.historyEntryId, JSON.stringify(receipt)); return receipt; };

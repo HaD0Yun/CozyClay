@@ -15,8 +15,8 @@ import { join } from "node:path";
 import { afterPageLoad } from "./bus/browser-navigation.mjs";
 import { waitForFrameState } from "./bus/browser-frame-state.mjs";
 import { SCENES_STORAGE_KEY } from "../src/scenes.js";
-import { simplifyStroke } from "../src/camera-follow.js";
-import { createSceneObject } from "../src/scene-objects.js";
+import { simplifyStroke } from "../src/kernel/page-math.js";
+import { createSceneObject } from "../src/kernel/doc-store.js";
 
 const port = Number(process.env.CDP_PORT || 9222);
 const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();

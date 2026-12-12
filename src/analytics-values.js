@@ -10,7 +10,7 @@ export const AGENT_TOOL_NAMES = Object.freeze([
 	"steer_task", "cancel_task", "accept_task", "reject_task", "task_board", "undo_task", "quick_edit", "add_reference_node",
 	"describe_workflow", "add_workflow_node", "update_workflow_node", "remove_workflow_node", "connect_workflow_nodes",
 	"disconnect_workflow_nodes", "run_workflow", "set_workflow_node_output", "focus_workflow_node", "describe_scene", "describe_shot",
-	"capture_blocking_frame", "other",
+	"capture_blocking_frame", "eval", "inspect", "tx", "render", "other",
 ]);
 // The closed facts on every agent:turn_<outcome> (bin/agent/turn-telemetry.mjs turnFacts, which makes the same sets): the
 // motion engine, token and cost buckets, the model's family (never its id), a coordinator's task counts, and on

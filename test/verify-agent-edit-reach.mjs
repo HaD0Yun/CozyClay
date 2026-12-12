@@ -2,12 +2,14 @@
 // a child placed under a moving parent, and the timeline length.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
-import { createSceneObject, normalizeSceneObject } from '../src/scene-objects.js';
+import { Euler, Matrix4, Quaternion, Vector3 } from './fixtures/three-math.mjs';
+import { createSceneObject, normalizeSceneObject } from '../src/kernel/doc-store.js';
 import { createCharacterEntry } from '../src/scenes.js';
 import { validateStudioCommand, StudioProtocolError } from '../src/studio-agent-protocol.js';
 import { arrangement, localTransformReadback } from '../src/studio-agent-commands.js';
-import { sceneObjectTravelMatrixAt } from '../src/object-travel.js';
+import { sceneObjectTravelMatrixAt as travelMatrixAt } from '../src/kernel/camera-kernel.js';
+// the kernel's matrix ({ elements }), as a Matrix4
+const sceneObjectTravelMatrixAt = (objects, id, frame, take) => { const m = travelMatrixAt(objects, id, frame, take); return m && new Matrix4().copy(m); };
 import { declarations } from '../src/commands/shot.js';
 import { shotsFixture } from './bus/shots-fixture.mjs';
 
@@ -90,7 +92,7 @@ test('a child placed in a routed parent frame rides it at that local pose on eve
     drawn.decompose(at, q, s); parentFrame.compose(at, q, new Vector3(1, 1, 1));
     const want = parentFrame.multiply(local), w = new Vector3(), g = new Vector3(), wq = new Quaternion(), gq = new Quaternion();
     want.decompose(w, wq, new Vector3()); child.decompose(g, gq, new Vector3());
-    near(g.distanceTo(w), 0, `frame ${frame} lamp place`, 1e-6); near(Math.abs(gq.dot(wq)), 1, `frame ${frame} lamp turn`, 1e-6);
+    near(g.distanceTo(w), 0, `frame ${frame} lamp place`, 1e-6); near(Math.abs(gq.x * wq.x + gq.y * wq.y + gq.z * wq.z + gq.w * wq.w), 1, `frame ${frame} lamp turn`, 1e-6);
     travelled = Math.max(travelled, at.distanceTo(new Vector3(0, 0, 0)));
   }
   assert.ok(travelled > 5, `the cart moved ${travelled} m`);

@@ -12,7 +12,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { WebSocket } from "ws";
 
-import { chromeArgs, resolveChromePath, seedCharacterStage } from "./qa-chrome.mjs";
+import { createChromeSession, resolveChromePath, seedCharacterStage } from "./qa-chrome.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const serverPath = fileURLToPath(new URL("./server.mjs", import.meta.url));
@@ -120,9 +120,8 @@ const cdpPort = Number(process.env.CDP_PORT) || await reservePort();
 const vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(vitePort), "--strictPort"], {
 	cwd: root, env: { ...process.env, COZYCLAY_LIVE_PORT: String(livePort) }, stdio: ["ignore", "pipe", "pipe"],
 });
-const browser = spawn(resolveChromePath(), chromeArgs(cdpPort), {
-	stdio: ["ignore", "pipe", "pipe"],
-});
+const chromeSession = createChromeSession(cdpPort, { render: true });
+const browser = spawn(resolveChromePath(), chromeSession.args, { stdio: ["ignore", "pipe", "pipe"] });
 let cdp;
 let client;
 let artifactPath = null;
@@ -159,18 +158,18 @@ try {
 	client = new Client({ name: "cozyclay-g007-capture-verify", version: "1.0.0" });
 	await client.connect(new StdioClientTransport({ command: process.execPath, args: [serverPath, "--live-port", String(livePort)] }));
 	await withTimeout(editorHello, "editor live hello");
-	await withTimeout(new Promise((resolve, reject) => {
-		send("Runtime.evaluate", {
-			expression: "window.__cozyclayMcpCaptureReady ? true : new Promise((resolve) => window.addEventListener('cozyclay:mcp-capture-ready', () => resolve(true), { once: true }))",
-			awaitPromise: true,
-		}).then((response) => response.exceptionDetails ? reject(new Error(response.exceptionDetails.text)) : resolve(response.result.value), reject);
-	}), "MCP capture renderer readiness");
-	await withTimeout(new Promise((resolve, reject) => {
-		send("Runtime.evaluate", {
-			expression: "window.__cozyclayMcpRigReady?.includes('char-a') ? true : new Promise((resolve) => window.addEventListener('cozyclay:mcp-rig-ready', (event) => event.detail === 'char-a' && resolve(true)))",
-			awaitPromise: true,
-		}).then((response) => response.exceptionDetails ? reject(new Error(response.exceptionDetails.text)) : resolve(response.result.value), reject);
-	}), "character rig readiness");
+	const evaluate = async (expression, label) => {
+		const answer = await withTimeout(send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }), label);
+		if (answer.exceptionDetails) throw new Error(answer.exceptionDetails.text);
+		return answer.result.value;
+	};
+	await evaluate(`new Promise(resolve => {
+		const wait = () => window.__cozyclayKernelView?.camera("shot") && typeof window.__cozyclayKernelExport?.still === "function"
+			? resolve(true) : requestAnimationFrame(wait);
+		wait();
+	})`, "MCP capture renderer readiness");
+	await evaluate(`window.__cozyclayMcpRigReady?.includes('char-a') ? true : new Promise(resolve =>
+		window.addEventListener('cozyclay:mcp-rig-ready', event => event.detail === 'char-a' && resolve(true)))`, "character rig readiness");
 	const call = (name, args = {}) => client.callTool({ name, arguments: args });
 	const decoded = async (name, args) => {
 		const result = await call(name, args);
@@ -214,10 +213,7 @@ try {
 	// Given a tall cube placed physically between the shot camera and character A
 	// When the frame is captured
 	// Then raycasts from engine geometry identify the occluder and count only exposed samples.
-	const camera = await new Promise(async (resolve, reject) => {
-		const response = await send("Runtime.evaluate", { expression: "(() => { const c = window.__cozyclay?.shotCam; return c ? { x: c.position.x, z: c.position.z } : null; })()", returnByValue: true });
-		if (response.exceptionDetails) reject(new Error(response.exceptionDetails.text)); else resolve(response.result.value);
-	});
+	const camera = await evaluate("window.__cozyclayKernelView.camera('shot').position", "shot camera position");
 	assert.ok(camera, "shot camera was not available for occlusion setup");
 	const ratio = 0.55;
 	const placed = await call("place_object", { kind: "cube", x: camera.x * (1 - ratio), z: camera.z * (1 - ratio), name: "G007 Occluder" });
@@ -259,7 +255,7 @@ try {
 } finally {
 	cdp?.close();
 	await client?.close().catch(() => {});
-	await Promise.all([terminate(browser), terminate(vite)]);
+	await Promise.all([terminate(browser), terminate(vite)]).finally(chromeSession.cleanup);
 }
 if (artifactPath) await assert.rejects(access(artifactPath), "stdio process exit must remove capture artifacts");
 await assert.doesNotReject(access(peerArtifactPath), "one MCP process exiting must not delete another process's artifact");

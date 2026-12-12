@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Builds src/lowvis/rig17.json: the 17 joints of the low-vis figure, taken from the X Bot bind skeleton
-// (src/motion3/rigs/x-bot-tpose.json) and re-parented onto each other. Same shape as x-bot-tpose.json
+// (native/kernel/crates/cc-motion/rigs/x-bot-tpose.json) and re-parented onto each other. Same shape as x-bot-tpose.json
 // (bones with parent/localPos/localQuat/worldPos/worldQuat, centimetres) so registerRig can take it, plus
 // `tips`: the rest world position (cm) of the end of the head, hands and feet.
 import { readFileSync, writeFileSync } from "node:fs";
 
-const src = JSON.parse(readFileSync(new URL("../../src/motion3/rigs/x-bot-tpose.json", import.meta.url), "utf8"));
+const src = JSON.parse(readFileSync(new URL("../../native/kernel/crates/cc-motion/rigs/x-bot-tpose.json", import.meta.url), "utf8"));
 const KEEP = [
 	"Hips", "Spine", "Spine2", "Neck", "Head",
 	"LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand",

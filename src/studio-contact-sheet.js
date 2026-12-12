@@ -1,105 +1,83 @@
-// verify_result's contact sheet: which frames of the range it shows, how each
-// shot render shrinks, and where it lands on the one image the agent sees.
-// Pure over RGBA byte buffers; App.jsx supplies the render and the encoder.
+// verify_result's contact sheet, laid out by the kernel: which frames of the range it shows, its grid, how each shot
+// render shrinks and where it lands on the one image the agent sees (viewport module, crate cc-viewport
+// contact_sheet.rs, with v4_sheet.rs's box filter, dots and tiling). Each export keeps the name and arguments of the
+// JS it replaced and is one call of the kernel; App.jsx supplies the render and the encoder.
+import { loadViewWasm } from "./kernel/view-wasm.js";
+import { contact_sheet as moduleSheet, sheet_dots as moduleDots } from "./kernel/viewport/cc_viewport.js";
 
-const CONTACT_SHEET_COLUMNS = 3;
-const CONTACT_SHEET_ROWS = 2;
-export const CONTACT_SHEET_LAYOUT = "3x2 row-major";
-const CONTACT_SHEET_MAX_SIDE = 1600, VIEW_SHEET_MAX_HEIGHT = 900;
+const kernel = await loadViewWasm();
+const sized = out => {
+	const head = new DataView(out.buffer, out.byteOffset, 8);
+	return { data: out.subarray(8), width: head.getUint32(0, true), height: head.getUint32(4, true) };
+};
 
-/** Up to 6 frames spread evenly over a half-open range, first and last
- * included; "whole_clip" (or no range) is timeline frames 0..frameCount-1. */
-export function sampleContactSheetFrames(range, frameCount, count = CONTACT_SHEET_COLUMNS * CONTACT_SHEET_ROWS) {
-	const { startFrame, endFrameExclusive } = range && range !== "whole_clip" ? range : { startFrame: 0, endFrameExclusive: frameCount };
-	const length = endFrameExclusive - startFrame;
-	if (length <= count) return Array.from({ length }, (_, i) => startFrame + i);
-	return Array.from({ length: count }, (_, i) => startFrame + Math.round((i * (length - 1)) / (count - 1)));
-}
+/** Up to 6 frames spread evenly over a half-open range, first and last included; "whole_clip" (or no range) is
+ * timeline frames 0..frameCount-1. */
+export const sampleContactSheetFrames = (range, frameCount, count) => kernel.view("sheet.frames", { range: range ?? null, frameCount, ...(count === undefined ? {} : { count }) });
 
-/** Box filter: each output pixel is the mean of the source pixels it covers. */
-export function boxDownscaleRgba(data, width, height, outWidth, outHeight) {
-	const out = new Uint8Array(outWidth * outHeight * 4);
-	for (let y = 0; y < outHeight; y += 1) {
-		const y0 = Math.floor((y * height) / outHeight), y1 = Math.max(y0 + 1, Math.floor(((y + 1) * height) / outHeight));
-		for (let x = 0; x < outWidth; x += 1) {
-			const x0 = Math.floor((x * width) / outWidth), x1 = Math.max(x0 + 1, Math.floor(((x + 1) * width) / outWidth));
-			let r = 0, g = 0, b = 0, a = 0;
-			for (let sy = y0; sy < y1; sy += 1) {
-				for (let sx = x0; sx < x1; sx += 1) {
-					const i = (sy * width + sx) * 4;
-					r += data[i]; g += data[i + 1]; b += data[i + 2]; a += data[i + 3];
-				}
-			}
-			const n = (y1 - y0) * (x1 - x0), o = (y * outWidth + x) * 4;
-			out[o] = Math.round(r / n); out[o + 1] = Math.round(g / n); out[o + 2] = Math.round(b / n); out[o + 3] = Math.round(a / n);
-		}
-	}
-	return out;
-}
+/** The grid of a sheet: { columns, rows, layout }. */
+export const sheetGrid = (frameCount, viewCount = 0) => kernel.view("sheet.grid", { frameCount, viewCount });
 
-/** Equal tiles row-major into one buffer; empty cells stay opaque black. With
- * bottomUp the buffer's rows run bottom-up (WebGL read-back order), so the
- * first row of tiles is the last block of rows. */
-export function tileRgba(tiles, tileWidth, tileHeight, { columns = CONTACT_SHEET_COLUMNS, rows = CONTACT_SHEET_ROWS, bottomUp = false } = {}) {
-	const width = tileWidth * columns, height = tileHeight * rows, data = new Uint8Array(width * height * 4);
-	for (let i = 3; i < data.length; i += 4) data[i] = 255;
-	tiles.forEach((tile, index) => {
-		const column = index % columns, row = Math.floor(index / columns);
-		const top = (bottomUp ? rows - 1 - row : row) * tileHeight;
-		for (let y = 0; y < tileHeight; y += 1) {
-			data.set(tile.subarray(y * tileWidth * 4, (y + 1) * tileWidth * 4), ((top + y) * width + column * tileWidth) * 4);
-		}
-	});
-	return { data, width, height };
-}
+export const CONTACT_SHEET_LAYOUT = sheetGrid(6).layout;
 
-/** The grid of a sheet: 3x2 row-major for up to 6 frames, 4x2 for 7-8. Views of its own
- * (viewCount >= 1) take a column per frame and a row per view when there are several views
- * or at most 3 frames. viewCount 0 is the shot camera. */
-export function sheetGrid(frameCount, viewCount = 0) {
-	if (viewCount > 1 || (viewCount === 1 && frameCount <= 3)) return { columns: frameCount, rows: viewCount, layout: `${frameCount}x${viewCount} row-major, a row per view` };
-	return frameCount <= CONTACT_SHEET_COLUMNS * CONTACT_SHEET_ROWS ? { columns: CONTACT_SHEET_COLUMNS, rows: CONTACT_SHEET_ROWS, layout: CONTACT_SHEET_LAYOUT } : { columns: 4, rows: 2, layout: "4x2 row-major" };
-}
+/** Square tile side for a grid of own-camera views (the sheet stays within 1600x900). */
+export const viewTileSide = (grid, maxSide) => kernel.view("sheet.tileSide", { grid: { columns: grid.columns, rows: grid.rows }, ...(maxSide === undefined ? {} : { maxSide }) });
 
-/** Square tile side for a grid of own-camera views: the sheet stays within
- * maxSide wide and VIEW_SHEET_MAX_HEIGHT high (1600x900 at most). */
-export const viewTileSide = ({ columns, rows }, maxSide = CONTACT_SHEET_MAX_SIDE) => Math.max(1, Math.floor(Math.min(maxSide / columns, VIEW_SHEET_MAX_HEIGHT / rows)));
-
-/** Paint dots on a bottom-up RGBA buffer: { x, y (from the bottom row), r, color [r,g,b],
- * alpha 0..1, ring } with ring drawing a 1 px white circle around the dot at r + 2. */
+/** Paint dots on a bottom-up RGBA buffer, in place: { x, y (from the bottom row), r, color [r,g,b], alpha 0..1, ring }. */
 export function paintDots(data, width, height, dots) {
-	const put = (x, y, [r, g, b], a) => {
-		if (x < 0 || y < 0 || x >= width || y >= height) return;
-		const i = (y * width + x) * 4;
-		data[i] = Math.round(data[i] + (r - data[i]) * a); data[i + 1] = Math.round(data[i + 1] + (g - data[i + 1]) * a); data[i + 2] = Math.round(data[i + 2] + (b - data[i + 2]) * a);
-	};
-	for (const { x, y, r, color, alpha = 1, ring = false } of dots) {
-		const cx = Math.round(x), cy = Math.round(y), reach = Math.ceil(r) + (ring ? 3 : 0);
-		for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
-			const d = Math.hypot(dx, dy);
-			if (d <= r) put(cx + dx, cy + dy, color, alpha);
-			else if (ring && Math.abs(d - r - 2) <= 0.5) put(cx + dx, cy + dy, [255, 255, 255], 1);
-		}
-	}
+	moduleDots(data, width, height, JSON.stringify(dots));
 	return data;
 }
 
-/** Render each frame (render(frame) -> { data, width, height }, rows bottom-up),
- * shrink it so the whole sheet's longest side is at most maxSide, and tile
- * the frames row-major (3x2 unless columns and rows say) into one bottom-up buffer.
- * A frame may be any cell the render understands (a frame and a view). */
-export function buildContactSheet(frames, render, { maxSide = CONTACT_SHEET_MAX_SIDE, columns = CONTACT_SHEET_COLUMNS, rows = CONTACT_SHEET_ROWS } = {}) {
-	const tiles = [];
-	let tileWidth, tileHeight;
-	for (const frame of frames) {
-		const shot = render(frame);
-		if (tileWidth === undefined) {
-			const scale = Math.min(1, maxSide / Math.max(shot.width * columns, shot.height * rows));
-			tileWidth = Math.max(1, Math.floor(shot.width * scale));
-			tileHeight = Math.max(1, Math.floor(shot.height * scale));
+/** One snapshot per sheet. Standalone ports can reuse their read-back,
+ * so preserve each tile after painting its overlays, before the next draw. */
+function withRenderers(ports, work) {
+	const draw = (render, copy) => async (cells, paint) => {
+		const tiles = [];
+		for (const cell of cells) {
+			const tile = await paint(cell, render);
+			tiles.push(copy ? { ...tile, data: Uint8Array.from(tile.data) } : tile);
 		}
-		// The renderer reuses one read-back buffer: shrink this frame before the next render.
-		tiles.push(boxDownscaleRgba(shot.data, shot.width, shot.height, tileWidth, tileHeight));
+		return tiles;
+	};
+	if (ports.withFrameBuffers) return ports.withFrameBuffers((render, batch) => work(draw(render, false), batch));
+	return work(draw((...args) => ports.renderFrameBuffer(...args), true));
+}
+
+export async function drawSheetTiles(ports, cells, paint) {
+	return withRenderers(ports, draw => draw(cells, paint));
+}
+
+/** One snapshot and one compact read-back for the shot camera. Ports without
+ * sheet support and devices that decline it use the same layout on the CPU. */
+export async function renderShotSheet(ports, frames, grid) {
+	return withRenderers(ports, async (draw, renderSheet) => {
+		const bytes = grid.maxSide === undefined && await renderSheet?.(frames, grid);
+		if (bytes) return sized(bytes);
+		const tiles = await draw(frames, (frame, render) => render(frame));
+		return buildContactSheet(tiles, null, grid);
+	});
+}
+
+/** Concatenate the stable read-backs once for the kernel's binary interface. */
+export function packTiles(tiles) {
+	const pixels = new Uint8Array(tiles.reduce((n, s) => n + s.data.length, 0));
+	const shots = [];
+	let at = 0;
+	for (const { data, width, height } of tiles) {
+		pixels.set(data, at);
+		at += data.length;
+		shots.push({ width, height });
 	}
-	return tileRgba(tiles, tileWidth, tileHeight, { columns, rows, bottomUp: true });
+	return { pixels, shots };
+}
+
+/** Render each frame synchronously or use the tiles already owned by the sheet. */
+export function buildContactSheet(frames, render, { maxSide = 1600, columns = 3, rows = 2 } = {}) {
+	const tiles = render ? frames.map(frame => {
+		const { data, width, height } = render(frame);
+		return { data: Uint8Array.from(data), width, height };
+	}) : frames;
+	const { pixels, shots } = packTiles(tiles);
+	return sized(moduleSheet(pixels, JSON.stringify({ shots, maxSide, columns, rows })));
 }

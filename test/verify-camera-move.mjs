@@ -2,7 +2,7 @@
 // The camera-move contract: interpolation reproduces its endpoints, an orbit
 // stays on the arc instead of cutting the chord, and the classifier only
 // claims a move the two framings geometrically prove.
-import { PerspectiveCamera, Vector3 } from "three";
+import { PerspectiveCamera, Vector3 } from './fixtures/three-math.mjs';
 import {
 	CAMERA_PRESETS,
 	EASES,
@@ -16,7 +16,7 @@ import {
 	moveSequenceSlate,
 	moveSlate,
 	shortestArc,
-} from "../src/camera-move.js";
+} from "../src/kernel/camera-kernel.js";
 import {
 	DEFAULT_SENSOR_FORMAT,
 	FRAMING_PIVOT_Y,
@@ -34,7 +34,7 @@ function expect(name, condition, detail = "") {
 }
 
 const SUBJECT = { x: 0, z: 0, rot: 180 }; // facing +z-ish per shot.js convention
-const linear = (t) => t;
+const linear = EASES.linear;
 
 /** a framing at (r, azimuthDeg, height) aimed at the subject's framing pivot */
 function framingAt(r, azimuthDeg, height, fovDeg = 40) {
@@ -52,6 +52,8 @@ function framingAt(r, azimuthDeg, height, fovDeg = 40) {
 }
 
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+/** Quaternion.angleTo: the angle between two turns. */
+const angleTo = (a, b) => 2 * Math.acos(Math.abs(Math.max(-1, Math.min(1, a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w))));
 
 /* ------------------------------------------------------ pole cameras --- */
 {
@@ -82,7 +84,7 @@ const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 		const camera = new PerspectiveCamera();
 		camera.rotation.set(sample.pitch, sample.yaw, 0, "YXZ");
 		const finite = [sample.pos.x, sample.pos.y, sample.pos.z, sample.yaw, sample.pitch].every(Number.isFinite);
-		const step = prev ? camera.quaternion.angleTo(prev) : 0;
+		const step = prev ? angleTo(camera.quaternion, prev) : 0;
 		expect("pole interpolation stays finite and continuous", finite && step < 0.03, `frame=${frame} step=${step} ${JSON.stringify(sample)}`);
 		prev = camera.quaternion.clone();
 	}

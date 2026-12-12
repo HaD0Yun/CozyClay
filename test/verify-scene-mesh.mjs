@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Mesh props in plain Node: format sniffing, bounds read from the bytes, the
-// height fit rule, drop sorting, mesh versus image ids, and which parser the
-// mesh scene cache picks for a stored type. Every check runs; failures are
-// counted and the exit code reports them at the end.
+// Mesh props in plain Node: format sniffing, bounds read from the bytes (an FBX
+// file's by the kernel's FBX reader), the height fit rule, drop sorting, and
+// mesh versus image ids. Every check runs; failures are counted and the exit
+// code reports them at the end.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
@@ -37,7 +37,6 @@ import {
 	isFbxBinaryMagic,
 	readFbxVersion,
 } from "../src/scene-mesh.js";
-import { createMeshSceneCache } from "../src/scene-mesh-cache.js";
 import { cubeFbx } from "./fixtures/write-cube-fbx.mjs";
 
 const subtle = webcrypto.subtle;
@@ -434,42 +433,6 @@ await check("stored OBJ and GLB records measure by type", () => {
 	assert.equal(meshBoundsFromAsset({ type: "image/png", bytes: GLB.unit }), null);
 });
 
-function countingCache(records, withFbx) {
-	const calls = { glb: 0, obj: 0, fbx: 0 };
-	const options = {
-		getRecord: async (id) => records.get(id) ?? null,
-		parseGlb: async () => {
-			calls.glb += 1;
-			return { scene: { name: "from-glb" } };
-		},
-		parseObj: async () => {
-			calls.obj += 1;
-			return { name: "from-obj" };
-		},
-	};
-	if (withFbx) {
-		options.parseFbx = async () => {
-			calls.fbx += 1;
-			return { name: "from-fbx" };
-		};
-	}
-	return { cache: createMeshSceneCache(options), calls };
-}
-
-await check("the mesh scene cache picks the OBJ and GLB parsers by type", async () => {
-	const records = new Map([
-		[objImport.asset.id, objImport.asset],
-		[glbImport.asset.id, glbImport.asset],
-	]);
-	const { cache, calls } = countingCache(records, false);
-	const objScene = await cache.loadMeshScene(objImport.asset.id);
-	assert.equal(objScene?.name, "from-obj");
-	assert.deepEqual([calls.glb, calls.obj], [0, 1]);
-	const glbScene = await cache.loadMeshScene(glbImport.asset.id);
-	assert.equal(glbScene?.name, "from-glb");
-	assert.deepEqual([calls.glb, calls.obj], [1, 1]);
-});
-
 // ---- FBX --------------------------------------------------------------------
 
 await check("FBX sniffing", () => {
@@ -567,20 +530,6 @@ await check("a stored FBX record measures by type", () => {
 	assertMeasured(bounds, { height: 1 });
 	near(bounds.min.y, 0, "min y");
 	assert.equal(meshBoundsFromAsset({ type: "image/png", bytes: FBX.unit }), null);
-});
-
-await check("the mesh scene cache picks the FBX parser by type", async () => {
-	const records = new Map([
-		[objImport.asset.id, objImport.asset],
-		[fbxImport.asset.id, fbxImport.asset],
-	]);
-	const { cache, calls } = countingCache(records, true);
-	const fbxScene = await cache.loadMeshScene(fbxImport.asset.id);
-	assert.equal(fbxScene?.name, "from-fbx");
-	assert.deepEqual([calls.glb, calls.obj, calls.fbx], [0, 0, 1]);
-	const objScene = await cache.loadMeshScene(objImport.asset.id);
-	assert.equal(objScene?.name, "from-obj");
-	assert.equal(calls.obj, 1);
 });
 
 if (failures > 0) {

@@ -27,7 +27,7 @@ const characterId = { characterId: idSchema };
 const floorPoint = input({ x: { type: "number" }, z: { type: "number" } });
 const worldPoint = input({ x: { type: "number" }, y: { type: "number" }, z: { type: "number" } });
 const waypointFrame = { ...frame, minimum: 1 };
-/** The tracks an IK key stores (src/motion/ik.js IK_TRACKS and FK_TRACKS). A
+/** The tracks an IK key stores (cc-pose motion_ik.rs IK_TRACKS and FK_TRACKS). A
  * chain track keys its three bones (upper, lower, end); a joint track one. */
 export const STUDIO_IK_CHAIN_TRACKS = freezeStudioData(["leftHand", "rightHand", "leftFoot", "rightFoot"]);
 export const STUDIO_IK_JOINT_TRACKS = freezeStudioData(["hips", "spine", "chest", "neck", "head", "leftShoulder", "rightShoulder",
@@ -37,8 +37,8 @@ const perBone = items => ({ type: "array", items, minItems: 1, maxItems: 3 });
 const quaternion = input({ x: num, y: num, z: num, w: num });
 /** One track's key: the IK state's { q, p, baseQ, basePos, chainP,
  * keepTranslations, blend, pin, correctionRange } with quaternions as {x,y,z,w} and positions
- * as {x,y,z}; blend is the key's own correction range in frames (src/motion/ik.js
- * correctionWeight), absent for the editor's default range; pin is the id of
+ * as {x,y,z}; blend is the key's own correction range in frames (cc-pose motion_ik.rs
+ * correction_weight), absent for the editor's default range; pin is the id of
  * the range pin that baked the key (src/motion/range-pin.js). correctionRange
  * pairs the boundary keys of an explicitly selected interval. */
 const ikTrackKey = input({}, { q: perBone(quaternion), p: StudioSchemas.Vec3, baseQ: perBone(quaternion), basePos: StudioSchemas.Vec3,
@@ -54,7 +54,7 @@ export const STUDIO_ATTACH_BONES = freezeStudioData(["hips", "spine", "chest", "
 const GUIDE_MODES = freezeStudioData(["off", "thirds", "golden", "center", "safe"]);
 /** The image models the Studio writes Send-to-AI prompts for (src/shot.js IMAGE_MODELS). */
 const AI_IMAGE_MODELS = freezeStudioData(["nano_banana_pro", "nano_banana_2", "gpt_image_2", "seedream_5", "flux_2"]);
-const WAYPOINT_RULES = "Pins sit at least 8 frames apart, the walk between two pins must stay within 0.5-3 m/s, and x/z are clamped to +/-11 m; a pin that breaks a rule is refused with the frame or distance that would work.";
+const WAYPOINT_RULES = "Pins sit at least 8 frames apart, the walk between two pins must stay within 0.5-3 m/s (a capsule figure may move slower: a step, a shuffle), and x/z are clamped to +/-11 m; a pin that breaks a rule is refused with the frame or distance that would work.";
 
 export const STUDIO_ACTIONS = freezeStudioData([
 	{ id: "shot.create", label: "Add shot", kind: "mutation", undoDomain: "shot", input: input(),
@@ -70,7 +70,7 @@ export const STUDIO_ACTIONS = freezeStudioData([
 	{ id: "shot.reorder", label: "Move shot", kind: "mutation", undoDomain: "shot",
 		input: input({ ...shotId, startFrame: frame }),
 		description: "Move a shot in time to start at startFrame, keeping its length and camera keys (a noop where it would overlap another shot)." },
-	{ id: "character.addWaypoint", label: "Add root waypoint", kind: "mutation", undoDomain: "cast", input: input({ ...characterId, position: floorPoint }, { frame: waypointFrame }),
+	{ id: "character.addWaypoint", label: "Add root waypoint", kind: "mutation", undoDomain: "cast", input: input({ ...characterId, position: floorPoint }, { frame: waypointFrame, posture: { type: "string", enum: ["stand", "sit", "lie"], description: "A capsule figure (box person) takes this posture at the pin's frame and keeps it until a later pin names another; a rig character ignores it." }, y: { type: "number", minimum: 0, maximum: 3, description: "A capsule figure's height over the floor from this pin on, metres. Left out: a sitting or lying figure rests on the surface that carries most of its body under it (its hips, or its length lying), a standing one on the floor. Either way the receipt's boxFacts measure what carries it." }, heading: { type: "number", description: "The yaw (degrees, 0 faces +Z, positive toward +X) a capsule figure turns to at this pin's frame and keeps. Left out: it faces the way it travels. Every object's front is its local +z; a seated figure's boxFacts give its angle to its seat's front." } }),
 		description: `Pin a character's root path: at frame, the character's root stands at position (world x/z metres). Frame 0 is the character's own spot, so pins start at frame 1 and each frame holds one pin. Omit frame to pace the pin at a walk (1.4 m/s) from the previous one. ${WAYPOINT_RULES} Read paths with inspect_studio { scope: "motion" }.` },
 	{ id: "character.move", label: "Move character", kind: "mutation", undoDomain: "cast", input: input(characterId, { x: num, z: num, rot: num }),
 		description: "Move a character's stage placement." },

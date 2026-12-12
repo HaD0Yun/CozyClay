@@ -1,0 +1,32 @@
+[package]
+name = "cc-viewport"
+description = "The Studio viewport drawn by the kernel: cc-view's session and draw list, sculpt meshes from cc-shape, drawn by cc-gpu (WebGPU in the page, Metal or Vulkan natively). See PORT-page.md."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+cc-doc = { workspace = true }
+cc-gpu = { workspace = true }
+cc-view = { workspace = true }
+cc-shape = { workspace = true }
+# Pose mode: the handles and the drag's editor (lane page-pose)
+cc-pose = { workspace = true }
+# The page's measures of what the stage draws (lane page-measure: cc-measure's page.rs)
+cc-measure = { workspace = true, features = ["page"] }
+# The rig adapter, the skeleton readers and the retarget player of src/motion3/rigs (cc-motion v3/rigs: rig.adapt,
+# rig.readSkeleton, rig.retarget*, rig.ensure, rig.at, rig.sized, rig.unitTake, rig.templates)
+# the lowvis viewer page reads a clip's lines as cc-told's port of line-objects.js makes them
+cc-told = { workspace = true }
+cc-motion = { workspace = true }
+
+# The page's module (src/kernel/viewport/): the bindings wgpu's WebGPU backend already pulls in (PORT-FULL.md). wgpu
+# itself is named only here: natively the crate draws through cc-gpu and never names a wgpu type.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wgpu = { workspace = true }
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "=0.4.80"

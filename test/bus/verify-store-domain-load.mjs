@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createSceneStage } from '../../src/scenes.js';
 import { createSceneHistoryStore } from '../../src/document-store.js';
 import { withCommandHistory } from '../../src/command-bus.js';
-import { createIkState } from '../../src/motion/ik.js';
+import { emptyIkState } from '../../src/kernel/motion-kernel.js';
 import { stageFixture } from './stage-fixture.mjs';
 import { readStudioFunction } from './verify-domain-modules.mjs';
 const f = stageFixture(), app = f.scope.appContext;
@@ -23,7 +23,7 @@ try {
   f.scope.setShots = () => { throw new Error('owned shots must publish through load'); };
   f.scope.setCharacters = () => { throw new Error('owned cast must publish through load'); };
   const shotState = { shots: [], frameCount: 48 };
-  const deps = { appContext: app, createSceneStage, createSceneHistoryStore, withCommandHistory, createIkState,
+  const deps = { appContext: app, createSceneStage, createSceneHistoryStore, withCommandHistory, emptyIkState,
     DEFAULT_DURATION_S: 2, TIMELINE_FPS: 24, restoredShotState: () => shotState, setScenes: f.scope.setScenes,
     setActiveSceneId: id => { f.scope.activeSceneIdRef.current = id; }, track: () => {}, noteSceneLoaded: () => false };
   const openScene = new Function(...Object.keys(deps), `${readStudioFunction('openScene')}\nreturn openScene;`)(...Object.values(deps));

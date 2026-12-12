@@ -2,16 +2,16 @@
 // shared asset store, the `.cozysculpt.json` round trip and its refusals, the
 // store round trip (put, list, overwrite, delete) through the real scene-assets
 // put/get/list/delete over an in-memory IndexedDB seam, Manage storage never
-// sweeping a card, the thumbnail camera fit, and the drop table's five kinds.
+// sweeping a card, and the drop table's five kinds. The thumbnail camera fit is
+// the kernel's (crate cc-shape, thumb.rs, compared with the JS traces).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { webcrypto } from 'node:crypto';
 import { isAssetId, isImageAssetId, normalizeAsset, unreachableAssetIds } from '../../src/scene-assets.js';
 import { isSculptAssetId, parseCard, readSculptCard, sculptCardFileName, sculptCardRecord, serializeCard, SCULPT_CARD_TYPE, SCULPT_FILE_SUFFIX } from '../../src/sculpt-shelf-file.js';
 import { deleteSculptCard, importSculptCardFiles, putSculptCard, refreshSculptShelf, saveSculptToShelf, sculptShelfCards, subscribeSculptShelf } from '../../src/sculpt-shelf.js';
-import { sculptThumbCamera } from '../../src/sculpt-thumb.js';
 import { dropAssetAt } from '../../src/asset-drop.js';
-import { normalizeSculptRecipe } from '../../src/sculpt-recipe.js';
+import { normalizeSculptRecipe } from '../../src/kernel/sculpt-kernel.js';
 
 const recipe = normalizeSculptRecipe(JSON.parse(await readFile(new URL('../fixtures/sculpt-snorlax.json', import.meta.url), 'utf8'))).recipe;
 const turtle = normalizeSculptRecipe(JSON.parse(await readFile(new URL('../fixtures/sculpt-nerd-turtle.json', import.meta.url), 'utf8'))).recipe;
@@ -120,22 +120,7 @@ assert.deepEqual(sculptShelfCards().find((card) => card.id === snorlaxId)?.recip
 assert.match(await importSculptCardFiles([asFile('scene.json', refusals['wrong format'])], { openDb }), /scene\.json: the file is not a \.cozysculpt\.json/);
 console.log('PASS Save to shelf stores the thumbnail; import restores an exported card and names a refused file');
 
-// 7. The thumbnail camera: front three-quarter, above, the whole box in view.
-const box = { min: [-0.5, 0, -0.4], max: [0.5, 1.6, 0.4] };
-const fit = sculptThumbCamera(box);
-assert.deepEqual(fit.target, [0, 0.8, 0]);
-const [dx, dy, dz] = fit.position.map((value, axis) => value - fit.target[axis]);
-const distance = Math.hypot(dx, dy, dz);
-assert.ok(Math.abs(Math.atan2(dx, dz) * 180 / Math.PI - 35) < 1e-9, 'yaw 35 deg toward the subject\'s left');
-assert.ok(Math.abs(Math.asin(dy / distance) * 180 / Math.PI - 15) < 1e-9, 'elevation 15 deg');
-const radius = Math.hypot(1, 1.6, 0.8) / 2;
-assert.ok(radius / distance < Math.sin(15 * Math.PI / 180), 'the bounding sphere fits inside the 30 deg view');
-assert.ok(fit.near < distance - radius && fit.far > distance + radius, 'near and far bracket the subject');
-const big = sculptThumbCamera({ min: [-5, 0, -5], max: [5, 10, 5] });
-assert.ok(Math.hypot(...big.position.map((v, i) => v - big.target[i])) > distance * 5, 'a larger sculpt is framed from further back');
-console.log('PASS the thumbnail camera frames the box from yaw 35, elevation 15');
-
-// 8. The drop table: five kinds to their spawners, an unknown kind to nothing.
+// 7. The drop table: five kinds to their spawners, an unknown kind to nothing.
 const calls = [];
 const spawn = {
 	spawnCharacter: (...args) => calls.push(['character', ...args]),

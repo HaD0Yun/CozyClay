@@ -13,19 +13,24 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createCompileTool } from "../../src/lowvis/pi/compile-tool.mjs";
 import { runScene } from "../../src/lowvis/pi/harness.mjs";
-import { OFF, manualPart, systemPrompt } from "../../src/lowvis/pi/prompt.mjs";
-import { partsUsed } from "../../src/lowvis/pi/manual-parts.mjs";
+import { closeKernel, kernelTool, told as kernelRead } from "./kernel-clip.mjs";
 import { runMotion } from "../../bin/agent/motion-run.mjs";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { scriptedProvider } from "./writer-wire.mjs";
+
+// the manual and its parts as the kernel builds them (cc-kernel told.prompt, told.manualPart, told.manualParts, told.off)
+const systemPrompt = (variant, off = []) => kernelRead("told.prompt", { variant, off }).text;
+const manualPart = (name, variant, off = []) => kernelRead("told.manualPart", { name, variant, off }).text;
+const partsUsed = ({ scene, spec, bodies }) => kernelRead("told.manualParts", { scene, spec, bodies, variant: "studio" }).names; // studio has tilt and body
+const OFF = kernelRead("told.off").off;
+const createCompileTool = options => kernelTool()(options);
 
 for (const k of ["CLIPROXY_BASE_URL", "CLIPROXY_API_KEY", "COZYCLAY_MOTION_OFF"]) delete process.env[k];
 const TMP = mkdtempSync(join(tmpdir(), "writer-on-use-"));
 let k = 0;
 const dir = () => join(TMP, `d${k++}`);
-const tool = () => { const d = dir(); return createCompileTool({ name: "on-use", outDir: d, clipFile: join(d, "clip.json"), variant: "studio" }); };
+const tool = async () => { const d = dir(); return createCompileTool({ name: "on-use", outDir: d, clipFile: join(d, "clip.json"), variant: "studio" }); };
 const told = text => text.match(/detail of \w+ \(said once\)/g) ?? [];
 // slowly(server): the provider begins each answer at once (its first block's first delta) and writes the rest 400 ms later, as a model that takes time to write
 const slowly = server => {
@@ -41,7 +46,7 @@ const scripted = async (calls, options, tune = () => {}) => {
 	const provider = await scriptedProvider({ calls });
 	tune(provider.server);
 	Object.assign(process.env, { CLIPROXY_BASE_URL: provider.base, CLIPROXY_API_KEY: "test-key" });
-	try { return { record: await runScene({ name: `on-use-${k}`, model: "claude-opus-5-5", effort: "medium", variant: "studio", env: process.env, outDir: dir(), ...options }), requests: provider.requests.map(b => JSON.parse(b)) }; } finally { provider.close(); }
+	try { return { record: await runScene({ compileTool: kernelTool(), name: `on-use-${k}`, model: "claude-opus-5-5", effort: "medium", variant: "studio", env: process.env, outDir: dir(), ...options }), requests: provider.requests.map(b => JSON.parse(b)) }; } finally { provider.close(); }
 };
 
 { // 1. the always-read line of each word, its detail on use, the same clip
@@ -57,12 +62,12 @@ const scripted = async (calls, options, tune = () => {}) => {
 	assert.deepEqual(partsUsed({ scene: { characters: [{ id: "a", scale: 1.1 }], props: [{ id: "r", line: { length: 1, thick: 0.02 } }, { id: "s", mass: 3 }] }, spec: { a: [[0, "launch", {}], [9, "pose", { shift: [0, 0.1, 0] }]], s: [[0, "launch", { vel: [0, 1, 0] }]] }, feature: { tilt: true, body: true } }), ["line", "launch", "mass", "tilt", "body"]);
 	assert.deepEqual(partsUsed({ scene: { characters: [{ id: "a" }], props: [{ id: "s" }] }, spec: { s: [[0, "launch", { vel: [0, 1, 0] }]] }, feature: { tilt: true, body: true } }), [], "a prop's launch is no body's launch");
 	const scene = { frames: 96, characters: [{ id: "a", at: [0, 0], heading: 0 }], props: [] }, spec = { a: [[0, "idle"], [20, "launch", { to: [0, 1] }], [60, "idle"]] };
-	const t = tool(), first = t.call({ scene, spec }), again = t.call({ edit: { a: [[70, "turn", { heading: 30 }]] } });
+	const t = (await tool()), first = (await t.call({ scene, spec })), again = (await t.call({ edit: { a: [[70, "turn", { heading: 30 }]] } }));
 	assert.deepEqual([told(first.text), told(again.text), first.parts], [["detail of launch (said once)"], [], ["launch"]], "told in the answer to the first call that has it, once");
-	const bad = tool().call({ scene: { ...scene, props: [{ id: "r", line: { length: 1, thick: 0.02 }, at: [0, 0.02, 1] }] }, spec: { a: [[0, "nosuchverb"]] } });
+	const bad = (await (await tool()).call({ scene: { ...scene, props: [{ id: "r", line: { length: 1, thick: 0.02 }, at: [0, 0.02, 1] }] }, spec: { a: [[0, "nosuchverb"]] } }));
 	assert.deepEqual([bad.status, told(bad.text)], ["rejected", ["detail of line (said once)"]], "a rejected call that has the thing is told it too");
-	const late = tool(); late.call({ scene, spec: { a: [[0, "idle"]] } });
-	const off = late.call({ edit: { a: [[200, "launch", { to: [0, 1] }]] } }), on = late.call({ edit: { a: [[20, "launch", { to: [0, 1] }], [60, "idle"]] } });
+	const late = (await tool()); (await late.call({ scene, spec: { a: [[0, "idle"]] } }));
+	const off = (await late.call({ edit: { a: [[200, "launch", { to: [0, 1] }]] } })), on = (await late.call({ edit: { a: [[20, "launch", { to: [0, 1] }], [60, "idle"]] } }));
 	assert.deepEqual([off.status, told(off.text), off.parts, JSON.stringify(off.spec), told(on.text)], ["rejected", ["detail of launch (said once)"], ["launch"], JSON.stringify({ a: [[0, "idle"]] }), []], "an edit that is rejected and not kept is told the detail of the word it used, once");
 	console.log("PASS on use: each rare word keeps its line, its detail comes once with the first call that has it, a rejected one too");
 }
@@ -82,27 +87,27 @@ const scripted = async (calls, options, tune = () => {}) => {
 
 { // 2. said once, then what changed
 	const scene = { frames: 160, characters: [{ id: "a", at: [0, 0], heading: 0 }], props: [] }, spec = { a: [[0, "idle"], [10, "walk", { to: [0, 2] }], [90, "kneel", {}], [130, "stand", {}]] };
-	const t = tool(), one = t.call({ scene, spec }), look = t.call({ look: { view: "side" } }), edit = t.call({ edit: { a: [[150, "turn", { heading: 40 }]] } });
+	const t = (await tool()), one = (await t.call({ scene, spec })), look = (await t.call({ look: { view: "side" } })), edit = (await t.call({ edit: { a: [[150, "turn", { heading: 40 }]] } }));
 	const walk = /^- (a f10-\d+ walk): /m.exec(one.text)[1], mark = `\n(travel as in the answer to motion 1: ${walk})\n`;
 	assert.ok(look.text.includes(mark), "a line that is the same is named by its label and the call that told it");
 	assert.match(look.text, /\n\(state table as in the answer to motion 1: f0(; f\d+)+\)\n/);
 	assert.ok(one.text.includes("travel (what each stretch of walk") && !look.text.includes("travel (what each stretch of walk"), "told whole once");
 	assert.ok(edit.text.includes(mark), "a line hushed twice names the call that told it whole");
 	assert.ok(look.hushed.chars > 0 && one.hushed.chars === 0);
-	const other = t.call({ edit: { a: [[10, "walk", { to: [0, 2.4] }]] } });
+	const other = (await t.call({ edit: { a: [[10, "walk", { to: [0, 2.4] }]] } }));
 	assert.ok(other.text.includes("travel (what each stretch of walk") && /\n- a f10-\d+ walk: 2\.4\d m/.test(other.text) && !other.text.includes("(travel as in"), "a line that changed is told whole, under its title");
 	for (const r of [one, look, edit, other]) assert.ok((r.told ?? []).filter(row => !row.quiet && !row.unlisted).every(row => r.text.includes(row.line)), "every row told is in the text: rows are not hushed");
 	// a mark stands for the lines it names and no other: every line an answer leaves out is, byte for byte, in the answer its mark names
-	const whole = (scene, spec, calls) => { const d = dir(), plain = createCompileTool({ name: "whole", outDir: d, clipFile: join(d, "clip.json"), variant: "studio" }), texts = [plain.call({ scene, spec }).text, ...calls.map(c => plain.call(c).text)]; return texts; };
+	const whole = async (scene, spec, calls) => { const d = dir(), plain = await createCompileTool({ name: "whole", outDir: d, clipFile: join(d, "clip.json"), variant: "studio" }), texts = [(await plain.call({ scene, spec })).text, ...await (async () => { const out = []; for (const c of calls) out.push((await plain.call(c)).text); return out; })()]; return texts; };
 	const two = { frames: 160, characters: [{ id: "a", at: [0, 0], heading: 0 }], props: [] }, twoSpec = { a: [[0, "idle"], [10, "walk", { to: [0, 1] }], [60, "idle"], [90, "walk", { to: [0, 2] }], [140, "idle"]] };
-	const [first, cut] = whole(two, twoSpec, [{ edit: { a: [[90, "walk", null]] } }]);
+	const [first, cut] = await whole(two, twoSpec, [{ edit: { a: [[90, "walk", null]] } }]);
 	const stays = /^- (a f10-\d+ walk): /m.exec(first)[1];
 	assert.equal((first.match(/^- a f\d+-\d+ walk: /gm) ?? []).length, 2);
 	assert.ok(cut.includes(`(travel as in the answer to motion 1: ${stays})`) && !/f90-\d+ walk/.test(cut), "after one of two stretches went, the mark names the one that stays");
 	// a line with its indented lines is one entry: two lines of the scene keep their own
 	const ropes = { frames: 96, characters: [{ id: "a", at: [0, 0], heading: 0 }], props: [{ id: "r1", line: { length: 2, thick: 0.02 }, at: [-1, 0.02, 1] }, { id: "r2", line: { length: 2, thick: 0.02 }, at: [1, 0.02, 1] }, { id: "post", size: [0.1, 1, 0.1], at: [0, 0.5, 1.5] }] };
 	const tied = to => [[0, "tie", { at: 0, to: { on: "post", at: [0, 0.4, 0] } }], [0, "tie", { at: 2, to: { world: to } }]];
-	const [, moved] = whole(ropes, { a: [[0, "idle"]], r1: tied([-2, 0.5, 1.5]), r2: tied([2, 0.5, 1.5]) }, [{ edit: { r2: [[0, "tie", null], ...tied([2, 0.9, 1.5])] } }]);
+	const [, moved] = await whole(ropes, { a: [[0, "idle"]], r1: tied([-2, 0.5, 1.5]), r2: tied([2, 0.5, 1.5]) }, [{ edit: { r2: [[0, "tie", null], ...tied([2, 0.9, 1.5])] } }]);
 	const at = moved.split("\n"), r2 = at.findIndex(l => l.startsWith("- r2: "));
 	assert.ok(r2 > 0 && at[r2 + 1].startsWith("  - f0-") && moved.includes("(lines as in the answer to motion 1: r1)") && !at.some(l => l.startsWith("- r1: ")), "the line that changed is told whole with its own lines, the other named");
 	console.log(`PASS said once: ${look.hushed.chars} characters not repeated in a look, ${edit.hushed.chars} in an edit; a changed line told whole; a mark names each line it stands for`);
@@ -117,7 +122,7 @@ const scripted = async (calls, options, tune = () => {}) => {
 		let record = null, installs = 0, describes = 0;
 		try {
 			const done = await runMotion({ words: "he walks", memoryKey: `m${k++}`, hub: { command: async (_, args) => { if (args?.parts) describes++; return DESCRIBE; } }, workspaceHandle: "ws", env: process.env, invoke: async action => ({ receiptId: action, authored: true }), ...extra,
-				deps: { studioScene, readClip: file => JSON.parse(readFileSync(file, "utf8")), runScene: async o => (record = await runScene({ ...o, outDir: dir() })), installClip: async () => { installs++; return { characterIds: ["c1"], objectIds: [], switched: [], ok: true }; } } });
+				deps: { studioScene, readClip: file => JSON.parse(readFileSync(file, "utf8")), runScene: async o => (record = await runScene({ compileTool: kernelTool(), ...o, outDir: dir() })), installClip: async () => { installs++; return { characterIds: ["c1"], objectIds: [], switched: [], ok: true }; } } });
 			return { done, record, installs, describes };
 		} finally { provider.close(); }
 	};
@@ -159,9 +164,9 @@ const scripted = async (calls, options, tune = () => {}) => {
 	assert.deepEqual([atOnce.record.calls.shots[0].baseline.at, atOnce.record.counts.baselineAhead], ["call 1", false], "an answer that comes at once leaves no time: compiled in the call, as before");
 	assert.equal(atOnce.record.calls.shots[0].text.replace(/build [\d.]+ ms/, ""), record.calls.shots[0].text.replace(/build [\d.]+ ms/, ""), "the same answer either way");
 	assert.equal(requests.length, 2);
-	const d = dir(), t = createCompileTool({ name: "kept", outDir: d, clipFile: join(d, "clip.json"), variant: "studio", kept: { scene, spec } }), u = createCompileTool({ name: "kept2", outDir: dir(), clipFile: join(dir(), "clip.json"), variant: "studio", kept: { scene, spec } });
-	t.prepare();
-	const a = t.call({ edit: { a: [[150, "pose", { bow: 15, over: 10 }]] } }).text.replace(/build [\d.]+ ms/, ""), b = u.call({ edit: { a: [[150, "pose", { bow: 15, over: 10 }]] } }).text.replace(/build [\d.]+ ms/, "");
+	const d = dir(), t = await createCompileTool({ name: "kept", outDir: d, clipFile: join(d, "clip.json"), variant: "studio", kept: { scene, spec } }), u = await createCompileTool({ name: "kept2", outDir: dir(), clipFile: join(dir(), "clip.json"), variant: "studio", kept: { scene, spec } });
+	await t.prepare();
+	const a = (await t.call({ edit: { a: [[150, "pose", { bow: 15, over: 10 }]] } })).text.replace(/build [\d.]+ ms/, ""), b = (await u.call({ edit: { a: [[150, "pose", { bow: 15, over: 10 }]] } })).text.replace(/build [\d.]+ ms/, "");
 	assert.equal(a, b, "the same answer with the baseline compiled ahead or in the call");
 	console.log(`PASS baseline: compiled ahead (${record.counts.baselineMs} ms), the first changing call answers the same`);
 }
@@ -175,3 +180,4 @@ const scripted = async (calls, options, tune = () => {}) => {
 	assert.ok(OFF.includes("tops"));
 	console.log(`PASS counts: ${JSON.stringify(c).length} characters of counts in run.json`);
 }
+await closeKernel();

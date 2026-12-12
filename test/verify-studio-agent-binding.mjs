@@ -1,262 +1,24 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseSync } from 'rolldown/experimental';
-import * as THREE from 'three';
-import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { buildRigModel } from '../src/rig-model.js';
 import * as protocol from '../src/studio-agent-protocol.js';
-import * as context from '../src/studio-agent-context.js';
 import * as commands from '../src/studio-agent-commands.js';
-import * as studioMotion from '../src/studio-agent-motion.js';
-import { createSceneHistoryStore } from '../src/document-store.js';
-import { createObjectsDomain, createMotionDomain, mountHistoryCast } from './bus/history-owners.mjs';
-import { createStageDomain } from '../src/domains/stage.js';
-import { createCharacterEntry, createCharacterLayer, addScene, duplicateScene, renameScene, removeScene, isProxyFigure } from '../src/scenes.js';
-import * as characterKind from '../src/character-kind.js';
-import * as characterNames from '../src/character-name.js'; import { promptSubjects } from '../src/prompt-cast.js';
-import { judgeNextWaypoint } from '../src/motion/waypoints.js';
-import { createStableItemId, removeStableItem, updateStableItem } from '../src/stable-items.js';
-import { createCameraBlock, removeCameraRail, updateCameraBlock } from '../src/camera-block.js';
-import { bodyScale, lookBody } from '../src/lowvis/studio/figure.js';
-import { railFollowForNewGeometry } from '../src/camera-rail-schedule.js';
-import * as objects from '../src/scene-objects.js';
-import * as ik from '../src/motion/ik.js';
-import { copyPhysicsKeys, physicsKeyStamp } from '../src/motion/physics-review.js';
-import * as playback from '../src/motion3/playback.js';
-import * as rigSnapshot from '../src/motion/rig-snapshot.js';
-import { compileTakeSource } from '../src/domains/motion/take-source.js';
-import { skeletonFor } from '../src/motion3/rigs/index.js';
-import { primeBindPose, normalizeBoneName } from '../src/poses.js';
-import { sampleAt } from '../src/sample-at.js';
-import { createShot, shotAtFrame, addShotAtFrame } from '../src/cuts.js';
-import { placementAt } from '../src/root-path.js';
+import { createCharacterEntry } from '../src/scenes.js';
+import * as objects from '../src/kernel/doc-store.js';
+import { emptyIkState } from '../src/kernel/motion-kernel.js';
+import { createShot } from '../src/kernel/camera-kernel.js';
+import { pinRest } from '../src/box-person-path.js';
 import * as studioActions from '../src/studio-actions.js';
-import { createCommandBus, withCommandHistory } from '../src/command-bus.js';
-import { createStudioAppBinding } from '../src/studio-app-binding.js';
-import { createAppContext } from '../src/app-context.js';
-import { mountShots } from './bus/shots-hook.mjs';
-import { createStudioAppActions, commandDeclarations } from '../src/commands/index.js';
-import { HISTORY_LIMIT } from '../src/history.js';
-import { focalMmToFov, fovToFocalMm, IMAGE_MODELS, CUSTOM_MOVE, SUBJECT_HEIGHT_M, composePrompt, deriveShot } from '../src/shot.js';
-import { PART_COLOURS } from '../src/part-colours.js';
-import { objectTransformAt } from '../src/object-path.js'; import { buildShotCameraTracks, createShotSubjectSampler } from '../src/camera-direction.js'; import { subjectsCenter } from '../src/shot-subjects.js';
+import { commandDeclarations } from '../src/commands/index.js';
+import { focalMmToFov } from '../src/shot.js';
+import { buildShotCameraTracks } from '../src/kernel/camera-cast.js';
 import { dispatchLiveFrame } from '../src/live-control.js';
-import { studioBusy } from '../src/studio-busy.js';
-import { characterRowId } from '../src/hierarchy-model.js';
+import * as attachKernel from '../src/kernel/attach-kernel.js';
+import { appFixture as fixture, clip } from './bus/app-fixture.mjs';
 
-const cases = ['character-kind', 'verify-plan-and-geometry', 'inspect-entity-transforms', 'targeted-commit-and-undo', 'stale-target-and-epoch', 'mid-gesture-target', 'lost-acknowledgement', 'camera-undo', 'held-shot-camera-key', 'clip-frame-shot-camera-key', 'rail-camera-undo', 'rail-camera-undo-after-object-undo', 'context-revisions', 'recreated-motion-read-and-verify', 'stale-receipt-undo', 'reverted-edit-invalidates-target', 'patch-character-tint-and-undo', 'patch-stage-key-light-and-undo', 'patch-partial-drop', 'patch-inside-agent-turn', 'patch-during-gesture', 'patch-shot-and-prompt-blocks', 'patch-stage-environment-text-and-undo', 'run-action-shot-create-and-undo', 'run-action-object-duplicate-and-undo', 'run-action-refusals', 'run-action-character-waypoints-and-undo', 'run-action-character-ik-keys-and-undo', 'run-action-object-attach-and-undo', 'ui-refusals-localized-or-silent', 'run-action-shot-camera-rail-and-undo', 'run-action-shot-camera-rail-aim-lens-and-key-stops', 'run-action-view-toggles', 'context-entity-index', 'context-character-names', 'context-assets', 'inspect-scopes', 'cursor-survives-edit', 'verify-stale-receipt', 'verify-result-targets', 'late-apply-inspect-patch', 'arrange-with-attached-prop', 'arrange-local-space', 'run-action-export-shot-video', 'run-action-scenes', 'run-action-project-save', 'run-action-asset-import-and-undo', 'run-action-ai-prepare-shot'];
+const cases = ['character-kind', 'box-person-facts', 'verify-plan-and-geometry', 'inspect-entity-transforms', 'targeted-commit-and-undo', 'stale-target-and-epoch', 'mid-gesture-target', 'lost-acknowledgement', 'camera-undo', 'held-shot-camera-key', 'clip-frame-shot-camera-key', 'rail-camera-undo', 'rail-camera-undo-after-object-undo', 'context-revisions', 'recreated-motion-read-and-verify', 'stale-receipt-undo', 'reverted-edit-invalidates-target', 'patch-character-tint-and-undo', 'patch-stage-key-light-and-undo', 'patch-partial-drop', 'patch-inside-agent-turn', 'patch-during-gesture', 'patch-shot-and-prompt-blocks', 'patch-stage-environment-text-and-undo', 'run-action-shot-create-and-undo', 'run-action-object-duplicate-and-undo', 'run-action-refusals', 'run-action-character-waypoints-and-undo', 'run-action-character-ik-keys-and-undo', 'run-action-object-attach-and-undo', 'ui-refusals-localized-or-silent', 'run-action-shot-camera-rail-and-undo', 'run-action-shot-camera-rail-aim-lens-and-key-stops', 'run-action-view-toggles', 'context-entity-index', 'context-character-names', 'context-assets', 'inspect-scopes', 'cursor-survives-edit', 'verify-stale-receipt', 'verify-result-targets', 'late-apply-inspect-patch', 'arrange-with-attached-prop', 'arrange-local-space', 'run-action-export-shot-video', 'run-action-scenes', 'run-action-project-save', 'run-action-asset-import-and-undo', 'run-action-ai-prepare-shot'];
 const argv = process.argv.slice(2);
 assert(!argv.length || (argv.length === 2 && argv[0] === '--case' && cases.includes(argv[1])), 'Unknown test arguments');
-import { readStudioSource } from './bus/verify-domain-modules.mjs';
-const app = readStudioSource();
-const parsed = parseSync('App.jsx', app);
-assert.deepEqual(parsed.errors, []);
-const declarations = new Map();
-function visit(value) {
- if (!value || typeof value !== 'object') return;
- if (value.type === 'FunctionDeclaration') declarations.set(value.id.name, app.slice(value.start, value.end));
- for (const [key, child] of Object.entries(value)) if (key !== 'parent') Array.isArray(child) ? child.forEach(visit) : visit(child);
-}
-visit(parsed.program);
-const ref = current => ({ current });
-// The carried-prop maths App.jsx imports from app-stage.jsx (a React module
-// Node cannot load), evaluated from its own source.
-const carried = (() => {
- const source = readFileSync(new URL('../src/stage-attach-frames.js', import.meta.url), 'utf8');
- const start = source.indexOf('export const ATTACH_BONE_ROWS'), end = source.length;
- assert(start > 0 && end > start, 'app-stage.jsx attachment block');
- return new Function('THREE', 'SCENE_ATTACH_BONES', 'normalizeBoneName', `${source.slice(start, end).replace(/^export /gm, '')}\nreturn { attachFrameMatrix, sceneObjectMatrix, attachPlacementPatch, placeSceneObject, attachWorldMatrix };`)(THREE, objects.SCENE_ATTACH_BONES, normalizeBoneName);
-})();
-const aimAt = (p,t) => ({ yaw: Math.atan2(-(t.x-p.x), -(t.z-p.z)), pitch: Math.atan2(t.y-p.y, Math.hypot(t.x-p.x,t.z-p.z)) });
-const forwardFrom = (yaw,pitch) => new THREE.Vector3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
-// A 48-frame compiled take v3 (standing Y Bot) for the active character.
-function clip() {
- const sk=skeletonFor('y-bot-tpose'),I=sk.index,P=sk.restWorldPos,ank=P[I.LeftFoot][1];
- const spec={schema:'cozyclay.motion-spec.v1',fps:24,frames:48,keys:[{f:0,set:{root:[0,P[I.Hips][1]-0.01,0],yaw:0,foot_l:[0.09,ank,-0.03],foot_r:[-0.09,ank,0.03]}}]};
- return compileTakeSource({schema:'cozyclay.take.v3',rig:'y-bot-tpose',spec,placement:{position:[0,0,0],yaw:0},scene:{objects:{}}});
-}
-function rig() { const r=buildRigModel('y-bot-tpose');r.scale.setScalar(.01);primeBindPose(r);const parent=new THREE.Group();parent.add(r);parent.updateMatrixWorld(true);return r; }
-// options.characters stands in for the cast a reloaded page reads back from its
-// saved scene; options.motionStore is the IndexedDB motion store, which outlives
-// the page.
-function fixture(options={}) {
- const a=createCharacterEntry({id:'actor-a',model:'y-bot-tpose',x:0,z:0}), b=createCharacterEntry({id:'actor-b',model:'y-bot-tpose',x:4,z:0});
- const chars=options.characters??[a,b], rigs={'actor-a':rig(),'actor-b':rig()}; rigs['actor-b'].parent.position.x=4;rigs['actor-b'].parent.updateMatrixWorld(true);
- const actionsRef=ref(null);
- const revision=ref(0), clock=ref(0), lastObject=ref(0), history=ref({past:[],future:[]}), characterRef=ref(chars), buffer=ref({waypoints:[],motion:null}), state=ref(ik.createIkState()), layers=ref(new Map());
- const stage={shotAspect:'16:9',cameraPresetId:null,sensorId:'fullFrame',hasCharSheet:false,floor:true,environmentImage:null,environment:'a sunlit modern living room',style:'moody cinematic lighting, 35mm film look',hasEnvSheet:false,keyLight:{x:6,y:9,z:4,intensity:3,warmth:0,color:null},
-  lighting:{preset:'studio',sky:null,skyTop:null,ambient:1,hemiSky:'#ffffff',hemiGround:'#5a5d64',fill:1,fog:0,exposure:1,shadowSoftness:0,envLight:0,ao:0,hdr:null,hdrRotation:0,hdrIntensity:1,hdrBackground:true}};
- const live=ref({characters:chars,objects:[],rigs,shots:[],scenes:[{id:'scene',name:'Fixture',objects:[],shotDocument:null,stage:null}],activeCharacterId:a.id,stage,timeline:{currentFrame:0,frameCount:48},filmback:{sensorId:'fullFrame',aspectRatio:16/9},studioSelection:{kind:'character',id:a.id},studioShotId:null,studioView:{mode:'scene',frame:0,playing:false,lookThrough:false,grid:false,autoColor:false}});
- const camera=new THREE.PerspectiveCamera(45,16/9); camera.position.set(0,1.6,5);
- const values={}, semantic=[], motionStore=options.motionStore??new Map(), motionSet=[];
- let currentBinding;
- const markSemanticEdit=(domain,before,after)=>{if(before!==after)revision.current++;currentBinding?.invalidate?.(domain,before,after);semantic.push(domain);if(domain==='characters'&&Array.isArray(after)){characterRef.current=after;live.current.characters=after;}if(domain==='shots')live.current.shots=after;};
- // A value owner: set publishes, edit publishes and marks the semantic edit against the value it replaced.
- const owner=(initial,publish,domain)=>{let current=initial;const apply=(update,authored)=>{const before=current;current=typeof update==='function'?update(before):update;publish(current);if(authored)markSemanticEdit(domain,before,current);return current;};return {set:update=>apply(update,false),edit:update=>apply(update,true)};};
- const castOwner=owner(chars,v=>{values.characters=v;},'characters');
- const shotsOwner=owner([],v=>{values.shots=v;},'shots');
- const suppressObjectClock=ref(false);
- const store=ref(withCommandHistory(createSceneHistoryStore([], {onObjects(next){if(!suppressObjectClock.current)lastObject.current=++clock.current;values.objects=next;},onCommit(before,after){markSemanticEdit('objects',before,after);}})));
- const noPublish = name => value => {values[name]=typeof value==='function'?value(values[name]??0):value;};
- // The shot the Send-to-AI package describes: two camera keys (A and B) on the
- // shot under the playhead, and the render's reference-frame capture.
- const keyA={pos:{x:0,y:1.6,z:5},yaw:0,pitch:0,fovDeg:40},keyB={pos:{x:0.5,y:1.6,z:3},yaw:0,pitch:0,fovDeg:40};
- const heroShot=createShot('Hero',0,23,[{frame:0,framing:keyA},{frame:23,framing:keyB}]);
- const filmback={sensorId:'fullFrame',aspectRatio:16/9},fromShot=deriveShot(keyA.pos,{x:0,z:0,rot:0},40*Math.PI/180,SUBJECT_HEIGHT_M,filmback);
- const captures=[],clipboard=[];
- const aiScope={IMAGE_MODELS,CUSTOM_MOVE,SUBJECT_HEIGHT_M,composePrompt,deriveShot,PART_COLOURS,filmback,shot:fromShot,subjectsCenter,activeChar:chars[0],
-  cameraSubjectsAt:createShotSubjectSampler({characters:chars,objects:[],shots:[heroShot],frameCount:48,fps:24,activeId:a.id,clipOf:()=>null}),
-  activeShot:heroShot,activeCamera:{mode:'keys',followCam:null,cameraRail:null,railFollow:null},cameraKeys:heroShot.cameraKeys,
-  moveSequence:{fromShot,phrase:'a slow push-in toward the subject'},followTrack:null,subjectTrack:null,fovDeg:40,charA:{x:0,z:0,rot:0},
-  // App's prompt cast comes from the real helper; the first fixture character stands in with a description and pose.
-  promptSubjects:(cast,fallback)=>promptSubjects(cast.map((c,i)=>i?c:{...c,subject:'a woman in a red coat',pose:{prompt:'arms crossed'}}),fallback),showB:false,poseA:{prompt:'arms crossed'},poseB:null,environment:stage.environment,style:stage.style,
-  cameraMove:'Static / locked-off',customMove:'',hasCharSheet:false,hasEnvSheet:false,partColoursEnabled:false,shotAspectKey:'16:9',shotOutput:{label:'16:9',width:1920,height:1080},characters:chars,
-  captureFramingPng:framing=>{captures.push(framing);return `data:image/png;base64,${btoa(JSON.stringify(framing.pos))}`;},captureRef:ref(null),bufferToPng:()=>null,
-  navigator:{clipboard:{writeText:async text=>{clipboard.push(text);}}}};
- const scope={THREE,cloneSkeleton,createCommandBus,studioBusy,HISTORY_LIMIT,characterRowId,...characterKind,...characterNames,isProxyFigure,placementAt,...protocol,...context,...commands,...objects,...ik,...playback,...rigSnapshot,verifyInstalledTake:studioMotion.verifyInstalledTake,copyPhysicsKeys,physicsKeyStamp,sampleAt,shotAtFrame,focalMmToFov,fovToFocalMm,objectTransformAt,aimAt,forwardFrom,
- liveStateRef:live,sceneRevisionRef:revision,charactersRef:characterRef,loadedLayerCharRef:ref(a.id),bufferRef:buffer,ikStateRef:state,ikStatesRef:layers,storeRef:store,
- charHistoryRef:history,opClockRef:clock,lastObjectOpRef:lastObject,studioActionGroupRef:ref(null),motionFullRef:ref(new Map()),
- store:store.current,suppressObjectClockRef:suppressObjectClock,studioBindingRef:ref(null),objectDeleteUndo:null,selectedSceneObjectId:null,
- liveWorkspaceIdRef:ref('workspace'),liveWorkspaceHandleRef:ref('handle'),studioDocumentEpochRef:ref('document'),activeSceneIdRef:ref('scene'),studioSceneEpochRef:ref('epoch'),
- look:ref({yaw:0,pitch:0}),shotCamRef:ref(camera),shotCameraPosRef:ref(null),manualCameraOverrideRef:ref(false),frameCountRef:ref(48),tlFrameRef:ref(0),
- physicsOptions:{protectedFrames:[]},bridge:{ok:false},ikBodyDragRef:ref(false),lineDragRef:ref(null),lineDrawRef:ref(null),linePinDragRef:ref(null),autoPhysicsRunRef:ref(null),recRef:ref(null),restoreRef:ref(null),
- committedIkEdits:[],IK_CORRECTION_BLEND_FRAMES:6,tlFps:24,MAX_WAYPOINTS:32,WALK_SPEED_MPS:1.4,clampRootPosition:v=>Math.max(-11,Math.min(11,v)),judgeNextWaypoint,bodyScale,lookBody,createStableItemId,removeStableItem,createCharacterLayer,updateStableItem,createCameraBlock,removeCameraRail,updateCameraBlock,railFollowForNewGeometry,stageRef:ref(null),
- ...carried,animatedSceneObjects:[],attachFrameRef:ref((characterId,bone,out)=>carried.attachFrameMatrix(rigs[characterId]??null,bone,out)),
- // Stands in for the mounted prop groups: where each prop is drawn right now.
- propWorldRef:ref((id,out)=>{const o=store.current.objects.find(row=>row.id===id);if(!o)return null;const local=carried.sceneObjectMatrix(o,new THREE.Matrix4());if(!o.attach)return out.copy(local);const frame=carried.attachFrameMatrix(rigs[o.attach.characterId]??null,o.attach.bone??null,new THREE.Matrix4());return frame?out.copy(frame.multiply(local)):null;}),snapshotCast:()=>({}),markSemanticEdit,setCharacters:castOwner.set,editCharacters:castOwner.edit,setShots:shotsOwner.set,editShots:shotsOwner.edit,
- ...studioActions,addShotAtFrame,shots:[],tlFrame:0,tlFrameCount:48,captureCurrentFraming:()=>({pos:{x:0,y:1.6,z:5},yaw:0,pitch:0,fovDeg:40}),trackFeature:()=>{},window:{dispatchEvent:()=>true},
- ko:options.korean?(en,kr)=>kr:en=>en,isKo:Boolean(options.korean),studioActionsRef:actionsRef,TIMELINE_FPS:24,
- // The scene document: App's own scene handlers over the real scenes.js
- // edits; persistence is a no-op and openScene stands in for the React room swap.
- scenesRef:ref(live.current.scenes),addScene,duplicateScene,renameScene,removeScene,track:()=>{},
- // The project events (src/domains/project-telemetry.js) the inlined domains send: no-ops here, as track is.
- noteSceneLoaded:()=>false,noteRedone:()=>{},noteAutosave:()=>{},noteSaveFailed:()=>{},noteImported:()=>{},persistScenes:()=>{},snapshotActiveScene:()=>scope.scenesRef.current,
- openMotionDb:async()=>({close(){}}),getMotion:async(db,id)=>motionStore.get(id.toLowerCase())??null,
- putMotion:async(db,record)=>{motionStore.set(record.motionId.toLowerCase(),record);return record;}};
- for(const name of ['setTlFps','setProjectManifest','setCameraPos','setFovDeg','setCameraPresetId','setWaypoints','setMotion','setCommittedIkEdits','setIkTick','setTlFrameCount','setToast','setActiveCharacterId','setSelectedHierarchyId','setTlFrame','setWorkflowMode','setLookThroughShot','setGridView','setAutoColor','setTlPlaying','setIkMode','setIkFocus','setKeyLight','setEnvironmentImage','setEnvironment','setStyle','setHasEnvSheet','setShotAspectKey','setSensorFormat','setMovePlaying','setPartColoursEnabled','setPartColoursMode','setGuideMode','setWorkspaceLayout','setInsetPos','setResult','setResultOpen','setCopied','setRecordedVideoName'])scope[name]=noPublish(name);
- scope.setToast=value=>{values.setToast=studioActions.resolveStudioToast(value,Boolean(options.korean),scope.ko).uiMessage;};
- // App's render-time choice for the Send-to-AI package (its mode/imageModel state).
- Object.assign(scope,aiScope,{mode:'image',imageModel:'gpt_image_2'});
- scope.setMotion=value=>{noPublish('setMotion')(value);for(const done of motionSet.splice(0))done(value);};
- scope.setScenes=noPublish('setScenes');
- scope.openScene=(scene,nextScenes)=>{scope.scenesRef.current=nextScenes;live.current.scenes=nextScenes;scope.activeSceneIdRef.current=scene.id;scope.studioSceneEpochRef.current=crypto.randomUUID();};
- const names=['publishStudioShots','commitStudioShots','finishStudioHistoryGesture',"canUndoStudioReceipt",'readStudioCamera','readStudioState','publishStudioCamera','publishStudioStage','snapshotStudioDomain','publishStudioCharacters','syncStudioLayerBuffer','stepStudioHistory','undoScene','redoScene','commitStudioDraft','studioBounds','operateStudio','snapshotExportRig','restoreExportRig','poseMemberAtFrame','leaveIkMode','sceneObjectWorldMatrix','recordStudioAction','beginStudioAction','publishStudioDomain','isStudioHistoryRetained','addTimelineShot','runStudioAction',
-  'choosePartColours','setInsetCollapsed','expandInset','setShotCameraRail','clearShotCameraRail','changeActiveCamera','attachSceneObject','setCharacterIkKey','removeCharacterIkKey','clearCharacterIkKeys','ikStateFor','editCharacterIkKeys','snapshotIkKeys',
-  'validateWaypointAt','castMemberOf','readCharacterWaypoints','writeCharacterWaypoints','addCharacterWaypoint','moveCharacterWaypoint','removeCharacterWaypoint','clearCharacterWaypoints',
-  'switchSceneDocument','addSceneDocument','duplicateSceneDocument','renameSceneDocument','deleteSceneDocument',
-  'selectSceneDocument','createSceneDocumentFromUi','duplicateSceneDocumentFromUi','renameSceneDocumentFromUi','deleteSceneDocumentFromUi',
-  'generate','copyPrompt'];
- // The extracted App functions now reach these same fixture-owned cells through the facade.
- scope.appContext=createAppContext({characters:characterRef,state:live,scenes:scope.scenesRef,getBus:()=>scope.studioBindingRef.current.bus,notify:(...args)=>scope.setToast(...args)}).forRender(scope);
- scope.stageDomain=scope;
- scope.scenesDomain=scope;
- scope.shotsDomain=scope;
- scope.castDomain=scope;
- scope.motionDomain=scope;
- scope.objectsDomain=scope;
- const code=names.map(n=>{assert(declarations.has(n),`actual App function ${n}`);return declarations.get(n);}).join('\n');
- const actual=new Function(...Object.keys(scope),code+`\nreturn {${names.join(',')}};`)(...Object.values(scope));
- Object.assign(scope,actual);
- // React re-renders App with the state it committed: these functions close
- // over render-time state, so every commit is a fresh evaluation of them.
- const renderNames=['generate','copyPrompt'];
- const renderState={mode:scope.mode,imageModel:scope.imageModel},committed={...renderState};
- const renderApp=()=>{const s={...scope,...committed,runStudioAction:actual.runStudioAction};s.appContext=scope.appContext.forRender(s);return new Function(...Object.keys(s),renderNames.map(n=>declarations.get(n)).join('\n')+`\nreturn {${renderNames.join(',')}};`)(...Object.values(s));};
- let rendered=renderApp();
- let binding; const stamps=new Map();
- // The editor's own handlers stand behind the registry. Shot creation is the
- // real App handler; object duplication is a stand-in with the same store write.
- const unwired = name => () => { throw new Error(`${name} is not wired in this fixture`); };
- // Stand-ins for the editor's renderer-bound project work (the export
- // pipeline): each records what it was asked and answers what `stand` says.
- const stand={exporting:false,exportResult:{fileName:'cozyclay-hero.mp4',frameCount:24},exports:[],renders:0,
-  project:{name:'Heist',hasFile:true,fileAccess:true,gesture:false},granted:true,saveOutcome:{saved:true,name:'Heist',fileName:'Heist.cclayproject'},saves:[],
-  imports:[],fetched:[],importError:null,staleCommits:0,captures,clipboard,
-  captureError:null,falSubmits:[],falSubmitError:null,ingested:[],ingestResult:{frames:120,fps:24,duration:5},waypointMode:false,
-  // The editor's prompt-block run: how many blocks it has, and the toasts it
-  // shows when it does not start the generation.
-  promptBlockCount:0,generationRuns:0,generationToasts:[],
-  falFinished:{job:{id:'fal-job-1',status:'done',video:{url:'https://cdn.example.test/fal-act.mp4'},resolution:'480P',width:832,height:480,fps:24,duration:5,resultDuration:5,cost:0.1},dailyRemaining:2}};
- const actionHandlers=ref({
-  state:()=>({shots:live.current.shots,objects:store.current.objects,characters:characterRef.current,frame:0,frameCount:48,selectedObjectId:null,activeCharacterId:'actor-a',promptBlockCount:stand.promptBlockCount,generating:false,motionReady:true,
-   exporting:stand.exporting,canExportVideo:live.current.shots.length>0,
-   scenes:scope.scenesRef.current.map(({id,name})=>({id,name})),activeSceneId:scope.activeSceneIdRef.current,project:{...stand.project},
-   aiShot:{mode:committed.mode,imageModel:committed.imageModel}}),
-  setAiShotMode:value=>{renderState.mode=value;},setAiImageModel:value=>{renderState.imageModel=value;},generate:()=>rendered.generate(),
-  saveProject:async saveAs=>{stand.saves.push(saveAs);return stand.saveOutcome;},
-  projectFileGranted:async()=>stand.granted,
-  // The live import_asset path: bytes stored, then ONE atomic store entry.
-  importAsset:async (args,context)=>{stand.imports.push(args);if(stand.importError)throw new Error(stand.importError);const object=objects.createCutoutObject({assetId:'img-0a1b2c',aspect:1,height:1.8,name:args.name},store.current.objects,{x:1,z:2});context.commit(()=>store.current.applyAtomic(list=>[...list,object]));return {assetId:'img-0a1b2c',objectId:object.id};},
-  fetchImportSource:async url=>{stand.fetched.push(url);if(url.includes('missing'))throw new Error('HTTP 404');return 'data:model/gltf-binary;base64,Z2xURg==';},
-  exportShotVideo:async options=>{stand.exports.push(options);return stand.exportResult;},
-  // The editor answers a scene change once React has rendered the new room.
-  // A commit already under way when the action set its state (staleCommits)
-  // releases the waiters before that state is rendered.
-  afterRender:()=>{stand.renders++;if(stand.staleCommits>0)stand.staleCommits--;else{Object.assign(committed,renderState);rendered=renderApp();}return Promise.resolve();},
-  ...Object.fromEntries(['switchSceneDocument','addSceneDocument','duplicateSceneDocument','renameSceneDocument','deleteSceneDocument'].map(name=>[name,(...args)=>actual[name](...args)])),
-  addTimelineShot:()=>actual.addTimelineShot(),
-  ...Object.fromEntries(['addCharacterWaypoint','moveCharacterWaypoint','removeCharacterWaypoint','clearCharacterWaypoints','setCharacterIkKey','removeCharacterIkKey','clearCharacterIkKeys','attachSceneObject','setShotCameraRail','clearShotCameraRail','choosePartColours','setInsetCollapsed'].map(name=>[name,actual[name]])),
-  setGuideMode:mode=>scope.setGuideMode(mode),
-  readView:actual.readStudioState,publishView:actual.operateStudio,
-  setWaypointMode:value=>{stand.waypointMode=value;},
-  duplicateSelectedSceneObject:id=>{const source=store.current.objects.find(o=>o.id===id);store.current.applyAtomic(list=>[...list,{...source,id:'copy-1',name:'Copy',x:source.x+0.5}]);},
-  ...Object.fromEntries(['splitTimelineShot','duplicateTimelineShot','removeTimelineShot','setTimelineShotRange','moveTimelineShot'].map(name=>[name,unwired(name)])),
-  runAllPromptBlocks:()=>{stand.generationRuns++;return [...stand.generationToasts];},
- });
- // Shots now exercise the registered owner, not the removed native history.
- scope.appContext.updatePorts({ revision, read: actual.readStudioState, bounds: actual.studioBounds });
- scope.startupScene={shotDocument:{version:4,shots:[],frameCount:48,waypoints:[]}};
- scope.markCraftAction=()=>{};
- const shotDomain=mountShots(scope.appContext);
- scope.shotsDomain=shotDomain;
- // The history under test is the shipped owned history, not retired native
- // snapshots. Explicit seeding helpers also enter that same facade session.
- Object.assign(scope, { startupStage: { ...stage, characters: chars }, startupShotState: {}, rigs,
-  rigReportersRef: ref(new Map()), rigWaitersRef: ref(new Map()), promptTextSessionRef: ref(null),
-  takeRecipeRef: ref(null), physicsSourceCacheRef: ref(new Map()), actorStageRef: ref(stage),
-  setArdyDuration() {}, setArdyPrompt() {}, setActiveWaypointId() {}, setPendingWaypointFrame() {},
-  setSelectedPromptId() {}, setWaypointMode() {}, setPosing() {}, setPosingClosing() {},
- });
- const castDomain=mountHistoryCast(scope.appContext, Boolean(options.korean));
- scope.castDomain=castDomain;
- const objectDomain=createObjectsDomain(scope.appContext, []);
- store.current=Object.create(objectDomain.store);
- store.current.applyAtomic=fn=>scope.appContext.recordAction('objects',()=>objectDomain.write(fn),null,true).result;
- scope.store=store.current;
- const stageDomain=createStageDomain(scope.appContext);
- // Existing depth assertions observe the corresponding owned histories.
- Object.defineProperty(history,'current',{get:()=>({past:[...castDomain.documentStore.history().past,...stageDomain.documentStore.history().past],future:[...castDomain.documentStore.history().future,...stageDomain.documentStore.history().future]})});
- const motionDomain=createMotionDomain(scope.appContext, chars);
- scope.motionDomain=motionDomain;
- scope.setCharacters=rows=>castDomain.load(rows);
- scope.editCharacters=rows=>scope.appContext.recordAction('cast',()=>castDomain.write(rows),null,true).result;
- scope.setShots=shots=>shotDomain.load({shots,frameCount:live.current.timeline.frameCount});
- Object.assign(actionHandlers.current,scope.appContext.actionPorts,
-  Object.fromEntries(['addCharacterWaypoint','moveCharacterWaypoint','removeCharacterWaypoint','clearCharacterWaypoints'].map(name=>[name,actual[name]])),
-  {setWaypointMode:value=>{castDomain.setWaypointMode(value);stand.waypointMode=value;}});
- const registry=createStudioAppActions(actionHandlers.current);actionsRef.current=registry;
- const poses=[{id:'pose-rest',label:'Rest',bones:{}},{id:'pose-wave',label:'Wave',bones:{}}];
- scope.appContext.updatePorts({revision,read:actual.readStudioState,bounds:actual.studioBounds,poses:()=>poses,recordAction:actual.recordStudioAction,beginAction:actual.beginStudioAction});
- const ports={revision,read:actual.readStudioState,bounds:actual.studioBounds,commit:actual.commitStudioDraft,operate:actual.operateStudio,poses:()=>poses,
- ikRevision(id,stamp){const old=stamps.get(id);if(!old||old.stamp!==stamp)stamps.set(id,{stamp,revision:(old?.revision??0)+1});return stamps.get(id).revision;},
- isRetained:actual.isStudioHistoryRetained,
- canUndo:actual.canUndoStudioReceipt,
- undo:()=>actual.stepStudioHistory(false),redo:()=>actual.stepStudioHistory(true),history:redo=>scope.appContext.historyEntry(redo),finishHistoryGesture:actual.finishStudioHistoryGesture,
- capture(){throw new Error('renderer capture requires browser');},actions:()=>registry,recordAction:actual.recordStudioAction,beginAction:actual.beginStudioAction,showRefusal:scope.setToast};
- Object.assign(ports,scope.appContext.ports); ports.canUndo=actual.canUndoStudioReceipt;
- binding=createStudioAppBinding(ports);currentBinding=binding;scope.studioBindingRef.current={stepHistory:actual.stepStudioHistory,get bus(){return binding.bus;}};binding.refresh();
- const host=()=>binding.refresh().host;
- const confirmation=(name,args)=>{
-  if(name!=='run_action'||!registry.list().some(a=>a.id===args.action&&a.exposure==='confirm'&&a.available))return {};
-  try{return {confirmationToken:binding.bus.confirm(args.action,args.args)};}catch(error){if(error.code==='INVALID_ARGUMENT')return {};throw error;}
- };
- const request=(name,args)=>({name,args,host:host(),commandId:crypto.randomUUID(),expectedRevision:binding.refresh().revision,expectedTargets:[...store.current.objects,...characterRef.current].map(c=>binding.guard(c.id)),...confirmation(name,args)});
- const call=async(name,args)=>{const response=await dispatchLiveFrame(JSON.stringify({type:'cmd',id:crypto.randomUUID(),name,args}),binding.handlers);assert(response.ok, response.error);return response.value;};
- // A React commit of the state the test sets (and the App's own setters left).
- const render=(patch={})=>{Object.assign(renderState,patch);Object.assign(committed,renderState);rendered=renderApp();};
- return {render,rendered:()=>rendered,renderState,stand,nextMotion:()=>new Promise(resolve=>{const release=motionDomain.documentStore.subscribe(()=>{const take=motionDomain.motionFor(scope.loadedLayerCharRef.current);if(take){release();resolve(take);}});}),motionStore,values,binding,actual,scope,ports,registry,request,call,revision,semantic,live,store,history,characterRef,buffer,rigs,host,poses,dispose:()=>{binding.dispose();motionDomain.dispose();stageDomain.dispose();objectDomain.dispose();castDomain.dispose();shotDomain.dispose();}};
-}
 const createArgs={ops:[{op:'create',source:{kind:'cube'},position:{world:{x:2,y:0,z:0}}}]};
 // Owned stage commands return the complete stage readback. Pin every field,
 // rather than weakening the legacy patch-only evidence assertions to a subset.
@@ -295,7 +57,7 @@ async function railCameraUndo(f, interleaveObject) {
  assert.deepEqual({stepped,mode:f.binding.context().shot.mode,camera:f.actual.snapshotStudioDomain('shot').camera},
   {stepped:true,mode:'rail',camera:before.camera},'Undo must restore the rail camera and shot chip');
  assert.deepEqual(f.actual.snapshotStudioDomain('shot'),before,'restore the complete camera block and camera keys');
- assert.deepEqual(f.scope.shotCamRef.current.position.toArray(),Object.values(before.camera.position));
+ assert.deepEqual(Object.values(f.scope.shotCamRef.current.position),Object.values(before.camera.position));
 }
 const implementations={
  async 'late-apply-inspect-patch'(f){
@@ -367,7 +129,9 @@ const implementations={
   assert(fallback>0&&!bindingSource.includes('Generation is owned'),'the no-alias refusal names the unmounted owner');
   for(const [tool,domain] of [['arrange_objects','objects'],['arrange_characters','cast'],['frame_shot','shots']])assert(bindingSource.slice(fallback,bindingSource.indexOf('\n',fallback)).includes(`${tool}: "${domain}"`),`the no-alias refusal names the ${domain} owner for ${tool}`);
   const branch=bindingSource.slice(bindingSource.indexOf('if (request.name === "verify_result") {'),fallback);
-  for(const helper of ['placementChecks(','framingChecks(','verifyInstalledTake('])assert(branch.includes(helper),`verify_result computes target checks through ${helper}`);
+  const spatial=readFileSync(new URL('../src/studio-spatial-checks.js',import.meta.url),'utf8');
+  for(const helper of ['verifySpatial(','ports.verifyTake?.('])assert(branch.includes(helper),`verify_result routes checks through ${helper}`);
+  for(const helper of ['placementChecks(','framingChecks(','sampledFramingChecks('])assert(spatial.includes(helper),`verify_result computes target checks through ${helper}`);
   const verify=args=>f.call('verify_result',f.request('verify_result',{visual:'none',...args}));
   const first=await verify({targets:['actor-a'],checks:['placement','framing','motion']});
   assert.notEqual(first.ok,false,JSON.stringify(first));
@@ -392,6 +156,10 @@ const implementations={
   assert.equal(take.verification.characterId,'actor-a');assert.equal(take.verification.profile,'studio-motion-v1');
   assert.equal(take.verification.evaluatedFrames,48);assert.deepEqual(take.verification.range,{startFrame:0,endFrameExclusive:48});
   assert(['verified','unverified'].includes(take.verification.status),JSON.stringify(take.verification));
+  // what the kernel is handed: the take as plain arrays, the cast's rows, the IK keys as the codec writes them
+  const check=f.stand.motionChecks.at(-1),sent=check.cast.find(m=>m.character.id==='actor-a');
+  assert(Array.isArray(sent.motion.rot)&&sent.motion.rot.length===sent.motion.bones.length*4*sent.motion.frameCount,'the take is sent as plain numbers');
+  assert(Array.isArray(sent.ik.keys)&&Array.isArray(sent.ik.tracked));assert.equal(check.range,null);assert.equal(typeof check.playhead,'number');
   const moving={...clip()};moving.spec={...moving.spec,objects:{[lifted.affectedIds[0]]:{follow:'joint:Hips'}}};f.buffer.current.motion=moving;
   assert.deepEqual((await verify({targets:[lifted.affectedIds[0]],checks:['placement']})).checks.placement.supportGapM,{},'a record the installed take moves has no support gap');
  },
@@ -438,6 +206,34 @@ const implementations={
    assert.deepEqual({kind:proxy.characterKind,posture:proxy.posture,rigReady:proxy.capabilities.rigReady},{kind:'proxy',posture:'lie',rigReady:false});
    assert.deepEqual(c.view.mode,'scene','tool modes are untouched');
   }finally{g.dispose();}
+ },
+ // Box previs: every edit that names a capsule figure, or changes what its body meets, answers its measured facts in the
+ // receipt's boxFacts (apart from the summary); a read answers them in the figure's row. The Studio page's probe is a
+ // stand-in here: a chair at the origin, seat 0.46 m high, its back on its -z side (its front, local +z, faces +z).
+ async 'box-person-facts'(){
+  // The probe the binding reads (box-person-probe.js) measures on the kernel's drawn set, which no viewport session
+  // draws here: a stand-in probe gives a chair's seat height and one fact per capsule figure, so the case checks the
+  // wiring (pins rest where the probe says, receipts and reads carry the probe's facts); the measures themselves are
+  // the kernel's (crate cc-measure person.rs, its unit tests).
+  const seat=(x,z)=>Math.abs(x)<=0.25&&Math.abs(z)<=0.25;
+  const rest=(posture,x,z)=>(posture==='sit'&&seat(x,z)?{y:0.46,on:'chair'}:{y:0,on:null});
+  const factsOf=({characters})=>new Map(characters.filter(c=>c.model==='proxy-figure'&&!c.hidden).map(c=>[c.id,[{characterId:c.id,frames:[0,47],kind:'support',text:`frames 0-47 ${c.posture} at y ${c.y ?? 0}`,posture:c.posture??'stand',y:c.y??0}]]));
+  globalThis.__cozyclayBoxPerson={restHeight:rest,pinRest:args=>pinRest(rest,args),boxPersonFacts:factsOf};
+  const g=fixture({characters:[createCharacterEntry({id:'actor-a',model:'y-bot-tpose',x:-3,z:0}),createCharacterEntry({id:'actor-cap',model:'proxy-figure',x:2,z:0,posture:'stand'})]});
+  try{
+   const run=(action,args)=>g.call('run_action',g.request('run_action',{action,args}));
+   const sat=await run('character.addWaypoint',{characterId:'actor-cap',position:{x:0,z:0},frame:24,posture:'sit',heading:0});
+   assert.equal(sat.status,'applied',JSON.stringify(sat));
+   assert.doesNotMatch(sat.summary,/warning|sits on|Fix/,'the summary names the pin only');assert.match(sat.summary,/y 0\.46/,'given no y it rests on the seat');
+   assert.ok(sat.boxFacts?.length&&sat.boxFacts.every(fact=>fact.characterId==='actor-cap'),JSON.stringify(sat.boxFacts));
+   const seated=await run('character.update',{characterId:'actor-cap',patch:{posture:'sit'}});
+   assert.equal(seated.status,'applied',JSON.stringify(seated));
+   assert.ok(seated.boxFacts.some(fact=>fact.kind==='support'&&fact.posture==='sit'),JSON.stringify(seated.boxFacts));
+   const rig=await run('character.addWaypoint',{characterId:'actor-a',position:{x:-2,z:0},frame:24});
+   assert.equal(rig.boxFacts,undefined,'an edit that changes no capsule figure tells none');
+   const row=(await g.call('inspect_studio',{scope:'entities',ids:['actor-cap']})).entities.find(e=>e.id==='actor-cap');
+   assert.deepEqual(row.boxFacts,factsOf({characters:g.binding.refresh().characters}).get('actor-cap'),'a read answers the facts as the set is now');
+  }finally{g.dispose();delete globalThis.__cozyclayBoxPerson;}
  },
  async 'inspect-entity-transforms'(f){
   const created=await f.call('arrange_objects',f.request('arrange_objects',{ops:Array.from({length:30},(_,i)=>({op:'create',source:{kind:'cube'},name:`Prop ${i}`,position:{world:{x:i+2,y:1,z:3}},facing:{yawDeg:30},scale:{x:2,y:3,z:4}}))}));
@@ -703,7 +499,7 @@ const implementations={
   const set=await run('character.setIkKey',{characterId:'actor-b',frame:7,tracks:{leftHand:{q:[q(),q(0,0,0.3826834,0.9238795),q()]},hips:{q:[q()],p:{x:0,y:0.9,z:0.05}}}});
   assert.equal(set.status,'applied',JSON.stringify(set));assert.deepEqual(set.affectedIds,['actor-b']);assert.deepEqual(set.revision,{before,after:before+1});
   assert.deepEqual(await frames('actor-b'),[7]);
-  assert.deepEqual(layerB().keys.get(7).get('hips').p.toArray(),[0,0.9,0.05]);
+  assert.deepEqual(Object.values(layerB().keys.get(7).get('hips').p),[0,0.9,0.05]);
   assert(Math.abs(layerB().keys.get(7).get('leftHand').q[1].z-0.3826834)<1e-6);
   assert(layerB().tracked.has('leftHand')&&layerB().tracked.has('hips'),'keyed tracks evaluate');
   assert.equal(f.scope.ikStateRef.current.keys.size,0,'the active layer is untouched');
@@ -763,7 +559,7 @@ const implementations={
   const second=await f.call('arrange_objects',f.request('arrange_objects',{ops:[{op:'create',source:{kind:'cube'},position:{world:{x:-2,y:0,z:0}}}]}));assert.equal(second.ok,true,JSON.stringify(second));const loose=second.affectedIds[0];
   const object=()=>f.store.current.objects.find(o=>o.id===id);
   // Where the prop is drawn: its numbers, through the frame it rides.
-  const shown=()=>{const o=object(),local=carried.sceneObjectMatrix(o,new THREE.Matrix4());if(o.attach)local.premultiply(carried.attachFrameMatrix(f.rigs[o.attach.characterId],o.attach.bone,new THREE.Matrix4()));return new THREE.Vector3().setFromMatrixPosition(local).toArray().map(v=>Math.round(v*1e4)/1e4+0);};
+  const shown=()=>{const o=object(),l=attachKernel.sceneObjectMatrix(o).elements,m=o.attach?f.measure('measure.attach',{characterId:o.attach.characterId,bone:o.attach.bone??null}):[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];return [0,1,2].map(k=>m[k]*l[12]+m[4+k]*l[13]+m[8+k]*l[14]+m[12+k]).map(v=>Math.round(v*1e4)/1e4+0);};
   assert.deepEqual(shown(),[2,0.003,0]);
   const listed=Object.fromEntries((await f.call('inspect_studio',{scope:'actions'})).actions.map(a=>[a.id,a]));
   assert.equal(listed['object.attach']?.available,true);assert.equal(listed['object.detach']?.available,false,'nothing rides a character yet');
@@ -1107,7 +903,7 @@ const implementations={
  async 'stale-target-and-epoch'(f){const r=f.request('arrange_characters',{ops:[{op:'update',characterId:'actor-a',position:{world:{x:1,y:0,z:0}}}]});f.scope.studioSceneEpochRef.current='new-epoch';const result=await f.call('arrange_characters',r);assert.equal(result.code,'STALE_SCENE');assert.equal(f.history.current.past.length,0);},
  async 'mid-gesture-target'(f){f.scope.ikBodyDragRef.current=true;const r=await f.call('arrange_objects',f.request('arrange_objects',createArgs));assert.equal(r.code,'TARGET_BUSY');assert.equal(f.store.current.depths().past,0);},
  async 'lost-acknowledgement'(f){const request=f.request('arrange_objects',createArgs);const r=await f.call('arrange_objects',request);assert(r.ok);const replay=await f.call('reconcile_studio_command',{host:f.host(),commandId:request.commandId});assert.equal(replay.status,'applied');assert.deepEqual(replay.receipt,r);assert.deepEqual(await f.call('arrange_objects',request),r);assert.equal(f.store.current.depths().past,1);assert.equal((await f.call('reconcile_studio_command',{host:f.host(),commandId:'unknown'})).status,'unknown');},
- async 'camera-undo'(f){const before=f.actual.snapshotStudioDomain('shot');const r=await f.call('frame_shot',f.request('frame_shot',{subjectIds:['actor-a'],keyAtFrame:0,framing:{exact:{position:{x:0,y:1.6,z:5},lookAt:{x:0,y:1,z:0},focalMm:35}}}));assert.equal(r.ok,true,JSON.stringify(r));assert.equal(f.live.current.shots[0].cameraKeys.length,1);assert.equal(f.scope.shotsDomain.documentStore.depths().past,1);assert.equal(f.history.current.past.length,0);assert(f.actual.stepStudioHistory(false));assert.deepEqual(f.live.current.shots,before.shots);assert.deepEqual(f.scope.shotCamRef.current.position.toArray(),Object.values(before.camera.position));assert(Math.abs(f.scope.shotCamRef.current.fov-focalMmToFov(before.camera.focalMm,'fullFrame',16/9)*180/Math.PI)<1e-9);},
+ async 'camera-undo'(f){const before=f.actual.snapshotStudioDomain('shot');const r=await f.call('frame_shot',f.request('frame_shot',{subjectIds:['actor-a'],keyAtFrame:0,framing:{exact:{position:{x:0,y:1.6,z:5},lookAt:{x:0,y:1,z:0},focalMm:35}}}));assert.equal(r.ok,true,JSON.stringify(r));assert.equal(f.live.current.shots[0].cameraKeys.length,1);assert.equal(f.scope.shotsDomain.documentStore.depths().past,1);assert.equal(f.history.current.past.length,0);assert(f.actual.stepStudioHistory(false));assert.deepEqual(f.live.current.shots,before.shots);assert.deepEqual(Object.values(f.scope.shotCamRef.current.position),Object.values(before.camera.position));assert(Math.abs(f.scope.shotCamRef.current.fov-focalMmToFov(before.camera.focalMm,'fullFrame',16/9)*180/Math.PI)<1e-9);},
  async 'held-shot-camera-key'(f){
   const keyA={pos:{x:0,y:1.6,z:5},yaw:0,pitch:0,fovDeg:40}, keyB={pos:{x:0.5,y:1.6,z:3},yaw:0,pitch:0,fovDeg:40};
   const first=createShot('Held A',0,23,[{frame:0,framing:keyA}]);
@@ -1145,7 +941,7 @@ const implementations={
  },
  async 'rail-camera-undo'(f){await railCameraUndo(f,false);},
  async 'rail-camera-undo-after-object-undo'(f){await railCameraUndo(f,true);},
- async 'context-revisions'(f){const before=f.binding.context();assert.equal(before.host.workspaceHandle,'handle');f.binding.handlers.operate_studio(f.request('operate_studio',{frame:3}));const view=f.binding.context();assert.equal(view.revision.scene,before.revision.scene);assert.equal(view.revision.physics,before.revision.physics);assert(view.revision.view>before.revision.view);assert.equal(view.entities.find(e=>e.id==='actor-a').token,before.entities.find(e=>e.id==='actor-a').token);f.scope.ikStatesRef.current.set('actor-b',{...ik.createIkState(),keys:new Map([[1,new Map([['hips',{p:new THREE.Vector3(0,1,0),q:[new THREE.Quaternion()]}]])]])});const changed=f.binding.context();assert(changed.revision.physics>view.revision.physics);assert.notEqual(changed.entities.find(e=>e.id==='actor-b').token,view.entities.find(e=>e.id==='actor-b').token);},
+ async 'context-revisions'(f){const before=f.binding.context();assert.equal(before.host.workspaceHandle,'handle');f.binding.handlers.operate_studio(f.request('operate_studio',{frame:3}));const view=f.binding.context();assert.equal(view.revision.scene,before.revision.scene);assert.equal(view.revision.physics,before.revision.physics);assert(view.revision.view>before.revision.view);assert.equal(view.entities.find(e=>e.id==='actor-a').token,before.entities.find(e=>e.id==='actor-a').token);f.scope.ikStatesRef.current.set('actor-b',{...emptyIkState(),keys:new Map([[1,new Map([['hips',{p:{x:0,y:1,z:0},q:[{x:0,y:0,z:0,w:1}]}]])]])});const changed=f.binding.context();assert(changed.revision.physics>view.revision.physics);assert.notEqual(changed.entities.find(e=>e.id==='actor-b').token,view.entities.find(e=>e.id==='actor-b').token);},
  async 'recreated-motion-read-and-verify'(f){const baseline=f.binding.context();const equivalent=()=>({...clip(),studioTakeId:'equivalent-take'});f.buffer.current.motion=equivalent();const first=f.binding.context();assert.equal(first.revision.scene,baseline.revision.scene);assert.equal(first.recentReceipts.length,0);f.buffer.current.motion=equivalent();const second=f.binding.context();assert.equal(second.revision.scene,baseline.revision.scene);assert.equal(second.recentReceipts.length,0);const mutation=await f.call('arrange_objects',f.request('arrange_objects',createArgs));assert.equal(mutation.ok,true,JSON.stringify(mutation));assert.equal(mutation.revision.before,baseline.revision.scene);assert.equal(mutation.revision.after,baseline.revision.scene+1);const verified=await f.call('verify_result',f.request('verify_result',{receiptId:mutation.receiptId,checks:['placement'],visual:'none'}));assert.equal(verified.receiptId,mutation.receiptId);assert.equal(verified.revision,mutation.revision.after);assert.equal(verified.stale,false,'verify_result must not be stale after an immediate authored receipt');}
 };
 let passed=0;

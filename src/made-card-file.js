@@ -4,7 +4,7 @@
 // (sculpt-shelf-file.js): the stored bytes ARE the file,
 //   { "format": "cozymade", "version": 1, "name", "note", "records", "thumb"?, "from"?: { sceneId, objectId }, "madeAt"? }
 // records: the root scene record first and every record under it (parent chain), as the scene stores them, with
-// poses in the root's frame (made-pose.js) and ids that are only links inside the card (p1, p2, ...). The id is
+// poses in the root's frame (kernel/page-camera.js) and ids that are only links inside the card (p1, p2, ...). The id is
 // the SHA-256 of the records, so the same object saved twice keeps one card. from: the scene object it was saved
 // from, so a later save of that object replaces its card (made-shelf.js); a card with none (an imported file, or
 // one whose object is gone and its id taken by another) is replaced by no save.

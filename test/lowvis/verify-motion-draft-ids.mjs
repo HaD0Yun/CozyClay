@@ -5,7 +5,7 @@
 // prop, at the final place and turn; motion_result first called once the writer has ended answers the result; an edit
 // queued behind the install, the object's first, is in the result's motionFit.
 import assert from "node:assert/strict";
-import * as O from "../../src/scene-objects.js";
+import * as O from "../../src/kernel/doc-store.js";
 import { part, prop, recipe, scriptedWriter, shapeOf, stage, studioEditor, tick, turn, written } from "./studio-draft-harness.mjs";
 
 const sit = { a1: [[0, "idle"], [10, "sit", { on: "bench" }]] };

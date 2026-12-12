@@ -82,7 +82,7 @@ async function launchChrome({ width, height, port }) {
  * Records `url` to `out`. Returns { frames, fps, seconds, captureFps, out }.
  * `still: { file, frame }` also (or, with no `out`, only) writes one PNG of that frame.
  */
-export async function record({ url, out, size = "1920x1080", port, format = "jpeg", from = 0, to, still, log = () => {} }) {
+async function record({ url, out, size = "1920x1080", port, format = "jpeg", from = 0, to, still, log = () => {} }) {
 	const [width, height] = size.split("x").map(Number);
 	if (!(width > 0 && height > 0) || width % 2 || height % 2) throw new Error(`--size ${size}: want even WxH`);
 	const chrome = await launchChrome({ width, height, port });
@@ -137,7 +137,7 @@ export async function record({ url, out, size = "1920x1080", port, format = "jpe
 }
 
 /** `--name value` pairs of argv as an object. */
-export function parseArgs(argv) {
+function parseArgs(argv) {
 	const args = {};
 	for (let i = 0; i < argv.length; i++) if (argv[i].startsWith("--")) args[argv[i].slice(2)] = argv[i + 1]?.startsWith("--") || argv[i + 1] === undefined ? true : argv[++i];
 	return args;

@@ -9,13 +9,11 @@
 // - a shot that names its subjects judges those only; one that names no one, or lists none, judges as before.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSceneObject, createSculptObject } from "../src/scene-objects.js";
+import { createSceneObject, createSculptObject } from "../src/kernel/doc-store.js";
 import { createCharacterEntry } from "../src/scenes.js";
 import { framingChecks, placementChecks } from "../src/studio-agent-commands.js";
-import { solidOf } from "../src/solid-shape.js";
-import { loadMeshScene, loadedMeshScene } from "../src/scene-mesh-cache.js";
-import * as THREE from "three";
-import { objectTransformAt } from "../src/object-path.js";
+import { registerSolidModel, solidOf } from "../src/kernel/solid-kernel.js";
+import { objectTransformAt } from "../src/kernel/page-math.js";
 import { findingItems, findingLines } from "../bin/agent/review-findings.mjs";
 
 const box = (id, size, position, extra = {}) => ({ id, shape: "box", size, position, ...extra });
@@ -69,29 +67,20 @@ test("glass a tint or a finish closes still hides: what is behind is drawn times
 	assert.equal(occluded([sculpt("pane", PANEL("glass"), { z: 1.5, color: "#e8e8e8" })]), false, "in a sculpt coloured light");
 });
 
-test("an imported model's meshes hide by the material the viewport draws them in", async () => {
-	// a slab 2 x 2.5 x 0.1 as OBJ text, one copy of the file per material
+test("an imported model's meshes hide: the file's own material, and the same file drawn in clay", async () => {
+	// a slab 2 x 2.5 x 0.1 as OBJ text (the kernel reads the file's materials: an OBJ's plain one)
 	const v = [], f = [];
 	for (const x of [-1, 1]) for (const y of [0, 2.5]) for (const z of [-0.05, 0.05]) v.push(`v ${x} ${y} ${z}`);
 	for (const [a, c, d, e] of [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]) f.push(`f ${a + 1} ${c + 1} ${d + 1} ${e + 1}`);
 	const bytes = new TextEncoder().encode([...v, ...f].join("\n"));
 	let n = 0;
-	const slab = async (material, extra = {}) => {
+	const slab = async (extra = {}) => {
 		const assetId = `mesh-review-slab-${n++}`;
-		await loadMeshScene(assetId, { id: assetId, type: "model/obj", bytes });
-		if (material) loadedMeshScene(assetId).traverse(node => { if (node.isMesh) node.material = material; });
+		assert.equal(registerSolidModel(assetId, { id: assetId, type: "model/obj", bytes }), true, "the kernel reads the file");
 		return occluded([{ ...createSceneObject("cube"), id: "slab", name: "slab", renderer: "mesh", assetId, footprint: { width: 2, depth: 0.1 }, height: 2.5, z: 1.5, ...extra }]);
 	};
-	const glass = (fields = {}) => new THREE.MeshPhysicalMaterial({ transmission: 1, roughness: 0.05, color: "#ffffff", ...fields });
-	assert.equal(await slab(null), true, "the file's plain material");
-	assert.equal(await slab(glass()), false, "clear glass");
-	assert.equal(await slab(glass(), { clay: true }), true, "the same file drawn in clay");
-	assert.equal(await slab(glass({ color: "#141414" })), true, "black glass");
-	assert.equal(await slab(glass({ roughness: 0.9 })), true, "frosted glass");
-	assert.equal(await slab(glass({ transmission: 0.2 })), true, "a fifth of the light through");
-	assert.equal(await slab(new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.3 })), false, "30% opaque");
-	assert.equal(await slab(new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.8 })), true, "80% opaque");
-	assert.equal(await slab([glass(), new THREE.MeshStandardMaterial()]), true, "a mesh with a glass and a plain material");
+	assert.equal(await slab(), true, "the file's plain material");
+	assert.equal(await slab({ clay: true }), true, "the same file drawn in clay");
 });
 
 test("glass still counts for contact: a point inside a glass part is inside the solid", () => {

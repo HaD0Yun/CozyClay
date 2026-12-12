@@ -14,7 +14,7 @@ import {
 	storeProjectsDirectory,
 	DEFAULT_CAST_STYLE,
 } from "./project.js";
-import { BrandMark, TemplateThumb } from "./project-browser-art.jsx";
+import { DEFAULT_SCENE_FORM, SCENE_FORMS } from "./scene-form.js"; import { BrandMark, TemplateThumb } from "./project-browser-art.jsx";
 import { RecentArt, RecentPreview, RecentWork, useRecentSummaries } from "./project-recent-work.jsx";
 import { captureProjectThumb, removeProjectThumb } from "./project-thumbs.js";
 import "./project-browser.css";
@@ -91,7 +91,8 @@ export default function ProjectBrowser({ currentName, onOpen, onOpenFile, onNew,
 	const defaultTemplate = starterTemplates[0] ?? NEW_PROJECT;
 	const [activeNav, setActiveNav] = useState(startup ? "new" : "recent");
 	const [selectedTemplateId, setSelectedTemplateId] = useState(defaultTemplate.id);
-	const [name, setName] = useState(currentName || defaultTemplate.defaultName || defaultTemplate.name || "My Project");
+	// form: the project's, the default look of the people and objects added to it (src/scene-form.js)
+	const [name, setName] = useState(currentName || defaultTemplate.defaultName || defaultTemplate.name || "My Project"), [form, setForm] = useState(DEFAULT_SCENE_FORM);
 	const [recents, setRecents] = useState([]);
 	const [folder, setFolder] = useState(null);
 	const [folderProjects, setFolderProjects] = useState([]);
@@ -185,11 +186,11 @@ export default function ProjectBrowser({ currentName, onOpen, onOpenFile, onNew,
 		const projectName = name.trim();
 		if (!projectName) return;
 		if (selectedTemplate?.starterId) {
-			onStarter?.(selectedTemplate.starterId, projectName, { castStyle: DEFAULT_CAST_STYLE });
+			onStarter?.(selectedTemplate.starterId, projectName, { castStyle: DEFAULT_CAST_STYLE, form });
 			return;
 		}
 		stagePendingProjectName(projectName);
-		onNew(projectName, { castStyle: DEFAULT_CAST_STYLE });
+		onNew(projectName, { castStyle: DEFAULT_CAST_STYLE, form });
 	};
 
 	const recentEntries = useRecentSummaries(useMemo(() => [
@@ -294,10 +295,10 @@ export default function ProjectBrowser({ currentName, onOpen, onOpenFile, onNew,
 						<span>{selectedTemplate?.description}</span>
 					</div>
 					<form className="v2-start-project-form" onSubmit={createProject}>
-						<label className="v2-start-field">
-							<span>{ko("Name", "이름")}</span>
+						<label className="v2-start-field"><span>{ko("Name", "이름")}</span>
 							<input ref={nameInputRef} data-testid="start-project-name" aria-label={ko("Name", "이름")} value={name} onChange={(event) => setName(event.target.value)} />
 						</label>
+						<label className="v2-start-field"><span>{ko("Form", "형태", "形态")}</span><select className="v2-start-location" data-testid="start-project-form" aria-label={ko("Form", "형태", "形态")} value={form} onChange={(event) => setForm(event.target.value)} title={ko("How new people and objects are drawn: Human figures, or one box each", "새 인물과 물체를 그리는 방식: 사람 모양, 또는 하나씩 박스", "新人物和物体的画法：人形，或各一个方块")}>{SCENE_FORMS.map((value) => <option key={value} value={value}>{value === "box" ? ko("Box", "박스", "方块") : ko("Human", "사람", "人形")}</option>)}</select></label>
 						<label className="v2-start-field">
 							<span>{ko("Location", "위치")}</span>
 							<button type="button" className="v2-start-location" onClick={chooseFolder} disabled={!canChooseFolder} title={canChooseFolder ? ko("Choose the project storage folder", "프로젝트 저장 폴더 선택") : ko("Projects are stored in this browser", "프로젝트는 이 브라우저에 저장됩니다")}>

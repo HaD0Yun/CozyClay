@@ -77,7 +77,7 @@ assert.deepEqual(heard, [{ sceneId: "scene-9", castStyle: "capsule" }]);
 // Only a project.new from the UI marks one; opening, restoring and starters never go through it.
 const scenesDomain = source("src/domains/scenes.js");
 assert.match(scenesDomain, /if \(choices\.origin === "ui"\) markFreshProject\(fresh\.activeSceneId, castStyle\)/);
-assert.match(scenesDomain, /newProject\(args\.name, true, \{ castStyle: args\.castStyle, origin: context\.origin \}\)/);
+assert.match(scenesDomain, /newProject\(args\.name, true, \{ castStyle: args\.castStyle, form: args\.form, origin: context\.origin \}\)/);
 assert.equal((scenesDomain.match(/markFreshProject\(/g) ?? []).length, 1, "nothing else marks a fresh project");
 // The guest's first project is the tour's stage (its cube, then the cafe): it gets no figure; later projects do.
 const mount = source("src/guest-start-mount.jsx");

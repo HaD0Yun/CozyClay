@@ -150,7 +150,7 @@ assert.ok(source("src/main.jsx").includes('LOCALE === "zh" ? "zh-CN" : LOCALE'),
 assert.equal(JSON.parse(source("public/manifest.webmanifest")).lang, "en", "the manifest stays English");
 assert.match(source("index.html"), /<html lang="en">/, "index.html stays English");
 // The model-facing prompt contract stays English on purpose.
-assert.match(source("src/shot.js"), /Camera move:/, "prompt text stays English");
-assert.match(source("src/shot.js"), /Use the attached blocking frame ONLY/, "prompt text stays English");
+assert.match(source("native/kernel/crates/cc-view/src/camera/shot.rs"), /Camera move:/, "prompt text stays English");
+assert.match(source("native/kernel/crates/cc-view/src/camera/shot.rs"), /Use the attached blocking frame ONLY/, "prompt text stays English");
 
 console.log(`verify-chinese-ui: all Chinese option locale checks pass (${pairs.length} pairs, ${Object.keys(ZH).length} ZH entries)`);

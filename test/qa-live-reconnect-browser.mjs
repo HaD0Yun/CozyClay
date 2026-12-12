@@ -16,7 +16,7 @@ import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
 import { startLiveHub } from "../mcp/live-hub.mjs";
-import { chromeArgs, resolveChromePath } from "../mcp/qa-chrome.mjs";
+import { createChromeSession, resolveChromePath } from "../mcp/qa-chrome.mjs";
 import { LIVE_PING_INTERVAL_MS, LIVE_PONG_TIMEOUT_MS, LIVE_RECONNECT_MAX_MS, LIVE_WORKSPACE_ID_KEY } from "../src/live-control.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -158,7 +158,8 @@ const adopt = (hub) => {
 const vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(vitePort), "--strictPort"], {
 	cwd: root, env: { ...process.env, COZYCLAY_LIVE_PORT: String(livePort) }, stdio: ["ignore", "pipe", "pipe"],
 });
-const browser = spawn(resolveChromePath(), chromeArgs(cdpPort), { stdio: ["ignore", "pipe", "pipe"] });
+const chromeSession = createChromeSession(cdpPort);
+const browser = spawn(resolveChromePath(), chromeSession.args, { stdio: ["ignore", "pipe", "pipe"] });
 const startedHub = await startLiveHub(livePort);
 assert.ok(startedHub, `QA must own live port ${livePort}; do not start dev-full alongside it`);
 let hub = adopt(startedHub);
@@ -265,5 +266,5 @@ try {
 	page?.close();
 	duplicateTab?.close();
 	hub?.server?.close();
-	await Promise.all([terminate(browser), terminate(vite)]);
+	await Promise.all([terminate(browser), terminate(vite)]).finally(chromeSession.cleanup);
 }

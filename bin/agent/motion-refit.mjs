@@ -7,7 +7,8 @@
 // and its miss is told: nothing is rescaled by a rule of its own.
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { motionOff } from "./motion-engine.mjs";
+import { motionOff, writerKernel } from "./motion-engine.mjs";
+import { kernelCompileTool } from "./human-kernel-motion.mjs";
 import { bodiesOf } from "./motion-fit.mjs";
 import { attachedBefore, keptTakes, playingMotions } from "./motion-kept.mjs";
 import { beforeOf } from "./motion-run.mjs";
@@ -16,10 +17,10 @@ import { figureOf, lookBody, lookClash } from "../../src/lowvis/studio/figure.js
 const VARIANT = "studio";
 const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
 const failure = (code, message) => Object.assign(new Error(message), { code });
-// loaded on a call only: they read src/
-async function realDeps() {
-	const [{ createCompileTool }, { installClip }, { studioScene }] = await Promise.all([import("../../src/lowvis/pi/compile-tool.mjs"), import("../../src/lowvis/studio/install.js"), import("../../src/lowvis/studio/scene.js")]);
-	return { createCompileTool, installClip, studioScene, readClip: file => JSON.parse(readFileSync(file, "utf8")) };
+// loaded on a call only: they read src/. The engine is the kernel's motion tool (compile.*, in the kernel process).
+async function realDeps(env) {
+	const [{ installClip }, { studioScene }] = await Promise.all([import("../../src/lowvis/studio/install.js"), import("../../src/lowvis/studio/scene.js")]);
+	return { createCompileTool: options => kernelCompileTool(writerKernel(env))(options), installClip, studioScene, readClip: file => JSON.parse(readFileSync(file, "utf8")) };
 }
 
 /** True when every difference of the Studio scene from the motion's (motion-run.mjs beforeOf differs) is a character's
@@ -40,8 +41,9 @@ const bodiesOnly = (differs, characters) => differs.every(text => { const [id, f
  * Throws an Error with code "studio" when the Studio refused a step of an install.
  */
 export async function refitMotion({ hub, workspaceHandle, invoke, memoryKey = null, env = process.env, deps = null }) {
-	const { createCompileTool, installClip, studioScene, readClip } = deps ?? await realDeps();
-	const off = motionOff(env), turn = !off.includes("turn"), tops = !off.includes("tops"), body = !off.includes("body"), kinds = !off.includes("kinds");
+	// createCompileTool(options) -> the motion tool (human-kernel-motion.mjs kernelCompileTool), or a promise of it
+	const { createCompileTool, installClip, studioScene, readClip } = deps ?? await realDeps(env);
+	const off = await motionOff(env), turn = !off.includes("turn"), tops = !off.includes("tops"), body = !off.includes("body"), kinds = !off.includes("kinds");
 	const read = await hub.command("describe", tops ? { tops: true } : {}, workspaceHandle), studio = studioScene(read, { turn, tops, body, kinds });
 	if (lookClash(read, env)) throw failure("studio", lookClash(read, env)); // a page of another look than this launch names (motion-run.mjs)
 	const takes = keptTakes(read), listed = new Set(Object.values(studio.ids.characters)), figure = figureOf(env);
@@ -65,8 +67,9 @@ export async function refitMotion({ hub, workspaceHandle, invoke, memoryKey = nu
 		// the kept scene with each body the Studio has now; nothing else of it changes
 		const now = c => { const id = studio.ids.characters[c.id], b = id && studio.ids.bodies?.[id]; return b ? { scale: b.scale, tint: b.tint } : { scale: c.scale ?? 1, tint: c.tint ?? null }; };
 		const scene = { ...motion.scene, characters: motion.scene.characters.map(({ scale: _s, tint: _t, ...c }) => { const b = now(c); return { ...c, ...(b.scale !== 1 ? { scale: b.scale } : {}), ...(b.tint ? { tint: b.tint } : {}) }; }) };
-		const name = `agent-${stamp()}-${randomBytes(2).toString("hex")}`, tool = createCompileTool({ name, variant: VARIANT, off, figure, kept: { scene: motion.scene, spec: motion.spec } });
-		const was = tool.call({}), got = was.status === "ok" ? tool.call({ scene }) : was;
+		const name = `agent-${stamp()}-${randomBytes(2).toString("hex")}`, tool = await createCompileTool({ name, variant: VARIANT, off, figure, kept: { scene: motion.scene, spec: motion.spec } });
+		let was, got;
+		try { was = await tool.call({}); got = was.status === "ok" ? await tool.call({ scene }) : was; } finally { await tool.close?.(); }
 		if (got.status !== "ok") { out.skipped.push({ ...who, why: `the engine did not compile it: ${got.error}` }); continue; }
 		const clip = readClip(tool.clipFile);
 		const done = await installClip(clip, run, { label: `refit of ${motion.name}`, existing: { ...studio.ids, attachedBefore: attachedBefore(takes) }, turn, body: lookBody(figure), source: { name, scene, spec: motion.spec, ...(motion.left ? { left: motion.left } : {}) } });

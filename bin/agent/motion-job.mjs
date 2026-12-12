@@ -9,8 +9,31 @@
  *  started it), row, offer, adopt, leave }. */
 export function createJob({ seat, scene, row, turn = null }) {
 	const waiting = [];
+	// A compile is progress. Only a prop that the agent can dress while the
+	// writer works warrants interrupting a pending motion_result call.
+	const ready = Promise.withResolvers();
+	let draft = null;
 	const job = {
 		seat, first: seat, last: seat, stop: new AbortController(), held: null, changed: new Set(), installed: false, settled: false, ended: false, stopped: false, wentIn: null, collected: false, told: false, scene, turn, row, offer: null,
+		get drafted() { return draft !== null; },
+		onDraft(answer, watch) {
+			job.watch = watch;
+			if (answer?.update) {
+				if (!draft) return;
+				if (job.told) job.update = answer;
+				else draft = { ...draft, ...answer };
+			} else if (answer?.standIns?.length && !draft) {
+				draft = answer;
+				ready.resolve();
+			}
+		},
+		async takeDraft() {
+			if (job.told || job.settled) return null;
+			await Promise.race([ready.promise, job.result.then(() => null, () => null)]);
+			if (!draft || job.told || job.settled) return null;
+			job.told = true;
+			return draft;
+		},
 		/** A turn takes the motion over: its install and draft run there, its compiles show on that turn's rows. */
 		adopt(next) { job.seat = job.last = next; job.row = null; for (const resolve of waiting.splice(0)) resolve(next); },
 		/** The turn that held it has ended without it: nothing waits on that turn any more. */

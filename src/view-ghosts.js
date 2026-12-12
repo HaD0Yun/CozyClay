@@ -1,11 +1,8 @@
 // Onion-skin ghosts: translucent poses of the active character's take before and after the
-// playhead, an editor overlay (ghost-set.js draws them on GIZMO_LAYER). This module holds the
+// playhead, an editor overlay (the kernel viewport draws them on GIZMO_LAYER: cc-view page/view_ghosts_draw.rs). This module holds the
 // viewer setting (transient like the View menu: never saved, never undone) and the pure choices:
 // which frames get a ghost and how each one looks.
 import { useSyncExternalStore } from "react";
-import { expandUse } from "./motion3/skills/index.js";
-import { skeletonFor } from "./motion3/rigs/index.js";
-import { motionScene } from "./motion3/scene.js";
 
 /** off; step: every `step` frames; keys: the take spec's key frames nearest the playhead. */
 export const GHOST_MODES = Object.freeze(["off", "step", "keys"]);
@@ -74,18 +71,16 @@ export function ghostLook(side, rank, count) {
 
 const keyCache = new WeakMap();
 /**
- * The key frames of an installed take v3: its spec's keys with the skills it uses expanded
- * (expandUse, lenient), the held-object keys and each generator's start, ascending. A retimed
- * take (fix.retime) is not remapped: these are the spec's frames. [] for anything else.
+ * The key frames of an installed take v3: its spec's keys, the held-object keys and each generator's start,
+ * ascending. A retimed take (fix.retime) is not remapped: these are the spec's frames. [] for anything else, and for
+ * a spec that uses the old motion engine's skills (spec.use on a rig): their keys came from that engine's skill
+ * expander, which is gone; the kernel view answers the same (cc-view page/view_ghosts.rs take_key_frames).
  */
-export function takeKeyFrames(take, objects = []) {
+export function takeKeyFrames(take) {
 	if (take?.schema !== "cozyclay.take.v3" || !take.spec) return [];
 	if (keyCache.has(take)) return keyCache.get(take);
-	let spec = take.spec;
-	try {
-		const sk = skeletonFor(take.rig);
-		if (sk && spec.use?.length) spec = expandUse(spec, { sk, scene: motionScene(objects), lenient: true }).spec;
-	} catch { spec = take.spec; }
+	const spec = take.spec;
+	if (spec.use?.length && take.rig) { keyCache.set(take, []); return []; }
 	const frames = [
 		...(spec.keys ?? []).map((k) => k?.f),
 		...Object.values(spec.objects ?? {}).flatMap((o) => (Array.isArray(o?.keys) ? o.keys.map((k) => k?.f) : [])),
@@ -95,3 +90,19 @@ export function takeKeyFrames(take, objects = []) {
 	keyCache.set(take, keys);
 	return keys;
 }
+
+// The agent's draft ghost (cc-view page/draft_ghost.rs draws it; src/kernel/studio-kernel.js reads its state): whether
+// the viewer wants it (default on), a View menu setting like the ghosts above, never saved, never undone.
+let draftShown = true;
+const draftListeners = new Set();
+/** Whether the viewer wants the draft ghost (default on). */
+export const draftGhostShown = () => draftShown;
+export function setDraftGhostShown(value) {
+	const next = !!value;
+	if (next === draftShown) return draftShown;
+	draftShown = next;
+	for (const listener of [...draftListeners]) listener();
+	return draftShown;
+}
+const subscribeDraft = listener => { draftListeners.add(listener); return () => draftListeners.delete(listener); };
+export const useDraftGhostShown = () => useSyncExternalStore(subscribeDraft, draftGhostShown, draftGhostShown);

@@ -165,7 +165,7 @@ const STATUS_KO = { incomplete: "기준 미달로 종료", review: "검토 대�
 
 // The tasks whose Missing line a coordinator reply already carries (task ids are unique; bounded like the board's view).
 const missingTold = new Set(), MAX_MISSING_TOLD = 1024;
-// The motion writer's report ends "Missing: <what the engine could not express, or none>" (src/lowvis/pi/prompt.mjs): "none" is no line to add.
+// The motion writer's report ends "Missing: <what the engine could not express, or none>" (the system prompt, cc-told pi/prompt.rs): "none" is no line to add.
 const NOTHING_MISSING = /^Missing:\s*none[\s.]*$/i;
 
 /**

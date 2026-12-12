@@ -209,14 +209,34 @@ expect("opening moves the project to the top of the recents with its summary", r
 // --- The opened project's stage becomes its picture ------------------------
 await evaluate("window.__cozyclay.sceneObject.place({ kind: 'cube', x: 0, z: 0 })");
 await evaluate("window.__cozyclay.runStudioAction('project.save')");
-const readThumbSize = () => evaluate(`new Promise((resolve) => { const request = indexedDB.open("cozyclay.project-thumbs.v1", 1); request.onupgradeneeded = () => request.result.createObjectStore("thumbs"); request.onsuccess = () => { const get = request.result.transaction("thumbs", "readonly").objectStore("thumbs").get("rooftop_fight"); get.onsuccess = () => resolve(get.result ? get.result.size : 0); get.onerror = () => resolve(-1); }; })`);
-// The picture is written just after the save resolves, so poll for it.
-let thumbSize = 0;
-for (let tries = 0; tries < 50 && thumbSize <= 1000; tries += 1) {
-	thumbSize = await readThumbSize();
-	if (thumbSize <= 1000) await new Promise((resolve) => setTimeout(resolve, 100));
-}
-expect("save stores a picture of the stage", thumbSize > 1000, String(thumbSize));
+// Image size depends on the WebP encoder. A transparent WebGPU copy can still be a valid file.
+const thumb = await evaluate(`new Promise((resolve) => {
+	const request = indexedDB.open("cozyclay.project-thumbs.v1", 1);
+	request.onupgradeneeded = () => request.result.createObjectStore("thumbs");
+	request.onsuccess = () => {
+		// Allow a software WebGPU adapter to finish the live frame and read-back.
+		const db = request.result, deadline = performance.now() + 45000;
+		const read = () => {
+			const get = db.transaction("thumbs", "readonly").objectStore("thumbs").get("rooftop_fight");
+			get.onerror = () => { db.close(); resolve(null); };
+			get.onsuccess = async () => {
+				if (!get.result && performance.now() < deadline) return setTimeout(read, 100);
+				db.close();
+				if (!get.result) return resolve(null);
+				const image = await createImageBitmap(get.result);
+				const canvas = document.createElement("canvas");
+				canvas.width = image.width; canvas.height = image.height;
+				const ctx = canvas.getContext("2d");
+				ctx.drawImage(image, 0, 0);
+				image.close();
+				const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+				resolve({ width: canvas.width, height: canvas.height, colors: new Set(new Uint32Array(pixels.buffer)).size });
+			};
+		};
+		read();
+	};
+})`);
+expect("save stores a picture of the stage", thumb?.width === 480 && thumb.height === 270 && thumb.colors > 4, JSON.stringify(thumb));
 await evaluate("document.querySelector('.project-menu-trigger').click()");
 await waitFor("document.querySelectorAll('.project-menu [role=menuitem]').length > 1");
 await evaluate("document.querySelectorAll('.project-menu [role=menuitem]')[1].click()");

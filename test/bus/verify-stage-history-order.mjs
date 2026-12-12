@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { stageFixture } from './stage-fixture.mjs';
-import { createSceneObject } from '../../src/scene-objects.js';
+import { createSceneObject } from '../../src/kernel/doc-store.js';
 for (const native of ['cast', 'objects']) {
   const f = stageFixture();
   try {

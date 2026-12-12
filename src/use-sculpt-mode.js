@@ -4,10 +4,13 @@ import { requestAgentImage, stylizeErrorMessage } from "./agent-image-client.js"
 import { blueprintErrorMessage, blueprintRequest, blueprintViewImages } from "./sculpt-blueprint.js";
 import { browserSculptImages } from "./commands/sculpt-images.js";
 import { agentSessionReady, chatgptSignedIn, createCommandTap, sculptModelChoice, sculptTargetFromSelection, storeSculptModel } from "./sculpt-mode.js";
-import { SCULPT_KIND } from "./scene-objects.js";
-import { overlayOwnsEscape, sculptPartTree } from "./sculpt-pick.js";
+import { SCULPT_KIND } from "./kernel/doc-store.js";
+import { sculptPartTree } from "./kernel/studio-kernel.js";
 import { GIZMO_HOTKEYS } from "./stage-startup-defaults.js";
 import { ko } from "./locale.js";
+
+/** An open menu or modal dialog owns Escape: the part selection waits until it has closed. */
+const overlayOwnsEscape = (root = globalThis.document) => Boolean(root?.querySelector?.('[role="menu"], [role="dialog"][aria-modal="true"], dialog[open]'));
 
 export function useSculptMode({ workflowMode, sceneObjects, selectedSceneObjectId, appContext }) {
 	// Sculpt mode (#739): one sculpt on an isolated turntable, the Sculpt panel

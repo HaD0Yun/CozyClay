@@ -5,9 +5,9 @@
 // and show which task waits; every answer equals the calling thread's.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerOf, runCompileJob } from '../src/motion3/compile-job.js';
+import { compileJob } from '../src/kernel/motion-v3.js';
 import { compileActivity, createCompileRunner, watchCompileActivity } from '../src/commands/motion3-compile.js';
-import { motionScene } from '../src/motion3/scene.js';
+import { motionScene } from '../src/kernel/motion-v3.js';
 import { TASK_MODE_ENABLED, TASK_STATUS_COPY, boardGroups, compileState, costLabel, dispatchedTaskIds, emptyBoard, modelLine, progressLine, readStoredTaskMode, reduceBoard, reduceScopes, scopeLabel, seedBoard, taskLine, taskReason } from '../src/workflow/task-board.js';
 
 test('task mode is disabled (#1382): off for nothing stored, an explicit off, and an old stored on', () => {
@@ -98,7 +98,7 @@ class HeldWorker {
 	static made = [];
 	constructor() { this.held = []; HeldWorker.made.push(this); }
 	postMessage(message) { this.held.push(structuredClone(message)); }
-	answer() { const sent = this.held.shift(); const { message, transfer } = answerOf(sent); this.onmessage?.({ data: structuredClone(message, { transfer }) }); }
+	answer() { const sent = this.held.shift(); const answer = compileJob(sent.job), message = answer.error ? { id: sent.id, error: answer.error } : { id: sent.id, value: answer.value }; this.onmessage?.({ data: structuredClone(message) }); }
 	terminate() { this.terminated = true; }
 }
 const job = frames => ({ model: 'y-bot-tpose', scene: motionScene([]), spec: { schema: 'cozyclay.motion-spec.v1', fps: 24, frames, use: [{ skill: 'standIdle', f0: 0, args: { at: [0, 0], heading: 0 } }] } });
@@ -124,7 +124,7 @@ test('the compile pool runs at most two at once, queues the rest in order, and a
 	HeldWorker.made[1].answer();
 	HeldWorker.made[0].answer();
 	const results = await Promise.all(answers);
-	for (const [index, result] of results.entries()) assert.equal(bytes(result), bytes(runCompileJob(jobs[index])), `job ${index} answers as the calling thread does`);
+	for (const [index, result] of results.entries()) assert.equal(bytes(result), bytes(compileJob(jobs[index]).value), `job ${index} answers as the calling thread does`);
 	assert.ok(seen.every(activity => activity.running.length <= 2), 'never more than two at once');
 	stop();
 });
@@ -133,14 +133,14 @@ test('without a Worker the pool answers at once on the calling thread; a crash h
 	const plain = createCompileRunner({ spawn: () => null });
 	const answer = plain.run(job(10));
 	assert.equal(typeof answer?.then, 'undefined');
-	assert.equal(bytes(answer), bytes(runCompileJob(job(10))));
+	assert.equal(bytes(answer), bytes(compileJob(job(10)).value));
 	HeldWorker.made = [];
 	const runner = createCompileRunner({ spawn: () => new HeldWorker(), size: 2 });
 	const pending = [runner.run(job(10)), runner.run(job(12)), runner.run(job(14))];
 	HeldWorker.made[0].onerror?.({ message: 'boom' });
 	const results = await Promise.all(pending);
 	assert.equal(results.length, 3);
-	assert.equal(bytes(results[2]), bytes(runCompileJob(job(14))));
+	assert.equal(bytes(results[2]), bytes(compileJob(job(14)).value));
 	assert.match(runner.takeWarning(), /compile worker stopped \(boom\)/);
 	assert.ok(HeldWorker.made.every(worker => worker.terminated));
 });

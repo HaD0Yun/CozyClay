@@ -3,7 +3,7 @@
 // and verify_result measures a receipt that carries no placement evidence.
 import assert from 'node:assert/strict';
 import { objectsFixture } from './objects-fixture.mjs';
-import { coplanarConflicts } from '../../src/coplanar-depth.js';
+import { coplanarConflicts } from '../../src/kernel/stage-kernel.js';
 
 const f = objectsFixture([]);
 const arrange = ops => f.binding.handlers.arrange_objects(f.request('arrange_objects', { ops }));

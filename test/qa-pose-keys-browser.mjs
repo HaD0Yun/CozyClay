@@ -54,7 +54,7 @@ const waitForPageLoad = (timeoutMs = 30000) => new Promise((resolve, reject) => 
 });
 const evaluate = async (expression) => {
 	const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-	if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || "evaluate failed");
+	if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.exception?.value ?? result.exceptionDetails.text);
 	return result.result.value;
 };
 const waitFor = (condition, timeoutMs = 15000) => evaluate(`new Promise((resolve) => {
@@ -90,18 +90,38 @@ const press = async (code, keyName, modifiers = 0) => {
 	await send("Input.dispatchKeyEvent", { type: "keyDown", code, key: keyName, ...text, modifiers, windowsVirtualKeyCode: keyName === "Escape" ? 27 : keyName.toUpperCase().charCodeAt(0) });
 	await send("Input.dispatchKeyEvent", { type: "keyUp", code, key: keyName, modifiers });
 };
-// The left upper arm's local rotation, read off the live rig.
-const armQuat = () => evaluate(`(() => { const rig = window.__cozyclay.rigs[window.__cozyclay.characters[0].id]; let arm = null; rig.traverse((n) => { if (!arm && n.isBone && /LeftArm$/.test(n.name)) arm = n; }); const q = arm.quaternion; return [q.x, q.y, q.z, q.w]; })()`);
-// Turn the left upper arm by `angle` about its local Z, the way a pose drag leaves it on screen.
-const turnArm = (angle) => evaluate(`(() => { const rig = window.__cozyclay.rigs[window.__cozyclay.characters[0].id]; let arm = null; rig.traverse((n) => { if (!arm && n.isBone && /LeftArm$/.test(n.name)) arm = n; }); arm.rotateZ(${angle}); arm.updateMatrixWorld(true); return true; })()`);
+// Read local transforms from the same graph the editor draws. Apply a local Z turn
+// through the Auto Pose entry point so the scene kernel sees the edit.
+const armQuat = () => evaluate("window.__cozyclayKernelView.transforms().rigs[window.__cozyclay.characters[0].id].LeftArm.quaternion");
+const turnArm = async (angle) => {
+	const [x, y, z, w] = await armQuat(), c = Math.cos(angle / 2), s = Math.sin(angle / 2);
+	const q = [x * c + y * s, y * c - x * s, z * c + w * s, w * c - z * s];
+	const ok = await evaluate(`(() => {
+		const sk = window.__cozyclay.rigA.skeleton;
+		return window.__cozyclayKernelView.poseKernel().poser([{ name: "LeftArm", position: sk.restLocalPos[sk.index.LeftArm], quaternion: ${JSON.stringify(q)} }])?.receipt?.ok;
+	})()`);
+	expect("the posed arm reaches the live rig", ok && angleBetween(await armQuat(), q) < 0.02, JSON.stringify({ ok, q, actual: await armQuat() }));
+};
 const angleBetween = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3])));
 const keyFrames = () => evaluate("[...document.querySelectorAll('.tl-track[data-track-id=\"Full-Body\"] .tl-marker.ik')].map((node) => Number(/at frame (\\d+)/.exec(node.title)?.[1])).sort((a, b) => a - b)");
 const laneAt = (frame, row = 1) => evaluate(`(() => { const lane = document.querySelector('.tl-track[data-track-id="Full-Body"] .tl-lane').getBoundingClientRect(); return { x: lane.left + ${frame} / Math.max(1, window.__cozyclay.frameCount - 1) * lane.width, y: lane.top + lane.height * (${row} + 0.5) / 2 }; })()`);
 const marker = (frame) => evaluate(`(() => { const node = [...document.querySelectorAll('.tl-track[data-track-id="Full-Body"] .tl-marker.ik')].find((n) => /at frame ${frame}\\b/.test(n.title)); if (!node) return null; const r = node.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
 // A condition on page state that no DOM change announces (the ghost count): polled, not observed.
 const poll = (condition, timeoutMs = 8000) => evaluate(`new Promise((resolve) => { const end = Date.now() + ${timeoutMs}; const tick = () => { let ok = false; try { ok = Boolean(${condition}); } catch {} if (ok) resolve(true); else if (Date.now() > end) resolve(false); else setTimeout(tick, 50); }; tick(); })`);
-const ghosts = () => evaluate("window.__cozyclayPoseGhosts?.count ?? 0");
-const scrub = async (frame) => { await evaluate(`window.__cozyclay.scrub(${frame})`); await poll(`window.__cozyclay.tlFrame === ${frame}`); await waitFor("false", 300); };
+const ghosts = () => evaluate("window.__cozyclayKernelView.poseState()?.ghostFrames?.length ?? 0");
+// Ghosts describe the last completed draw, which can lag the playhead on software adapters.
+const drawnGhosts = count => poll(`window.__cozyclayKernelView.poseState()?.ghostFrames?.length === ${count}`, 45000);
+// The timeline commits before the next viewport draw. Observe that frame in both
+// sessions before reading the live rig or applying the next edit.
+const atFrame = (frame) => poll(`(() => {
+	const view = window.__cozyclayKernelView;
+	return window.__cozyclay.tlFrame === ${frame} && view.state().frame === ${frame}
+		&& (!view.poseKernel()?.open() || view.poseState().frame === ${frame});
+})()`);
+const scrub = async (frame) => {
+	await evaluate(`window.__cozyclay.scrub(${frame})`);
+	if (!await atFrame(frame)) throw new Error(`Viewport did not reach frame ${frame}`);
+};
 
 await send("Page.enable");
 await send("Emulation.setDeviceMetricsOverride", { width: 1438, height: 979, deviceScaleFactor: 1, mobile: false });
@@ -124,22 +144,23 @@ await click(".add-object-menu [data-add=character]");
 await waitFor("!!window.__cozyclay?.characters?.length && !!window.__cozyclay.rigs?.[window.__cozyclay.characters[0].id]", 20000);
 await click(".vp-mode-key[data-mode=pose]");
 expect("Pose mode shows the key bar", await waitFor("!!document.querySelector('.pose-key-bar.posing [data-fid=pose_key]')", 20000));
-await waitFor("false", 800);
+expect("the live pose controls open", await poll("window.__cozyclayKernelView?.poseKernel()?.ready() && window.__cozyclayKernelView?.poseState()?.controls?.length > 0", 30000));
 
 // --- 1. Key pose A at f0 (Key button) and pose B at f60 (a press on the Body lane) ------------
 await scrub(0);
+await click("[data-fid=pose_key]");
+expect("Key captures the whole pose at f0: one dot", await waitFor("document.querySelectorAll('.tl-track[data-track-id=\"Full-Body\"] .tl-marker.ik').length === 1"), JSON.stringify(await keyFrames()));
 await turnArm(-0.8);
 const poseA = await armQuat();
-await click("[data-fid=pose_key]");
-expect("Key keys pose A at f0: one dot", await waitFor("document.querySelectorAll('.tl-track[data-track-id=\"Full-Body\"] .tl-marker.ik').length === 1"), JSON.stringify(await keyFrames()));
-await turnArm(1.4);
-const poseB = await armQuat();
 const at60 = await laneAt(60);
 await mouse("mouseMoved", at60.x, at60.y);
 await mouse("mousePressed", at60.x, at60.y, 1);
 await mouse("mouseReleased", at60.x, at60.y);
-expect("a press on the Body lane at f60 keys the pose on screen there: dots at 0 and 60", await waitFor("document.querySelectorAll('.tl-track[data-track-id=\"Full-Body\"] .tl-marker.ik').length === 2") && JSON.stringify(await keyFrames()) === "[0,60]", JSON.stringify(await keyFrames()));
-expect("the playhead follows to the new key", await poll("window.__cozyclay.tlFrame === 60"));
+expect("the Body lane keys the pose on screen: dots at 0 and 60", await waitFor("document.querySelectorAll('.tl-track[data-track-id=\"Full-Body\"] .tl-marker.ik').length === 2") && JSON.stringify(await keyFrames()) === "[0,60]", JSON.stringify(await keyFrames()));
+expect("the playhead follows to the new key", await atFrame(60));
+expect("the new key starts at the pose on screen", angleBetween(await armQuat(), poseA) < 0.02);
+await turnArm(1.4);
+const poseB = await armQuat();
 expect("keying B did not disturb key A", angleBetween(await (async () => { await scrub(0); return armQuat(); })(), poseA) < 0.02);
 await scrub(60);
 const keyedB = await armQuat();
@@ -154,35 +175,43 @@ expect("the IK keys lane shows a crosshair, like Root path", rows.cursor === "cr
 // --- 2. In between, the pose interpolates; outside, the edge keys hold ------------------------------
 await scrub(30);
 const mid = await armQuat(), span = angleBetween(poseA, poseB), toA = angleBetween(mid, poseA), toB = angleBetween(mid, poseB);
-expect("f30 is an in-between rotation (about halfway from A to B)", Math.abs(toA - span / 2) < 0.08 && Math.abs(toB - span / 2) < 0.08, JSON.stringify({ span, toA, toB }));
+expect("f30 is an in-between rotation (about halfway from A to B)", span > 1 && Math.abs(toA - span / 2) < 0.08 && Math.abs(toB - span / 2) < 0.08, JSON.stringify({ span, toA, toB }));
 await scrub(120);
 expect("after the last key the pose holds B", angleBetween(await armQuat(), poseB) < 0.02);
 
 // --- 3. Ghosts: every key off the playhead ------------------------------------------------------------
 await scrub(30);
-expect("at f30 both keys show as ghosts", await poll("(window.__cozyclayPoseGhosts?.count ?? 0) === 2"), JSON.stringify(await evaluate("window.__cozyclayPoseGhosts")));
+expect("at f30 both keys show as ghosts", await drawnGhosts(2), JSON.stringify(await evaluate("window.__cozyclayKernelView.poseState()?.ghostFrames")));
 await screenshot("01-ghosts-f30.png");
 await scrub(0);
-expect("on key f0 only the other key is a ghost", await poll("(window.__cozyclayPoseGhosts?.count ?? 0) === 1"), String(await ghosts()));
+expect("on key f0 only the other key is a ghost", await drawnGhosts(1), String(await ghosts()));
 expect("the playhead keeps its own pose after the ghosts are read", angleBetween(await armQuat(), poseA) < 0.02);
-await click("[data-testid=pose-ghosts]");
-expect("Ghosts off: none", await poll("(window.__cozyclayPoseGhosts?.count ?? 0) === 0"));
-await click("[data-testid=pose-ghosts]");
-await poll("(window.__cozyclayPoseGhosts?.count ?? 0) === 1");
-// The shot camera never draws them: ghosts live on the editor-only layer the shot capture leaves out.
-const layers = await evaluate(`(() => {
-	const group = window.__cozyclayGhosts?.scene?.getObjectByName?.("pose-key-ghosts") ?? null, masks = new Set();
-	group?.traverse((node) => { if (node.isMesh) masks.add(node.layers.mask); });
-	const shot = window.__captureFrame?.();
-	return { masks: [...masks], shotMask: shot?.layersMask ?? null };
+// Frame both keys with one fixed shot in the export snapshot, leaving the
+// editor's selection, playhead and undo stack untouched.
+const stillHash = (frame = 0) => evaluate(`(async () => {
+	const api = window.__cozyclayKernelExport;
+	const document = JSON.parse(await api.pageDocument());
+	const scene = document.scenes.scenes.find(row => row.id === document.scenes.activeSceneId);
+	const framing = { pos: { x: 0, y: 1.35, z: 3 }, yaw: 0, pitch: -0.08, fovDeg: 45 };
+	scene.shotDocument.shots = [{ id: "pose-shot", name: "Keyed poses", startFrame: 0, endFrame: 60,
+		camera: { mode: "keys" }, cameraKeys: [{frame: 0, framing}, {frame: 60, framing}] }];
+	const { rgba } = await api.still({ document, frame: ${frame}, width: 512, height: 288 });
+	if (!rgba?.length || new Set(rgba).size < 12) throw new Error("shot export produced an empty picture");
+	return [...new Uint8Array(await crypto.subtle.digest("SHA-256", rgba))].join(".");
 })()`);
-expect("ghosts sit only on the editor layer the shot camera's capture leaves out", layers.masks.length === 1 && layers.masks[0] === 1 << 5 && layers.shotMask !== null && (layers.shotMask & (1 << 5)) === 0, JSON.stringify(layers));
+const withGhosts = await stillHash();
+expect("the fixed shot sees both different poses", withGhosts !== await stillHash(60));
+await click("[data-testid=pose-ghosts]");
+expect("Ghosts off: none", await drawnGhosts(0));
+expect("turning editor ghosts off leaves the exported pixels unchanged", await stillHash() === withGhosts);
+await click("[data-testid=pose-ghosts]");
+expect("turning ghosts on redraws the other key", await drawnGhosts(1));
 await evaluate("window.__cozyclay.setLookThrough(true)");
 await poll("window.__cozyclay.lookThroughShot === true", 3000);
 if (await evaluate("window.__cozyclay.lookThroughShot === true")) {
-	expect("looking through the shot camera: none", await poll("(window.__cozyclayPoseGhosts?.count ?? 0) === 0"));
+	expect("looking through the shot camera: none", await drawnGhosts(0));
 	await evaluate("window.__cozyclay.setLookThrough(false)");
-	expect("back in the editor view they return", await poll("(window.__cozyclayPoseGhosts?.count ?? 0) === 1"));
+	expect("back in the editor view they return", await drawnGhosts(1));
 } else console.log("NOTE Pose mode keeps its own camera: look-through is not available here");
 
 // --- 4. Retime by drag, remove by right-click; one undo step each ---------------------------------------
@@ -204,6 +233,13 @@ await press("KeyZ", "z", 2);
 expect("one undo brings it back", await waitFor("document.querySelectorAll('.tl-track[data-track-id=\"Full-Body\"] .tl-marker.ik').length === 2"), JSON.stringify(await keyFrames()));
 await scrub(30);
 await screenshot("02-keys-lane.png");
+await click(".vp-mode-key[data-mode=scene]");
+expect("leaving Pose closes its live rig", await poll("!window.__cozyclayKernelView.poseKernel().open()"));
+expect("Stage samples the same in-between pose", angleBetween(await armQuat(), mid) < 0.02);
+await scrub(60);
+expect("Stage plays the saved second key", angleBetween(await armQuat(), poseB) < 0.02);
+await scrub(0);
+expect("scrubbing back to the first key restores its arm", angleBetween(await armQuat(), poseA) < 0.02);
 
 ws.close();
 if (failures > 0) {

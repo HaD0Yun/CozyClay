@@ -12,7 +12,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-for (const name of ["CLIPROXY_BASE_URL", "CLIPROXY_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "MINIMAX_API_KEY", "MINIMAX_CN_API_KEY", "COZYCLAY_MOTION_MODEL", "COZYCLAY_MOTION_EFFORT", "COZYCLAY_MOTION_ENGINE"]) delete process.env[name];
+for (const name of ["CLIPROXY_BASE_URL", "CLIPROXY_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "MINIMAX_API_KEY", "MINIMAX_CN_API_KEY", "COZYCLAY_MOTION_MODEL", "COZYCLAY_MOTION_EFFORT"]) delete process.env[name];
 process.env.COZYCLAY_CONFIG_DIR = mkdtempSync(join(tmpdir(), "writer-login-config-"));
 const { createModels } = await import("../../bin/agent/providers.mjs");
 const { writerRoute } = await import("../../bin/agent/motion-writer.mjs");
@@ -20,6 +20,7 @@ const { turnMotionDoor } = await import("../../bin/agent/motion-door.mjs");
 const { NO_MOTION_PARAGRAPH } = await import("../../bin/agent/studio-prompt-lowvis.mjs");
 const { studioSystemPrompt } = await import("../../bin/agent/studio-motion-reference.mjs");
 const { runScene } = await import("../../src/lowvis/pi/harness.mjs");
+const { closeKernel, kernelTool } = await import("./kernel-clip.mjs");
 
 // a provider in the proxy's place: its model list, and a scripted writer (a motion call, then a report)
 const sse = (res, events) => { res.writeHead(200, { "content-type": "text/event-stream" }); res.end(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join("")); };
@@ -58,7 +59,7 @@ const recording = seen => ({
 	runScene: async options => { seen.push(options); return { wallMs: 0, compiles: 0, report: "Done.\nMissing: none", missing: "none", final: null }; },
 	readClip: () => null, installClip: async () => ({ ok: true }),
 });
-const run = (env, writer, outDir) => runScene({ name: "writer-login", request: "c1 waves.", variant: "studio", model: "claude-opus-5-5", effort: "medium", env, outDir, ...(writer ? { writer } : {}) });
+const run = (env, writer, outDir) => runScene({ name: "writer-login", request: "c1 waves.", variant: "studio", model: "claude-opus-5-5", effort: "medium", env, outDir, compileTool: kernelTool(), ...(writer ? { writer } : {}) });
 const writerOf = route => ({ models: route.models, model: route.piModel, provider: route.provider, via: route.via, secrets: route.secrets });
 
 const offered = await provider(["claude-opus-5-5", "claude-fable-5-1"]), lacking = await provider(["claude-fable-5-1"]);
@@ -93,7 +94,7 @@ try {
 		assert.equal(await writerRoute({ env: {}, models, picked: "cliproxy/claude-fable-5-1" }), null);
 		assert.equal(await writerRoute({ env: {}, models, picked: null }), null, "nor ChatGPT's default model without its sign-in");
 		assert.equal(await doorOf({ model: "cliproxy/claude-fable-5-1" }, {}, models, recording([])), null);
-		assert.ok((await studioSystemPrompt({ engine: "lowvis", motion: false })).endsWith(NO_MOTION_PARAGRAPH));
+		assert.ok((await studioSystemPrompt({ motion: false })).endsWith(NO_MOTION_PARAGRAPH));
 		assert.match(NO_MOTION_PARAGRAPH, /sign in to a model provider in the model picker/);
 		console.log("PASS no sign-in: no motion tool; the prompt tells the user to sign in");
 	}
@@ -136,4 +137,4 @@ try {
 		assert.ok(!JSON.stringify(viaSignIn).includes("stored-key"), "the record holds no key");
 		console.log(`PASS the writer's requests through the sign-in are the bytes of the environment's (${envRequests.map(r => r.body.length).join(", ")} bytes), with the stored key`);
 	}
-} finally { offered.server.close(); lacking.server.close(); }
+} finally { offered.server.close(); lacking.server.close(); await closeKernel(); }

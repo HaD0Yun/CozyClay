@@ -3,10 +3,10 @@
 // (INVALID_ARGUMENT, with its field for studio:refused), an id not in the scene is STALE_TARGET, a hidden
 // character or a camera still loading is TARGET_NOT_READY, with what to do next.
 import { StudioProtocolError } from './studio-agent-protocol.js';
-import { CAMERA_PRESETS, cameraPresetFraming } from './camera-move.js';
-import { createShotSubjectSampler } from './camera-direction.js';
+import { CAMERA_PRESETS, cameraPresetFraming } from './kernel/camera-kernel.js';
+import { createShotSubjectSampler } from './kernel/camera-cast.js';
 import { subjectsCenter } from './shot-subjects.js';
-import { shotAtFrame } from './cuts.js';
+import { shotAtFrame } from './kernel/camera-kernel.js';
 import { SUBJECT_HEIGHT_M } from './shot.js';
 import { bodyScale } from './lowvis/studio/figure.js';
 

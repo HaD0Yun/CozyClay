@@ -4,10 +4,11 @@
 import "../lowvis/block-figure.mjs"; // the rig's own body: scale 1 of the block figure (figure.js: the launch names the look)
 import { createStudioAppActions } from "../../src/commands/index.js";
 import { createTakeEdit, isIdentityEdit, remapFrameKeys, removeSegment, renderTakeEdit, segmentSpeedForFrames, setSegmentSpeed, sourceToTimeline, splitTakeEdit,
-	takeEditDuration, takeEditLayout, timelineToSource, trimTakeEdit } from "../../src/motion3/take-edit.js";
-import { compileTakeSource, normalizeTakeSource, savedTakeSource } from "../../src/domains/motion/take-source.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { carryEdit } from "../../src/motion3/edit-carry.js";
+	takeEditDuration, takeEditLayout, timelineToSource, trimTakeEdit } from "../../src/kernel/rig-kernel.js";
+import { compileTakeSource } from "../../src/domains/motion/take-source.js";
+import { normalizeTakeSource, savedTakeSource } from "../../src/kernel/motion-kernel.js";
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
+import { carryEdit } from "../../src/kernel/motion-v3.js";
 
 let failures = 0;
 function expect(name, condition, detail = "") {
@@ -104,7 +105,7 @@ run("motion.resetTiming", { characterId: "char-1" });
 expect("motion.resetTiming stretches that shot back with the take", typeof follow === "function" && follow([{ id: "s1", startFrame: 0, endFrame: 59 }])[0].endFrame === 95);
 run("motion.trim", { characterId: "char-1", start: 10, end: 69 });
 
-// --- a recompile keeps the timing edit of the take it replaces (edit-carry.js) ----------------------
+// --- a recompile keeps the timing edit of the take it replaces (motion.v3.carryEdit) ----------------------
 const edited = setSegmentSpeed(splitTakeEdit(createTakeEdit(96), 40), "motion-0-b", 0.5);
 expect("the same frame count keeps the edit as it is", JSON.stringify(carryEdit(edited, 96, 96)?.edit) === JSON.stringify(edited) && /kept the timing edit/.test(carryEdit(edited, 96, 96).note));
 const longer = carryEdit(edited, 96, 120)?.edit, shorter = carryEdit(edited, 96, 30);

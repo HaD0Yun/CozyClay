@@ -6,7 +6,7 @@ import {
 	playbackFrame,
 	setPlaybackFrame,
 } from "../../src/motion/playback-frame-store.js";
-import { shotIndexAtFrame } from "../../src/cuts.js";
+import { shotIndexAtFrame } from "../../src/kernel/camera-kernel.js";
 
 setPlaybackFrame(0);
 let reactFrame = 0;

@@ -239,7 +239,16 @@ for (const touch of [false, true]) {
 	await writer.step();
 	assert.equal(studio.rows().length, 0);
 	await writer.step();
-	assert.equal((await t.result()).compile, 1, "a scene of no new prop: nothing is made ahead");
+	let returned = false;
+	const pending = t.result().then(result => { returned = true; return result; });
+	await tick();
+	assert.equal(returned, false, "a compile without stand-ins leaves the same call waiting for installation");
+	await writer.step();
+	const installed = await pending;
+	assert.equal(installed.installed, true);
+	assert.equal(installed.facts.compile, 1);
+	assert.equal(installed.draft, undefined);
+	assert.equal(studio.rows().length, 0);
 }
 // a motion that ends before any compile owns what was made ahead: the stand-ins not changed since are removed and named
 {

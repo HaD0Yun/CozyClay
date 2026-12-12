@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { shotsFixture } from './shots-fixture.mjs';
 import { sampleAt } from '../../src/sample-at.js';
-import { shotAtFrame } from '../../src/cuts.js';
+import { shotAtFrame } from '../../src/kernel/camera-kernel.js';
 
 const FRAME_COUNT = 360;
 const exact = (position, lookAt, focalMm) => ({ exact: { position, lookAt, focalMm } });
@@ -95,5 +95,25 @@ test('a camera move keeps its keys: keyAtFrame adds one, and a plain frame_shot 
     assertCamera(exportCamera(120), middle, 'the playhead key');
     assertCamera(exportCamera(0), second, 'move start after the playhead key');
     assertCamera(exportCamera(200), third, 'move end after the playhead key');
+  } finally { f.dispose(); }
+});
+
+test('framing another cut preserves the live camera, stable keys and the neighbouring export', () => {
+  const { f, step, exportCamera, live } = agentTurn();
+  try {
+    const subjectIds = ['actor-a'], range = { startFrame: 120, endFrameExclusive: FRAME_COUNT };
+    const first = step('shot.frame', { subjectIds, range: { startFrame: 0, endFrameExclusive: 120 }, framing: second });
+    const active = structuredClone(live());
+    const later = step('shot.frame', { subjectIds, range, framing: third });
+    assert.deepEqual(later.checks.shotRange, range);
+    assert.deepEqual(live(), active, 'the other cut is not the live view');
+    assert.deepEqual(f.live.current.shots.map(s => s.id), [first.affectedIds[0], later.affectedIds[0]]);
+    assertCamera(exportCamera(119), second, 'last frame of the first cut');
+    assertCamera(exportCamera(120), third, 'first frame of the next cut');
+    const again = step('shot.frame', { subjectIds, range, framing: second });
+    assert.deepEqual(again.affectedIds, later.affectedIds, 'an exact range targets the same shot and key');
+    assert.deepEqual(live(), active);
+    assertCamera(exportCamera(359), second, 'last frame of the reframed cut');
+    assert.equal(f.actual.readStudioState().view.frame, 0);
   } finally { f.dispose(); }
 });

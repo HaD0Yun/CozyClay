@@ -34,7 +34,7 @@ const FPS = 24, MIN_PHASES = 3, MIN_BODY = 60, MIN_START = 40, MIN_POWER = 30, M
 const words = value => (typeof value === "string" ? value.trim() : "");
 
 /** What a design still lacks, as sentences the coordinator can act on; [] when it is concrete enough. */
-export function designProblems(design) {
+function designProblems(design) {
 	const problems = [], phases = Array.isArray(design?.phases) ? design.phases : [];
 	if (!words(design?.action)) problems.push("action: say the action in the user's words.");
 	if (words(design?.start).length < MIN_START) problems.push("start: say where the person stands and faces, the stance, and how they hold or touch things before the first move.");
@@ -56,7 +56,7 @@ const sentence = value => { const said = words(value); return said && !/[.!?。]
 const listed = items => (Array.isArray(items) ? items.map(words).filter(Boolean) : []);
 
 /** The design as the text a motion task reads: phases with their time and frame ranges at 24 fps. */
-export function designText(design) {
+function designText(design) {
 	const phases = design.phases, total = phases.reduce((sum, phase) => sum + phase.seconds, 0);
 	let at = 0;
 	const rows = phases.map((phase, i) => {

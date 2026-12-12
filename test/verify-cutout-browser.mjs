@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
+import { assetCapture } from "./kernel/asset-capture.mjs";
 
 const port = Number(process.env.CDP_PORT || 9222);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -127,41 +128,31 @@ const near = (value, expected, tolerance) => typeof value === "number" && Math.a
 
 // ---- page probes ----------------------------------------------------------
 
-const STUDIO_READY = "!!window.__sceneHistory && document.querySelectorAll('.hierarchy-row').length > 0";
-const PNG_INPUT = "[...document.querySelectorAll('input[type=file]')].find((input) => (input.getAttribute('accept') || '').includes('image/png'))";
+const STUDIO_READY = "!window.__qaLeaving && !!window.__cozyclayKernelView?.state()?.doc?.scene && document.querySelectorAll('.hierarchy-row').length > 0";
+const PNG_INPUT = `document.querySelector('.props-drop input[type=file][accept*="image/png"]')`;
 const rowWith = (words) => `[...document.querySelectorAll('.hierarchy-row')].find((row) => ${JSON.stringify(words)}.some((word) => row.textContent.includes(word)))`;
 const field = (name) => `document.querySelector('.inspector-scroll [data-field=${name}]')`;
 
-// The scene is reached through the shot camera's parents; the card is the first
-// mesh that carries a cutoutTexture key in its userData.
+// The page's draw reader marks only the actual card with the uploaded id.
 const CARD = `(() => {
-	let root = window.__cozyclay?.shotCam;
-	while (root?.parent) root = root.parent;
-	let card = null;
-	root?.traverse((node) => {
-		if (!card && node.isMesh && node.userData && Object.hasOwn(node.userData, "cutoutTexture")) card = node;
-	});
-	return card;
+	const v = window.__cozyclayKernelView;
+	const object = v.state().doc.scene.objects.find(o => o.renderer === "cutout");
+	return object?.assetId && v.draw().items.find(i => i.owner?.cutoutTexture === object.assetId && i.geometry?.box);
 })()`;
-const CARD_FACTS = `(() => {
+const CARD_FACTS = `(async () => {
 	const card = ${CARD};
 	if (!card) return null;
-	const { material, geometry } = card;
-	const image = material.map?.image;
+	const { assetRecord } = await import("/src/kernel/sh-assets.js");
+	const image = await assetRecord(card.owner.cutoutTexture);
+	const box = card.geometry.box;
 	return {
-		hasMap: !!material.map,
-		imageWidth: image ? image.width ?? image.naturalWidth : null,
-		imageHeight: image ? image.height ?? image.naturalHeight : null,
-		flipY: material.map?.flipY,
-		alphaTest: material.alphaTest,
-		transparent: material.transparent,
-		depthWrite: material.depthWrite,
-		side: material.side,
-		width: geometry.parameters?.width,
-		height: geometry.parameters?.height,
-		y: card.position.y,
+		hasMap: !!image && card.materials[0].type === "MeshStandardMaterial",
+		imageWidth: image?.width, imageHeight: image?.height,
+		width: box[3] - box[0], height: box[4] - box[1], y: card.world[13],
 	};
 })()`;
+const upright = ({ top, bottom }) => top[0] > top[1] * 2 && bottom[1] > bottom[0] * 2;
+const cutOut = ({ top, border, outside }) => border.every((v, i) => near(v, outside[i], 6)) && Math.abs(top[1] - border[1]) > 12;
 
 async function click(expression) {
 	const point = await evaluate(`(() => {
@@ -181,6 +172,7 @@ async function click(expression) {
 function typeInto(expression, value) {
 	return evaluate(`(() => {
 		const input = ${expression};
+		input.focus();
 		const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
 		setter.call(input, ${JSON.stringify(value)});
 		input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -224,30 +216,40 @@ try {
 	check("the card width follows the picture aspect", near(fields.width, 0.9, 0.01), fields);
 
 	// The card in the 3D scene
-	await waitFor(`!!(${CARD})?.material?.map`);
+	await waitFor(`!!(${CARD})`);
 	const card = (await evaluate(CARD_FACTS)) || {};
 	check("the card material has a texture map", card.hasMap === true, card);
 	check("the texture image is 120 by 240", card.imageWidth === 120 && card.imageHeight === 240, card);
-	check("the texture is not flipped on upload", card.flipY === false, card);
-	// Alpha cut keeps depth writes; the low threshold works because
-	// alpha-to-coverage smooths the soft silhouette edges.
-	check("the card is alpha cut and writes depth", card.alphaTest === 0.15 && card.transparent === false && card.depthWrite === true, card);
+	const front = await evaluate(assetCapture("cutout"));
+	const back = await evaluate(assetCapture("cutout", true));
+	check("red stays above green on the uploaded card", upright(front), front);
+	// cc-viewport/tests/imported_assets.rs also checks the threshold and depth flags.
+	check("the transparent strip reveals the background", cutOut(front), front);
+	check("the back of the card is textured and alpha cut", upright(back) && cutOut(back), back);
 	check("the card geometry is 0.9 by 1.8", near(card.height, 1.8, 1e-6) && near(card.width, 0.9, 1e-6), card);
 	check("the card stands on the floor", near(card.y, 0.9, 1e-6), card);
-	check("the card is double sided", card.side === 2, card);
 
 	// Resize
 	await typeInto(field("cutout-height"), "3.6");
-	await sleep(400);
+	await waitFor(`(async () => (await ${CARD_FACTS})?.height > 3)()`, 4000);
 	const resized = (await evaluate(CARD_FACTS)) || {};
 	check("a height edit rebuilds the card at 1.8 by 3.6", near(resized.height, 3.6, 1e-6) && near(resized.width, 1.8, 1e-6), resized);
 
+	await evaluate(`${field("cutout-height")}.blur()`);
+	await waitFor("window.__sceneHistory().settled");
+	await sleep(600);
+
 	// Persistence
+	await evaluate("window.__qaLeaving = true");
 	await send("Page.reload");
-	await waitFor("!!document.querySelector('canvas')", 30000);
 	await waitForStudio();
-	const restored = await waitFor(`!!(${CARD})?.material?.map`, 15000);
+	const restored = await waitFor(`!!(${CARD})`, 15000);
 	check("the textured card survives a reload", restored, "no textured cutout mesh within 15 s");
+
+	const saved = await evaluate(CARD_FACTS);
+	check("the restored card keeps its size and aspect", near(saved?.height, 3.6, 1e-6) && near(saved?.width, 1.8, 1e-6), saved);
+	const pixels = await evaluate(assetCapture("cutout"));
+	check("the saved image keeps its orientation and transparency", upright(pixels) && cutOut(pixels), pixels);
 
 	// Errors
 	check("no uncaught page errors", pageErrors.length === 0, pageErrors);

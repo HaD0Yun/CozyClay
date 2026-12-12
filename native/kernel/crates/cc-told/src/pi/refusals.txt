@@ -1,0 +1,39 @@
+# The engine's refusal templates by module, one per line: <module>\t<the source line that builds the refusal's words>.
+# Kept from the JS engine's throw sites (src/lowvis/engine-simple, deleted) for the offender search, which tries first
+# the actions whose verb the module's name holds (offender.rs). Lines starting with # are notes.
+body-parts	if (!part) throw new Error(`engine-simple: ${where}: ${who} has no drawn part ${JSON.stringify(name)}; its parts (named for their joints): ${parts.map(p => p.name).join(", ")}`);
+floor-place	if (typeof o.to.on !== "string") throw new Error(`engine-simple: ${where}: to wants [x, z] or {on: propId, part?, at?}, got ${JSON.stringify(o.to)}`);
+floor-place	if (!p) throw new Error(`engine-simple: ${where}: to names ${o.to.on}, ${lines.has(o.to.on) ? "a line, which has no place of its own on the floor" : "which is no prop of the scene"} (props: ${[...props.keys()].join(", ") || "none"})`);
+floor-place	if (o.to.at !== undefined && !vec(o.to.at, 3)) throw new Error(`engine-simple: ${where}: to.at wants [x, y, z] from ${p.id}'s centre, got ${JSON.stringify(o.to.at)}`);
+hand-touch	if (!Array.isArray(to) && to.with !== undefined && !POINTS.includes(to.with)) throw new Error(`engine-simple: ${c.id} pose at frame ${k.by ?? k.f}: with wants ${POINTS.map(p => JSON.stringify(p)).join(", ")}, got ${JSON.stringify(to.with)}`);
+hand-touch	if (!Array.isArray(to) && to.fingers !== undefined && !(vec(to.fingers) && len(to.fingers) > 1e-9)) throw new Error(`engine-simple: ${c.id} pose at frame ${k.by ?? k.f}: fingers wants [x, y, z], a direction in the body frame, got ${JSON.stringify(to.fingers)}`);
+line	const bad = (id, text) => new Error(`engine-simple: ${id} ${text}`);
+own-body	if (j == null) throw new Error(`engine-simple: unknown joint "${to.joint}"; want one of ${Object.keys(J).join(", ")}`);
+own-body	if (!list.length) throw new Error(`engine-simple: aim wants [x,y,z], "off" or {x?, y?, z?: [x,y,z], world?: true} with at least one axis, got ${JSON.stringify(aim)}`);
+parts	if (!Array.isArray(parts) || !parts.length) throw new Error(`${where}.parts: want a list of { name, at: [x, y, z], size: [w, h, d], turn?: [x, y, z] }`);
+parts	if (bad) throw new Error(`${where}.parts[${i}]: want { name, at: [x, y, z], size: [w, h, d] over 0, turn?: [x, y, z] degrees }, got ${JSON.stringify(b)}`);
+parts	if (!boxes) throw new Error(`engine-simple: ${where}: part ${JSON.stringify(name)} of ${propId}: ${propId} has no parts (the Studio has drawn none for it, or its shape is its box); give at from its centre instead`);
+parts	if (!box) throw new Error(`engine-simple: ${where}: ${propId} has no part ${JSON.stringify(name)}; its parts: ${boxes.map(b => b.name).join(", ")}`);
+parts	if (typeof to?.on !== "string") throw new Error(`engine-simple: ${where}: {part} wants on: propId or characterId, got ${JSON.stringify(to)}`);
+parts	if (to.at !== undefined && !vec(to.at)) throw new Error(`engine-simple: ${where}: at wants [x, y, z], got ${JSON.stringify(to.at)}`);
+parts	const aProp = (on, what) => { if (Object.hasOwn(bodies, on)) throw new Error(`engine-simple: ${where}: ${what} wants a part of a prop; ${on} is a character, whose drawn parts take a hand, an elbow, a foot or a ride`); };
+parts	if (typeof o.on !== "string") throw new Error(`engine-simple: ${where}: a sit on a part wants on: propId as well, got ${JSON.stringify(o)}`);
+ride	const bad = text => new Error(`engine-simple: ${p.id} ride at frame ${k.f}: ${text}`);
+ride	if (!car || car === p) throw new Error(`engine-simple: ${p.id} ride wants {on: <another prop id>}, got ${JSON.stringify(k.on)}`);
+ride	if (!p.moves) throw new Error(`engine-simple: ${p.id} rides on ${body ? `${k.of}'s ${k.joint}` : car.id} but has no moves: true in the scene`);
+share	const jointOf = name => { const j = J[name]; if (j == null) throw new Error(`engine-simple: unknown joint "${name}"; want one of ${Object.keys(J).join(", ")}`); return j; };
+share	if (!p) throw new Error(`engine-simple: {on: ${JSON.stringify(to.on)}} wants a prop id; props: ${Object.keys(props).join(", ")}`);
+share	if (!o) throw new Error(`engine-simple: {joint, of: ${JSON.stringify(to.of)}} wants a character id; characters: ${Object.keys(byId).join(", ")}`);
+spec-layers	if (a.o.on != null && !prop) throw new Error(`engine-simple: ${c.id} ${a.verb} at frame ${a.f}: no prop "${a.o.on}" in the scene`);
+spec-layers	if (a.o.over != null && !(Number.isFinite(a.o.over) && a.o.over >= 0)) throw new Error(`engine-simple: ${c.id} ${a.verb} at frame ${a.f}: over wants a number of frames >= 0, got ${JSON.stringify(a.o.over)}`);
+spec-layers	if (feet != null && !(typeof feet === "object" && Object.keys(feet).length && Object.entries(feet).every(([k, v]) => (k === "L" || k === "R") && spot(v)))) throw new Error(`${at}: feet wants {L?: [left, forward], R?: [left, forward]} (metres), got ${JSON.stringify(feet)}`);
+spec-layers	if (lead != null && lead !== "L" && lead !== "R") throw new Error(`${at}: lead wants "L" or "R", got ${JSON.stringify(lead)}`);
+spec-layers	if (lag != null && !(Number.isFinite(lag) && lag >= 0)) throw new Error(`${at}: lag wants a number of frames >= 0, got ${JSON.stringify(lag)}`);
+spec-layers	if (!prop && !Number.isFinite(a.o.height)) throw new Error(`engine-simple: ${c.id} sit at frame ${a.f}: wants {on: propId} or {height}`);
+spec-layers	if (!prop && !Array.isArray(a.o.at)) throw new Error(`engine-simple: ${c.id} lie at frame ${a.f}: wants {on: propId} or {at: [x, z]}`);
+spec-layers	else if (line) throw new Error(`engine-simple: ${id} ${verb} at frame ${f}: ${o.prop} is a line; a hand takes it with hold and lets go with release`);
+spec-layers	} else throw new Error(`engine-simple: unknown verb "${verb}"`);
+spec-layers	if (o.at !== undefined && !point(at[i])) throw new Error(`engine-simple: ${id} hold at frame ${f}: at wants [x, y, z] for one hand or {L: [x, y, z], R: [x, y, z]} for the hands named, got ${JSON.stringify(o.at)}`);
+spec-layers	if (hands.some(i => !POINTS.includes(meets[i]))) throw new Error(`engine-simple: ${id} hold at frame ${f}: with wants ${POINTS.map(p => JSON.stringify(p)).join(", ")} for one hand or {L, R} of them for the hands named, got ${JSON.stringify(o.with)}`);
+spec-layers	if (!Number.isInteger(o.len) || o.len < 1 || !Number.isInteger(o.times) || o.times < 1) throw new Error(`engine-simple: repeat wants { len: frames, times: count }, got ${JSON.stringify(o)}`);
+take	if (!p) throw new Error(`engine-simple: ${c.id} hold at frame ${f}: no prop "${e.prop}" in the scene`);

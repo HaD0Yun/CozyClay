@@ -1,5 +1,5 @@
 import { registerElementKind } from '../elements.js';
-import { readTake } from './take-read.js';
+import { readTake } from '../../kernel/cast-kernel.js';
 
 const elements = [
   { path: 'motion.take.prompt', type: 'string' },

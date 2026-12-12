@@ -21,7 +21,6 @@ try {
   assert.deepEqual(store.getSnapshot().slices, { stage: { intensity: 4 }, shot: { frame: 0 }, cast: 7 });
   const entries = {
     store: fileURLToPath(new URL('../../src/document-store.js', import.meta.url)),
-    runtime: fileURLToPath(new URL('../../src/store/runtime-adapters.js', import.meta.url)),
     react: fileURLToPath(new URL('../../src/store/use-document-store.js', import.meta.url)),
   };
   // Bundle the public owner/projection surface independently of App.

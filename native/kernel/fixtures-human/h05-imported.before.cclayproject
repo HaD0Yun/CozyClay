@@ -1,0 +1,97 @@
+{
+  "app": "cozyclay",
+  "kind": "project",
+  "version": 5,
+  "name": "h05-imported",
+  "castStyle": "hybrid",
+  "form": "human",
+  "savedAt": 1757000000000,
+  "scenes": {
+    "version": 5,
+    "activeSceneId": "scene-h1",
+    "scenes": [
+      {
+        "id": "scene-h1",
+        "name": "SCENE 01",
+        "objects": [],
+        "shotDocument": {
+          "version": 8,
+          "frameCount": 120,
+          "waypoints": [],
+          "shots": []
+        },
+        "stage": {
+          "characters": [
+            {
+              "id": "char-h1",
+              "model": "x-bot-tpose",
+              "posture": "stand",
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "rot": 0,
+              "hidden": false,
+              "parent": null,
+              "tint": null,
+              "pose": null,
+              "identityImage": null,
+              "scale": 1,
+              "subject": "",
+              "layer": {
+                "waypoints": []
+              },
+              "ikEdits": null,
+              "motionTake": null,
+              "look": null
+            }
+          ],
+          "figureBody": 0.943,
+          "hasCharSheet": false,
+          "floor": true,
+          "environmentImage": null,
+          "environment": "",
+          "style": "",
+          "hasEnvSheet": false,
+          "shotAspect": "16:9",
+          "cameraPresetId": null,
+          "sensorId": "fullFrame",
+          "keyLight": {
+            "x": 6,
+            "y": 9,
+            "z": 4,
+            "intensity": 0.9,
+            "warmth": 0,
+            "color": null
+          },
+          "lighting": {
+            "preset": "studio",
+            "sky": null,
+            "skyTop": null,
+            "ambient": 1,
+            "hemiSky": "#ffffff",
+            "hemiGround": "#5a5d64",
+            "fill": 1,
+            "fog": 0,
+            "exposure": 1,
+            "shadowSoftness": 0,
+            "envLight": 0,
+            "ao": 0,
+            "hdr": null,
+            "hdrRotation": 0,
+            "hdrIntensity": 1,
+            "hdrBackground": true
+          }
+        }
+      }
+    ]
+  },
+  "workspace": null,
+  "workflow": {
+    "version": 1,
+    "nodes": [],
+    "edges": []
+  },
+  "resources": {
+    "assets": []
+  }
+}
