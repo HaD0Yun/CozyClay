@@ -11,7 +11,7 @@ const ardyContract = readFileSync(new URL('../../src/timeline-defaults.js', impo
 const startupDefaults = readFileSync(new URL('../../src/stage-startup-defaults.js', import.meta.url), 'utf8');
 const constants = ['DEFAULT_DURATION_S', 'TIMELINE_FPS'].map(name => (stage + ardyContract + startupDefaults).match(new RegExp(`export const ${name} = [^;]+;`))[0]).join('\n');
 const presets = startupDefaults.slice(startupDefaults.indexOf('export const PRESETS ='), startupDefaults.indexOf('\n};', startupDefaults.indexOf('export const PRESETS =')) + 3);
-const server = await createServer({ configFile: false, root: fileURLToPath(new URL('../../', import.meta.url)), server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom',
+const server = await createServer({ configFile: false, root: fileURLToPath(new URL('../../', import.meta.url)), server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom',
   plugins: [{ name: 'shots-without-renderer', enforce: 'pre', load(id) {
     if (id.endsWith('/src/app-stage.jsx')) return `const ko = en => en;\n${constants}\n${presets}`;
   } }],

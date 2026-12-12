@@ -6,7 +6,7 @@ import { createStudioAppActions } from '../../src/commands/index.js';
 import { createSceneObject } from '../../src/kernel/doc-store.js';
 import { characterIdFromHierarchyId } from '../../src/hierarchy-model.js';
 import { stageFixture } from './stage-fixture.mjs';
-const server = await createServer({ configFile: false, root: fileURLToPath(new URL('../../', import.meta.url)), server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom', plugins: [{
+const server = await createServer({ configFile: false, root: fileURLToPath(new URL('../../', import.meta.url)), server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom', plugins: [{
   name: 'objects-without-renderer', enforce: 'pre', load(id) {
     // A test that sets globalThis.__trackedEvents to an array sees every analytics event the domains send.
     if (id.endsWith('/src/analytics.js')) return `export * from './analytics.js?real';

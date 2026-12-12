@@ -17,6 +17,7 @@
 	"unlisted mcp/verify-live-routing.mjs#ws",
 	"unlisted mcp/verify-live.mjs#ws",
 	"unlisted test/bus/agent-path-loc.mjs#rolldown",
+	"unlisted test/bus/app-fixture.mjs#rolldown",
 	"unlisted test/bus/cast-fixture.mjs#rolldown",
 	"unlisted test/bus/handler-coverage.mjs#rolldown",
 	"unlisted test/bus/history-owners.mjs#rolldown",
@@ -35,7 +36,6 @@
 	"unlisted test/bus/verify-store-domain-routing.mjs#rolldown",
 	"unlisted test/verify-agent-panel.mjs#rolldown",
 	"unlisted test/verify-export-recovery.mjs#rolldown",
-	"unlisted test/verify-studio-agent-binding.mjs#rolldown",
 	"unlisted test/verify-studio-undo-hygiene.mjs#rolldown",
 	"unlisted tools/qa/css-rule-usage.mjs#postcss"
 ]
