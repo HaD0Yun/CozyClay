@@ -52,6 +52,9 @@ for (const [href, target] of [
 	assert.equal(ctaTarget(link), target);
 }
 // The previews used to crop the bottom of the agent panel out of the file itself.
+assert.match(home, /class="pill film"[^>]*aria-controls="launch-film"/);
+assert.match(home, /<figure>\s*<video id="launch-film"[^>]*controls playsinline/);
+assert.doesNotMatch(home, /<dialog|aria-haspopup="dialog"/);
 const previews = [...home.matchAll(/<video id="shot-([a-z]+)"/g)];
 assert.equal(previews.length, 4);
 for (const [, shot] of previews) {
