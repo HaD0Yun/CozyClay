@@ -165,7 +165,7 @@ pub struct Cell {
 	pub cam: Cam,
 }
 /// Scanline fill of a convex polygon of screen points [x, y, 1 / depth]: paint(index, 1/depth) per covered pixel.
-pub fn fill(w: usize, h: usize, pts: &[[f64; 3]], paint: &mut dyn FnMut(usize, f64)) {
+pub fn fill(w: usize, h: usize, pts: &[[f64; 3]], paint: &mut impl FnMut(usize, f64)) {
 	let (mut y0, mut y1) = (f64::INFINITY, f64::NEG_INFINITY);
 	for p in pts {
 		y0 = min_of(&[y0, p[1]]);
@@ -213,9 +213,12 @@ pub fn fill(w: usize, h: usize, pts: &[[f64; 3]], paint: &mut dyn FnMut(usize, f
 }
 /// set(i, c): a pixel's colour as the Uint8Array stores it.
 pub fn set_px(rgb: &mut [u8], i: usize, c: [f64; 3]) {
-	rgb[i * 3] = u8js(c[0]);
-	rgb[i * 3 + 1] = u8js(c[1]);
-	rgb[i * 3 + 2] = u8js(c[2]);
+	write_rgb(rgb, i, c.map(u8js));
+}
+
+// Convert a constant face or line colour once before walking its pixels.
+pub(crate) fn write_rgb(rgb: &mut [u8], i: usize, color: [u8; 3]) {
+	rgb[i * 3..i * 3 + 3].copy_from_slice(&color);
 }
 impl Cell {
 	fn new(w: usize, h: usize, cam: Cam) -> Cell {
@@ -240,11 +243,12 @@ impl Cell {
 	fn solid(&mut self, pts: &[[f64; 3]], color: [f64; 3], id: usize) {
 		let (w, h) = (self.w, self.h);
 		let (zb, ids, rgb) = (&mut self.zb, &mut self.ids, &mut self.rgb);
+		let color = color.map(u8js);
 		fill(w, h, pts, &mut |i, wv| {
 			if wv > zb[i] as f64 {
 				zb[i] = wv as f32;
 				ids[i] = (id % 65536) as u16;
-				set_px(rgb, i, color);
+				write_rgb(rgb, i, color);
 			}
 		});
 	}
@@ -265,7 +269,8 @@ impl Cell {
 			let pts: Vec<[f64; 3]> = out.iter().map(|c| self.to_screen(*c)).collect();
 			let (w, h) = (self.w, self.h);
 			let rgb = &mut self.rgb;
-			fill(w, h, &pts, &mut |i, _| set_px(rgb, i, color));
+			let color = color.map(u8js);
+			fill(w, h, &pts, &mut |i, _| write_rgb(rgb, i, color));
 		}
 	}
 	fn line(&mut self, a: V3, b: V3, color: [f64; 3], width: f64) {
@@ -290,7 +295,8 @@ impl Cell {
 		let pts = [[p[0] + nx, p[1] + ny, 0.0], [q[0] + nx, q[1] + ny, 0.0], [q[0] - nx, q[1] - ny, 0.0], [p[0] - nx, p[1] - ny, 0.0]];
 		let (w, h) = (self.w, self.h);
 		let rgb = &mut self.rgb;
-		fill(w, h, &pts, &mut |i, _| set_px(rgb, i, color));
+		let color = color.map(u8js);
+		fill(w, h, &pts, &mut |i, _| write_rgb(rgb, i, color));
 	}
 }
 fn shade(nv: V3) -> f64 {

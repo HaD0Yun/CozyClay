@@ -27,9 +27,10 @@ fn edge(cell: &mut Cell, a: V3, b: V3, color: [f64; 3], width: f64) {
 	let (w, h) = (cell.w, cell.h);
 	let zb = &cell.zb;
 	let rgb = &mut cell.rgb;
+	let color = color.map(crate::pi::render::u8js);
 	crate::pi::render::fill(w, h, &pts, &mut |i, wv| {
 		if wv >= zb[i] as f64 * 0.999 {
-			crate::pi::render::set_px(rgb, i, color);
+			crate::pi::render::write_rgb(rgb, i, color);
 		}
 	});
 }

@@ -48,8 +48,8 @@ pub struct Char {
 	pub id: Option<String>,
 	/// `joined` (seen: arr)
 	pub joined: Option<JsVal>,
-	/// `keys` (seen: Key)
-	pub keys: Option<Obj<Vec<Key>>>,
+	/// Character snapshots share the key lists until a pass edits one.
+	pub keys: Option<crate::js::Shared<Obj<Vec<Key>>>>,
 	/// `last` (seen: obj)
 	pub last: Option<JsVal>,
 	/// `last2` (seen: obj)

@@ -7,6 +7,7 @@
 //! character out of `by_id` while it works on it (leaving a copy there for the functions that read the others), and
 //! writes a changed key back into its list.
 #![allow(unused_variables, unused_mut, unused_imports, clippy::all)]
+use std::borrow::Cow;
 use std::cell::RefCell;
 
 use crate::js::JsVal;
@@ -87,7 +88,7 @@ fn key_list<'a>(c: &'a Char, name: &str) -> &'a [Key] {
 	c.keys.as_ref().and_then(|k| k.get(name)).map(|v| v.as_slice()).unwrap_or(&[])
 }
 fn key_list_mut<'a>(c: &'a mut Char, name: &str) -> &'a mut Vec<Key> {
-	let keys = c.keys.get_or_insert_with(Obj::new);
+	let keys = c.keys.get_or_insert_with(Default::default);
 	if !keys.has(name) {
 		keys.set(name, Vec::new());
 	}
@@ -330,11 +331,14 @@ fn raw_of(w: &W, c: &mut Char, i: usize, to: &JsVal, f: f64, final_: bool) -> Re
 }
 
 /// A rawOf callback over a copy of c: args (c id, i, to, f, final) -> the point.
-fn raw_cb<'a>(w: &'a W, cs: &'a RefCell<Char>) -> impl FnMut(&[JsVal]) -> JsVal + 'a {
+// The optional callbacks can memoize targets. Give them a private copy
+// only when invoked, and keep mutations local to that callback's lifetime.
+fn raw_cb<'a>(w: &'a W, c: &'a Char) -> impl FnMut(&[JsVal]) -> JsVal + 'a {
+	let mut snapshot = Cow::Borrowed(c);
 	move |a: &[JsVal]| {
 		let g = |i: usize| a.get(i).cloned().unwrap_or(JsVal::Undef);
 		let i = if jsv::num(&g(1)) == 0.0 { 0 } else { 1 };
-		match raw_of(w, &mut cs.borrow_mut(), i, &g(2), jsv::num(&g(3)), truthy(&g(4))) {
+		match raw_of(w, snapshot.to_mut(), i, &g(2), jsv::num(&g(3)), truthy(&g(4))) {
 			Ok(p) => jv3(p),
 			Err(_) => jv3([f64::NAN; 3]),
 		}
@@ -443,7 +447,7 @@ fn tilted(t: &JsVal, pose: &Pose) -> Pose {
 }
 
 /// The frame loop's helpers for own-body.js (active, ended, prog, target) over a copy of c.
-fn helper_fns<'a>(w: &'a W, cs: &'a RefCell<Char>, f: f64) -> Fns<'a> {
+fn helper_fns<'a>(w: &'a W, mut snapshot: Cow<'a, Char>) -> Fns<'a> {
 	Fns::new()
 		.with("active", Box::new(|a: &[JsVal]| {
 			let list = a.first().cloned().unwrap_or(JsVal::Undef);
@@ -459,7 +463,7 @@ fn helper_fns<'a>(w: &'a W, cs: &'a RefCell<Char>, f: f64) -> Fns<'a> {
 			let g = |i: usize| a.get(i).cloned().unwrap_or(JsVal::Undef);
 			let i = if jsv::num(&g(1)) == 0.0 { 0 } else { 1 };
 			let mut to = g(2);
-			match target(w, &mut cs.borrow_mut(), i, &mut to, jsv::num(&g(3))) {
+			match target(w, snapshot.to_mut(), i, &mut to, jsv::num(&g(3))) {
 				Ok(p) => jv3(p),
 				Err(_) => jv3([f64::NAN; 3]),
 			}
@@ -648,10 +652,8 @@ fn upper(w: &mut W, c: &mut Char, f: f64, first: bool) -> Res<Upper> {
 			}
 			h.tk = Some(k.to_js());
 			{
-				let cs = RefCell::new(c.clone());
-				let snap = c.clone();
-				let mut raw = raw_cb(w, &cs);
-				let mut call = touch_caller(w, &snap);
+				let mut raw = raw_cb(w, c);
+				let mut call = touch_caller(w, c);
 				crate::m::hand_touch::hand_touch(c, i as f64, &k, &mut h, f, &mut raw, &mut call)?;
 			}
 			if k.auto == Some(true) && k.prop.as_ref().is_some_and(|p| !p.is_empty()) {
@@ -826,15 +828,13 @@ fn upper(w: &mut W, c: &mut Char, f: f64, first: bool) -> Res<Upper> {
 		u.load = Some(jsv::obj(vec![("kg", held.get("all").clone()), ("at", held.get("at").clone())]));
 	}
 	{
-		let cs = RefCell::new(c.clone());
 		let mut uj = u.to_js();
 		{
-			let mut fns = helper_fns(w, &cs, f);
+			let mut fns = helper_fns(w, Cow::Owned(c.clone()));
 			crate::m::own_body::aim_of(c, f, &mut uj, &mut fns)?;
 		}
-		*cs.borrow_mut() = c.clone();
 		{
-			let mut fns = helper_fns(w, &cs, f);
+			let mut fns = helper_fns(w, Cow::Borrowed(c));
 			crate::m::own_body::elbows_of(c, f, &mut uj, &mut fns)?;
 		}
 		u = Upper::from_js(&uj);
@@ -1404,10 +1404,10 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 					}
 					r?;
 				}
-				let mut c = w.by_id.0[ci].1.clone();
-				c.rest_next = Some(vec![true, true]);
-				c.tilt = Some(tilt_of(&mut c, f)?);
-				w.by_id.0[ci].1 = c.clone();
+				let state = &mut w.by_id.0[ci].1;
+				state.rest_next = Some(vec![true, true]);
+				state.tilt = Some(tilt_of(state, f)?);
+				let mut c = state.clone();
 				let mut u = upper(&mut w, &mut c, f, pass == 0)?;
 				if pass == 1 && c.solved_f == Some(f) {
 					if let Some(asked) = c.solved.as_ref().and_then(|s| s.asked.clone()).filter(truthy) {
@@ -1416,13 +1416,13 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 				}
 				c.u = Some(u.clone());
 				{
-					let snap = c.clone();
+					let (world, body, scale) = (c.world.clone(), c.body.clone(), s_of(&c));
 					let mut last = |_: &[JsVal]| -> JsVal {
-						match &snap.world {
+						match &world {
 							Some(p) => p.to_js(),
 							None => {
-								let b = snap.body.as_ref().and_then(|b| b.get(fi)).cloned().unwrap_or_default();
-								crate::m::size::solve_sized(&b, &mut Upper::default(), s_of(&snap)).unwrap_or(JsVal::Undef)
+								let b = body.as_ref().and_then(|b| b.get(fi)).cloned().unwrap_or_default();
+								crate::m::size::solve_sized(&b, &mut Upper::default(), scale).unwrap_or(JsVal::Undef)
 							}
 						}
 					};
@@ -1486,8 +1486,9 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 				if let Some(cu) = c.u.clone() {
 					u = cu; // take.js inHand writes c.U, the same object as U
 				}
-				w.by_id.0[ci].1 = c.clone();
+				w.by_id.0[ci].1 = c;
 				if pass == 1 {
+					let c = &w.by_id.0[ci].1;
 					let solved = c.solved.clone().unwrap();
 					let slow = solved.slow.clone().unwrap_or(JsVal::Undef);
 					let lead = solved.lead.clone().unwrap_or_default();
@@ -1524,10 +1525,9 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 						row.push(e);
 					}
 					let mut row = jsv::arr(row);
-					let cs = RefCell::new(c.clone());
 					let r = {
-						let mut fns = helper_fns(&w, &cs, f);
-						crate::m::own_body::own_reach(&c, f, &u.to_js(), &mut row, &mut fns)?
+						let mut fns = helper_fns(&w, Cow::Borrowed(c));
+						crate::m::own_body::own_reach(c, f, &u.to_js(), &mut row, &mut fns)?
 					};
 					w.aux.reach.get_mut(&cid).unwrap().push(r);
 				}
@@ -1554,46 +1554,37 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 			w.aux.aimed.get_mut(&cid).unwrap().push([aw(0), aw(1)]);
 		}
 		for ci in 0..nchar {
-			let c = w.by_id.0[ci].1.clone();
+			let c = &w.by_id.0[ci].1;
 			let cid = c.id.clone().unwrap_or_default();
 			let mut row = w.aux.reach.get(&cid).and_then(|r| r.last().cloned()).unwrap_or(JsVal::Undef);
+			let mut entry = |a: &[JsVal]| -> JsVal {
+				let g = |i: usize| a.get(i).cloned().unwrap_or(JsVal::Undef);
+				crate::m::reach::reach_entry_js(c, jsv::num(&g(1)), &g(2), &g(3), &g(4)).unwrap_or(JsVal::Null)
+			};
+			let t = tilt(c);
+			let mut tb = |a: &[JsVal]| jv3(crate::m::hand_touch::to_body(&t, v3(&a.first().cloned().unwrap_or(JsVal::Undef))).unwrap_or([f64::NAN; 3]));
+			crate::m::share::other_reach(c, &mut row, &w.by_id, &w.props, w.lines.as_ref(), f, &mut tb, Some(&mut entry))?;
 			{
-				let t = tilt(&c);
-				let mut tb = |a: &[JsVal]| jv3(crate::m::hand_touch::to_body(&t, v3(&a.first().cloned().unwrap_or(JsVal::Undef))).unwrap_or([f64::NAN; 3]));
-				let snap = c.clone();
-				let mut entry = |a: &[JsVal]| -> JsVal {
-					let g = |i: usize| a.get(i).cloned().unwrap_or(JsVal::Undef);
-					crate::m::reach::reach_entry_js(&snap, jsv::num(&g(1)), &g(2), &g(3), &g(4)).unwrap_or(JsVal::Null)
-				};
-				crate::m::share::other_reach(&c, &mut row, &w.by_id, &w.props, w.lines.as_ref(), f, &mut tb, Some(&mut entry))?;
-			}
-			{
-				let cs = RefCell::new(c.clone());
-				let snap = c.clone();
-				let mut raw = raw_cb(&w, &cs);
-				let mut entry = |a: &[JsVal]| -> JsVal {
-					let g = |i: usize| a.get(i).cloned().unwrap_or(JsVal::Undef);
-					crate::m::reach::reach_entry_js(&snap, jsv::num(&g(1)), &g(2), &g(3), &g(4)).unwrap_or(JsVal::Null)
-				};
-				let mut call = touch_caller(&w, &snap);
-				crate::m::hand_touch::touch_reach(&c, &mut row, f, &mut raw, &mut entry, &mut call)?;
+				let mut raw = raw_cb(&w, c);
+				let mut call = touch_caller(&w, c);
+				crate::m::hand_touch::touch_reach(c, &mut row, f, &mut raw, &mut entry, &mut call)?;
 			}
 			if let Some(r) = w.aux.reach.get_mut(&cid).and_then(|r| r.last_mut()) {
 				*r = row;
 			}
 		}
 		for ci in 0..nchar {
-			let mut c = w.by_id.0[ci].1.clone();
-			let solved = c.solved.clone().unwrap_or_default();
-			let mut palmed = c.palmed.clone().filter(|x| matches!(x, JsVal::Arr(_))).unwrap_or(jsv::arr(vec![]));
-			jsv::push(&mut palmed, solved.palmed.as_ref().map(|x| x.to_js()).unwrap_or(JsVal::Undef));
+			let c = &mut w.by_id.0[ci].1;
+			let solved = c.solved.as_ref();
+			let mut palmed = c.palmed.take().filter(|x| matches!(x, JsVal::Arr(_))).unwrap_or(jsv::arr(vec![]));
+			jsv::push(&mut palmed, solved.and_then(|p| p.palmed.as_ref()).map(|x| x.to_js()).unwrap_or(JsVal::Undef));
 			c.palmed = Some(palmed);
-			c.touch_d = Some(solved.touch_d.clone().unwrap_or(JsVal::Null));
+			c.touch_d = Some(solved.and_then(|p| p.touch_d.clone()).unwrap_or(JsVal::Null));
 			let hands = c.u.as_ref().and_then(|u| u.hands.clone()).unwrap_or_default();
 			let touched = |h: &HandU| h.touch.as_ref().is_some_and(|t| truthy(t.get("off"))) && h.to.flatten().is_some();
 			c.spot = Some(if hands.iter().any(touched) { jsv::arr(hands.iter().map(|h| if touched(h) { jv3(h.to.flatten().unwrap()) } else { JsVal::Null }).collect()) } else { JsVal::Null });
-			if solved.touched.as_ref().is_some_and(truthy) {
-				crate::m::hand_touch::touch_log(&mut c, f, &mut w.aux)?;
+			if solved.and_then(|p| p.touched.as_ref()).is_some_and(truthy) {
+				crate::m::hand_touch::touch_log(c, f, &mut w.aux)?;
 			}
 			c.pose = c.solved.clone();
 			c.world = c.pose_now.clone();
@@ -1606,7 +1597,7 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 				jsv::set(&mut last, &k, v);
 			}
 			c.last = Some(last);
-			crate::m::flow::hands_moved(&mut c)?;
+			crate::m::flow::hands_moved(c)?;
 			let pose = c.world.clone().unwrap_or_default();
 			let cc = &mut clip_chars[ci];
 			for j in 0..17 {
@@ -1620,13 +1611,12 @@ fn build_once(written: &Spec, def: &Def, carrier: Option<&crate::m::carry::Carri
 				}
 			}
 			let bn = c.body_now.clone().unwrap_or_default();
-			let tilted_c = truthy(&tilt(&c));
+			let tilted_c = truthy(&tilt(c));
 			let on_moving = !crate::m::line_point::more_get(&bn.more, "on").is_nullish();
 			let ft = bn.feet.clone().unwrap_or_default();
 			let pl = |i: usize| ft.get(i).and_then(|x| x.planted).unwrap_or(false) && !tilted_c && !on_moving;
 			let cid = c.id.clone().unwrap_or_default();
 			w.aux.contacts.get_mut(&cid).unwrap().push([pl(0), pl(1)]);
-			w.by_id.0[ci].1 = c;
 		}
 		{
 			let pj = jsv::arr(w.props.values().map(|p| p.to_js()).collect());
