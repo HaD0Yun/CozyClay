@@ -74,6 +74,50 @@ for (const altKey of [false, true]) {
 }
 console.log("PASS right drag and Alt-orbit preserve the camera, document, release, and scrub semantics");
 
+// The clock consumer only reads its counters. The display consumes every state field
+// except the document it already has. Full responses remain the public default.
+{
+	const full = "playback-full", compact = "playback-compact";
+	const open = name => view("view.open", { view: name, state, setup, planZoom: 1 });
+	const start = open(full);
+	assert.deepEqual(open(compact).state, start.state);
+	const round = p => {
+		const { state: expected, ...counters } = view("view.tick", { ...p, view: full });
+		const receipt = view("view.tick", { ...p, view: compact, clockOnly: true });
+		assert.deepEqual(receipt, counters);
+		assert.deepEqual(view("view.state", { view: compact }).state, expected);
+		return receipt;
+	};
+	for (const params of [
+		{ now_ms: 0, playing: true, fps: 24 }, { now_ms: 17 }, { now_ms: 250 }, { now_ms: 500, frame: 239 },
+		{ now_ms: 530, playing: false, frame: 3 }, { now_ms: 700, playing: true, preview_end: 6 }, { now_ms: 1000 },
+	]) round(params);
+
+	const send = (name, events) => view("view.event", { view: name, events, reuseDoc: name === compact });
+	let doc = start.state.doc;
+	for (const frames of [[1], [2, 3], [95], [239], [0]]) {
+		const events = frames.map(frame => ({ type: "frame", frame }));
+		const expected = send(full, events);
+		const { sameDoc, ...update } = send(compact, events);
+		assert.equal(sameDoc, true);
+		assert.equal(Object.hasOwn(update.state, "doc"), false);
+		update.state.doc = doc;
+		assert.deepEqual(update, expected);
+	}
+	for (const events of [[], [{ type: "frame", frame: 7 }, { type: "blur" }], [{ type: "select", id: "" }]]) {
+		const expected = send(full, events);
+		assert.deepEqual(send(compact, events), expected, "only a pure frame batch can omit the document");
+	}
+	doc = { ...doc, scene: { ...doc.scene, name: "Updated during playback" } };
+	for (const name of [full, compact]) view("view.doc", { view: name, doc });
+	const frames = [{ type: "frame", frame: 8 }];
+	const partial = send(compact, frames);
+	assert.equal(partial.sameDoc, true);
+	assert.deepEqual({ ...partial.state, doc }, send(full, frames).state);
+	for (const name of [full, compact]) view("view.close", { view: name });
+}
+console.log("PASS compact clock and playhead responses preserve state across scrubs, edits, loops, and preview end");
+
 // A slow device must not queue every pointer sample or skip the release frame.
 const savedDocument = globalThis.document;
 try {

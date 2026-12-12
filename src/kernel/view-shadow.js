@@ -58,7 +58,9 @@ export async function installKernelView({ host, appContext = null, onReady, fram
 	function send(events, how = {}) {
 		if (!opened || !events.length) return null;
 		try {
-			const answer = kernel.view("view.event", { view, events, cameraOnly: Boolean(last) });
+			const reuseDoc = Boolean(last?.doc) && events.every(e => e.type === "frame");
+			const answer = kernel.view("view.event", { view, events, cameraOnly: Boolean(last), reuseDoc });
+			if (answer.sameDoc) answer.state.doc = last.doc;
 			inputs += events.length;
 			moves.push(...answer.moves);
 			// Keep a bounded tail for the QA hook. Continuous navigation used to retain every matrix.

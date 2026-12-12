@@ -31,7 +31,7 @@ export function install(ctx) {
 				await ctx.call("view.mode", { view: ctx.view, mode: "look-through", on: look });
 				sentLook = look;
 			}
-			const params = { view: ctx.view, now_ms: performance.now(), fps: Number.isFinite(fps) ? fps : undefined, preview_end: state.cameraPreviewEnd ?? null };
+			const params = { view: ctx.view, clockOnly: true, now_ms: performance.now(), fps: Number.isFinite(fps) ? fps : undefined, preview_end: state.cameraPreviewEnd ?? null };
 			if (playing !== sentPlaying) params.playing = playing;
 			if (!playing && currentFrame !== sentFrame) params.frame = currentFrame;
 			if (!("playing" in params) && !("frame" in params) && !playing) return;
@@ -42,7 +42,7 @@ export function install(ctx) {
 			sentFrame = answer?.frame ?? sentFrame;
 			if (playing && Number.isFinite(currentFrame) && answer?.frame !== currentFrame) {
 				record.differ += 1;
-				const again = await ctx.call("view.tick", { view: ctx.view, now_ms: performance.now(), frame: currentFrame });
+				const again = await ctx.call("view.tick", { view: ctx.view, clockOnly: true, now_ms: performance.now(), frame: currentFrame });
 				sentFrame = again?.frame ?? sentFrame;
 			}
 		} catch (error) {

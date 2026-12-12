@@ -238,10 +238,20 @@ impl Studio {
 	}
 
 	pub fn state(&self) -> ViewState {
+		self.snapshot(self.doc.clone())
+	}
+
+	/// A clock or playhead update cannot edit the document. Its caller already
+	/// holds the document and still needs current cameras, handles and history.
+	pub(crate) fn frame_state(&self) -> Value {
+		let mut state = oracle::state_value(&self.snapshot(Value::Null));
+		state.remove("doc");
+		state
+	}
+
+	fn snapshot(&self, doc: Value) -> ViewState {
 		let view = self.view_cam();
-		let mut doc = self.doc.clone();
-		let ctx = HandleCtx { setup: &self.setup, doc: &mut doc, view: &view, draw: None, frame: self.frame, frame_count: self.setup.frame_count, recorded_pick: None };
-		let (handles, char_handles) = handles::on_screen(&self.handles, &ctx);
+		let (handles, char_handles) = handles::project_handles(&self.handles, &self.doc, self.frame, &view, &self.setup.main_pane);
 		ViewState {
 			editor: Some(self.eye.cam.clone()),
 			active: Some(view.clone()),
@@ -258,7 +268,7 @@ impl Studio {
 			object_path_owner_id: self.handles.object_path_owner_id(&self.doc),
 			history: Some(self.handles.history()),
 			cursor: self.cursor.clone(),
-			doc: self.doc.clone(),
+			doc,
 		}
 	}
 

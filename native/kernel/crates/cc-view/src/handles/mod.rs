@@ -701,14 +701,18 @@ pub fn key_with(h: &mut Handles, input: &Input, ctx: &mut HandleCtx, eye: &mut E
 
 /// `__gizmoHandles()` and `__characterGizmoHandles()`: the handles on screen, sorted by key.
 pub fn on_screen(h: &Handles, ctx: &HandleCtx) -> (Vec<Handle>, Vec<Handle>) {
-	let pane = ctx.setup.main_pane;
+	project_handles(h, ctx.doc, ctx.frame, ctx.view, &ctx.setup.main_pane)
+}
+
+/// Project a selection without allocating an editable copy of the document.
+pub(crate) fn project_handles(h: &Handles, doc: &Value, frame: u32, view: &CamState, pane: &[f64; 4]) -> (Vec<Handle>, Vec<Handle>) {
 	let list = |g: Option<&Gizmo>| {
-		let mut out: Vec<Handle> = g.map(|g| object_gizmo::get_handles(g, ctx.view, &pane)).unwrap_or_default().into_iter().map(|(axis, x, y)| Handle { axis, x, y }).collect();
+		let mut out: Vec<Handle> = g.map(|g| object_gizmo::get_handles(g, view, pane)).unwrap_or_default().into_iter().map(|(axis, x, y)| Handle { axis, x, y }).collect();
 		out.sort_by(|a, b| a.axis.cmp(&b.axis));
 		out
 	};
-	let primary = h.primary_gizmo_at(ctx.doc, ctx.frame);
-	let chars = h.character_gizmo(ctx.doc, ctx.frame);
+	let primary = h.primary_gizmo_at(doc, frame);
+	let chars = h.character_gizmo(doc, frame);
 	(list(primary.as_ref()), list(chars.as_ref().map(|(g, _, _)| g)))
 }
 

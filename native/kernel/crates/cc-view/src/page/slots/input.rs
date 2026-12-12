@@ -19,6 +19,7 @@
 //! button is held (what the page's QA hook `takeMoves` gives), and whether a camera navigation is held (FlyControls
 //! `gesture`: the page asks for the pointer lock then). The cursor the canvas shows is `state.cursor`. Edits the
 //! gestures make are in `state.doc` and `state.history`; the page shows them in its stores (view-shadow.js).
+//! With `reuseDoc`, a nonempty frame-only batch returns `sameDoc` and all state fields except `doc`.
 //! With `cameraOnly`, held editor navigation can return `moves` and `cursor` instead of `state`.
 //! A press, release, edit, or a batch containing another event always gives the complete state.
 use crate::camera::viewport_visible_rect::{Chrome, DomRect};
@@ -133,6 +134,11 @@ pub fn event(s: &mut Studio, params: &Value) -> Result<Value, String> {
 	}
 	if camera_only {
 		out.push(("cursor", Value::str(s.cursor.clone())));
+	} else if params.get("reuseDoc").and_then(Value::as_bool) == Some(true)
+		&& !events.is_empty() && events.iter().all(|e| e.get("type").and_then(Value::as_str) == Some("frame"))
+	{
+		out.push(("state", s.frame_state()));
+		out.push(("sameDoc", Value::Bool(true)));
 	} else {
 		out.push(("state", oracle::state_value(&s.state())));
 	}

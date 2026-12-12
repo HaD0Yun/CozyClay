@@ -13,6 +13,7 @@
 //! Params (besides `view`): `now_ms` (the page clock, `performance.now()`), `playing` (the play button: a change
 //! starts or stops the clock), `frame` (a scrub, or the playhead an edit or a panel set), `fps` (the timeline's,
 //! default 24), `speed` (default 1), `preview_end` (a camera-shot preview's last frame, `cameraPreviewEndRef`).
+//! With `clockOnly`, apply the same tick and omit the unread state snapshot.
 //! Answers `{ state, frame, steps, playing }`: the session's state after the frame is drawn, the playhead, the frames
 //! this tick advanced and whether playback still runs (a preview that reached its end stops it).
 use crate::page::session::Studio;
@@ -129,12 +130,16 @@ pub fn tick(s: &mut Studio, params: &Value) -> Result<Value, String> {
 	// the drawn frame: the cast at the playhead, the shot rigs following it
 	s.settle();
 	PLAYERS.with(|p| p.borrow_mut().insert(name, player));
-	Ok(Value::obj(vec![
-		("state", crate::oracle::state_value(&s.state())),
+	let mut fields = Vec::with_capacity(4);
+	if params.get("clockOnly").and_then(Value::as_bool) != Some(true) {
+		fields.push(("state", crate::oracle::state_value(&s.state())));
+	}
+	fields.extend([
 		("frame", Value::Num(s.frame as f64)),
 		("steps", Value::Num(steps)),
 		("playing", Value::Bool(s.playing)),
-	]))
+	]);
+	Ok(Value::obj(fields))
 }
 
 #[cfg(test)]
