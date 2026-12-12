@@ -27,8 +27,9 @@ export default defineConfig({
 	build: {
 		rollupOptions: {
 			input: {
-				// The crawlable landing page: static HTML, no bundle.
+				// Static, crawlable product pages.
 				landing: resolve(import.meta.dirname, "index.html"),
+				studio: resolve(import.meta.dirname, "studio/index.html"),
 				// The studio itself.
 				app: resolve(import.meta.dirname, "app/index.html"),
 				// Search-facing article on camera control for AI video.
