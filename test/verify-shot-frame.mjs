@@ -9,6 +9,12 @@ let passed = 0;
 const check = (name, fn) => { fn(); passed++; console.log("ok -", name); };
 const RATIOS = ["16:9", "2.39:1", "4:3", "1:1", "9:16"].map(key => [key, SHOT_ASPECT_RATIOS[key]]);
 const FOV = 45;
+check("all published shot sizes preserve their aspect ratio", () => {
+	for (const [key, ratio] of RATIOS) {
+		const { width, height } = SHOT_ASPECT_PRESETS[key];
+		assert.ok(Math.abs(width / height - ratio) <= 1 / height, key);
+	}
+});
 
 // The panes' framing to the shot aspect (fitAspect) is the viewport's: cc-view camera/shot_frame.rs and dualview.rs.
 

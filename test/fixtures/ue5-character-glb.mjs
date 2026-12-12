@@ -2,7 +2,6 @@
 // every bone renamed to its Unreal Engine 5 name (native/kernel/crates/cc-motion/rigs/templates/ue5.json), the figure rescaled to 1.1, Z-up
 // centimetres under an armature node that turns it Y-up and scales it 0.01, and each bone's axes turned 90 degrees about
 // its own z; a box skinned to each bone gives it a body. Nothing is downloaded.
-import { readFileSync } from "node:fs";
 import { Matrix4, Quaternion, Vector3 } from "./three-math.mjs";
 import { skeletonFor, apply, mul, rx, rz, scale, sub, T, quatFromMat } from "./rig-pose.mjs";
 import ue5 from "../../native/kernel/crates/cc-motion/rigs/templates/ue5.json" with { type: "json" };

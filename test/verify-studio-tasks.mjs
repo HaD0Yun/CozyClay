@@ -412,7 +412,7 @@ const { objectsFixture } = await import("./bus/objects-fixture.mjs");
 const { dispatchLiveFrame } = await import("../src/live-control.js");
 const { createFakeModel } = await import("./fixtures/fake-model.mjs");
 const { createAgentHandler } = await import("../bin/agent/agent-routes.mjs");
-const { MAIN_SYSTEM_PROMPT, mainSystemPrompt } = await import("../bin/agent/main-prompt.mjs");
+const { mainSystemPrompt } = await import("../bin/agent/main-prompt.mjs");
 const COORDINATOR_PROMPT = mainSystemPrompt();
 {
 	const f = objectsFixture(), id = kind => f.store.current.objects.find(o => o.renderer === kind || o.id === kind).id;

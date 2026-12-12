@@ -3,7 +3,7 @@
 // the record (material, finish), refused when unknown.
 import assert from "node:assert/strict";
 import { normalizeSculptRecipe, patchSculptRecipe, expandSculptParts } from "../src/kernel/sculpt-kernel.js";
-import { FINISH_ROUGHNESS, MATERIAL_FINISHES, MATERIAL_LOOKS, MATERIAL_PRESETS, lookTint } from "../src/kernel/doc-store.js";
+import { MATERIAL_FINISHES, MATERIAL_PRESETS } from "../src/kernel/doc-store.js";
 import { normalizeSceneObject, updateSceneObject, objectPatchFields, serializeScene, loadScene } from "../src/kernel/doc-store.js";
 import { elementByPath } from "../src/studio-elements.js";
 import { elementReadback, elementSetSchema } from "../src/commands/elements.js";

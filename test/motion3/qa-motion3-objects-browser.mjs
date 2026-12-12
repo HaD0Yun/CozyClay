@@ -61,7 +61,7 @@ assert.ok(compiled?.ok, "motion.compile refused");
 let worst = 0;
 for (const f of [0, 24, 48, 59]) {
 	await evaluate(`window.__cozyclay.setFrame(${f})`);
-	await waitFor(`window.__cclayPropWorld?.[${JSON.stringify(doorId)}]?.frame === ${f}`, 5000);
+	assert.ok(await waitFor(`window.__cclayPropWorld?.[${JSON.stringify(doorId)}]?.frame === ${f}`, 5000), `door not drawn at frame ${f}`);
 	const w = await evaluate(`window.__cclayPropWorld[${JSON.stringify(doorId)}]`);
 	const yaw = 2 * Math.atan2(w.quat.y, w.quat.w) * 180 / Math.PI;
 	const want = f >= 48 ? -70 : null;

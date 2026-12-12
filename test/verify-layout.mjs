@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
-import { elementByPath } from "../src/studio-elements.js";
 
 let failures = 0;
 function expect(name, condition) {

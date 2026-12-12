@@ -78,7 +78,7 @@ if (missing.length) {
 	assert.equal(revs.at(-1), (await kernel.call("revision", "s", {})).revision, "the last delta ends at the kernel's revision");
 
 	const scene = textOf(await inspectTool.execute("i1", {}));
-	assert.match(scene, /^table = box\(1\.2, 0\.75, 0\.8, at=\(0, -1\)\)  # sculpt-k1$/m);
+	assert.match(scene, /^table = box\(1\.2, 0\.75, 0\.8, at=\(0, -1\)\) {2}# sculpt-k1$/m);
 	const one = textOf(await inspectTool.execute("i2", { name: "table" }));
 	assert.match(one, /^table: x -0\.6\.\.0\.6, y 0\.\.0\.75, z -1\.4\.\.-0\.6, 1 boxes$/m);
 	assert.equal(textOf(await inspectTool.execute("i3", { name: "nope" })), "nope: not in the scene");
@@ -125,6 +125,7 @@ if (missing.length) {
 	const { runHeadless } = await import("../../bin/agent/box-headless.mjs");
 	const dir = mkdtempSync(join(tmpdir(), "box-headless-"));
 	process.env.COZYCLAY_CONFIG_DIR = join(dir, "config");
+	process.env.COZYCLAY_AGENT_SESSIONS_DIR = join(dir, "config", "agent-sessions");
 	const fake = createFakeModel();
 	// two turns of one conversation; the agent declares no shot in either
 	fake.script([
@@ -248,7 +249,7 @@ if (missing.length) {
 	for (let i = 1; i < sent.length; i++) assert.equal(sent[i][0], sent[i - 1][1], "deltas join end to start");
 	// the next turn's context tells the model that the page changed a thing its script declared
 	const after = await kernelBoxTurn({ sessionId: "conv/1", hub, workspaceId: "w1", events: studio, env });
-	assert.match(after.context, /crate = crate \| move\(1, 0\)  # sculpt-k1 # edited outside the script/);
+	assert.match(after.context, /crate = crate \| move\(1, 0\) {2}# sculpt-k1 # edited outside the script/);
 	const count = events.length;
 	await closeBoxKernel();
 	assert.equal(page("kernel.hello", {}), 0, "a closed kernel hears no page");

@@ -1,7 +1,7 @@
 // Shared Chrome DevTools driver for the camera acceptance suites. Observers are
 // installed before the action they wait on; there are no sleeps and no
 // timer-driven polling. The instrumentation only observes the production QA
-// state (`window.__cozyclay`) and Three.js rotation change notifications: it
+// state (`window.__cozyclay`) and the live viewport camera snapshots. It
 // never replaces camera controls, rendering, persistence or pointer lock.
 import assert from "node:assert/strict";
 import { SCENES_STORAGE_KEY } from "../src/scenes.js";
@@ -79,7 +79,11 @@ export async function cameraBrowser() {
 		const check = () => Boolean(${condition});
 		window.__qaCameraWait = new Promise((resolve, reject) => {
 			const observer = new MutationObserver(() => probe());
+			// The viewport applies a playhead change to its camera between DOM updates.
+			let raf = 0;
+			const frame = () => { raf = requestAnimationFrame(frame); probe(); };
 			const cleanup = () => {
+				cancelAnimationFrame(raf);
 				clearTimeout(timer);
 				observer.disconnect();
 				window.removeEventListener('qa:camera-state', probe);
@@ -90,7 +94,7 @@ export async function cameraBrowser() {
 			observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
 			window.addEventListener('qa:camera-state', probe);
 			document.addEventListener('pointerlockchange', probe);
-			probe();
+			frame();
 		});
 		window.__qaCameraWait.catch(() => {});
 		return true;
@@ -104,10 +108,11 @@ export async function cameraBrowser() {
 	const ready = async () => {
 		await arm("window.__cozyclay?.rigA && window.__cozyclay?.editorCam && document.querySelector('.stage canvas')");
 		await settled();
-		// A headless page can mount without document focus, and Chrome refuses
-		// pointer lock to an unfocused document, so every right-drag fly would
-		// time out. A user right-dragging the stage has the window focused.
-		await send("Page.bringToFront");
+		// Native pointer lock needs real document focus. Only activate this tab in
+		// the isolated headless QA browser, never in an interactive browser.
+		if (!await evaluate("document.hasFocus()") && (await send("Browser.getVersion")).userAgent.includes("HeadlessChrome/")) {
+			await send("Page.bringToFront");
+		}
 		assert.equal(await evaluate("document.hasFocus()"), true, "QA page has document focus");
 	};
 	const centre = (selector) => evaluate(`(() => {

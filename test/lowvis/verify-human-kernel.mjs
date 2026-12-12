@@ -9,7 +9,7 @@
 // the spec check runs and the file says which checks did not run (COZYCLAY_KERNEL_TEST=required makes that a failure).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,7 +27,7 @@ const sceneOf = doc => doc.scenes.scenes.find(s => s.id === doc.scenes.activeSce
 	// a person's pins are gone; a thing's pins (CONTRACT.md 21) are a thing's word
 	for (const gone of ["| pin(frame, (x, z) or a thing, posture", "sit | lie", "box person", "Standing is 1.7 m tall"]) assert.equal(HUMAN_KERNEL_SPEC.includes(gone), false, `${gone} is not in a human project's language`);
 	for (const word of ["person(at=(x, z), face=deg, color=, scale=s)", "m = motion(", "timeline(frames)", "part(shape,"]) assert.ok(HUMAN_KERNEL_SPEC.includes(word), word);
-	const shared = t => t.split("\n").filter(l => /^(Scene script|  name = expr|  k = 2\.5|  expr \| op|  del\(name\)|Camera|  shot\(|Queries|Tools|  inspect|  tx\(|  render\()/.test(l));
+	const shared = t => t.split("\n").filter(l => /^(Scene script| {2}name = expr| {2}k = 2\.5| {2}expr \| op| {2}del\(name\)|Camera| {2}shot\(|Queries|Tools| {2}inspect| {2}tx\(| {2}render\()/.test(l));
 	assert.deepEqual(shared(HUMAN_KERNEL_SPEC), shared(BOX_KERNEL_SPEC), "the lines of the language both forms share are word for word the box kernel's");
 	assert.ok(HUMAN_KERNEL_SPEC.split(/\s+/).length - MOVING_HUMAN_LINES.split(/\s+/).length < 900, "a spec, not a manual");
 	console.log("PASS the human spec keeps the shared lines of the box kernel's spec and names the words of a human project");
@@ -323,6 +323,7 @@ console.log("PASS the install from the kernel's document equals the base install
 	const { runHeadless } = await import("../../bin/agent/box-headless.mjs");
 	const dir = mkdtempSync(join(tmpdir(), "human-headless-"));
 	process.env.COZYCLAY_CONFIG_DIR = join(dir, "config");
+	process.env.COZYCLAY_AGENT_SESSIONS_DIR = join(dir, "config", "agent-sessions");
 	const fake = createFakeModel(), writer = handWriter("h02-walk");
 	fake.script([
 		{ type: "toolCall", name: "eval", arguments: { code: "timeline(168)\npost = box(0.2, 1.2, 0.2, at=(0, 0.33))\nana = person(at=(-1.5, 0), face=90)\nm1 = motion(\"walks past the post\", who=[ana])\nwide = shot(0, 168, subjects=[ana], size=wide)" }, id: "e1" },

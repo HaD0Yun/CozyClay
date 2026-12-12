@@ -270,7 +270,11 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 2));
 	await new Promise(resolve => proxy.listen(0, "127.0.0.1", resolve));
 	const env = { CLIPROXY_BASE_URL: `http://127.0.0.1:${proxy.address().port}`, CLIPROXY_API_KEY: "test" }, stopped = [];
 	const deps = { studioScene: () => ({ scene: { characters: [{ id: "c1", at: [0, 0], heading: 0 }], props: [], others: [] }, ids: { characters: { c1: "c1" }, props: {}, switch: [] } }), readClip: () => null, installClip: async () => ({ ok: true }),
-		runScene: ({ signal, request }) => new Promise(resolve => signal.addEventListener("abort", () => { stopped.push(/USER'S WORDS[^\n]*\n([^\n]*)/.exec(request)[1]); resolve({ wallMs: 0, compiles: 0, finished: false, endedBy: "stop reason aborted", report: null, missing: null, final: null }); }, { once: true })) };
+		runScene: ({ signal, request }) => new Promise(resolve => {
+			const stop = () => { stopped.push(/USER'S WORDS[^\n]*\n([^\n]*)/.exec(request)[1]); resolve({ wallMs: 0, compiles: 0, finished: false, endedBy: "stop reason aborted", report: null, missing: null, final: null }); };
+			if (signal.aborted) stop();
+			else signal.addEventListener("abort", stop, { once: true });
+		}) };
 	const turn = (sessionId, turnId, extra = {}) => turnMotionDoor({ value: { sessionId, turnId, text: `words of ${turnId}`, context: { host: { workspaceHandle: "ws" } }, ...extra }, env, hub: { command: async () => ({}) },
 		tools: { internal: { invoke: async () => ({}) } }, transaction: { mark: async () => null, rollback: async () => null }, signal: new AbortController().signal, deps });
 	const EDIT = { editNote: "<edited-message>The user edited their last message.</edited-message>" }, RUNNING = /is still being written and nothing of it is installed/;

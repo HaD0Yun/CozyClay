@@ -9,7 +9,7 @@ import { createCharacterEntry } from "../src/scenes.js";
 import { framingChecks } from "../src/studio-agent-commands.js";
 import { occludersOf } from "../src/studio-geometry-facts.js";
 import { studioRelations } from "../src/studio-relations.js";
-import { registerSolidModel, solidOf, solidsOf } from "../src/kernel/solid-kernel.js";
+import { registerSolidModel, solidOf } from "../src/kernel/solid-kernel.js";
 
 const box = (id, size, position) => ({ id, shape: "box", size, position });
 const STAIRS = { parts: [0, 1, 2, 3, 4].map(i => box(`step${i}`, [1, 0.15 * (i + 1), 0.3], [0, 0.075 * (i + 1), -0.6 + 0.3 * i])) };

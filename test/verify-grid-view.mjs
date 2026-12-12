@@ -2,8 +2,6 @@
 // Blender-style grid viewport: persistence contract + rendering pins.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import React from "react";
-import { transformWithOxc } from "vite";
 import {
 	STAGE_BACKGROUND,
 	GRID_COLORS,

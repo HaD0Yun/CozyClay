@@ -85,7 +85,12 @@ try {
 				a.pitch=Math.max(-85*Math.PI/180,Math.min(85*Math.PI/180,a.pitch-event.movementY*0.0032));
 				q.inputs.push({frame:q.frame(),dx:event.movementX,dy:event.movementY});
 			},{signal:(window.__railQAController=new AbortController()).signal});
-			window.addEventListener('qa:camera-state',()=>{
+			// The Rust viewport publishes immutable camera snapshots. Read the one it just showed
+			// on each requested repaint, before the playback clock advances to another frame.
+			const view=window.__cozyclayKernelView, repaint=view.repaint;
+			window.__railQAController.signal.addEventListener('abort',()=>{view.repaint=repaint;},{once:true});
+			view.repaint=function(...args){
+				repaint.apply(this,args);
 				const q=window.__railQA;
 				if(!q.expected||!document.pointerLockElement)return;
 				const c=window.__cozyclay.shotCam;
@@ -97,7 +102,7 @@ try {
 						q.phaseResolvers[index]=null;pending.resolve({frame:q.frame(),ended:false});
 					}
 				});
-			},{signal:window.__railQAController.signal});
+			};
 			document.addEventListener('pointerlockchange',()=>{
 				if(document.pointerLockElement){q.started=true;return;}
 				if(q.started)q.phaseResolvers.forEach(pending=>pending?.resolve({frame:q.frame(),ended:true}));

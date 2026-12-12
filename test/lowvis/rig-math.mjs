@@ -14,18 +14,16 @@ export const JOINTS = Object.freeze(rig.bones.map(b => b.name));
 export const JOINT_COUNT = JOINTS.length;
 export const INDEX = Object.freeze(Object.fromEntries(JOINTS.map((n, i) => [n, i])));
 /** Parent joint index, -1 for Hips. Parents come before children. */
-export const PARENT = Object.freeze(rig.bones.map(b => b.parent));
+const PARENT = Object.freeze(rig.bones.map(b => b.parent));
 /** Rest world position of every joint (m). */
 export const REST = Object.freeze(rig.bones.map(b => Object.freeze(b.worldPos.map(v => v * CM))));
 /** Rest world position (m) of the far end of the parts that end the chain: head top, fingertips, toe tips. */
 export const TIPS = Object.freeze(Object.fromEntries(Object.entries(rig.tips).map(([k, p]) => [k, Object.freeze(p.map(v => v * CM))])));
 /** Rest offset of each joint from its parent (m); the Hips entry is its rest position. */
-export const OFFSET = Object.freeze(REST.map((p, j) => Object.freeze(PARENT[j] < 0 ? p.slice() : p.map((v, k) => v - REST[PARENT[j]][k]))));
+const OFFSET = Object.freeze(REST.map((p, j) => Object.freeze(PARENT[j] < 0 ? p.slice() : p.map((v, k) => v - REST[PARENT[j]][k]))));
 /** Ankle joint height over the sole at rest (m). */
-export const ANKLE_HEIGHT = REST[INDEX.LeftFoot][1];
 
-export const qIdentity = () => [0, 0, 0, 1];
-export const qConj = q => [-q[0], -q[1], -q[2], q[3]];
+const qIdentity = () => [0, 0, 0, 1];
 export const qMul = (a, b) => [
 	a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
 	a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],

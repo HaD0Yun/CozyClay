@@ -139,7 +139,7 @@ assert.equal(manifest.lang, "en");
 assert.match(source("index.html"), /<html lang="en">/);
 
 // The model-facing prompt contract stays English on purpose.
-assert.match(source("src/shot.js"), /Camera move:/);
-assert.match(source("src/shot.js"), /Use the attached blocking frame ONLY/);
+assert.match(source("native/kernel/crates/cc-view/src/camera/shot.rs"), /Camera move:/);
+assert.match(source("native/kernel/crates/cc-view/src/camera/shot.rs"), /Use the attached blocking frame ONLY/);
 
 console.log("all Korean option locale checks PASS");

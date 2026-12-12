@@ -5,7 +5,7 @@
 	"includeEntryExports": true,
 	"ignore": ["dist/**", "**/node_modules/**", "mcp/runtime/**"],
 	"ignoreIssues": {
-		"src/lowvis/engine-simple/demos/*.js": ["exports"],
+		"src/kernel/viewport/cc_viewport.js": ["exports"],
 		"workers/relay/src/index.js": ["exports"]
 	},
 	"ignoreDependencies": ["onnxruntime-node"]

@@ -15,10 +15,8 @@ export const SCENE_OBJECTS = RECORDS.map(([id, name, renderer, x, y, z, scaleX, 
 	id, name, renderer, x, y, z, rot: 0, rotX: 0, rotZ: 0, scaleX, scaleY, scaleZ, footprint: { width: 1, depth: 1 }, height: 1,
 }));
 
-export const CHARACTER = { id: "char-a", model: "y-bot-tpose", subject: "a young woman in a tan coat", x: 0, y: 0, z: 0, rot: 0, scale: 1 };
 
 export const BAT = "cylinder";
-export const INSTALLED_SPEC_ID = "spec-3a5803641a71";
 
 const u = [0, 0.5, 0.866], m = k => u.map(c => +(c * k).toFixed(4));
 

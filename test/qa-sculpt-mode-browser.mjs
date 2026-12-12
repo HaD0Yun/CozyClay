@@ -11,8 +11,6 @@ import { join } from "node:path";
 
 const port = Number(process.env.CDP_PORT || 9222);
 const out = process.env.QA_OUT || join(tmpdir(), "cozyclay-qa-sculpt-mode");
-// sculpt-mode.js SCULPT_LAYER: only the sculpt camera sees this layer.
-const SCULPT_LAYER = 6;
 const recipe = JSON.parse(await readFile(new URL("./fixtures/sculpt-snorlax.json", import.meta.url), "utf8"));
 await mkdir(out, { recursive: true });
 const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
@@ -113,24 +111,8 @@ const click = (selector) => evaluate(`(() => { const node = document.querySelect
 const mode = () => evaluate("document.querySelector('[data-workflow-mode]')?.dataset.workflowMode ?? null");
 const record = (id) => evaluate(`(() => { const row = (window.__cozyclay?.objects ?? []).find((object) => object.id === ${JSON.stringify(id)}); return row ? { x: row.x, y: row.y, z: row.z, rot: row.rot, renderer: row.renderer } : null; })()`);
 const pastDepth = () => evaluate("window.__sceneHistory?.().past ?? null");
-// The render-level truth of the isolated view: which scene objects have meshes
-// on the sculpt layer, and whether a camera that sees only that layer exists.
-const sculptLayerExpr = `(() => {
-	let root = window.__cozyclay?.editorCam;
-	while (root?.parent) root = root.parent;
-	if (!root?.isScene) return null;
-	const onLayer = {};
-	let cameras = 0;
-	root.traverse((node) => {
-		if (node.isCamera && node.layers.mask === ${1 << SCULPT_LAYER}) cameras += 1;
-		const id = node.userData?.sceneObjectId;
-		if (!id) return;
-		let on = false;
-		node.traverse((child) => { if (child.isMesh && child.layers.isEnabled(${SCULPT_LAYER})) on = true; });
-		onLayer[id] = Boolean(onLayer[id] || on);
-	});
-	return { onLayer, cameras };
-})()`;
+// Inspect the owners that made it through the renderer's isolation pass, before furniture is added.
+const sculptPicture = "window.__cozyclaySculptPicture?.state()";
 const near = (a, b) => Math.abs((a ?? 0) - (b ?? 0)) < 1e-6;
 
 await send("Page.enable");
@@ -172,12 +154,12 @@ expect("selection keeps Sculpt mode", (await mode()) === "sculpt", await mode())
 
 // --- Isolation, read from the rendered scene graph ---------------------------
 const isolated = await waitForFrame(`(() => {
-	const layer = ${sculptLayerExpr};
-	return layer && layer.cameras >= 1 && layer.onLayer[${JSON.stringify(sculptId)}] === true && layer.onLayer[${JSON.stringify(cubeId)}] === false;
+	const picture = ${sculptPicture};
+	return picture?.open && picture.last?.objects?.includes(${JSON.stringify(sculptId)});
 })()`);
-const layerState = await evaluate(sculptLayerExpr);
-expect("a sculpt camera sees only the sculpt layer", (layerState?.cameras ?? 0) >= 1, JSON.stringify(layerState));
-expect("only the sculpt is on the sculpt layer", isolated && Object.entries(layerState?.onLayer ?? {}).every(([id, on]) => on === (id === sculptId)), JSON.stringify(layerState));
+const state = await evaluate(sculptPicture);
+expect("a sculpt camera renders the selected object", isolated && state?.paints > 0, JSON.stringify(state));
+expect("only the sculpt reaches the turntable", state?.last?.objects?.length === 1 && state.last.objects[0] === sculptId && !state.last.objects.includes(cubeId), JSON.stringify(state));
 await screenshot("sculpt-mode-02-isolated.png");
 
 // --- Place in scene ----------------------------------------------------------
@@ -191,8 +173,7 @@ const placed = await record(sculptId);
 expect("the sculpt stands on the ground", near(placed?.y, 0), JSON.stringify(placed));
 expect("the sculpt moved in front of the scene camera", !(near(placed?.x, before?.x) && near(placed?.z, before?.z)), `${JSON.stringify(before)} -> ${JSON.stringify(placed)}`);
 expect("Place in scene is one undo step", (await pastDepth()) === depthBeforePlace + 1, `${depthBeforePlace} -> ${await pastDepth()}`);
-const stageLayer = await waitForFrame(`(() => { const layer = ${sculptLayerExpr}; return layer && layer.cameras === 0 && !Object.values(layer.onLayer).some(Boolean); })()`);
-expect("leaving Sculpt mode takes the sculpt layer off", stageLayer, JSON.stringify(await evaluate(sculptLayerExpr)));
+expect("leaving Sculpt mode closes the turntable", await waitForFrame("!window.__cozyclaySculptPicture && window.__cozyclayKernelView.lockState().navigation"));
 await screenshot("sculpt-mode-03-placed.png");
 
 // --- Undo restores the previous placement -------------------------------------

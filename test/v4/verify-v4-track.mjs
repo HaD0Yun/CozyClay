@@ -2,7 +2,7 @@
 // The raw track path the motion tool installs through (design 3.2): the raw track codec, the literal placing (placedTake), motion.v4.install through the real action registry, and save and reload (take-source + the kernel's compileRawTakeSource).
 import { skeletonFor } from "../fixtures/rig-pose.mjs";
 import { restState, rotateSubtree, toLocal, fk } from "../fixtures/rig-pose.mjs";
-import { add, sub, apply, axisRot, ry, quatFromMat } from "../fixtures/rig-pose.mjs";
+import { add, axisRot } from "../fixtures/rig-pose.mjs";
 import { takeFrames as takeOut } from "../fixtures/rig-pose.mjs";
 import { createStudioAppActions } from "../../src/commands/index.js";
 import { takeSource } from "../../src/domains/motion/take-source.js"; import { normalizeTakeSource, compileRawTakeSource } from "../../src/kernel/motion-kernel.js";
@@ -16,7 +16,6 @@ function expect(name, condition, detail = "") {
 	if (!condition) failures += 1;
 }
 const errorOf = run => { try { run(); return null; } catch (error) { return error; } };
-const rejection = async run => { try { await run(); return null; } catch (error) { return error; } };
 const now = () => performance.now();
 const bytes = values => new Uint8Array(values.buffer, values.byteOffset, values.byteLength);
 const sameBytes = (a, b) => a.length === b.length && bytes(a).every((v, i) => v === bytes(b)[i]);
@@ -33,13 +32,6 @@ const BARBELL = [
 	{ ...base, id: "barbell-plate-l", name: "Barbell plate left", renderer: "cylinder", x: 0.77, y: 0.225, z: 0.35, rotZ: -90, scaleX: 0.45, scaleY: 0.06, scaleZ: 0.45, parent: "barbell" },
 	{ ...base, id: "barbell-plate-r", name: "Barbell plate right", renderer: "cylinder", x: -0.83, y: 0.225, z: 0.35, rotZ: -90, scaleX: 0.45, scaleY: 0.06, scaleZ: 0.45, parent: "barbell" },
 ];
-const BARBELL_SET_OBJECTS = [
-	{ id: "barbell", shape: "group", mass: 60 },
-	{ id: "barbell-bar", shape: "cylinder", axis: "x", size: [2, 0.028, 0.028], parent: "barbell" },
-	{ id: "barbell-plate-l", shape: "cylinder", axis: "x", size: [0.06, 0.45, 0.45], parent: "barbell" },
-	{ id: "barbell-plate-r", shape: "cylinder", axis: "x", size: [0.06, 0.45, 0.45], parent: "barbell" },
-];
-const PARTS = ["barbell-bar", "barbell-plate-l", "barbell-plate-r"];
 const crateAt = (cx, cy, cz, sx, sy, sz) => ({ ...base, id: "crate", name: "Crate", renderer: "cube", x: cx, y: cy - sy / 2, z: cz, scaleX: sx, scaleY: sy, scaleZ: sz, parent: null });
 const CRATE = crateAt(1.5, 0.25, 1, 0.5, 0.5, 0.5);
 const SCENE = [...BARBELL, CRATE];
@@ -188,4 +180,5 @@ let installed;
 	console.log(`  reload: compileRawTakeSource ${ms.toFixed(1)} ms`);
 }
 
+if (failures) throw new Error(`${failures} v4 track checks failed`);
 console.log("PASS v4 track");

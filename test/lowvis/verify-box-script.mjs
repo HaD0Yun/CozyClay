@@ -47,8 +47,8 @@ const first = await evalTool.execute("c1", { code });
 const text = first.content[0].text;
 assert.match(text, /^ok .*\+table \+ana \+ben \+s1/, text);
 assert.match(text, /ana f112-116 sitting: the seat carries 40%/, "a measured note comes in the same answer");
-assert.ok(log.some(([name, action]) => action === "character.set"), "the first person takes the stage's unnamed character");
-assert.ok(log.some(([name, action]) => action === "character.add"), "the second is added");
+assert.ok(log.some(([, action]) => action === "character.set"), "the first person takes the stage's unnamed character");
+assert.ok(log.some(([, action]) => action === "character.add"), "the second is added");
 // the same script again: nothing changes, the note that stands is counted, not repeated
 log.length = 0;
 const again = (await evalTool.execute("c2", { code })).content[0].text;

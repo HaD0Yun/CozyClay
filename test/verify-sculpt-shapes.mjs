@@ -5,7 +5,6 @@
 // leaves the part's size; a mirror reflects the shape's own points; and the
 // silhouette compare stays honest about necks, U-bends, notches and holes.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { normalizeSculptRecipe, patchSculptRecipe } from "../src/kernel/sculpt-kernel.js";
 import { sculptViewPolygons } from "../src/kernel/sculpt-kernel.js";
 import { createSculptObject, loadScene, serializeScene } from "../src/kernel/doc-store.js";
@@ -30,14 +29,6 @@ const refused = (part, pattern) => {
 	assert.equal(result.ok, false, `expected a refusal for ${JSON.stringify(part).slice(0, 160)}`);
 	assert.match(result.error, pattern);
 };
-/** A deterministic stream in [0, 1): the shapes must not depend on Math.random, and neither do the tests. */
-function lcg(seed) {
-	let state = seed >>> 0;
-	return () => {
-		state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-		return state / 2 ** 32;
-	};
-}
 
 const vase = { id: "vase", shape: "lathe", size: [0.4, 0.6, 0.3], profile: [[0.5, 0], [0.9, 0.15], [1, 0.4], [0.3, 0.75], [0.25, 0.9], [0.5, 1]] };
 const rope = { id: "rope", shape: "tube", size: [0.6, 0.5, 0.06], thickness: 0.05, path: [[-0.5, 0.5, 0], [-0.45, -0.5, 0], [0.45, -0.5, 0], [0.5, 0.5, 0]] };
@@ -54,6 +45,7 @@ const star = {
 /* ----------------------------------------------------------- contract ---- */
 
 await check("each shape normalizes with its defaults, and normalizing again changes nothing", () => {
+	assert.equal(accepted([star]).parts[0].outline.length, 10);
 	const recipe = accepted([vase, rope, { id: "plank", shape: "extrude", size: [1, 0.2, 0.05], outline: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]] }]);
 	assert.deepEqual(normalizeSculptRecipe(recipe).recipe, recipe);
 	const [lathe, tube, extrude] = recipe.parts;

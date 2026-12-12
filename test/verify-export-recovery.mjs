@@ -106,11 +106,11 @@ function fixture() {
 			const size = request.width * request.height * 4;
 			return { data: request.pass === "depth" && request.depthCurve === "ratio" ? new Uint16Array(size) : new Uint8Array(size), width: request.width, height: request.height };
 		} }),
-		async withCapture(document, use) { const held = await deps.openCapture(document); try { return await use(held); } finally { held.close(); } },
+		async withCapture(document, consume) { const held = await deps.openCapture(document); try { return await consume(held); } finally { held.close(); } },
 		rowsToPng: (buffer) => `data:image/png;base64,${Buffer.from(buffer.buffer).toString("base64")}`,
 		framingCamera: (framing) => ({ position: [framing.pos.x, framing.pos.y, framing.pos.z], quaternion: [0, 0, 0, 1], fov: framing.fovDeg }),
 		sessionShotCamera: () => ({ position: [0, 1, 5], quaternion: [0, 0, 0, 1], fov: 35 }),
-		WORLD: { cameraFar: 100 }, SHOT_CAMERA_NEAR: 0.1, toonLook: true,
+		WORLD: { cameraFar: 100 }, SHOT_CAMERA_NEAR: 0.1,
 		characters: [{ id: "cast", x: 2, y: 0, z: 3, rot: 30, scale: 1 }], characterViews: [], activeChar: { id: "cast" }, motion: null,
 		playbackScene: { frameCount: 360 }, shotOutput: { width: 2, height: 2 },
 		ikStateRef: { current: { keys: new Map(), tracked: new Set(), rig, chains: new Map() } },

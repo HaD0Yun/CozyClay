@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url)), FIGURE = join(REPO, "src/lowvis/studio/figure.js");
+const LAUNCH = join(REPO, "src/lowvis/studio/figure-launch.js");
 const { COZYCLAY_FIGURE: _named, ...bare } = process.env;
 /** figure.js imported fresh in a process of its own: the sidecar with COZYCLAY_FIGURE = env, a page handed `handed`,
  *  or a worker of the name `worker`. */
@@ -24,7 +25,8 @@ const read = ({ env, handed, handedEngine, worker, engine } = {}) => JSON.parse(
 	${handed === undefined ? "" : `globalThis.window = { __COZYCLAY_FIGURE__: ${JSON.stringify(handed)}, __COZYCLAY_MOTION_ENGINE__: ${JSON.stringify(handedEngine ?? "")} };`}
 	${worker === undefined ? "" : `globalThis.self = { name: ${JSON.stringify(worker)} };`}
 	const m = await import(${JSON.stringify(FIGURE)});
-	console.log(JSON.stringify({ value: m.launchValue(), sidecar: m.figureOf(), page: m.FIGURE, body: m.lookBody(), sidecarBody: m.lookBody(m.figureOf()), scaled: m.bodyScale({ model: "x-bot-tpose", scale: 1.2 }), standing: m.standingHeight(), worker: m.workerName("motion-compile") }));
+	const { launchValue } = await import(${JSON.stringify(LAUNCH)});
+	console.log(JSON.stringify({ value: launchValue(), sidecar: m.figureOf(), page: m.FIGURE, body: m.lookBody(), sidecarBody: m.lookBody(m.figureOf()), scaled: m.bodyScale({ model: "x-bot-tpose", scale: 1.2 }), standing: m.standingHeight(), worker: m.workerName("motion-compile") }));
 `], { encoding: "utf8", env: { ...bare, ...(env === undefined ? {} : { COZYCLAY_FIGURE: env }), ...(engine === undefined ? {} : { COZYCLAY_MOTION_ENGINE: engine }) } }));
 
 // --- 1 and 2 ---
@@ -52,7 +54,7 @@ assert.ok(readFileSync(join(REPO, "bin/cozyclay.mjs"), "utf8").includes(HANDS), 
 console.log("ok one value: for every launch value the page and the sidecar read the same look and body; nothing named is the cube look");
 
 // --- 3: no reader of its own ---
-const SETS = new Set(["src/lowvis/studio/figure.js"]); // the one reader (launchValue); bin/cozyclay.mjs only hands the launch's value on (HANDS)
+const SETS = new Set(["src/lowvis/studio/figure-launch.js"]); // the one reader (launchValue); bin/cozyclay.mjs only hands the launch's value on (HANDS)
 const files = dir => readdirSync(join(REPO, dir), { recursive: true }).filter(f => /\.(m?js|jsx)$/.test(f)).map(f => join(dir, f));
 const readers = [...files("bin"), ...files("src")].filter(f => !SETS.has(f)).flatMap(f => readFileSync(join(REPO, f), "utf8").split("\n").map((line, k) => ({ f, k: k + 1, code: line.replace(/\/\/.*$|^\s*\*.*$|\/\*.*?\*\//g, "") })).filter(l => /COZYCLAY_FIGURE|[?&]figure=|get\(["']figure["']\)/.test(l.code.replace(HANDS, "")))); // but the launcher's write of launchValue into the page
 assert.deepEqual(readers.map(l => `${l.f}:${l.k}`), [], "every reader of the launch's look goes through figure.js (figureOf, FIGURE, lookBody)");
@@ -69,7 +71,7 @@ assert.equal(read({ engine: "lowvis" }).sidecar, "cube", "any other engine value
 // the agent sidecar has no old engine: nothing in bin/ reads COZYCLAY_MOTION_ENGINE or hands it to the page
 const engineReaders = files("bin").flatMap(f => readFileSync(join(REPO, f), "utf8").split("\n").map((line, k) => ({ f, k: k + 1, line })).filter(l => /COZYCLAY_MOTION_ENGINE/.test(l.line)));
 assert.deepEqual(engineReaders.map(l => `${l.f}:${l.k}`), [], "no file of bin/ names COZYCLAY_MOTION_ENGINE");
-const { launchValue } = await import(FIGURE);
+const { launchValue } = await import(LAUNCH);
 for (const engine of [undefined, "", "old", "OLD", "lowvis", " old"]) assert.equal(launchValue({ COZYCLAY_MOTION_ENGINE: engine }), "", `COZYCLAY_MOTION_ENGINE=${JSON.stringify(engine)}: no launch value of its own`);
 console.log("ok the engine switch is not read for the look");
 

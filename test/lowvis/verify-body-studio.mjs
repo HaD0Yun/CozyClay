@@ -11,7 +11,7 @@
 import "./block-figure.mjs"; // the block figure's numbers (figure.js: the launch names the look)
 import assert from "node:assert/strict";
 import { clipOf as kernelClip } from "./kernel-clip.mjs";
-import { JOINTS, JOINT_COUNT, REST } from "./rig-math.mjs";
+import { JOINTS, JOINT_COUNT } from "./rig-math.mjs";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
 import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";

@@ -91,14 +91,6 @@ const press = async (code, keyName, modifiers = 0) => {
 	await send("Input.dispatchKeyEvent", { type: "keyDown", code, key: keyName, ...text, modifiers, windowsVirtualKeyCode: keyName === "Escape" ? 27 : keyName.toUpperCase().charCodeAt(0) });
 	await send("Input.dispatchKeyEvent", { type: "keyUp", code, key: keyName, modifiers });
 };
-const typeInto = (selector, value) => evaluate(`(() => {
-	const node = document.querySelector(${JSON.stringify(selector)});
-	if (!node) return false;
-	node.focus();
-	Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(node, ${JSON.stringify(value)});
-	node.dispatchEvent(new Event("input", { bubbles: true }));
-	return true;
-})()`);
 // A condition on page state that no DOM change announces: polled, not observed.
 const poll = (condition, timeoutMs = 8000) => evaluate(`new Promise((resolve) => { const end = Date.now() + ${timeoutMs}; const tick = () => { let ok = false; try { ok = Boolean(${condition}); } catch {} if (ok) resolve(true); else if (Date.now() > end) resolve(false); else setTimeout(tick, 50); }; tick(); })`);
 const settle = () => evaluate("new Promise((r) => { let k = 4; const tick = () => (--k ? requestAnimationFrame(tick) : setTimeout(r, 80)); requestAnimationFrame(tick); })");

@@ -18,12 +18,6 @@ async function check(name, fn) {
 		console.log(`FAIL ${name} - ${error.stack?.split("\n").slice(0, 3).join(" | ") ?? error.message}`);
 	}
 }
-/** Runs `fn` with console.warn captured; returns [result, warnings]. */
-function quietly(fn) {
-	const warn = console.warn, warnings = [];
-	console.warn = (...args) => warnings.push(args.join(" "));
-	try { return [fn(), warnings]; } finally { console.warn = warn; }
-}
 const accepted = (parts) => {
 	const result = normalizeSculptRecipe({ version: 1, parts });
 	assert.equal(result.ok, true, result.error);

@@ -12,7 +12,7 @@ ok("workspace layout write is try/catch guarded", /localStorage\.setItem\(WORKSP
 // componentDidCatch reports app:render_crash once per crash with a closed type label only.
 // The boundary is JSX, so vite loads it; the seam comes from the same module graph.
 const { createServer } = await import("vite");
-const server = await createServer({ configFile: false, logLevel: "silent", server: { middlewareMode: true, hmr: false },
+const server = await createServer({ configFile: false, logLevel: "silent", server: { middlewareMode: true, hmr: false, watch: null },
 	optimizeDeps: { noDiscovery: true, include: [] }, appType: "custom" });
 try {
 	const { default: ErrorBoundary } = await server.ssrLoadModule("/src/error-boundary.jsx");

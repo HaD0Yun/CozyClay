@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { buildHierarchyNodes } from "../src/hierarchy-model.js";
 import { createCharacterEntry } from "../src/scenes.js";
-import { placementAt } from "../src/kernel/camera-kernel.js";
+import { castRig } from "../src/kernel/rig-kernel.js";
 import { isProxyFigure } from "../src/scenes.js";
-import { bodyScale } from "../src/lowvis/studio/figure.js";
 
 const proxy = createCharacterEntry({ id: "proxy", model: "proxy-figure", posture: "sit" });
 const tree = buildHierarchyNodes([], [proxy]);
@@ -13,25 +11,12 @@ const row = tree[0].children.find(node => node.id === "characters").children[0];
 assert.equal(row.kind, "character");
 assert.equal(row.children, undefined);
 
-// Execute the actual render-prop mapping without mounting React or building a rig.
-const source = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
-const mapping = source.slice(source.indexOf("characters.flatMap((entry, index) => {", source.indexOf("const characterViews")),
-	source.indexOf("}), [characters, activeChar.id, motion", source.indexOf("const characterViews")) + 2);
-const map = new Function("characters", "activeChar", "motion", "tlFrame", "shots", "shotAtFrame", "partColoursEnabled", "partColoursMode", "DEFAULT_POSE", "defaultCharacterTint", "placementAt", "reportRig", "isProxyFigure", "defaultCharacterColour", "bodyScale",
-	`return ${mapping}`);
-let rigReports = 0;
-const views = map([proxy, createCharacterEntry({ id: "rig" })], proxy, null,
-	0, [], () => null, false, "shaded", {}, () => "#bdbec3",
-	placementAt, () => { rigReports++; return () => {}; }, isProxyFigure, () => null, bodyScale);
-assert.equal(Object.hasOwn(views[0], "url"), false);
-assert.equal(Object.hasOwn(views[0], "onRig"), false);
-assert.equal(views[0].posture, "sit");
-assert.equal(views[0].model, "proxy-figure");
-assert.equal(views[0].pickId, "proxy");
-assert.equal(views[1].pickId, "rig");
-assert.equal(views[1].model, "y-bot-tpose");
-assert.equal(rigReports, 1);
-console.log("PASS proxy hierarchy has no rig; render mapping carries posture without URL/onRig");
+// The renderer mapping and posing live in cc-view's stage_characters.rs.
+assert.ok(isProxyFigure(proxy));
+assert.equal(proxy.posture, "sit");
+assert.equal(castRig(proxy.id, proxy.model), null);
+assert.equal(createCharacterEntry({ id: "rig" }).model, "y-bot-tpose");
+console.log("PASS proxy hierarchy and posture without a rig");
 
 // Untinted block figures are drawn in different default colours, by their place in the cast;
 // a tint of their own wins, and the default is never written into the entry.
@@ -39,8 +24,10 @@ const { defaultCharacterColour, defaultCharacterTint } = await import("../src/st
 const { TRACK_RIG } = await import("../src/kernel/lowvis-kernel.js");
 const figure = (id, extra = {}) => createCharacterEntry({ id, model: TRACK_RIG, ...extra });
 const cast = [figure("a"), figure("b"), figure("c"), figure("d", { tint: "#123456" })];
-const render = list => map(list, list[0], null, 0, [], () => null, false, "shaded", {}, defaultCharacterTint,
-	placementAt, () => () => {}, isProxyFigure, defaultCharacterColour, bodyScale);
+const render = list => list.map((entry, i) => ({
+	colour: entry.tint ?? defaultCharacterColour(entry, i),
+	tint: entry.tint ?? defaultCharacterTint(entry, i),
+}));
 const drawn = render(cast);
 const bodies = drawn.slice(0, 3).map(v => v.colour ?? "blockout");
 assert.equal(new Set(bodies).size, 3, `three untinted figures, three colours: ${bodies}`);

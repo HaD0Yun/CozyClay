@@ -9,8 +9,8 @@ import { startChrome, waitFor } from "../../tools/headless-chrome.mjs";
 import { PROJECT_SESSION_KEY } from "../../src/project.js";
 import { SCENES_STORAGE_KEY } from "../../src/scenes.js";
 
-export const STUDIO_URL = process.env.STUDIO_URL ?? "http://127.0.0.1:5601/app/";
-export const CDP_PORT = Number(process.env.CDP_PORT ?? 5603);
+const STUDIO_URL = process.env.STUDIO_URL ?? "http://127.0.0.1:5601/app/";
+const CDP_PORT = Number(process.env.CDP_PORT ?? 5603);
 export const FIXTURES = new URL("../../native/kernel/fixtures/", import.meta.url);
 
 /** Where a check writes its record: OUT, else `name` in a folder of the system's temporary folder. */

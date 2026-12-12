@@ -5,7 +5,7 @@
 // numbers.
 // No Studio module is imported: the tests' expected values stay independent of the code under test.
 
-export const DEG = Math.PI / 180;
+const DEG = Math.PI / 180;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 /* ------------------------------------------------------------------ points ---- */
@@ -13,10 +13,10 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const vec = (x = 0, y = 0, z = 0) => ({ x, y, z });
 export const add = (a, b) => vec(a.x + b.x, a.y + b.y, a.z + b.z);
 export const sub = (a, b) => vec(a.x - b.x, a.y - b.y, a.z - b.z);
-export const scale = (a, s) => vec(a.x * s, a.y * s, a.z * s);
+const scale = (a, s) => vec(a.x * s, a.y * s, a.z * s);
 export const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
-export const cross = (a, b) => vec(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
-export const length = a => Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+const cross = (a, b) => vec(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+const length = a => Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
 export const normalize = a => scale(a, 1 / (length(a) || 1));
 export const distance = (a, b) => length(sub(a, b));
 export const toArray = a => [a.x, a.y, a.z];
@@ -58,7 +58,7 @@ export function rotate(v, q) {
 	return vec(v.x + q.w * tx + q.y * tz - q.z * ty, v.y + q.w * ty + q.z * tx - q.x * tz, v.z + q.w * tz + q.x * ty - q.y * tx);
 }
 /** Quaternion.setFromRotationMatrix (the upper 3x3 of `m`, unscaled). */
-export function quatFromMatrix(m) {
+function quatFromMatrix(m) {
 	const m11 = m[0], m12 = m[4], m13 = m[8], m21 = m[1], m22 = m[5], m23 = m[9], m31 = m[2], m32 = m[6], m33 = m[10], trace = m11 + m22 + m33;
 	if (trace > 0) {
 		const s = 0.5 / Math.sqrt(trace + 1.0);
@@ -98,9 +98,6 @@ export function compose(p, q, s = vec(1, 1, 1)) {
 		p.x, p.y, p.z, 1,
 	];
 }
-/** A record's rigid frame: its place and XYZ degrees, scale 1 unless `withScale`. */
-export const recordMatrix = (o, withScale = false) => compose(vec(o.x, o.y, o.z), quatFromDegrees(o.rotX ?? 0, o.rot ?? 0, o.rotZ ?? 0),
-	withScale ? vec(o.scaleX ?? 1, o.scaleY ?? 1, o.scaleZ ?? 1) : vec(1, 1, 1));
 /** Matrix4.multiplyMatrices(a, b). */
 export function multiply(a, b) {
 	const out = new Array(16);
@@ -134,7 +131,6 @@ export function apply(e, v) {
 	return vec((e[0] * v.x + e[4] * v.y + e[8] * v.z + e[12]) * w, (e[1] * v.x + e[5] * v.y + e[9] * v.z + e[13]) * w, (e[2] * v.x + e[6] * v.y + e[10] * v.z + e[14]) * w);
 }
 /** Vector3.transformDirection: the upper 3x3, then normalized. */
-export const transformDirection = (e, v) => normalize(vec(e[0] * v.x + e[4] * v.y + e[8] * v.z, e[1] * v.x + e[5] * v.y + e[9] * v.z, e[2] * v.x + e[6] * v.y + e[10] * v.z));
 export const position = e => vec(e[12], e[13], e[14]);
 const columnLength = (e, c) => Math.hypot(e[c * 4], e[c * 4 + 1], e[c * 4 + 2]);
 /** Matrix4.decompose: { position, quaternion, scale }. */

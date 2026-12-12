@@ -16,7 +16,7 @@ const SESSION = 'node-pose';
 const call = (method, params = {}) => kernelResult(wasm.call({ method, session: SESSION, params }));
 
 /** The project document the fixture's stores hold now. */
-export function storesDocument(appContext) {
+function storesDocument(appContext) {
 	const domain = name => appContext.storeDomain(name);
 	if (typeof domain('scenes')?.checkpoint === 'function') return pageAdapter(appContext).read().document;
 	const layers = domain('motion')?.read() ?? [];

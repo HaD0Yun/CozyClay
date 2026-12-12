@@ -40,6 +40,14 @@ const pageUrl = process.env.QA_URL || "http://127.0.0.1:5180/app/";
 // on the plain origin instead of starting an app lifetime it must replace.
 const ownsSceneStartup = commandArgs.some((arg) => ["qa-camera-record-browser.mjs", "qa-shell-narrow-browser.mjs", "qa-export-menu-browser.mjs", "qa-export-recovery-browser.mjs"].includes(basename(arg)));
 const bootstrapUrl = ownsSceneStartup ? `${new URL(pageUrl).origin}/favicon.ico` : pageUrl;
+// The pixel checks read real WebGPU output. Headless Linux needs a Vulkan
+// backend even on CPU-only runners. Restrict the opt-in to local test pages
+// and keep explicit driver settings intact.
+const rendersPixels = commandArgs.some(arg => /^(?:qa-(?:recent-work|pose-keys|lie-down|sculpt-mode|sculpt-shelf|export-menu|export-recovery)|verify-offscreen-export)-browser\.mjs$/.test(basename(arg)));
+const localPage = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(pageUrl).hostname);
+if (process.platform === "linux" && localPage && rendersPixels && !chromeFlags.length) {
+	chromeFlags.push("--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-angle=vulkan", "--disable-vulkan-surface", "--ignore-gpu-blocklist");
+}
 const cdpUrl = `http://127.0.0.1:${port}/json/version`;
 const timeoutMs = Number(process.env.QA_CDP_TIMEOUT_MS || 30000);
 
@@ -68,6 +76,18 @@ if (process.platform === "linux") {
 try {
 	chrome = spawnOwned(chromePath, [
 		"--headless=new",
+		"--no-first-run",
+		"--no-default-browser-check",
+		// In this temporary profile, first-run prompts and background pages
+		// can take focus from the document during a pointer-lock recording.
+		"--enable-automation",
+		"--disable-background-networking",
+		"--disable-component-update",
+		"--disable-component-extensions-with-background-pages",
+		"--disable-extensions",
+		"--disable-sync",
+		"--disable-notifications",
+		"--disable-features=Translate,MediaRouter,OptimizationHints,OutdatedBuildDetector",
 		`--remote-debugging-port=${port}`,
 		`--user-data-dir=${profileDir}`,
 		`--window-size=${process.env.QA_WINDOW || "1600,1000"}`,

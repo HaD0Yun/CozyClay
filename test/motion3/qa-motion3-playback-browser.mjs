@@ -70,15 +70,14 @@ const bones = ["Hips", "LeftFoot", "RightHand", "Head", "LeftHandIndex3"];
 let worst = 0;
 for (const f of [0, 40, 80, 120, 149]) {
 	await evaluate(`window.__cozyclay.setFrame(${f})`);
-	await waitFor(`window.__cozyclay.tlFrame === ${f}`, 5000);
-	await new Promise(r => setTimeout(r, 150));
+	assert.ok(await waitFor(`window.__cozyclay.tlFrame === ${f} && window.__cozyclayKernelView?.transforms()?.frame === ${f}`, 5000), `viewport did not reach frame ${f}`);
 	const sampled = await evaluate(`(() => window.__cozyclay.runStudioAction('motion.sample', { characterId: ${JSON.stringify(charId)}, frames: [${f}], bones: ${JSON.stringify(bones)} }))()`);
 	const outOf = r => r?.output ?? r?.receipt?.output ?? r?.result?.output ?? r?.value?.output;
 	if (!outOf(sampled)) console.log('sample receipt keys', JSON.stringify(sampled).slice(0, 600));
 	const want = outOf(sampled).frames[0].bones;
-	const got = await evaluate(`(() => { const rig = window.__cozyclay.rigA, out = {}, v = rig.position.clone();
-		for (const name of ${JSON.stringify(bones)}) { let hit = null; rig.traverse(o => { if (!hit && o.isBone && o.name.replace(/^mixamorig:?/, '') === name) hit = o; }); out[name] = hit ? hit.getWorldPosition(v.clone()).toArray() : null; }
-		return out; })()`);
+	const drawn = await evaluate(`window.__cozyclayKernelView.transforms().rigs[${JSON.stringify(charId)}]`);
+	assert.ok(drawn, "the live viewport has a posed rig");
+	const got = Object.fromEntries(bones.map(name => [name, drawn[name]?.position]));
 	for (const b of bones) {
 		const e = Math.hypot(...want[b].map((x, i) => x - got[b][i]));
 		worst = Math.max(worst, e);

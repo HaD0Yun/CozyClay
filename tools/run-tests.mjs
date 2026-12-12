@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { spawn } from "node:child_process";
+import { kernelBinary } from "../bin/agent/kernel-process.mjs";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join, relative } from "node:path";
@@ -13,7 +14,10 @@ if (!process.env.COZYCLAY_AGENT_SESSIONS_DIR) {
 	process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
 }
 
-const NODE_FILES = [	"test/motion3/verify-playback-frame-store.mjs", "test/verify-playback-render-isolation.mjs", "test/verify-imported-character.mjs", "test/verify-imported-character-fbx.mjs", "test/motion3/verify-motion3-timing.mjs", "test/motion3/verify-motion3-commands.mjs", "test/motion3/verify-motion3-body-size.mjs", "test/motion3/verify-motion3-patch-keys.mjs", "test/motion3/verify-motion3-specstore.mjs", "test/motion3/verify-motion3-visual.mjs", "test/motion3/verify-motion3-prompt.mjs", "test/motion3/verify-physics-overlay.mjs", "test/verify-proxy-figure.mjs", "test/verify-text-object.mjs", "test/motion3/verify-motion3-patch-guard.mjs",
+const NODE_FILES = [
+	"test/kernel/verify-kernel-bridge.mjs", "test/kernel/verify-kernel-doc.mjs", "test/kernel/verify-kernel-owner.mjs", "test/kernel/verify-kernel-probe-facts.mjs",
+	"test/kernel/verify-kernel-follower.mjs", "test/kernel/verify-view-navigation.mjs", "test/kernel/verify-page-contracts.mjs", "test/verify-app-pictures.mjs", "test/verify-app-stage.mjs", "test/verify-app-package.mjs",
+	"test/motion3/verify-playback-frame-store.mjs", "test/verify-playback-render-isolation.mjs", "test/verify-imported-character.mjs", "test/verify-imported-character-fbx.mjs", "test/motion3/verify-motion3-timing.mjs", "test/motion3/verify-motion3-commands.mjs", "test/motion3/verify-motion3-body-size.mjs", "test/motion3/verify-motion3-patch-keys.mjs", "test/motion3/verify-motion3-specstore.mjs", "test/motion3/verify-motion3-visual.mjs", "test/motion3/verify-motion3-prompt.mjs", "test/motion3/verify-physics-overlay.mjs", "test/verify-proxy-figure.mjs", "test/verify-text-object.mjs", "test/motion3/verify-motion3-patch-guard.mjs",
 	"test/verify-proxy-figure-bounds.mjs", "test/verify-guest-start.mjs", "test/verify-control-hints.mjs", "test/verify-rig-ready.mjs", "test/verify-install.mjs",
 	"test/verify-character-capabilities.mjs", "test/verify-character-name.mjs", "test/verify-pose-entry.mjs", "test/verify-disabled-hints.mjs", "test/verify-first-step.mjs", "test/verify-test-shards.mjs", "test/verify-select-tests.mjs",
 	"test/verify-root-path.mjs", "test/verify-relay.mjs", "test/verify-agent-refusals.mjs", "test/verify-cli-launch.mjs", "test/verify-first-launch-ack.mjs", "test/verify-tutorial-recorder.mjs", "test/verify-studio-task-scene-host.mjs", "test/verify-launch-host.mjs", "test/verify-agent-tool-telemetry.mjs",
@@ -179,6 +183,7 @@ const NODE_FILES = [	"test/motion3/verify-playback-frame-store.mjs", "test/verif
 ];
 
 const BROWSER_FILES = [
+	"test/kernel/verify-kernel-studio-browser.mjs", "test/kernel/verify-kernel-hub-browser.mjs", "test/kernel/verify-kernel-hub-events-browser.mjs",
 	"test/qa-imported-character-browser.mjs", "test/verify-install-browser.mjs", "test/qa-shell-narrow-browser.mjs",
 	"test/qa-proxy-entry-browser.mjs", "test/qa-update-depth-browser.mjs", "test/qa-scrub-update-depth-browser.mjs", "test/qa-translate-guard-browser.mjs",
 	"test/qa-previs-start-browser.mjs", "test/qa-shortcut-friction-browser.mjs", "test/qa-recent-work-browser.mjs", "test/qa-studio-polish-browser.mjs", "test/qa-annotate-browser.mjs", "test/qa-pose-keys-browser.mjs", "test/qa-poser-browser.mjs", "test/qa-fix-islands-browser.mjs", "test/qa-lie-down-browser.mjs",
@@ -393,6 +398,12 @@ for (const file of scoped) {
 }
 
 if (!listOnly) {
+	// Motion compilation writes files through the native kernel. Build it once before
+	// starting workers, and keep --list and the CI shard assignment independent of it.
+	if (selected.some(file => file.startsWith("test/lowvis/") || file === "test/kernel/verify-kernel-follower.mjs") && !kernelBinary()) {
+		if (process.env.COZYCLAY_KERNEL_BIN) throw new Error("COZYCLAY_KERNEL_BIN does not point to a file");
+		execFileSync("cargo", ["build", "--release", "--locked", "--manifest-path", "native/kernel/Cargo.toml", "-p", "cc-cli"], { stdio: "inherit" });
+	}
 	process.on("exit", () => reportDurations(timings, { out: durationsOut, selected: selected.length, predicted }));
 	if (jobs === 1) {
 		for (const file of selected) {

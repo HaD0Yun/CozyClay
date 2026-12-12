@@ -8,19 +8,20 @@
 // handing the document back (the page's WASM kernel owns it after).
 // Needs: cargo build --release -p cc-cli (native/kernel).
 import assert from "node:assert/strict";
+import { kernelBinary } from "../../bin/agent/kernel-process.mjs";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createSceneKernel } from "../../src/kernel/scene-kernel.js";
 import { activeScene, sceneDifferences } from "../../src/kernel/kernel-doc.js";
 
 const root = new URL("../../native/kernel/", import.meta.url);
-const binary = new URL("target/release/cozykernel", root);
-assert.ok(existsSync(binary), "build the native kernel first: cargo build --release -p cc-cli");
+const binary = kernelBinary();
+assert.ok(binary, "build the native kernel first: cargo build --release -p cc-cli");
 const fixture = name => JSON.parse(readFileSync(new URL(`fixtures/${name}.cclayproject`, root), "utf8"));
 
 // ---- the sidecar's session: the native binary ----
-const child = spawn(binary.pathname, ["serve"], { stdio: ["pipe", "pipe", "inherit"] });
+const child = spawn(binary, ["serve"], { stdio: ["pipe", "pipe", "inherit"] });
 const lines = createInterface({ input: child.stdout });
 const waiting = [];
 lines.on("line", line => waiting.shift()(JSON.parse(line)));

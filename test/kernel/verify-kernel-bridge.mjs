@@ -252,7 +252,7 @@ const owner = (session, { stale = () => false } = {}) => {
 // ---- 6. the probe answers only for what the kernel read ----
 {
 	const scene = activeScene(fixture("01-sit-walk")), calls = [];
-	const drawn = { restHeight: (...args) => { calls.push(["rest", ...args]); return { y: 0.77, on: "drawn" }; }, boxPersonFacts: input => { calls.push(["facts"]); return new Map([["drawn", [{ characterId: "drawn", frames: [0, 0], kind: "clear", text: "from the drawn probe" }]]]); } };
+	const drawn = { restHeight: (...args) => { calls.push(["rest", ...args]); return { y: 0.77, on: "drawn" }; }, boxPersonFacts: () => { calls.push(["facts"]); return new Map([["drawn", [{ characterId: "drawn", frames: [0, 0], kind: "clear", text: "from the drawn probe" }]]]); } };
 	let objects = scene.objects;
 	const probe = installKernelProbe(kernel, () => ({ objects, characters: scene.stage.characters, frameCount: 360 }), drawn);
 	const facts = probe.boxPersonFacts({ characters: scene.stage.characters, objects, frameCount: 360 });

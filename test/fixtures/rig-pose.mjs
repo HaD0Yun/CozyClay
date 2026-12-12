@@ -3,16 +3,14 @@
 // Vectors are [x, y, z]; matrices are row-major [[...],[...],[...]] acting on column vectors (R v); quaternions are
 // [x, y, z, w]. The rotations, quatFromMat and matFromQuat are the formulas cc-motion's math.rs uses.
 import { skeletonFor, fk } from "../../src/kernel/rig-kernel.js";
-export { skeletonFor, fk, ensureRig, registerRig } from "../../src/kernel/rig-kernel.js";
+export { skeletonFor, fk, ensureRig } from "../../src/kernel/rig-kernel.js";
 
 export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-export const len = a => Math.hypot(a[0], a[1], a[2]);
-export const dist = (a, b) => len(sub(a, b));
-export function norm(a) {
+const len = a => Math.hypot(a[0], a[1], a[2]);
+function norm(a) {
 	const l = len(a);
 	return l > 1e-12 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 0];
 }

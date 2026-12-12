@@ -14,6 +14,7 @@ import { motionRunProps, reportedRun } from "../bin/agent/motion-telemetry.mjs";
 import { createPlanTool } from "../bin/agent/plan-tool.mjs";
 import { createScriptTool } from "../bin/agent/script-tool.mjs";
 import { createMainTools } from "../bin/agent/main-agent.mjs";
+import { createBoxKernelTools } from "../bin/agent/box-kernel-tools.mjs";
 import { createAgentTools } from "../bin/agent/agent-tools.mjs";
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -34,7 +35,7 @@ const sidecarFor = turn => createTurnTelemetry(frame => turn.frame(JSON.parse(JS
 	const workflow = createAgentTools({ liveHub: null, handlers: [], session: {} });
 	const main = createMainTools({ board: {}, studio: [{ name: "inspect_studio", handler: async () => ({}) }], hub: {}, admission: {}, workspaceHandle: "ws", motion: true, designs: new Map() });
 	const registry = [
-		...STUDIO_TOOLS, ...door.with([]).map(tool => tool.name), createPlanTool({ emit: () => {} }).name, createScriptTool({}).name,
+		...STUDIO_TOOLS, ...createBoxKernelTools({}).map(tool => tool.name), ...door.with([]).map(tool => tool.name), createPlanTool({ emit: () => {} }).name, createScriptTool({}).name,
 		...main.map(tool => tool.name), ...workflow.map(tool => tool.name), workflow.internal.capture.name,
 	];
 	assert.deepEqual([...AGENT_TOOL_NAMES].sort(), [...new Set([...registry, "other"])].sort(), "AGENT_TOOL_NAMES is the agent's tool registry plus other");
@@ -249,7 +250,11 @@ const sidecarFor = turn => createTurnTelemetry(frame => turn.frame(JSON.parse(JS
 	const scene = { scene: { characters: [{ id: "c1", at: [0, 0], heading: 0 }], props: [], others: [] }, ids: { characters: { c1: "c1" }, props: {}, switch: [] } };
 	const runs = {
 		upstream: async () => ({ wallMs: 0, compiles: 0, finished: false, endedBy: "infra", infraError: { message: "proxy down", at: "model call 2" }, report: null, missing: null, final: null }),
-		cancelled: ({ signal }) => new Promise(resolve => signal.addEventListener("abort", () => resolve({ wallMs: 0, compiles: 0, finished: false, endedBy: "stop", report: null, missing: null, final: null }), { once: true })),
+		cancelled: ({ signal }) => new Promise(resolve => {
+			const stop = () => resolve({ wallMs: 0, compiles: 0, finished: false, endedBy: "stop", report: null, missing: null, final: null });
+			if (signal.aborted) stop();
+			else signal.addEventListener("abort", stop, { once: true });
+		}),
 		kept: async () => ({ wallMs: 0, compiles: 2, counts: { modelCalls: 5 }, calls: { shots: [{ status: "ok", rows: { told: 4, quiet: 1, unlisted: 0 } }, { status: "ok", rows: { told: 1, quiet: 3, unlisted: 2 } }, { status: "rejected" }] }, finished: true, report: "No motion fits.\nMissing: a ladder", missing: "a ladder", final: null }),
 	};
 	try {

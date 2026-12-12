@@ -115,6 +115,7 @@ for (const name of names) {
 		kernel.call({ method: "close", session });
 	}
 }
+assert.equal(undone, taken, "every accepted edit survives undo and redo");
 console.log(`PASS ${edits} edits on ${names.length} fixtures x ${N} runs: ${taken} taken (each equal in the kernel, its delta equal to the kernel's document, undo and redo equal), ${refused} refused with a code and nothing changed`);
 console.log(`edits by kind: ${JSON.stringify(counts)}`);
 console.log(`refusals: ${JSON.stringify(refusals)}`);

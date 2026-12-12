@@ -3,7 +3,7 @@
 // resource list (every file it fetched, buffer widened before the bundle runs) names the kernel's files only for box.
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { openBrowser, loadStudio, fixture, waitFor, outFile } from "./browser-harness.mjs";
+import { openBrowser, loadStudio, fixture, outFile } from "./browser-harness.mjs";
 
 const OUT = outFile("human-no-kernel.json");
 const b = await openBrowser();

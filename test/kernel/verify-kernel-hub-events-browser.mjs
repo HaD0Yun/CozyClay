@@ -9,17 +9,18 @@
 // Run: `COZYCLAY_LIVE_PORT=5605 npx vite --host 127.0.0.1 --port 5604 --strictPort`, then
 //      `STUDIO_URL=http://127.0.0.1:5604/app/ LIVE_PORT=5605 node test/kernel/verify-kernel-hub-events-browser.mjs`
 import assert from "node:assert/strict";
+import { kernelBinary } from "../../bin/agent/kernel-process.mjs";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { existsSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { startLiveHub } from "../../mcp/live-hub.mjs";
 import { openBrowser, loadStudio, fixture, waitFor, outFile } from "./browser-harness.mjs";
 
 const LIVE_PORT = Number(process.env.LIVE_PORT ?? 5605);
 const OUT = outFile("hub-events.json");
-const binary = new URL("../../native/kernel/target/release/cozykernel", import.meta.url);
-assert.ok(existsSync(binary), "build the native kernel first");
-const child = spawn(binary.pathname, ["serve"], { stdio: ["pipe", "pipe", "inherit"] });
+const binary = kernelBinary();
+assert.ok(binary, "build the native kernel first");
+const child = spawn(binary, ["serve"], { stdio: ["pipe", "pipe", "inherit"] });
 const waiting = [];
 createInterface({ input: child.stdout }).on("line", line => waiting.shift()(JSON.parse(line)));
 const SESSION = "box-conversation";

@@ -25,12 +25,12 @@ assert.match(boundary, /role="alert"/, "the crash screen must announce itself to
 // A lost graphics device is handled, not ignored: the viewport sees the WebGPU device go (the module's gpu_lost),
 // tells the recovery machine (crate cc-viewport stage.rs) and opens a new device; the notice shows meanwhile.
 // The studio source spans App.jsx and app-stage.jsx (module-level extraction); pin against both.
-const app = (await read("App.jsx")) + (await read("app-stage.jsx")) + (await read("gl-context-recovery.jsx")) + (await read("kernel/view-shadow.js"));
+const app = (await read("App.jsx")) + (await read("app-stage.jsx")) + (await read("gl-context-recovery.jsx")) + (await read("kernel/view-shadow.js")) + (await read("kernel/view-output.js"));
 assert.match(app, /gpu && gpuLost\(\)/, "the viewport must watch for a lost device");
 assert.match(app, /recovery\(\)\?\.lost\(\)/, "a lost device must be told to the recovery machine");
 assert.match(app, /gpu = await kernel\.startGpu\(\);/, "the viewport must open a new device");
 assert.match(app, /recovery\(\)\?\.restored\(\)/, "a new device must settle the loss");
-assert.match(app, /clearInterval\(watchGpu\)/, "the device watch must stop on unmount");
+assert.match(app, /clearInterval\(watch\)/, "the device watch must stop on unmount");
 assert.match(app, /<GlRecoveryNotice recovery=\{glRecovery\} \/>/, "a lost device must show a notice instead of a black stage");
 
 // Storage writes in render paths cannot throw.
