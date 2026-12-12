@@ -58,3 +58,30 @@ test('every image verify_result keeps is published with a caption', () => {
 	assert.equal(sheetCaption({ kind: 'contact sheet', views: ['front', 'three-quarter', 'side'], frames: [0, 12, 200] }), 'contact sheet · front, three-quarter, side · f0–200');
 	clearProgress();
 });
+
+test('deferred captures publish the actual image once and never publish a failed read', async () => {
+	for (const visual of ['frame', 'plan']) {
+		clearProgress();
+		const result = { receiptId: 'r1', visualRefs: [] }, images = new Map();
+		let finish;
+		const take = () => new Promise(resolve => { finish = resolve; });
+		const verify = capture => studioVisual({ visual }, {
+			s: { revision: 4 }, result, images, ports: { capture, capturePlan: capture },
+		});
+		const pending = verify(take);
+		assert.equal(images.size, 0);
+		assert.deepEqual(result.visualRefs, []);
+		assert.deepEqual(progressSheets(), []);
+		const png = { dataUrl: 'data:image/png;base64,AA==', width: 4, height: 2 };
+		finish(png);
+		await pending;
+		assert.equal(result.visualRefs.length, 1);
+		assert.deepEqual(images.get(result.visualRefs[0].imageId), { ...png, receiptId: 'r1', revision: 4 });
+		assert.equal(progressSheets()[0].dataUrl, png.dataUrl);
+		await assert.rejects(verify(async () => { throw new Error('capture failed'); }), /capture failed/);
+		assert.equal(images.size, 1);
+		assert.equal(result.visualRefs.length, 1);
+		assert.equal(progressSheets().length, 1);
+	}
+	clearProgress();
+});

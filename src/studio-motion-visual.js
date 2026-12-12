@@ -165,5 +165,8 @@ export function studioVisual(args, { s, receipt, result, images, ports, scene, c
 	// A frame is the shot camera's view; a plan is the Top View, the set from above
 	// with names and the shot camera's wedge.
 	const capture = args.visual === "plan" ? (ports.capturePlan ?? (() => { throw new StudioProtocolError("CAPABILITY_MISSING", "This editor cannot render the top view."); }))() : ports.capture();
-	keep(capture, args.visual === "plan" ? { kind: "plan" } : {});
+	// GPU readback can finish after the command returns. The binding waits on the
+	// returned promise before handing out the image ID to the agent or CLI.
+	const publish = image => keep(image, args.visual === "plan" ? { kind: "plan" } : {});
+	return capture?.then ? capture.then(publish) : publish(capture);
 }
