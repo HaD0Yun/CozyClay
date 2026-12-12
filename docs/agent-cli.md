@@ -610,6 +610,7 @@ keep resolving.
 | `minimax` | MiniMax | API key, `MINIMAX_API_KEY` (Anthropic-compatible, base URL `https://api.minimax.io/anthropic`) |
 | `minimax-cn` | MiniMax (China) | API key, `MINIMAX_CN_API_KEY` (Anthropic-compatible, base URL `https://api.minimaxi.com/anthropic`) |
 | `openrouter` | OpenRouter | API key, `OPENROUTER_API_KEY` |
+| `opendesign-go` | OpenDesign Go | API key, `OPENDESIGN_GO_API_KEY` (OpenAI-compatible, base URL `https://amr-link.open-design.ai/v1`; see `https://go.open-design.ai/`) |
 | `cliproxy` | CLIProxyAPI | API key, `CLIPROXY_API_KEY` (base URL `CLIPROXY_BASE_URL`, default `http://127.0.0.1:8317`) |
 | `openai-compatible` | OpenAI-compatible server | the server address (default `http://127.0.0.1:11434`) and an optional API key, entered under Connect a model (LM Studio, Ollama, any server with `/v1/models`) |
 
