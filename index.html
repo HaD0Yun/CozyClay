@@ -57,7 +57,7 @@
         <p class="kicker"><i></i>CozyClay Desktop</p>
         <h1>Your AI video tools, <br>on <em>one canvas.</em></h1>
         <p class="lead">Plan shots, build storyboards and generate clips with the AI video subscriptions you already have.</p>
-        <div class="buttons"><a class="pill blue" href="https://auth.cozyclay.org/download"><svg width="17" height="20" viewBox="0 0 24 26" aria-hidden="true" fill="currentColor"><path d="M17.4.6c.1 1.6-.5 3.1-1.5 4.2-1 1.1-2.5 1.9-4 1.8-.2-1.6.6-3.2 1.5-4.1A6 6 0 0 1 17.4.6ZM22.1 18.6c-.5 1.3-1 2.4-1.8 3.5-1 1.5-2 3.1-3.8 3.1-1.6 0-2.1-1-4.2-1s-2.8 1-4.2 1C6.5 25.3 5.3 23.6 4.2 22 2 18.8.4 13 2.7 9.4a6.3 6.3 0 0 1 5.5-3c1.7 0 3.2 1.1 4.2 1.1.9 0 2.9-1.3 4.8-1.1 1 0 3.2.3 4.6 2.4a5.7 5.7 0 0 0-2.8 4.9c0 3.6 3.1 4.9 3.1 4.9Z"/></svg>Get early access</a><a class="pill film" aria-label="Watch film, 1 minute 5 seconds" href="/media/desktop-intro.mp4" aria-haspopup="dialog"><svg width="14" height="16" viewBox="0 0 14 16" fill="currentColor" aria-hidden="true"><path d="M1 2Q1 0 3 1L13 7Q14.5 8 13 9L3 15Q1 16 1 14Z"/></svg>Watch film <small>1:05</small></a></div>
+        <div class="buttons"><a class="pill blue" href="https://auth.cozyclay.org/download"><svg width="17" height="20" viewBox="0 0 24 26" aria-hidden="true" fill="currentColor"><path d="M17.4.6c.1 1.6-.5 3.1-1.5 4.2-1 1.1-2.5 1.9-4 1.8-.2-1.6.6-3.2 1.5-4.1A6 6 0 0 1 17.4.6ZM22.1 18.6c-.5 1.3-1 2.4-1.8 3.5-1 1.5-2 3.1-3.8 3.1-1.6 0-2.1-1-4.2-1s-2.8 1-4.2 1C6.5 25.3 5.3 23.6 4.2 22 2 18.8.4 13 2.7 9.4a6.3 6.3 0 0 1 5.5-3c1.7 0 3.2 1.1 4.2 1.1.9 0 2.9-1.3 4.8-1.1 1 0 3.2.3 4.6 2.4a5.7 5.7 0 0 0-2.8 4.9c0 3.6 3.1 4.9 3.1 4.9Z"/></svg>Get early access</a><a class="pill film" aria-label="Watch film, 1 minute 5 seconds" href="/media/desktop-intro.mp4" aria-controls="launch-film"><svg width="14" height="16" viewBox="0 0 14 16" fill="currentColor" aria-hidden="true"><path d="M1 2Q1 0 3 1L13 7Q14.5 8 13 9L3 15Q1 16 1 14Z"/></svg>Watch film <small>1:05</small></a></div>
         <p class="fine">Mac only · Early access limited to 200 people</p>
       </div>
     </section>
@@ -72,6 +72,7 @@
           <button type="button" aria-pressed="false" aria-controls="shot-browser"><span>04</span>Generate a take<small>Open a video service in the built-in browser. Use your own account and bring the take back to the canvas.</small></button>
         </div>
         <figure>
+          <video id="launch-film" hidden controls playsinline preload="none" tabindex="0" poster="/media/desktop-watch.webp" aria-label="CozyClay Desktop launch film"></video>
           <video id="shot-canvas" muted playsinline loop preload="none" poster="/media/desktop-canvas.webp" aria-label="The Desktop canvas connects a frog reference, character sheet, storyboard and video."></video>
           <video id="shot-sheet" hidden muted playsinline loop preload="none" poster="/media/desktop-sheet.webp" aria-label="Three views of the blue frog beside the agent conversation."></video>
           <video id="shot-storyboard" hidden muted playsinline loop preload="none" poster="/media/desktop-storyboard.webp" aria-label="Six storyboard panels show the frog chasing a cursor."></video>
@@ -79,7 +80,10 @@
           <button class="preview-toggle" type="button" aria-label="Play preview" hidden>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path class="play" d="M3 1 15 8 3 15Z"/><path class="pause" d="M3 2h4v12H3zM9 2h4v12H9z"/></svg>
           </button>
-          <figcaption>Scenes from the launch film. Agent and generation sequences are illustrative.</figcaption>
+          <figcaption>
+            <button class="back-to-steps" type="button" hidden>← Back to workflow</button>
+            Search, agent responses and video generation are dramatized.
+          </figcaption>
         </figure>
       </div>
       <div class="services"><h3>Keep your subscriptions.</h3><p>Sign in to sites like <strong>Higgsfield</strong>, <strong>Kling</strong>, <strong>Runway</strong> and <strong>Artlist</strong> in Desktop’s browser. Each service’s own plan and credit limits still apply.</p></div>
@@ -91,9 +95,5 @@
     </section>
   </main>
   <footer><a class="brand" href="/"><img src="/media/cozyclay-mark-frog.png" width="38" height="38" alt="">CozyClay</a><nav aria-label="Footer"><a href="/studio/">3D Studio</a><a href="/studio/#install">Install Studio</a><a href="https://github.com/HaD0Yun/CozyClay" aria-label="CozyClay on GitHub"><svg width="22" height="22" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg> GitHub <span class="gh-stars" hidden></span></a><a href="https://discord.gg/CDKmnABgMk">Discord</a><a href="/privacy/">Privacy</a></nav></footer>
-  <dialog aria-label="CozyClay Desktop launch film"><button type="button" aria-label="Close film" autofocus>×</button>
-    <video controls playsinline preload="none" poster="/media/desktop-watch.webp" aria-label="CozyClay Desktop launch film"></video>
-    <p>Launch film · Search, agent responses and video generation are dramatized.</p>
-  </dialog>
 </body>
 </html>

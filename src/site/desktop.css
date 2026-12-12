@@ -73,12 +73,10 @@ footer{padding-block:44px;gap:32px;flex-wrap:wrap}
 footer nav,footer nav a{gap:8px;flex-wrap:wrap}
 footer nav{gap:26px}
 .gh-stars{color:#6a6966;font-size:13px}
-body:has(dialog[open]){overflow:hidden}
-dialog{color:white;background:none;border:none;padding:0;width:min(92vw,145vh,1500px);overflow:visible}
-dialog::backdrop{background:rgba(12,11,10,.92)}
-dialog button{display:block;margin-left:auto;font:32px/44px Arial;width:44px}
-dialog video{display:block;width:100%;max-height:calc(100dvh - 115px);aspect-ratio:16/9;background:black;border-radius:10px}
-dialog p{font-size:13px;margin-top:12px;text-align:center}
+.back-to-steps{color:var(--blue);font-size:14px;font-weight:550;padding:8px 14px;margin:-8px 0 -8px -14px}
+.back-to-steps:hover{text-decoration:underline}
+#launch-film{max-height:calc(100svh - 84px)}
+@media(max-width:720px){.back-to-steps:not([hidden]){display:block;margin:0 auto 4px}}
 @media(max-width:1050px){
   :root{--edge:5vw}
   .closing{min-height:550px;padding-top:9vw}
