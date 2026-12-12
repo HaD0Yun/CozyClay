@@ -16,7 +16,8 @@ use super::super::edit_vals::{entries, get, v3_of};
 use super::super::pipeline::{compile_spec, CompileOpts};
 use super::super::rigs::posted::skeleton_at;
 use super::super::scene::motion_scene;
-use super::super::shot_framing::{fit_held, held_issues, placed_move, Held, HeldOpts};
+use super::super::shot_framing::{fit_held, held_issues, placed_move, FitHeld, Held, HeldOpts};
+use super::super::shot_shoulder::{fit_shoulder, Shoulder};
 use super::super::sightline::{Solid, Solids};
 use super::raw_out::{box_value, boxes_value, points_value, raw_compile_at};
 use super::Ports;
@@ -385,7 +386,22 @@ pub fn fit_compiled(out: &SubjectsOut, frames: &Value, opts: &Value, list: Solid
 		fixed_lens: super::super::edit_vals::truthy(get(opts, "fixedLens")),
 		solids: list,
 	};
-	match fit_held(out, &frames, &o) {
+	fit_value(fit_held(out, &frames, &o))
+}
+
+/// Front and back rigs may have different bone orders. Keep their compiles
+/// separate and use the ordinary held-shot report for the named subject.
+pub fn fit_over_shoulder(out: &SubjectsOut, foreground: &SubjectsOut, frames: &Value, opts: &Value, list: Solids) -> Value {
+	let camera = Shoulder {
+		aspect: num(opts, "aspect"),
+		side: num(opts, "shoulderSide"),
+		previous_eye: v3_of(get(opts, "previousEye")),
+	};
+	fit_value(fit_shoulder(out, foreground, &frames_of(frames), &camera, num(opts, "tanV"), list))
+}
+
+fn fit_value(fit: Option<FitHeld>) -> Value {
+	match fit {
 		None => Value::Null,
 		Some(fit) => Value::obj(vec![
 			("eye", v3v(fit.held.eye)),

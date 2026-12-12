@@ -48,6 +48,7 @@ pub mod second_hand;
 pub mod settle;
 pub mod shapes;
 pub mod shot_framing;
+pub mod shot_shoulder;
 pub mod sightline;
 pub mod sockets;
 pub mod spec_store;

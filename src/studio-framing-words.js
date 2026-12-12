@@ -52,3 +52,18 @@ export function normalizeFramingArgs(args) {
 	}
 	return next;
 }
+
+/** The accepted views and the words that normalize to them live together.
+ * Shared constructors keep the sidecar and editor on one protocol. */
+export function framingSchema(variants, { choices, id, object, positive, union, vec3 }) {
+	const intent = object({ size: choices(variants.framingSizes) }, {
+		view: { ...choices(variants.framingViews), default: "front" },
+		level: { ...choices(variants.framingLevels), default: "eye" },
+		side: { ...choices(variants.framingSides), default: "left", description: "Which way the view turns from the subject's facing: left (toward the subject's left, +X at yaw 0) or right" },
+		focalMm: { ...positive, description: "Lens focal length in mm; the lens must give a field of view between 14 and 90 degrees" },
+	});
+	const exact = object({ position: vec3, lookAt: vec3, focalMm: positive });
+	const overShoulderOf = { ...id, description: "Foreground character id for a held medium view of the one character in subjectIds. Both need installed takes. Follows the preceding camera key's side of the line." };
+	const foregroundSide = { ...choices(variants.framingSides), description: "Override the foreground shoulder's side of the picture." };
+	return union(object({ intent }), object({ exact }), object({ overShoulderOf }, { foregroundSide }));
+}

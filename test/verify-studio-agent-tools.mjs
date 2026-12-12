@@ -193,7 +193,7 @@ if (shouldRun("studio-tool-catalogue")) {
     assert.equal(guidance.split(rule).length - 1, 1, `the full catalogue carries ${rule} once`);
   }
   assert.match(bundled.find(tool => tool.name === "frame_shot").description, /a contact sheet for checks.shotRange/);
-  assert.match(bundled.find(tool => tool.name === "frame_shot").description, /subjectIds for the actor beyond the foreground shoulder/);
+  assert.match(bundled.find(tool => tool.name === "frame_shot").description, /subjectIds for the actor beyond the foreground shoulder .*overShoulderOf/);
   console.log("PASS the Studio tool list is exactly the nine families and patch_elements is admitted");
 }
 

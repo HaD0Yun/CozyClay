@@ -66,9 +66,13 @@ fn held_camera(name: &str, params: &Value) -> KernelResult<Value> {
 }
 
 fn compile(params: &Value) -> KernelResult<Option<subjects::SubjectsOut>> {
+	compile_rows(params, list(params, "subjects"))
+}
+
+fn compile_rows(params: &Value, rows: &[Value]) -> KernelResult<Option<subjects::SubjectsOut>> {
 	// the compiler's neighbouring modules for this thread (motion_compile.rs installs the same)
 	v3::compiler::seam::install(Rc::new(Ports));
-	let subjects: Vec<Subject> = list(params, "subjects").iter().map(|s| Subject { character: get(s, "character"), take: get(s, "take") }).collect();
+	let subjects: Vec<Subject> = rows.iter().map(|s| Subject { character: get(s, "character"), take: get(s, "take") }).collect();
 	let frame_count = params.get("frameCount").and_then(Value::as_f64).filter(|f| *f >= 0.0).unwrap_or(0.0) as usize;
 	let fps = params.get("fps").and_then(Value::as_f64).unwrap_or(24.0);
 	compiled_subjects_at(&subjects, list(params, "records"), frame_count, truthy(get(params, "requireAll")), fps, params.get("sampleFrames")).map_err(|e| invalid(e, "$.params.subjects"))
@@ -76,12 +80,25 @@ fn compile(params: &Value) -> KernelResult<Option<subjects::SubjectsOut>> {
 
 /// A held shot only needs the answer and, on a miss, the travel extent.
 fn frame_installed(params: &Value) -> KernelResult<Value> {
-	let Some(out) = compile(params)? else { return Ok(Value::Null) };
 	let frames = get(params, "sampleFrames");
 	let opts = get(params, "opts");
+	let rows = list(params, "subjects");
+	let (focus, foreground) = if let Some(side) = opts.get("shoulderSide") {
+		if rows.len() != 2 || params.get("cam").is_some() || !matches!(side.as_f64(), Some(1.0 | -1.0)) {
+			return Err(invalid("A shoulder shot needs a subject, a foreground and a side (+1 or -1).", "$.params.opts.shoulderSide"));
+		}
+		rows.split_at(1)
+	} else {
+		rows.split_at(rows.len())
+	};
+	let Some(out) = compile_rows(params, focus)? else { return Ok(Value::Null) };
 	let solids = RecordSolids::of(list(params, "records"))?;
 	let result = match params.get("cam") {
 		Some(cam) => subjects::check_compiled(&out, cam, frames, opts, &solids.list()),
+		None if !foreground.is_empty() => {
+			let Some(near) = compile_rows(params, foreground)? else { return Ok(Value::Null) };
+			subjects::fit_over_shoulder(&out, &near, frames, opts, &solids.list())
+		}
 		None => subjects::fit_compiled(&out, frames, opts, &solids.list()),
 	};
 	let missed = !list(&result, "hidden").is_empty() || !list(&result, "outOfFrame").is_empty();

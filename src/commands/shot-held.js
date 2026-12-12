@@ -35,26 +35,45 @@ export function compiledSubjects(ids, raw, ports, requireAll, sampleFrames) {
 const DEFAULT_FOCAL_MM = 35;
 const lensOf = (raw, focalMm) => ({ tanV: Math.tan(focalMmToFov(focalMm ?? raw.camera?.focalMm ?? DEFAULT_FOCAL_MM, raw.filmback.sensorId, raw.filmback.aspectRatio) / 2), aspect: raw.filmback.aspectRatio });
 
-/** args for owner().frame with over: "shot" resolved to an exact camera, and the report for checks.held. */
+function shoulderView(args, raw, shots, range) {
+	const { overShoulderOf: id, foregroundSide } = args.framing;
+	if (args.subjectIds.length !== 1 || id === args.subjectIds[0] || args.over === "travel") {
+		fail("INVALID_ARGUMENT", "overShoulderOf needs one different subject and a held camera.");
+	}
+	const near = raw.characters.findIndex(c => c.id === id);
+	if (near < 0) fail("STALE_TARGET", "The foreground character is no longer here.");
+	if (raw.characters[near].hidden) fail("TARGET_NOT_READY", "The foreground character is hidden.");
+	const prior = shots.find(s => s.endFrame + 1 === range.startFrame);
+	const pos = prior?.cameraKeys?.at(-1)?.framing?.pos;
+	const left = foregroundSide ? foregroundSide === "left" : near > raw.characters.findIndex(c => c.id === args.subjectIds[0]);
+	return { shoulderSide: left ? 1 : -1, ...(!foregroundSide && pos && (!prior.camera || prior.camera.mode === "keys") ? { previousEye: [pos.x, pos.y, pos.z] } : {}) };
+}
+
+/** Resolve a held view to a single ordinary camera key and its sampled checks. */
 export function resolveOverShot(args, { raw, shots, ports }) {
-	if (args.over !== "shot") return { args };
+	const foreground = args.framing?.overShoulderOf;
+	if (!foreground && args.over !== "shot") return { args };
 	const intent = args.framing?.intent;
-	if (!intent) fail("INVALID_ARGUMENT", 'over: "shot" fits a camera to the framing intent; framing.exact already names one.');
+	if (!intent && !foreground) fail("INVALID_ARGUMENT", 'over: "shot" fits a camera to the framing intent; framing.exact already names one.');
 	if (args.keyAtFrame !== undefined) fail("INVALID_ARGUMENT", 'over: "shot" holds one camera for the whole shot; keyAtFrame adds a key at one frame.');
 	const { range } = framingWindow(args, raw, shots), frames = sampleContactSheetFrames(range, raw.frameCount, SAMPLES);
-	const { over: _, ...rest } = args, subjects = shotSubjects(args.subjectIds, raw, ports);
-	const lens = lensOf(raw, intent.focalMm), turn = (intent.side === "right" ? -1 : 1) * FRAMING_ANGLES[intent.view];
-	const yaw = subjects?.[0].character.rot ?? 0, asked = yaw + turn;
-	const answer = subjects && heldCamera(subjects, ports.state().objects, raw.frameCount, frames, {
-		...lens, asked, mirror: yaw - turn, fixedLens: intent.focalMm !== undefined,
-		fraction: FRAMING_FRACTIONS[intent.size], levelShare: FRAMING_LEVELS[intent.level],
-	});
+	const options = foreground ? shoulderView(args, raw, shots, range) : {};
+	const subjects = shotSubjects(foreground ? [...args.subjectIds, foreground] : args.subjectIds, raw, ports);
+	if (intent) {
+		const turn = (intent.side === "right" ? -1 : 1) * FRAMING_ANGLES[intent.view], yaw = subjects?.[0].character.rot ?? 0;
+		Object.assign(options, { asked: yaw + turn, mirror: yaw - turn, fixedLens: intent.focalMm !== undefined,
+			fraction: FRAMING_FRACTIONS[intent.size], levelShare: FRAMING_LEVELS[intent.level] });
+	}
+	const baseLens = intent?.focalMm ?? raw.camera?.focalMm ?? DEFAULT_FOCAL_MM;
+	const answer = subjects && heldCamera(subjects, ports.state().objects, raw.frameCount, frames, { ...lensOf(raw, baseLens), ...options });
+	if (foreground && !answer?.result) fail("TARGET_NOT_READY", "overShoulderOf needs two distinct, upright actors with installed takes. Use framing.exact for a custom view.");
 	if (!answer) fail("TARGET_NOT_READY", 'over: "shot" reads every named subject\'s installed take; run motion.compile with install: true for each first, or frame one pose without over.');
 	const { result: fit, span } = answer;
 	if (!fit) fail("TARGET_NOT_READY", "The subject's take has no compiled frame in this shot.");
-	const point = ([x, y, z]) => ({ x, y, z }), focalMm = Math.round((intent.focalMm ?? raw.camera?.focalMm ?? DEFAULT_FOCAL_MM) * fit.lensFactor);
-	return { args: { ...rest, over: "shot", framing: { exact: { position: point(fit.eye), lookAt: point(fit.lookAt), focalMm } } },
-		held: { span, frames, hidden: fit.hidden, outOfFrame: fit.outOfFrame, askedDeg: asked, chosenDeg: fit.chosen } };
+	const point = ([x, y, z]) => ({ x, y, z }), lens = baseLens * fit.lensFactor;
+	const focalMm = foreground ? lens : Math.round(lens);
+	return { args: { ...args, over: "shot", framing: { exact: { position: point(fit.eye), lookAt: point(fit.lookAt), focalMm } } },
+		held: { span, frames, hidden: fit.hidden, outOfFrame: fit.outOfFrame, ...(intent && { askedDeg: options.asked }), chosenDeg: fit.chosen } };
 }
 
 /** { checks.held, warning } for a shot that now holds one camera: what it misses over the shot's frames. Nothing to say: {}. */
@@ -74,7 +93,7 @@ export function heldReport(plan, shot, { raw, ports, over }) {
 	// the travelling camera is named where it would move: the subjects' middle goes over more than half the width this picture holds at them
 	const span = (over ?? checked).span;
 	const travels = span && span.extentM > Math.hypot(...cam.eye.map((v, k) => v - span.middle[k])) * tanV * raw.filmback.aspectRatio;
-	return { held: { frames, hidden, outOfFrame, ...(over ? { askedDeg: over.askedDeg, chosenDeg: over.chosenDeg } : {}) },
+	return { held: { frames, hidden, outOfFrame, ...(over?.askedDeg !== undefined && { askedDeg: over.askedDeg }), ...(over && { chosenDeg: over.chosenDeg }) },
 		...(missing ? { warning: { code: "HELD_SHOT", id: shot.id, message: `Held camera misses ${[hidden.length ? `${hidden.length} hidden` : "", outOfFrame.length ? `${outOfFrame.length} out of frame` : ""].filter(Boolean).join(", ")} of ${frames.length} sampled frames (checks.held)${travels ? '; over: "travel" moves with them' : ''}.` } } : {}) };
 }
 
