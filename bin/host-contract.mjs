@@ -28,10 +28,14 @@
 //   /__cozyclay/telemetry answers { enabled, active }, and POST sets it, so a
 //   host can show the privacy setting. "host-secret": with
 //   COZYCLAY_HOST_SECRET_FILE the Studio answers only requests that carry the
-//   secret in that file (bin/host-secret.mjs). A new capability is not a
-//   break: a host that does not know a name ignores it.
+//   secret in that file (bin/host-secret.mjs). "agent-bare-turn": POST
+//   /agent/turn takes { tools: "none" }: that turn's model has no Workflow
+//   tools and a short host prompt instead of the Workflow agent's
+//   (bin/agent/bare-turn.mjs HOST_TURN_PROMPT), for a host that brings its own
+//   canvas and rules in the turn's text. A new capability is not a break: a
+//   host that does not know a name ignores it.
 export const HOST_CONTRACT_VERSION = 1;
-export const HOST_CAPABILITIES = Object.freeze(["project-files", "agent-brief", "agent-usage", "telemetry-setting", "host-secret"]);
+export const HOST_CAPABILITIES = Object.freeze(["project-files", "agent-brief", "agent-usage", "telemetry-setting", "host-secret", "agent-bare-turn"]);
 
 export function hostContract(version) {
 	return { contract: HOST_CONTRACT_VERSION, version, capabilities: [...HOST_CAPABILITIES] };
