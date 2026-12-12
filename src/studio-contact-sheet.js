@@ -29,33 +29,32 @@ export function paintDots(data, width, height, dots) {
 	return data;
 }
 
-/** Every renderer here yields owned pixels. A standalone port is allowed
- * to reuse its buffer, so copy it before the next tile can overwrite it. */
+/** One snapshot per sheet. Standalone ports can reuse their read-back,
+ * so preserve each tile after painting its overlays, before the next draw. */
 function withRenderers(ports, work) {
-	if (ports.withFrameBuffers) return ports.withFrameBuffers(work);
-	return work(async (...args) => {
-		const tile = await ports.renderFrameBuffer(...args);
-		return { ...tile, data: Uint8Array.from(tile.data) };
-	});
-}
-
-async function orderedTiles(cells, paint, render) {
-	const tiles = [];
-	for (const cell of cells) tiles.push(await paint(cell, render));
-	return tiles;
+	const draw = (render, copy) => async (cells, paint) => {
+		const tiles = [];
+		for (const cell of cells) {
+			const tile = await paint(cell, render);
+			tiles.push(copy ? { ...tile, data: Uint8Array.from(tile.data) } : tile);
+		}
+		return tiles;
+	};
+	if (ports.withFrameBuffers) return ports.withFrameBuffers((render, batch) => work(draw(render, false), batch));
+	return work(draw((...args) => ports.renderFrameBuffer(...args), true));
 }
 
 export async function drawSheetTiles(ports, cells, paint) {
-	return withRenderers(ports, render => orderedTiles(cells, paint, render));
+	return withRenderers(ports, draw => draw(cells, paint));
 }
 
 /** One snapshot and one compact read-back for the shot camera. Ports without
  * sheet support and devices that decline it use the same layout on the CPU. */
 export async function renderShotSheet(ports, frames, grid) {
-	return withRenderers(ports, async (render, renderSheet) => {
+	return withRenderers(ports, async (draw, renderSheet) => {
 		const bytes = grid.maxSide === undefined && await renderSheet?.(frames, grid);
 		if (bytes) return sized(bytes);
-		const tiles = await orderedTiles(frames, (frame, draw) => draw(frame), render);
+		const tiles = await draw(frames, (frame, render) => render(frame));
 		return buildContactSheet(tiles, null, grid);
 	});
 }
