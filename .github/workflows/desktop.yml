@@ -1,0 +1,56 @@
+name: Desktop
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/desktop.yml"
+      - "native/**"
+      - "tools/app/**"
+      - "bin/**"
+      - "src/kernel/**"
+      - "test/verify-app-*.mjs"
+      - "package*.json"
+      - "mcp/runtime/package*.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: Package and open (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            app: dist-app/CozyClay.app
+          - os: windows-latest
+            app: dist-app/CozyClay
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    env:
+      # Reuse the compiled kernel across the CLI and the window. Keep CI
+      # linking within the hosted runners' memory budget.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/native/kernel/target
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "8"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19"
+          cache: npm
+      - run: rustup update stable --no-self-update
+      - run: npm ci
+      - run: npm run build:app
+      - run: node test/verify-app-package.mjs "${{ matrix.app }}"
+      - name: Open the packaged Studio and save a project
+        run: node tools/app/verify-window.mjs "${{ matrix.app }}"
+        timeout-minutes: 5
