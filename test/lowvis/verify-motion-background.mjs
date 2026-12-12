@@ -186,6 +186,25 @@ const textOf = message => (Array.isArray(message?.content) ? message.content.map
 	assert.deepEqual(await late, ANSWER);
 	assert.equal(await door.unfinished(), null);
 
+	// No editable prop: don't send the model back to ask for the same result.
+	// Even an update to the draft's facts cannot substitute for an install.
+	for (const before of [false, true]) {
+		runs.length = 0;
+		const plain = createMotionDoor({ run: drafty.run, mark: tx.mark, rollback: tx.rollback, background: true });
+		const result = plain.with([]).find(tool => tool.name === "motion_result");
+		await plain.handler({ request: "c1 waves" });
+		const empty = () => runs[0].onDraft({ ...DRAFT, standIns: [] });
+		if (before) empty();
+		let received = false;
+		const pending = result.handler().then(value => { received = true; return value; });
+		if (!before) empty();
+		runs[0].onDraft({ draft: true, update: true, compile: 2, changed: [] });
+		await tick();
+		assert.equal(received, false);
+		runs[0].release();
+		assert.deepEqual(await pending, ANSWER);
+	}
+
 	// the draft made before the call: answered at once; twice in a row: the second waits for the install
 	runs.length = 0;
 	const door2 = createMotionDoor({ run: drafty.run, mark: tx.mark, rollback: tx.rollback, background: true });

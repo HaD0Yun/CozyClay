@@ -43,8 +43,8 @@ assert.ok(MAIN_SYSTEM_PROMPT.includes("\"make a cup, then have her pick it up\" 
 assert.match(MOTION_TOOL_PARAGRAPH, /When the user asks for body motion, call motion \{ request \} first, before you build or change the set; make first only what it must move but cannot add\./);
 // the draft: the stand-ins of the writer's first clip are in the scene and motion_result answers them before the install
 // (motion-draft.mjs); the install keeps a stand-in's look and sets the final place and turn (install.js drafted)
-assert.match(MOTION_TOOL_PARAGRAPH, /Once the motion writer has built its first clip, its stand-ins are in the scene and motion_result answers a draft/);
-assert.match(MOTION_TOOL_PARAGRAPH, /the motion is still being rewritten and is not installed, and the next motion_result answers the installed result/);
+assert.match(MOTION_TOOL_PARAGRAPH, /Only a draft with new stand-ins can arrive early/);
+assert.match(MOTION_TOOL_PARAGRAPH, /If it says draft: true, dress the stand-ins .* then call motion_result for the installed result/);
 assert.match(MOTION_TOOL_PARAGRAPH, /At the install a stand-in keeps the look you gave it and is set to the final motion's place and turn, unless you tilted it or attached it to a body; the result's propsSet says per object what the install changed since the draft/);
 for (const gone of ["building", "took a prop", "keeps the size you made it", "top the Studio could not measure", "waits for its result"]) assert.equal(MOTION_TOOL_PARAGRAPH.includes(gone), false, gone);
 for (const motion of [true, false]) assert.ok((await studioSystemPrompt({ motion })).includes(" receipt. Make independent calls in the same turn. People are rig figures"), "the general sentence on calls stays for the lowvis agent");
@@ -54,7 +54,7 @@ assert.match(MOTION_TOOL_PARAGRAPH, /do not check the body motion again with ver
 assert.doesNotMatch(MOTION_TOOL_PARAGRAPH, /once the set and the characters the motion needs exist|outside a task/);
 // what depends on where the body goes is placed from the result; used is in the result (a plain turn's call answers started)
 {
-	const after = MOTION_TOOL_PARAGRAPH.slice(MOTION_TOOL_PARAGRAPH.indexOf("answers a draft"), MOTION_TOOL_PARAGRAPH.indexOf("Do not move, resize"));
+	const after = MOTION_TOOL_PARAGRAPH.slice(MOTION_TOOL_PARAGRAPH.indexOf("If it says draft: true"), MOTION_TOOL_PARAGRAPH.indexOf("Do not move, resize"));
 	assert.ok(after.length > 0 && /object\.sculpt/.test(after) && /camera/.test(after), after);
 	assert.doesNotMatch(after, /light|does not touch/, "light and what the body does not touch are not named there");
 	assert.match(MOTION_TOOL_PARAGRAPH, /its result names in used/);
