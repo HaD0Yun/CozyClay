@@ -5,7 +5,9 @@
 // event mapping (text, thinking, usage, tool handoff), failures that classify as auth /
 // rate_limit, env hygiene, the token-free stored marker, and the binary's download guards.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -131,18 +133,141 @@ assert.equal(pickModelId(["gemini-4-hydrogen"], "gemini-4-neon", "medium"), unde
 	assert.ok(notes.some((note) => note.type === "auth_url" && note.url.startsWith("https://accounts.google.com/")));
 }
 
-// --- the binary: override, cache path, official download only, checksum ---
+// --- the binary: override, cache path, official download only, formats, legacy & future versions ---
 {
 	assert.equal(platformKey("darwin", "arm64"), "darwin-aarch64");
 	assert.equal(platformKey("win32", "x64"), "windows-x86_64");
-	for (const key of ["darwin-aarch64", "darwin-x86_64", "linux-x86_64", "windows-x86_64"]) assert.ok(PINNED_ENTRY.binary[key], key);
+	assert.equal(PINNED_ENTRY.version, "1.5.29");
+	for (const key of ["darwin-aarch64", "darwin-x86_64", "linux-x86_64", "linux-aarch64", "windows-x86_64", "windows-aarch64"]) {
+		assert.ok(PINNED_ENTRY.binary[key], key);
+		assert.deepEqual(PINNED_ENTRY.binary[key].args, ["acp", "--process-per-session"], `${key} pinned args`);
+	}
 	assert.equal(locateAntigravityAcp({ env: { ANTIGRAVITY_ACP_EXECUTABLE: FAKE } }).command, FAKE);
 	assert.equal(locateAntigravityAcp({ env: { XDG_CACHE_HOME: dir } }).command, undefined);
-	const registry = (archive, sha256 = "0".repeat(64)) => async (url) => url.includes("registry")
-		? { ok: true, json: async () => ({ agents: [{ id: "antigravity-acp", version: "9.9.9", distribution: { binary: { [platformKey()]: { archive, cmd: "./agy_acp_server.par", sha256 } } } }] }) }
-		: { ok: true, arrayBuffer: async () => new TextEncoder().encode("not the archive").buffer };
-	await assert.rejects(ensureAntigravityAcp({ env: { XDG_CACHE_HOME: dir }, fetch: registry("https://evil.example/agy.zip") }), /outside dl\.google\.com/);
-	await assert.rejects(ensureAntigravityAcp({ env: { XDG_CACHE_HOME: dir }, fetch: registry("https://dl.google.com/agy-extensions/releases/x.zip") }), /checksum/);
+	const makeRegistry = ({ version = "9.9.9", key = platformKey(), archive, cmd = "./antigravity", args, sha256, bytes = Buffer.from("not the archive") }) => async (url) => url.includes("registry")
+		? { ok: true, json: async () => ({ agents: [{ id: "antigravity-acp", version, distribution: { binary: { [key]: { archive, cmd, ...(args ? { args } : {}), sha256 } } } }] }) }
+		: { ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+
+	// Untrusted hosts and path-traversal attempts are refused.
+	for (const badUrl of [
+		"https://evil.example/agy.zip",
+		"https://dl.google.com/other/agy.zip",
+		"https://storage.googleapis.com/other-bucket/agy.tar.gz",
+		"https://dl.google.com/agy-extensions/releases/../../other/agy.zip",
+		"http://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29/cli.tar.gz",
+	]) {
+		await assert.rejects(
+			ensureAntigravityAcp({ env: { XDG_CACHE_HOME: dir }, fetch: makeRegistry({ archive: badUrl, sha256: "0".repeat(64) }) }),
+			/outside Google's official Antigravity hosts/,
+			`refuses ${badUrl}`,
+		);
+	}
+	await assert.rejects(
+		ensureAntigravityAcp({ env: { XDG_CACHE_HOME: dir }, fetch: makeRegistry({ archive: "https://dl.google.com/agy-extensions/releases/x.zip", sha256: "0".repeat(64) }) }),
+		/checksum/,
+	);
+
+	// Cached legacy 1.5.2 binary still resolves without hitting the network.
+	{
+		const legacyCache = join(dir, "cache-legacy");
+		const key = platformKey();
+		const legacyCmd = process.platform === "win32" ? "agy_acp_server.exe" : "agy_acp_server.par";
+		const legacyDir = join(legacyCache, "cozyclay", "antigravity-acp", `1.5.2-${key}`);
+		mkdirSync(legacyDir, { recursive: true });
+		const legacyPath = join(legacyDir, legacyCmd);
+		writeFileSync(legacyPath, "#!/bin/sh\n");
+		const located = locateAntigravityAcp({ env: { XDG_CACHE_HOME: legacyCache } });
+		assert.equal(located.command, legacyPath);
+		assert.equal(located.version, "1.5.2");
+		assert.equal(located.source, "cache");
+		let fetched = false;
+		const ensured = await ensureAntigravityAcp({ env: { XDG_CACHE_HOME: legacyCache }, fetch: async () => { fetched = true; throw new Error("unexpected fetch"); } });
+		assert.equal(fetched, false, "cached 1.5.2 does not re-download");
+		assert.equal(ensured.command, legacyPath);
+	}
+
+	// Real .tar.gz download from storage.googleapis.com unpacks with tar -xzf and preserves registry launch args.
+	{
+		const tarCache = join(dir, "cache-tgz");
+		const srcDir = join(dir, "tgz-src");
+		mkdirSync(srcDir, { recursive: true });
+		writeFileSync(join(srcDir, "antigravity"), "#!/bin/sh\necho ok\n");
+		const tgzPath = join(dir, "cli_mac_arm64.tar.gz");
+		execFileSync("tar", ["-czf", tgzPath, "-C", srcDir, "antigravity"]);
+		const tgzBytes = readFileSync(tgzPath);
+		const sha256 = createHash("sha256").update(tgzBytes).digest("hex");
+		const installed = await ensureAntigravityAcp({
+			env: { XDG_CACHE_HOME: tarCache },
+			platform: "darwin",
+			arch: "arm64",
+			fetch: makeRegistry({
+				version: "1.5.29",
+				key: "darwin-aarch64",
+				archive: "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-test/darwin-arm/cli_mac_arm64.tar.gz",
+				cmd: "./antigravity",
+				args: ["acp", "--process-per-session"],
+				sha256,
+				bytes: tgzBytes,
+			}),
+		});
+		assert.equal(installed.version, "1.5.29");
+		assert.deepEqual(installed.args, ["acp", "--process-per-session"]);
+		const located = locateAntigravityAcp({ env: { XDG_CACHE_HOME: tarCache }, platform: "darwin", arch: "arm64" });
+		assert.equal(located.command, installed.command);
+		assert.deepEqual(located.args, ["acp", "--process-per-session"]);
+		assert.equal(located.version, "1.5.29");
+	}
+
+	// Windows raw .exe download writes directly without invoking unzip/tar, and a future version with new args
+	// resolves via installed.json on subsequent locateAntigravityAcp() calls without another release.
+	{
+		const winCache = join(dir, "cache-win-future");
+		const exeBytes = Buffer.from("MZ-fake-windows-binary");
+		const sha256 = createHash("sha256").update(exeBytes).digest("hex");
+		let unzipCalled = false;
+		const installed = await ensureAntigravityAcp({
+			env: { XDG_CACHE_HOME: winCache },
+			platform: "win32",
+			arch: "x64",
+			unzip: async () => { unzipCalled = true; },
+			fetch: makeRegistry({
+				version: "1.9.0",
+				key: "windows-x86_64",
+				archive: "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.9.0/windows-x64/cli_windows_x64.exe",
+				cmd: "./cli_windows_x64.exe",
+				args: ["acp", "--process-per-session", "--future-flag"],
+				sha256,
+				bytes: exeBytes,
+			}),
+		});
+		assert.equal(unzipCalled, false, "raw .exe skips archive unpacking");
+		assert.deepEqual(readFileSync(installed.command), exeBytes);
+		assert.deepEqual(installed.args, ["acp", "--process-per-session", "--future-flag"]);
+		const located = locateAntigravityAcp({ env: { XDG_CACHE_HOME: winCache }, platform: "win32", arch: "x64" });
+		assert.equal(located.command, installed.command);
+		assert.equal(located.version, "1.9.0");
+		assert.deepEqual(located.args, ["acp", "--process-per-session", "--future-flag"]);
+	}
+
+	// startAntigravity forwards registry launch args and relays 1.5.29's "Open the following URL..." stderr line.
+	{
+		let opened = null;
+		const authLinks = [];
+		await startAntigravity({
+			locate: () => ({ command: "/fake/antigravity", args: ["acp", "--process-per-session"] }),
+			onAuthLink: (url) => authLinks.push(url),
+			open: (opts) => {
+				opened = opts;
+				opts.onStderr("Open the following URL in your local browser to authenticate: https://accounts.google.com/o/oauth2/v2/auth?client_id=test1529");
+				return {
+					request: async () => ({ authMethods: [{ id: "oauth-personal" }] }),
+					close: () => {},
+				};
+			},
+		});
+		assert.deepEqual(opened.args, ["acp", "--process-per-session"], "registry launch args reach the spawned process");
+		assert.deepEqual(authLinks, ["https://accounts.google.com/o/oauth2/v2/auth?client_id=test1529"]);
+	}
 }
 
 rmSync(dir, { recursive: true, force: true });

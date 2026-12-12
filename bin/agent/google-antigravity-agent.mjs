@@ -9,7 +9,7 @@ const OAUTH_METHOD = "oauth-personal";
 // The binary logs this when it has no valid sign-in and starts its browser login.
 const SIGN_IN_STARTED = /Launching browser login flow|Credentials missing or invalid/i;
 // ...and prints its own Google sign-in link when it cannot open a browser itself.
-const AUTH_LINK = /Open the following link to authenticate[^:]*:\s*(https:\/\/accounts\.google\.com\/\S+)/i;
+const AUTH_LINK = /Open the following (?:link|URL)[^:]*to authenticate[^:]*:\s*(https:\/\/accounts\.google\.com\/\S+)/i;
 
 // Environment the binary must not inherit: an API key, ADC or gateway would make it bill something
 // other than the user's Google AI subscription sign-in (the API-key Gemini lane stays its own lane).
