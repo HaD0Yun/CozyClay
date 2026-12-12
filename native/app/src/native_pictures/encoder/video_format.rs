@@ -15,25 +15,28 @@ pub fn nv12(rgba: &[u8], width: usize, height: usize, dst: &mut [u8]) -> Result<
         return Err("invalid NV12 dimensions or pixel buffer");
     }
     let (luma, uv) = dst.split_at_mut(pixels);
-    for row in (0..height).step_by(2) {
-        for x in (0..width).step_by(2) {
-            let mut sum = [0i32; 3];
-            let top = row * width + x;
-            for i in [top, top + 1, top + width, top + width + 1] {
-                let [r, g, b] = [
-                    rgba[4 * i] as i32,
-                    rgba[4 * i + 1] as i32,
-                    rgba[4 * i + 2] as i32,
-                ];
-                luma[i] = (16 + ((47 * r + 157 * g + 16 * b + 128) >> 8)) as u8;
-                sum[0] += r;
-                sum[1] += g;
-                sum[2] += b;
-            }
-            let [r, g, b] = sum;
-            let i = row / 2 * width + x;
-            uv[i] = (128 + ((-26 * r - 86 * g + 112 * b + 512) >> 10)) as u8;
-            uv[i + 1] = (128 + ((112 * r - 102 * g - 10 * b + 512) >> 10)) as u8;
+    // Convert two rows while they're hot. Separate the linear luma pass
+    // from the 2x2 chroma sums so the compiler can vectorize the former.
+    for ((rows, y), out) in rgba
+        .chunks_exact(8 * width)
+        .zip(luma.chunks_exact_mut(2 * width))
+        .zip(uv.chunks_exact_mut(width))
+    {
+        // Luma fits in 16 bits even at white, including the range offset and rounding.
+        for (sample, rgb) in y.iter_mut().zip(rows.as_chunks::<4>().0) {
+            let rgb = u32::from_le_bytes(*rgb);
+            let r = (rgb & 255) as u16;
+            let g = (rgb >> 8 & 255) as u16;
+            let b = (rgb >> 16 & 255) as u16;
+            *sample = ((47 * r + 157 * g + 16 * b + (16 << 8) + 128) >> 8) as u8;
+        }
+        let (top, bottom) = rows.split_at(4 * width);
+        let pairs = top.as_chunks::<8>().0.iter().zip(bottom.as_chunks::<8>().0);
+        for ((p, q), uv) in pairs.zip(out.as_chunks_mut::<2>().0) {
+            let sum = |i: usize| p[i] as i32 + p[i + 4] as i32 + q[i] as i32 + q[i + 4] as i32;
+            let (r, g, b) = (sum(0), sum(1), sum(2));
+            uv[0] = (128 + ((-26 * r - 86 * g + 112 * b + 512) >> 10)) as u8;
+            uv[1] = (128 + ((112 * r - 102 * g - 10 * b + 512) >> 10)) as u8;
         }
     }
     Ok(())
@@ -96,6 +99,28 @@ mod tests {
         assert!(nv12(&input, 1, 4, &mut out).is_err());
         assert!(nv12(&input[..10], 2, 2, &mut out).is_err());
         assert!(nv12(&input, 2, 2, &mut out[..5]).is_err());
+    }
+
+    #[test]
+    fn nv12_keeps_chroma_blocks_and_rounding_across_row_boundaries() {
+        // The width is even but not a multiple of any vector width.
+        let (w, h) = (18, 6);
+        let rgba: Vec<_> = (0..w * h * 4).map(|n| (n * 73 + n / 11) as u8).collect();
+        let mut image = vec![0; w * h * 3 / 2];
+        nv12(&rgba, w, h, &mut image).unwrap();
+        let (y, uv) = image.split_at(w * h);
+        for (i, sample) in y.iter().enumerate() {
+            let channel = |c: usize| rgba[4 * i + c] as i32;
+            let luma = 47 * channel(0) + 157 * channel(1) + 16 * channel(2);
+            assert_eq!(*sample as i32, 16 + ((luma + 128) >> 8));
+        }
+        for (block, pair) in uv.chunks_exact(2).enumerate() {
+            let first = (block / (w / 2)) * 2 * w + block % (w / 2) * 2;
+            let sum = |c: usize| [0, 1, w, w + 1].map(|i| rgba[4 * (first + i) + c] as i32).iter().sum::<i32>();
+            let (r, g, b) = (sum(0), sum(1), sum(2));
+            assert_eq!(pair[0] as i32, 128 + ((-26 * r - 86 * g + 112 * b + 512) >> 10));
+            assert_eq!(pair[1] as i32, 128 + ((112 * r - 102 * g - 10 * b + 512) >> 10));
+        }
     }
 
     #[test]
