@@ -2,6 +2,8 @@
 //! glow fragment, the lit program on a lit draw list.
 use cc_gpu::pmrem;
 
+const REFERENCE: &str = include_str!("env-reference.wgsl");
+
 #[test]
 fn pmrem_constant_map_stays_constant() {
 	let (w, h) = (128u32, 64u32);
@@ -167,6 +169,7 @@ fn baked_environment(cap: &cc_gpu::trace::Capture, inputs: &cc_gpu::cases::Input
 	}
 	Some(format!(
 		r#"
+{REFERENCE}
 const ENV_LAST = array<vec3<f32>, {n}>({list});
 fn env_last_texel(t: vec4<i32>) -> vec3<f32> {{ return ENV_LAST[t.x * {ls} * {ls} + t.z * {ls} + t.y]; }}
 fn env_last(d: vec3<f32>) -> vec3<f32> {{
@@ -343,7 +346,6 @@ fn pmrem_against_three() {
 #[test]
 fn env_light_reads_three_pmrem() {
 	use cc_doc::json::{self, Value};
-	use wgpu::util::DeviceExt;
 	let Some(path) = std::env::var_os("CC_SURFACE_PMREM") else {
 		eprintln!("env_light_reads_three_pmrem: skipped (CC_SURFACE_PMREM is not set)");
 		return;
@@ -371,70 +373,7 @@ fn env_light_reads_three_pmrem() {
 		}
 	}
 	let gpu = cc_gpu::Gpu::headless().expect("a device");
-	let source = format!(
-		r#"
-struct LightInfo {{ environment: vec4<f32> }}
-@group(0) @binding(0) var<uniform> light_info: LightInfo;
-@group(0) @binding(1) var env_map: texture_2d<f32>;
-@group(0) @binding(2) var env_sampler: sampler;
-@group(0) @binding(3) var<storage, read> queries: array<vec4<f32>>;
-@group(0) @binding(4) var<storage, read_write> answers: array<vec4<f32>>;
-struct Frame {{ view: mat4x4<f32> }}
-var<private> frame: Frame;
-struct CozySurface {{ bands: bool }}
-const PI: f32 = 3.141592653589793;
-fn pow4(x: f32) -> f32 {{ let x2 = x * x; return x2 * x2; }}
-fn by_inverse_view(d: vec3<f32>) -> vec3<f32> {{ return d; }}
-{}
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {{
-	if (id.x >= arrayLength(&queries)) {{ return; }}
-	let q = queries[id.x];
-	answers[id.x] = vec4(env_sample(q.xyz, q.w), 1.0);
-}}
-"#,
-		cc_gpu::env_light::WGSL
-	);
-	let module = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("env_light probe"), source: wgpu::ShaderSource::Wgsl(source.into()) });
-	let tex = gpu.device.create_texture_with_data(
-		&gpu.queue,
-		&wgpu::TextureDescriptor { label: Some("atlas"), size: wgpu::Extent3d { width: atlas.width, height: atlas.height, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba32Float, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] },
-		wgpu::util::TextureDataOrder::LayerMajor,
-		&atlas.rgba.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>(),
-	);
-	let view = tex.create_view(&Default::default());
-	let sampler = gpu.device.create_sampler(&Default::default());
-	let info: Vec<u8> = [1.0f32, 1.0, atlas.size as f32, 0.0].iter().flat_map(|v| v.to_le_bytes()).collect();
-	let info = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: &info, usage: wgpu::BufferUsages::UNIFORM });
-	let qb = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: &queries.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>(), usage: wgpu::BufferUsages::STORAGE });
-	let size = (want.len() * 16) as u64;
-	let ab = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
-	let rb = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-	let pipeline = gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: None, layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
-	let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-		label: None,
-		layout: &pipeline.get_bind_group_layout(0),
-		entries: &[
-			wgpu::BindGroupEntry { binding: 0, resource: info.as_entire_binding() },
-			wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) },
-			wgpu::BindGroupEntry { binding: 3, resource: qb.as_entire_binding() },
-			wgpu::BindGroupEntry { binding: 4, resource: ab.as_entire_binding() },
-		],
-	});
-	let _ = &sampler;
-	let mut enc = gpu.device.create_command_encoder(&Default::default());
-	{
-		let mut pass = enc.begin_compute_pass(&Default::default());
-		pass.set_pipeline(&pipeline);
-		pass.set_bind_group(0, &group, &[]);
-		pass.dispatch_workgroups((want.len() as u32).div_ceil(64), 1, 1);
-	}
-	enc.copy_buffer_to_buffer(&ab, 0, &rb, 0, size);
-	gpu.queue.submit([enc.finish()]);
-	let slice = rb.slice(..);
-	slice.map_async(wgpu::MapMode::Read, |_| {});
-	gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).expect("poll");
-	let got: Vec<f32> = slice.get_mapped_range().expect("mapped").chunks(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+	let got = read_atlas(&gpu, &atlas, &queries, false);
 	let mut same = 0usize;
 	let mut worst = 0f64;
 	for (i, w) in want.iter().enumerate() {
@@ -451,4 +390,114 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {{
 	}
 	println!("picture-surface env_light: {same} of {} texel centres give three's texel, largest relative difference {worst:.2e}", want.len());
 	assert!(same * 100 >= want.len() * 99, "the atlas reader does not give three's texels: {same} of {}", want.len());
+}
+
+/// A non-uniform texture at every level makes wrong face, orientation,
+/// corner or row offsets visible. Include fractional lods and exact ties.
+#[test]
+fn padded_environment_matches_the_seamless_filter() {
+	let Ok(gpu) = cc_gpu::Gpu::headless() else {
+		eprintln!("padded_environment_matches_the_seamless_filter: skipped (no GPU)");
+		return;
+	};
+	let (size, levels) = (256u32, 6);
+	let (width, height) = (3 * size, (0..levels).map(|l| 2 * (size >> l)).sum::<u32>());
+	let rgba = (0..width * height).flat_map(|i| [(i % width) as f32, (i / width) as f32, (i % 257) as f32, 1.0]).collect();
+	let atlas = pmrem::CubeUv { width, height, rgba, size, levels };
+	let mut queries = Vec::new();
+	for lod in [0.0, 0.375, 1.0, 1.75, 2.0, 2.25, 3.0, 3.5, 4.0, 4.875, 5.0] {
+		for face in 0..6 {
+			for y in 0..=64 {
+				for x in 0..=64 {
+					let [dx, dy, dz] = pmrem::face_direction(face, x as f32 / 64.0, y as f32 / 64.0);
+					queries.extend_from_slice(&[dx, dy, dz, lod]);
+				}
+			}
+		}
+	}
+	let original = read_atlas(&gpu, &atlas, &queries, true);
+	let packed = read_atlas(&gpu, &atlas, &queries, false);
+	assert!(original.iter().any(|v| *v > 100.0));
+	for (i, (a, b)) in original.iter().zip(&packed).enumerate() {
+		assert!((a - b).abs() < 1e-4, "sample {:?}, channel {}: {a} vs {b}", &queries[i / 4 * 4..i / 4 * 4 + 4], i % 4);
+	}
+	println!("{} filtered samples matched the unpadded cube", queries.len() / 4);
+}
+
+fn read_atlas(gpu: &cc_gpu::Gpu, atlas: &pmrem::CubeUv, queries: &[f32], reference: bool) -> Vec<f32> {
+	use wgpu::util::DeviceExt;
+	let sample = if reference { "ref_sample" } else { "env_sample" };
+	let source = format!(
+		r#"
+struct LightInfo {{ environment: vec4<f32>, env_rotation: mat3x3<f32> }}
+@group(0) @binding(0) var<uniform> light_info: LightInfo;
+@group(0) @binding(1) var env_map: texture_2d<f32>;
+@group(0) @binding(2) var env_sampler: sampler;
+@group(0) @binding(3) var<storage, read> queries: array<vec4<f32>>;
+@group(0) @binding(4) var<storage, read_write> answers: array<vec4<f32>>;
+struct Frame {{ view: mat4x4<f32> }}
+var<private> frame: Frame;
+struct CozySurface {{ bands: bool }}
+const PI: f32 = 3.141592653589793;
+fn pow4(x: f32) -> f32 {{ let x2 = x * x; return x2 * x2; }}
+fn by_inverse_view(d: vec3<f32>) -> vec3<f32> {{ return d; }}
+{}
+{REFERENCE}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {{
+	if (id.x >= arrayLength(&queries)) {{ return; }}
+	let q = queries[id.x];
+	answers[id.x] = vec4({sample}(q.xyz, q.w), 1.0);
+}}
+"#,
+		cc_gpu::env_light::WGSL
+	);
+	let module = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("env_light probe"), source: wgpu::ShaderSource::Wgsl(source.into()) });
+	let view = if reference {
+		let tex = gpu.device.create_texture_with_data(
+			&gpu.queue,
+			&wgpu::TextureDescriptor { label: Some("atlas"), size: wgpu::Extent3d { width: atlas.width, height: atlas.height, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba32Float, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] },
+			wgpu::util::TextureDataOrder::LayerMajor,
+			&atlas.rgba.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>(),
+		);
+		tex.create_view(&Default::default())
+	} else {
+		cc_gpu::env_light::upload(gpu, atlas, "probe")
+	};
+	let info: Vec<u8> = [
+		1.0f32, 1.0, atlas.size as f32, 0.0,
+		1.0, 0.0, 0.0, 0.0,
+		0.0, 1.0, 0.0, 0.0,
+		0.0, 0.0, 1.0, 0.0,
+	].iter().flat_map(|v| v.to_le_bytes()).collect();
+	let info = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: &info, usage: wgpu::BufferUsages::UNIFORM });
+	let qb = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: &queries.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>(), usage: wgpu::BufferUsages::STORAGE });
+	let size = (queries.len() * 4) as u64;
+	let ab = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+	let rb = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+	let pipeline = gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: None, layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
+	let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+		label: None,
+		layout: &pipeline.get_bind_group_layout(0),
+		entries: &[
+			wgpu::BindGroupEntry { binding: 0, resource: info.as_entire_binding() },
+			wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) },
+			wgpu::BindGroupEntry { binding: 3, resource: qb.as_entire_binding() },
+			wgpu::BindGroupEntry { binding: 4, resource: ab.as_entire_binding() },
+		],
+	});
+	let mut enc = gpu.device.create_command_encoder(&Default::default());
+	{
+		let mut pass = enc.begin_compute_pass(&Default::default());
+		pass.set_pipeline(&pipeline);
+		pass.set_bind_group(0, &group, &[]);
+		pass.dispatch_workgroups(((queries.len() / 4) as u32).div_ceil(64), 1, 1);
+	}
+	enc.copy_buffer_to_buffer(&ab, 0, &rb, 0, size);
+	gpu.queue.submit([enc.finish()]);
+	let slice = rb.slice(..);
+	slice.map_async(wgpu::MapMode::Read, |_| {});
+	gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).expect("poll");
+	let got: Vec<f32> = slice.get_mapped_range().expect("mapped").chunks(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+	got
 }

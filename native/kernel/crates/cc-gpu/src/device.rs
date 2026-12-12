@@ -594,16 +594,9 @@ impl GpuRenderer {
 		if self.env_cache.as_ref().is_none_or(|c| c.0 != key) {
 			let rows = crate::pmrem::equirect_rows_up(source);
 			let atlas = crate::pmrem::from_equirect(source.width, source.height, &rows);
-			let bytes: Vec<u8> = atlas.rgba.iter().flat_map(|x| crate::hdr::to_half(*x as f64).to_le_bytes()).collect();
-			let d = &self.gpu.device;
-			let tex = d.create_texture_with_data(
-				&self.gpu.queue,
-				&wgpu::TextureDescriptor { label: Some("environment"), size: wgpu::Extent3d { width: atlas.width, height: atlas.height, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba16Float, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] },
-				wgpu::util::TextureDataOrder::LayerMajor,
-				&bytes,
-			);
-			let sampler = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-			self.env_cache = Some((key, tex.create_view(&Default::default()), sampler, atlas.size));
+			let view = crate::env_light::upload(&self.gpu, &atlas, "environment");
+			let sampler = self.gpu.device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
+			self.env_cache = Some((key, view, sampler, atlas.size));
 			made = true;
 		}
 		let (_, view, sampler, size) = self.env_cache.as_ref().unwrap();
@@ -617,16 +610,9 @@ impl GpuRenderer {
 		let made = self.room_cache.is_none();
 		if made {
 			let atlas = crate::pmrem::room_environment();
-			let bytes: Vec<u8> = atlas.rgba.iter().flat_map(|x| crate::hdr::to_half(*x as f64).to_le_bytes()).collect();
-			let d = &self.gpu.device;
-			let tex = d.create_texture_with_data(
-				&self.gpu.queue,
-				&wgpu::TextureDescriptor { label: Some("studio room"), size: wgpu::Extent3d { width: atlas.width, height: atlas.height, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba16Float, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] },
-				wgpu::util::TextureDataOrder::LayerMajor,
-				&bytes,
-			);
-			let sampler = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-			self.room_cache = Some((tex.create_view(&Default::default()), sampler, atlas.size));
+			let view = crate::env_light::upload(&self.gpu, atlas, "studio room");
+			let sampler = self.gpu.device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
+			self.room_cache = Some((view, sampler, atlas.size));
 		}
 		let (view, sampler, size) = self.room_cache.as_ref().unwrap();
 		(crate::graph::EnvRes { map: view.clone(), sampler: sampler.clone(), info: [1.0, 1.0, *size as f32, 1.0] }, made)

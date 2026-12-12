@@ -118,6 +118,24 @@ fn face_uv(d: V3) -> (usize, f32, f32) {
 	(face, (sc / ma + 1.0) * 0.5, (tc / ma + 1.0) * 0.5)
 }
 
+/// The owner of a bilinear sample, including a one-texel border. A corner
+/// outside both axes has no owner and uses the other three samples' mean.
+#[inline]
+pub(crate) fn cube_tap(face: usize, x: i32, y: i32, n: i32) -> Option<(usize, i32, i32)> {
+	let (xin, yin) = ((0..n).contains(&x), (0..n).contains(&y));
+	if xin && yin {
+		return Some((face, x, y));
+	}
+	if !xin && !yin {
+		return None;
+	}
+	let s = n as f32;
+	let dir = face_direction_unclamped(face, (x as f32 + 0.5) / s, (y as f32 + 0.5) / s);
+	let (other, u, v) = face_uv(dir);
+	let at = |c: f32| ((c * s).floor() as i32).clamp(0, n - 1);
+	Some((other, at(u), at(v)))
+}
+
 /// One cube with its mip chain: `levels[l][face]` is (size >> l)^2 RGB texels, row by row.
 struct Cube {
 	size: u32,
@@ -139,20 +157,7 @@ impl Cube {
 		let py = v * s - 0.5;
 		let (x0, y0) = (px.floor() as i32, py.floor() as i32);
 		let (fx, fy) = (px - x0 as f32, py - y0 as f32);
-		let tap = |x: i32, y: i32| -> Option<V3> {
-			let (xin, yin) = ((0..n).contains(&x), (0..n).contains(&y));
-			if xin && yin {
-				return Some(self.levels[level][face][(y * n + x) as usize]);
-			}
-			if !xin && !yin {
-				return None;
-			}
-			// the tap's centre as a direction, over the edge onto the next face
-			let dir = face_direction_unclamped(face, (x as f32 + 0.5) / s, (y as f32 + 0.5) / s);
-			let (f2, u2, v2) = face_uv(dir);
-			let (x2, y2) = (((u2 * s).floor() as i32).clamp(0, n - 1), ((v2 * s).floor() as i32).clamp(0, n - 1));
-			Some(self.levels[level][f2][(y2 * n + x2) as usize])
-		};
+		let tap = |x, y| cube_tap(face, x, y, n).map(|(f, u, v)| self.levels[level][f][(v * n + u) as usize]);
 		let mut t = [tap(x0, y0), tap(x0 + 1, y0), tap(x0, y0 + 1), tap(x0 + 1, y0 + 1)];
 		if let Some(miss) = t.iter().position(Option::is_none) {
 			let mut m = [0f32; 3];
