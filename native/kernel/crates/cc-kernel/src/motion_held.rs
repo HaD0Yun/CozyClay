@@ -1,6 +1,8 @@
 //! The held framing's reads of installed takes and a raw take's compile result (cc-motion v3 bound `subjects`,
 //! `raw_out`). `motion.v3.<name>` methods (motion_v3.rs passes these names here):
 //!
+//!   heldCamera { ...heldSubjects, sampleFrames, opts, cam? } -> { result, span? }, or null without subjects.
+//!                                         Fit if cam is omitted, otherwise check it. Keep poses in the kernel.
 //!   heldSubjects { subjects: [{ character, take }], records, frameCount, requireAll?, fps?, sampleFrames? }
 //!                                          -> shot-held.js compiledSubjects' merged out as data: { characters: [ids],
 //!                                             model, f0, frames: [[P]...], boxes: [{ id: box | null }...] }, or null.
@@ -20,6 +22,7 @@ use std::rc::Rc;
 
 use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
 use cc_motion::v3;
+use cc_view::camera::{camera_travel::travel_span_value, sightline::Subjects};
 use crate::motion_solids::RecordSolids;
 use cc_motion::v3::bound::subjects::{self, compiled_subjects_at, Subject};
 use cc_motion::v3::bound::Ports;
@@ -36,7 +39,8 @@ fn list<'a>(params: &'a Value, key: &str) -> &'a [Value] {
 /// A method of this module by its name, or None when the name is not one of them.
 pub fn call(name: &str, params: &Value) -> Option<KernelResult<Value>> {
 	Some(match name {
-		"heldSubjects" => held_subjects(params),
+		"heldSubjects" => compile(params).map(|out| out.map_or(Value::Null, |o| o.to_value())),
+		"heldCamera" => frame_installed(params),
 		"rawCompile" => raw_compile(params),
 		"fitHeld" | "heldIssues" => held_camera(name, params),
 		_ => return None,
@@ -61,14 +65,36 @@ fn held_camera(name: &str, params: &Value) -> KernelResult<Value> {
 	Ok(if name == "fitHeld" { subjects::fit_held_value(out, frames, opts, answers) } else { subjects::held_issues_value(out, cam, frames, opts, answers) })
 }
 
-fn held_subjects(params: &Value) -> KernelResult<Value> {
+fn compile(params: &Value) -> KernelResult<Option<subjects::SubjectsOut>> {
 	// the compiler's neighbouring modules for this thread (motion_compile.rs installs the same)
 	v3::compiler::seam::install(Rc::new(Ports));
 	let subjects: Vec<Subject> = list(params, "subjects").iter().map(|s| Subject { character: get(s, "character"), take: get(s, "take") }).collect();
 	let frame_count = params.get("frameCount").and_then(Value::as_f64).filter(|f| *f >= 0.0).unwrap_or(0.0) as usize;
 	let fps = params.get("fps").and_then(Value::as_f64).unwrap_or(24.0);
-	let out = compiled_subjects_at(&subjects, list(params, "records"), frame_count, truthy(get(params, "requireAll")), fps, params.get("sampleFrames")).map_err(|e| invalid(e, "$.params.subjects"))?;
-	Ok(out.map_or(Value::Null, |o| o.to_value()))
+	compiled_subjects_at(&subjects, list(params, "records"), frame_count, truthy(get(params, "requireAll")), fps, params.get("sampleFrames")).map_err(|e| invalid(e, "$.params.subjects"))
+}
+
+/// A held shot only needs the answer and, on a miss, the travel extent.
+fn frame_installed(params: &Value) -> KernelResult<Value> {
+	let Some(out) = compile(params)? else { return Ok(Value::Null) };
+	let frames = get(params, "sampleFrames");
+	let opts = get(params, "opts");
+	let solids = RecordSolids::of(list(params, "records"))?;
+	let result = match params.get("cam") {
+		Some(cam) => subjects::check_compiled(&out, cam, frames, opts, &solids.list()),
+		None => subjects::fit_compiled(&out, frames, opts, &solids.list()),
+	};
+	let missed = !list(&result, "hidden").is_empty() || !list(&result, "outOfFrame").is_empty();
+	let mut answer = Value::obj(vec![("result", result)]);
+	if missed {
+		let path = Subjects {
+			frames: out.frames.iter().map(|s| s.p.iter().map(|p| p.unwrap_or([f64::NAN; 3])).collect()).collect(),
+			..Default::default()
+		};
+		let samples = list(params, "sampleFrames").iter().filter_map(Value::as_f64).collect::<Vec<_>>();
+		answer.set("span", travel_span_value(&path, &samples));
+	}
+	Ok(answer)
 }
 
 fn raw_compile(params: &Value) -> KernelResult<Value> {
@@ -128,6 +154,16 @@ mod tests {
 		let mut sampled = p;
 		sampled.set("sampleFrames", parse("[2,7,11]").unwrap());
 		let sparse = call("heldSubjects", &sampled).unwrap().unwrap();
+		let opts = parse(r#"{"asked":0,"fraction":0.41,"tanV":0.42,"levelShare":0.9,"aspect":1.78,"fixedLens":true}"#).unwrap();
+		sampled.set("opts", opts.clone());
+		let fitted = call("heldCamera", &sampled).unwrap().unwrap();
+		assert_eq!(get(&fitted, "result"), &subjects::fit_held_with_solids(&sparse, get(&sampled, "sampleFrames"), &opts, &[]));
+		assert!(fitted.get("span").is_none());
+		let away = parse(r#"{"eye":[0,1,3],"lookAt":[0,1,4]}"#).unwrap();
+		sampled.set("cam", away.clone());
+		let checked = call("heldCamera", &sampled).unwrap().unwrap();
+		assert_eq!(get(&checked, "result"), &subjects::held_issues_with_solids(&sparse, &away, get(&sampled, "sampleFrames"), &opts, &[]));
+		assert_eq!(get(&checked, "span"), &travel_span_value(&Subjects::from_value(&sparse), &[2.0, 7.0, 11.0]));
 		let frames = get(&sparse, "frames").as_arr().unwrap();
 		assert_eq!(frames.len(), 12);
 		for (i, row) in frames.iter().enumerate() {

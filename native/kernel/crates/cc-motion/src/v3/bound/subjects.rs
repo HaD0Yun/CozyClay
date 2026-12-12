@@ -9,9 +9,8 @@
 //! per frame of the timeline, every subject's joints one after another and the first subject's boxes with each take's
 //! own objects (its spec.objects) as that take has them.
 //!
-//! The merged out crosses to the page as plain data (`SubjectsOut::to_value`, the shape the camera calls read:
-//! kernel/bind/camera.js compileOf) and comes back for the held framing (`SubjectsOut::from_value`). Studio passes its records to the kernel for
-//! native sight lines. For callers providing their own shapes, `Asked` still carries the page's answers.
+//! Fixed cameras use the merged poses directly. Other callers can exchange a plain copy with the page
+//! (SubjectsOut::to_value and from_value), including custom shapes via Asked.
 use super::super::edit_lanes::{Body, CompiledOut};
 use super::super::edit_vals::{entries, get, v3_of};
 use super::super::pipeline::{compile_spec, CompileOpts};
@@ -19,7 +18,7 @@ use super::super::rigs::posted::skeleton_at;
 use super::super::scene::motion_scene;
 use super::super::shot_framing::{fit_held, held_issues, placed_move, Held, HeldOpts};
 use super::super::sightline::{Solid, Solids};
-use super::raw_out::{box_value, boxes_value, points_value, raw_compile};
+use super::raw_out::{box_value, boxes_value, points_value, raw_compile_at};
 use super::Ports;
 use cc_doc::json::Value;
 use cc_pose::m::motion3_compiler_math::r3::V;
@@ -58,7 +57,7 @@ impl Part {
 /// shot-held.js `compiledTake(character, take, ports)`: the take's out where the character stands (placedOut), or
 /// None (no take v3 with a spec, a body motion3 cannot drive, or a compile that throws). `character` carries its
 /// `bodyScale` (figure.js) when the page has one; else the kernel's. Err where skeletonAt throws (the JS too).
-fn compiled_take(character: &Value, take: &Value, records: &[Value], fps: f64) -> Result<Option<Part>, String> {
+fn compiled_take(character: &Value, take: &Value, records: &[Value], fps: f64, samples: Option<&HashSet<i64>>) -> Result<Option<Part>, String> {
 	let of = take.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
 	let spec = get(take, "spec");
 	if get(take, "schema").as_str() != Some("cozyclay.take.v3") || !super::super::edit_vals::truthy(spec) {
@@ -67,7 +66,7 @@ fn compiled_take(character: &Value, take: &Value, records: &[Value], fps: f64) -
 	let model = take.get("rig").filter(|v| !v.is_null()).or_else(|| character.get("model")).and_then(Value::as_str).unwrap_or("");
 	let raw = super::super::edit_vals::truthy(get(spec, "raw"));
 	let Some(sk) = skeleton_at(model, if raw { 1.0 } else { of })? else { return Ok(None) };
-	let out: Box<dyn CompiledOut> = match raw_compile(take, records) {
+	let out: Box<dyn CompiledOut> = match raw_compile_at(take, records, samples) {
 		Ok(Some(out)) => Box::new(out),
 		Ok(None) => {
 			let mut sent = Value::obj(vec![("fps", Value::Num(fps))]);
@@ -133,9 +132,10 @@ pub fn compiled_subjects_at(subjects: &[Subject], records: &[Value], frame_count
 	if subjects.is_empty() {
 		return Ok(None);
 	}
+	let selected = samples.filter(|v| v.as_arr().is_some()).map(|v| frames_of(v).into_iter().collect::<HashSet<_>>());
 	let mut candidates = Vec::new();
 	for s in subjects {
-		let part = if s.take.is_null() { None } else { compiled_take(s.character, s.take, records, fps)? };
+		let part = if s.take.is_null() { None } else { compiled_take(s.character, s.take, records, fps, selected.as_ref())? };
 		candidates.push((s.character, part.filter(|p| p.out.frames_len() > 0)));
 	}
 	if require_all && candidates.iter().any(|(_, p)| p.is_none()) {
@@ -143,7 +143,6 @@ pub fn compiled_subjects_at(subjects: &[Subject], records: &[Value], frame_count
 	}
 	let parts: Vec<(&Value, Part)> = candidates.into_iter().filter_map(|(c, p)| Some((c, p?))).collect();
 	let Some((_, first)) = parts.first() else { return Ok(None) };
-	let selected = samples.filter(|v| v.as_arr().is_some()).map(|v| frames_of(v).into_iter().collect::<HashSet<_>>());
 	let wanted = |f: i64| selected.as_ref().is_none_or(|set| set.contains(&f));
 	let frames = (0..frame_count as i64)
 		.map(|frame| {
@@ -370,7 +369,11 @@ pub fn fit_held_value(subjects: &Value, frames: &Value, opts: &Value, solids: &V
 
 /// Fit the held camera with solids supplied by the caller.
 pub fn fit_held_with_solids(subjects: &Value, frames: &Value, opts: &Value, list: Solids) -> Value {
-	let out = SubjectsOut::from_value(subjects);
+	fit_compiled(&SubjectsOut::from_value(subjects), frames, opts, list)
+}
+
+/// Frame an existing compile without serializing or reconstructing the poses.
+pub fn fit_compiled(out: &SubjectsOut, frames: &Value, opts: &Value, list: Solids) -> Value {
 	let frames = frames_of(frames);
 	let o = HeldOpts {
 		asked: num(opts, "asked"),
@@ -382,7 +385,7 @@ pub fn fit_held_with_solids(subjects: &Value, frames: &Value, opts: &Value, list
 		fixed_lens: super::super::edit_vals::truthy(get(opts, "fixedLens")),
 		solids: list,
 	};
-	match fit_held(&out, &frames, &o) {
+	match fit_held(out, &frames, &o) {
 		None => Value::Null,
 		Some(fit) => Value::obj(vec![
 			("eye", v3v(fit.held.eye)),
@@ -403,11 +406,15 @@ pub fn held_issues_value(subjects: &Value, cam: &Value, frames: &Value, opts: &V
 
 /// Check the held camera with solids supplied by the caller.
 pub fn held_issues_with_solids(subjects: &Value, cam: &Value, frames: &Value, opts: &Value, list: Solids) -> Value {
-	let out = SubjectsOut::from_value(subjects);
+	check_compiled(&SubjectsOut::from_value(subjects), cam, frames, opts, list)
+}
+
+/// Check an existing camera against the same merged compile used for fitting.
+pub fn check_compiled(out: &SubjectsOut, cam: &Value, frames: &Value, opts: &Value, list: Solids) -> Value {
 	let frames = frames_of(frames);
 	let at = |k: &str| v3_of(get(cam, k)).unwrap_or([f64::NAN; 3]);
 	let held = Held { eye: at("eye"), look_at: at("lookAt") };
-	let issues = held_issues(&out, held, &frames, num(opts, "tanV"), num(opts, "aspect"), list);
+	let issues = held_issues(out, held, &frames, num(opts, "tanV"), num(opts, "aspect"), list);
 	Value::obj(vec![("hidden", ints(&issues.hidden)), ("outOfFrame", ints(&issues.out_of_frame))])
 }
 

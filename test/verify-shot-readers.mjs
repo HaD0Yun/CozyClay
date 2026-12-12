@@ -10,7 +10,10 @@ import { promptSubjects } from '../src/kernel/cast-kernel.js';
 import { promptDescription } from '../src/character-name.js';
 import { resolveOverShot, heldReport, compiledSubjects } from '../src/commands/shot-held.js';
 import { skeletonFor } from '../src/kernel/rig-kernel.js';
-import { heldIssues } from '../src/kernel/motion-held.js';
+import { heldCamera, heldIssues } from '../src/kernel/motion-held.js';
+import { travelSpan } from '../src/kernel/bind/camera.js';
+import { bodyScale } from '../src/lowvis/studio/figure.js';
+import { characterPlacement } from '../src/kernel/motion-input.js';
 import { openTake, closeTake } from '../src/kernel/motion-take.js';
 import { focalMmToFov } from '../src/shot.js';
 import { frameDraft } from '../src/studio-agent-commands.js';
@@ -165,6 +168,11 @@ test('framing and verification read the original motion without serializing play
   const cam = { eye: [0, 1, 2], lookAt: [0, 1, 0] }, lens = { tanV: 0.1, aspect: 1, solids: {} };
   assert.deepEqual(sampled.data.frames.map((p, i) => p.length ? i : null).filter(i => i !== null), frames);
   assert.deepEqual(heldIssues(sampled, cam, frames, lens), heldIssues(outs[0], cam, frames, lens));
+  const subjects = [{ character: characterPlacement(actor, bodyScale(actor)), take }];
+  const checked = heldCamera(subjects, [], raw.frameCount, frames, { tanV: lens.tanV, aspect: lens.aspect }, cam);
+  assert.deepEqual(checked.result, heldIssues(sampled, cam, frames, lens));
+  assert.deepEqual(checked.span, travelSpan(sampled, frames));
+  assert.ok(JSON.stringify(checked).length < 512, 'a camera check returns only issues and travel, without joint buffers');
   assert.equal(compiled.characters[0], actor);
   const { handle } = openTake(take, { model: actor.model, records: [] });
   assert.ok(handle != null);
@@ -177,6 +185,7 @@ test('a held camera fits all three installed takes rather than the first alone',
   const resolved = resolveOverShot({ subjectIds, over: 'shot', shotId: 'held',
     framing: { intent: { size: 'wide shot', level: 'eye', view: 'front', side: 'left', focalMm: 35 } } }, { raw: f.raw, shots: [f.shot], ports: f.ports });
   const camera = resolved.args.framing.exact, cam = { eye: Object.values(camera.position), lookAt: Object.values(camera.lookAt) };
+  assert.equal('out' in resolved.held, false);
   const lens = { tanV: Math.tan(focalMmToFov(camera.focalMm, filmback.sensorId, filmback.aspectRatio) / 2), aspect: filmback.aspectRatio };
   for (const out of f.outs) assert.deepEqual(heldIssues(out, cam, [0, 7], lens).outOfFrame, [], 'each real compiled body is in the held image');
 });

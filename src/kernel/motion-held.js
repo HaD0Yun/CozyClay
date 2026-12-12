@@ -1,5 +1,5 @@
 // The held framing's reads of installed takes and a raw take's compile result, answered by the kernel: the
-// `motion.v3.heldSubjects`, `rawCompile`, `fitHeld` and `heldIssues` methods of the kernel module (crate cc-kernel
+// `motion.v3.heldSubjects`, `heldCamera`, `rawCompile`, `fitHeld` and `heldIssues` methods of the kernel module (crate cc-kernel
 // motion_held.rs over cc-motion v3 bound subjects.rs and raw_out.rs, the ports of shot-held.js compiledSubjects,
 // literal.js rawOut / rawCompile and motion3/shot-framing.js fitHeld / heldIssues). One synchronous JSON call each.
 // A compile result crosses as data: `{ f0, frames: [[P]...], boxes: [{ id: box | null }...] }`; `asOut` gives it the
@@ -42,7 +42,16 @@ export function asOut(data) {
  * other slots stay empty, preserving timeline indices. Omit it for a full camera path.
  */
 export const heldSubjects = (subjects, records, frameCount, requireAll, fps = 24, sampleFrames) =>
-	v3("heldSubjects", { subjects: subjects.map(({ character, take }) => ({ character, take: takeInput(take) })), records: records ?? [], frameCount, requireAll: Boolean(requireAll), fps, sampleFrames });
+	v3("heldSubjects", inputs(subjects, records, frameCount, requireAll, fps, sampleFrames));
+
+function inputs(subjects, records, frameCount, requireAll, fps, sampleFrames) {
+	return { subjects: subjects.map(({ character, take }) => ({ character, take: takeInput(take) })), records: records ?? [], frameCount, requireAll: Boolean(requireAll), fps, sampleFrames };
+}
+
+/** Fit a new camera or check an existing one. Only the result and a missed shot's travel span cross the bridge. */
+export function heldCamera(subjects, records, frameCount, frames, opts, cam) {
+	return v3("heldCamera", { ...inputs(subjects, records, frameCount, !cam, 24, frames), opts, cam });
+}
 
 /**
  * literal.js rawCompile(take, records): { out, timeline: [], qa: { groups: [] }, expanded } for an installed take whose

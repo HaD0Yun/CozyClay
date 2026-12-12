@@ -9,13 +9,14 @@
 //! The JS caches per (raw, records); here every frame's boxes are made once when the out is made.
 use super::super::edit_lanes::{Body, CompiledOut, Lanes, Pose};
 use super::super::edit_vals::{entries, get, plain, text, truthy};
-use super::super::physics_frames::{take_out, track_pose, TakeIn, Track};
-use super::super::scene::groups_of;
+use super::super::physics_frames::{pose_frames, track_pose, TakeIn, Track};
+use super::super::scene::{groups_of, motion_scene};
 use super::Ports;
 use cc_doc::json::Value;
 use cc_pose::m::motion3_compiler_math::r3::V;
 use cc_pose::m::motion3_compiler_skeleton::{Skeleton, State};
 use cc_pose::m::motion3_rigs_index::skeleton_for_typed;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 const SCHEMA: &str = "cozyclay.raw-track.v1";
@@ -215,6 +216,14 @@ fn moved_boxes(scene: &Value, groups: &Value, tracks: &[(String, RawObject)], f:
 /// and c, ctx.spec the raw's own, and objectsAt moving each tracked record and its parts. None where take_out answers
 /// none (a body motion3 cannot drive).
 pub fn raw_out(raw: &RawTrack, records: &[Value]) -> Option<RawOut> {
+	raw_out_at(raw, records, None)
+}
+
+fn raw_out_at(raw: &RawTrack, records: &[Value], samples: Option<&HashSet<i64>>) -> Option<RawOut> {
+	let sk = skeleton_for_typed(&raw.rig)?;
+	let last = raw.frame_count.checked_sub(1)?;
+	// Subjects shorter than the timeline hold their final pose and objects.
+	let wanted = |f: usize| samples.is_none_or(|set| set.contains(&(f as i64)) || f == last && set.iter().any(|&i| i > last as i64));
 	let placement = Value::obj(vec![("position", Value::Arr(vec![Value::Num(0.0); 3])), ("yaw", Value::Num(0.0))]);
 	let take = TakeIn {
 		schema: TAKE_SCHEMA,
@@ -227,24 +236,30 @@ pub fn raw_out(raw: &RawTrack, records: &[Value]) -> Option<RawOut> {
 		placement: &placement,
 		scale: raw.scale,
 		spec: &raw.spec,
-		objects: raw.objects.iter().map(|(id, o)| (id.clone(), track_of(o))).collect(),
+		objects: Vec::new(),
 	};
-	let base = take_out(&Ports, &take, records)?;
-	let groups = groups_of(&base.scene);
-	let boxes = (0..raw.frame_count).map(|f| moved_boxes(&base.scene, &groups, &raw.objects, f as i64)).collect();
-	Some(RawOut { sk: base.sk, frames: base.frames, spec: raw.spec.clone(), scene: base.scene, fps: base.fps, frame_count: base.frame_count, boxes, fixed: Value::Null })
+	let frames = pose_frames(&sk, &take, wanted);
+	let scene = motion_scene(records);
+	let groups = groups_of(&scene);
+	let boxes = (0..raw.frame_count).map(|f| if wanted(f) { moved_boxes(&scene, &groups, &raw.objects, f as i64) } else { Vec::new() }).collect();
+	Some(RawOut { sk, frames, spec: raw.spec.clone(), scene, fps: FPS, frame_count: raw.frame_count, boxes, fixed: Value::Null })
 }
 
 /// literal.js `rawCompile(take, records)`: for an installed take whose spec carries `raw`, the track itself over the
 /// Studio records (that spec holds no keys to compile); Ok(None) for any other take or a rig motion3 cannot drive. A
 /// raw track that does not fit its rig is the decode's Err.
 pub fn raw_compile(take: &Value, records: &[Value]) -> Result<Option<RawOut>, String> {
+	raw_compile_at(take, records, None)
+}
+
+/// Validate the entire encoded track even when only some poses will be read.
+pub(super) fn raw_compile_at(take: &Value, records: &[Value], samples: Option<&HashSet<i64>>) -> Result<Option<RawOut>, String> {
 	let encoded = get(get(take, "spec"), "raw");
 	if !truthy(encoded) {
 		return Ok(None);
 	}
 	let Some(sk) = get(take, "rig").as_str().and_then(skeleton_for_typed) else { return Ok(None) };
-	Ok(raw_out(&decode_raw_track(encoded, &sk)?, records))
+	Ok(raw_out_at(&decode_raw_track(encoded, &sk)?, records, samples))
 }
 
 impl RawOut {
@@ -464,7 +479,13 @@ pub(super) mod tests {
 		)
 		.unwrap();
 		let records = records.as_arr().unwrap().to_vec();
-		let out = raw_out(&decode_raw_track(&enc, &sk).unwrap(), &records).unwrap();
+		let track = decode_raw_track(&enc, &sk).unwrap();
+		let out = raw_out(&track, &records).unwrap();
+		let sample = raw_out_at(&track, &records, Some(&HashSet::from([9]))).unwrap();
+		assert!(sample.frames[0].p.is_empty() && sample.frames[0].r.is_empty() && sample.boxes[0].is_empty());
+		assert_eq!(sample.frames[1].p, out.frames[1].p);
+		assert_eq!(sample.frames[1].r, out.frames[1].r);
+		assert_eq!(sample.to_value().get("boxes").unwrap().as_arr().unwrap()[1], out.to_value().get("boxes").unwrap().as_arr().unwrap()[1]);
 		let at = |f: i64, id: &str| out.boxes_at(f).iter().find(|(k, _)| k == id).unwrap().1.pos;
 		assert_eq!(at(0, "cup"), [0.0, 1.0, 0.0]);
 		assert_eq!(at(1, "cup"), [0.0, 2.0, 0.0]);
@@ -479,6 +500,15 @@ pub(super) mod tests {
 		let hips = out.frames[0].p[sk.idx("Hips").unwrap()].unwrap();
 		assert!((hips[1] - sk.rest_world_pos[sk.idx("Hips").unwrap()][1]).abs() < 1e-6);
 		assert!(out.channels(0).is_empty() && out.prop_point(0, "p", "q").is_none() && out.keys().is_null());
+	}
+
+	#[test]
+	fn sparse_queries_validate_unsampled_frames() {
+		let (mut enc, _) = encoded(2, Value::Obj(Vec::new()));
+		enc.set("hips", Value::str(floats_b64(&[0.0, 1.0, 0.0, 0.0, f32::NAN, 0.0])));
+		let take = Value::obj(vec![("rig", Value::str("x-bot-tpose")), ("spec", Value::obj(vec![("raw", enc)]))]);
+		let result = raw_compile_at(&take, &[], Some(&HashSet::from([0])));
+		assert!(result.err().unwrap().contains("hips[4] is not a finite number"));
 	}
 
 	#[test]

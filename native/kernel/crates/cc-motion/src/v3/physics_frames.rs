@@ -100,14 +100,9 @@ fn obstacles_at<L: Lanes>(l: &L, take: &TakeIn, spec: &Value, scene: &Value, gro
 	out
 }
 
-/// `takeOut(take, objects)`: the `out` QA reads, from take v3 `take` over the authored records `objects`; None for
-/// another take or a body motion3 cannot drive. spec is the take's spec with its skills expanded (as stored when it
-/// cannot expand).
-pub fn take_out<L: Lanes>(l: &L, take: &TakeIn, objects: &[Value]) -> Option<TakeOut> {
-	if take.schema != "cozyclay.take.v3" || take.frame_count == 0 {
-		return None;
-	}
-	let sk = skeleton_for_typed(take.rig)?;
+/// Reconstruct only requested poses while retaining the original timeline indices.
+/// Raw tracks share this step but supply their own object tracks and unexpanded spec.
+pub(super) fn pose_frames(sk: &Skeleton, take: &TakeIn, wanted: impl Fn(usize) -> bool) -> Vec<State> {
 	let b = take.bones.len();
 	let slot: Vec<Option<usize>> = take.bones.iter().map(|n| sk.idx(n)).collect();
 	let yaw: M3 = ry(get(take.placement, "yaw").as_f64().unwrap_or(0.0));
@@ -117,6 +112,10 @@ pub fn take_out<L: Lanes>(l: &L, take: &TakeIn, objects: &[Value]) -> Option<Tak
 	let hd = |i: usize| take.hips.get(i).map(|x| *x as f64).unwrap_or(f64::NAN);
 	let mut frames = Vec::with_capacity(take.frame_count);
 	for f in 0..take.frame_count {
+		if !wanted(f) {
+			frames.push(State { p: Vec::new(), r: Vec::new() });
+			continue;
+		}
 		let mut quats: Vec<Option<[f64; 4]>> = vec![Some([0.0, 0.0, 0.0, 1.0]); sk.names.len()];
 		for (bi, s) in slot.iter().enumerate() {
 			if let Some(s) = s {
@@ -124,12 +123,24 @@ pub fn take_out<L: Lanes>(l: &L, take: &TakeIn, objects: &[Value]) -> Option<Tak
 				quats[*s] = Some([rd(i), rd(i + 1), rd(i + 2), rd(i + 3)]);
 			}
 		}
-		let local = fk_typed(&sk, &quats, [hd(f * 3), hd(f * 3 + 1), hd(f * 3 + 2)]);
+		let local = fk_typed(sk, &quats, [hd(f * 3), hd(f * 3 + 1), hd(f * 3 + 2)]);
 		frames.push(State {
 			p: local.p.iter().map(|p| p.map(|p| add(at, apply(&yaw, if size == 1.0 { p } else { scale(p, size) })))).collect(),
 			r: local.r.iter().map(|r| r.map(|r| mul(&yaw, &r))).collect(),
 		});
 	}
+	frames
+}
+
+/// `takeOut(take, objects)`: the `out` QA reads, from take v3 `take` over the authored records `objects`; None for
+/// another take or a body motion3 cannot drive. spec is the take's spec with its skills expanded (as stored when it
+/// cannot expand).
+pub fn take_out<L: Lanes>(l: &L, take: &TakeIn, objects: &[Value]) -> Option<TakeOut> {
+	if take.schema != "cozyclay.take.v3" || take.frame_count == 0 {
+		return None;
+	}
+	let sk = skeleton_for_typed(take.rig)?;
+	let frames = pose_frames(&sk, take, |_| true);
 	let scene = motion_scene(objects);
 	let spec = l.expand_use(take.spec, &mut Ctx::new(&sk, &scene, true)).map(|(s, _)| s).unwrap_or_else(|_| if take.spec.is_null() { Value::Obj(Vec::new()) } else { take.spec.clone() });
 	let groups = groups_of(&scene);
