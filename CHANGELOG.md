@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.3.9 - 2026-12-12
+
+- Updated the Google Antigravity (`google-antigravity`) sign-in helper to support `antigravity-acp` 1.5.29 and future registry versions: accepts Google's `storage.googleapis.com` release host alongside `dl.google.com`, unpacks `.tar.gz` and Windows raw `.exe` downloads, uses registry launch arguments, and keeps previously cached `1.5.2` installs working. (#1505, #1507)
+- Added host capability `agent-bare-turn`: `POST /agent/turn` accepts `tools: "none"` to run a tool-free turn under a short host prompt while keeping normal workflow turns unchanged. (#1506, #1508)
+
 ## 3.3.8 - 2026-12-12
 
 - Updated pi packages to 1.10.0 so `gpt-6.3-astra` appears in the ChatGPT sign-in (`openai-codex`) model list. (#1503)
