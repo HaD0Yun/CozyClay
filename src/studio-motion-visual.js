@@ -114,7 +114,7 @@ function shotHidden(r, frames, ports, scene) {
 }
 
 /** Answers args.visual into result.visualRefs and keeps the image for resolve_studio_image. */
-export function studioVisual(args, { s, receipt, result, images, ports, scene }) {
+export function studioVisual(args, { s, receipt, result, images, ports, scene, checkShotFrames }) {
 	const keep = (image, ref) => {
 		const imageId = crypto.randomUUID();
 		images.set(imageId, { ...image, revision: s.revision, receiptId: result.receiptId });
@@ -137,6 +137,8 @@ export function studioVisual(args, { s, receipt, result, images, ports, scene })
 			if (Array.isArray(args.frames)) ({ frames, adjusted } = clampFrames(args.frames, span));
 			// the take's grabs and releases, actions, beat starts and worst QA frames, then even fill; no take: the even frames
 			else if (args.frames === "beats") ({ frames, picks } = beatFrames(r?.handle, span, frames));
+			// Project the same poses and camera keys as the tiles, including adjusted and beat frames.
+			if (!args.views) checkShotFrames?.(frames);
 			// Views of its own always include two that look across each other (views.js depthViews).
 			const depth = args.views ? depthViews(args.views) : null, grid = sheetGrid(frames.length, depth?.views.length ?? 0);
 			const said = ref => (adjusted ? { ...ref, adjusted } : ref);

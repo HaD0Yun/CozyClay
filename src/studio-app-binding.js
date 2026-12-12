@@ -10,7 +10,8 @@ import { isProxyFigure } from "./scenes.js"; import { isSlab, normalizeSceneForm
 import { createPhysicsRows, fingerprintRows } from "./studio-physics-rows.js";
 import { studioAssetList } from "./studio-asset-list.js"; import { madeText } from "./object-made.js"; import { readMadeShelfOnce, searchMadeCards } from "./studio-made-assets.js";
 import { buildStudioContext, studioEntityCursor, validateStudioCursor } from "./studio-agent-context.js"; import { marksForAgent } from "./context-chips.js";
-import { createStudioCommandJournal, framingChecks, localTransformReadback, placementChecks, sampledFramingResult, studioObjectCatalogue } from "./studio-agent-commands.js";
+import { createStudioCommandJournal, localTransformReadback, studioObjectCatalogue } from "./studio-agent-commands.js";
+import { verifySpatial } from "./studio-spatial-checks.js";
 import { objectRowBounds } from "./studio-entity-bounds.js"; import { exportFramingInto } from "./studio-export-framing.js";
 import { shotGeometryFacts } from "./studio-geometry-facts.js"; import { boundsOnce } from "./bounds-once.js"; import { KIT_CATALOGUE } from "./kernel/doc-store.js";
 import { STUDIO_TOOL_FAMILIES, StudioProtocolError, freezeStudioData, validateReceipt, validateStudioCommand, validateStudioIdentity, refusalCode } from "./studio-agent-protocol.js";
@@ -278,15 +279,7 @@ export function createStudioAppBinding(ports) {
 				// Lighting is measured from the rendered shot frame (studio-lighting-check.js), never from a receipt. The frame is
 				// the kernel's, read back from the GPU: the check settles with the motion checks below and the answer waits for it.
 				if (args.checks.includes("lighting")) pending.push(verifyLighting(result, args.targets ?? receipt.affectedIds, scene, measuring));
-				for (const check of args.checks.filter(check => !["motion", "lighting"].includes(check) && measured)) {
-					if (!measured.length) { reasons[check] = "No target is an object or character in the current scene."; continue; }
-					try { result.checks[check] = check === "placement" ? placementChecks(measured, scene, { bounds, takes: s.targets }) : framingChecks(measured, scene, { bounds }); }
-					catch (error) { if (!(error instanceof StudioProtocolError)) throw error; reasons[check] = error.message; }
-				}
-				if (args.checks.includes("framing") && args.range !== undefined && !args.rangeWasDefaulted) {
-					const sampled = sampledFramingResult(args, scene, measuring, s.frameCount, measured, receipt);
-					if (sampled.reason) reasons.framing = sampled.reason; else result.checks.framing = sampled;
-				}
+				const checkShotFrames = verifySpatial(args, { result, s, receipt, scene, ports: measuring, measured });
 				if (args.checks.includes("motion") && !receipt?.verification) {
 					const subjects = args.targets ?? receipt.affectedIds.filter(id => s.characters.some(c => c.id === id));
 					if (!subjects.length) skipped.push("The receipt affected no character.");
@@ -302,7 +295,11 @@ export function createStudioAppBinding(ports) {
 						verified[index] = freezeStudioData(answer);
 					});
 				}
-				if (args.checks.includes("motion")) exportFramingInto(result, { args, s, receipt, scene, ports: measuring }); if (args.visual !== "none") { const shown = studioVisual(args, { s, receipt, result, images, ports: measuring, scene }); if (shown?.then) pending.push(shown); } // a closeup answers a promise (studio-closeup.js)
+				if (args.checks.includes("motion")) exportFramingInto(result, { args, s, receipt, scene, ports: measuring });
+				if (args.visual !== "none") {
+					const shown = studioVisual(args, { s, receipt, result, images, ports: measuring, scene, checkShotFrames });
+					if (shown?.then) pending.push(shown);
+				}
 				const finish = () => {
 					const computed = verified.filter(Boolean);
 					if (computed.length) result.verification = computed.length === 1 ? computed[0] : computed;

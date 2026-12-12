@@ -5,7 +5,8 @@
 import { asOut, fitHeld, heldIssues, heldSubjects } from "../kernel/motion-held.js";
 import { characterPlacement } from "../kernel/motion-input.js";
 import { bodyScale } from "../lowvis/studio/figure.js";
-import { shotAtFrame, travelSpan } from "../kernel/bind/camera.js";
+import { travelSpan } from "../kernel/bind/camera.js";
+import { framingWindow, shotRange } from "./shot-target.js";
 import { sampleContactSheetFrames } from "../studio-contact-sheet.js";
 import { FRAMING_ANGLES, FRAMING_FRACTIONS, FRAMING_LEVELS } from "../studio-agent-commands.js";
 import { focalMmToFov } from "../shot.js";
@@ -26,10 +27,6 @@ export function compiledSubjects(ids, raw, ports, requireAll, sampleFrames) {
 	return data && { characters: data.characters.map(id => characters.find(character => character.id === id)), out: asOut(data) };
 }
 
-const shotFrames = (shot, frameCount) => {
-	const start = shot?.startFrame ?? 0, end = shot ? shot.endFrame + 1 : frameCount;
-	return sampleContactSheetFrames({ startFrame: start, endFrameExclusive: end }, frameCount, SAMPLES);
-};
 const DEFAULT_FOCAL_MM = 35;
 const lensOf = (raw, focalMm) => ({ tanV: Math.tan(focalMmToFov(focalMm ?? raw.camera?.focalMm ?? DEFAULT_FOCAL_MM, raw.filmback.sensorId, raw.filmback.aspectRatio) / 2), aspect: raw.filmback.aspectRatio });
 
@@ -39,7 +36,7 @@ export function resolveOverShot(args, { raw, shots, ports }) {
 	const intent = args.framing?.intent;
 	if (!intent) fail("INVALID_ARGUMENT", 'over: "shot" fits a camera to the framing intent; framing.exact already names one.');
 	if (args.keyAtFrame !== undefined) fail("INVALID_ARGUMENT", 'over: "shot" holds one camera for the whole shot; keyAtFrame adds a key at one frame.');
-	const shot = args.shotId ? shots.find(s => s.id === args.shotId) : shotAtFrame(shots, raw.view?.frame ?? 0), frames = shotFrames(shot, raw.frameCount);
+	const { range } = framingWindow(args, raw, shots), frames = sampleContactSheetFrames(range, raw.frameCount, SAMPLES);
 	const { over: _, ...rest } = args, compiled = compiledSubjects(args.subjectIds, raw, ports, true, frames), out = compiled?.out;
 	if (!out) fail("TARGET_NOT_READY", 'over: "shot" reads every named subject\'s installed take; run motion.compile with install: true for each first, or frame one pose without over.');
 	const character = compiled.characters[0];
@@ -54,7 +51,7 @@ export function resolveOverShot(args, { raw, shots, ports }) {
 /** { checks.held, warning } for a shot that now holds one camera: what it misses over the shot's frames. Nothing to say: {}. */
 export function heldReport(plan, shot, { raw, ports, over }) {
 	if (!over && (shot.cameraKeys?.length ?? 0) > 1) return {};
-	const frames = over?.frames ?? shotFrames(shot, raw.frameCount);
+	const frames = over?.frames ?? sampleContactSheetFrames(shotRange(shot), raw.frameCount, SAMPLES);
 	const out = over ? null : compiledSubjects(plan.details.subjectIds, raw, ports, false, frames)?.out;
 	if (!out && !over) return {};
 	const { framing } = plan.details, cam = { eye: [framing.pos.x, framing.pos.y, framing.pos.z], lookAt: lookOf(framing) };

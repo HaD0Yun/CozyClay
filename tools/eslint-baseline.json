@@ -1,5 +1,4 @@
 {
-	"no-async-promise-executor": 1,
 	"no-case-declarations": 1,
 	"no-control-regex": 4,
 	"no-regex-spaces": 1,

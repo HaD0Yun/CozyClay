@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { aimAt } from '../kernel/camera-kernel.js';
+import { aimAt, shotAtFrame } from '../kernel/camera-kernel.js';
 import { PRESETS, DEFAULT_DURATION_S, TIMELINE_FPS } from '../app-stage.jsx';
 import { usePlaybackFrameState } from '../motion/playback-frame-store.js';
 import { CAMERA_MOVES, focalMmToFov, fovToFocalMm } from '../shot.js';
@@ -92,8 +92,8 @@ function createShotsDomain(appContext, initial = {}) {
     if (fovDeg < 14 || fovDeg > 90) throw new StudioProtocolError('INVALID_ARGUMENT', 'focalMm is outside the editor lens range');
     return { camera, manual, fovDeg };
   }
-  function commitDraft(draft) {
-    writeState(before => ({ ...before, shots: draft.shotDocument.shots, ...cameraPatch(draft.camera, draft.manual) }));
+  function commitDraft(draft, live = true) {
+    writeState(before => ({ ...before, shots: draft.shotDocument.shots, ...(live ? cameraPatch(draft.camera, draft.manual) : {}) }));
   }
   function setPresetMetadata(cameraPresetId) {
     const stage = appContext.storeDomain('stage');
@@ -108,7 +108,8 @@ function createShotsDomain(appContext, initial = {}) {
     const plan = frameDraft({ name: 'frame_shot', args: preset?.args ?? args }, { ...raw, camera: raw.camera ?? state().camera,
       frame: raw.view.frame, shotDocument: { shots: read() } }, { bounds: appContext.ports.bounds }); if (dry) return plan;
     if (preset?.namedSubjectIds?.length) plan.draft.shotDocument.shots = plan.draft.shotDocument.shots.map(shot => shot.id === plan.details.shotId ? { ...shot, subjectIds: [...preset.namedSubjectIds] } : shot);
-    commitDraft(plan.draft);
+    // An edit in another cut changes its keys without replacing the camera under the playhead.
+    commitDraft(plan.draft, shotAtFrame(plan.draft.shotDocument.shots, raw.view.frame)?.id === plan.details.shotId);
     return { ...plan, affectedIds: [...plan.affectedIds, ...setPresetMetadata(cameraPresetId)] };
   }
   // What a rail shot shows at frame ({ camera, head }) where the rail owns that frame's angle, else null

@@ -6,7 +6,8 @@ import { buildRail } from "../kernel/page-math.js";
 import { castAimPoint } from "../kernel/camera-cast.js";
 import { createCameraBlock, updateCameraBlock } from "../camera-block.js";
 import { railFollowForNewGeometry } from "../kernel/page-camera.js";
-import { planTravel, shotAtFrame, travelChecks, travelTrack } from "../kernel/bind/camera.js";
+import { planTravel, travelChecks, travelTrack } from "../kernel/bind/camera.js";
+import { framingWindow, shotRange } from "./shot-target.js";
 import { FRAMING_ANGLES, FRAMING_FRACTIONS, FRAMING_LEVELS } from "../studio-agent-commands.js";
 import { focalMmToFov } from "../shot.js";
 import { solidsOf } from "../kernel/solid-kernel.js";
@@ -23,20 +24,16 @@ export function travelFrame(args, { raw, ports, owner, setRail, patchShot, held 
 	const intent = args.framing?.intent;
 	if (!intent) fail("INVALID_ARGUMENT", 'over: "travel" lays a rail for the framing intent; framing.exact already names one camera.');
 	if (args.keyAtFrame !== undefined) fail("INVALID_ARGUMENT", 'over: "travel" lays one rail for the whole shot; keyAtFrame adds a key at one frame.');
-	const pick = () => (args.shotId ? owner().read().find(row => row.id === args.shotId) : shotAtFrame(owner().read(), raw.view?.frame ?? 0));
-	if (args.shotId && !pick()) fail("STALE_TARGET", `Shot ${args.shotId} is not in this scene.`);
+	const shots = owner().read(), { shot: existing, range } = framingWindow(args, raw, shots);
 	const out = compiledSubjects(args.subjectIds, raw, ports, true)?.out;
 	if (!out) fail("TARGET_NOT_READY", 'over: "travel" reads every named subject\'s installed take; install one for each first, or frame one pose without over.');
-	// no shot holds the playhead: the held framing makes one first, as frame_shot does, and the rail goes on it
-	const made = pick() ? null : owner().frame({ subjectIds: args.subjectIds, framing: args.framing }).details.shotId, shots = owner().read();
-	const shot = pick() ?? shots.find(row => row.id === made) ?? (shots.length === 1 ? shots[0] : null);
-	if (!shot) fail("TARGET_NOT_READY", "No shot holds the playhead; name shotId, or add a shot with shot.create.");
-	const railFollow = railFollowForNewGeometry(shot.camera?.railFollow, shot.endFrame - shot.startFrame + 1);
-	const [first, last] = railFollow?.mode === "range" ? [shot.startFrame + railFollow.startFrame, shot.startFrame + railFollow.endFrame] : [shot.startFrame, shot.endFrame];
+	const { startFrame: start, endFrameExclusive: end } = range;
+	const railFollow = railFollowForNewGeometry(existing?.camera?.railFollow, end - start);
+	const [first, last] = railFollow?.mode === "range" ? [start + railFollow.startFrame, start + railFollow.endFrame] : [start, end - 1];
 	const frames = Array.from({ length: last - first + 1 }, (_, k) => first + k), aspect = raw.filmback.aspectRatio, solids = solidsOf(ports.state().objects);
 	// the rail's lens: the intent's or the scene's, in whole millimetres, and the plan is made for that lens
 	const focalMm = Math.round(intent.focalMm ?? raw.camera?.focalMm ?? DEFAULT_FOCAL_MM), fov = focalMmToFov(focalMm, raw.filmback.sensorId, aspect), aim = args.subjectIds.slice(0, 4);
-	const cast = { characters: raw.characters, objects: raw.objects, shots: owner().read(), frameCount: raw.frameCount, fps: TIMELINE_FPS,
+	const cast = { characters: raw.characters, objects: raw.objects, shots, frameCount: raw.frameCount, fps: TIMELINE_FPS,
 		clipOf: character => raw.targets?.get(character.id)?.motion ?? character.sessionMotion ?? null };
 	// the rail aims at the middle of the subjects' aim points (a character's chest), so the distance holds them about that point
 	const aimAt = frame => { const at = aim.map(id => castAimPoint(id, frame, cast)), mean = axis => at.reduce((sum, point) => sum + point[axis], 0) / at.length; return at.every(Boolean) ? { x: mean("x"), y: mean("y"), z: mean("z") } : undefined; };
@@ -44,13 +41,16 @@ export function travelFrame(args, { raw, ports, owner, setRail, patchShot, held 
 		turnDeg: (intent.side === "right" ? -1 : 1) * FRAMING_ANGLES[intent.view], fps: TIMELINE_FPS, solids, limit: WORLD.position, maxHeight: WORLD.railHeight, aimAt });
 	if (!plan) fail("TARGET_NOT_READY", "The subjects' takes have no compiled frame in this shot.");
 	if (!plan.travels) {
-		const answer = held({ ...args, shotId: shot.id, over: "shot" });
-		return { ...answer, warnings: [{ code: "NOT_TRAVELLING", id: shot.id, message: `Subjects' middle stays within ${plan.extentM.toFixed(1)} m, under half the width of a held ${intent.size} (${plan.holdsM.toFixed(1)} m): held, no rail.` }, ...answer.warnings] };
+		const answer = held({ ...args, over: "shot" });
+		return { ...answer, warnings: [{ code: "NOT_TRAVELLING", id: answer.affectedIds[0], message: `Subjects' middle stays within ${plan.extentM.toFixed(1)} m, under half the width of a held ${intent.size} (${plan.holdsM.toFixed(1)} m): held, no rail.` }, ...answer.warnings] };
 	}
+	// Only a successful plan needs a base key. A failed plan or held fallback leaves no placeholder.
+	const made = existing ? null : owner().frame({ ...args, over: undefined }).details.shotId;
+	const shot = existing ?? owner().read().find(row => row.id === made);
 	const before = createCameraBlock(shot.camera), keysBefore = shot.cameraKeys.length;
 	setRail({ shotId: shot.id, points: plan.points, height: plan.height, aim, focalMm });
 	// the rail is turned to its subjects alone: an angle set by hand and a recorded aim go with the rail they were made on
-	patchShot(shot.id, row => ({ ...row, camera: updateCameraBlock(row.camera, { dollyTiming: plan.dollyTiming, head: null, aimTake: null }) }));
+	patchShot(shot.id, row => ({ ...row, subjectIds: [...args.subjectIds], camera: updateCameraBlock(row.camera, { dollyTiming: plan.dollyTiming, head: null, aimTake: null }) }));
 	// what the Studio plays: its camera track over the shot, measured on the subjects' joints
 	const laid = owner().read().find(row => row.id === shot.id);
 	cast.shots = owner().read();
@@ -66,6 +66,6 @@ export function travelFrame(args, { raw, ports, owner, setRail, patchShot, held 
 		...(hiddenFrames ? [{ code: "TRAVEL_HIDDEN", id: shot.id, message: `Hidden by the set at ${hiddenFrames} of ${sampled} sampled frames, from frame ${checks.hidden[0]}; another view or side may clear it.` }] : []),
 	];
 	return { affectedIds: [shot.id], summary: `Framed ${shotLabel(laid)} on a rail with ${args.subjectIds.join(", ")}: ${metres.toFixed(1)} m over ${seconds.toFixed(1)} s (${speed.toFixed(2)} m/s), ${checks.derivedSize}, ${shown}${replaced.length ? `; ${replaced.join(", ")}` : ""}.`.slice(0, 240),
-		checks: { derivedSize: checks.derivedSize, screenFraction: middle, clipped: checks.clipped.length > 0, behindCamera: checks.behindCamera.length > 0, occluded: checks.hidden.length > 0,
+		checks: { shotRange: shotRange(laid), derivedSize: checks.derivedSize, screenFraction: middle, clipped: checks.clipped.length > 0, behindCamera: checks.behindCamera.length > 0, occluded: checks.hidden.length > 0,
 			travel: { ...checks, railM: +metres.toFixed(2), speedMps: +speed.toFixed(2), distanceM: +plan.distanceM.toFixed(2), points: plan.points.length } }, warnings };
 }

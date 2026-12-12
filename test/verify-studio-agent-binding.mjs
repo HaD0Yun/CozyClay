@@ -129,7 +129,9 @@ const implementations={
   assert(fallback>0&&!bindingSource.includes('Generation is owned'),'the no-alias refusal names the unmounted owner');
   for(const [tool,domain] of [['arrange_objects','objects'],['arrange_characters','cast'],['frame_shot','shots']])assert(bindingSource.slice(fallback,bindingSource.indexOf('\n',fallback)).includes(`${tool}: "${domain}"`),`the no-alias refusal names the ${domain} owner for ${tool}`);
   const branch=bindingSource.slice(bindingSource.indexOf('if (request.name === "verify_result") {'),fallback);
-  for(const helper of ['placementChecks(','framingChecks(','ports.verifyTake?.('])assert(branch.includes(helper),`verify_result computes target checks through ${helper}`);
+  const spatial=readFileSync(new URL('../src/studio-spatial-checks.js',import.meta.url),'utf8');
+  for(const helper of ['verifySpatial(','ports.verifyTake?.('])assert(branch.includes(helper),`verify_result routes checks through ${helper}`);
+  for(const helper of ['placementChecks(','framingChecks(','sampledFramingChecks('])assert(spatial.includes(helper),`verify_result computes target checks through ${helper}`);
   const verify=args=>f.call('verify_result',f.request('verify_result',{visual:'none',...args}));
   const first=await verify({targets:['actor-a'],checks:['placement','framing','motion']});
   assert.notEqual(first.ok,false,JSON.stringify(first));

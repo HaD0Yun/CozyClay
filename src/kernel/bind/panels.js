@@ -44,36 +44,45 @@ export function install(ctx) {
 			});
 		}).catch(error => console.warn("kernel view: a panel's change did not reach the session", error));
 	};
-	// The object store publishes each inspector edit, but the history only
-	// settles on Enter, blur or pointer release. Preview at most once per
-	// display frame, with the active scene alone (no project serialization).
-	let frame = null, previewed = false;
+	// A Studio turn is one undo entry. While it is open, measures read the
+	// viewport's scene, so preview the same takes, cast and cameras that
+	// the export path already reads from the stores. Batch synchronous writes
+	// before the next tool. Keep pointer gestures at display rate.
+	let pending = null, previewed = false;
 	const clearPreview = () => {
-		if (frame !== null) globalThis.cancelAnimationFrame(frame);
-		frame = null;
+		if (pending?.frame != null) globalThis.cancelAnimationFrame(pending.frame);
+		pending = null;
 		previewed = false;
 	};
 	const finishPreview = () => {
-		if (previewed) send("commit"); // Escape or a no-op gesture has no history entry.
+		if (previewed) send("commit"); // Escape, cancellation or a no-op can have no history entry.
 		clearPreview();
 	};
-	const stopObjects = app.storeDomain?.("objects")?.documentStore.subscribe(() => {
+	const schedulePreview = () => {
 		if (!app.composing()) return finishPreview();
-		if (frame !== null || !globalThis.requestAnimationFrame) return;
-		frame = globalThis.requestAnimationFrame(() => {
-			frame = null;
+		if (pending) return;
+		const ticket = {};
+		pending = ticket;
+		const preview = async () => {
+			if (pending !== ticket) return;
+			pending = null;
 			if (stopped || !app.composing()) return;
-			const scene = ctx.page?.read().scene;
-			if (!scene) return;
-			previewed = true;
-			const doc = { activeSceneId: scene.id, scene };
-			ctx.call("view.doc", { doc, preview: true }).then(answer => {
+			try {
+				const scene = ctx.page?.read().scene;
+				if (!scene) return;
+				previewed = true;
+				const doc = { activeSceneId: scene.id, scene };
+				const answer = await ctx.call("view.doc", { doc, preview: true });
 				if (!stopped && previewed && answer?.state) ctx.answered?.(answer.state);
-			}).catch(error => console.warn("kernel view: could not preview an object edit", error));
-		});
-	});
+			} catch (error) { console.warn("kernel view: could not preview a document edit", error); }
+		};
+		if (app.bus?.uiGesture?.() && globalThis.requestAnimationFrame) ticket.frame = globalThis.requestAnimationFrame(preview);
+		else queueMicrotask(preview);
+	};
+	const stores = ["objects", "cast", "motion", "shot", "stage"].map(name => app.storeDomain?.(name)?.documentStore);
+	const subscriptions = [...new Set(stores.filter(Boolean))].map(store => store.subscribe(schedulePreview));
 	const stopGesture = app.bus?.subscribe(event => {
-		if (event.type === "gesture.ended" || event.type === "transaction.cancelled") finishPreview();
+		if (["gesture.ended", "transaction.cancelled", "agent.turn.closed"].includes(event.type)) finishPreview();
 	});
 	const stopSettled = app.onDocumentSettled(kind => {
 		clearPreview();
@@ -82,13 +91,13 @@ export function install(ctx) {
 	// a tree row selected changes no document: the selection alone goes as a commit
 	let observer = null;
 	if (globalThis.MutationObserver && globalThis.document?.body) {
-		observer = new MutationObserver(records => { if (records.some(r => r.target?.getAttribute?.("role") === "treeitem")) send("commit"); });
+		observer = new MutationObserver(records => { if (!app.composing() && records.some(r => r.target?.getAttribute?.("role") === "treeitem")) send("commit"); });
 		observer.observe(globalThis.document.body, { subtree: true, attributes: true, attributeFilter: ["aria-selected"] });
 	}
 	return () => {
 		stopped = true;
 		clearPreview();
-		stopObjects?.();
+		for (const unsubscribe of subscriptions) unsubscribe();
 		stopGesture?.();
 		stopSettled?.();
 		observer?.disconnect();

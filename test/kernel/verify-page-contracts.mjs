@@ -9,6 +9,7 @@ import { applyPlanView } from "../../src/kernel/camera-kernel.js";
 import { normalizeTakeSource, samplePlacement, savedTakeSource } from "../../src/kernel/motion-kernel.js";
 import { withLiveTakes } from "../../src/kernel/cast-kernel.js";
 import { loadViewWasm } from "../../src/kernel/view-wasm.js";
+import { install as bindPanels } from "../../src/kernel/bind/panels.js";
 import { measureKernel } from "../../src/kernel/measure-kernel.js";
 import { fitHeld, heldIssues } from "../../src/kernel/motion-held.js";
 import { solidsOf } from "../../src/kernel/solid-kernel.js";
@@ -183,3 +184,57 @@ for (const event of ["pointerdown", "wheel", "keydown", "blur"]) {
 	assert.equal(callbacks.size, 0, event + " cancels framing across a re-render");
 }
 console.log("PASS active input immediately takes over from a framing command");
+
+// Motion and shot measures use the viewport document before the agent closes
+// its single undo entry. A cancelled turn must also clear the preview.
+{
+	const writes = new Map(), calls = [];
+	let active = true, gesture = false, onEvent, onSettle, scene = { id: "scene", take: 0 };
+	const appContext = {
+		storeDomain: key => ({ documentStore: { subscribe(fn) { writes.set(key, fn); return () => writes.delete(key); } } }),
+		composing: () => active,
+		bus: { uiGesture: () => gesture, subscribe: fn => { onEvent = fn; } },
+		onDocumentSettled: fn => { onSettle = fn; },
+	};
+	const tick = () => new Promise(resolve => setImmediate(resolve));
+	const project = globalThis.__cozyclayProject;
+	globalThis.__cozyclayProject = { document: () => ({ scenes: { activeSceneId: scene.id, scenes: [scene] } }) };
+	const stop = bindPanels({ appContext, page: { read: () => ({ scene }) },
+		call: async (method, { doc, preview }) => { calls.push([method, doc.scene.take, preview]); return { state: {} }; } });
+	try {
+		writes.get("cast")();
+		scene = { ...scene, take: 1 };
+		writes.get("motion")();
+		await tick();
+		assert.deepEqual(calls, [["view.doc", 1, true]], "one preview, even without a display frame");
+		writes.get("shot")();
+		await tick();
+		assert.equal(calls.length, 2);
+		active = false;
+		scene = { ...scene, take: 0 };
+		onEvent({ type: "agent.turn.closed" });
+		await tick();
+		assert.deepEqual(calls.pop(), ["view.commit", 0, undefined], "cancel restores the original scene");
+		active = true;
+		scene = { ...scene, take: 2 };
+		writes.get("motion")();
+		active = false;
+		onSettle("commit");
+		onEvent({ type: "agent.turn.closed" });
+		await tick();
+		assert.deepEqual(calls.slice(2), [["view.commit", 2, undefined]], "settled writes never get a late preview");
+		active = gesture = true;
+		writes.get("objects")();
+		writes.get("objects")();
+		assert.equal(callbacks.size, 1);
+		active = false;
+		onEvent({ type: "gesture.ended" });
+		assert.equal(callbacks.size, 0);
+	} finally {
+		stop();
+		if (project === undefined) delete globalThis.__cozyclayProject;
+		else globalThis.__cozyclayProject = project;
+	}
+	assert.equal(writes.size, 0);
+}
+console.log("PASS a composed turn previews the current scene and settles exactly once");

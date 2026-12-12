@@ -22,8 +22,8 @@ function fixture() {
     shotDocument: createShotAuthoringDocument({ frameCount: 144 }),
     camera: { position: { x: 0, y: 1.6, z: 5 }, lookAt: { x: 0, y: 1, z: 0 }, focalMm: 35 },
     filmback: { sensorId: 'fullFrame', aspectRatio: 16 / 9 }, manual: false };
-  const ports = { bounds: ({ entity, frame }) => {
-    assert.equal(frame, state.frame);
+  const ports = { bounds: ({ entity, frame, state: snapshot }) => {
+    assert.equal(frame, snapshot.frame, 'body bounds and the measured state use one frame');
     if (entity.id === 'unready') return null;
     const scale = entity.scale ?? 1;
     return { min: { x: entity.x - 0.25 * scale, y: entity.y, z: entity.z - 0.15 * scale },
@@ -250,6 +250,32 @@ test('geometry: measured default skin, scale=2, exact clearance and strict suppo
     if (scenario === 'batch-failure') { ops = [create, { ...create, name: 'Alex' }]; code = 'DUPLICATE_NAME'; }
     f.refuse('arrange_characters', { ops }, code);
   }
+});
+test('framing a range uses its own pose, keeps earlier cuts and refuses a partial overlap', () => {
+  const f = fixture(), bounds = f.ports.bounds, samples = [];
+  f.ports.bounds = input => {
+    samples.push(input.frame);
+    const box = bounds(input);
+    for (const p of [box.min, box.max]) p.x += input.frame / 10;
+    return box;
+  };
+  const cut = (startFrame, endFrameExclusive) => ({ subjectIds: ['alex'], framing, range: { startFrame, endFrameExclusive } });
+  const later = f.apply('frame_shot', cut(48, 144));
+  assert.equal(later.details.frame, 48);
+  near(later.draft.camera.lookAt.x, 4.8);
+  assert.deepEqual([...new Set(samples)], [48]);
+  const id = later.details.shotId;
+  const first = f.apply('frame_shot', cut(0, 48));
+  assert.deepEqual(f.state.shotDocument.shots.map(s => [s.id, s.startFrame, s.endFrame]), [[first.details.shotId, 0, 47], [id, 48, 143]]);
+  const again = f.apply('frame_shot', { ...cut(48, 144), keyAtFrame: 112 });
+  assert.equal(again.details.shotId, id);
+  assert.equal(again.details.created, false);
+  near(again.draft.camera.lookAt.x, 11.2);
+  assert.equal(f.state.frame, 0, 'no playhead seek');
+  assert.deepEqual(f.state.shotDocument.shots.map(s => s.cameraKeys.map(k => k.frame)), [[0], [48, 112]]);
+  for (const a of [cut(0, 49), cut(49, 100), cut(48, 145), { ...cut(0, 48), shotId: id }, { ...cut(48, 144), keyAtFrame: 144 }])
+    f.refuse('frame_shot', a, 'INVALID_RANGE');
+  f.refuse('frame_shot', { ...cut(0, 48), shotId: 'missing' }, 'STALE_TARGET');
 });
 test('framing: independent filmback inversion, key/lens/aim boundaries and measured projection', () => {
   const f = fixture(), plan = f.apply('frame_shot', { subjectIds: ['alex'], framing, keyAtFrame: 48 }), shot = f.state.shotDocument.shots[0];

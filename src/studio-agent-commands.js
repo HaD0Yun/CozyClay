@@ -3,8 +3,8 @@
 import { aimOf, factCall, withSessionCamera } from './kernel/facts-call.js';
 import { createSceneObject, updateSceneObject, removeSceneObject, setSceneObjectParent, descendantsOf, supportHeightForObject, OBJECT_MENU_ENTRIES } from './kernel/doc-store.js'; import { isEffectivelyHidden } from './object-hidden.js';
 import { createCharacterEntry, NEW_CHARACTER_MODEL } from './scenes.js'; import { characterName } from './character-name.js';
-import { createShot, shotAtFrame } from './kernel/camera-kernel.js';
-import { captureFraming } from './kernel/camera-kernel.js';
+import { captureFraming, shotAtFrame } from './kernel/camera-kernel.js';
+import { frameTarget } from './commands/shot-target.js';
 import { createStableItemId } from './stable-items.js';
 import { focalMmToFov, SENSOR_FORMATS } from './shot.js';
 import { coplanarConflicts } from './kernel/stage-kernel.js';
@@ -12,7 +12,6 @@ import { clampWarning } from './receipt-findings.js';
 import { axisSubjects, occludersOf, sideOfAxis, framingCodes, subjectIssues, outlinePoints } from './studio-geometry-facts.js';
 import { frameSubject } from './studio-frame-subject.js'; import { subjectsCenter } from './shot-subjects.js';
 import { StudioProtocolError, StudioSchemas, STUDIO_PATCH_KINDS, STUDIO_PATCH_DESCRIPTORS, validateStudioSchema, validateStudioIdentity, validateReceipt, freezeStudioData } from './studio-agent-protocol.js';
-import { sampleContactSheetFrames } from './studio-contact-sheet.js';
 import { attachedFrameOp, attachedPlace, parentFrameOp, writeAttached } from './studio-local-frame.js';
 import { supportGaps, liftOffDeck, floorLiftWarnings, placedTogether } from './studio-support-gap.js';
 import { contactBody, interpenetration } from './solid-contact.js'; import { nameHolder, nameTakenText } from './object-made.js';
@@ -353,32 +352,15 @@ export function sampledFramingChecks(ids, state, ports, frames) {
   const issueFrames = samples.filter(sample => sample.codes.length).map(({ frame, checks, codes, subjects }) => ({ frame, codes, screenFraction: checks.screenFraction, subjects }));
   return { ...samples.at(-1).checks, coverage: 'sampled-timeline-subject-bounds-projection', evaluatedFrames: frames.length, sampledFrames: frames, sampledChecks, issueFrames };
 }
-export function sampledFramingResult(args, scene, ports, frameCount, measured, receipt) {
-  const range = args.range === 'whole_clip' ? { startFrame: 0, endFrameExclusive: frameCount } : args.range;
-  if (range.endFrameExclusive > frameCount) fail('INVALID_RANGE', 'Framing verification range exceeds the scene timeline.');
-  const ids = measured ?? (args.targets ?? receipt?.affectedIds ?? []).filter(id => scene.objects.some(o => o.id === id) || scene.characters.some(c => c.id === id));
-  if (!ids.length) return { reason: 'No target is available for sampled framing verification.' };
-  try { return sampledFramingChecks(ids, scene, ports, sampleContactSheetFrames(args.range, frameCount)); }
-  catch (error) { if (!(error instanceof StudioProtocolError)) throw error; return { reason: error.message }; }
-}
 export function frameDraft(command, state, ports) {
   state = withSessionCamera(state); // the kernel view mounts no shot camera: the session's (src/kernel/facts-call.js)
   if (state.frameCount <= 0) fail('TARGET_NOT_READY', 'A nonempty timeline is required; installing a take with motion.compile grows it to cover the take.');
+  const { shot, created, existingKey, hold, frame } = frameTarget(command.args, state);
+  // Measure the pose at the key the receipt names, including edits to a different cut.
+  if (frame !== state.frame) state = { ...state, frame };
   const subjects = command.args.subjectIds.map(id => frameSubject(id, state, SENSOR_FORMATS)), subject = subjectsCenter(subjects), boxes = subjects.map(entry => geometry(entry, state, ports));
   const points = boxes.flat(), bounds = aabb(points), { measurable } = factCall('measure.frameHeight', { points: plain(points) });
   if (!measurable) throw new StudioProtocolError('TARGET_NOT_READY', `${subjects[0].id} has no measurable height yet (its body is still loading); wait a moment and send the same frame_shot again.`, { transient: true });
-  let shot = command.args.shotId ? state.shotDocument.shots.find(s => s.id === command.args.shotId) : shotAtFrame(state.shotDocument.shots, state.frame) ?? state.shotDocument.shots.find(s => s.id === state.selectedShotId);
-  const created = !shot && !state.shotDocument.shots.length && !command.args.shotId;
-  if (created) shot = createShot('Shot 1', 0, state.frameCount - 1);
-  if (!shot) fail('AMBIGUOUS_TARGET', 'No shot owns this frame; select an existing shot explicitly.');
-  // The shot's camera keys are what the contact sheet and the export render, so
-  // every framing lands in them. Without keyAtFrame, a shot that holds one
-  // framing (at most one key) is reframed whole; a shot that already moves
-  // takes the framing as a key at the playhead.
-  const existingKey = shot.cameraKeys[0];
-  const hold = command.args.over === 'shot' || (command.args.keyAtFrame === undefined && shot.cameraKeys.length <= 1);
-  const frame = hold ? (existingKey?.frame ?? shot.startFrame) : command.args.keyAtFrame ?? state.frame;
-  if (frame < shot.startFrame || frame > shot.endFrame || shot.endFrame >= state.frameCount) fail('INVALID_RANGE', 'Framing/key frame must be inside the shot range.');
   const intent = command.args.framing.intent;
   let camera = command.args.framing.exact;
   const focalMm = camera?.focalMm ?? intent.focalMm ?? state.camera.focalMm;
@@ -391,7 +373,7 @@ export function frameDraft(command, state, ports) {
   const vertical = placed.vertical, framing = captureFraming(placed.framing);
   const keyId = (hold ? existingKey?.id : shot.cameraKeys.find(k => k.frame === frame)?.id) ?? createStableItemId('camera-key'), keys = hold ? [{ id: keyId, frame, framing }] : [...shot.cameraKeys.filter(k => k.frame !== frame), { id: keyId, frame, framing }].sort((a, b) => a.frame - b.frame);
   const subjectIds = subjects.map(entry => entry.id), nextShot = { ...shot, subjectIds, cameraKeys: keys, camera: { ...shot.camera, mode: 'keys' } };
-  const shots = created ? [nextShot] : state.shotDocument.shots.map(s => s.id === shot.id ? nextShot : s);
+  const shots = created ? [...state.shotDocument.shots, nextShot].sort((a, b) => a.startFrame - b.startFrame) : state.shotDocument.shots.map(s => s.id === shot.id ? nextShot : s);
   const { screenBounds, checks: projected } = projectSubject(points, { ...camera, yaw: framing.yaw }, fov, state.filmback.aspectRatio), derivedSize = projected.derivedSize;
   const sight = sightChecks(subjects, boxes, camera.position, state, ports), checks = { ...projected, ...sight.checks };
   const resolvedCamera = { ...camera, ...(vertical ? { yaw: framing.yaw } : {}), sensorId: state.filmback.sensorId, slate: derivedSize };

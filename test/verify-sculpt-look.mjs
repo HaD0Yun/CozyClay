@@ -88,8 +88,7 @@ assert.deepEqual(hub.commands.map(c => c.name), ["run_action"], "an action witho
 assert.equal(out.content.some(part => part.type === "image"), false);
 console.log("action look: ok");
 
-// ---- frame_shot answers with the look at the camera it set: the model's own call gets the verify_result framing of its
-// subjects over the whole clip with that camera's contact sheet; a script's call, a refused one and a failed look get none ----
+// The automatic measurement and image are both about the shot that landed.
 
 const framed = { ok: true, status: "applied", receiptId: "r-2", affectedIds: ["shot-1"], revision: { before: 4, after: 5 }, delta: [], derivedSize: "medium shot" };
 const seen = { ok: true, receiptId: "v-3", revision: 5, checks: { framing: { issueFrames: [{ frame: 40, codes: ["CLIPPED"] }] } }, geometry: { shots: [] }, visualRefs: [{ imageId: "sheet-1", kind: "contact_sheet" }] };
@@ -111,16 +110,25 @@ async function framing(hub, { inScript = false } = {}) {
 	return toAgentTools([tool])[0].execute("call-7", shotArgs);
 }
 
-assert.match(createStudioTools({ liveHub: shotHub(), workspaceHandle: "h" }).find(t => t.name === "frame_shot").description, /Called by itself, not inside a script, it answers with look: the verify_result \{ targets: subjectIds, checks: \["framing"\], range: "whole_clip", visual: "contact_sheet" \}/, "the declaration says what the answer carries, and for which call");
-hub = shotHub(); out = await framing(hub);
+const description = createStudioTools({ liveHub: shotHub(), workspaceHandle: "h" }).find(t => t.name === "frame_shot").description;
+assert.match(description, /full-length shot/);
+assert.match(description, /contact sheet for checks\.shotRange/);
+const range = { startFrame: 80, endFrameExclusive: 160 };
+hub = shotHub({ shot: { ...framed, checks: { shotRange: range } } }); out = await framing(hub);
 assert.deepEqual(hub.commands.map(c => c.name), ["frame_shot", "verify_result", "resolve_studio_image"]);
-assert.deepEqual(hub.commands[1].args, { targets: ["char-alex"], checks: ["framing"], visual: "contact_sheet", range: "whole_clip", frames: "even" }, "the look a model asks after framing: its subjects, over the whole clip, through the shot camera");
+assert.deepEqual(hub.commands[1].args, { targets: ["char-alex"], checks: ["framing"], visual: "contact_sheet", range, frames: "even" }, "the receipt's range, even when the caller sent no range");
 assert.deepEqual(out.content.filter(p => p.type === "image").map(p => p.mimeType), ["image/jpeg"], "the sheet is image content");
 assert.equal(out.details.look.status, "attached");
 assert.deepEqual(out.details.look.checks, seen.checks, "the look's numbers whole");
 assert.equal(out.details.derivedSize, "medium shot", "the framing's own answer stays");
 assert.ok(!JSON.stringify(out.content.filter(p => p.type === "text")).includes("base64"), "the picture is not in the text");
 
+hub = shotHub(); await framing(hub);
+assert.equal(hub.commands[1].args.range, "whole_clip", "an older editor without the shot range keeps the legacy look");
+hub = shotHub({ shot: { ...framed, revision: { before: 3, after: 4 } } }); out = await framing(hub);
+assert.equal(out.details.look.status, "unavailable", "no evidence for a different revision");
+assert.deepEqual(hub.commands.map(c => c.name), ["frame_shot", "verify_result"]);
+assert.equal(out.content.some(p => p.type === "image"), false);
 hub = shotHub(); out = await framing(hub, { inScript: true });
 assert.deepEqual([hub.commands.map(c => c.name), out.details.look], [["frame_shot"], undefined], "a script's frame_shot: no look");
 hub = shotHub({ shot: { ok: false, code: "INVALID_ARGUMENT", message: "no" } });

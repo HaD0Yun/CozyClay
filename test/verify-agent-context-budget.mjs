@@ -10,6 +10,7 @@ import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import * as runnerModule from "../bin/agent/agent-runner.mjs";
 import { encodeStudioContext, studioActionIndex } from "../src/studio-agent-context.js";
 import { createFakeModel } from "./fixtures/fake-model.mjs";
+import { BOX_FORM_PARAGRAPH } from "../bin/agent/studio-prompt-lowvis.mjs";
 import { studioSystemPrompt } from "../bin/agent/studio-motion-reference.mjs";
 import { contextFixture } from "./verify-studio-agent-protocol.mjs";
 
@@ -83,6 +84,25 @@ assert.equal(done.type, "done", "the turn ends with done");
 assert.deepEqual(Object.keys(done.usage).sort(), ["cacheRead", "cacheWrite", "input", "output", "requests"]);
 assert.ok(Number.isFinite(done.usage.input) && Number.isFinite(done.usage.output), JSON.stringify(done));
 assert.equal(done.usage.requests, 2, "the done frame counts this turn's provider requests");
+
+// Per-request form rules survive switching projects in a running session. An
+// unknown project or an explicitly supplied system prompt keeps the full text.
+const forms = createFakeModel();
+forms.script(Array.from({ length: 5 }, () => [{ type: "text", text: "ok" }]));
+const projectRunner = createAgentRunner({ models: forms.models, fauxProvider: forms.fauxProvider });
+const project = await projectRunner.openSession("project-form", { surface: "studio" });
+for (const [form, hasBoxes] of [[undefined, false], ["box", true], ["human", false], ["box", true]]) {
+	const context = contextFor(1);
+	context.scene = { ...context.scene, ...(form ? { form } : {}) };
+	for await (const event of project.start({ surface: "studio", model: "faux/scripted", text: "look", contextText: encodeStudioContext(context), context, tools })) assert.notEqual(event.type, "error");
+	const prompt = getCurrentSystemPrompt(forms.calls.at(-1).messages);
+	assert.equal(prompt.includes(BOX_FORM_PARAGRAPH), hasBoxes);
+	assert.ok(prompt.includes("<actions>"));
+}
+const custom = await projectRunner.openSession("custom-form", { surface: "studio" });
+for await (const event of custom.start({ surface: "studio", model: "faux/scripted", text: "look", systemPrompt: rules, context: contextFor(1), tools })) assert.notEqual(event.type, "error");
+assert.ok(getCurrentSystemPrompt(forms.calls.at(-1).messages).includes(BOX_FORM_PARAGRAPH));
+await projectRunner.close();
 
 // Anthropic cache breakpoints: fill only a missing mark, never past four.
 const bare = { system: [{ type: "text", text: "s" }], tools: [{ name: "a" }, { name: "b" }], messages: [{ role: "user", content: [{ type: "text", text: "u" }] }] };

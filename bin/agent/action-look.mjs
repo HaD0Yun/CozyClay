@@ -28,13 +28,17 @@ async function drawnLook(look, wait) {
 	}
 }
 
-// A model's own frame_shot answers with the look at the camera it set: the framing of its subjects over the whole clip
-// and a contact sheet through that camera, the verify_result answer whole under look. A script's frame_shot gets none.
-const SHOT_LOOK = { checks: ["framing"], visual: "contact_sheet", range: "whole_clip" };
+// A direct frame_shot verifies the cut that landed, not the playhead or the
+// neighbouring cameras. Older editors can only supply the whole-clip look.
 async function withShotLook(args, call, result, { invoke, resolveImage, wait }) {
 	if (!call?.toolCallId || !result || typeof result !== "object" || result.ok === false || !Array.isArray(args?.subjectIds) || !args.subjectIds.length) return result;
 	try {
-		const seen = await drawnLook(() => invoke("verify_result", { targets: args.subjectIds, ...SHOT_LOOK }, call.toolCallId), wait), ref = seen?.visualRefs?.[0];
+		const range = result.checks?.shotRange ?? "whole_clip";
+		const seen = await drawnLook(() => invoke("verify_result", { targets: args.subjectIds, checks: ["framing"], range, visual: "contact_sheet" }, call.toolCallId), wait);
+		const revision = result.revision?.after;
+		if (seen?.stale || (Number.isSafeInteger(revision) && Number.isSafeInteger(seen?.revision) && revision !== seen.revision))
+			return { ...result, look: { status: "unavailable", reason: "The scene changed before the shot could be verified." } };
+		const ref = seen?.visualRefs?.[0];
 		const image = ref?.imageId ? await resolveImage(ref.imageId, { receiptId: seen.receiptId, revision: seen.revision }) : null;
 		return { ...result, ...(image?.dataUrl ? { dataUrl: image.dataUrl } : {}), look: { status: image?.dataUrl ? "attached" : "unavailable", ...(image?.dataUrl ? {} : { reason: image?.reason ?? "the contact_sheet had no image" }), ...seen } };
 	} catch (error) {
