@@ -33,24 +33,25 @@ export const promptSubjects = (characters, fallback) => cast("cast.promptSubject
 /** A motion layer's take descriptor as a document read answers it (its source by spec id; named: spec and placement too). */
 export const readTake = (take, named) => (take == null ? take : cast("cast.readTake", { take, named: Boolean(named) }));
 
-/** Cast rows with their saved takes (motionTake) read as readTake reads a source; `named(id)` tells a named row. */
-export const readCastTakes = (characters, named) => (Array.isArray(characters)
-	? cast("cast.readCastTakes", { characters, named: characters.map(row => row?.id).filter(id => named(id)) }) : characters);
+// Select rows first. Project live takes and redact their raw tracks in one
+// kernel call so a document read never brings the full animation back to JS.
+export function readCastTakes(characters, named, { motion } = {}) {
+	if (!Array.isArray(characters)) return characters;
+	const ids = characters.map(row => row?.id);
+	const input = { characters, named: ids.filter(id => named(id)) };
+	if (Array.isArray(motion)) {
+		const wanted = new Set(ids.map(id => id ?? null));
+		input.characters = characters.map(row => (row?.motionTake ? { ...row, motionTake: null } : row));
+		// Keep the layer order. A later row for the same id takes precedence,
+		// including a clear. The undo copy (fullTake) never supplies a live take.
+		input.motion = motion.filter(row => wanted.has(row?.id ?? null)).map(row => ({ id: row?.id, take: row?.take }));
+	}
+	return cast("cast.readCastTakes", input);
+}
 
 /** A stage as a read answers it: its cast's takes read as above, without the file's figureBody mark. */
 export const readStage = (stage, named) => (stage == null || typeof stage !== "object" ? stage
 	: cast("cast.readStage", { stage, named: (Array.isArray(stage.characters) ? stage.characters : []).map(row => row?.id).filter(id => named(id)) }));
-
-/** A document whose cast rows carry the take the motion owner holds now (as document-mirrors.js saves it). */
-export function withLiveTakes(document) {
-	if (!Array.isArray(document?.characters) || !Array.isArray(document?.motion)) return document;
-	// The kernel replaces motionTake from the layer. Neither the previous
-	// take nor the fullTake kept for undo contributes to that replacement.
-	const rows = document.characters.map(row => (row?.motionTake ? { ...row, motionTake: null } : row));
-	const motion = document.motion.map(row => ({ id: row?.id, take: row?.take }));
-	const characters = cast("cast.withLiveTakes", { characters: rows, motion });
-	return characters ? { ...document, characters } : document;
-}
 
 /**
  * cast-placement.js redirect: for a character with placement rows `rows` and no take, a patch that moves it (x, z, rot)

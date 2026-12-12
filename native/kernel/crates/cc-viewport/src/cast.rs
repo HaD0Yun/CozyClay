@@ -4,8 +4,8 @@
 //! - `cast.promptSubjects` { characters, fallback? }: prompt-cast.js `promptSubjects` (cc-pose `prompt_cast`).
 //! - `cast.readTake` { take, named }: take-read.js `readTake` (cc-pose `commands_elements_take_read`); `named` true or
 //!   false.
-//! - `cast.readCastTakes` { characters, named } and `cast.readStage` { stage, named }: `readCastTakes` and `readStage`;
-//!   `named` is the list of ids the caller named.
+//! - `cast.readCastTakes` { characters, named, motion? } and `cast.readStage` { stage, named }: `named` is the list
+//!   of explicitly named ids. A live layer supplies the current takes before the cast is reduced for a read.
 //! - `cast.withLiveTakes` { characters, motion }: `withLiveTakes`'s cast rows, or null where the JS answers the document
 //!   as it is.
 //! - `cast.redirect` { rows, frame, patch, hasTake }: cast-placement.js `redirect` (cc-pose `domains_cast_placement`):
@@ -155,7 +155,8 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 		"cast.readTake" => Ok(take_read::read_take(arg("take"), arg("named").as_bool() == Some(true))),
 		"cast.readCastTakes" => {
 			let ids = named_ids(params);
-			Ok(take_read::read_cast_takes(arg("characters"), &|id| id.is_some_and(|id| ids.contains(id))))
+			let live = take_read::with_live_takes(params.get("characters"), params.get("motion"));
+			Ok(take_read::read_cast_takes(live.as_ref().unwrap_or_else(|| arg("characters")), &|id| id.is_some_and(|id| ids.contains(id))))
 		}
 		"cast.readStage" => {
 			let ids = named_ids(params);

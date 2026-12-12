@@ -7,7 +7,7 @@ import { EFFECT_ENTRY, effectFields } from "../../src/effects/effect-record.js";
 import { TEXT_ENTRY, textPatch } from "../../src/text/text-record.js";
 import { applyPlanView } from "../../src/kernel/camera-kernel.js";
 import { normalizeTakeSource, samplePlacement, savedTakeSource } from "../../src/kernel/motion-kernel.js";
-import { withLiveTakes } from "../../src/kernel/cast-kernel.js";
+import { readCastTakes } from "../../src/kernel/cast-kernel.js";
 import { loadViewWasm } from "../../src/kernel/view-wasm.js";
 import { install as bindPanels } from "../../src/kernel/bind/panels.js";
 import { measureKernel } from "../../src/kernel/measure-kernel.js";
@@ -88,7 +88,13 @@ console.log("PASS a registered rig, glTF skeleton, attachment and packed joint p
 	assert.equal(savedTakeSource(descriptor).spec.raw.hips, raw.hips);
 	const document = { characters: [{ id: "a", motionTake: saved }, { id: "b", motionTake: saved }],
 		motion: [{ id: "a", take: null }, { id: "a", take: descriptor, fullTake: descriptor }] };
-	assert.deepEqual(withLiveTakes(document).characters, kernel.view("cast.withLiveTakes", document));
+	const characters = kernel.view("cast.withLiveTakes", document);
+	for (const named of [[], ["a"], ["b", "a"]]) {
+		const current = readCastTakes(document.characters, id => named.includes(id), document);
+		assert.deepEqual(current, kernel.view("cast.readCastTakes", { characters, named }));
+		assert.equal(current[1].motionTake, null);
+	}
+	assert.deepEqual(readCastTakes(document.characters, () => false), kernel.view("cast.readCastTakes", { characters: document.characters, named: [] }));
 	assert.equal(document.characters[1].motionTake, saved);
 }
 console.log("PASS take metadata reads preserve encoded tracks, edits and the current layer");

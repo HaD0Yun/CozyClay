@@ -3,7 +3,6 @@
 import { patchValueSchema, validateStudioSchema, StudioProtocolError, StudioSchemas, utf8ByteLength } from '../studio-agent-protocol.js';
 
 import { isSettableElement } from '../studio-elements.js';
-import { withLiveTakes } from '../kernel/cast-kernel.js';
 import { sizesInWarning } from '../receipt-sizes.js';
 
 const kinds = new Map();
@@ -50,7 +49,7 @@ export function elementTarget(kind, value, id, sceneId) {
 // their size, to select alone or by ids. One kind alone answers whole (ids narrow it).
 const DOCUMENT_READ_CHARS = 90_000;
 export function readElementDocument(projection, { ids, select, named = ids } = {}, sceneId) {
-  const entries = Object.entries(withLiveTakes(projection)).flatMap(([key, value]) => {
+  const entries = Object.entries(projection).flatMap(([key, value]) => {
     const kind = projectionKind(key);
     if (select && !select.includes(key) && !select.includes(kind)) return [];
     if (!ids || ids.includes(key) || ids.includes(kind) || ids.includes(sceneId)) return [[key, value]];
@@ -58,7 +57,7 @@ export function readElementDocument(projection, { ids, select, named = ids } = {
     return selected.length ? [[key, selected]] : [];
   }).map(([key, value]) => {
     const read = kinds.get(projectionKind(key))?.read;
-    return [key, read ? read(value, id => Boolean(named?.includes(id))) : value];
+    return [key, read ? read(value, id => Boolean(named?.includes(id)), projection) : value];
   });
   const sized = entries.map(([key, value]) => { const schema = elementSetSchema(projectionKind(key)); return { key, value, schema, chars: JSON.stringify([value, schema]).length }; });
   let room = DOCUMENT_READ_CHARS;
